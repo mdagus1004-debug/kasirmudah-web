@@ -1,4 +1,5 @@
-// otak.js - TAHAP 3: RIWAYAT + LAPORAN HARIAN
+cat > otak.js << 'JSEOF'
+// otak.js - TAHAP 3: RIWAYAT + LAPORAN HARIAN - PELAYAN PISAH DAPUR/AIR
 let socket = null;
 let peranSaya = localStorage.getItem('peran-warung') || '';
 let pinSaya = localStorage.getItem('pin-warung') || '';
@@ -47,11 +48,29 @@ function kurangDariKeranjang(nama) { const a = keranjang.find(k => k.nama === na
 function hapusDariKeranjang(nama) { keranjang = keranjang.filter(k => k.nama !== nama); tampilkanKeranjang(); }
 function tampilkanKeranjang() { const el = document.getElementById('isi-keranjang'); if (!el) return; if (keranjang.length === 0) { el.innerHTML = '<p>Keranjang kosong.</p>'; return; } let html = '', total = 0; keranjang.forEach(k => { total += k.harga * k.qty; html += `<div style="display:flex;justify-content:space-between;margin:4px 0"><span>${k.qty}x ${k.nama} - Rp ${k.harga*k.qty}</span><span><button onclick="kurangDariKeranjang('${k.nama}')">-</button> <button onclick="tambahKeKeranjang(MENU.findIndex(m=>m.nama==='${k.nama}'))">+</button> <button onclick="hapusDariKeranjang('${k.nama}')">Hapus</button></span></div>`; }); html += `<hr><b>Total: Rp ${total}</b>`; el.innerHTML = html; }
 function kirimOrder() { if (keranjang.length === 0) return alert('Keranjang kosong!'); const meja = document.getElementById('input-meja')?.value; if (!meja) return alert('Isi nomor meja!'); const catatan = document.getElementById('input-catatan')?.value || ''; socket.emit('order-baru', { meja, items: keranjang, catatan }); keranjang = []; tampilkanKeranjang(); if (document.getElementById('input-catatan')) document.getElementById('input-catatan').value = ''; alert('Order Meja ' + meja + ' terkirim!'); }
+function tampilkanOrderPelayanPisah() {
+  const elDapur = document.getElementById('list-order-pelayan-dapur');
+  const elAir = document.getElementById('list-order-pelayan-air');
+  if (!elDapur || !elAir) return;
+  const buatKartu = (o, jenis) => {
+    const items = o.items.filter(it => jenis === 'dapur' ? (it.jenis === 'dapur' || it.jenis === 'snack') : it.jenis === 'air');
+    if (!items.length) return '';
+    const st = jenis === 'dapur' ? (o.statusDapur || '-') : (o.statusAir || '-');
+    const warna = st === 'siap' ? 'background:#e6ffe6' : st === 'masak' ? 'background:#fff3cd' : 'background:#fff';
+    const total = items.reduce((s, it) => s + it.harga * it.qty, 0);
+    return `<div style="border:1px solid #ccc;padding:10px;margin:5px 0;${warna}"><b>Meja ${o.meja} - ${st.toUpperCase()}</b> (${o.waktu||''})<br>${items.map(it=>`${it.qty}x ${it.nama}`).join('<br>')}<br><small>Catatan: ${o.catatan||'-'} | Total bagian ini: Rp ${total}</small></div>`;
+  };
+  const listD = [...ordersSaya].reverse().filter(o => o.items.some(it => it.jenis === 'dapur' || it.jenis === 'snack'));
+  const listA = [...ordersSaya].reverse().filter(o => o.items.some(it => it.jenis === 'air'));
+  elDapur.innerHTML = listD.length ? listD.map(o => buatKartu(o, 'dapur')).join('') : '<p>Belum ada order dapur.</p>';
+  elAir.innerHTML = listA.length ? listA.map(o => buatKartu(o, 'air')).join('') : '<p>Belum ada order air.</p>';
+}
 function tampilkanOrder() {
+  if (peranSaya === 'pelayan') { tampilkanOrderPelayanPisah(); return; }
   let list = ordersSaya;
   if (peranSaya === 'dapur') list = ordersSaya.filter(o => o.items.some(it => it.jenis === 'dapur'));
   if (peranSaya === 'air') list = ordersSaya.filter(o => o.items.some(it => it.jenis === 'air'));
-  const targetId = peranSaya === 'pelayan' ? 'list-order-pelayan' : 'list-order';
+  const targetId = 'list-order';
   const el = document.getElementById(targetId); if (!el) return;
   el.innerHTML = list.length === 0 ? '<p>Belum ada order.</p>' : '';
   [...list].reverse().forEach(o => {
@@ -154,3 +173,4 @@ function ubahStokPrompt(nama, lama) { const baru = prompt('Stok baru untuk ' + n
 function tampilkanLinkBos() { const pinBos = settingsSaya?.pin?.bos || localStorage.getItem('pin-warung') || '9999'; const link = location.origin + '/api/bos?pin=' + pinBos; const el = document.getElementById('link-bos-text'); if (el) el.innerText = link; }
 function salinLinkBos() { const pinBos = settingsSaya?.pin?.bos || localStorage.getItem('pin-warung') || '9999'; const link = location.origin + '/api/bos?pin=' + pinBos; if (navigator.clipboard) navigator.clipboard.writeText(link).then(() => alert('Link tersalin!')); else alert(link); }
 function bunyiTing() { try { const ctx = new (window.AudioContext || window.webkitAudioContext)(); const o = ctx.createOscillator(); const g = ctx.createGain(); o.connect(g); g.connect(ctx.destination); o.frequency.value = 880; g.gain.value = 0.2; o.start(); setTimeout(() => { o.stop(); ctx.close(); }, 500); } catch (e) {} }
+JSEOF
