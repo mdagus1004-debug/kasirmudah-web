@@ -1,53 +1,69 @@
-// server.js - LENGKAP: AUTOSAVE + STATUS PISAH + PIN
-// Jalan di HP Kasir. HP lain buka lewat WiFi warung.
-
+l// server.js - TAHAP 3: RIWAYAT + LAPORAN HARIAN
 const express = require('express');
 const http = require('http');
 const { Server } = require('socket.io');
 const path = require('path');
 const fs = require('fs');
-
 const app = express();
 const server = http.createServer(app);
-const io = new Server(server, {
-  cors: { origin: "*" }
-});
-
+const io = new Server(server, { cors: { origin: "*" } });
 const PORT = 3000;
 const FILE_DATA = path.join(__dirname, 'data-warung.json');
 
-// --- PIN PERAN, GANTI DI SINI AJA ---
-const PIN_PERAN = {
-  kasir: '1234',
-  bos: '9999',
-  // pelayan, dapur, air tidak pakai PIN biar cepat
+let settings = {
+  pin: { kasir: '1234', bos: '9999' },
+  nama: { pelayan: 'Pelayan', dapur: 'Dapur', air: 'Air', kasir: 'Kasir', bos: 'Bos' },
+  menu: [
+    { nama: 'Nasi Goreng', harga: 15000, jenis: 'dapur' },
+    { nama: 'Mie Goreng', harga: 13000, jenis: 'dapur' },
+    { nama: 'Ayam Goreng + Nasi', harga: 18000, jenis: 'dapur' },
+    { nama: 'Telur Dadar + Nasi', harga: 10000, jenis: 'dapur' },
+    { nama: 'Es Teh Manis', harga: 5000, jenis: 'air' },
+    { nama: 'Es Jeruk', harga: 7000, jenis: 'air' },
+    { nama: 'Kopi Hitam', harga: 5000, jenis: 'air' },
+    { nama: 'Air Mineral', harga: 3000, jenis: 'air' },
+  ],
+  modalMenu: { 'Nasi Goreng': 8000, 'Mie Goreng': 7000, 'Ayam Goreng + Nasi': 11000, 'Telur Dadar + Nasi': 6000, 'Es Teh Manis': 2000, 'Es Jeruk': 3000, 'Kopi Hitam': 2000, 'Air Mineral': 2000 },
+  stok: [
+    { nama: 'Beras', jumlah: 10, satuan: 'kg', modalSatuan: 12000 },
+    { nama: 'Telur', jumlah: 30, satuan: 'butir', modalSatuan: 2000 },
+    { nama: 'Teh', jumlah: 20, satuan: 'bungkus', modalSatuan: 1500 },
+  ]
 };
 
-// --- PUSAT DATA ---
 let orders = [];
 let totalHariIni = 0;
+let totalModalHariIni = 0;
 let idCounter = 1;
+let aktivitas = [];
 
-// --- PERBAIKAN NO.1: SIMPAN & BACA FILE ---
-// Biar data tidak hilang kalau HP kasir restart / Termux ke-close
-function simpanKeFile() {
-  try {
-    const data = { orders, totalHariIni, idCounter };
-    fs.writeFileSync(FILE_DATA, JSON.stringify(data, null, 2));
-  } catch (e) {
-    console.log('Gagal simpan:', e.message);
-  }
+function jamSekarang() { return new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }); }
+function tanggalHariIni() { return new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }); }
+function tambahAktivitas(siapa, peran, aksi, detail) {
+  const log = { waktu: jamSekarang(), tanggal: tanggalHariIni(), siapa, peran, aksi, detail };
+  aktivitas.unshift(log);
+  if (aktivitas.length > 200) aktivitas = aktivitas.slice(0, 200);
+  simpanKeFile();
+  io.emit('aktivitas-update', aktivitas);
+  return log;
 }
-
+function simpanKeFile() {
+  try { fs.writeFileSync(FILE_DATA, JSON.stringify({ orders, totalHariIni, totalModalHariIni, idCounter, settings, aktivitas }, null, 2)); }
+  catch (e) { console.log('Gagal simpan:', e.message); }
+}
 function bacaDariFile() {
   try {
     if (fs.existsSync(FILE_DATA)) {
-      const isi = fs.readFileSync(FILE_DATA, 'utf-8');
-      const data = JSON.parse(isi);
+      const data = JSON.parse(fs.readFileSync(FILE_DATA, 'utf-8'));
       orders = data.orders || [];
       totalHariIni = data.totalHariIni || 0;
+      totalModalHariIni = data.totalModalHariIni || 0;
       idCounter = data.idCounter || 1;
-      // Perbaiki order lama yang belum punya status pisah (dari versi lama)
+      aktivitas = data.aktivitas || [];
+      if (data.settings) {
+        settings = { ...settings, ...data.settings, pin: { ...settings.pin, ...(data.settings.pin||{}) }, nama: { ...settings.nama, ...(data.settings.nama||{}) }, modalMenu: { ...settings.modalMenu, ...(data.settings.modalMenu||{}) } };
+      }
+      if (!data.totalModalHariIni) totalModalHariIni = orders.filter(o=>o.status==='selesai').reduce((s,o)=> s + (o.modal||0), 0);
       orders.forEach(o => {
         if (!o.statusDapur) {
           const adaDapur = o.items.some(it => it.jenis === 'dapur');
@@ -55,157 +71,149 @@ function bacaDariFile() {
           o.statusDapur = adaDapur ? (o.status || 'baru') : 'tidak-ada';
           o.statusAir = adaAir ? (o.status || 'baru') : 'tidak-ada';
         }
+        if (!o.modal) o.modal = o.items.reduce((s,it)=> s + ((settings.modalMenu[it.nama]||0)*it.qty), 0);
       });
-      console.log(`Data lama ketemu! ${orders.length} order balik lagi.`);
-    } else {
-      console.log('Belum ada data lama, mulai dari 0.');
+      console.log(`Data balik: ${orders.length} order, ${aktivitas.length} aktivitas`);
     }
-  } catch (e) {
-    console.log('File rusak / tidak bisa dibaca, mulai dari 0:', e.message);
-    orders = [];
-    totalHariIni = 0;
-    idCounter = 1;
-  }
+  } catch (e) { console.log('Mulai dari 0:', e.message); }
 }
-
-// Baca dulu sebelum server jalan
 bacaDariFile();
-
-// --- PERBAIKAN NO.2: HITUNG STATUS TOTAL DARI 2 STATUS PISAH ---
 function hitungStatusTotal(order) {
   if (order.status === 'selesai') return 'selesai';
-  const sD = order.statusDapur;
-  const sA = order.statusAir;
-  // Dua-duanya siap / tidak-ada -> total siap
+  const sD = order.statusDapur, sA = order.statusAir;
   if ((sD === 'siap' || sD === 'tidak-ada') && (sA === 'siap' || sA === 'tidak-ada')) return 'siap';
-  // Ada yang lagi masak -> total masak
   if (sD === 'masak' || sA === 'masak') return 'masak';
   return 'baru';
 }
-
-// --- KASIH FILE WEB KE HP LAIN ---
+function hitungModalOrder(items) { return items.reduce((s, it) => s + ((settings.modalMenu[it.nama] || 0) * it.qty), 0); }
+function kurangiStokOtomatis(items) { items.forEach(it => { const s = settings.stok.find(x => x.nama.toLowerCase() === it.nama.toLowerCase()); if (s) s.jumlah = Math.max(0, s.jumlah - it.qty); }); }
+function buatLaporan() {
+  const selesai = orders.filter(o => o.status === 'selesai');
+  const perMenu = {};
+  selesai.forEach(o => o.items.forEach(it => { perMenu[it.nama] = (perMenu[it.nama] || 0) + it.qty; }));
+  const perPegawai = {};
+  const hitung = (nama, key) => { if (!nama) return; if (!perPegawai[nama]) perPegawai[nama] = { nama, pesan: 0, masak: 0, buatAir: 0, kasir: 0 }; perPegawai[nama][key]++; };
+  orders.forEach(o => { hitung(o.olehPelayan, 'pesan'); });
+  selesai.forEach(o => { hitung(o.olehDapur, 'masak'); hitung(o.olehAir, 'buatAir'); hitung(o.olehKasir, 'kasir'); });
+  let menuTerlaris = '-'; let maxQty = 0;
+  for (const k in perMenu) { if (perMenu[k] > maxQty) { maxQty = perMenu[k]; menuTerlaris = k + ' (' + maxQty + 'x)'; } }
+  return { tanggal: tanggalHariIni(), totalOrder: orders.length, orderSelesai: selesai.length, orderAktif: orders.length - selesai.length, totalJualan: totalHariIni, totalModal: totalModalHariIni, untung: totalHariIni - totalModalHariIni, menuTerlaris, perMenu, perPegawai: Object.values(perPegawai), stokMenipis: settings.stok.filter(s => s.jumlah <= 3).map(s => s.nama + ' sisa ' + s.jumlah + ' ' + s.satuan) };
+}
 app.use(express.static(__dirname));
 app.use(express.json());
-
-// --- JENDELA BOS (PERBAIKAN NO.3: WAJIB PIN) ---
 app.get('/api/bos', (req, res) => {
-  if (req.query.pin !== PIN_PERAN.bos) {
-    return res.status(401).json({ status: 'ditolak', pesan: 'PIN Bos salah' });
-  }
-  res.json({
-    status: 'ok',
-    waktuServer: new Date().toISOString(),
-    totalHariIni,
-    jumlahOrder: orders.length,
-    orderAktif: orders.filter(o => o.status !== 'selesai'),
-    orderSelesai: orders.filter(o => o.status === 'selesai').slice(-20)
-  });
+  if (req.query.pin !== settings.pin.bos) return res.status(401).json({ status: 'ditolak' });
+  res.json({ status: 'ok', laporan: buatLaporan(), settings, aktivitas: aktivitas.slice(0, 50), orderAktif: orders.filter(o => o.status !== 'selesai'), orderSelesai: orders.filter(o => o.status === 'selesai').slice(-20) });
 });
-
-app.get('/api/status', (req, res) => {
-  res.json({ status: 'Server Warung Jalan', hpKasir: 'ON', jumlahOrder: orders.length });
-});
-
-// --- SOCKET ---
+app.get('/api/status', (req, res) => res.json({ status: 'Server Jalan', jumlahOrder: orders.length }));
 io.on('connection', (socket) => {
-  console.log('HP nyambung:', socket.id);
-  // Awalnya belum punya peran, belum boleh apa-apa
-  socket.data.peran = null;
-
-  // JOIN + CEK PIN (PERBAIKAN NO.3)
+  socket.data.peran = null; socket.data.nama = '';
   socket.on('join', (data) => {
     const peran = typeof data === 'string' ? data : data.peran;
     const pin = typeof data === 'string' ? '' : (data.pin || '');
-
-    // Kalau peran ini butuh PIN, cek dulu
-    if (PIN_PERAN[peran] && pin !== PIN_PERAN[peran]) {
-      socket.emit('join-ditolak', 'PIN salah untuk peran ' + peran);
-      console.log(`Gagal join ${peran}: PIN salah`);
-      return;
-    }
-
-    socket.data.peran = peran;
+    if (settings.pin[peran] && pin !== settings.pin[peran]) { socket.emit('join-ditolak', 'PIN salah untuk ' + peran); return; }
+    socket.data.peran = peran; socket.data.nama = settings.nama[peran] || peran;
     socket.join(peran);
-    console.log(`HP ${socket.id} jadi ${peran}`);
     socket.emit('join-ok', peran);
     socket.emit('semua-order', orders);
+    socket.emit('pengaturan-update', settings);
+    socket.emit('laporan-update', { totalHariIni, totalModalHariIni, untung: totalHariIni - totalModalHariIni });
+    socket.emit('aktivitas-update', aktivitas);
+    socket.emit('laporan-harian', buatLaporan());
+    tambahAktivitas(socket.data.nama, peran, 'LOGIN', 'Buka HP sebagai ' + peran);
   });
-
-  // PELAYAN KIRIM ORDER BARU
+  socket.on('simpan-pengaturan', (baru) => {
+    if (socket.data.peran !== 'bos') return;
+    if (baru.pin) settings.pin = { ...settings.pin, ...baru.pin };
+    if (baru.nama) settings.nama = { ...settings.nama, ...baru.nama };
+    if (baru.modalMenu) settings.modalMenu = { ...settings.modalMenu, ...baru.modalMenu };
+    simpanKeFile(); io.emit('pengaturan-update', settings);
+    tambahAktivitas(socket.data.nama, 'bos', 'UBAH PENGATURAN', 'Ganti PIN / Nama / Modal');
+  });
+  socket.on('tambah-menu', (menuBaru) => {
+    if (socket.data.peran !== 'bos') return;
+    if (!menuBaru.nama || !menuBaru.harga) return;
+    settings.menu.push({ nama: menuBaru.nama, harga: Number(menuBaru.harga), jenis: menuBaru.jenis || 'dapur' });
+    if (menuBaru.modal) settings.modalMenu[menuBaru.nama] = Number(menuBaru.modal);
+    simpanKeFile(); io.emit('pengaturan-update', settings);
+    tambahAktivitas(socket.data.nama, 'bos', 'TAMBAH MENU', menuBaru.nama + ' Rp ' + menuBaru.harga);
+  });
+  socket.on('hapus-menu', (namaMenu) => {
+    if (socket.data.peran !== 'bos') return;
+    settings.menu = settings.menu.filter(m => m.nama !== namaMenu); delete settings.modalMenu[namaMenu];
+    simpanKeFile(); io.emit('pengaturan-update', settings);
+    tambahAktivitas(socket.data.nama, 'bos', 'HAPUS MENU', namaMenu);
+  });
+  socket.on('tambah-stok', (stokBaru) => {
+    if (socket.data.peran !== 'bos') return;
+    const ada = settings.stok.find(s => s.nama.toLowerCase() === stokBaru.nama.toLowerCase());
+    if (ada) { ada.jumlah += Number(stokBaru.jumlah); ada.satuan = stokBaru.satuan; ada.modalSatuan = Number(stokBaru.modalSatuan); }
+    else settings.stok.push({ nama: stokBaru.nama, jumlah: Number(stokBaru.jumlah), satuan: stokBaru.satuan, modalSatuan: Number(stokBaru.modalSatuan) || 0 });
+    simpanKeFile(); io.emit('pengaturan-update', settings);
+    tambahAktivitas(socket.data.nama, 'bos', 'TAMBAH STOK', stokBaru.nama + ' +' + stokBaru.jumlah + ' ' + stokBaru.satuan);
+  });
+  socket.on('hapus-stok', (namaStok) => {
+    if (socket.data.peran !== 'bos') return;
+    settings.stok = settings.stok.filter(s => s.nama !== namaStok);
+    simpanKeFile(); io.emit('pengaturan-update', settings);
+    tambahAktivitas(socket.data.nama, 'bos', 'HAPUS STOK', namaStok);
+  });
+  socket.on('set-stok', ({ nama, jumlah }) => {
+    if (socket.data.peran !== 'bos') return;
+    const s = settings.stok.find(x => x.nama === nama); if (s) s.jumlah = Number(jumlah);
+    simpanKeFile(); io.emit('pengaturan-update', settings);
+  });
   socket.on('order-baru', (data) => {
     if (!socket.data.peran || socket.data.peran === 'bos') return;
-
     const adaDapur = data.items.some(it => it.jenis === 'dapur');
     const adaAir = data.items.some(it => it.jenis === 'air');
-
-    const orderBaru = {
-      id: idCounter++,
-      meja: data.meja,
-      items: data.items,
-      catatan: data.catatan || '',
-      status: 'baru',
-      // PERBAIKAN NO.2: status pisah
-      statusDapur: adaDapur ? 'baru' : 'tidak-ada',
-      statusAir: adaAir ? 'baru' : 'tidak-ada',
-      waktu: new Date().toLocaleTimeString('id-ID')
-    };
+    const modal = hitungModalOrder(data.items);
+    const orderBaru = { id: idCounter++, meja: data.meja, items: data.items, catatan: data.catatan || '', status: 'baru', statusDapur: adaDapur ? 'baru' : 'tidak-ada', statusAir: adaAir ? 'baru' : 'tidak-ada', waktu: jamSekarang(), olehPelayan: socket.data.nama || 'Pelayan', olehDapur: '', olehAir: '', olehKasir: '', modal };
     orders.push(orderBaru);
-    simpanKeFile(); // PERBAIKAN NO.1
-    console.log('Order baru Meja', orderBaru.meja);
+    kurangiStokOtomatis(data.items);
+    simpanKeFile();
     io.emit('order-baru', orderBaru);
+    io.emit('pengaturan-update', settings);
+    io.emit('laporan-harian', buatLaporan());
+    tambahAktivitas(socket.data.nama, socket.data.peran, 'ORDER BARU', 'Meja ' + data.meja + ' - ' + data.items.map(i=>i.qty+'x '+i.nama).join(', '));
   });
-
-  // DAPUR / AIR / KASIR UBAH STATUS (PERBAIKAN NO.2)
   socket.on('ubah-status', ({ id, statusBaru, bagian }) => {
     if (!socket.data.peran || socket.data.peran === 'bos') return;
-
-    const order = orders.find(o => o.id === id);
-    if (!order) return;
-
+    const order = orders.find(o => o.id === id); if (!order) return;
     if (bagian === 'dapur') {
       if (order.statusDapur === 'tidak-ada') return;
-      order.statusDapur = statusBaru;
-      order.status = hitungStatusTotal(order);
+      order.statusDapur = statusBaru; order.status = hitungStatusTotal(order);
+      if (statusBaru === 'masak' && !order.olehDapur) order.olehDapur = socket.data.nama;
+      if (statusBaru === 'siap') order.olehDapur = socket.data.nama;
+      tambahAktivitas(socket.data.nama, 'dapur', statusBaru === 'masak' ? 'MULAI MASAK' : 'MAKANAN SIAP', 'Meja ' + order.meja);
     } else if (bagian === 'air') {
       if (order.statusAir === 'tidak-ada') return;
-      order.statusAir = statusBaru;
-      order.status = hitungStatusTotal(order);
+      order.statusAir = statusBaru; order.status = hitungStatusTotal(order);
+      if (statusBaru === 'masak' && !order.olehAir) order.olehAir = socket.data.nama;
+      if (statusBaru === 'siap') order.olehAir = socket.data.nama;
+      tambahAktivitas(socket.data.nama, 'air', statusBaru === 'masak' ? 'MULAI BUAT' : 'MINUMAN SIAP', 'Meja ' + order.meja);
     } else if (bagian === 'kasir' || !bagian) {
-      // Kasir yang selesaikan / bayar
       if (statusBaru === 'selesai' && order.status !== 'selesai') {
-        const totalOrder = order.items.reduce((sum, it) => sum + (it.harga * it.qty), 0);
-        totalHariIni += totalOrder;
-        order.status = 'selesai';
-      } else {
-        order.status = statusBaru;
-      }
+        const totalOrder = order.items.reduce((s, it) => s + (it.harga * it.qty), 0);
+        totalHariIni += totalOrder; totalModalHariIni += order.modal || hitungModalOrder(order.items);
+        order.status = 'selesai'; order.olehKasir = socket.data.nama;
+        io.emit('laporan-update', { totalHariIni, totalModalHariIni, untung: totalHariIni - totalModalHariIni });
+        tambahAktivitas(socket.data.nama, 'kasir', 'BAYAR / SELESAI', 'Meja ' + order.meja + ' Rp ' + totalOrder);
+      } else order.status = statusBaru;
     }
-
-    simpanKeFile(); // PERBAIKAN NO.1
-    io.emit('status-berubah', order);
+    simpanKeFile(); io.emit('status-berubah', order); io.emit('laporan-harian', buatLaporan());
   });
-
-  // KASIR RESET HARIAN
   socket.on('reset-harian', () => {
     if (socket.data.peran !== 'kasir') return;
-    orders = [];
-    totalHariIni = 0;
-    idCounter = 1;
-    simpanKeFile(); // PERBAIKAN NO.1: simpan yang sudah kosong
-    io.emit('semua-order', orders);
-    console.log('Reset harian oleh Kasir');
+    tambahAktivitas(socket.data.nama, 'kasir', 'RESET HARIAN', 'Hapus ' + orders.length + ' order, Jualan Rp ' + totalHariIni);
+    orders = []; totalHariIni = 0; totalModalHariIni = 0; idCounter = 1;
+    simpanKeFile(); io.emit('semua-order', orders);
+    io.emit('laporan-update', { totalHariIni: 0, totalModalHariIni: 0, untung: 0 });
+    io.emit('laporan-harian', buatLaporan());
   });
-
-  socket.on('disconnect', () => {
-    console.log('HP putus:', socket.id);
+  socket.on('hapus-aktivitas', () => {
+    if (socket.data.peran !== 'bos') return;
+    aktivitas = []; simpanKeFile(); io.emit('aktivitas-update', aktivitas);
   });
 });
-
-server.listen(PORT, '0.0.0.0', () => {
-  console.log(`====================================`);
-  console.log(`SERVER WARUNG JALAN di port ${PORT}`);
-  console.log(`HP lain buka: http://IP-HP-KASIR:${PORT}`);
-  console.log(`Bos ngintip: http://IP-HP-KASIR:${PORT}/api/bos?pin=${PIN_PERAN.bos}`);
-  console.log(`Data disimpan di: ${FILE_DATA}`);
-  console.log(`====================================`);
-});
+server.listen(PORT, '0.0.0.0', () => console.log(`SERVER WARUNG JALAN di port ${PORT} | PIN Bos: ${settings.pin.bos}`));
