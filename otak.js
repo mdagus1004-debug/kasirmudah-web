@@ -173,4 +173,4 @@ function ubahStokPrompt(nama, lama) { const baru = prompt('Stok baru untuk ' + n
 function tampilkanLinkBos() { const pinBos = settingsSaya?.pin?.bos || localStorage.getItem('pin-warung') || '9999'; const link = location.origin + '/api/bos?pin=' + pinBos; const el = document.getElementById('link-bos-text'); if (el) el.innerText = link; }
 function salinLinkBos() { const pinBos = settingsSaya?.pin?.bos || localStorage.getItem('pin-warung') || '9999'; const link = location.origin + '/api/bos?pin=' + pinBos; if (navigator.clipboard) navigator.clipboard.writeText(link).then(() => alert('Link tersalin!')); else alert(link); }
 function bunyiTing() { try { const ctx = new (window.AudioContext || window.webkitAudioContext)(); const o = ctx.createOscillator(); const g = ctx.createGain(); o.connect(g); g.connect(ctx.destination); o.frequency.value = 880; g.gain.value = 0.2; o.start(); setTimeout(() => { o.stop(); ctx.close(); }, 500); } catch (e) {} }
-JSEOF
+
