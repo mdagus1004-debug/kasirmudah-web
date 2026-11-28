@@ -21,7 +21,7 @@ let idCounter = 1;
 
 // 2. KASIH FILE WEB KE HP LAIN
 // HP Pelayan / Dapur tinggal buka http://IP-KASIR:3000
-app.use(express.static(path.join(__dirname, 'public')));
+app.use(express.static(__dirname));
 app.use(express.json());
 
 // 3. JENDELA BOS - Cuma bisa LIHAT, tidak bisa ubah
