@@ -1,135 +1,190 @@
-// otak.js - OTAK DI SEMUA HP
-// Dulu: simpan di localStorage HP masing-masing (makanya tidak nyambung)
-// Sekarang: semua ngomong ke Server di HP Kasir pakai Socket.io
-
+// otak.js - VERSI SERVER (bukan localStorage lagi)
 let socket;
-let peranSaya = 'pelayan'; // default, nanti diubah dari tombol pilih peran
-let ordersSaya = []; // ini cuma salinan, aslinya ada di Server
-let keranjang = []; // buat pelayan milih menu
+let peranSaya = localStorage.getItem('peran-warung') || '';
+let ordersSaya = [];
+let keranjang = [];
+let totalHariIni = 0;
 
-// 1. SAMBUNG KE SERVER SAAT APLIKASI DIBUKA
+const MENU = [
+  { nama: 'Nasi Goreng', harga: 15000, jenis: 'dapur' },
+  { nama: 'Mie Goreng', harga: 13000, jenis: 'dapur' },
+  { nama: 'Ayam Goreng', harga: 18000, jenis: 'dapur' },
+  { nama: 'Es Teh', harga: 5000, jenis: 'air' },
+  { nama: 'Es Jeruk', harga: 7000, jenis: 'air' },
+  { nama: 'Kopi', harga: 6000, jenis: 'air' },
+  { nama: 'Air Putih', harga: 3000, jenis: 'air' },
+];
+
+// --- SAMBUNG KE SERVER ---
 function sambungKeServer() {
-  // io() ini otomatis nyambung ke HP Kasir, karena kita buka web dari IP Kasir
-  // Misal buka http://192.168.1.5:3000, otomatis nyambung ke situ
+  if (typeof io === 'undefined') {
+    document.getElementById('info-koneksi').innerText = 'Gagal: Server belum jalan. Cek HP Kasir!';
+    return;
+  }
   socket = io();
-
   socket.on('connect', () => {
-    console.log('Nyambung ke Server Kasir!');
-    // Kasih tau Server: saya ini siapa
+    document.getElementById('info-koneksi').innerText = 'Router: Nyambung ✅';
     socket.emit('join', peranSaya);
-    updateStatusKoneksi('Nyambung ✅');
   });
-
   socket.on('disconnect', () => {
-    updateStatusKoneksi('Putus ❌ Cek WiFi');
+    document.getElementById('info-koneksi').innerText = 'Router: Putus ❌ Cek WiFi';
   });
-
-  // 2. SERVER KIRIM SEMUA ORDER YANG ADA (pas baru buka aplikasi)
-  socket.on('semua-order', (semuaOrderDariServer) => {
-    ordersSaya = semuaOrderDariServer;
-    tampilkanOrder();
+  socket.on('semua-order', (data) => { ordersSaya = data; tampilkanOrder(); hitungTotal(); });
+  socket.on('order-baru', (order) => {
+    ordersSaya.push(order);
+    tampilkanOrder(); hitungTotal();
+    if (peranSaya === 'dapur' || peranSaya === 'air') bunyiTing();
   });
-
-  // 3. ADA ORDER BARU DARI PELAYAN LAIN
-  socket.on('order-baru', (orderBaru) => {
-    ordersSaya.push(orderBaru);
-    tampilkanOrder();
-    // Kalau kamu di Dapur, kasih bunyi "ting!" biar kedengeran
-    if (peranSaya === 'dapur' || peranSaya === 'air') {
-      bunyiTing();
-    }
-  });
-
-  // 4. STATUS BERUBAH (Dapur pencet Masak / Siap)
   socket.on('status-berubah', (orderUpdate) => {
     const i = ordersSaya.findIndex(o => o.id === orderUpdate.id);
     if (i !== -1) ordersSaya[i] = orderUpdate;
-    tampilkanOrder();
+    tampilkanOrder(); hitungTotal();
   });
 }
 
-// 5. PILIH PERAN - Ini tombol di awal: Saya Pelayan / Dapur / Kasir / Bos
+// --- PILIH PERAN ---
 function pilihPeran(peranBaru) {
   peranSaya = peranBaru;
-  // Simpan peran saja di HP, data order JANGAN disimpan di sini lagi
   localStorage.setItem('peran-warung', peranBaru);
-  sambungKeServer();
+  document.getElementById('pilih-peran').style.display = 'none';
   tampilkanHalamanSesuaiPeran();
+  sambungKeServer();
 }
 
-// 6. PELAYAN KIRIM ORDER - Ini gantiin localStorage.setItem yang lama
-function kirimOrder(meja, catatan) {
-  if (keranjang.length === 0) {
-    alert('Keranjang masih kosong!');
-    return;
-  }
+function gantiPeran() {
+  localStorage.removeItem('peran-warung');
+  location.reload();
+}
 
-  // Kirim ke Server, bukan simpan di HP sendiri
-  socket.emit('order-baru', {
-    meja: meja,
-    items: keranjang,
-    catatan: catatan
+function tampilkanHalamanSesuaiPeran() {
+  document.getElementById('info-peran').innerText = 'Saya: ' + peranSaya.toUpperCase();
+  document.getElementById('judul').innerText = 'WARUNG - ' + peranSaya.toUpperCase();
+  document.getElementById('pilih-peran').style.display = 'none';
+
+  if (peranSaya === 'pelayan') {
+    document.getElementById('layar-pelayan').style.display = 'block';
+    tampilkanMenu();
+  } else {
+    document.getElementById('layar-order').style.display = 'block';
+    document.getElementById('judul-order').innerText =
+      peranSaya === 'bos' ? 'BOS - Ngintip Saja (Tidak Bisa Pencet)' :
+      peranSaya === 'dapur' ? 'DAPUR - Order Makanan' :
+      peranSaya === 'air' ? 'AIR - Order Minuman' : 'KASIR - Semua Order';
+    if (peranSaya === 'kasir') {
+      document.getElementById('area-kurir').style.display = 'block';
+      document.getElementById('area-kasir').style.display = 'block';
+    }
+  }
+  tampilkanOrder();
+}
+
+// --- PELAYAN ---
+function tampilkanMenu() {
+  const el = document.getElementById('daftar-menu');
+  if (!el) return;
+  el.innerHTML = '';
+  MENU.forEach((m, idx) => {
+    const btn = document.createElement('button');
+    btn.innerText = `${m.nama} - Rp ${m.harga}`;
+    btn.onclick = () => tambahKeranjang(idx);
+    el.appendChild(btn);
   });
-
-  keranjang = []; // kosongkan keranjang
-  tampilkanKeranjang();
-  alert('Order terkirim ke Dapur!');
+  updateKeranjangText();
 }
 
-// 7. DAPUR / AIR UBAH STATUS
-function ubahStatus(idOrder, statusBaru) {
-  // Bos tidak boleh, Server akan tolak juga
-  if (peranSaya === 'bos') {
-    alert('Bos cuma bisa lihat!');
-    return;
-  }
-  socket.emit('ubah-status', { id: idOrder, statusBaru: statusBaru });
+function tambahKeranjang(idx) {
+  const item = MENU[idx];
+  const ada = keranjang.find(k => k.nama === item.nama);
+  if (ada) ada.qty++;
+  else keranjang.push({ ...item, qty: 1 });
+  updateKeranjangText();
 }
 
-// 8. KASIR RESET HARIAN (Tutup Warung)
+function updateKeranjangText() {
+  const el = document.getElementById('keranjang-text');
+  if (!el) return;
+  el.innerText = keranjang.length === 0 ? 'Kosong' : keranjang.map(k => `${k.qty}x ${k.nama}`).join(', ');
+}
+
+function kirimOrder() {
+  if (keranjang.length === 0) return alert('Keranjang kosong!');
+  const meja = document.getElementById('input-meja').value || '1';
+  const catatan = document.getElementById('input-catatan')?.value || '';
+  socket.emit('order-baru', { meja, items: keranjang, catatan });
+  keranjang = [];
+  updateKeranjangText();
+  if (document.getElementById('input-catatan')) document.getElementById('input-catatan').value = '';
+  alert('Terkirim ke Dapur & Air!');
+}
+
+// --- DAPUR / AIR / KASIR ---
+function tampilkanOrder() {
+  // Filter biar Dapur cuma lihat makanan, Air cuma lihat minuman
+  let list = ordersSaya;
+  if (peranSaya === 'dapur') list = ordersSaya.filter(o => o.items.some(it => it.jenis === 'dapur'));
+  if (peranSaya === 'air') list = ordersSaya.filter(o => o.items.some(it => it.jenis === 'air'));
+
+  const targetId = peranSaya === 'pelayan' ? 'list-order-pelayan' : 'list-order';
+  const el = document.getElementById(targetId);
+  if (!el) return;
+  el.innerHTML = list.length === 0 ? '<p>Belum ada order.</p>' : '';
+
+  [...list].reverse().forEach(o => {
+    const total = o.items.reduce((s, it) => s + it.harga * it.qty, 0);
+    const div = document.createElement('div');
+    div.style.border = '1px solid #ccc'; div.style.padding = '10px'; div.style.margin = '5px 0';
+    let tombol = '';
+    if (peranSaya === 'dapur' || peranSaya === 'air') {
+      if (o.status === 'baru') tombol = `<button onclick="ubahStatus(${o.id}, 'masak')">MULAI MASAK</button>`;
+      if (o.status === 'masak') tombol = `<button onclick="ubahStatus(${o.id}, 'siap')">SUDAH SIAP</button>`;
+    }
+    if (peranSaya === 'kasir') {
+      if (o.status !== 'selesai') tombol = `<button onclick="ubahStatus(${o.id}, 'selesai')">SELESAI / BAYAR</button>`;
+    }
+    // Bos: tombol kosong, cuma lihat
+    div.innerHTML = `<b>Meja ${o.meja} - ${o.status.toUpperCase()}</b> (${o.waktu})<br>${o.items.map(it => `${it.qty}x ${it.nama}`).join('<br>')}<br>Catatan: ${o.catatan || '-'}<br><b>Total: Rp ${total}</b><br>${tombol}`;
+    el.appendChild(div);
+  });
+}
+
+function ubahStatus(id, statusBaru) {
+  if (peranSaya === 'bos') return alert('Bos cuma bisa lihat!');
+  socket.emit('ubah-status', { id, statusBaru });
+}
+
+function hitungTotal() {
+  totalHariIni = ordersSaya.filter(o => o.status === 'selesai').reduce((s, o) => s + o.items.reduce((a, it) => a + it.harga * it.qty, 0), 0);
+  const el = document.getElementById('total-hari');
+  if (el) el.innerText = 'Rp ' + totalHariIni.toLocaleString('id-ID');
+}
+
 function resetHarian() {
   if (peranSaya !== 'kasir') return;
-  if (!confirm('Yakin reset semua order hari ini?')) return;
+  if (!confirm('Reset semua?')) return;
   socket.emit('reset-harian');
 }
 
-// --- FUNGSI TAMPILAN - Kamu sesuaikan sama index.html kamu ---
-function tampilkanOrder() {
-  const tempat = document.getElementById('daftar-order');
-  if (!tempat) return;
-
-  tempat.innerHTML = '';
-  ordersSaya.forEach(order => {
-    const div = document.createElement('div');
-    div.className = 'card-order status-' + order.status;
-    div.innerHTML = `
-      <b>Meja ${order.meja} - ${order.status.toUpperCase()}</b> - ${order.waktu}<br>
-      ${order.items.map(it => `${it.qty}x ${it.nama} - Rp ${it.harga * it.qty}`).join('<br>')}
-      <br><small>${order.catatan || ''}</small><br>
-      <div class="tombol">
-        ${peranSaya === 'dapur' ? `<button onclick="ubahStatus(${order.id}, 'masak')">Masak</button> <button onclick="ubahStatus(${order.id}, 'siap')">Siap</button>` : ''}
-        ${peranSaya === 'kasir' ? `<button onclick="ubahStatus(${order.id}, 'selesai')">Selesai / Bayar</button>` : ''}
-      </div>
-    `;
-    tempat.appendChild(div);
-  });
+// --- BOS / KURIR ---
+function salinLinkBos() {
+  const link = location.origin + '/api/bos';
+  document.getElementById('link-bos-text').innerText = link;
+  navigator.clipboard?.writeText(link).then(() => alert('Link Bos tersalin! Kirim ke WA Bos.'));
 }
-
-function tampilkanKeranjang() { /* fungsi kamu yang lama, biarkan */ }
-function tampilkanHalamanSesuaiPeran() { /* fungsi kamu yang lama, biarkan */ }
-function updateStatusKoneksi(teks) {
-  const el = document.getElementById('status-koneksi');
-  if (el) el.innerText = teks;
+function kirimKeBos() {
+  // Nanti di Langkah 3 ini yang kirim kaca ke Bos lewat internet
+  alert('Ini Langkah 3: Nanti HP Kasir kirim data ini ke Bos lewat internet.\nTotal sekarang: Rp ' + totalHariIni);
 }
 function bunyiTing() {
-  try { new Audio('https://actions.google.com/sounds/v1/alarms/beep_short.ogg').play(); } catch(e){}
+  try { new Audio('https://actions.google.com/sounds/v1/alarms/beep_short.ogg').play(); } catch(e) {}
 }
 
-// JALAN PERTAMA KALI SAAT BUKA WEB
+// --- JALAN PERTAMA KALI ---
 document.addEventListener('DOMContentLoaded', () => {
-  const peranTersimpan = localStorage.getItem('peran-warung');
-  if (peranTersimpan) {
-    peranSaya = peranTersimpan;
+  if (peranSaya) {
+    tampilkanHalamanSesuaiPeran();
     sambungKeServer();
+  } else {
+    document.getElementById('info-peran').innerText = 'Pilih peran dulu di bawah';
   }
+  tampilkanMenu();
 });
