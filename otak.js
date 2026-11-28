@@ -17,6 +17,13 @@ function pilihPeran(p){
   tampilkanLayar();
 }
 
+// === GANTI PERAN / LOGOUT - BARU ===
+function gantiPeran(){
+  localStorage.removeItem('warung_peran');
+  // Orders TIDAK dihapus, biar tidak hilang pas ganti peran
+  location.href = location.href.split('?')[0];
+}
+
 // === TAMPILKAN LAYAR - 1 SCRIPT UNTUK SEMUA, BOS CUMA LIHAT ===
 function tampilkanLayar(){
   document.getElementById('pilih-peran').style.display = 'none';
@@ -109,8 +116,6 @@ function simpan(){
 }
 
 // === KURIR: Kasir kirim kaca ke Bos ===
-// Cara kurir paling gampang tanpa server mahal: Kasir salin kode, Bos tempel.
-// Nanti kalau sudah final, ini diganti pakai internet otomatis.
 function salinLinkBos(){
   const data = btoa(JSON.stringify(orders));
   const link = location.href.split('?')[0] + '?bos=' + data;
@@ -141,4 +146,4 @@ window.addEventListener('storage', (e)=>{
     orders = JSON.parse(e.newValue||'[]');
     gambarOrder();
   }
-});
+}); 
