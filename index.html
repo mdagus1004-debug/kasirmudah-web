@@ -1,114 +1,50 @@
 <!DOCTYPE html>
-<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>WARUNGKU</title><style>
-*{box-sizing:border-box}body{font-family:system-ui;margin:0;background:#FFF7ED}
-header{background:#EA580C;color:#fff;padding:14px 16px;display:flex;justify-content:space-between;align-items:center}
-header b{font-size:20px}header span{font-size:12px;background:#fff;color:#EA580C;padding:4px 8px;border-radius:20px}
-.wrap{padding:14px;max-width:900px;margin:auto}.card{background:#fff;border:1px solid #FED7AA;border-radius:14px;padding:14px;margin-bottom:12px}
-button{border:0;border-radius:10px;padding:12px 14px;font-weight:700;cursor:pointer}.btn-orange{background:#EA580C;color:#fff}.btn-green{background:#16A34A;color:#fff}.btn-gray{background:#E5E7EB}.btn-red{background:#DC2626;color:#fff}.btn-black{background:#111;color:#fff}
-input,select{width:100%;padding:12px;border:2px solid #FDBA74;border-radius:10px;font-size:16px;margin-bottom:8px}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.menu{display:grid;grid-template-columns:1fr 1fr;gap:8px}.menu button{background:#FFF7ED;border:2px solid #FDBA74;padding:14px;text-align:left}.menu button small{display:block;color:#666;font-weight:400}
-.meja{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.meja button{padding:14px;background:#FEF3C7}.meja button.active{background:#EA580C;color:#fff}
-.order{border:1px dashed #FDBA74;border-radius:12px;padding:10px;margin-bottom:8px;background:#FFFBEB}.badge{font-size:11px;padding:3px 8px;border-radius:20px;background:#FDE68A}
-.flex{display:flex;gap:8px}.flex>*{flex:1}.small{font-size:13px;color:#555}.row{display:flex;gap:8px;align-items:center}.row>*{flex:1}
-</style></head><body>
-<header><b id="warungName">🍜 WARUNGKU</b><span id="roleLabel">PILIH PERAN</span></header>
-<div class="wrap" id="app"></div>
-<script>
-// ===== PENGATURAN AWAL - BISA DIGANTI LEWAT LAYAR BOS =====
-let CFG = JSON.parse(localStorage.getItem('warung_cfg')||'null') || {
-  warungName:'WARUNGKU',
-  pins:{pelayan:'1111',dapur:'2222',air:'3333',kasir:'4444',bos:'9999'},
-  masterPin:'8888',
-  mejaCount:8,
-  menus:[{n:'Nasi Goreng',h:20000,t:'dapur'},{n:'Mie Goreng',h:18000,t:'dapur'},{n:'Ayam Geprek',h:22000,t:'dapur'},{n:'Nasi Putih',h:5000,t:'dapur'},{n:'Es Teh',h:5000,t:'air'},{n:'Es Jeruk',h:8000,t:'air'},{n:'Kopi Hitam',h:7000,t:'air'},{n:'Air Putih',h:3000,t:'air'}]
-};
-function saveCfg(){localStorage.setItem('warung_cfg',JSON.stringify(CFG));}
-let orders=JSON.parse(localStorage.getItem('warung_orders')||'[]');
-let role=localStorage.getItem('warung_role')||''; let meja='Meja 1'; let cart=[]; let pilihRole=''; let bosPage='pantau'; let masterOk=false;
-function save(){localStorage.setItem('warung_orders',JSON.stringify(orders)); render();}
-function render(){
- const app=document.getElementById('app');
- document.getElementById('warungName').textContent='🍜 '+CFG.warungName;
- document.getElementById('roleLabel').textContent=role?role.toUpperCase():'PILIH PERAN';
- // 1. PILIH PERAN
- if(!role && !pilihRole){app.innerHTML=`<div class="card"><h2>Pilih HP ini jadi apa?</h2><div class="grid">
- <button class="btn-orange" onclick="mintaPin('pelayan')">🧑‍🍳 PELAYAN</button>
- <button class="btn-orange" onclick="mintaPin('dapur')">🍳 DAPUR</button>
- <button class="btn-orange" onclick="mintaPin('air')">🥤 BUAT AIR</button>
- <button class="btn-orange" onclick="mintaPin('kasir')">💰 KASIR</button>
- <button class="btn-orange" onclick="mintaPin('bos')">👑 BOS</button></div>
- <p class="small">Tiap peran ada PIN. PIN awal: Pelayan 1111, Dapur 2222, Air 3333, Kasir 4444, Bos 9999, Master 8888. Bos bisa ganti semua di Pengaturan.</p></div>`; return;}
- // 2. MASUKKAN PIN PERAN
- if(!role && pilihRole){app.innerHTML=`<div class="card"><h2>Masukkan PIN ${pilihRole.toUpperCase()}</h2><input id="pinInput" type="password" inputmode="numeric" placeholder="••••" maxlength="6"><div class="flex"><button class="btn-green" onclick="cekPin()">✅ MASUK</button><button class="btn-gray" onclick="pilihRole='';render()">Batal</button></div></div>`; document.getElementById('pinInput')?.focus(); return;}
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Warung - Router</title>
+<link rel="stylesheet" href="gaya.css">
+</head>
+<body>
 
- // 3. PELAYAN
- if(role==='pelayan'){
-  let mejaList=Array.from({length:CFG.mejaCount},(_,i)=>i+1);
-  app.innerHTML=`<div class="card"><h2>🧑‍🍳 PELAYAN</h2>
-  <div class="meja">${mejaList.map(i=>`<button class="${meja==='Meja '+i?'active':''}" onclick="meja='Meja ${i}';render()">Meja ${i}</button>`).join('')}</div>
-  <h3>Menu - ${meja}</h3><div class="menu">${CFG.menus.map((m,idx)=>`<button onclick="addCart(${idx})"><b>${m.n}</b><small>Rp ${m.h.toLocaleString('id-ID')} • ${m.t==='dapur'?'Dapur':'Buat Air'}</small></button>`).join('')}</div>
-  <h3>Keranjang</h3>${cart.length?cart.map((c,i)=>`<div class="flex"><span>${c.n} x${c.qty}</span><b>Rp ${(c.h*c.qty).toLocaleString('id-ID')}</b><button class="btn-gray" onclick="cart.splice(${i},1);render()">Hapus</button></div>`).join(''):'<p class="small">Belum ada pesanan</p>'}
-  <p><b>Total: Rp ${cart.reduce((s,c)=>s+c.h*c.qty,0).toLocaleString('id-ID')}</b></p>
-  <div class="flex"><button class="btn-green" onclick="kirim()">🚀 KIRIM</button><button class="btn-gray" onclick="keluar()">Keluar</button></div></div>
-  <div class="card"><h3>Status ${meja}</h3>${orders.filter(o=>o.meja===meja&&o.status!=='LUNAS').map(o=>`<div class="order"><b>${o.meja}</b> <span class="badge">${o.status}</span><br>${o.items.map(i=>i.n+' x'+i.qty).join(', ')}<br><b>Rp ${o.total.toLocaleString('id-ID')}</b><br><span class="small">Dapur: ${o.dapurDone?'✅':'⏳'} | Air: ${o.airDone?'✅':'⏳'}</span></div>`).join('')||'Belum ada order'}</div>`; return;}
+<header>
+  <h1 id="judul">WARUNG</h1>
+  <p id="info-peran">Memuat...</p>
+  <p id="info-koneksi">Router: Mencari...</p>
+</header>
 
- // 4. DAPUR / AIR
- if(role==='dapur'||role==='air'){
-  const isDapur=role==='dapur'; const list=orders.filter(o=>o.status!=='LUNAS'&&o.items.some(i=>(isDapur?i.t==='dapur':i.t==='air')));
-  app.innerHTML=`<div class="card"><h2>${isDapur?'🍳 DAPUR':'🥤 BUAT AIR'}</h2>
-  ${list.map(o=>{const items=o.items.filter(i=>(isDapur?i.t==='dapur':i.t==='air')); const done=isDapur?o.dapurDone:o.airDone; return `<div class="order"><b>${o.meja} • ${o.created}</b><br>${items.map(i=>`<h3>${i.n} x${i.qty}</h3>`).join('')}<button class="${done?'btn-gray':'btn-green'}" onclick="toggleDone(${o.id},'${role}')">${done?'✅ SUDAH SELESAI':'✅ SELESAI'}</button></div>`}).join('')||'<p>🎉 Tidak ada antrian.</p>'}<button class="btn-gray" onclick="keluar()">Keluar</button></div>`; return;}
+<!-- PILIH PERAN, cuma di awal -->
+<div id="pilih-peran">
+  <button onclick="pilihPeran('pelayan')">Saya PELAYAN</button>
+  <button onclick="pilihPeran('dapur')">Saya DAPUR</button>
+  <button onclick="pilihPeran('air')">Saya AIR / MINUMAN</button>
+  <button onclick="pilihPeran('kasir')">Saya KASIR</button>
+  <button onclick="pilihPeran('bos')">Saya BOS (Lihat Saja)</button>
+</div>
 
- // 5. KASIR
- if(role==='kasir'){
-  app.innerHTML=`<div class="card"><h2>💰 KASIR</h2>${orders.filter(o=>o.status!=='LUNAS').map(o=>`<div class="order"><b>${o.meja} • ${o.created}</b><br>${o.items.map(i=>i.n+' x'+i.qty).join(', ')}<br><b>Total Rp ${o.total.toLocaleString('id-ID')}</b><br><span class="small">Dapur ${o.dapurDone?'✅':'⏳'} | Air ${o.airDone?'✅':'⏳'}</span><div class="flex" style="margin-top:8px"><button class="btn-green" onclick="lunas(${o.id})">💵 LUNAS</button><button class="btn-red" onclick="batal(${o.id})">Batal</button></div></div>`).join('')||'<p>Belum ada yang bayar.</p>'}<button class="btn-gray" onclick="keluar()">Keluar</button></div>
-  <div class="card"><h3>Omset Hari Ini: Rp ${orders.filter(o=>o.status==='LUNAS').reduce((s,o)=>s+o.total,0).toLocaleString('id-ID')}</h3></div>`; return;}
+<!-- LAYAR PELAYAN -->
+<div id="layar-pelayan" class="layar" style="display:none">
+  <h2>Pelayan - Buat Order</h2>
+  <label>Meja: <input id="input-meja" type="number" value="1"></label>
+  <div id="daftar-menu"></div>
+  <h3>Keranjang: <span id="keranjang-text">Kosong</span></h3>
+  <button id="btn-kirim" onclick="kirimOrder()">KIRIM KE DAPUR & AIR</button>
+</div>
 
- // 6. BOS - LAPIS 1 PANTAU
- if(role==='bos' && bosPage==='pantau'){
-  const omset=orders.filter(o=>o.status==='LUNAS').reduce((s,o)=>s+o.total,0);
-  app.innerHTML=`<div class="card"><h2>👑 BOS - Pantau</h2><p><b>Omset: Rp ${omset.toLocaleString('id-ID')}</b> | Belum Lunas: ${orders.filter(o=>o.status!=='LUNAS').length} | Total Order: ${orders.length}</p>
-  ${orders.map(o=>`<div class="order"><b>${o.meja} • ${o.created}</b> <span class="badge">${o.status}</span><br>${o.items.map(i=>i.n+' x'+i.qty).join(', ')} - <b>Rp ${o.total.toLocaleString('id-ID')}</b></div>`).join('')||'Belum ada order'}
-  <div class="flex"><button class="btn-black" onclick="bosPage='pinMaster';masterOk=false;render()">⚙️ PENGATURAN</button><button class="btn-gray" onclick="keluar()">Keluar</button></div></div>`; return;}
+<!-- LAYAR DAPUR / AIR / KASIR / BOS - Sama, dari 1 script -->
+<div id="layar-order" class="layar" style="display:none">
+  <h2 id="judul-order">Order Masuk</h2>
+  <div id="list-order"></div>
+  <h3>Total Hari Ini: <span id="total-hari">Rp 0</span></h3>
+  <div id="area-kurir" style="display:none">
+    <p>Kasir = Kurir ke Bos</p>
+    <button onclick="salinLinkBos()">SALIN LINK BOS</button>
+    <p id="link-bos-text"></p>
+    <button onclick="kirimKeBos()">KIRIM KACA KE BOS SEKARANG</button>
+  </div>
+</div>
 
- // 7. BOS - MINTA PIN MASTER
- if(role==='bos' && bosPage==='pinMaster' && !masterOk){
-  app.innerHTML=`<div class="card"><h2>⚙️ PENGATURAN - Masukkan PIN Master</h2><p class="small">PIN Master awal: 8888. Hanya Bos yang tahu.</p><input id="masterInput" type="password" inputmode="numeric" placeholder="••••" maxlength="6"><div class="flex"><button class="btn-black" onclick="cekMaster()">✅ BUKA PENGATURAN</button><button class="btn-gray" onclick="bosPage='pantau';render()">Kembali</button></div></div>`; document.getElementById('masterInput')?.focus(); return;}
-
- // 8. BOS - LAPIS 2 PENGATURAN
- if(role==='bos' && bosPage==='pinMaster' && masterOk){
-  app.innerHTML=`<div class="card"><h2>⚙️ PENGATURAN BOS</h2>
-  <h3>🏷️ Nama Warung</h3><div class="row"><input id="namaWarung" value="${CFG.warungName}"><button class="btn-green" onclick="gantiNama()">Simpan</button></div>
-  <h3>🪑 Jumlah Meja (sekarang ${CFG.mejaCount})</h3><div class="row"><input id="jmlMeja" type="number" value="${CFG.mejaCount}"><button class="btn-green" onclick="gantiMeja()">Simpan</button></div>
-  <h3>🔑 Ganti PIN</h3>
-  <label class="small">PIN Pelayan</label><div class="row"><input id="pin_pelayan" value="${CFG.pins.pelayan}"><button class="btn-green" onclick="gantiPin('pelayan')">Simpan</button></div>
-  <label class="small">PIN Dapur</label><div class="row"><input id="pin_dapur" value="${CFG.pins.dapur}"><button class="btn-green" onclick="gantiPin('dapur')">Simpan</button></div>
-  <label class="small">PIN Buat Air</label><div class="row"><input id="pin_air" value="${CFG.pins.air}"><button class="btn-green" onclick="gantiPin('air')">Simpan</button></div>
-  <label class="small">PIN Kasir</label><div class="row"><input id="pin_kasir" value="${CFG.pins.kasir}"><button class="btn-green" onclick="gantiPin('kasir')">Simpan</button></div>
-  <label class="small">PIN Bos (Masuk)</label><div class="row"><input id="pin_bos" value="${CFG.pins.bos}"><button class="btn-green" onclick="gantiPin('bos')">Simpan</button></div>
-  <label class="small">PIN Master (Buka Pengaturan)</label><div class="row"><input id="pin_master" value="${CFG.masterPin}"><button class="btn-green" onclick="gantiMaster()">Simpan</button></div>
-  <h3>🍜 Menu</h3>
-  ${CFG.menus.map((m,i)=>`<div class="row"><input value="${m.n}" onchange="CFG.menus[${i}].n=this.value;saveCfg()"><input type="number" value="${m.h}" onchange="CFG.menus[${i}].h=parseInt(this.value||0);saveCfg();render()"><select onchange="CFG.menus[${i}].t=this.value;saveCfg()"><option value="dapur" ${m.t==='dapur'?'selected':''}>Dapur</option><option value="air" ${m.t==='air'?'selected':''}>Buat Air</option></select><button class="btn-red" onclick="hapusMenu(${i})">✕</button></div>`).join('')}
-  <h4>Tambah Menu Baru</h4><input id="newNama" placeholder="Nama menu baru, contoh Nasi Uduk"><input id="newHarga" type="number" placeholder="Harga, contoh 15000"><select id="newTipe"><option value="dapur">Masuk Dapur</option><option value="air">Masuk Buat Air</option></select><button class="btn-green" onclick="tambahMenu()">+ Tambah Menu</button>
-  <h3>🗑️ Reset</h3><button class="btn-red" onclick="if(confirm('Hapus semua order hari ini?')){orders=[];save()}">🗑️ Reset Hari Ini</button>
-  <br><br><button class="btn-gray" style="width:100%" onclick="bosPage='pantau';masterOk=false;render()">← Kembali ke Pantau</button>
-  </div>`; return;}
-}
-function mintaPin(r){pilihRole=r; render();}
-function cekPin(){let v=document.getElementById('pinInput').value; if(v===CFG.pins[pilihRole]){role=pilihRole; pilihRole=''; bosPage='pantau'; localStorage.setItem('warung_role',role); render();} else alert('❌ PIN Salah!');}
-function cekMaster(){let v=document.getElementById('masterInput').value; if(v===CFG.masterPin){masterOk=true; render();} else alert('❌ PIN Master Salah!');}
-function keluar(){role=''; pilihRole=''; bosPage='pantau'; masterOk=false; localStorage.removeItem('warung_role'); render();}
-function addCart(i){let f=cart.find(c=>c.n===CFG.menus[i].n); if(f)f.qty++; else cart.push({...CFG.menus[i],qty:1}); render();}
-function kirim(){if(!cart.length)return alert('Keranjang kosong'); const total=cart.reduce((s,i)=>s+i.h*i.qty,0); orders.push({id:Date.now(),meja,items:[...cart],total,status:'BARU',dapurDone:false,airDone:false,created:new Date().toLocaleTimeString('id-ID')}); save(); cart=[]; alert('✅ Terkirim!');}
-function toggleDone(id,who){let o=orders.find(x=>x.id===id); if(who==='dapur')o.dapurDone=!o.dapurDone; else o.airDone=!o.airDone; if(o.dapurDone&&o.airDone)o.status='SIAP ANTAR'; save();}
-function lunas(id){let o=orders.find(x=>x.id===id); o.status='LUNAS'; save();}
-function batal(id){if(confirm('Batalkan order ini?')){orders=orders.filter(x=>x.id!==id); save();}}
-function gantiNama(){CFG.warungName=document.getElementById('namaWarung').value||'WARUNGKU'; saveCfg(); alert('✅ Nama warung diganti'); render();}
-function gantiMeja(){CFG.mejaCount=parseInt(document.getElementById('jmlMeja').value||8); saveCfg(); alert('✅ Jumlah meja diganti'); render();}
-function gantiPin(k){CFG.pins[k]=document.getElementById('pin_'+k).value; saveCfg(); alert('✅ PIN '+k+' diganti jadi '+CFG.pins[k]);}
-function gantiMaster(){CFG.masterPin=document.getElementById('pin_master').value; saveCfg(); alert('✅ PIN Master diganti');}
-function tambahMenu(){let n=document.getElementById('newNama').value.trim(); let h=parseInt(document.getElementById('newHarga').value||0); let t=document.getElementById('newTipe').value; if(!n||!h) return alert('Isi nama & harga dulu'); CFG.menus.push({n,h,t}); saveCfg(); render(); alert('✅ Menu ditambah');}
-function hapusMenu(i){if(confirm('Hapus '+CFG.menus[i].n+'?')){CFG.menus.splice(i,1); saveCfg(); render();}}
-window.addEventListener('storage',()=>{orders=JSON.parse(localStorage.getItem('warung_orders')||'[]'); CFG=JSON.parse(localStorage.getItem('warung_cfg')||JSON.stringify(CFG)); render();});
-render();
-</script></body></html>
+<script src="otak.js"></script>
+</body>
+</html>
