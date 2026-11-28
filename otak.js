@@ -1,149 +1,135 @@
-// === DATA MENU ===
-const MENU = [
-  {id:1, nama:'Nasi Goreng', harga:15000, ke:'dapur'},
-  {id:2, nama:'Mie Goreng', harga:13000, ke:'dapur'},
-  {id:3, nama:'Es Teh', harga:5000, ke:'air'},
-  {id:4, nama:'Kopi', harga:8000, ke:'air'},
-];
+// otak.js - OTAK DI SEMUA HP
+// Dulu: simpan di localStorage HP masing-masing (makanya tidak nyambung)
+// Sekarang: semua ngomong ke Server di HP Kasir pakai Socket.io
 
-let peran = localStorage.getItem('warung_peran') || '';
-let keranjang = [];
-let orders = JSON.parse(localStorage.getItem('warung_orders') || '[]');
+let socket;
+let peranSaya = 'pelayan'; // default, nanti diubah dari tombol pilih peran
+let ordersSaya = []; // ini cuma salinan, aslinya ada di Server
+let keranjang = []; // buat pelayan milih menu
 
-// === PILIH PERAN ===
-function pilihPeran(p){
-  peran = p;
-  localStorage.setItem('warung_peran', p);
-  tampilkanLayar();
+// 1. SAMBUNG KE SERVER SAAT APLIKASI DIBUKA
+function sambungKeServer() {
+  // io() ini otomatis nyambung ke HP Kasir, karena kita buka web dari IP Kasir
+  // Misal buka http://192.168.1.5:3000, otomatis nyambung ke situ
+  socket = io();
+
+  socket.on('connect', () => {
+    console.log('Nyambung ke Server Kasir!');
+    // Kasih tau Server: saya ini siapa
+    socket.emit('join', peranSaya);
+    updateStatusKoneksi('Nyambung ✅');
+  });
+
+  socket.on('disconnect', () => {
+    updateStatusKoneksi('Putus ❌ Cek WiFi');
+  });
+
+  // 2. SERVER KIRIM SEMUA ORDER YANG ADA (pas baru buka aplikasi)
+  socket.on('semua-order', (semuaOrderDariServer) => {
+    ordersSaya = semuaOrderDariServer;
+    tampilkanOrder();
+  });
+
+  // 3. ADA ORDER BARU DARI PELAYAN LAIN
+  socket.on('order-baru', (orderBaru) => {
+    ordersSaya.push(orderBaru);
+    tampilkanOrder();
+    // Kalau kamu di Dapur, kasih bunyi "ting!" biar kedengeran
+    if (peranSaya === 'dapur' || peranSaya === 'air') {
+      bunyiTing();
+    }
+  });
+
+  // 4. STATUS BERUBAH (Dapur pencet Masak / Siap)
+  socket.on('status-berubah', (orderUpdate) => {
+    const i = ordersSaya.findIndex(o => o.id === orderUpdate.id);
+    if (i !== -1) ordersSaya[i] = orderUpdate;
+    tampilkanOrder();
+  });
 }
 
-// === GANTI PERAN / LOGOUT - BARU ===
-function gantiPeran(){
-  localStorage.removeItem('warung_peran');
-  // Orders TIDAK dihapus, biar tidak hilang pas ganti peran
-  location.href = location.href.split('?')[0];
+// 5. PILIH PERAN - Ini tombol di awal: Saya Pelayan / Dapur / Kasir / Bos
+function pilihPeran(peranBaru) {
+  peranSaya = peranBaru;
+  // Simpan peran saja di HP, data order JANGAN disimpan di sini lagi
+  localStorage.setItem('peran-warung', peranBaru);
+  sambungKeServer();
+  tampilkanHalamanSesuaiPeran();
 }
 
-// === TAMPILKAN LAYAR - 1 SCRIPT UNTUK SEMUA, BOS CUMA LIHAT ===
-function tampilkanLayar(){
-  document.getElementById('pilih-peran').style.display = 'none';
-  document.getElementById('info-peran').innerText = 'Peran: ' + peran.toUpperCase();
-
-  if(peran === 'pelayan'){
-    document.getElementById('layar-pelayan').style.display = 'block';
-    gambarMenu();
-  } else {
-    document.getElementById('layar-order').style.display = 'block';
-    document.getElementById('judul-order').innerText =
-      peran === 'bos' ? 'KACA KASIR - Bos Cuma Lihat' :
-      peran === 'kasir' ? 'KASIR - Bisa Pencet' : 'ORDER - ' + peran.toUpperCase();
-    if(peran === 'kasir') document.getElementById('area-kurir').style.display = 'block';
+// 6. PELAYAN KIRIM ORDER - Ini gantiin localStorage.setItem yang lama
+function kirimOrder(meja, catatan) {
+  if (keranjang.length === 0) {
+    alert('Keranjang masih kosong!');
+    return;
   }
-  gambarOrder();
-}
 
-function gambarMenu(){
-  document.getElementById('daftar-menu').innerHTML = MENU.map(m =>
-    `<button onclick="tambahKeranjang(${m.id})">${m.nama} - Rp ${m.harga} (${m.ke})</button>`
-  ).join('');
-}
-
-function tambahKeranjang(id){
-  const item = MENU.find(m=>m.id===id);
-  keranjang.push(item);
-  document.getElementById('keranjang-text').innerText = keranjang.map(k=>k.nama).join(', ');
-}
-
-function kirimOrder(){
-  if(keranjang.length===0) return alert('Keranjang kosong');
-  const meja = document.getElementById('input-meja').value;
-  const baru = {
-    id: Date.now(),
+  // Kirim ke Server, bukan simpan di HP sendiri
+  socket.emit('order-baru', {
     meja: meja,
     items: keranjang,
-    total: keranjang.reduce((a,b)=>a+b.harga,0),
-    sudahBayar: false,
-    waktu: new Date().toLocaleTimeString('id-ID')
-  };
-  orders.push(baru);
-  simpan();
-  keranjang = [];
-  document.getElementById('keranjang-text').innerText = 'Kosong';
-  alert('Terkirim ke Dapur & Air & Kasir!');
+    catatan: catatan
+  });
+
+  keranjang = []; // kosongkan keranjang
+  tampilkanKeranjang();
+  alert('Order terkirim ke Dapur!');
 }
 
-// === GAMBAR ORDER - KASIR DAN BOS PAKAI FUNGSI YANG SAMA, JADI PASTI SAMA ===
-function gambarOrder(){
-  const list = document.getElementById('list-order');
-  if(!list) return;
-  // Filter: Dapur cuma lihat makanan, Air cuma lihat minuman, Kasir & Bos lihat semua
-  let tampil = orders;
-  if(peran==='dapur') tampil = orders.filter(o=>o.items.some(i=>i.ke==='dapur'));
-  if(peran==='air') tampil = orders.filter(o=>o.items.some(i=>i.ke==='air'));
-
-  list.innerHTML = tampil.map(o=>`
-    <div class="kartu-order ${o.sudahBayar?'bayar':''}">
-      <b>Meja ${o.meja}</b> - ${o.waktu}<br>
-      ${o.items.map(i=>i.nama).join(', ')}<br>
-      Total: Rp ${o.total} - ${o.sudahBayar?'SUDAH BAYAR':'BELUM BAYAR'}
-      ${peran==='kasir' ? `<br><button onclick="tandaiBayar(${o.id})">SUDAH BAYAR</button><button onclick="hapusOrder(${o.id})" style="background:#f44336">BATAL</button>` : ''}
-      ${peran==='bos' ? `<br><i>Bos cuma lihat, tidak bisa pencet</i>` : ''}
-    </div>
-  `).join('') || '<p>Belum ada order</p>';
-
-  const total = orders.filter(o=>o.sudahBayar).reduce((a,b)=>a+b.total,0);
-  document.getElementById('total-hari').innerText = 'Rp ' + total.toLocaleString('id-ID');
-}
-
-function tandaiBayar(id){
-  if(peran!=='kasir') return; // Bos tidak bisa
-  orders = orders.map(o=>o.id===id?{...o,sudahBayar:true}:o);
-  simpan();
-}
-function hapusOrder(id){
-  if(peran!=='kasir') return;
-  orders = orders.filter(o=>o.id!==id);
-  simpan();
-}
-
-function simpan(){
-  localStorage.setItem('warung_orders', JSON.stringify(orders));
-  gambarOrder();
-  // Kalau Kasir, otomatis jadi kurir: simpan kaca untuk Bos
-  if(peran==='kasir'){
-    localStorage.setItem('warung_kaca_bos', JSON.stringify({orders, waktu:new Date().toLocaleTimeString('id-ID')}));
+// 7. DAPUR / AIR UBAH STATUS
+function ubahStatus(idOrder, statusBaru) {
+  // Bos tidak boleh, Server akan tolak juga
+  if (peranSaya === 'bos') {
+    alert('Bos cuma bisa lihat!');
+    return;
   }
+  socket.emit('ubah-status', { id: idOrder, statusBaru: statusBaru });
 }
 
-// === KURIR: Kasir kirim kaca ke Bos ===
-function salinLinkBos(){
-  const data = btoa(JSON.stringify(orders));
-  const link = location.href.split('?')[0] + '?bos=' + data;
-  document.getElementById('link-bos-text').innerText = link;
-  navigator.clipboard.writeText(link);
-  alert('Link Bos tersalin! Kirim via WA ke Bos');
-}
-function kirimKeBos(){
-  salinLinkBos();
+// 8. KASIR RESET HARIAN (Tutup Warung)
+function resetHarian() {
+  if (peranSaya !== 'kasir') return;
+  if (!confirm('Yakin reset semua order hari ini?')) return;
+  socket.emit('reset-harian');
 }
 
-// Kalau buka link Bos, langsung tampil kaca Kasir
-const params = new URLSearchParams(location.search);
-if(params.get('bos')){
-  try{
-    orders = JSON.parse(atob(params.get('bos')));
-    peran = 'bos';
-    localStorage.setItem('warung_peran','bos');
-  }catch(e){}
+// --- FUNGSI TAMPILAN - Kamu sesuaikan sama index.html kamu ---
+function tampilkanOrder() {
+  const tempat = document.getElementById('daftar-order');
+  if (!tempat) return;
+
+  tempat.innerHTML = '';
+  ordersSaya.forEach(order => {
+    const div = document.createElement('div');
+    div.className = 'card-order status-' + order.status;
+    div.innerHTML = `
+      <b>Meja ${order.meja} - ${order.status.toUpperCase()}</b> - ${order.waktu}<br>
+      ${order.items.map(it => `${it.qty}x ${it.nama} - Rp ${it.harga * it.qty}`).join('<br>')}
+      <br><small>${order.catatan || ''}</small><br>
+      <div class="tombol">
+        ${peranSaya === 'dapur' ? `<button onclick="ubahStatus(${order.id}, 'masak')">Masak</button> <button onclick="ubahStatus(${order.id}, 'siap')">Siap</button>` : ''}
+        ${peranSaya === 'kasir' ? `<button onclick="ubahStatus(${order.id}, 'selesai')">Selesai / Bayar</button>` : ''}
+      </div>
+    `;
+    tempat.appendChild(div);
+  });
 }
 
-// Jalan pertama kali
-if(peran) tampilkanLayar();
+function tampilkanKeranjang() { /* fungsi kamu yang lama, biarkan */ }
+function tampilkanHalamanSesuaiPeran() { /* fungsi kamu yang lama, biarkan */ }
+function updateStatusKoneksi(teks) {
+  const el = document.getElementById('status-koneksi');
+  if (el) el.innerText = teks;
+}
+function bunyiTing() {
+  try { new Audio('https://actions.google.com/sounds/v1/alarms/beep_short.ogg').play(); } catch(e){}
+}
 
-// Biar kalau ada HP lain ubah, layar ikut update (di Router yang sama)
-window.addEventListener('storage', (e)=>{
-  if(e.key==='warung_orders'){
-    orders = JSON.parse(e.newValue||'[]');
-    gambarOrder();
+// JALAN PERTAMA KALI SAAT BUKA WEB
+document.addEventListener('DOMContentLoaded', () => {
+  const peranTersimpan = localStorage.getItem('peran-warung');
+  if (peranTersimpan) {
+    peranSaya = peranTersimpan;
+    sambungKeServer();
   }
-}); 
+});
