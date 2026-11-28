@@ -47,6 +47,8 @@ function kurangDariKeranjang(nama) { const a = keranjang.find(k => k.nama === na
 function hapusDariKeranjang(nama) { keranjang = keranjang.filter(k => k.nama !== nama); tampilkanKeranjang(); }
 function tampilkanKeranjang() { const el = document.getElementById('isi-keranjang'); if (!el) return; if (keranjang.length === 0) { el.innerHTML = '<p>Keranjang kosong.</p>'; return; } let html = '', total = 0; keranjang.forEach(k => { total += k.harga * k.qty; html += `<div style="display:flex;justify-content:space-between;margin:4px 0"><span>${k.qty}x ${k.nama} - Rp ${k.harga*k.qty}</span><span><button onclick="kurangDariKeranjang('${k.nama}')">-</button> <button onclick="tambahKeKeranjang(MENU.findIndex(m=>m.nama==='${k.nama}'))">+</button> <button onclick="hapusDariKeranjang('${k.nama}')">Hapus</button></span></div>`; }); html += `<hr><b>Total: Rp ${total}</b>`; el.innerHTML = html; }
 function kirimOrder() { if (keranjang.length === 0) return alert('Keranjang kosong!'); const meja = document.getElementById('input-meja')?.value; if (!meja) return alert('Isi nomor meja!'); const catatan = document.getElementById('input-catatan')?.value || ''; socket.emit('order-baru', { meja, items: keranjang, catatan }); keranjang = []; tampilkanKeranjang(); if (document.getElementById('input-catatan')) document.getElementById('input-catatan').value = ''; alert('Order Meja ' + meja + ' terkirim!'); }
+
+// FIX FINAL PELAYAN: cuma yang SIAP, ada tombol DIANTAR
 function tampilkanOrderPelayanPisah() {
   const elDapur = document.getElementById('list-order-pelayan-dapur');
   const elAir = document.getElementById('list-order-pelayan-air');
@@ -55,30 +57,30 @@ function tampilkanOrderPelayanPisah() {
     const items = o.items.filter(it => jenis === 'dapur' ? (it.jenis === 'dapur' || it.jenis === 'snack') : it.jenis === 'air');
     if (!items.length) return '';
     const st = jenis === 'dapur' ? (o.statusDapur || '-') : (o.statusAir || '-');
-    const warna = st === 'siap' ? 'background:#e6ffe6' : st === 'masak' ? 'background:#fff3cd' : 'background:#fff';
+    if (st !== 'siap') return '';
     const total = items.reduce((s, it) => s + it.harga * it.qty, 0);
-    return `<div style="border:1px solid #ccc;padding:10px;margin:5px 0;${warna}"><b>Meja ${o.meja} - ${st.toUpperCase()}</b> (${o.waktu||''})<br>${items.map(it=>`${it.qty}x ${it.nama}`).join('<br>')}<br><small>Catatan: ${o.catatan||'-'} | Total bagian ini: Rp ${total}</small></div>`;
+    return `<div style="border:1px solid #ccc;padding:10px;margin:5px 0;background:#e6ffe6"><b>Meja ${o.meja} - SIAP DIANTAR</b> (${o.waktu||''})<br>${items.map(it=>`${it.qty}x ${it.nama}`).join('<br>')}<br><small>Catatan: ${o.catatan||'-'} | Total bagian ini: Rp ${total}</small><br><button onclick="ubahStatus(${o.id}, 'diantar', '${jenis}')" style="background:green;color:white;padding:10px;width:100%;margin-top:5px">SUDAH DIANTAR ✅</button></div>`;
   };
   const aktif = ordersSaya.filter(o => o.status !== 'selesai');
   const listD = [...aktif].reverse().filter(o => o.items.some(it => it.jenis === 'dapur' || it.jenis === 'snack'));
   const listA = [...aktif].reverse().filter(o => o.items.some(it => it.jenis === 'air'));
-  elDapur.innerHTML = listD.length ? listD.map(o => buatKartu(o, 'dapur')).join('') : '<p>Belum ada order dapur.</p>';
-  elAir.innerHTML = listA.length ? listA.map(o => buatKartu(o, 'air')).join('') : '<p>Belum ada order air.</p>';
+  elDapur.innerHTML = listD.map(o => buatKartu(o, 'dapur')).join('') || '<p>Belum ada yang siap diantar.</p>';
+  elAir.innerHTML = listA.map(o => buatKartu(o, 'air')).join('') || '<p>Belum ada yang siap diantar.</p>';
 }
 function tampilkanOrder() {
   if (peranSaya === 'pelayan') { tampilkanOrderPelayanPisah(); return; }
   let list = ordersSaya;
   let targetId = '';
   if (peranSaya === 'dapur') {
-    list = ordersSaya.filter(o => o.items.some(it => it.jenis === 'dapur' || it.jenis === 'snack') && o.statusDapur !== 'siap' && o.statusDapur !== 'tidak-ada' && o.status !== 'selesai');
+    list = ordersSaya.filter(o => o.items.some(it => it.jenis === 'dapur' || it.jenis === 'snack') && o.statusDapur !== 'siap' && o.statusDapur !== 'diantar' && o.statusDapur !== 'tidak-ada' && o.status !== 'selesai');
     targetId = 'list-order-dapur';
   }
   if (peranSaya === 'air') {
-    list = ordersSaya.filter(o => o.items.some(it => it.jenis === 'air') && o.statusAir !== 'siap' && o.statusAir !== 'tidak-ada' && o.status !== 'selesai');
+    list = ordersSaya.filter(o => o.items.some(it => it.jenis === 'air') && o.statusAir !== 'siap' && o.statusAir !== 'diantar' && o.statusAir !== 'tidak-ada' && o.status !== 'selesai');
     targetId = 'list-order-air';
   }
   if (peranSaya === 'kasir') {
-    list = ordersSaya.filter(o => o.status === 'siap');
+    list = ordersSaya.filter(o => o.status === 'diantar' || o.status === 'siap');
     targetId = 'list-order-kasir';
   }
   if (peranSaya === 'bos') {
@@ -135,7 +137,7 @@ function tampilkanLaporanHarianBos() {
 function tampilkanAktivitasBos() {
   const el = document.getElementById('list-aktivitas-bos'); if (!el) return;
   if (!aktivitasSaya || aktivitasSaya.length === 0) { el.innerHTML = '<p>Belum ada aktivitas.</p>'; return; }
-  const emoji = { 'LOGIN': '🔓', 'ORDER BARU': '📝', 'MULAI MASAK': '🍳', 'MAKANAN SIAP': '✅', 'MULAI BUAT': '🥤', 'MINUMAN SIAP': '✅', 'BAYAR / SELESAI': '💰', 'RESET HARIAN': '🔄', 'TAMBAH MENU': '➕', 'HAPUS MENU': '➖', 'TAMBAH STOK': '📦', 'HAPUS STOK': '📦', 'UBAH PENGATURAN': '⚙️' };
+  const emoji = { 'LOGIN': '🔓', 'ORDER BARU': '📝', 'MULAI MASAK': '🍳', 'MAKANAN SIAP': '✅', 'MULAI BUAT': '🥤', 'MINUMAN SIAP': '✅', 'BAYAR / SELESAI': '💰', 'RESET HARIAN': '🔄', 'TAMBAH MENU': '➕', 'HAPUS MENU': '➖', 'TAMBAH STOK': '📦', 'HAPUS STOK': '📦', 'UBAH PENGATURAN': '⚙️', 'SUDAH DIANTAR': '🚶' };
   el.innerHTML = aktivitasSaya.slice(0, 50).map(a => `<div style="border-bottom:1px solid #eee;padding:6px 0;font-size:13px"><b>${a.waktu}</b> - ${emoji[a.aksi]||'•'} <b>${a.siapa}</b> (${a.peran}) - ${a.aksi}<br><small style="color:#666">${a.detail}</small></div>`).join('');
 }
 function hapusAktivitasBos() { if (!confirm('Hapus semua riwayat?')) return; socket.emit('hapus-aktivitas'); }
