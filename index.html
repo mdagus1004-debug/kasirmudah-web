@@ -3,58 +3,135 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Warung - Router</title>
-<link rel="stylesheet" href="gaya.css">
+<title>Warung - Order</title>
+<style>
+    * { box-sizing: border-box; }
+  body { font-family: sans-serif; margin: 0; padding: 12px; background: #f6f6f6; }
+  h1 { font-size: 20px; margin: 0 0 6px 0; }
+  h2 { font-size: 18px; margin: 14px 0 8px 0; }
+  h3 { font-size: 16px; margin: 10px 0 6px 0; }
+  button { cursor: pointer; padding: 10px 14px; border: none; border-radius: 8px; background: #111; color: #fff; font-size: 14px; }
+  button:active { opacity: 0.8; }
+  input, textarea { width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 8px; font-size: 14px; background: #fff; }
+  .card { background: #fff; border-radius: 12px; padding: 12px; margin-bottom: 12px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
+  .topbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .topbar small { color: #555; }
+  .grid-peran { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .grid-peran button { padding: 16px 8px; font-size: 16px; background: #fff; color: #111; border: 1px solid #ddd; }
+  .grid-peran button b { display: block; font-size: 20px; margin-bottom: 4px; }
+  .btn-kirim { width: 100%; background: #0a7a42; font-size: 16px; font-weight: bold; padding: 14px; margin-top: 10px; }
+  .btn-bahaya { background: #c00; width: 100%; margin-top: 10px; }
+  .btn-kecil { background: #eee; color: #111; padding: 6px 10px; font-size: 13px; }
+  #link-bos-text { word-break: break-all; background: #eee; padding: 10px; border-radius: 8px; font-size: 13px; }
+</style>
 </head>
 <body>
 
-<header>
-  <h1 id="judul">WARUNG</h1>
-  <p id="info-peran">Memuat...</p>
-  <p id="info-koneksi">Router: Mencari...</p>
-  <button onclick="gantiPeran()" style="background:#333; font-size:14px; padding:8px;">GANTI PERAN / LOGOUT</button>
-</header>
+<h1>🍜 Warung Order</h1>
 
-<div id="pilih-peran">
-  <button onclick="pilihPeran('pelayan')">Saya PELAYAN</button>
-  <button onclick="pilihPeran('dapur')">Saya DAPUR</button>
-  <button onclick="pilihPeran('air')">Saya AIR / MINUMAN</button>
-  <button onclick="pilihPeran('kasir')">Saya KASIR</button>
-  <button onclick="pilihPeran('bos')">Saya BOS (Lihat Saja)</button>
+<div class="topbar">
+  <small id="info-koneksi">Router: Belum nyambung...</small>
+  <small id="info-peran"></small>
 </div>
 
-<!-- LAYAR PELAYAN -->
-<div id="layar-pelayan" class="layar" style="display:none">
-  <h2>Pelayan - Buat Order</h2>
-  <label>Meja: <input id="input-meja" type="number" value="1"></label>
-  <div id="daftar-menu"></div>
-  <h3>Keranjang: <span id="keranjang-text">Kosong</span></h3>
-  <input id="input-catatan" placeholder="Catatan: pedas, dll" style="width:90%; padding:10px; margin:5px 0;">
-  <br>
-  <button id="btn-kirim" onclick="kirimOrder()">KIRIM KE DAPUR & AIR</button>
-  <hr>
-  <h3>Order Hari Ini</h3>
-  <div id="list-order-pelayan"></div>
-</div>
-
-<!-- LAYAR DAPUR / AIR / KASIR / BOS -->
-<div id="layar-order" class="layar" style="display:none">
-  <h2 id="judul-order">Order Masuk</h2>
-  <div id="list-order"></div>
-  <h3>Total Hari Ini: <span id="total-hari">Rp 0</span></h3>
-  <div id="area-kurir" style="display:none">
-    <p>Kasir = Kurir ke Bos</p>
-    <button onclick="salinLinkBos()">SALIN LINK BOS</button>
-    <p id="link-bos-text"></p>
-    <button onclick="kirimKeBos()">KIRIM KACA KE BOS SEKARANG</button>
-    <p><small>Kalau HP Kasir ada internet, Bos bisa ngintip lewat link ini.</small></p>
+<!-- ============ PILIH PERAN ============ -->
+<div id="pilih-peran" class="card">
+  <h2>Kamu siapa?</h2>
+  <p style="color:#555;margin-top:0">Pilih 1, HP ini jadi alat itu terus.</p>
+  <div class="grid-peran">
+    <button onclick="pilihPeran('pelayan')"><b>🧑‍🍳</b>Pelayan</button>
+    <button onclick="pilihPeran('dapur')"><b>🍳</b>Dapur</button>
+    <button onclick="pilihPeran('air')"><b>🥤</b>Air / Minuman</button>
+    <button onclick="pilihPeran('kasir')"><b>💰</b>Kasir 🔒</button>
   </div>
-  <div id="area-kasir" style="display:none">
-    <button onclick="resetHarian()" style="background:red;">RESET HARIAN (TUTUP WARUNG)</button>
+  <div style="margin-top:10px">
+    <button onclick="pilihPeran('bos')" style="width:100%;background:#555">👀 Bos / Ngintip 🔒</button>
   </div>
+  <p style="font-size:12px;color:#888">Kasir & Bos pakai PIN. Pelayan / Dapur / Air tidak pakai PIN.</p>
 </div>
 
-<!-- INI YANG TADI KURANG: Socket.io dari Server Kasir, bukan dari internet -->
+<!-- ============ PELAYAN ============ -->
+<div id="halaman-pelayan" style="display:none">
+  <div class="card">
+    <h2>Meja & Catatan</h2>
+    <label>Nomor Meja</label>
+    <input id="input-meja" placeholder="Contoh: 1, 2, A1" inputmode="numeric">
+    <div style="height:8px"></div>
+    <label>Catatan (opsional)</label>
+    <textarea id="input-catatan" rows="2" placeholder="Contoh: Pedas, tanpa MSG, pisah sambal"></textarea>
+  </div>
+
+  <div class="card">
+    <h2>Menu</h2>
+    <div id="list-menu"></div>
+  </div>
+
+  <div class="card">
+    <h2>Keranjang</h2>
+    <div id="isi-keranjang"><p>Keranjang kosong.</p></div>
+    <button class="btn-kirim" onclick="kirimOrder()">KIRIM KE DAPUR & AIR →</button>
+  </div>
+
+  <div class="card">
+    <h2>Order Yang Sudah Masuk</h2>
+    <div id="list-order-pelayan"><p>Belum ada order.</p></div>
+  </div>
+
+  <button class="btn-kecil" onclick="gantiPeran()">Ganti Peran</button>
+</div>
+
+<!-- ============ DAPUR ============ -->
+<div id="halaman-dapur" style="display:none">
+  <div class="card">
+    <h2>🍳 Dapur - Makanan Saja</h2>
+    <p style="color:#555;margin-top:0">Kamu cuma lihat makanan. Minuman urusan bagian Air.</p>
+    <div id="list-order"><p>Belum ada order.</p></div>
+  </div>
+  <button class="btn-kecil" onclick="gantiPeran()">Ganti Peran</button>
+</div>
+
+<!-- ============ AIR ============ -->
+<div id="halaman-air" style="display:none">
+  <div class="card">
+    <h2>🥤 Air - Minuman Saja</h2>
+    <p style="color:#555;margin-top:0">Kamu cuma lihat minuman. Makanan urusan Dapur.</p>
+    <div id="list-order"><p>Belum ada order.</p></div>
+  </div>
+  <button class="btn-kecil" onclick="gantiPeran()">Ganti Peran</button>
+</div>
+
+<!-- ============ KASIR ============ -->
+<div id="halaman-kasir" style="display:none">
+  <div class="card">
+    <h2>💰 Kasir</h2>
+    <h3 id="total-hari-ini">Total Hari Ini: Rp 0</h3>
+    <p style="color:#555">Pencet SELESAI / BAYAR kalau pelanggan sudah bayar. Total baru masuk hitungan.</p>
+    <div id="list-order"><p>Belum ada order.</p></div>
+    <button class="btn-bahaya" onclick="resetHarian()">RESET HARIAN (Hapus Semua)</button>
+  </div>
+  <button class="btn-kecil" onclick="gantiPeran()">Ganti Peran</button>
+</div>
+
+<!-- ============ BOS ============ -->
+<div id="halaman-bos" style="display:none">
+  <div class="card">
+    <h2>👀 Bos - Cuma Ngintip</h2>
+    <p style="color:#555">Kamu tidak bisa ubah order. Cuma lihat.</p>
+    <h3 id="total-hari-ini">Total Hari Ini: Rp 0</h3>
+    <div id="list-order"><p>Belum ada order.</p></div>
+  </div>
+
+  <div class="card">
+    <h2>Link Buat Ngintip Dari Rumah / WA</h2>
+    <div id="link-bos-text">Link akan muncul di sini...</div>
+    <div style="height:8px"></div>
+    <button onclick="salinLinkBos()" style="width:100%">SALIN LINK BOS</button>
+    <p style="font-size:12px;color:#888">Link ini sudah ada PIN-nya. Jangan dishare ke sembarang orang.</p>
+  </div>
+  <button class="btn-kecil" onclick="gantiPeran()">Ganti Peran</button>
+</div>
+
+<!-- Socket.io dari server sendiri, biar jalan tanpa internet -->
 <script src="/socket.io/socket.io.js"></script>
 <script src="otak.js"></script>
 </body>
