@@ -1,9 +1,61 @@
-body{font-family:Arial,sans-serif;margin:0;padding:12px;background:#fff8e1}
-header{background:#ff9800;color:#fff;padding:12px;border-radius:10px;text-align:center}
-button{padding:14px;margin:6px 0;width:100%;font-size:18px;border:none;border-radius:10px;background:#4caf50;color:#fff;font-weight:bold}
-button:active{opacity:.8}
-#pilih-peran button{background:#2196f3}
-#btn-kirim{background:#e65100}
-.kartu-order{background:#fff;border:2px solid #ddd;padding:10px;margin:8px 0;border-radius:10px}
-.kartu-order.bayar{background:#e8f5e9;border-color:#4caf50}
-input{padding:10px;font-size:18px;width:80px}
+/* === WARUNG - GAYA MODERN KALEM === */
+*{box-sizing:border-box}
+body{
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+  margin:0; padding:0; background:#f2f3f5; color:#1a1a1a;
+}
+header{
+  background:#ffffff; color:#1a1a1a;
+  padding:16px; border-bottom:1px solid #e5e7eb;
+  position:sticky; top:0; z-index:20;
+}
+header h1{margin:0; font-size:22px; font-weight:800; letter-spacing:-0.5px}
+header p{margin:4px 0 0; font-size:13px; color:#6b7280}
+
+.layar, #pilih-peran{padding:16px; max-width:520px; margin:0 auto}
+
+h2{font-size:18px; margin:16px 0 12px}
+h3{font-size:15px}
+
+/* Tombol - modern, tidak ngejreng */
+button{
+  padding:14px 16px; margin:8px 0; width:100%;
+  font-size:15px; font-weight:600; border:none; border-radius:12px;
+  background:#111827; color:#fff; cursor:pointer;
+}
+button:active{transform:scale(0.98); opacity:0.9}
+
+/* Tombol pilih peran */
+#pilih-peran button{
+  background:#fff; color:#111827;
+  border:1px solid #e5e7eb; text-align:left;
+  padding:16px; box-shadow:0 1px 2px rgba(0,0,0,0.04);
+}
+
+/* Tombol kirim & bayar - satu-satunya yang berwarna */
+#btn-kirim{background:#0f766e}
+.kartu-order button{background:#0f766e}
+
+/* Tombol logout - kalem, abu-abu */
+.btn-logout{
+  background:#f3f4f6 !important; color:#374151 !important;
+  font-size:13px !important; padding:9px !important;
+  border:1px solid #e5e7eb !important; font-weight:500 !important;
+}
+.btn-reset{background:#fff !important; color:#dc2626 !important; border:1px solid #fecaca !important}
+
+/* Kartu order - kayak kartu di aplikasi */
+.kartu-order{
+  background:#fff; border:1px solid #e5e7eb;
+  padding:16px; margin:10px 0; border-radius:16px;
+  box-shadow:0 1px 3px rgba(0,0,0,0.05);
+}
+.kartu-order.bayar{
+  background:#f0fdf4; border-color:#bbf7d0;
+}
+
+input{
+  padding:12px; font-size:16px; width:100%;
+  border:1px solid #e5e7eb; border-radius:12px; background:#fff;
+}
+label{font-size:14px; color:#6b7280}
