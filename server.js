@@ -1,4 +1,4 @@
-// server.js - LENGKAP FINAL: PINDAH, BUKAN NUMPUK
+// server.js - LENGKAP FINAL: Bos & Kasir Selalu Kelihatan + Pindah Bukan Numpuk
 const express = require('express');
 const http = require('http');
 const { Server } = require('socket.io');
@@ -79,7 +79,6 @@ function bacaDariFile() {
 }
 bacaDariFile();
 
-// FIX: kenal status 'diantar'
 function hitungStatusTotal(order) {
   if (order.status === 'selesai') return 'selesai';
   const sD = order.statusDapur, sA = order.statusAir;
@@ -180,7 +179,6 @@ io.on('connection', (socket) => {
     io.emit('laporan-harian', buatLaporan());
     tambahAktivitas(socket.data.nama, socket.data.peran, 'ORDER BARU', 'Meja ' + data.meja + ' - ' + data.items.map(i=>i.qty+'x '+i.nama).join(', '));
   });
-  // FIX FINAL: Pelayan bisa klik DIANTAR
   socket.on('ubah-status', ({ id, statusBaru, bagian }) => {
     if (!socket.data.peran || socket.data.peran === 'bos') return;
     const order = orders.find(o => o.id === id); if (!order) return;
