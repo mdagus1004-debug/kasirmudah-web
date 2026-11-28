@@ -1,4 +1,4 @@
-// server.js - TAHAP 3: RIWAYAT + LAPORAN HARIAN
+// server.js - LENGKAP FINAL: PINDAH, BUKAN NUMPUK
 const express = require('express');
 const http = require('http');
 const { Server } = require('socket.io');
@@ -66,7 +66,7 @@ function bacaDariFile() {
       if (!data.totalModalHariIni) totalModalHariIni = orders.filter(o=>o.status==='selesai').reduce((s,o)=> s + (o.modal||0), 0);
       orders.forEach(o => {
         if (!o.statusDapur) {
-          const adaDapur = o.items.some(it => it.jenis === 'dapur');
+          const adaDapur = o.items.some(it => it.jenis === 'dapur' || it.jenis === 'snack');
           const adaAir = o.items.some(it => it.jenis === 'air');
           o.statusDapur = adaDapur ? (o.status || 'baru') : 'tidak-ada';
           o.statusAir = adaAir ? (o.status || 'baru') : 'tidak-ada';
@@ -78,9 +78,12 @@ function bacaDariFile() {
   } catch (e) { console.log('Mulai dari 0:', e.message); }
 }
 bacaDariFile();
+
+// FIX: kenal status 'diantar'
 function hitungStatusTotal(order) {
   if (order.status === 'selesai') return 'selesai';
   const sD = order.statusDapur, sA = order.statusAir;
+  if ((sD === 'diantar' || sD === 'tidak-ada') && (sA === 'diantar' || sA === 'tidak-ada')) return 'diantar';
   if ((sD === 'siap' || sD === 'tidak-ada') && (sA === 'siap' || sA === 'tidak-ada')) return 'siap';
   if (sD === 'masak' || sA === 'masak') return 'masak';
   return 'baru';
@@ -165,7 +168,7 @@ io.on('connection', (socket) => {
   });
   socket.on('order-baru', (data) => {
     if (!socket.data.peran || socket.data.peran === 'bos') return;
-    const adaDapur = data.items.some(it => it.jenis === 'dapur');
+    const adaDapur = data.items.some(it => it.jenis === 'dapur' || it.jenis === 'snack');
     const adaAir = data.items.some(it => it.jenis === 'air');
     const modal = hitungModalOrder(data.items);
     const orderBaru = { id: idCounter++, meja: data.meja, items: data.items, catatan: data.catatan || '', status: 'baru', statusDapur: adaDapur ? 'baru' : 'tidak-ada', statusAir: adaAir ? 'baru' : 'tidak-ada', waktu: jamSekarang(), olehPelayan: socket.data.nama || 'Pelayan', olehDapur: '', olehAir: '', olehKasir: '', modal };
@@ -177,6 +180,7 @@ io.on('connection', (socket) => {
     io.emit('laporan-harian', buatLaporan());
     tambahAktivitas(socket.data.nama, socket.data.peran, 'ORDER BARU', 'Meja ' + data.meja + ' - ' + data.items.map(i=>i.qty+'x '+i.nama).join(', '));
   });
+  // FIX FINAL: Pelayan bisa klik DIANTAR
   socket.on('ubah-status', ({ id, statusBaru, bagian }) => {
     if (!socket.data.peran || socket.data.peran === 'bos') return;
     const order = orders.find(o => o.id === id); if (!order) return;
@@ -185,13 +189,15 @@ io.on('connection', (socket) => {
       order.statusDapur = statusBaru; order.status = hitungStatusTotal(order);
       if (statusBaru === 'masak' && !order.olehDapur) order.olehDapur = socket.data.nama;
       if (statusBaru === 'siap') order.olehDapur = socket.data.nama;
-      tambahAktivitas(socket.data.nama, 'dapur', statusBaru === 'masak' ? 'MULAI MASAK' : 'MAKANAN SIAP', 'Meja ' + order.meja);
+      if (statusBaru === 'diantar') tambahAktivitas(socket.data.nama, 'pelayan', 'SUDAH DIANTAR', 'Meja ' + order.meja + ' - Makanan');
+      else tambahAktivitas(socket.data.nama, 'dapur', statusBaru === 'masak' ? 'MULAI MASAK' : 'MAKANAN SIAP', 'Meja ' + order.meja);
     } else if (bagian === 'air') {
       if (order.statusAir === 'tidak-ada') return;
       order.statusAir = statusBaru; order.status = hitungStatusTotal(order);
       if (statusBaru === 'masak' && !order.olehAir) order.olehAir = socket.data.nama;
       if (statusBaru === 'siap') order.olehAir = socket.data.nama;
-      tambahAktivitas(socket.data.nama, 'air', statusBaru === 'masak' ? 'MULAI BUAT' : 'MINUMAN SIAP', 'Meja ' + order.meja);
+      if (statusBaru === 'diantar') tambahAktivitas(socket.data.nama, 'pelayan', 'SUDAH DIANTAR', 'Meja ' + order.meja + ' - Minuman');
+      else tambahAktivitas(socket.data.nama, 'air', statusBaru === 'masak' ? 'MULAI BUAT' : 'MINUMAN SIAP', 'Meja ' + order.meja);
     } else if (bagian === 'kasir' || !bagian) {
       if (statusBaru === 'selesai' && order.status !== 'selesai') {
         const totalOrder = order.items.reduce((s, it) => s + (it.harga * it.qty), 0);
