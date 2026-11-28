@@ -12,11 +12,9 @@
   <h1 id="judul">WARUNG</h1>
   <p id="info-peran">Memuat...</p>
   <p id="info-koneksi">Router: Mencari...</p>
-  <!-- TOMBOL BARU BIAR BISA GANTI PERAN -->
   <button onclick="gantiPeran()" style="background:#333; font-size:14px; padding:8px;">GANTI PERAN / LOGOUT</button>
 </header>
 
-<!-- PILIH PERAN, cuma di awal -->
 <div id="pilih-peran">
   <button onclick="pilihPeran('pelayan')">Saya PELAYAN</button>
   <button onclick="pilihPeran('dapur')">Saya DAPUR</button>
@@ -31,10 +29,15 @@
   <label>Meja: <input id="input-meja" type="number" value="1"></label>
   <div id="daftar-menu"></div>
   <h3>Keranjang: <span id="keranjang-text">Kosong</span></h3>
+  <input id="input-catatan" placeholder="Catatan: pedas, dll" style="width:90%; padding:10px; margin:5px 0;">
+  <br>
   <button id="btn-kirim" onclick="kirimOrder()">KIRIM KE DAPUR & AIR</button>
+  <hr>
+  <h3>Order Hari Ini</h3>
+  <div id="list-order-pelayan"></div>
 </div>
 
-<!-- LAYAR DAPUR / AIR / KASIR / BOS - Sama, dari 1 script -->
+<!-- LAYAR DAPUR / AIR / KASIR / BOS -->
 <div id="layar-order" class="layar" style="display:none">
   <h2 id="judul-order">Order Masuk</h2>
   <div id="list-order"></div>
@@ -44,9 +47,15 @@
     <button onclick="salinLinkBos()">SALIN LINK BOS</button>
     <p id="link-bos-text"></p>
     <button onclick="kirimKeBos()">KIRIM KACA KE BOS SEKARANG</button>
+    <p><small>Kalau HP Kasir ada internet, Bos bisa ngintip lewat link ini.</small></p>
+  </div>
+  <div id="area-kasir" style="display:none">
+    <button onclick="resetHarian()" style="background:red;">RESET HARIAN (TUTUP WARUNG)</button>
   </div>
 </div>
 
+<!-- INI YANG TADI KURANG: Socket.io dari Server Kasir, bukan dari internet -->
+<script src="/socket.io/socket.io.js"></script>
 <script src="otak.js"></script>
 </body>
 </html>
