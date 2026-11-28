@@ -1,4 +1,4 @@
-l// server.js - TAHAP 3: RIWAYAT + LAPORAN HARIAN
+// server.js - TAHAP 3: RIWAYAT + LAPORAN HARIAN
 const express = require('express');
 const http = require('http');
 const { Server } = require('socket.io');
