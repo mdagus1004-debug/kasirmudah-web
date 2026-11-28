@@ -1,32 +1,70 @@
-// server.js - SERVER WARUNG
+// server.js - SERVER WARUNG + AUTOSAVE
 // Tinggal di HP Kasir. Jalan pakai WiFi warung, tanpa internet pun jalan.
 
 const express = require('express');
 const http = require('http');
 const { Server } = require('socket.io');
 const path = require('path');
+const fs = require('fs');
 
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server, {
-  cors: { origin: "*" } // biar semua HP di warung boleh nyambung
+  cors: { origin: "*" }
 });
 
 const PORT = 3000;
+const FILE_DATA = path.join(__dirname, 'data-warung.json');
 
-// 1. PUSAT DATA - Ini papan tulisnya. Semua order disimpan di sini, bukan di HP masing-masing
-let orders = []; // { id, meja, items, status: 'baru' | 'masak' | 'siap' | 'selesai', waktu }
+// 1. PUSAT DATA
+let orders = [];
 let totalHariIni = 0;
 let idCounter = 1;
 
+// --- FUNGSI SIMPAN & BACA ---
+// Simpan semua data ke file, biar tidak hilang kalau HP restart
+function simpanKeFile() {
+  try {
+    const data = {
+      orders,
+      totalHariIni,
+      idCounter
+    };
+    fs.writeFileSync(FILE_DATA, JSON.stringify(data, null, 2));
+  } catch (e) {
+    console.log('Gagal simpan:', e.message);
+  }
+}
+
+// Baca file pas server baru nyala
+function bacaDariFile() {
+  try {
+    if (fs.existsSync(FILE_DATA)) {
+      const isi = fs.readFileSync(FILE_DATA, 'utf-8');
+      const data = JSON.parse(isi);
+      orders = data.orders || [];
+      totalHariIni = data.totalHariIni || 0;
+      idCounter = data.idCounter || 1;
+      console.log(`Data lama ketemu! ${orders.length} order balik lagi.`);
+    } else {
+      console.log('Belum ada data lama, mulai dari 0.');
+    }
+  } catch (e) {
+    console.log('File rusak / tidak bisa dibaca, mulai dari 0:', e.message);
+    orders = [];
+    totalHariIni = 0;
+    idCounter = 1;
+  }
+}
+
+// Baca dulu sebelum server jalan
+bacaDariFile();
+
 // 2. KASIH FILE WEB KE HP LAIN
-// HP Pelayan / Dapur tinggal buka http://IP-KASIR:3000
 app.use(express.static(__dirname));
 app.use(express.json());
 
-// 3. JENDELA BOS - Cuma bisa LIHAT, tidak bisa ubah
-// Bos di luar negeri buka: http://IP-KASIR:3000/api/bos
-// Kalau HP Kasir ada internet + pakai Ngrok/Tailscale, link ini yang dikasih ke Bos
+// 3. JENDELA BOS
 app.get('/api/bos', (req, res) => {
   res.json({
     status: 'ok',
@@ -42,22 +80,19 @@ app.get('/api/status', (req, res) => {
   res.json({ status: 'Server Warung Jalan', hpKasir: 'ON', jumlahOrder: orders.length });
 });
 
-// 4. SOCKET - Ini yang bikin HP saling ngobrol langsung, tanpa refresh
+// 4. SOCKET
 io.on('connection', (socket) => {
   console.log('HP nyambung:', socket.id);
 
-  // HP kasih tau dia siapa: pelayan / dapur / air / kasir / bos
   socket.on('join', (peran) => {
     socket.data.peran = peran;
-    socket.join(peran); // masuk ke ruangan sesuai peran
+    socket.join(peran);
     console.log(`HP ${socket.id} jadi ${peran}`);
-    // Langsung kirim semua order yang ada sekarang ke HP yang baru nyambung
     socket.emit('semua-order', orders);
   });
 
   // PELAYAN KIRIM ORDER BARU
   socket.on('order-baru', (data) => {
-    // Bos tidak boleh kirim order, cuma ngintip
     if (socket.data.peran === 'bos') return;
 
     const orderBaru = {
@@ -69,34 +104,34 @@ io.on('connection', (socket) => {
       waktu: new Date().toLocaleTimeString('id-ID')
     };
     orders.push(orderBaru);
+    simpanKeFile(); // <-- BARU: langsung simpan
     console.log('Order baru Meja', orderBaru.meja);
-
-    // Teriak ke SEMUA HP: ada order baru!
     io.emit('order-baru', orderBaru);
   });
 
-  // DAPUR / AIR UBAH STATUS: baru -> masak -> siap
+  // DAPUR / AIR UBAH STATUS
   socket.on('ubah-status', ({ id, statusBaru }) => {
-    if (socket.data.peran === 'bos') return; // Bos tidak boleh ubah
+    if (socket.data.peran === 'bos') return;
 
     const order = orders.find(o => o.id === id);
     if (!order) return;
     order.status = statusBaru;
 
-    // Kalau selesai, tambah ke total
     if (statusBaru === 'selesai') {
       const totalOrder = order.items.reduce((sum, it) => sum + (it.harga * it.qty), 0);
       totalHariIni += totalOrder;
     }
+    simpanKeFile(); // <-- BARU: langsung simpan
     io.emit('status-berubah', order);
   });
 
-  // KASIR RESET HARIAN (tutup warung)
+  // KASIR RESET HARIAN
   socket.on('reset-harian', () => {
     if (socket.data.peran !== 'kasir') return;
     orders = [];
     totalHariIni = 0;
     idCounter = 1;
+    simpanKeFile(); // <-- BARU: simpan yang sudah kosong
     io.emit('semua-order', orders);
     console.log('Reset harian oleh Kasir');
   });
@@ -111,5 +146,6 @@ server.listen(PORT, '0.0.0.0', () => {
   console.log(`SERVER WARUNG JALAN di port ${PORT}`);
   console.log(`HP lain buka: http://IP-HP-KASIR:${PORT}`);
   console.log(`Bos ngintip: http://IP-HP-KASIR:${PORT}/api/bos`);
+  console.log(`Data disimpan di: ${FILE_DATA}`);
   console.log(`====================================`);
 });
