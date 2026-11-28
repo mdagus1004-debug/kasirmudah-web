@@ -1,4 +1,4 @@
-cat > otak.js << 'JSEOF'
+
 // otak.js - TAHAP 3: RIWAYAT + LAPORAN HARIAN - PELAYAN PISAH DAPUR/AIR
 let socket = null;
 let peranSaya = localStorage.getItem('peran-warung') || '';
