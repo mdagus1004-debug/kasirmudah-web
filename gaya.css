@@ -1,0 +1,9 @@
+body{font-family:Arial,sans-serif;margin:0;padding:12px;background:#fff8e1}
+header{background:#ff9800;color:#fff;padding:12px;border-radius:10px;text-align:center}
+button{padding:14px;margin:6px 0;width:100%;font-size:18px;border:none;border-radius:10px;background:#4caf50;color:#fff;font-weight:bold}
+button:active{opacity:.8}
+#pilih-peran button{background:#2196f3}
+#btn-kirim{background:#e65100}
+.kartu-order{background:#fff;border:2px solid #ddd;padding:10px;margin:8px 0;border-radius:10px}
+.kartu-order.bayar{background:#e8f5e9;border-color:#4caf50}
+input{padding:10px;font-size:18px;width:80px}
