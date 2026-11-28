@@ -1,5 +1,4 @@
-
-// otak.js - TAHAP 3: RIWAYAT + LAPORAN HARIAN - PELAYAN PISAH DAPUR/AIR
+// otak.js - FIX FINAL: Pesanan PINDAH, bukan numpuk
 let socket = null;
 let peranSaya = localStorage.getItem('peran-warung') || '';
 let pinSaya = localStorage.getItem('pin-warung') || '';
@@ -60,17 +59,32 @@ function tampilkanOrderPelayanPisah() {
     const total = items.reduce((s, it) => s + it.harga * it.qty, 0);
     return `<div style="border:1px solid #ccc;padding:10px;margin:5px 0;${warna}"><b>Meja ${o.meja} - ${st.toUpperCase()}</b> (${o.waktu||''})<br>${items.map(it=>`${it.qty}x ${it.nama}`).join('<br>')}<br><small>Catatan: ${o.catatan||'-'} | Total bagian ini: Rp ${total}</small></div>`;
   };
-  const listD = [...ordersSaya].reverse().filter(o => o.items.some(it => it.jenis === 'dapur' || it.jenis === 'snack'));
-  const listA = [...ordersSaya].reverse().filter(o => o.items.some(it => it.jenis === 'air'));
+  const aktif = ordersSaya.filter(o => o.status !== 'selesai');
+  const listD = [...aktif].reverse().filter(o => o.items.some(it => it.jenis === 'dapur' || it.jenis === 'snack'));
+  const listA = [...aktif].reverse().filter(o => o.items.some(it => it.jenis === 'air'));
   elDapur.innerHTML = listD.length ? listD.map(o => buatKartu(o, 'dapur')).join('') : '<p>Belum ada order dapur.</p>';
   elAir.innerHTML = listA.length ? listA.map(o => buatKartu(o, 'air')).join('') : '<p>Belum ada order air.</p>';
 }
 function tampilkanOrder() {
   if (peranSaya === 'pelayan') { tampilkanOrderPelayanPisah(); return; }
   let list = ordersSaya;
-  if (peranSaya === 'dapur') list = ordersSaya.filter(o => o.items.some(it => it.jenis === 'dapur'));
-  if (peranSaya === 'air') list = ordersSaya.filter(o => o.items.some(it => it.jenis === 'air'));
-  const targetId = 'list-order';
+  let targetId = '';
+  if (peranSaya === 'dapur') {
+    list = ordersSaya.filter(o => o.items.some(it => it.jenis === 'dapur' || it.jenis === 'snack') && o.statusDapur !== 'siap' && o.statusDapur !== 'tidak-ada' && o.status !== 'selesai');
+    targetId = 'list-order-dapur';
+  }
+  if (peranSaya === 'air') {
+    list = ordersSaya.filter(o => o.items.some(it => it.jenis === 'air') && o.statusAir !== 'siap' && o.statusAir !== 'tidak-ada' && o.status !== 'selesai');
+    targetId = 'list-order-air';
+  }
+  if (peranSaya === 'kasir') {
+    list = ordersSaya.filter(o => o.status === 'siap');
+    targetId = 'list-order-kasir';
+  }
+  if (peranSaya === 'bos') {
+    list = ordersSaya.filter(o => o.status !== 'selesai');
+    targetId = 'list-order-bos';
+  }
   const el = document.getElementById(targetId); if (!el) return;
   el.innerHTML = list.length === 0 ? '<p>Belum ada order.</p>' : '';
   [...list].reverse().forEach(o => {
@@ -82,10 +96,10 @@ function tampilkanOrder() {
     if (itemDapur.length) isi += `<b>🍳 Dapur [${(o.statusDapur||o.status||'baru').toUpperCase()}]:</b><br>${itemDapur.map(it=>`${it.qty}x ${it.nama}`).join('<br>')}<br>`;
     if (itemAir.length) isi += `<b>🥤 Air [${(o.statusAir||o.status||'baru').toUpperCase()}]:</b><br>${itemAir.map(it=>`${it.qty}x ${it.nama}`).join('<br>')}<br>`;
     let tombol = '';
-    if (peranSaya === 'dapur') { if (o.statusDapur === 'baru') tombol = `<button onclick="ubahStatus(${o.id}, 'masak', 'dapur')">MULAI MASAK</button>`; else if (o.statusDapur === 'masak') tombol = `<button onclick="ubahStatus(${o.id}, 'siap', 'dapur')">MAKANAN SIAP</button>`; else if (o.statusDapur === 'siap') tombol = `<small>✅ Siap</small>`; }
-    if (peranSaya === 'air') { if (o.statusAir === 'baru') tombol = `<button onclick="ubahStatus(${o.id}, 'masak', 'air')">MULAI BUAT</button>`; else if (o.statusAir === 'masak') tombol = `<button onclick="ubahStatus(${o.id}, 'siap', 'air')">MINUMAN SIAP</button>`; else if (o.statusAir === 'siap') tombol = `<small>✅ Siap</small>`; }
-    if (peranSaya === 'kasir') tombol = o.status !== 'selesai' ? `<button onclick="ubahStatus(${o.id}, 'selesai', 'kasir')">SELESAI / BAYAR</button>` : `<small>✅ Sudah dibayar</small>`;
-    if (peranSaya === 'pelayan' || peranSaya === 'bos') tombol = `<small>Status: ${(o.status||'baru').toUpperCase()} | Dapur: ${(o.statusDapur||'-').toUpperCase()} | Air: ${(o.statusAir||'-').toUpperCase()}</small>`;
+    if (peranSaya === 'dapur') { if (o.statusDapur === 'baru') tombol = `<button onclick="ubahStatus(${o.id}, 'masak', 'dapur')">MULAI MASAK</button>`; else if (o.statusDapur === 'masak') tombol = `<button onclick="ubahStatus(${o.id}, 'siap', 'dapur')">MAKANAN SIAP</button>`; }
+    if (peranSaya === 'air') { if (o.statusAir === 'baru') tombol = `<button onclick="ubahStatus(${o.id}, 'masak', 'air')">MULAI BUAT</button>`; else if (o.statusAir === 'masak') tombol = `<button onclick="ubahStatus(${o.id}, 'siap', 'air')">MINUMAN SIAP</button>`; }
+    if (peranSaya === 'kasir') tombol = `<button onclick="ubahStatus(${o.id}, 'selesai', 'kasir')">SELESAI / BAYAR</button>`;
+    if (peranSaya === 'bos') tombol = `<small>Status: ${(o.status||'baru').toUpperCase()} | Dapur: ${(o.statusDapur||'-').toUpperCase()} | Air: ${(o.statusAir||'-').toUpperCase()}</small>`;
     const jejak = `<br><small style="color:#666">👤 ${o.olehPelayan||'-'} | 🍳 ${o.olehDapur||'-'} | 🥤 ${o.olehAir||'-'} | 💰 ${o.olehKasir||'-'} | Modal: Rp ${o.modal||0}</small>`;
     div.innerHTML = `<b>Meja ${o.meja} - ${(o.status||'baru').toUpperCase()}</b> (${o.waktu||''})<br>${isi}Catatan: ${o.catatan||'-'}<br><b>Total: Rp ${total}</b><br>${tombol}${jejak}`;
     el.appendChild(div);
@@ -173,4 +187,3 @@ function ubahStokPrompt(nama, lama) { const baru = prompt('Stok baru untuk ' + n
 function tampilkanLinkBos() { const pinBos = settingsSaya?.pin?.bos || localStorage.getItem('pin-warung') || '9999'; const link = location.origin + '/api/bos?pin=' + pinBos; const el = document.getElementById('link-bos-text'); if (el) el.innerText = link; }
 function salinLinkBos() { const pinBos = settingsSaya?.pin?.bos || localStorage.getItem('pin-warung') || '9999'; const link = location.origin + '/api/bos?pin=' + pinBos; if (navigator.clipboard) navigator.clipboard.writeText(link).then(() => alert('Link tersalin!')); else alert(link); }
 function bunyiTing() { try { const ctx = new (window.AudioContext || window.webkitAudioContext)(); const o = ctx.createOscillator(); const g = ctx.createGain(); o.connect(g); g.connect(ctx.destination); o.frequency.value = 880; g.gain.value = 0.2; o.start(); setTimeout(() => { o.stop(); ctx.close(); }, 500); } catch (e) {} }
-
