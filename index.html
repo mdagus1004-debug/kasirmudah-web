@@ -8,11 +8,11 @@
 </head>
 <body>
 <h1>🍜 Warung Order</h1>
-<div class="topbar"><small id="info-koneksi">Router: Nyambung ✅</small><small id="info-peran"></small></div>
-<div id="pilih-peran" class="card"><h2>Kamu siapa?</h2><div class="grid-peran"><button onclick="pilihPeran('pelayan')"><b>🧑‍🍳</b><br>Pelayan</button><button onclick="pilihPeran('dapur')"><b>🍳</b><br>Dapur</button><button onclick="pilihPeran('air')"><b>🥤</b><br>Air</button><button onclick="pilihPeran('kasir')"><b>💰</b><br>Kasir 🔒</button></div><div style="margin-top:10px"><button onclick="pilihPeran('bos')" style="width:100%;background:#555">👀 Bos 🔒</button></div><p style="font-size:12px;color:#888">PIN default Kasir & Bos: 1234. Bisa diganti di menu Bos.</p></div>
+<div class="topbar"><small id="info-koneksi">Router: Belum nyambung...</small><small id="info-peran"></small></div>
+<div id="pilih-peran" class="card"><h2>Kamu siapa?</h2><div class="grid-peran"><button onclick="pilihPeran('pelayan')"><b>🧑‍🍳</b><br>Pelayan</button><button onclick="pilihPeran('dapur')"><b>🍳</b><br>Dapur</button><button onclick="pilihPeran('air')"><b>🥤</b><br>Air</button><button onclick="pilihPeran('kasir')"><b>💰</b><br>Kasir 🔒</button></div><div style="margin-top:10px"><button onclick="pilihPeran('bos')" style="width:100%;background:#555">👀 Bos 🔒</button></div></div>
 
 <div id="halaman-pelayan" style="display:none">
-<div class="card"><h2>Meja & Catatan</h2><label>Nomor Meja</label><input id="input-meja" placeholder="1, 2"><label>Catatan</label><textarea id="input-catatan" rows="2" placeholder="pedas, tanpa es..."></textarea></div>
+<div class="card"><h2>Meja & Catatan</h2><label>Nomor Meja</label><input id="input-meja" placeholder="1, 2"><label>Catatan</label><textarea id="input-catatan" rows="2"></textarea></div>
 <div class="card"><h2>Menu</h2><div id="list-menu"></div></div>
 <div class="card"><h2>Keranjang</h2><div id="isi-keranjang"></div><button class="btn-kirim" onclick="kirimOrder()">KIRIM →</button></div>
 <div class="card"><h2>🍳 Order Dapur</h2><div id="list-order-pelayan-dapur"></div></div>
@@ -22,96 +22,15 @@
 <div id="halaman-dapur" style="display:none"><div class="card"><h2>🍳 Dapur</h2><div id="list-order-dapur"></div></div><button class="btn-kecil" onclick="gantiPeran()">Ganti Peran</button></div>
 <div id="halaman-air" style="display:none"><div class="card"><h2>🥤 Air</h2><div id="list-order-air"></div></div><button class="btn-kecil" onclick="gantiPeran()">Ganti Peran</button></div>
 
-<div id="halaman-kasir" style="display:none"><div class="card"><h2>💰 Kasir</h2><h3 id="total-hari-ini">Total Hari Ini: Rp 0</h3><div class="kotak-laporan"><div><small>Jualan</small><b id="lap-jualan">Rp 0</b></div><div><small>Modal</small><b id="lap-modal">Rp 0</b></div><div><small>Untung</small><b id="lap-untung">Rp 0</b></div></div><p style="font-size:12px;color:#888">Tombol BAYAR muncul kalau Dapur & Air sudah SIAP / DIANTAR.</p><div id="list-order-kasir"></div><button class="btn-bahaya" onclick="resetHarian()">RESET HARIAN</button></div><button class="btn-kecil" onclick="gantiPeran()">Ganti Peran</button></div>
+<div id="halaman-kasir" style="display:none"><div class="card"><h2>💰 Kasir</h2><h3 id="total-hari-ini">Total Hari Ini: Rp 0</h3><div class="kotak-laporan"><div><small>Jualan</small><b id="lap-jualan">Rp 0</b></div><div><small>Modal</small><b id="lap-modal">Rp 0</b></div><div><small>Untung</small><b id="lap-untung">Rp 0</b></div></div><div id="list-order-kasir"></div><button class="btn-bahaya" onclick="resetHarian()">RESET HARIAN</button></div><button class="btn-kecil" onclick="gantiPeran()">Ganti Peran</button></div>
 
 <div id="halaman-bos" style="display:none">
 <div class="card"><h2>👀 Bos - Ngintip</h2><h3 id="total-hari-ini-bos">Total Hari Ini: Rp 0</h3><div class="kotak-laporan"><div><small>💰 Jualan</small><b id="lap-jualan-bos">Rp 0</b></div><div><small>📦 Modal</small><b id="lap-modal-bos">Rp 0</b></div><div><small>📈 Untung</small><b id="lap-untung-bos">Rp 0</b></div></div><div id="list-order-bos"></div></div>
-<div class="card"><h2>📊 Laporan Harian</h2><p><b>Tanggal:</b> <span id="lap-tanggal">-</span></p><p><b>Total Order:</b> <span id="lap-total-order">-</span></p><p><b>Menu Terlaris:</b> <span id="lap-menu-terlaris">-</span></p><p><b>Stok Menipis:</b> <span id="lap-stok-menipis">-</span></p><h3>👥 Aktivitas Terakhir</h3><div id="lap-per-pegawai"></div><h3>🍽️ Per Menu Yang Laku</h3><div id="lap-per-menu"></div><button onclick="salinLaporanBos()" style="width:100%;background:#0a7a42">📋 SALIN LAPORAN BUAT WA</button></div>
+<div class="card"><h2>📊 Laporan Harian</h2><p><b>Tanggal:</b> <span id="lap-tanggal">-</span></p><p><b>Total Order:</b> <span id="lap-total-order">-</span></p><p><b>Menu Terlaris:</b> <span id="lap-menu-terlaris">-</span></p><p><b>Stok Menipis:</b> <span id="lap-stok-menipis">-</span></p><h3>👥 Per Pegawai Hari Ini</h3><div id="lap-per-pegawai"></div><h3>🍽️ Per Menu Yang Laku</h3><div id="lap-per-menu"></div><button onclick="salinLaporanBos()" style="width:100%;background:#0a7a42">📋 SALIN LAPORAN BUAT WA</button></div>
 <div class="card"><h2>🕒 Riwayat Siapa Ngapain</h2><div id="list-aktivitas-bos"></div><button onclick="hapusAktivitasBos()" style="background:#c00;width:100%;margin-top:8px">HAPUS RIWAYAT</button></div>
 <div class="card"><h2>⚙️ Pengaturan Bos</h2><h3>🔒 Ganti PIN</h3><label>PIN Kasir</label><input id="set-pin-kasir"><label>PIN Bos</label><input id="set-pin-bos"><h3>👤 Nama Pegawai</h3><label>Pelayan</label><input id="set-nama-pelayan"><label>Dapur</label><input id="set-nama-dapur"><label>Air</label><input id="set-nama-air"><label>Kasir</label><input id="set-nama-kasir"><label>Bos</label><input id="set-nama-bos"><button onclick="simpanPengaturanBos()" style="width:100%;background:#0a7a42">SIMPAN PENGATURAN</button></div>
 <div class="card"><h2>🍽️ Atur Menu + Modal</h2><div id="list-menu-bos"></div><hr><label>Nama Menu Baru</label><input id="new-menu-nama"><label>Harga Jual</label><input id="new-menu-harga" type="number"><label>Modal Per Porsi</label><input id="new-menu-modal" type="number"><label>Jenis</label><select id="new-menu-jenis"><option value="dapur">🍳 Makanan</option><option value="air">🥤 Minuman</option><option value="snack">🍟 Snack</option></select><button onclick="tambahMenuBos()" style="width:100%">+ TAMBAH MENU</button></div>
 <div class="card"><h2>📦 Stok Barang</h2><div id="list-stok-bos"></div><hr><label>Nama Barang</label><input id="new-stok-nama"><label>Jumlah</label><input id="new-stok-jumlah" type="number"><label>Satuan</label><input id="new-stok-satuan" placeholder="kg, butir, pcs"><label>Modal Per Satuan</label><input id="new-stok-modal" type="number"><button onclick="tambahStokBos()" style="width:100%;background:#0a7a42">+ TAMBAH STOK</button></div>
 <div class="card"><h2>Link Ngintip</h2><div id="link-bos-text">...</div><div style="height:8px"></div><button onclick="salinLinkBos()" style="width:100%">SALIN LINK BOS</button></div>
 <button class="btn-kecil" onclick="gantiPeran()">Ganti Peran</button></div>
-
-<script>
-let MENU = JSON.parse(localStorage.getItem('w-menu')||'null') || [{nama:'Nasi Goreng',harga:15000,modal:8000,jenis:'dapur'},{nama:'Mie Goreng',harga:12000,modal:6000,jenis:'dapur'},{nama:'Es Teh',harga:5000,modal:1500,jenis:'air'},{nama:'Kopi',harga:6000,modal:2000,jenis:'air'}];
-let STOK = JSON.parse(localStorage.getItem('w-stok')||'[]');
-let AKTIVITAS = JSON.parse(localStorage.getItem('w-aktiv')||'[]');
-let SET = JSON.parse(localStorage.getItem('w-set')||'{"pinKasir":"1234","pinBos":"1234","namaPelayan":"Pelayan","namaDapur":"Dapur","namaAir":"Air","namaKasir":"Kasir","namaBos":"Bos"}');
-let peran = localStorage.getItem('w-peran')||'';let ker=[];
-function simpan(){localStorage.setItem('w-menu',JSON.stringify(MENU));localStorage.setItem('w-stok',JSON.stringify(STOK));localStorage.setItem('w-aktiv',JSON.stringify(AKTIVITAS));localStorage.setItem('w-set',JSON.stringify(SET));}
-function getO(){try{return JSON.parse(localStorage.getItem('w-order')||'[]')}catch(e){return[]}}
-function setO(o){localStorage.setItem('w-order',JSON.stringify(o));render()}
-function log(isi){AKTIVITAS.unshift({waktu:new Date().toLocaleTimeString('id-ID'),isi});AKTIVITAS=AKTIVITAS.slice(0,50);simpan();render()}
-function pilihPeran(p){if(p==='kasir'||p==='bos'){let pin=prompt('Masukkan PIN '+(p==='kasir'?'Kasir':'Bos')+' (default 1234)');let benar=p==='kasir'?SET.pinKasir:SET.pinBos;if(pin!==benar){alert('PIN salah!');return;}}peran=p;localStorage.setItem('w-peran',p);log('Masuk sebagai '+p);render();}
-function gantiPeran(){peran='';localStorage.removeItem('w-peran');render()}
-function render(){
-['pilih-peran','halaman-pelayan','halaman-dapur','halaman-air','halaman-kasir','halaman-bos'].forEach(id=>{let el=document.getElementById(id);if(el)el.style.display='none'});
-if(!peran){document.getElementById('pilih-peran').style.display='block';document.getElementById('info-peran').innerText='';}
-else{document.getElementById('halaman-'+peran).style.display='block';document.getElementById('info-peran').innerText='Kamu: '+peran.toUpperCase();}
-let o=getO();
-if(peran==='pelayan'||!peran) renderPelayan(o);
-if(peran==='dapur') renderDapur(o);
-if(peran==='air') renderAir(o);
-if(peran==='kasir') renderKasir(o);
-if(peran==='bos') renderBos(o);
-}
-function renderPelayan(o){
-let m=document.getElementById('list-menu');if(!m)return;
-m.innerHTML=MENU.map((x,i)=>`<div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #eee"><div><b>${x.nama}</b><br><small>Rp ${x.harga} - ${x.jenis}</small></div><button onclick="tambahKer(${i})">+ TAMBAH</button></div>`).join('');
-let k=document.getElementById('isi-keranjang');
-if(!ker.length)k.innerHTML='<p>Keranjang kosong</p>';else{let tot=0;k.innerHTML=ker.map((kk,idx)=>{tot+=kk.harga*kk.qty;return `<div style="display:flex;justify-content:space-between">${kk.qty}x ${kk.nama} - Rp ${kk.harga*kk.qty} <button class="btn-kecil" onclick="kurangKer(${idx})">-</button></div>`}).join('')+`<b>Total: Rp ${tot}</b>`}
-let d=document.getElementById('list-order-pelayan-dapur');let a=document.getElementById('list-order-pelayan-air');
-if(d)d.innerHTML=o.filter(x=>x.statusDapur&&x.statusDapur!=='tidak-ada').map(x=>`<div class="card">Meja ${x.meja} - ${x.statusDapur} - ${x.items.filter(i=>i.jenis==='dapur').map(i=>i.qty+'x '+i.nama).join(', ')}</div>`).join('')||'<p>Belum ada</p>';
-if(a)a.innerHTML=o.filter(x=>x.statusAir&&x.statusAir!=='tidak-ada').map(x=>`<div class="card">Meja ${x.meja} - ${x.statusAir} - ${x.items.filter(i=>i.jenis==='air').map(i=>i.qty+'x '+i.nama).join(', ')}</div>`).join('')||'<p>Belum ada</p>';
-}
-function tambahKer(i){let x=MENU[i];let f=ker.find(k=>k.nama===x.nama);if(f)f.qty++;else ker.push({nama:x.nama,harga:x.harga,jenis:x.jenis,qty:1});renderPelayan(getO())}
-function kurangKer(i){ker[i].qty--;if(ker[i].qty<=0)ker.splice(i,1);renderPelayan(getO())}
-function kirimOrder(){
-if(!ker.length)return alert('Keranjang kosong!');
-let meja=document.getElementById('input-meja').value;if(!meja)return alert('Isi Nomor Meja dulu!');
-let catatan=document.getElementById('input-catatan').value;
-let o=getO();o.push({id:Date.now(),meja,catatan,items:ker,status:'baru',statusDapur:ker.some(i=>i.jenis==='dapur')?'baru':'tidak-ada',statusAir:ker.some(i=>i.jenis==='air')?'baru':'tidak-ada',statusKasir:'belum-bayar'});
-setO(o);log('Pelayan kirim Meja '+meja+': '+ker.map(i=>i.qty+'x '+i.nama).join(', '));ker=[];document.getElementById('input-catatan').value='';alert('BERHASIL TERKIRIM! ✅');render();
-}
-function renderDapur(o){let el=document.getElementById('list-order-dapur');if(!el)return;let list=o.filter(x=>x.statusDapur==='baru'||x.statusDapur==='masak');el.innerHTML=list.length?list.map(x=>`<div class="card"><b>Meja ${x.meja}</b> - ${x.statusDapur}<br>${x.items.filter(i=>i.jenis==='dapur').map(i=>i.qty+'x '+i.nama).join('<br>')}<br><small>${x.catatan||''}</small><br><button class="btn-kirim" onclick="ubahDapur(${x.id},'${x.statusDapur==='baru'?'masak':'siap'}')">${x.statusDapur==='baru'?'MULAI MASAK':'MAKANAN SIAP'}</button></div>`).join(''):'<p>Belum ada order</p>'}
-function ubahDapur(id,s){let o=getO();let x=o.find(y=>y.id===id);x.statusDapur=s;setO(o);log('Dapur: Meja '+x.meja+' jadi '+s)}
-function renderAir(o){let el=document.getElementById('list-order-air');if(!el)return;let list=o.filter(x=>x.statusAir==='baru'||x.statusAir==='masak');el.innerHTML=list.length?list.map(x=>`<div class="card"><b>Meja ${x.meja}</b> - ${x.statusAir}<br>${x.items.filter(i=>i.jenis==='air').map(i=>i.qty+'x '+i.nama).join('<br>')}<br><small>${x.catatan||''}</small><br><button class="btn-kirim" onclick="ubahAir(${x.id},'${x.statusAir==='baru'?'masak':'siap'}')">${x.statusAir==='baru'?'MULAI BUAT':'MINUMAN SIAP'}</button></div>`).join(''):'<p>Belum ada order</p>'}
-function ubahAir(id,s){let o=getO();let x=o.find(y=>y.id===id);x.statusAir=s;setO(o);log('Air: Meja '+x.meja+' jadi '+s)}
-function hitung(){let o=getO();let selesai=o.filter(x=>x.statusKasir==='lunas');let jualan=selesai.reduce((a,x)=>a+x.items.reduce((b,i)=>b+i.harga*i.qty,0),0);let modal=selesai.reduce((a,x)=>a+x.items.reduce((b,i)=>{let m=MENU.find(mm=>mm.nama===i.nama);return b+(m?m.modal:0)*i.qty},0),0);return{jualan,modal,untung:jualan-modal,selesai,o}}
-function renderKasir(o){
-let h=hitung();let el=document.getElementById('list-order-kasir');if(!el)return;
-document.getElementById('total-hari-ini').innerText='Total Hari Ini: Rp '+h.jualan;document.getElementById('lap-jualan').innerText='Rp '+h.jualan;document.getElementById('lap-modal').innerText='Rp '+h.modal;document.getElementById('lap-untung').innerText='Rp '+h.untung;
-let aktif=o.filter(x=>x.statusKasir!=='lunas');
-el.innerHTML=aktif.length?aktif.map(x=>{let tot=x.items.reduce((a,i)=>a+i.harga*i.qty,0);let siap=(x.statusDapur==='siap'||x.statusDapur==='tidak-ada'||x.statusDapur==='diantar')&&(x.statusAir==='siap'||x.statusAir==='tidak-ada'||x.statusAir==='diantar');return `<div class="card"><b>Meja ${x.meja} - Rp ${tot}</b><br>${x.items.map(i=>i.qty+'x '+i.nama).join(', ')}<br><small>Dapur:${x.statusDapur} Air:${x.statusAir}</small><br>${siap?`<button class="btn-kirim" onclick="bayar(${x.id})">💰 BAYAR</button>`:'<small>Belum bisa bayar, tunggu SIAP</small>'}<br><button class="btn-kecil" onclick="antarKasir(${x.id})">Sudah Diantar</button></div>`}).join(''):'<p>Belum ada order aktif</p>';
-}
-function antarKasir(id){let o=getO();let x=o.find(y=>y.id===id);x.statusDapur='diantar';x.statusAir='diantar';setO(o);log('Meja '+x.meja+' DIANTAR')}
-function bayar(id){let o=getO();let x=o.find(y=>y.id===id);x.statusKasir='lunas';setO(o);log('Kasir: Meja '+x.meja+' BAYAR Rp '+x.items.reduce((a,i)=>a+i.harga*i.qty,0));alert('LUNAS! ✅')}
-function resetHarian(){if(!confirm('Yakin reset harian? Semua order hilang.'))return;localStorage.setItem('w-order','[]');log('RESET HARIAN');render()}
-function renderBos(o){
-let h=hitung();document.getElementById('total-hari-ini-bos').innerText='Total Hari Ini: Rp '+h.jualan;document.getElementById('lap-jualan-bos').innerText='Rp '+h.jualan;document.getElementById('lap-modal-bos').innerText='Rp '+h.modal;document.getElementById('lap-untung-bos').innerText='Rp '+h.untung;
-document.getElementById('lap-tanggal').innerText=new Date().toLocaleDateString('id-ID');document.getElementById('lap-total-order').innerText=o.length+' order';
-let perMenu={};o.forEach(x=>x.items.forEach(i=>{perMenu[i.nama]=(perMenu[i.nama]||0)+i.qty}));let terlaris=Object.entries(perMenu).sort((a,b)=>b[1]-a[1])[0];document.getElementById('lap-menu-terlaris').innerText=terlaris?terlaris[0]+' ('+terlaris[1]+')':'-';
-document.getElementById('lap-stok-menipis').innerText=STOK.filter(s=>s.jumlah<5).map(s=>s.nama).join(', ')||'Aman';
-document.getElementById('lap-per-pegawai').innerHTML=AKTIVITAS.slice(0,5).map(a=>`<div>${a.waktu} - ${a.isi}</div>`).join('');
-document.getElementById('lap-per-menu').innerHTML=Object.entries(perMenu).map(([k,v])=>`<div>${k}: ${v} porsi</div>`).join('')||'-';
-document.getElementById('list-order-bos').innerHTML=o.length?o.map(x=>`<div class="card">Meja ${x.meja} - ${x.statusKasir} - ${x.items.map(i=>i.qty+'x '+i.nama).join(', ')} - Dapur:${x.statusDapur} Air:${x.statusAir}</div>`).join(''):'<p>Belum ada order</p>';
-document.getElementById('list-aktivitas-bos').innerHTML=AKTIVITAS.map(a=>`<div style="border-bottom:1px solid #eee;padding:4px 0"><small>${a.waktu}</small> - ${a.isi}</div>`).join('')||'-';
-document.getElementById('set-pin-kasir').value=SET.pinKasir;document.getElementById('set-pin-bos').value=SET.pinBos;document.getElementById('set-nama-pelayan').value=SET.namaPelayan;document.getElementById('set-nama-dapur').value=SET.namaDapur;document.getElementById('set-nama-air').value=SET.namaAir;document.getElementById('set-nama-kasir').value=SET.namaKasir;document.getElementById('set-nama-bos').value=SET.namaBos;
-document.getElementById('list-menu-bos').innerHTML=MENU.map((x,i)=>`<div style="display:flex;justify-content:space-between;padding:6px 0"><span>${x.nama} - Rp ${x.harga} (Modal ${x.modal})</span><button class="btn-kecil" onclick="hapusMenu(${i})">Hapus</button></div>`).join('');
-document.getElementById('list-stok-bos').innerHTML=STOK.length?STOK.map((s,i)=>`<div style="display:flex;justify-content:space-between;padding:6px 0"><span>${s.nama} - ${s.jumlah} ${s.satuan}</span><button class="btn-kecil" onclick="hapusStok(${i})">Hapus</button></div>`).join(''):'<p>Belum ada stok</p>';
-document.getElementById('link-bos-text').innerText=location.href;
-}
-function hapusAktivitasBos(){AKTIVITAS=[];simpan();render();alert('Riwayat dihapus')}
-function simpanPengaturanBos(){SET.pinKasir=document.getElementById('set-pin-kasir').value;SET.pinBos=document.getElementById('set-pin-bos').value;SET.namaPelayan=document.getElementById('set-nama-pelayan').value;SET.namaDapur=document.getElementById('set-nama-dapur').value;SET.namaAir=document.getElementById('set-nama-air').value;SET.namaKasir=document.getElementById('set-nama-kasir').value;SET.namaBos=document.getElementById('set-nama-bos').value;simpan();alert('Pengaturan tersimpan!')}
-function tambahMenuBos(){let n=document.getElementById('new-menu-nama').value,h=document.getElementById('new-menu-harga').value,m=document.getElementById('new-menu-modal').value,j=document.getElementById('new-menu-jenis').value;if(!n||!h)return alert('Isi nama + harga!');MENU.push({nama:n,harga:+h,modal:+m||0,jenis:j});simpan();render();alert('Menu ditambah!')}
-function hapusMenu(i){MENU.splice(i,1);simpan();render()}
-function tambahStokBos(){let n=document.getElementById('new-stok-nama').value,j=document.getElementById('new-stok-jumlah').value,s=document.getElementById('new-stok-satuan').value,mo=document.getElementById('new-stok-modal').value;if(!n)return alert('Isi nama barang!');STOK.push({nama:n,jumlah:+j||0,satuan:s,modal:+mo||0});simpan();render()}
-function hapusStok(i){STOK.splice(i,1);simpan();render()}
-function salinLaporanBos(){let h=hitung();let t=`LAPORAN WARUNG ${new Date().toLocaleDateString('id-ID')}\nJualan: Rp ${h.jualan}\nModal: Rp ${h.modal}\nUntung: Rp ${h.untung}\nOrder: ${getO().length}`;navigator.clipboard.writeText(t).then(()=>alert('Laporan tersalin! Tinggal paste di WA'))}
-function salinLinkBos(){navigator.clipboard.writeText(location.href).then(()=>alert('Link tersalin!'))}
-window.addEventListener('storage',render);render();
-</script>
-</body>
-</html>
+<script src="/socket.io/socket.io.js"></script><script src="otak.js"></script></body></html>
