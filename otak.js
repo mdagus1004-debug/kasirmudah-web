@@ -1,4 +1,4 @@
-// otak.js - FIX FINAL: Pesanan PINDAH, bukan numpuk
+// otak.js - FIX FINAL: Dapur & Air PISAH + Kasir Selalu Kelihatan
 let socket = null;
 let peranSaya = localStorage.getItem('peran-warung') || '';
 let pinSaya = localStorage.getItem('pin-warung') || '';
@@ -78,7 +78,7 @@ function tampilkanOrder() {
     targetId = 'list-order-air';
   }
   if (peranSaya === 'kasir') {
-    list = ordersSaya.filter(o => o.status === 'diantar' || o.status === 'siap');
+    list = ordersSaya.filter(o => o.status !== 'selesai');
     targetId = 'list-order-kasir';
   }
   if (peranSaya === 'bos') {
@@ -93,12 +93,20 @@ function tampilkanOrder() {
     const itemDapur = o.items.filter(it => it.jenis === 'dapur' || it.jenis === 'snack');
     const itemAir = o.items.filter(it => it.jenis === 'air');
     let isi = '';
-    if (itemDapur.length) isi += `<b>🍳 Dapur [${(o.statusDapur||o.status||'baru').toUpperCase()}]:</b><br>${itemDapur.map(it=>`${it.qty}x ${it.nama}`).join('<br>')}<br>`;
-    if (itemAir.length) isi += `<b>🥤 Air [${(o.statusAir||o.status||'baru').toUpperCase()}]:</b><br>${itemAir.map(it=>`${it.qty}x ${it.nama}`).join('<br>')}<br>`;
+    if (peranSaya === 'dapur' && itemDapur.length) isi += `<b>🍳 Dapur [${(o.statusDapur||o.status||'baru').toUpperCase()}]:</b><br>${itemDapur.map(it=>`${it.qty}x ${it.nama}`).join('<br>')}<br>`;
+    else if (peranSaya === 'air' && itemAir.length) isi += `<b>🥤 Air [${(o.statusAir||o.status||'baru').toUpperCase()}]:</b><br>${itemAir.map(it=>`${it.qty}x ${it.nama}`).join('<br>')}<br>`;
+    else {
+      if (itemDapur.length) isi += `<b>🍳 Dapur [${(o.statusDapur||o.status||'baru').toUpperCase()}]:</b><br>${itemDapur.map(it=>`${it.qty}x ${it.nama}`).join('<br>')}<br>`;
+      if (itemAir.length) isi += `<b>🥤 Air [${(o.statusAir||o.status||'baru').toUpperCase()}]:</b><br>${itemAir.map(it=>`${it.qty}x ${it.nama}`).join('<br>')}<br>`;
+    }
     let tombol = '';
     if (peranSaya === 'dapur') { if (o.statusDapur === 'baru') tombol = `<button onclick="ubahStatus(${o.id}, 'masak', 'dapur')">MULAI MASAK</button>`; else if (o.statusDapur === 'masak') tombol = `<button onclick="ubahStatus(${o.id}, 'siap', 'dapur')">MAKANAN SIAP</button>`; }
     if (peranSaya === 'air') { if (o.statusAir === 'baru') tombol = `<button onclick="ubahStatus(${o.id}, 'masak', 'air')">MULAI BUAT</button>`; else if (o.statusAir === 'masak') tombol = `<button onclick="ubahStatus(${o.id}, 'siap', 'air')">MINUMAN SIAP</button>`; }
-    if (peranSaya === 'kasir') tombol = `<button onclick="ubahStatus(${o.id}, 'selesai', 'kasir')">SELESAI / BAYAR</button>`;
+    if (peranSaya === 'kasir') {
+      const siapBayar = (o.statusDapur === 'diantar' || o.statusDapur === 'tidak-ada') && (o.statusAir === 'diantar' || o.statusAir === 'tidak-ada');
+      if (siapBayar) tombol = `<button onclick="ubahStatus(${o.id}, 'selesai', 'kasir')" style="background:#0a7a42;width:100%">SELESAI / BAYAR - Rp ${total}</button>`;
+      else tombol = `<button disabled style="background:#ccc;width:100%">⏳ Nunggu Diantar - Dapur: ${o.statusDapur} | Air: ${o.statusAir}</button>`;
+    }
     if (peranSaya === 'bos') tombol = `<small>Status: ${(o.status||'baru').toUpperCase()} | Dapur: ${(o.statusDapur||'-').toUpperCase()} | Air: ${(o.statusAir||'-').toUpperCase()}</small>`;
     const jejak = `<br><small style="color:#666">👤 ${o.olehPelayan||'-'} | 🍳 ${o.olehDapur||'-'} | 🥤 ${o.olehAir||'-'} | 💰 ${o.olehKasir||'-'} | Modal: Rp ${o.modal||0}</small>`;
     div.innerHTML = `<b>Meja ${o.meja} - ${(o.status||'baru').toUpperCase()}</b> (${o.waktu||''})<br>${isi}Catatan: ${o.catatan||'-'}<br><b>Total: Rp ${total}</b><br>${tombol}${jejak}`;
