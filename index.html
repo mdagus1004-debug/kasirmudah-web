@@ -26,23 +26,21 @@ button{border:0;border-radius:10px;padding:11px 14px;font-weight:700;cursor:poin
 </style>
 </head>
 <body>
-<header><h1>🍗 WarungKu V2</h1><p id="subtitle">BOS STUDIO - PocketBase Live Sync</p></header>
+<header><h1>🍗 WarungKu V2</h1><p id="subtitle">BOS STUDIO - PocketBase Live Sync - RENDER</p></header>
 <div class="wrap">
 
-<!-- SETTING KONEKSI - INI KUNCINYA -->
 <div class="card" style="background:#fef9c3">
 <h2>🔌 Sambung ke Server Warung</h2>
-<p class="muted">Isi sekali aja. HP Bos, Kasir, Dapur, Pelayan isi yang SAMA.</p>
-<label>Alamat PocketBase (HP Kasir)</label>
-<input id="pbUrl" value="http://192.168.1.5:8090" placeholder="http://192.168.1.5:8090">
+<p class="muted">Udah otomatis ke Render. Nggak perlu isi IP lagi.</p>
+<label>Alamat PocketBase (Render)</label>
+<input id="pbUrl" value="https://kasirmudah-web.onrender.com" readonly style="background:#eee">
 <label>Kode Warung</label>
 <input id="kodeWarungInput" value="WARUNG-8821">
 <button class="btn-green" onclick="sambung()">🔌 SAMBUNG & SIMPAN</button>
-<p class="muted" id="statusKonek">Status: <span class="dot off"></span> Belum tersambung</p>
-<p class="muted">Di warung: pakai IP WiFi HP Kasir. Di rumah Bos: pakai link Cloudflare Tunnel.</p>
+<p class="muted" id="statusKonek">Status: <span class="dot off"></span> Menghubungkan ke Render...</p>
+<p class="muted" id="debugInfo" style="font-size:11px;word-break:break-all"></p>
 </div>
 
-<!-- PILIH PERAN -->
 <div class="card" id="pilihPeran">
 <h2>HP Ini HP Siapa?</h2>
 <div class="grid">
@@ -53,7 +51,6 @@ button{border:0;border-radius:10px;padding:11px 14px;font-weight:700;cursor:poin
 </div>
 </div>
 
-<!-- BOS STUDIO -->
 <div id="layarBos" class="hidden">
 <div class="card">
 <h2>1. Template Warung</h2>
@@ -82,7 +79,6 @@ button{border:0;border-radius:10px;padding:11px 14px;font-weight:700;cursor:poin
 <div class="card" style="background:#fef9c3"><h2>✅ Cek Otomatis</h2><p id="cek" class="muted"></p></div>
 </div>
 
-<!-- LAYAR LAIN -->
 <div id="layarLain" class="hidden">
 <div class="card"><h2 id="judulLain"></h2><p class="muted" id="isiLain"></p>
 <div id="listLain"></div>
@@ -92,7 +88,15 @@ button{border:0;border-radius:10px;padding:11px 14px;font-weight:700;cursor:poin
 
 </div>
 <script>
-let PB = localStorage.getItem('pb_url') || 'http://192.168.1.5:8090';
+// === FIX RENDER - JANGAN PAKAI IP LAMA LAGI ===
+const PB_DEFAULT = 'https://kasirmudah-web.onrender.com';
+// Paksa buang IP lama 192.168 yang nyangkut di HP
+let savedPB = localStorage.getItem('pb_url');
+if(!savedPB || savedPB.includes('192.168') || savedPB.includes('localhost') || savedPB.includes('127.0.0.1')){
+  localStorage.setItem('pb_url', PB_DEFAULT);
+  savedPB = PB_DEFAULT;
+}
+let PB = savedPB;
 let KODE = localStorage.getItem('kode_warung') || 'WARUNG-8821';
 document.getElementById('pbUrl').value = PB;
 document.getElementById('kodeWarungInput').value = KODE;
@@ -105,7 +109,8 @@ async function api(path, method='GET', body=null){
   let opt = {method, headers:{'Content-Type':'application/json'}};
   if(body) opt.body = JSON.stringify(body);
   let res = await fetch(PB + path, opt);
-  return await res.json();
+  let txt = await res.text();
+  try{ return JSON.parse(txt); }catch(e){ return {error: txt, status: res.status}; }
 }
 async function sambung(){
   PB = document.getElementById('pbUrl').value.trim().replace(/\/$/,'');
@@ -113,8 +118,6 @@ async function sambung(){
   localStorage.setItem('pb_url', PB);
   localStorage.setItem('kode_warung', KODE);
   await loadAll();
-  document.getElementById('statusKonek').innerHTML = 'Status: <span class="dot on"></span> Tersambung ke ' + PB + ' • ' + KODE;
-  alert('Tersambung! Data sekarang live di 4 HP.');
 }
 async function loadAll(){
   try{
@@ -123,20 +126,22 @@ async function loadAll(){
     let mj = await api('/api/collections/mejas/records?perPage=200&filter='+encodeURIComponent(`warung="${KODE}"`));
     let s = await api('/api/collections/stafs/records?perPage=200&filter='+encodeURIComponent(`warung="${KODE}"`));
     let o = await api('/api/collections/orders/records?perPage=200&sort=-created&filter='+encodeURIComponent(`warung="${KODE}"`));
+    // Kalau collection belum ada, PocketBase kirim error - tampilkan di debug
+    if(m && m.message){ document.getElementById('debugInfo').innerText = 'DEBUG API menus: ' + m.message + ' | Cek di Render: collection menus belum dibuat / API Rules belum *'; document.getElementById('statusKonek').innerHTML='Status: <span class="dot off"></span> Collection belum ada di Render'; return; }
     db.dapurs = (d.items||[]).map(x=>({id:x.id, nama:x.nama}));
     db.menus = (m.items||[]).map(x=>({id:x.id, n:x.nama, h:x.harga, d:x.dapur}));
     db.mejas = (mj.items||[]).map(x=>({id:x.id, nama:x.nama}));
     db.stafs = (s.items||[]).map(x=>({id:x.id, n:x.nama, p:x.peran}));
     db.orders = o.items||[];
+    document.getElementById('statusKonek').innerHTML = 'Status: <span class="dot on"></span> Tersambung ke Render • ' + KODE + ' • Menu: ' + db.menus.length;
+    document.getElementById('debugInfo').innerText = 'PB: ' + PB;
     render();
-  }catch(e){ console.log(e); document.getElementById('statusKonek').innerHTML='Status: <span class="dot off"></span> Gagal sambung - cek IP / Tunnel'; }
+  }catch(e){ console.log(e); document.getElementById('statusKonek').innerHTML='Status: <span class="dot off"></span> Gagal sambung - Render tidur / CORS / Collection belum ada. Error: '+e.message; }
 }
-// Auto-refresh tiap 3 detik biar Dapur langsung bunyi kalau ada order baru
 setInterval(()=>{ if(PB) loadAll(); }, 3000);
 
 async function loadTemplate(t){
   if(!confirm('Timpa data lama dengan template?')) return;
-  // Hapus lama dulu
   for(let x of db.dapurs) await api('/api/collections/dapurs/records/'+x.id,'DELETE');
   for(let x of db.menus) await api('/api/collections/menus/records/'+x.id,'DELETE');
   for(let x of db.mejas) await api('/api/collections/mejas/records/'+x.id,'DELETE');
@@ -204,12 +209,12 @@ async function kirimOrder(){
 }
 async function selesaiOrder(id){ await api('/api/collections/orders/records/'+id,'PATCH',{status:'selesai'}); await loadAll(); pilih('kasir'); }
 function filterDapur(namaDapur){
-  // Cari menu yang dapurnya = namaDapur
   let menuDapur = db.menus.filter(m=>m.d===namaDapur).map(m=>m.n);
   let orders = db.orders.filter(o=>menuDapur.includes(o.menu) && o.status!=='selesai');
   document.getElementById('orderDapur').innerHTML = orders.length? orders.map(o=>`<div class="item"><b>${o.meja} - ${o.menu}</b><button class="btn-orange" onclick="selesaiOrder('${o.id}')">Masak Selesai</button></div>`).join('') : '<p class="muted">Belum ada order buat dapur ini.</p>';
 }
 function kembali(){document.getElementById('layarBos').classList.add('hidden'); document.getElementById('layarLain').classList.add('hidden'); document.getElementById('pilihPeran').classList.remove('hidden'); document.getElementById('keranjangArea').innerHTML='';}
+// AUTO SAMBUNG PAS BUKA
 loadAll();
 </script>
 </body>
