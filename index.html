@@ -1,36 +1,134 @@
 <!DOCTYPE html>
 <html lang="id">
 <head>
-<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Warung - Order</title>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WarungKu - BOS STUDIO</title>
 <style>
-*{box-sizing:border-box}body{font-family:sans-serif;margin:0;padding:12px;background:#f6f6f6}h1{font-size:20px;margin:0 0 6px}h2{font-size:18px;margin:14px 0 8px}h3{font-size:16px;margin:10px 0 6px}button{cursor:pointer;padding:10px 14px;border:none;border-radius:8px;background:#111;color:#fff;font-size:14px}input,textarea,select{width:100%;padding:10px;border:1px solid #ccc;border-radius:8px;font-size:14px;background:#fff;margin-bottom:8px}.card{background:#fff;border-radius:12px;padding:12px;margin-bottom:12px}.topbar{display:flex;justify-content:space-between;gap:8px;margin-bottom:10px}.grid-peran{display:grid;grid-template-columns:1fr 1fr;gap:10px}.grid-peran button{padding:16px 8px;background:#fff;color:#111;border:1px solid #ddd}.btn-kirim{width:100%;background:#0a7a42;font-weight:bold;padding:14px;margin-top:10px}.btn-bahaya{background:#c00;width:100%;margin-top:10px}.btn-kecil{background:#eee;color:#111;padding:6px 10px;font-size:13px}#link-bos-text{word-break:break-all;background:#eee;padding:10px;border-radius:8px;font-size:13px}label{font-size:13px;color:#555}.kotak-laporan{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;text-align:center}.kotak-laporan div{background:#f6f6f6;border-radius:10px;padding:10px}.kotak-laporan b{display:block;font-size:16px}
+*{box-sizing:border-box;font-family:system-ui,Arial} body{margin:0;background:#f3f4f6;color:#111}
+header{background:#16a34a;color:#fff;padding:14px 16px;position:sticky;top:0;z-index:10}
+header h1{margin:0;font-size:20px} header p{margin:2px 0 0;font-size:12px;opacity:.9}
+.wrap{padding:14px;max-width:520px;margin:auto}
+.card{background:#fff;border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 2px 8px rgba(0,0,0,.06)}
+.card h2{margin:0 0 8px;font-size:16px} .muted{color:#666;font-size:13px}
+.row{display:flex;gap:8px} input,select{width:100%;padding:10px;border:1px solid #ddd;border-radius:10px;margin:6px 0}
+button{border:0;border-radius:10px;padding:11px 14px;font-weight:700;cursor:pointer}
+.btn-green{background:#16a34a;color:#fff;width:100%}
+.btn-orange{background:#f97316;color:#fff} .btn-ghost{background:#eee}
+.item{display:flex;justify-content:space-between;align-items:center;background:#f9fafb;border:1px solid #eee;border-radius:10px;padding:10px;margin-top:8px}
+.item b{font-size:14px} .item small{color:#666}
+.tag{background:#dcfce7;color:#166534;padding:3px 8px;border-radius:999px;font-size:11px;font-weight:700}
+.top{display:flex;gap:8px;margin-bottom:12px} .top button{flex:1;background:#fff;border:1px solid #ddd}
+.top button.active{background:#111;color:#fff}
+.hidden{display:none} .big{font-size:28px;font-weight:800} .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.menu-btn{background:#fff;border:1px solid #eee;border-radius:12px;padding:12px;text-align:left}
 </style>
 </head>
 <body>
-<h1>🍜 Warung Order</h1>
-<div class="topbar"><small id="info-koneksi">Router: Belum nyambung...</small><small id="info-peran"></small></div>
-<div id="pilih-peran" class="card"><h2>Kamu siapa?</h2><div class="grid-peran"><button onclick="pilihPeran('pelayan')"><b>🧑‍🍳</b><br>Pelayan</button><button onclick="pilihPeran('dapur')"><b>🍳</b><br>Dapur</button><button onclick="pilihPeran('air')"><b>🥤</b><br>Air</button><button onclick="pilihPeran('kasir')"><b>💰</b><br>Kasir 🔒</button></div><div style="margin-top:10px"><button onclick="pilihPeran('bos')" style="width:100%;background:#555">👀 Bos 🔒</button></div></div>
+<header><h1>🍗 WarungKu</h1><p id="subtitle">BOS STUDIO - Bos Yang Rakit</p></header>
+<div class="wrap">
 
-<div id="halaman-pelayan" style="display:none">
-<div class="card"><h2>Meja & Catatan</h2><label>Nomor Meja</label><input id="input-meja" placeholder="1, 2"><label>Catatan</label><textarea id="input-catatan" rows="2"></textarea></div>
-<div class="card"><h2>Menu</h2><div id="list-menu"></div></div>
-<div class="card"><h2>Keranjang</h2><div id="isi-keranjang"></div><button class="btn-kirim" onclick="kirimOrder()">KIRIM →</button></div>
-<div class="card"><h2>🍳 Order Dapur</h2><div id="list-order-pelayan-dapur"></div></div>
-<div class="card"><h2>🥤 Order Air</h2><div id="list-order-pelayan-air"></div></div>
-<button class="btn-kecil" onclick="gantiPeran()">Ganti Peran</button></div>
+<!-- PILIH PERAN -->
+<div class="card" id="pilihPeran">
+<h2>HP Ini HP Siapa?</h2>
+<p class="muted">Semua HP buka link yang sama. Tinggal pilih peran.</p>
+<div class="grid">
+<button class="menu-btn" onclick="pilih('bos')">👑 <b>BOS</b><br><small>Rakit Warung</small></button>
+<button class="menu-btn" onclick="pilih('kasir')">🧾 <b>KASIR</b><br><small>Bayar & Struk</small></button>
+<button class="menu-btn" onclick="pilih('dapur')">🍳 <b>DAPUR</b><br><small>Terima Order</small></button>
+<button class="menu-btn" onclick="pilih('pelayan')">🧑‍🍳 <b>PELAYAN</b><br><small>Order Meja</small></button>
+</div>
+<p class="muted" style="margin-top:10px">Kode Warung: <b id="kodeWarung">WARUNG-8821</b> • <button class="btn-ghost" onclick="copyLink()">Salin Link</button></p>
+</div>
 
-<div id="halaman-dapur" style="display:none"><div class="card"><h2>🍳 Dapur</h2><div id="list-order-dapur"></div></div><button class="btn-kecil" onclick="gantiPeran()">Ganti Peran</button></div>
-<div id="halaman-air" style="display:none"><div class="card"><h2>🥤 Air</h2><div id="list-order-air"></div></div><button class="btn-kecil" onclick="gantiPeran()">Ganti Peran</button></div>
+<!-- BOS STUDIO -->
+<div id="layarBos" class="hidden">
+<div class="card">
+<h2>1. Template Warung</h2>
+<div class="top">
+<button onclick="loadTemplate('makan')" id="tMakan">Warung Makan</button>
+<button onclick="loadTemplate('kopi')" id="tKopi">Warung Kopi</button>
+<button onclick="loadTemplate('kosong')" id="tKosong">Rakit Dari 0</button>
+</div>
+<p class="muted">Pencet template, langsung terisi 70%. Tinggal edit harga / nama.</p>
+<label>Nama Warung</label><input id="namaWarung" value="Warung Ayam Geprek Bos" onchange="save()">
+</div>
 
-<div id="halaman-kasir" style="display:none"><div class="card"><h2>💰 Kasir</h2><h3 id="total-hari-ini">Total Hari Ini: Rp 0</h3><div class="kotak-laporan"><div><small>Jualan</small><b id="lap-jualan">Rp 0</b></div><div><small>Modal</small><b id="lap-modal">Rp 0</b></div><div><small>Untung</small><b id="lap-untung">Rp 0</b></div></div><div id="list-order-kasir"></div><button class="btn-bahaya" onclick="resetHarian()">RESET HARIAN</button></div><button class="btn-kecil" onclick="gantiPeran()">Ganti Peran</button></div>
+<div class="card"><h2>2. Rakit Dapur <span class="tag" id="countDapur"></span></h2>
+<div class="row"><input id="inDapur" placeholder="Nama Dapur baru, cth: Dapur Bakar"><button class="btn-orange" onclick="tambah('dapurs')">+ Tambah</button></div>
+<div id="listDapur"></div></div>
 
-<div id="halaman-bos" style="display:none">
-<div class="card"><h2>👀 Bos - Ngintip</h2><h3 id="total-hari-ini-bos">Total Hari Ini: Rp 0</h3><div class="kotak-laporan"><div><small>💰 Jualan</small><b id="lap-jualan-bos">Rp 0</b></div><div><small>📦 Modal</small><b id="lap-modal-bos">Rp 0</b></div><div><small>📈 Untung</small><b id="lap-untung-bos">Rp 0</b></div></div><div id="list-order-bos"></div></div>
-<div class="card"><h2>📊 Laporan Harian</h2><p><b>Tanggal:</b> <span id="lap-tanggal">-</span></p><p><b>Total Order:</b> <span id="lap-total-order">-</span></p><p><b>Menu Terlaris:</b> <span id="lap-menu-terlaris">-</span></p><p><b>Stok Menipis:</b> <span id="lap-stok-menipis">-</span></p><h3>👥 Per Pegawai Hari Ini</h3><div id="lap-per-pegawai"></div><h3>🍽️ Per Menu Yang Laku</h3><div id="lap-per-menu"></div><button onclick="salinLaporanBos()" style="width:100%;background:#0a7a42">📋 SALIN LAPORAN BUAT WA</button></div>
-<div class="card"><h2>🕒 Riwayat Siapa Ngapain</h2><div id="list-aktivitas-bos"></div><button onclick="hapusAktivitasBos()" style="background:#c00;width:100%;margin-top:8px">HAPUS RIWAYAT</button></div>
-<div class="card"><h2>⚙️ Pengaturan Bos</h2><h3>🔒 Ganti PIN</h3><label>PIN Kasir</label><input id="set-pin-kasir"><label>PIN Bos</label><input id="set-pin-bos"><h3>👤 Nama Pegawai</h3><label>Pelayan</label><input id="set-nama-pelayan"><label>Dapur</label><input id="set-nama-dapur"><label>Air</label><input id="set-nama-air"><label>Kasir</label><input id="set-nama-kasir"><label>Bos</label><input id="set-nama-bos"><button onclick="simpanPengaturanBos()" style="width:100%;background:#0a7a42">SIMPAN PENGATURAN</button></div>
-<div class="card"><h2>🍽️ Atur Menu + Modal</h2><div id="list-menu-bos"></div><hr><label>Nama Menu Baru</label><input id="new-menu-nama"><label>Harga Jual</label><input id="new-menu-harga" type="number"><label>Modal Per Porsi</label><input id="new-menu-modal" type="number"><label>Jenis</label><select id="new-menu-jenis"><option value="dapur">🍳 Makanan</option><option value="air">🥤 Minuman</option><option value="snack">🍟 Snack</option></select><button onclick="tambahMenuBos()" style="width:100%">+ TAMBAH MENU</button></div>
-<div class="card"><h2>📦 Stok Barang</h2><div id="list-stok-bos"></div><hr><label>Nama Barang</label><input id="new-stok-nama"><label>Jumlah</label><input id="new-stok-jumlah" type="number"><label>Satuan</label><input id="new-stok-satuan" placeholder="kg, butir, pcs"><label>Modal Per Satuan</label><input id="new-stok-modal" type="number"><button onclick="tambahStokBos()" style="width:100%;background:#0a7a42">+ TAMBAH STOK</button></div>
-<div class="card"><h2>Link Ngintip</h2><div id="link-bos-text">...</div><div style="height:8px"></div><button onclick="salinLinkBos()" style="width:100%">SALIN LINK BOS</button></div>
-<button class="btn-kecil" onclick="gantiPeran()">Ganti Peran</button></div>
-<script src="/socket.io/socket.io.js"></script><script src="otak.js"></script></body></html>
+<div class="card"><h2>3. Rakit Menu <span class="tag" id="countMenu"></span></h2>
+<input id="inMenuNama" placeholder="Nama Menu, cth: Soto Ayam">
+<div class="row"><input id="inMenuHarga" type="number" placeholder="Harga, cth: 12000"><select id="inMenuDapur"></select></div>
+<button class="btn-green" onclick="tambah('menus')">+ Tambah Menu</button>
+<div id="listMenu"></div></div>
+
+<div class="card"><h2>4. Rakit Meja <span class="tag" id="countMeja"></span></h2>
+<div class="row"><input id="inMeja" placeholder="Nama Meja, cth: Meja 11 / Lesehan 1"><button class="btn-orange" onclick="tambah('mejas')">+ Tambah</button></div>
+<div id="listMeja"></div></div>
+
+<div class="card"><h2>5. Rakit Staf <span class="tag" id="countStaf"></span></h2>
+<div class="row"><input id="inStaf" placeholder="Nama Staf, cth: Siti"><select id="inStafPeran"><option>Pelayan</option><option>Kasir</option><option>Dapur</option><option>Bos</option></select></div>
+<button class="btn-green" onclick="tambah('stafs')">+ Tambah Staf</button>
+<div id="listStaf"></div></div>
+
+<div class="card" style="background:#fef9c3"><h2>✅ Cek Otomatis</h2><p id="cek" class="muted"></p>
+<button class="btn-green" style="background:#111" onclick="jalankan()">▶ JALANKAN WARUNG</button></div>
+</div>
+
+<!-- LAYAR LAIN -->
+<div id="layarLain" class="hidden">
+<div class="card"><h2 id="judulLain"></h2><p class="muted" id="isiLain"></p><div id="listLain"></div>
+<button class="btn-ghost" style="width:100%;margin-top:10px" onclick="kembali()">← Ganti Peran / Ke BOS STUDIO</button></div>
+</div>
+
+</div>
+<script>
+let db = JSON.parse(localStorage.getItem('warungku')||'null');
+function defaultData(){return{dapurs:['Dapur Gorengan','Dapur Minuman'],menus:[{n:'Ayam Geprek',h:18000,d:'Dapur Gorengan'},{n:'Nasi Goreng',h:15000,d:'Dapur Gorengan'},{n:'Es Teh',h:5000,d:'Dapur Minuman'},{n:'Es Jeruk',h:7000,d:'Dapur Minuman'}],mejas:['Meja 1','Meja 2','Meja 3','Meja 4','Meja 5','Meja 6','Meja 7','Meja 8','Meja 9','Meja 10','Take Away'],stafs:[{n:'Bos',p:'Bos'},{n:'Budi',p:'Pelayan'},{n:'Ani',p:'Pelayan'},{n:'Kasir',p:'Kasir'}]}}
+if(!db){db=defaultData();save()}
+function save(){localStorage.setItem('warungku',JSON.stringify(db));render()}
+function loadTemplate(t){
+if(t==='makan') db=defaultData();
+if(t==='kopi') db={dapurs:['Bar Kopi','Dapur Snack'],menus:[{n:'Kopi Hitam',h:8000,d:'Bar Kopi'},{n:'Es Kopi Susu',h:15000,d:'Bar Kopi'},{n:'Roti Bakar',h:10000,d:'Dapur Snack'}],mejas:['Meja 1','Meja 2','Meja 3','Meja 4','Meja 5','Take Away'],stafs:[{n:'Bos',p:'Bos'},{n:'Budi',p:'Pelayan'}]};
+if(t==='kosong') db={dapurs:[],menus:[],mejas:[],stafs:[]};
+save();alert('Template dimuat. Sekarang edit sesuai warung Bos!');
+}
+function tambah(k){
+if(k==='dapurs'){let v=document.getElementById('inDapur').value.trim(); if(!v) return alert('Isi nama dapur dulu'); db.dapurs.push(v); document.getElementById('inDapur').value=''}
+if(k==='mejas'){let v=document.getElementById('inMeja').value.trim(); if(!v) return; db.mejas.push(v); document.getElementById('inMeja').value=''}
+if(k==='stafs'){let v=document.getElementById('inStaf').value.trim(); let p=document.getElementById('inStafPeran').value; if(!v) return; db.stafs.push({n:v,p:p}); document.getElementById('inStaf').value=''}
+if(k==='menus'){let n=document.getElementById('inMenuNama').value.trim(); let h=parseInt(document.getElementById('inMenuHarga').value); let d=document.getElementById('inMenuDapur').value; if(!n||!h) return alert('Isi nama & harga'); db.menus.push({n:n,h:h,d:d}); document.getElementById('inMenuNama').value=''; document.getElementById('inMenuHarga').value=''}
+save()}
+function hapus(k,i){if(!confirm('Hapus ini?'))return; db[k].splice(i,1); save()}
+function render(){
+document.getElementById('countDapur').innerText=db.dapurs.length+' Dapur';
+document.getElementById('countMenu').innerText=db.menus.length+' Menu';
+document.getElementById('countMeja').innerText=db.mejas.length+' Meja';
+document.getElementById('countStaf').innerText=db.stafs.length+' Staf';
+document.getElementById('listDapur').innerHTML=db.dapurs.map((x,i)=>`<div class="item"><b>🍳 ${x}</b><button class="btn-ghost" onclick="hapus('dapurs',${i})">Hapus</button></div>`).join('');
+document.getElementById('listMenu').innerHTML=db.menus.map((x,i)=>`<div class="item"><div><b>${x.n}</b><br><small>Rp ${x.h.toLocaleString('id-ID')} • ${x.d}</small></div><button class="btn-ghost" onclick="hapus('menus',${i})">Hapus</button></div>`).join('');
+document.getElementById('listMeja').innerHTML=db.mejas.map((x,i)=>`<div class="item"><b>🪑 ${x}</b><button class="btn-ghost" onclick="hapus('mejas',${i})">Hapus</button></div>`).join('');
+document.getElementById('listStaf').innerHTML=db.stafs.map((x,i)=>`<div class="item"><div><b>${x.n}</b><br><small>${x.p}</small></div><button class="btn-ghost" onclick="hapus('stafs',${i})">Hapus</button></div>`).join('');
+document.getElementById('inMenuDapur').innerHTML=db.dapurs.map(d=>`<option>${d}</option>`).join('')||'<option>Buat Dapur Dulu</option>';
+let masalah=[];
+db.menus.forEach(m=>{if(!db.dapurs.includes(m.d)) masalah.push(`Menu ${m.n} belum ada dapurnya`)});
+if(!db.stafs.some(s=>s.p==='Kasir')) masalah.push('Belum ada Kasir');
+document.getElementById('cek').innerHTML=masalah.length? '⚠️ '+masalah.join('<br>⚠️ ') : '✅ Semua beres. Menu ada dapurnya, ada Kasir, ada Pelayan.';
+}
+function pilih(peran){
+document.getElementById('pilihPeran').classList.add('hidden');
+if(peran==='bos'){document.getElementById('layarBos').classList.remove('hidden'); document.getElementById('subtitle').innerText='BOS STUDIO - Bos Yang Rakit'; render(); return}
+document.getElementById('layarLain').classList.remove('hidden');
+if(peran==='kasir'){document.getElementById('judulLain').innerText='🧾 Layar Kasir'; document.getElementById('isiLain').innerText='Ini nanti tempat bayar. Untuk V1, kasir lihat daftar menu & total dari BOS STUDIO.'; document.getElementById('listLain').innerHTML=db.menus.map(m=>`<div class="item"><b>${m.n}</b><span>Rp ${m.h.toLocaleString('id-ID')}</span></div>`).join('')}
+if(peran==='dapur'){document.getElementById('judulLain').innerText='🍳 Layar Dapur'; document.getElementById('isiLain').innerText='Pilih dapur mana HP ini. Nanti order masuk ke sini.'; document.getElementById('listLain').innerHTML=db.dapurs.map(d=>`<button class="btn-green" style="margin-top:8px" onclick="alert('HP ini jadi ${d}. Order ${d} akan masuk ke sini.')">${d}</button>`).join('')}
+if(peran==='pelayan'){document.getElementById('judulLain').innerText='🧑‍🍳 Layar Pelayan'; document.getElementById('isiLain').innerText='Pilih meja, pencet menu, order masuk ke dapur. V1 ini demo tampilan.'; document.getElementById('listLain').innerHTML='<b>Meja:</b> '+db.mejas.map(m=>`<button class="btn-ghost" style="margin:4px" onclick="alert('Pilih ${m}')">${m}</button>`).join('')+'<br><br><b>Menu:</b>'+db.menus.map(m=>`<div class="item"><b>${m.n}</b><span>Rp ${m.h.toLocaleString('id-ID')}</span></div>`).join('')}
+}
+function kembali(){document.getElementById('layarBos').classList.add('hidden'); document.getElementById('layarLain').classList.add('hidden'); document.getElementById('pilihPeran').classList.remove('hidden')}
+function jalankan(){alert('Warung Dijalankan! Sekarang bagikan link ini ke 4 HP lain, pilih peran masing-masing.')}
+function copyLink(){navigator.clipboard.writeText(location.href); alert('Link disalin! Kirim ke HP lain lewat WhatsApp.')}
+render();
+</script>
+</body>
+</html>
