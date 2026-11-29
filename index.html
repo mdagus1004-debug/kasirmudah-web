@@ -8,13 +8,17 @@
 *{box-sizing:border-box;font-family:system-ui,Arial} body{margin:0;background:#f3f4f6;color:#111}
 header{background:#16a34a;color:#fff;padding:14px 16px;position:sticky;top:0;z-index:10}
 header h1{margin:0;font-size:20px} header p{margin:2px 0 0;font-size:12px;opacity:.9}
-.wrap{padding:14px;max-width:520px;margin:auto}
+.nav-top{display:flex;gap:8px;margin-top:10px}
+.nav-top button{flex:1;background:rgba(255,255,255,.2);color:#fff;border:1px solid rgba(255,255,255,.4);padding:8px;border-radius:999px;font-weight:700}
+.nav-top button.active{background:#fff;color:#111}
+.wrap{padding:14px;max-width:520px;margin:auto;padding-bottom:90px}
 .card{background:#fff;border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 2px 8px rgba(0,0,0,.06)}
 .card h2{margin:0 0 8px;font-size:16px} .muted{color:#666;font-size:13px}
 .row{display:flex;gap:8px} input,select{width:100%;padding:10px;border:1px solid #ddd;border-radius:10px;margin:6px 0}
 button{border:0;border-radius:10px;padding:11px 14px;font-weight:700;cursor:pointer}
 .btn-green{background:#16a34a;color:#fff;width:100%}
 .btn-orange{background:#f97316;color:#fff} .btn-ghost{background:#eee}
+.btn-dark{background:#111;color:#fff;width:100%}
 .item{display:flex;justify-content:space-between;align-items:center;background:#f9fafb;border:1px solid #eee;border-radius:10px;padding:10px;margin-top:8px}
 .item b{font-size:14px} .item small{color:#666}
 .tag{background:#dcfce7;color:#166534;padding:3px 8px;border-radius:999px;font-size:11px;font-weight:700}
@@ -23,15 +27,27 @@ button{border:0;border-radius:10px;padding:11px 14px;font-weight:700;cursor:poin
 .menu-btn{background:#fff;border:1px solid #eee;border-radius:12px;padding:12px;text-align:left}
 .dot{width:10px;height:10px;border-radius:50%;display:inline-block}
 .dot.on{background:#22c55e} .dot.off{background:#ef4444}
+/* NAV BAWAH - SELALU ADA, BIAR GAK KEJEBAK */
+.bottom-nav{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid #ddd;display:flex;z-index:20;padding:8px;gap:6px}
+.bottom-nav button{flex:1;background:#f3f4f6;font-size:12px;padding:10px 4px}
+.bottom-nav button.active{background:#16a34a;color:#fff}
 </style>
 </head>
 <body>
-<header><h1>🍗 WarungKu V2</h1><p id="subtitle">BOS STUDIO - PocketBase Live Sync - RENDER</p></header>
+<header><h1>🍗 WarungKu V2</h1><p id="subtitle">BOS STUDIO - PocketBase Live Sync - RENDER</p>
+<div class="nav-top">
+<button onclick="kembali()" id="btnTopPeran">← Peran</button>
+<button onclick="pilih('bos')" id="btnTopBos">👑 BOS</button>
+<button onclick="pilih('kasir')" id="btnTopKasir">🧾 Kasir</button>
+<button onclick="pilih('dapur')" id="btnTopDapur">🍳 Dapur</button>
+<button onclick="pilih('pelayan')" id="btnTopPelayan">🧑‍🍳 Pelayan</button>
+</div>
+</header>
 <div class="wrap">
 
 <div class="card" style="background:#fef9c3">
 <h2>🔌 Sambung ke Server Warung</h2>
-<p class="muted">Udah otomatis ke Render. Nggak perlu isi IP lagi.</p>
+<p class="muted">Udah otomatis ke Render.</p>
 <label>Alamat PocketBase (Render)</label>
 <input id="pbUrl" value="https://kasirmudah-web.onrender.com" readonly style="background:#eee">
 <label>Kode Warung</label>
@@ -77,20 +93,30 @@ button{border:0;border-radius:10px;padding:11px 14px;font-weight:700;cursor:poin
 <button class="btn-green" onclick="tambah('stafs')">+ Tambah Staf</button>
 <div id="listStaf"></div></div>
 <div class="card" style="background:#fef9c3"><h2>✅ Cek Otomatis</h2><p id="cek" class="muted"></p></div>
+<!-- TOMBOL RETURN YANG TADI HILANG -->
+<div class="card"><button class="btn-dark" onclick="kembali()">← KEMBALI KE PILIH PERAN</button><p class="muted" style="text-align:center;margin-top:8px">Kalau mau ganti jadi Kasir / Dapur, pencet ini atau menu atas.</p></div>
 </div>
 
 <div id="layarLain" class="hidden">
 <div class="card"><h2 id="judulLain"></h2><p class="muted" id="isiLain"></p>
 <div id="listLain"></div>
 <div id="keranjangArea"></div>
-<button class="btn-ghost" style="width:100%;margin-top:10px" onclick="kembali()">← Ganti Peran</button></div>
+<button class="btn-dark" style="margin-top:12px" onclick="kembali()">← KEMBALI KE PILIH PERAN</button></div>
 </div>
 
 </div>
+
+<!-- NAV BAWAH SELALU MUNCUL -->
+<div class="bottom-nav">
+<button onclick="kembali()" id="botPeran">🏠 Peran</button>
+<button onclick="pilih('bos')" id="botBos">👑 BOS</button>
+<button onclick="pilih('kasir')" id="botKasir">🧾 Kasir</button>
+<button onclick="pilih('dapur')" id="botDapur">🍳 Dapur</button>
+<button onclick="pilih('pelayan')" id="botPelayan">🧑‍🍳 Pelayan</button>
+</div>
+
 <script>
-// === FIX RENDER - JANGAN PAKAI IP LAMA LAGI ===
 const PB_DEFAULT = 'https://kasirmudah-web.onrender.com';
-// Paksa buang IP lama 192.168 yang nyangkut di HP
 let savedPB = localStorage.getItem('pb_url');
 if(!savedPB || savedPB.includes('192.168') || savedPB.includes('localhost') || savedPB.includes('127.0.0.1')){
   localStorage.setItem('pb_url', PB_DEFAULT);
@@ -100,11 +126,10 @@ let PB = savedPB;
 let KODE = localStorage.getItem('kode_warung') || 'WARUNG-8821';
 document.getElementById('pbUrl').value = PB;
 document.getElementById('kodeWarungInput').value = KODE;
-
 let db = {dapurs:[], menus:[], mejas:[], stafs:[], orders:[]};
 let keranjang = [];
 let mejaPilih = '';
-
+let peranAktif = 'peran';
 async function api(path, method='GET', body=null){
   let opt = {method, headers:{'Content-Type':'application/json'}};
   if(body) opt.body = JSON.stringify(body);
@@ -126,8 +151,7 @@ async function loadAll(){
     let mj = await api('/api/collections/mejas/records?perPage=200&filter='+encodeURIComponent(`warung="${KODE}"`));
     let s = await api('/api/collections/stafs/records?perPage=200&filter='+encodeURIComponent(`warung="${KODE}"`));
     let o = await api('/api/collections/orders/records?perPage=200&sort=-created&filter='+encodeURIComponent(`warung="${KODE}"`));
-    // Kalau collection belum ada, PocketBase kirim error - tampilkan di debug
-    if(m && m.message){ document.getElementById('debugInfo').innerText = 'DEBUG API menus: ' + m.message + ' | Cek di Render: collection menus belum dibuat / API Rules belum *'; document.getElementById('statusKonek').innerHTML='Status: <span class="dot off"></span> Collection belum ada di Render'; return; }
+    if(m && m.message){ document.getElementById('debugInfo').innerText = 'DEBUG: ' + m.message; document.getElementById('statusKonek').innerHTML='Status: <span class="dot off"></span> Collection belum ada di Render'; return; }
     db.dapurs = (d.items||[]).map(x=>({id:x.id, nama:x.nama}));
     db.menus = (m.items||[]).map(x=>({id:x.id, n:x.nama, h:x.harga, d:x.dapur}));
     db.mejas = (mj.items||[]).map(x=>({id:x.id, nama:x.nama}));
@@ -136,10 +160,11 @@ async function loadAll(){
     document.getElementById('statusKonek').innerHTML = 'Status: <span class="dot on"></span> Tersambung ke Render • ' + KODE + ' • Menu: ' + db.menus.length;
     document.getElementById('debugInfo').innerText = 'PB: ' + PB;
     render();
-  }catch(e){ console.log(e); document.getElementById('statusKonek').innerHTML='Status: <span class="dot off"></span> Gagal sambung - Render tidur / CORS / Collection belum ada. Error: '+e.message; }
+    // Refresh tampilan peran yang lagi dibuka biar order baru muncul
+    if(peranAktif==='kasir' || peranAktif==='dapur' || peranAktif==='pelayan'){ /* jangan reload paksa biar keranjang gak hilang, cuma update kasir/dapur */ }
+  }catch(e){ document.getElementById('statusKonek').innerHTML='Status: <span class="dot off"></span> Gagal sambung: '+e.message; }
 }
 setInterval(()=>{ if(PB) loadAll(); }, 3000);
-
 async function loadTemplate(t){
   if(!confirm('Timpa data lama dengan template?')) return;
   for(let x of db.dapurs) await api('/api/collections/dapurs/records/'+x.id,'DELETE');
@@ -176,9 +201,19 @@ function render(){
   if(!db.stafs.some(s=>s.p==='Kasir')) masalah.push('Belum ada Kasir');
   document.getElementById('cek').innerHTML=masalah.length? '⚠️ '+masalah.join('<br>⚠️ ') : '✅ Semua beres. Live di semua HP.';
 }
+function setActive(peran){
+  peranAktif = peran;
+  document.querySelectorAll('.nav-top button, .bottom-nav button').forEach(b=>b.classList.remove('active'));
+  // tandai yang aktif
+  let map = {peran:['btnTopPeran','botPeran'], bos:['btnTopBos','botBos'], kasir:['btnTopKasir','botKasir'], dapur:['btnTopDapur','botDapur'], pelayan:['btnTopPelayan','botPelayan']};
+  (map[peran]||[]).forEach(id=>{ let el=document.getElementById(id); if(el) el.classList.add('active'); });
+}
 function pilih(peran){
+  setActive(peran);
   document.getElementById('pilihPeran').classList.add('hidden');
-  if(peran==='bos'){document.getElementById('layarBos').classList.remove('hidden'); render(); return}
+  document.getElementById('layarBos').classList.add('hidden');
+  document.getElementById('layarLain').classList.add('hidden');
+  if(peran==='bos'){document.getElementById('layarBos').classList.remove('hidden'); render(); window.scrollTo(0,0); return}
   document.getElementById('layarLain').classList.remove('hidden');
   if(peran==='kasir'){
     document.getElementById('judulLain').innerText='🧾 Layar Kasir - Order Masuk';
@@ -197,6 +232,7 @@ function pilih(peran){
     document.getElementById('keranjangArea').innerHTML=`<div class="card" style="background:#fef9c3"><b>Keranjang - Meja: ${mejaPilih||'Belum pilih'}</b><div id="isiKeranjang"></div><button class="btn-green" onclick="kirimOrder()">🚀 KIRIM KE DAPUR & KASIR</button></div>`;
     renderKeranjang();
   }
+  window.scrollTo(0,0);
 }
 function pilihMeja(m){ mejaPilih=m; alert('Meja dipilih: '+m); pilih('pelayan'); }
 function tambahKeranjang(n){ keranjang.push(n); renderKeranjang(); }
@@ -213,8 +249,14 @@ function filterDapur(namaDapur){
   let orders = db.orders.filter(o=>menuDapur.includes(o.menu) && o.status!=='selesai');
   document.getElementById('orderDapur').innerHTML = orders.length? orders.map(o=>`<div class="item"><b>${o.meja} - ${o.menu}</b><button class="btn-orange" onclick="selesaiOrder('${o.id}')">Masak Selesai</button></div>`).join('') : '<p class="muted">Belum ada order buat dapur ini.</p>';
 }
-function kembali(){document.getElementById('layarBos').classList.add('hidden'); document.getElementById('layarLain').classList.add('hidden'); document.getElementById('pilihPeran').classList.remove('hidden'); document.getElementById('keranjangArea').innerHTML='';}
-// AUTO SAMBUNG PAS BUKA
+function kembali(){
+  setActive('peran');
+  document.getElementById('layarBos').classList.add('hidden');
+  document.getElementById('layarLain').classList.add('hidden');
+  document.getElementById('pilihPeran').classList.remove('hidden');
+  document.getElementById('keranjangArea').innerHTML='';
+  window.scrollTo(0,0);
+}
 loadAll();
 </script>
 </body>
