@@ -7,7 +7,7 @@ const fs = require('fs');
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server, { cors: { origin: "*" } });
-const PORT = 3000;
+const PORT = process.env.PORT || 3000;
 const FILE_DATA = path.join(__dirname, 'data-warung.json');
 
 let settings = {
