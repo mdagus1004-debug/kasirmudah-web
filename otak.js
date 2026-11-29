@@ -47,8 +47,6 @@ function kurangDariKeranjang(nama) { const a = keranjang.find(k => k.nama === na
 function hapusDariKeranjang(nama) { keranjang = keranjang.filter(k => k.nama !== nama); tampilkanKeranjang(); }
 function tampilkanKeranjang() { const el = document.getElementById('isi-keranjang'); if (!el) return; if (keranjang.length === 0) { el.innerHTML = '<p>Keranjang kosong.</p>'; return; } let html = '', total = 0; keranjang.forEach(k => { total += k.harga * k.qty; html += `<div style="display:flex;justify-content:space-between;margin:4px 0"><span>${k.qty}x ${k.nama} - Rp ${k.harga*k.qty}</span><span><button onclick="kurangDariKeranjang('${k.nama}')">-</button> <button onclick="tambahKeKeranjang(MENU.findIndex(m=>m.nama==='${k.nama}'))">+</button> <button onclick="hapusDariKeranjang('${k.nama}')">Hapus</button></span></div>`; }); html += `<hr><b>Total: Rp ${total}</b>`; el.innerHTML = html; }
 function kirimOrder() { if (keranjang.length === 0) return alert('Keranjang kosong!'); const meja = document.getElementById('input-meja')?.value; if (!meja) return alert('Isi nomor meja!'); const catatan = document.getElementById('input-catatan')?.value || ''; socket.emit('order-baru', { meja, items: keranjang, catatan }); keranjang = []; tampilkanKeranjang(); if (document.getElementById('input-catatan')) document.getElementById('input-catatan').value = ''; alert('Order Meja ' + meja + ' terkirim!'); }
-
-// FIX FINAL PELAYAN: cuma yang SIAP, ada tombol DIANTAR
 function tampilkanOrderPelayanPisah() {
   const elDapur = document.getElementById('list-order-pelayan-dapur');
   const elAir = document.getElementById('list-order-pelayan-air');
