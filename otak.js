@@ -1,4 +1,4 @@
-// otak.js - FIX FINAL: Dapur & Air PISAH + Kasir Selalu Kelihatan
+// otak.js - FIX FINAL: Dapur & Air PISAH + Kasir Selalu Kelihatan + Bos Liat Jualan
 let socket = null;
 let peranSaya = localStorage.getItem('peran-warung') || '';
 let pinSaya = localStorage.getItem('pin-warung') || '';
@@ -82,14 +82,16 @@ function tampilkanOrder() {
     targetId = 'list-order-kasir';
   }
   if (peranSaya === 'bos') {
-    list = ordersSaya.filter(o => o.status !== 'selesai');
+    list = [...ordersSaya].reverse().slice(0, 30);
     targetId = 'list-order-bos';
   }
   const el = document.getElementById(targetId); if (!el) return;
   el.innerHTML = list.length === 0 ? '<p>Belum ada order.</p>' : '';
-  [...list].reverse().forEach(o => {
+  const listTampil = peranSaya === 'bos' ? list : [...list].reverse();
+  listTampil.forEach(o => {
     const total = o.items.reduce((s, it) => s + it.harga * it.qty, 0);
     const div = document.createElement('div'); div.style.border = '1px solid #ccc'; div.style.padding = '10px'; div.style.margin = '5px 0';
+    if (o.status === 'selesai') div.style.background = '#e6ffe6';
     const itemDapur = o.items.filter(it => it.jenis === 'dapur' || it.jenis === 'snack');
     const itemAir = o.items.filter(it => it.jenis === 'air');
     let isi = '';
@@ -107,7 +109,7 @@ function tampilkanOrder() {
       if (siapBayar) tombol = `<button onclick="ubahStatus(${o.id}, 'selesai', 'kasir')" style="background:#0a7a42;width:100%">SELESAI / BAYAR - Rp ${total}</button>`;
       else tombol = `<button disabled style="background:#ccc;width:100%">⏳ Nunggu Diantar - Dapur: ${o.statusDapur} | Air: ${o.statusAir}</button>`;
     }
-    if (peranSaya === 'bos') tombol = `<small>Status: ${(o.status||'baru').toUpperCase()} | Dapur: ${(o.statusDapur||'-').toUpperCase()} | Air: ${(o.statusAir||'-').toUpperCase()}</small>`;
+    if (peranSaya === 'bos') tombol = `<small>${o.status === 'selesai' ? '✅ UDAH BAYAR' : '⏳ MASIH PROSES'} | Status: ${(o.status||'baru').toUpperCase()} | Dapur: ${(o.statusDapur||'-').toUpperCase()} | Air: ${(o.statusAir||'-').toUpperCase()}</small>`;
     const jejak = `<br><small style="color:#666">👤 ${o.olehPelayan||'-'} | 🍳 ${o.olehDapur||'-'} | 🥤 ${o.olehAir||'-'} | 💰 ${o.olehKasir||'-'} | Modal: Rp ${o.modal||0}</small>`;
     div.innerHTML = `<b>Meja ${o.meja} - ${(o.status||'baru').toUpperCase()}</b> (${o.waktu||''})<br>${isi}Catatan: ${o.catatan||'-'}<br><b>Total: Rp ${total}</b><br>${tombol}${jejak}`;
     el.appendChild(div);
@@ -120,6 +122,10 @@ function tampilkanLaporan() {
   ['lap-jualan','lap-jualan-bos'].forEach(id => { const e = document.getElementById(id); if (e) e.innerText = 'Rp ' + laporanSaya.totalHariIni; });
   ['lap-modal','lap-modal-bos'].forEach(id => { const e = document.getElementById(id); if (e) e.innerText = 'Rp ' + laporanSaya.totalModalHariIni; });
   ['lap-untung','lap-untung-bos'].forEach(id => { const e = document.getElementById(id); if (e) e.innerText = 'Rp ' + laporanSaya.untung; });
+  const elBos = document.getElementById('total-hari-ini-bos');
+  if (elBos) elBos.innerText = 'Total Hari Ini: Rp ' + laporanSaya.totalHariIni;
+  const elKasir = document.getElementById('total-hari-ini');
+  if (elKasir) elKasir.innerText = 'Total Hari Ini: Rp ' + laporanSaya.totalHariIni;
 }
 function tampilkanLaporanHarianBos() {
   if (!laporanHarianSaya) return;
