@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>WarungKu V4 - BOS STUDIO</title>
+<title>WarungKu V4 - BOS STUDIO - FIXED</title>
 <style>
 *{box-sizing:border-box;font-family:system-ui,Arial} body{margin:0;background:#f3f4f6;color:#111}
 header{background:#16a34a;color:#fff;padding:14px 16px;position:sticky;top:0;z-index:10}
@@ -42,7 +42,7 @@ button{border:0;border-radius:10px;padding:11px 14px;font-weight:700;cursor:poin
 </style>
 </head>
 <body>
-<header><h1>🍗 WarungKu V4</h1><p>BOS STUDIO - PocketBase Live Sync - RENDER</p>
+<header><h1>🍗 WarungKu V4 - FIXED</h1><p>BOS STUDIO - PocketBase Cloud Live Sync</p>
 <div class="nav-top">
 <button onclick="kembali()" id="btnTopPeran">← Peran</button>
 <button onclick="pilih('bos')" id="btnTopBos">👑 BOS 🔒</button>
@@ -54,13 +54,13 @@ button{border:0;border-radius:10px;padding:11px 14px;font-weight:700;cursor:poin
 <div class="wrap">
 <div class="card" style="background:#fef9c3">
 <h2>🔌 Sambung ke Server Warung</h2>
-<p class="muted">Udah otomatis ke Render.</p>
-<label>Alamat PocketBase (Render)</label>
-<input id="pbUrl" value="https://kasirmudah-web.onrender.com" readonly style="background:#eee">
+<p class="muted">Sudah otomatis ke PocketBase Cloud Bos yang baru.</p>
+<label>Alamat PocketBase (Cloud)</label>
+<input id="pbUrl" value="https://plrnbnv890h5ktz.pwz5.pocketbasecloud.com">
 <label>Kode Warung</label>
 <input id="kodeWarungInput" value="WARUNG-8821">
 <button class="btn-green" onclick="sambung()">🔌 SAMBUNG & SIMPAN</button>
-<p class="muted" id="statusKonek">Status: <span class="dot off"></span> Menghubungkan ke Render...</p>
+<p class="muted" id="statusKonek">Status: <span class="dot off"></span> Menghubungkan...</p>
 <p class="muted" id="debugInfo" style="font-size:11px;word-break:break-all"></p>
 </div>
 <div class="card" id="pilihPeran">
@@ -114,9 +114,9 @@ button{border:0;border-radius:10px;padding:11px 14px;font-weight:700;cursor:poin
 </div>
 </div>
 <script>
-const PB_DEFAULT = 'https://kasirmudah-web.onrender.com';
+const PB_DEFAULT = 'https://plrnbnv890h5ktz.pwz5.pocketbasecloud.com';
 let savedPB = localStorage.getItem('pb_url');
-if(!savedPB || savedPB.includes('192.168') || savedPB.includes('localhost') || savedPB.includes('127.0.0.1')){ localStorage.setItem('pb_url', PB_DEFAULT); savedPB = PB_DEFAULT; }
+if(!savedPB || savedPB.includes('onrender') || savedPB.includes('192.168') || savedPB.includes('localhost') || savedPB.includes('127.0.0.1')){ localStorage.setItem('pb_url', PB_DEFAULT); savedPB = PB_DEFAULT; }
 let PB = savedPB;
 let KODE = localStorage.getItem('kode_warung') || 'WARUNG-8821';
 document.getElementById('pbUrl').value = PB;
@@ -140,7 +140,7 @@ async function loadAll(){
     let mj=await api('/api/collections/mejas/records?perPage=200&filter='+encodeURIComponent(`warung="${KODE}"`));
     let s=await api('/api/collections/stafs/records?perPage=200&filter='+encodeURIComponent(`warung="${KODE}"`));
     let o=await api('/api/collections/orders/records?perPage=200&sort=-created&filter='+encodeURIComponent(`warung="${KODE}"`));
-    if(m && m.message){ document.getElementById('debugInfo').innerText='DEBUG: '+m.message; document.getElementById('statusKonek').innerHTML='Status: <span class="dot off"></span> Collection belum ada di Render'; return; }
+    if(m && m.message){ document.getElementById('debugInfo').innerText='DEBUG: '+m.message+' | Cek API rules di PocketBase Cloud - harus dikosongkan supaya bisa dibaca tanpa login'; document.getElementById('statusKonek').innerHTML='Status: <span class="dot off"></span> Collection belum ada / terkunci'; return; }
     db.dapurs=(d.items||[]).map(x=>({id:x.id, nama:x.nama}));
     db.menus=(m.items||[]).map(x=>({id:x.id, n:x.nama, h:x.harga, d:x.dapur}));
     db.mejas=(mj.items||[]).map(x=>({id:x.id, nama:x.nama}));
@@ -172,14 +172,14 @@ async function loadTemplate(t){
   for(let x of db.stafs) await api('/api/collections/stafs/records/'+x.id,'DELETE');
   let data=t==='kopi'?{dapurs:['Bar Kopi','Dapur Snack'], menus:[{n:'Kopi Hitam',h:8000,d:'Bar Kopi'},{n:'Es Kopi Susu',h:15000,d:'Bar Kopi'},{n:'Roti Bakar',h:10000,d:'Dapur Snack'}], mejas:['Meja 1','Meja 2','Meja 3','Take Away'], stafs:[{n:'Bos',p:'Bos'},{n:'Budi',p:'Pelayan'}]}:{dapurs:['Dapur Gorengan','Dapur Minuman'], menus:[{n:'Ayam Geprek',h:18000,d:'Dapur Gorengan'},{n:'Nasi Goreng',h:15000,d:'Dapur Gorengan'},{n:'Es Teh',h:5000,d:'Dapur Minuman'}], mejas:['Meja 1','Meja 2','Meja 3','Meja 4','Meja 5','Take Away'], stafs:[{n:'Bos',p:'Bos'},{n:'Budi',p:'Pelayan'},{n:'Ani',p:'Pelayan'},{n:'Kasir',p:'Kasir'}]};
   if(t==='kosong') data={dapurs:[],menus:[],mejas:[],stafs:[]};
-  for(let v of data.dapurs) await api('/api/collections/dapurs/records','POST',{nama:v, warung:KODE});
+  for(let v of data.dapurs){ let r=await api('/api/collections/dapurs/records','POST',{nama:v, warung:KODE}); if(r.message) alert('Gagal simpan dapur: '+r.message); }
   for(let m of data.menus) await api('/api/collections/menus/records','POST',{nama:m.n, harga:m.h, dapur:m.d, warung:KODE});
   for(let v of data.mejas) await api('/api/collections/mejas/records','POST',{nama:v, warung:KODE});
   for(let s of data.stafs) await api('/api/collections/stafs/records','POST',{nama:s.n, peran:s.p, warung:KODE});
   await loadAll(); alert('Template terkirim ke semua HP!');
 }
 async function tambah(k){
-  if(k==='dapurs'){let v=document.getElementById('inDapur').value.trim(); if(!v) return; await api('/api/collections/dapurs/records','POST',{nama:v, warung:KODE}); document.getElementById('inDapur').value='';}
+  if(k==='dapurs'){let v=document.getElementById('inDapur').value.trim(); if(!v) return; let r=await api('/api/collections/dapurs/records','POST',{nama:v, warung:KODE}); if(r.message) alert('Gagal: '+r.message+' - Cek API Rules Create di PocketBase'); document.getElementById('inDapur').value='';}
   if(k==='mejas'){let v=document.getElementById('inMeja').value.trim(); if(!v) return; await api('/api/collections/mejas/records','POST',{nama:v, warung:KODE}); document.getElementById('inMeja').value='';}
   if(k==='stafs'){let v=document.getElementById('inStaf').value.trim(); let p=document.getElementById('inStafPeran').value; if(!v) return; await api('/api/collections/stafs/records','POST',{nama:v, peran:p, warung:KODE}); document.getElementById('inStaf').value='';}
   if(k==='menus'){let n=document.getElementById('inMenuNama').value.trim(); let h=parseInt(document.getElementById('inMenuHarga').value); let d=document.getElementById('inMenuDapur').value; if(!n||!h) return alert('Isi nama & harga'); await api('/api/collections/menus/records','POST',{nama:n, harga:h, dapur:d, warung:KODE}); document.getElementById('inMenuNama').value=''; document.getElementById('inMenuHarga').value='';}
