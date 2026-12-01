@@ -3,112 +3,238 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>WarungKu V5 - Aman</title>
+<title>WarungKu V4 - BOS STUDIO - APPWRITE</title>
 <script src="https://cdn.jsdelivr.net/npm/appwrite@16.0.2"></script>
 <style>
-*{box-sizing:border-box;font-family:sans-serif}
-body{background:#f5f5f5;margin:0;padding:15px}
-h1{text-align:center}
-.card{background:#fff;padding:15px;border-radius:12px;margin-bottom:15px;box-shadow:0 2px 8px rgba(0,0,0,.1)}
-input,select,button{width:100%;padding:12px;margin:5px 0;border-radius:8px;border:1px solid #ddd;font-size:16px}
-button{background:#ff6b00;color:#fff;border:none;font-weight:bold;cursor:pointer}
-button.green{background:#00a651}
-.item{display:flex;justify-content:space-between;background:#fff8f0;padding:10px;border-radius:8px;margin:5px 0}
+*{box-sizing:border-box;font-family:system-ui,Arial} body{margin:0;background:#f3f4f6;color:#111}
+header{background:#16a34a;color:#fff;padding:14px 16px;position:sticky;top:0;z-index:10}
+header h1{margin:0;font-size:20px} header p{margin:2px 0 0;font-size:12px;opacity:.9}
+.nav-top{display:flex;gap:8px;margin-top:10px}
+.nav-top button{flex:1;background:rgba(255,255,255,.2);color:#fff;border:1px solid rgba(255,255,255,.4);padding:8px;border-radius:999px;font-weight:700}
+.nav-top button.active{background:#fff;color:#111}
+.wrap{padding:14px;max-width:520px;margin:auto;padding-bottom:90px}
+.card{background:#fff;border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 2px 8px rgba(0,0,0,.06)}
+.card h2{margin:0 0 8px;font-size:16px} .muted{color:#666;font-size:13px}
+.row{display:flex;gap:8px} input,select{width:100%;padding:10px;border:1px solid #ddd;border-radius:10px;margin:6px 0}
+button{border:0;border-radius:10px;padding:11px 14px;font-weight:700;cursor:pointer}
+.btn-green{background:#16a34a;color:#fff;width:100%}
+.btn-orange{background:#f97316;color:#fff} .btn-ghost{background:#eee}
+.btn-dark{background:#111;color:#fff;width:100%}
+.btn-blue{background:#2563eb;color:#fff}
+.item{display:flex;justify-content:space-between;align-items:center;background:#f9fafb;border:1px solid #eee;border-radius:10px;padding:10px;margin-top:8px}
+.item b{font-size:14px} .item small{color:#666}
+.tag{background:#dcfce7;color:#166534;padding:3px 8px;border-radius:999px;font-size:11px;font-weight:700}
+.top{display:flex;gap:8px;margin-bottom:12px} .top button{flex:1;background:#fff;border:1px solid #ddd}
+.hidden{display:none !important}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.menu-btn{background:#fff;border:1px solid #eee;border-radius:12px;padding:12px;text-align:left}
+.dot{width:10px;height:10px;border-radius:50%;display:inline-block}
+.dot.on{background:#22c55e} .dot.off{background:#ef4444}
+.bottom-nav{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid #ddd;display:flex;z-index:20;padding:8px;gap:6px}
+.bottom-nav button{flex:1;background:#f3f4f6;font-size:12px;padding:10px 4px}
+.bottom-nav button.active{background:#16a34a;color:#fff}
+.aksi{display:flex;gap:6px;flex-shrink:0} .aksi button{padding:8px 10px;font-size:12px;width:auto}
+.omset-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px}
+.omset-box{background:#f0fdf4;border:1px solid #bbf7d0;border-radius:12px;padding:12px;text-align:center}
+.omset-box b{font-size:20px;display:block} .omset-box small{color:#666}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:100;display:none;align-items:center;justify-content:center;padding:16px}
+.modal-box{background:#fff;border-radius:16px;padding:20px;width:100%;max-width:340px;text-align:center}
+.modal-box input{text-align:center;font-size:24px;letter-spacing:8px;font-weight:800}
 </style>
 </head>
 <body>
-<h1>🍜 WarungKu V5</h1>
-<p style="text-align:center;color:green" id="status">Menghubungkan...</p>
-
-<div class="card">
-<h3>➕ Tambah Menu</h3>
-<input id="namaMenu" placeholder="Nama Menu - cth: Nasi Lemak">
-<input id="hargaMenu" type="number" placeholder="Harga - cth: 5000">
-<select id="kategoriMenu"><option>Makanan</option><option>Minuman</option><option>Snack</option></select>
-<input id="kedaiMenu" placeholder="Nama Kedai - cth: Warung Abah">
-<button onclick="tambahMenu()">Simpan Menu</button>
+<header><h1>🍗 WarungKu V4 - APPWRITE</h1><p>BOS STUDIO - Appwrite + Kode Warung Live Sync</p>
+<div class="nav-top">
+<button onclick="kembali()" id="btnTopPeran">← Peran</button>
+<button onclick="pilih('bos')" id="btnTopBos">👑 BOS 🔒</button>
+<button onclick="pilih('kasir')" id="btnTopKasir">🧾 Kasir</button>
+<button onclick="pilih('dapur')" id="btnTopDapur">🍳 Dapur</button>
+<button onclick="pilih('pelayan')" id="btnTopPelayan">🧑‍🍳 Pelayan</button>
 </div>
-
-<div class="card">
-<h3>📋 Daftar Menu</h3>
-<button class="green" onclick="loadMenu()">Refresh Menu</button>
-<div id="listMenu"></div>
+</header>
+<div class="wrap">
+<div class="card" style="background:#fef9c3">
+<h2>🔌 Sambung ke Server Warung</h2>
+<p class="muted">Sudah otomatis ke Appwrite Bos. Ganti Kode Warung saja untuk ganti kedai.</p>
+<label>Kode Warung</label>
+<input id="kodeWarungInput" value="WARUNG-8821">
+<button class="btn-green" onclick="sambung()">🔌 SAMBUNG & SIMPAN</button>
+<p class="muted" id="statusKonek">Status: <span class="dot off"></span> Menghubungkan...</p>
+<p class="muted" id="debugInfo" style="font-size:11px;word-break:break-all"></p>
 </div>
-
-<div class="card">
-<h3>🪑 Tambah Meja</h3>
-<input id="namaMeja" placeholder="Nama Meja - cth: Meja 1">
-<input id="kedaiMeja" placeholder="Nama Kedai">
-<button onclick="tambahMeja()">Simpan Meja</button>
+<div class="card" id="pilihPeran">
+<h2>HP Ini HP Siapa?</h2>
+<div class="grid">
+<button class="menu-btn" onclick="pilih('bos')">👑 <b>BOS 🔒</b><br><small>Rakit + Omset</small></button>
+<button class="menu-btn" onclick="pilih('kasir')">🧾 <b>KASIR</b><br><small>Bayar & Struk</small></button>
+<button class="menu-btn" onclick="pilih('dapur')">🍳 <b>DAPUR</b><br><small>Terima Order</small></button>
+<button class="menu-btn" onclick="pilih('pelayan')">🧑‍🍳 <b>PELAYAN</b><br><small>Order Meja</small></button>
 </div>
-
-<div class="card">
-<h3>📦 Daftar Meja</h3>
-<button class="green" onclick="loadMeja()">Refresh Meja</button>
-<div id="listMeja"></div>
 </div>
-
+<div id="layarBos" class="hidden">
+<div class="card" style="background:#16a34a;color:#fff">
+<h2 style="color:#fff">💰 OMSET HARI INI</h2>
+<div class="omset-grid">
+<div class="omset-box"><small>Omset Hari Ini</small><b id="omsetHariIni">Rp 0</b></div>
+<div class="omset-box"><small>Order Hari Ini</small><b id="orderHariIni">0 Order</b></div>
+</div>
+<p id="menuLaku" style="margin:10px 0 0;font-size:13px">Menu paling laku: -</p>
+<p id="omsetTotal" style="margin:4px 0 0;font-size:12px;opacity:.8">Total semua: Rp 0</p>
+<button class="btn-ghost" style="margin-top:10px;width:100%" onclick="keluarBos()">🔒 Kunci Lagi BOS</button>
+</div>
+<div class="card"><h2>1. Template Warung</h2><div class="top"><button onclick="loadTemplate('makan')">Warung Makan</button><button onclick="loadTemplate('kopi')">Warung Kopi</button><button onclick="loadTemplate('kosong')">Rakit Dari 0</button></div><p class="muted">Pencet template, langsung kirim ke semua HP.</p></div>
+<div class="card"><h2>2. Rakit Dapur <span class="tag" id="countDapur"></span></h2><div class="row"><input id="inDapur" placeholder="Nama Dapur baru"><button class="btn-orange" onclick="tambah('dapurs')">+ Tambah</button></div><div id="listDapur"></div></div>
+<div class="card"><h2>3. Rakit Menu <span class="tag" id="countMenu"></span></h2><input id="inMenuNama" placeholder="Nama Menu"><div class="row"><input id="inMenuHarga" type="number" placeholder="Harga"><select id="inMenuDapur"></select></div><button class="btn-green" onclick="tambah('menus')">+ Tambah Menu</button><div id="listMenu"></div></div>
+<div class="card"><h2>4. Rakit Meja <span class="tag" id="countMeja"></span></h2><div class="row"><input id="inMeja" placeholder="Nama Meja"><button class="btn-orange" onclick="tambah('mejas')">+ Tambah</button></div><div id="listMeja"></div></div>
+<div class="card"><h2>5. Rakit Staf <span class="tag" id="countStaf"></span></h2><div class="row"><input id="inStaf" placeholder="Nama Staf"><select id="inStafPeran"><option>Pelayan</option><option>Kasir</option><option>Dapur</option><option>Bos</option></select></div><button class="btn-green" onclick="tambah('stafs')">+ Tambah Staf</button><div id="listStaf"></div></div>
+<div class="card" style="background:#fef9c3"><h2>🔐 Ganti PIN BOS</h2><p class="muted">PIN awal = 8821 dari WARUNG-8821.</p><div class="row"><input id="pinBaru" placeholder="PIN Baru 4 angka" maxlength="4" inputmode="numeric"><button class="btn-orange" onclick="gantiPin()">Ganti PIN</button></div><p class="muted" id="pinInfo"></p></div>
+<div class="card" style="background:#fef9c3"><h2>✅ Cek Otomatis</h2><p id="cek" class="muted"></p></div>
+<div class="card"><button class="btn-dark" onclick="kembali()">← KEMBALI KE PILIH PERAN</button></div>
+</div>
+<div id="layarLain" class="hidden">
+<div class="card"><h2 id="judulLain"></h2><p class="muted" id="isiLain"></p><div id="listLain"></div><div id="keranjangArea"></div><button class="btn-dark" style="margin-top:12px" onclick="kembali()">← KEMBALI KE PILIH PERAN</button></div>
+</div>
+</div>
+<div class="bottom-nav">
+<button onclick="kembali()" id="botPeran">🏠 Peran</button>
+<button onclick="pilih('bos')" id="botBos">👑 BOS 🔒</button>
+<button onclick="pilih('kasir')" id="botKasir">🧾 Kasir</button>
+<button onclick="pilih('dapur')" id="botDapur">🍳 Dapur</button>
+<button onclick="pilih('pelayan')" id="botPelayan">🧑‍🍳 Pelayan</button>
+</div>
+<div id="modalPin" class="modal">
+<div class="modal-box">
+<h2 style="margin:0">👑 Masuk BOS</h2><p class="muted">Masukkan PIN BOS 4 angka</p>
+<input id="inputPin" placeholder="••••" maxlength="4" inputmode="numeric" type="password">
+<button class="btn-green" onclick="cekPin()" style="margin-top:10px">🔓 BUKA BOS</button>
+<button class="btn-ghost" style="width:100%;margin-top:8px" onclick="tutupPin()">Batal</button>
+<p class="muted" id="pinError" style="color:red"></p>
+<p class="muted" style="font-size:11px">PIN awal: 8821</p>
+</div>
+</div>
 <script>
-const { Client, Databases, ID } = Appwrite;
+// ===== APPWRITE - GANTI CLOUDFLARE =====
+const { Client, Databases, ID, Query } = Appwrite;
 const client = new Client()
   .setEndpoint('https://syd.cloud.appwrite.io/v1')
   .setProject('6b0eb6a000270b14b368');
-// AMAN: Tidak pakai API Key lagi
-
-const db = new Databases(client);
+const dbApp = new Databases(client);
 const DB_ID = 'kasirmudah_db';
+// AMAN: Tanpa API Key, pakai Kode Warung untuk pisah data
 
-async function tambahMenu(){
-  const nama = document.getElementById('namaMenu').value;
-  const harga = parseInt(document.getElementById('hargaMenu').value);
-  const kategori = document.getElementById('kategoriMenu').value;
-  const kedai = document.getElementById('kedaiMenu').value;
-  if(!nama || !harga || !kedai){ alert('Isi semua!'); return; }
+let KODE = localStorage.getItem('kode_warung') || 'WARUNG-8821';
+document.getElementById('kodeWarungInput').value = KODE;
+let db = {dapurs:[], menus:[], mejas:[], stafs:[], orders:[]};
+let keranjang = []; let mejaPilih = ''; let peranAktif = 'peran'; let bosTerbuka = false;
+
+function ambilPinBos(){ let s=localStorage.getItem('pin_bos_'+KODE); if(s) return s; let m=KODE.match(/(\d{4})$/); return m?m[1]:'8821'; }
+function gantiPin(){ let baru=document.getElementById('pinBaru').value.trim(); if(!/^\d{4}$/.test(baru)) return alert('PIN harus 4 angka Bos!'); localStorage.setItem('pin_bos_'+KODE,baru); document.getElementById('pinBaru').value=''; document.getElementById('pinInfo').innerText='PIN baru disimpan: '+baru; alert('PIN BOS baru: '+baru); }
+function bukaModalPin(){ let m=document.getElementById('modalPin'); m.style.display='flex'; setTimeout(()=>{let el=document.getElementById('inputPin'); if(el) el.focus();},100); }
+function tutupModalPin(){ let m=document.getElementById('modalPin'); m.style.display='none'; }
+function cekPin(){ let isi=document.getElementById('inputPin').value.trim(); if(isi===ambilPinBos()){ bosTerbuka=true; document.getElementById('inputPin').value=''; document.getElementById('pinError').innerText=''; tutupModalPin(); bukaLayarBosBeneran(); } else { document.getElementById('pinError').innerText='PIN salah Bos!'; document.getElementById('inputPin').value=''; } }
+function tutupPin(){ tutupModalPin(); kembali(); }
+function keluarBos(){ bosTerbuka=false; alert('BOS sudah dikunci lagi.'); kembali(); }
+function bukaLayarBosBeneran(){ setActive('bos'); document.getElementById('pilihPeran').classList.add('hidden'); document.getElementById('layarLain').classList.add('hidden'); document.getElementById('layarBos').classList.remove('hidden'); render(); hitungOmset(); window.scrollTo(0,0); }
+
+// Helper Appwrite - pakai field 'kedai' sebagai KODE WARUNG
+async function getAll(col){ try{ const r = await dbApp.listDocuments(DB_ID, col, [Query.equal('kedai', KODE), Query.limit(200)]); return r.documents; }catch(e){ console.log(e); return []; } }
+async function addDoc(col, data){ return await dbApp.createDocument(DB_ID, col, ID.unique(), {...data, kedai: KODE}); }
+async function delDoc(col, id){ return await dbApp.deleteDocument(DB_ID, col, id); }
+async function updDoc(col, id, data){ return await dbApp.updateDocument(DB_ID, col, id, data); }
+
+async function sambung(){ KODE=document.getElementById('kodeWarungInput').value.trim(); localStorage.setItem('kode_warung',KODE); await loadAll(); }
+async function loadAll(){
   try{
-    await db.createDocument(DB_ID, 'menus', ID.unique(), {nama, harga, kategori, dapur:'Dapur Utama', kedai});
-    alert('Menu Berhasil Disimpan!');
-    document.getElementById('namaMenu').value='';
-    document.getElementById('hargaMenu').value='';
-    loadMenu();
-  }catch(e){ alert('Error: '+e.message); }
+    let d = await getAll('dapurs');
+    let m = await getAll('menus');
+    let mj = await getAll('mejas');
+    let s = await getAll('stafs');
+    let o = await getAll('orders');
+    db.dapurs = d.map(x=>({id:x.$id, nama:x.nama}));
+    db.menus = m.map(x=>({id:x.$id, n:x.nama, h:x.harga, d:x.dapur}));
+    db.mejas = mj.map(x=>({id:x.$id, nama:x.nama}));
+    db.stafs = s.map(x=>({id:x.$id, n:x.nama, p:x.peran}));
+    db.orders = o.map(x=>({id:x.$id, meja:x.meja, menu:x.menu, qty:x.qty, status:x.status, created:x.$createdAt}));
+    document.getElementById('statusKonek').innerHTML='Status: <span class="dot on"></span> Tersambung Appwrite • '+KODE+' • Menu: '+db.menus.length;
+    document.getElementById('debugInfo').innerText='Appwrite: syd.cloud.appwrite.io - DB kasirmudah_db - Kode: '+KODE;
+    render(); if(peranAktif==='bos') hitungOmset();
+  }catch(e){ document.getElementById('statusKonek').innerHTML='Status: <span class="dot off"></span> Gagal: '+e.message; }
 }
-
-async function loadMenu(){
-  try{
-    const res = await db.listDocuments(DB_ID, 'menus');
-    document.getElementById('status').innerText = '✅ Tersambung Aman! Total Menu: '+res.total;
-    let html='';
-    res.documents.forEach(m=>{
-      html += `<div class="item"><span><b>${m.nama}</b><br>${m.kategori} - ${m.kedai}</span><b>Rp ${m.harga}</b></div>`;
-    });
-    document.getElementById('listMenu').innerHTML = html || 'Belum ada menu';
-  }catch(e){ document.getElementById('status').innerText='❌ Error: '+e.message; }
+setInterval(()=>{ loadAll(); }, 3000);
+function hitungOmset(){
+  if(!db.orders.length){ document.getElementById('omsetHariIni').innerText='Rp 0'; document.getElementById('orderHariIni').innerText='0 Order'; document.getElementById('menuLaku').innerText='Menu paling laku: -'; document.getElementById('omsetTotal').innerText='Total semua: Rp 0'; return; }
+  let hariIni=new Date(); hariIni.setHours(0,0,0,0);
+  let hargaMenu={}; db.menus.forEach(m=>hargaMenu[m.n]=m.h||0);
+  let omsetHari=0, orderHari=0, omsetTotal=0; let hitungMenu={};
+  db.orders.forEach(o=>{ let harga=hargaMenu[o.menu]||0; let total=harga*(o.qty||1); omsetTotal+=total; let tgl=new Date(o.created); if(tgl>=hariIni){ omsetHari+=total; orderHari++; } hitungMenu[o.menu]=(hitungMenu[o.menu]||0)+(o.qty||1); });
+  let laku=Object.entries(hitungMenu).sort((a,b)=>b[1]-a[1])[0];
+  document.getElementById('omsetHariIni').innerText='Rp '+omsetHari.toLocaleString('id-ID');
+  document.getElementById('orderHariIni').innerText=orderHari+' Order';
+  document.getElementById('menuLaku').innerText='Menu paling laku: '+(laku?laku[0]+' - '+laku[1]+'x':'-');
+  document.getElementById('omsetTotal').innerText='Total semua: Rp '+omsetTotal.toLocaleString('id-ID');
 }
-
-async function tambahMeja(){
-  const nama = document.getElementById('namaMeja').value;
-  const kedai = document.getElementById('kedaiMeja').value;
-  if(!nama || !kedai){ alert('Isi semua!'); return; }
-  try{
-    await db.createDocument(DB_ID, 'mejas', ID.unique(), {nama, kedai});
-    alert('Meja Berhasil Disimpan!');
-    loadMeja();
-  }catch(e){ alert('Error: '+e.message); }
+async function loadTemplate(t){
+  if(!confirm('Timpa data lama dengan template?')) return;
+  for(let x of db.dapurs) await delDoc('dapurs', x.id);
+  for(let x of db.menus) await delDoc('menus', x.id);
+  for(let x of db.mejas) await delDoc('mejas', x.id);
+  for(let x of db.stafs) await delDoc('stafs', x.id);
+  let data=t==='kopi'?{dapurs:['Bar Kopi','Dapur Snack'], menus:[{n:'Kopi Hitam',h:8000,d:'Bar Kopi'},{n:'Es Kopi Susu',h:15000,d:'Bar Kopi'},{n:'Roti Bakar',h:10000,d:'Dapur Snack'}], mejas:['Meja 1','Meja 2','Meja 3','Take Away'], stafs:[{n:'Bos',p:'Bos'},{n:'Budi',p:'Pelayan'}]}:{dapurs:['Dapur Gorengan','Dapur Minuman'], menus:[{n:'Ayam Geprek',h:18000,d:'Dapur Gorengan'},{n:'Nasi Goreng',h:15000,d:'Dapur Gorengan'},{n:'Es Teh',h:5000,d:'Dapur Minuman'}], mejas:['Meja 1','Meja 2','Meja 3','Meja 4','Meja 5','Take Away'], stafs:[{n:'Bos',p:'Bos'},{n:'Budi',p:'Pelayan'},{n:'Ani',p:'Pelayan'},{n:'Kasir',p:'Kasir'}]};
+  if(t==='kosong') data={dapurs:[],menus:[],mejas:[],stafs:[]};
+  for(let v of data.dapurs) await addDoc('dapurs',{nama:v});
+  for(let m of data.menus) await addDoc('menus',{nama:m.n, harga:m.h, dapur:m.d, kategori:'Makanan'});
+  for(let v of data.mejas) await addDoc('mejas',{nama:v});
+  for(let s of data.stafs) await addDoc('stafs',{nama:s.n, peran:s.p});
+  await loadAll(); alert('Template terkirim ke semua HP!');
 }
-
-async function loadMeja(){
-  try{
-    const res = await db.listDocuments(DB_ID, 'mejas');
-    let html='';
-    res.documents.forEach(m=>{
-      html += `<div class="item"><span><b>${m.nama}</b></span><span>${m.kedai}</span></div>`;
-    });
-    document.getElementById('listMeja').innerHTML = html || 'Belum ada meja';
-  }catch(e){ alert('Error: '+e.message); }
+async function tambah(k){
+  if(k==='dapurs'){let v=document.getElementById('inDapur').value.trim(); if(!v) return; await addDoc('dapurs',{nama:v}); document.getElementById('inDapur').value='';}
+  if(k==='mejas'){let v=document.getElementById('inMeja').value.trim(); if(!v) return; await addDoc('mejas',{nama:v}); document.getElementById('inMeja').value='';}
+  if(k==='stafs'){let v=document.getElementById('inStaf').value.trim(); let p=document.getElementById('inStafPeran').value; if(!v) return; await addDoc('stafs',{nama:v, peran:p}); document.getElementById('inStaf').value='';}
+  if(k==='menus'){let n=document.getElementById('inMenuNama').value.trim(); let h=parseInt(document.getElementById('inMenuHarga').value); let d=document.getElementById('inMenuDapur').value; if(!n||!h) return alert('Isi nama & harga'); await addDoc('menus',{nama:n, harga:h, dapur:d, kategori:'Makanan'}); document.getElementById('inMenuNama').value=''; document.getElementById('inMenuHarga').value='';}
+  await loadAll();
 }
-
-loadMenu();
-loadMeja();
+async function hapus(k,id){ if(!confirm('Hapus?')) return; await delDoc(k,id); await loadAll(); }
+async function editDapur(id){ let lama=db.dapurs.find(x=>x.id===id); if(!lama) return; let baru=prompt('Ganti nama dapur:',lama.nama); if(!baru||baru.trim()===lama.nama) return; await updDoc('dapurs',id,{nama:baru.trim()}); await loadAll(); }
+async function editMeja(id){ let lama=db.mejas.find(x=>x.id===id); if(!lama) return; let baru=prompt('Ganti nama meja:',lama.nama); if(!baru||baru.trim()===lama.nama) return; await updDoc('mejas',id,{nama:baru.trim()}); await loadAll(); }
+async function editStaf(id){ let lama=db.stafs.find(x=>x.id===id); if(!lama) return; let baru=prompt('Ganti nama staf:',lama.n); if(!baru||baru.trim()===lama.n) return; let peranBaru=prompt('Ganti peran (Bos/Kasir/Dapur/Pelayan):',lama.p); if(!peranBaru) peranBaru=lama.p; await updDoc('stafs',id,{nama:baru.trim(), peran:peranBaru.trim()}); await loadAll(); }
+async function editMenu(id){ let lama=db.menus.find(x=>x.id===id); if(!lama) return; let namaBaru=prompt('Ganti nama menu:',lama.n); if(!namaBaru) return; let hargaBaru=prompt('Ganti harga (angka saja):',lama.h); if(!hargaBaru) return; let dapurBaru=prompt('Ganti dapur:',lama.d); if(!dapurBaru) dapurBaru=lama.d; let h=parseInt(hargaBaru); if(!h) return alert('Harga harus angka!'); await updDoc('menus',id,{nama:namaBaru.trim(), harga:h, dapur:dapurBaru.trim()}); await loadAll(); alert('Menu sudah diubah!'); }
+function render(){
+  document.getElementById('countDapur').innerText=db.dapurs.length+' Dapur';
+  document.getElementById('countMenu').innerText=db.menus.length+' Menu';
+  document.getElementById('countMeja').innerText=db.mejas.length+' Meja';
+  document.getElementById('countStaf').innerText=db.stafs.length+' Staf';
+  document.getElementById('listDapur').innerHTML=db.dapurs.map(x=>`<div class="item"><b>🍳 ${x.nama}</b><div class="aksi"><button class="btn-blue" onclick="editDapur('${x.id}')">✏️ Edit</button><button class="btn-ghost" onclick="hapus('dapurs','${x.id}')">Hapus</button></div></div>`).join('');
+  document.getElementById('listMenu').innerHTML=db.menus.map(x=>`<div class="item"><div><b>${x.n}</b><br><small>Rp ${x.h.toLocaleString('id-ID')} • ${x.d}</small></div><div class="aksi"><button class="btn-blue" onclick="editMenu('${x.id}')">✏️ Edit</button><button class="btn-ghost" onclick="hapus('menus','${x.id}')">Hapus</button></div></div>`).join('');
+  document.getElementById('listMeja').innerHTML=db.mejas.map(x=>`<div class="item"><b>🪑 ${x.nama}</b><div class="aksi"><button class="btn-blue" onclick="editMeja('${x.id}')">✏️ Edit</button><button class="btn-ghost" onclick="hapus('mejas','${x.id}')">Hapus</button></div></div>`).join('');
+  document.getElementById('listStaf').innerHTML=db.stafs.map(x=>`<div class="item"><div><b>${x.n}</b><br><small>${x.p}</small></div><div class="aksi"><button class="btn-blue" onclick="editStaf('${x.id}')">✏️ Edit</button><button class="btn-ghost" onclick="hapus('stafs','${x.id}')">Hapus</button></div></div>`).join('');
+  document.getElementById('inMenuDapur').innerHTML=db.dapurs.map(d=>`<option>${d.nama}</option>`).join('')||'<option>Buat Dapur Dulu</option>';
+  let masalah=[]; db.menus.forEach(m=>{if(!db.dapurs.some(d=>d.nama===m.d)) masalah.push(`Menu ${m.n} belum ada dapurnya`)});
+  if(!db.stafs.some(s=>s.p==='Kasir')) masalah.push('Belum ada Kasir');
+  document.getElementById('cek').innerHTML=masalah.length? '⚠️ '+masalah.join('<br>⚠️ ') : '✅ Semua beres. Live di semua HP.';
+}
+function setActive(peran){ peranAktif=peran; document.querySelectorAll('.nav-top button, .bottom-nav button').forEach(b=>b.classList.remove('active')); let map={peran:['btnTopPeran','botPeran'], bos:['btnTopBos','botBos'], kasir:['btnTopKasir','botKasir'], dapur:['btnTopDapur','botDapur'], pelayan:['btnTopPelayan','botPelayan']}; (map[peran]||[]).forEach(id=>{ let el=document.getElementById(id); if(el) el.classList.add('active'); }); }
+function pilih(peran){
+  if(peran==='bos' && !bosTerbuka){ setActive('peran'); bukaModalPin(); return; }
+  setActive(peran);
+  document.getElementById('pilihPeran').classList.add('hidden');
+  document.getElementById('layarBos').classList.add('hidden');
+  document.getElementById('layarLain').classList.add('hidden');
+  if(peran==='bos'){ bukaLayarBosBeneran(); return; }
+  document.getElementById('layarLain').classList.remove('hidden');
+  if(peran==='kasir'){ document.getElementById('judulLain').innerText='🧾 Layar Kasir - Order Masuk'; document.getElementById('isiLain').innerText='Order dari Pelayan langsung masuk sini. Pencet Selesai kalau udah bayar.'; document.getElementById('listLain').innerHTML=db.orders.length?db.orders.map(o=>`<div class="item"><div><b>${o.meja} - ${o.menu} x${o.qty}</b><br><small>${o.status}</small></div><button class="btn-orange" onclick="selesaiOrder('${o.id}')">Selesai</button></div>`).join(''):'<p class="muted">Belum ada order.</p>'; }
+  if(peran==='dapur'){ document.getElementById('judulLain').innerText='🍳 Layar Dapur'; document.getElementById('isiLain').innerText='Order baru otomatis muncul tiap 3 detik. Pilih dapur kamu.'; document.getElementById('listLain').innerHTML=db.dapurs.map(d=>`<button class="btn-green" style="margin-top:8px" onclick="filterDapur('${d.nama}')">${d.nama} - Lihat Order</button>`).join('')+'<div id="orderDapur"></div>'; }
+  if(peran==='pelayan'){ document.getElementById('judulLain').innerText='🧑‍🍳 Layar Pelayan'; document.getElementById('isiLain').innerText='Pilih meja, pencet menu, kirim ke dapur.'; document.getElementById('listLain').innerHTML='<b>Meja:</b><br>'+db.mejas.map(m=>`<button class="btn-ghost" style="margin:4px" onclick="pilihMeja('${m.nama}')">${m.nama}</button>`).join('')+'<br><br><b>Menu:</b>'+db.menus.map(m=>`<div class="item"><b>${m.n} - Rp ${m.h.toLocaleString('id-ID')}</b><button class="btn-green" style="width:auto" onclick="tambahKeranjang('${m.n}')">+ Tambah</button></div>`).join(''); document.getElementById('keranjangArea').innerHTML=`<div class="card" style="background:#fef9c3"><b>Keranjang - Meja: ${mejaPilih||'Belum pilih'}</b><div id="isiKeranjang"></div><button class="btn-green" onclick="kirimOrder()">🚀 KIRIM KE DAPUR & KASIR</button></div>`; renderKeranjang(); }
+  window.scrollTo(0,0);
+}
+function pilihMeja(m){ mejaPilih=m; alert('Meja dipilih: '+m); pilih('pelayan'); }
+function tambahKeranjang(n){ keranjang.push(n); renderKeranjang(); }
+function renderKeranjang(){ let el=document.getElementById('isiKeranjang'); if(el) el.innerHTML=keranjang.length?keranjang.map(x=>`<div>${x}</div>`).join(''):'Keranjang kosong'; }
+async function kirimOrder(){ if(!mejaPilih) return alert('Pilih meja dulu!'); if(!keranjang.length) return alert('Keranjang kosong!'); for(let item of keranjang){ await addDoc('orders',{meja:mejaPilih, menu:item, qty:1, status:'baru'}); } keranjang=[]; alert('Order terkirim ke Dapur & Kasir!'); pilih('pelayan'); }
+async function selesaiOrder(id){ await updDoc('orders',id,{status:'selesai'}); await loadAll(); pilih('kasir'); }
+function filterDapur(namaDapur){ let menuDapur=db.menus.filter(m=>m.d===namaDapur).map(m=>m.n); let orders=db.orders.filter(o=>menuDapur.includes(o.menu) && o.status!=='selesai'); document.getElementById('orderDapur').innerHTML=orders.length?orders.map(o=>`<div class="item"><b>${o.meja} - ${o.menu}</b><button class="btn-orange" onclick="selesaiOrder('${o.id}')">Masak Selesai</button></div>`).join(''):'<p class="muted">Belum ada order buat dapur ini.</p>'; }
+function kembali(){ setActive('peran'); document.getElementById('layarBos').classList.add('hidden'); document.getElementById('layarLain').classList.add('hidden'); document.getElementById('pilihPeran').classList.remove('hidden'); document.getElementById('keranjangArea').innerHTML=''; window.scrollTo(0,0); }
+loadAll();
 </script>
 </body>
 </html>
