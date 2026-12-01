@@ -1,24 +1,18 @@
-<!DOCTYPE html>
-<html lang="id"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>WarungKu V9.0</title><link rel="stylesheet" href="css/style.css"></head>
-<body><header><h1>🍗 WarungKu V9.0</h1><p>Pilih HP ini HP siapa?</p></header>
-<div class="wrap"><div class="card">
-<h2>HP Ini HP Siapa?</h2>
+<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WarungKu V9.1</title><link rel="stylesheet" href="style.css"></head>
+<body><header><h1>🍗 WarungKu V9.1</h1><p>Pilih HP ini HP siapa?</p></header>
+<div class="wrap"><div class="card"><h2>HP Ini HP Siapa?</h2>
 <div class="grid">
-<a class="menu-btn" href="bos/">👑 <b>BOS 🔒</b><br><small>Dashboard + Rakit</small></a>
-<a class="menu-btn" href="kasir/">🧾 <b>KASIR</b><br><small>Bayar & Struk</small></a>
-<a class="menu-btn" href="dapur/">🍳 <b>DAPUR</b><br><small>Terima Order</small></a>
-<a class="menu-btn" href="pelayan/">🧑‍🍳 <b>PELAYAN</b><br><small>Order Meja</small></a>
+<a class="menu-btn" href="bos.html">👑 <b>BOS 🔒</b><br><small>Dashboard + Rakit</small></a>
+<a class="menu-btn" href="kasir.html">🧾 <b>KASIR</b><br><small>Bayar & Struk</small></a>
+<a class="menu-btn" href="dapur.html">🍳 <b>DAPUR</b><br><small>Terima Order</small></a>
+<a class="menu-btn" href="pelayan.html">🧑‍🍳 <b>PELAYAN</b><br><small>Order Meja</small></a>
 </div>
-<div class="card" style="background:#fef9c3;margin-top:12px">
-<h2>🔌 Kode Warung</h2>
-<input id="kodeWarungInput" value="WARUNG-8821">
-<button class="btn-green" onclick="simpanKode()">💾 SIMPAN KODE</button>
-<p class="muted" id="kodeInfo"></p>
-</div>
+<div class="card" style="background:#fef9c3;margin-top:12px"><h2>🔌 Kode Warung</h2>
+<input id="kodeInput" value="WARUNG-8821"><button class="btn-green" onclick="simpanKode()">💾 SIMPAN KODE</button><p class="muted" id="kodeInfo"></p></div>
 </div></div>
-<script src="js/config.js"></script>
+<script src="config.js"></script>
 <script>
-document.getElementById('kodeWarungInput').value = localStorage.getItem('kode_warung')||'WARUNG-8821';
-function simpanKode(){ let v=document.getElementById('kodeWarungInput').value.trim(); localStorage.setItem('kode_warung',v); document.getElementById('kodeInfo').innerText='Disimpan: '+v+' - Semua peran akan pakai kode ini.'; }
+document.getElementById('kodeInput').value = localStorage.getItem('kode_warung') || window.WARUNG_CONFIG.KODE_DEFAULT;
+function simpanKode(){ let v=document.getElementById('kodeInput').value.trim(); localStorage.setItem('kode_warung',v); document.getElementById('kodeInfo').innerText='Disimpan: '+v+' - Semua peran pakai kode ini.'; }
 </script></body></html>
