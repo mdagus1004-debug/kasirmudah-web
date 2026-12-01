@@ -78,7 +78,7 @@ let JATAH={maxDapur:1,maxPelayan:2,maxKasir:1,maxStafDapur:2,maxMeja:10,maxMenu:
 let LISENSI=null;
 async function cekLisensiBos(){
   LISENSI = await window.cekLisensi();
-  if(!LISENSI || !LISENSI.aktif){
+  if(!LISENSI){
     document.body.innerHTML = '<div style="padding:20px;font-family:sans-serif"><h2>⛔ Lisensi Tidak Aktif</h2><p>Kode warung tidak ditemukan / tidak aktif / kedaluwarsa.<br>Hubungi developer.</p><button onclick="localStorage.removeItem(\'km_kode_warung\');localStorage.removeItem(\'kode_warung\');location.reload()" style="padding:12px;border-radius:10px">Ganti Kode Warung</button></div>';
     throw new Error('Lisensi tidak aktif');
   }
