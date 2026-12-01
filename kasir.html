@@ -1,8 +1,8 @@
 <!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Kasir - WarungKu V9.1</title><link rel="stylesheet" href="style.css">
+<title>Kasir - WarungKu V9.4</title><link rel="stylesheet" href="style.css">
 <script src="https://cdn.jsdelivr.net/npm/appwrite@16.0.2"></script>
 <style>.struk{font-family:'Courier New',monospace;font-size:13px;line-height:1.5;white-space:pre-wrap;background:#fff;padding:14px;border:1px dashed #999;border-radius:8px}</style></head>
-<body><header><h1>🧾 Kasir V9.1</h1><p><a href="index.html">← Semua Peran</a> • Per Meja + Kembalian + Struk</p></header>
+<body><header><h1>🧾 Kasir V9.4</h1><p><a href="index.html">← Semua Peran</a> • Per Meja + Kembalian + Struk</p></header>
 <div class="wrap">
 <div class="card no-print" style="background:#fef9c3"><p class="muted" id="statusKonek">Menghubungkan...</p><p class="muted" id="lastUpdate">-</p><p class="muted" id="lockInfo" style="display:none;font-weight:700;color:#16a34a"></p></div>
 <div class="card"><h2>🧾 Kasir Bertugas</h2><div id="pilihKasirArea"></div><h2 style="margin-top:12px">Cara Bayar</h2><div id="pilihBayarArea"></div></div>
@@ -11,6 +11,7 @@
 <div id="modalStruk" class="modal"><div class="modal-box" style="text-align:left"><div id="strukPrint" class="struk"></div><div class="row no-print" style="margin-top:10px"><button class="btn-blue" onclick="window.print()">🖨️ PRINT</button><button class="btn-orange" onclick="salinStruk()">📋 SALIN</button></div><button class="btn-ghost no-print" style="width:100%;margin-top:8px" onclick="tutupStruk()">Tutup</button><p class="muted" id="strukInfo"></p></div></div>
 <div class="bottom-nav"><a href="index.html">🏠 Peran</a><a href="bos.html">👑 BOS</a><a href="kasir.html" class="active">🧾 Kasir</a><a href="dapur.html">🍳 Dapur</a><a href="pelayan.html">🧑‍🍳 Pelayan</a></div>
 <script src="config.js"></script>
+<script src="license.js"></script>
 <script>
 const CFG=window.WARUNG_CONFIG; const {Client,Databases,ID,Query}=Appwrite;
 const client=new Client().setEndpoint(CFG.APPWRITE_ENDPOINT).setProject(CFG.APPWRITE_PROJECT);
@@ -18,18 +19,39 @@ const dbApp=new Databases(client); const DB_ID=CFG.DB_ID; const COL=CFG.COL;
 function colId(k){return COL[k]||k;}
 const _p=new URLSearchParams(location.search);
 const QR_LOCK=_p.get('lock')==='1';
-if(_p.get('kode')){localStorage.setItem('kode_warung',_p.get('kode'));}
-let KODE=localStorage.getItem('kode_warung')||CFG.KODE_DEFAULT;
+if(_p.get('kode')){localStorage.setItem('km_kode_warung',_p.get('kode')); localStorage.setItem('kode_warung',_p.get('kode'));}
+// V9.4 - KODE dari QR / satpam, bukan KODE_DEFAULT lagi
+let KODE=localStorage.getItem('km_kode_warung')||localStorage.getItem('kode_warung')||'';
+if(KODE) localStorage.setItem('km_kode_warung', KODE);
 if(QR_LOCK){setTimeout(()=>{let li=document.getElementById('lockInfo'); if(li){li.style.display='block'; li.innerText='🔒 Terkunci lewat QR • KASIR • '+KODE;}},100);}
 let db={dapurs:[],menus:[],mejas:[],stafs:[],orders:[]}; let unsubscribe=null;
 let stafKasirDipilih=localStorage.getItem('staf_kasir_'+KODE)||''; let bayarDipilih='Tunai'; let kasirState={}; let strukTerakhir='';
+let LISENSI=null;
+async function cekLisensiKasir(){
+  LISENSI = await window.cekLisensi();
+  if(!LISENSI || !LISENSI.aktif){
+    document.body.innerHTML = '<div style="padding:20px;font-family:sans-serif"><h2>⛔ Lisensi Tidak Aktif</h2><p>Kode warung tidak ditemukan / tidak aktif.<br>Hubungi developer.</p><button onclick="localStorage.removeItem(\'km_kode_warung\');localStorage.removeItem(\'kode_warung\');location.reload()" style="padding:12px;border-radius:10px">Ganti Kode Warung</button></div>';
+    throw new Error('Lisensi tidak aktif');
+  }
+  if(LISENSI.sampai_tanggal){
+    let today = new Date().toISOString().slice(0,10);
+    if(LISENSI.sampai_tanggal < today){
+      document.body.innerHTML = '<div style="padding:20px;font-family:sans-serif"><h2>⛔ Lisensi Kedaluwarsa</h2><p>Sampai: '+LISENSI.sampai_tanggal+'<br>Hubungi developer.</p></div>';
+      throw new Error('Kedaluarsa');
+    }
+  }
+  KODE = LISENSI.kode_warung;
+  localStorage.setItem('km_kode_warung', KODE);
+  localStorage.setItem('kode_warung', KODE);
+  stafKasirDipilih = localStorage.getItem('staf_kasir_'+KODE)||'';
+  if(QR_LOCK){ let li=document.getElementById('lockInfo'); if(li){li.style.display='block'; li.innerText='🔒 Terkunci lewat QR • KASIR • '+KODE;} }
+}
 function esc(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
 function escAttr(s){return String(s||'').replace(/'/g,"\\'").replace(/"/g,'&quot;');}
 function toAngka(v){if(v===null||v===undefined||v==='')return 0; let n=parseInt(String(v).replace(/[^0-9-]/g,'')); return isNaN(n)?0:n;}
 async function getAll(c){let s=[],o=0; while(true){try{const r=await dbApp.listDocuments(DB_ID,colId(c),[Query.equal('kedai',KODE),Query.limit(100),Query.offset(o),Query.orderDesc('$createdAt')]); let docs=r.documents||[]; s=s.concat(docs); if(docs.length<100)break; o+=100; if(o>10000)break;}catch(e){break;}} return s;}
 async function updDoc(c,id,d){return await dbApp.updateDocument(DB_ID,colId(c),id,d);}
 async function tulisLogKasir(aksi,detail){ try{ await dbApp.createDocument(DB_ID,colId('logs'),ID.unique(),{kedai:KODE,aksi:aksi,detail:detail,oleh:'KASIR '+(stafKasirDipilih||''),dari:'',ke:''}); }catch(e){} }
-// === HITUNG HARGA DISKON PER MENU ===
 function menuByNama(n){ return db.menus.find(m=>m.n===n); }
 function hargaDiskon(o){
   let m=menuByNama(o.menu); let hAsli=o.harga>0?o.harga:(m?m.h:0);
@@ -81,14 +103,12 @@ async function selesaiMeja(meja){
   if(bayarDipilih==='Tunai'&&s.bayar<h.totalAkhir)return alert('Uang kurang! Total Rp '+h.totalAkhir.toLocaleString('id-ID'));
   if(!confirm('Lunaskan '+meja+'? Total Rp '+h.totalAkhir.toLocaleString('id-ID')))return;
   let kem=bayarDipilih==='Tunai'?s.bayar-h.totalAkhir:0;
-  // Potong stok + simpan diskon per order
   for(let o of list){
     let hd=hargaDiskon(o);
     let share=h.subDiskon>0?hd.total/h.subDiskon:0;
     let potongTambahan=Math.round(s.diskon*share);
     let totalFinal=Math.max(0, hd.total-potongTambahan);
     await updDoc('orders',o.id,{status:'selesai',kasir:stafKasirDipilih,bayar:bayarDipilih,total:String(totalFinal),harga_asli:hd.hAsli,diskon:hd.disc});
-    // Kurangi stok menu
     let m=menuByNama(o.menu);
     if(m){ let stokBaru=Math.max(0,(m.stok||0)-(o.qty||1)); await updDoc('menus',m.id,{stok:stokBaru}); }
   }
@@ -108,5 +128,6 @@ function renderKasir(){
     let kem=bayarDipilih==='Tunai'?Math.max(0,s.bayar-h.totalAkhir):0; let kurang=bayarDipilih==='Tunai'?Math.max(0,h.totalAkhir-s.bayar):0;
     return `<div class="meja-kasir"><h3>🪑 ${esc(meja)} - ${list.length} item</h3>`+list.map(o=>{ let hd=hargaDiskon(o); return `<div class="item"><div><b>${esc(o.menu)} x${o.qty}</b><br><small>Pelayan: ${esc(o.pelayan||'-')} • ${esc(o.status)}${hd.disc>0?' • <b style="color:#dc2626">Diskon '+hd.disc+'%</b>':''}</small></div><div><b>Rp ${hd.total.toLocaleString('id-ID')}</b>${hd.disc>0?`<br><small><s>Rp ${(hd.hAsli*(o.qty||1)).toLocaleString('id-ID')}</s></small>`:''}<br><button class="btn-batal" style="padding:4px 8px;font-size:11px" onclick="batalOrder('${o.id}')">Batal</button></div></div>`; }).join('')+`<p><b>Subtotal: Rp ${h.subDiskon.toLocaleString('id-ID')}</b>${h.diskonMenu>0?` <span style="color:#dc2626">(Hemat Rp ${h.diskonMenu.toLocaleString('id-ID')} dari diskon menu)</span>`:''}</p><label>Diskon Tambahan (Rp) - misal voucher</label><input type="number" placeholder="0" value="${s.diskon||''}" oninput="setDiskonMeja('${escAttr(meja)}',this.value)"><p style="font-weight:800">TOTAL: Rp ${h.totalAkhir.toLocaleString('id-ID')}</p>`+(bayarDipilih==='Tunai'?`<label>Uang Bayar (Rp)</label><input type="number" placeholder="50000" value="${s.bayar||''}" oninput="setBayarMeja('${escAttr(meja)}',this.value)"><div class="row"><button class="btn-ghost" onclick="setBayarCepat('${escAttr(meja)}',${h.totalAkhir})">Pas</button><button class="btn-ghost" onclick="setBayarCepat('${escAttr(meja)}',50000)">50rb</button><button class="btn-ghost" onclick="setBayarCepat('${escAttr(meja)}',100000)">100rb</button></div><p style="font-weight:800;color:${kurang>0?'#dc2626':'#16a34a'}">${s.bayar>0?(kurang>0?'❌ Kurang Rp '+kurang.toLocaleString('id-ID'):'✅ Kembalian Rp '+kem.toLocaleString('id-ID')):'Isi uang bayar dulu'}</p>`:`<p class="muted">${bayarDipilih} - tidak perlu kembalian.</p>`)+`<div class="row"><button class="btn-green" onclick="selesaiMeja('${escAttr(meja)}')">✅ LUNAS</button><button class="btn-blue" onclick="lihatStruk('${escAttr(meja)}')">🧾 STRUK</button></div></div>`;}).join(''):'<p class="muted">Belum ada order. Menunggu Pelayan.</p>';
 }
-loadAll(renderKasir); startPush(renderKasir);
+// V9.4 - Cek satpam dulu, baru load
+cekLisensiKasir().then(()=>{ loadAll(renderKasir); startPush(renderKasir); }).catch(e=>{ console.log('Lisensi gagal:', e.message); });
 </script></body></html>
