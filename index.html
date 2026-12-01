@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>WarungKu V4 - BOS STUDIO - FIXED</title>
+<title>WarungKu V4 - BOS STUDIO - CLOUDFLARE</title>
 <style>
 *{box-sizing:border-box;font-family:system-ui,Arial} body{margin:0;background:#f3f4f6;color:#111}
 header{background:#16a34a;color:#fff;padding:14px 16px;position:sticky;top:0;z-index:10}
@@ -42,7 +42,7 @@ button{border:0;border-radius:10px;padding:11px 14px;font-weight:700;cursor:poin
 </style>
 </head>
 <body>
-<header><h1>🍗 WarungKu V4 - FIXED</h1><p>BOS STUDIO - PocketBase Cloud Live Sync</p>
+<header><h1>🍗 WarungKu V4 - CLOUDFLARE</h1><p>BOS STUDIO - Cloudflare Worker + D1 Live Sync</p>
 <div class="nav-top">
 <button onclick="kembali()" id="btnTopPeran">← Peran</button>
 <button onclick="pilih('bos')" id="btnTopBos">👑 BOS 🔒</button>
@@ -54,9 +54,9 @@ button{border:0;border-radius:10px;padding:11px 14px;font-weight:700;cursor:poin
 <div class="wrap">
 <div class="card" style="background:#fef9c3">
 <h2>🔌 Sambung ke Server Warung</h2>
-<p class="muted">Sudah otomatis ke PocketBase Cloud Bos yang baru.</p>
-<label>Alamat PocketBase (Cloud)</label>
-<input id="pbUrl" value="https://plrnbnv890h5ktz.pwz5.pocketbasecloud.com">
+<p class="muted">Sudah otomatis ke Cloudflare Bos.</p>
+<label>Alamat Cloudflare Worker</label>
+<input id="pbUrl" value="https://soft-star-45f1.mdagus1004.workers.dev">
 <label>Kode Warung</label>
 <input id="kodeWarungInput" value="WARUNG-8821">
 <button class="btn-green" onclick="sambung()">🔌 SAMBUNG & SIMPAN</button>
@@ -114,9 +114,9 @@ button{border:0;border-radius:10px;padding:11px 14px;font-weight:700;cursor:poin
 </div>
 </div>
 <script>
-const PB_DEFAULT = 'https://plrnbnv890h5ktz.pwz5.pocketbasecloud.com';
+const PB_DEFAULT = 'https://soft-star-45f1.mdagus1004.workers.dev';
 let savedPB = localStorage.getItem('pb_url');
-if(!savedPB || savedPB.includes('onrender') || savedPB.includes('192.168') || savedPB.includes('localhost') || savedPB.includes('127.0.0.1')){ localStorage.setItem('pb_url', PB_DEFAULT); savedPB = PB_DEFAULT; }
+if(!savedPB || savedPB.includes('pocketbase') || savedPB.includes('onrender') || savedPB.includes('192.168') || savedPB.includes('localhost') || savedPB.includes('127.0.0.1')){ localStorage.setItem('pb_url', PB_DEFAULT); savedPB = PB_DEFAULT; }
 let PB = savedPB;
 let KODE = localStorage.getItem('kode_warung') || 'WARUNG-8821';
 document.getElementById('pbUrl').value = PB;
@@ -140,14 +140,14 @@ async function loadAll(){
     let mj=await api('/api/collections/mejas/records?perPage=200&filter='+encodeURIComponent(`warung="${KODE}"`));
     let s=await api('/api/collections/stafs/records?perPage=200&filter='+encodeURIComponent(`warung="${KODE}"`));
     let o=await api('/api/collections/orders/records?perPage=200&sort=-created&filter='+encodeURIComponent(`warung="${KODE}"`));
-    if(m && m.message){ document.getElementById('debugInfo').innerText='DEBUG: '+m.message+' | Cek API rules di PocketBase Cloud - harus dikosongkan supaya bisa dibaca tanpa login'; document.getElementById('statusKonek').innerHTML='Status: <span class="dot off"></span> Collection belum ada / terkunci'; return; }
+    if(m && m.message){ document.getElementById('debugInfo').innerText='DEBUG: '+m.message+' | Worker belum siap - cek Worker + D1 Bos'; document.getElementById('statusKonek').innerHTML='Status: <span class="dot off"></span> Worker belum siap'; return; }
     db.dapurs=(d.items||[]).map(x=>({id:x.id, nama:x.nama}));
     db.menus=(m.items||[]).map(x=>({id:x.id, n:x.nama, h:x.harga, d:x.dapur}));
     db.mejas=(mj.items||[]).map(x=>({id:x.id, nama:x.nama}));
     db.stafs=(s.items||[]).map(x=>({id:x.id, n:x.nama, p:x.peran}));
     db.orders=o.items||[];
     document.getElementById('statusKonek').innerHTML='Status: <span class="dot on"></span> Tersambung • '+KODE+' • Menu: '+db.menus.length;
-    document.getElementById('debugInfo').innerText='PB: '+PB;
+    document.getElementById('debugInfo').innerText='Cloudflare: '+PB;
     render(); if(peranAktif==='bos') hitungOmset();
   }catch(e){ document.getElementById('statusKonek').innerHTML='Status: <span class="dot off"></span> Gagal sambung: '+e.message; }
 }
@@ -179,7 +179,7 @@ async function loadTemplate(t){
   await loadAll(); alert('Template terkirim ke semua HP!');
 }
 async function tambah(k){
-  if(k==='dapurs'){let v=document.getElementById('inDapur').value.trim(); if(!v) return; let r=await api('/api/collections/dapurs/records','POST',{nama:v, warung:KODE}); if(r.message) alert('Gagal: '+r.message+' - Cek API Rules Create di PocketBase'); document.getElementById('inDapur').value='';}
+  if(k==='dapurs'){let v=document.getElementById('inDapur').value.trim(); if(!v) return; let r=await api('/api/collections/dapurs/records','POST',{nama:v, warung:KODE}); if(r.message) alert('Gagal: '+r.message+' - Cek Worker + D1 Bos'); document.getElementById('inDapur').value='';}
   if(k==='mejas'){let v=document.getElementById('inMeja').value.trim(); if(!v) return; await api('/api/collections/mejas/records','POST',{nama:v, warung:KODE}); document.getElementById('inMeja').value='';}
   if(k==='stafs'){let v=document.getElementById('inStaf').value.trim(); let p=document.getElementById('inStafPeran').value; if(!v) return; await api('/api/collections/stafs/records','POST',{nama:v, peran:p, warung:KODE}); document.getElementById('inStaf').value='';}
   if(k==='menus'){let n=document.getElementById('inMenuNama').value.trim(); let h=parseInt(document.getElementById('inMenuHarga').value); let d=document.getElementById('inMenuDapur').value; if(!n||!h) return alert('Isi nama & harga'); await api('/api/collections/menus/records','POST',{nama:n, harga:h, dapur:d, warung:KODE}); document.getElementById('inMenuNama').value=''; document.getElementById('inMenuHarga').value='';}
