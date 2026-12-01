@@ -1,7 +1,6 @@
 *{box-sizing:border-box;font-family:system-ui,Arial} body{margin:0;background:#f3f4f6;color:#111}
 header{background:#16a34a;color:#fff;padding:14px 16px;position:sticky;top:0;z-index:10}
-header h1{margin:0;font-size:20px} header p{margin:2px 0 0;font-size:12px;opacity:.9}
-header a{color:#fff}
+header h1{margin:0;font-size:20px} header p{margin:2px 0 0;font-size:12px;opacity:.9} header a{color:#fff}
 .wrap{padding:14px;max-width:520px;margin:auto;padding-bottom:90px}
 .card{background:#fff;border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 2px 8px rgba(0,0,0,.06)}
 .card h2{margin:0 0 8px;font-size:16px} .muted{color:#666;font-size:13px}
