@@ -1,6 +1,7 @@
 <!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Kasir - WarungKu V9.1</title><link rel="stylesheet" href="style.css">
-<script src="https://cdn.jsdelivr.net/npm/appwrite@16.0.2"></script></head>
+<script src="https://cdn.jsdelivr.net/npm/appwrite@16.0.2"></script>
+<style>.struk{font-family:'Courier New',monospace;font-size:13px;line-height:1.5;white-space:pre-wrap;background:#fff;padding:14px;border:1px dashed #999;border-radius:8px}</style></head>
 <body><header><h1>🧾 Kasir V9.1</h1><p><a href="index.html">← Semua Peran</a> • Per Meja + Kembalian + Struk</p></header>
 <div class="wrap">
 <div class="card no-print" style="background:#fef9c3"><p class="muted" id="statusKonek">Menghubungkan...</p><p class="muted" id="lastUpdate">-</p><p class="muted" id="lockInfo" style="display:none;font-weight:700;color:#16a34a"></p></div>
@@ -15,7 +16,6 @@ const CFG=window.WARUNG_CONFIG; const {Client,Databases,ID,Query}=Appwrite;
 const client=new Client().setEndpoint(CFG.APPWRITE_ENDPOINT).setProject(CFG.APPWRITE_PROJECT);
 const dbApp=new Databases(client); const DB_ID=CFG.DB_ID; const COL=CFG.COL;
 function colId(k){return COL[k]||k;}
-// === QR LOCK ===
 const _p=new URLSearchParams(location.search);
 const QR_LOCK=_p.get('lock')==='1';
 if(_p.get('kode')){localStorage.setItem('kode_warung',_p.get('kode'));}
@@ -28,7 +28,16 @@ function escAttr(s){return String(s||'').replace(/'/g,"\\'").replace(/"/g,'&quot
 function toAngka(v){if(v===null||v===undefined||v==='')return 0; let n=parseInt(String(v).replace(/[^0-9-]/g,'')); return isNaN(n)?0:n;}
 async function getAll(c){let s=[],o=0; while(true){try{const r=await dbApp.listDocuments(DB_ID,colId(c),[Query.equal('kedai',KODE),Query.limit(100),Query.offset(o),Query.orderDesc('$createdAt')]); let docs=r.documents||[]; s=s.concat(docs); if(docs.length<100)break; o+=100; if(o>10000)break;}catch(e){break;}} return s;}
 async function updDoc(c,id,d){return await dbApp.updateDocument(DB_ID,colId(c),id,d);}
-async function loadAll(cb){try{let d=await getAll('dapurs'),m=await getAll('menus'),mj=await getAll('mejas'),s=await getAll('stafs'),o=await getAll('orders'); db.dapurs=d.map(x=>({id:x.$id,nama:x.nama})); db.menus=m.map(x=>({id:x.$id,n:x.nama,h:toAngka(x.harga),modal:toAngka(x.modal),d:x.dapur})); db.mejas=mj.map(x=>({id:x.$id,nama:x.nama})); db.stafs=s.map(x=>({id:x.$id,n:x.nama,p:x.peran})); db.orders=o.map(x=>({id:x.$id,meja:x.meja,menu:x.menu,qty:toAngka(x.qty)||1,status:x.status,created:x.$createdAt,harga:toAngka(x.harga),total:toAngka(x.total),pelayan:x.pelayan||'',kasir:x.kasir||'',bayar:x.bayar||''})); document.getElementById('statusKonek').innerHTML='Status: <span class="dot on"></span> Tersambung • '+KODE; document.getElementById('lastUpdate').innerText='Update: '+new Date().toLocaleTimeString('id-ID',{timeZone:'Asia/Jakarta'}); if(cb)cb();}catch(e){document.getElementById('statusKonek').innerHTML='Gagal: '+e.message;}}
+async function tulisLogKasir(aksi,detail){ try{ await dbApp.createDocument(DB_ID,colId('logs'),ID.unique(),{kedai:KODE,aksi:aksi,detail:detail,oleh:'KASIR '+(stafKasirDipilih||''),dari:'',ke:''}); }catch(e){} }
+// === HITUNG HARGA DISKON PER MENU ===
+function menuByNama(n){ return db.menus.find(m=>m.n===n); }
+function hargaDiskon(o){
+  let m=menuByNama(o.menu); let hAsli=o.harga>0?o.harga:(m?m.h:0);
+  let discPersen=m? (m.diskon||0):0;
+  let hAkhir=Math.round(hAsli*(100-discPersen)/100);
+  return {hAsli:hAsli,disc:discPersen,hAkhir:hAkhir,total:hAkhir*(o.qty||1)};
+}
+async function loadAll(cb){try{let d=await getAll('dapurs'),m=await getAll('menus'),mj=await getAll('mejas'),s=await getAll('stafs'),o=await getAll('orders'); db.dapurs=d.map(x=>({id:x.$id,nama:x.nama})); db.menus=m.map(x=>({id:x.$id,n:x.nama,h:toAngka(x.harga),modal:toAngka(x.modal),d:x.dapur,stok:toAngka(x.stok)===0&&x.stok!==undefined?0:(toAngka(x.stok)||999),diskon:toAngka(x.diskon)||0})); db.mejas=mj.map(x=>({id:x.$id,nama:x.nama})); db.stafs=s.map(x=>({id:x.$id,n:x.nama,p:x.peran})); db.orders=o.map(x=>({id:x.$id,meja:x.meja,menu:x.menu,qty:toAngka(x.qty)||1,status:x.status,created:x.$createdAt,harga:toAngka(x.harga),total:toAngka(x.total),pelayan:x.pelayan||'',kasir:x.kasir||'',bayar:x.bayar||'',diskon:toAngka(x.diskon)||0})); document.getElementById('statusKonek').innerHTML='Status: <span class="dot on"></span> Tersambung • '+KODE; document.getElementById('lastUpdate').innerText='Update: '+new Date().toLocaleTimeString('id-ID',{timeZone:'Asia/Jakarta'}); if(cb)cb();}catch(e){document.getElementById('statusKonek').innerHTML='Gagal: '+e.message;}}
 function startPush(cb){if(unsubscribe)unsubscribe(); unsubscribe=client.subscribe([`databases.${DB_ID}.collections.${COL.dapurs}.documents`,`databases.${DB_ID}.collections.${COL.menus}.documents`,`databases.${DB_ID}.collections.${COL.mejas}.documents`,`databases.${DB_ID}.collections.${COL.stafs}.documents`,`databases.${DB_ID}.collections.${COL.orders}.documents`],async(res)=>{if(res.payload&&res.payload.kedai&&res.payload.kedai!==KODE)return; await loadAll(cb);});}
 function getKasirMeja(m){if(!kasirState[m])kasirState[m]={diskon:0,bayar:0}; return kasirState[m];}
 function pilihStafKasir(n){stafKasirDipilih=n; localStorage.setItem('staf_kasir_'+KODE,n); renderKasir();}
@@ -36,12 +45,68 @@ function pilihBayar(b){bayarDipilih=b; renderKasir();}
 function setDiskonMeja(m,v){getKasirMeja(m).diskon=toAngka(v); renderKasir();}
 function setBayarMeja(m,v){getKasirMeja(m).bayar=toAngka(v); renderKasir();}
 function setBayarCepat(m,v){getKasirMeja(m).bayar=v; renderKasir();}
-function buatStruk(meja,list,sub,diskon,totalAkhir,bayar,kem){let now=new Date().toLocaleString('id-ID',{timeZone:'Asia/Jakarta'}); let t='      WARUNGKU '+KODE+'\n------------------------------\nMeja: '+meja+'\nKasir: '+(stafKasirDipilih||'-')+'\nBayar: '+bayarDipilih+'\nTanggal: '+now+'\n------------------------------\n'; list.forEach(o=>{t+=(o.menu+' x'+o.qty).padEnd(22,' ')+'Rp '+(o.total||0).toLocaleString('id-ID')+'\n';}); t+='------------------------------\nSubtotal'.padEnd(22,' ')+'Rp '+sub.toLocaleString('id-ID')+'\n'; if(diskon>0)t+='Diskon'.padEnd(22,' ')+'-Rp '+diskon.toLocaleString('id-ID')+'\n'; t+='TOTAL'.padEnd(22,' ')+'Rp '+totalAkhir.toLocaleString('id-ID')+'\n'; if(bayarDipilih==='Tunai'){t+='Bayar'.padEnd(22,' ')+'Rp '+(bayar||0).toLocaleString('id-ID')+'\n'; t+='Kembali'.padEnd(22,' ')+'Rp '+(kem||0).toLocaleString('id-ID')+'\n';} t+='------------------------------\nTerima kasih! Datang lagi ya!\n'; return t;}
-function lihatStruk(meja){let list=db.orders.filter(o=>o.meja===meja&&o.status!=='selesai'&&o.status!=='batal'); if(!list.length)return; let s=getKasirMeja(meja); let sub=list.reduce((a,o)=>a+(o.total||0),0); let totalAkhir=Math.max(0,sub-s.diskon); let kem=bayarDipilih==='Tunai'?Math.max(0,s.bayar-totalAkhir):0; strukTerakhir=buatStruk(meja,list,sub,s.diskon,totalAkhir,s.bayar,kem); document.getElementById('strukPrint').innerText=strukTerakhir; document.getElementById('modalStruk').style.display='flex';}
+function buatStruk(meja,list,sub,diskonMenu,diskonTambahan,totalAkhir,bayar,kem){
+  let now=new Date().toLocaleString('id-ID',{timeZone:'Asia/Jakarta'});
+  let t='        WARUNGKU\n';
+  t+='      '+KODE+'\n';
+  t+='============================\n';
+  t+='Meja  : '+meja+'\nKasir : '+(stafKasirDipilih||'-')+'\nBayar : '+bayarDipilih+'\nTgl   : '+now+'\n';
+  t+='----------------------------\n';
+  list.forEach(o=>{ let hd=hargaDiskon(o); t+=o.menu+' x'+o.qty+'\n'; if(hd.disc>0){ t+='  Rp '+hd.hAsli.toLocaleString('id-ID')+' -'+hd.disc+'% = Rp '+hd.hAkhir.toLocaleString('id-ID')+'\n'; } t+='  '.padEnd(18,' ')+'Rp '+hd.total.toLocaleString('id-ID')+'\n'; });
+  t+='----------------------------\n';
+  t+='Subtotal'.padEnd(20,' ')+'Rp '+sub.toLocaleString('id-ID')+'\n';
+  if(diskonMenu>0) t+='Diskon Menu'.padEnd(20,' ')+'-Rp '+diskonMenu.toLocaleString('id-ID')+'\n';
+  if(diskonTambahan>0) t+='Diskon Tambahan'.padEnd(20,' ')+'-Rp '+diskonTambahan.toLocaleString('id-ID')+'\n';
+  t+='TOTAL'.padEnd(20,' ')+'Rp '+totalAkhir.toLocaleString('id-ID')+'\n';
+  if(bayarDipilih==='Tunai'){ t+='Bayar'.padEnd(20,' ')+'Rp '+(bayar||0).toLocaleString('id-ID')+'\n'; t+='Kembali'.padEnd(20,' ')+'Rp '+(kem||0).toLocaleString('id-ID')+'\n'; }
+  t+='============================\n';
+  t+='  Terima kasih! Datang lagi ya!\n';
+  t+='  Harga sudah termasuk diskon\n';
+  return t;
+}
+function hitungMeja(list, diskonTambahan){
+  let subAsli=0, subDiskon=0;
+  list.forEach(o=>{ let hd=hargaDiskon(o); subAsli+=hd.hAsli*(o.qty||1); subDiskon+=hd.total; });
+  let diskonMenu=subAsli-subDiskon;
+  let totalAkhir=Math.max(0, subDiskon-diskonTambahan);
+  return {subAsli,subDiskon,diskonMenu,totalAkhir};
+}
+function lihatStruk(meja){let list=db.orders.filter(o=>o.meja===meja&&o.status!=='selesai'&&o.status!=='batal'); if(!list.length)return; let s=getKasirMeja(meja); let h=hitungMeja(list,s.diskon); let kem=bayarDipilih==='Tunai'?Math.max(0,s.bayar-h.totalAkhir):0; strukTerakhir=buatStruk(meja,list,h.subDiskon,h.diskonMenu,s.diskon,h.totalAkhir,s.bayar,kem); document.getElementById('strukPrint').innerText=strukTerakhir; document.getElementById('modalStruk').style.display='flex';}
 function tutupStruk(){document.getElementById('modalStruk').style.display='none';}
 async function salinStruk(){try{await navigator.clipboard.writeText(strukTerakhir); document.getElementById('strukInfo').innerText='✅ Struk tersalin!';}catch(e){}}
-async function selesaiMeja(meja){if(!stafKasirDipilih)return alert('Pilih nama kasir dulu!'); let list=db.orders.filter(o=>o.meja===meja&&o.status!=='selesai'&&o.status!=='batal'); if(!list.length)return; let s=getKasirMeja(meja); let sub=list.reduce((a,o)=>a+(o.total||0),0); let totalAkhir=Math.max(0,sub-s.diskon); if(bayarDipilih==='Tunai'&&s.bayar<totalAkhir)return alert('Uang kurang! Total Rp '+totalAkhir.toLocaleString('id-ID')); if(!confirm('Lunaskan '+meja+'? Total Rp '+totalAkhir.toLocaleString('id-ID')))return; let kem=bayarDipilih==='Tunai'?s.bayar-totalAkhir:0; for(let o of list){let share=sub>0?o.total/sub:0; let potong=Math.round(s.diskon*share); await updDoc('orders',o.id,{status:'selesai',kasir:stafKasirDipilih,bayar:bayarDipilih,total:String(Math.max(0,o.total-potong))});} strukTerakhir=buatStruk(meja,list,sub,s.diskon,totalAkhir,s.bayar,kem); delete kasirState[meja]; await loadAll(renderKasir); document.getElementById('strukPrint').innerText=strukTerakhir; document.getElementById('modalStruk').style.display='flex'; document.getElementById('strukInfo').innerText='✅ '+meja+' lunas! Kembalian Rp '+kem.toLocaleString('id-ID');}
+async function selesaiMeja(meja){
+  if(!stafKasirDipilih)return alert('Pilih nama kasir dulu!');
+  let list=db.orders.filter(o=>o.meja===meja&&o.status!=='selesai'&&o.status!=='batal'); if(!list.length)return;
+  let s=getKasirMeja(meja); let h=hitungMeja(list,s.diskon);
+  if(bayarDipilih==='Tunai'&&s.bayar<h.totalAkhir)return alert('Uang kurang! Total Rp '+h.totalAkhir.toLocaleString('id-ID'));
+  if(!confirm('Lunaskan '+meja+'? Total Rp '+h.totalAkhir.toLocaleString('id-ID')))return;
+  let kem=bayarDipilih==='Tunai'?s.bayar-h.totalAkhir:0;
+  // Potong stok + simpan diskon per order
+  for(let o of list){
+    let hd=hargaDiskon(o);
+    let share=h.subDiskon>0?hd.total/h.subDiskon:0;
+    let potongTambahan=Math.round(s.diskon*share);
+    let totalFinal=Math.max(0, hd.total-potongTambahan);
+    await updDoc('orders',o.id,{status:'selesai',kasir:stafKasirDipilih,bayar:bayarDipilih,total:String(totalFinal),harga_asli:hd.hAsli,diskon:hd.disc});
+    // Kurangi stok menu
+    let m=menuByNama(o.menu);
+    if(m){ let stokBaru=Math.max(0,(m.stok||0)-(o.qty||1)); await updDoc('menus',m.id,{stok:stokBaru}); }
+  }
+  await tulisLogKasir('LUNAS_MEJA',meja+' total Rp '+h.totalAkhir+' diskon Rp '+(h.diskonMenu+s.diskon));
+  strukTerakhir=buatStruk(meja,list,h.subDiskon,h.diskonMenu,s.diskon,h.totalAkhir,s.bayar,kem);
+  delete kasirState[meja]; await loadAll(renderKasir);
+  document.getElementById('strukPrint').innerText=strukTerakhir; document.getElementById('modalStruk').style.display='flex'; document.getElementById('strukInfo').innerText='✅ '+meja+' lunas! Kembalian Rp '+kem.toLocaleString('id-ID');
+}
 async function batalOrder(id){if(!confirm('Batalkan?'))return; await updDoc('orders',id,{status:'batal'}); await loadAll(renderKasir);}
-function renderKasir(){let stafList=db.stafs.filter(s=>s.p==='Kasir'||s.p==='Bos'); document.getElementById('pilihKasirArea').innerHTML=stafList.length?stafList.map(s=>`<button class="btn-ghost" style="margin:4px;background:${stafKasirDipilih===s.n?'#16a34a;color:#fff':''}" onclick="pilihStafKasir('${esc(s.n)}')">🧾 ${esc(s.n)} ${stafKasirDipilih===s.n?'✓':''}</button>`).join(''):'<span class="muted">Belum ada Kasir. Buat di BOS > Rakit.</span>'; document.getElementById('pilihBayarArea').innerHTML=['Tunai','QRIS','Transfer'].map(b=>`<button class="btn-ghost" style="margin:4px;background:${bayarDipilih===b?'#16a34a;color:#fff':''}" onclick="pilihBayar('${b}')">${b} ${bayarDipilih===b?'✓':''}</button>`).join(''); let aktif=db.orders.filter(o=>o.status!=='selesai'&&o.status!=='batal'); let perMeja={}; aktif.forEach(o=>{if(!perMeja[o.meja])perMeja[o.meja]=[]; perMeja[o.meja].push(o);}); document.getElementById('listKasir').innerHTML=Object.keys(perMeja).length?Object.entries(perMeja).map(([meja,list])=>{let s=getKasirMeja(meja); let sub=list.reduce((a,o)=>a+(o.total||0),0); let totalAkhir=Math.max(0,sub-s.diskon); let kem=bayarDipilih==='Tunai'?Math.max(0,s.bayar-totalAkhir):0; let kurang=bayarDipilih==='Tunai'?Math.max(0,totalAkhir-s.bayar):0; return `<div class="meja-kasir"><h3>🪑 ${esc(meja)} - ${list.length} item</h3>`+list.map(o=>`<div class="item"><div><b>${esc(o.menu)} x${o.qty}</b><br><small>Pelayan: ${esc(o.pelayan||'-')} • ${esc(o.status)}</small></div><div><b>Rp ${(o.total||0).toLocaleString('id-ID')}</b><br><button class="btn-batal" style="padding:4px 8px;font-size:11px" onclick="batalOrder('${o.id}')">Batal</button></div></div>`).join('')+`<p><b>Subtotal: Rp ${sub.toLocaleString('id-ID')}</b></p><label>Diskon (Rp)</label><input type="number" placeholder="0" value="${s.diskon||''}" oninput="setDiskonMeja('${escAttr(meja)}',this.value)"><p style="font-weight:800">TOTAL: Rp ${totalAkhir.toLocaleString('id-ID')}</p>`+(bayarDipilih==='Tunai'?`<label>Uang Bayar (Rp)</label><input type="number" placeholder="50000" value="${s.bayar||''}" oninput="setBayarMeja('${escAttr(meja)}',this.value)"><div class="row"><button class="btn-ghost" onclick="setBayarCepat('${escAttr(meja)}',${totalAkhir})">Pas</button><button class="btn-ghost" onclick="setBayarCepat('${escAttr(meja)}',50000)">50rb</button><button class="btn-ghost" onclick="setBayarCepat('${escAttr(meja)}',100000)">100rb</button></div><p style="font-weight:800;color:${kurang>0?'#dc2626':'#16a34a'}">${s.bayar>0?(kurang>0?'❌ Kurang Rp '+kurang.toLocaleString('id-ID'):'✅ Kembalian Rp '+kem.toLocaleString('id-ID')):'Isi uang bayar dulu'}</p>`:`<p class="muted">${bayarDipilih} - tidak perlu kembalian.</p>`)+`<div class="row"><button class="btn-green" onclick="selesaiMeja('${escAttr(meja)}')">✅ LUNAS</button><button class="btn-blue" onclick="lihatStruk('${escAttr(meja)}')">🧾 STRUK</button></div></div>`;}).join(''):'<p class="muted">Belum ada order. Menunggu Pelayan.</p>';}
+function renderKasir(){
+  let stafList=db.stafs.filter(s=>s.p==='Kasir'||s.p==='Bos');
+  document.getElementById('pilihKasirArea').innerHTML=stafList.length?stafList.map(s=>`<button class="btn-ghost" style="margin:4px;background:${stafKasirDipilih===s.n?'#16a34a;color:#fff':''}" onclick="pilihStafKasir('${esc(s.n)}')">🧾 ${esc(s.n)} ${stafKasirDipilih===s.n?'✓':''}</button>`).join(''):'<span class="muted">Belum ada Kasir. Buat di BOS > Rakit.</span>';
+  document.getElementById('pilihBayarArea').innerHTML=['Tunai','QRIS','Transfer'].map(b=>`<button class="btn-ghost" style="margin:4px;background:${bayarDipilih===b?'#16a34a;color:#fff':''}" onclick="pilihBayar('${b}')">${b} ${bayarDipilih===b?'✓':''}</button>`).join('');
+  let aktif=db.orders.filter(o=>o.status!=='selesai'&&o.status!=='batal'); let perMeja={}; aktif.forEach(o=>{if(!perMeja[o.meja])perMeja[o.meja]=[]; perMeja[o.meja].push(o);});
+  document.getElementById('listKasir').innerHTML=Object.keys(perMeja).length?Object.entries(perMeja).map(([meja,list])=>{
+    let s=getKasirMeja(meja); let h=hitungMeja(list,s.diskon);
+    let kem=bayarDipilih==='Tunai'?Math.max(0,s.bayar-h.totalAkhir):0; let kurang=bayarDipilih==='Tunai'?Math.max(0,h.totalAkhir-s.bayar):0;
+    return `<div class="meja-kasir"><h3>🪑 ${esc(meja)} - ${list.length} item</h3>`+list.map(o=>{ let hd=hargaDiskon(o); return `<div class="item"><div><b>${esc(o.menu)} x${o.qty}</b><br><small>Pelayan: ${esc(o.pelayan||'-')} • ${esc(o.status)}${hd.disc>0?' • <b style="color:#dc2626">Diskon '+hd.disc+'%</b>':''}</small></div><div><b>Rp ${hd.total.toLocaleString('id-ID')}</b>${hd.disc>0?`<br><small><s>Rp ${(hd.hAsli*(o.qty||1)).toLocaleString('id-ID')}</s></small>`:''}<br><button class="btn-batal" style="padding:4px 8px;font-size:11px" onclick="batalOrder('${o.id}')">Batal</button></div></div>`; }).join('')+`<p><b>Subtotal: Rp ${h.subDiskon.toLocaleString('id-ID')}</b>${h.diskonMenu>0?` <span style="color:#dc2626">(Hemat Rp ${h.diskonMenu.toLocaleString('id-ID')} dari diskon menu)</span>`:''}</p><label>Diskon Tambahan (Rp) - misal voucher</label><input type="number" placeholder="0" value="${s.diskon||''}" oninput="setDiskonMeja('${escAttr(meja)}',this.value)"><p style="font-weight:800">TOTAL: Rp ${h.totalAkhir.toLocaleString('id-ID')}</p>`+(bayarDipilih==='Tunai'?`<label>Uang Bayar (Rp)</label><input type="number" placeholder="50000" value="${s.bayar||''}" oninput="setBayarMeja('${escAttr(meja)}',this.value)"><div class="row"><button class="btn-ghost" onclick="setBayarCepat('${escAttr(meja)}',${h.totalAkhir})">Pas</button><button class="btn-ghost" onclick="setBayarCepat('${escAttr(meja)}',50000)">50rb</button><button class="btn-ghost" onclick="setBayarCepat('${escAttr(meja)}',100000)">100rb</button></div><p style="font-weight:800;color:${kurang>0?'#dc2626':'#16a34a'}">${s.bayar>0?(kurang>0?'❌ Kurang Rp '+kurang.toLocaleString('id-ID'):'✅ Kembalian Rp '+kem.toLocaleString('id-ID')):'Isi uang bayar dulu'}</p>`:`<p class="muted">${bayarDipilih} - tidak perlu kembalian.</p>`)+`<div class="row"><button class="btn-green" onclick="selesaiMeja('${escAttr(meja)}')">✅ LUNAS</button><button class="btn-blue" onclick="lihatStruk('${escAttr(meja)}')">🧾 STRUK</button></div></div>`;}).join(''):'<p class="muted">Belum ada order. Menunggu Pelayan.</p>';
+}
 loadAll(renderKasir); startPush(renderKasir);
 </script></body></html>
