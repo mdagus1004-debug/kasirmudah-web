@@ -9,8 +9,8 @@
 *{box-sizing:border-box;font-family:system-ui,Arial} body{margin:0;background:#f3f4f6;color:#111}
 header{background:#16a34a;color:#fff;padding:14px 16px;position:sticky;top:0;z-index:10}
 header h1{margin:0;font-size:20px} header p{margin:2px 0 0;font-size:12px;opacity:.9}
-.nav-top{display:flex;gap:8px;margin-top:10px}
-.nav-top button{flex:1;background:rgba(255,255,255,.2);color:#fff;border:1px solid rgba(255,255,255,.4);padding:8px;border-radius:999px;font-weight:700}
+.nav-top{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.nav-top button{flex:1;background:rgba(255,255,255,.2);color:#fff;border:1px solid rgba(255,255,255,.4);padding:8px;border-radius:999px;font-weight:700;min-width:70px}
 .nav-top button.active{background:#fff;color:#111}
 .wrap{padding:14px;max-width:520px;margin:auto;padding-bottom:90px}
 .card{background:#fff;border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 2px 8px rgba(0,0,0,.06)}
@@ -114,20 +114,15 @@ button{border:0;border-radius:10px;padding:11px 14px;font-weight:700;cursor:poin
 </div>
 </div>
 <script>
-// ===== APPWRITE + PUSH REALTIME - TIDAK ADA LAGI setInterval =====
 const { Client, Databases, ID, Query } = Appwrite;
-const client = new Client()
-  .setEndpoint('https://syd.cloud.appwrite.io/v1')
-  .setProject('6b0eb6a000270b14b368');
+const client = new Client().setEndpoint('https://syd.cloud.appwrite.io/v1').setProject('6b0eb6a000270b14b368');
 const dbApp = new Databases(client);
 const DB_ID = 'kasirmudah_db';
-
 let KODE = localStorage.getItem('kode_warung') || 'WARUNG-8821';
 document.getElementById('kodeWarungInput').value = KODE;
 let db = {dapurs:[], menus:[], mejas:[], stafs:[], orders:[]};
 let keranjang = []; let mejaPilih = ''; let peranAktif = 'peran'; let bosTerbuka = false;
 let unsubscribe = null;
-
 function ambilPinBos(){ let s=localStorage.getItem('pin_bos_'+KODE); if(s) return s; let m=KODE.match(/(\d{4})$/); return m?m[1]:'8821'; }
 function gantiPin(){ let baru=document.getElementById('pinBaru').value.trim(); if(!/^\d{4}$/.test(baru)) return alert('PIN harus 4 angka Bos!'); localStorage.setItem('pin_bos_'+KODE,baru); document.getElementById('pinBaru').value=''; document.getElementById('pinInfo').innerText='PIN baru disimpan: '+baru; alert('PIN BOS baru: '+baru); }
 function bukaModalPin(){ let m=document.getElementById('modalPin'); m.style.display='flex'; setTimeout(()=>{let el=document.getElementById('inputPin'); if(el) el.focus();},100); }
@@ -136,15 +131,11 @@ function cekPin(){ let isi=document.getElementById('inputPin').value.trim(); if(
 function tutupPin(){ tutupModalPin(); kembali(); }
 function keluarBos(){ bosTerbuka=false; alert('BOS sudah dikunci lagi.'); kembali(); }
 function bukaLayarBosBeneran(){ setActive('bos'); document.getElementById('pilihPeran').classList.add('hidden'); document.getElementById('layarLain').classList.add('hidden'); document.getElementById('layarBos').classList.remove('hidden'); render(); hitungOmset(); window.scrollTo(0,0); }
-
 async function getAll(col){ try{ const r = await dbApp.listDocuments(DB_ID, col, [Query.equal('kedai', KODE), Query.limit(200)]); return r.documents; }catch(e){ console.log(e); return []; } }
 async function addDoc(col, data){ return await dbApp.createDocument(DB_ID, col, ID.unique(), {...data, kedai: KODE}); }
 async function delDoc(col, id){ return await dbApp.deleteDocument(DB_ID, col, id); }
 async function updDoc(col, id, data){ return await dbApp.updateDocument(DB_ID, col, id, data); }
-
 async function sambung(){ KODE=document.getElementById('kodeWarungInput').value.trim(); localStorage.setItem('kode_warung',KODE); await loadAll(); startPush(); }
-
-// ===== PUSH: Bos tekan, server dorong ke semua HP =====
 function startPush(){
   if(unsubscribe) unsubscribe();
   unsubscribe = client.subscribe(
@@ -154,25 +145,17 @@ function startPush(){
      `databases.${DB_ID}.collections.stafs.documents`,
      `databases.${DB_ID}.collections.orders.documents`],
     (res)=>{
-      // Hanya terima kalau kode warungnya sama
       const payload = res.payload;
       if(payload && payload.kedai && payload.kedai !== KODE) return;
-      // Ada perubahan di server, langsung reload tanpa nunggu
       loadAll();
-      // Kalau lagi di layar pelayan/kasir/dapur, refresh layar itu juga
       if(peranAktif!=='peran' && peranAktif!=='bos') pilih(peranAktif);
     }
   );
   document.getElementById('debugInfo').innerText = 'PUSH AKTIF: Bos tekan, langsung terkirim • Kode: '+KODE;
 }
-
 async function loadAll(){
   try{
-    let d = await getAll('dapurs');
-    let m = await getAll('menus');
-    let mj = await getAll('mejas');
-    let s = await getAll('stafs');
-    let o = await getAll('orders');
+    let d = await getAll('dapurs'); let m = await getAll('menus'); let mj = await getAll('mejas'); let s = await getAll('stafs'); let o = await getAll('orders');
     db.dapurs = d.map(x=>({id:x.$id, nama:x.nama}));
     db.menus = m.map(x=>({id:x.$id, n:x.nama, h:x.harga, d:x.dapur}));
     db.mejas = mj.map(x=>({id:x.$id, nama:x.nama}));
@@ -182,8 +165,6 @@ async function loadAll(){
     render(); if(peranAktif==='bos') hitungOmset();
   }catch(e){ document.getElementById('statusKonek').innerHTML='Status: <span class="dot off"></span> Gagal: '+e.message; }
 }
-// TIDAK ADA LAGI setInterval 3000! Sudah diganti PUSH.
-
 function hitungOmset(){
   if(!db.orders.length){ document.getElementById('omsetHariIni').innerText='Rp 0'; document.getElementById('orderHariIni').innerText='0 Order'; document.getElementById('menuLaku').innerText='Menu paling laku: -'; document.getElementById('omsetTotal').innerText='Total semua: Rp 0'; return; }
   let hariIni=new Date(); hariIni.setHours(0,0,0,0);
