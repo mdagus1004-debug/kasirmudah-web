@@ -1,0 +1,28 @@
+<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dapur - WarungKu V9.1</title><link rel="stylesheet" href="style.css">
+<script src="https://cdn.jsdelivr.net/npm/appwrite@16.0.2"></script></head>
+<body><header><h1>🍳 Dapur V9.1</h1><p><a href="index.html">← Semua Peran</a></p></header>
+<div class="wrap">
+<div class="card no-print" style="background:#fef9c3"><p class="muted" id="statusKonek">Menghubungkan...</p><p class="muted" id="lastUpdate">-</p></div>
+<div class="card"><h2>🍳 Pilih Dapurmu</h2><div id="listDapurBtn"></div><div id="orderDapur"></div></div>
+</div>
+<div class="bottom-nav"><a href="index.html">🏠 Peran</a><a href="bos.html">👑 BOS</a><a href="kasir.html">🧾 Kasir</a><a href="dapur.html" class="active">🍳 Dapur</a><a href="pelayan.html">🧑‍🍳 Pelayan</a></div>
+<script src="config.js"></script>
+<script>
+const CFG=window.WARUNG_CONFIG; const {Client,Databases,ID,Query}=Appwrite;
+const client=new Client().setEndpoint(CFG.APPWRITE_ENDPOINT).setProject(CFG.APPWRITE_PROJECT);
+const dbApp=new Databases(client); const DB_ID=CFG.DB_ID; const COL=CFG.COL;
+function colId(k){return COL[k]||k;} let KODE=localStorage.getItem('kode_warung')||CFG.KODE_DEFAULT;
+let db={dapurs:[],menus:[],mejas:[],stafs:[],orders:[]}; let unsubscribe=null; let dapurFilter='';
+function esc(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
+function toAngka(v){if(v===null||v===undefined||v==='')return 0; let n=parseInt(String(v).replace(/[^0-9-]/g,'')); return isNaN(n)?0:n;}
+async function getAll(c){let s=[],o=0; while(true){try{const r=await dbApp.listDocuments(DB_ID,colId(c),[Query.equal('kedai',KODE),Query.limit(100),Query.offset(o),Query.orderDesc('$createdAt')]); let docs=r.documents||[]; s=s.concat(docs); if(docs.length<100)break; o+=100; if(o>10000)break;}catch(e){break;}} return s;}
+async function updDoc(c,id,d){return await dbApp.updateDocument(DB_ID,colId(c),id,d);}
+async function loadAll(cb){try{let d=await getAll('dapurs'),m=await getAll('menus'),mj=await getAll('mejas'),s=await getAll('stafs'),o=await getAll('orders'); db.dapurs=d.map(x=>({id:x.$id,nama:x.nama})); db.menus=m.map(x=>({id:x.$id,n:x.nama,h:toAngka(x.harga),modal:toAngka(x.modal),d:x.dapur})); db.mejas=mj.map(x=>({id:x.$id,nama:x.nama})); db.stafs=s.map(x=>({id:x.$id,n:x.nama,p:x.peran})); db.orders=o.map(x=>({id:x.$id,meja:x.meja,menu:x.menu,qty:toAngka(x.qty)||1,status:x.status,created:x.$createdAt,harga:toAngka(x.harga),total:toAngka(x.total),pelayan:x.pelayan||'',kasir:x.kasir||'',bayar:x.bayar||''})); document.getElementById('statusKonek').innerHTML='Status: <span class="dot on"></span> Tersambung • '+KODE; document.getElementById('lastUpdate').innerText='Update: '+new Date().toLocaleTimeString('id-ID',{timeZone:'Asia/Jakarta'}); if(cb)cb();}catch(e){document.getElementById('statusKonek').innerHTML='Gagal: '+e.message;}}
+function startPush(cb){if(unsubscribe)unsubscribe(); unsubscribe=client.subscribe([`databases.${DB_ID}.collections.${COL.dapurs}.documents`,`databases.${DB_ID}.collections.${COL.menus}.documents`,`databases.${DB_ID}.collections.${COL.mejas}.documents`,`databases.${DB_ID}.collections.${COL.stafs}.documents`,`databases.${DB_ID}.collections.${COL.orders}.documents`],async(res)=>{if(res.payload&&res.payload.kedai&&res.payload.kedai!==KODE)return; await loadAll(cb);});}
+function renderDapur(){document.getElementById('listDapurBtn').innerHTML=db.dapurs.length?db.dapurs.map(d=>`<button class="btn-green" style="margin-top:8px" onclick="filterDapur('${d.id}')">🍳 ${esc(d.nama)}</button>`).join(''):'<p class="muted">Belum ada Dapur. Buat di BOS > Rakit.</p>'; if(dapurFilter)filterDapur(dapurFilter);}
+function filterDapur(id){let dapurObj=db.dapurs.find(d=>d.id===id)||db.dapurs.find(d=>d.nama===id); if(!dapurObj)return; dapurFilter=dapurObj.id; let menuDapur=db.menus.filter(m=>m.d===dapurObj.nama).map(m=>m.n); let orders=db.orders.filter(o=>menuDapur.includes(o.menu)&&o.status!=='selesai'&&o.status!=='batal'); document.getElementById('orderDapur').innerHTML=`<p class="muted" style="margin-top:10px">Dapur: <b>${esc(dapurObj.nama)}</b> • ${orders.length} order</p>`+(orders.length?orders.map(o=>`<div class="item"><div><b>${esc(o.meja)} - ${esc(o.menu)} x${o.qty}</b><br><small>${esc(o.status)} • Pelayan: ${esc(o.pelayan||'-')}</small></div><div class="aksi"><button class="btn-orange" onclick="selesaiDapur('${o.id}')">Masak Selesai</button><button class="btn-batal" onclick="batalDapur('${o.id}')">Batal</button></div></div>`).join(''):'<p class="muted">Belum ada order buat dapur ini.</p>');}
+async function selesaiDapur(id){await updDoc('orders',id,{status:'selesai'}); await loadAll(renderDapur);}
+async function batalDapur(id){if(!confirm('Batalkan?'))return; await updDoc('orders',id,{status:'batal'}); await loadAll(renderDapur);}
+loadAll(renderDapur); startPush(renderDapur);
+</script></body></html>
