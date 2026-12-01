@@ -9,6 +9,7 @@ window.WARUNG_CONFIG = {
     menus: '6b0eb96e001b653b9591',
     mejas: '6b0eba170013a89a10bc',
     stafs: '6b0eba480019619d83cb',
-    orders: '6b0eba8800128647bee8'
+    orders: '6b0eba8800128647bee8',
+    logs: '6b0f00a90020ec804e49'
   }
 };
