@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>WarungKu V4 - BOS STUDIO - CLOUDFLARE</title>
+<title>WarungKu V5 - BOS STUDIO - APPWRITE Rp 0</title>
 <style>
 *{box-sizing:border-box;font-family:system-ui,Arial} body{margin:0;background:#f3f4f6;color:#111}
 header{background:#16a34a;color:#fff;padding:14px 16px;position:sticky;top:0;z-index:10}
@@ -42,7 +42,7 @@ button{border:0;border-radius:10px;padding:11px 14px;font-weight:700;cursor:poin
 </style>
 </head>
 <body>
-<header><h1>🍗 WarungKu V4 - CLOUDFLARE</h1><p>BOS STUDIO - Cloudflare Worker + D1 Live Sync</p>
+<header><h1>🍗 WarungKu V5 - APPWRITE</h1><p>BOS STUDIO - Appwrite Cloud Gratis Rp 0 - Teks Saja</p>
 <div class="nav-top">
 <button onclick="kembali()" id="btnTopPeran">← Peran</button>
 <button onclick="pilih('bos')" id="btnTopBos">👑 BOS 🔒</button>
@@ -53,10 +53,12 @@ button{border:0;border-radius:10px;padding:11px 14px;font-weight:700;cursor:poin
 </header>
 <div class="wrap">
 <div class="card" style="background:#fef9c3">
-<h2>🔌 Sambung ke Server Warung</h2>
-<p class="muted">Sudah otomatis ke Cloudflare Bos.</p>
-<label>Alamat Cloudflare Worker</label>
-<input id="pbUrl" value="https://soft-star-45f1.mdagus1004.workers.dev">
+<h2>🔌 Sambung ke Appwrite Rp 0</h2>
+<p class="muted">Isi 1 kali saja, tersimpan di HP.</p>
+<label>Project ID Appwrite</label>
+<input id="projectIdInput" placeholder="contoh: 67...">
+<label>Database ID</label>
+<input id="dbIdInput" placeholder="contoh: warungku_db">
 <label>Kode Warung</label>
 <input id="kodeWarungInput" value="WARUNG-8821">
 <button class="btn-green" onclick="sambung()">🔌 SAMBUNG & SIMPAN</button>
@@ -114,15 +116,19 @@ button{border:0;border-radius:10px;padding:11px 14px;font-weight:700;cursor:poin
 </div>
 </div>
 <script>
-const PB_DEFAULT = 'https://soft-star-45f1.mdagus1004.workers.dev';
-let savedPB = localStorage.getItem('pb_url');
-if(!savedPB || savedPB.includes('pocketbase') || savedPB.includes('onrender') || savedPB.includes('192.168') || savedPB.includes('localhost') || savedPB.includes('127.0.0.1')){ localStorage.setItem('pb_url', PB_DEFAULT); savedPB = PB_DEFAULT; }
-let PB = savedPB;
+// ===== SETTING APPWRITE Rp 0 - GANTI 2 INI SAJA =====
+const APPWRITE_ENDPOINT = 'https://cloud.appwrite.io/v1';
+let PROJECT_ID = localStorage.getItem('appwrite_project') || '';
+let DATABASE_ID = localStorage.getItem('appwrite_db') || '';
 let KODE = localStorage.getItem('kode_warung') || 'WARUNG-8821';
-document.getElementById('pbUrl').value = PB;
+
+document.getElementById('projectIdInput').value = PROJECT_ID;
+document.getElementById('dbIdInput').value = DATABASE_ID;
 document.getElementById('kodeWarungInput').value = KODE;
+
 let db = {dapurs:[], menus:[], mejas:[], stafs:[], orders:[]};
 let keranjang = []; let mejaPilih = ''; let peranAktif = 'peran'; let bosTerbuka = false;
+
 function ambilPinBos(){ let s=localStorage.getItem('pin_bos_'+KODE); if(s) return s; let m=KODE.match(/(\d{4})$/); return m?m[1]:'8821'; }
 function gantiPin(){ let baru=document.getElementById('pinBaru').value.trim(); if(!/^\d{4}$/.test(baru)) return alert('PIN harus 4 angka Bos!'); localStorage.setItem('pin_bos_'+KODE,baru); document.getElementById('pinBaru').value=''; document.getElementById('pinInfo').innerText='PIN baru disimpan: '+baru; alert('PIN BOS baru: '+baru); }
 function bukaModalPin(){ let m=document.getElementById('modalPin'); m.style.display='flex'; setTimeout(()=>{let el=document.getElementById('inputPin'); if(el) el.focus();},100); }
@@ -131,27 +137,48 @@ function cekPin(){ let isi=document.getElementById('inputPin').value.trim(); if(
 function tutupPin(){ tutupModalPin(); kembali(); }
 function keluarBos(){ bosTerbuka=false; alert('BOS sudah dikunci lagi.'); kembali(); }
 function bukaLayarBosBeneran(){ setActive('bos'); document.getElementById('pilihPeran').classList.add('hidden'); document.getElementById('layarLain').classList.add('hidden'); document.getElementById('layarBos').classList.remove('hidden'); render(); hitungOmset(); window.scrollTo(0,0); }
-async function api(path, method='GET', body=null){ let opt={method, headers:{'Content-Type':'application/json'}}; if(body) opt.body=JSON.stringify(body); let res=await fetch(PB+path,opt); let txt=await res.text(); try{ return JSON.parse(txt); }catch(e){ return {error:txt, status:res.status}; } }
-async function sambung(){ PB=document.getElementById('pbUrl').value.trim().replace(/\/$/,''); KODE=document.getElementById('kodeWarungInput').value.trim(); localStorage.setItem('pb_url',PB); localStorage.setItem('kode_warung',KODE); await loadAll(); }
+
+// ===== API APPWRITE - PENGGANTI CLOUDFLARE =====
+async function api(collection, method='GET', body=null, docId=null){
+  let url = APPWRITE_ENDPOINT + '/databases/' + DATABASE_ID + '/collections/' + collection + '/documents';
+  if(docId) url += '/' + docId;
+  if(method==='GET') url += '?queries[]=' + encodeURIComponent('equal("warung", "' + KODE + '")') + '&queries[]=' + encodeURIComponent('limit(200)') + '&queries[]=' + encodeURIComponent('orderDesc("$createdAt")');
+  let opt={method, headers:{'Content-Type':'application/json','X-Appwrite-Project': PROJECT_ID}};
+  if(body) opt.body=JSON.stringify(body);
+  let res=await fetch(url, opt);
+  let txt=await res.text();
+  try{ return JSON.parse(txt); }catch(e){ return {message: txt}; }
+}
+async function sambung(){
+  PROJECT_ID=document.getElementById('projectIdInput').value.trim();
+  DATABASE_ID=document.getElementById('dbIdInput').value.trim();
+  KODE=document.getElementById('kodeWarungInput').value.trim();
+  localStorage.setItem('appwrite_project',PROJECT_ID);
+  localStorage.setItem('appwrite_db',DATABASE_ID);
+  localStorage.setItem('kode_warung',KODE);
+  await loadAll();
+}
 async function loadAll(){
+  if(!PROJECT_ID || !DATABASE_ID){ document.getElementById('statusKonek').innerHTML='Status: <span class="dot off"></span> Isi Project ID & Database ID dulu'; return; }
   try{
-    let d=await api('/api/collections/dapurs/records?perPage=200&filter='+encodeURIComponent(`warung="${KODE}"`));
-    let m=await api('/api/collections/menus/records?perPage=200&filter='+encodeURIComponent(`warung="${KODE}"`));
-    let mj=await api('/api/collections/mejas/records?perPage=200&filter='+encodeURIComponent(`warung="${KODE}"`));
-    let s=await api('/api/collections/stafs/records?perPage=200&filter='+encodeURIComponent(`warung="${KODE}"`));
-    let o=await api('/api/collections/orders/records?perPage=200&sort=-created&filter='+encodeURIComponent(`warung="${KODE}"`));
-    if(m && m.message){ document.getElementById('debugInfo').innerText='DEBUG: '+m.message+' | Worker belum siap - cek Worker + D1 Bos'; document.getElementById('statusKonek').innerHTML='Status: <span class="dot off"></span> Worker belum siap'; return; }
-    db.dapurs=(d.items||[]).map(x=>({id:x.id, nama:x.nama}));
-    db.menus=(m.items||[]).map(x=>({id:x.id, n:x.nama, h:x.harga, d:x.dapur}));
-    db.mejas=(mj.items||[]).map(x=>({id:x.id, nama:x.nama}));
-    db.stafs=(s.items||[]).map(x=>({id:x.id, n:x.nama, p:x.peran}));
-    db.orders=o.items||[];
-    document.getElementById('statusKonek').innerHTML='Status: <span class="dot on"></span> Tersambung • '+KODE+' • Menu: '+db.menus.length;
-    document.getElementById('debugInfo').innerText='Cloudflare: '+PB;
+    let d=await api('dapurs');
+    let m=await api('menus');
+    let mj=await api('mejas');
+    let s=await api('stafs');
+    let o=await api('orders');
+    if(m && m.message){ document.getElementById('debugInfo').innerText='DEBUG: '+m.message+' | Cek Project ID, Database ID, dan Permissions Collection harus Any / Anyone'; document.getElementById('statusKonek').innerHTML='Status: <span class="dot off"></span> Appwrite belum siap'; return; }
+    db.dapurs=(d.documents||[]).map(x=>({id:x.$id, nama:x.nama}));
+    db.menus=(m.documents||[]).map(x=>({id:x.$id, n:x.nama, h:x.harga, d:x.dapur}));
+    db.mejas=(mj.documents||[]).map(x=>({id:x.$id, nama:x.nama}));
+    db.stafs=(s.documents||[]).map(x=>({id:x.$id, n:x.nama, p:x.peran}));
+    db.orders=(o.documents||[]).map(x=>({id:x.$id, meja:x.meja, menu:x.menu, qty:x.qty, status:x.status, created:x.$createdAt, warung:x.warung}));
+    document.getElementById('statusKonek').innerHTML='Status: <span class="dot on"></span> Tersambung Appwrite • '+KODE+' • Menu: '+db.menus.length;
+    document.getElementById('debugInfo').innerText='Appwrite: '+APPWRITE_ENDPOINT+' | Project: '+PROJECT_ID;
     render(); if(peranAktif==='bos') hitungOmset();
   }catch(e){ document.getElementById('statusKonek').innerHTML='Status: <span class="dot off"></span> Gagal sambung: '+e.message; }
 }
-setInterval(()=>{ if(PB) loadAll(); }, 3000);
+setInterval(()=>{ if(PROJECT_ID && DATABASE_ID) loadAll(); }, 3000);
+
 function hitungOmset(){
   if(!db.orders.length){ document.getElementById('omsetHariIni').innerText='Rp 0'; document.getElementById('orderHariIni').innerText='0 Order'; document.getElementById('menuLaku').innerText='Menu paling laku: -'; document.getElementById('omsetTotal').innerText='Total semua: Rp 0'; return; }
   let hariIni=new Date(); hariIni.setHours(0,0,0,0);
@@ -166,30 +193,30 @@ function hitungOmset(){
 }
 async function loadTemplate(t){
   if(!confirm('Timpa data lama dengan template?')) return;
-  for(let x of db.dapurs) await api('/api/collections/dapurs/records/'+x.id,'DELETE');
-  for(let x of db.menus) await api('/api/collections/menus/records/'+x.id,'DELETE');
-  for(let x of db.mejas) await api('/api/collections/mejas/records/'+x.id,'DELETE');
-  for(let x of db.stafs) await api('/api/collections/stafs/records/'+x.id,'DELETE');
+  for(let x of db.dapurs) await api('dapurs','DELETE',null,x.id);
+  for(let x of db.menus) await api('menus','DELETE',null,x.id);
+  for(let x of db.mejas) await api('mejas','DELETE',null,x.id);
+  for(let x of db.stafs) await api('stafs','DELETE',null,x.id);
   let data=t==='kopi'?{dapurs:['Bar Kopi','Dapur Snack'], menus:[{n:'Kopi Hitam',h:8000,d:'Bar Kopi'},{n:'Es Kopi Susu',h:15000,d:'Bar Kopi'},{n:'Roti Bakar',h:10000,d:'Dapur Snack'}], mejas:['Meja 1','Meja 2','Meja 3','Take Away'], stafs:[{n:'Bos',p:'Bos'},{n:'Budi',p:'Pelayan'}]}:{dapurs:['Dapur Gorengan','Dapur Minuman'], menus:[{n:'Ayam Geprek',h:18000,d:'Dapur Gorengan'},{n:'Nasi Goreng',h:15000,d:'Dapur Gorengan'},{n:'Es Teh',h:5000,d:'Dapur Minuman'}], mejas:['Meja 1','Meja 2','Meja 3','Meja 4','Meja 5','Take Away'], stafs:[{n:'Bos',p:'Bos'},{n:'Budi',p:'Pelayan'},{n:'Ani',p:'Pelayan'},{n:'Kasir',p:'Kasir'}]};
   if(t==='kosong') data={dapurs:[],menus:[],mejas:[],stafs:[]};
-  for(let v of data.dapurs){ let r=await api('/api/collections/dapurs/records','POST',{nama:v, warung:KODE}); if(r.message) alert('Gagal simpan dapur: '+r.message); }
-  for(let m of data.menus) await api('/api/collections/menus/records','POST',{nama:m.n, harga:m.h, dapur:m.d, warung:KODE});
-  for(let v of data.mejas) await api('/api/collections/mejas/records','POST',{nama:v, warung:KODE});
-  for(let s of data.stafs) await api('/api/collections/stafs/records','POST',{nama:s.n, peran:s.p, warung:KODE});
+  for(let v of data.dapurs){ let r=await api('dapurs','POST',{documentId:'unique()', data:{nama:v, warung:KODE}}); if(r.message) alert('Gagal simpan dapur: '+r.message); }
+  for(let m of data.menus) await api('menus','POST',{documentId:'unique()', data:{nama:m.n, harga:m.h, dapur:m.d, warung:KODE}});
+  for(let v of data.mejas) await api('mejas','POST',{documentId:'unique()', data:{nama:v, warung:KODE}});
+  for(let s of data.stafs) await api('stafs','POST',{documentId:'unique()', data:{nama:s.n, peran:s.p, warung:KODE}});
   await loadAll(); alert('Template terkirim ke semua HP!');
 }
 async function tambah(k){
-  if(k==='dapurs'){let v=document.getElementById('inDapur').value.trim(); if(!v) return; let r=await api('/api/collections/dapurs/records','POST',{nama:v, warung:KODE}); if(r.message) alert('Gagal: '+r.message+' - Cek Worker + D1 Bos'); document.getElementById('inDapur').value='';}
-  if(k==='mejas'){let v=document.getElementById('inMeja').value.trim(); if(!v) return; await api('/api/collections/mejas/records','POST',{nama:v, warung:KODE}); document.getElementById('inMeja').value='';}
-  if(k==='stafs'){let v=document.getElementById('inStaf').value.trim(); let p=document.getElementById('inStafPeran').value; if(!v) return; await api('/api/collections/stafs/records','POST',{nama:v, peran:p, warung:KODE}); document.getElementById('inStaf').value='';}
-  if(k==='menus'){let n=document.getElementById('inMenuNama').value.trim(); let h=parseInt(document.getElementById('inMenuHarga').value); let d=document.getElementById('inMenuDapur').value; if(!n||!h) return alert('Isi nama & harga'); await api('/api/collections/menus/records','POST',{nama:n, harga:h, dapur:d, warung:KODE}); document.getElementById('inMenuNama').value=''; document.getElementById('inMenuHarga').value='';}
+  if(k==='dapurs'){let v=document.getElementById('inDapur').value.trim(); if(!v) return; let r=await api('dapurs','POST',{documentId:'unique()', data:{nama:v, warung:KODE}}); if(r.message) alert('Gagal: '+r.message+' - Cek Permissions di Appwrite Bos'); document.getElementById('inDapur').value='';}
+  if(k==='mejas'){let v=document.getElementById('inMeja').value.trim(); if(!v) return; await api('mejas','POST',{documentId:'unique()', data:{nama:v, warung:KODE}}); document.getElementById('inMeja').value='';}
+  if(k==='stafs'){let v=document.getElementById('inStaf').value.trim(); let p=document.getElementById('inStafPeran').value; if(!v) return; await api('stafs','POST',{documentId:'unique()', data:{nama:v, peran:p, warung:KODE}}); document.getElementById('inStaf').value='';}
+  if(k==='menus'){let n=document.getElementById('inMenuNama').value.trim(); let h=parseInt(document.getElementById('inMenuHarga').value); let d=document.getElementById('inMenuDapur').value; if(!n||!h) return alert('Isi nama & harga'); await api('menus','POST',{documentId:'unique()', data:{nama:n, harga:h, dapur:d, warung:KODE}}); document.getElementById('inMenuNama').value=''; document.getElementById('inMenuHarga').value='';}
   await loadAll();
 }
-async function hapus(k,id){ if(!confirm('Hapus?')) return; await api('/api/collections/'+k+'/records/'+id,'DELETE'); await loadAll(); }
-async function editDapur(id){ let lama=db.dapurs.find(x=>x.id===id); if(!lama) return; let baru=prompt('Ganti nama dapur:',lama.nama); if(!baru||baru.trim()===lama.nama) return; await api('/api/collections/dapurs/records/'+id,'PATCH',{nama:baru.trim()}); await loadAll(); }
-async function editMeja(id){ let lama=db.mejas.find(x=>x.id===id); if(!lama) return; let baru=prompt('Ganti nama meja:',lama.nama); if(!baru||baru.trim()===lama.nama) return; await api('/api/collections/mejas/records/'+id,'PATCH',{nama:baru.trim()}); await loadAll(); }
-async function editStaf(id){ let lama=db.stafs.find(x=>x.id===id); if(!lama) return; let baru=prompt('Ganti nama staf:',lama.n); if(!baru||baru.trim()===lama.n) return; let peranBaru=prompt('Ganti peran (Bos/Kasir/Dapur/Pelayan):',lama.p); if(!peranBaru) peranBaru=lama.p; await api('/api/collections/stafs/records/'+id,'PATCH',{nama:baru.trim(), peran:peranBaru.trim()}); await loadAll(); }
-async function editMenu(id){ let lama=db.menus.find(x=>x.id===id); if(!lama) return; let namaBaru=prompt('Ganti nama menu:',lama.n); if(!namaBaru) return; let hargaBaru=prompt('Ganti harga (angka saja):',lama.h); if(!hargaBaru) return; let dapurBaru=prompt('Ganti dapur:',lama.d); if(!dapurBaru) dapurBaru=lama.d; let h=parseInt(hargaBaru); if(!h) return alert('Harga harus angka!'); await api('/api/collections/menus/records/'+id,'PATCH',{nama:namaBaru.trim(), harga:h, dapur:dapurBaru.trim()}); await loadAll(); alert('Menu sudah diubah!'); }
+async function hapus(k,id){ if(!confirm('Hapus?')) return; await api(k,'DELETE',null,id); await loadAll(); }
+async function editDapur(id){ let lama=db.dapurs.find(x=>x.id===id); if(!lama) return; let baru=prompt('Ganti nama dapur:',lama.nama); if(!baru||baru.trim()===lama.nama) return; await api('dapurs','PATCH',{data:{nama:baru.trim()}},id); await loadAll(); }
+async function editMeja(id){ let lama=db.mejas.find(x=>x.id===id); if(!lama) return; let baru=prompt('Ganti nama meja:',lama.nama); if(!baru||baru.trim()===lama.nama) return; await api('mejas','PATCH',{data:{nama:baru.trim()}},id); await loadAll(); }
+async function editStaf(id){ let lama=db.stafs.find(x=>x.id===id); if(!lama) return; let baru=prompt('Ganti nama staf:',lama.n); if(!baru||baru.trim()===lama.n) return; let peranBaru=prompt('Ganti peran (Bos/Kasir/Dapur/Pelayan):',lama.p); if(!peranBaru) peranBaru=lama.p; await api('stafs','PATCH',{data:{nama:baru.trim(), peran:peranBaru.trim()}},id); await loadAll(); }
+async function editMenu(id){ let lama=db.menus.find(x=>x.id===id); if(!lama) return; let namaBaru=prompt('Ganti nama menu:',lama.n); if(!namaBaru) return; let hargaBaru=prompt('Ganti harga (angka saja):',lama.h); if(!hargaBaru) return; let dapurBaru=prompt('Ganti dapur:',lama.d); if(!dapurBaru) dapurBaru=lama.d; let h=parseInt(hargaBaru); if(!h) return alert('Harga harus angka!'); await api('menus','PATCH',{data:{nama:namaBaru.trim(), harga:h, dapur:dapurBaru.trim()}},id); await loadAll(); alert('Menu sudah diubah!'); }
 function render(){
   document.getElementById('countDapur').innerText=db.dapurs.length+' Dapur';
   document.getElementById('countMenu').innerText=db.menus.length+' Menu';
@@ -221,8 +248,8 @@ function pilih(peran){
 function pilihMeja(m){ mejaPilih=m; alert('Meja dipilih: '+m); pilih('pelayan'); }
 function tambahKeranjang(n){ keranjang.push(n); renderKeranjang(); }
 function renderKeranjang(){ let el=document.getElementById('isiKeranjang'); if(el) el.innerHTML=keranjang.length?keranjang.map(x=>`<div>${x}</div>`).join(''):'Keranjang kosong'; }
-async function kirimOrder(){ if(!mejaPilih) return alert('Pilih meja dulu!'); if(!keranjang.length) return alert('Keranjang kosong!'); for(let item of keranjang){ await api('/api/collections/orders/records','POST',{meja:mejaPilih, menu:item, qty:1, status:'baru', warung:KODE}); } keranjang=[]; alert('Order terkirim ke Dapur & Kasir!'); pilih('pelayan'); }
-async function selesaiOrder(id){ await api('/api/collections/orders/records/'+id,'PATCH',{status:'selesai'}); await loadAll(); pilih('kasir'); }
+async function kirimOrder(){ if(!mejaPilih) return alert('Pilih meja dulu!'); if(!keranjang.length) return alert('Keranjang kosong!'); for(let item of keranjang){ await api('orders','POST',{documentId:'unique()', data:{meja:mejaPilih, menu:item, qty:1, status:'baru', warung:KODE}}); } keranjang=[]; alert('Order terkirim ke Dapur & Kasir!'); pilih('pelayan'); }
+async function selesaiOrder(id){ await api('orders','PATCH',{data:{status:'selesai'}},id); await loadAll(); pilih('kasir'); }
 function filterDapur(namaDapur){ let menuDapur=db.menus.filter(m=>m.d===namaDapur).map(m=>m.n); let orders=db.orders.filter(o=>menuDapur.includes(o.menu) && o.status!=='selesai'); document.getElementById('orderDapur').innerHTML=orders.length?orders.map(o=>`<div class="item"><b>${o.meja} - ${o.menu}</b><button class="btn-orange" onclick="selesaiOrder('${o.id}')">Masak Selesai</button></div>`).join(''):'<p class="muted">Belum ada order buat dapur ini.</p>'; }
 function kembali(){ setActive('peran'); document.getElementById('layarBos').classList.add('hidden'); document.getElementById('layarLain').classList.add('hidden'); document.getElementById('pilihPeran').classList.remove('hidden'); document.getElementById('keranjangArea').innerHTML=''; window.scrollTo(0,0); }
 loadAll();
