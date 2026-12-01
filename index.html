@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>WarungKu V5.3 - BOS STUDIO - PUSH REALTIME</title>
+<title>WarungKu V5.4 - BOS STUDIO - PUSH REALTIME</title>
 <script src="https://cdn.jsdelivr.net/npm/appwrite@16.0.2"></script>
 <style>
 *{box-sizing:border-box;font-family:system-ui,Arial} body{margin:0;background:#f3f4f6;color:#111}
@@ -44,7 +44,7 @@ button{border:0;border-radius:10px;padding:11px 14px;font-weight:700;cursor:poin
 </style>
 </head>
 <body>
-<header><h1>🍗 WarungKu V5.3 - PUSH</h1><p>BOS STUDIO - Appwrite Realtime • Bos Tekan Langsung Terkirim <span class="live">● LIVE PUSH</span></p>
+<header><h1>🍗 WarungKu V5.4 - PUSH</h1><p>BOS STUDIO - Appwrite Realtime • Bos Tekan Langsung Terkirim <span class="live">● LIVE PUSH</span></p>
 <div class="nav-top">
 <button onclick="kembali()" id="btnTopPeran">← Peran</button>
 <button onclick="pilih('bos')" id="btnTopBos">👑 BOS 🔒</button>
@@ -114,9 +114,9 @@ button{border:0;border-radius:10px;padding:11px 14px;font-weight:700;cursor:poin
 </div>
 </div>
 <script>
-const { Client, TablesDB, ID, Query } = Appwrite;
+const { Client, Databases, ID, Query } = Appwrite;
 const client = new Client().setEndpoint('https://sgp.cloud.appwrite.io/v1').setProject('6b0eb6a000270b14b368');
-const dbApp = new TablesDB(client);
+const dbApp = new Databases(client);
 const DB_ID = '6b0eb769002eaf3037c2';
 const COL = {
   dapurs: '6b0eb7cf002bd1fdbf55',
@@ -141,19 +141,19 @@ function cekPin(){ let isi=document.getElementById('inputPin').value.trim(); if(
 function tutupPin(){ tutupModalPin(); kembali(); }
 function keluarBos(){ bosTerbuka=false; alert('BOS sudah dikunci lagi.'); kembali(); }
 function bukaLayarBosBeneran(){ setActive('bos'); document.getElementById('pilihPeran').classList.add('hidden'); document.getElementById('layarLain').classList.add('hidden'); document.getElementById('layarBos').classList.remove('hidden'); render(); hitungOmset(); window.scrollTo(0,0); }
-async function getAll(col){ try{ const r = await dbApp.listRows(DB_ID, colId(col), [Query.equal('kedai', KODE), Query.limit(200)]); return r.rows || r.documents || []; }catch(e){ console.log(e); return []; } }
-async function addDoc(col, data){ return await dbApp.createRow(DB_ID, colId(col), ID.unique(), {...data, kedai: KODE}); }
-async function delDoc(col, id){ return await dbApp.deleteRow(DB_ID, colId(col), id); }
-async function updDoc(col, id, data){ return await dbApp.updateRow(DB_ID, colId(col), id, data); }
+async function getAll(col){ try{ const r = await dbApp.listDocuments(DB_ID, colId(col), [Query.equal('kedai', KODE), Query.limit(200)]); return r.documents || r.rows || []; }catch(e){ console.log(e); return []; } }
+async function addDoc(col, data){ return await dbApp.createDocument(DB_ID, colId(col), ID.unique(), {...data, kedai: KODE}); }
+async function delDoc(col, id){ return await dbApp.deleteDocument(DB_ID, colId(col), id); }
+async function updDoc(col, id, data){ return await dbApp.updateDocument(DB_ID, colId(col), id, data); }
 async function sambung(){ KODE=document.getElementById('kodeWarungInput').value.trim(); localStorage.setItem('kode_warung',KODE); bosTerbuka=false; dapurFilterAktif=''; mejaPilih=''; keranjang=[]; await loadAll(); startPush(); }
 function startPush(){
   if(unsubscribe) unsubscribe();
   unsubscribe = client.subscribe(
-    [`tablesdb.${DB_ID}.tables.${COL.dapurs}.rows`,
-     `tablesdb.${DB_ID}.tables.${COL.menus}.rows`,
-     `tablesdb.${DB_ID}.tables.${COL.mejas}.rows`,
-     `tablesdb.${DB_ID}.tables.${COL.stafs}.rows`,
-     `tablesdb.${DB_ID}.tables.${COL.orders}.rows`],
+    [`databases.${DB_ID}.collections.${COL.dapurs}.documents`,
+     `databases.${DB_ID}.collections.${COL.menus}.documents`,
+     `databases.${DB_ID}.collections.${COL.mejas}.documents`,
+     `databases.${DB_ID}.collections.${COL.stafs}.documents`,
+     `databases.${DB_ID}.collections.${COL.orders}.documents`],
     async (res)=>{
       const payload = res.payload;
       if(payload && payload.kedai && payload.kedai !== KODE) return;
@@ -163,7 +163,7 @@ function startPush(){
       if(peranAktif==='bos') hitungOmset();
     }
   );
-  document.getElementById('debugInfo').innerText = 'PUSH AKTIF V5.3: TablesDB • Kode: '+KODE;
+  document.getElementById('debugInfo').innerText = 'PUSH AKTIF V5.4: Databases • Kode: '+KODE;
 }
 async function loadAll(){
   try{
