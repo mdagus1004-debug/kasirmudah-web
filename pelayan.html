@@ -3,7 +3,7 @@
 <script src="https://cdn.jsdelivr.net/npm/appwrite@16.0.2"></script></head>
 <body><header><h1>🧑‍🍳 Pelayan V9.1</h1><p><a href="index.html">← Semua Peran</a></p></header>
 <div class="wrap">
-<div class="card no-print" style="background:#fef9c3"><p class="muted" id="statusKonek">Menghubungkan...</p><p class="muted" id="lastUpdate">-</p></div>
+<div class="card no-print" style="background:#fef9c3"><p class="muted" id="statusKonek">Menghubungkan...</p><p class="muted" id="lastUpdate">-</p><p class="muted" id="lockInfo" style="display:none;font-weight:700;color:#16a34a"></p></div>
 <div class="card"><h2>🧑‍🍳 Pelayan Bertugas</h2><div id="pilihPelayanArea"></div></div>
 <div class="card"><h2>🪑 Meja</h2><div id="listMejaBtn"></div><p class="muted">Meja dipilih: <b id="mejaDipilih">Belum pilih</b></p></div>
 <div class="card"><h2>🍽️ Menu</h2><div id="listMenuPelayan"></div></div>
@@ -15,7 +15,13 @@
 const CFG=window.WARUNG_CONFIG; const {Client,Databases,ID,Query}=Appwrite;
 const client=new Client().setEndpoint(CFG.APPWRITE_ENDPOINT).setProject(CFG.APPWRITE_PROJECT);
 const dbApp=new Databases(client); const DB_ID=CFG.DB_ID; const COL=CFG.COL;
-function colId(k){return COL[k]||k;} let KODE=localStorage.getItem('kode_warung')||CFG.KODE_DEFAULT;
+function colId(k){return COL[k]||k;}
+// === QR LOCK ===
+const _p=new URLSearchParams(location.search);
+const QR_LOCK=_p.get('lock')==='1';
+if(_p.get('kode')){localStorage.setItem('kode_warung',_p.get('kode'));}
+let KODE=localStorage.getItem('kode_warung')||CFG.KODE_DEFAULT;
+if(QR_LOCK){setTimeout(()=>{let li=document.getElementById('lockInfo'); if(li){li.style.display='block'; li.innerText='🔒 Terkunci lewat QR • PELAYAN • '+KODE;}},100);}
 let db={dapurs:[],menus:[],mejas:[],stafs:[],orders:[]}; let unsubscribe=null;
 let stafPelayanDipilih=localStorage.getItem('staf_pelayan_'+KODE)||''; let mejaPilih=''; let keranjang=[];
 function esc(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
