@@ -1,4 +1,4 @@
-// license.js v2 - SATU FILE UNTUK SEMUA WARUNG - 2026-12-02
+// license.js v3 - FIX query format
 window.LICENSE_CONFIG = {
   ENDPOINT: 'https://sgp.cloud.appwrite.io/v1',
   PROJECT: '6b0eb6a000270b14b368',
@@ -6,7 +6,6 @@ window.LICENSE_CONFIG = {
   COL_LICENSE: '6b0f0fee0023562e1174'
 };
 
-// Ambil kode: 1. dari link ?kode= dulu, 2. baru dari simpanan HP
 window.getKodeWarung = function(){
   try{
     var params = new URLSearchParams(window.location.search);
@@ -20,7 +19,6 @@ window.getKodeWarung = function(){
   return (localStorage.getItem('km_kode_warung') || '').trim().toUpperCase();
 };
 
-// Tanya ke Appwrite, ada atau tidak warung ini
 window.cekLisensi = async function(){
   var kode = window.getKodeWarung();
   if(!kode){
@@ -30,16 +28,20 @@ window.cekLisensi = async function(){
     localStorage.setItem('km_kode_warung', kode);
   }
   var cfg = window.LICENSE_CONFIG;
-  var q = encodeURIComponent('equal("kode_warung", "' + kode + '")');
+  // FIX: Appwrite nak array ["..."] bukan "..." saja
+  var q = encodeURIComponent('equal("kode_warung", ["' + kode + '"])');
   var url = cfg.ENDPOINT + '/tablesdb/' + cfg.DB_ID + '/tables/' + cfg.COL_LICENSE + '/rows?queries[]=' + q;
   var res = await fetch(url, { headers: { 'X-Appwrite-Project': cfg.PROJECT } });
   var data = await res.json();
+  if(!res.ok){
+    console.log('Lisensi error:', data);
+    return null;
+  }
   var rows = data.rows || data.documents || [];
   if(!rows || rows.length === 0) return null;
   return rows[0];
 };
 
-// Untuk bos.html panggil - supaya bos.html tidak perlu fikir lagi
 window.cekLisensiBos = async function(){
   var lic = await window.cekLisensi();
   return lic;
