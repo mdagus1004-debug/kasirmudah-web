@@ -1,7 +1,7 @@
 window.WARUNG_CONFIG = {
   APPWRITE_ENDPOINT: 'https://sgp.cloud.appwrite.io/v1',
   APPWRITE_PROJECT: '6b0eb6a000270b14b368',
-  DB_ID: '6b0eb769002eaf3037c2',
+  DB_ID: '6b0eb784003d89035381',
   COL: {
     dapurs: '6b0eb7cf002bd1fdbf55',
     menus: '6b0eb96e001b653b9591',
