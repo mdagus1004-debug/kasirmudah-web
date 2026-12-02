@@ -1,6 +1,6 @@
 <!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>WarungKu V9.1</title><link rel="stylesheet" href="style.css"></head>
-<body><header><h1>🍗 WarungKu V9.1</h1><p>Pilih HP ini HP siapa?</p></header>
+<title>WarungKu V9.4</title><link rel="stylesheet" href="style.css"></head>
+<body><header><h1>🍗 WarungKu V9.4</h1><p>Pilih HP ini HP siapa?</p></header>
 <div class="wrap"><div class="card"><h2>HP Ini HP Siapa?</h2>
 <div class="grid">
 <a class="menu-btn" href="bos.html">👑 <b>BOS 🔒</b><br><small>Dashboard + Rakit</small></a>
@@ -13,6 +13,15 @@
 </div></div>
 <script src="config.js"></script>
 <script>
-document.getElementById('kodeInput').value = localStorage.getItem('kode_warung') || window.WARUNG_CONFIG.KODE_DEFAULT;
-function simpanKode(){ let v=document.getElementById('kodeInput').value.trim(); localStorage.setItem('kode_warung',v); document.getElementById('kodeInfo').innerText='Disimpan: '+v+' - Semua peran pakai kode ini.'; }
+var inputEl = document.getElementById('kodeInput');
+var kodeSimpan = localStorage.getItem('km_kode_warung') || localStorage.getItem('kode_warung') || 'WARUNG-8821';
+inputEl.value = kodeSimpan;
+document.getElementById('kodeInfo').innerText = 'Kode aktif: ' + kodeSimpan;
+function simpanKode(){
+  let v = document.getElementById('kodeInput').value.trim().toUpperCase();
+  if(!v) return alert('Isi kode warung dulu!');
+  localStorage.setItem('km_kode_warung', v);
+  localStorage.setItem('kode_warung', v);
+  document.getElementById('kodeInfo').innerText = 'Disimpan: ' + v + ' - Semua peran pakai kode ini.';
+}
 </script></body></html>
