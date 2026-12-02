@@ -8,6 +8,7 @@ window.WARUNG_CONFIG = {
     mejas: '6b0eba170013a89a10bc',
     stafs: '6b0eba480019619d83cb',
     orders: '6b0eba8800128647bee8',
-    logs: '6b0f00a90020ec804e49'
+    logs: '6b0f00a90020ec804e49',
+    licenses: '6b0f0fee0023562e1174'
   }
 };
