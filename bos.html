@@ -79,15 +79,15 @@ let LISENSI=null;
 async function cekLisensiBos(){
   LISENSI = await window.cekLisensi();
   if(!LISENSI){
-    document.body.innerHTML = `<div style="padding:20px;font-family:sans-serif"><h2>⛔ Lisensi Tidak Aktif</h2><p>Kode warung tidak ditemukan.<br>Hubungi developer.</p><button id="btnGantiKode" style="padding:12px;border-radius:10px">Ganti Kode Warung</button></div>`;
+    document.body.innerHTML = '<h2>Lisensi Tidak Aktif</h2><p>Hubungi developer.</p><button id="btnGantiKode">Ganti Kode</button>';
     document.getElementById('btnGantiKode').onclick = function(){ localStorage.removeItem('km_kode_warung'); localStorage.removeItem('kode_warung'); location.reload(); };
     throw new Error('Lisensi tidak aktif');
   }
   if(LISENSI.sampai_tanggal){
     let today = new Date().toISOString().slice(0,10);
     if(LISENSI.sampai_tanggal < today){
-      document.body.innerHTML = `<div style="padding:20px;font-family:sans-serif"><h2>⛔ Lisensi Kedaluwarsa</h2><p>Sampai: `+LISENSI.sampai_tanggal+`<br>Hubungi developer untuk perpanjang.</p></div>`;
-      throw new Error('Kedaluarsa');
+      document.body.innerHTML = '<h2>Lisensi Kedaluarsa</h2><p>Sampai: ' + LISENSI.sampai_tanggal + '</p>';
+     throw new Error('Kedaluarsa');
     }
   }
   JATAH = { maxDapur: Number(LISENSI.maxdapur||1), maxPelayan: Number(LISENSI.maxpelayan||2), maxKasir: Number(LISENSI.maxkasir||1), maxStafDapur: Number(LISENSI.maxstafdapur||2), maxMeja: Number(LISENSI.maxmeja||10), maxMenu: Number(LISENSI.maxmenu||50) };
