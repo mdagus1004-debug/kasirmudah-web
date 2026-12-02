@@ -64,9 +64,9 @@
 <script src="config.js"></script>
 <script src="license.js"></script>
 <script>
-const CFG=window.WARUNG_CONFIG; const {Client,Databases,ID,Query}=Appwrite;
+const CFG=window.WARUNG_CONFIG; const {Client,TablesDB,ID,Query}=Appwrite;
 const client=new Client().setEndpoint(CFG.APPWRITE_ENDPOINT).setProject(CFG.APPWRITE_PROJECT);
-const dbApp=new Databases(client); const DB_ID=CFG.DB_ID; const COL=CFG.COL;
+const dbApp=new TablesDB(client); const DB_ID=CFG.DB_ID; const COL=CFG.COL;
 function colId(k){return COL[k]||k;}
 let params = new URLSearchParams(location.search);
 let KODE = params.get('kode') || localStorage.getItem('km_kode_warung') || localStorage.getItem('kode_warung') || '';
@@ -81,6 +81,10 @@ async function cekLisensiBos(){
   if(!LISENSI){
     document.body.innerHTML = '<h2>Lisensi Tidak Aktif</h2><p>Hubungi developer.</p><button id="btnGantiKode">Ganti Kode</button>';
     document.getElementById('btnGantiKode').onclick = function(){ localStorage.removeItem('km_kode_warung'); localStorage.removeItem('kode_warung'); location.reload(); };
+    throw new Error('Lisensi tidak aktif');
+  }
+  if(LISENSI.aktif === false || LISENSI.aktif === 'false' || LISENSI.aktif === 0){
+    document.body.innerHTML = '<h2>Lisensi Tidak Aktif</h2><p>Kode ' + LISENSI.kode_warung + ' sudah dimatikan.</p>';
     throw new Error('Lisensi tidak aktif');
   }
   if(LISENSI.sampai_tanggal){
@@ -99,15 +103,15 @@ function esc(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').
 function toAngka(v){if(v===null||v===undefined||v==='')return 0; let n=parseInt(String(v).replace(/[^0-9-]/g,'')); return isNaN(n)?0:n;}
 function tanggalJakarta(d){try{return new Date(d).toLocaleDateString('en-CA',{timeZone:'Asia/Jakarta'});}catch(e){return new Date(d).toISOString().slice(0,10);}}
 function tanggalJakartaHariIni(o){let d=new Date(); d.setDate(d.getDate()+(o||0)); return d.toLocaleDateString('en-CA',{timeZone:'Asia/Jakarta'});}
-async function getAll(c){let s=[],o=0; while(true){try{const r=await dbApp.listDocuments(DB_ID,colId(c),[Query.equal('kedai',KODE),Query.limit(100),Query.offset(o),Query.orderDesc('$createdAt')]); let docs=r.documents||[]; s=s.concat(docs); if(docs.length<100)break; o+=100; if(o>10000)break;}catch(e){break;}} return s;}
-async function addDoc(c,d){return await dbApp.createDocument(DB_ID,colId(c),ID.unique(),{...d,kedai:KODE});}
-async function delDoc(c,id){return await dbApp.deleteDocument(DB_ID,colId(c),id);}
-async function updDoc(c,id,d){return await dbApp.updateDocument(DB_ID,colId(c),id,d);}
-async function tulisLog(aksi,detail,dari,ke){ try{ await dbApp.createDocument(DB_ID,colId('logs'),ID.unique(),{kedai:KODE,aksi:aksi,detail:detail,oleh:'BOS',dari:String(dari||''),ke:String(ke||'')}); }catch(e){ console.log('Log gagal',e.message); } }
-async function loadLogs(){ let el=document.getElementById('listLog'); if(!el)return; el.innerHTML='Memuat...'; try{ let r=await dbApp.listDocuments(DB_ID,colId('logs'),[Query.equal('kedai',KODE),Query.limit(100),Query.orderDesc('$createdAt')]); let d=r.documents||[]; if(!d.length){ el.innerHTML='<p class="muted">Belum ada log.</p>'; return; } el.innerHTML=d.map(x=>`<div class="item"><div><b>${esc(x.aksi)}</b><br><small>${esc(x.detail)}</small><br><small>${new Date(x.$createdAt).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'})} • ${esc(x.oleh)}</small></div></div>`).join(''); }catch(e){ el.innerHTML='Gagal load log: '+e.message+' - Cek Security tabel logs sudah Any Read?'; } }
+async function getAll(c){let s=[],o=0; while(true){try{const r=await dbApp.listRows(DB_ID,colId(c),[Query.equal('kedai',KODE),Query.limit(100),Query.offset(o),Query.orderDesc('$createdAt')]); let docs=r.rows||r.documents||[]; s=s.concat(docs); if(docs.length<100)break; o+=100; if(o>10000)break;}catch(e){break;}} return s;}
+async function addDoc(c,d){return await dbApp.createRow(DB_ID,colId(c),ID.unique(),{...d,kedai:KODE});}
+async function delDoc(c,id){return await dbApp.deleteRow(DB_ID,colId(c),id);}
+async function updDoc(c,id,d){return await dbApp.updateRow(DB_ID,colId(c),id,d);}
+async function tulisLog(aksi,detail,dari,ke){ try{ await dbApp.createRow(DB_ID,colId('logs'),ID.unique(),{kedai:KODE,aksi:aksi,detail:detail,oleh:'BOS',dari:String(dari||''),ke:String(ke||'')}); }catch(e){ console.log('Log gagal',e.message); } }
+async function loadLogs(){ let el=document.getElementById('listLog'); if(!el)return; el.innerHTML='Memuat...'; try{ let r=await dbApp.listRows(DB_ID,colId('logs'),[Query.equal('kedai',KODE),Query.limit(100),Query.orderDesc('$createdAt')]); let d=r.rows||r.documents||[]; if(!d.length){ el.innerHTML='<p class="muted">Belum ada log.</p>'; return; } el.innerHTML=d.map(x=>`<div class="item"><div><b>${esc(x.aksi)}</b><br><small>${esc(x.detail)}</small><br><small>${new Date(x.$createdAt).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'})} • ${esc(x.oleh)}</small></div></div>`).join(''); }catch(e){ el.innerHTML='Gagal load log: '+e.message+' - Cek Security tabel logs sudah Any Read?'; } }
 function toggleDapurStaf(){let p=document.getElementById('inStafPeran').value; let isDapur=p==='Dapur'; document.getElementById('rowDapurStaf').style.display=isDapur?'flex':'none'; document.getElementById('rowPinStaf').style.display=isDapur?'none':'flex'; if(isDapur){document.getElementById('inStafDapur').innerHTML=db.dapurs.length?db.dapurs.map(d=>`<option>${esc(d.nama)}</option>`).join(''):'<option value="">Buat Dapur Dulu</option>';}}
 async function loadAll(cb){try{let d=await getAll('dapurs'),m=await getAll('menus'),mj=await getAll('mejas'),s=await getAll('stafs'),o=await getAll('orders'); db.dapurs=d.map(x=>({id:x.$id,nama:x.nama})); db.menus=m.map(x=>({id:x.$id,n:x.nama,h:toAngka(x.harga),modal:toAngka(x.modal),d:x.dapur,stok:toAngka(x.stok)||999,diskon:toAngka(x.diskon)||0})); db.mejas=mj.map(x=>({id:x.$id,nama:x.nama})); db.stafs=s.map(x=>({id:x.$id,n:x.nama,p:x.peran,pin:x.pin||'',dapur:x.dapur||''})); db.orders=o.map(x=>({id:x.$id,meja:x.meja,menu:x.menu,qty:toAngka(x.qty)||1,status:x.status,created:x.$createdAt,harga:toAngka(x.harga),total:toAngka(x.total),pelayan:x.pelayan||'',kasir:x.kasir||'',bayar:x.bayar||''})); document.getElementById('statusKonek').innerHTML='Status: <span class="dot on"></span> Tersambung • '+KODE+' • Order: '+db.orders.length; document.getElementById('lastUpdate').innerText='Update: '+new Date().toLocaleTimeString('id-ID',{timeZone:'Asia/Jakarta'}); if(cb)cb();}catch(e){document.getElementById('statusKonek').innerHTML='Gagal: '+e.message;}}
-function startPush(cb){if(unsubscribe)unsubscribe(); unsubscribe=client.subscribe([`databases.${DB_ID}.collections.${COL.dapurs}.documents`,`databases.${DB_ID}.collections.${COL.menus}.documents`,`databases.${DB_ID}.collections.${COL.mejas}.documents`,`databases.${DB_ID}.collections.${COL.stafs}.documents`,`databases.${DB_ID}.collections.${COL.orders}.documents`],async(res)=>{if(res.payload&&res.payload.kedai&&res.payload.kedai!==KODE)return; await loadAll(cb);});}
+function startPush(cb){if(unsubscribe)unsubscribe(); unsubscribe=client.subscribe([`tablesdb.${DB_ID}.tables.${COL.dapurs}.rows`,`tablesdb.${DB_ID}.tables.${COL.menus}.rows`,`tablesdb.${DB_ID}.tables.${COL.mejas}.rows`,`tablesdb.${DB_ID}.tables.${COL.stafs}.rows`,`tablesdb.${DB_ID}.tables.${COL.orders}.rows`],async(res)=>{if(res.payload&&res.payload.kedai&&res.payload.kedai!==KODE)return; await loadAll(cb);});}
 function ambilPin(){let s=localStorage.getItem('pin_bos_'+KODE); if(s)return s; let m=KODE.match(/(\d{4})$/); return m?m[1]:'8821';}
 function cekPin(){if(document.getElementById('inputPin').value.trim()===ambilPin()){document.getElementById('pinGate').classList.add('hidden'); document.getElementById('bosContent').classList.remove('hidden'); hitungOmset();}else document.getElementById('pinError').innerText='PIN salah!';}
 function gantiPin(){let b=document.getElementById('pinBaru').value.trim(); if(!/^\d{4}$/.test(b))return alert('PIN 4 angka!'); localStorage.setItem('pin_bos_'+KODE,b); document.getElementById('pinInfo').innerText='PIN baru: '+b;}
