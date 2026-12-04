@@ -1,0 +1,21 @@
+name: Tes Otomatis
+on: [push]
+jobs:
+  tes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Cek syntax semua file JS
+        run: |
+          for f in *.js; do echo "Cek $f"; node --check "$f"; done
+          echo "Semua file JS lolos cek syntax"
+      - name: Cek tidak ada fungsi ganda
+        run: |
+          echo "Cari perbaikiSyntax ganda..."
+          JUMLAH=$(grep -r "function perbaikiSyntax" --include="*.js" . | wc -l)
+          echo "Ditemukan $JUMLAH perbaikiSyntax"
+          if [ "$JUMLAH" -gt 1 ]; then echo "GAGAL: perbaikiSyntax ada lebih dari 1, tabrakan lagi!"; exit 1; fi
+          echo "Aman, tidak ada tabrakan"
