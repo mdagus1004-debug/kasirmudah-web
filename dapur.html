@@ -10,28 +10,48 @@
 <script src="config.js"></script>
 <script src="license.js"></script>
 <script>
-const CFG=window.WARUNG_CONFIG; const {Client,TablesDB,ID,Query}=Appwrite;
-const client=new Client().setEndpoint(CFG.APPWRITE_ENDPOINT).setProject(CFG.APPWRITE_PROJECT);
-const dbApp=new TablesDB(client); const DB_ID=CFG.DB_ID; const COL=CFG.COL;
-function colId(k){return COL[k]||k;}
-const _p=new URLSearchParams(location.search);
-const QR_LOCK=_p.get('lock')==='1';
-const QR_DAPUR=_p.get('dapur')||'';
-if(_p.get('kode')){localStorage.setItem('km_kode_warung',_p.get('kode')); localStorage.setItem('kode_warung',_p.get('kode'));}
-let KODE=localStorage.getItem('km_kode_warung')||localStorage.getItem('kode_warung')||'';
-if(KODE) localStorage.setItem('km_kode_warung', KODE);
-let db={dapurs:[],menus:[],mejas:[],stafs:[],orders:[]}; let unsubscribe=null; let dapurFilter='';
-let LISENSI=null;
+const CFG = window.WARUNG_CONFIG;
+const { Client, TablesDB, ID, Query } = Appwrite;
+const client = new Client().setEndpoint(CFG.APPWRITE_ENDPOINT).setProject(CFG.APPWRITE_PROJECT);
+const dbApp = new TablesDB(client);
+const DB_ID = CFG.DB_ID;
+const COL = CFG.COL;
+function colId(k){ return COL[k] || k; }
+
+const _p = new URLSearchParams(location.search);
+const QR_LOCK = _p.get('lock') === '1';
+const QR_DAPUR = _p.get('dapur') || '';
+if(_p.get('kode')){
+  let kUrl = _p.get('kode').trim().toUpperCase().replace(/["\\]/g, '');
+  if(kUrl){
+    localStorage.setItem('km_kode_warung', kUrl);
+    localStorage.setItem('kode_warung', kUrl);
+  }
+}
+let KODE = (localStorage.getItem('km_kode_warung') || localStorage.getItem('kode_warung') || '').trim().toUpperCase().replace(/["\\]/g, '');
+if(KODE){
+  localStorage.setItem('km_kode_warung', KODE);
+  localStorage.setItem('kode_warung', KODE);
+}
+
+let db = { dapurs: [], menus: [], mejas: [], stafs: [], orders: [] };
+let unsubscribe = null;
+let dapurFilter = '';
+let LISENSI = null;
+let _loading = false;
+let _pendingCb = null;
+let _loadedOnce = false;
+
 async function cekLisensiDapur(){
   LISENSI = await window.cekLisensi();
-  if(!LISENSI || !LISENSI.aktif){
+  if(!LISENSI || !window.isLisensiAktif(LISENSI)){
     document.body.innerHTML = '<div style="padding:20px;font-family:sans-serif"><h2>⛔ Lisensi Tidak Aktif</h2><p>Kode warung tidak ditemukan / tidak aktif.<br>Hubungi developer.</p><button onclick="localStorage.removeItem(\'km_kode_warung\');localStorage.removeItem(\'kode_warung\');location.reload()" style="padding:12px;border-radius:10px">Ganti Kode Warung</button></div>';
     throw new Error('Lisensi tidak aktif');
   }
   if(LISENSI.sampai_tanggal){
-    let today = new Date().toISOString().slice(0,10);
+    let today = window.tanggalLisensiHariIni();
     if(LISENSI.sampai_tanggal < today){
-      document.body.innerHTML = '<div style="padding:20px;font-family:sans-serif"><h2>⛔ Lisensi Kedaluwarsa</h2><p>Sampai: '+LISENSI.sampai_tanggal+'<br>Hubungi developer.</p></div>';
+      document.body.innerHTML = '<div style="padding:20px;font-family:sans-serif"><h2>⛔ Lisensi Kedaluwarsa</h2><p>Sampai: ' + esc(LISENSI.sampai_tanggal) + '<br>Hubungi developer.</p></div>';
       throw new Error('Kedaluarsa');
     }
   }
@@ -39,31 +59,185 @@ async function cekLisensiDapur(){
   localStorage.setItem('km_kode_warung', KODE);
   localStorage.setItem('kode_warung', KODE);
 }
-function esc(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
-function toAngka(v){if(v===null||v===undefined||v==='')return 0; let n=parseInt(String(v).replace(/[^0-9-]/g,'')); return isNaN(n)?0:n;}
-async function getAll(c){let s=[],o=0; while(true){try{const r=await dbApp.listRows(DB_ID,colId(c),[Query.equal('kedai',KODE),Query.limit(100),Query.offset(o),Query.orderDesc('$createdAt')]); let docs=r.rows||r.documents||[]; s=s.concat(docs); if(docs.length<100)break; o+=100; if(o>10000)break;}catch(e){break;}} return s;}
-async function updDoc(c,id,d){return await dbApp.updateRow(DB_ID,colId(c),id,d);}
-async function loadAll(cb){try{let d=await getAll('dapurs'),m=await getAll('menus'),mj=await getAll('mejas'),s=await getAll('stafs'),o=await getAll('orders'); db.dapurs=d.map(x=>({id:x.$id,nama:x.nama})); db.menus=m.map(x=>({id:x.$id,n:x.nama,h:toAngka(x.harga),modal:toAngka(x.modal),d:x.dapur})); db.mejas=mj.map(x=>({id:x.$id,nama:x.nama})); db.stafs=s.map(x=>({id:x.$id,n:x.nama,p:x.peran})); db.orders=o.map(x=>({id:x.$id,meja:x.meja,menu:x.menu,qty:toAngka(x.qty)||1,status:x.status,created:x.$createdAt,harga:toAngka(x.harga),total:toAngka(x.total),pelayan:x.pelayan||'',kasir:x.kasir||'',bayar:x.bayar||''})); document.getElementById('statusKonek').innerHTML='Status: <span class="dot on"></span> Tersambung • '+KODE; document.getElementById('lastUpdate').innerText='Update: '+new Date().toLocaleTimeString('id-ID',{timeZone:'Asia/Jakarta'}); if(cb)cb();}catch(e){document.getElementById('statusKonek').innerHTML='Gagal: '+e.message;}}
-function startPush(cb){if(unsubscribe)unsubscribe(); unsubscribe=client.subscribe([`tablesdb.${DB_ID}.tables.${COL.dapurs}.rows`,`tablesdb.${DB_ID}.tables.${COL.menus}.rows`,`tablesdb.${DB_ID}.tables.${COL.mejas}.rows`,`tablesdb.${DB_ID}.tables.${COL.stafs}.rows`,`tablesdb.${DB_ID}.tables.${COL.orders}.rows`],async(res)=>{if(res.payload&&res.payload.kedai&&res.payload.kedai!==KODE)return; await loadAll(cb);});}
-function renderDapur(){
-  if(QR_LOCK && QR_DAPUR){
-    document.getElementById('judulDapur').innerText='🍳 '+QR_DAPUR;
-    document.getElementById('listDapurBtn').innerHTML='';
-    let li=document.getElementById('lockInfo'); li.style.display='block'; li.innerText='🔒 Terkunci lewat QR • '+QR_DAPUR+' • '+KODE;
-    let found=db.dapurs.find(d=>d.nama===QR_DAPUR);
-    if(found){ filterDapur(found.id); } else { document.getElementById('orderDapur').innerHTML='<p class="muted">Menunggu data dapur...</p>'; }
+
+function esc(s){
+  return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+function toAngka(v){
+  if(v === null || v === undefined || v === '') return 0;
+  let n = parseInt(String(v).replace(/[^0-9-]/g, ''), 10);
+  return isNaN(n) ? 0 : n;
+}
+
+async function getAll(c){
+  let s = [], o = 0;
+  while(true){
+    try{
+      const r = await dbApp.listRows(DB_ID, colId(c), [
+        Query.equal('kedai', KODE),
+        Query.limit(100),
+        Query.offset(o),
+        Query.orderDesc('$createdAt')
+      ]);
+      let docs = r.rows || r.documents || [];
+      s = s.concat(docs);
+      if(docs.length < 100) break;
+      o += 100;
+      if(o > 10000) break;
+    }catch(e){
+      break;
+    }
+  }
+  return s;
+}
+
+async function updDoc(c, id, d){ return await dbApp.updateRow(DB_ID, colId(c), id, d); }
+
+async function tulisLogDapur(aksi, detail, dari, ke){
+  try{
+    await dbApp.createRow(DB_ID, colId('logs'), ID.unique(), {
+      kedai: KODE,
+      aksi: aksi,
+      detail: detail,
+      oleh: 'DAPUR',
+      dari: String(dari || ''),
+      ke: String(ke || '')
+    });
+  }catch(e){}
+}
+
+async function loadAll(cb){
+  if(_loading){
+    _pendingCb = cb || _pendingCb;
     return;
   }
-  document.getElementById('judulDapur').innerText='🍳 Pilih Dapurmu';
-  document.getElementById('listDapurBtn').innerHTML=db.dapurs.length?db.dapurs.map(d=>`<button class="btn-green" style="margin-top:8px" onclick="filterDapur('${d.id}')">🍳 ${esc(d.nama)}</button>`).join(''):'<p class="muted">Belum ada Dapur. Buat di BOS > Rakit.</p>'; if(dapurFilter)filterDapur(dapurFilter);
+  _loading = true;
+  try{
+    let d = await getAll('dapurs'),
+        m = await getAll('menus'),
+        mj = await getAll('mejas'),
+        s = await getAll('stafs'),
+        o = await getAll('orders');
+    db.dapurs = d.map(x => ({ id: x.$id, nama: x.nama }));
+    db.menus = m.map(x => ({ id: x.$id, n: x.nama, h: toAngka(x.harga), modal: toAngka(x.modal), d: x.dapur }));
+    db.mejas = mj.map(x => ({ id: x.$id, nama: x.nama }));
+    db.stafs = s.map(x => ({ id: x.$id, n: x.nama, p: x.peran }));
+    db.orders = o.map(x => ({
+      id: x.$id,
+      meja: x.meja,
+      menu: x.menu,
+      qty: Math.max(1, toAngka(x.qty) || 1),
+      status: x.status,
+      created: x.$createdAt,
+      harga: toAngka(x.harga),
+      total: toAngka(x.total),
+      pelayan: x.pelayan || '',
+      kasir: x.kasir || '',
+      bayar: x.bayar || ''
+    }));
+    _loadedOnce = true;
+    document.getElementById('statusKonek').innerHTML = 'Status: <span class="dot on"></span> Tersambung • ' + esc(KODE);
+    document.getElementById('lastUpdate').innerText = 'Update: ' + new Date().toLocaleTimeString('id-ID', { timeZone: 'Asia/Jakarta' });
+    if(cb) cb();
+  }catch(e){
+    document.getElementById('statusKonek').innerHTML = 'Gagal: ' + esc(e.message);
+  }finally{
+    _loading = false;
+    if(_pendingCb){
+      let next = _pendingCb;
+      _pendingCb = null;
+      await loadAll(next);
+    }
+  }
 }
+
+function startPush(cb){
+  if(unsubscribe) unsubscribe();
+  unsubscribe = client.subscribe([
+    `tablesdb.${DB_ID}.tables.${COL.dapurs}.rows`,
+    `tablesdb.${DB_ID}.tables.${COL.menus}.rows`,
+    `tablesdb.${DB_ID}.tables.${COL.mejas}.rows`,
+    `tablesdb.${DB_ID}.tables.${COL.stafs}.rows`,
+    `tablesdb.${DB_ID}.tables.${COL.orders}.rows`
+  ], async (res) => {
+    if(res.payload && res.payload.kedai && res.payload.kedai !== KODE) return;
+    await loadAll(cb);
+  });
+}
+
+function renderDapur(){
+  if(QR_LOCK && QR_DAPUR){
+    document.getElementById('judulDapur').innerText = '🍳 ' + QR_DAPUR;
+    document.getElementById('listDapurBtn').innerHTML = '';
+    let li = document.getElementById('lockInfo');
+    li.style.display = 'block';
+    li.innerText = '🔒 Terkunci lewat QR • ' + QR_DAPUR + ' • ' + KODE;
+    let found = db.dapurs.find(d => d.nama === QR_DAPUR);
+    if(found){
+      filterDapur(found.id);
+    }else if(_loadedOnce){
+      document.getElementById('orderDapur').innerHTML = '<p class="muted">Dapur "' + esc(QR_DAPUR) + '" tidak ditemukan. Minta BOS cek nama dapur atau cetak ulang QR.</p>';
+    }else{
+      document.getElementById('orderDapur').innerHTML = '<p class="muted">Menunggu data dapur...</p>';
+    }
+    return;
+  }
+  document.getElementById('judulDapur').innerText = '🍳 Pilih Dapurmu';
+  document.getElementById('listDapurBtn').innerHTML = db.dapurs.length
+    ? db.dapurs.map(d => `<button class="btn-green" style="margin-top:8px" onclick="filterDapur('${d.id}')">🍳 ${esc(d.nama)}</button>`).join('')
+    : '<p class="muted">Belum ada Dapur. Buat di BOS > Rakit.</p>';
+  if(dapurFilter){
+    if(db.dapurs.some(d => d.id === dapurFilter || d.nama === dapurFilter)){
+      filterDapur(dapurFilter);
+    }else{
+      dapurFilter = '';
+      document.getElementById('orderDapur').innerHTML = '';
+    }
+  }
+}
+
 function filterDapur(id){
   if(QR_LOCK && QR_DAPUR){
-    let lockObj=db.dapurs.find(d=>d.nama===QR_DAPUR);
-    if(lockObj) id=lockObj.id; else return;
+    let lockObj = db.dapurs.find(d => d.nama === QR_DAPUR);
+    if(lockObj) id = lockObj.id;
+    else return;
   }
-  let dapurObj=db.dapurs.find(d=>d.id===id)||db.dapurs.find(d=>d.nama===id); if(!dapurObj)return; dapurFilter=dapurObj.id; let menuDapur=db.menus.filter(m=>m.d===dapurObj.nama).map(m=>m.n); let orders=db.orders.filter(o=>menuDapur.includes(o.menu)&&o.status!=='selesai'&&o.status!=='batal'); document.getElementById('orderDapur').innerHTML=`<p class="muted" style="margin-top:10px">Dapur: <b>${esc(dapurObj.nama)}</b> • ${orders.length} order</p>`+(orders.length?orders.map(o=>`<div class="item"><div><b>${esc(o.meja)} - ${esc(o.menu)} x${o.qty}</b><br><small>${esc(o.status)} • Pelayan: ${esc(o.pelayan||'-')}</small></div><div class="aksi"><button class="btn-orange" onclick="selesaiDapur('${o.id}')">Masak Selesai</button><button class="btn-batal" onclick="batalDapur('${o.id}')">Batal</button></div></div>`).join(''):'<p class="muted">Belum ada order buat dapur ini.</p>');}
-async function selesaiDapur(id){await updDoc('orders',id,{status:'selesai'}); await loadAll(renderDapur);}
-async function batalDapur(id){if(!confirm('Batalkan?'))return; await updDoc('orders',id,{status:'batal'}); await loadAll(renderDapur);}
-cekLisensiDapur().then(()=>{ loadAll(renderDapur); startPush(renderDapur); }).catch(e=>{ console.log('Lisensi gagal:', e.message); });
+  let dapurObj = db.dapurs.find(d => d.id === id) || db.dapurs.find(d => d.nama === id);
+  if(!dapurObj){
+    dapurFilter = '';
+    document.getElementById('orderDapur').innerHTML = '';
+    return;
+  }
+  dapurFilter = dapurObj.id;
+  let menuDapur = db.menus.filter(m => m.d === dapurObj.nama).map(m => m.n);
+  let orders = db.orders.filter(o => menuDapur.includes(o.menu) && o.status !== 'siap' && o.status !== 'selesai' && o.status !== 'batal');
+  document.getElementById('orderDapur').innerHTML = `<p class="muted" style="margin-top:10px">Dapur: <b>${esc(dapurObj.nama)}</b> • ${orders.length} order</p>` + (orders.length
+    ? orders.map(o => `<div class="item"><div><b>${esc(o.meja)} - ${esc(o.menu)} x${o.qty}</b><br><small>${esc(o.status)} • Pelayan: ${esc(o.pelayan || '-')}</small></div><div class="aksi"><button class="btn-orange" onclick="selesaiDapur('${o.id}')">Masak Selesai</button><button class="btn-batal" onclick="batalDapur('${o.id}')">Batal</button></div></div>`).join('')
+    : '<p class="muted">Belum ada order buat dapur ini.</p>');
+}
+
+async function selesaiDapur(id){
+  let o = db.orders.find(x => x.id === id);
+  if(!o || o.status === 'siap' || o.status === 'selesai' || o.status === 'batal') return;
+  await updDoc('orders', id, { status: 'siap' });
+  await loadAll(renderDapur);
+}
+
+async function batalDapur(id){
+  let o = db.orders.find(x => x.id === id);
+  if(!o || o.status === 'selesai' || o.status === 'batal') return;
+  if(!confirm('Batalkan ' + o.meja + ' - ' + o.menu + '?')) return;
+  await updDoc('orders', id, { status: 'batal' });
+  await tulisLogDapur('BATAL_DAPUR', o.meja + ' - ' + o.menu + ' x' + o.qty, o.status, 'batal');
+  await loadAll(renderDapur);
+}
+
+cekLisensiDapur().then(() => {
+  loadAll(renderDapur);
+  startPush(renderDapur);
+}).catch(e => {
+  console.log('Lisensi gagal:', e.message);
+  let sk = document.getElementById('statusKonek');
+  if(sk) sk.innerHTML = '❌ Gagal cek lisensi: ' + esc(e.message) + ' <button class="btn-ghost" onclick="location.reload()">Coba Lagi</button>';
+});
 </script></body></html>
