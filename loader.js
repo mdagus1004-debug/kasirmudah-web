@@ -1,11 +1,6 @@
-// loader.js v3 - 1 FILE SAJA yang pegang versi SDK
-// Semua file lain (bos.html, kasir.html, dapur.html, pelayan.html, index.htm)
-// cuma panggil loader.js ini saja, jangan taruh link SDK lagi di sana.
-// Kalau Appwrite keluar versi baru, ubah cuma 1 baris di bawah ini saja.
+// loader.js v4 - 1 FILE SAJA yang pegang SDK + KUNCI LISENSI
 (function(){
-  // === 1 TEMPAT SAJA - UBAH DI SINI SAJA ===
   var SDK_URL = 'https://sdk.appwrite.io/web/30.0.0/sdk.min.js';
-  // ===========================================
 
   function loadScript(src){
     return new Promise(function(resolve, reject){
@@ -19,18 +14,25 @@
 
   async function start(){
     try{
-      // 1. Appwrite - versi dari SDK_URL di atas saja
+      // 1. Appwrite SDK
       await loadScript(SDK_URL);
-      console.log('Appwrite loaded:', typeof Appwrite, 'TablesDB:', typeof Appwrite.TablesDB);
       if(!window.Appwrite || !Appwrite.TablesDB){
-        throw new Error('TablesDB tidak ketemu di Appwrite. Cek koneksi / CDN. Versi: ' + SDK_URL);
+        throw new Error('TablesDB tidak ketemu. Cek CDN. Versi: ' + SDK_URL);
       }
 
-      // 2. Config + License
+      // 2. Config + License - 1 jalur
       await loadScript('config.js?v=9.8');
       await loadScript('license.js?v=9.8');
 
-      // 3. Page bos.js / kasir.js dll
+      // 3. KUNCI LISENSI - WAJIB, SEBELUM BUKA HALAMAN APAPUN
+      // Kalau index.html, jangan kunci, karena di situlah tempat masukkan kode
+      var isIndex = window.location.pathname.includes('index.html') || window.location.pathname === '/' || window.location.pathname.endsWith('/');
+      if(!isIndex){
+        var lic = await window.wajibLisensi();
+        if(!lic) return; // sudah ditendang ke index.html oleh wajibLisensi
+      }
+
+      // 4. Page bos.js / kasir.js dll - baru boleh jalan kalau lolos lisensi
       var page = null;
       var scripts = document.getElementsByTagName('script');
       for(var i = scripts.length - 1; i >= 0; i--){
