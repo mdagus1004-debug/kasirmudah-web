@@ -7,8 +7,14 @@ const COL = CFG.COL;
 
 function colId(k){ return COL[k] || k; }
 
-let params = new URLSearchParams(location.search);
-let KODE = (params.get('kode') || localStorage.getItem('km_kode_warung') || localStorage.getItem('kode_warung') || '').trim().toUpperCase().replace(/["\\]/g, '');
+let KODE = '';
+if (window.getKodeWarung) {
+  KODE = window.getKodeWarung();
+} else {
+  let params = new URLSearchParams(location.search);
+  KODE = (params.get('kode') || localStorage.getItem('km_kode_warung') || localStorage.getItem('kode_warung') || '').trim().toUpperCase().replace(/["\\]/g, '');
+  if (KODE && KODE.indexOf('KM-') !== 0 && KODE !== 'BOS-MASTER-1') KODE = '';
+}
 if(KODE){
   localStorage.setItem('km_kode_warung', KODE);
   localStorage.setItem('kode_warung', KODE);
@@ -24,23 +30,16 @@ let _loading = false;
 let _pendingCb = null;
 
 async function cekLisensiBos(){
-  LISENSI = await window.cekLisensi();
+  LISENSI = await window.cekLisensi(KODE);
   if(!LISENSI){
-    document.body.innerHTML = '<div style="padding:20px;font-family:sans-serif"><h2>Lisensi Tidak Aktif</h2><p>Kode warung tidak ditemukan. Hubungi developer.</p><button id="btnGantiKode" style="padding:12px;border-radius:10px">Ganti Kode</button></div>';
+    document.body.innerHTML = '<div style="padding:20px;font-family:sans-serif"><h2>Lisensi Tidak Aktif</h2><p>Kode warung tidak ditemukan: ' + KODE + '. Daftar pakai Gmail dulu.</p><button id="btnGantiKode" style="padding:12px;border-radius:10px">Ke Daftar</button></div>';
     document.getElementById('btnGantiKode').onclick = function(){
-      localStorage.removeItem('km_kode_warung');
-      localStorage.removeItem('kode_warung');
-      location.reload();
+      location.href = 'daftar.html';
     };
     throw new Error('Lisensi tidak aktif');
   }
   if(!window.isLisensiAktif(LISENSI)){
-    document.body.innerHTML = '<div style="padding:20px;font-family:sans-serif"><h2>Lisensi Tidak Aktif</h2><p>Kode ' + esc(LISENSI.kode_warung) + ' sudah dimatikan.</p><button id="btnGantiKode" style="padding:12px;border-radius:10px">Ganti Kode</button></div>';
-    document.getElementById('btnGantiKode').onclick = function(){
-      localStorage.removeItem('km_kode_warung');
-      localStorage.removeItem('kode_warung');
-      location.reload();
-    };
+    document.body.innerHTML = '<div style="padding:20px;font-family:sans-serif"><h2>Lisensi Tidak Aktif</h2><p>Kode ' + esc(LISENSI.kode_warung) + ' sudah dimatikan.</p></div>';
     throw new Error('Lisensi tidak aktif');
   }
   if(LISENSI.sampai_tanggal){
