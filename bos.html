@@ -1,8 +1,10 @@
 <!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>BOS - WarungKu V9.8</title><link rel="stylesheet" href="style.css?v=9.8">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#16a34a">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 </head>
-<body><header><h1>👑 BOS V9.8</h1><p><a href="index.html">← Semua Peran</a> • <span class="live">● LIVE</span> • <span class="muted">V9.8 - Render Ready</span></p></header>
+<body><header><h1>👑 BOS V9.8</h1><p><a href="index.html">← Semua Peran</a> • <span class="live">● LIVE</span> • <span class="muted">V9.8</span></p></header>
 <div class="wrap">
 <div class="card no-print card-status"><p class="muted" id="statusKonek">Menghubungkan...</p><p class="muted" id="lastUpdate">-</p><button class="btn-ghost" style="width:100%" onclick="loadAll(hitungOmset)">🔄 REFRESH</button></div>
 <div id="pinGate" class="card"><h2>👑 Masuk BOS</h2><input id="inputPin" placeholder="PIN 4 angka" maxlength="4" inputmode="numeric" type="password" onkeydown="if(event.key==='Enter')cekPin()"><button class="btn-green" onclick="cekPin()">🔓 BUKA BOS</button><p class="muted text-danger" id="pinError"></p><p class="muted">PIN awal: 8821</p></div>
@@ -47,7 +49,7 @@
 </div>
 <div id="bosPengaturan" class="hidden">
 <div class="card card-status"><h2>🔐 Ganti PIN BOS</h2><div class="row"><input id="pinBaru2" placeholder="PIN Baru 4 angka" maxlength="4" inputmode="numeric"><button class="btn-orange" onclick="gantiPin2()">Ganti PIN</button></div><p class="muted" id="pinInfo2"></p></div>
-<div class="card"><h2>🖨️ Cetak QR - Tempel di Tiap Peran</h2><p class="muted">BOS cetak dari sini. Staf scan, langsung masuk ke perannya, tidak ketik kode. QR Meja tidak dibuat.</p><div class="row no-print"><button class="btn-blue" onclick="printSemuaQR()">🖨️ PRINT SEMUA QR</button><button class="btn-ghost" onclick="renderQR()">🔄 REFRESH QR</button></div><div id="qrList" class="qr-grid" style="margin-top:12px"></div><p class="muted">Link di dalam QR: kode warung + peran + nama dapur. Kalau ganti nama dapur di Rakit, QR otomatis berubah, cetak ulang.</p></div>
+<div class="card"><h2>🖨️ Cetak QR - Tempel di Tiap Peran</h2><p class="muted">BOS cetak dari sini. Staf scan, langsung masuk ke perannya, tidak ketik kode.</p><div class="row no-print"><button class="btn-blue" onclick="printSemuaQR()">🖨️ PRINT SEMUA QR</button><button class="btn-ghost" onclick="renderQR()">🔄 REFRESH QR</button></div><div id="qrList" class="qr-grid" style="margin-top:12px"></div><p class="muted">Link di dalam QR: kode warung + peran + nama dapur. Kalau ganti nama dapur di Rakit, QR otomatis berubah, cetak ulang.</p></div>
 <div class="card"><h2>✅ Cek Otomatis</h2><p id="cek2" class="muted"></p></div>
 </div>
 </div>
@@ -56,17 +58,15 @@
 <script src="https://cdn.jsdelivr.net/npm/appwrite@30.0.0/dist/iife/sdk.js"></script>
 <script src="config.js?v=9.8"></script>
 <script src="license.js?v=9.8"></script>
+<script src="offline.js?v=1"></script>
 <script src="bos.js?v=9.8"></script>
 <script>
-// Kelas dunia: tidak pakai ?kode= di URL. Kode dibaca dari HP.
-// Kalau belum login, balik ke pintu masuk, bukan ke daftar.
 (function(){
   var kode = (localStorage.getItem('km_kode_warung') || localStorage.getItem('kode_warung') || '').trim();
   var dariUrl = new URLSearchParams(location.search).get('kode');
   if(dariUrl){
     localStorage.setItem('km_kode_warung', dariUrl.toUpperCase());
     localStorage.setItem('kode_warung', dariUrl.toUpperCase());
-    // Bersihkan URL biar tidak kelihatan kode lagi
     history.replaceState({}, '', 'bos.html');
   } else if(!kode){
     location.href = 'index.html';
