@@ -1,14 +1,32 @@
 <!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Pelayan - WarungKu V9.8</title><link rel="stylesheet" href="style.css?v=9.8">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#16a34a">
 </head>
-<body><header><h1>🧑‍🍳 Pelayan V9.8</h1><p><a href="index.html">← Semua Peran</a></p></header>
+<body><header><h1>🧑‍🍳 Pelayan V9.8</h1><p><a href="index.html">← Semua Peran</a> • <span class="muted" id="lockInfo" style="display:none;font-weight:700"></span></p></header>
 <div class="wrap">
-<div class="card no-print card-status"><p class="muted" id="statusKonek">Menghubungkan...</p><p class="muted" id="lastUpdate">-</p><p class="muted text-success" id="lockInfo" style="display:none;font-weight:700"></p></div>
-<div class="card"><h2>🧑‍🍳 Pelayan Bertugas</h2><div id="pilihPelayanArea"></div></div>
-<div class="card"><h2>🪑 Meja</h2><div id="listMejaBtn"></div><p class="muted">Meja dipilih: <b id="mejaDipilih">Belum pilih</b></p></div>
-<div class="card"><h2>🍽️ Menu</h2><div id="listMenuPelayan"></div></div>
-<div class="card card-status"><h2>🧺 Keranjang</h2><div id="isiKeranjang"></div><p><b id="totalKeranjang">Total: Rp 0</b></p><p class="muted" id="hematKeranjang"></p><button id="btnKirimOrder" class="btn-green" onclick="kirimOrder()">🚀 KIRIM KE DAPUR & KASIR</button></div>
+<div class="card no-print card-status"><p class="muted" id="statusKonek">Menghubungkan...</p><p class="muted" id="lastUpdate">-</p></div>
+<div class="card"><h2>🧑‍🍳 Pelayan Bertugas</h2><div id="pilihPelayanArea"></div><h2 style="margin-top:12px">🪑 Meja</h2><div id="listMejaBtn"></div><p class="muted">Dipilih: <b id="mejaDipilih">Belum pilih</b></p></div>
+<div class="card"><h2>📋 Menu</h2><div id="listMenuPelayan"></div></div>
+<div class="card"><h2>🛒 Keranjang</h2><div id="isiKeranjang">Keranjang kosong</div><p style="font-weight:800" id="totalKeranjang">Total: Rp 0</p><p class="muted" id="hematKeranjang"></p><button id="btnKirimOrder" class="btn-green" style="width:100%" onclick="kirimOrder()">🚀 KIRIM KE DAPUR</button></div>
 </div>
 <div class="bottom-nav"><a href="index.html">🏠 Peran</a><a href="bos.html">👑 BOS</a><a href="kasir.html">🧾 Kasir</a><a href="dapur.html">🍳 Dapur</a><a href="pelayan.html" class="active">🧑‍🍳 Pelayan</a></div>
-<script src="loader.js?v=3" data-page="pelayan.js?v=9.8"></script>
+<script src="https://cdn.jsdelivr.net/npm/appwrite@30.0.0/dist/iife/sdk.js"></script>
+<script src="config.js?v=9.8"></script>
+<script src="license.js?v=9.8"></script>
+<script src="offline.js?v=1"></script>
+<script src="pelayan.js?v=9.8"></script>
+<script>
+(function(){
+  var kode = (localStorage.getItem('km_kode_warung') || localStorage.getItem('kode_warung') || '').trim();
+  var dariUrl = new URLSearchParams(location.search).get('kode');
+  if(dariUrl){
+    localStorage.setItem('km_kode_warung', dariUrl.toUpperCase());
+    localStorage.setItem('kode_warung', dariUrl.toUpperCase());
+    history.replaceState({}, '', 'pelayan.html');
+  } else if(!kode){
+    location.href = 'index.html';
+  }
+})();
+</script>
 </body></html>
