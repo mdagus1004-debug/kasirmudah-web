@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Daftar - Kasir Mudah</title>
+<style>
+  body{font-family:system-ui,sans-serif;background:#f1f5f9;margin:0;padding:20px}
+  .box{max-width:420px;margin:30px auto;background:#fff;padding:24px;border-radius:16px;box-shadow:0 4px 20px rgba(0,0,0,.08)}
+  h2{margin:0 0 4px} p{color:#64748b;font-size:14px}
+  input{width:100%;padding:12px;border:1px solid #cbd5e1;border-radius:10px;box-sizing:border-box;margin-top:10px;font-size:15px}
+  button{width:100%;padding:13px;background:#16a34a;color:#fff;border:0;border-radius:10px;font-weight:700;font-size:16px;margin-top:14px;cursor:pointer}
+  button:disabled{opacity:.6}
+  .ok{background:#dcfce7;color:#166534;padding:14px;border-radius:10px;margin-top:14px;text-align:center;font-weight:700}
+  .err{background:#fee2e2;color:#991b1b;padding:12px;border-radius:10px;margin-top:14px;font-size:13px}
+  .kode{font-size:26px;letter-spacing:2px;background:#fff;padding:10px;border-radius:8px;margin-top:8px;border:1px dashed #16a34a}
+  .badge{background:#dcfce7;color:#166534;padding:6px 10px;border-radius:99px;font-size:12px;font-weight:700;display:inline-block}
+  a{color:#16a34a}
+</style>
+</head>
+<body>
+<div class="box">
+  <span class="badge">PERMANEN • Sekali Bayar</span>
+  <h2>Daftar Kasir Mudah</h2>
+  <p>Permanen, sekali bayar, pakai selamanya.<br>1 Gmail = 1 kode lisensi. Kode langsung aktif, tidak perlu tunggu.</p>
+  <input id="email" type="email" placeholder="Gmail kamu, contoh: nama@gmail.com">
+  <input id="pass" type="password" placeholder="Buat password (min 8 huruf)">
+  <button id="btn" onclick="daftar()">DAFTAR & DAPAT KODE</button>
+  <div id="msg"></div>
+  <p style="text-align:center;margin-top:16px">Sudah punya kode? <a href="index.html">Masuk ke Kasir</a></p>
+</div>
+
+<script src="config.js"></script>
+<script src="license.js"></script>
+<script>
+async function daftar(){
+  var email = document.getElementById('email').value.trim().toLowerCase();
+  var pass = document.getElementById('pass').value;
+  var msg = document.getElementById('msg');
+  var btn = document.getElementById('btn');
+  if(!email || !email.includes('@')){ msg.innerHTML='<div class="err">Isi Gmail yang benar dulu</div>'; return; }
+  if(!pass || pass.length < 8){ msg.innerHTML='<div class="err">Password minimal 8 huruf</div>'; return; }
+  btn.disabled = true; btn.textContent = 'Mendaftarkan...';
+  msg.innerHTML = '';
+
+  try{
+    var cfg = window.APPWRITE_CONFIG;
+    var H = { 'Content-Type':'application/json', 'X-Appwrite-Project': cfg.PROJECT_ID };
+    var ID = 'unique()';
+
+    // 1. Buat akun
+    var r1 = await fetch(cfg.ENDPOINT + '/account', { method:'POST', headers:H, body: JSON.stringify({userId:ID, email:email, password:pass, name:email.split('@')[0]}) });
+    var a1 = await r1.json();
+    if(!r1.ok){
+      // Kalau Gmail sudah pernah daftar, langsung ambil kode lamanya
+      if((a1.message||'').toLowerCase().includes('already') || a1.code === 409){
+        await ambilKodeLama(email, pass);
+        return;
+      }
+      throw new Error(a1.message || 'Gagal daftar');
+    }
+    var userId = a1.$id;
+
+    // 2. Login dulu biar bisa kirim verifikasi
+    await fetch(cfg.ENDPOINT + '/account/sessions/email', { method:'POST', headers:H, body: JSON.stringify({email:email, password:pass}) });
+
+    // 3. Kirim verifikasi - FIX RENDER, tidak pakai localhost lagi
+    try{ await fetch(cfg.ENDPOINT + '/account/verification', { method:'POST', headers:H, body: JSON.stringify({url: 'https://mavix-assistent.onrender.com/daftar.html'}) }); }catch(e){}
+
+    // 4. Buat kode KM-XXXX-XXXX
+    var kode = 'KM-' + Math.random().toString(36).slice(2,6).toUpperCase() + '-' + Math.random().toString(36).slice(2,6).toUpperCase();
+
+    // 5. Simpan ke tabel license + JATAH
+    var LC = window.LICENSE_CONFIG;
+    var r2 = await fetch(LC.ENDPOINT + '/tablesdb/' + LC.DB_ID + '/tables/' + LC.TABLE_ID + '/rows', {
+      method:'POST',
+      headers:{ 'Content-Type':'application/json', 'X-Appwrite-Project': LC.PROJECT },
+      body: JSON.stringify({ data: {
+        kode_warung: kode,
+        email: email,
+        aktif: true,
+        maxdapur: 1,
+        maxpelayan: 2,
+        maxkasir: 1,
+        maxstafdapur: 2,
+        maxmeja: 10,
+        maxmenu: 50
+      }})
+    });
+    var a2 = await r2.json();
+    if(!r2.ok) throw new Error(a2.message || 'Gagal simpan lisensi');
+
+    msg.innerHTML = '<div class="ok">✅ Berhasil! Cek Gmail untuk verifikasi<br>Kode Lisensi Kamu:<div class="kode">'+kode+'</div><br><small>Simpan kode ini. Sudah PERMANEN + JATAH.</small><br><br><a href="index.html?kode='+kode+'">👉 LANGSUNG MASUK KE KASIR</a></div>';
+  }catch(err){
+    msg.innerHTML = '<div class="err">'+err.message+'</div>';
+  }
+  btn.disabled = false; btn.textContent = 'DAFTAR & DAPAT KODE';
+}
+
+async function ambilKodeLama(email, pass){
+  var msg = document.getElementById('msg');
+  var LC = window.LICENSE_CONFIG;
+  var q = encodeURIComponent('equal("email", ["'+email+'"])');
+  var r = await fetch(LC.ENDPOINT + '/tablesdb/' + LC.DB_ID + '/tables/' + LC.TABLE_ID + '/rows?queries[]=' + q, { headers:{ 'X-Appwrite-Project': LC.PROJECT } });
+  var d = await r.json();
+  var row = (d.rows||[])[0];
+  if(!row){ msg.innerHTML = '<div class="err">Gmail sudah terdaftar tapi kode tidak ketemu. Hubungi admin.</div>'; return; }
+  msg.innerHTML = '<div class="ok">Gmail sudah terdaftar.<br>Ini kode lama kamu:<div class="kode">'+row.kode_warung+'</div><br><a href="index.html?kode='+row.kode_warung+'">👉 LANGSUNG MASUK KE KASIR</a></div>';
+}
+</script>
+</body>
+</html>
