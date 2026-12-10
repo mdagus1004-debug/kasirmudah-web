@@ -1,10 +1,11 @@
-// license.js - PUSAT - v9.8 FIX - SAMAKAN DENGAN config.js
+// license.js - PUSAT - v9.8 FIX - PROJECT LISENSI BEDA DARI DATA
 (function(){
-  // PROJECT HARUS SAMA DENGAN config.js -> window.WARUNG_CONFIG.APPWRITE_PROJECT
-  var PROJECT_SAMA = '6b0eb6a000270b14b368';
+  // PROJECT LISENSI = 691fb... , JANGAN disamakan ke config.js
+  // config.js 6b0eb... itu untuk DATA warung, bukan lisensi
+  var PROJECT_LISENSI = '691fb27d0024bc8a5fc2';
 
   window.LICENSE_CONFIG = {
-    PROJECT: PROJECT_SAMA,
+    PROJECT: PROJECT_LISENSI,
     ENDPOINT: 'https://sgp.cloud.appwrite.io/v1',
     DB_ID: '6b0eb769002eaf3037c2',
     TABLE_ID: '6b0f0fee0023562e1174',
@@ -12,7 +13,6 @@
     KODE_KEY: 'km_kode_warung'
   };
 
-  // Fungsi yang dicari bos.js - SEBELUMNYA HILANG
   window.isLisensiAktif = function(lis){
     if(!lis) return false;
     if(lis.kode_warung === window.LICENSE_CONFIG.KODE_BOS) return true;
@@ -42,7 +42,10 @@
         || localStorage.getItem('kode_warung')
         || localStorage.getItem('km_kode')
         || '';
-      return k.trim().toUpperCase();
+      k = k.trim().toUpperCase();
+      // Buang kode lama bukan dari Gmail
+      if(k && k.indexOf('KM-') !== 0 && k !== 'BOS-MASTER-1') return '';
+      return k;
     }catch(e){ return ''; }
   };
 
@@ -61,10 +64,7 @@
     if(kode === window.LICENSE_CONFIG.KODE_BOS) return { kode_warung: kode, aktif: true, nama_warung: 'BOS MASTER' };
     if(!kode.startsWith('KM-')) return null;
     var cfg = window.LICENSE_CONFIG;
-    // PROJECT pakai yang sama dengan config.js
-    if(window.WARUNG_CONFIG && window.WARUNG_CONFIG.APPWRITE_PROJECT){
-      cfg.PROJECT = window.WARUNG_CONFIG.APPWRITE_PROJECT;
-    }
+    // JANGAN timpa PROJECT dari config.js - sudah benar 691fb...
     try{
       var res = await fetch(cfg.ENDPOINT + '/tablesdb/' + cfg.DB_ID + '/tables/' + cfg.TABLE_ID + '/rows?limit=100', {
         headers: { 'X-Appwrite-Project': cfg.PROJECT }
