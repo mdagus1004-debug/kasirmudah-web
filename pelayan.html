@@ -3,11 +3,11 @@
 <script src="https://cdn.jsdelivr.net/npm/appwrite@16.0.2"></script></head>
 <body><header><h1>🧑‍🍳 Pelayan V9.4</h1><p><a href="index.html">← Semua Peran</a></p></header>
 <div class="wrap">
-<div class="card no-print" style="background:#fef9c3"><p class="muted" id="statusKonek">Menghubungkan...</p><p class="muted" id="lastUpdate">-</p><p class="muted" id="lockInfo" style="display:none;font-weight:700;color:#16a34a"></p></div>
+<div class="card no-print card-status"><p class="muted" id="statusKonek">Menghubungkan...</p><p class="muted" id="lastUpdate">-</p><p class="muted text-success" id="lockInfo" style="display:none;font-weight:700"></p></div>
 <div class="card"><h2>🧑‍🍳 Pelayan Bertugas</h2><div id="pilihPelayanArea"></div></div>
 <div class="card"><h2>🪑 Meja</h2><div id="listMejaBtn"></div><p class="muted">Meja dipilih: <b id="mejaDipilih">Belum pilih</b></p></div>
 <div class="card"><h2>🍽️ Menu</h2><div id="listMenuPelayan"></div></div>
-<div class="card" style="background:#fef9c3"><h2>🧺 Keranjang</h2><div id="isiKeranjang"></div><p><b id="totalKeranjang">Total: Rp 0</b></p><p class="muted" id="hematKeranjang"></p><button id="btnKirimOrder" class="btn-green" onclick="kirimOrder()">🚀 KIRIM KE DAPUR & KASIR</button></div>
+<div class="card card-status"><h2>🧺 Keranjang</h2><div id="isiKeranjang"></div><p><b id="totalKeranjang">Total: Rp 0</b></p><p class="muted" id="hematKeranjang"></p><button id="btnKirimOrder" class="btn-green" onclick="kirimOrder()">🚀 KIRIM KE DAPUR & KASIR</button></div>
 </div>
 <div class="bottom-nav"><a href="index.html">🏠 Peran</a><a href="bos.html">👑 BOS</a><a href="kasir.html">🧾 Kasir</a><a href="dapur.html">🍳 Dapur</a><a href="pelayan.html" class="active">🧑‍🍳 Pelayan</a></div>
 <script src="config.js"></script>
@@ -259,7 +259,7 @@ function renderKeranjang(){
   let el = document.getElementById('isiKeranjang');
   if(!el) return;
   el.innerHTML = keranjang.length
-    ? keranjang.map(x => `<div class="item"><div><b>${esc(x.nama)} x${x.qty}</b><br><small>Rp ${(x.harga * x.qty).toLocaleString('id-ID')}${x.diskon > 0 ? ' <span style="color:#dc2626">- ' + x.diskon + '%</span> <s style="color:#999">Rp ' + ((x.hAsli || x.harga) * x.qty).toLocaleString('id-ID') + '</s>' : ''}</small></div><div class="aksi"><button class="btn-ghost" onclick="kurangKeranjang('${escAttr(x.nama)}')">-</button><button class="btn-ghost" onclick="tambahByNama('${escAttr(x.nama)}')">+</button><button class="btn-batal" onclick="hapusKeranjang('${escAttr(x.nama)}')">Hapus</button></div></div>`).join('')
+    ? keranjang.map(x => `<div class="item"><div><b>${esc(x.nama)} x${x.qty}</b><br><small>Rp ${(x.harga * x.qty).toLocaleString('id-ID')}${x.diskon > 0 ? ' <span class="text-danger">- ' + x.diskon + '%</span> <s class="muted">Rp ' + ((x.hAsli || x.harga) * x.qty).toLocaleString('id-ID') + '</s>' : ''}</small></div><div class="aksi"><button class="btn-ghost" onclick="kurangKeranjang('${escAttr(x.nama)}')">-</button><button class="btn-ghost" onclick="tambahByNama('${escAttr(x.nama)}')">+</button><button class="btn-batal" onclick="hapusKeranjang('${escAttr(x.nama)}')">Hapus</button></div></div>`).join('')
     : 'Keranjang kosong';
   let total = keranjang.reduce((a, x) => a + x.harga * x.qty, 0);
   let asli = keranjang.reduce((a, x) => a + (x.hAsli || x.harga) * x.qty, 0);
@@ -271,15 +271,15 @@ function renderKeranjang(){
 function renderPelayan(){
   let list = db.stafs.filter(s => s.p === 'Pelayan' || s.p === 'Bos');
   document.getElementById('pilihPelayanArea').innerHTML = list.length
-    ? list.map(s => `<button class="btn-ghost" style="margin:4px;background:${stafPelayanDipilih === s.n ? '#16a34a;color:#fff' : ''}" onclick="pilihStafPelayan('${escAttr(s.n)}')">🧑‍🍳 ${esc(s.n)} ${stafPelayanDipilih === s.n ? '✓' : ''}</button>`).join('')
+    ? list.map(s => `<button class="btn-ghost ${stafPelayanDipilih === s.n ? 'is-active' : ''}" onclick="pilihStafPelayan('${escAttr(s.n)}')">🧑‍🍳 ${esc(s.n)} ${stafPelayanDipilih === s.n ? '✓' : ''}</button>`).join('')
     : '<span class="muted">Belum ada Pelayan. Buat di BOS > Rakit.</span>';
-  document.getElementById('listMejaBtn').innerHTML = db.mejas.map(m => `<button class="btn-ghost" style="margin:4px;background:${mejaPilih === m.nama ? '#16a34a;color:#fff' : ''}" onclick="pilihMeja('${escAttr(m.nama)}')">🪑 ${esc(m.nama)}</button>`).join('');
+  document.getElementById('listMejaBtn').innerHTML = db.mejas.map(m => `<button class="btn-ghost ${mejaPilih === m.nama ? 'is-active' : ''}" onclick="pilihMeja('${escAttr(m.nama)}')">🪑 ${esc(m.nama)}</button>`).join('');
   document.getElementById('mejaDipilih').innerText = mejaPilih || 'Belum pilih';
   document.getElementById('listMenuPelayan').innerHTML = db.menus.map(m => {
     let hd = hargaDiskonMenu(m);
     let sisa = stokSisaTanpaKeranjang(m.n);
     let habis = sisa <= 0;
-    return `<div class="item" style="${habis ? 'opacity:.5' : ''}"><div><b>${esc(m.n)} ${hd.disc > 0 ? '<span style="color:#dc2626">- ' + hd.disc + '%</span>' : ''}</b><br><small>${hd.disc > 0 ? '<s style="color:#999">Rp ' + hd.hAsli.toLocaleString('id-ID') + '</s> ' : ''}Rp ${hd.hAkhir.toLocaleString('id-ID')} • ${esc(m.d)} • Stok: <b style="color:${sisa <= 5 ? '#dc2626' : '#16a34a'}">${sisa}</b>${habis ? ' • ❌ HABIS' : sisa <= 5 ? ' • ⚠️ MAU HABIS' : ''}</small></div>${habis ? `<button class="btn-batal" style="width:auto" disabled>HABIS</button>` : `<button class="btn-green" style="width:auto" onclick="tambahKeranjang('${m.id}')">+ Tambah</button>`}</div>`;
+    return `<div class="item ${habis ? 'is-dim' : ''}"><div><b>${esc(m.n)} ${hd.disc > 0 ? '<span class="text-danger">- ' + hd.disc + '%</span>' : ''}</b><br><small>${hd.disc > 0 ? '<s class="muted">Rp ' + hd.hAsli.toLocaleString('id-ID') + '</s> ' : ''}Rp ${hd.hAkhir.toLocaleString('id-ID')} • ${esc(m.d)} • Stok: <b class="${sisa <= 5 ? 'text-danger' : 'text-success'}">${sisa}</b>${habis ? ' • ❌ HABIS' : sisa <= 5 ? ' • ⚠️ MAU HABIS' : ''}</small></div>${habis ? `<button class="btn-batal" disabled>HABIS</button>` : `<button class="btn-green" onclick="tambahKeranjang('${m.id}')">+ Tambah</button>`}</div>`;
   }).join('');
   renderKeranjang();
 }
