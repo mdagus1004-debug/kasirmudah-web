@@ -57,4 +57,20 @@
 <script src="config.js?v=9.8"></script>
 <script src="license.js?v=9.8"></script>
 <script src="bos.js?v=9.8"></script>
+<script>
+// Kelas dunia: tidak pakai ?kode= di URL. Kode dibaca dari HP.
+// Kalau belum login, balik ke pintu masuk, bukan ke daftar.
+(function(){
+  var kode = (localStorage.getItem('km_kode_warung') || localStorage.getItem('kode_warung') || '').trim();
+  var dariUrl = new URLSearchParams(location.search).get('kode');
+  if(dariUrl){
+    localStorage.setItem('km_kode_warung', dariUrl.toUpperCase());
+    localStorage.setItem('kode_warung', dariUrl.toUpperCase());
+    // Bersihkan URL biar tidak kelihatan kode lagi
+    history.replaceState({}, '', 'bos.html');
+  } else if(!kode){
+    location.href = 'index.html';
+  }
+})();
+</script>
 </body></html>
