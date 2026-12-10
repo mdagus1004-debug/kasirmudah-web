@@ -7,13 +7,12 @@
 .qr-card{border:2px dashed #999;border-radius:12px;padding:12px;text-align:center;background:#fff;break-inside:avoid}
 .qr-card .qr-box{display:flex;justify-content:center;margin:10px 0}
 .qr-card .qr-box img{width:160px!important;height:160px!important}
-@media print{body *{visibility:hidden}.qr-print-area, .qr-print-area *{visibility:visible}.qr-print-area{position:absolute;left:0;top:0;width:100%}}
 </style>
 </head>
 <body><header><h1>👑 BOS V9.7</h1><p><a href="index.html">← Semua Peran</a> • <span class="live">● LIVE</span> • <span class="muted">V9.7 - Render Ready</span></p></header>
 <div class="wrap">
 <div class="card no-print" style="background:#fef9c3"><p class="muted" id="statusKonek">Menghubungkan...</p><p class="muted" id="lastUpdate">-</p><button class="btn-ghost" style="width:100%" onclick="loadAll(hitungOmset)">🔄 REFRESH</button></div>
-<div id="pinGate" class="card"><h2>👑 Masuk BOS</h2><input id="inputPin" placeholder="PIN 4 angka" maxlength="4" inputmode="numeric" type="password"><button class="btn-green" onclick="cekPin()">🔓 BUKA BOS</button><p class="muted" id="pinError" style="color:red"></p><p class="muted">PIN awal: 8821</p></div>
+<div id="pinGate" class="card"><h2>👑 Masuk BOS</h2><input id="inputPin" placeholder="PIN 4 angka" maxlength="4" inputmode="numeric" type="password" onkeydown="if(event.key==='Enter')cekPin()"><button class="btn-green" onclick="cekPin()">🔓 BUKA BOS</button><p class="muted" id="pinError" style="color:red"></p><p class="muted">PIN awal: 8821</p></div>
 <div id="bosContent" class="hidden">
 <div class="tab-bos no-print"><button id="tabBtnDashboard" class="active" onclick="gantiTabBos('dashboard')">📊 Dashboard</button><button id="tabBtnRakit" onclick="gantiTabBos('rakit')">🛠️ Rakit</button><button id="tabBtnPengaturan" onclick="gantiTabBos('pengaturan')">🖨️ Pengaturan / QR</button><button id="tabBtnLog" onclick="gantiTabBos('log')">📜 Log</button></div>
 <div id="bosDashboard">
