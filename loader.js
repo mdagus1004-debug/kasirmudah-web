@@ -1,5 +1,12 @@
-// loader.js v2 - load Appwrite 17 dulu, baru config, license, baru page
+// loader.js v3 - 1 FILE SAJA yang pegang versi SDK
+// Semua file lain (bos.html, kasir.html, dapur.html, pelayan.html, index.htm)
+// cuma panggil loader.js ini saja, jangan taruh link SDK lagi di sana.
+// Kalau Appwrite keluar versi baru, ubah cuma 1 baris di bawah ini saja.
 (function(){
+  // === 1 TEMPAT SAJA - UBAH DI SINI SAJA ===
+  var SDK_URL = 'https://sdk.appwrite.io/web/30.0.0/sdk.min.js';
+  // ===========================================
+
   function loadScript(src){
     return new Promise(function(resolve, reject){
       var s = document.createElement('script');
@@ -9,17 +16,20 @@
       document.head.appendChild(s);
     });
   }
+
   async function start(){
     try{
-      // 1. Appwrite 17 - ini yang ada TablesDB
-      await loadScript('https://sdk.appwrite.io/web/19.0.0/sdk.min.js');
+      // 1. Appwrite - versi dari SDK_URL di atas saja
+      await loadScript(SDK_URL);
       console.log('Appwrite loaded:', typeof Appwrite, 'TablesDB:', typeof Appwrite.TablesDB);
       if(!window.Appwrite || !Appwrite.TablesDB){
-        throw new Error('TablesDB tidak ketemu di Appwrite 17. Cek koneksi / CDN.');
+        throw new Error('TablesDB tidak ketemu di Appwrite. Cek koneksi / CDN. Versi: ' + SDK_URL);
       }
+
       // 2. Config + License
       await loadScript('config.js?v=9.8');
       await loadScript('license.js?v=9.8');
+
       // 3. Page bos.js / kasir.js dll
       var page = null;
       var scripts = document.getElementsByTagName('script');
@@ -37,6 +47,7 @@
       else document.body.innerHTML = '<div style="padding:20px;font-family:sans-serif">Gagal load: ' + e.message + '<br><button onclick="location.reload()">Coba Lagi</button></div>';
     }
   }
+
   if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
   else start();
 })();
