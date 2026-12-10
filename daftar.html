@@ -68,14 +68,14 @@ async function daftar(){
     // 4. Buat kode KM-XXXX-XXXX
     var kode = 'KM-' + Math.random().toString(36).slice(2,6).toUpperCase() + '-' + Math.random().toString(36).slice(2,6).toUpperCase();
 
-    // 5. Simpan ke tabel license + JATAH
+    // 5. Simpan ke tabel license + JATAH - FIX: email_pembeli bukan email
     var LC = window.LICENSE_CONFIG;
     var r2 = await fetch(LC.ENDPOINT + '/tablesdb/' + LC.DB_ID + '/tables/' + LC.TABLE_ID + '/rows', {
       method:'POST',
       headers:{ 'Content-Type':'application/json', 'X-Appwrite-Project': LC.PROJECT },
       body: JSON.stringify({ data: {
         kode_warung: kode,
-        email: email,
+        email_pembeli: email,
         aktif: true,
         maxdapur: 1,
         maxpelayan: 2,
@@ -97,13 +97,23 @@ async function daftar(){
 
 async function ambilKodeLama(email, pass){
   var msg = document.getElementById('msg');
+  var btn = document.getElementById('btn');
   var LC = window.LICENSE_CONFIG;
-  var q = encodeURIComponent('equal("email", ["'+email+'"])');
-  var r = await fetch(LC.ENDPOINT + '/tablesdb/' + LC.DB_ID + '/tables/' + LC.TABLE_ID + '/rows?queries[]=' + q, { headers:{ 'X-Appwrite-Project': LC.PROJECT } });
-  var d = await r.json();
-  var row = (d.rows||[])[0];
-  if(!row){ msg.innerHTML = '<div class="err">Gmail sudah terdaftar tapi kode tidak ketemu. Hubungi admin.</div>'; return; }
-  msg.innerHTML = '<div class="ok">Gmail sudah terdaftar.<br>Ini kode lama kamu:<div class="kode">'+row.kode_warung+'</div><br><a href="index.html?kode='+row.kode_warung+'">👉 LANGSUNG MASUK KE KASIR</a></div>';
+  try{
+    // FIX: ambil semua + cari email_pembeli, tidak pakai equal() lagi
+    var r = await fetch(LC.ENDPOINT + '/tablesdb/' + LC.DB_ID + '/tables/' + LC.TABLE_ID + '/rows?limit=100', { headers:{ 'X-Appwrite-Project': LC.PROJECT } });
+    var d = await r.json();
+    var rows = d.rows || d.documents || [];
+    var row = null;
+    for(var i=0;i<rows.length;i++){
+      if((rows[i].email_pembeli||'').toLowerCase() === email.toLowerCase()){ row = rows[i]; break; }
+    }
+    if(!row){ msg.innerHTML = '<div class="err">Gmail sudah terdaftar tapi kode tidak ketemu. Hubungi admin.</div>'; return; }
+    msg.innerHTML = '<div class="ok">Gmail sudah terdaftar.<br>Ini kode lama kamu:<div class="kode">'+row.kode_warung+'</div><br><a href="index.html?kode='+row.kode_warung+'">👉 LANGSUNG MASUK KE KASIR</a></div>';
+  }catch(e){
+    msg.innerHTML = '<div class="err">'+e.message+'</div>';
+  }
+  if(btn){ btn.disabled = false; btn.textContent = 'DAFTAR & DAPAT KODE'; }
 }
 </script>
 </body>
