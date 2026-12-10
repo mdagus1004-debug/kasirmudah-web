@@ -1,13 +1,17 @@
 <!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>KasirMudah - Kasir Warung</title><link rel="stylesheet" href="style.css?v=9.8">
+<title>KasirMudah</title><link rel="stylesheet" href="style.css?v=9.8">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#16a34a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="icon-192.png">
 <style>
 .wrap2{max-width:420px;margin:0 auto;padding:16px}
 .logo{font-size:48px;text-align:center;margin:20px 0 4px}
 .title{font-size:26px;font-weight:800;text-align:center;margin:0}
 .sub{text-align:center;color:#666;margin:6px 0 20px}
 .card2{background:#fff;border-radius:16px;padding:18px;box-shadow:0 4px 20px rgba(0,0,0,.08);margin-bottom:12px}
-.inp{width:100%;padding:14px;border:1.5px solid #ddd;border-radius:12px;font-size:16px;box-sizing:border-box;margin-bottom:10px;text-transform:uppercase}
-.inp:focus{outline:none;border-color:#16a34a}
+.inp{width:100%;padding:14px;border:1.5px solid #ddd;border-radius:12px;font-size:16px;box-sizing:border-box;margin-bottom:10px}
 .btnBig{width:100%;padding:14px;border:none;border-radius:12px;font-size:16px;font-weight:700;cursor:pointer}
 .btnGreen{background:#16a34a;color:#fff}
 .btnDark{background:#111;color:#fff}
@@ -17,17 +21,17 @@
 .roleBtn.active{border-color:#16a34a;background:#f0fdf4}
 .muted2{color:#666;font-size:13px;text-align:center}
 .hidden2{display:none!important}
+.badge{display:inline-block;background:#dcfce7;color:#166534;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:700}
 </style>
 </head>
 <body>
 <div class="wrap2">
 <div class="logo">🧾</div>
 <h1 class="title">KasirMudah</h1>
-<p class="sub">Kasir warung, tanpa ribet.</p>
+<p class="sub">Kasir warung, tanpa ribet. <span class="badge" id="statusNet">● ONLINE</span></p>
 
-<!-- SUDAH LOGIN -->
 <div id="boxSudah" class="card2 hidden2">
-  <h2 style="margin:0 0 4px">Lanjut sebagai?</h2>
+  <h2 style="margin:0 0 4px">Halo, <span id="namaWarung">Warung Kamu</span></h2>
   <p class="muted2" id="infoWarung" style="text-align:left">-</p>
   <div style="display:grid;gap:10px;margin-top:14px">
     <button class="btnBig btnDark" onclick="masukPeran('bos.html')">👑 Masuk sebagai BOS</button>
@@ -35,15 +39,14 @@
     <button class="btnBig btnGreen" onclick="masukPeran('pelayan.html')">🧑‍🍳 Masuk sebagai PELAYAN</button>
     <button class="btnBig btnGreen" onclick="masukPeran('dapur.html')">🍳 Masuk sebagai DAPUR</button>
   </div>
-  <button class="btnBig btnGhost" style="margin-top:10px" onclick="gantiAkun()">Ganti Akun / Warung Lain</button>
+  <button class="btnBig btnGhost" style="margin-top:10px" onclick="gantiAkun()">Ganti Akun</button>
 </div>
 
-<!-- BELUM LOGIN -->
 <div id="boxLogin" class="card2">
-  <h2 style="margin:0 0 12px">Masuk Warung</h2>
-  <label style="font-weight:700;font-size:13px">KODE WARUNG</label>
-  <input id="inKode" class="inp" placeholder="KM-XXXX-XXXX" autocomplete="off">
-  <label style="font-weight:700;font-size:13px">MAU MASUK SEBAGAI</label>
+  <h2 style="margin:0 0 12px">Masuk</h2>
+  <label style="font-weight:700;font-size:13px">GMAIL WARUNG</label>
+  <input id="inEmail" class="inp" placeholder="nama@gmail.com" type="email" autocomplete="email" style="text-transform:none">
+  <label style="font-weight:700;font-size:13px">MASUK SEBAGAI</label>
   <div class="roleGrid" id="roleGrid">
     <button type="button" class="roleBtn active" data-role="bos.html" onclick="pilihPeran(this)">👑 BOS</button>
     <button type="button" class="roleBtn" data-role="kasir.html" onclick="pilihPeran(this)">🧾 KASIR</button>
@@ -51,8 +54,8 @@
     <button type="button" class="roleBtn" data-role="dapur.html" onclick="pilihPeran(this)">🍳 DAPUR</button>
   </div>
   <label style="font-weight:700;font-size:13px">PIN</label>
-  <input id="inPin" class="inp" placeholder="PIN 4 angka" maxlength="4" inputmode="numeric" type="password" style="text-transform:none" onkeydown="if(event.key==='Enter')doLogin()">
-  <p class="muted2" id="pinHint">PIN BOS awal: 8821. PIN staf dari BOS.</p>
+  <input id="inPin" class="inp" placeholder="PIN 4 angka" maxlength="4" inputmode="numeric" type="password" onkeydown="if(event.key==='Enter')doLogin()">
+  <p class="muted2">PIN BOS awal: 8821. PIN staf dari BOS.</p>
   <button class="btnBig btnGreen" onclick="doLogin()">MASUK →</button>
   <p class="muted2" id="loginError" style="color:#dc2626;font-weight:700"></p>
   <hr style="border:none;border-top:1px solid #eee;margin:16px 0">
@@ -60,77 +63,83 @@
   <button class="btnBig btnGhost" onclick="location.href='daftar.html'">Buat Warung Baru</button>
 </div>
 
-<div class="card2">
-  <p class="muted2">✅ 1 link untuk semua peran<br>✅ Tidak perlu hafal kode tiap buka<br>✅ HP ingat warung kamu</p>
-</div>
+<div class="card2"><p class="muted2">✅ Login pakai Gmail, tidak hafal kode<br>✅ Bisa jualan walau internet mati, nanti sinkron otomatis<br>✅ Bisa di-install ke HP seperti aplikasi</p></div>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/appwrite@30.0.0/dist/iife/sdk.js"></script>
 <script src="config.js?v=9.8"></script>
 <script src="license.js?v=9.8"></script>
+<script src="offline.js?v=1"></script>
 <script>
 var peranDipilih = 'bos.html';
 function pilihPeran(el){
-  document.querySelectorAll('.roleBtn').forEach(function(b){ b.classList.remove('active'); });
-  el.classList.add('active');
-  peranDipilih = el.getAttribute('data-role');
+  document.querySelectorAll('.roleBtn').forEach(function(b){b.classList.remove('active')});
+  el.classList.add('active'); peranDipilih = el.getAttribute('data-role');
 }
-function getKodeSimpan(){
-  return (localStorage.getItem('km_kode_warung') || localStorage.getItem('kode_warung') || '').trim().toUpperCase();
-}
-function masukPeran(page){
-  // Tidak pakai ?kode= di URL, kode dibaca dari localStorage di halaman tujuan
-  location.href = page;
-}
+function masukPeran(p){ location.href = p; }
 function gantiAkun(){
-  localStorage.removeItem('km_kode_warung');
-  localStorage.removeItem('kode_warung');
-  localStorage.removeItem('km_peran');
+  localStorage.removeItem('km_kode_warung'); localStorage.removeItem('kode_warung');
+  localStorage.removeItem('km_email'); localStorage.removeItem('km_peran');
   document.getElementById('boxSudah').classList.add('hidden2');
   document.getElementById('boxLogin').classList.remove('hidden2');
 }
-async function doLogin(){
-  var kode = document.getElementById('inKode').value.trim().toUpperCase().replace(/["\\]/g,'');
-  var pin = document.getElementById('inPin').value.trim();
-  var err = document.getElementById('loginError');
-  err.innerText = '';
-  if(!kode || kode.indexOf('KM-') !== 0){
-    err.innerText = 'Kode harus format KM-XXXX-XXXX';
-    return;
-  }
-  if(!/^\d{4}$/.test(pin)){
-    err.innerText = 'PIN 4 angka!';
-    return;
-  }
-  // Cek lisensi dulu, biar tidak masuk ke warung mati
+async function cariKodeDariEmail(email){
+  // 1. Kalau license.js sudah punya fungsi by email, pakai itu
+  if(window.cekLisensiByEmail) return await window.cekLisensiByEmail(email);
+  // 2. Kalau tidak, coba cari lewat Appwrite langsung (koleksi lisensi)
   try{
-    var lis = await window.cekLisensi(kode);
-    if(!lis || !window.isLisensiAktif(lis)){
-      err.innerText = 'Kode warung tidak aktif / tidak ditemukan.';
-      return;
-    }
-  }catch(e){
-    err.innerText = 'Gagal cek kode: ' + e.message;
-    return;
+    var CFG = window.WARUNG_CONFIG;
+    var client = new Appwrite.Client().setEndpoint(CFG.APPWRITE_ENDPOINT).setProject(CFG.APPWRITE_PROJECT);
+    var db = new Appwrite.TablesDB(client);
+    var colLisensi = (CFG.COL && (CFG.COL.lisensi || CFG.COL.licenses || CFG.COL.lisensis)) || 'lisensi';
+    var r = await db.listRows(CFG.DB_ID, colLisensi, [Appwrite.Query.equal('email', email.toLowerCase()), Appwrite.Query.limit(1)]);
+    var rows = r.rows || r.documents || [];
+    return rows[0] || null;
+  }catch(e){ return null; }
+}
+async function doLogin(){
+  var email = document.getElementById('inEmail').value.trim().toLowerCase();
+  var pin = document.getElementById('inPin').value.trim();
+  var err = document.getElementById('loginError'); err.innerText = '';
+  if(!email || email.indexOf('@') === -1){ err.innerText = 'Isi Gmail yang benar.'; return; }
+  if(!/^\d{4}$/.test(pin)){ err.innerText = 'PIN 4 angka!'; return; }
+  err.innerText = 'Mengecek...';
+  // Kalau user ketik KM-... di kolom email, anggap kode lama, tetap support
+  var kode = '';
+  var lis = null;
+  if(email.indexOf('km-') === 0){
+    kode = email.toUpperCase();
+    lis = await window.cekLisensi(kode);
+  } else {
+    lis = await cariKodeDariEmail(email);
+    if(lis) kode = lis.kode_warung || lis.kode || '';
   }
-  // PIN: BOS pakai pin_bos, staf nanti dicek di halaman perannya
-  // Simpan dulu, PIN dicek di halaman peran kalau salah akan ditolak di sana
+  if(!lis || !kode){ err.innerText = 'Gmail ini belum terdaftar. Daftar dulu.'; return; }
+  if(!window.isLisensiAktif(lis)){ err.innerText = 'Warung tidak aktif.'; return; }
+  // Simpan kode di dalam HP saja, tidak ditampilkan di URL
   localStorage.setItem('km_kode_warung', kode);
   localStorage.setItem('kode_warung', kode);
+  localStorage.setItem('km_email', email);
   localStorage.setItem('km_peran', peranDipilih);
   localStorage.setItem('km_login_pin', pin);
   location.href = peranDipilih;
 }
-// Saat buka: kalau sudah ada kode, tampilkan menu lanjut, jangan suruh isi kode lagi
 (function(){
-  var kode = getKodeSimpan();
+  var kode = localStorage.getItem('km_kode_warung') || '';
+  var email = localStorage.getItem('km_email') || '';
   if(kode){
     document.getElementById('boxSudah').classList.remove('hidden2');
     document.getElementById('boxLogin').classList.add('hidden2');
-    document.getElementById('infoWarung').innerText = 'Warung: ' + kode + '\nHP ini sudah ingat warung kamu.';
-  } else {
-    document.getElementById('boxLogin').classList.remove('hidden2');
+    document.getElementById('namaWarung').innerText = email ? email.split('@')[0] : 'Warung Kamu';
+    document.getElementById('infoWarung').innerText = 'Login sebagai ' + (email || 'pemilik warung') + '\nHP ini sudah ingat warung kamu.';
   }
+  function updNet(){
+    var el = document.getElementById('statusNet');
+    el.innerText = navigator.onLine ? '● ONLINE' : '● OFFLINE - tetap bisa jualan';
+    el.style.background = navigator.onLine ? '#dcfce7' : '#fef9c3';
+  }
+  window.addEventListener('online', updNet); window.addEventListener('offline', updNet); updNet();
+  if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catch(function(){}); }
 })();
 </script>
 </body></html>
