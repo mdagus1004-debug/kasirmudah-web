@@ -1,5 +1,7 @@
 <!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Kasir - WarungKu V9.8</title><link rel="stylesheet" href="style.css?v=9.8">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#16a34a">
 </head>
 <body><header><h1>🧾 Kasir V9.8</h1><p><a href="index.html">← Semua Peran</a> • Per Meja + Kembalian + Struk</p></header>
 <div class="wrap">
@@ -9,5 +11,22 @@
 </div>
 <div id="modalStruk" class="modal"><div class="modal-box" style="text-align:left"><div id="strukPrint" class="struk"></div><div class="row no-print" style="margin-top:10px"><button class="btn-blue" onclick="window.print()">🖨️ PRINT</button><button class="btn-orange" onclick="salinStruk()">📋 SALIN</button></div><button class="btn-ghost no-print" style="width:100%;margin-top:8px" onclick="tutupStruk()">Tutup</button><p class="muted" id="strukInfo"></p></div></div>
 <div class="bottom-nav"><a href="index.html">🏠 Peran</a><a href="bos.html">👑 BOS</a><a href="kasir.html" class="active">🧾 Kasir</a><a href="dapur.html">🍳 Dapur</a><a href="pelayan.html">🧑‍🍳 Pelayan</a></div>
-<script src="loader.js?v=3" data-page="kasir.js?v=9.8"></script>
+<script src="https://cdn.jsdelivr.net/npm/appwrite@30.0.0/dist/iife/sdk.js"></script>
+<script src="config.js?v=9.8"></script>
+<script src="license.js?v=9.8"></script>
+<script src="offline.js?v=1"></script>
+<script src="kasir.js?v=9.8"></script>
+<script>
+(function(){
+  var kode = (localStorage.getItem('km_kode_warung') || localStorage.getItem('kode_warung') || '').trim();
+  var dariUrl = new URLSearchParams(location.search).get('kode');
+  if(dariUrl){
+    localStorage.setItem('km_kode_warung', dariUrl.toUpperCase());
+    localStorage.setItem('kode_warung', dariUrl.toUpperCase());
+    history.replaceState({}, '', 'kasir.html');
+  } else if(!kode){
+    location.href = 'index.html';
+  }
+})();
+</script>
 </body></html>
