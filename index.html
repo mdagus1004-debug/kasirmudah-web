@@ -1,51 +1,136 @@
-<!DOCTYPE html>
-<html lang="id">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>WarungKu V9.8</title>
-  <link rel="stylesheet" href="style.css">
+<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>KasirMudah - Kasir Warung</title><link rel="stylesheet" href="style.css?v=9.8">
+<style>
+.wrap2{max-width:420px;margin:0 auto;padding:16px}
+.logo{font-size:48px;text-align:center;margin:20px 0 4px}
+.title{font-size:26px;font-weight:800;text-align:center;margin:0}
+.sub{text-align:center;color:#666;margin:6px 0 20px}
+.card2{background:#fff;border-radius:16px;padding:18px;box-shadow:0 4px 20px rgba(0,0,0,.08);margin-bottom:12px}
+.inp{width:100%;padding:14px;border:1.5px solid #ddd;border-radius:12px;font-size:16px;box-sizing:border-box;margin-bottom:10px;text-transform:uppercase}
+.inp:focus{outline:none;border-color:#16a34a}
+.btnBig{width:100%;padding:14px;border:none;border-radius:12px;font-size:16px;font-weight:700;cursor:pointer}
+.btnGreen{background:#16a34a;color:#fff}
+.btnDark{background:#111;color:#fff}
+.btnGhost{background:#f1f5f9;color:#111}
+.roleGrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.roleBtn{padding:14px;border:2px solid #eee;border-radius:12px;background:#fff;cursor:pointer;font-size:15px;font-weight:700}
+.roleBtn.active{border-color:#16a34a;background:#f0fdf4}
+.muted2{color:#666;font-size:13px;text-align:center}
+.hidden2{display:none!important}
+</style>
 </head>
 <body>
-  <header>
-    <h1>🍗 WarungKu V9.8</h1>
-    <p>Pilih HP ini HP siapa?</p>
-  </header>
-  <div class="wrap">
-    <div class="card">
-      <h2>HP Ini HP Siapa?</h2>
-      <p class="muted" id="kodeInfo">Memeriksa kode dari Gmail...</p>
-      <div class="grid">
-        <a class="menu-btn" id="btnBos" href="bos.html">👑 <b>BOS 🔒</b><br><small>Dashboard + Rakit</small></a>
-        <a class="menu-btn" id="btnKasir" href="kasir.html">🧾 <b>KASIR</b><br><small>Bayar & Struk</small></a>
-        <a class="menu-btn" id="btnDapur" href="dapur.html">🍳 <b>DAPUR</b><br><small>Terima Order</small></a>
-        <a class="menu-btn" id="btnPelayan" href="pelayan.html">🧑‍🍳 <b>PELAYAN</b><br><small>Order Meja</small></a>
-      </div>
-      <div id="belumDaftar" style="display:none; margin-top:12px">
-        <p class="muted">HP ini belum ada kode dari Gmail.</p>
-        <a class="btn-green" href="daftar.html">📝 DAFTAR PAKAI GMAIL</a>
-      </div>
-    </div>
+<div class="wrap2">
+<div class="logo">🧾</div>
+<h1 class="title">KasirMudah</h1>
+<p class="sub">Kasir warung, tanpa ribet.</p>
+
+<!-- SUDAH LOGIN -->
+<div id="boxSudah" class="card2 hidden2">
+  <h2 style="margin:0 0 4px">Lanjut sebagai?</h2>
+  <p class="muted2" id="infoWarung" style="text-align:left">-</p>
+  <div style="display:grid;gap:10px;margin-top:14px">
+    <button class="btnBig btnDark" onclick="masukPeran('bos.html')">👑 Masuk sebagai BOS</button>
+    <button class="btnBig btnGreen" onclick="masukPeran('kasir.html')">🧾 Masuk sebagai KASIR</button>
+    <button class="btnBig btnGreen" onclick="masukPeran('pelayan.html')">🧑‍🍳 Masuk sebagai PELAYAN</button>
+    <button class="btnBig btnGreen" onclick="masukPeran('dapur.html')">🍳 Masuk sebagai DAPUR</button>
   </div>
+  <button class="btnBig btnGhost" style="margin-top:10px" onclick="gantiAkun()">Ganti Akun / Warung Lain</button>
+</div>
 
-  <script src="config.js"></script>
-  <script src="license.js"></script>
-  <script>
-    // Kode HANYA dari Gmail / daftar.html, tidak diketik, tidak ditanam
-    // getKodeWarung() dari license.js: baca URL dulu, baru simpanan HP, buang kode lama bukan KM-
-    var kode = window.getKodeWarung ? window.getKodeWarung() : (localStorage.getItem('km_kode_warung') || localStorage.getItem('kode_warung') || '');
+<!-- BELUM LOGIN -->
+<div id="boxLogin" class="card2">
+  <h2 style="margin:0 0 12px">Masuk Warung</h2>
+  <label style="font-weight:700;font-size:13px">KODE WARUNG</label>
+  <input id="inKode" class="inp" placeholder="KM-XXXX-XXXX" autocomplete="off">
+  <label style="font-weight:700;font-size:13px">MAU MASUK SEBAGAI</label>
+  <div class="roleGrid" id="roleGrid">
+    <button type="button" class="roleBtn active" data-role="bos.html" onclick="pilihPeran(this)">👑 BOS</button>
+    <button type="button" class="roleBtn" data-role="kasir.html" onclick="pilihPeran(this)">🧾 KASIR</button>
+    <button type="button" class="roleBtn" data-role="pelayan.html" onclick="pilihPeran(this)">🧑‍🍳 PELAYAN</button>
+    <button type="button" class="roleBtn" data-role="dapur.html" onclick="pilihPeran(this)">🍳 DAPUR</button>
+  </div>
+  <label style="font-weight:700;font-size:13px">PIN</label>
+  <input id="inPin" class="inp" placeholder="PIN 4 angka" maxlength="4" inputmode="numeric" type="password" style="text-transform:none" onkeydown="if(event.key==='Enter')doLogin()">
+  <p class="muted2" id="pinHint">PIN BOS awal: 8821. PIN staf dari BOS.</p>
+  <button class="btnBig btnGreen" onclick="doLogin()">MASUK →</button>
+  <p class="muted2" id="loginError" style="color:#dc2626;font-weight:700"></p>
+  <hr style="border:none;border-top:1px solid #eee;margin:16px 0">
+  <p class="muted2">Belum punya warung?</p>
+  <button class="btnBig btnGhost" onclick="location.href='daftar.html'">Buat Warung Baru</button>
+</div>
 
-    if (kode) {
-      document.getElementById('kodeInfo').innerText = 'Kode aktif dari Gmail: ' + kode;
-      // Semua tombol bawa kode otomatis
-      ['btnBos','btnKasir','btnDapur','btnPelayan'].forEach(function(id){
-        var a = document.getElementById(id);
-        a.href = a.getAttribute('href') + '?kode=' + kode;
-      });
-    } else {
-      document.getElementById('kodeInfo').innerText = 'Belum ada kode.';
-      document.getElementById('belumDaftar').style.display = 'block';
+<div class="card2">
+  <p class="muted2">✅ 1 link untuk semua peran<br>✅ Tidak perlu hafal kode tiap buka<br>✅ HP ingat warung kamu</p>
+</div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/appwrite@30.0.0/dist/iife/sdk.js"></script>
+<script src="config.js?v=9.8"></script>
+<script src="license.js?v=9.8"></script>
+<script>
+var peranDipilih = 'bos.html';
+function pilihPeran(el){
+  document.querySelectorAll('.roleBtn').forEach(function(b){ b.classList.remove('active'); });
+  el.classList.add('active');
+  peranDipilih = el.getAttribute('data-role');
+}
+function getKodeSimpan(){
+  return (localStorage.getItem('km_kode_warung') || localStorage.getItem('kode_warung') || '').trim().toUpperCase();
+}
+function masukPeran(page){
+  // Tidak pakai ?kode= di URL, kode dibaca dari localStorage di halaman tujuan
+  location.href = page;
+}
+function gantiAkun(){
+  localStorage.removeItem('km_kode_warung');
+  localStorage.removeItem('kode_warung');
+  localStorage.removeItem('km_peran');
+  document.getElementById('boxSudah').classList.add('hidden2');
+  document.getElementById('boxLogin').classList.remove('hidden2');
+}
+async function doLogin(){
+  var kode = document.getElementById('inKode').value.trim().toUpperCase().replace(/["\\]/g,'');
+  var pin = document.getElementById('inPin').value.trim();
+  var err = document.getElementById('loginError');
+  err.innerText = '';
+  if(!kode || kode.indexOf('KM-') !== 0){
+    err.innerText = 'Kode harus format KM-XXXX-XXXX';
+    return;
+  }
+  if(!/^\d{4}$/.test(pin)){
+    err.innerText = 'PIN 4 angka!';
+    return;
+  }
+  // Cek lisensi dulu, biar tidak masuk ke warung mati
+  try{
+    var lis = await window.cekLisensi(kode);
+    if(!lis || !window.isLisensiAktif(lis)){
+      err.innerText = 'Kode warung tidak aktif / tidak ditemukan.';
+      return;
     }
-  </script>
-</body>
-</html>
+  }catch(e){
+    err.innerText = 'Gagal cek kode: ' + e.message;
+    return;
+  }
+  // PIN: BOS pakai pin_bos, staf nanti dicek di halaman perannya
+  // Simpan dulu, PIN dicek di halaman peran kalau salah akan ditolak di sana
+  localStorage.setItem('km_kode_warung', kode);
+  localStorage.setItem('kode_warung', kode);
+  localStorage.setItem('km_peran', peranDipilih);
+  localStorage.setItem('km_login_pin', pin);
+  location.href = peranDipilih;
+}
+// Saat buka: kalau sudah ada kode, tampilkan menu lanjut, jangan suruh isi kode lagi
+(function(){
+  var kode = getKodeSimpan();
+  if(kode){
+    document.getElementById('boxSudah').classList.remove('hidden2');
+    document.getElementById('boxLogin').classList.add('hidden2');
+    document.getElementById('infoWarung').innerText = 'Warung: ' + kode + '\nHP ini sudah ingat warung kamu.';
+  } else {
+    document.getElementById('boxLogin').classList.remove('hidden2');
+  }
+})();
+</script>
+</body></html>
