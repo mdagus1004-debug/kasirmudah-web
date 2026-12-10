@@ -1,13 +1,10 @@
 <!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Kasir - WarungKu V9.4</title><link rel="stylesheet" href="style.css">
 <script src="https://cdn.jsdelivr.net/npm/appwrite@16.0.2"></script>
-<style>
-.struk{font-family:'Courier New',monospace;font-size:13px;line-height:1.5;white-space:pre-wrap;background:#fff;padding:14px;border:1px dashed #999;border-radius:8px}
-@media print{ .wrap{display:none!important} .modal{position:static;background:none;padding:0;display:block!important} .modal-box{box-shadow:none;max-width:100%;max-height:none;overflow:visible} }
-</style></head>
+</head>
 <body><header><h1>🧾 Kasir V9.4</h1><p><a href="index.html">← Semua Peran</a> • Per Meja + Kembalian + Struk</p></header>
 <div class="wrap">
-<div class="card no-print" style="background:#fef9c3"><p class="muted" id="statusKonek">Menghubungkan...</p><p class="muted" id="lastUpdate">-</p><p class="muted" id="lockInfo" style="display:none;font-weight:700;color:#16a34a"></p></div>
+<div class="card no-print card-status"><p class="muted" id="statusKonek">Menghubungkan...</p><p class="muted" id="lastUpdate">-</p><p class="muted text-success" id="lockInfo" style="display:none;font-weight:700"></p></div>
 <div class="card"><h2>🧾 Kasir Bertugas</h2><div id="pilihKasirArea"></div><h2 style="margin-top:12px">Cara Bayar</h2><div id="pilihBayarArea"></div></div>
 <div class="card"><h2>🪑 Meja Belum Lunas</h2><div id="listKasir"></div></div>
 </div>
@@ -255,7 +252,8 @@ function updateRingkasanMeja(meja, idx){
   if(infoEl && bayarDipilih === 'Tunai'){
     let kem = Math.max(0, s.bayar - h.totalAkhir);
     let kurang = Math.max(0, h.totalAkhir - s.bayar);
-    infoEl.style.color = kurang > 0 ? '#dc2626' : '#16a34a';
+    infoEl.className = kurang > 0 ? 'text-danger' : 'text-success';
+    infoEl.style.fontWeight = '800';
     infoEl.innerText = s.bayar > 0
       ? (kurang > 0 ? '❌ Kurang Rp ' + kurang.toLocaleString('id-ID') : '✅ Kembalian Rp ' + kem.toLocaleString('id-ID'))
       : 'Isi uang bayar dulu';
@@ -440,9 +438,9 @@ async function batalOrder(id){
 function renderKasir(){
   let stafList = db.stafs.filter(s => s.p === 'Kasir' || s.p === 'Bos');
   document.getElementById('pilihKasirArea').innerHTML = stafList.length
-    ? stafList.map(s => `<button class="btn-ghost" style="margin:4px;background:${stafKasirDipilih === s.n ? '#16a34a;color:#fff' : ''}" onclick="pilihStafKasir('${escAttr(s.n)}')">🧾 ${esc(s.n)} ${stafKasirDipilih === s.n ? '✓' : ''}</button>`).join('')
+    ? stafList.map(s => `<button class="btn-ghost ${stafKasirDipilih === s.n ? 'is-active' : ''}" onclick="pilihStafKasir('${escAttr(s.n)}')">🧾 ${esc(s.n)} ${stafKasirDipilih === s.n ? '✓' : ''}</button>`).join('')
     : '<span class="muted">Belum ada Kasir. Buat di BOS > Rakit.</span>';
-  document.getElementById('pilihBayarArea').innerHTML = ['Tunai', 'QRIS', 'Transfer'].map(b => `<button class="btn-ghost" style="margin:4px;background:${bayarDipilih === b ? '#16a34a;color:#fff' : ''}" onclick="pilihBayar('${b}')">${b} ${bayarDipilih === b ? '✓' : ''}</button>`).join('');
+  document.getElementById('pilihBayarArea').innerHTML = ['Tunai', 'QRIS', 'Transfer'].map(b => `<button class="btn-ghost ${bayarDipilih === b ? 'is-active' : ''}" onclick="pilihBayar('${b}')">${b} ${bayarDipilih === b ? '✓' : ''}</button>`).join('');
   let aktif = db.orders.filter(o => o.status !== 'selesai' && o.status !== 'batal');
   let perMeja = {};
   aktif.forEach(o => {
@@ -459,13 +457,13 @@ function renderKasir(){
         return `<div class="meja-kasir"><h3>🪑 ${esc(meja)} - ${list.length} item</h3>`
           + list.map(o => {
               let hd = hargaDiskon(o);
-              return `<div class="item"><div><b>${esc(o.menu)} x${o.qty}</b><br><small>Pelayan: ${esc(o.pelayan || '-')} • ${esc(o.status)}${hd.disc > 0 ? ' • <b style="color:#dc2626">Diskon ' + hd.disc + '%</b>' : ''}</small></div><div><b>Rp ${hd.total.toLocaleString('id-ID')}</b>${hd.disc > 0 ? `<br><small><s>Rp ${(hd.hAsli * (o.qty || 1)).toLocaleString('id-ID')}</s></small>` : ''}<br><button class="btn-batal" style="padding:4px 8px;font-size:11px" onclick="batalOrder('${o.id}')">Batal</button></div></div>`;
+              return `<div class="item"><div><b>${esc(o.menu)} x${o.qty}</b><br><small>Pelayan: ${esc(o.pelayan || '-')} • ${esc(o.status)}${hd.disc > 0 ? ' • <b class="text-danger">Diskon ' + hd.disc + '%</b>' : ''}</small></div><div><b>Rp ${hd.total.toLocaleString('id-ID')}</b>${hd.disc > 0 ? `<br><small><s>Rp ${(hd.hAsli * (o.qty || 1)).toLocaleString('id-ID')}</s></small>` : ''}<br><button class="btn-batal" onclick="batalOrder('${o.id}')">Batal</button></div></div>`;
             }).join('')
-          + `<p><b>Subtotal: Rp ${h.subDiskon.toLocaleString('id-ID')}</b>${h.diskonMenu > 0 ? ` <span style="color:#dc2626">(Hemat Rp ${h.diskonMenu.toLocaleString('id-ID')} dari diskon menu)</span>` : ''}</p>`
+          + `<p><b>Subtotal: Rp ${h.subDiskon.toLocaleString('id-ID')}</b>${h.diskonMenu > 0 ? ` <span class="text-danger">(Hemat Rp ${h.diskonMenu.toLocaleString('id-ID')} dari diskon menu)</span>` : ''}</p>`
           + `<label>Diskon Tambahan (Rp) - misal voucher</label><input type="number" min="0" placeholder="0" value="${s.diskon || ''}" oninput="setDiskonMeja('${escAttr(meja)}',this.value,${idx})">`
           + `<p id="mejaTotal_${idx}" style="font-weight:800">TOTAL: Rp ${h.totalAkhir.toLocaleString('id-ID')}</p>`
           + (bayarDipilih === 'Tunai'
-              ? `<label>Uang Bayar (Rp)</label><input id="mejaBayarInput_${idx}" type="number" min="0" placeholder="50000" value="${s.bayar || ''}" oninput="setBayarMeja('${escAttr(meja)}',this.value,${idx})"><div class="row"><button class="btn-ghost" onclick="setBayarPas('${escAttr(meja)}',${idx})">Pas</button><button class="btn-ghost" onclick="setBayarCepat('${escAttr(meja)}',50000,${idx})">50rb</button><button class="btn-ghost" onclick="setBayarCepat('${escAttr(meja)}',100000,${idx})">100rb</button></div><p id="mejaBayarInfo_${idx}" style="font-weight:800;color:${kurang > 0 ? '#dc2626' : '#16a34a'}">${s.bayar > 0 ? (kurang > 0 ? '❌ Kurang Rp ' + kurang.toLocaleString('id-ID') : '✅ Kembalian Rp ' + kem.toLocaleString('id-ID')) : 'Isi uang bayar dulu'}</p>`
+              ? `<label>Uang Bayar (Rp)</label><input id="mejaBayarInput_${idx}" type="number" min="0" placeholder="50000" value="${s.bayar || ''}" oninput="setBayarMeja('${escAttr(meja)}',this.value,${idx})"><div class="row"><button class="btn-ghost" onclick="setBayarPas('${escAttr(meja)}',${idx})">Pas</button><button class="btn-ghost" onclick="setBayarCepat('${escAttr(meja)}',50000,${idx})">50rb</button><button class="btn-ghost" onclick="setBayarCepat('${escAttr(meja)}',100000,${idx})">100rb</button></div><p id="mejaBayarInfo_${idx}" class="${kurang > 0 ? 'text-danger' : 'text-success'}" style="font-weight:800">${s.bayar > 0 ? (kurang > 0 ? '❌ Kurang Rp ' + kurang.toLocaleString('id-ID') : '✅ Kembalian Rp ' + kem.toLocaleString('id-ID')) : 'Isi uang bayar dulu'}</p>`
               : `<p class="muted">${bayarDipilih} - tidak perlu kembalian.</p>`)
           + `<div class="row"><button class="btn-green" onclick="selesaiMeja('${escAttr(meja)}')">✅ LUNAS</button><button class="btn-blue" onclick="lihatStruk('${escAttr(meja)}')">🧾 STRUK</button></div></div>`;
       }).join('')
