@@ -1,145 +1,123 @@
-<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>KasirMudah</title><link rel="stylesheet" href="style.css?v=9.8">
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Daftar - KasirMudah</title>
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#16a34a">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="apple-touch-icon" href="icon-192.png">
 <style>
-.wrap2{max-width:420px;margin:0 auto;padding:16px}
-.logo{font-size:48px;text-align:center;margin:20px 0 4px}
-.title{font-size:26px;font-weight:800;text-align:center;margin:0}
-.sub{text-align:center;color:#666;margin:6px 0 20px}
-.card2{background:#fff;border-radius:16px;padding:18px;box-shadow:0 4px 20px rgba(0,0,0,.08);margin-bottom:12px}
-.inp{width:100%;padding:14px;border:1.5px solid #ddd;border-radius:12px;font-size:16px;box-sizing:border-box;margin-bottom:10px}
-.btnBig{width:100%;padding:14px;border:none;border-radius:12px;font-size:16px;font-weight:700;cursor:pointer}
-.btnGreen{background:#16a34a;color:#fff}
-.btnDark{background:#111;color:#fff}
-.btnGhost{background:#f1f5f9;color:#111}
-.roleGrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
-.roleBtn{padding:14px;border:2px solid #eee;border-radius:12px;background:#fff;cursor:pointer;font-size:15px;font-weight:700}
-.roleBtn.active{border-color:#16a34a;background:#f0fdf4}
-.muted2{color:#666;font-size:13px;text-align:center}
-.hidden2{display:none!important}
-.badge{display:inline-block;background:#dcfce7;color:#166534;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:700}
+  body{font-family:system-ui,sans-serif;background:#f1f5f9;margin:0;padding:20px}
+  .box{max-width:420px;margin:30px auto;background:#fff;padding:24px;border-radius:16px;box-shadow:0 4px 20px rgba(0,0,0,.08)}
+  h2{margin:0 0 4px} p{color:#64748b;font-size:14px}
+  input{width:100%;padding:12px;border:1px solid #cbd5e1;border-radius:10px;box-sizing:border-box;margin-top:10px;font-size:15px}
+  button{width:100%;padding:13px;background:#16a34a;color:#fff;border:0;border-radius:10px;font-weight:700;font-size:16px;margin-top:14px;cursor:pointer}
+  button:disabled{opacity:.6}
+  .ok{background:#dcfce7;color:#166534;padding:14px;border-radius:10px;margin-top:14px;text-align:center;font-weight:700}
+  .err{background:#fee2e2;color:#991b1b;padding:12px;border-radius:10px;margin-top:14px;font-size:13px}
+  .kode{font-size:26px;letter-spacing:2px;background:#fff;padding:10px;border-radius:8px;margin-top:8px;border:1px dashed #16a34a}
+  .badge{background:#dcfce7;color:#166534;padding:6px 10px;border-radius:99px;font-size:12px;font-weight:700;display:inline-block}
+  a{color:#16a34a}
 </style>
 </head>
 <body>
-<div class="wrap2">
-<div class="logo">🧾</div>
-<h1 class="title">KasirMudah</h1>
-<p class="sub">Kasir warung, tanpa ribet. <span class="badge" id="statusNet">● ONLINE</span></p>
-
-<div id="boxSudah" class="card2 hidden2">
-  <h2 style="margin:0 0 4px">Halo, <span id="namaWarung">Warung Kamu</span></h2>
-  <p class="muted2" id="infoWarung" style="text-align:left">-</p>
-  <div style="display:grid;gap:10px;margin-top:14px">
-    <button class="btnBig btnDark" onclick="masukPeran('bos.html')">👑 Masuk sebagai BOS</button>
-    <button class="btnBig btnGreen" onclick="masukPeran('kasir.html')">🧾 Masuk sebagai KASIR</button>
-    <button class="btnBig btnGreen" onclick="masukPeran('pelayan.html')">🧑‍🍳 Masuk sebagai PELAYAN</button>
-    <button class="btnBig btnGreen" onclick="masukPeran('dapur.html')">🍳 Masuk sebagai DAPUR</button>
-  </div>
-  <button class="btnBig btnGhost" style="margin-top:10px" onclick="gantiAkun()">Ganti Akun</button>
+<div class="box">
+  <span class="badge">PERMANEN • Sekali Bayar</span>
+  <h2>Daftar KasirMudah</h2>
+  <p>Permanen, sekali bayar, pakai selamanya.<br>1 Gmail = 1 kode lisensi. Kode langsung aktif, tidak perlu tunggu.</p>
+  <input id="email" type="email" placeholder="Gmail kamu, contoh: nama@gmail.com" autocomplete="email">
+  <input id="pass" type="password" placeholder="Buat password (min 8 huruf)" autocomplete="new-password">
+  <button id="btn" onclick="daftar()">DAFTAR & DAPAT KODE</button>
+  <div id="msg"></div>
+  <p style="text-align:center;margin-top:16px">Sudah punya akun? <a href="index.html">Masuk ke Kasir</a></p>
 </div>
-
-<div id="boxLogin" class="card2">
-  <h2 style="margin:0 0 12px">Masuk</h2>
-  <label style="font-weight:700;font-size:13px">GMAIL WARUNG</label>
-  <input id="inEmail" class="inp" placeholder="nama@gmail.com" type="email" autocomplete="email" style="text-transform:none">
-  <label style="font-weight:700;font-size:13px">MASUK SEBAGAI</label>
-  <div class="roleGrid" id="roleGrid">
-    <button type="button" class="roleBtn active" data-role="bos.html" onclick="pilihPeran(this)">👑 BOS</button>
-    <button type="button" class="roleBtn" data-role="kasir.html" onclick="pilihPeran(this)">🧾 KASIR</button>
-    <button type="button" class="roleBtn" data-role="pelayan.html" onclick="pilihPeran(this)">🧑‍🍳 PELAYAN</button>
-    <button type="button" class="roleBtn" data-role="dapur.html" onclick="pilihPeran(this)">🍳 DAPUR</button>
-  </div>
-  <label style="font-weight:700;font-size:13px">PIN</label>
-  <input id="inPin" class="inp" placeholder="PIN 4 angka" maxlength="4" inputmode="numeric" type="password" onkeydown="if(event.key==='Enter')doLogin()">
-  <p class="muted2">PIN BOS awal: 8821. PIN staf dari BOS.</p>
-  <button class="btnBig btnGreen" onclick="doLogin()">MASUK →</button>
-  <p class="muted2" id="loginError" style="color:#dc2626;font-weight:700"></p>
-  <hr style="border:none;border-top:1px solid #eee;margin:16px 0">
-  <p class="muted2">Belum punya warung?</p>
-  <button class="btnBig btnGhost" onclick="location.href='daftar.html'">Buat Warung Baru</button>
-</div>
-
-<div class="card2"><p class="muted2">✅ Login pakai Gmail, tidak hafal kode<br>✅ Bisa jualan walau internet mati, nanti sinkron otomatis<br>✅ Bisa di-install ke HP seperti aplikasi</p></div>
-</div>
-
 <script src="https://cdn.jsdelivr.net/npm/appwrite@30.0.0/dist/iife/sdk.js"></script>
 <script src="config.js?v=9.8"></script>
 <script src="license.js?v=9.8"></script>
-<script src="offline.js?v=1"></script>
 <script>
-var peranDipilih = 'bos.html';
-function pilihPeran(el){
-  document.querySelectorAll('.roleBtn').forEach(function(b){b.classList.remove('active')});
-  el.classList.add('active'); peranDipilih = el.getAttribute('data-role');
-}
-function masukPeran(p){ location.href = p; }
-function gantiAkun(){
-  localStorage.removeItem('km_kode_warung'); localStorage.removeItem('kode_warung');
-  localStorage.removeItem('km_email'); localStorage.removeItem('km_peran');
-  document.getElementById('boxSudah').classList.add('hidden2');
-  document.getElementById('boxLogin').classList.remove('hidden2');
-}
-async function cariKodeDariEmail(email){
-  // 1. Kalau license.js sudah punya fungsi by email, pakai itu
-  if(window.cekLisensiByEmail) return await window.cekLisensiByEmail(email);
-  // 2. Kalau tidak, coba cari lewat Appwrite langsung (koleksi lisensi)
+async function daftar(){
+  var email = document.getElementById('email').value.trim().toLowerCase();
+  var pass = document.getElementById('pass').value;
+  var msg = document.getElementById('msg');
+  var btn = document.getElementById('btn');
+  if(!email || !email.includes('@')){ msg.innerHTML='<div class="err">Isi Gmail yang benar dulu</div>'; return; }
+  if(!pass || pass.length < 8){ msg.innerHTML='<div class="err">Password minimal 8 huruf</div>'; return; }
+  btn.disabled = true; btn.textContent = 'Mendaftarkan...';
+  msg.innerHTML = '';
   try{
     var CFG = window.WARUNG_CONFIG;
-    var client = new Appwrite.Client().setEndpoint(CFG.APPWRITE_ENDPOINT).setProject(CFG.APPWRITE_PROJECT);
-    var db = new Appwrite.TablesDB(client);
-    var colLisensi = (CFG.COL && (CFG.COL.lisensi || CFG.COL.licenses || CFG.COL.lisensis)) || 'lisensi';
-    var r = await db.listRows(CFG.DB_ID, colLisensi, [Appwrite.Query.equal('email', email.toLowerCase()), Appwrite.Query.limit(1)]);
-    var rows = r.rows || r.documents || [];
-    return rows[0] || null;
-  }catch(e){ return null; }
+    var LC = window.LICENSE_CONFIG || CFG;
+    var endpoint = CFG.APPWRITE_ENDPOINT || LC.ENDPOINT;
+    var project = CFG.APPWRITE_PROJECT || LC.PROJECT;
+    var H = { 'Content-Type':'application/json', 'X-Appwrite-Project': project };
+    var r1 = await fetch(endpoint + '/account', { method:'POST', headers:H, body: JSON.stringify({userId:'unique()', email:email, password:pass, name:email.split('@')[0]}) });
+    var a1 = await r1.json();
+    if(!r1.ok){
+      if((a1.message||'').toLowerCase().includes('already') || a1.code === 409){
+        await ambilKodeLama(email, pass);
+        return;
+      }
+      throw new Error(a1.message || 'Gagal daftar');
+    }
+    try{ await fetch(endpoint + '/account/sessions/email', { method:'POST', headers:H, body: JSON.stringify({email:email, password:pass}) }); }catch(e){}
+    try{ await fetch(endpoint + '/account/verification', { method:'POST', headers:H, body: JSON.stringify({url: location.origin + '/daftar.html'}) }); }catch(e){}
+    var kode = 'KM-' + Math.random().toString(36).slice(2,6).toUpperCase() + '-' + Math.random().toString(36).slice(2,6).toUpperCase();
+    var dbId = LC.DB_ID || CFG.DB_ID;
+    var tableId = LC.TABLE_ID || (CFG.COL && (CFG.COL.lisensi || CFG.COL.licenses)) || 'lisensi';
+    var r2 = await fetch(endpoint + '/tablesdb/' + dbId + '/tables/' + tableId + '/rows', {
+      method:'POST',
+      headers:{ 'Content-Type':'application/json', 'X-Appwrite-Project': project },
+      body: JSON.stringify({ data: {
+        kode_warung: kode,
+        email_pembeli: email,
+        email: email,
+        aktif: true,
+        maxdapur: 1,
+        maxpelayan: 2,
+        maxkasir: 1,
+        maxstafdapur: 2,
+        maxmeja: 10,
+        maxmenu: 50
+      }})
+    });
+    var a2 = await r2.json();
+    if(!r2.ok) throw new Error(a2.message || 'Gagal simpan lisensi');
+    localStorage.setItem('km_kode_warung', kode);
+    localStorage.setItem('kode_warung', kode);
+    localStorage.setItem('km_email', email);
+    msg.innerHTML = '<div class="ok">✅ Berhasil! Cek Gmail untuk verifikasi<br>Kode Lisensi Kamu:<div class="kode">'+kode+'</div><br><small>Simpan kode ini. Sudah PERMANEN + JATAH.</small><br><br><button onclick="location.href=\'index.html\'" style="background:#111">👉 LANGSUNG MASUK KE KASIR</button></div>';
+  }catch(err){
+    msg.innerHTML = '<div class="err">'+err.message+'</div>';
+  }
+  btn.disabled = false; btn.textContent = 'DAFTAR & DAPAT KODE';
 }
-async function doLogin(){
-  var email = document.getElementById('inEmail').value.trim().toLowerCase();
-  var pin = document.getElementById('inPin').value.trim();
-  var err = document.getElementById('loginError'); err.innerText = '';
-  if(!email || email.indexOf('@') === -1){ err.innerText = 'Isi Gmail yang benar.'; return; }
-  if(!/^\d{4}$/.test(pin)){ err.innerText = 'PIN 4 angka!'; return; }
-  err.innerText = 'Mengecek...';
-  // Kalau user ketik KM-... di kolom email, anggap kode lama, tetap support
-  var kode = '';
-  var lis = null;
-  if(email.indexOf('km-') === 0){
-    kode = email.toUpperCase();
-    lis = await window.cekLisensi(kode);
-  } else {
-    lis = await cariKodeDariEmail(email);
-    if(lis) kode = lis.kode_warung || lis.kode || '';
+async function ambilKodeLama(email, pass){
+  var msg = document.getElementById('msg');
+  var btn = document.getElementById('btn');
+  var CFG = window.WARUNG_CONFIG;
+  var LC = window.LICENSE_CONFIG || CFG;
+  try{
+    var endpoint = CFG.APPWRITE_ENDPOINT || LC.ENDPOINT;
+    var project = CFG.APPWRITE_PROJECT || LC.PROJECT;
+    var dbId = LC.DB_ID || CFG.DB_ID;
+    var tableId = LC.TABLE_ID || (CFG.COL && (CFG.COL.lisensi || CFG.COL.licenses)) || 'lisensi';
+    var r = await fetch(endpoint + '/tablesdb/' + dbId + '/tables/' + tableId + '/rows?limit=100', { headers:{ 'X-Appwrite-Project': project } });
+    var d = await r.json();
+    var rows = d.rows || d.documents || [];
+    var row = null;
+    for(var i=0;i<rows.length;i++){
+      if(((rows[i].email_pembeli||rows[i].email||'').toLowerCase()) === email.toLowerCase()){ row = rows[i]; break; }
+    }
+    if(!row){ msg.innerHTML = '<div class="err">Gmail sudah terdaftar tapi kode tidak ketemu. Hubungi admin.</div>'; return; }
+    localStorage.setItem('km_kode_warung', row.kode_warung);
+    localStorage.setItem('kode_warung', row.kode_warung);
+    localStorage.setItem('km_email', email);
+    msg.innerHTML = '<div class="ok">Gmail sudah terdaftar.<br>Ini kode lama kamu:<div class="kode">'+row.kode_warung+'</div><br><button onclick="location.href=\'index.html\'" style="background:#111">👉 LANGSUNG MASUK KE KASIR</button></div>';
+  }catch(e){
+    msg.innerHTML = '<div class="err">'+e.message+'</div>';
   }
-  if(!lis || !kode){ err.innerText = 'Gmail ini belum terdaftar. Daftar dulu.'; return; }
-  if(!window.isLisensiAktif(lis)){ err.innerText = 'Warung tidak aktif.'; return; }
-  // Simpan kode di dalam HP saja, tidak ditampilkan di URL
-  localStorage.setItem('km_kode_warung', kode);
-  localStorage.setItem('kode_warung', kode);
-  localStorage.setItem('km_email', email);
-  localStorage.setItem('km_peran', peranDipilih);
-  localStorage.setItem('km_login_pin', pin);
-  location.href = peranDipilih;
+  if(btn){ btn.disabled = false; btn.textContent = 'DAFTAR & DAPAT KODE'; }
 }
-(function(){
-  var kode = localStorage.getItem('km_kode_warung') || '';
-  var email = localStorage.getItem('km_email') || '';
-  if(kode){
-    document.getElementById('boxSudah').classList.remove('hidden2');
-    document.getElementById('boxLogin').classList.add('hidden2');
-    document.getElementById('namaWarung').innerText = email ? email.split('@')[0] : 'Warung Kamu';
-    document.getElementById('infoWarung').innerText = 'Login sebagai ' + (email || 'pemilik warung') + '\nHP ini sudah ingat warung kamu.';
-  }
-  function updNet(){
-    var el = document.getElementById('statusNet');
-    el.innerText = navigator.onLine ? '● ONLINE' : '● OFFLINE - tetap bisa jualan';
-    el.style.background = navigator.onLine ? '#dcfce7' : '#fef9c3';
-  }
-  window.addEventListener('online', updNet); window.addEventListener('offline', updNet); updNet();
-  if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catch(function(){}); }
-})();
 </script>
-</body></html>
+</body>
+</html>
