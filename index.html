@@ -29,11 +29,11 @@
   </div>
 
   <script src="config.js"></script>
+  <script src="license.js"></script>
   <script>
     // Kode HANYA dari Gmail / daftar.html, tidak diketik, tidak ditanam
-    var kode = localStorage.getItem('km_kode_warung') || localStorage.getItem('kode_warung') || '';
-    // Buang kode lama yang bukan dari Gmail
-    if (kode && kode.indexOf('KM-') !== 0) kode = '';
+    // getKodeWarung() dari license.js: baca URL dulu, baru simpanan HP, buang kode lama bukan KM-
+    var kode = window.getKodeWarung ? window.getKodeWarung() : (localStorage.getItem('km_kode_warung') || localStorage.getItem('kode_warung') || '');
 
     if (kode) {
       document.getElementById('kodeInfo').innerText = 'Kode aktif dari Gmail: ' + kode;
