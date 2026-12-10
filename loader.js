@@ -12,7 +12,7 @@
   async function start(){
     try{
       // 1. Appwrite 17 - ini yang ada TablesDB
-      await loadScript('https://cdn.jsdelivr.net/npm/appwrite@17.0.0');
+      await loadScript('https://sdk.appwrite.io/web/19.0.0/sdk.min.js');
       console.log('Appwrite loaded:', typeof Appwrite, 'TablesDB:', typeof Appwrite.TablesDB);
       if(!window.Appwrite || !Appwrite.TablesDB){
         throw new Error('TablesDB tidak ketemu di Appwrite 17. Cek koneksi / CDN.');
