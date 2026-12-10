@@ -52,20 +52,18 @@ async function daftar(){
     var r1 = await fetch(cfg.ENDPOINT + '/account', { method:'POST', headers:H, body: JSON.stringify({userId:ID, email:email, password:pass, name:email.split('@')[0]}) });
     var a1 = await r1.json();
     if(!r1.ok){
-      // Kalau Gmail sudah pernah daftar, langsung ambil kode lamanya
       if((a1.message||'').toLowerCase().includes('already') || a1.code === 409){
         await ambilKodeLama(email, pass);
         return;
       }
       throw new Error(a1.message || 'Gagal daftar');
     }
-    var userId = a1.$id;
 
     // 2. Login dulu biar bisa kirim verifikasi
     await fetch(cfg.ENDPOINT + '/account/sessions/email', { method:'POST', headers:H, body: JSON.stringify({email:email, password:pass}) });
 
-    // 3. Kirim verifikasi - FIX RENDER, tidak pakai localhost lagi
-    try{ await fetch(cfg.ENDPOINT + '/account/verification', { method:'POST', headers:H, body: JSON.stringify({url: 'https://mavix-assistent.onrender.com/daftar.html'}) }); }catch(e){}
+    // 3. Kirim verifikasi - FIX RENDER BENAR
+    try{ await fetch(cfg.ENDPOINT + '/account/verification', { method:'POST', headers:H, body: JSON.stringify({url: 'https://kasirmudah-web.onrender.com/daftar.html'}) }); }catch(e){}
 
     // 4. Buat kode KM-XXXX-XXXX
     var kode = 'KM-' + Math.random().toString(36).slice(2,6).toUpperCase() + '-' + Math.random().toString(36).slice(2,6).toUpperCase();
