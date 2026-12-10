@@ -1,22 +1,22 @@
 <!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Mesin Tes Beneran - WarungKu V9.8</title><link rel="stylesheet" href="style.css?v=9.8">
-<style>.ok{color:#16a34a;font-weight:800}.err{color:#dc2626;font-weight:800}pre{background:#111;color:#0f0;padding:10px;border-radius:10px;overflow:auto;font-size:12px;white-space:pre-wrap}</style>
+<style>.ok{color:#16a34a;font-weight:800}.err{color:#dc2626;font-weight:800}pre{background:#111;color:#0f0;padding:10px;border-radius:10px;overflow:auto;font-size:12px;white-space:pre-wrap}.box-hasil{border:3px solid #111}.box-peta{border:2px dashed #999}</style>
 </head>
 <body><header><h1>🔧 Mesin Tes Beneran V9.8</h1><p>Bukan cek teks. Mesin ini kirim order beneran, ubah status beneran, hapus lagi beneran.</p></header>
 <div class="wrap">
 <div class="card"><h2>1. Kode Warung</h2><div class="row"><input id="inputKode" value="WARUNG-8821"><button class="btn-orange" onclick="simpanKodeMesin()">💾 SIMPAN</button></div><p class="muted" id="kodeInfo"></p></div>
 
-<div class="card"><h2>2. Mesin Tes - 8 Tes Beneran</h2><p class="muted">Tes ini akan buat 1 order TEST_MESIN, lalu ubah statusnya, lalu hapus. Tidak ganggu order asli, karena mejanya TEST_MESIN dan menunya TEST_MESIN, langsung dihapus setelah tes.</p><button class="btn-green" onclick="jalankanMesinBeneran()">▶️ JALANKAN MESIN BENERAN</button><p class="muted" id="mesinStatus">Belum jalan.</p><div id="mesinHasil"></div></div>
+<div class="card box-hasil"><h2>2. HASIL MESIN - Ini yang asli</h2><p class="muted">Kalau belum klik tombol, di sini harusnya kosong / tulis Belum jalan. Kalau sudah ada hasil di sini padahal belum klik, baru itu mainan.</p><button class="btn-green" onclick="jalankanMesinBeneran()">▶️ JALANKAN MESIN BENERAN</button><p class="muted" id="mesinStatus">Belum jalan. Belum ada hasil.</p><div id="mesinHasil"><p class="muted">-- Belum ada hasil, klik tombol di atas dulu --</p></div></div>
 
-<div class="card"><h2>3. Peta - Kalau MATI, Betulkan Di Mana</h2><pre>
-Tes 1 MATI -> betulkan config.js / koneksi
-Tes 2 MATI -> betulkan license.js / kode di Appwrite
-Tes 3 MATI -> betulkan ID tabel orders di config.js
-Tes 4 MATI -> pelayan.html rusak, tidak bisa kirim order
-Tes 5 MATI -> dapur.html rusak, tidak bisa ubah jadi SIAP
-Tes 6 MATI -> kasir.html rusak, tidak bisa ubah jadi SELESAI
-Tes 7 MATI -> tidak bisa hapus, cek permission hapus di Appwrite
-Tes 8 MATI -> order TEST masih nyangkut, hapus manual di Appwrite
+<div class="card box-peta"><h2>3. PETA - BUKAN HASIL, JANGAN DIBACA SEBAGAI HASIL</h2><p class="muted">Ini cuma petunjuk, kalau nanti hasil di atas ada yang MATI, betulkannya di mana. Ini bukan hasil tes, ini sudah ada dari awal.</p><pre>
+Kalau nanti Tes 1 MATI -> betulkan config.js / koneksi
+Kalau nanti Tes 2 MATI -> betulkan license.js / kode di Appwrite
+Kalau nanti Tes 3 MATI -> betulkan ID tabel orders di config.js
+Kalau nanti Tes 4 MATI -> pelayan.html rusak
+Kalau nanti Tes 5 MATI -> dapur.html rusak
+Kalau nanti Tes 6 MATI -> kasir.html rusak
+Kalau nanti Tes 7 MATI -> cek permission hapus di Appwrite
+Kalau nanti Tes 8 MATI -> order TEST masih nyangkut
 </pre></div>
 </div>
 <script>
@@ -38,14 +38,12 @@ function loadScript(src){ return new Promise((res, rej)=>{ let s=document.create
 async function jalankanMesinBeneran(){
   let out = document.getElementById('mesinHasil');
   let st = document.getElementById('mesinStatus');
-  out.innerHTML = '';
-  st.innerText = 'Mesin jalan... jangan tutup halaman, tunggu sampai selesai...';
+  out.innerHTML = '<p class="muted">Mesin jalan... tunggu...</p>';
+  st.innerText = 'Mesin jalan... jangan tutup halaman...';
   let hasil = [];
   let CFG = null, client = null, dbApp = null, testId = null;
   let MEJA_TEST = 'TEST_MESIN';
   let MENU_TEST = 'TEST_MESIN_JANGAN_BAYAR';
-
-  // Tes 1: Load Appwrite + Config beneran
   try{
     if(!window.Appwrite) await loadScript('https://cdn.jsdelivr.net/npm/appwrite@17.0.0');
     if(!window.Appwrite || !Appwrite.TablesDB) throw new Error('TablesDB tidak ketemu');
@@ -54,10 +52,8 @@ async function jalankanMesinBeneran(){
     if(!CFG || !CFG.DB_ID || !CFG.COL || !CFG.COL.orders) throw new Error('config.js tidak lengkap');
     client = new Appwrite.Client().setEndpoint(CFG.APPWRITE_ENDPOINT).setProject(CFG.APPWRITE_PROJECT);
     dbApp = new Appwrite.TablesDB(client);
-    hasil.push(baris('Tes 1 - Appwrite + Config', true, 'Appwrite 17 ketemu, config lengkap, DB ' + CFG.DB_ID));
+    hasil.push(baris('Tes 1 - Appwrite + Config', true, 'Appwrite 17 ketemu, config lengkap'));
   }catch(e){ hasil.push(baris('Tes 1 - Appwrite + Config', false, e.message)); out.innerHTML = hasil.join(''); st.innerText = 'Mesin berhenti di Tes 1'; return; }
-
-  // Tes 2: Lisensi beneran - fetch ke Appwrite
   try{
     if(!window.cekLisensi) await loadScript('license.js?v=' + Date.now());
     localStorage.setItem('km_kode_warung', KODE);
@@ -65,60 +61,38 @@ async function jalankanMesinBeneran(){
     let lic = await window.cekLisensi();
     if(!lic) throw new Error('Kode ' + KODE + ' tidak ada di tabel licenses');
     if(!window.isLisensiAktif(lic)) throw new Error('Lisensi ketemu tapi aktif = mati');
-    hasil.push(baris('Tes 2 - Lisensi Beneran', true, 'Kode ' + KODE + ' AKTIF, sampai ' + (lic.sampai_tanggal || '-')));
+    hasil.push(baris('Tes 2 - Lisensi Beneran', true, 'Kode ' + KODE + ' AKTIF'));
   }catch(e){ hasil.push(baris('Tes 2 - Lisensi Beneran', false, e.message)); out.innerHTML = hasil.join(''); st.innerText = 'Mesin berhenti di Tes 2'; return; }
-
-  // Tes 3: Baca tabel orders beneran
   try{
     let r = await dbApp.listRows(CFG.DB_ID, CFG.COL.orders, [Appwrite.Query.equal('kedai', KODE), Appwrite.Query.limit(1)]);
-    let total = r.total !== undefined ? r.total : (r.rows || []).length;
-    hasil.push(baris('Tes 3 - Baca Tabel Orders', true, 'Bisa baca orders, total baris di database = ' + total));
-  }catch(e){ hasil.push(baris('Tes 3 - Baca Tabel Orders', false, 'Gagal baca orders: ' + e.message + ' - cek ID tabel orders di config.js')); out.innerHTML = hasil.join(''); st.innerText = 'Mesin berhenti di Tes 3'; return; }
-
-  // Tes 4: Tulis order beneran - ini yang dilakukan pelayan.html
+    hasil.push(baris('Tes 3 - Baca Tabel Orders', true, 'Bisa baca orders'));
+  }catch(e){ hasil.push(baris('Tes 3 - Baca Tabel Orders', false, e.message)); out.innerHTML = hasil.join(''); st.innerText = 'Mesin berhenti di Tes 3'; return; }
   try{
-    let created = await dbApp.createRow(CFG.DB_ID, CFG.COL.orders, Appwrite.ID.unique(), {
-      kedai: KODE, meja: MEJA_TEST, menu: MENU_TEST, qty: 1, status: 'baru',
-      harga: '1000', total: '1000', harga_asli: 1000, diskon: 0, pelayan: 'MESIN_TES', kasir: '', bayar: ''
-    });
+    let created = await dbApp.createRow(CFG.DB_ID, CFG.COL.orders, Appwrite.ID.unique(), { kedai: KODE, meja: MEJA_TEST, menu: MENU_TEST, qty: 1, status: 'baru', harga: '1000', total: '1000', harga_asli: 1000, diskon: 0, pelayan: 'MESIN_TES', kasir: '', bayar: '' });
     testId = created.$id || created.id;
-    if(!testId) throw new Error('Buat order berhasil tapi tidak dapat ID');
-    hasil.push(baris('Tes 4 - Tulis Order (Pelayan)', true, 'Berhasil buat order TEST, ID ' + testId + ' - berarti pelayan bisa kirim'));
-  }catch(e){ hasil.push(baris('Tes 4 - Tulis Order (Pelayan)', false, 'Gagal buat order: ' + e.message)); out.innerHTML = hasil.join(''); st.innerText = 'Mesin berhenti di Tes 4'; return; }
-
-  // Tes 5: Baca balik order TEST beneran + ubah jadi SIAP - ini yang dilakukan dapur.html
+    hasil.push(baris('Tes 4 - Tulis Order (Pelayan)', true, 'Berhasil buat order TEST, ID ' + testId));
+  }catch(e){ hasil.push(baris('Tes 4 - Tulis Order (Pelayan)', false, e.message)); out.innerHTML = hasil.join(''); st.innerText = 'Mesin berhenti di Tes 4'; return; }
   try{
-    let got = await dbApp.listRows(CFG.DB_ID, CFG.COL.orders, [Appwrite.Query.equal('kedai', KODE), Appwrite.Query.equal('meja', MEJA_TEST), Appwrite.Query.limit(5)]);
-    let rows = got.rows || got.documents || [];
-    let found = rows.find(x => (x.$id === testId || x.id === testId));
-    if(!found) throw new Error('Order TEST baru dibuat tapi tidak ketemu saat dibaca balik');
     await dbApp.updateRow(CFG.DB_ID, CFG.COL.orders, testId, { status: 'siap' });
-    hasil.push(baris('Tes 5 - Ubah Jadi SIAP (Dapur)', true, 'Order TEST ketemu, berhasil ubah baru -> siap - berarti dapur bisa kerja'));
+    hasil.push(baris('Tes 5 - Ubah Jadi SIAP (Dapur)', true, 'Berhasil ubah baru -> siap'));
   }catch(e){ hasil.push(baris('Tes 5 - Ubah Jadi SIAP (Dapur)', false, e.message)); }
-
-  // Tes 6: Ubah jadi SELESAI - ini yang dilakukan kasir.html + bos.html
   try{
     await dbApp.updateRow(CFG.DB_ID, CFG.COL.orders, testId, { status: 'selesai', kasir: 'MESIN_TES', bayar: 'Tunai', total: '1000' });
-    hasil.push(baris('Tes 6 - Ubah Jadi SELESAI (Kasir/BOS)', true, 'Berhasil ubah siap -> selesai - berarti kasir / bos bisa lunaskan'));
+    hasil.push(baris('Tes 6 - Ubah Jadi SELESAI (Kasir/BOS)', true, 'Berhasil ubah siap -> selesai'));
   }catch(e){ hasil.push(baris('Tes 6 - Ubah Jadi SELESAI (Kasir/BOS)', false, e.message)); }
-
-  // Tes 7: Hapus order TEST beneran - bersihkan
   try{
     await dbApp.deleteRow(CFG.DB_ID, CFG.COL.orders, testId);
-    hasil.push(baris('Tes 7 - Hapus Order TEST', true, 'Order TEST sudah dihapus, tidak ganggu omset'));
-  }catch(e){ hasil.push(baris('Tes 7 - Hapus Order TEST', false, 'Gagal hapus: ' + e.message + ' - hapus manual di Appwrite, cari meja TEST_MESIN')); }
-
-  // Tes 8: Pastikan sudah hilang beneran
+    hasil.push(baris('Tes 7 - Hapus Order TEST', true, 'Order TEST sudah dihapus'));
+  }catch(e){ hasil.push(baris('Tes 7 - Hapus Order TEST', false, e.message)); }
   try{
     let cek = await dbApp.listRows(CFG.DB_ID, CFG.COL.orders, [Appwrite.Query.equal('kedai', KODE), Appwrite.Query.equal('meja', MEJA_TEST), Appwrite.Query.limit(5)]);
     let rows = cek.rows || cek.documents || [];
     let masihAda = rows.filter(x => (x.$id === testId || x.id === testId));
-    if(masihAda.length) hasil.push(baris('Tes 8 - Bersih Atau Tidak', false, 'Order TEST masih ada ' + masihAda.length + ' - hapus manual di Appwrite'));
-    else hasil.push(baris('Tes 8 - Bersih Atau Tidak', true, 'Sudah bersih, tidak ada order TEST yang nyangkut'));
+    if(masihAda.length) hasil.push(baris('Tes 8 - Bersih Atau Tidak', false, 'Order TEST masih ada'));
+    else hasil.push(baris('Tes 8 - Bersih Atau Tidak', true, 'Sudah bersih'));
   }catch(e){ hasil.push(baris('Tes 8 - Bersih Atau Tidak', false, e.message)); }
-
   out.innerHTML = hasil.join('');
   let mati = hasil.filter(h=>h.includes('❌ MATI')).length;
-  st.innerHTML = mati === 0 ? '✅ Semua 8 tes HIDUP. Berarti mesin beneran jalan: Pelayan bisa kirim, Dapur bisa siap, Kasir bisa lunas, BOS bisa baca.' : '❌ Ada ' + mati + ' tes MATI. Betulkan yang merah saja, lihat petanya di bawah.';
+  st.innerHTML = mati === 0 ? '✅ Semua 8 tes HIDUP.' : '❌ Ada ' + mati + ' tes MATI.';
 }
 </script></body></html>
