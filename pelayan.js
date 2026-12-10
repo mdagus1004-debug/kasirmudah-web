@@ -38,9 +38,9 @@ let _pendingCb = null;
 let _sedangKirim = false;
 
 async function cekLisensiPelayan(){
-  LISENSI = await window.cekLisensi();
+  LISENSI = await window.cekLisensi(KODE);
   if(!LISENSI || !window.isLisensiAktif(LISENSI)){
-    document.body.innerHTML = '<div style="padding:20px;font-family:sans-serif"><h2>⛔ Lisensi Tidak Aktif</h2><p>Kode warung tidak ditemukan / tidak aktif.<br>Hubungi developer.</p><button onclick="localStorage.removeItem(\'km_kode_warung\');localStorage.removeItem(\'kode_warung\');location.reload()" style="padding:12px;border-radius:10px">Ganti Kode Warung</button></div>';
+    document.body.innerHTML = '<div style="padding:20px;font-family:sans-serif"><h2>⛔ Lisensi Tidak Aktif</h2><p>Kode warung tidak ditemukan / tidak aktif.<br>Hubungi developer.</p><button onclick="localStorage.removeItem(\'km_kode_warung\');localStorage.removeItem(\'kode_warung\');location.href=\'index.html\'" style="padding:12px;border-radius:10px">Ganti Akun</button></div>';
     throw new Error('Lisensi tidak aktif');
   }
   if(LISENSI.sampai_tanggal){
@@ -99,6 +99,40 @@ async function getAll(c){
 }
 
 async function addDoc(c, d){ return await dbApp.createRow(DB_ID, colId(c), ID.unique(), { ...d, kedai: KODE }); }
+
+async function addDocAman(c, d){
+  if(!navigator.onLine){
+    window.simpanOrderOffline({ ...d, _type: 'create', _col: c });
+    return { _offline: true };
+  }
+  try{ return await addDoc(c, d); }
+  catch(e){
+    if(!navigator.onLine){
+      window.simpanOrderOffline({ ...d, _type: 'create', _col: c });
+      return { _offline: true };
+    }
+    throw e;
+  }
+}
+
+async function syncOfflinePelayan(){
+  if(!window.syncOffline) return;
+  var n = await window.syncOffline(async function(item){
+    if(item && item._type === 'upd') await dbApp.updateRow(DB_ID, colId(item.col), item.id, item.data);
+    else if(item && item._type === 'create'){
+      let copy = { ...item }; delete copy._type; delete copy._col;
+      await dbApp.createRow(DB_ID, colId(item._col || 'orders'), ID.unique(), { ...copy, kedai: KODE });
+    } else if(item && item.meja){
+      await dbApp.createRow(DB_ID, colId('orders'), ID.unique(), { ...item, kedai: KODE });
+    }
+  });
+  if(n > 0){
+    alert('✅ ' + n + ' order offline terkirim.');
+    await loadAll(renderPelayan);
+  }
+}
+window.addEventListener('online', syncOfflinePelayan);
+window.addEventListener('km-sync', syncOfflinePelayan);
 
 function hargaDiskonMenu(m){
   let disc = Math.min(100, Math.max(0, m.diskon || 0));
@@ -166,11 +200,23 @@ async function loadAll(cb){
     if(mejaPilih && !db.mejas.some(mjItem => mjItem.nama === mejaPilih)){
       mejaPilih = '';
     }
-    document.getElementById('statusKonek').innerHTML = 'Status: <span class="dot on"></span> Tersambung • ' + esc(KODE);
+    document.getElementById('statusKonek').innerHTML = 'Status: <span class="dot on"></span> Tersambung • ' + esc(KODE) + (navigator.onLine ? '' : ' • OFFLINE');
     document.getElementById('lastUpdate').innerText = 'Update: ' + new Date().toLocaleTimeString('id-ID', { timeZone: 'Asia/Jakarta' });
+    if(window.simpanCacheMenu) window.simpanCacheMenu(db.menus, db.mejas);
     if(cb) cb();
   }catch(e){
-    document.getElementById('statusKonek').innerHTML = 'Gagal: ' + esc(e.message);
+    if(window.ambilCacheMenu){
+      let cache = window.ambilCacheMenu();
+      if(cache && cache.menus){
+        db.menus = cache.menus; db.mejas = cache.mejas || [];
+        document.getElementById('statusKonek').innerHTML = 'Status: <span class="dot"></span> OFFLINE - pakai data terakhir • ' + esc(KODE);
+        if(cb) cb();
+      } else {
+        document.getElementById('statusKonek').innerHTML = 'Gagal: ' + esc(e.message);
+      }
+    } else {
+      document.getElementById('statusKonek').innerHTML = 'Gagal: ' + esc(e.message);
+    }
   }finally{
     _loading = false;
     if(_pendingCb){
@@ -284,10 +330,11 @@ async function kirimOrder(){
   let btn = document.getElementById('btnKirimOrder');
   if(btn) btn.disabled = true;
   try{
+    let isOffline = !navigator.onLine;
     while(keranjang.length){
       let item = keranjang[0];
       while(item.qty > 0){
-        await addDoc('orders', {
+        await addDocAman('orders', {
           meja: mejaPilih,
           menu: item.nama,
           qty: 1,
@@ -304,7 +351,7 @@ async function kirimOrder(){
       }
       keranjang.shift();
     }
-    alert('Order PUSH ke Dapur & Kasir!');
+    alert(isOffline ? 'Order disimpan OFFLINE! Akan terkirim pas online.' : 'Order PUSH ke Dapur & Kasir!');
     await loadAll(renderPelayan);
   }catch(e){
     alert('Sebagian/semua order gagal terkirim: ' + e.message);
@@ -318,6 +365,7 @@ async function kirimOrder(){
 cekLisensiPelayan().then(() => {
   loadAll(renderPelayan);
   startPush(renderPelayan);
+  setTimeout(syncOfflinePelayan, 2000);
 }).catch(e => {
   console.log('Lisensi gagal:', e.message);
   let sk = document.getElementById('statusKonek');
