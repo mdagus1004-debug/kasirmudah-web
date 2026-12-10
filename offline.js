@@ -1,10 +1,14 @@
 // offline.js - antrian offline kelas dunia
-// Cara pakai di kasir.js: kalau gagal kirim order karena offline, panggil window.simpanOrderOffline(order)
+// Cara pakai: kalau gagal kirim karena offline, panggil window.simpanOrderOffline(order)
 (function(){
   function getQ(){ try{ return JSON.parse(localStorage.getItem('km_offline_q') || '[]'); }catch(e){ return []; } }
   function setQ(q){ localStorage.setItem('km_offline_q', JSON.stringify(q)); }
   window.simpanOrderOffline = function(order){
-    var q = getQ(); q.push({ order: order, at: Date.now() }); setQ(q);
+    var q = getQ();
+    // Biar tidak double-wrap kalau sudah {order:...}
+    if(order && order.order && order.at && !order._type && !order.meja) q.push(order);
+    else q.push({ order: order, at: Date.now() });
+    setQ(q);
     return q.length;
   };
   window.jumlahOffline = function(){ return getQ().length; };
@@ -13,7 +17,7 @@
     if(!navigator.onLine) return 0;
     var sisa = [];
     for(var i=0;i<q.length;i++){
-      try{ await kirimFn(q[i].order); }catch(e){ sisa.push(q[i]); }
+      try{ await kirimFn(q[i].order !== undefined ? q[i].order : q[i]); }catch(e){ sisa.push(q[i]); }
     }
     setQ(sisa);
     return q.length - sisa.length;
