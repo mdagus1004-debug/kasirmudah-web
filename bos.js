@@ -29,7 +29,7 @@ async function cekLisensiBos(){
   LISENSI = await window.cekLisensi(KODE);
   if(!LISENSI){
     document.body.innerHTML = '<div style="padding:20px;font-family:sans-serif"><h2>Lisensi Tidak Aktif</h2><p>Kode warung tidak ditemukan: ' + KODE + '. Daftar pakai Gmail dulu.</p><button id="btnGantiKode" style="padding:12px;border-radius:10px">Ke Daftar</button></div>';
-    document.getElementById('btnGantiKode').onclick = function(){ location.href = 'index.html'; };
+    document.getElementById('btnGantiKode').onclick = function(){ location.href = 'masuk.html'; };
     throw new Error('Lisensi tidak aktif');
   }
   if(!window.isLisensiAktif(LISENSI)){
