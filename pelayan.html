@@ -1,16 +1,33 @@
 <!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Pelayan - WarungKu V9.8</title><link rel="stylesheet" href="style.css?v=9.8">
-<link rel="manifest" href="manifest.json">
-<meta name="theme-color" content="#16a34a">
+<title>Pelayan - WarungKu</title><link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#111111">
+<style>
+*{box-sizing:border-box}
+:root{--bg:#faf8f5;--card:#fff;--text:#111;--muted:#6b6b6b;--line:#e8e2d9;--gold:#c9a96a;--gold-bg:#fdfaf3;--black:#111;--danger:#b91c1c;--danger-bg:#fef2f2}
+body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;font-size:14px;line-height:1.5;padding-bottom:72px}
+header{position:sticky;top:0;background:rgba(255,255,255,.92);backdrop-filter:blur(10px);border-bottom:1px solid var(--line);padding:12px 16px;display:flex;justify-content:space-between;align-items:center;z-index:10}
+header h1{margin:0;font-size:16px;letter-spacing:-.2px}header p{margin:2px 0 0;font-size:12px;color:var(--muted)}header a{color:var(--text);text-decoration:none;font-weight:600}
+.muted{color:var(--muted);font-size:12.5px}.text-danger{color:var(--danger)}.text-success{color:#166534}
+.wrap{max-width:900px;margin:0 auto;padding:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+.card h2{margin:0 0 10px;font-size:14px;letter-spacing:-.1px}
+button{border:1px solid var(--line);border-radius:9px;padding:10px 12px;cursor:pointer;font-weight:600;font-size:13px;background:#f3f4f6;color:var(--text)}
+.btn-primary,.btn-green{background:#111;color:#fff;border-color:#111}.btn-ghost{background:#f3f4f6}.btn-danger{background:var(--danger-bg);color:var(--danger);border-color:#fecaca}
+.btn-ghost.is-active{background:#111;color:#fff;border-color:#111}
+.item{border:1px solid var(--line);border-radius:10px;padding:11px;margin-top:8px;display:flex;justify-content:space-between;align-items:center;gap:10px;background:#fff}.item.is-dim{opacity:.55}.aksi{display:flex;gap:6px}
+#pilihPelayanArea,#listMejaBtn{display:flex;gap:6px;flex-wrap:wrap}
+.bottom-nav{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);display:flex;z-index:10}.bottom-nav a{flex:1;text-align:center;padding:11px 4px;text-decoration:none;color:var(--muted);font-size:12.5px;font-weight:600}.bottom-nav a.active{color:#111}
+@media(min-width:900px){.wrap{padding:18px}.card{padding:16px}}
+</style>
 </head>
-<body><header><h1>🧑‍🍳 Pelayan V9.8</h1><p><a href="index.html">← Semua Peran</a> • <span class="muted" id="lockInfo" style="display:none;font-weight:700"></span></p></header>
+<body><header><h1>Pelayan</h1><p><a href="index.html">Semua Peran</a> • <span class="muted" id="lockInfo" style="display:none;font-weight:700"></span></p></header>
 <div class="wrap">
 <div class="card no-print card-status"><p class="muted" id="statusKonek">Menghubungkan...</p><p class="muted" id="lastUpdate">-</p></div>
-<div class="card"><h2>🧑‍🍳 Pelayan Bertugas</h2><div id="pilihPelayanArea"></div><h2 style="margin-top:12px">🪑 Meja</h2><div id="listMejaBtn"></div><p class="muted">Dipilih: <b id="mejaDipilih">Belum pilih</b></p></div>
-<div class="card"><h2>📋 Menu</h2><div id="listMenuPelayan"></div></div>
-<div class="card"><h2>🛒 Keranjang</h2><div id="isiKeranjang">Keranjang kosong</div><p style="font-weight:800" id="totalKeranjang">Total: Rp 0</p><p class="muted" id="hematKeranjang"></p><button id="btnKirimOrder" class="btn-green" style="width:100%" onclick="kirimOrder()">🚀 KIRIM KE DAPUR</button></div>
+<div class="card"><h2>Pelayan Bertugas</h2><div id="pilihPelayanArea"></div><h2 style="margin-top:14px">Meja</h2><div id="listMejaBtn"></div><p class="muted">Dipilih: <b id="mejaDipilih">Belum pilih</b></p></div>
+<div class="card"><h2>Menu</h2><div id="listMenuPelayan"></div></div>
+<div class="card"><h2>Keranjang</h2><div id="isiKeranjang">Keranjang kosong</div><p style="font-weight:800" id="totalKeranjang">Total: Rp 0</p><p class="muted" id="hematKeranjang"></p><button id="btnKirimOrder" class="btn-primary" style="width:100%" onclick="kirimOrder()">Kirim ke Dapur</button></div>
 </div>
-<div class="bottom-nav"><a href="index.html">🏠 Peran</a><a href="bos.html">👑 BOS</a><a href="kasir.html">🧾 Kasir</a><a href="dapur.html">🍳 Dapur</a><a href="pelayan.html" class="active">🧑‍🍳 Pelayan</a></div>
+<div class="bottom-nav"><a href="index.html">Peran</a><a href="bos.html">BOS</a><a href="kasir.html">Kasir</a><a href="dapur.html">Dapur</a><a href="pelayan.html" class="active">Pelayan</a></div>
 <script src="https://cdn.jsdelivr.net/npm/appwrite@30.0.0/dist/iife/sdk.js"></script>
 <script src="config.js?v=9.8"></script>
 <script src="license.js?v=9.8"></script>
