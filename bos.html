@@ -1,5 +1,5 @@
 <!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>BOS - WarungKu V9.8</title><link rel="stylesheet" href="style.css?v=9.8">
+<title>BOS - WarungKu V9.8</title><link rel="stylesheet" href="style.css?v=10.0">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#16a34a">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
@@ -56,21 +56,22 @@
 </div>
 <div class="bottom-nav"><a href="bos.html" class="active">👑 BOS</a><a href="kasir.html">🧾 Kasir</a><a href="dapur.html">🍳 Dapur</a><a href="pelayan.html">🧑‍🍳 Pelayan</a></div>
 <script src="https://cdn.jsdelivr.net/npm/appwrite@30.0.0/dist/iife/sdk.js"></script>
-<script src="config.js?v=9.8"></script>
-<script src="license.js?v=9.8"></script>
+<script src="config.js?v=10.0"></script>
+<script src="license.js?v=10.0"></script>
 <script src="offline.js?v=1"></script>
-<script src="bos.js?v=9.8"></script>
 <script>
 (function(){
-  var kode = (localStorage.getItem('km_kode_warung') || localStorage.getItem('kode_warung') || '').trim();
   var dariUrl = new URLSearchParams(location.search).get('kode');
   if(dariUrl){
     localStorage.setItem('km_kode_warung', dariUrl.toUpperCase());
     localStorage.setItem('kode_warung', dariUrl.toUpperCase());
+    localStorage.setItem('km_kode', dariUrl.toUpperCase());
     history.replaceState({}, '', 'bos.html');
-  } else if(!kode){
-    location.href = 'masuk.html';
+  } else {
+    var kode = (localStorage.getItem('km_kode_warung') || localStorage.getItem('kode_warung') || '').trim();
+    if(!kode) location.href = 'masuk.html';
   }
 })();
 </script>
+<script src="bos.js?v=10.0"></script>
 </body></html>
