@@ -5,15 +5,20 @@ const dbApp = new TablesDB(client);
 const DB_ID = CFG.DB_ID;
 const COL = CFG.COL;
 function colId(k){ return COL[k] || k; }
-// SATU KALI SAJA: ambil kode di sini, habis ini tidak panggil getKodeWarung() lagi
-// license.js yang sudah urus baca ?kode= dari URL + simpan ke HP
+// Helper Bahasa & Mata Uang - dari bahasa.js V10.2
+// Fallback ke RM, karena jual di Malaysia
+function FM(n){
+  try{ if(typeof UANG === 'function') return UANG(n); }catch(e){}
+  try{ return new Intl.NumberFormat('en-US', { style:'currency', currency:'MYR', minimumFractionDigits:2, maximumFractionDigits:2 }).format(Number(n)||0); }catch(e){ return 'RM ' + (Number(n)||0).toLocaleString('en-US'); }
+}
+function TT(k, fallback){ try{ if(typeof T === 'function'){ var v = T(k); if(v !== k) return v; } }catch(e){} return fallback || k; }
 let KODE = window.getKodeWarung ? window.getKodeWarung() : '';
 const _p = new URLSearchParams(location.search);
 const QR_LOCK = _p.get('lock') === '1';
 if(QR_LOCK && KODE){
   setTimeout(() => {
     let li = document.getElementById('lockInfo');
-    if(li){ li.style.display = 'block'; li.innerText = 'Terkunci QR • Pelayan • ' + KODE; }
+    if(li){ li.style.display = 'block'; li.innerText = TT('terkunci_qr','Terkunci QR') + ' • ' + TT('pelayan','Pelayan') + ' • ' + KODE; }
   }, 100);
 }
 let db = { dapurs: [], menus: [], mejas: [], stafs: [], orders: [] };
@@ -29,20 +34,18 @@ function lisensiHTML(judul, isi, btn){
   return '<div style="margin:0;background:#faf8f5;color:#111;font-family:Inter,system-ui,Arial,sans-serif;padding:16px"><div style="max-width:440px;margin:28px auto;background:#fff;border:1px solid #e8e2d9;border-radius:18px;padding:20px"><div style="font-size:11px;letter-spacing:2px;color:#c9a96a;font-weight:700">KASIR RESTORAN</div><h2 style="margin:8px 0 0">' + judul + '</h2><p style="color:#6b6b6b">' + isi + '</p>' + (btn || '') + '</div></div>';
 }
 async function cekLisensiPelayan(){
-  // Pakai KODE yang sudah diambil sekali di atas. Tidak panggil getKodeWarung() lagi.
   LISENSI = await window.cekLisensi(KODE);
   if(!LISENSI || !window.isLisensiAktif(LISENSI)){
-    document.body.innerHTML = lisensiHTML('Lisensi Tidak Aktif', 'Kode warung tidak ditemukan / tidak aktif.<br>Hubungi developer.', '<button onclick="localStorage.removeItem(\'km_kode_warung\');localStorage.removeItem(\'kode_warung\');location.href=\'index.html\'" style="width:100%;padding:13px;border-radius:11px;background:#111;color:#fff;border:0;font-weight:650">Ganti Akun</button>');
+    document.body.innerHTML = lisensiHTML(TT('lisensi_tidak_aktif','Lisensi Tidak Aktif'), 'Kode warung tidak ditemukan / tidak aktif.<br>Hubungi developer.', '<button onclick="localStorage.removeItem(\'km_kode_warung\');localStorage.removeItem(\'kode_warung\');location.href=\'index.html\'" style="width:100%;padding:13px;border-radius:11px;background:#111;color:#fff;border:0;font-weight:650">' + TT('ganti_akun','Ganti Akun') + '</button>');
     throw new Error('Lisensi tidak aktif');
   }
   if(LISENSI.sampai_tanggal){
     let today = window.tanggalLisensiHariIni();
     if(LISENSI.sampai_tanggal < today){
-      document.body.innerHTML = lisensiHTML('Lisensi Kedaluwarsa', 'Sampai: ' + esc(LISENSI.sampai_tanggal) + '<br>Hubungi developer.', '');
+      document.body.innerHTML = lisensiHTML(TT('lisensi_kedaluwarsa','Lisensi Kedaluwarsa'), 'Sampai: ' + esc(LISENSI.sampai_tanggal) + '<br>Hubungi developer.', '');
       throw new Error('Kedaluarsa');
     }
   }
-  // Kalau lisensi kembalikan kode yang sama, pakai itu. Kalau beda, update KODE sekali di sini.
   if(LISENSI.kode_warung && LISENSI.kode_warung !== KODE){
     KODE = LISENSI.kode_warung;
     if(window.setKodeWarung) window.setKodeWarung(KODE);
@@ -50,7 +53,7 @@ async function cekLisensiPelayan(){
   stafPelayanDipilih = localStorage.getItem('staf_pelayan_' + KODE) || '';
   if(QR_LOCK){
     let li = document.getElementById('lockInfo');
-    if(li){ li.style.display = 'block'; li.innerText = 'Terkunci QR • Pelayan • ' + KODE; }
+    if(li){ li.style.display = 'block'; li.innerText = TT('terkunci_qr','Terkunci QR') + ' • ' + TT('pelayan','Pelayan') + ' • ' + KODE; }
   }
 }
 function esc(s){ return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
@@ -113,13 +116,13 @@ async function loadAll(cb){
     let pelayanAktif = db.stafs.filter(st => st.p === 'Pelayan' || st.p === 'Bos');
     if(stafPelayanDipilih && !pelayanAktif.some(st => st.n === stafPelayanDipilih)){ stafPelayanDipilih = ''; localStorage.removeItem('staf_pelayan_' + KODE); }
     if(mejaPilih && !db.mejas.some(mjItem => mjItem.nama === mejaPilih)){ mejaPilih = ''; }
-    document.getElementById('statusKonek').innerHTML = 'Status: <span class="dot on"></span> Tersambung • ' + esc(KODE) + (navigator.onLine ? '' : ' • OFFLINE');
+    document.getElementById('statusKonek').innerHTML = 'Status: <span class="dot on"></span> ' + TT('tersambung','Tersambung') + ' • ' + esc(KODE) + (navigator.onLine ? '' : ' • ' + TT('offline','OFFLINE'));
     document.getElementById('lastUpdate').innerText = 'Update: ' + new Date().toLocaleTimeString('id-ID', { timeZone: 'Asia/Jakarta' });
     if(window.simpanCacheMenu) window.simpanCacheMenu(db.menus, db.mejas);
     if(cb) cb();
   }catch(e){
-    if(window.ambilCacheMenu){ let cache = window.ambilCacheMenu(); if(cache && cache.menus){ db.menus = cache.menus; db.mejas = cache.mejas || []; document.getElementById('statusKonek').innerHTML = 'Status: <span class="dot"></span> OFFLINE - pakai data terakhir • ' + esc(KODE); if(cb) cb(); } else { document.getElementById('statusKonek').innerHTML = 'Gagal: ' + esc(e.message); } }
-    else { document.getElementById('statusKonek').innerHTML = 'Gagal: ' + esc(e.message); }
+    if(window.ambilCacheMenu){ let cache = window.ambilCacheMenu(); if(cache && cache.menus){ db.menus = cache.menus; db.mejas = cache.mejas || []; document.getElementById('statusKonek').innerHTML = 'Status: <span class="dot"></span> ' + TT('offline','OFFLINE') + ' - pakai data terakhir • ' + esc(KODE); if(cb) cb(); } else { document.getElementById('statusKonek').innerHTML = TT('gagal','Gagal') + ': ' + esc(e.message); } }
+    else { document.getElementById('statusKonek').innerHTML = TT('gagal','Gagal') + ': ' + esc(e.message); }
   }finally{
     _loading = false;
     if(_pendingCb){ let next = _pendingCb; _pendingCb = null; await loadAll(next); }
@@ -135,7 +138,7 @@ function pilihStafPelayan(n){ stafPelayanDipilih = n; localStorage.setItem('staf
 function pilihMeja(n){ mejaPilih = n; renderPelayan(); }
 function tambahKeranjang(id){
   let m = db.menus.find(x => x.id === id); if(!m) return;
-  if(stokSisa(m.n) <= 0) return alert(m.n + ' HABIS! Stok 0. Minta BOS tambah stok.');
+  if(stokSisa(m.n) <= 0) return alert(m.n + ' ' + TT('stok_habis','HABIS!') + ' Stok 0. Minta BOS tambah stok.');
   let hd = hargaDiskonMenu(m);
   let ada = keranjang.find(x => x.nama === m.n);
   if(ada) ada.qty++;
@@ -144,7 +147,7 @@ function tambahKeranjang(id){
 }
 function tambahByNama(nama){
   let m = db.menus.find(x => x.n === nama); if(!m) return;
-  if(stokSisa(nama) <= 0) return alert(nama + ' HABIS! Stok 0.');
+  if(stokSisa(nama) <= 0) return alert(nama + ' ' + TT('stok_habis','HABIS!') + ' Stok 0.');
   let ada = keranjang.find(x => x.nama === nama);
   if(ada) ada.qty++;
   renderKeranjang(); renderPelayan();
@@ -160,31 +163,31 @@ function hapusKeranjang(nama){
 }
 function renderKeranjang(){
   let el = document.getElementById('isiKeranjang'); if(!el) return;
-  el.innerHTML = keranjang.length ? keranjang.map(x => `<div class="item"><div><b>${esc(x.nama)} x${x.qty}</b><br><small>Rp ${(x.harga * x.qty).toLocaleString('id-ID')}${x.diskon > 0 ? ' <span class="text-danger">- ' + x.diskon + '%</span> <s class="muted">Rp ' + ((x.hAsli || x.harga) * x.qty).toLocaleString('id-ID') + '</s>' : ''}</small></div><div class="aksi"><button class="btn-ghost" onclick="kurangKeranjang('${escAttr(x.nama)}')">-</button><button class="btn-ghost" onclick="tambahByNama('${escAttr(x.nama)}')">+</button><button class="btn-danger" onclick="hapusKeranjang('${escAttr(x.nama)}')">Hapus</button></div></div>`).join('') : 'Keranjang kosong';
+  el.innerHTML = keranjang.length ? keranjang.map(x => `<div class="item"><div><b>${esc(x.nama)} x${x.qty}</b><br><small>${FM(x.harga * x.qty)}${x.diskon > 0 ? ' <span class="text-danger">- ' + x.diskon + '%</span> <s class="muted">' + FM((x.hAsli || x.harga) * x.qty) + '</s>' : ''}</small></div><div class="aksi"><button class="btn-ghost" onclick="kurangKeranjang('${escAttr(x.nama)}')">-</button><button class="btn-ghost" onclick="tambahByNama('${escAttr(x.nama)}')">+</button><button class="btn-danger" onclick="hapusKeranjang('${escAttr(x.nama)}')">${TT('hapus','Hapus')}</button></div></div>`).join('') : TT('keranjang_kosong','Keranjang kosong');
   let total = keranjang.reduce((a, x) => a + x.harga * x.qty, 0);
   let asli = keranjang.reduce((a, x) => a + (x.hAsli || x.harga) * x.qty, 0);
-  document.getElementById('totalKeranjang').innerText = 'Total: Rp ' + total.toLocaleString('id-ID');
+  document.getElementById('totalKeranjang').innerText = TT('total','Total') + ': ' + FM(total);
   let hematEl = document.getElementById('hematKeranjang');
-  if(hematEl) hematEl.innerText = (asli - total) > 0 ? 'Hemat Rp ' + (asli - total).toLocaleString('id-ID') + ' dari diskon menu' : '';
+  if(hematEl) hematEl.innerText = (asli - total) > 0 ? TT('hemat_diskon','Hemat dari diskon menu') + ' ' + FM(asli - total) : '';
 }
 function renderPelayan(){
   let list = db.stafs.filter(s => s.p === 'Pelayan' || s.p === 'Bos');
   document.getElementById('pilihPelayanArea').innerHTML = list.length ? list.map(s => `<button class="btn-ghost ${stafPelayanDipilih === s.n ? 'is-active' : ''}" onclick="pilihStafPelayan('${escAttr(s.n)}')">${esc(s.n)} ${stafPelayanDipilih === s.n ? '•' : ''}</button>`).join('') : '<span class="muted">Belum ada Pelayan. Buat di BOS > Rakit.</span>';
   document.getElementById('listMejaBtn').innerHTML = db.mejas.map(m => `<button class="btn-ghost ${mejaPilih === m.nama ? 'is-active' : ''}" onclick="pilihMeja('${escAttr(m.nama)}')">${esc(m.nama)}</button>`).join('');
-  document.getElementById('mejaDipilih').innerText = mejaPilih || 'Belum pilih';
+  document.getElementById('mejaDipilih').innerText = mejaPilih || TT('belum_pilih','Belum pilih');
   document.getElementById('listMenuPelayan').innerHTML = db.menus.map(m => {
     let hd = hargaDiskonMenu(m);
     let sisa = stokSisaTanpaKeranjang(m.n);
     let habis = sisa <= 0;
-    return `<div class="item ${habis ? 'is-dim' : ''}"><div><b>${esc(m.n)} ${hd.disc > 0 ? '<span class="text-danger">- ' + hd.disc + '%</span>' : ''}</b><br><small>${hd.disc > 0 ? '<s class="muted">Rp ' + hd.hAsli.toLocaleString('id-ID') + '</s> ' : ''}Rp ${hd.hAkhir.toLocaleString('id-ID')} • ${esc(m.d)} • Stok: <b class="${sisa <= 5 ? 'text-danger' : 'text-success'}">${sisa}</b>${habis ? ' • HABIS' : sisa <= 5 ? ' • MAU HABIS' : ''}</small></div>${habis ? `<button class="btn-danger" disabled>HABIS</button>` : `<button class="btn-primary" onclick="tambahKeranjang('${m.id}')">+ Tambah</button>`}</div>`;
+    return `<div class="item ${habis ? 'is-dim' : ''}"><div><b>${esc(m.n)} ${hd.disc > 0 ? '<span class="text-danger">- ' + hd.disc + '%</span>' : ''}</b><br><small>${hd.disc > 0 ? '<s class="muted">' + FM(hd.hAsli) + '</s> ' : ''}${FM(hd.hAkhir)} • ${esc(m.d)} • ${TT('stok','Stok')}: <b class="${sisa <= 5 ? 'text-danger' : 'text-success'}">${sisa}</b>${habis ? ' • ' + TT('stok_habis','HABIS') : sisa <= 5 ? ' • ' + TT('stok_mau_habis','MAU HABIS') : ''}</small></div>${habis ? `<button class="btn-danger" disabled>${TT('stok_habis','HABIS')}</button>` : `<button class="btn-primary" onclick="tambahKeranjang('${m.id}')">${TT('tambah_menu','+ Tambah')}</button>`}</div>`;
   }).join('');
   renderKeranjang();
 }
 async function kirimOrder(){
   if(_sedangKirim) return;
-  if(!stafPelayanDipilih) return alert('Pilih nama pelayan dulu!');
-  if(!mejaPilih) return alert('Pilih meja dulu!');
-  if(!keranjang.length) return alert('Keranjang kosong!');
+  if(!stafPelayanDipilih) return alert(TT('pilih_nama_dulu','Pilih nama pelayan dulu!'));
+  if(!mejaPilih) return alert(TT('pilih_meja_dulu','Pilih meja dulu!'));
+  if(!keranjang.length) return alert(TT('keranjang_kosong','Keranjang kosong!'));
   for(let item of keranjang){
     let m = db.menus.find(x => x.n === item.nama);
     if(!m) return alert(item.nama + ' sudah dihapus dari menu. Hapus dari keranjang dulu.');
@@ -204,7 +207,7 @@ async function kirimOrder(){
       }
       keranjang.shift();
     }
-    alert(isOffline ? 'Order disimpan OFFLINE! Akan terkirim pas online.' : 'Order terkirim ke Dapur & Kasir.');
+    alert(isOffline ? TT('order_offline','Order disimpan OFFLINE! Akan terkirim pas online.') : TT('order_terkirim','Order terkirim ke Dapur & Kasir.'));
     await loadAll(renderPelayan);
   }catch(e){
     alert('Sebagian/semua order gagal terkirim: ' + e.message);
@@ -223,6 +226,6 @@ else {
   }).catch(e => {
     console.log('Lisensi gagal:', e.message);
     let sk = document.getElementById('statusKonek');
-    if(sk) sk.innerHTML = 'Gagal cek lisensi: ' + esc(e.message) + ' <button class="btn-ghost" onclick="location.reload()">Coba Lagi</button>';
+    if(sk) sk.innerHTML = 'Gagal cek lisensi: ' + esc(e.message) + ' <button class="btn-ghost" onclick="location.reload()">' + TT('coba_lagi','Coba Lagi') + '</button>';
   });
 }
