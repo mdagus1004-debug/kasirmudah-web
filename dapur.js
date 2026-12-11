@@ -5,24 +5,15 @@ const dbApp = new TablesDB(client);
 const DB_ID = CFG.DB_ID;
 const COL = CFG.COL;
 function colId(k){ return COL[k] || k; }
-
+// SATU KALI SAJA: ambil kode di sini, habis ini tidak panggil getKodeWarung() lagi
+// license.js yang sudah urus baca ?kode= dari URL + simpan ke HP
+let KODE = window.getKodeWarung ? window.getKodeWarung() : '';
 const _p = new URLSearchParams(location.search);
 const QR_LOCK = _p.get('lock') === '1';
-const QR_DAPUR = _p.get('dapur') || '';
-if(_p.get('kode')){
-  let kUrl = _p.get('kode').trim().toUpperCase().replace(/["\\]/g, '');
-  if(kUrl){
-    localStorage.setItem('km_kode_warung', kUrl);
-    localStorage.setItem('kode_warung', kUrl);
-  }
-}
-if(_p.get('dapur')) localStorage.setItem('km_dapur', _p.get('dapur'));
-let KODE = (localStorage.getItem('km_kode_warung') || localStorage.getItem('kode_warung') || '').trim().toUpperCase().replace(/["\\]/g, '');
-if(KODE){
-  localStorage.setItem('km_kode_warung', KODE);
-  localStorage.setItem('kode_warung', KODE);
-}
-
+// SATU KALI SAJA untuk dapur: URL dulu, kalau tidak ada baru HP. Tidak dibaca di html lagi.
+let QR_DAPUR = _p.get('dapur') || '';
+if(QR_DAPUR){ localStorage.setItem('km_dapur', QR_DAPUR); }
+else { QR_DAPUR = localStorage.getItem('km_dapur') || ''; }
 let db = { dapurs: [], menus: [], mejas: [], stafs: [], orders: [] };
 let unsubscribe = null;
 let dapurFilter = '';
@@ -30,11 +21,11 @@ let LISENSI = null;
 let _loading = false;
 let _pendingCb = null;
 let _loadedOnce = false;
-
 function lisensiHTML(judul, isi, btn){
   return '<div style="margin:0;background:#faf8f5;color:#111;font-family:Inter,system-ui,Arial,sans-serif;padding:16px"><div style="max-width:440px;margin:28px auto;background:#fff;border:1px solid #e8e2d9;border-radius:18px;padding:20px"><div style="font-size:11px;letter-spacing:2px;color:#c9a96a;font-weight:700">KASIR RESTORAN</div><h2 style="margin:8px 0 0">' + judul + '</h2><p style="color:#6b6b6b">' + isi + '</p>' + (btn || '') + '</div></div>';
 }
 async function cekLisensiDapur(){
+  // Pakai KODE yang sudah diambil sekali di atas. Tidak panggil getKodeWarung() lagi.
   LISENSI = await window.cekLisensi(KODE);
   if(!LISENSI || !window.isLisensiAktif(LISENSI)){
     document.body.innerHTML = lisensiHTML('Lisensi Tidak Aktif', 'Kode warung tidak ditemukan / tidak aktif.<br>Hubungi developer.', '<button onclick="localStorage.removeItem(\'km_kode_warung\');localStorage.removeItem(\'kode_warung\');location.href=\'index.html\'" style="width:100%;padding:13px;border-radius:11px;background:#111;color:#fff;border:0;font-weight:650">Ganti Akun</button>');
@@ -47,20 +38,14 @@ async function cekLisensiDapur(){
       throw new Error('Kedaluarsa');
     }
   }
-  KODE = LISENSI.kode_warung;
-  localStorage.setItem('km_kode_warung', KODE);
-  localStorage.setItem('kode_warung', KODE);
+  // Kalau lisensi kembalikan kode yang sama, pakai itu. Kalau beda, update KODE sekali di sini.
+  if(LISENSI.kode_warung && LISENSI.kode_warung !== KODE){
+    KODE = LISENSI.kode_warung;
+    if(window.setKodeWarung) window.setKodeWarung(KODE);
+  }
 }
-
-function esc(s){
-  return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-}
-function toAngka(v){
-  if(v === null || v === undefined || v === '') return 0;
-  let n = parseInt(String(v).replace(/[^0-9-]/g, ''), 10);
-  return isNaN(n) ? 0 : n;
-}
-
+function esc(s){ return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
+function toAngka(v){ if(v === null || v === undefined || v === '') return 0; let n = parseInt(String(v).replace(/[^0-9-]/g, ''), 10); return isNaN(n) ? 0 : n; }
 async function getAll(c){
   let s = [], o = 0;
   while(true){
@@ -71,15 +56,12 @@ async function getAll(c){
   }
   return s;
 }
-
 async function updDoc(c, id, d){ return await dbApp.updateRow(DB_ID, colId(c), id, d); }
-
 async function updDocAman(c, id, d){
   if(!navigator.onLine){ window.simpanOrderOffline({ _type: 'upd', col: c, id: id, data: d }); return { _offline: true }; }
   try{ return await updDoc(c, id, d); }
   catch(e){ if(!navigator.onLine){ window.simpanOrderOffline({ _type: 'upd', col: c, id: id, data: d }); return { _offline: true }; } throw e; }
 }
-
 async function syncOfflineDapur(){
   if(!window.syncOffline) return;
   var n = await window.syncOffline(async function(item){
@@ -90,11 +72,9 @@ async function syncOfflineDapur(){
 }
 window.addEventListener('online', syncOfflineDapur);
 window.addEventListener('km-sync', syncOfflineDapur);
-
 async function tulisLogDapur(aksi, detail, dari, ke){
   try{ await dbApp.createRow(DB_ID, colId('logs'), ID.unique(), { kedai: KODE, aksi: aksi, detail: detail, oleh: 'DAPUR', dari: String(dari || ''), ke: String(ke || '') }); }catch(e){}
 }
-
 async function loadAll(cb){
   if(_loading){ _pendingCb = cb || _pendingCb; return; }
   _loading = true;
@@ -118,14 +98,12 @@ async function loadAll(cb){
     if(_pendingCb){ let next = _pendingCb; _pendingCb = null; await loadAll(next); }
   }
 }
-
 function startPush(cb){
   if(unsubscribe) unsubscribe();
   unsubscribe = client.subscribe([ `tablesdb.${DB_ID}.tables.${COL.dapurs}.rows`, `tablesdb.${DB_ID}.tables.${COL.menus}.rows`, `tablesdb.${DB_ID}.tables.${COL.mejas}.rows`, `tablesdb.${DB_ID}.tables.${COL.stafs}.rows`, `tablesdb.${DB_ID}.tables.${COL.orders}.rows` ], async (res) => {
     if(res.payload && res.payload.kedai && res.payload.kedai !== KODE) return; await loadAll(cb);
   });
 }
-
 function renderDapur(){
   if(QR_LOCK && QR_DAPUR){
     document.getElementById('judulDapur').innerText = QR_DAPUR;
@@ -140,13 +118,12 @@ function renderDapur(){
     return;
   }
   document.getElementById('judulDapur').innerText = 'Pilih Dapurmu';
-  document.getElementById('listDapurBtn').innerHTML = db.dapurs.length ? db.dapurs.map(d => `<button class="btn-primary" onclick="filterDapur('${d.id}')">${esc(d.nama)}</button>`).join('') : '<p class="muted">Belum ada Dapur. Buat di BOS > Rakit.</p>';
+  document.getElementById('listDapurBtn').innerHTML = db.dapurs.length ? db.dapurs.map(d => `<button class="btn-primary" onclick="filterDapur('${d.id}')">` + esc(d.nama) + `</button>`).join('') : '<p class="muted">Belum ada Dapur. Buat di BOS > Rakit.</p>';
   if(dapurFilter){
     if(db.dapurs.some(d => d.id === dapurFilter || d.nama === dapurFilter)){ filterDapur(dapurFilter); }
     else { dapurFilter = ''; document.getElementById('orderDapur').innerHTML = ''; }
   }
 }
-
 function filterDapur(id){
   if(QR_LOCK && QR_DAPUR){ let lockObj = db.dapurs.find(d => d.nama === QR_DAPUR); if(lockObj) id = lockObj.id; else return; }
   let dapurObj = db.dapurs.find(d => d.id === id) || db.dapurs.find(d => d.nama === id);
@@ -156,26 +133,26 @@ function filterDapur(id){
   let orders = db.orders.filter(o => menuDapur.includes(o.menu) && o.status !== 'siap' && o.status !== 'selesai' && o.status !== 'batal');
   document.getElementById('orderDapur').innerHTML = `<p class="muted">Dapur: <b>${esc(dapurObj.nama)}</b> • ${orders.length} order</p>` + (orders.length ? orders.map(o => `<div class="item"><div><b>${esc(o.meja)} - ${esc(o.menu)} x${o.qty}</b><br><small>${esc(o.status)} • Pelayan: ${esc(o.pelayan || '-')}</small></div><div class="aksi"><button class="btn-primary" onclick="selesaiDapur('${o.id}')">Masak Selesai</button><button class="btn-danger" onclick="batalDapur('${o.id}')">Batal</button></div></div>`).join('') : '<p class="muted">Belum ada order buat dapur ini.</p>');
 }
-
 async function selesaiDapur(id){
   let o = db.orders.find(x => x.id === id); if(!o || o.status === 'siap' || o.status === 'selesai' || o.status === 'batal') return;
   await updDocAman('orders', id, { status: 'siap' });
   if(!navigator.onLine){ db.orders = db.orders.map(x => x.id === id ? { ...x, status: 'siap' } : x); renderDapur(); } else { await loadAll(renderDapur); }
 }
-
 async function batalDapur(id){
   let o = db.orders.find(x => x.id === id); if(!o || o.status === 'selesai' || o.status === 'batal') return; if(!confirm('Batalkan ' + o.meja + ' - ' + o.menu + '?')) return;
   await updDocAman('orders', id, { status: 'batal' });
   if(navigator.onLine) await tulisLogDapur('BATAL_DAPUR', o.meja + ' - ' + o.menu + ' x' + o.qty, o.status, 'batal');
   if(!navigator.onLine){ db.orders = db.orders.map(x => x.id === id ? { ...x, status: 'batal' } : x); renderDapur(); } else { await loadAll(renderDapur); }
 }
-
-cekLisensiDapur().then(() => {
-  loadAll(renderDapur);
-  startPush(renderDapur);
-  setTimeout(syncOfflineDapur, 2000);
-}).catch(e => {
-  console.log('Lisensi gagal:', e.message);
-  let sk = document.getElementById('statusKonek');
-  if(sk) sk.innerHTML = 'Gagal cek lisensi: ' + esc(e.message) + ' <button class="btn-ghost" onclick="location.reload()">Coba Lagi</button>';
-});
+if(!KODE){ location.href = 'index.html'; }
+else {
+  cekLisensiDapur().then(() => {
+    loadAll(renderDapur);
+    startPush(renderDapur);
+    setTimeout(syncOfflineDapur, 2000);
+  }).catch(e => {
+    console.log('Lisensi gagal:', e.message);
+    let sk = document.getElementById('statusKonek');
+    if(sk) sk.innerHTML = 'Gagal cek lisensi: ' + esc(e.message) + ' <button class="btn-ghost" onclick="location.reload()">Coba Lagi</button>';
+  });
+}
