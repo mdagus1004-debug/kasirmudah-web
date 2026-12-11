@@ -1,4 +1,4 @@
-// license.js - VERSI SIMPEL - FIX 400 + TRIAL 14 HARI + PERPANJANG
+// license.js - VERSI SIMPEL - FIX rowId + TRIAL 14 HARI
 (function(){
   var base = (window.WARUNG_CONFIG || {});
   var PROJECT_LISENSI = base.APPWRITE_PROJECT || '6b0eb6a000270b14b368';
@@ -121,11 +121,12 @@
     }
   };
 
-  // BARU - BUAT LICENSE - INI YANG TADI HILANG, PENYEBAB 400
+  // BUAT LICENSE - FIX rowId WAJIB UNTUK APPWRITE BARU
   window.buatLicense = async function(email, namaWarung, kodeBaru){
     var cfg = window.LICENSE_CONFIG;
     var url = cfg.ENDPOINT + '/tablesdb/' + cfg.DB_ID + '/tables/' + cfg.TABLE_ID + '/rows';
     var body = {
+      rowId: 'unique()',
       $id: 'unique()',
       data: {
         kode_warung: kodeBaru,
