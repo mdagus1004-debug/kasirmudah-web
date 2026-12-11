@@ -1,4 +1,4 @@
-// license.js - FINAL - FIX QUERY ARRAY + LOG ERROR
+// license.js - FINAL - FIX QUERY JSON VERSI 30
 (function(){
   var base = (window.WARUNG_CONFIG || {});
   var PROJECT_LISENSI = base.APPWRITE_PROJECT || '6b0eb6a000270b14b368';
@@ -75,8 +75,8 @@
 
   async function ambilSatuLisensi(kode){
     var cfg = window.LICENSE_CONFIG;
-    // FIX: bentuk array ["..."] sama seperti SDK Appwrite hasilkan
-    var q = encodeURIComponent('equal("kode_warung", ["' + kode + '"])');
+    // FIX VERSI 30: pakai JSON, bukan equal("...")
+    var q = encodeURIComponent(JSON.stringify({ method: "equal", attribute: "kode_warung", values: [kode] }));
     var url = cfg.ENDPOINT + '/tablesdb/' + cfg.DB_ID + '/tables/' + cfg.TABLE_ID + '/rows?queries[]=' + q + '&limit=1';
     var res = await fetch(url, {
       headers: { 'X-Appwrite-Project': cfg.PROJECT }
@@ -89,8 +89,8 @@
 
   async function ambilByEmail(email){
     var cfg = window.LICENSE_CONFIG;
-    // FIX: bentuk array ["..."] sama seperti SDK Appwrite hasilkan
-    var q = encodeURIComponent('equal("email_pembeli", ["' + email + '"])');
+    // FIX VERSI 30: pakai JSON, bukan equal("...")
+    var q = encodeURIComponent(JSON.stringify({ method: "equal", attribute: "email_pembeli", values: [email] }));
     var url = cfg.ENDPOINT + '/tablesdb/' + cfg.DB_ID + '/tables/' + cfg.TABLE_ID + '/rows?queries[]=' + q + '&limit=1';
     var res = await fetch(url, {
       headers: { 'X-Appwrite-Project': cfg.PROJECT }
