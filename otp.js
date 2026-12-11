@@ -1,4 +1,4 @@
-// otp.js - VERSI SIMPEL - OTP + PAKAI buatLicense DARI license.js
+// otp.js - FINAL - OTP + 2 KASUS (SUDAH DAFTAR / BELUM DAFTAR) + ANTI-409
 (function(){
   var cfg = window.WARUNG_CONFIG || {};
   var ENDPOINT = cfg.APPWRITE_ENDPOINT;
@@ -44,24 +44,47 @@
     });
     if(!res.ok) throw new Error('OTP salah / kedaluarsa');
 
-    // 2. Cek license lama by email - JANGAN BUAT BARU KALAU SUDAH ADA
-    var lama = await window.cekLisensiByEmail(email);
-    if(lama){
+    // 2. KASUS 1 - SUDAH DAFTAR: cek license lama by email
+    var lama = null;
+    try{
+      lama = await window.cekLisensiByEmail(email);
+    }catch(e){
+      lama = null;
+    }
+    if(lama && lama.kode_warung){
       window.setKodeWarung(lama.kode_warung);
       localStorage.setItem('km_email', email);
       window.location.href = 'bos.html';
       return lama;
     }
 
-    // 3. Kalau daftar baru, pakai buatLicense dari license.js - SUDAH LENGKAP
+    // 3. KASUS 2 - BELUM DAFTAR: buat baru
     if(isDaftar){
       var kode = buatKodeWarung();
-      await window.buatLicense(email, namaWarung, kode);
+      try{
+        await window.buatLicense(email, namaWarung, kode);
+      }catch(e){
+        // Kalau gagal karena sudah ada (409 / Unique), cek lagi, pakai yang lama
+        var msg = (e.message || '').toLowerCase();
+        if(msg.indexOf('unique') !== -1 || msg.indexOf('409') !== -1 || msg.indexOf('violat') !== -1 || msg.indexOf('already') !== -1){
+          var cekUlang = null;
+          try{ cekUlang = await window.cekLisensiByEmail(email); }catch(_){}
+          if(cekUlang && cekUlang.kode_warung){
+            window.setKodeWarung(cekUlang.kode_warung);
+            localStorage.setItem('km_email', email);
+            window.location.href = 'bos.html';
+            return cekUlang;
+          }
+        }
+        throw e;
+      }
       window.setKodeWarung(kode);
       localStorage.setItem('km_email', email);
       window.location.href = 'bos.html';
       return kode;
     }
+
+    // 4. Masuk Lagi tapi memang belum pernah daftar
     throw new Error('Email belum terdaftar, silakan daftar dulu');
   }
 
