@@ -1,12 +1,9 @@
-// otp.js - V32 - OTP + TRIAL 14 HARI + MASUK HP MANA PUN + LEMPAR KE BOS
+// otp.js - VERSI SIMPEL - OTP + PAKAI buatLicense DARI license.js
 (function(){
   var cfg = window.WARUNG_CONFIG || {};
   var ENDPOINT = cfg.APPWRITE_ENDPOINT;
   var PROJECT = cfg.APPWRITE_PROJECT;
-  var DB_ID = cfg.DB_ID;
-  var LICENSE_TABLE = cfg.COL.licenses;
 
-  // KODE WARUNG ACAK - TIDAK URUT
   function buatKodeWarung(){
     var chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
     var s = '';
@@ -16,13 +13,6 @@
     return 'KM-' + s + '-' + s2;
   }
 
-  function hitungSampai(){
-    var d = new Date();
-    d.setDate(d.getDate() + 14);
-    return d.toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
-  }
-
-  // B - Email yang sama = userId yang sama, di HP mana pun
   function userIdDariEmail(email){
     var bersih = email.toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,30);
     return 'km_' + bersih;
@@ -63,18 +53,10 @@
       return lama;
     }
 
-    // 3. Kalau daftar baru, buat license baru + trial 14 hari + kode acak
+    // 3. Kalau daftar baru, pakai buatLicense dari license.js - SUDAH LENGKAP
     if(isDaftar){
       var kode = buatKodeWarung();
-      var sampai = hitungSampai();
-      var create = await fetch(ENDPOINT + '/tablesdb/' + DB_ID + '/tables/' + LICENSE_TABLE + '/rows', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Appwrite-Project': PROJECT },
-        body: JSON.stringify({
-          data: { kode_warung: kode, email_pembeli: email, nama_warung: namaWarung || 'WARUNG', aktif: true, sampai_tanggal: sampai }
-        })
-      });
-      if(!create.ok) throw new Error('Gagal buat license');
+      await window.buatLicense(email, namaWarung, kode);
       window.setKodeWarung(kode);
       localStorage.setItem('km_email', email);
       window.location.href = 'bos.html';
