@@ -1,16 +1,71 @@
-<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Masuk</title></head>
+<!DOCTYPE html>
+<html><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Masuk - WarungKu</title>
+<style>
+body{font-family:sans-serif;padding:20px;max-width:400px;margin:auto}
+button{width:100%;padding:12px;margin:8px 0}
+input{width:100%;padding:12px;margin:8px 0;box-sizing:border-box}
+.tab{display:flex} .tab button{flex:1}
+.active{background:#000;color:#fff}
+</style>
+</head>
 <body>
-<h2>Masuk - Pakai Email Lama</h2>
-<input id="email" type="email" placeholder="Email yang dulu daftar"><br><br>
-<button onclick="kirim()">Kirim OTP</button><br><br>
-<input id="otp" placeholder="Kode OTP"><br><br>
-<button onclick="verif()">Masuk ke Kasir</button>
-<p><a href="daftar.html">Belum punya? Daftar</a></p>
+<h2>🍽️ WarungKu - Masuk</h2>
+<p>Trial 14 Hari Gratis</p>
+
+<div class="tab">
+  <button id="tabDaftar" class="active" onclick="gantiTab('daftar')">Daftar Baru</button>
+  <button id="tabMasuk" onclick="gantiTab('masuk')">Masuk Lagi</button>
+</div>
+
+<div id="formDaftar">
+  <input id="emailDaftar" type="email" placeholder="Email Gmail">
+  <input id="namaWarung" placeholder="Nama Restoran / Warung">
+  <button onclick="kirimOTP('daftar')">Kirim OTP ke Email</button>
+</div>
+
+<div id="formMasuk" style="display:none">
+  <input id="emailMasuk" type="email" placeholder="Email yang dulu daftar">
+  <button onclick="kirimOTP('masuk')">Kirim OTP ke Email</button>
+</div>
+
+<hr>
+<input id="otp" placeholder="Kode OTP 6 angka">
+<button onclick="verifikasi()">Verifikasi & Masuk BOS</button>
+<p id="pesan" style="color:green"></p>
+<p><a href="perpanjang.html">Trial habis? Perpanjang di sini</a></p>
+
 <script src="config.js"></script>
 <script src="license.js"></script>
 <script src="otp.js"></script>
 <script>
-async function kirim(){ try{ await window.OTP.kirimOTP(document.getElementById('email').value.trim().toLowerCase()); alert('OTP dikirim'); }catch(e){ alert(e.message); } }
-async function verif(){ try{ await window.OTP.verifikasiOTP(document.getElementById('otp').value.trim(), '', false); }catch(e){ alert(e.message); } }
+var mode = 'daftar';
+function gantiTab(m){
+  mode = m;
+  document.getElementById('tabDaftar').className = m==='daftar' ? 'active' : '';
+  document.getElementById('tabMasuk').className = m==='masuk' ? 'active' : '';
+  document.getElementById('formDaftar').style.display = m==='daftar' ? 'block' : 'none';
+  document.getElementById('formMasuk').style.display = m==='masuk' ? 'block' : 'none';
+}
+async function kirimOTP(tipe){
+  mode = tipe;
+  var email = tipe==='daftar' ? document.getElementById('emailDaftar').value.trim().toLowerCase() : document.getElementById('emailMasuk').value.trim().toLowerCase();
+  if(!email){ alert('Isi email dulu'); return; }
+  try{
+    await window.OTP.kirimOTP(email);
+    document.getElementById('pesan').textContent = 'OTP dikirim ke ' + email + ', cek Gmail';
+  }catch(e){ alert(e.message); }
+}
+async function verifikasi(){
+  var otp = document.getElementById('otp').value.trim();
+  var nama = document.getElementById('namaWarung').value.trim();
+  try{
+    // isDaftar = true kalau mode daftar, false kalau mode masuk
+    await window.OTP.verifikasiOTP(otp, nama, mode==='daftar');
+    // Kalau berhasil, otp.js otomatis lempar ke bos.html
+  }catch(e){ alert(e.message); }
+}
 </script>
 </body></html>
