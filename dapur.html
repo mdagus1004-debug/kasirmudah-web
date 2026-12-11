@@ -1,17 +1,40 @@
-<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<!DOCTYPE html><html lang="ms"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Dapur - WarungKu V10.0</title><link rel="stylesheet" href="style.css?v=10.0">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#16a34a">
 </head>
-<body><header><h1 id="judulDapur">🍳 Dapur V10.0</h1><p><a href="index.html">← Semua Peran</a> • <span class="muted" id="lockInfo" style="display:none;font-weight:700"></span></p></header>
+<body><header><h1 id="judulDapur">🍳 Dapur V10.0</h1><p><a href="index.html" id="linkSemuaPeran">← Semua Peran</a> • <span class="muted" id="lockInfo" style="display:none;font-weight:700"></span></p></header>
 <div class="wrap">
 <div class="card no-print card-status"><p class="muted" id="statusKonek">Menghubungkan...</p><p class="muted" id="lastUpdate">-</p></div>
-<div class="card"><h2>🍳 Dapur</h2><div id="listDapurBtn"></div><div id="orderDapur"></div></div>
+<div class="card"><h2 id="txtDapur">🍳 Dapur</h2><div id="listDapurBtn"></div><div id="orderDapur"></div></div>
+<div class="card no-print"><h2 id="txtBahasa">Bahasa</h2><div id="pilihBahasa"></div><p class="muted">Bahasa ikut HP ini. Mata uang ikut warung, BOS yang set di Pengaturan BOS.</p></div>
 </div>
-<div class="bottom-nav"><a href="index.html">🏠 Peran</a><a href="bos.html">👑 BOS</a><a href="kasir.html">🧾 Kasir</a><a href="dapur.html" class="active">🍳 Dapur</a><a href="pelayan.html">🧑‍🍳 Pelayan</a></div>
+<div class="bottom-nav"><a href="index.html" id="navPeran">🏠 Peran</a><a href="bos.html" id="navBos">👑 BOS</a><a href="kasir.html" id="navKasir">🧾 Kasir</a><a href="dapur.html" class="active" id="navDapur">🍳 Dapur</a><a href="pelayan.html" id="navPelayan">🧑‍🍳 Pelayan</a></div>
 <script src="https://cdn.jsdelivr.net/npm/appwrite@30.0.0/dist/iife/sdk.js"></script>
 <script src="config.js?v=10.0"></script>
 <script src="license.js?v=10.0"></script>
 <script src="offline.js?v=1"></script>
+<script src="bahasa.js?v=10.2"></script>
+<script>
+// Terjemah statik dapur.html pakai bahasa.js V10.2
+function terjemahDapur(){
+  try{
+    if(typeof T !== 'function') return;
+    var S = function(id, k){ var e=document.getElementById(id); if(e) e.textContent = T(k); };
+    var judul = document.getElementById('judulDapur'); if(judul) judul.textContent = '🍳 ' + T('dapur') + ' V10.0';
+    S('linkSemuaPeran','semua_peran');
+    var txtDapur = document.getElementById('txtDapur'); if(txtDapur) txtDapur.textContent = '🍳 ' + T('dapur');
+    S('txtBahasa','bahasa');
+    var navPeran = document.getElementById('navPeran'); if(navPeran) navPeran.textContent = '🏠 ' + T('semua_peran');
+    var navBos = document.getElementById('navBos'); if(navBos) navBos.textContent = '👑 ' + T('bos');
+    var navKasir = document.getElementById('navKasir'); if(navKasir) navKasir.textContent = '🧾 ' + T('kasir');
+    var navDapur = document.getElementById('navDapur'); if(navDapur) navDapur.textContent = '🍳 ' + T('dapur');
+    var navPelayan = document.getElementById('navPelayan'); if(navPelayan) navPelayan.textContent = '🧑‍🍳 ' + T('pelayan');
+    var st = document.getElementById('statusKonek'); if(st) st.textContent = T('menghubungkan');
+  }catch(e){}
+}
+document.addEventListener('DOMContentLoaded', terjemahDapur);
+terjemahDapur();
+</script>
 <script src="dapur.js?v=10.0"></script>
 </body></html>
