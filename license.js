@@ -1,4 +1,4 @@
-// license.js - VERSI SIMPEL - FIX rowId + FIX QUERY + TRIAL 14 HARI
+// license.js - FINAL - FIX rowId + FIX QUERY + ANTI-DUPLIKAT + TRIAL 14 HARI
 (function(){
   var base = (window.WARUNG_CONFIG || {});
   var PROJECT_LISENSI = base.APPWRITE_PROJECT || '6b0eb6a000270b14b368';
@@ -81,6 +81,7 @@
       headers: { 'X-Appwrite-Project': cfg.PROJECT }
     });
     var data = await res.json();
+    if(!res.ok) return null;
     var rows = data.rows || data.documents || [];
     return rows[0] || null;
   }
@@ -93,6 +94,7 @@
       headers: { 'X-Appwrite-Project': cfg.PROJECT }
     });
     var data = await res.json();
+    if(!res.ok) return null;
     var rows = data.rows || data.documents || [];
     return rows[0] || null;
   }
@@ -121,8 +123,27 @@
     }
   };
 
+  // BUAT LICENSE - ANTI DUPLIKAT + TRIAL 14 HARI
   window.buatLicense = async function(email, namaWarung, kodeBaru){
     var cfg = window.LICENSE_CONFIG;
+    email = (email || '').trim().toLowerCase();
+
+    // 1. CEK DULU: kalau email sudah ada, pakai yang lama, jangan buat baru
+    var sudahAda = await ambilByEmail(email);
+    if(sudahAda && sudahAda.kode_warung){
+      console.log('Email sudah ada, pakai kode lama:', sudahAda.kode_warung);
+      return sudahAda;
+    }
+
+    // 2. CEK KODE: kalau kode sudah ada, jangan buat lagi
+    if(kodeBaru){
+      var kodeSudahAda = await ambilSatuLisensi(kodeBaru);
+      if(kodeSudahAda && kodeSudahAda.kode_warung){
+        return kodeSudahAda;
+      }
+    }
+
+    // 3. Baru buat kalau benar-benar belum ada
     var url = cfg.ENDPOINT + '/tablesdb/' + cfg.DB_ID + '/tables/' + cfg.TABLE_ID + '/rows';
     var body = {
       rowId: 'unique()',
@@ -130,7 +151,7 @@
       data: {
         kode_warung: kodeBaru,
         nama_warung: (namaWarung || '').trim() || 'WarungKu',
-        email_pembeli: (email || '').trim().toLowerCase(),
+        email_pembeli: email,
         maxdapur: 1,
         maxpelayan: 2,
         maxkasir: 1,
