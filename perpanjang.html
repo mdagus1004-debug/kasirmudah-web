@@ -1,4 +1,3 @@
-
 <!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Perpanjang</title></head>
 <body>
 <h2>Trial 14 Hari Habis</h2>
@@ -15,7 +14,7 @@ async function ajukan(paket, hari){
   var cfg = window.WARUNG_CONFIG; var kode = window.getKodeWarung(); var email = localStorage.getItem('km_email') || '';
   var res = await fetch(cfg.APPWRITE_ENDPOINT + '/tablesdb/' + cfg.DB_ID + '/tables/' + cfg.COL.perpanjang_requests + '/rows', {
     method:'POST', headers:{ 'Content-Type':'application/json', 'X-Appwrite-Project': cfg.APPWRITE_PROJECT },
-    body: JSON.stringify({ data: { kode_warung: kode, email_pembeli: email, paket: paket, tambah_hari: hari, status: 'menunggu', tanggal_bayar: new Date().toISOString() } })
+    body: JSON.stringify({ rowId: 'unique()', $id: 'unique()', data: { kode_warung: kode, email_pembeli: email, paket: paket, tambah_hari: hari, status: 'menunggu', tanggal_bayar: new Date().toISOString() } })
   });
   if(!res.ok){ alert('Gagal kirim pengajuan'); return; }
   var pesan = 'Halo, mau perpanjang\nKode: '+kode+'\nPaket: '+paket+'\nSudah transfer ya';
@@ -24,7 +23,7 @@ async function ajukan(paket, hari){
 }
 async function cekLagi(){
   var lis = await window.cekLisensi(window.getKodeWarung());
-  if(window.isLisensiAktif(lis)){ window.location.href='kasir.html'; } else { alert('Belum di-approve, hubungi penjual dulu'); }
+  if(window.isLisensiAktif(lis)){ window.location.href='bos.html'; } else { alert('Belum di-approve, hubungi penjual dulu'); }
 }
 </script>
 </body></html>
