@@ -4,7 +4,7 @@
 <meta name="theme-color" content="#16a34a">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 </head>
-<body><header><h1>👑 BOS V9.8</h1><p><a href="index.html">← Semua Peran</a> • <span class="live">● LIVE</span> • <span class="muted">V9.8</span></p></header>
+<body><header><h1>👑 BOS V9.8</h1><p><a href="masuk.html">← Keluar</a> • <span class="live">● LIVE</span> • <span class="muted">V9.8</span></p></header>
 <div class="wrap">
 <div class="card no-print card-status"><p class="muted" id="statusKonek">Menghubungkan...</p><p class="muted" id="lastUpdate">-</p><button class="btn-ghost" style="width:100%" onclick="loadAll(hitungOmset)">🔄 REFRESH</button></div>
 <div id="pinGate" class="card"><h2>👑 Masuk BOS</h2><input id="inputPin" placeholder="PIN 4 angka" maxlength="4" inputmode="numeric" type="password" onkeydown="if(event.key==='Enter')cekPin()"><button class="btn-green" onclick="cekPin()">🔓 BUKA BOS</button><p class="muted text-danger" id="pinError"></p><p class="muted">PIN awal: 8821</p></div>
@@ -54,7 +54,7 @@
 </div>
 </div>
 </div>
-<div class="bottom-nav"><a href="index.html">🏠 Peran</a><a href="bos.html" class="active">👑 BOS</a><a href="kasir.html">🧾 Kasir</a><a href="dapur.html">🍳 Dapur</a><a href="pelayan.html">🧑‍🍳 Pelayan</a></div>
+<div class="bottom-nav"><a href="bos.html" class="active">👑 BOS</a><a href="kasir.html">🧾 Kasir</a><a href="dapur.html">🍳 Dapur</a><a href="pelayan.html">🧑‍🍳 Pelayan</a></div>
 <script src="https://cdn.jsdelivr.net/npm/appwrite@30.0.0/dist/iife/sdk.js"></script>
 <script src="config.js?v=9.8"></script>
 <script src="license.js?v=9.8"></script>
@@ -69,7 +69,7 @@
     localStorage.setItem('kode_warung', dariUrl.toUpperCase());
     history.replaceState({}, '', 'bos.html');
   } else if(!kode){
-    location.href = 'index.html';
+    location.href = 'masuk.html';
   }
 })();
 </script>
