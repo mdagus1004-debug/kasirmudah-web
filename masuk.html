@@ -4,16 +4,31 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Masuk - WarungKu</title>
 <style>
-body{font-family:sans-serif;padding:20px;max-width:400px;margin:auto}
-button{width:100%;padding:12px;margin:8px 0}
-input{width:100%;padding:12px;margin:8px 0;box-sizing:border-box}
-.tab{display:flex} .tab button{flex:1}
-.active{background:#000;color:#fff}
+*{box-sizing:border-box}
+:root{--bg:#faf8f5;--card:#fff;--text:#111;--muted:#6b6b6b;--line:#e8e2d9;--gold:#c9a96a;--gold-bg:#fdfaf3;--black:#111}
+body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;font-size:14px;line-height:1.5}
+.wrap{max-width:440px;margin:0 auto;padding:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px;margin-top:28px}
+.eyebrow{font-size:11px;letter-spacing:2.5px;color:var(--gold);font-weight:700;text-transform:uppercase}
+h2{margin:8px 0 0;font-size:22px;letter-spacing:-.4px}
+.sub{color:var(--muted);font-size:13px;margin:6px 0 0}
+button{width:100%;padding:12px;margin:8px 0;border:1px solid var(--line);border-radius:11px;background:#f3f4f6;color:var(--text);font-weight:650;font-size:14px;cursor:pointer}
+button.primary{background:var(--black);color:#fff;border-color:var(--black)}
+input{width:100%;padding:11px 12px;margin:8px 0;box-sizing:border-box;border:1px solid var(--line);border-radius:10px;background:#f9fafb;outline:none;font-size:14px;color:var(--text)}
+input:focus{border-color:#111;background:#fff}
+.tab{display:flex;gap:8px;margin-top:16px}.tab button{flex:1;margin:0}.tab button.active{background:var(--black);color:#fff;border-color:var(--black)}
+hr{border:0;border-top:1px solid var(--line);margin:16px 0}
+#pesan{color:#166534;font-size:13px}
+a{color:var(--text);font-weight:600}
+.center{text-align:center}
+@media(min-width:900px){.wrap{max-width:480px;padding:28px 16px}.card{padding:26px}}
 </style>
 </head>
 <body>
-<h2>🍽️ WarungKu - Masuk</h2>
-<p>Trial 14 Hari Gratis</p>
+<div class="wrap"><div class="card">
+<div class="eyebrow">Kasir Restoran</div>
+<h2>WarungKu</h2>
+<p class="sub">Trial 14 hari gratis.</p>
 
 <div class="tab">
   <button id="tabDaftar" class="active" onclick="gantiTab('daftar')">Daftar Baru</button>
@@ -33,9 +48,10 @@ input{width:100%;padding:12px;margin:8px 0;box-sizing:border-box}
 
 <hr>
 <input id="otp" placeholder="Kode OTP 6 angka">
-<button onclick="verifikasi()">Verifikasi & Masuk BOS</button>
-<p id="pesan" style="color:green"></p>
-<p><a href="perpanjang.html">Trial habis? Perpanjang di sini</a></p>
+<button class="primary" onclick="verifikasi()">Verifikasi & Masuk BOS</button>
+<p id="pesan"></p>
+<p class="center"><a href="perpanjang.html">Trial habis? Perpanjang</a></p>
+</div></div>
 
 <script src="config.js"></script>
 <script src="license.js"></script>
@@ -62,9 +78,7 @@ async function verifikasi(){
   var otp = document.getElementById('otp').value.trim();
   var nama = document.getElementById('namaWarung').value.trim();
   try{
-    // isDaftar = true kalau mode daftar, false kalau mode masuk
     await window.OTP.verifikasiOTP(otp, nama, mode==='daftar');
-    // Kalau berhasil, otp.js otomatis lempar ke bos.html
   }catch(e){ alert(e.message); }
 }
 </script>
