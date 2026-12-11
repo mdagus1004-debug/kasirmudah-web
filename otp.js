@@ -1,4 +1,4 @@
-// otp.js - V31 - OTP + TRIAL 14 HARI + AUTO MASUK
+// otp.js - V32 - OTP + TRIAL 14 HARI + MASUK HP MANA PUN
 (function(){
   var cfg = window.WARUNG_CONFIG || {};
   var ENDPOINT = cfg.APPWRITE_ENDPOINT;
@@ -6,6 +6,7 @@
   var DB_ID = cfg.DB_ID;
   var LICENSE_TABLE = cfg.COL.licenses;
 
+  // KODE WARUNG ACAK - TIDAK URUT
   function buatKodeWarung(){
     var chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
     var s = '';
@@ -21,15 +22,23 @@
     return d.toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
   }
 
+  // B - Email yang sama = userId yang sama, di HP mana pun
+  function userIdDariEmail(email){
+    var bersih = email.toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,30);
+    return 'km_' + bersih;
+  }
+
   async function kirimOTP(email){
+    email = email.trim().toLowerCase();
+    var userId = userIdDariEmail(email);
     var res = await fetch(ENDPOINT + '/account/tokens/email', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Appwrite-Project': PROJECT },
-      body: JSON.stringify({ userId: 'unique()', email: email })
+      body: JSON.stringify({ userId: userId, email: email })
     });
     var data = await res.json();
     if(!res.ok) throw new Error(data.message || 'Gagal kirim OTP');
-    localStorage.setItem('km_otp_userid', data.userId);
+    localStorage.setItem('km_otp_userid', data.userId || userId);
     localStorage.setItem('km_otp_email', email);
     return data;
   }
@@ -54,7 +63,7 @@
       return lama;
     }
 
-    // 3. Kalau daftar baru, buat license baru + trial 14 hari
+    // 3. Kalau daftar baru, buat license baru + trial 14 hari + kode acak
     if(isDaftar){
       var kode = buatKodeWarung();
       var sampai = hitungSampai();
