@@ -1,4 +1,4 @@
-// otp.js - V32 - OTP + TRIAL 14 HARI + MASUK HP MANA PUN
+// otp.js - V32 - OTP + TRIAL 14 HARI + MASUK HP MANA PUN + LEMPAR KE BOS
 (function(){
   var cfg = window.WARUNG_CONFIG || {};
   var ENDPOINT = cfg.APPWRITE_ENDPOINT;
@@ -59,7 +59,7 @@
     if(lama){
       window.setKodeWarung(lama.kode_warung);
       localStorage.setItem('km_email', email);
-      window.location.href = 'kasir.html';
+      window.location.href = 'bos.html';
       return lama;
     }
 
@@ -77,7 +77,7 @@
       if(!create.ok) throw new Error('Gagal buat license');
       window.setKodeWarung(kode);
       localStorage.setItem('km_email', email);
-      window.location.href = 'kasir.html';
+      window.location.href = 'bos.html';
       return kode;
     }
     throw new Error('Email belum terdaftar, silakan daftar dulu');
