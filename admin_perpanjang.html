@@ -1,0 +1,118 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Admin Perpanjang - Maksimal</title></head>
+<body>
+<h2>Admin - Kontrol Lisensi Maksimal</h2>
+<input id="pass" type="password" placeholder="Password Admin" style="width:100%;padding:12px"><br><br>
+<button onclick="login()" style="width:100%;padding:12px">Login Admin</button>
+<button onclick="gantiPassword()" style="width:100%;padding:12px;margin-top:8px">Ganti Password Admin</button><br><br>
+<p id="pesan" style="color:red"></p>
+
+<h3>Buat Lisensi Baru</h3>
+<input id="newKode" placeholder="Kode baru ex: BOS-ABC-1" style="width:100%;padding:10px"><br><br>
+<input id="newTanggal" type="date" style="width:100%;padding:10px"><br><br>
+<button onclick="buatLisensi()" style="width:100%;padding:12px">Buat Lisensi Baru</button><br><br>
+
+<h3>Cari Lisensi</h3>
+<input id="cari" placeholder="Cari kode_warung ex: BOS-MASTER-1" style="width:100%;padding:10px"><br><br>
+<button onclick="cariLisensi()" style="width:100%;padding:12px">Cari</button>
+<button onclick="loadSemua()" style="width:100%;padding:12px;margin-top:8px">Lihat Semua Lisensi</button>
+<button onclick="loadList()" style="width:100%;padding:12px;margin-top:8px">Lihat Yang Menunggu Perpanjang</button><br><br>
+
+<div id="list">Belum login</div>
+<div id="listLisensi"></div>
+
+<script src="config.js"></script>
+<script src="license.js"></script>
+<script>
+var cfg = window.WARUNG_CONFIG;
+function ambilId(row){ return row.rowId || row.$id || row.id || ''; }
+function qEqual(attr, val){ return encodeURIComponent(JSON.stringify({ method: "equal", attribute: attr, values: [val] })); }
+function sisaHari(tgl){ if(!tgl) return '-'; var d=new Date(tgl); var n=new Date(); n.setHours(0,0,0,0); d.setHours(0,0,0,0); return Math.ceil((d-n)/86400000) + ' hari'; }
+async function api(path, method, body){
+  var r = await fetch(cfg.APPWRITE_ENDPOINT + path, { method: method||'GET', headers:{ 'Content-Type':'application/json', 'X-Appwrite-Project': cfg.APPWRITE_PROJECT }, body: body ? JSON.stringify({data:body}) : undefined });
+  var d = await r.json().catch(()=>({})); return { ok:r.ok, status:r.status, data:d };
+}
+async function login(){
+  var input = document.getElementById('pass').value.trim();
+  document.getElementById('pesan').textContent = 'Cek password...';
+  try{
+    var res = await api('/tablesdb/' + cfg.DB_ID + '/tables/' + cfg.COL.settings + '/rows?queries[]=' + qEqual("key","admin_password"));
+    var row = (res.data.rows||[])[0];
+    if(!row || input !== row.value){ document.getElementById('pesan').textContent = 'Password salah. Status: ' + res.status; return; }
+    document.getElementById('pesan').textContent = 'Login berhasil';
+    loadList(); loadSemua();
+  }catch(e){ document.getElementById('pesan').textContent = 'Error: ' + e.message; }
+}
+async function gantiPassword(){
+  var baru = prompt('Password baru:'); if(!baru) return;
+  var res = await api('/tablesdb/' + cfg.DB_ID + '/tables/' + cfg.COL.settings + '/rows?queries[]=' + qEqual("key","admin_password"));
+  var row = (res.data.rows||[])[0]; if(!row){ alert('Row settings tidak ketemu'); return; }
+  await api('/tablesdb/' + cfg.DB_ID + '/tables/' + cfg.COL.settings + '/rows/' + ambilId(row), 'PATCH', { value: baru });
+  alert('Password berhasil diubah');
+}
+// --- REQUEST PERPANJANG ---
+async function loadList(){
+  var res = await api('/tablesdb/' + cfg.DB_ID + '/tables/' + cfg.COL.perpanjang_requests + '/rows?queries[]=' + qEqual("status","menunggu") + '&limit=50');
+  if(!res.ok){ document.getElementById('list').innerHTML = 'Gagal load. Status: ' + res.status; return; }
+  var rows = res.data.rows||[];
+  if(!rows.length){ document.getElementById('list').innerHTML='<b>Request Menunggu:</b><br>Tidak ada yang menunggu'; return; }
+  document.getElementById('list').innerHTML = '<b>Request Menunggu:</b><br>' + rows.map(function(x){
+    var id = ambilId(x);
+    return '<div style="border:1px solid #ccc;padding:10px;margin:10px 0">'+x.kode_warung+' - '+x.paket+' - '+x.email_pembeli+'<br>'
+    + '<button onclick="approve(\''+id+'\',\''+x.kode_warung+'\','+x.tambah_hari+')">Approve</button> '
+    + '<button onclick="tolak(\''+id+'\')">Tolak</button> '
+    + '<button onclick="approveBeda(\''+id+'\',\''+x.kode_warung+'\')">Approve Paket Lain</button></div>';
+  }).join('');
+}
+async function approve(reqId, kode, tambahHari){
+  var lis = await window.cekLisensi(kode); if(!lis){ alert('Lisensi tidak ketemu: '+kode); return; }
+  var lisId = ambilId(lis); var dasar = new Date(lis.sampai_tanggal||new Date()); var now=new Date(); if(dasar<now) dasar=now;
+  dasar.setDate(dasar.getDate()+tambahHari); var sampai = dasar.toLocaleDateString('en-CA',{timeZone:'Asia/Jakarta'});
+  await api('/tablesdb/' + cfg.DB_ID + '/tables/' + cfg.COL.licenses + '/rows/' + lisId, 'PATCH', { sampai_tanggal: sampai, aktif: true });
+  await api('/tablesdb/' + cfg.DB_ID + '/tables/' + cfg.COL.perpanjang_requests + '/rows/' + reqId, 'PATCH', { status: 'disetujui' });
+  alert(kode+' diperpanjang sampai '+sampai); loadList(); loadSemua();
+}
+async function approveBeda(reqId, kode){
+  var hari = parseInt(prompt('Tambah berapa hari? ex: 30'),10); if(!hari) return;
+  approve(reqId, kode, hari);
+}
+async function tolak(reqId){
+  if(!confirm('Tolak request ini?')) return;
+  await api('/tablesdb/' + cfg.DB_ID + '/tables/' + cfg.COL.perpanjang_requests + '/rows/' + reqId, 'PATCH', { status: 'ditolak' });
+  alert('Ditolak'); loadList();
+}
+// --- LISENSI ---
+async function loadSemua(){
+  var res = await api('/tablesdb/' + cfg.DB_ID + '/tables/' + cfg.COL.licenses + '/rows?limit=100');
+  if(!res.ok){ document.getElementById('listLisensi').innerHTML = 'Gagal load lisensi. Status: '+res.status; return; }
+  tampilLisensi(res.data.rows||[]);
+}
+async function cariLisensi(){
+  var k = document.getElementById('cari').value.trim(); if(!k){ alert('Isi kode dulu'); return; }
+  var res = await api('/tablesdb/' + cfg.DB_ID + '/tables/' + cfg.COL.licenses + '/rows?queries[]=' + qEqual("kode_warung", k));
+  tampilLisensi(res.data.rows||[]);
+}
+function tampilLisensi(rows){
+  if(!rows.length){ document.getElementById('listLisensi').innerHTML='<b>Semua Lisensi:</b><br>Tidak ada'; return; }
+  rows.sort(function(a,b){ return new Date(a.sampai_tanggal||'2099') - new Date(b.sampai_tanggal||'2099'); });
+  document.getElementById('listLisensi').innerHTML = '<b>Semua Lisensi (urut paling cepat habis):</b><br>' + rows.map(function(x){
+    var id = ambilId(x);
+    return '<div style="border:1px solid #000;padding:10px;margin:10px 0"><b>'+x.kode_warung+'</b><br>Sampai: '+x.sampai_tanggal+' | Sisa: '+sisaHari(x.sampai_tanggal)+' | Aktif: '+(x.aktif?'YA':'TIDAK')+'<br><br>'
+    + '<button onclick="matikan(\''+id+'\',\''+x.kode_warung+'\')">Matikan</button> '
+    + '<button onclick="aktifkan(\''+id+'\',\''+x.kode_warung+'\')">Aktifkan</button> '
+    + '<button onclick="ubahTanggal(\''+id+'\',\''+x.kode_warung+'\')">Ubah Tanggal</button> '
+    + '<button onclick="tambahHariManual(\''+id+'\',\''+x.kode_warung+'\',\''+x.sampai_tanggal+'\')">+ Hari Manual</button> '
+    + '<button onclick="hapusLisensi(\''+id+'\',\''+x.kode_warung+'\')">Hapus</button></div>';
+  }).join('');
+}
+async function matikan(id,kode){ if(!confirm('Matikan '+kode+'? Pelanggan akan terkunci ke perpanjang.html')) return; await api('/tablesdb/' + cfg.DB_ID + '/tables/' + cfg.COL.licenses + '/rows/' + id, 'PATCH', { aktif: false }); alert(kode+' dimatikan'); loadSemua(); }
+async function aktifkan(id,kode){ await api('/tablesdb/' + cfg.DB_ID + '/tables/' + cfg.COL.licenses + '/rows/' + id, 'PATCH', { aktif: true }); alert(kode+' diaktifkan'); loadSemua(); }
+async function ubahTanggal(id,kode){ var t = prompt('Tanggal baru untuk '+kode+' (YYYY-MM-DD):'); if(!t) return; await api('/tablesdb/' + cfg.DB_ID + '/tables/' + cfg.COL.licenses + '/rows/' + id, 'PATCH', { sampai_tanggal: t }); alert(kode+' diubah ke '+t); loadSemua(); }
+async function tambahHariManual(id,kode,sampaiLama){ var h = parseInt(prompt('Tambah berapa hari untuk '+kode+'?'),10); if(!h) return; var dasar=new Date(sampaiLama||new Date()); var now=new Date(); if(dasar<now) dasar=now; dasar.setDate(dasar.getDate()+h); var sampai=dasar.toLocaleDateString('en-CA',{timeZone:'Asia/Jakarta'}); await api('/tablesdb/' + cfg.DB_ID + '/tables/' + cfg.COL.licenses + '/rows/' + id, 'PATCH', { sampai_tanggal: sampai, aktif: true }); alert(kode+' ditambah '+h+' hari sampai '+sampai); loadSemua(); }
+async function hapusLisensi(id,kode){ if(!confirm('HAPUS permanen '+kode+'? Tidak bisa dibatalkan')) return; var r = await fetch(cfg.APPWRITE_ENDPOINT + '/tablesdb/' + cfg.DB_ID + '/tables/' + cfg.COL.licenses + '/rows/' + id, { method:'DELETE', headers:{ 'X-Appwrite-Project': cfg.APPWRITE_PROJECT } }); if(r.ok){ alert(kode+' dihapus'); loadSemua(); } else { alert('Gagal hapus. Status: '+r.status); } }
+async function buatLisensi(){
+  var kode = document.getElementById('newKode').value.trim(); var tgl = document.getElementById('newTanggal').value; if(!kode||!tgl){ alert('Isi kode + tanggal'); return; }
+  var res = await api('/tablesdb/' + cfg.DB_ID + '/tables/' + cfg.COL.licenses + '/rows', 'POST', { kode_warung: kode, sampai_tanggal: tgl, aktif: true });
+  if(res.ok){ alert('Lisensi '+kode+' dibuat sampai '+tgl); loadSemua(); } else { alert('Gagal buat. Status: '+res.status+' - '+(res.data.message||'')); }
+}
+</script>
+</body></html>
