@@ -1,13 +1,40 @@
-<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Perpanjang</title></head>
+<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Perpanjang</title>
+<style>
+*{box-sizing:border-box}
+:root{--bg:#faf8f5;--card:#fff;--text:#111;--muted:#6b6b6b;--line:#e8e2d9;--gold:#c9a96a;--gold-bg:#fdfaf3;--black:#111}
+body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;font-size:14px;line-height:1.5}
+.wrap{max-width:440px;margin:0 auto;padding:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px}
+.eyebrow{font-size:11px;letter-spacing:2px;color:var(--gold);font-weight:700;text-transform:uppercase}
+h2{margin:6px 0 0;font-size:20px;letter-spacing:-.4px;font-weight:750}
+.sub{color:var(--muted);font-size:13px;margin:6px 0 0}
+.kode{margin-top:16px;background:var(--gold-bg);border:1px solid var(--gold);border-radius:11px;padding:11px 13px;font-size:12px;letter-spacing:1px;color:var(--muted);text-transform:uppercase}
+.kode b{display:block;font-size:16px;letter-spacing:.5px;color:var(--text);text-transform:none;margin-top:2px}
+.qr{margin:16px auto 0;width:196px;display:block;border-radius:12px;border:1px solid var(--line)}
+.pay{text-align:center;color:var(--muted);font-size:12.5px;margin:11px 0 0}
+.pay b{color:var(--text);font-size:14px}
+button{width:100%;border:1px solid var(--line);border-radius:11px;padding:13px 14px;cursor:pointer;font-weight:650;font-size:14px;background:#fff;color:var(--text);text-align:left;display:flex;justify-content:space-between;align-items:center}
+button small{color:var(--muted);font-weight:500}
+button.primary{background:var(--black);color:#fff;border-color:var(--black);justify-content:center}
+.stack{display:flex;flex-direction:column;gap:10px;margin-top:16px}
+.note{text-align:center;color:var(--muted);font-size:12px;margin-top:13px}
+@media(min-width:900px){.wrap{max-width:480px;padding:28px 16px}.card{padding:24px}}
+</style></head>
 <body>
-<h2>Trial 14 Hari Habis</h2>
-<p>Kode: <b id="kode"></b></p>
-<p>Bayar pakai QR DANA, scan ini:</p>
-<img src="dana.jpg" style="width:220px">
-<p>DANA / WA: <b>0877-4914-0953</b><br>Setelah bayar, klik Sudah Bayar di bawah</p>
-<button onclick="ajukan('1 Bulan',30)">1 Bulan - 30.000 - Sudah Bayar</button><br><br>
-<button onclick="ajukan('1 Tahun',365)">1 Tahun - 300.000 - Sudah Bayar</button><br><br>
-<button onclick="cekLagi()">Cek Lagi - Sudah Di-Approve?</button>
+<div class="wrap"><div class="card">
+<div class="eyebrow">Kasir Restoran</div>
+<h2>Masa Trial Habis</h2>
+<p class="sub">Perpanjang untuk lanjut pakai kasir.</p>
+<div class="kode">Kode Warung<b id="kode"></b></div>
+<img class="qr" src="dana.jpg">
+<p class="pay">DANA / WA<br><b>0877-4914-0953</b></p>
+<div class="stack">
+<button onclick="ajukan('1 Bulan',30)">1 Bulan <small>Rp 30.000</small></button>
+<button onclick="ajukan('1 Tahun',365)">1 Tahun <small>Rp 300.000</small></button>
+<button class="primary" onclick="cekLagi()">Cek Status</button>
+</div>
+<p class="note">Bayar via QR di atas, lalu pilih paket. Tunggu approve, lalu Cek Status.</p>
+</div></div>
 <script src="config.js"></script>
 <script src="license.js"></script>
 <script>
@@ -21,7 +48,7 @@ async function ajukan(paket, hari){
   if(!res.ok){ alert('Gagal kirim pengajuan'); return; }
   var pesan = 'Halo, mau perpanjang\nKode: '+kode+'\nPaket: '+paket+'\nSudah transfer ya';
   window.open('https://wa.me/6287749140953?text='+encodeURIComponent(pesan));
-  alert('Pengajuan dikirim, tunggu penjual approve, lalu klik Cek Lagi');
+  alert('Pengajuan dikirim, tunggu approve, lalu Cek Status');
 }
 async function cekLagi(){
   var lis = await window.cekLisensi(window.getKodeWarung());
