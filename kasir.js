@@ -5,31 +5,20 @@ const dbApp = new TablesDB(client);
 const DB_ID = CFG.DB_ID;
 const COL = CFG.COL;
 function colId(k){ return COL[k] || k; }
-
+// SATU KALI SAJA: ambil kode di sini, habis ini tidak panggil getKodeWarung() lagi
+// license.js yang sudah urus baca ?kode= dari URL + simpan ke HP
+let KODE = window.getKodeWarung ? window.getKodeWarung() : '';
 const _p = new URLSearchParams(location.search);
 const QR_LOCK = _p.get('lock') === '1';
-if(_p.get('kode')){
-  let kUrl = _p.get('kode').trim().toUpperCase().replace(/["\\]/g, '');
-  if(kUrl){
-    localStorage.setItem('km_kode_warung', kUrl);
-    localStorage.setItem('kode_warung', kUrl);
-  }
-}
-let KODE = (localStorage.getItem('km_kode_warung') || localStorage.getItem('kode_warung') || '').trim().toUpperCase().replace(/["\\]/g, '');
-if(KODE){
-  localStorage.setItem('km_kode_warung', KODE);
-  localStorage.setItem('kode_warung', KODE);
-}
 if(QR_LOCK && KODE){
   setTimeout(() => {
     let li = document.getElementById('lockInfo');
     if(li){ li.style.display = 'block'; li.innerText = 'Terkunci QR • Kasir • ' + KODE; }
   }, 100);
 }
-
 let db = { dapurs: [], menus: [], mejas: [], stafs: [], orders: [] };
 let unsubscribe = null;
-let stafKasirDipilih = localStorage.getItem('staf_kasir_' + KODE) || '';
+let stafKasirDipilih = KODE ? (localStorage.getItem('staf_kasir_' + KODE) || '') : '';
 let bayarDipilih = 'Tunai';
 let kasirState = {};
 let strukTerakhir = '';
@@ -37,11 +26,11 @@ let LISENSI = null;
 let _loading = false;
 let _pendingCb = null;
 let _sedangLunas = false;
-
 function lisensiHTML(judul, isi, btn){
   return '<div style="margin:0;background:#faf8f5;color:#111;font-family:Inter,system-ui,Arial,sans-serif;padding:16px"><div style="max-width:440px;margin:28px auto;background:#fff;border:1px solid #e8e2d9;border-radius:18px;padding:20px"><div style="font-size:11px;letter-spacing:2px;color:#c9a96a;font-weight:700">KASIR RESTORAN</div><h2 style="margin:8px 0 0">' + judul + '</h2><p style="color:#6b6b6b">' + isi + '</p>' + (btn || '') + '</div></div>';
 }
 async function cekLisensiKasir(){
+  // Pakai KODE yang sudah diambil sekali di atas. Tidak panggil getKodeWarung() lagi.
   LISENSI = await window.cekLisensi(KODE);
   if(!LISENSI || !window.isLisensiAktif(LISENSI)){
     document.body.innerHTML = lisensiHTML('Lisensi Tidak Aktif', 'Kode warung tidak ditemukan / tidak aktif.<br>Hubungi developer.', '<button onclick="localStorage.removeItem(\'km_kode_warung\');localStorage.removeItem(\'kode_warung\');location.href=\'index.html\'" style="width:100%;padding:13px;border-radius:11px;background:#111;color:#fff;border:0;font-weight:650">Ganti Akun</button>');
@@ -54,32 +43,21 @@ async function cekLisensiKasir(){
       throw new Error('Kedaluarsa');
     }
   }
-  KODE = LISENSI.kode_warung;
-  localStorage.setItem('km_kode_warung', KODE);
-  localStorage.setItem('kode_warung', KODE);
+  // Kalau lisensi kembalikan kode yang sama, pakai itu. Kalau beda, update KODE sekali di sini.
+  if(LISENSI.kode_warung && LISENSI.kode_warung !== KODE){
+    KODE = LISENSI.kode_warung;
+    if(window.setKodeWarung) window.setKodeWarung(KODE);
+  }
   stafKasirDipilih = localStorage.getItem('staf_kasir_' + KODE) || '';
   if(QR_LOCK){
     let li = document.getElementById('lockInfo');
     if(li){ li.style.display = 'block'; li.innerText = 'Terkunci QR • Kasir • ' + KODE; }
   }
 }
-
-function esc(s){
-  return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-}
-function escAttr(s){
-  return esc(String(s || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\r/g, '\\r').replace(/\n/g, '\\n'));
-}
-function toAngka(v){
-  if(v === null || v === undefined || v === '') return 0;
-  let n = parseInt(String(v).replace(/[^0-9-]/g, ''), 10);
-  return isNaN(n) ? 0 : n;
-}
-function parseStok(v){
-  if(v === null || v === undefined || v === '') return 999;
-  return Math.max(0, toAngka(v));
-}
-
+function esc(s){ return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
+function escAttr(s){ return esc(String(s || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\r/g, '\\r').replace(/\n/g, '\\n')); }
+function toAngka(v){ if(v === null || v === undefined || v === '') return 0; let n = parseInt(String(v).replace(/[^0-9-]/g, ''), 10); return isNaN(n) ? 0 : n; }
+function parseStok(v){ if(v === null || v === undefined || v === '') return 999; return Math.max(0, toAngka(v)); }
 async function getAll(c){
   let s = [], o = 0;
   while(true){
@@ -90,15 +68,12 @@ async function getAll(c){
   }
   return s;
 }
-
 async function updDoc(c, id, d){ return await dbApp.updateRow(DB_ID, colId(c), id, d); }
-
 async function updDocAman(c, id, d){
   if(!navigator.onLine){ window.simpanOrderOffline({ _type: 'upd', col: c, id: id, data: d }); return { _offline: true }; }
   try{ return await updDoc(c, id, d); }
   catch(e){ if(!navigator.onLine){ window.simpanOrderOffline({ _type: 'upd', col: c, id: id, data: d }); return { _offline: true }; } throw e; }
 }
-
 async function syncOfflineKasir(){
   if(!window.syncOffline) return;
   var n = await window.syncOffline(async function(item){
@@ -109,13 +84,10 @@ async function syncOfflineKasir(){
 }
 window.addEventListener('online', syncOfflineKasir);
 window.addEventListener('km-sync', syncOfflineKasir);
-
 async function tulisLogKasir(aksi, detail){
   try{ await dbApp.createRow(DB_ID, colId('logs'), ID.unique(), { kedai: KODE, aksi: aksi, detail: detail, oleh: 'KASIR ' + (stafKasirDipilih || ''), dari: '', ke: '' }); }catch(e){}
 }
-
 function menuByNama(n){ return db.menus.find(m => m.n === n); }
-
 function hargaDiskon(o){
   let m = menuByNama(o.menu); let hAsli = 0, discPersen = 0, hAkhir = 0;
   if(o.harga_asli > 0){ hAsli = o.harga_asli; discPersen = Math.min(100, Math.max(0, o.diskon || 0)); hAkhir = o.harga > 0 ? o.harga : Math.round(hAsli * (100 - discPersen) / 100); }
@@ -123,7 +95,6 @@ function hargaDiskon(o){
   else { hAsli = o.harga > 0 ? o.harga : (m ? m.h : 0); discPersen = o.diskon > 0 ? o.diskon : (m ? (m.diskon || 0) : 0); discPersen = Math.min(100, Math.max(0, discPersen)); hAkhir = (o.diskon > 0 && o.harga > 0) ? o.harga : Math.round(hAsli * (100 - discPersen) / 100); }
   return { hAsli: hAsli, disc: discPersen, hAkhir: hAkhir, total: hAkhir * (o.qty || 1) };
 }
-
 async function loadAll(cb){
   if(_loading){ _pendingCb = cb || _pendingCb; return; }
   _loading = true;
@@ -148,19 +119,16 @@ async function loadAll(cb){
     if(_pendingCb){ let next = _pendingCb; _pendingCb = null; await loadAll(next); }
   }
 }
-
 function startPush(cb){
   if(unsubscribe) unsubscribe();
   unsubscribe = client.subscribe([ `tablesdb.${DB_ID}.tables.${COL.dapurs}.rows`, `tablesdb.${DB_ID}.tables.${COL.menus}.rows`, `tablesdb.${DB_ID}.tables.${COL.mejas}.rows`, `tablesdb.${DB_ID}.tables.${COL.stafs}.rows`, `tablesdb.${DB_ID}.tables.${COL.orders}.rows` ], async (res) => {
     if(res.payload && res.payload.kedai && res.payload.kedai !== KODE) return; await loadAll(cb);
   });
 }
-
 function getKasirMeja(m){ if(!kasirState[m]) kasirState[m] = { diskon: 0, bayar: 0 }; return kasirState[m]; }
 function pilihStafKasir(n){ stafKasirDipilih = n; localStorage.setItem('staf_kasir_' + KODE, n); renderKasir(); }
 function pilihBayar(b){ bayarDipilih = b; renderKasir(); }
 function orderAktifMeja(meja){ return db.orders.filter(o => o.meja === meja && o.status !== 'selesai' && o.status !== 'batal'); }
-
 function updateRingkasanMeja(meja, idx){
   let list = orderAktifMeja(meja); let s = getKasirMeja(meja); let h = hitungMeja(list, s.diskon);
   let totalEl = document.getElementById('mejaTotal_' + idx); if(totalEl) totalEl.innerText = 'TOTAL: Rp ' + h.totalAkhir.toLocaleString('id-ID');
@@ -171,12 +139,10 @@ function updateRingkasanMeja(meja, idx){
     infoEl.innerText = s.bayar > 0 ? (kurang > 0 ? 'Kurang Rp ' + kurang.toLocaleString('id-ID') : 'Kembalian Rp ' + kem.toLocaleString('id-ID')) : 'Isi uang bayar dulu';
   }
 }
-
 function setDiskonMeja(m, v, idx){ getKasirMeja(m).diskon = Math.max(0, toAngka(v)); updateRingkasanMeja(m, idx); }
 function setBayarMeja(m, v, idx){ getKasirMeja(m).bayar = Math.max(0, toAngka(v)); updateRingkasanMeja(m, idx); }
 function setBayarCepat(m, v, idx){ let val = Math.max(0, toAngka(v)); getKasirMeja(m).bayar = val; let inp = document.getElementById('mejaBayarInput_' + idx); if(inp) inp.value = val || ''; updateRingkasanMeja(m, idx); }
 function setBayarPas(m, idx){ let list = orderAktifMeja(m); let s = getKasirMeja(m); let h = hitungMeja(list, s.diskon); setBayarCepat(m, h.totalAkhir, idx); }
-
 function buatStruk(meja, list, sub, diskonMenu, diskonTambahan, totalAkhir, bayar, kem){
   let now = new Date().toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' });
   let t = '        WARUNGKU\n'; t += '      ' + KODE + '\n'; t += '============================\n';
@@ -189,21 +155,18 @@ function buatStruk(meja, list, sub, diskonMenu, diskonTambahan, totalAkhir, baya
   if(bayarDipilih === 'Tunai'){ t += 'Bayar'.padEnd(20, ' ') + 'Rp ' + (bayar || 0).toLocaleString('id-ID') + '\n'; t += 'Kembali'.padEnd(20, ' ') + 'Rp ' + (kem || 0).toLocaleString('id-ID') + '\n'; }
   t += '============================\n'; t += '  Terima kasih! Datang lagi ya!\n'; t += '  Harga sudah termasuk diskon\n'; return t;
 }
-
 function hitungMeja(list, diskonTambahan){
   let subAsli = 0, subDiskon = 0;
   list.forEach(o => { let hd = hargaDiskon(o); subAsli += hd.hAsli * (o.qty || 1); subDiskon += hd.total; });
   let diskonMenu = Math.max(0, subAsli - subDiskon); let discExtra = Math.max(0, Math.min(subDiskon, diskonTambahan || 0)); let totalAkhir = Math.max(0, subDiskon - discExtra);
   return { subAsli, subDiskon, diskonMenu, diskonTambahan: discExtra, totalAkhir };
 }
-
 function lihatStruk(meja){
   let list = orderAktifMeja(meja); if(!list.length) return; let s = getKasirMeja(meja); let h = hitungMeja(list, s.diskon); let kem = bayarDipilih === 'Tunai' ? Math.max(0, s.bayar - h.totalAkhir) : 0;
   strukTerakhir = buatStruk(meja, list, h.subDiskon, h.diskonMenu, h.diskonTambahan, h.totalAkhir, s.bayar, kem);
   document.getElementById('strukPrint').innerText = strukTerakhir; document.getElementById('strukInfo').innerText = ''; document.getElementById('modalStruk').style.display = 'flex';
 }
 function tutupStruk(){ document.getElementById('modalStruk').style.display = 'none'; }
-
 async function salinStruk(){
   let info = document.getElementById('strukInfo');
   try{ if(navigator.clipboard && navigator.clipboard.writeText){ await navigator.clipboard.writeText(strukTerakhir); info.innerText = 'Struk tersalin!'; return; } }catch(e){}
@@ -211,7 +174,6 @@ async function salinStruk(){
     let ta = document.createElement('textarea'); ta.value = strukTerakhir; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select(); let ok = document.execCommand('copy'); document.body.removeChild(ta); info.innerText = ok ? 'Struk tersalin!' : 'Gagal menyalin struk.';
   }catch(e){ info.innerText = 'Gagal menyalin struk.'; }
 }
-
 async function selesaiMeja(meja){
   if(_sedangLunas) return; if(!stafKasirDipilih) return alert('Pilih nama kasir dulu!'); let list = orderAktifMeja(meja); if(!list.length) return; let s = getKasirMeja(meja); let h = hitungMeja(list, s.diskon);
   if(bayarDipilih === 'Tunai' && s.bayar < h.totalAkhir){ return alert('Uang kurang! Total Rp ' + h.totalAkhir.toLocaleString('id-ID')); }
@@ -236,14 +198,12 @@ async function selesaiMeja(meja){
     document.getElementById('strukInfo').innerText = isOffline ? meja + ' lunas OFFLINE! Akan terkirim pas online.' : meja + ' lunas! Kembalian Rp ' + kem.toLocaleString('id-ID');
   }catch(e){ alert('Gagal memproses pembayaran: ' + e.message); }finally{ _sedangLunas = false; }
 }
-
 async function batalOrder(id){
   let o = db.orders.find(x => x.id === id); if(!o || o.status === 'selesai' || o.status === 'batal') return; if(!confirm('Batalkan ' + o.meja + ' - ' + o.menu + '?')) return;
   await updDocAman('orders', id, { status: 'batal' });
   if(navigator.onLine) await tulisLogKasir('BATAL_ORDER', o.meja + ' - ' + o.menu + ' x' + o.qty);
   if(!navigator.onLine){ db.orders = db.orders.map(x => x.id === id ? { ...x, status: 'batal' } : x); renderKasir(); } else { await loadAll(renderKasir); }
 }
-
 function renderKasir(){
   let stafList = db.stafs.filter(s => s.p === 'Kasir' || s.p === 'Bos');
   document.getElementById('pilihKasirArea').innerHTML = stafList.length ? stafList.map(s => `<button class="btn-ghost ${stafKasirDipilih === s.n ? 'is-active' : ''}" onclick="pilihStafKasir('${escAttr(s.n)}')">${esc(s.n)} ${stafKasirDipilih === s.n ? '•' : ''}</button>`).join('') : '<span class="muted">Belum ada Kasir. Buat di BOS > Rakit.</span>';
@@ -259,13 +219,15 @@ function renderKasir(){
     }).join('') + `<p><b>Subtotal: Rp ${h.subDiskon.toLocaleString('id-ID')}</b>${h.diskonMenu > 0 ? ` <span class="text-danger">(Hemat Rp ${h.diskonMenu.toLocaleString('id-ID')} dari diskon menu)</span>` : ''}</p>` + `<label>Diskon Tambahan (Rp) - misal voucher</label><input type="number" min="0" placeholder="0" value="${s.diskon || ''}" oninput="setDiskonMeja('${escAttr(meja)}',this.value,${idx})">` + `<p id="mejaTotal_${idx}" style="font-weight:800">TOTAL: Rp ${h.totalAkhir.toLocaleString('id-ID')}</p>` + (bayarDipilih === 'Tunai' ? `<label>Uang Bayar (Rp)</label><input id="mejaBayarInput_${idx}" type="number" min="0" placeholder="50000" value="${s.bayar || ''}" oninput="setBayarMeja('${escAttr(meja)}',this.value,${idx})"><div class="row"><button class="btn-ghost" onclick="setBayarPas('${escAttr(meja)}',${idx})">Pas</button><button class="btn-ghost" onclick="setBayarCepat('${escAttr(meja)}',50000,${idx})">50rb</button><button class="btn-ghost" onclick="setBayarCepat('${escAttr(meja)}',100000,${idx})">100rb</button></div><p id="mejaBayarInfo_${idx}" class="${kurang > 0 ? 'text-danger' : 'text-success'}" style="font-weight:800">${s.bayar > 0 ? (kurang > 0 ? 'Kurang Rp ' + kurang.toLocaleString('id-ID') : 'Kembalian Rp ' + kem.toLocaleString('id-ID')) : 'Isi uang bayar dulu'}</p>` : `<p class="muted">${bayarDipilih} - tidak perlu kembalian.</p>`) + `<div class="row"><button class="btn-primary" onclick="selesaiMeja('${escAttr(meja)}')">Lunas</button><button class="btn-ghost" onclick="lihatStruk('${escAttr(meja)}')">Struk</button></div></div>`;
   }).join('') : '<p class="muted">Belum ada order. Menunggu Pelayan.</p>';
 }
-
-cekLisensiKasir().then(() => {
-  loadAll(renderKasir);
-  startPush(renderKasir);
-  setTimeout(syncOfflineKasir, 2000);
-}).catch(e => {
-  console.log('Lisensi gagal:', e.message);
-  let sk = document.getElementById('statusKonek');
-  if(sk) sk.innerHTML = 'Gagal cek lisensi: ' + esc(e.message) + ' <button class="btn-ghost" onclick="location.reload()">Coba Lagi</button>';
-});
+if(!KODE){ location.href = 'index.html'; }
+else {
+  cekLisensiKasir().then(() => {
+    loadAll(renderKasir);
+    startPush(renderKasir);
+    setTimeout(syncOfflineKasir, 2000);
+  }).catch(e => {
+    console.log('Lisensi gagal:', e.message);
+    let sk = document.getElementById('statusKonek');
+    if(sk) sk.innerHTML = 'Gagal cek lisensi: ' + esc(e.message) + ' <button class="btn-ghost" onclick="location.reload()">Coba Lagi</button>';
+  });
+}
