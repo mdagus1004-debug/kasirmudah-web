@@ -1,4 +1,4 @@
-// license.js - VERSI SIMPEL - FIX rowId + TRIAL 14 HARI
+// license.js - VERSI SIMPEL - FIX rowId + FIX QUERY + TRIAL 14 HARI
 (function(){
   var base = (window.WARUNG_CONFIG || {});
   var PROJECT_LISENSI = base.APPWRITE_PROJECT || '6b0eb6a000270b14b368';
@@ -75,7 +75,7 @@
 
   async function ambilSatuLisensi(kode){
     var cfg = window.LICENSE_CONFIG;
-    var q = encodeURIComponent('equal("kode_warung", ["' + kode + '"])');
+    var q = encodeURIComponent('equal("kode_warung", "' + kode + '")');
     var url = cfg.ENDPOINT + '/tablesdb/' + cfg.DB_ID + '/tables/' + cfg.TABLE_ID + '/rows?queries[]=' + q + '&limit=1';
     var res = await fetch(url, {
       headers: { 'X-Appwrite-Project': cfg.PROJECT }
@@ -87,7 +87,7 @@
 
   async function ambilByEmail(email){
     var cfg = window.LICENSE_CONFIG;
-    var q = encodeURIComponent('equal("email_pembeli", ["' + email + '"])');
+    var q = encodeURIComponent('equal("email_pembeli", "' + email + '")');
     var url = cfg.ENDPOINT + '/tablesdb/' + cfg.DB_ID + '/tables/' + cfg.TABLE_ID + '/rows?queries[]=' + q + '&limit=1';
     var res = await fetch(url, {
       headers: { 'X-Appwrite-Project': cfg.PROJECT }
@@ -121,7 +121,6 @@
     }
   };
 
-  // BUAT LICENSE - FIX rowId WAJIB UNTUK APPWRITE BARU
   window.buatLicense = async function(email, namaWarung, kodeBaru){
     var cfg = window.LICENSE_CONFIG;
     var url = cfg.ENDPOINT + '/tablesdb/' + cfg.DB_ID + '/tables/' + cfg.TABLE_ID + '/rows';
