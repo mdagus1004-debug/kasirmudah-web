@@ -23,7 +23,7 @@ if(KODE){
 if(QR_LOCK && KODE){
   setTimeout(() => {
     let li = document.getElementById('lockInfo');
-    if(li){ li.style.display = 'block'; li.innerText = '🔒 Terkunci lewat QR • PELAYAN • ' + KODE; }
+    if(li){ li.style.display = 'block'; li.innerText = 'Terkunci QR • Pelayan • ' + KODE; }
   }, 100);
 }
 
@@ -40,13 +40,13 @@ let _sedangKirim = false;
 async function cekLisensiPelayan(){
   LISENSI = await window.cekLisensi(KODE);
   if(!LISENSI || !window.isLisensiAktif(LISENSI)){
-    document.body.innerHTML = '<div style="padding:20px;font-family:sans-serif"><h2>⛔ Lisensi Tidak Aktif</h2><p>Kode warung tidak ditemukan / tidak aktif.<br>Hubungi developer.</p><button onclick="localStorage.removeItem(\'km_kode_warung\');localStorage.removeItem(\'kode_warung\');location.href=\'index.html\'" style="padding:12px;border-radius:10px">Ganti Akun</button></div>';
+    document.body.innerHTML = '<div style="margin:0;background:#faf8f5;color:#111;font-family:Inter,system-ui,Arial,sans-serif;padding:16px"><div style="max-width:440px;margin:28px auto;background:#fff;border:1px solid #e8e2d9;border-radius:18px;padding:20px"><div style="font-size:11px;letter-spacing:2px;color:#c9a96a;font-weight:700">KASIR RESTORAN</div><h2 style="margin:8px 0 0">Lisensi Tidak Aktif</h2><p style="color:#6b6b6b">Kode warung tidak ditemukan / tidak aktif.<br>Hubungi developer.</p><button onclick="localStorage.removeItem(\'km_kode_warung\');localStorage.removeItem(\'kode_warung\');location.href=\'index.html\'" style="width:100%;padding:13px;border-radius:11px;background:#111;color:#fff;border:0;font-weight:650">Ganti Akun</button></div></div>';
     throw new Error('Lisensi tidak aktif');
   }
   if(LISENSI.sampai_tanggal){
     let today = window.tanggalLisensiHariIni();
     if(LISENSI.sampai_tanggal < today){
-      document.body.innerHTML = '<div style="padding:20px;font-family:sans-serif"><h2>⛔ Lisensi Kedaluwarsa</h2><p>Sampai: ' + esc(LISENSI.sampai_tanggal) + '<br>Hubungi developer.</p></div>';
+      document.body.innerHTML = '<div style="margin:0;background:#faf8f5;color:#111;font-family:Inter,system-ui,Arial,sans-serif;padding:16px"><div style="max-width:440px;margin:28px auto;background:#fff;border:1px solid #e8e2d9;border-radius:18px;padding:20px"><div style="font-size:11px;letter-spacing:2px;color:#c9a96a;font-weight:700">KASIR RESTORAN</div><h2 style="margin:8px 0 0">Lisensi Kedaluwarsa</h2><p style="color:#6b6b6b">Sampai: ' + esc(LISENSI.sampai_tanggal) + '<br>Hubungi developer.</p></div></div>';
       throw new Error('Kedaluarsa');
     }
   }
@@ -56,7 +56,7 @@ async function cekLisensiPelayan(){
   stafPelayanDipilih = localStorage.getItem('staf_pelayan_' + KODE) || '';
   if(QR_LOCK){
     let li = document.getElementById('lockInfo');
-    if(li){ li.style.display = 'block'; li.innerText = '🔒 Terkunci lewat QR • PELAYAN • ' + KODE; }
+    if(li){ li.style.display = 'block'; li.innerText = 'Terkunci QR • Pelayan • ' + KODE; }
   }
 }
 
@@ -127,7 +127,7 @@ async function syncOfflinePelayan(){
     }
   });
   if(n > 0){
-    alert('✅ ' + n + ' order offline terkirim.');
+    alert(n + ' order offline terkirim.');
     await loadAll(renderPelayan);
   }
 }
@@ -290,27 +290,27 @@ function renderKeranjang(){
   let el = document.getElementById('isiKeranjang');
   if(!el) return;
   el.innerHTML = keranjang.length
-    ? keranjang.map(x => `<div class="item"><div><b>${esc(x.nama)} x${x.qty}</b><br><small>Rp ${(x.harga * x.qty).toLocaleString('id-ID')}${x.diskon > 0 ? ' <span class="text-danger">- ' + x.diskon + '%</span> <s class="muted">Rp ' + ((x.hAsli || x.harga) * x.qty).toLocaleString('id-ID') + '</s>' : ''}</small></div><div class="aksi"><button class="btn-ghost" onclick="kurangKeranjang('${escAttr(x.nama)}')">-</button><button class="btn-ghost" onclick="tambahByNama('${escAttr(x.nama)}')">+</button><button class="btn-batal" onclick="hapusKeranjang('${escAttr(x.nama)}')">Hapus</button></div></div>`).join('')
+    ? keranjang.map(x => `<div class="item"><div><b>${esc(x.nama)} x${x.qty}</b><br><small>Rp ${(x.harga * x.qty).toLocaleString('id-ID')}${x.diskon > 0 ? ' <span class="text-danger">- ' + x.diskon + '%</span> <s class="muted">Rp ' + ((x.hAsli || x.harga) * x.qty).toLocaleString('id-ID') + '</s>' : ''}</small></div><div class="aksi"><button class="btn-ghost" onclick="kurangKeranjang('${escAttr(x.nama)}')">-</button><button class="btn-ghost" onclick="tambahByNama('${escAttr(x.nama)}')">+</button><button class="btn-danger" onclick="hapusKeranjang('${escAttr(x.nama)}')">Hapus</button></div></div>`).join('')
     : 'Keranjang kosong';
   let total = keranjang.reduce((a, x) => a + x.harga * x.qty, 0);
   let asli = keranjang.reduce((a, x) => a + (x.hAsli || x.harga) * x.qty, 0);
   document.getElementById('totalKeranjang').innerText = 'Total: Rp ' + total.toLocaleString('id-ID');
   let hematEl = document.getElementById('hematKeranjang');
-  if(hematEl) hematEl.innerText = (asli - total) > 0 ? '🎉 Hemat Rp ' + (asli - total).toLocaleString('id-ID') + ' dari diskon menu' : '';
+  if(hematEl) hematEl.innerText = (asli - total) > 0 ? 'Hemat Rp ' + (asli - total).toLocaleString('id-ID') + ' dari diskon menu' : '';
 }
 
 function renderPelayan(){
   let list = db.stafs.filter(s => s.p === 'Pelayan' || s.p === 'Bos');
   document.getElementById('pilihPelayanArea').innerHTML = list.length
-    ? list.map(s => `<button class="btn-ghost ${stafPelayanDipilih === s.n ? 'is-active' : ''}" onclick="pilihStafPelayan('${escAttr(s.n)}')">🧑‍🍳 ${esc(s.n)} ${stafPelayanDipilih === s.n ? '✓' : ''}</button>`).join('')
+    ? list.map(s => `<button class="btn-ghost ${stafPelayanDipilih === s.n ? 'is-active' : ''}" onclick="pilihStafPelayan('${escAttr(s.n)}')">${esc(s.n)} ${stafPelayanDipilih === s.n ? '•' : ''}</button>`).join('')
     : '<span class="muted">Belum ada Pelayan. Buat di BOS > Rakit.</span>';
-  document.getElementById('listMejaBtn').innerHTML = db.mejas.map(m => `<button class="btn-ghost ${mejaPilih === m.nama ? 'is-active' : ''}" onclick="pilihMeja('${escAttr(m.nama)}')">🪑 ${esc(m.nama)}</button>`).join('');
+  document.getElementById('listMejaBtn').innerHTML = db.mejas.map(m => `<button class="btn-ghost ${mejaPilih === m.nama ? 'is-active' : ''}" onclick="pilihMeja('${escAttr(m.nama)}')">${esc(m.nama)}</button>`).join('');
   document.getElementById('mejaDipilih').innerText = mejaPilih || 'Belum pilih';
   document.getElementById('listMenuPelayan').innerHTML = db.menus.map(m => {
     let hd = hargaDiskonMenu(m);
     let sisa = stokSisaTanpaKeranjang(m.n);
     let habis = sisa <= 0;
-    return `<div class="item ${habis ? 'is-dim' : ''}"><div><b>${esc(m.n)} ${hd.disc > 0 ? '<span class="text-danger">- ' + hd.disc + '%</span>' : ''}</b><br><small>${hd.disc > 0 ? '<s class="muted">Rp ' + hd.hAsli.toLocaleString('id-ID') + '</s> ' : ''}Rp ${hd.hAkhir.toLocaleString('id-ID')} • ${esc(m.d)} • Stok: <b class="${sisa <= 5 ? 'text-danger' : 'text-success'}">${sisa}</b>${habis ? ' • ❌ HABIS' : sisa <= 5 ? ' • ⚠️ MAU HABIS' : ''}</small></div>${habis ? `<button class="btn-batal" disabled>HABIS</button>` : `<button class="btn-green" onclick="tambahKeranjang('${m.id}')">+ Tambah</button>`}</div>`;
+    return `<div class="item ${habis ? 'is-dim' : ''}"><div><b>${esc(m.n)} ${hd.disc > 0 ? '<span class="text-danger">- ' + hd.disc + '%</span>' : ''}</b><br><small>${hd.disc > 0 ? '<s class="muted">Rp ' + hd.hAsli.toLocaleString('id-ID') + '</s> ' : ''}Rp ${hd.hAkhir.toLocaleString('id-ID')} • ${esc(m.d)} • Stok: <b class="${sisa <= 5 ? 'text-danger' : 'text-success'}">${sisa}</b>${habis ? ' • HABIS' : sisa <= 5 ? ' • MAU HABIS' : ''}</small></div>${habis ? `<button class="btn-danger" disabled>HABIS</button>` : `<button class="btn-primary" onclick="tambahKeranjang('${m.id}')">+ Tambah</button>`}</div>`;
   }).join('');
   renderKeranjang();
 }
@@ -351,7 +351,7 @@ async function kirimOrder(){
       }
       keranjang.shift();
     }
-    alert(isOffline ? 'Order disimpan OFFLINE! Akan terkirim pas online.' : 'Order PUSH ke Dapur & Kasir!');
+    alert(isOffline ? 'Order disimpan OFFLINE! Akan terkirim pas online.' : 'Order terkirim ke Dapur & Kasir.');
     await loadAll(renderPelayan);
   }catch(e){
     alert('Sebagian/semua order gagal terkirim: ' + e.message);
@@ -369,5 +369,5 @@ cekLisensiPelayan().then(() => {
 }).catch(e => {
   console.log('Lisensi gagal:', e.message);
   let sk = document.getElementById('statusKonek');
-  if(sk) sk.innerHTML = '❌ Gagal cek lisensi: ' + esc(e.message) + ' <button class="btn-ghost" onclick="location.reload()">Coba Lagi</button>';
+  if(sk) sk.innerHTML = 'Gagal cek lisensi: ' + esc(e.message) + ' <button class="btn-ghost" onclick="location.reload()">Coba Lagi</button>';
 });
