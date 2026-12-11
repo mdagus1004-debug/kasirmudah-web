@@ -5,7 +5,19 @@ const dbApp = new TablesDB(client);
 const DB_ID = CFG.DB_ID;
 const COL = CFG.COL;
 function colId(k){ return COL[k] || k; }
-// SATU KALI SAJA: ambil kode di sini, habis ini tidak panggil getKodeWarung() lagi
+// Helper Bahasa & Mata Uang - dari bahasa.js V10.2
+// Fallback ke RM, karena jual di Malaysia. Bukan Rp lagi.
+function FM(n){
+  try{
+    if(typeof UANG === 'function') return UANG(n);
+  }catch(e){}
+  try{
+    return new Intl.NumberFormat('en-US', { style:'currency', currency:'MYR', minimumFractionDigits:2, maximumFractionDigits:2 }).format(Number(n)||0);
+  }catch(e){
+    return 'RM ' + (Number(n)||0).toLocaleString('en-US', { minimumFractionDigits:2 });
+  }
+}
+function TT(k, fallback){ try{ if(typeof T === 'function'){ var v = T(k); if(v !== k) return v; } }catch(e){} return fallback || k; }
 let KODE = window.getKodeWarung ? window.getKodeWarung() : '';
 let db = { dapurs: [], menus: [], mejas: [], stafs: [], orders: [] };
 let unsubscribe = null;
@@ -19,26 +31,24 @@ function lisensiHTML(judul, isi, btn){
   return '<div style="margin:0;background:#faf8f5;color:#111;font-family:Inter,system-ui,Arial,sans-serif;padding:16px"><div style="max-width:440px;margin:28px auto;background:#fff;border:1px solid #e8e2d9;border-radius:18px;padding:20px"><div style="font-size:11px;letter-spacing:2px;color:#c9a96a;font-weight:700">KASIR RESTORAN</div><h2 style="margin:8px 0 0">' + judul + '</h2><p style="color:#6b6b6b">' + isi + '</p>' + (btn || '') + '</div></div>';
 }
 async function cekLisensiBos(){
-  // Pakai KODE yang sudah diambil sekali di atas. Tidak panggil getKodeWarung() lagi.
   LISENSI = await window.cekLisensi(KODE);
   if(!LISENSI){
-    document.body.innerHTML = lisensiHTML('Lisensi Tidak Aktif', 'Kode warung tidak ditemukan: ' + KODE + '. Daftar pakai Gmail dulu.', '<button id="btnGantiKode" style="width:100%;padding:13px;border-radius:11px;background:#111;color:#fff;border:0;font-weight:650">Ke Daftar</button>');
+    document.body.innerHTML = lisensiHTML(TT('lisensi_tidak_aktif','Lisensi Tidak Aktif'), 'Kode warung tidak ditemukan: ' + KODE + '. Daftar pakai Gmail dulu.', '<button id="btnGantiKode" style="width:100%;padding:13px;border-radius:11px;background:#111;color:#fff;border:0;font-weight:650">Ke Daftar</button>');
     document.getElementById('btnGantiKode').onclick = function(){ location.href = 'masuk.html'; };
     throw new Error('Lisensi tidak aktif');
   }
   if(!window.isLisensiAktif(LISENSI)){
-    document.body.innerHTML = lisensiHTML('Lisensi Tidak Aktif', 'Kode ' + esc(LISENSI.kode_warung) + ' sudah dimatikan.', '');
+    document.body.innerHTML = lisensiHTML(TT('lisensi_tidak_aktif','Lisensi Tidak Aktif'), 'Kode ' + esc(LISENSI.kode_warung) + ' sudah dimatikan.', '');
     throw new Error('Lisensi tidak aktif');
   }
   if(LISENSI.sampai_tanggal){
     let today = window.tanggalLisensiHariIni();
     if(LISENSI.sampai_tanggal < today){
-      document.body.innerHTML = lisensiHTML('Lisensi Kedaluwarsa', 'Sampai: ' + esc(LISENSI.sampai_tanggal), '');
+      document.body.innerHTML = lisensiHTML(TT('lisensi_kedaluwarsa','Lisensi Kedaluwarsa'), 'Sampai: ' + esc(LISENSI.sampai_tanggal), '');
       throw new Error('Kedaluarsa');
     }
   }
   JATAH = { maxDapur: Number(LISENSI.maxdapur || 1), maxPelayan: Number(LISENSI.maxpelayan || 2), maxKasir: Number(LISENSI.maxkasir || 1), maxStafDapur: Number(LISENSI.maxstafdapur || 2), maxMeja: Number(LISENSI.maxmeja || 10), maxMenu: Number(LISENSI.maxmenu || 50) };
-  // Kalau lisensi kembalikan kode yang sama, pakai itu. Kalau beda, update KODE sekali di sini, tidak panggil getKodeWarung() lagi.
   if(LISENSI.kode_warung && LISENSI.kode_warung !== KODE){
     KODE = LISENSI.kode_warung;
     if(window.setKodeWarung) window.setKodeWarung(KODE);
@@ -91,10 +101,10 @@ async function tulisLog(aksi, detail, dari, ke){
   try{ await dbApp.createRow(DB_ID, colId('logs'), ID.unique(), { kedai: KODE, aksi: aksi, detail: detail, oleh: 'BOS', dari: String(dari || ''), ke: String(ke || '') }); }catch(e){ console.log('Log gagal', e.message); }
 }
 async function loadLogs(){
-  let el = document.getElementById('listLog'); if(!el) return; el.innerHTML = 'Memuat...';
+  let el = document.getElementById('listLog'); if(!el) return; el.innerHTML = TT('loading','Memuat...');
   try{
     let r = await dbApp.listRows(DB_ID, colId('logs'), [ Query.equal('kedai', KODE), Query.limit(100), Query.orderDesc('$createdAt') ]);
-    let d = r.rows || r.documents || []; if(!d.length){ el.innerHTML = '<p class="muted">Belum ada log.</p>'; return; }
+    let d = r.rows || r.documents || []; if(!d.length){ el.innerHTML = '<p class="muted">'+TT('belum_ada','Belum ada')+' log.</p>'; return; }
     el.innerHTML = d.map(x => `<div class="item"><div><b>${esc(x.aksi)}</b><br><small>${esc(x.detail)}</small><br><small>${new Date(x.$createdAt).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' })} • ${esc(x.oleh)}</small></div></div>`).join('');
   }catch(e){ el.innerHTML = 'Gagal load log: ' + esc(e.message); }
 }
@@ -114,7 +124,7 @@ async function loadAll(cb){
     db.mejas = mj.map(x => ({ id: x.$id, nama: x.nama }));
     db.stafs = s.map(x => ({ id: x.$id, n: x.nama, p: x.peran, pin: x.pin || '', dapur: x.dapur || '' }));
     db.orders = o.map(x => ({ id: x.$id, meja: x.meja, menu: x.menu, qty: Math.max(1, toAngka(x.qty) || 1), status: x.status, created: x.$createdAt, harga: toAngka(x.harga), total: toAngka(x.total), pelayan: x.pelayan || '', kasir: x.kasir || '', bayar: x.bayar || '' }));
-    document.getElementById('statusKonek').innerHTML = 'Status: <span class="dot on"></span> Tersambung • ' + esc(KODE) + ' • Order: ' + db.orders.length + (navigator.onLine ? '' : ' • OFFLINE');
+    document.getElementById('statusKonek').innerHTML = 'Status: <span class="dot on"></span> ' + TT('tersambung','Tersambung') + ' • ' + esc(KODE) + ' • Order: ' + db.orders.length + (navigator.onLine ? '' : ' • ' + TT('offline','OFFLINE'));
     document.getElementById('lastUpdate').innerText = 'Update: ' + new Date().toLocaleTimeString('id-ID', { timeZone: 'Asia/Jakarta' });
     if(window.simpanCacheMenu) window.simpanCacheMenu(db.menus, db.mejas);
     try{ localStorage.setItem('km_cache_bos_' + KODE, JSON.stringify(db)); }catch(e){}
@@ -123,9 +133,9 @@ async function loadAll(cb){
   }catch(e){
     try{
       let cache = JSON.parse(localStorage.getItem('km_cache_bos_' + KODE) || 'null');
-      if(cache && cache.menus){ db = cache; document.getElementById('statusKonek').innerHTML = 'Status: <span class="dot"></span> OFFLINE - pakai data terakhir • ' + esc(KODE); updateCekOtomatis(); if(cb) cb(); }
-      else { document.getElementById('statusKonek').innerHTML = 'Gagal: ' + esc(e.message); }
-    }catch(_){ document.getElementById('statusKonek').innerHTML = 'Gagal: ' + esc(e.message); }
+      if(cache && cache.menus){ db = cache; document.getElementById('statusKonek').innerHTML = 'Status: <span class="dot"></span> ' + TT('offline','OFFLINE') + ' - pakai data terakhir • ' + esc(KODE); updateCekOtomatis(); if(cb) cb(); }
+      else { document.getElementById('statusKonek').innerHTML = TT('gagal','Gagal') + ': ' + esc(e.message); }
+    }catch(_){ document.getElementById('statusKonek').innerHTML = TT('gagal','Gagal') + ': ' + esc(e.message); }
   }finally{
     _loading = false;
     if(_pendingCb){ let next = _pendingCb; _pendingCb = null; await loadAll(next); }
@@ -140,10 +150,10 @@ function startPush(cb){
 function ambilPin(){ let s = localStorage.getItem('pin_bos_' + KODE); if(s) return s; let m = KODE.match(/(\d{4})$/); return m ? m[1] : '8821'; }
 function cekPin(){
   if(document.getElementById('inputPin').value.trim() === ambilPin()){ document.getElementById('pinGate').classList.add('hidden'); document.getElementById('bosContent').classList.remove('hidden'); hitungOmset(); }
-  else { document.getElementById('pinError').innerText = 'PIN salah!'; }
+  else { document.getElementById('pinError').innerText = TT('pin_salah','PIN salah!'); }
 }
 function gantiPin(){
-  let b = document.getElementById('pinBaru').value.trim(); if(!/^\d{4}$/.test(b)) return alert('PIN 4 angka!'); localStorage.setItem('pin_bos_' + KODE, b); document.getElementById('pinInfo').innerText = 'PIN baru: ' + b;
+  let b = document.getElementById('pinBaru').value.trim(); if(!/^\d{4}$/.test(b)) return alert(TT('pin_wajib_4','PIN 4 angka!')); localStorage.setItem('pin_bos_' + KODE, b); document.getElementById('pinInfo').innerText = 'PIN baru: ' + b;
 }
 function gantiTabBos(t){
   document.getElementById('tabBtnDashboard').classList.toggle('active', t === 'dashboard');
@@ -156,7 +166,7 @@ function gantiTabBos(t){
   document.getElementById('bosLog').classList.toggle('hidden', t !== 'log');
   if(t === 'dashboard') hitungOmset(); if(t === 'rakit') renderRakit(); if(t === 'pengaturan') renderQR(); if(t === 'log') loadLogs();
 }
-function terapkanTanggal(){ let v = document.getElementById('filterTanggal').value; if(!v) return alert('Pilih tanggal!'); tanggalDipilih = v; tanggalDari = ''; tanggalSampai = ''; hitungOmset(); }
+function terapkanTanggal(){ let v = document.getElementById('filterTanggal').value; if(!v) return alert(TT('pilih','Pilih') + ' tanggal!'); tanggalDipilih = v; tanggalDari = ''; tanggalSampai = ''; hitungOmset(); }
 function terapkanRentang(){ let d = document.getElementById('filterDari').value, s = document.getElementById('filterSampai').value; if(!d || !s) return alert('Isi Dari & Sampai!'); if(d > s) return alert('Tanggal Dari tidak boleh lebih besar dari Sampai!'); tanggalDari = d; tanggalSampai = s; tanggalDipilih = ''; hitungOmset(); }
 function resetTanggal(){ tanggalDipilih = ''; tanggalDari = ''; tanggalSampai = ''; kataCari = ''; document.getElementById('filterTanggal').value = ''; document.getElementById('filterDari').value = ''; document.getElementById('filterSampai').value = ''; document.getElementById('inputCari').value = ''; hitungOmset(); }
 function ambilBiaya(t){ try{ let j = JSON.parse(localStorage.getItem('biaya_' + KODE + '_' + t) || '{}'); return { gaji: Math.max(0, toAngka(j.gaji)), listrik: Math.max(0, toAngka(j.listrik)), sewa: Math.max(0, toAngka(j.sewa)), lain: Math.max(0, toAngka(j.lain)) }; }catch(e){ return { gaji: 0, listrik: 0, sewa: 0, lain: 0 }; } }
@@ -164,7 +174,7 @@ function simpanBiaya(){
   if(tanggalDari && tanggalSampai) return alert('Pilih 1 tanggal dulu!');
   let t = tanggalDipilih || tanggalJakartaHariIni(0);
   let d = { gaji: Math.max(0, parseInt(document.getElementById('biayaGaji').value, 10) || 0), listrik: Math.max(0, parseInt(document.getElementById('biayaListrik').value, 10) || 0), sewa: Math.max(0, parseInt(document.getElementById('biayaSewa').value, 10) || 0), lain: Math.max(0, parseInt(document.getElementById('biayaLain').value, 10) || 0) };
-  localStorage.setItem('biaya_' + KODE + '_' + t, JSON.stringify(d)); hitungOmset(); alert('Biaya disimpan!');
+  localStorage.setItem('biaya_' + KODE + '_' + t, JSON.stringify(d)); hitungOmset(); alert(TT('berhasil','Berhasil') + '!');
 }
 function simpanTarget(){
   if(tanggalDari && tanggalSampai) return alert('Pilih 1 tanggal dulu!');
@@ -179,7 +189,7 @@ function cariOrder(){ kataCari = document.getElementById('inputCari').value.trim
 function resetCari(){ kataCari = ''; document.getElementById('inputCari').value = ''; hitungOmset(); }
 function teksLaporan(){
   let l = laporanTerakhir;
-  return 'LAPORAN ' + KODE + '\nTanggal: ' + l.tanggal + '\nOmset: Rp ' + l.omset.toLocaleString('id-ID') + '\nOrder: ' + l.order + '\nModal: Rp ' + l.modal.toLocaleString('id-ID') + '\nUntung Kotor: Rp ' + l.untung.toLocaleString('id-ID') + '\nBiaya: Rp ' + l.biaya.toLocaleString('id-ID') + '\nUntung Bersih: Rp ' + l.untungBersih.toLocaleString('id-ID') + '\nTunai: Rp ' + l.tunai.toLocaleString('id-ID') + '\nQRIS: Rp ' + l.qris.toLocaleString('id-ID') + '\nTransfer: Rp ' + l.transfer.toLocaleString('id-ID') + '\nMenu Laku: ' + l.top + '\n' + l.untungMenuText + 'Batal: ' + l.batal;
+  return 'LAPORAN ' + KODE + '\nTanggal: ' + l.tanggal + '\nOmset: ' + FM(l.omset) + '\nOrder: ' + l.order + '\nModal: ' + FM(l.modal) + '\nUntung Kotor: ' + FM(l.untung) + '\nBiaya: ' + FM(l.biaya) + '\nUntung Bersih: ' + FM(l.untungBersih) + '\nTunai: ' + FM(l.tunai) + '\nQRIS: ' + FM(l.qris) + '\nTransfer: ' + FM(l.transfer) + '\nMenu Laku: ' + l.top + '\n' + l.untungMenuText + 'Batal: ' + l.batal;
 }
 function kirimWaBos(){ let no = document.getElementById('inputWaBos').value.trim().replace(/[^0-9]/g, ''); if(!no) return alert('Isi nomor WA!'); localStorage.setItem('wa_bos_' + KODE, no); window.open('https://wa.me/' + no + '?text=' + encodeURIComponent(teksLaporan()), '_blank'); }
 async function salinLaporan(){
@@ -217,7 +227,7 @@ async function tambah(k){
     let v = document.getElementById('inStaf').value.trim(); let p = document.getElementById('inStafPeran').value; if(!v) return;
     let pin = p === 'Dapur' ? document.getElementById('inStafPinDapur').value.trim() : document.getElementById('inStafPin').value.trim();
     let dapurStaf = p === 'Dapur' ? document.getElementById('inStafDapur').value : '';
-    if(!/^\d{4}$/.test(pin)) return alert('PIN Staf wajib 4 angka!'); if(p === 'Dapur' && !dapurStaf) return alert('Pilih Dapur untuk staf ini!');
+    if(!/^\d{4}$/.test(pin)) return alert(TT('pin_wajib_4','PIN Staf wajib 4 angka!')); if(p === 'Dapur' && !dapurStaf) return alert('Pilih Dapur untuk staf ini!');
     let hitung = db.stafs.filter(s => s.p === p).length; let max = p === 'Pelayan' ? JATAH.maxPelayan : p === 'Kasir' ? JATAH.maxKasir : p === 'Dapur' ? JATAH.maxStafDapur : 99;
     if(hitung >= max) return alert('Jatah ' + p + ' habis (' + hitung + '/' + max + '). Hubungi Developer.');
     if(db.stafs.some(s => s.p === p && s.pin === pin)) return alert('PIN ' + pin + ' sudah dipakai staf ' + p + ' lain.');
@@ -231,14 +241,14 @@ async function tambah(k){
     if(!n || isNaN(h) || h <= 0) return alert('Isi nama & harga jual (> 0)!'); if(!d) return alert('Buat Dapur dulu!'); if(db.menus.some(m => m.n.toLowerCase() === n.toLowerCase())) return alert('Nama menu "' + n + '" sudah ada!');
     let stokRaw = prompt('Stok awal:', '50'); if(stokRaw === null) return; let stok = parseInt(stokRaw, 10); if(isNaN(stok) || stok < 0) return alert('Stok awal tidak valid!');
     let discRaw = prompt('Diskon % (0 kalau tidak diskon):', '0'); if(discRaw === null) return; let disc = parseInt(discRaw, 10); if(isNaN(disc) || disc < 0 || disc > 100) return alert('Diskon harus 0 - 100%!');
-    await addDoc('menus', { nama: n, harga: h, modal: mo, dapur: d, kategori: 'Makanan', stok: stok, diskon: disc }); await tulisLog('TAMBAH_MENU', n + ' harga Rp ' + h + ' stok ' + stok + ' diskon ' + disc + '%', '', '');
+    await addDoc('menus', { nama: n, harga: h, modal: mo, dapur: d, kategori: 'Makanan', stok: stok, diskon: disc }); await tulisLog('TAMBAH_MENU', n + ' harga ' + FM(h) + ' stok ' + stok + ' diskon ' + disc + '%', '', '');
     document.getElementById('inMenuNama').value = ''; document.getElementById('inMenuHarga').value = ''; document.getElementById('inMenuModal').value = '';
   }
   await loadAll(() => { renderRakit(); hitungOmset(); });
 }
 async function hapus(k, id){
-  if(!confirm('Hapus?')) return; let nama = '', lama = '';
-  if(k === 'menus'){ let m = db.menus.find(x => x.id === id); if(m){ nama = m.n; lama = 'Rp ' + m.h; } }
+  if(!confirm(TT('hapus','Hapus') + '?')) return; let nama = '', lama = '';
+  if(k === 'menus'){ let m = db.menus.find(x => x.id === id); if(m){ nama = m.n; lama = FM(m.h); } }
   if(k === 'dapurs'){ let m = db.dapurs.find(x => x.id === id); if(m) nama = m.nama; }
   if(k === 'mejas'){ let m = db.mejas.find(x => x.id === id); if(m) nama = m.nama; }
   if(k === 'stafs'){ let m = db.stafs.find(x => x.id === id); if(m) nama = m.n; }
@@ -261,7 +271,7 @@ async function tambahStok(id){
   let baru = (l.stok || 0) + t; await updDoc('menus', id, { stok: baru }); await tulisLog('TAMBAH_STOK', l.n + ' stok ' + l.stok + ' -> ' + baru + ' (+' + t + ')', '', ''); await loadAll(() => { renderRakit(); hitungOmset(); });
 }
 async function editStaf(id){
-  let s = db.stafs.find(x => x.id === id); if(!s) return; let pin = prompt('PIN baru untuk ' + s.n + ' (' + s.p + '):', s.pin || ''); if(pin === null) return; pin = pin.trim(); if(!/^\d{4}$/.test(pin)) return alert('PIN 4 angka!');
+  let s = db.stafs.find(x => x.id === id); if(!s) return; let pin = prompt('PIN baru untuk ' + s.n + ' (' + s.p + '):', s.pin || ''); if(pin === null) return; pin = pin.trim(); if(!/^\d{4}$/.test(pin)) return alert(TT('pin_wajib_4','PIN 4 angka!'));
   if(db.stafs.some(x => x.id !== id && x.p === s.p && x.pin === pin)) return alert('PIN ' + pin + ' sudah dipakai staf ' + s.p + ' lain.');
   let dapur = s.dapur || ''; if(s.p === 'Dapur'){ dapur = prompt('Dapur untuk ' + s.n + ':', s.dapur || ''); if(dapur === null || !dapur.trim()) return alert('Dapur wajib diisi untuk staf Dapur!'); dapur = dapur.trim(); }
   await updDoc('stafs', id, { pin: pin, dapur: dapur }); await tulisLog('EDIT_STAF', s.n + ' PIN diubah' + (dapur ? ', dapur -> ' + dapur : ''), '', ''); await loadAll(() => { renderRakit(); hitungOmset(); });
@@ -290,10 +300,10 @@ function renderRakit(){
   let jD = document.getElementById('infoJatahDapur'); if(jD) jD.innerText = 'Jatah: ' + db.dapurs.length + '/' + JATAH.maxDapur + ' Dapur.';
   let jS = document.getElementById('infoJatahStaf');
   if(jS){ let p = db.stafs.filter(s => s.p === 'Pelayan').length, k = db.stafs.filter(s => s.p === 'Kasir').length, d = db.stafs.filter(s => s.p === 'Dapur').length; jS.innerText = 'Jatah: Pelayan ' + p + '/' + JATAH.maxPelayan + ' • Kasir ' + k + '/' + JATAH.maxKasir + ' • Dapur ' + d + '/' + JATAH.maxStafDapur; }
-  document.getElementById('listDapur').innerHTML = db.dapurs.map(x => `<div class="item"><b>${esc(x.nama)}</b><button class="btn-ghost" onclick="hapus('dapurs','${x.id}')">Hapus</button></div>`).join('');
-  document.getElementById('listMenu').innerHTML = db.menus.map(x => `<div class="item"><div><b>${esc(x.n)} ${x.diskon > 0 ? '<span class="text-danger">- ' + x.diskon + '%</span>' : ''}</b><br><small>Rp ${x.h.toLocaleString('id-ID')} • Modal Rp ${(x.modal || 0).toLocaleString('id-ID')} • ${esc(x.d)} • Stok: <b class="${x.stok <= 5 ? 'text-danger' : 'text-success'}">${x.stok}</b>${x.stok <= 5 ? ' MAU HABIS' : ''}</small></div><div class="aksi"><button class="btn-primary" onclick="tambahStok('${x.id}')">+Stok</button><button class="btn-ghost" onclick="editMenu('${x.id}')">Edit</button><button class="btn-ghost" onclick="hapus('menus','${x.id}')">Hapus</button></div></div>`).join('');
-  document.getElementById('listMeja').innerHTML = db.mejas.map(x => `<div class="item"><b>${esc(x.nama)}</b><button class="btn-ghost" onclick="hapus('mejas','${x.id}')">Hapus</button></div>`).join('');
-  document.getElementById('listStaf').innerHTML = db.stafs.map(x => `<div class="item"><div><b>${esc(x.n)}</b><br><small>${esc(x.p)} ${x.dapur ? '• ' + esc(x.dapur) : ''} • PIN: <b>${esc(x.pin || '-')}</b></small></div><div class="aksi"><button class="btn-ghost" onclick="editStaf('${x.id}')">Edit PIN/Dapur</button><button class="btn-ghost" onclick="hapus('stafs','${x.id}')">Hapus</button></div></div>`).join('');
+  document.getElementById('listDapur').innerHTML = db.dapurs.map(x => `<div class="item"><b>${esc(x.nama)}</b><button class="btn-ghost" onclick="hapus('dapurs','${x.id}')">${TT('hapus','Hapus')}</button></div>`).join('');
+  document.getElementById('listMenu').innerHTML = db.menus.map(x => `<div class="item"><div><b>${esc(x.n)} ${x.diskon > 0 ? '<span class="text-danger">- ' + x.diskon + '%</span>' : ''}</b><br><small>${FM(x.h)} • Modal ${FM(x.modal || 0)} • ${esc(x.d)} • Stok: <b class="${x.stok <= 5 ? 'text-danger' : 'text-success'}">${x.stok}</b>${x.stok <= 5 ? ' ' + TT('stok_mau_habis','MAU HABIS') : ''}</small></div><div class="aksi"><button class="btn-primary" onclick="tambahStok('${x.id}')">${TT('tambah_stok','+Stok')}</button><button class="btn-ghost" onclick="editMenu('${x.id}')">${TT('edit','Edit')}</button><button class="btn-ghost" onclick="hapus('menus','${x.id}')">${TT('hapus','Hapus')}</button></div></div>`).join('');
+  document.getElementById('listMeja').innerHTML = db.mejas.map(x => `<div class="item"><b>${esc(x.nama)}</b><button class="btn-ghost" onclick="hapus('mejas','${x.id}')">${TT('hapus','Hapus')}</button></div>`).join('');
+  document.getElementById('listStaf').innerHTML = db.stafs.map(x => `<div class="item"><div><b>${esc(x.n)}</b><br><small>${esc(x.p)} ${x.dapur ? '• ' + esc(x.dapur) : ''} • PIN: <b>${esc(x.pin || '-')}</b></small></div><div class="aksi"><button class="btn-ghost" onclick="editStaf('${x.id}')">Edit PIN/Dapur</button><button class="btn-ghost" onclick="hapus('stafs','${x.id}')">${TT('hapus','Hapus')}</button></div></div>`).join('');
   document.getElementById('inMenuDapur').innerHTML = db.dapurs.map(d => `<option>${esc(d.nama)}</option>`).join('') || '<option value="">Buat Dapur Dulu</option>';
   toggleDapurStaf(); updateCekOtomatis();
 }
@@ -307,7 +317,7 @@ function qrItems(){
 }
 function renderQR(){
   let el = document.getElementById('qrList'); if(!el) return; let items = qrItems();
-  el.innerHTML = items.map((it, i) => `<div class="qr-card" id="qrCard${i}"><h3 style="margin:0">${esc(it.judul)}</h3><p class="muted" style="margin:4px 0">${esc(it.sub)}<br><small>${esc(KODE)}</small></p><div class="qr-box" id="qrBox${i}"></div><p class="muted" style="font-size:11px;word-break:break-all">${esc(it.url)}</p><button class="btn-primary no-print" onclick="printSatuQR(${i})">Print Ini</button></div>`).join('');
+  el.innerHTML = items.map((it, i) => `<div class="qr-card" id="qrCard${i}"><h3 style="margin:0">${esc(it.judul)}</h3><p class="muted" style="margin:4px 0">${esc(it.sub)}<br><small>${esc(KODE)}</small></p><div class="qr-box" id="qrBox${i}"></div><p class="muted" style="font-size:11px;word-break:break-all">${esc(it.url)}</p><button class="btn-primary no-print" onclick="printSatuQR(${i})">${TT('print_ini','Print Ini')}</button></div>`).join('');
   items.forEach((it, i) => { let box = document.getElementById('qrBox' + i); if(box){ box.innerHTML = ''; new QRCode(box, { text: it.url, width: 160, height: 160, correctLevel: QRCode.CorrectLevel.M }); } });
   updateCekOtomatis();
 }
@@ -327,8 +337,8 @@ function hitungOmset(){
   let kemarin = (!tanggalDipilih && !isRentang) ? tanggalJakartaHariIni(-1) : tambahHariJakarta(hariIni, -1);
   let bulanIni = hariIni.slice(0, 7); let y = parseInt(bulanIni.slice(0, 4), 10), mm = parseInt(bulanIni.slice(5, 7), 10); mm--; if(mm === 0){ mm = 12; y--; } let bulanLalu = y + '-' + String(mm).padStart(2, '0');
   function masuk(t){ if(isRentang) return t >= tanggalDari && t <= tanggalSampai; return t === hariIni; }
-  document.getElementById('labelTanggal').innerText = 'Menampilkan: ' + label;
-  document.getElementById('labelOmsetHari').innerText = isRentang ? 'Omset Rentang' : 'Omset Dipilih';
+  document.getElementById('labelTanggal').innerText = TT('menampilkan','Menampilkan') + ': ' + label;
+  document.getElementById('labelOmsetHari').innerText = isRentang ? TT('omset_rentang','Omset Rentang') : TT('omset_dipilih','Omset Dipilih');
   let omsetHari = 0, orderHari = 0, omsetKem = 0, orderKem = 0, omsetBulan = 0, omsetBulanLalu = 0, omsetTotal = 0, batalHari = 0, modalHari = 0, totalPorsi = 0;
   let hitungMenu = {}, hitungMeja = {}, hitungStaf = {}, hitungBayar = {}, hitungJam = {}, belum = [], hariList = [], omset7 = {}; let untungPerMenu = {};
   for(let i = 6; i >= 0; i--){ omset7[tambahHariJakarta(hariIni, -i)] = 0; }
@@ -356,64 +366,64 @@ function hitungOmset(){
     rincian = ambilBiaya(hariIni); document.getElementById('biayaGaji').value = rincian.gaji || ''; document.getElementById('biayaListrik').value = rincian.listrik || ''; document.getElementById('biayaSewa').value = rincian.sewa || ''; document.getElementById('biayaLain').value = rincian.lain || '';
   }
   let totalBiaya = rincian.gaji + rincian.listrik + rincian.sewa + rincian.lain; let untungBersih = untungHari - totalBiaya; let rata = orderHari > 0 ? Math.round(omsetHari / orderHari) : 0; let persen = omsetHari > 0 ? Math.round((untungHari / omsetHari) * 100) : 0;
-  document.getElementById('omsetHariIni').innerText = 'Rp ' + omsetHari.toLocaleString('id-ID');
+  document.getElementById('omsetHariIni').innerText = FM(omsetHari);
   document.getElementById('orderHariIni').innerText = orderHari + ' Order';
-  document.getElementById('omsetSemalam').innerText = 'Rp ' + omsetKem.toLocaleString('id-ID');
+  document.getElementById('omsetSemalam').innerText = FM(omsetKem);
   document.getElementById('orderSemalam').innerText = orderKem + ' Order';
-  document.getElementById('omsetBulanIni').innerText = 'Rp ' + omsetBulan.toLocaleString('id-ID');
-  document.getElementById('omsetBulanLalu').innerText = 'Rp ' + omsetBulanLalu.toLocaleString('id-ID');
+  document.getElementById('omsetBulanIni').innerText = FM(omsetBulan);
+  document.getElementById('omsetBulanLalu').innerText = FM(omsetBulanLalu);
   let diffB = omsetBulan - omsetBulanLalu;
-  document.getElementById('bandingBulan').innerText = omsetBulanLalu === 0 ? 'Bulan lalu Rp 0' : (diffB >= 0 ? 'Naik Rp ' + diffB.toLocaleString('id-ID') : 'Turun Rp ' + Math.abs(diffB).toLocaleString('id-ID'));
-  document.getElementById('omsetTotal').innerText = 'Total semua: Rp ' + omsetTotal.toLocaleString('id-ID');
+  document.getElementById('bandingBulan').innerText = omsetBulanLalu === 0 ? 'Bulan lalu ' + FM(0) : (diffB >= 0 ? 'Naik ' + FM(diffB) : 'Turun ' + FM(Math.abs(diffB)));
+  document.getElementById('omsetTotal').innerText = 'Total semua: ' + FM(omsetTotal);
   document.getElementById('infoBatal').innerText = 'Batal: ' + batalHari;
   document.getElementById('orderBelum').innerText = belum.length;
-  document.getElementById('modalHariIni').innerText = 'Rp ' + modalHari.toLocaleString('id-ID');
-  document.getElementById('untungHariIni').innerText = 'Rp ' + untungHari.toLocaleString('id-ID');
+  document.getElementById('modalHariIni').innerText = FM(modalHari);
+  document.getElementById('untungHariIni').innerText = FM(untungHari);
   document.getElementById('persenUntung').innerText = 'Untung ' + persen + '%';
   document.getElementById('totalPorsi').innerText = totalPorsi;
-  document.getElementById('rataOrder').innerText = 'Rp ' + rata.toLocaleString('id-ID');
+  document.getElementById('rataOrder').innerText = FM(rata);
   document.getElementById('totalItemInfo').innerText = totalPorsi + ' porsi / ' + orderHari + ' order';
-  document.getElementById('biayaInfo').innerText = 'Total Biaya: Rp ' + totalBiaya.toLocaleString('id-ID');
-  document.getElementById('untungBersihInfo').innerText = 'Untung Bersih: Rp ' + untungBersih.toLocaleString('id-ID') + (untungBersih < 0 ? ' RUGI' : ' UNTUNG');
-  document.getElementById('untungBersihBox').innerText = 'Rp ' + untungBersih.toLocaleString('id-ID');
-  document.getElementById('biayaBox').innerText = 'Biaya Rp ' + totalBiaya.toLocaleString('id-ID');
+  document.getElementById('biayaInfo').innerText = 'Total Biaya: ' + FM(totalBiaya);
+  document.getElementById('untungBersihInfo').innerText = 'Untung Bersih: ' + FM(untungBersih) + (untungBersih < 0 ? ' RUGI' : ' UNTUNG');
+  document.getElementById('untungBersihBox').innerText = FM(untungBersih);
+  document.getElementById('biayaBox').innerText = 'Biaya ' + FM(totalBiaya);
   let mejaTop = Object.entries(hitungMeja).sort((a, b) => b[1] - a[1])[0];
   document.getElementById('mejaRamai').innerText = 'Meja ramai: ' + (mejaTop ? mejaTop[0] : '-');
   let diff = omsetHari - omsetKem;
-  document.getElementById('bandingHari').innerText = omsetKem === 0 ? 'Banding: Sehari sebelumnya Rp 0' : (diff >= 0 ? 'Naik Rp ' + diff.toLocaleString('id-ID') : 'Turun Rp ' + Math.abs(diff).toLocaleString('id-ID'));
+  document.getElementById('bandingHari').innerText = omsetKem === 0 ? 'Banding: Sehari sebelumnya ' + FM(0) : (diff >= 0 ? 'Naik ' + FM(diff) : 'Turun ' + FM(Math.abs(diff)));
   let target = parseInt(localStorage.getItem('target_' + KODE + '_' + (tanggalDipilih || tanggalJakartaHariIni(0))) || '0', 10) || 0;
   document.getElementById('inputTarget').value = target || '';
   let pctT = target > 0 ? Math.min(100, Math.round((omsetHari / target) * 100)) : 0;
-  document.getElementById('targetInfo').innerText = target > 0 ? 'Target: Rp ' + target.toLocaleString('id-ID') + ' • ' + pctT + '%' : 'Target: Belum diisi';
+  document.getElementById('targetInfo').innerText = target > 0 ? 'Target: ' + FM(target) + ' • ' + pctT + '%' : 'Target: Belum diisi';
   document.getElementById('targetBar').style.width = pctT + '%';
-  document.getElementById('targetSisa').innerText = target > 0 ? (omsetHari >= target ? 'Tercapai!' : 'Kurang Rp ' + (target - omsetHari).toLocaleString('id-ID')) : 'Isi target dulu.';
+  document.getElementById('targetSisa').innerText = target > 0 ? (omsetHari >= target ? 'Tercapai!' : 'Kurang ' + FM(target - omsetHari)) : 'Isi target dulu.';
   let kKey = 'harian_' + KODE + '_' + (tanggalDipilih || tanggalJakartaHariIni(0));
   let kasAwal = parseInt(localStorage.getItem('kasAwal_' + kKey) || '0', 10) || 0; let kasFisikRaw = localStorage.getItem('kasFisik_' + kKey); let kasFisik = kasFisikRaw === null ? '' : (parseInt(kasFisikRaw, 10) || 0);
   document.getElementById('inputKasAwal').value = kasAwal || ''; document.getElementById('inputKasFisik').value = kasFisikRaw === null ? '' : kasFisik;
   let tunaiHari = hitungBayar['Tunai'] || 0; let harusnya = kasAwal + tunaiHari;
-  document.getElementById('kasInfo').innerText = 'Kas Awal Rp ' + kasAwal.toLocaleString('id-ID') + ' • Tunai Rp ' + tunaiHari.toLocaleString('id-ID') + ' • Harusnya Rp ' + harusnya.toLocaleString('id-ID') + ' • Selisih: ' + (kasFisikRaw === null ? '-' : 'Rp ' + (kasFisik - harusnya).toLocaleString('id-ID'));
+  document.getElementById('kasInfo').innerText = 'Kas Awal ' + FM(kasAwal) + ' • Tunai ' + FM(tunaiHari) + ' • Harusnya ' + FM(harusnya) + ' • Selisih: ' + (kasFisikRaw === null ? '-' : FM(kasFisik - harusnya));
   let waSaved = localStorage.getItem('wa_bos_' + KODE) || ''; if(waSaved) document.getElementById('inputWaBos').value = waSaved;
   let bayarEntries = Object.entries(hitungBayar).sort((a, b) => b[1] - a[1]); let maxBayar = bayarEntries.length ? Math.max(bayarEntries[0][1], 1) : 1;
-  document.getElementById('bayarList').innerHTML = bayarEntries.length ? bayarEntries.map(([n, v]) => { let p = Math.max(0, Math.min(100, Math.round((v / maxBayar) * 100))); return `<div class="bar-row"><span>${esc(n)}</span><div class="bar-bg"><div class="bar-fill" style="width:${p}%"></div></div><b>Rp ${v.toLocaleString('id-ID')}</b></div>`; }).join('') : '<p class="muted">Belum ada.</p>';
+  document.getElementById('bayarList').innerHTML = bayarEntries.length ? bayarEntries.map(([n, v]) => { let p = Math.max(0, Math.min(100, Math.round((v / maxBayar) * 100))); return `<div class="bar-row"><span>${esc(n)}</span><div class="bar-bg"><div class="bar-fill" style="width:${p}%"></div></div><b>${FM(v)}</b></div>`; }).join('') : '<p class="muted">Belum ada.</p>';
   let max7 = Math.max(...Object.values(omset7), 1);
-  document.getElementById('grafik7Hari').innerHTML = Object.entries(omset7).map(([tgl, v]) => { let p = Math.max(0, Math.min(100, Math.round((v / max7) * 100))); return `<div class="bar-row"><span>${tgl}</span><div class="bar-bg"><div class="bar-fill" style="width:${p}%"></div></div><b>Rp ${v.toLocaleString('id-ID')}</b></div>`; }).join('');
+  document.getElementById('grafik7Hari').innerHTML = Object.entries(omset7).map(([tgl, v]) => { let p = Math.max(0, Math.min(100, Math.round((v / max7) * 100))); return `<div class="bar-row"><span>${tgl}</span><div class="bar-bg"><div class="bar-fill" style="width:${p}%"></div></div><b>${FM(v)}</b></div>`; }).join('');
   let jamEntries = Object.entries(hitungJam).sort((a, b) => b[1] - a[1]).slice(0, 5); let maxJam = jamEntries.length ? Math.max(jamEntries[0][1], 1) : 1;
   document.getElementById('jamRamaiList').innerHTML = jamEntries.length ? jamEntries.map(([j, q]) => { let p = Math.max(0, Math.min(100, Math.round((q / maxJam) * 100))); return `<div class="bar-row"><span>${esc(j)} WIB</span><div class="bar-bg"><div class="bar-fill" style="width:${p}%"></div></div><b>${q} order</b></div>`; }).join('') : '<p class="muted">Belum ada.</p>';
   let top = Object.entries(hitungMenu).sort((a, b) => b[1] - a[1]).slice(0, 5); let max = top.length ? Math.max(top[0][1], 1) : 1;
   document.getElementById('topMenuList').innerHTML = top.length ? top.map(([n, q]) => { let p = Math.max(0, Math.min(100, Math.round((q / max) * 100))); return `<div class="bar-row"><span>${esc(n)}</span><div class="bar-bg"><div class="bar-fill" style="width:${p}%"></div></div><b>${q}x</b></div>`; }).join('') : '<p class="muted">Belum ada.</p>';
   let untungArr = Object.entries(untungPerMenu).sort((a, b) => b[1].untung - a[1].untung); let maxU = untungArr.length ? Math.max(...untungArr.map(x => x[1].untung), 1) : 1;
-  document.getElementById('untungMenuList').innerHTML = untungArr.length ? untungArr.map(([n, d]) => { let p = Math.max(0, Math.min(100, Math.round((d.untung / maxU) * 100))); return `<div class="item"><div style="flex:1"><b>${esc(n)}</b><br><small>${d.qty}x • Omset Rp ${d.omset.toLocaleString('id-ID')} • Modal Rp ${d.modal.toLocaleString('id-ID')}</small><div class="bar-bg" style="margin-top:6px"><div class="bar-fill" style="width:${p}%"></div></div></div><b>Rp ${d.untung.toLocaleString('id-ID')}</b></div>`; }).join('') : '<p class="muted">Belum ada.</p>';
-  let untungText = untungArr.length ? 'Untung Per Menu:\n' + untungArr.slice(0, 5).map(([n, d]) => '- ' + n + ': ' + d.qty + 'x, Rp ' + d.untung.toLocaleString('id-ID')).join('\n') + '\n' : '';
+  document.getElementById('untungMenuList').innerHTML = untungArr.length ? untungArr.map(([n, d]) => { let p = Math.max(0, Math.min(100, Math.round((d.untung / maxU) * 100))); return `<div class="item"><div style="flex:1"><b>${esc(n)}</b><br><small>${d.qty}x • Omset ${FM(d.omset)} • Modal ${FM(d.modal)}</small><div class="bar-bg" style="margin-top:6px"><div class="bar-fill" style="width:${p}%"></div></div></div><b>${FM(d.untung)}</b></div>`; }).join('') : '<p class="muted">Belum ada.</p>';
+  let untungText = untungArr.length ? 'Untung Per Menu:\n' + untungArr.slice(0, 5).map(([n, d]) => '- ' + n + ': ' + d.qty + 'x, ' + FM(d.untung)).join('\n') + '\n' : '';
   let sepi = db.menus.filter(m => !hitungMenu[m.n]).map(m => m.n);
   document.getElementById('menuSepiList').innerHTML = sepi.length ? sepi.map(n => `<div class="item"><b>${esc(n)}</b><span class="muted">0 terjual</span></div>`).join('') : '<p class="muted">Semua laku!</p>';
   let topStaf = Object.entries(hitungStaf).sort((a, b) => b[1] - a[1]).slice(0, 5); let maxS = topStaf.length ? Math.max(topStaf[0][1], 1) : 1;
   document.getElementById('topStafList').innerHTML = topStaf.length ? topStaf.map(([n, q]) => { let p = Math.max(0, Math.min(100, Math.round((q / maxS) * 100))); return `<div class="bar-row"><span>${esc(n)}</span><div class="bar-bg"><div class="bar-fill" style="width:${p}%"></div></div><b>${q}x</b></div>`; }).join('') : '<p class="muted">Belum ada.</p>';
   let terbaru = [...hariList].sort((a, b) => new Date(b.created) - new Date(a.created)).slice(0, 10);
-  document.getElementById('orderTerbaru').innerHTML = terbaru.length ? terbaru.map(o => `<div class="item"><div><b>${esc(o.meja)} - ${esc(o.menu)} x${o.qty}</b><br><small>${esc(o.status)} • Rp ${o.total.toLocaleString('id-ID')} • ${tanggalJakarta(o.created)}</small></div><span class="tag">${esc(o.status)}</span></div>`).join('') : '<p class="muted">Belum ada.</p>';
-  document.getElementById('orderBelumList').innerHTML = belum.length ? belum.map(o => `<div class="item"><div><b>${esc(o.meja)} - ${esc(o.menu)} x${o.qty}</b><br><small>${esc(o.status)} • Rp ${o.total.toLocaleString('id-ID')}</small></div><div class="aksi"><button class="btn-primary" onclick="selesaiBos('${o.id}')">Selesai</button><button class="btn-danger" onclick="batalBos('${o.id}')">Batal</button></div></div>`).join('') : '<p class="muted">Tidak ada yang belum selesai.</p>';
+  document.getElementById('orderTerbaru').innerHTML = terbaru.length ? terbaru.map(o => `<div class="item"><div><b>${esc(o.meja)} - ${esc(o.menu)} x${o.qty}</b><br><small>${esc(o.status)} • ${FM(o.total)} • ${tanggalJakarta(o.created)}</small></div><span class="tag">${esc(o.status)}</span></div>`).join('') : '<p class="muted">Belum ada.</p>';
+  document.getElementById('orderBelumList').innerHTML = belum.length ? belum.map(o => `<div class="item"><div><b>${esc(o.meja)} - ${esc(o.menu)} x${o.qty}</b><br><small>${esc(o.status)} • ${FM(o.total)}</small></div><div class="aksi"><button class="btn-primary" onclick="selesaiBos('${o.id}')">Selesai</button><button class="btn-danger" onclick="batalBos('${o.id}')">Batal</button></div></div>`).join('') : '<p class="muted">Tidak ada yang belum selesai.</p>';
   if(kataCari){
     let hasil = db.orders.filter(o => (o.meja + ' ' + o.menu + ' ' + o.pelayan + ' ' + o.kasir + ' ' + o.status + ' ' + o.bayar + ' ' + tanggalJakarta(o.created)).toLowerCase().includes(kataCari)).sort((a, b) => new Date(b.created) - new Date(a.created)).slice(0, 30);
-    document.getElementById('hasilCari').innerHTML = '<p><b>Hasil "' + esc(kataCari) + '": ' + hasil.length + '</b></p>' + (hasil.length ? hasil.map(o => `<div class="item"><div><b>${esc(o.meja)} - ${esc(o.menu)} x${o.qty}</b><br><small>${tanggalJakarta(o.created)} • ${esc(o.status)} • Rp ${o.total.toLocaleString('id-ID')}</small></div><span class="tag">${esc(o.status)}</span></div>`).join('') : '<p class="muted">Tidak ketemu.</p>');
+    document.getElementById('hasilCari').innerHTML = '<p><b>Hasil "' + esc(kataCari) + '": ' + hasil.length + '</b></p>' + (hasil.length ? hasil.map(o => `<div class="item"><div><b>${esc(o.meja)} - ${esc(o.menu)} x${o.qty}</b><br><small>${tanggalJakarta(o.created)} • ${esc(o.status)} • ${FM(o.total)}</small></div><span class="tag">${esc(o.status)}</span></div>`).join('') : '<p class="muted">Tidak ketemu.</p>');
   }else{ document.getElementById('hasilCari').innerHTML = ''; }
   laporanTerakhir = { omset: omsetHari, order: orderHari, modal: modalHari, untung: untungHari, untungBersih: untungBersih, biaya: totalBiaya, tunai: hitungBayar['Tunai'] || 0, qris: hitungBayar['QRIS'] || 0, transfer: hitungBayar['Transfer'] || 0, top: top.length ? top[0][0] + ' (' + top[0][1] + 'x)' : '-', tanggal: label, batal: batalHari, untungMenuText: untungText };
 }
@@ -422,11 +432,11 @@ async function selesaiBos(id){
   let m = db.menus.find(x => x.n === o.menu); let totalFinal = o.total > 0 ? o.total : (m ? Math.round(m.h * (100 - (m.diskon || 0)) / 100) * (o.qty || 1) : 0);
   await updDoc('orders', id, { status: 'selesai', kasir: o.kasir || 'BOS', bayar: o.bayar || 'Tunai', total: String(totalFinal) });
   if(m){ let stokBaru = Math.max(0, (m.stok || 0) - (o.qty || 1)); m.stok = stokBaru; await updDoc('menus', m.id, { stok: stokBaru }); }
-  await tulisLog('SELESAI_BOS', o.meja + ' - ' + o.menu + ' x' + o.qty + ' Rp ' + totalFinal, o.status, 'selesai'); await loadAll(hitungOmset);
+  await tulisLog('SELESAI_BOS', o.meja + ' - ' + o.menu + ' x' + o.qty + ' ' + FM(totalFinal), o.status, 'selesai'); await loadAll(hitungOmset);
 }
 async function batalBos(id){
   let o = db.orders.find(x => x.id === id); if(!o) return; if(o.status === 'selesai') return alert('Order SELESAI terkunci, tidak bisa dibatalkan!'); if(o.status === 'batal') return; if(!confirm('Batalkan?')) return;
-  await updDoc('orders', id, { status: 'batal' }); await tulisLog('BATAL_ORDER', o.meja + ' - ' + o.menu + ' x' + o.qty + ' Rp ' + o.total, o.status, 'batal'); await loadAll(hitungOmset);
+  await updDoc('orders', id, { status: 'batal' }); await tulisLog('BATAL_ORDER', o.meja + ' - ' + o.menu + ' x' + o.qty + ' ' + FM(o.total), o.status, 'batal'); await loadAll(hitungOmset);
 }
 if(!KODE){ location.href = 'masuk.html'; }
 else {
@@ -437,6 +447,6 @@ else {
   }).catch(e => {
     console.log('Lisensi gagal:', e.message);
     let sk = document.getElementById('statusKonek');
-    if(sk) sk.innerHTML = 'Gagal cek lisensi: ' + esc(e.message) + ' <button class="btn-ghost" onclick="location.reload()">Coba Lagi</button>';
+    if(sk) sk.innerHTML = 'Gagal cek lisensi: ' + esc(e.message) + ' <button class="btn-ghost" onclick="location.reload()">' + TT('coba_lagi','Coba Lagi') + '</button>';
   });
 }
