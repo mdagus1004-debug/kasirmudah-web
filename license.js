@@ -1,4 +1,4 @@
-// license.js - FINAL - FIX rowId + FIX QUERY + ANTI-DUPLIKAT + TRIAL 14 HARI
+// license.js - FINAL - FIX QUERY ARRAY + LOG ERROR
 (function(){
   var base = (window.WARUNG_CONFIG || {});
   var PROJECT_LISENSI = base.APPWRITE_PROJECT || '6b0eb6a000270b14b368';
@@ -75,26 +75,28 @@
 
   async function ambilSatuLisensi(kode){
     var cfg = window.LICENSE_CONFIG;
-    var q = encodeURIComponent('equal("kode_warung", "' + kode + '")');
+    // FIX: bentuk array ["..."] sama seperti SDK Appwrite hasilkan
+    var q = encodeURIComponent('equal("kode_warung", ["' + kode + '"])');
     var url = cfg.ENDPOINT + '/tablesdb/' + cfg.DB_ID + '/tables/' + cfg.TABLE_ID + '/rows?queries[]=' + q + '&limit=1';
     var res = await fetch(url, {
       headers: { 'X-Appwrite-Project': cfg.PROJECT }
     });
     var data = await res.json();
-    if(!res.ok) return null;
+    if(!res.ok){ console.log('ERROR AMBIL KODE:', data); return null; }
     var rows = data.rows || data.documents || [];
     return rows[0] || null;
   }
 
   async function ambilByEmail(email){
     var cfg = window.LICENSE_CONFIG;
-    var q = encodeURIComponent('equal("email_pembeli", "' + email + '")');
+    // FIX: bentuk array ["..."] sama seperti SDK Appwrite hasilkan
+    var q = encodeURIComponent('equal("email_pembeli", ["' + email + '"])');
     var url = cfg.ENDPOINT + '/tablesdb/' + cfg.DB_ID + '/tables/' + cfg.TABLE_ID + '/rows?queries[]=' + q + '&limit=1';
     var res = await fetch(url, {
       headers: { 'X-Appwrite-Project': cfg.PROJECT }
     });
     var data = await res.json();
-    if(!res.ok) return null;
+    if(!res.ok){ console.log('ERROR AMBIL EMAIL:', data); return null; }
     var rows = data.rows || data.documents || [];
     return rows[0] || null;
   }
@@ -123,19 +125,16 @@
     }
   };
 
-  // BUAT LICENSE - ANTI DUPLIKAT + TRIAL 14 HARI
   window.buatLicense = async function(email, namaWarung, kodeBaru){
     var cfg = window.LICENSE_CONFIG;
     email = (email || '').trim().toLowerCase();
 
-    // 1. CEK DULU: kalau email sudah ada, pakai yang lama, jangan buat baru
     var sudahAda = await ambilByEmail(email);
     if(sudahAda && sudahAda.kode_warung){
       console.log('Email sudah ada, pakai kode lama:', sudahAda.kode_warung);
       return sudahAda;
     }
 
-    // 2. CEK KODE: kalau kode sudah ada, jangan buat lagi
     if(kodeBaru){
       var kodeSudahAda = await ambilSatuLisensi(kodeBaru);
       if(kodeSudahAda && kodeSudahAda.kode_warung){
@@ -143,11 +142,9 @@
       }
     }
 
-    // 3. Baru buat kalau benar-benar belum ada
     var url = cfg.ENDPOINT + '/tablesdb/' + cfg.DB_ID + '/tables/' + cfg.TABLE_ID + '/rows';
     var body = {
       rowId: 'unique()',
-      $id: 'unique()',
       data: {
         kode_warung: kodeBaru,
         nama_warung: (namaWarung || '').trim() || 'WarungKu',
