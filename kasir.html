@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<!DOCTYPE html><html lang="ms"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Kasir - WarungKu</title><link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#111111">
 <style>
@@ -20,17 +20,44 @@ button{border:1px solid var(--line);border-radius:9px;padding:10px 12px;cursor:p
 @media(min-width:900px){.wrap{padding:18px}.card{padding:16px}}
 </style>
 </head>
-<body><header><h1>Kasir</h1><p><a href="index.html">Semua Peran</a> • WarungKu</p></header>
+<body><header><h1 id="txtJudulKasir">Kasir</h1><p><a href="index.html" id="linkSemuaPeran">Semua Peran</a> • WarungKu</p></header>
 <div class="wrap">
 <div class="card no-print card-status"><p class="muted" id="statusKonek">Menghubungkan...</p><p class="muted" id="lastUpdate">-</p><p class="muted text-success" id="lockInfo" style="display:none;font-weight:700"></p></div>
-<div class="card"><h2>Kasir Bertugas</h2><div id="pilihKasirArea"></div><h2 style="margin-top:14px">Cara Bayar</h2><div id="pilihBayarArea"></div></div>
-<div class="card"><h2>Meja Belum Lunas</h2><div id="listKasir"></div></div>
+<div class="card"><h2 id="txtKasirBertugas">Kasir Bertugas</h2><div id="pilihKasirArea"></div><h2 style="margin-top:14px" id="txtCaraBayar">Cara Bayar</h2><div id="pilihBayarArea"></div></div>
+<div class="card"><h2 id="txtMejaBelumLunas">Meja Belum Lunas</h2><div id="listKasir"></div></div>
+<div class="card no-print"><h2 id="txtBahasa">Bahasa</h2><div id="pilihBahasa"></div><p class="muted" id="txtInfoBahasa">Bahasa ikut HP ini. Mata uang ikut warung, BOS yang set di Pengaturan BOS.</p></div>
 </div>
-<div id="modalStruk" class="modal"><div class="modal-box" style="text-align:left"><div id="strukPrint" class="struk"></div><div class="row no-print" style="margin-top:10px"><button class="btn-blue" onclick="window.print()">Print</button><button class="btn-orange" onclick="salinStruk()">Salin</button></div><button class="btn-ghost no-print" style="width:100%;margin-top:8px" onclick="tutupStruk()">Tutup</button><p class="muted" id="strukInfo"></p></div></div>
-<div class="bottom-nav"><a href="index.html">Peran</a><a href="bos.html">BOS</a><a href="kasir.html" class="active">Kasir</a><a href="dapur.html">Dapur</a><a href="pelayan.html">Pelayan</a></div>
+<div id="modalStruk" class="modal"><div class="modal-box" style="text-align:left"><div id="strukPrint" class="struk"></div><div class="row no-print" style="margin-top:10px"><button class="btn-blue" onclick="window.print()" id="btnPrintStruk">Print</button><button class="btn-orange" onclick="salinStruk()" id="btnSalinStruk">Salin</button></div><button class="btn-ghost no-print" style="width:100%;margin-top:8px" onclick="tutupStruk()" id="btnTutupStruk">Tutup</button><p class="muted" id="strukInfo"></p></div></div>
+<div class="bottom-nav"><a href="index.html" id="navPeran">Peran</a><a href="bos.html" id="navBos">BOS</a><a href="kasir.html" class="active" id="navKasir">Kasir</a><a href="dapur.html" id="navDapur">Dapur</a><a href="pelayan.html" id="navPelayan">Pelayan</a></div>
 <script src="https://cdn.jsdelivr.net/npm/appwrite@30.0.0/dist/iife/sdk.js"></script>
 <script src="config.js?v=10.0"></script>
 <script src="license.js?v=10.0"></script>
 <script src="offline.js?v=1"></script>
+<script src="bahasa.js?v=10.2"></script>
+<script>
+// Terjemah statik kasir.html pakai bahasa.js V10.2
+function terjemahKasir(){
+  try{
+    if(typeof T !== 'function') return;
+    var S = function(id, k){ var e=document.getElementById(id); if(e) e.textContent = T(k); };
+    S('txtJudulKasir','kasir');
+    S('linkSemuaPeran','semua_peran');
+    S('txtKasirBertugas','pilih_kasir');
+    S('txtCaraBayar','cara_bayar');
+    S('txtMejaBelumLunas','belum_selesai');
+    S('txtBahasa','bahasa');
+    S('btnPrintStruk','print');
+    S('btnSalinStruk','salin');
+    S('btnTutupStruk','tutup');
+    S('navBos','bos');
+    S('navKasir','kasir');
+    S('navDapur','dapur');
+    S('navPelayan','pelayan');
+    var st = document.getElementById('statusKonek'); if(st) st.textContent = T('menghubungkan');
+  }catch(e){}
+}
+document.addEventListener('DOMContentLoaded', terjemahKasir);
+terjemahKasir();
+</script>
 <script src="kasir.js?v=10.0"></script>
 </body></html>
