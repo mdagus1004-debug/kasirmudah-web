@@ -90,7 +90,7 @@ body{padding-bottom:0;padding-left:210px}
 <div id="bosRakit" class="hidden">
 <div class="card"><h2>1. Template</h2><div class="row"><button class="btn-ghost" onclick="loadTemplate('makan')" id="btnTplMakan">Warung Makan</button><button class="btn-ghost" onclick="loadTemplate('kopi')" id="btnTplKopi">Warung Kopi</button><button class="btn-ghost" onclick="loadTemplate('kosong')" id="btnTplNol">Dari 0</button></div></div>
 <div class="card"><h2>2. Dapur <span class="tag" id="countDapur"></span></h2><p class="muted" id="infoJatahDapur"></p><div class="row"><input id="inDapur" placeholder="Nama Dapur"><button class="btn-primary" onclick="tambah('dapurs')" id="btnTambahDapur">Tambah</button></div><div id="listDapur"></div></div>
-<div class="card"><h2>3. Menu <span class="tag" id="countMenu"></span></h2><input id="inMenuNama" placeholder="Nama Menu"><div class="row" style="margin-top:8px"><input id="inMenuHarga" type="number" placeholder="Harga Jual"><input id="inMenuModal" type="number" placeholder="Modal"></div><select id="inMenuDapur" style="margin-top:8px"></select><button class="btn-primary" onclick="tambah('menus')" style="width:100%;margin-top:8px" id="btnTambahMenu">Tambah Menu</button><div id="listMenu"></div></div>
+<div class="card"><h2>3. Menu <span class="tag" id="countMenu"></span></h2><input id="inMenuNama" placeholder="Nama Menu"><div class="row" style="margin-top:8px"><input id="inMenuHarga" type="number" step="any" placeholder="Harga Jual"><input id="inMenuModal" type="number" step="any" placeholder="Modal"></div><div class="row" style="margin-top:8px"><input id="inMenuStok" type="number" min="0" placeholder="Stok (default 50)"><input id="inMenuDiskon" type="number" min="0" max="100" placeholder="Diskon % (0)"></div><input id="inMenuGambar" placeholder="URL Gambar (opsional)" style="margin-top:8px"><select id="inMenuDapur" style="margin-top:8px"></select><button class="btn-primary" onclick="tambah('menus')" style="width:100%;margin-top:8px" id="btnTambahMenu">Tambah Menu</button><div id="listMenu"></div></div>
 <div class="card"><h2>4. Meja <span class="tag" id="countMeja"></span></h2><div class="row"><input id="inMeja" placeholder="Nama Meja"><button class="btn-primary" onclick="tambah('mejas')" id="btnTambahMeja">Tambah</button></div><div id="listMeja"></div></div>
 <div class="card"><h2>5. Staf <span class="tag" id="countStaf"></span></h2><p class="muted" id="infoJatahStaf"></p><div class="row"><input id="inStaf" placeholder="Nama Staf"><select id="inStafPeran"><option>Pelayan</option><option>Kasir</option><option>Dapur</option><option>Bos</option></select></div><div class="row" id="rowDapurStaf" style="display:none;margin-top:8px"><select id="inStafDapur"></select><input id="inStafPinDapur" placeholder="PIN 4 angka" maxlength="4" inputmode="numeric" type="password"></div><div class="row" id="rowPinStaf" style="margin-top:8px"><input id="inStafPin" placeholder="PIN Staf 4 angka" maxlength="4" inputmode="numeric" type="password"></div><button class="btn-primary" onclick="tambah('stafs')" style="width:100%;margin-top:8px" id="btnTambahStaf">Tambah Staf</button><div id="listStaf"></div></div>
 </div>
@@ -209,8 +209,11 @@ function tampilMataUangBos(){
   }
 }
 function logoutBos(){
-  if(!confirm('Betul mau keluar?')) return;
-  try{ localStorage.removeItem('km_pin'); localStorage.removeItem('km_sesi'); localStorage.removeItem('bos_pin_ok'); sessionStorage.clear(); }catch(e){}
+  try{
+    var k = window.getKodeWarung ? window.getKodeWarung() : '';
+    if(k){ localStorage.removeItem('bos_pin_ok_' + k); localStorage.removeItem('km_sesi_bos_' + k); }
+    localStorage.removeItem('km_pin'); localStorage.removeItem('km_sesi'); localStorage.removeItem('bos_pin_ok'); sessionStorage.clear();
+  }catch(e){}
   window.location.href='masuk.html';
 }
 document.addEventListener('DOMContentLoaded', tampilMataUangBos);

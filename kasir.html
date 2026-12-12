@@ -7,13 +7,24 @@
 body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;font-size:14px;line-height:1.5;padding-bottom:72px}
 header{position:sticky;top:0;background:rgba(255,255,255,.92);backdrop-filter:blur(10px);border-bottom:1px solid var(--line);padding:12px 16px;display:flex;justify-content:space-between;align-items:center;z-index:10}
 header h1{margin:0;font-size:16px;letter-spacing:-.2px}header p{margin:2px 0 0;font-size:12px;color:var(--muted)}header a{color:var(--text);text-decoration:none;font-weight:600}
-.muted{color:var(--muted);font-size:12.5px}.text-success{color:#166534}
+.muted{color:var(--muted);font-size:12.5px}.text-success{color:#166534}.text-danger{color:var(--danger)}
+.hidden{display:none!important}
 .wrap{max-width:900px;margin:0 auto;padding:14px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
 .card h2{margin:0 0 10px;font-size:14px;letter-spacing:-.1px}
+input{width:100%;padding:10px 11px;border:1px solid var(--line);border-radius:9px;background:#f9fafb;outline:none;font-size:14px;color:var(--text);margin:4px 0}
+input:focus{border-color:#111;background:#fff}
 button{border:1px solid var(--line);border-radius:9px;padding:10px 12px;cursor:pointer;font-weight:600;font-size:13px;background:#f3f4f6;color:var(--text)}
-.btn-blue,.btn-orange{background:#111;color:#fff;border-color:#111}.btn-ghost{background:#f3f4f6}
+button:disabled{opacity:.55;cursor:not-allowed}
+.btn-primary,.btn-blue,.btn-orange{background:#111;color:#fff;border-color:#111}.btn-ghost{background:#f3f4f6}.btn-danger{background:var(--danger-bg);color:var(--danger);border-color:#fecaca}
+.btn-ghost.is-active{background:#111;color:#fff;border-color:#111}
 .row{display:flex;gap:8px}.row>*{flex:1}
+.item{border:1px solid var(--line);border-radius:10px;padding:10px;margin-top:8px;display:flex;justify-content:space-between;align-items:center;gap:10px;background:#fff}
+.meja-kasir{border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:12px;background:#fff}
+.meja-kasir h3{margin:0 0 8px;font-size:15px}
+.dot{display:inline-block;width:8px;height:8px;border-radius:999px;background:#9ca3af}.dot.on{background:#16a34a}
+.toast-msg{font-size:13px;font-weight:600;margin-top:8px;min-height:18px;color:#166534}.toast-msg.err{color:var(--danger)}
+#pilihKasirArea,#pilihBayarArea{display:flex;gap:6px;flex-wrap:wrap}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;padding:16px;z-index:50}.modal.open{display:flex}.modal-box{background:#fff;border-radius:14px;padding:16px;width:100%;max-width:420px;max-height:90vh;overflow:auto}
 .struk{font-family:ui-monospace,monospace;font-size:13px;white-space:pre-wrap}
 /* WINDOWS */
@@ -40,8 +51,19 @@ button{border:1px solid var(--line);border-radius:9px;padding:10px 12px;cursor:p
 <header><h1 id="txtJudulKasir">Kasir</h1><p><span class="muted">Kamu sebagai: Kasir</span> • WarungKu</p></header>
 <div class="wrap">
 <div class="card no-print card-status"><p class="muted" id="statusKonek">Menghubungkan...</p><p class="muted" id="lastUpdate">-</p><p class="muted" id="mataUangTampil">Mata uang: -</p><p class="muted text-success" id="lockInfo" style="display:none;font-weight:700"></p></div>
-<div class="card"><h2 id="txtKasirBertugas">Kasir Bertugas</h2><div id="pilihKasirArea"></div><h2 style="margin-top:14px" id="txtCaraBayar">Cara Bayar</h2><div id="pilihBayarArea"></div></div>
-<div class="card"><h2 id="txtMejaBelumLunas">Meja Belum Lunas</h2><div id="listKasir"></div></div>
+
+<div id="pinGateKasir" class="card">
+  <h2 id="txtMasukKasir">Masuk Kasir</h2>
+  <input id="inputPinKasir" placeholder="PIN 4 angka" maxlength="4" inputmode="numeric" type="password" onkeydown="if(event.key==='Enter')cekPinKasir()">
+  <button class="btn-primary" onclick="cekPinKasir()" style="width:100%;margin-top:10px" id="btnBukaKasir">Buka Kasir</button>
+  <p class="muted text-danger" id="pinErrorKasir"></p>
+</div>
+
+<div id="kasirContent" class="hidden">
+  <div class="card"><h2 id="txtKasirBertugas">Kasir Bertugas</h2><div id="pilihKasirArea"></div><h2 style="margin-top:14px" id="txtCaraBayar">Cara Bayar</h2><div id="pilihBayarArea"></div><p class="toast-msg" id="kasirMsg"></p></div>
+  <div class="card"><h2 id="txtMejaBelumLunas">Meja Belum Lunas</h2><div id="listKasir"></div></div>
+</div>
+
 <div class="card no-print"><h2 id="txtBahasa">Bahasa</h2><div id="pilihBahasa"><select id="pilihBahasaKasir" onchange="setBahasa3(this.value)"><option value="ms">🇲🇾 Bahasa Melayu</option><option value="id">🇮🇩 Bahasa Indonesia</option><option value="en">🇬🇧 English</option></select></div><p class="muted" id="txtInfoBahasa">Bahasa ikut HP ini. Mata uang ikut warung, BOS yang set di Pengaturan BOS.</p></div>
 </div>
 <div id="modalStruk" class="modal"><div class="modal-box" style="text-align:left"><div id="strukPrint" class="struk"></div><div class="row no-print" style="margin-top:10px"><button class="btn-blue" onclick="window.print()" id="btnPrintStruk">Print</button><button class="btn-orange" onclick="salinStruk()" id="btnSalinStruk">Salin</button></div><button class="btn-ghost no-print" style="width:100%;margin-top:8px" onclick="tutupStruk()" id="btnTutupStruk">Tutup</button><p class="muted" id="strukInfo"></p></div></div>
@@ -88,15 +110,20 @@ function tampilKasir(){
   if(s){ var sen=localStorage.getItem('mata_uang_sen')||'2'; window.UANG=function(n){ var v=Number(n)||0; return s+' '+v.toFixed(parseInt(sen)).replace(/\B(?=(\d{3})+(?!\d))/g,','); }; window.formatUang=window.UANG; }
 }
 function logoutKasir(){
-  if(!confirm('Betul mau keluar?')) return;
-  try{ localStorage.removeItem('km_pin'); localStorage.removeItem('km_sesi'); sessionStorage.clear(); }catch(e){}
+  try{
+    var k = window.getKodeWarung ? window.getKodeWarung() : '';
+    if(k){ localStorage.removeItem('km_sesi_kasir_' + k); localStorage.removeItem('staf_kasir_' + k); }
+    localStorage.removeItem('km_pin'); localStorage.removeItem('km_sesi'); sessionStorage.clear();
+  }catch(e){}
   window.location.href='masuk.html';
 }
 function terjemahKasir(){
   try{
     if(typeof T !== 'function') return;
     var S=function(id,k){ var e=document.getElementById(id); if(e) e.textContent=T(k); };
-    S('txtJudulKasir','kasir'); S('txtKasirBertugas','pilih_kasir'); S('txtCaraBayar','cara_bayar'); S('txtMejaBelumLunas','belum_selesai'); S('txtBahasa','bahasa'); S('btnPrintStruk','print'); S('btnSalinStruk','salin'); S('btnTutupStruk','tutup');
+    S('txtJudulKasir','kasir'); S('txtMasukKasir','masuk_kasir'); S('btnBukaKasir','masuk_kasir');
+    S('txtKasirBertugas','pilih_kasir'); S('txtCaraBayar','cara_bayar'); S('txtMejaBelumLunas','belum_selesai'); S('txtBahasa','bahasa'); S('btnPrintStruk','print'); S('btnSalinStruk','salin'); S('btnTutupStruk','tutup');
+    var pin=document.getElementById('inputPinKasir'); if(pin) pin.placeholder=T('pin_4_angka');
   }catch(e){}
 }
 document.addEventListener('DOMContentLoaded', function(){ tampilKasir(); terjemahKasir(); });

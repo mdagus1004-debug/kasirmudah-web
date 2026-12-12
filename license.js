@@ -1,4 +1,4 @@
-// license.js - FINAL - FIX QUERY JSON VERSI 30 + PIN BOS di Appwrite
+// license.js - FINAL - Query JSON Appwrite + PIN BOS + Anti-Duplikat Warung
 (function(){
   var base = (window.WARUNG_CONFIG || {});
   var PROJECT_LISENSI = base.APPWRITE_PROJECT || '6b0eb6a000270b14b368';
@@ -7,6 +7,7 @@
   var TABLE_ID = base.LICENSE_TABLE_ID || (base.COL && base.COL.licenses) || '6b0f0fee0023562e1174';
 
   var TRIAL_HARI = 14;
+  var _buatLicenseInFlight = {};
 
   window.LICENSE_CONFIG = {
     PROJECT: PROJECT_LISENSI,
@@ -73,7 +74,7 @@
     }catch(e){}
   };
 
-  async function ambilSatuLisensi(kode){
+  async function ambilSatuLisensi(kode, throwOnError){
     var cfg = window.LICENSE_CONFIG;
     var q = encodeURIComponent(JSON.stringify({ method: "equal", attribute: "kode_warung", values: [kode] }));
     var url = cfg.ENDPOINT + '/tablesdb/' + cfg.DB_ID + '/tables/' + cfg.TABLE_ID + '/rows?queries[]=' + q + '&limit=1';
@@ -81,12 +82,16 @@
       headers: { 'X-Appwrite-Project': cfg.PROJECT }
     });
     var data = await res.json();
-    if(!res.ok){ console.log('ERROR AMBIL KODE:', data); return null; }
+    if(!res.ok){
+      console.log('ERROR AMBIL KODE:', data);
+      if(throwOnError) throw new Error(data.message || 'Gagal cek kode warung');
+      return null;
+    }
     var rows = data.rows || data.documents || [];
     return rows[0] || null;
   }
 
-  async function ambilByEmail(email){
+  async function ambilByEmail(email, throwOnError){
     var cfg = window.LICENSE_CONFIG;
     var q = encodeURIComponent(JSON.stringify({ method: "equal", attribute: "email_pembeli", values: [email] }));
     var url = cfg.ENDPOINT + '/tablesdb/' + cfg.DB_ID + '/tables/' + cfg.TABLE_ID + '/rows?queries[]=' + q + '&limit=1';
@@ -94,7 +99,11 @@
       headers: { 'X-Appwrite-Project': cfg.PROJECT }
     });
     var data = await res.json();
-    if(!res.ok){ console.log('ERROR AMBIL EMAIL:', data); return null; }
+    if(!res.ok){
+      console.log('ERROR AMBIL EMAIL:', data);
+      if(throwOnError) throw new Error(data.message || 'Gagal cek email');
+      return null;
+    }
     var rows = data.rows || data.documents || [];
     return rows[0] || null;
   }
@@ -105,7 +114,7 @@
     if(kode === window.LICENSE_CONFIG.KODE_BOS) return { kode_warung: kode, aktif: true, nama_warung: 'BOS MASTER' };
     if(!kode.startsWith('KM-')) return null;
     try{
-      return await ambilSatuLisensi(kode);
+      return await ambilSatuLisensi(kode, false);
     }catch(e){
       console.log('cekLisensi error', e);
       return null;
@@ -116,17 +125,31 @@
     email = (email || '').trim().toLowerCase();
     if(!email) return null;
     try{
-      return await ambilByEmail(email);
+      return await ambilByEmail(email, false);
     }catch(e){
       console.log('cekLisensiByEmail error', e);
       return null;
     }
   };
 
-  // BARU: Update PIN BOS di Appwrite
+  window.ambilStafWarung = async function(kode){
+    kode = (kode || '').trim().toUpperCase();
+    if(!kode) return [];
+    var cfg = window.WARUNG_CONFIG || {};
+    var tableId = (cfg.COL && cfg.COL.stafs) || '6b0eba480019619d83cb';
+    var q = encodeURIComponent(JSON.stringify({ method: "equal", attribute: "kedai", values: [kode] }));
+    var url = (cfg.APPWRITE_ENDPOINT || window.LICENSE_CONFIG.ENDPOINT) + '/tablesdb/' + (cfg.DB_ID || window.LICENSE_CONFIG.DB_ID) + '/tables/' + tableId + '/rows?queries[]=' + q + '&limit=100';
+    var res = await fetch(url, {
+      headers: { 'X-Appwrite-Project': cfg.APPWRITE_PROJECT || window.LICENSE_CONFIG.PROJECT }
+    });
+    var data = await res.json();
+    if(!res.ok) throw new Error(data.message || 'Gagal muat daftar staf');
+    return data.rows || data.documents || [];
+  };
+
   window.updatePinBos = async function(kode, pinBaru){
     var cfg = window.LICENSE_CONFIG;
-    var lis = await ambilSatuLisensi(kode);
+    var lis = await ambilSatuLisensi(kode, true);
     if(!lis) throw new Error('Lisensi tidak jumpa');
     var url = cfg.ENDPOINT + '/tablesdb/' + cfg.DB_ID + '/tables/' + cfg.TABLE_ID + '/rows/' + lis.$id;
     var res = await fetch(url, {
@@ -140,54 +163,65 @@
   };
 
   window.buatLicense = async function(email, namaWarung, kodeBaru, pinBos){
-    var cfg = window.LICENSE_CONFIG;
     email = (email || '').trim().toLowerCase();
+    if(!email) throw new Error('Email wajib diisi');
+    if(_buatLicenseInFlight[email]) return await _buatLicenseInFlight[email];
 
-    var sudahAda = await ambilByEmail(email);
-    if(sudahAda && sudahAda.kode_warung){
-      console.log('Email sudah ada, pakai kode lama:', sudahAda.kode_warung);
-      return sudahAda;
-    }
-
-    if(kodeBaru){
-      var kodeSudahAda = await ambilSatuLisensi(kodeBaru);
-      if(kodeSudahAda && kodeSudahAda.kode_warung){
-        return kodeSudahAda;
+    var run = (async function(){
+      var cfg = window.LICENSE_CONFIG;
+      var sudahAda = await ambilByEmail(email, true);
+      if(sudahAda && sudahAda.kode_warung){
+        console.log('Email sudah ada, pakai kode lama:', sudahAda.kode_warung);
+        return sudahAda;
       }
-    }
 
-    var url = cfg.ENDPOINT + '/tablesdb/' + cfg.DB_ID + '/tables/' + cfg.TABLE_ID + '/rows';
-    var body = {
-      rowId: 'unique()',
-      data: {
-        kode_warung: kodeBaru,
-        nama_warung: (namaWarung || '').trim() || 'WarungKu',
-        email_pembeli: email,
-        pin_bos: (pinBos || '').trim() || '',
-        maxdapur: 1,
-        maxpelayan: 2,
-        maxkasir: 1,
-        maxmeja: 10,
-        maxstafdapur: 2,
-        maxmenu: 50,
-        aktif: true,
-        sampai_tanggal: window.hitungSampaiTanggal(14)
+      if(kodeBaru){
+        var kodeSudahAda = await ambilSatuLisensi(kodeBaru, true);
+        if(kodeSudahAda && kodeSudahAda.kode_warung){
+          return kodeSudahAda;
+        }
       }
-    };
-    var res = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'X-Appwrite-Project': cfg.PROJECT,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify(body)
-    });
-    var data = await res.json();
-    if(!res.ok){
-      console.log('Gagal buat license detail:', data);
-      throw new Error(data.message || 'Gagal buat license');
+
+      var url = cfg.ENDPOINT + '/tablesdb/' + cfg.DB_ID + '/tables/' + cfg.TABLE_ID + '/rows';
+      var body = {
+        rowId: 'unique()',
+        data: {
+          kode_warung: kodeBaru,
+          nama_warung: (namaWarung || '').trim() || 'WarungKu',
+          email_pembeli: email,
+          pin_bos: (pinBos || '').trim() || '',
+          maxdapur: 1,
+          maxpelayan: 2,
+          maxkasir: 1,
+          maxmeja: 10,
+          maxstafdapur: 2,
+          maxmenu: 50,
+          aktif: true,
+          sampai_tanggal: window.hitungSampaiTanggal(14)
+        }
+      };
+      var res = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'X-Appwrite-Project': cfg.PROJECT,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(body)
+      });
+      var data = await res.json();
+      if(!res.ok){
+        console.log('Gagal buat license detail:', data);
+        throw new Error(data.message || 'Gagal buat license');
+      }
+      return data;
+    })();
+
+    _buatLicenseInFlight[email] = run;
+    try{
+      return await run;
+    }finally{
+      delete _buatLicenseInFlight[email];
     }
-    return data;
   };
 
   window.wajibLisensi = async function(){

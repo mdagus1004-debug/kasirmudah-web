@@ -59,7 +59,14 @@ function tukarBahasaIndex(b){
   document.getElementById('pilihBahasaSelect').value = b;
 }
 tukarBahasaIndex(localStorage.getItem('bahasa_hp') || 'ms');
-// Auto ke masuk.html selepas 1 saat, biar tidak tersangkut di sini
-setTimeout(function(){ window.location.href = 'masuk.html'; }, 1200);
+
+(function(){
+  var kode = window.getKodeWarung ? window.getKodeWarung() : '';
+  var peran = localStorage.getItem('peran_dipilih') || 'bos';
+  var map = { bos:'bos.html', kasir:'kasir.html', pelayan:'pelayan.html', dapur:'dapur.html' };
+  var hasSession = kode && (localStorage.getItem('km_sesi_' + peran + '_' + kode) === '1' || localStorage.getItem('km_sesi') === '1');
+  var tujuan = hasSession ? (map[peran] || 'masuk.html') : 'masuk.html';
+  setTimeout(function(){ window.location.href = tujuan; }, 800);
+})();
 </script>
 </body></html>
