@@ -15,7 +15,8 @@ window.WARUNG_CONFIG = {
     orders: '6b0eba8800128647bee8',
     logs: '6b0f00a90020ec804e49',
     perpanjang_requests: '6b1bd51a00283d4e9ca0',
-    settings: '6b1bd5ff003c6d5a0b83'
+    settings: '6b1bd5ff003c6d5a0b83',
+    addon_requests: '6961e3e2000c1c5ba2e9'
   }
 };
 
