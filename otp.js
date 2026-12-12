@@ -65,9 +65,11 @@
       // KASUS 1 - SUDAH DAFTAR: cek license lama by email (jangan buat warung ke-2!)
       var lama = await window.cekLisensiByEmail(email);
       if(lama && lama.kode_warung){
+        var peranOk = peranTujuan || 'bos';
         window.setKodeWarung(lama.kode_warung);
         localStorage.setItem('km_email', email);
-        localStorage.setItem('peran_dipilih', peranTujuan || 'bos');
+        localStorage.setItem('peran_dipilih', peranOk);
+        localStorage.setItem('km_sesi_' + peranOk + '_' + lama.kode_warung, '1');
         return { warung: lama, sudahAda: true, targetUrl: targetUrl };
       }
 

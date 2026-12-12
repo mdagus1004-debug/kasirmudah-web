@@ -318,17 +318,20 @@ function ambilBiaya(t){ try{ let j = JSON.parse(localStorage.getItem('biaya_' + 
 function simpanBiaya(){
   if(tanggalDari && tanggalSampai) return alert('Pilih 1 tanggal dulu!');
   let t = tanggalDipilih || tanggalJakartaHariIni(0);
-  let d = { gaji: Math.max(0, parseInt(document.getElementById('biayaGaji').value, 10) || 0), listrik: Math.max(0, parseInt(document.getElementById('biayaListrik').value, 10) || 0), sewa: Math.max(0, parseInt(document.getElementById('biayaSewa').value, 10) || 0), lain: Math.max(0, parseInt(document.getElementById('biayaLain').value, 10) || 0) };
-  localStorage.setItem('biaya_' + KODE + '_' + t, JSON.stringify(d)); hitungOmset(); alert(TT('berhasil','Berhasil') + '!');
+  let d = { gaji: Math.max(0, toAngka(document.getElementById('biayaGaji').value)), listrik: Math.max(0, toAngka(document.getElementById('biayaListrik').value)), sewa: Math.max(0, toAngka(document.getElementById('biayaSewa').value)), lain: Math.max(0, toAngka(document.getElementById('biayaLain').value)) };
+  localStorage.setItem('biaya_' + KODE + '_' + t, JSON.stringify(d)); hitungOmset();
 }
 function simpanTarget(){
   if(tanggalDari && tanggalSampai) return alert('Pilih 1 tanggal dulu!');
-  let v = parseInt(document.getElementById('inputTarget').value, 10) || 0; if(v <= 0) return alert('Isi target lebih dari 0!'); localStorage.setItem('target_' + KODE + '_' + (tanggalDipilih || tanggalJakartaHariIni(0)), v); hitungOmset();
+  let v = toAngka(document.getElementById('inputTarget').value); if(v <= 0) return alert('Isi target lebih dari 0!'); localStorage.setItem('target_' + KODE + '_' + (tanggalDipilih || tanggalJakartaHariIni(0)), v); hitungOmset();
 }
 function simpanKas(){
   if(tanggalDari && tanggalSampai) return alert('Pilih 1 tanggal dulu!');
-  let k = 'harian_' + KODE + '_' + (tanggalDipilih || tanggalJakartaHariIni(0)); let a = parseInt(document.getElementById('inputKasAwal').value, 10); let f = parseInt(document.getElementById('inputKasFisik').value, 10);
-  if(!isNaN(a)) localStorage.setItem('kasAwal_' + k, Math.max(0, a)); if(!isNaN(f)) localStorage.setItem('kasFisik_' + k, Math.max(0, f)); hitungOmset();
+  let k = 'harian_' + KODE + '_' + (tanggalDipilih || tanggalJakartaHariIni(0));
+  let aRaw = document.getElementById('inputKasAwal').value; let fRaw = document.getElementById('inputKasFisik').value;
+  if(aRaw !== '') localStorage.setItem('kasAwal_' + k, Math.max(0, toAngka(aRaw)));
+  if(fRaw !== '') localStorage.setItem('kasFisik_' + k, Math.max(0, toAngka(fRaw)));
+  hitungOmset();
 }
 function cariOrder(){ kataCari = document.getElementById('inputCari').value.trim().toLowerCase(); hitungOmset(); }
 function resetCari(){ kataCari = ''; document.getElementById('inputCari').value = ''; hitungOmset(); }
@@ -413,12 +416,12 @@ async function hapus(k, id){
 async function editMenu(id){
   let l = db.menus.find(x => x.id === id); if(!l) return;
   let nama = prompt('Nama:', l.n); if(nama === null || !nama.trim()) return;
-  let hRaw = prompt('Harga:', l.h); if(hRaw === null) return; let h = parseInt(hRaw, 10); if(isNaN(h) || h <= 0) return alert('Harga harus lebih dari 0!');
-  let moRaw = prompt('Modal:', l.modal || 0); if(moRaw === null) return; let mo = Math.max(0, parseInt(moRaw, 10) || 0);
+  let hRaw = prompt('Harga:', l.h); if(hRaw === null) return; let h = toAngka(hRaw); if(isNaN(h) || h <= 0) return alert('Harga harus lebih dari 0!');
+  let moRaw = prompt('Modal:', l.modal || 0); if(moRaw === null) return; let mo = Math.max(0, toAngka(moRaw));
   let stokRaw = prompt('Stok:', l.stok); if(stokRaw === null) return; let stok = parseInt(stokRaw, 10); if(isNaN(stok) || stok < 0) return alert('Stok tidak valid!');
   let discRaw = prompt('Diskon %:', l.diskon || 0); if(discRaw === null) return; let disc = parseInt(discRaw, 10); if(isNaN(disc) || disc < 0 || disc > 100) return alert('Diskon harus 0 - 100%!');
   let d = prompt('Dapur:', l.d); if(d === null || !d.trim()) return;
-  await updDoc('menus', id, { nama: nama.trim(), harga: h, modal: mo, dapur: d.trim(), stok: stok, diskon: disc });
+  await updDoc('menus', id, { nama: nama.trim(), harga: Math.round(h), modal: Math.round(mo), dapur: d.trim(), stok: stok, diskon: disc });
   await tulisLog('EDIT_MENU', l.n + ' harga ' + l.h + ' -> ' + h + ' modal ' + l.modal + ' -> ' + mo + ' stok ' + l.stok + ' -> ' + stok + ' diskon ' + l.diskon + '% -> ' + disc + '% dapur ' + l.d + ' -> ' + d.trim(), String(l.h), String(h));
   await loadAll(() => { renderRakit(); hitungOmset(); });
 }
@@ -474,7 +477,7 @@ function qrItems(){
 function renderQR(){
   let el = document.getElementById('qrList'); if(!el) return; let items = qrItems();
   el.innerHTML = items.map((it, i) => `<div class="qr-card" id="qrCard${i}"><h3 style="margin:0">${esc(it.judul)}</h3><p class="muted" style="margin:4px 0">${esc(it.sub)}<br><small>${esc(KODE)}</small></p><div class="qr-box" id="qrBox${i}"></div><p class="muted" style="font-size:11px;word-break:break-all">${esc(it.url)}</p><button class="btn-primary no-print" onclick="printSatuQR(${i})">${TT('print_ini','Print Ini')}</button></div>`).join('');
-  items.forEach((it, i) => { let box = document.getElementById('qrBox' + i); if(box){ box.innerHTML = ''; new QRCode(box, { text: it.url, width: 160, height: 160, correctLevel: QRCode.CorrectLevel.M }); } });
+  items.forEach((it, i) => { let box = document.getElementById('qrBox' + i); if(box){ box.innerHTML = ''; if(typeof QRCode !== 'undefined') new QRCode(box, { text: it.url, width: 160, height: 160, correctLevel: QRCode.CorrectLevel.M }); } });
   updateCekOtomatis();
 }
 function getQrSrc(i){ let img = document.querySelector('#qrBox' + i + ' img'); if(img && img.src) return img.src; let canvas = document.querySelector('#qrBox' + i + ' canvas'); return canvas ? canvas.toDataURL('image/png') : ''; }
@@ -521,7 +524,7 @@ function hitungOmset(){
   }else{
     rincian = ambilBiaya(hariIni); document.getElementById('biayaGaji').value = rincian.gaji || ''; document.getElementById('biayaListrik').value = rincian.listrik || ''; document.getElementById('biayaSewa').value = rincian.sewa || ''; document.getElementById('biayaLain').value = rincian.lain || '';
   }
-  let totalBiaya = rincian.gaji + rincian.listrik + rincian.sewa + rincian.lain; let untungBersih = untungHari - totalBiaya; let rata = orderHari > 0 ? Math.round(omsetHari / orderHari) : 0; let persen = omsetHari > 0 ? Math.round((untungHari / omsetHari) * 100) : 0;
+  let totalBiaya = rincian.gaji + rincian.listrik + rincian.sewa + rincian.lain; let untungBersih = untungHari - totalBiaya; let rata = orderHari > 0 ? Math.round((omsetHari / orderHari) * 100) / 100 : 0; let persen = omsetHari > 0 ? Math.round((untungHari / omsetHari) * 100) : 0;
   document.getElementById('omsetHariIni').innerText = FM(omsetHari);
   document.getElementById('orderHariIni').innerText = orderHari + ' Order';
   document.getElementById('omsetSemalam').innerText = FM(omsetKem);
@@ -547,14 +550,14 @@ function hitungOmset(){
   document.getElementById('mejaRamai').innerText = 'Meja ramai: ' + (mejaTop ? mejaTop[0] : '-');
   let diff = omsetHari - omsetKem;
   document.getElementById('bandingHari').innerText = omsetKem === 0 ? 'Banding: Sehari sebelumnya ' + FM(0) : (diff >= 0 ? 'Naik ' + FM(diff) : 'Turun ' + FM(Math.abs(diff)));
-  let target = parseInt(localStorage.getItem('target_' + KODE + '_' + (tanggalDipilih || tanggalJakartaHariIni(0))) || '0', 10) || 0;
+  let target = toAngka(localStorage.getItem('target_' + KODE + '_' + (tanggalDipilih || tanggalJakartaHariIni(0))) || '0');
   document.getElementById('inputTarget').value = target || '';
   let pctT = target > 0 ? Math.min(100, Math.round((omsetHari / target) * 100)) : 0;
   document.getElementById('targetInfo').innerText = target > 0 ? 'Target: ' + FM(target) + ' • ' + pctT + '%' : 'Target: Belum diisi';
   document.getElementById('targetBar').style.width = pctT + '%';
   document.getElementById('targetSisa').innerText = target > 0 ? (omsetHari >= target ? 'Tercapai!' : 'Kurang ' + FM(target - omsetHari)) : 'Isi target dulu.';
   let kKey = 'harian_' + KODE + '_' + (tanggalDipilih || tanggalJakartaHariIni(0));
-  let kasAwal = parseInt(localStorage.getItem('kasAwal_' + kKey) || '0', 10) || 0; let kasFisikRaw = localStorage.getItem('kasFisik_' + kKey); let kasFisik = kasFisikRaw === null ? '' : (parseInt(kasFisikRaw, 10) || 0);
+  let kasAwal = toAngka(localStorage.getItem('kasAwal_' + kKey) || '0'); let kasFisikRaw = localStorage.getItem('kasFisik_' + kKey); let kasFisik = kasFisikRaw === null ? '' : toAngka(kasFisikRaw);
   document.getElementById('inputKasAwal').value = kasAwal || ''; document.getElementById('inputKasFisik').value = kasFisikRaw === null ? '' : kasFisik;
   let tunaiHari = hitungBayar['Tunai'] || 0; let harusnya = kasAwal + tunaiHari;
   document.getElementById('kasInfo').innerText = 'Kas Awal ' + FM(kasAwal) + ' • Tunai ' + FM(tunaiHari) + ' • Harusnya ' + FM(harusnya) + ' • Selisih: ' + (kasFisikRaw === null ? '-' : FM(kasFisik - harusnya));
