@@ -25,7 +25,6 @@ a{color:var(--text);font-weight:600}
 .center{text-align:center}
 #pilihBahasa{margin-top:12px}
 #pilihBahasa select{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:#f9fafb;font-size:14px}
-.hint{font-size:12px;color:var(--muted);margin:-4px 0 8px}
 @media(min-width:900px){.wrap{max-width:480px;padding:28px 16px}.card{padding:26px}}
 </style>
 </head>
@@ -61,7 +60,6 @@ a{color:var(--text);font-weight:600}
   <input id="namaWarung" placeholder="Nama Restoran / Warung">
   <div id="boxPinBos">
     <input id="pinBosDaftar" placeholder="Buat PIN BOS 4 angka" maxlength="4" inputmode="numeric" type="password">
-    <p class="hint" id="t-hintPin">PIN ini untuk buka BOS. Simpan baik-baik. Tukar HP pun PIN tetap sama.</p>
   </div>
   <button onclick="kirimOTP('daftar')" id="t-kirimDaftar">Kirim OTP ke Email</button>
 </div>
@@ -84,9 +82,9 @@ a{color:var(--text);font-weight:600}
 <script src="bahasa.js"></script>
 <script>
 var TEKS_MASUK = {
-ms: { eyebrow:'Kasir Restoran', sub:'Percubaan 14 hari percuma.', pilihPeran:'Pilih Peranan:', daftar:'Daftar Baru', masuk:'Masuk Lagi', emailDaftar:'Email Gmail', namaWarung:'Nama Restoran / Warung', emailMasuk:'Email yang dulu daftar', kirim:'Hantar OTP ke Email', otp:'Kod OTP 6 angka', verifikasi:'Sahkan & Masuk', perpanjang:'Percubaan tamat? Perpanjang', isiEmail:'Isi email dulu', otpDikirim:'OTP dihantar ke ', pin:'Buat PIN BOS 4 angka', hintPin:'PIN ini untuk buka BOS. Simpan baik-baik. Tukar HP pun PIN tetap sama.', pinWajib:'Buat PIN BOS 4 angka dulu!' },
-id: { eyebrow:'Kasir Restoran', sub:'Trial 14 hari gratis.', pilihPeran:'Pilih Peran:', daftar:'Daftar Baru', masuk:'Masuk Lagi', emailDaftar:'Email Gmail', namaWarung:'Nama Restoran / Warung', emailMasuk:'Email yang dulu daftar', kirim:'Kirim OTP ke Email', otp:'Kode OTP 6 angka', verifikasi:'Verifikasi & Masuk', perpanjang:'Trial habis? Perpanjang', isiEmail:'Isi email dulu', otpDikirim:'OTP dikirim ke ', pin:'Buat PIN BOS 4 angka', hintPin:'PIN ini untuk buka BOS. Simpan baik-baik. Ganti HP pun PIN tetap sama.', pinWajib:'Buat PIN BOS 4 angka dulu!' },
-en: { eyebrow:'Restaurant Cashier', sub:'14 days free trial.', pilihPeran:'Select Role:', daftar:'Sign Up', masuk:'Login', emailDaftar:'Gmail Email', namaWarung:'Restaurant / Shop Name', emailMasuk:'Email you registered', kirim:'Send OTP to Email', otp:'6-digit OTP Code', verifikasi:'Verify & Login', perpanjang:'Trial expired? Renew', isiEmail:'Fill email first', otpDikirim:'OTP sent to ', pin:'Create BOS PIN 4 digits', hintPin:'This PIN opens BOS. Keep it safe. Same PIN even if you change phone.', pinWajib:'Create BOS PIN 4 digits first!' }
+ms: { eyebrow:'Kasir Restoran', sub:'Percubaan 14 hari percuma.', pilihPeran:'Pilih Peranan:', daftar:'Daftar Baru', masuk:'Masuk Lagi', emailDaftar:'Email Gmail', namaWarung:'Nama Restoran / Warung', emailMasuk:'Email yang dulu daftar', kirim:'Hantar OTP ke Email', otp:'Kod OTP 6 angka', verifikasi:'Sahkan & Masuk', perpanjang:'Percubaan tamat? Perpanjang', isiEmail:'Isi email dulu', otpDikirim:'OTP dihantar ke ', pin:'Buat PIN BOS 4 angka', pinWajib:'Buat PIN BOS 4 angka dulu!' },
+id: { eyebrow:'Kasir Restoran', sub:'Trial 14 hari gratis.', pilihPeran:'Pilih Peran:', daftar:'Daftar Baru', masuk:'Masuk Lagi', emailDaftar:'Email Gmail', namaWarung:'Nama Restoran / Warung', emailMasuk:'Email yang dulu daftar', kirim:'Kirim OTP ke Email', otp:'Kode OTP 6 angka', verifikasi:'Verifikasi & Masuk', perpanjang:'Trial habis? Perpanjang', isiEmail:'Isi email dulu', otpDikirim:'OTP dikirim ke ', pin:'Buat PIN BOS 4 angka', pinWajib:'Buat PIN BOS 4 angka dulu!' },
+en: { eyebrow:'Restaurant Cashier', sub:'14 days free trial.', pilihPeran:'Select Role:', daftar:'Sign Up', masuk:'Login', emailDaftar:'Gmail Email', namaWarung:'Restaurant / Shop Name', emailMasuk:'Email you registered', kirim:'Send OTP to Email', otp:'6-digit OTP Code', verifikasi:'Verify & Login', perpanjang:'Trial expired? Renew', isiEmail:'Fill email first', otpDikirim:'OTP sent to ', pin:'Create BOS PIN 4 digits', pinWajib:'Create BOS PIN 4 digits first!' }
 };
 var PERAN_LABEL = {
 ms: { bos:'BOS', kasir:'Juruwang', pelayan:'Pelayan', dapur:'Dapur' },
@@ -120,7 +118,6 @@ function tukarBahasaMasuk(b){
   document.getElementById('peran-pelayan').textContent = p.pelayan;
   document.getElementById('peran-dapur').textContent = p.dapur;
   document.getElementById('pinBosDaftar').placeholder = t.pin;
-  document.getElementById('t-hintPin').textContent = t.hintPin;
   document.getElementById('pilihBahasaSelect').value = b;
 }
 function pilihPeran(r){
