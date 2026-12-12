@@ -17,21 +17,38 @@ button.primary{background:var(--black);color:#fff;border-color:var(--black)}
 input{width:100%;padding:11px 12px;margin:8px 0;box-sizing:border-box;border:1px solid var(--line);border-radius:10px;background:#f9fafb;outline:none;font-size:14px;color:var(--text)}
 input:focus{border-color:#111;background:#fff}
 .tab{display:flex;gap:8px;margin-top:16px}.tab button{flex:1;margin:0}.tab button.active{background:var(--black);color:#fff;border-color:var(--black)}
+.peran{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.peran button{flex:1;min-width:70px;margin:0;padding:10px;font-size:13px}.peran button.active{background:var(--black);color:#fff;border-color:var(--black)}
+.peran-label{font-size:12px;color:var(--muted);margin:14px 0 0}
 hr{border:0;border-top:1px solid var(--line);margin:16px 0}
 #pesan{color:#166534;font-size:13px}
 a{color:var(--text);font-weight:600}
 .center{text-align:center}
+#pilihBahasa{margin-top:12px}
+#pilihBahasa select{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:#f9fafb;font-size:14px}
 @media(min-width:900px){.wrap{max-width:480px;padding:28px 16px}.card{padding:26px}}
 </style>
 </head>
 <body>
 <div class="wrap"><div class="card">
-<div class="eyebrow">Kasir Restoran</div>
+<div class="eyebrow" id="t-eyebrow">Kasir Restoran</div>
 <h2>WarungKu</h2>
-<p class="sub">Trial 14 hari gratis.</p>
+<p class="sub" id="t-sub">Trial 14 hari gratis.</p>
 
-<!-- TAMBAHAN SAYA - 1: tombol pilih bahasa -->
-<div id="pilihBahasa"></div>
+<div id="pilihBahasa">
+<select id="pilihBahasaSelect" onchange="tukarBahasaMasuk(this.value)">
+<option value="ms">🇲🇾 Bahasa Melayu</option>
+<option value="id">🇮🇩 Bahasa Indonesia</option>
+<option value="en">🇬🇧 English</option>
+</select>
+</div>
+
+<p class="peran-label" id="t-pilihPeran">Pilih Peran:</p>
+<div class="peran">
+  <button id="peran-bos" class="active" onclick="pilihPeran('bos')">BOS</button>
+  <button id="peran-kasir" onclick="pilihPeran('kasir')">Kasir</button>
+  <button id="peran-pelayan" onclick="pilihPeran('pelayan')">Pelayan</button>
+  <button id="peran-dapur" onclick="pilihPeran('dapur')">Dapur</button>
+</div>
 
 <div class="tab">
   <button id="tabDaftar" class="active" onclick="gantiTab('daftar')">Daftar Baru</button>
@@ -41,27 +58,68 @@ a{color:var(--text);font-weight:600}
 <div id="formDaftar">
   <input id="emailDaftar" type="email" placeholder="Email Gmail">
   <input id="namaWarung" placeholder="Nama Restoran / Warung">
-  <button onclick="kirimOTP('daftar')">Kirim OTP ke Email</button>
+  <button onclick="kirimOTP('daftar')" id="t-kirimDaftar">Kirim OTP ke Email</button>
 </div>
 
 <div id="formMasuk" style="display:none">
   <input id="emailMasuk" type="email" placeholder="Email yang dulu daftar">
-  <button onclick="kirimOTP('masuk')">Kirim OTP ke Email</button>
+  <button onclick="kirimOTP('masuk')" id="t-kirimMasuk">Kirim OTP ke Email</button>
 </div>
 
 <hr>
 <input id="otp" placeholder="Kode OTP 6 angka">
-<button class="primary" onclick="verifikasi()">Verifikasi & Masuk BOS</button>
+<button class="primary" onclick="verifikasi()" id="t-verifikasi">Verifikasi & Masuk BOS</button>
 <p id="pesan"></p>
-<p class="center"><a href="perpanjang.html">Trial habis? Perpanjang</a></p>
+<p class="center"><a href="perpanjang.html" id="t-perpanjang">Trial habis? Perpanjang</a></p>
 </div></div>
 
 <script src="config.js"></script>
 <script src="license.js"></script>
 <script src="otp.js"></script>
-<!-- TAMBAHAN SAYA - 2: load bahasa.js saja, tidak ada kamus baru -->
 <script src="bahasa.js"></script>
 <script>
+var TEKS_MASUK = {
+ms: { eyebrow:'Kasir Restoran', sub:'Percubaan 14 hari percuma.', pilihPeran:'Pilih Peranan:', daftar:'Daftar Baru', masuk:'Masuk Lagi', emailDaftar:'Email Gmail', namaWarung:'Nama Restoran / Warung', emailMasuk:'Email yang dulu daftar', kirim:'Hantar OTP ke Email', otp:'Kod OTP 6 angka', verifikasi:'Sahkan & Masuk', perpanjang:'Percubaan tamat? Perpanjang', isiEmail:'Isi email dulu', otpDikirim:'OTP dihantar ke ' },
+id: { eyebrow:'Kasir Restoran', sub:'Trial 14 hari gratis.', pilihPeran:'Pilih Peran:', daftar:'Daftar Baru', masuk:'Masuk Lagi', emailDaftar:'Email Gmail', namaWarung:'Nama Restoran / Warung', emailMasuk:'Email yang dulu daftar', kirim:'Kirim OTP ke Email', otp:'Kode OTP 6 angka', verifikasi:'Verifikasi & Masuk', perpanjang:'Trial habis? Perpanjang', isiEmail:'Isi email dulu', otpDikirim:'OTP dikirim ke ' },
+en: { eyebrow:'Restaurant Cashier', sub:'14 days free trial.', pilihPeran:'Select Role:', daftar:'Sign Up', masuk:'Login', emailDaftar:'Gmail Email', namaWarung:'Restaurant / Shop Name', emailMasuk:'Email you registered', kirim:'Send OTP to Email', otp:'6-digit OTP Code', verifikasi:'Verify & Login', perpanjang:'Trial expired? Renew', isiEmail:'Fill email first', otpDikirim:'OTP sent to ' }
+};
+var PERAN_LABEL = {
+ms: { bos:'BOS', kasir:'Juruwang', pelayan:'Pelayan', dapur:'Dapur' },
+id: { bos:'BOS', kasir:'Kasir', pelayan:'Pelayan', dapur:'Dapur' },
+en: { bos:'BOS', kasir:'Cashier', pelayan:'Waiter', dapur:'Kitchen' }
+};
+var peranDipilih = localStorage.getItem('peran_dipilih') || 'bos';
+function tukarBahasaMasuk(b){
+  localStorage.setItem('bahasa_hp', b);
+  var t = TEKS_MASUK[b] || TEKS_MASUK.ms;
+  var p = PERAN_LABEL[b] || PERAN_LABEL.ms;
+  document.getElementById('t-eyebrow').textContent = t.eyebrow;
+  document.getElementById('t-sub').textContent = t.sub;
+  document.getElementById('t-pilihPeran').textContent = t.pilihPeran;
+  document.getElementById('tabDaftar').textContent = t.daftar;
+  document.getElementById('tabMasuk').textContent = t.masuk;
+  document.getElementById('emailDaftar').placeholder = t.emailDaftar;
+  document.getElementById('namaWarung').placeholder = t.namaWarung;
+  document.getElementById('emailMasuk').placeholder = t.emailMasuk;
+  document.getElementById('t-kirimDaftar').textContent = t.kirim;
+  document.getElementById('t-kirimMasuk').textContent = t.kirim;
+  document.getElementById('otp').placeholder = t.otp;
+  document.getElementById('t-verifikasi').textContent = t.verifikasi;
+  document.getElementById('t-perpanjang').textContent = t.perpanjang;
+  document.getElementById('peran-bos').textContent = p.bos;
+  document.getElementById('peran-kasir').textContent = p.kasir;
+  document.getElementById('peran-pelayan').textContent = p.pelayan;
+  document.getElementById('peran-dapur').textContent = p.dapur;
+  document.getElementById('pilihBahasaSelect').value = b;
+  if(window.renderPilihBahasa){ try{ window.renderPilihBahasa(); }catch(e){} }
+}
+function pilihPeran(r){
+  peranDipilih = r;
+  localStorage.setItem('peran_dipilih', r);
+  ['bos','kasir','pelayan','dapur'].forEach(function(x){
+    document.getElementById('peran-'+x).className = (x===r ? 'active' : '');
+  });
+}
 var mode = 'daftar';
 function gantiTab(m){
   mode = m;
@@ -73,10 +131,12 @@ function gantiTab(m){
 async function kirimOTP(tipe){
   mode = tipe;
   var email = tipe==='daftar' ? document.getElementById('emailDaftar').value.trim().toLowerCase() : document.getElementById('emailMasuk').value.trim().toLowerCase();
-  if(!email){ alert('Isi email dulu'); return; }
+  var b = localStorage.getItem('bahasa_hp') || 'ms';
+  var t = TEKS_MASUK[b] || TEKS_MASUK.ms;
+  if(!email){ alert(t.isiEmail); return; }
   try{
     await window.OTP.kirimOTP(email);
-    document.getElementById('pesan').textContent = 'OTP dikirim ke ' + email + ', cek Gmail';
+    document.getElementById('pesan').textContent = t.otpDikirim + email;
   }catch(e){ alert(e.message); }
 }
 async function verifikasi(){
@@ -84,7 +144,11 @@ async function verifikasi(){
   var nama = document.getElementById('namaWarung').value.trim();
   try{
     await window.OTP.verifikasiOTP(otp, nama, mode==='daftar');
+    var tujuan = { bos:'bos.html', kasir:'kasir.html', pelayan:'pelayan.html', dapur:'dapur.html' }[peranDipilih] || 'bos.html';
+    if(window.location.pathname.indexOf(tujuan) === -1){ window.location.href = tujuan; }
   }catch(e){ alert(e.message); }
 }
+pilihPeran(peranDipilih);
+tukarBahasaMasuk(localStorage.getItem('bahasa_hp') || 'ms');
 </script>
-</body></html>
+</body></html> 
