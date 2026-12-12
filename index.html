@@ -16,6 +16,7 @@ a,button{display:block;width:100%;padding:13px;margin:0;text-decoration:none;bac
 a.primary{background:var(--black);color:#fff;border-color:var(--black)}
 .stack{display:flex;flex-direction:column;gap:10px;margin-top:18px}
 .note{font-size:12px;color:var(--muted);margin:14px 0 0}
+#pilihBahasa select{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:#f9fafb;font-size:14px;margin-top:14px}
 @media(min-width:900px){.wrap{max-width:480px;padding:28px 16px}.card{padding:26px}}
 </style>
 </head>
@@ -25,49 +26,40 @@ a.primary{background:var(--black);color:#fff;border-color:var(--black)}
 <h1>WarungKu</h1>
 <p class="sub" id="txtSub">Kasir &nbsp;•&nbsp; Pelayan &nbsp;•&nbsp; Dapur &nbsp;•&nbsp; BOS</p>
 
-<!-- Pilih Bahasa - 14 bahasa ASEAN, ikut HP -->
-<div id="pilihBahasa"></div>
+<div id="pilihBahasa">
+<select id="pilihBahasaSelect" onchange="tukarBahasaIndex(this.value)">
+<option value="ms">🇲🇾 Bahasa Melayu</option>
+<option value="id">🇮🇩 Bahasa Indonesia</option>
+<option value="en">🇬🇧 English</option>
+</select>
+</div>
 
 <div class="stack" id="menu">
-<a class="primary" href="masuk.html" id="btnMasukBos">Masuk BOS / Daftar Baru</a>
-<a href="kasir.html" id="btnKasir">Kasir</a>
-<a href="pelayan.html" id="btnPelayan">Pelayan</a>
-<a href="dapur.html" id="btnDapur">Dapur</a>
+<a class="primary" href="masuk.html" id="btnMasuk">Masuk / Daftar Baru</a>
 </div>
-<p class="note" id="txtNote">Staf scan QR dari BOS untuk masuk.</p>
+<p class="note" id="txtNote">Pilih peran di halaman Masuk. Staf scan QR dari BOS untuk masuk.</p>
 </div></div>
 
 <script src="config.js"></script>
 <script src="license.js"></script>
 <script src="bahasa.js"></script>
 <script>
-// Terjemah index.html pakai bahasa.js V10.2
-function terjemahIndex(){
-  try{
-    if(typeof T !== 'function') return;
-    var el = function(id){ return document.getElementById(id); };
-    if(el('txtKasirRestoran')) el('txtKasirRestoran').textContent = T('kasir_restoran');
-    // Sub: Kasir • Pelayan • Dapur • BOS
-    if(el('txtSub')) el('txtSub').innerHTML = T('kasir') + ' &nbsp;•&nbsp; ' + T('pelayan') + ' &nbsp;•&nbsp; ' + T('dapur') + ' &nbsp;•&nbsp; ' + T('bos');
-    if(el('btnMasukBos')) el('btnMasukBos').textContent = T('masuk_bos_daftar');
-    if(el('btnKasir')) el('btnKasir').textContent = T('kasir');
-    if(el('btnPelayan')) el('btnPelayan').textContent = T('pelayan');
-    if(el('btnDapur')) el('btnDapur').textContent = T('dapur');
-    if(el('txtNote')) el('txtNote').textContent = T('staf_scan_qr');
-  }catch(e){}
+var TEKS_INDEX = {
+ms: { kasirRestoran:'Kasir Restoran', sub:'Juruwang &nbsp;•&nbsp; Pelayan &nbsp;•&nbsp; Dapur &nbsp;•&nbsp; BOS', masuk:'Masuk / Daftar Baru', note:'Pilih peranan di halaman Masuk. Staf scan QR dari BOS untuk masuk.' },
+id: { kasirRestoran:'Kasir Restoran', sub:'Kasir &nbsp;•&nbsp; Pelayan &nbsp;•&nbsp; Dapur &nbsp;•&nbsp; BOS', masuk:'Masuk / Daftar Baru', note:'Pilih peran di halaman Masuk. Staf scan QR dari BOS untuk masuk.' },
+en: { kasirRestoran:'Restaurant Cashier', sub:'Cashier &nbsp;•&nbsp; Waiter &nbsp;•&nbsp; Kitchen &nbsp;•&nbsp; BOS', masuk:'Login / Sign Up', note:'Select role on Login page. Staff scan QR from BOS to login.' }
+};
+function tukarBahasaIndex(b){
+  localStorage.setItem('bahasa_hp', b);
+  var t = TEKS_INDEX[b] || TEKS_INDEX.ms;
+  document.getElementById('txtKasirRestoran').textContent = t.kasirRestoran;
+  document.getElementById('txtSub').innerHTML = t.sub;
+  document.getElementById('btnMasuk').textContent = t.masuk;
+  document.getElementById('txtNote').textContent = t.note;
+  document.getElementById('pilihBahasaSelect').value = b;
 }
-document.addEventListener('DOMContentLoaded', terjemahIndex);
-terjemahIndex();
-
-// Kalau sudah login, langsung tawarkan ke BOS
-if(localStorage.getItem('kode_warung')){
-  var b = document.createElement('a');
-  b.href = 'bos.html';
-  // Pakai T() juga, biar ikut bahasa HP
-  try{ b.textContent = T('lanjut_bos'); }catch(e){ b.textContent = 'Lanjut ke BOS Saya'; }
-  b.className = 'primary';
-  var menu = document.getElementById('menu');
-  menu.insertBefore(b, menu.firstChild);
-}
+tukarBahasaIndex(localStorage.getItem('bahasa_hp') || 'ms');
+// Auto ke masuk.html selepas 1 saat, biar tidak tersangkut di sini
+setTimeout(function(){ window.location.href = 'masuk.html'; }, 1200);
 </script>
 </body></html>
