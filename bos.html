@@ -19,34 +19,59 @@ label{font-size:12.5px;color:var(--muted);display:block;margin:8px 0 4px}
 button{border:1px solid var(--line);border-radius:9px;padding:10px 12px;cursor:pointer;font-weight:600;font-size:13px;background:#f3f4f6;color:var(--text)}
 .btn-primary{background:#111;color:#fff;border-color:#111}
 .btn-ghost{background:#f3f4f6}.btn-danger{background:var(--danger-bg);color:var(--danger);border-color:#fecaca}
+.btn-ghost.active{background:#111;color:#fff;border-color:#111}
 .row{display:flex;gap:8px}.row>*{flex:1}
 .hidden{display:none!important}
-.tab-bos{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}.tab-bos button{flex:1;background:#fff}.tab-bos button.active{background:#111;color:#fff;border-color:#111}
 .omset-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.omset-box{border:1px solid var(--line);border-radius:10px;padding:11px;background:#fff}.card-dark .omset-box{background:#1c1c1c;border-color:#2a2a2a}.omset-box small{display:block;color:var(--muted);font-size:11.5px}.card-dark .omset-box small{color:#a3a3a3}.omset-box b{font-size:17px}
 .progress{height:8px;background:#eee;border-radius:999px;overflow:hidden}.progress-fill{height:100%;background:var(--gold)}
-.bottom-nav{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);display:flex;z-index:10}.bottom-nav a{flex:1;text-align:center;padding:11px 4px;text-decoration:none;color:var(--muted);font-size:12.5px;font-weight:600}.bottom-nav a.active{color:#111}
 .text-danger{color:var(--danger)}.text-success{color:#166534}.tag{font-size:11px;background:var(--gold-bg);color:#8a6d2b;border:1px solid var(--gold);padding:2px 7px;border-radius:999px}
 .item{display:flex;justify-content:space-between;gap:8px;padding:10px 0;border-bottom:1px solid var(--line);align-items:center}.item:last-child{border-bottom:0}.aksi{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 .bar-row{display:flex;align-items:center;gap:8px;margin:6px 0}.bar-row>span{flex:1}.bar-bg{flex:2;height:8px;background:#eee;border-radius:999px;overflow:hidden}.bar-fill{height:100%;background:var(--gold)}
 .qr-grid{display:grid;grid-template-columns:1fr;gap:12px}.qr-card{border:1px solid var(--line);border-radius:12px;padding:12px}.qr-box{width:160px;height:160px;margin:8px auto}
-@media(min-width:900px){.wrap{padding:18px}.card{padding:16px}.omset-grid{grid-template-columns:repeat(4,1fr)}.qr-grid{grid-template-columns:repeat(3,1fr)}}
+/* WINDOWS */
+.win-bar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);display:flex;z-index:50;padding:6px}.win-bar button{flex:1;border:0;background:transparent;font-size:12px;padding:10px 4px}.win-bar button.active{background:#111;color:#fff;border-radius:10px}
+.win-sidebar{display:none}
+.win-start{position:fixed;left:0;right:0;bottom:58px;background:#fff;border-top:1px solid var(--line);border-radius:18px 18px 0 0;z-index:60;max-height:70vh;overflow:auto;padding:14px;display:none;box-shadow:0 -10px 40px rgba(0,0,0,.15)}
+.win-start.open{display:block}
+.win-start input{margin-bottom:10px}
+.win-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}.win-grid button{padding:14px 6px;font-size:12px;background:#f9fafb}.win-grid button b{display:block;font-size:18px}
+.win-logout{width:100%;margin-top:12px;background:#fef2f2;color:#b91c1c;border-color:#fecaca}
+@media(min-width:900px){
+body{padding-bottom:0;padding-left:210px}
+.wrap{padding:18px}.card{padding:16px}.omset-grid{grid-template-columns:repeat(4,1fr)}.qr-grid{grid-template-columns:repeat(3,1fr)}
+.win-bar{display:none}
+.win-sidebar{display:flex;flex-direction:column;position:fixed;left:0;top:0;bottom:0;width:210px;background:#fff;border-right:1px solid var(--line);z-index:50;padding:14px}
+.win-sidebar button{width:100%;text-align:left;margin:3px 0;background:transparent;border:0}.win-sidebar button.active{background:#111;color:#fff}
+.win-start{left:210px;right:auto;width:420px;bottom:0;top:0;max-height:none;border-radius:0;border-top:0;border-right:1px solid var(--line)}
+.win-sidebar .logout{margin-top:auto}
+}
 @media(max-width:899px){.omset-grid{grid-template-columns:1fr 1fr}}
 </style>
 </head>
-<body><header><h1>BOS</h1><p><a href="masuk.html" id="linkKeluar">Keluar</a> • <span class="live">LIVE</span> • <span class="muted">WarungKu</span></p></header>
+<body>
+<div class="win-sidebar">
+<b style="font-size:16px">WarungKu • BOS</b><p class="muted" style="font-size:12px">Kamu sebagai: BOS</p>
+<button onclick="bukaStart()" id="sideStart">⊞ Start</button>
+<button onclick="gantiTabBos('dashboard')" id="sideDashboard" class="active">🏠 Dashboard</button>
+<button onclick="gantiTabBos('rakit')" id="sideRakit">🍽️ Rakit</button>
+<button onclick="gantiTabBos('pengaturan')" id="sidePengaturan">⚙️ Pengaturan / QR</button>
+<button onclick="gantiTabBos('log')" id="sideLog">📋 Log</button>
+<button class="logout win-logout" onclick="logoutBos()">⏻ Keluar</button>
+</div>
+
+<header><h1>BOS</h1><p><span class="muted">Kamu sebagai: BOS</span> • <span class="live">LIVE</span> • <span class="muted">WarungKu</span></p></header>
 <div class="wrap">
 <div class="card no-print card-status"><p class="muted" id="statusKonek">Menghubungkan...</p><p class="muted" id="lastUpdate">-</p><button class="btn-ghost" style="width:100%" onclick="loadAll(hitungOmset)" id="btnRefresh">Refresh</button></div>
 <div id="pinGate" class="card"><h2 id="txtMasukBos">Masuk BOS</h2><input id="inputPin" placeholder="PIN 4 angka" maxlength="4" inputmode="numeric" type="password" onkeydown="if(event.key==='Enter')cekPin()"><button class="btn-primary" onclick="cekPin()" style="width:100%;margin-top:10px" id="btnBukaBos">Buka BOS</button><p class="muted text-danger" id="pinError"></p><p class="muted">PIN awal: 8821</p></div>
 <div id="bosContent" class="hidden">
-<div class="tab-bos no-print"><button id="tabBtnDashboard" class="active" onclick="gantiTabBos('dashboard')">Dashboard</button><button id="tabBtnRakit" onclick="gantiTabBos('rakit')">Rakit</button><button id="tabBtnPengaturan" onclick="gantiTabBos('pengaturan')">Pengaturan / QR</button><button id="tabBtnLog" onclick="gantiTabBos('log')">Log</button></div>
 <div id="bosDashboard">
 <div class="card no-print"><h2 id="txtTanggal">Tanggal</h2><div class="row"><input type="date" id="filterTanggal"><button class="btn-primary" onclick="terapkanTanggal()" id="btnTampilkan">Tampilkan</button></div><div class="row" style="margin-top:8px"><input type="date" id="filterDari"><input type="date" id="filterSampai"></div><div class="row" style="margin-top:8px"><button class="btn-primary" onclick="terapkanRentang()" id="btnRentang">Rentang</button><button class="btn-ghost" onclick="resetTanggal()" id="btnHariIni">Hari Ini</button></div><p class="muted" id="labelTanggal">Menampilkan: Hari Ini</p></div>
 <div class="card card-dark"><h2 id="txtDashboardBos">Dashboard BOS</h2><p class="muted" id="txtHanyaSelesai">Hanya order SELESAI yang dihitung omset.</p>
-<div class="omset-grid"><div class="omset-box"><small id="labelOmsetHari">Omset Dipilih</small><b id="omsetHariIni">Rp 0</b><small id="orderHariIni">0 Order</small></div><div class="omset-box"><small id="txtSehariSebelum">Sehari Sebelumnya</small><b id="omsetSemalam">Rp 0</b><small id="orderSemalam">0 Order</small></div></div>
-<div class="omset-grid"><div class="omset-box"><small id="txtBulanIni">Bulan Ini</small><b id="omsetBulanIni">Rp 0</b></div><div class="omset-box"><small id="txtBulanLalu">Bulan Lalu</small><b id="omsetBulanLalu">Rp 0</b><small id="bandingBulan">-</small></div></div>
-<div class="omset-grid"><div class="omset-box"><small id="txtBelumSelesai">Belum Selesai</small><b id="orderBelum">0</b><small id="mejaRamai">-</small></div><div class="omset-box"><small id="txtModal">Modal</small><b id="modalHariIni">Rp 0</b></div></div>
-<div class="omset-grid"><div class="omset-box"><small id="txtUntungKotor">Untung Kotor</small><b id="untungHariIni">Rp 0</b><small id="persenUntung">0%</small></div><div class="omset-box"><small id="txtRataOrder">Rata / Order</small><b id="rataOrder">Rp 0</b><small id="totalItemInfo">-</small></div></div>
-<div class="omset-grid"><div class="omset-box"><small id="txtTotalPorsi">Total Porsi</small><b id="totalPorsi">0</b></div><div class="omset-box"><small id="txtUntungBersih">Untung Bersih</small><b id="untungBersihBox">Rp 0</b><small id="biayaBox">Biaya Rp 0</small></div></div>
+<div class="omset-grid"><div class="omset-box"><small id="labelOmsetHari">Omset Dipilih</small><b id="omsetHariIni">RM 0</b><small id="orderHariIni">0 Order</small></div><div class="omset-box"><small id="txtSehariSebelum">Sehari Sebelumnya</small><b id="omsetSemalam">RM 0</b><small id="orderSemalam">0 Order</small></div></div>
+<div class="omset-grid"><div class="omset-box"><small id="txtBulanIni">Bulan Ini</small><b id="omsetBulanIni">RM 0</b></div><div class="omset-box"><small id="txtBulanLalu">Bulan Lalu</small><b id="omsetBulanLalu">RM 0</b><small id="bandingBulan">-</small></div></div>
+<div class="omset-grid"><div class="omset-box"><small id="txtBelumSelesai">Belum Selesai</small><b id="orderBelum">0</b><small id="mejaRamai">-</small></div><div class="omset-box"><small id="txtModal">Modal</small><b id="modalHariIni">RM 0</b></div></div>
+<div class="omset-grid"><div class="omset-box"><small id="txtUntungKotor">Untung Kotor</small><b id="untungHariIni">RM 0</b><small id="persenUntung">0%</small></div><div class="omset-box"><small id="txtRataOrder">Rata / Order</small><b id="rataOrder">RM 0</b><small id="totalItemInfo">-</small></div></div>
+<div class="omset-grid"><div class="omset-box"><small id="txtTotalPorsi">Total Porsi</small><b id="totalPorsi">0</b></div><div class="omset-box"><small id="txtUntungBersih">Untung Bersih</small><b id="untungBersihBox">RM 0</b><small id="biayaBox">Biaya RM 0</small></div></div>
 <p id="bandingHari" style="margin:10px 0 0;font-weight:700">-</p><p id="omsetTotal" class="muted">-</p><p id="infoBatal" class="muted">-</p></div>
 <div class="card"><h2 id="txtBiaya">Biaya</h2><label id="lblGaji">Gaji</label><input id="biayaGaji" type="number" placeholder="0"><label id="lblListrik">Listrik + Gas</label><input id="biayaListrik" type="number" placeholder="0"><label id="lblSewa">Sewa</label><input id="biayaSewa" type="number" placeholder="0"><label id="lblLain">Lainnya</label><input id="biayaLain" type="number" placeholder="0"><button class="btn-primary no-print" onclick="simpanBiaya()" style="width:100%;margin-top:10px" id="btnSimpanBiaya">Simpan Biaya</button><p id="biayaInfo" style="font-weight:700">-</p><p id="untungBersihInfo" class="text-success" style="font-weight:800">-</p></div>
 <div class="card no-print"><h2 id="txtCariOrder">Cari Order</h2><div class="row"><input id="inputCari" placeholder="Meja 1 / Ayam Geprek / Budi..."><button class="btn-primary" onclick="cariOrder()" id="btnCari">Cari</button></div><button class="btn-ghost" style="width:100%;margin-top:8px" onclick="resetCari()" id="btnTampilSemua">Tampilkan Semua</button><div id="hasilCari"></div></div>
@@ -69,98 +94,157 @@ button{border:1px solid var(--line);border-radius:9px;padding:10px 12px;cursor:p
 <div class="card"><h2>2. Dapur <span class="tag" id="countDapur"></span></h2><p class="muted" id="infoJatahDapur"></p><div class="row"><input id="inDapur" placeholder="Nama Dapur"><button class="btn-primary" onclick="tambah('dapurs')" id="btnTambahDapur">Tambah</button></div><div id="listDapur"></div></div>
 <div class="card"><h2>3. Menu <span class="tag" id="countMenu"></span></h2><input id="inMenuNama" placeholder="Nama Menu"><div class="row" style="margin-top:8px"><input id="inMenuHarga" type="number" placeholder="Harga Jual"><input id="inMenuModal" type="number" placeholder="Modal"></div><select id="inMenuDapur" style="margin-top:8px"></select><button class="btn-primary" onclick="tambah('menus')" style="width:100%;margin-top:8px" id="btnTambahMenu">Tambah Menu</button><p class="muted">Stok & Diskon ditanya saat tambah / edit. Menu dikirim ke Dapur yang dipilih.</p><div id="listMenu"></div></div>
 <div class="card"><h2>4. Meja <span class="tag" id="countMeja"></span></h2><div class="row"><input id="inMeja" placeholder="Nama Meja"><button class="btn-primary" onclick="tambah('mejas')" id="btnTambahMeja">Tambah</button></div><div id="listMeja"></div></div>
-<div class="card"><h2>5. Staf <span class="tag" id="countStaf"></span></h2><p class="muted" id="infoJatahStaf"></p><div class="row"><input id="inStaf" placeholder="Nama Staf"><select id="inStafPeran" onchange="toggleDapurStaf()"><option>Pelayan</option><option>Kasir</option><option>Dapur</option><option>Bos</option></select></div><div class="row" id="rowDapurStaf" style="display:none;margin-top:8px"><select id="inStafDapur"></select><input id="inStafPinDapur" placeholder="PIN 4 angka" maxlength="4" inputmode="numeric" type="password"></div><div class="row" id="rowPinStaf" style="margin-top:8px"><input id="inStafPin" placeholder="PIN Staf 4 angka" maxlength="4" inputmode="numeric" type="password"></div><button class="btn-primary" onclick="tambah('stafs')" style="width:100%;margin-top:8px" id="btnTambahStaf">Tambah Staf</button><div id="listStaf"></div><p class="muted">Dapur = pilih Dapur + PIN. Contoh: Siti - Dapur - Dapur Minuman - PIN 4444.</p></div>
+<div class="card"><h2>5. Staf <span class="tag" id="countStaf"></span></h2><p class="muted" id="infoJatahStaf"></p><div class="row"><input id="inStaf" placeholder="Nama Staf"><select id="inStafPeran"><option>Pelayan</option><option>Kasir</option><option>Dapur</option><option>Bos</option></select></div><div class="row" id="rowDapurStaf" style="display:none;margin-top:8px"><select id="inStafDapur"></select><input id="inStafPinDapur" placeholder="PIN 4 angka" maxlength="4" inputmode="numeric" type="password"></div><div class="row" id="rowPinStaf" style="margin-top:8px"><input id="inStafPin" placeholder="PIN Staf 4 angka" maxlength="4" inputmode="numeric" type="password"></div><button class="btn-primary" onclick="tambah('stafs')" style="width:100%;margin-top:8px" id="btnTambahStaf">Tambah Staf</button><div id="listStaf"></div><p class="muted">Dapur = pilih Dapur + PIN. Contoh: Siti - Dapur - Dapur Minuman - PIN 4444.</p></div>
 <div class="card"><h2 id="txtCekOtomatis">Cek Otomatis</h2><p id="cek" class="muted"></p></div>
 </div>
 <div id="bosLog" class="hidden">
 <div class="card"><h2 id="txtLogAktivitas">Log Aktivitas</h2><p class="muted">Ubah harga, hapus, batal, arsip tercatat di sini. Tidak bisa dihapus dari HP.</p><button class="btn-primary" onclick="loadLogs()" id="btnRefreshLog">Refresh Log</button><div id="listLog" style="margin-top:12px"></div></div>
 </div>
 <div id="bosPengaturan" class="hidden">
-<!-- Bahasa & Mata Uang - V10.2 ASEAN -->
-<div class="card"><h2 id="txtBahasaMataUang">Bahasa & Mata Uang</h2><label id="lblBahasa">Bahasa - ikut HP ini</label><div id="pilihBahasa"></div><label id="lblMataUang">Mata Uang - ikut warung, semua HP sama</label><div id="pilihMataUang"></div><p class="muted" id="txtInfoMataUang">BOS pilih mata uang warung. Semua staf ikut mata uang ini.</p></div>
+<div class="card"><h2 id="txtBahasaMataUang">Bahasa & Mata Uang</h2>
+<label>Bahasa - ikut HP ini (3 saja)</label>
+<div id="pilihBahasa"><select id="pilihBahasaBos" onchange="setBahasa3(this.value)" style="width:100%"><option value="ms">🇲🇾 Bahasa Melayu</option><option value="id">🇮🇩 Bahasa Indonesia</option><option value="en">🇬🇧 English</option></select></div>
+<label>Mata Uang - ikut warung, semua HP sama</label>
+<div class="row" style="margin-top:8px">
+<button class="btn-ghost" id="btnRM" onclick="pilihMataUangCepatBos('RM','2')">RM - Malaysia</button>
+<button class="btn-ghost" id="btnRP" onclick="pilihMataUangCepatBos('Rp','0')">Rp - Indonesia</button>
+</div>
+<div class="row" style="margin-top:8px">
+<input id="mataUangSimbol" placeholder="Tulis sendiri: S$ / B$ / dll">
+<select id="mataUangSen"><option value="2">Ada sen - RM 30.00</option><option value="0">Tidak ada sen - Rp 30000</option></select>
+</div>
+<button class="btn-primary" onclick="simpanMataUangSendiri()" style="width:100%;margin-top:8px">Simpan Mata Uang Warung</button>
+<p class="muted" id="mataUangInfo">Sekarang: -</p>
+<p class="muted">BOS pilih mata uang warung. Semua staf ikut mata uang ini.</p></div>
 <div class="card"><h2 id="txtGantiPin">Ganti PIN BOS</h2><div class="row"><input id="pinBaru" placeholder="PIN Baru 4 angka" maxlength="4" inputmode="numeric"><button class="btn-primary" onclick="gantiPin()" id="btnGantiPin">Ganti PIN</button></div><p class="muted" id="pinInfo"></p></div>
 <div class="card"><h2 id="txtCetakQr">Cetak QR - Tempel di Tiap Peran</h2><p class="muted">Staf scan, langsung masuk ke perannya, tidak ketik kode.</p><div class="row no-print"><button class="btn-primary" onclick="printSemuaQR()" id="btnPrintSemua">Print Semua QR</button><button class="btn-ghost" onclick="renderQR()" id="btnRefreshQr">Refresh QR</button></div><div id="qrList" class="qr-grid" style="margin-top:12px"></div><p class="muted">Link di dalam QR: kode warung + peran + nama dapur. Kalau ganti nama dapur, QR berubah, cetak ulang.</p></div>
 <div class="card"><h2 id="txtCek2">Cek Otomatis</h2><p id="cek2" class="muted"></p></div>
 </div>
 </div>
 </div>
-<div class="bottom-nav"><a href="bos.html" class="active">BOS</a><a href="kasir.html">Kasir</a><a href="dapur.html">Dapur</a><a href="pelayan.html">Pelayan</a></div>
+
+<div class="win-start" id="winStart">
+<input id="cariTombol" placeholder="Cari tombol... Stok / Log / QR" oninput="cariTombolBos(this.value)">
+<p class="muted" style="margin:0 0 8px">Pinned - Sering Pakai</p>
+<div class="win-grid">
+<button onclick="pilihMenuBos('dashboard')"><b>🏠</b>Dashboard</button>
+<button onclick="pilihMenuBos('rakit')"><b>🍽️</b>Rakit</button>
+<button onclick="pilihMenuBos('pengaturan')"><b>⚙️</b>Pengaturan</button>
+</div>
+<p class="muted" style="margin:12px 0 8px">Semua</p>
+<div class="win-grid" id="winGridAll">
+<button onclick="pilihMenuBos('dashboard')"><b>🏠</b>Dashboard</button>
+<button onclick="pilihMenuBos('rakit')"><b>🍽️</b>Rakit</button>
+<button onclick="pilihMenuBos('pengaturan')"><b>⚙️</b>Pengaturan / QR</button>
+<button onclick="pilihMenuBos('log')"><b>📋</b>Log</button>
+<button onclick="pilihMenuBos('pengaturan')"><b>💱</b>Mata Uang</button>
+<button onclick="pilihMenuBos('pengaturan')"><b>🌐</b>Bahasa</button>
+</div>
+<button class="win-logout" onclick="logoutBos()">⏻ Keluar</button>
+<button class="btn-ghost" style="width:100%;margin-top:8px" onclick="tutupStart()">Tutup</button>
+</div>
+
+<div class="win-bar">
+<button onclick="bukaStart()">⊞ Start</button>
+<button onclick="pilihMenuBos('dashboard')" id="barDashboard" class="active">🏠 Dashboard</button>
+<button onclick="pilihMenuBos('rakit')" id="barRakit">🍽️ Rakit</button>
+<button onclick="pilihMenuBos('pengaturan')" id="barPengaturan">⚙️ Pengaturan</button>
+<button onclick="bukaStart()">🔍 Cari</button>
+</div>
+
 <script src="https://cdn.jsdelivr.net/npm/appwrite@30.0.0/dist/iife/sdk.js"></script>
 <script src="config.js?v=10.0"></script>
 <script src="license.js?v=10.0"></script>
 <script src="offline.js?v=1"></script>
-<script src="bahasa.js?v=10.2"></script>
+<script src="bahasa.js?v=11.1"></script>
 <script>
-// Terjemah statik bos.html pakai bahasa.js V10.2
+function gantiTabBos(t){
+  var map={dashboard:'bosDashboard',rakit:'bosRakit',pengaturan:'bosPengaturan',log:'bosLog'};
+  Object.keys(map).forEach(function(k){ var el=document.getElementById(map[k]); if(el) el.classList.toggle('hidden', k!==t); });
+  ['sideDashboard','sideRakit','sidePengaturan','sideLog','barDashboard','barRakit','barPengaturan'].forEach(function(id){var e=document.getElementById(id); if(e) e.classList.remove('active');});
+  var act={dashboard:['sideDashboard','barDashboard'],rakit:['sideRakit','barRakit'],pengaturan:['sidePengaturan','barPengaturan'],log:['sideLog']};
+  (act[t]||[]).forEach(function(id){var e=document.getElementById(id); if(e) e.classList.add('active');});
+  tutupStart();
+}
+function pilihMenuBos(t){ gantiTabBos(t); }
+function bukaStart(){ document.getElementById('winStart').classList.add('open'); }
+function tutupStart(){ document.getElementById('winStart').classList.remove('open'); }
+function cariTombolBos(q){
+  q=(q||'').toLowerCase();
+  document.querySelectorAll('#winGridAll button').forEach(function(b){ b.style.display = b.textContent.toLowerCase().indexOf(q)>-1 ? '' : 'none'; });
+}
+function setBahasa3(b){
+  localStorage.setItem('bahasa_hp', b);
+  if(window.setBahasa){ try{ window.setBahasa(b); return; }catch(e){} }
+  location.reload();
+}
+function getMataUangBos(){
+  try{
+    var s=localStorage.getItem('mata_uang_simbol')||'';
+    if(!s && window.getKodeWarung){ var k=window.getKodeWarung()||''; if(k) s=localStorage.getItem('mata_uang_simbol_'+k)||''; }
+    var sen=localStorage.getItem('mata_uang_sen')||'2';
+    return {simbol:s, sen:sen};
+  }catch(e){ return {simbol:'',sen:'2'}; }
+}
+function pilihMataUangCepatBos(simbol, sen){
+  document.getElementById('mataUangSimbol').value = simbol;
+  document.getElementById('mataUangSen').value = sen;
+  simpanMataUangSendiri();
+}
+function simpanMataUangSendiri(){
+  var s=document.getElementById('mataUangSimbol').value.trim();
+  var sen=document.getElementById('mataUangSen').value;
+  if(!s){ alert('Tulis simbol dulu, contoh RM / Rp'); return; }
+  if(!confirm('Simpan mata uang warung jadi "'+s+'"? Semua HP ikut ini.')) return;
+  if(!confirm('Betul? Tekan OK sekali lagi untuk pakem.')) return;
+  try{
+    if(window.setMataUangSendiri) window.setMataUangSendiri(s, sen);
+    else { localStorage.setItem('mata_uang_simbol', s); localStorage.setItem('mata_uang_sen', sen); }
+  }catch(e){ localStorage.setItem('mata_uang_simbol', s); localStorage.setItem('mata_uang_sen', sen); }
+  document.getElementById('mataUangInfo').textContent='Sekarang: '+s+' - '+(sen==='2'?'Ada sen':'Tidak ada sen');
+  alert('Mata uang warung disimpan: '+s);
+  location.reload();
+}
+function tampilMataUangBos(){
+  var m=getMataUangBos();
+  var sel=document.getElementById('pilihBahasaBos'); if(sel) sel.value=localStorage.getItem('bahasa_hp')||'ms';
+  if(m.simbol){
+    document.getElementById('mataUangSimbol').value=m.simbol;
+    document.getElementById('mataUangSen').value=m.sen;
+    document.getElementById('mataUangInfo').textContent='Sekarang: '+m.simbol+' - '+(m.sen==='2'?'Ada sen':'Tidak ada sen');
+    var btnRM=document.getElementById('btnRM'); var btnRP=document.getElementById('btnRP');
+    if(btnRM) btnRM.classList.toggle('active', m.simbol==='RM');
+    if(btnRP) btnRP.classList.toggle('active', m.simbol==='Rp');
+  }
+  if(m.simbol && window.UANG){
+    var sim=m.simbol, des=parseInt(m.sen||'2');
+    window.UANG=function(n){ var v=Number(n)||0; return sim+' '+v.toFixed(des).replace(/\B(?=(\d{3})+(?!\d))/g,','); };
+    window.formatUang=window.UANG;
+  }
+}
+function logoutBos(){
+  if(!confirm('Betul mau keluar?')) return;
+  try{ localStorage.removeItem('km_pin'); localStorage.removeItem('km_sesi'); localStorage.removeItem('bos_pin_ok'); sessionStorage.clear(); }catch(e){}
+  window.location.href='masuk.html';
+}
+document.addEventListener('DOMContentLoaded', tampilMataUangBos);
+tampilMataUangBos();
+</script>
+<script>
 function terjemahBos(){
   try{
     if(typeof T !== 'function') return;
-    var S = function(id, kunci){ var e=document.getElementById(id); if(e) e.textContent = T(kunci); };
-    S('linkKeluar','keluar');
-    S('btnRefresh','refresh');
-    S('txtMasukBos','masuk_bos');
-    S('btnBukaBos','masuk_bos');
-    S('tabBtnDashboard','dashboard');
-    S('tabBtnRakit','rakit');
-    S('tabBtnPengaturan','pengaturan');
-    S('tabBtnLog','log');
-    S('txtTanggal','tanggal');
-    S('btnTampilkan','tampilkan');
-    S('btnRentang','rentang');
-    S('btnHariIni','hari_ini');
-    S('txtDashboardBos','dashboard');
-    S('txtSehariSebelum','sehari_sebelumnya');
-    S('txtBulanIni','bulan_ini');
-    S('txtBulanLalu','bulan_lalu');
-    S('txtBelumSelesai','belum_selesai');
-    S('txtModal','modal');
-    S('txtUntungKotor','untung_kotor');
-    S('txtRataOrder','rata_per_order');
-    S('txtTotalPorsi','total_porsi');
-    S('txtUntungBersih','untung_bersih');
-    S('txtBiaya','biaya');
-    S('lblGaji','gaji');
-    S('lblListrik','listrik_gas');
-    S('lblSewa','sewa');
-    S('lblLain','lainnya');
-    S('btnSimpanBiaya','simpan_biaya');
-    S('txtTarget','target_harian');
-    S('btnSimpanTarget','simpan');
-    S('txtKas','kas_awal');
-    S('btnSimpanKas','simpan_kas');
-    S('txtCaraBayar','cara_bayar');
-    S('txtGrafik','grafik_7_hari');
-    S('txtJamRamai','jam_ramai');
-    S('txtTop5','top_5_menu');
-    S('txtTidakLaku','menu_tidak_laku');
-    S('txtStafRajin','staf_rajin');
-    S('txtOrderBaru','order_terbaru');
-    S('txtBelumList','belum_selesai');
-    S('txtLaporan','laporan');
-    S('btnPrint','print');
-    S('btnSalin','salin');
-    S('txtArsip','arsip');
-    S('btnTambahDapur','tambah');
-    S('btnTambahMenu','tambah');
-    S('btnTambahMeja','tambah');
-    S('btnTambahStaf','tambah');
-    S('txtCekOtomatis','cek_otomatis');
-    S('txtLogAktivitas','log_aktivitas');
-    S('txtBahasaMataUang', 'bahasa');
-    S('lblBahasa','pilih_bahasa');
-    S('lblMataUang','mata_uang');
-    S('txtGantiPin','ganti_pin_bos');
-    S('btnGantiPin','ganti_pin');
-    S('txtCetakQr','cetak_qr');
-    S('btnPrintSemua','print_semua_qr');
-    // Placeholder PIN
-    var pin = document.getElementById('inputPin'); if(pin) pin.placeholder = T('pin_4_angka');
-    var pinBaru = document.getElementById('pinBaru'); if(pinBaru) pinBaru.placeholder = T('pin_baru');
-    // Bottom nav
-    var navs = document.querySelectorAll('.bottom-nav a');
-    if(navs[1]) navs[1].textContent = T('kasir');
-    if(navs[2]) navs[2].textContent = T('dapur');
-    if(navs[3]) navs[3].textContent = T('pelayan');
+    var S=function(id,k){ var e=document.getElementById(id); if(e) e.textContent=T(k); };
+    S('btnRefresh','refresh'); S('txtMasukBos','masuk_bos'); S('btnBukaBos','masuk_bos');
+    S('txtTanggal','tanggal'); S('btnTampilkan','tampilkan'); S('btnHariIni','hari_ini');
+    S('txtDashboardBos','dashboard'); S('txtModal','modal'); S('txtUntungKotor','untung_kotor');
+    S('txtUntungBersih','untung_bersih'); S('txtBiaya','biaya'); S('lblGaji','gaji'); S('lblSewa','sewa');
+    S('btnSimpanBiaya','simpan'); S('txtTarget','target_harian'); S('btnSimpanTarget','simpan');
+    S('txtKas','kas_awal'); S('btnSimpanKas','simpan'); S('txtCaraBayar','cara_bayar');
+    S('btnPrint','print'); S('btnSalin','salin'); S('txtArsip','arsip');
+    S('txtCekOtomatis','cek_otomatis'); S('txtLogAktivitas','log'); S('txtGantiPin','ganti_pin'); S('btnGantiPin','ganti_pin');
+    var pin=document.getElementById('inputPin'); if(pin) pin.placeholder=T('pin_4_angka');
+    var pinBaru=document.getElementById('pinBaru'); if(pinBaru) pinBaru.placeholder=T('pin_baru');
   }catch(e){}
 }
 document.addEventListener('DOMContentLoaded', terjemahBos);
