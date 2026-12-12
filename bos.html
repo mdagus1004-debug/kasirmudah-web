@@ -57,11 +57,10 @@ body{padding-bottom:0;padding-left:210px}
 <button onclick="gantiTabBos('log')" id="sideLog">📋 Log</button>
 <button class="logout win-logout" onclick="logoutBos()">⏻ Keluar</button>
 </div>
-
 <header><h1>BOS</h1><p><span class="live">LIVE</span></p></header>
 <div class="wrap">
 <div class="card no-print card-status"><p class="muted" id="statusKonek">Menghubungkan...</p><p class="muted" id="lastUpdate">-</p><button class="btn-ghost" style="width:100%" onclick="loadAll(hitungOmset)" id="btnRefresh">Refresh</button></div>
-<div id="pinGate" class="card"><h2 id="txtMasukBos">Masuk BOS</h2><input id="inputPin" placeholder="PIN 4 angka" maxlength="4" inputmode="numeric" type="password" onkeydown="if(event.key==='Enter')cekPin()"><button class="btn-primary" onclick="cekPin()" style="width:100%;margin-top:10px" id="btnBukaBos">Buka BOS</button><p class="muted text-danger" id="pinError"></p></div>
+<div id="pinGate" class="card"><h2 id="txtMasukBos">Masuk BOS</h2><input id="inputPin" placeholder="PIN 4 angka" maxlength="4" inputmode="numeric" type="password" onkeydown="if(event.key==='Enter')cekPin()"><button class="btn-primary" onclick="cekPin()" style="width:100%;margin-top:10px" id="btnBukaBos">Buka BOS</button><p class="muted text-danger" id="pinError"></p><p class="muted" id="pinKunciInfo"></p><button class="btn-ghost" onclick="tampilLupaPin()" style="width:100%" id="btnLupaPin">Lupa PIN?</button><div id="boxLupaPin" class="hidden" style="margin-top:12px;border-top:1px solid #e8e2d9;padding-top:12px"><input id="emailLupaPin" type="email" placeholder="Email yang dulu daftar"><button class="btn-ghost" onclick="kirimOtpLupaPin()" style="width:100%" id="btnKirimOtpLupa">Kirim OTP ke Email</button><input id="otpLupaPin" placeholder="Kode OTP 6 angka" style="margin-top:8px"><input id="pinBaruLupa" placeholder="PIN Baru 4 angka" maxlength="4" inputmode="numeric" type="password"><button class="btn-primary" onclick="resetPinLupa()" style="width:100%" id="btnResetPin">Simpan PIN Baru</button><p class="muted" id="lupaPinInfo"></p></div></div>
 <div id="bosContent" class="hidden">
 <div id="bosDashboard">
 <div class="card no-print"><h2 id="txtTanggal">Tanggal</h2><div class="row"><input type="date" id="filterTanggal"><button class="btn-primary" onclick="terapkanTanggal()" id="btnTampilkan">Tampilkan</button></div><div class="row" style="margin-top:8px"><input type="date" id="filterDari"><input type="date" id="filterSampai"></div><div class="row" style="margin-top:8px"><button class="btn-primary" onclick="terapkanRentang()" id="btnRentang">Rentang</button><button class="btn-ghost" onclick="resetTanggal()" id="btnHariIni">Hari Ini</button></div><p class="muted" id="labelTanggal">Menampilkan: Hari Ini</p></div>
@@ -119,16 +118,8 @@ body{padding-bottom:0;padding-left:210px}
 </div>
 </div>
 </div>
-
 <div class="win-start" id="winStart">
-<input id="cariTombol" placeholder="Cari tombol... Stok / Log / QR" oninput="cariTombolBos(this.value)">
-<p class="muted" style="margin:0 0 8px">Pinned - Sering Pakai</p>
-<div class="win-grid">
-<button onclick="pilihMenuBos('dashboard')"><b>🏠</b>Dashboard</button>
-<button onclick="pilihMenuBos('rakit')"><b>🍽️</b>Rakit</button>
-<button onclick="pilihMenuBos('pengaturan')"><b>⚙️</b>Pengaturan</button>
-</div>
-<p class="muted" style="margin:12px 0 8px">Semua</p>
+<input id="cariTombol" placeholder="Cari..." oninput="cariTombolBos(this.value)">
 <div class="win-grid" id="winGridAll">
 <button onclick="pilihMenuBos('dashboard')"><b>🏠</b>Dashboard</button>
 <button onclick="pilihMenuBos('rakit')"><b>🍽️</b>Rakit</button>
@@ -137,21 +128,19 @@ body{padding-bottom:0;padding-left:210px}
 <button onclick="pilihMenuBos('pengaturan')"><b>💱</b>Mata Uang</button>
 <button onclick="pilihMenuBos('pengaturan')"><b>🌐</b>Bahasa</button>
 </div>
-<button class="win-logout" onclick="logoutBos()">⏻ Keluar</button>
+<button class="win-logout" onclick="logoutBos()">Keluar</button>
 <button class="btn-ghost" style="width:100%;margin-top:8px" onclick="tutupStart()">Tutup</button>
 </div>
-
 <div class="win-bar">
 <button onclick="bukaStart()">⊞ Start</button>
 <button onclick="pilihMenuBos('dashboard')" id="barDashboard" class="active">🏠 Dashboard</button>
 <button onclick="pilihMenuBos('rakit')" id="barRakit">🍽️ Rakit</button>
 <button onclick="pilihMenuBos('pengaturan')" id="barPengaturan">⚙️ Pengaturan</button>
-<button onclick="bukaStart()">🔍 Cari</button>
 </div>
-
 <script src="https://cdn.jsdelivr.net/npm/appwrite@30.0.0/dist/iife/sdk.js"></script>
 <script src="config.js?v=10.0"></script>
 <script src="license.js?v=10.0"></script>
+<script src="otp.js"></script>
 <script src="offline.js?v=1"></script>
 <script src="bahasa.js?v=11.1"></script>
 <script>
