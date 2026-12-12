@@ -28,7 +28,6 @@ button{border:1px solid var(--line);border-radius:9px;padding:10px 12px;cursor:p
 .item{display:flex;justify-content:space-between;gap:8px;padding:10px 0;border-bottom:1px solid var(--line);align-items:center}.item:last-child{border-bottom:0}.aksi{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 .bar-row{display:flex;align-items:center;gap:8px;margin:6px 0}.bar-row>span{flex:1}.bar-bg{flex:2;height:8px;background:#eee;border-radius:999px;overflow:hidden}.bar-fill{height:100%;background:var(--gold)}
 .qr-grid{display:grid;grid-template-columns:1fr;gap:12px}.qr-card{border:1px solid var(--line);border-radius:12px;padding:12px}.qr-box{width:160px;height:160px;margin:8px auto}
-/* WINDOWS */
 .win-bar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);display:flex;z-index:50;padding:6px}.win-bar button{flex:1;border:0;background:transparent;font-size:12px;padding:10px 4px}.win-bar button.active{background:#111;color:#fff;border-radius:10px}
 .win-sidebar{display:none}
 .win-start{position:fixed;left:0;right:0;bottom:58px;background:#fff;border-top:1px solid var(--line);border-radius:18px 18px 0 0;z-index:60;max-height:70vh;overflow:auto;padding:14px;display:none;box-shadow:0 -10px 40px rgba(0,0,0,.15)}
@@ -59,14 +58,14 @@ body{padding-bottom:0;padding-left:210px}
 <button class="logout win-logout" onclick="logoutBos()">⏻ Keluar</button>
 </div>
 
-<header><h1>BOS</h1><p><span class="muted">Kamu sebagai: BOS</span> • <span class="live">LIVE</span> • <span class="muted">WarungKu</span></p></header>
+<header><h1>BOS</h1><p><span class="live">LIVE</span></p></header>
 <div class="wrap">
 <div class="card no-print card-status"><p class="muted" id="statusKonek">Menghubungkan...</p><p class="muted" id="lastUpdate">-</p><button class="btn-ghost" style="width:100%" onclick="loadAll(hitungOmset)" id="btnRefresh">Refresh</button></div>
-<div id="pinGate" class="card"><h2 id="txtMasukBos">Masuk BOS</h2><input id="inputPin" placeholder="PIN 4 angka" maxlength="4" inputmode="numeric" type="password" onkeydown="if(event.key==='Enter')cekPin()"><button class="btn-primary" onclick="cekPin()" style="width:100%;margin-top:10px" id="btnBukaBos">Buka BOS</button><p class="muted text-danger" id="pinError"></p><p class="muted">PIN awal: 8821</p></div>
+<div id="pinGate" class="card"><h2 id="txtMasukBos">Masuk BOS</h2><input id="inputPin" placeholder="PIN 4 angka" maxlength="4" inputmode="numeric" type="password" onkeydown="if(event.key==='Enter')cekPin()"><button class="btn-primary" onclick="cekPin()" style="width:100%;margin-top:10px" id="btnBukaBos">Buka BOS</button><p class="muted text-danger" id="pinError"></p><p class="muted" id="txtPinHint">Warung lama belum ada PIN? Isi PIN baru 4 angka di atas, akan disimpan ke Appwrite.</p></div>
 <div id="bosContent" class="hidden">
 <div id="bosDashboard">
 <div class="card no-print"><h2 id="txtTanggal">Tanggal</h2><div class="row"><input type="date" id="filterTanggal"><button class="btn-primary" onclick="terapkanTanggal()" id="btnTampilkan">Tampilkan</button></div><div class="row" style="margin-top:8px"><input type="date" id="filterDari"><input type="date" id="filterSampai"></div><div class="row" style="margin-top:8px"><button class="btn-primary" onclick="terapkanRentang()" id="btnRentang">Rentang</button><button class="btn-ghost" onclick="resetTanggal()" id="btnHariIni">Hari Ini</button></div><p class="muted" id="labelTanggal">Menampilkan: Hari Ini</p></div>
-<div class="card card-dark"><h2 id="txtDashboardBos">Dashboard BOS</h2><p class="muted" id="txtHanyaSelesai">Hanya order SELESAI yang dihitung omset.</p>
+<div class="card card-dark"><h2 id="txtDashboardBos">Dashboard BOS</h2><p class="muted" id="txtHanyaSelesai">Omset = order SELESAI saja.</p>
 <div class="omset-grid"><div class="omset-box"><small id="labelOmsetHari">Omset Dipilih</small><b id="omsetHariIni">RM 0</b><small id="orderHariIni">0 Order</small></div><div class="omset-box"><small id="txtSehariSebelum">Sehari Sebelumnya</small><b id="omsetSemalam">RM 0</b><small id="orderSemalam">0 Order</small></div></div>
 <div class="omset-grid"><div class="omset-box"><small id="txtBulanIni">Bulan Ini</small><b id="omsetBulanIni">RM 0</b></div><div class="omset-box"><small id="txtBulanLalu">Bulan Lalu</small><b id="omsetBulanLalu">RM 0</b><small id="bandingBulan">-</small></div></div>
 <div class="omset-grid"><div class="omset-box"><small id="txtBelumSelesai">Belum Selesai</small><b id="orderBelum">0</b><small id="mejaRamai">-</small></div><div class="omset-box"><small id="txtModal">Modal</small><b id="modalHariIni">RM 0</b></div></div>
@@ -92,13 +91,12 @@ body{padding-bottom:0;padding-left:210px}
 <div id="bosRakit" class="hidden">
 <div class="card"><h2>1. Template</h2><div class="row"><button class="btn-ghost" onclick="loadTemplate('makan')" id="btnTplMakan">Warung Makan</button><button class="btn-ghost" onclick="loadTemplate('kopi')" id="btnTplKopi">Warung Kopi</button><button class="btn-ghost" onclick="loadTemplate('kosong')" id="btnTplNol">Dari 0</button></div></div>
 <div class="card"><h2>2. Dapur <span class="tag" id="countDapur"></span></h2><p class="muted" id="infoJatahDapur"></p><div class="row"><input id="inDapur" placeholder="Nama Dapur"><button class="btn-primary" onclick="tambah('dapurs')" id="btnTambahDapur">Tambah</button></div><div id="listDapur"></div></div>
-<div class="card"><h2>3. Menu <span class="tag" id="countMenu"></span></h2><input id="inMenuNama" placeholder="Nama Menu"><div class="row" style="margin-top:8px"><input id="inMenuHarga" type="number" placeholder="Harga Jual"><input id="inMenuModal" type="number" placeholder="Modal"></div><select id="inMenuDapur" style="margin-top:8px"></select><button class="btn-primary" onclick="tambah('menus')" style="width:100%;margin-top:8px" id="btnTambahMenu">Tambah Menu</button><p class="muted">Stok & Diskon ditanya saat tambah / edit. Menu dikirim ke Dapur yang dipilih.</p><div id="listMenu"></div></div>
+<div class="card"><h2>3. Menu <span class="tag" id="countMenu"></span></h2><input id="inMenuNama" placeholder="Nama Menu"><div class="row" style="margin-top:8px"><input id="inMenuHarga" type="number" placeholder="Harga Jual"><input id="inMenuModal" type="number" placeholder="Modal"></div><select id="inMenuDapur" style="margin-top:8px"></select><button class="btn-primary" onclick="tambah('menus')" style="width:100%;margin-top:8px" id="btnTambahMenu">Tambah Menu</button><div id="listMenu"></div></div>
 <div class="card"><h2>4. Meja <span class="tag" id="countMeja"></span></h2><div class="row"><input id="inMeja" placeholder="Nama Meja"><button class="btn-primary" onclick="tambah('mejas')" id="btnTambahMeja">Tambah</button></div><div id="listMeja"></div></div>
-<div class="card"><h2>5. Staf <span class="tag" id="countStaf"></span></h2><p class="muted" id="infoJatahStaf"></p><div class="row"><input id="inStaf" placeholder="Nama Staf"><select id="inStafPeran"><option>Pelayan</option><option>Kasir</option><option>Dapur</option><option>Bos</option></select></div><div class="row" id="rowDapurStaf" style="display:none;margin-top:8px"><select id="inStafDapur"></select><input id="inStafPinDapur" placeholder="PIN 4 angka" maxlength="4" inputmode="numeric" type="password"></div><div class="row" id="rowPinStaf" style="margin-top:8px"><input id="inStafPin" placeholder="PIN Staf 4 angka" maxlength="4" inputmode="numeric" type="password"></div><button class="btn-primary" onclick="tambah('stafs')" style="width:100%;margin-top:8px" id="btnTambahStaf">Tambah Staf</button><div id="listStaf"></div><p class="muted">Dapur = pilih Dapur + PIN. Contoh: Siti - Dapur - Dapur Minuman - PIN 4444.</p></div>
-<div class="card"><h2 id="txtCekOtomatis">Cek Otomatis</h2><p id="cek" class="muted"></p></div>
+<div class="card"><h2>5. Staf <span class="tag" id="countStaf"></span></h2><p class="muted" id="infoJatahStaf"></p><div class="row"><input id="inStaf" placeholder="Nama Staf"><select id="inStafPeran"><option>Pelayan</option><option>Kasir</option><option>Dapur</option><option>Bos</option></select></div><div class="row" id="rowDapurStaf" style="display:none;margin-top:8px"><select id="inStafDapur"></select><input id="inStafPinDapur" placeholder="PIN 4 angka" maxlength="4" inputmode="numeric" type="password"></div><div class="row" id="rowPinStaf" style="margin-top:8px"><input id="inStafPin" placeholder="PIN Staf 4 angka" maxlength="4" inputmode="numeric" type="password"></div><button class="btn-primary" onclick="tambah('stafs')" style="width:100%;margin-top:8px" id="btnTambahStaf">Tambah Staf</button><div id="listStaf"></div></div>
 </div>
 <div id="bosLog" class="hidden">
-<div class="card"><h2 id="txtLogAktivitas">Log Aktivitas</h2><p class="muted">Ubah harga, hapus, batal, arsip tercatat di sini. Tidak bisa dihapus dari HP.</p><button class="btn-primary" onclick="loadLogs()" id="btnRefreshLog">Refresh Log</button><div id="listLog" style="margin-top:12px"></div></div>
+<div class="card"><h2 id="txtLogAktivitas">Log Aktivitas</h2><p class="muted">Tidak bisa dihapus.</p><button class="btn-primary" onclick="loadLogs()" id="btnRefreshLog">Refresh Log</button><div id="listLog" style="margin-top:12px"></div></div>
 </div>
 <div id="bosPengaturan" class="hidden">
 <div class="card"><h2 id="txtBahasaMataUang">Bahasa & Mata Uang</h2>
@@ -114,10 +112,9 @@ body{padding-bottom:0;padding-left:210px}
 <select id="mataUangSen"><option value="2">Ada sen - RM 30.00</option><option value="0">Tidak ada sen - Rp 30000</option></select>
 </div>
 <button class="btn-primary" onclick="simpanMataUangSendiri()" style="width:100%;margin-top:8px">Simpan Mata Uang Warung</button>
-<p class="muted" id="mataUangInfo">Sekarang: -</p>
-<p class="muted">BOS pilih mata uang warung. Semua staf ikut mata uang ini.</p></div>
+<p class="muted" id="mataUangInfo">Sekarang: -</p></div>
 <div class="card"><h2 id="txtGantiPin">Ganti PIN BOS</h2><div class="row"><input id="pinBaru" placeholder="PIN Baru 4 angka" maxlength="4" inputmode="numeric"><button class="btn-primary" onclick="gantiPin()" id="btnGantiPin">Ganti PIN</button></div><p class="muted" id="pinInfo"></p></div>
-<div class="card"><h2 id="txtCetakQr">Cetak QR - Tempel di Tiap Peran</h2><p class="muted">Staf scan, langsung masuk ke perannya, tidak ketik kode.</p><div class="row no-print"><button class="btn-primary" onclick="printSemuaQR()" id="btnPrintSemua">Print Semua QR</button><button class="btn-ghost" onclick="renderQR()" id="btnRefreshQr">Refresh QR</button></div><div id="qrList" class="qr-grid" style="margin-top:12px"></div><p class="muted">Link di dalam QR: kode warung + peran + nama dapur. Kalau ganti nama dapur, QR berubah, cetak ulang.</p></div>
+<div class="card"><h2 id="txtCetakQr">Cetak QR - Tempel di Tiap Peran</h2><div class="row no-print"><button class="btn-primary" onclick="printSemuaQR()" id="btnPrintSemua">Print Semua QR</button><button class="btn-ghost" onclick="renderQR()" id="btnRefreshQr">Refresh QR</button></div><div id="qrList" class="qr-grid" style="margin-top:12px"></div><p class="muted">Kalau ganti nama dapur, cetak ulang QR.</p></div>
 <div class="card"><h2 id="txtCek2">Cek Otomatis</h2><p id="cek2" class="muted"></p></div>
 </div>
 </div>
@@ -242,7 +239,7 @@ function terjemahBos(){
     S('btnSimpanBiaya','simpan'); S('txtTarget','target_harian'); S('btnSimpanTarget','simpan');
     S('txtKas','kas_awal'); S('btnSimpanKas','simpan'); S('txtCaraBayar','cara_bayar');
     S('btnPrint','print'); S('btnSalin','salin'); S('txtArsip','arsip');
-    S('txtCekOtomatis','cek_otomatis'); S('txtLogAktivitas','log'); S('txtGantiPin','ganti_pin'); S('btnGantiPin','ganti_pin');
+    S('txtLogAktivitas','log'); S('txtGantiPin','ganti_pin'); S('btnGantiPin','ganti_pin');
     var pin=document.getElementById('inputPin'); if(pin) pin.placeholder=T('pin_4_angka');
     var pinBaru=document.getElementById('pinBaru'); if(pinBaru) pinBaru.placeholder=T('pin_baru');
   }catch(e){}
