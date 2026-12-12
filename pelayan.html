@@ -16,49 +16,95 @@ button{border:1px solid var(--line);border-radius:9px;padding:10px 12px;cursor:p
 .btn-ghost.is-active{background:#111;color:#fff;border-color:#111}
 .item{border:1px solid var(--line);border-radius:10px;padding:11px;margin-top:8px;display:flex;justify-content:space-between;align-items:center;gap:10px;background:#fff}.item.is-dim{opacity:.55}.aksi{display:flex;gap:6px}
 #pilihPelayanArea,#listMejaBtn{display:flex;gap:6px;flex-wrap:wrap}
-.bottom-nav{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);display:flex;z-index:10}.bottom-nav a{flex:1;text-align:center;padding:11px 4px;text-decoration:none;color:var(--muted);font-size:12.5px;font-weight:600}.bottom-nav a.active{color:#111}
-@media(min-width:900px){.wrap{padding:18px}.card{padding:16px}}
+/* WINDOWS */
+.win-bar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);display:flex;z-index:50;padding:6px}.win-bar button{flex:1;border:0;background:transparent;font-size:12px;padding:10px 4px}.win-bar button.active{background:#111;color:#fff;border-radius:10px}
+.win-sidebar{display:none}
+.win-start{position:fixed;left:0;right:0;bottom:58px;background:#fff;border-top:1px solid var(--line);border-radius:18px 18px 0 0;z-index:60;max-height:70vh;overflow:auto;padding:14px;display:none;box-shadow:0 -10px 40px rgba(0,0,0,.15)}
+.win-start.open{display:block}
+.win-start input{width:100%;padding:10px 11px;border:1px solid var(--line);border-radius:9px;background:#f9fafb;margin-bottom:10px}
+.win-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}.win-grid button{padding:14px 6px;font-size:12px;background:#f9fafb}.win-grid button b{display:block;font-size:18px}
+.win-logout{width:100%;margin-top:12px;background:#fef2f2;color:#b91c1c;border-color:#fecaca}
+#pilihBahasa select{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:#f9fafb;font-size:14px}
+@media(min-width:900px){body{padding-bottom:0;padding-left:210px}.wrap{padding:18px}.card{padding:16px}.win-bar{display:none}.win-sidebar{display:flex;flex-direction:column;position:fixed;left:0;top:0;bottom:0;width:210px;background:#fff;border-right:1px solid var(--line);z-index:50;padding:14px}.win-sidebar button{width:100%;text-align:left;margin:3px 0;background:transparent;border:0}.win-sidebar button.active{background:#111;color:#fff}.win-start{left:210px;right:auto;width:420px;bottom:0;top:0;max-height:none;border-radius:0;border-top:0;border-right:1px solid var(--line)}.win-sidebar .logout{margin-top:auto}}
 </style>
 </head>
-<body><header><h1 id="txtJudulPelayan">Pelayan</h1><p><a href="index.html" id="linkSemuaPeran">Semua Peran</a> • <span class="muted" id="lockInfo" style="display:none;font-weight:700"></span></p></header>
+<body>
+<div class="win-sidebar">
+<b style="font-size:16px">WarungKu • Pelayan</b><p class="muted" style="font-size:12px">Kamu sebagai: Pelayan</p>
+<button onclick="bukaStart()">⊞ Start</button>
+<button class="active" onclick="tutupStart();window.scrollTo(0,0)">🍽️ Pelayan</button>
+<button onclick="bukaStart()">🌐 Bahasa</button>
+<button class="logout win-logout" onclick="logoutPelayan()">⏻ Keluar</button>
+</div>
+
+<header><h1 id="txtJudulPelayan">Pelayan</h1><p><span class="muted">Kamu sebagai: Pelayan</span> • <span class="muted" id="lockInfo" style="display:none;font-weight:700"></span></p></header>
 <div class="wrap">
-<div class="card no-print card-status"><p class="muted" id="statusKonek">Menghubungkan...</p><p class="muted" id="lastUpdate">-</p></div>
+<div class="card no-print card-status"><p class="muted" id="statusKonek">Menghubungkan...</p><p class="muted" id="lastUpdate">-</p><p class="muted" id="mataUangTampil">Mata uang: -</p></div>
 <div class="card"><h2 id="txtPelayanBertugas">Pelayan Bertugas</h2><div id="pilihPelayanArea"></div><h2 style="margin-top:14px" id="txtMeja">Meja</h2><div id="listMejaBtn"></div><p class="muted"><span id="txtDipilih">Dipilih:</span> <b id="mejaDipilih">Belum pilih</b></p></div>
 <div class="card"><h2 id="txtMenu">Menu</h2><div id="listMenuPelayan"></div></div>
 <div class="card"><h2 id="txtKeranjang">Keranjang</h2><div id="isiKeranjang">Keranjang kosong</div><p style="font-weight:800" id="totalKeranjang">Total: Rp 0</p><p class="muted" id="hematKeranjang"></p><button id="btnKirimOrder" class="btn-primary" style="width:100%" onclick="kirimOrder()">Kirim ke Dapur</button></div>
-<div class="card no-print"><h2 id="txtBahasa">Bahasa</h2><div id="pilihBahasa"></div><p class="muted">Bahasa ikut HP ini. Mata uang ikut warung, BOS yang set di Pengaturan BOS.</p></div>
+<div class="card no-print"><h2 id="txtBahasa">Bahasa</h2><div id="pilihBahasa"><select id="pilihBahasaPelayan" onchange="setBahasa3(this.value)"><option value="ms">🇲🇾 Bahasa Melayu</option><option value="id">🇮🇩 Bahasa Indonesia</option><option value="en">🇬🇧 English</option></select></div><p class="muted">Bahasa ikut HP ini. Mata uang ikut warung, BOS yang set di Pengaturan BOS.</p></div>
 </div>
-<div class="bottom-nav"><a href="index.html" id="navPeran">Peran</a><a href="bos.html" id="navBos">BOS</a><a href="kasir.html" id="navKasir">Kasir</a><a href="dapur.html" id="navDapur">Dapur</a><a href="pelayan.html" class="active" id="navPelayan">Pelayan</a></div>
+
+<div class="win-start" id="winStart">
+<input id="cariTombol" placeholder="Cari tombol... Menu / Keranjang / Bahasa" oninput="cariTombolPelayan(this.value)">
+<p class="muted" style="margin:0 0 8px">Pinned - Sering Pakai</p>
+<div class="win-grid">
+<button onclick="tutupStart();window.scrollTo(0,0)"><b>🍽️</b>Pelayan</button>
+<button onclick="tutupStart();document.getElementById('listMenuPelayan').scrollIntoView()"><b>📖</b>Menu</button>
+<button onclick="tutupStart();document.getElementById('btnKirimOrder').scrollIntoView()"><b>🛒</b>Keranjang</button>
+</div>
+<p class="muted" style="margin:12px 0 8px">Semua</p>
+<div class="win-grid" id="winGridAll">
+<button onclick="tutupStart();window.scrollTo(0,0)"><b>🍽️</b>Pelayan</button>
+<button onclick="tutupStart();document.getElementById('listMenuPelayan').scrollIntoView()"><b>📖</b>Menu</button>
+<button onclick="tutupStart();document.getElementById('btnKirimOrder').scrollIntoView()"><b>🛒</b>Keranjang</button>
+<button onclick="tutupStart();document.getElementById('pilihBahasaPelayan').focus()"><b>🌐</b>Bahasa</button>
+</div>
+<button class="win-logout" onclick="logoutPelayan()">⏻ Keluar</button>
+<button class="btn-ghost" style="width:100%;margin-top:8px" onclick="tutupStart()">Tutup</button>
+</div>
+
+<div class="win-bar">
+<button onclick="bukaStart()">⊞ Start</button>
+<button class="active" onclick="window.scrollTo(0,0)">🍽️ Pelayan</button>
+<button onclick="document.getElementById('listMenuPelayan').scrollIntoView()">📖 Menu</button>
+<button onclick="document.getElementById('btnKirimOrder').scrollIntoView()">🛒 Keranjang</button>
+<button onclick="bukaStart()">🔍 Cari</button>
+</div>
+
 <script src="https://cdn.jsdelivr.net/npm/appwrite@30.0.0/dist/iife/sdk.js"></script>
 <script src="config.js?v=10.0"></script>
 <script src="license.js?v=10.0"></script>
 <script src="offline.js?v=1"></script>
 <script src="bahasa.js?v=10.2"></script>
 <script>
-// Terjemah statik pelayan.html pakai bahasa.js V10.2
+function bukaStart(){ document.getElementById('winStart').classList.add('open'); }
+function tutupStart(){ document.getElementById('winStart').classList.remove('open'); }
+function cariTombolPelayan(q){ q=(q||'').toLowerCase(); document.querySelectorAll('#winGridAll button').forEach(function(b){ b.style.display = b.textContent.toLowerCase().indexOf(q)>-1 ? '' : 'none'; }); }
+function setBahasa3(b){ localStorage.setItem('bahasa_hp', b); if(window.setBahasa){ try{ window.setBahasa(b); return; }catch(e){} } location.reload(); }
+function tampilPelayan(){
+  var sel=document.getElementById('pilihBahasaPelayan'); if(sel) sel.value=localStorage.getItem('bahasa_hp')||'ms';
+  var s=''; try{ s=localStorage.getItem('mata_uang_simbol')||''; if(!s && window.getKodeWarung){ var k=window.getKodeWarung()||''; if(k) s=localStorage.getItem('mata_uang_simbol_'+k)||''; } }catch(e){}
+  var el=document.getElementById('mataUangTampil'); if(el) el.textContent='Mata uang: '+(s||'-')+' (BOS yang set)';
+  if(s){ var sen=localStorage.getItem('mata_uang_sen')||'2'; window.UANG=function(n){ var v=Number(n)||0; return s+' '+v.toFixed(parseInt(sen)).replace(/\B(?=(\d{3})+(?!\d))/g,','); }; window.formatUang=window.UANG; }
+}
+function logoutPelayan(){
+  if(!confirm('Betul mau keluar?')) return;
+  try{ localStorage.removeItem('km_pin'); localStorage.removeItem('km_sesi'); sessionStorage.clear(); }catch(e){}
+  window.location.href='masuk.html';
+}
 function terjemahPelayan(){
   try{
     if(typeof T !== 'function') return;
-    var S = function(id, k){ var e=document.getElementById(id); if(e) e.textContent = T(k); };
-    S('txtJudulPelayan','pelayan');
-    S('linkSemuaPeran','semua_peran');
-    S('txtPelayanBertugas','pilih_pelayan');
-    S('txtMeja','meja');
-    S('txtMenu','menu');
-    S('txtKeranjang','keranjang');
-    S('btnKirimOrder','kirim_order');
-    S('txtBahasa','bahasa');
-    S('navBos','bos');
-    S('navKasir','kasir');
-    S('navDapur','dapur');
-    S('navPelayan','pelayan');
-    var st = document.getElementById('statusKonek'); if(st) st.textContent = T('menghubungkan');
-    var meja = document.getElementById('mejaDipilih'); if(meja && meja.textContent === 'Belum pilih') meja.textContent = T('belum_pilih');
-    var isi = document.getElementById('isiKeranjang'); if(isi && isi.textContent === 'Keranjang kosong') isi.textContent = T('keranjang_kosong');
+    var S=function(id,k){ var e=document.getElementById(id); if(e) e.textContent=T(k); };
+    S('txtJudulPelayan','pelayan'); S('txtPelayanBertugas','pilih_pelayan'); S('txtMeja','meja'); S('txtMenu','menu'); S('txtKeranjang','keranjang'); S('btnKirimOrder','kirim_order'); S('txtBahasa','bahasa');
+    var meja=document.getElementById('mejaDipilih'); if(meja && meja.textContent==='Belum pilih') meja.textContent=T('belum_pilih');
+    var isi=document.getElementById('isiKeranjang'); if(isi && isi.textContent==='Keranjang kosong') isi.textContent=T('keranjang_kosong');
   }catch(e){}
 }
-document.addEventListener('DOMContentLoaded', terjemahPelayan);
-terjemahPelayan();
+document.addEventListener('DOMContentLoaded', function(){ tampilPelayan(); terjemahPelayan(); });
+tampilPelayan(); terjemahPelayan();
 </script>
 <script src="pelayan.js?v=10.0"></script>
 </body></html>
