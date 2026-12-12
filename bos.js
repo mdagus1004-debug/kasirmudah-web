@@ -502,4 +502,152 @@ function qrItems(){
 function renderQR(){
   let el = document.getElementById('qrList'); if(!el) return; let items = qrItems();
   el.innerHTML = items.map((it, i) => `<div class="qr-card" id="qrCard${i}"><h3 style="margin:0">${esc(it.judul)}</h3><p class="muted" style="margin:4px 0">${esc(it.sub)}<br><small>${esc(KODE)}</small></p><div class="qr-box" id="qrBox${i}"></div><p class="muted" style="font-size:11px;word-break:break-all">${esc(it.url)}</p><button class="btn-primary no-print" onclick="printSatuQR(${i})">${TT('print_ini','Print Ini')}</button></div>`).join('');
-  items.forEach((it, i) => { let box = document.getElementById('qrBox' + i); if(box){ box.innerHTML = ''; if(typeof QR
+  items.forEach((it, i) => { let box = document.getElementById('qrBox' + i); if(box){ box.innerHTML = ''; if(typeof QRCode !== 'undefined') new QRCode(box, { text: it.url, width: 160, height: 160, correctLevel: QRCode.CorrectLevel.M }); } });
+  updateCekOtomatis();
+}
+function getQrSrc(i){ let img = document.querySelector('#qrBox' + i + ' img'); if(img && img.src) return img.src; let canvas = document.querySelector('#qrBox' + i + ' canvas'); return canvas ? canvas.toDataURL('image/png') : ''; }
+function printSatuQR(i){
+  let it = qrItems()[i]; if(!it) return; let src = getQrSrc(i); let w = window.open('', '_blank'); if(!w) return alert('Popup diblokir browser. Izinkan popup untuk mencetak QR.');
+  w.document.write('<html><head><title>' + esc(it.judul) + '</title></head><body style="text-align:center;font-family:sans-serif"><h1>' + esc(it.judul) + '</h1><p>' + esc(it.sub) + ' • ' + esc(KODE) + '</p><img src="' + src + '" style="width:300px;height:300px"><p>Scan untuk buka ' + esc(it.judul) + '</p></body></html>'); w.document.close(); setTimeout(function(){ w.print(); }, 500);
+}
+function printSemuaQR(){
+  let items = qrItems(); let html = items.map((it, i) => { let src = getQrSrc(i); return '<div style="display:inline-block;width:45%;border:2px dashed #999;margin:10px;padding:14px;text-align:center"><h2>' + esc(it.judul) + '</h2><p>' + esc(it.sub) + ' • ' + esc(KODE) + '</p><img src="' + src + '" style="width:220px;height:220px"><p>Scan untuk buka ' + esc(it.judul) + '</p></div>'; }).join('');
+  let w = window.open('', '_blank'); if(!w) return alert('Popup diblokir browser. Izinkan popup untuk mencetak QR.');
+  w.document.write('<html><head><title>QR ' + esc(KODE) + '</title></head><body style="text-align:center;font-family:sans-serif">' + html + '</body></html>'); w.document.close(); setTimeout(function(){ w.print(); }, 500);
+}
+function hitungOmset(){
+  let harga = {}, modal = {}; db.menus.forEach(m => { harga[m.n] = m.h || 0; modal[m.n] = m.modal || 0; });
+  let isRentang = !!(tanggalDari && tanggalSampai); let hariIni = isRentang ? tanggalDari : (tanggalDipilih || tanggalJakartaHariIni(0)); let label = isRentang ? (tanggalDari + ' s/d ' + tanggalSampai) : hariIni;
+  let kemarin = (!tanggalDipilih && !isRentang) ? tanggalJakartaHariIni(-1) : tambahHariJakarta(hariIni, -1);
+  let bulanIni = hariIni.slice(0, 7); let y = parseInt(bulanIni.slice(0, 4), 10), mm = parseInt(bulanIni.slice(5, 7), 10); mm--; if(mm === 0){ mm = 12; y--; } let bulanLalu = y + '-' + String(mm).padStart(2, '0');
+  function masuk(t){ if(isRentang) return t >= tanggalDari && t <= tanggalSampai; return t === hariIni; }
+  document.getElementById('labelTanggal').innerText = TT('menampilkan','Menampilkan') + ': ' + label;
+  document.getElementById('labelOmsetHari').innerText = isRentang ? TT('omset_rentang','Omset Rentang') : TT('omset_dipilih','Omset Dipilih');
+  let omsetHari = 0, orderHari = 0, omsetKem = 0, orderKem = 0, omsetBulan = 0, omsetBulanLalu = 0, omsetTotal = 0, batalHari = 0, modalHari = 0, totalPorsi = 0;
+  let hitungMenu = {}, hitungMeja = {}, hitungStaf = {}, hitungBayar = {}, hitungJam = {}, belum = [], hariList = [], omset7 = {}; let untungPerMenu = {};
+  for(let i = 6; i >= 0; i--){ omset7[tambahHariJakarta(hariIni, -i)] = 0; }
+  db.orders.forEach(o => {
+    let tgl = tanggalJakarta(o.created); let total = o.total > 0 ? o.total : (harga[o.menu] || 0) * (o.qty || 1); let mdl = (modal[o.menu] || 0) * (o.qty || 1);
+    if(o.status === 'batal'){ if(masuk(tgl)) batalHari++; return; }
+    if(o.status !== 'selesai'){ if(masuk(tgl)) belum.push({ ...o, total }); return; }
+    omsetTotal += total; if(tgl.slice(0, 7) === bulanIni) omsetBulan += total; if(tgl.slice(0, 7) === bulanLalu) omsetBulanLalu += total; if(omset7[tgl] !== undefined) omset7[tgl] += total;
+    if(masuk(tgl)){
+      omsetHari += total; orderHari++; modalHari += mdl; totalPorsi += (o.qty || 1); hariList.push({ ...o, total });
+      hitungMenu[o.menu] = (hitungMenu[o.menu] || 0) + (o.qty || 1); hitungMeja[o.meja] = (hitungMeja[o.meja] || 0) + 1;
+      let ns = o.pelayan || 'Tidak pilih'; hitungStaf[ns] = (hitungStaf[ns] || 0) + 1; if(o.kasir && o.kasir !== o.pelayan) hitungStaf['Kasir: ' + o.kasir] = (hitungStaf['Kasir: ' + o.kasir] || 0) + 1;
+      let b = o.bayar || 'Tunai'; hitungBayar[b] = (hitungBayar[b] || 0) + total;
+      let jam = ''; try{ jam = new Date(o.created).toLocaleTimeString('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', hour12: false }) + ':00'; }catch(e){ jam = '-'; } hitungJam[jam] = (hitungJam[jam] || 0) + 1;
+      let hrg = harga[o.menu] || (o.qty ? Math.round(total / o.qty) : total), mdlS = modal[o.menu] || 0;
+      if(!untungPerMenu[o.menu]) untungPerMenu[o.menu] = { qty: 0, omset: 0, modal: 0, untung: 0, harga: hrg, modalSatuan: mdlS };
+      untungPerMenu[o.menu].qty += (o.qty || 1); untungPerMenu[o.menu].omset += total; untungPerMenu[o.menu].modal += mdl; untungPerMenu[o.menu].untung += (total - mdl);
+    }else if(tgl === kemarin){ omsetKem += total; orderKem++; }
+  });
+  let untungHari = omsetHari - modalHari; let rincian = { gaji: 0, listrik: 0, sewa: 0, lain: 0 };
+  if(isRentang){
+    let curStr = tanggalDari; let guard = 0;
+    while(curStr <= tanggalSampai && guard < 3660){ let b = ambilBiaya(curStr); rincian.gaji += b.gaji; rincian.listrik += b.listrik; rincian.sewa += b.sewa; rincian.lain += b.lain; curStr = tambahHariJakarta(curStr, 1); guard++; }
+  }else{
+    rincian = ambilBiaya(hariIni); document.getElementById('biayaGaji').value = rincian.gaji || ''; document.getElementById('biayaListrik').value = rincian.listrik || ''; document.getElementById('biayaSewa').value = rincian.sewa || ''; document.getElementById('biayaLain').value = rincian.lain || '';
+  }
+  let totalBiaya = rincian.gaji + rincian.listrik + rincian.sewa + rincian.lain; let untungBersih = untungHari - totalBiaya; let rata = orderHari > 0 ? Math.round((omsetHari / orderHari) * 100) / 100 : 0; let persen = omsetHari > 0 ? Math.round((untungHari / omsetHari) * 100) : 0;
+  document.getElementById('omsetHariIni').innerText = FM(omsetHari);
+  document.getElementById('orderHariIni').innerText = orderHari + ' Order';
+  document.getElementById('omsetSemalam').innerText = FM(omsetKem);
+  document.getElementById('orderSemalam').innerText = orderKem + ' Order';
+  document.getElementById('omsetBulanIni').innerText = FM(omsetBulan);
+  document.getElementById('omsetBulanLalu').innerText = FM(omsetBulanLalu);
+  let diffB = omsetBulan - omsetBulanLalu;
+  document.getElementById('bandingBulan').innerText = omsetBulanLalu === 0 ? 'Bulan lalu ' + FM(0) : (diffB >= 0 ? 'Naik ' + FM(diffB) : 'Turun ' + FM(Math.abs(diffB)));
+  document.getElementById('omsetTotal').innerText = 'Total semua: ' + FM(omsetTotal);
+  document.getElementById('infoBatal').innerText = 'Batal: ' + batalHari;
+  document.getElementById('orderBelum').innerText = belum.length;
+  document.getElementById('modalHariIni').innerText = FM(modalHari);
+  document.getElementById('untungHariIni').innerText = FM(untungHari);
+  document.getElementById('persenUntung').innerText = 'Untung ' + persen + '%';
+  document.getElementById('totalPorsi').innerText = totalPorsi;
+  document.getElementById('rataOrder').innerText = FM(rata);
+  document.getElementById('totalItemInfo').innerText = totalPorsi + ' porsi / ' + orderHari + ' order';
+  document.getElementById('biayaInfo').innerText = 'Total Biaya: ' + FM(totalBiaya);
+  document.getElementById('untungBersihInfo').innerText = 'Untung Bersih: ' + FM(untungBersih) + (untungBersih < 0 ? ' RUGI' : ' UNTUNG');
+  document.getElementById('untungBersihBox').innerText = FM(untungBersih);
+  document.getElementById('biayaBox').innerText = 'Biaya ' + FM(totalBiaya);
+  let mejaTop = Object.entries(hitungMeja).sort((a, b) => b[1] - a[1])[0];
+  document.getElementById('mejaRamai').innerText = 'Meja ramai: ' + (mejaTop ? mejaTop[0] : '-');
+  let diff = omsetHari - omsetKem;
+  document.getElementById('bandingHari').innerText = omsetKem === 0 ? 'Banding: Sehari sebelumnya ' + FM(0) : (diff >= 0 ? 'Naik ' + FM(diff) : 'Turun ' + FM(Math.abs(diff)));
+  let target = toAngka(localStorage.getItem('target_' + KODE + '_' + (tanggalDipilih || tanggalJakartaHariIni(0))) || '0');
+  document.getElementById('inputTarget').value = target || '';
+  let pctT = target > 0 ? Math.min(100, Math.round((omsetHari / target) * 100)) : 0;
+  document.getElementById('targetInfo').innerText = target > 0 ? 'Target: ' + FM(target) + ' • ' + pctT + '%' : 'Target: Belum diisi';
+  document.getElementById('targetBar').style.width = pctT + '%';
+  document.getElementById('targetSisa').innerText = target > 0 ? (omsetHari >= target ? 'Tercapai!' : 'Kurang ' + FM(target - omsetHari)) : 'Isi target dulu.';
+  let kKey = 'harian_' + KODE + '_' + (tanggalDipilih || tanggalJakartaHariIni(0));
+  let kasAwal = toAngka(localStorage.getItem('kasAwal_' + kKey) || '0'); let kasFisikRaw = localStorage.getItem('kasFisik_' + kKey); let kasFisik = kasFisikRaw === null ? '' : toAngka(kasFisikRaw);
+  document.getElementById('inputKasAwal').value = kasAwal || ''; document.getElementById('inputKasFisik').value = kasFisikRaw === null ? '' : kasFisik;
+  let tunaiHari = hitungBayar['Tunai'] || 0; let harusnya = kasAwal + tunaiHari;
+  document.getElementById('kasInfo').innerText = 'Kas Awal ' + FM(kasAwal) + ' • Tunai ' + FM(tunaiHari) + ' • Harusnya ' + FM(harusnya) + ' • Selisih: ' + (kasFisikRaw === null ? '-' : FM(kasFisik - harusnya));
+  let waSaved = localStorage.getItem('wa_bos_' + KODE) || ''; if(waSaved) document.getElementById('inputWaBos').value = waSaved;
+  let bayarEntries = Object.entries(hitungBayar).sort((a, b) => b[1] - a[1]); let maxBayar = bayarEntries.length ? Math.max(bayarEntries[0][1], 1) : 1;
+  document.getElementById('bayarList').innerHTML = bayarEntries.length ? bayarEntries.map(([n, v]) => { let p = Math.max(0, Math.min(100, Math.round((v / maxBayar) * 100))); return `<div class="bar-row"><span>${esc(n)}</span><div class="bar-bg"><div class="bar-fill" style="width:${p}%"></div></div><b>${FM(v)}</b></div>`; }).join('') : '<p class="muted">Belum ada.</p>';
+  let max7 = Math.max(...Object.values(omset7), 1);
+  document.getElementById('grafik7Hari').innerHTML = Object.entries(omset7).map(([tgl, v]) => { let p = Math.max(0, Math.min(100, Math.round((v / max7) * 100))); return `<div class="bar-row"><span>${tgl}</span><div class="bar-bg"><div class="bar-fill" style="width:${p}%"></div></div><b>${FM(v)}</b></div>`; }).join('');
+  let jamEntries = Object.entries(hitungJam).sort((a, b) => b[1] - a[1]).slice(0, 5); let maxJam = jamEntries.length ? Math.max(jamEntries[0][1], 1) : 1;
+  document.getElementById('jamRamaiList').innerHTML = jamEntries.length ? jamEntries.map(([j, q]) => { let p = Math.max(0, Math.min(100, Math.round((q / maxJam) * 100))); return `<div class="bar-row"><span>${esc(j)} WIB</span><div class="bar-bg"><div class="bar-fill" style="width:${p}%"></div></div><b>${q} order</b></div>`; }).join('') : '<p class="muted">Belum ada.</p>';
+  let top = Object.entries(hitungMenu).sort((a, b) => b[1] - a[1]).slice(0, 5); let max = top.length ? Math.max(top[0][1], 1) : 1;
+  document.getElementById('topMenuList').innerHTML = top.length ? top.map(([n, q]) => { let p = Math.max(0, Math.min(100, Math.round((q / max) * 100))); return `<div class="bar-row"><span>${esc(n)}</span><div class="bar-bg"><div class="bar-fill" style="width:${p}%"></div></div><b>${q}x</b></div>`; }).join('') : '<p class="muted">Belum ada.</p>';
+  let untungArr = Object.entries(untungPerMenu).sort((a, b) => b[1].untung - a[1].untung); let maxU = untungArr.length ? Math.max(...untungArr.map(x => x[1].untung), 1) : 1;
+  document.getElementById('untungMenuList').innerHTML = untungArr.length ? untungArr.map(([n, d]) => { let p = Math.max(0, Math.min(100, Math.round((d.untung / maxU) * 100))); return `<div class="item"><div style="flex:1"><b>${esc(n)}</b><br><small>${d.qty}x • Omset ${FM(d.omset)} • Modal ${FM(d.modal)}</small><div class="bar-bg" style="margin-top:6px"><div class="bar-fill" style="width:${p}%"></div></div></div><b>${FM(d.untung)}</b></div>`; }).join('') : '<p class="muted">Belum ada.</p>';
+  let untungText = untungArr.length ? 'Untung Per Menu:\n' + untungArr.slice(0, 5).map(([n, d]) => '- ' + n + ': ' + d.qty + 'x, ' + FM(d.untung)).join('\n') + '\n' : '';
+  let sepi = db.menus.filter(m => !hitungMenu[m.n]).map(m => m.n);
+  document.getElementById('menuSepiList').innerHTML = sepi.length ? sepi.map(n => `<div class="item"><b>${esc(n)}</b><span class="muted">0 terjual</span></div>`).join('') : '<p class="muted">Semua laku!</p>';
+  let topStaf = Object.entries(hitungStaf).sort((a, b) => b[1] - a[1]).slice(0, 5); let maxS = topStaf.length ? Math.max(topStaf[0][1], 1) : 1;
+  document.getElementById('topStafList').innerHTML = topStaf.length ? topStaf.map(([n, q]) => { let p = Math.max(0, Math.min(100, Math.round((q / maxS) * 100))); return `<div class="bar-row"><span>${esc(n)}</span><div class="bar-bg"><div class="bar-fill" style="width:${p}%"></div></div><b>${q}x</b></div>`; }).join('') : '<p class="muted">Belum ada.</p>';
+  let terbaru = [...hariList].sort((a, b) => new Date(b.created) - new Date(a.created)).slice(0, 10);
+  document.getElementById('orderTerbaru').innerHTML = terbaru.length ? terbaru.map(o => `<div class="item"><div><b>${esc(o.meja)} - ${esc(o.menu)} x${o.qty}</b><br><small>${esc(o.status)} • ${FM(o.total)} • ${tanggalJakarta(o.created)}</small></div><span class="tag">${esc(o.status)}</span></div>`).join('') : '<p class="muted">Belum ada.</p>';
+  document.getElementById('orderBelumList').innerHTML = belum.length ? belum.map(o => {
+    let st = (o.status || 'baru').toLowerCase();
+    return `<div class="item"><div><b>${esc(o.meja)} - ${esc(o.menu)} x${o.qty}</b><br><small><span class="tag">${esc(st)}</span> • ${FM(o.total)}</small></div><div class="aksi"><button class="btn-ghost ${st==='baru'?'active':''}" onclick="ubahStatusBos('${o.id}','baru')">Baru</button><button class="btn-ghost ${st==='masak'?'active':''}" onclick="ubahStatusBos('${o.id}','masak')">Masak</button><button class="btn-ghost ${st==='siap'?'active':''}" onclick="ubahStatusBos('${o.id}','siap')">Siap</button><button class="btn-ghost ${st==='antar'?'active':''}" onclick="ubahStatusBos('${o.id}','antar')">Antar</button><button class="btn-primary" onclick="selesaiBos('${o.id}')">Selesai</button><button class="btn-danger" onclick="batalBos('${o.id}')">Batal</button></div></div>`;
+  }).join('') : '<p class="muted">Tidak ada yang belum selesai.</p>';
+  if(kataCari){
+    let hasil = db.orders.filter(o => (o.meja + ' ' + o.menu + ' ' + o.pelayan + ' ' + o.kasir + ' ' + o.status + ' ' + o.bayar + ' ' + tanggalJakarta(o.created)).toLowerCase().includes(kataCari)).sort((a, b) => new Date(b.created) - new Date(a.created)).slice(0, 30);
+    document.getElementById('hasilCari').innerHTML = '<p><b>Hasil "' + esc(kataCari) + '": ' + hasil.length + '</b></p>' + (hasil.length ? hasil.map(o => `<div class="item"><div><b>${esc(o.meja)} - ${esc(o.menu)} x${o.qty}</b><br><small>${tanggalJakarta(o.created)} • ${esc(o.status)} • ${FM(o.total)}</small></div><span class="tag">${esc(o.status)}</span></div>`).join('') : '<p class="muted">Tidak ketemu.</p>');
+  }else{ document.getElementById('hasilCari').innerHTML = ''; }
+  laporanTerakhir = { omset: omsetHari, order: orderHari, modal: modalHari, untung: untungHari, untungBersih: untungBersih, biaya: totalBiaya, tunai: hitungBayar['Tunai'] || 0, qris: hitungBayar['QRIS'] || 0, transfer: hitungBayar['Transfer'] || 0, top: top.length ? top[0][0] + ' (' + top[0][1] + 'x)' : '-', tanggal: label, batal: batalHari, untungMenuText: untungText };
+}
+async function ubahStatusBos(id, statusBaru){
+  let o = db.orders.find(x => x.id === id);
+  if(!o || o.status === 'selesai' || o.status === 'batal' || o.status === statusBaru) return;
+  let lama = o.status;
+  await updDoc('orders', id, { status: statusBaru });
+  await tulisLog('UBAH_STATUS', o.meja + ' - ' + o.menu + ' (' + lama + ' -> ' + statusBaru + ')', lama, statusBaru);
+  await loadAll(hitungOmset);
+}
+async function selesaiBos(id){
+  let o = db.orders.find(x => x.id === id); if(!o || o.status === 'selesai' || o.status === 'batal') return;
+  let m = db.menus.find(x => x.n === o.menu); let totalFinal = o.total > 0 ? o.total : (m ? Math.round(m.h * (100 - (m.diskon || 0)) / 100) * (o.qty || 1) : 0);
+  await updDoc('orders', id, { status: 'selesai', kasir: o.kasir || 'BOS', bayar: o.bayar || 'Tunai', total: String(totalFinal) });
+  if(m){ let stokBaru = Math.max(0, (m.stok || 0) - (o.qty || 1)); m.stok = stokBaru; await updDoc('menus', m.id, { stok: stokBaru }); }
+  await tulisLog('SELESAI_BOS', o.meja + ' - ' + o.menu + ' x' + o.qty + ' ' + FM(totalFinal), o.status, 'selesai'); await loadAll(hitungOmset);
+}
+async function batalBos(id){
+  let o = db.orders.find(x => x.id === id); if(!o) return; if(o.status === 'selesai') return alert('Order SELESAI terkunci, tidak bisa dibatalkan!'); if(o.status === 'batal') return;
+  await updDoc('orders', id, { status: 'batal' }); await tulisLog('BATAL_ORDER', o.meja + ' - ' + o.menu + ' x' + o.qty + ' ' + FM(o.total), o.status, 'batal'); await loadAll(hitungOmset);
+}
+if(!KODE){ location.href = 'masuk.html'; }
+else {
+  cekLisensiBos().then(async () => {
+    await loadAll(() => {
+      renderRakit();
+      if(localStorage.getItem('bos_pin_ok_' + KODE) === '1' || localStorage.getItem('km_sesi_bos_' + KODE) === '1'){
+        bukaGateBos();
+      }
+      if(!document.getElementById('bosContent').classList.contains('hidden')) hitungOmset();
+    });
+    startPush(() => { renderRakit(); if(!document.getElementById('bosContent').classList.contains('hidden')) hitungOmset(); });
+    setTimeout(syncOfflineBos, 2000);
+  }).catch(e => {
+    console.log('Lisensi gagal:', e.message);
+    let sk = document.getElementById('statusKonek');
+    if(sk) sk.innerHTML = 'Gagal cek lisensi: ' + esc(e.message) + ' <button class="btn-ghost" onclick="location.reload()">' + TT('coba_lagi','Coba Lagi') + '</button>';
+  });
+}
