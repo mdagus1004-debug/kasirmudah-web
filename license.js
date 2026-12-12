@@ -1,4 +1,4 @@
-// license.js - FINAL - FIX QUERY JSON VERSI 30
+// license.js - FINAL - FIX QUERY JSON VERSI 30 + PIN BOS di Appwrite
 (function(){
   var base = (window.WARUNG_CONFIG || {});
   var PROJECT_LISENSI = base.APPWRITE_PROJECT || '6b0eb6a000270b14b368';
@@ -75,7 +75,6 @@
 
   async function ambilSatuLisensi(kode){
     var cfg = window.LICENSE_CONFIG;
-    // FIX VERSI 30: pakai JSON, bukan equal("...")
     var q = encodeURIComponent(JSON.stringify({ method: "equal", attribute: "kode_warung", values: [kode] }));
     var url = cfg.ENDPOINT + '/tablesdb/' + cfg.DB_ID + '/tables/' + cfg.TABLE_ID + '/rows?queries[]=' + q + '&limit=1';
     var res = await fetch(url, {
@@ -89,7 +88,6 @@
 
   async function ambilByEmail(email){
     var cfg = window.LICENSE_CONFIG;
-    // FIX VERSI 30: pakai JSON, bukan equal("...")
     var q = encodeURIComponent(JSON.stringify({ method: "equal", attribute: "email_pembeli", values: [email] }));
     var url = cfg.ENDPOINT + '/tablesdb/' + cfg.DB_ID + '/tables/' + cfg.TABLE_ID + '/rows?queries[]=' + q + '&limit=1';
     var res = await fetch(url, {
@@ -125,7 +123,23 @@
     }
   };
 
-  window.buatLicense = async function(email, namaWarung, kodeBaru){
+  // BARU: Update PIN BOS di Appwrite
+  window.updatePinBos = async function(kode, pinBaru){
+    var cfg = window.LICENSE_CONFIG;
+    var lis = await ambilSatuLisensi(kode);
+    if(!lis) throw new Error('Lisensi tidak jumpa');
+    var url = cfg.ENDPOINT + '/tablesdb/' + cfg.DB_ID + '/tables/' + cfg.TABLE_ID + '/rows/' + lis.$id;
+    var res = await fetch(url, {
+      method: 'PATCH',
+      headers: { 'X-Appwrite-Project': cfg.PROJECT, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ data: { pin_bos: pinBaru } })
+    });
+    var data = await res.json();
+    if(!res.ok) throw new Error(data.message || 'Gagal update PIN');
+    return data;
+  };
+
+  window.buatLicense = async function(email, namaWarung, kodeBaru, pinBos){
     var cfg = window.LICENSE_CONFIG;
     email = (email || '').trim().toLowerCase();
 
@@ -149,6 +163,7 @@
         kode_warung: kodeBaru,
         nama_warung: (namaWarung || '').trim() || 'WarungKu',
         email_pembeli: email,
+        pin_bos: (pinBos || '').trim() || '',
         maxdapur: 1,
         maxpelayan: 2,
         maxkasir: 1,
