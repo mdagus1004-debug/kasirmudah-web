@@ -139,17 +139,48 @@ function startPush(cb){
     if(res.payload && res.payload.kedai && res.payload.kedai !== KODE) return; await loadAll(cb);
   });
 }
-// BARU - PIN BOS dari Appwrite, bukan localStorage lagi
 function ambilPin(){
   if(LISENSI && LISENSI.pin_bos) return String(LISENSI.pin_bos);
   let s = localStorage.getItem('pin_bos_' + KODE);
   if(s) return s;
   return '';
 }
+function kunciPinKey(){ return 'pin_kunci_' + KODE; }
+function gagalPinKey(){ return 'pin_gagal_' + KODE; }
+function cekKunciPin(){
+  try{
+    let sampai = parseInt(localStorage.getItem(kunciPinKey()) || '0', 10);
+    if(sampai > Date.now()){
+      let sisa = Math.ceil((sampai - Date.now()) / 1000);
+      let m = Math.floor(sisa / 60), d = sisa % 60;
+      let el = document.getElementById('pinError');
+      if(el) el.innerText = 'Terkunci. Coba lagi ' + (m > 0 ? m + ' menit ' : '') + d + ' detik.';
+      let btn = document.getElementById('btnBukaBos');
+      if(btn) btn.disabled = true;
+      setTimeout(cekKunciPin, 1000);
+      return true;
+    }
+    let btn2 = document.getElementById('btnBukaBos');
+    if(btn2) btn2.disabled = false;
+    if(sampai) localStorage.removeItem(kunciPinKey());
+  }catch(e){}
+  return false;
+}
+function tambahGagalPin(){
+  let g = parseInt(localStorage.getItem(gagalPinKey()) || '0', 10) + 1;
+  localStorage.setItem(gagalPinKey(), String(g));
+  if(g >= 5){
+    localStorage.setItem(kunciPinKey(), String(Date.now() + 60 * 1000));
+    localStorage.setItem(gagalPinKey(), '0');
+    cekKunciPin();
+    return 0;
+  }
+  return 5 - g;
+}
 async function cekPin(){
+  if(cekKunciPin()) return;
   let input = document.getElementById('inputPin').value.trim();
   let pinBetul = ambilPin();
-  // Warung lama belum ada pin_bos di Appwrite - paksa buat baru sekali
   if(!pinBetul){
     if(!input){ document.getElementById('pinError').innerText = 'Buat PIN BOS baru 4 angka dulu, isi di atas.'; return; }
     if(!/^\d{4}$/.test(input)){ document.getElementById('pinError').innerText = 'PIN 4 angka!'; return; }
@@ -158,8 +189,9 @@ async function cekPin(){
       await window.updatePinBos(KODE, input);
       LISENSI.pin_bos = input;
       localStorage.removeItem('pin_bos_' + KODE);
+      localStorage.removeItem(gagalPinKey());
       await tulisLog('PIN_BOS_BARU', 'PIN BOS dibuat pertama kali di Appwrite', '', '');
-      alert('PIN BOS disimpan di Appwrite. Tukar HP pun tetap sama.');
+      alert('PIN BOS disimpan di Appwrite.');
     }catch(e){ alert('Gagal simpan PIN: ' + e.message); return; }
     document.getElementById('pinGate').classList.add('hidden');
     document.getElementById('bosContent').classList.remove('hidden');
@@ -167,26 +199,74 @@ async function cekPin(){
     return;
   }
   if(input === pinBetul){
+    localStorage.removeItem(gagalPinKey());
     document.getElementById('pinGate').classList.add('hidden');
     document.getElementById('bosContent').classList.remove('hidden');
     hitungOmset();
   } else {
-    document.getElementById('pinError').innerText = TT('pin_salah','PIN salah!');
+    let sisa = tambahGagalPin();
+    if(sisa === 0) document.getElementById('pinError').innerText = 'Salah 5 kali. Terkunci 1 menit.';
+    else document.getElementById('pinError').innerText = 'PIN salah! Sisa ' + sisa + 'x.';
+    document.getElementById('inputPin').value = '';
   }
 }
 async function gantiPin(){
   let b = document.getElementById('pinBaru').value.trim();
-  if(!/^\d{4}$/.test(b)) return alert(TT('pin_wajib_4','PIN 4 angka!'));
+  if(!/^\d{4}$/.test(b)) return alert('PIN 4 angka!');
   if(!confirm('Tukar PIN BOS jadi "'+b+'"? Semua HP ikut PIN baru ini.')) return;
   try{
     await window.updatePinBos(KODE, b);
     LISENSI.pin_bos = b;
     localStorage.removeItem('pin_bos_' + KODE);
+    localStorage.removeItem(gagalPinKey());
     await tulisLog('GANTI_PIN_BOS', 'PIN BOS ditukar', '', '');
     document.getElementById('pinInfo').innerText = 'PIN baru disimpan di Appwrite.';
     document.getElementById('pinBaru').value = '';
   }catch(e){ alert('Gagal ganti PIN: ' + e.message); }
 }
+function tampilLupaPin(){
+  let box = document.getElementById('boxLupaPin');
+  box.classList.toggle('hidden');
+  let emailSimpan = localStorage.getItem('km_email') || '';
+  if(emailSimpan && !document.getElementById('emailLupaPin').value) document.getElementById('emailLupaPin').value = emailSimpan;
+}
+async function kirimOtpLupaPin(){
+  let email = document.getElementById('emailLupaPin').value.trim().toLowerCase();
+  if(!email){ alert('Isi Email dulu'); return; }
+  try{
+    let lis = await window.cekLisensiByEmail(email);
+    if(!lis || lis.kode_warung !== KODE){ alert('Email ini bukan pemilik warung ini.'); return; }
+    await window.OTP.kirimOTP(email);
+    document.getElementById('lupaPinInfo').innerText = 'OTP dikirim ke ' + email;
+  }catch(e){ alert(e.message); }
+}
+async function resetPinLupa(){
+  let otp = document.getElementById('otpLupaPin').value.trim();
+  let pinBaru = document.getElementById('pinBaruLupa').value.trim();
+  let email = document.getElementById('emailLupaPin').value.trim().toLowerCase();
+  if(!/^\d{4}$/.test(pinBaru)){ alert('PIN Baru 4 angka!'); return; }
+  if(!otp){ alert('Isi OTP dulu'); return; }
+  try{
+    let userId = localStorage.getItem('km_otp_userid');
+    let res = await fetch(window.WARUNG_CONFIG.APPWRITE_ENDPOINT + '/account/sessions/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Appwrite-Project': window.WARUNG_CONFIG.APPWRITE_PROJECT },
+      body: JSON.stringify({ userId: userId, secret: otp })
+    });
+    if(!res.ok) throw new Error('OTP salah / kedaluarsa');
+    let lis = await window.cekLisensiByEmail(email);
+    if(!lis || lis.kode_warung !== KODE) throw new Error('Email bukan pemilik warung ini.');
+    await window.updatePinBos(KODE, pinBaru);
+    LISENSI.pin_bos = pinBaru;
+    localStorage.removeItem(gagalPinKey());
+    localStorage.removeItem(kunciPinKey());
+    await tulisLog('RESET_PIN_LUPA', 'PIN BOS direset via OTP Email', '', '');
+    alert('PIN baru disimpan. Silakan masuk pakai PIN baru.');
+    document.getElementById('boxLupaPin').classList.add('hidden');
+    document.getElementById('inputPin').value = '';
+  }catch(e){ alert(e.message); }
+}
+setTimeout(cekKunciPin, 500);
 function gantiTabBos(t){
   document.getElementById('tabBtnDashboard').classList.toggle('active', t === 'dashboard');
   document.getElementById('tabBtnRakit').classList.toggle('active', t === 'rakit');
