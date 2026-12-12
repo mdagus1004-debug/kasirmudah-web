@@ -30,6 +30,9 @@ a{color:var(--text);font-weight:600}
 <h2>WarungKu</h2>
 <p class="sub">Trial 14 hari gratis.</p>
 
+<!-- TAMBAHAN SAYA - 1: tombol pilih bahasa -->
+<div id="pilihBahasa"></div>
+
 <div class="tab">
   <button id="tabDaftar" class="active" onclick="gantiTab('daftar')">Daftar Baru</button>
   <button id="tabMasuk" onclick="gantiTab('masuk')">Masuk Lagi</button>
@@ -56,6 +59,8 @@ a{color:var(--text);font-weight:600}
 <script src="config.js"></script>
 <script src="license.js"></script>
 <script src="otp.js"></script>
+<!-- TAMBAHAN SAYA - 2: load bahasa.js saja, tidak ada kamus baru -->
+<script src="bahasa.js"></script>
 <script>
 var mode = 'daftar';
 function gantiTab(m){
