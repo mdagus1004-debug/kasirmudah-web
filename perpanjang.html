@@ -25,6 +25,8 @@ button.primary{background:var(--black);color:#fff;border-color:var(--black);just
 <div class="eyebrow">Kasir Restoran</div>
 <h2>Masa Trial Habis</h2>
 <p class="sub">Perpanjang untuk lanjut pakai kasir.</p>
+<!-- TAMBAHAN SAYA - 1: tombol pilih bahasa -->
+<div id="pilihBahasa"></div>
 <div class="kode">Kode Warung<b id="kode"></b></div>
 <img class="qr" src="dana.jpg">
 <p class="pay">DANA / WA<br><b>0877-4914-0953</b></p>
@@ -37,6 +39,8 @@ button.primary{background:var(--black);color:#fff;border-color:var(--black);just
 </div></div>
 <script src="config.js"></script>
 <script src="license.js"></script>
+<!-- TAMBAHAN SAYA - 2: load bahasa.js saja, ngikut default di bahasa.js -->
+<script src="bahasa.js"></script>
 <script>
 document.getElementById('kode').textContent = window.getKodeWarung();
 async function ajukan(paket, hari){
