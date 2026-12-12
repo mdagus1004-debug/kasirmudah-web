@@ -5,17 +5,9 @@ const dbApp = new TablesDB(client);
 const DB_ID = CFG.DB_ID;
 const COL = CFG.COL;
 function colId(k){ return COL[k] || k; }
-// Helper Bahasa & Mata Uang - dari bahasa.js V10.2
-// Fallback ke RM, karena jual di Malaysia. Bukan Rp lagi.
 function FM(n){
-  try{
-    if(typeof UANG === 'function') return UANG(n);
-  }catch(e){}
-  try{
-    return new Intl.NumberFormat('en-US', { style:'currency', currency:'MYR', minimumFractionDigits:2, maximumFractionDigits:2 }).format(Number(n)||0);
-  }catch(e){
-    return 'RM ' + (Number(n)||0).toLocaleString('en-US', { minimumFractionDigits:2 });
-  }
+  try{ if(typeof UANG === 'function') return UANG(n); }catch(e){}
+  try{ return new Intl.NumberFormat('en-US', { style:'currency', currency:'MYR', minimumFractionDigits:2, maximumFractionDigits:2 }).format(Number(n)||0); }catch(e){ return 'RM ' + (Number(n)||0).toLocaleString('en-US', { minimumFractionDigits:2 }); }
 }
 function TT(k, fallback){ try{ if(typeof T === 'function'){ var v = T(k); if(v !== k) return v; } }catch(e){} return fallback || k; }
 let KODE = window.getKodeWarung ? window.getKodeWarung() : '';
@@ -147,13 +139,53 @@ function startPush(cb){
     if(res.payload && res.payload.kedai && res.payload.kedai !== KODE) return; await loadAll(cb);
   });
 }
-function ambilPin(){ let s = localStorage.getItem('pin_bos_' + KODE); if(s) return s; let m = KODE.match(/(\d{4})$/); return m ? m[1] : '8821'; }
-function cekPin(){
-  if(document.getElementById('inputPin').value.trim() === ambilPin()){ document.getElementById('pinGate').classList.add('hidden'); document.getElementById('bosContent').classList.remove('hidden'); hitungOmset(); }
-  else { document.getElementById('pinError').innerText = TT('pin_salah','PIN salah!'); }
+// BARU - PIN BOS dari Appwrite, bukan localStorage lagi
+function ambilPin(){
+  if(LISENSI && LISENSI.pin_bos) return String(LISENSI.pin_bos);
+  let s = localStorage.getItem('pin_bos_' + KODE);
+  if(s) return s;
+  return '';
 }
-function gantiPin(){
-  let b = document.getElementById('pinBaru').value.trim(); if(!/^\d{4}$/.test(b)) return alert(TT('pin_wajib_4','PIN 4 angka!')); localStorage.setItem('pin_bos_' + KODE, b); document.getElementById('pinInfo').innerText = 'PIN baru: ' + b;
+async function cekPin(){
+  let input = document.getElementById('inputPin').value.trim();
+  let pinBetul = ambilPin();
+  // Warung lama belum ada pin_bos di Appwrite - paksa buat baru sekali
+  if(!pinBetul){
+    if(!input){ document.getElementById('pinError').innerText = 'Buat PIN BOS baru 4 angka dulu, isi di atas.'; return; }
+    if(!/^\d{4}$/.test(input)){ document.getElementById('pinError').innerText = 'PIN 4 angka!'; return; }
+    if(!confirm('Simpan PIN BOS baru "'+input+'" ke Appwrite?')) return;
+    try{
+      await window.updatePinBos(KODE, input);
+      LISENSI.pin_bos = input;
+      localStorage.removeItem('pin_bos_' + KODE);
+      await tulisLog('PIN_BOS_BARU', 'PIN BOS dibuat pertama kali di Appwrite', '', '');
+      alert('PIN BOS disimpan di Appwrite. Tukar HP pun tetap sama.');
+    }catch(e){ alert('Gagal simpan PIN: ' + e.message); return; }
+    document.getElementById('pinGate').classList.add('hidden');
+    document.getElementById('bosContent').classList.remove('hidden');
+    hitungOmset();
+    return;
+  }
+  if(input === pinBetul){
+    document.getElementById('pinGate').classList.add('hidden');
+    document.getElementById('bosContent').classList.remove('hidden');
+    hitungOmset();
+  } else {
+    document.getElementById('pinError').innerText = TT('pin_salah','PIN salah!');
+  }
+}
+async function gantiPin(){
+  let b = document.getElementById('pinBaru').value.trim();
+  if(!/^\d{4}$/.test(b)) return alert(TT('pin_wajib_4','PIN 4 angka!'));
+  if(!confirm('Tukar PIN BOS jadi "'+b+'"? Semua HP ikut PIN baru ini.')) return;
+  try{
+    await window.updatePinBos(KODE, b);
+    LISENSI.pin_bos = b;
+    localStorage.removeItem('pin_bos_' + KODE);
+    await tulisLog('GANTI_PIN_BOS', 'PIN BOS ditukar', '', '');
+    document.getElementById('pinInfo').innerText = 'PIN baru disimpan di Appwrite.';
+    document.getElementById('pinBaru').value = '';
+  }catch(e){ alert('Gagal ganti PIN: ' + e.message); }
 }
 function gantiTabBos(t){
   document.getElementById('tabBtnDashboard').classList.toggle('active', t === 'dashboard');
@@ -209,7 +241,8 @@ async function arsipLama(){
 async function loadTemplate(t){
   if(!confirm('Timpa semua data?')) return;
   for(let x of db.dapurs) await delDoc('dapurs', x.id); for(let x of db.menus) await delDoc('menus', x.id); for(let x of db.mejas) await delDoc('mejas', x.id); for(let x of db.stafs) await delDoc('stafs', x.id); for(let x of db.orders) await delDoc('orders', x.id);
-  let data = t === 'kopi' ? { dapurs: ['Bar Kopi', 'Dapur Snack'], menus: [ { n: 'Kopi Hitam', h: 8000, modal: 4000, d: 'Bar Kopi' }, { n: 'Es Kopi Susu', h: 15000, modal: 7000, d: 'Bar Kopi' }, { n: 'Roti Bakar', h: 10000, modal: 5000, d: 'Dapur Snack' } ], mejas: ['Meja 1', 'Meja 2', 'Meja 3', 'Take Away'], stafs: [ { n: 'Bos', p: 'Bos', pin: '8821', dapur: '' }, { n: 'Budi', p: 'Pelayan', pin: '1111', dapur: '' } ] } : { dapurs: ['Dapur Gorengan', 'Dapur Minuman'], menus: [ { n: 'Ayam Geprek', h: 18000, modal: 10000, d: 'Dapur Gorengan' }, { n: 'Nasi Goreng', h: 15000, modal: 8000, d: 'Dapur Gorengan' }, { n: 'Es Teh', h: 5000, modal: 2000, d: 'Dapur Minuman' } ], mejas: ['Meja 1', 'Meja 2', 'Meja 3', 'Meja 4', 'Meja 5', 'Take Away'], stafs: [ { n: 'Bos', p: 'Bos', pin: '8821', dapur: '' }, { n: 'Budi', p: 'Pelayan', pin: '1111', dapur: '' }, { n: 'Ani', p: 'Pelayan', pin: '2222', dapur: '' }, { n: 'Kasir', p: 'Kasir', pin: '3333', dapur: '' }, { n: 'Dedi', p: 'Dapur', pin: '4444', dapur: 'Dapur Gorengan' } ] };
+  let pinBosTemplate = (LISENSI && LISENSI.pin_bos) ? String(LISENSI.pin_bos) : '';
+  let data = t === 'kopi' ? { dapurs: ['Bar Kopi', 'Dapur Snack'], menus: [ { n: 'Kopi Hitam', h: 8000, modal: 4000, d: 'Bar Kopi' }, { n: 'Es Kopi Susu', h: 15000, modal: 7000, d: 'Bar Kopi' }, { n: 'Roti Bakar', h: 10000, modal: 5000, d: 'Dapur Snack' } ], mejas: ['Meja 1', 'Meja 2', 'Meja 3', 'Take Away'], stafs: [ { n: 'Bos', p: 'Bos', pin: pinBosTemplate, dapur: '' }, { n: 'Budi', p: 'Pelayan', pin: '1111', dapur: '' } ] } : { dapurs: ['Dapur Gorengan', 'Dapur Minuman'], menus: [ { n: 'Ayam Geprek', h: 18000, modal: 10000, d: 'Dapur Gorengan' }, { n: 'Nasi Goreng', h: 15000, modal: 8000, d: 'Dapur Gorengan' }, { n: 'Es Teh', h: 5000, modal: 2000, d: 'Dapur Minuman' } ], mejas: ['Meja 1', 'Meja 2', 'Meja 3', 'Meja 4', 'Meja 5', 'Take Away'], stafs: [ { n: 'Bos', p: 'Bos', pin: pinBosTemplate, dapur: '' }, { n: 'Budi', p: 'Pelayan', pin: '1111', dapur: '' }, { n: 'Ani', p: 'Pelayan', pin: '2222', dapur: '' }, { n: 'Kasir', p: 'Kasir', pin: '3333', dapur: '' }, { n: 'Dedi', p: 'Dapur', pin: '4444', dapur: 'Dapur Gorengan' } ] };
   if(t === 'kosong') data = { dapurs: [], menus: [], mejas: [], stafs: [] };
   for(let v of data.dapurs) await addDoc('dapurs', { nama: v }); for(let m of data.menus) await addDoc('menus', { nama: m.n, harga: m.h, modal: m.modal, dapur: m.d, kategori: 'Makanan', stok: 999, diskon: 0 }); for(let v of data.mejas) await addDoc('mejas', { nama: v }); for(let s of data.stafs) await addDoc('stafs', { nama: s.n, peran: s.p, pin: s.pin || '1111', dapur: s.dapur || '' });
   await tulisLog('LOAD_TEMPLATE', 'Template ' + t, '', ''); await loadAll(() => { renderRakit(); hitungOmset(); });
