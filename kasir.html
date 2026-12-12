@@ -16,48 +16,91 @@ button{border:1px solid var(--line);border-radius:9px;padding:10px 12px;cursor:p
 .row{display:flex;gap:8px}.row>*{flex:1}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;padding:16px;z-index:50}.modal.open{display:flex}.modal-box{background:#fff;border-radius:14px;padding:16px;width:100%;max-width:420px;max-height:90vh;overflow:auto}
 .struk{font-family:ui-monospace,monospace;font-size:13px;white-space:pre-wrap}
-.bottom-nav{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);display:flex;z-index:10}.bottom-nav a{flex:1;text-align:center;padding:11px 4px;text-decoration:none;color:var(--muted);font-size:12.5px;font-weight:600}.bottom-nav a.active{color:#111}
-@media(min-width:900px){.wrap{padding:18px}.card{padding:16px}}
+/* WINDOWS */
+.win-bar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);display:flex;z-index:50;padding:6px}.win-bar button{flex:1;border:0;background:transparent;font-size:12px;padding:10px 4px}.win-bar button.active{background:#111;color:#fff;border-radius:10px}
+.win-sidebar{display:none}
+.win-start{position:fixed;left:0;right:0;bottom:58px;background:#fff;border-top:1px solid var(--line);border-radius:18px 18px 0 0;z-index:60;max-height:70vh;overflow:auto;padding:14px;display:none;box-shadow:0 -10px 40px rgba(0,0,0,.15)}
+.win-start.open{display:block}
+.win-start input{width:100%;padding:10px 11px;border:1px solid var(--line);border-radius:9px;background:#f9fafb;margin-bottom:10px}
+.win-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}.win-grid button{padding:14px 6px;font-size:12px;background:#f9fafb}.win-grid button b{display:block;font-size:18px}
+.win-logout{width:100%;margin-top:12px;background:#fef2f2;color:#b91c1c;border-color:#fecaca}
+#pilihBahasa select{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:#f9fafb;font-size:14px}
+@media(min-width:900px){body{padding-bottom:0;padding-left:210px}.wrap{padding:18px}.card{padding:16px}.win-bar{display:none}.win-sidebar{display:flex;flex-direction:column;position:fixed;left:0;top:0;bottom:0;width:210px;background:#fff;border-right:1px solid var(--line);z-index:50;padding:14px}.win-sidebar button{width:100%;text-align:left;margin:3px 0;background:transparent;border:0}.win-sidebar button.active{background:#111;color:#fff}.win-start{left:210px;right:auto;width:420px;bottom:0;top:0;max-height:none;border-radius:0;border-top:0;border-right:1px solid var(--line)}.win-sidebar .logout{margin-top:auto}}
 </style>
 </head>
-<body><header><h1 id="txtJudulKasir">Kasir</h1><p><a href="index.html" id="linkSemuaPeran">Semua Peran</a> • WarungKu</p></header>
+<body>
+<div class="win-sidebar">
+<b style="font-size:16px">WarungKu • Kasir</b><p class="muted" style="font-size:12px">Kamu sebagai: Kasir</p>
+<button onclick="bukaStart()">⊞ Start</button>
+<button class="active" onclick="tutupStart();window.scrollTo(0,0)">💰 Kasir</button>
+<button onclick="bukaStart()">🌐 Bahasa</button>
+<button class="logout win-logout" onclick="logoutKasir()">⏻ Keluar</button>
+</div>
+
+<header><h1 id="txtJudulKasir">Kasir</h1><p><span class="muted">Kamu sebagai: Kasir</span> • WarungKu</p></header>
 <div class="wrap">
-<div class="card no-print card-status"><p class="muted" id="statusKonek">Menghubungkan...</p><p class="muted" id="lastUpdate">-</p><p class="muted text-success" id="lockInfo" style="display:none;font-weight:700"></p></div>
+<div class="card no-print card-status"><p class="muted" id="statusKonek">Menghubungkan...</p><p class="muted" id="lastUpdate">-</p><p class="muted" id="mataUangTampil">Mata uang: -</p><p class="muted text-success" id="lockInfo" style="display:none;font-weight:700"></p></div>
 <div class="card"><h2 id="txtKasirBertugas">Kasir Bertugas</h2><div id="pilihKasirArea"></div><h2 style="margin-top:14px" id="txtCaraBayar">Cara Bayar</h2><div id="pilihBayarArea"></div></div>
 <div class="card"><h2 id="txtMejaBelumLunas">Meja Belum Lunas</h2><div id="listKasir"></div></div>
-<div class="card no-print"><h2 id="txtBahasa">Bahasa</h2><div id="pilihBahasa"></div><p class="muted" id="txtInfoBahasa">Bahasa ikut HP ini. Mata uang ikut warung, BOS yang set di Pengaturan BOS.</p></div>
+<div class="card no-print"><h2 id="txtBahasa">Bahasa</h2><div id="pilihBahasa"><select id="pilihBahasaKasir" onchange="setBahasa3(this.value)"><option value="ms">🇲🇾 Bahasa Melayu</option><option value="id">🇮🇩 Bahasa Indonesia</option><option value="en">🇬🇧 English</option></select></div><p class="muted" id="txtInfoBahasa">Bahasa ikut HP ini. Mata uang ikut warung, BOS yang set di Pengaturan BOS.</p></div>
 </div>
 <div id="modalStruk" class="modal"><div class="modal-box" style="text-align:left"><div id="strukPrint" class="struk"></div><div class="row no-print" style="margin-top:10px"><button class="btn-blue" onclick="window.print()" id="btnPrintStruk">Print</button><button class="btn-orange" onclick="salinStruk()" id="btnSalinStruk">Salin</button></div><button class="btn-ghost no-print" style="width:100%;margin-top:8px" onclick="tutupStruk()" id="btnTutupStruk">Tutup</button><p class="muted" id="strukInfo"></p></div></div>
-<div class="bottom-nav"><a href="index.html" id="navPeran">Peran</a><a href="bos.html" id="navBos">BOS</a><a href="kasir.html" class="active" id="navKasir">Kasir</a><a href="dapur.html" id="navDapur">Dapur</a><a href="pelayan.html" id="navPelayan">Pelayan</a></div>
+
+<div class="win-start" id="winStart">
+<input id="cariTombol" placeholder="Cari tombol... Bahasa / Keluar" oninput="cariTombolKasir(this.value)">
+<p class="muted" style="margin:0 0 8px">Pinned - Sering Pakai</p>
+<div class="win-grid">
+<button onclick="tutupStart();window.scrollTo(0,0)"><b>💰</b>Kasir</button>
+<button onclick="tutupStart();document.getElementById('pilihBahasaKasir').focus()"><b>🌐</b>Bahasa</button>
+<button onclick="tutupStart();window.scrollTo(0,0)"><b>🧾</b>Meja Belum Lunas</button>
+</div>
+<p class="muted" style="margin:12px 0 8px">Semua</p>
+<div class="win-grid" id="winGridAll">
+<button onclick="tutupStart();window.scrollTo(0,0)"><b>💰</b>Kasir</button>
+<button onclick="tutupStart();document.getElementById('pilihBahasaKasir').focus()"><b>🌐</b>Bahasa</button>
+<button onclick="tutupStart();window.scrollTo(0,0)"><b>🧾</b>Meja Belum Lunas</button>
+</div>
+<button class="win-logout" onclick="logoutKasir()">⏻ Keluar</button>
+<button class="btn-ghost" style="width:100%;margin-top:8px" onclick="tutupStart()">Tutup</button>
+</div>
+
+<div class="win-bar">
+<button onclick="bukaStart()">⊞ Start</button>
+<button class="active" onclick="window.scrollTo(0,0)">💰 Kasir</button>
+<button onclick="document.getElementById('pilihBahasaKasir').focus();window.scrollTo(0,document.body.scrollHeight)">🌐 Bahasa</button>
+<button onclick="bukaStart()">🔍 Cari</button>
+</div>
+
 <script src="https://cdn.jsdelivr.net/npm/appwrite@30.0.0/dist/iife/sdk.js"></script>
 <script src="config.js?v=10.0"></script>
 <script src="license.js?v=10.0"></script>
 <script src="offline.js?v=1"></script>
 <script src="bahasa.js?v=10.2"></script>
 <script>
-// Terjemah statik kasir.html pakai bahasa.js V10.2
+function bukaStart(){ document.getElementById('winStart').classList.add('open'); }
+function tutupStart(){ document.getElementById('winStart').classList.remove('open'); }
+function cariTombolKasir(q){ q=(q||'').toLowerCase(); document.querySelectorAll('#winGridAll button').forEach(function(b){ b.style.display = b.textContent.toLowerCase().indexOf(q)>-1 ? '' : 'none'; }); }
+function setBahasa3(b){ localStorage.setItem('bahasa_hp', b); if(window.setBahasa){ try{ window.setBahasa(b); return; }catch(e){} } location.reload(); }
+function tampilKasir(){
+  var sel=document.getElementById('pilihBahasaKasir'); if(sel) sel.value=localStorage.getItem('bahasa_hp')||'ms';
+  var s=''; try{ s=localStorage.getItem('mata_uang_simbol')||''; if(!s && window.getKodeWarung){ var k=window.getKodeWarung()||''; if(k) s=localStorage.getItem('mata_uang_simbol_'+k)||''; } }catch(e){}
+  var el=document.getElementById('mataUangTampil'); if(el) el.textContent='Mata uang: '+(s||'-')+' (BOS yang set)';
+  if(s){ var sen=localStorage.getItem('mata_uang_sen')||'2'; window.UANG=function(n){ var v=Number(n)||0; return s+' '+v.toFixed(parseInt(sen)).replace(/\B(?=(\d{3})+(?!\d))/g,','); }; window.formatUang=window.UANG; }
+}
+function logoutKasir(){
+  if(!confirm('Betul mau keluar?')) return;
+  try{ localStorage.removeItem('km_pin'); localStorage.removeItem('km_sesi'); sessionStorage.clear(); }catch(e){}
+  window.location.href='masuk.html';
+}
 function terjemahKasir(){
   try{
     if(typeof T !== 'function') return;
-    var S = function(id, k){ var e=document.getElementById(id); if(e) e.textContent = T(k); };
-    S('txtJudulKasir','kasir');
-    S('linkSemuaPeran','semua_peran');
-    S('txtKasirBertugas','pilih_kasir');
-    S('txtCaraBayar','cara_bayar');
-    S('txtMejaBelumLunas','belum_selesai');
-    S('txtBahasa','bahasa');
-    S('btnPrintStruk','print');
-    S('btnSalinStruk','salin');
-    S('btnTutupStruk','tutup');
-    S('navBos','bos');
-    S('navKasir','kasir');
-    S('navDapur','dapur');
-    S('navPelayan','pelayan');
-    var st = document.getElementById('statusKonek'); if(st) st.textContent = T('menghubungkan');
+    var S=function(id,k){ var e=document.getElementById(id); if(e) e.textContent=T(k); };
+    S('txtJudulKasir','kasir'); S('txtKasirBertugas','pilih_kasir'); S('txtCaraBayar','cara_bayar'); S('txtMejaBelumLunas','belum_selesai'); S('txtBahasa','bahasa'); S('btnPrintStruk','print'); S('btnSalinStruk','salin'); S('btnTutupStruk','tutup');
   }catch(e){}
 }
-document.addEventListener('DOMContentLoaded', terjemahKasir);
-terjemahKasir();
+document.addEventListener('DOMContentLoaded', function(){ tampilKasir(); terjemahKasir(); });
+tampilKasir(); terjemahKasir();
 </script>
 <script src="kasir.js?v=10.0"></script>
 </body></html>
