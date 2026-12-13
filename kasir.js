@@ -159,11 +159,26 @@ function parseStok(v){ if(v === null || v === undefined || v === '') return 999;
 
 async function getAll(c){
   let s = [], o = 0;
+  let cutoffMs = c === 'orders' ? (Date.now() - 2 * 86400000) : 0;
+  let cutoffIso = cutoffMs ? new Date(cutoffMs).toISOString() : '';
+  let useServerCutoff = !!cutoffIso;
   while(true){
     try{
-      const r = await dbApp.listRows(DB_ID, colId(c), [ Query.equal('kedai', KODE), Query.limit(100), Query.offset(o), Query.orderDesc('$createdAt') ]);
-      let docs = r.rows || r.documents || []; s = s.concat(docs); if(docs.length < 100) break; o += 100; if(o > 10000) break;
+      let queries = [ Query.equal('kedai', KODE), Query.limit(100), Query.offset(o), Query.orderDesc('$createdAt') ];
+      if(useServerCutoff) queries.push(Query.greaterThanEqual('$createdAt', cutoffIso));
+      const r = await dbApp.listRows(DB_ID, colId(c), queries);
+      let docs = r.rows || r.documents || [];
+      if(cutoffMs && docs.length){
+        let fresh = docs.filter(x => !x.$createdAt || new Date(x.$createdAt).getTime() >= cutoffMs);
+        s = s.concat(fresh);
+        if(fresh.length < docs.length || docs.length < 100) break;
+      }else{
+        s = s.concat(docs);
+        if(docs.length < 100) break;
+      }
+      o += 100; if(o > 10000) break;
     }catch(e){
+      if(o === 0 && useServerCutoff){ useServerCutoff = false; continue; }
       if(o === 0) throw e;
       break;
     }
@@ -201,19 +216,36 @@ function hargaDiskon(o){
   return { hAsli: hAsli, disc: discPersen, hAkhir: hAkhir, total: total };
 }
 
-async function loadAll(cb){
+let _loadedOnceKasir = false;
+async function loadAll(cb, scope){
   if(_loading){ _pendingCb = cb || _pendingCb; return; }
   _loading = true;
+  let mode = (_loadedOnceKasir && scope) ? scope : 'all';
   try{
-    let d = await getAll('dapurs'), m = await getAll('menus'), mj = await getAll('mejas'), s = await getAll('stafs'), o = await getAll('orders');
-    db.dapurs = d.map(x => ({ id: x.$id, nama: x.nama }));
-    db.menus = m.map(x => ({ id: x.$id, n: x.nama, h: toAngka(x.harga), modal: toAngka(x.modal), d: x.dapur, stok: parseStok(x.stok), diskon: Math.min(100, Math.max(0, toAngka(x.diskon))) }));
-    db.mejas = mj.map(x => ({ id: x.$id, nama: x.nama }));
-    db.stafs = s.map(x => ({ id: x.$id, n: x.nama, p: x.peran, pin: x.pin || '' }));
-    db.orders = o.map(x => {
-      let meta = typeof window.parseOrderMeta === 'function' ? window.parseOrderMeta(x.items) : {};
-      return { id: x.$id, meja: x.meja, menu: x.menu, qty: Math.max(1, toAngka(x.qty) || 1), status: x.status, created: x.$createdAt, harga: toAngka(x.harga), harga_asli: toAngka(x.harga_asli), total: toAngka(x.total), pelayan: x.pelayan || '', kasir: x.kasir || '', bayar: x.bayar || '', diskon: Math.min(100, Math.max(0, toAngka(x.diskon))), catatan: meta.c || '', varian: meta.v || '', tipe: meta.tip || 'dine', rawItems: x.items || '' };
-    });
+    if(mode === 'all'){
+      let d = await getAll('dapurs'), m = await getAll('menus'), mj = await getAll('mejas'), s = await getAll('stafs'), o = await getAll('orders');
+      db.dapurs = d.map(x => ({ id: x.$id, nama: x.nama }));
+      db.menus = m.map(x => ({ id: x.$id, n: x.nama, h: toAngka(x.harga), modal: toAngka(x.modal), d: x.dapur, stok: parseStok(x.stok), diskon: Math.min(100, Math.max(0, toAngka(x.diskon))) }));
+      db.mejas = mj.map(x => ({ id: x.$id, nama: x.nama }));
+      db.stafs = s.map(x => ({ id: x.$id, n: x.nama, p: x.peran, pin: x.pin || '' }));
+      db.orders = o.map(x => {
+        let meta = typeof window.parseOrderMeta === 'function' ? window.parseOrderMeta(x.items) : {};
+        return { id: x.$id, meja: x.meja, menu: x.menu, qty: Math.max(1, toAngka(x.qty) || 1), status: x.status, created: x.$createdAt, harga: toAngka(x.harga), harga_asli: toAngka(x.harga_asli), total: toAngka(x.total), pelayan: x.pelayan || '', kasir: x.kasir || '', bayar: x.bayar || '', diskon: Math.min(100, Math.max(0, toAngka(x.diskon))), catatan: meta.c || '', varian: meta.v || '', tipe: meta.tip || 'dine', rawItems: x.items || '' };
+      });
+    }else{
+      if(mode === 'menus' || mode === 'om'){
+        let m = await getAll('menus');
+        db.menus = m.map(x => ({ id: x.$id, n: x.nama, h: toAngka(x.harga), modal: toAngka(x.modal), d: x.dapur, stok: parseStok(x.stok), diskon: Math.min(100, Math.max(0, toAngka(x.diskon))) }));
+      }
+      if(mode === 'orders' || mode === 'om'){
+        let o = await getAll('orders');
+        db.orders = o.map(x => {
+          let meta = typeof window.parseOrderMeta === 'function' ? window.parseOrderMeta(x.items) : {};
+          return { id: x.$id, meja: x.meja, menu: x.menu, qty: Math.max(1, toAngka(x.qty) || 1), status: x.status, created: x.$createdAt, harga: toAngka(x.harga), harga_asli: toAngka(x.harga_asli), total: toAngka(x.total), pelayan: x.pelayan || '', kasir: x.kasir || '', bayar: x.bayar || '', diskon: Math.min(100, Math.max(0, toAngka(x.diskon))), catatan: meta.c || '', varian: meta.v || '', tipe: meta.tip || 'dine', rawItems: x.items || '' };
+        });
+      }
+    }
+    _loadedOnceKasir = true;
     let stafAktif = db.stafs.filter(st => st.p === 'Kasir' || st.p === 'Bos');
     if(stafKasirDipilih && !stafAktif.some(st => st.n === stafKasirDipilih)){ stafKasirDipilih = ''; localStorage.removeItem('staf_kasir_' + KODE); }
     if(!stafKasirDipilih && stafAktif.length === 1){ stafKasirDipilih = stafAktif[0].n; localStorage.setItem('staf_kasir_' + KODE, stafKasirDipilih); }
@@ -241,12 +273,21 @@ async function loadAll(cb){
 }
 
 let _pushTimerKasir = null;
+let _pushScopesKasir = { orders: false, menus: false, all: false };
 function startPush(cb){
   if(unsubscribe) unsubscribe();
   unsubscribe = client.subscribe([ `tablesdb.${DB_ID}.tables.${COL.dapurs}.rows`, `tablesdb.${DB_ID}.tables.${COL.menus}.rows`, `tablesdb.${DB_ID}.tables.${COL.mejas}.rows`, `tablesdb.${DB_ID}.tables.${COL.stafs}.rows`, `tablesdb.${DB_ID}.tables.${COL.orders}.rows` ], (res) => {
     if(res.payload && res.payload.kedai && res.payload.kedai !== KODE) return;
+    let ch = Array.isArray(res.channels) ? res.channels.join(',') : '';
+    if(ch.includes(COL.orders)) _pushScopesKasir.orders = true;
+    else if(ch.includes(COL.menus)) _pushScopesKasir.menus = true;
+    else _pushScopesKasir.all = true;
     clearTimeout(_pushTimerKasir);
-    _pushTimerKasir = setTimeout(() => { loadAll(cb); }, 450);
+    _pushTimerKasir = setTimeout(() => {
+      let sc = _pushScopesKasir.all ? 'all' : (_pushScopesKasir.orders && _pushScopesKasir.menus ? 'om' : (_pushScopesKasir.orders ? 'orders' : (_pushScopesKasir.menus ? 'menus' : 'all')));
+      _pushScopesKasir = { orders: false, menus: false, all: false };
+      loadAll(cb, sc);
+    }, 450);
   });
 }
 

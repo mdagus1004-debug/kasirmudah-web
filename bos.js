@@ -19,6 +19,10 @@ let JATAH = { maxDapur:2, maxPelayan:1, maxKasir:1, maxStafDapur:2, maxMeja:15, 
 let LISENSI = null;
 let _loading = false;
 let _pendingCb = null;
+let rekapBulananMap = {};
+try{
+  if(KODE) rekapBulananMap = JSON.parse(localStorage.getItem('km_rekap_bulanan_' + KODE) || '{}') || {};
+}catch(e){ rekapBulananMap = {}; }
 function lisensiHTML(judul, isi, btn){
   return '<div style="margin:0;background:#faf8f5;color:#111;font-family:Inter,system-ui,Arial,sans-serif;padding:16px"><div style="max-width:440px;margin:28px auto;background:#fff;border:1px solid #e8e2d9;border-radius:18px;padding:20px"><div style="font-size:11px;letter-spacing:2px;color:#c9a96a;font-weight:700">KASIR RESTORAN</div><h2 style="margin:8px 0 0">' + judul + '</h2><p style="color:#6b6b6b">' + isi + '</p>' + (btn || '') + '</div></div>';
 }
@@ -169,19 +173,36 @@ function toggleDapurStaf(){
   document.getElementById('rowPinStaf').style.display = isDapur ? 'none' : 'flex';
   if(isDapur){ document.getElementById('inStafDapur').innerHTML = db.dapurs.length ? db.dapurs.map(d => `<option>${esc(d.nama)}</option>`).join('') : '<option value="">Buat Dapur Dulu</option>'; }
 }
-async function loadAll(cb){
+let _loadedOnceBos = false;
+async function loadAll(cb, scope){
   if(_loading){ _pendingCb = cb || _pendingCb; return; }
   _loading = true;
+  let mode = (_loadedOnceBos && scope) ? scope : 'all';
   try{
-    let d = await getAll('dapurs'), m = await getAll('menus'), mj = await getAll('mejas'), s = await getAll('stafs'), o = await getAll('orders');
-    db.dapurs = d.map(x => ({ id: x.$id, nama: x.nama }));
-    db.menus = m.map(x => ({ id: x.$id, n: x.nama, h: toAngka(x.harga), modal: toAngka(x.modal), d: x.dapur, stok: parseStok(x.stok), diskon: Math.min(100, Math.max(0, toAngka(x.diskon))), foto: x.foto_url || x.foto || '' }));
-    db.mejas = mj.map(x => ({ id: x.$id, nama: x.nama }));
-    db.stafs = s.map(x => ({ id: x.$id, n: x.nama, p: x.peran, pin: x.pin || '', dapur: x.dapur || '' }));
-    db.orders = o.map(x => {
-      let meta = typeof window.parseOrderMeta === 'function' ? window.parseOrderMeta(x.items) : {};
-      return { id: x.$id, meja: x.meja, menu: x.menu, qty: Math.max(1, toAngka(x.qty) || 1), status: x.status, created: x.$createdAt, harga: toAngka(x.harga), total: toAngka(x.total), pelayan: x.pelayan || '', kasir: x.kasir || '', bayar: x.bayar || '', catatan: meta.c || '', varian: meta.v || '', tipe: meta.tip || 'dine', meta: meta };
-    });
+    if(mode === 'all'){
+      let d = await getAll('dapurs'), m = await getAll('menus'), mj = await getAll('mejas'), s = await getAll('stafs'), o = await getAll('orders');
+      db.dapurs = d.map(x => ({ id: x.$id, nama: x.nama }));
+      db.menus = m.map(x => ({ id: x.$id, n: x.nama, h: toAngka(x.harga), modal: toAngka(x.modal), d: x.dapur, stok: parseStok(x.stok), diskon: Math.min(100, Math.max(0, toAngka(x.diskon))), foto: x.foto_url || x.foto || '' }));
+      db.mejas = mj.map(x => ({ id: x.$id, nama: x.nama }));
+      db.stafs = s.map(x => ({ id: x.$id, n: x.nama, p: x.peran, pin: x.pin || '', dapur: x.dapur || '' }));
+      db.orders = o.map(x => {
+        let meta = typeof window.parseOrderMeta === 'function' ? window.parseOrderMeta(x.items) : {};
+        return { id: x.$id, meja: x.meja, menu: x.menu, qty: Math.max(1, toAngka(x.qty) || 1), status: x.status, created: x.$createdAt, harga: toAngka(x.harga), total: toAngka(x.total), pelayan: x.pelayan || '', kasir: x.kasir || '', bayar: x.bayar || '', catatan: meta.c || '', varian: meta.v || '', tipe: meta.tip || 'dine', meta: meta };
+      });
+    }else{
+      if(mode === 'menus' || mode === 'om'){
+        let m = await getAll('menus');
+        db.menus = m.map(x => ({ id: x.$id, n: x.nama, h: toAngka(x.harga), modal: toAngka(x.modal), d: x.dapur, stok: parseStok(x.stok), diskon: Math.min(100, Math.max(0, toAngka(x.diskon))), foto: x.foto_url || x.foto || '' }));
+      }
+      if(mode === 'orders' || mode === 'om'){
+        let o = await getAll('orders');
+        db.orders = o.map(x => {
+          let meta = typeof window.parseOrderMeta === 'function' ? window.parseOrderMeta(x.items) : {};
+          return { id: x.$id, meja: x.meja, menu: x.menu, qty: Math.max(1, toAngka(x.qty) || 1), status: x.status, created: x.$createdAt, harga: toAngka(x.harga), total: toAngka(x.total), pelayan: x.pelayan || '', kasir: x.kasir || '', bayar: x.bayar || '', catatan: meta.c || '', varian: meta.v || '', tipe: meta.tip || 'dine', meta: meta };
+        });
+      }
+    }
+    _loadedOnceBos = true;
     document.getElementById('statusKonek').innerHTML = 'Status: <span class="dot on"></span> ' + TT('tersambung','Tersambung') + ' • ' + esc(KODE) + ' • Order: ' + db.orders.length + (navigator.onLine ? '' : ' • ' + TT('offline','OFFLINE'));
     document.getElementById('lastUpdate').innerText = 'Update: ' + new Date().toLocaleTimeString('id-ID', { timeZone: 'Asia/Jakarta' });
     if(window.simpanCacheMenu) window.simpanCacheMenu(db.menus, db.mejas);
@@ -200,12 +221,21 @@ async function loadAll(cb){
   }
 }
 let _pushTimerBos = null;
+let _pushScopesBos = { orders: false, menus: false, all: false };
 function startPush(cb){
   if(unsubscribe) unsubscribe();
   unsubscribe = client.subscribe([ `tablesdb.${DB_ID}.tables.${COL.dapurs}.rows`, `tablesdb.${DB_ID}.tables.${COL.menus}.rows`, `tablesdb.${DB_ID}.tables.${COL.mejas}.rows`, `tablesdb.${DB_ID}.tables.${COL.stafs}.rows`, `tablesdb.${DB_ID}.tables.${COL.orders}.rows` ], (res) => {
     if(res.payload && res.payload.kedai && res.payload.kedai !== KODE) return;
+    let ch = Array.isArray(res.channels) ? res.channels.join(',') : '';
+    if(ch.includes(COL.orders)) _pushScopesBos.orders = true;
+    else if(ch.includes(COL.menus)) _pushScopesBos.menus = true;
+    else _pushScopesBos.all = true;
     clearTimeout(_pushTimerBos);
-    _pushTimerBos = setTimeout(() => { loadAll(cb); }, 450);
+    _pushTimerBos = setTimeout(() => {
+      let sc = _pushScopesBos.all ? 'all' : (_pushScopesBos.orders && _pushScopesBos.menus ? 'om' : (_pushScopesBos.orders ? 'orders' : (_pushScopesBos.menus ? 'menus' : 'all')));
+      _pushScopesBos = { orders: false, menus: false, all: false };
+      loadAll(cb, sc);
+    }, 450);
   });
 }
 function ambilPin(){
@@ -483,11 +513,93 @@ async function salinLaporan(){
     if(ok){ if(info) info.innerText = 'Tersalin!'; }else{ alert('Gagal menyalin otomatis. Gunakan tombol Print atau WhatsApp.'); }
   }catch(e){ alert('Gagal menyalin: ' + e.message); }
 }
+async function syncRekapBulanan(){
+  try{
+    if(typeof window.bacaSettingServer !== 'function') return;
+    let d = await window.bacaSettingServer('rekap_bulanan', KODE);
+    if(d && typeof d === 'object'){
+      rekapBulananMap = d;
+      try{ localStorage.setItem('km_rekap_bulanan_' + KODE, JSON.stringify(rekapBulananMap)); }catch(_){}
+    }
+  }catch(e){}
+}
+function renderRekapArsip(){
+  let b45 = new Date(); b45.setDate(b45.getDate() - 45);
+  let siap45 = db.orders.filter(o => (o.status === 'selesai' || o.status === 'batal') && new Date(o.created) < b45);
+  let infoEl = document.getElementById('arsipInfo');
+  if(infoEl){
+    infoEl.textContent = siap45.length
+      ? (siap45.length + ' ' + TT('siap_arsip_45','order >45 hari siap direkap & diarsip'))
+      : '';
+  }
+  let listEl = document.getElementById('rekapBulananList');
+  if(listEl){
+    let entries = Object.entries(rekapBulananMap || {}).sort((a, b) => b[0].localeCompare(a[0]));
+    listEl.innerHTML = entries.length
+      ? entries.map(([ym, r]) => {
+          let unt = (Number(r.omset) || 0) - (Number(r.modal) || 0);
+          return `<div class="item"><div><b>${esc(ym)}</b><br><small class="muted num">${Number(r.order) || 0} order • ${TT('untung_kotor','Untung')}: ${FM(unt)}</small></div><b class="num">${FM(r.omset || 0)}</b></div>`;
+        }).join('')
+      : '<p class="muted">' + TT('belum_ada_arsip','Belum ada rekap arsip bulanan.') + '</p>';
+  }
+}
 async function arsipLama(){
   let b = new Date(); b.setDate(b.getDate() - 30); let lama = db.orders.filter(o => o.status === 'batal' && new Date(o.created) < b);
-  if(!lama.length) return alert('Tidak ada order BATAL >30 hari. Order SELESAI tidak bisa dihapus, itu arsip omset.');
-  if(!confirm('Hapus ' + lama.length + ' order BATAL?')) return;
+  if(!lama.length) return alert('Tidak ada order BATAL >30 hari. Untuk order SELESAI >45 hari, gunakan tombol Rekap & Arsip >45 Hari.');
+  if(!confirm('Hapus ' + lama.length + ' order BATAL >30 hari?')) return;
   for(let o of lama) await delDoc('orders', o.id); await tulisLog('ARSIP_BATAL', 'Hapus ' + lama.length + ' order batal >30 hari', '', ''); await loadAll(() => { renderRakit(); hitungOmset(); });
+}
+async function arsipRekap45Hari(){
+  if(!navigator.onLine) return alert('Harus online untuk menyimpan rekap & mengarsip order.');
+  let b = new Date(); b.setDate(b.getDate() - 45);
+  let target = db.orders.filter(o => (o.status === 'selesai' || o.status === 'batal') && new Date(o.created) < b);
+  if(!target.length) return alert('Belum ada order SELESAI/BATAL yang lebih dari 45 hari.');
+  let harga = {}, modal = {}; db.menus.forEach(m => { harga[m.n] = m.h || 0; modal[m.n] = m.modal || 0; });
+  let selesaiList = target.filter(o => o.status === 'selesai');
+  let batalCount = target.length - selesaiList.length;
+  let totalOmsetArsip = 0;
+  let nextMap = JSON.parse(JSON.stringify(rekapBulananMap || {}));
+  selesaiList.forEach(o => {
+    let ym = tanggalJakarta(o.created).slice(0, 7);
+    let total = o.total > 0 ? o.total : (harga[o.menu] || 0) * (o.qty || 1);
+    let mdl = (modal[o.menu] || 0) * (o.qty || 1);
+    totalOmsetArsip += total;
+    if(!nextMap[ym]) nextMap[ym] = { omset: 0, modal: 0, order: 0, porsi: 0, tunai: 0, qris: 0, transfer: 0 };
+    nextMap[ym].omset = Math.round((Number(nextMap[ym].omset || 0) + total) * 100) / 100;
+    nextMap[ym].modal = Math.round((Number(nextMap[ym].modal || 0) + mdl) * 100) / 100;
+    nextMap[ym].order = (Number(nextMap[ym].order) || 0) + 1;
+    nextMap[ym].porsi = (Number(nextMap[ym].porsi) || 0) + (o.qty || 1);
+    let byr = o.bayar || 'Tunai';
+    if(byr === 'QRIS') nextMap[ym].qris = Math.round((Number(nextMap[ym].qris || 0) + total) * 100) / 100;
+    else if(byr === 'Transfer') nextMap[ym].transfer = Math.round((Number(nextMap[ym].transfer || 0) + total) * 100) / 100;
+    else nextMap[ym].tunai = Math.round((Number(nextMap[ym].tunai || 0) + total) * 100) / 100;
+    nextMap[ym].updatedAt = new Date().toISOString();
+  });
+  let pesan = 'Rekap & arsip ' + target.length + ' order >45 hari?\n'
+    + '- Order selesai: ' + selesaiList.length + ' (' + FM(totalOmsetArsip) + ')\n'
+    + '- Order batal: ' + batalCount + '\n'
+    + 'Ringkasan omset bulanan akan disimpan permanen sebelum rincian order dihapus.';
+  if(!confirm(pesan)) return;
+  let btn = document.getElementById('btnArsip45');
+  if(btn){ btn.disabled = true; btn.textContent = TT('memproses','Memproses...'); }
+  try{
+    if(selesaiList.length && typeof window.simpanSettingServer === 'function'){
+      let ok = await window.simpanSettingServer('rekap_bulanan', nextMap, KODE);
+      if(!ok) throw new Error('Gagal menyimpan rekap bulanan ke server');
+    }
+    rekapBulananMap = nextMap;
+    try{ localStorage.setItem('km_rekap_bulanan_' + KODE, JSON.stringify(rekapBulananMap)); }catch(_){}
+    for(let o of target){
+      await dbApp.deleteRow(DB_ID, colId('orders'), o.id);
+    }
+    await tulisLog('ARSIP_REKAP_45', 'Arsip ' + target.length + ' order >45 hari (Omset direkap: ' + FM(totalOmsetArsip) + ')', '', '');
+    await loadAll(() => { renderRakit(); hitungOmset(); });
+    alert('Berhasil! ' + target.length + ' order >45 hari sudah direkap & diarsipkan.');
+  }catch(e){
+    alert(TT('gagal','Gagal') + ': ' + e.message);
+  }finally{
+    if(btn){ btn.disabled = false; btn.textContent = TT('rekap_arsip_45','Rekap & Arsip >45 Hari'); }
+  }
 }
 async function loadTemplate(t){
   if(!confirm('Timpa semua data?')) return;
@@ -687,6 +799,12 @@ function hitungOmset(){
       untungPerMenu[o.menu].qty += (o.qty || 1); untungPerMenu[o.menu].omset += total; untungPerMenu[o.menu].modal += mdl; untungPerMenu[o.menu].untung += (total - mdl);
     }else if(tgl === kemarin){ omsetKem += total; orderKem++; }
   });
+  if(rekapBulananMap && typeof rekapBulananMap === 'object'){
+    if(rekapBulananMap[bulanIni]) omsetBulan += Number(rekapBulananMap[bulanIni].omset) || 0;
+    if(rekapBulananMap[bulanLalu]) omsetBulanLalu += Number(rekapBulananMap[bulanLalu].omset) || 0;
+    Object.values(rekapBulananMap).forEach(r => { omsetTotal += Number(r && r.omset) || 0; });
+  }
+  renderRekapArsip();
   let untungHari = omsetHari - modalHari; let rincian = { gaji: 0, listrik: 0, sewa: 0, lain: 0 };
   if(isRentang){
     let curStr = tanggalDari; let guard = 0;
@@ -804,6 +922,7 @@ else {
     }
     tampilPajakBos();
     tampilHematBos();
+    await syncRekapBulanan();
     await syncKeuanganHariIni(tanggalJakartaHariIni(0));
     if(typeof window.syncJatahKatalog === 'function') window.syncJatahKatalog();
     if(typeof window.loadPengaturan === 'function') window.loadPengaturan();

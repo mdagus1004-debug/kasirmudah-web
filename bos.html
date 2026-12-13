@@ -169,8 +169,15 @@
           <p class="muted" id="salinInfo" style="margin:6px 0 0"></p>
           <div class="no-print" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line-soft)">
             <h2 id="txtArsip" data-i18n="arsip" style="margin-bottom:8px">Arsip</h2>
-            <button class="btn-danger" style="width:100%" onclick="arsipLama()" id="btnArsip" data-i18n="hapus_30_hari">Hapus &gt;30 Hari</button>
+            <div class="row" style="gap:8px">
+              <button class="btn-primary" onclick="arsipRekap45Hari()" id="btnArsip45" data-i18n="rekap_arsip_45">Rekap &amp; Arsip &gt;45 Hari</button>
+              <button class="btn-danger" onclick="arsipLama()" id="btnArsip" data-i18n="hapus_30_hari">Hapus Batal &gt;30 Hari</button>
+            </div>
             <p class="muted" id="arsipInfo" style="margin:6px 0 0"></p>
+            <div style="margin-top:10px">
+              <small class="muted" style="font-weight:700;display:block;margin-bottom:4px" data-i18n="rekap_bulanan_arsip">Rekap Omset Bulanan (Arsip)</small>
+              <div id="rekapBulananList" style="max-height:160px;overflow:auto"></div>
+            </div>
           </div>
         </div>
 

@@ -140,11 +140,26 @@ function toAngka(v){
 
 async function getAll(c){
   let s = [], o = 0;
+  let cutoffMs = c === 'orders' ? (Date.now() - 2 * 86400000) : 0;
+  let cutoffIso = cutoffMs ? new Date(cutoffMs).toISOString() : '';
+  let useServerCutoff = !!cutoffIso;
   while(true){
     try{
-      const r = await dbApp.listRows(DB_ID, colId(c), [ Query.equal('kedai', KODE), Query.limit(100), Query.offset(o), Query.orderDesc('$createdAt') ]);
-      let docs = r.rows || r.documents || []; s = s.concat(docs); if(docs.length < 100) break; o += 100; if(o > 10000) break;
+      let queries = [ Query.equal('kedai', KODE), Query.limit(100), Query.offset(o), Query.orderDesc('$createdAt') ];
+      if(useServerCutoff) queries.push(Query.greaterThanEqual('$createdAt', cutoffIso));
+      const r = await dbApp.listRows(DB_ID, colId(c), queries);
+      let docs = r.rows || r.documents || [];
+      if(cutoffMs && docs.length){
+        let fresh = docs.filter(x => !x.$createdAt || new Date(x.$createdAt).getTime() >= cutoffMs);
+        s = s.concat(fresh);
+        if(fresh.length < docs.length || docs.length < 100) break;
+      }else{
+        s = s.concat(docs);
+        if(docs.length < 100) break;
+      }
+      o += 100; if(o > 10000) break;
     }catch(e){
+      if(o === 0 && useServerCutoff){ useServerCutoff = false; continue; }
       if(o === 0) throw e;
       break;
     }
@@ -173,19 +188,34 @@ async function tulisLogDapur(aksi, detail, dari, ke){
   try{ await dbApp.createRow(DB_ID, colId('logs'), ID.unique(), { kedai: KODE, aksi: aksi, detail: detail, oleh: 'DAPUR', dari: String(dari || ''), ke: String(ke || '') }); }catch(e){}
 }
 
-async function loadAll(cb){
+async function loadAll(cb, scope){
   if(_loading){ _pendingCb = cb || _pendingCb; return; }
   _loading = true;
+  let mode = (_loadedOnce && scope) ? scope : 'all';
   try{
-    let d = await getAll('dapurs'), m = await getAll('menus'), mj = await getAll('mejas'), s = await getAll('stafs'), o = await getAll('orders');
-    db.dapurs = d.map(x => ({ id: x.$id, nama: x.nama }));
-    db.menus = m.map(x => ({ id: x.$id, n: x.nama, h: toAngka(x.harga), modal: toAngka(x.modal), d: x.dapur }));
-    db.mejas = mj.map(x => ({ id: x.$id, nama: x.nama }));
-    db.stafs = s.map(x => ({ id: x.$id, n: x.nama, p: x.peran, pin: x.pin || '', dapur: x.dapur || '' }));
-    db.orders = o.map(x => {
-      let meta = typeof window.parseOrderMeta === 'function' ? window.parseOrderMeta(x.items) : {};
-      return { id: x.$id, meja: x.meja, menu: x.menu, qty: Math.max(1, toAngka(x.qty) || 1), status: x.status, created: x.$createdAt, harga: toAngka(x.harga), total: toAngka(x.total), pelayan: x.pelayan || '', kasir: x.kasir || '', bayar: x.bayar || '', catatan: meta.c || '', varian: meta.v || '', tipe: meta.tip || 'dine' };
-    });
+    if(mode === 'all'){
+      let d = await getAll('dapurs'), m = await getAll('menus'), mj = await getAll('mejas'), s = await getAll('stafs'), o = await getAll('orders');
+      db.dapurs = d.map(x => ({ id: x.$id, nama: x.nama }));
+      db.menus = m.map(x => ({ id: x.$id, n: x.nama, h: toAngka(x.harga), modal: toAngka(x.modal), d: x.dapur }));
+      db.mejas = mj.map(x => ({ id: x.$id, nama: x.nama }));
+      db.stafs = s.map(x => ({ id: x.$id, n: x.nama, p: x.peran, pin: x.pin || '', dapur: x.dapur || '' }));
+      db.orders = o.map(x => {
+        let meta = typeof window.parseOrderMeta === 'function' ? window.parseOrderMeta(x.items) : {};
+        return { id: x.$id, meja: x.meja, menu: x.menu, qty: Math.max(1, toAngka(x.qty) || 1), status: x.status, created: x.$createdAt, harga: toAngka(x.harga), total: toAngka(x.total), pelayan: x.pelayan || '', kasir: x.kasir || '', bayar: x.bayar || '', catatan: meta.c || '', varian: meta.v || '', tipe: meta.tip || 'dine' };
+      });
+    }else{
+      if(mode === 'menus' || mode === 'om'){
+        let m = await getAll('menus');
+        db.menus = m.map(x => ({ id: x.$id, n: x.nama, h: toAngka(x.harga), modal: toAngka(x.modal), d: x.dapur }));
+      }
+      if(mode === 'orders' || mode === 'om'){
+        let o = await getAll('orders');
+        db.orders = o.map(x => {
+          let meta = typeof window.parseOrderMeta === 'function' ? window.parseOrderMeta(x.items) : {};
+          return { id: x.$id, meja: x.meja, menu: x.menu, qty: Math.max(1, toAngka(x.qty) || 1), status: x.status, created: x.$createdAt, harga: toAngka(x.harga), total: toAngka(x.total), pelayan: x.pelayan || '', kasir: x.kasir || '', bayar: x.bayar || '', catatan: meta.c || '', varian: meta.v || '', tipe: meta.tip || 'dine' };
+        });
+      }
+    }
     let baruCount = db.orders.filter(x => x.status === 'baru').length;
     if(_loadedOnce && _prevBaruCount >= 0 && baruCount > _prevBaruCount && typeof window.playNotifBeep === 'function'){
       window.playNotifBeep(660);
@@ -216,12 +246,21 @@ async function loadAll(cb){
 }
 
 let _pushTimerDapur = null;
+let _pushScopesDapur = { orders: false, menus: false, all: false };
 function startPush(cb){
   if(unsubscribe) unsubscribe();
   unsubscribe = client.subscribe([ `tablesdb.${DB_ID}.tables.${COL.dapurs}.rows`, `tablesdb.${DB_ID}.tables.${COL.menus}.rows`, `tablesdb.${DB_ID}.tables.${COL.mejas}.rows`, `tablesdb.${DB_ID}.tables.${COL.stafs}.rows`, `tablesdb.${DB_ID}.tables.${COL.orders}.rows` ], (res) => {
     if(res.payload && res.payload.kedai && res.payload.kedai !== KODE) return;
+    let ch = Array.isArray(res.channels) ? res.channels.join(',') : '';
+    if(ch.includes(COL.orders)) _pushScopesDapur.orders = true;
+    else if(ch.includes(COL.menus)) _pushScopesDapur.menus = true;
+    else _pushScopesDapur.all = true;
     clearTimeout(_pushTimerDapur);
-    _pushTimerDapur = setTimeout(() => { loadAll(cb); }, 450);
+    _pushTimerDapur = setTimeout(() => {
+      let sc = _pushScopesDapur.all ? 'all' : (_pushScopesDapur.orders && _pushScopesDapur.menus ? 'om' : (_pushScopesDapur.orders ? 'orders' : (_pushScopesDapur.menus ? 'menus' : 'all')));
+      _pushScopesDapur = { orders: false, menus: false, all: false };
+      loadAll(cb, sc);
+    }, 450);
   });
 }
 
