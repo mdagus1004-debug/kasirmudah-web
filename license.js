@@ -1,4 +1,4 @@
-// license.js - FINAL - Query JSON Appwrite + PIN BOS + Anti-Duplikat Warung
+// license.js - FINAL - Query JSON Appwrite + PIN BOS + Anti-Duplikat Warung + Katalog
 (function(){
   var base = (window.WARUNG_CONFIG || {});
   var PROJECT_LISENSI = base.APPWRITE_PROJECT || '6b0eb6a000270b14b368';
@@ -42,6 +42,13 @@
       if(lis.sampai_tanggal < today) return false;
     }
     return true;
+  };
+
+  window.isKatalogAktif = function(lis){
+    if(!lis) return false;
+    if(lis.kode_warung === window.LICENSE_CONFIG.KODE_BOS) return true;
+    var v = lis.katalog ?? lis.fitur_katalog ?? lis.addon_katalog ?? lis.katalog_aktif;
+    return (v === 1 || v === '1' || v === true || v === 'aktif');
   };
 
   window.getKodeWarung = function(){
@@ -111,7 +118,7 @@
   window.cekLisensi = async function(kode){
     kode = (kode || window.getKodeWarung() || '').trim().toUpperCase();
     if(!kode) return null;
-    if(kode === window.LICENSE_CONFIG.KODE_BOS) return { kode_warung: kode, aktif: true, nama_warung: 'BOS MASTER' };
+    if(kode === window.LICENSE_CONFIG.KODE_BOS) return { kode_warung: kode, aktif: true, nama_warung: 'BOS MASTER', katalog: 1 };
     if(!kode.startsWith('KM-')) return null;
     try{
       return await ambilSatuLisensi(kode, false);
@@ -196,6 +203,7 @@
           maxmeja: 10,
           maxstafdapur: 2,
           maxmenu: 50,
+          katalog: 0,
           aktif: true,
           sampai_tanggal: window.hitungSampaiTanggal(14)
         }
@@ -243,4 +251,4 @@
     }
     return lis;
   };
-})();
+})(); 
