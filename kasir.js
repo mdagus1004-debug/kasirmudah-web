@@ -240,10 +240,13 @@ async function loadAll(cb){
   }
 }
 
+let _pushTimerKasir = null;
 function startPush(cb){
   if(unsubscribe) unsubscribe();
-  unsubscribe = client.subscribe([ `tablesdb.${DB_ID}.tables.${COL.dapurs}.rows`, `tablesdb.${DB_ID}.tables.${COL.menus}.rows`, `tablesdb.${DB_ID}.tables.${COL.mejas}.rows`, `tablesdb.${DB_ID}.tables.${COL.stafs}.rows`, `tablesdb.${DB_ID}.tables.${COL.orders}.rows` ], async (res) => {
-    if(res.payload && res.payload.kedai && res.payload.kedai !== KODE) return; await loadAll(cb);
+  unsubscribe = client.subscribe([ `tablesdb.${DB_ID}.tables.${COL.dapurs}.rows`, `tablesdb.${DB_ID}.tables.${COL.menus}.rows`, `tablesdb.${DB_ID}.tables.${COL.mejas}.rows`, `tablesdb.${DB_ID}.tables.${COL.stafs}.rows`, `tablesdb.${DB_ID}.tables.${COL.orders}.rows` ], (res) => {
+    if(res.payload && res.payload.kedai && res.payload.kedai !== KODE) return;
+    clearTimeout(_pushTimerKasir);
+    _pushTimerKasir = setTimeout(() => { loadAll(cb); }, 450);
   });
 }
 
@@ -378,9 +381,10 @@ async function selesaiMeja(meja, idx){
     }
     for(let mid of Object.keys(stokKurang)){
       let m = db.menus.find(x => x.id === mid);
-      if(m){ let stokBaru = Math.max(0, (m.stok || 0) - stokKurang[mid]); m.stok = stokBaru; await updDocAman('menus', m.id, { stok: stokBaru }); }
+      if(m){ let stokBaru = Math.max(0, (m.stok || 0) - stokKurang[mid]); if(stokBaru !== m.stok){ m.stok = stokBaru; await updDocAman('menus', m.id, { stok: stokBaru }); } }
     }
-    if(!isOffline) await tulisLogKasir('LUNAS_MEJA', meja + ' total ' + FM(h.totalAkhir) + (h.pajakNilai > 0 ? ' (' + h.pajakLabel + ' ' + FM(h.pajakNilai) + ')' : '') + ' bayar ' + bayarDipilih);
+    let hemat = typeof window.isHematWritesAktif === 'function' ? window.isHematWritesAktif(KODE) : true;
+    if(!isOffline && !hemat) await tulisLogKasir('LUNAS_MEJA', meja + ' total ' + FM(h.totalAkhir) + (h.pajakNilai > 0 ? ' (' + h.pajakLabel + ' ' + FM(h.pajakNilai) + ')' : '') + ' bayar ' + bayarDipilih);
     strukTerakhir = buatStruk(meja, list, h, s.bayar, kem);
     delete kasirState[meja];
     if(isOffline){ db.orders = db.orders.map(x => list.some(l => l.id === x.id) ? { ...x, status: 'selesai', total: h.totalAkhir / list.length, bayar: bayarDipilih, kasir: stafKasirDipilih } : x); renderKasir(); }
@@ -538,7 +542,7 @@ async function prosesSplitBill(){
     }
     for(let mid of Object.keys(stokKurang)){
       let m = db.menus.find(x => x.id === mid);
-      if(m){ let stokBaru = Math.max(0, (m.stok || 0) - stokKurang[mid]); m.stok = stokBaru; await updDocAman('menus', m.id, { stok: stokBaru }); }
+      if(m){ let stokBaru = Math.max(0, (m.stok || 0) - stokKurang[mid]); if(stokBaru !== m.stok){ m.stok = stokBaru; await updDocAman('menus', m.id, { stok: stokBaru }); } }
     }
     if(!isOffline) await tulisLogKasir('SPLIT_BILL', _splitMeja + ' split total ' + FM(h.totalAkhir) + ' bayar ' + bayarDipilih);
     strukTerakhir = buatStruk(_splitMeja, virtualList, h, bayarVal, kem, 'SPLIT');
@@ -668,6 +672,9 @@ else {
     }
     if(typeof window.syncPajakDariServer === 'function'){
       await window.syncPajakDariServer(KODE);
+    }
+    if(typeof window.syncHematWritesDariServer === 'function'){
+      await window.syncHematWritesDariServer(KODE);
     }
     if(typeof window.bacaSettingServer === 'function'){
       let shToday = await window.bacaSettingServer('shift_' + tanggalHariIniJkt(), KODE);

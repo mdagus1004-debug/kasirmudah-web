@@ -215,10 +215,13 @@ async function loadAll(cb){
   }
 }
 
+let _pushTimerDapur = null;
 function startPush(cb){
   if(unsubscribe) unsubscribe();
-  unsubscribe = client.subscribe([ `tablesdb.${DB_ID}.tables.${COL.dapurs}.rows`, `tablesdb.${DB_ID}.tables.${COL.menus}.rows`, `tablesdb.${DB_ID}.tables.${COL.mejas}.rows`, `tablesdb.${DB_ID}.tables.${COL.stafs}.rows`, `tablesdb.${DB_ID}.tables.${COL.orders}.rows` ], async (res) => {
-    if(res.payload && res.payload.kedai && res.payload.kedai !== KODE) return; await loadAll(cb);
+  unsubscribe = client.subscribe([ `tablesdb.${DB_ID}.tables.${COL.dapurs}.rows`, `tablesdb.${DB_ID}.tables.${COL.menus}.rows`, `tablesdb.${DB_ID}.tables.${COL.mejas}.rows`, `tablesdb.${DB_ID}.tables.${COL.stafs}.rows`, `tablesdb.${DB_ID}.tables.${COL.orders}.rows` ], (res) => {
+    if(res.payload && res.payload.kedai && res.payload.kedai !== KODE) return;
+    clearTimeout(_pushTimerDapur);
+    _pushTimerDapur = setTimeout(() => { loadAll(cb); }, 450);
   });
 }
 
@@ -269,10 +272,11 @@ function filterDapur(id){
   let menuDapur = db.menus.filter(m => m.d === dapurObj.nama).map(m => m.n);
   // Dapur hanya tampilkan order 'baru' dan 'masak' (siap, antar, selesai, batal tidak muncul di dapur)
   let orders = db.orders.filter(o => menuDapur.includes(o.menu) && (o.status === 'baru' || o.status === 'masak')).sort((a, b) => new Date(a.created) - new Date(b.created));
+  let hematMode = typeof window.isHematWritesAktif === 'function' ? window.isHematWritesAktif(KODE) : true;
   document.getElementById('orderDapur').innerHTML = `<div class="kds-summary"><span>${TT('dapur','Dapur')}: <b>${esc(dapurObj.nama)}</b></span><b class="num">${orders.length} order</b></div>` + (orders.length ? `<div class="kds-grid">` + orders.map(o => {
     let elp = formatKdsElapsed(o.created);
     let isMasak = o.status === 'masak';
-    return `<div class="kds-ticket ${isMasak ? 'is-masak' : ''}"><div><div class="kds-ticket-head"><div><div class="kds-table">${esc(o.meja)}${o.tipe === 'takeaway' ? ` <span class="tag takeaway">🥡 ${TT('takeaway','Bungkus')}</span>` : ''}</div><small class="muted">${TT('pelayan','Pelayan')}: ${esc(o.pelayan || '-')} · <span class="tag ${isMasak ? 'masak' : ''}">${esc(o.status)}</span></small></div><span class="kds-timer ${elp.urgent ? 'urgent' : ''}">⏱ ${elp.text}</span></div><div style="margin-top:10px"><div class="kds-dish">${esc(o.menu)}<span class="kds-qty">x${o.qty}</span></div>${o.varian ? `<div style="margin-top:6px"><span class="tag varian">${esc(o.varian)}</span></div>` : ''}${o.catatan ? `<div class="note-badge" style="margin-top:8px;display:block;font-size:13px">📝 ${esc(o.catatan)}</div>` : ''}</div></div><div class="kds-actions">${o.status === 'baru' ? `<button class="btn-ghost" onclick="mulaiMasakDapur('${o.id}')">${TT('masak','Masak')}</button>` : ''}<button class="btn-primary" onclick="selesaiDapur('${o.id}')">${TT('masak_selesai','Masak Selesai')}</button><button class="btn-danger" style="flex:0 0 auto" onclick="batalDapur('${o.id}')">${TT('batal','Batal')}</button></div></div>`;
+    return `<div class="kds-ticket ${isMasak ? 'is-masak' : ''}"><div><div class="kds-ticket-head"><div><div class="kds-table">${esc(o.meja)}${o.tipe === 'takeaway' ? ` <span class="tag takeaway">🥡 ${TT('takeaway','Bungkus')}</span>` : ''}</div><small class="muted">${TT('pelayan','Pelayan')}: ${esc(o.pelayan || '-')} · <span class="tag ${isMasak ? 'masak' : ''}">${esc(o.status)}</span></small></div><span class="kds-timer ${elp.urgent ? 'urgent' : ''}">⏱ ${elp.text}</span></div><div style="margin-top:10px"><div class="kds-dish">${esc(o.menu)}<span class="kds-qty">x${o.qty}</span></div>${o.varian ? `<div style="margin-top:6px"><span class="tag varian">${esc(o.varian)}</span></div>` : ''}${o.catatan ? `<div class="note-badge" style="margin-top:8px;display:block;font-size:13px">📝 ${esc(o.catatan)}</div>` : ''}</div></div><div class="kds-actions">${(!hematMode && o.status === 'baru') ? `<button class="btn-ghost" onclick="mulaiMasakDapur('${o.id}')">${TT('masak','Masak')}</button>` : ''}<button class="btn-primary" onclick="selesaiDapur('${o.id}')">${TT('masak_selesai','Masak Selesai')}</button><button class="btn-danger" style="flex:0 0 auto" onclick="batalDapur('${o.id}')">${TT('batal','Batal')}</button></div></div>`;
   }).join('') + `</div>` : '<p class="muted">' + TT('belum_ada_order_dapur','Belum ada order buat dapur ini.') + '</p>');
 }
 
@@ -301,6 +305,9 @@ else {
     if(typeof window.syncMataUangDariServer === 'function'){
       await window.syncMataUangDariServer();
       if(typeof window.tampilDapur === 'function') window.tampilDapur();
+    }
+    if(typeof window.syncHematWritesDariServer === 'function'){
+      await window.syncHematWritesDariServer(KODE);
     }
     await loadAll(() => {
       if(localStorage.getItem('km_sesi_dapur_' + KODE) === '1'){

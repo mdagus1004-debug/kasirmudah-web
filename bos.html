@@ -319,6 +319,14 @@
           </div>
 
           <div class="card" style="margin-bottom:0">
+            <h2>⚡ <span data-i18n="hemat_judul">Mode Hemat Database (Writes)</span></h2>
+            <p class="muted" style="margin:0 0 8px" data-i18n="hemat_desc">Pangkas writes Appwrite dengan melewati status perantara (Masak / Antar) &amp; log rutin (Lunas / Terima QR).</p>
+            <label style="display:flex;align-items:center;gap:8px;margin-top:6px;cursor:pointer"><input id="hematWritesAktif" type="checkbox" checked> <span data-i18n="hemat_aktif_lbl">Aktifkan Mode Hemat Writes (Disarankan)</span></label>
+            <button class="btn-primary" onclick="simpanHematBos()" style="width:100%;margin-top:10px" data-i18n="hemat_simpan">Simpan Pengaturan Hemat</button>
+            <p class="muted" id="hematWritesInfo" style="margin:6px 0 0">-</p>
+          </div>
+
+          <div class="card" style="margin-bottom:0">
             <h2 id="txtGantiPin" data-i18n="ganti_pin_bos">Ganti PIN BOS</h2>
             <div class="row"><input id="pinBaru" data-i18n-ph="pin_baru" placeholder="PIN Baru 4 angka" maxlength="4" inputmode="numeric"><button class="btn-primary" onclick="gantiPin()" id="btnGantiPin" data-i18n="ganti_pin">Ganti PIN</button></div>
             <p class="muted" id="pinInfo" style="margin:6px 0 0"></p>

@@ -302,10 +302,13 @@ async function loadAll(cb){
   }
 }
 
+let _pushTimerPelayan = null;
 function startPush(cb){
   if(unsubscribe) unsubscribe();
-  unsubscribe = client.subscribe([ `tablesdb.${DB_ID}.tables.${COL.dapurs}.rows`, `tablesdb.${DB_ID}.tables.${COL.menus}.rows`, `tablesdb.${DB_ID}.tables.${COL.mejas}.rows`, `tablesdb.${DB_ID}.tables.${COL.stafs}.rows`, `tablesdb.${DB_ID}.tables.${COL.orders}.rows` ], async (res) => {
-    if(res.payload && res.payload.kedai && res.payload.kedai !== KODE) return; await loadAll(cb);
+  unsubscribe = client.subscribe([ `tablesdb.${DB_ID}.tables.${COL.dapurs}.rows`, `tablesdb.${DB_ID}.tables.${COL.menus}.rows`, `tablesdb.${DB_ID}.tables.${COL.mejas}.rows`, `tablesdb.${DB_ID}.tables.${COL.stafs}.rows`, `tablesdb.${DB_ID}.tables.${COL.orders}.rows` ], (res) => {
+    if(res.payload && res.payload.kedai && res.payload.kedai !== KODE) return;
+    clearTimeout(_pushTimerPelayan);
+    _pushTimerPelayan = setTimeout(() => { loadAll(cb); }, 450);
   });
 }
 
@@ -415,7 +418,8 @@ async function terimaQrOrder(id){
   if(!o || o.status !== 'tunggu') return;
   if(!stafPelayanDipilih){ setMsgPelayan(TT('pilih_nama_dulu','Pilih nama pelayan dulu!'), true); return; }
   await updDocAman('orders', id, { status: 'baru', pelayan: stafPelayanDipilih });
-  if(navigator.onLine) await tulisLogPelayan('APPROVE_QR', o.meja + ' - ' + o.menu + ' x' + o.qty + (o.catatan ? ' (' + o.catatan + ')' : ''));
+  let hemat = typeof window.isHematWritesAktif === 'function' ? window.isHematWritesAktif(KODE) : true;
+  if(navigator.onLine && !hemat) await tulisLogPelayan('APPROVE_QR', o.meja + ' - ' + o.menu + ' x' + o.qty + (o.catatan ? ' (' + o.catatan + ')' : ''));
   setMsgPelayan('Order QR ' + o.meja + ' diterima → dikirim ke Dapur!', false);
   await loadAll(renderPelayan);
 }
@@ -434,7 +438,8 @@ async function terimaQrMeja(meja){
   for(let o of list){
     await updDocAman('orders', o.id, { status: 'baru', pelayan: stafPelayanDipilih });
   }
-  if(navigator.onLine) await tulisLogPelayan('APPROVE_QR', meja + ' (' + list.length + ' item QR diterima)');
+  let hemat = typeof window.isHematWritesAktif === 'function' ? window.isHematWritesAktif(KODE) : true;
+  if(navigator.onLine && !hemat) await tulisLogPelayan('APPROVE_QR', meja + ' (' + list.length + ' item QR diterima)');
   setMsgPelayan('Semua order QR ' + meja + ' dikirim ke Dapur!', false);
   await loadAll(renderPelayan);
 }
@@ -509,10 +514,11 @@ function renderPelayan(){
 
   let orderEl = document.getElementById('listOrderPelayan');
   if(orderEl){
+    let hemat = typeof window.isHematWritesAktif === 'function' ? window.isHematWritesAktif(KODE) : true;
     let aktif = db.orders.filter(o => o.status !== 'selesai' && o.status !== 'batal' && o.status !== 'tunggu');
     orderEl.innerHTML = aktif.length ? aktif.map(o => {
       let st = (o.status || 'baru').toLowerCase();
-      return `<div class="item"><div><b>${esc(o.meja)} - ${esc(o.menu)} <span class="num">x${o.qty}</span></b>${o.varian ? ` <span class="tag varian">${esc(o.varian)}</span>` : ''}${o.tipe === 'takeaway' ? ` <span class="tag takeaway">🥡 ${TT('takeaway','Bungkus')}</span>` : ''}${o.catatan ? `<br><span class="note-badge">📝 ${esc(o.catatan)}</span>` : ''}<br><small>${TT('pelayan','Pelayan')}: ${esc(o.pelayan || '-')} • <span class="tag ${esc(st)}">${esc(st)}</span></small></div><div class="aksi">${st === 'siap' ? `<button class="btn-primary" onclick="ubahStatusPelayan('${o.id}','antar')">${TT('antar','Antar')}</button>` : ''}</div></div>`;
+      return `<div class="item"><div><b>${esc(o.meja)} - ${esc(o.menu)} <span class="num">x${o.qty}</span></b>${o.varian ? ` <span class="tag varian">${esc(o.varian)}</span>` : ''}${o.tipe === 'takeaway' ? ` <span class="tag takeaway">🥡 ${TT('takeaway','Bungkus')}</span>` : ''}${o.catatan ? `<br><span class="note-badge">📝 ${esc(o.catatan)}</span>` : ''}<br><small>${TT('pelayan','Pelayan')}: ${esc(o.pelayan || '-')} • <span class="tag ${esc(st)}">${esc(st)}</span></small></div><div class="aksi">${(!hemat && st === 'siap') ? `<button class="btn-primary" onclick="ubahStatusPelayan('${o.id}','antar')">${TT('antar','Antar')}</button>` : ''}</div></div>`;
     }).join('') : '<p class="muted">' + TT('belum_ada_order_aktif','Belum ada order aktif.') + '</p>';
   }
   renderKeranjang();
@@ -557,11 +563,14 @@ async function kirimOrder(){
           kasir: '',
           bayar: ''
         };
-        if(metaStr) payload.items = metaStr;
+        let noItemsCol = false;
+        try{ noItemsCol = sessionStorage.getItem('km_no_items_col_' + KODE) === '1'; }catch(_){}
+        if(metaStr && !noItemsCol) payload.items = metaStr;
         try{
           await addDocAman('orders', payload);
         }catch(errMeta){
           if(payload.items && navigator.onLine){
+            try{ sessionStorage.setItem('km_no_items_col_' + KODE, '1'); }catch(_){}
             delete payload.items;
             await addDocAman('orders', payload);
           } else {
@@ -600,6 +609,9 @@ else {
     }
     if(typeof window.syncMenuVarianDariServer === 'function'){
       await window.syncMenuVarianDariServer(KODE);
+    }
+    if(typeof window.syncHematWritesDariServer === 'function'){
+      await window.syncHematWritesDariServer(KODE);
     }
     await loadAll(() => {
       if(localStorage.getItem('km_sesi_pelayan_' + KODE) === '1'){

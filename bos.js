@@ -199,10 +199,13 @@ async function loadAll(cb){
     if(_pendingCb){ let next = _pendingCb; _pendingCb = null; await loadAll(next); }
   }
 }
+let _pushTimerBos = null;
 function startPush(cb){
   if(unsubscribe) unsubscribe();
-  unsubscribe = client.subscribe([ `tablesdb.${DB_ID}.tables.${COL.dapurs}.rows`, `tablesdb.${DB_ID}.tables.${COL.menus}.rows`, `tablesdb.${DB_ID}.tables.${COL.mejas}.rows`, `tablesdb.${DB_ID}.tables.${COL.stafs}.rows`, `tablesdb.${DB_ID}.tables.${COL.orders}.rows` ], async (res) => {
-    if(res.payload && res.payload.kedai && res.payload.kedai !== KODE) return; await loadAll(cb);
+  unsubscribe = client.subscribe([ `tablesdb.${DB_ID}.tables.${COL.dapurs}.rows`, `tablesdb.${DB_ID}.tables.${COL.menus}.rows`, `tablesdb.${DB_ID}.tables.${COL.mejas}.rows`, `tablesdb.${DB_ID}.tables.${COL.stafs}.rows`, `tablesdb.${DB_ID}.tables.${COL.orders}.rows` ], (res) => {
+    if(res.payload && res.payload.kedai && res.payload.kedai !== KODE) return;
+    clearTimeout(_pushTimerBos);
+    _pushTimerBos = setTimeout(() => { loadAll(cb); }, 450);
   });
 }
 function ambilPin(){
@@ -447,6 +450,23 @@ async function simpanPajakBos(){
   tampilPajakBos();
   await tulisLog('SET_PAJAK', (window.getLabelPajak ? window.getLabelPajak(cfg) : 'Pajak') + ' ' + pajakPersen + '% Service ' + servicePersen + '%' + (serviceHanyaDineIn ? ' (Dine-In only)' : ''), '', '');
   alert(TT('simpan_pajak_ok','Pengaturan Pajak disimpan & disinkronkan ke Kasir.'));
+}
+function tampilHematBos(){
+  let aktif = typeof window.isHematWritesAktif === 'function' ? window.isHematWritesAktif(KODE) : true;
+  let chk = document.getElementById('hematWritesAktif');
+  if(chk) chk.checked = !!aktif;
+  let info = document.getElementById('hematWritesInfo');
+  if(info) info.textContent = aktif ? TT('hemat_status_on','Status: AKTIF (Hemat ~40-60% writes)') : TT('hemat_status_off','Status: PENUH (Semua status Masak/Antar & semua log aktif)');
+}
+async function simpanHematBos(){
+  let chk = document.getElementById('hematWritesAktif');
+  let aktif = chk ? !!chk.checked : true;
+  if(typeof window.simpanHematWritesKeServer === 'function'){
+    await window.simpanHematWritesKeServer(aktif, KODE);
+  }
+  tampilHematBos();
+  await tulisLog('SET_HEMAT_WRITES', aktif ? 'AKTIF' : 'PENUH', '', '');
+  alert(TT('hemat_simpan_ok','Pengaturan Mode Hemat disimpan & disinkronkan.'));
 }
 function cariOrder(){ kataCari = document.getElementById('inputCari').value.trim().toLowerCase(); hitungOmset(); }
 function resetCari(){ kataCari = ''; document.getElementById('inputCari').value = ''; hitungOmset(); }
@@ -779,7 +799,11 @@ else {
     if(typeof window.syncMenuVarianDariServer === 'function'){
       await window.syncMenuVarianDariServer(KODE);
     }
+    if(typeof window.syncHematWritesDariServer === 'function'){
+      await window.syncHematWritesDariServer(KODE);
+    }
     tampilPajakBos();
+    tampilHematBos();
     await syncKeuanganHariIni(tanggalJakartaHariIni(0));
     if(typeof window.syncJatahKatalog === 'function') window.syncJatahKatalog();
     if(typeof window.loadPengaturan === 'function') window.loadPengaturan();

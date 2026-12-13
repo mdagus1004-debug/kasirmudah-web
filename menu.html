@@ -430,11 +430,17 @@ async function kirimQrOrder(){
         kasir: '',
         bayar: ''
       };
-      if(metaStr) payload.items = metaStr;
+      let noItemsCol = false;
+      try{ noItemsCol = sessionStorage.getItem('km_no_items_col_' + KODE) === '1'; }catch(_){}
+      if(metaStr && !noItemsCol) payload.items = metaStr;
       try{
         await dbApp.createRow(DB_ID, colId('orders'), ID.unique(), payload);
       }catch(errMeta){
-        if(payload.items){ delete payload.items; await dbApp.createRow(DB_ID, colId('orders'), ID.unique(), payload); }
+        if(payload.items){
+          try{ sessionStorage.setItem('km_no_items_col_' + KODE, '1'); }catch(_){}
+          delete payload.items;
+          await dbApp.createRow(DB_ID, colId('orders'), ID.unique(), payload);
+        }
         else throw errMeta;
       }
     }
@@ -543,9 +549,14 @@ async function loadAll(){
   }
   renderMenu(); renderPesanan();
 }
+let _pushTimerMenu = null;
 function startPush(){
   try{
-    client.subscribe([`tablesdb.${DB_ID}.tables.${COL.menus}.rows`,`tablesdb.${DB_ID}.tables.${COL.orders}.rows`,`tablesdb.${DB_ID}.tables.${COL.pengaturan}.rows`], async (res)=>{ if(res.payload&&res.payload.kedai&&res.payload.kedai!==KODE) return; await loadAll(); });
+    client.subscribe([`tablesdb.${DB_ID}.tables.${COL.menus}.rows`,`tablesdb.${DB_ID}.tables.${COL.orders}.rows`,`tablesdb.${DB_ID}.tables.${COL.pengaturan}.rows`], (res)=>{
+      if(res.payload&&res.payload.kedai&&res.payload.kedai!==KODE) return;
+      clearTimeout(_pushTimerMenu);
+      _pushTimerMenu = setTimeout(() => { loadAll(); }, 450);
+    });
   }catch(e){}
 }
 (function(){
