@@ -236,7 +236,10 @@ function renderDapur(){
     return;
   }
   document.getElementById('judulDapur').innerText = TT('pilih_dapurmu','Pilih Dapurmu');
-  document.getElementById('listDapurBtn').innerHTML = db.dapurs.length ? db.dapurs.map(d => `<button class="btn-primary" onclick="filterDapur('${d.id}')">` + esc(d.nama) + `</button>`).join('') : '<p class="muted">' + TT('belum_ada','Belum ada') + ' ' + TT('dapur','Dapur') + '</p>';
+  document.getElementById('listDapurBtn').innerHTML = db.dapurs.length ? db.dapurs.map(d => {
+    let act = (dapurFilter === d.id || dapurFilter === d.nama);
+    return `<button class="btn-ghost ${act ? 'is-active' : ''}" onclick="filterDapur('${d.id}')">${esc(d.nama)}</button>`;
+  }).join('') : '<p class="muted">' + TT('belum_ada','Belum ada') + ' ' + TT('dapur','Dapur') + '</p>';
   if(dapurFilter){
     if(db.dapurs.some(d => d.id === dapurFilter || d.nama === dapurFilter)){ filterDapur(dapurFilter); }
     else { dapurFilter = ''; localStorage.removeItem('km_dapur_filter_' + KODE); document.getElementById('orderDapur').innerHTML = ''; }
@@ -245,16 +248,32 @@ function renderDapur(){
   }
 }
 
+function formatKdsElapsed(created){
+  try{
+    let diffMs = Math.max(0, Date.now() - new Date(created).getTime());
+    let mins = Math.floor(diffMs / 60000);
+    if(mins < 1) return { text: '<1m', urgent: false };
+    return { text: mins + 'm', urgent: mins >= 10 };
+  }catch(e){ return { text: '-', urgent: false }; }
+}
+
 function filterDapur(id){
   if(QR_LOCK && QR_DAPUR){ let lockObj = db.dapurs.find(d => d.nama === QR_DAPUR); if(lockObj) id = lockObj.id; else return; }
   let dapurObj = db.dapurs.find(d => d.id === id) || db.dapurs.find(d => d.nama === id);
   if(!dapurObj){ dapurFilter = ''; localStorage.removeItem('km_dapur_filter_' + KODE); document.getElementById('orderDapur').innerHTML = ''; return; }
   dapurFilter = dapurObj.id;
   localStorage.setItem('km_dapur_filter_' + KODE, dapurFilter);
+  if(!QR_LOCK && db.dapurs.length){
+    document.getElementById('listDapurBtn').innerHTML = db.dapurs.map(d => `<button class="btn-ghost ${d.id === dapurFilter ? 'is-active' : ''}" onclick="filterDapur('${d.id}')">${esc(d.nama)}</button>`).join('');
+  }
   let menuDapur = db.menus.filter(m => m.d === dapurObj.nama).map(m => m.n);
   // Dapur hanya tampilkan order 'baru' dan 'masak' (siap, antar, selesai, batal tidak muncul di dapur)
-  let orders = db.orders.filter(o => menuDapur.includes(o.menu) && (o.status === 'baru' || o.status === 'masak'));
-  document.getElementById('orderDapur').innerHTML = `<p class="muted">${TT('dapur','Dapur')}: <b>${esc(dapurObj.nama)}</b> • ${orders.length}</p>` + (orders.length ? orders.map(o => `<div class="item"><div><b>${esc(o.meja)} - ${esc(o.menu)} x${o.qty}</b>${o.varian ? ` <span style="display:inline-block;padding:2px 6px;border-radius:6px;background:#eef2ff;color:#3730a3;font-size:11px;font-weight:700">${esc(o.varian)}</span>` : ''}${o.tipe === 'takeaway' ? ` <span style="display:inline-block;padding:2px 6px;border-radius:6px;background:#fee2e2;color:#991b1b;font-size:11px;font-weight:700">🥡 ${TT('takeaway','Bungkus')}</span>` : ''}${o.catatan ? `<div style="margin:4px 0;padding:4px 8px;border-radius:6px;background:#fef3c7;color:#92400e;font-size:12px;font-weight:700">📝 ${esc(o.catatan)}</div>` : ''}<small>${esc(o.status)} • ${TT('pelayan','Pelayan')}: ${esc(o.pelayan || '-')}</small></div><div class="aksi">${o.status === 'baru' ? `<button class="btn-ghost" onclick="mulaiMasakDapur('${o.id}')">${TT('masak','Masak')}</button>` : ''}<button class="btn-primary" onclick="selesaiDapur('${o.id}')">${TT('masak_selesai','Masak Selesai')}</button><button class="btn-danger" onclick="batalDapur('${o.id}')">${TT('batal','Batal')}</button></div></div>`).join('') : '<p class="muted">' + TT('belum_ada_order_dapur','Belum ada order buat dapur ini.') + '</p>');
+  let orders = db.orders.filter(o => menuDapur.includes(o.menu) && (o.status === 'baru' || o.status === 'masak')).sort((a, b) => new Date(a.created) - new Date(b.created));
+  document.getElementById('orderDapur').innerHTML = `<div class="kds-summary"><span>${TT('dapur','Dapur')}: <b>${esc(dapurObj.nama)}</b></span><b class="num">${orders.length} order</b></div>` + (orders.length ? `<div class="kds-grid">` + orders.map(o => {
+    let elp = formatKdsElapsed(o.created);
+    let isMasak = o.status === 'masak';
+    return `<div class="kds-ticket ${isMasak ? 'is-masak' : ''}"><div><div class="kds-ticket-head"><div><div class="kds-table">${esc(o.meja)}${o.tipe === 'takeaway' ? ` <span class="tag takeaway">🥡 ${TT('takeaway','Bungkus')}</span>` : ''}</div><small class="muted">${TT('pelayan','Pelayan')}: ${esc(o.pelayan || '-')} · <span class="tag ${isMasak ? 'masak' : ''}">${esc(o.status)}</span></small></div><span class="kds-timer ${elp.urgent ? 'urgent' : ''}">⏱ ${elp.text}</span></div><div style="margin-top:10px"><div class="kds-dish">${esc(o.menu)}<span class="kds-qty">x${o.qty}</span></div>${o.varian ? `<div style="margin-top:6px"><span class="tag varian">${esc(o.varian)}</span></div>` : ''}${o.catatan ? `<div class="note-badge" style="margin-top:8px;display:block;font-size:13px">📝 ${esc(o.catatan)}</div>` : ''}</div></div><div class="kds-actions">${o.status === 'baru' ? `<button class="btn-ghost" onclick="mulaiMasakDapur('${o.id}')">${TT('masak','Masak')}</button>` : ''}<button class="btn-primary" onclick="selesaiDapur('${o.id}')">${TT('masak_selesai','Masak Selesai')}</button><button class="btn-danger" style="flex:0 0 auto" onclick="batalDapur('${o.id}')">${TT('batal','Batal')}</button></div></div>`;
+  }).join('') + `</div>` : '<p class="muted">' + TT('belum_ada_order_dapur','Belum ada order buat dapur ini.') + '</p>');
 }
 
 async function mulaiMasakDapur(id){

@@ -1,99 +1,161 @@
 <!DOCTYPE html><html lang="ms"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Menu Warung</title>
+<meta name="theme-color" content="#0f172a">
+<link rel="stylesheet" href="style.css?v=13.0">
 <style>
-*{box-sizing:border-box}
-:root{--bg:#faf8f5;--card:#fff;--text:#111;--muted:#6b6b6b;--line:#e8e2d9;--gold:#c9a96a;--gold-bg:#fdfaf3;--danger:#b91c1c}
-body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;font-size:14px;line-height:1.5;padding-bottom:88px}
-.header{position:sticky;top:0;z-index:10;background:rgba(255,255,255,.95);backdrop-filter:blur(10px);border-bottom:1px solid var(--line);padding:12px 14px}
-.top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
-.top h1{margin:0;font-size:20px;letter-spacing:-.2px}
-.badge{font-size:12px;padding:5px 9px;border-radius:999px;font-weight:700;white-space:nowrap}
-.badge.buka{background:#dcfce7;color:#166534}.badge.tutup{background:#fee2e2;color:#991b1b}
-.lang{margin-top:6px;display:flex;gap:4px;justify-content:flex-end}.lang button{border:1px solid var(--line);background:#fff;padding:6px 8px;border-radius:8px;cursor:pointer;font-size:12px}.lang button.on{background:#111;color:#fff}
-.banner{margin:12px 14px;background:linear-gradient(135deg,#f59e0b,#ef4444);color:#fff;border-radius:14px;padding:14px;font-weight:700}
-.cari{margin:0 14px;display:flex;gap:8px}.cari input{flex:1;padding:11px;border:1px solid var(--line);border-radius:11px;background:#fff;outline:none;font-size:14px}.cari select{padding:11px;border:1px solid var(--line);border-radius:11px;background:#fff}
-.chiprow{margin:10px 14px;display:flex;gap:8px;flex-wrap:wrap}.chip{border:1px solid var(--line);background:#fff;padding:7px 11px;border-radius:999px;cursor:pointer;font-size:13px}.chip.on{background:#111;color:#fff;border-color:#111}
-.pesanan{margin:12px 14px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px}
-.itemPesan{display:flex;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:1px dashed #eee;font-size:14px}.itemPesan:last-child{border-bottom:0}
-.st{font-size:11px;padding:3px 7px;border-radius:999px;background:#fef3c7;white-space:nowrap}.st.siap{background:#dcfce7}.st.tunggu{background:#fdfaf3;color:#8a6d2b;border:1px solid var(--gold)}
-.grid{margin:12px 14px;display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.kartu{background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden;display:flex;flex-direction:column}
-.kartu-klik{cursor:pointer;flex:1}
-.kartu img{width:100%;height:140px;object-fit:cover;background:#f3f3f3;display:block}
-.kartu .isi{padding:10px}.kartu b{font-size:14px;display:block;line-height:1.3;min-height:36px}
-.harga{font-weight:800;margin-top:4px}.coret{color:#999;text-decoration:line-through;font-size:12px;font-weight:400;margin-left:5px}
-.tag{font-size:11px;background:var(--gold-bg);color:#8a6d2b;border:1px solid var(--gold);padding:2px 7px;border-radius:999px;display:inline-block;margin-top:5px}
-.habis{opacity:.55}
-.btn-pesan-kartu{width:calc(100% - 20px);margin:0 10px 10px;padding:9px;border-radius:9px;border:0;background:#111;color:#fff;font-weight:700;cursor:pointer;font-size:13px}
-.btn-pesan-kartu:disabled{opacity:.45;cursor:not-allowed}
-.bawah{margin:12px 14px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px}
-.bayarBox{display:none;margin-top:10px;border:1px dashed var(--line);border-radius:12px;padding:10px}.bayarBox img{width:100%;max-width:260px;border-radius:10px;display:block}
-.btn{width:100%;padding:12px;border-radius:11px;border:0;background:#111;color:#fff;font-weight:700;cursor:pointer;margin-top:8px}.btn2{background:#fff;color:#111;border:1px solid var(--line)}
-.btn-kecil{background:none;border:0;color:#6b6b6b;font-size:12px;padding:6px;cursor:pointer;text-decoration:underline;margin-top:10px}
-.modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:flex-end;justify-content:center;z-index:50}.modal.open{display:flex}
-.modal .box{background:#fff;width:100%;max-width:480px;border-radius:18px 18px 0 0;padding:16px;max-height:88vh;overflow:auto}
-.modal img{width:100%;border-radius:12px;max-height:280px;object-fit:cover;background:#f3f3f3}
-.muted{color:var(--muted);font-size:13px}
-.lockBox{max-width:440px;margin:40px auto;background:#fff;border:1px solid var(--line);border-radius:18px;padding:20px;text-align:center}
-.cart-bar{position:fixed;left:0;right:0;bottom:0;z-index:40;background:#111;color:#fff;padding:12px 16px;display:none;align-items:center;justify-content:space-between;gap:12px;box-shadow:0 -6px 24px rgba(0,0,0,.18)}
-.cart-bar.show{display:flex}
-.cart-bar button{background:var(--gold);color:#111;border:0;border-radius:10px;padding:10px 16px;font-weight:800;cursor:pointer;white-space:nowrap}
-.inp{width:100%;padding:10px;border:1px solid var(--line);border-radius:9px;background:#f9fafb;font-size:14px;margin-top:6px;outline:none}
-.cart-item{border:1px solid var(--line);border-radius:10px;padding:10px;margin-top:8px}
+.lock-box{max-width:440px;margin:48px auto;background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:26px;text-align:center;box-shadow:var(--shadow-sm)}
+.pesanan-card{margin:14px auto 0;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px;box-shadow:var(--shadow-xs)}
+.item-pesan{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:9px 0;border-bottom:1px solid var(--line-soft);font-size:13.5px}
+.item-pesan:last-child{border-bottom:0}
+.store-footer-card{margin:18px auto 0;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:18px;box-shadow:var(--shadow-xs)}
+.bayar-box{display:none;margin-top:12px;border:1px dashed var(--line);border-radius:12px;padding:14px;background:var(--surface-subtle)}
+.bayar-box img{width:100%;max-width:240px;border-radius:10px;display:block;border:1px solid var(--line)}
+.store-modal{position:fixed;inset:0;background:rgba(15,23,42,.58);backdrop-filter:blur(3px);display:none;align-items:flex-end;justify-content:center;z-index:60}
+.store-modal.open{display:flex}
+.store-modal .box{background:var(--surface);width:100%;max-width:500px;border-radius:20px 20px 0 0;padding:18px;max-height:88vh;overflow:auto;box-shadow:var(--shadow-md)}
+@media(min-width:680px){.store-modal{align-items:center;padding:16px}.store-modal .box{border-radius:18px}}
+.store-modal img{width:100%;border-radius:12px;aspect-ratio:4/3;max-height:260px;object-fit:cover;background:var(--surface-muted)}
+.cart-item{border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:8px;background:var(--surface-subtle)}
 .cart-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
-.qty-btn{border:1px solid var(--line);background:#f3f4f6;border-radius:8px;padding:5px 10px;font-weight:700;cursor:pointer}
-.note-badge{display:inline-block;margin-top:2px;padding:2px 6px;border-radius:6px;background:#fef3c7;color:#92400e;font-size:11px;font-weight:600}
+.qty-btn{min-height:34px;min-width:34px;border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:4px 10px;font-weight:700;cursor:pointer}
 .var-row,.qnote-row{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
-.var-chip,.qnote-chip{border:1px solid var(--line);background:#f9fafb;border-radius:999px;padding:5px 10px;font-size:12px;cursor:pointer}
-.var-chip.on{background:#111;color:#fff;border-color:#111}
-@media(min-width:600px){.grid{grid-template-columns:1fr 1fr 1fr}.header,.banner,.cari,.chiprow,.pesanan,.grid,.bawah{max-width:620px;margin-left:auto;margin-right:auto}}
-</style></head><body>
-<div id="lockGembok" style="display:none"><div class="lockBox"><div style="font-size:40px">🔒</div><h2 data-i18n="katalog_terkunci">Katalog Terkunci</h2><p class="muted" data-i18n="katalog_terkunci_desc">Fitur Katalog ini adalah Add-on berbayar. BOS belum mengaktifkan Katalog untuk warung ini.</p><p><b><span data-i18n="kode_warung">Kode</span>: <span id="lockKode">-</span></b></p><button class="btn" onclick="beliKatalog()" data-i18n="beli_katalog_dev">Beli Katalog - Hubungi Developer</button></div></div>
+.var-chip{min-height:34px;border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:5px 11px;font-size:12.5px;font-weight:600;cursor:pointer}
+.var-chip.on{background:var(--primary);color:#fff;border-color:var(--primary)}
+</style></head>
+<body class="store-page">
+
+<div id="lockGembok" style="display:none;padding:16px">
+  <div class="lock-box">
+    <div style="font-size:38px;margin-bottom:8px">🔒</div>
+    <h2 style="margin:0 0 8px" data-i18n="katalog_terkunci">Katalog Terkunci</h2>
+    <p class="muted" data-i18n="katalog_terkunci_desc">Fitur Katalog ini adalah Add-on berbayar. BOS belum mengaktifkan Katalog untuk warung ini.</p>
+    <p class="num-mono" style="margin:12px 0"><b><span data-i18n="kode_warung">Kode</span>: <span id="lockKode">-</span></b></p>
+    <button class="btn-primary" style="width:100%" onclick="beliKatalog()" data-i18n="beli_katalog_dev">Beli Katalog - Hubungi Developer</button>
+  </div>
+</div>
+
 <div id="isiMenu" style="display:none">
-<div class="header"><div class="top"><div><h1 id="namaWarung">Warung</h1><div class="muted" id="infoJam">-</div></div><div style="text-align:right"><span id="statusWarung" class="badge buka" data-i18n="status_buka">Buka</span><div class="lang"><button onclick="setLang('ms')" id="btn-ms">Melayu</button><button onclick="setLang('id')" id="btn-id">Indonesia</button><button onclick="setLang('en')" id="btn-en">English</button></div></div></div></div>
-<div id="bannerPromo" class="banner" style="display:none"></div>
-<div class="cari"><input id="inputCari" placeholder="Cari menu..." data-i18n-ph="cari_menu_ph" oninput="renderMenu()"><select id="urutSelect" onchange="renderMenu()"><option value="laris" data-i18n="urut_laris">Laris</option><option value="murah" data-i18n="urut_murah">Termurah</option><option value="az" data-i18n="urut_az">A-Z</option></select></div>
-<div class="chiprow" id="kategoriRow"></div>
-<div class="chiprow"><button class="chip" id="btnSembunyi" onclick="toggleSembunyi()" data-i18n="sembunyi_habis_off">Sembunyikan Habis: OFF</button><button class="chip" onclick="location.reload()" data-i18n="refresh">Refresh</button></div>
-<div id="pesananBox" class="pesanan" style="display:none"><h3 id="judulPesanan" style="margin:0 0 8px" data-i18n="pesanan_meja_saya">Pesanan Meja Saya</h3><div id="listPesanan"></div><div id="pajakEstimasiMeja" class="muted" style="margin-top:6px"></div><div style="display:flex;justify-content:space-between;margin-top:6px;font-weight:800"><span data-i18n="total">Total</span><span id="totalPesanan">RM 0.00</span></div><div class="muted" id="infoStatusPesanan" data-i18n="info_status_tunggu">Pesanan dengan status ⏳ akan masuk dapur setelah dikonfirmasi pelayan.</div></div>
-<div id="gridMenu" class="grid"></div><p id="kosong" class="muted" style="text-align:center;display:none" data-i18n="menu_tidak_ketemu">Menu tidak ditemukan.</p>
-<div class="bawah"><h3 style="margin:0" data-i18n="bayar">Bayar</h3><p class="muted" style="margin:6px 0" data-i18n="bayar_info_menu">Tunjukkan ke kasir setelah makan, atau scan QR jika bayar via QRIS/Transfer.</p><button class="btn btn2" onclick="toggleBayar()" data-i18n="lihat_qr_bayar">Lihat QR Bayar</button><div id="bayarBox" class="bayarBox"><img id="imgQR" src="" alt="QR Bayar" loading="lazy"><p><b id="namaBank">-</b><br><span id="noRek">-</span> • <span id="namaPemilik">-</span></p><button class="btn btn2" onclick="salinRek()" data-i18n="salin_no_rek">Salin No Rekening</button></div><hr><h3 style="margin:0" data-i18n="info_warung">Info Warung</h3><p class="muted" id="infoWarung2">-</p><p class="muted"><span data-i18n="kode_warung">Kode</span>: <span id="kodeTampil">-</span> • <span data-i18n="meja">Meja</span>: <span id="mejaTampil">-</span></p><div style="text-align:center"><button class="btn-kecil" onclick="gantiMeja()" data-i18n="ganti_meja">Ganti Meja</button></div></div>
+  <header class="store-header">
+    <div class="store-container store-top">
+      <div>
+        <h1 id="namaWarung">Warung</h1>
+        <div class="muted" id="infoJam">-</div>
+      </div>
+      <div style="text-align:right">
+        <span id="statusWarung" class="store-status buka" data-i18n="status_buka">Buka</span>
+        <div class="store-lang">
+          <button onclick="setLang('ms')" id="btn-ms">Melayu</button>
+          <button onclick="setLang('id')" id="btn-id">Indonesia</button>
+          <button onclick="setLang('en')" id="btn-en">English</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="store-container" style="padding:0 14px">
+    <div id="bannerPromo" class="store-banner" style="display:none"></div>
+
+    <div class="store-toolbar">
+      <input id="inputCari" placeholder="Cari menu..." data-i18n-ph="cari_menu_ph" oninput="renderMenu()">
+      <select id="urutSelect" onchange="renderMenu()">
+        <option value="laris" data-i18n="urut_laris">Laris</option>
+        <option value="murah" data-i18n="urut_murah">Termurah</option>
+        <option value="az" data-i18n="urut_az">A-Z</option>
+      </select>
+    </div>
+
+    <div class="store-filters" id="kategoriRow"></div>
+    <div class="store-filters">
+      <button class="store-chip" id="btnSembunyi" onclick="toggleSembunyi()" data-i18n="sembunyi_habis_off">Sembunyikan Habis: OFF</button>
+      <button class="store-chip" onclick="location.reload()" data-i18n="refresh">Refresh</button>
+    </div>
+
+    <div id="pesananBox" class="pesanan-card" style="display:none">
+      <h3 id="judulPesanan" style="margin:0 0 8px;font-size:15px" data-i18n="pesanan_meja_saya">Pesanan Meja Saya</h3>
+      <div id="listPesanan"></div>
+      <div id="pajakEstimasiMeja" class="muted num" style="margin-top:8px"></div>
+      <div class="num" style="display:flex;justify-content:space-between;margin-top:8px;padding-top:8px;border-top:1px solid var(--line-soft);font-weight:800;font-size:15px">
+        <span data-i18n="total">Total</span><span id="totalPesanan">RM 0.00</span>
+      </div>
+      <div class="muted" id="infoStatusPesanan" style="margin-top:6px" data-i18n="info_status_tunggu">Pesanan dengan status ⏳ akan masuk dapur setelah dikonfirmasi pelayan.</div>
+    </div>
+
+    <div id="gridMenu" class="store-grid"></div>
+    <p id="kosong" class="muted" style="text-align:center;display:none;padding:24px 0" data-i18n="menu_tidak_ketemu">Menu tidak ditemukan.</p>
+
+    <div class="store-footer-card">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:12px">
+        <div style="flex:1;min-width:220px">
+          <h3 style="margin:0;font-size:15px" data-i18n="bayar">Bayar</h3>
+          <p class="muted" style="margin:6px 0 10px" data-i18n="bayar_info_menu">Tunjukkan ke kasir setelah makan, atau scan QR jika bayar via QRIS/Transfer.</p>
+          <button class="btn-ghost" onclick="toggleBayar()" data-i18n="lihat_qr_bayar">Lihat QR Bayar</button>
+          <div id="bayarBox" class="bayar-box">
+            <img id="imgQR" src="" alt="QR Bayar" loading="lazy" referrerpolicy="no-referrer">
+            <p class="num" style="margin:10px 0"><b id="namaBank">-</b><br><span id="noRek">-</span> · <span id="namaPemilik">-</span></p>
+            <button class="btn-ghost" onclick="salinRek()" data-i18n="salin_no_rek">Salin No Rekening</button>
+          </div>
+        </div>
+        <div style="flex:1;min-width:220px">
+          <h3 style="margin:0;font-size:15px" data-i18n="info_warung">Info Warung</h3>
+          <p class="muted" id="infoWarung2" style="margin:6px 0">-</p>
+          <p class="muted num-mono" style="margin:4px 0"><span data-i18n="kode_warung">Kode</span>: <span id="kodeTampil">-</span> · <span data-i18n="meja">Meja</span>: <span id="mejaTampil">-</span></p>
+          <button class="btn-ghost" style="margin-top:6px;min-height:36px;padding:6px 12px;font-size:12px" onclick="gantiMeja()" data-i18n="ganti_meja">Ganti Meja</button>
+        </div>
+      </div>
+    </div>
+  </main>
 </div>
 
 <div id="qrCartBar" class="cart-bar">
-  <div><b id="cartBarCount">0 item</b><br><small id="cartBarTotal">RM 0.00</small></div>
+  <div class="num"><b id="cartBarCount" style="font-size:14px">0 item</b><br><small id="cartBarTotal" style="color:#cbd5e1">RM 0.00</small></div>
   <button onclick="bukaQrCart()" data-i18n="kirim_pesanan_bar">Kirim Pesanan →</button>
 </div>
 
-<div id="modalDetail" class="modal" onclick="if(event.target==this) tutupDetail()"><div class="box"><img id="dFoto" src="" loading="lazy"><h2 id="dNama" style="margin:10px 0 4px"></h2><div id="dHarga" style="font-weight:800;font-size:18px"></div><p class="muted" id="dDapur"></p><p id="dStatus"></p><div id="dVarianWrap" style="display:none;margin:10px 0"><label style="font-size:12px;color:var(--muted)" data-i18n="pilih_varian">Pilih Varian / Topping</label><div id="dVarianList" class="var-row"></div></div><button class="btn" id="btnPesanDetail" onclick="pesanDariDetail()" data-i18n="tambah_ke_pesanan">+ Tambah ke Pesanan</button><button class="btn btn2" onclick="tutupDetail()" data-i18n="tutup">Tutup</button></div></div>
-
-<div id="modalQrCart" class="modal" onclick="if(event.target==this) tutupQrCart()"><div class="box">
-  <h2 style="margin:0 0 6px" data-i18n="modal_qr_judul">Pesanan Anda (Konfirmasi Pelayan)</h2>
-  <p class="muted" style="margin:0 0 10px" data-i18n="modal_qr_sub">Pesanan akan dicek & dikonfirmasi oleh pelayan terlebih dahulu sebelum dimasak di dapur.</p>
-  <div id="qrCartMejaWrap"></div>
-  <label style="font-size:12px;color:var(--muted)" data-i18n="tipe_order">Tipe Pesanan</label>
-  <select id="qrTipeOrder" class="inp" onchange="renderQrCartModal()">
-    <option value="dine" data-i18n="dine_in">Makan di Sini</option>
-    <option value="takeaway" data-i18n="takeaway">Bungkus</option>
-  </select>
-  <label style="font-size:12px;color:var(--muted);display:block;margin-top:8px" data-i18n="nama_pemesan_lbl">Nama Pemesan (agar pelayan mudah cek di meja)</label>
-  <input id="qrNamaPemesan" class="inp" placeholder="Misal: Andi / Baju Merah" data-i18n-ph="nama_pemesan_ph">
-  <label style="font-size:12px;color:var(--muted);display:block;margin-top:8px" data-i18n="rencana_bayar_lbl">Rencana Pembayaran</label>
-  <select id="qrBayarMetode" class="inp" onchange="toggleQrPaymentBox()">
-    <option value="Bayar di Kasir" data-i18n="bayar_di_kasir">Bayar di Kasir (setelah makan)</option>
-    <option value="Klaim QRIS/Transfer" data-i18n="klaim_qris">Sudah Scan QRIS / Transfer (Cek Pelayan)</option>
-  </select>
-  <div id="qrPayInline" class="bayarBox" style="margin-top:8px">
-    <img id="imgQRInline" src="" alt="QR Bayar">
-    <p class="muted" id="txtRekInline">-</p>
+<div id="modalDetail" class="store-modal" onclick="if(event.target==this) tutupDetail()">
+  <div class="box">
+    <img id="dFoto" src="" loading="lazy" alt="Menu" referrerpolicy="no-referrer">
+    <h2 id="dNama" style="margin:12px 0 4px;font-size:18px"></h2>
+    <div id="dHarga" class="num" style="font-weight:800;font-size:18px"></div>
+    <p class="muted" id="dDapur" style="margin:6px 0 2px"></p>
+    <p id="dStatus" style="margin:2px 0 10px;font-size:13px"></p>
+    <div id="dVarianWrap" style="display:none;margin:10px 0">
+      <label style="margin:0 0 6px" data-i18n="pilih_varian">Pilih Varian / Topping</label>
+      <div id="dVarianList" class="var-row"></div>
+    </div>
+    <button class="btn-primary" style="width:100%;margin-top:8px" id="btnPesanDetail" onclick="pesanDariDetail()" data-i18n="tambah_ke_pesanan">+ Tambah ke Pesanan</button>
+    <button class="btn-ghost" style="width:100%;margin-top:8px" onclick="tutupDetail()" data-i18n="tutup">Tutup</button>
   </div>
-  <div id="qrCartItems" style="margin-top:10px"></div>
-  <div id="qrCartPajakInfo" class="muted" style="margin-top:8px"></div>
-  <p style="font-weight:800;font-size:16px;margin:6px 0" id="qrCartTotal">Total: -</p>
-  <button class="btn" id="btnKirimQrOrder" onclick="kirimQrOrder()" data-i18n="kirim_ke_pelayan">Kirim ke Pelayan</button>
-  <button class="btn btn2" onclick="tutupQrCart()" data-i18n="tambah_menu_lain">Tambah Menu Lain</button>
-  <p id="qrOrderMsg" class="muted" style="margin-top:8px"></p>
-</div></div>
+</div>
+
+<div id="modalQrCart" class="store-modal" onclick="if(event.target==this) tutupQrCart()">
+  <div class="box">
+    <h2 style="margin:0 0 4px;font-size:17px" data-i18n="modal_qr_judul">Pesanan Anda (Konfirmasi Pelayan)</h2>
+    <p class="muted" style="margin:0 0 10px" data-i18n="modal_qr_sub">Pesanan akan dicek & dikonfirmasi oleh pelayan terlebih dahulu sebelum dimasak di dapur.</p>
+    <div id="qrCartMejaWrap"></div>
+    <label data-i18n="tipe_order">Tipe Pesanan</label>
+    <select id="qrTipeOrder" onchange="renderQrCartModal()">
+      <option value="dine" data-i18n="dine_in">Makan di Sini</option>
+      <option value="takeaway" data-i18n="takeaway">Bungkus</option>
+    </select>
+    <label data-i18n="nama_pemesan_lbl">Nama Pemesan (agar pelayan mudah cek di meja)</label>
+    <input id="qrNamaPemesan" placeholder="Misal: Andi / Baju Merah" data-i18n-ph="nama_pemesan_ph">
+    <label data-i18n="rencana_bayar_lbl">Rencana Pembayaran</label>
+    <select id="qrBayarMetode" onchange="toggleQrPaymentBox()">
+      <option value="Bayar di Kasir" data-i18n="bayar_di_kasir">Bayar di Kasir (setelah makan)</option>
+      <option value="Klaim QRIS/Transfer" data-i18n="klaim_qris">Sudah Scan QRIS / Transfer (Cek Pelayan)</option>
+    </select>
+    <div id="qrPayInline" class="bayar-box" style="margin-top:8px">
+      <img id="imgQRInline" src="" alt="QR Bayar" referrerpolicy="no-referrer">
+      <p class="muted num" id="txtRekInline" style="margin:8px 0 0">-</p>
+    </div>
+    <div id="qrCartItems" style="margin-top:10px"></div>
+    <div id="qrCartPajakInfo" class="muted num" style="margin-top:8px"></div>
+    <p class="num" style="font-weight:800;font-size:16px;margin:8px 0" id="qrCartTotal">Total: -</p>
+    <button class="btn-primary" style="width:100%" id="btnKirimQrOrder" onclick="kirimQrOrder()" data-i18n="kirim_ke_pelayan">Kirim ke Pelayan</button>
+    <button class="btn-ghost" style="width:100%;margin-top:8px" onclick="tutupQrCart()" data-i18n="tambah_menu_lain">Tambah Menu Lain</button>
+    <p id="qrOrderMsg" class="muted" style="margin-top:8px"></p>
+  </div>
+</div>
 
 <script src="https://cdn.jsdelivr.net/npm/appwrite@30.0.0/dist/iife/sdk.js"></script>
 <script src="config.js?v=10.0"></script>
@@ -131,7 +193,7 @@ try{
 }catch(e){ qrCart = []; }
 function simpanQrCart(){ try{ localStorage.setItem('km_qrcart_' + KODE, JSON.stringify(qrCart)); }catch(e){} }
 
-function setLang(l){ if(window.setBahasa) window.setBahasa(l); document.querySelectorAll('.lang button').forEach(b=>b.classList.remove('on')); let b=document.getElementById('btn-'+l); if(b) b.classList.add('on'); renderMenu(); renderPesanan(); }
+function setLang(l){ if(window.setBahasa) window.setBahasa(l); document.querySelectorAll('.store-lang button').forEach(b=>b.classList.remove('on')); let b=document.getElementById('btn-'+l); if(b) b.classList.add('on'); renderMenu(); renderPesanan(); }
 function toggleSembunyi(){ sembunyiHabis=!sembunyiHabis; document.getElementById('btnSembunyi').innerText=sembunyiHabis ? TT('sembunyi_habis_on','Sembunyikan Habis: ON') : TT('sembunyi_habis_off','Sembunyikan Habis: OFF'); renderMenu(); }
 function toggleBayar(){ let el=document.getElementById('bayarBox'); el.style.display=el.style.display==='block'?'none':'block'; }
 function salinRek(){
@@ -150,8 +212,8 @@ function svgMenu(nama){
   let clean=String(nama||'M').trim(); let parts=clean.split(/\s+/);
   let init=((parts[0][0]||'M')+(parts[1]?parts[1][0]:(parts[0][1]||''))).toUpperCase().replace(/[^A-Z0-9]/g,'')||'MK';
   let isDrink=/teh|kopi|air|jus|sirup|minum|milk|latte|milo|ice|es /i.test(clean);
-  let bg=isDrink?'#e0f2fe':'#fdfaf3', fg=isDrink?'#0369a1':'#8a6d2b';
-  let svg='<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400" viewBox="0 0 600 400"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="'+bg+'"/><stop offset="1" stop-color="#ffffff"/></linearGradient></defs><rect width="600" height="400" rx="20" fill="url(#g)"/><text x="300" y="210" text-anchor="middle" font-family="Arial" font-size="90" font-weight="800" fill="'+fg+'">'+init+'</text><text x="300" y="260" text-anchor="middle" font-family="Arial" font-size="22" fill="'+fg+'">'+esc(clean).slice(0,22)+'</text></svg>';
+  let bg=isDrink?'#e0f2fe':'#f1f5f9', fg=isDrink?'#0369a1':'#334155';
+  let svg='<svg xmlns="http://www.w3.org/2000/svg" width="600" height="450" viewBox="0 0 600 450"><rect width="600" height="450" fill="'+bg+'"/><text x="300" y="218" text-anchor="middle" font-family="sans-serif" font-size="96" font-weight="800" fill="'+fg+'">'+init+'</text><text x="300" y="274" text-anchor="middle" font-family="sans-serif" font-size="22" font-weight="600" fill="'+fg+'">'+esc(clean).slice(0,24)+'</text></svg>';
   return 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg);
 }
 function fotoMenu(m){ if(m.foto) return m.foto; return svgMenu(m.n); }
@@ -183,14 +245,16 @@ function bukaDetail(i){
   let m=menus[i]; if(!m) return;
   detailIndex = i;
   detailVarianIdx = 0;
-  document.getElementById('dFoto').src=fotoMenu(m);
+  let df = document.getElementById('dFoto');
+  df.src = fotoMenu(m);
+  df.onerror = function(){ this.onerror = null; this.src = svgMenu(m.n); };
   document.getElementById('dNama').innerText=m.n;
   let vars = getVarianForMenu(m.n);
   let extra = (vars[0] && vars[0].tambah) ? Number(vars[0].tambah) : 0;
   let h=hargaAkhir(m) + extra;
   document.getElementById('dHarga').innerHTML=FM(h)+(m.diskon>0?' <span class="coret">'+FM(m.h + extra)+'</span> -'+m.diskon+'%':'');
   document.getElementById('dDapur').innerText=TT('dapur','Dapur')+': '+(m.d||'-');
-  document.getElementById('dStatus').innerText=(m.stok<=0?TT('stok_habis','Habis'):TT('stok_ada','Ada'))+(m.laris?' • ⭐ '+TT('urut_laris','Laris'):'');
+  document.getElementById('dStatus').innerText=(m.stok<=0?TT('stok_habis','Habis'):TT('stok_ada','Ada'))+(m.laris?' · ⭐ '+TT('urut_laris','Laris'):'');
   renderDetailVarian(m);
   let btnD = document.getElementById('btnPesanDetail');
   if(btnD){
@@ -212,7 +276,7 @@ function pesanDariDetail(){
 }
 function renderKategori(){
   let cats=['__ALL__',...new Set(menus.map(m=>m.d||TT('lainnya','Lainnya')))];
-  document.getElementById('kategoriRow').innerHTML=cats.map(c=>'<button class="chip '+(kategoriAktif===c?'on':'')+'" onclick="pilihKat(\''+escAttr(c)+'\')">'+(c==='__ALL__'?TT('semua','Semua'):esc(c))+'</button>').join('');
+  document.getElementById('kategoriRow').innerHTML=cats.map(c=>'<button class="store-chip '+(kategoriAktif===c?'on':'')+'" onclick="pilihKat(\''+escAttr(c)+'\')">'+(c==='__ALL__'?TT('semua','Semua'):esc(c))+'</button>').join('');
 }
 function pilihKat(c){ kategoriAktif=c; renderKategori(); renderMenu(); }
 
@@ -292,7 +356,7 @@ function renderQrCartModal(){
       mejaWrap.innerHTML = '<p style="margin:0 0 6px">' + TT('meja','Meja') + ': <b>' + esc(MEJA) + '</b></p>';
     } else {
       let opts = mejas.length ? mejas.map(mj => '<option value="' + esc(mj.nama) + '"' + (MEJA === mj.nama ? ' selected' : '') + '>' + esc(mj.nama) + '</option>').join('') : '<option value="Meja 1">Meja 1</option>';
-      mejaWrap.innerHTML = '<label style="font-size:12px;color:var(--muted)">' + TT('pilih_meja','Pilih Meja') + '</label><select id="qrSelectMeja" class="inp" onchange="MEJA=this.value">' + opts + '</select>';
+      mejaWrap.innerHTML = '<label>' + TT('pilih_meja','Pilih Meja') + '</label><select id="qrSelectMeja" onchange="MEJA=this.value">' + opts + '</select>';
       if(!MEJA && mejas.length) MEJA = mejas[0].nama;
     }
   }
@@ -303,7 +367,7 @@ function renderQrCartModal(){
     let imgIn = document.getElementById('imgQRInline'); if(imgIn) imgIn.src = pengaturan.qr;
   }
   let rekIn = document.getElementById('txtRekInline');
-  if(rekIn) rekIn.innerText = (pengaturan.bank || '-') + ' • ' + (pengaturan.no_rek || '-') + ' • ' + (pengaturan.pemilik || '-');
+  if(rekIn) rekIn.innerText = (pengaturan.bank || '-') + ' · ' + (pengaturan.no_rek || '-') + ' · ' + (pengaturan.pemilik || '-');
   toggleQrPaymentBox();
 
   let listEl = document.getElementById('qrCartItems');
@@ -315,14 +379,14 @@ function renderQrCartModal(){
   }
   let qNotes = typeof window.getQuickNotes === 'function' ? window.getQuickNotes() : ['Pedas','Tanpa Es'];
   let notePh = TT('catatan_placeholder','Catatan dapur');
-  listEl.innerHTML = qrCart.map((x, i) => '<div class="cart-item"><div class="cart-top"><div><b>' + esc(x.nama) + (x.varian ? ' <span class="tag">' + esc(x.varian) + '</span>' : '') + '</b><br><small>' + FM(x.harga * x.qty) + '</small></div><div style="display:flex;align-items:center;gap:6px"><button class="qty-btn" onclick="ubahQtyQr(' + i + ',-1)">-</button><b>' + x.qty + '</b><button class="qty-btn" onclick="ubahQtyQr(' + i + ',1)">+</button></div></div><input class="inp" placeholder="' + esc(notePh) + '" value="' + esc(x.catatan || '') + '" oninput="setCatatanQr(' + i + ',this.value)"><div class="qnote-row">' + qNotes.map(qn => '<button type="button" class="qnote-chip" onclick="toggleQuickNoteQr(' + i + ',\'' + escAttr(qn) + '\')">+' + esc(qn) + '</button>').join('') + '</div></div>').join('');
+  listEl.innerHTML = qrCart.map((x, i) => '<div class="cart-item"><div class="cart-top"><div><b>' + esc(x.nama) + (x.varian ? ' <span class="tag varian">' + esc(x.varian) + '</span>' : '') + '</b><br><small class="num">' + FM(x.harga * x.qty) + '</small></div><div style="display:flex;align-items:center;gap:6px"><button class="qty-btn" onclick="ubahQtyQr(' + i + ',-1)">-</button><b class="num">' + x.qty + '</b><button class="qty-btn" onclick="ubahQtyQr(' + i + ',1)">+</button></div></div><input class="catatan-inp" placeholder="' + esc(notePh) + '" value="' + esc(x.catatan || '') + '" oninput="setCatatanQr(' + i + ',this.value)"><div class="qnote-row">' + qNotes.map(qn => '<button type="button" class="qnote-chip" onclick="toggleQuickNoteQr(' + i + ',\'' + escAttr(qn) + '\')">+' + esc(qn) + '</button>').join('') + '</div></div>').join('');
   let sub = qrCart.reduce((a, x) => a + (x.harga * (x.qty || 1)), 0);
   let tipe = (document.getElementById('qrTipeOrder') || {}).value || 'dine';
   let tx = typeof window.hitungPajakDanService === 'function' ? window.hitungPajakDanService(sub, null, tipe) : { servicePersen:0, serviceNilai:0, pajakPersen:0, pajakLabel:'PPN', pajakNilai:0, termasukPajak:false, totalAkhir:sub };
   let taxParts = [];
   if(tx.serviceNilai > 0) taxParts.push(TT('service_charge','Service') + ' ' + tx.servicePersen + '%: ' + FM(tx.serviceNilai));
   if(tx.pajakNilai > 0) taxParts.push(tx.pajakLabel + ' ' + tx.pajakPersen + '%' + (tx.termasukPajak ? ' (ink)' : '') + ': ' + FM(tx.pajakNilai));
-  document.getElementById('qrCartPajakInfo').innerText = taxParts.join(' • ');
+  document.getElementById('qrCartPajakInfo').innerText = taxParts.join(' · ');
   document.getElementById('qrCartTotal').innerText = TT('estimasi_total','Estimasi Total') + ': ' + FM(tx.totalAkhir);
 }
 
@@ -402,17 +466,18 @@ function renderMenu(){
     let idx=menus.indexOf(m); let h=hargaAkhir(m);
     let vars = getVarianForMenu(m.n);
     let btnHtml = selfOrderAktif ? `<button class="btn-pesan-kartu" ${(!bolehOrder || m.stok<=0)?'disabled':''} onclick="event.stopPropagation();tambahQrCart(${idx})">${m.stok<=0?TT('stok_habis','Habis'):(vars.length ? TT('pilih','Pilih') : TT('tambah_menu','+ Pesan'))}</button>` : '';
-    return '<div class="kartu '+(m.stok<=0?'habis':'')+'"><div class="kartu-klik" onclick="bukaDetail('+idx+')"><img src="'+fotoMenu(m)+'" loading="lazy" alt="'+esc(m.n)+'"><div class="isi"><b>'+esc(m.n)+'</b><div class="harga">'+FM(h)+(m.diskon>0?'<span class="coret">'+FM(m.h)+'</span>':'')+'</div>'+(m.laris?'<span class="tag">⭐ '+TT('urut_laris','Laris')+'</span>':'')+(vars.length?' <span class="tag">'+vars.length+' opt</span>':'')+'<div class="muted">'+(m.stok<=0?TT('stok_habis','Habis'):TT('stok_ada','Ada'))+' • '+esc(m.d||'')+'</div></div></div>'+btnHtml+'</div>';
+    let metaLine = (m.stok<=0?TT('stok_habis','Habis'):TT('stok_ada','Ada')) + (m.d ? ' · ' + esc(m.d) : '') + (vars.length ? ' · ' + vars.length + ' opt' : '') + (m.laris ? ' · ⭐ ' + TT('urut_laris','Laris') : '');
+    return '<div class="store-card '+(m.stok<=0?'habis':'')+'"><div class="store-card-click" onclick="bukaDetail('+idx+')"><div class="store-card-media"><img src="'+fotoMenu(m)+'" loading="lazy" alt="'+esc(m.n)+'" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src=\''+escAttr(svgMenu(m.n))+'\'"></div><div class="store-card-body"><div class="store-card-title">'+esc(m.n)+'</div><div class="store-card-price">'+FM(h)+(m.diskon>0?'<span class="coret">'+FM(m.h)+'</span>':'')+'</div><div class="store-card-meta">'+metaLine+'</div></div></div>'+btnHtml+'</div>';
   }).join('');
   renderKategori();
   updateQrCartBar();
 }
 function labelStatus(s){
-  if(s==='tunggu') return '<span class="st tunggu">⏳ '+TT('menunggu_pelayan','Menunggu Pelayan')+'</span>';
-  if(s==='baru') return '<span class="st">✅ '+TT('diterima','Diterima')+'</span>';
-  if(s==='masak') return '<span class="st">🔥 '+TT('dimasak','Dimasak')+'</span>';
-  if(s==='siap') return '<span class="st siap">🍽️ '+TT('siap','Siap')+'</span>';
-  if(s==='antar') return '<span class="st siap">🚀 '+TT('diantar','Diantar')+'</span>';
+  if(s==='tunggu') return '<span class="tag masak">⏳ '+TT('menunggu_pelayan','Menunggu Pelayan')+'</span>';
+  if(s==='baru') return '<span class="tag">✅ '+TT('diterima','Diterima')+'</span>';
+  if(s==='masak') return '<span class="tag masak">🔥 '+TT('dimasak','Dimasak')+'</span>';
+  if(s==='siap') return '<span class="tag siap">🍽️ '+TT('siap','Siap')+'</span>';
+  if(s==='antar') return '<span class="tag antar">🚀 '+TT('diantar','Diantar')+'</span>';
   return esc(s);
 }
 function renderPesanan(){
@@ -426,7 +491,7 @@ function renderPesanan(){
   let allTakeaway = list.length > 0 && list.every(o => o.tipe === 'takeaway');
   document.getElementById('listPesanan').innerHTML=list.map(o=>{
     let m=menus.find(x=>x.n===o.menu); let h=o.harga>0?o.harga:(m?hargaAkhir(m):0); let t=h*(o.qty||1); sub+=t;
-    return '<div class="itemPesan"><div><b>'+esc(o.menu)+' x'+o.qty+'</b>'+(o.varian?' <span class="tag">'+esc(o.varian)+'</span>':'')+(o.tipe==='takeaway'?' <span class="tag">🥡 '+TT('takeaway','Bungkus')+'</span>':'')+(o.catatan?'<br><span class="note-badge">📝 '+esc(o.catatan)+'</span>':'')+'</div><span>'+FM(t)+' • '+labelStatus(o.status)+'</span></div>';
+    return '<div class="item-pesan"><div><b>'+esc(o.menu)+' <span class="num">x'+o.qty+'</span></b>'+(o.varian?' <span class="tag varian">'+esc(o.varian)+'</span>':'')+(o.tipe==='takeaway'?' <span class="tag takeaway">🥡 '+TT('takeaway','Bungkus')+'</span>':'')+(o.catatan?'<br><span class="note-badge">📝 '+esc(o.catatan)+'</span>':'')+'</div><span class="num" style="text-align:right">'+FM(t)+' '+labelStatus(o.status)+'</span></div>';
   }).join('');
   let tx = typeof window.hitungPajakDanService === 'function' ? window.hitungPajakDanService(sub, null, allTakeaway ? 'takeaway' : 'dine') : { servicePersen:0, serviceNilai:0, pajakPersen:0, pajakLabel:'PPN', pajakNilai:0, termasukPajak:false, totalAkhir:sub };
   let taxEl = document.getElementById('pajakEstimasiMeja');
@@ -434,7 +499,7 @@ function renderPesanan(){
     let pLines = [];
     if(tx.serviceNilai > 0) pLines.push(TT('service_charge','Service') + ' ' + tx.servicePersen + '%: ' + FM(tx.serviceNilai));
     if(tx.pajakNilai > 0) pLines.push(tx.pajakLabel + ' ' + tx.pajakPersen + '%' + (tx.termasukPajak ? ' (ink)' : '') + ': ' + FM(tx.pajakNilai));
-    taxEl.innerText = pLines.join(' • ');
+    taxEl.innerText = pLines.join(' · ');
   }
   document.getElementById('totalPesanan').innerText=FM(tx.totalAkhir);
 }
@@ -459,10 +524,10 @@ async function loadAll(){
   }
   if(pengaturan.nama_warung) document.getElementById('namaWarung').innerText=pengaturan.nama_warung;
   if(pengaturan.jam_buka) document.getElementById('infoJam').innerText=pengaturan.jam_buka;
-  if(pengaturan.banner){ let b=document.getElementById('bannerPromo'); b.style.display='block'; b.innerHTML='<b>'+esc(pengaturan.banner)+'</b>'; }
+  if(pengaturan.banner){ let b=document.getElementById('bannerPromo'); b.style.display='flex'; b.innerHTML='<span>✨</span><b>'+esc(pengaturan.banner)+'</b>'; }
   let buka=(pengaturan.status_buka||'Buka')==='Buka';
-  let sw=document.getElementById('statusWarung'); sw.innerText=buka?TT('status_buka','Buka'):TT('status_tutup','Tutup'); sw.className='badge '+(buka?'buka':'tutup');
-  document.getElementById('infoWarung2').innerText=(pengaturan.jam_buka||'-')+' • WA: '+(pengaturan.no_wa||'-');
+  let sw=document.getElementById('statusWarung'); sw.innerText=buka?TT('status_buka','Buka'):TT('status_tutup','Tutup'); sw.className='store-status '+(buka?'buka':'tutup');
+  document.getElementById('infoWarung2').innerText=(pengaturan.jam_buka||'-')+' · WA: '+(pengaturan.no_wa||'-');
   document.getElementById('kodeTampil').innerText=KODE;
   document.getElementById('mejaTampil').innerText=MEJA||'-';
   if(pengaturan.qr) document.getElementById('imgQR').src=pengaturan.qr;
@@ -485,7 +550,7 @@ function startPush(){
 }
 (function(){
   let lang = localStorage.getItem('bahasa_hp') || 'ms';
-  document.querySelectorAll('.lang button').forEach(b=>b.classList.remove('on'));
+  document.querySelectorAll('.store-lang button').forEach(b=>b.classList.remove('on'));
   let b=document.getElementById('btn-'+lang); if(b) b.classList.add('on');
   if(typeof window.terapkanTerjemahanOtomatis === 'function') window.terapkanTerjemahanOtomatis();
 })();

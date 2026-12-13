@@ -1,5 +1,5 @@
 // sw.js - biar bisa dibuka walau offline & bisa di-install
-const CACHE = 'kasirmudah-v1';
+const CACHE = 'kasirmudah-v13';
 const CORE = ['index.html','style.css','config.js','license.js','offline.js','manifest.json'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).then(()=>self.skipWaiting()));

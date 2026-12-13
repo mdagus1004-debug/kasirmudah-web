@@ -1,97 +1,84 @@
 <!DOCTYPE html>
-<html><head>
+<html lang="ms"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Masuk - WarungKu</title>
+<link rel="stylesheet" href="style.css?v=13.0">
 <style>
-*{box-sizing:border-box}
-:root{--bg:#faf8f5;--card:#fff;--text:#111;--muted:#6b6b6b;--line:#e8e2d9;--gold:#c9a96a;--gold-bg:#fdfaf3;--black:#111;--danger:#b91c1c}
-body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;font-size:14px;line-height:1.5}
-.wrap{max-width:440px;margin:0 auto;padding:16px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px;margin-top:28px}
-.eyebrow{font-size:11px;letter-spacing:2.5px;color:var(--gold);font-weight:700;text-transform:uppercase}
-h2{margin:8px 0 0;font-size:22px;letter-spacing:-.4px}
-.sub{color:var(--muted);font-size:13px;margin:6px 0 0}
-button{width:100%;padding:12px;margin:8px 0;border:1px solid var(--line);border-radius:11px;background:#f3f4f6;color:var(--text);font-weight:650;font-size:14px;cursor:pointer}
-button:disabled{opacity:.55;cursor:not-allowed}
-button.primary{background:var(--black);color:#fff;border-color:var(--black)}
-input{width:100%;padding:11px 12px;margin:8px 0;box-sizing:border-box;border:1px solid var(--line);border-radius:10px;background:#f9fafb;outline:none;font-size:14px;color:var(--text)}
-input:focus{border-color:#111;background:#fff}
-.tab{display:flex;gap:8px;margin-top:16px}.tab button{flex:1;margin:0}.tab button.active{background:var(--black);color:#fff;border-color:var(--black)}
-.peran{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.peran button{flex:1;min-width:70px;margin:0;padding:10px;font-size:13px}.peran button.active{background:var(--black);color:#fff;border-color:var(--black)}
-.peran-label{font-size:12px;color:var(--muted);margin:14px 0 0}
-hr{border:0;border-top:1px solid var(--line);margin:16px 0}
-#pesan{color:#166534;font-size:13px;min-height:18px}
+.masuk-top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.masuk-top select{width:auto;min-width:145px;min-height:36px;padding:6px 10px;font-size:12.5px}
+.peran-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px}
+.peran-grid button{min-height:40px;padding:8px 6px;font-size:12.5px;background:var(--surface-subtle);border:1px solid var(--line)}
+.peran-grid button.active{background:var(--primary);color:#fff;border-color:var(--primary)}
+.form-stack{display:flex;flex-direction:column;gap:8px;margin-top:14px}
+#pesan{color:var(--success);font-size:13px;min-height:18px;margin:12px 0 0}
 #pesan.err{color:var(--danger);font-weight:600}
-a{color:var(--text);font-weight:600}
-.center{text-align:center}
-#pilihBahasa{margin-top:12px}
-#pilihBahasa select{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:#f9fafb;font-size:14px}
-.subnote{font-size:12px;color:var(--muted);margin:4px 0 0}
-@media(min-width:900px){.wrap{max-width:480px;padding:28px 16px}.card{padding:26px}}
 </style>
 </head>
-<body>
-<div class="wrap"><div class="card">
-<div class="eyebrow" id="t-eyebrow">Kasir Restoran</div>
-<h2>WarungKu</h2>
-<p class="sub" id="t-sub">Trial 14 hari gratis.</p>
-
-<div id="pilihBahasa">
-<select id="pilihBahasaSelect" onchange="tukarBahasaMasuk(this.value)">
-<option value="ms">🇲🇾 Bahasa Melayu</option>
-<option value="id">🇮🇩 Bahasa Indonesia</option>
-<option value="en">🇬🇧 English</option>
-</select>
+<body class="auth-page">
+<div class="auth-wrap"><div class="auth-card">
+<div class="masuk-top">
+  <div>
+    <div class="auth-eyebrow" id="t-eyebrow">Kasir Restoran</div>
+    <h2>WarungKu</h2>
+  </div>
+  <div id="pilihBahasa">
+    <select id="pilihBahasaSelect" onchange="tukarBahasaMasuk(this.value)">
+      <option value="ms">🇲🇾 Melayu</option>
+      <option value="id">🇮🇩 Indonesia</option>
+      <option value="en">🇬🇧 English</option>
+    </select>
+  </div>
 </div>
+<p class="auth-sub" id="t-sub">Trial 14 hari gratis.</p>
 
-<p class="peran-label" id="t-pilihPeran">Pilih Peran:</p>
-<div class="peran">
+<label id="t-pilihPeran" style="margin-top:14px">Pilih Peran:</label>
+<div class="peran-grid">
   <button id="peran-bos" class="active" onclick="pilihPeran('bos')">BOS</button>
   <button id="peran-kasir" onclick="pilihPeran('kasir')">Kasir</button>
   <button id="peran-pelayan" onclick="pilihPeran('pelayan')">Pelayan</button>
   <button id="peran-dapur" onclick="pilihPeran('dapur')">Dapur</button>
 </div>
 
-<div class="tab">
+<div class="auth-seg">
   <button id="tabDaftar" class="active" onclick="gantiTab('daftar')">Daftar Baru</button>
   <button id="tabMasuk" onclick="gantiTab('masuk')">Masuk Lagi</button>
 </div>
 
-<div id="formDaftar">
+<div id="formDaftar" class="form-stack">
   <input id="emailDaftar" type="email" placeholder="Email Gmail">
   <input id="namaWarung" placeholder="Nama Restoran / Warung">
   <div id="boxPinBos">
     <input id="pinBosDaftar" placeholder="Buat PIN BOS 4 angka" maxlength="4" inputmode="numeric" type="password">
   </div>
-  <button onclick="kirimOTP('daftar')" id="t-kirimDaftar">Kirim OTP ke Email</button>
-  <hr>
+  <button class="btn-ghost" onclick="kirimOTP('daftar')" id="t-kirimDaftar">Kirim OTP ke Email</button>
+  <hr class="auth-divider" style="margin:6px 0">
   <input id="otp" placeholder="Kode OTP 6 angka" maxlength="10" inputmode="numeric">
-  <button class="primary" onclick="verifikasi()" id="t-verifikasi">Verifikasi & Masuk BOS</button>
+  <button class="btn-primary" onclick="verifikasi()" id="t-verifikasi">Verifikasi & Masuk BOS</button>
 </div>
 
-<div id="formMasuk" style="display:none">
-  <div class="tab" style="margin-top:12px">
+<div id="formMasuk" class="form-stack" style="display:none">
+  <div class="auth-seg" style="margin-top:0">
     <button id="tabLoginPin" class="active" onclick="gantiMetodeMasuk('pin')">Kode + PIN</button>
     <button id="tabLoginOtp" onclick="gantiMetodeMasuk('otp')">Email + OTP</button>
   </div>
-  <div id="masukPinBox" style="margin-top:8px">
+  <div id="masukPinBox" class="form-stack" style="margin-top:6px">
     <input id="kodeWarungMasuk" placeholder="Kode Warung (contoh: KM-XXXX-XXXX)">
     <input id="pinMasuk" placeholder="PIN 4 angka" maxlength="4" inputmode="numeric" type="password" onkeydown="if(event.key==='Enter')masukPakaiPin()">
-    <button class="primary" onclick="masukPakaiPin()" id="t-masukPinBtn">Masuk dengan PIN</button>
+    <button class="btn-primary" onclick="masukPakaiPin()" id="t-masukPinBtn">Masuk dengan PIN</button>
   </div>
-  <div id="masukOtpBox" style="display:none;margin-top:8px">
+  <div id="masukOtpBox" class="form-stack" style="display:none;margin-top:6px">
     <input id="emailMasuk" type="email" placeholder="Email yang dulu daftar">
-    <button onclick="kirimOTP('masuk')" id="t-kirimMasuk">Kirim OTP ke Email</button>
-    <hr>
+    <button class="btn-ghost" onclick="kirimOTP('masuk')" id="t-kirimMasuk">Kirim OTP ke Email</button>
+    <hr class="auth-divider" style="margin:6px 0">
     <input id="otpMasuk" placeholder="Kode OTP 6 angka" maxlength="10" inputmode="numeric">
-    <button class="primary" onclick="verifikasi()" id="t-verifikasiMasuk">Verifikasi & Masuk</button>
+    <button class="btn-primary" onclick="verifikasi()" id="t-verifikasiMasuk">Verifikasi & Masuk</button>
   </div>
 </div>
 
 <p id="pesan"></p>
-<p class="subnote" id="otpHelp" style="display:none"></p>
-<p class="center"><a href="perpanjang.html" id="t-perpanjang">Trial habis? Perpanjang</a></p>
+<p class="muted" id="otpHelp" style="display:none;margin-top:4px"></p>
+<p style="text-align:center;margin:14px 0 0"><a href="perpanjang.html" id="t-perpanjang" style="color:var(--ink);font-weight:700;text-decoration:none">Trial habis? Perpanjang</a></p>
 </div></div>
 
 <script src="config.js"></script>
@@ -177,8 +164,8 @@ function gantiTab(m){
   }
   document.getElementById('tabDaftar').className = m==='daftar' ? 'active' : '';
   document.getElementById('tabMasuk').className = m==='masuk' ? 'active' : '';
-  document.getElementById('formDaftar').style.display = m==='daftar' ? 'block' : 'none';
-  document.getElementById('formMasuk').style.display = m==='masuk' ? 'block' : 'none';
+  document.getElementById('formDaftar').style.display = m==='daftar' ? 'flex' : 'none';
+  document.getElementById('formMasuk').style.display = m==='masuk' ? 'flex' : 'none';
   setPesan('', false);
   updateBoxPin();
   if(m === 'masuk'){
@@ -191,8 +178,8 @@ function gantiMetodeMasuk(met){
   metodeMasuk = met;
   document.getElementById('tabLoginPin').className = met==='pin' ? 'active' : '';
   document.getElementById('tabLoginOtp').className = met==='otp' ? 'active' : '';
-  document.getElementById('masukPinBox').style.display = met==='pin' ? 'block' : 'none';
-  document.getElementById('masukOtpBox').style.display = met==='otp' ? 'block' : 'none';
+  document.getElementById('masukPinBox').style.display = met==='pin' ? 'flex' : 'none';
+  document.getElementById('masukOtpBox').style.display = met==='otp' ? 'flex' : 'none';
   setPesan('', false);
 }
 

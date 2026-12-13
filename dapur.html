@@ -1,69 +1,75 @@
 <!DOCTYPE html><html lang="ms"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Dapur - WarungKu V10.0</title><link rel="stylesheet" href="style.css?v=10.0">
+<title>Dapur - WarungKu</title>
 <link rel="manifest" href="manifest.json">
-<meta name="theme-color" content="#16a34a">
-<style>
-.hidden{display:none!important}
-.dot{display:inline-block;width:8px;height:8px;border-radius:999px;background:#9ca3af}.dot.on{background:#16a34a}
-.text-danger{color:#b91c1c}.text-success{color:#166534}
-input{width:100%;padding:10px 11px;border:1px solid #e8e2d9;border-radius:9px;background:#f9fafb;outline:none;font-size:14px;color:#111;margin:4px 0}
-button:disabled{opacity:.55;cursor:not-allowed}
-.win-bar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid #e8e2d9;display:flex;z-index:50;padding:6px}.win-bar button{flex:1;border:0;background:transparent;font-size:12px;padding:10px 4px;cursor:pointer;font-weight:600}.win-bar button.active{background:#111;color:#fff;border-radius:10px}
-.win-sidebar{display:none}
-.win-start{position:fixed;left:0;right:0;bottom:58px;background:#fff;border-top:1px solid #e8e2d9;border-radius:18px 18px 0 0;z-index:60;max-height:70vh;overflow:auto;padding:14px;display:none;box-shadow:0 -10px 40px rgba(0,0,0,.15)}
-.win-start.open{display:block}
-.win-start input{width:100%;padding:10px 11px;border:1px solid #e8e2d9;border-radius:9px;background:#f9fafb;margin-bottom:10px}
-.win-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}.win-grid button{padding:14px 6px;font-size:12px;background:#f9fafb;border:1px solid #e8e2d9;border-radius:9px;cursor:pointer;font-weight:600}.win-grid button b{display:block;font-size:18px}
-.win-logout{width:100%;margin-top:12px;background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;border-radius:9px;padding:10px;cursor:pointer;font-weight:600}
-#pilihBahasa select{width:100%;padding:11px 12px;border:1px solid #e8e2d9;border-radius:10px;background:#f9fafb;font-size:14px}
-body{padding-bottom:72px}
-@media(min-width:900px){body{padding-bottom:0;padding-left:210px}.win-bar{display:none}.win-sidebar{display:flex;flex-direction:column;position:fixed;left:0;top:0;bottom:0;width:210px;background:#fff;border-right:1px solid #e8e2d9;z-index:50;padding:14px}.win-sidebar button{width:100%;text-align:left;margin:3px 0;background:transparent;border:0;padding:10px;cursor:pointer;font-weight:600;border-radius:9px}.win-sidebar button.active{background:#111;color:#fff}.win-start{left:210px;right:auto;width:420px;bottom:0;top:0;max-height:none;border-radius:0;border-top:0;border-right:1px solid #e8e2d9}.win-sidebar .logout{margin-top:auto}}
-</style>
+<meta name="theme-color" content="#0f172a">
+<link rel="stylesheet" href="style.css?v=13.0">
 </head>
-<body>
-<div class="win-sidebar">
-<b style="font-size:16px">WarungKu • <span data-i18n="dapur">Dapur</span></b><p class="muted" style="font-size:12px"><span data-i18n="kamu_sebagai">Kamu sebagai</span>: <span data-i18n="dapur">Dapur</span></p>
-<button onclick="bukaStart()">⊞ Start</button>
-<button class="active" onclick="tutupStart();window.scrollTo(0,0)">🍳 <span data-i18n="dapur">Dapur</span></button>
-<button onclick="bukaStart()">🌐 <span data-i18n="bahasa">Bahasa</span></button>
-<button class="logout win-logout" onclick="logoutDapur()">⏻ <span data-i18n="keluar">Keluar</span></button>
-</div>
+<body class="pos-shell">
 
-<header><h1 id="judulDapur">🍳 Dapur V10.0</h1><p><span class="muted"><span data-i18n="kamu_sebagai">Kamu sebagai</span>: <span data-i18n="dapur">Dapur</span></span> • <span class="muted" id="lockInfo" style="display:none;font-weight:700"></span></p></header>
+<aside class="pos-sidebar">
+  <div class="pos-sidebar-head">
+    <div class="pos-brand"><span class="pos-brand-mark">W</span><span>WarungKu</span></div>
+    <p class="pos-sidebar-sub"><span data-i18n="kamu_sebagai">Kamu sebagai</span>: <b data-i18n="dapur">Dapur</b></p>
+  </div>
+  <button class="pos-nav-btn active" onclick="window.scrollTo({top:0,behavior:'smooth'})">🍳 <span data-i18n="dapur">Dapur</span></button>
+  <button class="pos-nav-btn" onclick="document.getElementById('orderDapur').scrollIntoView({behavior:'smooth'})">📋 <span>KDS Order</span></button>
+  <button class="pos-nav-btn" onclick="document.getElementById('pilihBahasaDapur').scrollIntoView({behavior:'smooth'})">🌐 <span data-i18n="bahasa">Bahasa</span></button>
+  <div class="pos-sidebar-foot">
+    <button class="pos-logout-btn" onclick="logoutDapur()">⏻ <span data-i18n="keluar">Keluar</span></button>
+  </div>
+</aside>
+
+<header class="pos-header">
+  <div class="pos-header-left">
+    <h1 id="judulDapur">🍳 Dapur</h1>
+    <span class="pos-role-chip" id="lockInfo" style="display:none"></span>
+  </div>
+  <div class="pos-header-right">
+    <span class="pos-live-ind"><span class="dot on"></span>KDS</span>
+    <button class="pos-header-btn no-print" onclick="logoutDapur()">⏻ <span data-i18n="keluar">Keluar</span></button>
+  </div>
+</header>
+
 <div class="wrap">
-<div class="card no-print card-status"><p class="muted" id="statusKonek" data-i18n="menghubungkan">Menghubungkan...</p><p class="muted" id="lastUpdate">-</p><p class="muted" id="mataUangTampil">-</p></div>
+  <div class="status-strip no-print">
+    <div class="status-strip-info">
+      <p id="statusKonek" data-i18n="menghubungkan">Menghubungkan...</p>
+      <p id="lastUpdate" class="num-mono">-</p>
+      <p id="mataUangTampil" class="num">-</p>
+    </div>
+    <div class="status-strip-actions">
+      <button class="btn-ghost" style="min-height:34px;padding:5px 11px;font-size:12px" onclick="loadAll(renderDapur)" data-i18n="refresh">Refresh</button>
+    </div>
+  </div>
 
-<div id="pinGateDapur" class="card">
-  <h2 id="txtMasukDapur" data-i18n="masuk_dapur">Masuk Dapur</h2>
-  <input id="inputPinDapur" placeholder="PIN 4 angka" data-i18n-ph="pin_4_angka" maxlength="4" inputmode="numeric" type="password" onkeydown="if(event.key==='Enter')cekPinDapur()">
-  <button class="btn-primary" onclick="cekPinDapur()" style="width:100%;margin-top:10px" id="btnBukaDapur" data-i18n="masuk_dapur">Buka Dapur</button>
-  <p class="muted text-danger" id="pinErrorDapur"></p>
+  <div id="pinGateDapur" class="card pin-gate-card">
+    <h2 id="txtMasukDapur" data-i18n="masuk_dapur">Masuk Dapur</h2>
+    <input id="inputPinDapur" placeholder="PIN 4 angka" data-i18n-ph="pin_4_angka" maxlength="4" inputmode="numeric" type="password" onkeydown="if(event.key==='Enter')cekPinDapur()">
+    <button class="btn-primary" onclick="cekPinDapur()" style="width:100%;margin-top:10px" id="btnBukaDapur" data-i18n="masuk_dapur">Buka Dapur</button>
+    <p class="muted text-danger" id="pinErrorDapur"></p>
+  </div>
+
+  <div id="dapurContent" class="hidden">
+    <div class="card">
+      <h2 id="txtDapur">🍳 Dapur</h2>
+      <div id="listDapurBtn" class="kds-stations"></div>
+      <div id="orderDapur"></div>
+    </div>
+
+    <div class="card no-print" style="max-width:460px">
+      <h2 id="txtBahasa" data-i18n="bahasa">Bahasa</h2>
+      <div id="pilihBahasa"><select id="pilihBahasaDapur" onchange="setBahasa3(this.value)"><option value="ms">🇲🇾 Bahasa Melayu</option><option value="id">🇮🇩 Bahasa Indonesia</option><option value="en">🇬🇧 English</option></select></div>
+      <p class="muted" style="margin:8px 0 0" data-i18n="info_bahasa_staf">Bahasa ikut HP ini. Mata uang ikut warung, BOS yang set di Pengaturan BOS.</p>
+    </div>
+  </div>
 </div>
 
-<div id="dapurContent" class="hidden">
-  <div class="card"><h2 id="txtDapur">🍳 Dapur</h2><div id="listDapurBtn"></div><div id="orderDapur"></div></div>
-</div>
-
-<div class="card no-print"><h2 id="txtBahasa" data-i18n="bahasa">Bahasa</h2><div id="pilihBahasa"><select id="pilihBahasaDapur" onchange="setBahasa3(this.value)"><option value="ms">🇲🇾 Bahasa Melayu</option><option value="id">🇮🇩 Bahasa Indonesia</option><option value="en">🇬🇧 English</option></select></div><p class="muted" data-i18n="info_bahasa_staf">Bahasa ikut HP ini. Mata uang ikut warung, BOS yang set di Pengaturan BOS.</p></div>
-</div>
-
-<div class="win-start" id="winStart">
-<input id="cariTombol" data-i18n-ph="cari" placeholder="Cari..." oninput="cariTombolDapur(this.value)">
-<div class="win-grid" id="winGridAll">
-<button onclick="tutupStart();window.scrollTo(0,0)"><b>🍳</b><span data-i18n="dapur">Dapur</span></button>
-<button onclick="tutupStart();document.getElementById('orderDapur').scrollIntoView()"><b>📋</b>Order</button>
-<button onclick="tutupStart();document.getElementById('pilihBahasaDapur').focus()"><b>🌐</b><span data-i18n="bahasa">Bahasa</span></button>
-</div>
-<button class="win-logout" onclick="logoutDapur()">⏻ <span data-i18n="keluar">Keluar</span></button>
-<button style="width:100%;margin-top:8px;padding:10px;border:1px solid #e8e2d9;border-radius:9px;background:#f3f4f6;cursor:pointer" onclick="tutupStart()" data-i18n="tutup">Tutup</button>
-</div>
-
-<div class="win-bar">
-<button onclick="bukaStart()">⊞ Start</button>
-<button class="active" onclick="window.scrollTo(0,0)">🍳 <span data-i18n="dapur">Dapur</span></button>
-<button onclick="document.getElementById('orderDapur').scrollIntoView()">📋 Order</button>
-<button onclick="bukaStart()">🔍 <span data-i18n="cari">Cari</span></button>
-</div>
+<nav class="pos-bottom-bar no-print">
+  <button class="active" onclick="window.scrollTo({top:0,behavior:'smooth'})"><span class="nav-ico">🍳</span><span data-i18n="dapur">Dapur</span></button>
+  <button onclick="document.getElementById('orderDapur').scrollIntoView({behavior:'smooth'})"><span class="nav-ico">📋</span><span>Order</span></button>
+  <button onclick="document.getElementById('pilihBahasaDapur').scrollIntoView({behavior:'smooth'})"><span class="nav-ico">🌐</span><span data-i18n="bahasa">Bahasa</span></button>
+  <button onclick="logoutDapur()"><span class="nav-ico">⏻</span><span data-i18n="keluar">Keluar</span></button>
+</nav>
 
 <script src="https://cdn.jsdelivr.net/npm/appwrite@30.0.0/dist/iife/sdk.js"></script>
 <script src="config.js?v=10.0"></script>
@@ -71,9 +77,6 @@ body{padding-bottom:72px}
 <script src="offline.js?v=1"></script>
 <script src="bahasa.js?v=12.0"></script>
 <script>
-function bukaStart(){ document.getElementById('winStart').classList.add('open'); }
-function tutupStart(){ document.getElementById('winStart').classList.remove('open'); }
-function cariTombolDapur(q){ q=(q||'').toLowerCase(); document.querySelectorAll('#winGridAll button').forEach(function(b){ b.style.display = b.textContent.toLowerCase().indexOf(q)>-1 ? '' : 'none'; }); }
 function setBahasa3(b){ localStorage.setItem('bahasa_hp', b); if(window.setBahasa){ try{ window.setBahasa(b); return; }catch(e){} } location.reload(); }
 function tampilDapur(){
   var sel=document.getElementById('pilihBahasaDapur'); if(sel) sel.value=localStorage.getItem('bahasa_hp')||'ms';
