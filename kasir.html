@@ -25,8 +25,10 @@ button:disabled{opacity:.55;cursor:not-allowed}
 .dot{display:inline-block;width:8px;height:8px;border-radius:999px;background:#9ca3af}.dot.on{background:#16a34a}
 .toast-msg{font-size:13px;font-weight:600;margin-top:8px;min-height:18px;color:#166534}.toast-msg.err{color:var(--danger)}
 #pilihKasirArea,#pilihBayarArea{display:flex;gap:6px;flex-wrap:wrap}
-.modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;padding:16px;z-index:50}.modal.open{display:flex}.modal-box{background:#fff;border-radius:14px;padding:16px;width:100%;max-width:420px;max-height:90vh;overflow:auto}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;padding:16px;z-index:50}.modal.open{display:flex}.modal-box{background:#fff;border-radius:14px;padding:16px;width:100%;max-width:440px;max-height:90vh;overflow:auto}
 .struk{font-family:ui-monospace,monospace;font-size:13px;white-space:pre-wrap}
+.note-badge{display:inline-block;margin-top:3px;padding:2px 7px;border-radius:6px;background:#fef3c7;color:#92400e;font-size:11.5px;font-weight:600}
+select{width:100%;padding:10px 11px;border:1px solid var(--line);border-radius:9px;background:#f9fafb;outline:none;font-size:14px;color:var(--text);margin:4px 0}
 /* WINDOWS */
 .win-bar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);display:flex;z-index:50;padding:6px}.win-bar button{flex:1;border:0;background:transparent;font-size:12px;padding:10px 4px}.win-bar button.active{background:#111;color:#fff;border-radius:10px}
 .win-sidebar{display:none}
@@ -37,6 +39,13 @@ button:disabled{opacity:.55;cursor:not-allowed}
 .win-logout{width:100%;margin-top:12px;background:#fef2f2;color:#b91c1c;border-color:#fecaca}
 #pilihBahasa select{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:#f9fafb;font-size:14px}
 @media(min-width:900px){body{padding-bottom:0;padding-left:210px}.wrap{padding:18px}.card{padding:16px}.win-bar{display:none}.win-sidebar{display:flex;flex-direction:column;position:fixed;left:0;top:0;bottom:0;width:210px;background:#fff;border-right:1px solid var(--line);z-index:50;padding:14px}.win-sidebar button{width:100%;text-align:left;margin:3px 0;background:transparent;border:0}.win-sidebar button.active{background:#111;color:#fff}.win-start{left:210px;right:auto;width:420px;bottom:0;top:0;max-height:none;border-radius:0;border-top:0;border-right:1px solid var(--line)}.win-sidebar .logout{margin-top:auto}}
+@media print{
+  body{padding:0!important;background:#fff!important}
+  header,.wrap,.win-bar,.win-sidebar,.win-start,.no-print{display:none!important}
+  #modalStruk{position:static!important;background:none!important;display:block!important;padding:0!important}
+  #modalStruk .modal-box{box-shadow:none!important;max-width:58mm!important;width:58mm!important;padding:2mm!important;margin:0!important;border-radius:0!important;max-height:none!important;overflow:visible!important}
+  #strukPrint{font-size:11px!important;line-height:1.35!important}
+}
 </style>
 </head>
 <body>
@@ -50,7 +59,7 @@ button:disabled{opacity:.55;cursor:not-allowed}
 
 <header><h1 id="txtJudulKasir">Kasir</h1><p><span class="muted">Kamu sebagai: Kasir</span> • WarungKu</p></header>
 <div class="wrap">
-<div class="card no-print card-status"><p class="muted" id="statusKonek">Menghubungkan...</p><p class="muted" id="lastUpdate">-</p><p class="muted" id="mataUangTampil">Mata uang: -</p><p class="muted text-success" id="lockInfo" style="display:none;font-weight:700"></p></div>
+<div class="card no-print card-status"><p class="muted" id="statusKonek">Menghubungkan...</p><p class="muted" id="lastUpdate">-</p><p class="muted" id="mataUangTampil">Mata uang: -</p><p class="muted" id="pajakKasirInfo">Pajak: -</p><p class="muted text-success" id="lockInfo" style="display:none;font-weight:700"></p></div>
 
 <div id="pinGateKasir" class="card">
   <h2 id="txtMasukKasir">Masuk Kasir</h2>
@@ -62,11 +71,30 @@ button:disabled{opacity:.55;cursor:not-allowed}
 <div id="kasirContent" class="hidden">
   <div class="card"><h2 id="txtKasirBertugas">Kasir Bertugas</h2><div id="pilihKasirArea"></div><h2 style="margin-top:14px" id="txtCaraBayar">Cara Bayar</h2><div id="pilihBayarArea"></div><p class="toast-msg" id="kasirMsg"></p></div>
   <div class="card"><h2 id="txtMejaBelumLunas">Meja Belum Lunas</h2><div id="listKasir"></div></div>
+  <div class="card no-print">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+      <h2 id="txtShiftKasir" style="margin:0">Tutup Shift Kasir</h2>
+      <button class="btn-ghost" onclick="toggleShiftCard()">Buka / Tutup</button>
+    </div>
+    <div id="boxShiftKasir" class="hidden" style="margin-top:10px">
+      <div class="row">
+        <div><label>Kas Awal (Modal Laci)</label><input id="shiftKasAwal" type="number" min="0" step="any" placeholder="0"></div>
+        <div><label>Uang Fisik Laci</label><input id="shiftKasFisik" type="number" min="0" step="any" placeholder="0"></div>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button class="btn-primary" onclick="simpanShiftKasir()">Simpan & Hitung Shift</button>
+        <button class="btn-ghost" onclick="salinShiftKasir()">Salin Laporan Shift</button>
+      </div>
+      <div id="shiftSummary" class="muted" style="margin-top:10px">Belum dihitung.</div>
+    </div>
+  </div>
 </div>
 
 <div class="card no-print"><h2 id="txtBahasa">Bahasa</h2><div id="pilihBahasa"><select id="pilihBahasaKasir" onchange="setBahasa3(this.value)"><option value="ms">🇲🇾 Bahasa Melayu</option><option value="id">🇮🇩 Bahasa Indonesia</option><option value="en">🇬🇧 English</option></select></div><p class="muted" id="txtInfoBahasa">Bahasa ikut HP ini. Mata uang ikut warung, BOS yang set di Pengaturan BOS.</p></div>
 </div>
-<div id="modalStruk" class="modal"><div class="modal-box" style="text-align:left"><div id="strukPrint" class="struk"></div><div class="row no-print" style="margin-top:10px"><button class="btn-blue" onclick="window.print()" id="btnPrintStruk">Print</button><button class="btn-orange" onclick="salinStruk()" id="btnSalinStruk">Salin</button></div><button class="btn-ghost no-print" style="width:100%;margin-top:8px" onclick="tutupStruk()" id="btnTutupStruk">Tutup</button><p class="muted" id="strukInfo"></p></div></div>
+<div id="modalStruk" class="modal"><div class="modal-box" style="text-align:left"><div id="strukPrint" class="struk"></div><div class="row no-print" style="margin-top:10px"><button class="btn-blue" onclick="window.print()" id="btnPrintStruk">Print</button><button class="btn-orange" onclick="salinStruk()" id="btnSalinStruk">Salin</button><button class="btn-ghost" onclick="kirimRawBT()">RawBT</button></div><button class="btn-ghost no-print" style="width:100%;margin-top:8px" onclick="tutupStruk()" id="btnTutupStruk">Tutup</button><p class="muted no-print" id="strukInfo"></p></div></div>
+<div id="modalSplit" class="modal"><div class="modal-box" style="text-align:left"><h3 id="splitTitle" style="margin:0 0 8px">Split Bill</h3><div id="splitItemsArea"></div><label>Diskon Tambahan Split</label><input id="splitDiskon" type="number" min="0" step="any" placeholder="0" oninput="hitungSplitPreview()"><p id="splitTotalInfo" style="font-weight:800;margin:8px 0">-</p><div id="splitBayarArea"><label>Uang Bayar</label><input id="splitBayarInp" type="number" min="0" step="any" placeholder="0" oninput="hitungSplitPreview()"><p id="splitKembalianInfo" class="muted"></p></div><div class="row" style="margin-top:10px"><button class="btn-primary" id="btnProsesSplit" onclick="prosesSplitBill()">Bayar Split</button><button class="btn-ghost" onclick="tutupSplitBill()">Batal</button></div></div></div>
+<div id="modalPindah" class="modal"><div class="modal-box" style="text-align:left"><h3 id="pindahTitle" style="margin:0 0 8px">Pindah Meja</h3><p class="muted" id="pindahSub">Pilih meja tujuan:</p><select id="pindahTujuan"></select><div class="row" style="margin-top:10px"><button class="btn-primary" onclick="konfirmasiPindahMeja()">Pindahkan</button><button class="btn-ghost" onclick="tutupPindahMeja()">Batal</button></div></div></div>
 
 <div class="win-start" id="winStart">
 <input id="cariTombol" placeholder="Cari tombol... Bahasa / Keluar" oninput="cariTombolKasir(this.value)">
@@ -105,9 +133,14 @@ function cariTombolKasir(q){ q=(q||'').toLowerCase(); document.querySelectorAll(
 function setBahasa3(b){ localStorage.setItem('bahasa_hp', b); if(window.setBahasa){ try{ window.setBahasa(b); return; }catch(e){} } location.reload(); }
 function tampilKasir(){
   var sel=document.getElementById('pilihBahasaKasir'); if(sel) sel.value=localStorage.getItem('bahasa_hp')||'ms';
-  var s=''; try{ s=localStorage.getItem('mata_uang_simbol')||''; if(!s && window.getKodeWarung){ var k=window.getKodeWarung()||''; if(k) s=localStorage.getItem('mata_uang_simbol_'+k)||''; } }catch(e){}
+  var s=''; var sen='2';
+  try{
+    var k=window.getKodeWarung ? (window.getKodeWarung()||'') : '';
+    s=(k && localStorage.getItem('mata_uang_simbol_'+k)) || localStorage.getItem('mata_uang_simbol') || '';
+    sen=(k && localStorage.getItem('mata_uang_sen_'+k)) || localStorage.getItem('mata_uang_sen') || '2';
+  }catch(e){}
   var el=document.getElementById('mataUangTampil'); if(el) el.textContent='Mata uang: '+(s||'-')+' (BOS yang set)';
-  if(s){ var sen=localStorage.getItem('mata_uang_sen')||'2'; window.UANG=function(n){ var v=Number(n)||0; return s+' '+v.toFixed(parseInt(sen)).replace(/\B(?=(\d{3})+(?!\d))/g,','); }; window.formatUang=window.UANG; }
+  if(s){ window.UANG=function(n){ var v=Number(n)||0; return s+' '+v.toFixed(parseInt(sen)||0).replace(/\B(?=(\d{3})+(?!\d))/g,','); }; window.formatUang=window.UANG; }
 }
 function logoutKasir(){
   try{

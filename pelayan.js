@@ -33,6 +33,8 @@ let _loading = false;
 let _pendingCb = null;
 let _sedangKirim = false;
 let _pinOk = false;
+let _prevTungguCount = -1;
+let _prevSiapCount = -1;
 
 function simpanCartLokal(){
   if(!KODE) return;
@@ -64,6 +66,8 @@ function defaultMenuSvg(nama){
 
 function getMenuImg(nama){
   try{
+    let m = db.menus.find(x => String(x.n || '').toLowerCase() === String(nama || '').toLowerCase());
+    if(m && m.foto && typeof m.foto === 'string' && m.foto.trim()) return m.foto.trim();
     let map = JSON.parse(localStorage.getItem('km_menu_img_' + KODE) || '{}');
     let u = map[String(nama || '').toLowerCase()];
     if(u && typeof u === 'string' && u.trim()) return u.trim();
@@ -147,6 +151,10 @@ function cekPinPelayan(){
   let pelayans = db.stafs.filter(s => s.p === 'Pelayan' || s.p === 'Bos');
   let matched = pelayans.find(s => String(s.pin || '') === pin);
   let pinBos = (LISENSI && LISENSI.pin_bos) ? String(LISENSI.pin_bos) : '';
+  if(!pelayans.some(s => /^\d{4}$/.test(String(s.pin || ''))) && !pinBos){
+    if(errEl) errEl.innerText = 'Belum ada PIN Pelayan atau PIN BOS. Minta BOS buat di BOS > Rakit.';
+    return;
+  }
   if(matched || (pinBos && pin === pinBos)){
     localStorage.removeItem(gagalPinPelayanKey());
     if(matched && matched.n){
@@ -196,7 +204,10 @@ async function getAll(c){
     try{
       const r = await dbApp.listRows(DB_ID, colId(c), [ Query.equal('kedai', KODE), Query.limit(100), Query.offset(o), Query.orderDesc('$createdAt') ]);
       let docs = r.rows || r.documents || []; s = s.concat(docs); if(docs.length < 100) break; o += 100; if(o > 10000) break;
-    }catch(e){ break; }
+    }catch(e){
+      if(o === 0) throw e;
+      break;
+    }
   }
   return s;
 }
@@ -216,8 +227,9 @@ async function syncOfflinePelayan(){
   if(!window.syncOffline) return;
   var n = await window.syncOffline(async function(item){
     if(item && item._type === 'upd') await dbApp.updateRow(DB_ID, colId(item.col), item.id, item.data);
-    else if(item && item._type === 'create'){ let copy = { ...item }; delete copy._type; delete copy._col; await dbApp.createRow(DB_ID, colId(item._col || 'orders'), ID.unique(), { ...copy, kedai: KODE }); }
-    else if(item && item.meja){ await dbApp.createRow(DB_ID, colId('orders'), ID.unique(), { ...item, kedai: KODE }); }
+    else if(item && item._type === 'del') await dbApp.deleteRow(DB_ID, colId(item.col), item.id);
+    else if(item && item._type === 'create'){ let copy = { ...item }; delete copy._type; delete copy._col; delete copy._kedai; await dbApp.createRow(DB_ID, colId(item._col || 'orders'), ID.unique(), { ...copy, kedai: KODE }); }
+    else if(item && item.meja){ let copy = { ...item }; delete copy._type; delete copy._col; delete copy._kedai; await dbApp.createRow(DB_ID, colId('orders'), ID.unique(), { ...copy, kedai: KODE }); }
   });
   if(n > 0){ setMsgPelayan(n + ' order offline terkirim.', false); await loadAll(renderPelayan); }
 }
@@ -230,13 +242,13 @@ function hargaDiskonMenu(m){
 }
 function stokSisa(nama){
   let m = db.menus.find(x => x.n === nama); if(!m) return 0;
-  let terpakai = db.orders.filter(o => o.menu === nama && o.status !== 'selesai' && o.status !== 'batal').reduce((a, o) => a + (o.qty || 1), 0);
+  let terpakai = db.orders.filter(o => o.menu === nama && o.status !== 'selesai' && o.status !== 'batal' && o.status !== 'tunggu').reduce((a, o) => a + (o.qty || 1), 0);
   let diKeranjang = (keranjang.find(x => x.nama === nama) || { qty: 0 }).qty;
   return Math.max(0, (m.stok || 0) - terpakai - diKeranjang);
 }
 function stokSisaTanpaKeranjang(nama){
   let m = db.menus.find(x => x.n === nama); if(!m) return 0;
-  let terpakai = db.orders.filter(o => o.menu === nama && o.status !== 'selesai' && o.status !== 'batal').reduce((a, o) => a + (o.qty || 1), 0);
+  let terpakai = db.orders.filter(o => o.menu === nama && o.status !== 'selesai' && o.status !== 'batal' && o.status !== 'tunggu').reduce((a, o) => a + (o.qty || 1), 0);
   return Math.max(0, (m.stok || 0) - terpakai);
 }
 
@@ -246,10 +258,22 @@ async function loadAll(cb){
   try{
     let d = await getAll('dapurs'), m = await getAll('menus'), mj = await getAll('mejas'), s = await getAll('stafs'), o = await getAll('orders');
     db.dapurs = d.map(x => ({ id: x.$id, nama: x.nama }));
-    db.menus = m.map(x => ({ id: x.$id, n: x.nama, h: toAngka(x.harga), modal: toAngka(x.modal), d: x.dapur, stok: parseStok(x.stok), diskon: Math.min(100, Math.max(0, toAngka(x.diskon))) }));
+    db.menus = m.map(x => ({ id: x.$id, n: x.nama, h: toAngka(x.harga), modal: toAngka(x.modal), d: x.dapur, stok: parseStok(x.stok), diskon: Math.min(100, Math.max(0, toAngka(x.diskon))), foto: x.foto_url || x.foto || '' }));
     db.mejas = mj.map(x => ({ id: x.$id, nama: x.nama }));
     db.stafs = s.map(x => ({ id: x.$id, n: x.nama, p: x.peran, pin: x.pin || '' }));
-    db.orders = o.map(x => ({ id: x.$id, meja: x.meja, menu: x.menu, qty: Math.max(1, toAngka(x.qty) || 1), status: x.status, created: x.$createdAt, harga: toAngka(x.harga), total: toAngka(x.total), pelayan: x.pelayan || '', kasir: x.kasir || '', bayar: x.bayar || '' }));
+    db.orders = o.map(x => {
+      let meta = typeof window.parseOrderMeta === 'function' ? window.parseOrderMeta(x.items) : {};
+      return { id: x.$id, meja: x.meja, menu: x.menu, qty: Math.max(1, toAngka(x.qty) || 1), status: x.status, created: x.$createdAt, harga: toAngka(x.harga), total: toAngka(x.total), pelayan: x.pelayan || '', kasir: x.kasir || '', bayar: x.bayar || '', catatan: meta.c || '', src: meta.src || '', payClaim: meta.pay || '' };
+    });
+    let menungguCount = db.orders.filter(x => x.status === 'tunggu').length;
+    let siapCount = db.orders.filter(x => x.status === 'siap').length;
+    if(_pinOk && _prevTungguCount >= 0 && menungguCount > _prevTungguCount && typeof window.playNotifBeep === 'function'){
+      window.playNotifBeep(960);
+    } else if(_pinOk && _prevSiapCount >= 0 && siapCount > _prevSiapCount && typeof window.playNotifBeep === 'function'){
+      window.playNotifBeep(740);
+    }
+    _prevTungguCount = menungguCount;
+    _prevSiapCount = siapCount;
     let pelayanAktif = db.stafs.filter(st => st.p === 'Pelayan' || st.p === 'Bos');
     if(stafPelayanDipilih && !pelayanAktif.some(st => st.n === stafPelayanDipilih)){ stafPelayanDipilih = ''; localStorage.removeItem('staf_pelayan_' + KODE); }
     if(mejaPilih && !db.mejas.some(mjItem => mjItem.nama === mejaPilih)){ mejaPilih = ''; simpanCartLokal(); }
@@ -292,7 +316,7 @@ function tambahKeranjang(id){
   let hd = hargaDiskonMenu(m);
   let ada = keranjang.find(x => x.nama === m.n);
   if(ada) ada.qty++;
-  else keranjang.push({ nama: m.n, harga: hd.hAkhir, hAsli: m.h, diskon: hd.disc, qty: 1 });
+  else keranjang.push({ nama: m.n, harga: hd.hAkhir, hAsli: m.h, diskon: hd.disc, qty: 1, catatan: '' });
   setMsgPelayan('', false);
   simpanCartLokal();
   renderKeranjang(); renderPelayan();
@@ -316,14 +340,63 @@ function hapusKeranjang(nama){
   simpanCartLokal();
   renderKeranjang(); renderPelayan();
 }
+function setCatatanKeranjang(nama, val){
+  let ada = keranjang.find(x => x.nama === nama);
+  if(ada){ ada.catatan = String(val || '').slice(0, 120); simpanCartLokal(); }
+}
 function renderKeranjang(){
   let el = document.getElementById('isiKeranjang'); if(!el) return;
-  el.innerHTML = keranjang.length ? keranjang.map(x => `<div class="item"><div><b>${esc(x.nama)} x${x.qty}</b><br><small>${FM(x.harga * x.qty)}${x.diskon > 0 ? ' <span class="text-danger">- ' + x.diskon + '%</span> <s class="muted">' + FM((x.hAsli || x.harga) * x.qty) + '</s>' : ''}</small></div><div class="aksi"><button class="btn-ghost" onclick="kurangKeranjang('${escAttr(x.nama)}')">-</button><button class="btn-ghost" onclick="tambahByNama('${escAttr(x.nama)}')">+</button><button class="btn-danger" onclick="hapusKeranjang('${escAttr(x.nama)}')">${TT('hapus','Hapus')}</button></div></div>`).join('') : TT('keranjang_kosong','Keranjang kosong');
+  let ph = TT('catatan_placeholder','Catatan dapur (mis: pedas, es sedikit)');
+  el.innerHTML = keranjang.length ? keranjang.map(x => `<div class="item" style="display:block"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><div><b>${esc(x.nama)} x${x.qty}</b><br><small>${FM(x.harga * x.qty)}${x.diskon > 0 ? ' <span class="text-danger">- ' + x.diskon + '%</span> <s class="muted">' + FM((x.hAsli || x.harga) * x.qty) + '</s>' : ''}</small></div><div class="aksi"><button class="btn-ghost" onclick="kurangKeranjang('${escAttr(x.nama)}')">-</button><button class="btn-ghost" onclick="tambahByNama('${escAttr(x.nama)}')">+</button><button class="btn-danger" onclick="hapusKeranjang('${escAttr(x.nama)}')">${TT('hapus','Hapus')}</button></div></div><input class="catatan-inp" placeholder="${esc(ph)}" value="${esc(x.catatan || '')}" oninput="setCatatanKeranjang('${escAttr(x.nama)}',this.value)"></div>`).join('') : TT('keranjang_kosong','Keranjang kosong');
   let total = keranjang.reduce((a, x) => a + (Number(x.harga) || 0) * (x.qty || 1), 0);
   let asli = keranjang.reduce((a, x) => a + (Number(x.hAsli || x.harga) || 0) * (x.qty || 1), 0);
   document.getElementById('totalKeranjang').innerText = TT('total','Total') + ': ' + FM(total);
   let hematEl = document.getElementById('hematKeranjang');
   if(hematEl) hematEl.innerText = (asli - total) > 0 ? TT('hemat_diskon','Hemat dari diskon menu') + ' ' + FM(asli - total) : '';
+}
+
+async function tulisLogPelayan(aksi, detail){
+  try{ await dbApp.createRow(DB_ID, colId('logs'), ID.unique(), { kedai: KODE, aksi: aksi, detail: detail, oleh: 'PELAYAN ' + (stafPelayanDipilih || ''), dari: 'tunggu', ke: aksi === 'APPROVE_QR' ? 'baru' : 'batal' }); }catch(e){}
+}
+
+async function terimaQrOrder(id){
+  let o = db.orders.find(x => x.id === id);
+  if(!o || o.status !== 'tunggu') return;
+  if(!stafPelayanDipilih){ setMsgPelayan(TT('pilih_nama_dulu','Pilih nama pelayan dulu!'), true); return; }
+  await updDocAman('orders', id, { status: 'baru', pelayan: stafPelayanDipilih });
+  if(navigator.onLine) await tulisLogPelayan('APPROVE_QR', o.meja + ' - ' + o.menu + ' x' + o.qty + (o.catatan ? ' (' + o.catatan + ')' : ''));
+  setMsgPelayan('Order QR ' + o.meja + ' diterima → dikirim ke Dapur!', false);
+  await loadAll(renderPelayan);
+}
+async function tolakQrOrder(id){
+  let o = db.orders.find(x => x.id === id);
+  if(!o || o.status !== 'tunggu') return;
+  await updDocAman('orders', id, { status: 'batal' });
+  if(navigator.onLine) await tulisLogPelayan('TOLAK_QR', o.meja + ' - ' + o.menu + ' x' + o.qty);
+  setMsgPelayan('Order QR ' + o.meja + ' ditolak.', false);
+  await loadAll(renderPelayan);
+}
+async function terimaQrMeja(meja){
+  if(!stafPelayanDipilih){ setMsgPelayan(TT('pilih_nama_dulu','Pilih nama pelayan dulu!'), true); return; }
+  let list = db.orders.filter(o => o.meja === meja && o.status === 'tunggu');
+  if(!list.length) return;
+  for(let o of list){
+    await updDocAman('orders', o.id, { status: 'baru', pelayan: stafPelayanDipilih });
+  }
+  if(navigator.onLine) await tulisLogPelayan('APPROVE_QR', meja + ' (' + list.length + ' item QR diterima)');
+  setMsgPelayan('Semua order QR ' + meja + ' dikirim ke Dapur!', false);
+  await loadAll(renderPelayan);
+}
+async function tolakQrMeja(meja){
+  let list = db.orders.filter(o => o.meja === meja && o.status === 'tunggu');
+  if(!list.length) return;
+  if(!confirm('Tolak semua ' + list.length + ' pesanan QR untuk ' + meja + '?')) return;
+  for(let o of list){
+    await updDocAman('orders', o.id, { status: 'batal' });
+  }
+  if(navigator.onLine) await tulisLogPelayan('TOLAK_QR', meja + ' (' + list.length + ' item QR ditolak)');
+  setMsgPelayan('Pesanan QR ' + meja + ' ditolak.', false);
+  await loadAll(renderPelayan);
 }
 
 async function ubahStatusPelayan(id, statusBaru){
@@ -343,6 +416,28 @@ function renderPelayan(){
   document.getElementById('pilihPelayanArea').innerHTML = list.length ? list.map(s => `<button class="btn-ghost ${stafPelayanDipilih === s.n ? 'is-active' : ''}" onclick="pilihStafPelayan('${escAttr(s.n)}')">${esc(s.n)} ${stafPelayanDipilih === s.n ? '•' : ''}</button>`).join('') : '<span class="muted">Belum ada Pelayan. Buat di BOS > Rakit.</span>';
   document.getElementById('listMejaBtn').innerHTML = db.mejas.map(m => `<button class="btn-ghost ${mejaPilih === m.nama ? 'is-active' : ''}" onclick="pilihMeja('${escAttr(m.nama)}')">${esc(m.nama)}</button>`).join('');
   document.getElementById('mejaDipilih').innerText = mejaPilih || TT('belum_pilih','Belum pilih');
+
+  // Render QR Pending Approval Queue
+  let pendingQr = db.orders.filter(o => o.status === 'tunggu');
+  let cardQr = document.getElementById('cardPendingQr');
+  let listQrEl = document.getElementById('listPendingQr');
+  if(cardQr && listQrEl){
+    if(pendingQr.length){
+      cardQr.classList.remove('hidden');
+      let perMeja = {};
+      pendingQr.forEach(o => { if(!perMeja[o.meja]) perMeja[o.meja] = []; perMeja[o.meja].push(o); });
+      listQrEl.innerHTML = Object.entries(perMeja).map(([meja, items]) => {
+        let totalMeja = items.reduce((a, x) => a + (Number(x.total) || Number(x.harga) * (x.qty || 1) || 0), 0);
+        let tamu = items[0] ? (items[0].pelayan || 'Tamu QR') : 'Tamu QR';
+        let payClaim = items[0] ? (items[0].payClaim || '') : '';
+        return `<div style="border:1px solid #e8d8b5;border-radius:12px;padding:10px;margin-top:8px;background:#fff"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><div><b>${esc(meja)}</b> • <small>${esc(tamu)}</small>${payClaim ? ` <span class="tag">${esc(payClaim)}</span>` : ''}<br><small class="muted">Total estimasi: <b>${FM(totalMeja)}</b></small></div><div class="aksi"><button class="btn-primary" onclick="terimaQrMeja('${escAttr(meja)}')">✅ ${TT('terima_ke_dapur','Terima → Dapur')}</button><button class="btn-danger" onclick="tolakQrMeja('${escAttr(meja)}')">❌ ${TT('tolak','Tolak')}</button></div></div>` + items.map(o => `<div class="item" style="margin-top:6px;padding:8px"><div><b>${esc(o.menu)} x${o.qty}</b> <small>(${FM(o.total || o.harga * o.qty)})</small>${o.catatan ? `<br><span class="note-badge">📝 ${esc(o.catatan)}</span>` : ''}</div><div class="aksi"><button class="btn-ghost" onclick="terimaQrOrder('${o.id}')">✅</button><button class="btn-danger" onclick="tolakQrOrder('${o.id}')">❌</button></div></div>`).join('') + `</div>`;
+      }).join('');
+    } else {
+      cardQr.classList.add('hidden');
+      listQrEl.innerHTML = '';
+    }
+  }
+
   document.getElementById('listMenuPelayan').innerHTML = db.menus.map(m => {
     let hd = hargaDiskonMenu(m);
     let sisa = stokSisa(m.n);
@@ -354,10 +449,10 @@ function renderPelayan(){
 
   let orderEl = document.getElementById('listOrderPelayan');
   if(orderEl){
-    let aktif = db.orders.filter(o => o.status !== 'selesai' && o.status !== 'batal');
+    let aktif = db.orders.filter(o => o.status !== 'selesai' && o.status !== 'batal' && o.status !== 'tunggu');
     orderEl.innerHTML = aktif.length ? aktif.map(o => {
       let st = (o.status || 'baru').toLowerCase();
-      return `<div class="item"><div><b>${esc(o.meja)} - ${esc(o.menu)} x${o.qty}</b><br><small>Pelayan: ${esc(o.pelayan || '-')} • <span class="tag ${esc(st)}">${esc(st)}</span></small></div><div class="aksi">${st === 'siap' ? `<button class="btn-primary" onclick="ubahStatusPelayan('${o.id}','antar')">Antar</button>` : ''}</div></div>`;
+      return `<div class="item"><div><b>${esc(o.meja)} - ${esc(o.menu)} x${o.qty}</b>${o.catatan ? `<br><span class="note-badge">📝 ${esc(o.catatan)}</span>` : ''}<br><small>Pelayan: ${esc(o.pelayan || '-')} • <span class="tag ${esc(st)}">${esc(st)}</span></small></div><div class="aksi">${st === 'siap' ? `<button class="btn-primary" onclick="ubahStatusPelayan('${o.id}','antar')">Antar</button>` : ''}</div></div>`;
     }).join('') : '<p class="muted">Belum ada order aktif.</p>';
   }
   renderKeranjang();
@@ -388,19 +483,31 @@ async function kirimOrder(){
       let item = snapshot[i];
       try{
         let totalItem = Math.round(item.harga * item.qty * 100) / 100;
-        await addDocAman('orders', {
+        let metaStr = typeof window.buildOrderMeta === 'function' ? window.buildOrderMeta({ c: item.catatan || '', src: 'pos' }) : '';
+        let payload = {
           meja: mejaPilih,
           menu: item.nama,
           qty: item.qty,
           status: 'baru',
           harga: String(item.harga),
           total: String(totalItem),
-          harga_asli: item.hAsli || item.harga,
-          diskon: item.diskon || 0,
+          harga_asli: Math.round(Number(item.hAsli || item.harga) || 0),
+          diskon: Math.round(Number(item.diskon) || 0),
           pelayan: stafPelayanDipilih,
           kasir: '',
           bayar: ''
-        });
+        };
+        if(metaStr) payload.items = metaStr;
+        try{
+          await addDocAman('orders', payload);
+        }catch(errMeta){
+          if(payload.items && navigator.onLine){
+            delete payload.items;
+            await addDocAman('orders', payload);
+          } else {
+            throw errMeta;
+          }
+        }
       }catch(errItem){
         sisaGagal = snapshot.slice(i);
         throw errItem;
@@ -424,6 +531,10 @@ async function kirimOrder(){
 if(!KODE){ location.href = 'masuk.html'; }
 else {
   cekLisensiPelayan().then(async () => {
+    if(typeof window.syncMataUangDariServer === 'function'){
+      await window.syncMataUangDariServer();
+      if(typeof window.tampilPelayan === 'function') window.tampilPelayan();
+    }
     await loadAll(() => {
       if(localStorage.getItem('km_sesi_pelayan_' + KODE) === '1'){
         bukaGatePelayan();

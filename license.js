@@ -119,11 +119,24 @@
     kode = (kode || window.getKodeWarung() || '').trim().toUpperCase();
     if(!kode) return null;
     if(kode === window.LICENSE_CONFIG.KODE_BOS) return { kode_warung: kode, aktif: true, nama_warung: 'BOS MASTER', katalog: 1 };
-    if(!kode.startsWith('KM-')) return null;
+    var cacheKey = 'km_cache_lisensi_' + kode;
     try{
-      return await ambilSatuLisensi(kode, false);
+      var lis = await ambilSatuLisensi(kode, false);
+      if(lis){
+        try{ localStorage.setItem(cacheKey, JSON.stringify(lis)); }catch(e){}
+        return lis;
+      }
+      if(!navigator.onLine){
+        var cachedOff = JSON.parse(localStorage.getItem(cacheKey) || 'null');
+        if(cachedOff) return cachedOff;
+      }
+      return null;
     }catch(e){
       console.log('cekLisensi error', e);
+      try{
+        var cached = JSON.parse(localStorage.getItem(cacheKey) || 'null');
+        if(cached) return cached;
+      }catch(_){}
       return null;
     }
   };
@@ -197,12 +210,12 @@
           nama_warung: (namaWarung || '').trim() || 'WarungKu',
           email_pembeli: email,
           pin_bos: (pinBos || '').trim() || '',
-          maxdapur: 1,
-          maxpelayan: 2,
-          maxkasir: 1,
-          maxmeja: 10,
-          maxstafdapur: 2,
-          maxmenu: 50,
+          max_dapur: 1,
+          max_pelayan: 2,
+          max_kasir: 1,
+          max_meja: 10,
+          max_staf_dapur: 2,
+          max_menu: 50,
           katalog: 0,
           aktif: true,
           sampai_tanggal: window.hitungSampaiTanggal(14)

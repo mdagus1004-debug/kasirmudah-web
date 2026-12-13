@@ -99,7 +99,7 @@ body{padding-bottom:0;padding-left:210px}
 <div class="card"><h2 id="txtLogAktivitas">Log Aktivitas</h2><p class="muted">Tidak bisa dihapus.</p><button class="btn-primary" onclick="loadLogs()" id="btnRefreshLog">Refresh Log</button><div id="listLog" style="margin-top:12px"></div></div>
 </div>
 <div id="bosPengaturan" class="hidden">
-<div class="card"><h2>📖 Katalog - Add-on</h2><p class="muted" id="katalogInfo">-</p><button class="btn-lock" id="btnBeliKatalog" onclick="beliTambah('katalog')">🔒 Beli Katalog - Aktifkan</button><div id="boxPengaturanKatalog" style="display:none"><label>Nama Warung</label><input id="inNamaWarung" placeholder="Warung Budi"><label>Jam Buka</label><input id="inJamBuka" placeholder="08:00 - 22:00"><label>No WA Warung</label><input id="inNoWa" placeholder="6281234567890"><label>Banner Promo</label><input id="inBanner" placeholder="Diskon 10% hari ini"><label>Status Warung</label><select id="inStatusBuka"><option>Buka</option><option>Tutup</option></select><label>QR Bayar - Upload Gambar QR</label><input type="file" accept="image/*" onchange="uploadQrBayar(this)"><input id="inQrBayar" placeholder="URL QR Bayar / hasil upload" style="margin-top:8px"><label>No Rekening</label><input id="inNoRek" placeholder="1234567890"><label>Nama Bank</label><input id="inBank" placeholder="Maybank / BCA"><label>Nama Pemilik Rekening</label><input id="inPemilik" placeholder="Budi"><button class="btn-primary" onclick="simpanPengaturanKatalog()" style="width:100%;margin-top:10px">Simpan Pengaturan Katalog</button></div></div>
+<div class="card"><h2>📖 Katalog - Add-on</h2><p class="muted" id="katalogInfo">-</p><button class="btn-lock" id="btnBeliKatalog" onclick="beliTambah('katalog')">🔒 Beli Katalog - Aktifkan</button><div id="boxPengaturanKatalog" style="display:none"><label>Nama Warung</label><input id="inNamaWarung" placeholder="Warung Budi"><label>Jam Buka</label><input id="inJamBuka" placeholder="08:00 - 22:00"><label>No WA Warung</label><input id="inNoWa" placeholder="6281234567890"><label>Banner Promo</label><input id="inBanner" placeholder="Diskon 10% hari ini"><label>Status Warung</label><select id="inStatusBuka"><option>Buka</option><option>Tutup</option></select><label>Self-Order QR Pelanggan (Approval Pelayan)</label><select id="inSelfOrder"><option value="1">Aktif (Pelanggan pesan via QR → Pelayan ACC)</option><option value="0">Nonaktif (Katalog lihat saja)</option></select><label>QR Bayar - Upload Gambar QR</label><input type="file" accept="image/*" onchange="uploadQrBayar(this)"><input id="inQrBayar" placeholder="URL QR Bayar / hasil upload" style="margin-top:8px"><label>No Rekening</label><input id="inNoRek" placeholder="1234567890"><label>Nama Bank</label><input id="inBank" placeholder="Maybank / BCA"><label>Nama Pemilik Rekening</label><input id="inPemilik" placeholder="Budi"><button class="btn-primary" onclick="simpanPengaturanKatalog()" style="width:100%;margin-top:10px">Simpan Pengaturan Katalog</button></div></div>
 <div class="card"><h2 id="txtBahasaMataUang">Bahasa & Mata Uang</h2>
 <label>Bahasa - ikut HP ini (3 saja)</label>
 <div id="pilihBahasa"><select id="pilihBahasaBos" onchange="setBahasa3(this.value)" style="width:100%"><option value="ms">🇲🇾 Bahasa Melayu</option><option value="id">🇮🇩 Bahasa Indonesia</option><option value="en">🇬🇧 English</option></select></div>
@@ -114,6 +114,22 @@ body{padding-bottom:0;padding-left:210px}
 </div>
 <button class="btn-primary" onclick="simpanMataUangSendiri()" style="width:100%;margin-top:8px">Simpan Mata Uang Warung</button>
 <p class="muted" id="mataUangInfo">Sekarang: -</p></div>
+<div class="card"><h2 id="txtPajakCard">Pajak (PPN / SST) & Service Charge</h2>
+<label>Negara / Label Pajak</label>
+<select id="pajakMode" onchange="toggleCustomPajak()">
+<option value="auto">Otomatis (Rp = PPN, RM = SST)</option>
+<option value="id">Indonesia — PPN</option>
+<option value="ms">Malaysia — SST</option>
+<option value="custom">Tulis Sendiri</option>
+</select>
+<div id="pajakCustomWrap" class="hidden"><label>Label Pajak</label><input id="pajakLabelCustom" placeholder="Misal: Tax / GST / PB1"></div>
+<div class="row" style="margin-top:8px">
+<div><label id="lblPajakPersen">% Pajak (PPN / SST)</label><input id="pajakPersen" type="number" min="0" max="100" step="0.5" placeholder="0 (mis: 11 atau 6)"></div>
+<div><label>% Service Charge</label><input id="servicePersen" type="number" min="0" max="100" step="0.5" placeholder="0 (mis: 5)"></div>
+</div>
+<label style="display:flex;align-items:center;gap:8px;margin-top:10px;cursor:pointer"><input id="pajakTermasuk" type="checkbox" style="width:auto"> <span>Harga menu sudah termasuk pajak</span></label>
+<button class="btn-primary" onclick="simpanPajakBos()" style="width:100%;margin-top:10px">Simpan Pengaturan Pajak</button>
+<p class="muted" id="pajakInfo">Pajak: Nonaktif (0%)</p></div>
 <div class="card"><h2 id="txtGantiPin">Ganti PIN BOS</h2><div class="row"><input id="pinBaru" placeholder="PIN Baru 4 angka" maxlength="4" inputmode="numeric"><button class="btn-primary" onclick="gantiPin()" id="btnGantiPin">Ganti PIN</button></div><p class="muted" id="pinInfo"></p></div>
 <div class="card"><h2 id="txtCetakQr">Cetak QR - Peran + Katalog Per Meja</h2><div class="row no-print"><button class="btn-primary" onclick="printSemuaQR()" id="btnPrintSemua">Print Semua QR</button><button class="btn-ghost" onclick="renderQR()" id="btnRefreshQr">Refresh QR</button></div><div id="qrList" class="qr-grid" style="margin-top:12px"></div><p class="muted">Kalau ganti nama dapur, cetak ulang QR. QR Katalog tempel di meja, pembeli tidak bisa ganti warung/meja.</p></div>
 <div class="card"><h2 id="txtCek2">Cek Otomatis</h2><p id="cek2" class="muted"></p></div>
@@ -168,9 +184,9 @@ function setBahasa3(b){
 }
 function getMataUangBos(){
   try{
-    var s=localStorage.getItem('mata_uang_simbol')||'';
-    if(!s && window.getKodeWarung){ var k=window.getKodeWarung()||''; if(k) s=localStorage.getItem('mata_uang_simbol_'+k)||''; }
-    var sen=localStorage.getItem('mata_uang_sen')||'2';
+    var k = window.getKodeWarung ? (window.getKodeWarung() || '') : '';
+    var s = (k && localStorage.getItem('mata_uang_simbol_'+k)) || localStorage.getItem('mata_uang_simbol') || '';
+    var sen = (k && localStorage.getItem('mata_uang_sen_'+k)) || localStorage.getItem('mata_uang_sen') || '2';
     return {simbol:s, sen:sen};
   }catch(e){ return {simbol:'',sen:'2'}; }
 }
@@ -179,7 +195,7 @@ function pilihMataUangCepatBos(simbol, sen){
   document.getElementById('mataUangSen').value = sen;
   simpanMataUangSendiri();
 }
-function simpanMataUangSendiri(){
+async function simpanMataUangSendiri(){
   var s=document.getElementById('mataUangSimbol').value.trim();
   var sen=document.getElementById('mataUangSen').value;
   if(!s){ alert('Tulis simbol dulu, contoh RM / Rp'); return; }
@@ -188,6 +204,7 @@ function simpanMataUangSendiri(){
   try{
     if(window.setMataUangSendiri) window.setMataUangSendiri(s, sen);
     else { localStorage.setItem('mata_uang_simbol', s); localStorage.setItem('mata_uang_sen', sen); }
+    if(window.simpanMataUangKeServer) await window.simpanMataUangKeServer(s, sen);
   }catch(e){ localStorage.setItem('mata_uang_simbol', s); localStorage.setItem('mata_uang_sen', sen); }
   document.getElementById('mataUangInfo').textContent='Sekarang: '+s+' - '+(sen==='2'?'Ada sen':'Tidak ada sen');
   alert('Mata uang warung disimpan: '+s);

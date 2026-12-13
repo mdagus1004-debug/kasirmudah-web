@@ -28,6 +28,9 @@ button:disabled{opacity:.55;cursor:not-allowed}
 .dot{display:inline-block;width:8px;height:8px;border-radius:999px;background:#9ca3af}.dot.on{background:#16a34a}
 .toast-msg{font-size:13px;font-weight:600;margin-top:8px;min-height:18px;color:#166534}
 .toast-msg.err{color:var(--danger)}
+.qr-pending-card{border:2px solid var(--gold);background:var(--gold-bg)}
+.note-badge{display:inline-block;margin-top:3px;padding:2px 7px;border-radius:6px;background:#fef3c7;color:#92400e;font-size:11.5px;font-weight:600}
+.catatan-inp{margin-top:6px;padding:7px 9px;font-size:12.5px}
 #pilihPelayanArea,#listMejaBtn{display:flex;gap:6px;flex-wrap:wrap}
 /* WINDOWS */
 .win-bar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);display:flex;z-index:50;padding:6px}.win-bar button{flex:1;border:0;background:transparent;font-size:12px;padding:10px 4px}.win-bar button.active{background:#111;color:#fff;border-radius:10px}
@@ -62,6 +65,7 @@ button:disabled{opacity:.55;cursor:not-allowed}
 </div>
 
 <div id="pelayanContent" class="hidden">
+  <div id="cardPendingQr" class="card qr-pending-card hidden"><h2 id="txtPendingQr">🔔 Pesanan QR Menunggu Persetujuan</h2><p class="muted" style="margin:0 0 8px">Cek tamu di meja atau bukti bayar dulu sebelum kirim ke Dapur.</p><div id="listPendingQr"></div></div>
   <div class="card"><h2 id="txtPelayanBertugas">Pelayan Bertugas</h2><div id="pilihPelayanArea"></div><h2 style="margin-top:14px" id="txtMeja">Meja</h2><div id="listMejaBtn"></div><p class="muted"><span id="txtDipilih">Dipilih:</span> <b id="mejaDipilih">Belum pilih</b></p></div>
   <div class="card"><h2 id="txtMenu">Menu</h2><div id="listMenuPelayan"></div></div>
   <div class="card"><h2 id="txtKeranjang">Keranjang</h2><div id="isiKeranjang">Keranjang kosong</div><p style="font-weight:800" id="totalKeranjang">RM 0.00</p><p class="muted" id="hematKeranjang"></p><button id="btnKirimOrder" class="btn-primary" style="width:100%" onclick="kirimOrder()">Kirim ke Dapur</button><p class="toast-msg" id="pelayanOrderMsg"></p></div>
@@ -110,9 +114,14 @@ function cariTombolPelayan(q){ q=(q||'').toLowerCase(); document.querySelectorAl
 function setBahasa3(b){ localStorage.setItem('bahasa_hp', b); if(window.setBahasa){ try{ window.setBahasa(b); return; }catch(e){} } location.reload(); }
 function tampilPelayan(){
   var sel=document.getElementById('pilihBahasaPelayan'); if(sel) sel.value=localStorage.getItem('bahasa_hp')||'ms';
-  var s=''; try{ s=localStorage.getItem('mata_uang_simbol')||''; if(!s && window.getKodeWarung){ var k=window.getKodeWarung()||''; if(k) s=localStorage.getItem('mata_uang_simbol_'+k)||''; } }catch(e){}
+  var s=''; var sen='2';
+  try{
+    var k=window.getKodeWarung ? (window.getKodeWarung()||'') : '';
+    s=(k && localStorage.getItem('mata_uang_simbol_'+k)) || localStorage.getItem('mata_uang_simbol') || '';
+    sen=(k && localStorage.getItem('mata_uang_sen_'+k)) || localStorage.getItem('mata_uang_sen') || '2';
+  }catch(e){}
   var el=document.getElementById('mataUangTampil'); if(el) el.textContent='Mata uang: '+(s||'-')+' (BOS yang set)';
-  if(s){ var sen=localStorage.getItem('mata_uang_sen')||'2'; window.UANG=function(n){ var v=Number(n)||0; return s+' '+v.toFixed(parseInt(sen)).replace(/\B(?=(\d{3})+(?!\d))/g,','); }; window.formatUang=window.UANG; }
+  if(s){ window.UANG=function(n){ var v=Number(n)||0; return s+' '+v.toFixed(parseInt(sen)||0).replace(/\B(?=(\d{3})+(?!\d))/g,','); }; window.formatUang=window.UANG; }
 }
 function logoutPelayan(){
   try{

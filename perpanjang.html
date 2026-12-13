@@ -27,7 +27,7 @@ button.primary{background:var(--black);color:#fff;border-color:var(--black);just
 <p class="sub">Perpanjang untuk lanjut pakai kasir.</p>
 <!-- TAMBAHAN SAYA - 1: tombol pilih bahasa -->
 <div id="pilihBahasa"></div>
-<div class="kode">Kode Warung<b id="kode"></b></div>
+<div class="kode">Kode Warung<b id="kode"></b><input id="kodeInput" placeholder="Isi Kode Warung (contoh: KM-XXXX-XXXX)" style="display:none;width:100%;margin-top:6px;padding:9px 10px;border:1px solid #e8e2d9;border-radius:8px;font-size:14px"></div>
 <img class="qr" src="dana.jpg">
 <p class="pay">DANA / WA<br><b>0877-4914-0953</b></p>
 <div class="stack">
@@ -42,12 +42,25 @@ button.primary{background:var(--black);color:#fff;border-color:var(--black);just
 <!-- TAMBAHAN SAYA - 2: load bahasa.js saja, ngikut default di bahasa.js -->
 <script src="bahasa.js"></script>
 <script>
-document.getElementById('kode').textContent = window.getKodeWarung();
+(function(){
+  var k = window.getKodeWarung();
+  document.getElementById('kode').textContent = k || '-';
+  if(!k) document.getElementById('kodeInput').style.display = 'block';
+})();
+function ambilKodeAktif(){
+  var k = window.getKodeWarung();
+  if(!k){
+    k = (document.getElementById('kodeInput').value || '').trim().toUpperCase();
+    if(k && window.setKodeWarung) window.setKodeWarung(k);
+  }
+  return k;
+}
 async function ajukan(paket, hari){
-  var cfg = window.WARUNG_CONFIG; var kode = window.getKodeWarung(); var email = localStorage.getItem('km_email') || '';
+  var cfg = window.WARUNG_CONFIG; var kode = ambilKodeAktif(); var email = localStorage.getItem('km_email') || '';
+  if(!kode){ alert('Isi Kode Warung dulu!'); return; }
   var res = await fetch(cfg.APPWRITE_ENDPOINT + '/tablesdb/' + cfg.DB_ID + '/tables/' + cfg.COL.perpanjang_requests + '/rows', {
     method:'POST', headers:{ 'Content-Type':'application/json', 'X-Appwrite-Project': cfg.APPWRITE_PROJECT },
-    body: JSON.stringify({ rowId: 'unique()', $id: 'unique()', data: { kode_warung: kode, email_pembeli: email, paket: paket, tambah_hari: hari, status: 'menunggu', tanggal_bayar: new Date().toISOString() } })
+    body: JSON.stringify({ rowId: 'unique()', data: { kode_warung: kode, email_pembeli: email, paket: paket, tambah_hari: hari, status: 'menunggu', tanggal_bayar: new Date().toISOString() } })
   });
   if(!res.ok){ alert('Gagal kirim pengajuan'); return; }
   var pesan = 'Halo, mau perpanjang\nKode: '+kode+'\nPaket: '+paket+'\nSudah transfer ya';
@@ -55,7 +68,9 @@ async function ajukan(paket, hari){
   alert('Pengajuan dikirim, tunggu approve, lalu Cek Status');
 }
 async function cekLagi(){
-  var lis = await window.cekLisensi(window.getKodeWarung());
+  var kode = ambilKodeAktif();
+  if(!kode){ alert('Isi Kode Warung dulu!'); return; }
+  var lis = await window.cekLisensi(kode);
   if(window.isLisensiAktif(lis)){ window.location.href='bos.html'; } else { alert('Belum di-approve, hubungi penjual dulu'); }
 }
 </script>

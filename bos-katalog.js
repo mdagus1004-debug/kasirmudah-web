@@ -62,12 +62,24 @@ async function loadPengaturan(){
       pengaturanId = x.$id;
       pengaturan = { nama_warung: x.nama_warung || '', jam_buka: x.jam_buka || '', no_wa: x.no_wa || '', banner_promo: x.banner_promo || '', status_buka: x.status_buka || 'Buka', qr_bayar_url: x.qr_bayar_url || '', no_rekening: x.no_rekening || '', nama_bank: x.nama_bank || '', nama_pemilik: x.nama_pemilik || '', katalog_aktif: x.katalog_aktif ? true : false };
     }
+    if(typeof window.bacaSettingServer === 'function'){
+      let extra = await window.bacaSettingServer('katalog_extra', KODE);
+      if(extra && extra.selfOrder !== undefined){
+        pengaturan.selfOrder = !!extra.selfOrder;
+        localStorage.setItem('km_self_order_' + KODE, extra.selfOrder ? '1' : '0');
+      }
+    }
   }catch(e){ console.log('pengaturan belum ada', e.message); }
+  if(pengaturan.selfOrder === undefined){
+    pengaturan.selfOrder = localStorage.getItem('km_self_order_' + KODE) !== '0';
+  }
   tampilPengaturanKatalog();
 }
 function tampilPengaturanKatalog(){
   let ids = { inNamaWarung:'nama_warung', inJamBuka:'jam_buka', inNoWa:'no_wa', inBanner:'banner_promo', inStatusBuka:'status_buka', inQrBayar:'qr_bayar_url', inNoRek:'no_rekening', inBank:'nama_bank', inPemilik:'nama_pemilik' };
   Object.keys(ids).forEach(id=>{ let el = document.getElementById(id); if(el) el.value = pengaturan[ids[id]] || ''; });
+  let so = document.getElementById('inSelfOrder');
+  if(so) so.value = (pengaturan.selfOrder === false || localStorage.getItem('km_self_order_' + KODE) === '0') ? '0' : '1';
   let info = document.getElementById('katalogInfo');
   if(info) info.textContent = isKatalogAktif() ? 'Katalog: AKTIF' : 'Katalog: BELUM AKTIF - Beli dulu untuk buka';
   let btn = document.getElementById('btnBeliKatalog');
@@ -77,11 +89,16 @@ function tampilPengaturanKatalog(){
 }
 async function simpanPengaturanKatalog(){
   if(!isKatalogAktif()){ alert('Katalog belum aktif. Beli dulu.'); return; }
+  let soVal = (document.getElementById('inSelfOrder')||{}).value !== '0';
+  localStorage.setItem('km_self_order_' + KODE, soVal ? '1' : '0');
   let data = { kedai: KODE, nama_warung: (document.getElementById('inNamaWarung')||{}).value || '', jam_buka: (document.getElementById('inJamBuka')||{}).value || '', no_wa: (document.getElementById('inNoWa')||{}).value || '', banner_promo: (document.getElementById('inBanner')||{}).value || '', status_buka: (document.getElementById('inStatusBuka')||{}).value || 'Buka', qr_bayar_url: (document.getElementById('inQrBayar')||{}).value || '', no_rekening: (document.getElementById('inNoRek')||{}).value || '', nama_bank: (document.getElementById('inBank')||{}).value || '', nama_pemilik: (document.getElementById('inPemilik')||{}).value || '', katalog_aktif: true };
   try{
     if(pengaturanId) await dbApp.updateRow(DB_ID, colId('pengaturan'), pengaturanId, data);
     else { let r = await dbApp.createRow(DB_ID, colId('pengaturan'), ID.unique(), data); pengaturanId = r.$id; }
-    pengaturan = { ...pengaturan, ...data };
+    if(typeof window.simpanSettingServer === 'function'){
+      await window.simpanSettingServer('katalog_extra', { selfOrder: soVal }, KODE);
+    }
+    pengaturan = { ...pengaturan, ...data, selfOrder: soVal };
     alert('Pengaturan Katalog disimpan');
   }catch(e){ alert('Gagal simpan: ' + e.message); }
 }

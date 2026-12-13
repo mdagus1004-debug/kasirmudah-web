@@ -1,13 +1,21 @@
 // offline.js - antrian offline dengan mutex anti-double-sync
 (function(){
   var _syncing = false;
+  function currentKode(){
+    try{ return (window.getKodeWarung ? window.getKodeWarung() : '') || ''; }catch(e){ return ''; }
+  }
   function getQ(){ try{ return JSON.parse(localStorage.getItem('km_offline_q') || '[]'); }catch(e){ return []; } }
   function setQ(q){ localStorage.setItem('km_offline_q', JSON.stringify(q)); }
 
   window.simpanOrderOffline = function(order){
     var q = getQ();
-    if(order && order.order && order.at && !order._type && !order.meja) q.push(order);
-    else q.push({ order: order, at: Date.now() });
+    var kode = currentKode();
+    if(order && order.order && order.at && !order._type && !order.meja){
+      if(kode && !order.kedai) order.kedai = kode;
+      q.push(order);
+    } else {
+      q.push({ order: order, at: Date.now(), kedai: kode });
+    }
     setQ(q);
     return q.length;
   };
@@ -19,13 +27,23 @@
     if(!navigator.onLine) return 0;
     _syncing = true;
     try{
+      var kode = currentKode();
       var sisa = [];
+      var terkirim = 0;
       for(var i=0;i<q.length;i++){
-        try{ await kirimFn(q[i].order !== undefined ? q[i].order : q[i]); }
-        catch(e){ sisa.push(q[i]); }
+        var entry = q[i];
+        if(kode && entry && entry.kedai && entry.kedai !== kode){
+          sisa.push(entry);
+          continue;
+        }
+        try{
+          var payload = entry && entry.order !== undefined ? entry.order : entry;
+          await kirimFn(payload);
+          terkirim++;
+        }catch(e){ sisa.push(entry); }
       }
       setQ(sisa);
-      return q.length - sisa.length;
+      return terkirim;
     }finally{
       _syncing = false;
     }

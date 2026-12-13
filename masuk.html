@@ -208,19 +208,30 @@ async function masukPakaiPin(){
   setPesan('Memeriksa kode & PIN...', false);
   try{
     var lis = await window.cekLisensi(kode);
-    if(!lis || !window.isLisensiAktif(lis)){
-      setPesan('Kode warung tidak ditemukan atau tidak aktif: ' + kode, true);
+    if(!lis){
+      setPesan('Kode warung tidak ditemukan: ' + kode, true);
+      return;
+    }
+    if(!window.isLisensiAktif(lis)){
+      window.setKodeWarung(lis.kode_warung);
+      if(lis.sampai_tanggal && lis.sampai_tanggal < window.tanggalLisensiHariIni()){
+        setPesan('Masa aktif warung (' + kode + ') habis sampai ' + lis.sampai_tanggal + '. Klik "Trial habis? Perpanjang" di bawah.', true);
+      } else {
+        setPesan('Kode warung tidak aktif: ' + kode, true);
+      }
       return;
     }
     var stafs = await window.ambilStafWarung(kode);
     var pinBos = String(lis.pin_bos || '');
     var cocok = false;
     var namaStaf = '';
+    var ketemuStaf = null;
 
     if(peranDipilih === 'bos'){
       var bosStaf = stafs.find(function(s){ return s.peran === 'Bos' && String(s.pin || '') === pin; });
       if((pinBos && pin === pinBos) || bosStaf){
         cocok = true;
+        ketemuStaf = bosStaf || null;
         namaStaf = bosStaf ? bosStaf.nama : 'BOS';
       }
     } else {
@@ -229,6 +240,7 @@ async function masukPakaiPin(){
       var ketemu = stafPeran.find(function(s){ return String(s.pin || '') === pin; });
       if(ketemu){
         cocok = true;
+        ketemuStaf = ketemu;
         namaStaf = ketemu.nama || targetPeran;
       } else if(pinBos && pin === pinBos){
         cocok = true;
@@ -249,6 +261,7 @@ async function masukPakaiPin(){
     if(namaStaf && peranDipilih === 'kasir') localStorage.setItem('staf_kasir_' + lis.kode_warung, namaStaf);
     if(namaStaf && peranDipilih === 'pelayan') localStorage.setItem('staf_pelayan_' + lis.kode_warung, namaStaf);
     if(namaStaf && peranDipilih === 'dapur') localStorage.setItem('staf_dapur_' + lis.kode_warung, namaStaf);
+    if(peranDipilih === 'dapur' && ketemuStaf && ketemuStaf.dapur) localStorage.setItem('km_dapur_filter_' + lis.kode_warung, ketemuStaf.dapur);
 
     var tujuan = { bos:'bos.html', kasir:'kasir.html', pelayan:'pelayan.html', dapur:'dapur.html' }[peranDipilih] || 'bos.html';
     window.location.href = tujuan;

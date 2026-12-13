@@ -84,9 +84,14 @@ function cariTombolDapur(q){ q=(q||'').toLowerCase(); document.querySelectorAll(
 function setBahasa3(b){ localStorage.setItem('bahasa_hp', b); if(window.setBahasa){ try{ window.setBahasa(b); return; }catch(e){} } location.reload(); }
 function tampilDapur(){
   var sel=document.getElementById('pilihBahasaDapur'); if(sel) sel.value=localStorage.getItem('bahasa_hp')||'ms';
-  var s=''; try{ s=localStorage.getItem('mata_uang_simbol')||''; if(!s && window.getKodeWarung){ var k=window.getKodeWarung()||''; if(k) s=localStorage.getItem('mata_uang_simbol_'+k)||''; } }catch(e){}
+  var s=''; var sen='2';
+  try{
+    var k=window.getKodeWarung ? (window.getKodeWarung()||'') : '';
+    s=(k && localStorage.getItem('mata_uang_simbol_'+k)) || localStorage.getItem('mata_uang_simbol') || '';
+    sen=(k && localStorage.getItem('mata_uang_sen_'+k)) || localStorage.getItem('mata_uang_sen') || '2';
+  }catch(e){}
   var el=document.getElementById('mataUangTampil'); if(el) el.textContent='Mata uang: '+(s||'-')+' (BOS yang set)';
-  if(s){ var sen=localStorage.getItem('mata_uang_sen')||'2'; window.UANG=function(n){ var v=Number(n)||0; return s+' '+v.toFixed(parseInt(sen)).replace(/\B(?=(\d{3})+(?!\d))/g,','); }; window.formatUang=window.UANG; }
+  if(s){ window.UANG=function(n){ var v=Number(n)||0; return s+' '+v.toFixed(parseInt(sen)||0).replace(/\B(?=(\d{3})+(?!\d))/g,','); }; window.formatUang=window.UANG; }
 }
 function logoutDapur(){
   try{
