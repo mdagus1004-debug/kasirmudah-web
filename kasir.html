@@ -50,82 +50,75 @@ select{width:100%;padding:10px 11px;border:1px solid var(--line);border-radius:9
 </head>
 <body>
 <div class="win-sidebar">
-<b style="font-size:16px">WarungKu • Kasir</b><p class="muted" style="font-size:12px">Kamu sebagai: Kasir</p>
+<b style="font-size:16px">WarungKu • <span data-i18n="kasir">Kasir</span></b><p class="muted" style="font-size:12px"><span data-i18n="kamu_sebagai">Kamu sebagai</span>: <span data-i18n="kasir">Kasir</span></p>
 <button onclick="bukaStart()">⊞ Start</button>
-<button class="active" onclick="tutupStart();window.scrollTo(0,0)">💰 Kasir</button>
-<button onclick="bukaStart()">🌐 Bahasa</button>
-<button class="logout win-logout" onclick="logoutKasir()">⏻ Keluar</button>
+<button class="active" onclick="tutupStart();window.scrollTo(0,0)">💰 <span data-i18n="kasir">Kasir</span></button>
+<button onclick="bukaStart()">🌐 <span data-i18n="bahasa">Bahasa</span></button>
+<button class="logout win-logout" onclick="logoutKasir()">⏻ <span data-i18n="keluar">Keluar</span></button>
 </div>
 
-<header><h1 id="txtJudulKasir">Kasir</h1><p><span class="muted">Kamu sebagai: Kasir</span> • WarungKu</p></header>
+<header><h1 id="txtJudulKasir" data-i18n="kasir">Kasir</h1><p><span class="muted"><span data-i18n="kamu_sebagai">Kamu sebagai</span>: <span data-i18n="kasir">Kasir</span></span> • WarungKu</p></header>
 <div class="wrap">
-<div class="card no-print card-status"><p class="muted" id="statusKonek">Menghubungkan...</p><p class="muted" id="lastUpdate">-</p><p class="muted" id="mataUangTampil">Mata uang: -</p><p class="muted" id="pajakKasirInfo">Pajak: -</p><p class="muted text-success" id="lockInfo" style="display:none;font-weight:700"></p></div>
+<div class="card no-print card-status"><p class="muted" id="statusKonek" data-i18n="menghubungkan">Menghubungkan...</p><p class="muted" id="lastUpdate">-</p><p class="muted" id="mataUangTampil">-</p><p class="muted" id="pajakKasirInfo">-</p><p class="muted text-success" id="lockInfo" style="display:none;font-weight:700"></p></div>
 
 <div id="pinGateKasir" class="card">
-  <h2 id="txtMasukKasir">Masuk Kasir</h2>
-  <input id="inputPinKasir" placeholder="PIN 4 angka" maxlength="4" inputmode="numeric" type="password" onkeydown="if(event.key==='Enter')cekPinKasir()">
-  <button class="btn-primary" onclick="cekPinKasir()" style="width:100%;margin-top:10px" id="btnBukaKasir">Buka Kasir</button>
+  <h2 id="txtMasukKasir" data-i18n="masuk_kasir">Masuk Kasir</h2>
+  <input id="inputPinKasir" placeholder="PIN 4 angka" data-i18n-ph="pin_4_angka" maxlength="4" inputmode="numeric" type="password" onkeydown="if(event.key==='Enter')cekPinKasir()">
+  <button class="btn-primary" onclick="cekPinKasir()" style="width:100%;margin-top:10px" id="btnBukaKasir" data-i18n="masuk_kasir">Buka Kasir</button>
   <p class="muted text-danger" id="pinErrorKasir"></p>
 </div>
 
 <div id="kasirContent" class="hidden">
-  <div class="card"><h2 id="txtKasirBertugas">Kasir Bertugas</h2><div id="pilihKasirArea"></div><h2 style="margin-top:14px" id="txtCaraBayar">Cara Bayar</h2><div id="pilihBayarArea"></div><p class="toast-msg" id="kasirMsg"></p></div>
-  <div class="card"><h2 id="txtMejaBelumLunas">Meja Belum Lunas</h2><div id="listKasir"></div></div>
+  <div class="card"><h2 id="txtKasirBertugas" data-i18n="pilih_kasir">Kasir Bertugas</h2><div id="pilihKasirArea"></div><h2 style="margin-top:14px" id="txtCaraBayar" data-i18n="cara_bayar">Cara Bayar</h2><div id="pilihBayarArea"></div><p class="toast-msg" id="kasirMsg"></p></div>
+  <div class="card"><h2 id="txtMejaBelumLunas" data-i18n="belum_selesai">Meja Belum Lunas</h2><div id="listKasir"></div></div>
   <div class="card no-print">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-      <h2 id="txtShiftKasir" style="margin:0">Tutup Shift Kasir</h2>
-      <button class="btn-ghost" onclick="toggleShiftCard()">Buka / Tutup</button>
+      <h2 id="txtShiftKasir" style="margin:0" data-i18n="tutup_shift">Tutup Shift Kasir</h2>
+      <button class="btn-ghost" onclick="toggleShiftCard()" data-i18n="buka_tutup">Buka / Tutup</button>
     </div>
     <div id="boxShiftKasir" class="hidden" style="margin-top:10px">
       <div class="row">
-        <div><label>Kas Awal (Modal Laci)</label><input id="shiftKasAwal" type="number" min="0" step="any" placeholder="0"></div>
-        <div><label>Uang Fisik Laci</label><input id="shiftKasFisik" type="number" min="0" step="any" placeholder="0"></div>
+        <div><label data-i18n="modal_laci">Kas Awal (Modal Laci)</label><input id="shiftKasAwal" type="number" min="0" step="any" placeholder="0"></div>
+        <div><label data-i18n="uang_fisik_laci">Uang Fisik Laci</label><input id="shiftKasFisik" type="number" min="0" step="any" placeholder="0"></div>
       </div>
       <div class="row" style="margin-top:8px">
-        <button class="btn-primary" onclick="simpanShiftKasir()">Simpan & Hitung Shift</button>
-        <button class="btn-ghost" onclick="salinShiftKasir()">Salin Laporan Shift</button>
+        <button class="btn-primary" onclick="simpanShiftKasir()" data-i18n="simpan_hitung_shift">Simpan & Hitung Shift</button>
+        <button class="btn-ghost" onclick="salinShiftKasir()" data-i18n="salin_laporan_shift">Salin Laporan Shift</button>
       </div>
-      <div id="shiftSummary" class="muted" style="margin-top:10px">Belum dihitung.</div>
+      <div id="shiftSummary" class="muted" style="margin-top:10px" data-i18n="belum_dihitung">Belum dihitung.</div>
     </div>
   </div>
 </div>
 
-<div class="card no-print"><h2 id="txtBahasa">Bahasa</h2><div id="pilihBahasa"><select id="pilihBahasaKasir" onchange="setBahasa3(this.value)"><option value="ms">🇲🇾 Bahasa Melayu</option><option value="id">🇮🇩 Bahasa Indonesia</option><option value="en">🇬🇧 English</option></select></div><p class="muted" id="txtInfoBahasa">Bahasa ikut HP ini. Mata uang ikut warung, BOS yang set di Pengaturan BOS.</p></div>
+<div class="card no-print"><h2 id="txtBahasa" data-i18n="bahasa">Bahasa</h2><div id="pilihBahasa"><select id="pilihBahasaKasir" onchange="setBahasa3(this.value)"><option value="ms">🇲🇾 Bahasa Melayu</option><option value="id">🇮🇩 Bahasa Indonesia</option><option value="en">🇬🇧 English</option></select></div><p class="muted" id="txtInfoBahasa" data-i18n="info_bahasa_staf">Bahasa ikut HP ini. Mata uang ikut warung, BOS yang set di Pengaturan BOS.</p></div>
 </div>
-<div id="modalStruk" class="modal"><div class="modal-box" style="text-align:left"><div id="strukPrint" class="struk"></div><div class="row no-print" style="margin-top:10px"><button class="btn-blue" onclick="window.print()" id="btnPrintStruk">Print</button><button class="btn-orange" onclick="salinStruk()" id="btnSalinStruk">Salin</button><button class="btn-ghost" onclick="kirimRawBT()">RawBT</button></div><button class="btn-ghost no-print" style="width:100%;margin-top:8px" onclick="tutupStruk()" id="btnTutupStruk">Tutup</button><p class="muted no-print" id="strukInfo"></p></div></div>
-<div id="modalSplit" class="modal"><div class="modal-box" style="text-align:left"><h3 id="splitTitle" style="margin:0 0 8px">Split Bill</h3><div id="splitItemsArea"></div><label>Diskon Tambahan Split</label><input id="splitDiskon" type="number" min="0" step="any" placeholder="0" oninput="hitungSplitPreview()"><p id="splitTotalInfo" style="font-weight:800;margin:8px 0">-</p><div id="splitBayarArea"><label>Uang Bayar</label><input id="splitBayarInp" type="number" min="0" step="any" placeholder="0" oninput="hitungSplitPreview()"><p id="splitKembalianInfo" class="muted"></p></div><div class="row" style="margin-top:10px"><button class="btn-primary" id="btnProsesSplit" onclick="prosesSplitBill()">Bayar Split</button><button class="btn-ghost" onclick="tutupSplitBill()">Batal</button></div></div></div>
-<div id="modalPindah" class="modal"><div class="modal-box" style="text-align:left"><h3 id="pindahTitle" style="margin:0 0 8px">Pindah Meja</h3><p class="muted" id="pindahSub">Pilih meja tujuan:</p><select id="pindahTujuan"></select><div class="row" style="margin-top:10px"><button class="btn-primary" onclick="konfirmasiPindahMeja()">Pindahkan</button><button class="btn-ghost" onclick="tutupPindahMeja()">Batal</button></div></div></div>
+<div id="modalStruk" class="modal"><div class="modal-box" style="text-align:left"><div id="strukPrint" class="struk"></div><div class="row no-print" style="margin-top:10px"><button class="btn-blue" onclick="window.print()" id="btnPrintStruk" data-i18n="print">Print</button><button class="btn-orange" onclick="salinStruk()" id="btnSalinStruk" data-i18n="salin">Salin</button><button class="btn-ghost" onclick="kirimRawBT()">RawBT</button></div><button class="btn-ghost no-print" style="width:100%;margin-top:8px" onclick="tutupStruk()" id="btnTutupStruk" data-i18n="tutup">Tutup</button><p class="muted no-print" id="strukInfo"></p></div></div>
+<div id="modalSplit" class="modal"><div class="modal-box" style="text-align:left"><h3 id="splitTitle" style="margin:0 0 8px" data-i18n="split_bill">Split Bill</h3><div id="splitItemsArea"></div><label data-i18n="diskon_split">Diskon Tambahan Split</label><input id="splitDiskon" type="number" min="0" step="any" placeholder="0" oninput="hitungSplitPreview()"><p id="splitTotalInfo" style="font-weight:800;margin:8px 0">-</p><div id="splitBayarArea"><label data-i18n="uang_bayar">Uang Bayar</label><input id="splitBayarInp" type="number" min="0" step="any" placeholder="0" oninput="hitungSplitPreview()"><p id="splitKembalianInfo" class="muted"></p></div><div class="row" style="margin-top:10px"><button class="btn-primary" id="btnProsesSplit" onclick="prosesSplitBill()" data-i18n="bayar_split">Bayar Split</button><button class="btn-ghost" onclick="tutupSplitBill()" data-i18n="batal">Batal</button></div></div></div>
+<div id="modalPindah" class="modal"><div class="modal-box" style="text-align:left"><h3 id="pindahTitle" style="margin:0 0 8px" data-i18n="pindah_meja">Pindah Meja</h3><p class="muted" id="pindahSub" data-i18n="pilih_meja_tujuan">Pilih meja tujuan:</p><select id="pindahTujuan"></select><div class="row" style="margin-top:10px"><button class="btn-primary" onclick="konfirmasiPindahMeja()" data-i18n="pindahkan">Pindahkan</button><button class="btn-ghost" onclick="tutupPindahMeja()" data-i18n="batal">Batal</button></div></div></div>
 
 <div class="win-start" id="winStart">
-<input id="cariTombol" placeholder="Cari tombol... Bahasa / Keluar" oninput="cariTombolKasir(this.value)">
-<p class="muted" style="margin:0 0 8px">Pinned - Sering Pakai</p>
-<div class="win-grid">
-<button onclick="tutupStart();window.scrollTo(0,0)"><b>💰</b>Kasir</button>
-<button onclick="tutupStart();document.getElementById('pilihBahasaKasir').focus()"><b>🌐</b>Bahasa</button>
-<button onclick="tutupStart();window.scrollTo(0,0)"><b>🧾</b>Meja Belum Lunas</button>
-</div>
-<p class="muted" style="margin:12px 0 8px">Semua</p>
+<input id="cariTombol" data-i18n-ph="cari" placeholder="Cari..." oninput="cariTombolKasir(this.value)">
 <div class="win-grid" id="winGridAll">
-<button onclick="tutupStart();window.scrollTo(0,0)"><b>💰</b>Kasir</button>
-<button onclick="tutupStart();document.getElementById('pilihBahasaKasir').focus()"><b>🌐</b>Bahasa</button>
-<button onclick="tutupStart();window.scrollTo(0,0)"><b>🧾</b>Meja Belum Lunas</button>
+<button onclick="tutupStart();window.scrollTo(0,0)"><b>💰</b><span data-i18n="kasir">Kasir</span></button>
+<button onclick="tutupStart();document.getElementById('pilihBahasaKasir').focus()"><b>🌐</b><span data-i18n="bahasa">Bahasa</span></button>
+<button onclick="tutupStart();window.scrollTo(0,0)"><b>🧾</b><span data-i18n="belum_selesai">Meja Belum Lunas</span></button>
 </div>
-<button class="win-logout" onclick="logoutKasir()">⏻ Keluar</button>
-<button class="btn-ghost" style="width:100%;margin-top:8px" onclick="tutupStart()">Tutup</button>
+<button class="win-logout" onclick="logoutKasir()">⏻ <span data-i18n="keluar">Keluar</span></button>
+<button class="btn-ghost" style="width:100%;margin-top:8px" onclick="tutupStart()" data-i18n="tutup">Tutup</button>
 </div>
 
 <div class="win-bar">
 <button onclick="bukaStart()">⊞ Start</button>
-<button class="active" onclick="window.scrollTo(0,0)">💰 Kasir</button>
-<button onclick="document.getElementById('pilihBahasaKasir').focus();window.scrollTo(0,document.body.scrollHeight)">🌐 Bahasa</button>
-<button onclick="bukaStart()">🔍 Cari</button>
+<button class="active" onclick="window.scrollTo(0,0)">💰 <span data-i18n="kasir">Kasir</span></button>
+<button onclick="document.getElementById('pilihBahasaKasir').focus();window.scrollTo(0,document.body.scrollHeight)">🌐 <span data-i18n="bahasa">Bahasa</span></button>
+<button onclick="bukaStart()">🔍 <span data-i18n="cari">Cari</span></button>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/appwrite@30.0.0/dist/iife/sdk.js"></script>
 <script src="config.js?v=10.0"></script>
 <script src="license.js?v=10.0"></script>
 <script src="offline.js?v=1"></script>
-<script src="bahasa.js?v=10.2"></script>
+<script src="bahasa.js?v=12.0"></script>
 <script>
 function bukaStart(){ document.getElementById('winStart').classList.add('open'); }
 function tutupStart(){ document.getElementById('winStart').classList.remove('open'); }
@@ -139,7 +132,7 @@ function tampilKasir(){
     s=(k && localStorage.getItem('mata_uang_simbol_'+k)) || localStorage.getItem('mata_uang_simbol') || '';
     sen=(k && localStorage.getItem('mata_uang_sen_'+k)) || localStorage.getItem('mata_uang_sen') || '2';
   }catch(e){}
-  var el=document.getElementById('mataUangTampil'); if(el) el.textContent='Mata uang: '+(s||'-')+' (BOS yang set)';
+  var el=document.getElementById('mataUangTampil'); if(el) el.textContent=(typeof T==='function'?T('mata_uang'):'Mata uang')+': '+(s||'-');
   if(s){ window.UANG=function(n){ var v=Number(n)||0; return s+' '+v.toFixed(parseInt(sen)||0).replace(/\B(?=(\d{3})+(?!\d))/g,','); }; window.formatUang=window.UANG; }
 }
 function logoutKasir(){
@@ -152,15 +145,11 @@ function logoutKasir(){
 }
 function terjemahKasir(){
   try{
-    if(typeof T !== 'function') return;
-    var S=function(id,k){ var e=document.getElementById(id); if(e) e.textContent=T(k); };
-    S('txtJudulKasir','kasir'); S('txtMasukKasir','masuk_kasir'); S('btnBukaKasir','masuk_kasir');
-    S('txtKasirBertugas','pilih_kasir'); S('txtCaraBayar','cara_bayar'); S('txtMejaBelumLunas','belum_selesai'); S('txtBahasa','bahasa'); S('btnPrintStruk','print'); S('btnSalinStruk','salin'); S('btnTutupStruk','tutup');
-    var pin=document.getElementById('inputPinKasir'); if(pin) pin.placeholder=T('pin_4_angka');
+    if(typeof window.terapkanTerjemahanOtomatis === 'function') window.terapkanTerjemahanOtomatis();
   }catch(e){}
 }
 document.addEventListener('DOMContentLoaded', function(){ tampilKasir(); terjemahKasir(); });
 tampilKasir(); terjemahKasir();
 </script>
-<script src="kasir.js?v=10.0"></script>
+<script src="kasir.js?v=12.0"></script>
 </body></html>

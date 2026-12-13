@@ -180,7 +180,7 @@ async function loadAll(cb){
     db.stafs = s.map(x => ({ id: x.$id, n: x.nama, p: x.peran, pin: x.pin || '', dapur: x.dapur || '' }));
     db.orders = o.map(x => {
       let meta = typeof window.parseOrderMeta === 'function' ? window.parseOrderMeta(x.items) : {};
-      return { id: x.$id, meja: x.meja, menu: x.menu, qty: Math.max(1, toAngka(x.qty) || 1), status: x.status, created: x.$createdAt, harga: toAngka(x.harga), total: toAngka(x.total), pelayan: x.pelayan || '', kasir: x.kasir || '', bayar: x.bayar || '', catatan: meta.c || '', meta: meta };
+      return { id: x.$id, meja: x.meja, menu: x.menu, qty: Math.max(1, toAngka(x.qty) || 1), status: x.status, created: x.$createdAt, harga: toAngka(x.harga), total: toAngka(x.total), pelayan: x.pelayan || '', kasir: x.kasir || '', bayar: x.bayar || '', catatan: meta.c || '', varian: meta.v || '', tipe: meta.tip || 'dine', meta: meta };
     });
     document.getElementById('statusKonek').innerHTML = 'Status: <span class="dot on"></span> ' + TT('tersambung','Tersambung') + ' • ' + esc(KODE) + ' • Order: ' + db.orders.length + (navigator.onLine ? '' : ' • ' + TT('offline','OFFLINE'));
     document.getElementById('lastUpdate').innerText = 'Update: ' + new Date().toLocaleTimeString('id-ID', { timeZone: 'Asia/Jakarta' });
@@ -424,13 +424,14 @@ function tampilPajakBos(){
   let pEl = document.getElementById('pajakPersen'); if(pEl) pEl.value = c.pajakPersen || '';
   let sEl = document.getElementById('servicePersen'); if(sEl) sEl.value = c.servicePersen || '';
   let tEl = document.getElementById('pajakTermasuk'); if(tEl) tEl.checked = !!c.termasukPajak;
+  let dEl = document.getElementById('pajakServiceDineOnly'); if(dEl) dEl.checked = !!c.serviceHanyaDineIn;
   toggleCustomPajak();
   let lbl = typeof window.getLabelPajak === 'function' ? window.getLabelPajak(c) : 'Pajak';
   let info = document.getElementById('pajakInfo');
   if(info){
     info.textContent = (c.pajakPersen > 0 || c.servicePersen > 0)
-      ? ('Aktif: ' + lbl + ' ' + c.pajakPersen + '% • Service ' + c.servicePersen + '%' + (c.termasukPajak ? ' (inklusif)' : ''))
-      : 'Pajak: Nonaktif (0%)';
+      ? (lbl + ' ' + c.pajakPersen + '% • ' + TT('service_charge','Service') + ' ' + c.servicePersen + '%' + (c.termasukPajak ? ' (inklusif)' : '') + (c.serviceHanyaDineIn ? ' (' + TT('dine_in','Dine-In') + ')' : ''))
+      : TT('pajak_nonaktif','Pajak: Nonaktif (0%)');
   }
 }
 async function simpanPajakBos(){
@@ -439,13 +440,14 @@ async function simpanPajakBos(){
   let pajakPersen = Math.max(0, Math.min(100, toAngka((document.getElementById('pajakPersen') || {}).value || 0)));
   let servicePersen = Math.max(0, Math.min(100, toAngka((document.getElementById('servicePersen') || {}).value || 0)));
   let termasukPajak = !!((document.getElementById('pajakTermasuk') || {}).checked);
-  let cfg = { mode, labelCustom, pajakPersen, servicePersen, termasukPajak };
+  let serviceHanyaDineIn = !!((document.getElementById('pajakServiceDineOnly') || {}).checked);
+  let cfg = { mode, labelCustom, pajakPersen, servicePersen, termasukPajak, serviceHanyaDineIn };
   if(typeof window.simpanPajakKeServer === 'function'){
     await window.simpanPajakKeServer(cfg, KODE);
   }
   tampilPajakBos();
-  await tulisLog('SET_PAJAK', (window.getLabelPajak ? window.getLabelPajak(cfg) : 'Pajak') + ' ' + pajakPersen + '% Service ' + servicePersen + '%', '', '');
-  alert('Pengaturan Pajak disimpan & disinkronkan ke Kasir.');
+  await tulisLog('SET_PAJAK', (window.getLabelPajak ? window.getLabelPajak(cfg) : 'Pajak') + ' ' + pajakPersen + '% Service ' + servicePersen + '%' + (serviceHanyaDineIn ? ' (Dine-In only)' : ''), '', '');
+  alert(TT('simpan_pajak_ok','Pengaturan Pajak disimpan & disinkronkan ke Kasir.'));
 }
 function cariOrder(){ kataCari = document.getElementById('inputCari').value.trim().toLowerCase(); hitungOmset(); }
 function resetCari(){ kataCari = ''; document.getElementById('inputCari').value = ''; hitungOmset(); }
@@ -507,6 +509,7 @@ async function tambah(k){
     if(!n || h <= 0) return alert('Isi nama & harga jual (> 0)!'); if(!d) return alert('Buat Dapur dulu!'); if(db.menus.some(m => m.n.toLowerCase() === n.toLowerCase())) return alert('Nama menu "' + n + '" sudah ada!');
     let stokEl = document.getElementById('inMenuStok');
     let discEl = document.getElementById('inMenuDiskon');
+    let varEl = document.getElementById('inMenuVarian');
     let imgEl = document.getElementById('inMenuGambar');
     let stok = stokEl && stokEl.value !== '' ? parseInt(stokEl.value, 10) : 50;
     if(isNaN(stok) || stok < 0) return alert('Stok awal tidak valid!');
@@ -521,9 +524,17 @@ async function tambah(k){
     } else {
       await addDoc('menus', menuPayload);
     }
+    if(varEl && varEl.value.trim() && typeof window.parseMenuVarianString === 'function' && typeof window.simpanMenuVarianKeServer === 'function'){
+      let parsedVars = window.parseMenuVarianString(varEl.value);
+      if(parsedVars.length){
+        let vMap = window.getMenuVarianMap ? window.getMenuVarianMap(KODE) : {};
+        vMap[n] = parsedVars;
+        await window.simpanMenuVarianKeServer(vMap, KODE);
+      }
+    }
     await tulisLog('TAMBAH_MENU', n + ' harga ' + FM(h) + ' stok ' + stok + ' diskon ' + disc + '%', '', '');
     document.getElementById('inMenuNama').value = ''; document.getElementById('inMenuHarga').value = ''; document.getElementById('inMenuModal').value = '';
-    if(stokEl) stokEl.value = ''; if(discEl) discEl.value = ''; if(imgEl) imgEl.value = '';
+    if(stokEl) stokEl.value = ''; if(discEl) discEl.value = ''; if(varEl) varEl.value = ''; if(imgEl) imgEl.value = '';
   }
   await loadAll(() => { renderRakit(); hitungOmset(); });
 }
@@ -537,13 +548,26 @@ async function hapus(k, id){
 }
 async function editMenu(id){
   let l = db.menus.find(x => x.id === id); if(!l) return;
-  let nama = prompt('Nama:', l.n); if(nama === null || !nama.trim()) return;
-  let hRaw = prompt('Harga:', l.h); if(hRaw === null) return; let h = toAngka(hRaw); if(isNaN(h) || h <= 0) return alert('Harga harus lebih dari 0!');
-  let moRaw = prompt('Modal:', l.modal || 0); if(moRaw === null) return; let mo = Math.max(0, toAngka(moRaw));
-  let stokRaw = prompt('Stok:', l.stok); if(stokRaw === null) return; let stok = parseInt(stokRaw, 10); if(isNaN(stok) || stok < 0) return alert('Stok tidak valid!');
+  let nama = prompt(TT('nama_menu','Nama') + ':', l.n); if(nama === null || !nama.trim()) return;
+  let hRaw = prompt(TT('harga_jual','Harga') + ':', l.h); if(hRaw === null) return; let h = toAngka(hRaw); if(isNaN(h) || h <= 0) return alert('Harga harus lebih dari 0!');
+  let moRaw = prompt(TT('modal','Modal') + ':', l.modal || 0); if(moRaw === null) return; let mo = Math.max(0, toAngka(moRaw));
+  let stokRaw = prompt(TT('stok','Stok') + ':', l.stok); if(stokRaw === null) return; let stok = parseInt(stokRaw, 10); if(isNaN(stok) || stok < 0) return alert('Stok tidak valid!');
   let discRaw = prompt('Diskon %:', l.diskon || 0); if(discRaw === null) return; let disc = parseInt(discRaw, 10); if(isNaN(disc) || disc < 0 || disc > 100) return alert('Diskon harus 0 - 100%!');
-  let d = prompt('Dapur:', l.d); if(d === null || !d.trim()) return;
-  await updDoc('menus', id, { nama: nama.trim(), harga: Math.round(h), modal: Math.round(mo), dapur: d.trim(), stok: stok, diskon: disc });
+  let d = prompt(TT('dapur','Dapur') + ':', l.d); if(d === null || !d.trim()) return;
+  let curVarStr = (typeof window.getMenuVarianList === 'function' && typeof window.formatMenuVarianString === 'function')
+    ? window.formatMenuVarianString(window.getMenuVarianList(l.n, KODE))
+    : '';
+  let varRaw = prompt(TT('varian_opsional','Varian / Topping (opsional):'), curVarStr);
+  let newName = nama.trim();
+  await updDoc('menus', id, { nama: newName, harga: Math.round(h), modal: Math.round(mo), dapur: d.trim(), stok: stok, diskon: disc });
+  if(varRaw !== null && typeof window.parseMenuVarianString === 'function' && typeof window.simpanMenuVarianKeServer === 'function'){
+    let vMap = window.getMenuVarianMap ? window.getMenuVarianMap(KODE) : {};
+    if(newName !== l.n) delete vMap[l.n];
+    let parsedVars = window.parseMenuVarianString(varRaw);
+    if(parsedVars.length) vMap[newName] = parsedVars;
+    else delete vMap[newName];
+    await window.simpanMenuVarianKeServer(vMap, KODE);
+  }
   await tulisLog('EDIT_MENU', l.n + ' harga ' + l.h + ' -> ' + h + ' modal ' + l.modal + ' -> ' + mo + ' stok ' + l.stok + ' -> ' + stok + ' diskon ' + l.diskon + '% -> ' + disc + '% dapur ' + l.d + ' -> ' + d.trim(), String(l.h), String(h));
   await loadAll(() => { renderRakit(); hitungOmset(); });
 }
@@ -583,9 +607,13 @@ function renderRakit(){
   if(jS){ let p = db.stafs.filter(s => s.p === 'Pelayan').length, k = db.stafs.filter(s => s.p === 'Kasir').length, d = db.stafs.filter(s => s.p === 'Dapur').length; jS.innerHTML = 'Jatah: Pelayan ' + p + '/' + JATAH.maxPelayan + ' ' + (p >= JATAH.maxPelayan ? '<button class="btn-ghost" onclick="beliTambah(\'pelayan\')">🔒 Beli Tambah</button>' : '') + ' • Kasir ' + k + '/' + JATAH.maxKasir + ' ' + (k >= JATAH.maxKasir ? '<button class="btn-ghost" onclick="beliTambah(\'kasir\')">🔒 Beli Tambah</button>' : '') + ' • Dapur ' + d + '/' + JATAH.maxStafDapur; }
   let jM = document.getElementById('infoJatahMeja'); if(jM) jM.innerHTML = 'Jatah: ' + db.mejas.length + '/' + JATAH.maxMeja + ' Meja. ' + (db.mejas.length >= JATAH.maxMeja ? '<button class="btn-ghost" onclick="beliTambah(\'meja\')">🔒 Beli Tambah</button>' : '');
   document.getElementById('listDapur').innerHTML = db.dapurs.map(x => `<div class="item"><b>${esc(x.nama)}</b><button class="btn-ghost" onclick="hapus('dapurs','${x.id}')">${TT('hapus','Hapus')}</button></div>`).join('');
-  document.getElementById('listMenu').innerHTML = db.menus.map(x => `<div class="item"><div style="display:flex;align-items:center;gap:10px"><img src="${esc(getMenuImg(x.n))}" alt="${esc(x.n)}" style="width:42px;height:42px;border-radius:8px;object-fit:cover;border:1px solid #e8e2d9" onerror="this.onerror=null;this.src='${esc(defaultMenuSvg(x.n))}'"><div><b>${esc(x.n)} ${x.diskon > 0 ? '<span class="text-danger">- ' + x.diskon + '%</span>' : ''}</b><br><small>${FM(x.h)} • Modal ${FM(x.modal || 0)} • ${esc(x.d)} • Stok: <b class="${x.stok <= 5 ? 'text-danger' : 'text-success'}">${x.stok}</b>${x.stok === 0 ? ' ' + TT('stok_habis','HABIS') : x.stok <= 5 ? ' ' + TT('stok_mau_habis','MAU HABIS') : ''}</small></div></div><div class="aksi"><button class="btn-primary" onclick="tambahStok('${x.id}')">${TT('tambah_stok','+Stok')}</button><button class="btn-ghost" onclick="editMenu('${x.id}')">${TT('edit','Edit')}</button><button class="btn-ghost" onclick="hapus('menus','${x.id}')">${TT('hapus','Hapus')}</button></div></div>`).join('');
+  document.getElementById('listMenu').innerHTML = db.menus.map(x => {
+    let vars = typeof window.getMenuVarianList === 'function' ? window.getMenuVarianList(x.n, KODE) : [];
+    let varInfo = vars.length ? `<br><small class="muted">🏷️ ${esc(vars.map(v => v.nama + (v.tambah > 0 ? ' (+' + FM(v.tambah) + ')' : '')).join(', '))}</small>` : '';
+    return `<div class="item"><div style="display:flex;align-items:center;gap:10px"><img src="${esc(getMenuImg(x.n))}" alt="${esc(x.n)}" style="width:42px;height:42px;border-radius:8px;object-fit:cover;border:1px solid #e8e2d9" onerror="this.onerror=null;this.src='${esc(defaultMenuSvg(x.n))}'"><div><b>${esc(x.n)} ${x.diskon > 0 ? '<span class="text-danger">- ' + x.diskon + '%</span>' : ''}</b><br><small>${FM(x.h)} • ${TT('modal','Modal')} ${FM(x.modal || 0)} • ${esc(x.d)} • ${TT('stok','Stok')}: <b class="${x.stok <= 5 ? 'text-danger' : 'text-success'}">${x.stok}</b>${x.stok === 0 ? ' ' + TT('stok_habis','HABIS') : x.stok <= 5 ? ' ' + TT('stok_mau_habis','MAU HABIS') : ''}</small>${varInfo}</div></div><div class="aksi"><button class="btn-primary" onclick="tambahStok('${x.id}')">${TT('tambah_stok','+Stok')}</button><button class="btn-ghost" onclick="editMenu('${x.id}')">${TT('edit','Edit')}</button><button class="btn-ghost" onclick="hapus('menus','${x.id}')">${TT('hapus','Hapus')}</button></div></div>`;
+  }).join('');
   document.getElementById('listMeja').innerHTML = db.mejas.map(x => `<div class="item"><b>${esc(x.nama)}</b><button class="btn-ghost" onclick="hapus('mejas','${x.id}')">${TT('hapus','Hapus')}</button></div>`).join('');
-  document.getElementById('listStaf').innerHTML = db.stafs.map(x => `<div class="item"><div><b>${esc(x.n)}</b><br><small>${esc(x.p)} ${x.dapur ? '• ' + esc(x.dapur) : ''} • PIN: <b>${esc(x.pin || '-')}</b></small></div><div class="aksi"><button class="btn-ghost" onclick="editStaf('${x.id}')">Edit PIN/Dapur</button><button class="btn-ghost" onclick="hapus('stafs','${x.id}')">${TT('hapus','Hapus')}</button></div></div>`).join('');
+  document.getElementById('listStaf').innerHTML = db.stafs.map(x => `<div class="item"><div><b>${esc(x.n)}</b><br><small>${esc(x.p)} ${x.dapur ? '• ' + esc(x.dapur) : ''} • PIN: <b>${esc(x.pin || '-')}</b></small></div><div class="aksi"><button class="btn-ghost" onclick="editStaf('${x.id}')">${TT('edit_pin_dapur','Edit PIN/Dapur')}</button><button class="btn-ghost" onclick="hapus('stafs','${x.id}')">${TT('hapus','Hapus')}</button></div></div>`).join('');
   document.getElementById('inMenuDapur').innerHTML = db.dapurs.map(d => `<option>${esc(d.nama)}</option>`).join('') || '<option value="">Buat Dapur Dulu</option>';
   toggleDapurStaf(); updateCekOtomatis();
 }
@@ -694,29 +722,29 @@ function hitungOmset(){
   document.getElementById('kasInfo').innerText = 'Kas Awal ' + FM(kasAwal) + ' • Tunai ' + FM(tunaiHari) + ' • Harusnya ' + FM(harusnya) + ' • Selisih: ' + (kasFisikRaw === null ? '-' : FM(kasFisik - harusnya)) + shiftText;
   let waSaved = localStorage.getItem('wa_bos_' + KODE) || ''; if(waSaved) document.getElementById('inputWaBos').value = waSaved;
   let bayarEntries = Object.entries(hitungBayar).sort((a, b) => b[1] - a[1]); let maxBayar = bayarEntries.length ? Math.max(bayarEntries[0][1], 1) : 1;
-  document.getElementById('bayarList').innerHTML = bayarEntries.length ? bayarEntries.map(([n, v]) => { let p = Math.max(0, Math.min(100, Math.round((v / maxBayar) * 100))); return `<div class="bar-row"><span>${esc(n)}</span><div class="bar-bg"><div class="bar-fill" style="width:${p}%"></div></div><b>${FM(v)}</b></div>`; }).join('') : '<p class="muted">Belum ada.</p>';
+  document.getElementById('bayarList').innerHTML = bayarEntries.length ? bayarEntries.map(([n, v]) => { let p = Math.max(0, Math.min(100, Math.round((v / maxBayar) * 100))); return `<div class="bar-row"><span>${esc(n)}</span><div class="bar-bg"><div class="bar-fill" style="width:${p}%"></div></div><b>${FM(v)}</b></div>`; }).join('') : '<p class="muted">' + TT('belum_ada','Belum ada.') + '</p>';
   let max7 = Math.max(...Object.values(omset7), 1);
   document.getElementById('grafik7Hari').innerHTML = Object.entries(omset7).map(([tgl, v]) => { let p = Math.max(0, Math.min(100, Math.round((v / max7) * 100))); return `<div class="bar-row"><span>${tgl}</span><div class="bar-bg"><div class="bar-fill" style="width:${p}%"></div></div><b>${FM(v)}</b></div>`; }).join('');
   let jamEntries = Object.entries(hitungJam).sort((a, b) => b[1] - a[1]).slice(0, 5); let maxJam = jamEntries.length ? Math.max(jamEntries[0][1], 1) : 1;
-  document.getElementById('jamRamaiList').innerHTML = jamEntries.length ? jamEntries.map(([j, q]) => { let p = Math.max(0, Math.min(100, Math.round((q / maxJam) * 100))); return `<div class="bar-row"><span>${esc(j)} WIB</span><div class="bar-bg"><div class="bar-fill" style="width:${p}%"></div></div><b>${q} order</b></div>`; }).join('') : '<p class="muted">Belum ada.</p>';
+  document.getElementById('jamRamaiList').innerHTML = jamEntries.length ? jamEntries.map(([j, q]) => { let p = Math.max(0, Math.min(100, Math.round((q / maxJam) * 100))); return `<div class="bar-row"><span>${esc(j)} WIB</span><div class="bar-bg"><div class="bar-fill" style="width:${p}%"></div></div><b>${q} order</b></div>`; }).join('') : '<p class="muted">' + TT('belum_ada','Belum ada.') + '</p>';
   let top = Object.entries(hitungMenu).sort((a, b) => b[1] - a[1]).slice(0, 5); let max = top.length ? Math.max(top[0][1], 1) : 1;
-  document.getElementById('topMenuList').innerHTML = top.length ? top.map(([n, q]) => { let p = Math.max(0, Math.min(100, Math.round((q / max) * 100))); return `<div class="bar-row"><span>${esc(n)}</span><div class="bar-bg"><div class="bar-fill" style="width:${p}%"></div></div><b>${q}x</b></div>`; }).join('') : '<p class="muted">Belum ada.</p>';
+  document.getElementById('topMenuList').innerHTML = top.length ? top.map(([n, q]) => { let p = Math.max(0, Math.min(100, Math.round((q / max) * 100))); return `<div class="bar-row"><span>${esc(n)}</span><div class="bar-bg"><div class="bar-fill" style="width:${p}%"></div></div><b>${q}x</b></div>`; }).join('') : '<p class="muted">' + TT('belum_ada','Belum ada.') + '</p>';
   let untungArr = Object.entries(untungPerMenu).sort((a, b) => b[1].untung - a[1].untung); let maxU = untungArr.length ? Math.max(...untungArr.map(x => x[1].untung), 1) : 1;
-  document.getElementById('untungMenuList').innerHTML = untungArr.length ? untungArr.map(([n, d]) => { let p = Math.max(0, Math.min(100, Math.round((d.untung / maxU) * 100))); return `<div class="item"><div style="flex:1"><b>${esc(n)}</b><br><small>${d.qty}x • Omset ${FM(d.omset)} • Modal ${FM(d.modal)}</small><div class="bar-bg" style="margin-top:6px"><div class="bar-fill" style="width:${p}%"></div></div></div><b>${FM(d.untung)}</b></div>`; }).join('') : '<p class="muted">Belum ada.</p>';
+  document.getElementById('untungMenuList').innerHTML = untungArr.length ? untungArr.map(([n, d]) => { let p = Math.max(0, Math.min(100, Math.round((d.untung / maxU) * 100))); return `<div class="item"><div style="flex:1"><b>${esc(n)}</b><br><small>${d.qty}x • ${FM(d.omset)} • ${TT('modal','Modal')} ${FM(d.modal)}</small><div class="bar-bg" style="margin-top:6px"><div class="bar-fill" style="width:${p}%"></div></div></div><b>${FM(d.untung)}</b></div>`; }).join('') : '<p class="muted">' + TT('belum_ada','Belum ada.') + '</p>';
   let untungText = untungArr.length ? 'Untung Per Menu:\n' + untungArr.slice(0, 5).map(([n, d]) => '- ' + n + ': ' + d.qty + 'x, ' + FM(d.untung)).join('\n') + '\n' : '';
   let sepi = db.menus.filter(m => !hitungMenu[m.n]).map(m => m.n);
-  document.getElementById('menuSepiList').innerHTML = sepi.length ? sepi.map(n => `<div class="item"><b>${esc(n)}</b><span class="muted">0 terjual</span></div>`).join('') : '<p class="muted">Semua laku!</p>';
+  document.getElementById('menuSepiList').innerHTML = sepi.length ? sepi.map(n => `<div class="item"><b>${esc(n)}</b><span class="muted">0x</span></div>`).join('') : '<p class="muted">-</p>';
   let topStaf = Object.entries(hitungStaf).sort((a, b) => b[1] - a[1]).slice(0, 5); let maxS = topStaf.length ? Math.max(topStaf[0][1], 1) : 1;
-  document.getElementById('topStafList').innerHTML = topStaf.length ? topStaf.map(([n, q]) => { let p = Math.max(0, Math.min(100, Math.round((q / maxS) * 100))); return `<div class="bar-row"><span>${esc(n)}</span><div class="bar-bg"><div class="bar-fill" style="width:${p}%"></div></div><b>${q}x</b></div>`; }).join('') : '<p class="muted">Belum ada.</p>';
+  document.getElementById('topStafList').innerHTML = topStaf.length ? topStaf.map(([n, q]) => { let p = Math.max(0, Math.min(100, Math.round((q / maxS) * 100))); return `<div class="bar-row"><span>${esc(n)}</span><div class="bar-bg"><div class="bar-fill" style="width:${p}%"></div></div><b>${q}x</b></div>`; }).join('') : '<p class="muted">' + TT('belum_ada','Belum ada.') + '</p>';
   let terbaru = [...hariList].sort((a, b) => new Date(b.created) - new Date(a.created)).slice(0, 10);
-  document.getElementById('orderTerbaru').innerHTML = terbaru.length ? terbaru.map(o => `<div class="item"><div><b>${esc(o.meja)} - ${esc(o.menu)} x${o.qty}</b><br><small>${esc(o.status)} • ${FM(o.total)} • ${tanggalJakarta(o.created)}${o.catatan ? ' • 📝 ' + esc(o.catatan) : ''}</small></div><span class="tag">${esc(o.status)}</span></div>`).join('') : '<p class="muted">Belum ada.</p>';
+  document.getElementById('orderTerbaru').innerHTML = terbaru.length ? terbaru.map(o => `<div class="item"><div><b>${esc(o.meja)} - ${esc(o.menu)} x${o.qty}</b>${o.varian ? ` <span class="tag">${esc(o.varian)}</span>` : ''}${o.tipe === 'takeaway' ? ` <span class="tag">🥡</span>` : ''}<br><small>${esc(o.status)} • ${FM(o.total)} • ${tanggalJakarta(o.created)}${o.catatan ? ' • 📝 ' + esc(o.catatan) : ''}</small></div><span class="tag">${esc(o.status)}</span></div>`).join('') : '<p class="muted">' + TT('belum_ada','Belum ada.') + '</p>';
   document.getElementById('orderBelumList').innerHTML = belum.length ? belum.map(o => {
     let st = (o.status || 'baru').toLowerCase();
-    return `<div class="item"><div><b>${esc(o.meja)} - ${esc(o.menu)} x${o.qty}</b><br><small><span class="tag">${esc(st)}</span> • ${FM(o.total)}${o.catatan ? ' • 📝 ' + esc(o.catatan) : ''}</small></div><div class="aksi"><button class="btn-ghost ${st==='baru'?'active':''}" onclick="ubahStatusBos('${o.id}','baru')">Baru</button><button class="btn-ghost ${st==='masak'?'active':''}" onclick="ubahStatusBos('${o.id}','masak')">Masak</button><button class="btn-ghost ${st==='siap'?'active':''}" onclick="ubahStatusBos('${o.id}','siap')">Siap</button><button class="btn-ghost ${st==='antar'?'active':''}" onclick="ubahStatusBos('${o.id}','antar')">Antar</button><button class="btn-primary" onclick="selesaiBos('${o.id}')">Selesai</button><button class="btn-danger" onclick="batalBos('${o.id}')">Batal</button></div></div>`;
-  }).join('') : '<p class="muted">Tidak ada yang belum selesai.</p>';
+    return `<div class="item"><div><b>${esc(o.meja)} - ${esc(o.menu)} x${o.qty}</b>${o.varian ? ` <span class="tag">${esc(o.varian)}</span>` : ''}${o.tipe === 'takeaway' ? ` <span class="tag">🥡</span>` : ''}<br><small><span class="tag">${esc(st)}</span> • ${FM(o.total)}${o.catatan ? ' • 📝 ' + esc(o.catatan) : ''}</small></div><div class="aksi"><button class="btn-ghost ${st==='baru'?'active':''}" onclick="ubahStatusBos('${o.id}','baru')">${TT('baru','Baru')}</button><button class="btn-ghost ${st==='masak'?'active':''}" onclick="ubahStatusBos('${o.id}','masak')">${TT('masak','Masak')}</button><button class="btn-ghost ${st==='siap'?'active':''}" onclick="ubahStatusBos('${o.id}','siap')">${TT('siap','Siap')}</button><button class="btn-ghost ${st==='antar'?'active':''}" onclick="ubahStatusBos('${o.id}','antar')">${TT('antar','Antar')}</button><button class="btn-primary" onclick="selesaiBos('${o.id}')">${TT('selesai','Selesai')}</button><button class="btn-danger" onclick="batalBos('${o.id}')">${TT('batal','Batal')}</button></div></div>`;
+  }).join('') : '<p class="muted">' + TT('belum_ada_order_aktif','Belum ada order aktif.') + '</p>';
   if(kataCari){
-    let hasil = db.orders.filter(o => (o.meja + ' ' + o.menu + ' ' + o.pelayan + ' ' + o.kasir + ' ' + o.status + ' ' + o.bayar + ' ' + tanggalJakarta(o.created)).toLowerCase().includes(kataCari)).sort((a, b) => new Date(b.created) - new Date(a.created)).slice(0, 30);
-    document.getElementById('hasilCari').innerHTML = '<p><b>Hasil "' + esc(kataCari) + '": ' + hasil.length + '</b></p>' + (hasil.length ? hasil.map(o => `<div class="item"><div><b>${esc(o.meja)} - ${esc(o.menu)} x${o.qty}</b><br><small>${tanggalJakarta(o.created)} • ${esc(o.status)} • ${FM(o.total)}</small></div><span class="tag">${esc(o.status)}</span></div>`).join('') : '<p class="muted">Tidak ketemu.</p>');
+    let hasil = db.orders.filter(o => (o.meja + ' ' + o.menu + ' ' + o.pelayan + ' ' + o.kasir + ' ' + o.status + ' ' + o.bayar + ' ' + (o.varian || '') + ' ' + tanggalJakarta(o.created)).toLowerCase().includes(kataCari)).sort((a, b) => new Date(b.created) - new Date(a.created)).slice(0, 30);
+    document.getElementById('hasilCari').innerHTML = '<p><b>"' + esc(kataCari) + '": ' + hasil.length + '</b></p>' + (hasil.length ? hasil.map(o => `<div class="item"><div><b>${esc(o.meja)} - ${esc(o.menu)} x${o.qty}</b>${o.varian ? ` <span class="tag">${esc(o.varian)}</span>` : ''}<br><small>${tanggalJakarta(o.created)} • ${esc(o.status)} • ${FM(o.total)}</small></div><span class="tag">${esc(o.status)}</span></div>`).join('') : '<p class="muted">-</p>');
   }else{ document.getElementById('hasilCari').innerHTML = ''; }
   laporanTerakhir = { omset: omsetHari, order: orderHari, modal: modalHari, untung: untungHari, untungBersih: untungBersih, biaya: totalBiaya, tunai: hitungBayar['Tunai'] || 0, qris: hitungBayar['QRIS'] || 0, transfer: hitungBayar['Transfer'] || 0, top: top.length ? top[0][0] + ' (' + top[0][1] + 'x)' : '-', tanggal: label, batal: batalHari, untungMenuText: untungText };
 }
@@ -748,6 +776,9 @@ else {
     }
     if(typeof window.syncPajakDariServer === 'function'){
       await window.syncPajakDariServer(KODE);
+    }
+    if(typeof window.syncMenuVarianDariServer === 'function'){
+      await window.syncMenuVarianDariServer(KODE);
     }
     tampilPajakBos();
     await syncKeuanganHariIni(tanggalJakartaHariIni(0));

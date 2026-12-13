@@ -22,30 +22,30 @@ button.primary{background:var(--black);color:#fff;border-color:var(--black);just
 </style></head>
 <body>
 <div class="wrap"><div class="card">
-<div class="eyebrow">Kasir Restoran</div>
-<h2>Masa Trial Habis</h2>
-<p class="sub">Perpanjang untuk lanjut pakai kasir.</p>
-<!-- TAMBAHAN SAYA - 1: tombol pilih bahasa -->
+<div class="eyebrow" data-i18n="kasir_restoran">Kasir Restoran</div>
+<h2 data-i18n="masa_trial_habis">Masa Trial Habis</h2>
+<p class="sub" data-i18n="perpanjang_lanjut">Perpanjang untuk lanjut pakai kasir.</p>
 <div id="pilihBahasa"></div>
-<div class="kode">Kode Warung<b id="kode"></b><input id="kodeInput" placeholder="Isi Kode Warung (contoh: KM-XXXX-XXXX)" style="display:none;width:100%;margin-top:6px;padding:9px 10px;border:1px solid #e8e2d9;border-radius:8px;font-size:14px"></div>
+<div class="kode"><span data-i18n="kod_warung">Kode Warung</span><b id="kode"></b><input id="kodeInput" placeholder="KM-XXXX-XXXX" style="display:none;width:100%;margin-top:6px;padding:9px 10px;border:1px solid #e8e2d9;border-radius:8px;font-size:14px"></div>
 <img class="qr" src="dana.jpg">
 <p class="pay">DANA / WA<br><b>0877-4914-0953</b></p>
 <div class="stack">
-<button onclick="ajukan('1 Bulan',30)">1 Bulan <small>Rp 30.000</small></button>
-<button onclick="ajukan('1 Tahun',365)">1 Tahun <small>Rp 300.000</small></button>
-<button class="primary" onclick="cekLagi()">Cek Status</button>
+<button onclick="ajukan('1 Bulan',30)"><span data-i18n="satu_bulan">1 Bulan</span> <small>Rp 30.000</small></button>
+<button onclick="ajukan('1 Tahun',365)"><span data-i18n="satu_tahun">1 Tahun</span> <small>Rp 300.000</small></button>
+<button class="primary" onclick="cekLagi()" data-i18n="cek_status">Cek Status</button>
 </div>
-<p class="note">Bayar via QR di atas, lalu pilih paket. Tunggu approve, lalu Cek Status.</p>
+<p class="note" data-i18n="bayar_qr">Bayar via QR di atas, lalu pilih paket. Tunggu approve, lalu Cek Status.</p>
 </div></div>
 <script src="config.js"></script>
 <script src="license.js"></script>
-<!-- TAMBAHAN SAYA - 2: load bahasa.js saja, ngikut default di bahasa.js -->
-<script src="bahasa.js"></script>
+<script src="bahasa.js?v=12.0"></script>
 <script>
+function TT(k, fb){ try{ if(typeof T==='function'){ var v=T(k); if(v!==k) return v; } }catch(e){} return fb||k; }
 (function(){
   var k = window.getKodeWarung();
   document.getElementById('kode').textContent = k || '-';
   if(!k) document.getElementById('kodeInput').style.display = 'block';
+  if(typeof window.terapkanTerjemahanOtomatis === 'function') window.terapkanTerjemahanOtomatis();
 })();
 function ambilKodeAktif(){
   var k = window.getKodeWarung();
@@ -57,21 +57,21 @@ function ambilKodeAktif(){
 }
 async function ajukan(paket, hari){
   var cfg = window.WARUNG_CONFIG; var kode = ambilKodeAktif(); var email = localStorage.getItem('km_email') || '';
-  if(!kode){ alert('Isi Kode Warung dulu!'); return; }
+  if(!kode){ alert(TT('kode_warung','Kode Warung') + '!'); return; }
   var res = await fetch(cfg.APPWRITE_ENDPOINT + '/tablesdb/' + cfg.DB_ID + '/tables/' + cfg.COL.perpanjang_requests + '/rows', {
     method:'POST', headers:{ 'Content-Type':'application/json', 'X-Appwrite-Project': cfg.APPWRITE_PROJECT },
     body: JSON.stringify({ rowId: 'unique()', data: { kode_warung: kode, email_pembeli: email, paket: paket, tambah_hari: hari, status: 'menunggu', tanggal_bayar: new Date().toISOString() } })
   });
-  if(!res.ok){ alert('Gagal kirim pengajuan'); return; }
+  if(!res.ok){ alert(TT('gagal','Gagal')); return; }
   var pesan = 'Halo, mau perpanjang\nKode: '+kode+'\nPaket: '+paket+'\nSudah transfer ya';
   window.open('https://wa.me/6287749140953?text='+encodeURIComponent(pesan));
-  alert('Pengajuan dikirim, tunggu approve, lalu Cek Status');
+  alert(TT('berhasil','Berhasil') + ' - ' + TT('cek_status','Cek Status'));
 }
 async function cekLagi(){
   var kode = ambilKodeAktif();
-  if(!kode){ alert('Isi Kode Warung dulu!'); return; }
+  if(!kode){ alert(TT('kode_warung','Kode Warung') + '!'); return; }
   var lis = await window.cekLisensi(kode);
-  if(window.isLisensiAktif(lis)){ window.location.href='bos.html'; } else { alert('Belum di-approve, hubungi penjual dulu'); }
+  if(window.isLisensiAktif(lis)){ window.location.href='bos.html'; } else { alert(TT('lisensi_tidak_aktif','Lisensi Tidak Aktif')); }
 }
 </script>
 </body></html>

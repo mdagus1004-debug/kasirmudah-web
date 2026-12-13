@@ -23,6 +23,7 @@ let db = { dapurs: [], menus: [], mejas: [], stafs: [], orders: [] };
 let unsubscribe = null;
 let stafPelayanDipilih = KODE ? (localStorage.getItem('staf_pelayan_' + KODE) || '') : '';
 let mejaPilih = KODE ? (localStorage.getItem('km_meja_' + KODE) || '') : '';
+let tipeOrderPelayan = KODE ? (localStorage.getItem('km_tipe_' + KODE) || 'dine') : 'dine';
 let keranjang = [];
 try{
   if(KODE) keranjang = JSON.parse(localStorage.getItem('km_keranjang_' + KODE) || '[]');
@@ -41,6 +42,7 @@ function simpanCartLokal(){
   try{
     localStorage.setItem('km_keranjang_' + KODE, JSON.stringify(keranjang));
     localStorage.setItem('km_meja_' + KODE, mejaPilih || '');
+    localStorage.setItem('km_tipe_' + KODE, tipeOrderPelayan || 'dine');
   }catch(e){}
 }
 
@@ -243,7 +245,7 @@ function hargaDiskonMenu(m){
 function stokSisa(nama){
   let m = db.menus.find(x => x.n === nama); if(!m) return 0;
   let terpakai = db.orders.filter(o => o.menu === nama && o.status !== 'selesai' && o.status !== 'batal' && o.status !== 'tunggu').reduce((a, o) => a + (o.qty || 1), 0);
-  let diKeranjang = (keranjang.find(x => x.nama === nama) || { qty: 0 }).qty;
+  let diKeranjang = keranjang.filter(x => x.nama === nama).reduce((a, x) => a + (x.qty || 1), 0);
   return Math.max(0, (m.stok || 0) - terpakai - diKeranjang);
 }
 function stokSisaTanpaKeranjang(nama){
@@ -263,7 +265,7 @@ async function loadAll(cb){
     db.stafs = s.map(x => ({ id: x.$id, n: x.nama, p: x.peran, pin: x.pin || '' }));
     db.orders = o.map(x => {
       let meta = typeof window.parseOrderMeta === 'function' ? window.parseOrderMeta(x.items) : {};
-      return { id: x.$id, meja: x.meja, menu: x.menu, qty: Math.max(1, toAngka(x.qty) || 1), status: x.status, created: x.$createdAt, harga: toAngka(x.harga), total: toAngka(x.total), pelayan: x.pelayan || '', kasir: x.kasir || '', bayar: x.bayar || '', catatan: meta.c || '', src: meta.src || '', payClaim: meta.pay || '' };
+      return { id: x.$id, meja: x.meja, menu: x.menu, qty: Math.max(1, toAngka(x.qty) || 1), status: x.status, created: x.$createdAt, harga: toAngka(x.harga), total: toAngka(x.total), pelayan: x.pelayan || '', kasir: x.kasir || '', bayar: x.bayar || '', catatan: meta.c || '', varian: meta.v || '', tipe: meta.tip || 'dine', src: meta.src || '', payClaim: meta.pay || '' };
     });
     let menungguCount = db.orders.filter(x => x.status === 'tunggu').length;
     let siapCount = db.orders.filter(x => x.status === 'siap').length;
@@ -276,7 +278,7 @@ async function loadAll(cb){
     _prevSiapCount = siapCount;
     let pelayanAktif = db.stafs.filter(st => st.p === 'Pelayan' || st.p === 'Bos');
     if(stafPelayanDipilih && !pelayanAktif.some(st => st.n === stafPelayanDipilih)){ stafPelayanDipilih = ''; localStorage.removeItem('staf_pelayan_' + KODE); }
-    if(mejaPilih && !db.mejas.some(mjItem => mjItem.nama === mejaPilih)){ mejaPilih = ''; simpanCartLokal(); }
+    if(mejaPilih && mejaPilih !== 'Takeaway' && !db.mejas.some(mjItem => mjItem.nama === mejaPilih)){ mejaPilih = ''; simpanCartLokal(); }
     document.getElementById('statusKonek').innerHTML = 'Status: <span class="dot on"></span> ' + TT('tersambung','Tersambung') + ' • ' + esc(KODE) + (navigator.onLine ? '' : ' • ' + TT('offline','OFFLINE'));
     document.getElementById('lastUpdate').innerText = 'Update: ' + new Date().toLocaleTimeString('id-ID', { timeZone: 'Asia/Jakarta' });
     if(window.simpanCacheMenu) window.simpanCacheMenu(db.menus, db.mejas);
@@ -309,45 +311,94 @@ function startPush(cb){
 
 function pilihStafPelayan(n){ stafPelayanDipilih = n; localStorage.setItem('staf_pelayan_' + KODE, n); renderPelayan(); }
 function pilihMeja(n){ mejaPilih = n; simpanCartLokal(); renderPelayan(); }
-
-function tambahKeranjang(id){
-  let m = db.menus.find(x => x.id === id); if(!m) return;
-  if(stokSisa(m.n) <= 0){ setMsgPelayan(m.n + ' ' + TT('stok_habis','HABIS!') + ' Stok 0.', true); return; }
+function pilihTipeOrder(t){
+  tipeOrderPelayan = t === 'takeaway' ? 'takeaway' : 'dine';
+  if(tipeOrderPelayan === 'takeaway' && !mejaPilih) mejaPilih = 'Takeaway';
+  if(tipeOrderPelayan === 'dine' && mejaPilih === 'Takeaway') mejaPilih = '';
+  simpanCartLokal();
+  renderPelayan();
+}
+function getVarianForMenuPelayan(nama){
+  return typeof window.getMenuVarianList === 'function' ? window.getMenuVarianList(nama, KODE) : [];
+}
+function bukaVarianPelayan(m, vars){
+  let title = document.getElementById('varianModalTitle');
+  if(title) title.innerText = m.n + ' • ' + TT('pilih_varian','Pilih Varian / Topping');
+  let list = document.getElementById('varianModalList');
   let hd = hargaDiskonMenu(m);
-  let ada = keranjang.find(x => x.nama === m.n);
+  if(list){
+    list.innerHTML = vars.map((v, vi) => `<button class="btn-ghost" style="width:100%;margin-top:6px;display:flex;justify-content:space-between" onclick="tambahVarianPelayan('${m.id}',${vi})"><span>${esc(v.nama)}</span><b>${FM(hd.hAkhir + (Number(v.tambah)||0))}</b></button>`).join('');
+  }
+  let mod = document.getElementById('modalVarianPelayan');
+  if(mod) mod.classList.add('open');
+}
+function tutupVarianPelayan(){
+  let mod = document.getElementById('modalVarianPelayan');
+  if(mod) mod.classList.remove('open');
+}
+function tambahVarianPelayan(id, vi){
+  let m = db.menus.find(x => x.id === id); if(!m) return;
+  let vars = getVarianForMenuPelayan(m.n);
+  let vObj = vars[vi] || { nama: '', tambah: 0 };
+  tutupVarianPelayan();
+  tambahKeranjang(id, vObj);
+}
+
+function tambahKeranjang(id, chosenVarian){
+  let m = db.menus.find(x => x.id === id); if(!m) return;
+  if(stokSisa(m.n) <= 0){ setMsgPelayan(m.n + ' ' + TT('stok_habis','HABIS!') + ' 0.', true); return; }
+  let vars = getVarianForMenuPelayan(m.n);
+  if(vars.length && !chosenVarian){
+    bukaVarianPelayan(m, vars);
+    return;
+  }
+  let vNama = chosenVarian ? chosenVarian.nama : '';
+  let extra = chosenVarian ? (Number(chosenVarian.tambah) || 0) : 0;
+  let hd = hargaDiskonMenu(m);
+  let hUnit = Math.round((hd.hAkhir + extra) * 100) / 100;
+  let hAsliUnit = Math.round(((Number(m.h) || 0) + extra) * 100) / 100;
+  let ada = keranjang.find(x => x.nama === m.n && (x.varian || '') === vNama);
   if(ada) ada.qty++;
-  else keranjang.push({ nama: m.n, harga: hd.hAkhir, hAsli: m.h, diskon: hd.disc, qty: 1, catatan: '' });
+  else keranjang.push({ nama: m.n, varian: vNama, extraHarga: extra, harga: hUnit, hAsli: hAsliUnit, diskon: hd.disc, qty: 1, catatan: '' });
   setMsgPelayan('', false);
   simpanCartLokal();
   renderKeranjang(); renderPelayan();
 }
-function tambahByNama(nama){
-  let m = db.menus.find(x => x.n === nama); if(!m) return;
-  if(stokSisa(nama) <= 0){ setMsgPelayan(nama + ' ' + TT('stok_habis','HABIS!') + ' Stok 0.', true); return; }
-  let ada = keranjang.find(x => x.nama === nama);
-  if(ada) ada.qty++;
+function tambahByIdx(idx){
+  let item = keranjang[idx]; if(!item) return;
+  if(stokSisa(item.nama) <= 0){ setMsgPelayan(item.nama + ' ' + TT('stok_habis','HABIS!'), true); return; }
+  item.qty++;
   simpanCartLokal();
   renderKeranjang(); renderPelayan();
 }
-function kurangKeranjang(nama){
-  let i = keranjang.findIndex(x => x.nama === nama);
-  if(i >= 0){ keranjang[i].qty--; if(keranjang[i].qty <= 0) keranjang.splice(i, 1); }
+function kurangKeranjangIdx(idx){
+  let item = keranjang[idx]; if(!item) return;
+  item.qty--;
+  if(item.qty <= 0) keranjang.splice(idx, 1);
   simpanCartLokal();
   renderKeranjang(); renderPelayan();
 }
-function hapusKeranjang(nama){
-  keranjang = keranjang.filter(x => x.nama !== nama);
+function hapusKeranjangIdx(idx){
+  keranjang.splice(idx, 1);
   simpanCartLokal();
   renderKeranjang(); renderPelayan();
 }
-function setCatatanKeranjang(nama, val){
-  let ada = keranjang.find(x => x.nama === nama);
-  if(ada){ ada.catatan = String(val || '').slice(0, 120); simpanCartLokal(); }
+function setCatatanKeranjangIdx(idx, val){
+  if(keranjang[idx]){ keranjang[idx].catatan = String(val || '').slice(0, 120); simpanCartLokal(); }
+}
+function toggleQuickNotePelayan(idx, tag){
+  let item = keranjang[idx]; if(!item) return;
+  let cur = String(item.catatan || '').trim();
+  if(!cur) item.catatan = tag;
+  else if(cur.toLowerCase().indexOf(tag.toLowerCase()) === -1) item.catatan = (cur + ', ' + tag).slice(0, 120);
+  simpanCartLokal();
+  renderKeranjang();
 }
 function renderKeranjang(){
   let el = document.getElementById('isiKeranjang'); if(!el) return;
   let ph = TT('catatan_placeholder','Catatan dapur (mis: pedas, es sedikit)');
-  el.innerHTML = keranjang.length ? keranjang.map(x => `<div class="item" style="display:block"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><div><b>${esc(x.nama)} x${x.qty}</b><br><small>${FM(x.harga * x.qty)}${x.diskon > 0 ? ' <span class="text-danger">- ' + x.diskon + '%</span> <s class="muted">' + FM((x.hAsli || x.harga) * x.qty) + '</s>' : ''}</small></div><div class="aksi"><button class="btn-ghost" onclick="kurangKeranjang('${escAttr(x.nama)}')">-</button><button class="btn-ghost" onclick="tambahByNama('${escAttr(x.nama)}')">+</button><button class="btn-danger" onclick="hapusKeranjang('${escAttr(x.nama)}')">${TT('hapus','Hapus')}</button></div></div><input class="catatan-inp" placeholder="${esc(ph)}" value="${esc(x.catatan || '')}" oninput="setCatatanKeranjang('${escAttr(x.nama)}',this.value)"></div>`).join('') : TT('keranjang_kosong','Keranjang kosong');
+  let qNotes = typeof window.getQuickNotes === 'function' ? window.getQuickNotes() : ['Pedas','Tanpa Es'];
+  el.innerHTML = keranjang.length ? keranjang.map((x, idx) => `<div class="item" style="display:block"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><div><b>${esc(x.nama)} x${x.qty}</b>${x.varian ? ` <span class="tag">${esc(x.varian)}</span>` : ''}<br><small>${FM(x.harga * x.qty)}${x.diskon > 0 ? ' <span class="text-danger">- ' + x.diskon + '%</span> <s class="muted">' + FM((x.hAsli || x.harga) * x.qty) + '</s>' : ''}</small></div><div class="aksi"><button class="btn-ghost" onclick="kurangKeranjangIdx(${idx})">-</button><button class="btn-ghost" onclick="tambahByIdx(${idx})">+</button><button class="btn-danger" onclick="hapusKeranjangIdx(${idx})">${TT('hapus','Hapus')}</button></div></div><input class="catatan-inp" placeholder="${esc(ph)}" value="${esc(x.catatan || '')}" oninput="setCatatanKeranjangIdx(${idx},this.value)"><div class="qnote-row">${qNotes.map(qn => `<button type="button" class="qnote-chip" onclick="toggleQuickNotePelayan(${idx},'${escAttr(qn)}')">+${esc(qn)}</button>`).join('')}</div></div>`).join('') : TT('keranjang_kosong','Keranjang kosong');
   let total = keranjang.reduce((a, x) => a + (Number(x.harga) || 0) * (x.qty || 1), 0);
   let asli = keranjang.reduce((a, x) => a + (Number(x.hAsli || x.harga) || 0) * (x.qty || 1), 0);
   document.getElementById('totalKeranjang').innerText = TT('total','Total') + ': ' + FM(total);
@@ -412,10 +463,18 @@ async function ubahStatusPelayan(id, statusBaru){
 }
 
 function renderPelayan(){
+  let btnDine = document.getElementById('btnTipeDine');
+  let btnTake = document.getElementById('btnTipeTake');
+  if(btnDine) btnDine.classList.toggle('is-active', tipeOrderPelayan !== 'takeaway');
+  if(btnTake) btnTake.classList.toggle('is-active', tipeOrderPelayan === 'takeaway');
   let list = db.stafs.filter(s => s.p === 'Pelayan' || s.p === 'Bos');
-  document.getElementById('pilihPelayanArea').innerHTML = list.length ? list.map(s => `<button class="btn-ghost ${stafPelayanDipilih === s.n ? 'is-active' : ''}" onclick="pilihStafPelayan('${escAttr(s.n)}')">${esc(s.n)} ${stafPelayanDipilih === s.n ? '•' : ''}</button>`).join('') : '<span class="muted">Belum ada Pelayan. Buat di BOS > Rakit.</span>';
-  document.getElementById('listMejaBtn').innerHTML = db.mejas.map(m => `<button class="btn-ghost ${mejaPilih === m.nama ? 'is-active' : ''}" onclick="pilihMeja('${escAttr(m.nama)}')">${esc(m.nama)}</button>`).join('');
-  document.getElementById('mejaDipilih').innerText = mejaPilih || TT('belum_pilih','Belum pilih');
+  document.getElementById('pilihPelayanArea').innerHTML = list.length ? list.map(s => `<button class="btn-ghost ${stafPelayanDipilih === s.n ? 'is-active' : ''}" onclick="pilihStafPelayan('${escAttr(s.n)}')">${esc(s.n)} ${stafPelayanDipilih === s.n ? '•' : ''}</button>`).join('') : '<span class="muted">' + TT('belum_ada','Belum ada') + ' ' + TT('pelayan','Pelayan') + '</span>';
+  let mejaBtns = db.mejas.map(m => `<button class="btn-ghost ${mejaPilih === m.nama ? 'is-active' : ''}" onclick="pilihMeja('${escAttr(m.nama)}')">${esc(m.nama)}</button>`).join('');
+  if(!db.mejas.some(m => m.nama.toLowerCase() === 'takeaway')){
+    mejaBtns += `<button class="btn-ghost ${mejaPilih === 'Takeaway' ? 'is-active' : ''}" onclick="pilihMeja('Takeaway');pilihTipeOrder('takeaway')">🥡 ${TT('takeaway','Bungkus')}</button>`;
+  }
+  document.getElementById('listMejaBtn').innerHTML = mejaBtns;
+  document.getElementById('mejaDipilih').innerText = (mejaPilih || TT('belum_pilih','Belum pilih')) + (tipeOrderPelayan === 'takeaway' ? ' (🥡 ' + TT('takeaway','Bungkus') + ')' : '');
 
   // Render QR Pending Approval Queue
   let pendingQr = db.orders.filter(o => o.status === 'tunggu');
@@ -428,9 +487,9 @@ function renderPelayan(){
       pendingQr.forEach(o => { if(!perMeja[o.meja]) perMeja[o.meja] = []; perMeja[o.meja].push(o); });
       listQrEl.innerHTML = Object.entries(perMeja).map(([meja, items]) => {
         let totalMeja = items.reduce((a, x) => a + (Number(x.total) || Number(x.harga) * (x.qty || 1) || 0), 0);
-        let tamu = items[0] ? (items[0].pelayan || 'Tamu QR') : 'Tamu QR';
+        let tamu = items[0] ? (items[0].pelayan || 'QR') : 'QR';
         let payClaim = items[0] ? (items[0].payClaim || '') : '';
-        return `<div style="border:1px solid #e8d8b5;border-radius:12px;padding:10px;margin-top:8px;background:#fff"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><div><b>${esc(meja)}</b> • <small>${esc(tamu)}</small>${payClaim ? ` <span class="tag">${esc(payClaim)}</span>` : ''}<br><small class="muted">Total estimasi: <b>${FM(totalMeja)}</b></small></div><div class="aksi"><button class="btn-primary" onclick="terimaQrMeja('${escAttr(meja)}')">✅ ${TT('terima_ke_dapur','Terima → Dapur')}</button><button class="btn-danger" onclick="tolakQrMeja('${escAttr(meja)}')">❌ ${TT('tolak','Tolak')}</button></div></div>` + items.map(o => `<div class="item" style="margin-top:6px;padding:8px"><div><b>${esc(o.menu)} x${o.qty}</b> <small>(${FM(o.total || o.harga * o.qty)})</small>${o.catatan ? `<br><span class="note-badge">📝 ${esc(o.catatan)}</span>` : ''}</div><div class="aksi"><button class="btn-ghost" onclick="terimaQrOrder('${o.id}')">✅</button><button class="btn-danger" onclick="tolakQrOrder('${o.id}')">❌</button></div></div>`).join('') + `</div>`;
+        return `<div style="border:1px solid #e8d8b5;border-radius:12px;padding:10px;margin-top:8px;background:#fff"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><div><b>${esc(meja)}</b> • <small>${esc(tamu)}</small>${payClaim ? ` <span class="tag">${esc(payClaim)}</span>` : ''}<br><small class="muted">${TT('estimasi_total','Total')}: <b>${FM(totalMeja)}</b></small></div><div class="aksi"><button class="btn-primary" onclick="terimaQrMeja('${escAttr(meja)}')">✅ ${TT('terima_ke_dapur','Terima → Dapur')}</button><button class="btn-danger" onclick="tolakQrMeja('${escAttr(meja)}')">❌ ${TT('tolak','Tolak')}</button></div></div>` + items.map(o => `<div class="item" style="margin-top:6px;padding:8px"><div><b>${esc(o.menu)} x${o.qty}</b>${o.varian ? ` <span class="tag">${esc(o.varian)}</span>` : ''}${o.tipe === 'takeaway' ? ` <span class="tag">🥡 ${TT('takeaway','Bungkus')}</span>` : ''} <small>(${FM(o.total || o.harga * o.qty)})</small>${o.catatan ? `<br><span class="note-badge">📝 ${esc(o.catatan)}</span>` : ''}</div><div class="aksi"><button class="btn-ghost" onclick="terimaQrOrder('${o.id}')">✅</button><button class="btn-danger" onclick="tolakQrOrder('${o.id}')">❌</button></div></div>`).join('') + `</div>`;
       }).join('');
     } else {
       cardQr.classList.add('hidden');
@@ -442,9 +501,10 @@ function renderPelayan(){
     let hd = hargaDiskonMenu(m);
     let sisa = stokSisa(m.n);
     let habis = sisa <= 0;
+    let vars = getVarianForMenuPelayan(m.n);
     let imgSrc = getMenuImg(m.n);
     let fallbackSrc = defaultMenuSvg(m.n);
-    return `<div class="item ${habis ? 'is-dim' : ''}"><div class="menu-left"><img class="menu-thumb" src="${esc(imgSrc)}" alt="${esc(m.n)}" onerror="this.onerror=null;this.src='${escAttr(fallbackSrc)}'"><div><b>${esc(m.n)} ${hd.disc > 0 ? '<span class="text-danger">- ' + hd.disc + '%</span>' : ''}</b><br><small>${hd.disc > 0 ? '<s class="muted">' + FM(hd.hAsli) + '</s> ' : ''}${FM(hd.hAkhir)} • ${esc(m.d)} • ${TT('stok','Stok')}: <b class="${sisa <= 5 ? 'text-danger' : 'text-success'}">${sisa}</b>${habis ? ' • ' + TT('stok_habis','Habis') : sisa <= 5 ? ' • ' + TT('stok_mau_habis','MAU HABIS') : ''}</small></div></div>${habis ? `<button class="btn-danger" disabled>${TT('stok_habis','Habis')}</button>` : `<button class="btn-primary" onclick="tambahKeranjang('${m.id}')">${TT('tambah_menu','+ Order')}</button>`}</div>`;
+    return `<div class="item ${habis ? 'is-dim' : ''}"><div class="menu-left"><img class="menu-thumb" src="${esc(imgSrc)}" alt="${esc(m.n)}" onerror="this.onerror=null;this.src='${escAttr(fallbackSrc)}'"><div><b>${esc(m.n)} ${hd.disc > 0 ? '<span class="text-danger">- ' + hd.disc + '%</span>' : ''}</b>${vars.length ? ` <span class="tag">${vars.length} opt</span>` : ''}<br><small>${hd.disc > 0 ? '<s class="muted">' + FM(hd.hAsli) + '</s> ' : ''}${FM(hd.hAkhir)} • ${esc(m.d)} • ${TT('stok','Stok')}: <b class="${sisa <= 5 ? 'text-danger' : 'text-success'}">${sisa}</b>${habis ? ' • ' + TT('stok_habis','Habis') : sisa <= 5 ? ' • ' + TT('stok_mau_habis','MAU HABIS') : ''}</small></div></div>${habis ? `<button class="btn-danger" disabled>${TT('stok_habis','Habis')}</button>` : `<button class="btn-primary" onclick="tambahKeranjang('${m.id}')">${vars.length ? TT('pilih','Pilih') : TT('tambah_menu','+ Order')}</button>`}</div>`;
   }).join('');
 
   let orderEl = document.getElementById('listOrderPelayan');
@@ -452,8 +512,8 @@ function renderPelayan(){
     let aktif = db.orders.filter(o => o.status !== 'selesai' && o.status !== 'batal' && o.status !== 'tunggu');
     orderEl.innerHTML = aktif.length ? aktif.map(o => {
       let st = (o.status || 'baru').toLowerCase();
-      return `<div class="item"><div><b>${esc(o.meja)} - ${esc(o.menu)} x${o.qty}</b>${o.catatan ? `<br><span class="note-badge">📝 ${esc(o.catatan)}</span>` : ''}<br><small>Pelayan: ${esc(o.pelayan || '-')} • <span class="tag ${esc(st)}">${esc(st)}</span></small></div><div class="aksi">${st === 'siap' ? `<button class="btn-primary" onclick="ubahStatusPelayan('${o.id}','antar')">Antar</button>` : ''}</div></div>`;
-    }).join('') : '<p class="muted">Belum ada order aktif.</p>';
+      return `<div class="item"><div><b>${esc(o.meja)} - ${esc(o.menu)} x${o.qty}</b>${o.varian ? ` <span class="tag">${esc(o.varian)}</span>` : ''}${o.tipe === 'takeaway' ? ` <span class="tag">🥡 ${TT('takeaway','Bungkus')}</span>` : ''}${o.catatan ? `<br><span class="note-badge">📝 ${esc(o.catatan)}</span>` : ''}<br><small>${TT('pelayan','Pelayan')}: ${esc(o.pelayan || '-')} • <span class="tag ${esc(st)}">${esc(st)}</span></small></div><div class="aksi">${st === 'siap' ? `<button class="btn-primary" onclick="ubahStatusPelayan('${o.id}','antar')">${TT('antar','Antar')}</button>` : ''}</div></div>`;
+    }).join('') : '<p class="muted">' + TT('belum_ada_order_aktif','Belum ada order aktif.') + '</p>';
   }
   renderKeranjang();
 }
@@ -471,7 +531,7 @@ async function kirimOrder(){
     if(item.qty > sisa){ setMsgPelayan(item.nama + ' stok tinggal ' + sisa + ', keranjang ' + item.qty + '. Kurangi dulu.', true); return; }
   }
   _sedangKirim = true;
-  if(btn){ btn.disabled = true; btn.textContent = 'Mengirim...'; }
+  if(btn){ btn.disabled = true; btn.textContent = TT('mengirim','Mengirim...'); }
   let snapshot = keranjang.map(x => ({ ...x }));
   keranjang = [];
   simpanCartLokal();
@@ -483,7 +543,7 @@ async function kirimOrder(){
       let item = snapshot[i];
       try{
         let totalItem = Math.round(item.harga * item.qty * 100) / 100;
-        let metaStr = typeof window.buildOrderMeta === 'function' ? window.buildOrderMeta({ c: item.catatan || '', src: 'pos' }) : '';
+        let metaStr = typeof window.buildOrderMeta === 'function' ? window.buildOrderMeta({ c: item.catatan || '', v: item.varian || '', tip: tipeOrderPelayan, src: 'pos' }) : '';
         let payload = {
           meja: mejaPilih,
           menu: item.nama,
@@ -520,7 +580,7 @@ async function kirimOrder(){
       keranjang = sisaGagal;
       simpanCartLokal();
     }
-    setMsgPelayan('Sebagian/semua order gagal terkirim: ' + e.message, true);
+    setMsgPelayan(TT('gagal','Gagal') + ': ' + e.message, true);
     renderPelayan();
   }finally{
     _sedangKirim = false;
@@ -534,6 +594,12 @@ else {
     if(typeof window.syncMataUangDariServer === 'function'){
       await window.syncMataUangDariServer();
       if(typeof window.tampilPelayan === 'function') window.tampilPelayan();
+    }
+    if(typeof window.syncPajakDariServer === 'function'){
+      await window.syncPajakDariServer(KODE);
+    }
+    if(typeof window.syncMenuVarianDariServer === 'function'){
+      await window.syncMenuVarianDariServer(KODE);
     }
     await loadAll(() => {
       if(localStorage.getItem('km_sesi_pelayan_' + KODE) === '1'){

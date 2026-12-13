@@ -1,4 +1,4 @@
-// bahasa.js - WarungKu V11.1
+// bahasa.js - WarungKu V12.0
 // Bahasa = ikut HP, cuma 3: ms, id, en
 // Mata uang = ikut warung, pilihan RM / Rp / Tulis Sendiri, pakem
 // Semua tulisan mesti ikut KAMUS ini
@@ -22,8 +22,6 @@
   window.setBahasa = setBahasa;
 
   // ---------- MATA UANG WARUNG ----------
-  // Pilihan cepat: RM (ada sen) / Rp (tidak ada sen)
-  // Pilihan lain: BOS tulis sendiri
   function getKodeWarungUntukMataUang(){
     try{
       if(window.getKodeWarung) return window.getKodeWarung() || '';
@@ -105,60 +103,81 @@
       bos:'BOS', kasir:'Juruwang', pelayan:'Pelayan', dapur:'Dapur', semua_peran:'Semua Peranan',
       masuk_bos:'Masuk BOS', masuk_kasir:'Masuk Juruwang', masuk_pelayan:'Masuk Pelayan', masuk_dapur:'Masuk Dapur',
       pilih_pelayan:'Pilih Pelayan', pilih_kasir:'Pilih Juruwang', pilih_meja:'Pilih Meja', pilih_peran:'Pilih Peranan', kamu_sebagai:'Kamu sebagai',
-      kode_warung:'Kod Kedai', pin_4_angka:'PIN 4 angka', pin_salah:'PIN salah!', pin_baru:'PIN Baharu 4 angka', ganti_pin:'Tukar PIN', ganti_pin_bos:'Tukar PIN BOS',
-      dashboard:'Papan Pemuka', rakit:'Bina', pengaturan:'Tetapan / QR', log:'Log', log_aktivitas:'Log Aktiviti', tanggal:'Tarikh', hari_ini:'Hari Ini', dari:'Dari', sampai:'Hingga', rentang:'Rentang', sehari_sebelumnya:'Sehari Sebelumnya', bulan_ini:'Bulan Ini', bulan_lalu:'Bulan Lalu', belum_selesai:'Belum Selesai',
-      omset_dipilih:'Jualan Dipilih', modal:'Modal', untung_kotor:'Untung Kasar', untung_bersih:'Untung Bersih', biaya:'Kos', gaji:'Gaji', sewa:'Sewa', listrik_gas:'Elektrik + Gas', lainnya:'Lainnya', simpan_biaya:'Simpan Kos', target_harian:'Sasaran Harian', kas_awal:'Wang Tunai Awal', simpan_kas:'Simpan Kas', cara_bayar:'Cara Bayar', tunai:'Tunai', qris:'QRIS', transfer:'Pindahan',
+      kode_warung:'Kod Kedai', pin_4_angka:'PIN 4 angka', pin_salah:'PIN salah!', pin_baru:'PIN Baharu 4 angka', ganti_pin:'Tukar PIN', ganti_pin_bos:'Tukar PIN BOS', lupa_pin:'Lupa PIN?', reset_pin_simpan:'Simpan PIN Baharu',
+      dashboard:'Papan Pemuka', rakit:'Bina', pengaturan:'Tetapan / QR', log:'Log', log_aktivitas:'Log Aktiviti', tanggal:'Tarikh', hari_ini:'Hari Ini', dari:'Dari', sampai:'Hingga', rentang:'Julat', sehari_sebelumnya:'Sehari Sebelumnya', bulan_ini:'Bulan Ini', bulan_lalu:'Bulan Lalu', belum_selesai:'Belum Selesai',
+      omset_dipilih:'Jualan Dipilih', modal:'Modal', untung_kotor:'Untung Kasar', untung_bersih:'Untung Bersih', biaya:'Kos', gaji:'Gaji', sewa:'Sewa', listrik_gas:'Elektrik + Gas', lainnya:'Lainnya', simpan_biaya:'Simpan Kos', target_harian:'Sasaran Harian', kas_awal:'Wang Tunai Awal', kas_fisik:'Tunai Fizikal Malam', kas_awal_akhir:'Tunai Awal / Akhir', simpan_kas:'Simpan Tunai', cara_bayar:'Cara Bayar', tunai:'Tunai', qris:'QRIS', transfer:'Pindahan',
+      cari_order:'Cari Pesanan', tampil_semua:'Papar Semua', untung_menu:'Untung Per Menu', laporan_tidak_hapus:'Tidak boleh dipadam.',
       menu:'Menu', meja:'Meja', staf:'Kakitangan', nama_menu:'Nama Menu', harga_jual:'Harga Jual', nama_meja:'Nama Meja', nama_staf:'Nama Kakitangan',
-      sst:'SST (Caj Perkhidmatan)', stok:'Stok', stok_habis:'HABIS', stok_mau_habis:'HAMPIR HABIS', tambah_stok:'+Stok',
-      uang_bayar:'Wang Bayar', uang_kurang:'Wang tidak cukup!', kembalian:'Baki', lunas:'Lunas', lunaskan:'Lunaskan', struk:'Resit', diskon_menu:'Diskaun Menu', subtotal:'Subjumlah', total:'Jumlah', bayar:'Bayar', terima_kasih:'Terima kasih! Datang lagi ya!',
-      keranjang:'Bakul', keranjang_kosong:'Bakul kosong', kirim_order:'Hantar Pesanan', order_terkirim:'Pesanan dihantar ke Dapur & Juruwang.', masak_selesai:'Masak Selesai',
+      sst:'SST (Caj Perkhidmatan)', stok:'Stok', stok_habis:'HABIS', stok_ada:'Ada', stok_mau_habis:'HAMPIR HABIS', tambah_stok:'+Stok',
+      uang_bayar:'Wang Bayar', uang_kurang:'Wang tidak cukup!', isi_uang_bayar:'Isi wang bayar dahulu', kembalian:'Baki', lunas:'Lunas', lunaskan:'Lunaskan', memproses:'Memproses...', mengirim:'Menghantar...', struk:'Resit', diskon_menu:'Diskaun Menu', subtotal:'Subjumlah', total:'Jumlah', estimasi_total:'Anggaran Jumlah', bayar:'Bayar', terima_kasih:'Terima kasih! Datang lagi ya!',
+      keranjang:'Bakul', keranjang_kosong:'Bakul kosong', kirim_order:'Hantar Pesanan', order_terkirim:'Pesanan dihantar ke Dapur & Juruwang.', masak_selesai:'Masak Selesai', masak:'Masak', antar:'Hantar', status_order_aktif:'Status Pesanan Aktif', belum_ada_order_aktif:'Belum ada pesanan aktif.', belum_ada_order_meja:'Belum ada pesanan. Menunggu Pelayan.', belum_ada_order_dapur:'Belum ada pesanan untuk dapur ini.', menunggu_data_dapur:'Menunggu data dapur...',
       keluar_paksa:'Keluar Paksa', dikeluarkan_bos:'Anda dikeluarkan oleh BOS. Sila hubungi BOS.', lisensi_tidak_aktif:'Lesen Tidak Aktif',
-      bahasa:'Bahasa', pilih_bahasa:'Pilih Bahasa', mata_uang:'Mata Wang', warung_di:'Kedai ini di',
-      grafik_7_hari:'Grafik 7 Hari', jam_ramai:'Jam Ramai', top_5_menu:'Top 5 Menu', menu_tidak_laku:'Menu Tidak Laku', staf_rajin:'Staf Rajin', order_terbaru:'Order Terbaru', laporan:'Laporan', arsip:'Arsip', cek_otomatis:'Cek Otomatis', cetak_qr:'Cetak QR', print_semua_qr:'Print Semua QR', rata_per_order:'Rata / Order', total_porsi:'Total Porsi',
-      daftar_baru:'Daftar Baru', masuk_lagi:'Masuk Lagi', email_gmail:'Email Gmail', nama_warung:'Nama Restoran / Warung', email_dulu:'Email yang dulu daftar', kirim_otp:'Hantar OTP ke Email', kode_otp:'Kod OTP 6 angka', verifikasi_masuk:'Sahkan & Masuk', trial_14:'Percubaan 14 hari percuma.', trial_habis_perpanjang:'Percubaan tamat? Perpanjang', isi_email:'Isi email dulu', otp_dikirim:'OTP dihantar ke ',
-      masa_trial_habis:'Masa Percubaan Tamat', perpanjang_lanjut:'Perpanjang untuk terus guna kasir.', kod_warung:'KOD WARUNG', satu_bulan:'1 Bulan', satu_tahun:'1 Tahun', cek_status:'Semak Status', bayar_qr:'Bayar melalui QR di atas, lalu pilih pakej. Tunggu approve, lalu Semak Status.', belum_login:'- belum login -',
-      tersambung:'Tersambung', pin_wajib_4:'PIN wajib 4 angka!', hemat_diskon:'Jimat daripada diskaun menu', diskon_tambahan:'Diskaun Tambahan - contoh baucar', pas:'Ngam', kurang:'Kurang', terkunci_qr:'Dikunci QR', ganti_akun:'Tukar Akaun', coba_lagi:'Cuba Lagi', lisensi_kedaluwarsa:'Lesen Tamat Tempoh', pilih_dapurmu:'Pilih Dapur Anda', order_offline:'Pesanan disimpan LUAR TALIAN! Akan dihantar bila dalam talian.', pilih_nama_dulu:'Pilih nama pelayan dulu!', pilih_meja_dulu:'Pilih meja dulu!', tambah_menu:'+ Pesan', print_ini:'Cetak Ini', menampilkan:'Memaparkan', omset_rentang:'Jualan Julat',
-      pajak_sst_ppn:'Cukai (SST / PPN) & Caj Servis', service_charge:'Caj Servis', catatan:'Catatan', catatan_placeholder:'Catatan dapur (cth: kurang pedas, tanpa ais)', pindah_meja:'Tukar Meja', split_bill:'Asing Bil', tutup_shift:'Tutup Syif', pesanan_qr_tunggu:'Pesanan QR Menunggu Pengesahan', terima_ke_dapur:'Terima → Dapur', tolak:'Tolak', menunggu_pelayan:'Menunggu Pelayan'
+      bahasa:'Bahasa', pilih_bahasa:'Pilih Bahasa', mata_uang:'Mata Wang', info_bahasa_staf:'Bahasa ikut HP ini. Mata wang ikut kedai, BOS tetapkan di Tetapan BOS.', warung_di:'Kedai ini di',
+      grafik_7_hari:'Grafik 7 Hari', jam_ramai:'Jam Ramai', top_5_menu:'Top 5 Menu', menu_tidak_laku:'Menu Tidak Laku', staf_rajin:'Kakitangan Rajin', order_terbaru:'Pesanan Terbaru', laporan:'Laporan', arsip:'Arkib', hapus_30_hari:'Padam >30 Hari', cek_otomatis:'Semak Automatik', cetak_qr:'Cetak QR - Peranan + Katalog Meja', print_semua_qr:'Cetak Semua QR', refresh_qr:'Segar QR', rata_per_order:'Purata / Pesanan', total_porsi:'Jumlah Hidangan',
+      daftar_baru:'Daftar Baru', masuk_lagi:'Masuk Lagi', email_gmail:'Emel Gmail', nama_warung:'Nama Restoran / Kedai', email_dulu:'Emel yang pernah didaftar', kirim_otp:'Hantar OTP ke Emel', kode_otp:'Kod OTP 6 angka', verifikasi_masuk:'Sahkan & Masuk', trial_14:'Percubaan 14 hari percuma.', trial_habis_perpanjang:'Percubaan tamat? Perpanjang', isi_email:'Isi emel dahulu', otp_dikirim:'OTP dihantar ke ',
+      kasir_restoran:'Juruwang Restoran', masa_trial_habis:'Masa Percubaan Tamat', perpanjang_lanjut:'Perpanjang untuk terus guna juruwang.', kod_warung:'KOD KEDAI', satu_bulan:'1 Bulan', satu_tahun:'1 Tahun', cek_status:'Semak Status', bayar_qr:'Bayar melalui QR di atas, lalu pilih pakej. Tunggu kelulusan, lalu Semak Status.', belum_login:'- belum log masuk -',
+      tersambung:'Tersambung', pin_wajib_4:'PIN wajib 4 angka!', hemat_diskon:'Jimat daripada diskaun menu', diskon_tambahan:'Diskaun Tambahan - contoh baucar', diskon_split:'Diskaun Tambahan Asing Bil', pas:'Ngam', kurang:'Kurang', terkunci_qr:'Dikunci QR', ganti_akun:'Tukar Akaun', coba_lagi:'Cuba Lagi', lisensi_kedaluwarsa:'Lesen Tamat Tempoh', pilih_dapurmu:'Pilih Dapur Anda', order_offline:'Pesanan disimpan LUAR TALIAN! Akan dihantar bila dalam talian.', pilih_nama_dulu:'Pilih nama pelayan dahulu!', pilih_meja_dulu:'Pilih meja dahulu!', tambah_menu:'+ Pesan', print_ini:'Cetak Ini', menampilkan:'Memaparkan', omset_rentang:'Jualan Julat',
+      pajak_sst_ppn:'Cukai (SST / PPN) & Caj Servis', negara_label_pajak:'Negara / Label Cukai', pajak_auto:'Automatik (Rp = PPN, RM = SST)', pajak_custom:'Tulis Sendiri', label_pajak:'Label Cukai', persen_pajak:'% Cukai (PPN / SST)', persen_service:'% Caj Servis', pajak_termasuk:'Harga menu sudah termasuk cukai', service_dine_only:'Caj servis hanya untuk Makan di Kedai (Dine-In)', simpan_pajak:'Simpan Tetapan Cukai', pajak_nonaktif:'Cukai: Tidak aktif (0%)',
+      service_charge:'Caj Servis', catatan:'Catatan', catatan_placeholder:'Catatan dapur (cth: kurang pedas, tanpa ais)', pindah_meja:'Tukar Meja', pilih_meja_tujuan:'Pilih meja tujuan:', pindahkan:'Pindahkan', split_bill:'Asing Bil', bayar_split:'Bayar Asing Bil', tutup_shift:'Tutup Syif Juruwang', buka_tutup:'Buka / Tutup', modal_laci:'Tunai Awal (Modal Laci)', uang_fisik_laci:'Tunai Fizikal Laci', simpan_hitung_shift:'Simpan & Kira Syif', salin_laporan_shift:'Salin Laporan Syif', belum_dihitung:'Belum dikira.',
+      pesanan_qr_tunggu:'Pesanan QR Menunggu Pengesahan', hint_pending_qr:'Semak pelanggan di meja atau bukti bayaran sebelum hantar ke Dapur.', terima_ke_dapur:'Terima → Dapur', tolak:'Tolak', menunggu_pelayan:'Menunggu Pelayan', diterima:'Diterima', dimasak:'Dimasak', siap:'Siap', diantar:'Dihantar',
+      tipe_order:'Jenis Pesanan', dine_in:'Makan di Kedai', takeaway:'Bungkus', pilih_varian:'Pilih Varian / Tambahan', varian_label:'Varian / Tambahan (pilihan)', varian_placeholder:'cth: Biasa:0, Pedas:0, Jumbo:+5, Telur:+2',
+      katalog_addon:'Katalog - Add-on', beli_katalog:'Beli Katalog - Aktifkan', jam_buka:'Waktu Operasi', no_wa_warung:'No WhatsApp Kedai', banner_promo:'Sepanduk Promosi', status_warung:'Status Kedai', status_buka:'Buka', status_tutup:'Tutup', self_order_label:'Self-Order QR Pelanggan (Kelulusan Pelayan)', self_order_on:'Aktif (Pelanggan pesan via QR → Pelayan Luluskan)', self_order_off:'Tidak aktif (Katalog lihat sahaja)', qr_bayar_upload:'QR Bayar - Muat Naik Gambar QR', no_rekening:'No Akaun Bank', nama_bank:'Nama Bank', nama_pemilik_rek:'Nama Pemilik Akaun', simpan_pengaturan_katalog:'Simpan Tetapan Katalog',
+      katalog_terkunci:'Katalog Dikunci', katalog_terkunci_desc:'Ciri Katalog ini adalah Add-on berbayar. BOS belum mengaktifkan Katalog untuk kedai ini.', beli_katalog_dev:'Beli Katalog - Hubungi Pembangun', cari_menu_ph:'Cari menu...', urut_laris:'Terlaris', urut_murah:'Termurah', urut_az:'A-Z', semua:'Semua', sembunyi_habis_off:'Sembunyikan Habis: MATI', sembunyi_habis_on:'Sembunyikan Habis: HIDUP', pesanan_meja_saya:'Pesanan Meja Saya', info_status_tunggu:'Pesanan berstatus ⏳ akan masuk ke dapur selepas disahkan pelayan.', menu_tidak_ketemu:'Menu tidak ditemui.', bayar_info_menu:'Tunjukkan kepada juruwang selepas makan, atau imbas QR jika bayar melalui QRIS/Pindahan.', lihat_qr_bayar:'Lihat QR Bayar', salin_no_rek:'Salin No Akaun', info_warung:'Maklumat Kedai', ganti_meja:'Tukar Meja', kirim_pesanan_bar:'Hantar Pesanan →', tambah_ke_pesanan:'+ Tambah ke Pesanan', modal_qr_judul:'Pesanan Anda (Pengesahan Pelayan)', modal_qr_sub:'Pesanan akan disemak & disahkan oleh pelayan sebelum dimasak di dapur.', nama_pemesan_lbl:'Nama Pemesan (supaya pelayan mudah semak di meja)', nama_pemesan_ph:'Contoh: Ali / Baju Merah', rencana_bayar_lbl:'Rancangan Pembayaran', bayar_di_kasir:'Bayar di Juruwang (selepas makan)', klaim_qris:'Sudah Imbas QRIS / Pindahan (Semak Pelayan)', kirim_ke_pelayan:'Hantar ke Pelayan', tambah_menu_lain:'Tambah Menu Lain', pesan_qr_terkirim:'Pesanan dihantar! Sila tunggu pelayan mengesahkan pesanan anda.', tidak_perlu_kembalian:'tidak perlu baki. Tekan Lunas selepas bayaran diterima.',
+      hanya_selesai:'Jualan = pesanan SELESAI sahaja.', cari_order_ph:'Meja 1 / Ayam Geprek / Ali...', tpl_makan:'Kedai Makan', tpl_kopi:'Kedai Kopi', tpl_nol:'Dari 0', beli_tambah_dapur:'🔒 Beli Tambah Dapur', beli_tambah_meja:'🔒 Beli Tambah Meja +15', beli_tambah_pelayan:'🔒 Beli Tambah Pelayan', beli_tambah_kasir:'🔒 Beli Tambah Juruwang', stok_awal_ph:'Stok (lalai 50)', diskon_ph:'Diskaun % (0)', gambar_url_ph:'URL Gambar (pilihan)', foto_kompres_info:'Foto dimampatkan automatik ke 50KB. Jika kosong, guna URL di atas / SVG.', tambah_menu_btn:'Tambah Menu', edit_pin_dapur:'Ubah PIN/Dapur', info_qr_note:'Jika tukar nama dapur, cetak semula QR. QR Katalog tampal di meja, pelanggan tidak boleh tukar kedai/meja.', bahasa_hp_info:'Bahasa - ikut HP ini (3 sahaja)', mata_uang_warung_info:'Mata Wang - ikut kedai, semua HP sama', mata_uang_simbol_ph:'Tulis sendiri: S$ / B$ / dll', ada_sen:'Ada sen - RM 30.00', tidak_sen:'Tiada sen - Rp 30000', simpan_mata_uang:'Simpan Mata Wang Kedai', varian_opsional:'Varian / Tambahan (pilihan):', simpan_pajak_ok:'Tetapan cukai disimpan & disegerakkan ke Juruwang.', katalog_aktif_status:'Katalog: AKTIF', katalog_belum_status:'Katalog: BELUM AKTIF - Beli dahulu untuk buka', katalog_simpan_ok:'Tetapan Katalog disimpan', katalog_qr_dimuat:'QR Bayar dimuat, klik Simpan Tetapan Katalog', baru:'Baharu', selesai:'Selesai'
     },
     id: {
       app_nama:'WarungKu', masuk:'Masuk', keluar:'Keluar', batal:'Batal', hapus:'Hapus', edit:'Edit', tambah:'Tambah', simpan:'Simpan', cari:'Cari', tampilkan:'Tampilkan', refresh:'Refresh', print:'Print', salin:'Salin', kirim:'Kirim', tutup:'Tutup', lanjut:'Lanjut', kembali:'Kembali', pilih:'Pilih', belum_pilih:'Belum pilih', belum_ada:'Belum ada', loading:'Memuat...', offline:'OFFLINE', gagal:'Gagal', berhasil:'Berhasil', menghubungkan:'Menghubungkan...',
       bos:'BOS', kasir:'Kasir', pelayan:'Pelayan', dapur:'Dapur', semua_peran:'Semua Peran',
       masuk_bos:'Masuk BOS', masuk_kasir:'Masuk Kasir', masuk_pelayan:'Masuk Pelayan', masuk_dapur:'Masuk Dapur',
       pilih_pelayan:'Pilih Pelayan', pilih_kasir:'Pilih Kasir', pilih_meja:'Pilih Meja', pilih_peran:'Pilih Peran', kamu_sebagai:'Kamu sebagai',
-      kode_warung:'Kode Warung', pin_4_angka:'PIN 4 angka', pin_salah:'PIN salah!', pin_baru:'PIN Baru 4 angka', ganti_pin:'Ganti PIN', ganti_pin_bos:'Ganti PIN BOS',
+      kode_warung:'Kode Warung', pin_4_angka:'PIN 4 angka', pin_salah:'PIN salah!', pin_baru:'PIN Baru 4 angka', ganti_pin:'Ganti PIN', ganti_pin_bos:'Ganti PIN BOS', lupa_pin:'Lupa PIN?', reset_pin_simpan:'Simpan PIN Baru',
       dashboard:'Dashboard', rakit:'Rakit', pengaturan:'Pengaturan / QR', log:'Log', log_aktivitas:'Log Aktivitas', tanggal:'Tanggal', hari_ini:'Hari Ini', dari:'Dari', sampai:'Sampai', rentang:'Rentang', sehari_sebelumnya:'Sehari Sebelumnya', bulan_ini:'Bulan Ini', bulan_lalu:'Bulan Lalu', belum_selesai:'Belum Selesai',
-      omset_dipilih:'Omset Dipilih', modal:'Modal', untung_kotor:'Untung Kotor', untung_bersih:'Untung Bersih', biaya:'Biaya', gaji:'Gaji', sewa:'Sewa', listrik_gas:'Listrik + Gas', lainnya:'Lainnya', simpan_biaya:'Simpan Biaya', target_harian:'Target Harian', kas_awal:'Kas Awal', simpan_kas:'Simpan Kas', cara_bayar:'Cara Bayar', tunai:'Tunai', qris:'QRIS', transfer:'Transfer',
+      omset_dipilih:'Omset Dipilih', modal:'Modal', untung_kotor:'Untung Kotor', untung_bersih:'Untung Bersih', biaya:'Biaya', gaji:'Gaji', sewa:'Sewa', listrik_gas:'Listrik + Gas', lainnya:'Lainnya', simpan_biaya:'Simpan Biaya', target_harian:'Target Harian', kas_awal:'Kas Awal', kas_fisik:'Kas Fisik Malam', kas_awal_akhir:'Kas Awal / Akhir', simpan_kas:'Simpan Kas', cara_bayar:'Cara Bayar', tunai:'Tunai', qris:'QRIS', transfer:'Transfer',
+      cari_order:'Cari Order', tampil_semua:'Tampilkan Semua', untung_menu:'Untung Per Menu', laporan_tidak_hapus:'Tidak bisa dihapus.',
       menu:'Menu', meja:'Meja', staf:'Staf', nama_menu:'Nama Menu', harga_jual:'Harga Jual', nama_meja:'Nama Meja', nama_staf:'Nama Staf',
-      sst:'SST (Service Charge)', stok:'Stok', stok_habis:'HABIS', stok_mau_habis:'MAU HABIS', tambah_stok:'+Stok',
-      uang_bayar:'Uang Bayar', uang_kurang:'Uang kurang!', kembalian:'Kembalian', lunas:'Lunas', lunaskan:'Lunaskan', struk:'Struk', diskon_menu:'Diskon Menu', subtotal:'Subtotal', total:'Total', bayar:'Bayar', terima_kasih:'Terima kasih! Datang lagi ya!',
-      keranjang:'Keranjang', keranjang_kosong:'Keranjang kosong', kirim_order:'Kirim Order', order_terkirim:'Order terkirim ke Dapur & Kasir.', masak_selesai:'Masak Selesai',
+      sst:'SST (Service Charge)', stok:'Stok', stok_habis:'HABIS', stok_ada:'Ada', stok_mau_habis:'MAU HABIS', tambah_stok:'+Stok',
+      uang_bayar:'Uang Bayar', uang_kurang:'Uang kurang!', isi_uang_bayar:'Isi uang bayar dulu', kembalian:'Kembalian', lunas:'Lunas', lunaskan:'Lunaskan', memproses:'Memproses...', mengirim:'Mengirim...', struk:'Struk', diskon_menu:'Diskon Menu', subtotal:'Subtotal', total:'Total', estimasi_total:'Estimasi Total', bayar:'Bayar', terima_kasih:'Terima kasih! Datang lagi ya!',
+      keranjang:'Keranjang', keranjang_kosong:'Keranjang kosong', kirim_order:'Kirim Order', order_terkirim:'Order terkirim ke Dapur & Kasir.', masak_selesai:'Masak Selesai', masak:'Masak', antar:'Antar', status_order_aktif:'Status Order Aktif', belum_ada_order_aktif:'Belum ada order aktif.', belum_ada_order_meja:'Belum ada order. Menunggu Pelayan.', belum_ada_order_dapur:'Belum ada order buat dapur ini.', menunggu_data_dapur:'Menunggu data dapur...',
       keluar_paksa:'Keluar Paksa', dikeluarkan_bos:'Kamu dikeluarkan oleh BOS. Silakan hubungi BOS.', lisensi_tidak_aktif:'Lisensi Tidak Aktif',
-      bahasa:'Bahasa', pilih_bahasa:'Pilih Bahasa', mata_uang:'Mata Uang', warung_di:'Warung ini di',
-      grafik_7_hari:'Grafik 7 Hari', jam_ramai:'Jam Ramai', top_5_menu:'Top 5 Menu', menu_tidak_laku:'Menu Tidak Laku', staf_rajin:'Staf Rajin', order_terbaru:'Order Terbaru', laporan:'Laporan', arsip:'Arsip', cek_otomatis:'Cek Otomatis', cetak_qr:'Cetak QR', print_semua_qr:'Print Semua QR', rata_per_order:'Rata / Order', total_porsi:'Total Porsi',
+      bahasa:'Bahasa', pilih_bahasa:'Pilih Bahasa', mata_uang:'Mata Uang', info_bahasa_staf:'Bahasa ikut HP ini. Mata uang ikut warung, BOS yang set di Pengaturan BOS.', warung_di:'Warung ini di',
+      grafik_7_hari:'Grafik 7 Hari', jam_ramai:'Jam Ramai', top_5_menu:'Top 5 Menu', menu_tidak_laku:'Menu Tidak Laku', staf_rajin:'Staf Rajin', order_terbaru:'Order Terbaru', laporan:'Laporan', arsip:'Arsip', hapus_30_hari:'Hapus >30 Hari', cek_otomatis:'Cek Otomatis', cetak_qr:'Cetak QR - Peran + Katalog Per Meja', print_semua_qr:'Print Semua QR', refresh_qr:'Refresh QR', rata_per_order:'Rata / Order', total_porsi:'Total Porsi',
       daftar_baru:'Daftar Baru', masuk_lagi:'Masuk Lagi', email_gmail:'Email Gmail', nama_warung:'Nama Restoran / Warung', email_dulu:'Email yang dulu daftar', kirim_otp:'Kirim OTP ke Email', kode_otp:'Kode OTP 6 angka', verifikasi_masuk:'Verifikasi & Masuk', trial_14:'Trial 14 hari gratis.', trial_habis_perpanjang:'Trial habis? Perpanjang', isi_email:'Isi email dulu', otp_dikirim:'OTP dikirim ke ',
-      masa_trial_habis:'Masa Trial Habis', perpanjang_lanjut:'Perpanjang untuk lanjut pakai kasir.', kod_warung:'KODE WARUNG', satu_bulan:'1 Bulan', satu_tahun:'1 Tahun', cek_status:'Cek Status', bayar_qr:'Bayar via QR di atas, lalu pilih paket. Tunggu approve, lalu Cek Status.', belum_login:'- belum login -',
-      tersambung:'Tersambung', pin_wajib_4:'PIN wajib 4 angka!', hemat_diskon:'Hemat dari diskon menu', diskon_tambahan:'Diskon Tambahan - misal voucher', pas:'Pas', kurang:'Kurang', terkunci_qr:'Terkunci QR', ganti_akun:'Ganti Akun', coba_lagi:'Coba Lagi', lisensi_kedaluwarsa:'Lisensi Kedaluwarsa', pilih_dapurmu:'Pilih Dapurmu', order_offline:'Order disimpan OFFLINE! Akan terkirim pas online.', pilih_nama_dulu:'Pilih nama pelayan dulu!', pilih_meja_dulu:'Pilih meja dulu!', tambah_menu:'+ Order', print_ini:'Print Ini', menampilkan:'Menampilkan', omset_rentang:'Omset Rentang',
-      pajak_sst_ppn:'Pajak (PPN / SST) & Service Charge', service_charge:'Service Charge', catatan:'Catatan', catatan_placeholder:'Catatan dapur (mis: pedas, es sedikit)', pindah_meja:'Pindah Meja', split_bill:'Split Bill', tutup_shift:'Tutup Shift Kasir', pesanan_qr_tunggu:'Pesanan QR Menunggu Persetujuan', terima_ke_dapur:'Terima → Dapur', tolak:'Tolak', menunggu_pelayan:'Menunggu Pelayan'
+      kasir_restoran:'Kasir Restoran', masa_trial_habis:'Masa Trial Habis', perpanjang_lanjut:'Perpanjang untuk lanjut pakai kasir.', kod_warung:'KODE WARUNG', satu_bulan:'1 Bulan', satu_tahun:'1 Tahun', cek_status:'Cek Status', bayar_qr:'Bayar via QR di atas, lalu pilih paket. Tunggu approve, lalu Cek Status.', belum_login:'- belum login -',
+      tersambung:'Tersambung', pin_wajib_4:'PIN wajib 4 angka!', hemat_diskon:'Hemat dari diskon menu', diskon_tambahan:'Diskon Tambahan - misal voucher', diskon_split:'Diskon Tambahan Split', pas:'Pas', kurang:'Kurang', terkunci_qr:'Terkunci QR', ganti_akun:'Ganti Akun', coba_lagi:'Coba Lagi', lisensi_kedaluwarsa:'Lisensi Kedaluwarsa', pilih_dapurmu:'Pilih Dapurmu', order_offline:'Order disimpan OFFLINE! Akan terkirim pas online.', pilih_nama_dulu:'Pilih nama pelayan dulu!', pilih_meja_dulu:'Pilih meja dulu!', tambah_menu:'+ Order', print_ini:'Print Ini', menampilkan:'Menampilkan', omset_rentang:'Omset Rentang',
+      pajak_sst_ppn:'Pajak (PPN / SST) & Service Charge', negara_label_pajak:'Negara / Label Pajak', pajak_auto:'Otomatis (Rp = PPN, RM = SST)', pajak_custom:'Tulis Sendiri', label_pajak:'Label Pajak', persen_pajak:'% Pajak (PPN / SST)', persen_service:'% Service Charge', pajak_termasuk:'Harga menu sudah termasuk pajak', service_dine_only:'Service charge hanya untuk Makan di Tempat (Dine-In)', simpan_pajak:'Simpan Pengaturan Pajak', pajak_nonaktif:'Pajak: Nonaktif (0%)',
+      service_charge:'Service Charge', catatan:'Catatan', catatan_placeholder:'Catatan dapur (mis: pedas, es sedikit)', pindah_meja:'Pindah Meja', pilih_meja_tujuan:'Pilih meja tujuan:', pindahkan:'Pindahkan', split_bill:'Split Bill', bayar_split:'Bayar Split', tutup_shift:'Tutup Shift Kasir', buka_tutup:'Buka / Tutup', modal_laci:'Kas Awal (Modal Laci)', uang_fisik_laci:'Uang Fisik Laci', simpan_hitung_shift:'Simpan & Hitung Shift', salin_laporan_shift:'Salin Laporan Shift', belum_dihitung:'Belum dihitung.',
+      pesanan_qr_tunggu:'Pesanan QR Menunggu Persetujuan', hint_pending_qr:'Cek tamu di meja atau bukti bayar dulu sebelum kirim ke Dapur.', terima_ke_dapur:'Terima → Dapur', tolak:'Tolak', menunggu_pelayan:'Menunggu Pelayan', diterima:'Diterima', dimasak:'Dimasak', siap:'Siap', diantar:'Diantar',
+      tipe_order:'Tipe Pesanan', dine_in:'Makan di Sini', takeaway:'Bungkus', pilih_varian:'Pilih Varian / Topping', varian_label:'Varian / Topping (opsional)', varian_placeholder:'mis: Biasa:0, Pedas:0, Jumbo:+5000, Telur:+3000',
+      katalog_addon:'Katalog - Add-on', beli_katalog:'Beli Katalog - Aktifkan', jam_buka:'Jam Buka', no_wa_warung:'No WA Warung', banner_promo:'Banner Promo', status_warung:'Status Warung', status_buka:'Buka', status_tutup:'Tutup', self_order_label:'Self-Order QR Pelanggan (Approval Pelayan)', self_order_on:'Aktif (Pelanggan pesan via QR → Pelayan ACC)', self_order_off:'Nonaktif (Katalog lihat saja)', qr_bayar_upload:'QR Bayar - Upload Gambar QR', no_rekening:'No Rekening', nama_bank:'Nama Bank', nama_pemilik_rek:'Nama Pemilik Rekening', simpan_pengaturan_katalog:'Simpan Pengaturan Katalog',
+      katalog_terkunci:'Katalog Terkunci', katalog_terkunci_desc:'Fitur Katalog ini adalah Add-on berbayar. BOS belum mengaktifkan Katalog untuk warung ini.', beli_katalog_dev:'Beli Katalog - Hubungi Developer', cari_menu_ph:'Cari menu...', urut_laris:'Laris', urut_murah:'Termurah', urut_az:'A-Z', semua:'Semua', sembunyi_habis_off:'Sembunyikan Habis: OFF', sembunyi_habis_on:'Sembunyikan Habis: ON', pesanan_meja_saya:'Pesanan Meja Saya', info_status_tunggu:'Pesanan dengan status ⏳ akan masuk dapur setelah dikonfirmasi pelayan.', menu_tidak_ketemu:'Menu tidak ditemukan.', bayar_info_menu:'Tunjukkan ke kasir setelah makan, atau scan QR jika bayar via QRIS/Transfer.', lihat_qr_bayar:'Lihat QR Bayar', salin_no_rek:'Salin No Rekening', info_warung:'Info Warung', ganti_meja:'Ganti Meja', kirim_pesanan_bar:'Kirim Pesanan →', tambah_ke_pesanan:'+ Tambah ke Pesanan', modal_qr_judul:'Pesanan Anda (Konfirmasi Pelayan)', modal_qr_sub:'Pesanan akan dicek & dikonfirmasi oleh pelayan terlebih dahulu sebelum dimasak di dapur.', nama_pemesan_lbl:'Nama Pemesan (agar pelayan mudah cek di meja)', nama_pemesan_ph:'Misal: Andi / Baju Merah', rencana_bayar_lbl:'Rencana Pembayaran', bayar_di_kasir:'Bayar di Kasir (setelah makan)', klaim_qris:'Sudah Scan QRIS / Transfer (Cek Pelayan)', kirim_ke_pelayan:'Kirim ke Pelayan', tambah_menu_lain:'Tambah Menu Lain', pesan_qr_terkirim:'Pesanan terkirim! Silakan tunggu pelayan mengonfirmasi pesanan Anda.', tidak_perlu_kembalian:'tidak perlu kembalian. Tekan Lunas setelah pembayaran diterima.',
+      hanya_selesai:'Omset = order SELESAI saja.', cari_order_ph:'Meja 1 / Ayam Geprek / Budi...', tpl_makan:'Warung Makan', tpl_kopi:'Warung Kopi', tpl_nol:'Dari 0', beli_tambah_dapur:'🔒 Beli Tambah Dapur', beli_tambah_meja:'🔒 Beli Tambah Meja +15', beli_tambah_pelayan:'🔒 Beli Tambah Pelayan', beli_tambah_kasir:'🔒 Beli Tambah Kasir', stok_awal_ph:'Stok (default 50)', diskon_ph:'Diskon % (0)', gambar_url_ph:'URL Gambar (opsional)', foto_kompres_info:'Foto otomatis dikompres ke 50KB. Kalau kosong, pakai URL di atas / SVG cantik.', tambah_menu_btn:'Tambah Menu', edit_pin_dapur:'Edit PIN/Dapur', info_qr_note:'Kalau ganti nama dapur, cetak ulang QR. QR Katalog tempel di meja, pembeli tidak bisa ganti warung/meja.', bahasa_hp_info:'Bahasa - ikut HP ini (3 saja)', mata_uang_warung_info:'Mata Uang - ikut warung, semua HP sama', mata_uang_simbol_ph:'Tulis sendiri: S$ / B$ / dll', ada_sen:'Ada sen - RM 30.00', tidak_sen:'Tidak ada sen - Rp 30000', simpan_mata_uang:'Simpan Mata Uang Warung', varian_opsional:'Varian / Topping (opsional):', simpan_pajak_ok:'Pengaturan Pajak disimpan & disinkronkan ke Kasir.', katalog_aktif_status:'Katalog: AKTIF', katalog_belum_status:'Katalog: BELUM AKTIF - Beli dulu untuk buka', katalog_simpan_ok:'Pengaturan Katalog disimpan', katalog_qr_dimuat:'QR Bayar dimuat, klik Simpan Pengaturan Katalog', baru:'Baru', selesai:'Selesai'
     },
     en: {
       app_nama:'WarungKu', masuk:'Login', keluar:'Logout', batal:'Cancel', hapus:'Delete', edit:'Edit', tambah:'Add', simpan:'Save', cari:'Search', tampilkan:'Show', refresh:'Refresh', print:'Print', salin:'Copy', kirim:'Send', tutup:'Close', lanjut:'Continue', kembali:'Back', pilih:'Select', belum_pilih:'Not selected', belum_ada:'No data yet', loading:'Loading...', offline:'OFFLINE', gagal:'Failed', berhasil:'Success', menghubungkan:'Connecting...',
       bos:'BOS', kasir:'Cashier', pelayan:'Waiter', dapur:'Kitchen', semua_peran:'All Roles',
       masuk_bos:'Login BOS', masuk_kasir:'Login Cashier', masuk_pelayan:'Login Waiter', masuk_dapur:'Login Kitchen',
       pilih_pelayan:'Select Waiter', pilih_kasir:'Select Cashier', pilih_meja:'Select Table', pilih_peran:'Select Role', kamu_sebagai:'You are',
-      kode_warung:'Shop Code', pin_4_angka:'4-digit PIN', pin_salah:'Wrong PIN!', pin_baru:'New PIN 4 digits', ganti_pin:'Change PIN', ganti_pin_bos:'Change BOS PIN',
+      kode_warung:'Shop Code', pin_4_angka:'4-digit PIN', pin_salah:'Wrong PIN!', pin_baru:'New PIN 4 digits', ganti_pin:'Change PIN', ganti_pin_bos:'Change BOS PIN', lupa_pin:'Forgot PIN?', reset_pin_simpan:'Save New PIN',
       dashboard:'Dashboard', rakit:'Setup', pengaturan:'Settings / QR', log:'Log', log_aktivitas:'Activity Log', tanggal:'Date', hari_ini:'Today', dari:'From', sampai:'To', rentang:'Range', sehari_sebelumnya:'Day Before', bulan_ini:'This Month', bulan_lalu:'Last Month', belum_selesai:'Not Done',
-      omset_dipilih:'Selected Sales', modal:'Cost', untung_kotor:'Gross Profit', untung_bersih:'Net Profit', biaya:'Expenses', gaji:'Salary', sewa:'Rent', listrik_gas:'Electricity + Gas', lainnya:'Others', simpan_biaya:'Save Expenses', target_harian:'Daily Target', kas_awal:'Opening Cash', simpan_kas:'Save Cash', cara_bayar:'Payment Method', tunai:'Cash', qris:'QRIS', transfer:'Transfer',
+      omset_dipilih:'Selected Sales', modal:'Cost', untung_kotor:'Gross Profit', untung_bersih:'Net Profit', biaya:'Expenses', gaji:'Salary', sewa:'Rent', listrik_gas:'Electricity + Gas', lainnya:'Others', simpan_biaya:'Save Expenses', target_harian:'Daily Target', kas_awal:'Opening Cash', kas_fisik:'Closing Physical Cash', kas_awal_akhir:'Opening / Closing Cash', simpan_kas:'Save Cash', cara_bayar:'Payment Method', tunai:'Cash', qris:'QRIS', transfer:'Transfer',
+      cari_order:'Search Orders', tampil_semua:'Show All', untung_menu:'Profit Per Item', laporan_tidak_hapus:'Cannot be deleted.',
       menu:'Menu', meja:'Table', staf:'Staff', nama_menu:'Menu Name', harga_jual:'Selling Price', nama_meja:'Table Name', nama_staf:'Staff Name',
-      sst:'SST (Service Charge)', stok:'Stock', stok_habis:'OUT', stok_mau_habis:'LOW', tambah_stok:'+Stock',
-      uang_bayar:'Payment', uang_kurang:'Not enough money!', kembalian:'Change', lunas:'Paid', lunaskan:'Settle', struk:'Receipt', diskon_menu:'Menu Discount', subtotal:'Subtotal', total:'Total', bayar:'Pay', terima_kasih:'Thank you! Come again!',
-      keranjang:'Cart', keranjang_kosong:'Cart is empty', kirim_order:'Send Order', order_terkirim:'Order sent to Kitchen & Cashier.', masak_selesai:'Cooking Done',
+      sst:'SST (Service Charge)', stok:'Stock', stok_habis:'OUT', stok_ada:'Available', stok_mau_habis:'LOW', tambah_stok:'+Stock',
+      uang_bayar:'Payment', uang_kurang:'Not enough money!', isi_uang_bayar:'Enter payment amount first', kembalian:'Change', lunas:'Paid', lunaskan:'Settle', memproses:'Processing...', mengirim:'Sending...', struk:'Receipt', diskon_menu:'Menu Discount', subtotal:'Subtotal', total:'Total', estimasi_total:'Estimated Total', bayar:'Pay', terima_kasih:'Thank you! Come again!',
+      keranjang:'Cart', keranjang_kosong:'Cart is empty', kirim_order:'Send Order', order_terkirim:'Order sent to Kitchen & Cashier.', masak_selesai:'Cooking Done', masak:'Cook', antar:'Serve', status_order_aktif:'Active Order Status', belum_ada_order_aktif:'No active orders yet.', belum_ada_order_meja:'No orders yet. Waiting for Waiter.', belum_ada_order_dapur:'No orders for this kitchen yet.', menunggu_data_dapur:'Loading kitchen data...',
       keluar_paksa:'Force Logout', dikeluarkan_bos:'You were logged out by BOS. Please contact BOS.', lisensi_tidak_aktif:'License Not Active',
-      bahasa:'Language', pilih_bahasa:'Select Language', mata_uang:'Currency', warung_di:'This shop is in',
-      grafik_7_hari:'7-Day Chart', jam_ramai:'Busy Hours', top_5_menu:'Top 5 Menu', menu_tidak_laku:'Slow Menu', staf_rajin:'Top Staff', order_terbaru:'Latest Orders', laporan:'Report', arsip:'Archive', cek_otomatis:'Auto Check', cetak_qr:'Print QR', print_semua_qr:'Print All QR', rata_per_order:'Avg / Order', total_porsi:'Total Portions',
+      bahasa:'Language', pilih_bahasa:'Select Language', mata_uang:'Currency', info_bahasa_staf:'Language follows this device. Currency follows shop settings set by BOS.', warung_di:'This shop is in',
+      grafik_7_hari:'7-Day Chart', jam_ramai:'Busy Hours', top_5_menu:'Top 5 Menu', menu_tidak_laku:'Slow Menu', staf_rajin:'Top Staff', order_terbaru:'Latest Orders', laporan:'Report', arsip:'Archive', hapus_30_hari:'Delete >30 Days', cek_otomatis:'Auto Check', cetak_qr:'Print QR - Roles + Table Menu', print_semua_qr:'Print All QR', refresh_qr:'Refresh QR', rata_per_order:'Avg / Order', total_porsi:'Total Portions',
       daftar_baru:'Sign Up', masuk_lagi:'Login', email_gmail:'Gmail Email', nama_warung:'Restaurant / Shop Name', email_dulu:'Email you registered', kirim_otp:'Send OTP to Email', kode_otp:'6-digit OTP Code', verifikasi_masuk:'Verify & Login', trial_14:'14 days free trial.', trial_habis_perpanjang:'Trial expired? Renew', isi_email:'Fill email first', otp_dikirim:'OTP sent to ',
-      masa_trial_habis:'Trial Expired', perpanjang_lanjut:'Renew to continue using the cashier.', kod_warung:'SHOP CODE', satu_bulan:'1 Month', satu_tahun:'1 Year', cek_status:'Check Status', bayar_qr:'Pay via QR above, then choose a package. Wait for approval, then Check Status.', belum_login:'- not logged in -',
-      tersambung:'Connected', pin_wajib_4:'4-digit PIN required!', hemat_diskon:'Saved from menu discount', diskon_tambahan:'Extra Discount - e.g. voucher', pas:'Exact', kurang:'Short', terkunci_qr:'QR Locked', ganti_akun:'Switch Account', coba_lagi:'Try Again', lisensi_kedaluwarsa:'License Expired', pilih_dapurmu:'Select Your Kitchen', order_offline:'Order saved OFFLINE! Will send when online.', pilih_nama_dulu:'Select waiter name first!', pilih_meja_dulu:'Select table first!', tambah_menu:'+ Order', print_ini:'Print This', menampilkan:'Showing', omset_rentang:'Range Sales',
-      pajak_sst_ppn:'Tax (PPN / SST) & Service Charge', service_charge:'Service Charge', catatan:'Notes', catatan_placeholder:'Kitchen notes (e.g. less spicy, no ice)', pindah_meja:'Move Table', split_bill:'Split Bill', tutup_shift:'Close Shift', pesanan_qr_tunggu:'QR Orders Waiting Approval', terima_ke_dapur:'Accept → Kitchen', tolak:'Reject', menunggu_pelayan:'Waiting Waiter'
+      kasir_restoran:'Restaurant Cashier', masa_trial_habis:'Trial Expired', perpanjang_lanjut:'Renew to continue using the cashier.', kod_warung:'SHOP CODE', satu_bulan:'1 Month', satu_tahun:'1 Year', cek_status:'Check Status', bayar_qr:'Pay via QR above, then choose a package. Wait for approval, then Check Status.', belum_login:'- not logged in -',
+      tersambung:'Connected', pin_wajib_4:'4-digit PIN required!', hemat_diskon:'Saved from menu discount', diskon_tambahan:'Extra Discount - e.g. voucher', diskon_split:'Extra Split Discount', pas:'Exact', kurang:'Short', terkunci_qr:'QR Locked', ganti_akun:'Switch Account', coba_lagi:'Try Again', lisensi_kedaluwarsa:'License Expired', pilih_dapurmu:'Select Your Kitchen', order_offline:'Order saved OFFLINE! Will send when online.', pilih_nama_dulu:'Select waiter name first!', pilih_meja_dulu:'Select table first!', tambah_menu:'+ Order', print_ini:'Print This', menampilkan:'Showing', omset_rentang:'Range Sales',
+      pajak_sst_ppn:'Tax (PPN / SST) & Service Charge', negara_label_pajak:'Country / Tax Label', pajak_auto:'Auto (Rp = PPN, RM = SST)', pajak_custom:'Custom Label', label_pajak:'Tax Label', persen_pajak:'% Tax (PPN / SST)', persen_service:'% Service Charge', pajak_termasuk:'Menu prices already include tax', service_dine_only:'Apply service charge to Dine-In only', simpan_pajak:'Save Tax Settings', pajak_nonaktif:'Tax: Inactive (0%)',
+      service_charge:'Service Charge', catatan:'Notes', catatan_placeholder:'Kitchen notes (e.g. less spicy, no ice)', pindah_meja:'Move Table', pilih_meja_tujuan:'Select destination table:', pindahkan:'Move', split_bill:'Split Bill', bayar_split:'Pay Split', tutup_shift:'Close Cashier Shift', buka_tutup:'Open / Close', modal_laci:'Opening Cash (Drawer)', uang_fisik_laci:'Physical Cash in Drawer', simpan_hitung_shift:'Save & Calculate Shift', salin_laporan_shift:'Copy Shift Report', belum_dihitung:'Not calculated yet.',
+      pesanan_qr_tunggu:'QR Orders Waiting Approval', hint_pending_qr:'Verify the guest at the table or payment proof before sending to Kitchen.', terima_ke_dapur:'Accept → Kitchen', tolak:'Reject', menunggu_pelayan:'Waiting Waiter', diterima:'Accepted', dimasak:'Cooking', siap:'Ready', diantar:'Served',
+      tipe_order:'Order Type', dine_in:'Dine-In', takeaway:'Takeaway', pilih_varian:'Select Variant / Add-on', varian_label:'Variants / Add-ons (optional)', varian_placeholder:'e.g. Regular:0, Spicy:0, Large:+2, Egg:+1',
+      katalog_addon:'Catalog - Add-on', beli_katalog:'Buy Catalog - Activate', jam_buka:'Opening Hours', no_wa_warung:'Shop WhatsApp No.', banner_promo:'Promo Banner', status_warung:'Shop Status', status_buka:'Open', status_tutup:'Closed', self_order_label:'Customer QR Self-Order (Waiter Approval)', self_order_on:'Active (Customer orders via QR → Waiter Approves)', self_order_off:'Inactive (View-only catalog)', qr_bayar_upload:'Payment QR - Upload QR Image', no_rekening:'Bank Account No.', nama_bank:'Bank Name', nama_pemilik_rek:'Account Holder Name', simpan_pengaturan_katalog:'Save Catalog Settings',
+      katalog_terkunci:'Catalog Locked', katalog_terkunci_desc:'This Catalog feature is a paid Add-on. BOS has not activated Catalog for this shop yet.', beli_katalog_dev:'Buy Catalog - Contact Developer', cari_menu_ph:'Search menu...', urut_laris:'Best Seller', urut_murah:'Lowest Price', urut_az:'A-Z', semua:'All', sembunyi_habis_off:'Hide Out-of-Stock: OFF', sembunyi_habis_on:'Hide Out-of-Stock: ON', pesanan_meja_saya:'My Table Orders', info_status_tunggu:'Orders with ⏳ status will go to the kitchen after waiter confirmation.', menu_tidak_ketemu:'No menu items found.', bayar_info_menu:'Show to cashier after dining, or scan QR if paying via QRIS/Transfer.', lihat_qr_bayar:'View Payment QR', salin_no_rek:'Copy Account No.', info_warung:'Shop Info', ganti_meja:'Change Table', kirim_pesanan_bar:'Send Order →', tambah_ke_pesanan:'+ Add to Order', modal_qr_judul:'Your Order (Waiter Confirmation)', modal_qr_sub:'Your order will be reviewed & confirmed by a waiter before the kitchen prepares it.', nama_pemesan_lbl:'Customer Name (helps waiter confirm at table)', nama_pemesan_ph:'e.g. Alex / Red Shirt', rencana_bayar_lbl:'Payment Method', bayar_di_kasir:'Pay at Cashier (after meal)', klaim_qris:'Scanned QRIS / Transfer (Waiter Check)', kirim_ke_pelayan:'Send to Waiter', tambah_menu_lain:'Add More Items', pesan_qr_terkirim:'Order sent! Please wait for the waiter to confirm your order.', tidak_perlu_kembalian:'no change needed. Tap Paid after receiving payment.',
+      hanya_selesai:'Sales = COMPLETED orders only.', cari_order_ph:'Table 1 / Chicken / Alex...', tpl_makan:'Restaurant', tpl_kopi:'Coffee Shop', tpl_nol:'Start Empty', beli_tambah_dapur:'🔒 Buy Extra Kitchen', beli_tambah_meja:'🔒 Buy +15 Tables', beli_tambah_pelayan:'🔒 Buy Extra Waiter', beli_tambah_kasir:'🔒 Buy Extra Cashier', stok_awal_ph:'Stock (default 50)', diskon_ph:'Discount % (0)', gambar_url_ph:'Image URL (optional)', foto_kompres_info:'Photos auto-compress to 50KB. If blank, uses URL above / icon.', tambah_menu_btn:'Add Menu', edit_pin_dapur:'Edit PIN/Kitchen', info_qr_note:'If you rename a kitchen, reprint QR codes. Stick Table Catalog QR on tables.', bahasa_hp_info:'Language - follows this device (3 only)', mata_uang_warung_info:'Currency - shop-wide across all devices', mata_uang_simbol_ph:'Custom symbol: S$ / B$ / etc', ada_sen:'With cents - RM 30.00', tidak_sen:'No cents - Rp 30000', simpan_mata_uang:'Save Shop Currency', varian_opsional:'Variants / Add-ons (optional):', simpan_pajak_ok:'Tax settings saved & synced to Cashier.', katalog_aktif_status:'Catalog: ACTIVE', katalog_belum_status:'Catalog: INACTIVE - Purchase first to unlock', katalog_simpan_ok:'Catalog settings saved', katalog_qr_dimuat:'Payment QR loaded, click Save Catalog Settings', baru:'New', selesai:'Done'
     }
   };
 
@@ -170,6 +189,30 @@
   }
   window.T = T;
   window.KAMUS_WARUNGKU = KAMUS;
+
+  function terapkanTerjemahanOtomatis(){
+    try{
+      document.documentElement.lang = getBahasa();
+      document.querySelectorAll('[data-i18n]').forEach(function(el){
+        var k = el.getAttribute('data-i18n');
+        if(k) el.textContent = T(k);
+      });
+      document.querySelectorAll('[data-i18n-html]').forEach(function(el){
+        var k = el.getAttribute('data-i18n-html');
+        if(k) el.innerHTML = T(k);
+      });
+      document.querySelectorAll('[data-i18n-ph]').forEach(function(el){
+        var k = el.getAttribute('data-i18n-ph');
+        if(k) el.placeholder = T(k);
+      });
+      document.querySelectorAll('[data-i18n-title]').forEach(function(el){
+        var k = el.getAttribute('data-i18n-title');
+        if(k) el.title = T(k);
+      });
+    }catch(e){}
+  }
+  window.terapkanTerjemahanOtomatis = terapkanTerjemahanOtomatis;
+  document.addEventListener('DOMContentLoaded', terapkanTerjemahanOtomatis);
 
   // ---------- FORMAT UANG ----------
   function UANG(nilai){
@@ -294,7 +337,7 @@
   // ---------- PAJAK (PPN INDONESIA / SST MALAYSIA) & SERVICE CHARGE ----------
   function getPajakConfig(kodeOverride){
     var kode = (kodeOverride || getKodeWarungUntukMataUang() || '').trim().toUpperCase();
-    var def = { mode: 'auto', pajakPersen: 0, servicePersen: 0, termasukPajak: false, labelCustom: '' };
+    var def = { mode: 'auto', pajakPersen: 0, servicePersen: 0, termasukPajak: false, serviceHanyaDineIn: false, labelCustom: '' };
     try{
       var raw = (kode && localStorage.getItem('km_pajak_' + kode)) || localStorage.getItem('km_pajak') || '';
       if(raw){
@@ -304,6 +347,7 @@
           pajakPersen: Math.max(0, Math.min(100, Number(p.pajakPersen) || 0)),
           servicePersen: Math.max(0, Math.min(100, Number(p.servicePersen) || 0)),
           termasukPajak: !!p.termasukPajak,
+          serviceHanyaDineIn: !!p.serviceHanyaDineIn,
           labelCustom: String(p.labelCustom || '').trim()
         };
       }
@@ -317,6 +361,7 @@
       pajakPersen: Math.max(0, Math.min(100, Number(cfg && cfg.pajakPersen) || 0)),
       servicePersen: Math.max(0, Math.min(100, Number(cfg && cfg.servicePersen) || 0)),
       termasukPajak: !!(cfg && cfg.termasukPajak),
+      serviceHanyaDineIn: !!(cfg && cfg.serviceHanyaDineIn),
       labelCustom: String((cfg && cfg.labelCustom) || '').trim()
     };
     try{
@@ -349,10 +394,11 @@
     if(b === 'ms') return 'SST';
     return 'Tax';
   }
-  function hitungPajakDanService(subtotalSetelahDiskon, cfg){
+  function hitungPajakDanService(subtotalSetelahDiskon, cfg, tipeOrder){
     var c = cfg || getPajakConfig();
     var sub = Math.max(0, Number(subtotalSetelahDiskon) || 0);
     var svcPct = Math.max(0, Number(c.servicePersen) || 0);
+    if(c.serviceHanyaDineIn && tipeOrder === 'takeaway') svcPct = 0;
     var taxPct = Math.max(0, Number(c.pajakPersen) || 0);
     var label = getLabelPajak(c);
     var serviceNilai = Math.round(sub * (svcPct / 100) * 100) / 100;
@@ -360,7 +406,6 @@
     var totalAkhir = sub + serviceNilai;
     if(taxPct > 0){
       if(c.termasukPajak){
-        // Pajak sudah termasuk di harga menu
         pajakNilai = Math.round((totalAkhir - (totalAkhir / (1 + taxPct / 100))) * 100) / 100;
       } else {
         pajakNilai = Math.round(totalAkhir * (taxPct / 100) * 100) / 100;
@@ -386,7 +431,80 @@
   window.getLabelPajak = getLabelPajak;
   window.hitungPajakDanService = hitungPajakDanService;
 
-  // ---------- ORDER METADATA (CATATAN / SOURCE / PAYMENT CLAIM) ----------
+  // ---------- VARIAN / TOPPING MENU & QUICK NOTES ----------
+  function parseMenuVarianString(str){
+    var out = [];
+    String(str || '').split(',').forEach(function(part){
+      var s = part.trim();
+      if(!s) return;
+      var idx = s.lastIndexOf(':');
+      var nama = s;
+      var tambah = 0;
+      if(idx > 0){
+        nama = s.slice(0, idx).trim();
+        var num = parseFloat(s.slice(idx + 1).replace(/[^0-9.-]/g, ''));
+        if(!isNaN(num)) tambah = Math.max(0, Math.round(num * 100) / 100);
+      }
+      if(nama) out.push({ nama: nama.slice(0, 40), tambah: tambah });
+    });
+    return out;
+  }
+  function formatMenuVarianString(arr){
+    if(!Array.isArray(arr) || !arr.length) return '';
+    return arr.map(function(v){
+      return v.nama + (v.tambah > 0 ? ':+' + v.tambah : ':0');
+    }).join(', ');
+  }
+  function getMenuVarianMap(kodeOverride){
+    var kode = (kodeOverride || getKodeWarungUntukMataUang() || '').trim().toUpperCase();
+    try{
+      var raw = (kode && localStorage.getItem('km_menu_opsi_' + kode)) || '{}';
+      var obj = JSON.parse(raw);
+      return (obj && typeof obj === 'object') ? obj : {};
+    }catch(e){ return {}; }
+  }
+  function setMenuVarianMap(mapObj, kodeOverride){
+    var kode = (kodeOverride || getKodeWarungUntukMataUang() || '').trim().toUpperCase();
+    var clean = (mapObj && typeof mapObj === 'object') ? mapObj : {};
+    try{
+      if(kode) localStorage.setItem('km_menu_opsi_' + kode, JSON.stringify(clean));
+    }catch(e){}
+    return clean;
+  }
+  async function simpanMenuVarianKeServer(mapObj, kodeOverride){
+    var clean = setMenuVarianMap(mapObj, kodeOverride);
+    return await simpanSettingServer('menu_opsi', clean, kodeOverride);
+  }
+  async function syncMenuVarianDariServer(kodeOverride){
+    var parsed = await bacaSettingServer('menu_opsi', kodeOverride);
+    if(parsed && typeof parsed === 'object'){
+      return setMenuVarianMap(parsed, kodeOverride);
+    }
+    return getMenuVarianMap(kodeOverride);
+  }
+  function getMenuVarianList(menuNama, kodeOverride){
+    var map = getMenuVarianMap(kodeOverride);
+    var raw = map[menuNama];
+    if(Array.isArray(raw)) return raw;
+    if(typeof raw === 'string') return parseMenuVarianString(raw);
+    return [];
+  }
+  function getQuickNotes(){
+    var b = getBahasa();
+    if(b === 'ms') return ['Pedas', 'Kurang Pedas', 'Kurang Manis', 'Tanpa Ais', 'Panas', 'Asing Sos'];
+    if(b === 'en') return ['Spicy', 'Not Spicy', 'Less Sugar', 'No Ice', 'Hot', 'Sauce Aside'];
+    return ['Pedas', 'Tidak Pedas', 'Kurang Manis', 'Tanpa Es', 'Panas', 'Pisah Sambal'];
+  }
+  window.parseMenuVarianString = parseMenuVarianString;
+  window.formatMenuVarianString = formatMenuVarianString;
+  window.getMenuVarianMap = getMenuVarianMap;
+  window.setMenuVarianMap = setMenuVarianMap;
+  window.simpanMenuVarianKeServer = simpanMenuVarianKeServer;
+  window.syncMenuVarianDariServer = syncMenuVarianDariServer;
+  window.getMenuVarianList = getMenuVarianList;
+  window.getQuickNotes = getQuickNotes;
+
+  // ---------- ORDER METADATA (CATATAN / VARIAN / TIPE / SOURCE / PAYMENT CLAIM) ----------
   function parseOrderMeta(rawItems){
     if(!rawItems) return {};
     if(typeof rawItems === 'object') return rawItems;
@@ -399,7 +517,9 @@
   function buildOrderMeta(obj){
     try{
       var out = {};
-      if(obj && obj.c) out.c = String(obj.c).trim().slice(0, 140);
+      if(obj && obj.c) out.c = String(obj.c).trim().slice(0, 120);
+      if(obj && obj.v) out.v = String(obj.v).trim().slice(0, 50);
+      if(obj && obj.tip) out.tip = obj.tip === 'takeaway' ? 'takeaway' : 'dine';
       if(obj && obj.src) out.src = String(obj.src).slice(0, 20);
       if(obj && obj.pay) out.pay = String(obj.pay).slice(0, 30);
       if(obj && obj.tax) out.tax = obj.tax;

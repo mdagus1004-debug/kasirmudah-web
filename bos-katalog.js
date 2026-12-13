@@ -81,7 +81,7 @@ function tampilPengaturanKatalog(){
   let so = document.getElementById('inSelfOrder');
   if(so) so.value = (pengaturan.selfOrder === false || localStorage.getItem('km_self_order_' + KODE) === '0') ? '0' : '1';
   let info = document.getElementById('katalogInfo');
-  if(info) info.textContent = isKatalogAktif() ? 'Katalog: AKTIF' : 'Katalog: BELUM AKTIF - Beli dulu untuk buka';
+  if(info) info.textContent = isKatalogAktif() ? TT('katalog_aktif_status','Katalog: AKTIF') : TT('katalog_belum_status','Katalog: BELUM AKTIF - Beli dulu untuk buka');
   let btn = document.getElementById('btnBeliKatalog');
   if(btn) btn.style.display = isKatalogAktif() ? 'none' : 'block';
   let box = document.getElementById('boxPengaturanKatalog');
@@ -99,14 +99,14 @@ async function simpanPengaturanKatalog(){
       await window.simpanSettingServer('katalog_extra', { selfOrder: soVal }, KODE);
     }
     pengaturan = { ...pengaturan, ...data, selfOrder: soVal };
-    alert('Pengaturan Katalog disimpan');
-  }catch(e){ alert('Gagal simpan: ' + e.message); }
+    alert(TT('katalog_simpan_ok','Pengaturan Katalog disimpan'));
+  }catch(e){ alert(TT('gagal','Gagal') + ': ' + e.message); }
 }
 async function uploadQrBayar(input){
   let f = input.files && input.files[0]; if(!f) return;
   let dataUrl = await kompresFoto(f);
   let el = document.getElementById('inQrBayar'); if(el) el.value = dataUrl;
-  alert('QR Bayar dimuat, klik Simpan Pengaturan Katalog');
+  alert(TT('katalog_qr_dimuat','QR Bayar dimuat, klik Simpan Pengaturan Katalog'));
 }
 (function(){
   let origAjukan = ajukanAddon;

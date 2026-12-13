@@ -22,21 +22,21 @@ body{padding-bottom:72px}
 </head>
 <body>
 <div class="win-sidebar">
-<b style="font-size:16px">WarungKu • Dapur</b><p class="muted" style="font-size:12px">Kamu sebagai: Dapur</p>
+<b style="font-size:16px">WarungKu • <span data-i18n="dapur">Dapur</span></b><p class="muted" style="font-size:12px"><span data-i18n="kamu_sebagai">Kamu sebagai</span>: <span data-i18n="dapur">Dapur</span></p>
 <button onclick="bukaStart()">⊞ Start</button>
-<button class="active" onclick="tutupStart();window.scrollTo(0,0)">🍳 Dapur</button>
-<button onclick="bukaStart()">🌐 Bahasa</button>
-<button class="logout win-logout" onclick="logoutDapur()">⏻ Keluar</button>
+<button class="active" onclick="tutupStart();window.scrollTo(0,0)">🍳 <span data-i18n="dapur">Dapur</span></button>
+<button onclick="bukaStart()">🌐 <span data-i18n="bahasa">Bahasa</span></button>
+<button class="logout win-logout" onclick="logoutDapur()">⏻ <span data-i18n="keluar">Keluar</span></button>
 </div>
 
-<header><h1 id="judulDapur">🍳 Dapur V10.0</h1><p><span class="muted">Kamu sebagai: Dapur</span> • <span class="muted" id="lockInfo" style="display:none;font-weight:700"></span></p></header>
+<header><h1 id="judulDapur">🍳 Dapur V10.0</h1><p><span class="muted"><span data-i18n="kamu_sebagai">Kamu sebagai</span>: <span data-i18n="dapur">Dapur</span></span> • <span class="muted" id="lockInfo" style="display:none;font-weight:700"></span></p></header>
 <div class="wrap">
-<div class="card no-print card-status"><p class="muted" id="statusKonek">Menghubungkan...</p><p class="muted" id="lastUpdate">-</p><p class="muted" id="mataUangTampil">Mata uang: -</p></div>
+<div class="card no-print card-status"><p class="muted" id="statusKonek" data-i18n="menghubungkan">Menghubungkan...</p><p class="muted" id="lastUpdate">-</p><p class="muted" id="mataUangTampil">-</p></div>
 
 <div id="pinGateDapur" class="card">
-  <h2 id="txtMasukDapur">Masuk Dapur</h2>
-  <input id="inputPinDapur" placeholder="PIN 4 angka" maxlength="4" inputmode="numeric" type="password" onkeydown="if(event.key==='Enter')cekPinDapur()">
-  <button class="btn-primary" onclick="cekPinDapur()" style="width:100%;margin-top:10px" id="btnBukaDapur">Buka Dapur</button>
+  <h2 id="txtMasukDapur" data-i18n="masuk_dapur">Masuk Dapur</h2>
+  <input id="inputPinDapur" placeholder="PIN 4 angka" data-i18n-ph="pin_4_angka" maxlength="4" inputmode="numeric" type="password" onkeydown="if(event.key==='Enter')cekPinDapur()">
+  <button class="btn-primary" onclick="cekPinDapur()" style="width:100%;margin-top:10px" id="btnBukaDapur" data-i18n="masuk_dapur">Buka Dapur</button>
   <p class="muted text-danger" id="pinErrorDapur"></p>
 </div>
 
@@ -44,39 +44,32 @@ body{padding-bottom:72px}
   <div class="card"><h2 id="txtDapur">🍳 Dapur</h2><div id="listDapurBtn"></div><div id="orderDapur"></div></div>
 </div>
 
-<div class="card no-print"><h2 id="txtBahasa">Bahasa</h2><div id="pilihBahasa"><select id="pilihBahasaDapur" onchange="setBahasa3(this.value)"><option value="ms">🇲🇾 Bahasa Melayu</option><option value="id">🇮🇩 Bahasa Indonesia</option><option value="en">🇬🇧 English</option></select></div><p class="muted">Bahasa ikut HP ini. Mata uang ikut warung, BOS yang set di Pengaturan BOS.</p></div>
+<div class="card no-print"><h2 id="txtBahasa" data-i18n="bahasa">Bahasa</h2><div id="pilihBahasa"><select id="pilihBahasaDapur" onchange="setBahasa3(this.value)"><option value="ms">🇲🇾 Bahasa Melayu</option><option value="id">🇮🇩 Bahasa Indonesia</option><option value="en">🇬🇧 English</option></select></div><p class="muted" data-i18n="info_bahasa_staf">Bahasa ikut HP ini. Mata uang ikut warung, BOS yang set di Pengaturan BOS.</p></div>
 </div>
 
 <div class="win-start" id="winStart">
-<input id="cariTombol" placeholder="Cari tombol... Dapur / Bahasa / Keluar" oninput="cariTombolDapur(this.value)">
-<p class="muted" style="margin:0 0 8px">Pinned - Sering Pakai</p>
-<div class="win-grid">
-<button onclick="tutupStart();window.scrollTo(0,0)"><b>🍳</b>Dapur</button>
-<button onclick="tutupStart();document.getElementById('orderDapur').scrollIntoView()"><b>📋</b>Order Dapur</button>
-<button onclick="tutupStart();document.getElementById('pilihBahasaDapur').focus()"><b>🌐</b>Bahasa</button>
-</div>
-<p class="muted" style="margin:12px 0 8px">Semua</p>
+<input id="cariTombol" data-i18n-ph="cari" placeholder="Cari..." oninput="cariTombolDapur(this.value)">
 <div class="win-grid" id="winGridAll">
-<button onclick="tutupStart();window.scrollTo(0,0)"><b>🍳</b>Dapur</button>
-<button onclick="tutupStart();document.getElementById('orderDapur').scrollIntoView()"><b>📋</b>Order Dapur</button>
-<button onclick="tutupStart();document.getElementById('pilihBahasaDapur').focus()"><b>🌐</b>Bahasa</button>
+<button onclick="tutupStart();window.scrollTo(0,0)"><b>🍳</b><span data-i18n="dapur">Dapur</span></button>
+<button onclick="tutupStart();document.getElementById('orderDapur').scrollIntoView()"><b>📋</b>Order</button>
+<button onclick="tutupStart();document.getElementById('pilihBahasaDapur').focus()"><b>🌐</b><span data-i18n="bahasa">Bahasa</span></button>
 </div>
-<button class="win-logout" onclick="logoutDapur()">⏻ Keluar</button>
-<button style="width:100%;margin-top:8px;padding:10px;border:1px solid #e8e2d9;border-radius:9px;background:#f3f4f6;cursor:pointer" onclick="tutupStart()">Tutup</button>
+<button class="win-logout" onclick="logoutDapur()">⏻ <span data-i18n="keluar">Keluar</span></button>
+<button style="width:100%;margin-top:8px;padding:10px;border:1px solid #e8e2d9;border-radius:9px;background:#f3f4f6;cursor:pointer" onclick="tutupStart()" data-i18n="tutup">Tutup</button>
 </div>
 
 <div class="win-bar">
 <button onclick="bukaStart()">⊞ Start</button>
-<button class="active" onclick="window.scrollTo(0,0)">🍳 Dapur</button>
+<button class="active" onclick="window.scrollTo(0,0)">🍳 <span data-i18n="dapur">Dapur</span></button>
 <button onclick="document.getElementById('orderDapur').scrollIntoView()">📋 Order</button>
-<button onclick="bukaStart()">🔍 Cari</button>
+<button onclick="bukaStart()">🔍 <span data-i18n="cari">Cari</span></button>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/appwrite@30.0.0/dist/iife/sdk.js"></script>
 <script src="config.js?v=10.0"></script>
 <script src="license.js?v=10.0"></script>
 <script src="offline.js?v=1"></script>
-<script src="bahasa.js?v=10.2"></script>
+<script src="bahasa.js?v=12.0"></script>
 <script>
 function bukaStart(){ document.getElementById('winStart').classList.add('open'); }
 function tutupStart(){ document.getElementById('winStart').classList.remove('open'); }
@@ -90,7 +83,7 @@ function tampilDapur(){
     s=(k && localStorage.getItem('mata_uang_simbol_'+k)) || localStorage.getItem('mata_uang_simbol') || '';
     sen=(k && localStorage.getItem('mata_uang_sen_'+k)) || localStorage.getItem('mata_uang_sen') || '2';
   }catch(e){}
-  var el=document.getElementById('mataUangTampil'); if(el) el.textContent='Mata uang: '+(s||'-')+' (BOS yang set)';
+  var el=document.getElementById('mataUangTampil'); if(el) el.textContent=(typeof T==='function'?T('mata_uang'):'Mata uang')+': '+(s||'-');
   if(s){ window.UANG=function(n){ var v=Number(n)||0; return s+' '+v.toFixed(parseInt(sen)||0).replace(/\B(?=(\d{3})+(?!\d))/g,','); }; window.formatUang=window.UANG; }
 }
 function logoutDapur(){
@@ -103,16 +96,14 @@ function logoutDapur(){
 }
 function terjemahDapur(){
   try{
+    if(typeof window.terapkanTerjemahanOtomatis === 'function') window.terapkanTerjemahanOtomatis();
     if(typeof T !== 'function') return;
-    var S=function(id,k){ var e=document.getElementById(id); if(e) e.textContent=T(k); };
-    var judul=document.getElementById('judulDapur'); if(judul) judul.textContent='🍳 '+T('dapur')+' V10.0';
+    var judul=document.getElementById('judulDapur'); if(judul) judul.textContent='🍳 '+T('dapur');
     var txt=document.getElementById('txtDapur'); if(txt) txt.textContent='🍳 '+T('dapur');
-    S('txtMasukDapur','masuk_dapur'); S('btnBukaDapur','masuk_dapur'); S('txtBahasa','bahasa');
-    var pin=document.getElementById('inputPinDapur'); if(pin) pin.placeholder=T('pin_4_angka');
   }catch(e){}
 }
 document.addEventListener('DOMContentLoaded', function(){ tampilDapur(); terjemahDapur(); });
 tampilDapur(); terjemahDapur();
 </script>
-<script src="dapur.js?v=10.0"></script>
+<script src="dapur.js?v=12.0"></script>
 </body></html>

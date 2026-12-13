@@ -31,7 +31,11 @@ button:disabled{opacity:.55;cursor:not-allowed}
 .qr-pending-card{border:2px solid var(--gold);background:var(--gold-bg)}
 .note-badge{display:inline-block;margin-top:3px;padding:2px 7px;border-radius:6px;background:#fef3c7;color:#92400e;font-size:11.5px;font-weight:600}
 .catatan-inp{margin-top:6px;padding:7px 9px;font-size:12.5px}
-#pilihPelayanArea,#listMejaBtn{display:flex;gap:6px;flex-wrap:wrap}
+.qnote-row{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+.qnote-chip{border:1px solid var(--line);background:#f9fafb;border-radius:999px;padding:4px 9px;font-size:11.5px;cursor:pointer}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;padding:16px;z-index:60}.modal.open{display:flex}
+.modal-box{background:#fff;border-radius:14px;padding:16px;width:100%;max-width:420px;max-height:85vh;overflow:auto}
+#pilihPelayanArea,#listMejaBtn,#pilihTipeArea{display:flex;gap:6px;flex-wrap:wrap}
 /* WINDOWS */
 .win-bar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);display:flex;z-index:50;padding:6px}.win-bar button{flex:1;border:0;background:transparent;font-size:12px;padding:10px 4px}.win-bar button.active{background:#111;color:#fff;border-radius:10px}
 .win-sidebar{display:none}
@@ -46,67 +50,77 @@ button:disabled{opacity:.55;cursor:not-allowed}
 </head>
 <body>
 <div class="win-sidebar">
-<b style="font-size:16px">WarungKu • Pelayan</b><p class="muted" style="font-size:12px">Kamu sebagai: Pelayan</p>
+<b style="font-size:16px">WarungKu • <span data-i18n="pelayan">Pelayan</span></b><p class="muted" style="font-size:12px"><span data-i18n="kamu_sebagai">Kamu sebagai</span>: <span data-i18n="pelayan">Pelayan</span></p>
 <button onclick="bukaStart()">⊞ Start</button>
-<button class="active" onclick="tutupStart();window.scrollTo(0,0)">🍽️ Pelayan</button>
-<button onclick="bukaStart()">🌐 Bahasa</button>
-<button class="logout win-logout" onclick="logoutPelayan()">⏻ Keluar</button>
+<button class="active" onclick="tutupStart();window.scrollTo(0,0)">🍽️ <span data-i18n="pelayan">Pelayan</span></button>
+<button onclick="bukaStart()">🌐 <span data-i18n="bahasa">Bahasa</span></button>
+<button class="logout win-logout" onclick="logoutPelayan()">⏻ <span data-i18n="keluar">Keluar</span></button>
 </div>
 
-<header><h1 id="txtJudulPelayan">Pelayan</h1><p><span class="muted">Kamu sebagai: Pelayan</span> • <span class="muted" id="lockInfo" style="display:none;font-weight:700"></span></p></header>
+<header><h1 id="txtJudulPelayan" data-i18n="pelayan">Pelayan</h1><p><span class="muted"><span data-i18n="kamu_sebagai">Kamu sebagai</span>: <span data-i18n="pelayan">Pelayan</span></span> • <span class="muted" id="lockInfo" style="display:none;font-weight:700"></span></p></header>
 <div class="wrap">
-<div class="card no-print card-status"><p class="muted" id="statusKonek">Menghubungkan...</p><p class="muted" id="lastUpdate">-</p><p class="muted" id="mataUangTampil">Mata uang: -</p></div>
+<div class="card no-print card-status"><p class="muted" id="statusKonek" data-i18n="menghubungkan">Menghubungkan...</p><p class="muted" id="lastUpdate">-</p><p class="muted" id="mataUangTampil">-</p></div>
 
 <div id="pinGatePelayan" class="card">
-  <h2 id="txtMasukPelayan">Masuk Pelayan</h2>
-  <input id="inputPinPelayan" placeholder="PIN 4 angka" maxlength="4" inputmode="numeric" type="password" onkeydown="if(event.key==='Enter')cekPinPelayan()">
-  <button class="btn-primary" onclick="cekPinPelayan()" style="width:100%;margin-top:10px" id="btnBukaPelayan">Buka Pelayan</button>
+  <h2 id="txtMasukPelayan" data-i18n="masuk_pelayan">Masuk Pelayan</h2>
+  <input id="inputPinPelayan" placeholder="PIN 4 angka" data-i18n-ph="pin_4_angka" maxlength="4" inputmode="numeric" type="password" onkeydown="if(event.key==='Enter')cekPinPelayan()">
+  <button class="btn-primary" onclick="cekPinPelayan()" style="width:100%;margin-top:10px" id="btnBukaPelayan" data-i18n="masuk_pelayan">Buka Pelayan</button>
   <p class="muted text-danger" id="pinErrorPelayan"></p>
 </div>
 
 <div id="pelayanContent" class="hidden">
-  <div id="cardPendingQr" class="card qr-pending-card hidden"><h2 id="txtPendingQr">🔔 Pesanan QR Menunggu Persetujuan</h2><p class="muted" style="margin:0 0 8px">Cek tamu di meja atau bukti bayar dulu sebelum kirim ke Dapur.</p><div id="listPendingQr"></div></div>
-  <div class="card"><h2 id="txtPelayanBertugas">Pelayan Bertugas</h2><div id="pilihPelayanArea"></div><h2 style="margin-top:14px" id="txtMeja">Meja</h2><div id="listMejaBtn"></div><p class="muted"><span id="txtDipilih">Dipilih:</span> <b id="mejaDipilih">Belum pilih</b></p></div>
-  <div class="card"><h2 id="txtMenu">Menu</h2><div id="listMenuPelayan"></div></div>
-  <div class="card"><h2 id="txtKeranjang">Keranjang</h2><div id="isiKeranjang">Keranjang kosong</div><p style="font-weight:800" id="totalKeranjang">RM 0.00</p><p class="muted" id="hematKeranjang"></p><button id="btnKirimOrder" class="btn-primary" style="width:100%" onclick="kirimOrder()">Kirim ke Dapur</button><p class="toast-msg" id="pelayanOrderMsg"></p></div>
-  <div class="card"><h2 id="txtStatusOrder">Status Order Aktif</h2><div id="listOrderPelayan"><p class="muted">Belum ada order aktif.</p></div></div>
+  <div id="cardPendingQr" class="card qr-pending-card hidden"><h2 id="txtPendingQr">🔔 <span data-i18n="pesanan_qr_tunggu">Pesanan QR Menunggu Persetujuan</span></h2><p class="muted" style="margin:0 0 8px" data-i18n="hint_pending_qr">Cek tamu di meja atau bukti bayar dulu sebelum kirim ke Dapur.</p><div id="listPendingQr"></div></div>
+  <div class="card">
+    <h2 id="txtPelayanBertugas" data-i18n="pilih_pelayan">Pelayan Bertugas</h2><div id="pilihPelayanArea"></div>
+    <h2 style="margin-top:14px" data-i18n="tipe_order">Tipe Pesanan</h2>
+    <div id="pilihTipeArea">
+      <button type="button" class="btn-ghost is-active" id="btnTipeDine" onclick="pilihTipeOrder('dine')">🍽️ <span data-i18n="dine_in">Makan di Sini</span></button>
+      <button type="button" class="btn-ghost" id="btnTipeTake" onclick="pilihTipeOrder('takeaway')">🥡 <span data-i18n="takeaway">Bungkus</span></button>
+    </div>
+    <h2 style="margin-top:14px" id="txtMeja" data-i18n="meja">Meja</h2><div id="listMejaBtn"></div>
+    <p class="muted"><span id="txtDipilih" data-i18n="pilih">Dipilih</span>: <b id="mejaDipilih" data-i18n="belum_pilih">Belum pilih</b></p>
+  </div>
+  <div class="card"><h2 id="txtMenu" data-i18n="menu">Menu</h2><div id="listMenuPelayan"></div></div>
+  <div class="card"><h2 id="txtKeranjang" data-i18n="keranjang">Keranjang</h2><div id="isiKeranjang" data-i18n="keranjang_kosong">Keranjang kosong</div><p style="font-weight:800" id="totalKeranjang">RM 0.00</p><p class="muted" id="hematKeranjang"></p><button id="btnKirimOrder" class="btn-primary" style="width:100%" onclick="kirimOrder()" data-i18n="kirim_order">Kirim ke Dapur</button><p class="toast-msg" id="pelayanOrderMsg"></p></div>
+  <div class="card"><h2 id="txtStatusOrder" data-i18n="status_order_aktif">Status Order Aktif</h2><div id="listOrderPelayan"><p class="muted" data-i18n="belum_ada_order_aktif">Belum ada order aktif.</p></div></div>
 </div>
 
-<div class="card no-print"><h2 id="txtBahasa">Bahasa</h2><div id="pilihBahasa"><select id="pilihBahasaPelayan" onchange="setBahasa3(this.value)"><option value="ms">🇲🇾 Bahasa Melayu</option><option value="id">🇮🇩 Bahasa Indonesia</option><option value="en">🇬🇧 English</option></select></div><p class="muted">Bahasa ikut HP ini. Mata uang ikut warung, BOS yang set di Pengaturan BOS.</p></div>
+<div class="card no-print"><h2 id="txtBahasa" data-i18n="bahasa">Bahasa</h2><div id="pilihBahasa"><select id="pilihBahasaPelayan" onchange="setBahasa3(this.value)"><option value="ms">🇲🇾 Bahasa Melayu</option><option value="id">🇮🇩 Bahasa Indonesia</option><option value="en">🇬🇧 English</option></select></div><p class="muted" data-i18n="info_bahasa_staf">Bahasa ikut HP ini. Mata uang ikut warung, BOS yang set di Pengaturan BOS.</p></div>
+</div>
+
+<div id="modalVarianPelayan" class="modal" onclick="if(event.target==this) tutupVarianPelayan()">
+  <div class="modal-box">
+    <h3 id="varianModalTitle" style="margin:0 0 8px" data-i18n="pilih_varian">Pilih Varian / Topping</h3>
+    <div id="varianModalList"></div>
+    <button class="btn-ghost" style="width:100%;margin-top:10px" onclick="tutupVarianPelayan()" data-i18n="batal">Batal</button>
+  </div>
 </div>
 
 <div class="win-start" id="winStart">
-<input id="cariTombol" placeholder="Cari tombol... Menu / Keranjang / Bahasa" oninput="cariTombolPelayan(this.value)">
-<p class="muted" style="margin:0 0 8px">Pinned - Sering Pakai</p>
-<div class="win-grid">
-<button onclick="tutupStart();window.scrollTo(0,0)"><b>🍽️</b>Pelayan</button>
-<button onclick="tutupStart();document.getElementById('listMenuPelayan').scrollIntoView()"><b>📖</b>Menu</button>
-<button onclick="tutupStart();document.getElementById('btnKirimOrder').scrollIntoView()"><b>🛒</b>Keranjang</button>
-</div>
-<p class="muted" style="margin:12px 0 8px">Semua</p>
+<input id="cariTombol" data-i18n-ph="cari" placeholder="Cari..." oninput="cariTombolPelayan(this.value)">
 <div class="win-grid" id="winGridAll">
-<button onclick="tutupStart();window.scrollTo(0,0)"><b>🍽️</b>Pelayan</button>
-<button onclick="tutupStart();document.getElementById('listMenuPelayan').scrollIntoView()"><b>📖</b>Menu</button>
-<button onclick="tutupStart();document.getElementById('btnKirimOrder').scrollIntoView()"><b>🛒</b>Keranjang</button>
-<button onclick="tutupStart();document.getElementById('pilihBahasaPelayan').focus()"><b>🌐</b>Bahasa</button>
+<button onclick="tutupStart();window.scrollTo(0,0)"><b>🍽️</b><span data-i18n="pelayan">Pelayan</span></button>
+<button onclick="tutupStart();document.getElementById('listMenuPelayan').scrollIntoView()"><b>📖</b><span data-i18n="menu">Menu</span></button>
+<button onclick="tutupStart();document.getElementById('btnKirimOrder').scrollIntoView()"><b>🛒</b><span data-i18n="keranjang">Keranjang</span></button>
+<button onclick="tutupStart();document.getElementById('pilihBahasaPelayan').focus()"><b>🌐</b><span data-i18n="bahasa">Bahasa</span></button>
 </div>
-<button class="win-logout" onclick="logoutPelayan()">⏻ Keluar</button>
-<button class="btn-ghost" style="width:100%;margin-top:8px" onclick="tutupStart()">Tutup</button>
+<button class="win-logout" onclick="logoutPelayan()">⏻ <span data-i18n="keluar">Keluar</span></button>
+<button class="btn-ghost" style="width:100%;margin-top:8px" onclick="tutupStart()" data-i18n="tutup">Tutup</button>
 </div>
 
 <div class="win-bar">
 <button onclick="bukaStart()">⊞ Start</button>
-<button class="active" onclick="window.scrollTo(0,0)">🍽️ Pelayan</button>
-<button onclick="document.getElementById('listMenuPelayan').scrollIntoView()">📖 Menu</button>
-<button onclick="document.getElementById('btnKirimOrder').scrollIntoView()">🛒 Keranjang</button>
-<button onclick="bukaStart()">🔍 Cari</button>
+<button class="active" onclick="window.scrollTo(0,0)">🍽️ <span data-i18n="pelayan">Pelayan</span></button>
+<button onclick="document.getElementById('listMenuPelayan').scrollIntoView()">📖 <span data-i18n="menu">Menu</span></button>
+<button onclick="document.getElementById('btnKirimOrder').scrollIntoView()">🛒 <span data-i18n="keranjang">Keranjang</span></button>
+<button onclick="bukaStart()">🔍 <span data-i18n="cari">Cari</span></button>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/appwrite@30.0.0/dist/iife/sdk.js"></script>
 <script src="config.js?v=10.0"></script>
 <script src="license.js?v=10.0"></script>
 <script src="offline.js?v=1"></script>
-<script src="bahasa.js?v=10.2"></script>
+<script src="bahasa.js?v=12.0"></script>
 <script>
 function bukaStart(){ document.getElementById('winStart').classList.add('open'); }
 function tutupStart(){ document.getElementById('winStart').classList.remove('open'); }
@@ -120,7 +134,7 @@ function tampilPelayan(){
     s=(k && localStorage.getItem('mata_uang_simbol_'+k)) || localStorage.getItem('mata_uang_simbol') || '';
     sen=(k && localStorage.getItem('mata_uang_sen_'+k)) || localStorage.getItem('mata_uang_sen') || '2';
   }catch(e){}
-  var el=document.getElementById('mataUangTampil'); if(el) el.textContent='Mata uang: '+(s||'-')+' (BOS yang set)';
+  var el=document.getElementById('mataUangTampil'); if(el) el.textContent=(typeof T==='function'?T('mata_uang'):'Mata uang')+': '+(s||'-');
   if(s){ window.UANG=function(n){ var v=Number(n)||0; return s+' '+v.toFixed(parseInt(sen)||0).replace(/\B(?=(\d{3})+(?!\d))/g,','); }; window.formatUang=window.UANG; }
 }
 function logoutPelayan(){
@@ -133,17 +147,11 @@ function logoutPelayan(){
 }
 function terjemahPelayan(){
   try{
-    if(typeof T !== 'function') return;
-    var S=function(id,k){ var e=document.getElementById(id); if(e) e.textContent=T(k); };
-    S('txtJudulPelayan','pelayan'); S('txtMasukPelayan','masuk_pelayan'); S('btnBukaPelayan','masuk_pelayan');
-    S('txtPelayanBertugas','pilih_pelayan'); S('txtMeja','meja'); S('txtMenu','menu'); S('txtKeranjang','keranjang'); S('btnKirimOrder','kirim_order'); S('txtBahasa','bahasa');
-    var pin=document.getElementById('inputPinPelayan'); if(pin) pin.placeholder=T('pin_4_angka');
-    var meja=document.getElementById('mejaDipilih'); if(meja && meja.textContent==='Belum pilih') meja.textContent=T('belum_pilih');
-    var isi=document.getElementById('isiKeranjang'); if(isi && isi.textContent==='Keranjang kosong') isi.textContent=T('keranjang_kosong');
+    if(typeof window.terapkanTerjemahanOtomatis === 'function') window.terapkanTerjemahanOtomatis();
   }catch(e){}
 }
 document.addEventListener('DOMContentLoaded', function(){ tampilPelayan(); terjemahPelayan(); });
 tampilPelayan(); terjemahPelayan();
 </script>
-<script src="pelayan.js?v=10.0"></script>
+<script src="pelayan.js?v=12.0"></script>
 </body></html>
