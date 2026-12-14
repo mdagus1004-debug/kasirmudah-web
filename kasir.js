@@ -574,12 +574,23 @@ async function prosesSplitBill(){
         let sisaQty = o.qty - c.qtyBayar;
         let sisaTotal = Math.round(hd.hAkhir * sisaQty * 100) / 100;
         await updDocAman('orders', o.id, { qty: sisaQty, total: String(sisaTotal) });
+        o.qty = sisaQty;
+        o.total = sisaTotal;
         let createData = { meja: o.meja, menu: o.menu, qty: c.qtyBayar, status: 'selesai', harga: String(hd.hAkhir), total: String(paidTotal), harga_asli: Math.round(hd.hAsli), diskon: hd.disc, pelayan: o.pelayan || '', kasir: stafKasirDipilih, bayar: bayarDipilih };
         if(o.rawItems) createData.items = o.rawItems;
-        if(!navigator.onLine){ window.simpanOrderOffline({ _type: 'create', _col: 'orders', ...createData }); }
+        if(!navigator.onLine){
+          window.simpanOrderOffline({ _type: 'create', _col: 'orders', ...createData });
+          db.orders.push({ id: 'offline-split-' + Date.now() + '-' + i, meja: o.meja, menu: o.menu, qty: c.qtyBayar, status: 'selesai', created: new Date().toISOString(), harga: hd.hAkhir, harga_asli: Math.round(hd.hAsli), total: paidTotal, pelayan: o.pelayan || '', kasir: stafKasirDipilih, bayar: bayarDipilih, diskon: hd.disc, catatan: o.catatan || '', varian: o.varian || '', tipe: o.tipe || 'dine', rawItems: o.rawItems || '' });
+        }
         else { await dbApp.createRow(DB_ID, colId('orders'), ID.unique(), { ...createData, kedai: KODE }); }
       } else {
         await updDocAman('orders', o.id, { status: 'selesai', kasir: stafKasirDipilih, bayar: bayarDipilih, total: String(paidTotal), harga_asli: Math.round(hd.hAsli), diskon: hd.disc });
+        o.status = 'selesai';
+        o.kasir = stafKasirDipilih;
+        o.bayar = bayarDipilih;
+        o.total = paidTotal;
+        o.harga_asli = Math.round(hd.hAsli);
+        o.diskon = hd.disc;
       }
       let m = menuByNama(o.menu); if(m){ stokKurang[m.id] = (stokKurang[m.id] || 0) + c.qtyBayar; }
     }
@@ -590,7 +601,12 @@ async function prosesSplitBill(){
     if(!isOffline) await tulisLogKasir('SPLIT_BILL', _splitMeja + ' split total ' + FM(h.totalAkhir) + ' bayar ' + bayarDipilih);
     strukTerakhir = buatStruk(_splitMeja, virtualList, h, bayarVal, kem, 'SPLIT');
     tutupSplitBill();
-    await loadAll(renderKasir);
+    if(!navigator.onLine){
+      try{ localStorage.setItem('km_cache_kasir_' + KODE, JSON.stringify(db)); }catch(e){}
+      renderKasir();
+    } else {
+      await loadAll(renderKasir);
+    }
     document.getElementById('strukPrint').innerText = strukTerakhir;
     let m = document.getElementById('modalStruk'); m.style.display = 'flex'; m.classList.add('open');
     document.getElementById('strukInfo').innerText = 'Split Bill ' + _splitMeja + ' ' + TT('lunas','lunas') + '!';

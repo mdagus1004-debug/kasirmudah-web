@@ -63,5 +63,6 @@ tukarBahasaIndex(localStorage.getItem('bahasa_hp') || 'ms');
   var tujuan = hasSession ? (map[peran] || 'masuk.html') : 'masuk.html';
   setTimeout(function(){ window.location.href = tujuan; }, 800);
 })();
+if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catch(()=>{}); }
 </script>
 </body></html>
