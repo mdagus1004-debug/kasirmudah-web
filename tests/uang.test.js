@@ -1,6 +1,7 @@
 const assert = require('assert');
 const fs = require('fs');
 const http = require('http');
+const os = require('os');
 const path = require('path');
 const vm = require('vm');
 
@@ -372,6 +373,15 @@ function setupAppwriteCtx(overrides = {}) {
       async listRows(_db, col) {
         return { rows: (tablesData[col] || []).map((x) => ({ ...x })) };
       }
+      async getRow(_db, col, rowId) {
+        const found = (tablesData[col] || []).find((r) => r.$id === rowId);
+        if (!found) {
+          const err = new Error('Row not found');
+          err.code = 404;
+          throw err;
+        }
+        return { ...found };
+      }
       async createRow(_db, col, rowId, data) {
         const row = { $id: rowId, $createdAt: new Date().toISOString(), ...data };
         createdRows.push({ col, rowId, data: row });
@@ -702,6 +712,334 @@ async function testCsvExportKonsistensi() {
   assert.strictEqual(rentang.totalOmset, 27.6);
 }
 
+async function testSyncKonflikBackoffDanMutex() {
+  const t1 = '2026-12-14T10:00:00.000Z';
+  const t2 = '2026-12-14T10:05:00.000Z';
+  const sharedOrders = [
+    { $id: 'ord_back', kedai: 'KM-SYNC-1', meja: 'Meja 1', menu: 'Kopi', qty: 1, status: 'siap', harga: '10', total: '10', pelayan: 'Budi', $createdAt: t1, $updatedAt: t2 },
+    { $id: 'ord_fwd', kedai: 'KM-SYNC-1', meja: 'Meja 2', menu: 'Teh', qty: 1, status: 'baru', harga: '8', total: '8', pelayan: 'Budi', $createdAt: t1, $updatedAt: t2 },
+    { $id: 'ord_edit', kedai: 'KM-SYNC-1', meja: 'Meja 3', menu: 'Roti', qty: 2, status: 'baru', harga: '5', total: '10', pelayan: 'Budi', $createdAt: t1, $updatedAt: t2 },
+  ];
+
+  // Device B had loaded orders at T1 (older than server T2) while offline
+  let onlineFlag = false;
+  const wrap = setupAppwriteCtx({
+    navigator: { get onLine() { return onlineFlag; } },
+    tablesData: {
+      dapurs: [{ $id: 'd1', nama: 'Dapur' }],
+      menus: [{ $id: 'm1', nama: 'Kopi', harga: 10, modal: 4, dapur: 'Dapur', stok: 50, diskon: 0 }],
+      mejas: [{ $id: 'mj1', nama: 'Meja 1' }, { $id: 'mj2', nama: 'Meja 2' }, { $id: 'mj3', nama: 'Meja 3' }],
+      stafs: [{ $id: 's1', nama: 'Budi', peran: 'Pelayan', pin: '1111' }, { $id: 's2', nama: 'Ani', peran: 'Kasir', pin: '2222' }],
+      orders: sharedOrders,
+      logs: [],
+    },
+  });
+  loadScript(wrap.ctx, 'license.js');
+  loadScript(wrap.ctx, 'bahasa.js');
+  loadScript(wrap.ctx, 'offline.js');
+  wrap.ctx.setKodeWarung('KM-SYNC-1');
+  loadBootedModule(wrap.ctx, 'kasir.js');
+
+  // Seed Device B's local stale snapshot at T1
+  vm.runInContext(`
+    db.orders = [
+      { id: 'ord_back', meja: 'Meja 1', menu: 'Kopi', qty: 1, status: 'baru', created: '${t1}', updatedAt: '${t1}', harga: 10, total: 10 },
+      { id: 'ord_fwd', meja: 'Meja 2', menu: 'Teh', qty: 1, status: 'baru', created: '${t1}', updatedAt: '${t1}', harga: 8, total: 8 },
+      { id: 'ord_edit', meja: 'Meja 3', menu: 'Roti', qty: 2, status: 'baru', created: '${t1}', updatedAt: '${t1}', harga: 5, total: 10 },
+    ];
+  `, wrap.ctx);
+
+  // Offline Device B queues:
+  // 1) backward status 'baru'->'masak' on ord_back (server is already 'siap' @ T2) -> KONFLIK, skip!
+  // 2) valid forward status 'baru'->'masak' on ord_fwd (server is 'baru' @ T2) -> applied!
+  // 3) non-status field change { meja: 'Meja 9' } on ord_edit (server is @ T2) -> KONFLIK, skip!
+  await wrap.ctx.updDocAman('orders', 'ord_back', { status: 'masak' });
+  await wrap.ctx.updDocAman('orders', 'ord_fwd', { status: 'masak' });
+  await wrap.ctx.updDocAman('orders', 'ord_edit', { meja: 'Meja 9' });
+  assert.strictEqual(wrap.ctx.jumlahOffline(), 3);
+
+  // Also test unknown item stays in queue untouched
+  wrap.ctx.simpanOrderOffline({ _type: 'unknown_op', foo: 'bar' });
+  assert.strictEqual(wrap.ctx.jumlahOffline(), 4);
+
+  // Come back online and sync
+  onlineFlag = true;
+  await wrap.ctx.syncOfflineKasir();
+
+  // Server ord_back stays 'siap', ord_edit stays 'Meja 3', ord_fwd advances to 'masak'
+  assert.strictEqual(wrap.tablesData.orders.find((o) => o.$id === 'ord_back').status, 'siap');
+  assert.strictEqual(wrap.tablesData.orders.find((o) => o.$id === 'ord_edit').meja, 'Meja 3');
+  assert.strictEqual(wrap.tablesData.orders.find((o) => o.$id === 'ord_fwd').status, 'masak');
+
+  // Conflicts must be logged in logs table with aksi === 'KONFLIK'
+  const konflikLogs = wrap.createdRows.filter((r) => r.col === 'logs' && r.data.aksi === 'KONFLIK');
+  assert.strictEqual(konflikLogs.length, 2);
+
+  // Unknown item was NOT silently deleted (still in queue!)
+  assert.strictEqual(wrap.ctx.jumlahOffline(), 1);
+  const qAfter = JSON.parse(wrap.ctx.localStorage.getItem('km_offline_q'));
+  assert.strictEqual(qAfter[0].order._type, 'unknown_op');
+
+  // 2. Verify exponential backoff schedule (1s->2s->4s->8s->16s, max 5), respectBackoff deferral, and mutex
+  const boCtx = makeBrowserEnv();
+  loadScript(boCtx, 'license.js');
+  loadScript(boCtx, 'offline.js');
+  boCtx.setKodeWarung('KM-BO-1');
+  assert.deepStrictEqual([1, 2, 3, 4, 5, 6].map((n) => boCtx.getOfflineBackoffDelay(n)), [1000, 2000, 4000, 8000, 16000, null]);
+
+  boCtx.simpanOrderOffline({ _type: 'create', _col: 'orders', meja: 'Meja 1', menu: 'Air', qty: 1 });
+  let attempts = 0;
+  // First attempt fails -> retries becomes 1, nextRetryAt ~ +1000ms
+  const r1 = await boCtx.syncOffline(async () => { attempts++; throw new Error('offline'); });
+  assert.strictEqual(r1, 0);
+  assert.strictEqual(attempts, 1);
+  assert.strictEqual(boCtx.jumlahOffline(), 1);
+  const q1 = JSON.parse(boCtx.localStorage.getItem('km_offline_q'));
+  assert.strictEqual(q1[0].retries, 1);
+  assert.strictEqual(q1[0].backoffMs, 1000);
+
+  // Calling with respectBackoff immediately defers without invoking kirimFn
+  const r2 = await boCtx.syncOffline(async () => { attempts++; return true; }, { respectBackoff: true });
+  assert.strictEqual(r2, 0);
+  assert.strictEqual(attempts, 1);
+  assert.strictEqual(boCtx.jumlahOffline(), 1);
+
+  // Mutex test: concurrent second syncOffline while first is in-flight returns 0 and doesn't clobber newly added items
+  let releaseFirst;
+  const gate = new Promise((res) => { releaseFirst = res; });
+  const p1 = boCtx.syncOffline(async () => { await gate; return true; });
+  const p2 = await boCtx.syncOffline(async () => true); // blocked by mutex
+  assert.strictEqual(p2, 0);
+  boCtx.simpanOrderOffline({ _type: 'create', _col: 'orders', meja: 'Meja 2', menu: 'Sate', qty: 1 });
+  releaseFirst();
+  const resP1 = await p1;
+  assert.strictEqual(resP1, 1);
+  assert.strictEqual(boCtx.jumlahOffline(), 1); // Newly added Meja 2 preserved!
+}
+
+async function testKeamananRateLimitBackupDanRestore() {
+  const prevFetch = global.fetch;
+  const prevAdminPass = process.env.ADMIN_PASSWORD;
+  const prevAppwriteKey = process.env.APPWRITE_API_KEY;
+  process.env.ADMIN_PASSWORD = 'secure-admin-pass-3';
+  process.env.APPWRITE_API_KEY = 'test-appwrite-key-3';
+
+  const srvMod = require(path.join(ROOT, 'server.js'));
+  const { app, runBackup, restoreFromBackupFile, pruneOldBackups, resetAdminLoginRateLimit, BACKUP_TABLES } = srvMod;
+  resetAdminLoginRateLimit();
+
+  const tmpBackupDir = fs.mkdtempSync(path.join(os.tmpdir(), 'warungku-bak-'));
+  const sourceTables = {
+    orders: [{ $id: 'o1', kedai: 'W1', meja: 'Meja 1', menu: 'Kopi', qty: 1, status: 'selesai' }],
+    menus: [{ $id: 'm1', kedai: 'W1', nama: 'Kopi', harga: 10 }],
+    mejas: [{ $id: 'mj1', kedai: 'W1', nama: 'Meja 1' }],
+    stafs: [{ $id: 's1', kedai: 'W1', nama: 'Budi', peran: 'Pelayan', pin: '1111' }],
+    dapurs: [{ $id: 'd1', kedai: 'W1', nama: 'Dapur' }],
+    logs: [{ $id: 'l1', kedai: 'W1', aksi: 'LUNAS_MEJA', detail: 'ok', oleh: 'KASIR' }],
+    settings: [{ $id: 'st1', key: 'rekap_bulanan_W1', value: '{"2026-12":{"omset":500}}' }],
+    licenses: [{ $id: 'lic1', kode_warung: 'W1', aktif: true, sampai_tanggal: '2027-01-01' }],
+    addon_requests: [{ $id: 'ad1', kode_warung: 'W1', jenis_addon: 'meja', jumlah_lama: 15, jumlah_baru: 20, status: 'disetujui' }],
+    perpanjang_requests: [{ $id: 'pp1', kode_warung: 'W1', paket: '30 Hari', tambah_hari: 30, status: 'disetujui' }],
+  };
+  const tableIdToName = Object.fromEntries(Object.entries(BACKUP_TABLES).map(([k, v]) => [v, k]));
+  const stagedInserts = {};
+  Object.keys(BACKUP_TABLES).forEach((k) => { stagedInserts[k] = []; });
+
+  global.fetch = async (url, opts = {}) => {
+    const u = String(url);
+    const method = (opts.method || 'GET').toUpperCase();
+    const mk = (status, data) => ({ ok: status >= 200 && status < 300, status, json: async () => data });
+
+    // Source read
+    const readMatch = u.match(/\/tablesdb\/6b0eb769002eaf3037c2\/tables\/([^/]+)\/rows/);
+    if (readMatch && method === 'GET') {
+      const tName = tableIdToName[readMatch[1]];
+      return mk(200, { rows: tName ? (sourceTables[tName] || []) : [] });
+    }
+    // Staging write
+    const stageMatch = u.match(/\/tablesdb\/staging_db_drill\/tables\/([^/]+)\/rows/);
+    if (stageMatch && method === 'POST') {
+      const tName = tableIdToName[stageMatch[1]];
+      const body = opts.body ? JSON.parse(opts.body) : {};
+      if (tName) stagedInserts[tName].push({ rowId: body.rowId, data: body.data });
+      return mk(201, { $id: body.rowId, ...body.data });
+    }
+    return mk(404, { message: 'Not mocked: ' + u });
+  };
+
+  const srv = http.createServer(app);
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const base = 'http://127.0.0.1:' + srv.address().port;
+
+  const reqHttp = (p, method = 'GET', body = null, headers = {}) => new Promise((resolve, reject) => {
+    const req = http.request(base + p, {
+      method,
+      headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...headers },
+    }, (res) => {
+      let buf = '';
+      res.on('data', (c) => { buf += c; });
+      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, raw: buf }));
+    });
+    req.on('error', reject);
+    if (body) req.write(JSON.stringify(body));
+    req.end();
+  });
+
+  try {
+    // 1. Run backup to private dir (10 tables) + verify retention pruning + verify restore to staging
+    const bak = await runBackup({ backupDir: tmpBackupDir });
+    assert.strictEqual(bak.ok, true);
+    assert.strictEqual(bak.totalRows, 10);
+    assert.ok(fs.existsSync(bak.filePath));
+    const parsedBak = JSON.parse(fs.readFileSync(bak.filePath, 'utf8'));
+    assert.deepStrictEqual(Object.keys(parsedBak.tables).sort(), Object.keys(BACKUP_TABLES).sort());
+
+    // Simulate >7 day old backup file -> pruneOldBackups removes it, keeps fresh one
+    const oldBakPath = path.join(tmpBackupDir, 'backup-2020-01-01T00-00-00-000Z.json');
+    fs.writeFileSync(oldBakPath, '{}', 'utf8');
+    const oldTime = new Date(Date.now() - 8 * 86400000);
+    fs.utimesSync(oldBakPath, oldTime, oldTime);
+    const pruned = pruneOldBackups(tmpBackupDir, 7);
+    assert.strictEqual(pruned, 1);
+    assert.strictEqual(fs.existsSync(oldBakPath), false);
+    assert.strictEqual(fs.existsSync(bak.filePath), true);
+
+    // Restore drill to staging -> exact row counts match source
+    const restored = await restoreFromBackupFile(bak.filePath, {
+      targetDbId: 'staging_db_drill',
+      allowedBaseDir: tmpBackupDir,
+    });
+    assert.strictEqual(restored.ok, true);
+    assert.strictEqual(restored.totalRestored, 10);
+    for (const k of Object.keys(BACKUP_TABLES)) {
+      assert.strictEqual(restored.counts[k], sourceTables[k].length);
+      assert.strictEqual(stagedInserts[k].length, sourceTables[k].length);
+    }
+
+    // 2. Security headers & /api/health reports lastBackupAt
+    const health = await reqHttp('/api/health');
+    assert.strictEqual(health.status, 200);
+    assert.strictEqual(health.headers['x-content-type-options'], 'nosniff');
+    assert.strictEqual(health.headers['x-frame-options'], 'SAMEORIGIN');
+    assert.strictEqual(health.headers['referrer-policy'], 'strict-origin-when-cross-origin');
+    const healthJson = JSON.parse(health.raw);
+    assert.strictEqual(healthJson.backup.ok, true);
+    assert.strictEqual(healthJson.backup.lastBackupAt, bak.lastBackupAt);
+    assert.ok(healthJson.version);
+
+    // 3. Private backup path blocked via HTTP (404)
+    const priv1 = await reqHttp('/private_backups/' + bak.filename);
+    assert.strictEqual(priv1.status, 404);
+    const priv2 = await reqHttp('/private_backups/latest_status.json');
+    assert.strictEqual(priv2.status, 404);
+
+    // 4. Rate limit: 5 wrong attempts -> 401, 6th attempt -> 429 throttled
+    for (let i = 1; i <= 5; i++) {
+      const bad = await reqHttp('/api/admin/session', 'POST', { password: 'wrong-' + i });
+      assert.strictEqual(bad.status, 401);
+    }
+    const sixth = await reqHttp('/api/admin/login', 'POST', { password: 'wrong-6' });
+    assert.strictEqual(sixth.status, 429);
+    assert.strictEqual(JSON.parse(sixth.raw).throttled, true);
+  } finally {
+    resetAdminLoginRateLimit();
+    srv.close();
+    fs.rmSync(tmpBackupDir, { recursive: true, force: true });
+    global.fetch = prevFetch;
+    if (prevAdminPass === undefined) delete process.env.ADMIN_PASSWORD;
+    else process.env.ADMIN_PASSWORD = prevAdminPass;
+    if (prevAppwriteKey === undefined) delete process.env.APPWRITE_API_KEY;
+    else process.env.APPWRITE_API_KEY = prevAppwriteKey;
+  }
+}
+
+async function testDashboardMultiWarungReadOnly() {
+  const prevFetch = global.fetch;
+  const prevAdminPass = process.env.ADMIN_PASSWORD;
+  const prevAppwriteKey = process.env.APPWRITE_API_KEY;
+  process.env.ADMIN_PASSWORD = 'admin-multi-pass';
+  process.env.APPWRITE_API_KEY = 'appwrite-multi-key';
+
+  const { app, resetAdminLoginRateLimit } = require(path.join(ROOT, 'server.js'));
+  resetAdminLoginRateLimit();
+
+  let writeCount = 0;
+  const mockLicenses = [
+    { $id: 'l1', kode_warung: 'WAR-A', nama_warung: 'Warung A', aktif: true, sampai_tanggal: '2027-12-31' },
+    { $id: 'l2', kode_warung: 'WAR-B', nama_warung: 'Warung B', aktif: true, sampai_tanggal: '2027-12-31' },
+    { $id: 'l3', kode_warung: 'WAR-NONE', nama_warung: 'Warung Baru', aktif: false, sampai_tanggal: '2026-01-01' },
+  ];
+  const mockSettings = [
+    { $id: 's1', key: 'rekap_bulanan_WAR-A', value: JSON.stringify({ '2026-12': { omset: 1500.5, order: 20 }, '2026-11': { omset: 900, order: 12 } }) },
+    { $id: 's2', key: 'rekap_bulanan_WAR-B', value: JSON.stringify({ '2026-12': { omset: 2500.25, order: 35 }, '2026-11': { omset: 1100.75, order: 15 } }) },
+    { $id: 's3', key: 'tz_WAR-A', value: JSON.stringify({ tz: 'Asia/Jakarta' }) },
+  ];
+
+  global.fetch = async (url, opts = {}) => {
+    const u = String(url);
+    const method = (opts.method || 'GET').toUpperCase();
+    if (method !== 'GET') writeCount++;
+    const mk = (status, data) => ({ ok: status >= 200 && status < 300, status, json: async () => data });
+    if (u.includes('/tables/6b0f0fee0023562e1174/rows') && method === 'GET') return mk(200, { rows: mockLicenses });
+    if (u.includes('/tables/6b1bd5ff003c6d5a0b83/rows') && method === 'GET') return mk(200, { rows: mockSettings });
+    return mk(404, { message: 'Unexpected request: ' + method + ' ' + u });
+  };
+
+  const srv = http.createServer(app);
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const base = 'http://127.0.0.1:' + srv.address().port;
+
+  const reqJson = (p, method = 'GET', body = null, tok = '') => new Promise((resolve, reject) => {
+    const req = http.request(base + p, {
+      method,
+      headers: {
+        ...(body ? { 'Content-Type': 'application/json' } : {}),
+        ...(tok ? { Authorization: 'Bearer ' + tok } : {}),
+      },
+    }, (res) => {
+      let buf = '';
+      res.on('data', (c) => { buf += c; });
+      res.on('end', () => resolve({ status: res.statusCode, body: JSON.parse(buf || '{}') }));
+    });
+    req.on('error', reject);
+    if (body) req.write(JSON.stringify(body));
+    req.end();
+  });
+
+  try {
+    // 1. Without admin session -> rejected 401
+    const unauth = await reqJson('/api/admin/multi-warung/omset?bulan=2026-12', 'GET');
+    assert.strictEqual(unauth.status, 401);
+
+    // 2. With valid admin session -> exact consolidated sum, 0 for shop without rekap, zero writes
+    const login = await reqJson('/api/admin/session', 'POST', { password: 'admin-multi-pass' });
+    assert.strictEqual(login.status, 200);
+    const tok = login.body.token;
+
+    const dash = await reqJson('/api/admin/multi-warung/omset?bulan=2026-12', 'GET', null, tok);
+    assert.strictEqual(dash.status, 200);
+    assert.strictEqual(dash.body.readOnly, true);
+    assert.strictEqual(dash.body.jumlahWarung, 3);
+    assert.strictEqual(dash.body.totalGabunganBulanIni, 4000.75); // 1500.5 + 2500.25 + 0
+    assert.strictEqual(dash.body.totalGabunganBulanLalu, 2000.75); // 900 + 1100.75 + 0
+
+    const warNone = dash.body.warungs.find((w) => w.kode_warung === 'WAR-NONE');
+    assert.ok(warNone);
+    assert.strictEqual(warNone.omsetBulanIni, 0);
+    assert.strictEqual(warNone.omsetBulanLalu, 0);
+    assert.strictEqual(warNone.hasRekap, false);
+    assert.strictEqual(writeCount, 0);
+  } finally {
+    resetAdminLoginRateLimit();
+    srv.close();
+    global.fetch = prevFetch;
+    if (prevAdminPass === undefined) delete process.env.ADMIN_PASSWORD;
+    else process.env.ADMIN_PASSWORD = prevAdminPass;
+    if (prevAppwriteKey === undefined) delete process.env.APPWRITE_API_KEY;
+    else process.env.APPWRITE_API_KEY = prevAppwriteKey;
+  }
+}
+
 (async () => {
   await testPajakDanService();
   await testHargaDiskonDanSplitProportion();
@@ -712,7 +1050,10 @@ async function testCsvExportKonsistensi() {
   await testNotaIndukDanSplitMetaG();
   await testAuditLogHematDanLockSelesaiDanArsip();
   await testCsvExportKonsistensi();
-  console.log('ALL_TESTS_PASSED (9/9 suites)');
+  await testSyncKonflikBackoffDanMutex();
+  await testKeamananRateLimitBackupDanRestore();
+  await testDashboardMultiWarungReadOnly();
+  console.log('ALL_TESTS_PASSED (12/12 suites)');
 })().catch((err) => {
   console.error(err);
   process.exit(1);

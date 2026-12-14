@@ -173,15 +173,28 @@ function isOrderSelesaiTerkunci(c, id, d){
   let existing = db.orders.find(x => x.id === id);
   return !!(existing && existing.status === 'selesai');
 }
+function getBaseUpdatedAt(c, id){
+  let arr = db[c];
+  if(!Array.isArray(arr)) return '';
+  let row = arr.find(x => x.id === id);
+  return (row && (row.updatedAt || row.created)) || '';
+}
+async function bacaRowServer(c, id){
+  if(typeof dbApp.getRow === 'function') return await dbApp.getRow(DB_ID, colId(c), id);
+  let r = await dbApp.listRows(DB_ID, colId(c), [ Query.equal('$id', id), Query.limit(1) ]);
+  let rows = r.rows || r.documents || [];
+  return rows[0] || null;
+}
 async function updDoc(c, id, d){
   if(isOrderSelesaiTerkunci(c, id, d)) throw new Error('Order selesai terkunci, tidak bisa diubah statusnya.');
   return await dbApp.updateRow(DB_ID, colId(c), id, d);
 }
 async function updDocAman(c, id, d){
   if(isOrderSelesaiTerkunci(c, id, d)) throw new Error('Order selesai terkunci, tidak bisa diubah statusnya.');
-  if(!navigator.onLine){ window.simpanOrderOffline({ _type: 'upd', _col: c, id: id, data: d }); return { _offline: true }; }
+  let baseUpdatedAt = getBaseUpdatedAt(c, id);
+  if(!navigator.onLine){ window.simpanOrderOffline({ _type: 'upd', _col: c, id: id, data: d, baseUpdatedAt: baseUpdatedAt }); return { _offline: true }; }
   try{ return await updDoc(c, id, d); }
-  catch(e){ if(!navigator.onLine){ window.simpanOrderOffline({ _type: 'upd', _col: c, id: id, data: d }); return { _offline: true }; } throw e; }
+  catch(e){ if(!navigator.onLine){ window.simpanOrderOffline({ _type: 'upd', _col: c, id: id, data: d, baseUpdatedAt: baseUpdatedAt }); return { _offline: true }; } throw e; }
 }
 function makeRowId(){
   return typeof window.buatOrderRowId === 'function'
@@ -193,12 +206,27 @@ function isSudahAdaErr(err){
   if(!err) return false;
   return err.code === 409 || err.status === 409 || /already exists|duplicate|requested id/i.test(String(err.message || err || ''));
 }
-async function syncOfflineDapur(){
+async function syncOfflineDapur(ev){
   if(!window.syncOffline) return;
+  var respectBackoff = !!(ev && ev.detail && ev.detail.respectBackoff);
   var n = await window.syncOffline(async function(item){
     var targetCol = item && (item._col || item.col);
     if(item && item._type === 'upd'){
       if(isOrderSelesaiTerkunci(targetCol, item.id, item.data)) return true;
+      if(typeof window.jalankanUpdOfflineDenganKonflik === 'function'){
+        await window.jalankanUpdOfflineDenganKonflik({
+          col: targetCol,
+          id: item.id,
+          data: item.data,
+          baseUpdatedAt: item._baseUpdatedAt || item.baseUpdatedAt || '',
+          getRowFn: bacaRowServer,
+          updateRowFn: updDoc,
+          logKonflikFn: async (detail, dari, ke) => {
+            await dbApp.createRow(DB_ID, colId('logs'), makeRowId(), { kedai: KODE, aksi: 'KONFLIK', detail: detail, oleh: 'DAPUR SYNC', dari: String(dari || ''), ke: String(ke || '') });
+          }
+        });
+        return true;
+      }
       await updDoc(targetCol, item.id, item.data);
       return true;
     }
@@ -206,13 +234,13 @@ async function syncOfflineDapur(){
     else if(item && (item._type === 'create' || (item.meja && !item._type))){
       let copy = { ...item };
       let rid = copy._rowId || makeRowId();
-      delete copy._type; delete copy._col; delete copy._kedai; delete copy.kedai; delete copy._rowId;
+      delete copy._type; delete copy._col; delete copy._kedai; delete copy.kedai; delete copy._rowId; delete copy._baseUpdatedAt; delete copy.baseUpdatedAt;
       try{ await dbApp.createRow(DB_ID, colId(targetCol || 'orders'), rid, { ...copy, kedai: KODE }); }
       catch(e){ if(!isSudahAdaErr(e)) throw e; }
       return true;
     }
     return false;
-  });
+  }, { respectBackoff: respectBackoff });
   if(n > 0) await loadAll(renderDapur);
 }
 window.addEventListener('km-sync', syncOfflineDapur);
@@ -234,7 +262,7 @@ async function loadAll(cb, scope){
       db.stafs = s.map(x => ({ id: x.$id, n: x.nama, p: x.peran, pin: x.pin || '', dapur: x.dapur || '' }));
       db.orders = o.map(x => {
         let meta = typeof window.parseOrderMeta === 'function' ? window.parseOrderMeta(x.items) : {};
-        return { id: x.$id, meja: x.meja, menu: x.menu, qty: Math.max(1, toAngka(x.qty) || 1), status: x.status, created: x.$createdAt, harga: toAngka(x.harga), total: toAngka(x.total), pelayan: x.pelayan || '', kasir: x.kasir || '', bayar: x.bayar || '', catatan: meta.c || '', varian: meta.v || '', tipe: meta.tip || 'dine', grup: meta.g || '' };
+        return { id: x.$id, meja: x.meja, menu: x.menu, qty: Math.max(1, toAngka(x.qty) || 1), status: x.status, created: x.$createdAt, updatedAt: x.$updatedAt || x.$createdAt || '', harga: toAngka(x.harga), total: toAngka(x.total), pelayan: x.pelayan || '', kasir: x.kasir || '', bayar: x.bayar || '', catatan: meta.c || '', varian: meta.v || '', tipe: meta.tip || 'dine', grup: meta.g || '' };
       });
     }else{
       if(mode === 'menus' || mode === 'om'){
@@ -245,7 +273,7 @@ async function loadAll(cb, scope){
         let o = await getAll('orders');
         db.orders = o.map(x => {
           let meta = typeof window.parseOrderMeta === 'function' ? window.parseOrderMeta(x.items) : {};
-          return { id: x.$id, meja: x.meja, menu: x.menu, qty: Math.max(1, toAngka(x.qty) || 1), status: x.status, created: x.$createdAt, harga: toAngka(x.harga), total: toAngka(x.total), pelayan: x.pelayan || '', kasir: x.kasir || '', bayar: x.bayar || '', catatan: meta.c || '', varian: meta.v || '', tipe: meta.tip || 'dine', grup: meta.g || '' };
+          return { id: x.$id, meja: x.meja, menu: x.menu, qty: Math.max(1, toAngka(x.qty) || 1), status: x.status, created: x.$createdAt, updatedAt: x.$updatedAt || x.$createdAt || '', harga: toAngka(x.harga), total: toAngka(x.total), pelayan: x.pelayan || '', kasir: x.kasir || '', bayar: x.bayar || '', catatan: meta.c || '', varian: meta.v || '', tipe: meta.tip || 'dine', grup: meta.g || '' };
         });
       }
     }

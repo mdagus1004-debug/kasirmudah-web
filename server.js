@@ -1,4 +1,5 @@
 const crypto = require('crypto');
+const fs = require('fs');
 const express = require('express');
 const path = require('path');
 
@@ -14,9 +15,66 @@ const LICENSES_TABLE_ID = '6b0f0fee0023562e1174';
 const PERPANJANG_TABLE_ID = '6b1bd51a00283d4e9ca0';
 const ADDON_TABLE_ID = '6961e3e2000c1c5ba2e9';
 const SETTINGS_TABLE_ID = '6b1bd5ff003c6d5a0b83';
+const DAPURS_TABLE_ID = '6b0eb7cf002bd1fdbf55';
+const MENUS_TABLE_ID = '6b0eb96e001b653b9591';
+const MEJAS_TABLE_ID = '6b0eba170013a89a10bc';
+const STAFS_TABLE_ID = '6b0eba480019619d83cb';
+const LOGS_TABLE_ID = '6b0f00a90020ec804e49';
+
+const BACKUP_TABLES = {
+  orders: ORDERS_TABLE_ID,
+  menus: MENUS_TABLE_ID,
+  mejas: MEJAS_TABLE_ID,
+  stafs: STAFS_TABLE_ID,
+  dapurs: DAPURS_TABLE_ID,
+  logs: LOGS_TABLE_ID,
+  settings: SETTINGS_TABLE_ID,
+  licenses: LICENSES_TABLE_ID,
+  addon_requests: ADDON_TABLE_ID,
+  perpanjang_requests: PERPANJANG_TABLE_ID,
+};
+
+const DEFAULT_BACKUP_DIR = path.join(__dirname, 'private_backups');
+const BACKUP_RETENTION_DAYS = 7;
+const BACKUP_INTERVAL_MS = 6 * 60 * 60 * 1000;
 
 const ADMIN_SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 const adminSessions = new Map();
+
+const ADMIN_LOGIN_WINDOW_MS = 60 * 1000;
+const ADMIN_LOGIN_MAX_ATTEMPTS = 5;
+const adminLoginAttempts = new Map();
+
+let lastBackupState = {
+  ok: false,
+  status: 'never',
+  lastBackupAt: null,
+  filename: null,
+  counts: {},
+  totalRows: 0,
+  retentionDays: BACKUP_RETENTION_DAYS,
+  error: null,
+};
+
+function getAppVersion() {
+  if (process.env.COMMIT_SHA) return String(process.env.COMMIT_SHA).slice(0, 12);
+  try {
+    const head = fs.readFileSync(path.join(__dirname, '.git', 'HEAD'), 'utf8').trim();
+    if (head.startsWith('ref:')) {
+      const refPath = path.join(__dirname, '.git', head.slice(4).trim());
+      if (fs.existsSync(refPath)) return fs.readFileSync(refPath, 'utf8').trim().slice(0, 12);
+    } else if (head) {
+      return head.slice(0, 12);
+    }
+  } catch (_) {}
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8'));
+    return pkg.version || '1.0.0';
+  } catch (_) {
+    return '1.0.0';
+  }
+}
+const APP_VERSION = getAppVersion();
 
 const BLOCKED_FILES = new Set([
   '/server.js',
@@ -55,6 +113,195 @@ async function appwriteServerRequest(apiPath, method, body) {
 function qEqual(attr, val) {
   return encodeURIComponent(JSON.stringify({ method: 'equal', attribute: attr, values: [val] }));
 }
+
+function qStartsWith(attr, val) {
+  return encodeURIComponent(JSON.stringify({ method: 'startsWith', attribute: attr, values: [val] }));
+}
+
+async function fetchAllTableRows(tableId, extraQueries = []) {
+  const all = [];
+  let offset = 0;
+  const limit = 100;
+  while (true) {
+    const parts = [];
+    for (const q of extraQueries) parts.push('queries[]=' + q);
+    parts.push('limit=' + limit);
+    parts.push('offset=' + offset);
+    const url = '/tablesdb/' + APPWRITE_DB_ID + '/tables/' + tableId + '/rows?' + parts.join('&');
+    const res = await appwriteServerRequest(url, 'GET');
+    if (!res.ok) {
+      const err = new Error((res.data && res.data.message) || ('Gagal baca tabel ' + tableId));
+      err.status = res.status >= 400 ? res.status : 502;
+      throw err;
+    }
+    const rows = res.data.rows || res.data.documents || [];
+    all.push(...rows);
+    if (rows.length < limit) break;
+    offset += limit;
+    if (offset > 50000) break;
+  }
+  return all;
+}
+
+function pruneOldBackups(backupDir, retentionDays = BACKUP_RETENTION_DAYS) {
+  const cutoffMs = Date.now() - retentionDays * 86400000;
+  let removed = 0;
+  if (!fs.existsSync(backupDir)) return removed;
+  for (const name of fs.readdirSync(backupDir)) {
+    if (!/^backup-.*\.json$/.test(name)) continue;
+    const full = path.resolve(backupDir, name);
+    if (!full.startsWith(path.resolve(backupDir) + path.sep)) continue;
+    try {
+      const st = fs.statSync(full);
+      if (st.mtimeMs < cutoffMs) {
+        fs.unlinkSync(full);
+        removed++;
+      }
+    } catch (_) {}
+  }
+  return removed;
+}
+
+async function runBackup(opts = {}) {
+  const backupDir = path.resolve(opts.backupDir || process.env.BACKUP_DIR || DEFAULT_BACKUP_DIR);
+  const nowIso = new Date().toISOString();
+  if (!process.env.APPWRITE_API_KEY) {
+    lastBackupState = {
+      ok: false,
+      status: 'skipped_no_api_key',
+      lastBackupAt: lastBackupState.lastBackupAt,
+      filename: lastBackupState.filename,
+      counts: lastBackupState.counts,
+      totalRows: lastBackupState.totalRows,
+      retentionDays: BACKUP_RETENTION_DAYS,
+      error: 'APPWRITE_API_KEY belum diset',
+    };
+    return lastBackupState;
+  }
+
+  try {
+    fs.mkdirSync(backupDir, { recursive: true });
+    const tablesData = {};
+    const counts = {};
+    let totalRows = 0;
+    for (const [name, tableId] of Object.entries(BACKUP_TABLES)) {
+      const rows = await fetchAllTableRows(tableId);
+      tablesData[name] = rows;
+      counts[name] = rows.length;
+      totalRows += rows.length;
+    }
+
+    const safeStamp = nowIso.replace(/[:.]/g, '-');
+    const filename = 'backup-' + safeStamp + '.json';
+    const filePath = path.resolve(backupDir, filename);
+    if (!filePath.startsWith(backupDir + path.sep)) {
+      throw new Error('Invalid backup path');
+    }
+
+    const payload = {
+      schemaVersion: 1,
+      createdAt: nowIso,
+      dbId: APPWRITE_DB_ID,
+      tableIds: BACKUP_TABLES,
+      counts,
+      totalRows,
+      tables: tablesData,
+    };
+    const tmpPath = filePath + '.tmp';
+    fs.writeFileSync(tmpPath, JSON.stringify(payload, null, 2), 'utf8');
+    fs.renameSync(tmpPath, filePath);
+
+    const pruned = pruneOldBackups(backupDir, BACKUP_RETENTION_DAYS);
+
+    lastBackupState = {
+      ok: true,
+      status: 'ready',
+      lastBackupAt: nowIso,
+      filename,
+      counts,
+      totalRows,
+      retentionDays: BACKUP_RETENTION_DAYS,
+      prunedCount: pruned,
+      error: null,
+    };
+    try {
+      fs.writeFileSync(path.join(backupDir, 'latest_status.json'), JSON.stringify(lastBackupState, null, 2), 'utf8');
+    } catch (_) {}
+    return { ...lastBackupState, filePath };
+  } catch (err) {
+    lastBackupState = {
+      ...lastBackupState,
+      ok: false,
+      status: 'error',
+      error: err.message || 'Backup gagal',
+    };
+    return lastBackupState;
+  }
+}
+
+async function restoreFromBackupData(backupData, opts = {}) {
+  const targetDbId = String(opts.targetDbId || '').trim();
+  if (!targetDbId) throw new Error('targetDbId staging wajib diisi');
+  if (targetDbId === APPWRITE_DB_ID && !opts.allowOverwritePrimary) {
+    throw new Error('Demi keamanan, restore drill wajib ke targetDbId staging terpisah');
+  }
+  if (!backupData || typeof backupData !== 'object' || !backupData.tables || typeof backupData.tables !== 'object') {
+    throw new Error('Format file backup tidak valid');
+  }
+
+  const counts = {};
+  let totalRestored = 0;
+
+  for (const [tableName, tableId] of Object.entries(BACKUP_TABLES)) {
+    const rows = Array.isArray(backupData.tables[tableName]) ? backupData.tables[tableName] : [];
+    let restoredForTable = 0;
+    for (const rawRow of rows) {
+      if (!rawRow || typeof rawRow !== 'object') continue;
+      const rowId = String(rawRow.$id || rawRow.rowId || rawRow.id || 'unique()').trim() || 'unique()';
+      const cleanData = {};
+      for (const [k, v] of Object.entries(rawRow)) {
+        if (k.startsWith('$') || k === 'rowId' || k === 'id') continue;
+        cleanData[k] = v;
+      }
+      const r = await appwriteServerRequest(
+        '/tablesdb/' + encodeURIComponent(targetDbId) + '/tables/' + encodeURIComponent(tableId) + '/rows',
+        'POST',
+        { rowId, data: cleanData }
+      );
+      if (!r.ok && r.status !== 409) {
+        throw new Error('Gagal restore ' + tableName + '/' + rowId + ': ' + ((r.data && r.data.message) || r.status));
+      }
+      restoredForTable++;
+      totalRestored++;
+    }
+    counts[tableName] = restoredForTable;
+  }
+
+  return { ok: true, targetDbId, counts, totalRestored };
+}
+
+async function restoreFromBackupFile(filePath, opts = {}) {
+  const resolved = path.resolve(String(filePath || ''));
+  if (opts.allowedBaseDir) {
+    const base = path.resolve(opts.allowedBaseDir);
+    if (!resolved.startsWith(base + path.sep)) {
+      throw new Error('Path file backup di luar direktori yang diizinkan');
+    }
+  }
+  const raw = fs.readFileSync(resolved, 'utf8');
+  const parsed = JSON.parse(raw);
+  return await restoreFromBackupData(parsed, opts);
+}
+
+try {
+  const statusFile = path.join(path.resolve(process.env.BACKUP_DIR || DEFAULT_BACKUP_DIR), 'latest_status.json');
+  if (fs.existsSync(statusFile)) {
+    const savedStatus = JSON.parse(fs.readFileSync(statusFile, 'utf8'));
+    if (savedStatus && typeof savedStatus === 'object') {
+      lastBackupState = { ...lastBackupState, ...savedStatus };
+    }
+  }
+} catch (_) {}
 
 function normalizeTimezone(tz) {
   let t = String(tz || '').trim();
@@ -144,6 +391,15 @@ function pruneSessions() {
   }
 }
 
+function getClientIp(req) {
+  const xff = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  return xff || req.ip || (req.socket && req.socket.remoteAddress) || 'unknown';
+}
+
+function resetAdminLoginRateLimit() {
+  adminLoginAttempts.clear();
+}
+
 function createAdminSessionCookie(req, token) {
   const isHttps = req.secure || String(req.headers['x-forwarded-proto'] || '').includes('https');
   const attrs = [
@@ -217,19 +473,57 @@ function handleAdminLogin(req, res) {
   if (!configuredPass) {
     return res.status(503).json({ ok: false, configured: false, error: 'ADMIN_PASSWORD belum diset di server.' });
   }
+
+  const ip = getClientIp(req);
+  const now = Date.now();
+  let rec = adminLoginAttempts.get(ip);
+  if (rec && now >= rec.resetAt) {
+    adminLoginAttempts.delete(ip);
+    rec = null;
+  }
+  if (rec && rec.count >= ADMIN_LOGIN_MAX_ATTEMPTS) {
+    const retryAfterSec = Math.max(1, Math.ceil((rec.resetAt - now) / 1000));
+    res.setHeader('Retry-After', String(retryAfterSec));
+    return res.status(429).json({
+      ok: false,
+      throttled: true,
+      retryAfterSec,
+      error: 'Terlalu banyak percobaan login. Coba lagi dalam ' + retryAfterSec + ' detik.',
+    });
+  }
+
   const password = typeof req.body?.password === 'string' ? req.body.password.trim() : '';
   if (!password || !safeEqual(password, configuredPass)) {
+    const nextRec = rec ? { count: rec.count + 1, resetAt: rec.resetAt } : { count: 1, resetAt: now + ADMIN_LOGIN_WINDOW_MS };
+    adminLoginAttempts.set(ip, nextRec);
     return res.status(401).json({ ok: false, configured: true, error: 'Password salah' });
   }
+
+  adminLoginAttempts.delete(ip);
   pruneSessions();
   const token = crypto.randomBytes(32).toString('hex');
-  adminSessions.set(token, { createdAt: Date.now(), expiresAt: Date.now() + ADMIN_SESSION_TTL_MS });
+  adminSessions.set(token, { createdAt: now, expiresAt: now + ADMIN_SESSION_TTL_MS });
   res.setHeader('Set-Cookie', createAdminSessionCookie(req, token));
   return res.json({ ok: true, configured: true, token });
 }
 
 app.use((req, res, next) => {
-  if (BLOCKED_FILES.has(req.path) || req.path.startsWith('/tests/')) {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  next();
+});
+
+app.use((req, res, next) => {
+  const reqPath = String(req.path || '/');
+  if (
+    BLOCKED_FILES.has(reqPath) ||
+    reqPath.startsWith('/tests/') ||
+    reqPath === '/private_backups' ||
+    reqPath.startsWith('/private_backups/') ||
+    reqPath === '/backups' ||
+    reqPath.startsWith('/backups/')
+  ) {
     return res.status(404).send('Not found');
   }
   next();
@@ -241,10 +535,24 @@ app.get('/api/health', (req, res) => {
   res.json({
     ok: true,
     service: 'warungku',
+    version: APP_VERSION,
     features: {
       adminAuth: Boolean(process.env.ADMIN_PASSWORD),
       appwriteProxy: Boolean(process.env.APPWRITE_API_KEY),
       paymentWebhook: Boolean(process.env.PAYMENT_WEBHOOK_SECRET && process.env.APPWRITE_API_KEY),
+      scheduledBackup: Boolean(process.env.APPWRITE_API_KEY),
+    },
+    backup: {
+      ok: Boolean(lastBackupState.ok),
+      status: lastBackupState.status || 'never',
+      lastBackupAt: lastBackupState.lastBackupAt || null,
+      counts: lastBackupState.counts || {},
+      totalRows: Number(lastBackupState.totalRows) || 0,
+      retentionDays: BACKUP_RETENTION_DAYS,
+    },
+    queue: {
+      adminSessions: adminSessions.size,
+      offlineQueueScope: 'client-localStorage',
     },
     timestamp: new Date().toISOString(),
   });
@@ -267,6 +575,117 @@ app.post('/api/admin/logout', (req, res) => {
   if (tok) adminSessions.delete(tok);
   res.setHeader('Set-Cookie', 'km_admin_session=; Path=/; HttpOnly; Max-Age=0; SameSite=None; Partitioned');
   res.json({ ok: true });
+});
+
+app.post('/api/admin/backup/run', requireAdmin, async (req, res) => {
+  const result = await runBackup();
+  return res.status(result.ok ? 200 : 502).json({
+    ok: Boolean(result.ok),
+    status: result.status,
+    lastBackupAt: result.lastBackupAt,
+    filename: result.filename,
+    counts: result.counts,
+    totalRows: result.totalRows,
+    retentionDays: result.retentionDays,
+    error: result.error || null,
+  });
+});
+
+app.get('/api/admin/multi-warung/omset', requireAdmin, async (req, res) => {
+  try {
+    const reqBulan = String(req.query?.bulan || '').trim();
+    const bulanIni = /^\d{4}-\d{2}$/.test(reqBulan)
+      ? reqBulan
+      : formatYmdInTz(new Date(), 'Asia/Jakarta').slice(0, 7);
+    let y = parseInt(bulanIni.slice(0, 4), 10);
+    let m = parseInt(bulanIni.slice(5, 7), 10) - 1;
+    if (m <= 0) { m = 12; y -= 1; }
+    const bulanLalu = String(y) + '-' + String(m).padStart(2, '0');
+
+    const [licenses, settingRows] = await Promise.all([
+      fetchAllTableRows(LICENSES_TABLE_ID),
+      fetchAllTableRows(SETTINGS_TABLE_ID, [qStartsWith('key', 'rekap_bulanan_')]),
+    ]);
+
+    const rekapByKode = {};
+    for (const s of settingRows) {
+      const k = String(s.key || '').trim();
+      if (!k.startsWith('rekap_bulanan_')) continue;
+      const kode = k.slice('rekap_bulanan_'.length).trim().toUpperCase();
+      if (!kode) continue;
+      try {
+        const parsed = s.value ? JSON.parse(String(s.value)) : {};
+        if (parsed && typeof parsed === 'object') rekapByKode[kode] = parsed;
+      } catch (_) {}
+    }
+
+    const todayJkt = formatYmdInTz(new Date(), 'Asia/Jakarta');
+    const seenKodes = new Set();
+    const warungs = [];
+
+    const pushWarung = (kode, licObj) => {
+      const cleanKode = String(kode || '').trim().toUpperCase();
+      if (!cleanKode || seenKodes.has(cleanKode)) return;
+      seenKodes.add(cleanKode);
+
+      const rekap = rekapByKode[cleanKode] || null;
+      const curData = (rekap && rekap[bulanIni] && typeof rekap[bulanIni] === 'object') ? rekap[bulanIni] : null;
+      const prevData = (rekap && rekap[bulanLalu] && typeof rekap[bulanLalu] === 'object') ? rekap[bulanLalu] : null;
+
+      const omsetBulanIni = Math.round((Number(curData && curData.omset) || 0) * 100) / 100;
+      const omsetBulanLalu = Math.round((Number(prevData && prevData.omset) || 0) * 100) / 100;
+      let totalArsipOmset = 0;
+      if (rekap) {
+        for (const [ym, r] of Object.entries(rekap)) {
+          if (/^\d{4}-\d{2}$/.test(ym) && r && typeof r === 'object') {
+            totalArsipOmset = Math.round((totalArsipOmset + (Number(r.omset) || 0)) * 100) / 100;
+          }
+        }
+      }
+
+      const exp = String((licObj && licObj.sampai_tanggal) || '').trim();
+      const aktifFlag = licObj ? Boolean(licObj.aktif) && (!exp || exp >= todayJkt) : false;
+
+      warungs.push({
+        kode_warung: cleanKode,
+        nama_warung: String((licObj && licObj.nama_warung) || ''),
+        aktif: aktifFlag,
+        sampai_tanggal: exp,
+        omsetBulanIni,
+        omsetBulanLalu,
+        totalArsipOmset,
+        orderBulanIni: Number(curData && curData.order) || 0,
+        hasRekap: Boolean(rekap),
+      });
+    };
+
+    for (const lic of licenses) {
+      pushWarung(lic.kode_warung, lic);
+    }
+    for (const kode of Object.keys(rekapByKode)) {
+      if (!seenKodes.has(kode)) pushWarung(kode, null);
+    }
+
+    warungs.sort((a, b) => (b.omsetBulanIni - a.omsetBulanIni) || a.kode_warung.localeCompare(b.kode_warung));
+
+    const totalGabunganBulanIni = Math.round(warungs.reduce((a, w) => a + w.omsetBulanIni, 0) * 100) / 100;
+    const totalGabunganBulanLalu = Math.round(warungs.reduce((a, w) => a + w.omsetBulanLalu, 0) * 100) / 100;
+    const totalGabunganSemuaArsip = Math.round(warungs.reduce((a, w) => a + w.totalArsipOmset, 0) * 100) / 100;
+
+    return res.json({
+      ok: true,
+      readOnly: true,
+      bulanIni,
+      bulanLalu,
+      totalGabunganBulanIni,
+      totalGabunganBulanLalu,
+      totalGabunganSemuaArsip,
+      jumlahWarung: warungs.length,
+      warungs,
+    });
+  } catch (err) {
+    return res.status(err.status || 500).json({ ok: false, error: err.message || 'Gagal baca omset multi-warung' });
+  }
 });
 
 app.post('/api/admin/perpanjang/approve', requireAdmin, async (req, res) => {
@@ -700,6 +1119,30 @@ if (require.main === module) {
   app.listen(PORT, HOST, () => {
     console.log(`WarungKu server running on http://${HOST}:${PORT}`);
   });
+  if (process.env.APPWRITE_API_KEY) {
+    const bootTimer = setTimeout(() => {
+      runBackup().catch(() => {});
+    }, 15000);
+    if (typeof bootTimer.unref === 'function') bootTimer.unref();
+    const backupTimer = setInterval(() => {
+      runBackup().catch(() => {});
+    }, BACKUP_INTERVAL_MS);
+    if (typeof backupTimer.unref === 'function') backupTimer.unref();
+  }
 }
 
-module.exports = { app, adminSessions, findLicenseByKode, getShopTimezone, normalizeTimezone, formatYmdInTz, addDaysYmd };
+module.exports = {
+  app,
+  adminSessions,
+  findLicenseByKode,
+  getShopTimezone,
+  normalizeTimezone,
+  formatYmdInTz,
+  addDaysYmd,
+  runBackup,
+  restoreFromBackupData,
+  restoreFromBackupFile,
+  pruneOldBackups,
+  resetAdminLoginRateLimit,
+  BACKUP_TABLES,
+};

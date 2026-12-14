@@ -33,6 +33,14 @@ button.small{padding:6px 9px;font-size:12px;border-radius:7px}
 <div class="card" style="margin-top:12px"><h3>Cari & Filter</h3><input id="cari" placeholder="Cari kode_warung"><div class="row" style="margin-top:9px"><button onclick="cariLisensi()">Cari</button><button onclick="loadSemua()">Semua</button><button onclick="loadList();loadAddonRequests()">Menunggu</button></div></div>
 </div>
 <div>
+<div class="card" id="panelMultiWarung" style="display:none;margin-bottom:12px">
+  <div class="row" style="align-items:center;justify-content:space-between">
+    <h3 style="margin:0">Omset Semua Warung <span class="meta">(Read-Only)</span></h3>
+    <button class="small" style="flex:0 0 auto" onclick="loadMultiWarungOmset()">Refresh</button>
+  </div>
+  <div id="multiWarungSummary" class="meta" style="margin-top:8px">Memuat...</div>
+  <div id="listMultiWarung" style="margin-top:8px"></div>
+</div>
 <div class="card"><h3>Request Menunggu</h3><div id="list">Belum login</div></div>
 <div class="card" style="margin-top:12px"><h3>Add-on Menunggu</h3><div id="listAddon">Belum login</div></div>
 <div class="card" style="margin-top:12px"><h3>Semua Lisensi • Paling cepat habis di atas</h3><div id="listLisensi"></div></div>
@@ -69,6 +77,77 @@ async function adminPost(url, body){
   var d = await r.json().catch(()=>({}));
   return { ok: r.ok, status: r.status, data: d };
 }
+async function adminGet(url){
+  var headers = {};
+  if(adminToken) headers['Authorization'] = 'Bearer ' + adminToken;
+  var r;
+  try{
+    r = await fetch(url, {
+      method: 'GET',
+      headers: headers,
+      credentials: 'same-origin'
+    });
+  }catch(_){
+    throw new Error('Koneksi gagal');
+  }
+  var d = await r.json().catch(()=>({}));
+  return { ok: r.ok, status: r.status, data: d };
+}
+function fmtAngkaAdmin(n){
+  var val = Number(n) || 0;
+  return val.toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+}
+async function loadMultiWarungOmset(){
+  var panel = document.getElementById('panelMultiWarung');
+  var sumEl = document.getElementById('multiWarungSummary');
+  var listEl = document.getElementById('listMultiWarung');
+  if(!panel || !sumEl || !listEl) return;
+  if(!adminToken){
+    panel.style.display = 'none';
+    return;
+  }
+  panel.style.display = 'block';
+  sumEl.textContent = 'Memuat rekap semua warung...';
+  try{
+    var r = await adminGet('/api/admin/multi-warung/omset');
+    if(r.status === 401 || r.status === 403){
+      panel.style.display = 'none';
+      sumEl.textContent = 'Sesi admin diperlukan';
+      listEl.innerHTML = '';
+      return;
+    }
+    if(!r.ok || !r.data || !r.data.ok){
+      sumEl.textContent = (r.data && r.data.error) || ('Gagal memuat (' + r.status + ')');
+      listEl.innerHTML = '';
+      return;
+    }
+    var d = r.data;
+    sumEl.innerHTML =
+      '<div class="item" style="background:#f9fafb;margin-top:4px">' +
+      '<b>Total Gabungan (' + esc(d.bulanIni) + '): ' + esc(fmtAngkaAdmin(d.totalGabunganBulanIni)) + '</b><br>' +
+      '<span class="meta">Bulan Lalu (' + esc(d.bulanLalu) + '): ' + esc(fmtAngkaAdmin(d.totalGabunganBulanLalu)) +
+      ' • Total Warung: ' + esc(d.jumlahWarung) + '</span>' +
+      '</div>';
+    var rows = Array.isArray(d.warungs) ? d.warungs : [];
+    if(!rows.length){
+      listEl.innerHTML = '<span class="meta">Belum ada data warung.</span>';
+      return;
+    }
+    listEl.innerHTML = rows.map(function(w){
+      return '<div class="item">' +
+        '<b>' + esc(w.kode_warung) + '</b> ' +
+        (w.nama_warung ? '<span class="meta">(' + esc(w.nama_warung) + ')</span> ' : '') +
+        (w.aktif ? '<span class="badge">AKTIF</span>' : '<span class="badge off">MATI</span>') +
+        '<div class="meta">Bulan Ini (' + esc(d.bulanIni) + '): <b>' + esc(fmtAngkaAdmin(w.omsetBulanIni)) + '</b> • ' +
+        'Bulan Lalu (' + esc(d.bulanLalu) + '): <b>' + esc(fmtAngkaAdmin(w.omsetBulanLalu)) + '</b>' +
+        (w.hasRekap ? '' : ' • <i>Belum ada rekap</i>') +
+        '</div></div>';
+    }).join('');
+  }catch(e){
+    sumEl.textContent = e.message || 'Koneksi gagal';
+    listEl.innerHTML = '';
+  }
+}
 async function login(){
   var input = document.getElementById('pass').value.trim();
   if(!input){
@@ -80,12 +159,14 @@ async function login(){
     var srv = await adminPost('/api/admin/session', { password: input });
     if(!srv.ok || !srv.data || !srv.data.ok){
       adminToken = '';
+      var panelOff = document.getElementById('panelMultiWarung');
+      if(panelOff) panelOff.style.display = 'none';
       document.getElementById('pesan').textContent = (srv.data && srv.data.error) || 'Password salah';
       return;
     }
     adminToken = srv.data.token || '';
     document.getElementById('pesan').textContent = 'Login berhasil';
-    loadList(); loadAddonRequests(); loadSemua();
+    loadMultiWarungOmset(); loadList(); loadAddonRequests(); loadSemua();
   }catch(e){
     document.getElementById('pesan').textContent = (e && e.message === 'Koneksi gagal') ? 'Koneksi gagal' : ('Error: ' + e.message);
   }
