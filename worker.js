@@ -32,9 +32,6 @@ const ADMIN_SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 const ADMIN_LOGIN_WINDOW_MS = 60 * 1000;
 const ADMIN_LOGIN_MAX_ATTEMPTS = 5;
 
-const adminSessions = new Map();
-const adminLoginAttempts = new Map();
-
 let lastBackupState = {
   ok: false, status: 'never', lastBackupAt: null,
   filename: null, counts: {}, totalRows: 0, retentionDays: 7, error: null
@@ -171,12 +168,6 @@ function parseCookies(cookieHeader) {
   }
   return out;
 }
-function pruneSessions() {
-  const now = Date.now();
-  for (const [tok, sess] of adminSessions.entries()) {
-    if (!sess || sess.expiresAt <= now) adminSessions.delete(tok);
-  }
-}
 function getClientIp(request) {
   return request.headers.get('cf-connecting-ip') || request.headers.get('x-forwarded-for')?.split(',')[0].trim() || 'unknown';
 }
@@ -192,10 +183,10 @@ function createAdminSessionCookie(request, token) {
   return attrs.join('; ');
 }
 
-function verifyAdminRequest(request, env) {
-  pruneSessions();
+async function verifyAdminRequest(request, env) {
   const configuredPass = env.ADMIN_PASSWORD || '';
   if (!configuredPass) return { ok: false, status: 503, error: 'ADMIN_PASSWORD belum diset di environment server.' };
+  if (!env.ADMIN_KV) return { ok: false, status: 503, error: 'ADMIN_KV belum di-bind di environment server.' };
   const authHeader = request.headers.get('authorization') || '';
   const bearer = authHeader.replace(/^Bearer\s+/i, '').trim();
   const headerToken = (request.headers.get('x-admin-token') || '').trim();
@@ -213,9 +204,9 @@ function verifyAdminRequest(request, env) {
       } catch (_) { return { ok: false, status: 403, error: 'Invalid origin' }; }
     }
   }
-  const sess = adminSessions.get(token);
+  const sess = await env.ADMIN_KV.get('sess:' + token, 'json');
   if (!sess || sess.expiresAt <= Date.now()) {
-    adminSessions.delete(token);
+    if (sess) await env.ADMIN_KV.delete('sess:' + token);
     return { ok: false, status: 401, error: 'Sesi admin tidak valid atau kedaluwarsa.' };
   }
   return { ok: true, token };
@@ -224,10 +215,12 @@ function verifyAdminRequest(request, env) {
 async function handleAdminLogin(request, env) {
   const configuredPass = env.ADMIN_PASSWORD || '';
   if (!configuredPass) return json({ ok: false, configured: false, error: 'ADMIN_PASSWORD belum diset di server.' }, 503);
+  if (!env.ADMIN_KV) return json({ ok: false, configured: true, error: 'ADMIN_KV belum di-bind di server.' }, 503);
   const ip = getClientIp(request);
+  const rlKey = 'rl:' + ip;
   const now = Date.now();
-  let rec = adminLoginAttempts.get(ip);
-  if (rec && now >= rec.resetAt) { adminLoginAttempts.delete(ip); rec = null; }
+  let rec = await env.ADMIN_KV.get(rlKey, 'json');
+  if (rec && now >= rec.resetAt) { await env.ADMIN_KV.delete(rlKey); rec = null; }
   if (rec && rec.count >= ADMIN_LOGIN_MAX_ATTEMPTS) {
     const retryAfterSec = Math.max(1, Math.ceil((rec.resetAt - now) / 1000));
     return json({ ok: false, throttled: true, retryAfterSec, error: 'Terlalu banyak percobaan login. Coba lagi dalam ' + retryAfterSec + ' detik.' }, 429, { 'Retry-After': String(retryAfterSec) });
@@ -237,15 +230,14 @@ async function handleAdminLogin(request, env) {
   const password = typeof body?.password === 'string' ? body.password.trim() : '';
   if (!password || !(await safeEqual(password, configuredPass))) {
     const nextRec = rec ? { count: rec.count + 1, resetAt: rec.resetAt } : { count: 1, resetAt: now + ADMIN_LOGIN_WINDOW_MS };
-    adminLoginAttempts.set(ip, nextRec);
+    await env.ADMIN_KV.put(rlKey, JSON.stringify(nextRec), { expirationTtl: 60 });
     return json({ ok: false, configured: true, error: 'Password salah' }, 401);
   }
-  adminLoginAttempts.delete(ip);
-  pruneSessions();
+  await env.ADMIN_KV.delete(rlKey);
   const tokenBytes = new Uint8Array(32);
   crypto.getRandomValues(tokenBytes);
   const token = Array.from(tokenBytes).map(b => b.toString(16).padStart(2, '0')).join('');
-  adminSessions.set(token, { createdAt: now, expiresAt: now + ADMIN_SESSION_TTL_MS });
+  await env.ADMIN_KV.put('sess:' + token, JSON.stringify({ createdAt: now, expiresAt: now + ADMIN_SESSION_TTL_MS }), { expirationTtl: Math.floor(ADMIN_SESSION_TTL_MS / 1000) });
   return json({ ok: true, configured: true, token }, 200, { 'Set-Cookie': createAdminSessionCookie(request, token) });
 }
 
@@ -318,6 +310,15 @@ export default {
     const path = url.pathname;
     const method = request.method.toUpperCase();
 
+    const SENSITIVE = new Set(['/server.js','/worker.js','/worker.mjs','/wrangler.toml','/package.json','/package-lock.json','/bun.lock','/bun.lockb','/metadata.json','/.env','/.env.example','/RESTORE.md']);
+    if (SENSITIVE.has(path) || path.startsWith('/tests/') || path.startsWith('/.github/') || path.startsWith('/private_backups/')) {
+      return new Response('Not found', { status: 404 });
+    }
+    if (!path.startsWith('/api/')) {
+      if (env.ASSETS) return env.ASSETS.fetch(request);
+      return new Response('Assets belum di-bind', { status: 500 });
+    }
+
     // CORS preflight
     if (method === 'OPTIONS') {
       return new Response(null, {
@@ -333,7 +334,7 @@ export default {
     const needAdmin = (path.startsWith('/api/admin/') && path !== '/api/admin/session' && path !== '/api/admin/login');
     let adminToken = null;
     if (needAdmin) {
-      const auth = verifyAdminRequest(request, env);
+      const auth = await verifyAdminRequest(request, env);
       if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
       if (!env.APPWRITE_API_KEY) return json({ ok: false, error: 'APPWRITE_API_KEY belum diset di environment server.' }, 503);
       adminToken = auth.token;
@@ -342,6 +343,10 @@ export default {
     try {
       // HEALTH
       if (path === '/api/health' && method === 'GET') {
+        let adminSessionCount = 0;
+        try {
+          if (env.ADMIN_KV) adminSessionCount = (await env.ADMIN_KV.list({ prefix: 'sess:' })).keys.length;
+        } catch (_) { adminSessionCount = 0; }
         return json({
           ok: true, service: 'warungku', version: 'cloudflare-worker',
           features: {
@@ -351,7 +356,7 @@ export default {
             scheduledBackup: Boolean(env.APPWRITE_API_KEY),
           },
           backup: { ok: Boolean(lastBackupState.ok), status: lastBackupState.status || 'never', lastBackupAt: lastBackupState.lastBackupAt || null, counts: lastBackupState.counts || {}, totalRows: Number(lastBackupState.totalRows) || 0, retentionDays: 7 },
-          queue: { adminSessions: adminSessions.size, offlineQueueScope: 'client-localStorage' },
+          queue: { adminSessions: adminSessionCount, offlineQueueScope: 'client-localStorage' },
           timestamp: new Date().toISOString(),
         });
       }
@@ -361,7 +366,7 @@ export default {
         return await handleAdminLogin(request, env);
       }
       if (path === '/api/admin/session' && method === 'GET') {
-        const auth = verifyAdminRequest(request, env);
+        const auth = await verifyAdminRequest(request, env);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
         return json({ ok: true });
       }
@@ -371,7 +376,7 @@ export default {
         const headerToken = (request.headers.get('x-admin-token') || '').trim();
         const cookies = parseCookies(request.headers.get('cookie'));
         const tok = bearer || headerToken || cookies.km_admin_session;
-        if (tok) adminSessions.delete(tok);
+        if (tok && env.ADMIN_KV) await env.ADMIN_KV.delete('sess:' + tok);
         return json({ ok: true }, 200, { 'Set-Cookie': 'km_admin_session=; Path=/; HttpOnly; Max-Age=0; SameSite=None; Partitioned' });
       }
 

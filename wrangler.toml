@@ -1,3 +1,18 @@
-   name = "kasirmudah"
-   main = "worker.js"
-   compatibility_date = "2024-01-01"
+name = "kasirmudah"
+main = "worker.js"
+compatibility_date = "2024-01-01"
+
+[assets]
+directory = "./"
+binding = "ASSETS"
+exclude = ["server.js","worker.js","worker.mjs","wrangler.toml","package.json","package-lock.json","bun.lock","bun.lockb","metadata.json",".env",".env.example","RESTORE.md","tests/**",".github/**","private_backups/**"]
+
+[vars]
+APPWRITE_ENDPOINT = "https://sgp.cloud.appwrite.io/v1"
+APPWRITE_PROJECT = "6b0eb6a000270b14b368"
+APPWRITE_DB_ID = "6b0eb769002eaf3037c2"
+
+[[kv_namespaces]]
+binding = "ADMIN_KV"
+id = "ISI_NANTI_OLEH_USER"
+
