@@ -176,25 +176,41 @@ document.getElementById('listAddon').addEventListener('click', function(e){
   }
 });
 async function approveAddon(rowId, kodeWarung, jenisAddon, jumlahBaru){
-  var kode = String(kodeWarung || '').trim().toUpperCase();
-  var jenis = String(jenisAddon || '').trim().toLowerCase();
-  var jml = Number(jumlahBaru);
+  var reqRes = await api('/tablesdb/' + cfg.DB_ID + '/tables/' + cfg.COL.addon_requests + '/rows/' + encodeURIComponent(rowId));
+  if(!reqRes.ok || !reqRes.data){
+    alert('Gagal baca data add-on request: ' + ((reqRes.data && reqRes.data.message) || reqRes.status));
+    return;
+  }
+  var reqRow = reqRes.data;
+  if(reqRow.status && reqRow.status !== 'menunggu'){
+    alert('Request ini sudah diproses (' + reqRow.status + ').');
+    loadAddonRequests();
+    return;
+  }
+  var kode = String(reqRow.kode_warung || kodeWarung || '').trim().toUpperCase();
+  var jenis = String(reqRow.jenis_addon || jenisAddon || '').trim().toLowerCase();
+  var jLama = Number(reqRow.jumlah_lama) || 0;
+  var jBaru = Number((reqRow.jumlah_baru !== undefined && reqRow.jumlah_baru !== null) ? reqRow.jumlah_baru : jumlahBaru);
+  var delta = jBaru - jLama;
+  if(jenis !== 'katalog' && (!isFinite(delta) || delta <= 0)){
+    alert('Delta jumlah tidak valid: ' + delta);
+    return;
+  }
   var lis = await window.cekLisensi(kode);
   if(!lis){ alert('Lisensi tidak ketemu: ' + kode); return; }
   var lisId = ambilId(lis);
   var patchLisensi = {};
-  if(jenis === 'meja'){ patchLisensi.max_meja = jml; }
-  else if(jenis === 'pelayan'){ patchLisensi.max_pelayan = jml; }
-  else if(jenis === 'kasir'){ patchLisensi.max_kasir = jml; }
-  else if(jenis === 'dapur'){ patchLisensi.max_dapur = jml; }
+  if(jenis === 'meja'){ patchLisensi.max_meja = (Number(lis.max_meja) || 0) + delta; }
+  else if(jenis === 'pelayan'){ patchLisensi.max_pelayan = (Number(lis.max_pelayan) || 0) + delta; }
+  else if(jenis === 'kasir'){ patchLisensi.max_kasir = (Number(lis.max_kasir) || 0) + delta; }
+  else if(jenis === 'dapur'){ patchLisensi.max_dapur = (Number(lis.max_dapur) || 0) + delta; }
   else if(jenis === 'katalog'){ patchLisensi.katalog = 1; }
-  else { alert('Jenis add-on tidak valid: ' + jenisAddon); return; }
-  if(jenis !== 'katalog' && (!isFinite(jml) || jml <= 0)){ alert('Jumlah baru tidak valid: ' + jumlahBaru); return; }
+  else { alert('Jenis add-on tidak valid: ' + (reqRow.jenis_addon || jenisAddon)); return; }
   var r1 = await api('/tablesdb/' + cfg.DB_ID + '/tables/' + cfg.COL.licenses + '/rows/' + encodeURIComponent(lisId), 'PATCH', patchLisensi);
   if(!r1.ok){ alert('Gagal update lisensi: ' + (r1.data.message || r1.status)); return; }
   var r2 = await api('/tablesdb/' + cfg.DB_ID + '/tables/' + cfg.COL.addon_requests + '/rows/' + encodeURIComponent(rowId), 'PATCH', { status: 'disetujui' });
   if(!r2.ok){ alert('Lisensi diupdate, tapi gagal update status addon_requests'); }
-  alert(kode + ' add-on ' + jenis + ' disetujui!');
+  alert(kode + ' add-on ' + jenis + ' disetujui!' + (jenis === 'katalog' ? '' : ' (+' + delta + ')'));
   loadAddonRequests();
   loadSemua();
 }
