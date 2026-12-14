@@ -257,12 +257,17 @@ async function runBackup(env) {
       totalRows += rows.length;
     }
     const nowIso = new Date().toISOString();
+    const key = 'backup-' + nowIso.replace(/[:.]/g, '-') + '.json';
+    if (env.BACKUP_BUCKET) {
+      await env.BACKUP_BUCKET.put(
+        key,
+        JSON.stringify({ schemaVersion: 1, createdAt: nowIso, dbId: APPWRITE_DB_ID, tableIds: BACKUP_TABLES, counts, totalRows, tables: tablesData })
+      );
+    }
     lastBackupState = {
       ok: true, status: 'ready', lastBackupAt: nowIso,
-      filename: 'backup-' + nowIso.replace(/[:.]/g, '-') + '.json',
-      counts, totalRows, retentionDays: 7, error: null,
-      // Di Worker file tidak disimpan ke disk, data dikembalikan lewat API
-      data: { schemaVersion: 1, createdAt: nowIso, dbId: APPWRITE_DB_ID, tableIds: BACKUP_TABLES, counts, totalRows, tables: tablesData }
+      filename: key,
+      counts, totalRows, retentionDays: 7, error: null
     };
     return lastBackupState;
   } catch (err) {
@@ -383,7 +388,7 @@ export default {
       // BACKUP
       if (path === '/api/admin/backup/run' && method === 'POST') {
         const result = await runBackup(env);
-        return json({ ok: Boolean(result.ok), status: result.status, lastBackupAt: result.lastBackupAt, filename: result.filename, counts: result.counts, totalRows: result.totalRows, retentionDays: result.retentionDays, error: result.error || null, data: result.data || null }, result.ok ? 200 : 502);
+        return json({ ok: Boolean(result.ok), status: result.status, lastBackupAt: result.lastBackupAt, filename: result.filename, counts: result.counts, totalRows: result.totalRows, retentionDays: result.retentionDays, error: result.error || null }, result.ok ? 200 : 502);
       }
 
       // MULTI WARUNG OMSET
@@ -638,5 +643,8 @@ export default {
     } catch (err) {
       return json({ ok: false, error: err.message || 'Server error' }, err.status || 500);
     }
+  },
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(runBackup(env));
   }
 };

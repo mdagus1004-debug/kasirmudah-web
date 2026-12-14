@@ -1,11 +1,11 @@
 name = "kasirmudah"
-main = "worker.js"
-compatibility_date = "2024-01-01"
+main = "worker.mjs"
+compatibility_date = "2025-01-01"
 
 [assets]
 directory = "./"
 binding = "ASSETS"
-exclude = ["server.js","worker.js","worker.mjs","wrangler.toml","package.json","package-lock.json","bun.lock","bun.lockb","metadata.json",".env",".env.example","RESTORE.md","tests/**",".github/**","private_backups/**"]
+exclude = ["server.js","worker.mjs","wrangler.toml","package.json","package-lock.json","bun.lock","bun.lockb","metadata.json",".env",".env.example","RESTORE.md","tests/**",".github/**","private_backups/**"]
 
 [vars]
 APPWRITE_ENDPOINT = "https://sgp.cloud.appwrite.io/v1"
@@ -16,3 +16,9 @@ APPWRITE_DB_ID = "6b0eb769002eaf3037c2"
 binding = "ADMIN_KV"
 id = "ISI_NANTI_OLEH_USER"
 
+[[r2_buckets]]
+binding = "BACKUP_BUCKET"
+bucket_name = "warungku-backups"
+
+[triggers]
+crons = ["0 */6 * * *"]
