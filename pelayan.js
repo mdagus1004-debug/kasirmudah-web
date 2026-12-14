@@ -235,18 +235,20 @@ async function addDocAman(c, d){
   catch(e){ if(!navigator.onLine){ window.simpanOrderOffline({ ...d, _type: 'create', _col: c }); return { _offline: true }; } throw e; }
 }
 async function updDocAman(c, id, d){
-  if(!navigator.onLine){ window.simpanOrderOffline({ _type: 'upd', col: c, id: id, data: d }); return { _offline: true }; }
+  if(!navigator.onLine){ window.simpanOrderOffline({ _type: 'upd', _col: c, id: id, data: d }); return { _offline: true }; }
   try{ return await dbApp.updateRow(DB_ID, colId(c), id, d); }
-  catch(e){ if(!navigator.onLine){ window.simpanOrderOffline({ _type: 'upd', col: c, id: id, data: d }); return { _offline: true }; } throw e; }
+  catch(e){ if(!navigator.onLine){ window.simpanOrderOffline({ _type: 'upd', _col: c, id: id, data: d }); return { _offline: true }; } throw e; }
 }
 
 async function syncOfflinePelayan(){
   if(!window.syncOffline) return;
   var n = await window.syncOffline(async function(item){
-    if(item && item._type === 'upd') await dbApp.updateRow(DB_ID, colId(item.col), item.id, item.data);
-    else if(item && item._type === 'del') await dbApp.deleteRow(DB_ID, colId(item.col), item.id);
-    else if(item && item._type === 'create'){ let copy = { ...item }; delete copy._type; delete copy._col; delete copy._kedai; await dbApp.createRow(DB_ID, colId(item._col || 'orders'), ID.unique(), { ...copy, kedai: KODE }); }
-    else if(item && item.meja){ let copy = { ...item }; delete copy._type; delete copy._col; delete copy._kedai; await dbApp.createRow(DB_ID, colId('orders'), ID.unique(), { ...copy, kedai: KODE }); }
+    var targetCol = item && (item._col || item.col);
+    if(item && item._type === 'upd'){ await dbApp.updateRow(DB_ID, colId(targetCol), item.id, item.data); return true; }
+    else if(item && item._type === 'del'){ await dbApp.deleteRow(DB_ID, colId(targetCol), item.id); return true; }
+    else if(item && item._type === 'create'){ let copy = { ...item }; delete copy._type; delete copy._col; delete copy._kedai; delete copy.kedai; await dbApp.createRow(DB_ID, colId(targetCol || 'orders'), ID.unique(), { ...copy, kedai: KODE }); return true; }
+    else if(item && item.meja && !item._type){ let copy = { ...item }; delete copy._type; delete copy._col; delete copy._kedai; delete copy.kedai; await dbApp.createRow(DB_ID, colId('orders'), ID.unique(), { ...copy, kedai: KODE }); return true; }
+    return false;
   });
   if(n > 0){ setMsgPelayan(n + ' order offline terkirim.', false); await loadAll(renderPelayan); }
 }

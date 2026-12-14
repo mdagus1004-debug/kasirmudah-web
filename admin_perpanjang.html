@@ -30,10 +30,11 @@ button.small{padding:6px 9px;font-size:12px;border-radius:7px}
 <div>
 <div class="card"><h3>Login Admin</h3><input id="pass" type="password" placeholder="Password Admin"><div class="row" style="margin-top:9px"><button class="primary" onclick="login()">Login</button><button onclick="gantiPassword()">Ganti Password</button></div></div>
 <div class="card" style="margin-top:12px"><h3>Buat Lisensi Baru</h3><input id="newKode" placeholder="Kode ex: BOS-ABC-1"><input id="newTanggal" type="date" style="margin-top:8px"><button class="primary" onclick="buatLisensi()" style="width:100%;margin-top:9px">Buat Lisensi</button></div>
-<div class="card" style="margin-top:12px"><h3>Cari & Filter</h3><input id="cari" placeholder="Cari kode_warung"><div class="row" style="margin-top:9px"><button onclick="cariLisensi()">Cari</button><button onclick="loadSemua()">Semua</button><button onclick="loadList()">Menunggu</button></div></div>
+<div class="card" style="margin-top:12px"><h3>Cari & Filter</h3><input id="cari" placeholder="Cari kode_warung"><div class="row" style="margin-top:9px"><button onclick="cariLisensi()">Cari</button><button onclick="loadSemua()">Semua</button><button onclick="loadList();loadAddonRequests()">Menunggu</button></div></div>
 </div>
 <div>
 <div class="card"><h3>Request Menunggu</h3><div id="list">Belum login</div></div>
+<div class="card" style="margin-top:12px"><h3>Add-on Menunggu</h3><div id="listAddon">Belum login</div></div>
 <div class="card" style="margin-top:12px"><h3>Semua Lisensi • Paling cepat habis di atas</h3><div id="listLisensi"></div></div>
 </div>
 </div></div>
@@ -41,6 +42,7 @@ button.small{padding:6px 9px;font-size:12px;border-radius:7px}
 <script src="license.js"></script>
 <script>
 var cfg = window.WARUNG_CONFIG;
+function esc(s){ return String(s === undefined || s === null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
 function ambilId(row){ return row.rowId || row.$id || row.id || ''; }
 function qEqual(attr, val){ return encodeURIComponent(JSON.stringify({ method: "equal", attribute: attr, values: [val] })); }
 function sisaHari(tgl){ if(!tgl) return '-'; var d=new Date(tgl); var n=new Date(); n.setHours(0,0,0,0); d.setHours(0,0,0,0); return Math.ceil((d-n)/86400000) + ' hari'; }
@@ -66,15 +68,15 @@ async function login(){
           return;
         }
         document.getElementById('pesan').textContent = 'Login berhasil';
-        loadList(); loadSemua();
+        loadList(); loadAddonRequests(); loadSemua();
         return;
       }
     }catch(_){}
     var res = await api('/tablesdb/' + cfg.DB_ID + '/tables/' + cfg.COL.settings + '/rows?queries[]=' + qEqual("key","admin_password"));
     var row = (res.data.rows||[])[0];
-    if(!row || input !== row.value){ document.getElementById('pesan').textContent = 'Password salah'; return; }
+    if(!res.ok || !row || input !== row.value){ document.getElementById('pesan').textContent = 'Password salah'; return; }
     document.getElementById('pesan').textContent = 'Login berhasil';
-    loadList(); loadSemua();
+    loadList(); loadAddonRequests(); loadSemua();
   }catch(e){ document.getElementById('pesan').textContent = 'Error: ' + e.message; }
 }
 async function gantiPassword(){
@@ -107,6 +109,67 @@ async function approve(reqId, kode, tambahHari){
 }
 async function approveBeda(reqId, kode){ var hari = parseInt(prompt('Tambah berapa hari? ex: 30'),10); if(!hari) return; approve(reqId, kode, hari); }
 async function tolak(reqId){ if(!confirm('Tolak request ini?')) return; var r = await api('/tablesdb/' + cfg.DB_ID + '/tables/' + cfg.COL.perpanjang_requests + '/rows/' + reqId, 'PATCH', { status: 'ditolak' }); if(!r.ok){ alert('Gagal tolak'); return; } alert('Ditolak'); loadList(); }
+async function loadAddonRequests(){
+  var el = document.getElementById('listAddon');
+  if(!el) return;
+  var res = await api('/tablesdb/' + cfg.DB_ID + '/tables/' + cfg.COL.addon_requests + '/rows?queries[]=' + qEqual("status","menunggu") + '&limit=50');
+  if(!res.ok){ el.innerHTML = 'Gagal load. Status: ' + esc(res.status); return; }
+  var rows = res.data.rows || [];
+  if(!rows.length){ el.innerHTML = '<span class="meta">Tidak ada add-on yang menunggu</span>'; return; }
+  el.innerHTML = rows.map(function(x){
+    var id = ambilId(x);
+    return '<div class="item">' +
+      '<b>' + esc(x.kode_warung) + '</b> ' +
+      '<span class="badge">' + esc(x.jenis_addon) + '</span> ' +
+      '<span class="meta">' + esc(x.paket) + ' • ' + esc(x.email_pembeli) + '</span>' +
+      '<div class="meta">Lama: ' + esc(x.jumlah_lama) + ' → Baru: ' + esc(x.jumlah_baru) + ' • ' + esc(x.tanggal_bayar) + '</div>' +
+      '<div class="actions">' +
+      '<button class="primary small" data-addon-act="approve" data-id="' + esc(id) + '" data-kode="' + esc(x.kode_warung) + '" data-jenis="' + esc(x.jenis_addon) + '" data-jumlah="' + esc(x.jumlah_baru) + '">Approve</button>' +
+      '<button class="danger small" data-addon-act="tolak" data-id="' + esc(id) + '">Tolak</button>' +
+      '</div></div>';
+  }).join('');
+}
+document.getElementById('listAddon').addEventListener('click', function(e){
+  var btn = e.target && e.target.closest ? e.target.closest('button[data-addon-act]') : null;
+  if(!btn) return;
+  var act = btn.getAttribute('data-addon-act');
+  var id = btn.getAttribute('data-id') || '';
+  if(act === 'approve'){
+    approveAddon(id, btn.getAttribute('data-kode') || '', btn.getAttribute('data-jenis') || '', Number(btn.getAttribute('data-jumlah')));
+  }else if(act === 'tolak'){
+    tolakAddon(id);
+  }
+});
+async function approveAddon(rowId, kodeWarung, jenisAddon, jumlahBaru){
+  var kode = String(kodeWarung || '').trim().toUpperCase();
+  var jenis = String(jenisAddon || '').trim().toLowerCase();
+  var jml = Number(jumlahBaru);
+  var lis = await window.cekLisensi(kode);
+  if(!lis){ alert('Lisensi tidak ketemu: ' + kode); return; }
+  var lisId = ambilId(lis);
+  var patchLisensi = {};
+  if(jenis === 'meja'){ patchLisensi.max_meja = jml; }
+  else if(jenis === 'pelayan'){ patchLisensi.max_pelayan = jml; }
+  else if(jenis === 'kasir'){ patchLisensi.max_kasir = jml; }
+  else if(jenis === 'dapur'){ patchLisensi.max_dapur = jml; }
+  else if(jenis === 'katalog'){ patchLisensi.katalog = 1; }
+  else { alert('Jenis add-on tidak valid: ' + jenisAddon); return; }
+  if(jenis !== 'katalog' && (!isFinite(jml) || jml <= 0)){ alert('Jumlah baru tidak valid: ' + jumlahBaru); return; }
+  var r1 = await api('/tablesdb/' + cfg.DB_ID + '/tables/' + cfg.COL.licenses + '/rows/' + encodeURIComponent(lisId), 'PATCH', patchLisensi);
+  if(!r1.ok){ alert('Gagal update lisensi: ' + (r1.data.message || r1.status)); return; }
+  var r2 = await api('/tablesdb/' + cfg.DB_ID + '/tables/' + cfg.COL.addon_requests + '/rows/' + encodeURIComponent(rowId), 'PATCH', { status: 'disetujui' });
+  if(!r2.ok){ alert('Lisensi diupdate, tapi gagal update status addon_requests'); }
+  alert(kode + ' add-on ' + jenis + ' disetujui!');
+  loadAddonRequests();
+  loadSemua();
+}
+async function tolakAddon(rowId){
+  if(!confirm('Tolak request add-on ini?')) return;
+  var r = await api('/tablesdb/' + cfg.DB_ID + '/tables/' + cfg.COL.addon_requests + '/rows/' + encodeURIComponent(rowId), 'PATCH', { status: 'ditolak' });
+  if(!r.ok){ alert('Gagal tolak'); return; }
+  alert('Ditolak');
+  loadAddonRequests();
+}
 async function loadSemua(){ var res = await api('/tablesdb/' + cfg.DB_ID + '/tables/' + cfg.COL.licenses + '/rows?limit=100'); if(!res.ok){ document.getElementById('listLisensi').innerHTML = 'Gagal load. Status: '+res.status; return; } tampilLisensi(res.data.rows||[]); }
 async function cariLisensi(){ var k = document.getElementById('cari').value.trim().toUpperCase(); if(!k){ alert('Isi kode dulu'); return; } var res = await api('/tablesdb/' + cfg.DB_ID + '/tables/' + cfg.COL.licenses + '/rows?queries[]=' + qEqual("kode_warung", k)); tampilLisensi(res.data.rows||[]); }
 function tampilLisensi(rows){

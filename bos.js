@@ -131,27 +131,29 @@ break;
 return s;
 }
 async function addDoc(c, d){
-if(!navigator.onLine){ if(window.simpanOrderOffline) window.simpanOrderOffline({ type: 'create', col: c, ...d }); return { $id: 'offline-' + Date.now(), offline: true }; }
+if(!navigator.onLine){ if(window.simpanOrderOffline) window.simpanOrderOffline({ _type: 'create', _col: c, ...d }); return { $id: 'offline-' + Date.now(), offline: true }; }
 try{ return await dbApp.createRow(DB_ID, colId(c), ID.unique(), { ...d, kedai: KODE }); }
-catch(e){ if(!navigator.onLine && window.simpanOrderOffline){ window.simpanOrderOffline({ type: 'create', col: c, ...d }); return { $id: 'offline-' + Date.now(), offline: true }; } throw e; }
+catch(e){ if(!navigator.onLine && window.simpanOrderOffline){ window.simpanOrderOffline({ _type: 'create', _col: c, ...d }); return { $id: 'offline-' + Date.now(), offline: true }; } throw e; }
 }
 async function delDoc(c, id){
-if(!navigator.onLine){ if(window.simpanOrderOffline) window.simpanOrderOffline({ type: 'del', col: c, id: id }); return { offline: true }; }
+if(!navigator.onLine){ if(window.simpanOrderOffline) window.simpanOrderOffline({ _type: 'del', _col: c, id: id }); return { offline: true }; }
 try{ return await dbApp.deleteRow(DB_ID, colId(c), id); }
-catch(e){ if(!navigator.onLine && window.simpanOrderOffline){ window.simpanOrderOffline({ type: 'del', col: c, id: id }); return { offline: true }; } throw e; }
+catch(e){ if(!navigator.onLine && window.simpanOrderOffline){ window.simpanOrderOffline({ _type: 'del', _col: c, id: id }); return { offline: true }; } throw e; }
 }
 async function updDoc(c, id, d){
-if(!navigator.onLine){ if(window.simpanOrderOffline) window.simpanOrderOffline({ type: 'upd', col: c, id: id, data: d }); return { offline: true }; }
+if(!navigator.onLine){ if(window.simpanOrderOffline) window.simpanOrderOffline({ _type: 'upd', _col: c, id: id, data: d }); return { offline: true }; }
 try{ return await dbApp.updateRow(DB_ID, colId(c), id, d); }
-catch(e){ if(!navigator.onLine && window.simpanOrderOffline){ window.simpanOrderOffline({ type: 'upd', col: c, id: id, data: d }); return { offline: true }; } throw e; }
+catch(e){ if(!navigator.onLine && window.simpanOrderOffline){ window.simpanOrderOffline({ _type: 'upd', _col: c, id: id, data: d }); return { offline: true }; } throw e; }
 }
 async function syncOfflineBos(){
 if(!window.syncOffline) return;
 var n = await window.syncOffline(async function(item){
-if(item && item.type === 'upd') await dbApp.updateRow(DB_ID, colId(item.col), item.id, item.data);
-else if(item && item.type === 'del') await dbApp.deleteRow(DB_ID, colId(item.col), item.id);
-else if(item && item.type === 'create'){ let copy = { ...item }; delete copy.type; delete copy.col; delete copy.kedai; await dbApp.createRow(DB_ID, colId(item.col || 'orders'), ID.unique(), { ...copy, kedai: KODE }); }
-else if(item && item.meja){ let copy = { ...item }; delete copy.type; delete copy.col; delete copy.kedai; await dbApp.createRow(DB_ID, colId('orders'), ID.unique(), { ...copy, kedai: KODE }); }
+var targetCol = item && (item._col || item.col);
+if(item && item._type === 'upd'){ await dbApp.updateRow(DB_ID, colId(targetCol), item.id, item.data); return true; }
+else if(item && item._type === 'del'){ await dbApp.deleteRow(DB_ID, colId(targetCol), item.id); return true; }
+else if(item && item._type === 'create'){ let copy = { ...item }; delete copy._type; delete copy._col; delete copy._kedai; delete copy.kedai; await dbApp.createRow(DB_ID, colId(targetCol || 'orders'), ID.unique(), { ...copy, kedai: KODE }); return true; }
+else if(item && item.meja && !item._type){ let copy = { ...item }; delete copy._type; delete copy._col; delete copy._kedai; delete copy.kedai; await dbApp.createRow(DB_ID, colId('orders'), ID.unique(), { ...copy, kedai: KODE }); return true; }
+return false;
 });
 if(n > 0){ alert(n + ' data offline terkirim.'); await loadAll(() => { renderRakit(); hitungOmset(); }); }
 }

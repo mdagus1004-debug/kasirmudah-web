@@ -123,7 +123,7 @@ app.post('/api/webhook/payment', async (req, res) => {
       const meja = String(body.meja).trim();
       const queryUrl =
         '/tablesdb/' + APPWRITE_DB_ID + '/tables/' + ORDERS_TABLE_ID + '/rows' +
-        '?queries[]=' + qEqual('kode_warung', kode) +
+        '?queries[]=' + qEqual('kedai', kode) +
         '&queries[]=' + qEqual('meja', meja) +
         '&queries[]=' + qEqual('status', 'tunggu') +
         '&limit=100';
@@ -154,7 +154,7 @@ app.post('/api/webhook/payment', async (req, res) => {
         }
       }
 
-      const patchData = { status: 'baru' };
+      const patchData = { status: 'baru', bayar: 'QRIS' };
       if (typeof nextItems === 'string' && nextItems.length <= 255) {
         patchData.items = nextItems;
       }
