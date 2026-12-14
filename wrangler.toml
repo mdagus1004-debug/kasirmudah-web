@@ -14,7 +14,7 @@ APPWRITE_DB_ID = "6b0eb769002eaf3037c2"
 
 [[kv_namespaces]]
 binding = "ADMIN_KV"
-id = "ISI_NANTI_OLEH_USER"
+id = "0265495973054e03a492faaace00ff63"
 
 [[r2_buckets]]
 binding = "BACKUP_BUCKET"
