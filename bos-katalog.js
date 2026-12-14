@@ -2,162 +2,160 @@
 // Load sesudah bos.js di bos.html:
 // <script src="bos.js?v=10.0"></script>
 // <script src="bos-katalog.js?v=1.0"></script>
-
 let pengaturan = { nama_warung:'', jam_buka:'', no_wa:'', banner_promo:'', status_buka:'Buka', qr_bayar_url:'', no_rekening:'', nama_bank:'', nama_pemilik:'', katalog_aktif:false };
 let pengaturanId = null;
-
 function isKatalogAktif(){
-  try{
-    if(typeof JATAH !== 'undefined' && JATAH.katalog === 1) return true;
-    if(pengaturan && pengaturan.katalog_aktif) return true;
-    if(typeof LISENSI !== 'undefined' && LISENSI){
-      let v = LISENSI.katalog ?? LISENSI.fitur_katalog ?? LISENSI.addon_katalog;
-      if(v === 1 || v === '1' || v === true || v === 'aktif') return true;
-    }
-  }catch(e){}
-  return false;
+try{
+if(typeof JATAH !== 'undefined' && JATAH.katalog === 1) return true;
+if(pengaturan && pengaturan.katalog_aktif) return true;
+if(typeof LISENSI !== 'undefined' && LISENSI){
+let v = LISENSI.katalog ?? LISENSI.fitur_katalog ?? LISENSI.addon_katalog;
+if(v === 1 || v === '1' || v === true || v === 'aktif') return true;
+}
+}catch(e){}
+return false;
 }
 function syncJatahKatalog(){
-  try{
-    if(typeof LISENSI !== 'undefined' && LISENSI && typeof JATAH !== 'undefined'){
-      let v = LISENSI.katalog ?? LISENSI.fitur_katalog ?? LISENSI.addon_katalog;
-      if(v === 1 || v === '1' || v === true || v === 'aktif') JATAH.katalog = 1;
-    }
-  }catch(e){}
+try{
+if(typeof LISENSI !== 'undefined' && LISENSI && typeof JATAH !== 'undefined'){
+let v = LISENSI.katalog ?? LISENSI.fitur_katalog ?? LISENSI.addon_katalog;
+if(v === 1 || v === '1' || v === true || v === 'aktif') JATAH.katalog = 1;
+}
+}catch(e){}
 }
 function kompresFoto(file){
-  return new Promise((resolve, reject)=>{
-    let img = new Image();
-    let url = URL.createObjectURL(file);
-    img.onload = ()=>{
-      let w = img.width, h = img.height, maxW = 800;
-      if(w > maxW){ h = Math.round(h * maxW / w); w = maxW; }
-      let canvas = document.createElement('canvas');
-      canvas.width = w; canvas.height = h;
-      canvas.getContext('2d').drawImage(img, 0, 0, w, h);
-      URL.revokeObjectURL(url);
-      let q = 0.82, out = null;
-      for(let i=0;i<5;i++){ out = canvas.toDataURL('image/jpeg', q); if(out.length < 50000) break; q -= 0.15; }
-      resolve(out);
-    };
-    img.onerror = ()=>reject(new Error('Foto tidak bisa dibaca'));
-    img.src = url;
-  });
+return new Promise((resolve, reject)=>{
+let img = new Image();
+let url = URL.createObjectURL(file);
+img.onload = ()=>{
+let w = img.width, h = img.height, maxW = 800;
+if(w > maxW){ h = Math.round(h * maxW / w); w = maxW; }
+let canvas = document.createElement('canvas');
+canvas.width = w; canvas.height = h;
+canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+URL.revokeObjectURL(url);
+let q = 0.82, out = null;
+for(let i=0;i<5;i++){ out = canvas.toDataURL('image/jpeg', q); if(out.length < 50000) break; q -= 0.15; }
+resolve(out);
+};
+img.onerror = ()=>reject(new Error(T('gagal','Gagal') + ': Foto tidak bisa dibaca'));
+img.src = url;
+});
 }
 function getFotoMenu(m, nama){
-  try{
-    if(m && (m.foto_url || m.foto)) return m.foto_url || m.foto;
-    if(typeof getMenuImg === 'function') return getMenuImg(nama || (m && m.n) || '');
-  }catch(e){}
-  return typeof defaultMenuSvg === 'function' ? defaultMenuSvg(nama || '') : '';
+try{
+if(m && (m.foto_url || m.foto)) return m.foto_url || m.foto;
+if(typeof getMenuImg === 'function') return getMenuImg(nama || (m && m.n) || '');
+}catch(e){}
+return typeof defaultMenuSvg === 'function' ? defaultMenuSvg(nama || '') : '';
 }
 async function uploadFotoMenu(file, nama){ return await kompresFoto(file); }
 async function loadPengaturan(){
-  try{
-    syncJatahKatalog();
-    let r = await dbApp.listRows(DB_ID, colId('pengaturan'), [Query.equal('kedai', KODE), Query.limit(1)]);
-    let docs = r.rows || r.documents || [];
-    if(docs.length){
-      let x = docs[0];
-      pengaturanId = x.$id;
-      pengaturan = { nama_warung: x.nama_warung || '', jam_buka: x.jam_buka || '', no_wa: x.no_wa || '', banner_promo: x.banner_promo || '', status_buka: x.status_buka || 'Buka', qr_bayar_url: x.qr_bayar_url || '', no_rekening: x.no_rekening || '', nama_bank: x.nama_bank || '', nama_pemilik: x.nama_pemilik || '', katalog_aktif: x.katalog_aktif ? true : false };
-    }
-    if(typeof window.bacaSettingServer === 'function'){
-      let extra = await window.bacaSettingServer('katalog_extra', KODE);
-      if(extra && extra.selfOrder !== undefined){
-        pengaturan.selfOrder = !!extra.selfOrder;
-        localStorage.setItem('km_self_order_' + KODE, extra.selfOrder ? '1' : '0');
-      }
-    }
-  }catch(e){ console.log('pengaturan belum ada', e.message); }
-  if(pengaturan.selfOrder === undefined){
-    pengaturan.selfOrder = localStorage.getItem('km_self_order_' + KODE) !== '0';
-  }
-  tampilPengaturanKatalog();
+try{
+syncJatahKatalog();
+let r = await dbApp.listRows(DB_ID, colId('pengaturan'), [Query.equal('kedai', KODE), Query.limit(1)]);
+let docs = r.rows || r.documents || [];
+if(docs.length){
+let x = docs[0];
+pengaturanId = x.$id;
+pengaturan = { nama_warung: x.nama_warung || '', jam_buka: x.jam_buka || '', no_wa: x.no_wa || '', banner_promo: x.banner_promo || '', status_buka: x.status_buka || 'Buka', qr_bayar_url: x.qr_bayar_url || '', no_rekening: x.no_rekening || '', nama_bank: x.nama_bank || '', nama_pemilik: x.nama_pemilik || '', katalog_aktif: x.katalog_aktif ? true : false };
+}
+if(typeof window.bacaSettingServer === 'function'){
+let extra = await window.bacaSettingServer('katalog_extra', KODE);
+if(extra && extra.selfOrder !== undefined){
+pengaturan.selfOrder = !!extra.selfOrder;
+localStorage.setItem('km_self_order_' + KODE, extra.selfOrder ? '1' : '0');
+}
+}
+}catch(e){ console.log('pengaturan belum ada', e.message); }
+if(pengaturan.selfOrder === undefined){
+pengaturan.selfOrder = localStorage.getItem('km_self_order_' + KODE) !== '0';
+}
+tampilPengaturanKatalog();
 }
 function tampilPengaturanKatalog(){
-  let ids = { inNamaWarung:'nama_warung', inJamBuka:'jam_buka', inNoWa:'no_wa', inBanner:'banner_promo', inStatusBuka:'status_buka', inQrBayar:'qr_bayar_url', inNoRek:'no_rekening', inBank:'nama_bank', inPemilik:'nama_pemilik' };
-  Object.keys(ids).forEach(id=>{ let el = document.getElementById(id); if(el) el.value = pengaturan[ids[id]] || ''; });
-  let so = document.getElementById('inSelfOrder');
-  if(so) so.value = (pengaturan.selfOrder === false || localStorage.getItem('km_self_order_' + KODE) === '0') ? '0' : '1';
-  let info = document.getElementById('katalogInfo');
-  if(info) info.textContent = isKatalogAktif() ? TT('katalog_aktif_status','Katalog: AKTIF') : TT('katalog_belum_status','Katalog: BELUM AKTIF - Beli dulu untuk buka');
-  let btn = document.getElementById('btnBeliKatalog');
-  if(btn) btn.style.display = isKatalogAktif() ? 'none' : 'block';
-  let box = document.getElementById('boxPengaturanKatalog');
-  if(box) box.style.display = isKatalogAktif() ? 'block' : 'none';
+let ids = { inNamaWarung:'nama_warung', inJamBuka:'jam_buka', inNoWa:'no_wa', inBanner:'banner_promo', inStatusBuka:'status_buka', inQrBayar:'qr_bayar_url', inNoRek:'no_rekening', inBank:'nama_bank', inPemilik:'nama_pemilik' };
+Object.keys(ids).forEach(id=>{ let el = document.getElementById(id); if(el) el.value = pengaturan[ids[id]] || ''; });
+let so = document.getElementById('inSelfOrder');
+if(so) so.value = (pengaturan.selfOrder === false || localStorage.getItem('km_self_order_' + KODE) === '0') ? '0' : '1';
+let info = document.getElementById('katalogInfo');
+if(info) info.textContent = isKatalogAktif() ? T('katalog_aktif_status','Katalog: AKTIF') : T('katalog_belum_status','Katalog: BELUM AKTIF - Beli dulu untuk buka');
+let btn = document.getElementById('btnBeliKatalog');
+if(btn) btn.style.display = isKatalogAktif() ? 'none' : 'block';
+let box = document.getElementById('boxPengaturanKatalog');
+if(box) box.style.display = isKatalogAktif() ? 'block' : 'none';
 }
 async function simpanPengaturanKatalog(){
-  if(!isKatalogAktif()){ alert('Katalog belum aktif. Beli dulu.'); return; }
-  let soVal = (document.getElementById('inSelfOrder')||{}).value !== '0';
-  localStorage.setItem('km_self_order_' + KODE, soVal ? '1' : '0');
-  let data = { kedai: KODE, nama_warung: (document.getElementById('inNamaWarung')||{}).value || '', jam_buka: (document.getElementById('inJamBuka')||{}).value || '', no_wa: (document.getElementById('inNoWa')||{}).value || '', banner_promo: (document.getElementById('inBanner')||{}).value || '', status_buka: (document.getElementById('inStatusBuka')||{}).value || 'Buka', qr_bayar_url: (document.getElementById('inQrBayar')||{}).value || '', no_rekening: (document.getElementById('inNoRek')||{}).value || '', nama_bank: (document.getElementById('inBank')||{}).value || '', nama_pemilik: (document.getElementById('inPemilik')||{}).value || '', katalog_aktif: true };
-  try{
-    if(pengaturanId) await dbApp.updateRow(DB_ID, colId('pengaturan'), pengaturanId, data);
-    else { let r = await dbApp.createRow(DB_ID, colId('pengaturan'), ID.unique(), data); pengaturanId = r.$id; }
-    if(typeof window.simpanSettingServer === 'function'){
-      await window.simpanSettingServer('katalog_extra', { selfOrder: soVal }, KODE);
-    }
-    pengaturan = { ...pengaturan, ...data, selfOrder: soVal };
-    alert(TT('katalog_simpan_ok','Pengaturan Katalog disimpan'));
-  }catch(e){ alert(TT('gagal','Gagal') + ': ' + e.message); }
+if(!isKatalogAktif()){ alert(T('katalog_belum_status','Katalog belum aktif. Beli dulu.')); return; }
+let soVal = (document.getElementById('inSelfOrder')||{}).value !== '0';
+localStorage.setItem('km_self_order_' + KODE, soVal ? '1' : '0');
+let data = { kedai: KODE, nama_warung: (document.getElementById('inNamaWarung')||{}).value || '', jam_buka: (document.getElementById('inJamBuka')||{}).value || '', no_wa: (document.getElementById('inNoWa')||{}).value || '', banner_promo: (document.getElementById('inBanner')||{}).value || '', status_buka: (document.getElementById('inStatusBuka')||{}).value || 'Buka', qr_bayar_url: (document.getElementById('inQrBayar')||{}).value || '', no_rekening: (document.getElementById('inNoRek')||{}).value || '', nama_bank: (document.getElementById('inBank')||{}).value || '', nama_pemilik: (document.getElementById('inPemilik')||{}).value || '', katalog_aktif: true };
+try{
+if(pengaturanId) await dbApp.updateRow(DB_ID, colId('pengaturan'), pengaturanId, data);
+else { let r = await dbApp.createRow(DB_ID, colId('pengaturan'), ID.unique(), data); pengaturanId = r.$id; }
+if(typeof window.simpanSettingServer === 'function'){
+await window.simpanSettingServer('katalog_extra', { selfOrder: soVal }, KODE);
+}
+pengaturan = { ...pengaturan, ...data, selfOrder: soVal };
+alert(T('katalog_simpan_ok','Pengaturan Katalog disimpan'));
+}catch(e){ alert(T('gagal','Gagal') + ': ' + e.message); }
 }
 async function uploadQrBayar(input){
-  let f = input.files && input.files[0]; if(!f) return;
-  let dataUrl = await kompresFoto(f);
-  let el = document.getElementById('inQrBayar'); if(el) el.value = dataUrl;
-  alert(TT('katalog_qr_dimuat','QR Bayar dimuat, klik Simpan Pengaturan Katalog'));
+let f = input.files && input.files[0]; if(!f) return;
+let dataUrl = await kompresFoto(f);
+let el = document.getElementById('inQrBayar'); if(el) el.value = dataUrl;
+alert(T('katalog_qr_dimuat','QR Bayar dimuat, klik Simpan Pengaturan Katalog'));
 }
 (function(){
-  let origAjukan = ajukanAddon;
-  ajukanAddon = async function(jenis, jumlahLama, jumlahBaru){
-    if(jenis === 'katalog'){
-      let email = localStorage.getItem('km_email') || '';
-      try{ await dbApp.createRow(DB_ID, colId('addon_requests'), ID.unique(), { kode_warung: KODE, email_pembeli: email, jenis_addon: 'katalog', paket: 'Aktifkan Katalog', jumlah_lama: 0, jumlah_baru: 1, status: 'menunggu', tanggal_bayar: new Date().toISOString() }); }catch(e){ console.log('Gagal simpan addon', e.message); }
-      window.open('https://wa.me/6287749140953?text=' + encodeURIComponent('Halo, mau tambah Katalog\nKode: ' + KODE + '\nPaket: Aktifkan Katalog\nSudah transfer ya'), '_blank');
-      alert('Pengajuan dikirim, tunggu approve, lalu refresh.');
-      return;
-    }
-    return origAjukan(jenis, jumlahLama, jumlahBaru);
-  };
-  let origBeli = beliTambah;
-  beliTambah = function(jenis){
-    if(jenis === 'katalog') return ajukanAddon('katalog', 0, 1);
-    return origBeli(jenis);
-  };
+let origAjukan = ajukanAddon;
+ajukanAddon = async function(jenis, jumlahLama, jumlahBaru){
+if(jenis === 'katalog'){
+let email = localStorage.getItem('km_email') || '';
+try{ await dbApp.createRow(DB_ID, colId('addon_requests'), ID.unique(), { kode_warung: KODE, email_pembeli: email, jenis_addon: 'katalog', paket: 'Aktifkan Katalog', jumlah_lama: 0, jumlah_baru: 1, status: 'menunggu', tanggal_bayar: new Date().toISOString() }); }catch(e){ console.log('Gagal simpan addon', e.message); }
+window.open('https://wa.me/6287749140953?text=' + encodeURIComponent('Halo, mau tambah Katalog\nKode: ' + KODE + '\nPaket: Aktifkan Katalog\nSudah transfer ya'), '_blank');
+alert(T('berhasil','Pengajuan dikirim, tunggu approve, lalu refresh.'));
+return;
+}
+return origAjukan(jenis, jumlahLama, jumlahBaru);
+};
+let origBeli = beliTambah;
+beliTambah = function(jenis){ 
+if(jenis === 'katalog') return ajukanAddon('katalog', 0, 1);
+return origBeli(jenis);
+};
 })();
 (function(){
-  let origTambah = tambah;
-  tambah = async function(k){
-    if(k === 'menus'){
-      let fileInput = document.getElementById('inMenuFoto');
-      if(fileInput && fileInput.files && fileInput.files[0]){
-        try{
-          let dataUrl = await kompresFoto(fileInput.files[0]);
-          let imgEl = document.getElementById('inMenuGambar');
-          if(imgEl) imgEl.value = dataUrl;
-        }catch(e){ alert(e.message); return; }
-      }
-    }
-    await origTambah(k);
-    if(k === 'menus'){
-      let f = document.getElementById('inMenuFoto');
-      if(f) f.value = '';
-    }
-  };
+let origTambah = tambah;
+tambah = async function(k){
+if(k === 'menus'){
+let fileInput = document.getElementById('inMenuFoto');
+if(fileInput && fileInput.files && fileInput.files[0]){
+try{
+let dataUrl = await kompresFoto(fileInput.files[0]);
+let imgEl = document.getElementById('inMenuGambar');
+if(imgEl) imgEl.value = dataUrl;
+}catch(e){ alert(e.message); return; }
+}
+}
+await origTambah(k);
+if(k === 'menus'){
+let f = document.getElementById('inMenuFoto');
+if(f) f.value = '';
+}
+};
 })();
 (function(){
-  let origQr = qrItems;
-  qrItems = function(){
-    let items = origQr();
-    try{
-      let base = baseUrl();
-      db.mejas.forEach(mj=>{
-        items.push({ judul: 'KATALOG - ' + mj.nama, sub: 'KATALOG • ' + mj.nama, url: base + 'menu.html?kode=' + encodeURIComponent(KODE) + '&meja=' + encodeURIComponent(mj.nama) + '&lock=1' });
-      });
-    }catch(e){}
-    return items;
-  };
+let origQr = qrItems;
+qrItems = function(){
+let items = origQr();
+try{
+let base = baseUrl();
+db.mejas.forEach(mj=>{
+items.push({ judul: 'KATALOG - ' + mj.nama, sub: 'KATALOG • ' + mj.nama, url: base + 'menu.html?kode=' + encodeURIComponent(KODE) + '&meja=' + encodeURIComponent(mj.nama) + '&lock=1' });
+});
+}catch(e){}
+return items;
+};
 })();
 document.addEventListener('DOMContentLoaded', ()=>{ setTimeout(()=>{ syncJatahKatalog(); loadPengaturan(); }, 800); });
 setTimeout(()=>{ syncJatahKatalog(); loadPengaturan(); }, 2000);
