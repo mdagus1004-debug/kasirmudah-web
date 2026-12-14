@@ -10,6 +10,7 @@ function FM(n){
   try{ return new Intl.NumberFormat('en-US', { style:'currency', currency:'MYR', minimumFractionDigits:2, maximumFractionDigits:2 }).format(Number(n)||0); }catch(e){ return 'RM ' + (Number(n)||0).toLocaleString('en-US', { minimumFractionDigits:2 }); }
 }
 function TT(k, fallback){ try{ if(typeof T === 'function'){ var v = T(k); if(v !== k) return v; } }catch(e){} return fallback || k; }
+function tzWarung(){ return typeof window.getTimezoneWarung === 'function' ? window.getTimezoneWarung(KODE) : 'Asia/Jakarta'; }
 let KODE = window.getKodeWarung ? window.getKodeWarung() : '';
 const _p = new URLSearchParams(location.search);
 const QR_LOCK = _p.get('lock') === '1';
@@ -228,11 +229,37 @@ async function getAll(c){
   }
   return s;
 }
-async function addDoc(c, d){ return await dbApp.createRow(DB_ID, colId(c), ID.unique(), { ...d, kedai: KODE }); }
+function makeRowId(){
+  return typeof window.buatOrderRowId === 'function'
+    ? window.buatOrderRowId()
+    : ('km' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10)).replace(/[^a-zA-Z0-9]/g, '').slice(0, 32);
+}
+function isSudahAdaErr(err){
+  if(typeof window.isAppwriteSudahAdaError === 'function') return window.isAppwriteSudahAdaError(err);
+  if(!err) return false;
+  return err.code === 409 || err.status === 409 || /already exists|duplicate|requested id/i.test(String(err.message || err || ''));
+}
+async function addDoc(c, d, rowIdOverride){
+  let clean = { ...d };
+  let rid = rowIdOverride || clean._rowId || makeRowId();
+  delete clean._rowId;
+  try{
+    return await dbApp.createRow(DB_ID, colId(c), rid, { ...clean, kedai: KODE });
+  }catch(e){
+    if(isSudahAdaErr(e)) return { $id: rid, duplicateIgnored: true };
+    throw e;
+  }
+}
 async function addDocAman(c, d){
-  if(!navigator.onLine){ window.simpanOrderOffline({ ...d, _type: 'create', _col: c }); return { _offline: true }; }
-  try{ return await addDoc(c, d); }
-  catch(e){ if(!navigator.onLine){ window.simpanOrderOffline({ ...d, _type: 'create', _col: c }); return { _offline: true }; } throw e; }
+  let rid = (d && d._rowId) || makeRowId();
+  let withId = { ...d, _rowId: rid };
+  if(!navigator.onLine){ window.simpanOrderOffline({ ...withId, _type: 'create', _col: c }); return { $id: rid, _offline: true }; }
+  try{ return await addDoc(c, withId, rid); }
+  catch(e){
+    if(isSudahAdaErr(e)) return { $id: rid, duplicateIgnored: true };
+    if(!navigator.onLine){ window.simpanOrderOffline({ ...withId, _type: 'create', _col: c }); return { $id: rid, _offline: true }; }
+    throw e;
+  }
 }
 async function updDocAman(c, id, d){
   if(!navigator.onLine){ window.simpanOrderOffline({ _type: 'upd', _col: c, id: id, data: d }); return { _offline: true }; }
@@ -246,8 +273,14 @@ async function syncOfflinePelayan(){
     var targetCol = item && (item._col || item.col);
     if(item && item._type === 'upd'){ await dbApp.updateRow(DB_ID, colId(targetCol), item.id, item.data); return true; }
     else if(item && item._type === 'del'){ await dbApp.deleteRow(DB_ID, colId(targetCol), item.id); return true; }
-    else if(item && item._type === 'create'){ let copy = { ...item }; delete copy._type; delete copy._col; delete copy._kedai; delete copy.kedai; await dbApp.createRow(DB_ID, colId(targetCol || 'orders'), ID.unique(), { ...copy, kedai: KODE }); return true; }
-    else if(item && item.meja && !item._type){ let copy = { ...item }; delete copy._type; delete copy._col; delete copy._kedai; delete copy.kedai; await dbApp.createRow(DB_ID, colId('orders'), ID.unique(), { ...copy, kedai: KODE }); return true; }
+    else if(item && (item._type === 'create' || (item.meja && !item._type))){
+      let copy = { ...item };
+      let rid = copy._rowId || makeRowId();
+      delete copy._type; delete copy._col; delete copy._kedai; delete copy.kedai; delete copy._rowId;
+      try{ await dbApp.createRow(DB_ID, colId(targetCol || 'orders'), rid, { ...copy, kedai: KODE }); }
+      catch(e){ if(!isSudahAdaErr(e)) throw e; }
+      return true;
+    }
     return false;
   });
   if(n > 0){ setMsgPelayan(n + ' order offline terkirim.', false); await loadAll(renderPelayan); }
@@ -314,7 +347,7 @@ async function loadAll(cb, scope){
     if(stafPelayanDipilih && !pelayanAktif.some(st => st.n === stafPelayanDipilih)){ stafPelayanDipilih = ''; localStorage.removeItem('staf_pelayan_' + KODE); }
     if(mejaPilih && mejaPilih !== 'Takeaway' && !db.mejas.some(mjItem => mjItem.nama === mejaPilih)){ mejaPilih = ''; simpanCartLokal(); }
     document.getElementById('statusKonek').innerHTML = 'Status: <span class="dot on"></span> ' + TT('tersambung','Tersambung') + ' • ' + esc(KODE) + (navigator.onLine ? '' : ' • ' + TT('offline','OFFLINE'));
-    document.getElementById('lastUpdate').innerText = 'Update: ' + new Date().toLocaleTimeString('id-ID', { timeZone: 'Asia/Jakarta' });
+    document.getElementById('lastUpdate').innerText = 'Update: ' + new Date().toLocaleTimeString('id-ID', { timeZone: tzWarung() });
     if(window.simpanCacheMenu) window.simpanCacheMenu(db.menus, db.mejas);
     try{ localStorage.setItem('km_cache_pelayan_' + KODE, JSON.stringify(db)); }catch(e){}
     if(cb) cb();
@@ -590,10 +623,12 @@ async function kirimOrder(){
     let isOffline = !navigator.onLine;
     for(let i = 0; i < snapshot.length; i++){
       let item = snapshot[i];
+      if(!item._rowId) item._rowId = makeRowId();
       try{
         let totalItem = Math.round(item.harga * item.qty * 100) / 100;
         let metaStr = typeof window.buildOrderMeta === 'function' ? window.buildOrderMeta({ c: item.catatan || '', v: item.varian || '', tip: tipeOrderPelayan, src: 'pos' }) : '';
         let payload = {
+          _rowId: item._rowId,
           meja: mejaPilih,
           menu: item.nama,
           qty: item.qty,
@@ -646,6 +681,9 @@ else {
     if(typeof window.syncMataUangDariServer === 'function'){
       await window.syncMataUangDariServer();
       if(typeof window.tampilPelayan === 'function') window.tampilPelayan();
+    }
+    if(typeof window.syncTimezoneDariServer === 'function'){
+      await window.syncTimezoneDariServer(KODE);
     }
     if(typeof window.syncPajakDariServer === 'function'){
       await window.syncPajakDariServer(KODE);

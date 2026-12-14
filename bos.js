@@ -114,9 +114,17 @@ let n = parseFloat(s);
 return isNaN(n) ? 0 : n;
 }
 function parseStok(v){ if(v === null || v === undefined || v === '') return 999; return Math.max(0, Math.floor(toAngka(v))); }
-function tanggalJakarta(d){ try{ return new Date(d).toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' }); }catch(e){ return new Date(d).toISOString().slice(0, 10); } }
-function tanggalJakartaHariIni(o){ let d = new Date(); d.setDate(d.getDate() + (o || 0)); return tanggalJakarta(d); }
-function tambahHariJakarta(ymd, delta){ let d = new Date(ymd + 'T12:00:00+07:00'); d.setDate(d.getDate() + delta); return tanggalJakarta(d); }
+function tzWarung(){ return typeof window.getTimezoneWarung === 'function' ? window.getTimezoneWarung(KODE) : 'Asia/Jakarta'; }
+function tzLabelShort(tz){
+  if(tz === 'Asia/Kuala_Lumpur') return 'MYT';
+  if(tz === 'Asia/Singapore' || tz === 'Asia/Singapura') return 'SGT';
+  if(tz === 'Asia/Brunei') return 'BNT';
+  if(tz === 'Asia/Jakarta') return 'WIB';
+  return tz || 'WIB';
+}
+function tanggalJakarta(d){ try{ return new Date(d).toLocaleDateString('en-CA', { timeZone: tzWarung() }); }catch(e){ return new Date(d).toISOString().slice(0, 10); } }
+function tambahHariJakarta(ymd, delta){ let d = new Date(ymd + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + (delta || 0)); return d.toISOString().slice(0, 10); }
+function tanggalJakartaHariIni(o){ let todayYmd = tanggalJakarta(new Date()); return o ? tambahHariJakarta(todayYmd, o) : todayYmd; }
 async function getAll(c){
 let s = [], o = 0;
 while(true){
@@ -130,10 +138,27 @@ break;
 }
 return s;
 }
+function makeRowId(){
+return typeof window.buatOrderRowId === 'function'
+  ? window.buatOrderRowId()
+  : ('km' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10)).replace(/[^a-zA-Z0-9]/g, '').slice(0, 32);
+}
+function isSudahAdaErr(err){
+if(typeof window.isAppwriteSudahAdaError === 'function') return window.isAppwriteSudahAdaError(err);
+if(!err) return false;
+return err.code === 409 || err.status === 409 || /already exists|duplicate|requested id/i.test(String(err.message || err || ''));
+}
 async function addDoc(c, d){
-if(!navigator.onLine){ if(window.simpanOrderOffline) window.simpanOrderOffline({ _type: 'create', _col: c, ...d }); return { $id: 'offline-' + Date.now(), offline: true }; }
-try{ return await dbApp.createRow(DB_ID, colId(c), ID.unique(), { ...d, kedai: KODE }); }
-catch(e){ if(!navigator.onLine && window.simpanOrderOffline){ window.simpanOrderOffline({ _type: 'create', _col: c, ...d }); return { $id: 'offline-' + Date.now(), offline: true }; } throw e; }
+let clean = { ...d };
+let rid = clean._rowId || makeRowId();
+delete clean._rowId;
+if(!navigator.onLine){ if(window.simpanOrderOffline) window.simpanOrderOffline({ _type: 'create', _col: c, _rowId: rid, ...clean }); return { $id: rid, offline: true }; }
+try{ return await dbApp.createRow(DB_ID, colId(c), rid, { ...clean, kedai: KODE }); }
+catch(e){
+  if(isSudahAdaErr(e)) return { $id: rid, duplicateIgnored: true };
+  if(!navigator.onLine && window.simpanOrderOffline){ window.simpanOrderOffline({ _type: 'create', _col: c, _rowId: rid, ...clean }); return { $id: rid, offline: true }; }
+  throw e;
+}
 }
 async function delDoc(c, id){
 if(!navigator.onLine){ if(window.simpanOrderOffline) window.simpanOrderOffline({ _type: 'del', _col: c, id: id }); return { offline: true }; }
@@ -151,8 +176,14 @@ var n = await window.syncOffline(async function(item){
 var targetCol = item && (item._col || item.col);
 if(item && item._type === 'upd'){ await dbApp.updateRow(DB_ID, colId(targetCol), item.id, item.data); return true; }
 else if(item && item._type === 'del'){ await dbApp.deleteRow(DB_ID, colId(targetCol), item.id); return true; }
-else if(item && item._type === 'create'){ let copy = { ...item }; delete copy._type; delete copy._col; delete copy._kedai; delete copy.kedai; await dbApp.createRow(DB_ID, colId(targetCol || 'orders'), ID.unique(), { ...copy, kedai: KODE }); return true; }
-else if(item && item.meja && !item._type){ let copy = { ...item }; delete copy._type; delete copy._col; delete copy._kedai; delete copy.kedai; await dbApp.createRow(DB_ID, colId('orders'), ID.unique(), { ...copy, kedai: KODE }); return true; }
+else if(item && (item._type === 'create' || (item.meja && !item._type))){
+  let copy = { ...item };
+  let rid = copy._rowId || makeRowId();
+  delete copy._type; delete copy._col; delete copy._kedai; delete copy.kedai; delete copy._rowId;
+  try{ await dbApp.createRow(DB_ID, colId(targetCol || 'orders'), rid, { ...copy, kedai: KODE }); }
+  catch(e){ if(!isSudahAdaErr(e)) throw e; }
+  return true;
+}
 return false;
 });
 if(n > 0){ alert(n + ' data offline terkirim.'); await loadAll(() => { renderRakit(); hitungOmset(); }); }
@@ -166,7 +197,7 @@ let el = document.getElementById('listLog'); if(!el) return; el.innerHTML = TT('
 try{
 let r = await dbApp.listRows(DB_ID, colId('logs'), [ Query.equal('kedai', KODE), Query.limit(100), Query.orderDesc('$createdAt') ]);
 let d = r.rows || r.documents || []; if(!d.length){ el.innerHTML = '<p class="muted">'+TT('belum_ada','Belum ada')+' log.</p>'; return; }
-el.innerHTML = d.map(x => `<div class="item"><div><b>${esc(x.aksi)}</b><br><small>${esc(x.detail)}</small><br><small>${new Date(x.$createdAt).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' })} • ${esc(x.oleh)}</small></div></div>`).join('');
+el.innerHTML = d.map(x => `<div class="item"><div><b>${esc(x.aksi)}</b><br><small>${esc(x.detail)}</small><br><small>${new Date(x.$createdAt).toLocaleString('id-ID', { timeZone: tzWarung() })} • ${esc(x.oleh)}</small></div></div>`).join('');
 }catch(e){ el.innerHTML = 'Gagal load log: ' + esc(e.message); }
 }
 function toggleDapurStaf(){
@@ -206,7 +237,7 @@ return { id: x.$id, meja: x.meja, menu: x.menu, qty: Math.max(1, toAngka(x.qty) 
 }
 loadedOnceBos = true;
 document.getElementById('statusKonek').innerHTML = 'Status: <span class="dot on"></span> ' + TT('tersambung','Tersambung') + ' • ' + esc(KODE) + ' • Order: ' + db.orders.length + (navigator.onLine ? '' : ' • ' + TT('offline','OFFLINE'));
-document.getElementById('lastUpdate').innerText = 'Update: ' + new Date().toLocaleTimeString('id-ID', { timeZone: 'Asia/Jakarta' });
+document.getElementById('lastUpdate').innerText = 'Update: ' + new Date().toLocaleTimeString('id-ID', { timeZone: tzWarung() });
 if(window.simpanCacheMenu) window.simpanCacheMenu(db.menus, db.mejas);
 try{ localStorage.setItem('km_cache_bos_' + KODE, JSON.stringify(db)); }catch(e){}
 updateCekOtomatis();
@@ -321,7 +352,7 @@ let b = document.getElementById('pinBaru').value.trim();
 if(!/^\d{4}$/.test(b)) return alert('PIN 4 angka!');
 if(!confirm('Tukar PIN BOS jadi "'+b+' "? Semua HP ikut PIN baru ini.')) return;
 try{
-await window.updatePinBos(KODE, b);
+await window.updatePinBos(KODE, b, { currentPin: ambilPin() });
 LISENSI.pin_bos = b;
 localStorage.removeItem('pin_bos_' + KODE);
 localStorage.removeItem(gagalPinKey());
@@ -360,9 +391,19 @@ headers: { 'Content-Type': 'application/json', 'X-Appwrite-Project': window.WARU
 body: JSON.stringify({ userId: userId, secret: otp })
 });
 if(!res.ok) throw new Error('OTP salah / kedaluarsa');
+let sessionData = await res.json().catch(() => ({}));
+let fallbackCookies = res.headers ? (res.headers.get('x-fallback-cookies') || '') : '';
 let lis = await window.cekLisensiByEmail(email);
 if(!lis || lis.kode_warung !== KODE) throw new Error('Email bukan pemilik warung ini.');
-await window.updatePinBos(KODE, pinBaru);
+await window.updatePinBos(KODE, pinBaru, {
+  otpSession: {
+    userId: sessionData.userId || userId || '',
+    sessionId: sessionData.$id || sessionData.id || '',
+    secret: sessionData.secret || '',
+    fallbackCookies: fallbackCookies,
+    email: email
+  }
+});
 LISENSI.pin_bos = pinBaru;
 localStorage.removeItem(gagalPinKey());
 localStorage.removeItem(kunciPinKey());
@@ -500,6 +541,27 @@ await window.simpanHematWritesKeServer(aktif, KODE);
 tampilHematBos();
 await tulisLog('SET_HEMAT_WRITES', aktif ? 'AKTIF' : 'PENUH', '', '');
 alert(TT('hemat_simpan_ok','Pengaturan Mode Hemat disimpan & disinkronkan.'));
+}
+function tampilTimezoneBos(){
+let tz = tzWarung();
+let sel = document.getElementById('tzWarungSelect');
+if(sel) sel.value = tz;
+let info = document.getElementById('tzWarungInfo');
+if(info) info.textContent = 'Aktif: ' + tz + ' (' + tzLabelShort(tz) + ') • Hari ini: ' + tanggalJakartaHariIni(0);
+}
+async function simpanTimezoneBos(){
+let sel = document.getElementById('tzWarungSelect');
+let tz = sel ? sel.value : 'Asia/Jakarta';
+if(typeof window.simpanTimezoneKeServer === 'function'){
+await window.simpanTimezoneKeServer(tz, KODE);
+}else if(typeof window.setTimezoneWarung === 'function'){
+window.setTimezoneWarung(tz, KODE);
+}
+tampilTimezoneBos();
+await syncKeuanganHariIni(tanggalJakartaHariIni(0));
+await tulisLog('SET_TIMEZONE', tz, '', '');
+if(!document.getElementById('bosContent').classList.contains('hidden')) hitungOmset();
+alert('Zona waktu warung disimpan: ' + tz);
 }
 function cariOrder(){ kataCari = document.getElementById('inputCari').value.trim().toLowerCase(); hitungOmset(); }
 function resetCari(){ kataCari = ''; document.getElementById('inputCari').value = ''; hitungOmset(); }
@@ -934,7 +996,7 @@ omsetHari += total; orderHari++; modalHari += mdl; totalPorsi += (o.qty || 1); h
 hitungMenu[o.menu] = (hitungMenu[o.menu] || 0) + (o.qty || 1); hitungMeja[o.meja] = (hitungMeja[o.meja] || 0) + 1;
 let ns = o.pelayan || 'Tidak pilih'; hitungStaf[ns] = (hitungStaf[ns] || 0) + 1; if(o.kasir && o.kasir !== o.pelayan) hitungStaf['Kasir: ' + o.kasir] = (hitungStaf['Kasir: ' + o.kasir] || 0) + 1;
 let b = o.bayar || 'Tunai'; hitungBayar[b] = (hitungBayar[b] || 0) + total;
-let jam = ''; try{ jam = new Date(o.created).toLocaleTimeString('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', hour12: false }) + ':00'; }catch(e){ jam = '-'; } hitungJam[jam] = (hitungJam[jam] || 0) + 1;
+let jam = ''; try{ let jStr = new Date(o.created).toLocaleTimeString('id-ID', { timeZone: tzWarung(), hour: '2-digit', hour12: false }); if(jStr === '24') jStr = '00'; jam = jStr + ':00'; }catch(e){ jam = '-'; } hitungJam[jam] = (hitungJam[jam] || 0) + 1;
 let hrg = harga[o.menu] || (o.qty ? Math.round(total / o.qty) : total), mdlS = modal[o.menu] || 0;
 if(!untungPerMenu[o.menu]) untungPerMenu[o.menu] = { qty: 0, omset: 0, modal: 0, untung: 0, harga: hrg, modalSatuan: mdlS };
 untungPerMenu[o.menu].qty += (o.qty || 1); untungPerMenu[o.menu].omset += total; untungPerMenu[o.menu].modal += mdl; untungPerMenu[o.menu].untung += (total - mdl);
@@ -1005,8 +1067,8 @@ let bayarEntries = Object.entries(hitungBayar).sort((a, b) => b[1] - a[1]); let 
 document.getElementById('bayarList').innerHTML = bayarEntries.length ? bayarEntries.map(([n, v]) => { let p = Math.max(0, Math.min(100, Math.round((v / maxBayar) * 100))); return `<div class="bar-row"><span>${esc(n)}</span><div class="bar-bg"><div class="bar-fill" style="width:${p}%"></div></div><b>${FM(v)}</b></div>`; }).join('') : '<p class="muted">' + TT('belum_ada','Belum ada.') + '</p>';
 let max7 = Math.max(...Object.values(omset7), 1);
 document.getElementById('grafik7Hari').innerHTML = Object.entries(omset7).map(([tgl, v]) => { let p = Math.max(0, Math.min(100, Math.round((v / max7) * 100))); return `<div class="bar-row"><span>${tgl}</span><div class="bar-bg"><div class="bar-fill" style="width:${p}%"></div></div><b>${FM(v)}</b></div>`; }).join('');
-let jamEntries = Object.entries(hitungJam).sort((a, b) => b[1] - a[1]).slice(0, 5); let maxJam = jamEntries.length ? Math.max(jamEntries[0][1], 1) : 1;
-document.getElementById('jamRamaiList').innerHTML = jamEntries.length ? jamEntries.map(([j, q]) => { let p = Math.max(0, Math.min(100, Math.round((q / maxJam) * 100))); return `<div class="bar-row"><span>${esc(j)} WIB</span><div class="bar-bg"><div class="bar-fill" style="width:${p}%"></div></div><b>${q} order</b></div>`; }).join('') : '<p class="muted">' + TT('belum_ada','Belum ada.') + '</p>';
+let jamEntries = Object.entries(hitungJam).sort((a, b) => b[1] - a[1]).slice(0, 5); let maxJam = jamEntries.length ? Math.max(jamEntries[0][1], 1) : 1; let jamZona = esc(tzLabelShort(tzWarung()));
+document.getElementById('jamRamaiList').innerHTML = jamEntries.length ? jamEntries.map(([j, q]) => { let p = Math.max(0, Math.min(100, Math.round((q / maxJam) * 100))); return `<div class="bar-row"><span>${esc(j)} ${jamZona}</span><div class="bar-bg"><div class="bar-fill" style="width:${p}%"></div></div><b>${q} order</b></div>`; }).join('') : '<p class="muted">' + TT('belum_ada','Belum ada.') + '</p>';
 let top = Object.entries(hitungMenu).sort((a, b) => b[1] - a[1]).slice(0, 5); let max = top.length ? Math.max(top[0][1], 1) : 1;
 document.getElementById('topMenuList').innerHTML = top.length ? top.map(([n, q]) => { let p = Math.max(0, Math.min(100, Math.round((q / max) * 100))); return `<div class="bar-row"><span>${esc(n)}</span><div class="bar-bg"><div class="bar-fill" style="width:${p}%"></div></div><b>${q}x</b></div>`; }).join('') : '<p class="muted">' + TT('belum_ada','Belum ada.') + '</p>';
 let untungArr = Object.entries(untungPerMenu).sort((a, b) => b[1].untung - a[1].untung); let maxU = untungArr.length ? Math.max(...untungArr.map(x => x[1].untung), 1) : 1;
@@ -1054,6 +1116,10 @@ if(typeof window.syncMataUangDariServer === 'function'){
 await window.syncMataUangDariServer();
 if(typeof window.tampilMataUangBos === 'function') window.tampilMataUangBos();
 }
+if(typeof window.syncTimezoneDariServer === 'function'){
+await window.syncTimezoneDariServer(KODE);
+}
+tampilTimezoneBos();
 if(typeof window.syncPajakDariServer === 'function'){
 await window.syncPajakDariServer(KODE);
 }

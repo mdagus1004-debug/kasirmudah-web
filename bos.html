@@ -304,6 +304,17 @@
             </div>
             <button class="btn-primary" onclick="simpanMataUangSendiri()" style="width:100%;margin-top:8px" data-i18n="simpan_mata_uang">Simpan Mata Wang</button>
             <p class="muted" id="mataUangInfo" style="margin:6px 0 0">-</p>
+            <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line-soft)">
+              <label>Zona Waktu Warung</label>
+              <select id="tzWarungSelect" style="width:100%;margin-top:4px">
+                <option value="Asia/Jakarta">WIB — Asia/Jakarta (+07:00)</option>
+                <option value="Asia/Kuala_Lumpur">MYT — Asia/Kuala_Lumpur (+08:00)</option>
+                <option value="Asia/Singapore">SGT — Asia/Singapura (+08:00)</option>
+                <option value="Asia/Brunei">BNT — Asia/Brunei (+08:00)</option>
+              </select>
+              <button class="btn-primary" onclick="simpanTimezoneBos()" style="width:100%;margin-top:8px">Simpan Zona Waktu</button>
+              <p class="muted" id="tzWarungInfo" style="margin:6px 0 0">-</p>
+            </div>
           </div>
 
           <div class="card" style="margin-bottom:0">

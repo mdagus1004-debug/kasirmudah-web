@@ -10,6 +10,7 @@ function FM(n){
   try{ return new Intl.NumberFormat('en-US', { style:'currency', currency:'MYR', minimumFractionDigits:2, maximumFractionDigits:2 }).format(Number(n)||0); }catch(e){ return 'RM ' + (Number(n)||0).toLocaleString('en-US', { minimumFractionDigits:2 }); }
 }
 function TT(k, fallback){ try{ if(typeof T === 'function'){ var v = T(k); if(v !== k) return v; } }catch(e){} return fallback || k; }
+function tzWarung(){ return typeof window.getTimezoneWarung === 'function' ? window.getTimezoneWarung(KODE) : 'Asia/Jakarta'; }
 let KODE = window.getKodeWarung ? window.getKodeWarung() : '';
 const _p = new URLSearchParams(location.search);
 const QR_LOCK = _p.get('lock') === '1';
@@ -191,14 +192,30 @@ async function updDocAman(c, id, d){
   try{ return await updDoc(c, id, d); }
   catch(e){ if(!navigator.onLine){ window.simpanOrderOffline({ _type: 'upd', _col: c, id: id, data: d }); return { _offline: true }; } throw e; }
 }
+function makeRowId(){
+  return typeof window.buatOrderRowId === 'function'
+    ? window.buatOrderRowId()
+    : ('km' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10)).replace(/[^a-zA-Z0-9]/g, '').slice(0, 32);
+}
+function isSudahAdaErr(err){
+  if(typeof window.isAppwriteSudahAdaError === 'function') return window.isAppwriteSudahAdaError(err);
+  if(!err) return false;
+  return err.code === 409 || err.status === 409 || /already exists|duplicate|requested id/i.test(String(err.message || err || ''));
+}
 async function syncOfflineKasir(){
   if(!window.syncOffline) return;
   var n = await window.syncOffline(async function(item){
     var targetCol = item && (item._col || item.col);
     if(item && item._type === 'upd'){ await updDoc(targetCol, item.id, item.data); return true; }
     else if(item && item._type === 'del'){ await dbApp.deleteRow(DB_ID, colId(targetCol), item.id); return true; }
-    else if(item && item._type === 'create'){ let copy = { ...item }; delete copy._type; delete copy._col; delete copy._kedai; delete copy.kedai; await dbApp.createRow(DB_ID, colId(targetCol || 'orders'), ID.unique(), { ...copy, kedai: KODE }); return true; }
-    else if(item && item.meja && !item._type){ let copy = { ...item }; delete copy._type; delete copy._col; delete copy._kedai; delete copy.kedai; await dbApp.createRow(DB_ID, colId('orders'), ID.unique(), { ...copy, kedai: KODE }); return true; }
+    else if(item && (item._type === 'create' || (item.meja && !item._type))){
+      let copy = { ...item };
+      let rid = copy._rowId || makeRowId();
+      delete copy._type; delete copy._col; delete copy._kedai; delete copy.kedai; delete copy._rowId;
+      try{ await dbApp.createRow(DB_ID, colId(targetCol || 'orders'), rid, { ...copy, kedai: KODE }); }
+      catch(e){ if(!isSudahAdaErr(e)) throw e; }
+      return true;
+    }
     return false;
   });
   if(n > 0){ setMsgKasir(n + ' order offline terkirim.', false); await loadAll(renderKasir); }
@@ -252,7 +269,7 @@ async function loadAll(cb, scope){
     if(stafKasirDipilih && !stafAktif.some(st => st.n === stafKasirDipilih)){ stafKasirDipilih = ''; localStorage.removeItem('staf_kasir_' + KODE); }
     if(!stafKasirDipilih && stafAktif.length === 1){ stafKasirDipilih = stafAktif[0].n; localStorage.setItem('staf_kasir_' + KODE, stafKasirDipilih); }
     document.getElementById('statusKonek').innerHTML = 'Status: <span class="dot on"></span> ' + TT('tersambung','Tersambung') + ' • ' + esc(KODE) + (navigator.onLine ? '' : ' • ' + TT('offline','OFFLINE'));
-    document.getElementById('lastUpdate').innerText = 'Update: ' + new Date().toLocaleTimeString('id-ID', { timeZone: 'Asia/Jakarta' });
+    document.getElementById('lastUpdate').innerText = 'Update: ' + new Date().toLocaleTimeString('id-ID', { timeZone: tzWarung() });
     if(window.simpanCacheMenu) window.simpanCacheMenu(db.menus, db.mejas);
     try{ localStorage.setItem('km_cache_kasir_' + KODE, JSON.stringify(db)); }catch(e){}
     if(cb) cb();
@@ -321,7 +338,7 @@ function setBayarCepat(m, v, idx){ let val = Math.max(0, toAngka(v)); getKasirMe
 function setBayarPas(m, idx){ let list = orderAktifMeja(m); let s = getKasirMeja(m); let h = hitungMeja(list, s.diskon); setBayarCepat(m, h.totalAkhir, idx); }
 
 function buatStruk(meja, list, h, bayar, kem, labelExtra){
-  let now = new Date().toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' });
+  let now = new Date().toLocaleString('id-ID', { timeZone: tzWarung() });
   let tipeLbl = h.tipeOrder === 'takeaway' ? TT('takeaway','Takeaway') : TT('dine_in','Dine-In');
   let t = '        WARUNGKU\n'; t += '      ' + KODE + (labelExtra ? ' (' + labelExtra + ')' : '') + '\n'; t += '============================\n';
   t += TT('meja','Meja') + '  : ' + meja + ' (' + tipeLbl + ')\n' + TT('kasir','Kasir') + ' : ' + (stafKasirDipilih || '-') + '\n' + TT('bayar','Bayar') + ' : ' + bayarDipilih + '\n' + TT('tanggal','Tgl') + '   : ' + now + '\n'; t += '----------------------------\n';
@@ -576,13 +593,17 @@ async function prosesSplitBill(){
         await updDocAman('orders', o.id, { qty: sisaQty, total: String(sisaTotal) });
         o.qty = sisaQty;
         o.total = sisaTotal;
+        let splitRid = makeRowId();
         let createData = { meja: o.meja, menu: o.menu, qty: c.qtyBayar, status: 'selesai', harga: String(hd.hAkhir), total: String(paidTotal), harga_asli: Math.round(hd.hAsli), diskon: hd.disc, pelayan: o.pelayan || '', kasir: stafKasirDipilih, bayar: bayarDipilih };
         if(o.rawItems) createData.items = o.rawItems;
         if(!navigator.onLine){
-          window.simpanOrderOffline({ _type: 'create', _col: 'orders', ...createData });
-          db.orders.push({ id: 'offline-split-' + Date.now() + '-' + i, meja: o.meja, menu: o.menu, qty: c.qtyBayar, status: 'selesai', created: new Date().toISOString(), harga: hd.hAkhir, harga_asli: Math.round(hd.hAsli), total: paidTotal, pelayan: o.pelayan || '', kasir: stafKasirDipilih, bayar: bayarDipilih, diskon: hd.disc, catatan: o.catatan || '', varian: o.varian || '', tipe: o.tipe || 'dine', rawItems: o.rawItems || '' });
+          window.simpanOrderOffline({ _type: 'create', _col: 'orders', _rowId: splitRid, ...createData });
+          db.orders.push({ id: splitRid, meja: o.meja, menu: o.menu, qty: c.qtyBayar, status: 'selesai', created: new Date().toISOString(), harga: hd.hAkhir, harga_asli: Math.round(hd.hAsli), total: paidTotal, pelayan: o.pelayan || '', kasir: stafKasirDipilih, bayar: bayarDipilih, diskon: hd.disc, catatan: o.catatan || '', varian: o.varian || '', tipe: o.tipe || 'dine', rawItems: o.rawItems || '' });
         }
-        else { await dbApp.createRow(DB_ID, colId('orders'), ID.unique(), { ...createData, kedai: KODE }); }
+        else {
+          try{ await dbApp.createRow(DB_ID, colId('orders'), splitRid, { ...createData, kedai: KODE }); }
+          catch(e){ if(!isSudahAdaErr(e)) throw e; }
+        }
       } else {
         await updDocAman('orders', o.id, { status: 'selesai', kasir: stafKasirDipilih, bayar: bayarDipilih, total: String(paidTotal), harga_asli: Math.round(hd.hAsli), diskon: hd.disc });
         o.status = 'selesai';
@@ -626,14 +647,14 @@ function toggleShiftCard(){
   box.classList.toggle('hidden');
   if(!box.classList.contains('hidden')) renderShiftKasir();
 }
-function tanggalHariIniJkt(){ try{ return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' }); }catch(e){ return new Date().toISOString().slice(0, 10); } }
+function tanggalHariIniJkt(){ try{ return new Date().toLocaleDateString('en-CA', { timeZone: tzWarung() }); }catch(e){ return new Date().toISOString().slice(0, 10); } }
 function hitungShiftHariIni(){
   let today = tanggalHariIniJkt();
   let tunai = 0, qris = 0, transfer = 0, total = 0, count = 0;
   db.orders.forEach(o => {
     if(o.status !== 'selesai') return;
     let tgl = '';
-    try{ tgl = new Date(o.created).toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' }); }catch(e){}
+    try{ tgl = new Date(o.created).toLocaleDateString('en-CA', { timeZone: tzWarung() }); }catch(e){}
     if(tgl !== today) return;
     count++;
     total += o.total || 0;
@@ -728,6 +749,9 @@ else {
     if(typeof window.syncMataUangDariServer === 'function'){
       await window.syncMataUangDariServer();
       if(typeof window.tampilKasir === 'function') window.tampilKasir();
+    }
+    if(typeof window.syncTimezoneDariServer === 'function'){
+      await window.syncTimezoneDariServer(KODE);
     }
     if(typeof window.syncPajakDariServer === 'function'){
       await window.syncPajakDariServer(KODE);

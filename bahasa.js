@@ -343,6 +343,51 @@
   window.simpanMataUangKeServer = simpanMataUangKeServer;
   window.syncMataUangDariServer = syncMataUangDariServer;
 
+  // ---------- SYNC TIMEZONE WARUNG LINTAS PERANGKAT ----------
+  function normTz(tz){
+    if(typeof window.normalizeTimezoneWarung === 'function') return window.normalizeTimezoneWarung(tz);
+    var t = String(tz || '').trim();
+    if(t === 'Asia/Singapura') t = 'Asia/Singapore';
+    if(!t) return 'Asia/Jakarta';
+    try{
+      new Intl.DateTimeFormat('en-CA', { timeZone: t }).format(new Date());
+      return t;
+    }catch(_){
+      return 'Asia/Jakarta';
+    }
+  }
+  async function simpanTimezoneKeServer(tz, kodeOverride){
+    var cleanTz = normTz(tz);
+    if(typeof window.setTimezoneWarung === 'function'){
+      window.setTimezoneWarung(cleanTz, kodeOverride);
+    }else{
+      try{
+        var k = (kodeOverride || getKodeWarungUntukMataUang() || '').trim().toUpperCase();
+        if(k) localStorage.setItem('km_tz_' + k, cleanTz);
+        localStorage.setItem('km_tz_warung', cleanTz);
+      }catch(_){}
+    }
+    return await simpanSettingServer('tz', { tz: cleanTz }, kodeOverride);
+  }
+  async function syncTimezoneDariServer(kodeOverride){
+    var parsed = await bacaSettingServer('tz', kodeOverride);
+    if(parsed && parsed.tz){
+      var cleanTz = normTz(parsed.tz);
+      if(typeof window.setTimezoneWarung === 'function') window.setTimezoneWarung(cleanTz, kodeOverride);
+      else{
+        try{
+          var k = (kodeOverride || getKodeWarungUntukMataUang() || '').trim().toUpperCase();
+          if(k) localStorage.setItem('km_tz_' + k, cleanTz);
+          localStorage.setItem('km_tz_warung', cleanTz);
+        }catch(_){}
+      }
+      return cleanTz;
+    }
+    return (typeof window.getTimezoneWarung === 'function') ? window.getTimezoneWarung(kodeOverride) : 'Asia/Jakarta';
+  }
+  window.simpanTimezoneKeServer = simpanTimezoneKeServer;
+  window.syncTimezoneDariServer = syncTimezoneDariServer;
+
   // ---------- PAJAK (PPN INDONESIA / SST MALAYSIA) & SERVICE CHARGE ----------
   function getPajakConfig(kodeOverride){
     var kode = (kodeOverride || getKodeWarungUntukMataUang() || '').trim().toUpperCase();

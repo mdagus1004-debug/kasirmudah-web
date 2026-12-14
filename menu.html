@@ -413,6 +413,10 @@ async function kirimQrOrder(){
   if(btn){ btn.disabled = true; btn.innerText = TT('mengirim','Mengirim...'); }
   if(msgEl) msgEl.innerText = '';
   try{
+    let makeQrRowId = () => ('km' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10)).replace(/[^a-zA-Z0-9]/g, '').slice(0, 32);
+    let isDupErr = (err) => !!(err && (err.code === 409 || err.status === 409 || /already exists|duplicate|requested id/i.test(String(err.message || err || ''))));
+    qrCart.forEach(it => { if(!it._rowId) it._rowId = makeQrRowId(); });
+    simpanQrCart();
     for(let item of qrCart){
       let totalItem = Math.round(item.harga * item.qty * 100) / 100;
       let metaStr = typeof window.buildOrderMeta === 'function' ? window.buildOrderMeta({ c: item.catatan || '', v: item.varian || '', tip: tipeOrder, src: 'qr', pay: metodeKlaim }) : '';
@@ -434,12 +438,17 @@ async function kirimQrOrder(){
       try{ noItemsCol = sessionStorage.getItem('km_no_items_col_' + KODE) === '1'; }catch(_){}
       if(metaStr && !noItemsCol) payload.items = metaStr;
       try{
-        await dbApp.createRow(DB_ID, colId('orders'), ID.unique(), payload);
+        await dbApp.createRow(DB_ID, colId('orders'), item._rowId, payload);
       }catch(errMeta){
+        if(isDupErr(errMeta)){ continue; }
         if(payload.items){
           try{ sessionStorage.setItem('km_no_items_col_' + KODE, '1'); }catch(_){}
           delete payload.items;
-          await dbApp.createRow(DB_ID, colId('orders'), ID.unique(), payload);
+          try{
+            await dbApp.createRow(DB_ID, colId('orders'), item._rowId, payload);
+          }catch(err2){
+            if(!isDupErr(err2)) throw err2;
+          }
         }
         else throw errMeta;
       }

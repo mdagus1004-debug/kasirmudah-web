@@ -19,18 +19,52 @@
     KODE_KEY: 'km_kode_warung'
   };
 
-  window.tanggalLisensiHariIni = function(){
+  window.normalizeTimezoneWarung = function(tz){
+    var t = String(tz || '').trim();
+    if(t === 'Asia/Singapura') t = 'Asia/Singapore';
+    if(!t) return 'Asia/Jakarta';
     try{
-      return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
+      new Intl.DateTimeFormat('en-CA', { timeZone: t }).format(new Date());
+      return t;
+    }catch(_){
+      return 'Asia/Jakarta';
+    }
+  };
+
+  window.getTimezoneWarung = function(kodeOverride){
+    try{
+      var kode = (kodeOverride || (window.getKodeWarung ? window.getKodeWarung() : '') || '').trim().toUpperCase();
+      var raw = (kode && localStorage.getItem('km_tz_' + kode)) || localStorage.getItem('km_tz_warung') || '';
+      return window.normalizeTimezoneWarung(raw);
+    }catch(_){
+      return 'Asia/Jakarta';
+    }
+  };
+
+  window.setTimezoneWarung = function(tz, kodeOverride){
+    var clean = window.normalizeTimezoneWarung(tz);
+    try{
+      var kode = (kodeOverride || (window.getKodeWarung ? window.getKodeWarung() : '') || '').trim().toUpperCase();
+      if(kode) localStorage.setItem('km_tz_' + kode, clean);
+      localStorage.setItem('km_tz_warung', clean);
+    }catch(_){}
+    return clean;
+  };
+
+  window.tanggalLisensiHariIni = function(kodeOverride){
+    var tz = window.getTimezoneWarung(kodeOverride);
+    try{
+      return new Date().toLocaleDateString('en-CA', { timeZone: tz });
     }catch(e){
       return new Date().toISOString().slice(0,10);
     }
   };
 
-  window.hitungSampaiTanggal = function(tambahHari){
-    var d = new Date();
-    d.setDate(d.getDate() + (tambahHari || TRIAL_HARI));
-    return d.toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
+  window.hitungSampaiTanggal = function(tambahHari, kodeOverride){
+    var baseYmd = window.tanggalLisensiHariIni(kodeOverride);
+    var d = new Date(baseYmd + 'T12:00:00Z');
+    d.setUTCDate(d.getUTCDate() + (Number(tambahHari) || TRIAL_HARI));
+    return d.toISOString().slice(0,10);
   };
 
   window.isLisensiAktif = function(lis){
@@ -38,7 +72,7 @@
     if(lis.kode_warung === window.LICENSE_CONFIG.KODE_BOS) return true;
     if(lis.aktif !== true) return false;
     if(lis.sampai_tanggal){
-      var today = window.tanggalLisensiHariIni();
+      var today = window.tanggalLisensiHariIni(lis.kode_warung);
       if(lis.sampai_tanggal < today) return false;
     }
     return true;
@@ -167,18 +201,23 @@
     return data.rows || data.documents || [];
   };
 
-  window.updatePinBos = async function(kode, pinBaru){
-    var cfg = window.LICENSE_CONFIG;
-    var lis = await ambilSatuLisensi(kode, true);
-    if(!lis) throw new Error('Lisensi tidak jumpa');
-    var url = cfg.ENDPOINT + '/tablesdb/' + cfg.DB_ID + '/tables/' + cfg.TABLE_ID + '/rows/' + lis.$id;
-    var res = await fetch(url, {
-      method: 'PATCH',
-      headers: { 'X-Appwrite-Project': cfg.PROJECT, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ data: { pin_bos: pinBaru } })
+  window.updatePinBos = async function(kode, pinBaru, authProof){
+    var cleanKode = String(kode || '').trim().toUpperCase();
+    var cleanPin = String(pinBaru || '').trim();
+    if(!cleanKode || !/^\d{4}$/.test(cleanPin)) throw new Error('Kode warung dan PIN 4 angka wajib valid');
+    var body = { kode: cleanKode, pinBaru: cleanPin };
+    if(authProof && typeof authProof === 'object'){
+      if(authProof.otpSession) body.otpSession = authProof.otpSession;
+      if(authProof.currentPin) body.currentPin = authProof.currentPin;
+    }
+    var res = await fetch('/api/pin/update', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
     });
-    var data = await res.json();
-    if(!res.ok) throw new Error(data.message || 'Gagal update PIN');
+    var data = await res.json().catch(function(){ return {}; });
+    if(!res.ok || !data.ok) throw new Error(data.error || data.message || 'Gagal update PIN');
+    try{ localStorage.removeItem('km_cache_lisensi_' + cleanKode); }catch(_){}
     return data;
   };
 

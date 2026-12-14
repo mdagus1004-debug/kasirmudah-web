@@ -10,6 +10,7 @@ function FM(n){
   try{ return new Intl.NumberFormat('en-US', { style:'currency', currency:'MYR', minimumFractionDigits:2, maximumFractionDigits:2 }).format(Number(n)||0); }catch(e){ return 'RM ' + (Number(n)||0).toLocaleString('en-US', { minimumFractionDigits:2 }); }
 }
 function TT(k, fallback){ try{ if(typeof T === 'function'){ var v = T(k); if(v !== k) return v; } }catch(e){} return fallback || k; }
+function tzWarung(){ return typeof window.getTimezoneWarung === 'function' ? window.getTimezoneWarung(KODE) : 'Asia/Jakarta'; }
 let KODE = window.getKodeWarung ? window.getKodeWarung() : '';
 const _p = new URLSearchParams(location.search);
 const QR_LOCK = _p.get('lock') === '1';
@@ -172,14 +173,30 @@ async function updDocAman(c, id, d){
   try{ return await updDoc(c, id, d); }
   catch(e){ if(!navigator.onLine){ window.simpanOrderOffline({ _type: 'upd', _col: c, id: id, data: d }); return { _offline: true }; } throw e; }
 }
+function makeRowId(){
+  return typeof window.buatOrderRowId === 'function'
+    ? window.buatOrderRowId()
+    : ('km' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10)).replace(/[^a-zA-Z0-9]/g, '').slice(0, 32);
+}
+function isSudahAdaErr(err){
+  if(typeof window.isAppwriteSudahAdaError === 'function') return window.isAppwriteSudahAdaError(err);
+  if(!err) return false;
+  return err.code === 409 || err.status === 409 || /already exists|duplicate|requested id/i.test(String(err.message || err || ''));
+}
 async function syncOfflineDapur(){
   if(!window.syncOffline) return;
   var n = await window.syncOffline(async function(item){
     var targetCol = item && (item._col || item.col);
     if(item && item._type === 'upd'){ await updDoc(targetCol, item.id, item.data); return true; }
     else if(item && item._type === 'del'){ await dbApp.deleteRow(DB_ID, colId(targetCol), item.id); return true; }
-    else if(item && item._type === 'create'){ let copy = { ...item }; delete copy._type; delete copy._col; delete copy._kedai; delete copy.kedai; await dbApp.createRow(DB_ID, colId(targetCol || 'orders'), ID.unique(), { ...copy, kedai: KODE }); return true; }
-    else if(item && item.meja && !item._type){ let copy = { ...item }; delete copy._type; delete copy._col; delete copy._kedai; delete copy.kedai; await dbApp.createRow(DB_ID, colId('orders'), ID.unique(), { ...copy, kedai: KODE }); return true; }
+    else if(item && (item._type === 'create' || (item.meja && !item._type))){
+      let copy = { ...item };
+      let rid = copy._rowId || makeRowId();
+      delete copy._type; delete copy._col; delete copy._kedai; delete copy.kedai; delete copy._rowId;
+      try{ await dbApp.createRow(DB_ID, colId(targetCol || 'orders'), rid, { ...copy, kedai: KODE }); }
+      catch(e){ if(!isSudahAdaErr(e)) throw e; }
+      return true;
+    }
     return false;
   });
   if(n > 0) await loadAll(renderDapur);
@@ -225,7 +242,7 @@ async function loadAll(cb, scope){
     _prevBaruCount = baruCount;
     _loadedOnce = true;
     document.getElementById('statusKonek').innerHTML = 'Status: <span class="dot on"></span> ' + TT('tersambung','Tersambung') + ' • ' + esc(KODE) + (navigator.onLine ? '' : ' • ' + TT('offline','OFFLINE'));
-    document.getElementById('lastUpdate').innerText = 'Update: ' + new Date().toLocaleTimeString('id-ID', { timeZone: 'Asia/Jakarta' });
+    document.getElementById('lastUpdate').innerText = 'Update: ' + new Date().toLocaleTimeString('id-ID', { timeZone: tzWarung() });
     if(window.simpanCacheMenu) window.simpanCacheMenu(db.menus, db.mejas);
     try{ localStorage.setItem('km_cache_dapur_' + KODE, JSON.stringify(db)); }catch(e){}
     if(cb) cb();
@@ -346,6 +363,9 @@ else {
     if(typeof window.syncMataUangDariServer === 'function'){
       await window.syncMataUangDariServer();
       if(typeof window.tampilDapur === 'function') window.tampilDapur();
+    }
+    if(typeof window.syncTimezoneDariServer === 'function'){
+      await window.syncTimezoneDariServer(KODE);
     }
     if(typeof window.syncHematWritesDariServer === 'function'){
       await window.syncHematWritesDariServer(KODE);

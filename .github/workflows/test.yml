@@ -19,3 +19,5 @@ jobs:
           echo "Ditemukan $JUMLAH perbaikiSyntax"
           if [ "$JUMLAH" -gt 1 ]; then echo "GAGAL: perbaikiSyntax ada lebih dari 1, tabrakan lagi!"; exit 1; fi
           echo "Aman, tidak ada tabrakan"
+      - name: Jalankan unit test uang & otorisasi offline
+        run: npm test
