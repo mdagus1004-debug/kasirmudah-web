@@ -2,10 +2,9 @@
   "name": "kasirmudah-web",
   "version": "1.0.0",
   "description": "WarungKu - Kasir Restoran (Kasir, Pelayan, Dapur, BOS)",
-  "main": "server.js",
+  "main": "worker.mjs",
   "scripts": {
-    "dev": "node server.js",
-    "start": "node server.js",
+    "dev": "node -e \"const e=require('express'),a=e();a.get('/api/health',(_,r)=>r.json({ok:true,service:'warungku',version:'preview'}));a.use(e.static('.'));a.listen(Number(process.env.PORT)||3000,'0.0.0.0',()=>console.log('Preview listening on 3000'))\"",
     "build": "echo \"Static site ready\"",
     "lint": "for f in *.js; do node --check \"$f\"; done && node --check worker.mjs",
     "test": "node tests/uang.test.js"
