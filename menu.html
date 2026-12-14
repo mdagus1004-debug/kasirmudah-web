@@ -415,11 +415,12 @@ async function kirimQrOrder(){
   try{
     let makeQrRowId = () => ('km' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10)).replace(/[^a-zA-Z0-9]/g, '').slice(0, 32);
     let isDupErr = (err) => !!(err && (err.code === 409 || err.status === 409 || /already exists|duplicate|requested id/i.test(String(err.message || err || ''))));
-    qrCart.forEach(it => { if(!it._rowId) it._rowId = makeQrRowId(); });
+    let batchGrupId = (qrCart.find(it => it._grupId) || {})._grupId || (typeof window.buatNotaGrupId === 'function' ? window.buatNotaGrupId() : ('N-' + Date.now().toString(36).toUpperCase() + '-' + Math.random().toString(36).slice(2, 6).toUpperCase()));
+    qrCart.forEach(it => { if(!it._rowId) it._rowId = makeQrRowId(); if(!it._grupId) it._grupId = batchGrupId; });
     simpanQrCart();
     for(let item of qrCart){
       let totalItem = Math.round(item.harga * item.qty * 100) / 100;
-      let metaStr = typeof window.buildOrderMeta === 'function' ? window.buildOrderMeta({ c: item.catatan || '', v: item.varian || '', tip: tipeOrder, src: 'qr', pay: metodeKlaim }) : '';
+      let metaStr = typeof window.buildOrderMeta === 'function' ? window.buildOrderMeta({ c: item.catatan || '', v: item.varian || '', tip: tipeOrder, src: 'qr', pay: metodeKlaim, g: item._grupId || batchGrupId }) : '';
       let payload = {
         kedai: KODE,
         meja: mejaKirim,
@@ -579,7 +580,7 @@ async function loadAll(scope){
     let o=await getAll('orders');
     orders=o.map(x=>{
       let meta = typeof window.parseOrderMeta === 'function' ? window.parseOrderMeta(x.items) : {};
-      return { id:x.$id, meja:x.meja, menu:x.menu, qty:Math.max(1,toAngka(x.qty)||1), status:x.status, harga:toAngka(x.harga), catatan:meta.c||'', varian:meta.v||'', tipe:meta.tip||'dine' };
+      return { id:x.$id, meja:x.meja, menu:x.menu, qty:Math.max(1,toAngka(x.qty)||1), status:x.status, harga:toAngka(x.harga), catatan:meta.c||'', varian:meta.v||'', tipe:meta.tip||'dine', grup:meta.g||'' };
     });
   }
   _loadedOnceMenu = true;

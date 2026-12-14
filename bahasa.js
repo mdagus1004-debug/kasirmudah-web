@@ -126,7 +126,8 @@
       hanya_selesai:'Jualan = pesanan SELESAI sahaja.', cari_order_ph:'Meja 1 / Ayam Geprek / Ali...', tpl_makan:'Kedai Makan', tpl_kopi:'Kedai Kopi', tpl_nol:'Dari 0', beli_tambah_dapur:'🔒 Beli Tambah Dapur', beli_tambah_meja:'🔒 Beli Tambah Meja +15', beli_tambah_pelayan:'🔒 Beli Tambah Pelayan', beli_tambah_kasir:'🔒 Beli Tambah Juruwang', stok_awal_ph:'Stok (lalai 50)', diskon_ph:'Diskaun % (0)', gambar_url_ph:'URL Gambar (pilihan)', foto_kompres_info:'Foto dimampatkan automatik ke 50KB. Jika kosong, guna URL di atas / SVG.', tambah_menu_btn:'Tambah Menu', edit_pin_dapur:'Ubah PIN/Dapur', info_qr_note:'Jika tukar nama dapur, cetak semula QR. QR Katalog tampal di meja, pelanggan tidak boleh tukar kedai/meja.', bahasa_hp_info:'Bahasa - ikut HP ini (3 sahaja)', mata_uang_warung_info:'Mata Wang - ikut kedai, semua HP sama', mata_uang_simbol_ph:'Tulis sendiri: S$ / B$ / dll', ada_sen:'Ada sen - RM 30.00', tidak_sen:'Tiada sen - Rp 30000', simpan_mata_uang:'Simpan Mata Wang Kedai', varian_opsional:'Varian / Tambahan (pilihan):', simpan_pajak_ok:'Tetapan cukai disimpan & disegerakkan ke Juruwang.', katalog_aktif_status:'Katalog: AKTIF', katalog_belum_status:'Katalog: BELUM AKTIF - Beli dahulu untuk buka', katalog_simpan_ok:'Tetapan Katalog disimpan', katalog_qr_dimuat:'QR Bayar dimuat, klik Simpan Tetapan Katalog', baru:'Baharu', selesai:'Selesai',
       hemat_judul:'Mod Jimat Pangkalan Data (Writes)', hemat_desc:'Kurangkan penggunaan writes Appwrite dengan melangkau status perantara (Masak / Hantar) & log rutin (Lunas / Terima QR).', hemat_aktif_lbl:'Aktifkan Mod Jimat Writes (Disyorkan)', hemat_simpan:'Simpan Tetapan Jimat', hemat_simpan_ok:'Tetapan Mod Jimat disimpan & disegerakkan.', hemat_status_on:'Status: AKTIF (Jimat ~40-60% writes)', hemat_status_off:'Status: PENUH (Semua status Masak/Hantar & log aktif)',
       rekap_arsip_45:'Rekap & Arkib >45 Hari', rekap_bulanan_arsip:'Ringkasan Bulanan (Arkib)', belum_ada_arsip:'Belum ada arkib bulanan.', siap_arsip_45:'pesanan >45 hari sedia diarkibkan', auto_arsip_info:'Auto-arkib aktif: pesanan >45 hari diringkas & diarkib automatik apabila BOS dibuka dalam talian.', auto_arsip_selesai:'Auto-arkib selesai:',
-      tambah_fitur:'Tambah Ciri', tambah_fitur_desc:'Tambah meja atau staf jika kuota habis.', tambah_meja:'Tambah Meja', tambah_pelayan:'Tambah Pelayan', tambah_dapur:'Tambah Dapur', tambah_kasir:'Tambah Juruwang'
+      tambah_fitur:'Tambah Ciri', tambah_fitur_desc:'Tambah meja atau staf jika kuota habis.', tambah_meja:'Tambah Meja', tambah_pelayan:'Tambah Pelayan', tambah_dapur:'Tambah Dapur', tambah_kasir:'Tambah Juruwang',
+      export_csv_harian:'Export CSV Tarikh', export_csv_rentang:'Export CSV Julat', export_csv_bulanan:'Export CSV Bulanan', nota_grup:'Nota'
     },
     id: {
       app_nama:'WarungKu', masuk:'Masuk', keluar:'Keluar', batal:'Batal', hapus:'Hapus', edit:'Edit', tambah:'Tambah', simpan:'Simpan', cari:'Cari', tampilkan:'Tampilkan', refresh:'Refresh', print:'Print', salin:'Salin', kirim:'Kirim', tutup:'Tutup', lanjut:'Lanjut', kembali:'Kembali', pilih:'Pilih', belum_pilih:'Belum pilih', belum_ada:'Belum ada', loading:'Memuat...', offline:'OFFLINE', gagal:'Gagal', berhasil:'Berhasil', menghubungkan:'Menghubungkan...',
@@ -156,7 +157,8 @@
       hanya_selesai:'Omset = order SELESAI saja.', cari_order_ph:'Meja 1 / Ayam Geprek / Budi...', tpl_makan:'Warung Makan', tpl_kopi:'Warung Kopi', tpl_nol:'Dari 0', beli_tambah_dapur:'🔒 Beli Tambah Dapur', beli_tambah_meja:'🔒 Beli Tambah Meja +15', beli_tambah_pelayan:'🔒 Beli Tambah Pelayan', beli_tambah_kasir:'🔒 Beli Tambah Kasir', stok_awal_ph:'Stok (default 50)', diskon_ph:'Diskon % (0)', gambar_url_ph:'URL Gambar (opsional)', foto_kompres_info:'Foto otomatis dikompres ke 50KB. Kalau kosong, pakai URL di atas / SVG cantik.', tambah_menu_btn:'Tambah Menu', edit_pin_dapur:'Edit PIN/Dapur', info_qr_note:'Kalau ganti nama dapur, cetak ulang QR. QR Katalog tempel di meja, pembeli tidak bisa ganti warung/meja.', bahasa_hp_info:'Bahasa - ikut HP ini (3 saja)', mata_uang_warung_info:'Mata Uang - ikut warung, semua HP sama', mata_uang_simbol_ph:'Tulis sendiri: S$ / B$ / dll', ada_sen:'Ada sen - RM 30.00', tidak_sen:'Tidak ada sen - Rp 30000', simpan_mata_uang:'Simpan Mata Uang Warung', varian_opsional:'Varian / Topping (opsional):', simpan_pajak_ok:'Pengaturan Pajak disimpan & disinkronkan ke Kasir.', katalog_aktif_status:'Katalog: AKTIF', katalog_belum_status:'Katalog: BELUM AKTIF - Beli dulu untuk buka', katalog_simpan_ok:'Pengaturan Katalog disimpan', katalog_qr_dimuat:'QR Bayar dimuat, klik Simpan Pengaturan Katalog', baru:'Baru', selesai:'Selesai',
       hemat_judul:'Mode Hemat Database (Writes)', hemat_desc:'Pangkas writes Appwrite dengan melewati status perantara (Masak / Antar) & log rutin (Lunas / Terima QR).', hemat_aktif_lbl:'Aktifkan Mode Hemat Writes (Disarankan)', hemat_simpan:'Simpan Pengaturan Hemat', hemat_simpan_ok:'Pengaturan Mode Hemat disimpan & disinkronkan.', hemat_status_on:'Status: AKTIF (Hemat ~40-60% writes)', hemat_status_off:'Status: PENUH (Semua status Masak/Antar & semua log aktif)',
       rekap_arsip_45:'Rekap & Arsip >45 Hari', rekap_bulanan_arsip:'Rekap Omset Bulanan (Arsip)', belum_ada_arsip:'Belum ada rekap arsip bulanan.', siap_arsip_45:'order >45 hari siap direkap & diarsip', auto_arsip_info:'Auto-arsip aktif: order >45 hari diringkas & diarsip otomatis saat BOS dibuka online.', auto_arsip_selesai:'Auto-arsip selesai:',
-      tambah_fitur:'Tambah Fitur', tambah_fitur_desc:'Tambah meja atau staf jika jatah habis.', tambah_meja:'Tambah Meja', tambah_pelayan:'Tambah Pelayan', tambah_dapur:'Tambah Dapur', tambah_kasir:'Tambah Kasir'
+      tambah_fitur:'Tambah Fitur', tambah_fitur_desc:'Tambah meja atau staf jika jatah habis.', tambah_meja:'Tambah Meja', tambah_pelayan:'Tambah Pelayan', tambah_dapur:'Tambah Dapur', tambah_kasir:'Tambah Kasir',
+      export_csv_harian:'Export CSV Tanggal', export_csv_rentang:'Export CSV Rentang', export_csv_bulanan:'Export CSV Bulanan', nota_grup:'Nota'
     },
     en: {
       app_nama:'WarungKu', masuk:'Login', keluar:'Logout', batal:'Cancel', hapus:'Delete', edit:'Edit', tambah:'Add', simpan:'Save', cari:'Search', tampilkan:'Show', refresh:'Refresh', print:'Print', salin:'Copy', kirim:'Send', tutup:'Close', lanjut:'Continue', kembali:'Back', pilih:'Select', belum_pilih:'Not selected', belum_ada:'No data yet', loading:'Loading...', offline:'OFFLINE', gagal:'Failed', berhasil:'Success', menghubungkan:'Connecting...',
@@ -186,7 +188,8 @@
       hanya_selesai:'Sales = COMPLETED orders only.', cari_order_ph:'Table 1 / Chicken / Alex...', tpl_makan:'Restaurant', tpl_kopi:'Coffee Shop', tpl_nol:'Start Empty', beli_tambah_dapur:'🔒 Buy Extra Kitchen', beli_tambah_meja:'🔒 Buy +15 Tables', beli_tambah_pelayan:'🔒 Buy Extra Waiter', beli_tambah_kasir:'🔒 Buy Extra Cashier', stok_awal_ph:'Stock (default 50)', diskon_ph:'Discount % (0)', gambar_url_ph:'Image URL (optional)', foto_kompres_info:'Photos auto-compress to 50KB. If blank, uses URL above / icon.', tambah_menu_btn:'Add Menu', edit_pin_dapur:'Edit PIN/Kitchen', info_qr_note:'If you rename a kitchen, reprint QR codes. Stick Table Catalog QR on tables.', bahasa_hp_info:'Language - follows this device (3 only)', mata_uang_warung_info:'Currency - shop-wide across all devices', mata_uang_simbol_ph:'Custom symbol: S$ / B$ / etc', ada_sen:'With cents - RM 30.00', tidak_sen:'No cents - Rp 30000', simpan_mata_uang:'Save Shop Currency', varian_opsional:'Variants / Add-ons (optional):', simpan_pajak_ok:'Tax settings saved & synced to Cashier.', katalog_aktif_status:'Catalog: ACTIVE', katalog_belum_status:'Catalog: INACTIVE - Purchase first to unlock', katalog_simpan_ok:'Catalog settings saved', katalog_qr_dimuat:'Payment QR loaded, click Save Catalog Settings', baru:'New', selesai:'Done',
       hemat_judul:'Database Write-Saver Mode', hemat_desc:'Reduce Appwrite writes by skipping intermediate statuses (Cook / Serve) & routine logs (Paid / QR Accept).', hemat_aktif_lbl:'Enable Write-Saver Mode (Recommended)', hemat_simpan:'Save Write-Saver Settings', hemat_simpan_ok:'Write-Saver settings saved & synced.', hemat_status_on:'Status: ACTIVE (Saves ~40-60% writes)', hemat_status_off:'Status: FULL (All Cook/Serve steps & all logs active)',
       rekap_arsip_45:'Summarize & Archive >45 Days', rekap_bulanan_arsip:'Monthly Revenue Archive', belum_ada_arsip:'No monthly archive summaries yet.', siap_arsip_45:'orders >45 days ready to archive', auto_arsip_info:'Auto-archive active: orders >45 days are summarized & archived automatically when BOS opens online.', auto_arsip_selesai:'Auto-archived:',
-      tambah_fitur:'Add Feature', tambah_fitur_desc:'Add tables or staff when quota runs out.', tambah_meja:'Add Tables', tambah_pelayan:'Add Waiter', tambah_dapur:'Add Kitchen', tambah_kasir:'Add Cashier'
+      tambah_fitur:'Add Feature', tambah_fitur_desc:'Add tables or staff when quota runs out.', tambah_meja:'Add Tables', tambah_pelayan:'Add Waiter', tambah_dapur:'Add Kitchen', tambah_kasir:'Add Cashier',
+      export_csv_harian:'Export Date CSV', export_csv_rentang:'Export Range CSV', export_csv_bulanan:'Export Monthly CSV', nota_grup:'Receipt'
     }
   };
 
@@ -558,13 +561,20 @@
   window.getMenuVarianList = getMenuVarianList;
   window.getQuickNotes = getQuickNotes;
 
-  // ---------- ORDER METADATA (CATATAN / VARIAN / TIPE / SOURCE / PAYMENT CLAIM) ----------
+  // ---------- ORDER METADATA (CATATAN / VARIAN / TIPE / SOURCE / PAYMENT CLAIM / GRUP NOTA) ----------
   function parseOrderMeta(rawItems){
     if(!rawItems) return {};
-    if(typeof rawItems === 'object') return rawItems;
+    if(typeof rawItems === 'object'){
+      var objCopy = Object.assign({}, rawItems);
+      if(objCopy.g !== undefined && objCopy.g !== null) objCopy.g = String(objCopy.g).trim().slice(0, 40);
+      return objCopy;
+    }
     try{
       var p = JSON.parse(String(rawItems));
-      if(p && typeof p === 'object') return p;
+      if(p && typeof p === 'object'){
+        if(p.g !== undefined && p.g !== null) p.g = String(p.g).trim().slice(0, 40);
+        return p;
+      }
     }catch(e){}
     return { c: String(rawItems) };
   }
@@ -577,12 +587,19 @@
       if(obj && obj.src) out.src = String(obj.src).slice(0, 20);
       if(obj && obj.pay) out.pay = String(obj.pay).slice(0, 30);
       if(obj && obj.tax) out.tax = obj.tax;
+      if(obj && obj.g) out.g = String(obj.g).trim().slice(0, 40);
       if(!Object.keys(out).length) return '';
       return JSON.stringify(out);
     }catch(e){ return ''; }
   }
+  function buatNotaGrupId(){
+    var ts = Date.now().toString(36).toUpperCase();
+    var rnd = Math.random().toString(36).slice(2, 6).toUpperCase();
+    return ('N-' + ts + '-' + rnd).replace(/[^A-Z0-9-]/g, '').slice(0, 24);
+  }
   window.parseOrderMeta = parseOrderMeta;
   window.buildOrderMeta = buildOrderMeta;
+  window.buatNotaGrupId = buatNotaGrupId;
 
   // ---------- AUDIO BEEP NOTIFIKASI ----------
   function playNotifBeep(freq){

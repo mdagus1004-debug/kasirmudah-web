@@ -261,9 +261,20 @@ async function addDocAman(c, d){
     throw e;
   }
 }
+function isOrderSelesaiTerkunci(c, id, d){
+  if(c !== 'orders' || !d || !Object.prototype.hasOwnProperty.call(d, 'status')) return false;
+  if(d.status === 'selesai') return false;
+  let existing = db.orders.find(x => x.id === id);
+  return !!(existing && existing.status === 'selesai');
+}
+async function updDoc(c, id, d){
+  if(isOrderSelesaiTerkunci(c, id, d)) throw new Error('Order selesai terkunci, tidak bisa diubah statusnya.');
+  return await dbApp.updateRow(DB_ID, colId(c), id, d);
+}
 async function updDocAman(c, id, d){
+  if(isOrderSelesaiTerkunci(c, id, d)) throw new Error('Order selesai terkunci, tidak bisa diubah statusnya.');
   if(!navigator.onLine){ window.simpanOrderOffline({ _type: 'upd', _col: c, id: id, data: d }); return { _offline: true }; }
-  try{ return await dbApp.updateRow(DB_ID, colId(c), id, d); }
+  try{ return await updDoc(c, id, d); }
   catch(e){ if(!navigator.onLine){ window.simpanOrderOffline({ _type: 'upd', _col: c, id: id, data: d }); return { _offline: true }; } throw e; }
 }
 
@@ -271,7 +282,11 @@ async function syncOfflinePelayan(){
   if(!window.syncOffline) return;
   var n = await window.syncOffline(async function(item){
     var targetCol = item && (item._col || item.col);
-    if(item && item._type === 'upd'){ await dbApp.updateRow(DB_ID, colId(targetCol), item.id, item.data); return true; }
+    if(item && item._type === 'upd'){
+      if(isOrderSelesaiTerkunci(targetCol, item.id, item.data)) return true;
+      await updDoc(targetCol, item.id, item.data);
+      return true;
+    }
     else if(item && item._type === 'del'){ await dbApp.deleteRow(DB_ID, colId(targetCol), item.id); return true; }
     else if(item && (item._type === 'create' || (item.meja && !item._type))){
       let copy = { ...item };
@@ -318,7 +333,7 @@ async function loadAll(cb, scope){
       db.stafs = s.map(x => ({ id: x.$id, n: x.nama, p: x.peran, pin: x.pin || '' }));
       db.orders = o.map(x => {
         let meta = typeof window.parseOrderMeta === 'function' ? window.parseOrderMeta(x.items) : {};
-        return { id: x.$id, meja: x.meja, menu: x.menu, qty: Math.max(1, toAngka(x.qty) || 1), status: x.status, created: x.$createdAt, harga: toAngka(x.harga), total: toAngka(x.total), pelayan: x.pelayan || '', kasir: x.kasir || '', bayar: x.bayar || '', catatan: meta.c || '', varian: meta.v || '', tipe: meta.tip || 'dine', src: meta.src || '', payClaim: meta.pay || '' };
+        return { id: x.$id, meja: x.meja, menu: x.menu, qty: Math.max(1, toAngka(x.qty) || 1), status: x.status, created: x.$createdAt, harga: toAngka(x.harga), total: toAngka(x.total), pelayan: x.pelayan || '', kasir: x.kasir || '', bayar: x.bayar || '', catatan: meta.c || '', varian: meta.v || '', tipe: meta.tip || 'dine', src: meta.src || '', payClaim: meta.pay || '', grup: meta.g || '' };
       });
     }else{
       if(mode === 'menus' || mode === 'om'){
@@ -329,7 +344,7 @@ async function loadAll(cb, scope){
         let o = await getAll('orders');
         db.orders = o.map(x => {
           let meta = typeof window.parseOrderMeta === 'function' ? window.parseOrderMeta(x.items) : {};
-          return { id: x.$id, meja: x.meja, menu: x.menu, qty: Math.max(1, toAngka(x.qty) || 1), status: x.status, created: x.$createdAt, harga: toAngka(x.harga), total: toAngka(x.total), pelayan: x.pelayan || '', kasir: x.kasir || '', bayar: x.bayar || '', catatan: meta.c || '', varian: meta.v || '', tipe: meta.tip || 'dine', src: meta.src || '', payClaim: meta.pay || '' };
+          return { id: x.$id, meja: x.meja, menu: x.menu, qty: Math.max(1, toAngka(x.qty) || 1), status: x.status, created: x.$createdAt, harga: toAngka(x.harga), total: toAngka(x.total), pelayan: x.pelayan || '', kasir: x.kasir || '', bayar: x.bayar || '', catatan: meta.c || '', varian: meta.v || '', tipe: meta.tip || 'dine', src: meta.src || '', payClaim: meta.pay || '', grup: meta.g || '' };
         });
       }
     }
@@ -615,6 +630,8 @@ async function kirimOrder(){
   _sedangKirim = true;
   if(btn){ btn.disabled = true; btn.textContent = TT('mengirim','Mengirim...'); }
   let snapshot = keranjang.map(x => ({ ...x }));
+  let batchGrupId = (snapshot.find(x => x._grupId) || {})._grupId || (typeof window.buatNotaGrupId === 'function' ? window.buatNotaGrupId() : ('N-' + Date.now().toString(36).toUpperCase() + '-' + Math.random().toString(36).slice(2, 6).toUpperCase()));
+  snapshot.forEach(x => { x._grupId = batchGrupId; });
   keranjang = [];
   simpanCartLokal();
   renderKeranjang();
@@ -626,7 +643,7 @@ async function kirimOrder(){
       if(!item._rowId) item._rowId = makeRowId();
       try{
         let totalItem = Math.round(item.harga * item.qty * 100) / 100;
-        let metaStr = typeof window.buildOrderMeta === 'function' ? window.buildOrderMeta({ c: item.catatan || '', v: item.varian || '', tip: tipeOrderPelayan, src: 'pos' }) : '';
+        let metaStr = typeof window.buildOrderMeta === 'function' ? window.buildOrderMeta({ c: item.catatan || '', v: item.varian || '', tip: tipeOrderPelayan, src: 'pos', g: item._grupId || batchGrupId }) : '';
         let payload = {
           _rowId: item._rowId,
           meja: mejaPilih,

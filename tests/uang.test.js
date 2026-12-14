@@ -358,6 +358,350 @@ async function testTimezoneBoundary() {
   assert.strictEqual(formatYmdInTz(instant, 'Asia/Singapura'), '2026-12-15');
 }
 
+function setupAppwriteCtx(overrides = {}) {
+  const createdRows = [];
+  const updatedRows = [];
+  const deletedRows = [];
+  const tablesData = overrides.tablesData || {};
+  const ctx = makeBrowserEnv(overrides);
+  ctx.alert = overrides.alert || (() => {});
+  ctx.confirm = overrides.confirm || (() => true);
+  ctx.Appwrite = {
+    Client: class { setEndpoint() { return this; } setProject() { return this; } subscribe() { return () => {}; } },
+    TablesDB: class {
+      async listRows(_db, col) {
+        return { rows: (tablesData[col] || []).map((x) => ({ ...x })) };
+      }
+      async createRow(_db, col, rowId, data) {
+        const row = { $id: rowId, $createdAt: new Date().toISOString(), ...data };
+        createdRows.push({ col, rowId, data: row });
+        if (!tablesData[col]) tablesData[col] = [];
+        tablesData[col].push(row);
+        return row;
+      }
+      async updateRow(_db, col, rowId, data) {
+        updatedRows.push({ col, rowId, data: { ...data } });
+        if (tablesData[col]) {
+          const idx = tablesData[col].findIndex((r) => r.$id === rowId);
+          if (idx >= 0) Object.assign(tablesData[col][idx], data);
+        }
+        return { $id: rowId, ...data };
+      }
+      async deleteRow(_db, col, rowId) {
+        deletedRows.push({ col, rowId });
+        if (tablesData[col]) tablesData[col] = tablesData[col].filter((r) => r.$id !== rowId);
+        return {};
+      }
+    },
+    ID: { unique: () => 'uid_' + Math.random().toString(36).slice(2, 10) },
+    Query: {
+      equal: (k, v) => ['eq', k, v],
+      limit: (n) => ['limit', n],
+      offset: (n) => ['offset', n],
+      orderDesc: (k) => ['desc', k],
+      greaterThanEqual: (k, v) => ['gte', k, v],
+    },
+  };
+  return { ctx, createdRows, updatedRows, deletedRows, tablesData };
+}
+
+function loadBootedModule(ctx, filename) {
+  const code = fs.readFileSync(path.join(ROOT, filename), 'utf8')
+    .replace("if(!KODE){ location.href = 'masuk.html'; }", 'if(false){}');
+  vm.runInNewContext(code, ctx, { filename });
+}
+
+async function testNotaIndukDanSplitMetaG() {
+  // 1. Meta whitelist 'g' + legacy fallback
+  const { ctx, createdRows, tablesData } = setupAppwriteCtx({
+    tablesData: {
+      dapurs: [{ $id: 'd1', nama: 'Dapur Utama' }],
+      menus: [
+        { $id: 'm1', nama: 'Nasi Goreng', harga: 15, modal: 7, dapur: 'Dapur Utama', stok: 50, diskon: 0 },
+        { $id: 'm2', nama: 'Es Teh', harga: 5, modal: 1, dapur: 'Dapur Utama', stok: 50, diskon: 0 },
+        { $id: 'm3', nama: 'Kerupuk', harga: 2, modal: 1, dapur: 'Dapur Utama', stok: 50, diskon: 0 },
+      ],
+      mejas: [{ $id: 'mj1', nama: 'Meja 1' }],
+      stafs: [{ $id: 's1', nama: 'Budi', peran: 'Pelayan', pin: '1111' }, { $id: 's2', nama: 'Ani', peran: 'Kasir', pin: '2222' }],
+      orders: [],
+    },
+  });
+  loadScript(ctx, 'license.js');
+  loadScript(ctx, 'bahasa.js');
+  loadScript(ctx, 'offline.js');
+  ctx.setKodeWarung('KM-NOTA-1');
+
+  const metaJson = ctx.buildOrderMeta({ c: 'pedas', v: 'Jumbo', tip: 'dine', src: 'pos', g: 'N-ABC-123' });
+  const parsed = ctx.parseOrderMeta(metaJson);
+  assert.strictEqual(parsed.g, 'N-ABC-123');
+  assert.strictEqual(parsed.c, 'pedas');
+  assert.strictEqual(parsed.v, 'Jumbo');
+  const legacyParsed = ctx.parseOrderMeta('catatan lama tanpa json');
+  assert.strictEqual(legacyParsed.g || '', '');
+  assert.strictEqual(legacyParsed.c, 'catatan lama tanpa json');
+
+  // 2. pelayan.js kirimOrder emits 1 shared group ID for all items in the same cart batch
+  loadBootedModule(ctx, 'pelayan.js');
+  await ctx.loadAll();
+  vm.runInContext(`
+    stafPelayanDipilih = 'Budi';
+    mejaPilih = 'Meja 1';
+    keranjang = [
+      { nama: 'Nasi Goreng', harga: 15, hAsli: 15, diskon: 0, qty: 2, catatan: 'pedas', varian: '', _rowId: 'r_ng' },
+      { nama: 'Es Teh', harga: 5, hAsli: 5, diskon: 0, qty: 1, catatan: '', varian: 'Manis', _rowId: 'r_et' },
+      { nama: 'Kerupuk', harga: 2, hAsli: 2, diskon: 0, qty: 3, catatan: '', varian: '', _rowId: 'r_kr' },
+    ];
+  `, ctx);
+  await ctx.kirimOrder();
+  const orderCreates = createdRows.filter((r) => r.col === 'orders');
+  assert.strictEqual(orderCreates.length, 3);
+  const groupIds = orderCreates.map((r) => ctx.parseOrderMeta(r.data.items).g);
+  assert.ok(groupIds[0] && groupIds[0].startsWith('N-'));
+  assert.strictEqual(groupIds[1], groupIds[0]);
+  assert.strictEqual(groupIds[2], groupIds[0]);
+
+  // 3. kasir.js partial split bill copies meta.g onto new split order row and keeps legacy orders safe
+  tablesData.orders.push({
+    $id: 'legacy_1',
+    kedai: 'KM-NOTA-1',
+    meja: 'Meja 2',
+    menu: 'Es Teh',
+    qty: 1,
+    status: 'baru',
+    harga: '5',
+    total: '5',
+    pelayan: 'Budi',
+    items: '',
+    $createdAt: new Date().toISOString(),
+  });
+  const kasirWrap = setupAppwriteCtx({ tablesData });
+  loadScript(kasirWrap.ctx, 'license.js');
+  loadScript(kasirWrap.ctx, 'bahasa.js');
+  loadScript(kasirWrap.ctx, 'offline.js');
+  kasirWrap.ctx.setKodeWarung('KM-NOTA-1');
+  kasirWrap.ctx.setPajakConfig({ mode: 'off', pajakPersen: 0, servicePersen: 0, termasukPajak: false, serviceHanyaDineIn: false }, 'KM-NOTA-1');
+  loadBootedModule(kasirWrap.ctx, 'kasir.js');
+  await kasirWrap.ctx.loadAll();
+
+  // Verify legacy order without meta.g has grup === '' and renders without error
+  const legacyOrder = vm.runInContext(`db.orders.find(o => o.id === 'legacy_1')`, kasirWrap.ctx);
+  assert.strictEqual(legacyOrder.grup, '');
+  kasirWrap.ctx.renderKasir();
+
+  // Mock split UI selection for 1x of Nasi Goreng (qty 2 -> split 1, leave 1)
+  kasirWrap.ctx.document.querySelectorAll = (sel) => {
+    if (sel === '.split-chk') return [{ checked: true, getAttribute: () => 'r_ng' }];
+    return [];
+  };
+  kasirWrap.ctx.document.querySelector = (sel) => {
+    if (sel === '.split-qty[data-id="r_ng"]') return { value: '1' };
+    return null;
+  };
+  kasirWrap.ctx.document.getElementById = (id) => {
+    const base = {
+      innerText: '', innerHTML: '', textContent: '', value: '', checked: false, disabled: false,
+      style: {}, className: '', classList: { add() {}, remove() {}, toggle() {} },
+    };
+    if (id === 'splitBayarInp') base.value = '20';
+    return base;
+  };
+  vm.runInContext(`_splitMeja = 'Meja 1'; bayarDipilih = 'Tunai'; stafKasirDipilih = 'Ani';`, kasirWrap.ctx);
+  await kasirWrap.ctx.prosesSplitBill();
+
+  const splitCreate = kasirWrap.createdRows.find((r) => r.col === 'orders');
+  assert.ok(splitCreate, 'Split bill should create a new order row for partial qty');
+  assert.strictEqual(splitCreate.data.status, 'selesai');
+  assert.strictEqual(splitCreate.data.qty, 1);
+  assert.strictEqual(kasirWrap.ctx.parseOrderMeta(splitCreate.data.items).g, groupIds[0]);
+}
+
+async function testAuditLogHematDanLockSelesaiDanArsip() {
+  const oldDateIso = new Date(Date.now() - 50 * 86400000).toISOString();
+  const oldYm = oldDateIso.slice(0, 7);
+  const sharedTables = {
+    dapurs: [{ $id: 'd1', nama: 'Dapur 1' }],
+    menus: [{ $id: 'm1', nama: 'Bakso', harga: 20, modal: 10, dapur: 'Dapur 1', stok: 50, diskon: 0 }],
+    mejas: [{ $id: 'mj1', nama: 'Meja 1' }, { $id: 'mj2', nama: 'Meja 2' }],
+    stafs: [{ $id: 's1', nama: 'Kasir 1', peran: 'Kasir', pin: '1234' }],
+    orders: [
+      { $id: 'ord_lunas', kedai: 'KM-AUD-1', meja: 'Meja 1', menu: 'Bakso', qty: 1, status: 'baru', harga: '20', total: '20', pelayan: 'Budi', $createdAt: new Date().toISOString() },
+      { $id: 'ord_split', kedai: 'KM-AUD-1', meja: 'Meja 2', menu: 'Bakso', qty: 2, status: 'baru', harga: '20', total: '40', pelayan: 'Budi', $createdAt: new Date().toISOString() },
+      { $id: 'ord_bos', kedai: 'KM-AUD-1', meja: 'Meja 3', menu: 'Bakso', qty: 1, status: 'baru', harga: '20', total: '20', pelayan: 'Budi', $createdAt: new Date().toISOString() },
+      { $id: 'ord_locked', kedai: 'KM-AUD-1', meja: 'Meja 4', menu: 'Bakso', qty: 1, status: 'selesai', harga: '20', total: '20', pelayan: 'Budi', kasir: 'Kasir 1', bayar: 'Tunai', $createdAt: new Date().toISOString() },
+      { $id: 'ord_old_1', kedai: 'KM-AUD-1', meja: 'Meja 5', menu: 'Bakso', qty: 2, status: 'selesai', harga: '20', total: '40', pelayan: 'Budi', kasir: 'Kasir 1', bayar: 'QRIS', $createdAt: oldDateIso },
+    ],
+  };
+
+  // 1. Mode Hemat ON: payment logs (LUNAS_MEJA, SPLIT_BILL, TUTUP_SHIFT, SELESAI_BOS) MUST still write
+  const kasirWrap = setupAppwriteCtx({ tablesData: sharedTables });
+  loadScript(kasirWrap.ctx, 'license.js');
+  loadScript(kasirWrap.ctx, 'bahasa.js');
+  loadScript(kasirWrap.ctx, 'offline.js');
+  kasirWrap.ctx.setKodeWarung('KM-AUD-1');
+  kasirWrap.ctx.setHematWritesConfig(true, 'KM-AUD-1');
+  kasirWrap.ctx.setPajakConfig({ mode: 'off', pajakPersen: 0, servicePersen: 0, termasukPajak: false, serviceHanyaDineIn: false }, 'KM-AUD-1');
+  kasirWrap.ctx.simpanSettingServer = async () => true;
+  loadBootedModule(kasirWrap.ctx, 'kasir.js');
+  await kasirWrap.ctx.loadAll();
+
+  vm.runInContext(`stafKasirDipilih = 'Kasir 1'; bayarDipilih = 'Tunai'; kasirState['Meja 1'] = { diskon: 0, bayar: 50 };`, kasirWrap.ctx);
+  await kasirWrap.ctx.selesaiMeja('Meja 1', 0);
+
+  kasirWrap.ctx.document.querySelectorAll = (sel) => (sel === '.split-chk' ? [{ checked: true, getAttribute: () => 'ord_split' }] : []);
+  kasirWrap.ctx.document.querySelector = (sel) => (sel === '.split-qty[data-id="ord_split"]' ? { value: '1' } : null);
+  kasirWrap.ctx.document.getElementById = () => ({
+    innerText: '', innerHTML: '', textContent: '', value: '50', checked: false, disabled: false,
+    style: {}, className: '', classList: { add() {}, remove() {}, toggle() {} },
+  });
+  vm.runInContext(`_splitMeja = 'Meja 2';`, kasirWrap.ctx);
+  await kasirWrap.ctx.prosesSplitBill();
+  await kasirWrap.ctx.simpanShiftKasir();
+
+  const kasirLogs = kasirWrap.createdRows.filter((r) => r.col === 'logs').map((r) => r.data.aksi);
+  assert.ok(kasirLogs.includes('LUNAS_MEJA'), 'LUNAS_MEJA log must be written even when Mode Hemat ON');
+  assert.ok(kasirLogs.includes('SPLIT_BILL'), 'SPLIT_BILL log must be written even when Mode Hemat ON');
+  assert.ok(kasirLogs.includes('TUTUP_SHIFT'), 'TUTUP_SHIFT log must be written even when Mode Hemat ON');
+
+  // Lock selesai check in kasir.js
+  await assert.rejects(() => kasirWrap.ctx.updDoc('orders', 'ord_locked', { status: 'baru' }), /terkunci/i);
+  await assert.rejects(() => kasirWrap.ctx.updDocAman('orders', 'ord_locked', { status: 'batal' }), /terkunci/i);
+  assert.strictEqual(kasirWrap.updatedRows.some((u) => u.rowId === 'ord_locked'), false);
+
+  // Lock selesai check in pelayan.js & dapur.js
+  for (const mod of ['pelayan.js', 'dapur.js']) {
+    const w = setupAppwriteCtx({ tablesData: { ...sharedTables } });
+    loadScript(w.ctx, 'license.js');
+    loadScript(w.ctx, 'bahasa.js');
+    loadScript(w.ctx, 'offline.js');
+    w.ctx.setKodeWarung('KM-AUD-1');
+    loadBootedModule(w.ctx, mod);
+    await w.ctx.loadAll();
+    await assert.rejects(() => w.ctx.updDoc('orders', 'ord_locked', { status: 'baru' }), /terkunci/i);
+    await assert.rejects(() => w.ctx.updDocAman('orders', 'ord_locked', { status: 'masak' }), /terkunci/i);
+    assert.strictEqual(w.updatedRows.length, 0);
+  }
+
+  // 2. bos.js: SELESAI_BOS audit log under Mode Hemat ON + lock selesai + archive >45 days preserves total omset
+  const bosWrap = setupAppwriteCtx({ tablesData: sharedTables });
+  loadScript(bosWrap.ctx, 'license.js');
+  loadScript(bosWrap.ctx, 'bahasa.js');
+  loadScript(bosWrap.ctx, 'offline.js');
+  bosWrap.ctx.setKodeWarung('KM-AUD-1');
+  bosWrap.ctx.setHematWritesConfig(true, 'KM-AUD-1');
+  let serverRekap = { '2025-01': { omset: 100, modal: 40, order: 4, porsi: 5, tunai: 100, qris: 0, transfer: 0 } };
+  bosWrap.ctx.bacaSettingServer = async (key) => (key === 'rekap_bulanan' ? JSON.parse(JSON.stringify(serverRekap)) : null);
+  bosWrap.ctx.simpanSettingServer = async (key, val) => {
+    if (key === 'rekap_bulanan') serverRekap = JSON.parse(JSON.stringify(val));
+    return true;
+  };
+  loadBootedModule(bosWrap.ctx, 'bos.js');
+  await bosWrap.ctx.syncRekapBulanan();
+  await bosWrap.ctx.loadAll();
+
+  await bosWrap.ctx.selesaiBos('ord_bos');
+  assert.ok(bosWrap.createdRows.some((r) => r.col === 'logs' && r.data.aksi === 'SELESAI_BOS'));
+
+  // Trying to revert completed order fails & never hits updateRow
+  await assert.rejects(() => bosWrap.ctx.updDoc('orders', 'ord_locked', { status: 'baru' }), /terkunci/i);
+  const updLockedCount = bosWrap.updatedRows.filter((u) => u.rowId === 'ord_locked').length;
+  assert.strictEqual(updLockedCount, 0);
+  await bosWrap.ctx.batalBos('ord_locked');
+  assert.strictEqual(bosWrap.updatedRows.filter((u) => u.rowId === 'ord_locked').length, 0);
+
+  // Archive >45 days: total omset before == total omset after
+  const totalBefore = Math.round(
+    (vm.runInContext(`db.orders.filter(o => o.status === 'selesai').reduce((a, o) => a + (Number(o.total) || 0), 0)`, bosWrap.ctx)
+      + serverRekap['2025-01'].omset) * 100
+  ) / 100;
+  await bosWrap.ctx.arsipRekap45Hari();
+  assert.ok(bosWrap.deletedRows.some((d) => d.rowId === 'ord_old_1'), 'Old >45d order must be deleted after saving rekap');
+  assert.ok(serverRekap[oldYm] && serverRekap[oldYm].omset >= 40, 'Archived month omset must be stored in rekap_bulanan');
+  assert.strictEqual(serverRekap['2025-01'].omset, 100, 'Existing archived months must be preserved');
+  const totalAfter = Math.round(
+    (vm.runInContext(`db.orders.filter(o => o.status === 'selesai').reduce((a, o) => a + (Number(o.total) || 0), 0)`, bosWrap.ctx)
+      + Object.values(serverRekap).reduce((a, r) => a + (Number(r.omset) || 0), 0)) * 100
+  ) / 100;
+  assert.strictEqual(totalAfter, totalBefore, 'Total omset before and after archiving must match exactly');
+  assert.ok(bosWrap.createdRows.some((r) => r.col === 'logs' && r.data.aksi === 'ARSIP_REKAP_45'));
+}
+
+async function testCsvExportKonsistensi() {
+  const tablesData = {
+    dapurs: [{ $id: 'd1', nama: 'Dapur' }],
+    menus: [
+      { $id: 'm1', nama: 'Nasi Lemak', harga: 12, modal: 5, dapur: 'Dapur', stok: 50, diskon: 0 },
+      { $id: 'm2', nama: 'Kopi O', harga: 4, modal: 1, dapur: 'Dapur', stok: 50, diskon: 10 },
+    ],
+    mejas: [{ $id: 'mj1', nama: 'Meja 1' }],
+    stafs: [{ $id: 's1', nama: 'Ani', peran: 'Kasir', pin: '1234' }],
+    orders: [
+      {
+        $id: 'o1', kedai: 'KM-CSV-1', meja: 'Meja 1', menu: 'Nasi Lemak', qty: 2, status: 'selesai',
+        harga: '12', total: '24', diskon: 0, bayar: 'Tunai', kasir: 'Ani', pelayan: 'Budi',
+        items: JSON.stringify({ c: '=SUM(A1)', v: 'Pedas', tip: 'dine', g: 'N-1' }),
+        // 2026-12-14 16:30 UTC -> 2026-12-14 23:30 WIB (Jakarta), 2026-12-15 00:30 MYT (Kuala Lumpur)
+        $createdAt: '2026-12-14T16:30:00Z',
+      },
+      {
+        $id: 'o2', kedai: 'KM-CSV-1', meja: 'Meja 2', menu: 'Kopi O', qty: 1, status: 'selesai',
+        harga: '3.6', total: '3.6', diskon: 10, bayar: 'QRIS', kasir: 'Ani', pelayan: 'Budi',
+        items: '',
+        $createdAt: '2026-12-14T08:00:00Z',
+      },
+      {
+        $id: 'o3', kedai: 'KM-CSV-1', meja: 'Meja 3', menu: 'Kopi O', qty: 1, status: 'batal',
+        harga: '4', total: '4', diskon: 0, bayar: '', kasir: '', pelayan: 'Budi',
+        items: '',
+        $createdAt: '2026-12-14T09:00:00Z',
+      },
+    ],
+  };
+
+  const { ctx } = setupAppwriteCtx({ tablesData });
+  loadScript(ctx, 'license.js');
+  loadScript(ctx, 'bahasa.js');
+  loadScript(ctx, 'offline.js');
+  ctx.setKodeWarung('KM-CSV-1');
+  ctx.setTimezoneWarung('Asia/Jakarta', 'KM-CSV-1');
+  loadBootedModule(ctx, 'bos.js');
+  await ctx.loadAll();
+
+  // Dashboard omset for 2026-12-14 in Asia/Jakarta includes both o1 & o2 (27.6) and excludes batal (o3)
+  vm.runInContext(`tanggalDipilih = '2026-12-14'; rekapBulananMap = { '2026-12': { omset: 100, modal: 40, order: 5, porsi: 6, tunai: 60, qris: 40, transfer: 0 } };`, ctx);
+  ctx.hitungOmset();
+  const dashOmset = vm.runInContext(`laporanTerakhir.omset`, ctx);
+  assert.strictEqual(dashOmset, 27.6);
+
+  const harian = ctx.buildCsvLaporan({ mode: 'harian', tanggal: '2026-12-14' });
+  assert.strictEqual(harian.filename, 'KM-CSV-1_2026-12-14.csv');
+  assert.strictEqual(harian.totalOmset, dashOmset);
+  assert.strictEqual(harian.rowCount, 2);
+  const lines = harian.csv.split('\r\n');
+  assert.strictEqual(lines[0], 'tanggal,meja,menu,qty,harga,total,diskon,bayar,kasir,pelayan,status,varian,catatan');
+  // Formula-injection prefix sanitized on catatan
+  assert.ok(lines.some((ln) => ln.includes("'=SUM(A1)")));
+  // Sum of CSV 'total' column matches dashboard omset
+  const csvSumHarian = Math.round(lines.slice(1).reduce((a, ln) => a + Number(ln.split(',')[5]), 0) * 100) / 100;
+  assert.strictEqual(csvSumHarian, dashOmset);
+
+  // Switch timezone to Asia/Kuala_Lumpur -> o1 moves to 2026-12-15!
+  ctx.setTimezoneWarung('Asia/Kuala_Lumpur', 'KM-CSV-1');
+  const myt14 = ctx.buildCsvLaporan({ mode: 'harian', tanggal: '2026-12-14' });
+  assert.strictEqual(myt14.rowCount, 1);
+  assert.strictEqual(myt14.totalOmset, 3.6);
+  const myt15 = ctx.buildCsvLaporan({ mode: 'harian', tanggal: '2026-12-15' });
+  assert.strictEqual(myt15.rowCount, 1);
+  assert.strictEqual(myt15.totalOmset, 24);
+
+  // Monthly CSV includes both live 2026-12 orders (27.6) AND archived rekap_bulanan (100) => 127.6
+  const bulanan = ctx.buildCsvLaporan({ mode: 'bulanan', bulan: '2026-12' });
+  assert.strictEqual(bulanan.filename, 'KM-CSV-1_2026-12.csv');
+  assert.strictEqual(bulanan.totalOmset, 127.6);
+  const rentang = ctx.buildCsvLaporan({ mode: 'rentang', dari: '2026-12-14', sampai: '2026-12-15' });
+  assert.strictEqual(rentang.filename, 'KM-CSV-1_2026-12-14_sd_2026-12-15.csv');
+  assert.strictEqual(rentang.totalOmset, 27.6);
+}
+
 (async () => {
   await testPajakDanService();
   await testHargaDiskonDanSplitProportion();
@@ -365,7 +709,10 @@ async function testTimezoneBoundary() {
   await testApproveAddonDelta();
   await testOfflineIdempotency();
   await testTimezoneBoundary();
-  console.log('ALL_TESTS_PASSED (6/6 suites)');
+  await testNotaIndukDanSplitMetaG();
+  await testAuditLogHematDanLockSelesaiDanArsip();
+  await testCsvExportKonsistensi();
+  console.log('ALL_TESTS_PASSED (9/9 suites)');
 })().catch((err) => {
   console.error(err);
   process.exit(1);

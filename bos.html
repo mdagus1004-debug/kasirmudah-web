@@ -166,6 +166,16 @@
           <input id="inputWaBos" placeholder="6281234567890">
           <button class="btn-primary no-print" onclick="kirimWaBos()" style="width:100%;margin-top:8px">WhatsApp</button>
           <div class="row no-print" style="margin-top:8px"><button class="btn-ghost" onclick="window.print()" id="btnPrint" data-i18n="print">Print</button><button class="btn-ghost" onclick="salinLaporan()" id="btnSalin" data-i18n="salin">Salin</button></div>
+          <div class="no-print" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--line-soft)">
+            <div class="row" style="gap:8px">
+              <button class="btn-ghost" onclick="exportCsvHarian()" id="btnCsvHarian" data-i18n="export_csv_harian">Export CSV Tanggal</button>
+              <button class="btn-ghost" onclick="exportCsvRentang()" id="btnCsvRentang" data-i18n="export_csv_rentang">Export CSV Rentang</button>
+            </div>
+            <div class="row" style="gap:8px;margin-top:8px">
+              <input type="month" id="csvBulanPilih" style="flex:1">
+              <button class="btn-ghost" onclick="exportCsvBulanan()" id="btnCsvBulanan" data-i18n="export_csv_bulanan">Export CSV Bulanan</button>
+            </div>
+          </div>
           <p class="muted" id="salinInfo" style="margin:6px 0 0"></p>
           <div class="no-print" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line-soft)">
             <h2 id="txtArsip" data-i18n="arsip" style="margin-bottom:8px">Arsip</h2>
