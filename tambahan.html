@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tambah Fitur - WarungKu</title>
+<link rel="stylesheet" href="style.css?v=13.0">
+<style>
+.kode-box{margin-top:16px;background:var(--warn-bg);border:1px solid var(--warn-line);border-radius:12px;padding:12px 14px;font-size:11.5px;letter-spacing:.06em;color:var(--warn);text-transform:uppercase;font-weight:700}
+.kode-box b{display:block;font-family:var(--font-mono);font-size:17px;letter-spacing:.04em;color:var(--ink);text-transform:none;margin-top:3px}
+.qr-pay{margin:16px auto 0;width:196px;display:block;border-radius:12px;border:1px solid var(--line)}
+.pay-info{text-align:center;color:var(--muted);font-size:12.5px;margin:10px 0 0}
+.pay-info b{color:var(--ink);font-size:14px}
+.plan-stack{display:flex;flex-direction:column;gap:8px;margin-top:16px}
+.plan-btn{display:flex;justify-content:space-between;align-items:center;width:100%;min-height:46px;padding:12px 14px;transition:background .15s}
+.plan-btn:hover{background:var(--surface-muted)}
+.plan-btn small{font-family:var(--font-mono);color:var(--muted);font-weight:600}
+.loading-overlay{position:fixed;inset:0;background:rgba(255,255,255,0.8);z-index:99;display:none;align-items:center;justify-content:center}
+</style>
+</head>
+<body class="auth-page">
+<div class="loading-overlay" id="loadingOverlay"><div class="spinner"></div></div>
+
+<div class="auth-wrap"><div class="auth-card">
+<div class="auth-eyebrow" data-i18n="kasir_restoran">Kasir Restoran</div>
+<h2 data-i18n="tambah_fitur">Tambah Fitur</h2>
+<p class="muted" style="margin-bottom:12px" data-i18n="tambah_fitur_desc">Tambah meja atau staf jika jatah habis.</p>
+
+<div id="pilihBahasa" style="margin-top:12px"></div>
+
+<div class="kode-box">
+    <span data-i18n="kod_warung">Kode Warung</span>
+    <b id="kode">-</b>
+    <input id="kodeInput" placeholder="KM-XXXX-XXXX" style="display:none;margin-top:8px;width:100%;padding:8px;border:1px solid var(--line);border-radius:6px">
+</div>
+
+<img class="qr-pay" src="dana.jpg" alt="QR Pembayaran">
+<p class="pay-info">DANA / WA<br><b>0877-4914-0953</b></p>
+
+<div class="plan-stack">
+    <!-- Format: ajukan(jenis_db, jumlah_tambah, label_bahasa, harga_label) -->
+    <button class="plan-btn" onclick="ajukan('meja', 15, 'tambah_meja', 'Rp 10.000')">
+        <span data-i18n="tambah_meja">Tambah Meja (+15)</span> <small>Rp 10.000</small>
+    </button>
+    <button class="plan-btn" onclick="ajukan('pelayan', 1, 'tambah_pelayan', 'Rp 10.000')">
+        <span data-i18n="tambah_pelayan">Tambah Pelayan</span> <small>Rp 10.000</small>
+    </button>
+    <button class="plan-btn" onclick="ajukan('dapur', 1, 'tambah_dapur', 'Rp 15.000')">
+        <span data-i18n="tambah_dapur">Tambah Dapur</span> <small>Rp 15.000</small>
+    </button>
+    <button class="plan-btn" onclick="ajukan('kasir', 1, 'tambah_kasir', 'Rp 15.000')">
+        <span data-i18n="tambah_kasir">Tambah Kasir</span> <small>Rp 15.000</small>
+    </button>
+    
+    <button class="btn-primary" style="width:100%;margin-top:12px" onclick="cekLagi()" data-i18n="cek_status">Cek Status Lisensi</button>
+</div>
+
+<p class="muted" style="text-align:center;margin-top:14px;font-size:12px" data-i18n="bayar_qr">Bayar via QR di atas, lalu pilih paket. Tunggu approve admin, lalu Cek Status.</p>
+</div></div>
+
+<script src="config.js"></script>
+<script src="license.js"></script>
+<script src="bahasa.js?v=12.0"></script>
+<script>
+// Helper terjemahan singkat
+function TT(k, fb){ try{ if(typeof T==='function'){ var v=T(k); if(v!==k) return v; } }catch(e){} return fb||k; }
+
+// Inisialisasi awal
+(function(){
+  var k = window.getKodeWarung();
+  document.getElementById('kode').textContent = k || '-';
+  if(!k) {
+      document.getElementById('kodeInput').style.display = 'block';
+      document.getElementById('kode').style.display = 'none';
+  }
+  if(typeof window.terapkanTerjemahanOtomatis === 'function') window.terapkanTerjemahanOtomatis();
+})();
+
+function ambilKodeAktif(){
+  var k = window.getKodeWarung();
+  if(!k){
+    k = (document.getElementById('kodeInput').value || '').trim().toUpperCase();
+    if(k && window.setKodeWarung) window.setKodeWarung(k);
+  }
+  return k;
+}
+
+async function ajukan(jenisDb, jumlah, labelKey, hargaLabel){
+  var cfg = window.WARUNG_CONFIG; 
+  var kode = ambilKodeAktif(); 
+  var email = localStorage.getItem('km_email') || '';
+  
+  if(!kode){ alert(TT('kode_warung','Kode Warung') + ' kosong!'); return; }
+  
+  // Loading UI
+  var btn = event.target.closest('button');
+  var originalText = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = TT('mengirim','Mengirim...') + ' <span class="spinner-small"></span>';
+
+  try {
+      // Gunakan tabel addon_requests yang sudah ada di config.js
+      var tabelID = cfg.COL.addon_requests; 
+      
+      // Format paket agar mudah dibaca admin
+      var namaFitur = TT(labelKey, jenisDb);
+      var paketLabel = 'Tambah ' + namaFitur + ' (' + jumlah + ')';
+
+      var payload = {
+          rowId: 'unique()', 
+          data: { 
+              kode_warung: kode, 
+              email_pembeli: email, 
+              jenis_addon: jenisDb, // meja, pelayan, kasir, dapur
+              paket: paketLabel,
+              jumlah_lama: 0, // Bisa diisi logic nanti jika perlu
+              jumlah_baru: jumlah,
+              status: 'menunggu', 
+              tanggal_bayar: new Date().toISOString() 
+          }
+      };
+
+      // Kirim ke Appwrite
+      var res = await fetch(cfg.APPWRITE_ENDPOINT + '/tablesdb/' + cfg.DB_ID + '/tables/' + tabelID + '/rows', {
+        method:'POST', 
+        headers:{ 'Content-Type':'application/json', 'X-Appwrite-Project': cfg.APPWRITE_PROJECT },
+        body: JSON.stringify(payload)
+      });
+      
+      if(!res.ok){ 
+          var errData = await res.json().catch(()=>({}));
+          throw new Error(errData.message || 'Gagal koneksi server');
+      }
+      
+      // Buka WhatsApp
+      var pesan = 'Halo Admin WarungKu,\nSaya mau tambah fitur.\n\nKode Warung: ' + kode + '\nPaket: ' + paketLabel + '\nHarga: ' + hargaLabel + '\n\nBukti transfer sudah saya kirim ya.';
+      window.open('https://wa.me/6287749140953?text='+encodeURIComponent(pesan), '_blank');
+      
+      alert(TT('berhasil','Berhasil') + '! Permintaan dikirim. Silakan tunggu konfirmasi Admin.');
+      
+  } catch(e) {
+      alert(TT('gagal','Gagal') + ': ' + e.message);
+  } finally {
+      btn.disabled = false;
+      btn.innerHTML = originalText;
+  }
+}
+
+async function cekLagi(){
+  var kode = ambilKodeAktif();
+  if(!kode){ alert(TT('kode_warung','Kode Warung') + ' kosong!'); return; }
+  
+  var btn = event.target;
+  btn.disabled = true;
+  btn.innerText = TT('loading','Memuat...');
+  
+  try {
+      // Refresh lisensi dari server
+      var lis = await window.cekLisensi(kode);
+      if(window.isLisensiAktif(lis)){ 
+          alert(TT('lisensi_aktif','Lisensi Aktif! Memuat ulang...'));
+          window.location.reload();
+      } else { 
+          alert(TT('lisensi_tidak_aktif','Lisensi Belum Aktif/Diperpanjang')); 
+      }
+  } catch(e) {
+      alert('Error: ' + e.message);
+  } finally {
+      btn.disabled = false;
+      btn.innerText = TT('cek_status','Cek Status');
+  }
+}
+</script>
+</body>
+</html>
