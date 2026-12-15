@@ -407,11 +407,11 @@ async function testApproveAddonDelta() {
       Object.assign(mockLic, body.data);
       return mk(200, mockLic);
     }
-    if (u.includes('/tables/6961e3e2000c1c5ba2e9/rows/') && method === 'GET') {
+    if (u.includes('/tables/6b1dcd970021495f7361/rows/') && method === 'GET') {
       const id = u.split('/').pop();
       return mockAddons[id] ? mk(200, mockAddons[id]) : mk(404, { message: 'Not found' });
     }
-    if (u.includes('/tables/6961e3e2000c1c5ba2e9/rows/') && method === 'PATCH') {
+    if (u.includes('/tables/6b1dcd970021495f7361/rows/') && method === 'PATCH') {
       const id = u.split('/').pop();
       Object.assign(mockAddons[id], body.data);
       return mk(200, mockAddons[id]);
@@ -874,7 +874,7 @@ async function testKeamananRateLimitDanBackupWorker() {
     logs: '6b0f00a90020ec804e49',
     settings: '6b1bd5ff003c6d5a0b83',
     licenses: '6b0f0fee0023562e1174',
-    addon_requests: '6961e3e2000c1c5ba2e9',
+    addon_requests: '6b1dcd970021495f7361',
     perpanjang_requests: '6b1bd51a00283d4e9ca0',
   };
   const idToName = Object.fromEntries(Object.entries(tableIds).map(([k, v]) => [v, k]));
@@ -1034,7 +1034,7 @@ async function testWorkerProxyDanKeamanan() {
     '6b0eba8800128647bee8': 'orders',
     '6b1bd5ff003c6d5a0b83': 'settings',
     '6b1bd51a00283d4e9ca0': 'perpanjangs',
-    '6961e3e2000c1c5ba2e9': 'addons',
+    '6b1dcd970021495f7361': 'addons',
   };
 
   const appwriteUsers = [
