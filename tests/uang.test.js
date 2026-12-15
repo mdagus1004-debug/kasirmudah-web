@@ -1022,6 +1022,8 @@ async function testWorkerProxyDanKeamanan() {
       { $id: 's_mu', key: 'mata_uang_KM-PROXY-1', value: JSON.stringify({ simbol: 'RM', sen: '2' }) },
       { $id: 's_rek', key: 'rekap_bulanan_KM-PROXY-1', value: JSON.stringify({ '2026-12': { omset: 999 } }) },
     ],
+    perpanjangs: [],
+    addons: [],
   };
 
   const tMap = {
@@ -1031,7 +1033,16 @@ async function testWorkerProxyDanKeamanan() {
     '6b0eb96e001b653b9591': 'menus',
     '6b0eba8800128647bee8': 'orders',
     '6b1bd5ff003c6d5a0b83': 'settings',
+    '6b1bd51a00283d4e9ca0': 'perpanjangs',
+    '6961e3e2000c1c5ba2e9': 'addons',
   };
+
+  const appwriteUsers = [
+    { $id: 'usr_owner_1', email: 'owner@test.com' },
+    { $id: 'usr_other_2', email: 'other@test.com' },
+    { $id: 'usr_newowner', email: 'newowner@test.com' },
+  ];
+  const createdPermissions = [];
 
   function filterRowsByUrl(list, urlStr) {
     let out = [...list];
@@ -1053,8 +1064,18 @@ async function testWorkerProxyDanKeamanan() {
 
     if (u.endsWith('/account') && method === 'GET') {
       const sec = opts.headers && opts.headers['X-Appwrite-Session'];
-      if (sec === 'valid-otp-secret') return mk(200, { email: 'newowner@test.com' });
+      if (sec === 'valid-otp-secret') return mk(200, { $id: 'usr_newowner', email: 'newowner@test.com' });
+      if (sec === 'valid-no-uid-secret') return mk(200, { email: 'ghostowner@test.com' });
       return mk(401, { message: 'Invalid session' });
+    }
+
+    if (u.includes('/v1/users') && method === 'GET') {
+      const userById = u.match(/\/v1\/users\/([^/?]+)$/);
+      if (userById) {
+        const hit = appwriteUsers.find((usr) => usr.$id === decodeURIComponent(userById[1]));
+        return hit ? mk(200, hit) : mk(404, { message: 'User not found' });
+      }
+      return mk(200, { users: filterRowsByUrl(appwriteUsers, u) });
     }
 
     const rowMatch = u.match(/\/tablesdb\/6b0eb769002eaf3037c2\/tables\/([^/]+)\/rows(?:\/([^/?]+))?/);
@@ -1070,6 +1091,7 @@ async function testWorkerProxyDanKeamanan() {
       if (method === 'POST') {
         const rid = body.rowId && body.rowId !== 'unique()' ? body.rowId : ('id_' + (db[col].length + 1));
         if (db[col].some((r) => r.$id === rid)) return mk(409, { message: 'Document with the requested ID already exists' });
+        createdPermissions.push({ col, rowId: rid, permissions: body.permissions || null });
         const row = { $id: rid, $createdAt: new Date().toISOString(), ...body.data };
         db[col].push(row);
         return mk(201, row);
@@ -1132,11 +1154,13 @@ async function testWorkerProxyDanKeamanan() {
       assert.strictEqual(s.has_pin, true);
     }
 
-    // 4. /api/meja/* role + cross-warung checks
+    // 4. /api/meja/* role + cross-warung checks + owner-only permissions
     const mejaKasirCreate = await callWorker(worker, env, '/api/meja/create', 'POST', { kode_warung: 'KM-PROXY-1', data: { nama: 'VIP' } }, kasirHdr);
     assert.strictEqual(mejaKasirCreate.status, 403);
     const mejaBosCreate = await callWorker(worker, env, '/api/meja/create', 'POST', { kode_warung: 'KM-PROXY-1', data: { nama: 'VIP' } }, bosHdr);
     assert.strictEqual(mejaBosCreate.status, 200);
+    const mejaPerm = createdPermissions.find((p) => p.col === 'mejas');
+    assert.deepStrictEqual(mejaPerm.permissions, ['read("user:usr_owner_1")', 'update("user:usr_owner_1")']);
     const mejaCrossDel = await callWorker(worker, env, '/api/meja/delete', 'POST', { kode_warung: 'KM-PROXY-1', id: 'mj_other' }, bosHdr);
     assert.strictEqual(mejaCrossDel.status, 403);
     const mejaBosUpd = await callWorker(worker, env, '/api/meja/update', 'POST', { kode_warung: 'KM-PROXY-1', id: mejaBosCreate.body.row.$id, data: { nama: 'VIP-2' } }, bosHdr);
@@ -1174,17 +1198,38 @@ async function testWorkerProxyDanKeamanan() {
     });
     assert.strictEqual(katCreate.status, 200);
     assert.strictEqual(katCreate.body.row.status, 'tunggu'); // forced from 'selesai' -> 'tunggu'
+    const katPerm = createdPermissions.find((p) => p.col === 'orders');
+    assert.deepStrictEqual(katPerm.permissions, ['read("user:usr_owner_1")', 'update("user:usr_owner_1")']);
 
     const katPrivSetting = await callWorker(worker, env, '/api/setting/get', 'POST', { kode_warung: 'KM-PROXY-1', source: 'katalog', keyPrefix: 'rekap_bulanan' });
     assert.strictEqual(katPrivSetting.status, 403);
     const katDisabled = await callWorker(worker, env, '/api/menu/list', 'POST', { kode_warung: 'KM-OTHER-2', source: 'katalog' });
     assert.strictEqual(katDisabled.status, 403);
 
-    // 8. /api/license/create-by-otp verifies OTP session, strips pin_bos, returns token
+    // 7b. /api/perpanjang/request & /api/addon/request attach owner-only permissions
+    const perpRes = await callWorker(worker, env, '/api/perpanjang/request', 'POST', {
+      kode_warung: 'KM-PROXY-1', paket: '1 Bulan', tambah_hari: 30, email_pembeli: 'owner@test.com',
+    });
+    assert.strictEqual(perpRes.status, 200);
+    const perpPerm = createdPermissions.find((p) => p.col === 'perpanjangs');
+    assert.deepStrictEqual(perpPerm.permissions, ['read("user:usr_owner_1")', 'update("user:usr_owner_1")']);
+
+    const addonRes = await callWorker(worker, env, '/api/addon/request', 'POST', {
+      kode_warung: 'KM-PROXY-1', jenis_addon: 'meja', paket: 'Tambah 5 Meja', jumlah_lama: 10, jumlah_baru: 15,
+    });
+    assert.strictEqual(addonRes.status, 200);
+    const addonPerm = createdPermissions.find((p) => p.col === 'addons');
+    assert.deepStrictEqual(addonPerm.permissions, ['read("user:usr_owner_1")', 'update("user:usr_owner_1")']);
+
+    // 8. /api/license/create-by-otp verifies OTP session, strips pin_bos, returns token, sets owner-only permissions (never Role.any)
     const otpBad = await callWorker(worker, env, '/api/license/create-by-otp', 'POST', {
       email: 'newowner@test.com', namaWarung: 'Warung Baru', pinBos: '4321', otpSession: { secret: 'bad' },
     });
     assert.strictEqual(otpBad.status, 403);
+    const otpNoUid = await callWorker(worker, env, '/api/license/create-by-otp', 'POST', {
+      email: 'ghostowner@test.com', namaWarung: 'Warung Hantu', pinBos: '4321', otpSession: { secret: 'valid-no-uid-secret' },
+    });
+    assert.strictEqual(otpNoUid.status, 400);
     const otpOk = await callWorker(worker, env, '/api/license/create-by-otp', 'POST', {
       email: 'newowner@test.com', namaWarung: 'Warung Baru', pinBos: '4321', otpSession: { secret: 'valid-otp-secret' },
     });
@@ -1192,6 +1237,13 @@ async function testWorkerProxyDanKeamanan() {
     assert.ok(otpOk.body.token);
     assert.strictEqual(otpOk.body.warung.pin_bos, undefined);
     assert.strictEqual(otpOk.body.warung.has_pin_bos, true);
+    const licPerm = createdPermissions.find((p) => p.col === 'licenses');
+    assert.deepStrictEqual(licPerm.permissions, ['read("user:usr_newowner")', 'update("user:usr_newowner")']);
+
+    for (const rec of createdPermissions) {
+      assert.ok(Array.isArray(rec.permissions) && rec.permissions.length === 2, 'Expected owner permissions for ' + rec.col);
+      assert.ok(rec.permissions.every((p) => !/any/i.test(p)), 'Role.any forbidden in ' + rec.col);
+    }
   } finally {
     global.fetch = prevFetch;
   }
