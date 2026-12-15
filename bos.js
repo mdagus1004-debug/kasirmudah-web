@@ -1202,12 +1202,25 @@ document.getElementById('listStaf').innerHTML = db.stafs.map(x => `<div class="i
 document.getElementById('inMenuDapur').innerHTML = db.dapurs.map(d => `<option>${esc(d.nama)}</option>`).join('') || '<option value="">Buat Dapur Dulu</option>';
 toggleDapurStaf(); updateCekOtomatis();
 }
+function getDeviceId(){
+  try{
+    let id = localStorage.getItem('km_device_id') || '';
+    if(!id){
+      id = 'dev_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 10);
+      localStorage.setItem('km_device_id', id);
+    }
+    return id;
+  }catch(e){
+    return 'dev_' + Date.now().toString(36);
+  }
+}
 function baseUrl(){ return location.origin + location.pathname.substring(0, location.pathname.lastIndexOf('/') + 1); }
 function qrItems(){
 let items = [];
-db.dapurs.forEach(d => { items.push({ judul: d.nama, sub: 'DAPUR • ' + d.nama, url: baseUrl() + 'dapur.html?kode=' + encodeURIComponent(KODE) + '&dapur=' + encodeURIComponent(d.nama) + '&lock=1' }); });
-items.push({ judul: 'KASIR', sub: 'KASIR • ' + KODE, url: baseUrl() + 'kasir.html?kode=' + encodeURIComponent(KODE) + '&lock=1' });
-items.push({ judul: 'PELAYAN', sub: 'PELAYAN • ' + KODE, url: baseUrl() + 'pelayan.html?kode=' + encodeURIComponent(KODE) + '&lock=1' });
+let devParam = '&device=' + encodeURIComponent(getDeviceId());
+db.dapurs.forEach(d => { items.push({ judul: d.nama, sub: 'DAPUR • ' + d.nama, url: baseUrl() + 'dapur.html?kode=' + encodeURIComponent(KODE) + '&dapur=' + encodeURIComponent(d.nama) + '&lock=1' + devParam }); });
+items.push({ judul: 'KASIR', sub: 'KASIR • ' + KODE, url: baseUrl() + 'kasir.html?kode=' + encodeURIComponent(KODE) + '&lock=1' + devParam });
+items.push({ judul: 'PELAYAN', sub: 'PELAYAN • ' + KODE, url: baseUrl() + 'pelayan.html?kode=' + encodeURIComponent(KODE) + '&lock=1' + devParam });
 return items;
 }
 function renderQR(){

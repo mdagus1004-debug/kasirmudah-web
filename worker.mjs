@@ -48,7 +48,11 @@ let lastBackupState = {
 function json(obj, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(obj), {
     status,
-    headers: { 'Content-Type': 'application/json', ...extraHeaders }
+    headers: {
+      'Content-Type': 'application/json',
+      'Access-Control-Allow-Origin': '*',
+      ...extraHeaders,
+    }
   });
 }
 
@@ -311,6 +315,32 @@ async function createShopSession(env, payload) {
   return token;
 }
 
+async function deleteMatchingShopSessions(env, kodeWarung, peran, nama) {
+  if (!env.ADMIN_KV) return;
+  const targetKode = String(kodeWarung || '').trim().toUpperCase();
+  const targetPeran = String(peran || '').trim().toLowerCase();
+  const targetNama = String(nama || '').trim().toLowerCase();
+  let cursor = undefined;
+  do {
+    const listed = await env.ADMIN_KV.list(cursor ? { prefix: 'shop_sess:', cursor } : { prefix: 'shop_sess:' });
+    const keys = (listed && Array.isArray(listed.keys)) ? listed.keys : [];
+    for (const k of keys) {
+      try {
+        const existing = await env.ADMIN_KV.get(k.name, 'json');
+        if (
+          existing &&
+          String(existing.kode_warung || '').trim().toUpperCase() === targetKode &&
+          String(existing.peran || '').trim().toLowerCase() === targetPeran &&
+          String(existing.nama || '').trim().toLowerCase() === targetNama
+        ) {
+          await env.ADMIN_KV.delete(k.name);
+        }
+      } catch (_) {}
+    }
+    cursor = (listed && !listed.list_complete && listed.cursor) ? listed.cursor : undefined;
+  } while (cursor);
+}
+
 async function verifyShopSession(request, env, expectedKode, allowedRoles = ['bos', 'kasir', 'pelayan', 'dapur']) {
   if (!env.ADMIN_KV) return { ok: false, status: 503, error: 'ADMIN_KV belum di-bind di environment server.' };
   const token = getShopTokenFromRequest(request);
@@ -568,7 +598,7 @@ export default {
     const path = url.pathname;
     const method = request.method.toUpperCase();
 
-    const SENSITIVE = new Set(['/server.js','/worker.js','/worker.mjs','/wrangler.toml','/package.json','/package-lock.json','/bun.lock','/bun.lockb','/metadata.json','/.env','/.env.example','/RESTORE.md']);
+    const SENSITIVE = new Set(['/server.js', '/worker.js', '/worker.mjs', '/wrangler.toml', '/package.json', '/package-lock.json', '/bun.lock', '/bun.lockb', '/metadata.json', '/.env', '/.env.example', '/RESTORE.md']);
     if (SENSITIVE.has(path) || path.startsWith('/tests/') || path.startsWith('/.github/') || path.startsWith('/private_backups/')) {
       return new Response('Not found', { status: 404 });
     }
@@ -821,13 +851,12 @@ export default {
         const tgl = String(body?.sampai_tanggal || '').trim();
         const aktif = body?.aktif === undefined ? true : Boolean(body.aktif);
         if (!kode || !/^\d{4}-\d{2}-\d{2}$/.test(tgl)) return json({ ok: false, error: 'kode_warung dan sampai_tanggal (YYYY-MM-DD) wajib valid.' }, 400);
-        const ownerPermissions = await resolveShopOwnerPermissions(env, kode, {
-          ownerUserId: body?.ownerUserId || body?.userId,
-          email: body?.email_pembeli || body?.email,
-        });
-        const createPayload = { rowId: 'unique()', data: { kode_warung: kode, sampai_tanggal: tgl, aktif } };
-        if (ownerPermissions) createPayload.permissions = ownerPermissions;
-        const r = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + LICENSES_TABLE_ID + '/rows', 'POST', createPayload);
+        const payload = { rowId: 'unique()', data: { kode_warung: kode, sampai_tanggal: tgl, aktif } };
+        if (body?.email_pembeli) {
+          const perms = await resolveShopOwnerPermissions(env, kode, { email: body.email_pembeli });
+          if (perms) payload.permissions = perms;
+        }
+        const r = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + LICENSES_TABLE_ID + '/rows', 'POST', payload);
         if (!r.ok) return json({ ok: false, error: (r.data && r.data.message) || 'Gagal buat lisensi' }, 502);
         return json({ ok: true, row: sanitizeLicense(r.data) });
       }
@@ -847,83 +876,110 @@ export default {
         return json({ ok: true });
       }
 
-      // ---------- PUBLIC / SHOP LICENSE & AUTH ENDPOINTS ----------
+      // ---------- PUBLIC / SHOP PROXY ENDPOINTS (ZERO ANY PERMISSION) ----------
+
+      // LICENSE CHECK
       if (path === '/api/license/check' && method === 'POST') {
         if (!env.APPWRITE_API_KEY) return json({ ok: false, error: 'APPWRITE_API_KEY belum diset di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
         const kode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
-        const email = String(body?.email || '').trim().toLowerCase();
-        if (!kode && !email) return json({ ok: false, error: 'kode_warung atau email wajib diisi.' }, 400);
+        const email = String(body?.email || body?.email_pembeli || '').trim().toLowerCase();
+        if (!kode && !email) return json({ ok: false, error: 'kode_warung atau email wajib diisi' }, 400);
         if (kode === 'BOS-MASTER-1') {
-          const master = await findLicenseByKode(env, kode).catch(() => null);
-          return json({
-            ok: true,
-            lisensi: sanitizeLicense(master) || { kode_warung: kode, aktif: true, nama_warung: 'BOS MASTER', katalog: 1, has_pin_bos: true }
-          });
+          return json({ ok: true, lisensi: { kode_warung: 'BOS-MASTER-1', aktif: true, nama_warung: 'BOS MASTER', katalog: 1, has_pin_bos: true } });
         }
         const lis = kode ? await findLicenseByKode(env, kode) : await findLicenseByEmail(env, email);
         return json({ ok: true, lisensi: sanitizeLicense(lis) });
       }
 
+      // LOGIN PIN (SHOP SESSION + RATE LIMIT + [BUG-2] SINGLE SESSION PER KODE+PERAN+NAMA)
       if (path === '/api/auth/login-pin' && method === 'POST') {
         if (!env.APPWRITE_API_KEY) return json({ ok: false, error: 'APPWRITE_API_KEY belum diset di environment server.' }, 503);
         if (!env.ADMIN_KV) return json({ ok: false, error: 'ADMIN_KV belum di-bind di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
-        const cleanPin = String(body?.pin || '').trim();
+        const pin = String(body?.pin || '').trim();
         const cleanPeran = String(body?.peran || 'bos').trim().toLowerCase();
-        if (!cleanKode) return json({ ok: false, error: 'Kode warung wajib diisi.' }, 400);
-        if (!/^\d{4}$/.test(cleanPin)) return json({ ok: false, error: 'PIN wajib 4 angka!' }, 400);
-        if (!['bos', 'kasir', 'pelayan', 'dapur'].includes(cleanPeran)) return json({ ok: false, error: 'Peran tidak valid.' }, 400);
+        if (!cleanKode || !/^\d{4}$/.test(pin)) {
+          return json({ ok: false, error: 'Kode warung dan PIN 4 angka wajib valid.' }, 400);
+        }
+        if (!['bos', 'kasir', 'pelayan', 'dapur'].includes(cleanPeran)) {
+          return json({ ok: false, error: 'Peran tidak valid.' }, 400);
+        }
 
         const ip = getClientIp(request);
-        const rlKey = 'pin_rl:' + ip + ':' + cleanKode;
+        const rlKey = 'pin_rl:' + ip + ':' + cleanKode + ':' + cleanPeran;
         const now = Date.now();
         let rec = await env.ADMIN_KV.get(rlKey, 'json');
         if (rec && now >= rec.resetAt) { await env.ADMIN_KV.delete(rlKey); rec = null; }
         if (rec && rec.count >= PIN_LOGIN_MAX_ATTEMPTS) {
           const retryAfterSec = Math.max(1, Math.ceil((rec.resetAt - now) / 1000));
-          return json({ ok: false, throttled: true, retryAfterSec, error: 'Terlalu banyak percobaan PIN. Coba lagi dalam ' + retryAfterSec + ' detik.' }, 429, { 'Retry-After': String(retryAfterSec) });
+          return json({
+            ok: false, throttled: true, retryAfterSec,
+            error: 'Terlalu banyak percobaan PIN salah. Coba lagi dalam ' + retryAfterSec + ' detik.'
+          }, 429, { 'Retry-After': String(retryAfterSec) });
         }
 
-        const lis = await findLicenseByKode(env, cleanKode);
-        if (!lis) return json({ ok: false, error: 'Kode warung tidak ditemukan: ' + cleanKode }, 404);
-        const tz = await getShopTimezone(env, cleanKode);
+        const lis = cleanKode === 'BOS-MASTER-1'
+          ? { kode_warung: 'BOS-MASTER-1', aktif: true, nama_warung: 'BOS MASTER', pin_bos: env.MASTER_PIN || '', katalog: 1 }
+          : await findLicenseByKode(env, cleanKode);
+        if (!lis) {
+          return json({ ok: false, error: 'Kode warung tidak ditemukan: ' + cleanKode }, 404);
+        }
+        const kodeFinal = String(lis.kode_warung || cleanKode).trim().toUpperCase();
+        const tz = await getShopTimezone(env, kodeFinal);
         if (!isLicenseActiveServer(lis, tz)) {
-          return json({ ok: false, error: lis.sampai_tanggal && lis.sampai_tanggal < formatYmdInTz(new Date(), tz) ? ('Masa aktif warung (' + cleanKode + ') habis sampai ' + lis.sampai_tanggal + '.') : ('Kode warung tidak aktif: ' + cleanKode), lisensi: sanitizeLicense(lis) }, 403);
+          return json({
+            ok: false, expired: true,
+            lisensi: sanitizeLicense(lis),
+            error: 'Lisensi warung ' + kodeFinal + ' tidak aktif atau sudah kedaluwarsa.'
+          }, 403);
         }
 
-        const stafs = await fetchAllTableRows(env, STAFS_TABLE_ID, [qEqual('kedai', cleanKode)]);
+        let matched = false;
+        let namaStaf = '';
+        let dapurStaf = '';
         const pinBos = String(lis.pin_bos || '').trim();
-        const targetRoleName = cleanPeran === 'bos' ? 'Bos' : (cleanPeran === 'kasir' ? 'Kasir' : (cleanPeran === 'pelayan' ? 'Pelayan' : 'Dapur'));
-        const candidateStafs = stafs.filter(s => s.peran === targetRoleName || s.peran === 'Bos');
 
-        const anyPinConfigured = Boolean(pinBos) || candidateStafs.some(s => /^\d{4}$/.test(String(s.pin || '').trim()));
-        if (!anyPinConfigured) {
-          return json({ ok: false, noPinSet: true, error: cleanPeran === 'bos' ? 'Belum ada PIN BOS. Buat PIN BOS 4 angka dulu.' : ('Belum ada PIN ' + targetRoleName + ' atau PIN BOS. Minta BOS buat di BOS > Rakit.') }, 400);
-        }
-
-        let matchedStaf = null;
-        for (const s of candidateStafs) {
-          const sPin = String(s.pin || '').trim();
-          if (sPin && await safeEqual(cleanPin, sPin)) {
-            matchedStaf = s;
-            break;
+        if (cleanPeran === 'bos') {
+          if (!pinBos) {
+            return json({ ok: false, noPinSet: true, error: 'PIN BOS belum dibuat.' }, 401);
+          }
+          if (await safeEqual(pin, pinBos)) {
+            matched = true;
+            namaStaf = 'BOS';
+          }
+        } else {
+          const stafs = await fetchAllTableRows(env, STAFS_TABLE_ID, [qEqual('kedai', kodeFinal)]);
+          for (const s of stafs) {
+            const sRole = String(s.peran || '').trim().toLowerCase();
+            const sPin = String(s.pin || '').trim();
+            if ((sRole === cleanPeran || sRole === 'bos') && sPin && await safeEqual(pin, sPin)) {
+              matched = true;
+              namaStaf = String(s.nama || '').trim() || cleanPeran.toUpperCase();
+              dapurStaf = String(s.dapur || '').trim();
+              break;
+            }
+          }
+          if (!matched && pinBos && await safeEqual(pin, pinBos)) {
+            matched = true;
+            namaStaf = 'BOS';
           }
         }
-        const bosPinMatch = Boolean(pinBos) && (await safeEqual(cleanPin, pinBos));
-        if (!matchedStaf && !bosPinMatch) {
-          const nextRec = rec ? { count: rec.count + 1, resetAt: rec.resetAt } : { count: 1, resetAt: now + PIN_LOGIN_WINDOW_MS };
+
+        if (!matched) {
+          const nextRec = rec
+            ? { count: rec.count + 1, resetAt: rec.resetAt }
+            : { count: 1, resetAt: now + PIN_LOGIN_WINDOW_MS };
           await env.ADMIN_KV.put(rlKey, JSON.stringify(nextRec), { expirationTtl: 60 });
-          const remaining = Math.max(0, PIN_LOGIN_MAX_ATTEMPTS - nextRec.count);
-          return json({ ok: false, remainingAttempts: remaining, error: 'PIN salah! Tidak bisa masuk sebagai ' + cleanPeran.toUpperCase() + '.' }, 401);
+          return json({ ok: false, error: 'PIN salah!' }, 401);
         }
 
         await env.ADMIN_KV.delete(rlKey);
-        const namaStaf = matchedStaf ? String(matchedStaf.nama || targetRoleName) : 'BOS';
-        const dapurStaf = matchedStaf ? String(matchedStaf.dapur || '') : '';
+        // [BUG-2] Hapus session lama di ADMIN_KV prefix 'shop_sess:' dengan kode_warung + peran + nama yang sama
+        await deleteMatchingShopSessions(env, kodeFinal, cleanPeran, namaStaf);
         const token = await createShopSession(env, {
-          kode_warung: lis.kode_warung || cleanKode,
+          kode_warung: kodeFinal,
           peran: cleanPeran,
           nama: namaStaf,
           dapur: dapurStaf,
@@ -931,7 +987,7 @@ export default {
         return json({
           ok: true,
           token,
-          kode_warung: lis.kode_warung || cleanKode,
+          kode_warung: kodeFinal,
           peran: cleanPeran,
           nama: namaStaf,
           dapur: dapurStaf,
@@ -939,105 +995,105 @@ export default {
         });
       }
 
+      // LOGOUT SHOP SESSION
       if (path === '/api/auth/logout' && method === 'POST') {
-        const token = getShopTokenFromRequest(request);
-        if (token && env.ADMIN_KV) await env.ADMIN_KV.delete('shop_sess:' + token);
+        const tok = getShopTokenFromRequest(request);
+        if (tok && env.ADMIN_KV) await env.ADMIN_KV.delete('shop_sess:' + tok);
         return json({ ok: true });
       }
 
+      // CREATE / CHECK LICENSE BY OTP (OWNER-ONLY PERMISSIONS, NEVER Role.any)
       if (path === '/api/license/create-by-otp' && method === 'POST') {
         if (!env.APPWRITE_API_KEY) return json({ ok: false, error: 'APPWRITE_API_KEY belum diset di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
         const email = String(body?.email || '').trim().toLowerCase();
-        const namaWarung = String(body?.namaWarung || body?.nama_warung || '').trim() || 'WarungKu';
+        const namaWarung = String(body?.namaWarung || body?.nama_warung || body?.nama_toko || body?.nama || 'WarungKu').trim().slice(0, 80) || 'WarungKu';
+        const rawKodeBaru = String(body?.kodeBaru || body?.kode_warung || '').trim().toUpperCase();
         const pinBos = String(body?.pinBos || body?.pin_bos || '').trim();
-        const isDaftar = body?.isDaftar !== false;
-        const peranRaw = String(body?.peranTujuan || body?.peran || 'bos').trim().toLowerCase();
-        const peran = ['bos', 'kasir', 'pelayan', 'dapur'].includes(peranRaw) ? peranRaw : 'bos';
         const otpSession = body?.otpSession;
+        const peranTujuan = ['bos', 'kasir', 'pelayan', 'dapur'].includes(String(body?.peranTujuan || '').toLowerCase())
+          ? String(body.peranTujuan).toLowerCase()
+          : 'bos';
 
         if (!email) return json({ ok: false, error: 'Email wajib diisi.' }, 400);
-        const otpOk = await verifyAppwriteOtpOwner(env, otpSession, email);
-        if (!otpOk) return json({ ok: false, error: 'Sesi OTP tidak valid atau email tidak terverifikasi.' }, 403);
-        const ownerUserId = await resolveOtpOwnerUserId(env, otpSession, email);
-        const ownerPermissions = buildOwnerPermissions(ownerUserId);
+        const verified = await verifyAppwriteOtpOwner(env, otpSession, email);
+        if (!verified) {
+          return json({ ok: false, error: 'Sesi OTP tidak valid atau email tidak cocok.' }, 403);
+        }
 
-        const lama = await findLicenseByEmail(env, email);
-        if (lama && lama.kode_warung) {
-          if (ownerUserId && env.ADMIN_KV) {
-            try { await env.ADMIN_KV.put('owner_uid:' + String(lama.kode_warung).trim().toUpperCase(), ownerUserId); } catch (_) {}
+        const ownerUid = await resolveOtpOwnerUserId(env, otpSession, email);
+        if (!ownerUid) {
+          return json({ ok: false, error: 'User ID pemilik OTP tidak ditemukan.' }, 400);
+        }
+        const permissions = buildOwnerPermissions(ownerUid);
+
+        const existing = await findLicenseByEmail(env, email);
+        if (existing) {
+          const existingKode = String(existing.kode_warung || '').trim().toUpperCase();
+          if (existingKode && env.ADMIN_KV) {
+            try { await env.ADMIN_KV.put('owner_uid:' + existingKode, ownerUid); } catch (_) {}
           }
+          await deleteMatchingShopSessions(env, existingKode, peranTujuan, peranTujuan === 'bos' ? 'BOS' : peranTujuan.toUpperCase());
           const token = await createShopSession(env, {
-            kode_warung: lama.kode_warung,
-            peran,
-            nama: peran === 'bos' ? 'BOS' : '',
-            dapur: '',
+            kode_warung: existingKode,
+            peran: peranTujuan,
+            nama: peranTujuan === 'bos' ? 'BOS' : peranTujuan.toUpperCase(),
           });
-          return json({ ok: true, sudahAda: true, token, peran, warung: sanitizeLicense(lama) });
+          return json({
+            ok: true,
+            sudahAda: true,
+            token,
+            peran: peranTujuan,
+            warung: sanitizeLicense(existing),
+          });
         }
 
-        if (!isDaftar) {
-          return json({ ok: false, error: 'Email belum terdaftar, silakan daftar dulu' }, 404);
+        if (!/^\d{4}$/.test(pinBos)) {
+          return json({ ok: false, error: 'PIN BOS wajib 4 angka!' }, 400);
         }
+        let kodeFinal = /^KM-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(rawKodeBaru) ? rawKodeBaru : makeKodeWarung();
+        const collision = await findLicenseByKode(env, kodeFinal);
+        if (collision) kodeFinal = makeKodeWarung();
 
-        if (!/^\d{4}$/.test(pinBos)) return json({ ok: false, error: 'PIN BOS wajib 4 angka!' }, 400);
-        if (!ownerPermissions) return json({ ok: false, error: 'User ID pemilik sesi OTP tidak ditemukan.' }, 400);
+        const todayYmd = formatYmdInTz(new Date(), 'Asia/Jakarta');
+        const sampaiTanggal = addDaysYmd(todayYmd, 14);
+        const licenseData = {
+          kode_warung: kodeFinal,
+          nama_warung: namaWarung,
+          email_pembeli: email,
+          pin_bos: pinBos,
+          aktif: true,
+          sampai_tanggal: sampaiTanggal,
+          max_dapur: 2,
+          max_pelayan: 1,
+          max_kasir: 1,
+          max_staf_dapur: 2,
+          max_meja: 15,
+          max_menu: 9999,
+          katalog: 0,
+        };
 
-        let kodeBaru = String(body?.kodeBaru || body?.kode_warung || '').trim().toUpperCase();
-        if (!kodeBaru || !/^KM-[A-Z0-9-]+$/.test(kodeBaru)) kodeBaru = makeKodeWarung();
-        const cekKode = await findLicenseByKode(env, kodeBaru);
-        if (cekKode && cekKode.kode_warung) {
-          if (String(cekKode.email_pembeli || '').trim().toLowerCase() === email) {
-            if (ownerUserId && env.ADMIN_KV) {
-              try { await env.ADMIN_KV.put('owner_uid:' + String(cekKode.kode_warung).trim().toUpperCase(), ownerUserId); } catch (_) {}
-            }
-            const token = await createShopSession(env, { kode_warung: cekKode.kode_warung, peran: 'bos', nama: 'BOS' });
-            return json({ ok: true, sudahAda: true, token, peran: 'bos', warung: sanitizeLicense(cekKode) });
-          }
-          kodeBaru = makeKodeWarung();
-        }
-
-        const sampai = addDaysYmd(formatYmdInTz(new Date(), 'Asia/Jakarta'), 14);
-        const createRes = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + LICENSES_TABLE_ID + '/rows', 'POST', {
-          rowId: 'unique()',
-          permissions: ownerPermissions,
-          data: {
-            kode_warung: kodeBaru,
-            nama_warung: namaWarung.slice(0, 80),
-            email_pembeli: email,
-            pin_bos: pinBos,
-            max_dapur: 1,
-            max_pelayan: 2,
-            max_kasir: 1,
-            max_meja: 10,
-            max_staf_dapur: 2,
-            max_menu: 50,
-            katalog: 0,
-            aktif: true,
-            sampai_tanggal: sampai,
-          }
-        });
+        const createRes = await appwriteServerRequest(
+          env,
+          '/tablesdb/' + databaseId + '/tables/' + LICENSES_TABLE_ID + '/rows',
+          'POST',
+          { rowId: 'unique()', permissions, data: licenseData }
+        );
         if (!createRes.ok) {
-          const msg = (createRes.data && createRes.data.message) || 'Gagal buat lisensi';
-          if (/unique|already|409|duplicate/i.test(msg)) {
-            const retryEmail = await findLicenseByEmail(env, email);
-            if (retryEmail && retryEmail.kode_warung) {
-              if (ownerUserId && env.ADMIN_KV) {
-                try { await env.ADMIN_KV.put('owner_uid:' + String(retryEmail.kode_warung).trim().toUpperCase(), ownerUserId); } catch (_) {}
-              }
-              const token = await createShopSession(env, { kode_warung: retryEmail.kode_warung, peran, nama: 'BOS' });
-              return json({ ok: true, sudahAda: true, token, peran, warung: sanitizeLicense(retryEmail) });
-            }
-          }
-          return json({ ok: false, error: msg }, 502);
+          return json({ ok: false, error: (createRes.data && createRes.data.message) || 'Gagal buat license' }, 502);
         }
-        const warung = sanitizeLicense(createRes.data);
-        const kodeCreated = warung.kode_warung || kodeBaru;
-        if (ownerUserId && env.ADMIN_KV) {
-          try { await env.ADMIN_KV.put('owner_uid:' + String(kodeCreated).trim().toUpperCase(), ownerUserId); } catch (_) {}
+
+        if (env.ADMIN_KV) {
+          try { await env.ADMIN_KV.put('owner_uid:' + kodeFinal, ownerUid); } catch (_) {}
         }
-        const token = await createShopSession(env, { kode_warung: kodeCreated, peran: 'bos', nama: 'BOS' });
-        return json({ ok: true, sudahAda: false, token, peran: 'bos', warung });
+        const token = await createShopSession(env, { kode_warung: kodeFinal, peran: 'bos', nama: 'BOS' });
+        return json({
+          ok: true,
+          sudahAda: false,
+          token,
+          peran: 'bos',
+          warung: sanitizeLicense(createRes.data || licenseData),
+        });
       }
 
       // PIN UPDATE
@@ -1062,666 +1118,706 @@ export default {
           authorized = true;
         } else if (currentPin && await safeEqual(currentPin, existingPin)) {
           authorized = true;
-        } else {
-          const shopAuth = await verifyShopSession(request, env, kode, ['bos']);
-          if (shopAuth.ok) authorized = true;
+        } else if (getShopTokenFromRequest(request)) {
+          const auth = await verifyShopSession(request, env, kode, ['bos']);
+          if (auth.ok) authorized = true;
         }
-        if (!authorized) return json({ ok: false, error: 'Otorisasi diperlukan: verifikasi OTP email pemilik atau sesi BOS.' }, 401);
+        if (!authorized) return json({ ok: false, error: 'Otorisasi diperlukan: verifikasi OTP email pemilik.' }, 401);
         const upd = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + LICENSES_TABLE_ID + '/rows/' + encodeURIComponent(lisId), 'PATCH', { data: { pin_bos: pinBaru } });
         if (!upd.ok) return json({ ok: false, error: (upd.data && upd.data.message) || 'Gagal update PIN' }, 502);
-        const token = env.ADMIN_KV ? await createShopSession(env, { kode_warung: kode, peran: 'bos', nama: 'BOS' }) : '';
+        const token = await createShopSession(env, { kode_warung: kode, peran: 'bos', nama: 'BOS' });
         return json({ ok: true, kode, token });
       }
 
-      // ---------- STAF ENDPOINTS ----------
-      if (path === '/api/staf/list' && (method === 'POST' || method === 'GET')) {
+      // STAF PROXY (/api/staf/*) + [BUG-1] QUOTA VALIDATION ON /api/staf/create
+      if (path === '/api/staf/list' && method === 'POST') {
         if (!env.APPWRITE_API_KEY) return json({ ok: false, error: 'APPWRITE_API_KEY belum diset di environment server.' }, 503);
-        let body = {};
-        if (method === 'POST') { try { body = await request.json(); } catch (_) {} }
-        else { body = { kode_warung: url.searchParams.get('kode_warung') || url.searchParams.get('kode') || '' }; }
+        let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos', 'kasir', 'pelayan', 'dapur']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
-        const rows = await fetchAllTableRows(env, STAFS_TABLE_ID, [qEqual('kedai', auth.kode), qOrderDesc('$createdAt')]);
+        const rows = await fetchAllTableRows(env, STAFS_TABLE_ID, [qEqual('kedai', auth.kode)]);
         return json({ ok: true, rows: rows.map(sanitizeStaf) });
       }
-
       if (path === '/api/staf/create' && method === 'POST') {
         if (!env.APPWRITE_API_KEY) return json({ ok: false, error: 'APPWRITE_API_KEY belum diset di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
-        const d = (body?.data && typeof body.data === 'object') ? body.data : body;
-        const nama = String(d?.nama || '').trim().slice(0, 60);
-        const peran = String(d?.peran || '').trim();
-        const pin = String(d?.pin || '').trim();
-        const dapur = String(d?.dapur || '').trim().slice(0, 60);
-        if (!nama || !['Bos', 'Kasir', 'Pelayan', 'Dapur'].includes(peran)) return json({ ok: false, error: 'Nama dan peran staf wajib valid.' }, 400);
-        if (!/^\d{4}$/.test(pin)) return json({ ok: false, error: 'PIN Staf wajib 4 angka!' }, 400);
-        if (peran === 'Dapur' && !dapur) return json({ ok: false, error: 'Pilih Dapur untuk staf Dapur!' }, 400);
-        const existing = await fetchAllTableRows(env, STAFS_TABLE_ID, [qEqual('kedai', auth.kode)]);
-        if (existing.some(s => s.peran === peran && String(s.pin || '').trim() === pin)) {
-          return json({ ok: false, error: 'PIN ' + pin + ' sudah dipakai staf ' + peran + ' lain.' }, 409);
+        const raw = (body?.data && typeof body.data === 'object') ? body.data : body;
+        const nama = String(raw?.nama || '').trim();
+        const peran = String(raw?.peran || '').trim();
+        const pin = String(raw?.pin || '').trim();
+        const dapur = String(raw?.dapur || '').trim();
+        if (!nama || !peran) return json({ ok: false, error: 'Nama dan peran staf wajib diisi.' }, 400);
+        if (!/^\d{4}$/.test(pin)) return json({ ok: false, error: 'PIN staf wajib 4 angka!' }, 400);
+        if (peran.toLowerCase() === 'dapur' && !dapur) return json({ ok: false, error: 'Dapur staf wajib dipilih.' }, 400);
+
+        const [lis, existing] = await Promise.all([
+          findLicenseByKode(env, auth.kode),
+          fetchAllTableRows(env, STAFS_TABLE_ID, [qEqual('kedai', auth.kode)]),
+        ]);
+        const pLower = peran.toLowerCase();
+        let maxQuota = null;
+        if (pLower === 'pelayan') maxQuota = Number(lis && (lis.max_pelayan ?? lis.maxpelayan)) || 1;
+        else if (pLower === 'kasir') maxQuota = Number(lis && (lis.max_kasir ?? lis.maxkasir)) || 1;
+        else if (pLower === 'dapur') maxQuota = Number(lis && (lis.max_staf_dapur ?? lis.max_stafdapur ?? lis.maxstafdapur)) || 2;
+        if (maxQuota !== null) {
+          const curCount = existing.filter((s) => String(s.peran || '').trim().toLowerCase() === pLower).length;
+          if (curCount >= maxQuota) {
+            return json({
+              ok: false, quotaFull: true,
+              error: 'Kuota ' + peran + ' penuh (' + curCount + '/' + maxQuota + '). Silakan tambah kuota.'
+            }, 403);
+          }
         }
-        const rowId = makeRowIdSafe(body?.rowId || body?._rowId);
-        const ownerPermissions = await resolveShopOwnerPermissions(env, auth.kode);
-        const createPayload = {
-          rowId,
-          data: { kedai: auth.kode, nama, peran, pin, dapur: peran === 'Dapur' ? dapur : '' },
-        };
-        if (ownerPermissions) createPayload.permissions = ownerPermissions;
-        const res = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + STAFS_TABLE_ID + '/rows', 'POST', createPayload);
-        if (!res.ok) return json({ ok: false, error: (res.data && res.data.message) || 'Gagal tambah staf' }, res.status === 409 ? 409 : 502);
+
+        const rid = makeRowIdSafe(body?.rowId);
+        const permissions = await resolveShopOwnerPermissions(env, auth.kode, { lisensi: lis });
+        const payload = { rowId: rid, data: { kedai: auth.kode, nama, peran, pin, dapur } };
+        if (permissions) payload.permissions = permissions;
+        const res = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + STAFS_TABLE_ID + '/rows', 'POST', payload);
+        if (res.status === 409) return json({ ok: true, duplicateIgnored: true, row: sanitizeStaf({ $id: rid, ...payload.data }) });
+        if (!res.ok) return json({ ok: false, error: (res.data && res.data.message) || 'Gagal tambah staf' }, 502);
         return json({ ok: true, row: sanitizeStaf(res.data) });
       }
-
       if (path === '/api/staf/update' && method === 'POST') {
         if (!env.APPWRITE_API_KEY) return json({ ok: false, error: 'APPWRITE_API_KEY belum diset di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
-        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+        const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
         const id = String(body?.id || '').trim();
         if (!id) return json({ ok: false, error: 'id staf wajib diisi.' }, 400);
-        const cur = await getAppwriteRow(env, STAFS_TABLE_ID, id);
-        if (!cur) return json({ ok: false, error: 'Staf tidak ditemukan.' }, 404);
-        if (String(cur.kedai || '').toUpperCase() !== auth.kode) return json({ ok: false, error: 'Akses ditolak: beda warung.' }, 403);
-        const d = (body?.data && typeof body.data === 'object') ? body.data : {};
+        const existing = await getAppwriteRow(env, STAFS_TABLE_ID, id);
+        if (!existing) return json({ ok: false, error: 'Staf tidak ditemukan.' }, 404);
+        if (String(existing.kedai || '').trim().toUpperCase() !== auth.kode) return json({ ok: false, error: 'Akses ditolak: beda warung.' }, 403);
+        const raw = (body?.data && typeof body.data === 'object') ? body.data : {};
         const patch = {};
-        if (typeof d.nama === 'string' && d.nama.trim()) patch.nama = d.nama.trim().slice(0, 60);
-        if (d.dapur !== undefined) patch.dapur = String(d.dapur || '').trim().slice(0, 60);
-        if (d.pin !== undefined && String(d.pin).trim() !== '') {
-          const pin = String(d.pin).trim();
-          if (!/^\d{4}$/.test(pin)) return json({ ok: false, error: 'PIN wajib 4 angka!' }, 400);
-          const existing = await fetchAllTableRows(env, STAFS_TABLE_ID, [qEqual('kedai', auth.kode)]);
-          if (existing.some(s => (s.$id || s.id) !== id && s.peran === cur.peran && String(s.pin || '').trim() === pin)) {
-            return json({ ok: false, error: 'PIN ' + pin + ' sudah dipakai staf ' + cur.peran + ' lain.' }, 409);
-          }
-          patch.pin = pin;
+        if (raw.nama !== undefined) patch.nama = String(raw.nama).trim();
+        if (raw.dapur !== undefined) patch.dapur = String(raw.dapur).trim();
+        if (raw.pin !== undefined && String(raw.pin).trim()) {
+          const p = String(raw.pin).trim();
+          if (!/^\d{4}$/.test(p)) return json({ ok: false, error: 'PIN wajib 4 angka!' }, 400);
+          patch.pin = p;
         }
-        if (!Object.keys(patch).length) return json({ ok: false, error: 'Tidak ada data untuk diupdate.' }, 400);
+        if (!Object.keys(patch).length) return json({ ok: false, error: 'Tidak ada data yang diubah.' }, 400);
         const res = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + STAFS_TABLE_ID + '/rows/' + encodeURIComponent(id), 'PATCH', { data: patch });
         if (!res.ok) return json({ ok: false, error: (res.data && res.data.message) || 'Gagal update staf' }, 502);
         return json({ ok: true, row: sanitizeStaf(res.data) });
       }
-
       if (path === '/api/staf/delete' && method === 'POST') {
         if (!env.APPWRITE_API_KEY) return json({ ok: false, error: 'APPWRITE_API_KEY belum diset di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
-        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+        const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
         const id = String(body?.id || '').trim();
-        if (!id) return json({ ok: false, error: 'id staf wajib diisi.' }, 400);
-        const cur = await getAppwriteRow(env, STAFS_TABLE_ID, id);
-        if (!cur) return json({ ok: true, deleted: false });
-        if (String(cur.kedai || '').toUpperCase() !== auth.kode) return json({ ok: false, error: 'Akses ditolak: beda warung.' }, 403);
+        if (!id) return json({ ok: false, error: 'id wajib diisi.' }, 400);
+        const existing = await getAppwriteRow(env, STAFS_TABLE_ID, id);
+        if (!existing) return json({ ok: false, error: 'Staf tidak ditemukan.' }, 404);
+        if (String(existing.kedai || '').trim().toUpperCase() !== auth.kode) return json({ ok: false, error: 'Akses ditolak: beda warung.' }, 403);
         const res = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + STAFS_TABLE_ID + '/rows/' + encodeURIComponent(id), 'DELETE');
         if (!res.ok) return json({ ok: false, error: (res.data && res.data.message) || 'Gagal hapus staf' }, 502);
         return json({ ok: true });
       }
 
-      // ---------- MEJA ENDPOINTS ----------
+      // DAPUR PROXY (/api/dapur/*)
+      if (path === '/api/dapur/list' && method === 'POST') {
+        if (!env.APPWRITE_API_KEY) return json({ ok: false, error: 'APPWRITE_API_KEY belum diset di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos', 'kasir', 'pelayan', 'dapur']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const rows = await fetchAllTableRows(env, DAPURS_TABLE_ID, [qEqual('kedai', auth.kode)]);
+        return json({ ok: true, rows });
+      }
+      if (path === '/api/dapur/create' && method === 'POST') {
+        if (!env.APPWRITE_API_KEY) return json({ ok: false, error: 'APPWRITE_API_KEY belum diset di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const raw = (body?.data && typeof body.data === 'object') ? body.data : body;
+        const nama = String(raw?.nama || '').trim();
+        if (!nama) return json({ ok: false, error: 'Nama dapur wajib diisi.' }, 400);
+        const rid = makeRowIdSafe(body?.rowId);
+        const permissions = await resolveShopOwnerPermissions(env, auth.kode);
+        const payload = { rowId: rid, data: { kedai: auth.kode, nama } };
+        if (permissions) payload.permissions = permissions;
+        const res = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + DAPURS_TABLE_ID + '/rows', 'POST', payload);
+        if (res.status === 409) return json({ ok: true, duplicateIgnored: true, row: { $id: rid, ...payload.data } });
+        if (!res.ok) return json({ ok: false, error: (res.data && res.data.message) || 'Gagal buat dapur' }, 502);
+        return json({ ok: true, row: res.data });
+      }
+      if (path === '/api/dapur/update' && method === 'POST') {
+        if (!env.APPWRITE_API_KEY) return json({ ok: false, error: 'APPWRITE_API_KEY belum diset di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const id = String(body?.id || '').trim();
+        if (!id) return json({ ok: false, error: 'id wajib diisi.' }, 400);
+        const existing = await getAppwriteRow(env, DAPURS_TABLE_ID, id);
+        if (!existing) return json({ ok: false, error: 'Dapur tidak ditemukan.' }, 404);
+        if (String(existing.kedai || '').trim().toUpperCase() !== auth.kode) return json({ ok: false, error: 'Akses ditolak: beda warung.' }, 403);
+        const raw = (body?.data && typeof body.data === 'object') ? body.data : {};
+        const nama = String(raw.nama || '').trim();
+        if (!nama) return json({ ok: false, error: 'Nama dapur wajib diisi.' }, 400);
+        const res = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + DAPURS_TABLE_ID + '/rows/' + encodeURIComponent(id), 'PATCH', { data: { nama } });
+        if (!res.ok) return json({ ok: false, error: (res.data && res.data.message) || 'Gagal update dapur' }, 502);
+        return json({ ok: true, row: res.data });
+      }
+      if (path === '/api/dapur/delete' && method === 'POST') {
+        if (!env.APPWRITE_API_KEY) return json({ ok: false, error: 'APPWRITE_API_KEY belum diset di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const id = String(body?.id || '').trim();
+        if (!id) return json({ ok: false, error: 'id wajib diisi.' }, 400);
+        const existing = await getAppwriteRow(env, DAPURS_TABLE_ID, id);
+        if (!existing) return json({ ok: false, error: 'Dapur tidak ditemukan.' }, 404);
+        if (String(existing.kedai || '').trim().toUpperCase() !== auth.kode) return json({ ok: false, error: 'Akses ditolak: beda warung.' }, 403);
+        const res = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + DAPURS_TABLE_ID + '/rows/' + encodeURIComponent(id), 'DELETE');
+        if (!res.ok) return json({ ok: false, error: (res.data && res.data.message) || 'Gagal hapus dapur' }, 502);
+        return json({ ok: true });
+      }
+
+      // MEJA PROXY (/api/meja/*)
       if (path === '/api/meja/list' && method === 'POST') {
         if (!env.APPWRITE_API_KEY) return json({ ok: false, error: 'APPWRITE_API_KEY belum diset di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
         const auth = await verifyShopOrKatalog(request, env, body, ['bos', 'kasir', 'pelayan', 'dapur']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
-        const rows = await fetchAllTableRows(env, MEJAS_TABLE_ID, [qEqual('kedai', auth.kode), qOrderDesc('$createdAt')]);
+        const rows = await fetchAllTableRows(env, MEJAS_TABLE_ID, [qEqual('kedai', auth.kode)]);
         return json({ ok: true, rows });
       }
-
       if (path === '/api/meja/create' && method === 'POST') {
         if (!env.APPWRITE_API_KEY) return json({ ok: false, error: 'APPWRITE_API_KEY belum diset di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
-        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+        const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
-        const d = (body?.data && typeof body.data === 'object') ? body.data : body;
-        const nama = String(d?.nama || '').trim().slice(0, 60);
+        const raw = (body?.data && typeof body.data === 'object') ? body.data : body;
+        const nama = String(raw?.nama || '').trim();
         if (!nama) return json({ ok: false, error: 'Nama meja wajib diisi.' }, 400);
-        const rowId = makeRowIdSafe(body?.rowId || body?._rowId);
-        const ownerPermissions = await resolveShopOwnerPermissions(env, auth.kode);
-        const createPayload = {
-          rowId,
-          data: { kedai: auth.kode, nama },
-        };
-        if (ownerPermissions) createPayload.permissions = ownerPermissions;
-        const res = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + MEJAS_TABLE_ID + '/rows', 'POST', createPayload);
-        if (!res.ok) return json({ ok: false, error: (res.data && res.data.message) || 'Gagal buat meja' }, res.status === 409 ? 409 : 502);
+        const rid = makeRowIdSafe(body?.rowId);
+        const permissions = await resolveShopOwnerPermissions(env, auth.kode);
+        const payload = { rowId: rid, data: { kedai: auth.kode, nama } };
+        if (permissions) payload.permissions = permissions;
+        const res = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + MEJAS_TABLE_ID + '/rows', 'POST', payload);
+        if (res.status === 409) return json({ ok: true, duplicateIgnored: true, row: { $id: rid, ...payload.data } });
+        if (!res.ok) return json({ ok: false, error: (res.data && res.data.message) || 'Gagal buat meja' }, 502);
         return json({ ok: true, row: res.data });
       }
-
       if (path === '/api/meja/update' && method === 'POST') {
         if (!env.APPWRITE_API_KEY) return json({ ok: false, error: 'APPWRITE_API_KEY belum diset di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
-        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+        const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
         const id = String(body?.id || '').trim();
-        const d = (body?.data && typeof body.data === 'object') ? body.data : body;
-        const nama = String(d?.nama || '').trim().slice(0, 60);
-        if (!id || !nama) return json({ ok: false, error: 'id dan nama meja wajib diisi.' }, 400);
-        const cur = await getAppwriteRow(env, MEJAS_TABLE_ID, id);
-        if (!cur) return json({ ok: false, error: 'Meja tidak ditemukan.' }, 404);
-        if (String(cur.kedai || '').toUpperCase() !== auth.kode) return json({ ok: false, error: 'Akses ditolak: beda warung.' }, 403);
+        if (!id) return json({ ok: false, error: 'id wajib diisi.' }, 400);
+        const existing = await getAppwriteRow(env, MEJAS_TABLE_ID, id);
+        if (!existing) return json({ ok: false, error: 'Meja tidak ditemukan.' }, 404);
+        if (String(existing.kedai || '').trim().toUpperCase() !== auth.kode) return json({ ok: false, error: 'Akses ditolak: beda warung.' }, 403);
+        const raw = (body?.data && typeof body.data === 'object') ? body.data : {};
+        const nama = String(raw.nama || '').trim();
+        if (!nama) return json({ ok: false, error: 'Nama meja wajib diisi.' }, 400);
         const res = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + MEJAS_TABLE_ID + '/rows/' + encodeURIComponent(id), 'PATCH', { data: { nama } });
         if (!res.ok) return json({ ok: false, error: (res.data && res.data.message) || 'Gagal update meja' }, 502);
         return json({ ok: true, row: res.data });
       }
-
       if (path === '/api/meja/delete' && method === 'POST') {
         if (!env.APPWRITE_API_KEY) return json({ ok: false, error: 'APPWRITE_API_KEY belum diset di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
-        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+        const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
         const id = String(body?.id || '').trim();
-        if (!id) return json({ ok: false, error: 'id meja wajib diisi.' }, 400);
-        const cur = await getAppwriteRow(env, MEJAS_TABLE_ID, id);
-        if (!cur) return json({ ok: true, deleted: false });
-        if (String(cur.kedai || '').toUpperCase() !== auth.kode) return json({ ok: false, error: 'Akses ditolak: beda warung.' }, 403);
+        if (!id) return json({ ok: false, error: 'id wajib diisi.' }, 400);
+        const existing = await getAppwriteRow(env, MEJAS_TABLE_ID, id);
+        if (!existing) return json({ ok: false, error: 'Meja tidak ditemukan.' }, 404);
+        if (String(existing.kedai || '').trim().toUpperCase() !== auth.kode) return json({ ok: false, error: 'Akses ditolak: beda warung.' }, 403);
         const res = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + MEJAS_TABLE_ID + '/rows/' + encodeURIComponent(id), 'DELETE');
         if (!res.ok) return json({ ok: false, error: (res.data && res.data.message) || 'Gagal hapus meja' }, 502);
         return json({ ok: true });
       }
 
-      // ---------- MENU ENDPOINTS ----------
+      // MENU PROXY (/api/menu/*)
       if (path === '/api/menu/list' && method === 'POST') {
         if (!env.APPWRITE_API_KEY) return json({ ok: false, error: 'APPWRITE_API_KEY belum diset di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
         const auth = await verifyShopOrKatalog(request, env, body, ['bos', 'kasir', 'pelayan', 'dapur']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
-        const rows = await fetchAllTableRows(env, MENUS_TABLE_ID, [qEqual('kedai', auth.kode), qOrderDesc('$createdAt')]);
+        const rows = await fetchAllTableRows(env, MENUS_TABLE_ID, [qEqual('kedai', auth.kode)]);
         return json({ ok: true, rows });
       }
-
       if (path === '/api/menu/create' && method === 'POST') {
         if (!env.APPWRITE_API_KEY) return json({ ok: false, error: 'APPWRITE_API_KEY belum diset di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
-        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+        const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
-        const d = (body?.data && typeof body.data === 'object') ? body.data : body;
-        const nama = String(d?.nama || '').trim().slice(0, 100);
-        const harga = Number(d?.harga);
-        const modal = Math.max(0, Number(d?.modal) || 0);
-        const dapur = String(d?.dapur || '').trim().slice(0, 60);
-        if (!nama || !Number.isFinite(harga) || harga <= 0 || !dapur) return json({ ok: false, error: 'Nama, harga (>0), dan dapur menu wajib valid.' }, 400);
-        const stok = d?.stok === undefined || d?.stok === '' ? 50 : Math.max(0, Math.floor(Number(d.stok) || 0));
-        const diskon = Math.min(100, Math.max(0, Math.floor(Number(d?.diskon) || 0)));
-        const menuData = {
+        const raw = (body?.data && typeof body.data === 'object') ? body.data : body;
+        const nama = String(raw?.nama || '').trim();
+        const harga = Number(raw?.harga);
+        if (!nama || !Number.isFinite(harga) || harga <= 0) return json({ ok: false, error: 'Nama dan harga (> 0) menu wajib valid.' }, 400);
+        const rowData = {
           kedai: auth.kode,
           nama,
           harga: Math.round(harga),
-          modal: Math.round(modal),
-          dapur,
-          kategori: String(d?.kategori || 'Makanan').slice(0, 40),
-          stok,
-          diskon,
+          modal: Math.max(0, Math.round(Number(raw?.modal) || 0)),
+          dapur: String(raw?.dapur || '').trim(),
+          kategori: String(raw?.kategori || 'Makanan').trim(),
+          stok: raw?.stok !== undefined ? Math.max(0, Math.floor(Number(raw.stok) || 0)) : 50,
+          diskon: Math.min(100, Math.max(0, Math.floor(Number(raw?.diskon) || 0))),
         };
-        if (typeof d?.foto_url === 'string' && d.foto_url.trim()) menuData.foto_url = d.foto_url.trim();
-        const rowId = makeRowIdSafe(body?.rowId || body?._rowId);
-        const ownerPermissions = await resolveShopOwnerPermissions(env, auth.kode);
-        const createPayload = { rowId, data: menuData };
-        if (ownerPermissions) createPayload.permissions = ownerPermissions;
-        let res = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + MENUS_TABLE_ID + '/rows', 'POST', createPayload);
-        if (!res.ok && menuData.foto_url && /foto_url|attribute/i.test(String((res.data && res.data.message) || ''))) {
-          delete menuData.foto_url;
-          res = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + MENUS_TABLE_ID + '/rows', 'POST', createPayload);
-        }
-        if (!res.ok) return json({ ok: false, error: (res.data && res.data.message) || 'Gagal tambah menu' }, res.status === 409 ? 409 : 502);
+        if (raw?.foto_url) rowData.foto_url = String(raw.foto_url).trim();
+        const rid = makeRowIdSafe(body?.rowId);
+        const permissions = await resolveShopOwnerPermissions(env, auth.kode);
+        const payload = { rowId: rid, data: rowData };
+        if (permissions) payload.permissions = permissions;
+        const res = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + MENUS_TABLE_ID + '/rows', 'POST', payload);
+        if (res.status === 409) return json({ ok: true, duplicateIgnored: true, row: { $id: rid, ...rowData } });
+        if (!res.ok) return json({ ok: false, error: (res.data && res.data.message) || 'Gagal tambah menu' }, 502);
         return json({ ok: true, row: res.data });
       }
-
       if (path === '/api/menu/update' && method === 'POST') {
         if (!env.APPWRITE_API_KEY) return json({ ok: false, error: 'APPWRITE_API_KEY belum diset di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
-        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
-        const auth = await verifyShopSession(request, env, cleanKode, ['bos', 'kasir']);
+        const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos', 'kasir', 'pelayan', 'dapur']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
         const id = String(body?.id || '').trim();
-        const d = (body?.data && typeof body.data === 'object') ? body.data : {};
         if (!id) return json({ ok: false, error: 'id menu wajib diisi.' }, 400);
-        const cur = await getAppwriteRow(env, MENUS_TABLE_ID, id);
-        if (!cur) return json({ ok: false, error: 'Menu tidak ditemukan.' }, 404);
-        if (String(cur.kedai || '').toUpperCase() !== auth.kode) return json({ ok: false, error: 'Akses ditolak: beda warung.' }, 403);
+        const existing = await getAppwriteRow(env, MENUS_TABLE_ID, id);
+        if (!existing) return json({ ok: false, error: 'Menu tidak ditemukan.' }, 404);
+        if (String(existing.kedai || '').trim().toUpperCase() !== auth.kode) return json({ ok: false, error: 'Akses ditolak: beda warung.' }, 403);
+        const raw = (body?.data && typeof body.data === 'object') ? body.data : {};
         const patch = {};
-        if (d.stok !== undefined && Number.isFinite(Number(d.stok)) && Number(d.stok) >= 0) patch.stok = Math.floor(Number(d.stok));
         if (auth.role === 'bos') {
-          if (typeof d.nama === 'string' && d.nama.trim()) patch.nama = d.nama.trim().slice(0, 100);
-          if (d.harga !== undefined && Number.isFinite(Number(d.harga)) && Number(d.harga) > 0) patch.harga = Math.round(Number(d.harga));
-          if (d.modal !== undefined && Number.isFinite(Number(d.modal)) && Number(d.modal) >= 0) patch.modal = Math.round(Number(d.modal));
-          if (typeof d.dapur === 'string' && d.dapur.trim()) patch.dapur = d.dapur.trim().slice(0, 60);
-          if (d.diskon !== undefined && Number.isFinite(Number(d.diskon))) patch.diskon = Math.min(100, Math.max(0, Math.floor(Number(d.diskon))));
-          if (typeof d.kategori === 'string' && d.kategori.trim()) patch.kategori = d.kategori.trim().slice(0, 40);
-          if (typeof d.foto_url === 'string') patch.foto_url = d.foto_url.trim();
+          if (raw.nama !== undefined && String(raw.nama).trim()) patch.nama = String(raw.nama).trim();
+          if (raw.harga !== undefined && Number.isFinite(Number(raw.harga)) && Number(raw.harga) > 0) patch.harga = Math.round(Number(raw.harga));
+          if (raw.modal !== undefined && Number.isFinite(Number(raw.modal)) && Number(raw.modal) >= 0) patch.modal = Math.round(Number(raw.modal));
+          if (raw.dapur !== undefined) patch.dapur = String(raw.dapur).trim();
+          if (raw.kategori !== undefined) patch.kategori = String(raw.kategori).trim();
+          if (raw.stok !== undefined && Number.isFinite(Number(raw.stok)) && Number(raw.stok) >= 0) patch.stok = Math.floor(Number(raw.stok));
+          if (raw.diskon !== undefined && Number.isFinite(Number(raw.diskon))) patch.diskon = Math.min(100, Math.max(0, Math.floor(Number(raw.diskon))));
+          if (raw.foto_url !== undefined) patch.foto_url = String(raw.foto_url).trim();
+        } else {
+          if (raw.stok !== undefined && Number.isFinite(Number(raw.stok)) && Number(raw.stok) >= 0) {
+            patch.stok = Math.floor(Number(raw.stok));
+          }
         }
-        if (!Object.keys(patch).length) return json({ ok: false, error: 'Tidak ada field valid untuk update menu.' }, 400);
+        if (!Object.keys(patch).length) return json({ ok: false, error: 'Tidak ada field valid untuk diupdate oleh peran ini.' }, 400);
         const res = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + MENUS_TABLE_ID + '/rows/' + encodeURIComponent(id), 'PATCH', { data: patch });
         if (!res.ok) return json({ ok: false, error: (res.data && res.data.message) || 'Gagal update menu' }, 502);
         return json({ ok: true, row: res.data });
       }
-
       if (path === '/api/menu/delete' && method === 'POST') {
         if (!env.APPWRITE_API_KEY) return json({ ok: false, error: 'APPWRITE_API_KEY belum diset di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
-        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+        const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
         const id = String(body?.id || '').trim();
-        if (!id) return json({ ok: false, error: 'id menu wajib diisi.' }, 400);
-        const cur = await getAppwriteRow(env, MENUS_TABLE_ID, id);
-        if (!cur) return json({ ok: true, deleted: false });
-        if (String(cur.kedai || '').toUpperCase() !== auth.kode) return json({ ok: false, error: 'Akses ditolak: beda warung.' }, 403);
+        if (!id) return json({ ok: false, error: 'id wajib diisi.' }, 400);
+        const existing = await getAppwriteRow(env, MENUS_TABLE_ID, id);
+        if (!existing) return json({ ok: false, error: 'Menu tidak ditemukan.' }, 404);
+        if (String(existing.kedai || '').trim().toUpperCase() !== auth.kode) return json({ ok: false, error: 'Akses ditolak: beda warung.' }, 403);
         const res = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + MENUS_TABLE_ID + '/rows/' + encodeURIComponent(id), 'DELETE');
         if (!res.ok) return json({ ok: false, error: (res.data && res.data.message) || 'Gagal hapus menu' }, 502);
         return json({ ok: true });
       }
 
-      // ---------- ORDER ENDPOINTS ----------
+      // ORDER PROXY (/api/order/*)
       if (path === '/api/order/list' && method === 'POST') {
         if (!env.APPWRITE_API_KEY) return json({ ok: false, error: 'APPWRITE_API_KEY belum diset di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
         const auth = await verifyShopOrKatalog(request, env, body, ['bos', 'kasir', 'pelayan', 'dapur']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
-        const queries = [qEqual('kedai', auth.kode), qOrderDesc('$createdAt')];
-        const cutoffIso = typeof body?.cutoffIso === 'string' && body.cutoffIso.trim() ? body.cutoffIso.trim() : '';
-        if (cutoffIso) queries.push(qGreaterThanEqual('$createdAt', cutoffIso));
-        const mejaFilter = typeof body?.meja === 'string' ? body.meja.trim() : '';
-        if (auth.isKatalog) {
-          if (!mejaFilter) return json({ ok: true, rows: [] });
-          queries.push(qEqual('meja', mejaFilter));
-        } else if (mejaFilter) {
-          queries.push(qEqual('meja', mejaFilter));
+        const queries = [qEqual('kedai', auth.kode)];
+        if (body?.meja) queries.push(qEqual('meja', String(body.meja).trim()));
+        if (body?.cutoffIso && /^\d{4}-\d{2}-\d{2}T/.test(String(body.cutoffIso))) {
+          queries.push(qGreaterThanEqual('$createdAt', String(body.cutoffIso).trim()));
         }
         let rows = await fetchAllTableRows(env, ORDERS_TABLE_ID, queries);
-        if (cutoffIso) {
-          const cutoffMs = Date.parse(cutoffIso);
-          if (Number.isFinite(cutoffMs)) {
-            rows = rows.filter(x => !x.$createdAt || Date.parse(x.$createdAt) >= cutoffMs);
-          }
-        }
         if (auth.isKatalog) {
-          rows = rows.filter(x => x.status !== 'selesai' && x.status !== 'batal');
+          rows = rows.filter((r) => {
+            const st = String(r.status || '').toLowerCase();
+            return st !== 'selesai' && st !== 'batal';
+          });
         }
         return json({ ok: true, rows });
       }
-
       if (path === '/api/order/get' && method === 'POST') {
         if (!env.APPWRITE_API_KEY) return json({ ok: false, error: 'APPWRITE_API_KEY belum diset di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
-        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+        const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos', 'kasir', 'pelayan', 'dapur']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
         const id = String(body?.id || '').trim();
         if (!id) return json({ ok: false, error: 'id order wajib diisi.' }, 400);
         const row = await getAppwriteRow(env, ORDERS_TABLE_ID, id);
-        if (!row) return json({ ok: false, error: 'Order not found' }, 404);
-        if (String(row.kedai || '').toUpperCase() !== auth.kode) return json({ ok: false, error: 'Akses ditolak: beda warung.' }, 403);
+        if (!row) return json({ ok: false, error: 'Order tidak ditemukan.' }, 404);
+        if (String(row.kedai || '').trim().toUpperCase() !== auth.kode) return json({ ok: false, error: 'Akses ditolak: beda warung.' }, 403);
         return json({ ok: true, row });
       }
-
       if (path === '/api/order/create' && method === 'POST') {
         if (!env.APPWRITE_API_KEY) return json({ ok: false, error: 'APPWRITE_API_KEY belum diset di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
         const auth = await verifyShopOrKatalog(request, env, body, ['bos', 'kasir', 'pelayan']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
-        const d = (body?.data && typeof body.data === 'object') ? body.data : body;
-        const meja = String(d?.meja || '').trim().slice(0, 60);
-        const menu = String(d?.menu || '').trim().slice(0, 100);
-        const qty = Math.max(1, Math.min(200, Math.floor(Number(d?.qty) || 1)));
-        if (!meja || !menu) return json({ ok: false, error: 'Meja dan menu wajib diisi.' }, 400);
-
-        let status = String(d?.status || 'baru').trim().toLowerCase();
+        const raw = (body?.data && typeof body.data === 'object') ? body.data : body;
+        const meja = String(raw?.meja || '').trim();
+        const menu = String(raw?.menu || '').trim();
+        const qty = Math.max(1, Math.floor(Number(raw?.qty) || 1));
+        if (!meja || !menu) return json({ ok: false, error: 'Meja dan menu order wajib diisi.' }, 400);
+        let status = String(raw?.status || 'baru').trim().toLowerCase();
         if (auth.isKatalog) {
           status = 'tunggu';
-          if (qty > 20) return json({ ok: false, error: 'Maksimal 20 porsi per item untuk QR order.' }, 400);
-        } else {
-          if (status === 'selesai' && auth.role !== 'bos' && auth.role !== 'kasir') {
-            return json({ ok: false, error: 'Hanya BOS/Kasir yang dapat membuat order selesai.' }, 403);
-          }
-          if (!['tunggu', 'baru', 'masak', 'siap', 'antar', 'selesai', 'batal'].includes(status)) status = 'baru';
+        } else if (auth.role === 'pelayan' && status === 'selesai') {
+          return json({ ok: false, error: 'Pelayan tidak diizinkan membuat order berstatus selesai.' }, 403);
         }
-
         const rowData = {
           kedai: auth.kode,
           meja,
           menu,
           qty,
           status,
-          harga: String(d?.harga ?? '0'),
-          total: String(d?.total ?? '0'),
-          harga_asli: Math.max(0, Math.round(Number(d?.harga_asli) || 0)),
-          diskon: Math.min(100, Math.max(0, Math.round(Number(d?.diskon) || 0))),
-          pelayan: String(d?.pelayan || (auth.isKatalog ? 'QR' : auth.session?.nama || '')).slice(0, 60),
-          kasir: auth.isKatalog ? '' : String(d?.kasir || '').slice(0, 60),
-          bayar: auth.isKatalog ? '' : String(d?.bayar || '').slice(0, 40),
+          harga: String(raw?.harga ?? '0'),
+          total: String(raw?.total ?? '0'),
         };
-        if (typeof d?.items === 'string' && d.items.trim()) rowData.items = d.items.trim().slice(0, 255);
-        const rowId = makeRowIdSafe(body?.rowId || body?._rowId || d?._rowId);
-        const ownerPermissions = await resolveShopOwnerPermissions(env, auth.kode, { lisensi: auth.lisensi });
-        const createPayload = { rowId, data: rowData };
-        if (ownerPermissions) createPayload.permissions = ownerPermissions;
+        if (raw?.harga_asli !== undefined) rowData.harga_asli = Math.round(Number(raw.harga_asli) || 0);
+        if (raw?.diskon !== undefined) rowData.diskon = Math.min(100, Math.max(0, Math.floor(Number(raw.diskon) || 0)));
+        if (raw?.pelayan !== undefined) rowData.pelayan = String(raw.pelayan || '').slice(0, 60);
+        if (raw?.kasir !== undefined) rowData.kasir = auth.isKatalog ? '' : String(raw.kasir || '').slice(0, 60);
+        if (raw?.bayar !== undefined) rowData.bayar = auth.isKatalog ? '' : String(raw.bayar || '').slice(0, 40);
+        if (raw?.items !== undefined) rowData.items = String(raw.items || '').slice(0, 255);
 
-        let res = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + ORDERS_TABLE_ID + '/rows', 'POST', createPayload);
-        if (!res.ok && rowData.items && /items|attribute/i.test(String((res.data && res.data.message) || ''))) {
-          delete rowData.items;
-          res = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + ORDERS_TABLE_ID + '/rows', 'POST', createPayload);
-        }
-        if (res.status === 409) {
-          return json({ ok: true, duplicateIgnored: true, row: { $id: rowId, ...rowData } });
-        }
+        const rid = makeRowIdSafe(body?.rowId);
+        const permissions = await resolveShopOwnerPermissions(env, auth.kode, { lisensi: auth.lisensi });
+        const payload = { rowId: rid, data: rowData };
+        if (permissions) payload.permissions = permissions;
+        const res = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + ORDERS_TABLE_ID + '/rows', 'POST', payload);
+        if (res.status === 409) return json({ ok: true, duplicateIgnored: true, row: { $id: rid, ...rowData } });
         if (!res.ok) return json({ ok: false, error: (res.data && res.data.message) || 'Gagal buat order' }, 502);
         return json({ ok: true, row: res.data });
       }
-
       if (path === '/api/order/update' && method === 'POST') {
         if (!env.APPWRITE_API_KEY) return json({ ok: false, error: 'APPWRITE_API_KEY belum diset di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
-        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+        const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos', 'kasir', 'pelayan', 'dapur']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
         const id = String(body?.id || '').trim();
-        const d = (body?.data && typeof body.data === 'object') ? body.data : {};
         if (!id) return json({ ok: false, error: 'id order wajib diisi.' }, 400);
-        const cur = await getAppwriteRow(env, ORDERS_TABLE_ID, id);
-        if (!cur) return json({ ok: false, error: 'Order tidak ditemukan.' }, 404);
-        if (String(cur.kedai || '').toUpperCase() !== auth.kode) return json({ ok: false, error: 'Akses ditolak: beda warung.' }, 403);
+        const existing = await getAppwriteRow(env, ORDERS_TABLE_ID, id);
+        if (!existing) return json({ ok: false, error: 'Order tidak ditemukan.' }, 404);
+        if (String(existing.kedai || '').trim().toUpperCase() !== auth.kode) return json({ ok: false, error: 'Akses ditolak: beda warung.' }, 403);
 
-        if (String(cur.status || '').toLowerCase() === 'selesai' && d.status !== undefined && String(d.status || '').toLowerCase() !== 'selesai') {
+        const raw = (body?.data && typeof body.data === 'object') ? body.data : {};
+        const curStatus = String(existing.status || '').toLowerCase();
+        if (curStatus === 'selesai' && raw.status !== undefined && String(raw.status).toLowerCase() !== 'selesai') {
           return json({ ok: false, error: 'Order selesai terkunci, tidak bisa diubah statusnya.' }, 409);
+        }
+        if (raw.status !== undefined) {
+          const nextStatus = String(raw.status).trim().toLowerCase();
+          if ((auth.role === 'pelayan' || auth.role === 'dapur') && nextStatus === 'selesai') {
+            return json({ ok: false, error: 'Peran "' + auth.role + '" tidak diizinkan menyelesaikan order.' }, 403);
+          }
         }
 
         const patch = {};
-        const validStatuses = new Set(['tunggu', 'baru', 'masak', 'siap', 'antar', 'selesai', 'batal']);
-        if (d.status !== undefined) {
-          const nextSt = String(d.status).trim().toLowerCase();
-          if (!validStatuses.has(nextSt)) return json({ ok: false, error: 'Status order tidak valid.' }, 400);
-          if (nextSt === 'selesai' && auth.role !== 'bos' && auth.role !== 'kasir') {
-            return json({ ok: false, error: 'Hanya BOS/Kasir yang boleh menyelesaikan order.' }, 403);
-          }
-          if (auth.role === 'dapur' && !['masak', 'siap', 'batal'].includes(nextSt)) {
-            return json({ ok: false, error: 'Peran Dapur hanya boleh ubah status ke masak/siap/batal.' }, 403);
-          }
-          if (auth.role === 'pelayan' && !['baru', 'antar', 'batal'].includes(nextSt)) {
-            return json({ ok: false, error: 'Peran Pelayan hanya boleh ubah status ke baru/antar/batal.' }, 403);
-          }
-          patch.status = nextSt;
-        }
-        if (auth.role === 'pelayan' || auth.role === 'bos' || auth.role === 'kasir') {
-          if (typeof d.pelayan === 'string') patch.pelayan = d.pelayan.trim().slice(0, 60);
-        }
-        if (auth.role === 'kasir' || auth.role === 'bos') {
-          if (typeof d.meja === 'string' && d.meja.trim()) patch.meja = d.meja.trim().slice(0, 60);
-          if (d.qty !== undefined && Number.isFinite(Number(d.qty)) && Number(d.qty) >= 1) patch.qty = Math.floor(Number(d.qty));
-          if (d.total !== undefined) patch.total = String(d.total);
-          if (d.harga_asli !== undefined && Number.isFinite(Number(d.harga_asli))) patch.harga_asli = Math.max(0, Math.round(Number(d.harga_asli)));
-          if (d.diskon !== undefined && Number.isFinite(Number(d.diskon))) patch.diskon = Math.min(100, Math.max(0, Math.round(Number(d.diskon))));
-          if (typeof d.kasir === 'string') patch.kasir = d.kasir.trim().slice(0, 60);
-          if (typeof d.bayar === 'string') patch.bayar = d.bayar.trim().slice(0, 40);
-          if (typeof d.items === 'string') patch.items = d.items.slice(0, 255);
-        }
-        if (!Object.keys(patch).length) return json({ ok: false, error: 'Tidak ada field valid untuk diupdate.' }, 400);
+        if (raw.status !== undefined) patch.status = String(raw.status).trim().toLowerCase();
+        if (raw.meja !== undefined) patch.meja = String(raw.meja).trim();
+        if (raw.qty !== undefined && Number.isFinite(Number(raw.qty)) && Number(raw.qty) >= 1) patch.qty = Math.floor(Number(raw.qty));
+        if (raw.harga !== undefined) patch.harga = String(raw.harga);
+        if (raw.total !== undefined) patch.total = String(raw.total);
+        if (raw.diskon !== undefined && Number.isFinite(Number(raw.diskon))) patch.diskon = Math.min(100, Math.max(0, Math.floor(Number(raw.diskon))));
+        if (raw.pelayan !== undefined) patch.pelayan = String(raw.pelayan || '');
+        if (raw.kasir !== undefined) patch.kasir = String(raw.kasir || '');
+        if (raw.bayar !== undefined) patch.bayar = String(raw.bayar || '');
+        if (raw.items !== undefined) patch.items = String(raw.items || '').slice(0, 255);
+        if (!Object.keys(patch).length) return json({ ok: false, error: 'Tidak ada data valid untuk diupdate.' }, 400);
+
         const res = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + ORDERS_TABLE_ID + '/rows/' + encodeURIComponent(id), 'PATCH', { data: patch });
         if (!res.ok) return json({ ok: false, error: (res.data && res.data.message) || 'Gagal update order' }, 502);
         return json({ ok: true, row: res.data });
       }
-
       if (path === '/api/order/delete' && method === 'POST') {
         if (!env.APPWRITE_API_KEY) return json({ ok: false, error: 'APPWRITE_API_KEY belum diset di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
-        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
-        const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
+        const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos', 'kasir', 'pelayan', 'dapur']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
         const id = String(body?.id || '').trim();
         if (!id) return json({ ok: false, error: 'id order wajib diisi.' }, 400);
-        const cur = await getAppwriteRow(env, ORDERS_TABLE_ID, id);
-        if (!cur) return json({ ok: false, error: 'Order not found' }, 404);
-        if (String(cur.kedai || '').toUpperCase() !== auth.kode) return json({ ok: false, error: 'Akses ditolak: beda warung.' }, 403);
+        const existing = await getAppwriteRow(env, ORDERS_TABLE_ID, id);
+        if (!existing) return json({ ok: false, error: 'Order tidak ditemukan.' }, 404);
+        if (String(existing.kedai || '').trim().toUpperCase() !== auth.kode) return json({ ok: false, error: 'Akses ditolak: beda warung.' }, 403);
+        if (String(existing.status || '').toLowerCase() === 'selesai' && auth.role !== 'bos') {
+          return json({ ok: false, error: 'Hanya BOS yang boleh menghapus/mengarsip order selesai.' }, 403);
+        }
         const res = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + ORDERS_TABLE_ID + '/rows/' + encodeURIComponent(id), 'DELETE');
         if (!res.ok) return json({ ok: false, error: (res.data && res.data.message) || 'Gagal hapus order' }, 502);
         return json({ ok: true });
       }
 
-      // ---------- DAPUR ENDPOINTS ----------
-      if (path === '/api/dapur/list' && method === 'POST') {
-        if (!env.APPWRITE_API_KEY) return json({ ok: false, error: 'APPWRITE_API_KEY belum diset di environment server.' }, 503);
-        let body = {}; try { body = await request.json(); } catch (_) {}
-        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
-        const auth = await verifyShopSession(request, env, cleanKode, ['bos', 'kasir', 'pelayan', 'dapur']);
-        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
-        const rows = await fetchAllTableRows(env, DAPURS_TABLE_ID, [qEqual('kedai', auth.kode), qOrderDesc('$createdAt')]);
-        return json({ ok: true, rows });
-      }
-      if (path === '/api/dapur/create' && method === 'POST') {
-        if (!env.APPWRITE_API_KEY) return json({ ok: false, error: 'APPWRITE_API_KEY belum diset di environment server.' }, 503);
-        let body = {}; try { body = await request.json(); } catch (_) {}
-        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
-        const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
-        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
-        const d = (body?.data && typeof body.data === 'object') ? body.data : body;
-        const nama = String(d?.nama || '').trim().slice(0, 60);
-        if (!nama) return json({ ok: false, error: 'Nama dapur wajib diisi.' }, 400);
-        const rowId = makeRowIdSafe(body?.rowId || body?._rowId);
-        const ownerPermissions = await resolveShopOwnerPermissions(env, auth.kode);
-        const createPayload = { rowId, data: { kedai: auth.kode, nama } };
-        if (ownerPermissions) createPayload.permissions = ownerPermissions;
-        const res = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + DAPURS_TABLE_ID + '/rows', 'POST', createPayload);
-        if (!res.ok) return json({ ok: false, error: (res.data && res.data.message) || 'Gagal tambah dapur' }, res.status === 409 ? 409 : 502);
-        return json({ ok: true, row: res.data });
-      }
-      if (path === '/api/dapur/delete' && method === 'POST') {
-        if (!env.APPWRITE_API_KEY) return json({ ok: false, error: 'APPWRITE_API_KEY belum diset di environment server.' }, 503);
-        let body = {}; try { body = await request.json(); } catch (_) {}
-        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
-        const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
-        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
-        const id = String(body?.id || '').trim();
-        if (!id) return json({ ok: false, error: 'id dapur wajib diisi.' }, 400);
-        const cur = await getAppwriteRow(env, DAPURS_TABLE_ID, id);
-        if (!cur) return json({ ok: true, deleted: false });
-        if (String(cur.kedai || '').toUpperCase() !== auth.kode) return json({ ok: false, error: 'Akses ditolak: beda warung.' }, 403);
-        const res = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + DAPURS_TABLE_ID + '/rows/' + encodeURIComponent(id), 'DELETE');
-        if (!res.ok) return json({ ok: false, error: (res.data && res.data.message) || 'Gagal hapus dapur' }, 502);
-        return json({ ok: true });
-      }
-
-      // ---------- LOG ENDPOINTS ----------
+      // LOG PROXY (/api/log/*)
       if (path === '/api/log/list' && method === 'POST') {
         if (!env.APPWRITE_API_KEY) return json({ ok: false, error: 'APPWRITE_API_KEY belum diset di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
-        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
-        const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
+        const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos', 'kasir']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
-        const res = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + LOGS_TABLE_ID + '/rows?queries[]=' + qEqual('kedai', auth.kode) + '&queries[]=' + qOrderDesc('$createdAt') + '&limit=100', 'GET');
-        if (!res.ok) return json({ ok: false, error: (res.data && res.data.message) || 'Gagal baca log' }, 502);
+        const res = await appwriteServerRequest(
+          env,
+          '/tablesdb/' + databaseId + '/tables/' + LOGS_TABLE_ID + '/rows?queries[]=' + qEqual('kedai', auth.kode) + '&queries[]=' + qOrderDesc('$createdAt') + '&limit=100',
+          'GET'
+        );
+        if (!res.ok) return json({ ok: false, error: (res.data && res.data.message) || 'Gagal baca logs' }, 502);
         return json({ ok: true, rows: res.data.rows || res.data.documents || [] });
       }
       if (path === '/api/log/create' && method === 'POST') {
         if (!env.APPWRITE_API_KEY) return json({ ok: false, error: 'APPWRITE_API_KEY belum diset di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
-        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+        const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos', 'kasir', 'pelayan', 'dapur']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
-        const d = (body?.data && typeof body.data === 'object') ? body.data : body;
-        const rowId = makeRowIdSafe(body?.rowId || body?._rowId);
-        const payload = {
+        const raw = (body?.data && typeof body.data === 'object') ? body.data : body;
+        const rowData = {
           kedai: auth.kode,
-          aksi: String(d?.aksi || 'INFO').slice(0, 60),
-          detail: String(d?.detail || '').slice(0, 255),
-          oleh: String(d?.oleh || auth.role.toUpperCase()).slice(0, 60),
-          dari: String(d?.dari || '').slice(0, 60),
-          ke: String(d?.ke || '').slice(0, 60),
+          aksi: String(raw?.aksi || 'INFO').slice(0, 60),
+          detail: String(raw?.detail || '').slice(0, 250),
+          oleh: String(raw?.oleh || auth.role.toUpperCase()).slice(0, 60),
+          dari: String(raw?.dari || '').slice(0, 60),
+          ke: String(raw?.ke || '').slice(0, 60),
         };
-        const ownerPermissions = await resolveShopOwnerPermissions(env, auth.kode);
-        const createPayload = { rowId, data: payload };
-        if (ownerPermissions) createPayload.permissions = ownerPermissions;
-        const res = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + LOGS_TABLE_ID + '/rows', 'POST', createPayload);
-        if (res.status === 409) return json({ ok: true, duplicateIgnored: true, row: { $id: rowId, ...payload } });
-        if (!res.ok) return json({ ok: false, error: (res.data && res.data.message) || 'Gagal tulis log' }, 502);
+        const rid = makeRowIdSafe(body?.rowId);
+        const permissions = await resolveShopOwnerPermissions(env, auth.kode);
+        const payload = { rowId: rid, data: rowData };
+        if (permissions) payload.permissions = permissions;
+        const res = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + LOGS_TABLE_ID + '/rows', 'POST', payload);
+        if (res.status === 409) return json({ ok: true, duplicateIgnored: true, row: { $id: rid, ...rowData } });
+        if (!res.ok) return json({ ok: false, error: (res.data && res.data.message) || 'Gagal simpan log' }, 502);
         return json({ ok: true, row: res.data });
       }
 
-      // ---------- SETTINGS & PENGATURAN ENDPOINTS ----------
+      // SETTINGS PROXY ([BUG-4] key = keyPrefix + '_' + kode, value = JSON.stringify(data))
       if (path === '/api/setting/get' && method === 'POST') {
         if (!env.APPWRITE_API_KEY) return json({ ok: false, error: 'APPWRITE_API_KEY belum diset di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
-        const keyPrefix = String(body?.keyPrefix || '').trim();
-        if (!keyPrefix) return json({ ok: false, error: 'keyPrefix wajib diisi.' }, 400);
         const auth = await verifyShopOrKatalog(request, env, body, ['bos', 'kasir', 'pelayan', 'dapur']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const keyPrefix = String(body?.keyPrefix || body?.prefix || body?.key || '').trim();
+        if (!keyPrefix) return json({ ok: false, error: 'keyPrefix wajib diisi.' }, 400);
         if (auth.isKatalog && !PUBLIC_KATALOG_SETTINGS.has(keyPrefix)) {
-          return json({ ok: false, error: 'Akses ditolak untuk setting ini.' }, 403);
+          return json({ ok: false, error: 'Akses setting privat ditolak untuk katalog.' }, 403);
         }
-        const keyName = keyPrefix + '_' + auth.kode;
-        const r = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + SETTINGS_TABLE_ID + '/rows?queries[]=' + qEqual('key', keyName) + '&limit=1', 'GET');
-        if (!r.ok) return json({ ok: false, error: (r.data && r.data.message) || 'Gagal baca setting' }, 502);
-        const row = (r.data.rows || r.data.documents || [])[0];
+        const key = keyPrefix + '_' + auth.kode;
+        const res = await appwriteServerRequest(
+          env,
+          '/tablesdb/' + databaseId + '/tables/' + SETTINGS_TABLE_ID + '/rows?queries[]=' + qEqual('key', key) + '&limit=1',
+          'GET'
+        );
+        if (!res.ok) return json({ ok: false, error: (res.data && res.data.message) || 'Gagal baca setting' }, 502);
+        const row = (res.data.rows || res.data.documents || [])[0];
         let parsed = null;
-        if (row && row.value) {
-          try { parsed = JSON.parse(String(row.value)); } catch (_) { parsed = null; }
+        if (row && row.value !== undefined && row.value !== null && row.value !== '') {
+          try { parsed = JSON.parse(String(row.value)); } catch (_) { parsed = row.value; }
         }
-        return json({ ok: true, data: parsed });
+        return json({ ok: true, key, data: parsed });
       }
       if (path === '/api/setting/set' && method === 'POST') {
         if (!env.APPWRITE_API_KEY) return json({ ok: false, error: 'APPWRITE_API_KEY belum diset di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
-        const keyPrefix = String(body?.keyPrefix || '').trim();
-        if (!keyPrefix) return json({ ok: false, error: 'keyPrefix wajib diisi.' }, 400);
         const auth = await verifyShopSession(request, env, cleanKode, ['bos', 'kasir']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
-        if (auth.role === 'kasir' && !keyPrefix.startsWith('shift_')) {
-          return json({ ok: false, error: 'Kasir hanya boleh menyimpan setting shift.' }, 403);
+        const keyPrefix = String(body?.keyPrefix || body?.prefix || body?.key || '').trim();
+        if (!keyPrefix) return json({ ok: false, error: 'keyPrefix wajib diisi.' }, 400);
+        if (auth.role !== 'bos' && !keyPrefix.startsWith('shift_')) {
+          return json({ ok: false, error: 'Hanya BOS yang boleh mengubah pengaturan "' + keyPrefix + '".' }, 403);
         }
-        const keyName = keyPrefix + '_' + auth.kode;
-        const valStr = JSON.stringify(body?.data === undefined ? null : body.data);
-        const r = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + SETTINGS_TABLE_ID + '/rows?queries[]=' + qEqual('key', keyName) + '&limit=1', 'GET');
-        if (!r.ok) return json({ ok: false, error: 'Gagal cek setting' }, 502);
-        const row = (r.data.rows || r.data.documents || [])[0];
-        if (row && (row.$id || row.id)) {
-          const rid = row.$id || row.id;
-          const upd = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + SETTINGS_TABLE_ID + '/rows/' + encodeURIComponent(rid), 'PATCH', { data: { value: valStr } });
-          if (!upd.ok) return json({ ok: false, error: 'Gagal update setting' }, 502);
-          return json({ ok: true });
+        const key = keyPrefix + '_' + auth.kode;
+        const value = JSON.stringify(body?.data === undefined ? null : body.data);
+        const findRes = await appwriteServerRequest(
+          env,
+          '/tablesdb/' + databaseId + '/tables/' + SETTINGS_TABLE_ID + '/rows?queries[]=' + qEqual('key', key) + '&limit=1',
+          'GET'
+        );
+        if (!findRes.ok) return json({ ok: false, error: (findRes.data && findRes.data.message) || 'Gagal cek setting' }, 502);
+        const existing = (findRes.data.rows || findRes.data.documents || [])[0];
+        if (existing) {
+          const eid = existing.rowId || existing.$id || existing.id;
+          const upd = await appwriteServerRequest(
+            env,
+            '/tablesdb/' + databaseId + '/tables/' + SETTINGS_TABLE_ID + '/rows/' + encodeURIComponent(eid),
+            'PATCH',
+            { data: { key, value } }
+          );
+          if (!upd.ok) return json({ ok: false, error: (upd.data && upd.data.message) || 'Gagal update setting' }, 502);
+          return json({ ok: true, key, row: upd.data });
         }
-        const ownerPermissions = await resolveShopOwnerPermissions(env, auth.kode);
-        const createPayload = { rowId: 'unique()', data: { key: keyName, value: valStr } };
-        if (ownerPermissions) createPayload.permissions = ownerPermissions;
-        const cr = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + SETTINGS_TABLE_ID + '/rows', 'POST', createPayload);
-        if (!cr.ok) return json({ ok: false, error: 'Gagal simpan setting' }, 502);
-        return json({ ok: true });
+        const permissions = await resolveShopOwnerPermissions(env, auth.kode);
+        const payload = { rowId: 'unique()', data: { key, value } };
+        if (permissions) payload.permissions = permissions;
+        const cr = await appwriteServerRequest(
+          env,
+          '/tablesdb/' + databaseId + '/tables/' + SETTINGS_TABLE_ID + '/rows',
+          'POST',
+          payload
+        );
+        if (!cr.ok) return json({ ok: false, error: (cr.data && cr.data.message) || 'Gagal simpan setting' }, 502);
+        return json({ ok: true, key, row: cr.data });
       }
 
+      // PENGATURAN KATALOG PROXY ([BUG-3] kedai, nama_warung, status_buka, no_wa, qr_bayar_url, katalog_aktif)
       if (path === '/api/pengaturan/get' && method === 'POST') {
         if (!env.APPWRITE_API_KEY) return json({ ok: false, error: 'APPWRITE_API_KEY belum diset di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
         const auth = await verifyShopOrKatalog(request, env, body, ['bos', 'kasir', 'pelayan', 'dapur']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
-        const r = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + PENGATURAN_TABLE_ID + '/rows?queries[]=' + qEqual('kedai', auth.kode) + '&limit=1', 'GET');
-        if (!r.ok) return json({ ok: false, error: (r.data && r.data.message) || 'Gagal baca pengaturan' }, 502);
-        const row = (r.data.rows || r.data.documents || [])[0] || null;
+        const res = await appwriteServerRequest(
+          env,
+          '/tablesdb/' + databaseId + '/tables/' + PENGATURAN_TABLE_ID + '/rows?queries[]=' + qEqual('kedai', auth.kode) + '&limit=1',
+          'GET'
+        );
+        if (!res.ok) return json({ ok: false, error: (res.data && res.data.message) || 'Gagal baca pengaturan' }, 502);
+        const row = (res.data.rows || res.data.documents || [])[0] || null;
         return json({ ok: true, row });
       }
       if (path === '/api/pengaturan/save' && method === 'POST') {
         if (!env.APPWRITE_API_KEY) return json({ ok: false, error: 'APPWRITE_API_KEY belum diset di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
-        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || body?.data?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
-        const d = (body?.data && typeof body.data === 'object') ? body.data : {};
-        const payload = {
+        const raw = (body?.data && typeof body.data === 'object') ? body.data : body;
+        const rowData = {
           kedai: auth.kode,
-          nama_warung: String(d.nama_warung || '').slice(0, 80),
-          jam_buka: String(d.jam_buka || '').slice(0, 60),
-          no_wa: String(d.no_wa || '').slice(0, 40),
-          banner_promo: String(d.banner_promo || '').slice(0, 200),
-          status_buka: d.status_buka === 'Tutup' ? 'Tutup' : 'Buka',
-          qr_bayar_url: String(d.qr_bayar_url || ''),
-          no_rekening: String(d.no_rekening || '').slice(0, 60),
-          nama_bank: String(d.nama_bank || '').slice(0, 60),
-          nama_pemilik: String(d.nama_pemilik || '').slice(0, 80),
-          katalog_aktif: Boolean(d.katalog_aktif),
+          nama_warung: String(raw?.nama_warung || '').trim(),
+          status_buka: String(raw?.status_buka || 'Buka').trim(),
+          no_wa: String(raw?.no_wa || '').trim(),
+          qr_bayar_url: String(raw?.qr_bayar_url || '').trim(),
+          katalog_aktif: raw?.katalog_aktif === undefined ? true : Boolean(raw.katalog_aktif),
         };
-        const rExisting = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + PENGATURAN_TABLE_ID + '/rows?queries[]=' + qEqual('kedai', auth.kode) + '&limit=1', 'GET');
-        const cur = (rExisting.ok && (rExisting.data.rows || rExisting.data.documents || [])[0]) || null;
-        const targetId = cur ? (cur.$id || cur.id) : String(body?.id || '').trim();
-        if (targetId && cur) {
-          const upd = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + PENGATURAN_TABLE_ID + '/rows/' + encodeURIComponent(targetId), 'PATCH', { data: payload });
+        if (raw?.jam_buka !== undefined) rowData.jam_buka = String(raw.jam_buka || '').trim();
+        if (raw?.banner_promo !== undefined) rowData.banner_promo = String(raw.banner_promo || '').trim();
+        if (raw?.no_rekening !== undefined) rowData.no_rekening = String(raw.no_rekening || '').trim();
+        if (raw?.nama_bank !== undefined) rowData.nama_bank = String(raw.nama_bank || '').trim();
+        if (raw?.nama_pemilik !== undefined) rowData.nama_pemilik = String(raw.nama_pemilik || '').trim();
+
+        let existing = null;
+        const explicitId = String(body?.id || '').trim();
+        if (explicitId) {
+          existing = await getAppwriteRow(env, PENGATURAN_TABLE_ID, explicitId);
+          if (existing && String(existing.kedai || '').trim().toUpperCase() !== auth.kode) {
+            return json({ ok: false, error: 'Akses ditolak: beda warung.' }, 403);
+          }
+        }
+        if (!existing) {
+          const findRes = await appwriteServerRequest(
+            env,
+            '/tablesdb/' + databaseId + '/tables/' + PENGATURAN_TABLE_ID + '/rows?queries[]=' + qEqual('kedai', auth.kode) + '&limit=1',
+            'GET'
+          );
+          if (findRes.ok) existing = (findRes.data.rows || findRes.data.documents || [])[0] || null;
+        }
+        if (existing) {
+          const eid = existing.rowId || existing.$id || existing.id;
+          const upd = await appwriteServerRequest(
+            env,
+            '/tablesdb/' + databaseId + '/tables/' + PENGATURAN_TABLE_ID + '/rows/' + encodeURIComponent(eid),
+            'PATCH',
+            { data: rowData }
+          );
           if (!upd.ok) return json({ ok: false, error: (upd.data && upd.data.message) || 'Gagal update pengaturan' }, 502);
           return json({ ok: true, row: upd.data });
         }
-        const ownerPermissions = await resolveShopOwnerPermissions(env, auth.kode);
-        const createPayload = { rowId: 'unique()', data: payload };
-        if (ownerPermissions) createPayload.permissions = ownerPermissions;
-        const cr = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + PENGATURAN_TABLE_ID + '/rows', 'POST', createPayload);
+        const permissions = await resolveShopOwnerPermissions(env, auth.kode);
+        const payload = { rowId: 'unique()', data: rowData };
+        if (permissions) payload.permissions = permissions;
+        const cr = await appwriteServerRequest(
+          env,
+          '/tablesdb/' + databaseId + '/tables/' + PENGATURAN_TABLE_ID + '/rows',
+          'POST',
+          payload
+        );
         if (!cr.ok) return json({ ok: false, error: (cr.data && cr.data.message) || 'Gagal simpan pengaturan' }, 502);
         return json({ ok: true, row: cr.data });
       }
 
-      // ---------- PERPANJANG & ADDON REQUESTS ----------
+      // PERPANJANG & ADDON REQUEST ([BUG-5] addon_requests 6b1dcd970021495f7361)
       if (path === '/api/perpanjang/request' && method === 'POST') {
         if (!env.APPWRITE_API_KEY) return json({ ok: false, error: 'APPWRITE_API_KEY belum diset di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
         const kode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
-        const paket = String(body?.paket || '').trim().slice(0, 80);
-        const hari = parseInt(body?.tambah_hari || body?.hari, 10) || 0;
-        const email = String(body?.email_pembeli || body?.email || '').trim().toLowerCase().slice(0, 120);
-        if (!kode || !paket || hari <= 0 || hari > 3650) return json({ ok: false, error: 'kode_warung, paket, dan tambah_hari wajib valid.' }, 400);
+        const paket = String(body?.paket || '').trim();
+        const tambahHari = parseInt(body?.tambah_hari, 10) || 0;
+        if (!kode || !paket || tambahHari <= 0) {
+          return json({ ok: false, error: 'kode_warung, paket, dan tambah_hari wajib valid.' }, 400);
+        }
         const lis = await findLicenseByKode(env, kode);
         if (!lis) return json({ ok: false, error: 'Kode warung tidak ditemukan: ' + kode }, 404);
-        const ownerPermissions = await resolveShopOwnerPermissions(env, kode, { lisensi: lis, email: email || lis.email_pembeli });
-        const createPayload = {
-          rowId: 'unique()',
-          data: {
-            kode_warung: kode,
-            email_pembeli: email || String(lis.email_pembeli || ''),
-            paket,
-            tambah_hari: hari,
-            status: 'menunggu',
-            tanggal_bayar: new Date().toISOString(),
-          }
+        const emailPembeli = String(body?.email_pembeli || lis.email_pembeli || '').trim().toLowerCase();
+        const permissions = await resolveShopOwnerPermissions(env, kode, { email: emailPembeli, lisensi: lis });
+        const rowData = {
+          kode_warung: kode,
+          email_pembeli: emailPembeli,
+          paket,
+          tambah_hari: tambahHari,
+          status: 'menunggu',
+          tanggal_bayar: String(body?.tanggal_bayar || new Date().toISOString().slice(0, 10)).trim(),
         };
-        if (ownerPermissions) createPayload.permissions = ownerPermissions;
-        const cr = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + PERPANJANG_TABLE_ID + '/rows', 'POST', createPayload);
-        if (!cr.ok) return json({ ok: false, error: (cr.data && cr.data.message) || 'Gagal kirim permintaan perpanjang' }, 502);
-        return json({ ok: true, row: cr.data });
+        const payload = { rowId: 'unique()', data: rowData };
+        if (permissions) payload.permissions = permissions;
+        const res = await appwriteServerRequest(
+          env,
+          '/tablesdb/' + databaseId + '/tables/' + PERPANJANG_TABLE_ID + '/rows',
+          'POST',
+          payload
+        );
+        if (!res.ok) return json({ ok: false, error: (res.data && res.data.message) || 'Gagal kirim permintaan perpanjang' }, 502);
+        return json({ ok: true, row: res.data });
       }
 
       if (path === '/api/addon/request' && method === 'POST') {
         if (!env.APPWRITE_API_KEY) return json({ ok: false, error: 'APPWRITE_API_KEY belum diset di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
         const kode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
-        const jenis = String(body?.jenis_addon || body?.jenis || '').trim().toLowerCase();
-        const paket = String(body?.paket || '').trim().slice(0, 80);
-        const jLama = Math.max(0, Number(body?.jumlah_lama) || 0);
-        const jBaru = Math.max(0, Number(body?.jumlah_baru) || 0);
-        const email = String(body?.email_pembeli || body?.email || '').trim().toLowerCase().slice(0, 120);
-        if (!kode || !['meja', 'pelayan', 'kasir', 'dapur', 'katalog'].includes(jenis)) {
-          return json({ ok: false, error: 'kode_warung dan jenis_addon wajib valid.' }, 400);
+        const jenisAddon = String(body?.jenis_addon || '').trim().toLowerCase();
+        if (!kode || !jenisAddon) {
+          return json({ ok: false, error: 'kode_warung dan jenis_addon wajib diisi.' }, 400);
         }
         const lis = await findLicenseByKode(env, kode);
         if (!lis) return json({ ok: false, error: 'Kode warung tidak ditemukan: ' + kode }, 404);
-        const ownerPermissions = await resolveShopOwnerPermissions(env, kode, { lisensi: lis, email: email || lis.email_pembeli });
-        const createPayload = {
-          rowId: 'unique()',
-          data: {
-            kode_warung: kode,
-            email_pembeli: email || String(lis.email_pembeli || ''),
-            jenis_addon: jenis,
-            paket: paket || ('Tambah ' + jenis),
-            jumlah_lama: jLama,
-            jumlah_baru: jBaru,
-            status: 'menunggu',
-            tanggal_bayar: new Date().toISOString(),
-          }
+        const emailPembeli = String(body?.email_pembeli || lis.email_pembeli || '').trim().toLowerCase();
+        const permissions = await resolveShopOwnerPermissions(env, kode, { email: emailPembeli, lisensi: lis });
+        const rowData = {
+          kode_warung: kode,
+          email_pembeli: emailPembeli,
+          jenis_addon: jenisAddon,
+          paket: String(body?.paket || '').trim(),
+          jumlah_lama: Number(body?.jumlah_lama) || 0,
+          jumlah_baru: Number(body?.jumlah_baru) || 0,
+          status: 'menunggu',
+          tanggal_bayar: String(body?.tanggal_bayar || new Date().toISOString().slice(0, 10)).trim(),
         };
-        if (ownerPermissions) createPayload.permissions = ownerPermissions;
-        const cr = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + ADDON_TABLE_ID + '/rows', 'POST', createPayload);
-        if (!cr.ok) return json({ ok: false, error: (cr.data && cr.data.message) || 'Gagal kirim permintaan add-on' }, 502);
-        return json({ ok: true, row: cr.data });
+        const payload = { rowId: 'unique()', data: rowData };
+        if (permissions) payload.permissions = permissions;
+        const res = await appwriteServerRequest(
+          env,
+          '/tablesdb/' + databaseId + '/tables/' + ADDON_TABLE_ID + '/rows',
+          'POST',
+          payload
+        );
+        if (!res.ok) return json({ ok: false, error: (res.data && res.data.message) || 'Gagal kirim permintaan add-on' }, 502);
+        return json({ ok: true, row: res.data });
       }
 
       // WEBHOOK PAYMENT

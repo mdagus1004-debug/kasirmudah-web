@@ -1024,6 +1024,7 @@ async function testWorkerProxyDanKeamanan() {
     ],
     perpanjangs: [],
     addons: [],
+    pengaturan: [],
   };
 
   const tMap = {
@@ -1035,6 +1036,7 @@ async function testWorkerProxyDanKeamanan() {
     '6b1bd5ff003c6d5a0b83': 'settings',
     '6b1bd51a00283d4e9ca0': 'perpanjangs',
     '6b1dcd970021495f7361': 'addons',
+    '6b1df10b002aaa20ba5c': 'pengaturan',
   };
 
   const appwriteUsers = [
@@ -1215,11 +1217,79 @@ async function testWorkerProxyDanKeamanan() {
     assert.deepStrictEqual(perpPerm.permissions, ['read("user:usr_owner_1")', 'update("user:usr_owner_1")']);
 
     const addonRes = await callWorker(worker, env, '/api/addon/request', 'POST', {
-      kode_warung: 'KM-PROXY-1', jenis_addon: 'meja', paket: 'Tambah 5 Meja', jumlah_lama: 10, jumlah_baru: 15,
+      kode_warung: 'KM-PROXY-1', jenis_addon: 'meja', paket: 'Tambah 5 Meja', jumlah_lama: 10, jumlah_baru: 15, tanggal_bayar: '2026-12-15',
     });
     assert.strictEqual(addonRes.status, 200);
+    assert.strictEqual(addonRes.body.row.status, 'menunggu');
+    assert.strictEqual(addonRes.body.row.tanggal_bayar, '2026-12-15');
+    assert.strictEqual(addonRes.body.row.email_pembeli, 'owner@test.com');
     const addonPerm = createdPermissions.find((p) => p.col === 'addons');
     assert.deepStrictEqual(addonPerm.permissions, ['read("user:usr_owner_1")', 'update("user:usr_owner_1")']);
+
+    // 7c. [BUG-1] /api/staf/create enforces quota (403 when full)
+    const stafKasirFull = await callWorker(worker, env, '/api/staf/create', 'POST', {
+      kode_warung: 'KM-PROXY-1', data: { nama: 'Kasir 2', peran: 'Kasir', pin: '3333', dapur: '' },
+    }, bosHdr);
+    assert.strictEqual(stafKasirFull.status, 403);
+    const stafPelFull = await callWorker(worker, env, '/api/staf/create', 'POST', {
+      kode_warung: 'KM-PROXY-1', data: { nama: 'Pelayan 2', peran: 'Pelayan', pin: '4444', dapur: '' },
+    }, bosHdr);
+    assert.strictEqual(stafPelFull.status, 403);
+    const stafDap1 = await callWorker(worker, env, '/api/staf/create', 'POST', {
+      kode_warung: 'KM-PROXY-1', data: { nama: 'Koki 1', peran: 'Dapur', pin: '5551', dapur: 'Dapur' },
+    }, bosHdr);
+    assert.strictEqual(stafDap1.status, 200);
+    const stafDap2 = await callWorker(worker, env, '/api/staf/create', 'POST', {
+      kode_warung: 'KM-PROXY-1', data: { nama: 'Koki 2', peran: 'Dapur', pin: '5552', dapur: 'Dapur' },
+    }, bosHdr);
+    assert.strictEqual(stafDap2.status, 200);
+    const stafDapFull = await callWorker(worker, env, '/api/staf/create', 'POST', {
+      kode_warung: 'KM-PROXY-1', data: { nama: 'Koki 3', peran: 'Dapur', pin: '5553', dapur: 'Dapur' },
+    }, bosHdr);
+    assert.strictEqual(stafDapFull.status, 403);
+
+    // 7d. [BUG-3] & [BUG-4] /api/pengaturan/* & /api/setting/*
+    const pengSave = await callWorker(worker, env, '/api/pengaturan/save', 'POST', {
+      kode_warung: 'KM-PROXY-1',
+      kedai: 'KM-PROXY-1',
+      nama_warung: 'Warung Proxy Baru',
+      status_buka: 'Buka',
+      no_wa: '08123456789',
+      qr_bayar_url: 'https://img.test/qr.png',
+      katalog_aktif: true,
+    }, bosHdr);
+    assert.strictEqual(pengSave.status, 200);
+    assert.strictEqual(pengSave.body.row.nama_warung, 'Warung Proxy Baru');
+    const pengGet = await callWorker(worker, env, '/api/pengaturan/get', 'POST', {
+      kode_warung: 'KM-PROXY-1', source: 'katalog',
+    });
+    assert.strictEqual(pengGet.status, 200);
+    assert.strictEqual(pengGet.body.row.no_wa, '08123456789');
+
+    const setRes = await callWorker(worker, env, '/api/setting/set', 'POST', {
+      kode_warung: 'KM-PROXY-1', keyPrefix: 'pajak', data: { pajakPersen: 10 },
+    }, bosHdr);
+    assert.strictEqual(setRes.status, 200);
+    const savedSetRow = db.settings.find((s) => s.key === 'pajak_KM-PROXY-1');
+    assert.strictEqual(savedSetRow.value, JSON.stringify({ pajakPersen: 10 }));
+    const getRes = await callWorker(worker, env, '/api/setting/get', 'POST', {
+      kode_warung: 'KM-PROXY-1', keyPrefix: 'pajak',
+    }, kasirHdr);
+    assert.strictEqual(getRes.status, 200);
+    assert.deepStrictEqual(getRes.body.data, { pajakPersen: 10 });
+
+    // 7e. [BUG-2] /api/auth/login-pin deletes old shop_sess: with same kode_warung+peran+nama
+    const bosLogin2 = await callWorker(worker, env, '/api/auth/login-pin', 'POST', {
+      kode_warung: 'KM-PROXY-1', pin: '9999', peran: 'bos',
+    }, { 'cf-connecting-ip': '10.0.0.9' });
+    assert.strictEqual(bosLogin2.status, 200);
+    assert.notStrictEqual(bosLogin2.body.token, bosLogin.body.token);
+    const oldBosCheck = await callWorker(worker, env, '/api/staf/list', 'POST', { kode_warung: 'KM-PROXY-1' }, bosHdr);
+    assert.strictEqual(oldBosCheck.status, 401);
+    const newBosCheck = await callWorker(worker, env, '/api/staf/list', 'POST', { kode_warung: 'KM-PROXY-1' }, { 'X-Shop-Token': bosLogin2.body.token });
+    assert.strictEqual(newBosCheck.status, 200);
+    const kasirStillOk = await callWorker(worker, env, '/api/staf/list', 'POST', { kode_warung: 'KM-PROXY-1' }, kasirHdr);
+    assert.strictEqual(kasirStillOk.status, 200);
 
     // 8. /api/license/create-by-otp verifies OTP session, strips pin_bos, returns token, sets owner-only permissions (never Role.any)
     const otpBad = await callWorker(worker, env, '/api/license/create-by-otp', 'POST', {
@@ -1406,6 +1476,36 @@ async function testLicenseProxyTanpaDirectAppwrite() {
   assert.strictEqual(ctx.kmGetShopToken('KM-NEW-1', 'bos'), 'tok_new_bos');
 }
 
+async function testBosDeviceQr() {
+  const { ctx } = setupApiCtx({
+    tablesData: {
+      dapurs: [{ $id: 'd1', nama: 'Dapur 1' }],
+      menus: [],
+      mejas: [],
+      stafs: [],
+      orders: [],
+    },
+  });
+  loadScript(ctx, 'license.js');
+  loadScript(ctx, 'bahasa.js');
+  loadScript(ctx, 'offline.js');
+  ctx.setKodeWarung('KM-DEV-1');
+  seedShopTokens(ctx, 'KM-DEV-1');
+  loadBootedModule(ctx, 'bos.js');
+
+  const devId1 = ctx.getDeviceId();
+  assert.ok(devId1 && devId1.length > 4);
+  assert.strictEqual(ctx.localStorage.getItem('km_device_id'), devId1);
+  assert.strictEqual(ctx.getDeviceId(), devId1);
+
+  vm.runInContext(`db.dapurs = [{ id: 'd1', nama: 'Dapur 1' }];`, ctx);
+  const items = ctx.qrItems();
+  assert.strictEqual(items.length, 3);
+  for (const it of items) {
+    assert.ok(it.url.includes('&device=' + encodeURIComponent(devId1)), 'Missing &device= in ' + it.url);
+  }
+}
+
 (async () => {
   await testPajakDanService();
   await testHargaDiskonDanSplitProportion();
@@ -1422,7 +1522,8 @@ async function testLicenseProxyTanpaDirectAppwrite() {
   await testWorkerProxyDanKeamanan();
   await testOtpTokenIdDanResetPinLupa();
   await testLicenseProxyTanpaDirectAppwrite();
-  console.log('ALL_TESTS_PASSED (15/15 suites)');
+  await testBosDeviceQr();
+  console.log('ALL_TESTS_PASSED (16/16 suites)');
 })().catch((err) => {
   console.error(err);
   process.exit(1);
