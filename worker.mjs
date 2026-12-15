@@ -840,6 +840,21 @@ export default {
         if (!r.ok) return json({ ok: false, error: (r.data && r.data.message) || 'Gagal hapus lisensi' }, 502);
         return json({ ok: true });
       }
+  if (path === '/api/license/create-by-otp' && method === 'POST') {
+  const body = await req.json().catch(() => ({}));
+  const email = String(body.email || '').trim().toLowerCase();
+  const otp = String(body.otp || body.kode || '').trim();
+  if (!email || !otp) return json({ ok: false, error: 'Email dan OTP wajib diisi' }, 400);
+  const now = new Date().toISOString();
+  const res = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + LICENSES_TABLE_ID + '/rows', 'POST', {
+    email: email,
+    nama_toko: String(body.nama_toko || body.nama || ''),
+    status: 'aktif',
+    created_at: now
+  });
+  if (!res.ok) return json({ ok: false, error: (res.data && res.data.message) || 'Gagal buat license' }, 502);
+  return json({ ok: true, license: res.data });
+      }
 
       // PIN UPDATE
       if (path === '/api/pin/update' && method === 'POST') {
