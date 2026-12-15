@@ -1,10 +1,26 @@
-const CFG = window.WARUNG_CONFIG;
-const { Client, TablesDB, ID, Query } = Appwrite;
-const client = new Client().setEndpoint(CFG.APPWRITE_ENDPOINT).setProject(CFG.APPWRITE_PROJECT);
-const dbApp = new TablesDB(client);
-const DB_ID = CFG.DB_ID;
-const COL = CFG.COL;
-function colId(k){ return COL[k] || k; }
+window.KM_PAGE_ROLE = 'pelayan';
+const CFG = window.WARUNG_CONFIG || {};
+function getShopToken(){
+  try{
+    if(window.kmGetShopToken) return window.kmGetShopToken(KODE, 'pelayan');
+    return localStorage.getItem('km_token_pelayan_' + KODE) || '';
+  }catch(_){ return ''; }
+}
+async function apiPost(path, body, opts){
+  opts = opts || {};
+  if(window.kmApiPost) return await window.kmApiPost(path, body, { role: 'pelayan', kode: KODE, ...opts });
+  const tok = opts.noAuth ? '' : getShopToken();
+  const headers = { 'Content-Type': 'application/json' };
+  if(tok){ headers['Authorization'] = 'Bearer ' + tok; headers['X-Shop-Token'] = tok; }
+  const res = await fetch(path, { method: 'POST', headers, body: JSON.stringify(body || {}) });
+  const data = await res.json().catch(() => ({}));
+  if(!res.ok || data.ok === false){
+    const err = new Error(data.error || data.message || ('HTTP ' + res.status));
+    err.status = res.status; err.data = data;
+    throw err;
+  }
+  return data;
+}
 function FM(n){
   try{ if(typeof UANG === 'function') return UANG(n); }catch(e){}
   try{ return new Intl.NumberFormat('en-US', { style:'currency', currency:'MYR', minimumFractionDigits:2, maximumFractionDigits:2 }).format(Number(n)||0); }catch(e){ return 'RM ' + (Number(n)||0).toLocaleString('en-US', { minimumFractionDigits:2 }); }
@@ -121,6 +137,17 @@ function bukaGatePelayan(){
   if(content) content.classList.remove('hidden');
 }
 
+function tutupGatePelayan(){
+  _pinOk = false;
+  localStorage.removeItem('km_sesi_pelayan_' + KODE);
+  if(window.kmClearShopToken) window.kmClearShopToken(KODE, 'pelayan');
+  let gate = document.getElementById('pinGatePelayan');
+  let content = document.getElementById('pelayanContent');
+  if(gate) gate.classList.remove('hidden');
+  if(content) content.classList.add('hidden');
+  if(unsubscribe){ unsubscribe(); unsubscribe = null; }
+}
+
 function kunciPinPelayanKey(){ return 'pin_kunci_pelayan_' + KODE; }
 function gagalPinPelayanKey(){ return 'pin_gagal_pelayan_' + KODE; }
 function cekKunciPinPelayan(){
@@ -142,43 +169,44 @@ function cekKunciPinPelayan(){
   return false;
 }
 
-function cekPinPelayan(){
+async function cekPinPelayan(){
   if(cekKunciPinPelayan()) return;
   let inp = document.getElementById('inputPinPelayan');
   let pin = (inp ? inp.value : '').trim();
   let errEl = document.getElementById('pinErrorPelayan');
+  let btn = document.getElementById('btnBukaPelayan');
   if(!/^\d{4}$/.test(pin)){
     if(errEl) errEl.innerText = TT('pin_wajib_4','PIN 4 angka!');
     return;
   }
-  let pelayans = db.stafs.filter(s => s.p === 'Pelayan' || s.p === 'Bos');
-  let matched = pelayans.find(s => String(s.pin || '') === pin);
-  let pinBos = (LISENSI && LISENSI.pin_bos) ? String(LISENSI.pin_bos) : '';
-  if(!pelayans.some(s => /^\d{4}$/.test(String(s.pin || ''))) && !pinBos){
-    if(errEl) errEl.innerText = 'Belum ada PIN Pelayan atau PIN BOS. Minta BOS buat di BOS > Rakit.';
-    return;
-  }
-  if(matched || (pinBos && pin === pinBos)){
+  if(btn) btn.disabled = true;
+  if(errEl) errEl.innerText = '';
+  try{
+    let res = await apiPost('/api/auth/login-pin', { kode_warung: KODE, pin: pin, peran: 'pelayan' }, { noAuth: true, noClearOn401: true });
+    if(res.token && window.kmSetShopToken) window.kmSetShopToken(KODE, 'pelayan', res.token);
+    else if(res.token) localStorage.setItem('km_token_pelayan_' + KODE, res.token);
     localStorage.removeItem(gagalPinPelayanKey());
-    if(matched && matched.n){
-      stafPelayanDipilih = matched.n;
-      localStorage.setItem('staf_pelayan_' + KODE, matched.n);
-    }
-    if(errEl) errEl.innerText = '';
-    bukaGatePelayan();
-    renderPelayan();
-  }else{
-    let g = parseInt(localStorage.getItem(gagalPinPelayanKey()) || '0', 10) + 1;
-    localStorage.setItem(gagalPinPelayanKey(), String(g));
-    if(g >= 5){
-      localStorage.setItem(kunciPinPelayanKey(), String(Date.now() + 60 * 1000));
-      localStorage.setItem(gagalPinPelayanKey(), '0');
-      cekKunciPinPelayan();
-      if(errEl) errEl.innerText = 'Salah 5 kali. Terkunci 1 menit.';
-    }else{
-      if(errEl) errEl.innerText = TT('pin_salah','PIN salah!') + ' Sisa ' + (5 - g) + 'x.';
+    if(res.nama){
+      stafPelayanDipilih = res.nama;
+      localStorage.setItem('staf_pelayan_' + KODE, res.nama);
     }
     if(inp) inp.value = '';
+    bukaGatePelayan();
+    await syncSettingsPelayan();
+    await loadAll(renderPelayan);
+    startPush(renderPelayan);
+    setTimeout(syncOfflinePelayan, 1500);
+  }catch(e){
+    if(e && e.status === 429){
+      let sec = (e.data && e.data.retryAfterSec) || 60;
+      localStorage.setItem(kunciPinPelayanKey(), String(Date.now() + sec * 1000));
+      cekKunciPinPelayan();
+    }else if(errEl){
+      errEl.innerText = e.message || TT('pin_salah','PIN salah!');
+    }
+    if(inp) inp.value = '';
+  }finally{
+    if(btn && !cekKunciPinPelayan()) btn.disabled = false;
   }
 }
 
@@ -201,33 +229,13 @@ function toAngka(v){
 }
 function parseStok(v){ if(v === null || v === undefined || v === '') return 999; return Math.max(0, Math.floor(toAngka(v))); }
 
+const API_PREFIX = { dapurs:'dapur', menus:'menu', mejas:'meja', stafs:'staf', orders:'order', logs:'log' };
 async function getAll(c){
-  let s = [], o = 0;
-  let cutoffMs = c === 'orders' ? (Date.now() - 2 * 86400000) : 0;
-  let cutoffIso = cutoffMs ? new Date(cutoffMs).toISOString() : '';
-  let useServerCutoff = !!cutoffIso;
-  while(true){
-    try{
-      let queries = [ Query.equal('kedai', KODE), Query.limit(100), Query.offset(o), Query.orderDesc('$createdAt') ];
-      if(useServerCutoff) queries.push(Query.greaterThanEqual('$createdAt', cutoffIso));
-      const r = await dbApp.listRows(DB_ID, colId(c), queries);
-      let docs = r.rows || r.documents || [];
-      if(cutoffMs && docs.length){
-        let fresh = docs.filter(x => !x.$createdAt || new Date(x.$createdAt).getTime() >= cutoffMs);
-        s = s.concat(fresh);
-        if(fresh.length < docs.length || docs.length < 100) break;
-      }else{
-        s = s.concat(docs);
-        if(docs.length < 100) break;
-      }
-      o += 100; if(o > 10000) break;
-    }catch(e){
-      if(o === 0 && useServerCutoff){ useServerCutoff = false; continue; }
-      if(o === 0) throw e;
-      break;
-    }
-  }
-  return s;
+  let prefix = API_PREFIX[c] || c;
+  let body = { kode_warung: KODE };
+  if(c === 'orders') body.cutoffIso = new Date(Date.now() - 2 * 86400000).toISOString();
+  let r = await apiPost('/api/' + prefix + '/list', body);
+  return r.rows || [];
 }
 function makeRowId(){
   return typeof window.buatOrderRowId === 'function'
@@ -243,8 +251,10 @@ async function addDoc(c, d, rowIdOverride){
   let clean = { ...d };
   let rid = rowIdOverride || clean._rowId || makeRowId();
   delete clean._rowId;
+  let prefix = API_PREFIX[c] || c;
   try{
-    return await dbApp.createRow(DB_ID, colId(c), rid, { ...clean, kedai: KODE });
+    let r = await apiPost('/api/' + prefix + '/create', { kode_warung: KODE, rowId: rid, data: clean });
+    return r.duplicateIgnored ? { $id: rid, duplicateIgnored: true } : (r.row || { $id: rid });
   }catch(e){
     if(isSudahAdaErr(e)) return { $id: rid, duplicateIgnored: true };
     throw e;
@@ -274,14 +284,20 @@ function getBaseUpdatedAt(c, id){
   return (row && (row.updatedAt || row.created)) || '';
 }
 async function bacaRowServer(c, id){
-  if(typeof dbApp.getRow === 'function') return await dbApp.getRow(DB_ID, colId(c), id);
-  let r = await dbApp.listRows(DB_ID, colId(c), [ Query.equal('$id', id), Query.limit(1) ]);
-  let rows = r.rows || r.documents || [];
-  return rows[0] || null;
+  if(c !== 'orders') return null;
+  try{
+    let r = await apiPost('/api/order/get', { kode_warung: KODE, id: id });
+    return r.row || null;
+  }catch(e){
+    if(e && e.status === 404) return null;
+    throw e;
+  }
 }
 async function updDoc(c, id, d){
   if(isOrderSelesaiTerkunci(c, id, d)) throw new Error('Order selesai terkunci, tidak bisa diubah statusnya.');
-  return await dbApp.updateRow(DB_ID, colId(c), id, d);
+  let prefix = API_PREFIX[c] || c;
+  let r = await apiPost('/api/' + prefix + '/update', { kode_warung: KODE, id: id, data: d });
+  return r.row || { $id: id };
 }
 async function updDocAman(c, id, d){
   if(isOrderSelesaiTerkunci(c, id, d)) throw new Error('Order selesai terkunci, tidak bisa diubah statusnya.');
@@ -292,7 +308,7 @@ async function updDocAman(c, id, d){
 }
 
 async function syncOfflinePelayan(ev){
-  if(!window.syncOffline) return;
+  if(!window.syncOffline || !getShopToken()) return;
   var respectBackoff = !!(ev && ev.detail && ev.detail.respectBackoff);
   var n = await window.syncOffline(async function(item){
     var targetCol = item && (item._col || item.col);
@@ -307,7 +323,7 @@ async function syncOfflinePelayan(ev){
           getRowFn: bacaRowServer,
           updateRowFn: updDoc,
           logKonflikFn: async (detail, dari, ke) => {
-            await dbApp.createRow(DB_ID, colId('logs'), makeRowId(), { kedai: KODE, aksi: 'KONFLIK', detail: detail, oleh: 'PELAYAN ' + (stafPelayanDipilih || 'SYNC'), dari: String(dari || ''), ke: String(ke || '') });
+            await apiPost('/api/log/create', { kode_warung: KODE, rowId: makeRowId(), data: { aksi: 'KONFLIK', detail: detail, oleh: 'PELAYAN ' + (stafPelayanDipilih || 'SYNC'), dari: String(dari || ''), ke: String(ke || '') } });
           }
         });
         return true;
@@ -315,12 +331,16 @@ async function syncOfflinePelayan(ev){
       await updDoc(targetCol, item.id, item.data);
       return true;
     }
-    else if(item && item._type === 'del'){ await dbApp.deleteRow(DB_ID, colId(targetCol), item.id); return true; }
+    else if(item && item._type === 'del'){
+      let prefix = API_PREFIX[targetCol] || targetCol;
+      await apiPost('/api/' + prefix + '/delete', { kode_warung: KODE, id: item.id });
+      return true;
+    }
     else if(item && (item._type === 'create' || (item.meja && !item._type))){
       let copy = { ...item };
       let rid = copy._rowId || makeRowId();
       delete copy._type; delete copy._col; delete copy._kedai; delete copy.kedai; delete copy._rowId; delete copy._baseUpdatedAt; delete copy.baseUpdatedAt;
-      try{ await dbApp.createRow(DB_ID, colId(targetCol || 'orders'), rid, { ...copy, kedai: KODE }); }
+      try{ await addDoc(targetCol || 'orders', copy, rid); }
       catch(e){ if(!isSudahAdaErr(e)) throw e; }
       return true;
     }
@@ -395,6 +415,11 @@ async function loadAll(cb, scope){
     try{ localStorage.setItem('km_cache_pelayan_' + KODE, JSON.stringify(db)); }catch(e){}
     if(cb) cb();
   }catch(e){
+    if(e && e.status === 401){
+      tutupGatePelayan();
+      cekKunciPinPelayan();
+      return;
+    }
     try{
       let cache = JSON.parse(localStorage.getItem('km_cache_pelayan_' + KODE) || 'null');
       if(cache && cache.menus){
@@ -412,23 +437,18 @@ async function loadAll(cb, scope){
   }
 }
 
-let _pushTimerPelayan = null;
-let _pushScopesPelayan = { orders: false, menus: false, all: false };
+let _pollTimerPelayan = null;
 function startPush(cb){
   if(unsubscribe) unsubscribe();
-  unsubscribe = client.subscribe([ `tablesdb.${DB_ID}.tables.${COL.dapurs}.rows`, `tablesdb.${DB_ID}.tables.${COL.menus}.rows`, `tablesdb.${DB_ID}.tables.${COL.mejas}.rows`, `tablesdb.${DB_ID}.tables.${COL.stafs}.rows`, `tablesdb.${DB_ID}.tables.${COL.orders}.rows` ], (res) => {
-    if(res.payload && res.payload.kedai && res.payload.kedai !== KODE) return;
-    let ch = Array.isArray(res.channels) ? res.channels.join(',') : '';
-    if(ch.includes(COL.orders)) _pushScopesPelayan.orders = true;
-    else if(ch.includes(COL.menus)) _pushScopesPelayan.menus = true;
-    else _pushScopesPelayan.all = true;
-    clearTimeout(_pushTimerPelayan);
-    _pushTimerPelayan = setTimeout(() => {
-      let sc = _pushScopesPelayan.all ? 'all' : (_pushScopesPelayan.orders && _pushScopesPelayan.menus ? 'om' : (_pushScopesPelayan.orders ? 'orders' : (_pushScopesPelayan.menus ? 'menus' : 'all')));
-      _pushScopesPelayan = { orders: false, menus: false, all: false };
-      loadAll(cb, sc);
-    }, 450);
-  });
+  _pollTimerPelayan = setInterval(() => {
+    if(typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+    if(typeof navigator !== 'undefined' && navigator.onLine === false) return;
+    if(!getShopToken()) return;
+    loadAll(cb, 'om');
+  }, 10000);
+  unsubscribe = () => {
+    if(_pollTimerPelayan){ clearInterval(_pollTimerPelayan); _pollTimerPelayan = null; }
+  };
 }
 
 function pilihStafPelayan(n){ stafPelayanDipilih = n; localStorage.setItem('staf_pelayan_' + KODE, n); renderPelayan(); }
@@ -529,7 +549,7 @@ function renderKeranjang(){
 }
 
 async function tulisLogPelayan(aksi, detail){
-  try{ await dbApp.createRow(DB_ID, colId('logs'), ID.unique(), { kedai: KODE, aksi: aksi, detail: detail, oleh: 'PELAYAN ' + (stafPelayanDipilih || ''), dari: 'tunggu', ke: aksi === 'APPROVE_QR' ? 'baru' : 'batal' }); }catch(e){}
+  try{ await apiPost('/api/log/create', { kode_warung: KODE, rowId: makeRowId(), data: { aksi: aksi, detail: detail, oleh: 'PELAYAN ' + (stafPelayanDipilih || ''), dari: 'tunggu', ke: aksi === 'APPROVE_QR' ? 'baru' : 'batal' } }); }catch(e){}
 }
 
 async function terimaQrOrder(id){
@@ -720,35 +740,38 @@ async function kirimOrder(){
   }
 }
 
+async function syncSettingsPelayan(){
+  if(typeof window.syncMataUangDariServer === 'function'){
+    await window.syncMataUangDariServer();
+    if(typeof window.tampilPelayan === 'function') window.tampilPelayan();
+  }
+  if(typeof window.syncTimezoneDariServer === 'function'){
+    await window.syncTimezoneDariServer(KODE);
+  }
+  if(typeof window.syncPajakDariServer === 'function'){
+    await window.syncPajakDariServer(KODE);
+  }
+  if(typeof window.syncMenuVarianDariServer === 'function'){
+    await window.syncMenuVarianDariServer(KODE);
+  }
+  if(typeof window.syncHematWritesDariServer === 'function'){
+    await window.syncHematWritesDariServer(KODE);
+  }
+}
+
 if(!KODE){ location.href = 'masuk.html'; }
 else {
   cekLisensiPelayan().then(async () => {
-    if(typeof window.syncMataUangDariServer === 'function'){
-      await window.syncMataUangDariServer();
-      if(typeof window.tampilPelayan === 'function') window.tampilPelayan();
+    if(getShopToken() && localStorage.getItem('km_sesi_pelayan_' + KODE) === '1'){
+      await syncSettingsPelayan();
+      bukaGatePelayan();
+      await loadAll(renderPelayan);
+      startPush(renderPelayan);
+      setTimeout(syncOfflinePelayan, 2000);
+    }else{
+      localStorage.removeItem('km_sesi_pelayan_' + KODE);
+      cekKunciPinPelayan();
     }
-    if(typeof window.syncTimezoneDariServer === 'function'){
-      await window.syncTimezoneDariServer(KODE);
-    }
-    if(typeof window.syncPajakDariServer === 'function'){
-      await window.syncPajakDariServer(KODE);
-    }
-    if(typeof window.syncMenuVarianDariServer === 'function'){
-      await window.syncMenuVarianDariServer(KODE);
-    }
-    if(typeof window.syncHematWritesDariServer === 'function'){
-      await window.syncHematWritesDariServer(KODE);
-    }
-    await loadAll(() => {
-      if(localStorage.getItem('km_sesi_pelayan_' + KODE) === '1'){
-        bukaGatePelayan();
-      }else{
-        cekKunciPinPelayan();
-      }
-      renderPelayan();
-    });
-    startPush(renderPelayan);
-    setTimeout(syncOfflinePelayan, 2000);
   }).catch(e => {
     console.log('Lisensi gagal:', e.message);
     let sk = document.getElementById('statusKonek');

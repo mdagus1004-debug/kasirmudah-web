@@ -101,37 +101,29 @@ async function ajukan(event, jenisDb, jumlah, labelKey, hargaLabel){
   }
 
   try {
-      // Gunakan tabel addon_requests yang sudah ada di config.js
-      var tabelID = cfg.COL.addon_requests; 
-      
       // Format paket agar mudah dibaca admin
       var namaFitur = TT(labelKey, jenisDb);
       var paketLabel = 'Tambah ' + namaFitur + ' (' + jumlah + ')';
 
       var payload = {
-          rowId: 'unique()', 
-          data: { 
-              kode_warung: kode, 
-              email_pembeli: email, 
-              jenis_addon: jenisDb, // meja, pelayan, kasir, dapur
-              paket: paketLabel,
-              jumlah_lama: 0, // Bisa diisi logic nanti jika perlu
-              jumlah_baru: jumlah,
-              status: 'menunggu', 
-              tanggal_bayar: new Date().toISOString() 
-          }
+          kode_warung: kode,
+          email_pembeli: email,
+          jenis_addon: jenisDb, // meja, pelayan, kasir, dapur
+          paket: paketLabel,
+          jumlah_lama: 0,
+          jumlah_baru: jumlah
       };
 
-      // Kirim ke Appwrite
-      var res = await fetch(cfg.APPWRITE_ENDPOINT + '/tablesdb/' + cfg.DB_ID + '/tables/' + tabelID + '/rows', {
-        method:'POST', 
-        headers:{ 'Content-Type':'application/json', 'X-Appwrite-Project': cfg.APPWRITE_PROJECT },
+      // Kirim via server proxy
+      var res = await fetch('/api/addon/request', {
+        method:'POST',
+        headers:{ 'Content-Type':'application/json' },
         body: JSON.stringify(payload)
       });
-      
-      if(!res.ok){ 
-          var errData = await res.json().catch(()=>({}));
-          throw new Error(errData.message || 'Gagal koneksi server');
+
+      var resData = await res.json().catch(()=>({}));
+      if(!res.ok || !resData.ok){
+          throw new Error(resData.error || resData.message || 'Gagal koneksi server');
       }
       
       // Buka WhatsApp

@@ -1,10 +1,26 @@
-const CFG = window.WARUNG_CONFIG;
-const { Client, TablesDB, ID, Query } = Appwrite;
-const client = new Client().setEndpoint(CFG.APPWRITE_ENDPOINT).setProject(CFG.APPWRITE_PROJECT);
-const dbApp = new TablesDB(client);
-const DB_ID = CFG.DB_ID;
-const COL = CFG.COL;
-function colId(k){ return COL[k] || k; }
+window.KM_PAGE_ROLE = 'dapur';
+const CFG = window.WARUNG_CONFIG || {};
+function getShopToken(){
+  try{
+    if(window.kmGetShopToken) return window.kmGetShopToken(KODE, 'dapur');
+    return localStorage.getItem('km_token_dapur_' + KODE) || '';
+  }catch(_){ return ''; }
+}
+async function apiPost(path, body, opts){
+  opts = opts || {};
+  if(window.kmApiPost) return await window.kmApiPost(path, body, { role: 'dapur', kode: KODE, ...opts });
+  const tok = opts.noAuth ? '' : getShopToken();
+  const headers = { 'Content-Type': 'application/json' };
+  if(tok){ headers['Authorization'] = 'Bearer ' + tok; headers['X-Shop-Token'] = tok; }
+  const res = await fetch(path, { method: 'POST', headers, body: JSON.stringify(body || {}) });
+  const data = await res.json().catch(() => ({}));
+  if(!res.ok || data.ok === false){
+    const err = new Error(data.error || data.message || ('HTTP ' + res.status));
+    err.status = res.status; err.data = data;
+    throw err;
+  }
+  return data;
+}
 function FM(n){
   try{ if(typeof UANG === 'function') return UANG(n); }catch(e){}
   try{ return new Intl.NumberFormat('en-US', { style:'currency', currency:'MYR', minimumFractionDigits:2, maximumFractionDigits:2 }).format(Number(n)||0); }catch(e){ return 'RM ' + (Number(n)||0).toLocaleString('en-US', { minimumFractionDigits:2 }); }
@@ -61,6 +77,16 @@ function bukaGateDapur(){
   if(content) content.classList.remove('hidden');
 }
 
+function tutupGateDapur(){
+  localStorage.removeItem('km_sesi_dapur_' + KODE);
+  if(window.kmClearShopToken) window.kmClearShopToken(KODE, 'dapur');
+  let gate = document.getElementById('pinGateDapur');
+  let content = document.getElementById('dapurContent');
+  if(gate) gate.classList.remove('hidden');
+  if(content) content.classList.add('hidden');
+  if(unsubscribe){ unsubscribe(); unsubscribe = null; }
+}
+
 function kunciPinDapurKey(){ return 'pin_kunci_dapur_' + KODE; }
 function gagalPinDapurKey(){ return 'pin_gagal_dapur_' + KODE; }
 function cekKunciPinDapur(){
@@ -82,43 +108,44 @@ function cekKunciPinDapur(){
   return false;
 }
 
-function cekPinDapur(){
+async function cekPinDapur(){
   if(cekKunciPinDapur()) return;
   let inp = document.getElementById('inputPinDapur');
   let pin = (inp ? inp.value : '').trim();
   let errEl = document.getElementById('pinErrorDapur');
+  let btn = document.getElementById('btnBukaDapur');
   if(!/^\d{4}$/.test(pin)){
     if(errEl) errEl.innerText = TT('pin_wajib_4','PIN 4 angka!');
     return;
   }
-  let dapurs = db.stafs.filter(s => s.p === 'Dapur' || s.p === 'Bos');
-  let matched = dapurs.find(s => String(s.pin || '') === pin);
-  let pinBos = (LISENSI && LISENSI.pin_bos) ? String(LISENSI.pin_bos) : '';
-  if(!dapurs.some(s => /^\d{4}$/.test(String(s.pin || ''))) && !pinBos){
-    if(errEl) errEl.innerText = 'Belum ada PIN Dapur atau PIN BOS. Minta BOS buat di BOS > Rakit.';
-    return;
-  }
-  if(matched || (pinBos && pin === pinBos)){
+  if(btn) btn.disabled = true;
+  if(errEl) errEl.innerText = '';
+  try{
+    let res = await apiPost('/api/auth/login-pin', { kode_warung: KODE, pin: pin, peran: 'dapur' }, { noAuth: true, noClearOn401: true });
+    if(res.token && window.kmSetShopToken) window.kmSetShopToken(KODE, 'dapur', res.token);
+    else if(res.token) localStorage.setItem('km_token_dapur_' + KODE, res.token);
     localStorage.removeItem(gagalPinDapurKey());
-    if(matched && matched.dapur && !dapurFilter){
-      dapurFilter = matched.dapur;
+    if(res.dapur && !dapurFilter){
+      dapurFilter = res.dapur;
       localStorage.setItem('km_dapur_filter_' + KODE, dapurFilter);
     }
-    if(errEl) errEl.innerText = '';
+    if(inp) inp.value = '';
     bukaGateDapur();
-    renderDapur();
-  }else{
-    let g = parseInt(localStorage.getItem(gagalPinDapurKey()) || '0', 10) + 1;
-    localStorage.setItem(gagalPinDapurKey(), String(g));
-    if(g >= 5){
-      localStorage.setItem(kunciPinDapurKey(), String(Date.now() + 60 * 1000));
-      localStorage.setItem(gagalPinDapurKey(), '0');
+    await syncSettingsDapur();
+    await loadAll(renderDapur);
+    startPush(renderDapur);
+    setTimeout(syncOfflineDapur, 1500);
+  }catch(e){
+    if(e && e.status === 429){
+      let sec = (e.data && e.data.retryAfterSec) || 60;
+      localStorage.setItem(kunciPinDapurKey(), String(Date.now() + sec * 1000));
       cekKunciPinDapur();
-      if(errEl) errEl.innerText = 'Salah 5 kali. Terkunci 1 menit.';
-    }else{
-      if(errEl) errEl.innerText = TT('pin_salah','PIN salah!') + ' Sisa ' + (5 - g) + 'x.';
+    }else if(errEl){
+      errEl.innerText = e.message || TT('pin_salah','PIN salah!');
     }
     if(inp) inp.value = '';
+  }finally{
+    if(btn && !cekKunciPinDapur()) btn.disabled = false;
   }
 }
 
@@ -139,33 +166,13 @@ function toAngka(v){
   return isNaN(n) ? 0 : n;
 }
 
+const API_PREFIX = { dapurs:'dapur', menus:'menu', mejas:'meja', stafs:'staf', orders:'order', logs:'log' };
 async function getAll(c){
-  let s = [], o = 0;
-  let cutoffMs = c === 'orders' ? (Date.now() - 2 * 86400000) : 0;
-  let cutoffIso = cutoffMs ? new Date(cutoffMs).toISOString() : '';
-  let useServerCutoff = !!cutoffIso;
-  while(true){
-    try{
-      let queries = [ Query.equal('kedai', KODE), Query.limit(100), Query.offset(o), Query.orderDesc('$createdAt') ];
-      if(useServerCutoff) queries.push(Query.greaterThanEqual('$createdAt', cutoffIso));
-      const r = await dbApp.listRows(DB_ID, colId(c), queries);
-      let docs = r.rows || r.documents || [];
-      if(cutoffMs && docs.length){
-        let fresh = docs.filter(x => !x.$createdAt || new Date(x.$createdAt).getTime() >= cutoffMs);
-        s = s.concat(fresh);
-        if(fresh.length < docs.length || docs.length < 100) break;
-      }else{
-        s = s.concat(docs);
-        if(docs.length < 100) break;
-      }
-      o += 100; if(o > 10000) break;
-    }catch(e){
-      if(o === 0 && useServerCutoff){ useServerCutoff = false; continue; }
-      if(o === 0) throw e;
-      break;
-    }
-  }
-  return s;
+  let prefix = API_PREFIX[c] || c;
+  let body = { kode_warung: KODE };
+  if(c === 'orders') body.cutoffIso = new Date(Date.now() - 2 * 86400000).toISOString();
+  let r = await apiPost('/api/' + prefix + '/list', body);
+  return r.rows || [];
 }
 function isOrderSelesaiTerkunci(c, id, d){
   if(c !== 'orders' || !d || !Object.prototype.hasOwnProperty.call(d, 'status')) return false;
@@ -180,14 +187,20 @@ function getBaseUpdatedAt(c, id){
   return (row && (row.updatedAt || row.created)) || '';
 }
 async function bacaRowServer(c, id){
-  if(typeof dbApp.getRow === 'function') return await dbApp.getRow(DB_ID, colId(c), id);
-  let r = await dbApp.listRows(DB_ID, colId(c), [ Query.equal('$id', id), Query.limit(1) ]);
-  let rows = r.rows || r.documents || [];
-  return rows[0] || null;
+  if(c !== 'orders') return null;
+  try{
+    let r = await apiPost('/api/order/get', { kode_warung: KODE, id: id });
+    return r.row || null;
+  }catch(e){
+    if(e && e.status === 404) return null;
+    throw e;
+  }
 }
 async function updDoc(c, id, d){
   if(isOrderSelesaiTerkunci(c, id, d)) throw new Error('Order selesai terkunci, tidak bisa diubah statusnya.');
-  return await dbApp.updateRow(DB_ID, colId(c), id, d);
+  let prefix = API_PREFIX[c] || c;
+  let r = await apiPost('/api/' + prefix + '/update', { kode_warung: KODE, id: id, data: d });
+  return r.row || { $id: id };
 }
 async function updDocAman(c, id, d){
   if(isOrderSelesaiTerkunci(c, id, d)) throw new Error('Order selesai terkunci, tidak bisa diubah statusnya.');
@@ -207,7 +220,7 @@ function isSudahAdaErr(err){
   return err.code === 409 || err.status === 409 || /already exists|duplicate|requested id/i.test(String(err.message || err || ''));
 }
 async function syncOfflineDapur(ev){
-  if(!window.syncOffline) return;
+  if(!window.syncOffline || !getShopToken()) return;
   var respectBackoff = !!(ev && ev.detail && ev.detail.respectBackoff);
   var n = await window.syncOffline(async function(item){
     var targetCol = item && (item._col || item.col);
@@ -222,7 +235,7 @@ async function syncOfflineDapur(ev){
           getRowFn: bacaRowServer,
           updateRowFn: updDoc,
           logKonflikFn: async (detail, dari, ke) => {
-            await dbApp.createRow(DB_ID, colId('logs'), makeRowId(), { kedai: KODE, aksi: 'KONFLIK', detail: detail, oleh: 'DAPUR SYNC', dari: String(dari || ''), ke: String(ke || '') });
+            await apiPost('/api/log/create', { kode_warung: KODE, rowId: makeRowId(), data: { aksi: 'KONFLIK', detail: detail, oleh: 'DAPUR SYNC', dari: String(dari || ''), ke: String(ke || '') } });
           }
         });
         return true;
@@ -230,12 +243,17 @@ async function syncOfflineDapur(ev){
       await updDoc(targetCol, item.id, item.data);
       return true;
     }
-    else if(item && item._type === 'del'){ await dbApp.deleteRow(DB_ID, colId(targetCol), item.id); return true; }
+    else if(item && item._type === 'del'){
+      let prefix = API_PREFIX[targetCol] || targetCol;
+      await apiPost('/api/' + prefix + '/delete', { kode_warung: KODE, id: item.id });
+      return true;
+    }
     else if(item && (item._type === 'create' || (item.meja && !item._type))){
       let copy = { ...item };
       let rid = copy._rowId || makeRowId();
       delete copy._type; delete copy._col; delete copy._kedai; delete copy.kedai; delete copy._rowId; delete copy._baseUpdatedAt; delete copy.baseUpdatedAt;
-      try{ await dbApp.createRow(DB_ID, colId(targetCol || 'orders'), rid, { ...copy, kedai: KODE }); }
+      let prefix = API_PREFIX[targetCol || 'orders'] || 'order';
+      try{ await apiPost('/api/' + prefix + '/create', { kode_warung: KODE, rowId: rid, data: copy }); }
       catch(e){ if(!isSudahAdaErr(e)) throw e; }
       return true;
     }
@@ -246,7 +264,7 @@ async function syncOfflineDapur(ev){
 window.addEventListener('km-sync', syncOfflineDapur);
 
 async function tulisLogDapur(aksi, detail, dari, ke){
-  try{ await dbApp.createRow(DB_ID, colId('logs'), ID.unique(), { kedai: KODE, aksi: aksi, detail: detail, oleh: 'DAPUR', dari: String(dari || ''), ke: String(ke || '') }); }catch(e){}
+  try{ await apiPost('/api/log/create', { kode_warung: KODE, rowId: makeRowId(), data: { aksi: aksi, detail: detail, oleh: 'DAPUR', dari: String(dari || ''), ke: String(ke || '') } }); }catch(e){}
 }
 
 async function loadAll(cb, scope){
@@ -289,6 +307,11 @@ async function loadAll(cb, scope){
     try{ localStorage.setItem('km_cache_dapur_' + KODE, JSON.stringify(db)); }catch(e){}
     if(cb) cb();
   }catch(e){
+    if(e && e.status === 401){
+      tutupGateDapur();
+      cekKunciPinDapur();
+      return;
+    }
     try{
       let cache = JSON.parse(localStorage.getItem('km_cache_dapur_' + KODE) || 'null');
       if(cache && cache.menus){
@@ -306,23 +329,18 @@ async function loadAll(cb, scope){
   }
 }
 
-let _pushTimerDapur = null;
-let _pushScopesDapur = { orders: false, menus: false, all: false };
+let _pollTimerDapur = null;
 function startPush(cb){
   if(unsubscribe) unsubscribe();
-  unsubscribe = client.subscribe([ `tablesdb.${DB_ID}.tables.${COL.dapurs}.rows`, `tablesdb.${DB_ID}.tables.${COL.menus}.rows`, `tablesdb.${DB_ID}.tables.${COL.mejas}.rows`, `tablesdb.${DB_ID}.tables.${COL.stafs}.rows`, `tablesdb.${DB_ID}.tables.${COL.orders}.rows` ], (res) => {
-    if(res.payload && res.payload.kedai && res.payload.kedai !== KODE) return;
-    let ch = Array.isArray(res.channels) ? res.channels.join(',') : '';
-    if(ch.includes(COL.orders)) _pushScopesDapur.orders = true;
-    else if(ch.includes(COL.menus)) _pushScopesDapur.menus = true;
-    else _pushScopesDapur.all = true;
-    clearTimeout(_pushTimerDapur);
-    _pushTimerDapur = setTimeout(() => {
-      let sc = _pushScopesDapur.all ? 'all' : (_pushScopesDapur.orders && _pushScopesDapur.menus ? 'om' : (_pushScopesDapur.orders ? 'orders' : (_pushScopesDapur.menus ? 'menus' : 'all')));
-      _pushScopesDapur = { orders: false, menus: false, all: false };
-      loadAll(cb, sc);
-    }, 450);
-  });
+  _pollTimerDapur = setInterval(() => {
+    if(typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+    if(typeof navigator !== 'undefined' && navigator.onLine === false) return;
+    if(!getShopToken()) return;
+    loadAll(cb, 'om');
+  }, 10000);
+  unsubscribe = () => {
+    if(_pollTimerDapur){ clearInterval(_pollTimerDapur); _pollTimerDapur = null; }
+  };
 }
 
 function renderDapur(){
@@ -399,29 +417,32 @@ async function batalDapur(id){
   if(!navigator.onLine){ db.orders = db.orders.map(x => x.id === id ? { ...x, status: 'batal' } : x); renderDapur(); } else { await loadAll(renderDapur); }
 }
 
+async function syncSettingsDapur(){
+  if(typeof window.syncMataUangDariServer === 'function'){
+    await window.syncMataUangDariServer();
+    if(typeof window.tampilDapur === 'function') window.tampilDapur();
+  }
+  if(typeof window.syncTimezoneDariServer === 'function'){
+    await window.syncTimezoneDariServer(KODE);
+  }
+  if(typeof window.syncHematWritesDariServer === 'function'){
+    await window.syncHematWritesDariServer(KODE);
+  }
+}
+
 if(!KODE){ location.href = 'masuk.html'; }
 else {
   cekLisensiDapur().then(async () => {
-    if(typeof window.syncMataUangDariServer === 'function'){
-      await window.syncMataUangDariServer();
-      if(typeof window.tampilDapur === 'function') window.tampilDapur();
+    if(getShopToken() && localStorage.getItem('km_sesi_dapur_' + KODE) === '1'){
+      await syncSettingsDapur();
+      bukaGateDapur();
+      await loadAll(renderDapur);
+      startPush(renderDapur);
+      setTimeout(syncOfflineDapur, 2000);
+    }else{
+      localStorage.removeItem('km_sesi_dapur_' + KODE);
+      cekKunciPinDapur();
     }
-    if(typeof window.syncTimezoneDariServer === 'function'){
-      await window.syncTimezoneDariServer(KODE);
-    }
-    if(typeof window.syncHematWritesDariServer === 'function'){
-      await window.syncHematWritesDariServer(KODE);
-    }
-    await loadAll(() => {
-      if(localStorage.getItem('km_sesi_dapur_' + KODE) === '1'){
-        bukaGateDapur();
-      }else{
-        cekKunciPinDapur();
-      }
-      renderDapur();
-    });
-    startPush(renderDapur);
-    setTimeout(syncOfflineDapur, 2000);
   }).catch(e => {
     console.log('Lisensi gagal:', e.message);
     let sk = document.getElementById('statusKonek');

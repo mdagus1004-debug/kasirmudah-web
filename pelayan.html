@@ -120,7 +120,6 @@
   <button onclick="document.getElementById('txtStatusOrder').scrollIntoView({behavior:'smooth'})"><span class="nav-ico">🚀</span><span data-i18n="status_order_aktif">Order</span></button>
 </nav>
 
-<script src="https://cdn.jsdelivr.net/npm/appwrite@30.0.0/dist/iife/sdk.js"></script>
 <script src="config.js?v=10.0"></script>
 <script src="license.js?v=10.0"></script>
 <script src="offline.js?v=1"></script>
@@ -141,7 +140,14 @@ function tampilPelayan(){
 function logoutPelayan(){
   try{
     var k = window.getKodeWarung ? window.getKodeWarung() : '';
-    if(k){ localStorage.removeItem('km_sesi_pelayan_' + k); localStorage.removeItem('staf_pelayan_' + k); }
+    var tok = (k && window.kmGetShopToken) ? window.kmGetShopToken('pelayan', k) : '';
+    if(tok){ try{ fetch('/api/auth/logout', { method:'POST', headers:{'X-Shop-Token': tok}, keepalive:true }).catch(function(){}); }catch(_){} }
+    if(k){
+      localStorage.removeItem('km_sesi_pelayan_' + k);
+      localStorage.removeItem('staf_pelayan_' + k);
+      localStorage.removeItem('km_token_pelayan_' + k);
+      if(window.kmClearShopToken) window.kmClearShopToken('pelayan', k);
+    }
     localStorage.removeItem('km_pin'); localStorage.removeItem('km_sesi'); sessionStorage.clear();
   }catch(e){}
   window.location.href='masuk.html';

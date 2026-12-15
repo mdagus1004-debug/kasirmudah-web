@@ -194,65 +194,39 @@ async function masukPakaiPin(){
   if(btn) btn.disabled = true;
   setPesan('Memeriksa kode & PIN...', false);
   try{
-    var lis = await window.cekLisensi(kode);
-    if(!lis){
-      setPesan('Kode warung tidak ditemukan: ' + kode, true);
-      return;
-    }
-    if(!window.isLisensiAktif(lis)){
-      window.setKodeWarung(lis.kode_warung);
-      if(lis.sampai_tanggal && lis.sampai_tanggal < window.tanggalLisensiHariIni()){
-        setPesan('Masa aktif warung (' + kode + ') habis sampai ' + lis.sampai_tanggal + '. Klik "Trial habis? Perpanjang" di bawah.', true);
-      } else {
-        setPesan('Kode warung tidak aktif: ' + kode, true);
-      }
-      return;
-    }
-    var stafs = await window.ambilStafWarung(kode);
-    var pinBos = String(lis.pin_bos || '');
-    var cocok = false;
-    var namaStaf = '';
-    var ketemuStaf = null;
+    var data = await window.kmApiPost('/api/auth/login-pin', {
+      kode_warung: kode,
+      pin: pin,
+      peran: peranDipilih
+    }, { noAuth: true, noClearOn401: true });
 
-    if(peranDipilih === 'bos'){
-      var bosStaf = stafs.find(function(s){ return s.peran === 'Bos' && String(s.pin || '') === pin; });
-      if((pinBos && pin === pinBos) || bosStaf){
-        cocok = true;
-        ketemuStaf = bosStaf || null;
-        namaStaf = bosStaf ? bosStaf.nama : 'BOS';
-      }
-    } else {
-      var targetPeran = peranDipilih === 'kasir' ? 'Kasir' : (peranDipilih === 'pelayan' ? 'Pelayan' : 'Dapur');
-      var stafPeran = stafs.filter(function(s){ return s.peran === targetPeran || s.peran === 'Bos'; });
-      var ketemu = stafPeran.find(function(s){ return String(s.pin || '') === pin; });
-      if(ketemu){
-        cocok = true;
-        ketemuStaf = ketemu;
-        namaStaf = ketemu.nama || targetPeran;
-      } else if(pinBos && pin === pinBos){
-        cocok = true;
-        namaStaf = 'BOS';
-      }
+    var kodeFinal = data.kode_warung || kode;
+    window.setKodeWarung(kodeFinal);
+    if(data.token && window.kmSetShopToken) window.kmSetShopToken(kodeFinal, peranDipilih, data.token);
+    if(data.lisensi){
+      try{ localStorage.setItem('km_cache_lisensi_' + kodeFinal, JSON.stringify(data.lisensi)); }catch(_){}
     }
-
-    if(!cocok){
-      setPesan('PIN salah! Tidak bisa masuk sebagai ' + peranDipilih.toUpperCase() + '.', true);
-      document.getElementById('pinMasuk').value = '';
-      return;
-    }
-
-    window.setKodeWarung(lis.kode_warung);
     localStorage.setItem('peran_dipilih', peranDipilih);
-    localStorage.setItem('km_sesi_' + peranDipilih + '_' + lis.kode_warung, '1');
-    if(peranDipilih === 'bos') localStorage.setItem('bos_pin_ok_' + lis.kode_warung, '1');
-    if(namaStaf && peranDipilih === 'kasir') localStorage.setItem('staf_kasir_' + lis.kode_warung, namaStaf);
-    if(namaStaf && peranDipilih === 'pelayan') localStorage.setItem('staf_pelayan_' + lis.kode_warung, namaStaf);
-    if(namaStaf && peranDipilih === 'dapur') localStorage.setItem('staf_dapur_' + lis.kode_warung, namaStaf);
-    if(peranDipilih === 'dapur' && ketemuStaf && ketemuStaf.dapur) localStorage.setItem('km_dapur_filter_' + lis.kode_warung, ketemuStaf.dapur);
+    localStorage.setItem('km_sesi_' + peranDipilih + '_' + kodeFinal, '1');
+    if(peranDipilih === 'bos') localStorage.setItem('bos_pin_ok_' + kodeFinal, '1');
+    if(data.nama && peranDipilih === 'kasir') localStorage.setItem('staf_kasir_' + kodeFinal, data.nama);
+    if(data.nama && peranDipilih === 'pelayan') localStorage.setItem('staf_pelayan_' + kodeFinal, data.nama);
+    if(data.nama && peranDipilih === 'dapur') localStorage.setItem('staf_dapur_' + kodeFinal, data.nama);
+    if(peranDipilih === 'dapur' && data.dapur) localStorage.setItem('km_dapur_filter_' + kodeFinal, data.dapur);
 
     var tujuan = { bos:'bos.html', kasir:'kasir.html', pelayan:'pelayan.html', dapur:'dapur.html' }[peranDipilih] || 'bos.html';
     window.location.href = tujuan;
   }catch(e){
+    if(e && e.status === 403 && e.data && e.data.lisensi && e.data.lisensi.kode_warung){
+      window.setKodeWarung(e.data.lisensi.kode_warung);
+      if(e.data.lisensi.sampai_tanggal && e.data.lisensi.sampai_tanggal < window.tanggalLisensiHariIni()){
+        setPesan('Masa aktif warung (' + kode + ') habis sampai ' + e.data.lisensi.sampai_tanggal + '. Klik "Trial habis? Perpanjang" di bawah.', true);
+        return;
+      }
+    }
+    if(e && e.status === 401){
+      document.getElementById('pinMasuk').value = '';
+    }
     setPesan(e.message || 'Gagal masuk', true);
   }finally{
     _busy = false;

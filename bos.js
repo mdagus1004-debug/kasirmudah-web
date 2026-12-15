@@ -1,10 +1,26 @@
-const CFG = window.WARUNG_CONFIG;
-const { Client, TablesDB, ID, Query } = Appwrite;
-const client = new Client().setEndpoint(CFG.APPWRITE_ENDPOINT).setProject(CFG.APPWRITE_PROJECT); 
-const dbApp = new TablesDB(client);
-const DB_ID = CFG.DB_ID;
-const COL = CFG.COL;
-function colId(k){ return COL[k] || k; }
+window.KM_PAGE_ROLE = 'bos';
+const CFG = window.WARUNG_CONFIG || {};
+function getShopToken(){
+  try{
+    if(window.kmGetShopToken) return window.kmGetShopToken(KODE, 'bos');
+    return localStorage.getItem('km_token_bos_' + KODE) || '';
+  }catch(_){ return ''; }
+}
+async function apiPost(path, body, opts){
+  opts = opts || {};
+  if(window.kmApiPost) return await window.kmApiPost(path, body, { role: 'bos', kode: KODE, ...opts });
+  const tok = opts.noAuth ? '' : getShopToken();
+  const headers = { 'Content-Type': 'application/json' };
+  if(tok){ headers['Authorization'] = 'Bearer ' + tok; headers['X-Shop-Token'] = tok; }
+  const res = await fetch(path, { method: 'POST', headers, body: JSON.stringify(body || {}) });
+  const data = await res.json().catch(() => ({}));
+  if(!res.ok || data.ok === false){
+    const err = new Error(data.error || data.message || ('HTTP ' + res.status));
+    err.status = res.status; err.data = data;
+    throw err;
+  }
+  return data;
+}
 function FM(n){
 try{ if(typeof UANG === 'function') return UANG(n); }catch(e){}
 try{ return new Intl.NumberFormat('en-US', { style:'currency', currency:'MYR', minimumFractionDigits:2, maximumFractionDigits:2 }).format(Number(n)||0); }catch(e){ return 'RM ' + (Number(n)||0).toLocaleString('en-US', { minimumFractionDigits:2 }); }
@@ -63,7 +79,7 @@ var label = labelMap[jenis] || jenis;
 var paket = 'Tambah ' + label + ' ' + jumlahLama + ' ke ' + jumlahBaru;
 var email = localStorage.getItem('km_email') || '';
 try{
-await dbApp.createRow(DB_ID, colId('addon_requests'), ID.unique(), { kode_warung: KODE, email_pembeli: email, jenis_addon: jenis, paket: paket, jumlah_lama: Number(jumlahLama), jumlah_baru: Number(jumlahBaru), status: 'menunggu', tanggal_bayar: new Date().toISOString() });
+await apiPost('/api/addon/request', { kode_warung: KODE, email_pembeli: email, jenis_addon: jenis, paket: paket, jumlah_lama: Number(jumlahLama), jumlah_baru: Number(jumlahBaru) });
 }catch(e){ console.log('Gagal simpan addon', e.message); }
 var pesan = 'Halo, mau tambah ' + label + '\nKode: ' + KODE + '\nPaket: ' + paket + '\nSudah transfer ya';
 window.open('https://wa.me/6287749140953?text=' + encodeURIComponent(pesan), '_blank');
@@ -125,18 +141,11 @@ function tzLabelShort(tz){
 function tanggalJakarta(d){ try{ return new Date(d).toLocaleDateString('en-CA', { timeZone: tzWarung() }); }catch(e){ return new Date(d).toISOString().slice(0, 10); } }
 function tambahHariJakarta(ymd, delta){ let d = new Date(ymd + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + (delta || 0)); return d.toISOString().slice(0, 10); }
 function tanggalJakartaHariIni(o){ let todayYmd = tanggalJakarta(new Date()); return o ? tambahHariJakarta(todayYmd, o) : todayYmd; }
+const API_PREFIX = { dapurs:'dapur', menus:'menu', mejas:'meja', stafs:'staf', orders:'order', logs:'log' };
 async function getAll(c){
-let s = [], o = 0;
-while(true){
-try{
-const r = await dbApp.listRows(DB_ID, colId(c), [ Query.equal('kedai', KODE), Query.limit(100), Query.offset(o), Query.orderDesc('$createdAt') ]);
-let docs = r.rows || r.documents || []; s = s.concat(docs); if(docs.length < 100) break; o += 100; if(o > 10000) break;
-}catch(e){
-if(o === 0) throw e;
-break;
-}
-}
-return s;
+let prefix = API_PREFIX[c] || c;
+let r = await apiPost('/api/' + prefix + '/list', { kode_warung: KODE });
+return r.rows || [];
 }
 function makeRowId(){
 return typeof window.buatOrderRowId === 'function'
@@ -152,17 +161,21 @@ async function addDoc(c, d){
 let clean = { ...d };
 let rid = clean._rowId || makeRowId();
 delete clean._rowId;
+let prefix = API_PREFIX[c] || c;
 if(!navigator.onLine){ if(window.simpanOrderOffline) window.simpanOrderOffline({ _type: 'create', _col: c, _rowId: rid, ...clean }); return { $id: rid, offline: true }; }
-try{ return await dbApp.createRow(DB_ID, colId(c), rid, { ...clean, kedai: KODE }); }
-catch(e){
+try{
+  let r = await apiPost('/api/' + prefix + '/create', { kode_warung: KODE, rowId: rid, data: clean });
+  return r.duplicateIgnored ? { $id: rid, duplicateIgnored: true } : (r.row || { $id: rid });
+}catch(e){
   if(isSudahAdaErr(e)) return { $id: rid, duplicateIgnored: true };
   if(!navigator.onLine && window.simpanOrderOffline){ window.simpanOrderOffline({ _type: 'create', _col: c, _rowId: rid, ...clean }); return { $id: rid, offline: true }; }
   throw e;
 }
 }
 async function delDoc(c, id){
+let prefix = API_PREFIX[c] || c;
 if(!navigator.onLine){ if(window.simpanOrderOffline) window.simpanOrderOffline({ _type: 'del', _col: c, id: id }); return { offline: true }; }
-try{ return await dbApp.deleteRow(DB_ID, colId(c), id); }
+try{ return await apiPost('/api/' + prefix + '/delete', { kode_warung: KODE, id: id }); }
 catch(e){ if(!navigator.onLine && window.simpanOrderOffline){ window.simpanOrderOffline({ _type: 'del', _col: c, id: id }); return { offline: true }; } throw e; }
 }
 function isOrderSelesaiTerkunci(c, id, d){
@@ -178,20 +191,27 @@ let row = arr.find(x => x.id === id);
 return (row && (row.updatedAt || row.created)) || '';
 }
 async function bacaRowServer(c, id){
-if(typeof dbApp.getRow === 'function') return await dbApp.getRow(DB_ID, colId(c), id);
-let r = await dbApp.listRows(DB_ID, colId(c), [ Query.equal('$id', id), Query.limit(1) ]);
-let rows = r.rows || r.documents || [];
-return rows[0] || null;
+if(c !== 'orders') return null;
+try{
+  let r = await apiPost('/api/order/get', { kode_warung: KODE, id: id });
+  return r.row || null;
+}catch(e){
+  if(e && e.status === 404) return null;
+  throw e;
+}
 }
 async function updDoc(c, id, d){
 if(isOrderSelesaiTerkunci(c, id, d)) throw new Error('Order selesai terkunci, tidak bisa diubah statusnya.');
 let baseUpdatedAt = getBaseUpdatedAt(c, id);
+let prefix = API_PREFIX[c] || c;
 if(!navigator.onLine){ if(window.simpanOrderOffline) window.simpanOrderOffline({ _type: 'upd', _col: c, id: id, data: d, baseUpdatedAt: baseUpdatedAt }); return { offline: true }; }
-try{ return await dbApp.updateRow(DB_ID, colId(c), id, d); }
-catch(e){ if(!navigator.onLine && window.simpanOrderOffline){ window.simpanOrderOffline({ _type: 'upd', _col: c, id: id, data: d, baseUpdatedAt: baseUpdatedAt }); return { offline: true }; } throw e; }
+try{
+  let r = await apiPost('/api/' + prefix + '/update', { kode_warung: KODE, id: id, data: d });
+  return r.row || { $id: id };
+}catch(e){ if(!navigator.onLine && window.simpanOrderOffline){ window.simpanOrderOffline({ _type: 'upd', _col: c, id: id, data: d, baseUpdatedAt: baseUpdatedAt }); return { offline: true }; } throw e; }
 }
 async function syncOfflineBos(ev){
-if(!window.syncOffline) return;
+if(!window.syncOffline || !getShopToken()) return;
 var respectBackoff = !!(ev && ev.detail && ev.detail.respectBackoff);
 var n = await window.syncOffline(async function(item){
 var targetCol = item && (item._col || item.col);
@@ -206,23 +226,31 @@ if(item && item._type === 'upd'){
       getRowFn: bacaRowServer,
       updateRowFn: async (c, id, d) => {
         if(isOrderSelesaiTerkunci(c, id, d)) throw new Error('Order selesai terkunci, tidak bisa diubah statusnya.');
-        return await dbApp.updateRow(DB_ID, colId(c), id, d);
+        let p = API_PREFIX[c] || c;
+        let r = await apiPost('/api/' + p + '/update', { kode_warung: KODE, id: id, data: d });
+        return r.row || { $id: id };
       },
       logKonflikFn: async (detail, dari, ke) => {
-        await dbApp.createRow(DB_ID, colId('logs'), makeRowId(), { kedai: KODE, aksi: 'KONFLIK', detail: detail, oleh: 'BOS SYNC', dari: String(dari || ''), ke: String(ke || '') });
+        await apiPost('/api/log/create', { kode_warung: KODE, rowId: makeRowId(), data: { aksi: 'KONFLIK', detail: detail, oleh: 'BOS SYNC', dari: String(dari || ''), ke: String(ke || '') } });
       }
     });
     return true;
   }
-  await dbApp.updateRow(DB_ID, colId(targetCol), item.id, item.data);
+  let p = API_PREFIX[targetCol] || targetCol;
+  await apiPost('/api/' + p + '/update', { kode_warung: KODE, id: item.id, data: item.data });
   return true;
 }
-else if(item && item._type === 'del'){ await dbApp.deleteRow(DB_ID, colId(targetCol), item.id); return true; }
+else if(item && item._type === 'del'){
+  let p = API_PREFIX[targetCol] || targetCol;
+  await apiPost('/api/' + p + '/delete', { kode_warung: KODE, id: item.id });
+  return true;
+}
 else if(item && (item._type === 'create' || (item.meja && !item._type))){
   let copy = { ...item };
   let rid = copy._rowId || makeRowId();
   delete copy._type; delete copy._col; delete copy._kedai; delete copy.kedai; delete copy._rowId; delete copy._baseUpdatedAt; delete copy.baseUpdatedAt;
-  try{ await dbApp.createRow(DB_ID, colId(targetCol || 'orders'), rid, { ...copy, kedai: KODE }); }
+  let p = API_PREFIX[targetCol || 'orders'] || 'order';
+  try{ await apiPost('/api/' + p + '/create', { kode_warung: KODE, rowId: rid, data: copy }); }
   catch(e){ if(!isSudahAdaErr(e)) throw e; }
   return true;
 }
@@ -232,13 +260,13 @@ if(n > 0){ alert(n + ' data offline terkirim.'); await loadAll(() => { renderRak
 }
 window.addEventListener('km-sync', syncOfflineBos);
 async function tulisLog(aksi, detail, dari, ke){
-let payload = { kedai: KODE, aksi: aksi, detail: detail, oleh: 'BOS', dari: String(dari || ''), ke: String(ke || '') };
+let payload = { aksi: aksi, detail: detail, oleh: 'BOS', dari: String(dari || ''), ke: String(ke || '') };
 let auditWajib = aksi === 'SELESAI_BOS' || aksi.indexOf('ARSIP') !== -1;
 if(!navigator.onLine && auditWajib && typeof window.simpanOrderOffline === 'function'){
   window.simpanOrderOffline({ _type: 'create', _col: 'logs', _rowId: makeRowId(), ...payload });
   return { offline: true };
 }
-try{ return await dbApp.createRow(DB_ID, colId('logs'), makeRowId(), payload); }
+try{ return await apiPost('/api/log/create', { kode_warung: KODE, rowId: makeRowId(), data: payload }); }
 catch(e){
   if(!navigator.onLine && auditWajib && typeof window.simpanOrderOffline === 'function'){
     window.simpanOrderOffline({ _type: 'create', _col: 'logs', _rowId: makeRowId(), ...payload });
@@ -250,8 +278,8 @@ catch(e){
 async function loadLogs(){
 let el = document.getElementById('listLog'); if(!el) return; el.innerHTML = TT('loading','Memuat...');
 try{
-let r = await dbApp.listRows(DB_ID, colId('logs'), [ Query.equal('kedai', KODE), Query.limit(100), Query.orderDesc('$createdAt') ]);
-let d = r.rows || r.documents || []; if(!d.length){ el.innerHTML = '<p class="muted">'+TT('belum_ada','Belum ada')+' log.</p>'; return; }
+let r = await apiPost('/api/log/list', { kode_warung: KODE });
+let d = r.rows || []; if(!d.length){ el.innerHTML = '<p class="muted">'+TT('belum_ada','Belum ada')+' log.</p>'; return; }
 el.innerHTML = d.map(x => `<div class="item"><div><b>${esc(x.aksi)}</b><br><small>${esc(x.detail)}</small><br><small>${new Date(x.$createdAt).toLocaleString('id-ID', { timeZone: tzWarung() })} • ${esc(x.oleh)}</small></div></div>`).join('');
 }catch(e){ el.innerHTML = 'Gagal load log: ' + esc(e.message); }
 }
@@ -272,7 +300,7 @@ let d = await getAll('dapurs'), m = await getAll('menus'), mj = await getAll('me
 db.dapurs = d.map(x => ({ id: x.$id, nama: x.nama }));
 db.menus = m.map(x => ({ id: x.$id, n: x.nama, h: toAngka(x.harga), modal: toAngka(x.modal), d: x.dapur, stok: parseStok(x.stok), diskon: Math.min(100, Math.max(0, toAngka(x.diskon))), foto: x.foto_url || x.foto || '' }));
 db.mejas = mj.map(x => ({ id: x.$id, nama: x.nama }));
-db.stafs = s.map(x => ({ id: x.$id, n: x.nama, p: x.peran, pin: x.pin || '', dapur: x.dapur || '' }));
+db.stafs = s.map(x => ({ id: x.$id, n: x.nama, p: x.peran, hasPin: !!x.has_pin, dapur: x.dapur || '' }));
 db.orders = o.map(x => {
 let meta = typeof window.parseOrderMeta === 'function' ? window.parseOrderMeta(x.items) : {};
 return { id: x.$id, meja: x.meja, menu: x.menu, qty: Math.max(1, toAngka(x.qty) || 1), status: x.status, created: x.$createdAt, updatedAt: x.$updatedAt || x.$createdAt || '', harga: toAngka(x.harga), total: toAngka(x.total), diskon: Math.min(100, Math.max(0, toAngka(x.diskon))), pelayan: x.pelayan || '', kasir: x.kasir || '', bayar: x.bayar || '', catatan: meta.c || '', varian: meta.v || '', tipe: meta.tip || 'dine', grup: meta.g || '', meta: meta };
@@ -298,6 +326,11 @@ try{ localStorage.setItem('km_cache_bos_' + KODE, JSON.stringify(db)); }catch(e)
 updateCekOtomatis();
 if(cb) cb();
 }catch(e){
+if(e && e.status === 401){
+tutupGateBos();
+cekKunciPin();
+return;
+}
 try{
 let cache = JSON.parse(localStorage.getItem('km_cache_bos_' + KODE) || 'null');
 if(cache && cache.menus){ db = cache; document.getElementById('statusKonek').innerHTML = 'Status: <span class="dot"></span> ' + TT('offline','OFFLINE') + ' - pakai data terakhir • ' + esc(KODE); updateCekOtomatis(); if(cb) cb(); }
@@ -308,29 +341,28 @@ loading = false;
 if(pendingCb){ let next = pendingCb; pendingCb = null; await loadAll(next); }
 }
 }
-let pushTimerBos = null;
-let pushScopesBos = { orders: false, menus: false, all: false };
+let pollTimerBos = null;
 function startPush(cb){
 if(unsubscribe) unsubscribe();
-unsubscribe = client.subscribe([ `tablesdb.${DB_ID}.tables.${COL.dapurs}.rows`, `tablesdb.${DB_ID}.tables.${COL.menus}.rows`, `tablesdb.${DB_ID}.tables.${COL.mejas}.rows`, `tablesdb.${DB_ID}.tables.${COL.stafs}.rows`, `tablesdb.${DB_ID}.tables.${COL.orders}.rows` ], (res) => {
-if(res.payload && res.payload.kedai && res.payload.kedai !== KODE) return;
-let ch = Array.isArray(res.channels) ? res.channels.join(',') : '';
-if(ch.includes(COL.orders)) pushScopesBos.orders = true;
-else if(ch.includes(COL.menus)) pushScopesBos.menus = true;
-else pushScopesBos.all = true;
-clearTimeout(pushTimerBos);
-pushTimerBos = setTimeout(() => {
-let sc = pushScopesBos.all ? 'all' : (pushScopesBos.orders && pushScopesBos.menus ? 'om' : (pushScopesBos.orders ? 'orders' : (pushScopesBos.menus ? 'menus' : 'all')));
-pushScopesBos = { orders: false, menus: false, all: false };
-loadAll(cb, sc);
-}, 450);
-});
+pollTimerBos = setInterval(() => {
+if(typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+if(typeof navigator !== 'undefined' && navigator.onLine === false) return;
+if(!getShopToken()) return;
+loadAll(cb, 'all');
+}, 12000);
+unsubscribe = () => {
+if(pollTimerBos){ clearInterval(pollTimerBos); pollTimerBos = null; }
+};
 }
-function ambilPin(){
-if(LISENSI && LISENSI.pin_bos) return String(LISENSI.pin_bos);
-let s = localStorage.getItem('pin_bos_' + KODE);
-if(s) return s;
-return '';
+function tutupGateBos(){
+localStorage.removeItem('bos_pin_ok_' + KODE);
+localStorage.removeItem('km_sesi_bos_' + KODE);
+if(window.kmClearShopToken) window.kmClearShopToken(KODE, 'bos');
+let pg = document.getElementById('pinGate');
+let bc = document.getElementById('bosContent');
+if(pg) pg.classList.remove('hidden');
+if(bc) bc.classList.add('hidden');
+if(unsubscribe){ unsubscribe(); unsubscribe = null; }
 }
 function kunciPinKey(){ return 'pin_kunci_' + KODE; }
 function gagalPinKey(){ return 'pin_gagal_' + KODE; }
@@ -375,31 +407,58 @@ setTimeout(autoArsip45Hari, 1500);
 }
 async function cekPin(){
 if(cekKunciPin()) return;
-let input = document.getElementById('inputPin').value.trim();
-let pinBetul = ambilPin();
-let bosStafMatch = db.stafs.some(s => s.p === 'Bos' && String(s.pin || '') === input);
-if(!pinBetul && !bosStafMatch){
-if(!input){ document.getElementById('pinError').innerText = 'Buat PIN BOS baru 4 angka dulu, isi di atas.'; return; }
-if(!/^\d{4}$/.test(input)){ document.getElementById('pinError').innerText = 'PIN 4 angka!'; return; }
-try{
-await window.updatePinBos(KODE, input);
-LISENSI.pin_bos = input;
-localStorage.removeItem('pin_bos_' + KODE);
-localStorage.removeItem(gagalPinKey());
-await tulisLog('PIN_BOS_BARU', 'PIN BOS dibuat pertama kali di Appwrite', '', '');
-}catch(e){ document.getElementById('pinError').innerText = 'Gagal simpan PIN: ' + e.message; return; }
-bukaGateBos();
-return;
+let inp = document.getElementById('inputPin');
+let input = (inp ? inp.value : '').trim();
+let errEl = document.getElementById('pinError');
+let btn = document.getElementById('btnBukaBos');
+if(!/^\d{4}$/.test(input)){
+  if(errEl) errEl.innerText = (!input && LISENSI && !LISENSI.has_pin_bos) ? 'Buat PIN BOS baru 4 angka dulu, isi di atas.' : 'PIN 4 angka!';
+  return;
 }
-if((pinBetul && input === pinBetul) || bosStafMatch){
-localStorage.removeItem(gagalPinKey());
-document.getElementById('pinError').innerText = '';
-bukaGateBos();
-} else {
-let sisa = tambahGagalPin();
-if(sisa === 0) document.getElementById('pinError').innerText = 'Salah 5 kali. Terkunci 1 menit.';
-else document.getElementById('pinError').innerText = 'PIN salah! Sisa ' + sisa + 'x.';
-document.getElementById('inputPin').value = '';
+if(btn) btn.disabled = true;
+if(errEl) errEl.innerText = '';
+try{
+  if(LISENSI && LISENSI.has_pin_bos === false){
+    await window.updatePinBos(KODE, input);
+    LISENSI.has_pin_bos = true;
+    localStorage.removeItem('pin_bos_' + KODE);
+    localStorage.removeItem(gagalPinKey());
+    if(inp) inp.value = '';
+    await bootAuthenticatedBos();
+    await tulisLog('PIN_BOS_BARU', 'PIN BOS dibuat pertama kali', '', '');
+    return;
+  }
+  let res = await apiPost('/api/auth/login-pin', { kode_warung: KODE, pin: input, peran: 'bos' }, { noAuth: true, noClearOn401: true });
+  if(res.token && window.kmSetShopToken) window.kmSetShopToken(KODE, 'bos', res.token);
+  else if(res.token) localStorage.setItem('km_token_bos_' + KODE, res.token);
+  localStorage.removeItem(gagalPinKey());
+  if(inp) inp.value = '';
+  await bootAuthenticatedBos();
+}catch(e){
+  if(e && e.data && e.data.noPinSet){
+    try{
+      await window.updatePinBos(KODE, input);
+      if(LISENSI) LISENSI.has_pin_bos = true;
+      localStorage.removeItem(gagalPinKey());
+      if(inp) inp.value = '';
+      await bootAuthenticatedBos();
+      await tulisLog('PIN_BOS_BARU', 'PIN BOS dibuat pertama kali', '', '');
+      return;
+    }catch(e2){
+      if(errEl) errEl.innerText = 'Gagal simpan PIN: ' + e2.message;
+      return;
+    }
+  }
+  if(e && e.status === 429){
+    let sec = (e.data && e.data.retryAfterSec) || 60;
+    localStorage.setItem(kunciPinKey(), String(Date.now() + sec * 1000));
+    cekKunciPin();
+  }else if(errEl){
+    errEl.innerText = e.message || 'PIN salah!';
+  }
+  if(inp) inp.value = '';
+}finally{
+  if(btn && !cekKunciPin()) btn.disabled = false;
 }
 }
 async function gantiPin(){
@@ -407,12 +466,12 @@ let b = document.getElementById('pinBaru').value.trim();
 if(!/^\d{4}$/.test(b)) return alert('PIN 4 angka!');
 if(!confirm('Tukar PIN BOS jadi "'+b+' "? Semua HP ikut PIN baru ini.')) return;
 try{
-await window.updatePinBos(KODE, b, { currentPin: ambilPin() });
-LISENSI.pin_bos = b;
+await window.updatePinBos(KODE, b);
+if(LISENSI) LISENSI.has_pin_bos = true;
 localStorage.removeItem('pin_bos_' + KODE);
 localStorage.removeItem(gagalPinKey());
 await tulisLog('GANTI_PIN_BOS', 'PIN BOS ditukar', '', '');
-document.getElementById('pinInfo').innerText = 'PIN baru disimpan di Appwrite.';
+document.getElementById('pinInfo').innerText = 'PIN baru disimpan.';
 document.getElementById('pinBaru').value = '';
 }catch(e){ alert('Gagal ganti PIN: ' + e.message); }
 }
@@ -459,7 +518,7 @@ await window.updatePinBos(KODE, pinBaru, {
     email: email
   }
 });
-LISENSI.pin_bos = pinBaru;
+if(LISENSI) LISENSI.has_pin_bos = true;
 localStorage.removeItem(gagalPinKey());
 localStorage.removeItem(kunciPinKey());
 await tulisLog('RESET_PIN_LUPA', 'PIN BOS direset via OTP Email', '', '');
@@ -856,12 +915,12 @@ let deletedIds = {};
 let stoppedErr = null;
 for(let o of chunk){
 try{
-await dbApp.deleteRow(DB_ID, colId('orders'), o.id);
+await apiPost('/api/order/delete', { kode_warung: KODE, id: o.id });
 deletedChunk.push(o);
 deletedIds[o.id] = true;
 }catch(e){
 let msg = String((e && e.message) || '');
-if((e && e.code === 404) || /not found/i.test(msg)){
+if((e && (e.code === 404 || e.status === 404)) || /not found/i.test(msg)){
 deletedIds[o.id] = true;
 }else{
 stoppedErr = e;
@@ -996,8 +1055,7 @@ if(btn){ btn.disabled = false; btn.textContent = TT('rekap_arsip_45','Rekap & Ar
 async function loadTemplate(t){
 if(!confirm('Timpa semua data?')) return;
 for(let x of db.dapurs) await delDoc('dapurs', x.id); for(let x of db.menus) await delDoc('menus', x.id); for(let x of db.mejas) await delDoc('mejas', x.id); for(let x of db.stafs) await delDoc('stafs', x.id); for(let x of db.orders) await delDoc('orders', x.id);
-let pinBosTemplate = (LISENSI && /^\d{4}$/.test(String(LISENSI.pin_bos || ''))) ? String(LISENSI.pin_bos) : '';
-let data = t === 'kopi' ? { dapurs: ['Bar Kopi', 'Dapur Snack'], menus: [ { n: 'Kopi Hitam', h: 8000, modal: 4000, d: 'Bar Kopi' }, { n: 'Es Kopi Susu', h: 15000, modal: 7000, d: 'Bar Kopi' }, { n: 'Roti Bakar', h: 10000, modal: 5000, d: 'Dapur Snack' } ], mejas: ['Meja 1', 'Meja 2', 'Meja 3', 'Take Away'], stafs: [ ...(pinBosTemplate ? [{ n: 'Bos', p: 'Bos', pin: pinBosTemplate, dapur: '' }] : []), { n: 'Budi', p: 'Pelayan', pin: '1111', dapur: '' } ] } : { dapurs: ['Dapur Gorengan', 'Dapur Minuman'], menus: [ { n: 'Ayam Geprek', h: 18000, modal: 10000, d: 'Dapur Gorengan' }, { n: 'Nasi Goreng', h: 15000, modal: 8000, d: 'Dapur Gorengan' }, { n: 'Es Teh', h: 5000, modal: 2000, d: 'Dapur Minuman' } ], mejas: ['Meja 1', 'Meja 2', 'Meja 3', 'Meja 4', 'Meja 5', 'Take Away'], stafs: [ ...(pinBosTemplate ? [{ n: 'Bos', p: 'Bos', pin: pinBosTemplate, dapur: '' }] : []), { n: 'Budi', p: 'Pelayan', pin: '1111', dapur: '' }, { n: 'Ani', p: 'Pelayan', pin: '2222', dapur: '' }, { n: 'Kasir', p: 'Kasir', pin: '3333', dapur: '' }, { n: 'Dedi', p: 'Dapur', pin: '4444', dapur: 'Dapur Gorengan' } ] };
+let data = t === 'kopi' ? { dapurs: ['Bar Kopi', 'Dapur Snack'], menus: [ { n: 'Kopi Hitam', h: 8000, modal: 4000, d: 'Bar Kopi' }, { n: 'Es Kopi Susu', h: 15000, modal: 7000, d: 'Bar Kopi' }, { n: 'Roti Bakar', h: 10000, modal: 5000, d: 'Dapur Snack' } ], mejas: ['Meja 1', 'Meja 2', 'Meja 3', 'Take Away'], stafs: [ { n: 'Budi', p: 'Pelayan', pin: '1111', dapur: '' } ] } : { dapurs: ['Dapur Gorengan', 'Dapur Minuman'], menus: [ { n: 'Ayam Geprek', h: 18000, modal: 10000, d: 'Dapur Gorengan' }, { n: 'Nasi Goreng', h: 15000, modal: 8000, d: 'Dapur Gorengan' }, { n: 'Es Teh', h: 5000, modal: 2000, d: 'Dapur Minuman' } ], mejas: ['Meja 1', 'Meja 2', 'Meja 3', 'Meja 4', 'Meja 5', 'Take Away'], stafs: [ { n: 'Budi', p: 'Pelayan', pin: '1111', dapur: '' }, { n: 'Ani', p: 'Pelayan', pin: '2222', dapur: '' }, { n: 'Kasir', p: 'Kasir', pin: '3333', dapur: '' }, { n: 'Dedi', p: 'Dapur', pin: '4444', dapur: 'Dapur Gorengan' } ] };
 if(t === 'kosong') data = { dapurs: [], menus: [], mejas: [], stafs: [] };
 for(let v of data.dapurs) await addDoc('dapurs', { nama: v }); for(let m of data.menus) await addDoc('menus', { nama: m.n, harga: m.h, modal: m.modal, dapur: m.d, kategori: 'Makanan', stok: 999, diskon: 0 }); for(let v of data.mejas) await addDoc('mejas', { nama: v }); for(let s of data.stafs) await addDoc('stafs', { nama: s.n, peran: s.p, pin: s.pin, dapur: s.dapur || '' });
 await tulisLog('LOAD_TEMPLATE', 'Template ' + t, '', ''); await loadAll(() => { renderRakit(); hitungOmset(); });
@@ -1018,8 +1076,10 @@ let dapurStaf = p === 'Dapur' ? document.getElementById('inStafDapur').value : '
 if(!/^\d{4}$/.test(pin)) return alert(TT('pin_wajib_4','PIN Staf wajib 4 angka!')); if(p === 'Dapur' && !dapurStaf) return alert('Pilih Dapur untuk staf ini!');
 let hitung = db.stafs.filter(s => s.p === p).length; let max = p === 'Pelayan' ? JATAH.maxPelayan : p === 'Kasir' ? JATAH.maxKasir : p === 'Dapur' ? JATAH.maxStafDapur : 99;
 if(hitung >= max){ if(p === 'Pelayan' || p === 'Kasir'){ if(confirm('Jatah ' + p + ' habis (' + hitung + '/' + max + '). Beli tambah?')) beliTambah(p.toLowerCase()); } else { alert('Jatah ' + p + ' habis (' + hitung + '/' + max + '). Hubungi Developer.'); } return; }
-if(db.stafs.some(s => s.p === p && s.pin === pin)) return alert('PIN ' + pin + ' sudah dipakai staf ' + p + ' lain.');
-await addDoc('stafs', { nama: v, peran: p, pin: pin, dapur: dapurStaf }); document.getElementById('inStaf').value = '';
+try{
+await addDoc('stafs', { nama: v, peran: p, pin: pin, dapur: dapurStaf });
+}catch(e){ alert(e.message || 'Gagal tambah staf'); return; }
+document.getElementById('inStaf').value = '';
 if(p === 'Dapur') document.getElementById('inStafPinDapur').value = ''; else document.getElementById('inStafPin').value = '';
 await tulisLog('TAMBAH_STAF', v + ' - ' + p + (dapurStaf ? ' - ' + dapurStaf : ''), '', '');
 }
@@ -1099,10 +1159,25 @@ let l = db.menus.find(x => x.id === id); if(!l) return; let raw = prompt('Tambah
 let baru = (l.stok || 0) + t; await updDoc('menus', id, { stok: baru }); await tulisLog('TAMBAH_STOK', l.n + ' stok ' + l.stok + ' -> ' + baru + ' (+' + t + ')', '', ''); await loadAll(() => { renderRakit(); hitungOmset(); });
 }
 async function editStaf(id){
-let s = db.stafs.find(x => x.id === id); if(!s) return; let pin = prompt('PIN baru untuk ' + s.n + ' (' + s.p + '):', s.pin || ''); if(pin === null) return; pin = pin.trim(); if(!/^\d{4}$/.test(pin)) return alert(TT('pin_wajib_4','PIN 4 angka!'));
-if(db.stafs.some(x => x.id !== id && x.p === s.p && x.pin === pin)) return alert('PIN ' + pin + ' sudah dipakai staf ' + s.p + ' lain.');
-let dapur = s.dapur || ''; if(s.p === 'Dapur'){ dapur = prompt('Dapur untuk ' + s.n + ':', s.dapur || ''); if(dapur === null || !dapur.trim()) return alert('Dapur wajib diisi untuk staf Dapur!'); dapur = dapur.trim(); }
-await updDoc('stafs', id, { pin: pin, dapur: dapur }); await tulisLog('EDIT_STAF', s.n + ' PIN diubah' + (dapur ? ', dapur -> ' + dapur : ''), '', ''); await loadAll(() => { renderRakit(); hitungOmset(); });
+let s = db.stafs.find(x => x.id === id); if(!s) return;
+let pin = prompt('PIN baru 4 angka untuk ' + s.n + ' (' + s.p + ')' + (s.p === 'Dapur' ? ' (kosongkan jika tidak ganti):' : ':'), '');
+if(pin === null) return;
+pin = pin.trim();
+if(pin && !/^\d{4}$/.test(pin)) return alert(TT('pin_wajib_4','PIN 4 angka!'));
+if(!pin && s.p !== 'Dapur') return alert(TT('pin_wajib_4','PIN 4 angka!'));
+let dapur = s.dapur || '';
+if(s.p === 'Dapur'){
+dapur = prompt('Dapur untuk ' + s.n + ':', s.dapur || '');
+if(dapur === null || !dapur.trim()) return alert('Dapur wajib diisi untuk staf Dapur!');
+dapur = dapur.trim();
+}
+let patch = { dapur: dapur };
+if(pin) patch.pin = pin;
+try{
+await updDoc('stafs', id, patch);
+await tulisLog('EDIT_STAF', s.n + (pin ? ' PIN diubah' : '') + (dapur ? ', dapur -> ' + dapur : ''), '', '');
+await loadAll(() => { renderRakit(); hitungOmset(); });
+}catch(e){ alert(e.message || 'Gagal edit staf'); }
 }
 function updateCekOtomatis(){
 let warnings = [];
@@ -1136,7 +1211,7 @@ let varInfo = vars.length ? `<br><small class="muted">🏷️ ${esc(vars.map(v =
 return `<div class="item"><div style="display:flex;align-items:center;gap:10px"><img src="${esc(getMenuImg(x.n))}" alt="${esc(x.n)}" style="width:42px;height:42px;border-radius:8px;object-fit:cover;border:1px solid #e8e2d9" onerror="this.onerror=null;this.src='${esc(defaultMenuSvg(x.n))}'"><div><b>${esc(x.n)} ${x.diskon > 0 ? '<span class="text-danger">- ' + x.diskon + '%</span>' : ''}</b><br><small>${FM(x.h)} • ${TT('modal','Modal')} ${FM(x.modal || 0)} • ${esc(x.d)} • ${TT('stok','Stok')}: <b class="${x.stok <= 5 ? 'text-danger' : 'text-success'}">${x.stok}</b>${x.stok === 0 ? ' ' + TT('stok_habis','HABIS') : x.stok <= 5 ? ' ' + TT('stok_mau_habis','MAU HABIS') : ''}</small>${varInfo}</div></div><div class="aksi"><button class="btn-primary" onclick="tambahStok('${x.id}')">${TT('tambah_stok','+Stok')}</button><button class="btn-ghost" onclick="editMenu('${x.id}')">${TT('edit','Edit')}</button><button class="btn-ghost" onclick="hapus('menus','${x.id}')">${TT('hapus','Hapus')}</button></div></div>`;
 }).join('');
 document.getElementById('listMeja').innerHTML = db.mejas.map(x => `<div class="item"><b>${esc(x.nama)}</b><button class="btn-ghost" onclick="hapus('mejas','${x.id}')">${TT('hapus','Hapus')}</button></div>`).join('');
-document.getElementById('listStaf').innerHTML = db.stafs.map(x => `<div class="item"><div><b>${esc(x.n)}</b><br><small>${esc(x.p)} ${x.dapur ? '• ' + esc(x.dapur) : ''} • PIN: <b>${esc(x.pin || '-')}</b></small></div><div class="aksi"><button class="btn-ghost" onclick="editStaf('${x.id}')">${TT('edit_pin_dapur','Edit PIN/Dapur')}</button><button class="btn-ghost" onclick="hapus('stafs','${x.id}')">${TT('hapus','Hapus')}</button></div></div>`).join('');
+document.getElementById('listStaf').innerHTML = db.stafs.map(x => `<div class="item"><div><b>${esc(x.n)}</b><br><small>${esc(x.p)} ${x.dapur ? '• ' + esc(x.dapur) : ''} • PIN: <b>${(x.hasPin || x.pin) ? '••••' : '-'}</b></small></div><div class="aksi"><button class="btn-ghost" onclick="editStaf('${x.id}')">${TT('edit_pin_dapur','Edit PIN/Dapur')}</button><button class="btn-ghost" onclick="hapus('stafs','${x.id}')">${TT('hapus','Hapus')}</button></div></div>`).join('');
 document.getElementById('inMenuDapur').innerHTML = db.dapurs.map(d => `<option>${esc(d.nama)}</option>`).join('') || '<option value="">Buat Dapur Dulu</option>';
 toggleDapurStaf(); updateCekOtomatis();
 }
@@ -1344,9 +1419,7 @@ async function batalBos(id){
 let o = db.orders.find(x => x.id === id); if(!o) return; if(o.status === 'selesai') return alert('Order SELESAI terkunci, tidak bisa dibatalkan!'); if(o.status === 'batal') return;
 await updDoc('orders', id, { status: 'batal' }); await tulisLog('BATAL_ORDER', o.meja + ' - ' + o.menu + ' x' + o.qty + ' ' + FM(o.total), o.status, 'batal'); await loadAll(hitungOmset);
 }
-if(!KODE){ location.href = 'masuk.html'; }
-else {
-cekLisensiBos().then(async () => {
+async function bootAuthenticatedBos(){
 if(typeof window.syncMataUangDariServer === 'function'){
 await window.syncMataUangDariServer();
 if(typeof window.tampilMataUangBos === 'function') window.tampilMataUangBos();
@@ -1369,16 +1442,29 @@ tampilHematBos();
 await syncRekapBulanan();
 await syncKeuanganHariIni(tanggalJakartaHariIni(0));
 if(typeof window.syncJatahKatalog === 'function') window.syncJatahKatalog();
-if(typeof window.loadPengaturan === 'function') window.loadPengaturan();
+if(typeof window.loadPengaturan === 'function') await window.loadPengaturan();
+bukaGateBos();
 await loadAll(() => {
 renderRakit();
-if(localStorage.getItem('bos_pin_ok_' + KODE) === '1' || localStorage.getItem('km_sesi_bos_' + KODE) === '1'){
-bukaGateBos();
-}
 if(!document.getElementById('bosContent').classList.contains('hidden')) hitungOmset();
 });
 startPush(() => { renderRakit(); if(!document.getElementById('bosContent').classList.contains('hidden')) hitungOmset(); });
 setTimeout(syncOfflineBos, 2000);
+}
+if(!KODE){ location.href = 'masuk.html'; }
+else {
+cekLisensiBos().then(async () => {
+if(getShopToken() && (localStorage.getItem('bos_pin_ok_' + KODE) === '1' || localStorage.getItem('km_sesi_bos_' + KODE) === '1')){
+await bootAuthenticatedBos();
+}else{
+localStorage.removeItem('bos_pin_ok_' + KODE);
+localStorage.removeItem('km_sesi_bos_' + KODE);
+tampilTimezoneBos();
+tampilPajakBos();
+tampilHematBos();
+if(typeof window.syncJatahKatalog === 'function') window.syncJatahKatalog();
+cekKunciPin();
+}
 }).catch(e => {
 console.log('Lisensi gagal:', e.message);
 let sk = document.getElementById('statusKonek');

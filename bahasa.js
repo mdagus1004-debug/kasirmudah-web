@@ -282,49 +282,44 @@
   // ---------- SYNC SETTINGS UMUM LINTAS PERANGKAT ----------
   async function simpanSettingServer(keyPrefix, dataObj, kodeOverride){
     try{
-      var cfg = window.WARUNG_CONFIG;
       var kode = (kodeOverride || getKodeWarungUntukMataUang() || '').trim().toUpperCase();
-      if(!cfg || !cfg.COL || !cfg.COL.settings || !kode) return false;
-      var keyName = keyPrefix + '_' + kode;
-      var valStr = JSON.stringify(dataObj);
-      var q = encodeURIComponent(JSON.stringify({ method: 'equal', attribute: 'key', values: [keyName] }));
-      var base = cfg.APPWRITE_ENDPOINT + '/tablesdb/' + cfg.DB_ID + '/tables/' + cfg.COL.settings + '/rows';
-      var r = await fetch(base + '?queries[]=' + q + '&limit=1', { headers: { 'X-Appwrite-Project': cfg.APPWRITE_PROJECT } });
-      if(!r.ok) return false;
-      var d = await r.json();
-      var row = (d.rows || [])[0];
-      if(row && row.$id){
-        var p = await fetch(base + '/' + row.$id, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json', 'X-Appwrite-Project': cfg.APPWRITE_PROJECT },
-          body: JSON.stringify({ data: { value: valStr } })
-        });
-        return p.ok;
-      } else {
-        var c = await fetch(base, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'X-Appwrite-Project': cfg.APPWRITE_PROJECT },
-          body: JSON.stringify({ rowId: 'unique()', data: { key: keyName, value: valStr } })
-        });
-        return c.ok;
+      if(!kode || !keyPrefix) return false;
+      var tok = window.kmGetShopToken ? window.kmGetShopToken(kode) : '';
+      if(window.kmApiPost){
+        await window.kmApiPost('/api/setting/set', { kode_warung: kode, keyPrefix: keyPrefix, data: dataObj }, { kode: kode, token: tok });
+        return true;
       }
+      var headers = { 'Content-Type': 'application/json' };
+      if(tok){ headers['Authorization'] = 'Bearer ' + tok; headers['X-Shop-Token'] = tok; }
+      var r = await fetch('/api/setting/set', {
+        method: 'POST',
+        headers: headers,
+        body: JSON.stringify({ kode_warung: kode, keyPrefix: keyPrefix, data: dataObj })
+      });
+      return r.ok;
     }catch(e){ return false; }
   }
   async function bacaSettingServer(keyPrefix, kodeOverride){
     try{
-      var cfg = window.WARUNG_CONFIG;
       var kode = (kodeOverride || getKodeWarungUntukMataUang() || '').trim().toUpperCase();
-      if(!cfg || !cfg.COL || !cfg.COL.settings || !kode) return null;
-      var keyName = keyPrefix + '_' + kode;
-      var q = encodeURIComponent(JSON.stringify({ method: 'equal', attribute: 'key', values: [keyName] }));
-      var url = cfg.APPWRITE_ENDPOINT + '/tablesdb/' + cfg.DB_ID + '/tables/' + cfg.COL.settings + '/rows?queries[]=' + q + '&limit=1';
-      var r = await fetch(url, { headers: { 'X-Appwrite-Project': cfg.APPWRITE_PROJECT } });
+      if(!kode || !keyPrefix) return null;
+      var isKatalog = !!window.KM_IS_KATALOG_PAGE;
+      var tok = (!isKatalog && window.kmGetShopToken) ? window.kmGetShopToken(kode) : '';
+      if(!tok && !isKatalog) return null;
+      if(window.kmApiPost){
+        var res = await window.kmApiPost('/api/setting/get', { kode_warung: kode, keyPrefix: keyPrefix, source: isKatalog ? 'katalog' : '' }, { kode: kode, token: tok, noAuth: isKatalog });
+        return res.data !== undefined ? res.data : null;
+      }
+      var headers = { 'Content-Type': 'application/json' };
+      if(tok){ headers['Authorization'] = 'Bearer ' + tok; headers['X-Shop-Token'] = tok; }
+      var r = await fetch('/api/setting/get', {
+        method: 'POST',
+        headers: headers,
+        body: JSON.stringify({ kode_warung: kode, keyPrefix: keyPrefix, source: isKatalog ? 'katalog' : '' })
+      });
       if(!r.ok) return null;
       var d = await r.json();
-      var row = (d.rows || [])[0];
-      if(row && row.value){
-        return JSON.parse(row.value);
-      }
+      return d && d.data !== undefined ? d.data : null;
     }catch(e){}
     return null;
   }

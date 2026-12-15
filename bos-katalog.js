@@ -53,10 +53,10 @@ async function uploadFotoMenu(file, nama){ return await kompresFoto(file); }
 async function loadPengaturan(){
 try{
 syncJatahKatalog();
-let r = await dbApp.listRows(DB_ID, colId('pengaturan'), [Query.equal('kedai', KODE), Query.limit(1)]);
-let docs = r.rows || r.documents || [];
-if(docs.length){
-let x = docs[0];
+if(typeof getShopToken === 'function' && !getShopToken()){ tampilPengaturanKatalog(); return; }
+let r = await apiPost('/api/pengaturan/get', { kode_warung: KODE });
+let x = r && r.row;
+if(x){
 pengaturanId = x.$id;
 pengaturan = { nama_warung: x.nama_warung || '', jam_buka: x.jam_buka || '', no_wa: x.no_wa || '', banner_promo: x.banner_promo || '', status_buka: x.status_buka || 'Buka', qr_bayar_url: x.qr_bayar_url || '', no_rekening: x.no_rekening || '', nama_bank: x.nama_bank || '', nama_pemilik: x.nama_pemilik || '', katalog_aktif: x.katalog_aktif ? true : false };
 }
@@ -91,8 +91,8 @@ let soVal = (document.getElementById('inSelfOrder')||{}).value !== '0';
 localStorage.setItem('km_self_order_' + KODE, soVal ? '1' : '0');
 let data = { kedai: KODE, nama_warung: (document.getElementById('inNamaWarung')||{}).value || '', jam_buka: (document.getElementById('inJamBuka')||{}).value || '', no_wa: (document.getElementById('inNoWa')||{}).value || '', banner_promo: (document.getElementById('inBanner')||{}).value || '', status_buka: (document.getElementById('inStatusBuka')||{}).value || 'Buka', qr_bayar_url: (document.getElementById('inQrBayar')||{}).value || '', no_rekening: (document.getElementById('inNoRek')||{}).value || '', nama_bank: (document.getElementById('inBank')||{}).value || '', nama_pemilik: (document.getElementById('inPemilik')||{}).value || '', katalog_aktif: true };
 try{
-if(pengaturanId) await dbApp.updateRow(DB_ID, colId('pengaturan'), pengaturanId, data);
-else { let r = await dbApp.createRow(DB_ID, colId('pengaturan'), ID.unique(), data); pengaturanId = r.$id; }
+let saved = await apiPost('/api/pengaturan/save', { kode_warung: KODE, id: pengaturanId, data: data });
+if(saved && saved.row && saved.row.$id) pengaturanId = saved.row.$id;
 if(typeof window.simpanSettingServer === 'function'){
 await window.simpanSettingServer('katalog_extra', { selfOrder: soVal }, KODE);
 }
@@ -111,7 +111,7 @@ let origAjukan = ajukanAddon;
 ajukanAddon = async function(jenis, jumlahLama, jumlahBaru){
 if(jenis === 'katalog'){
 let email = localStorage.getItem('km_email') || '';
-try{ await dbApp.createRow(DB_ID, colId('addon_requests'), ID.unique(), { kode_warung: KODE, email_pembeli: email, jenis_addon: 'katalog', paket: 'Aktifkan Katalog', jumlah_lama: 0, jumlah_baru: 1, status: 'menunggu', tanggal_bayar: new Date().toISOString() }); }catch(e){ console.log('Gagal simpan addon', e.message); }
+try{ await apiPost('/api/addon/request', { kode_warung: KODE, email_pembeli: email, jenis_addon: 'katalog', paket: 'Aktifkan Katalog', jumlah_lama: 0, jumlah_baru: 1 }); }catch(e){ console.log('Gagal simpan addon', e.message); }
 window.open('https://wa.me/6287749140953?text=' + encodeURIComponent('Halo, mau tambah Katalog\nKode: ' + KODE + '\nPaket: Aktifkan Katalog\nSudah transfer ya'), '_blank');
 alert(T('berhasil','Pengajuan dikirim, tunggu approve, lalu refresh.'));
 return;

@@ -54,12 +54,7 @@ var adminToken = '';
 function esc(s){ return String(s === undefined || s === null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
 function escAttr(s){ return esc(String(s === undefined || s === null ? '' : s).replace(/\\/g,'\\\\').replace(/'/g,"\\'")); }
 function ambilId(row){ return row.rowId || row.$id || row.id || ''; }
-function qEqual(attr, val){ return encodeURIComponent(JSON.stringify({ method: "equal", attribute: attr, values: [val] })); }
 function sisaHari(tgl){ if(!tgl) return '-'; var d=new Date(tgl); var n=new Date(); n.setHours(0,0,0,0); d.setHours(0,0,0,0); return Math.ceil((d-n)/86400000) + ' hari'; }
-async function api(path){
-  var r = await fetch(cfg.APPWRITE_ENDPOINT + path, { method: 'GET', headers:{ 'Content-Type':'application/json', 'X-Appwrite-Project': cfg.APPWRITE_PROJECT } });
-  var d = await r.json().catch(()=>({})); return { ok:r.ok, status:r.status, data:d };
-}
 async function adminPost(url, body){
   var headers = { 'Content-Type': 'application/json' };
   if(adminToken) headers['Authorization'] = 'Bearer ' + adminToken;
@@ -175,7 +170,7 @@ async function gantiPassword(){
   alert('Password admin dikelola melalui environment variable server (ADMIN_PASSWORD). Ubah langsung di pengaturan environment server.');
 }
 async function loadList(){
-  var res = await api('/tablesdb/' + cfg.DB_ID + '/tables/' + cfg.COL.perpanjang_requests + '/rows?queries[]=' + qEqual("status","menunggu") + '&limit=50');
+  var res = await adminGet('/api/admin/requests/list?type=perpanjang&status=menunggu');
   if(!res.ok){ document.getElementById('list').innerHTML = 'Gagal load. Status: ' + esc(res.status); return; }
   var rows = res.data.rows||[];
   if(!rows.length){ document.getElementById('list').innerHTML='<span class="meta">Tidak ada yang menunggu</span>'; return; }
@@ -229,7 +224,7 @@ async function tolak(reqId){
 async function loadAddonRequests(){
   var el = document.getElementById('listAddon');
   if(!el) return;
-  var res = await api('/tablesdb/' + cfg.DB_ID + '/tables/' + cfg.COL.addon_requests + '/rows?queries[]=' + qEqual("status","menunggu") + '&limit=50');
+  var res = await adminGet('/api/admin/requests/list?type=addon&status=menunggu');
   if(!res.ok){ el.innerHTML = 'Gagal load. Status: ' + esc(res.status); return; }
   var rows = res.data.rows || [];
   if(!rows.length){ el.innerHTML = '<span class="meta">Tidak ada add-on yang menunggu</span>'; return; }
@@ -284,8 +279,8 @@ async function tolakAddon(rowId){
     loadAddonRequests();
   }catch(e){ alert(e.message || 'Koneksi gagal'); }
 }
-async function loadSemua(){ var res = await api('/tablesdb/' + cfg.DB_ID + '/tables/' + cfg.COL.licenses + '/rows?limit=100'); if(!res.ok){ document.getElementById('listLisensi').innerHTML = 'Gagal load. Status: '+esc(res.status); return; } tampilLisensi(res.data.rows||[]); }
-async function cariLisensi(){ var k = document.getElementById('cari').value.trim().toUpperCase(); if(!k){ alert('Isi kode dulu'); return; } var res = await api('/tablesdb/' + cfg.DB_ID + '/tables/' + cfg.COL.licenses + '/rows?queries[]=' + qEqual("kode_warung", k)); if(!res.ok){ document.getElementById('listLisensi').innerHTML = 'Gagal cari. Status: '+esc(res.status); return; } tampilLisensi(res.data.rows||[]); }
+async function loadSemua(){ var res = await adminGet('/api/admin/licenses/list'); if(!res.ok){ document.getElementById('listLisensi').innerHTML = 'Gagal load. Status: '+esc(res.status); return; } tampilLisensi(res.data.rows||[]); }
+async function cariLisensi(){ var k = document.getElementById('cari').value.trim().toUpperCase(); if(!k){ alert('Isi kode dulu'); return; } var res = await adminGet('/api/admin/licenses/list?kode=' + encodeURIComponent(k)); if(!res.ok){ document.getElementById('listLisensi').innerHTML = 'Gagal cari. Status: '+esc(res.status); return; } tampilLisensi(res.data.rows||[]); }
 function tampilLisensi(rows){
   if(!rows.length){ document.getElementById('listLisensi').innerHTML='<span class="meta">Tidak ada</span>'; return; }
   rows.sort(function(a,b){ return new Date(a.sampai_tanggal||'2099') - new Date(b.sampai_tanggal||'2099'); });

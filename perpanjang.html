@@ -45,13 +45,14 @@ function ambilKodeAktif(){
   return k;
 }
 async function ajukan(paket, hari){
-  var cfg = window.WARUNG_CONFIG; var kode = ambilKodeAktif(); var email = localStorage.getItem('km_email') || '';
+  var kode = ambilKodeAktif(); var email = localStorage.getItem('km_email') || '';
   if(!kode){ alert(TT('kode_warung','Kode Warung') + '!'); return; }
-  var res = await fetch(cfg.APPWRITE_ENDPOINT + '/tablesdb/' + cfg.DB_ID + '/tables/' + cfg.COL.perpanjang_requests + '/rows', {
-    method:'POST', headers:{ 'Content-Type':'application/json', 'X-Appwrite-Project': cfg.APPWRITE_PROJECT },
-    body: JSON.stringify({ rowId: 'unique()', data: { kode_warung: kode, email_pembeli: email, paket: paket, tambah_hari: hari, status: 'menunggu', tanggal_bayar: new Date().toISOString() } })
+  var res = await fetch('/api/perpanjang/request', {
+    method:'POST', headers:{ 'Content-Type':'application/json' },
+    body: JSON.stringify({ kode_warung: kode, email_pembeli: email, paket: paket, tambah_hari: hari })
   });
-  if(!res.ok){ alert(TT('gagal','Gagal')); return; }
+  var resData = await res.json().catch(()=>({}));
+  if(!res.ok || !resData.ok){ alert(resData.error || TT('gagal','Gagal')); return; }
   var pesan = 'Halo, mau perpanjang\nKode: '+kode+'\nPaket: '+paket+'\nSudah transfer ya';
   window.open('https://wa.me/6287749140953?text='+encodeURIComponent(pesan));
   alert(TT('berhasil','Berhasil') + ' - ' + TT('cek_status','Cek Status'));

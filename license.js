@@ -115,44 +115,105 @@
     }catch(e){}
   };
 
-  async function ambilSatuLisensi(kode, throwOnError){
-    var cfg = window.LICENSE_CONFIG;
-    var q = encodeURIComponent(JSON.stringify({ method: "equal", attribute: "kode_warung", values: [kode] }));
-    var url = cfg.ENDPOINT + '/tablesdb/' + cfg.DB_ID + '/tables/' + cfg.TABLE_ID + '/rows?queries[]=' + q + '&limit=1';
-    var res = await fetch(url, {
-      headers: { 'X-Appwrite-Project': cfg.PROJECT }
+  window.kmGetShopToken = function(kodeOverride, roleOverride){
+    try{
+      var kode = String(kodeOverride || (window.getKodeWarung ? window.getKodeWarung() : '') || '').trim().toUpperCase();
+      if(!kode) return '';
+      var role = String(roleOverride || window.KM_PAGE_ROLE || '').trim().toLowerCase();
+      if(role){
+        return localStorage.getItem('km_token_' + role + '_' + kode) || '';
+      }
+      var picked = String(localStorage.getItem('peran_dipilih') || '').trim().toLowerCase();
+      if(picked){
+        var pickedTok = localStorage.getItem('km_token_' + picked + '_' + kode);
+        if(pickedTok) return pickedTok;
+      }
+      var roles = ['bos', 'kasir', 'pelayan', 'dapur'];
+      for(var i=0;i<roles.length;i++){
+        var tok = localStorage.getItem('km_token_' + roles[i] + '_' + kode);
+        if(tok) return tok;
+      }
+    }catch(_){}
+    return '';
+  };
+
+  window.kmSetShopToken = function(kode, role, token){
+    try{
+      var k = String(kode || '').trim().toUpperCase();
+      var r = String(role || window.KM_PAGE_ROLE || localStorage.getItem('peran_dipilih') || 'bos').trim().toLowerCase();
+      if(!k || !r || !token) return;
+      localStorage.setItem('km_token_' + r + '_' + k, String(token));
+    }catch(_){}
+  };
+
+  window.kmClearShopToken = function(kodeOverride, roleOverride){
+    try{
+      var k = String(kodeOverride || (window.getKodeWarung ? window.getKodeWarung() : '') || '').trim().toUpperCase();
+      var r = String(roleOverride || window.KM_PAGE_ROLE || '').trim().toLowerCase();
+      if(k && r){
+        localStorage.removeItem('km_token_' + r + '_' + k);
+      } else if(k){
+        ['bos', 'kasir', 'pelayan', 'dapur'].forEach(function(x){
+          localStorage.removeItem('km_token_' + x + '_' + k);
+        });
+      }
+    }catch(_){}
+  };
+
+  window.kmApiPost = async function(path, body, opts){
+    opts = opts || {};
+    var payload = body && typeof body === 'object' ? body : {};
+    var kode = String(payload.kode_warung || payload.kode || payload.kedai || opts.kode || (window.getKodeWarung ? window.getKodeWarung() : '') || '').trim().toUpperCase();
+    var headers = { 'Content-Type': 'application/json' };
+    var token = opts.token !== undefined ? opts.token : (opts.noAuth ? '' : window.kmGetShopToken(kode, opts.role));
+    if(token){
+      headers['Authorization'] = 'Bearer ' + token;
+      headers['X-Shop-Token'] = token;
+    }
+    var res = await fetch(path, {
+      method: 'POST',
+      headers: headers,
+      body: JSON.stringify(payload)
     });
-    var data = await res.json();
-    if(!res.ok){
-      console.log('ERROR AMBIL KODE:', data);
-      if(throwOnError) throw new Error(data.message || 'Gagal cek kode warung');
+    var data = await res.json().catch(function(){ return {}; });
+    if(!res.ok || data.ok === false){
+      if(res.status === 401 && !opts.noClearOn401 && token && kode){
+        window.kmClearShopToken(kode, opts.role || window.KM_PAGE_ROLE);
+      }
+      var err = new Error(data.error || data.message || ('HTTP ' + res.status));
+      err.status = res.status;
+      err.data = data;
+      throw err;
+    }
+    return data;
+  };
+
+  async function ambilSatuLisensi(kode, throwOnError){
+    try{
+      var data = await window.kmApiPost('/api/license/check', { kode_warung: kode }, { noAuth: true, noClearOn401: true });
+      return data.lisensi || null;
+    }catch(e){
+      console.log('ERROR AMBIL KODE:', e.data || e.message);
+      if(throwOnError) throw e;
       return null;
     }
-    var rows = data.rows || data.documents || [];
-    return rows[0] || null;
   }
 
   async function ambilByEmail(email, throwOnError){
-    var cfg = window.LICENSE_CONFIG;
-    var q = encodeURIComponent(JSON.stringify({ method: "equal", attribute: "email_pembeli", values: [email] }));
-    var url = cfg.ENDPOINT + '/tablesdb/' + cfg.DB_ID + '/tables/' + cfg.TABLE_ID + '/rows?queries[]=' + q + '&limit=1';
-    var res = await fetch(url, {
-      headers: { 'X-Appwrite-Project': cfg.PROJECT }
-    });
-    var data = await res.json();
-    if(!res.ok){
-      console.log('ERROR AMBIL EMAIL:', data);
-      if(throwOnError) throw new Error(data.message || 'Gagal cek email');
+    try{
+      var data = await window.kmApiPost('/api/license/check', { email: email }, { noAuth: true, noClearOn401: true });
+      return data.lisensi || null;
+    }catch(e){
+      console.log('ERROR AMBIL EMAIL:', e.data || e.message);
+      if(throwOnError) throw e;
       return null;
     }
-    var rows = data.rows || data.documents || [];
-    return rows[0] || null;
   }
 
   window.cekLisensi = async function(kode){
     kode = (kode || window.getKodeWarung() || '').trim().toUpperCase();
     if(!kode) return null;
-    if(kode === window.LICENSE_CONFIG.KODE_BOS) return { kode_warung: kode, aktif: true, nama_warung: 'BOS MASTER', katalog: 1 };
+    if(kode === window.LICENSE_CONFIG.KODE_BOS) return { kode_warung: kode, aktif: true, nama_warung: 'BOS MASTER', katalog: 1, has_pin_bos: true };
     var cacheKey = 'km_cache_lisensi_' + kode;
     try{
       var lis = await ambilSatuLisensi(kode, false);
@@ -186,19 +247,11 @@
     }
   };
 
-  window.ambilStafWarung = async function(kode){
+  window.ambilStafWarung = async function(kode, roleOverride){
     kode = (kode || '').trim().toUpperCase();
     if(!kode) return [];
-    var cfg = window.WARUNG_CONFIG || {};
-    var tableId = (cfg.COL && cfg.COL.stafs) || '6b0eba480019619d83cb';
-    var q = encodeURIComponent(JSON.stringify({ method: "equal", attribute: "kedai", values: [kode] }));
-    var url = (cfg.APPWRITE_ENDPOINT || window.LICENSE_CONFIG.ENDPOINT) + '/tablesdb/' + (cfg.DB_ID || window.LICENSE_CONFIG.DB_ID) + '/tables/' + tableId + '/rows?queries[]=' + q + '&limit=100';
-    var res = await fetch(url, {
-      headers: { 'X-Appwrite-Project': cfg.APPWRITE_PROJECT || window.LICENSE_CONFIG.PROJECT }
-    });
-    var data = await res.json();
-    if(!res.ok) throw new Error(data.message || 'Gagal muat daftar staf');
-    return data.rows || data.documents || [];
+    var data = await window.kmApiPost('/api/staf/list', { kode_warung: kode }, { role: roleOverride });
+    return data.rows || [];
   };
 
   window.updatePinBos = async function(kode, pinBaru, authProof){
@@ -210,70 +263,33 @@
       if(authProof.otpSession) body.otpSession = authProof.otpSession;
       if(authProof.currentPin) body.currentPin = authProof.currentPin;
     }
-    var res = await fetch('/api/pin/update', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body)
-    });
-    var data = await res.json().catch(function(){ return {}; });
-    if(!res.ok || !data.ok) throw new Error(data.error || data.message || 'Gagal update PIN');
+    var data = await window.kmApiPost('/api/pin/update', body, { role: 'bos', kode: cleanKode });
+    if(data.token) window.kmSetShopToken(cleanKode, 'bos', data.token);
     try{ localStorage.removeItem('km_cache_lisensi_' + cleanKode); }catch(_){}
     return data;
   };
 
-  window.buatLicense = async function(email, namaWarung, kodeBaru, pinBos){
+  window.buatLicense = async function(email, namaWarung, kodeBaru, pinBos, otpSession, opts){
     email = (email || '').trim().toLowerCase();
     if(!email) throw new Error('Email wajib diisi');
     if(_buatLicenseInFlight[email]) return await _buatLicenseInFlight[email];
 
     var run = (async function(){
-      var cfg = window.LICENSE_CONFIG;
-      var sudahAda = await ambilByEmail(email, true);
-      if(sudahAda && sudahAda.kode_warung){
-        console.log('Email sudah ada, pakai kode lama:', sudahAda.kode_warung);
-        return sudahAda;
+      var data = await window.kmApiPost('/api/license/create-by-otp', {
+        email: email,
+        namaWarung: (namaWarung || '').trim() || 'WarungKu',
+        kodeBaru: (kodeBaru || '').trim().toUpperCase(),
+        pinBos: (pinBos || '').trim(),
+        otpSession: otpSession || null,
+        isDaftar: !(opts && opts.isDaftar === false),
+        peranTujuan: (opts && opts.peranTujuan) || 'bos'
+      }, { noAuth: true, noClearOn401: true });
+      var warung = data.warung || {};
+      var peran = data.peran || (opts && opts.peranTujuan) || 'bos';
+      if(data.token && warung.kode_warung){
+        window.kmSetShopToken(warung.kode_warung, peran, data.token);
       }
-
-      if(kodeBaru){
-        var kodeSudahAda = await ambilSatuLisensi(kodeBaru, true);
-        if(kodeSudahAda && kodeSudahAda.kode_warung){
-          return kodeSudahAda;
-        }
-      }
-
-      var url = cfg.ENDPOINT + '/tablesdb/' + cfg.DB_ID + '/tables/' + cfg.TABLE_ID + '/rows';
-      var body = {
-        rowId: 'unique()',
-        data: {
-          kode_warung: kodeBaru,
-          nama_warung: (namaWarung || '').trim() || 'WarungKu',
-          email_pembeli: email,
-          pin_bos: (pinBos || '').trim() || '',
-          max_dapur: 1,
-          max_pelayan: 2,
-          max_kasir: 1,
-          max_meja: 10,
-          max_staf_dapur: 2,
-          max_menu: 50,
-          katalog: 0,
-          aktif: true,
-          sampai_tanggal: window.hitungSampaiTanggal(14)
-        }
-      };
-      var res = await fetch(url, {
-        method: 'POST',
-        headers: {
-          'X-Appwrite-Project': cfg.PROJECT,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify(body)
-      });
-      var data = await res.json();
-      if(!res.ok){
-        console.log('Gagal buat license detail:', data);
-        throw new Error(data.message || 'Gagal buat license');
-      }
-      return data;
+      return Object.assign({}, warung, { _token: data.token || '', _sudahAda: !!data.sudahAda, _peran: peran });
     })();
 
     _buatLicenseInFlight[email] = run;

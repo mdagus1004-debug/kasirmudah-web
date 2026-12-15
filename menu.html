@@ -157,18 +157,26 @@
   </div>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/appwrite@30.0.0/dist/iife/sdk.js"></script>
 <script src="config.js?v=10.0"></script>
 <script src="license.js?v=10.0"></script>
 <script src="bahasa.js?v=12.0"></script>
 <script>
-const CFG = window.WARUNG_CONFIG;
-const { Client, TablesDB, ID, Query } = Appwrite;
-const client = new Client().setEndpoint(CFG.APPWRITE_ENDPOINT).setProject(CFG.APPWRITE_PROJECT);
-const dbApp = new TablesDB(client);
-const DB_ID = CFG.DB_ID;
-const COL = CFG.COL;
-function colId(k){ return COL[k] || k; }
+window.KM_IS_KATALOG_PAGE = true;
+async function apiKatalog(path, body){
+  const res = await fetch(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ kode_warung: KODE, source: 'katalog', ...(body || {}) })
+  });
+  const data = await res.json().catch(() => ({}));
+  if(!res.ok || data.ok === false){
+    const err = new Error(data.error || data.message || ('HTTP ' + res.status));
+    err.status = res.status;
+    err.code = res.status;
+    throw err;
+  }
+  return data;
+}
 function TT(k, fallback){ try{ if(typeof T === 'function'){ var v = T(k); if(v !== k) return v; } }catch(e){} return fallback || k; }
 function FM(n){ try{ if(typeof UANG==='function') return UANG(n); }catch(e){} try{ return new Intl.NumberFormat('en-US',{style:'currency',currency:'MYR',minimumFractionDigits:2}).format(Number(n)||0); }catch(e){ return 'RM '+(Number(n)||0).toFixed(2); } }
 function esc(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
@@ -438,21 +446,7 @@ async function kirimQrOrder(){
       let noItemsCol = false;
       try{ noItemsCol = sessionStorage.getItem('km_no_items_col_' + KODE) === '1'; }catch(_){}
       if(metaStr && !noItemsCol) payload.items = metaStr;
-      try{
-        await dbApp.createRow(DB_ID, colId('orders'), item._rowId, payload);
-      }catch(errMeta){
-        if(isDupErr(errMeta)){ continue; }
-        if(payload.items){
-          try{ sessionStorage.setItem('km_no_items_col_' + KODE, '1'); }catch(_){}
-          delete payload.items;
-          try{
-            await dbApp.createRow(DB_ID, colId('orders'), item._rowId, payload);
-          }catch(err2){
-            if(!isDupErr(err2)) throw err2;
-          }
-        }
-        else throw errMeta;
-      }
+      await apiKatalog('/api/order/create', { rowId: item._rowId, data: payload });
     }
     localStorage.setItem('km_qr_last_send_' + KODE, String(Date.now()));
     qrCart = [];
@@ -520,31 +514,27 @@ function renderPesanan(){
   document.getElementById('totalPesanan').innerText=FM(tx.totalAkhir);
 }
 async function getAll(c){
-  let s=[],o=0;
-  let cutoffMs = c === 'orders' ? (Date.now() - 86400000) : 0;
-  let cutoffIso = cutoffMs ? new Date(cutoffMs).toISOString() : '';
-  let useServerCutoff = !!cutoffIso;
-  while(true){
-    try{
-      let queries=[Query.equal('kedai',KODE),Query.limit(100),Query.offset(o),Query.orderDesc('$createdAt')];
-      if(useServerCutoff) queries.push(Query.greaterThanEqual('$createdAt', cutoffIso));
-      const r=await dbApp.listRows(DB_ID,colId(c),queries);
-      let docs=r.rows||r.documents||[];
-      if(cutoffMs && docs.length){
-        let fresh=docs.filter(x=>!x.$createdAt||new Date(x.$createdAt).getTime()>=cutoffMs);
-        s=s.concat(fresh);
-        if(fresh.length<docs.length||docs.length<100) break;
-      }else{
-        s=s.concat(docs);
-        if(docs.length<100) break;
-      }
-      o+=100; if(o>10000) break;
-    }catch(e){
-      if(o===0&&useServerCutoff){ useServerCutoff=false; continue; }
-      break;
+  try{
+    if(c === 'menus'){
+      const r = await apiKatalog('/api/menu/list');
+      return r.rows || [];
     }
-  }
-  return s;
+    if(c === 'mejas'){
+      const r = await apiKatalog('/api/meja/list');
+      return r.rows || [];
+    }
+    if(c === 'pengaturan'){
+      const r = await apiKatalog('/api/pengaturan/get');
+      return r.row ? [r.row] : [];
+    }
+    if(c === 'orders'){
+      if(!MEJA) return [];
+      const cutoffIso = new Date(Date.now() - 86400000).toISOString();
+      const r = await apiKatalog('/api/order/list', { meja: MEJA, cutoffIso });
+      return r.rows || [];
+    }
+  }catch(e){}
+  return [];
 }
 function toAngka(v){ if(v==null||v==='') return 0; let n=parseFloat(String(v).replace(/[^0-9.-]/g,'')); return isNaN(n)?0:n; }
 let _loadedOnceMenu = false;
@@ -586,24 +576,15 @@ async function loadAll(scope){
   _loadedOnceMenu = true;
   renderMenu(); renderPesanan();
 }
-let _pushTimerMenu = null;
-let _pushScopesMenu = { orders: false, menus: false, all: false };
+let _pollTimerMenu = null;
 function startPush(){
-  try{
-    client.subscribe([`tablesdb.${DB_ID}.tables.${COL.menus}.rows`,`tablesdb.${DB_ID}.tables.${COL.orders}.rows`,`tablesdb.${DB_ID}.tables.${COL.pengaturan}.rows`], (res)=>{
-      if(res.payload&&res.payload.kedai&&res.payload.kedai!==KODE) return;
-      let ch = Array.isArray(res.channels) ? res.channels.join(',') : '';
-      if(ch.includes(COL.orders)) _pushScopesMenu.orders = true;
-      else if(ch.includes(COL.menus)) _pushScopesMenu.menus = true;
-      else _pushScopesMenu.all = true;
-      clearTimeout(_pushTimerMenu);
-      _pushTimerMenu = setTimeout(() => {
-        let sc = _pushScopesMenu.all ? 'all' : (_pushScopesMenu.orders && _pushScopesMenu.menus ? 'all' : (_pushScopesMenu.orders ? 'orders' : (_pushScopesMenu.menus ? 'menus' : 'all')));
-        _pushScopesMenu = { orders: false, menus: false, all: false };
-        loadAll(sc);
-      }, 450);
-    });
-  }catch(e){}
+  if(_pollTimerMenu) return;
+  _pollTimerMenu = setInterval(() => {
+    try{
+      if(typeof document !== 'undefined' && document.visibilityState && document.visibilityState !== 'visible') return;
+      loadAll(MEJA ? 'orders' : 'menus');
+    }catch(_){}
+  }, 15000);
 }
 (function(){
   let lang = localStorage.getItem('bahasa_hp') || 'ms';

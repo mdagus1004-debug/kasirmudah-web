@@ -58,49 +58,48 @@
         body: JSON.stringify({ userId: userId, secret: otp })
       });
       if(!res.ok) throw new Error('OTP salah / kedaluarsa');
+      var sessionData = await res.json().catch(function(){ return {}; });
+      var fallbackCookies = (res.headers && res.headers.get && res.headers.get('x-fallback-cookies')) || '';
+      var otpSession = {
+        userId: sessionData.userId || userId,
+        sessionId: sessionData.$id || sessionData.id || '',
+        secret: sessionData.secret || '',
+        fallbackCookies: fallbackCookies,
+        email: email
+      };
 
       var tujuanMap = { bos:'bos.html', kasir:'kasir.html', pelayan:'pelayan.html', dapur:'dapur.html' };
-      var targetUrl = tujuanMap[peranTujuan] || 'bos.html';
 
-      // KASUS 1 - SUDAH DAFTAR: cek license lama by email (jangan buat warung ke-2!)
-      var lama = await window.cekLisensiByEmail(email);
-      if(lama && lama.kode_warung){
-        var peranOk = peranTujuan || 'bos';
-        window.setKodeWarung(lama.kode_warung);
+      if(isDaftar && !/^\d{4}$/.test(pinBos || '')){
+        var cekLama = await window.cekLisensiByEmail(email);
+        if(!cekLama || !cekLama.kode_warung) throw new Error('PIN BOS wajib 4 angka!');
+      }
+
+      var kodeBaru = isDaftar ? buatKodeWarung() : '';
+      var result = await window.kmApiPost('/api/license/create-by-otp', {
+        otpSession: otpSession,
+        email: email,
+        namaWarung: namaWarung,
+        kodeBaru: kodeBaru,
+        pinBos: pinBos,
+        isDaftar: !!isDaftar,
+        peranTujuan: peranTujuan || 'bos'
+      }, { noAuth: true, noClearOn401: true });
+
+      var warung = result.warung || {};
+      var kodeFinal = warung.kode_warung || kodeBaru;
+      var peranOk = result.peran || (result.sudahAda ? (peranTujuan || 'bos') : 'bos');
+      if(kodeFinal){
+        window.setKodeWarung(kodeFinal);
+        if(result.token && window.kmSetShopToken) window.kmSetShopToken(kodeFinal, peranOk, result.token);
+        try{ localStorage.setItem('km_cache_lisensi_' + kodeFinal, JSON.stringify(warung)); }catch(_){}
         localStorage.setItem('km_email', email);
         localStorage.setItem('peran_dipilih', peranOk);
-        localStorage.setItem('km_sesi_' + peranOk + '_' + lama.kode_warung, '1');
-        return { warung: lama, sudahAda: true, targetUrl: targetUrl };
+        localStorage.setItem('km_sesi_' + peranOk + '_' + kodeFinal, '1');
+        if(peranOk === 'bos') localStorage.setItem('bos_pin_ok_' + kodeFinal, '1');
       }
-
-      // KASUS 2 - BELUM DAFTAR: buat baru + PIN BOS
-      if(isDaftar){
-        if(!/^\d{4}$/.test(pinBos || '')) throw new Error('PIN BOS wajib 4 angka!');
-        var kode = buatKodeWarung();
-        var created = null;
-        try{
-          created = await window.buatLicense(email, namaWarung, kode, pinBos);
-        }catch(e){
-          var msg = (e.message || '').toLowerCase();
-          if(msg.indexOf('unique') !== -1 || msg.indexOf('409') !== -1 || msg.indexOf('violat') !== -1 || msg.indexOf('already') !== -1){
-            var cekUlang = await window.cekLisensiByEmail(email);
-            if(cekUlang && cekUlang.kode_warung){
-              window.setKodeWarung(cekUlang.kode_warung);
-              localStorage.setItem('km_email', email);
-              return { warung: cekUlang, sudahAda: true, targetUrl: targetUrl };
-            }
-          }
-          throw e;
-        }
-        var kodeFinal = (created && created.kode_warung) ? created.kode_warung : kode;
-        window.setKodeWarung(kodeFinal);
-        localStorage.setItem('km_email', email);
-        localStorage.setItem('peran_dipilih', 'bos');
-        localStorage.setItem('km_sesi_bos_' + kodeFinal, '1');
-        return { warung: created || { kode_warung: kodeFinal }, sudahAda: false, targetUrl: 'bos.html' };
-      }
-
-      throw new Error('Email belum terdaftar, silakan daftar dulu');
+      var targetUrl = tujuanMap[peranOk] || 'bos.html';
+      return { warung: warung, sudahAda: !!result.sudahAda, targetUrl: targetUrl, token: result.token || '' };
     }finally{
       _verifying = false;
     }
