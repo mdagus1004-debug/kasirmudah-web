@@ -1,19 +1,9 @@
-// license.js - FINAL - Query JSON Appwrite + PIN BOS + Anti-Duplikat Warung + Katalog
+// license.js - Worker Proxy Client + PIN BOS + Anti-Duplikat Warung + Katalog
 (function(){
-  var base = (window.WARUNG_CONFIG || {});
-  var PROJECT_LISENSI = base.APPWRITE_PROJECT || '6b0eb6a000270b14b368';
-  var ENDPOINT = base.APPWRITE_ENDPOINT || 'https://sgp.cloud.appwrite.io/v1';
-  var DB_ID = base.LICENSE_DB_ID || base.DB_ID || '6b0eb769002eaf3037c2';
-  var TABLE_ID = base.LICENSE_TABLE_ID || (base.COL && base.COL.licenses) || '6b0f0fee0023562e1174';
-
   var TRIAL_HARI = 14;
   var _buatLicenseInFlight = {};
 
   window.LICENSE_CONFIG = {
-    PROJECT: PROJECT_LISENSI,
-    ENDPOINT: ENDPOINT,
-    DB_ID: DB_ID,
-    TABLE_ID: TABLE_ID,
     TRIAL_HARI: TRIAL_HARI,
     KODE_BOS: 'BOS-MASTER-1',
     KODE_KEY: 'km_kode_warung'

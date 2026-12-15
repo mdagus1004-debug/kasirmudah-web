@@ -1347,6 +1347,65 @@ async function testOtpTokenIdDanResetPinLupa() {
   assert.ok(alerts.pop().includes('PIN baru disimpan'));
 }
 
+async function testLicenseProxyTanpaDirectAppwrite() {
+  const fs = require('fs');
+  const path = require('path');
+  const rootDir = path.resolve(__dirname, '..');
+
+  const licSrc = fs.readFileSync(path.join(rootDir, 'license.js'), 'utf8');
+  assert.ok(!/sgp\.cloud\.appwrite\.io/i.test(licSrc), 'license.js must not reference sgp.cloud.appwrite.io');
+  assert.ok(!/tablesdb/i.test(licSrc), 'license.js must not reference /tablesdb/');
+
+  const files = fs.readdirSync(rootDir).filter((f) => /\.(js|html)$/i.test(f));
+  for (const f of files) {
+    if (f === 'config.js' || f === 'otp.js') continue;
+    const src = fs.readFileSync(path.join(rootDir, f), 'utf8');
+    assert.ok(!/sgp\.cloud\.appwrite\.io/i.test(src), f + ' must not reference sgp.cloud.appwrite.io');
+    assert.ok(!/\/tablesdb\//i.test(src), f + ' must not fetch /tablesdb/ directly');
+  }
+
+  const fetchCalls = [];
+  const mockFetch = async (url, opts = {}) => {
+    const u = String(url);
+    const body = opts.body ? JSON.parse(opts.body) : {};
+    fetchCalls.push({ url: u, method: opts.method || 'GET', body });
+    if (u === '/api/license/create-by-otp') {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          ok: true,
+          sudahAda: false,
+          token: 'tok_new_bos',
+          peran: 'bos',
+          warung: { kode_warung: body.kodeBaru || 'KM-NEW-1', nama_warung: body.namaWarung, aktif: true },
+        }),
+      };
+    }
+    return { ok: false, status: 404, json: async () => ({ message: 'Unexpected fetch: ' + u }) };
+  };
+
+  const ctx = makeBrowserEnv({ fetch: mockFetch });
+  loadScript(ctx, 'license.js');
+
+  const res = await ctx.buatLicense(
+    'owner@baru.id',
+    'Warung Baru',
+    'KM-NEW-1',
+    '4321',
+    { userId: 'usr_baru', sessionId: 'sess_1', secret: 'sec_1', email: 'owner@baru.id' },
+    { isDaftar: true, peranTujuan: 'bos' }
+  );
+
+  assert.strictEqual(fetchCalls.length, 1);
+  assert.strictEqual(fetchCalls[0].url, '/api/license/create-by-otp');
+  assert.strictEqual(fetchCalls[0].method, 'POST');
+  assert.strictEqual(fetchCalls[0].body.otpSession.userId, 'usr_baru');
+  assert.strictEqual(res.kode_warung, 'KM-NEW-1');
+  assert.strictEqual(res._token, 'tok_new_bos');
+  assert.strictEqual(ctx.kmGetShopToken('KM-NEW-1', 'bos'), 'tok_new_bos');
+}
+
 (async () => {
   await testPajakDanService();
   await testHargaDiskonDanSplitProportion();
@@ -1362,7 +1421,8 @@ async function testOtpTokenIdDanResetPinLupa() {
   await testDashboardMultiWarungReadOnly();
   await testWorkerProxyDanKeamanan();
   await testOtpTokenIdDanResetPinLupa();
-  console.log('ALL_TESTS_PASSED (14/14 suites)');
+  await testLicenseProxyTanpaDirectAppwrite();
+  console.log('ALL_TESTS_PASSED (15/15 suites)');
 })().catch((err) => {
   console.error(err);
   process.exit(1);
