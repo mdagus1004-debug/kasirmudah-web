@@ -169,13 +169,13 @@ function tampilKasir(){
 function logoutKasir(){
   try{
     var k = window.getKodeWarung ? window.getKodeWarung() : '';
-    var tok = (k && window.kmGetShopToken) ? window.kmGetShopToken('kasir', k) : '';
+    var tok = k ? ((window.kmGetShopToken ? window.kmGetShopToken(k, 'kasir') : '') || localStorage.getItem('km_token_kasir_' + k) || '') : '';
     if(tok){ try{ fetch('/api/auth/logout', { method:'POST', headers:{'X-Shop-Token': tok}, keepalive:true }).catch(function(){}); }catch(_){} }
     if(k){
       localStorage.removeItem('km_sesi_kasir_' + k);
       localStorage.removeItem('staf_kasir_' + k);
       localStorage.removeItem('km_token_kasir_' + k);
-      if(window.kmClearShopToken) window.kmClearShopToken('kasir', k);
+      if(window.kmClearShopToken) window.kmClearShopToken(k, 'kasir');
     }
     localStorage.removeItem('km_pin'); localStorage.removeItem('km_sesi'); sessionStorage.clear();
   }catch(e){}

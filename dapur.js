@@ -449,3 +449,20 @@ else {
     if(sk) sk.innerHTML = 'Gagal cek lisensi: ' + esc(e.message) + ' <button class="btn-ghost" onclick="location.reload()">' + TT('coba_lagi','Coba Lagi') + '</button>';
   });
 }
+
+function logoutDapur(){
+  try{
+    var token = getShopToken() || (KODE ? (localStorage.getItem('km_token_dapur_' + KODE) || '') : '');
+    if(token){ try{ fetch('/api/auth/logout', { method:'POST', headers:{'X-Shop-Token': token}, keepalive:true }).catch(function(){}); }catch(_){} }
+    if(KODE){
+      localStorage.removeItem('km_sesi_dapur_' + KODE);
+      localStorage.removeItem('km_dapur_filter_' + KODE);
+      localStorage.removeItem('km_token_dapur_' + KODE);
+      if(window.kmClearShopToken) window.kmClearShopToken(KODE, 'dapur');
+    }
+    localStorage.removeItem('km_pin'); localStorage.removeItem('km_sesi'); sessionStorage.clear();
+  }catch(_){}
+  location.href = 'masuk.html';
+}
+if(typeof window !== 'undefined') window.logoutDapur = logoutDapur;
+

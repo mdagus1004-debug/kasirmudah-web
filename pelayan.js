@@ -779,3 +779,20 @@ else {
     if(sk) sk.innerHTML = 'Gagal cek lisensi: ' + esc(e.message) + ' <button class="btn-ghost" onclick="location.reload()">' + TT('coba_lagi','Coba Lagi') + '</button>';
   });
 }
+
+function logoutPelayan(){
+  try{
+    var token = getShopToken() || (KODE ? (localStorage.getItem('km_token_pelayan_' + KODE) || '') : '');
+    if(token){ try{ fetch('/api/auth/logout', { method:'POST', headers:{'X-Shop-Token': token}, keepalive:true }).catch(function(){}); }catch(_){} }
+    if(KODE){
+      localStorage.removeItem('km_sesi_pelayan_' + KODE);
+      localStorage.removeItem('staf_pelayan_' + KODE);
+      localStorage.removeItem('km_token_pelayan_' + KODE);
+      if(window.kmClearShopToken) window.kmClearShopToken(KODE, 'pelayan');
+    }
+    localStorage.removeItem('km_pin'); localStorage.removeItem('km_sesi'); sessionStorage.clear();
+  }catch(_){}
+  location.href = 'masuk.html';
+}
+if(typeof window !== 'undefined') window.logoutPelayan = logoutPelayan;
+

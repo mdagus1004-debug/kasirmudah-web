@@ -452,13 +452,13 @@ function tampilMataUangBos(){
 function logoutBos(){
   try{
     var k = window.getKodeWarung ? window.getKodeWarung() : '';
-    var tok = (k && window.kmGetShopToken) ? window.kmGetShopToken('bos', k) : '';
+    var tok = k ? ((window.kmGetShopToken ? window.kmGetShopToken(k, 'bos') : '') || localStorage.getItem('km_token_bos_' + k) || '') : '';
     if(tok){ try{ fetch('/api/auth/logout', { method:'POST', headers:{'X-Shop-Token': tok}, keepalive:true }).catch(function(){}); }catch(_){} }
     if(k){
       localStorage.removeItem('bos_pin_ok_' + k);
       localStorage.removeItem('km_sesi_bos_' + k);
       localStorage.removeItem('km_token_bos_' + k);
-      if(window.kmClearShopToken) window.kmClearShopToken('bos', k);
+      if(window.kmClearShopToken) window.kmClearShopToken(k, 'bos');
     }
     localStorage.removeItem('km_pin'); localStorage.removeItem('km_sesi'); sessionStorage.clear();
   }catch(e){}

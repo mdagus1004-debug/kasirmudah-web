@@ -1129,6 +1129,43 @@ export default {
         }
 
         await env.ADMIN_KV.delete(rlKey);
+        if (['pelayan', 'kasir', 'dapur'].includes(cleanPeran)) {
+          const tierQuota = getQuotaForTier(lis.tier, kodeFinal);
+          const hasExplicitTier = Boolean(lis && lis.tier && String(lis.tier).trim());
+          let maxAllowed = null;
+          if (cleanPeran === 'pelayan') {
+            maxAllowed = Math.max(Number(lis.max_pelayan ?? lis.maxpelayan) || 0, hasExplicitTier ? tierQuota.max_pelayan : 1);
+          } else if (cleanPeran === 'kasir') {
+            maxAllowed = Math.max(Number(lis.max_kasir ?? lis.maxkasir) || 0, hasExplicitTier ? tierQuota.max_kasir : 1);
+          } else if (cleanPeran === 'dapur') {
+            maxAllowed = Math.max(Number(lis.max_dapur ?? lis.max_staf_dapur ?? lis.max_stafdapur ?? lis.maxstafdapur) || 0, hasExplicitTier ? tierQuota.max_dapur : 2);
+          }
+          if (maxAllowed !== null) {
+            let activeCount = 0;
+            let cursor = undefined;
+            const targetNamaLower = String(namaStaf || '').trim().toLowerCase();
+            do {
+              const listed = await env.ADMIN_KV.list(cursor ? { prefix: 'shop_sess:', cursor } : { prefix: 'shop_sess:' });
+              const keys = (listed && Array.isArray(listed.keys)) ? listed.keys : [];
+              for (const k of keys) {
+                try {
+                  const s = await env.ADMIN_KV.get(k.name, 'json');
+                  if (!s || (s.expiresAt && s.expiresAt <= now)) continue;
+                  const sKode = String(s.kode_warung || '').trim().toUpperCase();
+                  const sPeran = String(s.peran || '').trim().toLowerCase();
+                  const sNama = String(s.nama || '').trim().toLowerCase();
+                  if (sKode === kodeFinal && sPeran === cleanPeran && sNama !== targetNamaLower) {
+                    activeCount++;
+                  }
+                } catch (_) {}
+              }
+              cursor = (listed && !listed.list_complete && listed.cursor) ? listed.cursor : undefined;
+            } while (cursor);
+            if (activeCount >= maxAllowed) {
+              return json({ ok: false, quotaExceeded: true, activeCount, maxAllowed, error: 'Kuota habis, beli addon' }, 403);
+            }
+          }
+        }
         // [BUG-2] Hapus session lama di ADMIN_KV prefix 'shop_sess:' dengan kode_warung + peran + nama yang sama
         await deleteMatchingShopSessions(env, kodeFinal, cleanPeran, namaStaf);
         const token = await createShopSession(env, {

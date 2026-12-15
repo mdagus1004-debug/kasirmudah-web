@@ -91,13 +91,13 @@ function tampilDapur(){
 function logoutDapur(){
   try{
     var k = window.getKodeWarung ? window.getKodeWarung() : '';
-    var tok = (k && window.kmGetShopToken) ? window.kmGetShopToken('dapur', k) : '';
+    var tok = k ? ((window.kmGetShopToken ? window.kmGetShopToken(k, 'dapur') : '') || localStorage.getItem('km_token_dapur_' + k) || '') : '';
     if(tok){ try{ fetch('/api/auth/logout', { method:'POST', headers:{'X-Shop-Token': tok}, keepalive:true }).catch(function(){}); }catch(_){} }
     if(k){
       localStorage.removeItem('km_sesi_dapur_' + k);
       localStorage.removeItem('km_dapur_filter_' + k);
       localStorage.removeItem('km_token_dapur_' + k);
-      if(window.kmClearShopToken) window.kmClearShopToken('dapur', k);
+      if(window.kmClearShopToken) window.kmClearShopToken(k, 'dapur');
     }
     localStorage.removeItem('km_pin'); localStorage.removeItem('km_sesi'); sessionStorage.clear();
   }catch(e){}
