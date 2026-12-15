@@ -84,15 +84,15 @@ function lisensiHTML(judul, isi, btn){
 
 async function cekLisensiKasir(){
   LISENSI = await window.cekLisensi(KODE);
-  if(!LISENSI || !window.isLisensiAktif(LISENSI)){
+  if(!LISENSI || (LISENSI.kode_warung !== 'BOS-MASTER-1' && LISENSI.aktif !== true)){
     document.body.innerHTML = lisensiHTML(TT('lisensi_tidak_aktif','Lisensi Tidak Aktif'), 'Kode warung tidak ditemukan / tidak aktif.<br>Hubungi developer.', '<button onclick="localStorage.removeItem(\'km_kode_warung\');localStorage.removeItem(\'kode_warung\');location.href=\'index.html\'" style="width:100%;padding:13px;border-radius:11px;background:#111;color:#fff;border:0;font-weight:650">' + TT('ganti_akun','Ganti Akun') + '</button>');
     throw new Error('Lisensi tidak aktif');
   }
-  if(LISENSI.sampai_tanggal){
-    let today = window.tanggalLisensiHariIni();
+  if(LISENSI.kode_warung !== 'BOS-MASTER-1' && LISENSI.sampai_tanggal){
+    let today = window.tanggalLisensiHariIni(LISENSI.kode_warung);
     if(LISENSI.sampai_tanggal < today){
-      document.body.innerHTML = lisensiHTML(TT('lisensi_kedaluwarsa','Lisensi Kedaluwarsa'), 'Sampai: ' + esc(LISENSI.sampai_tanggal) + '<br>Hubungi developer.', '');
-      throw new Error('Kedaluarsa');
+      document.body.innerHTML = lisensiHTML('Trial Habis', 'Trial 14 hari Anda habis. Silakan perpanjang untuk lanjut transaksi.', '<a href="perpanjang.html" style="display:block;width:100%;padding:13px;border-radius:11px;background:#111;color:#fff;text-align:center;text-decoration:none;font-weight:650">Perpanjang</a>');
+      throw new Error('Trial habis');
     }
   }
   if(LISENSI.kode_warung && LISENSI.kode_warung !== KODE){
@@ -1036,6 +1036,7 @@ function renderOrderKasir(){
 }
 async function kirimOrderKasir(){
   if(_sedangKirimKasir) return;
+  if(LISENSI && !window.isLisensiAktif(LISENSI)){ alert('Trial habis, tidak bisa kirim order'); return; }
   let btn = document.getElementById('btnKirimOrderKasir');
   if(!stafKasirDipilih){
     let stafList = db.stafs.filter(s => s.p === 'Kasir' || s.p === 'Bos');

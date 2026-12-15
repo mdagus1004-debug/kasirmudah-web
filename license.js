@@ -73,6 +73,7 @@
     if(kode === window.LICENSE_CONFIG.KODE_BOS) return 'RM 99';
     var s = String(rawTier || '').trim().toUpperCase();
     if(!s) return 'RM 29';
+    if(s === 'TRIAL') return 'TRIAL';
     if(s.indexOf('99') !== -1 || s.indexOf('VIP') !== -1 || s.indexOf('UNLIMITED') !== -1 || s.indexOf('ENTERPRISE') !== -1) return 'RM 99';
     if(s.indexOf('59') !== -1 || s.indexOf('PRO') !== -1 || s.indexOf('STANDARD') !== -1 || s.indexOf('STANDAR') !== -1) return 'RM 59';
     return 'RM 29';
@@ -134,7 +135,7 @@
     if(lis.kode_warung === window.LICENSE_CONFIG.KODE_BOS) return true;
     var hasExplicitTier = Boolean(lis.tier && String(lis.tier).trim());
     var tier = window.normalizeTierWarung(lis.tier, lis.kode_warung);
-    if(tier === 'RM 99') return true;
+    if(tier === 'RM 99' || tier === 'TRIAL') return true;
     if(hasExplicitTier && tier === 'RM 29') return false;
     var v = lis.katalog ?? lis.fitur_katalog ?? lis.addon_katalog ?? lis.katalog_aktif;
     return (v === 1 || v === '1' || v === true || v === 'aktif');
@@ -368,8 +369,13 @@
     }
     var lis = await window.cekLisensi(kode);
     if(!window.isLisensiAktif(lis)){
-      if(lis && lis.sampai_tanggal && lis.sampai_tanggal < window.tanggalLisensiHariIni()){
-        alert('Trial 14 hari habis sampai: ' + lis.sampai_tanggal + '. Silakan perpanjang.');
+      if(lis && lis.sampai_tanggal && lis.sampai_tanggal < window.tanggalLisensiHariIni(lis.kode_warung)){
+        var tNorm = window.normalizeTierWarung(lis.tier, lis.kode_warung);
+        if(tNorm === 'TRIAL'){
+          alert('Trial 14 hari habis sampai: ' + lis.sampai_tanggal);
+        } else {
+          alert('Lisensi habis sampai: ' + lis.sampai_tanggal + '. Silakan perpanjang.');
+        }
         location.href = 'perpanjang.html';
         return null;
       }

@@ -307,9 +307,13 @@ function tampilLisensi(rows){
   rows.sort(function(a,b){ return new Date(a.sampai_tanggal||'2099') - new Date(b.sampai_tanggal||'2099'); });
   document.getElementById('listLisensi').innerHTML = rows.map(function(x){
     var id = ambilId(x);
-    var tCur = x.tier || 'RM 29';
+    var tCur = String(x.tier || 'RM 29').trim().toUpperCase();
+    var isTrial = tCur === 'TRIAL';
     var pCur = x.periode === 'tahunan' ? 'tahunan' : 'bulanan';
-    return '<div class="item"><b>'+esc(x.kode_warung)+'</b> '+(x.aktif?'<span class="badge">AKTIF</span>':'<span class="badge off">MATI</span>')+' <span class="badge" style="background:#eef2ff;color:#3730a3">'+esc(tCur)+' • '+(pCur==='tahunan'?'Tahunan':'Bulanan')+'</span><br><span class="meta">Sampai: '+esc(x.sampai_tanggal)+' • Sisa: '+esc(sisaHari(x.sampai_tanggal))+'</span>' +
+    var tierBadge = isTrial
+      ? '<span class="badge" style="background:#fef3c7;color:#92400e">TRIAL</span>'
+      : '<span class="badge" style="background:#eef2ff;color:#3730a3">'+esc(tCur)+' • '+(pCur==='tahunan'?'Tahunan':'Bulanan')+'</span>';
+    return '<div class="item"><b>'+esc(x.kode_warung)+'</b> '+(x.aktif?'<span class="badge">AKTIF</span>':'<span class="badge off">MATI</span>')+' '+tierBadge+'<br><span class="meta">Sampai: '+esc(x.sampai_tanggal)+' • Sisa: '+esc(sisaHari(x.sampai_tanggal))+'</span>' +
       '<div class="row" style="margin-top:8px">' +
       '<select id="licTier_'+esc(id)+'" style="padding:6px 8px;font-size:12px"><option value="RM 29"'+(tCur==='RM 29'?' selected':'')+'>RM 29</option><option value="RM 59"'+(tCur==='RM 59'?' selected':'')+'>RM 59</option><option value="RM 99"'+(tCur==='RM 99'?' selected':'')+'>RM 99</option></select>' +
       '<select id="licPer_'+esc(id)+'" style="padding:6px 8px;font-size:12px"><option value="bulanan"'+(pCur==='bulanan'?' selected':'')+'>Bulanan</option><option value="tahunan"'+(pCur==='tahunan'?' selected':'')+'>Tahunan</option></select>' +

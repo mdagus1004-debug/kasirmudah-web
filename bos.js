@@ -44,6 +44,9 @@ return '<div style="margin:0;background:#faf8f5;color:#111;font-family:Inter,sys
 }
 function getQuotaByTier(tier){
 let t = window.normalizeTierWarung ? window.normalizeTierWarung(tier, KODE) : String(tier || 'RM 29').trim().toUpperCase();
+if(t === 'TRIAL'){
+return { tier: 'TRIAL', maxDapur: 5, maxPelayan: 10, maxKasir: 5, maxStafDapur: 5, maxMeja: 999999, maxMenu: 999999 };
+}
 if(t === 'RM 99' || t.indexOf('99') !== -1){
 return { tier: 'RM 99', maxDapur: 5, maxPelayan: 10, maxKasir: 5, maxStafDapur: 5, maxMeja: 999999, maxMenu: 999999 };
 }
@@ -54,7 +57,60 @@ return { tier: 'RM 29', maxDapur: 2, maxPelayan: 1, maxKasir: 1, maxStafDapur: 2
 }
 function isTierRm99(){
 let t = (LISENSI && LISENSI.tier) || (window.getTierWarung ? window.getTierWarung(KODE) : 'RM 29');
-return (window.normalizeTierWarung ? window.normalizeTierWarung(t, KODE) : t) === 'RM 99';
+let norm = window.normalizeTierWarung ? window.normalizeTierWarung(t, KODE) : t;
+return norm === 'RM 99' || norm === 'TRIAL';
+}
+function isTrialExpired(){
+try{
+if(!LISENSI || LISENSI.kode_warung === 'BOS-MASTER-1') return false;
+let t = window.normalizeTierWarung ? window.normalizeTierWarung(LISENSI.tier, KODE) : String(LISENSI.tier || '').trim().toUpperCase();
+if(t !== 'TRIAL') return false;
+if(!LISENSI.sampai_tanggal) return false;
+let today = window.tanggalLisensiHariIni ? window.tanggalLisensiHariIni(LISENSI.kode_warung) : new Date().toISOString().slice(0,10);
+return String(LISENSI.sampai_tanggal) < today;
+}catch(_){ return false; }
+}
+function updateBosTierBadge(tierAktif){
+try{
+let chip = document.querySelector('.pos-role-chip');
+if(chip){
+let t = String(tierAktif || 'RM 29').toUpperCase();
+chip.textContent = t;
+chip.id = 'bosHeaderTierBadge';
+if(t === 'TRIAL'){
+chip.style.background = '#fef3c7';
+chip.style.color = '#92400e';
+chip.style.borderColor = '#fcd34d';
+}else{
+chip.style.background = '';
+chip.style.color = '';
+chip.style.borderColor = '';
+}
+}
+}catch(_){}
+}
+function renderBannerTrialExpired(){
+try{
+let existing = document.getElementById('trialExpiredBanner');
+if(!isTrialExpired()){
+if(existing && existing.parentNode) existing.parentNode.removeChild(existing);
+return;
+}
+if(!existing){
+existing = document.createElement('div');
+existing.id = 'trialExpiredBanner';
+existing.className = 'card no-print';
+existing.style.cssText = 'background:#fef2f2;border:1px solid #fecaca;color:#991b1b;margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap';
+let bosContent = document.getElementById('bosContent');
+if(bosContent && bosContent.parentNode){
+bosContent.parentNode.insertBefore(existing, bosContent);
+}else{
+let wrap = document.querySelector('.wrap');
+if(wrap) wrap.insertBefore(existing, wrap.firstChild);
+}
+}
+existing.innerHTML = '<div><b>⚠️ Trial habis — Anda masih bisa melihat laporan</b><br><small>Masa trial 14 hari berakhir pada ' + esc(LISENSI.sampai_tanggal || '-') + '. Perpanjang paket untuk lanjut transaksi &amp; tambah data.</small></div><a href="perpanjang.html" class="btn-primary" style="text-decoration:none;white-space:nowrap">Perpanjang</a>';
+}catch(_){}
 }
 async function cekLisensiBos(){
 LISENSI = await window.cekLisensi(KODE);
@@ -63,14 +119,17 @@ document.body.innerHTML = lisensiHTML(TT('lisensi_tidak_aktif','Lisensi Tidak Ak
 document.getElementById('btnGantiKode').onclick = function(){ location.href = 'masuk.html'; };
 throw new Error('Lisensi tidak aktif');
 }
-if(!window.isLisensiAktif(LISENSI)){
+let tierAktif = window.normalizeTierWarung ? window.normalizeTierWarung(LISENSI.tier, KODE) : (LISENSI.tier || 'RM 29');
+LISENSI.tier = tierAktif;
+LISENSI.periode = window.normalizePeriodeWarung ? window.normalizePeriodeWarung(LISENSI.periode, LISENSI.paket) : (LISENSI.periode || 'bulanan');
+if(LISENSI.kode_warung !== 'BOS-MASTER-1' && LISENSI.aktif !== true){
 document.body.innerHTML = lisensiHTML(TT('lisensi_tidak_aktif','Lisensi Tidak Aktif'), 'Kode ' + esc(LISENSI.kode_warung) + ' sudah dimatikan.', '');
 throw new Error('Lisensi tidak aktif');
 }
-if(LISENSI.sampai_tanggal){
-let today = window.tanggalLisensiHariIni();
-if(LISENSI.sampai_tanggal < today){
-document.body.innerHTML = lisensiHTML(TT('lisensi_kedaluwarsa','Lisensi Kedaluwarsa'), 'Sampai: ' + esc(LISENSI.sampai_tanggal), '');
+if(LISENSI.kode_warung !== 'BOS-MASTER-1' && LISENSI.sampai_tanggal){
+let today = window.tanggalLisensiHariIni(LISENSI.kode_warung);
+if(LISENSI.sampai_tanggal < today && tierAktif !== 'TRIAL'){
+document.body.innerHTML = lisensiHTML(TT('lisensi_kedaluwarsa','Lisensi Kedaluwarsa'), 'Sampai: ' + esc(LISENSI.sampai_tanggal) + '<br><br><a href="perpanjang.html" style="display:block;width:100%;padding:13px;border-radius:11px;background:#111;color:#fff;text-align:center;text-decoration:none;font-weight:650">Perpanjang</a>', '');
 throw new Error('Kedaluarsa');
 }
 }
@@ -78,15 +137,14 @@ if(LISENSI.kode_warung && LISENSI.kode_warung !== KODE){
 KODE = LISENSI.kode_warung;
 if(window.setKodeWarung) window.setKodeWarung(KODE);
 }
-let tierAktif = window.normalizeTierWarung ? window.normalizeTierWarung(LISENSI.tier, KODE) : (LISENSI.tier || 'RM 29');
-LISENSI.tier = tierAktif;
-LISENSI.periode = window.normalizePeriodeWarung ? window.normalizePeriodeWarung(LISENSI.periode, LISENSI.paket) : (LISENSI.periode || 'bulanan');
 let qTier = getQuotaByTier(tierAktif);
 JATAH = { maxDapur: qTier.maxDapur, maxPelayan: qTier.maxPelayan, maxKasir: qTier.maxKasir, maxStafDapur: qTier.maxStafDapur, maxMeja: qTier.maxMeja, maxMenu: qTier.maxMenu };
-if(tierAktif === 'RM 99'){
+if(tierAktif === 'RM 99' || tierAktif === 'TRIAL'){
 JATAH.katalog = 1;
 document.querySelectorAll('.btn-lock').forEach(function(b){ b.style.display = 'none'; });
 }
+updateBosTierBadge(tierAktif);
+renderBannerTrialExpired();
 }
 async function ajukanAddon(jenis, jumlahLama, jumlahBaru){
 var labelMap = { pelayan:'Pelayan', kasir:'Kasir', dapur:'Dapur', meja:'Meja' };
@@ -335,7 +393,7 @@ return { id: x.$id, meja: x.meja, menu: x.menu, qty: Math.max(1, toAngka(x.qty) 
 }
 }
 loadedOnceBos = true;
-let tierLbl = (LISENSI && LISENSI.tier) ? (' • ' + esc(LISENSI.tier) + ' (' + esc(LISENSI.periode === 'tahunan' ? 'Tahunan' : 'Bulanan') + ')') : '';
+let tierLbl = (LISENSI && LISENSI.tier) ? (' • <span id="bosTierBadge" style="display:inline-block;padding:1px 7px;border-radius:999px;font-size:11px;font-weight:700;' + (LISENSI.tier === 'TRIAL' ? 'background:#fef3c7;color:#92400e' : 'background:#eef2ff;color:#3730a3') + '">' + esc(LISENSI.tier) + (LISENSI.tier === 'TRIAL' ? '' : ' (' + esc(LISENSI.periode === 'tahunan' ? 'Tahunan' : 'Bulanan') + ')') + '</span>') : '';
 document.getElementById('statusKonek').innerHTML = 'Status: <span class="dot on"></span> ' + TT('tersambung','Tersambung') + ' • ' + esc(KODE) + tierLbl + ' • Order: ' + db.orders.length + (navigator.onLine ? '' : ' • ' + TT('offline','OFFLINE'));
 document.getElementById('lastUpdate').innerText = 'Update: ' + new Date().toLocaleTimeString('id-ID', { timeZone: tzWarung() });
 if(window.simpanCacheMenu) window.simpanCacheMenu(db.menus, db.mejas);
@@ -1065,6 +1123,10 @@ for(let v of data.dapurs) await addDoc('dapurs', { nama: v }); for(let m of data
 await tulisLog('LOAD_TEMPLATE', 'Template ' + t, '', ''); await loadAll(() => { renderRakit(); hitungOmset(); });
 }
 async function tambah(k){
+if(isTrialExpired()){
+alert('Trial habis, tidak bisa menambah data baru');
+return;
+}
 let rm99 = isTierRm99();
 if(k === 'dapurs'){
 if(db.dapurs.length >= JATAH.maxDapur){ if(rm99){ alert('Kuota Dapur paket RM 99 penuh (' + db.dapurs.length + '/' + JATAH.maxDapur + ').'); } else if(confirm('Jatah Dapur habis (' + db.dapurs.length + '/' + JATAH.maxDapur + '). Beli tambah?')){ beliTambah('dapur'); } return; }

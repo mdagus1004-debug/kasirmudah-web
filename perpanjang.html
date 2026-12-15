@@ -65,6 +65,14 @@
 <script src="bahasa.js?v=12.0"></script>
 <script>
 function TT(k, fb){ try{ if(typeof T==='function'){ var v=T(k); if(v!==k) return v; } }catch(e){} return fb||k; }
+function hitungSisaHari(sampaiTanggal){
+  if(!sampaiTanggal) return 0;
+  var p = String(sampaiTanggal).slice(0,10).split('-');
+  if(p.length !== 3) return 0;
+  var target = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
+  var today = new Date(); today.setHours(0,0,0,0);
+  return Math.max(0, Math.ceil((target - today) / 86400000));
+}
 (async function(){
   var k = window.getKodeWarung();
   document.getElementById('kode').textContent = k || '-';
@@ -75,7 +83,14 @@ function TT(k, fb){ try{ if(typeof T==='function'){ var v=T(k); if(v!==k) return
       var lis = await window.cekLisensi(k);
       if(lis){
         var el = document.getElementById('tierAktifInfo');
-        if(el) el.textContent = 'Paket saat ini: ' + (lis.tier || 'RM 29') + ' (' + (lis.periode === 'tahunan' ? 'Tahunan' : 'Bulanan') + ')' + (lis.sampai_tanggal ? ' • s/d ' + lis.sampai_tanggal : '');
+        var tAktif = window.normalizeTierWarung ? window.normalizeTierWarung(lis.tier, lis.kode_warung) : (lis.tier || 'RM 29');
+        if(el){
+          if(tAktif === 'TRIAL'){
+            el.textContent = 'Paket saat ini: TRIAL (14 hari gratis, semua fitur RM 99) • Sisa: ' + hitungSisaHari(lis.sampai_tanggal) + ' hari' + (lis.sampai_tanggal ? ' • s/d ' + lis.sampai_tanggal : '');
+          }else{
+            el.textContent = 'Paket saat ini: ' + tAktif + ' (' + (lis.periode === 'tahunan' ? 'Tahunan' : 'Bulanan') + ')' + (lis.sampai_tanggal ? ' • s/d ' + lis.sampai_tanggal : '');
+          }
+        }
       }
     }catch(_){}
   }
