@@ -68,9 +68,74 @@
     return true;
   };
 
+  window.normalizeTierWarung = function(rawTier, kodeOverride){
+    var kode = String(kodeOverride || '').trim().toUpperCase();
+    if(kode === window.LICENSE_CONFIG.KODE_BOS) return 'RM 99';
+    var s = String(rawTier || '').trim().toUpperCase();
+    if(!s) return 'RM 29';
+    if(s.indexOf('99') !== -1 || s.indexOf('VIP') !== -1 || s.indexOf('UNLIMITED') !== -1 || s.indexOf('ENTERPRISE') !== -1) return 'RM 99';
+    if(s.indexOf('59') !== -1 || s.indexOf('PRO') !== -1 || s.indexOf('STANDARD') !== -1 || s.indexOf('STANDAR') !== -1) return 'RM 59';
+    return 'RM 29';
+  };
+
+  window.normalizePeriodeWarung = function(rawPeriode, rawPaket){
+    var p = String(rawPeriode || '').trim().toLowerCase();
+    var pkt = String(rawPaket || '').trim().toLowerCase();
+    if(/tahun|year|12|290|590|990/.test(p) || /tahun|year|12|290|590|990/.test(pkt)) return 'tahunan';
+    return 'bulanan';
+  };
+
+  window.getTierWarung = function(kodeOverride){
+    try{
+      var kode = String(kodeOverride || (window.getKodeWarung ? window.getKodeWarung() : '') || '').trim().toUpperCase();
+      if(kode === window.LICENSE_CONFIG.KODE_BOS) return 'RM 99';
+      var raw = (kode && localStorage.getItem('km_tier_' + kode)) || localStorage.getItem('km_tier_warung') || '';
+      return window.normalizeTierWarung(raw, kode);
+    }catch(_){
+      return 'RM 29';
+    }
+  };
+
+  window.getPeriodeWarung = function(kodeOverride){
+    try{
+      var kode = String(kodeOverride || (window.getKodeWarung ? window.getKodeWarung() : '') || '').trim().toUpperCase();
+      if(kode === window.LICENSE_CONFIG.KODE_BOS) return 'tahunan';
+      var raw = (kode && localStorage.getItem('km_periode_' + kode)) || localStorage.getItem('km_periode_warung') || '';
+      return window.normalizePeriodeWarung(raw);
+    }catch(_){
+      return 'bulanan';
+    }
+  };
+
+  function simpanTierPeriodeLokal(kodeOverride, lis){
+    if(!lis || typeof lis !== 'object') return lis;
+    var kode = String(lis.kode_warung || kodeOverride || '').trim().toUpperCase();
+    var tier = window.normalizeTierWarung(lis.tier, kode);
+    var periode = window.normalizePeriodeWarung(lis.periode, lis.paket);
+    lis.tier = tier;
+    lis.periode = periode;
+    try{
+      if(kode){
+        localStorage.setItem('km_tier_' + kode, tier);
+        localStorage.setItem('km_periode_' + kode, periode);
+      }
+      localStorage.setItem('km_tier_warung', tier);
+      localStorage.setItem('km_periode_warung', periode);
+    }catch(_){}
+    return lis;
+  }
+
+  window.isUnlimitedKuota = function(v){
+    return Number(v) >= 999999;
+  };
+
   window.isKatalogAktif = function(lis){
     if(!lis) return false;
     if(lis.kode_warung === window.LICENSE_CONFIG.KODE_BOS) return true;
+    var hasExplicitTier = Boolean(lis.tier && String(lis.tier).trim());
+    var tier = window.normalizeTierWarung(lis.tier, lis.kode_warung);
+    if(tier === 'RM 99') return true;
+    if(hasExplicitTier && tier === 'RM 29') return false;
     var v = lis.katalog ?? lis.fitur_katalog ?? lis.addon_katalog ?? lis.katalog_aktif;
     return (v === 1 || v === '1' || v === true || v === 'aktif');
   };
@@ -203,24 +268,28 @@
   window.cekLisensi = async function(kode){
     kode = (kode || window.getKodeWarung() || '').trim().toUpperCase();
     if(!kode) return null;
-    if(kode === window.LICENSE_CONFIG.KODE_BOS) return { kode_warung: kode, aktif: true, nama_warung: 'BOS MASTER', katalog: 1, has_pin_bos: true };
+    if(kode === window.LICENSE_CONFIG.KODE_BOS){
+      var masterLis = { kode_warung: kode, aktif: true, nama_warung: 'BOS MASTER', tier: 'RM 99', periode: 'tahunan', max_kasir: 5, max_pelayan: 10, max_dapur: 5, max_staf_dapur: 5, max_meja: 999999, max_menu: 999999, katalog: 1, has_pin_bos: true };
+      return simpanTierPeriodeLokal(kode, masterLis);
+    }
     var cacheKey = 'km_cache_lisensi_' + kode;
     try{
       var lis = await ambilSatuLisensi(kode, false);
       if(lis){
+        simpanTierPeriodeLokal(kode, lis);
         try{ localStorage.setItem(cacheKey, JSON.stringify(lis)); }catch(e){}
         return lis;
       }
       if(!navigator.onLine){
         var cachedOff = JSON.parse(localStorage.getItem(cacheKey) || 'null');
-        if(cachedOff) return cachedOff;
+        if(cachedOff) return simpanTierPeriodeLokal(kode, cachedOff);
       }
       return null;
     }catch(e){
       console.log('cekLisensi error', e);
       try{
         var cached = JSON.parse(localStorage.getItem(cacheKey) || 'null');
-        if(cached) return cached;
+        if(cached) return simpanTierPeriodeLokal(kode, cached);
       }catch(_){}
       return null;
     }
@@ -230,7 +299,8 @@
     email = (email || '').trim().toLowerCase();
     if(!email) return null;
     try{
-      return await ambilByEmail(email, false);
+      var lis = await ambilByEmail(email, false);
+      return lis ? simpanTierPeriodeLokal(lis.kode_warung, lis) : null;
     }catch(e){
       console.log('cekLisensiByEmail error', e);
       return null;

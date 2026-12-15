@@ -4,8 +4,17 @@
 // <script src="bos-katalog.js?v=1.0"></script>
 let pengaturan = { nama_warung:'', jam_buka:'', no_wa:'', banner_promo:'', status_buka:'Buka', qr_bayar_url:'', no_rekening:'', nama_bank:'', nama_pemilik:'', katalog_aktif:false };
 let pengaturanId = null;
+function getTierAktifBos(){
+try{
+let raw = (typeof LISENSI !== 'undefined' && LISENSI && LISENSI.tier) || (window.getTierWarung ? window.getTierWarung(KODE) : 'RM 29');
+return window.normalizeTierWarung ? window.normalizeTierWarung(raw, KODE) : (String(raw || 'RM 29').toUpperCase());
+}catch(e){ return 'RM 29'; }
+}
 function isKatalogAktif(){
 try{
+let tier = getTierAktifBos();
+if(tier === 'RM 29') return false;
+if(tier === 'RM 99') return true;
 if(typeof JATAH !== 'undefined' && JATAH.katalog === 1) return true;
 if(pengaturan && pengaturan.katalog_aktif) return true;
 if(typeof LISENSI !== 'undefined' && LISENSI){
@@ -17,6 +26,11 @@ return false;
 }
 function syncJatahKatalog(){
 try{
+let tier = getTierAktifBos();
+if(typeof JATAH !== 'undefined'){
+if(tier === 'RM 29'){ JATAH.katalog = 0; return; }
+if(tier === 'RM 99'){ JATAH.katalog = 1; return; }
+}
 if(typeof LISENSI !== 'undefined' && LISENSI && typeof JATAH !== 'undefined'){
 let v = LISENSI.katalog ?? LISENSI.fitur_katalog ?? LISENSI.addon_katalog;
 if(v === 1 || v === '1' || v === true || v === 'aktif') JATAH.katalog = 1;
@@ -78,14 +92,21 @@ let ids = { inNamaWarung:'nama_warung', inJamBuka:'jam_buka', inNoWa:'no_wa', in
 Object.keys(ids).forEach(id=>{ let el = document.getElementById(id); if(el) el.value = pengaturan[ids[id]] || ''; });
 let so = document.getElementById('inSelfOrder');
 if(so) so.value = (pengaturan.selfOrder === false || localStorage.getItem('km_self_order_' + KODE) === '0') ? '0' : '1';
+let tier = getTierAktifBos();
+let aktif = isKatalogAktif();
 let info = document.getElementById('katalogInfo');
-if(info) info.textContent = isKatalogAktif() ? T('katalog_aktif_status','Katalog: AKTIF') : T('katalog_belum_status','Katalog: BELUM AKTIF - Beli dulu untuk buka');
+if(info){
+if(tier === 'RM 29') info.textContent = 'Katalog hanya tersedia untuk paket RM 59 ke atas. Upgrade paket di Perpanjang.';
+else if(tier === 'RM 99') info.textContent = T('katalog_aktif_status','Katalog: AKTIF (Termasuk Paket RM 99)');
+else info.textContent = aktif ? T('katalog_aktif_status','Katalog: AKTIF') : T('katalog_belum_status','Katalog: BELUM AKTIF - Beli dulu (RM 25/bulan)');
+}
 let btn = document.getElementById('btnBeliKatalog');
-if(btn) btn.style.display = isKatalogAktif() ? 'none' : 'block';
+if(btn) btn.style.display = (tier === 'RM 29' || tier === 'RM 99' || aktif) ? 'none' : 'block';
 let box = document.getElementById('boxPengaturanKatalog');
-if(box) box.style.display = isKatalogAktif() ? 'block' : 'none';
+if(box) box.style.display = aktif ? 'block' : 'none';
 }
 async function simpanPengaturanKatalog(){
+if(getTierAktifBos() === 'RM 29'){ alert('Fitur Katalog hanya untuk paket RM 59 ke atas.'); return; }
 if(!isKatalogAktif()){ alert(T('katalog_belum_status','Katalog belum aktif. Beli dulu.')); return; }
 let soVal = (document.getElementById('inSelfOrder')||{}).value !== '0';
 localStorage.setItem('km_self_order_' + KODE, soVal ? '1' : '0');
@@ -109,18 +130,43 @@ alert(T('katalog_qr_dimuat','QR Bayar dimuat, klik Simpan Pengaturan Katalog'));
 (function(){
 let origAjukan = ajukanAddon;
 ajukanAddon = async function(jenis, jumlahLama, jumlahBaru){
+let tier = getTierAktifBos();
+if(tier === 'RM 99'){
+alert('Paket RM 99 sudah termasuk semua fitur dan kuota.');
+return;
+}
 if(jenis === 'katalog'){
+if(tier === 'RM 29'){
+alert('Fitur Katalog hanya untuk paket RM 59 ke atas.');
+return;
+}
 let email = localStorage.getItem('km_email') || '';
-try{ await apiPost('/api/addon/request', { kode_warung: KODE, email_pembeli: email, jenis_addon: 'katalog', paket: 'Aktifkan Katalog', jumlah_lama: 0, jumlah_baru: 1 }); }catch(e){ console.log('Gagal simpan addon', e.message); }
-window.open('https://wa.me/6287749140953?text=' + encodeURIComponent('Halo, mau tambah Katalog\nKode: ' + KODE + '\nPaket: Aktifkan Katalog\nSudah transfer ya'), '_blank');
+try{
+await apiPost('/api/addon/request', { kode_warung: KODE, email_pembeli: email, jenis_addon: 'katalog', paket: 'Aktifkan Katalog (RM 25/bln)', jumlah_lama: 0, jumlah_baru: 1 });
+}catch(e){
+alert(T('gagal','Gagal') + ': ' + e.message);
+return;
+}
+window.open('https://wa.me/6287749140953?text=' + encodeURIComponent('Halo, mau tambah Katalog\nKode: ' + KODE + '\nPaket: Aktifkan Katalog (RM 25/bulan)\nSudah transfer ya'), '_blank');
 alert(T('berhasil','Pengajuan dikirim, tunggu approve, lalu refresh.'));
 return;
 }
 return origAjukan(jenis, jumlahLama, jumlahBaru);
 };
 let origBeli = beliTambah;
-beliTambah = function(jenis){ 
-if(jenis === 'katalog') return ajukanAddon('katalog', 0, 1);
+beliTambah = function(jenis){
+let tier = getTierAktifBos();
+if(tier === 'RM 99'){
+alert('Paket RM 99 sudah termasuk semua fitur dan kuota.');
+return;
+}
+if(jenis === 'katalog'){
+if(tier === 'RM 29'){
+alert('Fitur Katalog hanya untuk paket RM 59 ke atas.');
+return;
+}
+return ajukanAddon('katalog', 0, 1);
+}
 return origBeli(jenis);
 };
 })();
@@ -149,6 +195,7 @@ let origQr = qrItems;
 qrItems = function(){
 let items = origQr();
 try{
+if(getTierAktifBos() === 'RM 29') return items;
 let base = baseUrl();
 db.mejas.forEach(mj=>{
 items.push({ judul: 'KATALOG - ' + mj.nama, sub: 'KATALOG • ' + mj.nama, url: base + 'menu.html?kode=' + encodeURIComponent(KODE) + '&meja=' + encodeURIComponent(mj.nama) + '&lock=1' });

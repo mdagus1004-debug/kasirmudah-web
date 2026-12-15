@@ -46,9 +46,33 @@ let LISENSI = null;
 let _loading = false;
 let _pendingCb = null;
 let _sedangLunas = false;
+let modeKasir = 'bayar';
+let mejaOrderKasir = KODE ? (localStorage.getItem('km_kasir_meja_' + KODE) || '') : '';
+let tipeOrderKasir = KODE ? (localStorage.getItem('km_kasir_tipe_' + KODE) || 'dine') : 'dine';
+let keranjangKasir = [];
+try{
+  if(KODE) keranjangKasir = JSON.parse(localStorage.getItem('km_keranjang_kasir_' + KODE) || '[]');
+  if(!Array.isArray(keranjangKasir)) keranjangKasir = [];
+}catch(e){ keranjangKasir = []; }
+let _sedangKirimKasir = false;
+
+function simpanCartKasirLokal(){
+  if(!KODE) return;
+  try{
+    localStorage.setItem('km_keranjang_kasir_' + KODE, JSON.stringify(keranjangKasir));
+    localStorage.setItem('km_kasir_meja_' + KODE, mejaOrderKasir || '');
+    localStorage.setItem('km_kasir_tipe_' + KODE, tipeOrderKasir || 'dine');
+  }catch(e){}
+}
 
 function setMsgKasir(txt, isErr){
   let el = document.getElementById('kasirMsg');
+  if(!el) return;
+  el.textContent = txt || '';
+  el.className = 'toast-msg' + (isErr ? ' err' : '');
+}
+function setMsgOrderKasir(txt, isErr){
+  let el = document.getElementById('kasirOrderMsg');
   if(!el) return;
   el.textContent = txt || '';
   el.className = 'toast-msg' + (isErr ? ' err' : '');
@@ -76,6 +100,12 @@ async function cekLisensiKasir(){
     if(window.setKodeWarung) window.setKodeWarung(KODE);
   }
   stafKasirDipilih = localStorage.getItem('staf_kasir_' + KODE) || '';
+  mejaOrderKasir = localStorage.getItem('km_kasir_meja_' + KODE) || '';
+  tipeOrderKasir = localStorage.getItem('km_kasir_tipe_' + KODE) || 'dine';
+  try{
+    keranjangKasir = JSON.parse(localStorage.getItem('km_keranjang_kasir_' + KODE) || '[]');
+    if(!Array.isArray(keranjangKasir)) keranjangKasir = [];
+  }catch(e){ keranjangKasir = []; }
   if(QR_LOCK){
     let li = document.getElementById('lockInfo');
     if(li){ li.style.display = 'block'; li.innerText = TT('terkunci_qr','Terkunci QR') + ' • ' + TT('kasir','Kasir') + ' • ' + KODE; }
@@ -312,7 +342,7 @@ async function loadAll(cb, scope){
     if(mode === 'all'){
       let d = await getAll('dapurs'), m = await getAll('menus'), mj = await getAll('mejas'), s = await getAll('stafs'), o = await getAll('orders');
       db.dapurs = d.map(x => ({ id: x.$id, nama: x.nama }));
-      db.menus = m.map(x => ({ id: x.$id, n: x.nama, h: toAngka(x.harga), modal: toAngka(x.modal), d: x.dapur, stok: parseStok(x.stok), diskon: Math.min(100, Math.max(0, toAngka(x.diskon))) }));
+      db.menus = m.map(x => ({ id: x.$id, n: x.nama, h: toAngka(x.harga), modal: toAngka(x.modal), d: x.dapur, stok: parseStok(x.stok), diskon: Math.min(100, Math.max(0, toAngka(x.diskon))), foto: x.foto_url || x.foto || '' }));
       db.mejas = mj.map(x => ({ id: x.$id, nama: x.nama }));
       db.stafs = s.map(x => ({ id: x.$id, n: x.nama, p: x.peran, pin: x.pin || '' }));
       db.orders = o.map(x => {
@@ -322,7 +352,7 @@ async function loadAll(cb, scope){
     }else{
       if(mode === 'menus' || mode === 'om'){
         let m = await getAll('menus');
-        db.menus = m.map(x => ({ id: x.$id, n: x.nama, h: toAngka(x.harga), modal: toAngka(x.modal), d: x.dapur, stok: parseStok(x.stok), diskon: Math.min(100, Math.max(0, toAngka(x.diskon))) }));
+        db.menus = m.map(x => ({ id: x.$id, n: x.nama, h: toAngka(x.harga), modal: toAngka(x.modal), d: x.dapur, stok: parseStok(x.stok), diskon: Math.min(100, Math.max(0, toAngka(x.diskon))), foto: x.foto_url || x.foto || '' }));
       }
       if(mode === 'orders' || mode === 'om'){
         let o = await getAll('orders');
@@ -336,6 +366,7 @@ async function loadAll(cb, scope){
     let stafAktif = db.stafs.filter(st => st.p === 'Kasir' || st.p === 'Bos');
     if(stafKasirDipilih && !stafAktif.some(st => st.n === stafKasirDipilih)){ stafKasirDipilih = ''; localStorage.removeItem('staf_kasir_' + KODE); }
     if(!stafKasirDipilih && stafAktif.length === 1){ stafKasirDipilih = stafAktif[0].n; localStorage.setItem('staf_kasir_' + KODE, stafKasirDipilih); }
+    if(mejaOrderKasir && mejaOrderKasir !== 'Takeaway' && db.mejas.length && !db.mejas.some(mjItem => mjItem.nama === mejaOrderKasir)){ mejaOrderKasir = ''; simpanCartKasirLokal(); }
     document.getElementById('statusKonek').innerHTML = 'Status: <span class="dot on"></span> ' + TT('tersambung','Tersambung') + ' • ' + esc(KODE) + (navigator.onLine ? '' : ' • ' + TT('offline','OFFLINE'));
     document.getElementById('lastUpdate').innerText = 'Update: ' + new Date().toLocaleTimeString('id-ID', { timeZone: tzWarung() });
     if(window.simpanCacheMenu) window.simpanCacheMenu(db.menus, db.mejas);
@@ -787,6 +818,308 @@ function tampilInfoPajakKasir(){
     : TT('pajak_nonaktif','Pajak: Nonaktif (0%)');
 }
 
+// ---------- MODUL ORDER KASIR (MODE PELAYAN) ----------
+async function addDocOrder(c, d, rowIdOverride){
+  let clean = { ...d };
+  let rid = rowIdOverride || clean._rowId || makeRowId();
+  delete clean._rowId;
+  let prefix = API_PREFIX[c] || c;
+  try{
+    let r = await apiPost('/api/' + prefix + '/create', { kode_warung: KODE, rowId: rid, data: clean });
+    return r.duplicateIgnored ? { $id: rid, duplicateIgnored: true } : (r.row || { $id: rid });
+  }catch(e){
+    if(isSudahAdaErr(e)) return { $id: rid, duplicateIgnored: true };
+    throw e;
+  }
+}
+async function addDocOrderAman(c, d){
+  let rid = (d && d._rowId) || makeRowId();
+  let withId = { ...d, _rowId: rid };
+  if(!navigator.onLine){ window.simpanOrderOffline({ ...withId, _type: 'create', _col: c }); return { $id: rid, _offline: true }; }
+  try{ return await addDocOrder(c, withId, rid); }
+  catch(e){
+    if(isSudahAdaErr(e)) return { $id: rid, duplicateIgnored: true };
+    if(!navigator.onLine){ window.simpanOrderOffline({ ...withId, _type: 'create', _col: c }); return { $id: rid, _offline: true }; }
+    throw e;
+  }
+}
+function defaultMenuSvgKasir(nama){
+  let clean = String(nama || 'M').trim();
+  let parts = clean.split(/\s+/);
+  let init = (parts[0][0] || 'M') + (parts[1] ? parts[1][0] : (parts[0][1] || ''));
+  init = init.toUpperCase().replace(/[^A-Z0-9]/g, '') || 'MK';
+  let isDrink = /teh|kopi|air|jus|sirup|minum|milk|latte|milo|ice|es /i.test(clean);
+  let bg = isDrink ? '#e0f2fe' : '#fdfaf3';
+  let fg = isDrink ? '#0369a1' : '#8a6d2b';
+  let border = isDrink ? '#bae6fd' : '#e8d8b5';
+  let svg = `<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80" viewBox="0 0 80 80"><rect width="80" height="80" rx="14" fill="${bg}" stroke="${border}" stroke-width="2"/><text x="40" y="47" text-anchor="middle" font-family="Arial,sans-serif" font-size="24" font-weight="700" fill="${fg}">${init}</text></svg>`;
+  return 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg);
+}
+function getMenuImgKasir(nama){
+  try{
+    let m = db.menus.find(x => String(x.n || '').toLowerCase() === String(nama || '').toLowerCase());
+    if(m && m.foto && typeof m.foto === 'string' && m.foto.trim()) return m.foto.trim();
+    let map = JSON.parse(localStorage.getItem('km_menu_img_' + KODE) || '{}');
+    let u = map[String(nama || '').toLowerCase()];
+    if(u && typeof u === 'string' && u.trim()) return u.trim();
+  }catch(e){}
+  return defaultMenuSvgKasir(nama);
+}
+function hargaDiskonMenuKasir(m){
+  let disc = Math.min(100, Math.max(0, m.diskon || 0));
+  let hAkhir = Math.round(((m.h || 0) * (100 - disc) / 100) * 100) / 100;
+  return { disc: disc, hAsli: m.h || 0, hAkhir: hAkhir };
+}
+function stokSisaKasir(nama){
+  let m = db.menus.find(x => x.n === nama); if(!m) return 0;
+  let terpakai = db.orders.filter(o => o.menu === nama && o.status !== 'selesai' && o.status !== 'batal' && o.status !== 'tunggu').reduce((a, o) => a + (o.qty || 1), 0);
+  let diKeranjang = keranjangKasir.filter(x => x.nama === nama).reduce((a, x) => a + (x.qty || 1), 0);
+  return Math.max(0, (m.stok || 0) - terpakai - diKeranjang);
+}
+function stokSisaKasirTanpaKeranjang(nama){
+  let m = db.menus.find(x => x.n === nama); if(!m) return 0;
+  let terpakai = db.orders.filter(o => o.menu === nama && o.status !== 'selesai' && o.status !== 'batal' && o.status !== 'tunggu').reduce((a, o) => a + (o.qty || 1), 0);
+  return Math.max(0, (m.stok || 0) - terpakai);
+}
+function setModeKasir(m){
+  modeKasir = (m === 'order') ? 'order' : 'bayar';
+  let pBayar = document.getElementById('panelKasirBayar');
+  let pOrder = document.getElementById('panelKasirOrder');
+  let tBayar = document.getElementById('tabKasirBayar');
+  let tOrder = document.getElementById('tabKasirOrder');
+  let sBayar = document.getElementById('navSideKasirBayar');
+  let sOrder = document.getElementById('navSideKasirOrder');
+  let bBayar = document.getElementById('navBotKasirBayar');
+  let bOrder = document.getElementById('navBotKasirOrder');
+  if(pBayar) pBayar.classList.toggle('hidden', modeKasir !== 'bayar');
+  if(pOrder) pOrder.classList.toggle('hidden', modeKasir !== 'order');
+  if(tBayar){ tBayar.className = modeKasir === 'bayar' ? 'btn-primary' : 'btn-ghost'; }
+  if(tOrder){ tOrder.className = modeKasir === 'order' ? 'btn-primary' : 'btn-ghost'; }
+  if(sBayar) sBayar.classList.toggle('active', modeKasir === 'bayar');
+  if(sOrder) sOrder.classList.toggle('active', modeKasir === 'order');
+  if(bBayar) bBayar.classList.toggle('active', modeKasir === 'bayar');
+  if(bOrder) bOrder.classList.toggle('active', modeKasir === 'order');
+  if(modeKasir === 'order') renderOrderKasir();
+}
+function pilihMejaKasir(n){ mejaOrderKasir = n; simpanCartKasirLokal(); setMsgOrderKasir('', false); renderOrderKasir(); }
+function pilihTipeOrderKasir(t){
+  tipeOrderKasir = t === 'takeaway' ? 'takeaway' : 'dine';
+  if(tipeOrderKasir === 'takeaway' && !mejaOrderKasir) mejaOrderKasir = 'Takeaway';
+  if(tipeOrderKasir === 'dine' && mejaOrderKasir === 'Takeaway') mejaOrderKasir = '';
+  simpanCartKasirLokal();
+  renderOrderKasir();
+}
+function getVarianForMenuKasir(nama){
+  return typeof window.getMenuVarianList === 'function' ? window.getMenuVarianList(nama, KODE) : [];
+}
+function bukaVarianKasir(m, vars){
+  let title = document.getElementById('varianKasirTitle');
+  if(title) title.innerText = m.n + ' • ' + TT('pilih_varian','Pilih Varian / Topping');
+  let list = document.getElementById('varianKasirList');
+  let hd = hargaDiskonMenuKasir(m);
+  if(list){
+    list.innerHTML = vars.map((v, vi) => `<button class="btn-ghost" style="width:100%;margin-top:6px;display:flex;justify-content:space-between" onclick="tambahVarianKasir('${m.id}',${vi})"><span>${esc(v.nama)}</span><b>${FM(hd.hAkhir + (Number(v.tambah)||0))}</b></button>`).join('');
+  }
+  let mod = document.getElementById('modalVarianKasir');
+  if(mod){ mod.style.display = 'flex'; mod.classList.add('open'); }
+}
+function tutupVarianKasir(){
+  let mod = document.getElementById('modalVarianKasir');
+  if(mod){ mod.style.display = 'none'; mod.classList.remove('open'); }
+}
+function tambahVarianKasir(id, vi){
+  let m = db.menus.find(x => x.id === id); if(!m) return;
+  let vars = getVarianForMenuKasir(m.n);
+  let vObj = vars[vi] || { nama: '', tambah: 0 };
+  tutupVarianKasir();
+  tambahKeranjangKasir(id, vObj);
+}
+function tambahKeranjangKasir(id, chosenVarian){
+  let m = db.menus.find(x => x.id === id); if(!m) return;
+  if(stokSisaKasir(m.n) <= 0){ setMsgOrderKasir(m.n + ' ' + TT('stok_habis','HABIS!') + ' 0.', true); return; }
+  let vars = getVarianForMenuKasir(m.n);
+  if(vars.length && !chosenVarian){
+    bukaVarianKasir(m, vars);
+    return;
+  }
+  let vNama = chosenVarian ? chosenVarian.nama : '';
+  let extra = chosenVarian ? (Number(chosenVarian.tambah) || 0) : 0;
+  let hd = hargaDiskonMenuKasir(m);
+  let hUnit = Math.round((hd.hAkhir + extra) * 100) / 100;
+  let hAsliUnit = Math.round(((Number(m.h) || 0) + extra) * 100) / 100;
+  let ada = keranjangKasir.find(x => x.nama === m.n && (x.varian || '') === vNama);
+  if(ada) ada.qty++;
+  else keranjangKasir.push({ nama: m.n, varian: vNama, extraHarga: extra, harga: hUnit, hAsli: hAsliUnit, diskon: hd.disc, qty: 1, catatan: '' });
+  setMsgOrderKasir('', false);
+  simpanCartKasirLokal();
+  renderOrderKasir();
+}
+function tambahKasirCartIdx(idx){
+  let item = keranjangKasir[idx]; if(!item) return;
+  if(stokSisaKasir(item.nama) <= 0){ setMsgOrderKasir(item.nama + ' ' + TT('stok_habis','HABIS!'), true); return; }
+  item.qty++;
+  simpanCartKasirLokal();
+  renderOrderKasir();
+}
+function kurangKasirCartIdx(idx){
+  let item = keranjangKasir[idx]; if(!item) return;
+  item.qty--;
+  if(item.qty <= 0) keranjangKasir.splice(idx, 1);
+  simpanCartKasirLokal();
+  renderOrderKasir();
+}
+function hapusKasirCartIdx(idx){
+  keranjangKasir.splice(idx, 1);
+  simpanCartKasirLokal();
+  renderOrderKasir();
+}
+function setCatatanKasirCartIdx(idx, val){
+  if(keranjangKasir[idx]){ keranjangKasir[idx].catatan = String(val || '').slice(0, 120); simpanCartKasirLokal(); }
+}
+function toggleQuickNoteKasir(idx, tag){
+  let item = keranjangKasir[idx]; if(!item) return;
+  let cur = String(item.catatan || '').trim();
+  if(!cur) item.catatan = tag;
+  else if(cur.toLowerCase().indexOf(tag.toLowerCase()) === -1) item.catatan = (cur + ', ' + tag).slice(0, 120);
+  simpanCartKasirLokal();
+  renderKeranjangKasir();
+}
+function updateBadgeKeranjangKasir(){
+  let el = document.getElementById('badgeKeranjangKasir');
+  if(el) el.textContent = String(keranjangKasir.reduce((a, x) => a + (x.qty || 1), 0));
+}
+function renderKeranjangKasir(){
+  updateBadgeKeranjangKasir();
+  let el = document.getElementById('isiKeranjangKasir'); if(!el) return;
+  let ph = TT('catatan_placeholder','Catatan dapur (mis: pedas, es sedikit)');
+  let qNotes = typeof window.getQuickNotes === 'function' ? window.getQuickNotes() : ['Pedas','Tanpa Es'];
+  el.innerHTML = keranjangKasir.length ? keranjangKasir.map((x, idx) => `<div class="item" style="display:block"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><div><b>${esc(x.nama)} x${x.qty}</b>${x.varian ? ` <span class="tag">${esc(x.varian)}</span>` : ''}<br><small>${FM(x.harga * x.qty)}${x.diskon > 0 ? ' <span class="text-danger">- ' + x.diskon + '%</span> <s class="muted">' + FM((x.hAsli || x.harga) * x.qty) + '</s>' : ''}</small></div><div class="aksi"><button class="btn-ghost" onclick="kurangKasirCartIdx(${idx})">-</button><button class="btn-ghost" onclick="tambahKasirCartIdx(${idx})">+</button><button class="btn-danger" onclick="hapusKasirCartIdx(${idx})">${TT('hapus','Hapus')}</button></div></div><input class="catatan-inp" placeholder="${esc(ph)}" value="${esc(x.catatan || '')}" oninput="setCatatanKasirCartIdx(${idx},this.value)"><div class="qnote-row">${qNotes.map(qn => `<button type="button" class="qnote-chip" onclick="toggleQuickNoteKasir(${idx},'${escAttr(qn)}')">+${esc(qn)}</button>`).join('')}</div></div>`).join('') : TT('keranjang_kosong','Keranjang kosong');
+  let total = keranjangKasir.reduce((a, x) => a + (Number(x.harga) || 0) * (x.qty || 1), 0);
+  let asli = keranjangKasir.reduce((a, x) => a + (Number(x.hAsli || x.harga) || 0) * (x.qty || 1), 0);
+  let totEl = document.getElementById('totalKeranjangKasir');
+  if(totEl) totEl.innerText = TT('total','Total') + ': ' + FM(total);
+  let hematEl = document.getElementById('hematKeranjangKasir');
+  if(hematEl) hematEl.innerText = (asli - total) > 0 ? TT('hemat_diskon','Hemat dari diskon menu') + ' ' + FM(asli - total) : '';
+}
+function renderOrderKasir(){
+  updateBadgeKeranjangKasir();
+  let btnDine = document.getElementById('btnKasirTipeDine');
+  let btnTake = document.getElementById('btnKasirTipeTake');
+  if(btnDine) btnDine.classList.toggle('is-active', tipeOrderKasir !== 'takeaway');
+  if(btnTake) btnTake.classList.toggle('is-active', tipeOrderKasir === 'takeaway');
+  let mejaEl = document.getElementById('listMejaKasirOrder');
+  if(mejaEl){
+    let mejaBtns = db.mejas.map(m => `<button class="btn-ghost ${mejaOrderKasir === m.nama ? 'is-active' : ''}" onclick="pilihMejaKasir('${escAttr(m.nama)}')">${esc(m.nama)}</button>`).join('');
+    if(!db.mejas.some(m => m.nama.toLowerCase() === 'takeaway')){
+      mejaBtns += `<button class="btn-ghost ${mejaOrderKasir === 'Takeaway' ? 'is-active' : ''}" onclick="pilihMejaKasir('Takeaway');pilihTipeOrderKasir('takeaway')">🥡 ${TT('takeaway','Takeaway')}</button>`;
+    }
+    mejaEl.innerHTML = mejaBtns || '<span class="muted">Belum ada meja</span>';
+  }
+  let mejaLbl = document.getElementById('mejaKasirOrderDipilih');
+  if(mejaLbl) mejaLbl.innerText = (mejaOrderKasir || TT('belum_pilih','Belum pilih')) + (tipeOrderKasir === 'takeaway' ? ' (🥡 ' + TT('takeaway','Takeaway') + ')' : '');
+
+  let menuGrid = document.getElementById('listMenuKasirOrder');
+  if(menuGrid){
+    let q = ((document.getElementById('cariMenuKasir') || {}).value || '').trim().toLowerCase();
+    let list = q ? db.menus.filter(m => String(m.n || '').toLowerCase().includes(q) || String(m.d || '').toLowerCase().includes(q)) : db.menus;
+    menuGrid.innerHTML = list.length ? list.map(m => {
+      let hd = hargaDiskonMenuKasir(m);
+      let sisa = stokSisaKasir(m.n);
+      let habis = sisa <= 0;
+      let vars = getVarianForMenuKasir(m.n);
+      let imgSrc = getMenuImgKasir(m.n);
+      let fallbackSrc = defaultMenuSvgKasir(m.n);
+      return `<div class="pelayan-menu-card ${habis ? 'is-dim' : ''}"><div class="menu-left"><img class="menu-thumb" src="${esc(imgSrc)}" alt="${esc(m.n)}" onerror="this.onerror=null;this.src='${escAttr(fallbackSrc)}'"><div style="min-width:0"><b style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(m.n)} ${hd.disc > 0 ? '<span class="text-danger">-' + hd.disc + '%</span>' : ''}</b><small class="num" style="display:block">${hd.disc > 0 ? '<s class="muted">' + FM(hd.hAsli) + '</s> ' : ''}<b>${FM(hd.hAkhir)}</b>${vars.length ? ` · <span class="tag varian">${vars.length} opt</span>` : ''}</small><small class="muted">${esc(m.d)} · ${TT('stok','Stok')}: <b class="${sisa <= 5 ? 'text-danger' : 'text-success'}">${sisa}</b>${habis ? ' · ' + TT('stok_habis','Habis') : sisa <= 5 ? ' · ' + TT('stok_mau_habis','MAU HABIS') : ''}</small></div></div>${habis ? `<button class="btn-danger" style="min-height:38px;padding:6px 10px;font-size:12px" disabled>${TT('stok_habis','Habis')}</button>` : `<button class="btn-primary" style="min-height:38px;padding:6px 12px;font-size:12.5px;flex-shrink:0" onclick="tambahKeranjangKasir('${m.id}')">${vars.length ? TT('pilih','Pilih') : TT('tambah_menu','+ Order')}</button>`}</div>`;
+    }).join('') : '<p class="muted">Menu tidak ditemukan.</p>';
+  }
+  renderKeranjangKasir();
+}
+async function kirimOrderKasir(){
+  if(_sedangKirimKasir) return;
+  let btn = document.getElementById('btnKirimOrderKasir');
+  if(!stafKasirDipilih){
+    let stafList = db.stafs.filter(s => s.p === 'Kasir' || s.p === 'Bos');
+    if(stafList.length === 1) stafKasirDipilih = stafList[0].n;
+    else if(!stafList.length) stafKasirDipilih = 'Kasir';
+    else { setMsgOrderKasir(TT('pilih_kasir','Pilih Kasir bertugas dulu!'), true); return; }
+  }
+  if(!mejaOrderKasir){ setMsgOrderKasir(TT('pilih_meja_dulu','Pilih meja dulu!'), true); return; }
+  if(!keranjangKasir.length){ setMsgOrderKasir(TT('keranjang_kosong','Keranjang kosong!'), true); return; }
+  for(let item of keranjangKasir){
+    let m = db.menus.find(x => x.n === item.nama);
+    if(!m){ setMsgOrderKasir(item.nama + ' sudah dihapus dari menu. Hapus dari keranjang dulu.', true); return; }
+    let sisa = stokSisaKasirTanpaKeranjang(item.nama);
+    if(item.qty > sisa){ setMsgOrderKasir(item.nama + ' stok tinggal ' + sisa + ', keranjang ' + item.qty + '. Kurangi dulu.', true); return; }
+  }
+  _sedangKirimKasir = true;
+  if(btn){ btn.disabled = true; btn.textContent = TT('mengirim','Mengirim...'); }
+  let snapshot = keranjangKasir.map(x => ({ ...x }));
+  let batchGrupId = (snapshot.find(x => x._grupId) || {})._grupId || (typeof window.buatNotaGrupId === 'function' ? window.buatNotaGrupId() : ('N-' + Date.now().toString(36).toUpperCase() + '-' + Math.random().toString(36).slice(2, 6).toUpperCase()));
+  snapshot.forEach(x => { x._grupId = batchGrupId; });
+  keranjangKasir = [];
+  simpanCartKasirLokal();
+  renderKeranjangKasir();
+  let sisaGagal = [];
+  try{
+    let isOffline = !navigator.onLine;
+    for(let i = 0; i < snapshot.length; i++){
+      let item = snapshot[i];
+      if(!item._rowId) item._rowId = makeRowId();
+      try{
+        let totalItem = Math.round(item.harga * item.qty * 100) / 100;
+        let metaStr = typeof window.buildOrderMeta === 'function' ? window.buildOrderMeta({ c: item.catatan || '', v: item.varian || '', tip: tipeOrderKasir, src: 'kasir', g: item._grupId || batchGrupId }) : '';
+        let payload = {
+          _rowId: item._rowId,
+          meja: mejaOrderKasir,
+          menu: item.nama,
+          qty: item.qty,
+          status: 'baru',
+          harga: String(item.harga),
+          total: String(totalItem),
+          harga_asli: Math.round(Number(item.hAsli || item.harga) || 0),
+          diskon: Math.round(Number(item.diskon) || 0),
+          pelayan: stafKasirDipilih,
+          kasir: '',
+          bayar: ''
+        };
+        let noItemsCol = false;
+        try{ noItemsCol = sessionStorage.getItem('km_no_items_col_' + KODE) === '1'; }catch(_){}
+        if(metaStr && !noItemsCol) payload.items = metaStr;
+        try{
+          await addDocOrderAman('orders', payload);
+        }catch(errMeta){
+          if(payload.items && navigator.onLine){
+            try{ sessionStorage.setItem('km_no_items_col_' + KODE, '1'); }catch(_){}
+            delete payload.items;
+            await addDocOrderAman('orders', payload);
+          } else {
+            throw errMeta;
+          }
+        }
+        if(isOffline){
+          db.orders.push({ id: item._rowId, meja: mejaOrderKasir, menu: item.nama, qty: item.qty, status: 'baru', created: new Date().toISOString(), updatedAt: new Date().toISOString(), harga: item.harga, harga_asli: payload.harga_asli, total: totalItem, pelayan: stafKasirDipilih, kasir: '', bayar: '', diskon: payload.diskon, catatan: item.catatan || '', varian: item.varian || '', tipe: tipeOrderKasir, grup: item._grupId || batchGrupId, rawItems: payload.items || '' });
+        }
+      }catch(errItem){
+        sisaGagal = snapshot.slice(i);
+        throw errItem;
+      }
+    }
+    setMsgOrderKasir(isOffline ? TT('order_offline','Order disimpan OFFLINE! Akan terkirim pas online.') : TT('order_terkirim','Order terkirim ke Dapur & Bayar Meja!'), false);
+    if(isOffline) renderKasir();
+    else await loadAll(renderKasir);
+  }catch(e){
+    if(sisaGagal.length){
+      keranjangKasir = sisaGagal;
+      simpanCartKasirLokal();
+    }
+    setMsgOrderKasir(TT('gagal','Gagal') + ': ' + e.message, true);
+    renderOrderKasir();
+  }finally{
+    _sedangKirimKasir = false;
+    if(btn){ btn.disabled = false; btn.textContent = TT('kirim_order','Kirim ke Dapur'); }
+  }
+}
+
 function renderKasir(){
   tampilInfoPajakKasir();
   let stafList = db.stafs.filter(s => s.p === 'Kasir' || s.p === 'Bos');
@@ -796,6 +1129,8 @@ function renderKasir(){
   let aktif = db.orders.filter(o => o.status !== 'selesai' && o.status !== 'batal' && o.status !== 'tunggu');
   let perMeja = {}; aktif.forEach(o => { if(!perMeja[o.meja]) perMeja[o.meja] = []; perMeja[o.meja].push(o); });
   let entries = Object.entries(perMeja);
+  let bMeja = document.getElementById('badgeMejaBelumLunas');
+  if(bMeja) bMeja.textContent = String(entries.length);
   document.getElementById('listKasir').innerHTML = entries.length ? entries.map(([meja, list], idx) => {
     let s = getKasirMeja(meja); let h = hitungMeja(list, s.diskon);
     let kem = bayarDipilih === 'Tunai' ? Math.max(0, Math.round((s.bayar - h.totalAkhir) * 100) / 100) : 0;
@@ -835,6 +1170,7 @@ function renderKasir(){
   }).join('') : '<p class="muted">' + TT('belum_ada_order_meja','Belum ada order. Menunggu Pelayan.') + '</p>';
   let boxShift = document.getElementById('boxShiftKasir');
   if(boxShift && !boxShift.classList.contains('hidden')) renderShiftKasir();
+  renderOrderKasir();
 }
 
 async function syncSettingsKasir(){
@@ -847,6 +1183,9 @@ async function syncSettingsKasir(){
   }
   if(typeof window.syncPajakDariServer === 'function'){
     await window.syncPajakDariServer(KODE);
+  }
+  if(typeof window.syncMenuVarianDariServer === 'function'){
+    await window.syncMenuVarianDariServer(KODE);
   }
   if(typeof window.syncHematWritesDariServer === 'function'){
     await window.syncHematWritesDariServer(KODE);

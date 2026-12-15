@@ -31,29 +31,52 @@
 <div class="kode-box">
     <span data-i18n="kod_warung">Kode Warung</span>
     <b id="kode">-</b>
-    <input id="kodeInput" placeholder="KM-XXXX-XXXX" style="display:none;margin-top:8px;width:100%;padding:8px;border:1px solid var(--line);border-radius:6px">
+    <div id="tierInfoBox" style="margin-top:4px;font-size:11.5px;color:var(--ink);text-transform:none">Memeriksa paket...</div>
+    <input id="kodeInput" placeholder="KM-XXXX-XXXX" style="display:none;margin-top:8px;width:100%;padding:8px;border:1px solid var(--line);border-radius:6px" onchange="muatTierTambahan()">
 </div>
 
 <img class="qr-pay" src="dana.jpg" alt="QR Pembayaran">
 <p class="pay-info">DANA / WA<br><b>0877-4914-0953</b></p>
 
-<div class="plan-stack">
-    <!-- Format: ajukan(jenis_db, jumlah_tambah, label_bahasa, harga_label) -->
-    <button class="plan-btn" onclick="ajukan(event, 'meja', 15, 'tambah_meja', 'Rp 10.000')">
-        <span data-i18n="tambah_meja">Tambah Meja (+15)</span> <small>Rp 10.000</small>
-    </button>
-    <button class="plan-btn" onclick="ajukan(event, 'pelayan', 1, 'tambah_pelayan', 'Rp 10.000')">
-        <span data-i18n="tambah_pelayan">Tambah Pelayan</span> <small>Rp 10.000</small>
-    </button>
-    <button class="plan-btn" onclick="ajukan(event, 'dapur', 1, 'tambah_dapur', 'Rp 15.000')">
-        <span data-i18n="tambah_dapur">Tambah Dapur</span> <small>Rp 15.000</small>
-    </button>
-    <button class="plan-btn" onclick="ajukan(event, 'kasir', 1, 'tambah_kasir', 'Rp 15.000')">
-        <span data-i18n="tambah_kasir">Tambah Kasir</span> <small>Rp 15.000</small>
-    </button>
-    
-    <button class="btn-primary" style="width:100%;margin-top:12px" onclick="cekLagi(event)" data-i18n="cek_status">Cek Status Lisensi</button>
+<div id="rm99Notice" style="display:none;margin-top:16px;padding:12px 14px;border-radius:10px;background:var(--success-bg,#f0fdf4);border:1px solid var(--success-line,#bbf7d0);color:var(--success,#166534);font-size:13px;font-weight:600;text-align:center">
+  Paket RM 99 sudah termasuk semua fitur &amp; kuota. Tidak perlu tambah add-on.
 </div>
+
+<div class="plan-stack" id="addonButtonsWrap">
+    <button class="plan-btn" onclick="ajukan(event, 'pelayan', 1, 'tambah_pelayan', 'RM 10 / bulan')">
+        <span data-i18n="tambah_pelayan">Tambah Pelayan (+1)</span> <small>RM 10 / bln</small>
+    </button>
+    <button class="plan-btn" onclick="ajukan(event, 'kasir', 1, 'tambah_kasir', 'RM 15 / bulan')">
+        <span data-i18n="tambah_kasir">Tambah Kasir (+1)</span> <small>RM 15 / bln</small>
+    </button>
+    <button class="plan-btn" onclick="ajukan(event, 'dapur', 1, 'tambah_dapur', 'RM 15 / bulan')">
+        <span data-i18n="tambah_dapur">Tambah Dapur (+1)</span> <small>RM 15 / bln</small>
+    </button>
+    <button class="plan-btn" onclick="ajukan(event, 'meja', 15, 'tambah_meja', 'RM 10 / bulan')">
+        <span data-i18n="tambah_meja">Tambah Meja (+15)</span> <small>RM 10 / bln</small>
+    </button>
+    <button class="plan-btn" onclick="ajukan(event, 'menu', 100, 'tambah_menu_kuota', 'RM 5 / bulan')">
+        <span>Tambah Menu (+100)</span> <small>RM 5 / bln</small>
+    </button>
+    <button class="plan-btn" id="btnAddonKatalog" onclick="ajukan(event, 'katalog', 1, 'aktifkan_katalog', 'RM 25 / bulan')">
+        <span>Aktifkan Katalog</span> <small>RM 25 / bln</small>
+    </button>
+    <button class="plan-btn" onclick="ajukan(event, 'laporan', 1, 'addon_laporan', 'RM 10 / bulan')">
+        <span>Laporan Lengkap</span> <small>RM 10 / bln</small>
+    </button>
+    <button class="plan-btn" onclick="ajukan(event, 'backup', 1, 'addon_backup', 'RM 5 / bulan')">
+        <span>Backup Cloud</span> <small>RM 5 / bln</small>
+    </button>
+    <button class="plan-btn" onclick="ajukan(event, 'offline', 1, 'addon_offline', 'RM 10 / bulan')">
+        <span>Mode Offline</span> <small>RM 10 / bln</small>
+    </button>
+</div>
+
+<p id="katalogNotice" class="muted" style="display:none;text-align:center;margin-top:10px;font-size:12px">
+  Katalog hanya tersedia untuk paket RM 59 ke atas.
+</p>
+
+<button class="btn-primary" style="width:100%;margin-top:12px" onclick="cekLagi(event)" data-i18n="cek_status">Cek Status Lisensi</button>
 
 <p class="muted" style="text-align:center;margin-top:14px;font-size:12px" data-i18n="bayar_qr">Bayar via QR di atas, lalu pilih paket. Tunggu approve admin, lalu Cek Status.</p>
 </div></div>
@@ -62,8 +85,50 @@
 <script src="license.js"></script>
 <script src="bahasa.js?v=12.0"></script>
 <script>
-// Helper terjemahan singkat
 function TT(k, fb){ try{ if(typeof T==='function'){ var v=T(k); if(v!==k) return v; } }catch(e){} return fb||k; }
+var TIER_AKTIF = 'RM 29';
+var PERIODE_AKTIF = 'bulanan';
+
+function terapkanAturanTierTambahan(tier, periode){
+  TIER_AKTIF = (window.normalizeTierWarung ? window.normalizeTierWarung(tier) : (tier || 'RM 29'));
+  PERIODE_AKTIF = (window.normalizePeriodeWarung ? window.normalizePeriodeWarung(periode) : (periode || 'bulanan'));
+  var info = document.getElementById('tierInfoBox');
+  if(info) info.textContent = 'Paket aktif: ' + TIER_AKTIF + ' (' + (PERIODE_AKTIF === 'tahunan' ? 'Tahunan' : 'Bulanan') + ')';
+  var wrap = document.getElementById('addonButtonsWrap');
+  var rm99Notice = document.getElementById('rm99Notice');
+  var btnKat = document.getElementById('btnAddonKatalog');
+  var katNotice = document.getElementById('katalogNotice');
+  if(TIER_AKTIF === 'RM 99'){
+    if(wrap) wrap.style.display = 'none';
+    if(rm99Notice) rm99Notice.style.display = 'block';
+    if(katNotice) katNotice.style.display = 'none';
+  } else {
+    if(wrap) wrap.style.display = 'flex';
+    if(rm99Notice) rm99Notice.style.display = 'none';
+    if(TIER_AKTIF === 'RM 29'){
+      if(btnKat) btnKat.style.display = 'none';
+      if(katNotice) katNotice.style.display = 'block';
+    } else {
+      if(btnKat) btnKat.style.display = 'flex';
+      if(katNotice) katNotice.style.display = 'none';
+    }
+  }
+}
+
+async function muatTierTambahan(){
+  var kode = ambilKodeAktif();
+  if(!kode){ terapkanAturanTierTambahan('RM 29', 'bulanan'); return; }
+  try{
+    var lis = await window.cekLisensi(kode);
+    if(lis){
+      terapkanAturanTierTambahan(lis.tier || 'RM 29', lis.periode || 'bulanan');
+      return;
+    }
+  }catch(_){}
+  if(window.getTierWarung){
+    terapkanAturanTierTambahan(window.getTierWarung(kode), window.getPeriodeWarung ? window.getPeriodeWarung(kode) : 'bulanan');
+  }
+}
 
 // Inisialisasi awal
 (function(){
@@ -74,6 +139,7 @@ function TT(k, fb){ try{ if(typeof T==='function'){ var v=T(k); if(v!==k) return
       document.getElementById('kode').style.display = 'none';
   }
   if(typeof window.terapkanTerjemahanOtomatis === 'function') window.terapkanTerjemahanOtomatis();
+  muatTierTambahan();
 })();
 
 function ambilKodeAktif(){
@@ -86,13 +152,18 @@ function ambilKodeAktif(){
 }
 
 async function ajukan(event, jenisDb, jumlah, labelKey, hargaLabel){
-  var cfg = window.WARUNG_CONFIG; 
-  var kode = ambilKodeAktif(); 
+  var kode = ambilKodeAktif();
   var email = localStorage.getItem('km_email') || '';
-  
   if(!kode){ alert(TT('kode_warung','Kode Warung') + ' kosong!'); return; }
-  
-  // Loading UI
+  if(TIER_AKTIF === 'RM 99'){
+    alert('Paket RM 99 sudah termasuk semua fitur dan kuota.');
+    return;
+  }
+  if(TIER_AKTIF === 'RM 29' && jenisDb === 'katalog'){
+    alert('Fitur Katalog hanya untuk paket RM 59 ke atas.');
+    return;
+  }
+
   var btn = event && event.target ? (event.target.closest ? event.target.closest('button') : event.target) : null;
   var originalText = btn ? btn.innerHTML : '';
   if(btn){
@@ -101,20 +172,29 @@ async function ajukan(event, jenisDb, jumlah, labelKey, hargaLabel){
   }
 
   try {
-      // Format paket agar mudah dibaca admin
-      var namaFitur = TT(labelKey, jenisDb);
-      var paketLabel = 'Tambah ' + namaFitur + ' (' + jumlah + ')';
+      var labelFb = {
+        pelayan: 'Pelayan (+1)',
+        kasir: 'Kasir (+1)',
+        dapur: 'Dapur (+1)',
+        meja: 'Meja (+15)',
+        menu: 'Menu (+100)',
+        katalog: 'Aktifkan Katalog',
+        laporan: 'Laporan Lengkap',
+        backup: 'Backup Cloud',
+        offline: 'Mode Offline'
+      };
+      var namaFitur = TT(labelKey, labelFb[jenisDb] || jenisDb);
+      var paketLabel = 'Tambah ' + namaFitur + ' (' + hargaLabel + ')';
 
       var payload = {
           kode_warung: kode,
           email_pembeli: email,
-          jenis_addon: jenisDb, // meja, pelayan, kasir, dapur
+          jenis_addon: jenisDb,
           paket: paketLabel,
           jumlah_lama: 0,
           jumlah_baru: jumlah
       };
 
-      // Kirim via server proxy
       var res = await fetch('/api/addon/request', {
         method:'POST',
         headers:{ 'Content-Type':'application/json' },
@@ -125,13 +205,12 @@ async function ajukan(event, jenisDb, jumlah, labelKey, hargaLabel){
       if(!res.ok || !resData.ok){
           throw new Error(resData.error || resData.message || 'Gagal koneksi server');
       }
-      
-      // Buka WhatsApp
+
       var pesan = 'Halo Admin WarungKu,\nSaya mau tambah fitur.\n\nKode Warung: ' + kode + '\nPaket: ' + paketLabel + '\nHarga: ' + hargaLabel + '\n\nBukti transfer sudah saya kirim ya.';
       window.open('https://wa.me/6287749140953?text='+encodeURIComponent(pesan), '_blank');
-      
+
       alert(TT('berhasil','Berhasil') + '! Permintaan dikirim. Silakan tunggu konfirmasi Admin.');
-      
+
   } catch(e) {
       alert(TT('gagal','Gagal') + ': ' + e.message);
   } finally {
@@ -145,21 +224,21 @@ async function ajukan(event, jenisDb, jumlah, labelKey, hargaLabel){
 async function cekLagi(event){
   var kode = ambilKodeAktif();
   if(!kode){ alert(TT('kode_warung','Kode Warung') + ' kosong!'); return; }
-  
+
   var btn = event && event.target ? (event.target.closest ? event.target.closest('button') : event.target) : null;
   if(btn){
     btn.disabled = true;
     btn.innerText = TT('loading','Memuat...');
   }
-  
+
   try {
-      // Refresh lisensi dari server
       var lis = await window.cekLisensi(kode);
-      if(window.isLisensiAktif(lis)){ 
+      if(lis) terapkanAturanTierTambahan(lis.tier || 'RM 29', lis.periode || 'bulanan');
+      if(window.isLisensiAktif(lis)){
           alert(TT('lisensi_aktif','Lisensi Aktif! Memuat ulang...'));
           window.location.reload();
-      } else { 
-          alert(TT('lisensi_tidak_aktif','Lisensi Belum Aktif/Diperpanjang')); 
+      } else {
+          alert(TT('lisensi_tidak_aktif','Lisensi Belum Aktif/Diperpanjang'));
       }
   } catch(e) {
       alert('Error: ' + e.message);

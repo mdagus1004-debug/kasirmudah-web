@@ -42,6 +42,20 @@ if(KODE) rekapBulananMap = JSON.parse(localStorage.getItem('km_rekap_bulanan_' +
 function lisensiHTML(judul, isi, btn){
 return '<div style="margin:0;background:#faf8f5;color:#111;font-family:Inter,system-ui,Arial,sans-serif;padding:16px"><div style="max-width:440px;margin:28px auto;background:#fff;border:1px solid #e8e2d9;border-radius:18px;padding:20px"><div style="font-size:11px;letter-spacing:2px;color:#c9a96a;font-weight:700">KASIR RESTORAN</div><h2 style="margin:8px 0 0">' + judul + '</h2><p style="color:#6b6b6b">' + isi + '</p>' + (btn || '') + '</div></div>';
 }
+function getQuotaByTier(tier){
+let t = window.normalizeTierWarung ? window.normalizeTierWarung(tier, KODE) : String(tier || 'RM 29').trim().toUpperCase();
+if(t === 'RM 99' || t.indexOf('99') !== -1){
+return { tier: 'RM 99', maxDapur: 5, maxPelayan: 10, maxKasir: 5, maxStafDapur: 5, maxMeja: 999999, maxMenu: 999999 };
+}
+if(t === 'RM 59' || t.indexOf('59') !== -1){
+return { tier: 'RM 59', maxDapur: 3, maxPelayan: 3, maxKasir: 2, maxStafDapur: 3, maxMeja: 30, maxMenu: 300 };
+}
+return { tier: 'RM 29', maxDapur: 2, maxPelayan: 1, maxKasir: 1, maxStafDapur: 2, maxMeja: 15, maxMenu: 100 };
+}
+function isTierRm99(){
+let t = (LISENSI && LISENSI.tier) || (window.getTierWarung ? window.getTierWarung(KODE) : 'RM 29');
+return (window.normalizeTierWarung ? window.normalizeTierWarung(t, KODE) : t) === 'RM 99';
+}
 async function cekLisensiBos(){
 LISENSI = await window.cekLisensi(KODE);
 if(!LISENSI){
@@ -60,17 +74,18 @@ document.body.innerHTML = lisensiHTML(TT('lisensi_kedaluwarsa','Lisensi Kedaluwa
 throw new Error('Kedaluarsa');
 }
 }
-function ambilMax(){
-for(var i = 0; i < arguments.length - 1; i++){
-var v = LISENSI[arguments[i]];
-if(v !== undefined && v !== null && v !== '') return Number(v) || arguments[arguments.length - 1];
-}
-return arguments[arguments.length - 1];
-}
-JATAH = { maxDapur: ambilMax('max_dapur','maxdapur',2), maxPelayan: ambilMax('max_pelayan','maxpelayan',1), maxKasir: ambilMax('max_kasir','maxkasir',1), maxStafDapur: ambilMax('max_staf_dapur','max_stafdapur','maxstafdapur',2), maxMeja: ambilMax('max_meja','maxmeja',15), maxMenu: ambilMax('max_menu','maxmenu',9999) };
 if(LISENSI.kode_warung && LISENSI.kode_warung !== KODE){
 KODE = LISENSI.kode_warung;
 if(window.setKodeWarung) window.setKodeWarung(KODE);
+}
+let tierAktif = window.normalizeTierWarung ? window.normalizeTierWarung(LISENSI.tier, KODE) : (LISENSI.tier || 'RM 29');
+LISENSI.tier = tierAktif;
+LISENSI.periode = window.normalizePeriodeWarung ? window.normalizePeriodeWarung(LISENSI.periode, LISENSI.paket) : (LISENSI.periode || 'bulanan');
+let qTier = getQuotaByTier(tierAktif);
+JATAH = { maxDapur: qTier.maxDapur, maxPelayan: qTier.maxPelayan, maxKasir: qTier.maxKasir, maxStafDapur: qTier.maxStafDapur, maxMeja: qTier.maxMeja, maxMenu: qTier.maxMenu };
+if(tierAktif === 'RM 99'){
+JATAH.katalog = 1;
+document.querySelectorAll('.btn-lock').forEach(function(b){ b.style.display = 'none'; });
 }
 }
 async function ajukanAddon(jenis, jumlahLama, jumlahBaru){
@@ -88,6 +103,7 @@ alert('Pengajuan dikirim, tunggu approve, lalu refresh.');
 
 // PERBAIKAN DI SINI: Mengarahkan ke halaman tambahan.html
 function beliTambah(jenis){
+if(isTierRm99()){ alert('Paket RM 99 sudah termasuk semua fitur dan kuota.'); return; }
 window.location.href = 'tambahan.html';
 }
 
@@ -319,7 +335,8 @@ return { id: x.$id, meja: x.meja, menu: x.menu, qty: Math.max(1, toAngka(x.qty) 
 }
 }
 loadedOnceBos = true;
-document.getElementById('statusKonek').innerHTML = 'Status: <span class="dot on"></span> ' + TT('tersambung','Tersambung') + ' • ' + esc(KODE) + ' • Order: ' + db.orders.length + (navigator.onLine ? '' : ' • ' + TT('offline','OFFLINE'));
+let tierLbl = (LISENSI && LISENSI.tier) ? (' • ' + esc(LISENSI.tier) + ' (' + esc(LISENSI.periode === 'tahunan' ? 'Tahunan' : 'Bulanan') + ')') : '';
+document.getElementById('statusKonek').innerHTML = 'Status: <span class="dot on"></span> ' + TT('tersambung','Tersambung') + ' • ' + esc(KODE) + tierLbl + ' • Order: ' + db.orders.length + (navigator.onLine ? '' : ' • ' + TT('offline','OFFLINE'));
 document.getElementById('lastUpdate').innerText = 'Update: ' + new Date().toLocaleTimeString('id-ID', { timeZone: tzWarung() });
 if(window.simpanCacheMenu) window.simpanCacheMenu(db.menus, db.mejas);
 try{ localStorage.setItem('km_cache_bos_' + KODE, JSON.stringify(db)); }catch(e){}
@@ -1048,12 +1065,13 @@ for(let v of data.dapurs) await addDoc('dapurs', { nama: v }); for(let m of data
 await tulisLog('LOAD_TEMPLATE', 'Template ' + t, '', ''); await loadAll(() => { renderRakit(); hitungOmset(); });
 }
 async function tambah(k){
+let rm99 = isTierRm99();
 if(k === 'dapurs'){
-if(db.dapurs.length >= JATAH.maxDapur){ if(confirm('Jatah Dapur habis (' + db.dapurs.length + '/' + JATAH.maxDapur + '). Beli tambah?')) beliTambah('dapur'); return; }
+if(db.dapurs.length >= JATAH.maxDapur){ if(rm99){ alert('Kuota Dapur paket RM 99 penuh (' + db.dapurs.length + '/' + JATAH.maxDapur + ').'); } else if(confirm('Jatah Dapur habis (' + db.dapurs.length + '/' + JATAH.maxDapur + '). Beli tambah?')){ beliTambah('dapur'); } return; }
 let v = document.getElementById('inDapur').value.trim(); if(!v) return; if(db.dapurs.some(d => d.nama.toLowerCase() === v.toLowerCase())) return alert('Nama dapur "' + v + '" sudah ada!'); await addDoc('dapurs', { nama: v }); await tulisLog('TAMBAH_DAPUR', v, '', ''); document.getElementById('inDapur').value = '';
 }
 if(k === 'mejas'){
-if(db.mejas.length >= JATAH.maxMeja){ if(confirm('Jatah Meja habis (' + db.mejas.length + '/' + JATAH.maxMeja + '). Beli tambah?')) beliTambah('meja'); return; }
+if(db.mejas.length >= JATAH.maxMeja){ if(rm99){ alert('Kuota Meja penuh.'); } else if(confirm('Jatah Meja habis (' + db.mejas.length + '/' + JATAH.maxMeja + '). Beli tambah?')){ beliTambah('meja'); } return; }
 let v = document.getElementById('inMeja').value.trim(); if(!v) return; if(db.mejas.some(m => m.nama.toLowerCase() === v.toLowerCase())) return alert('Nama meja "' + v + '" sudah ada!'); await addDoc('mejas', { nama: v }); await tulisLog('TAMBAH_MEJA', v, '', ''); document.getElementById('inMeja').value = '';
 }
 if(k === 'stafs'){
@@ -1062,7 +1080,7 @@ let pin = p === 'Dapur' ? document.getElementById('inStafPinDapur').value.trim()
 let dapurStaf = p === 'Dapur' ? document.getElementById('inStafDapur').value : '';
 if(!/^\d{4}$/.test(pin)) return alert(TT('pin_wajib_4','PIN Staf wajib 4 angka!')); if(p === 'Dapur' && !dapurStaf) return alert('Pilih Dapur untuk staf ini!');
 let hitung = db.stafs.filter(s => s.p === p).length; let max = p === 'Pelayan' ? JATAH.maxPelayan : p === 'Kasir' ? JATAH.maxKasir : p === 'Dapur' ? JATAH.maxStafDapur : 99;
-if(hitung >= max){ if(p === 'Pelayan' || p === 'Kasir'){ if(confirm('Jatah ' + p + ' habis (' + hitung + '/' + max + '). Beli tambah?')) beliTambah(p.toLowerCase()); } else { alert('Jatah ' + p + ' habis (' + hitung + '/' + max + '). Hubungi Developer.'); } return; }
+if(hitung >= max){ if(!rm99 && (p === 'Pelayan' || p === 'Kasir')){ if(confirm('Jatah ' + p + ' habis (' + hitung + '/' + max + '). Beli tambah?')) beliTambah(p.toLowerCase()); } else { alert('Jatah ' + p + ' habis (' + hitung + '/' + max + ').'); } return; }
 try{
 await addDoc('stafs', { nama: v, peran: p, pin: pin, dapur: dapurStaf });
 }catch(e){ alert(e.message || 'Gagal tambah staf'); return; }
@@ -1071,7 +1089,7 @@ if(p === 'Dapur') document.getElementById('inStafPinDapur').value = ''; else doc
 await tulisLog('TAMBAH_STAF', v + ' - ' + p + (dapurStaf ? ' - ' + dapurStaf : ''), '', '');
 }
 if(k === 'menus'){
-if(db.menus.length >= JATAH.maxMenu) return alert('Jatah Menu habis (' + JATAH.maxMenu + '). Hubungi Developer.');
+if(db.menus.length >= JATAH.maxMenu){ if(rm99){ alert('Kuota Menu penuh.'); } else if(confirm('Jatah Menu habis (' + db.menus.length + '/' + JATAH.maxMenu + '). Beli tambah?')){ beliTambah('menu'); } return; }
 let n = document.getElementById('inMenuNama').value.trim();
 let h = toAngka(document.getElementById('inMenuHarga').value);
 let mo = Math.max(0, toAngka(document.getElementById('inMenuModal').value));
@@ -1181,16 +1199,22 @@ if(orphanStaf.length) warnings.push('Staf Dapur tanpa dapur valid: ' + orphanSta
 let msg = warnings.length ? warnings.join(' • ') : 'Semua siap dipakai! (' + db.dapurs.length + ' dapur, ' + db.menus.length + ' menu, ' + db.mejas.length + ' meja, ' + db.stafs.length + ' staf)';
 let c1 = document.getElementById('cek'); let c2 = document.getElementById('cek2'); if(c1) c1.innerText = msg; if(c2) c2.innerText = msg;
 }
+function fmtMaxKuota(n){ return Number(n) >= 999999 ? 'Unlimited' : String(n); }
 function renderRakit(){
 if(!document.getElementById('countDapur')) return;
+let rm99 = isTierRm99();
+document.querySelectorAll('.btn-lock').forEach(function(b){
+  if(b.id === 'btnBeliKatalog') return;
+  b.style.display = rm99 ? 'none' : '';
+});
 document.getElementById('countDapur').innerText = db.dapurs.length + ' / ' + JATAH.maxDapur + ' Dapur';
-document.getElementById('countMenu').innerText = db.menus.length + ' Menu';
-document.getElementById('countMeja').innerText = db.mejas.length + ' Meja';
+document.getElementById('countMenu').innerText = db.menus.length + ' / ' + fmtMaxKuota(JATAH.maxMenu) + ' Menu';
+document.getElementById('countMeja').innerText = db.mejas.length + ' / ' + fmtMaxKuota(JATAH.maxMeja) + ' Meja';
 document.getElementById('countStaf').innerText = db.stafs.length + ' Staf';
-let jD = document.getElementById('infoJatahDapur'); if(jD) jD.innerHTML = 'Jatah: ' + db.dapurs.length + '/' + JATAH.maxDapur + ' Dapur. ' + (db.dapurs.length >= JATAH.maxDapur ? '<button class="btn-ghost" onclick="beliTambah(\'dapur\')">🔒 Beli Tambah</button>' : '');
+let jD = document.getElementById('infoJatahDapur'); if(jD) jD.innerHTML = 'Jatah: ' + db.dapurs.length + '/' + JATAH.maxDapur + ' Dapur. ' + (!rm99 && db.dapurs.length >= JATAH.maxDapur ? '<button class="btn-ghost" onclick="beliTambah(\'dapur\')">🔒 Beli Tambah</button>' : '');
 let jS = document.getElementById('infoJatahStaf');
-if(jS){ let p = db.stafs.filter(s => s.p === 'Pelayan').length, k = db.stafs.filter(s => s.p === 'Kasir').length, d = db.stafs.filter(s => s.p === 'Dapur').length; jS.innerHTML = 'Jatah: Pelayan ' + p + '/' + JATAH.maxPelayan + ' ' + (p >= JATAH.maxPelayan ? '<button class="btn-ghost" onclick="beliTambah(\'pelayan\')">🔒 Beli Tambah</button>' : '') + ' • Kasir ' + k + '/' + JATAH.maxKasir + ' ' + (k >= JATAH.maxKasir ? '<button class="btn-ghost" onclick="beliTambah(\'kasir\')">🔒 Beli Tambah</button>' : '') + ' • Dapur ' + d + '/' + JATAH.maxStafDapur; }
-let jM = document.getElementById('infoJatahMeja'); if(jM) jM.innerHTML = 'Jatah: ' + db.mejas.length + '/' + JATAH.maxMeja + ' Meja. ' + (db.mejas.length >= JATAH.maxMeja ? '<button class="btn-ghost" onclick="beliTambah(\'meja\')">🔒 Beli Tambah</button>' : '');
+if(jS){ let p = db.stafs.filter(s => s.p === 'Pelayan').length, k = db.stafs.filter(s => s.p === 'Kasir').length, d = db.stafs.filter(s => s.p === 'Dapur').length; jS.innerHTML = 'Jatah: Pelayan ' + p + '/' + JATAH.maxPelayan + ' ' + (!rm99 && p >= JATAH.maxPelayan ? '<button class="btn-ghost" onclick="beliTambah(\'pelayan\')">🔒 Beli Tambah</button>' : '') + ' • Kasir ' + k + '/' + JATAH.maxKasir + ' ' + (!rm99 && k >= JATAH.maxKasir ? '<button class="btn-ghost" onclick="beliTambah(\'kasir\')">🔒 Beli Tambah</button>' : '') + ' • Dapur ' + d + '/' + JATAH.maxStafDapur; }
+let jM = document.getElementById('infoJatahMeja'); if(jM) jM.innerHTML = 'Jatah: ' + db.mejas.length + '/' + fmtMaxKuota(JATAH.maxMeja) + ' Meja. ' + (!rm99 && db.mejas.length >= JATAH.maxMeja ? '<button class="btn-ghost" onclick="beliTambah(\'meja\')">🔒 Beli Tambah</button>' : '');
 document.getElementById('listDapur').innerHTML = db.dapurs.map(x => `<div class="item"><b>${esc(x.nama)}</b><button class="btn-ghost" onclick="hapus('dapurs','${x.id}')">${TT('hapus','Hapus')}</button></div>`).join('');
 document.getElementById('listMenu').innerHTML = db.menus.map(x => {
 let vars = typeof window.getMenuVarianList === 'function' ? window.getMenuVarianList(x.n, KODE) : [];

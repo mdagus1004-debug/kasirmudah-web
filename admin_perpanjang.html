@@ -9,8 +9,8 @@ body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,system-ui
 .grid{display:grid;gap:12px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
 .card h3{margin:0 0 10px;font-size:13px;font-weight:700;letter-spacing:-.1px}
-input{width:100%;padding:10px 11px;border:1px solid var(--line);border-radius:9px;background:#f9fafb;outline:none;font-size:13.5px;color:var(--text)}
-input:focus{border-color:#111827;background:#fff}
+input,select{width:100%;padding:10px 11px;border:1px solid var(--line);border-radius:9px;background:#f9fafb;outline:none;font-size:13.5px;color:var(--text)}
+input:focus,select:focus{border-color:#111827;background:#fff}
 button{border:1px solid var(--line);border-radius:9px;padding:9px 11px;cursor:pointer;font-weight:600;font-size:12.5px;background:var(--accent2);color:var(--text)}
 button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
 button.danger{background:var(--danger-bg);color:var(--danger);border-color:#fecaca}
@@ -29,7 +29,7 @@ button.small{padding:6px 9px;font-size:12px;border-radius:7px}
 <div class="wrap"><div class="grid">
 <div>
 <div class="card"><h3>Login Admin</h3><input id="pass" type="password" placeholder="Password Admin"><div class="row" style="margin-top:9px"><button class="primary" onclick="login()">Login</button><button onclick="gantiPassword()">Ganti Password</button></div></div>
-<div class="card" style="margin-top:12px"><h3>Buat Lisensi Baru</h3><input id="newKode" placeholder="Kode ex: BOS-ABC-1"><input id="newTanggal" type="date" style="margin-top:8px"><button class="primary" onclick="buatLisensi()" style="width:100%;margin-top:9px">Buat Lisensi</button></div>
+<div class="card" style="margin-top:12px"><h3>Buat Lisensi Baru</h3><input id="newKode" placeholder="Kode ex: BOS-ABC-1"><input id="newTanggal" type="date" style="margin-top:8px"><div class="row" style="margin-top:8px"><select id="newTier"><option value="RM 29">RM 29</option><option value="RM 59">RM 59</option><option value="RM 99">RM 99</option></select><select id="newPeriode"><option value="bulanan">Bulanan</option><option value="tahunan">Tahunan</option></select></div><button class="primary" onclick="buatLisensi()" style="width:100%;margin-top:9px">Buat Lisensi</button></div>
 <div class="card" style="margin-top:12px"><h3>Cari & Filter</h3><input id="cari" placeholder="Cari kode_warung"><div class="row" style="margin-top:9px"><button onclick="cariLisensi()">Cari</button><button onclick="loadSemua()">Semua</button><button onclick="loadList();loadAddonRequests()">Menunggu</button></div></div>
 </div>
 <div>
@@ -169,6 +169,17 @@ async function login(){
 async function gantiPassword(){
   alert('Password admin dikelola melalui environment variable server (ADMIN_PASSWORD). Ubah langsung di pengaturan environment server.');
 }
+function tebakTierPaket(paket){
+  var s = String(paket || '').toUpperCase();
+  if(s.indexOf('990') !== -1 || s.indexOf('99') !== -1) return 'RM 99';
+  if(s.indexOf('590') !== -1 || s.indexOf('59') !== -1) return 'RM 59';
+  return 'RM 29';
+}
+function tebakPeriodePaket(paket, hari){
+  var s = String(paket || '').toLowerCase();
+  if(s.indexOf('tahun') !== -1 || s.indexOf('290') !== -1 || s.indexOf('590') !== -1 || s.indexOf('990') !== -1 || Number(hari) >= 360) return 'tahunan';
+  return 'bulanan';
+}
 async function loadList(){
   var res = await adminGet('/api/admin/requests/list?type=perpanjang&status=menunggu');
   if(!res.ok){ document.getElementById('list').innerHTML = 'Gagal load. Status: ' + esc(res.status); return; }
@@ -176,7 +187,13 @@ async function loadList(){
   if(!rows.length){ document.getElementById('list').innerHTML='<span class="meta">Tidak ada yang menunggu</span>'; return; }
   document.getElementById('list').innerHTML = rows.map(function(x){
     var id = ambilId(x);
-    return '<div class="item"><b>'+esc(x.kode_warung)+'</b> <span class="meta">'+esc(x.paket)+' • '+esc(x.email_pembeli)+'</span><div class="actions">' +
+    var tDef = tebakTierPaket(x.paket);
+    var pDef = tebakPeriodePaket(x.paket, x.tambah_hari);
+    return '<div class="item"><b>'+esc(x.kode_warung)+'</b> <span class="meta">'+esc(x.paket)+' • '+esc(x.email_pembeli)+'</span>' +
+      '<div class="row" style="margin-top:8px">' +
+      '<select id="reqTier_'+esc(id)+'" style="padding:6px 8px;font-size:12px"><option value="RM 29"'+(tDef==='RM 29'?' selected':'')+'>RM 29</option><option value="RM 59"'+(tDef==='RM 59'?' selected':'')+'>RM 59</option><option value="RM 99"'+(tDef==='RM 99'?' selected':'')+'>RM 99</option></select>' +
+      '<select id="reqPer_'+esc(id)+'" style="padding:6px 8px;font-size:12px"><option value="bulanan"'+(pDef==='bulanan'?' selected':'')+'>Bulanan</option><option value="tahunan"'+(pDef==='tahunan'?' selected':'')+'>Tahunan</option></select>' +
+      '</div><div class="actions">' +
       '<button class="primary small" data-req-act="approve" data-id="'+esc(id)+'" data-kode="'+esc(x.kode_warung)+'" data-hari="'+esc(x.tambah_hari)+'">Approve</button>' +
       '<button class="small" data-req-act="approveBeda" data-id="'+esc(id)+'" data-kode="'+esc(x.kode_warung)+'">Paket Lain</button>' +
       '<button class="danger small" data-req-act="tolak" data-id="'+esc(id)+'">Tolak</button>' +
@@ -200,19 +217,23 @@ document.getElementById('list').addEventListener('click', function(e){
 async function approve(reqId, kode, tambahHari){
   var hari = parseInt(tambahHari, 10) || 0;
   if(!hari || hari <= 0){ alert('Jumlah hari tidak valid'); return; }
+  var tEl = document.getElementById('reqTier_' + reqId);
+  var pEl = document.getElementById('reqPer_' + reqId);
+  var tier = tEl ? tEl.value : 'RM 29';
+  var periode = pEl ? pEl.value : (hari >= 360 ? 'tahunan' : 'bulanan');
   try{
-    var r = await adminPost('/api/admin/perpanjang/approve', { reqId: reqId, kode: kode, hari: hari });
+    var r = await adminPost('/api/admin/perpanjang/approve', { reqId: reqId, kode: kode, hari: hari, tier: tier, periode: periode });
     if(!r.ok || !r.data || !r.data.ok){
       alert((r.data && r.data.error) || ('Gagal approve. Status: ' + r.status));
       return;
     }
-    alert(kode + ' diperpanjang sampai ' + r.data.sampai_tanggal);
+    alert(kode + ' diperpanjang sampai ' + r.data.sampai_tanggal + ' (' + (r.data.tier || tier) + ' • ' + (r.data.periode || periode) + ')');
     loadList(); loadSemua();
   }catch(e){
     alert(e.message || 'Koneksi gagal');
   }
 }
-async function approveBeda(reqId, kode){ var hari = parseInt(prompt('Tambah berapa hari? ex: 30'),10) || 0; if(!hari || hari <= 0) return; approve(reqId, kode, hari); }
+async function approveBeda(reqId, kode){ var hari = parseInt(prompt('Tambah berapa hari? ex: 30 / 365'),10) || 0; if(!hari || hari <= 0) return; approve(reqId, kode, hari); }
 async function tolak(reqId){
   if(!confirm('Tolak request ini?')) return;
   try{
@@ -286,7 +307,14 @@ function tampilLisensi(rows){
   rows.sort(function(a,b){ return new Date(a.sampai_tanggal||'2099') - new Date(b.sampai_tanggal||'2099'); });
   document.getElementById('listLisensi').innerHTML = rows.map(function(x){
     var id = ambilId(x);
-    return '<div class="item"><b>'+esc(x.kode_warung)+'</b> '+(x.aktif?'<span class="badge">AKTIF</span>':'<span class="badge off">MATI</span>')+'<br><span class="meta">Sampai: '+esc(x.sampai_tanggal)+' • Sisa: '+esc(sisaHari(x.sampai_tanggal))+'</span><div class="actions">' +
+    var tCur = x.tier || 'RM 29';
+    var pCur = x.periode === 'tahunan' ? 'tahunan' : 'bulanan';
+    return '<div class="item"><b>'+esc(x.kode_warung)+'</b> '+(x.aktif?'<span class="badge">AKTIF</span>':'<span class="badge off">MATI</span>')+' <span class="badge" style="background:#eef2ff;color:#3730a3">'+esc(tCur)+' • '+(pCur==='tahunan'?'Tahunan':'Bulanan')+'</span><br><span class="meta">Sampai: '+esc(x.sampai_tanggal)+' • Sisa: '+esc(sisaHari(x.sampai_tanggal))+'</span>' +
+      '<div class="row" style="margin-top:8px">' +
+      '<select id="licTier_'+esc(id)+'" style="padding:6px 8px;font-size:12px"><option value="RM 29"'+(tCur==='RM 29'?' selected':'')+'>RM 29</option><option value="RM 59"'+(tCur==='RM 59'?' selected':'')+'>RM 59</option><option value="RM 99"'+(tCur==='RM 99'?' selected':'')+'>RM 99</option></select>' +
+      '<select id="licPer_'+esc(id)+'" style="padding:6px 8px;font-size:12px"><option value="bulanan"'+(pCur==='bulanan'?' selected':'')+'>Bulanan</option><option value="tahunan"'+(pCur==='tahunan'?' selected':'')+'>Tahunan</option></select>' +
+      '</div><div class="actions">' +
+      '<button class="primary small" data-lic-act="simpanPaket" data-id="'+esc(id)+'" data-kode="'+esc(x.kode_warung)+'">Simpan Paket</button>' +
       '<button class="danger small" data-lic-act="matikan" data-id="'+esc(id)+'" data-kode="'+esc(x.kode_warung)+'">Matikan</button>' +
       '<button class="small" data-lic-act="aktifkan" data-id="'+esc(id)+'" data-kode="'+esc(x.kode_warung)+'">Aktifkan</button>' +
       '<button class="small" data-lic-act="ubahTanggal" data-id="'+esc(id)+'" data-kode="'+esc(x.kode_warung)+'">Ubah Tgl</button>' +
@@ -301,12 +329,22 @@ document.getElementById('listLisensi').addEventListener('click', function(e){
   var act = btn.getAttribute('data-lic-act');
   var id = btn.getAttribute('data-id') || '';
   var kode = btn.getAttribute('data-kode') || '';
-  if(act === 'matikan') matikan(id, kode);
+  if(act === 'simpanPaket') simpanPaketLisensi(id, kode);
+  else if(act === 'matikan') matikan(id, kode);
   else if(act === 'aktifkan') aktifkan(id, kode);
   else if(act === 'ubahTanggal') ubahTanggal(id, kode);
   else if(act === 'tambahHariManual') tambahHariManual(id, kode, btn.getAttribute('data-sampai') || '');
   else if(act === 'hapusLisensi') hapusLisensi(id, kode);
 });
+async function simpanPaketLisensi(id, kode){
+  var tier = (document.getElementById('licTier_' + id) || {}).value || 'RM 29';
+  var periode = (document.getElementById('licPer_' + id) || {}).value || 'bulanan';
+  try{
+    var r = await adminPost('/api/admin/license/patch', { id: id, kode: kode, data: { tier: tier, periode: periode } });
+    if(!r.ok || !r.data || !r.data.ok){ alert((r.data && r.data.error) || 'Gagal ubah paket'); return; }
+    alert(kode + ' diubah ke ' + tier + ' (' + periode + ')'); loadSemua();
+  }catch(e){ alert(e.message || 'Koneksi gagal'); }
+}
 async function matikan(id,kode){
   if(!confirm('Matikan '+kode+'?')) return;
   try{
@@ -352,10 +390,12 @@ async function hapusLisensi(id,kode){
 async function buatLisensi(){
   var kode = document.getElementById('newKode').value.trim().toUpperCase();
   var tgl = document.getElementById('newTanggal').value;
+  var tier = (document.getElementById('newTier') || {}).value || 'RM 29';
+  var periode = (document.getElementById('newPeriode') || {}).value || 'bulanan';
   if(!kode||!tgl){ alert('Isi kode + tanggal'); return; }
   try{
-    var res = await adminPost('/api/admin/license/create', { kode_warung: kode, sampai_tanggal: tgl, aktif: true });
-    if(res.ok && res.data && res.data.ok){ alert('Lisensi '+kode+' dibuat sampai '+tgl); loadSemua(); }
+    var res = await adminPost('/api/admin/license/create', { kode_warung: kode, sampai_tanggal: tgl, tier: tier, periode: periode, aktif: true });
+    if(res.ok && res.data && res.data.ok){ alert('Lisensi '+kode+' ('+tier+' '+periode+') dibuat sampai '+tgl); loadSemua(); }
     else { alert('Gagal buat: ' + ((res.data && res.data.error) || res.status)); }
   }catch(e){ alert(e.message || 'Koneksi gagal'); }
 }

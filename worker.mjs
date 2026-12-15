@@ -81,12 +81,61 @@ function qOrderDesc(attr) {
   return encodeURIComponent(JSON.stringify({ method: 'orderDesc', attribute: attr }));
 }
 
+const TIER_QUOTAS = {
+  'RM 29': { tier: 'RM 29', harga_bulanan: 29, harga_tahunan: 290, max_kasir: 1, max_pelayan: 1, max_dapur: 2, max_staf_dapur: 2, max_meja: 15, max_menu: 100, katalog: 0 },
+  'RM 59': { tier: 'RM 59', harga_bulanan: 59, harga_tahunan: 590, max_kasir: 2, max_pelayan: 3, max_dapur: 3, max_staf_dapur: 3, max_meja: 30, max_menu: 300 },
+  'RM 99': { tier: 'RM 99', harga_bulanan: 99, harga_tahunan: 990, max_kasir: 5, max_pelayan: 10, max_dapur: 5, max_staf_dapur: 5, max_meja: 999999, max_menu: 999999, katalog: 1 },
+};
+
+const ADDON_PRICES_RM = {
+  pelayan: 10,
+  kasir: 15,
+  dapur: 15,
+  meja: 10,
+  menu: 5,
+  katalog: 25,
+  laporan: 10,
+  backup: 5,
+  offline: 10,
+};
+
+function normalizeTier(rawTier, kodeWarung = '') {
+  if (String(kodeWarung || '').trim().toUpperCase() === 'BOS-MASTER-1') return 'RM 99';
+  const s = String(rawTier || '').trim().toUpperCase();
+  if (!s) return 'RM 29';
+  if (s.includes('99') || s.includes('VIP') || s.includes('UNLIMITED') || s.includes('ENTERPRISE')) return 'RM 99';
+  if (s.includes('59') || s.includes('PRO') || s.includes('STANDARD') || s.includes('STANDAR')) return 'RM 59';
+  return 'RM 29';
+}
+
+function normalizePeriode(rawPeriode, rawPaket = '') {
+  const p = String(rawPeriode || '').trim().toLowerCase();
+  const pkt = String(rawPaket || '').trim().toLowerCase();
+  if (/tahun|year|12|290|590|990/.test(p) || /tahun|year|12|290|590|990/.test(pkt)) return 'tahunan';
+  return 'bulanan';
+}
+
+function inferTierFromPaket(rawPaket, fallbackTier = '') {
+  const s = String(rawPaket || '').trim().toUpperCase();
+  if (s.includes('990') || s.includes('99')) return 'RM 99';
+  if (s.includes('590') || s.includes('59')) return 'RM 59';
+  if (s.includes('290') || s.includes('29')) return 'RM 29';
+  return fallbackTier ? normalizeTier(fallbackTier) : '';
+}
+
+function getQuotaForTier(tier, kodeWarung = '') {
+  const t = normalizeTier(tier, kodeWarung);
+  return { ...(TIER_QUOTAS[t] || TIER_QUOTAS['RM 29']) };
+}
+
 function sanitizeLicense(lis) {
   if (!lis || typeof lis !== 'object') return null;
   const copy = { ...lis };
   const hasPin = Boolean(copy.pin_bos && String(copy.pin_bos).trim());
   delete copy.pin_bos;
   copy.has_pin_bos = hasPin;
+  copy.tier = normalizeTier(copy.tier, copy.kode_warung);
+  copy.periode = normalizePeriode(copy.periode, copy.paket);
   return copy;
 }
 
@@ -102,6 +151,10 @@ function sanitizeStaf(s) {
 function isKatalogEnabled(lis) {
   if (!lis) return false;
   if (lis.kode_warung === 'BOS-MASTER-1') return true;
+  const hasExplicitTier = Boolean(lis.tier && String(lis.tier).trim());
+  const tier = normalizeTier(lis.tier, lis.kode_warung);
+  if (tier === 'RM 99') return true;
+  if (hasExplicitTier && tier === 'RM 29') return false;
   const v = lis.katalog ?? lis.fitur_katalog ?? lis.addon_katalog ?? lis.katalog_aktif;
   return (v === 1 || v === '1' || v === true || v === 'aktif');
 }
@@ -758,11 +811,39 @@ export default {
         const currentExp = String(lis.sampai_tanggal || '').trim();
         const baseYmd = (/^\d{4}-\d{2}-\d{2}$/.test(currentExp) && currentExp >= todayStr) ? currentExp : todayStr;
         const sampai = addDaysYmd(baseYmd, hari);
-        const r1 = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + LICENSES_TABLE_ID + '/rows/' + encodeURIComponent(lisId), 'PATCH', { data: { sampai_tanggal: sampai, aktif: true } });
+
+        const hasTierInput = Boolean(body?.tier && String(body.tier).trim());
+        const hasPeriodeInput = Boolean(body?.periode && String(body.periode).trim());
+        let reqRow = null;
+        if (!hasTierInput || !hasPeriodeInput) {
+          try { reqRow = await getAppwriteRow(env, PERPANJANG_TABLE_ID, reqId); } catch (_) {}
+        }
+        const resolvedTier = hasTierInput
+          ? normalizeTier(body.tier, kode)
+          : (inferTierFromPaket(reqRow && reqRow.paket, lis.tier) || normalizeTier(lis.tier, kode));
+        const resolvedPeriode = hasPeriodeInput
+          ? normalizePeriode(body.periode)
+          : normalizePeriode(reqRow && reqRow.periode, (reqRow && reqRow.paket) || (hari >= 360 ? 'tahunan' : 'bulanan'));
+        const tQuota = getQuotaForTier(resolvedTier, kode);
+        const patchLicData = {
+          sampai_tanggal: sampai,
+          aktif: true,
+          tier: resolvedTier,
+          periode: resolvedPeriode,
+          max_kasir: tQuota.max_kasir,
+          max_pelayan: tQuota.max_pelayan,
+          max_dapur: tQuota.max_dapur,
+          max_staf_dapur: tQuota.max_staf_dapur,
+          max_meja: tQuota.max_meja,
+          max_menu: tQuota.max_menu,
+        };
+        if (tQuota.katalog !== undefined) patchLicData.katalog = tQuota.katalog;
+
+        const r1 = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + LICENSES_TABLE_ID + '/rows/' + encodeURIComponent(lisId), 'PATCH', { data: patchLicData });
         if (!r1.ok) return json({ ok: false, error: (r1.data && r1.data.message) || 'Gagal update lisensi' }, 502);
         const r2 = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + PERPANJANG_TABLE_ID + '/rows/' + encodeURIComponent(reqId), 'PATCH', { data: { status: 'disetujui' } });
-        if (!r2.ok) return json({ ok: false, partial: true, sampai_tanggal: sampai, error: 'Lisensi diperpanjang, tapi gagal update status request' }, 502);
-        return json({ ok: true, kode, sampai_tanggal: sampai, tz });
+        if (!r2.ok) return json({ ok: false, partial: true, sampai_tanggal: sampai, tier: resolvedTier, periode: resolvedPeriode, error: 'Lisensi diperpanjang, tapi gagal update status request' }, 502);
+        return json({ ok: true, kode, sampai_tanggal: sampai, tier: resolvedTier, periode: resolvedPeriode, tz });
       }
       if (path === '/api/admin/perpanjang/tolak' && method === 'POST') {
         let body = {}; try { body = await request.json(); } catch (_) {}
@@ -787,19 +868,52 @@ export default {
         const jLama = Number(reqRow.jumlah_lama) || 0;
         const jBaru = Number(reqRow.jumlah_baru);
         const delta = jBaru - jLama;
-        if (jenis !== 'katalog' && (!Number.isFinite(delta) || delta <= 0)) return json({ ok: false, error: 'Delta jumlah tidak valid: ' + delta }, 400);
+        const featureOnlyAddons = ['katalog', 'laporan', 'backup', 'offline'];
+        if (!featureOnlyAddons.includes(jenis) && (!Number.isFinite(delta) || delta <= 0)) return json({ ok: false, error: 'Delta jumlah tidak valid: ' + delta }, 400);
         const lis = await findLicenseByKode(env, kode);
         if (!lis) return json({ ok: false, error: 'Lisensi tidak ketemu: ' + kode }, 404);
+        const hasExplicitTier = Boolean(lis.tier && String(lis.tier).trim());
+        const currentTier = normalizeTier(lis.tier, kode);
+        if (currentTier === 'RM 99') {
+          return json({ ok: false, error: 'Paket RM 99 sudah termasuk semua fitur dan kuota.' }, 403);
+        }
+        if (jenis === 'katalog' && hasExplicitTier && currentTier === 'RM 29') {
+          return json({ ok: false, error: 'Fitur Katalog hanya untuk paket RM 59 ke atas.' }, 403);
+        }
         const lisId = lis.rowId || lis.$id || lis.id;
         const patchLisensi = {};
         if (jenis === 'meja') patchLisensi.max_meja = (Number(lis.max_meja) || 0) + delta;
         else if (jenis === 'pelayan') patchLisensi.max_pelayan = (Number(lis.max_pelayan) || 0) + delta;
         else if (jenis === 'kasir') patchLisensi.max_kasir = (Number(lis.max_kasir) || 0) + delta;
-        else if (jenis === 'dapur') patchLisensi.max_dapur = (Number(lis.max_dapur) || 0) + delta;
+        else if (jenis === 'dapur') {
+          patchLisensi.max_dapur = (Number(lis.max_dapur) || 0) + delta;
+          if (lis.max_staf_dapur !== undefined) patchLisensi.max_staf_dapur = (Number(lis.max_staf_dapur) || 0) + delta;
+        }
+        else if (jenis === 'menu') patchLisensi.max_menu = (Number(lis.max_menu) || 0) + delta;
         else if (jenis === 'katalog') patchLisensi.katalog = 1;
-        else return json({ ok: false, error: 'Jenis add-on tidak valid: ' + reqRow.jenis_addon }, 400);
-        const r1 = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + LICENSES_TABLE_ID + '/rows/' + encodeURIComponent(lisId), 'PATCH', { data: patchLisensi });
-        if (!r1.ok) return json({ ok: false, error: (r1.data && r1.data.message) || 'Gagal update lisensi' }, 502);
+        else if (!['laporan', 'backup', 'offline'].includes(jenis)) return json({ ok: false, error: 'Jenis add-on tidak valid: ' + reqRow.jenis_addon }, 400);
+
+        if (Object.keys(patchLisensi).length > 0) {
+          const r1 = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + LICENSES_TABLE_ID + '/rows/' + encodeURIComponent(lisId), 'PATCH', { data: patchLisensi });
+          if (!r1.ok) return json({ ok: false, error: (r1.data && r1.data.message) || 'Gagal update lisensi' }, 502);
+        } else {
+          const addonKey = 'addons_' + kode;
+          const curSetRes = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + SETTINGS_TABLE_ID + '/rows?queries[]=' + qEqual('key', addonKey) + '&limit=1', 'GET');
+          const existingSet = curSetRes.ok ? ((curSetRes.data.rows || curSetRes.data.documents || [])[0] || null) : null;
+          let curObj = {};
+          if (existingSet && existingSet.value) { try { curObj = JSON.parse(String(existingSet.value)) || {}; } catch (_) {} }
+          curObj[jenis] = true;
+          const valStr = JSON.stringify(curObj);
+          if (existingSet) {
+            const eid = existingSet.rowId || existingSet.$id || existingSet.id;
+            await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + SETTINGS_TABLE_ID + '/rows/' + encodeURIComponent(eid), 'PATCH', { data: { key: addonKey, value: valStr } });
+          } else {
+            const perms = await resolveShopOwnerPermissions(env, kode, { lisensi: lis });
+            const pSet = { rowId: 'unique()', data: { key: addonKey, value: valStr } };
+            if (perms) pSet.permissions = perms;
+            await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + SETTINGS_TABLE_ID + '/rows', 'POST', pSet);
+          }
+        }
         const r2 = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + ADDON_TABLE_ID + '/rows/' + encodeURIComponent(rowId), 'PATCH', { data: { status: 'disetujui' } });
         if (!r2.ok) return json({ ok: false, partial: true, patchLisensi, error: 'Lisensi diupdate, tapi gagal update status addon_requests' }, 502);
         return json({ ok: true, kode, jenis, delta, patchLisensi });
@@ -828,6 +942,20 @@ export default {
         if (typeof rawData.aktif === 'boolean') cleanData.aktif = rawData.aktif;
         if (typeof rawData.sampai_tanggal === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(rawData.sampai_tanggal.trim())) cleanData.sampai_tanggal = rawData.sampai_tanggal.trim();
         if (typeof rawData.nama_warung === 'string' && rawData.nama_warung.trim()) cleanData.nama_warung = rawData.nama_warung.trim().slice(0, 80);
+        if (typeof rawData.tier === 'string' && rawData.tier.trim()) {
+          cleanData.tier = normalizeTier(rawData.tier, kode || (lis && lis.kode_warung) || '');
+          const tq = getQuotaForTier(cleanData.tier, kode || (lis && lis.kode_warung) || '');
+          cleanData.max_kasir = tq.max_kasir;
+          cleanData.max_pelayan = tq.max_pelayan;
+          cleanData.max_dapur = tq.max_dapur;
+          cleanData.max_staf_dapur = tq.max_staf_dapur;
+          cleanData.max_meja = tq.max_meja;
+          cleanData.max_menu = tq.max_menu;
+          if (tq.katalog !== undefined) cleanData.katalog = tq.katalog;
+        }
+        if (typeof rawData.periode === 'string' && rawData.periode.trim()) {
+          cleanData.periode = normalizePeriode(rawData.periode);
+        }
         for (const f of numFields) {
           if (rawData[f] !== undefined && Number.isFinite(Number(rawData[f])) && Number(rawData[f]) >= 0) cleanData[f] = Math.floor(Number(rawData[f]));
         }
@@ -851,7 +979,24 @@ export default {
         const tgl = String(body?.sampai_tanggal || '').trim();
         const aktif = body?.aktif === undefined ? true : Boolean(body.aktif);
         if (!kode || !/^\d{4}-\d{2}-\d{2}$/.test(tgl)) return json({ ok: false, error: 'kode_warung dan sampai_tanggal (YYYY-MM-DD) wajib valid.' }, 400);
-        const payload = { rowId: 'unique()', data: { kode_warung: kode, sampai_tanggal: tgl, aktif } };
+        const tier = normalizeTier(body?.tier || 'RM 29', kode);
+        const periode = normalizePeriode(body?.periode || 'bulanan');
+        const q = getQuotaForTier(tier, kode);
+        const licData = {
+          kode_warung: kode,
+          sampai_tanggal: tgl,
+          aktif,
+          tier,
+          periode,
+          max_kasir: q.max_kasir,
+          max_pelayan: q.max_pelayan,
+          max_dapur: q.max_dapur,
+          max_staf_dapur: q.max_staf_dapur,
+          max_meja: q.max_meja,
+          max_menu: q.max_menu,
+          katalog: q.katalog !== undefined ? q.katalog : 0,
+        };
+        const payload = { rowId: 'unique()', data: licData };
         if (body?.email_pembeli) {
           const perms = await resolveShopOwnerPermissions(env, kode, { email: body.email_pembeli });
           if (perms) payload.permissions = perms;
@@ -886,7 +1031,7 @@ export default {
         const email = String(body?.email || body?.email_pembeli || '').trim().toLowerCase();
         if (!kode && !email) return json({ ok: false, error: 'kode_warung atau email wajib diisi' }, 400);
         if (kode === 'BOS-MASTER-1') {
-          return json({ ok: true, lisensi: { kode_warung: 'BOS-MASTER-1', aktif: true, nama_warung: 'BOS MASTER', katalog: 1, has_pin_bos: true } });
+          return json({ ok: true, lisensi: { kode_warung: 'BOS-MASTER-1', aktif: true, nama_warung: 'BOS MASTER', tier: 'RM 99', periode: 'tahunan', max_kasir: 5, max_pelayan: 10, max_dapur: 5, max_staf_dapur: 5, max_meja: 999999, max_menu: 999999, katalog: 1, has_pin_bos: true } });
         }
         const lis = kode ? await findLicenseByKode(env, kode) : await findLicenseByEmail(env, email);
         return json({ ok: true, lisensi: sanitizeLicense(lis) });
@@ -921,7 +1066,7 @@ export default {
         }
 
         const lis = cleanKode === 'BOS-MASTER-1'
-          ? { kode_warung: 'BOS-MASTER-1', aktif: true, nama_warung: 'BOS MASTER', pin_bos: env.MASTER_PIN || '', katalog: 1 }
+          ? { kode_warung: 'BOS-MASTER-1', aktif: true, nama_warung: 'BOS MASTER', pin_bos: env.MASTER_PIN || '', tier: 'RM 99', periode: 'tahunan', katalog: 1 }
           : await findLicenseByKode(env, cleanKode);
         if (!lis) {
           return json({ ok: false, error: 'Kode warung tidak ditemukan: ' + cleanKode }, 404);
@@ -1064,12 +1209,14 @@ export default {
           pin_bos: pinBos,
           aktif: true,
           sampai_tanggal: sampaiTanggal,
+          tier: 'RM 29',
+          periode: 'bulanan',
           max_dapur: 2,
           max_pelayan: 1,
           max_kasir: 1,
           max_staf_dapur: 2,
           max_meja: 15,
-          max_menu: 9999,
+          max_menu: 100,
           katalog: 0,
         };
 
@@ -1159,10 +1306,12 @@ export default {
           fetchAllTableRows(env, STAFS_TABLE_ID, [qEqual('kedai', auth.kode)]),
         ]);
         const pLower = peran.toLowerCase();
+        const tierQuota = getQuotaForTier(lis && lis.tier, auth.kode);
+        const hasExplicitTier = Boolean(lis && lis.tier && String(lis.tier).trim());
         let maxQuota = null;
-        if (pLower === 'pelayan') maxQuota = Number(lis && (lis.max_pelayan ?? lis.maxpelayan)) || 1;
-        else if (pLower === 'kasir') maxQuota = Number(lis && (lis.max_kasir ?? lis.maxkasir)) || 1;
-        else if (pLower === 'dapur') maxQuota = Number(lis && (lis.max_staf_dapur ?? lis.max_stafdapur ?? lis.maxstafdapur)) || 2;
+        if (pLower === 'pelayan') maxQuota = Math.max(Number(lis && (lis.max_pelayan ?? lis.maxpelayan)) || 0, hasExplicitTier ? tierQuota.max_pelayan : 1);
+        else if (pLower === 'kasir') maxQuota = Math.max(Number(lis && (lis.max_kasir ?? lis.maxkasir)) || 0, hasExplicitTier ? tierQuota.max_kasir : 1);
+        else if (pLower === 'dapur') maxQuota = Math.max(Number(lis && (lis.max_staf_dapur ?? lis.max_stafdapur ?? lis.maxstafdapur)) || 0, hasExplicitTier ? tierQuota.max_staf_dapur : 2);
         if (maxQuota !== null) {
           const curCount = existing.filter((s) => String(s.peran || '').trim().toLowerCase() === pLower).length;
           if (curCount >= maxQuota) {
@@ -1698,13 +1847,20 @@ export default {
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
         const raw = (body?.data && typeof body.data === 'object') ? body.data : body;
+        const wantKatalog = raw?.katalog_aktif === undefined ? true : Boolean(raw.katalog_aktif);
+        if (wantKatalog) {
+          const lisKat = await findLicenseByKode(env, auth.kode);
+          if (lisKat && lisKat.tier && normalizeTier(lisKat.tier, auth.kode) === 'RM 29') {
+            return json({ ok: false, error: 'Fitur Katalog hanya untuk paket RM 59 ke atas.' }, 403);
+          }
+        }
         const rowData = {
           kedai: auth.kode,
           nama_warung: String(raw?.nama_warung || '').trim(),
           status_buka: String(raw?.status_buka || 'Buka').trim(),
           no_wa: String(raw?.no_wa || '').trim(),
           qr_bayar_url: String(raw?.qr_bayar_url || '').trim(),
-          katalog_aktif: raw?.katalog_aktif === undefined ? true : Boolean(raw.katalog_aktif),
+          katalog_aktif: wantKatalog,
         };
         if (raw?.jam_buka !== undefined) rowData.jam_buka = String(raw.jam_buka || '').trim();
         if (raw?.banner_promo !== undefined) rowData.banner_promo = String(raw.banner_promo || '').trim();
@@ -1757,19 +1913,22 @@ export default {
         if (!env.APPWRITE_API_KEY) return json({ ok: false, error: 'APPWRITE_API_KEY belum diset di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
         const kode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
-        const paket = String(body?.paket || '').trim();
+        const paketRaw = String(body?.paket || '').trim();
         const tambahHari = parseInt(body?.tambah_hari, 10) || 0;
-        if (!kode || !paket || tambahHari <= 0) {
+        if (!kode || !paketRaw || tambahHari <= 0) {
           return json({ ok: false, error: 'kode_warung, paket, dan tambah_hari wajib valid.' }, 400);
         }
         const lis = await findLicenseByKode(env, kode);
         if (!lis) return json({ ok: false, error: 'Kode warung tidak ditemukan: ' + kode }, 404);
+        const tierReq = body?.tier ? normalizeTier(body.tier, kode) : inferTierFromPaket(paketRaw, lis.tier || 'RM 29');
+        const periodeReq = body?.periode ? normalizePeriode(body.periode) : normalizePeriode('', paketRaw);
+        const paketFinal = paketRaw.includes('RM') ? paketRaw : (tierReq + ' (' + (periodeReq === 'tahunan' ? 'Tahunan' : 'Bulanan') + ')');
         const emailPembeli = String(body?.email_pembeli || lis.email_pembeli || '').trim().toLowerCase();
         const permissions = await resolveShopOwnerPermissions(env, kode, { email: emailPembeli, lisensi: lis });
         const rowData = {
           kode_warung: kode,
           email_pembeli: emailPembeli,
-          paket,
+          paket: paketFinal,
           tambah_hari: tambahHari,
           status: 'menunggu',
           tanggal_bayar: String(body?.tanggal_bayar || new Date().toISOString().slice(0, 10)).trim(),
@@ -1794,15 +1953,28 @@ export default {
         if (!kode || !jenisAddon) {
           return json({ ok: false, error: 'kode_warung dan jenis_addon wajib diisi.' }, 400);
         }
+        if (!Object.prototype.hasOwnProperty.call(ADDON_PRICES_RM, jenisAddon)) {
+          return json({ ok: false, error: 'Jenis add-on tidak valid: ' + jenisAddon }, 400);
+        }
         const lis = await findLicenseByKode(env, kode);
         if (!lis) return json({ ok: false, error: 'Kode warung tidak ditemukan: ' + kode }, 404);
+        const currentTier = normalizeTier(lis.tier, kode);
+        if (currentTier === 'RM 99') {
+          return json({ ok: false, error: 'Paket RM 99 sudah termasuk semua fitur dan kuota.' }, 403);
+        }
+        if (currentTier === 'RM 29' && jenisAddon === 'katalog') {
+          return json({ ok: false, error: 'Fitur Katalog hanya untuk paket RM 59 ke atas.' }, 403);
+        }
         const emailPembeli = String(body?.email_pembeli || lis.email_pembeli || '').trim().toLowerCase();
         const permissions = await resolveShopOwnerPermissions(env, kode, { email: emailPembeli, lisensi: lis });
+        const hargaRm = ADDON_PRICES_RM[jenisAddon];
+        const paketRaw = String(body?.paket || '').trim();
+        const paketFinal = paketRaw || ('Tambah ' + jenisAddon + ' (RM ' + hargaRm + '/bln)');
         const rowData = {
           kode_warung: kode,
           email_pembeli: emailPembeli,
           jenis_addon: jenisAddon,
-          paket: String(body?.paket || '').trim(),
+          paket: paketFinal,
           jumlah_lama: Number(body?.jumlah_lama) || 0,
           jumlah_baru: Number(body?.jumlah_baru) || 0,
           status: 'menunggu',
@@ -1817,7 +1989,7 @@ export default {
           payload
         );
         if (!res.ok) return json({ ok: false, error: (res.data && res.data.message) || 'Gagal kirim permintaan add-on' }, 502);
-        return json({ ok: true, row: res.data });
+        return json({ ok: true, harga_rm: hargaRm, row: res.data });
       }
 
       // WEBHOOK PAYMENT

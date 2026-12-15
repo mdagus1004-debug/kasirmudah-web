@@ -10,7 +10,8 @@
     <div class="pos-brand"><span class="pos-brand-mark">W</span><span>WarungKu</span></div>
     <p class="pos-sidebar-sub"><span data-i18n="kamu_sebagai">Kamu sebagai</span>: <b data-i18n="kasir">Kasir</b></p>
   </div>
-  <button class="pos-nav-btn active" onclick="window.scrollTo({top:0,behavior:'smooth'})">💰 <span data-i18n="kasir">Kasir</span></button>
+  <button id="navSideKasirBayar" class="pos-nav-btn active" onclick="setModeKasir('bayar');window.scrollTo({top:0,behavior:'smooth'})">💰 <span data-i18n="kasir">Bayar Meja</span></button>
+  <button id="navSideKasirOrder" class="pos-nav-btn" onclick="setModeKasir('order');window.scrollTo({top:0,behavior:'smooth'})">📝 <span data-i18n="buat_order">Buat Order</span></button>
   <button class="pos-nav-btn" onclick="document.getElementById('txtShiftKasir').scrollIntoView({behavior:'smooth'})">🧾 <span data-i18n="tutup_shift">Tutup Shift</span></button>
   <button class="pos-nav-btn" onclick="document.getElementById('pilihBahasaKasir').scrollIntoView({behavior:'smooth'})">🌐 <span data-i18n="bahasa">Bahasa</span></button>
   <div class="pos-sidebar-foot">
@@ -52,9 +53,49 @@
   <div id="kasirContent" class="hidden">
     <div class="kasir-workspace">
       <div>
-        <div class="card">
-          <h2 id="txtMejaBelumLunas" data-i18n="belum_selesai">Meja Belum Lunas</h2>
-          <div id="listKasir" class="kasir-tables-grid"></div>
+        <div class="card no-print" style="padding:10px 14px;margin-bottom:14px">
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button id="tabKasirBayar" class="btn-primary" style="flex:1;min-width:150px" onclick="setModeKasir('bayar')">💰 <span data-i18n="belum_selesai">Bayar Meja</span> (<span id="badgeMejaBelumLunas">0</span>)</button>
+            <button id="tabKasirOrder" class="btn-ghost" style="flex:1;min-width:150px" onclick="setModeKasir('order')">📝 Buat Order (<span id="badgeKeranjangKasir">0</span>)</button>
+          </div>
+        </div>
+
+        <div id="panelKasirBayar">
+          <div class="card">
+            <h2 id="txtMejaBelumLunas" data-i18n="belum_selesai">Meja Belum Lunas</h2>
+            <div id="listKasir" class="kasir-tables-grid"></div>
+          </div>
+        </div>
+
+        <div id="panelKasirOrder" class="hidden">
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+              <h2 style="margin:0">📝 Pilih Meja &amp; Tipe Order</h2>
+              <div style="display:flex;gap:6px">
+                <button id="btnKasirTipeDine" class="btn-ghost is-active" onclick="pilihTipeOrderKasir('dine')" data-i18n="dine_in">Dine-In</button>
+                <button id="btnKasirTipeTake" class="btn-ghost" onclick="pilihTipeOrderKasir('takeaway')">🥡 <span data-i18n="takeaway">Takeaway</span></button>
+              </div>
+            </div>
+            <div id="listMejaKasirOrder" class="meja-grid"></div>
+            <p class="muted" style="margin:10px 0 0"><span data-i18n="meja">Meja</span>: <b id="mejaKasirOrderDipilih">-</b></p>
+          </div>
+
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+              <h2 style="margin:0" data-i18n="menu">Pilih Menu</h2>
+              <input id="cariMenuKasir" type="search" placeholder="Cari menu..." oninput="renderOrderKasir()" style="max-width:220px;min-height:36px;padding:6px 10px">
+            </div>
+            <div id="listMenuKasirOrder" class="pelayan-menu-grid"></div>
+          </div>
+
+          <div class="card">
+            <h2>🛒 Keranjang Order ke Dapur</h2>
+            <div id="isiKeranjangKasir" class="muted">Keranjang kosong</div>
+            <p id="totalKeranjangKasir" class="num" style="font-weight:800;font-size:16px;margin:12px 0 2px">Total: -</p>
+            <p id="hematKeranjangKasir" class="text-danger num" style="font-size:13px;margin:0 0 8px"></p>
+            <button id="btnKirimOrderKasir" class="btn-primary" style="width:100%" onclick="kirimOrderKasir()" data-i18n="kirim_order">Kirim ke Dapur</button>
+            <p class="toast-msg" id="kasirOrderMsg"></p>
+          </div>
         </div>
       </div>
 
@@ -99,10 +140,12 @@
 <div id="modalSplit" class="modal"><div class="modal-box" style="text-align:left"><h3 id="splitTitle" style="margin:0 0 8px" data-i18n="split_bill">Split Bill</h3><div id="splitItemsArea"></div><label data-i18n="diskon_split">Diskon Tambahan Split</label><input id="splitDiskon" type="number" min="0" step="any" placeholder="0" oninput="hitungSplitPreview()"><p id="splitTotalInfo" class="num" style="font-weight:800;margin:8px 0">-</p><div id="splitBayarArea"><label data-i18n="uang_bayar">Uang Bayar</label><input id="splitBayarInp" type="number" min="0" step="any" placeholder="0" oninput="hitungSplitPreview()"><p id="splitKembalianInfo" class="muted num"></p></div><div class="row" style="margin-top:12px"><button class="btn-primary" id="btnProsesSplit" onclick="prosesSplitBill()" data-i18n="bayar_split">Bayar Split</button><button class="btn-ghost" onclick="tutupSplitBill()" data-i18n="batal">Batal</button></div></div></div>
 <div id="modalPindah" class="modal"><div class="modal-box" style="text-align:left"><h3 id="pindahTitle" style="margin:0 0 8px" data-i18n="pindah_meja">Pindah Meja</h3><p class="muted" id="pindahSub" data-i18n="pilih_meja_tujuan">Pilih meja tujuan:</p><select id="pindahTujuan"></select><div class="row" style="margin-top:12px"><button class="btn-primary" onclick="konfirmasiPindahMeja()" data-i18n="pindahkan">Pindahkan</button><button class="btn-ghost" onclick="tutupPindahMeja()" data-i18n="batal">Batal</button></div></div></div>
 
+<div id="modalVarianKasir" class="modal"><div class="modal-box" style="text-align:left"><h3 id="varianKasirTitle" style="margin:0 0 8px" data-i18n="pilih_varian">Pilih Varian</h3><div id="varianKasirList"></div><button class="btn-ghost" style="width:100%;margin-top:10px" onclick="tutupVarianKasir()" data-i18n="batal">Batal</button></div></div>
+
 <nav class="pos-bottom-bar no-print">
-  <button class="active" onclick="window.scrollTo({top:0,behavior:'smooth'})"><span class="nav-ico">💰</span><span data-i18n="kasir">Kasir</span></button>
+  <button id="navBotKasirBayar" class="active" onclick="setModeKasir('bayar');window.scrollTo({top:0,behavior:'smooth'})"><span class="nav-ico">💰</span><span data-i18n="kasir">Bayar</span></button>
+  <button id="navBotKasirOrder" onclick="setModeKasir('order');window.scrollTo({top:0,behavior:'smooth'})"><span class="nav-ico">📝</span><span>Order</span></button>
   <button onclick="document.getElementById('txtShiftKasir').scrollIntoView({behavior:'smooth'})"><span class="nav-ico">🧾</span><span data-i18n="tutup_shift">Shift</span></button>
-  <button onclick="document.getElementById('pilihBahasaKasir').scrollIntoView({behavior:'smooth'})"><span class="nav-ico">🌐</span><span data-i18n="bahasa">Bahasa</span></button>
   <button onclick="logoutKasir()"><span class="nav-ico">⏻</span><span data-i18n="keluar">Keluar</span></button>
 </nav>
 

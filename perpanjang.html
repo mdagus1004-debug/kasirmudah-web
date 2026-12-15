@@ -6,23 +6,58 @@
 .qr-pay{margin:16px auto 0;width:196px;display:block;border-radius:12px;border:1px solid var(--line)}
 .pay-info{text-align:center;color:var(--muted);font-size:12.5px;margin:10px 0 0}
 .pay-info b{color:var(--ink);font-size:14px}
-.plan-stack{display:flex;flex-direction:column;gap:8px;margin-top:16px}
-.plan-btn{display:flex;justify-content:space-between;align-items:center;width:100%;min-height:46px;padding:12px 14px}
-.plan-btn small{font-family:var(--font-mono);color:var(--muted);font-weight:600}
+.plan-section-title{margin:18px 0 6px;font-size:12px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--ink)}
+.plan-section-sub{margin:0 0 8px;font-size:12px;color:var(--muted)}
+.plan-stack{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.plan-btn{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;min-height:54px;padding:12px 14px;text-align:left}
+.plan-btn-left{display:flex;flex-direction:column;gap:2px}
+.plan-btn-left strong{font-size:14px;color:var(--ink)}
+.plan-btn-left span{font-size:11.5px;color:var(--muted);font-weight:500;line-height:1.35}
+.plan-btn small{font-family:var(--font-mono);color:var(--ink);font-weight:800;white-space:nowrap;font-size:13px}
 </style></head><body class="auth-page">
 <div class="auth-wrap"><div class="auth-card">
 <div class="auth-eyebrow" data-i18n="kasir_restoran">Kasir Restoran</div>
-<h2 data-i18n="masa_trial_habis">Masa Trial Habis</h2>
-<p class="auth-sub" data-i18n="perpanjang_lanjut">Perpanjang untuk lanjut pakai kasir.</p>
+<h2 data-i18n="masa_trial_habis">Pilih Paket &amp; Perpanjang</h2>
+<p class="auth-sub" data-i18n="perpanjang_lanjut">Pilih paket Bulanan atau Tahunan sesuai kebutuhan warung.</p>
 <div id="pilihBahasa" style="margin-top:12px"></div>
-<div class="kode-box"><span data-i18n="kod_warung">Kode Warung</span><b id="kode"></b><input id="kodeInput" placeholder="KM-XXXX-XXXX" style="display:none;margin-top:8px"></div>
+<div class="kode-box"><span data-i18n="kod_warung">Kode Warung</span><b id="kode"></b><div id="tierAktifInfo" style="margin-top:4px;font-size:11.5px;color:var(--ink);text-transform:none"></div><input id="kodeInput" placeholder="KM-XXXX-XXXX" style="display:none;margin-top:8px"></div>
 <img class="qr-pay" src="dana.jpg" alt="QR Pembayaran">
 <p class="pay-info">DANA / WA<br><b>0877-4914-0953</b></p>
+
+<div class="plan-section-title">Bulanan</div>
 <div class="plan-stack">
-<button class="plan-btn" onclick="ajukan('1 Bulan',30)"><span data-i18n="satu_bulan">1 Bulan</span> <small>Rp 30.000</small></button>
-<button class="plan-btn" onclick="ajukan('1 Tahun',365)"><span data-i18n="satu_tahun">1 Tahun</span> <small>Rp 300.000</small></button>
-<button class="btn-primary" style="width:100%" onclick="cekLagi()" data-i18n="cek_status">Cek Status</button>
+  <button class="plan-btn" onclick="ajukan('RM 29 Bulanan',30,'RM 29','bulanan','RM 29 / bulan')">
+    <div class="plan-btn-left"><strong>Paket RM 29 / bulan</strong><span>Kasir 1, Pelayan 1, Dapur 2, Meja 15, Menu 100, Laporan Harian Ringkas</span></div>
+    <small>RM 29</small>
+  </button>
+  <button class="plan-btn" onclick="ajukan('RM 59 Bulanan',30,'RM 59','bulanan','RM 59 / bulan')">
+    <div class="plan-btn-left"><strong>Paket RM 59 / bulan</strong><span>Kasir 2, Pelayan 3, Dapur 3, Meja 30, Menu 300, Laporan Lengkap, Target, Shift, Pajak</span></div>
+    <small>RM 59</small>
+  </button>
+  <button class="plan-btn" onclick="ajukan('RM 99 Bulanan',30,'RM 99','bulanan','RM 99 / bulan')">
+    <div class="plan-btn-left"><strong>Paket RM 99 / bulan</strong><span>Kasir 5, Pelayan 10, Dapur 5, Meja Unlimited, Menu Unlimited, Katalog, Laporan Lengkap, Target, Shift, Pajak, Backup, Offline</span></div>
+    <small>RM 99</small>
+  </button>
 </div>
+
+<div class="plan-section-title">Tahunan &mdash; Bayar 10 Dapat 12</div>
+<p class="plan-section-sub">Pilihan hemat (bukan paksaan) &mdash; bayar 10 bulan langsung aktif 12 bulan.</p>
+<div class="plan-stack">
+  <button class="plan-btn" onclick="ajukan('RM 290 Tahunan (Bayar 10 Dapat 12)',365,'RM 29','tahunan','RM 290 / tahun')">
+    <div class="plan-btn-left"><strong>Paket RM 290 / tahun</strong><span>Bayar 10 Dapat 12 &bull; Kasir 1, Pelayan 1, Dapur 2, Meja 15, Menu 100, Laporan Harian Ringkas</span></div>
+    <small>RM 290</small>
+  </button>
+  <button class="plan-btn" onclick="ajukan('RM 590 Tahunan (Bayar 10 Dapat 12)',365,'RM 59','tahunan','RM 590 / tahun')">
+    <div class="plan-btn-left"><strong>Paket RM 590 / tahun</strong><span>Bayar 10 Dapat 12 &bull; Kasir 2, Pelayan 3, Dapur 3, Meja 30, Menu 300, Laporan Lengkap, Target, Shift, Pajak</span></div>
+    <small>RM 590</small>
+  </button>
+  <button class="plan-btn" onclick="ajukan('RM 990 Tahunan (Bayar 10 Dapat 12)',365,'RM 99','tahunan','RM 990 / tahun')">
+    <div class="plan-btn-left"><strong>Paket RM 990 / tahun</strong><span>Bayar 10 Dapat 12 &bull; Kasir 5, Pelayan 10, Dapur 5, Meja Unlimited, Menu Unlimited, Katalog, Laporan Lengkap, Target, Shift, Pajak, Backup, Offline</span></div>
+    <small>RM 990</small>
+  </button>
+  <button class="btn-primary" style="width:100%;margin-top:6px" onclick="cekLagi()" data-i18n="cek_status">Cek Status</button>
+</div>
+
 <p class="muted" style="text-align:center;margin-top:14px" data-i18n="bayar_qr">Bayar via QR di atas, lalu pilih paket. Tunggu approve, lalu Cek Status.</p>
 </div></div>
 <script src="config.js"></script>
@@ -30,11 +65,20 @@
 <script src="bahasa.js?v=12.0"></script>
 <script>
 function TT(k, fb){ try{ if(typeof T==='function'){ var v=T(k); if(v!==k) return v; } }catch(e){} return fb||k; }
-(function(){
+(async function(){
   var k = window.getKodeWarung();
   document.getElementById('kode').textContent = k || '-';
   if(!k) document.getElementById('kodeInput').style.display = 'block';
   if(typeof window.terapkanTerjemahanOtomatis === 'function') window.terapkanTerjemahanOtomatis();
+  if(k && typeof window.cekLisensi === 'function'){
+    try{
+      var lis = await window.cekLisensi(k);
+      if(lis){
+        var el = document.getElementById('tierAktifInfo');
+        if(el) el.textContent = 'Paket saat ini: ' + (lis.tier || 'RM 29') + ' (' + (lis.periode === 'tahunan' ? 'Tahunan' : 'Bulanan') + ')' + (lis.sampai_tanggal ? ' • s/d ' + lis.sampai_tanggal : '');
+      }
+    }catch(_){}
+  }
 })();
 function ambilKodeAktif(){
   var k = window.getKodeWarung();
@@ -44,16 +88,16 @@ function ambilKodeAktif(){
   }
   return k;
 }
-async function ajukan(paket, hari){
+async function ajukan(paket, hari, tier, periode, hargaLabel){
   var kode = ambilKodeAktif(); var email = localStorage.getItem('km_email') || '';
   if(!kode){ alert(TT('kode_warung','Kode Warung') + '!'); return; }
   var res = await fetch('/api/perpanjang/request', {
     method:'POST', headers:{ 'Content-Type':'application/json' },
-    body: JSON.stringify({ kode_warung: kode, email_pembeli: email, paket: paket, tambah_hari: hari })
+    body: JSON.stringify({ kode_warung: kode, email_pembeli: email, paket: paket, tier: tier, periode: periode, tambah_hari: hari })
   });
   var resData = await res.json().catch(()=>({}));
   if(!res.ok || !resData.ok){ alert(resData.error || TT('gagal','Gagal')); return; }
-  var pesan = 'Halo, mau perpanjang\nKode: '+kode+'\nPaket: '+paket+'\nSudah transfer ya';
+  var pesan = 'Halo, mau perpanjang\nKode: '+kode+'\nPaket: '+paket+'\nHarga: '+(hargaLabel || tier)+'\nSudah transfer ya';
   window.open('https://wa.me/6287749140953?text='+encodeURIComponent(pesan));
   alert(TT('berhasil','Berhasil') + ' - ' + TT('cek_status','Cek Status'));
 }
