@@ -498,26 +498,13 @@ let email = document.getElementById('emailLupaPin').value.trim().toLowerCase();
 if(!/^\d{4}$/.test(pinBaru)){ alert('PIN Baru 4 angka!'); return; }
 if(!otp){ alert('Isi OTP dulu'); return; }
 try{
-let userId = localStorage.getItem('km_otp_userid');
-let res = await fetch(window.WARUNG_CONFIG.APPWRITE_ENDPOINT + '/account/sessions/token', {
-method: 'POST',
-headers: { 'Content-Type': 'application/json', 'X-Appwrite-Project': window.WARUNG_CONFIG.APPWRITE_PROJECT },
-body: JSON.stringify({ userId: userId, secret: otp })
-});
-if(!res.ok) throw new Error('OTP salah / kedaluarsa');
-let sessionData = await res.json().catch(() => ({}));
-let fallbackCookies = res.headers ? (res.headers.get('x-fallback-cookies') || '') : '';
-let lis = await window.cekLisensiByEmail(email);
+if(!window.OTP || typeof window.OTP.buatSesiOTP !== 'function') throw new Error('Modul OTP belum siap');
+let otpSession = await window.OTP.buatSesiOTP(otp);
+let emailCek = email || otpSession.email;
+let lis = await window.cekLisensiByEmail(emailCek);
 if(!lis || lis.kode_warung !== KODE) throw new Error('Email bukan pemilik warung ini.');
-await window.updatePinBos(KODE, pinBaru, {
-  otpSession: {
-    userId: sessionData.userId || userId || '',
-    sessionId: sessionData.$id || sessionData.id || '',
-    secret: sessionData.secret || '',
-    fallbackCookies: fallbackCookies,
-    email: email
-  }
-});
+otpSession.email = emailCek;
+await window.updatePinBos(KODE, pinBaru, { otpSession: otpSession });
 if(LISENSI) LISENSI.has_pin_bos = true;
 localStorage.removeItem(gagalPinKey());
 localStorage.removeItem(kunciPinKey());

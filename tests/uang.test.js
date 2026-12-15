@@ -1197,6 +1197,104 @@ async function testWorkerProxyDanKeamanan() {
   }
 }
 
+async function testOtpTokenIdDanResetPinLupa() {
+  const fetchCalls = [];
+  let failVerifyWith = null;
+  const alerts = [];
+
+  const mockFetch = async (url, opts = {}) => {
+    const u = String(url);
+    const body = opts.body ? JSON.parse(opts.body) : {};
+    fetchCalls.push({ url: u, body });
+    const mk = (status, data) => ({
+      ok: status >= 200 && status < 300,
+      status,
+      headers: { get: () => '' },
+      json: async () => data,
+    });
+
+    if (u.endsWith('/account/tokens/email')) {
+      return mk(201, { $id: 'tok_appwrite_123', userId: 'km_owner' });
+    }
+    if (u.endsWith('/account/sessions/token')) {
+      if (failVerifyWith) return mk(401, { message: failVerifyWith });
+      return mk(201, { $id: 'sess_1', userId: 'km_owner', secret: 'sec_xyz' });
+    }
+    if (u === '/api/license/check') {
+      return mk(200, { ok: true, lisensi: { kode_warung: 'KM-OTP-1', aktif: true, email_pembeli: 'owner@warung.id', has_pin_bos: true } });
+    }
+    if (u === '/api/license/create-by-otp') {
+      return mk(200, { ok: true, sudahAda: true, token: 'shop_tok_1', peran: 'bos', warung: { kode_warung: 'KM-OTP-1', aktif: true } });
+    }
+    if (u === '/api/pin/update') {
+      return mk(200, { ok: true, kode: 'KM-OTP-1', token: 'shop_tok_2' });
+    }
+    if (u.startsWith('/api/')) {
+      return mk(200, { ok: true, rows: [] });
+    }
+    return mk(404, { message: 'Mock miss: ' + u });
+  };
+
+  const ctx = makeBrowserEnv({ fetch: mockFetch });
+  ctx.alert = (msg) => alerts.push(String(msg));
+  ctx.confirm = () => true;
+  loadScript(ctx, 'license.js');
+  loadScript(ctx, 'bahasa.js');
+  loadScript(ctx, 'offline.js');
+  loadScript(ctx, 'otp.js');
+
+  // 1. kirimOTP stores km_otp_tokenid = data.$id and does NOT store km_otp_userid
+  await ctx.OTP.kirimOTP('owner@warung.id');
+  assert.strictEqual(ctx.localStorage.getItem('km_otp_tokenid'), 'tok_appwrite_123');
+  assert.strictEqual(ctx.localStorage.getItem('km_otp_userid'), null);
+  assert.strictEqual(ctx.localStorage.getItem('km_otp_email'), 'owner@warung.id');
+
+  // 2. verifikasiOTP sends { tokenId, secret } (NOT userId) and surfaces real Appwrite error
+  failVerifyWith = 'Invalid token passed in the request.';
+  await assert.rejects(
+    () => ctx.OTP.verifikasiOTP('123456', 'WarungKu', false, '', 'bos'),
+    (err) => err && err.message === 'Invalid token passed in the request.'
+  );
+  const verifyReqBad = fetchCalls.find((c) => c.url.endsWith('/account/sessions/token'));
+  assert.strictEqual(verifyReqBad.body.tokenId, 'tok_appwrite_123');
+  assert.strictEqual(verifyReqBad.body.secret, '123456');
+  assert.strictEqual(verifyReqBad.body.userId, undefined);
+
+  // 3. verifikasiOTP succeeds when token is valid
+  failVerifyWith = null;
+  const vRes = await ctx.OTP.verifikasiOTP('654321', 'WarungKu', false, '', 'bos');
+  assert.strictEqual(vRes.token, 'shop_tok_1');
+
+  // 4. bos.js resetPinLupa uses shared OTP helper (sends tokenId, surfaces real Appwrite error)
+  ctx.setKodeWarung('KM-OTP-1');
+  ctx.document.getElementById = (id) => {
+    const map = {
+      otpLupaPin: { value: '112233' },
+      pinBaruLupa: { value: '4321' },
+      emailLupaPin: { value: 'owner@warung.id' },
+      boxLupaPin: { classList: { add() {}, remove() {}, toggle() {} } },
+      inputPin: { value: '' },
+    };
+    return map[id] || {
+      innerText: '', innerHTML: '', textContent: '', value: '', checked: false, disabled: false,
+      style: {}, className: '', classList: { add() {}, remove() {}, toggle() {} },
+    };
+  };
+  loadBootedModule(ctx, 'bos.js');
+
+  fetchCalls.length = 0;
+  failVerifyWith = 'Token expired in Appwrite';
+  await ctx.resetPinLupa();
+  assert.strictEqual(alerts.pop(), 'Token expired in Appwrite');
+  const bosVerifyCall = fetchCalls.find((c) => c.url.endsWith('/account/sessions/token'));
+  assert.strictEqual(bosVerifyCall.body.tokenId, 'tok_appwrite_123');
+  assert.strictEqual(bosVerifyCall.body.userId, undefined);
+
+  failVerifyWith = null;
+  await ctx.resetPinLupa();
+  assert.ok(alerts.pop().includes('PIN baru disimpan'));
+}
+
 (async () => {
   await testPajakDanService();
   await testHargaDiskonDanSplitProportion();
@@ -1211,7 +1309,8 @@ async function testWorkerProxyDanKeamanan() {
   await testKeamananRateLimitDanBackupWorker();
   await testDashboardMultiWarungReadOnly();
   await testWorkerProxyDanKeamanan();
-  console.log('ALL_TESTS_PASSED (13/13 suites)');
+  await testOtpTokenIdDanResetPinLupa();
+  console.log('ALL_TESTS_PASSED (14/14 suites)');
 })().catch((err) => {
   console.error(err);
   process.exit(1);

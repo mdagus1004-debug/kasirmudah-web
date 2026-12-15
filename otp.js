@@ -32,9 +32,9 @@
         headers: { 'Content-Type': 'application/json', 'X-Appwrite-Project': PROJECT },
         body: JSON.stringify({ userId: userId, email: email })
       });
-      var data = await res.json();
-      if(!res.ok) throw new Error(data.message || 'Gagal kirim OTP');
-      localStorage.setItem('km_otp_userid', data.userId || userId);
+      var data = await res.json().catch(function(){ return {}; });
+      if(!res.ok) throw new Error(data.message || ('Gagal kirim OTP (HTTP ' + res.status + ')'));
+      localStorage.setItem('km_otp_tokenid', data.$id || data.id || '');
       localStorage.setItem('km_otp_email', email);
       return data;
     }finally{
@@ -42,31 +42,41 @@
     }
   }
 
+  async function buatSesiOTP(otp){
+    otp = (otp || '').trim();
+    if(!otp) throw new Error('Isi kode OTP dulu');
+    var email = localStorage.getItem('km_otp_email');
+    var tokenId = localStorage.getItem('km_otp_tokenid');
+    if(!email || !tokenId) throw new Error('Kirim OTP ke email terlebih dahulu');
+
+    var res = await fetch(ENDPOINT + '/account/sessions/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Appwrite-Project': PROJECT },
+      body: JSON.stringify({ tokenId: tokenId, secret: otp })
+    });
+    var sessionData = await res.json().catch(function(){ return {}; });
+    if(!res.ok){
+      throw new Error(sessionData.message || ('Gagal verifikasi OTP (HTTP ' + res.status + ')'));
+    }
+    var fallbackCookies = (res.headers && res.headers.get && res.headers.get('x-fallback-cookies')) || '';
+    return {
+      userId: sessionData.userId || '',
+      sessionId: sessionData.$id || sessionData.id || '',
+      secret: sessionData.secret || '',
+      fallbackCookies: fallbackCookies,
+      email: email
+    };
+  }
+
   async function verifikasiOTP(otp, namaWarung, isDaftar, pinBos, peranTujuan){
     if(_verifying) throw new Error('Sedang memverifikasi...');
     otp = (otp || '').trim();
     if(!otp) throw new Error('Isi kode OTP dulu');
-    var email = localStorage.getItem('km_otp_email');
-    var userId = localStorage.getItem('km_otp_userid');
-    if(!email || !userId) throw new Error('Kirim OTP ke email terlebih dahulu');
 
     _verifying = true;
     try{
-      var res = await fetch(ENDPOINT + '/account/sessions/token', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Appwrite-Project': PROJECT },
-        body: JSON.stringify({ userId: userId, secret: otp })
-      });
-      if(!res.ok) throw new Error('OTP salah / kedaluarsa');
-      var sessionData = await res.json().catch(function(){ return {}; });
-      var fallbackCookies = (res.headers && res.headers.get && res.headers.get('x-fallback-cookies')) || '';
-      var otpSession = {
-        userId: sessionData.userId || userId,
-        sessionId: sessionData.$id || sessionData.id || '',
-        secret: sessionData.secret || '',
-        fallbackCookies: fallbackCookies,
-        email: email
-      };
+      var otpSession = await buatSesiOTP(otp);
+      var email = otpSession.email;
 
       var tujuanMap = { bos:'bos.html', kasir:'kasir.html', pelayan:'pelayan.html', dapur:'dapur.html' };
 
@@ -105,5 +115,5 @@
     }
   }
 
-  window.OTP = { kirimOTP: kirimOTP, verifikasiOTP: verifikasiOTP };
+  window.OTP = { kirimOTP: kirimOTP, buatSesiOTP: buatSesiOTP, verifikasiOTP: verifikasiOTP };
 })();
