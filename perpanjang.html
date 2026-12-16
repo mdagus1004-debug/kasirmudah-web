@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Perpanjang - KasirMudah</title>
+<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Perpanjang - KasirMudah</title>
 <link rel="stylesheet" href="style.css?v=13.0">
 <style>
 .kode-box{margin-top:16px;background:var(--warn-bg);border:1px solid var(--warn-line);border-radius:12px;padding:12px 14px;font-size:11.5px;letter-spacing:.06em;color:var(--warn);text-transform:uppercase;font-weight:700}
@@ -14,57 +14,119 @@
 .plan-btn-left strong{font-size:14px;color:var(--ink)}
 .plan-btn-left span{font-size:11.5px;color:var(--muted);font-weight:500;line-height:1.35}
 .plan-btn small{font-family:var(--font-mono);color:var(--ink);font-weight:800;white-space:nowrap;font-size:13px}
+.proof-box{display:none;margin-top:18px;padding:14px;border:1.5px solid var(--ink);border-radius:12px;background:#fff}
+.proof-box h3{margin:0 0 8px;font-size:15px;color:var(--ink)}
+.proof-warn{padding:9px 11px;border-radius:9px;background:var(--warn-bg);border:1px solid var(--warn-line);color:var(--warn);font-size:12px;font-weight:650;margin-bottom:10px;line-height:1.45}
+.field-lbl{display:block;font-size:11.5px;font-weight:700;color:var(--muted);margin:10px 0 4px;text-transform:uppercase;letter-spacing:.04em}
+.ro-row{display:flex;gap:8px;align-items:center}
+.ro-row input{flex:1;font-family:var(--font-mono);font-weight:700;background:#f3f4f6}
+.bukti-preview{display:none;margin-top:8px;max-width:100%;max-height:240px;border-radius:10px;border:1px solid var(--line);object-fit:contain;background:#f9fafb}
+.pay-msg{margin-top:10px;padding:9px 11px;border-radius:9px;font-size:12.5px;font-weight:600;display:none}
+.pay-msg.ok{display:block;background:#f0fdf4;border:1px solid #bbf7d0;color:#166534}
+.pay-msg.err{display:block;background:#fef2f2;border:1px solid #fecaca;color:#b91c1c}
+.status-card{margin-top:18px;padding:14px;border:1px solid var(--line);border-radius:12px;background:#f9fafb}
+.status-card h3{margin:0 0 8px;font-size:14px;color:var(--ink)}
+.status-item{background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-top:8px;font-size:12.5px}
+.st-badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700}
+.st-waitpay{background:#fef3c7;color:#92400e}
+.st-verify{background:#dbeafe;color:#1e40af}
+.st-active{background:#dcfce7;color:#166534}
+.st-reject{background:#fee2e2;color:#b91c1c}
+.reject-reason{margin-top:6px;padding:7px 9px;border-radius:8px;background:#fef2f2;border:1px solid #fecaca;color:#991b1b;font-size:12px}
 </style></head><body class="auth-page">
 <div class="auth-wrap"><div class="auth-card">
 <div class="auth-eyebrow" data-i18n="kasir_restoran">Kasir Restoran</div>
 <h2 data-i18n="masa_trial_habis">Pilih Paket &amp; Perpanjang</h2>
 <p class="auth-sub" data-i18n="perpanjang_lanjut">Pilih paket Bulanan atau Tahunan sesuai kebutuhan warung.</p>
 <div id="pilihBahasa" style="margin-top:12px"></div>
-<div class="kode-box"><span data-i18n="kod_warung">Kode Toko</span><b id="kode"></b><div id="tierAktifInfo" style="margin-top:4px;font-size:11.5px;color:var(--ink);text-transform:none"></div><input id="kodeInput" placeholder="KM-XXXX-XXXX" style="display:none;margin-top:8px"></div>
-<img class="qr-pay" src="dana.jpg" alt="QR Pembayaran">
-<p class="pay-info">DANA / WA<br><b>0877-4914-0953</b></p>
+<div class="kode-box"><span data-i18n="kod_warung">Kode Toko</span><b id="kode"></b><div id="tierAktifInfo" style="margin-top:4px;font-size:11.5px;color:var(--ink);text-transform:none"></div><input id="kodeInput" placeholder="KM-XXXX-XXXX" style="display:none;margin-top:8px" onchange="muatStatusPembayaran()"></div>
 
-<div class="plan-section-title">Bulanan</div>
+<img class="qr-pay" src="dana.jpg" alt="QR Pembayaran">
+<p class="pay-info">Transfer Manual DANA<br><b>0877-4914-0953</b></p>
+
+<div id="payMsg" class="pay-msg"></div>
+
+<div class="plan-section-title">1. Pilih Paket Bulanan</div>
 <div class="plan-stack">
-  <button class="plan-btn" onclick="ajukan('RM 29 Bulanan',30,'RM 29','bulanan','RM 29 / bulan')">
+  <button class="plan-btn" onclick="ajukan('RM 29 Bulanan',30,'RM 29','bulanan')">
     <div class="plan-btn-left"><strong>Paket RM 29 / bulan</strong><span>Kasir 1, Pelayan 1, Dapur 2, Meja 15, Menu 100, Laporan Harian Ringkas</span></div>
     <small>RM 29</small>
   </button>
-  <button class="plan-btn" onclick="ajukan('RM 59 Bulanan',30,'RM 59','bulanan','RM 59 / bulan')">
+  <button class="plan-btn" onclick="ajukan('RM 59 Bulanan',30,'RM 59','bulanan')">
     <div class="plan-btn-left"><strong>Paket RM 59 / bulan</strong><span>Kasir 2, Pelayan 3, Dapur 3, Meja 30, Menu 300, Laporan Lengkap, Target, Shift, Pajak</span></div>
     <small>RM 59</small>
   </button>
-  <button class="plan-btn" onclick="ajukan('RM 99 Bulanan',30,'RM 99','bulanan','RM 99 / bulan')">
+  <button class="plan-btn" onclick="ajukan('RM 99 Bulanan',30,'RM 99','bulanan')">
     <div class="plan-btn-left"><strong>Paket RM 99 / bulan</strong><span>Kasir 5, Pelayan 10, Dapur 5, Meja Unlimited, Menu Unlimited, Katalog, Laporan Lengkap, Target, Shift, Pajak, Backup, Offline</span></div>
     <small>RM 99</small>
   </button>
 </div>
 
 <div class="plan-section-title">Tahunan &mdash; Bayar 10 Dapat 12</div>
-<p class="plan-section-sub">Pilihan hemat (bukan paksaan) &mdash; bayar 10 bulan langsung aktif 12 bulan.</p>
+<p class="plan-section-sub">Pilihan hemat &mdash; bayar 10 bulan langsung aktif 12 bulan.</p>
 <div class="plan-stack">
-  <button class="plan-btn" onclick="ajukan('RM 290 Tahunan (Bayar 10 Dapat 12)',365,'RM 29','tahunan','RM 290 / tahun')">
+  <button class="plan-btn" onclick="ajukan('RM 290 Tahunan (Bayar 10 Dapat 12)',365,'RM 29','tahunan')">
     <div class="plan-btn-left"><strong>Paket RM 290 / tahun</strong><span>Bayar 10 Dapat 12 &bull; Kasir 1, Pelayan 1, Dapur 2, Meja 15, Menu 100, Laporan Harian Ringkas</span></div>
     <small>RM 290</small>
   </button>
-  <button class="plan-btn" onclick="ajukan('RM 590 Tahunan (Bayar 10 Dapat 12)',365,'RM 59','tahunan','RM 590 / tahun')">
+  <button class="plan-btn" onclick="ajukan('RM 590 Tahunan (Bayar 10 Dapat 12)',365,'RM 59','tahunan')">
     <div class="plan-btn-left"><strong>Paket RM 590 / tahun</strong><span>Bayar 10 Dapat 12 &bull; Kasir 2, Pelayan 3, Dapur 3, Meja 30, Menu 300, Laporan Lengkap, Target, Shift, Pajak</span></div>
     <small>RM 590</small>
   </button>
-  <button class="plan-btn" onclick="ajukan('RM 990 Tahunan (Bayar 10 Dapat 12)',365,'RM 99','tahunan','RM 990 / tahun')">
+  <button class="plan-btn" onclick="ajukan('RM 990 Tahunan (Bayar 10 Dapat 12)',365,'RM 99','tahunan')">
     <div class="plan-btn-left"><strong>Paket RM 990 / tahun</strong><span>Bayar 10 Dapat 12 &bull; Kasir 5, Pelayan 10, Dapur 5, Meja Unlimited, Menu Unlimited, Katalog, Laporan Lengkap, Target, Shift, Pajak, Backup, Offline</span></div>
     <small>RM 990</small>
   </button>
-  <button class="btn-primary" style="width:100%;margin-top:6px" onclick="cekLagi()" data-i18n="cek_status">Cek Status</button>
 </div>
 
-<p class="muted" style="text-align:center;margin-top:14px" data-i18n="bayar_qr">Bayar via QR di atas, lalu pilih paket. Tunggu approve, lalu Cek Status.</p>
+<div id="paymentProofBox" class="proof-box">
+  <h3>2. Konfirmasi &amp; Upload Bukti Transfer</h3>
+  <div class="proof-warn">Wajib tulis <b>Nomor Pesanan</b> di keterangan transfer DANA / bank. Tanpa nomor pesanan ini, admin akan menolak pengajuan Anda.</div>
+  <label class="field-lbl" for="ordNomor">Nomor Pesanan (Otomatis)</label>
+  <div class="ro-row">
+    <input id="ordNomor" readonly>
+    <button type="button" onclick="salinNomor()" style="white-space:nowrap">Salin</button>
+  </div>
+  <label class="field-lbl" for="ordPaket">Paket Dipilih</label>
+  <input id="ordPaket" readonly style="background:#f3f4f6">
+  <label class="field-lbl" for="ordJumlah">Jumlah yang Harus Dibayar (RM)</label>
+  <input id="ordJumlah" type="number" readonly style="background:#f3f4f6;font-family:var(--font-mono);font-weight:700">
+  <label class="field-lbl" for="ordTanggal">Tanggal Transfer</label>
+  <input id="ordTanggal" type="date">
+  <label class="field-lbl" for="ordBuktiFile">Upload Screenshot Bukti Transfer (Wajib)</label>
+  <input id="ordBuktiFile" type="file" accept="image/*" onchange="pilihBukti(this)">
+  <img id="ordBuktiPreview" class="bukti-preview" alt="Preview bukti transfer">
+  <button id="btnKirimBukti" class="btn-primary" style="width:100%;margin-top:12px" disabled onclick="kirimBuktiBayar()">Kirim Bukti Bayar</button>
+</div>
+
+<div class="status-card">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+    <h3 style="margin:0">Status Pembayaran Saya</h3>
+    <button type="button" onclick="muatStatusPembayaran()" style="padding:5px 10px;font-size:12px">Muat Ulang</button>
+  </div>
+  <div id="statusListBox" style="margin-top:8px;font-size:12.5px;color:var(--muted)">Memuat status...</div>
+</div>
+
+<button class="btn-primary" style="width:100%;margin-top:12px" onclick="cekLagi()" data-i18n="cek_status">Cek Status</button>
+<p class="muted" style="text-align:center;margin-top:10px;font-size:12px">Setelah status menjadi <b>Aktif</b>, tekan Cek Status untuk masuk kembali.</p>
 </div></div>
 <script src="config.js"></script>
 <script src="license.js"></script>
 <script src="bahasa.js?v=12.0"></script>
 <script>
 function TT(k, fb){ try{ if(typeof T==='function'){ var v=T(k); if(v!==k) return v; } }catch(e){} return fb||k; }
+function esc(s){ return String(s === undefined || s === null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+var activeOrder = null;
+var uploadedProofDataUrl = '';
+
+function setMsg(txt, isErr){
+  var el = document.getElementById('payMsg');
+  if(!el) return;
+  if(!txt){ el.className = 'pay-msg'; el.textContent = ''; return; }
+  el.textContent = txt;
+  el.className = 'pay-msg ' + (isErr ? 'err' : 'ok');
+}
+
 function hitungSisaHari(sampaiTanggal){
   if(!sampaiTanggal) return 0;
   var p = String(sampaiTanggal).slice(0,10).split('-');
@@ -73,6 +135,217 @@ function hitungSisaHari(sampaiTanggal){
   var today = new Date(); today.setHours(0,0,0,0);
   return Math.max(0, Math.ceil((target - today) / 86400000));
 }
+
+function ambilKodeAktif(){
+  var k = window.getKodeWarung();
+  if(!k){
+    k = (document.getElementById('kodeInput').value || '').trim().toUpperCase();
+    if(k && window.setKodeWarung) window.setKodeWarung(k);
+  }
+  return k;
+}
+
+function kompresBukti(file){
+  return new Promise(function(resolve, reject){
+    var img = new Image();
+    var url = URL.createObjectURL(file);
+    img.onload = function(){
+      var w = img.width, h = img.height, maxW = 900;
+      if(w > maxW){ h = Math.round(h * maxW / w); w = maxW; }
+      var canvas = document.createElement('canvas');
+      canvas.width = w; canvas.height = h;
+      canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+      URL.revokeObjectURL(url);
+      var q = 0.82, out = '';
+      for(var i = 0; i < 6; i++){
+        out = canvas.toDataURL('image/jpeg', q);
+        if(out.length < 180000) break;
+        q -= 0.12;
+      }
+      resolve(out);
+    };
+    img.onerror = function(){ URL.revokeObjectURL(url); reject(new Error('File gambar tidak bisa dibaca')); };
+    img.src = url;
+  });
+}
+
+function bukaFormBukti(order){
+  activeOrder = order;
+  uploadedProofDataUrl = '';
+  document.getElementById('ordNomor').value = order.nomor_pesanan || '';
+  document.getElementById('ordPaket').value = order.paket || '';
+  document.getElementById('ordJumlah').value = Number(order.harga_paket) || '';
+  document.getElementById('ordTanggal').value = new Date().toISOString().slice(0, 10);
+  var fEl = document.getElementById('ordBuktiFile');
+  if(fEl) fEl.value = '';
+  var prev = document.getElementById('ordBuktiPreview');
+  if(prev){ prev.src = ''; prev.style.display = 'none'; }
+  document.getElementById('btnKirimBukti').disabled = true;
+  var box = document.getElementById('paymentProofBox');
+  box.style.display = 'block';
+  box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+function salinNomor(){
+  var val = document.getElementById('ordNomor').value;
+  if(!val) return;
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(val).then(function(){ setMsg('Nomor pesanan disalin: ' + val, false); });
+  } else {
+    document.getElementById('ordNomor').select();
+    document.execCommand('copy');
+    setMsg('Nomor pesanan disalin: ' + val, false);
+  }
+}
+
+async function pilihBukti(input){
+  var file = input && input.files && input.files[0];
+  var btn = document.getElementById('btnKirimBukti');
+  var prev = document.getElementById('ordBuktiPreview');
+  uploadedProofDataUrl = '';
+  btn.disabled = true;
+  if(!file){
+    if(prev){ prev.src = ''; prev.style.display = 'none'; }
+    return;
+  }
+  try{
+    uploadedProofDataUrl = await kompresBukti(file);
+    if(prev){ prev.src = uploadedProofDataUrl; prev.style.display = 'block'; }
+    btn.disabled = !(activeOrder && uploadedProofDataUrl);
+    setMsg('', false);
+  }catch(e){
+    setMsg(e.message || 'Gagal memproses gambar bukti', true);
+  }
+}
+
+async function ajukan(paket, hari, tier, periode){
+  var kode = ambilKodeAktif();
+  var email = localStorage.getItem('km_email') || '';
+  if(!kode){ setMsg('Isi Kode Toko terlebih dahulu.', true); return; }
+  setMsg('Membuat nomor pesanan...', false);
+  try{
+    var res = await fetch('/api/perpanjang/request', {
+      method:'POST',
+      headers:{ 'Content-Type':'application/json' },
+      body: JSON.stringify({ kode_warung: kode, email_pembeli: email, paket: paket, tier: tier, periode: periode, tambah_hari: hari })
+    });
+    var resData = await res.json().catch(function(){ return {}; });
+    if(!res.ok || !resData.ok){
+      setMsg(resData.error || 'Gagal membuat pesanan', true);
+      return;
+    }
+    var ord = resData.row || {
+      id: '',
+      nomor_pesanan: resData.nomor_pesanan,
+      paket: paket,
+      harga_paket: resData.harga_paket
+    };
+    ord.type = 'perpanjang';
+    bukaFormBukti(ord);
+    setMsg('Pesanan ' + ord.nomor_pesanan + ' dibuat (Status: Menunggu Bayaran). Silakan transfer dan upload screenshot bukti.', false);
+    muatStatusPembayaran();
+  }catch(e){
+    setMsg(e.message || 'Gagal menghubungi server', true);
+  }
+}
+
+async function kirimBuktiBayar(){
+  var kode = ambilKodeAktif();
+  if(!activeOrder || !kode){ setMsg('Pilih paket terlebih dahulu.', true); return; }
+  if(!uploadedProofDataUrl){ setMsg('Upload screenshot bukti transfer wajib dilakukan sebelum mengirim.', true); return; }
+  var btn = document.getElementById('btnKirimBukti');
+  btn.disabled = true;
+  btn.textContent = 'Mengirim bukti...';
+  try{
+    var res = await fetch('/api/payment/submit-proof', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        type: 'perpanjang',
+        reqId: activeOrder.id || activeOrder.$id,
+        kode_warung: kode,
+        jumlah_dibayar: Number(document.getElementById('ordJumlah').value),
+        tanggal_bayar: document.getElementById('ordTanggal').value,
+        bukti_bayar: uploadedProofDataUrl
+      })
+    });
+    var data = await res.json().catch(function(){ return {}; });
+    if(!res.ok || !data.ok){
+      setMsg(data.error || 'Gagal mengirim bukti bayar', true);
+      btn.disabled = false;
+      btn.textContent = 'Kirim Bukti Bayar';
+      return;
+    }
+    document.getElementById('paymentProofBox').style.display = 'none';
+    activeOrder = null;
+    uploadedProofDataUrl = '';
+    setMsg('Bukti transfer untuk ' + data.nomor_pesanan + ' berhasil dikirim! Status: Menunggu Verifikasi.', false);
+    muatStatusPembayaran();
+  }catch(e){
+    setMsg(e.message || 'Gagal menghubungi server', true);
+    btn.disabled = false;
+  } finally {
+    btn.textContent = 'Kirim Bukti Bayar';
+  }
+}
+
+function badgeClass(status){
+  if(status === 'Menunggu Verifikasi') return 'st-verify';
+  if(status === 'Aktif') return 'st-active';
+  if(status === 'Ditolak') return 'st-reject';
+  return 'st-waitpay';
+}
+
+var _cachedOrders = [];
+function lanjutUploadById(id){
+  var found = _cachedOrders.find(function(o){ return (o.id || o.$id) === id; });
+  if(found && found.type === 'perpanjang') bukaFormBukti(found);
+}
+
+async function muatStatusPembayaran(){
+  var box = document.getElementById('statusListBox');
+  var kode = ambilKodeAktif();
+  if(!kode){
+    if(box) box.textContent = 'Masukkan Kode Toko untuk melihat status pembayaran.';
+    return;
+  }
+  try{
+    var res = await fetch('/api/payment/status', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kode_warung: kode })
+    });
+    var data = await res.json().catch(function(){ return {}; });
+    if(!res.ok || !data.ok){
+      box.textContent = data.error || 'Gagal memuat status pembayaran.';
+      return;
+    }
+    var orders = (data.orders || []).filter(function(o){ return o.type === 'perpanjang'; });
+    _cachedOrders = orders;
+    if(!orders.length){
+      box.textContent = 'Belum ada pesanan perpanjangan.';
+      return;
+    }
+    box.innerHTML = orders.map(function(o){
+      var oid = o.id || o.$id;
+      return '<div class="status-item">' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">' +
+          '<b style="font-family:var(--font-mono)">' + esc(o.nomor_pesanan || oid) + '</b>' +
+          '<span class="st-badge ' + badgeClass(o.status) + '">' + esc(o.status) + '</span>' +
+        '</div>' +
+        '<div style="margin-top:4px;color:var(--ink)">' + esc(o.paket) + ' &bull; <b>RM ' + esc(o.harga_paket) + '</b></div>' +
+        '<div style="margin-top:2px;font-size:11.5px;color:var(--muted)">Diajukan: ' + esc(String(o.diajukan_pada || '').slice(0, 16).replace('T', ' ')) +
+          (o.diproses_pada ? ' &bull; Diproses: ' + esc(String(o.diproses_pada).slice(0, 16).replace('T', ' ')) : '') +
+        '</div>' +
+        (o.status === 'Menunggu Bayaran' ? '<div style="margin-top:8px"><button type="button" onclick="lanjutUploadById(\'' + esc(oid) + '\')" style="padding:6px 10px;font-size:12px">Upload Bukti Bayar</button></div>' : '') +
+        (o.status === 'Ditolak' ? '<div class="reject-reason"><b>Alasan Ditolak:</b> ' + esc(o.alasan_tolak || '-') + '</div>' : '') +
+      '</div>';
+    }).join('');
+  }catch(e){
+    box.textContent = e.message || 'Gagal memuat status.';
+  }
+}
+
 (async function(){
   var k = window.getKodeWarung();
   document.getElementById('kode').textContent = k || '-';
@@ -86,7 +359,7 @@ function hitungSisaHari(sampaiTanggal){
         var tAktif = window.normalizeTierWarung ? window.normalizeTierWarung(lis.tier, lis.kode_warung) : (lis.tier || 'RM 29');
         if(el){
           if(tAktif === 'TRIAL'){
-            el.textContent = 'Paket saat ini: TRIAL (14 hari gratis, semua fitur RM 99) • Sisa: ' + hitungSisaHari(lis.sampai_tanggal) + ' hari' + (lis.sampai_tanggal ? ' • s/d ' + lis.sampai_tanggal : '');
+            el.textContent = 'Paket saat ini: TRIAL (14 hari gratis) • Sisa: ' + hitungSisaHari(lis.sampai_tanggal) + ' hari' + (lis.sampai_tanggal ? ' • s/d ' + lis.sampai_tanggal : '');
           }else{
             el.textContent = 'Paket saat ini: ' + tAktif + ' (' + (lis.periode === 'tahunan' ? 'Tahunan' : 'Bulanan') + ')' + (lis.sampai_tanggal ? ' • s/d ' + lis.sampai_tanggal : '');
           }
@@ -94,33 +367,19 @@ function hitungSisaHari(sampaiTanggal){
       }
     }catch(_){}
   }
+  muatStatusPembayaran();
 })();
-function ambilKodeAktif(){
-  var k = window.getKodeWarung();
-  if(!k){
-    k = (document.getElementById('kodeInput').value || '').trim().toUpperCase();
-    if(k && window.setKodeWarung) window.setKodeWarung(k);
-  }
-  return k;
-}
-async function ajukan(paket, hari, tier, periode, hargaLabel){
-  var kode = ambilKodeAktif(); var email = localStorage.getItem('km_email') || '';
-  if(!kode){ alert(TT('kode_warung','Kode Toko') + '!'); return; }
-  var res = await fetch('/api/perpanjang/request', {
-    method:'POST', headers:{ 'Content-Type':'application/json' },
-    body: JSON.stringify({ kode_warung: kode, email_pembeli: email, paket: paket, tier: tier, periode: periode, tambah_hari: hari })
-  });
-  var resData = await res.json().catch(()=>({}));
-  if(!res.ok || !resData.ok){ alert(resData.error || TT('gagal','Gagal')); return; }
-  var pesan = 'Halo, mau perpanjang\nKode: '+kode+'\nPaket: '+paket+'\nHarga: '+(hargaLabel || tier)+'\nSudah transfer ya';
-  window.open('https://wa.me/6287749140953?text='+encodeURIComponent(pesan));
-  alert(TT('berhasil','Berhasil') + ' - ' + TT('cek_status','Cek Status'));
-}
+
 async function cekLagi(){
   var kode = ambilKodeAktif();
-  if(!kode){ alert(TT('kode_warung','Kode Toko') + '!'); return; }
+  if(!kode){ setMsg('Isi Kode Toko terlebih dahulu.', true); return; }
+  await muatStatusPembayaran();
   var lis = await window.cekLisensi(kode);
-  if(window.isLisensiAktif(lis)){ window.location.href='bos.html'; } else { alert(TT('lisensi_tidak_aktif','Lisensi Tidak Aktif')); }
+  if(window.isLisensiAktif(lis)){
+    window.location.href = 'bos.html';
+  } else {
+    setMsg('Lisensi masih belum aktif. Silakan pantau status pesanan di atas.', true);
+  }
 }
 </script>
 </body></html>

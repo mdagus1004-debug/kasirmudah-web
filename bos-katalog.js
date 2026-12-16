@@ -165,7 +165,8 @@ if(tier === 'RM 29'){
 alert('Fitur Katalog hanya untuk paket RM 59 ke atas.');
 return;
 }
-return ajukanAddon('katalog', 0, 1);
+window.location.href = 'tambahan.html';
+return;
 }
 return origBeli(jenis);
 };

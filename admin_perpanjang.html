@@ -12,6 +12,7 @@ body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,system-ui
 input,select{width:100%;padding:10px 11px;border:1px solid var(--line);border-radius:9px;background:#f9fafb;outline:none;font-size:13.5px;color:var(--text)}
 input:focus,select:focus{border-color:#111827;background:#fff}
 button{border:1px solid var(--line);border-radius:9px;padding:9px 11px;cursor:pointer;font-weight:600;font-size:12.5px;background:var(--accent2);color:var(--text)}
+button:disabled{opacity:.45;cursor:not-allowed}
 button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
 button.danger{background:var(--danger-bg);color:var(--danger);border-color:#fecaca}
 button.small{padding:6px 9px;font-size:12px;border-radius:7px}
@@ -20,17 +21,28 @@ button.small{padding:6px 9px;font-size:12px;border-radius:7px}
 .item{border:1px solid var(--line);border-radius:10px;padding:11px;margin-top:9px;background:#fff}
 .item b{font-size:13.5px}.meta{font-size:12px;color:var(--muted)}
 .actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:9px}
-.badge{display:inline-block;padding:2px 7px;border-radius:999px;font-size:11px;font-weight:700;background:var(--ok-bg);color:var(--ok)}.badge.off{background:var(--danger-bg);color:var(--danger)}
-@media(min-width:900px){.grid{grid-template-columns:320px 1fr}.wrap{padding:18px}.item{padding:10px 12px}}
+.badge{display:inline-block;padding:2px 7px;border-radius:999px;font-size:11px;font-weight:700;background:var(--ok-bg);color:var(--ok)}
+.badge.off{background:var(--danger-bg);color:var(--danger)}
+.badge.waitpay{background:#fef3c7;color:#92400e}
+.badge.verify{background:#dbeafe;color:#1e40af}
+.filter-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.filter-tabs button.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+.pay-detail-grid{display:grid;grid-template-columns:1fr;gap:8px;margin-top:8px;padding:9px;border-radius:8px;background:#f9fafb;border:1px solid var(--line)}
+.proof-thumb{max-width:220px;max-height:150px;border-radius:8px;border:1px solid var(--line);cursor:pointer;object-fit:contain;background:#fff;display:block;margin-top:4px}
+.mismatch-warn{margin-top:6px;padding:7px 9px;border-radius:8px;background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;font-size:12px;font-weight:600}
+.modal-bg{display:none;position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:100;align-items:center;justify-content:center;padding:16px}
+.modal-box{background:#fff;border-radius:12px;padding:12px;max-width:720px;width:100%;max-height:90vh;overflow:auto;text-align:center}
+.modal-box img{max-width:100%;max-height:75vh;border-radius:8px}
+@media(min-width:900px){.grid{grid-template-columns:320px 1fr}.wrap{padding:18px}.item{padding:10px 12px}.pay-detail-grid{grid-template-columns:1fr 220px}}
 @media(max-width:899px){.grid{grid-template-columns:1fr}.wrap{padding:12px}button{padding:11px}.actions button{flex:1 1 30%}}
 </style></head>
 <body>
-<div class="top"><div><b>Admin Lisensi</b><br><span>Kontrol Lisensi</span></div><span id="pesan"></span></div>
+<div class="top"><div><b>Admin Lisensi</b><br><span>Verifikasi Pembayaran &amp; Kontrol Lisensi</span></div><span id="pesan"></span></div>
 <div class="wrap"><div class="grid">
 <div>
 <div class="card"><h3>Login Admin</h3><input id="pass" type="password" placeholder="Password Admin"><div class="row" style="margin-top:9px"><button class="primary" onclick="login()">Login</button><button onclick="gantiPassword()">Ganti Password</button></div></div>
-<div class="card" style="margin-top:12px"><h3>Buat Lisensi Baru</h3><input id="newKode" placeholder="Kode ex: BOS-ABC-1"><input id="newTanggal" type="date" style="margin-top:8px"><div class="row" style="margin-top:8px"><select id="newTier"><option value="RM 29">RM 29</option><option value="RM 59">RM 59</option><option value="RM 99">RM 99</option></select><select id="newPeriode"><option value="bulanan">Bulanan</option><option value="tahunan">Tahunan</option></select></div><button class="primary" onclick="buatLisensi()" style="width:100%;margin-top:9px">Buat Lisensi</button></div>
-<div class="card" style="margin-top:12px"><h3>Cari & Filter</h3><input id="cari" placeholder="Cari kode_warung"><div class="row" style="margin-top:9px"><button onclick="cariLisensi()">Cari</button><button onclick="loadSemua()">Semua</button><button onclick="loadList();loadAddonRequests()">Menunggu</button></div></div>
+<div class="card" style="margin-top:12px"><h3>Buat Lisensi Baru</h3><input id="newKode" placeholder="Kode ex: KM-ABC1-2DEF"><input id="newTanggal" type="date" style="margin-top:8px"><div class="row" style="margin-top:8px"><select id="newTier"><option value="RM 29">RM 29</option><option value="RM 59">RM 59</option><option value="RM 99">RM 99</option></select><select id="newPeriode"><option value="bulanan">Bulanan</option><option value="tahunan">Tahunan</option></select></div><button class="primary" onclick="buatLisensi()" style="width:100%;margin-top:9px">Buat Lisensi</button></div>
+<div class="card" style="margin-top:12px"><h3>Cari &amp; Filter</h3><input id="cari" placeholder="Cari kode_warung"><div class="row" style="margin-top:9px"><button onclick="cariLisensi()">Cari</button><button onclick="loadSemua()">Semua</button><button onclick="refreshPembayaran()">Refresh Bayar</button></div></div>
 </div>
 <div>
 <div class="card" id="panelMultiWarung" style="display:none;margin-bottom:12px">
@@ -41,20 +53,53 @@ button.small{padding:6px 9px;font-size:12px;border-radius:7px}
   <div id="multiWarungSummary" class="meta" style="margin-top:8px">Memuat...</div>
   <div id="listMultiWarung" style="margin-top:8px"></div>
 </div>
-<div class="card"><h3>Request Menunggu</h3><div id="list">Belum login</div></div>
-<div class="card" style="margin-top:12px"><h3>Add-on Menunggu</h3><div id="listAddon">Belum login</div></div>
-<div class="card" style="margin-top:12px"><h3>Semua Lisensi • Paling cepat habis di atas</h3><div id="listLisensi"></div></div>
+
+<div class="card">
+  <h3>Filter Status Pembayaran</h3>
+  <div class="filter-tabs" id="payFilterTabs">
+    <button class="small active" data-st="Menunggu Verifikasi" onclick="pilihFilterStatus(this)">Menunggu Verifikasi</button>
+    <button class="small" data-st="Menunggu Bayaran" onclick="pilihFilterStatus(this)">Menunggu Bayaran</button>
+    <button class="small" data-st="Aktif" onclick="pilihFilterStatus(this)">Aktif</button>
+    <button class="small" data-st="Ditolak" onclick="pilihFilterStatus(this)">Ditolak</button>
+    <button class="small" data-st="all" onclick="pilihFilterStatus(this)">Semua</button>
+  </div>
+</div>
+
+<div class="card" style="margin-top:12px"><h3>Verifikasi Perpanjang</h3><div id="list">Belum login</div></div>
+<div class="card" style="margin-top:12px"><h3>Verifikasi Add-on</h3><div id="listAddon">Belum login</div></div>
+<div class="card" style="margin-top:12px"><h3>Log Aktivitas Pembayaran (Permanen — Tidak Bisa Dihapus)</h3><div id="listPaymentLogs">Belum login</div></div>
+<div class="card" style="margin-top:12px"><h3>Semua Lisensi &bull; Paling cepat habis di atas</h3><div id="listLisensi"></div></div>
 </div>
 </div></div>
+
+<div id="buktiModal" class="modal-bg" onclick="tutupModalBukti()">
+  <div class="modal-box" onclick="event.stopPropagation()">
+    <img id="buktiModalImg" src="" alt="Bukti transfer">
+    <div style="margin-top:10px"><button class="primary" onclick="tutupModalBukti()">Tutup</button></div>
+  </div>
+</div>
+
 <script src="config.js"></script>
 <script src="license.js"></script>
 <script>
-var cfg = window.WARUNG_CONFIG;
 var adminToken = '';
+var currentPayStatusFilter = 'Menunggu Verifikasi';
+
 function esc(s){ return String(s === undefined || s === null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
-function escAttr(s){ return esc(String(s === undefined || s === null ? '' : s).replace(/\\/g,'\\\\').replace(/'/g,"\\'")); }
 function ambilId(row){ return row.rowId || row.$id || row.id || ''; }
 function sisaHari(tgl){ if(!tgl) return '-'; var d=new Date(tgl); var n=new Date(); n.setHours(0,0,0,0); d.setHours(0,0,0,0); return Math.ceil((d-n)/86400000) + ' hari'; }
+function fmtWaktu(iso){ return iso ? String(iso).slice(0, 19).replace('T', ' ') : '-'; }
+
+function lihatBukti(src){
+  if(!src) return;
+  document.getElementById('buktiModalImg').src = src;
+  document.getElementById('buktiModal').style.display = 'flex';
+}
+function tutupModalBukti(){
+  document.getElementById('buktiModal').style.display = 'none';
+  document.getElementById('buktiModalImg').src = '';
+}
+
 async function adminPost(url, body){
   var headers = { 'Content-Type': 'application/json' };
   if(adminToken) headers['Authorization'] = 'Bearer ' + adminToken;
@@ -69,7 +114,7 @@ async function adminPost(url, body){
   }catch(_){
     throw new Error('Koneksi gagal');
   }
-  var d = await r.json().catch(()=>({}));
+  var d = await r.json().catch(function(){ return {}; });
   return { ok: r.ok, status: r.status, data: d };
 }
 async function adminGet(url){
@@ -85,7 +130,7 @@ async function adminGet(url){
   }catch(_){
     throw new Error('Koneksi gagal');
   }
-  var d = await r.json().catch(()=>({}));
+  var d = await r.json().catch(function(){ return {}; });
   return { ok: r.ok, status: r.status, data: d };
 }
 function fmtAngkaAdmin(n){
@@ -121,7 +166,7 @@ async function loadMultiWarungOmset(){
       '<div class="item" style="background:#f9fafb;margin-top:4px">' +
       '<b>Total Gabungan (' + esc(d.bulanIni) + '): ' + esc(fmtAngkaAdmin(d.totalGabunganBulanIni)) + '</b><br>' +
       '<span class="meta">Bulan Lalu (' + esc(d.bulanLalu) + '): ' + esc(fmtAngkaAdmin(d.totalGabunganBulanLalu)) +
-      ' • Total Warung: ' + esc(d.jumlahWarung) + '</span>' +
+      ' &bull; Total Warung: ' + esc(d.jumlahWarung) + '</span>' +
       '</div>';
     var rows = Array.isArray(d.warungs) ? d.warungs : [];
     if(!rows.length){
@@ -133,9 +178,9 @@ async function loadMultiWarungOmset(){
         '<b>' + esc(w.kode_warung) + '</b> ' +
         (w.nama_warung ? '<span class="meta">(' + esc(w.nama_warung) + ')</span> ' : '') +
         (w.aktif ? '<span class="badge">AKTIF</span>' : '<span class="badge off">MATI</span>') +
-        '<div class="meta">Bulan Ini (' + esc(d.bulanIni) + '): <b>' + esc(fmtAngkaAdmin(w.omsetBulanIni)) + '</b> • ' +
+        '<div class="meta">Bulan Ini (' + esc(d.bulanIni) + '): <b>' + esc(fmtAngkaAdmin(w.omsetBulanIni)) + '</b> &bull; ' +
         'Bulan Lalu (' + esc(d.bulanLalu) + '): <b>' + esc(fmtAngkaAdmin(w.omsetBulanLalu)) + '</b>' +
-        (w.hasRekap ? '' : ' • <i>Belum ada rekap</i>') +
+        (w.hasRekap ? '' : ' &bull; <i>Belum ada rekap</i>') +
         '</div></div>';
     }).join('');
   }catch(e){
@@ -143,6 +188,21 @@ async function loadMultiWarungOmset(){
     listEl.innerHTML = '';
   }
 }
+
+function refreshPembayaran(){
+  loadList();
+  loadAddonRequests();
+  loadPaymentLogs();
+}
+
+function pilihFilterStatus(btn){
+  currentPayStatusFilter = btn.getAttribute('data-st') || 'Menunggu Verifikasi';
+  document.querySelectorAll('#payFilterTabs button').forEach(function(b){ b.classList.remove('active'); });
+  btn.classList.add('active');
+  loadList();
+  loadAddonRequests();
+}
+
 async function login(){
   var input = document.getElementById('pass').value.trim();
   if(!input){
@@ -161,13 +221,15 @@ async function login(){
     }
     adminToken = srv.data.token || '';
     document.getElementById('pesan').textContent = 'Login berhasil';
-    loadMultiWarungOmset(); loadList(); loadAddonRequests(); loadSemua();
+    loadMultiWarungOmset();
+    refreshPembayaran();
+    loadSemua();
   }catch(e){
     document.getElementById('pesan').textContent = (e && e.message === 'Koneksi gagal') ? 'Koneksi gagal' : ('Error: ' + e.message);
   }
 }
 async function gantiPassword(){
-  alert('Password admin dikelola melalui environment variable server (ADMIN_PASSWORD). Ubah langsung di pengaturan environment server.');
+  document.getElementById('pesan').textContent = 'Password admin dikelola di environment variable ADMIN_PASSWORD.';
 }
 function tebakTierPaket(paket){
   var s = String(paket || '').toUpperCase();
@@ -180,43 +242,93 @@ function tebakPeriodePaket(paket, hari){
   if(s.indexOf('tahun') !== -1 || s.indexOf('290') !== -1 || s.indexOf('590') !== -1 || s.indexOf('990') !== -1 || Number(hari) >= 360) return 'tahunan';
   return 'bulanan';
 }
+function badgeStatusPay(st){
+  if(st === 'Menunggu Verifikasi') return '<span class="badge verify">Menunggu Verifikasi</span>';
+  if(st === 'Aktif') return '<span class="badge">Aktif</span>';
+  if(st === 'Ditolak') return '<span class="badge off">Ditolak</span>';
+  return '<span class="badge waitpay">Menunggu Bayaran</span>';
+}
+
+function renderBuktiSection(x){
+  if(x.bukti_bayar){
+    return '<div><span class="meta">Screenshot Bukti:</span><img class="proof-thumb" src="' + esc(x.bukti_bayar) + '" alt="Bukti transfer" data-zoom-src="' + esc(x.bukti_bayar) + '"></div>';
+  }
+  return '<div class="meta" style="color:var(--danger)">Belum ada screenshot bukti transfer</div>';
+}
+
 async function loadList(){
-  var res = await adminGet('/api/admin/requests/list?type=perpanjang&status=menunggu');
+  var res = await adminGet('/api/admin/requests/list?type=perpanjang&status=' + encodeURIComponent(currentPayStatusFilter));
   if(!res.ok){ document.getElementById('list').innerHTML = 'Gagal load. Status: ' + esc(res.status); return; }
-  var rows = res.data.rows||[];
-  if(!rows.length){ document.getElementById('list').innerHTML='<span class="meta">Tidak ada yang menunggu</span>'; return; }
+  var rows = res.data.rows || [];
+  if(!rows.length){ document.getElementById('list').innerHTML='<span class="meta">Tidak ada data untuk filter: ' + esc(currentPayStatusFilter) + '</span>'; return; }
   document.getElementById('list').innerHTML = rows.map(function(x){
     var id = ambilId(x);
     var tDef = tebakTierPaket(x.paket);
     var pDef = tebakPeriodePaket(x.paket, x.tambah_hari);
-    return '<div class="item"><b>'+esc(x.kode_warung)+'</b> <span class="meta">'+esc(x.paket)+' • '+esc(x.email_pembeli)+'</span>' +
-      '<div class="row" style="margin-top:8px">' +
-      '<select id="reqTier_'+esc(id)+'" style="padding:6px 8px;font-size:12px"><option value="RM 29"'+(tDef==='RM 29'?' selected':'')+'>RM 29</option><option value="RM 59"'+(tDef==='RM 59'?' selected':'')+'>RM 59</option><option value="RM 99"'+(tDef==='RM 99'?' selected':'')+'>RM 99</option></select>' +
-      '<select id="reqPer_'+esc(id)+'" style="padding:6px 8px;font-size:12px"><option value="bulanan"'+(pDef==='bulanan'?' selected':'')+'>Bulanan</option><option value="tahunan"'+(pDef==='tahunan'?' selected':'')+'>Tahunan</option></select>' +
-      '</div><div class="actions">' +
-      '<button class="primary small" data-req-act="approve" data-id="'+esc(id)+'" data-kode="'+esc(x.kode_warung)+'" data-hari="'+esc(x.tambah_hari)+'">Approve</button>' +
-      '<button class="small" data-req-act="approveBeda" data-id="'+esc(id)+'" data-kode="'+esc(x.kode_warung)+'">Paket Lain</button>' +
-      '<button class="danger small" data-req-act="tolak" data-id="'+esc(id)+'">Tolak</button>' +
-      '</div></div>';
+    var hargaPaket = Number(x.harga_paket) || 0;
+    var jumlahBayar = Number(x.jumlah_dibayar) || 0;
+    var isVerify = x.status === 'Menunggu Verifikasi';
+    var hasProof = Boolean(x.bukti_bayar);
+    var amountMatch = hargaPaket > 0 && jumlahBayar === hargaPaket;
+    var canApprove = isVerify && hasProof && amountMatch;
+
+    var warnHtml = '';
+    if(isVerify && !hasProof){
+      warnHtml = '<div class="mismatch-warn">Bukti transfer belum ada — tombol Setuju dinonaktifkan.</div>';
+    } else if(isVerify && !amountMatch){
+      warnHtml = '<div class="mismatch-warn">Jumlah dibayar (RM ' + esc(jumlahBayar) + ') tidak sama dengan harga paket (RM ' + esc(hargaPaket) + ') — tombol Setuju dinonaktifkan.</div>';
+    }
+
+    return '<div class="item">' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">' +
+        '<div><b style="font-family:monospace">' + esc(x.nomor_pesanan || '-') + '</b> &bull; <b>' + esc(x.nama_warung || 'Tanpa Nama') + '</b> (' + esc(x.kode_warung) + ')</div>' +
+        badgeStatusPay(x.status) +
+      '</div>' +
+      '<div class="pay-detail-grid">' +
+        '<div>' +
+          '<div>Paket: <b>' + esc(x.paket) + '</b></div>' +
+          '<div class="meta">Harga Paket: <b>RM ' + esc(hargaPaket) + '</b> &bull; Jumlah Dibayar: <b>RM ' + esc(jumlahBayar) + '</b> &bull; Tgl Transfer: <b>' + esc(x.tanggal_bayar || '-') + '</b></div>' +
+          '<div class="meta">Diajukan: ' + esc(x.diajukan_oleh || x.email_pembeli || '-') + ' (' + esc(fmtWaktu(x.diajukan_pada || x.created_at)) + ')</div>' +
+          (x.dikirim_bukti_pada ? '<div class="meta">Bukti dikirim: ' + esc(fmtWaktu(x.dikirim_bukti_pada)) + '</div>' : '') +
+          (x.diproses_pada ? '<div class="meta">Diproses: ' + esc(x.diproses_oleh || 'Admin') + ' (' + esc(fmtWaktu(x.diproses_pada)) + ')</div>' : '') +
+          (x.status === 'Ditolak' ? '<div class="mismatch-warn">Alasan Ditolak: ' + esc(x.alasan_tolak || '-') + '</div>' : '') +
+          warnHtml +
+        '</div>' +
+        renderBuktiSection(x) +
+      '</div>' +
+      (isVerify ? (
+        '<div class="row" style="margin-top:8px">' +
+          '<select id="reqTier_' + esc(id) + '" style="padding:6px 8px;font-size:12px"><option value="RM 29"' + (tDef==='RM 29'?' selected':'') + '>RM 29</option><option value="RM 59"' + (tDef==='RM 59'?' selected':'') + '>RM 59</option><option value="RM 99"' + (tDef==='RM 99'?' selected':'') + '>RM 99</option></select>' +
+          '<select id="reqPer_' + esc(id) + '" style="padding:6px 8px;font-size:12px"><option value="bulanan"' + (pDef==='bulanan'?' selected':'') + '>Bulanan</option><option value="tahunan"' + (pDef==='tahunan'?' selected':'') + '>Tahunan</option></select>' +
+        '</div>' +
+        '<div style="margin-top:8px"><input id="alasanPerp_' + esc(id) + '" placeholder="Wajib isi alasan jika tolak (cth: Jumlah tidak sama / Bukti tidak jelas)"></div>' +
+        '<div class="actions">' +
+          '<button class="primary small" ' + (canApprove ? '' : 'disabled ') + 'data-req-act="approve" data-id="' + esc(id) + '" data-kode="' + esc(x.kode_warung) + '" data-hari="' + esc(x.tambah_hari) + '">Setuju</button>' +
+          '<button class="danger small" data-req-act="tolak" data-id="' + esc(id) + '">Tolak</button>' +
+        '</div>'
+      ) : '') +
+    '</div>';
   }).join('');
 }
+
 document.getElementById('list').addEventListener('click', function(e){
+  var img = e.target && e.target.closest ? e.target.closest('img[data-zoom-src]') : null;
+  if(img){ lihatBukti(img.getAttribute('data-zoom-src')); return; }
   var btn = e.target && e.target.closest ? e.target.closest('button[data-req-act]') : null;
-  if(!btn) return;
+  if(!btn || btn.disabled) return;
   var act = btn.getAttribute('data-req-act');
   var id = btn.getAttribute('data-id') || '';
   var kode = btn.getAttribute('data-kode') || '';
   if(act === 'approve'){
     approve(id, kode, btn.getAttribute('data-hari'));
-  }else if(act === 'approveBeda'){
-    approveBeda(id, kode);
   }else if(act === 'tolak'){
     tolak(id);
   }
 });
+
 async function approve(reqId, kode, tambahHari){
   var hari = parseInt(tambahHari, 10) || 0;
-  if(!hari || hari <= 0){ alert('Jumlah hari tidak valid'); return; }
+  if(!hari || hari <= 0){ document.getElementById('pesan').textContent = 'Jumlah hari tidak valid'; return; }
   var tEl = document.getElementById('reqTier_' + reqId);
   var pEl = document.getElementById('reqPer_' + reqId);
   var tier = tEl ? tEl.value : 'RM 29';
@@ -224,84 +336,174 @@ async function approve(reqId, kode, tambahHari){
   try{
     var r = await adminPost('/api/admin/perpanjang/approve', { reqId: reqId, kode: kode, hari: hari, tier: tier, periode: periode });
     if(!r.ok || !r.data || !r.data.ok){
-      alert((r.data && r.data.error) || ('Gagal approve. Status: ' + r.status));
+      document.getElementById('pesan').textContent = (r.data && r.data.error) || ('Gagal setujui (' + r.status + ')');
       return;
     }
-    alert(kode + ' diperpanjang sampai ' + r.data.sampai_tanggal + ' (' + (r.data.tier || tier) + ' • ' + (r.data.periode || periode) + ')');
-    loadList(); loadSemua();
+    document.getElementById('pesan').textContent = kode + ' diaktifkan sampai ' + r.data.sampai_tanggal;
+    refreshPembayaran();
+    loadSemua();
   }catch(e){
-    alert(e.message || 'Koneksi gagal');
+    document.getElementById('pesan').textContent = e.message || 'Koneksi gagal';
   }
 }
-async function approveBeda(reqId, kode){ var hari = parseInt(prompt('Tambah berapa hari? ex: 30 / 365'),10) || 0; if(!hari || hari <= 0) return; approve(reqId, kode, hari); }
+
 async function tolak(reqId){
-  if(!confirm('Tolak request ini?')) return;
+  var el = document.getElementById('alasanPerp_' + reqId);
+  var alasan = el ? el.value.trim() : '';
+  if(!alasan){
+    document.getElementById('pesan').textContent = 'Wajib tulis alasan penolakan dulu.';
+    if(el) el.focus();
+    return;
+  }
   try{
-    var r = await adminPost('/api/admin/perpanjang/tolak', { reqId: reqId });
-    if(!r.ok || !r.data || !r.data.ok){ alert((r.data && r.data.error) || 'Gagal tolak'); return; }
-    alert('Ditolak'); loadList();
-  }catch(e){ alert(e.message || 'Koneksi gagal'); }
+    var r = await adminPost('/api/admin/perpanjang/tolak', { reqId: reqId, alasan: alasan });
+    if(!r.ok || !r.data || !r.data.ok){
+      document.getElementById('pesan').textContent = (r.data && r.data.error) || 'Gagal tolak';
+      return;
+    }
+    document.getElementById('pesan').textContent = 'Pesanan ditolak.';
+    refreshPembayaran();
+  }catch(e){
+    document.getElementById('pesan').textContent = e.message || 'Koneksi gagal';
+  }
 }
+
 async function loadAddonRequests(){
   var el = document.getElementById('listAddon');
   if(!el) return;
-  var res = await adminGet('/api/admin/requests/list?type=addon&status=menunggu');
+  var res = await adminGet('/api/admin/requests/list?type=addon&status=' + encodeURIComponent(currentPayStatusFilter));
   if(!res.ok){ el.innerHTML = 'Gagal load. Status: ' + esc(res.status); return; }
   var rows = res.data.rows || [];
-  if(!rows.length){ el.innerHTML = '<span class="meta">Tidak ada add-on yang menunggu</span>'; return; }
+  if(!rows.length){ el.innerHTML = '<span class="meta">Tidak ada add-on untuk filter: ' + esc(currentPayStatusFilter) + '</span>'; return; }
   el.innerHTML = rows.map(function(x){
     var id = ambilId(x);
+    var hargaPaket = Number(x.harga_paket) || 0;
+    var jumlahBayar = Number(x.jumlah_dibayar) || 0;
+    var isVerify = x.status === 'Menunggu Verifikasi';
+    var hasProof = Boolean(x.bukti_bayar);
+    var amountMatch = hargaPaket > 0 && jumlahBayar === hargaPaket;
+    var canApprove = isVerify && hasProof && amountMatch;
+
+    var warnHtml = '';
+    if(isVerify && !hasProof){
+      warnHtml = '<div class="mismatch-warn">Bukti transfer belum ada — tombol Setuju dinonaktifkan.</div>';
+    } else if(isVerify && !amountMatch){
+      warnHtml = '<div class="mismatch-warn">Jumlah dibayar (RM ' + esc(jumlahBayar) + ') tidak sama dengan harga paket (RM ' + esc(hargaPaket) + ') — tombol Setuju dinonaktifkan.</div>';
+    }
+
     return '<div class="item">' +
-      '<b>' + esc(x.kode_warung) + '</b> ' +
-      '<span class="badge">' + esc(x.jenis_addon) + '</span> ' +
-      '<span class="meta">' + esc(x.paket) + ' • ' + esc(x.email_pembeli) + '</span>' +
-      '<div class="meta">Lama: ' + esc(x.jumlah_lama) + ' → Baru: ' + esc(x.jumlah_baru) + ' • ' + esc(x.tanggal_bayar) + '</div>' +
-      '<div class="actions">' +
-      '<button class="primary small" data-addon-act="approve" data-id="' + esc(id) + '" data-kode="' + esc(x.kode_warung) + '" data-jenis="' + esc(x.jenis_addon) + '" data-jumlah="' + esc(x.jumlah_baru) + '">Approve</button>' +
-      '<button class="danger small" data-addon-act="tolak" data-id="' + esc(id) + '">Tolak</button>' +
-      '</div></div>';
+      '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">' +
+        '<div><b style="font-family:monospace">' + esc(x.nomor_pesanan || '-') + '</b> &bull; <b>' + esc(x.nama_warung || 'Tanpa Nama') + '</b> (' + esc(x.kode_warung) + ') <span class="badge">' + esc(x.jenis_addon) + '</span></div>' +
+        badgeStatusPay(x.status) +
+      '</div>' +
+      '<div class="pay-detail-grid">' +
+        '<div>' +
+          '<div>Paket: <b>' + esc(x.paket) + '</b></div>' +
+          '<div class="meta">Harga Paket: <b>RM ' + esc(hargaPaket) + '</b> &bull; Jumlah Dibayar: <b>RM ' + esc(jumlahBayar) + '</b> &bull; Tgl Transfer: <b>' + esc(x.tanggal_bayar || '-') + '</b></div>' +
+          '<div class="meta">Kuota: ' + esc(x.jumlah_lama) + ' &rarr; ' + esc(x.jumlah_baru) + ' &bull; Diajukan: ' + esc(x.diajukan_oleh || x.email_pembeli || '-') + ' (' + esc(fmtWaktu(x.diajukan_pada || x.created_at)) + ')</div>' +
+          (x.dikirim_bukti_pada ? '<div class="meta">Bukti dikirim: ' + esc(fmtWaktu(x.dikirim_bukti_pada)) + '</div>' : '') +
+          (x.diproses_pada ? '<div class="meta">Diproses: ' + esc(x.diproses_oleh || 'Admin') + ' (' + esc(fmtWaktu(x.diproses_pada)) + ')</div>' : '') +
+          (x.status === 'Ditolak' ? '<div class="mismatch-warn">Alasan Ditolak: ' + esc(x.alasan_tolak || '-') + '</div>' : '') +
+          warnHtml +
+        '</div>' +
+        renderBuktiSection(x) +
+      '</div>' +
+      (isVerify ? (
+        '<div style="margin-top:8px"><input id="alasanAddon_' + esc(id) + '" placeholder="Wajib isi alasan jika tolak (cth: Jumlah tidak sama / Bukti tidak jelas)"></div>' +
+        '<div class="actions">' +
+          '<button class="primary small" ' + (canApprove ? '' : 'disabled ') + 'data-addon-act="approve" data-id="' + esc(id) + '" data-kode="' + esc(x.kode_warung) + '" data-jenis="' + esc(x.jenis_addon) + '">Setuju</button>' +
+          '<button class="danger small" data-addon-act="tolak" data-id="' + esc(id) + '">Tolak</button>' +
+        '</div>'
+      ) : '') +
+    '</div>';
   }).join('');
 }
+
 document.getElementById('listAddon').addEventListener('click', function(e){
+  var img = e.target && e.target.closest ? e.target.closest('img[data-zoom-src]') : null;
+  if(img){ lihatBukti(img.getAttribute('data-zoom-src')); return; }
   var btn = e.target && e.target.closest ? e.target.closest('button[data-addon-act]') : null;
-  if(!btn) return;
+  if(!btn || btn.disabled) return;
   var act = btn.getAttribute('data-addon-act');
   var id = btn.getAttribute('data-id') || '';
   if(act === 'approve'){
-    approveAddon(id, btn.getAttribute('data-kode') || '', btn.getAttribute('data-jenis') || '', Number(btn.getAttribute('data-jumlah')));
+    approveAddon(id, btn.getAttribute('data-kode') || '', btn.getAttribute('data-jenis') || '');
   }else if(act === 'tolak'){
     tolakAddon(id);
   }
 });
-async function approveAddon(rowId, kodeWarung, jenisAddon, jumlahBaru){
+
+async function approveAddon(rowId, kodeWarung, jenisAddon){
   try{
     var r = await adminPost('/api/admin/addon/approve', { rowId: rowId });
     if(!r.ok || !r.data || !r.data.ok){
-      alert((r.data && r.data.error) || ('Gagal approve add-on. Status: ' + r.status));
-      if(r.status === 409) loadAddonRequests();
+      document.getElementById('pesan').textContent = (r.data && r.data.error) || ('Gagal setujui add-on (' + r.status + ')');
+      if(r.status === 409) refreshPembayaran();
       return;
     }
     var kode = r.data.kode || kodeWarung;
     var jenis = r.data.jenis || jenisAddon;
-    var delta = r.data.delta;
-    alert(kode + ' add-on ' + jenis + ' disetujui!' + (jenis === 'katalog' ? '' : ' (+' + delta + ')'));
-    loadAddonRequests();
+    document.getElementById('pesan').textContent = kode + ' add-on ' + jenis + ' diaktifkan.';
+    refreshPembayaran();
     loadSemua();
   }catch(e){
-    alert(e.message || 'Koneksi gagal');
+    document.getElementById('pesan').textContent = e.message || 'Koneksi gagal';
   }
 }
+
 async function tolakAddon(rowId){
-  if(!confirm('Tolak request add-on ini?')) return;
+  var el = document.getElementById('alasanAddon_' + rowId);
+  var alasan = el ? el.value.trim() : '';
+  if(!alasan){
+    document.getElementById('pesan').textContent = 'Wajib tulis alasan penolakan add-on dulu.';
+    if(el) el.focus();
+    return;
+  }
   try{
-    var r = await adminPost('/api/admin/addon/tolak', { rowId: rowId });
-    if(!r.ok || !r.data || !r.data.ok){ alert((r.data && r.data.error) || 'Gagal tolak'); return; }
-    alert('Ditolak');
-    loadAddonRequests();
-  }catch(e){ alert(e.message || 'Koneksi gagal'); }
+    var r = await adminPost('/api/admin/addon/tolak', { rowId: rowId, alasan: alasan });
+    if(!r.ok || !r.data || !r.data.ok){
+      document.getElementById('pesan').textContent = (r.data && r.data.error) || 'Gagal tolak';
+      return;
+    }
+    document.getElementById('pesan').textContent = 'Add-on ditolak.';
+    refreshPembayaran();
+  }catch(e){
+    document.getElementById('pesan').textContent = e.message || 'Koneksi gagal';
+  }
 }
+
+async function loadPaymentLogs(){
+  var el = document.getElementById('listPaymentLogs');
+  if(!el) return;
+  var res = await adminGet('/api/admin/payment/logs');
+  if(!res.ok){ el.innerHTML = 'Gagal load log. Status: ' + esc(res.status); return; }
+  var rows = res.data.rows || [];
+  if(!rows.length){ el.innerHTML = '<span class="meta">Belum ada log aktivitas pembayaran.</span>'; return; }
+  var aksiLabel = {
+    BAYAR_BUAT: 'Buat Pesanan',
+    BAYAR_KIRIM_BUKTI: 'Kirim Bukti Transfer',
+    BAYAR_SETUJU: 'Disetujui Admin',
+    BAYAR_TOLAK: 'Ditolak Admin'
+  };
+  el.innerHTML = rows.map(function(l){
+    var d = l.detail_obj || {};
+    return '<div class="item">' +
+      '<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">' +
+        '<div><b>' + esc(aksiLabel[l.aksi] || l.aksi) + '</b> &bull; <span style="font-family:monospace">' + esc(d.nomor_pesanan || '-') + '</span></div>' +
+        '<span class="meta">' + esc(fmtWaktu(d.waktu || l.created_at)) + '</span>' +
+      '</div>' +
+      '<div class="meta">Kedai: <b>' + esc(l.nama_warung || '-') + '</b> (' + esc(l.kode_warung) + ') &bull; Oleh: <b>' + esc(l.oleh || '-') + '</b></div>' +
+      '<div class="meta">Paket: ' + esc(d.paket || '-') + ' &bull; Harga: RM ' + esc(d.harga_paket || 0) +
+        (d.jumlah_dibayar ? ' &bull; Dibayar: RM ' + esc(d.jumlah_dibayar) : '') +
+        (l.dari || l.ke ? ' &bull; Status: ' + esc(l.dari || 'Awal') + ' &rarr; <b>' + esc(l.ke) + '</b>' : '') +
+      '</div>' +
+      (d.alasan ? '<div class="mismatch-warn">Alasan Tolak: ' + esc(d.alasan) + '</div>' : '') +
+    '</div>';
+  }).join('');
+}
+
 async function loadSemua(){ var res = await adminGet('/api/admin/licenses/list'); if(!res.ok){ document.getElementById('listLisensi').innerHTML = 'Gagal load. Status: '+esc(res.status); return; } tampilLisensi(res.data.rows||[]); }
-async function cariLisensi(){ var k = document.getElementById('cari').value.trim().toUpperCase(); if(!k){ alert('Isi kode dulu'); return; } var res = await adminGet('/api/admin/licenses/list?kode=' + encodeURIComponent(k)); if(!res.ok){ document.getElementById('listLisensi').innerHTML = 'Gagal cari. Status: '+esc(res.status); return; } tampilLisensi(res.data.rows||[]); }
+async function cariLisensi(){ var k = document.getElementById('cari').value.trim().toUpperCase(); if(!k){ document.getElementById('pesan').textContent = 'Isi kode dulu'; return; } var res = await adminGet('/api/admin/licenses/list?kode=' + encodeURIComponent(k)); if(!res.ok){ document.getElementById('listLisensi').innerHTML = 'Gagal cari. Status: '+esc(res.status); return; } tampilLisensi(res.data.rows||[]); }
 function tampilLisensi(rows){
   if(!rows.length){ document.getElementById('listLisensi').innerHTML='<span class="meta">Tidak ada</span>'; return; }
   rows.sort(function(a,b){ return new Date(a.sampai_tanggal||'2099') - new Date(b.sampai_tanggal||'2099'); });
@@ -312,8 +514,8 @@ function tampilLisensi(rows){
     var pCur = x.periode === 'tahunan' ? 'tahunan' : 'bulanan';
     var tierBadge = isTrial
       ? '<span class="badge" style="background:#fef3c7;color:#92400e">TRIAL</span>'
-      : '<span class="badge" style="background:#eef2ff;color:#3730a3">'+esc(tCur)+' • '+(pCur==='tahunan'?'Tahunan':'Bulanan')+'</span>';
-    return '<div class="item"><b>'+esc(x.kode_warung)+'</b> '+(x.aktif?'<span class="badge">AKTIF</span>':'<span class="badge off">MATI</span>')+' '+tierBadge+'<br><span class="meta">Sampai: '+esc(x.sampai_tanggal)+' • Sisa: '+esc(sisaHari(x.sampai_tanggal))+'</span>' +
+      : '<span class="badge" style="background:#eef2ff;color:#3730a3">'+esc(tCur)+' &bull; '+(pCur==='tahunan'?'Tahunan':'Bulanan')+'</span>';
+    return '<div class="item"><b>'+esc(x.kode_warung)+'</b> '+(x.aktif?'<span class="badge">AKTIF</span>':'<span class="badge off">MATI</span>')+' '+tierBadge+'<br><span class="meta">Sampai: '+esc(x.sampai_tanggal)+' &bull; Sisa: '+esc(sisaHari(x.sampai_tanggal))+'</span>' +
       '<div class="row" style="margin-top:8px">' +
       '<select id="licTier_'+esc(id)+'" style="padding:6px 8px;font-size:12px"><option value="RM 29"'+(tCur==='RM 29'?' selected':'')+'>RM 29</option><option value="RM 59"'+(tCur==='RM 59'?' selected':'')+'>RM 59</option><option value="RM 99"'+(tCur==='RM 99'?' selected':'')+'>RM 99</option></select>' +
       '<select id="licPer_'+esc(id)+'" style="padding:6px 8px;font-size:12px"><option value="bulanan"'+(pCur==='bulanan'?' selected':'')+'>Bulanan</option><option value="tahunan"'+(pCur==='tahunan'?' selected':'')+'>Tahunan</option></select>' +
@@ -345,63 +547,63 @@ async function simpanPaketLisensi(id, kode){
   var periode = (document.getElementById('licPer_' + id) || {}).value || 'bulanan';
   try{
     var r = await adminPost('/api/admin/license/patch', { id: id, kode: kode, data: { tier: tier, periode: periode } });
-    if(!r.ok || !r.data || !r.data.ok){ alert((r.data && r.data.error) || 'Gagal ubah paket'); return; }
-    alert(kode + ' diubah ke ' + tier + ' (' + periode + ')'); loadSemua();
-  }catch(e){ alert(e.message || 'Koneksi gagal'); }
+    if(!r.ok || !r.data || !r.data.ok){ document.getElementById('pesan').textContent = (r.data && r.data.error) || 'Gagal ubah paket'; return; }
+    document.getElementById('pesan').textContent = kode + ' diubah ke ' + tier + ' (' + periode + ')'; loadSemua();
+  }catch(e){ document.getElementById('pesan').textContent = e.message || 'Koneksi gagal'; }
 }
 async function matikan(id,kode){
   if(!confirm('Matikan '+kode+'?')) return;
   try{
     var r = await adminPost('/api/admin/license/patch', { id: id, kode: kode, data: { aktif: false } });
-    if(!r.ok || !r.data || !r.data.ok){ alert((r.data && r.data.error) || 'Gagal matikan'); return; }
-    alert(kode+' dimatikan'); loadSemua();
-  }catch(e){ alert(e.message || 'Koneksi gagal'); }
+    if(!r.ok || !r.data || !r.data.ok){ document.getElementById('pesan').textContent = (r.data && r.data.error) || 'Gagal matikan'; return; }
+    document.getElementById('pesan').textContent = kode+' dimatikan'; loadSemua();
+  }catch(e){ document.getElementById('pesan').textContent = e.message || 'Koneksi gagal'; }
 }
 async function aktifkan(id,kode){
   try{
     var r = await adminPost('/api/admin/license/patch', { id: id, kode: kode, data: { aktif: true } });
-    if(!r.ok || !r.data || !r.data.ok){ alert((r.data && r.data.error) || 'Gagal aktifkan'); return; }
-    alert(kode+' diaktifkan'); loadSemua();
-  }catch(e){ alert(e.message || 'Koneksi gagal'); }
+    if(!r.ok || !r.data || !r.data.ok){ document.getElementById('pesan').textContent = (r.data && r.data.error) || 'Gagal aktifkan'; return; }
+    document.getElementById('pesan').textContent = kode+' diaktifkan'; loadSemua();
+  }catch(e){ document.getElementById('pesan').textContent = e.message || 'Koneksi gagal'; }
 }
 async function ubahTanggal(id,kode){
   var t = prompt('Tanggal baru untuk '+kode+' (YYYY-MM-DD):');
   if(!t) return;
   try{
     var r = await adminPost('/api/admin/license/patch', { id: id, kode: kode, data: { sampai_tanggal: t.trim() } });
-    if(!r.ok || !r.data || !r.data.ok){ alert((r.data && r.data.error) || 'Gagal ubah tanggal'); return; }
-    alert(kode+' diubah ke '+t); loadSemua();
-  }catch(e){ alert(e.message || 'Koneksi gagal'); }
+    if(!r.ok || !r.data || !r.data.ok){ document.getElementById('pesan').textContent = (r.data && r.data.error) || 'Gagal ubah tanggal'; return; }
+    document.getElementById('pesan').textContent = kode+' diubah ke '+t; loadSemua();
+  }catch(e){ document.getElementById('pesan').textContent = e.message || 'Koneksi gagal'; }
 }
 async function tambahHariManual(id,kode,sampaiLama){
   var h = parseInt(prompt('Tambah berapa hari untuk '+kode+'?'),10) || 0;
   if(!h || h <= 0) return;
   try{
     var r = await adminPost('/api/admin/license/patch', { id: id, kode: kode, tambah_hari: h });
-    if(!r.ok || !r.data || !r.data.ok){ alert((r.data && r.data.error) || 'Gagal tambah hari'); return; }
+    if(!r.ok || !r.data || !r.data.ok){ document.getElementById('pesan').textContent = (r.data && r.data.error) || 'Gagal tambah hari'; return; }
     var sampai = (r.data.data && r.data.data.sampai_tanggal) || '';
-    alert(kode+' ditambah '+h+' hari sampai '+sampai); loadSemua();
-  }catch(e){ alert(e.message || 'Koneksi gagal'); }
+    document.getElementById('pesan').textContent = kode+' ditambah '+h+' hari sampai '+sampai; loadSemua();
+  }catch(e){ document.getElementById('pesan').textContent = e.message || 'Koneksi gagal'; }
 }
 async function hapusLisensi(id,kode){
   if(!confirm('HAPUS permanen '+kode+'?')) return;
   try{
     var r = await adminPost('/api/admin/license/delete', { id: id, kode: kode });
-    if(r.ok && r.data && r.data.ok){ alert(kode+' dihapus'); loadSemua(); }
-    else { alert((r.data && r.data.error) || ('Gagal hapus. Status: '+r.status)); }
-  }catch(e){ alert(e.message || 'Koneksi gagal'); }
+    if(r.ok && r.data && r.data.ok){ document.getElementById('pesan').textContent = kode+' dihapus'; loadSemua(); }
+    else { document.getElementById('pesan').textContent = (r.data && r.data.error) || ('Gagal hapus. Status: '+r.status); }
+  }catch(e){ document.getElementById('pesan').textContent = e.message || 'Koneksi gagal'; }
 }
 async function buatLisensi(){
   var kode = document.getElementById('newKode').value.trim().toUpperCase();
   var tgl = document.getElementById('newTanggal').value;
   var tier = (document.getElementById('newTier') || {}).value || 'RM 29';
   var periode = (document.getElementById('newPeriode') || {}).value || 'bulanan';
-  if(!kode||!tgl){ alert('Isi kode + tanggal'); return; }
+  if(!kode||!tgl){ document.getElementById('pesan').textContent = 'Isi kode + tanggal'; return; }
   try{
     var res = await adminPost('/api/admin/license/create', { kode_warung: kode, sampai_tanggal: tgl, tier: tier, periode: periode, aktif: true });
-    if(res.ok && res.data && res.data.ok){ alert('Lisensi '+kode+' ('+tier+' '+periode+') dibuat sampai '+tgl); loadSemua(); }
-    else { alert('Gagal buat: ' + ((res.data && res.data.error) || res.status)); }
-  }catch(e){ alert(e.message || 'Koneksi gagal'); }
+    if(res.ok && res.data && res.data.ok){ document.getElementById('pesan').textContent = 'Lisensi '+kode+' ('+tier+' '+periode+') dibuat sampai '+tgl; loadSemua(); }
+    else { document.getElementById('pesan').textContent = 'Gagal buat: ' + ((res.data && res.data.error) || res.status); }
+  }catch(e){ document.getElementById('pesan').textContent = e.message || 'Koneksi gagal'; }
 }
 </script>
 </body></html>

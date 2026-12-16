@@ -580,6 +580,16 @@ async function testUangFormatting() {
 
 async function testApproveAddonDelta() {
   const { default: worker } = await getWorkerMod();
+  const sampleProof = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA==';
+  const mkAddonMeta = (reqId, jenis, harga, nomor) => ({
+    id: 'm_' + reqId,
+    key: 'pay_meta_addon_' + reqId,
+    value: JSON.stringify({
+      reqId, type: 'addon', nomor_pesanan: nomor, kode_warung: 'KM-ADD-1',
+      jenis_addon: jenis, harga_paket: harga, jumlah_dibayar: harga,
+      bukti_bayar: sampleProof, status: 'Menunggu Verifikasi',
+    }),
+  });
   const env = makeMockWorkerEnv({
     tables: {
       licenses: [
@@ -594,10 +604,16 @@ async function testApproveAddonDelta() {
         },
       ],
       addon_requests: [
-        { id: 'from_tambahan', kode_warung: 'KM-ADD-1', jenis_addon: 'meja', jumlah_lama: 0, jumlah_baru: 15, status: 'menunggu' },
-        { id: 'from_bos', kode_warung: 'KM-ADD-1', jenis_addon: 'meja', jumlah_lama: 15, jumlah_baru: 30, status: 'menunggu' },
-        { id: 'kat', kode_warung: 'KM-ADD-1', jenis_addon: 'katalog', jumlah_lama: 0, jumlah_baru: 1, status: 'menunggu' },
-        { id: 'bad_delta', kode_warung: 'KM-ADD-1', jenis_addon: 'meja', jumlah_lama: 30, jumlah_baru: 10, status: 'menunggu' },
+        { id: 'from_tambahan', kode_warung: 'KM-ADD-1', jenis_addon: 'meja', jumlah_lama: 0, jumlah_baru: 15, status: 'Menunggu Verifikasi' },
+        { id: 'from_bos', kode_warung: 'KM-ADD-1', jenis_addon: 'meja', jumlah_lama: 15, jumlah_baru: 30, status: 'Menunggu Verifikasi' },
+        { id: 'kat', kode_warung: 'KM-ADD-1', jenis_addon: 'katalog', jumlah_lama: 0, jumlah_baru: 1, status: 'Menunggu Verifikasi' },
+        { id: 'bad_delta', kode_warung: 'KM-ADD-1', jenis_addon: 'meja', jumlah_lama: 30, jumlah_baru: 10, status: 'Menunggu Verifikasi' },
+      ],
+      settings: [
+        mkAddonMeta('from_tambahan', 'meja', 10, 'KM-20261217-001'),
+        mkAddonMeta('from_bos', 'meja', 10, 'KM-20261217-002'),
+        mkAddonMeta('kat', 'katalog', 25, 'KM-20261217-003'),
+        mkAddonMeta('bad_delta', 'meja', 10, 'KM-20261217-004'),
       ],
     },
   });
@@ -1275,20 +1291,116 @@ async function testWorkerProxyDanKeamanan() {
   const katDisabled = await callWorker(worker, env, '/api/menu/list', 'POST', { kode_warung: 'KM-OTHER-2', source: 'katalog' });
   assert.strictEqual(katDisabled.status, 403);
 
-  // 7b. /api/perpanjang/request & /api/addon/request
+  // 7b. Masalah 3: Nomor pesanan otomatis, bukti wajib, 4 status 1-arah, validasi jumlah & alasan admin, log permanen
+  const sampleProof = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA==';
+  const adminSess = await callWorker(worker, env, '/api/admin/session', 'POST', { password: 'test-admin-password' });
+  assert.strictEqual(adminSess.status, 200);
+  const admHdr = { Authorization: 'Bearer ' + adminSess.body.token };
+
   const perpRes = await callWorker(worker, env, '/api/perpanjang/request', 'POST', {
-    kode_warung: 'KM-PROXY-1', paket: '1 Bulan', tambah_hari: 30, email_pembeli: 'owner@test.com',
+    kode_warung: 'KM-PROXY-1', paket: 'RM 59 Bulanan', tier: 'RM 59', periode: 'bulanan', tambah_hari: 30, email_pembeli: 'owner@test.com',
   });
   assert.strictEqual(perpRes.status, 200);
   assert.ok(perpRes.body.row.$id);
+  assert.ok(/^KM-\d{8}-001$/.test(perpRes.body.nomor_pesanan), 'First order must be KM-YYYYMMDD-001');
+  assert.strictEqual(perpRes.body.harga_paket, 59);
+  assert.strictEqual(perpRes.body.row.status, 'Menunggu Bayaran');
 
+  // Cannot approve before proof uploaded
+  const approvePremature = await callWorker(worker, env, '/api/admin/perpanjang/approve', 'POST', {
+    reqId: perpRes.body.row.$id, kode: 'KM-PROXY-1', hari: 30,
+  }, admHdr);
+  assert.strictEqual(approvePremature.status, 409);
+
+  // Proof upload requires valid screenshot
+  const badProof = await callWorker(worker, env, '/api/payment/submit-proof', 'POST', {
+    type: 'perpanjang', reqId: perpRes.body.row.$id, kode_warung: 'KM-PROXY-1', jumlah_dibayar: 59, bukti_bayar: '',
+  });
+  assert.strictEqual(badProof.status, 400);
+
+  // Submit proof with mismatched amount (RM 50 instead of RM 59) -> status moves to Menunggu Verifikasi, admin approve MUST reject
+  const mismatchProof = await callWorker(worker, env, '/api/payment/submit-proof', 'POST', {
+    type: 'perpanjang', reqId: perpRes.body.row.$id, kode_warung: 'KM-PROXY-1', jumlah_dibayar: 50, tanggal_bayar: '2026-12-16', bukti_bayar: sampleProof,
+  });
+  assert.strictEqual(mismatchProof.status, 200);
+  assert.strictEqual(mismatchProof.body.status, 'Menunggu Verifikasi');
+
+  // 1-way only: cannot submit proof twice
+  const doubleProof = await callWorker(worker, env, '/api/payment/submit-proof', 'POST', {
+    type: 'perpanjang', reqId: perpRes.body.row.$id, kode_warung: 'KM-PROXY-1', jumlah_dibayar: 59, bukti_bayar: sampleProof,
+  });
+  assert.strictEqual(doubleProof.status, 409);
+
+  // Admin cannot approve mismatched amount
+  const approveMismatch = await callWorker(worker, env, '/api/admin/perpanjang/approve', 'POST', {
+    reqId: perpRes.body.row.$id, kode: 'KM-PROXY-1', hari: 30,
+  }, admHdr);
+  assert.strictEqual(approveMismatch.status, 400);
+
+  // Admin reject without alasan fails 400; with alasan succeeds -> Ditolak
+  const rejectNoReason = await callWorker(worker, env, '/api/admin/perpanjang/tolak', 'POST', {
+    reqId: perpRes.body.row.$id, alasan: '   ',
+  }, admHdr);
+  assert.strictEqual(rejectNoReason.status, 400);
+  const rejectOk = await callWorker(worker, env, '/api/admin/perpanjang/tolak', 'POST', {
+    reqId: perpRes.body.row.$id, alasan: 'Jumlah tidak sama (transfer RM 50, paket RM 59)',
+  }, admHdr);
+  assert.strictEqual(rejectOk.status, 200);
+  assert.strictEqual(rejectOk.body.status, 'Ditolak');
+
+  // Cannot approve or re-reject already Ditolak order
+  const approveAfterReject = await callWorker(worker, env, '/api/admin/perpanjang/approve', 'POST', {
+    reqId: perpRes.body.row.$id, kode: 'KM-PROXY-1', hari: 30,
+  }, admHdr);
+  assert.strictEqual(approveAfterReject.status, 409);
+
+  // Second order (addon meja RM 10) -> KM-YYYYMMDD-002 -> submit valid proof -> approve -> Aktif
   const addonRes = await callWorker(worker, env, '/api/addon/request', 'POST', {
-    kode_warung: 'KM-PROXY-1', jenis_addon: 'meja', paket: 'Tambah 5 Meja', jumlah_lama: 10, jumlah_baru: 15, tanggal_bayar: '2026-12-15',
+    kode_warung: 'KM-PROXY-1', jenis_addon: 'meja', paket: 'Tambah 5 Meja', jumlah_lama: 10, jumlah_baru: 15,
   });
   assert.strictEqual(addonRes.status, 200);
-  assert.strictEqual(addonRes.body.row.status, 'menunggu');
-  assert.strictEqual(addonRes.body.row.tanggal_bayar, '2026-12-15');
+  assert.strictEqual(addonRes.body.row.status, 'Menunggu Bayaran');
+  assert.ok(/^KM-\d{8}-002$/.test(addonRes.body.nomor_pesanan), 'Second order must increment to 002');
+  assert.strictEqual(addonRes.body.harga_paket, 10);
   assert.strictEqual(addonRes.body.row.email_pembeli, 'owner@test.com');
+
+  const addonProof = await callWorker(worker, env, '/api/payment/submit-proof', 'POST', {
+    type: 'addon', reqId: addonRes.body.row.$id, kode_warung: 'KM-PROXY-1', jumlah_dibayar: 10, tanggal_bayar: '2026-12-16', bukti_bayar: sampleProof,
+  });
+  assert.strictEqual(addonProof.status, 200);
+  assert.strictEqual(addonProof.body.status, 'Menunggu Verifikasi');
+
+  const addonApprove = await callWorker(worker, env, '/api/admin/addon/approve', 'POST', { rowId: addonRes.body.row.$id }, admHdr);
+  assert.strictEqual(addonApprove.status, 200);
+  assert.strictEqual(addonApprove.body.status, 'Aktif');
+
+  // Cannot reject after Aktif
+  const rejectAfterActive = await callWorker(worker, env, '/api/admin/addon/tolak', 'POST', { rowId: addonRes.body.row.$id, alasan: 'Tes' }, admHdr);
+  assert.strictEqual(rejectAfterActive.status, 409);
+
+  // User sees own statuses + rejection reason via /api/payment/status
+  const userStatus = await callWorker(worker, env, '/api/payment/status', 'POST', { kode_warung: 'KM-PROXY-1' });
+  assert.strictEqual(userStatus.status, 200);
+  const rejOrder = userStatus.body.orders.find((o) => o.nomor_pesanan === perpRes.body.nomor_pesanan);
+  const actOrder = userStatus.body.orders.find((o) => o.nomor_pesanan === addonRes.body.nomor_pesanan);
+  assert.strictEqual(rejOrder.status, 'Ditolak');
+  assert.strictEqual(rejOrder.alasan_tolak, 'Jumlah tidak sama (transfer RM 50, paket RM 59)');
+  assert.strictEqual(rejOrder.bukti_bayar, undefined, 'Status list should omit heavy base64 blob');
+  assert.strictEqual(actOrder.status, 'Aktif');
+
+  // Admin list sees full details + bukti_bayar + nama_warung, and payment logs are recorded permanently
+  const adminList = await callWorker(worker, env, '/api/admin/requests/list?type=perpanjang&status=all', 'GET', null, admHdr);
+  assert.strictEqual(adminList.status, 200);
+  const admRow = adminList.body.rows.find((r) => r.nomor_pesanan === perpRes.body.nomor_pesanan);
+  assert.strictEqual(admRow.nama_warung, 'Warung Proxy');
+  assert.strictEqual(admRow.bukti_bayar, sampleProof);
+
+  const payLogs = await callWorker(worker, env, '/api/admin/payment/logs', 'GET', null, admHdr);
+  assert.strictEqual(payLogs.status, 200);
+  assert.ok(payLogs.body.rows.some((l) => l.aksi === 'BAYAR_BUAT' && l.detail_obj.nomor_pesanan === perpRes.body.nomor_pesanan));
+  assert.ok(payLogs.body.rows.some((l) => l.aksi === 'BAYAR_KIRIM_BUKTI' && l.detail_obj.nomor_pesanan === perpRes.body.nomor_pesanan));
+  assert.ok(payLogs.body.rows.some((l) => l.aksi === 'BAYAR_TOLAK' && l.detail_obj.alasan.includes('Jumlah tidak sama')));
+  assert.ok(payLogs.body.rows.some((l) => l.aksi === 'BAYAR_SETUJU' && l.detail_obj.nomor_pesanan === addonRes.body.nomor_pesanan));
 
   // 7c. /api/staf/create enforces quota (403 when full for RM 59: kasir=2, pelayan=3, dapur=3)
   const stafKas2 = await callWorker(worker, env, '/api/staf/create', 'POST', {
