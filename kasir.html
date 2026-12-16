@@ -1,5 +1,5 @@
 <!DOCTYPE html><html lang="ms"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Kasir - WarungKu</title><link rel="manifest" href="manifest.json">
+<title>Kasir - KasirMudah</title><link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#0f172a">
 <link rel="stylesheet" href="style.css?v=13.0">
 </head>
@@ -7,11 +7,11 @@
 
 <aside class="pos-sidebar">
   <div class="pos-sidebar-head">
-    <div class="pos-brand"><span class="pos-brand-mark">W</span><span>WarungKu</span></div>
-    <p class="pos-sidebar-sub"><span data-i18n="kamu_sebagai">Kamu sebagai</span>: <b data-i18n="kasir">Kasir</b></p>
+    <div class="pos-brand"><span class="pos-brand-mark">K</span><span>KasirMudah</span></div>
+    <p class="pos-sidebar-sub"><span data-i18n="kamu_sebagai">Anda sebagai</span>: <b data-i18n="kasir">Kasir</b></p>
   </div>
   <button id="navSideKasirBayar" class="pos-nav-btn active" onclick="setModeKasir('bayar');window.scrollTo({top:0,behavior:'smooth'})">💰 <span data-i18n="kasir">Bayar Meja</span></button>
-  <button id="navSideKasirOrder" class="pos-nav-btn" onclick="setModeKasir('order');window.scrollTo({top:0,behavior:'smooth'})">📝 <span data-i18n="buat_order">Buat Order</span></button>
+  <button id="navSideKasirOrder" class="pos-nav-btn" onclick="setModeKasir('order');window.scrollTo({top:0,behavior:'smooth'})">📝 <span data-i18n="buat_order">Buat Pesanan</span></button>
   <button class="pos-nav-btn" onclick="document.getElementById('txtShiftKasir').scrollIntoView({behavior:'smooth'})">🧾 <span data-i18n="tutup_shift">Tutup Shift</span></button>
   <button class="pos-nav-btn" onclick="document.getElementById('pilihBahasaKasir').scrollIntoView({behavior:'smooth'})">🌐 <span data-i18n="bahasa">Bahasa</span></button>
   <div class="pos-sidebar-foot">
@@ -56,7 +56,7 @@
         <div class="card no-print" style="padding:10px 14px;margin-bottom:14px">
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             <button id="tabKasirBayar" class="btn-primary" style="flex:1;min-width:150px" onclick="setModeKasir('bayar')">💰 <span data-i18n="belum_selesai">Bayar Meja</span> (<span id="badgeMejaBelumLunas">0</span>)</button>
-            <button id="tabKasirOrder" class="btn-ghost" style="flex:1;min-width:150px" onclick="setModeKasir('order')">📝 Buat Order (<span id="badgeKeranjangKasir">0</span>)</button>
+            <button id="tabKasirOrder" class="btn-ghost" style="flex:1;min-width:150px" onclick="setModeKasir('order')">📝 Buat Pesanan (<span id="badgeKeranjangKasir">0</span>)</button>
           </div>
         </div>
 
@@ -70,7 +70,7 @@
         <div id="panelKasirOrder" class="hidden">
           <div class="card">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">
-              <h2 style="margin:0">📝 Pilih Meja &amp; Tipe Order</h2>
+              <h2 style="margin:0">📝 Pilih Meja &amp; Tipe Pesanan</h2>
               <div style="display:flex;gap:6px">
                 <button id="btnKasirTipeDine" class="btn-ghost is-active" onclick="pilihTipeOrderKasir('dine')" data-i18n="dine_in">Dine-In</button>
                 <button id="btnKasirTipeTake" class="btn-ghost" onclick="pilihTipeOrderKasir('takeaway')">🥡 <span data-i18n="takeaway">Takeaway</span></button>
@@ -89,7 +89,7 @@
           </div>
 
           <div class="card">
-            <h2>🛒 Keranjang Order ke Dapur</h2>
+            <h2>🛒 Keranjang Pesanan ke Dapur</h2>
             <div id="isiKeranjangKasir" class="muted">Keranjang kosong</div>
             <p id="totalKeranjangKasir" class="num" style="font-weight:800;font-size:16px;margin:12px 0 2px">Total: -</p>
             <p id="hematKeranjangKasir" class="text-danger num" style="font-size:13px;margin:0 0 8px"></p>
@@ -129,7 +129,7 @@
         <div class="card no-print">
           <h2 id="txtBahasa" data-i18n="bahasa">Bahasa</h2>
           <div id="pilihBahasa"><select id="pilihBahasaKasir" onchange="setBahasa3(this.value)"><option value="ms">🇲🇾 Bahasa Melayu</option><option value="id">🇮🇩 Bahasa Indonesia</option><option value="en">🇬🇧 English</option></select></div>
-          <p class="muted" id="txtInfoBahasa" style="margin:8px 0 0" data-i18n="info_bahasa_staf">Bahasa ikut HP ini. Mata uang ikut warung, BOS yang set di Pengaturan BOS.</p>
+          <p class="muted" id="txtInfoBahasa" style="margin:8px 0 0" data-i18n="info_bahasa_staf">Bahasa ikut perangkat ini. Mata uang ikut toko, Pemilik yang atur di Pengaturan Pemilik.</p>
         </div>
       </div>
     </div>
@@ -144,7 +144,7 @@
 
 <nav class="pos-bottom-bar no-print">
   <button id="navBotKasirBayar" class="active" onclick="setModeKasir('bayar');window.scrollTo({top:0,behavior:'smooth'})"><span class="nav-ico">💰</span><span data-i18n="kasir">Bayar</span></button>
-  <button id="navBotKasirOrder" onclick="setModeKasir('order');window.scrollTo({top:0,behavior:'smooth'})"><span class="nav-ico">📝</span><span>Order</span></button>
+  <button id="navBotKasirOrder" onclick="setModeKasir('order');window.scrollTo({top:0,behavior:'smooth'})"><span class="nav-ico">📝</span><span>Pesanan</span></button>
   <button onclick="document.getElementById('txtShiftKasir').scrollIntoView({behavior:'smooth'})"><span class="nav-ico">🧾</span><span data-i18n="tutup_shift">Shift</span></button>
   <button onclick="logoutKasir()"><span class="nav-ico">⏻</span><span data-i18n="keluar">Keluar</span></button>
 </nav>

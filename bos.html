@@ -1,5 +1,5 @@
 <!DOCTYPE html><html lang="ms"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>BOS - WarungKu</title><link rel="manifest" href="manifest.json">
+<title>Pemilik - KasirMudah</title><link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#0f172a">
 <link rel="stylesheet" href="style.css?v=13.0">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
@@ -8,11 +8,11 @@
 
 <aside class="pos-sidebar">
   <div class="pos-sidebar-head">
-    <div class="pos-brand"><span class="pos-brand-mark">W</span><span>WarungKu</span></div>
-    <p class="pos-sidebar-sub"><span data-i18n="kamu_sebagai">Kamu sebagai</span>: <b data-i18n="bos">BOS</b></p>
+    <div class="pos-brand"><span class="pos-brand-mark">K</span><span>KasirMudah</span></div>
+    <p class="pos-sidebar-sub"><span data-i18n="kamu_sebagai">Anda sebagai</span>: <b data-i18n="bos">Pemilik</b></p>
   </div>
   <button onclick="gantiTabBos('dashboard')" id="sideDashboard" class="pos-nav-btn active">📊 <span data-i18n="dashboard">Dashboard</span></button>
-  <button onclick="gantiTabBos('rakit')" id="sideRakit" class="pos-nav-btn">🍽️ <span data-i18n="rakit">Rakit</span></button>
+  <button onclick="gantiTabBos('rakit')" id="sideRakit" class="pos-nav-btn">🍽️ <span data-i18n="rakit">Kelola Menu</span></button>
   <button onclick="gantiTabBos('pengaturan')" id="sidePengaturan" class="pos-nav-btn">⚙️ <span data-i18n="pengaturan">Pengaturan / QR</span></button>
   <button onclick="gantiTabBos('log')" id="sideLog" class="pos-nav-btn">📋 <span data-i18n="log">Log</span></button>
   <div class="pos-sidebar-foot">
@@ -22,7 +22,7 @@
 
 <header class="pos-header">
   <div class="pos-header-left">
-    <h1 data-i18n="bos">BOS</h1>
+    <h1 data-i18n="bos">Pemilik</h1>
     <span class="pos-role-chip">Backoffice</span>
   </div>
   <div class="pos-header-right">
@@ -43,9 +43,9 @@
   </div>
 
   <div id="pinGate" class="card pin-gate-card">
-    <h2 id="txtMasukBos" data-i18n="masuk_bos">Masuk BOS</h2>
+    <h2 id="txtMasukBos" data-i18n="masuk_bos">Masuk Pemilik</h2>
     <input id="inputPin" placeholder="PIN 4 angka" data-i18n-ph="pin_4_angka" maxlength="4" inputmode="numeric" type="password" onkeydown="if(event.key==='Enter')cekPin()">
-    <button class="btn-primary" onclick="cekPin()" style="width:100%;margin-top:10px" id="btnBukaBos" data-i18n="masuk_bos">Buka BOS</button>
+    <button class="btn-primary" onclick="cekPin()" style="width:100%;margin-top:10px" id="btnBukaBos" data-i18n="masuk_bos">Buka Pemilik</button>
     <p class="muted text-danger" id="pinError"></p>
     <p class="muted" id="pinKunciInfo"></p>
     <button class="btn-ghost" onclick="tampilLupaPin()" style="width:100%" id="btnLupaPin" data-i18n="lupa_pin">Lupa PIN?</button>
@@ -70,17 +70,17 @@
       </div>
 
       <div class="card card-dark">
-        <h2><span id="txtDashboardBos" data-i18n="dashboard">Dashboard BOS</span> <span class="muted" id="txtHanyaSelesai" style="font-weight:500" data-i18n="hanya_selesai">Omset = order SELESAI saja.</span></h2>
+        <h2><span id="txtDashboardBos" data-i18n="dashboard">Dashboard Pemilik</span> <span class="muted" id="txtHanyaSelesai" style="font-weight:500" data-i18n="hanya_selesai">Omzet = pesanan SELESAI saja.</span></h2>
         <div class="omset-grid">
-          <div class="omset-box"><small id="labelOmsetHari" data-i18n="omset_dipilih">Omset Dipilih</small><b id="omsetHariIni">RM 0</b><small id="orderHariIni">0 Order</small></div>
-          <div class="omset-box"><small id="txtUntungBersih" data-i18n="untung_bersih">Untung Bersih</small><b id="untungBersihBox">RM 0</b><small id="biayaBox">Biaya RM 0</small></div>
-          <div class="omset-box"><small id="txtUntungKotor" data-i18n="untung_kotor">Untung Kotor</small><b id="untungHariIni">RM 0</b><small id="persenUntung">0%</small></div>
+          <div class="omset-box"><small id="labelOmsetHari" data-i18n="omset_dipilih">Penjualan Terpilih</small><b id="omsetHariIni">RM 0</b><small id="orderHariIni">0 Pesanan</small></div>
+          <div class="omset-box"><small id="txtUntungBersih" data-i18n="untung_bersih">Laba Bersih</small><b id="untungBersihBox">RM 0</b><small id="biayaBox">Biaya RM 0</small></div>
+          <div class="omset-box"><small id="txtUntungKotor" data-i18n="untung_kotor">Laba Kotor</small><b id="untungHariIni">RM 0</b><small id="persenUntung">0%</small></div>
           <div class="omset-box"><small id="txtBelumSelesai" data-i18n="belum_selesai">Belum Selesai</small><b id="orderBelum">0</b><small id="mejaRamai">-</small></div>
-          <div class="omset-box"><small id="txtSehariSebelum" data-i18n="sehari_sebelumnya">Sehari Sebelumnya</small><b id="omsetSemalam">RM 0</b><small id="orderSemalam">0 Order</small></div>
+          <div class="omset-box"><small id="txtSehariSebelum" data-i18n="sehari_sebelumnya">Sehari Sebelumnya</small><b id="omsetSemalam">RM 0</b><small id="orderSemalam">0 Pesanan</small></div>
           <div class="omset-box"><small id="txtBulanIni" data-i18n="bulan_ini">Bulan Ini</small><b id="omsetBulanIni">RM 0</b></div>
           <div class="omset-box"><small id="txtBulanLalu" data-i18n="bulan_lalu">Bulan Lalu</small><b id="omsetBulanLalu">RM 0</b><small id="bandingBulan">-</small></div>
           <div class="omset-box"><small id="txtModal" data-i18n="modal">Modal</small><b id="modalHariIni">RM 0</b></div>
-          <div class="omset-box"><small id="txtRataOrder" data-i18n="rata_per_order">Rata / Order</small><b id="rataOrder">RM 0</b><small id="totalItemInfo">-</small></div>
+          <div class="omset-box"><small id="txtRataOrder" data-i18n="rata_per_order">Rata-rata / Pesanan</small><b id="rataOrder">RM 0</b><small id="totalItemInfo">-</small></div>
           <div class="omset-box"><small id="txtTotalPorsi" data-i18n="total_porsi">Total Porsi</small><b id="totalPorsi">0</b></div>
         </div>
         <div class="omset-summary-bar">
@@ -103,7 +103,7 @@
           <h2 id="txtKas" data-i18n="kas_awal_akhir">Kas Awal / Akhir</h2>
           <div class="row">
             <input id="inputKasAwal" type="number" data-i18n-ph="kas_awal" placeholder="Kas Awal">
-            <input id="inputKasFisik" type="number" data-i18n-ph="kas_fisik" placeholder="Kas Fisik Malam">
+            <input id="inputKasFisik" type="number" data-i18n-ph="kas_fisik" placeholder="Kas Fisik (Tutup Shift)">
           </div>
           <button class="btn-primary" onclick="simpanKas()" style="width:100%;margin-top:8px" id="btnSimpanKas" data-i18n="simpan_kas">Simpan Kas</button>
           <p class="muted num" id="kasInfo" style="margin:8px 0 0">-</p>
@@ -130,7 +130,7 @@
         </div>
 
         <div class="card">
-          <h2 id="txtUntungMenu" data-i18n="untung_menu">Untung Per Menu</h2>
+          <h2 id="txtUntungMenu" data-i18n="untung_menu">Laba Per Menu</h2>
           <div id="untungMenuList" style="max-height:260px;overflow:auto"></div>
         </div>
 
@@ -184,23 +184,23 @@
               <button class="btn-danger" onclick="arsipLama()" id="btnArsip" data-i18n="hapus_30_hari">Hapus Batal &gt;30 Hari</button>
             </div>
             <p class="muted" id="arsipInfo" style="margin:6px 0 0"></p>
-            <p class="muted" id="autoArsipInfo" style="margin:4px 0 0;font-size:11.5px" data-i18n="auto_arsip_info">Auto-arsip aktif: order >45 hari diringkas & diarsip otomatis saat BOS dibuka online.</p>
+            <p class="muted" id="autoArsipInfo" style="margin:4px 0 0;font-size:11.5px" data-i18n="auto_arsip_info">Auto-arsip aktif: pesanan >45 hari diringkas & diarsip otomatis saat Pemilik dibuka online.</p>
             <div style="margin-top:10px">
-              <small class="muted" style="font-weight:700;display:block;margin-bottom:4px" data-i18n="rekap_bulanan_arsip">Rekap Omset Bulanan (Arsip)</small>
+              <small class="muted" style="font-weight:700;display:block;margin-bottom:4px" data-i18n="rekap_bulanan_arsip">Rekap Omzet Bulanan (Arsip)</small>
               <div id="rekapBulananList" style="max-height:160px;overflow:auto"></div>
             </div>
           </div>
         </div>
 
         <div class="card no-print">
-          <h2 id="txtCariOrder" data-i18n="cari_order">Cari Order</h2>
+          <h2 id="txtCariOrder" data-i18n="cari_order">Cari Pesanan</h2>
           <div class="row"><input id="inputCari" data-i18n-ph="cari_order_ph" placeholder="Meja 1 / Ayam Geprek / Budi..."><button class="btn-primary" onclick="cariOrder()" id="btnCari" data-i18n="cari">Cari</button></div>
           <button class="btn-ghost" style="width:100%;margin-top:8px" onclick="resetCari()" id="btnTampilSemua" data-i18n="tampil_semua">Tampilkan Semua</button>
           <div id="hasilCari" style="margin-top:8px;max-height:260px;overflow:auto"></div>
         </div>
 
         <div class="card">
-          <h2 id="txtOrderBaru" data-i18n="order_terbaru">Order Terbaru</h2>
+          <h2 id="txtOrderBaru" data-i18n="order_terbaru">Pesanan Terbaru</h2>
           <div id="orderTerbaru" style="max-height:320px;overflow:auto"></div>
         </div>
       </div>
@@ -214,7 +214,7 @@
     <div id="bosRakit" class="hidden">
       <div class="card">
         <h2>1. Template</h2>
-        <div class="row"><button class="btn-ghost" onclick="loadTemplate('makan')" id="btnTplMakan" data-i18n="tpl_makan">Warung Makan</button><button class="btn-ghost" onclick="loadTemplate('kopi')" id="btnTplKopi" data-i18n="tpl_kopi">Warung Kopi</button><button class="btn-ghost" onclick="loadTemplate('kosong')" id="btnTplNol" data-i18n="tpl_nol">Dari 0</button></div>
+        <div class="row"><button class="btn-ghost" onclick="loadTemplate('makan')" id="btnTplMakan" data-i18n="tpl_makan">Warung Makan</button><button class="btn-ghost" onclick="loadTemplate('kopi')" id="btnTplKopi" data-i18n="tpl_kopi">Warung Kopi</button><button class="btn-ghost" onclick="loadTemplate('kosong')" id="btnTplNol" data-i18n="tpl_nol">Mulai dari Nol</button></div>
       </div>
 
       <div class="bos-grid" style="margin-bottom:14px">
@@ -222,7 +222,7 @@
           <h2><span>2. <span data-i18n="dapur">Dapur</span></span> <span class="tag" id="countDapur"></span></h2>
           <p class="muted" id="infoJatahDapur"></p>
           <div class="row"><input id="inDapur" data-i18n-ph="dapur" placeholder="Nama Dapur"><button class="btn-primary" onclick="tambah('dapurs')" id="btnTambahDapur" data-i18n="tambah">Tambah</button></div>
-          <button class="btn-lock" onclick="beliTambah('dapur')" data-i18n="beli_tambah_dapur">🔒 Beli Tambah Dapur</button>
+          <button class="btn-lock" onclick="beliTambah('dapur')" data-i18n="beli_tambah_dapur">🔒 Tambah Kuota Dapur</button>
           <div id="listDapur" style="margin-top:8px"></div>
         </div>
 
@@ -230,7 +230,7 @@
           <h2><span>4. <span data-i18n="meja">Meja</span></span> <span class="tag" id="countMeja"></span></h2>
           <p class="muted" id="infoJatahMeja"></p>
           <div class="row"><input id="inMeja" data-i18n-ph="nama_meja" placeholder="Nama Meja"><button class="btn-primary" onclick="tambah('mejas')" id="btnTambahMeja" data-i18n="tambah">Tambah</button></div>
-          <button class="btn-lock" onclick="beliTambah('meja')" data-i18n="beli_tambah_meja">🔒 Beli Tambah Meja +15</button>
+          <button class="btn-lock" onclick="beliTambah('meja')" data-i18n="beli_tambah_meja">🔒 Tambah Kuota Meja (+15)</button>
           <div id="listMeja" style="margin-top:8px"></div>
         </div>
       </div>
@@ -253,11 +253,11 @@
         <div class="card">
           <h2><span>5. <span data-i18n="staf">Staf</span></span> <span class="tag" id="countStaf"></span></h2>
           <p class="muted" id="infoJatahStaf"></p>
-          <div class="row"><input id="inStaf" data-i18n-ph="nama_staf" placeholder="Nama Staf"><select id="inStafPeran" onchange="toggleDapurStaf()"><option value="Pelayan" data-i18n="pelayan">Pelayan</option><option value="Kasir" data-i18n="kasir">Kasir</option><option value="Dapur" data-i18n="dapur">Dapur</option><option value="Bos" data-i18n="bos">Bos</option></select></div>
+          <div class="row"><input id="inStaf" data-i18n-ph="nama_staf" placeholder="Nama Staf"><select id="inStafPeran" onchange="toggleDapurStaf()"><option value="Pelayan" data-i18n="pelayan">Pelayan</option><option value="Kasir" data-i18n="kasir">Kasir</option><option value="Dapur" data-i18n="dapur">Dapur</option><option value="Bos" data-i18n="bos">Pemilik</option></select></div>
           <div class="row" id="rowDapurStaf" style="display:none;margin-top:8px"><select id="inStafDapur"></select><input id="inStafPinDapur" data-i18n-ph="pin_4_angka" placeholder="PIN 4 angka" maxlength="4" inputmode="numeric" type="password"></div>
           <div class="row" id="rowPinStaf" style="margin-top:8px"><input id="inStafPin" data-i18n-ph="pin_4_angka" placeholder="PIN Staf 4 angka" maxlength="4" inputmode="numeric" type="password"></div>
           <button class="btn-primary" onclick="tambah('stafs')" style="width:100%;margin-top:8px" id="btnTambahStaf" data-i18n="tambah">Tambah Staf</button>
-          <div class="row" style="margin-top:8px"><button class="btn-lock" onclick="beliTambah('pelayan')" data-i18n="beli_tambah_pelayan">🔒 Beli Tambah Pelayan</button><button class="btn-lock" onclick="beliTambah('kasir')" data-i18n="beli_tambah_kasir">🔒 Beli Tambah Kasir</button></div>
+          <div class="row" style="margin-top:8px"><button class="btn-lock" onclick="beliTambah('pelayan')" data-i18n="beli_tambah_pelayan">🔒 Tambah Kuota Pelayan</button><button class="btn-lock" onclick="beliTambah('kasir')" data-i18n="beli_tambah_kasir">🔒 Tambah Kuota Kasir</button></div>
           <div id="listStaf" style="margin-top:10px"></div>
         </div>
       </div>
@@ -278,15 +278,15 @@
           <p class="muted" id="katalogInfo">-</p>
           <button class="btn-lock" id="btnBeliKatalog" onclick="beliTambah('katalog')" data-i18n="beli_katalog">🔒 Beli Katalog - Aktifkan</button>
           <div id="boxPengaturanKatalog" style="display:none">
-            <label data-i18n="nama_warung">Nama Warung</label><input id="inNamaWarung" placeholder="Warung Budi">
+            <label data-i18n="nama_warung">Nama Toko</label><input id="inNamaWarung" placeholder="Warung Budi">
             <div class="row">
               <div><label data-i18n="jam_buka">Jam Buka</label><input id="inJamBuka" placeholder="08:00 - 22:00"></div>
-              <div><label data-i18n="no_wa_warung">No WA Warung</label><input id="inNoWa" placeholder="6281234567890"></div>
+              <div><label data-i18n="no_wa_warung">No WA Toko</label><input id="inNoWa" placeholder="6281234567890"></div>
             </div>
             <label data-i18n="banner_promo">Banner Promo</label><input id="inBanner" placeholder="Diskon 10% hari ini">
             <div class="row">
-              <div><label data-i18n="status_warung">Status Warung</label><select id="inStatusBuka"><option value="Buka" data-i18n="status_buka">Buka</option><option value="Tutup" data-i18n="status_tutup">Tutup</option></select></div>
-              <div><label data-i18n="self_order_label">Self-Order QR Pelanggan (Approval Pelayan)</label><select id="inSelfOrder"><option value="1" data-i18n="self_order_on">Aktif (Pelanggan pesan via QR → Pelayan ACC)</option><option value="0" data-i18n="self_order_off">Nonaktif (Katalog lihat saja)</option></select></div>
+              <div><label data-i18n="status_warung">Status Toko</label><select id="inStatusBuka"><option value="Buka" data-i18n="status_buka">Buka</option><option value="Tutup" data-i18n="status_tutup">Tutup</option></select></div>
+              <div><label data-i18n="self_order_label">QR Pesan Mandiri (Persetujuan Pelayan)</label><select id="inSelfOrder"><option value="1" data-i18n="self_order_on">Aktif (Pelanggan pesan via QR → Disetujui Pelayan)</option><option value="0" data-i18n="self_order_off">Nonaktif (Katalog lihat saja)</option></select></div>
             </div>
             <label data-i18n="qr_bayar_upload">QR Bayar - Upload Gambar QR</label><input type="file" accept="image/*" onchange="uploadQrBayar(this)"><input id="inQrBayar" placeholder="URL QR Bayar" style="margin-top:8px">
             <div class="row">
@@ -301,9 +301,9 @@
         <div style="display:flex;flex-direction:column;gap:14px">
           <div class="card" style="margin-bottom:0">
             <h2 id="txtBahasaMataUang"><span data-i18n="bahasa">Bahasa</span> & <span data-i18n="mata_uang">Mata Uang</span></h2>
-            <label data-i18n="bahasa_hp_info">Bahasa - ikut HP ini (3 saja)</label>
+            <label data-i18n="bahasa_hp_info">Bahasa - ikut perangkat ini (3 saja)</label>
             <div id="pilihBahasa"><select id="pilihBahasaBos" onchange="setBahasa3(this.value)" style="width:100%"><option value="ms">🇲🇾 Bahasa Melayu</option><option value="id">🇮🇩 Bahasa Indonesia</option><option value="en">🇬🇧 English</option></select></div>
-            <label data-i18n="mata_uang_warung_info">Mata Uang - ikut warung, semua HP sama</label>
+            <label data-i18n="mata_uang_warung_info">Mata Uang - ikut toko, semua perangkat sama</label>
             <div class="row" style="margin-top:6px">
               <button class="btn-ghost" id="btnRM" onclick="pilihMataUangCepatBos('RM','2')">RM - Malaysia</button>
               <button class="btn-ghost" id="btnRP" onclick="pilihMataUangCepatBos('Rp','0')">Rp - Indonesia</button>
@@ -312,7 +312,7 @@
               <input id="mataUangSimbol" data-i18n-ph="mata_uang_simbol_ph" placeholder="Tulis sendiri: S$ / B$ / dll">
               <select id="mataUangSen"><option value="2" data-i18n="ada_sen">Ada sen - RM 30.00</option><option value="0" data-i18n="tidak_sen">Tidak ada sen - Rp 30000</option></select>
             </div>
-            <button class="btn-primary" onclick="simpanMataUangSendiri()" style="width:100%;margin-top:8px" data-i18n="simpan_mata_uang">Simpan Mata Wang</button>
+            <button class="btn-primary" onclick="simpanMataUangSendiri()" style="width:100%;margin-top:8px" data-i18n="simpan_mata_uang">Simpan Mata Uang Toko</button>
             <p class="muted" id="mataUangInfo" style="margin:6px 0 0">-</p>
             <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line-soft)">
               <label>Zona Waktu Warung</label>
@@ -328,7 +328,7 @@
           </div>
 
           <div class="card" style="margin-bottom:0">
-            <h2 id="txtPajakCard" data-i18n="pajak_sst_ppn">Pajak (PPN / SST) & Service Charge</h2>
+            <h2 id="txtPajakCard" data-i18n="pajak_sst_ppn">Pajak (PPN) & Service Charge</h2>
             <label data-i18n="negara_label_pajak">Negara / Label Pajak</label>
             <select id="pajakMode" onchange="toggleCustomPajak()">
               <option value="auto" data-i18n="pajak_auto">Otomatis (Rp = PPN, RM = SST)</option>
@@ -338,7 +338,7 @@
             </select>
             <div id="pajakCustomWrap" class="hidden"><label data-i18n="label_pajak">Label Pajak</label><input id="pajakLabelCustom" placeholder="Tax / GST / PB1"></div>
             <div class="row" style="margin-top:8px">
-              <div><label id="lblPajakPersen" data-i18n="persen_pajak">% Pajak (PPN / SST)</label><input id="pajakPersen" type="number" min="0" max="100" step="0.5" placeholder="0 (11 / 6)"></div>
+              <div><label id="lblPajakPersen" data-i18n="persen_pajak">% Pajak (PPN)</label><input id="pajakPersen" type="number" min="0" max="100" step="0.5" placeholder="0 (11 / 6)"></div>
               <div><label data-i18n="persen_service">% Service Charge</label><input id="servicePersen" type="number" min="0" max="100" step="0.5" placeholder="0 (5)"></div>
             </div>
             <label style="display:flex;align-items:center;gap:8px;margin-top:10px;cursor:pointer"><input id="pajakTermasuk" type="checkbox"> <span data-i18n="pajak_termasuk">Harga menu sudah termasuk pajak</span></label>
@@ -348,15 +348,15 @@
           </div>
 
           <div class="card" style="margin-bottom:0">
-            <h2>⚡ <span data-i18n="hemat_judul">Mode Hemat Database (Writes)</span></h2>
-            <p class="muted" style="margin:0 0 8px" data-i18n="hemat_desc">Pangkas writes Appwrite dengan melewati status perantara (Masak / Antar) &amp; log rutin (Lunas / Terima QR).</p>
-            <label style="display:flex;align-items:center;gap:8px;margin-top:6px;cursor:pointer"><input id="hematWritesAktif" type="checkbox" checked> <span data-i18n="hemat_aktif_lbl">Aktifkan Mode Hemat Writes (Disarankan)</span></label>
-            <button class="btn-primary" onclick="simpanHematBos()" style="width:100%;margin-top:10px" data-i18n="hemat_simpan">Simpan Pengaturan Hemat</button>
+            <h2>⚡ <span data-i18n="hemat_judul">Mode Hemat / Lite Mode</span></h2>
+            <p class="muted" style="margin:0 0 8px" data-i18n="hemat_desc">Kurangi beban database dengan melewati status perantara (Masak / Antar) &amp; log rutin (Lunas / Terima QR).</p>
+            <label style="display:flex;align-items:center;gap:8px;margin-top:6px;cursor:pointer"><input id="hematWritesAktif" type="checkbox" checked> <span data-i18n="hemat_aktif_lbl">Aktifkan Mode Hemat (Disarankan)</span></label>
+            <button class="btn-primary" onclick="simpanHematBos()" style="width:100%;margin-top:10px" data-i18n="hemat_simpan">Simpan Pengaturan Mode Hemat</button>
             <p class="muted" id="hematWritesInfo" style="margin:6px 0 0">-</p>
           </div>
 
           <div class="card" style="margin-bottom:0">
-            <h2 id="txtGantiPin" data-i18n="ganti_pin_bos">Ganti PIN BOS</h2>
+            <h2 id="txtGantiPin" data-i18n="ganti_pin_bos">Ganti PIN Pemilik</h2>
             <div class="row"><input id="pinBaru" data-i18n-ph="pin_baru" placeholder="PIN Baru 4 angka" maxlength="4" inputmode="numeric"><button class="btn-primary" onclick="gantiPin()" id="btnGantiPin" data-i18n="ganti_pin">Ganti PIN</button></div>
             <p class="muted" id="pinInfo" style="margin:6px 0 0"></p>
             <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line-soft)">
@@ -371,7 +371,7 @@
         <h2><span id="txtCetakQr" data-i18n="cetak_qr">Cetak QR - Peran + Katalog Per Meja</span></h2>
         <div class="row no-print"><button class="btn-primary" onclick="printSemuaQR()" id="btnPrintSemua" data-i18n="print_semua_qr">Print Semua QR</button><button class="btn-ghost" onclick="renderQR()" id="btnRefreshQr" data-i18n="refresh_qr">Refresh QR</button></div>
         <div id="qrList" class="qr-grid" style="margin-top:14px"></div>
-        <p class="muted" data-i18n="info_qr_note" style="margin:10px 0 0">Kalau ganti nama dapur, cetak ulang QR. QR Katalog tempel di meja, pembeli tidak bisa ganti warung/meja.</p>
+        <p class="muted" data-i18n="info_qr_note" style="margin:10px 0 0">Kalau ganti nama dapur, cetak ulang QR. QR Katalog tempel di meja, pembeli tidak bisa ganti toko/meja.</p>
       </div>
     </div>
   </div>
@@ -379,7 +379,7 @@
 
 <nav class="pos-bottom-bar no-print">
   <button onclick="gantiTabBos('dashboard')" id="barDashboard" class="active"><span class="nav-ico">📊</span><span data-i18n="dashboard">Dashboard</span></button>
-  <button onclick="gantiTabBos('rakit')" id="barRakit"><span class="nav-ico">🍽️</span><span data-i18n="rakit">Rakit</span></button>
+  <button onclick="gantiTabBos('rakit')" id="barRakit"><span class="nav-ico">🍽️</span><span data-i18n="rakit">Kelola Menu</span></button>
   <button onclick="gantiTabBos('pengaturan')" id="barPengaturan"><span class="nav-ico">⚙️</span><span data-i18n="pengaturan">Pengaturan</span></button>
   <button onclick="gantiTabBos('log')" id="barLog"><span class="nav-ico">📋</span><span data-i18n="log">Log</span></button>
 </nav>
@@ -421,7 +421,7 @@ async function simpanMataUangSendiri(){
   var s=document.getElementById('mataUangSimbol').value.trim();
   var sen=document.getElementById('mataUangSen').value;
   if(!s){ alert('Tulis simbol dulu, contoh RM / Rp'); return; }
-  if(!confirm('Simpan mata uang warung jadi "'+s+'"? Semua HP ikut ini.')) return;
+  if(!confirm('Simpan mata uang toko jadi "'+s+'"? Semua perangkat ikut ini.')) return;
   if(!confirm('Betul? Tekan OK sekali lagi untuk pakem.')) return;
   try{
     if(window.setMataUangSendiri) window.setMataUangSendiri(s, sen);

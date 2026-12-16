@@ -2,10 +2,10 @@
 <html lang="ms"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>WarungKu</title>
-<meta name="description" content="Kasir Restoran - POS WarungKu (Kasir, Pelayan, Dapur, BOS)">
-<meta property="og:title" content="WarungKu">
-<meta property="og:description" content="Kasir Restoran - POS WarungKu (Kasir, Pelayan, Dapur, BOS)">
+<title>KasirMudah</title>
+<meta name="description" content="Kasir Restoran - POS KasirMudah (Kasir, Pelayan, Dapur, Pemilik)">
+<meta property="og:title" content="KasirMudah">
+<meta property="og:description" content="Kasir Restoran - POS KasirMudah (Kasir, Pelayan, Dapur, Pemilik)">
 <link rel="stylesheet" href="style.css?v=13.0">
 <style>
 .idx-brand{display:inline-flex;align-items:center;justify-content:center;width:48px;height:48px;border-radius:14px;background:var(--primary);color:#fff;font-family:var(--font-display);font-size:20px;font-weight:800;margin-bottom:10px}
@@ -16,10 +16,10 @@
 </head>
 <body class="auth-page">
 <div class="auth-wrap"><div class="auth-card" style="text-align:center">
-<div class="idx-brand">W</div>
+<div class="idx-brand">K</div>
 <div class="auth-eyebrow" id="txtKasirRestoran">Kasir Restoran</div>
-<h1>WarungKu</h1>
-<p class="auth-sub" id="txtSub">Kasir &nbsp;•&nbsp; Pelayan &nbsp;•&nbsp; Dapur &nbsp;•&nbsp; BOS</p>
+<h1>KasirMudah</h1>
+<p class="auth-sub" id="txtSub">Kasir &nbsp;•&nbsp; Pelayan &nbsp;•&nbsp; Dapur &nbsp;•&nbsp; Pemilik</p>
 
 <div id="pilihBahasa" style="margin-top:16px">
 <select id="pilihBahasaSelect" onchange="tukarBahasaIndex(this.value)">
@@ -32,7 +32,7 @@
 <div class="idx-stack" id="menu">
 <a class="idx-btn" href="masuk.html" id="btnMasuk">Masuk / Daftar Baru</a>
 </div>
-<p class="muted" style="margin:14px 0 0" id="txtNote">Pilih peran di halaman Masuk. Staf scan QR dari BOS untuk masuk.</p>
+<p class="muted" style="margin:14px 0 0" id="txtNote">Pilih peran di halaman Masuk. Staf scan QR dari Pemilik untuk masuk.</p>
 </div></div>
 
 <script src="config.js"></script>
@@ -40,9 +40,9 @@
 <script src="bahasa.js"></script>
 <script>
 var TEKS_INDEX = {
-ms: { kasirRestoran:'Kasir Restoran', sub:'Juruwang &nbsp;•&nbsp; Pelayan &nbsp;•&nbsp; Dapur &nbsp;•&nbsp; BOS', masuk:'Masuk / Daftar Baru', note:'Pilih peranan di halaman Masuk. Staf scan QR dari BOS untuk masuk.' },
-id: { kasirRestoran:'Kasir Restoran', sub:'Kasir &nbsp;•&nbsp; Pelayan &nbsp;•&nbsp; Dapur &nbsp;•&nbsp; BOS', masuk:'Masuk / Daftar Baru', note:'Pilih peran di halaman Masuk. Staf scan QR dari BOS untuk masuk.' },
-en: { kasirRestoran:'Restaurant Cashier', sub:'Cashier &nbsp;•&nbsp; Waiter &nbsp;•&nbsp; Kitchen &nbsp;•&nbsp; BOS', masuk:'Login / Sign Up', note:'Select role on Login page. Staff scan QR from BOS to login.' }
+ms: { kasirRestoran:'Kasir Restoran', sub:'Juruwang &nbsp;•&nbsp; Pelayan &nbsp;•&nbsp; Dapur &nbsp;•&nbsp; Pemilik', masuk:'Masuk / Daftar Baru', note:'Pilih peranan di halaman Masuk. Staf scan QR dari Pemilik untuk masuk.' },
+id: { kasirRestoran:'Kasir Restoran', sub:'Kasir &nbsp;•&nbsp; Pelayan &nbsp;•&nbsp; Dapur &nbsp;•&nbsp; Pemilik', masuk:'Masuk / Daftar Baru', note:'Pilih peran di halaman Masuk. Staf scan QR dari Pemilik untuk masuk.' },
+en: { kasirRestoran:'Restaurant Cashier', sub:'Cashier &nbsp;•&nbsp; Waiter &nbsp;•&nbsp; Kitchen &nbsp;•&nbsp; Owner', masuk:'Login / Sign Up', note:'Select role on Login page. Staff scan QR from Owner to login.' }
 };
 function tukarBahasaIndex(b){
   localStorage.setItem('bahasa_hp', b);

@@ -440,7 +440,7 @@ function buatStruk(meja, list, h, bayar, kem, labelExtra){
   let now = new Date().toLocaleString('id-ID', { timeZone: tzWarung() });
   let tipeLbl = h.tipeOrder === 'takeaway' ? TT('takeaway','Takeaway') : TT('dine_in','Dine-In');
   let uniqGrups = [...new Set(list.map(x => x.grup).filter(Boolean))];
-  let t = '        WARUNGKU\n'; t += '      ' + KODE + (labelExtra ? ' (' + labelExtra + ')' : '') + '\n'; t += '============================\n';
+  let t = '        KASIRMUDAH\n'; t += '      ' + KODE + (labelExtra ? ' (' + labelExtra + ')' : '') + '\n'; t += '============================\n';
   t += TT('meja','Meja') + '  : ' + meja + ' (' + tipeLbl + ')\n' + (uniqGrups.length === 1 ? TT('nota_grup','Nota') + '  : ' + uniqGrups[0] + '\n' : '') + TT('kasir','Kasir') + ' : ' + (stafKasirDipilih || '-') + '\n' + TT('bayar','Bayar') + ' : ' + bayarDipilih + '\n' + TT('tanggal','Tgl') + '   : ' + now + '\n'; t += '----------------------------\n';
   list.forEach(o => {
     let hd = hargaDiskon(o);
@@ -457,7 +457,7 @@ function buatStruk(meja, list, h, bayar, kem, labelExtra){
   if(h.pajakNilai > 0) t += (h.pajakLabel + ' (' + h.pajakPersen + '%)').padEnd(20, ' ') + (h.termasukPajak ? '(ink) ' : '') + FM(h.pajakNilai) + '\n';
   t += TT('total','TOTAL').toUpperCase().padEnd(20, ' ') + FM(h.totalAkhir) + '\n';
   if(bayarDipilih === 'Tunai'){ t += TT('bayar','Bayar').padEnd(20, ' ') + FM(bayar || 0) + '\n'; t += TT('kembalian','Kembali').padEnd(20, ' ') + FM(kem || 0) + '\n'; }
-  t += '============================\n'; t += '  ' + TT('terima_kasih','Terima kasih! Datang lagi ya!') + '\n'; return t;
+  t += '============================\n'; t += '  ' + TT('terima_kasih','Terima kasih atas kunjungan Anda.') + '\n'; return t;
 }
 function hitungMeja(list, diskonTambahan){
   let subAsli = 0, subDiskon = 0;
@@ -803,7 +803,7 @@ async function salinShiftKasir(){
   let kasAwal = toAngka((document.getElementById('shiftKasAwal') || {}).value || 0);
   let kasFisik = toAngka((document.getElementById('shiftKasFisik') || {}).value || 0);
   let harusnya = kasAwal + s.tunai;
-  let teks = 'LAPORAN SHIFT KASIR ' + KODE + '\nTanggal: ' + s.today + '\nKasir: ' + (stafKasirDipilih || '-') + '\nOrder Lunas: ' + s.count + '\nKas Awal: ' + FM(kasAwal) + '\nTunai: ' + FM(s.tunai) + '\nQRIS: ' + FM(s.qris) + '\nTransfer: ' + FM(s.transfer) + '\nTotal Omset: ' + FM(s.total) + '\nHarusnya Laci: ' + FM(harusnya) + '\nKas Fisik: ' + FM(kasFisik) + '\nSelisih: ' + FM(kasFisik - harusnya);
+  let teks = 'LAPORAN SHIFT KASIR ' + KODE + '\nTanggal: ' + s.today + '\nKasir: ' + (stafKasirDipilih || '-') + '\nPesanan Lunas: ' + s.count + '\nKas Awal: ' + FM(kasAwal) + '\nTunai: ' + FM(s.tunai) + '\nQRIS: ' + FM(s.qris) + '\nTransfer: ' + FM(s.transfer) + '\nTotal Omzet: ' + FM(s.total) + '\nHarusnya Laci: ' + FM(harusnya) + '\nKas Fisik: ' + FM(kasFisik) + '\nSelisih: ' + FM(kasFisik - harusnya);
   try{ if(navigator.clipboard && navigator.clipboard.writeText){ await navigator.clipboard.writeText(teks); setMsgKasir(TT('berhasil','Tersalin!'), false); return; } }catch(e){}
   alert(teks);
 }
@@ -1029,7 +1029,7 @@ function renderOrderKasir(){
       let vars = getVarianForMenuKasir(m.n);
       let imgSrc = getMenuImgKasir(m.n);
       let fallbackSrc = defaultMenuSvgKasir(m.n);
-      return `<div class="pelayan-menu-card ${habis ? 'is-dim' : ''}"><div class="menu-left"><img class="menu-thumb" src="${esc(imgSrc)}" alt="${esc(m.n)}" onerror="this.onerror=null;this.src='${escAttr(fallbackSrc)}'"><div style="min-width:0"><b style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(m.n)} ${hd.disc > 0 ? '<span class="text-danger">-' + hd.disc + '%</span>' : ''}</b><small class="num" style="display:block">${hd.disc > 0 ? '<s class="muted">' + FM(hd.hAsli) + '</s> ' : ''}<b>${FM(hd.hAkhir)}</b>${vars.length ? ` · <span class="tag varian">${vars.length} opt</span>` : ''}</small><small class="muted">${esc(m.d)} · ${TT('stok','Stok')}: <b class="${sisa <= 5 ? 'text-danger' : 'text-success'}">${sisa}</b>${habis ? ' · ' + TT('stok_habis','Habis') : sisa <= 5 ? ' · ' + TT('stok_mau_habis','MAU HABIS') : ''}</small></div></div>${habis ? `<button class="btn-danger" style="min-height:38px;padding:6px 10px;font-size:12px" disabled>${TT('stok_habis','Habis')}</button>` : `<button class="btn-primary" style="min-height:38px;padding:6px 12px;font-size:12.5px;flex-shrink:0" onclick="tambahKeranjangKasir('${m.id}')">${vars.length ? TT('pilih','Pilih') : TT('tambah_menu','+ Order')}</button>`}</div>`;
+      return `<div class="pelayan-menu-card ${habis ? 'is-dim' : ''}"><div class="menu-left"><img class="menu-thumb" src="${esc(imgSrc)}" alt="${esc(m.n)}" onerror="this.onerror=null;this.src='${escAttr(fallbackSrc)}'"><div style="min-width:0"><b style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(m.n)} ${hd.disc > 0 ? '<span class="text-danger">-' + hd.disc + '%</span>' : ''}</b><small class="num" style="display:block">${hd.disc > 0 ? '<s class="muted">' + FM(hd.hAsli) + '</s> ' : ''}<b>${FM(hd.hAkhir)}</b>${vars.length ? ` · <span class="tag varian">${vars.length} opt</span>` : ''}</small><small class="muted">${esc(m.d)} · ${TT('stok','Stok')}: <b class="${sisa <= 5 ? 'text-danger' : 'text-success'}">${sisa}</b>${habis ? ' · ' + TT('stok_habis','Habis') : sisa <= 5 ? ' · ' + TT('stok_mau_habis','MAU HABIS') : ''}</small></div></div>${habis ? `<button class="btn-danger" style="min-height:38px;padding:6px 10px;font-size:12px" disabled>${TT('stok_habis','Habis')}</button>` : `<button class="btn-primary" style="min-height:38px;padding:6px 12px;font-size:12.5px;flex-shrink:0" onclick="tambahKeranjangKasir('${m.id}')">${vars.length ? TT('pilih','Pilih') : TT('tambah_menu','+ Pesan')}</button>`}</div>`;
     }).join('') : '<p class="muted">Menu tidak ditemukan.</p>';
   }
   renderKeranjangKasir();

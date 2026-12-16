@@ -1,4 +1,4 @@
-<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Admin Perpanjang</title>
+<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Admin Lisensi</title>
 <style>
 *{box-sizing:border-box}
 :root{--bg:#f4f5f7;--card:#fff;--text:#111827;--muted:#6b7280;--line:#e5e7eb;--accent:#111827;--accent2:#f3f4f6;--danger:#b91c1c;--danger-bg:#fef2f2;--ok:#166534;--ok-bg:#f0fdf4}
@@ -25,7 +25,7 @@ button.small{padding:6px 9px;font-size:12px;border-radius:7px}
 @media(max-width:899px){.grid{grid-template-columns:1fr}.wrap{padding:12px}button{padding:11px}.actions button{flex:1 1 30%}}
 </style></head>
 <body>
-<div class="top"><div><b>Admin Perpanjang</b><br><span>Kontrol Lisensi</span></div><span id="pesan"></span></div>
+<div class="top"><div><b>Admin Lisensi</b><br><span>Kontrol Lisensi</span></div><span id="pesan"></span></div>
 <div class="wrap"><div class="grid">
 <div>
 <div class="card"><h3>Login Admin</h3><input id="pass" type="password" placeholder="Password Admin"><div class="row" style="margin-top:9px"><button class="primary" onclick="login()">Login</button><button onclick="gantiPassword()">Ganti Password</button></div></div>
@@ -35,7 +35,7 @@ button.small{padding:6px 9px;font-size:12px;border-radius:7px}
 <div>
 <div class="card" id="panelMultiWarung" style="display:none;margin-bottom:12px">
   <div class="row" style="align-items:center;justify-content:space-between">
-    <h3 style="margin:0">Omset Semua Warung <span class="meta">(Read-Only)</span></h3>
+    <h3 style="margin:0">Omzet Semua Warung <span class="meta">(Read-Only)</span></h3>
     <button class="small" style="flex:0 0 auto" onclick="loadMultiWarungOmset()">Refresh</button>
   </div>
   <div id="multiWarungSummary" class="meta" style="margin-top:8px">Memuat...</div>

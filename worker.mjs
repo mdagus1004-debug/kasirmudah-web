@@ -3,7 +3,7 @@
 const OTP_TTL_MS = 5 * 60 * 1000;
 const OTP_MAX_ATTEMPTS = 5;
 const OTP_SESSION_TTL_MS = 10 * 60 * 1000;
-const OTP_FROM_EMAIL = 'WarungKu <otp@kasirmudah.app>';
+const OTP_FROM_EMAIL = 'KasirMudah <otp@kasirmudah.app>';
 
 const BACKUP_TABLES = [
   'orders',
@@ -808,9 +808,9 @@ export default {
           body: JSON.stringify({
             from: OTP_FROM_EMAIL,
             to: [email],
-            subject: 'Kode OTP WarungKu: ' + code,
-            html: '<p>Kode OTP WarungKu Anda: <strong style="font-size:20px;letter-spacing:3px">' + code + '</strong></p><p>Kode berlaku selama 5 menit. Jangan bagikan kode ini kepada siapa pun.</p>',
-            text: 'Kode OTP WarungKu Anda: ' + code + ' (berlaku 5 menit). Jangan bagikan kode ini kepada siapa pun.',
+            subject: 'Kode OTP KasirMudah: ' + code,
+            html: '<p>Kode OTP KasirMudah Anda: <strong style="font-size:20px;letter-spacing:3px">' + code + '</strong></p><p>Kode berlaku selama 5 menit. Jangan bagikan kode ini kepada siapa pun.</p><p style="color:#64748b;font-size:12px">KasirMudah - kasirmudah.app</p>',
+            text: 'Kode OTP KasirMudah Anda: ' + code + ' (berlaku 5 menit). Jangan bagikan kode ini kepada siapa pun.\n\nKasirMudah - kasirmudah.app',
           }),
         });
         if (!resendRes.ok) {

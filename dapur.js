@@ -352,7 +352,7 @@ function renderDapur(){
     li.innerText = TT('terkunci_qr','Terkunci QR') + ' • ' + QR_DAPUR + ' • ' + KODE;
     let found = db.dapurs.find(d => d.nama === QR_DAPUR);
     if(found){ filterDapur(found.id); }
-    else if(_loadedOnce){ document.getElementById('orderDapur').innerHTML = '<p class="muted">Dapur "' + esc(QR_DAPUR) + '" tidak ditemukan. Minta BOS cek nama dapur atau cetak ulang QR.</p>'; }
+    else if(_loadedOnce){ document.getElementById('orderDapur').innerHTML = '<p class="muted">Dapur "' + esc(QR_DAPUR) + '" tidak ditemukan. Minta Pemilik cek nama dapur atau cetak ulang QR.</p>'; }
     else { document.getElementById('orderDapur').innerHTML = '<p class="muted">' + TT('menunggu_data_dapur','Menunggu data dapur...') + '</p>'; }
     return;
   }

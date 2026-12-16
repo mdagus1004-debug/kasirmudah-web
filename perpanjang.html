@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Perpanjang - WarungKu</title>
+<!DOCTYPE html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Perpanjang - KasirMudah</title>
 <link rel="stylesheet" href="style.css?v=13.0">
 <style>
 .kode-box{margin-top:16px;background:var(--warn-bg);border:1px solid var(--warn-line);border-radius:12px;padding:12px 14px;font-size:11.5px;letter-spacing:.06em;color:var(--warn);text-transform:uppercase;font-weight:700}
@@ -20,7 +20,7 @@
 <h2 data-i18n="masa_trial_habis">Pilih Paket &amp; Perpanjang</h2>
 <p class="auth-sub" data-i18n="perpanjang_lanjut">Pilih paket Bulanan atau Tahunan sesuai kebutuhan warung.</p>
 <div id="pilihBahasa" style="margin-top:12px"></div>
-<div class="kode-box"><span data-i18n="kod_warung">Kode Warung</span><b id="kode"></b><div id="tierAktifInfo" style="margin-top:4px;font-size:11.5px;color:var(--ink);text-transform:none"></div><input id="kodeInput" placeholder="KM-XXXX-XXXX" style="display:none;margin-top:8px"></div>
+<div class="kode-box"><span data-i18n="kod_warung">Kode Toko</span><b id="kode"></b><div id="tierAktifInfo" style="margin-top:4px;font-size:11.5px;color:var(--ink);text-transform:none"></div><input id="kodeInput" placeholder="KM-XXXX-XXXX" style="display:none;margin-top:8px"></div>
 <img class="qr-pay" src="dana.jpg" alt="QR Pembayaran">
 <p class="pay-info">DANA / WA<br><b>0877-4914-0953</b></p>
 
@@ -105,7 +105,7 @@ function ambilKodeAktif(){
 }
 async function ajukan(paket, hari, tier, periode, hargaLabel){
   var kode = ambilKodeAktif(); var email = localStorage.getItem('km_email') || '';
-  if(!kode){ alert(TT('kode_warung','Kode Warung') + '!'); return; }
+  if(!kode){ alert(TT('kode_warung','Kode Toko') + '!'); return; }
   var res = await fetch('/api/perpanjang/request', {
     method:'POST', headers:{ 'Content-Type':'application/json' },
     body: JSON.stringify({ kode_warung: kode, email_pembeli: email, paket: paket, tier: tier, periode: periode, tambah_hari: hari })
@@ -118,7 +118,7 @@ async function ajukan(paket, hari, tier, periode, hargaLabel){
 }
 async function cekLagi(){
   var kode = ambilKodeAktif();
-  if(!kode){ alert(TT('kode_warung','Kode Warung') + '!'); return; }
+  if(!kode){ alert(TT('kode_warung','Kode Toko') + '!'); return; }
   var lis = await window.cekLisensi(kode);
   if(window.isLisensiAktif(lis)){ window.location.href='bos.html'; } else { alert(TT('lisensi_tidak_aktif','Lisensi Tidak Aktif')); }
 }

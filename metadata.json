@@ -1,5 +1,5 @@
 {
-  "name": "WarungKu",
-  "description": "Kasir Restoran - POS WarungKu (Kasir, Pelayan, Dapur, BOS)",
+  "name": "KasirMudah",
+  "description": "Kasir Restoran - POS KasirMudah (Kasir, Pelayan, Dapur, Pemilik)",
   "requestFramePermissions": []
 }

@@ -82,7 +82,7 @@ function setBtnBusy(btn, busy, busyLabel){
 function tanganiErrorBos(err, aksiLabel){
   let is401 = !!(err && (err.status === 401 || (err.data && err.data.status === 401)));
   if(is401){
-    let pesan401 = 'Sesi BOS habis, silakan login lagi';
+    let pesan401 = 'Sesi Pemilik habis, silakan login lagi';
     if(!KODE){
       tampilFeedbackBos('error', pesan401);
       alert(pesan401);
@@ -480,7 +480,7 @@ return { id: x.$id, meja: x.meja, menu: x.menu, qty: Math.max(1, toAngka(x.qty) 
 }
 loadedOnceBos = true;
 let tierLbl = (LISENSI && LISENSI.tier) ? (' • <span id="bosTierBadge" style="display:inline-block;padding:1px 7px;border-radius:999px;font-size:11px;font-weight:700;' + (LISENSI.tier === 'TRIAL' ? 'background:#fef3c7;color:#92400e' : 'background:#eef2ff;color:#3730a3') + '">' + esc(LISENSI.tier) + (LISENSI.tier === 'TRIAL' ? '' : ' (' + esc(LISENSI.periode === 'tahunan' ? 'Tahunan' : 'Bulanan') + ')') + '</span>') : '';
-document.getElementById('statusKonek').innerHTML = 'Status: <span class="dot on"></span> ' + TT('tersambung','Tersambung') + ' • ' + esc(KODE) + tierLbl + ' • Order: ' + db.orders.length + (navigator.onLine ? '' : ' • ' + TT('offline','OFFLINE'));
+document.getElementById('statusKonek').innerHTML = 'Status: <span class="dot on"></span> ' + TT('tersambung','Tersambung') + ' • ' + esc(KODE) + tierLbl + ' • Pesanan: ' + db.orders.length + (navigator.onLine ? '' : ' • ' + TT('offline','OFFLINE'));
 document.getElementById('lastUpdate').innerText = 'Update: ' + new Date().toLocaleTimeString('id-ID', { timeZone: tzWarung() });
 if(window.simpanCacheMenu) window.simpanCacheMenu(db.menus, db.mejas);
 try{ localStorage.setItem('km_cache_bos_' + KODE, JSON.stringify(db)); }catch(e){}
@@ -492,10 +492,10 @@ let bc = document.getElementById('bosContent');
 let wasOpen = !!(bc && bc.classList && !bc.classList.contains('hidden'));
 tutupGateBos();
 let errEl = document.getElementById('pinError');
-if(errEl) errEl.innerText = 'Sesi BOS habis, silakan login lagi';
+if(errEl) errEl.innerText = 'Sesi Pemilik habis, silakan login lagi';
 cekKunciPin();
-tampilFeedbackBos('error', 'Sesi BOS habis, silakan login lagi');
-if(wasOpen) alert('Sesi BOS habis, silakan login lagi');
+tampilFeedbackBos('error', 'Sesi Pemilik habis, silakan login lagi');
+if(wasOpen) alert('Sesi Pemilik habis, silakan login lagi');
 return false;
 }
 try{
@@ -579,7 +579,7 @@ let input = (inp ? inp.value : '').trim();
 let errEl = document.getElementById('pinError');
 let btn = document.getElementById('btnBukaBos');
 if(!/^\d{4}$/.test(input)){
-  if(errEl) errEl.innerText = (!input && LISENSI && !LISENSI.has_pin_bos) ? 'Buat PIN BOS baru 4 angka dulu, isi di atas.' : 'PIN 4 angka!';
+  if(errEl) errEl.innerText = (!input && LISENSI && !LISENSI.has_pin_bos) ? 'Buat PIN Pemilik baru 4 angka dulu, isi di atas.' : 'PIN 4 angka!';
   return;
 }
 if(btn) btn.disabled = true;
@@ -645,10 +645,10 @@ if(!/^\d{4}$/.test(b)){
   tampilFeedbackBos('error', 'PIN harus 4 angka!');
   return alert('PIN harus 4 angka!');
 }
-if(!confirm('Tukar PIN BOS jadi "' + b + '"? Semua HP ikut PIN baru ini.')) return;
+if(!confirm('Tukar PIN Pemilik jadi "' + b + '"? Semua perangkat ikut PIN baru ini.')) return;
 setBtnBusy(btn, true, 'Menyimpan...');
 if(infoEl) infoEl.innerText = 'Menyimpan PIN baru...';
-tampilFeedbackBos('loading', 'Menyimpan PIN BOS baru...');
+tampilFeedbackBos('loading', 'Menyimpan PIN Pemilik baru...');
 try{
 await window.updatePinBos(KODE, b);
 if(LISENSI) LISENSI.has_pin_bos = true;
@@ -657,8 +657,8 @@ localStorage.removeItem(gagalPinKey());
 await tulisLog('GANTI_PIN_BOS', 'PIN BOS ditukar', '', '');
 if(infoEl) infoEl.innerText = 'PIN baru disimpan.';
 if(inp) inp.value = '';
-tampilFeedbackBos('success', 'PIN BOS baru berhasil disimpan.');
-alert('PIN BOS baru berhasil disimpan.');
+tampilFeedbackBos('success', 'PIN Pemilik baru berhasil disimpan.');
+alert('PIN Pemilik baru berhasil disimpan.');
 }catch(e){
 if(infoEl) infoEl.innerText = 'Gagal ganti PIN: ' + ((e && e.message) || 'Error');
 tanganiErrorBos(e, 'Gagal ganti PIN');
@@ -822,7 +822,7 @@ let aktif = typeof window.isHematWritesAktif === 'function' ? window.isHematWrit
 let chk = document.getElementById('hematWritesAktif');
 if(chk) chk.checked = !!aktif;
 let info = document.getElementById('hematWritesInfo');
-if(info) info.textContent = aktif ? TT('hemat_status_on','Status: AKTIF (Hemat ~40-60% writes)') : TT('hemat_status_off','Status: PENUH (Semua status Masak/Antar & semua log aktif)');
+if(info) info.textContent = aktif ? TT('hemat_status_on','Status: AKTIF (Hemat beban database ~40-60%)') : TT('hemat_status_off','Status: PENUH (Semua status Masak/Antar & semua log aktif)');
 }
 async function simpanHematBos(){
 let chk = document.getElementById('hematWritesAktif');
@@ -859,7 +859,7 @@ function cariOrder(){ kataCari = document.getElementById('inputCari').value.trim
 function resetCari(){ kataCari = ''; document.getElementById('inputCari').value = ''; hitungOmset(); }
 function teksLaporan(){
 let l = laporanTerakhir;
-return 'LAPORAN ' + KODE + '\nTanggal: ' + l.tanggal + '\nOmset: ' + FM(l.omset) + '\nOrder: ' + l.order + '\nModal: ' + FM(l.modal) + '\nUntung Kotor: ' + FM(l.untung) + '\nBiaya: ' + FM(l.biaya) + '\nUntung Bersih: ' + FM(l.untungBersih) + '\nTunai: ' + FM(l.tunai) + '\nQRIS: ' + FM(l.qris) + '\nTransfer: ' + FM(l.transfer) + '\nMenu Laku: ' + l.top + '\n' + l.untungMenuText + 'Batal: ' + l.batal;
+return 'LAPORAN ' + KODE + '\nTanggal: ' + l.tanggal + '\nOmzet: ' + FM(l.omset) + '\nPesanan: ' + l.order + '\nModal: ' + FM(l.modal) + '\nLaba Kotor: ' + FM(l.untung) + '\nBiaya: ' + FM(l.biaya) + '\nLaba Bersih: ' + FM(l.untungBersih) + '\nTunai: ' + FM(l.tunai) + '\nQRIS: ' + FM(l.qris) + '\nTransfer: ' + FM(l.transfer) + '\nMenu Laku: ' + l.top + '\n' + l.untungMenuText + 'Batal: ' + l.batal;
 }
 function kirimWaBos(){ let no = document.getElementById('inputWaBos').value.trim().replace(/[^0-9]/g, ''); if(!no) return alert('Isi nomor WA!'); localStorage.setItem('wa_bos_' + KODE, no); window.open('https://wa.me/' + no + '?text=' + encodeURIComponent(teksLaporan()), '_blank'); }
 async function salinLaporan(){
@@ -1253,7 +1253,7 @@ return;
 let rm99 = isTierRm99();
 let pesanSukses = '';
 if(k === 'dapurs'){
-if(db.dapurs.length >= JATAH.maxDapur){ if(rm99){ alert('Kuota Dapur paket RM 99 penuh (' + db.dapurs.length + '/' + JATAH.maxDapur + ').'); } else if(confirm('Jatah Dapur habis (' + db.dapurs.length + '/' + JATAH.maxDapur + '). Beli tambah?')){ beliTambah('dapur'); } return; }
+if(db.dapurs.length >= JATAH.maxDapur){ if(rm99){ alert('Kuota Dapur paket RM 99 penuh (' + db.dapurs.length + '/' + JATAH.maxDapur + ').'); } else if(confirm('Kuota Dapur habis (' + db.dapurs.length + '/' + JATAH.maxDapur + '). Tambah kuota?')){ beliTambah('dapur'); } return; }
 let inp = document.getElementById('inDapur');
 let v = (inp ? inp.value : '').trim();
 if(!v){ tampilFeedbackBos('error', 'Isi dulu nama dapur!'); alert('Isi dulu nama dapur!'); if(inp && typeof inp.focus === 'function') inp.focus(); return; }
@@ -1273,7 +1273,7 @@ finally{ setBtnBusy(btn, false); }
 return;
 }
 if(k === 'mejas'){
-if(db.mejas.length >= JATAH.maxMeja){ if(rm99){ alert('Kuota Meja penuh.'); } else if(confirm('Jatah Meja habis (' + db.mejas.length + '/' + JATAH.maxMeja + '). Beli tambah?')){ beliTambah('meja'); } return; }
+if(db.mejas.length >= JATAH.maxMeja){ if(rm99){ alert('Kuota Meja penuh.'); } else if(confirm('Kuota Meja habis (' + db.mejas.length + '/' + JATAH.maxMeja + '). Tambah kuota?')){ beliTambah('meja'); } return; }
 let inp = document.getElementById('inMeja');
 let v = (inp ? inp.value : '').trim();
 if(!v){ tampilFeedbackBos('error', 'Isi dulu nama meja!'); alert('Isi dulu nama meja!'); if(inp && typeof inp.focus === 'function') inp.focus(); return; }
@@ -1304,7 +1304,7 @@ if(!pin){ tampilFeedbackBos('error', 'Isi dulu PIN staf 4 angka!'); alert('Isi d
 if(!/^\d{4}$/.test(pin)){ let m = TT('pin_wajib_4','PIN Staf wajib 4 angka!'); tampilFeedbackBos('error', m); return alert(m); }
 if(p === 'Dapur' && !dapurStaf){ tampilFeedbackBos('error', 'Isi dulu / pilih Dapur untuk staf ini!'); return alert('Isi dulu / pilih Dapur untuk staf ini!'); }
 let hitung = db.stafs.filter(s => s.p === p).length; let max = p === 'Pelayan' ? JATAH.maxPelayan : p === 'Kasir' ? JATAH.maxKasir : p === 'Dapur' ? JATAH.maxStafDapur : 99;
-if(hitung >= max){ if(!rm99 && (p === 'Pelayan' || p === 'Kasir')){ if(confirm('Jatah ' + p + ' habis (' + hitung + '/' + max + '). Beli tambah?')) beliTambah(p.toLowerCase()); } else { alert('Jatah ' + p + ' habis (' + hitung + '/' + max + ').'); } return; }
+if(hitung >= max){ if(!rm99 && (p === 'Pelayan' || p === 'Kasir')){ if(confirm('Kuota ' + p + ' habis (' + hitung + '/' + max + '). Tambah kuota?')) beliTambah(p.toLowerCase()); } else { alert('Kuota ' + p + ' habis (' + hitung + '/' + max + ').'); } return; }
 setBtnBusy(btn, true, 'Menyimpan...');
 tampilFeedbackBos('loading', 'Menambahkan staf "' + v + '"...');
 try{
@@ -1321,7 +1321,7 @@ finally{ setBtnBusy(btn, false); }
 return;
 }
 if(k === 'menus'){
-if(db.menus.length >= JATAH.maxMenu){ if(rm99){ alert('Kuota Menu penuh.'); } else if(confirm('Jatah Menu habis (' + db.menus.length + '/' + JATAH.maxMenu + '). Beli tambah?')){ beliTambah('menu'); } return; }
+if(db.menus.length >= JATAH.maxMenu){ if(rm99){ alert('Kuota Menu penuh.'); } else if(confirm('Kuota Menu habis (' + db.menus.length + '/' + JATAH.maxMenu + '). Tambah kuota?')){ beliTambah('menu'); } return; }
 let nEl = document.getElementById('inMenuNama');
 let hEl = document.getElementById('inMenuHarga');
 let moEl = document.getElementById('inMenuModal');
@@ -1521,10 +1521,10 @@ document.getElementById('countDapur').innerText = db.dapurs.length + ' / ' + JAT
 document.getElementById('countMenu').innerText = db.menus.length + ' / ' + fmtMaxKuota(JATAH.maxMenu) + ' Menu';
 document.getElementById('countMeja').innerText = db.mejas.length + ' / ' + fmtMaxKuota(JATAH.maxMeja) + ' Meja';
 document.getElementById('countStaf').innerText = db.stafs.length + ' Staf';
-let jD = document.getElementById('infoJatahDapur'); if(jD) jD.innerHTML = 'Jatah: ' + db.dapurs.length + '/' + JATAH.maxDapur + ' Dapur. ' + (!rm99 && db.dapurs.length >= JATAH.maxDapur ? '<button class="btn-ghost" onclick="beliTambah(\'dapur\')">🔒 Beli Tambah</button>' : '');
+let jD = document.getElementById('infoJatahDapur'); if(jD) jD.innerHTML = 'Kuota: ' + db.dapurs.length + '/' + JATAH.maxDapur + ' Dapur. ' + (!rm99 && db.dapurs.length >= JATAH.maxDapur ? '<button class="btn-ghost" onclick="beliTambah(\'dapur\')">🔒 Tambah Kuota</button>' : '');
 let jS = document.getElementById('infoJatahStaf');
-if(jS){ let p = db.stafs.filter(s => s.p === 'Pelayan').length, k = db.stafs.filter(s => s.p === 'Kasir').length, d = db.stafs.filter(s => s.p === 'Dapur').length; jS.innerHTML = 'Jatah: Pelayan ' + p + '/' + JATAH.maxPelayan + ' ' + (!rm99 && p >= JATAH.maxPelayan ? '<button class="btn-ghost" onclick="beliTambah(\'pelayan\')">🔒 Beli Tambah</button>' : '') + ' • Kasir ' + k + '/' + JATAH.maxKasir + ' ' + (!rm99 && k >= JATAH.maxKasir ? '<button class="btn-ghost" onclick="beliTambah(\'kasir\')">🔒 Beli Tambah</button>' : '') + ' • Dapur ' + d + '/' + JATAH.maxStafDapur; }
-let jM = document.getElementById('infoJatahMeja'); if(jM) jM.innerHTML = 'Jatah: ' + db.mejas.length + '/' + fmtMaxKuota(JATAH.maxMeja) + ' Meja. ' + (!rm99 && db.mejas.length >= JATAH.maxMeja ? '<button class="btn-ghost" onclick="beliTambah(\'meja\')">🔒 Beli Tambah</button>' : '');
+if(jS){ let p = db.stafs.filter(s => s.p === 'Pelayan').length, k = db.stafs.filter(s => s.p === 'Kasir').length, d = db.stafs.filter(s => s.p === 'Dapur').length; jS.innerHTML = 'Kuota: Pelayan ' + p + '/' + JATAH.maxPelayan + ' ' + (!rm99 && p >= JATAH.maxPelayan ? '<button class="btn-ghost" onclick="beliTambah(\'pelayan\')">🔒 Tambah Kuota</button>' : '') + ' • Kasir ' + k + '/' + JATAH.maxKasir + ' ' + (!rm99 && k >= JATAH.maxKasir ? '<button class="btn-ghost" onclick="beliTambah(\'kasir\')">🔒 Tambah Kuota</button>' : '') + ' • Dapur ' + d + '/' + JATAH.maxStafDapur; }
+let jM = document.getElementById('infoJatahMeja'); if(jM) jM.innerHTML = 'Kuota: ' + db.mejas.length + '/' + fmtMaxKuota(JATAH.maxMeja) + ' Meja. ' + (!rm99 && db.mejas.length >= JATAH.maxMeja ? '<button class="btn-ghost" onclick="beliTambah(\'meja\')">🔒 Tambah Kuota</button>' : '');
 document.getElementById('listDapur').innerHTML = db.dapurs.map(x => `<div class="item"><b>${esc(x.nama)}</b><button class="btn-ghost" onclick="hapus('dapurs','${x.id}',this)">${TT('hapus','Hapus')}</button></div>`).join('');
 document.getElementById('listMenu').innerHTML = db.menus.map(x => {
 let vars = typeof window.getMenuVarianList === 'function' ? window.getMenuVarianList(x.n, KODE) : [];
@@ -1580,7 +1580,7 @@ let kemarin = (!tanggalDipilih && !isRentang) ? tanggalJakartaHariIni(-1) : tamb
 let bulanIni = hariIni.slice(0, 7); let y = parseInt(bulanIni.slice(0, 4), 10), mm = parseInt(bulanIni.slice(5, 7), 10); mm--; if(mm === 0){ mm = 12; y--; } let bulanLalu = y + '-' + String(mm).padStart(2, '0');
 function masuk(t){ if(isRentang) return t >= tanggalDari && t <= tanggalSampai; return t === hariIni; }
 document.getElementById('labelTanggal').innerText = TT('menampilkan','Menampilkan') + ': ' + label;
-document.getElementById('labelOmsetHari').innerText = isRentang ? TT('omset_rentang','Omset Rentang') : TT('omset_dipilih','Omset Dipilih');
+document.getElementById('labelOmsetHari').innerText = isRentang ? TT('omset_rentang','Omzet Rentang') : TT('omset_dipilih','Penjualan Terpilih');
 let omsetHari = 0, orderHari = 0, omsetKem = 0, orderKem = 0, omsetBulan = 0, omsetBulanLalu = 0, omsetTotal = 0, batalHari = 0, modalHari = 0, totalPorsi = 0;
 let hitungMenu = {}, hitungMeja = {}, hitungStaf = {}, hitungBayar = {}, hitungJam = {}, belum = [], hariList = [], omset7 = {}; let untungPerMenu = {};
 for(let i = 6; i >= 0; i--){ omset7[tambahHariJakarta(hariIni, -i)] = 0; }
@@ -1632,9 +1632,9 @@ document.getElementById('untungHariIni').innerText = FM(untungHari);
 document.getElementById('persenUntung').innerText = 'Untung ' + persen + '%';
 document.getElementById('totalPorsi').innerText = totalPorsi;
 document.getElementById('rataOrder').innerText = FM(rata);
-document.getElementById('totalItemInfo').innerText = totalPorsi + ' porsi / ' + orderHari + ' order';
+document.getElementById('totalItemInfo').innerText = totalPorsi + ' porsi / ' + orderHari + ' pesanan';
 document.getElementById('biayaInfo').innerText = 'Total Biaya: ' + FM(totalBiaya);
-document.getElementById('untungBersihInfo').innerText = 'Untung Bersih: ' + FM(untungBersih) + (untungBersih < 0 ? ' RUGI' : ' UNTUNG');
+document.getElementById('untungBersihInfo').innerText = TT('untung_bersih','Laba Bersih') + ': ' + FM(untungBersih) + (untungBersih < 0 ? ' RUGI' : ' UNTUNG');
 document.getElementById('untungBersihBox').innerText = FM(untungBersih);
 document.getElementById('biayaBox').innerText = 'Biaya ' + FM(totalBiaya);
 let mejaTop = Object.entries(hitungMeja).sort((a, b) => b[1] - a[1])[0];

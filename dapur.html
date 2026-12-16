@@ -1,5 +1,5 @@
 <!DOCTYPE html><html lang="ms"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Dapur - WarungKu</title>
+<title>Dapur - KasirMudah</title>
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#0f172a">
 <link rel="stylesheet" href="style.css?v=13.0">
@@ -8,11 +8,11 @@
 
 <aside class="pos-sidebar">
   <div class="pos-sidebar-head">
-    <div class="pos-brand"><span class="pos-brand-mark">W</span><span>WarungKu</span></div>
-    <p class="pos-sidebar-sub"><span data-i18n="kamu_sebagai">Kamu sebagai</span>: <b data-i18n="dapur">Dapur</b></p>
+    <div class="pos-brand"><span class="pos-brand-mark">K</span><span>KasirMudah</span></div>
+    <p class="pos-sidebar-sub"><span data-i18n="kamu_sebagai">Anda sebagai</span>: <b data-i18n="dapur">Dapur</b></p>
   </div>
   <button class="pos-nav-btn active" onclick="window.scrollTo({top:0,behavior:'smooth'})">🍳 <span data-i18n="dapur">Dapur</span></button>
-  <button class="pos-nav-btn" onclick="document.getElementById('orderDapur').scrollIntoView({behavior:'smooth'})">📋 <span>KDS Order</span></button>
+  <button class="pos-nav-btn" onclick="document.getElementById('orderDapur').scrollIntoView({behavior:'smooth'})">📋 <span>KDS Pesanan</span></button>
   <button class="pos-nav-btn" onclick="document.getElementById('pilihBahasaDapur').scrollIntoView({behavior:'smooth'})">🌐 <span data-i18n="bahasa">Bahasa</span></button>
   <div class="pos-sidebar-foot">
     <button class="pos-logout-btn" onclick="logoutDapur()">⏻ <span data-i18n="keluar">Keluar</span></button>
@@ -59,14 +59,14 @@
     <div class="card no-print" style="max-width:460px">
       <h2 id="txtBahasa" data-i18n="bahasa">Bahasa</h2>
       <div id="pilihBahasa"><select id="pilihBahasaDapur" onchange="setBahasa3(this.value)"><option value="ms">🇲🇾 Bahasa Melayu</option><option value="id">🇮🇩 Bahasa Indonesia</option><option value="en">🇬🇧 English</option></select></div>
-      <p class="muted" style="margin:8px 0 0" data-i18n="info_bahasa_staf">Bahasa ikut HP ini. Mata uang ikut warung, BOS yang set di Pengaturan BOS.</p>
+      <p class="muted" style="margin:8px 0 0" data-i18n="info_bahasa_staf">Bahasa ikut perangkat ini. Mata uang ikut toko, Pemilik yang atur di Pengaturan Pemilik.</p>
     </div>
   </div>
 </div>
 
 <nav class="pos-bottom-bar no-print">
   <button class="active" onclick="window.scrollTo({top:0,behavior:'smooth'})"><span class="nav-ico">🍳</span><span data-i18n="dapur">Dapur</span></button>
-  <button onclick="document.getElementById('orderDapur').scrollIntoView({behavior:'smooth'})"><span class="nav-ico">📋</span><span>Order</span></button>
+  <button onclick="document.getElementById('orderDapur').scrollIntoView({behavior:'smooth'})"><span class="nav-ico">📋</span><span>Pesanan</span></button>
   <button onclick="document.getElementById('pilihBahasaDapur').scrollIntoView({behavior:'smooth'})"><span class="nav-ico">🌐</span><span data-i18n="bahasa">Bahasa</span></button>
   <button onclick="logoutDapur()"><span class="nav-ico">⏻</span><span data-i18n="keluar">Keluar</span></button>
 </nav>

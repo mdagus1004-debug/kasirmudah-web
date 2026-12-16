@@ -2,7 +2,7 @@
 <html lang="ms"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Masuk - WarungKu</title>
+<title>Masuk - KasirMudah</title>
 <link rel="stylesheet" href="style.css?v=13.0">
 <style>
 .masuk-top{display:flex;align-items:center;justify-content:space-between;gap:12px}
@@ -20,7 +20,7 @@
 <div class="masuk-top">
   <div>
     <div class="auth-eyebrow" id="t-eyebrow">Kasir Restoran</div>
-    <h2>WarungKu</h2>
+    <h2>KasirMudah</h2>
   </div>
   <div id="pilihBahasa">
     <select id="pilihBahasaSelect" onchange="tukarBahasaMasuk(this.value)">
@@ -34,7 +34,7 @@
 
 <label id="t-pilihPeran" style="margin-top:14px">Pilih Peran:</label>
 <div class="peran-grid">
-  <button id="peran-bos" class="active" onclick="pilihPeran('bos')">BOS</button>
+  <button id="peran-bos" class="active" onclick="pilihPeran('bos')">Pemilik</button>
   <button id="peran-kasir" onclick="pilihPeran('kasir')">Kasir</button>
   <button id="peran-pelayan" onclick="pilihPeran('pelayan')">Pelayan</button>
   <button id="peran-dapur" onclick="pilihPeran('dapur')">Dapur</button>
@@ -49,12 +49,12 @@
   <input id="emailDaftar" type="email" placeholder="Email Gmail">
   <input id="namaWarung" placeholder="Nama Restoran / Warung">
   <div id="boxPinBos">
-    <input id="pinBosDaftar" placeholder="Buat PIN BOS 4 angka" maxlength="4" inputmode="numeric" type="password">
+    <input id="pinBosDaftar" placeholder="Buat PIN Pemilik 4 angka" maxlength="4" inputmode="numeric" type="password">
   </div>
   <button class="btn-ghost" onclick="kirimOTP('daftar')" id="t-kirimDaftar">Kirim OTP ke Email</button>
   <hr class="auth-divider" style="margin:6px 0">
   <input id="otp" placeholder="Kode OTP 6 angka" maxlength="10" inputmode="numeric">
-  <button class="btn-primary" onclick="verifikasi()" id="t-verifikasi">Verifikasi & Masuk BOS</button>
+  <button class="btn-primary" onclick="verifikasi()" id="t-verifikasi">Verifikasi & Masuk Pemilik</button>
 </div>
 
 <div id="formMasuk" class="form-stack" style="display:none">
@@ -63,7 +63,7 @@
     <button id="tabLoginOtp" onclick="gantiMetodeMasuk('otp')">Email + OTP</button>
   </div>
   <div id="masukPinBox" class="form-stack" style="margin-top:6px">
-    <input id="kodeWarungMasuk" placeholder="Kode Warung (contoh: KM-XXXX-XXXX)">
+    <input id="kodeWarungMasuk" placeholder="Kode Toko (contoh: KM-XXXX-XXXX)">
     <input id="pinMasuk" placeholder="PIN 4 angka" maxlength="4" inputmode="numeric" type="password" onkeydown="if(event.key==='Enter')masukPakaiPin()">
     <button class="btn-primary" onclick="masukPakaiPin()" id="t-masukPinBtn">Masuk dengan PIN</button>
   </div>
@@ -87,14 +87,14 @@
 <script src="bahasa.js"></script>
 <script>
 var TEKS_MASUK = {
-ms: { eyebrow:'Kasir Restoran', sub:'Percubaan 14 hari percuma.', pilihPeran:'Pilih Peranan:', daftar:'Daftar Baru', masuk:'Masuk Lagi', emailDaftar:'Email Gmail', namaWarung:'Nama Restoran / Warung', emailMasuk:'Email yang dulu daftar', kirim:'Hantar OTP ke Email', otp:'Kod OTP 6 angka', verifikasi:'Sahkan & Masuk', perpanjang:'Percubaan tamat? Perpanjang', isiEmail:'Isi email dulu', otpDikirim:'OTP dihantar ke ', pin:'Buat PIN BOS 4 angka', pinWajib:'Buat PIN BOS 4 angka dulu!', otpHelp:'Belum terima OTP? Semak folder Spam atau klik Hantar OTP lagi selepas 30 saat.' },
-id: { eyebrow:'Kasir Restoran', sub:'Trial 14 hari gratis.', pilihPeran:'Pilih Peran:', daftar:'Daftar Baru', masuk:'Masuk Lagi', emailDaftar:'Email Gmail', namaWarung:'Nama Restoran / Warung', emailMasuk:'Email yang dulu daftar', kirim:'Kirim OTP ke Email', otp:'Kode OTP 6 angka', verifikasi:'Verifikasi & Masuk', perpanjang:'Trial habis? Perpanjang', isiEmail:'Isi email dulu', otpDikirim:'OTP dikirim ke ', pin:'Buat PIN BOS 4 angka', pinWajib:'Buat PIN BOS 4 angka dulu!', otpHelp:'OTP tidak sampai? Cek folder Spam/Promosi atau klik Kirim OTP lagi.' },
-en: { eyebrow:'Restaurant Cashier', sub:'14 days free trial.', pilihPeran:'Select Role:', daftar:'Sign Up', masuk:'Login', emailDaftar:'Gmail Email', namaWarung:'Restaurant / Shop Name', emailMasuk:'Email you registered', kirim:'Send OTP to Email', otp:'6-digit OTP Code', verifikasi:'Verify & Login', perpanjang:'Trial expired? Renew', isiEmail:'Fill email first', otpDikirim:'OTP sent to ', pin:'Create BOS PIN 4 digits', pinWajib:'Create BOS PIN 4 digits first!', otpHelp:'OTP not received? Check Spam folder or click Send OTP again.' }
+ms: { eyebrow:'Kasir Restoran', sub:'Percubaan 14 hari percuma.', pilihPeran:'Pilih Peranan:', daftar:'Daftar Baru', masuk:'Masuk Lagi', emailDaftar:'Emel Gmail', namaWarung:'Nama Restoran / Kedai', emailMasuk:'Emel yang pernah didaftar', kirim:'Hantar OTP ke Emel', otp:'Kod OTP 6 angka', verifikasi:'Sahkan & Masuk', perpanjang:'Percubaan tamat? Perpanjang', isiEmail:'Isi emel dahulu', otpDikirim:'OTP dihantar ke ', pin:'Buat PIN Pemilik 4 angka', pinWajib:'Buat PIN Pemilik 4 angka dahulu!', otpHelp:'Belum terima OTP? Semak folder Spam atau klik Hantar OTP lagi selepas 30 saat.' },
+id: { eyebrow:'Kasir Restoran', sub:'Trial 14 hari gratis.', pilihPeran:'Pilih Peran:', daftar:'Daftar Baru', masuk:'Masuk Lagi', emailDaftar:'Email Gmail', namaWarung:'Nama Restoran / Toko', emailMasuk:'Email yang dulu daftar', kirim:'Kirim OTP ke Email', otp:'Kode OTP 6 angka', verifikasi:'Verifikasi & Masuk', perpanjang:'Trial habis? Perpanjang', isiEmail:'Isi email dulu', otpDikirim:'OTP dikirim ke ', pin:'Buat PIN Pemilik 4 angka', pinWajib:'Buat PIN Pemilik 4 angka dulu!', otpHelp:'OTP tidak sampai? Cek folder Spam/Promosi atau klik Kirim OTP lagi.' },
+en: { eyebrow:'Restaurant Cashier', sub:'14 days free trial.', pilihPeran:'Select Role:', daftar:'Sign Up', masuk:'Login', emailDaftar:'Gmail Email', namaWarung:'Restaurant / Shop Name', emailMasuk:'Email you registered', kirim:'Send OTP to Email', otp:'6-digit OTP Code', verifikasi:'Verify & Login', perpanjang:'Trial expired? Renew', isiEmail:'Fill email first', otpDikirim:'OTP sent to ', pin:'Create Owner PIN 4 digits', pinWajib:'Create Owner PIN 4 digits first!', otpHelp:'OTP not received? Check Spam folder or click Send OTP again.' }
 };
 var PERAN_LABEL = {
-ms: { bos:'BOS', kasir:'Juruwang', pelayan:'Pelayan', dapur:'Dapur' },
-id: { bos:'BOS', kasir:'Kasir', pelayan:'Pelayan', dapur:'Dapur' },
-en: { bos:'BOS', kasir:'Cashier', pelayan:'Waiter', dapur:'Kitchen' }
+ms: { bos:'Pemilik', kasir:'Juruwang', pelayan:'Pelayan', dapur:'Dapur' },
+id: { bos:'Pemilik', kasir:'Kasir', pelayan:'Pelayan', dapur:'Dapur' },
+en: { bos:'Owner', kasir:'Cashier', pelayan:'Waiter', dapur:'Kitchen' }
 };
 var peranDipilih = localStorage.getItem('peran_dipilih') || 'bos';
 var mode = 'daftar';
@@ -129,7 +129,7 @@ function tukarBahasaMasuk(b){
   document.getElementById('otp').placeholder = t.otp;
   document.getElementById('otpMasuk').placeholder = t.otp;
   document.getElementById('t-verifikasi').textContent = t.verifikasi + ' ' + p.bos;
-  document.getElementById('t-verifikasiMasuk').textContent = t.verifikasi + ' ' + (p[peranDipilih] || 'BOS');
+  document.getElementById('t-verifikasiMasuk').textContent = t.verifikasi + ' ' + (p[peranDipilih] || 'Pemilik');
   document.getElementById('t-perpanjang').textContent = t.perpanjang;
   document.getElementById('peran-bos').textContent = p.bos;
   document.getElementById('peran-kasir').textContent = p.kasir;
@@ -187,7 +187,7 @@ async function masukPakaiPin(){
   if(_busy) return;
   var kode = document.getElementById('kodeWarungMasuk').value.trim().toUpperCase();
   var pin = document.getElementById('pinMasuk').value.trim();
-  if(!kode){ setPesan('Isi Kode Warung dulu (contoh: KM-XXXX-XXXX)', true); return; }
+  if(!kode){ setPesan('Isi Kode Toko dulu (contoh: KM-XXXX-XXXX)', true); return; }
   if(!/^\d{4}$/.test(pin)){ setPesan('PIN wajib 4 angka!', true); return; }
   _busy = true;
   var btn = document.getElementById('t-masukPinBtn');

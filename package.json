@@ -1,7 +1,7 @@
 {
   "name": "kasirmudah-web",
   "version": "1.0.0",
-  "description": "WarungKu - Kasir Restoran (Kasir, Pelayan, Dapur, BOS)",
+  "description": "KasirMudah - Kasir Restoran",
   "main": "worker.mjs",
   "scripts": {
     "dev": "node -e \"const e=require('express'),a=e();a.get('/api/health',(_,r)=>r.json({ok:true,service:'warungku',version:'preview'}));a.use(e.static('.'));a.listen(Number(process.env.PORT)||3000,'0.0.0.0',()=>console.log('Preview listening on 3000'))\"",
