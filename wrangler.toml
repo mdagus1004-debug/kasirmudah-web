@@ -13,7 +13,7 @@ OTP_FROM_EMAIL = "otp@kasirmudah.app"
 [[d1_databases]]
 binding = "DB"
 database_name = "warung-1"
-database_id = "2dc94108-66c4-4767-ISI SISANYA DI SINI"
+database_id = "2dc94108-66c4-4767-b0a1-23f86d14283c"
 
 [[kv_namespaces]]
 binding = "ADMIN_KV"
