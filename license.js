@@ -5,7 +5,6 @@
 
   window.LICENSE_CONFIG = {
     TRIAL_HARI: TRIAL_HARI,
-    KODE_BOS: 'BOS-MASTER-1',
     KODE_KEY: 'km_kode_warung'
   };
 
@@ -59,7 +58,6 @@
 
   window.isLisensiAktif = function(lis){
     if(!lis) return false;
-    if(lis.kode_warung === window.LICENSE_CONFIG.KODE_BOS) return true;
     if(lis.aktif !== true) return false;
     if(lis.sampai_tanggal){
       var today = window.tanggalLisensiHariIni(lis.kode_warung);
@@ -69,8 +67,6 @@
   };
 
   window.normalizeTierWarung = function(rawTier, kodeOverride){
-    var kode = String(kodeOverride || '').trim().toUpperCase();
-    if(kode === window.LICENSE_CONFIG.KODE_BOS) return 'RM 99';
     var s = String(rawTier || '').trim().toUpperCase();
     if(!s) return 'RM 29';
     if(s === 'TRIAL') return 'TRIAL';
@@ -89,7 +85,6 @@
   window.getTierWarung = function(kodeOverride){
     try{
       var kode = String(kodeOverride || (window.getKodeWarung ? window.getKodeWarung() : '') || '').trim().toUpperCase();
-      if(kode === window.LICENSE_CONFIG.KODE_BOS) return 'RM 99';
       var raw = (kode && localStorage.getItem('km_tier_' + kode)) || localStorage.getItem('km_tier_warung') || '';
       return window.normalizeTierWarung(raw, kode);
     }catch(_){
@@ -100,7 +95,6 @@
   window.getPeriodeWarung = function(kodeOverride){
     try{
       var kode = String(kodeOverride || (window.getKodeWarung ? window.getKodeWarung() : '') || '').trim().toUpperCase();
-      if(kode === window.LICENSE_CONFIG.KODE_BOS) return 'tahunan';
       var raw = (kode && localStorage.getItem('km_periode_' + kode)) || localStorage.getItem('km_periode_warung') || '';
       return window.normalizePeriodeWarung(raw);
     }catch(_){
@@ -132,7 +126,6 @@
 
   window.isKatalogAktif = function(lis){
     if(!lis) return false;
-    if(lis.kode_warung === window.LICENSE_CONFIG.KODE_BOS) return true;
     var hasExplicitTier = Boolean(lis.tier && String(lis.tier).trim());
     var tier = window.normalizeTierWarung(lis.tier, lis.kode_warung);
     if(tier === 'RM 99' || tier === 'TRIAL') return true;
@@ -157,7 +150,7 @@
         || localStorage.getItem('km_kode')
         || '';
       k = k.trim().toUpperCase();
-      if(k && k.indexOf('KM-') !== 0 && k !== 'BOS-MASTER-1') return '';
+      if(k && k.indexOf('KM-') !== 0) return '';
       return k;
     }catch(e){ return ''; }
   };
@@ -269,10 +262,6 @@
   window.cekLisensi = async function(kode){
     kode = (kode || window.getKodeWarung() || '').trim().toUpperCase();
     if(!kode) return null;
-    if(kode === window.LICENSE_CONFIG.KODE_BOS){
-      var masterLis = { kode_warung: kode, aktif: true, nama_warung: 'BOS MASTER', tier: 'RM 99', periode: 'tahunan', max_kasir: 5, max_pelayan: 10, max_dapur: 5, max_staf_dapur: 5, max_meja: 999999, max_menu: 999999, katalog: 1, has_pin_bos: true };
-      return simpanTierPeriodeLokal(kode, masterLis);
-    }
     var cacheKey = 'km_cache_lisensi_' + kode;
     try{
       var lis = await ambilSatuLisensi(kode, false);

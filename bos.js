@@ -148,7 +148,7 @@ return norm === 'RM 99' || norm === 'TRIAL';
 }
 function isTrialExpired(){
 try{
-if(!LISENSI || LISENSI.kode_warung === 'BOS-MASTER-1') return false;
+if(!LISENSI) return false;
 let t = window.normalizeTierWarung ? window.normalizeTierWarung(LISENSI.tier, KODE) : String(LISENSI.tier || '').trim().toUpperCase();
 if(t !== 'TRIAL') return false;
 if(!LISENSI.sampai_tanggal) return false;
@@ -208,11 +208,11 @@ throw new Error('Lisensi tidak aktif');
 let tierAktif = window.normalizeTierWarung ? window.normalizeTierWarung(LISENSI.tier, KODE) : (LISENSI.tier || 'RM 29');
 LISENSI.tier = tierAktif;
 LISENSI.periode = window.normalizePeriodeWarung ? window.normalizePeriodeWarung(LISENSI.periode, LISENSI.paket) : (LISENSI.periode || 'bulanan');
-if(LISENSI.kode_warung !== 'BOS-MASTER-1' && LISENSI.aktif !== true){
+if(LISENSI.aktif !== true){
 document.body.innerHTML = lisensiHTML(TT('lisensi_tidak_aktif','Lisensi Tidak Aktif'), 'Kode ' + esc(LISENSI.kode_warung) + ' sudah dimatikan.', '');
 throw new Error('Lisensi tidak aktif');
 }
-if(LISENSI.kode_warung !== 'BOS-MASTER-1' && LISENSI.sampai_tanggal){
+if(LISENSI.sampai_tanggal){
 let today = window.tanggalLisensiHariIni(LISENSI.kode_warung);
 if(LISENSI.sampai_tanggal < today && tierAktif !== 'TRIAL'){
 document.body.innerHTML = lisensiHTML(TT('lisensi_kedaluwarsa','Lisensi Kedaluwarsa'), 'Sampai: ' + esc(LISENSI.sampai_tanggal) + '<br><br><a href="perpanjang.html" style="display:block;width:100%;padding:13px;border-radius:11px;background:#111;color:#fff;text-align:center;text-decoration:none;font-weight:650">Perpanjang</a>', '');

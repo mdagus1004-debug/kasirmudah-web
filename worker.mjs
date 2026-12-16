@@ -60,6 +60,62 @@ async function safeEqual(a, b) {
   return diff === 0;
 }
 
+const PIN_HASH_ITERATIONS = 100000;
+
+function bytesToHex(bytes) {
+  return Array.from(bytes).map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function hexToBytes(hex) {
+  const clean = String(hex || '').trim().toLowerCase();
+  if (!clean || clean.length % 2 !== 0 || !/^[0-9a-f]+$/.test(clean)) return null;
+  const out = new Uint8Array(clean.length / 2);
+  for (let i = 0; i < out.length; i++) {
+    out[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
+  }
+  return out;
+}
+
+async function hashPin(pin) {
+  const raw = String(pin || '').trim();
+  if (!raw) throw new Error('PIN wajib diisi.');
+  const salt = new Uint8Array(16);
+  crypto.getRandomValues(salt);
+  const enc = new TextEncoder();
+  const keyMaterial = await crypto.subtle.importKey('raw', enc.encode(raw), 'PBKDF2', false, ['deriveBits']);
+  const derived = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', salt, iterations: PIN_HASH_ITERATIONS, hash: 'SHA-256' },
+    keyMaterial,
+    256
+  );
+  return 'pbkdf2_sha256$' + PIN_HASH_ITERATIONS + '$' + bytesToHex(salt) + '$' + bytesToHex(new Uint8Array(derived));
+}
+
+async function verifyPinHash(pin, storedHash) {
+  const raw = String(pin || '').trim();
+  const stored = String(storedHash || '').trim();
+  if (!raw || !stored) return false;
+  const parts = stored.split('$');
+  if (parts.length !== 4 || parts[0] !== 'pbkdf2_sha256') return false;
+  const iterations = parseInt(parts[1], 10);
+  if (!Number.isFinite(iterations) || iterations < 10000 || iterations > 500000) return false;
+  const salt = hexToBytes(parts[2]);
+  const expected = hexToBytes(parts[3]);
+  if (!salt || !expected || salt.length !== 16 || expected.length !== 32) return false;
+  const enc = new TextEncoder();
+  const keyMaterial = await crypto.subtle.importKey('raw', enc.encode(raw), 'PBKDF2', false, ['deriveBits']);
+  const derived = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', salt, iterations, hash: 'SHA-256' },
+    keyMaterial,
+    256
+  );
+  const actual = new Uint8Array(derived);
+  if (actual.length !== expected.length) return false;
+  let diff = 0;
+  for (let i = 0; i < actual.length; i++) diff |= actual[i] ^ expected[i];
+  return diff === 0;
+}
+
 const TIER_QUOTAS = {
   'TRIAL': { tier: 'TRIAL', harga_bulanan: 0, harga_tahunan: 0, max_kasir: 5, max_pelayan: 10, max_dapur: 5, max_staf_dapur: 5, max_meja: 999999, max_menu: 999999, katalog: 1 },
   'RM 29': { tier: 'RM 29', harga_bulanan: 29, harga_tahunan: 290, max_kasir: 1, max_pelayan: 1, max_dapur: 2, max_staf_dapur: 2, max_meja: 15, max_menu: 100, katalog: 0 },
@@ -80,7 +136,6 @@ const ADDON_PRICES_RM = {
 };
 
 function normalizeTier(rawTier, kodeWarung = '') {
-  if (String(kodeWarung || '').trim().toUpperCase() === 'BOS-MASTER-1') return 'RM 99';
   const s = String(rawTier || '').trim().toUpperCase();
   if (!s) return 'RM 29';
   if (s === 'TRIAL') return 'TRIAL';
@@ -131,7 +186,6 @@ function sanitizeStaf(s) {
 
 function isKatalogEnabled(lis) {
   if (!lis) return false;
-  if (lis.kode_warung === 'BOS-MASTER-1') return true;
   const hasExplicitTier = Boolean(lis.tier && String(lis.tier).trim());
   const tier = normalizeTier(lis.tier, lis.kode_warung);
   if (tier === 'RM 99' || tier === 'TRIAL') return true;
@@ -142,7 +196,6 @@ function isKatalogEnabled(lis) {
 
 function isLicenseActiveServer(lis, tz = 'Asia/Jakarta') {
   if (!lis) return false;
-  if (lis.kode_warung === 'BOS-MASTER-1') return true;
   if (lis.aktif !== true) return false;
   if (lis.sampai_tanggal) {
     const today = formatYmdInTz(new Date(), tz || 'Asia/Jakarta');
@@ -584,9 +637,6 @@ async function verifyShopOrKatalog(request, env, body, allowedRoles = ['bos', 'k
     return await verifyShopSession(request, env, cleanKode, allowedRoles);
   }
   if (String(body?.source || '').toLowerCase() === 'katalog') {
-    if (cleanKode === 'BOS-MASTER-1') {
-      return { ok: true, isKatalog: true, kode: cleanKode, role: 'katalog' };
-    }
     const lis = await findLicenseByKode(env, cleanKode);
     const tz = await getShopTimezone(env, cleanKode);
     if (!lis || !isLicenseActiveServer(lis, tz) || !isKatalogEnabled(lis)) {
@@ -1196,9 +1246,6 @@ export default {
         const kode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const email = String(body?.email || body?.email_pembeli || '').trim().toLowerCase();
         if (!kode && !email) return json({ ok: false, error: 'kode_warung atau email wajib diisi' }, 400);
-        if (kode === 'BOS-MASTER-1') {
-          return json({ ok: true, lisensi: { kode_warung: 'BOS-MASTER-1', aktif: true, nama_warung: 'BOS MASTER', tier: 'RM 99', periode: 'tahunan', max_kasir: 5, max_pelayan: 10, max_dapur: 5, max_staf_dapur: 5, max_meja: 999999, max_menu: 999999, katalog: 1, has_pin_bos: true } });
-        }
         const lis = kode ? await findLicenseByKode(env, kode) : await findLicenseByEmail(env, email);
         return json({ ok: true, lisensi: sanitizeLicense(lis) });
       }
@@ -1231,9 +1278,7 @@ export default {
           }, 429, { 'Retry-After': String(retryAfterSec) });
         }
 
-        const lis = cleanKode === 'BOS-MASTER-1'
-          ? { kode_warung: 'BOS-MASTER-1', aktif: true, nama_warung: 'BOS MASTER', pin_bos: env.MASTER_PIN || '', tier: 'RM 99', periode: 'tahunan', katalog: 1 }
-          : await findLicenseByKode(env, cleanKode);
+        const lis = await findLicenseByKode(env, cleanKode);
         if (!lis) {
           return json({ ok: false, error: 'Kode warung tidak ditemukan: ' + cleanKode }, 404);
         }
@@ -1256,7 +1301,7 @@ export default {
           if (!pinBos) {
             return json({ ok: false, noPinSet: true, error: 'PIN BOS belum dibuat.' }, 401);
           }
-          if (await safeEqual(pin, pinBos)) {
+          if (await verifyPinHash(pin, pinBos)) {
             matched = true;
             namaStaf = 'BOS';
           }
@@ -1265,14 +1310,14 @@ export default {
           for (const s of stafs) {
             const sRole = String(s.peran || '').trim().toLowerCase();
             const sPin = String(s.pin || '').trim();
-            if ((sRole === cleanPeran || sRole === 'bos') && sPin && await safeEqual(pin, sPin)) {
+            if ((sRole === cleanPeran || sRole === 'bos') && sPin && await verifyPinHash(pin, sPin)) {
               matched = true;
               namaStaf = String(s.nama || '').trim() || cleanPeran.toUpperCase();
               dapurStaf = String(s.dapur || '').trim();
               break;
             }
           }
-          if (!matched && pinBos && await safeEqual(pin, pinBos)) {
+          if (!matched && pinBos && await verifyPinHash(pin, pinBos)) {
             matched = true;
             namaStaf = 'BOS';
           }
@@ -1397,10 +1442,11 @@ export default {
         const sampaiTanggal = addDaysYmd(todayYmd, 14);
         const rid = makeRowIdSafe();
         const now = new Date().toISOString();
+        const pinBosHash = await hashPin(pinBos);
         await d1Run(
           env,
           'INSERT INTO licenses (id, kode_warung, nama_warung, email_pembeli, pin_bos, aktif, sampai_tanggal, tier, periode, paket, max_kasir, max_pelayan, max_dapur, max_staf_dapur, max_meja, max_menu, katalog, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-          [rid, kodeFinal, namaWarung, email, pinBos, 1, sampaiTanggal, 'TRIAL', 'bulanan', '', 5, 10, 5, 5, 999999, 999999, 1, now, now]
+          [rid, kodeFinal, namaWarung, email, pinBosHash, 1, sampaiTanggal, 'TRIAL', 'bulanan', '', 5, 10, 5, 5, 999999, 999999, 1, now, now]
         );
         const created = await getD1RowById(env, 'licenses', rid);
         const token = await createShopSession(env, { kode_warung: kodeFinal, peran: 'bos', nama: 'BOS' });
@@ -1433,7 +1479,7 @@ export default {
           if (!authorized) return json({ ok: false, error: 'Sesi OTP tidak valid atau email bukan pemilik warung ini.' }, 403);
         } else if (!existingPin) {
           authorized = true;
-        } else if (currentPin && await safeEqual(currentPin, existingPin)) {
+        } else if (currentPin && await verifyPinHash(currentPin, existingPin)) {
           authorized = true;
         } else if (getShopTokenFromRequest(request)) {
           const auth = await verifyShopSession(request, env, kode, ['bos']);
@@ -1441,7 +1487,8 @@ export default {
         }
         if (!authorized) return json({ ok: false, error: 'Otorisasi diperlukan: verifikasi OTP email pemilik.' }, 401);
         const now = new Date().toISOString();
-        await d1Run(env, 'UPDATE licenses SET pin_bos = ?, updated_at = ? WHERE id = ?', [pinBaru, now, lisId]);
+        const pinBaruHash = await hashPin(pinBaru);
+        await d1Run(env, 'UPDATE licenses SET pin_bos = ?, updated_at = ? WHERE id = ?', [pinBaruHash, now, lisId]);
         const token = await createShopSession(env, { kode_warung: kode, peran: 'bos', nama: 'BOS' });
         return json({ ok: true, kode, token });
       }
@@ -1498,15 +1545,16 @@ export default {
 
         const rid = makeRowIdSafe(body?.rowId);
         const now = new Date().toISOString();
+        const pinHash = await hashPin(pin);
         try {
           await d1Run(
             env,
             'INSERT INTO stafs (id, kedai, nama, peran, pin, dapur, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-            [rid, auth.kode, nama, peran, pin, dapur, now, now]
+            [rid, auth.kode, nama, peran, pinHash, dapur, now, now]
           );
         } catch (err) {
           if (isDuplicateConstraintError(err)) {
-            return json({ ok: true, duplicateIgnored: true, row: sanitizeStaf({ $id: rid, id: rid, $createdAt: now, $updatedAt: now, kedai: auth.kode, nama, peran, pin, dapur }) });
+            return json({ ok: true, duplicateIgnored: true, row: sanitizeStaf({ $id: rid, id: rid, $createdAt: now, $updatedAt: now, kedai: auth.kode, nama, peran, pin: pinHash, dapur }) });
           }
           throw err;
         }
@@ -1531,7 +1579,7 @@ export default {
         if (raw.pin !== undefined && String(raw.pin).trim()) {
           const p = String(raw.pin).trim();
           if (!/^\d{4}$/.test(p)) return json({ ok: false, error: 'PIN wajib 4 angka!' }, 400);
-          patch.pin = p;
+          patch.pin = await hashPin(p);
         }
         if (!Object.keys(patch).length) return json({ ok: false, error: 'Tidak ada data yang diubah.' }, 400);
         const now = new Date().toISOString();
@@ -2211,4 +2259,4 @@ export default {
     ctx.waitUntil(runBackup(env));
   }
 };
-export { runBackup, formatYmdInTz, normalizeTimezone, sanitizeLicense, sanitizeStaf };
+export { runBackup, formatYmdInTz, normalizeTimezone, sanitizeLicense, sanitizeStaf, hashPin, verifyPinHash };

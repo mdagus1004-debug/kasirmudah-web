@@ -1138,18 +1138,27 @@ async function testDashboardMultiWarungReadOnly() {
 }
 
 async function testWorkerProxyDanKeamanan() {
-  const { default: worker } = await getWorkerMod();
+  const { default: worker, hashPin, verifyPinHash } = await getWorkerMod();
+  const h9999 = await hashPin('9999');
+  const h9999_2 = await hashPin('9999');
+  assert.ok(h9999.startsWith('pbkdf2_sha256$100000$'));
+  assert.notStrictEqual(h9999, h9999_2, 'hashPin must use unique random salt per call');
+  assert.strictEqual(await verifyPinHash('9999', h9999), true);
+  assert.strictEqual(await verifyPinHash('0000', h9999), false);
+  assert.strictEqual(await verifyPinHash('9999', '9999'), false, 'Plaintext PIN in DB must be rejected');
+
   const env = makeMockWorkerEnv({
     tables: {
       licenses: [
-        { id: 'lic_1', kode_warung: 'KM-PROXY-1', nama_warung: 'Warung Proxy', email_pembeli: 'owner@test.com', pin_bos: '9999', aktif: 1, sampai_tanggal: '2027-12-31', tier: 'RM 59', max_kasir: 1, max_pelayan: 1, max_dapur: 2, max_staf_dapur: 2, katalog: 1 },
-        { id: 'lic_2', kode_warung: 'KM-OTHER-2', nama_warung: 'Warung Lain', email_pembeli: 'other@test.com', pin_bos: '8888', aktif: 1, sampai_tanggal: '2027-12-31', tier: 'RM 29', katalog: 0 },
-        { id: 'lic_exp', kode_warung: 'KM-EXP-3', nama_warung: 'Warung Mati', email_pembeli: 'exp@test.com', pin_bos: '7777', aktif: 0, sampai_tanggal: '2024-01-01', tier: 'RM 29', katalog: 0 },
+        { id: 'lic_1', kode_warung: 'KM-PROXY-1', nama_warung: 'Warung Proxy', email_pembeli: 'owner@test.com', pin_bos: h9999, aktif: 1, sampai_tanggal: '2027-12-31', tier: 'RM 59', max_kasir: 1, max_pelayan: 1, max_dapur: 2, max_staf_dapur: 2, katalog: 1 },
+        { id: 'lic_2', kode_warung: 'KM-OTHER-2', nama_warung: 'Warung Lain', email_pembeli: 'other@test.com', pin_bos: await hashPin('8888'), aktif: 1, sampai_tanggal: '2027-12-31', tier: 'RM 29', katalog: 0 },
+        { id: 'lic_exp', kode_warung: 'KM-EXP-3', nama_warung: 'Warung Mati', email_pembeli: 'exp@test.com', pin_bos: await hashPin('7777'), aktif: 0, sampai_tanggal: '2024-01-01', tier: 'RM 29', katalog: 0 },
+        { id: 'lic_plain', kode_warung: 'KM-PLAIN-4', nama_warung: 'Warung Plaintext', email_pembeli: 'plain@test.com', pin_bos: '1234', aktif: 1, sampai_tanggal: '2027-12-31', tier: 'RM 29', katalog: 0 },
       ],
       stafs: [
-        { id: 'st_bos', kedai: 'KM-PROXY-1', nama: 'Bossku', peran: 'Bos', pin: '9999', dapur: '' },
-        { id: 'st_kas', kedai: 'KM-PROXY-1', nama: 'Ani', peran: 'Kasir', pin: '2222', dapur: '' },
-        { id: 'st_pel', kedai: 'KM-PROXY-1', nama: 'Budi', peran: 'Pelayan', pin: '1111', dapur: '' },
+        { id: 'st_bos', kedai: 'KM-PROXY-1', nama: 'Bossku', peran: 'Bos', pin: await hashPin('9999'), dapur: '' },
+        { id: 'st_kas', kedai: 'KM-PROXY-1', nama: 'Ani', peran: 'Kasir', pin: await hashPin('2222'), dapur: '' },
+        { id: 'st_pel', kedai: 'KM-PROXY-1', nama: 'Budi', peran: 'Pelayan', pin: await hashPin('1111'), dapur: '' },
       ],
       mejas: [
         { id: 'mj_1', kedai: 'KM-PROXY-1', nama: 'Meja 1' },
@@ -1176,7 +1185,9 @@ async function testWorkerProxyDanKeamanan() {
   assert.strictEqual(lc.body.lisensi.pin_bos, undefined);
   assert.strictEqual(lc.body.lisensi.has_pin_bos, true);
 
-  // 2. /api/auth/login-pin rate limit + expired shop + valid login
+  // 2. /api/auth/login-pin rate limit + expired shop + plaintext rejection + valid login
+  const plainLogin = await callWorker(worker, env, '/api/auth/login-pin', 'POST', { kode_warung: 'KM-PLAIN-4', pin: '1234', peran: 'bos' });
+  assert.strictEqual(plainLogin.status, 401);
   const expLogin = await callWorker(worker, env, '/api/auth/login-pin', 'POST', { kode_warung: 'KM-EXP-3', pin: '7777', peran: 'bos' });
   assert.strictEqual(expLogin.status, 403);
 
@@ -1373,6 +1384,49 @@ async function testWorkerProxyDanKeamanan() {
   assert.ok(otpOk.body.token);
   assert.strictEqual(otpOk.body.warung.pin_bos, undefined);
   assert.strictEqual(otpOk.body.warung.has_pin_bos, true);
+  const newOwnerRow = env.DB._tables.licenses.find((r) => r.email_pembeli === 'newowner@test.com');
+  assert.ok(newOwnerRow && newOwnerRow.pin_bos.startsWith('pbkdf2_sha256$'), 'pin_bos in DB must be hashed');
+  assert.notStrictEqual(newOwnerRow.pin_bos, '4321');
+  const oldOwnerHash = newOwnerRow.pin_bos;
+  const kas2Row = env.DB._tables.stafs.find((r) => r.nama === 'Kasir 2');
+  assert.ok(kas2Row && kas2Row.pin.startsWith('pbkdf2_sha256$'), 'stafs.pin in DB must be hashed');
+  assert.notStrictEqual(kas2Row.pin, '3332');
+
+  // 9. /api/pin/update validates currentPin against hash and saves hashed pinBaru
+  const pinUpdBad = await callWorker(worker, env, '/api/pin/update', 'POST', {
+    kode: newOwnerRow.kode_warung, currentPin: '0000', pinBaru: '6789',
+  });
+  assert.strictEqual(pinUpdBad.status, 401);
+  const pinUpdOk = await callWorker(worker, env, '/api/pin/update', 'POST', {
+    kode: newOwnerRow.kode_warung, currentPin: '4321', pinBaru: '6789',
+  });
+  assert.strictEqual(pinUpdOk.status, 200);
+  const updatedOwnerRow = env.DB._tables.licenses.find((r) => r.id === newOwnerRow.id);
+  assert.ok(updatedOwnerRow.pin_bos.startsWith('pbkdf2_sha256$'));
+  assert.notStrictEqual(updatedOwnerRow.pin_bos, '6789');
+  assert.notStrictEqual(updatedOwnerRow.pin_bos, oldOwnerHash);
+  const newOwnerLoginOk = await callWorker(worker, env, '/api/auth/login-pin', 'POST', {
+    kode_warung: newOwnerRow.kode_warung, pin: '6789', peran: 'bos',
+  }, { 'cf-connecting-ip': '10.0.0.55' });
+  assert.strictEqual(newOwnerLoginOk.status, 200);
+
+  // 10. BOS-MASTER-1 & MASTER_PIN backdoor completely removed
+  env.MASTER_PIN = '9999';
+  const masterLogin = await callWorker(worker, env, '/api/auth/login-pin', 'POST', {
+    kode_warung: 'BOS-MASTER-1', pin: '9999', peran: 'bos',
+  }, { 'cf-connecting-ip': '10.0.0.56' });
+  assert.strictEqual(masterLogin.status, 404);
+  const masterCheck = await callWorker(worker, env, '/api/license/check', 'POST', { kode_warung: 'BOS-MASTER-1' });
+  assert.strictEqual(masterCheck.status, 200);
+  assert.strictEqual(masterCheck.body.lisensi, null);
+  const masterKat = await callWorker(worker, env, '/api/order/list', 'POST', { kode_warung: 'BOS-MASTER-1', source: 'katalog' });
+  assert.strictEqual(masterKat.status, 403);
+  const licCtx = makeBrowserEnv({
+    fetch: async () => ({ ok: true, status: 200, json: async () => ({ ok: true, lisensi: null }) }),
+  });
+  loadScript(licCtx, 'license.js');
+  assert.strictEqual(licCtx.LICENSE_CONFIG.KODE_BOS, undefined);
+  assert.strictEqual(await licCtx.cekLisensi('BOS-MASTER-1'), null);
 }
 
 async function testOtpTokenIdDanResetPinLupa() {
@@ -1647,6 +1701,8 @@ async function testAlurPenuhL6L7L8L9() {
     assert.strictEqual(env.DB._tables.otp_codes.length, 0, 'OTP row must be deleted after use');
     const KODE = regRes.warung.kode_warung;
     const bosToken = regRes.token;
+    const regLicRow = env.DB._tables.licenses.find((l) => l.kode_warung === KODE);
+    assert.ok(regLicRow && regLicRow.pin_bos.startsWith('pbkdf2_sha256$') && regLicRow.pin_bos !== '1234');
 
     // Seed Dapur, Menu, Meja, Staf via BOS API
     const bosHdr = { 'X-Shop-Token': bosToken };
@@ -1666,6 +1722,8 @@ async function testAlurPenuhL6L7L8L9() {
     ]) {
       const crSt = await callWorker(worker, env, '/api/staf/create', 'POST', { kode_warung: KODE, data: st }, bosHdr);
       assert.strictEqual(crSt.status, 200);
+      const savedSt = env.DB._tables.stafs.find((r) => r.id === crSt.body.row.$id);
+      assert.ok(savedSt && savedSt.pin.startsWith('pbkdf2_sha256$') && savedSt.pin !== st.pin);
     }
 
     // --- L9: Login PIN for each role ---
@@ -1777,6 +1835,8 @@ async function testAlurPenuhL6L7L8L9() {
     await bosCtx.resetPinLupa();
     assert.ok(bosAlerts.pop().includes('PIN baru disimpan'));
     assert.strictEqual(env.DB._tables.otp_codes.length, 0);
+    const resetLicRow = env.DB._tables.licenses.find((l) => l.kode_warung === KODE);
+    assert.ok(resetLicRow && resetLicRow.pin_bos.startsWith('pbkdf2_sha256$') && resetLicRow.pin_bos !== '5678');
 
     const oldPinLogin = await callWorker(worker, env, '/api/auth/login-pin', 'POST', { kode_warung: KODE, pin: '1234', peran: 'bos' }, { 'cf-connecting-ip': '10.1.1.9' });
     assert.strictEqual(oldPinLogin.status, 401);
