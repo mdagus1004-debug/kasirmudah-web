@@ -5,15 +5,15 @@ compatibility_date = "2025-01-01"
 [assets]
 directory = "./"
 binding = "ASSETS"
-exclude = ["server.js","worker.mjs","wrangler.toml","package.json","package-lock.json","bun.lock","bun.lockb","metadata.json",".env",".env.example","RESTORE.md","tests/**",".github/**","private_backups/**"]
+exclude = ["server.js","worker.mjs","worker.appwrite.mjs","schema.sql","wrangler.toml","package.json","package-lock.json","bun.lock","bun.lockb","metadata.json",".env",".env.example","RESTORE.md","tests/**",".github/**","private_backups/**"]
 
 [vars]
-RESEND_API_KEY = "REPLACE_WITH_RESEND_API_KEY"
+OTP_FROM_EMAIL = "otp@kasirmudah.app"
 
 [[d1_databases]]
 binding = "DB"
 database_name = "warung-1"
-database_id = "REPLACE_WITH_WARUNG_1_DATABASE_ID"
+database_id = "2dc94108-66c4-4767-ISI SISANYA DI SINI"
 
 [[kv_namespaces]]
 binding = "ADMIN_KV"
