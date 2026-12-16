@@ -21,6 +21,92 @@ async function apiPost(path, body, opts){
   }
   return data;
 }
+let _bosToastTimer = null;
+function tampilFeedbackBos(tipe, pesan){
+  try{
+    if(typeof document === 'undefined' || typeof document.createElement !== 'function' || !document.body) return;
+    let el = document.getElementById('bosFeedbackToast');
+    if(!el){
+      el = document.createElement('div');
+      el.id = 'bosFeedbackToast';
+      el.setAttribute('role', 'status');
+      el.style.cssText = 'position:fixed;left:50%;bottom:74px;transform:translateX(-50%);z-index:9999;max-width:92vw;padding:10px 16px;border-radius:12px;font-size:13px;font-weight:600;box-shadow:0 8px 24px rgba(0,0,0,.22);color:#fff;text-align:center;cursor:pointer;line-height:1.4';
+      el.onclick = function(){ el.style.display = 'none'; };
+      document.body.appendChild(el);
+    }
+    if(_bosToastTimer){ clearTimeout(_bosToastTimer); _bosToastTimer = null; }
+    let bg = tipe === 'error' ? '#b91c1c' : (tipe === 'success' ? '#15803d' : '#1e293b');
+    let ikon = tipe === 'error' ? '❌ ' : (tipe === 'success' ? '✅ ' : '⏳ ');
+    el.style.background = bg;
+    el.textContent = ikon + String(pesan || '');
+    el.style.display = 'block';
+    if(tipe === 'success' || tipe === 'error'){
+      _bosToastTimer = setTimeout(() => { if(el) el.style.display = 'none'; }, tipe === 'error' ? 6000 : 4000);
+    }
+  }catch(_){}
+}
+function resolveActionBtn(btnEl, fallbackId){
+  if(btnEl && typeof btnEl === 'object' && 'disabled' in btnEl) return btnEl;
+  try{
+    if(typeof window !== 'undefined' && window.event){
+      let t = window.event.currentTarget || window.event.target;
+      if(t && typeof t.closest === 'function'){
+        let b = t.closest('button');
+        if(b) return b;
+      }
+      if(t && t.tagName === 'BUTTON') return t;
+    }
+  }catch(_){}
+  if(fallbackId && typeof document !== 'undefined' && document.getElementById){
+    return document.getElementById(fallbackId);
+  }
+  return null;
+}
+function setBtnBusy(btn, busy, busyLabel){
+  if(!btn) return;
+  try{
+    if(busy){
+      if(!btn.dataset) btn.dataset = {};
+      if(btn.dataset.origText === undefined) btn.dataset.origText = btn.textContent || btn.innerText || '';
+      btn.disabled = true;
+      if(busyLabel) btn.textContent = busyLabel;
+    }else{
+      btn.disabled = false;
+      if(btn.dataset && btn.dataset.origText !== undefined){
+        btn.textContent = btn.dataset.origText;
+        delete btn.dataset.origText;
+      }
+    }
+  }catch(_){}
+}
+function tanganiErrorBos(err, aksiLabel){
+  let is401 = !!(err && (err.status === 401 || (err.data && err.data.status === 401)));
+  if(is401){
+    let pesan401 = 'Sesi BOS habis, silakan login lagi';
+    if(!KODE){
+      tampilFeedbackBos('error', pesan401);
+      alert(pesan401);
+      location.href = 'masuk.html';
+      return true;
+    }
+    tutupGateBos();
+    let errEl = typeof document !== 'undefined' && document.getElementById ? document.getElementById('pinError') : null;
+    if(errEl) errEl.innerText = pesan401;
+    cekKunciPin();
+    tampilFeedbackBos('error', pesan401);
+    let pg = typeof document !== 'undefined' && document.getElementById ? document.getElementById('pinGate') : null;
+    if(pg && typeof pg.scrollIntoView === 'function') try{ pg.scrollIntoView({ behavior: 'smooth', block: 'center' }); }catch(_){}
+    let inp = typeof document !== 'undefined' && document.getElementById ? document.getElementById('inputPin') : null;
+    if(inp && typeof inp.focus === 'function') try{ inp.focus(); }catch(_){}
+    alert(pesan401);
+    return true;
+  }
+  let serverMsg = (err && err.data && (err.data.error || err.data.message)) || (err && err.message) || String(err || 'Terjadi kesalahan');
+  let fullMsg = aksiLabel ? (aksiLabel + ': ' + serverMsg) : serverMsg;
+  tampilFeedbackBos('error', fullMsg);
+  alert(fullMsg);
+  return false;
+}
 function FM(n){
 try{ if(typeof UANG === 'function') return UANG(n); }catch(e){}
 try{ return new Intl.NumberFormat('en-US', { style:'currency', currency:'MYR', minimumFractionDigits:2, maximumFractionDigits:2 }).format(Number(n)||0); }catch(e){ return 'RM ' + (Number(n)||0).toLocaleString('en-US', { minimumFractionDigits:2 }); }
@@ -402,9 +488,15 @@ updateCekOtomatis();
 if(cb) cb();
 }catch(e){
 if(e && e.status === 401){
+let bc = document.getElementById('bosContent');
+let wasOpen = !!(bc && bc.classList && !bc.classList.contains('hidden'));
 tutupGateBos();
+let errEl = document.getElementById('pinError');
+if(errEl) errEl.innerText = 'Sesi BOS habis, silakan login lagi';
 cekKunciPin();
-return;
+tampilFeedbackBos('error', 'Sesi BOS habis, silakan login lagi');
+if(wasOpen) alert('Sesi BOS habis, silakan login lagi');
+return false;
 }
 try{
 let cache = JSON.parse(localStorage.getItem('km_cache_bos_' + KODE) || 'null');
@@ -536,19 +628,43 @@ try{
   if(btn && !cekKunciPin()) btn.disabled = false;
 }
 }
-async function gantiPin(){
-let b = document.getElementById('pinBaru').value.trim();
-if(!/^\d{4}$/.test(b)) return alert('PIN 4 angka!');
-if(!confirm('Tukar PIN BOS jadi "'+b+' "? Semua HP ikut PIN baru ini.')) return;
+async function gantiPin(btnEl){
+let btn = resolveActionBtn(btnEl, 'btnGantiPin');
+let inp = document.getElementById('pinBaru');
+let infoEl = document.getElementById('pinInfo');
+let b = (inp ? inp.value : '').trim();
+if(!b){
+  if(infoEl) infoEl.innerText = 'Isi dulu PIN baru 4 angka!';
+  tampilFeedbackBos('error', 'Isi dulu PIN baru 4 angka!');
+  alert('Isi dulu PIN baru 4 angka!');
+  if(inp && typeof inp.focus === 'function') inp.focus();
+  return;
+}
+if(!/^\d{4}$/.test(b)){
+  if(infoEl) infoEl.innerText = 'PIN harus 4 angka!';
+  tampilFeedbackBos('error', 'PIN harus 4 angka!');
+  return alert('PIN harus 4 angka!');
+}
+if(!confirm('Tukar PIN BOS jadi "' + b + '"? Semua HP ikut PIN baru ini.')) return;
+setBtnBusy(btn, true, 'Menyimpan...');
+if(infoEl) infoEl.innerText = 'Menyimpan PIN baru...';
+tampilFeedbackBos('loading', 'Menyimpan PIN BOS baru...');
 try{
 await window.updatePinBos(KODE, b);
 if(LISENSI) LISENSI.has_pin_bos = true;
 localStorage.removeItem('pin_bos_' + KODE);
 localStorage.removeItem(gagalPinKey());
 await tulisLog('GANTI_PIN_BOS', 'PIN BOS ditukar', '', '');
-document.getElementById('pinInfo').innerText = 'PIN baru disimpan.';
-document.getElementById('pinBaru').value = '';
-}catch(e){ alert('Gagal ganti PIN: ' + e.message); }
+if(infoEl) infoEl.innerText = 'PIN baru disimpan.';
+if(inp) inp.value = '';
+tampilFeedbackBos('success', 'PIN BOS baru berhasil disimpan.');
+alert('PIN BOS baru berhasil disimpan.');
+}catch(e){
+if(infoEl) infoEl.innerText = 'Gagal ganti PIN: ' + ((e && e.message) || 'Error');
+tanganiErrorBos(e, 'Gagal ganti PIN');
+}finally{
+setBtnBusy(btn, false);
+}
 }
 function tampilLupaPin(){
 let box = document.getElementById('boxLupaPin');
@@ -1122,93 +1238,186 @@ if(t === 'kosong') data = { dapurs: [], menus: [], mejas: [], stafs: [] };
 for(let v of data.dapurs) await addDoc('dapurs', { nama: v }); for(let m of data.menus) await addDoc('menus', { nama: m.n, harga: m.h, modal: m.modal, dapur: m.d, kategori: 'Makanan', stok: 999, diskon: 0 }); for(let v of data.mejas) await addDoc('mejas', { nama: v }); for(let s of data.stafs) await addDoc('stafs', { nama: s.n, peran: s.p, pin: s.pin, dapur: s.dapur || '' });
 await tulisLog('LOAD_TEMPLATE', 'Template ' + t, '', ''); await loadAll(() => { renderRakit(); hitungOmset(); });
 }
-async function tambah(k){
+async function tambah(k, btnEl){
+let btnMap = { dapurs: 'btnTambahDapur', mejas: 'btnTambahMeja', menus: 'btnTambahMenu', stafs: 'btnTambahStaf' };
+let btn = resolveActionBtn(btnEl, btnMap[k]);
+if(!k){
+alert('Jenis data tidak valid.');
+return;
+}
 if(isTrialExpired()){
+tampilFeedbackBos('error', 'Trial habis, tidak bisa menambah data baru');
 alert('Trial habis, tidak bisa menambah data baru');
 return;
 }
 let rm99 = isTierRm99();
+let pesanSukses = '';
 if(k === 'dapurs'){
 if(db.dapurs.length >= JATAH.maxDapur){ if(rm99){ alert('Kuota Dapur paket RM 99 penuh (' + db.dapurs.length + '/' + JATAH.maxDapur + ').'); } else if(confirm('Jatah Dapur habis (' + db.dapurs.length + '/' + JATAH.maxDapur + '). Beli tambah?')){ beliTambah('dapur'); } return; }
-let v = document.getElementById('inDapur').value.trim(); if(!v) return; if(db.dapurs.some(d => d.nama.toLowerCase() === v.toLowerCase())) return alert('Nama dapur "' + v + '" sudah ada!'); await addDoc('dapurs', { nama: v }); await tulisLog('TAMBAH_DAPUR', v, '', ''); document.getElementById('inDapur').value = '';
+let inp = document.getElementById('inDapur');
+let v = (inp ? inp.value : '').trim();
+if(!v){ tampilFeedbackBos('error', 'Isi dulu nama dapur!'); alert('Isi dulu nama dapur!'); if(inp && typeof inp.focus === 'function') inp.focus(); return; }
+if(db.dapurs.some(d => d.nama.toLowerCase() === v.toLowerCase())){ tampilFeedbackBos('error', 'Nama dapur "' + v + '" sudah ada!'); return alert('Nama dapur "' + v + '" sudah ada!'); }
+setBtnBusy(btn, true, 'Menyimpan...');
+tampilFeedbackBos('loading', 'Menambahkan dapur "' + v + '"...');
+try{
+await addDoc('dapurs', { nama: v });
+await tulisLog('TAMBAH_DAPUR', v, '', '');
+if(inp) inp.value = '';
+pesanSukses = 'Dapur "' + v + '" berhasil ditambahkan.';
+if((await loadAll(() => { renderRakit(); hitungOmset(); })) === false) return;
+tampilFeedbackBos('success', pesanSukses);
+alert(pesanSukses);
+}catch(e){ tanganiErrorBos(e, 'Gagal tambah dapur'); }
+finally{ setBtnBusy(btn, false); }
+return;
 }
 if(k === 'mejas'){
 if(db.mejas.length >= JATAH.maxMeja){ if(rm99){ alert('Kuota Meja penuh.'); } else if(confirm('Jatah Meja habis (' + db.mejas.length + '/' + JATAH.maxMeja + '). Beli tambah?')){ beliTambah('meja'); } return; }
-let v = document.getElementById('inMeja').value.trim(); if(!v) return; if(db.mejas.some(m => m.nama.toLowerCase() === v.toLowerCase())) return alert('Nama meja "' + v + '" sudah ada!'); await addDoc('mejas', { nama: v }); await tulisLog('TAMBAH_MEJA', v, '', ''); document.getElementById('inMeja').value = '';
+let inp = document.getElementById('inMeja');
+let v = (inp ? inp.value : '').trim();
+if(!v){ tampilFeedbackBos('error', 'Isi dulu nama meja!'); alert('Isi dulu nama meja!'); if(inp && typeof inp.focus === 'function') inp.focus(); return; }
+if(db.mejas.some(m => m.nama.toLowerCase() === v.toLowerCase())){ tampilFeedbackBos('error', 'Nama meja "' + v + '" sudah ada!'); return alert('Nama meja "' + v + '" sudah ada!'); }
+setBtnBusy(btn, true, 'Menyimpan...');
+tampilFeedbackBos('loading', 'Menambahkan meja "' + v + '"...');
+try{
+await addDoc('mejas', { nama: v });
+await tulisLog('TAMBAH_MEJA', v, '', '');
+if(inp) inp.value = '';
+pesanSukses = 'Meja "' + v + '" berhasil ditambahkan.';
+if((await loadAll(() => { renderRakit(); hitungOmset(); })) === false) return;
+tampilFeedbackBos('success', pesanSukses);
+alert(pesanSukses);
+}catch(e){ tanganiErrorBos(e, 'Gagal tambah meja'); }
+finally{ setBtnBusy(btn, false); }
+return;
 }
 if(k === 'stafs'){
-let v = document.getElementById('inStaf').value.trim(); let p = document.getElementById('inStafPeran').value; if(!v) return;
-let pin = p === 'Dapur' ? document.getElementById('inStafPinDapur').value.trim() : document.getElementById('inStafPin').value.trim();
-let dapurStaf = p === 'Dapur' ? document.getElementById('inStafDapur').value : '';
-if(!/^\d{4}$/.test(pin)) return alert(TT('pin_wajib_4','PIN Staf wajib 4 angka!')); if(p === 'Dapur' && !dapurStaf) return alert('Pilih Dapur untuk staf ini!');
+let inpNama = document.getElementById('inStaf');
+let v = (inpNama ? inpNama.value : '').trim();
+let p = (document.getElementById('inStafPeran') || {}).value || 'Pelayan';
+if(!v){ tampilFeedbackBos('error', 'Isi dulu nama staf!'); alert('Isi dulu nama staf!'); if(inpNama && typeof inpNama.focus === 'function') inpNama.focus(); return; }
+let pinEl = p === 'Dapur' ? document.getElementById('inStafPinDapur') : document.getElementById('inStafPin');
+let pin = (pinEl ? pinEl.value : '').trim();
+let dapurStaf = p === 'Dapur' ? ((document.getElementById('inStafDapur') || {}).value || '') : '';
+if(!pin){ tampilFeedbackBos('error', 'Isi dulu PIN staf 4 angka!'); alert('Isi dulu PIN staf 4 angka!'); if(pinEl && typeof pinEl.focus === 'function') pinEl.focus(); return; }
+if(!/^\d{4}$/.test(pin)){ let m = TT('pin_wajib_4','PIN Staf wajib 4 angka!'); tampilFeedbackBos('error', m); return alert(m); }
+if(p === 'Dapur' && !dapurStaf){ tampilFeedbackBos('error', 'Isi dulu / pilih Dapur untuk staf ini!'); return alert('Isi dulu / pilih Dapur untuk staf ini!'); }
 let hitung = db.stafs.filter(s => s.p === p).length; let max = p === 'Pelayan' ? JATAH.maxPelayan : p === 'Kasir' ? JATAH.maxKasir : p === 'Dapur' ? JATAH.maxStafDapur : 99;
 if(hitung >= max){ if(!rm99 && (p === 'Pelayan' || p === 'Kasir')){ if(confirm('Jatah ' + p + ' habis (' + hitung + '/' + max + '). Beli tambah?')) beliTambah(p.toLowerCase()); } else { alert('Jatah ' + p + ' habis (' + hitung + '/' + max + ').'); } return; }
+setBtnBusy(btn, true, 'Menyimpan...');
+tampilFeedbackBos('loading', 'Menambahkan staf "' + v + '"...');
 try{
 await addDoc('stafs', { nama: v, peran: p, pin: pin, dapur: dapurStaf });
-}catch(e){ alert(e.message || 'Gagal tambah staf'); return; }
-document.getElementById('inStaf').value = '';
-if(p === 'Dapur') document.getElementById('inStafPinDapur').value = ''; else document.getElementById('inStafPin').value = '';
+if(inpNama) inpNama.value = '';
+if(pinEl) pinEl.value = '';
 await tulisLog('TAMBAH_STAF', v + ' - ' + p + (dapurStaf ? ' - ' + dapurStaf : ''), '', '');
+pesanSukses = 'Staf "' + v + '" berhasil ditambahkan.';
+if((await loadAll(() => { renderRakit(); hitungOmset(); })) === false) return;
+tampilFeedbackBos('success', pesanSukses);
+alert(pesanSukses);
+}catch(e){ tanganiErrorBos(e, 'Gagal tambah staf'); }
+finally{ setBtnBusy(btn, false); }
+return;
 }
 if(k === 'menus'){
 if(db.menus.length >= JATAH.maxMenu){ if(rm99){ alert('Kuota Menu penuh.'); } else if(confirm('Jatah Menu habis (' + db.menus.length + '/' + JATAH.maxMenu + '). Beli tambah?')){ beliTambah('menu'); } return; }
-let n = document.getElementById('inMenuNama').value.trim();
-let h = toAngka(document.getElementById('inMenuHarga').value);
-let mo = Math.max(0, toAngka(document.getElementById('inMenuModal').value));
-let d = document.getElementById('inMenuDapur').value;
-if(!n || h <= 0) return alert('Isi nama & harga jual (> 0)!'); if(!d) return alert('Buat Dapur dulu!'); if(db.menus.some(m => m.n.toLowerCase() === n.toLowerCase())) return alert('Nama menu "' + n + '" sudah ada!');
+let nEl = document.getElementById('inMenuNama');
+let hEl = document.getElementById('inMenuHarga');
+let moEl = document.getElementById('inMenuModal');
+let dEl = document.getElementById('inMenuDapur');
+let n = (nEl ? nEl.value : '').trim();
+let h = toAngka(hEl ? hEl.value : '');
+let mo = Math.max(0, toAngka(moEl ? moEl.value : ''));
+let d = dEl ? dEl.value : '';
+if(!n){ tampilFeedbackBos('error', 'Isi dulu nama menu!'); alert('Isi dulu nama menu!'); if(nEl && typeof nEl.focus === 'function') nEl.focus(); return; }
+if(h <= 0){ tampilFeedbackBos('error', 'Isi dulu harga jual (> 0)!'); alert('Isi dulu harga jual (> 0)!'); if(hEl && typeof hEl.focus === 'function') hEl.focus(); return; }
+if(!d){ tampilFeedbackBos('error', 'Buat Dapur dulu!'); alert('Buat Dapur dulu!'); return; }
+if(db.menus.some(m => m.n.toLowerCase() === n.toLowerCase())){ tampilFeedbackBos('error', 'Nama menu "' + n + '" sudah ada!'); return alert('Nama menu "' + n + '" sudah ada!'); }
 let stokEl = document.getElementById('inMenuStok');
 let discEl = document.getElementById('inMenuDiskon');
 let varEl = document.getElementById('inMenuVarian');
 let imgEl = document.getElementById('inMenuGambar');
 let stok = stokEl && stokEl.value !== '' ? parseInt(stokEl.value, 10) : 50;
-if(isNaN(stok) || stok < 0) return alert('Stok awal tidak valid!');
+if(isNaN(stok) || stok < 0){ tampilFeedbackBos('error', 'Stok awal tidak valid!'); return alert('Stok awal tidak valid!'); }
 let disc = discEl && discEl.value !== '' ? parseInt(discEl.value, 10) : 0;
-if(isNaN(disc) || disc < 0 || disc > 100) return alert('Diskon harus 0 - 100%!');
+if(isNaN(disc) || disc < 0 || disc > 100){ tampilFeedbackBos('error', 'Diskon harus 0 - 100%!'); return alert('Diskon harus 0 - 100%!'); }
 let imgVal = imgEl ? imgEl.value.trim() : '';
 if(imgVal) setMenuImg(n, imgVal);
 let menuPayload = { nama: n, harga: Math.round(h), modal: Math.round(mo), dapur: d, kategori: 'Makanan', stok: stok, diskon: disc };
+setBtnBusy(btn, true, 'Menyimpan...');
+tampilFeedbackBos('loading', 'Menambahkan menu "' + n + '"...');
+try{
 if(imgVal){
-try{ await addDoc('menus', { ...menuPayload, foto_url: imgVal }); }
-catch(errImg){ await addDoc('menus', menuPayload); }
+  try{ await addDoc('menus', { ...menuPayload, foto_url: imgVal }); }
+  catch(errImg){
+    if(errImg && errImg.status === 401) throw errImg;
+    await addDoc('menus', menuPayload);
+  }
 } else {
-await addDoc('menus', menuPayload);
+  await addDoc('menus', menuPayload);
 }
 if(varEl && varEl.value.trim() && typeof window.parseMenuVarianString === 'function' && typeof window.simpanMenuVarianKeServer === 'function'){
-let parsedVars = window.parseMenuVarianString(varEl.value);
-if(parsedVars.length){
-let vMap = window.getMenuVarianMap ? window.getMenuVarianMap(KODE) : {};
-vMap[n] = parsedVars;
-await window.simpanMenuVarianKeServer(vMap, KODE);
-}
+  let parsedVars = window.parseMenuVarianString(varEl.value);
+  if(parsedVars.length){
+    let vMap = window.getMenuVarianMap ? window.getMenuVarianMap(KODE) : {};
+    vMap[n] = parsedVars;
+    await window.simpanMenuVarianKeServer(vMap, KODE);
+  }
 }
 await tulisLog('TAMBAH_MENU', n + ' harga ' + FM(h) + ' stok ' + stok + ' diskon ' + disc + '%', '', '');
-document.getElementById('inMenuNama').value = ''; document.getElementById('inMenuHarga').value = ''; document.getElementById('inMenuModal').value = '';
+if(nEl) nEl.value = ''; if(hEl) hEl.value = ''; if(moEl) moEl.value = '';
 if(stokEl) stokEl.value = ''; if(discEl) discEl.value = ''; if(varEl) varEl.value = ''; if(imgEl) imgEl.value = '';
+pesanSukses = 'Menu "' + n + '" berhasil ditambahkan.';
+if((await loadAll(() => { renderRakit(); hitungOmset(); })) === false) return;
+tampilFeedbackBos('success', pesanSukses);
+alert(pesanSukses);
+}catch(e){ tanganiErrorBos(e, 'Gagal tambah menu'); }
+finally{ setBtnBusy(btn, false); }
 }
-await loadAll(() => { renderRakit(); hitungOmset(); });
 }
-async function hapus(k, id){
-if(!confirm(TT('hapus','Hapus') + '?')) return; let nama = '', lama = '';
+async function hapus(k, id, btnEl){
+let btn = resolveActionBtn(btnEl);
+if(!k || !id){ alert('Data yang akan dihapus tidak ditemukan.'); return; }
+let nama = '', lama = '';
 if(k === 'menus'){ let m = db.menus.find(x => x.id === id); if(m){ nama = m.n; lama = FM(m.h); } }
 if(k === 'dapurs'){ let m = db.dapurs.find(x => x.id === id); if(m) nama = m.nama; }
 if(k === 'mejas'){ let m = db.mejas.find(x => x.id === id); if(m) nama = m.nama; }
 if(k === 'stafs'){ let m = db.stafs.find(x => x.id === id); if(m) nama = m.n; }
-await delDoc(k, id); await tulisLog('HAPUS ' + k.toUpperCase(), nama + ' ' + lama, '', ''); await loadAll(() => { renderRakit(); hitungOmset(); });
+if(!confirm(TT('hapus','Hapus') + (nama ? ' "' + nama + '"' : '') + '?')) return;
+setBtnBusy(btn, true, 'Menghapus...');
+tampilFeedbackBos('loading', 'Menghapus ' + (nama || k) + '...');
+try{
+await delDoc(k, id);
+await tulisLog('HAPUS ' + k.toUpperCase(), nama + ' ' + lama, '', '');
+if((await loadAll(() => { renderRakit(); hitungOmset(); })) === false) return;
+let msg = (nama || 'Data') + ' berhasil dihapus.';
+tampilFeedbackBos('success', msg);
+alert(msg);
+}catch(e){
+tanganiErrorBos(e, 'Gagal hapus ' + (nama || k));
+}finally{
+setBtnBusy(btn, false);
 }
-async function editMenu(id){
-let l = db.menus.find(x => x.id === id); if(!l) return;
-let nama = prompt(TT('nama_menu','Nama') + ':', l.n); if(nama === null || !nama.trim()) return;
-let hRaw = prompt(TT('harga_jual','Harga') + ':', l.h); if(hRaw === null) return; let h = toAngka(hRaw); if(isNaN(h) || h <= 0) return alert('Harga harus lebih dari 0!');
+}
+async function editMenu(id, btnEl){
+let btn = resolveActionBtn(btnEl);
+let l = db.menus.find(x => x.id === id);
+if(!l){ alert('Menu tidak ditemukan.'); return; }
+let nama = prompt(TT('nama_menu','Nama') + ':', l.n); if(nama === null) return; if(!nama.trim()){ tampilFeedbackBos('error', 'Isi dulu nama menu!'); return alert('Isi dulu nama menu!'); }
+let hRaw = prompt(TT('harga_jual','Harga') + ':', l.h); if(hRaw === null) return; if(!String(hRaw).trim()){ tampilFeedbackBos('error', 'Isi dulu harga menu!'); return alert('Isi dulu harga menu!'); } let h = toAngka(hRaw); if(isNaN(h) || h <= 0){ tampilFeedbackBos('error', 'Harga harus lebih dari 0!'); return alert('Harga harus lebih dari 0!'); }
 let moRaw = prompt(TT('modal','Modal') + ':', l.modal || 0); if(moRaw === null) return; let mo = Math.max(0, toAngka(moRaw));
-let stokRaw = prompt(TT('stok','Stok') + ':', l.stok); if(stokRaw === null) return; let stok = parseInt(stokRaw, 10); if(isNaN(stok) || stok < 0) return alert('Stok tidak valid!');
-let discRaw = prompt('Diskon %:', l.diskon || 0); if(discRaw === null) return; let disc = parseInt(discRaw, 10); if(isNaN(disc) || disc < 0 || disc > 100) return alert('Diskon harus 0 - 100%!');
-let d = prompt(TT('dapur','Dapur') + ':', l.d); if(d === null || !d.trim()) return;
+let stokRaw = prompt(TT('stok','Stok') + ':', l.stok); if(stokRaw === null) return; if(!String(stokRaw).trim()){ tampilFeedbackBos('error', 'Isi dulu stok menu!'); return alert('Isi dulu stok menu!'); } let stok = parseInt(stokRaw, 10); if(isNaN(stok) || stok < 0){ tampilFeedbackBos('error', 'Stok tidak valid!'); return alert('Stok tidak valid!'); }
+let discRaw = prompt('Diskon %:', l.diskon || 0); if(discRaw === null) return; let disc = String(discRaw).trim() === '' ? 0 : parseInt(discRaw, 10); if(isNaN(disc) || disc < 0 || disc > 100){ tampilFeedbackBos('error', 'Diskon harus 0 - 100%!'); return alert('Diskon harus 0 - 100%!'); }
+let d = prompt(TT('dapur','Dapur') + ':', l.d); if(d === null) return; if(!d.trim()){ tampilFeedbackBos('error', 'Isi dulu nama dapur!'); return alert('Isi dulu nama dapur!'); }
 let curVarStr = (typeof window.getMenuVarianList === 'function' && typeof window.formatMenuVarianString === 'function')
 ? window.formatMenuVarianString(window.getMenuVarianList(l.n, KODE))
 : '';
 let varRaw = prompt(TT('varian_opsional','Varian / Topping (opsional):'), curVarStr);
 let newName = nama.trim();
+setBtnBusy(btn, true, 'Menyimpan...');
+tampilFeedbackBos('loading', 'Menyimpan perubahan menu "' + newName + '"...');
+try{
 await updDoc('menus', id, { nama: newName, harga: Math.round(h), modal: Math.round(mo), dapur: d.trim(), stok: stok, diskon: disc });
 if(varRaw !== null && typeof window.parseMenuVarianString === 'function' && typeof window.simpanMenuVarianKeServer === 'function'){
 let vMap = window.getMenuVarianMap ? window.getMenuVarianMap(KODE) : {};
@@ -1219,32 +1428,71 @@ else delete vMap[newName];
 await window.simpanMenuVarianKeServer(vMap, KODE);
 }
 await tulisLog('EDIT_MENU', l.n + ' harga ' + l.h + ' -> ' + h + ' modal ' + l.modal + ' -> ' + mo + ' stok ' + l.stok + ' -> ' + stok + ' diskon ' + l.diskon + '% -> ' + disc + '% dapur ' + l.d + ' -> ' + d.trim(), String(l.h), String(h));
-await loadAll(() => { renderRakit(); hitungOmset(); });
+if((await loadAll(() => { renderRakit(); hitungOmset(); })) === false) return;
+let msg = 'Menu "' + newName + '" berhasil diperbarui.';
+tampilFeedbackBos('success', msg);
+alert(msg);
+}catch(e){
+tanganiErrorBos(e, 'Gagal edit menu');
+}finally{
+setBtnBusy(btn, false);
 }
-async function tambahStok(id){
-let l = db.menus.find(x => x.id === id); if(!l) return; let raw = prompt('Tambah stok ' + l.n + ' sebanyak?', '20'); if(raw === null) return; let t = parseInt(raw, 10); if(isNaN(t) || t <= 0) return alert('Jumlah stok harus lebih dari 0!');
-let baru = (l.stok || 0) + t; await updDoc('menus', id, { stok: baru }); await tulisLog('TAMBAH_STOK', l.n + ' stok ' + l.stok + ' -> ' + baru + ' (+' + t + ')', '', ''); await loadAll(() => { renderRakit(); hitungOmset(); });
 }
-async function editStaf(id){
-let s = db.stafs.find(x => x.id === id); if(!s) return;
+async function tambahStok(id, btnEl){
+let btn = resolveActionBtn(btnEl);
+let l = db.menus.find(x => x.id === id);
+if(!l){ alert('Menu tidak ditemukan.'); return; }
+let raw = prompt('Tambah stok ' + l.n + ' sebanyak?', '20'); if(raw === null) return;
+if(!String(raw).trim()){ tampilFeedbackBos('error', 'Isi dulu jumlah stok!'); return alert('Isi dulu jumlah stok!'); }
+let t = parseInt(raw, 10); if(isNaN(t) || t <= 0){ tampilFeedbackBos('error', 'Jumlah stok harus lebih dari 0!'); return alert('Jumlah stok harus lebih dari 0!'); }
+let baru = (l.stok || 0) + t;
+setBtnBusy(btn, true, 'Menyimpan...');
+tampilFeedbackBos('loading', 'Menambah stok "' + l.n + '"...');
+try{
+await updDoc('menus', id, { stok: baru });
+await tulisLog('TAMBAH_STOK', l.n + ' stok ' + l.stok + ' -> ' + baru + ' (+' + t + ')', '', '');
+if((await loadAll(() => { renderRakit(); hitungOmset(); })) === false) return;
+let msg = 'Stok "' + l.n + '" berhasil ditambah menjadi ' + baru + '.';
+tampilFeedbackBos('success', msg);
+alert(msg);
+}catch(e){
+tanganiErrorBos(e, 'Gagal tambah stok');
+}finally{
+setBtnBusy(btn, false);
+}
+}
+async function editStaf(id, btnEl){
+let btn = resolveActionBtn(btnEl);
+let s = db.stafs.find(x => x.id === id);
+if(!s){ alert('Staf tidak ditemukan.'); return; }
 let pin = prompt('PIN baru 4 angka untuk ' + s.n + ' (' + s.p + ')' + (s.p === 'Dapur' ? ' (kosongkan jika tidak ganti):' : ':'), '');
 if(pin === null) return;
 pin = pin.trim();
-if(pin && !/^\d{4}$/.test(pin)) return alert(TT('pin_wajib_4','PIN 4 angka!'));
-if(!pin && s.p !== 'Dapur') return alert(TT('pin_wajib_4','PIN 4 angka!'));
+if(!pin && s.p !== 'Dapur'){ tampilFeedbackBos('error', 'Isi dulu PIN staf 4 angka!'); return alert('Isi dulu PIN staf 4 angka!'); }
+if(pin && !/^\d{4}$/.test(pin)){ let m = TT('pin_wajib_4','PIN 4 angka!'); tampilFeedbackBos('error', m); return alert(m); }
 let dapur = s.dapur || '';
 if(s.p === 'Dapur'){
 dapur = prompt('Dapur untuk ' + s.n + ':', s.dapur || '');
-if(dapur === null || !dapur.trim()) return alert('Dapur wajib diisi untuk staf Dapur!');
+if(dapur === null) return;
+if(!dapur.trim()){ tampilFeedbackBos('error', 'Isi dulu dapur untuk staf Dapur!'); return alert('Isi dulu dapur untuk staf Dapur!'); }
 dapur = dapur.trim();
 }
 let patch = { dapur: dapur };
 if(pin) patch.pin = pin;
+setBtnBusy(btn, true, 'Menyimpan...');
+tampilFeedbackBos('loading', 'Menyimpan perubahan staf "' + s.n + '"...');
 try{
 await updDoc('stafs', id, patch);
 await tulisLog('EDIT_STAF', s.n + (pin ? ' PIN diubah' : '') + (dapur ? ', dapur -> ' + dapur : ''), '', '');
-await loadAll(() => { renderRakit(); hitungOmset(); });
-}catch(e){ alert(e.message || 'Gagal edit staf'); }
+if((await loadAll(() => { renderRakit(); hitungOmset(); })) === false) return;
+let msg = 'Data staf "' + s.n + '" berhasil diperbarui.';
+tampilFeedbackBos('success', msg);
+alert(msg);
+}catch(e){
+tanganiErrorBos(e, 'Gagal edit staf');
+}finally{
+setBtnBusy(btn, false);
+}
 }
 function updateCekOtomatis(){
 let warnings = [];
@@ -1277,14 +1525,14 @@ let jD = document.getElementById('infoJatahDapur'); if(jD) jD.innerHTML = 'Jatah
 let jS = document.getElementById('infoJatahStaf');
 if(jS){ let p = db.stafs.filter(s => s.p === 'Pelayan').length, k = db.stafs.filter(s => s.p === 'Kasir').length, d = db.stafs.filter(s => s.p === 'Dapur').length; jS.innerHTML = 'Jatah: Pelayan ' + p + '/' + JATAH.maxPelayan + ' ' + (!rm99 && p >= JATAH.maxPelayan ? '<button class="btn-ghost" onclick="beliTambah(\'pelayan\')">🔒 Beli Tambah</button>' : '') + ' • Kasir ' + k + '/' + JATAH.maxKasir + ' ' + (!rm99 && k >= JATAH.maxKasir ? '<button class="btn-ghost" onclick="beliTambah(\'kasir\')">🔒 Beli Tambah</button>' : '') + ' • Dapur ' + d + '/' + JATAH.maxStafDapur; }
 let jM = document.getElementById('infoJatahMeja'); if(jM) jM.innerHTML = 'Jatah: ' + db.mejas.length + '/' + fmtMaxKuota(JATAH.maxMeja) + ' Meja. ' + (!rm99 && db.mejas.length >= JATAH.maxMeja ? '<button class="btn-ghost" onclick="beliTambah(\'meja\')">🔒 Beli Tambah</button>' : '');
-document.getElementById('listDapur').innerHTML = db.dapurs.map(x => `<div class="item"><b>${esc(x.nama)}</b><button class="btn-ghost" onclick="hapus('dapurs','${x.id}')">${TT('hapus','Hapus')}</button></div>`).join('');
+document.getElementById('listDapur').innerHTML = db.dapurs.map(x => `<div class="item"><b>${esc(x.nama)}</b><button class="btn-ghost" onclick="hapus('dapurs','${x.id}',this)">${TT('hapus','Hapus')}</button></div>`).join('');
 document.getElementById('listMenu').innerHTML = db.menus.map(x => {
 let vars = typeof window.getMenuVarianList === 'function' ? window.getMenuVarianList(x.n, KODE) : [];
 let varInfo = vars.length ? `<br><small class="muted">🏷️ ${esc(vars.map(v => v.nama + (v.tambah > 0 ? ' (+' + FM(v.tambah) + ')' : '')).join(', '))}</small>` : '';
-return `<div class="item"><div style="display:flex;align-items:center;gap:10px"><img src="${esc(getMenuImg(x.n))}" alt="${esc(x.n)}" style="width:42px;height:42px;border-radius:8px;object-fit:cover;border:1px solid #e8e2d9" onerror="this.onerror=null;this.src='${esc(defaultMenuSvg(x.n))}'"><div><b>${esc(x.n)} ${x.diskon > 0 ? '<span class="text-danger">- ' + x.diskon + '%</span>' : ''}</b><br><small>${FM(x.h)} • ${TT('modal','Modal')} ${FM(x.modal || 0)} • ${esc(x.d)} • ${TT('stok','Stok')}: <b class="${x.stok <= 5 ? 'text-danger' : 'text-success'}">${x.stok}</b>${x.stok === 0 ? ' ' + TT('stok_habis','HABIS') : x.stok <= 5 ? ' ' + TT('stok_mau_habis','MAU HABIS') : ''}</small>${varInfo}</div></div><div class="aksi"><button class="btn-primary" onclick="tambahStok('${x.id}')">${TT('tambah_stok','+Stok')}</button><button class="btn-ghost" onclick="editMenu('${x.id}')">${TT('edit','Edit')}</button><button class="btn-ghost" onclick="hapus('menus','${x.id}')">${TT('hapus','Hapus')}</button></div></div>`;
+return `<div class="item"><div style="display:flex;align-items:center;gap:10px"><img src="${esc(getMenuImg(x.n))}" alt="${esc(x.n)}" style="width:42px;height:42px;border-radius:8px;object-fit:cover;border:1px solid #e8e2d9" onerror="this.onerror=null;this.src='${esc(defaultMenuSvg(x.n))}'"><div><b>${esc(x.n)} ${x.diskon > 0 ? '<span class="text-danger">- ' + x.diskon + '%</span>' : ''}</b><br><small>${FM(x.h)} • ${TT('modal','Modal')} ${FM(x.modal || 0)} • ${esc(x.d)} • ${TT('stok','Stok')}: <b class="${x.stok <= 5 ? 'text-danger' : 'text-success'}">${x.stok}</b>${x.stok === 0 ? ' ' + TT('stok_habis','HABIS') : x.stok <= 5 ? ' ' + TT('stok_mau_habis','MAU HABIS') : ''}</small>${varInfo}</div></div><div class="aksi"><button class="btn-primary" onclick="tambahStok('${x.id}',this)">${TT('tambah_stok','+Stok')}</button><button class="btn-ghost" onclick="editMenu('${x.id}',this)">${TT('edit','Edit')}</button><button class="btn-ghost" onclick="hapus('menus','${x.id}',this)">${TT('hapus','Hapus')}</button></div></div>`;
 }).join('');
-document.getElementById('listMeja').innerHTML = db.mejas.map(x => `<div class="item"><b>${esc(x.nama)}</b><button class="btn-ghost" onclick="hapus('mejas','${x.id}')">${TT('hapus','Hapus')}</button></div>`).join('');
-document.getElementById('listStaf').innerHTML = db.stafs.map(x => `<div class="item"><div><b>${esc(x.n)}</b><br><small>${esc(x.p)} ${x.dapur ? '• ' + esc(x.dapur) : ''} • PIN: <b>${(x.hasPin || x.pin) ? '••••' : '-'}</b></small></div><div class="aksi"><button class="btn-ghost" onclick="editStaf('${x.id}')">${TT('edit_pin_dapur','Edit PIN/Dapur')}</button><button class="btn-ghost" onclick="hapus('stafs','${x.id}')">${TT('hapus','Hapus')}</button></div></div>`).join('');
+document.getElementById('listMeja').innerHTML = db.mejas.map(x => `<div class="item"><b>${esc(x.nama)}</b><button class="btn-ghost" onclick="hapus('mejas','${x.id}',this)">${TT('hapus','Hapus')}</button></div>`).join('');
+document.getElementById('listStaf').innerHTML = db.stafs.map(x => `<div class="item"><div><b>${esc(x.n)}</b><br><small>${esc(x.p)} ${x.dapur ? '• ' + esc(x.dapur) : ''} • PIN: <b>${(x.hasPin || x.pin) ? '••••' : '-'}</b></small></div><div class="aksi"><button class="btn-ghost" onclick="editStaf('${x.id}',this)">${TT('edit_pin_dapur','Edit PIN/Dapur')}</button><button class="btn-ghost" onclick="hapus('stafs','${x.id}',this)">${TT('hapus','Hapus')}</button></div></div>`).join('');
 document.getElementById('inMenuDapur').innerHTML = db.dapurs.map(d => `<option>${esc(d.nama)}</option>`).join('') || '<option value="">Buat Dapur Dulu</option>';
 toggleDapurStaf(); updateCekOtomatis();
 }
@@ -1462,7 +1710,7 @@ let belumGrouped = groupOrdersByNota(belum);
 document.getElementById('orderBelumList').innerHTML = belumGrouped.length ? belumGrouped.map(grp => {
   let renderBelumRow = (o) => {
     let st = (o.status || 'baru').toLowerCase();
-    return `<div class="item"><div><b>${esc(o.meja)} - ${esc(o.menu)} x${o.qty}</b>${o.varian ?` <span class="tag">${esc(o.varian)}</span>`: ''}${o.tipe === 'takeaway' ?` <span class="tag">🥡</span>`: ''}<br><small><span class="tag">${esc(st)}</span> • ${FM(o.total)}${o.catatan ? ' • 📝 ' + esc(o.catatan) : ''}</small></div><div class="aksi"><button class="btn-ghost ${st==='baru'?'active':''}" onclick="ubahStatusBos('${o.id}','baru')">${TT('baru','Baru')}</button><button class="btn-ghost ${st==='masak'?'active':''}" onclick="ubahStatusBos('${o.id}','masak')">${TT('masak','Masak')}</button><button class="btn-ghost ${st==='siap'?'active':''}" onclick="ubahStatusBos('${o.id}','siap')">${TT('siap','Siap')}</button><button class="btn-ghost ${st==='antar'?'active':''}" onclick="ubahStatusBos('${o.id}','antar')">${TT('antar','Antar')}</button><button class="btn-primary" onclick="selesaiBos('${o.id}')">${TT('selesai','Selesai')}</button><button class="btn-danger" onclick="batalBos('${o.id}')">${TT('batal','Batal')}</button></div></div>`;
+    return `<div class="item"><div><b>${esc(o.meja)} - ${esc(o.menu)} x${o.qty}</b>${o.varian ?` <span class="tag">${esc(o.varian)}</span>`: ''}${o.tipe === 'takeaway' ?` <span class="tag">🥡</span>`: ''}<br><small><span class="tag">${esc(st)}</span> • ${FM(o.total)}${o.catatan ? ' • 📝 ' + esc(o.catatan) : ''}</small></div><div class="aksi"><button class="btn-ghost ${st==='baru'?'active':''}" onclick="ubahStatusBos('${o.id}','baru',this)">${TT('baru','Baru')}</button><button class="btn-ghost ${st==='masak'?'active':''}" onclick="ubahStatusBos('${o.id}','masak',this)">${TT('masak','Masak')}</button><button class="btn-ghost ${st==='siap'?'active':''}" onclick="ubahStatusBos('${o.id}','siap',this)">${TT('siap','Siap')}</button><button class="btn-ghost ${st==='antar'?'active':''}" onclick="ubahStatusBos('${o.id}','antar',this)">${TT('antar','Antar')}</button><button class="btn-primary" onclick="selesaiBos('${o.id}',this)">${TT('selesai','Selesai')}</button><button class="btn-danger" onclick="batalBos('${o.id}',this)">${TT('batal','Batal')}</button></div></div>`;
   };
   if(grp.grup){
     let first = grp.items[0];
@@ -1486,24 +1734,72 @@ document.getElementById('hasilCari').innerHTML = '<p><b>"' + esc(kataCari) + '":
 }else{ document.getElementById('hasilCari').innerHTML = ''; }
 laporanTerakhir = { omset: omsetHari, order: orderHari, modal: modalHari, untung: untungHari, untungBersih: untungBersih, biaya: totalBiaya, tunai: hitungBayar['Tunai'] || 0, qris: hitungBayar['QRIS'] || 0, transfer: hitungBayar['Transfer'] || 0, top: top.length ? top[0][0] + ' (' + top[0][1] + 'x)' : '-', tanggal: label, batal: batalHari, untungMenuText: untungText };
 }
-async function ubahStatusBos(id, statusBaru){
+async function ubahStatusBos(id, statusBaru, btnEl){
+let btn = resolveActionBtn(btnEl);
 let o = db.orders.find(x => x.id === id);
-if(!o || o.status === 'selesai' || o.status === 'batal' || o.status === statusBaru) return;
+if(!o){ alert('Order tidak ditemukan.'); return; }
+if(o.status === 'selesai'){ alert('Order sudah SELESAI dan terkunci.'); return; }
+if(o.status === 'batal'){ alert('Order sudah dibatalkan.'); return; }
+if(o.status === statusBaru){ tampilFeedbackBos('success', 'Status order sudah "' + statusBaru + '".'); alert('Status order sudah "' + statusBaru + '".'); return; }
 let lama = o.status;
+setBtnBusy(btn, true, 'Mengubah...');
+tampilFeedbackBos('loading', 'Mengubah status "' + o.menu + '" ke "' + statusBaru + '"...');
+try{
 await updDoc('orders', id, { status: statusBaru });
 await tulisLog('UBAH_STATUS', o.meja + ' - ' + o.menu + ' (' + lama + ' -> ' + statusBaru + ')', lama, statusBaru);
-await loadAll(hitungOmset);
+if((await loadAll(hitungOmset)) === false) return;
+let msg = 'Status "' + o.menu + '" berhasil diubah menjadi "' + statusBaru + '".';
+tampilFeedbackBos('success', msg);
+alert(msg);
+}catch(e){
+tanganiErrorBos(e, 'Gagal ubah status');
+}finally{
+setBtnBusy(btn, false);
 }
-async function selesaiBos(id){
-let o = db.orders.find(x => x.id === id); if(!o || o.status === 'selesai' || o.status === 'batal') return;
+}
+async function selesaiBos(id, btnEl){
+let btn = resolveActionBtn(btnEl);
+let o = db.orders.find(x => x.id === id);
+if(!o){ alert('Order tidak ditemukan.'); return; }
+if(o.status === 'selesai'){ alert('Order sudah berstatus SELESAI.'); return; }
+if(o.status === 'batal'){ alert('Order sudah dibatalkan.'); return; }
 let m = db.menus.find(x => x.n === o.menu); let totalFinal = o.total > 0 ? o.total : (m ? Math.round((m.h * (100 - (m.diskon || 0)) / 100) * (o.qty || 1) * 100) / 100 : 0);
+setBtnBusy(btn, true, 'Menyelesaikan...');
+tampilFeedbackBos('loading', 'Menyelesaikan order "' + o.menu + '"...');
+try{
 await updDoc('orders', id, { status: 'selesai', kasir: o.kasir || 'BOS', bayar: o.bayar || 'Tunai', total: String(totalFinal) });
 if(m){ let stokBaru = Math.max(0, (m.stok || 0) - (o.qty || 1)); m.stok = stokBaru; await updDoc('menus', m.id, { stok: stokBaru }); }
-await tulisLog('SELESAI_BOS', o.meja + ' - ' + o.menu + ' x' + o.qty + ' ' + FM(totalFinal), o.status, 'selesai'); await loadAll(hitungOmset);
+await tulisLog('SELESAI_BOS', o.meja + ' - ' + o.menu + ' x' + o.qty + ' ' + FM(totalFinal), o.status, 'selesai');
+if((await loadAll(hitungOmset)) === false) return;
+let msg = 'Order "' + o.menu + '" berhasil diselesaikan.';
+tampilFeedbackBos('success', msg);
+alert(msg);
+}catch(e){
+tanganiErrorBos(e, 'Gagal selesaikan order');
+}finally{
+setBtnBusy(btn, false);
 }
-async function batalBos(id){
-let o = db.orders.find(x => x.id === id); if(!o) return; if(o.status === 'selesai') return alert('Order SELESAI terkunci, tidak bisa dibatalkan!'); if(o.status === 'batal') return;
-await updDoc('orders', id, { status: 'batal' }); await tulisLog('BATAL_ORDER', o.meja + ' - ' + o.menu + ' x' + o.qty + ' ' + FM(o.total), o.status, 'batal'); await loadAll(hitungOmset);
+}
+async function batalBos(id, btnEl){
+let btn = resolveActionBtn(btnEl);
+let o = db.orders.find(x => x.id === id);
+if(!o){ alert('Order tidak ditemukan.'); return; }
+if(o.status === 'selesai'){ tampilFeedbackBos('error', 'Order SELESAI terkunci, tidak bisa dibatalkan!'); return alert('Order SELESAI terkunci, tidak bisa dibatalkan!'); }
+if(o.status === 'batal'){ alert('Order sudah berstatus BATAL.'); return; }
+setBtnBusy(btn, true, 'Membatalkan...');
+tampilFeedbackBos('loading', 'Membatalkan order "' + o.menu + '"...');
+try{
+await updDoc('orders', id, { status: 'batal' });
+await tulisLog('BATAL_ORDER', o.meja + ' - ' + o.menu + ' x' + o.qty + ' ' + FM(o.total), o.status, 'batal');
+if((await loadAll(hitungOmset)) === false) return;
+let msg = 'Order "' + o.menu + '" berhasil dibatalkan.';
+tampilFeedbackBos('success', msg);
+alert(msg);
+}catch(e){
+tanganiErrorBos(e, 'Gagal batalkan order');
+}finally{
+setBtnBusy(btn, false);
+}
 }
 async function bootAuthenticatedBos(){
 if(typeof window.syncMataUangDariServer === 'function'){
