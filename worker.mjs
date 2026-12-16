@@ -16,6 +16,8 @@ const BACKUP_TABLES = [
   'licenses',
   'addon_requests',
   'perpanjang_requests',
+  'pengaturan',
+  'otp_codes',
 ];
 
 const ADMIN_SESSION_TTL_MS = 12 * 60 * 60 * 1000;

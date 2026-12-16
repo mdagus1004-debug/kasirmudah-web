@@ -1063,18 +1063,18 @@ async function testKeamananRateLimitDanBackupWorker() {
 
   const bak = await runBackup(env);
   assert.strictEqual(bak.ok, true);
-  assert.strictEqual(bak.totalRows, 11);
+  assert.strictEqual(bak.totalRows, 13);
   const storedBak = await env.BACKUP_BUCKET.get(bak.filename);
   assert.ok(storedBak, 'Backup JSON should be stored in R2 BACKUP_BUCKET');
   const parsedBak = JSON.parse(await storedBak.text());
   assert.strictEqual(parsedBak.engine, 'cloudflare-d1');
-  assert.strictEqual(parsedBak.tableNames.length, 10);
-  assert.strictEqual(parsedBak.tables.pengaturan, undefined, 'pengaturan must NOT be in backup');
-  assert.strictEqual(parsedBak.tables.otp_codes, undefined, 'otp_codes must NOT be in backup');
+  assert.strictEqual(parsedBak.tableNames.length, 12);
+  assert.strictEqual(parsedBak.counts.pengaturan, 1);
+  assert.strictEqual(parsedBak.counts.otp_codes, 1);
   assert.strictEqual(parsedBak.counts.orders, 2);
   assert.strictEqual(parsedBak.counts.menus, 1);
   assert.strictEqual(parsedBak.counts.licenses, 1);
-  assert.strictEqual(parsedBak.totalRows, 11);
+  assert.strictEqual(parsedBak.totalRows, 13);
 
   const health = await callWorker(worker, env, '/api/health', 'GET');
   assert.strictEqual(health.status, 200);
@@ -1489,7 +1489,7 @@ async function testLicenseProxyTanpaDirectAppwrite() {
   const wranglerSrc = fs.readFileSync(path.join(rootDir, 'wrangler.toml'), 'utf8');
   assert.ok(/database_name\s*=\s*"warung-1"/.test(wranglerSrc), 'wrangler.toml must bind D1 database_name warung-1');
   assert.ok(!/kasirmudah-db/.test(wranglerSrc), 'wrangler.toml must NOT reference kasirmudah-db');
-  assert.ok(/RESEND_API_KEY/.test(wranglerSrc), 'wrangler.toml must contain RESEND_API_KEY placeholder');
+  assert.ok(/OTP_FROM_EMAIL/.test(wranglerSrc), 'wrangler.toml must contain OTP_FROM_EMAIL');
 
   const files = fs.readdirSync(rootDir).filter((f) => /\.(js|html)$/i.test(f));
   for (const f of files) {

@@ -4,7 +4,7 @@
 ## Deploy Cloudflare
 
 Aplikasi ini dideploy menggunakan **Wrangler Worker + Static Assets** (`worker.mjs` & `wrangler.toml`), **BUKAN** Cloudflare Pages preset Node/Express.
-Script `npm start` (`node server.js`) hanya digunakan untuk menjalankan server secara lokal, bukan untuk deploy ke Cloudflare.
+Untuk menjalankan Worker dan aset statis secara lokal, gunakan perintah `npx wrangler dev` (bukan untuk deploy produksi ke Cloudflare).
 
 ### Prasyarat & Resource Cloudflare
 1. Buat KV namespace untuk sesi admin & rate-limit, lalu isi `id` pada `[[kv_namespaces]]` (`binding = "ADMIN_KV"`) di `wrangler.toml`:
