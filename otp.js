@@ -1,8 +1,5 @@
-// otp.js - FINAL - OTP + PIN BOS di Appwrite (anti double submit & respect role routing)
+// otp.js - Worker + Resend Email OTP (Zero Appwrite Auth)
 (function(){
-  var cfg = window.WARUNG_CONFIG || {};
-  var ENDPOINT = cfg.APPWRITE_ENDPOINT;
-  var PROJECT = cfg.APPWRITE_PROJECT;
   var _otpSending = false;
   var _verifying = false;
 
@@ -15,26 +12,13 @@
     return 'KM-' + s + '-' + s2;
   }
 
-  function userIdDariEmail(email){
-    var bersih = email.toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,30);
-    return 'km_' + bersih;
-  }
-
   async function kirimOTP(email){
     email = (email || '').trim().toLowerCase();
     if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Format email tidak valid');
     if(_otpSending) throw new Error('Sedang mengirim OTP, tunggu sebentar...');
     _otpSending = true;
     try{
-      var userId = userIdDariEmail(email);
-      var res = await fetch(ENDPOINT + '/account/tokens/email', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Appwrite-Project': PROJECT },
-        body: JSON.stringify({ userId: userId, email: email })
-      });
-      var data = await res.json().catch(function(){ return {}; });
-      if(!res.ok) throw new Error(data.message || ('Gagal kirim OTP (HTTP ' + res.status + ')'));
-      localStorage.setItem('km_otp_tokenid', data.$id || data.id || '');
+      var data = await window.kmApiPost('/api/otp/send', { email: email }, { noAuth: true, noClearOn401: true });
       localStorage.setItem('km_otp_email', email);
       return data;
     }finally{
@@ -42,29 +26,17 @@
     }
   }
 
-  async function buatSesiOTP(otp){
+  async function buatSesiOTP(otp, emailOverride){
     otp = (otp || '').trim();
     if(!otp) throw new Error('Isi kode OTP dulu');
-    var email = localStorage.getItem('km_otp_email');
-    var tokenId = localStorage.getItem('km_otp_tokenid');
-    if(!email || !tokenId) throw new Error('Kirim OTP ke email terlebih dahulu');
+    if(!/^\d{6}$/.test(otp)) throw new Error('Kode OTP harus 6 angka');
+    var email = String(emailOverride || localStorage.getItem('km_otp_email') || localStorage.getItem('km_email') || '').trim().toLowerCase();
+    if(!email) throw new Error('Kirim OTP ke email terlebih dahulu');
 
-    var res = await fetch(ENDPOINT + '/account/sessions/token', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Appwrite-Project': PROJECT },
-      body: JSON.stringify({ tokenId: tokenId, secret: otp })
-    });
-    var sessionData = await res.json().catch(function(){ return {}; });
-    if(!res.ok){
-      throw new Error(sessionData.message || ('Gagal verifikasi OTP (HTTP ' + res.status + ')'));
-    }
-    var fallbackCookies = (res.headers && res.headers.get && res.headers.get('x-fallback-cookies')) || '';
+    var res = await window.kmApiPost('/api/otp/verify', { email: email, otp: otp }, { noAuth: true, noClearOn401: true });
     return {
-      userId: sessionData.userId || '',
-      sessionId: sessionData.$id || sessionData.id || '',
-      secret: sessionData.secret || '',
-      fallbackCookies: fallbackCookies,
-      email: email
+      email: res.email || email,
+      otpToken: res.otpToken || ''
     };
   }
 

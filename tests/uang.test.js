@@ -42,11 +42,212 @@ function makeMockKv() {
   };
 }
 
+function makeMockD1(initialTables = {}) {
+  const tables = {
+    orders: [],
+    menus: [],
+    mejas: [],
+    stafs: [],
+    dapurs: [],
+    logs: [],
+    settings: [],
+    licenses: [],
+    addon_requests: [],
+    perpanjang_requests: [],
+    pengaturan: [],
+    otp_codes: [],
+  };
+  for (const [name, list] of Object.entries(initialTables || {})) {
+    if (!tables[name] || !Array.isArray(list)) continue;
+    tables[name] = list.map((r) => {
+      const copy = { ...r };
+      if (!copy.id && copy.$id) copy.id = copy.$id;
+      if (!copy.created_at && copy.$createdAt) copy.created_at = copy.$createdAt;
+      if (!copy.updated_at && copy.$updatedAt) copy.updated_at = copy.$updatedAt;
+      if (!copy.created_at) copy.created_at = new Date().toISOString();
+      if (!copy.updated_at) copy.updated_at = copy.created_at;
+      delete copy.$id;
+      delete copy.$createdAt;
+      delete copy.$updatedAt;
+      return copy;
+    });
+  }
+
+  const uniqueCols = {
+    licenses: ['kode_warung'],
+    settings: ['key'],
+    pengaturan: ['kedai'],
+    otp_codes: ['email'],
+  };
+
+  function cleanIdent(s) {
+    return String(s || '').trim().replace(/^["`[]|["`\]]$/g, '');
+  }
+
+  function matchLike(value, pattern) {
+    const escaped = String(pattern || '').replace(/[.+^${}()|[\]\\]/g, '\\$&');
+    const regexStr = '^' + escaped.replace(/%/g, '.*').replace(/_/g, '.') + '$';
+    return new RegExp(regexStr, 'i').test(String(value ?? ''));
+  }
+
+  function buildFilter(whereSql, params, startIdx) {
+    if (!whereSql) return { fn: () => true, nextIdx: startIdx };
+    const clauses = whereSql.split(/\s+AND\s+/i).map((c) => c.trim()).filter(Boolean);
+    let idx = startIdx;
+    const checks = clauses.map((clause) => {
+      let m = clause.match(/^LOWER\(\s*([^)]+)\s*\)\s*=\s*\?$/i);
+      if (m) {
+        const col = cleanIdent(m[1]);
+        const target = String(params[idx++] ?? '').toLowerCase();
+        return (row) => String(row[col] ?? '').toLowerCase() === target;
+      }
+      m = clause.match(/^("?[a-zA-Z0-9_]+"?)\s+LIKE\s+\?$/i);
+      if (m) {
+        const col = cleanIdent(m[1]);
+        const pat = params[idx++];
+        return (row) => matchLike(row[col], pat);
+      }
+      m = clause.match(/^("?[a-zA-Z0-9_]+"?)\s*>=\s*\?$/);
+      if (m) {
+        const col = cleanIdent(m[1]);
+        const val = params[idx++];
+        return (row) => String(row[col] ?? '') >= String(val ?? '');
+      }
+      m = clause.match(/^("?[a-zA-Z0-9_]+"?)\s*=\s*\?$/);
+      if (m) {
+        const col = cleanIdent(m[1]);
+        const val = params[idx++];
+        return (row) => {
+          const rv = row[col];
+          if (rv === val) return true;
+          if (typeof rv === 'number' || typeof val === 'number') return String(rv) === String(val);
+          return rv === val;
+        };
+      }
+      throw new Error('Unsupported WHERE clause in mock D1: ' + clause);
+    });
+    return { fn: (row) => checks.every((c) => c(row)), nextIdx: idx };
+  }
+
+  function checkUnique(tableName, candidateRow, ignoreId = null) {
+    const rows = tables[tableName];
+    if (candidateRow.id !== undefined) {
+      if (rows.some((r) => r.id === candidateRow.id && r.id !== ignoreId)) {
+        throw new Error('UNIQUE constraint failed: ' + tableName + '.id');
+      }
+    }
+    for (const col of (uniqueCols[tableName] || [])) {
+      if (candidateRow[col] !== undefined && candidateRow[col] !== '') {
+        if (rows.some((r) => r[col] === candidateRow[col] && r.id !== ignoreId)) {
+          throw new Error('UNIQUE constraint failed: ' + tableName + '.' + col);
+        }
+      }
+    }
+  }
+
+  function execSql(sql, params = []) {
+    const q = String(sql || '').trim();
+    let m = q.match(
+      /^SELECT\s+\*\s+FROM\s+([a-zA-Z0-9_]+)(?:\s+WHERE\s+(.+?))?(?:\s+ORDER\s+BY\s+("?[a-zA-Z0-9_]+"?)(?:\s+(ASC|DESC))?)?(?:\s+LIMIT\s+(\d+))?$/i
+    );
+    if (m) {
+      const rows = tables[m[1]];
+      if (!rows) throw new Error('no such table: ' + m[1]);
+      const { fn } = buildFilter(m[2], params, 0);
+      let result = rows.filter(fn).map((r) => ({ ...r }));
+      if (m[3]) {
+        const orderCol = cleanIdent(m[3]);
+        const desc = String(m[4] || 'ASC').toUpperCase() === 'DESC';
+        result.sort((a, b) => {
+          const av = String(a[orderCol] ?? '');
+          const bv = String(b[orderCol] ?? '');
+          if (av < bv) return desc ? 1 : -1;
+          if (av > bv) return desc ? -1 : 1;
+          return 0;
+        });
+      }
+      if (m[5]) result = result.slice(0, parseInt(m[5], 10));
+      return { results: result, meta: { changes: 0 } };
+    }
+    m = q.match(/^INSERT\s+INTO\s+([a-zA-Z0-9_]+)\s*\(([^)]+)\)\s*VALUES\s*\(([^)]+)\)$/i);
+    if (m) {
+      const rows = tables[m[1]];
+      if (!rows) throw new Error('no such table: ' + m[1]);
+      const cols = m[2].split(',').map(cleanIdent);
+      const row = {};
+      cols.forEach((col, i) => { row[col] = params[i]; });
+      checkUnique(m[1], row);
+      rows.push(row);
+      return { results: [], meta: { changes: 1 } };
+    }
+    m = q.match(/^UPDATE\s+([a-zA-Z0-9_]+)\s+SET\s+(.+?)\s+WHERE\s+(.+)$/i);
+    if (m) {
+      const rows = tables[m[1]];
+      if (!rows) throw new Error('no such table: ' + m[1]);
+      const setParts = m[2].split(',').map((s) => s.trim()).filter(Boolean);
+      const patch = {};
+      let pIdx = 0;
+      for (const sp of setParts) {
+        const sm = sp.match(/^("?[a-zA-Z0-9_]+"?)\s*=\s*\?$/);
+        if (!sm) throw new Error('Unsupported SET clause in mock D1: ' + sp);
+        patch[cleanIdent(sm[1])] = params[pIdx++];
+      }
+      const { fn } = buildFilter(m[3], params, pIdx);
+      let changes = 0;
+      for (const row of rows) {
+        if (fn(row)) {
+          checkUnique(m[1], { ...row, ...patch }, row.id);
+          Object.assign(row, patch);
+          changes++;
+        }
+      }
+      return { results: [], meta: { changes } };
+    }
+    m = q.match(/^DELETE\s+FROM\s+([a-zA-Z0-9_]+)\s+WHERE\s+(.+)$/i);
+    if (m) {
+      const rows = tables[m[1]];
+      if (!rows) throw new Error('no such table: ' + m[1]);
+      const { fn } = buildFilter(m[2], params, 0);
+      const before = rows.length;
+      tables[m[1]] = rows.filter((r) => !fn(r));
+      return { results: [], meta: { changes: before - tables[m[1]].length } };
+    }
+    throw new Error('Unsupported SQL in mock D1: ' + q);
+  }
+
+  return {
+    _tables: tables,
+    prepare(sql) {
+      const makeBound = (boundParams) => ({
+        async all() {
+          const res = execSql(sql, boundParams);
+          return { results: res.results, success: true, meta: res.meta };
+        },
+        async first() {
+          const res = execSql(sql, boundParams);
+          return res.results[0] || null;
+        },
+        async run() {
+          const res = execSql(sql, boundParams);
+          return { success: true, meta: res.meta };
+        },
+      });
+      return {
+        bind(...args) { return makeBound(args); },
+        all() { return makeBound([]).all(); },
+        first() { return makeBound([]).first(); },
+        run() { return makeBound([]).run(); },
+      };
+    },
+  };
+}
+
 function makeMockWorkerEnv(overrides = {}) {
   const bucketMap = new Map();
   return {
+    DB: overrides.DB || makeMockD1(overrides.tables || {}),
     ADMIN_PASSWORD: overrides.ADMIN_PASSWORD !== undefined ? overrides.ADMIN_PASSWORD : 'test-admin-password',
-    APPWRITE_API_KEY: overrides.APPWRITE_API_KEY !== undefined ? overrides.APPWRITE_API_KEY : 'test-appwrite-key',
+    RESEND_API_KEY: overrides.RESEND_API_KEY !== undefined ? overrides.RESEND_API_KEY : 're_test_mock_key',
     PAYMENT_WEBHOOK_SECRET: overrides.PAYMENT_WEBHOOK_SECRET || '',
     ADMIN_KV: overrides.ADMIN_KV || makeMockKv(),
     BACKUP_BUCKET: overrides.BACKUP_BUCKET || {
@@ -378,74 +579,51 @@ async function testUangFormatting() {
 }
 
 async function testApproveAddonDelta() {
-  const prevFetch = global.fetch;
   const { default: worker } = await getWorkerMod();
-  const env = makeMockWorkerEnv();
+  const env = makeMockWorkerEnv({
+    tables: {
+      licenses: [
+        {
+          id: 'lic_test',
+          kode_warung: 'KM-ADD-1',
+          tier: 'RM 59',
+          max_meja: 25,
+          katalog: 0,
+          aktif: 1,
+          sampai_tanggal: '2026-12-31',
+        },
+      ],
+      addon_requests: [
+        { id: 'from_tambahan', kode_warung: 'KM-ADD-1', jenis_addon: 'meja', jumlah_lama: 0, jumlah_baru: 15, status: 'menunggu' },
+        { id: 'from_bos', kode_warung: 'KM-ADD-1', jenis_addon: 'meja', jumlah_lama: 15, jumlah_baru: 30, status: 'menunggu' },
+        { id: 'kat', kode_warung: 'KM-ADD-1', jenis_addon: 'katalog', jumlah_lama: 0, jumlah_baru: 1, status: 'menunggu' },
+        { id: 'bad_delta', kode_warung: 'KM-ADD-1', jenis_addon: 'meja', jumlah_lama: 30, jumlah_baru: 10, status: 'menunggu' },
+      ],
+    },
+  });
 
-  const mockLic = {
-    $id: 'lic_test',
-    kode_warung: 'KM-ADD-1',
-    max_meja: 25,
-    katalog: 0,
-    aktif: true,
-    sampai_tanggal: '2026-12-31',
-  };
-  const mockAddons = {
-    from_tambahan: { $id: 'from_tambahan', kode_warung: 'KM-ADD-1', jenis_addon: 'meja', jumlah_lama: 0, jumlah_baru: 15, status: 'menunggu' },
-    from_bos: { $id: 'from_bos', kode_warung: 'KM-ADD-1', jenis_addon: 'meja', jumlah_lama: 15, jumlah_baru: 30, status: 'menunggu' },
-    kat: { $id: 'kat', kode_warung: 'KM-ADD-1', jenis_addon: 'katalog', jumlah_lama: 0, jumlah_baru: 1, status: 'menunggu' },
-    bad_delta: { $id: 'bad_delta', kode_warung: 'KM-ADD-1', jenis_addon: 'meja', jumlah_lama: 30, jumlah_baru: 10, status: 'menunggu' },
-  };
+  const login = await callWorker(worker, env, '/api/admin/session', 'POST', { password: 'test-admin-password' });
+  assert.strictEqual(login.status, 200);
+  const tok = login.body.token;
+  const authHdr = { Authorization: 'Bearer ' + tok };
 
-  global.fetch = async (url, opts = {}) => {
-    const u = String(url);
-    const method = (opts.method || 'GET').toUpperCase();
-    const body = opts.body ? JSON.parse(opts.body) : null;
-    const mk = (status, data) => ({ ok: status >= 200 && status < 300, status, json: async () => data });
-    if (u.includes('/tables/6b0f0fee0023562e1174/rows?') && method === 'GET') return mk(200, { rows: [mockLic] });
-    if (u.includes('/tables/6b0f0fee0023562e1174/rows/lic_test') && method === 'PATCH') {
-      Object.assign(mockLic, body.data);
-      return mk(200, mockLic);
-    }
-    if (u.includes('/tables/6b1dcd970021495f7361/rows/') && method === 'GET') {
-      const id = u.split('/').pop();
-      return mockAddons[id] ? mk(200, mockAddons[id]) : mk(404, { message: 'Not found' });
-    }
-    if (u.includes('/tables/6b1dcd970021495f7361/rows/') && method === 'PATCH') {
-      const id = u.split('/').pop();
-      Object.assign(mockAddons[id], body.data);
-      return mk(200, mockAddons[id]);
-    }
-    if (u.includes('/tables/6b1bd5ff003c6d5a0b83/rows?')) return mk(200, { rows: [] });
-    return mk(404, { message: 'Mock miss' });
-  };
+  const r1 = await callWorker(worker, env, '/api/admin/addon/approve', 'POST', { rowId: 'from_tambahan' }, authHdr);
+  assert.strictEqual(r1.status, 200);
+  assert.strictEqual(r1.body.delta, 15);
+  assert.strictEqual(env.DB._tables.licenses[0].max_meja, 40);
 
-  try {
-    const login = await callWorker(worker, env, '/api/admin/session', 'POST', { password: 'test-admin-password' });
-    assert.strictEqual(login.status, 200);
-    const tok = login.body.token;
-    const authHdr = { Authorization: 'Bearer ' + tok };
+  const r2 = await callWorker(worker, env, '/api/admin/addon/approve', 'POST', { rowId: 'from_bos' }, authHdr);
+  assert.strictEqual(r2.status, 200);
+  assert.strictEqual(r2.body.delta, 15);
+  assert.strictEqual(env.DB._tables.licenses[0].max_meja, 55);
 
-    const r1 = await callWorker(worker, env, '/api/admin/addon/approve', 'POST', { rowId: 'from_tambahan' }, authHdr);
-    assert.strictEqual(r1.status, 200);
-    assert.strictEqual(r1.body.delta, 15);
-    assert.strictEqual(mockLic.max_meja, 40);
+  const r3 = await callWorker(worker, env, '/api/admin/addon/approve', 'POST', { rowId: 'kat' }, authHdr);
+  assert.strictEqual(r3.status, 200);
+  assert.strictEqual(env.DB._tables.licenses[0].katalog, 1);
 
-    const r2 = await callWorker(worker, env, '/api/admin/addon/approve', 'POST', { rowId: 'from_bos' }, authHdr);
-    assert.strictEqual(r2.status, 200);
-    assert.strictEqual(r2.body.delta, 15);
-    assert.strictEqual(mockLic.max_meja, 55);
-
-    const r3 = await callWorker(worker, env, '/api/admin/addon/approve', 'POST', { rowId: 'kat' }, authHdr);
-    assert.strictEqual(r3.status, 200);
-    assert.strictEqual(mockLic.katalog, 1);
-
-    const r4 = await callWorker(worker, env, '/api/admin/addon/approve', 'POST', { rowId: 'bad_delta' }, authHdr);
-    assert.strictEqual(r4.status, 400);
-    assert.strictEqual(mockLic.max_meja, 55);
-  } finally {
-    global.fetch = prevFetch;
-  }
+  const r4 = await callWorker(worker, env, '/api/admin/addon/approve', 'POST', { rowId: 'bad_delta' }, authHdr);
+  assert.strictEqual(r4.status, 400);
+  assert.strictEqual(env.DB._tables.licenses[0].max_meja, 55);
 }
 
 async function testOfflineIdempotency() {
@@ -861,462 +1039,340 @@ async function testSyncKonflikBackoffDanMutex() {
 }
 
 async function testKeamananRateLimitDanBackupWorker() {
-  const prevFetch = global.fetch;
   const { default: worker, runBackup } = await getWorkerMod();
-  const env = makeMockWorkerEnv({ ADMIN_PASSWORD: 'secure-admin-pass-3', APPWRITE_API_KEY: 'test-appwrite-key-3' });
+  const env = makeMockWorkerEnv({
+    ADMIN_PASSWORD: 'secure-admin-pass-3',
+    tables: {
+      orders: [
+        { id: 'o1', kedai: 'W1', meja: 'Meja 1', menu: 'Kopi', qty: 1, status: 'selesai' },
+        { id: 'o2', kedai: 'W1', meja: 'Meja 2', menu: 'Teh', qty: 2, status: 'baru' },
+      ],
+      menus: [{ id: 'm1', kedai: 'W1', nama: 'Kopi', harga: 10 }],
+      mejas: [{ id: 'mj1', kedai: 'W1', nama: 'Meja 1' }],
+      stafs: [{ id: 's1', kedai: 'W1', nama: 'Budi', peran: 'Pelayan', pin: '1111' }],
+      dapurs: [{ id: 'd1', kedai: 'W1', nama: 'Dapur' }],
+      logs: [{ id: 'l1', kedai: 'W1', aksi: 'LUNAS_MEJA', detail: 'ok', oleh: 'KASIR' }],
+      settings: [{ id: 'st1', key: 'rekap_bulanan_W1', value: '{"2026-12":{"omset":500}}' }],
+      licenses: [{ id: 'lic1', kode_warung: 'W1', aktif: 1, sampai_tanggal: '2027-01-01' }],
+      addon_requests: [{ id: 'ad1', kode_warung: 'W1', jenis_addon: 'meja', jumlah_lama: 15, jumlah_baru: 20, status: 'disetujui' }],
+      perpanjang_requests: [{ id: 'pp1', kode_warung: 'W1', paket: '30 Hari', tambah_hari: 30, status: 'disetujui' }],
+      pengaturan: [{ id: 'pg1', kedai: 'W1', nama_warung: 'Warung W1', status_buka: 'Buka' }],
+      otp_codes: [{ id: 'otp1', email: 'test@w1.id', code: '123456', attempts: 0, expires_at: '2099-01-01T00:00:00Z' }],
+    },
+  });
 
-  const tableIds = {
-    orders: '6b0eba8800128647bee8',
-    menus: '6b0eb96e001b653b9591',
-    mejas: '6b0eba170013a89a10bc',
-    stafs: '6b0eba480019619d83cb',
-    dapurs: '6b0eb7cf002bd1fdbf55',
-    logs: '6b0f00a90020ec804e49',
-    settings: '6b1bd5ff003c6d5a0b83',
-    licenses: '6b0f0fee0023562e1174',
-    addon_requests: '6b1dcd970021495f7361',
-    perpanjang_requests: '6b1bd51a00283d4e9ca0',
-  };
-  const idToName = Object.fromEntries(Object.entries(tableIds).map(([k, v]) => [v, k]));
-  const sourceTables = {
-    orders: [{ $id: 'o1', kedai: 'W1', meja: 'Meja 1', menu: 'Kopi', qty: 1, status: 'selesai' }],
-    menus: [{ $id: 'm1', kedai: 'W1', nama: 'Kopi', harga: 10 }],
-    mejas: [{ $id: 'mj1', kedai: 'W1', nama: 'Meja 1' }],
-    stafs: [{ $id: 's1', kedai: 'W1', nama: 'Budi', peran: 'Pelayan', pin: '1111' }],
-    dapurs: [{ $id: 'd1', kedai: 'W1', nama: 'Dapur' }],
-    logs: [{ $id: 'l1', kedai: 'W1', aksi: 'LUNAS_MEJA', detail: 'ok', oleh: 'KASIR' }],
-    settings: [{ $id: 'st1', key: 'rekap_bulanan_W1', value: '{"2026-12":{"omset":500}}' }],
-    licenses: [{ $id: 'lic1', kode_warung: 'W1', aktif: true, sampai_tanggal: '2027-01-01' }],
-    addon_requests: [{ $id: 'ad1', kode_warung: 'W1', jenis_addon: 'meja', jumlah_lama: 15, jumlah_baru: 20, status: 'disetujui' }],
-    perpanjang_requests: [{ $id: 'pp1', kode_warung: 'W1', paket: '30 Hari', tambah_hari: 30, status: 'disetujui' }],
-  };
+  const bak = await runBackup(env);
+  assert.strictEqual(bak.ok, true);
+  assert.strictEqual(bak.totalRows, 11);
+  const storedBak = await env.BACKUP_BUCKET.get(bak.filename);
+  assert.ok(storedBak, 'Backup JSON should be stored in R2 BACKUP_BUCKET');
+  const parsedBak = JSON.parse(await storedBak.text());
+  assert.strictEqual(parsedBak.engine, 'cloudflare-d1');
+  assert.strictEqual(parsedBak.tableNames.length, 10);
+  assert.strictEqual(parsedBak.tables.pengaturan, undefined, 'pengaturan must NOT be in backup');
+  assert.strictEqual(parsedBak.tables.otp_codes, undefined, 'otp_codes must NOT be in backup');
+  assert.strictEqual(parsedBak.counts.orders, 2);
+  assert.strictEqual(parsedBak.counts.menus, 1);
+  assert.strictEqual(parsedBak.counts.licenses, 1);
+  assert.strictEqual(parsedBak.totalRows, 11);
 
-  global.fetch = async (url, opts = {}) => {
-    const u = String(url);
-    const method = (opts.method || 'GET').toUpperCase();
-    const mk = (status, data) => ({ ok: status >= 200 && status < 300, status, json: async () => data });
-    const m = u.match(/\/tablesdb\/6b0eb769002eaf3037c2\/tables\/([^/]+)\/rows/);
-    if (m && method === 'GET') {
-      const tName = idToName[m[1]];
-      return mk(200, { rows: tName ? (sourceTables[tName] || []) : [] });
-    }
-    return mk(404, { message: 'Not mocked: ' + u });
-  };
+  const health = await callWorker(worker, env, '/api/health', 'GET');
+  assert.strictEqual(health.status, 200);
+  assert.strictEqual(health.body.backup.ok, true);
+  assert.strictEqual(health.body.backup.lastBackupAt, bak.lastBackupAt);
+  assert.strictEqual(health.body.version, 'cloudflare-worker-d1');
 
-  try {
-    const bak = await runBackup(env);
-    assert.strictEqual(bak.ok, true);
-    assert.strictEqual(bak.totalRows, 10);
-    const storedBak = await env.BACKUP_BUCKET.get(bak.filename);
-    assert.ok(storedBak, 'Backup JSON should be stored in R2 BACKUP_BUCKET');
-    const parsedBak = JSON.parse(await storedBak.text());
-    assert.deepStrictEqual(Object.keys(parsedBak.tables).sort(), Object.keys(tableIds).sort());
+  // Sensitive files blocked
+  const priv1 = await callWorker(worker, env, '/worker.mjs', 'GET');
+  assert.strictEqual(priv1.status, 404);
+  const priv2 = await callWorker(worker, env, '/private_backups/test.json', 'GET');
+  assert.strictEqual(priv2.status, 404);
 
-    const health = await callWorker(worker, env, '/api/health', 'GET');
-    assert.strictEqual(health.status, 200);
-    assert.strictEqual(health.body.backup.ok, true);
-    assert.strictEqual(health.body.backup.lastBackupAt, bak.lastBackupAt);
-    assert.strictEqual(health.body.version, 'cloudflare-worker');
-
-    // Sensitive files blocked
-    const priv1 = await callWorker(worker, env, '/worker.mjs', 'GET');
-    assert.strictEqual(priv1.status, 404);
-    const priv2 = await callWorker(worker, env, '/private_backups/test.json', 'GET');
-    assert.strictEqual(priv2.status, 404);
-
-    // Rate limit: 5 wrong attempts -> 401, 6th -> 429
-    for (let i = 1; i <= 5; i++) {
-      const bad = await callWorker(worker, env, '/api/admin/session', 'POST', { password: 'wrong-' + i });
-      assert.strictEqual(bad.status, 401);
-    }
-    const sixth = await callWorker(worker, env, '/api/admin/login', 'POST', { password: 'wrong-6' });
-    assert.strictEqual(sixth.status, 429);
-    assert.strictEqual(sixth.body.throttled, true);
-  } finally {
-    global.fetch = prevFetch;
+  // Rate limit: 5 wrong attempts -> 401, 6th -> 429
+  for (let i = 1; i <= 5; i++) {
+    const bad = await callWorker(worker, env, '/api/admin/session', 'POST', { password: 'wrong-' + i });
+    assert.strictEqual(bad.status, 401);
   }
+  const sixth = await callWorker(worker, env, '/api/admin/login', 'POST', { password: 'wrong-6' });
+  assert.strictEqual(sixth.status, 429);
+  assert.strictEqual(sixth.body.throttled, true);
 }
 
 async function testDashboardMultiWarungReadOnly() {
-  const prevFetch = global.fetch;
   const { default: worker } = await getWorkerMod();
-  const env = makeMockWorkerEnv({ ADMIN_PASSWORD: 'admin-multi-pass', APPWRITE_API_KEY: 'appwrite-multi-key' });
+  const env = makeMockWorkerEnv({
+    ADMIN_PASSWORD: 'admin-multi-pass',
+    tables: {
+      licenses: [
+        { id: 'l1', kode_warung: 'WAR-A', nama_warung: 'Warung A', aktif: 1, sampai_tanggal: '2027-12-31' },
+        { id: 'l2', kode_warung: 'WAR-B', nama_warung: 'Warung B', aktif: 1, sampai_tanggal: '2027-12-31' },
+        { id: 'l3', kode_warung: 'WAR-NONE', nama_warung: 'Warung Baru', aktif: 0, sampai_tanggal: '2026-01-01' },
+      ],
+      settings: [
+        { id: 's1', key: 'rekap_bulanan_WAR-A', value: JSON.stringify({ '2026-12': { omset: 1500.5, order: 20 }, '2026-11': { omset: 900, order: 12 } }) },
+        { id: 's2', key: 'rekap_bulanan_WAR-B', value: JSON.stringify({ '2026-12': { omset: 2500.25, order: 35 }, '2026-11': { omset: 1100.75, order: 15 } }) },
+        { id: 's3', key: 'tz_WAR-A', value: JSON.stringify({ tz: 'Asia/Jakarta' }) },
+      ],
+    },
+  });
 
-  let writeCount = 0;
-  const mockLicenses = [
-    { $id: 'l1', kode_warung: 'WAR-A', nama_warung: 'Warung A', aktif: true, sampai_tanggal: '2027-12-31' },
-    { $id: 'l2', kode_warung: 'WAR-B', nama_warung: 'Warung B', aktif: true, sampai_tanggal: '2027-12-31' },
-    { $id: 'l3', kode_warung: 'WAR-NONE', nama_warung: 'Warung Baru', aktif: false, sampai_tanggal: '2026-01-01' },
-  ];
-  const mockSettings = [
-    { $id: 's1', key: 'rekap_bulanan_WAR-A', value: JSON.stringify({ '2026-12': { omset: 1500.5, order: 20 }, '2026-11': { omset: 900, order: 12 } }) },
-    { $id: 's2', key: 'rekap_bulanan_WAR-B', value: JSON.stringify({ '2026-12': { omset: 2500.25, order: 35 }, '2026-11': { omset: 1100.75, order: 15 } }) },
-    { $id: 's3', key: 'tz_WAR-A', value: JSON.stringify({ tz: 'Asia/Jakarta' }) },
-  ];
+  const unauth = await callWorker(worker, env, '/api/admin/multi-warung/omset?bulan=2026-12', 'GET');
+  assert.strictEqual(unauth.status, 401);
 
-  global.fetch = async (url, opts = {}) => {
-    const u = String(url);
-    const method = (opts.method || 'GET').toUpperCase();
-    if (method !== 'GET') writeCount++;
-    const mk = (status, data) => ({ ok: status >= 200 && status < 300, status, json: async () => data });
-    if (u.includes('/tables/6b0f0fee0023562e1174/rows') && method === 'GET') return mk(200, { rows: mockLicenses });
-    if (u.includes('/tables/6b1bd5ff003c6d5a0b83/rows') && method === 'GET') return mk(200, { rows: mockSettings });
-    return mk(404, { message: 'Unexpected request: ' + method + ' ' + u });
-  };
+  const login = await callWorker(worker, env, '/api/admin/session', 'POST', { password: 'admin-multi-pass' });
+  assert.strictEqual(login.status, 200);
+  const tok = login.body.token;
 
-  try {
-    const unauth = await callWorker(worker, env, '/api/admin/multi-warung/omset?bulan=2026-12', 'GET');
-    assert.strictEqual(unauth.status, 401);
+  const dash = await callWorker(worker, env, '/api/admin/multi-warung/omset?bulan=2026-12', 'GET', null, { Authorization: 'Bearer ' + tok });
+  assert.strictEqual(dash.status, 200);
+  assert.strictEqual(dash.body.readOnly, true);
+  assert.strictEqual(dash.body.jumlahWarung, 3);
+  assert.strictEqual(dash.body.totalGabunganBulanIni, 4000.75);
+  assert.strictEqual(dash.body.totalGabunganBulanLalu, 2000.75);
 
-    const login = await callWorker(worker, env, '/api/admin/session', 'POST', { password: 'admin-multi-pass' });
-    assert.strictEqual(login.status, 200);
-    const tok = login.body.token;
-
-    const dash = await callWorker(worker, env, '/api/admin/multi-warung/omset?bulan=2026-12', 'GET', null, { Authorization: 'Bearer ' + tok });
-    assert.strictEqual(dash.status, 200);
-    assert.strictEqual(dash.body.readOnly, true);
-    assert.strictEqual(dash.body.jumlahWarung, 3);
-    assert.strictEqual(dash.body.totalGabunganBulanIni, 4000.75);
-    assert.strictEqual(dash.body.totalGabunganBulanLalu, 2000.75);
-
-    const warNone = dash.body.warungs.find((w) => w.kode_warung === 'WAR-NONE');
-    assert.ok(warNone);
-    assert.strictEqual(warNone.omsetBulanIni, 0);
-    assert.strictEqual(warNone.omsetBulanLalu, 0);
-    assert.strictEqual(warNone.hasRekap, false);
-    assert.strictEqual(writeCount, 0);
-  } finally {
-    global.fetch = prevFetch;
-  }
+  const warNone = dash.body.warungs.find((w) => w.kode_warung === 'WAR-NONE');
+  assert.ok(warNone);
+  assert.strictEqual(warNone.omsetBulanIni, 0);
+  assert.strictEqual(warNone.omsetBulanLalu, 0);
+  assert.strictEqual(warNone.hasRekap, false);
 }
 
 async function testWorkerProxyDanKeamanan() {
-  const prevFetch = global.fetch;
   const { default: worker } = await getWorkerMod();
-  const env = makeMockWorkerEnv();
+  const env = makeMockWorkerEnv({
+    tables: {
+      licenses: [
+        { id: 'lic_1', kode_warung: 'KM-PROXY-1', nama_warung: 'Warung Proxy', email_pembeli: 'owner@test.com', pin_bos: '9999', aktif: 1, sampai_tanggal: '2027-12-31', tier: 'RM 59', max_kasir: 1, max_pelayan: 1, max_dapur: 2, max_staf_dapur: 2, katalog: 1 },
+        { id: 'lic_2', kode_warung: 'KM-OTHER-2', nama_warung: 'Warung Lain', email_pembeli: 'other@test.com', pin_bos: '8888', aktif: 1, sampai_tanggal: '2027-12-31', tier: 'RM 29', katalog: 0 },
+        { id: 'lic_exp', kode_warung: 'KM-EXP-3', nama_warung: 'Warung Mati', email_pembeli: 'exp@test.com', pin_bos: '7777', aktif: 0, sampai_tanggal: '2024-01-01', tier: 'RM 29', katalog: 0 },
+      ],
+      stafs: [
+        { id: 'st_bos', kedai: 'KM-PROXY-1', nama: 'Bossku', peran: 'Bos', pin: '9999', dapur: '' },
+        { id: 'st_kas', kedai: 'KM-PROXY-1', nama: 'Ani', peran: 'Kasir', pin: '2222', dapur: '' },
+        { id: 'st_pel', kedai: 'KM-PROXY-1', nama: 'Budi', peran: 'Pelayan', pin: '1111', dapur: '' },
+      ],
+      mejas: [
+        { id: 'mj_1', kedai: 'KM-PROXY-1', nama: 'Meja 1' },
+        { id: 'mj_other', kedai: 'KM-OTHER-2', nama: 'Meja X' },
+      ],
+      menus: [
+        { id: 'mn_1', kedai: 'KM-PROXY-1', nama: 'Soto', harga: 12, modal: 5, dapur: 'Dapur', stok: 20, diskon: 0 },
+      ],
+      orders: [
+        { id: 'ord_open', kedai: 'KM-PROXY-1', meja: 'Meja 1', menu: 'Soto', qty: 1, status: 'baru', harga: '12', total: '12', created_at: '2026-12-14T10:00:00Z' },
+        { id: 'ord_done', kedai: 'KM-PROXY-1', meja: 'Meja 1', menu: 'Soto', qty: 1, status: 'selesai', harga: '12', total: '12', created_at: '2026-12-14T09:00:00Z' },
+        { id: 'ord_other', kedai: 'KM-OTHER-2', meja: 'Meja X', menu: 'Kopi', qty: 1, status: 'baru', harga: '5', total: '5', created_at: '2026-12-14T10:00:00Z' },
+      ],
+      settings: [
+        { id: 's_mu', key: 'mata_uang_KM-PROXY-1', value: JSON.stringify({ simbol: 'RM', sen: '2' }) },
+        { id: 's_rek', key: 'rekap_bulanan_KM-PROXY-1', value: JSON.stringify({ '2026-12': { omset: 999 } }) },
+      ],
+    },
+  });
 
-  const db = {
-    licenses: [
-      { $id: 'lic_1', kode_warung: 'KM-PROXY-1', nama_warung: 'Warung Proxy', email_pembeli: 'owner@test.com', pin_bos: '9999', aktif: true, sampai_tanggal: '2027-12-31', katalog: 1 },
-      { $id: 'lic_2', kode_warung: 'KM-OTHER-2', nama_warung: 'Warung Lain', email_pembeli: 'other@test.com', pin_bos: '8888', aktif: true, sampai_tanggal: '2027-12-31', katalog: 0 },
-      { $id: 'lic_exp', kode_warung: 'KM-EXP-3', nama_warung: 'Warung Mati', email_pembeli: 'exp@test.com', pin_bos: '7777', aktif: false, sampai_tanggal: '2024-01-01', katalog: 0 },
-    ],
-    stafs: [
-      { $id: 'st_bos', kedai: 'KM-PROXY-1', nama: 'Bossku', peran: 'Bos', pin: '9999', dapur: '' },
-      { $id: 'st_kas', kedai: 'KM-PROXY-1', nama: 'Ani', peran: 'Kasir', pin: '2222', dapur: '' },
-      { $id: 'st_pel', kedai: 'KM-PROXY-1', nama: 'Budi', peran: 'Pelayan', pin: '1111', dapur: '' },
-    ],
-    mejas: [
-      { $id: 'mj_1', kedai: 'KM-PROXY-1', nama: 'Meja 1' },
-      { $id: 'mj_other', kedai: 'KM-OTHER-2', nama: 'Meja X' },
-    ],
-    menus: [
-      { $id: 'mn_1', kedai: 'KM-PROXY-1', nama: 'Soto', harga: 12, modal: 5, dapur: 'Dapur', stok: 20, diskon: 0 },
-    ],
-    orders: [
-      { $id: 'ord_open', kedai: 'KM-PROXY-1', meja: 'Meja 1', menu: 'Soto', qty: 1, status: 'baru', harga: '12', total: '12', $createdAt: '2026-12-14T10:00:00Z' },
-      { $id: 'ord_done', kedai: 'KM-PROXY-1', meja: 'Meja 1', menu: 'Soto', qty: 1, status: 'selesai', harga: '12', total: '12', $createdAt: '2026-12-14T09:00:00Z' },
-      { $id: 'ord_other', kedai: 'KM-OTHER-2', meja: 'Meja X', menu: 'Kopi', qty: 1, status: 'baru', harga: '5', total: '5', $createdAt: '2026-12-14T10:00:00Z' },
-    ],
-    settings: [
-      { $id: 's_mu', key: 'mata_uang_KM-PROXY-1', value: JSON.stringify({ simbol: 'RM', sen: '2' }) },
-      { $id: 's_rek', key: 'rekap_bulanan_KM-PROXY-1', value: JSON.stringify({ '2026-12': { omset: 999 } }) },
-    ],
-    perpanjangs: [],
-    addons: [],
-    pengaturan: [],
-  };
+  // 1. /api/license/check strips pin_bos
+  const lc = await callWorker(worker, env, '/api/license/check', 'POST', { kode_warung: 'KM-PROXY-1' });
+  assert.strictEqual(lc.status, 200);
+  assert.strictEqual(lc.body.lisensi.pin_bos, undefined);
+  assert.strictEqual(lc.body.lisensi.has_pin_bos, true);
 
-  const tMap = {
-    '6b0f0fee0023562e1174': 'licenses',
-    '6b0eba480019619d83cb': 'stafs',
-    '6b0eba170013a89a10bc': 'mejas',
-    '6b0eb96e001b653b9591': 'menus',
-    '6b0eba8800128647bee8': 'orders',
-    '6b1bd5ff003c6d5a0b83': 'settings',
-    '6b1bd51a00283d4e9ca0': 'perpanjangs',
-    '6b1dcd970021495f7361': 'addons',
-    '6b1df10b002aaa20ba5c': 'pengaturan',
-  };
+  // 2. /api/auth/login-pin rate limit + expired shop + valid login
+  const expLogin = await callWorker(worker, env, '/api/auth/login-pin', 'POST', { kode_warung: 'KM-EXP-3', pin: '7777', peran: 'bos' });
+  assert.strictEqual(expLogin.status, 403);
 
-  const appwriteUsers = [
-    { $id: 'usr_owner_1', email: 'owner@test.com' },
-    { $id: 'usr_other_2', email: 'other@test.com' },
-    { $id: 'usr_newowner', email: 'newowner@test.com' },
-  ];
-  const createdPermissions = [];
+  for (let i = 1; i <= 5; i++) {
+    const badPin = await callWorker(worker, env, '/api/auth/login-pin', 'POST', { kode_warung: 'KM-PROXY-1', pin: '0000', peran: 'kasir' });
+    assert.strictEqual(badPin.status, 401);
+  }
+  const rlPin = await callWorker(worker, env, '/api/auth/login-pin', 'POST', { kode_warung: 'KM-PROXY-1', pin: '2222', peran: 'kasir' });
+  assert.strictEqual(rlPin.status, 429);
 
-  function filterRowsByUrl(list, urlStr) {
-    let out = [...list];
-    const qMatches = [...urlStr.matchAll(/queries\[\]=([^&]+)/g)];
-    for (const m of qMatches) {
-      const q = JSON.parse(decodeURIComponent(m[1]));
-      if (q.method === 'equal') {
-        out = out.filter((r) => String(r[q.attribute] ?? '') === String(q.values[0]));
-      }
-    }
-    return out;
+  // Login from another IP for BOS, Kasir, Pelayan
+  const bosLogin = await callWorker(worker, env, '/api/auth/login-pin', 'POST', { kode_warung: 'KM-PROXY-1', pin: '9999', peran: 'bos' }, { 'cf-connecting-ip': '10.0.0.1' });
+  assert.strictEqual(bosLogin.status, 200);
+  assert.ok(bosLogin.body.token);
+  assert.strictEqual(bosLogin.body.lisensi.pin_bos, undefined);
+
+  const kasirLogin = await callWorker(worker, env, '/api/auth/login-pin', 'POST', { kode_warung: 'KM-PROXY-1', pin: '2222', peran: 'kasir' }, { 'cf-connecting-ip': '10.0.0.2' });
+  assert.strictEqual(kasirLogin.status, 200);
+  const pelayanLogin = await callWorker(worker, env, '/api/auth/login-pin', 'POST', { kode_warung: 'KM-PROXY-1', pin: '1111', peran: 'pelayan' }, { 'cf-connecting-ip': '10.0.0.3' });
+  assert.strictEqual(pelayanLogin.status, 200);
+
+  const bosHdr = { 'X-Shop-Token': bosLogin.body.token };
+  const kasirHdr = { 'X-Shop-Token': kasirLogin.body.token };
+  const pelHdr = { 'X-Shop-Token': pelayanLogin.body.token };
+
+  // 3. /api/staf/list requires token & strips pin & returns $id/$createdAt/$updatedAt
+  const stafUnauth = await callWorker(worker, env, '/api/staf/list', 'POST', { kode_warung: 'KM-PROXY-1' });
+  assert.strictEqual(stafUnauth.status, 401);
+  const stafList = await callWorker(worker, env, '/api/staf/list', 'POST', { kode_warung: 'KM-PROXY-1' }, kasirHdr);
+  assert.strictEqual(stafList.status, 200);
+  assert.strictEqual(stafList.body.rows.length, 3);
+  for (const s of stafList.body.rows) {
+    assert.strictEqual(s.pin, undefined);
+    assert.strictEqual(s.has_pin, true);
+    assert.ok(s.$id && s.$createdAt && s.$updatedAt);
   }
 
-  global.fetch = async (url, opts = {}) => {
-    const u = String(url);
-    const method = (opts.method || 'GET').toUpperCase();
-    const body = opts.body ? JSON.parse(opts.body) : null;
-    const mk = (status, data) => ({ ok: status >= 200 && status < 300, status, json: async () => data });
+  // 4. /api/meja/* role + cross-warung checks + $id/$createdAt/$updatedAt
+  const mejaKasirCreate = await callWorker(worker, env, '/api/meja/create', 'POST', { kode_warung: 'KM-PROXY-1', data: { nama: 'VIP' } }, kasirHdr);
+  assert.strictEqual(mejaKasirCreate.status, 403);
+  const mejaBosCreate = await callWorker(worker, env, '/api/meja/create', 'POST', { kode_warung: 'KM-PROXY-1', data: { nama: 'VIP' } }, bosHdr);
+  assert.strictEqual(mejaBosCreate.status, 200);
+  assert.ok(mejaBosCreate.body.row.$id && mejaBosCreate.body.row.$createdAt && mejaBosCreate.body.row.$updatedAt);
+  const mejaCrossDel = await callWorker(worker, env, '/api/meja/delete', 'POST', { kode_warung: 'KM-PROXY-1', id: 'mj_other' }, bosHdr);
+  assert.strictEqual(mejaCrossDel.status, 403);
+  const mejaBosUpd = await callWorker(worker, env, '/api/meja/update', 'POST', { kode_warung: 'KM-PROXY-1', id: mejaBosCreate.body.row.$id, data: { nama: 'VIP-2' } }, bosHdr);
+  assert.strictEqual(mejaBosUpd.status, 200);
+  assert.strictEqual(mejaBosUpd.body.row.nama, 'VIP-2');
+  const mejaBosDel = await callWorker(worker, env, '/api/meja/delete', 'POST', { kode_warung: 'KM-PROXY-1', id: mejaBosCreate.body.row.$id }, bosHdr);
+  assert.strictEqual(mejaBosDel.status, 200);
 
-    if (u.endsWith('/account') && method === 'GET') {
-      const sec = opts.headers && opts.headers['X-Appwrite-Session'];
-      if (sec === 'valid-otp-secret') return mk(200, { $id: 'usr_newowner', email: 'newowner@test.com' });
-      if (sec === 'valid-no-uid-secret') return mk(200, { email: 'ghostowner@test.com' });
-      return mk(401, { message: 'Invalid session' });
-    }
+  // 5. /api/menu/* checks (kasir only stok, bos full CRUD)
+  const menuKasirHarga = await callWorker(worker, env, '/api/menu/update', 'POST', { kode_warung: 'KM-PROXY-1', id: 'mn_1', data: { harga: 999 } }, kasirHdr);
+  assert.strictEqual(menuKasirHarga.status, 400);
+  const menuKasirStok = await callWorker(worker, env, '/api/menu/update', 'POST', { kode_warung: 'KM-PROXY-1', id: 'mn_1', data: { stok: 15, harga: 999 } }, kasirHdr);
+  assert.strictEqual(menuKasirStok.status, 200);
+  assert.strictEqual(menuKasirStok.body.row.stok, 15);
+  assert.strictEqual(menuKasirStok.body.row.harga, 12);
 
-    if (u.includes('/v1/users') && method === 'GET') {
-      const userById = u.match(/\/v1\/users\/([^/?]+)$/);
-      if (userById) {
-        const hit = appwriteUsers.find((usr) => usr.$id === decodeURIComponent(userById[1]));
-        return hit ? mk(200, hit) : mk(404, { message: 'User not found' });
-      }
-      return mk(200, { users: filterRowsByUrl(appwriteUsers, u) });
-    }
+  // 6. /api/order/* checks (pelayan forbidden selesai, lock selesai 409, cross-warung 403)
+  const ordPelSelesai = await callWorker(worker, env, '/api/order/update', 'POST', { kode_warung: 'KM-PROXY-1', id: 'ord_open', data: { status: 'selesai' } }, pelHdr);
+  assert.strictEqual(ordPelSelesai.status, 403);
+  const ordUnlock = await callWorker(worker, env, '/api/order/update', 'POST', { kode_warung: 'KM-PROXY-1', id: 'ord_done', data: { status: 'baru' } }, bosHdr);
+  assert.strictEqual(ordUnlock.status, 409);
+  const ordCross = await callWorker(worker, env, '/api/order/update', 'POST', { kode_warung: 'KM-PROXY-1', id: 'ord_other', data: { status: 'selesai' } }, bosHdr);
+  assert.strictEqual(ordCross.status, 403);
 
-    const rowMatch = u.match(/\/tablesdb\/6b0eb769002eaf3037c2\/tables\/([^/]+)\/rows(?:\/([^/?]+))?/);
-    if (rowMatch) {
-      const col = tMap[rowMatch[1]];
-      const rowId = rowMatch[2] ? decodeURIComponent(rowMatch[2]) : '';
-      if (!col || !db[col]) return mk(404, { message: 'Table not found' });
-      if (method === 'GET' && !rowId) return mk(200, { rows: filterRowsByUrl(db[col], u) });
-      if (method === 'GET' && rowId) {
-        const hit = db[col].find((r) => r.$id === rowId);
-        return hit ? mk(200, hit) : mk(404, { message: 'Not found' });
-      }
-      if (method === 'POST') {
-        const rid = body.rowId && body.rowId !== 'unique()' ? body.rowId : ('id_' + (db[col].length + 1));
-        if (db[col].some((r) => r.$id === rid)) return mk(409, { message: 'Document with the requested ID already exists' });
-        createdPermissions.push({ col, rowId: rid, permissions: body.permissions || null });
-        const row = { $id: rid, $createdAt: new Date().toISOString(), ...body.data };
-        db[col].push(row);
-        return mk(201, row);
-      }
-      if (method === 'PATCH' && rowId) {
-        const hit = db[col].find((r) => r.$id === rowId);
-        if (!hit) return mk(404, { message: 'Not found' });
-        Object.assign(hit, body.data);
-        return mk(200, hit);
-      }
-      if (method === 'DELETE' && rowId) {
-        db[col] = db[col].filter((r) => r.$id !== rowId);
-        return mk(200, {});
-      }
-    }
-    return mk(404, { message: 'Mock miss: ' + u });
-  };
+  // 7. Public katalog rules: menu/meja/active-order ok, status forced to 'tunggu', private setting blocked, disabled katalog shop blocked
+  const katList = await callWorker(worker, env, '/api/order/list', 'POST', { kode_warung: 'KM-PROXY-1', source: 'katalog', meja: 'Meja 1' });
+  assert.strictEqual(katList.status, 200);
+  assert.strictEqual(katList.body.rows.length, 1); // ord_done excluded
+  assert.strictEqual(katList.body.rows[0].$id, 'ord_open');
 
-  try {
-    // 1. /api/license/check strips pin_bos
-    const lc = await callWorker(worker, env, '/api/license/check', 'POST', { kode_warung: 'KM-PROXY-1' });
-    assert.strictEqual(lc.status, 200);
-    assert.strictEqual(lc.body.lisensi.pin_bos, undefined);
-    assert.strictEqual(lc.body.lisensi.has_pin_bos, true);
+  const katCreate = await callWorker(worker, env, '/api/order/create', 'POST', {
+    kode_warung: 'KM-PROXY-1',
+    source: 'katalog',
+    data: { meja: 'Meja 1', menu: 'Soto', qty: 1, status: 'selesai', harga: '12', total: '12' },
+  });
+  assert.strictEqual(katCreate.status, 200);
+  assert.strictEqual(katCreate.body.row.status, 'tunggu'); // forced from 'selesai' -> 'tunggu'
+  assert.ok(katCreate.body.row.$id && katCreate.body.row.$createdAt && katCreate.body.row.$updatedAt);
 
-    // 2. /api/auth/login-pin rate limit + expired shop + valid login
-    const expLogin = await callWorker(worker, env, '/api/auth/login-pin', 'POST', { kode_warung: 'KM-EXP-3', pin: '7777', peran: 'bos' });
-    assert.strictEqual(expLogin.status, 403);
+  const katPrivSetting = await callWorker(worker, env, '/api/setting/get', 'POST', { kode_warung: 'KM-PROXY-1', source: 'katalog', keyPrefix: 'rekap_bulanan' });
+  assert.strictEqual(katPrivSetting.status, 403);
+  const katDisabled = await callWorker(worker, env, '/api/menu/list', 'POST', { kode_warung: 'KM-OTHER-2', source: 'katalog' });
+  assert.strictEqual(katDisabled.status, 403);
 
-    for (let i = 1; i <= 5; i++) {
-      const badPin = await callWorker(worker, env, '/api/auth/login-pin', 'POST', { kode_warung: 'KM-PROXY-1', pin: '0000', peran: 'kasir' });
-      assert.strictEqual(badPin.status, 401);
-    }
-    const rlPin = await callWorker(worker, env, '/api/auth/login-pin', 'POST', { kode_warung: 'KM-PROXY-1', pin: '2222', peran: 'kasir' });
-    assert.strictEqual(rlPin.status, 429);
+  // 7b. /api/perpanjang/request & /api/addon/request
+  const perpRes = await callWorker(worker, env, '/api/perpanjang/request', 'POST', {
+    kode_warung: 'KM-PROXY-1', paket: '1 Bulan', tambah_hari: 30, email_pembeli: 'owner@test.com',
+  });
+  assert.strictEqual(perpRes.status, 200);
+  assert.ok(perpRes.body.row.$id);
 
-    // Login from another IP for BOS, Kasir, Pelayan
-    const bosLogin = await callWorker(worker, env, '/api/auth/login-pin', 'POST', { kode_warung: 'KM-PROXY-1', pin: '9999', peran: 'bos' }, { 'cf-connecting-ip': '10.0.0.1' });
-    assert.strictEqual(bosLogin.status, 200);
-    assert.ok(bosLogin.body.token);
-    assert.strictEqual(bosLogin.body.lisensi.pin_bos, undefined);
+  const addonRes = await callWorker(worker, env, '/api/addon/request', 'POST', {
+    kode_warung: 'KM-PROXY-1', jenis_addon: 'meja', paket: 'Tambah 5 Meja', jumlah_lama: 10, jumlah_baru: 15, tanggal_bayar: '2026-12-15',
+  });
+  assert.strictEqual(addonRes.status, 200);
+  assert.strictEqual(addonRes.body.row.status, 'menunggu');
+  assert.strictEqual(addonRes.body.row.tanggal_bayar, '2026-12-15');
+  assert.strictEqual(addonRes.body.row.email_pembeli, 'owner@test.com');
 
-    const kasirLogin = await callWorker(worker, env, '/api/auth/login-pin', 'POST', { kode_warung: 'KM-PROXY-1', pin: '2222', peran: 'kasir' }, { 'cf-connecting-ip': '10.0.0.2' });
-    assert.strictEqual(kasirLogin.status, 200);
-    const pelayanLogin = await callWorker(worker, env, '/api/auth/login-pin', 'POST', { kode_warung: 'KM-PROXY-1', pin: '1111', peran: 'pelayan' }, { 'cf-connecting-ip': '10.0.0.3' });
-    assert.strictEqual(pelayanLogin.status, 200);
+  // 7c. /api/staf/create enforces quota (403 when full for RM 59: kasir=2, pelayan=3, dapur=3)
+  const stafKas2 = await callWorker(worker, env, '/api/staf/create', 'POST', {
+    kode_warung: 'KM-PROXY-1', data: { nama: 'Kasir 2', peran: 'Kasir', pin: '3332', dapur: '' },
+  }, bosHdr);
+  assert.strictEqual(stafKas2.status, 200);
+  const stafKasirFull = await callWorker(worker, env, '/api/staf/create', 'POST', {
+    kode_warung: 'KM-PROXY-1', data: { nama: 'Kasir 3', peran: 'Kasir', pin: '3333', dapur: '' },
+  }, bosHdr);
+  assert.strictEqual(stafKasirFull.status, 403);
+  const stafPel2 = await callWorker(worker, env, '/api/staf/create', 'POST', {
+    kode_warung: 'KM-PROXY-1', data: { nama: 'Pelayan 2', peran: 'Pelayan', pin: '4442', dapur: '' },
+  }, bosHdr);
+  assert.strictEqual(stafPel2.status, 200);
+  const stafPel3 = await callWorker(worker, env, '/api/staf/create', 'POST', {
+    kode_warung: 'KM-PROXY-1', data: { nama: 'Pelayan 3', peran: 'Pelayan', pin: '4443', dapur: '' },
+  }, bosHdr);
+  assert.strictEqual(stafPel3.status, 200);
+  const stafPelFull = await callWorker(worker, env, '/api/staf/create', 'POST', {
+    kode_warung: 'KM-PROXY-1', data: { nama: 'Pelayan 4', peran: 'Pelayan', pin: '4444', dapur: '' },
+  }, bosHdr);
+  assert.strictEqual(stafPelFull.status, 403);
+  const stafDap1 = await callWorker(worker, env, '/api/staf/create', 'POST', {
+    kode_warung: 'KM-PROXY-1', data: { nama: 'Koki 1', peran: 'Dapur', pin: '5551', dapur: 'Dapur' },
+  }, bosHdr);
+  assert.strictEqual(stafDap1.status, 200);
+  const stafDap2 = await callWorker(worker, env, '/api/staf/create', 'POST', {
+    kode_warung: 'KM-PROXY-1', data: { nama: 'Koki 2', peran: 'Dapur', pin: '5552', dapur: 'Dapur' },
+  }, bosHdr);
+  assert.strictEqual(stafDap2.status, 200);
+  const stafDap3 = await callWorker(worker, env, '/api/staf/create', 'POST', {
+    kode_warung: 'KM-PROXY-1', data: { nama: 'Koki 3', peran: 'Dapur', pin: '5553', dapur: 'Dapur' },
+  }, bosHdr);
+  assert.strictEqual(stafDap3.status, 200);
+  const stafDapFull = await callWorker(worker, env, '/api/staf/create', 'POST', {
+    kode_warung: 'KM-PROXY-1', data: { nama: 'Koki 4', peran: 'Dapur', pin: '5554', dapur: 'Dapur' },
+  }, bosHdr);
+  assert.strictEqual(stafDapFull.status, 403);
 
-    const bosHdr = { 'X-Shop-Token': bosLogin.body.token };
-    const kasirHdr = { 'X-Shop-Token': kasirLogin.body.token };
-    const pelHdr = { 'X-Shop-Token': pelayanLogin.body.token };
+  // 7d. /api/pengaturan/* & /api/setting/*
+  const pengSave = await callWorker(worker, env, '/api/pengaturan/save', 'POST', {
+    kode_warung: 'KM-PROXY-1',
+    kedai: 'KM-PROXY-1',
+    nama_warung: 'Warung Proxy Baru',
+    status_buka: 'Buka',
+    no_wa: '08123456789',
+    qr_bayar_url: 'https://img.test/qr.png',
+    katalog_aktif: true,
+  }, bosHdr);
+  assert.strictEqual(pengSave.status, 200);
+  assert.strictEqual(pengSave.body.row.nama_warung, 'Warung Proxy Baru');
+  const pengGet = await callWorker(worker, env, '/api/pengaturan/get', 'POST', {
+    kode_warung: 'KM-PROXY-1', source: 'katalog',
+  });
+  assert.strictEqual(pengGet.status, 200);
+  assert.strictEqual(pengGet.body.row.no_wa, '08123456789');
 
-    // 3. /api/staf/list requires token & strips pin
-    const stafUnauth = await callWorker(worker, env, '/api/staf/list', 'POST', { kode_warung: 'KM-PROXY-1' });
-    assert.strictEqual(stafUnauth.status, 401);
-    const stafList = await callWorker(worker, env, '/api/staf/list', 'POST', { kode_warung: 'KM-PROXY-1' }, kasirHdr);
-    assert.strictEqual(stafList.status, 200);
-    assert.strictEqual(stafList.body.rows.length, 3);
-    for (const s of stafList.body.rows) {
-      assert.strictEqual(s.pin, undefined);
-      assert.strictEqual(s.has_pin, true);
-    }
+  const setRes = await callWorker(worker, env, '/api/setting/set', 'POST', {
+    kode_warung: 'KM-PROXY-1', keyPrefix: 'pajak', data: { pajakPersen: 10 },
+  }, bosHdr);
+  assert.strictEqual(setRes.status, 200);
+  const savedSetRow = env.DB._tables.settings.find((s) => s.key === 'pajak_KM-PROXY-1');
+  assert.strictEqual(savedSetRow.value, JSON.stringify({ pajakPersen: 10 }));
+  const getRes = await callWorker(worker, env, '/api/setting/get', 'POST', {
+    kode_warung: 'KM-PROXY-1', keyPrefix: 'pajak',
+  }, kasirHdr);
+  assert.strictEqual(getRes.status, 200);
+  assert.deepStrictEqual(getRes.body.data, { pajakPersen: 10 });
 
-    // 4. /api/meja/* role + cross-warung checks + owner-only permissions
-    const mejaKasirCreate = await callWorker(worker, env, '/api/meja/create', 'POST', { kode_warung: 'KM-PROXY-1', data: { nama: 'VIP' } }, kasirHdr);
-    assert.strictEqual(mejaKasirCreate.status, 403);
-    const mejaBosCreate = await callWorker(worker, env, '/api/meja/create', 'POST', { kode_warung: 'KM-PROXY-1', data: { nama: 'VIP' } }, bosHdr);
-    assert.strictEqual(mejaBosCreate.status, 200);
-    const mejaPerm = createdPermissions.find((p) => p.col === 'mejas');
-    assert.deepStrictEqual(mejaPerm.permissions, ['read("user:usr_owner_1")', 'update("user:usr_owner_1")']);
-    const mejaCrossDel = await callWorker(worker, env, '/api/meja/delete', 'POST', { kode_warung: 'KM-PROXY-1', id: 'mj_other' }, bosHdr);
-    assert.strictEqual(mejaCrossDel.status, 403);
-    const mejaBosUpd = await callWorker(worker, env, '/api/meja/update', 'POST', { kode_warung: 'KM-PROXY-1', id: mejaBosCreate.body.row.$id, data: { nama: 'VIP-2' } }, bosHdr);
-    assert.strictEqual(mejaBosUpd.status, 200);
-    assert.strictEqual(mejaBosUpd.body.row.nama, 'VIP-2');
-    const mejaBosDel = await callWorker(worker, env, '/api/meja/delete', 'POST', { kode_warung: 'KM-PROXY-1', id: mejaBosCreate.body.row.$id }, bosHdr);
-    assert.strictEqual(mejaBosDel.status, 200);
+  // 7e. /api/auth/login-pin deletes old shop_sess: with same kode_warung+peran+nama
+  const bosLogin2 = await callWorker(worker, env, '/api/auth/login-pin', 'POST', {
+    kode_warung: 'KM-PROXY-1', pin: '9999', peran: 'bos',
+  }, { 'cf-connecting-ip': '10.0.0.9' });
+  assert.strictEqual(bosLogin2.status, 200);
+  assert.notStrictEqual(bosLogin2.body.token, bosLogin.body.token);
+  const oldBosCheck = await callWorker(worker, env, '/api/staf/list', 'POST', { kode_warung: 'KM-PROXY-1' }, bosHdr);
+  assert.strictEqual(oldBosCheck.status, 401);
+  const newBosCheck = await callWorker(worker, env, '/api/staf/list', 'POST', { kode_warung: 'KM-PROXY-1' }, { 'X-Shop-Token': bosLogin2.body.token });
+  assert.strictEqual(newBosCheck.status, 200);
+  const kasirStillOk = await callWorker(worker, env, '/api/staf/list', 'POST', { kode_warung: 'KM-PROXY-1' }, kasirHdr);
+  assert.strictEqual(kasirStillOk.status, 200);
 
-    // 5. /api/menu/* checks (kasir only stok, bos full CRUD)
-    const menuKasirHarga = await callWorker(worker, env, '/api/menu/update', 'POST', { kode_warung: 'KM-PROXY-1', id: 'mn_1', data: { harga: 999 } }, kasirHdr);
-    assert.strictEqual(menuKasirHarga.status, 400);
-    const menuKasirStok = await callWorker(worker, env, '/api/menu/update', 'POST', { kode_warung: 'KM-PROXY-1', id: 'mn_1', data: { stok: 15, harga: 999 } }, kasirHdr);
-    assert.strictEqual(menuKasirStok.status, 200);
-    assert.strictEqual(menuKasirStok.body.row.stok, 15);
-    assert.strictEqual(menuKasirStok.body.row.harga, 12);
-
-    // 6. /api/order/* checks (pelayan forbidden selesai, lock selesai 409, cross-warung 403)
-    const ordPelSelesai = await callWorker(worker, env, '/api/order/update', 'POST', { kode_warung: 'KM-PROXY-1', id: 'ord_open', data: { status: 'selesai' } }, pelHdr);
-    assert.strictEqual(ordPelSelesai.status, 403);
-    const ordUnlock = await callWorker(worker, env, '/api/order/update', 'POST', { kode_warung: 'KM-PROXY-1', id: 'ord_done', data: { status: 'baru' } }, bosHdr);
-    assert.strictEqual(ordUnlock.status, 409);
-    const ordCross = await callWorker(worker, env, '/api/order/update', 'POST', { kode_warung: 'KM-PROXY-1', id: 'ord_other', data: { status: 'selesai' } }, bosHdr);
-    assert.strictEqual(ordCross.status, 403);
-
-    // 7. Public katalog rules: menu/meja/active-order ok, status forced to 'tunggu', private setting blocked, disabled katalog shop blocked
-    const katList = await callWorker(worker, env, '/api/order/list', 'POST', { kode_warung: 'KM-PROXY-1', source: 'katalog', meja: 'Meja 1' });
-    assert.strictEqual(katList.status, 200);
-    assert.strictEqual(katList.body.rows.length, 1); // ord_done excluded
-    assert.strictEqual(katList.body.rows[0].$id, 'ord_open');
-
-    const katCreate = await callWorker(worker, env, '/api/order/create', 'POST', {
-      kode_warung: 'KM-PROXY-1',
-      source: 'katalog',
-      data: { meja: 'Meja 1', menu: 'Soto', qty: 1, status: 'selesai', harga: '12', total: '12' },
-    });
-    assert.strictEqual(katCreate.status, 200);
-    assert.strictEqual(katCreate.body.row.status, 'tunggu'); // forced from 'selesai' -> 'tunggu'
-    const katPerm = createdPermissions.find((p) => p.col === 'orders');
-    assert.deepStrictEqual(katPerm.permissions, ['read("user:usr_owner_1")', 'update("user:usr_owner_1")']);
-
-    const katPrivSetting = await callWorker(worker, env, '/api/setting/get', 'POST', { kode_warung: 'KM-PROXY-1', source: 'katalog', keyPrefix: 'rekap_bulanan' });
-    assert.strictEqual(katPrivSetting.status, 403);
-    const katDisabled = await callWorker(worker, env, '/api/menu/list', 'POST', { kode_warung: 'KM-OTHER-2', source: 'katalog' });
-    assert.strictEqual(katDisabled.status, 403);
-
-    // 7b. /api/perpanjang/request & /api/addon/request attach owner-only permissions
-    const perpRes = await callWorker(worker, env, '/api/perpanjang/request', 'POST', {
-      kode_warung: 'KM-PROXY-1', paket: '1 Bulan', tambah_hari: 30, email_pembeli: 'owner@test.com',
-    });
-    assert.strictEqual(perpRes.status, 200);
-    const perpPerm = createdPermissions.find((p) => p.col === 'perpanjangs');
-    assert.deepStrictEqual(perpPerm.permissions, ['read("user:usr_owner_1")', 'update("user:usr_owner_1")']);
-
-    const addonRes = await callWorker(worker, env, '/api/addon/request', 'POST', {
-      kode_warung: 'KM-PROXY-1', jenis_addon: 'meja', paket: 'Tambah 5 Meja', jumlah_lama: 10, jumlah_baru: 15, tanggal_bayar: '2026-12-15',
-    });
-    assert.strictEqual(addonRes.status, 200);
-    assert.strictEqual(addonRes.body.row.status, 'menunggu');
-    assert.strictEqual(addonRes.body.row.tanggal_bayar, '2026-12-15');
-    assert.strictEqual(addonRes.body.row.email_pembeli, 'owner@test.com');
-    const addonPerm = createdPermissions.find((p) => p.col === 'addons');
-    assert.deepStrictEqual(addonPerm.permissions, ['read("user:usr_owner_1")', 'update("user:usr_owner_1")']);
-
-    // 7c. [BUG-1] /api/staf/create enforces quota (403 when full)
-    const stafKasirFull = await callWorker(worker, env, '/api/staf/create', 'POST', {
-      kode_warung: 'KM-PROXY-1', data: { nama: 'Kasir 2', peran: 'Kasir', pin: '3333', dapur: '' },
-    }, bosHdr);
-    assert.strictEqual(stafKasirFull.status, 403);
-    const stafPelFull = await callWorker(worker, env, '/api/staf/create', 'POST', {
-      kode_warung: 'KM-PROXY-1', data: { nama: 'Pelayan 2', peran: 'Pelayan', pin: '4444', dapur: '' },
-    }, bosHdr);
-    assert.strictEqual(stafPelFull.status, 403);
-    const stafDap1 = await callWorker(worker, env, '/api/staf/create', 'POST', {
-      kode_warung: 'KM-PROXY-1', data: { nama: 'Koki 1', peran: 'Dapur', pin: '5551', dapur: 'Dapur' },
-    }, bosHdr);
-    assert.strictEqual(stafDap1.status, 200);
-    const stafDap2 = await callWorker(worker, env, '/api/staf/create', 'POST', {
-      kode_warung: 'KM-PROXY-1', data: { nama: 'Koki 2', peran: 'Dapur', pin: '5552', dapur: 'Dapur' },
-    }, bosHdr);
-    assert.strictEqual(stafDap2.status, 200);
-    const stafDapFull = await callWorker(worker, env, '/api/staf/create', 'POST', {
-      kode_warung: 'KM-PROXY-1', data: { nama: 'Koki 3', peran: 'Dapur', pin: '5553', dapur: 'Dapur' },
-    }, bosHdr);
-    assert.strictEqual(stafDapFull.status, 403);
-
-    // 7d. [BUG-3] & [BUG-4] /api/pengaturan/* & /api/setting/*
-    const pengSave = await callWorker(worker, env, '/api/pengaturan/save', 'POST', {
-      kode_warung: 'KM-PROXY-1',
-      kedai: 'KM-PROXY-1',
-      nama_warung: 'Warung Proxy Baru',
-      status_buka: 'Buka',
-      no_wa: '08123456789',
-      qr_bayar_url: 'https://img.test/qr.png',
-      katalog_aktif: true,
-    }, bosHdr);
-    assert.strictEqual(pengSave.status, 200);
-    assert.strictEqual(pengSave.body.row.nama_warung, 'Warung Proxy Baru');
-    const pengGet = await callWorker(worker, env, '/api/pengaturan/get', 'POST', {
-      kode_warung: 'KM-PROXY-1', source: 'katalog',
-    });
-    assert.strictEqual(pengGet.status, 200);
-    assert.strictEqual(pengGet.body.row.no_wa, '08123456789');
-
-    const setRes = await callWorker(worker, env, '/api/setting/set', 'POST', {
-      kode_warung: 'KM-PROXY-1', keyPrefix: 'pajak', data: { pajakPersen: 10 },
-    }, bosHdr);
-    assert.strictEqual(setRes.status, 200);
-    const savedSetRow = db.settings.find((s) => s.key === 'pajak_KM-PROXY-1');
-    assert.strictEqual(savedSetRow.value, JSON.stringify({ pajakPersen: 10 }));
-    const getRes = await callWorker(worker, env, '/api/setting/get', 'POST', {
-      kode_warung: 'KM-PROXY-1', keyPrefix: 'pajak',
-    }, kasirHdr);
-    assert.strictEqual(getRes.status, 200);
-    assert.deepStrictEqual(getRes.body.data, { pajakPersen: 10 });
-
-    // 7e. [BUG-2] /api/auth/login-pin deletes old shop_sess: with same kode_warung+peran+nama
-    const bosLogin2 = await callWorker(worker, env, '/api/auth/login-pin', 'POST', {
-      kode_warung: 'KM-PROXY-1', pin: '9999', peran: 'bos',
-    }, { 'cf-connecting-ip': '10.0.0.9' });
-    assert.strictEqual(bosLogin2.status, 200);
-    assert.notStrictEqual(bosLogin2.body.token, bosLogin.body.token);
-    const oldBosCheck = await callWorker(worker, env, '/api/staf/list', 'POST', { kode_warung: 'KM-PROXY-1' }, bosHdr);
-    assert.strictEqual(oldBosCheck.status, 401);
-    const newBosCheck = await callWorker(worker, env, '/api/staf/list', 'POST', { kode_warung: 'KM-PROXY-1' }, { 'X-Shop-Token': bosLogin2.body.token });
-    assert.strictEqual(newBosCheck.status, 200);
-    const kasirStillOk = await callWorker(worker, env, '/api/staf/list', 'POST', { kode_warung: 'KM-PROXY-1' }, kasirHdr);
-    assert.strictEqual(kasirStillOk.status, 200);
-
-    // 8. /api/license/create-by-otp verifies OTP session, strips pin_bos, returns token, sets owner-only permissions (never Role.any)
-    const otpBad = await callWorker(worker, env, '/api/license/create-by-otp', 'POST', {
-      email: 'newowner@test.com', namaWarung: 'Warung Baru', pinBos: '4321', otpSession: { secret: 'bad' },
-    });
-    assert.strictEqual(otpBad.status, 403);
-    const otpNoUid = await callWorker(worker, env, '/api/license/create-by-otp', 'POST', {
-      email: 'ghostowner@test.com', namaWarung: 'Warung Hantu', pinBos: '4321', otpSession: { secret: 'valid-no-uid-secret' },
-    });
-    assert.strictEqual(otpNoUid.status, 400);
-    const otpOk = await callWorker(worker, env, '/api/license/create-by-otp', 'POST', {
-      email: 'newowner@test.com', namaWarung: 'Warung Baru', pinBos: '4321', otpSession: { secret: 'valid-otp-secret' },
-    });
-    assert.strictEqual(otpOk.status, 200);
-    assert.ok(otpOk.body.token);
-    assert.strictEqual(otpOk.body.warung.pin_bos, undefined);
-    assert.strictEqual(otpOk.body.warung.has_pin_bos, true);
-    const licPerm = createdPermissions.find((p) => p.col === 'licenses');
-    assert.deepStrictEqual(licPerm.permissions, ['read("user:usr_newowner")', 'update("user:usr_newowner")']);
-
-    for (const rec of createdPermissions) {
-      assert.ok(Array.isArray(rec.permissions) && rec.permissions.length === 2, 'Expected owner permissions for ' + rec.col);
-      assert.ok(rec.permissions.every((p) => !/any/i.test(p)), 'Role.any forbidden in ' + rec.col);
-    }
-  } finally {
-    global.fetch = prevFetch;
-  }
+  // 8. /api/license/create-by-otp verifies OTP session from ADMIN_KV, strips pin_bos, returns token
+  await env.ADMIN_KV.put('otp_verified:tok_valid_newowner', JSON.stringify({ email: 'newowner@test.com', verifiedAt: Date.now(), expiresAt: Date.now() + 60000 }));
+  const otpBad = await callWorker(worker, env, '/api/license/create-by-otp', 'POST', {
+    email: 'newowner@test.com', namaWarung: 'Warung Baru', pinBos: '4321', otpSession: { otpToken: 'bad' },
+  });
+  assert.strictEqual(otpBad.status, 403);
+  const otpOk = await callWorker(worker, env, '/api/license/create-by-otp', 'POST', {
+    email: 'newowner@test.com', namaWarung: 'Warung Baru', pinBos: '4321', otpSession: { otpToken: 'tok_valid_newowner' },
+  });
+  assert.strictEqual(otpOk.status, 200);
+  assert.ok(otpOk.body.token);
+  assert.strictEqual(otpOk.body.warung.pin_bos, undefined);
+  assert.strictEqual(otpOk.body.warung.has_pin_bos, true);
 }
 
 async function testOtpTokenIdDanResetPinLupa() {
@@ -1327,7 +1383,7 @@ async function testOtpTokenIdDanResetPinLupa() {
   const mockFetch = async (url, opts = {}) => {
     const u = String(url);
     const body = opts.body ? JSON.parse(opts.body) : {};
-    fetchCalls.push({ url: u, body });
+    fetchCalls.push({ url: u, body, headers: opts.headers || {} });
     const mk = (status, data) => ({
       ok: status >= 200 && status < 300,
       status,
@@ -1335,12 +1391,12 @@ async function testOtpTokenIdDanResetPinLupa() {
       json: async () => data,
     });
 
-    if (u.endsWith('/account/tokens/email')) {
-      return mk(201, { $id: 'tok_appwrite_123', userId: 'km_owner' });
+    if (u === '/api/otp/send') {
+      return mk(200, { ok: true, email: body.email, expiresInSec: 300 });
     }
-    if (u.endsWith('/account/sessions/token')) {
-      if (failVerifyWith) return mk(401, { message: failVerifyWith });
-      return mk(201, { $id: 'sess_1', userId: 'km_owner', secret: 'sec_xyz' });
+    if (u === '/api/otp/verify') {
+      if (failVerifyWith) return mk(401, { ok: false, error: failVerifyWith });
+      return mk(200, { ok: true, email: body.email, otpToken: 'otp_tok_xyz' });
     }
     if (u === '/api/license/check') {
       return mk(200, { ok: true, lisensi: { kode_warung: 'KM-OTP-1', aktif: true, email_pembeli: 'owner@warung.id', has_pin_bos: true } });
@@ -1365,29 +1421,29 @@ async function testOtpTokenIdDanResetPinLupa() {
   loadScript(ctx, 'offline.js');
   loadScript(ctx, 'otp.js');
 
-  // 1. kirimOTP stores km_otp_tokenid = data.$id and does NOT store km_otp_userid
+  // 1. kirimOTP calls Worker /api/otp/send (no Appwrite) and stores km_otp_email
   await ctx.OTP.kirimOTP('owner@warung.id');
-  assert.strictEqual(ctx.localStorage.getItem('km_otp_tokenid'), 'tok_appwrite_123');
-  assert.strictEqual(ctx.localStorage.getItem('km_otp_userid'), null);
   assert.strictEqual(ctx.localStorage.getItem('km_otp_email'), 'owner@warung.id');
+  const sendCall = fetchCalls.find((c) => c.url === '/api/otp/send');
+  assert.ok(sendCall);
+  assert.strictEqual(sendCall.headers['X-Appwrite-Project'], undefined);
 
-  // 2. verifikasiOTP sends { tokenId, secret } (NOT userId) and surfaces real Appwrite error
-  failVerifyWith = 'Invalid token passed in the request.';
+  // 2. verifikasiOTP calls /api/otp/verify and surfaces Worker error
+  failVerifyWith = 'Kode OTP salah! Sisa percobaan: 4';
   await assert.rejects(
     () => ctx.OTP.verifikasiOTP('123456', 'WarungKu', false, '', 'bos'),
-    (err) => err && err.message === 'Invalid token passed in the request.'
+    (err) => err && err.message === 'Kode OTP salah! Sisa percobaan: 4'
   );
-  const verifyReqBad = fetchCalls.find((c) => c.url.endsWith('/account/sessions/token'));
-  assert.strictEqual(verifyReqBad.body.tokenId, 'tok_appwrite_123');
-  assert.strictEqual(verifyReqBad.body.secret, '123456');
-  assert.strictEqual(verifyReqBad.body.userId, undefined);
+  const verifyReqBad = fetchCalls.find((c) => c.url === '/api/otp/verify');
+  assert.strictEqual(verifyReqBad.body.email, 'owner@warung.id');
+  assert.strictEqual(verifyReqBad.body.otp, '123456');
 
   // 3. verifikasiOTP succeeds when token is valid
   failVerifyWith = null;
   const vRes = await ctx.OTP.verifikasiOTP('654321', 'WarungKu', false, '', 'bos');
   assert.strictEqual(vRes.token, 'shop_tok_1');
 
-  // 4. bos.js resetPinLupa uses shared OTP helper (sends tokenId, surfaces real Appwrite error)
+  // 4. bos.js resetPinLupa uses shared OTP helper (/api/otp/verify -> /api/pin/update)
   ctx.setKodeWarung('KM-OTP-1');
   ctx.document.getElementById = (id) => {
     const map = {
@@ -1405,12 +1461,12 @@ async function testOtpTokenIdDanResetPinLupa() {
   loadBootedModule(ctx, 'bos.js');
 
   fetchCalls.length = 0;
-  failVerifyWith = 'Token expired in Appwrite';
+  failVerifyWith = 'Kode OTP kedaluwarsa (lebih dari 5 menit). Silakan kirim ulang.';
   await ctx.resetPinLupa();
-  assert.strictEqual(alerts.pop(), 'Token expired in Appwrite');
-  const bosVerifyCall = fetchCalls.find((c) => c.url.endsWith('/account/sessions/token'));
-  assert.strictEqual(bosVerifyCall.body.tokenId, 'tok_appwrite_123');
-  assert.strictEqual(bosVerifyCall.body.userId, undefined);
+  assert.strictEqual(alerts.pop(), 'Kode OTP kedaluwarsa (lebih dari 5 menit). Silakan kirim ulang.');
+  const bosVerifyCall = fetchCalls.find((c) => c.url === '/api/otp/verify');
+  assert.strictEqual(bosVerifyCall.body.email, 'owner@warung.id');
+  assert.strictEqual(bosVerifyCall.body.otp, '112233');
 
   failVerifyWith = null;
   await ctx.resetPinLupa();
@@ -1418,17 +1474,26 @@ async function testOtpTokenIdDanResetPinLupa() {
 }
 
 async function testLicenseProxyTanpaDirectAppwrite() {
-  const fs = require('fs');
-  const path = require('path');
   const rootDir = path.resolve(__dirname, '..');
 
-  const licSrc = fs.readFileSync(path.join(rootDir, 'license.js'), 'utf8');
-  assert.ok(!/sgp\.cloud\.appwrite\.io/i.test(licSrc), 'license.js must not reference sgp.cloud.appwrite.io');
-  assert.ok(!/tablesdb/i.test(licSrc), 'license.js must not reference /tablesdb/');
+  const otpSrc = fs.readFileSync(path.join(rootDir, 'otp.js'), 'utf8');
+  assert.ok(!/sgp\.cloud\.appwrite\.io/i.test(otpSrc), 'otp.js must not reference sgp.cloud.appwrite.io');
+  assert.ok(!/\/account\/tokens\/email/i.test(otpSrc), 'otp.js must not call /account/tokens/email');
+  assert.ok(!/\/account\/sessions\/token/i.test(otpSrc), 'otp.js must not call /account/sessions/token');
+  assert.ok(!/X-Appwrite-Project/i.test(otpSrc), 'otp.js must not send X-Appwrite-Project');
+
+  const workerSrc = fs.readFileSync(path.join(rootDir, 'worker.mjs'), 'utf8');
+  assert.ok(!/sgp\.cloud\.appwrite\.io/i.test(workerSrc), 'worker.mjs must not reference sgp.cloud.appwrite.io');
+  assert.ok(!/X-Appwrite-Project/i.test(workerSrc), 'worker.mjs must not send X-Appwrite-Project');
+
+  const wranglerSrc = fs.readFileSync(path.join(rootDir, 'wrangler.toml'), 'utf8');
+  assert.ok(/database_name\s*=\s*"warung-1"/.test(wranglerSrc), 'wrangler.toml must bind D1 database_name warung-1');
+  assert.ok(!/kasirmudah-db/.test(wranglerSrc), 'wrangler.toml must NOT reference kasirmudah-db');
+  assert.ok(/RESEND_API_KEY/.test(wranglerSrc), 'wrangler.toml must contain RESEND_API_KEY placeholder');
 
   const files = fs.readdirSync(rootDir).filter((f) => /\.(js|html)$/i.test(f));
   for (const f of files) {
-    if (f === 'config.js' || f === 'otp.js') continue;
+    if (f === 'config.js') continue;
     const src = fs.readFileSync(path.join(rootDir, f), 'utf8');
     assert.ok(!/sgp\.cloud\.appwrite\.io/i.test(src), f + ' must not reference sgp.cloud.appwrite.io');
     assert.ok(!/\/tablesdb\//i.test(src), f + ' must not fetch /tablesdb/ directly');
@@ -1463,14 +1528,14 @@ async function testLicenseProxyTanpaDirectAppwrite() {
     'Warung Baru',
     'KM-NEW-1',
     '4321',
-    { userId: 'usr_baru', sessionId: 'sess_1', secret: 'sec_1', email: 'owner@baru.id' },
+    { email: 'owner@baru.id', otpToken: 'otp_tok_1' },
     { isDaftar: true, peranTujuan: 'bos' }
   );
 
   assert.strictEqual(fetchCalls.length, 1);
   assert.strictEqual(fetchCalls[0].url, '/api/license/create-by-otp');
   assert.strictEqual(fetchCalls[0].method, 'POST');
-  assert.strictEqual(fetchCalls[0].body.otpSession.userId, 'usr_baru');
+  assert.strictEqual(fetchCalls[0].body.otpSession.otpToken, 'otp_tok_1');
   assert.strictEqual(res.kode_warung, 'KM-NEW-1');
   assert.strictEqual(res._token, 'tok_new_bos');
   assert.strictEqual(ctx.kmGetShopToken('KM-NEW-1', 'bos'), 'tok_new_bos');
@@ -1506,6 +1571,222 @@ async function testBosDeviceQr() {
   }
 }
 
+async function testAlurPenuhL6L7L8L9() {
+  const prevFetch = global.fetch;
+  const { default: worker, runBackup } = await getWorkerMod();
+  const env = makeMockWorkerEnv({ RESEND_API_KEY: 're_live_mock_test' });
+  const sentEmails = [];
+
+  global.fetch = async (url, opts = {}) => {
+    if (String(url) === 'https://api.resend.com/emails') {
+      const payload = JSON.parse(opts.body);
+      sentEmails.push(payload);
+      return { ok: true, status: 200, json: async () => ({ id: 'email_' + sentEmails.length }) };
+    }
+    throw new Error('Unexpected outbound fetch: ' + url);
+  };
+
+  function makeWorkerFetch(ip = '10.1.1.1') {
+    return async (url, opts = {}) => {
+      const u = String(url);
+      assert.ok(u.startsWith('/api/'), 'Frontend must use relative /api/... URL, got: ' + u);
+      const req = new Request('https://warungku.test' + u, {
+        method: (opts.method || 'GET').toUpperCase(),
+        headers: { 'cf-connecting-ip': ip, ...(opts.headers || {}) },
+        body: opts.body,
+      });
+      const res = await worker.fetch(req, env, { waitUntil() {} });
+      const text = await res.text();
+      return {
+        ok: res.ok,
+        status: res.status,
+        headers: res.headers,
+        json: async () => (text ? JSON.parse(text) : {}),
+      };
+    };
+  }
+
+  try {
+    // --- L8: OTP Send + 5x wrong attempt lock + expiry + valid OTP single-use + Daftar Baru ---
+    const regCtx = makeBrowserEnv({ fetch: makeWorkerFetch('10.1.1.1') });
+    regCtx.alert = () => {};
+    regCtx.confirm = () => true;
+    loadScript(regCtx, 'license.js');
+    loadScript(regCtx, 'bahasa.js');
+    loadScript(regCtx, 'offline.js');
+    loadScript(regCtx, 'otp.js');
+
+    await regCtx.OTP.kirimOTP('bos@warungku.app');
+    assert.strictEqual(sentEmails.length, 1);
+    assert.ok(sentEmails[0].from.includes('otp@kasirmudah.app'));
+    const otpRow1 = env.DB._tables.otp_codes.find((r) => r.email === 'bos@warungku.app');
+    assert.ok(otpRow1 && /^\d{6}$/.test(otpRow1.code));
+    const ttlMs = Date.parse(otpRow1.expires_at) - Date.parse(otpRow1.created_at);
+    assert.strictEqual(ttlMs, 5 * 60 * 1000);
+
+    // 4 wrong attempts -> 401, 5th wrong attempt -> 429 and deleted
+    const wrongOtp = otpRow1.code === '000000' ? '999999' : '000000';
+    for (let i = 1; i <= 4; i++) {
+      await assert.rejects(() => regCtx.OTP.buatSesiOTP(wrongOtp), (e) => e.status === 401);
+    }
+    await assert.rejects(() => regCtx.OTP.buatSesiOTP(wrongOtp), (e) => e.status === 429);
+    assert.strictEqual(env.DB._tables.otp_codes.length, 0);
+
+    // Expired OTP (>5 min) rejected & deleted
+    await regCtx.OTP.kirimOTP('bos@warungku.app');
+    env.DB._tables.otp_codes[0].expires_at = new Date(Date.now() - 1000).toISOString();
+    await assert.rejects(() => regCtx.OTP.buatSesiOTP(env.DB._tables.otp_codes[0].code), (e) => e.status === 401);
+    assert.strictEqual(env.DB._tables.otp_codes.length, 0);
+
+    // Valid OTP Daftar Baru
+    await regCtx.OTP.kirimOTP('bos@warungku.app');
+    const validCode = env.DB._tables.otp_codes[0].code;
+    const regRes = await regCtx.OTP.verifikasiOTP(validCode, 'Warung Enak', true, '1234', 'bos');
+    assert.ok(regRes.warung && regRes.warung.kode_warung);
+    assert.ok(regRes.token);
+    assert.strictEqual(env.DB._tables.otp_codes.length, 0, 'OTP row must be deleted after use');
+    const KODE = regRes.warung.kode_warung;
+    const bosToken = regRes.token;
+
+    // Seed Dapur, Menu, Meja, Staf via BOS API
+    const bosHdr = { 'X-Shop-Token': bosToken };
+    const crDap = await callWorker(worker, env, '/api/dapur/create', 'POST', { kode_warung: KODE, data: { nama: 'Dapur Utama' } }, bosHdr);
+    assert.strictEqual(crDap.status, 200);
+    assert.ok(crDap.body.row.$id && crDap.body.row.$createdAt && crDap.body.row.$updatedAt);
+
+    const crMenu = await callWorker(worker, env, '/api/menu/create', 'POST', { kode_warung: KODE, data: { nama: 'Nasi Goreng', harga: 15, modal: 7, dapur: 'Dapur Utama', stok: 50, diskon: 0 } }, bosHdr);
+    assert.strictEqual(crMenu.status, 200);
+    const crMeja = await callWorker(worker, env, '/api/meja/create', 'POST', { kode_warung: KODE, data: { nama: 'Meja 1' } }, bosHdr);
+    assert.strictEqual(crMeja.status, 200);
+
+    for (const st of [
+      { nama: 'Budi', peran: 'Pelayan', pin: '1111', dapur: '' },
+      { nama: 'Koki', peran: 'Dapur', pin: '3333', dapur: 'Dapur Utama' },
+      { nama: 'Ani', peran: 'Kasir', pin: '2222', dapur: '' },
+    ]) {
+      const crSt = await callWorker(worker, env, '/api/staf/create', 'POST', { kode_warung: KODE, data: st }, bosHdr);
+      assert.strictEqual(crSt.status, 200);
+    }
+
+    // --- L9: Login PIN for each role ---
+    const pelLogin = await callWorker(worker, env, '/api/auth/login-pin', 'POST', { kode_warung: KODE, pin: '1111', peran: 'pelayan' }, { 'cf-connecting-ip': '10.1.1.2' });
+    assert.strictEqual(pelLogin.status, 200);
+    const dapLogin = await callWorker(worker, env, '/api/auth/login-pin', 'POST', { kode_warung: KODE, pin: '3333', peran: 'dapur' }, { 'cf-connecting-ip': '10.1.1.3' });
+    assert.strictEqual(dapLogin.status, 200);
+    const kasLogin = await callWorker(worker, env, '/api/auth/login-pin', 'POST', { kode_warung: KODE, pin: '2222', peran: 'kasir' }, { 'cf-connecting-ip': '10.1.1.4' });
+    assert.strictEqual(kasLogin.status, 200);
+
+    // --- L6 + L9: Full POS Flow (pelayan -> dapur -> kasir -> bos) ---
+    // 1) Pelayan creates order
+    const pelCtx = makeBrowserEnv({ fetch: makeWorkerFetch('10.1.1.2') });
+    pelCtx.alert = () => {};
+    pelCtx.confirm = () => true;
+    loadScript(pelCtx, 'license.js');
+    loadScript(pelCtx, 'bahasa.js');
+    loadScript(pelCtx, 'offline.js');
+    pelCtx.setKodeWarung(KODE);
+    pelCtx.kmSetShopToken(KODE, 'pelayan', pelLogin.body.token);
+    loadBootedModule(pelCtx, 'pelayan.js');
+    await pelCtx.loadAll();
+    vm.runInContext(`
+      stafPelayanDipilih = 'Budi';
+      mejaPilih = 'Meja 1';
+      keranjang = [{ nama: 'Nasi Goreng', harga: 15, hAsli: 15, diskon: 0, qty: 2, catatan: 'pedas', varian: '', _rowId: 'ord_full_1' }];
+    `, pelCtx);
+    await pelCtx.kirimOrder();
+    assert.strictEqual(env.DB._tables.orders.length, 1);
+    assert.strictEqual(env.DB._tables.orders[0].status, 'baru');
+
+    // 2) Dapur loads order (verifies $id/$createdAt/$updatedAt) and marks baru -> masak -> siap
+    const dapCtx = makeBrowserEnv({ fetch: makeWorkerFetch('10.1.1.3') });
+    dapCtx.alert = () => {};
+    dapCtx.confirm = () => true;
+    loadScript(dapCtx, 'license.js');
+    loadScript(dapCtx, 'bahasa.js');
+    loadScript(dapCtx, 'offline.js');
+    dapCtx.setKodeWarung(KODE);
+    dapCtx.kmSetShopToken(KODE, 'dapur', dapLogin.body.token);
+    loadBootedModule(dapCtx, 'dapur.js');
+    await dapCtx.loadAll();
+    const dapOrders = vm.runInContext(`db.orders`, dapCtx);
+    assert.strictEqual(dapOrders.length, 1);
+    assert.ok(dapOrders[0].id && dapOrders[0].created && dapOrders[0].updatedAt);
+    await dapCtx.mulaiMasakDapur(dapOrders[0].id);
+    assert.strictEqual(env.DB._tables.orders[0].status, 'masak');
+    await dapCtx.selesaiDapur(dapOrders[0].id);
+    assert.strictEqual(env.DB._tables.orders[0].status, 'siap');
+
+    // 3) Kasir loads order and settles Meja 1 -> selesai
+    const kasCtx = makeBrowserEnv({ fetch: makeWorkerFetch('10.1.1.4') });
+    kasCtx.alert = () => {};
+    kasCtx.confirm = () => true;
+    loadScript(kasCtx, 'license.js');
+    loadScript(kasCtx, 'bahasa.js');
+    loadScript(kasCtx, 'offline.js');
+    kasCtx.setKodeWarung(KODE);
+    kasCtx.kmSetShopToken(KODE, 'kasir', kasLogin.body.token);
+    kasCtx.setPajakConfig({ mode: 'off', pajakPersen: 0, servicePersen: 0, termasukPajak: false, serviceHanyaDineIn: false }, KODE);
+    loadBootedModule(kasCtx, 'kasir.js');
+    await kasCtx.loadAll();
+    vm.runInContext(`stafKasirDipilih = 'Ani'; bayarDipilih = 'Tunai'; kasirState['Meja 1'] = { diskon: 0, bayar: 50 };`, kasCtx);
+    await kasCtx.selesaiMeja('Meja 1', 0);
+    assert.strictEqual(env.DB._tables.orders[0].status, 'selesai');
+    assert.ok(env.DB._tables.logs.some((l) => l.aksi === 'LUNAS_MEJA'));
+
+    // 4) BOS loads orders & logs, verifies omset and Reset PIN via OTP
+    const bosAlerts = [];
+    const bosCtx = makeBrowserEnv({ fetch: makeWorkerFetch('10.1.1.1') });
+    bosCtx.alert = (m) => bosAlerts.push(String(m));
+    bosCtx.confirm = () => true;
+    loadScript(bosCtx, 'license.js');
+    loadScript(bosCtx, 'bahasa.js');
+    loadScript(bosCtx, 'offline.js');
+    loadScript(bosCtx, 'otp.js');
+    bosCtx.setKodeWarung(KODE);
+    bosCtx.kmSetShopToken(KODE, 'bos', bosToken);
+    loadBootedModule(bosCtx, 'bos.js');
+    await bosCtx.loadAll();
+    vm.runInContext(`tanggalDipilih = tanggalJakartaHariIni();`, bosCtx);
+    bosCtx.hitungOmset();
+    const omsetBos = vm.runInContext(`laporanTerakhir.omset`, bosCtx);
+    assert.strictEqual(omsetBos, 30);
+
+    // --- L7: Backup D1 -> R2 with live flow data ---
+    const bak = await runBackup(env);
+    assert.strictEqual(bak.ok, true);
+    assert.strictEqual(bak.counts.orders, 1);
+    assert.strictEqual(bak.counts.licenses, 1);
+    assert.strictEqual(bak.counts.stafs, 3);
+
+    // --- L9: Reset PIN via OTP ---
+    await bosCtx.OTP.kirimOTP('bos@warungku.app');
+    const resetCode = env.DB._tables.otp_codes[0].code;
+    bosCtx.document.getElementById = (id) => {
+      const m = {
+        otpLupaPin: { value: resetCode },
+        pinBaruLupa: { value: '5678' },
+        emailLupaPin: { value: 'bos@warungku.app' },
+        boxLupaPin: { classList: { add() {}, remove() {}, toggle() {} } },
+        inputPin: { value: '' },
+      };
+      return m[id] || {
+        innerText: '', innerHTML: '', textContent: '', value: '', checked: false, disabled: false,
+        style: {}, className: '', classList: { add() {}, remove() {}, toggle() {} },
+      };
+    };
+    await bosCtx.resetPinLupa();
+    assert.ok(bosAlerts.pop().includes('PIN baru disimpan'));
+    assert.strictEqual(env.DB._tables.otp_codes.length, 0);
+
+    const oldPinLogin = await callWorker(worker, env, '/api/auth/login-pin', 'POST', { kode_warung: KODE, pin: '1234', peran: 'bos' }, { 'cf-connecting-ip': '10.1.1.9' });
+    assert.strictEqual(oldPinLogin.status, 401);
+    const newPinLogin = await callWorker(worker, env, '/api/auth/login-pin', 'POST', { kode_warung: KODE, pin: '5678', peran: 'bos' }, { 'cf-connecting-ip': '10.1.1.10' });
+    assert.strictEqual(newPinLogin.status, 200);
+  } finally {
+    global.fetch = prevFetch;
+  }
+}
+
 (async () => {
   await testPajakDanService();
   await testHargaDiskonDanSplitProportion();
@@ -1523,7 +1804,8 @@ async function testBosDeviceQr() {
   await testOtpTokenIdDanResetPinLupa();
   await testLicenseProxyTanpaDirectAppwrite();
   await testBosDeviceQr();
-  console.log('ALL_TESTS_PASSED (16/16 suites)');
+  await testAlurPenuhL6L7L8L9();
+  console.log('ALL_TESTS_PASSED (17/17 suites)');
 })().catch((err) => {
   console.error(err);
   process.exit(1);

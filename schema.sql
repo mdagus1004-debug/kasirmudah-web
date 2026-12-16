@@ -176,3 +176,15 @@ CREATE TABLE IF NOT EXISTS pengaturan (
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 CREATE INDEX IF NOT EXISTS idx_pengaturan_kedai ON pengaturan (kedai);
+
+-- 12. otp_codes (tidak ikut BACKUP_TABLES, TTL 5 menit, max 5 percobaan)
+CREATE TABLE IF NOT EXISTS otp_codes (
+  id TEXT PRIMARY KEY,
+  email TEXT NOT NULL UNIQUE,
+  code TEXT NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  expires_at TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE INDEX IF NOT EXISTS idx_otp_codes_email ON otp_codes (email);

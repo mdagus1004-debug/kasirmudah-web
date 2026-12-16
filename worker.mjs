@@ -1,7 +1,9 @@
-// worker.mjs - Cloudflare Worker + Cloudflare D1 (11 Tabel, Zero Appwrite DB)
+// worker.mjs - Cloudflare Worker + Cloudflare D1 (Zero Appwrite)
 
-const APPWRITE_ENDPOINT = 'https://sgp.cloud.appwrite.io/v1';
-const APPWRITE_PROJECT = '6b0eb6a000270b14b368';
+const OTP_TTL_MS = 5 * 60 * 1000;
+const OTP_MAX_ATTEMPTS = 5;
+const OTP_SESSION_TTL_MS = 10 * 60 * 1000;
+const OTP_FROM_EMAIL = 'WarungKu <otp@kasirmudah.app>';
 
 const BACKUP_TABLES = [
   'orders',
@@ -471,26 +473,34 @@ async function runBackup(env) {
   }
 }
 
+function generateSixDigitOtp() {
+  const arr = new Uint32Array(1);
+  crypto.getRandomValues(arr);
+  return String(arr[0] % 1000000).padStart(6, '0');
+}
+
+function isResendConfigured(env) {
+  const key = String(env?.RESEND_API_KEY || '').trim();
+  return Boolean(key && !key.startsWith('REPLACE_') && !key.startsWith('YOUR_'));
+}
+
 async function verifyOtpOwnerSession(env, otpSession, ownerEmail) {
-  if (!otpSession || typeof otpSession !== 'object' || !ownerEmail) return false;
+  if (!otpSession || typeof otpSession !== 'object' || !ownerEmail || !env?.ADMIN_KV) return false;
   const cleanOwner = String(ownerEmail).trim().toLowerCase();
-  const endpoint = env.APPWRITE_ENDPOINT || APPWRITE_ENDPOINT;
-  const project = env.APPWRITE_PROJECT || APPWRITE_PROJECT;
-  const sessionSecret = String(otpSession.secret || '').trim();
-  const fallbackCookies = String(otpSession.fallbackCookies || '').trim();
-  if (sessionSecret || fallbackCookies) {
-    const headers = { 'X-Appwrite-Project': project };
-    if (sessionSecret) headers['X-Appwrite-Session'] = sessionSecret;
-    if (fallbackCookies) headers['X-Fallback-Cookies'] = fallbackCookies;
-    const accRes = await fetch(endpoint + '/account', { method: 'GET', headers });
-    if (accRes.ok) {
-      const acc = await accRes.json().catch(() => ({}));
-      const accEmail = String(acc.email || '').trim().toLowerCase();
-      if (accEmail && await safeEqual(accEmail, cleanOwner)) return true;
-      return false;
-    }
+  const otpToken = String(otpSession.otpToken || '').trim();
+  if (!otpToken) return false;
+  const kvKey = 'otp_verified:' + otpToken;
+  const rec = await env.ADMIN_KV.get(kvKey, 'json');
+  if (!rec || !rec.expiresAt || rec.expiresAt <= Date.now()) {
+    if (rec) await env.ADMIN_KV.delete(kvKey);
+    return false;
   }
-  return false;
+  const recEmail = String(rec.email || '').trim().toLowerCase();
+  if (!recEmail || !(await safeEqual(recEmail, cleanOwner))) {
+    return false;
+  }
+  await env.ADMIN_KV.delete(kvKey);
+  return true;
 }
 
 // ---------- router ----------
@@ -540,6 +550,7 @@ export default {
           features: {
             adminAuth: Boolean(env.ADMIN_PASSWORD),
             d1Database: Boolean(env.DB),
+            resendOtp: Boolean(isResendConfigured(env) && env.DB),
             paymentWebhook: Boolean(env.PAYMENT_WEBHOOK_SECRET && env.DB),
             scheduledBackup: Boolean(env.DB),
           },
@@ -547,6 +558,100 @@ export default {
           queue: { adminSessions: adminSessionCount, offlineQueueScope: 'client-localStorage' },
           timestamp: new Date().toISOString(),
         });
+      }
+
+      // OTP SEND / VERIFY (D1 otp_codes + Resend)
+      if (path === '/api/otp/send' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!isResendConfigured(env)) return json({ ok: false, error: 'RESEND_API_KEY belum diset di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const email = String(body?.email || '').trim().toLowerCase();
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+          return json({ ok: false, error: 'Format email tidak valid.' }, 400);
+        }
+        const code = generateSixDigitOtp();
+        const nowMs = Date.now();
+        const nowIso = new Date(nowMs).toISOString();
+        const expiresAtIso = new Date(nowMs + OTP_TTL_MS).toISOString();
+        const rid = makeRowIdSafe();
+
+        await d1Run(env, 'DELETE FROM otp_codes WHERE LOWER(email) = ?', [email]);
+        await d1Run(
+          env,
+          'INSERT INTO otp_codes (id, email, code, attempts, expires_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+          [rid, email, code, 0, expiresAtIso, nowIso, nowIso]
+        );
+
+        const resendRes = await fetch('https://api.resend.com/emails', {
+          method: 'POST',
+          headers: {
+            'Authorization': 'Bearer ' + String(env.RESEND_API_KEY).trim(),
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            from: OTP_FROM_EMAIL,
+            to: [email],
+            subject: 'Kode OTP WarungKu: ' + code,
+            html: '<p>Kode OTP WarungKu Anda: <strong style="font-size:20px;letter-spacing:3px">' + code + '</strong></p><p>Kode berlaku selama 5 menit. Jangan bagikan kode ini kepada siapa pun.</p>',
+            text: 'Kode OTP WarungKu Anda: ' + code + ' (berlaku 5 menit). Jangan bagikan kode ini kepada siapa pun.',
+          }),
+        });
+        if (!resendRes.ok) {
+          await d1Run(env, 'DELETE FROM otp_codes WHERE id = ?', [rid]);
+          const errBody = await resendRes.json().catch(() => ({}));
+          return json({ ok: false, error: errBody?.message || 'Gagal mengirim email OTP via Resend.' }, 502);
+        }
+        return json({ ok: true, email, expiresInSec: Math.floor(OTP_TTL_MS / 1000) });
+      }
+
+      if (path === '/api/otp/verify' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.ADMIN_KV) return json({ ok: false, error: 'ADMIN_KV belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const email = String(body?.email || '').trim().toLowerCase();
+        const otp = String(body?.otp || '').trim();
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+          return json({ ok: false, error: 'Format email tidak valid.' }, 400);
+        }
+        if (!/^\d{6}$/.test(otp)) {
+          return json({ ok: false, error: 'Kode OTP wajib 6 angka.' }, 400);
+        }
+
+        const row = await d1First(env, 'otp_codes', 'SELECT * FROM otp_codes WHERE LOWER(email) = ? LIMIT 1', [email]);
+        if (!row) {
+          return json({ ok: false, error: 'Kode OTP tidak ditemukan. Silakan kirim OTP baru.' }, 401);
+        }
+        const nowMs = Date.now();
+        const expiresMs = Date.parse(String(row.expires_at || ''));
+        if (!Number.isFinite(expiresMs) || nowMs > expiresMs) {
+          await d1Run(env, 'DELETE FROM otp_codes WHERE id = ?', [row.id]);
+          return json({ ok: false, expired: true, error: 'Kode OTP kedaluwarsa (lebih dari 5 menit). Silakan kirim ulang.' }, 401);
+        }
+        const curAttempts = Number(row.attempts) || 0;
+        if (curAttempts >= OTP_MAX_ATTEMPTS) {
+          await d1Run(env, 'DELETE FROM otp_codes WHERE id = ?', [row.id]);
+          return json({ ok: false, maxAttempts: true, error: 'Batas percobaan OTP (5 kali) tercapai. Silakan kirim OTP baru.' }, 429);
+        }
+        if (!(await safeEqual(otp, String(row.code || '').trim()))) {
+          const nextAttempts = curAttempts + 1;
+          if (nextAttempts >= OTP_MAX_ATTEMPTS) {
+            await d1Run(env, 'DELETE FROM otp_codes WHERE id = ?', [row.id]);
+            return json({ ok: false, maxAttempts: true, attempts: nextAttempts, error: 'Kode OTP salah (5/5). Silakan kirim OTP baru.' }, 429);
+          }
+          await d1Run(env, 'UPDATE otp_codes SET attempts = ?, updated_at = ? WHERE id = ?', [nextAttempts, new Date(nowMs).toISOString(), row.id]);
+          return json({ ok: false, attempts: nextAttempts, remainingAttempts: OTP_MAX_ATTEMPTS - nextAttempts, error: 'Kode OTP salah! Sisa percobaan: ' + (OTP_MAX_ATTEMPTS - nextAttempts) }, 401);
+        }
+
+        await d1Run(env, 'DELETE FROM otp_codes WHERE id = ?', [row.id]);
+        const tokBytes = new Uint8Array(32);
+        crypto.getRandomValues(tokBytes);
+        const otpToken = Array.from(tokBytes).map((b) => b.toString(16).padStart(2, '0')).join('');
+        await env.ADMIN_KV.put(
+          'otp_verified:' + otpToken,
+          JSON.stringify({ email, verifiedAt: nowMs, expiresAt: nowMs + OTP_SESSION_TTL_MS }),
+          { expirationTtl: Math.floor(OTP_SESSION_TTL_MS / 1000) }
+        );
+        return json({ ok: true, email, otpToken });
       }
 
       // ADMIN LOGIN / SESSION / LIST
@@ -1184,7 +1289,7 @@ export default {
           );
         } catch (err) {
           if (isDuplicateConstraintError(err)) {
-            return json({ ok: true, duplicateIgnored: true, row: sanitizeStaf({ $id: rid, id: rid, kedai: auth.kode, nama, peran, pin, dapur }) });
+            return json({ ok: true, duplicateIgnored: true, row: sanitizeStaf({ $id: rid, id: rid, $createdAt: now, $updatedAt: now, kedai: auth.kode, nama, peran, pin, dapur }) });
           }
           throw err;
         }
@@ -1264,7 +1369,7 @@ export default {
         try {
           await d1Run(env, 'INSERT INTO dapurs (id, kedai, nama, created_at, updated_at) VALUES (?, ?, ?, ?, ?)', [rid, auth.kode, nama, now, now]);
         } catch (err) {
-          if (isDuplicateConstraintError(err)) return json({ ok: true, duplicateIgnored: true, row: { $id: rid, id: rid, kedai: auth.kode, nama } });
+          if (isDuplicateConstraintError(err)) return json({ ok: true, duplicateIgnored: true, row: { $id: rid, id: rid, $createdAt: now, $updatedAt: now, kedai: auth.kode, nama } });
           throw err;
         }
         const created = await getD1RowById(env, 'dapurs', rid);
@@ -1331,7 +1436,7 @@ export default {
         try {
           await d1Run(env, 'INSERT INTO mejas (id, kedai, nama, created_at, updated_at) VALUES (?, ?, ?, ?, ?)', [rid, auth.kode, nama, now, now]);
         } catch (err) {
-          if (isDuplicateConstraintError(err)) return json({ ok: true, duplicateIgnored: true, row: { $id: rid, id: rid, kedai: auth.kode, nama } });
+          if (isDuplicateConstraintError(err)) return json({ ok: true, duplicateIgnored: true, row: { $id: rid, id: rid, $createdAt: now, $updatedAt: now, kedai: auth.kode, nama } });
           throw err;
         }
         const created = await getD1RowById(env, 'mejas', rid);
@@ -1411,7 +1516,7 @@ export default {
           );
         } catch (err) {
           if (isDuplicateConstraintError(err)) {
-            return json({ ok: true, duplicateIgnored: true, row: { $id: rid, id: rid, kedai: auth.kode, nama, harga: hargaInt, modal: modalInt, dapur: dapurStr, kategori: kategoriStr, stok: stokInt, diskon: diskonInt, foto_url: fotoStr } });
+            return json({ ok: true, duplicateIgnored: true, row: { $id: rid, id: rid, $createdAt: now, $updatedAt: now, kedai: auth.kode, nama, harga: hargaInt, modal: modalInt, dapur: dapurStr, kategori: kategoriStr, stok: stokInt, diskon: diskonInt, foto_url: fotoStr } });
           }
           throw err;
         }
@@ -1548,7 +1653,7 @@ export default {
           );
         } catch (err) {
           if (isDuplicateConstraintError(err)) {
-            return json({ ok: true, duplicateIgnored: true, row: { $id: rid, id: rid, kedai: auth.kode, meja, menu, qty, status, harga: hargaStr, total: totalStr, harga_asli: hargaAsli, diskon, pelayan, kasir, bayar, items } });
+            return json({ ok: true, duplicateIgnored: true, row: { $id: rid, id: rid, $createdAt: now, $updatedAt: now, kedai: auth.kode, meja, menu, qty, status, harga: hargaStr, total: totalStr, harga_asli: hargaAsli, diskon, pelayan, kasir, bayar, items } });
           }
           throw err;
         }
@@ -1650,7 +1755,7 @@ export default {
             [rid, auth.kode, aksi, detail, oleh, dari, ke, now, now]
           );
         } catch (err) {
-          if (isDuplicateConstraintError(err)) return json({ ok: true, duplicateIgnored: true, row: { $id: rid, id: rid, kedai: auth.kode, aksi, detail, oleh, dari, ke } });
+          if (isDuplicateConstraintError(err)) return json({ ok: true, duplicateIgnored: true, row: { $id: rid, id: rid, $createdAt: now, $updatedAt: now, kedai: auth.kode, aksi, detail, oleh, dari, ke } });
           throw err;
         }
         const created = await getD1RowById(env, 'logs', rid);
