@@ -1,0 +1,44 @@
+name: Klik Semua Tombol (Playwright)
+
+on:
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: URL aplikasi yang dites
+        required: false
+        default: https://kasirmudah.app
+
+jobs:
+  klik-semua:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Pasang Playwright & Chromium
+        run: |
+          npm install --no-save @playwright/test
+          npx playwright install --with-deps chromium
+
+      - name: Jalankan robot Playwright klik semua tombol
+        env:
+          BASE_URL: ${{ inputs.base_url || 'https://kasirmudah.app' }}
+          KODE_WARUNG: ${{ secrets.KODE_WARUNG_TEST }}
+          PIN_BOS: ${{ secrets.PIN_BOS_TEST }}
+          PIN_KASIR: ${{ secrets.PIN_KASIR_TEST }}
+          PIN_PELAYAN: ${{ secrets.PIN_PELAYAN_TEST }}
+          PIN_DAPUR: ${{ secrets.PIN_DAPUR_TEST }}
+        run: npx playwright test tests/klik-semua.test.js --reporter=list
+
+      - name: Simpan laporan hasil tes
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: laporan-klik-semua
+          path: |
+            test-results/
+            playwright-report/
+          if-no-files-found: ignore
