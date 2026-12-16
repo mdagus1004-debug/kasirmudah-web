@@ -1,32 +1,20 @@
-// worker.mjs - Cloudflare Worker + API Proxy Appwrite (Zero Any Permission)
+// worker.mjs - Cloudflare Worker + Cloudflare D1 (11 Tabel, Zero Appwrite DB)
 
 const APPWRITE_ENDPOINT = 'https://sgp.cloud.appwrite.io/v1';
 const APPWRITE_PROJECT = '6b0eb6a000270b14b368';
-const APPWRITE_DB_ID = '6b0eb769002eaf3037c2';
-const ORDERS_TABLE_ID = '6b0eba8800128647bee8';
-const LICENSES_TABLE_ID = '6b0f0fee0023562e1174';
-const PERPANJANG_TABLE_ID = '6b1bd51a00283d4e9ca0';
-const ADDON_TABLE_ID = '6b1dcd970021495f7361';
-const SETTINGS_TABLE_ID = '6b1bd5ff003c6d5a0b83';
-const DAPURS_TABLE_ID = '6b0eb7cf002bd1fdbf55';
-const MENUS_TABLE_ID = '6b0eb96e001b653b9591';
-const MEJAS_TABLE_ID = '6b0eba170013a89a10bc';
-const STAFS_TABLE_ID = '6b0eba480019619d83cb';
-const LOGS_TABLE_ID = '6b0f00a90020ec804e49';
-const PENGATURAN_TABLE_ID = '6b1df10b002aaa20ba5c';
 
-const BACKUP_TABLES = {
-  orders: ORDERS_TABLE_ID,
-  menus: MENUS_TABLE_ID,
-  mejas: MEJAS_TABLE_ID,
-  stafs: STAFS_TABLE_ID,
-  dapurs: DAPURS_TABLE_ID,
-  logs: LOGS_TABLE_ID,
-  settings: SETTINGS_TABLE_ID,
-  licenses: LICENSES_TABLE_ID,
-  addon_requests: ADDON_TABLE_ID,
-  perpanjang_requests: PERPANJANG_TABLE_ID,
-};
+const BACKUP_TABLES = [
+  'orders',
+  'menus',
+  'mejas',
+  'stafs',
+  'dapurs',
+  'logs',
+  'settings',
+  'licenses',
+  'addon_requests',
+  'perpanjang_requests',
+];
 
 const ADMIN_SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 const ADMIN_LOGIN_WINDOW_MS = 60 * 1000;
@@ -66,19 +54,6 @@ async function safeEqual(a, b) {
   let diff = 0;
   for (let i = 0; i < va.length; i++) diff |= va[i] ^ vb[i];
   return diff === 0;
-}
-
-function qEqual(attr, val) {
-  return encodeURIComponent(JSON.stringify({ method: 'equal', attribute: attr, values: [val] }));
-}
-function qStartsWith(attr, val) {
-  return encodeURIComponent(JSON.stringify({ method: 'startsWith', attribute: attr, values: [val] }));
-}
-function qGreaterThanEqual(attr, val) {
-  return encodeURIComponent(JSON.stringify({ method: 'greaterThanEqual', attribute: attr, values: [val] }));
-}
-function qOrderDesc(attr) {
-  return encodeURIComponent(JSON.stringify({ method: 'orderDesc', attribute: attr }));
 }
 
 const TIER_QUOTAS = {
@@ -191,63 +166,51 @@ function makeRowIdSafe(raw) {
   return ('km' + Date.now().toString(36) + rnd).replace(/[^a-zA-Z0-9]/g, '').slice(0, 32);
 }
 
-async function appwriteServerRequest(env, apiPath, method, body) {
-  const endpoint = env.APPWRITE_ENDPOINT || APPWRITE_ENDPOINT;
-  const dbProject = env.APPWRITE_PROJECT || APPWRITE_PROJECT;
-  const apiKey = env.APPWRITE_API_KEY || '';
-  const res = await fetch(endpoint + apiPath, {
-    method: method || 'GET',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-Appwrite-Project': dbProject,
-      'X-Appwrite-Key': apiKey,
-    },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  const data = await res.json().catch(() => ({}));
-  return { ok: res.ok, status: res.status, data };
-}
-
-function dbId(env) {
-  return env.APPWRITE_DB_ID || APPWRITE_DB_ID;
-}
-
-async function fetchAllTableRows(env, tableId, extraQueries = []) {
-  const all = [];
-  let offset = 0;
-  const limit = 100;
-  const databaseId = dbId(env);
-  while (true) {
-    const parts = [];
-    for (const q of extraQueries) parts.push('queries[]=' + q);
-    parts.push('limit=' + limit);
-    parts.push('offset=' + offset);
-    const url = '/tablesdb/' + databaseId + '/tables/' + tableId + '/rows?' + parts.join('&');
-    const res = await appwriteServerRequest(env, url, 'GET');
-    if (!res.ok) {
-      const err = new Error((res.data && res.data.message) || ('Gagal baca tabel ' + tableId));
-      err.status = res.status >= 400 ? res.status : 502;
-      throw err;
-    }
-    const rows = res.data.rows || res.data.documents || [];
-    all.push(...rows);
-    if (rows.length < limit) break;
-    offset += limit;
-    if (offset > 50000) break;
+// ---------- D1 layer (single data strategy, Appwrite system field mapping) ----------
+function mapRow(table, row) {
+  if (!row || typeof row !== 'object') return null;
+  const out = { ...row };
+  const rid = out.id || out.$id || out.rowId || '';
+  const created = out.created_at || out.$createdAt || '';
+  const updated = out.updated_at || out.$updatedAt || created;
+  out.id = rid;
+  out.$id = rid;
+  out.$createdAt = created;
+  out.$updatedAt = updated;
+  if (table === 'licenses' && out.aktif !== undefined) {
+    out.aktif = out.aktif === true || Number(out.aktif) === 1;
   }
-  return all;
+  if (table === 'pengaturan' && out.katalog_aktif !== undefined) {
+    out.katalog_aktif = out.katalog_aktif === true || Number(out.katalog_aktif) === 1;
+  }
+  return out;
 }
 
-async function getAppwriteRow(env, tableId, id) {
-  const url = '/tablesdb/' + dbId(env) + '/tables/' + tableId + '/rows/' + encodeURIComponent(id);
-  const res = await appwriteServerRequest(env, url, 'GET');
-  if (res.status === 404) return null;
-  if (!res.ok) {
-    const err = new Error((res.data && res.data.message) || 'Gagal baca data');
-    err.status = res.status >= 400 ? res.status : 502;
-    throw err;
-  }
-  return res.data || null;
+function isDuplicateConstraintError(err) {
+  const msg = String((err && err.message) || err || '');
+  return /UNIQUE constraint failed|SQLITE_CONSTRAINT_PRIMARYKEY|SQLITE_CONSTRAINT_UNIQUE|SQLITE_CONSTRAINT/i.test(msg);
+}
+
+async function d1All(env, table, sql, params = []) {
+  const stmt = env.DB.prepare(sql);
+  const res = params.length ? await stmt.bind(...params).all() : await stmt.all();
+  const rows = (res && Array.isArray(res.results)) ? res.results : [];
+  return rows.map((r) => mapRow(table, r));
+}
+
+async function d1First(env, table, sql, params = []) {
+  const stmt = env.DB.prepare(sql);
+  const row = params.length ? await stmt.bind(...params).first() : await stmt.first();
+  return row ? mapRow(table, row) : null;
+}
+
+async function d1Run(env, sql, params = []) {
+  const stmt = env.DB.prepare(sql);
+  return params.length ? await stmt.bind(...params).run() : await stmt.run();
+}
+
+async function getD1RowById(env, table, id) {
+  return await d1First(env, table, 'SELECT * FROM ' + table + ' WHERE id = ? LIMIT 1', [id]);
 }
 
 function normalizeTimezone(tz) {
@@ -271,43 +234,20 @@ function addDaysYmd(baseYmd, days) {
 async function findLicenseByKode(env, kode) {
   const cleanKode = String(kode || '').trim().toUpperCase();
   if (!cleanKode) return null;
-  const url = '/tablesdb/' + dbId(env) + '/tables/' + LICENSES_TABLE_ID + '/rows' +
-    '?queries[]=' + qEqual('kode_warung', cleanKode) + '&limit=1';
-  const res = await appwriteServerRequest(env, url, 'GET');
-  if (!res.ok) {
-    const err = new Error((res.data && res.data.message) || 'Gagal baca lisensi');
-    err.status = res.status >= 400 ? res.status : 502;
-    throw err;
-  }
-  const rows = res.data.rows || res.data.documents || [];
-  return rows[0] || null;
+  return await d1First(env, 'licenses', 'SELECT * FROM licenses WHERE kode_warung = ? LIMIT 1', [cleanKode]);
 }
 
 async function findLicenseByEmail(env, email) {
   const cleanEmail = String(email || '').trim().toLowerCase();
   if (!cleanEmail) return null;
-  const url = '/tablesdb/' + dbId(env) + '/tables/' + LICENSES_TABLE_ID + '/rows' +
-    '?queries[]=' + qEqual('email_pembeli', cleanEmail) + '&limit=1';
-  const res = await appwriteServerRequest(env, url, 'GET');
-  if (!res.ok) {
-    const err = new Error((res.data && res.data.message) || 'Gagal baca lisensi by email');
-    err.status = res.status >= 400 ? res.status : 502;
-    throw err;
-  }
-  const rows = res.data.rows || res.data.documents || [];
-  return rows[0] || null;
+  return await d1First(env, 'licenses', 'SELECT * FROM licenses WHERE LOWER(email_pembeli) = ? LIMIT 1', [cleanEmail]);
 }
 
 async function getShopTimezone(env, kode) {
   const cleanKode = String(kode || '').trim().toUpperCase();
-  if (!cleanKode) return 'Asia/Jakarta';
+  if (!cleanKode || !env.DB) return 'Asia/Jakarta';
   try {
-    const url = '/tablesdb/' + dbId(env) + '/tables/' + SETTINGS_TABLE_ID + '/rows' +
-      '?queries[]=' + qEqual('key', 'tz_' + cleanKode) + '&limit=1';
-    const res = await appwriteServerRequest(env, url, 'GET');
-    if (!res.ok) return 'Asia/Jakarta';
-    const rows = res.data.rows || res.data.documents || [];
-    const row = rows[0];
+    const row = await d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', ['tz_' + cleanKode]);
     if (row && row.value) {
       const parsed = JSON.parse(String(row.value));
       if (parsed && parsed.tz) return normalizeTimezone(parsed.tz);
@@ -497,16 +437,16 @@ async function handleAdminLogin(request, env) {
 }
 
 async function runBackup(env) {
-  if (!env.APPWRITE_API_KEY) {
-    lastBackupState = { ...lastBackupState, ok: false, status: 'skipped_no_api_key', error: 'APPWRITE_API_KEY belum diset' };
+  if (!env.DB) {
+    lastBackupState = { ...lastBackupState, ok: false, status: 'skipped_no_db', error: 'Database D1 (DB) belum di-bind' };
     return lastBackupState;
   }
   try {
     const tablesData = {};
     const counts = {};
     let totalRows = 0;
-    for (const [name, tableId] of Object.entries(BACKUP_TABLES)) {
-      const rows = await fetchAllTableRows(env, tableId);
+    for (const name of BACKUP_TABLES) {
+      const rows = await d1All(env, name, 'SELECT * FROM ' + name);
       tablesData[name] = rows;
       counts[name] = rows.length;
       totalRows += rows.length;
@@ -516,7 +456,7 @@ async function runBackup(env) {
     if (env.BACKUP_BUCKET) {
       await env.BACKUP_BUCKET.put(
         key,
-        JSON.stringify({ schemaVersion: 1, createdAt: nowIso, dbId: dbId(env), tableIds: BACKUP_TABLES, counts, totalRows, tables: tablesData })
+        JSON.stringify({ schemaVersion: 2, engine: 'cloudflare-d1', createdAt: nowIso, tableNames: BACKUP_TABLES, counts, totalRows, tables: tablesData })
       );
     }
     lastBackupState = {
@@ -531,7 +471,7 @@ async function runBackup(env) {
   }
 }
 
-async function verifyAppwriteOtpOwner(env, otpSession, ownerEmail) {
+async function verifyOtpOwnerSession(env, otpSession, ownerEmail) {
   if (!otpSession || typeof otpSession !== 'object' || !ownerEmail) return false;
   const cleanOwner = String(ownerEmail).trim().toLowerCase();
   const endpoint = env.APPWRITE_ENDPOINT || APPWRITE_ENDPOINT;
@@ -550,100 +490,7 @@ async function verifyAppwriteOtpOwner(env, otpSession, ownerEmail) {
       return false;
     }
   }
-  const userId = String(otpSession.userId || '').trim();
-  const sessionId = String(otpSession.sessionId || '').trim();
-  if (userId && sessionId) {
-    const userRes = await appwriteServerRequest(env, '/users/' + encodeURIComponent(userId), 'GET');
-    if (!userRes.ok || !userRes.data) return false;
-    const userEmail = String(userRes.data.email || '').trim().toLowerCase();
-    if (!userEmail || !(await safeEqual(userEmail, cleanOwner))) return false;
-    const sessRes = await appwriteServerRequest(env, '/users/' + encodeURIComponent(userId) + '/sessions', 'GET');
-    if (!sessRes.ok || !sessRes.data) return false;
-    const list = sessRes.data.sessions || [];
-    return list.some((s) => String(s.$id || s.id || '') === sessionId);
-  }
   return false;
-}
-
-function buildOwnerPermissions(userId) {
-  const uid = String(userId || '').trim();
-  if (!uid) return undefined;
-  return [
-    'read("user:' + uid + '")',
-    'update("user:' + uid + '")',
-  ];
-}
-
-async function findAppwriteUserIdByEmail(env, email) {
-  const cleanEmail = String(email || '').trim().toLowerCase();
-  if (!cleanEmail) return '';
-  try {
-    const res = await appwriteServerRequest(
-      env,
-      '/users?queries[]=' + qEqual('email', cleanEmail) + '&limit=1',
-      'GET'
-    );
-    if (res.ok && res.data && Array.isArray(res.data.users) && res.data.users[0] && res.data.users[0].$id) {
-      return String(res.data.users[0].$id).trim();
-    }
-  } catch (_) {}
-  try {
-    const cleanId = 'km_' + cleanEmail.replace(/[^a-z0-9]/g, '').slice(0, 30);
-    const uRes = await appwriteServerRequest(env, '/users/' + encodeURIComponent(cleanId), 'GET');
-    if (uRes.ok && uRes.data && String(uRes.data.email || '').trim().toLowerCase() === cleanEmail) {
-      return String(uRes.data.$id || cleanId).trim();
-    }
-  } catch (_) {}
-  return '';
-}
-
-async function resolveOtpOwnerUserId(env, otpSession, ownerEmail) {
-  if (otpSession && typeof otpSession === 'object') {
-    const directUid = String(otpSession.userId || '').trim();
-    if (directUid) return directUid;
-    const endpoint = env.APPWRITE_ENDPOINT || APPWRITE_ENDPOINT;
-    const project = env.APPWRITE_PROJECT || APPWRITE_PROJECT;
-    const sessionSecret = String(otpSession.secret || '').trim();
-    const fallbackCookies = String(otpSession.fallbackCookies || '').trim();
-    if (sessionSecret || fallbackCookies) {
-      const headers = { 'X-Appwrite-Project': project };
-      if (sessionSecret) headers['X-Appwrite-Session'] = sessionSecret;
-      if (fallbackCookies) headers['X-Fallback-Cookies'] = fallbackCookies;
-      try {
-        const accRes = await fetch(endpoint + '/account', { method: 'GET', headers });
-        if (accRes.ok) {
-          const acc = await accRes.json().catch(() => ({}));
-          if (acc && acc.$id) return String(acc.$id).trim();
-        }
-      } catch (_) {}
-    }
-  }
-  return await findAppwriteUserIdByEmail(env, ownerEmail);
-}
-
-async function resolveShopOwnerPermissions(env, kode, opts = {}) {
-  const cleanKode = String(kode || '').trim().toUpperCase();
-  let uid = String(opts.ownerUserId || '').trim();
-  if (!uid && cleanKode && env.ADMIN_KV) {
-    try { uid = String(await env.ADMIN_KV.get('owner_uid:' + cleanKode) || '').trim(); } catch (_) {}
-  }
-  if (!uid) {
-    let email = String(opts.email || '').trim().toLowerCase();
-    let lis = opts.lisensi || null;
-    if (!lis && cleanKode) {
-      try { lis = await findLicenseByKode(env, cleanKode); } catch (_) {}
-    }
-    if (!email && lis && lis.email_pembeli) {
-      email = String(lis.email_pembeli).trim().toLowerCase();
-    }
-    if (email) {
-      uid = await findAppwriteUserIdByEmail(env, email);
-    }
-    if (uid && cleanKode && env.ADMIN_KV) {
-      try { await env.ADMIN_KV.put('owner_uid:' + cleanKode, uid); } catch (_) {}
-    }
-  }
-  return buildOwnerPermissions(uid);
 }
 
 // ---------- router ----------
@@ -653,7 +500,7 @@ export default {
     const path = url.pathname;
     const method = request.method.toUpperCase();
 
-    const SENSITIVE = new Set(['/server.js', '/worker.js', '/worker.mjs', '/wrangler.toml', '/package.json', '/package-lock.json', '/bun.lock', '/bun.lockb', '/metadata.json', '/.env', '/.env.example', '/RESTORE.md']);
+    const SENSITIVE = new Set(['/server.js', '/worker.js', '/worker.mjs', '/worker.appwrite.mjs', '/schema.sql', '/wrangler.toml', '/package.json', '/package-lock.json', '/bun.lock', '/bun.lockb', '/metadata.json', '/.env', '/.env.example', '/RESTORE.md']);
     if (SENSITIVE.has(path) || path.startsWith('/tests/') || path.startsWith('/.github/') || path.startsWith('/private_backups/')) {
       return new Response('Not found', { status: 404 });
     }
@@ -678,10 +525,8 @@ export default {
     if (needAdmin) {
       const auth = await verifyAdminRequest(request, env);
       if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
-      if (!env.APPWRITE_API_KEY) return json({ ok: false, error: 'APPWRITE_API_KEY belum diset di environment server.' }, 503);
+      if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
     }
-
-    const databaseId = dbId(env);
 
     try {
       // HEALTH
@@ -691,12 +536,12 @@ export default {
           if (env.ADMIN_KV) adminSessionCount = (await env.ADMIN_KV.list({ prefix: 'sess:' })).keys.length;
         } catch (_) { adminSessionCount = 0; }
         return json({
-          ok: true, service: 'warungku', version: 'cloudflare-worker',
+          ok: true, service: 'warungku', version: 'cloudflare-worker-d1',
           features: {
             adminAuth: Boolean(env.ADMIN_PASSWORD),
-            appwriteProxy: Boolean(env.APPWRITE_API_KEY),
-            paymentWebhook: Boolean(env.PAYMENT_WEBHOOK_SECRET && env.APPWRITE_API_KEY),
-            scheduledBackup: Boolean(env.APPWRITE_API_KEY),
+            d1Database: Boolean(env.DB),
+            paymentWebhook: Boolean(env.PAYMENT_WEBHOOK_SECRET && env.DB),
+            scheduledBackup: Boolean(env.DB),
           },
           backup: { ok: Boolean(lastBackupState.ok), status: lastBackupState.status || 'never', lastBackupAt: lastBackupState.lastBackupAt || null, counts: lastBackupState.counts || {}, totalRows: Number(lastBackupState.totalRows) || 0, retentionDays: 7 },
           queue: { adminSessions: adminSessionCount, offlineQueueScope: 'client-localStorage' },
@@ -725,20 +570,18 @@ export default {
       if (path === '/api/admin/requests/list' && method === 'GET') {
         const type = String(url.searchParams.get('type') || 'perpanjang').trim().toLowerCase();
         const status = String(url.searchParams.get('status') || 'menunggu').trim();
-        const tableId = type === 'addon' ? ADDON_TABLE_ID : PERPANJANG_TABLE_ID;
-        const queries = [];
-        if (status && status !== 'all') queries.push(qEqual('status', status));
-        const res = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + tableId + '/rows?' + (queries.length ? queries.map(q => 'queries[]=' + q).join('&') + '&' : '') + 'limit=50', 'GET');
-        if (!res.ok) return json({ ok: false, error: (res.data && res.data.message) || 'Gagal baca requests' }, 502);
-        return json({ ok: true, rows: res.data.rows || res.data.documents || [] });
+        const table = type === 'addon' ? 'addon_requests' : 'perpanjang_requests';
+        const rows = (status && status !== 'all')
+          ? await d1All(env, table, 'SELECT * FROM ' + table + ' WHERE status = ? ORDER BY created_at DESC LIMIT 50', [status])
+          : await d1All(env, table, 'SELECT * FROM ' + table + ' ORDER BY created_at DESC LIMIT 50');
+        return json({ ok: true, rows });
       }
       if (path === '/api/admin/licenses/list' && method === 'GET') {
         const kode = String(url.searchParams.get('kode') || '').trim().toUpperCase();
-        const q = kode ? ('queries[]=' + qEqual('kode_warung', kode) + '&limit=50') : 'limit=100';
-        const res = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + LICENSES_TABLE_ID + '/rows?' + q, 'GET');
-        if (!res.ok) return json({ ok: false, error: (res.data && res.data.message) || 'Gagal baca lisensi' }, 502);
-        const rows = (res.data.rows || res.data.documents || []).map(sanitizeLicense);
-        return json({ ok: true, rows });
+        const rawRows = kode
+          ? await d1All(env, 'licenses', 'SELECT * FROM licenses WHERE kode_warung = ? LIMIT 50', [kode])
+          : await d1All(env, 'licenses', 'SELECT * FROM licenses LIMIT 100');
+        return json({ ok: true, rows: rawRows.map(sanitizeLicense) });
       }
 
       // BACKUP
@@ -756,8 +599,8 @@ export default {
         if (m <= 0) { m = 12; y -= 1; }
         const bulanLalu = String(y) + '-' + String(m).padStart(2, '0');
         const [licenses, settingRows] = await Promise.all([
-          fetchAllTableRows(env, LICENSES_TABLE_ID),
-          fetchAllTableRows(env, SETTINGS_TABLE_ID, [qStartsWith('key', 'rekap_bulanan_')]),
+          d1All(env, 'licenses', 'SELECT * FROM licenses'),
+          d1All(env, 'settings', 'SELECT * FROM settings WHERE "key" LIKE ?', ['rekap_bulanan_%']),
         ]);
         const rekapByKode = {};
         for (const s of settingRows) {
@@ -807,7 +650,7 @@ export default {
         if (!reqId || !kode || !hari || hari <= 0 || hari > 3650) return json({ ok: false, error: 'reqId, kode, dan jumlah hari (> 0) wajib valid.' }, 400);
         const lis = await findLicenseByKode(env, kode);
         if (!lis) return json({ ok: false, error: 'Lisensi tidak ketemu: ' + kode }, 404);
-        const lisId = lis.rowId || lis.$id || lis.id;
+        const lisId = lis.id || lis.$id;
         const tz = await getShopTimezone(env, kode);
         const todayStr = formatYmdInTz(new Date(), tz);
         const currentExp = String(lis.sampai_tanggal || '').trim();
@@ -818,7 +661,7 @@ export default {
         const hasPeriodeInput = Boolean(body?.periode && String(body.periode).trim());
         let reqRow = null;
         if (!hasTierInput || !hasPeriodeInput) {
-          try { reqRow = await getAppwriteRow(env, PERPANJANG_TABLE_ID, reqId); } catch (_) {}
+          try { reqRow = await getD1RowById(env, 'perpanjang_requests', reqId); } catch (_) {}
         }
         let resolvedTier = hasTierInput
           ? normalizeTier(body.tier, kode)
@@ -826,38 +669,34 @@ export default {
         if (!resolvedTier || resolvedTier === 'TRIAL') resolvedTier = 'RM 29';
         const resolvedPeriode = hasPeriodeInput
           ? normalizePeriode(body.periode)
-          : normalizePeriode(reqRow && reqRow.periode, (reqRow && reqRow.paket) || (hari >= 360 ? 'tahunan' : 'bulanan'));
+          : normalizePeriode('', (reqRow && reqRow.paket) || (hari >= 360 ? 'tahunan' : 'bulanan'));
         const tQuota = getQuotaForTier(resolvedTier, kode);
-        const patchLicData = {
-          sampai_tanggal: sampai,
-          aktif: true,
-          tier: resolvedTier,
-          periode: resolvedPeriode,
-          max_kasir: tQuota.max_kasir,
-          max_pelayan: tQuota.max_pelayan,
-          max_dapur: tQuota.max_dapur,
-          max_staf_dapur: tQuota.max_staf_dapur,
-          max_meja: tQuota.max_meja,
-          max_menu: tQuota.max_menu,
-        };
-        if (tQuota.katalog !== undefined) {
-          patchLicData.katalog = tQuota.katalog;
-        } else if (normalizeTier(lis.tier, kode) === 'TRIAL') {
-          patchLicData.katalog = 0;
-        }
+        const now = new Date().toISOString();
+        const nextKatalog = tQuota.katalog !== undefined
+          ? tQuota.katalog
+          : (normalizeTier(lis.tier, kode) === 'TRIAL' ? 0 : (Number(lis.katalog) || 0));
 
-        const r1 = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + LICENSES_TABLE_ID + '/rows/' + encodeURIComponent(lisId), 'PATCH', { data: patchLicData });
-        if (!r1.ok) return json({ ok: false, error: (r1.data && r1.data.message) || 'Gagal update lisensi' }, 502);
-        const r2 = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + PERPANJANG_TABLE_ID + '/rows/' + encodeURIComponent(reqId), 'PATCH', { data: { status: 'disetujui' } });
-        if (!r2.ok) return json({ ok: false, partial: true, sampai_tanggal: sampai, tier: resolvedTier, periode: resolvedPeriode, error: 'Lisensi diperpanjang, tapi gagal update status request' }, 502);
+        await d1Run(
+          env,
+          'UPDATE licenses SET sampai_tanggal = ?, aktif = ?, tier = ?, periode = ?, max_kasir = ?, max_pelayan = ?, max_dapur = ?, max_staf_dapur = ?, max_meja = ?, max_menu = ?, katalog = ?, updated_at = ? WHERE id = ?',
+          [sampai, 1, resolvedTier, resolvedPeriode, tQuota.max_kasir, tQuota.max_pelayan, tQuota.max_dapur, tQuota.max_staf_dapur, tQuota.max_meja, tQuota.max_menu, nextKatalog, now, lisId]
+        );
+        const r2 = await d1Run(
+          env,
+          'UPDATE perpanjang_requests SET status = ?, updated_at = ? WHERE id = ?',
+          ['disetujui', now, reqId]
+        );
+        if (r2 && r2.meta && r2.meta.changes === 0) {
+          return json({ ok: false, partial: true, sampai_tanggal: sampai, tier: resolvedTier, periode: resolvedPeriode, error: 'Lisensi diperpanjang, tapi request tidak ditemukan untuk update status' }, 502);
+        }
         return json({ ok: true, kode, sampai_tanggal: sampai, tier: resolvedTier, periode: resolvedPeriode, tz });
       }
       if (path === '/api/admin/perpanjang/tolak' && method === 'POST') {
         let body = {}; try { body = await request.json(); } catch (_) {}
         const reqId = String(body?.reqId || '').trim();
         if (!reqId) return json({ ok: false, error: 'reqId wajib diisi' }, 400);
-        const r = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + PERPANJANG_TABLE_ID + '/rows/' + encodeURIComponent(reqId), 'PATCH', { data: { status: 'ditolak' } });
-        if (!r.ok) return json({ ok: false, error: (r.data && r.data.message) || 'Gagal tolak' }, 502);
+        const now = new Date().toISOString();
+        await d1Run(env, 'UPDATE perpanjang_requests SET status = ?, updated_at = ? WHERE id = ?', ['ditolak', now, reqId]);
         return json({ ok: true });
       }
 
@@ -866,9 +705,8 @@ export default {
         let body = {}; try { body = await request.json(); } catch (_) {}
         const rowId = String(body?.rowId || '').trim();
         if (!rowId) return json({ ok: false, error: 'rowId wajib diisi' }, 400);
-        const reqRes = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + ADDON_TABLE_ID + '/rows/' + encodeURIComponent(rowId), 'GET');
-        if (!reqRes.ok || !reqRes.data) return json({ ok: false, error: (reqRes.data && reqRes.data.message) || 'Gagal baca data add-on request' }, reqRes.status === 404 ? 404 : 502);
-        const reqRow = reqRes.data;
+        const reqRow = await getD1RowById(env, 'addon_requests', rowId);
+        if (!reqRow) return json({ ok: false, error: 'Data add-on request tidak ditemukan' }, 404);
         if (reqRow.status && reqRow.status !== 'menunggu') return json({ ok: false, error: 'Request ini sudah diproses (' + reqRow.status + ').' }, 409);
         const kode = String(reqRow.kode_warung || '').trim().toUpperCase();
         const jenis = String(reqRow.jenis_addon || '').trim().toLowerCase();
@@ -887,7 +725,7 @@ export default {
         if (jenis === 'katalog' && hasExplicitTier && currentTier === 'RM 29') {
           return json({ ok: false, error: 'Fitur Katalog hanya untuk paket RM 59 ke atas.' }, 403);
         }
-        const lisId = lis.rowId || lis.$id || lis.id;
+        const lisId = lis.id || lis.$id;
         const patchLisensi = {};
         if (jenis === 'meja') patchLisensi.max_meja = (Number(lis.max_meja) || 0) + delta;
         else if (jenis === 'pelayan') patchLisensi.max_pelayan = (Number(lis.max_pelayan) || 0) + delta;
@@ -900,37 +738,35 @@ export default {
         else if (jenis === 'katalog') patchLisensi.katalog = 1;
         else if (!['laporan', 'backup', 'offline'].includes(jenis)) return json({ ok: false, error: 'Jenis add-on tidak valid: ' + reqRow.jenis_addon }, 400);
 
+        const now = new Date().toISOString();
         if (Object.keys(patchLisensi).length > 0) {
-          const r1 = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + LICENSES_TABLE_ID + '/rows/' + encodeURIComponent(lisId), 'PATCH', { data: patchLisensi });
-          if (!r1.ok) return json({ ok: false, error: (r1.data && r1.data.message) || 'Gagal update lisensi' }, 502);
+          const cols = Object.keys(patchLisensi);
+          const sets = cols.map(c => c + ' = ?');
+          sets.push('updated_at = ?');
+          const vals = [...cols.map(c => patchLisensi[c]), now, lisId];
+          await d1Run(env, 'UPDATE licenses SET ' + sets.join(', ') + ' WHERE id = ?', vals);
         } else {
           const addonKey = 'addons_' + kode;
-          const curSetRes = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + SETTINGS_TABLE_ID + '/rows?queries[]=' + qEqual('key', addonKey) + '&limit=1', 'GET');
-          const existingSet = curSetRes.ok ? ((curSetRes.data.rows || curSetRes.data.documents || [])[0] || null) : null;
+          const existingSet = await d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', [addonKey]);
           let curObj = {};
           if (existingSet && existingSet.value) { try { curObj = JSON.parse(String(existingSet.value)) || {}; } catch (_) {} }
           curObj[jenis] = true;
           const valStr = JSON.stringify(curObj);
           if (existingSet) {
-            const eid = existingSet.rowId || existingSet.$id || existingSet.id;
-            await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + SETTINGS_TABLE_ID + '/rows/' + encodeURIComponent(eid), 'PATCH', { data: { key: addonKey, value: valStr } });
+            await d1Run(env, 'UPDATE settings SET value = ?, updated_at = ? WHERE id = ?', [valStr, now, existingSet.id]);
           } else {
-            const perms = await resolveShopOwnerPermissions(env, kode, { lisensi: lis });
-            const pSet = { rowId: 'unique()', data: { key: addonKey, value: valStr } };
-            if (perms) pSet.permissions = perms;
-            await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + SETTINGS_TABLE_ID + '/rows', 'POST', pSet);
+            await d1Run(env, 'INSERT INTO settings (id, "key", value, created_at, updated_at) VALUES (?, ?, ?, ?, ?)', [makeRowIdSafe(), addonKey, valStr, now, now]);
           }
         }
-        const r2 = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + ADDON_TABLE_ID + '/rows/' + encodeURIComponent(rowId), 'PATCH', { data: { status: 'disetujui' } });
-        if (!r2.ok) return json({ ok: false, partial: true, patchLisensi, error: 'Lisensi diupdate, tapi gagal update status addon_requests' }, 502);
+        await d1Run(env, 'UPDATE addon_requests SET status = ?, updated_at = ? WHERE id = ?', ['disetujui', now, rowId]);
         return json({ ok: true, kode, jenis, delta, patchLisensi });
       }
       if (path === '/api/admin/addon/tolak' && method === 'POST') {
         let body = {}; try { body = await request.json(); } catch (_) {}
         const rowId = String(body?.rowId || '').trim();
         if (!rowId) return json({ ok: false, error: 'rowId wajib diisi' }, 400);
-        const r = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + ADDON_TABLE_ID + '/rows/' + encodeURIComponent(rowId), 'PATCH', { data: { status: 'ditolak' } });
-        if (!r.ok) return json({ ok: false, error: (r.data && r.data.message) || 'Gagal tolak' }, 502);
+        const now = new Date().toISOString();
+        await d1Run(env, 'UPDATE addon_requests SET status = ?, updated_at = ? WHERE id = ?', ['ditolak', now, rowId]);
         return json({ ok: true });
       }
 
@@ -941,9 +777,10 @@ export default {
         const explicitId = String(body?.id || '').trim();
         const tambahHari = parseInt(body?.tambah_hari, 10) || 0;
         const rawData = (body && typeof body.data === 'object' && body.data) ? body.data : {};
-        let lis = kode ? await findLicenseByKode(env, kode) : null;
+        let lis = kode ? await findLicenseByKode(env, kode) : (explicitId ? await getD1RowById(env, 'licenses', explicitId) : null);
         if (!lis && !explicitId) return json({ ok: false, error: kode ? ('Lisensi tidak ketemu: ' + kode) : 'kode atau id wajib diisi' }, kode ? 404 : 400);
-        const lisId = lis ? (lis.rowId || lis.$id || lis.id) : explicitId;
+        if (!lis) return json({ ok: false, error: 'Lisensi tidak ketemu' }, 404);
+        const lisId = lis.id || lis.$id;
         const cleanData = {};
         const numFields = ['max_dapur', 'max_pelayan', 'max_kasir', 'max_meja', 'max_staf_dapur', 'max_menu', 'katalog'];
         if (typeof rawData.aktif === 'boolean') cleanData.aktif = rawData.aktif;
@@ -976,8 +813,13 @@ export default {
           cleanData.aktif = true;
         }
         if (!Object.keys(cleanData).length) return json({ ok: false, error: 'Tidak ada field valid untuk diupdate.' }, 400);
-        const r = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + LICENSES_TABLE_ID + '/rows/' + encodeURIComponent(lisId), 'PATCH', { data: cleanData });
-        if (!r.ok) return json({ ok: false, error: (r.data && r.data.message) || 'Gagal update lisensi' }, 502);
+        const now = new Date().toISOString();
+        const cols = Object.keys(cleanData);
+        const sets = cols.map(c => c + ' = ?');
+        sets.push('updated_at = ?');
+        const vals = cols.map(c => c === 'aktif' ? (cleanData[c] ? 1 : 0) : cleanData[c]);
+        vals.push(now, lisId);
+        await d1Run(env, 'UPDATE licenses SET ' + sets.join(', ') + ' WHERE id = ?', vals);
         return json({ ok: true, data: cleanData });
       }
       if (path === '/api/admin/license/create' && method === 'POST') {
@@ -990,28 +832,23 @@ export default {
         if (tier === 'TRIAL') tier = 'RM 29';
         const periode = normalizePeriode(body?.periode || 'bulanan');
         const q = getQuotaForTier(tier, kode);
-        const licData = {
-          kode_warung: kode,
-          sampai_tanggal: tgl,
-          aktif,
-          tier,
-          periode,
-          max_kasir: q.max_kasir,
-          max_pelayan: q.max_pelayan,
-          max_dapur: q.max_dapur,
-          max_staf_dapur: q.max_staf_dapur,
-          max_meja: q.max_meja,
-          max_menu: q.max_menu,
-          katalog: q.katalog !== undefined ? q.katalog : 0,
-        };
-        const payload = { rowId: 'unique()', data: licData };
-        if (body?.email_pembeli) {
-          const perms = await resolveShopOwnerPermissions(env, kode, { email: body.email_pembeli });
-          if (perms) payload.permissions = perms;
+        const rid = makeRowIdSafe();
+        const now = new Date().toISOString();
+        const emailPembeli = String(body?.email_pembeli || '').trim().toLowerCase();
+        const namaWarung = String(body?.nama_warung || '').trim().slice(0, 80);
+        const katalogVal = q.katalog !== undefined ? q.katalog : 0;
+        try {
+          await d1Run(
+            env,
+            'INSERT INTO licenses (id, kode_warung, nama_warung, email_pembeli, pin_bos, aktif, sampai_tanggal, tier, periode, paket, max_kasir, max_pelayan, max_dapur, max_staf_dapur, max_meja, max_menu, katalog, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            [rid, kode, namaWarung, emailPembeli, '', aktif ? 1 : 0, tgl, tier, periode, '', q.max_kasir, q.max_pelayan, q.max_dapur, q.max_staf_dapur, q.max_meja, q.max_menu, katalogVal, now, now]
+          );
+        } catch (err) {
+          if (isDuplicateConstraintError(err)) return json({ ok: false, error: 'Kode warung sudah ada: ' + kode }, 409);
+          throw err;
         }
-        const r = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + LICENSES_TABLE_ID + '/rows', 'POST', payload);
-        if (!r.ok) return json({ ok: false, error: (r.data && r.data.message) || 'Gagal buat lisensi' }, 502);
-        return json({ ok: true, row: sanitizeLicense(r.data) });
+        const created = await getD1RowById(env, 'licenses', rid);
+        return json({ ok: true, row: sanitizeLicense(created) });
       }
       if (path === '/api/admin/license/delete' && method === 'POST') {
         let body = {}; try { body = await request.json(); } catch (_) {}
@@ -1021,19 +858,18 @@ export default {
         if (!targetId && kode) {
           const lis = await findLicenseByKode(env, kode);
           if (!lis) return json({ ok: false, error: 'Lisensi tidak ketemu: ' + kode }, 404);
-          targetId = lis.rowId || lis.$id || lis.id;
+          targetId = lis.id || lis.$id;
         }
         if (!targetId) return json({ ok: false, error: 'id atau kode wajib diisi' }, 400);
-        const r = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + LICENSES_TABLE_ID + '/rows/' + encodeURIComponent(targetId), 'DELETE');
-        if (!r.ok) return json({ ok: false, error: (r.data && r.data.message) || 'Gagal hapus lisensi' }, 502);
+        await d1Run(env, 'DELETE FROM licenses WHERE id = ?', [targetId]);
         return json({ ok: true });
       }
 
-      // ---------- PUBLIC / SHOP PROXY ENDPOINTS (ZERO ANY PERMISSION) ----------
+      // ---------- PUBLIC / SHOP PROXY ENDPOINTS (D1) ----------
 
       // LICENSE CHECK
       if (path === '/api/license/check' && method === 'POST') {
-        if (!env.APPWRITE_API_KEY) return json({ ok: false, error: 'APPWRITE_API_KEY belum diset di environment server.' }, 503);
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
         const kode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const email = String(body?.email || body?.email_pembeli || '').trim().toLowerCase();
@@ -1045,9 +881,9 @@ export default {
         return json({ ok: true, lisensi: sanitizeLicense(lis) });
       }
 
-      // LOGIN PIN (SHOP SESSION + RATE LIMIT + [BUG-2] SINGLE SESSION PER KODE+PERAN+NAMA)
+      // LOGIN PIN (SHOP SESSION + RATE LIMIT + QUOTA + SINGLE SESSION PER KODE+PERAN+NAMA)
       if (path === '/api/auth/login-pin' && method === 'POST') {
-        if (!env.APPWRITE_API_KEY) return json({ ok: false, error: 'APPWRITE_API_KEY belum diset di environment server.' }, 503);
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
         if (!env.ADMIN_KV) return json({ ok: false, error: 'ADMIN_KV belum di-bind di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
@@ -1103,7 +939,7 @@ export default {
             namaStaf = 'BOS';
           }
         } else {
-          const stafs = await fetchAllTableRows(env, STAFS_TABLE_ID, [qEqual('kedai', kodeFinal)]);
+          const stafs = await d1All(env, 'stafs', 'SELECT * FROM stafs WHERE kedai = ?', [kodeFinal]);
           for (const s of stafs) {
             const sRole = String(s.peran || '').trim().toLowerCase();
             const sPin = String(s.pin || '').trim();
@@ -1166,7 +1002,6 @@ export default {
             }
           }
         }
-        // [BUG-2] Hapus session lama di ADMIN_KV prefix 'shop_sess:' dengan kode_warung + peran + nama yang sama
         await deleteMatchingShopSessions(env, kodeFinal, cleanPeran, namaStaf);
         const token = await createShopSession(env, {
           kode_warung: kodeFinal,
@@ -1192,9 +1027,9 @@ export default {
         return json({ ok: true });
       }
 
-      // CREATE / CHECK LICENSE BY OTP (OWNER-ONLY PERMISSIONS, NEVER Role.any)
+      // CREATE / CHECK LICENSE BY OTP (D1)
       if (path === '/api/license/create-by-otp' && method === 'POST') {
-        if (!env.APPWRITE_API_KEY) return json({ ok: false, error: 'APPWRITE_API_KEY belum diset di environment server.' }, 503);
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
         const email = String(body?.email || '').trim().toLowerCase();
         const namaWarung = String(body?.namaWarung || body?.nama_warung || body?.nama_toko || body?.nama || 'WarungKu').trim().slice(0, 80) || 'WarungKu';
@@ -1206,23 +1041,14 @@ export default {
           : 'bos';
 
         if (!email) return json({ ok: false, error: 'Email wajib diisi.' }, 400);
-        const verified = await verifyAppwriteOtpOwner(env, otpSession, email);
+        const verified = await verifyOtpOwnerSession(env, otpSession, email);
         if (!verified) {
           return json({ ok: false, error: 'Sesi OTP tidak valid atau email tidak cocok.' }, 403);
         }
 
-        const ownerUid = await resolveOtpOwnerUserId(env, otpSession, email);
-        if (!ownerUid) {
-          return json({ ok: false, error: 'User ID pemilik OTP tidak ditemukan.' }, 400);
-        }
-        const permissions = buildOwnerPermissions(ownerUid);
-
         const existing = await findLicenseByEmail(env, email);
         if (existing) {
           const existingKode = String(existing.kode_warung || '').trim().toUpperCase();
-          if (existingKode && env.ADMIN_KV) {
-            try { await env.ADMIN_KV.put('owner_uid:' + existingKode, ownerUid); } catch (_) {}
-          }
           await deleteMatchingShopSessions(env, existingKode, peranTujuan, peranTujuan === 'bos' ? 'BOS' : peranTujuan.toUpperCase());
           const token = await createShopSession(env, {
             kode_warung: existingKode,
@@ -1247,64 +1073,41 @@ export default {
 
         const todayYmd = formatYmdInTz(new Date(), 'Asia/Jakarta');
         const sampaiTanggal = addDaysYmd(todayYmd, 14);
-        const licenseData = {
-          kode_warung: kodeFinal,
-          nama_warung: namaWarung,
-          email_pembeli: email,
-          pin_bos: pinBos,
-          aktif: true,
-          sampai_tanggal: sampaiTanggal,
-          tier: 'TRIAL',
-          periode: 'bulanan',
-          max_dapur: 5,
-          max_pelayan: 10,
-          max_kasir: 5,
-          max_staf_dapur: 5,
-          max_meja: 999999,
-          max_menu: 999999,
-          katalog: 1,
-        };
-
-        const createRes = await appwriteServerRequest(
+        const rid = makeRowIdSafe();
+        const now = new Date().toISOString();
+        await d1Run(
           env,
-          '/tablesdb/' + databaseId + '/tables/' + LICENSES_TABLE_ID + '/rows',
-          'POST',
-          { rowId: 'unique()', permissions, data: licenseData }
+          'INSERT INTO licenses (id, kode_warung, nama_warung, email_pembeli, pin_bos, aktif, sampai_tanggal, tier, periode, paket, max_kasir, max_pelayan, max_dapur, max_staf_dapur, max_meja, max_menu, katalog, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          [rid, kodeFinal, namaWarung, email, pinBos, 1, sampaiTanggal, 'TRIAL', 'bulanan', '', 5, 10, 5, 5, 999999, 999999, 1, now, now]
         );
-        if (!createRes.ok) {
-          return json({ ok: false, error: (createRes.data && createRes.data.message) || 'Gagal buat license' }, 502);
-        }
-
-        if (env.ADMIN_KV) {
-          try { await env.ADMIN_KV.put('owner_uid:' + kodeFinal, ownerUid); } catch (_) {}
-        }
+        const created = await getD1RowById(env, 'licenses', rid);
         const token = await createShopSession(env, { kode_warung: kodeFinal, peran: 'bos', nama: 'BOS' });
         return json({
           ok: true,
           sudahAda: false,
           token,
           peran: 'bos',
-          warung: sanitizeLicense(createRes.data || licenseData),
+          warung: sanitizeLicense(created),
         });
       }
 
       // PIN UPDATE
       if (path === '/api/pin/update' && method === 'POST') {
-        if (!env.APPWRITE_API_KEY) return json({ ok: false, error: 'APPWRITE_API_KEY belum diset di environment server.' }, 503);
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
         const kode = String(body?.kode || body?.kode_warung || '').trim().toUpperCase();
         const pinBaru = String(body?.pinBaru || '').trim();
         if (!kode || !/^\d{4}$/.test(pinBaru)) return json({ ok: false, error: 'Kode warung dan PIN 4 angka wajib valid.' }, 400);
         const lis = await findLicenseByKode(env, kode);
         if (!lis) return json({ ok: false, error: 'Lisensi tidak ketemu: ' + kode }, 404);
-        const lisId = lis.rowId || lis.$id || lis.id;
+        const lisId = lis.id || lis.$id;
         const existingPin = String(lis.pin_bos || '').trim();
         const ownerEmail = String(lis.email_pembeli || '').trim().toLowerCase();
         const otpSession = body?.otpSession;
         const currentPin = typeof body?.currentPin === 'string' ? body.currentPin.trim() : '';
         let authorized = false;
         if (otpSession) {
-          authorized = await verifyAppwriteOtpOwner(env, otpSession, ownerEmail);
+          authorized = await verifyOtpOwnerSession(env, otpSession, ownerEmail);
           if (!authorized) return json({ ok: false, error: 'Sesi OTP tidak valid atau email bukan pemilik warung ini.' }, 403);
         } else if (!existingPin) {
           authorized = true;
@@ -1315,24 +1118,24 @@ export default {
           if (auth.ok) authorized = true;
         }
         if (!authorized) return json({ ok: false, error: 'Otorisasi diperlukan: verifikasi OTP email pemilik.' }, 401);
-        const upd = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + LICENSES_TABLE_ID + '/rows/' + encodeURIComponent(lisId), 'PATCH', { data: { pin_bos: pinBaru } });
-        if (!upd.ok) return json({ ok: false, error: (upd.data && upd.data.message) || 'Gagal update PIN' }, 502);
+        const now = new Date().toISOString();
+        await d1Run(env, 'UPDATE licenses SET pin_bos = ?, updated_at = ? WHERE id = ?', [pinBaru, now, lisId]);
         const token = await createShopSession(env, { kode_warung: kode, peran: 'bos', nama: 'BOS' });
         return json({ ok: true, kode, token });
       }
 
-      // STAF PROXY (/api/staf/*) + [BUG-1] QUOTA VALIDATION ON /api/staf/create
+      // STAF PROXY (/api/staf/*)
       if (path === '/api/staf/list' && method === 'POST') {
-        if (!env.APPWRITE_API_KEY) return json({ ok: false, error: 'APPWRITE_API_KEY belum diset di environment server.' }, 503);
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos', 'kasir', 'pelayan', 'dapur']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
-        const rows = await fetchAllTableRows(env, STAFS_TABLE_ID, [qEqual('kedai', auth.kode)]);
+        const rows = await d1All(env, 'stafs', 'SELECT * FROM stafs WHERE kedai = ?', [auth.kode]);
         return json({ ok: true, rows: rows.map(sanitizeStaf) });
       }
       if (path === '/api/staf/create' && method === 'POST') {
-        if (!env.APPWRITE_API_KEY) return json({ ok: false, error: 'APPWRITE_API_KEY belum diset di environment server.' }, 503);
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -1348,7 +1151,7 @@ export default {
 
         const [lis, existing, tz] = await Promise.all([
           findLicenseByKode(env, auth.kode),
-          fetchAllTableRows(env, STAFS_TABLE_ID, [qEqual('kedai', auth.kode)]),
+          d1All(env, 'stafs', 'SELECT * FROM stafs WHERE kedai = ?', [auth.kode]),
           getShopTimezone(env, auth.kode),
         ]);
         if (!isLicenseActiveServer(lis, tz)) {
@@ -1372,23 +1175,31 @@ export default {
         }
 
         const rid = makeRowIdSafe(body?.rowId);
-        const permissions = await resolveShopOwnerPermissions(env, auth.kode, { lisensi: lis });
-        const payload = { rowId: rid, data: { kedai: auth.kode, nama, peran, pin, dapur } };
-        if (permissions) payload.permissions = permissions;
-        const res = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + STAFS_TABLE_ID + '/rows', 'POST', payload);
-        if (res.status === 409) return json({ ok: true, duplicateIgnored: true, row: sanitizeStaf({ $id: rid, ...payload.data }) });
-        if (!res.ok) return json({ ok: false, error: (res.data && res.data.message) || 'Gagal tambah staf' }, 502);
-        return json({ ok: true, row: sanitizeStaf(res.data) });
+        const now = new Date().toISOString();
+        try {
+          await d1Run(
+            env,
+            'INSERT INTO stafs (id, kedai, nama, peran, pin, dapur, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+            [rid, auth.kode, nama, peran, pin, dapur, now, now]
+          );
+        } catch (err) {
+          if (isDuplicateConstraintError(err)) {
+            return json({ ok: true, duplicateIgnored: true, row: sanitizeStaf({ $id: rid, id: rid, kedai: auth.kode, nama, peran, pin, dapur }) });
+          }
+          throw err;
+        }
+        const created = await getD1RowById(env, 'stafs', rid);
+        return json({ ok: true, row: sanitizeStaf(created) });
       }
       if (path === '/api/staf/update' && method === 'POST') {
-        if (!env.APPWRITE_API_KEY) return json({ ok: false, error: 'APPWRITE_API_KEY belum diset di environment server.' }, 503);
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
         const id = String(body?.id || '').trim();
         if (!id) return json({ ok: false, error: 'id staf wajib diisi.' }, 400);
-        const existing = await getAppwriteRow(env, STAFS_TABLE_ID, id);
+        const existing = await getD1RowById(env, 'stafs', id);
         if (!existing) return json({ ok: false, error: 'Staf tidak ditemukan.' }, 404);
         if (String(existing.kedai || '').trim().toUpperCase() !== auth.kode) return json({ ok: false, error: 'Akses ditolak: beda warung.' }, 403);
         const raw = (body?.data && typeof body.data === 'object') ? body.data : {};
@@ -1401,38 +1212,42 @@ export default {
           patch.pin = p;
         }
         if (!Object.keys(patch).length) return json({ ok: false, error: 'Tidak ada data yang diubah.' }, 400);
-        const res = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + STAFS_TABLE_ID + '/rows/' + encodeURIComponent(id), 'PATCH', { data: patch });
-        if (!res.ok) return json({ ok: false, error: (res.data && res.data.message) || 'Gagal update staf' }, 502);
-        return json({ ok: true, row: sanitizeStaf(res.data) });
+        const now = new Date().toISOString();
+        const cols = Object.keys(patch);
+        const sets = cols.map(c => c + ' = ?');
+        sets.push('updated_at = ?');
+        const vals = [...cols.map(c => patch[c]), now, id];
+        await d1Run(env, 'UPDATE stafs SET ' + sets.join(', ') + ' WHERE id = ?', vals);
+        const updated = await getD1RowById(env, 'stafs', id);
+        return json({ ok: true, row: sanitizeStaf(updated) });
       }
       if (path === '/api/staf/delete' && method === 'POST') {
-        if (!env.APPWRITE_API_KEY) return json({ ok: false, error: 'APPWRITE_API_KEY belum diset di environment server.' }, 503);
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
         const id = String(body?.id || '').trim();
         if (!id) return json({ ok: false, error: 'id wajib diisi.' }, 400);
-        const existing = await getAppwriteRow(env, STAFS_TABLE_ID, id);
+        const existing = await getD1RowById(env, 'stafs', id);
         if (!existing) return json({ ok: false, error: 'Staf tidak ditemukan.' }, 404);
         if (String(existing.kedai || '').trim().toUpperCase() !== auth.kode) return json({ ok: false, error: 'Akses ditolak: beda warung.' }, 403);
-        const res = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + STAFS_TABLE_ID + '/rows/' + encodeURIComponent(id), 'DELETE');
-        if (!res.ok) return json({ ok: false, error: (res.data && res.data.message) || 'Gagal hapus staf' }, 502);
+        await d1Run(env, 'DELETE FROM stafs WHERE id = ?', [id]);
         return json({ ok: true });
       }
 
       // DAPUR PROXY (/api/dapur/*)
       if (path === '/api/dapur/list' && method === 'POST') {
-        if (!env.APPWRITE_API_KEY) return json({ ok: false, error: 'APPWRITE_API_KEY belum diset di environment server.' }, 503);
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos', 'kasir', 'pelayan', 'dapur']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
-        const rows = await fetchAllTableRows(env, DAPURS_TABLE_ID, [qEqual('kedai', auth.kode)]);
+        const rows = await d1All(env, 'dapurs', 'SELECT * FROM dapurs WHERE kedai = ?', [auth.kode]);
         return json({ ok: true, rows });
       }
       if (path === '/api/dapur/create' && method === 'POST') {
-        if (!env.APPWRITE_API_KEY) return json({ ok: false, error: 'APPWRITE_API_KEY belum diset di environment server.' }, 503);
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -1445,59 +1260,61 @@ export default {
         const nama = String(raw?.nama || '').trim();
         if (!nama) return json({ ok: false, error: 'Nama dapur wajib diisi.' }, 400);
         const rid = makeRowIdSafe(body?.rowId);
-        const permissions = await resolveShopOwnerPermissions(env, auth.kode);
-        const payload = { rowId: rid, data: { kedai: auth.kode, nama } };
-        if (permissions) payload.permissions = permissions;
-        const res = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + DAPURS_TABLE_ID + '/rows', 'POST', payload);
-        if (res.status === 409) return json({ ok: true, duplicateIgnored: true, row: { $id: rid, ...payload.data } });
-        if (!res.ok) return json({ ok: false, error: (res.data && res.data.message) || 'Gagal buat dapur' }, 502);
-        return json({ ok: true, row: res.data });
+        const now = new Date().toISOString();
+        try {
+          await d1Run(env, 'INSERT INTO dapurs (id, kedai, nama, created_at, updated_at) VALUES (?, ?, ?, ?, ?)', [rid, auth.kode, nama, now, now]);
+        } catch (err) {
+          if (isDuplicateConstraintError(err)) return json({ ok: true, duplicateIgnored: true, row: { $id: rid, id: rid, kedai: auth.kode, nama } });
+          throw err;
+        }
+        const created = await getD1RowById(env, 'dapurs', rid);
+        return json({ ok: true, row: created });
       }
       if (path === '/api/dapur/update' && method === 'POST') {
-        if (!env.APPWRITE_API_KEY) return json({ ok: false, error: 'APPWRITE_API_KEY belum diset di environment server.' }, 503);
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
         const id = String(body?.id || '').trim();
         if (!id) return json({ ok: false, error: 'id wajib diisi.' }, 400);
-        const existing = await getAppwriteRow(env, DAPURS_TABLE_ID, id);
+        const existing = await getD1RowById(env, 'dapurs', id);
         if (!existing) return json({ ok: false, error: 'Dapur tidak ditemukan.' }, 404);
         if (String(existing.kedai || '').trim().toUpperCase() !== auth.kode) return json({ ok: false, error: 'Akses ditolak: beda warung.' }, 403);
         const raw = (body?.data && typeof body.data === 'object') ? body.data : {};
         const nama = String(raw.nama || '').trim();
         if (!nama) return json({ ok: false, error: 'Nama dapur wajib diisi.' }, 400);
-        const res = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + DAPURS_TABLE_ID + '/rows/' + encodeURIComponent(id), 'PATCH', { data: { nama } });
-        if (!res.ok) return json({ ok: false, error: (res.data && res.data.message) || 'Gagal update dapur' }, 502);
-        return json({ ok: true, row: res.data });
+        const now = new Date().toISOString();
+        await d1Run(env, 'UPDATE dapurs SET nama = ?, updated_at = ? WHERE id = ?', [nama, now, id]);
+        const updated = await getD1RowById(env, 'dapurs', id);
+        return json({ ok: true, row: updated });
       }
       if (path === '/api/dapur/delete' && method === 'POST') {
-        if (!env.APPWRITE_API_KEY) return json({ ok: false, error: 'APPWRITE_API_KEY belum diset di environment server.' }, 503);
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
         const id = String(body?.id || '').trim();
         if (!id) return json({ ok: false, error: 'id wajib diisi.' }, 400);
-        const existing = await getAppwriteRow(env, DAPURS_TABLE_ID, id);
+        const existing = await getD1RowById(env, 'dapurs', id);
         if (!existing) return json({ ok: false, error: 'Dapur tidak ditemukan.' }, 404);
         if (String(existing.kedai || '').trim().toUpperCase() !== auth.kode) return json({ ok: false, error: 'Akses ditolak: beda warung.' }, 403);
-        const res = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + DAPURS_TABLE_ID + '/rows/' + encodeURIComponent(id), 'DELETE');
-        if (!res.ok) return json({ ok: false, error: (res.data && res.data.message) || 'Gagal hapus dapur' }, 502);
+        await d1Run(env, 'DELETE FROM dapurs WHERE id = ?', [id]);
         return json({ ok: true });
       }
 
       // MEJA PROXY (/api/meja/*)
       if (path === '/api/meja/list' && method === 'POST') {
-        if (!env.APPWRITE_API_KEY) return json({ ok: false, error: 'APPWRITE_API_KEY belum diset di environment server.' }, 503);
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
         const auth = await verifyShopOrKatalog(request, env, body, ['bos', 'kasir', 'pelayan', 'dapur']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
-        const rows = await fetchAllTableRows(env, MEJAS_TABLE_ID, [qEqual('kedai', auth.kode)]);
+        const rows = await d1All(env, 'mejas', 'SELECT * FROM mejas WHERE kedai = ?', [auth.kode]);
         return json({ ok: true, rows });
       }
       if (path === '/api/meja/create' && method === 'POST') {
-        if (!env.APPWRITE_API_KEY) return json({ ok: false, error: 'APPWRITE_API_KEY belum diset di environment server.' }, 503);
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -1510,59 +1327,61 @@ export default {
         const nama = String(raw?.nama || '').trim();
         if (!nama) return json({ ok: false, error: 'Nama meja wajib diisi.' }, 400);
         const rid = makeRowIdSafe(body?.rowId);
-        const permissions = await resolveShopOwnerPermissions(env, auth.kode);
-        const payload = { rowId: rid, data: { kedai: auth.kode, nama } };
-        if (permissions) payload.permissions = permissions;
-        const res = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + MEJAS_TABLE_ID + '/rows', 'POST', payload);
-        if (res.status === 409) return json({ ok: true, duplicateIgnored: true, row: { $id: rid, ...payload.data } });
-        if (!res.ok) return json({ ok: false, error: (res.data && res.data.message) || 'Gagal buat meja' }, 502);
-        return json({ ok: true, row: res.data });
+        const now = new Date().toISOString();
+        try {
+          await d1Run(env, 'INSERT INTO mejas (id, kedai, nama, created_at, updated_at) VALUES (?, ?, ?, ?, ?)', [rid, auth.kode, nama, now, now]);
+        } catch (err) {
+          if (isDuplicateConstraintError(err)) return json({ ok: true, duplicateIgnored: true, row: { $id: rid, id: rid, kedai: auth.kode, nama } });
+          throw err;
+        }
+        const created = await getD1RowById(env, 'mejas', rid);
+        return json({ ok: true, row: created });
       }
       if (path === '/api/meja/update' && method === 'POST') {
-        if (!env.APPWRITE_API_KEY) return json({ ok: false, error: 'APPWRITE_API_KEY belum diset di environment server.' }, 503);
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
         const id = String(body?.id || '').trim();
         if (!id) return json({ ok: false, error: 'id wajib diisi.' }, 400);
-        const existing = await getAppwriteRow(env, MEJAS_TABLE_ID, id);
+        const existing = await getD1RowById(env, 'mejas', id);
         if (!existing) return json({ ok: false, error: 'Meja tidak ditemukan.' }, 404);
         if (String(existing.kedai || '').trim().toUpperCase() !== auth.kode) return json({ ok: false, error: 'Akses ditolak: beda warung.' }, 403);
         const raw = (body?.data && typeof body.data === 'object') ? body.data : {};
         const nama = String(raw.nama || '').trim();
         if (!nama) return json({ ok: false, error: 'Nama meja wajib diisi.' }, 400);
-        const res = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + MEJAS_TABLE_ID + '/rows/' + encodeURIComponent(id), 'PATCH', { data: { nama } });
-        if (!res.ok) return json({ ok: false, error: (res.data && res.data.message) || 'Gagal update meja' }, 502);
-        return json({ ok: true, row: res.data });
+        const now = new Date().toISOString();
+        await d1Run(env, 'UPDATE mejas SET nama = ?, updated_at = ? WHERE id = ?', [nama, now, id]);
+        const updated = await getD1RowById(env, 'mejas', id);
+        return json({ ok: true, row: updated });
       }
       if (path === '/api/meja/delete' && method === 'POST') {
-        if (!env.APPWRITE_API_KEY) return json({ ok: false, error: 'APPWRITE_API_KEY belum diset di environment server.' }, 503);
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
         const id = String(body?.id || '').trim();
         if (!id) return json({ ok: false, error: 'id wajib diisi.' }, 400);
-        const existing = await getAppwriteRow(env, MEJAS_TABLE_ID, id);
+        const existing = await getD1RowById(env, 'mejas', id);
         if (!existing) return json({ ok: false, error: 'Meja tidak ditemukan.' }, 404);
         if (String(existing.kedai || '').trim().toUpperCase() !== auth.kode) return json({ ok: false, error: 'Akses ditolak: beda warung.' }, 403);
-        const res = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + MEJAS_TABLE_ID + '/rows/' + encodeURIComponent(id), 'DELETE');
-        if (!res.ok) return json({ ok: false, error: (res.data && res.data.message) || 'Gagal hapus meja' }, 502);
+        await d1Run(env, 'DELETE FROM mejas WHERE id = ?', [id]);
         return json({ ok: true });
       }
 
       // MENU PROXY (/api/menu/*)
       if (path === '/api/menu/list' && method === 'POST') {
-        if (!env.APPWRITE_API_KEY) return json({ ok: false, error: 'APPWRITE_API_KEY belum diset di environment server.' }, 503);
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
         const auth = await verifyShopOrKatalog(request, env, body, ['bos', 'kasir', 'pelayan', 'dapur']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
-        const rows = await fetchAllTableRows(env, MENUS_TABLE_ID, [qEqual('kedai', auth.kode)]);
+        const rows = await d1All(env, 'menus', 'SELECT * FROM menus WHERE kedai = ?', [auth.kode]);
         return json({ ok: true, rows });
       }
       if (path === '/api/menu/create' && method === 'POST') {
-        if (!env.APPWRITE_API_KEY) return json({ ok: false, error: 'APPWRITE_API_KEY belum diset di environment server.' }, 503);
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -1575,35 +1394,39 @@ export default {
         const nama = String(raw?.nama || '').trim();
         const harga = Number(raw?.harga);
         if (!nama || !Number.isFinite(harga) || harga <= 0) return json({ ok: false, error: 'Nama dan harga (> 0) menu wajib valid.' }, 400);
-        const rowData = {
-          kedai: auth.kode,
-          nama,
-          harga: Math.round(harga),
-          modal: Math.max(0, Math.round(Number(raw?.modal) || 0)),
-          dapur: String(raw?.dapur || '').trim(),
-          kategori: String(raw?.kategori || 'Makanan').trim(),
-          stok: raw?.stok !== undefined ? Math.max(0, Math.floor(Number(raw.stok) || 0)) : 50,
-          diskon: Math.min(100, Math.max(0, Math.floor(Number(raw?.diskon) || 0))),
-        };
-        if (raw?.foto_url) rowData.foto_url = String(raw.foto_url).trim();
+        const hargaInt = Math.round(harga);
+        const modalInt = Math.max(0, Math.round(Number(raw?.modal) || 0));
+        const dapurStr = String(raw?.dapur || '').trim();
+        const kategoriStr = String(raw?.kategori || 'Makanan').trim();
+        const stokInt = raw?.stok !== undefined ? Math.max(0, Math.floor(Number(raw.stok) || 0)) : 50;
+        const diskonInt = Math.min(100, Math.max(0, Math.floor(Number(raw?.diskon) || 0)));
+        const fotoStr = raw?.foto_url ? String(raw.foto_url).trim() : '';
         const rid = makeRowIdSafe(body?.rowId);
-        const permissions = await resolveShopOwnerPermissions(env, auth.kode);
-        const payload = { rowId: rid, data: rowData };
-        if (permissions) payload.permissions = permissions;
-        const res = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + MENUS_TABLE_ID + '/rows', 'POST', payload);
-        if (res.status === 409) return json({ ok: true, duplicateIgnored: true, row: { $id: rid, ...rowData } });
-        if (!res.ok) return json({ ok: false, error: (res.data && res.data.message) || 'Gagal tambah menu' }, 502);
-        return json({ ok: true, row: res.data });
+        const now = new Date().toISOString();
+        try {
+          await d1Run(
+            env,
+            'INSERT INTO menus (id, kedai, nama, harga, modal, dapur, kategori, stok, diskon, foto_url, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            [rid, auth.kode, nama, hargaInt, modalInt, dapurStr, kategoriStr, stokInt, diskonInt, fotoStr, now, now]
+          );
+        } catch (err) {
+          if (isDuplicateConstraintError(err)) {
+            return json({ ok: true, duplicateIgnored: true, row: { $id: rid, id: rid, kedai: auth.kode, nama, harga: hargaInt, modal: modalInt, dapur: dapurStr, kategori: kategoriStr, stok: stokInt, diskon: diskonInt, foto_url: fotoStr } });
+          }
+          throw err;
+        }
+        const created = await getD1RowById(env, 'menus', rid);
+        return json({ ok: true, row: created });
       }
       if (path === '/api/menu/update' && method === 'POST') {
-        if (!env.APPWRITE_API_KEY) return json({ ok: false, error: 'APPWRITE_API_KEY belum diset di environment server.' }, 503);
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos', 'kasir', 'pelayan', 'dapur']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
         const id = String(body?.id || '').trim();
         if (!id) return json({ ok: false, error: 'id menu wajib diisi.' }, 400);
-        const existing = await getAppwriteRow(env, MENUS_TABLE_ID, id);
+        const existing = await getD1RowById(env, 'menus', id);
         if (!existing) return json({ ok: false, error: 'Menu tidak ditemukan.' }, 404);
         if (String(existing.kedai || '').trim().toUpperCase() !== auth.kode) return json({ ok: false, error: 'Akses ditolak: beda warung.' }, 403);
         const raw = (body?.data && typeof body.data === 'object') ? body.data : {};
@@ -1623,38 +1446,47 @@ export default {
           }
         }
         if (!Object.keys(patch).length) return json({ ok: false, error: 'Tidak ada field valid untuk diupdate oleh peran ini.' }, 400);
-        const res = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + MENUS_TABLE_ID + '/rows/' + encodeURIComponent(id), 'PATCH', { data: patch });
-        if (!res.ok) return json({ ok: false, error: (res.data && res.data.message) || 'Gagal update menu' }, 502);
-        return json({ ok: true, row: res.data });
+        const now = new Date().toISOString();
+        const cols = Object.keys(patch);
+        const sets = cols.map(c => c + ' = ?');
+        sets.push('updated_at = ?');
+        const vals = [...cols.map(c => patch[c]), now, id];
+        await d1Run(env, 'UPDATE menus SET ' + sets.join(', ') + ' WHERE id = ?', vals);
+        const updated = await getD1RowById(env, 'menus', id);
+        return json({ ok: true, row: updated });
       }
       if (path === '/api/menu/delete' && method === 'POST') {
-        if (!env.APPWRITE_API_KEY) return json({ ok: false, error: 'APPWRITE_API_KEY belum diset di environment server.' }, 503);
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
         const id = String(body?.id || '').trim();
         if (!id) return json({ ok: false, error: 'id wajib diisi.' }, 400);
-        const existing = await getAppwriteRow(env, MENUS_TABLE_ID, id);
+        const existing = await getD1RowById(env, 'menus', id);
         if (!existing) return json({ ok: false, error: 'Menu tidak ditemukan.' }, 404);
         if (String(existing.kedai || '').trim().toUpperCase() !== auth.kode) return json({ ok: false, error: 'Akses ditolak: beda warung.' }, 403);
-        const res = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + MENUS_TABLE_ID + '/rows/' + encodeURIComponent(id), 'DELETE');
-        if (!res.ok) return json({ ok: false, error: (res.data && res.data.message) || 'Gagal hapus menu' }, 502);
+        await d1Run(env, 'DELETE FROM menus WHERE id = ?', [id]);
         return json({ ok: true });
       }
 
       // ORDER PROXY (/api/order/*)
       if (path === '/api/order/list' && method === 'POST') {
-        if (!env.APPWRITE_API_KEY) return json({ ok: false, error: 'APPWRITE_API_KEY belum diset di environment server.' }, 503);
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
         const auth = await verifyShopOrKatalog(request, env, body, ['bos', 'kasir', 'pelayan', 'dapur']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
-        const queries = [qEqual('kedai', auth.kode)];
-        if (body?.meja) queries.push(qEqual('meja', String(body.meja).trim()));
-        if (body?.cutoffIso && /^\d{4}-\d{2}-\d{2}T/.test(String(body.cutoffIso))) {
-          queries.push(qGreaterThanEqual('$createdAt', String(body.cutoffIso).trim()));
+        const where = ['kedai = ?'];
+        const params = [auth.kode];
+        if (body?.meja) {
+          where.push('meja = ?');
+          params.push(String(body.meja).trim());
         }
-        let rows = await fetchAllTableRows(env, ORDERS_TABLE_ID, queries);
+        if (body?.cutoffIso && /^\d{4}-\d{2}-\d{2}T/.test(String(body.cutoffIso))) {
+          where.push('created_at >= ?');
+          params.push(String(body.cutoffIso).trim());
+        }
+        let rows = await d1All(env, 'orders', 'SELECT * FROM orders WHERE ' + where.join(' AND '), params);
         if (auth.isKatalog) {
           rows = rows.filter((r) => {
             const st = String(r.status || '').toLowerCase();
@@ -1664,20 +1496,20 @@ export default {
         return json({ ok: true, rows });
       }
       if (path === '/api/order/get' && method === 'POST') {
-        if (!env.APPWRITE_API_KEY) return json({ ok: false, error: 'APPWRITE_API_KEY belum diset di environment server.' }, 503);
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos', 'kasir', 'pelayan', 'dapur']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
         const id = String(body?.id || '').trim();
         if (!id) return json({ ok: false, error: 'id order wajib diisi.' }, 400);
-        const row = await getAppwriteRow(env, ORDERS_TABLE_ID, id);
+        const row = await getD1RowById(env, 'orders', id);
         if (!row) return json({ ok: false, error: 'Order tidak ditemukan.' }, 404);
         if (String(row.kedai || '').trim().toUpperCase() !== auth.kode) return json({ ok: false, error: 'Akses ditolak: beda warung.' }, 403);
         return json({ ok: true, row });
       }
       if (path === '/api/order/create' && method === 'POST') {
-        if (!env.APPWRITE_API_KEY) return json({ ok: false, error: 'APPWRITE_API_KEY belum diset di environment server.' }, 503);
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
         const auth = await verifyShopOrKatalog(request, env, body, ['bos', 'kasir', 'pelayan']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
@@ -1697,40 +1529,41 @@ export default {
         } else if (auth.role === 'pelayan' && status === 'selesai') {
           return json({ ok: false, error: 'Pelayan tidak diizinkan membuat order berstatus selesai.' }, 403);
         }
-        const rowData = {
-          kedai: auth.kode,
-          meja,
-          menu,
-          qty,
-          status,
-          harga: String(raw?.harga ?? '0'),
-          total: String(raw?.total ?? '0'),
-        };
-        if (raw?.harga_asli !== undefined) rowData.harga_asli = Math.round(Number(raw.harga_asli) || 0);
-        if (raw?.diskon !== undefined) rowData.diskon = Math.min(100, Math.max(0, Math.floor(Number(raw.diskon) || 0)));
-        if (raw?.pelayan !== undefined) rowData.pelayan = String(raw.pelayan || '').slice(0, 60);
-        if (raw?.kasir !== undefined) rowData.kasir = auth.isKatalog ? '' : String(raw.kasir || '').slice(0, 60);
-        if (raw?.bayar !== undefined) rowData.bayar = auth.isKatalog ? '' : String(raw.bayar || '').slice(0, 40);
-        if (raw?.items !== undefined) rowData.items = String(raw.items || '').slice(0, 255);
+        const hargaStr = String(raw?.harga ?? '0');
+        const totalStr = String(raw?.total ?? '0');
+        const hargaAsli = raw?.harga_asli !== undefined ? Math.round(Number(raw.harga_asli) || 0) : 0;
+        const diskon = raw?.diskon !== undefined ? Math.min(100, Math.max(0, Math.floor(Number(raw.diskon) || 0))) : 0;
+        const pelayan = raw?.pelayan !== undefined ? String(raw.pelayan || '').slice(0, 60) : '';
+        const kasir = raw?.kasir !== undefined ? (auth.isKatalog ? '' : String(raw.kasir || '').slice(0, 60)) : '';
+        const bayar = raw?.bayar !== undefined ? (auth.isKatalog ? '' : String(raw.bayar || '').slice(0, 40)) : '';
+        const items = raw?.items !== undefined ? String(raw.items || '').slice(0, 255) : '';
 
         const rid = makeRowIdSafe(body?.rowId);
-        const permissions = await resolveShopOwnerPermissions(env, auth.kode, { lisensi: auth.lisensi });
-        const payload = { rowId: rid, data: rowData };
-        if (permissions) payload.permissions = permissions;
-        const res = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + ORDERS_TABLE_ID + '/rows', 'POST', payload);
-        if (res.status === 409) return json({ ok: true, duplicateIgnored: true, row: { $id: rid, ...rowData } });
-        if (!res.ok) return json({ ok: false, error: (res.data && res.data.message) || 'Gagal buat order' }, 502);
-        return json({ ok: true, row: res.data });
+        const now = new Date().toISOString();
+        try {
+          await d1Run(
+            env,
+            'INSERT INTO orders (id, kedai, meja, menu, qty, status, harga, total, harga_asli, diskon, pelayan, kasir, bayar, items, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            [rid, auth.kode, meja, menu, qty, status, hargaStr, totalStr, hargaAsli, diskon, pelayan, kasir, bayar, items, now, now]
+          );
+        } catch (err) {
+          if (isDuplicateConstraintError(err)) {
+            return json({ ok: true, duplicateIgnored: true, row: { $id: rid, id: rid, kedai: auth.kode, meja, menu, qty, status, harga: hargaStr, total: totalStr, harga_asli: hargaAsli, diskon, pelayan, kasir, bayar, items } });
+          }
+          throw err;
+        }
+        const created = await getD1RowById(env, 'orders', rid);
+        return json({ ok: true, row: created });
       }
       if (path === '/api/order/update' && method === 'POST') {
-        if (!env.APPWRITE_API_KEY) return json({ ok: false, error: 'APPWRITE_API_KEY belum diset di environment server.' }, 503);
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos', 'kasir', 'pelayan', 'dapur']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
         const id = String(body?.id || '').trim();
         if (!id) return json({ ok: false, error: 'id order wajib diisi.' }, 400);
-        const existing = await getAppwriteRow(env, ORDERS_TABLE_ID, id);
+        const existing = await getD1RowById(env, 'orders', id);
         if (!existing) return json({ ok: false, error: 'Order tidak ditemukan.' }, 404);
         if (String(existing.kedai || '').trim().toUpperCase() !== auth.kode) return json({ ok: false, error: 'Akses ditolak: beda warung.' }, 403);
 
@@ -1759,72 +1592,74 @@ export default {
         if (raw.items !== undefined) patch.items = String(raw.items || '').slice(0, 255);
         if (!Object.keys(patch).length) return json({ ok: false, error: 'Tidak ada data valid untuk diupdate.' }, 400);
 
-        const res = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + ORDERS_TABLE_ID + '/rows/' + encodeURIComponent(id), 'PATCH', { data: patch });
-        if (!res.ok) return json({ ok: false, error: (res.data && res.data.message) || 'Gagal update order' }, 502);
-        return json({ ok: true, row: res.data });
+        const now = new Date().toISOString();
+        const cols = Object.keys(patch);
+        const sets = cols.map(c => c + ' = ?');
+        sets.push('updated_at = ?');
+        const vals = [...cols.map(c => patch[c]), now, id];
+        await d1Run(env, 'UPDATE orders SET ' + sets.join(', ') + ' WHERE id = ?', vals);
+        const updated = await getD1RowById(env, 'orders', id);
+        return json({ ok: true, row: updated });
       }
       if (path === '/api/order/delete' && method === 'POST') {
-        if (!env.APPWRITE_API_KEY) return json({ ok: false, error: 'APPWRITE_API_KEY belum diset di environment server.' }, 503);
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos', 'kasir', 'pelayan', 'dapur']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
         const id = String(body?.id || '').trim();
         if (!id) return json({ ok: false, error: 'id order wajib diisi.' }, 400);
-        const existing = await getAppwriteRow(env, ORDERS_TABLE_ID, id);
+        const existing = await getD1RowById(env, 'orders', id);
         if (!existing) return json({ ok: false, error: 'Order tidak ditemukan.' }, 404);
         if (String(existing.kedai || '').trim().toUpperCase() !== auth.kode) return json({ ok: false, error: 'Akses ditolak: beda warung.' }, 403);
         if (String(existing.status || '').toLowerCase() === 'selesai' && auth.role !== 'bos') {
           return json({ ok: false, error: 'Hanya BOS yang boleh menghapus/mengarsip order selesai.' }, 403);
         }
-        const res = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + ORDERS_TABLE_ID + '/rows/' + encodeURIComponent(id), 'DELETE');
-        if (!res.ok) return json({ ok: false, error: (res.data && res.data.message) || 'Gagal hapus order' }, 502);
+        await d1Run(env, 'DELETE FROM orders WHERE id = ?', [id]);
         return json({ ok: true });
       }
 
       // LOG PROXY (/api/log/*)
       if (path === '/api/log/list' && method === 'POST') {
-        if (!env.APPWRITE_API_KEY) return json({ ok: false, error: 'APPWRITE_API_KEY belum diset di environment server.' }, 503);
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos', 'kasir']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
-        const res = await appwriteServerRequest(
-          env,
-          '/tablesdb/' + databaseId + '/tables/' + LOGS_TABLE_ID + '/rows?queries[]=' + qEqual('kedai', auth.kode) + '&queries[]=' + qOrderDesc('$createdAt') + '&limit=100',
-          'GET'
-        );
-        if (!res.ok) return json({ ok: false, error: (res.data && res.data.message) || 'Gagal baca logs' }, 502);
-        return json({ ok: true, rows: res.data.rows || res.data.documents || [] });
+        const rows = await d1All(env, 'logs', 'SELECT * FROM logs WHERE kedai = ? ORDER BY created_at DESC LIMIT 100', [auth.kode]);
+        return json({ ok: true, rows });
       }
       if (path === '/api/log/create' && method === 'POST') {
-        if (!env.APPWRITE_API_KEY) return json({ ok: false, error: 'APPWRITE_API_KEY belum diset di environment server.' }, 503);
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos', 'kasir', 'pelayan', 'dapur']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
         const raw = (body?.data && typeof body.data === 'object') ? body.data : body;
-        const rowData = {
-          kedai: auth.kode,
-          aksi: String(raw?.aksi || 'INFO').slice(0, 60),
-          detail: String(raw?.detail || '').slice(0, 250),
-          oleh: String(raw?.oleh || auth.role.toUpperCase()).slice(0, 60),
-          dari: String(raw?.dari || '').slice(0, 60),
-          ke: String(raw?.ke || '').slice(0, 60),
-        };
+        const aksi = String(raw?.aksi || 'INFO').slice(0, 60);
+        const detail = String(raw?.detail || '').slice(0, 250);
+        const oleh = String(raw?.oleh || auth.role.toUpperCase()).slice(0, 60);
+        const dari = String(raw?.dari || '').slice(0, 60);
+        const ke = String(raw?.ke || '').slice(0, 60);
         const rid = makeRowIdSafe(body?.rowId);
-        const permissions = await resolveShopOwnerPermissions(env, auth.kode);
-        const payload = { rowId: rid, data: rowData };
-        if (permissions) payload.permissions = permissions;
-        const res = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + LOGS_TABLE_ID + '/rows', 'POST', payload);
-        if (res.status === 409) return json({ ok: true, duplicateIgnored: true, row: { $id: rid, ...rowData } });
-        if (!res.ok) return json({ ok: false, error: (res.data && res.data.message) || 'Gagal simpan log' }, 502);
-        return json({ ok: true, row: res.data });
+        const now = new Date().toISOString();
+        try {
+          await d1Run(
+            env,
+            'INSERT INTO logs (id, kedai, aksi, detail, oleh, dari, ke, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            [rid, auth.kode, aksi, detail, oleh, dari, ke, now, now]
+          );
+        } catch (err) {
+          if (isDuplicateConstraintError(err)) return json({ ok: true, duplicateIgnored: true, row: { $id: rid, id: rid, kedai: auth.kode, aksi, detail, oleh, dari, ke } });
+          throw err;
+        }
+        const created = await getD1RowById(env, 'logs', rid);
+        return json({ ok: true, row: created });
       }
 
-      // SETTINGS PROXY ([BUG-4] key = keyPrefix + '_' + kode, value = JSON.stringify(data))
+      // SETTINGS PROXY (key = keyPrefix + '_' + kode, value = JSON.stringify(data))
       if (path === '/api/setting/get' && method === 'POST') {
-        if (!env.APPWRITE_API_KEY) return json({ ok: false, error: 'APPWRITE_API_KEY belum diset di environment server.' }, 503);
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
         const auth = await verifyShopOrKatalog(request, env, body, ['bos', 'kasir', 'pelayan', 'dapur']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
@@ -1834,13 +1669,7 @@ export default {
           return json({ ok: false, error: 'Akses setting privat ditolak untuk katalog.' }, 403);
         }
         const key = keyPrefix + '_' + auth.kode;
-        const res = await appwriteServerRequest(
-          env,
-          '/tablesdb/' + databaseId + '/tables/' + SETTINGS_TABLE_ID + '/rows?queries[]=' + qEqual('key', key) + '&limit=1',
-          'GET'
-        );
-        if (!res.ok) return json({ ok: false, error: (res.data && res.data.message) || 'Gagal baca setting' }, 502);
-        const row = (res.data.rows || res.data.documents || [])[0];
+        const row = await d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', [key]);
         let parsed = null;
         if (row && row.value !== undefined && row.value !== null && row.value !== '') {
           try { parsed = JSON.parse(String(row.value)); } catch (_) { parsed = row.value; }
@@ -1848,7 +1677,7 @@ export default {
         return json({ ok: true, key, data: parsed });
       }
       if (path === '/api/setting/set' && method === 'POST') {
-        if (!env.APPWRITE_API_KEY) return json({ ok: false, error: 'APPWRITE_API_KEY belum diset di environment server.' }, 503);
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos', 'kasir']);
@@ -1860,54 +1689,30 @@ export default {
         }
         const key = keyPrefix + '_' + auth.kode;
         const value = JSON.stringify(body?.data === undefined ? null : body.data);
-        const findRes = await appwriteServerRequest(
-          env,
-          '/tablesdb/' + databaseId + '/tables/' + SETTINGS_TABLE_ID + '/rows?queries[]=' + qEqual('key', key) + '&limit=1',
-          'GET'
-        );
-        if (!findRes.ok) return json({ ok: false, error: (findRes.data && findRes.data.message) || 'Gagal cek setting' }, 502);
-        const existing = (findRes.data.rows || findRes.data.documents || [])[0];
+        const existing = await d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', [key]);
+        const now = new Date().toISOString();
         if (existing) {
-          const eid = existing.rowId || existing.$id || existing.id;
-          const upd = await appwriteServerRequest(
-            env,
-            '/tablesdb/' + databaseId + '/tables/' + SETTINGS_TABLE_ID + '/rows/' + encodeURIComponent(eid),
-            'PATCH',
-            { data: { key, value } }
-          );
-          if (!upd.ok) return json({ ok: false, error: (upd.data && upd.data.message) || 'Gagal update setting' }, 502);
-          return json({ ok: true, key, row: upd.data });
+          await d1Run(env, 'UPDATE settings SET value = ?, updated_at = ? WHERE id = ?', [value, now, existing.id]);
+          const updated = await getD1RowById(env, 'settings', existing.id);
+          return json({ ok: true, key, row: updated });
         }
-        const permissions = await resolveShopOwnerPermissions(env, auth.kode);
-        const payload = { rowId: 'unique()', data: { key, value } };
-        if (permissions) payload.permissions = permissions;
-        const cr = await appwriteServerRequest(
-          env,
-          '/tablesdb/' + databaseId + '/tables/' + SETTINGS_TABLE_ID + '/rows',
-          'POST',
-          payload
-        );
-        if (!cr.ok) return json({ ok: false, error: (cr.data && cr.data.message) || 'Gagal simpan setting' }, 502);
-        return json({ ok: true, key, row: cr.data });
+        const rid = makeRowIdSafe();
+        await d1Run(env, 'INSERT INTO settings (id, "key", value, created_at, updated_at) VALUES (?, ?, ?, ?, ?)', [rid, key, value, now, now]);
+        const created = await getD1RowById(env, 'settings', rid);
+        return json({ ok: true, key, row: created });
       }
 
-      // PENGATURAN KATALOG PROXY ([BUG-3] kedai, nama_warung, status_buka, no_wa, qr_bayar_url, katalog_aktif)
+      // PENGATURAN KATALOG PROXY
       if (path === '/api/pengaturan/get' && method === 'POST') {
-        if (!env.APPWRITE_API_KEY) return json({ ok: false, error: 'APPWRITE_API_KEY belum diset di environment server.' }, 503);
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
         const auth = await verifyShopOrKatalog(request, env, body, ['bos', 'kasir', 'pelayan', 'dapur']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
-        const res = await appwriteServerRequest(
-          env,
-          '/tablesdb/' + databaseId + '/tables/' + PENGATURAN_TABLE_ID + '/rows?queries[]=' + qEqual('kedai', auth.kode) + '&limit=1',
-          'GET'
-        );
-        if (!res.ok) return json({ ok: false, error: (res.data && res.data.message) || 'Gagal baca pengaturan' }, 502);
-        const row = (res.data.rows || res.data.documents || [])[0] || null;
+        const row = await d1First(env, 'pengaturan', 'SELECT * FROM pengaturan WHERE kedai = ? LIMIT 1', [auth.kode]);
         return json({ ok: true, row });
       }
       if (path === '/api/pengaturan/save' && method === 'POST') {
-        if (!env.APPWRITE_API_KEY) return json({ ok: false, error: 'APPWRITE_API_KEY belum diset di environment server.' }, 503);
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || body?.data?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -1920,63 +1725,53 @@ export default {
             return json({ ok: false, error: 'Fitur Katalog hanya untuk paket RM 59 ke atas.' }, 403);
           }
         }
-        const rowData = {
-          kedai: auth.kode,
-          nama_warung: String(raw?.nama_warung || '').trim(),
-          status_buka: String(raw?.status_buka || 'Buka').trim(),
-          no_wa: String(raw?.no_wa || '').trim(),
-          qr_bayar_url: String(raw?.qr_bayar_url || '').trim(),
-          katalog_aktif: wantKatalog,
-        };
-        if (raw?.jam_buka !== undefined) rowData.jam_buka = String(raw.jam_buka || '').trim();
-        if (raw?.banner_promo !== undefined) rowData.banner_promo = String(raw.banner_promo || '').trim();
-        if (raw?.no_rekening !== undefined) rowData.no_rekening = String(raw.no_rekening || '').trim();
-        if (raw?.nama_bank !== undefined) rowData.nama_bank = String(raw.nama_bank || '').trim();
-        if (raw?.nama_pemilik !== undefined) rowData.nama_pemilik = String(raw.nama_pemilik || '').trim();
 
         let existing = null;
         const explicitId = String(body?.id || '').trim();
         if (explicitId) {
-          existing = await getAppwriteRow(env, PENGATURAN_TABLE_ID, explicitId);
+          existing = await getD1RowById(env, 'pengaturan', explicitId);
           if (existing && String(existing.kedai || '').trim().toUpperCase() !== auth.kode) {
             return json({ ok: false, error: 'Akses ditolak: beda warung.' }, 403);
           }
         }
         if (!existing) {
-          const findRes = await appwriteServerRequest(
-            env,
-            '/tablesdb/' + databaseId + '/tables/' + PENGATURAN_TABLE_ID + '/rows?queries[]=' + qEqual('kedai', auth.kode) + '&limit=1',
-            'GET'
-          );
-          if (findRes.ok) existing = (findRes.data.rows || findRes.data.documents || [])[0] || null;
+          existing = await d1First(env, 'pengaturan', 'SELECT * FROM pengaturan WHERE kedai = ? LIMIT 1', [auth.kode]);
         }
+
+        const namaWarung = String(raw?.nama_warung || '').trim();
+        const statusBuka = String(raw?.status_buka || 'Buka').trim();
+        const noWa = String(raw?.no_wa || '').trim();
+        const qrBayarUrl = String(raw?.qr_bayar_url || '').trim();
+        const jamBuka = raw?.jam_buka !== undefined ? String(raw.jam_buka || '').trim() : String((existing && existing.jam_buka) || '');
+        const bannerPromo = raw?.banner_promo !== undefined ? String(raw.banner_promo || '').trim() : String((existing && existing.banner_promo) || '');
+        const noRekening = raw?.no_rekening !== undefined ? String(raw.no_rekening || '').trim() : String((existing && existing.no_rekening) || '');
+        const namaBank = raw?.nama_bank !== undefined ? String(raw.nama_bank || '').trim() : String((existing && existing.nama_bank) || '');
+        const namaPemilik = raw?.nama_pemilik !== undefined ? String(raw.nama_pemilik || '').trim() : String((existing && existing.nama_pemilik) || '');
+        const now = new Date().toISOString();
+
         if (existing) {
-          const eid = existing.rowId || existing.$id || existing.id;
-          const upd = await appwriteServerRequest(
+          await d1Run(
             env,
-            '/tablesdb/' + databaseId + '/tables/' + PENGATURAN_TABLE_ID + '/rows/' + encodeURIComponent(eid),
-            'PATCH',
-            { data: rowData }
+            'UPDATE pengaturan SET kedai = ?, nama_warung = ?, status_buka = ?, no_wa = ?, qr_bayar_url = ?, katalog_aktif = ?, jam_buka = ?, banner_promo = ?, no_rekening = ?, nama_bank = ?, nama_pemilik = ?, updated_at = ? WHERE id = ?',
+            [auth.kode, namaWarung, statusBuka, noWa, qrBayarUrl, wantKatalog ? 1 : 0, jamBuka, bannerPromo, noRekening, namaBank, namaPemilik, now, existing.id]
           );
-          if (!upd.ok) return json({ ok: false, error: (upd.data && upd.data.message) || 'Gagal update pengaturan' }, 502);
-          return json({ ok: true, row: upd.data });
+          const updated = await getD1RowById(env, 'pengaturan', existing.id);
+          return json({ ok: true, row: updated });
         }
-        const permissions = await resolveShopOwnerPermissions(env, auth.kode);
-        const payload = { rowId: 'unique()', data: rowData };
-        if (permissions) payload.permissions = permissions;
-        const cr = await appwriteServerRequest(
+
+        const rid = makeRowIdSafe();
+        await d1Run(
           env,
-          '/tablesdb/' + databaseId + '/tables/' + PENGATURAN_TABLE_ID + '/rows',
-          'POST',
-          payload
+          'INSERT INTO pengaturan (id, kedai, nama_warung, status_buka, no_wa, qr_bayar_url, katalog_aktif, jam_buka, banner_promo, no_rekening, nama_bank, nama_pemilik, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          [rid, auth.kode, namaWarung, statusBuka, noWa, qrBayarUrl, wantKatalog ? 1 : 0, jamBuka, bannerPromo, noRekening, namaBank, namaPemilik, now, now]
         );
-        if (!cr.ok) return json({ ok: false, error: (cr.data && cr.data.message) || 'Gagal simpan pengaturan' }, 502);
-        return json({ ok: true, row: cr.data });
+        const created = await getD1RowById(env, 'pengaturan', rid);
+        return json({ ok: true, row: created });
       }
 
-      // PERPANJANG & ADDON REQUEST ([BUG-5] addon_requests 6b1dcd970021495f7361)
+      // PERPANJANG & ADDON REQUEST
       if (path === '/api/perpanjang/request' && method === 'POST') {
-        if (!env.APPWRITE_API_KEY) return json({ ok: false, error: 'APPWRITE_API_KEY belum diset di environment server.' }, 503);
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
         const kode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const paketRaw = String(body?.paket || '').trim();
@@ -1991,29 +1786,20 @@ export default {
         const periodeReq = body?.periode ? normalizePeriode(body.periode) : normalizePeriode('', paketRaw);
         const paketFinal = /RM\s*(29|59|99|290|590|990)/i.test(paketRaw) ? paketRaw : (tierReq + ' (' + (periodeReq === 'tahunan' ? 'Tahunan' : 'Bulanan') + ')');
         const emailPembeli = String(body?.email_pembeli || lis.email_pembeli || '').trim().toLowerCase();
-        const permissions = await resolveShopOwnerPermissions(env, kode, { email: emailPembeli, lisensi: lis });
-        const rowData = {
-          kode_warung: kode,
-          email_pembeli: emailPembeli,
-          paket: paketFinal,
-          tambah_hari: tambahHari,
-          status: 'menunggu',
-          tanggal_bayar: String(body?.tanggal_bayar || new Date().toISOString().slice(0, 10)).trim(),
-        };
-        const payload = { rowId: 'unique()', data: rowData };
-        if (permissions) payload.permissions = permissions;
-        const res = await appwriteServerRequest(
+        const tanggalBayar = String(body?.tanggal_bayar || new Date().toISOString().slice(0, 10)).trim();
+        const rid = makeRowIdSafe();
+        const now = new Date().toISOString();
+        await d1Run(
           env,
-          '/tablesdb/' + databaseId + '/tables/' + PERPANJANG_TABLE_ID + '/rows',
-          'POST',
-          payload
+          'INSERT INTO perpanjang_requests (id, kode_warung, email_pembeli, paket, tambah_hari, status, tanggal_bayar, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          [rid, kode, emailPembeli, paketFinal, tambahHari, 'menunggu', tanggalBayar, now, now]
         );
-        if (!res.ok) return json({ ok: false, error: (res.data && res.data.message) || 'Gagal kirim permintaan perpanjang' }, 502);
-        return json({ ok: true, tier: tierReq, periode: periodeReq, row: res.data });
+        const created = await getD1RowById(env, 'perpanjang_requests', rid);
+        return json({ ok: true, tier: tierReq, periode: periodeReq, row: created });
       }
 
       if (path === '/api/addon/request' && method === 'POST') {
-        if (!env.APPWRITE_API_KEY) return json({ ok: false, error: 'APPWRITE_API_KEY belum diset di environment server.' }, 503);
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
         const kode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const jenisAddon = String(body?.jenis_addon || '').trim().toLowerCase();
@@ -2033,37 +1819,27 @@ export default {
           return json({ ok: false, error: 'Fitur Katalog hanya untuk paket RM 59 ke atas.' }, 403);
         }
         const emailPembeli = String(body?.email_pembeli || lis.email_pembeli || '').trim().toLowerCase();
-        const permissions = await resolveShopOwnerPermissions(env, kode, { email: emailPembeli, lisensi: lis });
         const hargaRm = ADDON_PRICES_RM[jenisAddon];
         const paketRaw = String(body?.paket || '').trim();
         const paketFinal = paketRaw || ('Tambah ' + jenisAddon + ' (RM ' + hargaRm + '/bln)');
-        const rowData = {
-          kode_warung: kode,
-          email_pembeli: emailPembeli,
-          jenis_addon: jenisAddon,
-          paket: paketFinal,
-          jumlah_lama: Number(body?.jumlah_lama) || 0,
-          jumlah_baru: Number(body?.jumlah_baru) || 0,
-          status: 'menunggu',
-          tanggal_bayar: String(body?.tanggal_bayar || new Date().toISOString().slice(0, 10)).trim(),
-        };
-        const payload = { rowId: 'unique()', data: rowData };
-        if (permissions) payload.permissions = permissions;
-        const res = await appwriteServerRequest(
+        const jumlahLama = Number(body?.jumlah_lama) || 0;
+        const jumlahBaru = Number(body?.jumlah_baru) || 0;
+        const tanggalBayar = String(body?.tanggal_bayar || new Date().toISOString().slice(0, 10)).trim();
+        const rid = makeRowIdSafe();
+        const now = new Date().toISOString();
+        await d1Run(
           env,
-          '/tablesdb/' + databaseId + '/tables/' + ADDON_TABLE_ID + '/rows',
-          'POST',
-          payload
+          'INSERT INTO addon_requests (id, kode_warung, email_pembeli, jenis_addon, paket, jumlah_lama, jumlah_baru, status, tanggal_bayar, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          [rid, kode, emailPembeli, jenisAddon, paketFinal, jumlahLama, jumlahBaru, 'menunggu', tanggalBayar, now, now]
         );
-        if (!res.ok) return json({ ok: false, error: (res.data && res.data.message) || 'Gagal kirim permintaan add-on' }, 502);
-        return json({ ok: true, harga_rm: hargaRm, row: res.data });
+        const created = await getD1RowById(env, 'addon_requests', rid);
+        return json({ ok: true, harga_rm: hargaRm, row: created });
       }
 
       // WEBHOOK PAYMENT
       if (path === '/api/webhook/payment' && method === 'POST') {
         const webhookSecret = env.PAYMENT_WEBHOOK_SECRET || '';
-        const apiKey = env.APPWRITE_API_KEY || '';
-        if (!webhookSecret || !apiKey) return json({ ok: false, error: 'PAYMENT_WEBHOOK_SECRET dan APPWRITE_API_KEY belum diset di environment server.' }, 503);
+        if (!webhookSecret || !env.DB) return json({ ok: false, error: 'PAYMENT_WEBHOOK_SECRET dan DB belum diset di environment server.' }, 503);
         const bearer = (request.headers.get('authorization') || '').replace(/^Bearer\s+/i, '').trim();
         const providedSecret = String(request.headers.get('x-webhook-secret') || request.headers.get('x-callback-token') || bearer || '').trim();
         if (!providedSecret || !(await safeEqual(providedSecret, webhookSecret))) return json({ ok: false, error: 'Unauthorized webhook signature' }, 401);
@@ -2073,31 +1849,33 @@ export default {
         if (!isPaid) return json({ ok: true, ignored: true, reason: 'Status belum lunas: ' + (rawStatus || 'unknown') });
         let targetRows = [];
         if (Array.isArray(body.orderIds) && body.orderIds.length > 0) {
-          targetRows = body.orderIds.map((id) => ({ $id: String(id).trim() })).filter((x) => x.$id);
+          for (const rawId of body.orderIds) {
+            const oid = String(rawId || '').trim();
+            if (!oid) continue;
+            const found = await getD1RowById(env, 'orders', oid);
+            targetRows.push(found || { id: oid, $id: oid });
+          }
         } else if (body.kode_warung && body.meja) {
           const kode = String(body.kode_warung).trim().toUpperCase();
           const meja = String(body.meja).trim();
-          const queryUrl = '/tablesdb/' + databaseId + '/tables/' + ORDERS_TABLE_ID + '/rows' +
-            '?queries[]=' + qEqual('kedai', kode) + '&queries[]=' + qEqual('meja', meja) + '&queries[]=' + qEqual('status', 'tunggu') + '&limit=100';
-          const listRes = await appwriteServerRequest(env, queryUrl, 'GET');
-          if (!listRes.ok) return json({ ok: false, error: 'Gagal baca orders Appwrite', detail: listRes.data }, 502);
-          targetRows = listRes.data.rows || [];
+          targetRows = await d1All(env, 'orders', 'SELECT * FROM orders WHERE kedai = ? AND meja = ? AND status = ? LIMIT 100', [kode, meja, 'tunggu']);
         } else {
           return json({ ok: false, error: 'Kirim orderIds[] atau kode_warung + meja' }, 400);
         }
         const promotedIds = [];
         const paymentRef = String(body.payment_ref || body.order_id || body.external_id || 'GATEWAY').slice(0, 40);
+        const now = new Date().toISOString();
         for (const row of targetRows) {
-          const rowId = row.rowId || row.$id || row.id;
+          const rowId = row.id || row.$id;
           if (!rowId) continue;
           let nextItems = row.items;
           if (typeof row.items === 'string' && row.items.trim().startsWith('{')) {
             try { const meta = JSON.parse(row.items); meta.pay = 'LUNAS:' + paymentRef; nextItems = JSON.stringify(meta); } catch (_) {}
           }
-          const patchData = { status: 'baru', bayar: 'QRIS' };
-          if (typeof nextItems === 'string' && nextItems.length <= 255) patchData.items = nextItems;
-          const upd = await appwriteServerRequest(env, '/tablesdb/' + databaseId + '/tables/' + ORDERS_TABLE_ID + '/rows/' + encodeURIComponent(rowId), 'PATCH', { data: patchData });
-          if (upd.ok) promotedIds.push(rowId);
+          const res = (typeof nextItems === 'string' && nextItems.length <= 255)
+            ? await d1Run(env, 'UPDATE orders SET status = ?, bayar = ?, items = ?, updated_at = ? WHERE id = ?', ['baru', 'QRIS', nextItems, now, rowId])
+            : await d1Run(env, 'UPDATE orders SET status = ?, bayar = ?, updated_at = ? WHERE id = ?', ['baru', 'QRIS', now, rowId]);
+          if (res && (!res.meta || res.meta.changes > 0)) promotedIds.push(rowId);
         }
         return json({ ok: true, promotedCount: promotedIds.length, orderIds: promotedIds });
       }
