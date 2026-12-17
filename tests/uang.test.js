@@ -1959,6 +1959,176 @@ async function testAlurPenuhL6L7L8L9() {
   }
 }
 
+async function testAdminMaxMasalah4() {
+  const { default: worker, formatYmdInTz } = await getWorkerMod();
+  const addDaysStr = (baseYmd, days) => {
+    const [y, m, d] = baseYmd.split('-').map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d + days));
+    return dt.toISOString().slice(0, 10);
+  };
+  const todayJkt = formatYmdInTz(new Date(), 'Asia/Jakarta');
+  const bulanIni = todayJkt.slice(0, 7);
+  const exp1 = addDaysStr(todayJkt, 1);
+  const exp3 = addDaysStr(todayJkt, 3);
+  const exp7 = addDaysStr(todayJkt, 7);
+  const exp60 = addDaysStr(todayJkt, 60);
+  const nowIso = todayJkt + 'T08:00:00.000Z';
+
+  const sampleProof = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+
+  const env = makeMockWorkerEnv({
+    ADMIN_PASSWORD: 'admin-m4-password',
+    tables: {
+      licenses: [
+        { id: 'l_60', kode_warung: 'KM-60H-1', nama_warung: 'Warung Santai', email_pembeli: 'santai@test.com', aktif: 1, sampai_tanggal: exp60, tier: 'RM 59', periode: 'bulanan', max_kasir: 2, max_pelayan: 3, max_dapur: 3, max_staf_dapur: 3, max_meja: 30, max_menu: 300, katalog: 1 },
+        { id: 'l_7', kode_warung: 'KM-07H-1', nama_warung: 'Warung Tujuh', email_pembeli: 'tujuh@test.com', aktif: 1, sampai_tanggal: exp7, tier: 'RM 29', periode: 'bulanan', max_kasir: 1, max_pelayan: 1, max_dapur: 2, max_staf_dapur: 2, max_meja: 15, max_menu: 100, katalog: 0 },
+        { id: 'l_3', kode_warung: 'KM-03H-1', nama_warung: 'Warung Tiga', email_pembeli: 'tiga@test.com', aktif: 1, sampai_tanggal: exp3, tier: 'RM 29', periode: 'bulanan', max_kasir: 1, max_pelayan: 1, max_dapur: 2, max_staf_dapur: 2, max_meja: 15, max_menu: 100, katalog: 0 },
+        { id: 'l_1', kode_warung: 'KM-01H-1', nama_warung: 'Warung Satu', email_pembeli: 'satu@test.com', aktif: 1, sampai_tanggal: exp1, tier: 'RM 29', periode: 'bulanan', max_kasir: 1, max_pelayan: 1, max_dapur: 2, max_staf_dapur: 2, max_meja: 15, max_menu: 100, katalog: 0 },
+      ],
+      pengaturan: [
+        { id: 'pg_1', kedai: 'KM-01H-1', nama_warung: 'Warung Satu', no_wa: '081234567890' },
+        { id: 'pg_60', kedai: 'KM-60H-1', nama_warung: 'Warung Santai', no_wa: '089988776655' },
+      ],
+      perpanjang_requests: [
+        { id: 'pr_paid', kode_warung: 'KM-60H-1', email_pembeli: 'santai@test.com', paket: 'RM 59 Bulanan', tambah_hari: 30, status: 'Aktif', tanggal_bayar: todayJkt, created_at: nowIso, updated_at: nowIso },
+        { id: 'pr_wait', kode_warung: 'KM-01H-1', email_pembeli: 'satu@test.com', paket: 'RM 29 Bulanan', tambah_hari: 30, status: 'Menunggu Verifikasi', tanggal_bayar: todayJkt, created_at: nowIso, updated_at: nowIso },
+      ],
+      addon_requests: [
+        { id: 'ad_paid', kode_warung: 'KM-60H-1', email_pembeli: 'santai@test.com', jenis_addon: 'laporan', paket: 'Laporan Lengkap', jumlah_lama: 0, jumlah_baru: 1, status: 'Aktif', tanggal_bayar: todayJkt, created_at: nowIso, updated_at: nowIso },
+      ],
+      settings: [
+        {
+          id: 'pm_1',
+          key: 'pay_meta_perpanjang_pr_paid',
+          value: JSON.stringify({
+            reqId: 'pr_paid', type: 'perpanjang', nomor_pesanan: 'KM-20261217-101', kode_warung: 'KM-60H-1',
+            nama_warung: 'Warung Santai', paket: 'RM 59 Bulanan', harga_paket: 59, jumlah_dibayar: 59,
+            tanggal_bayar: todayJkt, status: 'Aktif', diproses_oleh: 'Admin', diproses_pada: nowIso,
+          }),
+        },
+        {
+          id: 'pm_2',
+          key: 'pay_meta_perpanjang_pr_wait',
+          value: JSON.stringify({
+            reqId: 'pr_wait', type: 'perpanjang', nomor_pesanan: 'KM-20261217-102', kode_warung: 'KM-01H-1',
+            nama_warung: 'Warung Satu', paket: 'RM 29 Bulanan', harga_paket: 29, jumlah_dibayar: 29,
+            tanggal_bayar: todayJkt, bukti_bayar: sampleProof, status: 'Menunggu Verifikasi',
+          }),
+        },
+        {
+          id: 'pm_3',
+          key: 'pay_meta_addon_ad_paid',
+          value: JSON.stringify({
+            reqId: 'ad_paid', type: 'addon', nomor_pesanan: 'KM-20261217-103', kode_warung: 'KM-60H-1',
+            nama_warung: 'Warung Santai', paket: 'Laporan Lengkap', harga_paket: 10, jumlah_dibayar: 10,
+            tanggal_bayar: todayJkt, status: 'Aktif', diproses_oleh: 'Admin', diproses_pada: nowIso,
+          }),
+        },
+        {
+          id: 'set_ad_60',
+          key: 'addons_KM-60H-1',
+          value: JSON.stringify({ laporan: true }),
+        },
+      ],
+    },
+  });
+
+  const login = await callWorker(worker, env, '/api/admin/session', 'POST', { password: 'admin-m4-password' });
+  assert.strictEqual(login.status, 200);
+  const hdr = { Authorization: 'Bearer ' + login.body.token };
+
+  // 1 & 7. Overview ringkasan + urutan pengingat otomatis (1 hari -> 3 hari -> 7 hari -> lainnya)
+  const ov = await callWorker(worker, env, '/api/admin/overview?bulan=' + bulanIni, 'GET', null, hdr);
+  assert.strictEqual(ov.status, 200);
+  assert.strictEqual(ov.body.summary.totalTokoAktif, 4);
+  assert.strictEqual(ov.body.summary.totalMenungguVerifikasi, 1);
+  assert.strictEqual(ov.body.summary.totalMauHabis7Hari, 3);
+  assert.strictEqual(ov.body.summary.pemasukanBulanIni, 69);
+  assert.deepStrictEqual(
+    ov.body.reminders.map((r) => [r.kode_warung, r.reminder_level]),
+    [['KM-01H-1', '1 hari'], ['KM-03H-1', '3 hari'], ['KM-07H-1', '7 hari']]
+  );
+  assert.deepStrictEqual(
+    ov.body.stores.map((s) => s.kode_warung),
+    ['KM-01H-1', 'KM-03H-1', 'KM-07H-1', 'KM-60H-1']
+  );
+
+  // 2. Pencarian pakai no HP, nomor pesanan, nama toko + filter Mau Habis
+  const searchHp = await callWorker(worker, env, '/api/admin/overview?q=081234567890', 'GET', null, hdr);
+  assert.strictEqual(searchHp.status, 200);
+  assert.strictEqual(searchHp.body.stores.length, 1);
+  assert.strictEqual(searchHp.body.stores[0].kode_warung, 'KM-01H-1');
+
+  const searchOrder = await callWorker(worker, env, '/api/admin/overview?q=KM-20261217-103', 'GET', null, hdr);
+  assert.strictEqual(searchOrder.status, 200);
+  assert.strictEqual(searchOrder.body.stores.length, 1);
+  assert.strictEqual(searchOrder.body.stores[0].kode_warung, 'KM-60H-1');
+
+  const filterExpiring = await callWorker(worker, env, '/api/admin/overview?status=' + encodeURIComponent('Mau Habis'), 'GET', null, hdr);
+  assert.strictEqual(filterExpiring.status, 200);
+  assert.strictEqual(filterExpiring.body.stores.length, 3);
+
+  const reqSearchHp = await callWorker(worker, env, '/api/admin/requests/list?type=perpanjang&status=all&q=081234567890', 'GET', null, hdr);
+  assert.strictEqual(reqSearchHp.status, 200);
+  assert.strictEqual(reqSearchHp.body.rows.length, 1);
+  assert.strictEqual(reqSearchHp.body.rows[0].nomor_pesanan, 'KM-20261217-102');
+
+  // 3. Detail user 1 klik
+  const det = await callWorker(worker, env, '/api/admin/store/detail?kode=KM-60H-1', 'GET', null, hdr);
+  assert.strictEqual(det.status, 200);
+  assert.strictEqual(det.body.license.sampai_tanggal, exp60);
+  assert.strictEqual(det.body.addons.fitur.katalog, true);
+  assert.strictEqual(det.body.addons.fitur.laporan, true);
+  assert.strictEqual(det.body.riwayat_bayaran.length, 2);
+  assert.strictEqual(det.body.riwayat_perpanjang.length, 1);
+
+  // 4. Aksi lengkap di detail user — wajib alasan + masuk log
+  const missingReason = await callWorker(worker, env, '/api/admin/store/action', 'POST', { kode: 'KM-03H-1', aksi: 'tambah_durasi', hari: 10, alasan: '' }, hdr);
+  assert.strictEqual(missingReason.status, 400);
+
+  const addDur = await callWorker(worker, env, '/api/admin/store/action', 'POST', { kode: 'KM-03H-1', aksi: 'tambah_durasi', hari: 10, alasan: 'Bonus gangguan server' }, hdr);
+  assert.strictEqual(addDur.status, 200);
+  assert.strictEqual(addDur.body.license.sampai_tanggal, addDaysStr(exp3, 10));
+
+  const cutDur = await callWorker(worker, env, '/api/admin/store/action', 'POST', { kode: 'KM-03H-1', aksi: 'potong_durasi', hari: 2, alasan: 'Koreksi salah input hari' }, hdr);
+  assert.strictEqual(cutDur.status, 200);
+  assert.strictEqual(cutDur.body.license.sampai_tanggal, addDaysStr(exp3, 8));
+
+  const addQuota = await callWorker(worker, env, '/api/admin/store/action', 'POST', { kode: 'KM-03H-1', aksi: 'tambah_addon', jenis_addon: 'kasir', jumlah: 2, alasan: 'Tambah kasir event' }, hdr);
+  assert.strictEqual(addQuota.status, 200);
+  assert.strictEqual(addQuota.body.license.max_kasir, 3);
+
+  const rmQuota = await callWorker(worker, env, '/api/admin/store/action', 'POST', { kode: 'KM-03H-1', aksi: 'hapus_addon', jenis_addon: 'kasir', jumlah: 1, alasan: 'Kurangi kasir event selesai' }, hdr);
+  assert.strictEqual(rmQuota.status, 200);
+  assert.strictEqual(rmQuota.body.license.max_kasir, 2);
+
+  const addFeat = await callWorker(worker, env, '/api/admin/store/action', 'POST', { kode: 'KM-03H-1', aksi: 'tambah_addon', jenis_addon: 'backup', alasan: 'Aktifkan backup trial' }, hdr);
+  assert.strictEqual(addFeat.status, 200);
+  const rmFeat = await callWorker(worker, env, '/api/admin/store/action', 'POST', { kode: 'KM-03H-1', aksi: 'hapus_addon', jenis_addon: 'backup', alasan: 'Masa promo backup selesai' }, hdr);
+  assert.strictEqual(rmFeat.status, 200);
+
+  const blk = await callWorker(worker, env, '/api/admin/store/action', 'POST', { kode: 'KM-03H-1', aksi: 'blokir', alasan: 'Indikasi penyalahgunaan' }, hdr);
+  assert.strictEqual(blk.status, 200);
+  assert.strictEqual(blk.body.license.aktif, false);
+
+  const unblk = await callWorker(worker, env, '/api/admin/store/action', 'POST', { kode: 'KM-03H-1', aksi: 'buka_blokir', alasan: 'Sudah klarifikasi pemilik' }, hdr);
+  assert.strictEqual(unblk.status, 200);
+  assert.strictEqual(unblk.body.license.aktif, true);
+
+  // 6. Log aktivitas permanen mencatat admin, aksi, jam, alasan
+  const logsRes = await callWorker(worker, env, '/api/admin/payment/logs?kode=KM-03H-1', 'GET', null, hdr);
+  assert.strictEqual(logsRes.status, 200);
+  assert.strictEqual(logsRes.body.immutable, true);
+  assert.strictEqual(logsRes.body.rows.length, 8);
+  assert.ok(logsRes.body.rows.every((l) => l.admin === 'Admin' && Boolean(l.alasan) && Boolean(l.waktu)));
+
+  // 8. Ekspor laporan bulanan
+  const repRes = await callWorker(worker, env, '/api/admin/reports/monthly?bulan=' + bulanIni, 'GET', null, hdr);
+  assert.strictEqual(repRes.status, 200);
+  assert.strictEqual(repRes.body.count, 2);
+  assert.strictEqual(repRes.body.total_pemasukan, 69);
+}
+
 (async () => {
   await testPajakDanService();
   await testHargaDiskonDanSplitProportion();
@@ -1977,7 +2147,8 @@ async function testAlurPenuhL6L7L8L9() {
   await testLicenseProxyTanpaDirectAppwrite();
   await testBosDeviceQr();
   await testAlurPenuhL6L7L8L9();
-  console.log('ALL_TESTS_PASSED (17/17 suites)');
+  await testAdminMaxMasalah4();
+  console.log('ALL_TESTS_PASSED (18/18 suites)');
 })().catch((err) => {
   console.error(err);
   process.exit(1);

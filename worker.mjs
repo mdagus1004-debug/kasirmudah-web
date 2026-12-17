@@ -282,6 +282,296 @@ function enrichPaymentRow(reqRow, type, meta, namaWarungFallback = '') {
   };
 }
 
+function computeDaysDiffYmd(targetYmd, baseYmd) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(targetYmd || '').trim()) || !/^\d{4}-\d{2}-\d{2}$/.test(String(baseYmd || '').trim())) {
+    return null;
+  }
+  const [ty, tm, td] = String(targetYmd).trim().split('-').map(Number);
+  const [by, bm, bd] = String(baseYmd).trim().split('-').map(Number);
+  const utcT = Date.UTC(ty, tm - 1, td);
+  const utcB = Date.UTC(by, bm - 1, bd);
+  return Math.round((utcT - utcB) / 86400000);
+}
+
+function getReminderLevel(sisaHari, aktifFlag) {
+  if (!aktifFlag || sisaHari === null || sisaHari < 0 || sisaHari > 7) return '';
+  if (sisaHari <= 1) return '1 hari';
+  if (sisaHari <= 3) return '3 hari';
+  return '7 hari';
+}
+
+function computeActiveAddons(lis, addonSettingsObj = {}) {
+  const tier = normalizeTier(lis && lis.tier, lis && lis.kode_warung);
+  const baseQ = getQuotaForTier(tier, lis && lis.kode_warung);
+  const aSet = (addonSettingsObj && typeof addonSettingsObj === 'object') ? addonSettingsObj : {};
+  const katalogAktif = Boolean(
+    isKatalogEnabled(lis) ||
+    lis && (lis.katalog === 1 || lis.katalog === '1' || lis.katalog === true)
+  );
+  const fitur = {
+    katalog: katalogAktif,
+    laporan: Boolean(aSet.laporan),
+    backup: Boolean(aSet.backup),
+    offline: Boolean(aSet.offline),
+  };
+  const kuota = {
+    max_kasir: Number(lis && lis.max_kasir) || 0,
+    max_pelayan: Number(lis && lis.max_pelayan) || 0,
+    max_dapur: Number(lis && lis.max_dapur) || 0,
+    max_meja: Number(lis && lis.max_meja) || 0,
+    max_menu: Number(lis && lis.max_menu) || 0,
+  };
+  const ekstra = {
+    kasir: Math.max(0, kuota.max_kasir - (Number(baseQ.max_kasir) || 0)),
+    pelayan: Math.max(0, kuota.max_pelayan - (Number(baseQ.max_pelayan) || 0)),
+    dapur: Math.max(0, kuota.max_dapur - (Number(baseQ.max_dapur) || 0)),
+    meja: Math.max(0, kuota.max_meja - (Number(baseQ.max_meja) || 0)),
+    menu: Math.max(0, kuota.max_menu - (Number(baseQ.max_menu) || 0)),
+  };
+  const labels = [];
+  if (fitur.katalog) labels.push('Katalog Online');
+  if (fitur.laporan) labels.push('Laporan Lengkap');
+  if (fitur.backup) labels.push('Backup Auto');
+  if (fitur.offline) labels.push('Mode Offline');
+  if (ekstra.kasir > 0) labels.push('+' + ekstra.kasir + ' Kasir');
+  if (ekstra.pelayan > 0) labels.push('+' + ekstra.pelayan + ' Pelayan');
+  if (ekstra.dapur > 0) labels.push('+' + ekstra.dapur + ' Dapur');
+  if (ekstra.meja > 0) labels.push('+' + ekstra.meja + ' Meja');
+  if (ekstra.menu > 0) labels.push('+' + ekstra.menu + ' Menu');
+  return { fitur, kuota, ekstra, labels };
+}
+
+async function writeAdminAuditLog(env, {
+  kode_warung,
+  aksi,
+  admin = 'Admin',
+  dari = '',
+  ke = '',
+  alasan = '',
+  ringkasan = '',
+  extra = {},
+  waktu = new Date().toISOString(),
+}) {
+  if (!env || !env.DB || !kode_warung) return null;
+  const rid = makeRowIdSafe();
+  const detailObj = {
+    admin: String(admin || 'Admin'),
+    aksi: String(aksi || ''),
+    alasan: String(alasan || ''),
+    paket: String(ringkasan || ''),
+    ...extra,
+    waktu,
+  };
+  await d1Run(
+    env,
+    'INSERT INTO logs (id, kedai, aksi, detail, oleh, dari, ke, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    [rid, String(kode_warung).trim().toUpperCase(), String(aksi || 'ADMIN_AKSI'), JSON.stringify(detailObj), String(admin || 'Admin'), String(dari || ''), String(ke || ''), waktu, waktu]
+  );
+  return rid;
+}
+
+async function loadAdminDashboardState(env, reqBulan = '') {
+  const bulanIni = /^\d{4}-\d{2}$/.test(String(reqBulan || '').trim())
+    ? String(reqBulan).trim()
+    : formatYmdInTz(new Date(), 'Asia/Jakarta').slice(0, 7);
+
+  const [licenses, perpRows, addonRows, pengaturanRows, metaPerpRows, metaAddonRows, addonSetRows, tzRows] = await Promise.all([
+    d1All(env, 'licenses', 'SELECT * FROM licenses'),
+    d1All(env, 'perpanjang_requests', 'SELECT * FROM perpanjang_requests ORDER BY created_at DESC'),
+    d1All(env, 'addon_requests', 'SELECT * FROM addon_requests ORDER BY created_at DESC'),
+    d1All(env, 'pengaturan', 'SELECT * FROM pengaturan'),
+    d1All(env, 'settings', 'SELECT * FROM settings WHERE "key" LIKE ?', ['pay_meta_perpanjang_%']),
+    d1All(env, 'settings', 'SELECT * FROM settings WHERE "key" LIKE ?', ['pay_meta_addon_%']),
+    d1All(env, 'settings', 'SELECT * FROM settings WHERE "key" LIKE ?', ['addons_%']),
+    d1All(env, 'settings', 'SELECT * FROM settings WHERE "key" LIKE ?', ['tz_%']),
+  ]);
+
+  const pgByKode = {};
+  for (const p of pengaturanRows) {
+    const k = String(p.kedai || '').trim().toUpperCase();
+    if (k) pgByKode[k] = p;
+  }
+
+  const tzByKode = {};
+  for (const r of tzRows) {
+    const k = String(r.key || '');
+    if (!k.startsWith('tz_')) continue;
+    const kode = k.slice(3).trim().toUpperCase();
+    try {
+      const parsed = JSON.parse(String(r.value || '{}'));
+      if (parsed && parsed.tz) tzByKode[kode] = normalizeTimezone(parsed.tz);
+    } catch (_) {}
+  }
+
+  const addonSetByKode = {};
+  for (const r of addonSetRows) {
+    const k = String(r.key || '');
+    if (!k.startsWith('addons_')) continue;
+    const kode = k.slice(7).trim().toUpperCase();
+    try {
+      const parsed = JSON.parse(String(r.value || '{}'));
+      if (parsed && typeof parsed === 'object') addonSetByKode[kode] = parsed;
+    } catch (_) {}
+  }
+
+  const parseMetaMap = (rows, prefix) => {
+    const out = {};
+    for (const mr of rows) {
+      const k = String(mr.key || '');
+      if (!k.startsWith(prefix)) continue;
+      try { out[k.slice(prefix.length)] = JSON.parse(String(mr.value || '{}')); } catch (_) {}
+    }
+    return out;
+  };
+  const perpMetaById = parseMetaMap(metaPerpRows, 'pay_meta_perpanjang_');
+  const addonMetaById = parseMetaMap(metaAddonRows, 'pay_meta_addon_');
+
+  const namaByKode = {};
+  for (const l of licenses) {
+    const k = String(l.kode_warung || '').trim().toUpperCase();
+    if (k) namaByKode[k] = String(l.nama_warung || (pgByKode[k] && pgByKode[k].nama_warung) || '');
+  }
+
+  const allPayments = [
+    ...perpRows.map((r) => {
+      const id = r.id || r.$id;
+      const kode = String(r.kode_warung || '').trim().toUpperCase();
+      const row = enrichPaymentRow(r, 'perpanjang', perpMetaById[id], namaByKode[kode] || '');
+      row.no_wa = String((pgByKode[kode] && pgByKode[kode].no_wa) || '');
+      return row;
+    }),
+    ...addonRows.map((r) => {
+      const id = r.id || r.$id;
+      const kode = String(r.kode_warung || '').trim().toUpperCase();
+      const row = enrichPaymentRow(r, 'addon', addonMetaById[id], namaByKode[kode] || '');
+      row.no_wa = String((pgByKode[kode] && pgByKode[kode].no_wa) || '');
+      return row;
+    }),
+  ].sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
+
+  const paymentsByKode = {};
+  let totalMenungguVerifikasi = 0;
+  let pemasukanBulanIni = 0;
+  const monthlyPayments = [];
+
+  for (const p of allPayments) {
+    const k = String(p.kode_warung || '').trim().toUpperCase();
+    if (k) {
+      if (!paymentsByKode[k]) paymentsByKode[k] = [];
+      paymentsByKode[k].push(p);
+    }
+    if (p.status === PAYMENT_STATUS.WAITING_VERIFICATION) totalMenungguVerifikasi++;
+    if (p.status === PAYMENT_STATUS.ACTIVE) {
+      const effDate = String(p.diproses_pada || p.tanggal_bayar || p.updated_at || p.created_at || '').slice(0, 7);
+      if (effDate === bulanIni) {
+        const nom = Number(p.jumlah_dibayar || p.harga_paket) || 0;
+        pemasukanBulanIni = Math.round((pemasukanBulanIni + nom) * 100) / 100;
+        monthlyPayments.push({
+          id: p.id || p.$id || '',
+          nomor_pesanan: p.nomor_pesanan || '-',
+          tanggal: String(p.diproses_pada || p.tanggal_bayar || p.created_at || '').slice(0, 10),
+          kode_warung: k,
+          nama_warung: p.nama_warung || namaByKode[k] || '',
+          no_wa: p.no_wa || '',
+          tipe: p.type === 'addon' ? 'Add-on' : 'Perpanjang',
+          paket: p.paket || p.jenis_addon || '-',
+          jumlah_dibayar: nom,
+          diproses_pada: p.diproses_pada || p.created_at || '',
+        });
+      }
+    }
+  }
+
+  let totalTokoAktif = 0;
+  let totalMauHabis7Hari = 0;
+  const reminders = [];
+  const stores = [];
+
+  for (const rawLis of licenses) {
+    const lis = sanitizeLicense(rawLis);
+    const kode = String(lis.kode_warung || '').trim().toUpperCase();
+    const pg = pgByKode[kode] || {};
+    const tz = tzByKode[kode] || 'Asia/Jakarta';
+    const todayShop = formatYmdInTz(new Date(), tz);
+    const exp = String(lis.sampai_tanggal || '').trim();
+    const sisaHariNum = computeDaysDiffYmd(exp, todayShop);
+    const aktifDb = Boolean(lis.aktif);
+    const aktifEfektif = aktifDb && (sisaHariNum === null || sisaHariNum >= 0);
+    const reminderLevel = getReminderLevel(sisaHariNum, aktifDb);
+    const addonsInfo = computeActiveAddons(lis, addonSetByKode[kode] || {});
+    const shopPays = paymentsByKode[kode] || [];
+    const orderNumbers = shopPays.map((p) => p.nomor_pesanan).filter(Boolean);
+    const hasPendingVerification = shopPays.some((p) => p.status === PAYMENT_STATUS.WAITING_VERIFICATION);
+    const hasRejected = shopPays.some((p) => p.status === PAYMENT_STATUS.REJECTED);
+
+    if (aktifEfektif) totalTokoAktif++;
+    if (reminderLevel) {
+      totalMauHabis7Hari++;
+      reminders.push({
+        kode_warung: kode,
+        nama_warung: String(lis.nama_warung || pg.nama_warung || ''),
+        no_wa: String(pg.no_wa || ''),
+        email_pembeli: String(lis.email_pembeli || ''),
+        sampai_tanggal: exp,
+        sisa_hari: sisaHariNum,
+        reminder_level: reminderLevel,
+        tier: lis.tier,
+      });
+    }
+
+    stores.push({
+      id: lis.id || lis.$id || '',
+      kode_warung: kode,
+      nama_warung: String(lis.nama_warung || pg.nama_warung || ''),
+      no_wa: String(pg.no_wa || ''),
+      email_pembeli: String(lis.email_pembeli || ''),
+      aktif: aktifDb,
+      aktif_efektif: aktifEfektif,
+      diblokir: !aktifDb,
+      sampai_tanggal: exp,
+      sisa_hari: sisaHariNum,
+      reminder_level: reminderLevel,
+      tier: lis.tier,
+      periode: lis.periode,
+      addons_aktif: addonsInfo.labels,
+      addons_detail: addonsInfo,
+      order_numbers: orderNumbers,
+      latest_payment_status: shopPays[0] ? shopPays[0].status : '',
+      has_pending_verification: hasPendingVerification,
+      has_rejected: hasRejected,
+      jumlah_bayaran: shopPays.length,
+    });
+  }
+
+  reminders.sort((a, b) => (a.sisa_hari - b.sisa_hari) || a.kode_warung.localeCompare(b.kode_warung));
+  stores.sort((a, b) => {
+    const aUrg = a.reminder_level ? 0 : 1;
+    const bUrg = b.reminder_level ? 0 : 1;
+    if (aUrg !== bUrg) return aUrg - bUrg;
+    if (aUrg === 0) return (a.sisa_hari - b.sisa_hari) || a.kode_warung.localeCompare(b.kode_warung);
+    return String(a.sampai_tanggal || '9999-12-31').localeCompare(String(b.sampai_tanggal || '9999-12-31')) || a.kode_warung.localeCompare(b.kode_warung);
+  });
+
+  return {
+    bulanIni,
+    summary: {
+      totalToko: stores.length,
+      totalTokoAktif,
+      totalMenungguVerifikasi,
+      totalMauHabis7Hari,
+      pemasukanBulanIni,
+    },
+    reminders,
+    stores,
+    allPayments,
+    paymentsByKode,
+    monthlyPayments,
+    pgByKode,
+    addonSetByKode,
+    namaByKode,
+  };
+}
+
 function normalizeTier(rawTier, kodeWarung = '') {
   const s = String(rawTier || '').trim().toUpperCase();
   if (!s) return 'RM 29';
@@ -1089,11 +1379,14 @@ export default {
       if (path === '/api/admin/requests/list' && method === 'GET') {
         const type = String(url.searchParams.get('type') || 'perpanjang').trim().toLowerCase();
         const statusParam = String(url.searchParams.get('status') || '').trim();
+        const q = String(url.searchParams.get('q') || '').trim().toLowerCase();
         const table = type === 'addon' ? 'addon_requests' : 'perpanjang_requests';
         const allRows = await d1All(env, table, 'SELECT * FROM ' + table + ' ORDER BY created_at DESC LIMIT 100');
-        const [metaRows, licenseRows] = await Promise.all([
+        const [metaRows, licenseRows, pengaturanRows, tzRows] = await Promise.all([
           d1All(env, 'settings', 'SELECT * FROM settings WHERE "key" LIKE ?', ['pay_meta_' + type + '_%']),
           d1All(env, 'licenses', 'SELECT * FROM licenses'),
+          d1All(env, 'pengaturan', 'SELECT * FROM pengaturan'),
+          d1All(env, 'settings', 'SELECT * FROM settings WHERE "key" LIKE ?', ['tz_%']),
         ]);
         const metaById = {};
         const prefix = 'pay_meta_' + type + '_';
@@ -1102,18 +1395,51 @@ export default {
           if (!k.startsWith(prefix)) continue;
           try { metaById[k.slice(prefix.length)] = JSON.parse(String(mr.value || '{}')); } catch (_) {}
         }
+        const noWaByKode = {};
+        const pgNamaByKode = {};
+        for (const pg of pengaturanRows) {
+          const k = String(pg.kedai || '').trim().toUpperCase();
+          if (!k) continue;
+          noWaByKode[k] = String(pg.no_wa || '');
+          pgNamaByKode[k] = String(pg.nama_warung || '');
+        }
+        const tzByKode = {};
+        for (const tr of tzRows) {
+          const k = String(tr.key || '');
+          if (!k.startsWith('tz_')) continue;
+          try {
+            const parsed = JSON.parse(String(tr.value || '{}'));
+            if (parsed && parsed.tz) tzByKode[k.slice(3).trim().toUpperCase()] = normalizeTimezone(parsed.tz);
+          } catch (_) {}
+        }
         const namaByKode = {};
+        const expiringKodes = new Set();
         for (const l of licenseRows) {
-          namaByKode[String(l.kode_warung || '').trim().toUpperCase()] = String(l.nama_warung || '');
+          const k = String(l.kode_warung || '').trim().toUpperCase();
+          if (!k) continue;
+          namaByKode[k] = String(l.nama_warung || pgNamaByKode[k] || '');
+          const todayShop = formatYmdInTz(new Date(), tzByKode[k] || 'Asia/Jakarta');
+          const diff = computeDaysDiffYmd(l.sampai_tanggal, todayShop);
+          if (Boolean(l.aktif) && diff !== null && diff >= 0 && diff <= 7) expiringKodes.add(k);
         }
         let enriched = allRows.map((r) => {
           const id = r.id || r.$id;
           const kode = String(r.kode_warung || '').trim().toUpperCase();
-          return enrichPaymentRow(r, type, metaById[id], namaByKode[kode] || '');
+          const row = enrichPaymentRow(r, type, metaById[id], namaByKode[kode] || '');
+          row.no_wa = noWaByKode[kode] || '';
+          return row;
         });
+        if (q) {
+          enriched = enriched.filter((r) => {
+            const hay = [r.nama_warung, r.kode_warung, r.nomor_pesanan, r.no_wa, r.email_pembeli].join(' ').toLowerCase();
+            return hay.includes(q);
+          });
+        }
         if (statusParam && statusParam.toLowerCase() !== 'all' && statusParam.toLowerCase() !== 'semua') {
           if (statusParam.toLowerCase() === 'menunggu') {
             enriched = enriched.filter((r) => r.status === PAYMENT_STATUS.WAITING_VERIFICATION || r.status === PAYMENT_STATUS.WAITING_PAYMENT);
+          } else if (statusParam.toLowerCase() === 'mau habis') {
+            enriched = enriched.filter((r) => expiringKodes.has(String(r.kode_warung || '').trim().toUpperCase()));
           } else {
             const target = normalizePaymentStatus(statusParam);
             enriched = enriched.filter((r) => r.status === target);
@@ -1122,15 +1448,24 @@ export default {
         return json({ ok: true, rows: enriched.slice(0, 50) });
       }
       if (path === '/api/admin/payment/logs' && method === 'GET') {
-        const [logRows, licenseRows] = await Promise.all([
-          d1All(env, 'logs', 'SELECT * FROM logs WHERE aksi LIKE ? ORDER BY created_at DESC LIMIT 200', ['BAYAR_%']),
+        const filterKode = String(url.searchParams.get('kode') || '').trim().toUpperCase();
+        const [bayarLogs, adminLogs, licenseRows, pengaturanRows] = await Promise.all([
+          d1All(env, 'logs', 'SELECT * FROM logs WHERE aksi LIKE ? ORDER BY created_at DESC LIMIT 150', ['BAYAR_%']),
+          d1All(env, 'logs', 'SELECT * FROM logs WHERE aksi LIKE ? ORDER BY created_at DESC LIMIT 150', ['ADMIN_%']),
           d1All(env, 'licenses', 'SELECT * FROM licenses'),
+          d1All(env, 'pengaturan', 'SELECT * FROM pengaturan'),
         ]);
         const namaByKode = {};
-        for (const l of licenseRows) {
-          namaByKode[String(l.kode_warung || '').trim().toUpperCase()] = String(l.nama_warung || '');
+        for (const pg of pengaturanRows) {
+          const k = String(pg.kedai || '').trim().toUpperCase();
+          if (k && pg.nama_warung) namaByKode[k] = String(pg.nama_warung);
         }
-        const rows = logRows.map((l) => {
+        for (const l of licenseRows) {
+          const k = String(l.kode_warung || '').trim().toUpperCase();
+          if (k && l.nama_warung) namaByKode[k] = String(l.nama_warung);
+        }
+        const merged = [...bayarLogs, ...adminLogs].sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
+        let rows = merged.map((l) => {
           let parsed = {};
           try { parsed = l.detail ? JSON.parse(String(l.detail)) : {}; } catch (_) {}
           const kode = String(l.kedai || '').trim().toUpperCase();
@@ -1138,10 +1473,249 @@ export default {
             ...l,
             kode_warung: kode,
             nama_warung: namaByKode[kode] || '',
+            admin: parsed.admin || l.oleh || '-',
+            alasan: parsed.alasan || '',
+            waktu: parsed.waktu || l.created_at || '',
             detail_obj: parsed,
           };
         });
-        return json({ ok: true, rows });
+        if (filterKode) {
+          rows = rows.filter((r) => r.kode_warung === filterKode);
+        }
+        return json({ ok: true, immutable: true, rows: rows.slice(0, 200) });
+      }
+      if (path === '/api/admin/overview' && method === 'GET') {
+        const bulanParam = String(url.searchParams.get('bulan') || '').trim();
+        const q = String(url.searchParams.get('q') || '').trim().toLowerCase();
+        const statusParam = String(url.searchParams.get('status') || '').trim();
+        const state = await loadAdminDashboardState(env, bulanParam);
+        let stores = state.stores;
+        if (q) {
+          stores = stores.filter((s) => {
+            const hay = [
+              s.nama_warung,
+              s.kode_warung,
+              s.no_wa,
+              s.email_pembeli,
+              ...(s.order_numbers || []),
+            ].join(' ').toLowerCase();
+            return hay.includes(q);
+          });
+        }
+        if (statusParam && statusParam.toLowerCase() !== 'all' && statusParam.toLowerCase() !== 'semua') {
+          const low = statusParam.toLowerCase();
+          if (low === 'aktif') {
+            stores = stores.filter((s) => s.aktif_efektif);
+          } else if (low === 'mau habis') {
+            stores = stores.filter((s) => Boolean(s.reminder_level));
+          } else if (low === 'menunggu verifikasi') {
+            stores = stores.filter((s) => s.has_pending_verification);
+          } else if (low === 'ditolak') {
+            stores = stores.filter((s) => s.has_rejected);
+          } else if (low === 'diblokir') {
+            stores = stores.filter((s) => !s.aktif);
+          }
+        }
+        return json({
+          ok: true,
+          bulanIni: state.bulanIni,
+          summary: state.summary,
+          reminders: state.reminders,
+          stores,
+        });
+      }
+      if (path === '/api/admin/store/detail' && method === 'GET') {
+        const kode = String(url.searchParams.get('kode') || '').trim().toUpperCase();
+        if (!kode) return json({ ok: false, error: 'Parameter kode wajib diisi.' }, 400);
+        const lis = await findLicenseByKode(env, kode);
+        if (!lis) return json({ ok: false, error: 'Toko tidak ditemukan: ' + kode }, 404);
+        const state = await loadAdminDashboardState(env);
+        const store = state.stores.find((s) => s.kode_warung === kode) || null;
+        const payments = state.paymentsByKode[kode] || [];
+        const riwayatBayaran = payments.map((p) => {
+          const copy = { ...p };
+          delete copy.bukti_bayar;
+          return copy;
+        });
+        const riwayatPerpanjang = riwayatBayaran.filter((p) => p.type === 'perpanjang');
+        const [bayarLogs, adminLogs] = await Promise.all([
+          d1All(env, 'logs', 'SELECT * FROM logs WHERE kedai = ? AND aksi LIKE ? ORDER BY created_at DESC LIMIT 60', [kode, 'BAYAR_%']),
+          d1All(env, 'logs', 'SELECT * FROM logs WHERE kedai = ? AND aksi LIKE ? ORDER BY created_at DESC LIMIT 60', [kode, 'ADMIN_%']),
+        ]);
+        const logs = [...bayarLogs, ...adminLogs]
+          .sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')))
+          .map((l) => {
+            let parsed = {};
+            try { parsed = l.detail ? JSON.parse(String(l.detail)) : {}; } catch (_) {}
+            return {
+              ...l,
+              admin: parsed.admin || l.oleh || '-',
+              alasan: parsed.alasan || '',
+              waktu: parsed.waktu || l.created_at || '',
+              detail_obj: parsed,
+            };
+          });
+        return json({
+          ok: true,
+          store,
+          license: sanitizeLicense(lis),
+          addons: store ? store.addons_detail : computeActiveAddons(lis, state.addonSetByKode[kode] || {}),
+          riwayat_bayaran: riwayatBayaran,
+          riwayat_perpanjang: riwayatPerpanjang,
+          logs,
+        });
+      }
+      if (path === '/api/admin/store/action' && method === 'POST') {
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const kode = String(body?.kode || '').trim().toUpperCase();
+        const aksi = String(body?.aksi || '').trim().toLowerCase();
+        const alasan = String(body?.alasan || '').trim().slice(0, 300);
+        if (!kode) return json({ ok: false, error: 'Kode toko wajib diisi.' }, 400);
+        if (!aksi) return json({ ok: false, error: 'Jenis aksi wajib dipilih.' }, 400);
+        if (!alasan) return json({ ok: false, error: 'Alasan wajib diisi untuk semua aksi admin.' }, 400);
+
+        const lis = await findLicenseByKode(env, kode);
+        if (!lis) return json({ ok: false, error: 'Toko tidak ditemukan: ' + kode }, 404);
+        const lisId = lis.id || lis.$id;
+        const tz = await getShopTimezone(env, kode);
+        const todayStr = formatYmdInTz(new Date(), tz);
+        const now = new Date().toISOString();
+        const currentExp = String(lis.sampai_tanggal || '').trim();
+        let dariVal = '';
+        let keVal = '';
+        let ringkasan = '';
+        const patch = {};
+
+        if (aksi === 'tambah_durasi') {
+          const hari = parseInt(body?.hari, 10) || 0;
+          if (!hari || hari <= 0 || hari > 3650) {
+            return json({ ok: false, error: 'Jumlah hari tambah durasi harus antara 1 sampai 3650 hari.' }, 400);
+          }
+          const baseYmd = (/^\d{4}-\d{2}-\d{2}$/.test(currentExp) && currentExp >= todayStr) ? currentExp : todayStr;
+          const nextExp = addDaysYmd(baseYmd, hari);
+          patch.sampai_tanggal = nextExp;
+          patch.aktif = 1;
+          dariVal = currentExp || todayStr;
+          keVal = nextExp;
+          ringkasan = 'Tambah Durasi +' + hari + ' hari';
+        } else if (aksi === 'potong_durasi') {
+          const hari = parseInt(body?.hari, 10) || 0;
+          if (!hari || hari <= 0 || hari > 3650) {
+            return json({ ok: false, error: 'Jumlah hari potong durasi harus antara 1 sampai 3650 hari.' }, 400);
+          }
+          const baseYmd = /^\d{4}-\d{2}-\d{2}$/.test(currentExp) ? currentExp : todayStr;
+          const nextExp = addDaysYmd(baseYmd, -hari);
+          patch.sampai_tanggal = nextExp;
+          dariVal = baseYmd;
+          keVal = nextExp;
+          ringkasan = 'Potong Durasi -' + hari + ' hari';
+        } else if (aksi === 'blokir') {
+          patch.aktif = 0;
+          dariVal = lis.aktif ? 'Aktif' : 'Diblokir';
+          keVal = 'Diblokir';
+          ringkasan = 'Blokir Sementara';
+        } else if (aksi === 'buka_blokir') {
+          patch.aktif = 1;
+          dariVal = lis.aktif ? 'Aktif' : 'Diblokir';
+          keVal = 'Aktif';
+          ringkasan = 'Buka Blokir';
+        } else if (aksi === 'tambah_addon' || aksi === 'hapus_addon') {
+          const jenis = String(body?.jenis_addon || '').trim().toLowerCase();
+          const quotaMap = {
+            pelayan: { col: 'max_pelayan', defaultQty: 1, label: 'Pelayan' },
+            kasir: { col: 'max_kasir', defaultQty: 1, label: 'Kasir' },
+            dapur: { col: 'max_dapur', defaultQty: 1, label: 'Dapur' },
+            meja: { col: 'max_meja', defaultQty: 15, label: 'Meja' },
+            menu: { col: 'max_menu', defaultQty: 100, label: 'Menu' },
+          };
+          const featureCols = ['katalog', 'laporan', 'backup', 'offline'];
+          if (!quotaMap[jenis] && !featureCols.includes(jenis)) {
+            return json({ ok: false, error: 'Jenis add-on tidak valid: ' + jenis }, 400);
+          }
+          const isAdd = aksi === 'tambah_addon';
+          if (quotaMap[jenis]) {
+            const qInfo = quotaMap[jenis];
+            const qty = parseInt(body?.jumlah, 10) || qInfo.defaultQty;
+            if (!qty || qty <= 0 || qty > 5000) {
+              return json({ ok: false, error: 'Jumlah kuota add-on tidak valid.' }, 400);
+            }
+            const curVal = Number(lis[qInfo.col]) || 0;
+            const nextVal = isAdd ? (curVal + qty) : Math.max(0, curVal - qty);
+            patch[qInfo.col] = nextVal;
+            if (jenis === 'dapur' && lis.max_staf_dapur !== undefined) {
+              const curStafDapur = Number(lis.max_staf_dapur) || 0;
+              patch.max_staf_dapur = isAdd ? (curStafDapur + qty) : Math.max(0, curStafDapur - qty);
+            }
+            dariVal = qInfo.label + ': ' + curVal;
+            keVal = qInfo.label + ': ' + nextVal;
+            ringkasan = (isAdd ? 'Tambah' : 'Kurangi') + ' Add-on ' + qInfo.label + ' (' + (isAdd ? '+' : '-') + qty + ')';
+          } else if (jenis === 'katalog') {
+            dariVal = lis.katalog ? 'Katalog Aktif' : 'Katalog Nonaktif';
+            patch.katalog = isAdd ? 1 : 0;
+            keVal = isAdd ? 'Katalog Aktif' : 'Katalog Nonaktif';
+            ringkasan = (isAdd ? 'Aktifkan' : 'Nonaktifkan') + ' Add-on Katalog';
+          } else {
+            const addonKey = 'addons_' + kode;
+            const existingSet = await d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', [addonKey]);
+            let curObj = {};
+            if (existingSet && existingSet.value) { try { curObj = JSON.parse(String(existingSet.value)) || {}; } catch (_) {} }
+            dariVal = jenis + ': ' + (curObj[jenis] ? 'Aktif' : 'Nonaktif');
+            curObj[jenis] = isAdd;
+            const valStr = JSON.stringify(curObj);
+            if (existingSet) {
+              await d1Run(env, 'UPDATE settings SET value = ?, updated_at = ? WHERE id = ?', [valStr, now, existingSet.id]);
+            } else {
+              await d1Run(env, 'INSERT INTO settings (id, "key", value, created_at, updated_at) VALUES (?, ?, ?, ?, ?)', [makeRowIdSafe(), addonKey, valStr, now, now]);
+            }
+            keVal = jenis + ': ' + (isAdd ? 'Aktif' : 'Nonaktif');
+            ringkasan = (isAdd ? 'Aktifkan' : 'Nonaktifkan') + ' Add-on ' + jenis.toUpperCase();
+          }
+        } else {
+          return json({ ok: false, error: 'Aksi tidak dikenal: ' + aksi }, 400);
+        }
+
+        if (Object.keys(patch).length > 0) {
+          const cols = Object.keys(patch);
+          const sets = cols.map((c) => c + ' = ?');
+          sets.push('updated_at = ?');
+          const vals = [...cols.map((c) => patch[c]), now, lisId];
+          await d1Run(env, 'UPDATE licenses SET ' + sets.join(', ') + ' WHERE id = ?', vals);
+        }
+
+        const logAksi = 'ADMIN_' + aksi.toUpperCase();
+        await writeAdminAuditLog(env, {
+          kode_warung: kode,
+          aksi: logAksi,
+          admin: 'Admin',
+          dari: dariVal,
+          ke: keVal,
+          alasan,
+          ringkasan,
+          waktu: now,
+        });
+
+        const updatedLis = await findLicenseByKode(env, kode);
+        return json({
+          ok: true,
+          kode,
+          aksi: logAksi,
+          alasan,
+          dari: dariVal,
+          ke: keVal,
+          ringkasan,
+          license: sanitizeLicense(updatedLis),
+        });
+      }
+      if (path === '/api/admin/reports/monthly' && method === 'GET') {
+        const bulanParam = String(url.searchParams.get('bulan') || '').trim();
+        const state = await loadAdminDashboardState(env, bulanParam);
+        return json({
+          ok: true,
+          bulan: state.bulanIni,
+          count: state.monthlyPayments.length,
+          total_pemasukan: state.summary.pemasukanBulanIni,
+          items: state.monthlyPayments,
+        });
       }
       if (path === '/api/admin/licenses/list' && method === 'GET') {
         const kode = String(url.searchParams.get('kode') || '').trim().toUpperCase();

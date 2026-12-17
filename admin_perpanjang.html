@@ -1,81 +1,197 @@
-<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Admin Lisensi</title>
+<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Admin Lisensi &mdash; KasirMudah</title>
 <style>
 *{box-sizing:border-box}
-:root{--bg:#f4f5f7;--card:#fff;--text:#111827;--muted:#6b7280;--line:#e5e7eb;--accent:#111827;--accent2:#f3f4f6;--danger:#b91c1c;--danger-bg:#fef2f2;--ok:#166534;--ok-bg:#f0fdf4}
+:root{--bg:#f4f5f7;--card:#fff;--text:#111827;--muted:#6b7280;--line:#e5e7eb;--accent:#111827;--accent2:#f3f4f6;--danger:#b91c1c;--danger-bg:#fef2f2;--ok:#166534;--ok-bg:#f0fdf4;--warn:#92400e;--warn-bg:#fef3c7}
 body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;font-size:13.5px;line-height:1.45}
-.top{position:sticky;top:0;background:rgba(255,255,255,.9);backdrop-filter:blur(10px);border-bottom:1px solid var(--line);padding:12px 16px;display:flex;justify-content:space-between;align-items:center;z-index:10}
+.top{position:sticky;top:0;background:rgba(255,255,255,.94);backdrop-filter:blur(10px);border-bottom:1px solid var(--line);padding:12px 16px;display:flex;justify-content:space-between;align-items:center;gap:12px;z-index:20}
 .top b{font-size:15px;font-weight:700;letter-spacing:-.2px}.top span{font-size:11.5px;color:var(--muted)}
-.wrap{max-width:1180px;margin:0 auto;padding:16px}
+.wrap{max-width:1240px;margin:0 auto;padding:16px}
 .grid{display:grid;gap:12px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
-.card h3{margin:0 0 10px;font-size:13px;font-weight:700;letter-spacing:-.1px}
-input,select{width:100%;padding:10px 11px;border:1px solid var(--line);border-radius:9px;background:#f9fafb;outline:none;font-size:13.5px;color:var(--text)}
-input:focus,select:focus{border-color:#111827;background:#fff}
+.card h3{margin:0 0 10px;font-size:13.5px;font-weight:700;letter-spacing:-.1px}
+input,select,textarea{width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:9px;background:#f9fafb;outline:none;font-size:13.5px;color:var(--text);font-family:inherit}
+input:focus,select:focus,textarea:focus{border-color:#111827;background:#fff}
 button{border:1px solid var(--line);border-radius:9px;padding:9px 11px;cursor:pointer;font-weight:600;font-size:12.5px;background:var(--accent2);color:var(--text)}
 button:disabled{opacity:.45;cursor:not-allowed}
 button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
 button.danger{background:var(--danger-bg);color:var(--danger);border-color:#fecaca}
+button.ok{background:var(--ok-bg);color:var(--ok);border-color:#bbf7d0}
 button.small{padding:6px 9px;font-size:12px;border-radius:7px}
-.row{display:flex;gap:8px}.row>*{flex:1}
-#pesan{font-size:12px;color:var(--danger);text-align:right}
+.row{display:flex;gap:8px;align-items:center}.row>*{flex:1}
+#pesan{font-size:12px;font-weight:600;color:var(--danger);text-align:right}
+#pesan.okmsg{color:var(--ok)}
+.kpi-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.kpi{background:#f9fafb;border:1px solid var(--line);border-radius:10px;padding:11px 12px}
+.kpi-label{font-size:11.5px;color:var(--muted);font-weight:600}
+.kpi-val{font-size:20px;font-weight:800;margin-top:3px;letter-spacing:-.3px}
 .item{border:1px solid var(--line);border-radius:10px;padding:11px;margin-top:9px;background:#fff}
+.item.clickable{cursor:pointer;transition:border-color .15s,box-shadow .15s}
+.item.clickable:hover{border-color:#111827;box-shadow:0 2px 8px rgba(17,24,39,.06)}
+.item.urgent-1{border-left:4px solid #dc2626;background:#fef2f2}
+.item.urgent-3{border-left:4px solid #ea580c;background:#fff7ed}
+.item.urgent-7{border-left:4px solid #d97706;background:#fffbeb}
 .item b{font-size:13.5px}.meta{font-size:12px;color:var(--muted)}
 .actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:9px}
-.badge{display:inline-block;padding:2px 7px;border-radius:999px;font-size:11px;font-weight:700;background:var(--ok-bg);color:var(--ok)}
+.badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;background:var(--ok-bg);color:var(--ok)}
 .badge.off{background:var(--danger-bg);color:var(--danger)}
-.badge.waitpay{background:#fef3c7;color:#92400e}
+.badge.waitpay{background:var(--warn-bg);color:var(--warn)}
 .badge.verify{background:#dbeafe;color:#1e40af}
-.filter-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.badge.u1{background:#dc2626;color:#fff}
+.badge.u3{background:#ea580c;color:#fff}
+.badge.u7{background:#d97706;color:#fff}
+.badge.addon{background:#f3e8ff;color:#6b21a8}
+.filter-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-top:9px}
 .filter-tabs button.active{background:var(--accent);color:#fff;border-color:var(--accent)}
 .pay-detail-grid{display:grid;grid-template-columns:1fr;gap:8px;margin-top:8px;padding:9px;border-radius:8px;background:#f9fafb;border:1px solid var(--line)}
 .proof-thumb{max-width:220px;max-height:150px;border-radius:8px;border:1px solid var(--line);cursor:pointer;object-fit:contain;background:#fff;display:block;margin-top:4px}
 .mismatch-warn{margin-top:6px;padding:7px 9px;border-radius:8px;background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;font-size:12px;font-weight:600}
-.modal-bg{display:none;position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:100;align-items:center;justify-content:center;padding:16px}
-.modal-box{background:#fff;border-radius:12px;padding:12px;max-width:720px;width:100%;max-height:90vh;overflow:auto;text-align:center}
+.ok-banner{margin-top:6px;padding:7px 9px;border-radius:8px;background:#f0fdf4;border:1px solid #bbf7d0;color:#166534;font-size:12px;font-weight:600}
+.modal-bg{display:none;position:fixed;inset:0;background:rgba(0,0,0,.72);z-index:100;align-items:center;justify-content:center;padding:14px}
+.modal-box{background:#fff;border-radius:14px;padding:16px;max-width:820px;width:100%;max-height:92vh;overflow:auto;text-align:left}
+.modal-box.center{max-width:720px;text-align:center}
 .modal-box img{max-width:100%;max-height:75vh;border-radius:8px}
-@media(min-width:900px){.grid{grid-template-columns:320px 1fr}.wrap{padding:18px}.item{padding:10px 12px}.pay-detail-grid{grid-template-columns:1fr 220px}}
-@media(max-width:899px){.grid{grid-template-columns:1fr}.wrap{padding:12px}button{padding:11px}.actions button{flex:1 1 30%}}
+.detail-sec{border:1px solid var(--line);border-radius:10px;padding:11px;margin-top:10px;background:#f9fafb}
+.detail-sec h4{margin:0 0 8px;font-size:13px;font-weight:700}
+.addon-chips{display:flex;gap:6px;flex-wrap:wrap}
+.two-col{display:grid;grid-template-columns:1fr;gap:10px}
+@media(min-width:900px){
+  .grid{grid-template-columns:320px 1fr}
+  .kpi-grid{grid-template-columns:repeat(4,1fr)}
+  .wrap{padding:18px}
+  .pay-detail-grid{grid-template-columns:1fr 220px}
+  .two-col{grid-template-columns:1fr 1fr}
+}
+@media(max-width:899px){.grid{grid-template-columns:1fr}.wrap{padding:12px}button{padding:10px}.actions button{flex:1 1 42%}}
 </style></head>
 <body>
-<div class="top"><div><b>Admin Lisensi</b><br><span>Verifikasi Pembayaran &amp; Kontrol Lisensi</span></div><span id="pesan"></span></div>
+<div class="top">
+  <div><b>Admin KasirMudah</b><br><span>Dashboard Ringkasan, Verifikasi &amp; Kontrol Toko</span></div>
+  <span id="pesan">Silakan login admin</span>
+</div>
+
 <div class="wrap"><div class="grid">
-<div>
-<div class="card"><h3>Login Admin</h3><input id="pass" type="password" placeholder="Password Admin"><div class="row" style="margin-top:9px"><button class="primary" onclick="login()">Login</button><button onclick="gantiPassword()">Ganti Password</button></div></div>
-<div class="card" style="margin-top:12px"><h3>Buat Lisensi Baru</h3><input id="newKode" placeholder="Kode ex: KM-ABC1-2DEF"><input id="newTanggal" type="date" style="margin-top:8px"><div class="row" style="margin-top:8px"><select id="newTier"><option value="RM 29">RM 29</option><option value="RM 59">RM 59</option><option value="RM 99">RM 99</option></select><select id="newPeriode"><option value="bulanan">Bulanan</option><option value="tahunan">Tahunan</option></select></div><button class="primary" onclick="buatLisensi()" style="width:100%;margin-top:9px">Buat Lisensi</button></div>
-<div class="card" style="margin-top:12px"><h3>Cari &amp; Filter</h3><input id="cari" placeholder="Cari kode_warung"><div class="row" style="margin-top:9px"><button onclick="cariLisensi()">Cari</button><button onclick="loadSemua()">Semua</button><button onclick="refreshPembayaran()">Refresh Bayar</button></div></div>
-</div>
-<div>
-<div class="card" id="panelMultiWarung" style="display:none;margin-bottom:12px">
-  <div class="row" style="align-items:center;justify-content:space-between">
-    <h3 style="margin:0">Omzet Semua Warung <span class="meta">(Read-Only)</span></h3>
-    <button class="small" style="flex:0 0 auto" onclick="loadMultiWarungOmset()">Refresh</button>
-  </div>
-  <div id="multiWarungSummary" class="meta" style="margin-top:8px">Memuat...</div>
-  <div id="listMultiWarung" style="margin-top:8px"></div>
-</div>
+  <div>
+    <div class="card">
+      <h3>Login Admin</h3>
+      <input id="pass" type="password" placeholder="Password Admin" onkeydown="if(event.key==='Enter')login()">
+      <div class="row" style="margin-top:9px">
+        <button class="primary" onclick="login()">Login</button>
+        <button onclick="gantiPassword()">Info Password</button>
+      </div>
+    </div>
 
-<div class="card">
-  <h3>Filter Status Pembayaran</h3>
-  <div class="filter-tabs" id="payFilterTabs">
-    <button class="small active" data-st="Menunggu Verifikasi" onclick="pilihFilterStatus(this)">Menunggu Verifikasi</button>
-    <button class="small" data-st="Menunggu Bayaran" onclick="pilihFilterStatus(this)">Menunggu Bayaran</button>
-    <button class="small" data-st="Aktif" onclick="pilihFilterStatus(this)">Aktif</button>
-    <button class="small" data-st="Ditolak" onclick="pilihFilterStatus(this)">Ditolak</button>
-    <button class="small" data-st="all" onclick="pilihFilterStatus(this)">Semua</button>
-  </div>
-</div>
+    <div class="card" style="margin-top:12px">
+      <h3>Buat Lisensi Baru</h3>
+      <input id="newKode" placeholder="Kode ex: KM-ABC1-2DEF">
+      <input id="newNama" placeholder="Nama Toko (opsional)" style="margin-top:8px">
+      <input id="newTanggal" type="date" style="margin-top:8px">
+      <div class="row" style="margin-top:8px">
+        <select id="newTier"><option value="RM 29">RM 29</option><option value="RM 59">RM 59</option><option value="RM 99">RM 99</option></select>
+        <select id="newPeriode"><option value="bulanan">Bulanan</option><option value="tahunan">Tahunan</option></select>
+      </div>
+      <button class="primary" onclick="buatLisensi()" style="width:100%;margin-top:9px">Buat Lisensi</button>
+    </div>
 
-<div class="card" style="margin-top:12px"><h3>Verifikasi Perpanjang</h3><div id="list">Belum login</div></div>
-<div class="card" style="margin-top:12px"><h3>Verifikasi Add-on</h3><div id="listAddon">Belum login</div></div>
-<div class="card" style="margin-top:12px"><h3>Log Aktivitas Pembayaran (Permanen — Tidak Bisa Dihapus)</h3><div id="listPaymentLogs">Belum login</div></div>
-<div class="card" style="margin-top:12px"><h3>Semua Lisensi &bull; Paling cepat habis di atas</h3><div id="listLisensi"></div></div>
-</div>
+    <div class="card" id="panelMultiWarung" style="display:none;margin-top:12px">
+      <div class="row" style="justify-content:space-between">
+        <h3 style="margin:0">Omzet Semua Warung</h3>
+        <button class="small" style="flex:0 0 auto" onclick="loadMultiWarungOmset()">Refresh</button>
+      </div>
+      <div id="multiWarungSummary" class="meta" style="margin-top:8px">Memuat...</div>
+      <div id="listMultiWarung" style="margin-top:8px"></div>
+    </div>
+  </div>
+
+  <div>
+    <!-- 1. DASHBOARD RINGKASAN + 8. EKSPOR LAPORAN -->
+    <div class="card">
+      <div class="row" style="justify-content:space-between;flex-wrap:wrap;margin-bottom:10px">
+        <h3 style="margin:0">Dashboard Ringkasan</h3>
+        <div class="row" style="flex:0 0 auto;gap:6px">
+          <input id="laporanBulan" type="month" style="width:auto;padding:6px 8px;font-size:12px">
+          <button class="primary small" style="flex:0 0 auto" onclick="unduhLaporanBulanan()">Unduh Laporan Bulan Ini</button>
+          <button class="small" style="flex:0 0 auto" onclick="refreshSemuaAdmin()">Refresh Semua</button>
+        </div>
+      </div>
+      <div class="kpi-grid">
+        <div class="kpi"><div class="kpi-label">Total Toko Aktif</div><div class="kpi-val" id="kpiAktif">-</div></div>
+        <div class="kpi"><div class="kpi-label">Menunggu Verifikasi</div><div class="kpi-val" id="kpiVerif" style="color:#1e40af">-</div></div>
+        <div class="kpi"><div class="kpi-label">Mau Habis (&le; 7 Hari)</div><div class="kpi-val" id="kpiHabis" style="color:#b91c1c">-</div></div>
+        <div class="kpi"><div class="kpi-label">Pemasukan Bulan Ini</div><div class="kpi-val" id="kpiPemasukan" style="color:#166534">-</div></div>
+      </div>
+    </div>
+
+    <!-- 7. PENGINGAT OTOMATIS -->
+    <div class="card" id="panelReminders" style="margin-top:12px;border-color:#fecaca;background:#fffafa">
+      <div class="row" style="justify-content:space-between">
+        <h3 style="margin:0;color:#991b1b">Pengingat Otomatis &bull; Toko Mau Habis (1, 3, 7 Hari)</h3>
+        <span class="meta" id="reminderCountMeta">Belum login</span>
+      </div>
+      <div id="listReminders" style="margin-top:6px"><span class="meta">Belum login</span></div>
+    </div>
+
+    <!-- 2. PENCARIAN DAN FILTER -->
+    <div class="card" style="margin-top:12px">
+      <h3>Pencarian &amp; Filter</h3>
+      <div class="row">
+        <input id="cari" placeholder="Cari nama toko, kode toko, nomor pesanan, atau nomor HP..." onkeydown="if(event.key==='Enter')terapkanCariFilter()">
+        <button class="primary" style="flex:0 0 90px" onclick="terapkanCariFilter()">Cari</button>
+        <button style="flex:0 0 80px" onclick="resetCariFilter()">Reset</button>
+      </div>
+      <div class="filter-tabs" id="payFilterTabs">
+        <button class="small active" data-st="Menunggu Verifikasi" onclick="pilihFilterStatus(this)">Menunggu Verifikasi</button>
+        <button class="small" data-st="Aktif" onclick="pilihFilterStatus(this)">Aktif</button>
+        <button class="small" data-st="Ditolak" onclick="pilihFilterStatus(this)">Ditolak</button>
+        <button class="small" data-st="Mau Habis" onclick="pilihFilterStatus(this)">Mau Habis</button>
+        <button class="small" data-st="Menunggu Bayaran" onclick="pilihFilterStatus(this)">Menunggu Bayaran</button>
+        <button class="small" data-st="all" onclick="pilihFilterStatus(this)">Semua</button>
+      </div>
+    </div>
+
+    <!-- 3. DAFTAR TOKO (KLIK 1 KALI -> DETAIL USER) -->
+    <div class="card" style="margin-top:12px">
+      <div class="row" style="justify-content:space-between">
+        <h3 style="margin:0">Daftar Toko &amp; Lisensi (Klik Toko untuk Detail 1 Klik)</h3>
+        <span class="meta">Prioritas habis &le; 7 hari di atas</span>
+      </div>
+      <div id="listLisensi" style="margin-top:6px"><span class="meta">Belum login</span></div>
+    </div>
+
+    <!-- 5. VERIFIKASI PEMBAYARAN -->
+    <div class="card" style="margin-top:12px"><h3>Verifikasi Perpanjang</h3><div id="list">Belum login</div></div>
+    <div class="card" style="margin-top:12px"><h3>Verifikasi Add-on</h3><div id="listAddon">Belum login</div></div>
+
+    <!-- 6. LOG AKTIVITAS PERMANEN -->
+    <div class="card" style="margin-top:12px">
+      <div class="row" style="justify-content:space-between">
+        <h3 style="margin:0">Log Aktivitas Admin &amp; Pembayaran</h3>
+        <span class="badge off">Permanen &bull; Tidak Bisa Diedit / Dihapus</span>
+      </div>
+      <div id="listPaymentLogs" style="margin-top:6px">Belum login</div>
+    </div>
+  </div>
 </div></div>
 
+<!-- MODAL ZOOM BUKTI TRANSFER -->
 <div id="buktiModal" class="modal-bg" onclick="tutupModalBukti()">
-  <div class="modal-box" onclick="event.stopPropagation()">
+  <div class="modal-box center" onclick="event.stopPropagation()">
     <img id="buktiModalImg" src="" alt="Bukti transfer">
     <div style="margin-top:10px"><button class="primary" onclick="tutupModalBukti()">Tutup</button></div>
+  </div>
+</div>
+
+<!-- 3 & 4. MODAL DETAIL TOKO 1 KLIK + AKSI LENGKAP WAJIB ALASAN -->
+<div id="storeDetailModal" class="modal-bg" onclick="tutupDetailToko()">
+  <div class="modal-box" onclick="event.stopPropagation()">
+    <div class="row" style="justify-content:space-between;align-items:flex-start">
+      <div>
+        <b id="detTitle" style="font-size:16px">Detail Toko</b>
+        <div id="detSub" class="meta">Memuat...</div>
+      </div>
+      <button class="small" style="flex:0 0 auto" onclick="tutupDetailToko()">Tutup</button>
+    </div>
+
+    <div id="detBody" style="margin-top:10px">Memuat detail...</div>
   </div>
 </div>
 
@@ -84,11 +200,30 @@ button.small{padding:6px 9px;font-size:12px;border-radius:7px}
 <script>
 var adminToken = '';
 var currentPayStatusFilter = 'Menunggu Verifikasi';
+var currentSearchQuery = '';
+var currentDetailKode = '';
+
+(function initDefaultMonth(){
+  var el = document.getElementById('laporanBulan');
+  if(el && !el.value){
+    var d = new Date();
+    el.value = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+  }
+})();
 
 function esc(s){ return String(s === undefined || s === null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
 function ambilId(row){ return row.rowId || row.$id || row.id || ''; }
-function sisaHari(tgl){ if(!tgl) return '-'; var d=new Date(tgl); var n=new Date(); n.setHours(0,0,0,0); d.setHours(0,0,0,0); return Math.ceil((d-n)/86400000) + ' hari'; }
 function fmtWaktu(iso){ return iso ? String(iso).slice(0, 19).replace('T', ' ') : '-'; }
+function fmtAngkaAdmin(n){
+  var val = Number(n) || 0;
+  return val.toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+}
+function setPesan(msg, isOk){
+  var el = document.getElementById('pesan');
+  if(!el) return;
+  el.textContent = msg || '';
+  el.className = isOk ? 'okmsg' : '';
+}
 
 function lihatBukti(src){
   if(!src) return;
@@ -99,18 +234,17 @@ function tutupModalBukti(){
   document.getElementById('buktiModal').style.display = 'none';
   document.getElementById('buktiModalImg').src = '';
 }
+function tutupDetailToko(){
+  document.getElementById('storeDetailModal').style.display = 'none';
+  currentDetailKode = '';
+}
 
 async function adminPost(url, body){
   var headers = { 'Content-Type': 'application/json' };
   if(adminToken) headers['Authorization'] = 'Bearer ' + adminToken;
   var r;
   try{
-    r = await fetch(url, {
-      method: 'POST',
-      headers: headers,
-      credentials: 'same-origin',
-      body: JSON.stringify(body || {})
-    });
+    r = await fetch(url, { method: 'POST', headers: headers, credentials: 'same-origin', body: JSON.stringify(body || {}) });
   }catch(_){
     throw new Error('Koneksi gagal');
   }
@@ -122,40 +256,395 @@ async function adminGet(url){
   if(adminToken) headers['Authorization'] = 'Bearer ' + adminToken;
   var r;
   try{
-    r = await fetch(url, {
-      method: 'GET',
-      headers: headers,
-      credentials: 'same-origin'
-    });
+    r = await fetch(url, { method: 'GET', headers: headers, credentials: 'same-origin' });
   }catch(_){
     throw new Error('Koneksi gagal');
   }
   var d = await r.json().catch(function(){ return {}; });
   return { ok: r.ok, status: r.status, data: d };
 }
-function fmtAngkaAdmin(n){
-  var val = Number(n) || 0;
-  return val.toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+
+function refreshSemuaAdmin(){
+  loadOverview();
+  loadMultiWarungOmset();
+  refreshPembayaran();
 }
+function refreshPembayaran(){
+  loadList();
+  loadAddonRequests();
+  loadPaymentLogs();
+}
+function terapkanCariFilter(){
+  currentSearchQuery = (document.getElementById('cari') || {}).value ? document.getElementById('cari').value.trim() : '';
+  loadOverview();
+  loadList();
+  loadAddonRequests();
+}
+function resetCariFilter(){
+  var inp = document.getElementById('cari');
+  if(inp) inp.value = '';
+  currentSearchQuery = '';
+  loadOverview();
+  loadList();
+  loadAddonRequests();
+}
+function pilihFilterStatus(btn){
+  currentPayStatusFilter = btn.getAttribute('data-st') || 'Menunggu Verifikasi';
+  document.querySelectorAll('#payFilterTabs button').forEach(function(b){ b.classList.remove('active'); });
+  btn.classList.add('active');
+  loadOverview();
+  loadList();
+  loadAddonRequests();
+}
+
+async function login(){
+  var input = document.getElementById('pass').value.trim();
+  if(!input){
+    setPesan('Isi password admin dulu');
+    return;
+  }
+  setPesan('Cek password...');
+  try{
+    var srv = await adminPost('/api/admin/session', { password: input });
+    if(!srv.ok || !srv.data || !srv.data.ok){
+      adminToken = '';
+      var panelOff = document.getElementById('panelMultiWarung');
+      if(panelOff) panelOff.style.display = 'none';
+      setPesan((srv.data && srv.data.error) || 'Password salah');
+      return;
+    }
+    adminToken = srv.data.token || '';
+    setPesan('Login berhasil', true);
+    refreshSemuaAdmin();
+  }catch(e){
+    setPesan((e && e.message === 'Koneksi gagal') ? 'Koneksi gagal' : ('Error: ' + e.message));
+  }
+}
+async function gantiPassword(){
+  setPesan('Password admin dikelola di environment variable ADMIN_PASSWORD.');
+}
+
+function badgeReminder(level, sisa){
+  if(level === '1 hari') return '<span class="badge u1">HABIS ' + (sisa <= 0 ? 'HARI INI' : '1 HARI LAGI') + '</span>';
+  if(level === '3 hari') return '<span class="badge u3">HABIS ' + esc(sisa) + ' HARI LAGI</span>';
+  if(level === '7 hari') return '<span class="badge u7">HABIS ' + esc(sisa) + ' HARI LAGI</span>';
+  return '';
+}
+
+async function loadOverview(){
+  var bulan = (document.getElementById('laporanBulan') || {}).value || '';
+  var qs = '?bulan=' + encodeURIComponent(bulan) +
+    '&q=' + encodeURIComponent(currentSearchQuery) +
+    '&status=' + encodeURIComponent(currentPayStatusFilter);
+  var res = await adminGet('/api/admin/overview' + qs);
+  if(!res.ok || !res.data || !res.data.ok){
+    document.getElementById('listLisensi').innerHTML = '<span class="meta">Gagal memuat daftar toko (' + esc(res.status) + ')</span>';
+    return;
+  }
+  var sum = res.data.summary || {};
+  document.getElementById('kpiAktif').textContent = sum.totalTokoAktif !== undefined ? sum.totalTokoAktif : '-';
+  document.getElementById('kpiVerif').textContent = sum.totalMenungguVerifikasi !== undefined ? sum.totalMenungguVerifikasi : '-';
+  document.getElementById('kpiHabis').textContent = sum.totalMauHabis7Hari !== undefined ? sum.totalMauHabis7Hari : '-';
+  document.getElementById('kpiPemasukan').textContent = 'RM ' + fmtAngkaAdmin(sum.pemasukanBulanIni || 0);
+
+  // Render Pengingat Otomatis
+  var remRows = Array.isArray(res.data.reminders) ? res.data.reminders : [];
+  document.getElementById('reminderCountMeta').textContent = remRows.length + ' toko perlu perhatian';
+  var remEl = document.getElementById('listReminders');
+  if(!remRows.length){
+    remEl.innerHTML = '<span class="meta">Tidak ada toko yang akan habis dalam 7 hari ke depan.</span>';
+  } else {
+    remEl.innerHTML = remRows.map(function(r){
+      var cls = r.reminder_level === '1 hari' ? 'urgent-1' : (r.reminder_level === '3 hari' ? 'urgent-3' : 'urgent-7');
+      return '<div class="item clickable ' + cls + '" data-open-store="' + esc(r.kode_warung) + '">' +
+        '<div class="row" style="justify-content:space-between;flex-wrap:wrap">' +
+          '<div><b>' + esc(r.nama_warung || 'Tanpa Nama') + '</b> (' + esc(r.kode_warung) + ') ' + badgeReminder(r.reminder_level, r.sisa_hari) + '</div>' +
+          '<button class="small primary" style="flex:0 0 auto" data-open-store="' + esc(r.kode_warung) + '">Lihat Detail</button>' +
+        '</div>' +
+        '<div class="meta">Habis pada: <b>' + esc(r.sampai_tanggal) + '</b> &bull; Tier: ' + esc(r.tier) +
+          (r.no_wa ? ' &bull; HP: <b>' + esc(r.no_wa) + '</b>' : '') +
+          (r.email_pembeli ? ' &bull; ' + esc(r.email_pembeli) : '') +
+        '</div>' +
+      '</div>';
+    }).join('');
+  }
+
+  // Render Daftar Toko (sudah diurutkan dengan mau habis <= 7 hari di atas)
+  var stores = Array.isArray(res.data.stores) ? res.data.stores : [];
+  var listEl = document.getElementById('listLisensi');
+  if(!stores.length){
+    listEl.innerHTML = '<span class="meta">Tidak ada toko cocok dengan pencarian / filter.</span>';
+    return;
+  }
+  listEl.innerHTML = stores.map(function(s){
+    var urgentCls = s.reminder_level === '1 hari' ? 'urgent-1' : (s.reminder_level === '3 hari' ? 'urgent-3' : (s.reminder_level === '7 hari' ? 'urgent-7' : ''));
+    var statusBadge = !s.aktif
+      ? '<span class="badge off">DIBLOKIR</span>'
+      : (s.aktif_efektif ? '<span class="badge">AKTIF</span>' : '<span class="badge off">HABIS</span>');
+    var sisaTxt = (s.sisa_hari === null || s.sisa_hari === undefined) ? '-' : (s.sisa_hari + ' hari');
+    var addonsHtml = (s.addons_aktif && s.addons_aktif.length)
+      ? s.addons_aktif.map(function(a){ return '<span class="badge addon">' + esc(a) + '</span>'; }).join(' ')
+      : '<span class="meta">Tidak ada add-on tambahan</span>';
+
+    return '<div class="item clickable ' + urgentCls + '" data-open-store="' + esc(s.kode_warung) + '">' +
+      '<div class="row" style="justify-content:space-between;flex-wrap:wrap">' +
+        '<div><b>' + esc(s.nama_warung || 'Tanpa Nama') + '</b> (' + esc(s.kode_warung) + ') ' +
+          statusBadge + ' ' +
+          '<span class="badge" style="background:#eef2ff;color:#3730a3">' + esc(s.tier) + ' &bull; ' + esc(s.periode) + '</span> ' +
+          badgeReminder(s.reminder_level, s.sisa_hari) +
+        '</div>' +
+        '<button class="small primary" style="flex:0 0 auto" data-open-store="' + esc(s.kode_warung) + '">Detail 1 Klik</button>' +
+      '</div>' +
+      '<div class="meta" style="margin-top:4px">Aktif sampai: <b>' + esc(s.sampai_tanggal || '-') + '</b> &bull; Sisa: <b>' + esc(sisaTxt) + '</b>' +
+        (s.no_wa ? ' &bull; No HP: <b>' + esc(s.no_wa) + '</b>' : '') +
+        (s.email_pembeli ? ' &bull; Email: ' + esc(s.email_pembeli) : '') +
+      '</div>' +
+      '<div class="addon-chips" style="margin-top:6px">' + addonsHtml + '</div>' +
+    '</div>';
+  }).join('');
+}
+
+document.getElementById('listReminders').addEventListener('click', function(e){
+  var el = e.target && e.target.closest ? e.target.closest('[data-open-store]') : null;
+  if(el) bukaDetailToko(el.getAttribute('data-open-store'));
+});
+document.getElementById('listLisensi').addEventListener('click', function(e){
+  var el = e.target && e.target.closest ? e.target.closest('[data-open-store]') : null;
+  if(el) bukaDetailToko(el.getAttribute('data-open-store'));
+});
+
+async function bukaDetailToko(kode){
+  if(!kode) return;
+  currentDetailKode = kode;
+  var modal = document.getElementById('storeDetailModal');
+  document.getElementById('detTitle').textContent = 'Detail Toko: ' + kode;
+  document.getElementById('detSub').textContent = 'Memuat data lengkap...';
+  document.getElementById('detBody').innerHTML = '<span class="meta">Memuat...</span>';
+  modal.style.display = 'flex';
+
+  try{
+    var r = await adminGet('/api/admin/store/detail?kode=' + encodeURIComponent(kode));
+    if(!r.ok || !r.data || !r.data.ok){
+      document.getElementById('detBody').innerHTML = '<div class="mismatch-warn">' + esc((r.data && r.data.error) || 'Gagal memuat detail toko.') + '</div>';
+      return;
+    }
+    renderDetailToko(r.data);
+  }catch(e){
+    document.getElementById('detBody').innerHTML = '<div class="mismatch-warn">' + esc(e.message || 'Koneksi gagal') + '</div>';
+  }
+}
+
+function renderDetailToko(data){
+  var s = data.store || {};
+  var lic = data.license || {};
+  var addons = data.addons || { labels: [], fitur: {}, kuota: {} };
+  var bayaran = Array.isArray(data.riwayat_bayaran) ? data.riwayat_bayaran : [];
+  var perpanjang = Array.isArray(data.riwayat_perpanjang) ? data.riwayat_perpanjang : [];
+  var logs = Array.isArray(data.logs) ? data.logs : [];
+
+  document.getElementById('detTitle').textContent = (s.nama_warung || lic.nama_warung || 'Tanpa Nama') + ' (' + esc(lic.kode_warung || s.kode_warung) + ')';
+  document.getElementById('detSub').textContent =
+    'Tier: ' + (lic.tier || '-') + ' (' + (lic.periode || '-') + ') | No HP: ' + (s.no_wa || '-') + ' | Email: ' + (lic.email_pembeli || '-');
+
+  var statusText = !lic.aktif ? '<span class="badge off">DIBLOKIR SEMENTARA</span>' : (s.aktif_efektif ? '<span class="badge">AKTIF</span>' : '<span class="badge off">MASA AKTIF HABIS</span>');
+  var sisaTxt = (s.sisa_hari === null || s.sisa_hari === undefined) ? '-' : (s.sisa_hari + ' hari');
+  var addonBadges = (addons.labels && addons.labels.length)
+    ? addons.labels.map(function(lb){ return '<span class="badge addon">' + esc(lb) + '</span>'; }).join(' ')
+    : '<span class="meta">Belum ada add-on aktif tambahan.</span>';
+
+  var q = addons.kuota || {};
+  var kuotaSummary = 'Kasir: ' + (q.max_kasir || 0) + ', Pelayan: ' + (q.max_pelayan || 0) +
+    ', Dapur: ' + (q.max_dapur || 0) + ', Meja: ' + (q.max_meja || 0) + ', Menu: ' + (q.max_menu || 0);
+
+  var riwayatBayarHtml = bayaran.length
+    ? bayaran.map(function(p){
+        return '<div class="item" style="margin-top:6px;padding:8px">' +
+          '<div class="row" style="justify-content:space-between"><div><b style="font-family:monospace">' + esc(p.nomor_pesanan || '-') + '</b> &bull; ' + esc(p.paket || p.jenis_addon || '-') + '</div>' + badgeStatusPay(p.status) + '</div>' +
+          '<div class="meta">Tipe: ' + esc(p.type) + ' &bull; Paket: RM ' + esc(p.harga_paket) + ' &bull; Dibayar: RM ' + esc(p.jumlah_dibayar) + ' &bull; Tgl: ' + esc(fmtWaktu(p.diproses_pada || p.created_at)) + '</div>' +
+          (p.alasan_tolak ? '<div class="mismatch-warn">Alasan Tolak: ' + esc(p.alasan_tolak) + '</div>' : '') +
+        '</div>';
+      }).join('')
+    : '<span class="meta">Belum ada riwayat pembayaran.</span>';
+
+  var riwayatPerpHtml = perpanjang.length
+    ? perpanjang.map(function(p){
+        return '<div class="item" style="margin-top:6px;padding:8px">' +
+          '<b>' + esc(p.nomor_pesanan || '-') + '</b> &bull; ' + esc(p.paket) + ' (+' + esc(p.tambah_hari) + ' hari) ' + badgeStatusPay(p.status) +
+          '<div class="meta">Diproses: ' + esc(fmtWaktu(p.diproses_pada || p.created_at)) + '</div>' +
+        '</div>';
+      }).join('')
+    : '<span class="meta">Belum ada riwayat perpanjangan paket.</span>';
+
+  var logsHtml = logs.length
+    ? logs.slice(0, 20).map(function(l){
+        var d = l.detail_obj || {};
+        return '<div class="item" style="margin-top:6px;padding:8px">' +
+          '<div class="row" style="justify-content:space-between"><b>' + esc(formatAksiLabel(l.aksi)) + '</b><span class="meta">' + esc(fmtWaktu(l.waktu || l.created_at)) + '</span></div>' +
+          '<div class="meta">Admin: <b>' + esc(l.admin || l.oleh || '-') + '</b>' +
+            (l.dari || l.ke ? ' &bull; ' + esc(l.dari || '-') + ' &rarr; <b>' + esc(l.ke || '-') + '</b>' : '') +
+          '</div>' +
+          ((l.alasan || d.alasan) ? '<div class="meta">Alasan: <b>' + esc(l.alasan || d.alasan) + '</b></div>' : '') +
+        '</div>';
+      }).join('')
+    : '<span class="meta">Belum ada log aktivitas untuk toko ini.</span>';
+
+  document.getElementById('detBody').innerHTML =
+    '<div class="detail-sec">' +
+      '<h4>Ringkasan Lisensi &amp; Add-on Aktif</h4>' +
+      '<div>Status: ' + statusText + ' ' + badgeReminder(s.reminder_level, s.sisa_hari) + '</div>' +
+      '<div style="margin-top:6px">Durasi Aktif Sampai: <b>' + esc(lic.sampai_tanggal || '-') + '</b> (Sisa: <b>' + esc(sisaTxt) + '</b>)</div>' +
+      '<div class="meta" style="margin-top:4px">Kuota Saat Ini: ' + esc(kuotaSummary) + '</div>' +
+      '<div class="addon-chips" style="margin-top:8px">' + addonBadges + '</div>' +
+    '</div>' +
+
+    '<div class="detail-sec" style="background:#fff;border-color:#d1d5db">' +
+      '<h4>Aksi Admin (Semua Aksi Wajib Isi Alasan &amp; Tercatat di Log Permanen)</h4>' +
+      '<label class="meta" style="display:block;margin-bottom:4px"><b>Alasan Aksi (Wajib):</b></label>' +
+      '<input id="detailAlasanInput" placeholder="Contoh: Kompensasi gangguan jaringan / Bonus pelanggan setia / Pelanggaran aturan">' +
+      '<div id="detailActionMsg"></div>' +
+      '<div class="two-col" style="margin-top:10px">' +
+        '<div class="item" style="margin-top:0">' +
+          '<b>Kontrol Durasi &amp; Blokir</b>' +
+          '<div class="row" style="margin-top:8px">' +
+            '<input id="detailHariInput" type="number" min="1" max="3650" value="30" placeholder="Hari">' +
+            '<button class="primary small" onclick="jalankanAksiToko(\'tambah_durasi\')">Tambah Durasi</button>' +
+            '<button class="danger small" onclick="jalankanAksiToko(\'potong_durasi\')">Potong Durasi</button>' +
+          '</div>' +
+          '<div class="actions">' +
+            (lic.aktif
+              ? '<button class="danger small" onclick="jalankanAksiToko(\'blokir\')">Blokir Sementara</button>'
+              : '<button class="ok small" onclick="jalankanAksiToko(\'buka_blokir\')">Buka Blokir</button>') +
+          '</div>' +
+        '</div>' +
+        '<div class="item" style="margin-top:0">' +
+          '<b>Kontrol Add-on Toko</b>' +
+          '<div class="row" style="margin-top:8px">' +
+            '<select id="detailAddonJenis">' +
+              '<option value="pelayan">Kuota Pelayan (+)</option>' +
+              '<option value="kasir">Kuota Kasir (+)</option>' +
+              '<option value="dapur">Kuota Dapur (+)</option>' +
+              '<option value="meja">Kuota Meja (+)</option>' +
+              '<option value="menu">Kuota Menu (+)</option>' +
+              '<option value="katalog">Fitur Katalog Online</option>' +
+              '<option value="laporan">Fitur Laporan Lengkap</option>' +
+              '<option value="backup">Fitur Backup Auto</option>' +
+              '<option value="offline">Fitur Mode Offline</option>' +
+            '</select>' +
+            '<input id="detailAddonQty" type="number" min="1" max="5000" value="1" style="max-width:85px" title="Jumlah kuota (untuk add-on kuota)">' +
+          '</div>' +
+          '<div class="actions">' +
+            '<button class="primary small" onclick="jalankanAksiToko(\'tambah_addon\')">Tambah Add-on</button>' +
+            '<button class="danger small" onclick="jalankanAksiToko(\'hapus_addon\')">Hapus / Nonaktifkan Add-on</button>' +
+          '</div>' +
+        '</div>' +
+      '</div>' +
+    '</div>' +
+
+    '<div class="two-col">' +
+      '<div class="detail-sec"><h4>Riwayat Bayaran (' + bayaran.length + ')</h4>' + riwayatBayarHtml + '</div>' +
+      '<div class="detail-sec"><h4>Riwayat Perpanjang (' + perpanjang.length + ')</h4>' + riwayatPerpHtml + '</div>' +
+    '</div>' +
+
+    '<div class="detail-sec"><h4>Log Aktivitas Toko (Permanen)</h4>' + logsHtml + '</div>';
+}
+
+async function jalankanAksiToko(aksi){
+  var msgEl = document.getElementById('detailActionMsg');
+  var alasanEl = document.getElementById('detailAlasanInput');
+  var alasan = alasanEl ? alasanEl.value.trim() : '';
+  if(!alasan){
+    if(msgEl) msgEl.innerHTML = '<div class="mismatch-warn">Wajib isi alasan sebelum menjalankan aksi.</div>';
+    if(alasanEl) alasanEl.focus();
+    return;
+  }
+  var payload = { kode: currentDetailKode, aksi: aksi, alasan: alasan };
+  if(aksi === 'tambah_durasi' || aksi === 'potong_durasi'){
+    var hari = parseInt((document.getElementById('detailHariInput') || {}).value, 10) || 0;
+    if(!hari || hari <= 0){
+      if(msgEl) msgEl.innerHTML = '<div class="mismatch-warn">Jumlah hari harus lebih dari 0.</div>';
+      return;
+    }
+    payload.hari = hari;
+  }
+  if(aksi === 'tambah_addon' || aksi === 'hapus_addon'){
+    payload.jenis_addon = (document.getElementById('detailAddonJenis') || {}).value || '';
+    payload.jumlah = parseInt((document.getElementById('detailAddonQty') || {}).value, 10) || 1;
+  }
+  if(msgEl) msgEl.innerHTML = '<div class="meta" style="margin-top:6px">Menyimpan aksi...</div>';
+  try{
+    var r = await adminPost('/api/admin/store/action', payload);
+    if(!r.ok || !r.data || !r.data.ok){
+      if(msgEl) msgEl.innerHTML = '<div class="mismatch-warn">' + esc((r.data && r.data.error) || 'Gagal menjalankan aksi.') + '</div>';
+      return;
+    }
+    setPesan((r.data.ringkasan || aksi) + ' berhasil (' + currentDetailKode + ')', true);
+    await bukaDetailToko(currentDetailKode);
+    var refreshedMsgEl = document.getElementById('detailActionMsg');
+    if(refreshedMsgEl) refreshedMsgEl.innerHTML = '<div class="ok-banner">Berhasil: ' + esc(r.data.ringkasan || aksi) + ' &bull; Tercatat di log permanen.</div>';
+    loadOverview();
+    loadPaymentLogs();
+  }catch(e){
+    if(msgEl) msgEl.innerHTML = '<div class="mismatch-warn">' + esc(e.message || 'Koneksi gagal') + '</div>';
+  }
+}
+
+async function unduhLaporanBulanan(){
+  if(!adminToken){
+    setPesan('Silakan login admin dulu sebelum mengunduh laporan.');
+    return;
+  }
+  var bulan = (document.getElementById('laporanBulan') || {}).value || '';
+  try{
+    var r = await adminGet('/api/admin/reports/monthly?bulan=' + encodeURIComponent(bulan));
+    if(!r.ok || !r.data || !r.data.ok){
+      setPesan((r.data && r.data.error) || 'Gagal mengambil laporan bulanan.');
+      return;
+    }
+    var csvCell = function(v){
+      var str = String(v === undefined || v === null ? '' : v);
+      return '"' + str.replace(/"/g, '""') + '"';
+    };
+    var lines = [];
+    lines.push(['Nomor Pesanan', 'Tanggal', 'Kode Toko', 'Nama Toko', 'No HP', 'Tipe', 'Paket', 'Jumlah Dibayar (RM)'].map(csvCell).join(','));
+    var items = Array.isArray(r.data.items) ? r.data.items : [];
+    items.forEach(function(it){
+      lines.push([
+        it.nomor_pesanan || '-',
+        it.tanggal || '-',
+        it.kode_warung || '-',
+        it.nama_warung || '-',
+        it.no_wa || '-',
+        it.tipe || '-',
+        it.paket || '-',
+        Number(it.jumlah_dibayar) || 0
+      ].map(csvCell).join(','));
+    });
+    lines.push(['', '', '', '', '', '', 'TOTAL PEMASUKAN (' + (r.data.bulan || bulan) + ')', Number(r.data.total_pemasukan) || 0].map(csvCell).join(','));
+    var blob = new Blob([lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+    var urlObj = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = urlObj;
+    a.download = 'laporan-pemasukan-' + (r.data.bulan || bulan || 'bulanan') + '.csv';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function(){ URL.revokeObjectURL(urlObj); }, 1000);
+    setPesan('Laporan ' + (r.data.bulan || '') + ' diunduh (' + items.length + ' transaksi, total RM ' + fmtAngkaAdmin(r.data.total_pemasukan || 0) + ')', true);
+  }catch(e){
+    setPesan(e.message || 'Gagal mengunduh laporan');
+  }
+}
+
 async function loadMultiWarungOmset(){
   var panel = document.getElementById('panelMultiWarung');
   var sumEl = document.getElementById('multiWarungSummary');
   var listEl = document.getElementById('listMultiWarung');
   if(!panel || !sumEl || !listEl) return;
-  if(!adminToken){
-    panel.style.display = 'none';
-    return;
-  }
+  if(!adminToken){ panel.style.display = 'none'; return; }
   panel.style.display = 'block';
   sumEl.textContent = 'Memuat rekap semua warung...';
   try{
     var r = await adminGet('/api/admin/multi-warung/omset');
-    if(r.status === 401 || r.status === 403){
-      panel.style.display = 'none';
-      sumEl.textContent = 'Sesi admin diperlukan';
-      listEl.innerHTML = '';
-      return;
-    }
     if(!r.ok || !r.data || !r.data.ok){
       sumEl.textContent = (r.data && r.data.error) || ('Gagal memuat (' + r.status + ')');
       listEl.innerHTML = '';
@@ -169,68 +658,20 @@ async function loadMultiWarungOmset(){
       ' &bull; Total Warung: ' + esc(d.jumlahWarung) + '</span>' +
       '</div>';
     var rows = Array.isArray(d.warungs) ? d.warungs : [];
-    if(!rows.length){
-      listEl.innerHTML = '<span class="meta">Belum ada data warung.</span>';
-      return;
-    }
-    listEl.innerHTML = rows.map(function(w){
+    listEl.innerHTML = rows.length ? rows.map(function(w){
       return '<div class="item">' +
         '<b>' + esc(w.kode_warung) + '</b> ' +
         (w.nama_warung ? '<span class="meta">(' + esc(w.nama_warung) + ')</span> ' : '') +
         (w.aktif ? '<span class="badge">AKTIF</span>' : '<span class="badge off">MATI</span>') +
-        '<div class="meta">Bulan Ini (' + esc(d.bulanIni) + '): <b>' + esc(fmtAngkaAdmin(w.omsetBulanIni)) + '</b> &bull; ' +
-        'Bulan Lalu (' + esc(d.bulanLalu) + '): <b>' + esc(fmtAngkaAdmin(w.omsetBulanLalu)) + '</b>' +
-        (w.hasRekap ? '' : ' &bull; <i>Belum ada rekap</i>') +
-        '</div></div>';
-    }).join('');
+        '<div class="meta">Bulan Ini: <b>' + esc(fmtAngkaAdmin(w.omsetBulanIni)) + '</b> &bull; Bulan Lalu: <b>' + esc(fmtAngkaAdmin(w.omsetBulanLalu)) + '</b></div>' +
+      '</div>';
+    }).join('') : '<span class="meta">Belum ada data warung.</span>';
   }catch(e){
     sumEl.textContent = e.message || 'Koneksi gagal';
     listEl.innerHTML = '';
   }
 }
 
-function refreshPembayaran(){
-  loadList();
-  loadAddonRequests();
-  loadPaymentLogs();
-}
-
-function pilihFilterStatus(btn){
-  currentPayStatusFilter = btn.getAttribute('data-st') || 'Menunggu Verifikasi';
-  document.querySelectorAll('#payFilterTabs button').forEach(function(b){ b.classList.remove('active'); });
-  btn.classList.add('active');
-  loadList();
-  loadAddonRequests();
-}
-
-async function login(){
-  var input = document.getElementById('pass').value.trim();
-  if(!input){
-    document.getElementById('pesan').textContent = 'Isi password admin dulu';
-    return;
-  }
-  document.getElementById('pesan').textContent = 'Cek password...';
-  try{
-    var srv = await adminPost('/api/admin/session', { password: input });
-    if(!srv.ok || !srv.data || !srv.data.ok){
-      adminToken = '';
-      var panelOff = document.getElementById('panelMultiWarung');
-      if(panelOff) panelOff.style.display = 'none';
-      document.getElementById('pesan').textContent = (srv.data && srv.data.error) || 'Password salah';
-      return;
-    }
-    adminToken = srv.data.token || '';
-    document.getElementById('pesan').textContent = 'Login berhasil';
-    loadMultiWarungOmset();
-    refreshPembayaran();
-    loadSemua();
-  }catch(e){
-    document.getElementById('pesan').textContent = (e && e.message === 'Koneksi gagal') ? 'Koneksi gagal' : ('Error: ' + e.message);
-  }
-}
-async function gantiPassword(){
-  document.getElementById('pesan').textContent = 'Password admin dikelola di environment variable ADMIN_PASSWORD.';
-}
 function tebakTierPaket(paket){
   var s = String(paket || '').toUpperCase();
   if(s.indexOf('990') !== -1 || s.indexOf('99') !== -1) return 'RM 99';
@@ -248,7 +689,6 @@ function badgeStatusPay(st){
   if(st === 'Ditolak') return '<span class="badge off">Ditolak</span>';
   return '<span class="badge waitpay">Menunggu Bayaran</span>';
 }
-
 function renderBuktiSection(x){
   if(x.bukti_bayar){
     return '<div><span class="meta">Screenshot Bukti:</span><img class="proof-thumb" src="' + esc(x.bukti_bayar) + '" alt="Bukti transfer" data-zoom-src="' + esc(x.bukti_bayar) + '"></div>';
@@ -257,10 +697,11 @@ function renderBuktiSection(x){
 }
 
 async function loadList(){
-  var res = await adminGet('/api/admin/requests/list?type=perpanjang&status=' + encodeURIComponent(currentPayStatusFilter));
+  var url = '/api/admin/requests/list?type=perpanjang&status=' + encodeURIComponent(currentPayStatusFilter) + '&q=' + encodeURIComponent(currentSearchQuery);
+  var res = await adminGet(url);
   if(!res.ok){ document.getElementById('list').innerHTML = 'Gagal load. Status: ' + esc(res.status); return; }
   var rows = res.data.rows || [];
-  if(!rows.length){ document.getElementById('list').innerHTML='<span class="meta">Tidak ada data untuk filter: ' + esc(currentPayStatusFilter) + '</span>'; return; }
+  if(!rows.length){ document.getElementById('list').innerHTML = '<span class="meta">Tidak ada data untuk filter: ' + esc(currentPayStatusFilter) + '</span>'; return; }
   document.getElementById('list').innerHTML = rows.map(function(x){
     var id = ambilId(x);
     var tDef = tebakTierPaket(x.paket);
@@ -274,20 +715,22 @@ async function loadList(){
 
     var warnHtml = '';
     if(isVerify && !hasProof){
-      warnHtml = '<div class="mismatch-warn">Bukti transfer belum ada — tombol Setuju dinonaktifkan.</div>';
+      warnHtml = '<div class="mismatch-warn">Bukti transfer belum ada &mdash; tombol Setuju dinonaktifkan.</div>';
     } else if(isVerify && !amountMatch){
-      warnHtml = '<div class="mismatch-warn">Jumlah dibayar (RM ' + esc(jumlahBayar) + ') tidak sama dengan harga paket (RM ' + esc(hargaPaket) + ') — tombol Setuju dinonaktifkan.</div>';
+      warnHtml = '<div class="mismatch-warn">Jumlah dibayar (RM ' + esc(jumlahBayar) + ') tidak sama dengan harga paket (RM ' + esc(hargaPaket) + ') &mdash; tombol Setuju dinonaktifkan.</div>';
     }
 
     return '<div class="item">' +
       '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">' +
-        '<div><b style="font-family:monospace">' + esc(x.nomor_pesanan || '-') + '</b> &bull; <b>' + esc(x.nama_warung || 'Tanpa Nama') + '</b> (' + esc(x.kode_warung) + ')</div>' +
+        '<div><b style="font-family:monospace">' + esc(x.nomor_pesanan || '-') + '</b> &bull; <b>' + esc(x.nama_warung || 'Tanpa Nama') + '</b> (' + esc(x.kode_warung) + ')' +
+          (x.no_wa ? ' &bull; <span class="meta">HP: ' + esc(x.no_wa) + '</span>' : '') +
+        '</div>' +
         badgeStatusPay(x.status) +
       '</div>' +
       '<div class="pay-detail-grid">' +
         '<div>' +
           '<div>Paket: <b>' + esc(x.paket) + '</b></div>' +
-          '<div class="meta">Harga Paket: <b>RM ' + esc(hargaPaket) + '</b> &bull; Jumlah Dibayar: <b>RM ' + esc(jumlahBayar) + '</b> &bull; Tgl Transfer: <b>' + esc(x.tanggal_bayar || '-') + '</b></div>' +
+          '<div class="meta">Jumlah Harus Dibayar: <b>RM ' + esc(hargaPaket) + '</b> &bull; Jumlah Dikirim User: <b>RM ' + esc(jumlahBayar) + '</b> &bull; Tgl Transfer: <b>' + esc(x.tanggal_bayar || '-') + '</b></div>' +
           '<div class="meta">Diajukan: ' + esc(x.diajukan_oleh || x.email_pembeli || '-') + ' (' + esc(fmtWaktu(x.diajukan_pada || x.created_at)) + ')</div>' +
           (x.dikirim_bukti_pada ? '<div class="meta">Bukti dikirim: ' + esc(fmtWaktu(x.dikirim_bukti_pada)) + '</div>' : '') +
           (x.diproses_pada ? '<div class="meta">Diproses: ' + esc(x.diproses_oleh || 'Admin') + ' (' + esc(fmtWaktu(x.diproses_pada)) + ')</div>' : '') +
@@ -319,16 +762,13 @@ document.getElementById('list').addEventListener('click', function(e){
   var act = btn.getAttribute('data-req-act');
   var id = btn.getAttribute('data-id') || '';
   var kode = btn.getAttribute('data-kode') || '';
-  if(act === 'approve'){
-    approve(id, kode, btn.getAttribute('data-hari'));
-  }else if(act === 'tolak'){
-    tolak(id);
-  }
+  if(act === 'approve') approve(id, kode, btn.getAttribute('data-hari'));
+  else if(act === 'tolak') tolak(id);
 });
 
 async function approve(reqId, kode, tambahHari){
   var hari = parseInt(tambahHari, 10) || 0;
-  if(!hari || hari <= 0){ document.getElementById('pesan').textContent = 'Jumlah hari tidak valid'; return; }
+  if(!hari || hari <= 0){ setPesan('Jumlah hari tidak valid'); return; }
   var tEl = document.getElementById('reqTier_' + reqId);
   var pEl = document.getElementById('reqPer_' + reqId);
   var tier = tEl ? tEl.value : 'RM 29';
@@ -336,14 +776,13 @@ async function approve(reqId, kode, tambahHari){
   try{
     var r = await adminPost('/api/admin/perpanjang/approve', { reqId: reqId, kode: kode, hari: hari, tier: tier, periode: periode });
     if(!r.ok || !r.data || !r.data.ok){
-      document.getElementById('pesan').textContent = (r.data && r.data.error) || ('Gagal setujui (' + r.status + ')');
+      setPesan((r.data && r.data.error) || ('Gagal setujui (' + r.status + ')'));
       return;
     }
-    document.getElementById('pesan').textContent = kode + ' diaktifkan sampai ' + r.data.sampai_tanggal;
-    refreshPembayaran();
-    loadSemua();
+    setPesan(kode + ' diaktifkan sampai ' + r.data.sampai_tanggal, true);
+    refreshSemuaAdmin();
   }catch(e){
-    document.getElementById('pesan').textContent = e.message || 'Koneksi gagal';
+    setPesan(e.message || 'Koneksi gagal');
   }
 }
 
@@ -351,27 +790,28 @@ async function tolak(reqId){
   var el = document.getElementById('alasanPerp_' + reqId);
   var alasan = el ? el.value.trim() : '';
   if(!alasan){
-    document.getElementById('pesan').textContent = 'Wajib tulis alasan penolakan dulu.';
+    setPesan('Wajib tulis alasan penolakan dulu.');
     if(el) el.focus();
     return;
   }
   try{
     var r = await adminPost('/api/admin/perpanjang/tolak', { reqId: reqId, alasan: alasan });
     if(!r.ok || !r.data || !r.data.ok){
-      document.getElementById('pesan').textContent = (r.data && r.data.error) || 'Gagal tolak';
+      setPesan((r.data && r.data.error) || 'Gagal tolak');
       return;
     }
-    document.getElementById('pesan').textContent = 'Pesanan ditolak.';
-    refreshPembayaran();
+    setPesan('Pesanan ditolak.', true);
+    refreshSemuaAdmin();
   }catch(e){
-    document.getElementById('pesan').textContent = e.message || 'Koneksi gagal';
+    setPesan(e.message || 'Koneksi gagal');
   }
 }
 
 async function loadAddonRequests(){
   var el = document.getElementById('listAddon');
   if(!el) return;
-  var res = await adminGet('/api/admin/requests/list?type=addon&status=' + encodeURIComponent(currentPayStatusFilter));
+  var url = '/api/admin/requests/list?type=addon&status=' + encodeURIComponent(currentPayStatusFilter) + '&q=' + encodeURIComponent(currentSearchQuery);
+  var res = await adminGet(url);
   if(!res.ok){ el.innerHTML = 'Gagal load. Status: ' + esc(res.status); return; }
   var rows = res.data.rows || [];
   if(!rows.length){ el.innerHTML = '<span class="meta">Tidak ada add-on untuk filter: ' + esc(currentPayStatusFilter) + '</span>'; return; }
@@ -386,20 +826,22 @@ async function loadAddonRequests(){
 
     var warnHtml = '';
     if(isVerify && !hasProof){
-      warnHtml = '<div class="mismatch-warn">Bukti transfer belum ada — tombol Setuju dinonaktifkan.</div>';
+      warnHtml = '<div class="mismatch-warn">Bukti transfer belum ada &mdash; tombol Setuju dinonaktifkan.</div>';
     } else if(isVerify && !amountMatch){
-      warnHtml = '<div class="mismatch-warn">Jumlah dibayar (RM ' + esc(jumlahBayar) + ') tidak sama dengan harga paket (RM ' + esc(hargaPaket) + ') — tombol Setuju dinonaktifkan.</div>';
+      warnHtml = '<div class="mismatch-warn">Jumlah dibayar (RM ' + esc(jumlahBayar) + ') tidak sama dengan harga paket (RM ' + esc(hargaPaket) + ') &mdash; tombol Setuju dinonaktifkan.</div>';
     }
 
     return '<div class="item">' +
       '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">' +
-        '<div><b style="font-family:monospace">' + esc(x.nomor_pesanan || '-') + '</b> &bull; <b>' + esc(x.nama_warung || 'Tanpa Nama') + '</b> (' + esc(x.kode_warung) + ') <span class="badge">' + esc(x.jenis_addon) + '</span></div>' +
+        '<div><b style="font-family:monospace">' + esc(x.nomor_pesanan || '-') + '</b> &bull; <b>' + esc(x.nama_warung || 'Tanpa Nama') + '</b> (' + esc(x.kode_warung) + ') <span class="badge addon">' + esc(x.jenis_addon) + '</span>' +
+          (x.no_wa ? ' &bull; <span class="meta">HP: ' + esc(x.no_wa) + '</span>' : '') +
+        '</div>' +
         badgeStatusPay(x.status) +
       '</div>' +
       '<div class="pay-detail-grid">' +
         '<div>' +
           '<div>Paket: <b>' + esc(x.paket) + '</b></div>' +
-          '<div class="meta">Harga Paket: <b>RM ' + esc(hargaPaket) + '</b> &bull; Jumlah Dibayar: <b>RM ' + esc(jumlahBayar) + '</b> &bull; Tgl Transfer: <b>' + esc(x.tanggal_bayar || '-') + '</b></div>' +
+          '<div class="meta">Jumlah Harus Dibayar: <b>RM ' + esc(hargaPaket) + '</b> &bull; Jumlah Dikirim User: <b>RM ' + esc(jumlahBayar) + '</b> &bull; Tgl Transfer: <b>' + esc(x.tanggal_bayar || '-') + '</b></div>' +
           '<div class="meta">Kuota: ' + esc(x.jumlah_lama) + ' &rarr; ' + esc(x.jumlah_baru) + ' &bull; Diajukan: ' + esc(x.diajukan_oleh || x.email_pembeli || '-') + ' (' + esc(fmtWaktu(x.diajukan_pada || x.created_at)) + ')</div>' +
           (x.dikirim_bukti_pada ? '<div class="meta">Bukti dikirim: ' + esc(fmtWaktu(x.dikirim_bukti_pada)) + '</div>' : '') +
           (x.diproses_pada ? '<div class="meta">Diproses: ' + esc(x.diproses_oleh || 'Admin') + ' (' + esc(fmtWaktu(x.diproses_pada)) + ')</div>' : '') +
@@ -426,28 +868,24 @@ document.getElementById('listAddon').addEventListener('click', function(e){
   if(!btn || btn.disabled) return;
   var act = btn.getAttribute('data-addon-act');
   var id = btn.getAttribute('data-id') || '';
-  if(act === 'approve'){
-    approveAddon(id, btn.getAttribute('data-kode') || '', btn.getAttribute('data-jenis') || '');
-  }else if(act === 'tolak'){
-    tolakAddon(id);
-  }
+  if(act === 'approve') approveAddon(id, btn.getAttribute('data-kode') || '', btn.getAttribute('data-jenis') || '');
+  else if(act === 'tolak') tolakAddon(id);
 });
 
 async function approveAddon(rowId, kodeWarung, jenisAddon){
   try{
     var r = await adminPost('/api/admin/addon/approve', { rowId: rowId });
     if(!r.ok || !r.data || !r.data.ok){
-      document.getElementById('pesan').textContent = (r.data && r.data.error) || ('Gagal setujui add-on (' + r.status + ')');
-      if(r.status === 409) refreshPembayaran();
+      setPesan((r.data && r.data.error) || ('Gagal setujui add-on (' + r.status + ')'));
+      if(r.status === 409) refreshSemuaAdmin();
       return;
     }
     var kode = r.data.kode || kodeWarung;
     var jenis = r.data.jenis || jenisAddon;
-    document.getElementById('pesan').textContent = kode + ' add-on ' + jenis + ' diaktifkan.';
-    refreshPembayaran();
-    loadSemua();
+    setPesan(kode + ' add-on ' + jenis + ' diaktifkan.', true);
+    refreshSemuaAdmin();
   }catch(e){
-    document.getElementById('pesan').textContent = e.message || 'Koneksi gagal';
+    setPesan(e.message || 'Koneksi gagal');
   }
 }
 
@@ -455,21 +893,37 @@ async function tolakAddon(rowId){
   var el = document.getElementById('alasanAddon_' + rowId);
   var alasan = el ? el.value.trim() : '';
   if(!alasan){
-    document.getElementById('pesan').textContent = 'Wajib tulis alasan penolakan add-on dulu.';
+    setPesan('Wajib tulis alasan penolakan add-on dulu.');
     if(el) el.focus();
     return;
   }
   try{
     var r = await adminPost('/api/admin/addon/tolak', { rowId: rowId, alasan: alasan });
     if(!r.ok || !r.data || !r.data.ok){
-      document.getElementById('pesan').textContent = (r.data && r.data.error) || 'Gagal tolak';
+      setPesan((r.data && r.data.error) || 'Gagal tolak');
       return;
     }
-    document.getElementById('pesan').textContent = 'Add-on ditolak.';
-    refreshPembayaran();
+    setPesan('Add-on ditolak.', true);
+    refreshSemuaAdmin();
   }catch(e){
-    document.getElementById('pesan').textContent = e.message || 'Koneksi gagal';
+    setPesan(e.message || 'Koneksi gagal');
   }
+}
+
+function formatAksiLabel(aksi){
+  var map = {
+    BAYAR_BUAT: 'Buat Pesanan Bayar',
+    BAYAR_KIRIM_BUKTI: 'User Kirim Bukti Transfer',
+    BAYAR_SETUJU: 'Verifikasi Bayaran Disetujui',
+    BAYAR_TOLAK: 'Verifikasi Bayaran Ditolak',
+    ADMIN_TAMBAH_DURASI: 'Admin Tambah Durasi',
+    ADMIN_POTONG_DURASI: 'Admin Potong Durasi',
+    ADMIN_TAMBAH_ADDON: 'Admin Tambah Add-on',
+    ADMIN_HAPUS_ADDON: 'Admin Hapus / Nonaktifkan Add-on',
+    ADMIN_BLOKIR: 'Admin Blokir Sementara',
+    ADMIN_BUKA_BLOKIR: 'Admin Buka Blokir'
+  };
+  return map[aksi] || aksi;
 }
 
 async function loadPaymentLogs(){
@@ -478,132 +932,46 @@ async function loadPaymentLogs(){
   var res = await adminGet('/api/admin/payment/logs');
   if(!res.ok){ el.innerHTML = 'Gagal load log. Status: ' + esc(res.status); return; }
   var rows = res.data.rows || [];
-  if(!rows.length){ el.innerHTML = '<span class="meta">Belum ada log aktivitas pembayaran.</span>'; return; }
-  var aksiLabel = {
-    BAYAR_BUAT: 'Buat Pesanan',
-    BAYAR_KIRIM_BUKTI: 'Kirim Bukti Transfer',
-    BAYAR_SETUJU: 'Disetujui Admin',
-    BAYAR_TOLAK: 'Ditolak Admin'
-  };
+  if(!rows.length){ el.innerHTML = '<span class="meta">Belum ada log aktivitas.</span>'; return; }
   el.innerHTML = rows.map(function(l){
     var d = l.detail_obj || {};
+    var adminWho = l.admin || d.admin || l.oleh || '-';
+    var alasanTxt = l.alasan || d.alasan || '';
     return '<div class="item">' +
       '<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">' +
-        '<div><b>' + esc(aksiLabel[l.aksi] || l.aksi) + '</b> &bull; <span style="font-family:monospace">' + esc(d.nomor_pesanan || '-') + '</span></div>' +
-        '<span class="meta">' + esc(fmtWaktu(d.waktu || l.created_at)) + '</span>' +
+        '<div><b>' + esc(formatAksiLabel(l.aksi)) + '</b>' +
+          (d.nomor_pesanan ? ' &bull; <span style="font-family:monospace">' + esc(d.nomor_pesanan) + '</span>' : '') +
+        '</div>' +
+        '<span class="meta">' + esc(fmtWaktu(l.waktu || d.waktu || l.created_at)) + '</span>' +
       '</div>' +
-      '<div class="meta">Kedai: <b>' + esc(l.nama_warung || '-') + '</b> (' + esc(l.kode_warung) + ') &bull; Oleh: <b>' + esc(l.oleh || '-') + '</b></div>' +
-      '<div class="meta">Paket: ' + esc(d.paket || '-') + ' &bull; Harga: RM ' + esc(d.harga_paket || 0) +
+      '<div class="meta">Admin/Pelaku: <b>' + esc(adminWho) + '</b> &bull; Toko: <b>' + esc(l.nama_warung || '-') + '</b> (' + esc(l.kode_warung) + ')</div>' +
+      '<div class="meta">' +
+        (d.paket ? 'Detail: <b>' + esc(d.paket) + '</b>' : '') +
+        (d.harga_paket ? ' &bull; Harga: RM ' + esc(d.harga_paket) : '') +
         (d.jumlah_dibayar ? ' &bull; Dibayar: RM ' + esc(d.jumlah_dibayar) : '') +
-        (l.dari || l.ke ? ' &bull; Status: ' + esc(l.dari || 'Awal') + ' &rarr; <b>' + esc(l.ke) + '</b>' : '') +
+        (l.dari || l.ke ? ' &bull; Perubahan: ' + esc(l.dari || '-') + ' &rarr; <b>' + esc(l.ke || '-') + '</b>' : '') +
       '</div>' +
-      (d.alasan ? '<div class="mismatch-warn">Alasan Tolak: ' + esc(d.alasan) + '</div>' : '') +
+      (alasanTxt ? '<div class="meta" style="margin-top:4px;color:#111827">Alasan: <b>' + esc(alasanTxt) + '</b></div>' : '') +
     '</div>';
   }).join('');
 }
 
-async function loadSemua(){ var res = await adminGet('/api/admin/licenses/list'); if(!res.ok){ document.getElementById('listLisensi').innerHTML = 'Gagal load. Status: '+esc(res.status); return; } tampilLisensi(res.data.rows||[]); }
-async function cariLisensi(){ var k = document.getElementById('cari').value.trim().toUpperCase(); if(!k){ document.getElementById('pesan').textContent = 'Isi kode dulu'; return; } var res = await adminGet('/api/admin/licenses/list?kode=' + encodeURIComponent(k)); if(!res.ok){ document.getElementById('listLisensi').innerHTML = 'Gagal cari. Status: '+esc(res.status); return; } tampilLisensi(res.data.rows||[]); }
-function tampilLisensi(rows){
-  if(!rows.length){ document.getElementById('listLisensi').innerHTML='<span class="meta">Tidak ada</span>'; return; }
-  rows.sort(function(a,b){ return new Date(a.sampai_tanggal||'2099') - new Date(b.sampai_tanggal||'2099'); });
-  document.getElementById('listLisensi').innerHTML = rows.map(function(x){
-    var id = ambilId(x);
-    var tCur = String(x.tier || 'RM 29').trim().toUpperCase();
-    var isTrial = tCur === 'TRIAL';
-    var pCur = x.periode === 'tahunan' ? 'tahunan' : 'bulanan';
-    var tierBadge = isTrial
-      ? '<span class="badge" style="background:#fef3c7;color:#92400e">TRIAL</span>'
-      : '<span class="badge" style="background:#eef2ff;color:#3730a3">'+esc(tCur)+' &bull; '+(pCur==='tahunan'?'Tahunan':'Bulanan')+'</span>';
-    return '<div class="item"><b>'+esc(x.kode_warung)+'</b> '+(x.aktif?'<span class="badge">AKTIF</span>':'<span class="badge off">MATI</span>')+' '+tierBadge+'<br><span class="meta">Sampai: '+esc(x.sampai_tanggal)+' &bull; Sisa: '+esc(sisaHari(x.sampai_tanggal))+'</span>' +
-      '<div class="row" style="margin-top:8px">' +
-      '<select id="licTier_'+esc(id)+'" style="padding:6px 8px;font-size:12px"><option value="RM 29"'+(tCur==='RM 29'?' selected':'')+'>RM 29</option><option value="RM 59"'+(tCur==='RM 59'?' selected':'')+'>RM 59</option><option value="RM 99"'+(tCur==='RM 99'?' selected':'')+'>RM 99</option></select>' +
-      '<select id="licPer_'+esc(id)+'" style="padding:6px 8px;font-size:12px"><option value="bulanan"'+(pCur==='bulanan'?' selected':'')+'>Bulanan</option><option value="tahunan"'+(pCur==='tahunan'?' selected':'')+'>Tahunan</option></select>' +
-      '</div><div class="actions">' +
-      '<button class="primary small" data-lic-act="simpanPaket" data-id="'+esc(id)+'" data-kode="'+esc(x.kode_warung)+'">Simpan Paket</button>' +
-      '<button class="danger small" data-lic-act="matikan" data-id="'+esc(id)+'" data-kode="'+esc(x.kode_warung)+'">Matikan</button>' +
-      '<button class="small" data-lic-act="aktifkan" data-id="'+esc(id)+'" data-kode="'+esc(x.kode_warung)+'">Aktifkan</button>' +
-      '<button class="small" data-lic-act="ubahTanggal" data-id="'+esc(id)+'" data-kode="'+esc(x.kode_warung)+'">Ubah Tgl</button>' +
-      '<button class="small" data-lic-act="tambahHariManual" data-id="'+esc(id)+'" data-kode="'+esc(x.kode_warung)+'" data-sampai="'+esc(x.sampai_tanggal)+'">+ Hari</button>' +
-      '<button class="small" data-lic-act="hapusLisensi" data-id="'+esc(id)+'" data-kode="'+esc(x.kode_warung)+'">Hapus</button>' +
-      '</div></div>';
-  }).join('');
-}
-document.getElementById('listLisensi').addEventListener('click', function(e){
-  var btn = e.target && e.target.closest ? e.target.closest('button[data-lic-act]') : null;
-  if(!btn) return;
-  var act = btn.getAttribute('data-lic-act');
-  var id = btn.getAttribute('data-id') || '';
-  var kode = btn.getAttribute('data-kode') || '';
-  if(act === 'simpanPaket') simpanPaketLisensi(id, kode);
-  else if(act === 'matikan') matikan(id, kode);
-  else if(act === 'aktifkan') aktifkan(id, kode);
-  else if(act === 'ubahTanggal') ubahTanggal(id, kode);
-  else if(act === 'tambahHariManual') tambahHariManual(id, kode, btn.getAttribute('data-sampai') || '');
-  else if(act === 'hapusLisensi') hapusLisensi(id, kode);
-});
-async function simpanPaketLisensi(id, kode){
-  var tier = (document.getElementById('licTier_' + id) || {}).value || 'RM 29';
-  var periode = (document.getElementById('licPer_' + id) || {}).value || 'bulanan';
-  try{
-    var r = await adminPost('/api/admin/license/patch', { id: id, kode: kode, data: { tier: tier, periode: periode } });
-    if(!r.ok || !r.data || !r.data.ok){ document.getElementById('pesan').textContent = (r.data && r.data.error) || 'Gagal ubah paket'; return; }
-    document.getElementById('pesan').textContent = kode + ' diubah ke ' + tier + ' (' + periode + ')'; loadSemua();
-  }catch(e){ document.getElementById('pesan').textContent = e.message || 'Koneksi gagal'; }
-}
-async function matikan(id,kode){
-  if(!confirm('Matikan '+kode+'?')) return;
-  try{
-    var r = await adminPost('/api/admin/license/patch', { id: id, kode: kode, data: { aktif: false } });
-    if(!r.ok || !r.data || !r.data.ok){ document.getElementById('pesan').textContent = (r.data && r.data.error) || 'Gagal matikan'; return; }
-    document.getElementById('pesan').textContent = kode+' dimatikan'; loadSemua();
-  }catch(e){ document.getElementById('pesan').textContent = e.message || 'Koneksi gagal'; }
-}
-async function aktifkan(id,kode){
-  try{
-    var r = await adminPost('/api/admin/license/patch', { id: id, kode: kode, data: { aktif: true } });
-    if(!r.ok || !r.data || !r.data.ok){ document.getElementById('pesan').textContent = (r.data && r.data.error) || 'Gagal aktifkan'; return; }
-    document.getElementById('pesan').textContent = kode+' diaktifkan'; loadSemua();
-  }catch(e){ document.getElementById('pesan').textContent = e.message || 'Koneksi gagal'; }
-}
-async function ubahTanggal(id,kode){
-  var t = prompt('Tanggal baru untuk '+kode+' (YYYY-MM-DD):');
-  if(!t) return;
-  try{
-    var r = await adminPost('/api/admin/license/patch', { id: id, kode: kode, data: { sampai_tanggal: t.trim() } });
-    if(!r.ok || !r.data || !r.data.ok){ document.getElementById('pesan').textContent = (r.data && r.data.error) || 'Gagal ubah tanggal'; return; }
-    document.getElementById('pesan').textContent = kode+' diubah ke '+t; loadSemua();
-  }catch(e){ document.getElementById('pesan').textContent = e.message || 'Koneksi gagal'; }
-}
-async function tambahHariManual(id,kode,sampaiLama){
-  var h = parseInt(prompt('Tambah berapa hari untuk '+kode+'?'),10) || 0;
-  if(!h || h <= 0) return;
-  try{
-    var r = await adminPost('/api/admin/license/patch', { id: id, kode: kode, tambah_hari: h });
-    if(!r.ok || !r.data || !r.data.ok){ document.getElementById('pesan').textContent = (r.data && r.data.error) || 'Gagal tambah hari'; return; }
-    var sampai = (r.data.data && r.data.data.sampai_tanggal) || '';
-    document.getElementById('pesan').textContent = kode+' ditambah '+h+' hari sampai '+sampai; loadSemua();
-  }catch(e){ document.getElementById('pesan').textContent = e.message || 'Koneksi gagal'; }
-}
-async function hapusLisensi(id,kode){
-  if(!confirm('HAPUS permanen '+kode+'?')) return;
-  try{
-    var r = await adminPost('/api/admin/license/delete', { id: id, kode: kode });
-    if(r.ok && r.data && r.data.ok){ document.getElementById('pesan').textContent = kode+' dihapus'; loadSemua(); }
-    else { document.getElementById('pesan').textContent = (r.data && r.data.error) || ('Gagal hapus. Status: '+r.status); }
-  }catch(e){ document.getElementById('pesan').textContent = e.message || 'Koneksi gagal'; }
-}
 async function buatLisensi(){
   var kode = document.getElementById('newKode').value.trim().toUpperCase();
+  var nama = (document.getElementById('newNama') || {}).value ? document.getElementById('newNama').value.trim() : '';
   var tgl = document.getElementById('newTanggal').value;
   var tier = (document.getElementById('newTier') || {}).value || 'RM 29';
   var periode = (document.getElementById('newPeriode') || {}).value || 'bulanan';
-  if(!kode||!tgl){ document.getElementById('pesan').textContent = 'Isi kode + tanggal'; return; }
+  if(!kode || !tgl){ setPesan('Isi kode + tanggal'); return; }
   try{
-    var res = await adminPost('/api/admin/license/create', { kode_warung: kode, sampai_tanggal: tgl, tier: tier, periode: periode, aktif: true });
-    if(res.ok && res.data && res.data.ok){ document.getElementById('pesan').textContent = 'Lisensi '+kode+' ('+tier+' '+periode+') dibuat sampai '+tgl; loadSemua(); }
-    else { document.getElementById('pesan').textContent = 'Gagal buat: ' + ((res.data && res.data.error) || res.status); }
-  }catch(e){ document.getElementById('pesan').textContent = e.message || 'Koneksi gagal'; }
+    var res = await adminPost('/api/admin/license/create', { kode_warung: kode, nama_warung: nama, sampai_tanggal: tgl, tier: tier, periode: periode, aktif: true });
+    if(res.ok && res.data && res.data.ok){
+      setPesan('Lisensi ' + kode + ' (' + tier + ' ' + periode + ') dibuat sampai ' + tgl, true);
+      refreshSemuaAdmin();
+    } else {
+      setPesan('Gagal buat: ' + ((res.data && res.data.error) || res.status));
+    }
+  }catch(e){ setPesan(e.message || 'Koneksi gagal'); }
 }
 </script>
 </body></html>
