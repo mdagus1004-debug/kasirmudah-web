@@ -1162,14 +1162,43 @@ function getShopTokenFromRequest(request) {
   return headerToken || bearer;
 }
 
+function revokeShopSockets(env, kode, peran, nama, ctx = null) {
+  try {
+    const cleanKode = String(kode || '').trim().toUpperCase();
+    if (!cleanKode || !env || !env.KEDAI_ROOM) return;
+    const roomId = env.KEDAI_ROOM.idFromName(cleanKode);
+    const stub = env.KEDAI_ROOM.get(roomId);
+    const task = Promise.resolve(
+      stub.fetch('https://kedai-room.internal/__internal/revoke', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Kedai-Internal': '1',
+        },
+        body: JSON.stringify({
+          kode: cleanKode,
+          peran: String(peran || '').trim().toLowerCase(),
+          nama: String(nama || '').trim(),
+        }),
+      })
+    ).catch(() => {});
+    if (ctx && typeof ctx.waitUntil === 'function') {
+      ctx.waitUntil(task);
+    }
+  } catch (_) {}
+}
+
 async function createShopSession(env, payload) {
   if (!env.ADMIN_KV) return '';
+  const kode = String(payload.kode_warung || '').trim().toUpperCase();
+  if (!kode) return '';
   const tokenBytes = new Uint8Array(32);
   crypto.getRandomValues(tokenBytes);
-  const token = Array.from(tokenBytes).map(b => b.toString(16).padStart(2, '0')).join('');
+  const randomHex = Array.from(tokenBytes).map(b => b.toString(16).padStart(2, '0')).join('');
+  const token = kode + ':' + randomHex;
   const now = Date.now();
   const sess = {
-    kode_warung: String(payload.kode_warung || '').trim().toUpperCase(),
+    kode_warung: kode,
     peran: String(payload.peran || 'bos').trim().toLowerCase(),
     nama: String(payload.nama || '').trim(),
     dapur: String(payload.dapur || '').trim(),
@@ -1182,14 +1211,16 @@ async function createShopSession(env, payload) {
   return token;
 }
 
-async function deleteMatchingShopSessions(env, kodeWarung, peran, nama) {
+async function deleteMatchingShopSessions(env, kodeWarung, peran, nama, ctx = null) {
   if (!env.ADMIN_KV) return;
   const targetKode = String(kodeWarung || '').trim().toUpperCase();
+  if (!targetKode) return;
   const targetPeran = String(peran || '').trim().toLowerCase();
   const targetNama = String(nama || '').trim().toLowerCase();
+  const prefix = 'shop_sess:' + targetKode + ':';
   let cursor = undefined;
   do {
-    const listed = await env.ADMIN_KV.list(cursor ? { prefix: 'shop_sess:', cursor } : { prefix: 'shop_sess:' });
+    const listed = await env.ADMIN_KV.list(cursor ? { prefix, cursor } : { prefix });
     const keys = (listed && Array.isArray(listed.keys)) ? listed.keys : [];
     for (const k of keys) {
       try {
@@ -1201,6 +1232,7 @@ async function deleteMatchingShopSessions(env, kodeWarung, peran, nama) {
           String(existing.nama || '').trim().toLowerCase() === targetNama
         ) {
           await env.ADMIN_KV.delete(k.name);
+          revokeShopSockets(env, targetKode, targetPeran, existing.nama || nama, ctx);
         }
       } catch (_) {}
     }
@@ -1493,6 +1525,38 @@ export class KedaiRoom {
       });
     }
 
+    if (url.pathname === '/__internal/revoke' && request.method === 'POST') {
+      let body = {};
+      try { body = await request.json(); } catch (_) {}
+      const targetKode = String(body?.kode || '').trim().toUpperCase();
+      const targetRole = String(body?.peran || body?.role || '').trim().toLowerCase();
+      const targetNama = String(body?.nama || '').trim().toLowerCase();
+      if (!targetKode || !targetRole) {
+        return new Response(JSON.stringify({ ok: true, closed: 0 }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      const sockets = (this.state && typeof this.state.getWebSockets === 'function')
+        ? this.state.getWebSockets()
+        : [];
+      let closed = 0;
+      for (const ws of sockets) {
+        const ident = this._readWsIdentity(ws);
+        if (ident.kode !== targetKode) continue;
+        if (ident.role !== targetRole) continue;
+        if (ident.nama.toLowerCase() !== targetNama) continue;
+        try {
+          ws.close(4001, 'session-revoked');
+          closed++;
+        } catch (_) {}
+      }
+      return new Response(JSON.stringify({ ok: true, closed }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+
     return new Response('Not found', { status: 404 });
   }
 
@@ -1538,7 +1602,7 @@ export default {
     if (SENSITIVE.has(path) || path.endsWith('.sql') || path.startsWith('/tests/') || path.startsWith('/.github/') || path.startsWith('/private_backups/')) {
       return new Response('Not found', { status: 404 });
     }
-    if (path.startsWith('/__internal/')) {
+    if (path.startsWith('/__internal/') || path.includes('/__internal/')) {
       return json({ ok: false, error: 'Forbidden' }, 403);
     }
     if (!path.startsWith('/api/')) {
@@ -1558,29 +1622,78 @@ export default {
       });
     }
 
+    // SUBSCRIBE TICKET (one-time short-lived WebSocket ticket)
+    if (path === '/api/subscribe-ticket' && method === 'POST') {
+      let body = {}; try { body = await request.json(); } catch (_) {}
+      const bodyKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
+      const auth = await verifyShopSession(request, env, bodyKode, ALL_SHOP_ROLES);
+      if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+      const ticketBytes = new Uint8Array(32);
+      crypto.getRandomValues(ticketBytes);
+      const ticket = Array.from(ticketBytes).map((b) => b.toString(16).padStart(2, '0')).join('');
+      const ticketTtlSec = 60;
+      const nowMs = Date.now();
+      const ticketRec = {
+        kode: auth.kode,
+        peran: auth.role,
+        nama: String((auth.session && auth.session.nama) || ''),
+        sessionKey: 'shop_sess:' + auth.token,
+        expiresAt: nowMs + ticketTtlSec * 1000,
+      };
+      await env.ADMIN_KV.put('sub_ticket:' + ticket, JSON.stringify(ticketRec), {
+        expirationTtl: ticketTtlSec,
+      });
+      return json({ ok: true, ticket });
+    }
+
     // REALTIME SUBSCRIBE (WebSocket Hibernation via KedaiRoom DO)
     if (path === '/api/subscribe' && method === 'GET') {
+      if (!env.ADMIN_KV) {
+        return json({ ok: false, error: 'ADMIN_KV belum di-bind di environment server.' }, 503);
+      }
+      if (url.searchParams.has('token')) {
+        return json({ ok: false, error: 'Unauthorized: parameter token ditolak, gunakan ticket.' }, 401);
+      }
       const cleanKode = String(url.searchParams.get('kode') || url.searchParams.get('kode_warung') || '').trim().toUpperCase();
-      const queryToken = String(url.searchParams.get('token') || '').trim();
-      const reqBaru = new Request(request.url, {
-        method: 'GET',
-        headers: queryToken ? { 'x-shop-token': queryToken } : {},
-      });
-      const auth = await verifyShopSession(reqBaru, env, cleanKode, ALL_SHOP_ROLES);
-      if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+      const ticket = String(url.searchParams.get('ticket') || '').trim();
+      if (!ticket) {
+        return json({ ok: false, error: 'Unauthorized: ticket subscribe diperlukan.' }, 401);
+      }
+      const ticketKey = 'sub_ticket:' + ticket;
+      const ticketRec = await env.ADMIN_KV.get(ticketKey, 'json');
+      if (!ticketRec || !ticketRec.expiresAt || ticketRec.expiresAt <= Date.now()) {
+        if (ticketRec) await env.ADMIN_KV.delete(ticketKey);
+        return json({ ok: false, error: 'Ticket subscribe tidak valid atau kedaluwarsa.' }, 401);
+      }
+      const ticketKode = String(ticketRec.kode || '').trim().toUpperCase();
+      if (!ticketKode || (cleanKode && ticketKode !== cleanKode)) {
+        return json({ ok: false, error: 'Akses ditolak: kode warung tidak sesuai ticket.' }, 403);
+      }
+      await env.ADMIN_KV.delete(ticketKey);
+      const sessionKey = String(ticketRec.sessionKey || '').trim();
+      const sess = sessionKey ? await env.ADMIN_KV.get(sessionKey, 'json') : null;
+      if (!sess || !sess.expiresAt || sess.expiresAt <= Date.now()) {
+        if (sess && sessionKey) await env.ADMIN_KV.delete(sessionKey);
+        return json({ ok: false, error: 'Sesi login tidak valid atau sudah keluar. Silakan masuk ulang.' }, 401);
+      }
+      const sessKode = String(sess.kode_warung || '').trim().toUpperCase();
+      const role = String(sess.peran || ticketRec.peran || '').trim().toLowerCase();
+      if (!sessKode || sessKode !== ticketKode || !ALL_SHOP_ROLES.includes(role)) {
+        return json({ ok: false, error: 'Akses ditolak: sesi warung tidak sesuai.' }, 403);
+      }
       if (String(request.headers.get('upgrade') || '').toLowerCase() !== 'websocket') {
         return json({ ok: false, error: 'Upgrade: websocket required' }, 426);
       }
       if (!env.KEDAI_ROOM) {
         return json({ ok: false, error: 'KEDAI_ROOM belum di-bind di environment server.' }, 503);
       }
-      const roomId = env.KEDAI_ROOM.idFromName(auth.kode);
+      const roomId = env.KEDAI_ROOM.idFromName(sessKode);
       const stub = env.KEDAI_ROOM.get(roomId);
       const doHeaders = new Headers(request.headers);
       doHeaders.set('x-kedai-internal', '1');
-      doHeaders.set('x-shop-kode', auth.kode);
-      doHeaders.set('x-shop-role', auth.role);
-      doHeaders.set('x-shop-nama', String((auth.session && auth.session.nama) || ''));
+      doHeaders.set('x-shop-kode', sessKode);
+      doHeaders.set('x-shop-role', role);
+      doHeaders.set('x-shop-nama', String(sess.nama || ticketRec.nama || ''));
       return stub.fetch(new Request('https://kedai-room.internal/__internal/subscribe', {
         method: 'GET',
         headers: doHeaders,
@@ -2627,8 +2740,9 @@ export default {
             let activeCount = 0;
             let cursor = undefined;
             const targetNamaLower = String(namaStaf || '').trim().toLowerCase();
+            const quotaPrefix = 'shop_sess:' + kodeFinal + ':';
             do {
-              const listed = await env.ADMIN_KV.list(cursor ? { prefix: 'shop_sess:', cursor } : { prefix: 'shop_sess:' });
+              const listed = await env.ADMIN_KV.list(cursor ? { prefix: quotaPrefix, cursor } : { prefix: quotaPrefix });
               const keys = (listed && Array.isArray(listed.keys)) ? listed.keys : [];
               for (const k of keys) {
                 try {
@@ -2649,7 +2763,7 @@ export default {
             }
           }
         }
-        await deleteMatchingShopSessions(env, kodeFinal, cleanPeran, namaStaf);
+        await deleteMatchingShopSessions(env, kodeFinal, cleanPeran, namaStaf, ctx);
         const token = await createShopSession(env, {
           kode_warung: kodeFinal,
           peran: cleanPeran,
@@ -2670,7 +2784,15 @@ export default {
       // LOGOUT SHOP SESSION
       if (path === '/api/auth/logout' && method === 'POST') {
         const tok = getShopTokenFromRequest(request);
-        if (tok && env.ADMIN_KV) await env.ADMIN_KV.delete('shop_sess:' + tok);
+        if (tok && env.ADMIN_KV) {
+          const sessKey = 'shop_sess:' + tok;
+          let sess = null;
+          try { sess = await env.ADMIN_KV.get(sessKey, 'json'); } catch (_) {}
+          await env.ADMIN_KV.delete(sessKey);
+          if (sess && sess.kode_warung) {
+            revokeShopSockets(env, sess.kode_warung, sess.peran, sess.nama, ctx);
+          }
+        }
         return json({ ok: true });
       }
 
@@ -2696,7 +2818,7 @@ export default {
         const existing = await findLicenseByEmail(env, email);
         if (existing) {
           const existingKode = String(existing.kode_warung || '').trim().toUpperCase();
-          await deleteMatchingShopSessions(env, existingKode, peranTujuan, peranTujuan === 'bos' ? 'BOS' : peranTujuan.toUpperCase());
+          await deleteMatchingShopSessions(env, existingKode, peranTujuan, peranTujuan === 'bos' ? 'BOS' : peranTujuan.toUpperCase(), ctx);
           const token = await createShopSession(env, {
             kode_warung: existingKode,
             peran: peranTujuan,

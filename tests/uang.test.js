@@ -3108,40 +3108,63 @@ async function testServerSubscribeKedaiRoomLangkah2() {
     const tokPelA = loginPelA.body.token;
     const tokDapB = loginDapB.body.token;
 
-    // 3. Auth & Upgrade validation on GET /api/subscribe
+    // 3. Auth & Upgrade validation on POST /api/subscribe-ticket & GET /api/subscribe
+    const mintTicket = async (kode, token) => {
+      const r = await callWorker(worker, baseEnv, '/api/subscribe-ticket', 'POST', { kode_warung: kode }, {
+        Authorization: 'Bearer ' + token,
+        'X-Shop-Token': token,
+      });
+      return r;
+    };
+
     const noTokRes = await callWorker(worker, baseEnv, '/api/subscribe?kode=KM-WS-A', 'GET', null, { Upgrade: 'websocket' });
-    assert.strictEqual(noTokRes.status, 401, 'Tanpa token harus ditolak 401 sebelum upgrade');
+    assert.strictEqual(noTokRes.status, 401, 'Tanpa ticket harus ditolak 401 sebelum upgrade');
 
-    const badTokRes = await callWorker(worker, baseEnv, '/api/subscribe?kode=KM-WS-A&token=salah_token', 'GET', null, { Upgrade: 'websocket' });
-    assert.strictEqual(badTokRes.status, 401, 'Token salah harus ditolak 401 sebelum upgrade');
+    const badTokRes = await callWorker(worker, baseEnv, '/api/subscribe?kode=KM-WS-A&ticket=salah_ticket', 'GET', null, { Upgrade: 'websocket' });
+    assert.strictEqual(badTokRes.status, 401, 'Ticket salah harus ditolak 401 sebelum upgrade');
 
-    const crossShopRes = await callWorker(worker, baseEnv, '/api/subscribe?kode=KM-WS-B&token=' + encodeURIComponent(tokKasA), 'GET', null, { Upgrade: 'websocket' });
-    assert.strictEqual(crossShopRes.status, 403, 'Token kedai A subscribe room kedai B harus ditolak 403');
+    const queryTokRejected = await callWorker(worker, baseEnv, '/api/subscribe?kode=KM-WS-A&token=' + encodeURIComponent(tokKasA), 'GET', null, { Upgrade: 'websocket' });
+    assert.strictEqual(queryTokRejected.status, 401, 'Param token di URL wajib ditolak 401');
 
-    const nonUpgradeRes = await callWorker(worker, baseEnv, '/api/subscribe?kode=KM-WS-A&token=' + encodeURIComponent(tokKasA), 'GET');
+    const crossTicketReq = await mintTicket('KM-WS-B', tokKasA);
+    assert.strictEqual(crossTicketReq.status, 403, 'Token kedai A minta tiket untuk kedai B harus ditolak 403');
+
+    const tktCross = await mintTicket('KM-WS-A', tokKasA);
+    assert.strictEqual(tktCross.status, 200);
+    const crossShopRes = await callWorker(worker, baseEnv, '/api/subscribe?kode=KM-WS-B&ticket=' + encodeURIComponent(tktCross.body.ticket), 'GET', null, { Upgrade: 'websocket' });
+    assert.strictEqual(crossShopRes.status, 403, 'Ticket kedai A subscribe room kedai B harus ditolak 403');
+
+    const tktNonUpd = await mintTicket('KM-WS-A', tokKasA);
+    const nonUpgradeRes = await callWorker(worker, baseEnv, '/api/subscribe?kode=KM-WS-A&ticket=' + encodeURIComponent(tktNonUpd.body.ticket), 'GET');
     assert.strictEqual(nonUpgradeRes.status, 426, 'Request bukan Upgrade websocket harus ditolak 426');
 
     const noBindingEnv = { ...baseEnv, KEDAI_ROOM: undefined };
-    const noBindingRes = await callWorker(worker, noBindingEnv, '/api/subscribe?kode=KM-WS-A&token=' + encodeURIComponent(tokKasA), 'GET', null, { Upgrade: 'websocket' });
+    const tktNoBind = await mintTicket('KM-WS-A', tokKasA);
+    const noBindingRes = await callWorker(worker, noBindingEnv, '/api/subscribe?kode=KM-WS-A&ticket=' + encodeURIComponent(tktNoBind.body.ticket), 'GET', null, { Upgrade: 'websocket' });
     assert.strictEqual(noBindingRes.status, 503, 'Binding KEDAI_ROOM belum ada harus 503');
 
-    // 4. Public access to internal broadcast paths MUST be rejected
+    // 4. Public access to internal broadcast/revoke paths MUST be rejected
     const pubInt1 = await callWorker(worker, baseEnv, '/__internal/broadcast', 'POST', { kode: 'KM-WS-A', type: 'fake', data: {} }, { 'X-Kedai-Internal': '1' });
     assert.strictEqual(pubInt1.status, 403, 'Path internal tidak boleh dipanggil dari internet publik');
     const pubInt2 = await callWorker(worker, baseEnv, '/__internal/subscribe', 'GET', null, { 'X-Kedai-Internal': '1', Upgrade: 'websocket' });
     assert.strictEqual(pubInt2.status, 403, 'Path internal subscribe tidak boleh dipanggil dari internet publik');
+    const pubInt3 = await callWorker(worker, baseEnv, '/__internal/revoke', 'POST', { kode: 'KM-WS-A', peran: 'kasir', nama: 'Ani' }, { 'X-Kedai-Internal': '1' });
+    assert.strictEqual(pubInt3.status, 403, 'Path internal revoke tidak boleh dipanggil dari internet publik');
     // Direct DO fetch without internal header also blocked
     const directDoRes = await doInstances.size ? null : await baseEnv.KEDAI_ROOM.get(baseEnv.KEDAI_ROOM.idFromName('KM-WS-A')).fetch('https://kedai-room.internal/__internal/broadcast', { method: 'POST', body: '{}' });
     if (directDoRes) assert.strictEqual(directDoRes.status, 403, 'KedaiRoom.fetch tanpa header internal harus ditolak 403');
 
-    // 5. Connect valid clients (Bos A, Kasir A, Dapur A, Pelayan A, Dapur B) -> 101
+    // 5. Connect valid clients (Bos A, Kasir A, Dapur A, Pelayan A, Dapur B) -> 101 via subscribe-ticket
     async function subscribeWs(kode, token) {
-      const req = new Request('https://warungku.test/api/subscribe?kode=' + encodeURIComponent(kode) + '&token=' + encodeURIComponent(token), {
+      const tktRes = await mintTicket(kode, token);
+      assert.strictEqual(tktRes.status, 200, 'Mint ticket subscribe harus 200');
+      assert.ok(tktRes.body.ticket, 'Response ticket wajib ada');
+      const req = new Request('https://warungku.test/api/subscribe?kode=' + encodeURIComponent(kode) + '&ticket=' + encodeURIComponent(tktRes.body.ticket), {
         method: 'GET',
         headers: { Upgrade: 'websocket' },
       });
       const res = await worker.fetch(req, baseEnv, mockCtx);
-      assert.strictEqual(res.status, 101, 'Token valid harus upgrade 101');
+      assert.strictEqual(res.status, 101, 'Ticket valid harus upgrade 101');
       assert.ok(res.webSocket, 'Response 101 wajib menyertakan webSocket');
       return res.webSocket;
     }
@@ -3329,9 +3352,9 @@ async function testServerSubscribeKedaiRoomLangkah2() {
 async function testClientSubscribeLangkah4() {
   // 1. Static checks: sw.js, 4 HTML files, and zero old polling timers in 4 role JS files
   const swSrc = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.ok(swSrc.includes("CACHE = 'kasirmudah-v18'"), 'sw.js wajib CACHE kasirmudah-v18');
+  assert.ok(swSrc.includes("CACHE = 'kasirmudah-v19'"), 'sw.js wajib CACHE kasirmudah-v19');
   assert.ok(swSrc.includes("'offline.js?v=3'"), 'sw.js wajib precache offline.js?v=3');
-  assert.ok(swSrc.includes("'subscribe.js?v=2'"), 'sw.js wajib precache subscribe.js?v=2');
+  assert.ok(swSrc.includes("'subscribe.js?v=3'"), 'sw.js wajib precache subscribe.js?v=3');
   for (const jsAsset of ['kasir.js?v=13.2', 'pelayan.js?v=13.2', 'dapur.js?v=13.2', 'bos.js?v=13.2', 'bos-katalog.js?v=13.0']) {
     assert.ok(swSrc.includes(`'${jsAsset}'`), `sw.js CORE wajib memuat ${jsAsset}`);
   }
@@ -3347,9 +3370,9 @@ async function testClientSubscribeLangkah4() {
     assert.ok(html.includes('id="statusRealtime"'), `${htmlFile} wajib punya #statusRealtime`);
     const idxOff = html.indexOf('offline.js?v=3');
     const idxBahasa = html.indexOf('bahasa.js?v=12.0');
-    const idxSub = html.indexOf('subscribe.js?v=2');
+    const idxSub = html.indexOf('subscribe.js?v=3');
     const idxRole = html.indexOf(jsFile);
-    assert.ok(idxOff !== -1 && idxBahasa > idxOff && idxSub > idxBahasa && idxRole > idxSub, `${htmlFile} wajib load offline.js?v=3 & subscribe.js?v=2 sebelum ${jsFile}`);
+    assert.ok(idxOff !== -1 && idxBahasa > idxOff && idxSub > idxBahasa && idxRole > idxSub, `${htmlFile} wajib load offline.js?v=3 & subscribe.js?v=3 sebelum ${jsFile}`);
   }
 
   for (const f of ['kasir.js', 'pelayan.js', 'dapur.js', 'bos.js']) {
@@ -3453,9 +3476,16 @@ async function testClientSubscribeLangkah4() {
         lockInfo: { style: {}, innerText: '' },
         ...(overrides.dom || {}),
       };
+      let ticketSeq = 1;
+      const defaultFetch = async (url, opts = {}) => {
+        if (String(url).includes('/api/subscribe-ticket')) {
+          return { ok: true, status: 200, json: async () => ({ ok: true, ticket: 'tkt_mock_' + (ticketSeq++) }) };
+        }
+        return { ok: true, status: 200, json: async () => ({ ok: true, rows: [] }) };
+      };
       const ctx = makeBrowserEnv({
         navigator: { get onLine() { return onlineVal; } },
-        fetch: overrides.fetch,
+        fetch: overrides.fetch || defaultFetch,
       });
       ctx.WebSocket = MockWebSocket;
       ctx.setTimeout = setTimeoutFn;
@@ -3556,10 +3586,11 @@ async function testClientSubscribeLangkah4() {
       applyEvent: (ev) => { appliedEvents.push(ev); },
       statusEl: 'statusRealtime',
     });
-    assert.strictEqual(h.sockets.length, 2);
-    assert.strictEqual(h.sockets[0].readyState, 3, 'start() kedua wajib menutup WS pertama');
-    const ws1 = h.sockets[1];
-    assert.strictEqual(ws1.url, 'wss://pos.kasirmudah.test/api/subscribe?kode=KM-SUB-1&token=tok_sub_abc');
+    await new Promise((r) => setImmediate(r));
+    assert.strictEqual(h.sockets.length, 1);
+    const ws1 = h.sockets[0];
+    assert.ok(ws1.url.startsWith('wss://pos.kasirmudah.test/api/subscribe?kode=KM-SUB-1&ticket='), 'URL WS wajib memakai ticket');
+    assert.ok(!ws1.url.includes('token=') && !ws1.url.includes(tok), 'Token asli dilarang muncul di URL WS');
 
     ws1._open();
     assert.ok(h.statusEl.innerHTML.includes('dot on') && h.statusEl.innerHTML.includes('nyambung'));
@@ -3602,13 +3633,15 @@ async function testClientSubscribeLangkah4() {
 
     // While disconnected & online & visible, 60s fallback polling fires; online & visibility also debounce to 1x
     await h.advance(2500); // backoff reconnect attempt 0 creates ws2
-    assert.ok(h.sockets.length >= 3);
+    await new Promise((r) => setImmediate(r));
+    assert.ok(h.sockets.length >= 2);
     const ws2 = h.sockets[h.sockets.length - 1];
     ws2._drop(); // drop again -> remains disconnected
     syncCalls.length = 0;
     // Dispatch rapid online + visibilitychange -> coalesced to 1x sync + immediate reconnect
     await h.triggerWindow('online');
     await h.triggerDoc('visibilitychange');
+    await new Promise((r) => setImmediate(r));
     const ws3 = h.sockets[h.sockets.length - 1];
     assert.ok(ws3 !== ws2, 'Event online harus reconnect segera');
     await h.advance(450);
@@ -3660,6 +3693,7 @@ async function testClientSubscribeLangkah4() {
       applyEvent: () => {},
       statusEl: 'statusRealtime',
     });
+    await new Promise((r) => setImmediate(r));
     const ws = h.sockets[0];
     ws._open();
     await h.advance(450); // starts sync #1 (still awaiting releaseFirstSync)
@@ -3704,6 +3738,9 @@ async function testClientSubscribeLangkah4() {
             orderListHits[roleKey]++;
             return { ok: true, status: 200, json: async () => ({ ok: true, rows: tables.orders }) };
           }
+          if (url.includes('/api/subscribe-ticket')) {
+            return { ok: true, status: 200, json: async () => ({ ok: true, ticket: 'tkt_' + roleKey }) };
+          }
           if (url.includes('/api/log/list')) {
             return { ok: true, status: 200, json: async () => ({ ok: true, rows: tables.logs }) };
           }
@@ -3726,6 +3763,7 @@ async function testClientSubscribeLangkah4() {
     const dap = bootRole('dapur', 'dapur.js');
     await dap.ctx.loadAll(dap.ctx.renderDapur);
     dap.ctx.startPush(dap.ctx.renderDapur);
+    await new Promise((r) => setImmediate(r));
     const dapWs = dap.h.sockets[0];
     dapWs._open();
     await dap.h.advance(500);
@@ -3751,6 +3789,7 @@ async function testClientSubscribeLangkah4() {
     await kas.ctx.loadAll(() => { kasRenderCount++; });
     kasRenderCount = 0;
     kas.ctx.startPush(() => { kasRenderCount++; kas.ctx.renderKasir(); });
+    await new Promise((r) => setImmediate(r));
     const kasWs = kas.h.sockets[0];
     kasWs._open();
     await kas.h.advance(500);
@@ -3783,6 +3822,7 @@ async function testClientSubscribeLangkah4() {
     vm.runInContext('_pinOk = true;', pel.ctx);
     await pel.ctx.loadAll(pel.ctx.renderPelayan);
     pel.ctx.startPush(pel.ctx.renderPelayan);
+    await new Promise((r) => setImmediate(r));
     const pelWs = pel.h.sockets[0];
     pelWs._open();
     await pel.h.advance(500);
@@ -3801,6 +3841,7 @@ async function testClientSubscribeLangkah4() {
     await bos.ctx.loadAll(() => { bosRenderCalls++; });
     bosRenderCalls = 0;
     bos.ctx.startPush(() => { bosRenderCalls++; });
+    await new Promise((r) => setImmediate(r));
     const bosWs = bos.h.sockets[0];
     bosWs._open();
     await bos.h.advance(500);
@@ -3929,11 +3970,11 @@ async function testOfflineAntiDobelLangkah5() {
         return makeRoomStub(kode);
       },
     };
-    const tokKasA = 'tok_l5_kas_a';
-    const tokPelA = 'tok_l5_pel_a';
-    const tokDapA = 'tok_l5_dap_a';
-    const tokBosA = 'tok_l5_bos_a';
-    const tokKasB = 'tok_l5_kas_b';
+    const tokKasA = KODE_A + ':tok_l5_kas_a';
+    const tokPelA = KODE_A + ':tok_l5_pel_a';
+    const tokDapA = KODE_A + ':tok_l5_dap_a';
+    const tokBosA = KODE_A + ':tok_l5_bos_a';
+    const tokKasB = KODE_B + ':tok_l5_kas_b';
     await env.ADMIN_KV.put('shop_sess:' + tokKasA, JSON.stringify({ kode_warung: KODE_A, peran: 'kasir', nama: 'Ani', expiresAt: Date.now() + 86400000 }));
     await env.ADMIN_KV.put('shop_sess:' + tokPelA, JSON.stringify({ kode_warung: KODE_A, peran: 'pelayan', nama: 'Budi', expiresAt: Date.now() + 86400000 }));
     await env.ADMIN_KV.put('shop_sess:' + tokDapA, JSON.stringify({ kode_warung: KODE_A, peran: 'dapur', nama: 'Koki', expiresAt: Date.now() + 86400000 }));
@@ -4092,6 +4133,7 @@ async function testOfflineAntiDobelLangkah5() {
     kas1.ctx.setPajakConfig({ mode: 'off', pajakPersen: 0, servicePersen: 0, termasukPajak: false, serviceHanyaDineIn: false }, KODE_A);
     await kas1.ctx.loadAll(kas1.ctx.renderKasir);
     kas1.ctx.startPush(kas1.ctx.renderKasir);
+    await new Promise((r) => setImmediate(r));
     const kas1Ws = kas1.sockets[0];
     kas1Ws._open();
     await kas1.advance(500);
@@ -4101,6 +4143,7 @@ async function testOfflineAntiDobelLangkah5() {
     loadBootedModule(dap1.ctx, 'dapur.js');
     await dap1.ctx.loadAll(dap1.ctx.renderDapur);
     dap1.ctx.startPush(dap1.ctx.renderDapur);
+    await new Promise((r) => setImmediate(r));
     const dap1Ws = dap1.sockets[0];
     dap1Ws._open();
     await dap1.advance(500);
@@ -4112,6 +4155,7 @@ async function testOfflineAntiDobelLangkah5() {
     vm.runInContext('_pinOk = true;', pel1.ctx);
     await pel1.ctx.loadAll(pel1.ctx.renderPelayan);
     pel1.ctx.startPush(pel1.ctx.renderPelayan);
+    await new Promise((r) => setImmediate(r));
     const pel1Ws = pel1.sockets[0];
     pel1Ws._open();
     await pel1.advance(500);
@@ -4120,6 +4164,7 @@ async function testOfflineAntiDobelLangkah5() {
     loadBootedModule(bos1.ctx, 'bos.js');
     await bos1.ctx.loadAll(() => { bos1.ctx.renderRakit(); bos1.ctx.hitungOmset(); });
     bos1.ctx.startPush(() => { bos1.ctx.renderRakit(); bos1.ctx.hitungOmset(); });
+    await new Promise((r) => setImmediate(r));
     const bos1Ws = bos1.sockets[0];
     bos1Ws._open();
     await bos1.advance(500);
@@ -4324,6 +4369,7 @@ async function testOfflineAntiDobelLangkah5() {
     await f6Env.ctx.loadAll(f6Env.ctx.renderKasir);
     f6Env.ctx.simpanOrderOffline({ _type: 'create', _col: 'orders', _rowId: 'OFFLINE-F6-RECONN-1', meja: 'Meja 1', menu: 'Nasi Goreng L5', qty: 1, harga: '20000', total: '20000', status: 'baru', pelayan: 'Ani' });
     f6Env.ctx.startPush(f6Env.ctx.renderKasir);
+    await new Promise((r) => setImmediate(r));
     const f6Ws = f6Env.sockets[0];
     let kmSyncCount = 0;
     f6Env.ctx.addEventListener('km-sync', () => { kmSyncCount++; });
@@ -4335,6 +4381,437 @@ async function testOfflineAntiDobelLangkah5() {
     assert.ok(kmSyncCount >= 1, 'F6: WS onopen wajib memicu event km-sync');
     assert.strictEqual(env.DB._tables.orders.filter((o) => o.id === 'OFFLINE-F6-RECONN-1').length, 1, 'Checklist 11: Reconnect + online hanya kirim 1x tanpa double flush');
     assert.strictEqual(f6Env.ctx.jumlahOffline(), 0);
+  } finally {
+    globalThis.Response = OrigResponse;
+    globalThis.WebSocketPair = OrigWebSocketPair;
+    globalThis.WebSocketRequestResponsePair = OrigPair;
+  }
+}
+
+async function testAuthScopedSession() {
+  const { default: worker, KedaiRoom, hashPin } = await getWorkerMod();
+
+  // A2 static check: NO list({ prefix: 'shop_sess:' }) without shop code anywhere in worker.mjs
+  const workerSrc = fs.readFileSync(path.join(ROOT, 'worker.mjs'), 'utf8');
+  assert.strictEqual(/prefix:\s*['"]shop_sess:['"]/.test(workerSrc), false, 'worker.mjs dilarang melakukan KV list prefix shop_sess: tanpa kode kedai');
+
+  const OrigResponse = globalThis.Response;
+  const OrigWebSocketPair = globalThis.WebSocketPair;
+  const OrigPair = globalThis.WebSocketRequestResponsePair;
+
+  class MockWsEndpoint {
+    constructor(side) {
+      this.side = side;
+      this.sent = [];
+      this.closed = null;
+      this._att = null;
+    }
+    send(msg) { this.sent.push(String(msg)); }
+    close(code, reason) { this.closed = { code, reason: String(reason || '') }; }
+    serializeAttachment(v) { this._att = JSON.parse(JSON.stringify(v)); }
+    deserializeAttachment() { return this._att ? JSON.parse(JSON.stringify(this._att)) : null; }
+  }
+  globalThis.WebSocketPair = class {
+    constructor() {
+      const client = new MockWsEndpoint('client');
+      const server = new MockWsEndpoint('server');
+      server.send = (msg) => { server.sent.push(String(msg)); client.sent.push(String(msg)); };
+      return { 0: client, 1: server };
+    }
+  };
+  globalThis.WebSocketRequestResponsePair = class {
+    constructor(req, res) { this.request = req; this.response = res; }
+  };
+  globalThis.Response = class extends OrigResponse {
+    constructor(body, init = {}) {
+      if (init && init.status === 101) {
+        return {
+          status: 101,
+          ok: false,
+          headers: new Headers(init.headers || {}),
+          webSocket: init.webSocket,
+          async text() { return ''; },
+          async json() { return {}; },
+        };
+      }
+      return new OrigResponse(body, init);
+    }
+  };
+
+  try {
+    const kvCalls = [];
+    const kvPutMeta = new Map();
+    const rawKv = makeMockKv();
+    const trackedKv = {
+      _map: rawKv._map,
+      _putMeta: kvPutMeta,
+      async get(k, type) {
+        kvCalls.push({ op: 'get', key: k });
+        return await rawKv.get(k, type);
+      },
+      async put(k, v, opts) {
+        kvCalls.push({ op: 'put', key: k, opts });
+        kvPutMeta.set(k, opts || {});
+        return await rawKv.put(k, v, opts);
+      },
+      async delete(k) {
+        kvCalls.push({ op: 'delete', key: k });
+        kvPutMeta.delete(k);
+        return await rawKv.delete(k);
+      },
+      async list(opts = {}) {
+        kvCalls.push({ op: 'list', prefix: opts.prefix || '' });
+        assert.ok(
+          !String(opts.prefix || '').startsWith('shop_sess:') || /^shop_sess:[A-Z0-9-]+:$/.test(opts.prefix),
+          'KV list shop_sess wajib scoped per kode kedai: ' + opts.prefix
+        );
+        return await rawKv.list(opts);
+      },
+    };
+
+    const doStorages = new Map();
+    const doSockets = new Map();
+    const doInstances = new Map();
+    function getDoState(roomKey) {
+      if (!doStorages.has(roomKey)) doStorages.set(roomKey, new Map());
+      if (!doSockets.has(roomKey)) doSockets.set(roomKey, []);
+      const kvMap = doStorages.get(roomKey);
+      const sockList = doSockets.get(roomKey);
+      const tagsMap = new WeakMap();
+      return {
+        storage: {
+          async get(k) { await Promise.resolve(); return kvMap.has(k) ? kvMap.get(k) : undefined; },
+          async put(k, v) { await Promise.resolve(); kvMap.set(k, v); },
+        },
+        acceptWebSocket(ws, tags = []) {
+          sockList.push(ws);
+          tagsMap.set(ws, [...tags]);
+        },
+        getTags(ws) { return tagsMap.get(ws) || []; },
+        getWebSockets() { return sockList.filter((s) => !s.closed); },
+        setWebSocketAutoResponse() {},
+        blockConcurrencyWhile(fn) { return Promise.resolve().then(fn); },
+      };
+    }
+
+    const KODE_A = 'KM-AUTH-A';
+    const KODE_B = 'KM-AUTH-B';
+    const env = makeMockWorkerEnv({
+      ADMIN_KV: trackedKv,
+      tables: {
+        licenses: [
+          { id: 'la', kode_warung: KODE_A, nama_warung: 'Warung Auth A', email_pembeli: 'a@auth.test', aktif: 1, tier: 'RM 29', sampai_tanggal: '2099-01-01', pin_bos: await hashPin('1234'), max_kasir: 1, max_pelayan: 1, max_dapur: 2, katalog: 1 },
+          { id: 'lb', kode_warung: KODE_B, nama_warung: 'Warung Auth B', email_pembeli: 'b@auth.test', aktif: 1, tier: 'RM 29', sampai_tanggal: '2099-01-01', pin_bos: await hashPin('5678'), max_kasir: 1, max_pelayan: 1, max_dapur: 2, katalog: 1 },
+        ],
+        stafs: [
+          { id: 'sa_kas1', kedai: KODE_A, nama: 'Ani', peran: 'Kasir', pin: await hashPin('2222'), dapur: '' },
+          { id: 'sa_kas2', kedai: KODE_A, nama: 'Citra', peran: 'Kasir', pin: await hashPin('2223'), dapur: '' },
+          { id: 'sa_pel1', kedai: KODE_A, nama: 'Budi', peran: 'Pelayan', pin: await hashPin('1111'), dapur: '' },
+          { id: 'sa_dap1', kedai: KODE_A, nama: 'Koki A', peran: 'Dapur', pin: await hashPin('3333'), dapur: 'Dapur 1' },
+          { id: 'sb_kas1', kedai: KODE_B, nama: 'Siti', peran: 'Kasir', pin: await hashPin('4444'), dapur: '' },
+        ],
+        orders: [],
+        menus: [],
+        mejas: [],
+        dapurs: [{ id: 'da1', kedai: KODE_A, nama: 'Dapur 1' }],
+        logs: [],
+        settings: [],
+      },
+    });
+    env.KEDAI_ROOM = {
+      idFromName(name) { return 'room:' + String(name); },
+      get(id) {
+        const key = String(id);
+        if (!doInstances.has(key)) {
+          doInstances.set(key, { inst: new KedaiRoom(getDoState(key), env) });
+        }
+        return {
+          fetch(reqOrUrl, init) {
+            const req = reqOrUrl instanceof Request ? reqOrUrl : new Request(reqOrUrl, init);
+            return doInstances.get(key).inst.fetch(req);
+          },
+        };
+      },
+    };
+
+    const waitBg = [];
+    const mockCtx = { waitUntil(p) { waitBg.push(Promise.resolve(p)); } };
+    async function flushBg() {
+      while (waitBg.length) {
+        const batch = waitBg.splice(0, waitBg.length);
+        await Promise.all(batch);
+      }
+    }
+    const callWithCtx = async (p, m = 'POST', b = null, h = {}) => {
+      const req = new Request('https://warungku.test' + p, {
+        method: m,
+        headers: { 'cf-connecting-ip': '127.0.0.1', ...(b ? { 'Content-Type': 'application/json' } : {}), ...h },
+        body: b ? JSON.stringify(b) : undefined,
+      });
+      const r = await worker.fetch(req, env, mockCtx);
+      await flushBg();
+      const raw = await r.text();
+      let parsed = {};
+      try { parsed = JSON.parse(raw); } catch (_) {}
+      return { status: r.status, body: parsed, raw, res: r };
+    };
+
+    // Seed noise sessions in other shops to verify list prefix ONLY scans target shop
+    await env.ADMIN_KV.put('shop_sess:KM-NOISE-1:noisehex1', JSON.stringify({ kode_warung: 'KM-NOISE-1', peran: 'kasir', nama: 'Noise', expiresAt: Date.now() + 86400000 }));
+    await env.ADMIN_KV.put('shop_sess:KM-NOISE-2:noisehex2', JSON.stringify({ kode_warung: 'KM-NOISE-2', peran: 'bos', nama: 'Noise2', expiresAt: Date.now() + 86400000 }));
+
+    // 1. Login 4 roles -> token format KODE:randomHex(64), stored under shop_sess:KODE:hex with 7d TTL
+    kvCalls.length = 0;
+    const lgBosA = await callWithCtx('/api/auth/login-pin', 'POST', { kode_warung: KODE_A, pin: '1234', peran: 'bos' }, { 'cf-connecting-ip': '10.1.0.1' });
+    const lgKasA = await callWithCtx('/api/auth/login-pin', 'POST', { kode_warung: KODE_A, pin: '2222', peran: 'kasir' }, { 'cf-connecting-ip': '10.1.0.2' });
+    const lgPelA = await callWithCtx('/api/auth/login-pin', 'POST', { kode_warung: KODE_A, pin: '1111', peran: 'pelayan' }, { 'cf-connecting-ip': '10.1.0.3' });
+    const lgDapA = await callWithCtx('/api/auth/login-pin', 'POST', { kode_warung: KODE_A, pin: '3333', peran: 'dapur' }, { 'cf-connecting-ip': '10.1.0.4' });
+    const lgKasB = await callWithCtx('/api/auth/login-pin', 'POST', { kode_warung: KODE_B, pin: '4444', peran: 'kasir' }, { 'cf-connecting-ip': '10.1.0.5' });
+
+    for (const [label, res, kode] of [
+      ['bos A', lgBosA, KODE_A],
+      ['kasir A', lgKasA, KODE_A],
+      ['pelayan A', lgPelA, KODE_A],
+      ['dapur A', lgDapA, KODE_A],
+      ['kasir B', lgKasB, KODE_B],
+    ]) {
+      assert.strictEqual(res.status, 200, 'Login ' + label + ' wajib 200');
+      assert.ok(new RegExp('^' + kode + ':[0-9a-f]{64}$').test(res.body.token), 'Token ' + label + ' wajib format KODE:hex64');
+      assert.ok(trackedKv._map.has('shop_sess:' + res.body.token), 'Kunci KV wajib shop_sess:KODE:hex');
+      assert.strictEqual(kvPutMeta.get('shop_sess:' + res.body.token).expirationTtl, 7 * 24 * 60 * 60);
+    }
+    const getsDuringLogin = kvCalls.filter((c) => c.op === 'get' && c.key.startsWith('shop_sess:KM-NOISE-'));
+    assert.strictEqual(getsDuringLogin.length, 0, 'Login kedai A tidak boleh membaca session kedai lain');
+
+    const tokBosA = lgBosA.body.token;
+    let tokKasA = lgKasA.body.token;
+    const tokPelA = lgPelA.body.token;
+    const tokKasB = lgKasB.body.token;
+
+    // 2. Quota & kick behavior
+    // Different kasir (Citra) exceeds max_kasir=1 -> 403 quotaExceeded
+    const quotaFail = await callWithCtx('/api/auth/login-pin', 'POST', { kode_warung: KODE_A, pin: '2223', peran: 'kasir' }, { 'cf-connecting-ip': '10.1.0.6' });
+    assert.strictEqual(quotaFail.status, 403);
+    assert.strictEqual(quotaFail.body.quotaExceeded, true);
+
+    // 3. Valid / fake / expired / cross-shop token verification (1 KV read on hot path)
+    kvCalls.length = 0;
+    const apiOk = await callWithCtx('/api/order/list', 'POST', { kode_warung: KODE_A }, { Authorization: 'Bearer ' + tokKasA });
+    assert.strictEqual(apiOk.status, 200);
+    assert.strictEqual(kvCalls.filter((c) => c.op === 'get').length, 1, 'verifyShopSession wajib tetap 1 KV read');
+
+    const apiFake = await callWithCtx('/api/order/list', 'POST', { kode_warung: KODE_A }, { 'X-Shop-Token': KODE_A + ':0000fake' });
+    assert.strictEqual(apiFake.status, 401);
+
+    await trackedKv.put('shop_sess:' + KODE_A + ':expiredhex', JSON.stringify({ kode_warung: KODE_A, peran: 'kasir', nama: 'Old', expiresAt: Date.now() - 1000 }));
+    const apiExpired = await callWithCtx('/api/order/list', 'POST', { kode_warung: KODE_A }, { 'X-Shop-Token': KODE_A + ':expiredhex' });
+    assert.strictEqual(apiExpired.status, 401);
+
+    const apiCross = await callWithCtx('/api/order/list', 'POST', { kode_warung: KODE_B }, { 'X-Shop-Token': tokKasA });
+    assert.strictEqual(apiCross.status, 403);
+
+    // 4. POST /api/subscribe-ticket validation
+    const tktNoAuth = await callWithCtx('/api/subscribe-ticket', 'POST', { kode_warung: KODE_A });
+    assert.strictEqual(tktNoAuth.status, 401);
+
+    const tktCrossBody = await callWithCtx('/api/subscribe-ticket', 'POST', { kode_warung: KODE_B }, {
+      Authorization: 'Bearer ' + tokKasA,
+      'X-Shop-Token': tokKasA,
+    });
+    assert.strictEqual(tktCrossBody.status, 403, 'Body kode_warung kedai lain wajib ditolak 403');
+
+    // Body empty kode_warung derives kode from session (KM-AUTH-A)
+    const tktEmptyBody = await callWithCtx('/api/subscribe-ticket', 'POST', { kode_warung: '' }, {
+      Authorization: 'Bearer ' + tokKasA,
+    });
+    assert.strictEqual(tktEmptyBody.status, 200);
+    assert.ok(tktEmptyBody.body.ticket);
+    const tktRec = await trackedKv.get('sub_ticket:' + tktEmptyBody.body.ticket, 'json');
+    assert.strictEqual(tktRec.kode, KODE_A);
+    assert.strictEqual(tktRec.sessionKey, 'shop_sess:' + tokKasA);
+    assert.strictEqual(kvPutMeta.get('sub_ticket:' + tktEmptyBody.body.ticket).expirationTtl, 60);
+
+    // Ticket Kedai A for kode B -> 403
+    const tktWrongKodeSubscribe = await callWithCtx('/api/subscribe?kode=' + KODE_B + '&ticket=' + encodeURIComponent(tktEmptyBody.body.ticket), 'GET', null, { Upgrade: 'websocket' });
+    assert.strictEqual(tktWrongKodeSubscribe.status, 403, 'Tiket kedai A untuk kode B wajib ditolak 403');
+
+    // Valid ticket connects WS & receives order_created broadcast
+    const subscribeReal = async (kode, token) => {
+      const tr = await callWithCtx('/api/subscribe-ticket', 'POST', { kode_warung: kode }, {
+        Authorization: 'Bearer ' + token,
+        'X-Shop-Token': token,
+      });
+      assert.strictEqual(tr.status, 200);
+      const req = new Request('https://warungku.test/api/subscribe?kode=' + encodeURIComponent(kode) + '&ticket=' + encodeURIComponent(tr.body.ticket), {
+        method: 'GET',
+        headers: { Upgrade: 'websocket' },
+      });
+      const res = await worker.fetch(req, env, mockCtx);
+      assert.strictEqual(res.status, 101);
+      return { ws: res.webSocket, ticket: tr.body.ticket };
+    };
+
+    const kasSub1 = await subscribeReal(KODE_A, tokKasA);
+    const pelSub1 = await subscribeReal(KODE_A, tokPelA);
+    const bosSub1 = await subscribeReal(KODE_A, tokBosA);
+    const kasBSub = await subscribeReal(KODE_B, tokKasB);
+
+    // 5. Reusing ticket 2nd time -> 401; expired ticket (>60s) -> 401; ?token= -> 401
+    const reuseRes = await callWithCtx('/api/subscribe?kode=' + KODE_A + '&ticket=' + encodeURIComponent(kasSub1.ticket), 'GET', null, { Upgrade: 'websocket' });
+    assert.strictEqual(reuseRes.status, 401, 'Tiket dipakai 2x wajib ditolak 401');
+
+    const expTktRes = await callWithCtx('/api/subscribe-ticket', 'POST', { kode_warung: KODE_A }, { 'X-Shop-Token': tokKasA });
+    assert.strictEqual(expTktRes.status, 200);
+    const expKey = 'sub_ticket:' + expTktRes.body.ticket;
+    const expObj = await trackedKv.get(expKey, 'json');
+    expObj.expiresAt = Date.now() - 61000;
+    await trackedKv.put(expKey, JSON.stringify(expObj));
+    const useExpRes = await callWithCtx('/api/subscribe?kode=' + KODE_A + '&ticket=' + encodeURIComponent(expTktRes.body.ticket), 'GET', null, { Upgrade: 'websocket' });
+    assert.strictEqual(useExpRes.status, 401, 'Tiket >60 detik wajib ditolak 401');
+
+    const rawTokUrlRes = await callWithCtx('/api/subscribe?kode=' + KODE_A + '&token=' + encodeURIComponent(tokKasA), 'GET', null, { Upgrade: 'websocket' });
+    assert.strictEqual(rawTokUrlRes.status, 401, 'Parameter token di URL WS wajib ditolak 401');
+
+    // Verify broadcast event arrives on connected socket
+    await callWithCtx('/api/order/create', 'POST', {
+      kode_warung: KODE_A,
+      rowId: 'ord_auth_1',
+      data: { meja: 'Meja 1', menu: 'Kopi Auth', qty: 1, harga: '10000', total: '10000' },
+    }, { 'X-Shop-Token': tokKasA });
+    assert.strictEqual(kasSub1.ws.sent.length, 1);
+    assert.strictEqual(JSON.parse(kasSub1.ws.sent[0]).type, 'order_created');
+    assert.strictEqual(kasBSub.ws.sent.length, 0);
+
+    // 6. Second login for SAME person (Ani) kicks old session AND revokes live socket with close 4001!
+    const kas1ServerWs = doSockets.get('room:' + KODE_A)[0];
+    const lgKasA2 = await callWithCtx('/api/auth/login-pin', 'POST', { kode_warung: KODE_A, pin: '2222', peran: 'kasir' }, { 'cf-connecting-ip': '10.1.0.9' });
+    assert.strictEqual(lgKasA2.status, 200);
+    assert.notStrictEqual(lgKasA2.body.token, tokKasA);
+    assert.deepStrictEqual(kas1ServerWs.closed, { code: 4001, reason: 'session-revoked' }, 'Kick sesi lama wajib menutup socket lama dgn close 4001');
+    const oldTokAfterKick = await callWithCtx('/api/order/list', 'POST', { kode_warung: KODE_A }, { 'X-Shop-Token': tokKasA });
+    assert.strictEqual(oldTokAfterKick.status, 401);
+    tokKasA = lgKasA2.body.token;
+
+    // 7. Token-only logout deletes KV session + revokes live WS (4001) + blocks pre-issued ticket & reconnect, while other staff sockets stay open!
+    const kasSub2 = await subscribeReal(KODE_A, tokKasA);
+    const preLogoutTicketRes = await callWithCtx('/api/subscribe-ticket', 'POST', { kode_warung: KODE_A }, { 'X-Shop-Token': tokKasA });
+    assert.strictEqual(preLogoutTicketRes.status, 200);
+    const pelSentBeforeLogout = pelSub1.ws.sent.length;
+    const bosSentBeforeLogout = bosSub1.ws.sent.length;
+    const kas2ServerWs = doSockets.get('room:' + KODE_A).slice(-1)[0];
+
+    // Token-only logout (no body)
+    const logoutRes = await callWithCtx('/api/auth/logout', 'POST', null, { 'X-Shop-Token': tokKasA });
+    assert.strictEqual(logoutRes.status, 200);
+    assert.deepStrictEqual(kas2ServerWs.closed, { code: 4001, reason: 'session-revoked' }, 'Logout wajib menutup WS aktif dgn close 4001');
+
+    // Ticket minted before logout MUST fail 401 because sessionKey is gone
+    const preTicketAfterLogout = await callWithCtx('/api/subscribe?kode=' + KODE_A + '&ticket=' + encodeURIComponent(preLogoutTicketRes.body.ticket), 'GET', null, { Upgrade: 'websocket' });
+    assert.strictEqual(preTicketAfterLogout.status, 401, 'Reconnect dgn tiket sebelum logout wajib ditolak 401 (sesi mati)');
+    const newTicketAfterLogout = await callWithCtx('/api/subscribe-ticket', 'POST', { kode_warung: KODE_A }, { 'X-Shop-Token': tokKasA });
+    assert.strictEqual(newTicketAfterLogout.status, 401, 'Minta tiket setelah logout wajib ditolak 401');
+
+    // Other roles (Pelayan, Bos) remain connected and continue receiving broadcasts
+    const kas2SentBeforeBc = kasSub2.ws.sent.length;
+    await callWithCtx('/api/order/create', 'POST', {
+      kode_warung: KODE_A,
+      rowId: 'ord_auth_2',
+      data: { meja: 'Meja 2', menu: 'Teh Auth', qty: 1, harga: '5000', total: '5000' },
+    }, { 'X-Shop-Token': tokPelA });
+    assert.strictEqual(kasSub2.ws.sent.length, kas2SentBeforeBc, 'Socket yang sudah dicabut tidak boleh menerima event lagi');
+    assert.strictEqual(pelSub1.ws.sent.length, pelSentBeforeLogout + 1, 'Socket Pelayan tetap hidup saat Kasir logout');
+    assert.strictEqual(bosSub1.ws.sent.length, bosSentBeforeLogout + 1, 'Socket Bos tetap hidup saat Kasir logout');
+
+    // 8. Public requests to internal DO paths rejected before DO; direct DO without X-Kedai-Internal rejected
+    for (const p of ['/__internal/revoke', '//__internal/revoke', '/__internal/broadcast', '/__internal/subscribe']) {
+      const r = await callWithCtx(p, 'POST', { kode: KODE_A, peran: 'bos', nama: 'BOS' }, { 'X-Kedai-Internal': '1' });
+      assert.strictEqual(r.status, 403, 'Request publik ke ' + p + ' wajib ditolak 403');
+    }
+    const directRevokeNoHdr = await env.KEDAI_ROOM.get(env.KEDAI_ROOM.idFromName(KODE_A)).fetch('https://kedai-room.internal/__internal/revoke', {
+      method: 'POST',
+      body: JSON.stringify({ kode: KODE_A, peran: 'bos', nama: 'BOS' }),
+    });
+    assert.strictEqual(directRevokeNoHdr.status, 403, 'DO /__internal/revoke tanpa header X-Kedai-Internal wajib ditolak 403');
+
+    // 9. Client subscribe.js: async ticket exchange, no token in WS URL, connecting guard prevents duplicate ticket fetch, fail -> scheduleReconnect
+    {
+      const sockets = [];
+      let ticketFetchCalls = 0;
+      let releaseTicketFetch = null;
+      let forceFailTicket = false;
+      const tasks = new Map();
+      let now = 5000;
+      let tid = 1;
+      class ClientMockWs {
+        constructor(u) { this.url = u; this.readyState = 0; this.sent = []; sockets.push(this); }
+        send(m) { this.sent.push(m); }
+        close() { this.readyState = 3; }
+      }
+      const statusEl = { innerHTML: '' };
+      const ctx = makeBrowserEnv({
+        fetch: async (u, opts = {}) => {
+          if (String(u) === '/api/subscribe-ticket') {
+            ticketFetchCalls++;
+            assert.strictEqual(opts.headers.Authorization, 'Bearer ' + tokBosA);
+            assert.strictEqual(opts.headers['X-Shop-Token'], tokBosA);
+            assert.strictEqual(JSON.parse(opts.body).kode_warung, KODE_A);
+            if (releaseTicketFetch) {
+              await new Promise((r) => { releaseTicketFetch = r; });
+            }
+            if (forceFailTicket) {
+              return { ok: false, status: 401, json: async () => ({ ok: false, error: 'Unauthorized' }) };
+            }
+            return { ok: true, status: 200, json: async () => ({ ok: true, ticket: 'tkt_client_123' }) };
+          }
+          return { ok: true, status: 200, json: async () => ({ ok: true }) };
+        },
+      });
+      ctx.WebSocket = ClientMockWs;
+      ctx.location = { protocol: 'https:', host: 'kasirmudah.test', origin: 'https://kasirmudah.test', pathname: '/', search: '', href: '' };
+      const winEv = {};
+      ctx.addEventListener = (e, fn) => { (winEv[e] = winEv[e] || []).push(fn); };
+      ctx.removeEventListener = (e, fn) => { if (winEv[e]) winEv[e] = winEv[e].filter((f) => f !== fn); };
+      ctx.setTimeout = (fn, d = 0) => { const id = tid++; tasks.set(id, { at: now + d, fn }); return id; };
+      ctx.clearTimeout = (id) => tasks.delete(id);
+      ctx.setInterval = () => 999;
+      ctx.clearInterval = () => {};
+      ctx.document = { ...ctx.document, getElementById: (id) => (id === 'statusRealtime' ? statusEl : { innerHTML: '', innerText: '', style: {}, classList: { add() {}, remove() {}, toggle() {}, contains: () => false } }) };
+
+      loadScript(ctx, 'subscribe.js');
+      // Hold ticket fetch in-flight while firing online event -> connecting guard must prevent 2nd ticket fetch
+      let gateRes;
+      const origGate = new Promise((r) => { gateRes = r; });
+      const heldFetch = ctx.fetch;
+      let useGate = true;
+      ctx.fetch = async (u, opts) => {
+        if (useGate && String(u) === '/api/subscribe-ticket') {
+          ticketFetchCalls++;
+          await origGate;
+          return { ok: true, status: 200, json: async () => ({ ok: true, ticket: 'tkt_guard_1' }) };
+        }
+        return heldFetch(u, opts);
+      };
+
+      ctx.KMSubscribe.start({ kode: KODE_A, role: 'bos', token: () => tokBosA, sync: async () => {}, applyEvent: () => {}, statusEl: 'statusRealtime' });
+      for (const fn of (winEv.online || [])) fn({ type: 'online' });
+      assert.strictEqual(ticketFetchCalls, 1, 'Guard connecting wajib cegah fetch /api/subscribe-ticket dobel');
+      gateRes();
+      await new Promise((r) => setImmediate(r));
+      assert.strictEqual(sockets.length, 1);
+      assert.strictEqual(sockets[0].url, 'wss://kasirmudah.test/api/subscribe?kode=' + KODE_A + '&ticket=tkt_guard_1');
+      assert.ok(!sockets[0].url.includes(tokBosA) && !sockets[0].url.includes('token='), 'Token asli tidak boleh ada di URL WS');
+      ctx.KMSubscribe.stop();
+
+      // Ticket fetch failure -> scheduleReconnect sets status reconnecting
+      useGate = false;
+      forceFailTicket = true;
+      tasks.clear();
+      ctx.KMSubscribe.start({ kode: KODE_A, role: 'bos', token: () => tokBosA, sync: async () => {}, applyEvent: () => {}, statusEl: 'statusRealtime' });
+      await new Promise((r) => setImmediate(r));
+      assert.ok(statusEl.innerHTML.includes('menyambung ulang'), 'Gagal fetch tiket wajib masuk scheduleReconnect');
+      assert.ok(tasks.size >= 1, 'Reconnect timer wajib dijadwalkan saat gagal fetch tiket');
+      ctx.KMSubscribe.stop();
+    }
   } finally {
     globalThis.Response = OrigResponse;
     globalThis.WebSocketPair = OrigWebSocketPair;
@@ -4371,7 +4848,8 @@ async function testOfflineAntiDobelLangkah5() {
   await testServerSubscribeKedaiRoomLangkah2();
   await testClientSubscribeLangkah4();
   await testOfflineAntiDobelLangkah5();
-  console.log('ALL_TESTS_PASSED (28/28 suites)');
+  await testAuthScopedSession();
+  console.log('ALL_TESTS_PASSED (29/29 suites)');
 })().catch((err) => {
   console.error(err);
   process.exit(1);

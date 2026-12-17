@@ -4,6 +4,8 @@
   var activeOpts = null;
   var stopped = true;
   var ws = null;
+  var connecting = false;
+  var connGen = 0;
   var attempt = 0;
   var lastSeq = 0;
   var syncInFlight = false;
@@ -176,7 +178,7 @@
     }, delay);
   }
 
-  function buildWsUrl(tok) {
+  function buildWsUrl(ticket) {
     var proto = 'ws://';
     var host = 'localhost:3000';
     if (typeof location !== 'undefined') {
@@ -184,10 +186,10 @@
       if (location.host) host = location.host;
       else if (location.origin) host = String(location.origin).replace(/^https?:\/\//, '');
     }
-    return proto + host + '/api/subscribe?kode=' + encodeURIComponent(activeOpts.kode || '') + '&token=' + encodeURIComponent(tok);
+    return proto + host + '/api/subscribe?kode=' + encodeURIComponent((activeOpts && activeOpts.kode) || '') + '&ticket=' + encodeURIComponent(ticket);
   }
 
-  function connect() {
+  async function connect() {
     if (stopped || !activeOpts) return;
     if (reconnectTimer) {
       clearTimeout(reconnectTimer);
@@ -210,16 +212,59 @@
       ensureFallback();
       return;
     }
+    if (typeof fetch !== 'function') {
+      setStatus('putus');
+      ensureFallback();
+      return;
+    }
+    if (connecting) return;
     if (ws && (ws.readyState === 0 || ws.readyState === 1)) return;
+
+    connecting = true;
+    var myGen = connGen;
+    var myOpts = activeOpts;
+    var ticket = '';
+    try {
+      var res = await fetch('/api/subscribe-ticket', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer ' + tok,
+          'X-Shop-Token': tok,
+        },
+        body: JSON.stringify({ kode_warung: (myOpts && myOpts.kode) || '' }),
+      });
+      if (stopped || connGen !== myGen || activeOpts !== myOpts) return;
+      var data = await res.json().catch(function () { return {}; });
+      if (!res.ok || !data || data.ok === false || !data.ticket) {
+        if (connGen === myGen) connecting = false;
+        scheduleReconnect();
+        return;
+      }
+      ticket = String(data.ticket);
+    } catch (_) {
+      if (connGen === myGen) connecting = false;
+      if (!stopped && connGen === myGen && activeOpts === myOpts) {
+        scheduleReconnect();
+      }
+      return;
+    }
+    if (stopped || connGen !== myGen || activeOpts !== myOpts) return;
+    if (ws && (ws.readyState === 0 || ws.readyState === 1)) {
+      connecting = false;
+      return;
+    }
 
     var sock;
     try {
-      sock = new WsCtor(buildWsUrl(tok));
+      sock = new WsCtor(buildWsUrl(ticket));
     } catch (_) {
+      connecting = false;
       ws = null;
       scheduleReconnect();
       return;
     }
+    connecting = false;
     ws = sock;
     var disconnectedHandled = false;
 
@@ -314,6 +359,8 @@
 
   function stop() {
     stopped = true;
+    connecting = false;
+    connGen += 1;
     if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
     if (syncDebounceTimer) { clearTimeout(syncDebounceTimer); syncDebounceTimer = null; }
     if (renderTimer) { clearTimeout(renderTimer); renderTimer = null; }
