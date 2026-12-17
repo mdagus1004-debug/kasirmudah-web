@@ -12,7 +12,6 @@ wrangler.toml
 worker.mjs
 worker.appwrite.mjs
 server.js
-subscribe.js
 schema.sql
 fix-d1.sql
 migration-sync-d1.sql
