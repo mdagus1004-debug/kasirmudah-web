@@ -2580,6 +2580,7 @@ async function testDapurNoCachePolling5sBatalDanDeletedMenu() {
   loadScript(wrap.ctx, 'license.js');
   loadScript(wrap.ctx, 'bahasa.js');
   loadScript(wrap.ctx, 'offline.js');
+  loadScript(wrap.ctx, 'subscribe.js');
   wrap.ctx.setKodeWarung(KODE);
   seedShopTokens(wrap.ctx, KODE);
   loadBootedModule(wrap.ctx, 'dapur.js');
@@ -2593,7 +2594,8 @@ async function testDapurNoCachePolling5sBatalDanDeletedMenu() {
   assert.ok(!domEls.orderDapur.innerHTML.includes('Menu Sudah Dihapus'), 'Tombol tutup menghilangkan kartu batal dari tampilan');
 
   wrap.ctx.startPush(wrap.ctx.renderDapur);
-  assert.ok(capturedIntervals.includes(5000), 'Polling dapur harus 5 detik (5000 ms)');
+  assert.ok(!capturedIntervals.includes(5000), 'Polling dapur 5 detik lama harus sudah diganti KMSubscribe');
+  assert.ok(capturedIntervals.includes(60000), 'Fallback polling 60 detik aktif jika WebSocket belum OPEN');
 }
 
 async function testKasirPelayanVersiMenuStrukDanStatusBadge() {
@@ -3324,6 +3326,502 @@ async function testServerSubscribeKedaiRoomLangkah2() {
   }
 }
 
+async function testClientSubscribeLangkah4() {
+  // 1. Static checks: sw.js, 4 HTML files, and zero old polling timers in 4 role JS files
+  const swSrc = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
+  assert.ok(swSrc.includes("CACHE = 'kasirmudah-v17'"), 'sw.js wajib CACHE kasirmudah-v17');
+  assert.ok(swSrc.includes("'subscribe.js?v=1'"), 'sw.js wajib precache subscribe.js?v=1');
+  for (const jsAsset of ['kasir.js?v=13.1', 'pelayan.js?v=13.1', 'dapur.js?v=13.1', 'bos.js?v=13.1', 'bos-katalog.js?v=13.0']) {
+    assert.ok(swSrc.includes(`'${jsAsset}'`), `sw.js CORE wajib memuat ${jsAsset}`);
+  }
+  assert.ok(swSrc.includes("url.pathname.startsWith('/api/')") && swSrc.includes('e.respondWith(fetch(e.request))'), 'sw.js /api/ harus tetap network-only');
+
+  for (const [htmlFile, jsFile] of [
+    ['kasir.html', 'kasir.js?v=13.1'],
+    ['pelayan.html', 'pelayan.js?v=13.1'],
+    ['dapur.html', 'dapur.js?v=13.1'],
+    ['bos.html', 'bos.js?v=13.1'],
+  ]) {
+    const html = fs.readFileSync(path.join(ROOT, htmlFile), 'utf8');
+    assert.ok(html.includes('id="statusRealtime"'), `${htmlFile} wajib punya #statusRealtime`);
+    const idxBahasa = html.indexOf('bahasa.js?v=12.0');
+    const idxSub = html.indexOf('subscribe.js?v=1');
+    const idxRole = html.indexOf(jsFile);
+    assert.ok(idxBahasa !== -1 && idxSub > idxBahasa && idxRole > idxSub, `${htmlFile} wajib load subscribe.js?v=1 setelah bahasa.js dan sebelum ${jsFile}`);
+  }
+
+  for (const f of ['kasir.js', 'pelayan.js', 'dapur.js', 'bos.js']) {
+    const src = fs.readFileSync(path.join(ROOT, f), 'utf8');
+    assert.ok(!/_pollTimerKasir|_pollTimerPelayan|_pollTimerDapur|pollTimerBos/.test(src), `${f} tidak boleh masih memakai polling lama`);
+  }
+
+  // Controllable clock + MockWebSocket harness
+  function makeTimerHarness(initialOnline = true, initialVis = 'visible') {
+    let now = 1000000;
+    let nextId = 1;
+    const tasks = new Map();
+    const sockets = [];
+    const winListeners = {};
+    const docListeners = {};
+    let onlineVal = initialOnline;
+    let visVal = initialVis;
+    const statusEl = { innerHTML: '-' };
+    const statusKonek = { innerHTML: 'Status: OK' };
+    const lastUpdate = { innerText: 'Data per awal' };
+
+    class MockWebSocket {
+      constructor(url) {
+        this.url = url;
+        this.readyState = 0; // CONNECTING
+        this.sent = [];
+        this.onopen = null;
+        this.onmessage = null;
+        this.onerror = null;
+        this.onclose = null;
+        sockets.push(this);
+      }
+      _open() {
+        this.readyState = 1;
+        if (typeof this.onopen === 'function') this.onopen({});
+      }
+      _recv(data) {
+        if (typeof this.onmessage === 'function') {
+          this.onmessage({ data: typeof data === 'string' ? data : JSON.stringify(data) });
+        }
+      }
+      _drop(code = 1006, reason = 'drop') {
+        if (this.readyState === 3) return;
+        this.readyState = 3;
+        if (typeof this.onclose === 'function') this.onclose({ code, reason });
+      }
+      send(msg) {
+        this.sent.push(String(msg));
+      }
+      close(code = 1000, reason = 'closed') {
+        if (this.readyState === 3) return;
+        this.readyState = 3;
+        if (typeof this.onclose === 'function') this.onclose({ code, reason });
+      }
+    }
+
+    function setTimeoutFn(fn, delay = 0) {
+      const id = nextId++;
+      tasks.set(id, { id, at: now + Math.max(0, Number(delay) || 0), interval: null, fn });
+      return id;
+    }
+    function clearTimeoutFn(id) { tasks.delete(id); }
+    function setIntervalFn(fn, delay = 0) {
+      const iv = Math.max(1, Number(delay) || 1);
+      const id = nextId++;
+      tasks.set(id, { id, at: now + iv, interval: iv, fn });
+      return id;
+    }
+    function clearIntervalFn(id) { tasks.delete(id); }
+
+    async function advance(ms) {
+      const target = now + ms;
+      while (true) {
+        let soonest = null;
+        for (const t of tasks.values()) {
+          if (t.at <= target && (!soonest || t.at < soonest.at || (t.at === soonest.at && t.id < soonest.id))) {
+            soonest = t;
+          }
+        }
+        if (!soonest) break;
+        now = soonest.at;
+        if (soonest.interval) {
+          soonest.at = now + soonest.interval;
+        } else {
+          tasks.delete(soonest.id);
+        }
+        await soonest.fn();
+      }
+      now = target;
+    }
+
+    function setupCtx(overrides = {}) {
+      const domMap = {
+        statusRealtime: statusEl,
+        statusKonek,
+        lastUpdate,
+        listOrderDapur: { innerHTML: '' },
+        orderDapur: { innerHTML: '' },
+        listDapurBtn: { innerHTML: '' },
+        judulDapur: { innerText: '' },
+        lockInfo: { style: {}, innerText: '' },
+        ...(overrides.dom || {}),
+      };
+      const ctx = makeBrowserEnv({
+        navigator: { get onLine() { return onlineVal; } },
+        fetch: overrides.fetch,
+      });
+      ctx.WebSocket = MockWebSocket;
+      ctx.setTimeout = setTimeoutFn;
+      ctx.clearTimeout = clearTimeoutFn;
+      ctx.setInterval = setIntervalFn;
+      ctx.clearInterval = clearIntervalFn;
+      ctx.location = { protocol: 'https:', host: 'pos.kasirmudah.test', origin: 'https://pos.kasirmudah.test', pathname: '/', search: '', href: '' };
+      ctx.addEventListener = (ev, fn) => { (winListeners[ev] = winListeners[ev] || []).push(fn); };
+      ctx.removeEventListener = (ev, fn) => {
+        if (!winListeners[ev]) return;
+        winListeners[ev] = winListeners[ev].filter((f) => f !== fn);
+      };
+      ctx.document = {
+        ...ctx.document,
+        get visibilityState() { return visVal; },
+        addEventListener(ev, fn) { (docListeners[ev] = docListeners[ev] || []).push(fn); },
+        removeEventListener(ev, fn) {
+          if (!docListeners[ev]) return;
+          docListeners[ev] = docListeners[ev].filter((f) => f !== fn);
+        },
+        getElementById(id) {
+          if (!domMap[id]) {
+            domMap[id] = {
+              innerText: '', innerHTML: '', textContent: '', value: '', checked: false, disabled: false,
+              style: {}, className: '', classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } },
+            };
+          }
+          return domMap[id];
+        },
+      };
+      ctx.alert = () => {};
+      ctx.confirm = () => true;
+      return { ctx, domMap };
+    }
+
+    return {
+      sockets,
+      tasks,
+      winListeners,
+      docListeners,
+      statusEl,
+      statusKonek,
+      lastUpdate,
+      MockWebSocket,
+      setOnline(v) { onlineVal = v; },
+      setVisibility(v) { visVal = v; },
+      async triggerWindow(ev) { for (const fn of [...(winListeners[ev] || [])]) await fn({ type: ev }); },
+      async triggerDoc(ev) { for (const fn of [...(docListeners[ev] || [])]) await fn({ type: ev }); },
+      advance,
+      setupCtx,
+    };
+  }
+
+  // 2. Unit test KMSubscribe: no token, reconnect backoff, online/visibility sync 1x, in-flight lock,
+  //    seq dedup & gap sync, 60s fallback polling, 30s ping/15s pong watchdog, duplicate start() & stop()
+  {
+    const h = makeTimerHarness(true, 'visible');
+    const { ctx } = h.setupCtx();
+    loadScript(ctx, 'subscribe.js');
+    assert.ok(ctx.KMSubscribe && typeof ctx.KMSubscribe.start === 'function' && typeof ctx.KMSubscribe.stop === 'function');
+
+    // Without token: must NOT open WS, sets status 'putus'
+    let tok = '';
+    let syncCalls = [];
+    let appliedEvents = [];
+    ctx.KMSubscribe.start({
+      kode: 'KM-SUB-1',
+      role: 'kasir',
+      token: () => tok,
+      sync: async (sc) => { syncCalls.push(sc); },
+      applyEvent: (ev) => { appliedEvents.push(ev); },
+      statusEl: 'statusRealtime',
+    });
+    assert.strictEqual(h.sockets.length, 0, 'Tanpa token tidak boleh buka WebSocket');
+    assert.ok(h.statusEl.innerHTML.includes('putus'), 'Tanpa token status harus putus');
+    // Offline check for fallback: set offline, advance 65s -> 0 fallback syncs
+    h.setOnline(false);
+    await h.advance(65000);
+    assert.strictEqual(syncCalls.length, 0, 'Saat offline total fallback polling tidak boleh jalan');
+    ctx.KMSubscribe.stop();
+
+    // Start twice with valid token -> only 1 active WebSocket
+    h.setOnline(true);
+    tok = 'tok_sub_abc';
+    ctx.KMSubscribe.start({
+      kode: 'KM-SUB-1',
+      role: 'kasir',
+      token: () => tok,
+      sync: async (sc) => { syncCalls.push(sc); },
+      applyEvent: (ev) => { appliedEvents.push(ev); },
+      statusEl: 'statusRealtime',
+    });
+    ctx.KMSubscribe.start({
+      kode: 'KM-SUB-1',
+      role: 'kasir',
+      token: () => tok,
+      sync: async (sc) => { syncCalls.push(sc); },
+      applyEvent: (ev) => { appliedEvents.push(ev); },
+      statusEl: 'statusRealtime',
+    });
+    assert.strictEqual(h.sockets.length, 2);
+    assert.strictEqual(h.sockets[0].readyState, 3, 'start() kedua wajib menutup WS pertama');
+    const ws1 = h.sockets[1];
+    assert.strictEqual(ws1.url, 'wss://pos.kasirmudah.test/api/subscribe?kode=KM-SUB-1&token=tok_sub_abc');
+
+    ws1._open();
+    assert.ok(h.statusEl.innerHTML.includes('dot on') && h.statusEl.innerHTML.includes('nyambung'));
+    await h.advance(500);
+    assert.strictEqual(syncCalls.length, 1, 'Open memicu sync 1x');
+    syncCalls.length = 0;
+
+    // While OPEN for 120s: fallback polling must NOT run; 30s pings MUST run, 'pong' keeps socket alive
+    await h.advance(30000);
+    assert.deepStrictEqual(ws1.sent, ['ping'], 'Ping wajib dikirim setiap 30 detik');
+    ws1._recv('pong'); // clear 15s watchdog
+    assert.strictEqual(appliedEvents.length, 0, 'Balasan pong wajib diabaikan dari parser event');
+    await h.advance(20000);
+    assert.strictEqual(ws1.readyState, 1, 'Socket tetap OPEN jika pong diterima');
+    assert.strictEqual(syncCalls.length, 0, 'Fallback polling 60s dilarang jalan saat WS OPEN');
+
+    // Seq dedup & gap: initial seq=5 initializes without gap; duplicate seq<=5 ignored; gap seq=8 triggers 1x sync
+    ws1._recv({ type: 'order_created', seq: 5, data: { id: 'o5' } });
+    ws1._recv({ type: 'order_created', seq: 5, data: { id: 'o5_dup' } });
+    ws1._recv({ type: 'order_created', seq: 4, data: { id: 'o4_stale' } });
+    await h.advance(200);
+    assert.strictEqual(appliedEvents.length, 1);
+    assert.strictEqual(appliedEvents[0].data.id, 'o5');
+    assert.strictEqual(syncCalls.length, 0);
+
+    // Gap: seq 5 -> seq 8 triggers 1x sync without firing partial applyEvent
+    appliedEvents.length = 0;
+    ws1._recv({ type: 'order_created', seq: 8, data: { id: 'o8' } });
+    await h.advance(450);
+    assert.strictEqual(syncCalls.length, 1, 'Seq lompat harus memicu sync 1x');
+    assert.strictEqual(appliedEvents.length, 0, 'Seq lompat tidak boleh render dobel parsial sebelum sync');
+    syncCalls.length = 0;
+
+    // Watchdog: next 30s ping without pong -> closes after 15s & schedules reconnect
+    await h.advance(10000); // now 30s since first ping
+    assert.strictEqual(ws1.sent.length, 2);
+    await h.advance(15001);
+    assert.strictEqual(ws1.readyState, 3, 'Watchdog 15s tanpa pong wajib force close()');
+    assert.ok(h.statusEl.innerHTML.includes('menyambung ulang'));
+
+    // While disconnected & online & visible, 60s fallback polling fires; online & visibility also debounce to 1x
+    await h.advance(2500); // backoff reconnect attempt 0 creates ws2
+    assert.ok(h.sockets.length >= 3);
+    const ws2 = h.sockets[h.sockets.length - 1];
+    ws2._drop(); // drop again -> remains disconnected
+    syncCalls.length = 0;
+    // Dispatch rapid online + visibilitychange -> coalesced to 1x sync + immediate reconnect
+    await h.triggerWindow('online');
+    await h.triggerDoc('visibilitychange');
+    const ws3 = h.sockets[h.sockets.length - 1];
+    assert.ok(ws3 !== ws2, 'Event online harus reconnect segera');
+    await h.advance(450);
+    assert.strictEqual(syncCalls.length, 1, 'Burst online + visibility + connect hanya boleh 1x sync (debounce 400ms)');
+
+    // Keep ws3 disconnected, verify 60s fallback runs when online & stops when offline
+    ws3._drop();
+    // Prevent reconnect from opening ws4
+    tok = '';
+    syncCalls.length = 0;
+    await h.advance(61000);
+    assert.strictEqual(syncCalls.length, 0, 'Fallback tidak boleh jalan jika token kosong');
+    tok = 'tok_sub_abc';
+    await h.advance(60000);
+    assert.strictEqual(syncCalls.length, 1, 'Fallback polling 60s wajib jalan saat disconnected + online + visible + token');
+
+    // statusKonek and lastUpdate untouched by KMSubscribe
+    assert.strictEqual(h.statusKonek.innerHTML, 'Status: OK');
+    assert.strictEqual(h.lastUpdate.innerText, 'Data per awal');
+
+    // stop() clears all timers, listeners, and closes socket
+    ctx.KMSubscribe.stop();
+    assert.ok(h.statusEl.innerHTML.includes('putus'));
+    assert.strictEqual(h.tasks.size, 0, 'stop() wajib membersihkan semua timer');
+    assert.strictEqual((h.winListeners.online || []).length, 0, 'stop() wajib melepas listener online');
+    assert.strictEqual((h.docListeners.visibilitychange || []).length, 0, 'stop() wajib melepas listener visibilitychange');
+  }
+
+  // 3. In-flight sync non-overlapping test
+  {
+    const h = makeTimerHarness(true, 'visible');
+    const { ctx } = h.setupCtx();
+    loadScript(ctx, 'subscribe.js');
+    let activeCount = 0;
+    let maxConcurrent = 0;
+    let totalSyncs = 0;
+    let releaseFirstSync;
+    ctx.KMSubscribe.start({
+      kode: 'KM-INFLIGHT',
+      role: 'kasir',
+      token: () => 'tok_inf',
+      sync: async () => {
+        activeCount++;
+        totalSyncs++;
+        if (activeCount > maxConcurrent) maxConcurrent = activeCount;
+        if (totalSyncs === 1) await new Promise((r) => { releaseFirstSync = r; });
+        activeCount--;
+      },
+      applyEvent: () => {},
+      statusEl: 'statusRealtime',
+    });
+    const ws = h.sockets[0];
+    ws._open();
+    await h.advance(450); // starts sync #1 (still awaiting releaseFirstSync)
+    assert.strictEqual(totalSyncs, 1);
+    await h.triggerWindow('online');
+    await h.advance(450); // debounce fires while sync #1 in-flight -> queued, NOT overlapped
+    assert.strictEqual(totalSyncs, 1, 'Sync kedua tidak boleh overlap dengan sync pertama');
+    assert.strictEqual(maxConcurrent, 1);
+    releaseFirstSync();
+    for (let i = 0; i < 6; i++) await Promise.resolve();
+    assert.strictEqual(totalSyncs, 2, 'Sync yang antri dijalankan setelah sync pertama selesai');
+    assert.strictEqual(maxConcurrent, 1);
+    ctx.KMSubscribe.stop();
+  }
+
+  // 4. Role integration: Kasir creates order -> Dapur receives instant order_created without polling + Pelayan beeps + Bos logs & burst 150ms
+  {
+    const KODE = 'KM-RT-ROLE';
+    const orderListHits = { dapur: 0, kasir: 0, pelayan: 0, bos: 0 };
+    const tables = {
+      dapurs: [{ $id: 'd1', nama: 'Dapur Utama' }],
+      menus: [{ $id: 'm1', nama: 'Ayam Penyet', harga: 25000, modal: 10000, dapur: 'Dapur Utama', stok: 20, diskon: 0 }],
+      mejas: [{ $id: 'mj1', nama: 'Meja 1' }],
+      stafs: [
+        { $id: 's1', nama: 'Budi', peran: 'Pelayan' },
+        { $id: 's2', nama: 'Ani', peran: 'Kasir' },
+      ],
+      orders: [],
+      logs: [{ $id: 'lg0', aksi: 'INIT', detail: 'awal', oleh: 'BOS', $createdAt: new Date().toISOString() }],
+    };
+
+    function bootRole(roleKey, scriptFile, domExtras = {}) {
+      const h = makeTimerHarness(true, 'visible');
+      const { ctx, domMap } = h.setupCtx({
+        dom: domExtras,
+        fetch: async (url) => {
+          if (url.includes('/api/dapur/list')) return { ok: true, status: 200, json: async () => ({ ok: true, rows: tables.dapurs }) };
+          if (url.includes('/api/menu/list')) return { ok: true, status: 200, json: async () => ({ ok: true, rows: tables.menus, versi_menu: 1 }) };
+          if (url.includes('/api/meja/list')) return { ok: true, status: 200, json: async () => ({ ok: true, rows: tables.mejas }) };
+          if (url.includes('/api/staf/list')) return { ok: true, status: 200, json: async () => ({ ok: true, rows: tables.stafs }) };
+          if (url.includes('/api/order/list')) {
+            orderListHits[roleKey]++;
+            return { ok: true, status: 200, json: async () => ({ ok: true, rows: tables.orders }) };
+          }
+          if (url.includes('/api/log/list')) {
+            return { ok: true, status: 200, json: async () => ({ ok: true, rows: tables.logs }) };
+          }
+          return { ok: true, status: 200, json: async () => ({ ok: true }) };
+        },
+      });
+      loadScript(ctx, 'license.js');
+      loadScript(ctx, 'bahasa.js');
+      loadScript(ctx, 'offline.js');
+      loadScript(ctx, 'subscribe.js');
+      ctx.setKodeWarung(KODE);
+      ctx.kmSetShopToken(KODE, roleKey, 'tok_' + roleKey);
+      const beeps = [];
+      ctx.playNotifBeep = (hz) => beeps.push(hz);
+      loadBootedModule(ctx, scriptFile);
+      return { h, ctx, domMap, beeps };
+    }
+
+    // Boot Dapur, Kasir, Pelayan, Bos
+    const dap = bootRole('dapur', 'dapur.js');
+    await dap.ctx.loadAll(dap.ctx.renderDapur);
+    dap.ctx.startPush(dap.ctx.renderDapur);
+    const dapWs = dap.h.sockets[0];
+    dapWs._open();
+    await dap.h.advance(500);
+    const dapListBefore = orderListHits.dapur;
+
+    // 1) Order created arrives at Dapur via WS -> instant render + beep 660, ZERO /api/order/list hit, and after 20s still zero polling hits
+    dapWs._recv({
+      type: 'order_created',
+      seq: 1,
+      ts: Date.now(),
+      data: { $id: 'ord_live_1', id: 'ord_live_1', meja: 'Meja 1', menu: 'Ayam Penyet', qty: 2, status: 'baru', harga: '25000', total: '50000', pelayan: 'Budi', $createdAt: new Date().toISOString() },
+    });
+    await dap.h.advance(200);
+    assert.strictEqual(vm.runInContext('db.orders.length', dap.ctx), 1);
+    assert.ok(dap.domMap.orderDapur.innerHTML.includes('Ayam Penyet'));
+    assert.deepStrictEqual(dap.beeps, [660], 'Dapur wajib bunyi beep 660 saat order baru masuk via WS');
+    await dap.h.advance(20000);
+    assert.strictEqual(orderListHits.dapur, dapListBefore, 'Dapur tidak boleh polling saat WS nyambung');
+
+    // 2) Burst 4 events in 10ms on Kasir -> rendered only 1x after 150ms debounce + partial webhook update preserves fields
+    let kasRenderCount = 0;
+    const kas = bootRole('kasir', 'kasir.js');
+    await kas.ctx.loadAll(() => { kasRenderCount++; });
+    kasRenderCount = 0;
+    kas.ctx.startPush(() => { kasRenderCount++; kas.ctx.renderKasir(); });
+    const kasWs = kas.h.sockets[0];
+    kasWs._open();
+    await kas.h.advance(500);
+    kasRenderCount = 0;
+
+    const nowIso = new Date().toISOString();
+    kasWs._recv({ type: 'order_created', seq: 1, data: { $id: 'kb1', meja: 'Meja 1', menu: 'Ayam Penyet', qty: 1, status: 'tunggu', harga: '25000', total: '25000', $createdAt: nowIso } });
+    kasWs._recv({ type: 'order_created', seq: 2, data: { $id: 'kb2', meja: 'Meja 1', menu: 'Teh', qty: 1, status: 'baru', harga: '5000', total: '5000', $createdAt: nowIso } });
+    kasWs._recv({ type: 'order_updated', seq: 3, data: { id: 'kb1', status: 'baru', bayar: 'QRIS' } }); // partial webhook event
+    kasWs._recv({ type: 'order_deleted', seq: 4, data: { id: 'kb2' } });
+    await kas.h.advance(160);
+    assert.strictEqual(kasRenderCount, 1, 'Burst 4 event wajib debounce menjadi 1x render');
+    const kb1 = vm.runInContext("db.orders.find(o => o.id === 'kb1')", kas.ctx);
+    assert.strictEqual(kb1.status, 'baru');
+    assert.strictEqual(kb1.bayar, 'QRIS');
+    assert.strictEqual(kb1.menu, 'Ayam Penyet', 'Partial order_updated dilarang menghapus field menu/meja yang sudah ada');
+    assert.strictEqual(vm.runInContext("db.orders.some(o => o.id === 'kb2')", kas.ctx), false);
+
+    // Menu event triggers sync('menus') only; invalid order payload falls back cleanly to sync('om')
+    const kasListBefore = orderListHits.kasir;
+    kasWs._recv({ type: 'menu_updated', seq: 5, data: { id: 'm1' } });
+    await kas.h.advance(450);
+    assert.strictEqual(orderListHits.kasir, kasListBefore, 'menu_updated hanya sync menus tanpa fetch order');
+    kasWs._recv({ type: 'order_created', seq: 6, data: null });
+    await kas.h.advance(450);
+    assert.strictEqual(orderListHits.kasir, kasListBefore + 1, 'Event tanpa data/id harus fallback sync om');
+
+    // 3) Pelayan beep parity via WS (tunggu = 960, siap = 740)
+    const pel = bootRole('pelayan', 'pelayan.js');
+    vm.runInContext('_pinOk = true;', pel.ctx);
+    await pel.ctx.loadAll(pel.ctx.renderPelayan);
+    pel.ctx.startPush(pel.ctx.renderPelayan);
+    const pelWs = pel.h.sockets[0];
+    pelWs._open();
+    await pel.h.advance(500);
+    pelWs._recv({ type: 'order_created', seq: 1, data: { $id: 'p1', meja: 'Meja 1', menu: 'Ayam Penyet', qty: 1, status: 'tunggu', harga: '25000', total: '25000', $createdAt: nowIso } });
+    await pel.h.advance(160);
+    pelWs._recv({ type: 'order_updated', seq: 2, data: { id: 'p1', status: 'siap' } });
+    await pel.h.advance(160);
+    assert.deepStrictEqual(pel.beeps, [960, 740], 'Pelayan wajib bunyi 960 (tunggu) lalu 740 (siap) lewat WS');
+
+    // 4) Bos log_created calls loadLogs() & order_created renders dashboard when visible
+    let bosRenderCalls = 0;
+    const bos = bootRole('bos', 'bos.js', {
+      listLog: { innerHTML: '' },
+      bosContent: { classList: { add() {}, remove() {}, toggle() {}, contains: () => false } },
+    });
+    await bos.ctx.loadAll(() => { bosRenderCalls++; });
+    bosRenderCalls = 0;
+    bos.ctx.startPush(() => { bosRenderCalls++; });
+    const bosWs = bos.h.sockets[0];
+    bosWs._open();
+    await bos.h.advance(500);
+    bosRenderCalls = 0;
+    bosWs._recv({ type: 'order_created', seq: 1, data: { $id: 'bo1', meja: 'Meja 1', menu: 'Ayam Penyet', qty: 1, status: 'selesai', harga: '25000', total: '25000', $createdAt: nowIso } });
+    bosWs._recv({ type: 'log_created', seq: 2, data: { $id: 'lg1', aksi: 'LUNAS_MEJA', detail: 'Meja 1' } });
+    await bos.h.advance(160);
+    for (let i = 0; i < 6; i++) await Promise.resolve();
+    assert.strictEqual(bosRenderCalls, 1, 'Bos wajib render 1x saat menerima order via WS');
+    assert.ok(bos.domMap.listLog.innerHTML.includes('INIT'), 'Bos wajib memanggil loadLogs() saat log_created');
+
+    // Cleanup via logout / tutupGateBos
+    dap.ctx.logoutDapur();
+    kas.ctx.logoutKasir();
+    pel.ctx.logoutPelayan();
+    bos.ctx.tutupGateBos();
+    assert.strictEqual(dapWs.readyState, 3);
+    assert.strictEqual(kasWs.readyState, 3);
+    assert.strictEqual(pelWs.readyState, 3);
+    assert.strictEqual(bosWs.readyState, 3);
+  }
+}
+
 (async () => {
   await testPajakDanService();
   await testHargaDiskonDanSplitProportion();
@@ -3351,7 +3849,8 @@ async function testServerSubscribeKedaiRoomLangkah2() {
   await testBosOfflineRejectDanRedButtonError();
   await testCacheLapis2DanLapis3DanVersiMenuPerToko();
   await testServerSubscribeKedaiRoomLangkah2();
-  console.log('ALL_TESTS_PASSED (26/26 suites)');
+  await testClientSubscribeLangkah4();
+  console.log('ALL_TESTS_PASSED (27/27 suites)');
 })().catch((err) => {
   console.error(err);
   process.exit(1);

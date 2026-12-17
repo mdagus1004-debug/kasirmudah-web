@@ -35,6 +35,7 @@
   <div class="status-strip no-print">
     <div class="status-strip-info">
       <p id="statusKonek" data-i18n="menghubungkan">Menghubungkan...</p>
+      <p id="statusRealtime" class="num-mono">-</p>
       <p id="lastUpdate" class="num-mono">-</p>
     </div>
     <div class="status-strip-actions">
@@ -399,6 +400,7 @@
 <script src="otp.js"></script>
 <script src="offline.js?v=2"></script>
 <script src="bahasa.js?v=12.0"></script>
+<script src="subscribe.js?v=1"></script>
 <script>
 function gantiTabBos(t){
   var map={dashboard:'bosDashboard',rakit:'bosRakit',pengaturan:'bosPengaturan',log:'bosLog'};
@@ -476,6 +478,7 @@ function tampilMataUangBos(){
 }
 function logoutBos(){
   try{
+    if(typeof window.KMSubscribe !== 'undefined' && window.KMSubscribe && typeof window.KMSubscribe.stop === 'function'){ window.KMSubscribe.stop(); }
     var k = window.getKodeWarung ? window.getKodeWarung() : '';
     var tok = k ? ((window.kmGetShopToken ? window.kmGetShopToken(k, 'bos') : '') || localStorage.getItem('km_token_bos_' + k) || '') : '';
     if(tok){ try{ fetch('/api/auth/logout', { method:'POST', headers:{'X-Shop-Token': tok}, keepalive:true }).catch(function(){}); }catch(_){} }
@@ -501,7 +504,7 @@ function terjemahBos(){
 document.addEventListener('DOMContentLoaded', terjemahBos);
 terjemahBos();
 </script>
-<script src="bos.js?v=13.0"></script>
+<script src="bos.js?v=13.1"></script>
 <script src="bos-katalog.js?v=13.0"></script>
 <script>
 if('serviceWorker' in navigator){

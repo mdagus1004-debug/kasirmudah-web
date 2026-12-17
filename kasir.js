@@ -357,6 +357,38 @@ function bersihkanCacheLokal(){
     loadAll(renderKasir, 'all');
   });
 }
+function mapOrderRowKasir(x){
+  let meta = typeof window.parseOrderMeta === 'function' ? window.parseOrderMeta(x.items) : {};
+  let id = x.$id || x.id || '';
+  let created = x.$createdAt || x.created_at || x.created || '';
+  let updatedAt = x.$updatedAt || x.updated_at || created || '';
+  return { id: id, meja: x.meja, menu: x.menu, qty: Math.max(1, toAngka(x.qty) || 1), status: x.status, created: created, updatedAt: updatedAt, harga: toAngka(x.harga), harga_asli: toAngka(x.harga_asli), total: toAngka(x.total), pelayan: x.pelayan || '', kasir: x.kasir || '', bayar: x.bayar || '', diskon: Math.min(100, Math.max(0, toAngka(x.diskon))), catatan: meta.c || '', varian: meta.v || '', tipe: meta.tip || 'dine', grup: meta.g || '', rawItems: x.items || '' };
+}
+function mergePartialOrderKasir(existing, d){
+  if(d.meja !== undefined && d.menu !== undefined) return mapOrderRowKasir(d);
+  let next = Object.assign({}, existing);
+  if(d.meja !== undefined) next.meja = d.meja;
+  if(d.menu !== undefined) next.menu = d.menu;
+  if(d.qty !== undefined) next.qty = Math.max(1, toAngka(d.qty) || 1);
+  if(d.status !== undefined) next.status = d.status;
+  if(d.harga !== undefined) next.harga = toAngka(d.harga);
+  if(d.harga_asli !== undefined) next.harga_asli = toAngka(d.harga_asli);
+  if(d.total !== undefined) next.total = toAngka(d.total);
+  if(d.diskon !== undefined) next.diskon = Math.min(100, Math.max(0, toAngka(d.diskon)));
+  if(d.pelayan !== undefined) next.pelayan = d.pelayan || '';
+  if(d.kasir !== undefined) next.kasir = d.kasir || '';
+  if(d.bayar !== undefined) next.bayar = d.bayar || '';
+  if(d.$updatedAt !== undefined || d.updated_at !== undefined) next.updatedAt = d.$updatedAt || d.updated_at || next.updatedAt;
+  if(d.items !== undefined){
+    let meta = typeof window.parseOrderMeta === 'function' ? window.parseOrderMeta(d.items) : {};
+    next.catatan = meta.c || '';
+    next.varian = meta.v || '';
+    next.tipe = meta.tip || 'dine';
+    next.grup = meta.g || '';
+    next.rawItems = d.items || '';
+  }
+  return next;
+}
 async function loadAll(cb, scope){
   if(_loading){ _pendingCb = cb || _pendingCb; return; }
   _loading = true;
@@ -368,10 +400,7 @@ async function loadAll(cb, scope){
       db.menus = m.map(x => ({ id: x.$id, n: x.nama, h: toAngka(x.harga), modal: toAngka(x.modal), d: x.dapur, stok: parseStok(x.stok), diskon: Math.min(100, Math.max(0, toAngka(x.diskon))), foto: x.foto_url || x.foto || '' }));
       db.mejas = mj.map(x => ({ id: x.$id, nama: x.nama }));
       db.stafs = s.map(x => ({ id: x.$id, n: x.nama, p: x.peran, pin: x.pin || '' }));
-      db.orders = o.map(x => {
-        let meta = typeof window.parseOrderMeta === 'function' ? window.parseOrderMeta(x.items) : {};
-        return { id: x.$id, meja: x.meja, menu: x.menu, qty: Math.max(1, toAngka(x.qty) || 1), status: x.status, created: x.$createdAt, updatedAt: x.$updatedAt || x.$createdAt || '', harga: toAngka(x.harga), harga_asli: toAngka(x.harga_asli), total: toAngka(x.total), pelayan: x.pelayan || '', kasir: x.kasir || '', bayar: x.bayar || '', diskon: Math.min(100, Math.max(0, toAngka(x.diskon))), catatan: meta.c || '', varian: meta.v || '', tipe: meta.tip || 'dine', grup: meta.g || '', rawItems: x.items || '' };
-      });
+      db.orders = o.map(mapOrderRowKasir);
     }else{
       if(mode === 'menus' || mode === 'om'){
         let m = await getAll('menus');
@@ -379,10 +408,7 @@ async function loadAll(cb, scope){
       }
       if(mode === 'orders' || mode === 'om'){
         let o = await getAll('orders');
-        db.orders = o.map(x => {
-          let meta = typeof window.parseOrderMeta === 'function' ? window.parseOrderMeta(x.items) : {};
-          return { id: x.$id, meja: x.meja, menu: x.menu, qty: Math.max(1, toAngka(x.qty) || 1), status: x.status, created: x.$createdAt, updatedAt: x.$updatedAt || x.$createdAt || '', harga: toAngka(x.harga), harga_asli: toAngka(x.harga_asli), total: toAngka(x.total), pelayan: x.pelayan || '', kasir: x.kasir || '', bayar: x.bayar || '', diskon: Math.min(100, Math.max(0, toAngka(x.diskon))), catatan: meta.c || '', varian: meta.v || '', tipe: meta.tip || 'dine', grup: meta.g || '', rawItems: x.items || '' };
-        });
+        db.orders = o.map(mapOrderRowKasir);
       }
     }
     if(_lastMenuVersiServer > 0){
@@ -462,18 +488,74 @@ async function loadAll(cb, scope){
   }
 }
 
-let _pollTimerKasir = null;
+let _dirtyOrderRenderKasir = false;
+function handlerKasir(ev, requestSync, meta, onRender){
+  if(!ev || !ev.type) return;
+  let renderFn = typeof onRender === 'function' ? onRender : renderKasir;
+  let doSync = (sc) => {
+    if(typeof requestSync === 'function') requestSync(sc);
+    else loadAll(renderFn, sc);
+  };
+  let d = ev.data && typeof ev.data === 'object' ? ev.data : null;
+  let oid = d ? (d.$id || d.id || '') : '';
+  if(ev.type === 'order_created'){
+    if(!oid || d.meja === undefined || d.menu === undefined){ doSync('om'); return; }
+    if(!db.orders.some(o => o.id === oid)){
+      db.orders.push(mapOrderRowKasir(d));
+    }
+    _dirtyOrderRenderKasir = true;
+  } else if(ev.type === 'order_updated'){
+    if(!oid){ doSync('om'); return; }
+    let idx = db.orders.findIndex(o => o.id === oid);
+    if(idx >= 0){
+      db.orders[idx] = mergePartialOrderKasir(db.orders[idx], d);
+      _dirtyOrderRenderKasir = true;
+    } else if(d.meja !== undefined && d.menu !== undefined){
+      db.orders.push(mapOrderRowKasir(d));
+      _dirtyOrderRenderKasir = true;
+    } else {
+      doSync('om');
+      return;
+    }
+  } else if(ev.type === 'order_deleted'){
+    if(!oid){ doSync('om'); return; }
+    let idx = db.orders.findIndex(o => o.id === oid);
+    if(idx >= 0){
+      db.orders.splice(idx, 1);
+      _dirtyOrderRenderKasir = true;
+    }
+  } else if(ev.type === 'menu_created' || ev.type === 'menu_updated' || ev.type === 'menu_deleted'){
+    doSync('menus');
+  } else if(/^(meja|staf|dapur)_/.test(ev.type) || ev.type === 'setting_changed' || ev.type === 'pengaturan_changed'){
+    doSync('all');
+  }
+  if((!meta || meta.isLast) && _dirtyOrderRenderKasir){
+    _dirtyOrderRenderKasir = false;
+    renderFn();
+  }
+}
 function startPush(cb){
   if(unsubscribe) unsubscribe();
-  _pollTimerKasir = setInterval(() => {
-    if(typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
-    if(typeof navigator !== 'undefined' && navigator.onLine === false) return;
-    if(!getShopToken()) return;
-    loadAll(cb, 'om');
-  }, 10000);
-  unsubscribe = () => {
-    if(_pollTimerKasir){ clearInterval(_pollTimerKasir); _pollTimerKasir = null; }
-  };
+  const onRender = typeof cb === 'function' ? cb : renderKasir;
+  _dirtyOrderRenderKasir = false;
+  if(typeof window !== 'undefined' && window.KMSubscribe && typeof window.KMSubscribe.start === 'function'){
+    window.KMSubscribe.start({
+      kode: KODE,
+      role: 'kasir',
+      token: getShopToken,
+      sync: (scope) => loadAll(onRender, scope || 'om'),
+      applyEvent: (ev, requestSync, meta) => handlerKasir(ev, requestSync, meta, onRender),
+      statusEl: 'statusRealtime'
+    });
+    unsubscribe = () => {
+      _dirtyOrderRenderKasir = false;
+      if(typeof window !== 'undefined' && window.KMSubscribe && typeof window.KMSubscribe.stop === 'function'){
+        window.KMSubscribe.stop();
+      }
+    };
+  } else {
+    unsubscribe = () => { _dirtyOrderRenderKasir = false; };
+  }
 }
 
 function getKasirMeja(m){ if(!kasirState[m]) kasirState[m] = { diskon: 0, bayar: 0 }; return kasirState[m]; }
@@ -1303,6 +1385,8 @@ else {
 
 function logoutKasir(){
   try{
+    if(unsubscribe){ unsubscribe(); unsubscribe = null; }
+    else if(typeof window !== 'undefined' && window.KMSubscribe && typeof window.KMSubscribe.stop === 'function'){ window.KMSubscribe.stop(); }
     var token = getShopToken() || (KODE ? (localStorage.getItem('km_token_kasir_' + KODE) || '') : '');
     if(token){ try{ fetch('/api/auth/logout', { method:'POST', headers:{'X-Shop-Token': token}, keepalive:true }).catch(function(){}); }catch(_){} }
     if(KODE){

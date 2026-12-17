@@ -400,6 +400,48 @@ function bersihkanCacheLokal(){
   });
 }
 window.addEventListener('km-offline-updated', function(){ try{ if(_loadedOncePelayan) renderPelayan(); }catch(_){} });
+function mapOrderRowPelayan(x){
+  let meta = typeof window.parseOrderMeta === 'function' ? window.parseOrderMeta(x.items) : {};
+  let id = x.$id || x.id || '';
+  let created = x.$createdAt || x.created_at || x.created || '';
+  let updatedAt = x.$updatedAt || x.updated_at || created || '';
+  return { id: id, meja: x.meja, menu: x.menu, qty: Math.max(1, toAngka(x.qty) || 1), status: x.status, created: created, updatedAt: updatedAt, harga: toAngka(x.harga), total: toAngka(x.total), pelayan: x.pelayan || '', kasir: x.kasir || '', bayar: x.bayar || '', catatan: meta.c || '', varian: meta.v || '', tipe: meta.tip || 'dine', src: meta.src || '', payClaim: meta.pay || '', grup: meta.g || '' };
+}
+function mergePartialOrderPelayan(existing, d){
+  if(d.meja !== undefined && d.menu !== undefined) return mapOrderRowPelayan(d);
+  let next = Object.assign({}, existing);
+  if(d.meja !== undefined) next.meja = d.meja;
+  if(d.menu !== undefined) next.menu = d.menu;
+  if(d.qty !== undefined) next.qty = Math.max(1, toAngka(d.qty) || 1);
+  if(d.status !== undefined) next.status = d.status;
+  if(d.harga !== undefined) next.harga = toAngka(d.harga);
+  if(d.total !== undefined) next.total = toAngka(d.total);
+  if(d.pelayan !== undefined) next.pelayan = d.pelayan || '';
+  if(d.kasir !== undefined) next.kasir = d.kasir || '';
+  if(d.bayar !== undefined) next.bayar = d.bayar || '';
+  if(d.$updatedAt !== undefined || d.updated_at !== undefined) next.updatedAt = d.$updatedAt || d.updated_at || next.updatedAt;
+  if(d.items !== undefined){
+    let meta = typeof window.parseOrderMeta === 'function' ? window.parseOrderMeta(d.items) : {};
+    next.catatan = meta.c || '';
+    next.varian = meta.v || '';
+    next.tipe = meta.tip || 'dine';
+    next.src = meta.src || '';
+    next.payClaim = meta.pay || '';
+    next.grup = meta.g || '';
+  }
+  return next;
+}
+function cekBeepPelayan(){
+  let menungguCount = db.orders.filter(x => x.status === 'tunggu').length;
+  let siapCount = db.orders.filter(x => x.status === 'siap').length;
+  if(_pinOk && _prevTungguCount >= 0 && menungguCount > _prevTungguCount && typeof window.playNotifBeep === 'function'){
+    window.playNotifBeep(960);
+  } else if(_pinOk && _prevSiapCount >= 0 && siapCount > _prevSiapCount && typeof window.playNotifBeep === 'function'){
+    window.playNotifBeep(740);
+  }
+  _prevTungguCount = menungguCount;
+  _prevSiapCount = siapCount;
+}
 async function loadAll(cb, scope){
   if(_loading){ _pendingCb = cb || _pendingCb; return; }
   _loading = true;
@@ -411,10 +453,7 @@ async function loadAll(cb, scope){
       db.menus = m.map(x => ({ id: x.$id, n: x.nama, h: toAngka(x.harga), modal: toAngka(x.modal), d: x.dapur, stok: parseStok(x.stok), diskon: Math.min(100, Math.max(0, toAngka(x.diskon))), foto: x.foto_url || x.foto || '' }));
       db.mejas = mj.map(x => ({ id: x.$id, nama: x.nama }));
       db.stafs = s.map(x => ({ id: x.$id, n: x.nama, p: x.peran, pin: x.pin || '' }));
-      db.orders = o.map(x => {
-        let meta = typeof window.parseOrderMeta === 'function' ? window.parseOrderMeta(x.items) : {};
-        return { id: x.$id, meja: x.meja, menu: x.menu, qty: Math.max(1, toAngka(x.qty) || 1), status: x.status, created: x.$createdAt, updatedAt: x.$updatedAt || x.$createdAt || '', harga: toAngka(x.harga), total: toAngka(x.total), pelayan: x.pelayan || '', kasir: x.kasir || '', bayar: x.bayar || '', catatan: meta.c || '', varian: meta.v || '', tipe: meta.tip || 'dine', src: meta.src || '', payClaim: meta.pay || '', grup: meta.g || '' };
-      });
+      db.orders = o.map(mapOrderRowPelayan);
     }else{
       if(mode === 'menus' || mode === 'om'){
         let m = await getAll('menus');
@@ -422,10 +461,7 @@ async function loadAll(cb, scope){
       }
       if(mode === 'orders' || mode === 'om'){
         let o = await getAll('orders');
-        db.orders = o.map(x => {
-          let meta = typeof window.parseOrderMeta === 'function' ? window.parseOrderMeta(x.items) : {};
-          return { id: x.$id, meja: x.meja, menu: x.menu, qty: Math.max(1, toAngka(x.qty) || 1), status: x.status, created: x.$createdAt, updatedAt: x.$updatedAt || x.$createdAt || '', harga: toAngka(x.harga), total: toAngka(x.total), pelayan: x.pelayan || '', kasir: x.kasir || '', bayar: x.bayar || '', catatan: meta.c || '', varian: meta.v || '', tipe: meta.tip || 'dine', src: meta.src || '', payClaim: meta.pay || '', grup: meta.g || '' };
-        });
+        db.orders = o.map(mapOrderRowPelayan);
       }
     }
     if(_lastMenuVersiServer > 0){
@@ -450,15 +486,7 @@ async function loadAll(cb, scope){
     }
     _loadedOncePelayan = true;
     snapshotAtPelayan = Date.now();
-    let menungguCount = db.orders.filter(x => x.status === 'tunggu').length;
-    let siapCount = db.orders.filter(x => x.status === 'siap').length;
-    if(_pinOk && _prevTungguCount >= 0 && menungguCount > _prevTungguCount && typeof window.playNotifBeep === 'function'){
-      window.playNotifBeep(960);
-    } else if(_pinOk && _prevSiapCount >= 0 && siapCount > _prevSiapCount && typeof window.playNotifBeep === 'function'){
-      window.playNotifBeep(740);
-    }
-    _prevTungguCount = menungguCount;
-    _prevSiapCount = siapCount;
+    cekBeepPelayan();
     let pelayanAktif = db.stafs.filter(st => st.p === 'Pelayan' || st.p === 'Bos');
     if(stafPelayanDipilih && !pelayanAktif.some(st => st.n === stafPelayanDipilih)){ stafPelayanDipilih = ''; localStorage.removeItem('staf_pelayan_' + KODE); }
     if(mejaPilih && mejaPilih !== 'Takeaway' && !db.mejas.some(mjItem => mjItem.nama === mejaPilih)){ mejaPilih = ''; simpanCartLokal(); }
@@ -513,18 +541,75 @@ async function loadAll(cb, scope){
   }
 }
 
-let _pollTimerPelayan = null;
+let _dirtyOrderRenderPelayan = false;
+function handlerPelayan(ev, requestSync, meta, onRender){
+  if(!ev || !ev.type) return;
+  let renderFn = typeof onRender === 'function' ? onRender : renderPelayan;
+  let doSync = (sc) => {
+    if(typeof requestSync === 'function') requestSync(sc);
+    else loadAll(renderFn, sc);
+  };
+  let d = ev.data && typeof ev.data === 'object' ? ev.data : null;
+  let oid = d ? (d.$id || d.id || '') : '';
+  if(ev.type === 'order_created'){
+    if(!oid || d.meja === undefined || d.menu === undefined){ doSync('om'); return; }
+    if(!db.orders.some(o => o.id === oid)){
+      db.orders.push(mapOrderRowPelayan(d));
+    }
+    _dirtyOrderRenderPelayan = true;
+  } else if(ev.type === 'order_updated'){
+    if(!oid){ doSync('om'); return; }
+    let idx = db.orders.findIndex(o => o.id === oid);
+    if(idx >= 0){
+      db.orders[idx] = mergePartialOrderPelayan(db.orders[idx], d);
+      _dirtyOrderRenderPelayan = true;
+    } else if(d.meja !== undefined && d.menu !== undefined){
+      db.orders.push(mapOrderRowPelayan(d));
+      _dirtyOrderRenderPelayan = true;
+    } else {
+      doSync('om');
+      return;
+    }
+  } else if(ev.type === 'order_deleted'){
+    if(!oid){ doSync('om'); return; }
+    let idx = db.orders.findIndex(o => o.id === oid);
+    if(idx >= 0){
+      db.orders.splice(idx, 1);
+      _dirtyOrderRenderPelayan = true;
+    }
+  } else if(ev.type === 'menu_created' || ev.type === 'menu_updated' || ev.type === 'menu_deleted'){
+    doSync('menus');
+  } else if(/^(meja|staf|dapur)_/.test(ev.type) || ev.type === 'setting_changed' || ev.type === 'pengaturan_changed'){
+    doSync('all');
+  }
+  if((!meta || meta.isLast) && _dirtyOrderRenderPelayan){
+    _dirtyOrderRenderPelayan = false;
+    cekBeepPelayan();
+    renderFn();
+  }
+}
 function startPush(cb){
   if(unsubscribe) unsubscribe();
-  _pollTimerPelayan = setInterval(() => {
-    if(typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
-    if(typeof navigator !== 'undefined' && navigator.onLine === false) return;
-    if(!getShopToken()) return;
-    loadAll(cb, 'om');
-  }, 10000);
-  unsubscribe = () => {
-    if(_pollTimerPelayan){ clearInterval(_pollTimerPelayan); _pollTimerPelayan = null; }
-  };
+  const onRender = typeof cb === 'function' ? cb : renderPelayan;
+  _dirtyOrderRenderPelayan = false;
+  if(typeof window !== 'undefined' && window.KMSubscribe && typeof window.KMSubscribe.start === 'function'){
+    window.KMSubscribe.start({
+      kode: KODE,
+      role: 'pelayan',
+      token: getShopToken,
+      sync: (scope) => loadAll(onRender, scope || 'om'),
+      applyEvent: (ev, requestSync, meta) => handlerPelayan(ev, requestSync, meta, onRender),
+      statusEl: 'statusRealtime'
+    });
+    unsubscribe = () => {
+      _dirtyOrderRenderPelayan = false;
+      if(typeof window !== 'undefined' && window.KMSubscribe && typeof window.KMSubscribe.stop === 'function'){
+        window.KMSubscribe.stop();
+      }
+    };
+  } else {
+    unsubscribe = () => { _dirtyOrderRenderPelayan = false; };
+  }
 }
 
 function pilihStafPelayan(n){ stafPelayanDipilih = n; localStorage.setItem('staf_pelayan_' + KODE, n); renderPelayan(); }
@@ -894,6 +979,8 @@ else {
 
 function logoutPelayan(){
   try{
+    if(unsubscribe){ unsubscribe(); unsubscribe = null; }
+    else if(typeof window !== 'undefined' && window.KMSubscribe && typeof window.KMSubscribe.stop === 'function'){ window.KMSubscribe.stop(); }
     var token = getShopToken() || (KODE ? (localStorage.getItem('km_token_pelayan_' + KODE) || '') : '');
     if(token){ try{ fetch('/api/auth/logout', { method:'POST', headers:{'X-Shop-Token': token}, keepalive:true }).catch(function(){}); }catch(_){} }
     if(KODE){

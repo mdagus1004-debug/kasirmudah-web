@@ -34,6 +34,7 @@
   <div class="status-strip no-print">
     <div class="status-strip-info">
       <p id="statusKonek" data-i18n="menghubungkan">Menghubungkan...</p>
+      <p id="statusRealtime" class="num-mono">-</p>
       <p id="lastUpdate" class="num-mono">-</p>
       <p id="mataUangTampil" class="num">-</p>
     </div>
@@ -125,6 +126,7 @@
 <script src="license.js?v=10.0"></script>
 <script src="offline.js?v=2"></script>
 <script src="bahasa.js?v=12.0"></script>
+<script src="subscribe.js?v=1"></script>
 <script>
 function setBahasa3(b){ localStorage.setItem('bahasa_hp', b); if(window.setBahasa){ try{ window.setBahasa(b); return; }catch(e){} } location.reload(); }
 function tampilPelayan(){
@@ -140,6 +142,7 @@ function tampilPelayan(){
 }
 function logoutPelayan(){
   try{
+    if(typeof window.KMSubscribe !== 'undefined' && window.KMSubscribe && typeof window.KMSubscribe.stop === 'function'){ window.KMSubscribe.stop(); }
     var k = window.getKodeWarung ? window.getKodeWarung() : '';
     var tok = k ? ((window.kmGetShopToken ? window.kmGetShopToken(k, 'pelayan') : '') || localStorage.getItem('km_token_pelayan_' + k) || '') : '';
     if(tok){ try{ fetch('/api/auth/logout', { method:'POST', headers:{'X-Shop-Token': tok}, keepalive:true }).catch(function(){}); }catch(_){} }
@@ -161,6 +164,6 @@ function terjemahPelayan(){
 document.addEventListener('DOMContentLoaded', function(){ tampilPelayan(); terjemahPelayan(); });
 tampilPelayan(); terjemahPelayan();
 </script>
-<script src="pelayan.js?v=13.0"></script>
+<script src="pelayan.js?v=13.1"></script>
 <script>if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catch(function(){}); }</script>
 </body></html>

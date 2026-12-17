@@ -291,6 +291,42 @@ function bersihkanCacheLokal(){
   });
 }
 
+function mapOrderRowDapur(x){
+  let meta = typeof window.parseOrderMeta === 'function' ? window.parseOrderMeta(x.items) : {};
+  let id = x.$id || x.id || '';
+  let created = x.$createdAt || x.created_at || x.created || '';
+  let updatedAt = x.$updatedAt || x.updated_at || created || '';
+  return { id: id, meja: x.meja, menu: x.menu, qty: Math.max(1, toAngka(x.qty) || 1), status: x.status, created: created, updatedAt: updatedAt, harga: toAngka(x.harga), total: toAngka(x.total), pelayan: x.pelayan || '', kasir: x.kasir || '', bayar: x.bayar || '', catatan: meta.c || '', varian: meta.v || '', tipe: meta.tip || 'dine', grup: meta.g || '' };
+}
+function mergePartialOrderDapur(existing, d){
+  if(d.meja !== undefined && d.menu !== undefined) return mapOrderRowDapur(d);
+  let next = Object.assign({}, existing);
+  if(d.meja !== undefined) next.meja = d.meja;
+  if(d.menu !== undefined) next.menu = d.menu;
+  if(d.qty !== undefined) next.qty = Math.max(1, toAngka(d.qty) || 1);
+  if(d.status !== undefined) next.status = d.status;
+  if(d.harga !== undefined) next.harga = toAngka(d.harga);
+  if(d.total !== undefined) next.total = toAngka(d.total);
+  if(d.pelayan !== undefined) next.pelayan = d.pelayan || '';
+  if(d.kasir !== undefined) next.kasir = d.kasir || '';
+  if(d.bayar !== undefined) next.bayar = d.bayar || '';
+  if(d.$updatedAt !== undefined || d.updated_at !== undefined) next.updatedAt = d.$updatedAt || d.updated_at || next.updatedAt;
+  if(d.items !== undefined){
+    let meta = typeof window.parseOrderMeta === 'function' ? window.parseOrderMeta(d.items) : {};
+    next.catatan = meta.c || '';
+    next.varian = meta.v || '';
+    next.tipe = meta.tip || 'dine';
+    next.grup = meta.g || '';
+  }
+  return next;
+}
+function cekBeepDapur(){
+  let baruCount = db.orders.filter(x => x.status === 'baru').length;
+  if(_loadedOnce && _prevBaruCount >= 0 && baruCount > _prevBaruCount && typeof window.playNotifBeep === 'function'){
+    window.playNotifBeep(660);
+  }
+  _prevBaruCount = baruCount;
+}
 async function loadAll(cb, scope){
   if(_loading){ _pendingCb = cb || _pendingCb; return; }
   _loading = true;
@@ -302,10 +338,7 @@ async function loadAll(cb, scope){
       db.menus = m.map(x => ({ id: x.$id, n: x.nama, h: toAngka(x.harga), modal: toAngka(x.modal), d: x.dapur }));
       db.mejas = mj.map(x => ({ id: x.$id, nama: x.nama }));
       db.stafs = s.map(x => ({ id: x.$id, n: x.nama, p: x.peran, pin: x.pin || '', dapur: x.dapur || '' }));
-      db.orders = o.map(x => {
-        let meta = typeof window.parseOrderMeta === 'function' ? window.parseOrderMeta(x.items) : {};
-        return { id: x.$id, meja: x.meja, menu: x.menu, qty: Math.max(1, toAngka(x.qty) || 1), status: x.status, created: x.$createdAt, updatedAt: x.$updatedAt || x.$createdAt || '', harga: toAngka(x.harga), total: toAngka(x.total), pelayan: x.pelayan || '', kasir: x.kasir || '', bayar: x.bayar || '', catatan: meta.c || '', varian: meta.v || '', tipe: meta.tip || 'dine', grup: meta.g || '' };
-      });
+      db.orders = o.map(mapOrderRowDapur);
       simpanRiwayatDapurMenu(db.menus);
     }else{
       if(mode === 'menus' || mode === 'om'){
@@ -315,17 +348,10 @@ async function loadAll(cb, scope){
       }
       if(mode === 'orders' || mode === 'om'){
         let o = await getAll('orders');
-        db.orders = o.map(x => {
-          let meta = typeof window.parseOrderMeta === 'function' ? window.parseOrderMeta(x.items) : {};
-          return { id: x.$id, meja: x.meja, menu: x.menu, qty: Math.max(1, toAngka(x.qty) || 1), status: x.status, created: x.$createdAt, updatedAt: x.$updatedAt || x.$createdAt || '', harga: toAngka(x.harga), total: toAngka(x.total), pelayan: x.pelayan || '', kasir: x.kasir || '', bayar: x.bayar || '', catatan: meta.c || '', varian: meta.v || '', tipe: meta.tip || 'dine', grup: meta.g || '' };
-        });
+        db.orders = o.map(mapOrderRowDapur);
       }
     }
-    let baruCount = db.orders.filter(x => x.status === 'baru').length;
-    if(_loadedOnce && _prevBaruCount >= 0 && baruCount > _prevBaruCount && typeof window.playNotifBeep === 'function'){
-      window.playNotifBeep(660);
-    }
-    _prevBaruCount = baruCount;
+    cekBeepDapur();
     _loadedOnce = true;
     _snapshotAtDapur = Date.now();
     // ATURAN AUDIT: Dapur TIDAK BOLEH pakai cache pesanan (selalu hapus sisa cache dapur)
@@ -352,18 +378,75 @@ async function loadAll(cb, scope){
   }
 }
 
-let _pollTimerDapur = null;
+let _dirtyOrderRenderDapur = false;
+function handlerDapur(ev, requestSync, meta, onRender){
+  if(!ev || !ev.type) return;
+  let renderFn = typeof onRender === 'function' ? onRender : renderDapur;
+  let doSync = (sc) => {
+    if(typeof requestSync === 'function') requestSync(sc);
+    else loadAll(renderFn, sc);
+  };
+  let d = ev.data && typeof ev.data === 'object' ? ev.data : null;
+  let oid = d ? (d.$id || d.id || '') : '';
+  if(ev.type === 'order_created'){
+    if(!oid || d.meja === undefined || d.menu === undefined){ doSync('om'); return; }
+    if(!db.orders.some(o => o.id === oid)){
+      db.orders.push(mapOrderRowDapur(d));
+    }
+    _dirtyOrderRenderDapur = true;
+  } else if(ev.type === 'order_updated'){
+    if(!oid){ doSync('om'); return; }
+    let idx = db.orders.findIndex(o => o.id === oid);
+    if(idx >= 0){
+      db.orders[idx] = mergePartialOrderDapur(db.orders[idx], d);
+      _dirtyOrderRenderDapur = true;
+    } else if(d.meja !== undefined && d.menu !== undefined){
+      db.orders.push(mapOrderRowDapur(d));
+      _dirtyOrderRenderDapur = true;
+    } else {
+      doSync('om');
+      return;
+    }
+  } else if(ev.type === 'order_deleted'){
+    if(!oid){ doSync('om'); return; }
+    let idx = db.orders.findIndex(o => o.id === oid);
+    if(idx >= 0){
+      db.orders.splice(idx, 1);
+      _dirtyOrderRenderDapur = true;
+    }
+  } else if(ev.type === 'menu_created' || ev.type === 'menu_updated' || ev.type === 'menu_deleted'){
+    doSync('menus');
+  } else if(/^(meja|staf|dapur)_/.test(ev.type) || ev.type === 'setting_changed' || ev.type === 'pengaturan_changed'){
+    doSync('all');
+  }
+  if((!meta || meta.isLast) && _dirtyOrderRenderDapur){
+    _dirtyOrderRenderDapur = false;
+    cekBeepDapur();
+    renderFn();
+  }
+}
 function startPush(cb){
   if(unsubscribe) unsubscribe();
-  _pollTimerDapur = setInterval(() => {
-    if(typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
-    if(typeof navigator !== 'undefined' && navigator.onLine === false) return;
-    if(!getShopToken()) return;
-    loadAll(cb, 'om');
-  }, 5000);
-  unsubscribe = () => {
-    if(_pollTimerDapur){ clearInterval(_pollTimerDapur); _pollTimerDapur = null; }
-  };
+  const onRender = typeof cb === 'function' ? cb : renderDapur;
+  _dirtyOrderRenderDapur = false;
+  if(typeof window !== 'undefined' && window.KMSubscribe && typeof window.KMSubscribe.start === 'function'){
+    window.KMSubscribe.start({
+      kode: KODE,
+      role: 'dapur',
+      token: getShopToken,
+      sync: (scope) => loadAll(onRender, scope || 'om'),
+      applyEvent: (ev, requestSync, meta) => handlerDapur(ev, requestSync, meta, onRender),
+      statusEl: 'statusRealtime'
+    });
+    unsubscribe = () => {
+      _dirtyOrderRenderDapur = false;
+      if(typeof window !== 'undefined' && window.KMSubscribe && typeof window.KMSubscribe.stop === 'function'){
+        window.KMSubscribe.stop();
+      }
+    };
+  } else {
+    unsubscribe = () => { _dirtyOrderRenderDapur = false; };
+  }
 }
 
 function tutupBatalDapur(id){
@@ -504,6 +587,8 @@ else {
 
 function logoutDapur(){
   try{
+    if(unsubscribe){ unsubscribe(); unsubscribe = null; }
+    else if(typeof window !== 'undefined' && window.KMSubscribe && typeof window.KMSubscribe.stop === 'function'){ window.KMSubscribe.stop(); }
     var token = getShopToken() || (KODE ? (localStorage.getItem('km_token_dapur_' + KODE) || '') : '');
     if(token){ try{ fetch('/api/auth/logout', { method:'POST', headers:{'X-Shop-Token': token}, keepalive:true }).catch(function(){}); }catch(_){} }
     if(KODE){
