@@ -1,26 +1,100 @@
-// sw.js - biar bisa dibuka walau offline & bisa di-install
-const CACHE = 'kasirmudah-v15';
-const CORE = ['index.html','style.css','config.js','license.js','offline.js','manifest.json'];
-self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).then(() => self.skipWaiting()));
-});
-self.addEventListener('activate', e => {
+// sw.js - Cache statis Lapis 1 (HTML/JS/CSS/ikon saja; /api/ tidak pernah di-cache)
+const CACHE = 'kasirmudah-v16';
+const CORE = [
+  './',
+  'index.html',
+  'masuk.html',
+  'kasir.html',
+  'pelayan.html',
+  'dapur.html',
+  'bos.html',
+  'menu.html',
+  'perpanjang.html',
+  'tambahan.html',
+  'style.css?v=13.0',
+  'config.js?v=10.0',
+  'license.js?v=10.0',
+  'offline.js?v=2',
+  'bahasa.js?v=12.0',
+  'kasir.js?v=13.0',
+  'pelayan.js?v=13.0',
+  'dapur.js?v=13.0',
+  'bos.js?v=13.0',
+  'bos-katalog.js?v=13.0',
+  'otp.js',
+  'manifest.json',
+  'icon-192.png',
+  'icon-512.png'
+];
+
+self.addEventListener('install', function (e) {
   e.waitUntil(
-    caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
-      .then(() => self.clients.claim())
+    caches.open(CACHE).then(function (c) {
+      return Promise.all(
+        CORE.map(function (asset) {
+          return c.add(asset).catch(function () { return null; });
+        })
+      );
+    }).then(function () {
+      return self.skipWaiting();
+    })
   );
 });
-self.addEventListener('fetch', e => {
-  if (e.request.method !== 'GET' || e.request.url.includes('/api/')) return;
+
+self.addEventListener('activate', function (e) {
+  e.waitUntil(
+    caches.keys()
+      .then(function (keys) {
+        return Promise.all(
+          keys.filter(function (k) { return k !== CACHE; }).map(function (k) { return caches.delete(k); })
+        );
+      })
+      .then(function () {
+        return self.clients.claim();
+      })
+  );
+});
+
+self.addEventListener('fetch', function (e) {
+  if (e.request.method !== 'GET') return;
   if (!e.request.url.startsWith(self.location.origin)) return;
+  var url;
+  try {
+    url = new URL(e.request.url);
+  } catch (_) {
+    return;
+  }
+  // Aturan Emas: JANGAN PERNAH cache /api/ (network-only)
+  if (url.pathname === '/api' || url.pathname.startsWith('/api/')) {
+    e.respondWith(fetch(e.request));
+    return;
+  }
+  // File statis: network-first, fallback cache lokal saat offline
   e.respondWith(
-    fetch(e.request).then(res => {
+    fetch(e.request).then(function (res) {
       if (res && res.ok) {
-        const copy = res.clone();
-        caches.open(CACHE).then(c => c.put(e.request, copy));
+        var copy = res.clone();
+        caches.open(CACHE).then(function (c) { return c.put(e.request, copy); }).catch(function () {});
       }
       return res;
-    }).catch(() => caches.match(e.request))
+    }).catch(function () {
+      return caches.match(e.request, { ignoreSearch: true }).then(function (cached) {
+        if (cached) return cached;
+        return caches.match('index.html');
+      });
+    })
+  );
+});
+
+self.addEventListener('message', function (e) {
+  if (!e.data || e.data.type !== 'CLEAR_KM_CACHE') return;
+  e.waitUntil(
+    caches.keys().then(function (keys) {
+      return Promise.all(keys.map(function (k) { return caches.delete(k); }));
+    }).then(function () {
+      if (e.ports && e.ports[0]) {
+        e.ports[0].postMessage({ ok: true });
+      }
+    }).catch(function () {})
   );
 });

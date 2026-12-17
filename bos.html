@@ -39,6 +39,7 @@
     </div>
     <div class="status-strip-actions">
       <button class="btn-ghost" style="min-height:36px;padding:6px 12px;font-size:12.5px" onclick="loadAll(()=>{renderRakit();hitungOmset();})" id="btnRefresh" data-i18n="refresh">Refresh</button>
+      <button class="btn-ghost" style="min-height:36px;padding:6px 12px;font-size:12.5px" onclick="bersihkanCacheBos(this)" id="btnBersihkanCacheBos">Bersihkan Cache</button>
     </div>
   </div>
 
@@ -294,7 +295,7 @@
               <div><label data-i18n="nama_bank">Nama Bank</label><input id="inBank" placeholder="Maybank / BCA"></div>
             </div>
             <label data-i18n="nama_pemilik_rek">Nama Pemilik Rekening</label><input id="inPemilik" placeholder="Budi">
-            <button class="btn-primary" onclick="simpanPengaturanKatalog()" style="width:100%;margin-top:12px" data-i18n="simpan_pengaturan_katalog">Simpan Pengaturan Katalog</button>
+            <button class="btn-primary" id="btnSimpanKatalog" onclick="simpanPengaturanKatalog(this)" style="width:100%;margin-top:12px" data-i18n="simpan_pengaturan_katalog">Simpan Pengaturan Katalog</button>
           </div>
         </div>
 
@@ -312,7 +313,7 @@
               <input id="mataUangSimbol" data-i18n-ph="mata_uang_simbol_ph" placeholder="Tulis sendiri: S$ / B$ / dll">
               <select id="mataUangSen"><option value="2" data-i18n="ada_sen">Ada sen - RM 30.00</option><option value="0" data-i18n="tidak_sen">Tidak ada sen - Rp 30000</option></select>
             </div>
-            <button class="btn-primary" onclick="simpanMataUangSendiri()" style="width:100%;margin-top:8px" data-i18n="simpan_mata_uang">Simpan Mata Uang Toko</button>
+            <button class="btn-primary" id="btnSimpanMataUang" onclick="simpanMataUangSendiri(this)" style="width:100%;margin-top:8px" data-i18n="simpan_mata_uang">Simpan Mata Uang Toko</button>
             <p class="muted" id="mataUangInfo" style="margin:6px 0 0">-</p>
             <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line-soft)">
               <label>Zona Waktu Warung</label>
@@ -322,7 +323,7 @@
                 <option value="Asia/Singapore">SGT — Asia/Singapura (+08:00)</option>
                 <option value="Asia/Brunei">BNT — Asia/Brunei (+08:00)</option>
               </select>
-              <button class="btn-primary" onclick="simpanTimezoneBos()" style="width:100%;margin-top:8px">Simpan Zona Waktu</button>
+              <button class="btn-primary" id="btnSimpanTimezone" onclick="simpanTimezoneBos(this)" style="width:100%;margin-top:8px">Simpan Zona Waktu</button>
               <p class="muted" id="tzWarungInfo" style="margin:6px 0 0">-</p>
             </div>
           </div>
@@ -343,7 +344,7 @@
             </div>
             <label style="display:flex;align-items:center;gap:8px;margin-top:10px;cursor:pointer"><input id="pajakTermasuk" type="checkbox"> <span data-i18n="pajak_termasuk">Harga menu sudah termasuk pajak</span></label>
             <label style="display:flex;align-items:center;gap:8px;margin-top:8px;cursor:pointer"><input id="pajakServiceDineOnly" type="checkbox"> <span data-i18n="service_dine_only">Service charge hanya untuk Makan di Tempat (Dine-In)</span></label>
-            <button class="btn-primary" onclick="simpanPajakBos()" style="width:100%;margin-top:10px" data-i18n="simpan_pajak">Simpan Pengaturan Pajak</button>
+            <button class="btn-primary" id="btnSimpanPajak" onclick="simpanPajakBos(this)" style="width:100%;margin-top:10px" data-i18n="simpan_pajak">Simpan Pengaturan Pajak</button>
             <p class="muted" id="pajakInfo" style="margin:6px 0 0" data-i18n="pajak_nonaktif">Pajak: Nonaktif (0%)</p>
           </div>
 
@@ -351,17 +352,26 @@
             <h2>⚡ <span data-i18n="hemat_judul">Mode Hemat / Lite Mode</span></h2>
             <p class="muted" style="margin:0 0 8px" data-i18n="hemat_desc">Kurangi beban database dengan melewati status perantara (Masak / Antar) &amp; log rutin (Lunas / Terima QR).</p>
             <label style="display:flex;align-items:center;gap:8px;margin-top:6px;cursor:pointer"><input id="hematWritesAktif" type="checkbox" checked> <span data-i18n="hemat_aktif_lbl">Aktifkan Mode Hemat (Disarankan)</span></label>
-            <button class="btn-primary" onclick="simpanHematBos()" style="width:100%;margin-top:10px" data-i18n="hemat_simpan">Simpan Pengaturan Mode Hemat</button>
+            <button class="btn-primary" id="btnSimpanHemat" onclick="simpanHematBos(this)" style="width:100%;margin-top:10px" data-i18n="hemat_simpan">Simpan Pengaturan Mode Hemat</button>
             <p class="muted" id="hematWritesInfo" style="margin:6px 0 0">-</p>
           </div>
 
           <div class="card" style="margin-bottom:0">
             <h2 id="txtGantiPin" data-i18n="ganti_pin_bos">Ganti PIN Pemilik</h2>
-            <div class="row"><input id="pinBaru" data-i18n-ph="pin_baru" placeholder="PIN Baru 4 angka" maxlength="4" inputmode="numeric"><button class="btn-primary" onclick="gantiPin()" id="btnGantiPin" data-i18n="ganti_pin">Ganti PIN</button></div>
+            <div class="row"><input id="pinBaru" data-i18n-ph="pin_baru" placeholder="PIN Baru 4 angka" maxlength="4" inputmode="numeric"><button class="btn-primary" onclick="gantiPin(this)" id="btnGantiPin" data-i18n="ganti_pin">Ganti PIN</button></div>
             <p class="muted" id="pinInfo" style="margin:6px 0 0"></p>
             <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line-soft)">
               <h2 id="txtCek2" data-i18n="cek_otomatis" style="margin-bottom:4px">Cek Otomatis</h2>
               <p id="cek2" class="muted" style="margin:0"></p>
+            </div>
+          </div>
+
+          <div class="card" style="margin-bottom:0">
+            <h2>🗂️ Cache &amp; Versi Menu</h2>
+            <p class="muted" style="margin:0 0 8px">Versi menu: <b id="versiMenuBosInfo">v1</b> • <span id="cacheInfoBos">Data per -</span></p>
+            <div class="row" style="gap:8px">
+              <button class="btn-ghost" onclick="loadAll(()=>{renderRakit();hitungOmset();})">Refresh Data</button>
+              <button class="btn-danger" onclick="bersihkanCacheBos(this)" id="btnBersihkanCacheSetting">Bersihkan Cache</button>
             </div>
           </div>
         </div>
@@ -387,7 +397,7 @@
 <script src="config.js?v=10.0"></script>
 <script src="license.js?v=10.0"></script>
 <script src="otp.js"></script>
-<script src="offline.js?v=1"></script>
+<script src="offline.js?v=2"></script>
 <script src="bahasa.js?v=12.0"></script>
 <script>
 function gantiTabBos(t){
@@ -415,22 +425,37 @@ function getMataUangBos(){
 function pilihMataUangCepatBos(simbol, sen){
   document.getElementById('mataUangSimbol').value = simbol;
   document.getElementById('mataUangSen').value = sen;
-  simpanMataUangSendiri();
+  simpanMataUangSendiri(document.getElementById('btnSimpanMataUang'));
 }
-async function simpanMataUangSendiri(){
+async function simpanMataUangSendiri(btnEl){
+  var btn = typeof resolveActionBtn === 'function' ? resolveActionBtn(btnEl, 'btnSimpanMataUang') : btnEl;
   var s=document.getElementById('mataUangSimbol').value.trim();
   var sen=document.getElementById('mataUangSen').value;
   if(!s){ alert('Tulis simbol dulu, contoh RM / Rp'); return; }
   if(!confirm('Simpan mata uang toko jadi "'+s+'"? Semua perangkat ikut ini.')) return;
   if(!confirm('Betul? Tekan OK sekali lagi untuk pakem.')) return;
+  if(typeof navigator !== 'undefined' && navigator.onLine === false){
+    if(window.setBtnSaveError && btn) window.setBtnSaveError(btn, 'Belum tersimpan, coba lagi');
+    alert('Tidak ada koneksi internet. Belum tersimpan, coba lagi.');
+    return;
+  }
+  if(typeof setBtnBusy === 'function') setBtnBusy(btn, true, 'Menyimpan...');
   try{
+    if(window.simpanMataUangKeServer){
+      var ok = await window.simpanMataUangKeServer(s, sen);
+      if(ok === false) throw new Error('Gagal menyimpan mata uang ke server');
+    }
     if(window.setMataUangSendiri) window.setMataUangSendiri(s, sen);
     else { localStorage.setItem('mata_uang_simbol', s); localStorage.setItem('mata_uang_sen', sen); }
-    if(window.simpanMataUangKeServer) await window.simpanMataUangKeServer(s, sen);
-  }catch(e){ localStorage.setItem('mata_uang_simbol', s); localStorage.setItem('mata_uang_sen', sen); }
-  document.getElementById('mataUangInfo').textContent='Sekarang: '+s+' - '+(sen==='2'?'Ada sen':'Tidak ada sen');
-  alert('Mata uang warung disimpan: '+s);
-  location.reload();
+    document.getElementById('mataUangInfo').textContent='Sekarang: '+s+' - '+(sen==='2'?'Ada sen':'Tidak ada sen');
+    alert('Mata uang warung disimpan: '+s);
+    location.reload();
+  }catch(e){
+    if(window.setBtnSaveError && btn) window.setBtnSaveError(btn, 'Belum tersimpan, coba lagi');
+    alert('Gagal simpan mata uang: ' + (e && e.message ? e.message : e));
+  }finally{
+    if(typeof setBtnBusy === 'function') setBtnBusy(btn, false);
+  }
 }
 function tampilMataUangBos(){
   var m=getMataUangBos();
@@ -476,6 +501,11 @@ function terjemahBos(){
 document.addEventListener('DOMContentLoaded', terjemahBos);
 terjemahBos();
 </script>
-<script src="bos.js?v=12.0"></script>
-<script src="bos-katalog.js?v=12.0"></script>
+<script src="bos.js?v=13.0"></script>
+<script src="bos-katalog.js?v=13.0"></script>
+<script>
+if('serviceWorker' in navigator){
+  window.addEventListener('load', function(){ navigator.serviceWorker.register('sw.js').catch(function(){}); });
+}
+</script>
 </body></html>

@@ -204,7 +204,11 @@ async function masukPakaiPin(){
     window.setKodeWarung(kodeFinal);
     if(data.token && window.kmSetShopToken) window.kmSetShopToken(kodeFinal, peranDipilih, data.token);
     if(data.lisensi){
-      try{ localStorage.setItem('km_cache_lisensi_' + kodeFinal, JSON.stringify(data.lisensi)); }catch(_){}
+      if(window.simpanCacheLisensi){
+        window.simpanCacheLisensi(kodeFinal, data.lisensi);
+      }else{
+        try{ localStorage.setItem('km_cache_lisensi_' + kodeFinal, JSON.stringify({ lis: data.lisensi, cachedAt: Date.now() })); }catch(_){}
+      }
     }
     localStorage.setItem('peran_dipilih', peranDipilih);
     localStorage.setItem('km_sesi_' + peranDipilih + '_' + kodeFinal, '1');

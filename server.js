@@ -328,14 +328,42 @@ async function startServer() {
         res.setHeader('Set-Cookie', setCookies);
       }
 
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+      res.setHeader('Pragma', 'no-cache');
       const ab = await webRes.arrayBuffer();
       res.send(Buffer.from(ab));
     } catch (err) {
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
       res.status(500).json({ ok: false, error: err && err.message ? err.message : 'Server error' });
     }
   });
 
-  app.use(express.static(ROOT, { index: 'index.html' }));
+  app.use(express.static(ROOT, {
+    index: 'index.html',
+    setHeaders(res, filePath) {
+      const reqUrl = String((res.req && res.req.originalUrl) || '');
+      const base = path.basename(filePath).toLowerCase();
+      if (base === 'sw.js') {
+        res.setHeader('Cache-Control', 'no-cache, max-age=0, must-revalidate');
+        return;
+      }
+      if (base.endsWith('.html')) {
+        res.setHeader('Cache-Control', 'public, max-age=300, must-revalidate');
+        return;
+      }
+      if (base.endsWith('.js') || base.endsWith('.css')) {
+        if (/[?&]v=/.test(reqUrl)) {
+          res.setHeader('Cache-Control', 'public, max-age=86400');
+        } else {
+          res.setHeader('Cache-Control', 'public, max-age=300, must-revalidate');
+        }
+        return;
+      }
+      if (/\.(png|jpg|jpeg|webp|svg|ico|woff2?|json)$/i.test(base)) {
+        res.setHeader('Cache-Control', 'public, max-age=259200');
+      }
+    },
+  }));
 
   app.listen(PORT, HOST, () => {
     console.log('KasirMudah server listening on http://' + HOST + ':' + PORT);

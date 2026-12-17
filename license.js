@@ -56,8 +56,55 @@
     return d.toISOString().slice(0,10);
   };
 
+  var LICENSE_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+  window.simpanCacheLisensi = function(kodeOverride, lis){
+    if(!lis || typeof lis !== 'object') return null;
+    var kode = String(kodeOverride || lis.kode_warung || '').trim().toUpperCase();
+    if(!kode) return null;
+    var clean = Object.assign({}, lis);
+    delete clean._offlineDisplayOnly;
+    delete clean._displayOnly;
+    delete clean._cachedAt;
+    try{
+      localStorage.setItem('km_cache_lisensi_' + kode, JSON.stringify({
+        lis: clean,
+        cachedAt: Date.now()
+      }));
+    }catch(_){}
+    return clean;
+  };
+
+  window.bacaCacheLisensiDisplayOnly = function(kodeOverride){
+    var kode = String(kodeOverride || (window.getKodeWarung ? window.getKodeWarung() : '') || '').trim().toUpperCase();
+    if(!kode) return null;
+    var cacheKey = 'km_cache_lisensi_' + kode;
+    try{
+      var raw = localStorage.getItem(cacheKey);
+      if(!raw) return null;
+      var parsed = JSON.parse(raw);
+      var lis = (parsed && typeof parsed === 'object' && parsed.lis && typeof parsed.lis === 'object') ? parsed.lis : parsed;
+      var cachedAt = (parsed && typeof parsed === 'object' && parsed.cachedAt) ? Number(parsed.cachedAt) : 0;
+      if(!lis || typeof lis !== 'object') return null;
+      if(cachedAt > 0 && (Date.now() - cachedAt) > LICENSE_CACHE_TTL_MS){
+        try{ localStorage.removeItem(cacheKey); }catch(_){}
+        return null;
+      }
+      var norm = simpanTierPeriodeLokal(kode, Object.assign({}, lis));
+      norm._offlineDisplayOnly = true;
+      norm._displayOnly = true;
+      norm._cachedAt = cachedAt;
+      return norm;
+    }catch(_){
+      try{ localStorage.removeItem(cacheKey); }catch(__){}
+      return null;
+    }
+  };
+
   window.isLisensiAktif = function(lis){
     if(!lis) return false;
+    // Aturan audit: cache offline hanya untuk tampilan, TIDAK boleh mengizinkan jualan/akses
+    if(lis._offlineDisplayOnly === true || lis._displayOnly === true) return false;
     if(lis.aktif !== true) return false;
     if(lis.sampai_tanggal){
       var today = window.tanggalLisensiHariIni(lis.kode_warung);
@@ -262,25 +309,22 @@
   window.cekLisensi = async function(kode){
     kode = (kode || window.getKodeWarung() || '').trim().toUpperCase();
     if(!kode) return null;
-    var cacheKey = 'km_cache_lisensi_' + kode;
+    var isOnline = (typeof navigator === 'undefined') ? true : (navigator.onLine !== false);
+    if(!isOnline){
+      // Offline: hanya kembalikan snapshot untuk TAMPILAN saja (_offlineDisplayOnly: true)
+      return window.bacaCacheLisensiDisplayOnly(kode);
+    }
+    // Online: WAJIB cek server langsung, JANGAN fallback ke cache
     try{
       var lis = await ambilSatuLisensi(kode, false);
       if(lis){
         simpanTierPeriodeLokal(kode, lis);
-        try{ localStorage.setItem(cacheKey, JSON.stringify(lis)); }catch(e){}
+        window.simpanCacheLisensi(kode, lis);
         return lis;
-      }
-      if(!navigator.onLine){
-        var cachedOff = JSON.parse(localStorage.getItem(cacheKey) || 'null');
-        if(cachedOff) return simpanTierPeriodeLokal(kode, cachedOff);
       }
       return null;
     }catch(e){
       console.log('cekLisensi error', e);
-      try{
-        var cached = JSON.parse(localStorage.getItem(cacheKey) || 'null');
-        if(cached) return simpanTierPeriodeLokal(kode, cached);
-      }catch(_){}
       return null;
     }
   };

@@ -1,0 +1,35 @@
+# KasirMudah CDN / Edge Cache Rules (Lapis 2)
+
+/api/*
+  Cache-Control: no-store, no-cache, must-revalidate
+  Pragma: no-cache
+
+/sw.js
+  Cache-Control: no-cache, max-age=0, must-revalidate
+
+/
+  Cache-Control: public, max-age=300, must-revalidate
+
+/*.html
+  Cache-Control: public, max-age=300, must-revalidate
+
+/*.js
+  Cache-Control: public, max-age=86400
+
+/*.css
+  Cache-Control: public, max-age=86400
+
+/*.png
+  Cache-Control: public, max-age=259200
+
+/*.jpg
+  Cache-Control: public, max-age=259200
+
+/*.svg
+  Cache-Control: public, max-age=259200
+
+/*.ico
+  Cache-Control: public, max-age=259200
+
+/manifest.json
+  Cache-Control: public, max-age=259200

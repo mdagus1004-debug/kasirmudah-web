@@ -66,20 +66,57 @@ function setBtnBusy(btn, busy, busyLabel){
   if(!btn) return;
   try{
     if(busy){
+      if(btn._kmErrTimer){ try{ clearTimeout(btn._kmErrTimer); }catch(_){} btn._kmErrTimer = null; }
+      if(btn.classList) btn.classList.remove('btn-save-err');
       if(!btn.dataset) btn.dataset = {};
+      if(btn.dataset.hasSaveErr) delete btn.dataset.hasSaveErr;
+      if(btn.dataset.origLabelErr !== undefined && btn.dataset.origText === undefined){
+        btn.textContent = btn.dataset.origLabelErr;
+        delete btn.dataset.origLabelErr;
+      }
       if(btn.dataset.origText === undefined) btn.dataset.origText = btn.textContent || btn.innerText || '';
       btn.disabled = true;
       if(busyLabel) btn.textContent = busyLabel;
     }else{
       btn.disabled = false;
       if(btn.dataset && btn.dataset.origText !== undefined){
-        btn.textContent = btn.dataset.origText;
+        if(btn.dataset.hasSaveErr !== '1'){
+          btn.textContent = btn.dataset.origText;
+        }
         delete btn.dataset.origText;
       }
     }
   }catch(_){}
 }
-function tanganiErrorBos(err, aksiLabel){
+function setBtnSaveError(btn, errText){
+  if(!btn) return;
+  try{
+    if(btn._kmErrTimer){ try{ clearTimeout(btn._kmErrTimer); }catch(_){} btn._kmErrTimer = null; }
+    if(!btn.dataset) btn.dataset = {};
+    let orig = (btn.dataset.origLabelErr !== undefined)
+      ? btn.dataset.origLabelErr
+      : ((btn.dataset.origText !== undefined) ? btn.dataset.origText : (btn.textContent || btn.innerText || ''));
+    btn.dataset.origLabelErr = orig;
+    btn.dataset.hasSaveErr = '1';
+    if(btn.classList) btn.classList.add('btn-save-err');
+    btn.textContent = errText || 'Belum tersimpan, coba lagi';
+    btn._kmErrTimer = setTimeout(() => {
+      try{
+        if(btn.classList) btn.classList.remove('btn-save-err');
+        if(btn.dataset){
+          if(btn.dataset.origLabelErr !== undefined) btn.textContent = btn.dataset.origLabelErr;
+          delete btn.dataset.origLabelErr;
+          delete btn.dataset.hasSaveErr;
+        }
+      }catch(_){}
+      btn._kmErrTimer = null;
+    }, 4500);
+    if(btn._kmErrTimer && typeof btn._kmErrTimer.unref === 'function') btn._kmErrTimer.unref();
+  }catch(_){}
+}
+if(typeof window !== 'undefined') window.setBtnSaveError = setBtnSaveError;
+function tanganiErrorBos(err, aksiLabel, btn){
+  if(btn) setBtnSaveError(btn, 'Belum tersimpan, coba lagi');
   let is401 = !!(err && (err.status === 401 || (err.data && err.data.status === 401)));
   if(is401){
     let pesan401 = 'Sesi Pemilik habis, silakan login lagi';
@@ -121,6 +158,41 @@ let JATAH = { maxDapur:2, maxPelayan:1, maxKasir:1, maxStafDapur:2, maxMeja:15, 
 let LISENSI = null;
 let loading = false;
 let pendingCb = null;
+let versiMenuBos = 1;
+try{ if(KODE) versiMenuBos = parseInt(localStorage.getItem('km_versi_menu_' + KODE) || '1', 10) || 1; }catch(_){}
+let snapshotAtBos = 0;
+function formatWaktuBos(ts){
+  if(typeof window.formatWaktuSnapshot === 'function') return window.formatWaktuSnapshot(ts || Date.now(), tzWarung());
+  try{ return new Date(ts || Date.now()).toLocaleTimeString('id-ID', { timeZone: tzWarung() }); }catch(_){ return '-'; }
+}
+function renderCacheStatusBos(){
+  try{
+    if(typeof document === 'undefined' || !document.getElementById) return;
+    let vEl = document.getElementById('versiMenuBosInfo');
+    if(vEl) vEl.textContent = 'v' + versiMenuBos;
+    let cEl = document.getElementById('cacheInfoBos');
+    if(cEl) cEl.textContent = 'v' + versiMenuBos + ' • Data per ' + (snapshotAtBos ? formatWaktuBos(snapshotAtBos) : '-');
+  }catch(_){}
+}
+async function bersihkanCacheBos(btnEl){
+  let btn = resolveActionBtn(btnEl, 'btnBersihkanCacheBos');
+  setBtnBusy(btn, true, 'Membersihkan...');
+  try{
+    if(typeof window.bersihkanSemuaCache === 'function'){
+      await window.bersihkanSemuaCache(KODE);
+    }
+    try{ localStorage.removeItem('km_versi_menu_' + KODE); }catch(_){}
+    versiMenuBos = 1;
+    snapshotAtBos = 0;
+    renderCacheStatusBos();
+    await loadAll(() => { renderRakit(); hitungOmset(); });
+    tampilFeedbackBos('success', 'Cache lokal berhasil dibersihkan & data dimuat ulang.');
+  }catch(e){
+    tanganiErrorBos(e, 'Gagal bersihkan cache', btn);
+  }finally{
+    setBtnBusy(btn, false);
+  }
+}
 let rekapBulananMap = {};
 try{
 if(KODE) rekapBulananMap = JSON.parse(localStorage.getItem('km_rekap_bulanan_' + KODE) || '{}') || {};
@@ -202,8 +274,16 @@ async function cekLisensiBos(){
 LISENSI = await window.cekLisensi(KODE);
 if(!LISENSI){
 document.body.innerHTML = lisensiHTML(TT('lisensi_tidak_aktif','Lisensi Tidak Aktif'), 'Kode warung tidak ditemukan: ' + KODE + '. Daftar pakai Gmail dulu.', '<button id="btnGantiKode" style="width:100%;padding:13px;border-radius:11px;background:#111;color:#fff;border:0;font-weight:650">Ke Daftar</button>');
-document.getElementById('btnGantiKode').onclick = function(){ location.href = 'masuk.html'; };
+let bGanti = document.getElementById('btnGantiKode');
+if(bGanti) bGanti.onclick = function(){ location.href = 'masuk.html'; };
 throw new Error('Lisensi tidak aktif');
+}
+if(LISENSI._offlineDisplayOnly || LISENSI._displayOnly){
+let infoHtml = 'Mode Offline (Tampilan Saja). Toko: <b>' + esc(LISENSI.nama_warung || LISENSI.kode_warung || KODE) + '</b> • Kode: <b>' + esc(LISENSI.kode_warung || KODE) + '</b> • Paket: <b>' + esc(LISENSI.tier || '-') + '</b>.<br><br>Koneksi internet wajib aktif untuk membuka Pemilik dan mengubah data.';
+document.body.innerHTML = lisensiHTML('Mode Offline (Tampilan Saja)', infoHtml, '<button id="btnCobaOnlineBos" style="width:100%;padding:13px;border-radius:11px;background:#111;color:#fff;border:0;font-weight:650">Coba Lagi</button>');
+let bCoba = document.getElementById('btnCobaOnlineBos');
+if(bCoba) bCoba.onclick = function(){ location.reload(); };
+throw new Error('Mode offline hanya tampilan');
 }
 let tierAktif = window.normalizeTierWarung ? window.normalizeTierWarung(LISENSI.tier, KODE) : (LISENSI.tier || 'RM 29');
 LISENSI.tier = tierAktif;
@@ -305,6 +385,13 @@ const API_PREFIX = { dapurs:'dapur', menus:'menu', mejas:'meja', stafs:'staf', o
 async function getAll(c){
 let prefix = API_PREFIX[c] || c;
 let r = await apiPost('/api/' + prefix + '/list', { kode_warung: KODE });
+if(c === 'menus' && r && r.versi_menu !== undefined){
+  let v = parseInt(r.versi_menu, 10);
+  if(isFinite(v) && v >= 1){
+    versiMenuBos = v;
+    try{ localStorage.setItem('km_versi_menu_' + KODE, String(v)); }catch(_){}
+  }
+}
 return r.rows || [];
 }
 function makeRowId(){
@@ -322,21 +409,23 @@ let clean = { ...d };
 let rid = clean._rowId || makeRowId();
 delete clean._rowId;
 let prefix = API_PREFIX[c] || c;
-if(!navigator.onLine){ if(window.simpanOrderOffline) window.simpanOrderOffline({ _type: 'create', _col: c, _rowId: rid, ...clean }); return { $id: rid, offline: true }; }
+if(typeof navigator !== 'undefined' && navigator.onLine === false){
+  throw new Error('Tidak ada koneksi internet. Belum tersimpan, coba lagi saat online.');
+}
 try{
   let r = await apiPost('/api/' + prefix + '/create', { kode_warung: KODE, rowId: rid, data: clean });
   return r.duplicateIgnored ? { $id: rid, duplicateIgnored: true } : (r.row || { $id: rid });
 }catch(e){
   if(isSudahAdaErr(e)) return { $id: rid, duplicateIgnored: true };
-  if(!navigator.onLine && window.simpanOrderOffline){ window.simpanOrderOffline({ _type: 'create', _col: c, _rowId: rid, ...clean }); return { $id: rid, offline: true }; }
   throw e;
 }
 }
 async function delDoc(c, id){
 let prefix = API_PREFIX[c] || c;
-if(!navigator.onLine){ if(window.simpanOrderOffline) window.simpanOrderOffline({ _type: 'del', _col: c, id: id }); return { offline: true }; }
-try{ return await apiPost('/api/' + prefix + '/delete', { kode_warung: KODE, id: id }); }
-catch(e){ if(!navigator.onLine && window.simpanOrderOffline){ window.simpanOrderOffline({ _type: 'del', _col: c, id: id }); return { offline: true }; } throw e; }
+if(typeof navigator !== 'undefined' && navigator.onLine === false){
+  throw new Error('Tidak ada koneksi internet. Belum tersimpan, coba lagi saat online.');
+}
+return await apiPost('/api/' + prefix + '/delete', { kode_warung: KODE, id: id });
 }
 function isOrderSelesaiTerkunci(c, id, d){
 if(c !== 'orders' || !d || !Object.prototype.hasOwnProperty.call(d, 'status')) return false;
@@ -362,13 +451,12 @@ try{
 }
 async function updDoc(c, id, d){
 if(isOrderSelesaiTerkunci(c, id, d)) throw new Error('Order selesai terkunci, tidak bisa diubah statusnya.');
-let baseUpdatedAt = getBaseUpdatedAt(c, id);
 let prefix = API_PREFIX[c] || c;
-if(!navigator.onLine){ if(window.simpanOrderOffline) window.simpanOrderOffline({ _type: 'upd', _col: c, id: id, data: d, baseUpdatedAt: baseUpdatedAt }); return { offline: true }; }
-try{
-  let r = await apiPost('/api/' + prefix + '/update', { kode_warung: KODE, id: id, data: d });
-  return r.row || { $id: id };
-}catch(e){ if(!navigator.onLine && window.simpanOrderOffline){ window.simpanOrderOffline({ _type: 'upd', _col: c, id: id, data: d, baseUpdatedAt: baseUpdatedAt }); return { offline: true }; } throw e; }
+if(typeof navigator !== 'undefined' && navigator.onLine === false){
+  throw new Error('Tidak ada koneksi internet. Belum tersimpan, coba lagi saat online.');
+}
+let r = await apiPost('/api/' + prefix + '/update', { kode_warung: KODE, id: id, data: d });
+return r.row || { $id: id };
 }
 async function syncOfflineBos(ev){
 if(!window.syncOffline || !getShopToken()) return;
@@ -479,11 +567,15 @@ return { id: x.$id, meja: x.meja, menu: x.menu, qty: Math.max(1, toAngka(x.qty) 
 }
 }
 loadedOnceBos = true;
+snapshotAtBos = Date.now();
 let tierLbl = (LISENSI && LISENSI.tier) ? (' • <span id="bosTierBadge" style="display:inline-block;padding:1px 7px;border-radius:999px;font-size:11px;font-weight:700;' + (LISENSI.tier === 'TRIAL' ? 'background:#fef3c7;color:#92400e' : 'background:#eef2ff;color:#3730a3') + '">' + esc(LISENSI.tier) + (LISENSI.tier === 'TRIAL' ? '' : ' (' + esc(LISENSI.periode === 'tahunan' ? 'Tahunan' : 'Bulanan') + ')') + '</span>') : '';
-document.getElementById('statusKonek').innerHTML = 'Status: <span class="dot on"></span> ' + TT('tersambung','Tersambung') + ' • ' + esc(KODE) + tierLbl + ' • Pesanan: ' + db.orders.length + (navigator.onLine ? '' : ' • ' + TT('offline','OFFLINE'));
-document.getElementById('lastUpdate').innerText = 'Update: ' + new Date().toLocaleTimeString('id-ID', { timeZone: tzWarung() });
-if(window.simpanCacheMenu) window.simpanCacheMenu(db.menus, db.mejas);
-try{ localStorage.setItem('km_cache_bos_' + KODE, JSON.stringify(db)); }catch(e){}
+let skEl = document.getElementById('statusKonek');
+if(skEl) skEl.innerHTML = 'Status: <span class="dot on"></span> ' + TT('tersambung','Tersambung') + ' • ' + esc(KODE) + tierLbl + ' • Pesanan: ' + db.orders.length + (navigator.onLine ? '' : ' • ' + TT('offline','OFFLINE'));
+let luEl = document.getElementById('lastUpdate');
+if(luEl) luEl.innerText = 'Data per ' + formatWaktuBos(snapshotAtBos) + ' • Menu v' + versiMenuBos;
+renderCacheStatusBos();
+if(window.simpanCacheMenu) window.simpanCacheMenu(db.menus, db.mejas, { versi_menu: versiMenuBos, kode: KODE });
+try{ localStorage.setItem('km_cache_bos_' + KODE, JSON.stringify({ ...db, at: snapshotAtBos, versi_menu: versiMenuBos, cachedAt: snapshotAtBos })); }catch(e){}
 updateCekOtomatis();
 if(cb) cb();
 }catch(e){
@@ -498,11 +590,22 @@ tampilFeedbackBos('error', 'Sesi Pemilik habis, silakan login lagi');
 if(wasOpen) alert('Sesi Pemilik habis, silakan login lagi');
 return false;
 }
+let skErr = document.getElementById('statusKonek');
 try{
 let cache = JSON.parse(localStorage.getItem('km_cache_bos_' + KODE) || 'null');
-if(cache && cache.menus){ db = cache; document.getElementById('statusKonek').innerHTML = 'Status: <span class="dot"></span> ' + TT('offline','OFFLINE') + ' - pakai data terakhir • ' + esc(KODE); updateCekOtomatis(); if(cb) cb(); }
-else { document.getElementById('statusKonek').innerHTML = TT('gagal','Gagal') + ': ' + esc(e.message); }
-}catch(_){ document.getElementById('statusKonek').innerHTML = TT('gagal','Gagal') + ': ' + esc(e.message); }
+if(cache && cache.menus){
+  db = cache;
+  if(cache.versi_menu) versiMenuBos = Number(cache.versi_menu) || versiMenuBos;
+  if(cache.at || cache.cachedAt) snapshotAtBos = Number(cache.at || cache.cachedAt) || snapshotAtBos;
+  if(skErr) skErr.innerHTML = 'Status: <span class="dot"></span> ' + TT('offline','OFFLINE') + ' - data per ' + esc(formatWaktuBos(snapshotAtBos)) + ' (baca saja) • ' + esc(KODE);
+  let luErr = document.getElementById('lastUpdate');
+  if(luErr) luErr.innerText = 'Data per ' + formatWaktuBos(snapshotAtBos) + ' • Menu v' + versiMenuBos;
+  renderCacheStatusBos();
+  updateCekOtomatis();
+  if(cb) cb();
+}
+else { if(skErr) skErr.innerHTML = TT('gagal','Gagal') + ': ' + esc(e.message); }
+}catch(_){ if(skErr) skErr.innerHTML = TT('gagal','Gagal') + ': ' + esc(e.message); }
 }finally{
 loading = false;
 if(pendingCb){ let next = pendingCb; pendingCb = null; await loadAll(next); }
@@ -661,7 +764,7 @@ tampilFeedbackBos('success', 'PIN Pemilik baru berhasil disimpan.');
 alert('PIN Pemilik baru berhasil disimpan.');
 }catch(e){
 if(infoEl) infoEl.innerText = 'Gagal ganti PIN: ' + ((e && e.message) || 'Error');
-tanganiErrorBos(e, 'Gagal ganti PIN');
+tanganiErrorBos(e, 'Gagal ganti PIN', btn);
 }finally{
 setBtnBusy(btn, false);
 }
@@ -719,15 +822,17 @@ function terapkanRentang(){ let d = document.getElementById('filterDari').value,
 function resetTanggal(){ tanggalDipilih = ''; tanggalDari = ''; tanggalSampai = ''; kataCari = ''; document.getElementById('filterTanggal').value = ''; document.getElementById('filterDari').value = ''; document.getElementById('filterSampai').value = ''; document.getElementById('inputCari').value = ''; hitungOmset(); }
 function ambilBiaya(t){ try{ let j = JSON.parse(localStorage.getItem('biaya_' + KODE + '_' + t) || '{}'); return { gaji: Math.max(0, toAngka(j.gaji)), listrik: Math.max(0, toAngka(j.listrik)), sewa: Math.max(0, toAngka(j.sewa)), lain: Math.max(0, toAngka(j.lain)) }; }catch(e){ return { gaji: 0, listrik: 0, sewa: 0, lain: 0 }; } }
 async function simpanKeuanganServer(tgl){
-try{
+if(typeof navigator !== 'undefined' && navigator.onLine === false){
+  throw new Error('Tidak ada koneksi internet. Belum tersimpan, coba lagi.');
+}
 if(typeof window.simpanSettingServer !== 'function') return;
 let b = ambilBiaya(tgl);
 let target = toAngka(localStorage.getItem('target_' + KODE + '_' + tgl) || '0');
 let kKey = 'harian_' + KODE + '_' + tgl;
 let kasAwal = localStorage.getItem('kasAwal_' + kKey);
 let kasFisik = localStorage.getItem('kasFisik_' + kKey);
-await window.simpanSettingServer('keuangan_' + tgl, { biaya: b, target: target, kasAwal: kasAwal, kasFisik: kasFisik }, KODE);
-}catch(e){}
+let ok = await window.simpanSettingServer('keuangan_' + tgl, { biaya: b, target: target, kasAwal: kasAwal, kasFisik: kasFisik }, KODE);
+if(ok === false) throw new Error('Gagal menyimpan ke server');
 }
 async function syncKeuanganHariIni(tgl){
 try{
@@ -747,31 +852,73 @@ localStorage.setItem('km_shift_' + KODE + '_' + t, JSON.stringify(sh));
 }
 }catch(e){}
 }
-async function simpanBiaya(){
+async function simpanBiaya(btnEl){
+let btn = resolveActionBtn(btnEl, 'btnSimpanBiaya');
 if(tanggalDari && tanggalSampai) return alert('Pilih 1 tanggal dulu!');
 let t = tanggalDipilih || tanggalJakartaHariIni(0);
 let d = { gaji: Math.max(0, toAngka(document.getElementById('biayaGaji').value)), listrik: Math.max(0, toAngka(document.getElementById('biayaListrik').value)), sewa: Math.max(0, toAngka(document.getElementById('biayaSewa').value)), lain: Math.max(0, toAngka(document.getElementById('biayaLain').value)) };
-localStorage.setItem('biaya_' + KODE + '_' + t, JSON.stringify(d));
-hitungOmset();
-await simpanKeuanganServer(t);
+let prev = localStorage.getItem('biaya_' + KODE + '_' + t);
+setBtnBusy(btn, true, 'Menyimpan...');
+try{
+  localStorage.setItem('biaya_' + KODE + '_' + t, JSON.stringify(d));
+  await simpanKeuanganServer(t);
+  hitungOmset();
+  tampilFeedbackBos('success', 'Biaya operasional disimpan.');
+}catch(e){
+  if(prev === null) localStorage.removeItem('biaya_' + KODE + '_' + t);
+  else localStorage.setItem('biaya_' + KODE + '_' + t, prev);
+  hitungOmset();
+  tanganiErrorBos(e, 'Gagal simpan biaya', btn);
+}finally{
+  setBtnBusy(btn, false);
 }
-async function simpanTarget(){
+}
+async function simpanTarget(btnEl){
+let btn = resolveActionBtn(btnEl, 'btnSimpanTarget');
 if(tanggalDari && tanggalSampai) return alert('Pilih 1 tanggal dulu!');
 let t = tanggalDipilih || tanggalJakartaHariIni(0);
 let v = toAngka(document.getElementById('inputTarget').value); if(v <= 0) return alert('Isi target lebih dari 0!');
-localStorage.setItem('target_' + KODE + '_' + t, v);
-hitungOmset();
-await simpanKeuanganServer(t);
+let prev = localStorage.getItem('target_' + KODE + '_' + t);
+setBtnBusy(btn, true, 'Menyimpan...');
+try{
+  localStorage.setItem('target_' + KODE + '_' + t, v);
+  await simpanKeuanganServer(t);
+  hitungOmset();
+  tampilFeedbackBos('success', 'Target harian disimpan.');
+}catch(e){
+  if(prev === null) localStorage.removeItem('target_' + KODE + '_' + t);
+  else localStorage.setItem('target_' + KODE + '_' + t, prev);
+  hitungOmset();
+  tanganiErrorBos(e, 'Gagal simpan target', btn);
+}finally{
+  setBtnBusy(btn, false);
 }
-async function simpanKas(){
+}
+async function simpanKas(btnEl){
+let btn = resolveActionBtn(btnEl, 'btnSimpanKas');
 if(tanggalDari && tanggalSampai) return alert('Pilih 1 tanggal dulu!');
 let t = tanggalDipilih || tanggalJakartaHariIni(0);
 let k = 'harian_' + KODE + '_' + t;
 let aRaw = document.getElementById('inputKasAwal').value; let fRaw = document.getElementById('inputKasFisik').value;
-if(aRaw !== '') localStorage.setItem('kasAwal_' + k, Math.max(0, toAngka(aRaw)));
-if(fRaw !== '') localStorage.setItem('kasFisik_' + k, Math.max(0, toAngka(fRaw)));
-hitungOmset();
-await simpanKeuanganServer(t);
+let prevA = localStorage.getItem('kasAwal_' + k);
+let prevF = localStorage.getItem('kasFisik_' + k);
+setBtnBusy(btn, true, 'Menyimpan...');
+try{
+  if(aRaw !== '') localStorage.setItem('kasAwal_' + k, Math.max(0, toAngka(aRaw)));
+  if(fRaw !== '') localStorage.setItem('kasFisik_' + k, Math.max(0, toAngka(fRaw)));
+  await simpanKeuanganServer(t);
+  hitungOmset();
+  tampilFeedbackBos('success', 'Data kas harian disimpan.');
+}catch(e){
+  if(prevA === null) localStorage.removeItem('kasAwal_' + k);
+  else localStorage.setItem('kasAwal_' + k, prevA);
+  if(prevF === null) localStorage.removeItem('kasFisik_' + k);
+  else localStorage.setItem('kasFisik_' + k, prevF);
+  hitungOmset();
+  tanganiErrorBos(e, 'Gagal simpan kas', btn);
+}finally{
+  setBtnBusy(btn, false);
+}
 }
 function toggleCustomPajak(){
 let m = (document.getElementById('pajakMode') || {}).value;
@@ -802,7 +949,8 @@ info.textContent = (c.pajakPersen > 0 || c.servicePersen > 0)
 : TT('pajak_nonaktif','Pajak: Nonaktif (0%)');
 }
 }
-async function simpanPajakBos(){
+async function simpanPajakBos(btnEl){
+let btn = resolveActionBtn(btnEl, 'btnSimpanPajak');
 let mode = (document.getElementById('pajakMode') || {}).value || 'auto';
 let labelCustom = ((document.getElementById('pajakLabelCustom') || {}).value || '').trim();
 let pajakPersen = Math.max(0, Math.min(100, toAngka((document.getElementById('pajakPersen') || {}).value || 0)));
@@ -810,12 +958,25 @@ let servicePersen = Math.max(0, Math.min(100, toAngka((document.getElementById('
 let termasukPajak = !!((document.getElementById('pajakTermasuk') || {}).checked);
 let serviceHanyaDineIn = !!((document.getElementById('pajakServiceDineOnly') || {}).checked);
 let cfg = { mode, labelCustom, pajakPersen, servicePersen, termasukPajak, serviceHanyaDineIn };
-if(typeof window.simpanPajakKeServer === 'function'){
-await window.simpanPajakKeServer(cfg, KODE);
+setBtnBusy(btn, true, 'Menyimpan...');
+try{
+  if(typeof navigator !== 'undefined' && navigator.onLine === false){
+    throw new Error('Tidak ada koneksi internet. Belum tersimpan, coba lagi.');
+  }
+  if(typeof window.simpanPajakKeServer === 'function'){
+    let ok = await window.simpanPajakKeServer(cfg, KODE);
+    if(ok === false) throw new Error('Gagal menyimpan pengaturan pajak ke server');
+  }
+  tampilPajakBos();
+  await tulisLog('SET_PAJAK', (window.getLabelPajak ? window.getLabelPajak(cfg) : 'Pajak') + ' ' + pajakPersen + '% Service ' + servicePersen + '%' + (serviceHanyaDineIn ? ' (Dine-In only)' : ''), '', '');
+  let msg = TT('simpan_pajak_ok','Pengaturan Pajak disimpan & disinkronkan ke Kasir.');
+  tampilFeedbackBos('success', msg);
+  alert(msg);
+}catch(e){
+  tanganiErrorBos(e, 'Gagal simpan pajak', btn);
+}finally{
+  setBtnBusy(btn, false);
 }
-tampilPajakBos();
-await tulisLog('SET_PAJAK', (window.getLabelPajak ? window.getLabelPajak(cfg) : 'Pajak') + ' ' + pajakPersen + '% Service ' + servicePersen + '%' + (serviceHanyaDineIn ? ' (Dine-In only)' : ''), '', '');
-alert(TT('simpan_pajak_ok','Pengaturan Pajak disimpan & disinkronkan ke Kasir.'));
 }
 function tampilHematBos(){
 let aktif = typeof window.isHematWritesAktif === 'function' ? window.isHematWritesAktif(KODE) : true;
@@ -824,15 +985,29 @@ if(chk) chk.checked = !!aktif;
 let info = document.getElementById('hematWritesInfo');
 if(info) info.textContent = aktif ? TT('hemat_status_on','Status: AKTIF (Hemat beban database ~40-60%)') : TT('hemat_status_off','Status: PENUH (Semua status Masak/Antar & semua log aktif)');
 }
-async function simpanHematBos(){
+async function simpanHematBos(btnEl){
+let btn = resolveActionBtn(btnEl, 'btnSimpanHemat');
 let chk = document.getElementById('hematWritesAktif');
 let aktif = chk ? !!chk.checked : true;
-if(typeof window.simpanHematWritesKeServer === 'function'){
-await window.simpanHematWritesKeServer(aktif, KODE);
+setBtnBusy(btn, true, 'Menyimpan...');
+try{
+  if(typeof navigator !== 'undefined' && navigator.onLine === false){
+    throw new Error('Tidak ada koneksi internet. Belum tersimpan, coba lagi.');
+  }
+  if(typeof window.simpanHematWritesKeServer === 'function'){
+    let ok = await window.simpanHematWritesKeServer(aktif, KODE);
+    if(ok === false) throw new Error('Gagal menyimpan mode hemat ke server');
+  }
+  tampilHematBos();
+  await tulisLog('SET_HEMAT_WRITES', aktif ? 'AKTIF' : 'PENUH', '', '');
+  let msg = TT('hemat_simpan_ok','Pengaturan Mode Hemat disimpan & disinkronkan.');
+  tampilFeedbackBos('success', msg);
+  alert(msg);
+}catch(e){
+  tanganiErrorBos(e, 'Gagal simpan mode hemat', btn);
+}finally{
+  setBtnBusy(btn, false);
 }
-tampilHematBos();
-await tulisLog('SET_HEMAT_WRITES', aktif ? 'AKTIF' : 'PENUH', '', '');
-alert(TT('hemat_simpan_ok','Pengaturan Mode Hemat disimpan & disinkronkan.'));
 }
 function tampilTimezoneBos(){
 let tz = tzWarung();
@@ -841,19 +1016,33 @@ if(sel) sel.value = tz;
 let info = document.getElementById('tzWarungInfo');
 if(info) info.textContent = 'Aktif: ' + tz + ' (' + tzLabelShort(tz) + ') • Hari ini: ' + tanggalJakartaHariIni(0);
 }
-async function simpanTimezoneBos(){
+async function simpanTimezoneBos(btnEl){
+let btn = resolveActionBtn(btnEl, 'btnSimpanTimezone');
 let sel = document.getElementById('tzWarungSelect');
 let tz = sel ? sel.value : 'Asia/Jakarta';
-if(typeof window.simpanTimezoneKeServer === 'function'){
-await window.simpanTimezoneKeServer(tz, KODE);
-}else if(typeof window.setTimezoneWarung === 'function'){
-window.setTimezoneWarung(tz, KODE);
+setBtnBusy(btn, true, 'Menyimpan...');
+try{
+  if(typeof navigator !== 'undefined' && navigator.onLine === false){
+    throw new Error('Tidak ada koneksi internet. Belum tersimpan, coba lagi.');
+  }
+  if(typeof window.simpanTimezoneKeServer === 'function'){
+    let ok = await window.simpanTimezoneKeServer(tz, KODE);
+    if(ok === false) throw new Error('Gagal menyimpan zona waktu ke server');
+  }else if(typeof window.setTimezoneWarung === 'function'){
+    window.setTimezoneWarung(tz, KODE);
+  }
+  tampilTimezoneBos();
+  await syncKeuanganHariIni(tanggalJakartaHariIni(0));
+  await tulisLog('SET_TIMEZONE', tz, '', '');
+  if(!document.getElementById('bosContent').classList.contains('hidden')) hitungOmset();
+  let msg = 'Zona waktu warung disimpan: ' + tz;
+  tampilFeedbackBos('success', msg);
+  alert(msg);
+}catch(e){
+  tanganiErrorBos(e, 'Gagal simpan zona waktu', btn);
+}finally{
+  setBtnBusy(btn, false);
 }
-tampilTimezoneBos();
-await syncKeuanganHariIni(tanggalJakartaHariIni(0));
-await tulisLog('SET_TIMEZONE', tz, '', '');
-if(!document.getElementById('bosContent').classList.contains('hidden')) hitungOmset();
-alert('Zona waktu warung disimpan: ' + tz);
 }
 function cariOrder(){ kataCari = document.getElementById('inputCari').value.trim().toLowerCase(); hitungOmset(); }
 function resetCari(){ kataCari = ''; document.getElementById('inputCari').value = ''; hitungOmset(); }
@@ -1268,7 +1457,7 @@ pesanSukses = 'Dapur "' + v + '" berhasil ditambahkan.';
 if((await loadAll(() => { renderRakit(); hitungOmset(); })) === false) return;
 tampilFeedbackBos('success', pesanSukses);
 alert(pesanSukses);
-}catch(e){ tanganiErrorBos(e, 'Gagal tambah dapur'); }
+}catch(e){ tanganiErrorBos(e, 'Gagal tambah dapur', btn); }
 finally{ setBtnBusy(btn, false); }
 return;
 }
@@ -1288,7 +1477,7 @@ pesanSukses = 'Meja "' + v + '" berhasil ditambahkan.';
 if((await loadAll(() => { renderRakit(); hitungOmset(); })) === false) return;
 tampilFeedbackBos('success', pesanSukses);
 alert(pesanSukses);
-}catch(e){ tanganiErrorBos(e, 'Gagal tambah meja'); }
+}catch(e){ tanganiErrorBos(e, 'Gagal tambah meja', btn); }
 finally{ setBtnBusy(btn, false); }
 return;
 }
@@ -1316,7 +1505,7 @@ pesanSukses = 'Staf "' + v + '" berhasil ditambahkan.';
 if((await loadAll(() => { renderRakit(); hitungOmset(); })) === false) return;
 tampilFeedbackBos('success', pesanSukses);
 alert(pesanSukses);
-}catch(e){ tanganiErrorBos(e, 'Gagal tambah staf'); }
+}catch(e){ tanganiErrorBos(e, 'Gagal tambah staf', btn); }
 finally{ setBtnBusy(btn, false); }
 return;
 }
@@ -1372,7 +1561,7 @@ pesanSukses = 'Menu "' + n + '" berhasil ditambahkan.';
 if((await loadAll(() => { renderRakit(); hitungOmset(); })) === false) return;
 tampilFeedbackBos('success', pesanSukses);
 alert(pesanSukses);
-}catch(e){ tanganiErrorBos(e, 'Gagal tambah menu'); }
+}catch(e){ tanganiErrorBos(e, 'Gagal tambah menu', btn); }
 finally{ setBtnBusy(btn, false); }
 }
 }
@@ -1395,7 +1584,7 @@ let msg = (nama || 'Data') + ' berhasil dihapus.';
 tampilFeedbackBos('success', msg);
 alert(msg);
 }catch(e){
-tanganiErrorBos(e, 'Gagal hapus ' + (nama || k));
+tanganiErrorBos(e, 'Gagal hapus ' + (nama || k), btn);
 }finally{
 setBtnBusy(btn, false);
 }
@@ -1433,7 +1622,7 @@ let msg = 'Menu "' + newName + '" berhasil diperbarui.';
 tampilFeedbackBos('success', msg);
 alert(msg);
 }catch(e){
-tanganiErrorBos(e, 'Gagal edit menu');
+tanganiErrorBos(e, 'Gagal edit menu', btn);
 }finally{
 setBtnBusy(btn, false);
 }
@@ -1456,7 +1645,7 @@ let msg = 'Stok "' + l.n + '" berhasil ditambah menjadi ' + baru + '.';
 tampilFeedbackBos('success', msg);
 alert(msg);
 }catch(e){
-tanganiErrorBos(e, 'Gagal tambah stok');
+tanganiErrorBos(e, 'Gagal tambah stok', btn);
 }finally{
 setBtnBusy(btn, false);
 }
@@ -1489,7 +1678,7 @@ let msg = 'Data staf "' + s.n + '" berhasil diperbarui.';
 tampilFeedbackBos('success', msg);
 alert(msg);
 }catch(e){
-tanganiErrorBos(e, 'Gagal edit staf');
+tanganiErrorBos(e, 'Gagal edit staf', btn);
 }finally{
 setBtnBusy(btn, false);
 }
@@ -1579,6 +1768,7 @@ let isRentang = !!(tanggalDari && tanggalSampai); let hariIni = isRentang ? tang
 let kemarin = (!tanggalDipilih && !isRentang) ? tanggalJakartaHariIni(-1) : tambahHariJakarta(hariIni, -1);
 let bulanIni = hariIni.slice(0, 7); let y = parseInt(bulanIni.slice(0, 4), 10), mm = parseInt(bulanIni.slice(5, 7), 10); mm--; if(mm === 0){ mm = 12; y--; } let bulanLalu = y + '-' + String(mm).padStart(2, '0');
 function masuk(t){ if(isRentang) return t >= tanggalDari && t <= tanggalSampai; return t === hariIni; }
+if(!document.getElementById('labelTanggal')) return;
 document.getElementById('labelTanggal').innerText = TT('menampilkan','Menampilkan') + ': ' + label;
 document.getElementById('labelOmsetHari').innerText = isRentang ? TT('omset_rentang','Omzet Rentang') : TT('omset_dipilih','Penjualan Terpilih');
 let omsetHari = 0, orderHari = 0, omsetKem = 0, orderKem = 0, omsetBulan = 0, omsetBulanLalu = 0, omsetTotal = 0, batalHari = 0, modalHari = 0, totalPorsi = 0;
@@ -1752,7 +1942,7 @@ let msg = 'Status "' + o.menu + '" berhasil diubah menjadi "' + statusBaru + '".
 tampilFeedbackBos('success', msg);
 alert(msg);
 }catch(e){
-tanganiErrorBos(e, 'Gagal ubah status');
+tanganiErrorBos(e, 'Gagal ubah status', btn);
 }finally{
 setBtnBusy(btn, false);
 }
@@ -1775,7 +1965,7 @@ let msg = 'Order "' + o.menu + '" berhasil diselesaikan.';
 tampilFeedbackBos('success', msg);
 alert(msg);
 }catch(e){
-tanganiErrorBos(e, 'Gagal selesaikan order');
+tanganiErrorBos(e, 'Gagal selesaikan order', btn);
 }finally{
 setBtnBusy(btn, false);
 }
@@ -1796,7 +1986,7 @@ let msg = 'Order "' + o.menu + '" berhasil dibatalkan.';
 tampilFeedbackBos('success', msg);
 alert(msg);
 }catch(e){
-tanganiErrorBos(e, 'Gagal batalkan order');
+tanganiErrorBos(e, 'Gagal batalkan order', btn);
 }finally{
 setBtnBusy(btn, false);
 }

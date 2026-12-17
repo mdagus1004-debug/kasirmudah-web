@@ -36,12 +36,48 @@ let lastBackupState = {
   filename: null, counts: {}, totalRows: 0, retentionDays: 7, error: null
 };
 
+const MEM_TTL_LICENSE_MS = 45 * 1000;
+const MEM_TTL_TZ_MS = 5 * 60 * 1000;
+const MEM_TTL_KATALOG_MS = 5 * 60 * 1000;
+const WORKER_MEM_CACHE = new WeakMap();
+
+function getMemCacheBucket(env) {
+  if (!env || !env.DB || typeof env.DB !== 'object') return null;
+  let bucket = WORKER_MEM_CACHE.get(env.DB);
+  if (!bucket) {
+    bucket = { tz: new Map(), katalog: new Map(), lic: new Map() };
+    WORKER_MEM_CACHE.set(env.DB, bucket);
+  }
+  return bucket;
+}
+function invalidateShopTzCache(env, kode) {
+  const b = getMemCacheBucket(env);
+  const clean = String(kode || '').trim().toUpperCase();
+  if (b && clean) b.tz.delete(clean);
+}
+function invalidateShopKatalogCache(env, kode) {
+  const b = getMemCacheBucket(env);
+  const clean = String(kode || '').trim().toUpperCase();
+  if (b && clean) {
+    b.katalog.delete(clean);
+    b.katalog.delete('extra:' + clean);
+  }
+}
+function invalidateShopLicenseCache(env, kode) {
+  const b = getMemCacheBucket(env);
+  const clean = String(kode || '').trim().toUpperCase();
+  if (b && clean) b.lic.delete(clean);
+}
+
 // ---------- helper ----------
 function json(obj, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(obj), {
     status,
     headers: {
       'Content-Type': 'application/json',
+      'Cache-Control': 'no-store, no-cache, must-revalidate',
+      'Pragma': 'no-cache',
+      'Expires': '0',
       'Access-Control-Allow-Origin': '*',
       ...extraHeaders,
     }
@@ -999,14 +1035,63 @@ async function findLicenseByEmail(env, email) {
 async function getShopTimezone(env, kode) {
   const cleanKode = String(kode || '').trim().toUpperCase();
   if (!cleanKode || !env.DB) return 'Asia/Jakarta';
+  const bucket = getMemCacheBucket(env);
+  const now = Date.now();
+  if (bucket && bucket.tz.has(cleanKode)) {
+    const cached = bucket.tz.get(cleanKode);
+    if (cached && cached.expiresAt > now) return cached.value;
+    bucket.tz.delete(cleanKode);
+  }
+  let resolved = 'Asia/Jakarta';
   try {
     const row = await d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', ['tz_' + cleanKode]);
     if (row && row.value) {
       const parsed = JSON.parse(String(row.value));
-      if (parsed && parsed.tz) return normalizeTimezone(parsed.tz);
+      if (parsed && parsed.tz) resolved = normalizeTimezone(parsed.tz);
     }
   } catch (_) {}
-  return 'Asia/Jakarta';
+  if (bucket) {
+    bucket.tz.set(cleanKode, { value: resolved, expiresAt: now + MEM_TTL_TZ_MS });
+  }
+  return resolved;
+}
+
+async function getShopMenuVersion(env, kode) {
+  const cleanKode = String(kode || '').trim().toUpperCase();
+  if (!cleanKode || !env.DB) return 1;
+  try {
+    const row = await d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', ['versi_menu_' + cleanKode]);
+    if (row && row.value) {
+      const parsed = JSON.parse(String(row.value));
+      const v = parseInt(parsed && parsed.v, 10);
+      if (Number.isFinite(v) && v >= 1) return v;
+    }
+  } catch (_) {}
+  return 1;
+}
+
+async function bumpShopMenuVersion(env, kode) {
+  const cleanKode = String(kode || '').trim().toUpperCase();
+  if (!cleanKode || !env.DB) return 1;
+  const key = 'versi_menu_' + cleanKode;
+  const existing = await d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', [key]);
+  let curV = 1;
+  if (existing && existing.value) {
+    try {
+      const parsed = JSON.parse(String(existing.value));
+      const v = parseInt(parsed && parsed.v, 10);
+      if (Number.isFinite(v) && v >= 1) curV = v;
+    } catch (_) {}
+  }
+  const nextV = curV + 1;
+  const now = new Date().toISOString();
+  const valStr = JSON.stringify({ v: nextV, updatedAt: now });
+  if (existing) {
+    await d1Run(env, 'UPDATE settings SET value = ?, updated_at = ? WHERE id = ?', [valStr, now, existing.id]);
+  } else {
+    await d1Run(env, 'INSERT INTO settings (id, "key", value, created_at, updated_at) VALUES (?, ?, ?, ?, ?)', [makeRowIdSafe(), key, valStr, now, now]);
+  }
+  return nextV;
 }
 
 function parseCookies(cookieHeader) {
@@ -1739,6 +1824,7 @@ export default {
         });
 
         const updatedLis = await findLicenseByKode(env, kode);
+        invalidateShopLicenseCache(env, kode);
         return json({
           ok: true,
           kode,
@@ -1911,6 +1997,7 @@ export default {
           mata_uang: mataUang, // PERBAIKAN IDR: simpan mata uang ke audit log
           waktu: now,
         });
+        invalidateShopLicenseCache(env, kode);
         return json({ ok: true, kode, status: PAYMENT_STATUS.ACTIVE, nomor_pesanan: meta.nomor_pesanan || '', sampai_tanggal: sampai, tier: resolvedTier, periode: resolvedPeriode, tz });
       }
       if (path === '/api/admin/perpanjang/tolak' && method === 'POST') {
@@ -2046,6 +2133,7 @@ export default {
           mata_uang: mataUang, // PERBAIKAN IDR: simpan mata uang ke audit log
           waktu: now,
         });
+        invalidateShopLicenseCache(env, kode);
         return json({ ok: true, kode, status: PAYMENT_STATUS.ACTIVE, nomor_pesanan: meta.nomor_pesanan || '', jenis, delta, patchLisensi });
       }
       if (path === '/api/admin/addon/tolak' && method === 'POST') {
@@ -2137,6 +2225,7 @@ export default {
         const vals = cols.map(c => c === 'aktif' ? (cleanData[c] ? 1 : 0) : cleanData[c]);
         vals.push(now, lisId);
         await d1Run(env, 'UPDATE licenses SET ' + sets.join(', ') + ' WHERE id = ?', vals);
+        invalidateShopLicenseCache(env, kode || (lis && lis.kode_warung) || '');
         return json({ ok: true, data: cleanData });
       }
       if (path === '/api/admin/license/create' && method === 'POST') {
@@ -2164,6 +2253,7 @@ export default {
           if (isDuplicateConstraintError(err)) return json({ ok: false, error: 'Kode warung sudah ada: ' + kode }, 409);
           throw err;
         }
+        invalidateShopLicenseCache(env, kode);
         const created = await getD1RowById(env, 'licenses', rid);
         return json({ ok: true, row: sanitizeLicense(created) });
       }
@@ -2172,26 +2262,48 @@ export default {
         const explicitId = String(body?.id || '').trim();
         const kode = String(body?.kode || '').trim().toUpperCase();
         let targetId = explicitId;
+        let delKode = kode;
         if (!targetId && kode) {
           const lis = await findLicenseByKode(env, kode);
           if (!lis) return json({ ok: false, error: 'Lisensi tidak ketemu: ' + kode }, 404);
           targetId = lis.id || lis.$id;
+        } else if (targetId && !delKode) {
+          const lis = await getD1RowById(env, 'licenses', targetId);
+          if (lis && lis.kode_warung) delKode = String(lis.kode_warung).trim().toUpperCase();
         }
         if (!targetId) return json({ ok: false, error: 'id atau kode wajib diisi' }, 400);
         await d1Run(env, 'DELETE FROM licenses WHERE id = ?', [targetId]);
+        if (delKode) invalidateShopLicenseCache(env, delKode);
         return json({ ok: true });
       }
 
       // ---------- PUBLIC / SHOP PROXY ENDPOINTS (D1) ----------
 
-      // LICENSE CHECK
+      // LICENSE CHECK (Memory Lapis 3 cache hanya untuk metadata tampil kode, TTL 45 detik; otorisasi transaksi tetap baca D1 langsung)
       if (path === '/api/license/check' && method === 'POST') {
         if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
         const kode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const email = String(body?.email || body?.email_pembeli || '').trim().toLowerCase();
         if (!kode && !email) return json({ ok: false, error: 'kode_warung atau email wajib diisi' }, 400);
-        const lis = kode ? await findLicenseByKode(env, kode) : await findLicenseByEmail(env, email);
+        if (kode) {
+          const bucket = getMemCacheBucket(env);
+          const now = Date.now();
+          if (bucket && bucket.lic.has(kode)) {
+            const cached = bucket.lic.get(kode);
+            if (cached && cached.expiresAt > now) {
+              return json({ ok: true, lisensi: cached.value, cacheHit: true });
+            }
+            bucket.lic.delete(kode);
+          }
+          const lis = await findLicenseByKode(env, kode);
+          const sanitized = sanitizeLicense(lis);
+          if (bucket && sanitized) {
+            bucket.lic.set(kode, { value: sanitized, expiresAt: now + MEM_TTL_LICENSE_MS });
+          }
+          return json({ ok: true, lisensi: sanitized });
+        }
+        const lis = await findLicenseByEmail(env, email);
         return json({ ok: true, lisensi: sanitizeLicense(lis) });
       }
 
@@ -2394,6 +2506,7 @@ export default {
           [rid, kodeFinal, namaWarung, email, pinBosHash, 1, sampaiTanggal, 'TRIAL', 'bulanan', '', 5, 10, 5, 5, 999999, 999999, 1, now, now]
         );
         const created = await getD1RowById(env, 'licenses', rid);
+        invalidateShopLicenseCache(env, kodeFinal);
         const token = await createShopSession(env, { kode_warung: kodeFinal, peran: 'bos', nama: 'BOS' });
         return json({
           ok: true,
@@ -2434,6 +2547,7 @@ export default {
         const now = new Date().toISOString();
         const pinBaruHash = await hashPin(pinBaru);
         await d1Run(env, 'UPDATE licenses SET pin_bos = ?, updated_at = ? WHERE id = ?', [pinBaruHash, now, lisId]);
+        invalidateShopLicenseCache(env, kode);
         const token = await createShopSession(env, { kode_warung: kode, peran: 'bos', nama: 'BOS' });
         return json({ ok: true, kode, token });
       }
@@ -2692,8 +2806,11 @@ export default {
         let body = {}; try { body = await request.json(); } catch (_) {}
         const auth = await verifyShopOrKatalog(request, env, body, ['bos', 'kasir', 'pelayan', 'dapur']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
-        const rows = await d1All(env, 'menus', 'SELECT * FROM menus WHERE kedai = ?', [auth.kode]);
-        return json({ ok: true, rows });
+        const [rows, versiMenu] = await Promise.all([
+          d1All(env, 'menus', 'SELECT * FROM menus WHERE kedai = ?', [auth.kode]),
+          getShopMenuVersion(env, auth.kode),
+        ]);
+        return json({ ok: true, rows, versi_menu: versiMenu });
       }
       if (path === '/api/menu/create' && method === 'POST') {
         if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
@@ -2713,7 +2830,7 @@ export default {
         const modalInt = Math.max(0, Math.round(Number(raw?.modal) || 0));
         const dapurStr = String(raw?.dapur || '').trim();
         const kategoriStr = String(raw?.kategori || 'Makanan').trim();
-        const stokInt = raw?.stok !== undefined ? Math.max(0, Math.floor(Number(raw.stok) || 0)) : 50;
+        const stokInt = raw?.stok !== undefined ? Math.max(0, Math.floor(Number(raw?.stok) || 0)) : 50;
         const diskonInt = Math.min(100, Math.max(0, Math.floor(Number(raw?.diskon) || 0)));
         const fotoStr = raw?.foto_url ? String(raw.foto_url).trim() : '';
         const rid = makeRowIdSafe(body?.rowId);
@@ -2726,12 +2843,16 @@ export default {
           );
         } catch (err) {
           if (isDuplicateConstraintError(err)) {
-            return json({ ok: true, duplicateIgnored: true, row: { $id: rid, id: rid, $createdAt: now, $updatedAt: now, kedai: auth.kode, nama, harga: hargaInt, modal: modalInt, dapur: dapurStr, kategori: kategoriStr, stok: stokInt, diskon: diskonInt, foto_url: fotoStr } });
+            const curVersi = await getShopMenuVersion(env, auth.kode);
+            return json({ ok: true, duplicateIgnored: true, versi_menu: curVersi, row: { $id: rid, id: rid, $createdAt: now, $updatedAt: now, kedai: auth.kode, nama, harga: hargaInt, modal: modalInt, dapur: dapurStr, kategori: kategoriStr, stok: stokInt, diskon: diskonInt, foto_url: fotoStr } });
           }
           throw err;
         }
-        const created = await getD1RowById(env, 'menus', rid);
-        return json({ ok: true, row: created });
+        const [created, versiMenu] = await Promise.all([
+          getD1RowById(env, 'menus', rid),
+          bumpShopMenuVersion(env, auth.kode),
+        ]);
+        return json({ ok: true, row: created, versi_menu: versiMenu });
       }
       if (path === '/api/menu/update' && method === 'POST') {
         if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
@@ -2767,8 +2888,11 @@ export default {
         sets.push('updated_at = ?');
         const vals = [...cols.map(c => patch[c]), now, id];
         await d1Run(env, 'UPDATE menus SET ' + sets.join(', ') + ' WHERE id = ?', vals);
-        const updated = await getD1RowById(env, 'menus', id);
-        return json({ ok: true, row: updated });
+        const [updated, versiMenu] = await Promise.all([
+          getD1RowById(env, 'menus', id),
+          bumpShopMenuVersion(env, auth.kode),
+        ]);
+        return json({ ok: true, row: updated, versi_menu: versiMenu });
       }
       if (path === '/api/menu/delete' && method === 'POST') {
         if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
@@ -2782,7 +2906,8 @@ export default {
         if (!existing) return json({ ok: false, error: 'Menu tidak ditemukan.' }, 404);
         if (String(existing.kedai || '').trim().toUpperCase() !== auth.kode) return json({ ok: false, error: 'Akses ditolak: beda warung.' }, 403);
         await d1Run(env, 'DELETE FROM menus WHERE id = ?', [id]);
-        return json({ ok: true });
+        const versiMenu = await bumpShopMenuVersion(env, auth.kode);
+        return json({ ok: true, versi_menu: versiMenu });
       }
 
       // ORDER PROXY (/api/order/*)
@@ -2984,6 +3109,25 @@ export default {
           return json({ ok: false, error: 'Akses setting privat ditolak untuk katalog.' }, 403);
         }
         const key = keyPrefix + '_' + auth.kode;
+        if (keyPrefix === 'katalog_extra') {
+          const bucket = getMemCacheBucket(env);
+          const now = Date.now();
+          const memKey = 'extra:' + auth.kode;
+          if (bucket && bucket.katalog.has(memKey)) {
+            const cached = bucket.katalog.get(memKey);
+            if (cached && cached.expiresAt > now) {
+              return json({ ok: true, key, data: cached.value, cacheHit: true });
+            }
+            bucket.katalog.delete(memKey);
+          }
+          const row = await d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', [key]);
+          let parsed = null;
+          if (row && row.value !== undefined && row.value !== null && row.value !== '') {
+            try { parsed = JSON.parse(String(row.value)); } catch (_) { parsed = row.value; }
+          }
+          if (bucket) bucket.katalog.set(memKey, { value: parsed, expiresAt: now + MEM_TTL_KATALOG_MS });
+          return json({ ok: true, key, data: parsed });
+        }
         const row = await d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', [key]);
         let parsed = null;
         if (row && row.value !== undefined && row.value !== null && row.value !== '') {
@@ -3008,11 +3152,15 @@ export default {
         const now = new Date().toISOString();
         if (existing) {
           await d1Run(env, 'UPDATE settings SET value = ?, updated_at = ? WHERE id = ?', [value, now, existing.id]);
+          if (keyPrefix === 'tz') invalidateShopTzCache(env, auth.kode);
+          if (keyPrefix === 'katalog_extra') invalidateShopKatalogCache(env, auth.kode);
           const updated = await getD1RowById(env, 'settings', existing.id);
           return json({ ok: true, key, row: updated });
         }
         const rid = makeRowIdSafe();
         await d1Run(env, 'INSERT INTO settings (id, "key", value, created_at, updated_at) VALUES (?, ?, ?, ?, ?)', [rid, key, value, now, now]);
+        if (keyPrefix === 'tz') invalidateShopTzCache(env, auth.kode);
+        if (keyPrefix === 'katalog_extra') invalidateShopKatalogCache(env, auth.kode);
         const created = await getD1RowById(env, 'settings', rid);
         return json({ ok: true, key, row: created });
       }
@@ -3023,7 +3171,19 @@ export default {
         let body = {}; try { body = await request.json(); } catch (_) {}
         const auth = await verifyShopOrKatalog(request, env, body, ['bos', 'kasir', 'pelayan', 'dapur']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const bucket = getMemCacheBucket(env);
+        const now = Date.now();
+        if (bucket && bucket.katalog.has(auth.kode)) {
+          const cached = bucket.katalog.get(auth.kode);
+          if (cached && cached.expiresAt > now) {
+            return json({ ok: true, row: cached.value, cacheHit: true });
+          }
+          bucket.katalog.delete(auth.kode);
+        }
         const row = await d1First(env, 'pengaturan', 'SELECT * FROM pengaturan WHERE kedai = ? LIMIT 1', [auth.kode]);
+        if (bucket && row) {
+          bucket.katalog.set(auth.kode, { value: row, expiresAt: now + MEM_TTL_KATALOG_MS });
+        }
         return json({ ok: true, row });
       }
       if (path === '/api/pengaturan/save' && method === 'POST') {
@@ -3070,6 +3230,7 @@ export default {
             'UPDATE pengaturan SET kedai = ?, nama_warung = ?, status_buka = ?, no_wa = ?, qr_bayar_url = ?, katalog_aktif = ?, jam_buka = ?, banner_promo = ?, no_rekening = ?, nama_bank = ?, nama_pemilik = ?, updated_at = ? WHERE id = ?',
             [auth.kode, namaWarung, statusBuka, noWa, qrBayarUrl, wantKatalog ? 1 : 0, jamBuka, bannerPromo, noRekening, namaBank, namaPemilik, now, existing.id]
           );
+          invalidateShopKatalogCache(env, auth.kode);
           const updated = await getD1RowById(env, 'pengaturan', existing.id);
           return json({ ok: true, row: updated });
         }
@@ -3080,6 +3241,7 @@ export default {
           'INSERT INTO pengaturan (id, kedai, nama_warung, status_buka, no_wa, qr_bayar_url, katalog_aktif, jam_buka, banner_promo, no_rekening, nama_bank, nama_pemilik, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
           [rid, auth.kode, namaWarung, statusBuka, noWa, qrBayarUrl, wantKatalog ? 1 : 0, jamBuka, bannerPromo, noRekening, namaBank, namaPemilik, now, now]
         );
+        invalidateShopKatalogCache(env, auth.kode);
         const created = await getD1RowById(env, 'pengaturan', rid);
         return json({ ok: true, row: created });
       }

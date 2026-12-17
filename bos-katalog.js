@@ -105,21 +105,35 @@ if(btn) btn.style.display = (tier === 'RM 29' || tier === 'RM 99' || aktif) ? 'n
 let box = document.getElementById('boxPengaturanKatalog');
 if(box) box.style.display = aktif ? 'block' : 'none';
 }
-async function simpanPengaturanKatalog(){
+async function simpanPengaturanKatalog(btnEl){
+let btn = typeof resolveActionBtn === 'function' ? resolveActionBtn(btnEl, 'btnSimpanKatalog') : (btnEl || null);
 if(getTierAktifBos() === 'RM 29'){ alert('Fitur Katalog hanya untuk paket RM 59 ke atas.'); return; }
 if(!isKatalogAktif()){ alert(T('katalog_belum_status','Katalog belum aktif. Beli dulu.')); return; }
 let soVal = (document.getElementById('inSelfOrder')||{}).value !== '0';
-localStorage.setItem('km_self_order_' + KODE, soVal ? '1' : '0');
 let data = { kedai: KODE, nama_warung: (document.getElementById('inNamaWarung')||{}).value || '', jam_buka: (document.getElementById('inJamBuka')||{}).value || '', no_wa: (document.getElementById('inNoWa')||{}).value || '', banner_promo: (document.getElementById('inBanner')||{}).value || '', status_buka: (document.getElementById('inStatusBuka')||{}).value || 'Buka', qr_bayar_url: (document.getElementById('inQrBayar')||{}).value || '', no_rekening: (document.getElementById('inNoRek')||{}).value || '', nama_bank: (document.getElementById('inBank')||{}).value || '', nama_pemilik: (document.getElementById('inPemilik')||{}).value || '', katalog_aktif: true };
+if(typeof setBtnBusy === 'function') setBtnBusy(btn, true, 'Menyimpan...');
 try{
+if(typeof navigator !== 'undefined' && navigator.onLine === false){
+throw new Error('Tidak ada koneksi internet. Belum tersimpan, coba lagi saat online.');
+}
 let saved = await apiPost('/api/pengaturan/save', { kode_warung: KODE, id: pengaturanId, data: data });
 if(saved && saved.row && saved.row.$id) pengaturanId = saved.row.$id;
 if(typeof window.simpanSettingServer === 'function'){
-await window.simpanSettingServer('katalog_extra', { selfOrder: soVal }, KODE);
+let ok = await window.simpanSettingServer('katalog_extra', { selfOrder: soVal }, KODE);
+if(ok === false) throw new Error('Gagal menyimpan pengaturan self-order ke server');
 }
+try{ localStorage.setItem('km_self_order_' + KODE, soVal ? '1' : '0'); }catch(_){}
 pengaturan = { ...pengaturan, ...data, selfOrder: soVal };
+if(typeof tampilFeedbackBos === 'function') tampilFeedbackBos('success', T('katalog_simpan_ok','Pengaturan Katalog disimpan'));
 alert(T('katalog_simpan_ok','Pengaturan Katalog disimpan'));
-}catch(e){ alert(T('gagal','Gagal') + ': ' + e.message); }
+}catch(e){
+if(typeof window.setBtnSaveError === 'function' && btn) window.setBtnSaveError(btn, 'Belum tersimpan, coba lagi');
+if(typeof tampilFeedbackBos === 'function') tampilFeedbackBos('error', T('gagal','Gagal') + ': ' + e.message);
+alert(T('gagal','Gagal') + ': ' + e.message);
+throw e;
+}finally{
+if(typeof setBtnBusy === 'function') setBtnBusy(btn, false);
+}
 }
 async function uploadQrBayar(input){
 let f = input.files && input.files[0]; if(!f) return;
@@ -173,7 +187,7 @@ return origBeli(jenis);
 })();
 (function(){
 let origTambah = tambah;
-tambah = async function(k){
+tambah = async function(k, btnEl){
 if(k === 'menus'){
 let fileInput = document.getElementById('inMenuFoto');
 if(fileInput && fileInput.files && fileInput.files[0]){
@@ -184,7 +198,7 @@ if(imgEl) imgEl.value = dataUrl;
 }catch(e){ alert(e.message); return; }
 }
 }
-await origTambah(k);
+await origTambah(k, btnEl);
 if(k === 'menus'){
 let f = document.getElementById('inMenuFoto');
 if(f) f.value = '';

@@ -74,7 +74,11 @@
       if(kodeFinal){
         window.setKodeWarung(kodeFinal);
         if(result.token && window.kmSetShopToken) window.kmSetShopToken(kodeFinal, peranOk, result.token);
-        try{ localStorage.setItem('km_cache_lisensi_' + kodeFinal, JSON.stringify(warung)); }catch(_){}
+        if(window.simpanCacheLisensi){
+          window.simpanCacheLisensi(kodeFinal, warung);
+        }else{
+          try{ localStorage.setItem('km_cache_lisensi_' + kodeFinal, JSON.stringify({ lis: warung, cachedAt: Date.now() })); }catch(_){}
+        }
         localStorage.setItem('km_email', email);
         localStorage.setItem('peran_dipilih', peranOk);
         localStorage.setItem('km_sesi_' + peranOk + '_' + kodeFinal, '1');

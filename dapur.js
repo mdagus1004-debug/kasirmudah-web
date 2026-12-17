@@ -43,6 +43,8 @@ let _loading = false;
 let _pendingCb = null;
 let _loadedOnce = false;
 let _prevBaruCount = -1;
+let _dismissedBatalIds = {};
+let _snapshotAtDapur = 0;
 
 function lisensiHTML(judul, isi, btn){
   return '<div style="margin:0;background:#faf8f5;color:#111;font-family:Inter,system-ui,Arial,sans-serif;padding:16px"><div style="max-width:440px;margin:28px auto;background:#fff;border:1px solid #e8e2d9;border-radius:18px;padding:20px"><div style="font-size:11px;letter-spacing:2px;color:#c9a96a;font-weight:700">KASIR RESTORAN</div><h2 style="margin:8px 0 0">' + judul + '</h2><p style="color:#6b6b6b">' + isi + '</p>' + (btn || '') + '</div></div>';
@@ -50,16 +52,18 @@ function lisensiHTML(judul, isi, btn){
 
 async function cekLisensiDapur(){
   LISENSI = await window.cekLisensi(KODE);
-  if(!LISENSI || LISENSI.aktif !== true){
-    document.body.innerHTML = lisensiHTML(TT('lisensi_tidak_aktif','Lisensi Tidak Aktif'), 'Kode warung tidak ditemukan / tidak aktif.<br>Hubungi developer.', '<button onclick="localStorage.removeItem(\'km_kode_warung\');localStorage.removeItem(\'kode_warung\');location.href=\'index.html\'" style="width:100%;padding:13px;border-radius:11px;background:#111;color:#fff;border:0;font-weight:650">' + TT('ganti_akun','Ganti Akun') + '</button>');
-    throw new Error('Lisensi tidak aktif');
+  if(LISENSI && (LISENSI._offlineDisplayOnly || LISENSI._displayOnly)){
+    let infoToko = esc(LISENSI.nama_warung || LISENSI.kode_warung || KODE) + ' (' + esc(LISENSI.tier || '-') + ')';
+    document.body.innerHTML = lisensiHTML('Mode Offline (Tampilan Saja)', 'Toko: <b>' + infoToko + '</b><br>Sambungkan internet untuk verifikasi lisensi sebelum membuka dapur.', '<button onclick="location.reload()" style="width:100%;padding:13px;border-radius:11px;background:#111;color:#fff;border:0;font-weight:650">Coba Lagi</button>');
+    throw new Error('Offline display only');
   }
-  if(LISENSI.sampai_tanggal){
-    let today = window.tanggalLisensiHariIni(LISENSI.kode_warung);
-    if(LISENSI.sampai_tanggal < today){
+  if(!LISENSI || !window.isLisensiAktif(LISENSI)){
+    if(LISENSI && LISENSI.sampai_tanggal && LISENSI.sampai_tanggal < window.tanggalLisensiHariIni(LISENSI.kode_warung)){
       document.body.innerHTML = lisensiHTML('Trial Habis', 'Trial 14 hari Anda habis. Silakan perpanjang untuk lanjut transaksi.', '<a href="perpanjang.html" style="display:block;width:100%;padding:13px;border-radius:11px;background:#111;color:#fff;text-align:center;text-decoration:none;font-weight:650">Perpanjang</a>');
       throw new Error('Trial habis');
     }
+    document.body.innerHTML = lisensiHTML(TT('lisensi_tidak_aktif','Lisensi Tidak Aktif'), 'Kode warung tidak ditemukan / tidak aktif.<br>Hubungi developer.', '<button onclick="localStorage.removeItem(\'km_kode_warung\');localStorage.removeItem(\'kode_warung\');location.href=\'index.html\'" style="width:100%;padding:13px;border-radius:11px;background:#111;color:#fff;border:0;font-weight:650">' + TT('ganti_akun','Ganti Akun') + '</button>');
+    throw new Error('Lisensi tidak aktif');
   }
   if(LISENSI.kode_warung && LISENSI.kode_warung !== KODE){
     KODE = LISENSI.kode_warung;
@@ -267,6 +271,26 @@ async function tulisLogDapur(aksi, detail, dari, ke){
   try{ await apiPost('/api/log/create', { kode_warung: KODE, rowId: makeRowId(), data: { aksi: aksi, detail: detail, oleh: 'DAPUR', dari: String(dari || ''), ke: String(ke || '') } }); }catch(e){}
 }
 
+function simpanRiwayatDapurMenu(menus){
+  if(!KODE || !Array.isArray(menus) || !menus.length) return;
+  try{
+    let key = 'km_menu_dapur_hist_' + KODE;
+    let map = JSON.parse(localStorage.getItem(key) || '{}') || {};
+    menus.forEach(m => { if(m && m.n && m.d) map[m.n] = m.d; });
+    localStorage.setItem(key, JSON.stringify(map));
+  }catch(_){}
+}
+function bacaRiwayatDapurMenu(){
+  if(!KODE) return {};
+  try{ return JSON.parse(localStorage.getItem('km_menu_dapur_hist_' + KODE) || '{}') || {}; }catch(_){ return {}; }
+}
+function bersihkanCacheLokal(){
+  Promise.resolve(window.bersihkanSemuaCache ? window.bersihkanSemuaCache(KODE) : false).then(() => {
+    try{ localStorage.removeItem('km_cache_dapur_' + KODE); }catch(_){}
+    loadAll(renderDapur);
+  });
+}
+
 async function loadAll(cb, scope){
   if(_loading){ _pendingCb = cb || _pendingCb; return; }
   _loading = true;
@@ -282,10 +306,12 @@ async function loadAll(cb, scope){
         let meta = typeof window.parseOrderMeta === 'function' ? window.parseOrderMeta(x.items) : {};
         return { id: x.$id, meja: x.meja, menu: x.menu, qty: Math.max(1, toAngka(x.qty) || 1), status: x.status, created: x.$createdAt, updatedAt: x.$updatedAt || x.$createdAt || '', harga: toAngka(x.harga), total: toAngka(x.total), pelayan: x.pelayan || '', kasir: x.kasir || '', bayar: x.bayar || '', catatan: meta.c || '', varian: meta.v || '', tipe: meta.tip || 'dine', grup: meta.g || '' };
       });
+      simpanRiwayatDapurMenu(db.menus);
     }else{
       if(mode === 'menus' || mode === 'om'){
         let m = await getAll('menus');
         db.menus = m.map(x => ({ id: x.$id, n: x.nama, h: toAngka(x.harga), modal: toAngka(x.modal), d: x.dapur }));
+        simpanRiwayatDapurMenu(db.menus);
       }
       if(mode === 'orders' || mode === 'om'){
         let o = await getAll('orders');
@@ -301,10 +327,13 @@ async function loadAll(cb, scope){
     }
     _prevBaruCount = baruCount;
     _loadedOnce = true;
-    document.getElementById('statusKonek').innerHTML = 'Status: <span class="dot on"></span> ' + TT('tersambung','Tersambung') + ' • ' + esc(KODE) + (navigator.onLine ? '' : ' • ' + TT('offline','OFFLINE'));
-    document.getElementById('lastUpdate').innerText = 'Update: ' + new Date().toLocaleTimeString('id-ID', { timeZone: tzWarung() });
-    if(window.simpanCacheMenu) window.simpanCacheMenu(db.menus, db.mejas);
-    try{ localStorage.setItem('km_cache_dapur_' + KODE, JSON.stringify(db)); }catch(e){}
+    _snapshotAtDapur = Date.now();
+    // ATURAN AUDIT: Dapur TIDAK BOLEH pakai cache pesanan (selalu hapus sisa cache dapur)
+    try{ localStorage.removeItem('km_cache_dapur_' + KODE); }catch(_){}
+    let skEl = document.getElementById('statusKonek');
+    if(skEl) skEl.innerHTML = 'Status: <span class="dot on"></span> ' + TT('tersambung','Tersambung') + ' • ' + esc(KODE) + (navigator.onLine ? '' : ' • ' + TT('offline','OFFLINE'));
+    let luEl = document.getElementById('lastUpdate');
+    if(luEl) luEl.innerText = 'Data per ' + (window.formatWaktuSnapshot ? window.formatWaktuSnapshot(_snapshotAtDapur, tzWarung()) : new Date(_snapshotAtDapur).toLocaleTimeString('id-ID', { timeZone: tzWarung() }));
     if(cb) cb();
   }catch(e){
     if(e && e.status === 401){
@@ -312,17 +341,11 @@ async function loadAll(cb, scope){
       cekKunciPinDapur();
       return;
     }
-    try{
-      let cache = JSON.parse(localStorage.getItem('km_cache_dapur_' + KODE) || 'null');
-      if(cache && cache.menus){
-        db = cache; _loadedOnce = true;
-        document.getElementById('statusKonek').innerHTML = 'Status: <span class="dot"></span> ' + TT('offline','OFFLINE') + ' - pakai data terakhir • ' + esc(KODE);
-        if(cb) cb();
-        return;
-      }
-    }catch(_){}
-    if(window.ambilCacheMenu){ let cache = window.ambilCacheMenu(); if(cache && cache.menus){ db.menus = cache.menus; db.mejas = cache.mejas || []; _loadedOnce = true; document.getElementById('statusKonek').innerHTML = 'Status: <span class="dot"></span> ' + TT('offline','OFFLINE') + ' - pakai data terakhir • ' + esc(KODE); if(cb) cb(); } else { document.getElementById('statusKonek').innerHTML = TT('gagal','Gagal') + ': ' + esc(e.message); } }
-    else { document.getElementById('statusKonek').innerHTML = TT('gagal','Gagal') + ': ' + esc(e.message); }
+    // Dapur dilarang membaca pesanan dari cache saat offline/error
+    db.orders = [];
+    let skEl = document.getElementById('statusKonek');
+    if(skEl) skEl.innerHTML = '<span class="dot"></span> Offline / Gagal muat pesanan server: ' + esc(e.message || 'Jaringan putus');
+    if(cb) cb();
   }finally{
     _loading = false;
     if(_pendingCb){ let next = _pendingCb; _pendingCb = null; await loadAll(next); }
@@ -337,10 +360,16 @@ function startPush(cb){
     if(typeof navigator !== 'undefined' && navigator.onLine === false) return;
     if(!getShopToken()) return;
     loadAll(cb, 'om');
-  }, 10000);
+  }, 5000);
   unsubscribe = () => {
     if(_pollTimerDapur){ clearInterval(_pollTimerDapur); _pollTimerDapur = null; }
   };
+}
+
+function tutupBatalDapur(id){
+  if(!id) return;
+  _dismissedBatalIds[id] = true;
+  renderDapur();
 }
 
 function renderDapur(){
@@ -387,14 +416,37 @@ function filterDapur(id){
   if(!QR_LOCK && db.dapurs.length){
     document.getElementById('listDapurBtn').innerHTML = db.dapurs.map(d => `<button class="btn-ghost ${d.id === dapurFilter ? 'is-active' : ''}" onclick="filterDapur('${d.id}')">${esc(d.nama)}</button>`).join('');
   }
-  let menuDapur = db.menus.filter(m => m.d === dapurObj.nama).map(m => m.n);
-  // Dapur hanya tampilkan order 'baru' dan 'masak' (siap, antar, selesai, batal tidak muncul di dapur)
-  let orders = db.orders.filter(o => menuDapur.includes(o.menu) && (o.status === 'baru' || o.status === 'masak')).sort((a, b) => new Date(a.created) - new Date(b.created));
+  let histMap = bacaRiwayatDapurMenu();
+  let menuAktifNames = {};
+  db.menus.forEach(m => { menuAktifNames[m.n] = m.d; });
+  let firstDapurNama = db.dapurs[0] ? db.dapurs[0].nama : dapurObj.nama;
+  let belongsToStation = (menuName) => {
+    if(Object.prototype.hasOwnProperty.call(menuAktifNames, menuName)){
+      return menuAktifNames[menuName] === dapurObj.nama;
+    }
+    // Menu sudah dihapus dari master menus: tetap tampilkan order aktif/batal di dapur riwayatnya (atau dapur utama)
+    if(histMap[menuName]) return histMap[menuName] === dapurObj.nama;
+    return dapurObj.nama === firstDapurNama;
+  };
+  let cutoffBatalMs = Date.now() - 12 * 3600 * 1000;
+  let activeOrders = db.orders.filter(o => belongsToStation(o.menu) && (o.status === 'baru' || o.status === 'masak')).sort((a, b) => new Date(a.created) - new Date(b.created));
+  let batalOrders = db.orders.filter(o => {
+    if(o.status !== 'batal' || _dismissedBatalIds[o.id]) return false;
+    if(!belongsToStation(o.menu)) return false;
+    let ts = Date.parse(o.updatedAt || o.created || '');
+    return !ts || ts >= cutoffBatalMs;
+  }).sort((a, b) => new Date(b.updatedAt || b.created) - new Date(a.updatedAt || a.created)).slice(0, 12);
+  let orders = activeOrders.concat(batalOrders);
   let hematMode = typeof window.isHematWritesAktif === 'function' ? window.isHematWritesAktif(KODE) : true;
-  document.getElementById('orderDapur').innerHTML = `<div class="kds-summary"><span>${TT('dapur','Dapur')}: <b>${esc(dapurObj.nama)}</b></span><b class="num">${orders.length} order</b></div>` + (orders.length ? `<div class="kds-grid">` + orders.map(o => {
+  document.getElementById('orderDapur').innerHTML = `<div class="kds-summary"><span>${TT('dapur','Dapur')}: <b>${esc(dapurObj.nama)}</b></span><b class="num">${activeOrders.length} aktif${batalOrders.length ? ' · <span class="text-danger">' + batalOrders.length + ' batal</span>' : ''}</b></div>` + (orders.length ? `<div class="kds-grid">` + orders.map(o => {
     let elp = formatKdsElapsed(o.created);
     let isMasak = o.status === 'masak';
-    return `<div class="kds-ticket ${isMasak ? 'is-masak' : ''}"><div><div class="kds-ticket-head"><div><div class="kds-table">${esc(o.meja)}${o.tipe === 'takeaway' ? ` <span class="tag takeaway">🥡 ${TT('takeaway','Bungkus')}</span>` : ''}</div><small class="muted">${TT('pelayan','Pelayan')}: ${esc(o.pelayan || '-')} · <span class="tag ${isMasak ? 'masak' : ''}">${esc(o.status)}</span></small></div><span class="kds-timer ${elp.urgent ? 'urgent' : ''}">⏱ ${elp.text}</span></div><div style="margin-top:10px"><div class="kds-dish">${esc(o.menu)}<span class="kds-qty">x${o.qty}</span></div>${o.varian ? `<div style="margin-top:6px"><span class="tag varian">${esc(o.varian)}</span></div>` : ''}${o.catatan ? `<div class="note-badge" style="margin-top:8px;display:block;font-size:13px">📝 ${esc(o.catatan)}</div>` : ''}</div></div><div class="kds-actions">${(!hematMode && o.status === 'baru') ? `<button class="btn-ghost" onclick="mulaiMasakDapur('${o.id}')">${TT('masak','Masak')}</button>` : ''}<button class="btn-primary" onclick="selesaiDapur('${o.id}')">${TT('masak_selesai','Masak Selesai')}</button><button class="btn-danger" style="flex:0 0 auto" onclick="batalDapur('${o.id}')">${TT('batal','Batal')}</button></div></div>`;
+    let isBatal = o.status === 'batal';
+    let deletedNotice = !Object.prototype.hasOwnProperty.call(menuAktifNames, o.menu) ? ' <span class="tag">Menu dihapus</span>' : '';
+    let actionHtml = isBatal
+      ? `<button class="btn-ghost" onclick="tutupBatalDapur('${o.id}')">Tutup</button>`
+      : `${(!hematMode && o.status === 'baru') ? `<button class="btn-ghost" onclick="mulaiMasakDapur('${o.id}')">${TT('masak','Masak')}</button>` : ''}<button class="btn-primary" onclick="selesaiDapur('${o.id}')">${TT('masak_selesai','Masak Selesai')}</button><button class="btn-danger" style="flex:0 0 auto" onclick="batalDapur('${o.id}')">${TT('batal','Batal')}</button>`;
+    return `<div class="kds-ticket ${isBatal ? 'is-batal' : (isMasak ? 'is-masak' : '')}"><div><div class="kds-ticket-head"><div><div class="kds-table">${esc(o.meja)}${o.tipe === 'takeaway' ? ` <span class="tag takeaway">🥡 ${TT('takeaway','Bungkus')}</span>` : ''}</div><small class="muted">${TT('pelayan','Pelayan')}: ${esc(o.pelayan || '-')} · <span class="tag ${isBatal ? 'batal' : (isMasak ? 'masak' : '')}">${isBatal ? 'BATAL' : esc(o.status)}</span>${deletedNotice}</small></div><span class="kds-timer ${elp.urgent && !isBatal ? 'urgent' : ''}">⏱ ${elp.text}</span></div><div style="margin-top:10px"><div class="kds-dish">${esc(o.menu)}<span class="kds-qty">x${o.qty}</span></div>${o.varian ? `<div style="margin-top:6px"><span class="tag varian">${esc(o.varian)}</span></div>` : ''}${o.catatan ? `<div class="note-badge" style="margin-top:8px;display:block;font-size:13px">📝 ${esc(o.catatan)}</div>` : ''}</div></div><div class="kds-actions">${actionHtml}</div></div>`;
   }).join('') + `</div>` : '<p class="muted">' + TT('belum_ada_order_dapur','Belum ada order buat dapur ini.') + '</p>');
 }
 

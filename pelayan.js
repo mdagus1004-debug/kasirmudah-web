@@ -53,6 +53,10 @@ let _sedangKirim = false;
 let _pinOk = false;
 let _prevTungguCount = -1;
 let _prevSiapCount = -1;
+let versiMenuLokal = KODE ? (Number(localStorage.getItem('km_versi_menu_' + KODE) || '0') || 0) : 0;
+let snapshotAtPelayan = 0;
+let _lastMenuVersiServer = 0;
+let _menuReloadLock = false;
 
 function simpanCartLokal(){
   if(!KODE) return;
@@ -100,21 +104,24 @@ function lisensiHTML(judul, isi, btn){
 
 async function cekLisensiPelayan(){
   LISENSI = await window.cekLisensi(KODE);
-  if(!LISENSI || LISENSI.aktif !== true){
-    document.body.innerHTML = lisensiHTML(TT('lisensi_tidak_aktif','Lisensi Tidak Aktif'), 'Kode warung tidak ditemukan / tidak aktif.<br>Hubungi developer.', '<button onclick="localStorage.removeItem(\'km_kode_warung\');localStorage.removeItem(\'kode_warung\');location.href=\'index.html\'" style="width:100%;padding:13px;border-radius:11px;background:#111;color:#fff;border:0;font-weight:650">' + TT('ganti_akun','Ganti Akun') + '</button>');
-    throw new Error('Lisensi tidak aktif');
+  if(LISENSI && (LISENSI._offlineDisplayOnly || LISENSI._displayOnly)){
+    let infoToko = esc(LISENSI.nama_warung || LISENSI.kode_warung || KODE) + ' (' + esc(LISENSI.tier || '-') + ')';
+    document.body.innerHTML = lisensiHTML('Mode Offline (Tampilan Saja)', 'Toko: <b>' + infoToko + '</b><br>Sambungkan internet untuk verifikasi lisensi sebelum mulai melayani.', '<button onclick="location.reload()" style="width:100%;padding:13px;border-radius:11px;background:#111;color:#fff;border:0;font-weight:650">Coba Lagi</button>');
+    throw new Error('Offline display only');
   }
-  if(LISENSI.sampai_tanggal){
-    let today = window.tanggalLisensiHariIni(LISENSI.kode_warung);
-    if(LISENSI.sampai_tanggal < today){
+  if(!LISENSI || !window.isLisensiAktif(LISENSI)){
+    if(LISENSI && LISENSI.sampai_tanggal && LISENSI.sampai_tanggal < window.tanggalLisensiHariIni(LISENSI.kode_warung)){
       document.body.innerHTML = lisensiHTML('Trial Habis', 'Trial 14 hari Anda habis. Silakan perpanjang untuk lanjut transaksi.', '<a href="perpanjang.html" style="display:block;width:100%;padding:13px;border-radius:11px;background:#111;color:#fff;text-align:center;text-decoration:none;font-weight:650">Perpanjang</a>');
       throw new Error('Trial habis');
     }
+    document.body.innerHTML = lisensiHTML(TT('lisensi_tidak_aktif','Lisensi Tidak Aktif'), 'Kode warung tidak ditemukan / tidak aktif.<br>Hubungi developer.', '<button onclick="localStorage.removeItem(\'km_kode_warung\');localStorage.removeItem(\'kode_warung\');location.href=\'index.html\'" style="width:100%;padding:13px;border-radius:11px;background:#111;color:#fff;border:0;font-weight:650">' + TT('ganti_akun','Ganti Akun') + '</button>');
+    throw new Error('Lisensi tidak aktif');
   }
   if(LISENSI.kode_warung && LISENSI.kode_warung !== KODE){
     KODE = LISENSI.kode_warung;
     if(window.setKodeWarung) window.setKodeWarung(KODE);
   }
+  versiMenuLokal = Number(localStorage.getItem('km_versi_menu_' + KODE) || '0') || 0;
   stafPelayanDipilih = localStorage.getItem('staf_pelayan_' + KODE) || '';
   mejaPilih = localStorage.getItem('km_meja_' + KODE) || '';
   try{
@@ -235,12 +242,16 @@ async function getAll(c){
   let body = { kode_warung: KODE };
   if(c === 'orders') body.cutoffIso = new Date(Date.now() - 2 * 86400000).toISOString();
   let r = await apiPost('/api/' + prefix + '/list', body);
+  if(c === 'menus' && r && r.versi_menu !== undefined){
+    _lastMenuVersiServer = Number(r.versi_menu || 1) || 1;
+  }
   return r.rows || [];
 }
 function makeRowId(){
+  if(typeof window.buatOfflineOrderId === 'function') return window.buatOfflineOrderId();
   return typeof window.buatOrderRowId === 'function'
     ? window.buatOrderRowId()
-    : ('km' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10)).replace(/[^a-zA-Z0-9]/g, '').slice(0, 32);
+    : ('OFFLINE-' + Date.now() + '-' + Math.random().toString(36).slice(2, 14)).slice(0, 34);
 }
 function isSudahAdaErr(err){
   if(typeof window.isAppwriteSudahAdaError === 'function') return window.isAppwriteSudahAdaError(err);
@@ -254,20 +265,28 @@ async function addDoc(c, d, rowIdOverride){
   let prefix = API_PREFIX[c] || c;
   try{
     let r = await apiPost('/api/' + prefix + '/create', { kode_warung: KODE, rowId: rid, data: clean });
+    if(c === 'orders' && window.setStatusOrderLokal){
+      window.setStatusOrderLokal(rid, 'terkirim', { duplicateIgnored: !!r.duplicateIgnored }, KODE);
+    }
     return r.duplicateIgnored ? { $id: rid, duplicateIgnored: true } : (r.row || { $id: rid });
   }catch(e){
-    if(isSudahAdaErr(e)) return { $id: rid, duplicateIgnored: true };
+    if(isSudahAdaErr(e)){
+      if(c === 'orders' && window.setStatusOrderLokal){
+        window.setStatusOrderLokal(rid, 'terkirim', { duplicateIgnored: true }, KODE);
+      }
+      return { $id: rid, duplicateIgnored: true };
+    }
     throw e;
   }
 }
 async function addDocAman(c, d){
   let rid = (d && d._rowId) || makeRowId();
   let withId = { ...d, _rowId: rid };
-  if(!navigator.onLine){ window.simpanOrderOffline({ ...withId, _type: 'create', _col: c }); return { $id: rid, _offline: true }; }
+  if(typeof navigator !== 'undefined' && navigator.onLine === false){ window.simpanOrderOffline({ ...withId, _type: 'create', _col: c }); return { $id: rid, _offline: true }; }
   try{ return await addDoc(c, withId, rid); }
   catch(e){
     if(isSudahAdaErr(e)) return { $id: rid, duplicateIgnored: true };
-    if(!navigator.onLine){ window.simpanOrderOffline({ ...withId, _type: 'create', _col: c }); return { $id: rid, _offline: true }; }
+    if(typeof navigator !== 'undefined' && navigator.onLine === false){ window.simpanOrderOffline({ ...withId, _type: 'create', _col: c }); return { $id: rid, _offline: true }; }
     throw e;
   }
 }
@@ -368,6 +387,19 @@ function stokSisaTanpaKeranjang(nama){
 }
 
 let _loadedOncePelayan = false;
+function formatWaktuPelayan(ts){
+  return window.formatWaktuSnapshot ? window.formatWaktuSnapshot(ts, tzWarung()) : new Date(ts || Date.now()).toLocaleTimeString('id-ID', { timeZone: tzWarung() });
+}
+function bersihkanCacheLokal(){
+  Promise.resolve(window.bersihkanSemuaCache ? window.bersihkanSemuaCache(KODE) : false).then(() => {
+    try{ localStorage.removeItem('km_versi_menu_' + KODE); }catch(_){}
+    versiMenuLokal = 0;
+    snapshotAtPelayan = 0;
+    setMsgPelayan('Cache lokal dibersihkan. Memuat data baru...', false);
+    loadAll(renderPelayan, 'all');
+  });
+}
+window.addEventListener('km-offline-updated', function(){ try{ if(_loadedOncePelayan) renderPelayan(); }catch(_){} });
 async function loadAll(cb, scope){
   if(_loading){ _pendingCb = cb || _pendingCb; return; }
   _loading = true;
@@ -396,7 +428,28 @@ async function loadAll(cb, scope){
         });
       }
     }
+    if(_lastMenuVersiServer > 0){
+      if(versiMenuLokal > 0 && _lastMenuVersiServer !== versiMenuLokal){
+        let oldV = versiMenuLokal;
+        _menuReloadLock = true;
+        try{
+          if(window.bersihkanSemuaCache) await window.bersihkanSemuaCache(KODE);
+          if(mode !== 'all'){
+            let mjFresh = await getAll('mejas');
+            db.mejas = mjFresh.map(x => ({ id: x.$id, nama: x.nama }));
+          }
+        }catch(_){}
+        versiMenuLokal = _lastMenuVersiServer;
+        try{ localStorage.setItem('km_versi_menu_' + KODE, String(versiMenuLokal)); }catch(_){}
+        _menuReloadLock = false;
+        setMsgPelayan('Menu diperbarui (v' + oldV + ' -> v' + versiMenuLokal + ').', false);
+      }else{
+        versiMenuLokal = _lastMenuVersiServer;
+        try{ localStorage.setItem('km_versi_menu_' + KODE, String(versiMenuLokal)); }catch(_){}
+      }
+    }
     _loadedOncePelayan = true;
+    snapshotAtPelayan = Date.now();
     let menungguCount = db.orders.filter(x => x.status === 'tunggu').length;
     let siapCount = db.orders.filter(x => x.status === 'siap').length;
     if(_pinOk && _prevTungguCount >= 0 && menungguCount > _prevTungguCount && typeof window.playNotifBeep === 'function'){
@@ -409,28 +462,51 @@ async function loadAll(cb, scope){
     let pelayanAktif = db.stafs.filter(st => st.p === 'Pelayan' || st.p === 'Bos');
     if(stafPelayanDipilih && !pelayanAktif.some(st => st.n === stafPelayanDipilih)){ stafPelayanDipilih = ''; localStorage.removeItem('staf_pelayan_' + KODE); }
     if(mejaPilih && mejaPilih !== 'Takeaway' && !db.mejas.some(mjItem => mjItem.nama === mejaPilih)){ mejaPilih = ''; simpanCartLokal(); }
-    document.getElementById('statusKonek').innerHTML = 'Status: <span class="dot on"></span> ' + TT('tersambung','Tersambung') + ' • ' + esc(KODE) + (navigator.onLine ? '' : ' • ' + TT('offline','OFFLINE'));
-    document.getElementById('lastUpdate').innerText = 'Update: ' + new Date().toLocaleTimeString('id-ID', { timeZone: tzWarung() });
-    if(window.simpanCacheMenu) window.simpanCacheMenu(db.menus, db.mejas);
-    try{ localStorage.setItem('km_cache_pelayan_' + KODE, JSON.stringify(db)); }catch(e){}
+    let skEl = document.getElementById('statusKonek');
+    if(skEl) skEl.innerHTML = 'Status: <span class="dot on"></span> ' + TT('tersambung','Tersambung') + ' • ' + esc(KODE) + (navigator.onLine ? '' : ' • ' + TT('offline','OFFLINE'));
+    let luEl = document.getElementById('lastUpdate');
+    if(luEl) luEl.innerText = 'Data per ' + formatWaktuPelayan(snapshotAtPelayan) + (versiMenuLokal ? ' • Menu v' + versiMenuLokal : '');
+    if(window.simpanCacheMenu) window.simpanCacheMenu(db.menus, db.mejas, { kode: KODE, versi_menu: versiMenuLokal || 1 });
+    try{ localStorage.setItem('km_cache_pelayan_' + KODE, JSON.stringify({ ...db, at: snapshotAtPelayan, versi_menu: versiMenuLokal || 1 })); }catch(e){}
     if(cb) cb();
   }catch(e){
+    _menuReloadLock = false;
     if(e && e.status === 401){
       tutupGatePelayan();
       cekKunciPinPelayan();
       return;
     }
+    let applied = false;
     try{
       let cache = JSON.parse(localStorage.getItem('km_cache_pelayan_' + KODE) || 'null');
       if(cache && cache.menus){
-        db = cache;
-        document.getElementById('statusKonek').innerHTML = 'Status: <span class="dot"></span> ' + TT('offline','OFFLINE') + ' - pakai data terakhir • ' + esc(KODE);
-        if(cb) cb();
-        return;
+        db = Object.assign({ dapurs: [], menus: [], mejas: [], stafs: [], orders: [] }, cache);
+        snapshotAtPelayan = Number(cache.at || snapshotAtPelayan || Date.now());
+        if(cache.versi_menu) versiMenuLokal = Number(cache.versi_menu) || versiMenuLokal;
+        applied = true;
       }
     }catch(_){}
-    if(window.ambilCacheMenu){ let cache = window.ambilCacheMenu(); if(cache && cache.menus){ db.menus = cache.menus; db.mejas = cache.mejas || []; document.getElementById('statusKonek').innerHTML = 'Status: <span class="dot"></span> ' + TT('offline','OFFLINE') + ' - pakai data terakhir • ' + esc(KODE); if(cb) cb(); } else { document.getElementById('statusKonek').innerHTML = TT('gagal','Gagal') + ': ' + esc(e.message); } }
-    else { document.getElementById('statusKonek').innerHTML = TT('gagal','Gagal') + ': ' + esc(e.message); }
+    if(!applied){
+      let cache = window.ambilCacheMenu ? window.ambilCacheMenu(KODE) : null;
+      if(!cache && window.ambilCacheMenuAsync) cache = await window.ambilCacheMenuAsync(KODE);
+      if(cache && cache.menus){
+        db.menus = cache.menus;
+        db.mejas = cache.mejas || [];
+        snapshotAtPelayan = Number(cache.at || snapshotAtPelayan || Date.now());
+        if(cache.versi_menu) versiMenuLokal = Number(cache.versi_menu) || versiMenuLokal;
+        applied = true;
+      }
+    }
+    if(applied){
+      let skEl = document.getElementById('statusKonek');
+      if(skEl) skEl.innerHTML = 'Status: <span class="dot"></span> ' + TT('offline','OFFLINE') + ' - data per ' + esc(formatWaktuPelayan(snapshotAtPelayan)) + ' • ' + esc(KODE);
+      let luEl = document.getElementById('lastUpdate');
+      if(luEl) luEl.innerText = 'Data per ' + formatWaktuPelayan(snapshotAtPelayan) + ' (Offline)';
+      if(cb) cb();
+    }else{
+      let skEl = document.getElementById('statusKonek');
+      if(skEl) skEl.innerHTML = TT('gagal','Gagal') + ': ' + esc(e.message);
+    }
   }finally{
     _loading = false;
     if(_pendingCb){ let next = _pendingCb; _pendingCb = null; await loadAll(next); }
@@ -655,16 +731,52 @@ function renderPelayan(){
   if(orderEl){
     let hemat = typeof window.isHematWritesAktif === 'function' ? window.isHematWritesAktif(KODE) : true;
     let aktif = db.orders.filter(o => o.status !== 'selesai' && o.status !== 'batal' && o.status !== 'tunggu');
-    orderEl.innerHTML = aktif.length ? aktif.map(o => {
+    let serverIds = {};
+    aktif.forEach(o => { if(o.id) serverIds[o.id] = true; });
+    let statusMap = window.getStatusOrderMap ? window.getStatusOrderMap(KODE) : {};
+    let qCreates = window.getOfflineQueue ? window.getOfflineQueue(KODE).filter(it => it && it.order && (it.order._type === 'create' || (!it.order._type && it.order.meja)) && (!it.order._col || it.order._col === 'orders')) : [];
+    let maxRetries = window.MAX_OFFLINE_RETRIES || 5;
+    let offlineItems = [];
+    qCreates.forEach(it => {
+      let ord = it.order || {};
+      let rid = it.rowId || ord._rowId || '';
+      if(rid && serverIds[rid]) return;
+      let retries = Number(it.retries) || 0;
+      let badgeSt = retries >= maxRetries ? 'gagal' : 'menunggu';
+      offlineItems.push({
+        id: rid,
+        meja: ord.meja || '-',
+        menu: ord.menu || '-',
+        qty: ord.qty || 1,
+        pelayan: ord.pelayan || stafPelayanDipilih || '-',
+        delivery: badgeSt,
+        lastError: it.lastError || ''
+      });
+    });
+    let serverHtml = aktif.map(o => {
       let st = (o.status || 'baru').toLowerCase();
-      return `<div class="item"><div><b>${esc(o.meja)} - ${esc(o.menu)} <span class="num">x${o.qty}</span></b>${o.varian ? ` <span class="tag varian">${esc(o.varian)}</span>` : ''}${o.tipe === 'takeaway' ? ` <span class="tag takeaway">🥡 ${TT('takeaway','Bungkus')}</span>` : ''}${o.catatan ? `<br><span class="note-badge">📝 ${esc(o.catatan)}</span>` : ''}<br><small>${TT('pelayan','Pelayan')}: ${esc(o.pelayan || '-')} • <span class="tag ${esc(st)}">${esc(st)}</span></small></div><div class="aksi">${(!hemat && st === 'siap') ? `<button class="btn-primary" onclick="ubahStatusPelayan('${o.id}','antar')">${TT('antar','Antar')}</button>` : ''}</div></div>`;
-    }).join('') : '<p class="muted">' + TT('belum_ada_order_aktif','Belum ada order aktif.') + '</p>';
+      return `<div class="item"><div><b>${esc(o.meja)} - ${esc(o.menu)} <span class="num">x${o.qty}</span></b>${o.varian ? ` <span class="tag varian">${esc(o.varian)}</span>` : ''}${o.tipe === 'takeaway' ? ` <span class="tag takeaway">🥡 ${TT('takeaway','Bungkus')}</span>` : ''}${o.catatan ? `<br><span class="note-badge">📝 ${esc(o.catatan)}</span>` : ''}<br><small>${TT('pelayan','Pelayan')}: ${esc(o.pelayan || '-')} • <span class="tag ${esc(st)}">${esc(st)}</span> <span class="tag status-badge-ok">Terkirim</span></small></div><div class="aksi">${(!hemat && st === 'siap') ? `<button class="btn-primary" onclick="ubahStatusPelayan('${o.id}','antar')">${TT('antar','Antar')}</button>` : ''}</div></div>`;
+    }).join('');
+    let offlineHtml = offlineItems.map(it => {
+      let isErr = it.delivery === 'gagal';
+      let badge = isErr
+        ? '<span class="tag status-badge-err">Gagal</span>'
+        : '<span class="tag status-badge-wait">Menunggu koneksi</span>';
+      return `<div class="item"><div><b>${esc(it.meja)} - ${esc(it.menu)} <span class="num">x${it.qty}</span></b><br><small>${TT('pelayan','Pelayan')}: ${esc(it.pelayan || '-')} • ${badge}${it.lastError ? ' <span class="muted">(' + esc(it.lastError) + ')</span>' : ''}</small></div></div>`;
+    }).join('');
+    let gagalExtraHtml = Object.keys(statusMap).filter(rid => statusMap[rid] && statusMap[rid].status === 'gagal' && !serverIds[rid] && !offlineItems.some(x => x.id === rid)).map(rid => {
+      let info = statusMap[rid];
+      return `<div class="item"><div><b>${esc(info.meja || '-')} - ${esc(info.menu || '-')} <span class="num">x${info.qty || 1}</span></b><br><small><span class="tag status-badge-err">Gagal</span> ${info.error ? esc(info.error) : ''}</small></div></div>`;
+    }).join('');
+    let combined = offlineHtml + gagalExtraHtml + serverHtml;
+    orderEl.innerHTML = combined || ('<p class="muted">' + TT('belum_ada_order_aktif','Belum ada order aktif.') + '</p>');
   }
   renderKeranjang();
 }
 
 async function kirimOrder(){
   if(_sedangKirim) return;
+  if(_menuReloadLock){ setMsgPelayan('Sedang memperbarui menu terbaru, tunggu sebentar...', true); return; }
   if(LISENSI && !window.isLisensiAktif(LISENSI)){ alert('Trial habis, tidak bisa kirim order'); return; }
   let btn = document.getElementById('btnKirimOrder');
   if(!stafPelayanDipilih){ setMsgPelayan(TT('pilih_nama_dulu','Pilih nama pelayan dulu!'), true); return; }

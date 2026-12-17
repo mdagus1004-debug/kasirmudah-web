@@ -55,6 +55,10 @@ try{
   if(!Array.isArray(keranjangKasir)) keranjangKasir = [];
 }catch(e){ keranjangKasir = []; }
 let _sedangKirimKasir = false;
+let versiMenuLokal = KODE ? (Number(localStorage.getItem('km_versi_menu_' + KODE) || '0') || 0) : 0;
+let snapshotAtKasir = 0;
+let _lastMenuVersiServer = 0;
+let _menuReloadLock = false;
 
 function simpanCartKasirLokal(){
   if(!KODE) return;
@@ -84,21 +88,24 @@ function lisensiHTML(judul, isi, btn){
 
 async function cekLisensiKasir(){
   LISENSI = await window.cekLisensi(KODE);
-  if(!LISENSI || LISENSI.aktif !== true){
-    document.body.innerHTML = lisensiHTML(TT('lisensi_tidak_aktif','Lisensi Tidak Aktif'), 'Kode warung tidak ditemukan / tidak aktif.<br>Hubungi developer.', '<button onclick="localStorage.removeItem(\'km_kode_warung\');localStorage.removeItem(\'kode_warung\');location.href=\'index.html\'" style="width:100%;padding:13px;border-radius:11px;background:#111;color:#fff;border:0;font-weight:650">' + TT('ganti_akun','Ganti Akun') + '</button>');
-    throw new Error('Lisensi tidak aktif');
+  if(LISENSI && (LISENSI._offlineDisplayOnly || LISENSI._displayOnly)){
+    let infoToko = esc(LISENSI.nama_warung || LISENSI.kode_warung || KODE) + ' (' + esc(LISENSI.tier || '-') + ')';
+    document.body.innerHTML = lisensiHTML('Mode Offline (Tampilan Saja)', 'Toko: <b>' + infoToko + '</b><br>Sambungkan internet untuk verifikasi lisensi sebelum mulai jualan di Kasir.', '<button onclick="location.reload()" style="width:100%;padding:13px;border-radius:11px;background:#111;color:#fff;border:0;font-weight:650">Coba Lagi</button>');
+    throw new Error('Offline display only');
   }
-  if(LISENSI.sampai_tanggal){
-    let today = window.tanggalLisensiHariIni(LISENSI.kode_warung);
-    if(LISENSI.sampai_tanggal < today){
+  if(!LISENSI || !window.isLisensiAktif(LISENSI)){
+    if(LISENSI && LISENSI.sampai_tanggal && LISENSI.sampai_tanggal < window.tanggalLisensiHariIni(LISENSI.kode_warung)){
       document.body.innerHTML = lisensiHTML('Trial Habis', 'Trial 14 hari Anda habis. Silakan perpanjang untuk lanjut transaksi.', '<a href="perpanjang.html" style="display:block;width:100%;padding:13px;border-radius:11px;background:#111;color:#fff;text-align:center;text-decoration:none;font-weight:650">Perpanjang</a>');
       throw new Error('Trial habis');
     }
+    document.body.innerHTML = lisensiHTML(TT('lisensi_tidak_aktif','Lisensi Tidak Aktif'), 'Kode warung tidak ditemukan / tidak aktif.<br>Hubungi developer.', '<button onclick="localStorage.removeItem(\'km_kode_warung\');localStorage.removeItem(\'kode_warung\');location.href=\'index.html\'" style="width:100%;padding:13px;border-radius:11px;background:#111;color:#fff;border:0;font-weight:650">' + TT('ganti_akun','Ganti Akun') + '</button>');
+    throw new Error('Lisensi tidak aktif');
   }
   if(LISENSI.kode_warung && LISENSI.kode_warung !== KODE){
     KODE = LISENSI.kode_warung;
     if(window.setKodeWarung) window.setKodeWarung(KODE);
   }
+  versiMenuLokal = Number(localStorage.getItem('km_versi_menu_' + KODE) || '0') || 0;
   stafKasirDipilih = localStorage.getItem('staf_kasir_' + KODE) || '';
   mejaOrderKasir = localStorage.getItem('km_kasir_meja_' + KODE) || '';
   tipeOrderKasir = localStorage.getItem('km_kasir_tipe_' + KODE) || 'dine';
@@ -218,6 +225,9 @@ async function getAll(c){
   let body = { kode_warung: KODE };
   if(c === 'orders') body.cutoffIso = new Date(Date.now() - 2 * 86400000).toISOString();
   let r = await apiPost('/api/' + prefix + '/list', body);
+  if(c === 'menus' && r && r.versi_menu !== undefined){
+    _lastMenuVersiServer = Number(r.versi_menu || 1) || 1;
+  }
   return r.rows || [];
 }
 function isOrderSelesaiTerkunci(c, id, d){
@@ -256,9 +266,10 @@ async function updDocAman(c, id, d){
   catch(e){ if(!navigator.onLine){ window.simpanOrderOffline({ _type: 'upd', _col: c, id: id, data: d, baseUpdatedAt: baseUpdatedAt }); return { _offline: true }; } throw e; }
 }
 function makeRowId(){
+  if(typeof window.buatOfflineOrderId === 'function') return window.buatOfflineOrderId();
   return typeof window.buatOrderRowId === 'function'
     ? window.buatOrderRowId()
-    : ('km' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10)).replace(/[^a-zA-Z0-9]/g, '').slice(0, 32);
+    : ('OFFLINE-' + Date.now() + '-' + Math.random().toString(36).slice(2, 14)).slice(0, 34);
 }
 function isSudahAdaErr(err){
   if(typeof window.isAppwriteSudahAdaError === 'function') return window.isAppwriteSudahAdaError(err);
@@ -334,6 +345,18 @@ function hargaDiskon(o){
 }
 
 let _loadedOnceKasir = false;
+function formatWaktuKasir(ts){
+  return window.formatWaktuSnapshot ? window.formatWaktuSnapshot(ts, tzWarung()) : new Date(ts || Date.now()).toLocaleTimeString('id-ID', { timeZone: tzWarung() });
+}
+function bersihkanCacheLokal(){
+  Promise.resolve(window.bersihkanSemuaCache ? window.bersihkanSemuaCache(KODE) : false).then(() => {
+    try{ localStorage.removeItem('km_versi_menu_' + KODE); }catch(_){}
+    versiMenuLokal = 0;
+    snapshotAtKasir = 0;
+    setMsgKasir('Cache lokal dibersihkan. Memuat data baru...', false);
+    loadAll(renderKasir, 'all');
+  });
+}
 async function loadAll(cb, scope){
   if(_loading){ _pendingCb = cb || _pendingCb; return; }
   _loading = true;
@@ -362,33 +385,77 @@ async function loadAll(cb, scope){
         });
       }
     }
+    if(_lastMenuVersiServer > 0){
+      if(versiMenuLokal > 0 && _lastMenuVersiServer !== versiMenuLokal){
+        let oldV = versiMenuLokal;
+        _menuReloadLock = true;
+        try{
+          if(window.bersihkanSemuaCache) await window.bersihkanSemuaCache(KODE);
+          if(mode !== 'all'){
+            let mjFresh = await getAll('mejas');
+            db.mejas = mjFresh.map(x => ({ id: x.$id, nama: x.nama }));
+          }
+        }catch(_){}
+        versiMenuLokal = _lastMenuVersiServer;
+        try{ localStorage.setItem('km_versi_menu_' + KODE, String(versiMenuLokal)); }catch(_){}
+        _menuReloadLock = false;
+        setMsgOrderKasir('Menu diperbarui (v' + oldV + ' -> v' + versiMenuLokal + ').', false);
+      }else{
+        versiMenuLokal = _lastMenuVersiServer;
+        try{ localStorage.setItem('km_versi_menu_' + KODE, String(versiMenuLokal)); }catch(_){}
+      }
+    }
     _loadedOnceKasir = true;
+    snapshotAtKasir = Date.now();
     let stafAktif = db.stafs.filter(st => st.p === 'Kasir' || st.p === 'Bos');
     if(stafKasirDipilih && !stafAktif.some(st => st.n === stafKasirDipilih)){ stafKasirDipilih = ''; localStorage.removeItem('staf_kasir_' + KODE); }
     if(!stafKasirDipilih && stafAktif.length === 1){ stafKasirDipilih = stafAktif[0].n; localStorage.setItem('staf_kasir_' + KODE, stafKasirDipilih); }
     if(mejaOrderKasir && mejaOrderKasir !== 'Takeaway' && db.mejas.length && !db.mejas.some(mjItem => mjItem.nama === mejaOrderKasir)){ mejaOrderKasir = ''; simpanCartKasirLokal(); }
-    document.getElementById('statusKonek').innerHTML = 'Status: <span class="dot on"></span> ' + TT('tersambung','Tersambung') + ' • ' + esc(KODE) + (navigator.onLine ? '' : ' • ' + TT('offline','OFFLINE'));
-    document.getElementById('lastUpdate').innerText = 'Update: ' + new Date().toLocaleTimeString('id-ID', { timeZone: tzWarung() });
-    if(window.simpanCacheMenu) window.simpanCacheMenu(db.menus, db.mejas);
-    try{ localStorage.setItem('km_cache_kasir_' + KODE, JSON.stringify(db)); }catch(e){}
+    let skEl = document.getElementById('statusKonek');
+    if(skEl) skEl.innerHTML = 'Status: <span class="dot on"></span> ' + TT('tersambung','Tersambung') + ' • ' + esc(KODE) + (navigator.onLine ? '' : ' • ' + TT('offline','OFFLINE'));
+    let luEl = document.getElementById('lastUpdate');
+    if(luEl) luEl.innerText = 'Data per ' + formatWaktuKasir(snapshotAtKasir) + (versiMenuLokal ? ' • Menu v' + versiMenuLokal : '');
+    if(window.simpanCacheMenu) window.simpanCacheMenu(db.menus, db.mejas, { kode: KODE, versi_menu: versiMenuLokal || 1 });
+    try{ localStorage.setItem('km_cache_kasir_' + KODE, JSON.stringify({ ...db, at: snapshotAtKasir, versi_menu: versiMenuLokal || 1 })); }catch(e){}
     if(cb) cb();
   }catch(e){
+    _menuReloadLock = false;
     if(e && e.status === 401){
       tutupGateKasir();
       cekKunciPinKasir();
       return;
     }
+    let applied = false;
     try{
       let cache = JSON.parse(localStorage.getItem('km_cache_kasir_' + KODE) || 'null');
       if(cache && cache.menus){
-        db = cache;
-        document.getElementById('statusKonek').innerHTML = 'Status: <span class="dot"></span> ' + TT('offline','OFFLINE') + ' - pakai data terakhir • ' + esc(KODE);
-        if(cb) cb();
-        return;
+        db = Object.assign({ dapurs: [], menus: [], mejas: [], stafs: [], orders: [] }, cache);
+        snapshotAtKasir = Number(cache.at || snapshotAtKasir || Date.now());
+        if(cache.versi_menu) versiMenuLokal = Number(cache.versi_menu) || versiMenuLokal;
+        applied = true;
       }
     }catch(_){}
-    if(window.ambilCacheMenu){ let cache = window.ambilCacheMenu(); if(cache && cache.menus){ db.menus = cache.menus; db.mejas = cache.mejas || []; document.getElementById('statusKonek').innerHTML = 'Status: <span class="dot"></span> ' + TT('offline','OFFLINE') + ' - pakai data terakhir • ' + esc(KODE); if(cb) cb(); } else { document.getElementById('statusKonek').innerHTML = TT('gagal','Gagal') + ': ' + esc(e.message); } }
-    else { document.getElementById('statusKonek').innerHTML = TT('gagal','Gagal') + ': ' + esc(e.message); }
+    if(!applied){
+      let cache = window.ambilCacheMenu ? window.ambilCacheMenu(KODE) : null;
+      if(!cache && window.ambilCacheMenuAsync) cache = await window.ambilCacheMenuAsync(KODE);
+      if(cache && cache.menus){
+        db.menus = cache.menus;
+        db.mejas = cache.mejas || [];
+        snapshotAtKasir = Number(cache.at || snapshotAtKasir || Date.now());
+        if(cache.versi_menu) versiMenuLokal = Number(cache.versi_menu) || versiMenuLokal;
+        applied = true;
+      }
+    }
+    if(applied){
+      let skEl = document.getElementById('statusKonek');
+      if(skEl) skEl.innerHTML = 'Status: <span class="dot"></span> ' + TT('offline','OFFLINE') + ' - data per ' + esc(formatWaktuKasir(snapshotAtKasir)) + ' • ' + esc(KODE);
+      let luEl = document.getElementById('lastUpdate');
+      if(luEl) luEl.innerText = 'Data per ' + formatWaktuKasir(snapshotAtKasir) + ' (Offline)';
+      if(cb) cb();
+    }else{
+      let skEl = document.getElementById('statusKonek');
+      if(skEl) skEl.innerHTML = TT('gagal','Gagal') + ': ' + esc(e.message);
+    }
   }finally{
     _loading = false;
     if(_pendingCb){ let next = _pendingCb; _pendingCb = null; await loadAll(next); }
@@ -436,10 +503,11 @@ function setBayarMeja(m, v, idx){ getKasirMeja(m).bayar = Math.max(0, toAngka(v)
 function setBayarCepat(m, v, idx){ let val = Math.max(0, toAngka(v)); getKasirMeja(m).bayar = val; let inp = document.getElementById('mejaBayarInput_' + idx); if(inp) inp.value = val || ''; updateRingkasanMeja(m, idx); }
 function setBayarPas(m, idx){ let list = orderAktifMeja(m); let s = getKasirMeja(m); let h = hitungMeja(list, s.diskon); setBayarCepat(m, h.totalAkhir, idx); }
 
-function buatStruk(meja, list, h, bayar, kem, labelExtra){
+function buatStruk(meja, list, h, bayar, kem, labelExtra, opts){
   let now = new Date().toLocaleString('id-ID', { timeZone: tzWarung() });
   let tipeLbl = h.tipeOrder === 'takeaway' ? TT('takeaway','Takeaway') : TT('dine_in','Dine-In');
   let uniqGrups = [...new Set(list.map(x => x.grup).filter(Boolean))];
+  let offlineWarn = Boolean((opts && opts.offlineWarning) || (typeof navigator !== 'undefined' && navigator.onLine === false));
   let t = '        KASIRMUDAH\n'; t += '      ' + KODE + (labelExtra ? ' (' + labelExtra + ')' : '') + '\n'; t += '============================\n';
   t += TT('meja','Meja') + '  : ' + meja + ' (' + tipeLbl + ')\n' + (uniqGrups.length === 1 ? TT('nota_grup','Nota') + '  : ' + uniqGrups[0] + '\n' : '') + TT('kasir','Kasir') + ' : ' + (stafKasirDipilih || '-') + '\n' + TT('bayar','Bayar') + ' : ' + bayarDipilih + '\n' + TT('tanggal','Tgl') + '   : ' + now + '\n'; t += '----------------------------\n';
   list.forEach(o => {
@@ -457,6 +525,12 @@ function buatStruk(meja, list, h, bayar, kem, labelExtra){
   if(h.pajakNilai > 0) t += (h.pajakLabel + ' (' + h.pajakPersen + '%)').padEnd(20, ' ') + (h.termasukPajak ? '(ink) ' : '') + FM(h.pajakNilai) + '\n';
   t += TT('total','TOTAL').toUpperCase().padEnd(20, ' ') + FM(h.totalAkhir) + '\n';
   if(bayarDipilih === 'Tunai'){ t += TT('bayar','Bayar').padEnd(20, ' ') + FM(bayar || 0) + '\n'; t += TT('kembalian','Kembali').padEnd(20, ' ') + FM(kem || 0) + '\n'; }
+  if(offlineWarn){
+    let snapLbl = formatWaktuKasir(snapshotAtKasir || Date.now());
+    t += '----------------------------\n';
+    t += '! PERINGATAN OFFLINE:\n';
+    t += '  Harga per ' + snapLbl + '\n';
+  }
   t += '============================\n'; t += '  ' + TT('terima_kasih','Terima kasih atas kunjungan Anda.') + '\n'; return t;
 }
 function hitungMeja(list, diskonTambahan){
@@ -476,9 +550,10 @@ function hitungMeja(list, diskonTambahan){
 }
 function lihatStruk(meja){
   let list = orderAktifMeja(meja); if(!list.length) return; let s = getKasirMeja(meja); let h = hitungMeja(list, s.diskon); let kem = bayarDipilih === 'Tunai' ? Math.max(0, Math.round((s.bayar - h.totalAkhir) * 100) / 100) : 0;
-  strukTerakhir = buatStruk(meja, list, h, s.bayar, kem);
+  let isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+  strukTerakhir = buatStruk(meja, list, h, s.bayar, kem, undefined, { offlineWarning: isOffline });
   document.getElementById('strukPrint').innerText = strukTerakhir;
-  document.getElementById('strukInfo').innerText = '';
+  document.getElementById('strukInfo').innerText = isOffline ? ('Peringatan: Mode offline — harga per ' + formatWaktuKasir(snapshotAtKasir || Date.now())) : '';
   let m = document.getElementById('modalStruk');
   m.style.display = 'flex'; m.classList.add('open');
 }
@@ -826,20 +901,28 @@ async function addDocOrder(c, d, rowIdOverride){
   let prefix = API_PREFIX[c] || c;
   try{
     let r = await apiPost('/api/' + prefix + '/create', { kode_warung: KODE, rowId: rid, data: clean });
+    if(c === 'orders' && window.setStatusOrderLokal){
+      window.setStatusOrderLokal(rid, 'terkirim', { duplicateIgnored: !!r.duplicateIgnored }, KODE);
+    }
     return r.duplicateIgnored ? { $id: rid, duplicateIgnored: true } : (r.row || { $id: rid });
   }catch(e){
-    if(isSudahAdaErr(e)) return { $id: rid, duplicateIgnored: true };
+    if(isSudahAdaErr(e)){
+      if(c === 'orders' && window.setStatusOrderLokal){
+        window.setStatusOrderLokal(rid, 'terkirim', { duplicateIgnored: true }, KODE);
+      }
+      return { $id: rid, duplicateIgnored: true };
+    }
     throw e;
   }
 }
 async function addDocOrderAman(c, d){
   let rid = (d && d._rowId) || makeRowId();
   let withId = { ...d, _rowId: rid };
-  if(!navigator.onLine){ window.simpanOrderOffline({ ...withId, _type: 'create', _col: c }); return { $id: rid, _offline: true }; }
+  if(typeof navigator !== 'undefined' && navigator.onLine === false){ window.simpanOrderOffline({ ...withId, _type: 'create', _col: c }); return { $id: rid, _offline: true }; }
   try{ return await addDocOrder(c, withId, rid); }
   catch(e){
     if(isSudahAdaErr(e)) return { $id: rid, duplicateIgnored: true };
-    if(!navigator.onLine){ window.simpanOrderOffline({ ...withId, _type: 'create', _col: c }); return { $id: rid, _offline: true }; }
+    if(typeof navigator !== 'undefined' && navigator.onLine === false){ window.simpanOrderOffline({ ...withId, _type: 'create', _col: c }); return { $id: rid, _offline: true }; }
     throw e;
   }
 }
@@ -1036,6 +1119,7 @@ function renderOrderKasir(){
 }
 async function kirimOrderKasir(){
   if(_sedangKirimKasir) return;
+  if(_menuReloadLock){ setMsgOrderKasir('Sedang memperbarui menu terbaru, tunggu sebentar...', true); return; }
   if(LISENSI && !window.isLisensiAktif(LISENSI)){ alert('Trial habis, tidak bisa kirim order'); return; }
   let btn = document.getElementById('btnKirimOrderKasir');
   if(!stafKasirDipilih){

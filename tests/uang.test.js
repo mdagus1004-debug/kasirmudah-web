@@ -282,6 +282,8 @@ async function callWorker(worker, env, pathUrl, method = 'GET', body = null, hea
 function makeLocalStorage() {
   const store = {};
   return {
+    get length() { return Object.keys(store).length; },
+    key(i) { const ks = Object.keys(store); return (i >= 0 && i < ks.length) ? ks[i] : null; },
     getItem(k) { return Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null; },
     setItem(k, v) { store[k] = String(v); },
     removeItem(k) { delete store[k]; },
@@ -338,6 +340,7 @@ function makeBrowserEnv(overrides = {}) {
     location: { search: '', origin: 'http://localhost:3000', pathname: '/', href: '' },
     document: {
       documentElement: {},
+      body: { innerHTML: '' },
       visibilityState: 'visible',
       addEventListener() {},
       querySelector() { return null; },
@@ -2397,6 +2400,565 @@ async function testIdrMasalah6() { // PERBAIKAN IDR: suite pengujian wajib 8 ske
   assert.ok(capturedCsv.includes('"Mata Uang"') && capturedCsv.includes('"IDR"') && capturedCsv.includes('"MYR"'));
 }
 
+async function testOfflineIdUnikPruneDanCacheResilience() {
+  const ctx = makeBrowserEnv();
+  loadScript(ctx, 'license.js');
+  loadScript(ctx, 'offline.js');
+  ctx.setKodeWarung('KM-OFF-1');
+  ctx.kmSetShopToken('KM-OFF-1', 'kasir', 'tok_kasir_123');
+
+  // 1. Unique ID format OFFLINE-{timestamp}-{random12}
+  const seen = new Set();
+  for (let i = 0; i < 50; i++) {
+    const id = ctx.buatOfflineOrderId();
+    assert.ok(/^OFFLINE-\d+-[A-Za-z0-9]{12}$/.test(id), 'ID harus berformat OFFLINE-{ts}-{rand12}: ' + id);
+    assert.ok(id.length <= 36, 'Panjang ID harus <= 36 karakter: ' + id.length);
+    seen.add(id);
+  }
+  assert.strictEqual(seen.size, 50, 'Semua ID offline harus unik');
+
+  // 2. pruneCacheLama removes km_cache_dapur_* and >7-day expired caches, retains <7-day caches
+  const eightDaysAgo = Date.now() - (8 * 86400000);
+  const oneDayAgo = Date.now() - 86400000;
+  ctx.localStorage.setItem('km_cache_dapur_KM-OFF-1', JSON.stringify({ orders: [{ id: 'o1' }], at: Date.now() }));
+  ctx.localStorage.setItem('km_cache_menu_KM-OFF-OLD', JSON.stringify({ menus: [], at: eightDaysAgo }));
+  ctx.localStorage.setItem('km_cache_lisensi_KM-OFF-OLD', JSON.stringify({ lis: { kode_warung: 'KM-OFF-OLD' }, cachedAt: eightDaysAgo }));
+  ctx.localStorage.setItem('km_cache_menu_KM-OFF-FRESH', JSON.stringify({ menus: [{ n: 'Kopi' }], at: oneDayAgo }));
+  ctx.pruneCacheLama('KM-OFF-1');
+  assert.strictEqual(ctx.localStorage.getItem('km_cache_dapur_KM-OFF-1'), null, 'Cache dapur harus selalu dihapus');
+  assert.strictEqual(ctx.localStorage.getItem('km_cache_menu_KM-OFF-OLD'), null, 'Cache menu >7 hari harus diprune');
+  assert.strictEqual(ctx.localStorage.getItem('km_cache_lisensi_KM-OFF-OLD'), null, 'Cache lisensi >7 hari harus diprune');
+  assert.ok(ctx.localStorage.getItem('km_cache_menu_KM-OFF-FRESH'), 'Cache menu <7 hari harus tetap ada');
+
+  // 3. duplicateIgnored: true removes item and marks local status 'terkirim'
+  ctx.simpanOrderOffline({ _type: 'create', _col: 'orders', meja: 'Meja 1', menu: 'Nasi Goreng', qty: 2, harga: 15000, total: 30000 });
+  assert.strictEqual(ctx.jumlahOffline(), 1);
+  const qItem = ctx.getOfflineQueue('KM-OFF-1')[0];
+  assert.ok(/^OFFLINE-\d+-[A-Za-z0-9]{12}$/.test(qItem.rowId));
+  assert.strictEqual(ctx.getStatusOrderMap('KM-OFF-1')[qItem.rowId].status, 'menunggu');
+
+  const sentCount = await ctx.syncOffline(async () => ({ ok: true, duplicateIgnored: true }));
+  assert.strictEqual(sentCount, 1);
+  assert.strictEqual(ctx.jumlahOffline(), 0, 'Item duplicateIgnored:true harus dihapus dari antrian');
+  assert.strictEqual(ctx.getStatusOrderMap('KM-OFF-1')[qItem.rowId].status, 'terkirim');
+
+  // 4. bersihkanSemuaCache clears caches while keeping auth token and pending offline orders
+  ctx.simpanCacheMenu([{ n: 'Kopi', h: 5000 }], [{ nama: 'Meja 1' }], { kode: 'KM-OFF-1', versi_menu: 3 });
+  ctx.localStorage.setItem('km_cache_kasir_KM-OFF-1', JSON.stringify({ menus: [], at: Date.now() }));
+  ctx.simpanOrderOffline({ _type: 'create', _col: 'orders', meja: 'Meja 2', menu: 'Teh', qty: 1, harga: 4000, total: 4000 });
+  await ctx.bersihkanSemuaCache('KM-OFF-1');
+  assert.strictEqual(ctx.localStorage.getItem('km_cache_menu_KM-OFF-1'), null);
+  assert.strictEqual(ctx.localStorage.getItem('km_cache_kasir_KM-OFF-1'), null);
+  assert.strictEqual(ctx.kmGetShopToken('KM-OFF-1', 'kasir'), 'tok_kasir_123', 'Token sesi tidak boleh ikut terhapus');
+  assert.strictEqual(ctx.jumlahOffline(), 1, 'Antrian order offline pending tidak boleh terhapus saat bersihkan cache');
+
+  // 5. localStorage error resilience (cache mati/quota penuh tidak boleh crash)
+  const badCtx = makeBrowserEnv();
+  loadScript(badCtx, 'license.js');
+  loadScript(badCtx, 'offline.js');
+  badCtx.localStorage.setItem = () => { throw new Error('QuotaExceededError'); };
+  badCtx.localStorage.getItem = () => { throw new Error('SecurityError'); };
+  assert.doesNotThrow(() => {
+    badCtx.simpanCacheMenu([{ n: 'Bakso', h: 12000 }], [], { kode: 'KM-ERR-1', versi_menu: 1 });
+    badCtx.ambilCacheMenu('KM-ERR-1');
+    badCtx.simpanOrderOffline({ _type: 'create', _col: 'orders', meja: 'Meja 1', menu: 'Bakso', qty: 1 });
+  });
+  await badCtx.ambilCacheMenuAsync('KM-ERR-1');
+  await badCtx.bersihkanSemuaCache('KM-ERR-1');
+}
+
+async function testLicenseOfflineGuardDanDisplayOnly() {
+  let onlineFlag = true;
+  let serverFail = false;
+  const KODE = 'KM-LIC-OFF';
+  const ctx = makeBrowserEnv({
+    fetch: async (url) => {
+      if (url.includes('/api/license/check')) {
+        if (serverFail) throw new Error('Network unreachable');
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            ok: true,
+            lisensi: {
+              kode_warung: KODE,
+              nama_warung: 'Warung Uji',
+              aktif: true,
+              tier: 'RM 59',
+              periode: 'bulanan',
+              sampai_tanggal: '2099-01-01',
+            },
+          }),
+        };
+      }
+      return { ok: true, status: 200, json: async () => ({ ok: true }) };
+    },
+  });
+  Object.defineProperty(ctx.navigator, 'onLine', { get: () => onlineFlag, configurable: true });
+  loadScript(ctx, 'license.js');
+  ctx.setKodeWarung(KODE);
+
+  // Online valid saves display-only cache snapshot
+  const liveLis = await ctx.cekLisensi(KODE);
+  assert.ok(liveLis && ctx.isLisensiAktif(liveLis));
+  assert.ok(ctx.localStorage.getItem('km_cache_lisensi_' + KODE));
+
+  // Online error NEVER falls back to cache
+  serverFail = true;
+  const failOnline = await ctx.cekLisensi(KODE);
+  assert.strictEqual(failOnline, null, 'Saat online gagal cek server, dilarang fallback ke cache lisensi');
+
+  // Offline returns _offlineDisplayOnly: true which isLisensiAktif rejects
+  onlineFlag = false;
+  const offLis = await ctx.cekLisensi(KODE);
+  assert.ok(offLis, 'Offline boleh baca snapshot untuk tampilan');
+  assert.strictEqual(offLis._offlineDisplayOnly, true);
+  assert.strictEqual(offLis._displayOnly, true);
+  assert.strictEqual(ctx.isLisensiAktif(offLis), false, 'Cache lisensi offline dilarang mengizinkan jualan/akses');
+
+  // Expired >7 days license cache returns null
+  ctx.localStorage.setItem('km_cache_lisensi_' + KODE, JSON.stringify({
+    lis: { kode_warung: KODE, aktif: true, tier: 'RM 59', sampai_tanggal: '2099-01-01' },
+    cachedAt: Date.now() - (8 * 86400000),
+  }));
+  assert.strictEqual(ctx.bacaCacheLisensiDisplayOnly(KODE), null, 'Cache lisensi >7 hari harus kadaluarsa');
+
+  // Role boot guards reject _offlineDisplayOnly
+  ctx.simpanCacheLisensi(KODE, { kode_warung: KODE, nama_warung: 'Warung Uji', aktif: true, tier: 'RM 59', sampai_tanggal: '2099-01-01' });
+  for (const [scriptFile, checkFnName] of [
+    ['kasir.js', 'cekLisensiKasir'],
+    ['pelayan.js', 'cekLisensiPelayan'],
+    ['dapur.js', 'cekLisensiDapur'],
+    ['bos.js', 'cekLisensiBos'],
+  ]) {
+    const rCtx = makeBrowserEnv({ fetch: async () => ({ ok: true, status: 200, json: async () => ({ ok: true }) }) });
+    Object.defineProperty(rCtx.navigator, 'onLine', { get: () => false, configurable: true });
+    rCtx.localStorage.setItem('km_kode_warung', KODE);
+    rCtx.localStorage.setItem('km_cache_lisensi_' + KODE, ctx.localStorage.getItem('km_cache_lisensi_' + KODE));
+    loadScript(rCtx, 'license.js');
+    loadScript(rCtx, 'bahasa.js');
+    loadScript(rCtx, 'offline.js');
+    loadBootedModule(rCtx, scriptFile);
+    await assert.rejects(() => rCtx[checkFnName](), /offline|tampilan/i, scriptFile + ' harus menolak akses mode offline display-only');
+    assert.ok(String(rCtx.document.body.innerHTML).includes('Mode Offline (Tampilan Saja)'), scriptFile + ' harus tampilkan notice Mode Offline');
+  }
+}
+
+async function testDapurNoCachePolling5sBatalDanDeletedMenu() {
+  const KODE = 'KM-DAP-TEST';
+  const capturedIntervals = [];
+  const wrap = setupApiCtx({
+    tablesData: {
+      dapurs: [{ $id: 'd1', nama: 'Dapur Utama' }],
+      menus: [{ $id: 'm1', nama: 'Ayam Bakar', harga: 25, modal: 10, dapur: 'Dapur Utama', stok: 10, diskon: 0 }],
+      mejas: [{ $id: 'mj1', nama: 'Meja 1' }],
+      stafs: [{ $id: 's1', nama: 'Chef', peran: 'Dapur', dapur: 'Dapur Utama' }],
+      orders: [
+        { $id: 'ord_act', meja: 'Meja 1', menu: 'Ayam Bakar', qty: 1, status: 'baru', pelayan: 'Budi', $createdAt: new Date().toISOString() },
+        { $id: 'ord_bat', meja: 'Meja 2', menu: 'Menu Sudah Dihapus', qty: 2, status: 'batal', pelayan: 'Budi', $createdAt: new Date().toISOString(), $updatedAt: new Date().toISOString() },
+      ],
+    },
+  });
+  wrap.ctx.setInterval = (fn, ms) => {
+    capturedIntervals.push(ms);
+    return { _fn: fn, ms };
+  };
+  wrap.ctx.clearInterval = () => {};
+  wrap.ctx.localStorage.setItem('km_cache_dapur_' + KODE, JSON.stringify({ orders: [{ id: 'stale' }] }));
+  wrap.ctx.localStorage.setItem('km_menu_dapur_hist_' + KODE, JSON.stringify({ 'Menu Sudah Dihapus': 'Dapur Utama' }));
+
+  const domEls = {
+    judulDapur: { innerText: '' },
+    listDapurBtn: { innerHTML: '' },
+    orderDapur: { innerHTML: '' },
+    lockInfo: { style: {}, innerText: '' },
+    statusKonek: { innerHTML: '' },
+    lastUpdate: { innerText: '' },
+  };
+  wrap.ctx.document.getElementById = (id) => domEls[id] || null;
+
+  loadScript(wrap.ctx, 'license.js');
+  loadScript(wrap.ctx, 'bahasa.js');
+  loadScript(wrap.ctx, 'offline.js');
+  wrap.ctx.setKodeWarung(KODE);
+  seedShopTokens(wrap.ctx, KODE);
+  loadBootedModule(wrap.ctx, 'dapur.js');
+
+  await wrap.ctx.loadAll(wrap.ctx.renderDapur);
+  assert.strictEqual(wrap.ctx.localStorage.getItem('km_cache_dapur_' + KODE), null, 'Dapur tidak boleh cache orders');
+  assert.ok(domEls.orderDapur.innerHTML.includes('is-batal') && domEls.orderDapur.innerHTML.includes('BATAL'), 'Order batal harus tampil merah');
+  assert.ok(domEls.orderDapur.innerHTML.includes('Menu Sudah Dihapus') && domEls.orderDapur.innerHTML.includes('Menu dihapus'), 'Order aktif/batal untuk menu yang dihapus tetap tampil di dapur asalnya');
+
+  wrap.ctx.tutupBatalDapur('ord_bat');
+  assert.ok(!domEls.orderDapur.innerHTML.includes('Menu Sudah Dihapus'), 'Tombol tutup menghilangkan kartu batal dari tampilan');
+
+  wrap.ctx.startPush(wrap.ctx.renderDapur);
+  assert.ok(capturedIntervals.includes(5000), 'Polling dapur harus 5 detik (5000 ms)');
+}
+
+async function testKasirPelayanVersiMenuStrukDanStatusBadge() {
+  const KODE = 'KM-KP-V2';
+  let onlineFlag = true;
+  let serverVersi = 1;
+  let serverMenus = [
+    { $id: 'm1', nama: 'Mie Goreng', harga: 15000, modal: 7000, dapur: 'Dapur', stok: 20, diskon: 0 },
+  ];
+  let serverOrders = [
+    { $id: 'ord_srv_1', meja: 'Meja 1', menu: 'Mie Goreng', qty: 1, status: 'baru', harga: '15000', total: '15000', pelayan: 'Budi', $createdAt: new Date().toISOString() },
+  ];
+
+  function makeRoleEnv(scriptFile) {
+    const dom = {
+      statusKonek: { innerHTML: '' },
+      lastUpdate: { innerText: '' },
+      kasirMsg: { textContent: '', className: '' },
+      kasirOrderMsg: { textContent: '', className: '' },
+      pelayanOrderMsg: { textContent: '', className: '' },
+      strukPrint: { innerText: '' },
+      strukInfo: { innerText: '' },
+      modalStruk: { style: {}, classList: { add() {}, remove() {} } },
+      pilihPelayanArea: { innerHTML: '' },
+      listMejaBtn: { innerHTML: '' },
+      mejaDipilih: { innerText: '' },
+      listMenuPelayan: { innerHTML: '' },
+      listOrderPelayan: { innerHTML: '' },
+      isiKeranjang: { innerHTML: '' },
+      totalKeranjang: { innerText: '' },
+      hematKeranjang: { innerText: '' },
+      btnKirimOrder: { disabled: false, textContent: 'Kirim ke Dapur' },
+      btnKirimOrderKasir: { disabled: false, textContent: 'Kirim ke Dapur' },
+      pilihKasirArea: { innerHTML: '' },
+      pilihBayarArea: { innerHTML: '' },
+      listKasir: { innerHTML: '' },
+      listMejaKasirOrder: { innerHTML: '' },
+      listMenuKasirOrder: { innerHTML: '' },
+      isiKeranjangKasir: { innerHTML: '' },
+      totalKeranjangKasir: { innerText: '' },
+    };
+    const ctx = makeBrowserEnv({
+      fetch: async (url) => {
+        if (!onlineFlag) throw new Error('Offline');
+        if (url.includes('/api/menu/list')) return { ok: true, status: 200, json: async () => ({ ok: true, rows: serverMenus, versi_menu: serverVersi }) };
+        if (url.includes('/api/dapur/list')) return { ok: true, status: 200, json: async () => ({ ok: true, rows: [{ $id: 'd1', nama: 'Dapur' }] }) };
+        if (url.includes('/api/meja/list')) return { ok: true, status: 200, json: async () => ({ ok: true, rows: [{ $id: 'mj1', nama: 'Meja 1' }] }) };
+        if (url.includes('/api/staf/list')) return { ok: true, status: 200, json: async () => ({ ok: true, rows: [{ $id: 's1', nama: 'Budi', peran: 'Pelayan' }, { $id: 's2', nama: 'Ani', peran: 'Kasir' }] }) };
+        if (url.includes('/api/order/list')) return { ok: true, status: 200, json: async () => ({ ok: true, rows: serverOrders }) };
+        return { ok: true, status: 200, json: async () => ({ ok: true, row: { $id: 'ok1' } }) };
+      },
+    });
+    Object.defineProperty(ctx.navigator, 'onLine', { get: () => onlineFlag, configurable: true });
+    ctx.document.getElementById = (id) => dom[id] || null;
+    loadScript(ctx, 'license.js');
+    loadScript(ctx, 'bahasa.js');
+    loadScript(ctx, 'offline.js');
+    ctx.setKodeWarung(KODE);
+    ctx.kmSetShopToken(KODE, scriptFile === 'kasir.js' ? 'kasir' : 'pelayan', 'tok_test');
+    loadBootedModule(ctx, scriptFile);
+    return { ctx, dom };
+  }
+
+  // Pelayan: initial load v1, add item to cart (15000), bump server to v2 & price 20000
+  const pel = makeRoleEnv('pelayan.js');
+  await pel.ctx.loadAll(pel.ctx.renderPelayan);
+  assert.strictEqual(pel.ctx.localStorage.getItem('km_versi_menu_' + KODE), '1');
+  pel.ctx.tambahKeranjang('m1');
+  const cartBefore = vm.runInContext('keranjang', pel.ctx);
+  assert.strictEqual(cartBefore[0].harga, 15000);
+
+  // Server updates menu price -> versi_menu = 2
+  serverVersi = 2;
+  serverMenus = [{ $id: 'm1', nama: 'Mie Goreng', harga: 20000, modal: 7000, dapur: 'Dapur', stok: 20, diskon: 0 }];
+  pel.ctx.localStorage.setItem('km_cache_pelayan_' + KODE, JSON.stringify({ stale: true }));
+  await pel.ctx.loadAll(pel.ctx.renderPelayan, 'menus');
+  assert.strictEqual(pel.ctx.localStorage.getItem('km_versi_menu_' + KODE), '2');
+  assert.strictEqual(vm.runInContext('_menuReloadLock', pel.ctx), false);
+  const cartAfter = vm.runInContext('keranjang', pel.ctx);
+  assert.strictEqual(cartAfter[0].harga, 15000, 'Item di keranjang harus mempertahankan harga snapshot awal');
+
+  // Add item baru (varian berbeda / reset) -> pakai harga baru 20000
+  pel.ctx.tambahKeranjang('m1', { nama: 'Jumbo', tambah: 0 });
+  assert.strictEqual(cartAfter[1].harga, 20000, 'Penambahan menu baru setelah refresh harus memakai harga baru');
+
+  // Pelayan offline status badges: Terkirim (hijau), Menunggu koneksi (kuning), Gagal (merah)
+  pel.ctx.simpanOrderOffline({ _type: 'create', _col: 'orders', _rowId: 'OFFLINE-111-AAAABBBBCCCC', meja: 'Meja 1', menu: 'Mie Goreng', qty: 1 });
+  const qRaw = JSON.parse(pel.ctx.localStorage.getItem('km_offline_q'));
+  qRaw.push({
+    _qid: 'q_fail',
+    rowId: 'OFFLINE-222-DDDDEEEEFFFF',
+    kedai: KODE,
+    retries: 5,
+    lastError: 'Timeout',
+    order: { _type: 'create', _col: 'orders', _rowId: 'OFFLINE-222-DDDDEEEEFFFF', meja: 'Meja 1', menu: 'Es Teh', qty: 1 },
+  });
+  pel.ctx.localStorage.setItem('km_offline_q', JSON.stringify(qRaw));
+  pel.ctx.renderPelayan();
+  assert.ok(pel.dom.listOrderPelayan.innerHTML.includes('status-badge-ok') && pel.dom.listOrderPelayan.innerHTML.includes('Terkirim'));
+  assert.ok(pel.dom.listOrderPelayan.innerHTML.includes('status-badge-wait') && pel.dom.listOrderPelayan.innerHTML.includes('Menunggu koneksi'));
+  assert.ok(pel.dom.listOrderPelayan.innerHTML.includes('status-badge-err') && pel.dom.listOrderPelayan.innerHTML.includes('Gagal'));
+
+  // Disable kirim button while sending
+  let btnDisabledDuringSend = false;
+  let resolveCreate;
+  pel.ctx.fetch = async (url) => {
+    if (url.includes('/api/order/create')) {
+      btnDisabledDuringSend = pel.dom.btnKirimOrder.disabled;
+      await new Promise((r) => { resolveCreate = r; });
+      return { ok: true, status: 200, json: async () => ({ ok: true, row: { $id: 'o_new' } }) };
+    }
+    if (url.includes('/api/menu/list')) return { ok: true, status: 200, json: async () => ({ ok: true, rows: serverMenus, versi_menu: serverVersi }) };
+    if (url.includes('/api/order/list')) return { ok: true, status: 200, json: async () => ({ ok: true, rows: serverOrders }) };
+    return { ok: true, status: 200, json: async () => ({ ok: true, rows: [] }) };
+  };
+  vm.runInContext(`stafPelayanDipilih = 'Budi'; mejaPilih = 'Meja 1'; keranjang = [{ nama: 'Mie Goreng', harga: 20000, hAsli: 20000, diskon: 0, qty: 1, catatan: '', varian: '' }];`, pel.ctx);
+  const sendP = pel.ctx.kirimOrder();
+  await new Promise((r) => setTimeout(r, 10));
+  assert.strictEqual(btnDisabledDuringSend, true, 'Tombol Kirim harus disabled selama proses kirim ke server');
+  if (resolveCreate) resolveCreate();
+  await sendP;
+  assert.strictEqual(pel.dom.btnKirimOrder.disabled, false, 'Tombol Kirim aktif lagi setelah server menjawab');
+
+  // Kasir offline receipt warning & versi_menu mismatch check
+  serverVersi = 1;
+  const kas = makeRoleEnv('kasir.js');
+  await kas.ctx.loadAll(kas.ctx.renderKasir);
+  assert.strictEqual(kas.ctx.localStorage.getItem('km_versi_menu_' + KODE), '1');
+  serverVersi = 2;
+  await kas.ctx.loadAll(kas.ctx.renderKasir, 'menus');
+  assert.strictEqual(kas.ctx.localStorage.getItem('km_versi_menu_' + KODE), '2');
+
+  onlineFlag = false;
+  kas.ctx.lihatStruk('Meja 1');
+  assert.ok(kas.dom.strukPrint.innerText.includes('! PERINGATAN OFFLINE:'), 'Struk offline wajib berisi peringatan');
+  assert.ok(kas.dom.strukPrint.innerText.includes('Harga per '), 'Struk offline wajib menyertakan waktu snapshot');
+  assert.ok(kas.dom.strukInfo.innerText.includes('Mode offline'), 'Info modal struk wajib menampilkan peringatan offline');
+}
+
+async function testBosOfflineRejectDanRedButtonError() {
+  const KODE = 'KM-BOS-ERR';
+  let onlineFlag = false;
+  const alerts = [];
+  function makeBtn(label) {
+    const classes = new Set(['btn-primary']);
+    return {
+      disabled: false,
+      textContent: label,
+      dataset: {},
+      classList: {
+        add(c) { classes.add(c); },
+        remove(c) { classes.delete(c); },
+        contains(c) { return classes.has(c); },
+      },
+    };
+  }
+  const inputs = {
+    inDapur: { value: 'Dapur Baru', focus() {} },
+    inMenuNama: { value: 'Sate Ayam', focus() {} },
+    inMenuHarga: { value: '25000', focus() {} },
+    inMenuModal: { value: '12000' },
+    inMenuDapur: { value: 'Dapur 1' },
+    inMenuStok: { value: '20' },
+    inMenuDiskon: { value: '0' },
+    inputTarget: { value: '500000' },
+    pajakMode: { value: 'id' },
+    pajakLabelCustom: { value: '' },
+    pajakPersen: { value: '11' },
+    servicePersen: { value: '0' },
+    pajakTermasuk: { checked: false },
+    pajakServiceDineOnly: { checked: false },
+    inSelfOrder: { value: '1' },
+    statusKonek: { innerHTML: '' },
+    lastUpdate: { innerText: '' },
+    bosContent: { classList: { contains: () => false } },
+  };
+  const ctx = makeBrowserEnv({
+    fetch: async () => ({ ok: false, status: 503, json: async () => ({ ok: false, error: 'Offline' }) }),
+  });
+  Object.defineProperty(ctx.navigator, 'onLine', { get: () => onlineFlag, configurable: true });
+  ctx.alert = (m) => alerts.push(String(m));
+  ctx.confirm = () => true;
+  ctx.document.getElementById = (id) => inputs[id] || null;
+  loadScript(ctx, 'license.js');
+  loadScript(ctx, 'bahasa.js');
+  loadScript(ctx, 'offline.js');
+  ctx.setKodeWarung(KODE);
+  ctx.kmSetShopToken(KODE, 'bos', 'tok_bos');
+  ctx.localStorage.setItem('km_tier_' + KODE, 'RM 99');
+  loadBootedModule(ctx, 'bos.js');
+  loadBootedModule(ctx, 'bos-katalog.js');
+  await new Promise((r) => setTimeout(r, 10));
+
+  vm.runInContext(`
+    db.dapurs = [{ id: 'd1', nama: 'Dapur 1' }];
+    db.menus = [{ id: 'm1', n: 'Nasi', h: 5000, modal: 2000, d: 'Dapur 1', stok: 10, diskon: 0 }];
+    LISENSI = { kode_warung: '${KODE}', aktif: true, tier: 'RM 99', sampai_tanggal: '2099-01-01' };
+    JATAH = { maxDapur: 5, maxPelayan: 10, maxKasir: 5, maxStafDapur: 5, maxMeja: 999999, maxMenu: 999999, katalog: 1 };
+  `, ctx);
+
+  // CRUD offline MUST reject and NEVER enqueue into km_offline_q
+  await assert.rejects(() => ctx.addDoc('menus', { nama: 'Teh' }), /koneksi|online/i);
+  await assert.rejects(() => ctx.delDoc('menus', 'm1'), /koneksi|online/i);
+  await assert.rejects(() => ctx.updDoc('menus', 'm1', { harga: 6000 }), /koneksi|online/i);
+  assert.strictEqual(ctx.jumlahOffline(), 0, 'CRUD Pemilik tidak boleh masuk antrian offline');
+
+  // Button turns red (btn-save-err) when tambah('menus') fails offline
+  const btnMenu = makeBtn('Tambah Menu');
+  await ctx.tambah('menus', btnMenu);
+  assert.strictEqual(btnMenu.classList.contains('btn-save-err'), true, 'Tombol tambah menu harus merah saat offline');
+  assert.ok(btnMenu.textContent.includes('Belum tersimpan'), 'Teks tombol harus info Belum tersimpan');
+  assert.strictEqual(ctx.jumlahOffline(), 0);
+  assert.ok(!alerts.some((a) => /berhasil/i.test(a)), 'Tidak boleh ada alert sukses saat offline');
+
+  // Button turns red when simpanTarget / simpanPajakBos fails offline
+  const btnTarget = makeBtn('Simpan');
+  await ctx.simpanTarget(btnTarget);
+  assert.strictEqual(btnTarget.classList.contains('btn-save-err'), true);
+  const btnPajak = makeBtn('Simpan Pengaturan Pajak');
+  await ctx.simpanPajakBos(btnPajak);
+  assert.strictEqual(btnPajak.classList.contains('btn-save-err'), true);
+
+  // bos-katalog.js offline throws, turns button red, and does not save km_self_order
+  const btnKatalog = makeBtn('Simpan Pengaturan Katalog');
+  await assert.rejects(() => ctx.simpanPengaturanKatalog(btnKatalog), /koneksi|online/i);
+  assert.strictEqual(btnKatalog.classList.contains('btn-save-err'), true);
+  assert.strictEqual(ctx.localStorage.getItem('km_self_order_' + KODE), null);
+}
+
+async function testCacheLapis2DanLapis3DanVersiMenuPerToko() {
+  const { default: worker, hashPin } = await getWorkerMod();
+
+  // 1. Verify Lapis 2 static/CDN headers in _headers and server.js
+  const headersConf = fs.readFileSync(path.join(ROOT, '_headers'), 'utf8');
+  const serverCode = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
+  assert.ok(/\/api\/\*[\s\S]*Cache-Control:\s*no-store/i.test(headersConf), '_headers wajib set no-store untuk /api/*');
+  assert.ok(/\/sw\.js[\s\S]*Cache-Control:.*no-cache/i.test(headersConf), '_headers wajib set no-cache untuk /sw.js');
+  assert.ok(/\/\*\.html[\s\S]*max-age=300/i.test(headersConf), '_headers wajib set max-age=300 untuk HTML');
+  assert.ok(/\/\*\.js[\s\S]*max-age=86400/i.test(headersConf), '_headers wajib set max-age=86400 untuk JS');
+  assert.ok(/\/\*\.css[\s\S]*max-age=86400/i.test(headersConf), '_headers wajib set max-age=86400 untuk CSS');
+  assert.ok(serverCode.includes("no-store, no-cache, must-revalidate") && serverCode.includes("max-age=86400") && serverCode.includes("max-age=300"));
+
+  // 2. Two-shop versi_menu isolation + Lapis 3 memory cache + no-store on /api/
+  let d1Count = 0;
+  const baseEnv = makeMockWorkerEnv({
+    tables: {
+      licenses: [
+        { id: 'lA', kode_warung: 'KM-TOKO-A', nama_warung: 'Toko A', email_pembeli: 'a@test.com', aktif: 1, tier: 'RM 99', sampai_tanggal: '2099-01-01', pin_bos: await hashPin('1234') },
+        { id: 'lB', kode_warung: 'KM-TOKO-B', nama_warung: 'Toko B', email_pembeli: 'b@test.com', aktif: 1, tier: 'RM 99', sampai_tanggal: '2099-01-01', pin_bos: await hashPin('5678') },
+      ],
+      settings: [
+        { id: 'tzA', key: 'tz_KM-TOKO-A', value: 'Asia/Jakarta' },
+      ],
+      pengaturan: [
+        { id: 'pgA', kedai: 'KM-TOKO-A', nama_warung: 'Toko A', status_buka: 'Buka', katalog_aktif: 1 },
+      ],
+    },
+  });
+  const origPrepare = baseEnv.DB.prepare.bind(baseEnv.DB);
+  let trackedQueries = [];
+  baseEnv.DB.prepare = (sql) => {
+    const stmt = origPrepare(sql);
+    const wrapExec = (boundArgs) => ({
+      async all() { d1Count++; trackedQueries.push(sql); return stmt.bind(...boundArgs).all(); },
+      async first() { d1Count++; trackedQueries.push(sql); return stmt.bind(...boundArgs).first(); },
+      async run() { d1Count++; trackedQueries.push(sql); return stmt.bind(...boundArgs).run(); },
+    });
+    return {
+      bind: (...args) => wrapExec(args),
+      all: () => wrapExec([]).all(),
+      first: () => wrapExec([]).first(),
+      run: () => wrapExec([]).run(),
+    };
+  };
+
+  // Login both shops
+  const loginA = await callWorker(worker, baseEnv, '/api/auth/login-pin', 'POST', { kode_warung: 'KM-TOKO-A', pin: '1234', peran: 'bos' });
+  const loginB = await callWorker(worker, baseEnv, '/api/auth/login-pin', 'POST', { kode_warung: 'KM-TOKO-B', pin: '5678', peran: 'bos' });
+  assert.strictEqual(loginA.status, 200);
+  assert.strictEqual(loginB.status, 200);
+  const hdrA = { 'X-Shop-Token': loginA.body.token };
+  const hdrB = { 'X-Shop-Token': loginB.body.token };
+
+  // Verify Cache-Control: no-store header on /api/* responses
+  assert.ok(String(loginA.headers.get('cache-control') || '').includes('no-store'), 'Semua respons /api/* wajib Cache-Control: no-store');
+
+  // Initial versi_menu on both shops = 1
+  const listA1 = await callWorker(worker, baseEnv, '/api/menu/list', 'POST', { kode_warung: 'KM-TOKO-A' }, hdrA);
+  const listB1 = await callWorker(worker, baseEnv, '/api/menu/list', 'POST', { kode_warung: 'KM-TOKO-B' }, hdrB);
+  assert.strictEqual(listA1.body.versi_menu, 1);
+  assert.strictEqual(listB1.body.versi_menu, 1);
+
+  // Create menu on Toko A -> Toko A becomes v2, Toko B stays v1
+  const createA = await callWorker(worker, baseEnv, '/api/menu/create', 'POST', {
+    kode_warung: 'KM-TOKO-A',
+    rowId: 'mn_A_1',
+    data: { nama: 'Soto', harga: 12000, modal: 5000, dapur: 'Dapur', stok: 10, diskon: 0 },
+  }, hdrA);
+  assert.strictEqual(createA.body.versi_menu, 2);
+
+  // Duplicate create on Toko A must NOT bump versi_menu
+  const dupA = await callWorker(worker, baseEnv, '/api/menu/create', 'POST', {
+    kode_warung: 'KM-TOKO-A',
+    rowId: 'mn_A_1',
+    data: { nama: 'Soto', harga: 12000, modal: 5000, dapur: 'Dapur', stok: 10, diskon: 0 },
+  }, hdrA);
+  assert.strictEqual(dupA.body.duplicateIgnored, true);
+  assert.strictEqual(dupA.body.versi_menu, 2, 'Duplicate create tidak boleh menaikkan versi_menu');
+
+  // Update menu on Toko A -> v3
+  const updA = await callWorker(worker, baseEnv, '/api/menu/update', 'POST', {
+    kode_warung: 'KM-TOKO-A',
+    id: 'mn_A_1',
+    data: { harga: 15000 },
+  }, hdrA);
+  assert.strictEqual(updA.body.versi_menu, 3);
+
+  // Delete menu on Toko A -> v4
+  const delA = await callWorker(worker, baseEnv, '/api/menu/delete', 'POST', {
+    kode_warung: 'KM-TOKO-A',
+    id: 'mn_A_1',
+  }, hdrA);
+  assert.strictEqual(delA.body.versi_menu, 4);
+
+  // Verify Toko B remained untouched at versi_menu = 1
+  const listB2 = await callWorker(worker, baseEnv, '/api/menu/list', 'POST', { kode_warung: 'KM-TOKO-B' }, hdrB);
+  assert.strictEqual(listB2.body.versi_menu, 1, 'Toko B tidak boleh ikut naik versi_menu saat Toko A berubah');
+
+  // Lapis 3 cache hit & invalidation checks:
+  // 1) /api/license/check hits memory cache on second request
+  d1Count = 0;
+  await callWorker(worker, baseEnv, '/api/license/check', 'POST', { kode_warung: 'KM-TOKO-A' });
+  const firstLicHits = d1Count;
+  d1Count = 0;
+  await callWorker(worker, baseEnv, '/api/license/check', 'POST', { kode_warung: 'KM-TOKO-A' });
+  assert.ok(d1Count < firstLicHits, 'Lapis 3 license display cache harus mengurangi query D1 pada hit ke-2');
+
+  // 2) /api/pengaturan/get caches pengaturan & invalidates immediately on /api/pengaturan/save
+  d1Count = 0;
+  const kat1 = await callWorker(worker, baseEnv, '/api/pengaturan/get', 'POST', { kode_warung: 'KM-TOKO-A', source: 'katalog' });
+  assert.strictEqual(kat1.body.row.nama_warung, 'Toko A');
+  const firstKatHits = d1Count;
+  d1Count = 0;
+  const kat2 = await callWorker(worker, baseEnv, '/api/pengaturan/get', 'POST', { kode_warung: 'KM-TOKO-A', source: 'katalog' });
+  assert.ok(d1Count < firstKatHits && kat2.body.cacheHit === true, 'Lapis 3 katalog cache harus hit memory pada pemanggilan berulang');
+
+  await callWorker(worker, baseEnv, '/api/pengaturan/save', 'POST', {
+    kode_warung: 'KM-TOKO-A',
+    id: 'pgA',
+    data: { kedai: 'KM-TOKO-A', nama_warung: 'Toko A Baru', status_buka: 'Buka', katalog_aktif: true },
+  }, hdrA);
+  const katAfterSave = await callWorker(worker, baseEnv, '/api/pengaturan/get', 'POST', { kode_warung: 'KM-TOKO-A', source: 'katalog' });
+  assert.strictEqual(katAfterSave.body.row.nama_warung, 'Toko A Baru', 'Mutasi pengaturan harus langsung menginvalidasi cache Lapis 3');
+
+  // 3) Forbidden endpoints (login-pin & order/list) ALWAYS query D1 directly
+  trackedQueries = [];
+  const loginA2 = await callWorker(worker, baseEnv, '/api/auth/login-pin', 'POST', { kode_warung: 'KM-TOKO-A', pin: '1234', peran: 'bos' });
+  assert.strictEqual(loginA2.status, 200);
+  assert.ok(trackedQueries.some((q) => /FROM\s+licenses/i.test(q)), 'Login PIN wajib baca D1 langsung');
+  trackedQueries = [];
+  const ordListRes = await callWorker(worker, baseEnv, '/api/order/list', 'POST', { kode_warung: 'KM-TOKO-A' }, { 'X-Shop-Token': loginA2.body.token });
+  assert.strictEqual(ordListRes.status, 200);
+  assert.ok(trackedQueries.some((q) => /FROM\s+orders/i.test(q)), 'Order list wajib baca D1 langsung tanpa memory cache');
+}
+
 (async () => {
   await testPajakDanService();
   await testHargaDiskonDanSplitProportion();
@@ -2417,7 +2979,13 @@ async function testIdrMasalah6() { // PERBAIKAN IDR: suite pengujian wajib 8 ske
   await testAlurPenuhL6L7L8L9();
   await testAdminMaxMasalah4();
   await testIdrMasalah6();
-  console.log('ALL_TESTS_PASSED (19/19 suites)');
+  await testOfflineIdUnikPruneDanCacheResilience();
+  await testLicenseOfflineGuardDanDisplayOnly();
+  await testDapurNoCachePolling5sBatalDanDeletedMenu();
+  await testKasirPelayanVersiMenuStrukDanStatusBadge();
+  await testBosOfflineRejectDanRedButtonError();
+  await testCacheLapis2DanLapis3DanVersiMenuPerToko();
+  console.log('ALL_TESTS_PASSED (25/25 suites)');
 })().catch((err) => {
   console.error(err);
   process.exit(1);

@@ -39,6 +39,7 @@
     </div>
     <div class="status-strip-actions">
       <button class="btn-ghost" style="min-height:34px;padding:5px 11px;font-size:12px" onclick="loadAll(renderDapur)" data-i18n="refresh">Refresh</button>
+      <button class="btn-ghost" style="min-height:34px;padding:5px 11px;font-size:12px" onclick="bersihkanCacheLokal()">Bersihkan Cache</button>
     </div>
   </div>
 
@@ -73,7 +74,7 @@
 
 <script src="config.js?v=10.0"></script>
 <script src="license.js?v=10.0"></script>
-<script src="offline.js?v=1"></script>
+<script src="offline.js?v=2"></script>
 <script src="bahasa.js?v=12.0"></script>
 <script>
 function setBahasa3(b){ localStorage.setItem('bahasa_hp', b); if(window.setBahasa){ try{ window.setBahasa(b); return; }catch(e){} } location.reload(); }
@@ -114,5 +115,6 @@ function terjemahDapur(){
 document.addEventListener('DOMContentLoaded', function(){ tampilDapur(); terjemahDapur(); });
 tampilDapur(); terjemahDapur();
 </script>
-<script src="dapur.js?v=12.0"></script>
+<script src="dapur.js?v=13.0"></script>
+<script>if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catch(function(){}); }</script>
 </body></html>
