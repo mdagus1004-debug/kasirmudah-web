@@ -5,7 +5,7 @@ compatibility_date = "2025-01-01"
 [assets]
 directory = "./"
 binding = "ASSETS"
-exclude = ["server.js","worker.mjs","worker.appwrite.mjs","schema.sql","wrangler.toml","package.json","package-lock.json","bun.lock","bun.lockb","metadata.json",".env",".env.example","RESTORE.md","tests/**",".github/**","private_backups/**"]
+exclude = ["server.js","worker.mjs","worker.appwrite.mjs","schema.sql","wrangler.toml","package.json","package-lock.json","bun.lock","bun.lockb","metadata.json",".env",".env.example","RESTORE.md","docs/**","scripts/**","tests/**",".github/**","private_backups/**"]
 
 [vars]
 OTP_FROM_EMAIL = "otp@kasirmudah.app"
@@ -24,7 +24,10 @@ binding = "BACKUP_BUCKET"
 bucket_name = "warungku-backups"
 
 [triggers]
-crons = ["0 */6 * * *"]
+crons = ["0 19 * * *"]
+
+[limits]
+cpu_ms = 300000
 
 [[durable_objects.bindings]]
 name = "KEDAI_ROOM"

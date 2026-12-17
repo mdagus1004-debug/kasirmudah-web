@@ -147,6 +147,15 @@ function makeMockD1(initialTables = {}) {
 
   function execSql(sql, params = []) {
     const q = String(sql || '').trim();
+    let cm = q.match(/^SELECT\s+COUNT\(\*\)(?:\s+AS\s+([a-zA-Z0-9_]+))?\s+FROM\s+([a-zA-Z0-9_]+)(?:\s+WHERE\s+(.+?))?$/i);
+    if (cm) {
+      const alias = cm[1] || 'COUNT(*)';
+      const rows = tables[cm[2]];
+      if (!rows) throw new Error('no such table: ' + cm[2]);
+      const { fn } = buildFilter(cm[3], params, 0);
+      const cnt = rows.filter(fn).length;
+      return { results: [{ [alias]: cnt }], meta: { changes: 0 } };
+    }
     let m = q.match(
       /^SELECT\s+\*\s+FROM\s+([a-zA-Z0-9_]+)(?:\s+WHERE\s+(.+?))?(?:\s+ORDER\s+BY\s+("?[a-zA-Z0-9_]+"?)(?:\s+(ASC|DESC))?)?(?:\s+LIMIT\s+(\d+))?$/i
     );
@@ -242,19 +251,124 @@ function makeMockD1(initialTables = {}) {
   };
 }
 
-function makeMockWorkerEnv(overrides = {}) {
+function makeMockR2Bucket(initialObjects = {}) {
   const bucketMap = new Map();
+  const extraSizeMap = new Map();
+  const stats = { abortedCount: 0, putCount: 0, multipartCreated: 0 };
+
+  const toUint8 = (v) => {
+    if (v instanceof Uint8Array) return new Uint8Array(v);
+    if (v instanceof ArrayBuffer) return new Uint8Array(v);
+    if (typeof v === 'string') return new TextEncoder().encode(v);
+    return new TextEncoder().encode(String(v ?? ''));
+  };
+
+  for (const [k, v] of Object.entries(initialObjects || {})) {
+    if (v && typeof v === 'object' && typeof v.size === 'number' && !v.bytes) {
+      bucketMap.set(k, new Uint8Array(0));
+      extraSizeMap.set(k, v.size);
+    } else {
+      bucketMap.set(k, toUint8(v));
+    }
+  }
+
+  const wrapObj = (k, bytes) => ({
+    key: k,
+    size: extraSizeMap.has(k) ? extraSizeMap.get(k) : bytes.byteLength,
+    get body() {
+      return new ReadableStream({
+        start(c) {
+          if (bytes.byteLength) c.enqueue(new Uint8Array(bytes));
+          c.close();
+        },
+      });
+    },
+    async text() { return new TextDecoder().decode(bytes); },
+    async arrayBuffer() { return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength); },
+    async json() { return JSON.parse(new TextDecoder().decode(bytes)); },
+  });
+
+  return {
+    _map: bucketMap,
+    _extraSizeMap: extraSizeMap,
+    _stats: stats,
+    async put(k, v) {
+      stats.putCount++;
+      extraSizeMap.delete(k);
+      bucketMap.set(k, toUint8(v));
+    },
+    async get(k) {
+      if (!bucketMap.has(k)) return null;
+      return wrapObj(k, bucketMap.get(k));
+    },
+    async head(k) {
+      if (!bucketMap.has(k)) return null;
+      const bytes = bucketMap.get(k);
+      return { key: k, size: extraSizeMap.has(k) ? extraSizeMap.get(k) : bytes.byteLength };
+    },
+    async delete(k) {
+      extraSizeMap.delete(k);
+      bucketMap.delete(k);
+    },
+    async list({ prefix = '' } = {}) {
+      const objects = [];
+      for (const [k, bytes] of bucketMap.entries()) {
+        if (!prefix || k.startsWith(prefix)) {
+          objects.push({ key: k, size: extraSizeMap.has(k) ? extraSizeMap.get(k) : bytes.byteLength });
+        }
+      }
+      return { objects, truncated: false };
+    },
+    async createMultipartUpload(k) {
+      stats.multipartCreated++;
+      const partMap = new Map();
+      let closed = false;
+      return {
+        uploadId: 'mpu_' + stats.multipartCreated,
+        async uploadPart(partNumber, data) {
+          if (closed) throw new Error('Multipart sudah ditutup');
+          const u8 = toUint8(data);
+          partMap.set(partNumber, u8);
+          return { partNumber, etag: 'etag_' + partNumber };
+        },
+        async complete(parts) {
+          if (closed) throw new Error('Multipart sudah ditutup');
+          closed = true;
+          const ordered = [...parts].sort((a, b) => a.partNumber - b.partNumber);
+          const bufs = ordered.map((p) => partMap.get(p.partNumber) || new Uint8Array(0));
+          const total = bufs.reduce((s, b) => s + b.byteLength, 0);
+          const merged = new Uint8Array(total);
+          let off = 0;
+          for (const b of bufs) {
+            merged.set(b, off);
+            off += b.byteLength;
+          }
+          extraSizeMap.delete(k);
+          bucketMap.set(k, merged);
+        },
+        async abort() {
+          if (!closed) {
+            closed = true;
+            stats.abortedCount++;
+            partMap.clear();
+          }
+        },
+      };
+    },
+  };
+}
+
+function makeMockWorkerEnv(overrides = {}) {
   return {
     DB: overrides.DB || makeMockD1(overrides.tables || {}),
     ADMIN_PASSWORD: overrides.ADMIN_PASSWORD !== undefined ? overrides.ADMIN_PASSWORD : 'test-admin-password',
     RESEND_API_KEY: overrides.RESEND_API_KEY !== undefined ? overrides.RESEND_API_KEY : 're_test_mock_key',
     PAYMENT_WEBHOOK_SECRET: overrides.PAYMENT_WEBHOOK_SECRET || '',
+    CF_API_TOKEN: overrides.CF_API_TOKEN !== undefined ? overrides.CF_API_TOKEN : '',
+    CF_ACCOUNT_ID: overrides.CF_ACCOUNT_ID !== undefined ? overrides.CF_ACCOUNT_ID : '',
+    BACKUP_ALERT_EMAIL: overrides.BACKUP_ALERT_EMAIL !== undefined ? overrides.BACKUP_ALERT_EMAIL : '',
     ADMIN_KV: overrides.ADMIN_KV || makeMockKv(),
-    BACKUP_BUCKET: overrides.BACKUP_BUCKET || {
-      _map: bucketMap,
-      async put(k, v) { bucketMap.set(k, String(v)); },
-      async get(k) { return bucketMap.has(k) ? { text: async () => bucketMap.get(k) } : null; },
-    },
+    BACKUP_BUCKET: overrides.BACKUP_BUCKET || makeMockR2Bucket(),
     ASSETS: overrides.ASSETS || {
       async fetch() { return new Response('Static OK', { status: 200 }); },
     },
@@ -1058,9 +1172,13 @@ async function testSyncKonflikBackoffDanMutex() {
 }
 
 async function testKeamananRateLimitDanBackupWorker() {
+  const prevFetch = global.fetch;
   const { default: worker, runBackup } = await getWorkerMod();
   const env = makeMockWorkerEnv({
     ADMIN_PASSWORD: 'secure-admin-pass-3',
+    CF_API_TOKEN: 'cf_tok_test_1',
+    CF_ACCOUNT_ID: 'acc_test_1',
+    BACKUP_ALERT_EMAIL: 'owner@kasirmudah.app',
     tables: {
       orders: [
         { id: 'o1', kedai: 'W1', meja: 'Meja 1', menu: 'Kopi', qty: 1, status: 'selesai' },
@@ -1080,32 +1198,58 @@ async function testKeamananRateLimitDanBackupWorker() {
     },
   });
 
-  const bak = await runBackup(env);
-  assert.strictEqual(bak.ok, true);
-  assert.strictEqual(bak.totalRows, 13);
-  const storedBak = await env.BACKUP_BUCKET.get(bak.filename);
-  assert.ok(storedBak, 'Backup JSON should be stored in R2 BACKUP_BUCKET');
-  const parsedBak = JSON.parse(await storedBak.text());
-  assert.strictEqual(parsedBak.engine, 'cloudflare-d1');
-  assert.strictEqual(parsedBak.tableNames.length, 12);
-  assert.strictEqual(parsedBak.counts.pengaturan, 1);
-  assert.strictEqual(parsedBak.counts.otp_codes, 1);
-  assert.strictEqual(parsedBak.counts.orders, 2);
-  assert.strictEqual(parsedBak.counts.menus, 1);
-  assert.strictEqual(parsedBak.counts.licenses, 1);
-  assert.strictEqual(parsedBak.totalRows, 13);
+  const sqlDump = 'CREATE TABLE orders (id TEXT);\nINSERT INTO orders VALUES (\'o1\');\nINSERT INTO orders VALUES (\'o2\');\n';
+  global.fetch = async (url) => {
+    const u = String(url);
+    if (u.includes('/d1/database/') && u.endsWith('/export')) {
+      return new Response(JSON.stringify({
+        success: true,
+        result: { status: 'complete', result: { signed_url: 'https://r2-export.mock.test/dump.sql', filename: 'dump.sql' } },
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    if (u === 'https://r2-export.mock.test/dump.sql') {
+      return new Response(sqlDump, { status: 200 });
+    }
+    throw new Error('Unexpected fetch in testKeamananRateLimitDanBackupWorker: ' + u);
+  };
 
-  const health = await callWorker(worker, env, '/api/health', 'GET');
-  assert.strictEqual(health.status, 200);
-  assert.strictEqual(health.body.backup.ok, true);
-  assert.strictEqual(health.body.backup.lastBackupAt, bak.lastBackupAt);
-  assert.strictEqual(health.body.version, 'cloudflare-worker-d1');
+  try {
+    const bak = await runBackup(env, { now: '2026-12-16T19:00:00.000Z', pollIntervalMs: 0 });
+    assert.strictEqual(bak.ok, true);
+    assert.strictEqual(bak.dailyKey, 'daily/2026-12-17.sql.gz');
+    assert.strictEqual(bak.counts.orders, 2);
+    assert.strictEqual(bak.counts.menus, 1);
+    assert.strictEqual(bak.counts.licenses, 1);
+    const storedBak = await env.BACKUP_BUCKET.get(bak.dailyKey);
+    assert.ok(storedBak, 'Backup .sql.gz harus tersimpan di R2 BACKUP_BUCKET');
+    const decompressedText = await new Response(storedBak.body.pipeThrough(new DecompressionStream('gzip'))).text();
+    assert.strictEqual(decompressedText, sqlDump);
+    const storedManifest = await env.BACKUP_BUCKET.get(bak.manifestKey);
+    assert.ok(storedManifest, 'Manifest backup-meta/YYYY-MM-DD.json harus tersimpan');
+    const parsedManifest = await storedManifest.json();
+    assert.strictEqual(parsedManifest.sha256, bak.sha256);
+    assert.strictEqual(parsedManifest.counts.orders, 2);
+    assert.strictEqual(parsedManifest.counts.menus, 1);
+    assert.strictEqual(parsedManifest.counts.licenses, 1);
 
-  // Sensitive files blocked
-  const priv1 = await callWorker(worker, env, '/worker.mjs', 'GET');
-  assert.strictEqual(priv1.status, 404);
-  const priv2 = await callWorker(worker, env, '/private_backups/test.json', 'GET');
-  assert.strictEqual(priv2.status, 404);
+    const health = await callWorker(worker, env, '/api/health', 'GET');
+    assert.strictEqual(health.status, 200);
+    assert.strictEqual(health.body.backup.ok, true);
+    assert.strictEqual(health.body.backup.lastBackupAt, bak.lastBackupAt);
+    assert.strictEqual(health.body.version, 'cloudflare-worker-d1');
+
+    // Sensitive files blocked
+    const priv1 = await callWorker(worker, env, '/worker.mjs', 'GET');
+    assert.strictEqual(priv1.status, 404);
+    const priv2 = await callWorker(worker, env, '/private_backups/test.json', 'GET');
+    assert.strictEqual(priv2.status, 404);
+    const priv3 = await callWorker(worker, env, '/docs/BACKUP.md', 'GET');
+    assert.strictEqual(priv3.status, 404);
+    const priv4 = await callWorker(worker, env, '/scripts/restore.mjs', 'GET');
+    assert.strictEqual(priv4.status, 404);
+  } finally {
+    global.fetch = prevFetch;
+  }
 
   // Rate limit: 5 wrong attempts -> 401, 6th -> 429
   for (let i = 1; i <= 5; i++) {
@@ -1743,14 +1887,29 @@ async function testBosDeviceQr() {
 async function testAlurPenuhL6L7L8L9() {
   const prevFetch = global.fetch;
   const { default: worker, runBackup } = await getWorkerMod();
-  const env = makeMockWorkerEnv({ RESEND_API_KEY: 're_live_mock_test' });
+  const env = makeMockWorkerEnv({
+    RESEND_API_KEY: 're_live_mock_test',
+    CF_API_TOKEN: 'cf_tok_l7',
+    CF_ACCOUNT_ID: 'acc_l7',
+    BACKUP_ALERT_EMAIL: 'alert@kasirmudah.app',
+  });
   const sentEmails = [];
 
   global.fetch = async (url, opts = {}) => {
-    if (String(url) === 'https://api.resend.com/emails') {
+    const u = String(url);
+    if (u === 'https://api.resend.com/emails') {
       const payload = JSON.parse(opts.body);
       sentEmails.push(payload);
       return { ok: true, status: 200, json: async () => ({ id: 'email_' + sentEmails.length }) };
+    }
+    if (u.includes('/d1/database/') && u.endsWith('/export')) {
+      return new Response(JSON.stringify({
+        success: true,
+        result: { status: 'complete', result: { signed_url: 'https://r2-export.mock.test/l7.sql', filename: 'l7.sql' } },
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    if (u === 'https://r2-export.mock.test/l7.sql') {
+      return new Response('-- L7 live export\nSELECT 1;\n', { status: 200 });
     }
     throw new Error('Unexpected outbound fetch: ' + url);
   };
@@ -1924,12 +2083,12 @@ async function testAlurPenuhL6L7L8L9() {
     const omsetBos = vm.runInContext(`laporanTerakhir.omset`, bosCtx);
     assert.strictEqual(omsetBos, 30);
 
-    // --- L7: Backup D1 -> R2 with live flow data ---
-    const bak = await runBackup(env);
+    // --- L7: Backup D1 -> R2 (.sql.gz + manifest) with live flow data ---
+    const bak = await runBackup(env, { now: '2026-12-16T19:00:00.000Z', pollIntervalMs: 0 });
     assert.strictEqual(bak.ok, true);
     assert.strictEqual(bak.counts.orders, 1);
     assert.strictEqual(bak.counts.licenses, 1);
-    assert.strictEqual(bak.counts.stafs, 3);
+    assert.strictEqual(bak.counts.menus, 1);
 
     // --- L9: Reset PIN via OTP ---
     await bosCtx.OTP.kirimOTP('bos@warungku.app');
@@ -4819,6 +4978,467 @@ async function testAuthScopedSession() {
   }
 }
 
+async function testBackupMaksimalD1R2() {
+  const nodeCrypto = require('node:crypto');
+  const os = require('node:os');
+  const prevFetch = global.fetch;
+  const { default: worker, runBackup, Sha256Streamer } = await getWorkerMod();
+  const restoreMod = await import(pathToFileURL(path.join(ROOT, 'scripts', 'restore.mjs')).href);
+
+  // 0. Sha256Streamer matches Node crypto across edge sizes & arbitrary chunk splits
+  for (const sample of [
+    Buffer.alloc(0),
+    Buffer.from('a'),
+    Buffer.alloc(55, 0x61),
+    Buffer.alloc(56, 0x62),
+    Buffer.alloc(64, 0x63),
+    Buffer.alloc(65, 0x64),
+    nodeCrypto.randomBytes(131079),
+  ]) {
+    const streamer = new Sha256Streamer();
+    for (let pos = 0; pos < sample.length; pos += 17) {
+      streamer.update(sample.subarray(pos, Math.min(pos + 17, sample.length)));
+    }
+    const expected = nodeCrypto.createHash('sha256').update(sample).digest('hex');
+    assert.strictEqual(streamer.digestHex(), expected, 'Sha256Streamer wajib cocok 100% dengan SHA-256 standar');
+  }
+
+  const baseTables = {
+    licenses: [
+      { id: 'lic1', kode_warung: 'KEDAI1', aktif: 1, sampai_tanggal: '2027-01-01' },
+      { id: 'lic2', kode_warung: 'KEDAI2', aktif: 1, sampai_tanggal: '2027-01-01' },
+    ],
+    orders: [
+      { id: 'ord1', kedai: 'KEDAI1', meja: 'Meja 1', menu: 'Teh', qty: 1, status: 'selesai' },
+      { id: 'ord2', kedai: 'KEDAI2', meja: 'Meja 2', menu: 'Kopi', qty: 2, status: 'baru' },
+      { id: 'ord3', kedai: 'KEDAI2', meja: 'Meja 3', menu: 'Roti', qty: 1, status: 'baru' },
+    ],
+    menus: [
+      { id: 'mn1', kedai: 'KEDAI1', nama: 'Teh', harga: 5 },
+    ],
+  };
+
+  try {
+    // 1. Sukses (polling 2x -> complete, gzip stream, SHA-256, manifest, COUNT, logs BACKUP_OK, admin auth + endpoints)
+    {
+      const env = makeMockWorkerEnv({
+        ADMIN_PASSWORD: 'adm-backup-pass',
+        RESEND_API_KEY: 're_live_bak',
+        CF_API_TOKEN: 'cf_tok_ok',
+        CF_ACCOUNT_ID: 'acc_ok_123',
+        BACKUP_ALERT_EMAIL: 'alert@kasirmudah.app',
+        tables: baseTables,
+      });
+
+      const sqlPayload = '-- D1 SQL EXPORT TEST\n' + 'INSERT INTO orders VALUES ("ord1");\n'.repeat(120);
+      let pollSeq = 0;
+      let exportCalls = 0;
+      let alertEmails = [];
+      global.fetch = async (url, opts = {}) => {
+        const u = String(url);
+        if (u === 'https://api.cloudflare.com/client/v4/accounts/acc_ok_123/d1/database/2dc94108-66c4-4767-b0a1-23f86d14283c/export') {
+          exportCalls++;
+          assert.strictEqual(opts.headers.Authorization, 'Bearer cf_tok_ok');
+          pollSeq++;
+          if (pollSeq === 1) {
+            return new Response(JSON.stringify({
+              success: true,
+              result: { status: 'polling', current_bookmark: 'bm_step_1' },
+            }), { status: 200 });
+          }
+          const reqBody = JSON.parse(opts.body);
+          assert.strictEqual(reqBody.current_bookmark, 'bm_step_1');
+          return new Response(JSON.stringify({
+            success: true,
+            result: {
+              status: 'complete',
+              at_bookmark: 'bm_step_2',
+              result: { filename: 'warung-1.sql', signed_url: 'https://r2-signed.mock.test/warung-1.sql' },
+            },
+          }), { status: 200 });
+        }
+        if (u === 'https://r2-signed.mock.test/warung-1.sql') {
+          // Stream in multiple chunks
+          const rawBytes = new TextEncoder().encode(sqlPayload);
+          const stream = new ReadableStream({
+            start(c) {
+              const mid = Math.floor(rawBytes.byteLength / 2);
+              c.enqueue(rawBytes.subarray(0, mid));
+              c.enqueue(rawBytes.subarray(mid));
+              c.close();
+            },
+          });
+          return new Response(stream, { status: 200 });
+        }
+        if (u === 'https://api.resend.com/emails') {
+          alertEmails.push(JSON.parse(opts.body));
+          return new Response(JSON.stringify({ id: 'em_1' }), { status: 200 });
+        }
+        throw new Error('Unexpected fetch in test 1: ' + u);
+      };
+
+      // Non-admin blocked 401
+      const noAuthStatus = await callWorker(worker, env, '/api/admin/backup/status', 'GET');
+      assert.strictEqual(noAuthStatus.status, 401);
+      const noAuthTrigger = await callWorker(worker, env, '/api/admin/backup/trigger', 'POST');
+      assert.strictEqual(noAuthTrigger.status, 401);
+
+      // Login admin -> trigger backup on non-Monday non-1st (Thursday 2026-12-17 MYT = 2026-12-16T19:00:00Z)
+      const admLogin = await callWorker(worker, env, '/api/admin/session', 'POST', { password: 'adm-backup-pass' });
+      assert.strictEqual(admLogin.status, 200);
+      const admHdr = { 'X-Admin-Token': admLogin.body.token };
+
+      const res = await runBackup(env, { now: '2026-12-16T19:00:00.000Z', pollIntervalMs: 0 });
+      assert.strictEqual(res.ok, true);
+      assert.strictEqual(res.status, 'BACKUP_OK');
+      assert.strictEqual(exportCalls, 2); // 1 init + 1 poll -> complete
+      assert.strictEqual(res.dailyKey, 'daily/2026-12-17.sql.gz');
+      assert.strictEqual(res.weeklyKey, null);
+      assert.strictEqual(res.monthlyKey, null);
+      assert.strictEqual(res.manifestKey, 'backup-meta/2026-12-17.json');
+      assert.deepStrictEqual(res.counts, { licenses: 2, orders: 3, menus: 1 });
+      assert.strictEqual(alertEmails.length, 0);
+
+      // Verify gz bytes + sha256 match independently
+      const gzObj = await env.BACKUP_BUCKET.get('daily/2026-12-17.sql.gz');
+      const gzBuf = Buffer.from(await gzObj.arrayBuffer());
+      const indepSha = nodeCrypto.createHash('sha256').update(gzBuf).digest('hex');
+      const manifest = await (await env.BACKUP_BUCKET.get('backup-meta/2026-12-17.json')).json();
+      assert.strictEqual(manifest.sha256, indepSha, 'Hash manifest wajib cocok persis dengan SHA-256 file .sql.gz');
+      assert.strictEqual(manifest.gzBytes, gzBuf.byteLength);
+      assert.deepStrictEqual(manifest.counts, { licenses: 2, orders: 3, menus: 1 });
+      const decompressed = await new Response(gzObj.body.pipeThrough(new DecompressionStream('gzip'))).text();
+      assert.strictEqual(decompressed, sqlPayload);
+
+      // D1 logs has BACKUP_OK
+      const okLog = env.DB._tables.logs.find((l) => l.aksi === 'BACKUP_OK');
+      assert.ok(okLog, 'Baris log BACKUP_OK wajib tercatat di D1 logs');
+
+      // GET /api/admin/backup/status returns durable status without leaking secrets
+      const statusRes = await callWorker(worker, env, '/api/admin/backup/status', 'GET', null, admHdr);
+      assert.strictEqual(statusRes.status, 200);
+      assert.strictEqual(statusRes.body.lastBackup.status, 'BACKUP_OK');
+      assert.strictEqual(statusRes.body.lastBackup.sizeBytes, gzBuf.byteLength);
+      assert.strictEqual(statusRes.body.secretsConfigured.cfApiToken, true);
+      assert.strictEqual(statusRes.body.secretsConfigured.cfAccountId, true);
+      assert.strictEqual(statusRes.body.secretsConfigured.backupAlertEmail, true);
+      const rawStatusText = JSON.stringify(statusRes.body);
+      assert.ok(!rawStatusText.includes('cf_tok_ok') && !rawStatusText.includes('alert@kasirmudah.app'), 'Status endpoint dilarang membocorkan secret');
+
+      // Test scripts/restore.mjs: matching hash succeeds, tampered hash aborts, count mismatch aborts, prod guard blocks
+      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'km-bak-test-'));
+      const tmpGz = path.join(tmpDir, '2026-12-17.sql.gz');
+      const tmpMeta = path.join(tmpDir, '2026-12-17.json');
+      fs.writeFileSync(tmpGz, gzBuf);
+      fs.writeFileSync(tmpMeta, JSON.stringify(manifest));
+
+      let wranglerExecCalls = [];
+      const restoreOk = await restoreMod.runRestoreHelper({
+        gzPath: tmpGz,
+        manifestPath: tmpMeta,
+        dummyDb: 'warung-1-restore-test',
+        workDir: tmpDir,
+        execWrangler: (args) => {
+          wranglerExecCalls.push(args);
+          if (args.includes('--json')) {
+            return JSON.stringify([{ results: [
+              { tbl: 'licenses', cnt: 2 },
+              { tbl: 'orders', cnt: 3 },
+              { tbl: 'menus', cnt: 1 },
+            ] }]);
+          }
+          return 'ok';
+        },
+      });
+      assert.strictEqual(restoreOk.ok, true);
+      assert.strictEqual(restoreOk.verifiedHash, indepSha);
+      assert.strictEqual(wranglerExecCalls.length, 2);
+
+      // Tamper 1 byte -> HASH_MISMATCH before any wrangler execute
+      const tamperedGz = path.join(tmpDir, 'tampered.sql.gz');
+      const badBuf = Buffer.from(gzBuf);
+      badBuf[badBuf.length - 1] ^= 0xff;
+      fs.writeFileSync(tamperedGz, badBuf);
+      let tamperExecCount = 0;
+      await assert.rejects(
+        () => restoreMod.runRestoreHelper({
+          gzPath: tamperedGz,
+          manifestPath: tmpMeta,
+          dummyDb: 'warung-1-restore-test',
+          workDir: tmpDir,
+          execWrangler: () => { tamperExecCount++; return 'ok'; },
+        }),
+        /HASH_MISMATCH/
+      );
+      assert.strictEqual(tamperExecCount, 0, 'Hash tidak cocok wajib berhenti sebelum restore');
+
+      // Count mismatch -> COUNT_MISMATCH
+      await assert.rejects(
+        () => restoreMod.runRestoreHelper({
+          gzPath: tmpGz,
+          manifestPath: tmpMeta,
+          dummyDb: 'warung-1-restore-test',
+          workDir: tmpDir,
+          execWrangler: (args) => args.includes('--json')
+            ? JSON.stringify([{ results: [{ tbl: 'licenses', cnt: 2 }, { tbl: 'orders', cnt: 99 }, { tbl: 'menus', cnt: 1 }] }])
+            : 'ok',
+        }),
+        /COUNT_MISMATCH/
+      );
+
+      // Production safety guard
+      await assert.rejects(
+        () => restoreMod.runRestoreHelper({ gzPath: tmpGz, manifestPath: tmpMeta, dummyDb: 'warung-1', workDir: tmpDir }),
+        /warung-1/
+      );
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+
+    // 2. Salinan weekly (Senin) & monthly (tanggal 1) TANPA export kedua (Koreksi 3)
+    {
+      const checkCopyRun = async (isoUtc, expDaily, expWeekly, expMonthly) => {
+        const env = makeMockWorkerEnv({
+          RESEND_API_KEY: 're_live_copy',
+          CF_API_TOKEN: 'cf_tok_copy',
+          CF_ACCOUNT_ID: 'acc_copy',
+          BACKUP_ALERT_EMAIL: 'alert@kasirmudah.app',
+          tables: baseTables,
+        });
+        let exportApiCalls = 0;
+        const sqlSample = 'INSERT INTO menus VALUES ("mn1");\n'.repeat(20);
+        global.fetch = async (url) => {
+          const u = String(url);
+          if (u.endsWith('/export')) {
+            exportApiCalls++;
+            return new Response(JSON.stringify({
+              success: true,
+              result: { status: 'complete', result: { signed_url: 'https://r2-signed.mock.test/copy.sql' } },
+            }), { status: 200 });
+          }
+          if (u === 'https://r2-signed.mock.test/copy.sql') {
+            return new Response(sqlSample, { status: 200 });
+          }
+          throw new Error('Unexpected fetch: ' + u);
+        };
+        const res = await runBackup(env, { now: isoUtc, pollIntervalMs: 0 });
+        assert.strictEqual(res.ok, true);
+        assert.strictEqual(exportApiCalls, 1, 'DILARANG export lebih dari 1x per malam untuk ' + isoUtc);
+        assert.strictEqual(res.dailyKey, expDaily);
+        assert.strictEqual(res.weeklyKey, expWeekly);
+        assert.strictEqual(res.monthlyKey, expMonthly);
+        const dailyBuf = Buffer.from(await (await env.BACKUP_BUCKET.get(expDaily)).arrayBuffer());
+        if (expWeekly) {
+          const wBuf = Buffer.from(await (await env.BACKUP_BUCKET.get(expWeekly)).arrayBuffer());
+          assert.ok(wBuf.equals(dailyBuf), 'Salinan weekly wajib identik byte-for-byte dengan daily');
+        }
+        if (expMonthly) {
+          const mBuf = Buffer.from(await (await env.BACKUP_BUCKET.get(expMonthly)).arrayBuffer());
+          assert.ok(mBuf.equals(dailyBuf), 'Salinan monthly wajib identik byte-for-byte dengan daily');
+        }
+      };
+
+      // Senin 2026-12-21 03:00 MYT (= 2026-12-20T19:00:00Z) -> daily + weekly/2026-W52
+      await checkCopyRun('2026-12-20T19:00:00.000Z', 'daily/2026-12-21.sql.gz', 'weekly/2026-W52.sql.gz', null);
+      // Tanggal 1 (Jumat) 2027-01-01 03:00 MYT (= 2026-12-31T19:00:00Z) -> daily + monthly/2027-01
+      await checkCopyRun('2026-12-31T19:00:00.000Z', 'daily/2027-01-01.sql.gz', null, 'monthly/2027-01.sql.gz');
+      // Senin + Tanggal 1 (2026-06-01 03:00 MYT = 2026-05-31T19:00:00Z) -> daily + weekly + monthly, tetap 1x export
+      await checkCopyRun('2026-05-31T19:00:00.000Z', 'daily/2026-06-01.sql.gz', 'weekly/2026-W23.sql.gz', 'monthly/2026-06.sql.gz');
+    }
+
+    // 3. Key hari ini sudah ada -> berhenti, tidak menimpa, tidak panggil export
+    {
+      const existingBytes = Buffer.from('existing-immutable-backup');
+      const env = makeMockWorkerEnv({
+        CF_API_TOKEN: 'cf_tok_skip',
+        CF_ACCOUNT_ID: 'acc_skip',
+        BACKUP_ALERT_EMAIL: 'alert@kasirmudah.app',
+        tables: baseTables,
+        BACKUP_BUCKET: makeMockR2Bucket({ 'daily/2026-12-17.sql.gz': existingBytes }),
+      });
+      let fetchCalled = 0;
+      global.fetch = async () => { fetchCalled++; throw new Error('Should not call fetch when key exists'); };
+      const res = await runBackup(env, { now: '2026-12-16T19:00:00.000Z', pollIntervalMs: 0 });
+      assert.strictEqual(res.ok, true);
+      assert.strictEqual(res.skipped, true);
+      assert.strictEqual(res.status, 'BACKUP_SKIP');
+      assert.strictEqual(fetchCalled, 0);
+      const afterBuf = Buffer.from(await (await env.BACKUP_BUCKET.get('daily/2026-12-17.sql.gz')).arrayBuffer());
+      assert.ok(afterBuf.equals(existingBytes), 'File harian yang sudah ada tidak boleh tertimpa');
+      assert.ok(env.DB._tables.logs.some((l) => l.aksi === 'BACKUP_SKIP'));
+    }
+
+    // 4. Secret hilang -> BACKUP_FAIL + aplikasi utama tetap berjalan normal
+    {
+      const env = makeMockWorkerEnv({ tables: baseTables });
+      const res = await runBackup(env, { now: '2026-12-16T19:00:00.000Z' });
+      assert.strictEqual(res.ok, false);
+      assert.strictEqual(res.status, 'BACKUP_FAIL');
+      assert.ok(res.error.includes('CF_API_TOKEN') && res.error.includes('CF_ACCOUNT_ID') && res.error.includes('BACKUP_ALERT_EMAIL'));
+      assert.ok(env.DB._tables.logs.some((l) => l.aksi === 'BACKUP_FAIL'));
+      const health = await callWorker(worker, env, '/api/health', 'GET');
+      assert.strictEqual(health.status, 200, 'Backup gagal karena secret hilang tidak boleh mengganggu aplikasi utama');
+    }
+
+    // 5. Export gagal -> BACKUP_FAIL + log D1 + alert Resend
+    {
+      const env = makeMockWorkerEnv({
+        RESEND_API_KEY: 're_live_fail',
+        CF_API_TOKEN: 'cf_tok_fail',
+        CF_ACCOUNT_ID: 'acc_fail',
+        BACKUP_ALERT_EMAIL: 'alert@kasirmudah.app',
+        ADMIN_PASSWORD: 'adm',
+        tables: baseTables,
+      });
+      const sentAlerts = [];
+      global.fetch = async (url, opts = {}) => {
+        const u = String(url);
+        if (u.endsWith('/export')) {
+          return new Response(JSON.stringify({ success: false, errors: [{ message: 'D1 busy' }] }), { status: 500 });
+        }
+        if (u === 'https://api.resend.com/emails') {
+          sentAlerts.push(JSON.parse(opts.body));
+          return new Response(JSON.stringify({ id: 'alert_1' }), { status: 200 });
+        }
+        throw new Error('Unexpected fetch: ' + u);
+      };
+      const admLogin = await callWorker(worker, env, '/api/admin/session', 'POST', { password: 'adm' });
+      const trigRes = await callWorker(worker, env, '/api/admin/backup/trigger', 'POST', null, { 'X-Admin-Token': admLogin.body.token });
+      assert.strictEqual(trigRes.status, 502);
+      assert.strictEqual(trigRes.body.ok, false);
+      assert.strictEqual(trigRes.body.status, 'BACKUP_FAIL');
+      assert.ok(env.DB._tables.logs.some((l) => l.aksi === 'BACKUP_FAIL'));
+      assert.strictEqual(sentAlerts.length, 1);
+      assert.deepStrictEqual(sentAlerts[0].to, ['alert@kasirmudah.app']);
+      assert.ok(sentAlerts[0].subject.includes('BACKUP_FAIL'));
+    }
+
+    // 6. Rem ukuran file (> maxFileBytes) & rem bucket (> 25 GB) -> abort + BACKUP_FAIL + Resend alert
+    {
+      // 6a. Rem file gz melebihi batas
+      const bucket = makeMockR2Bucket();
+      const env = makeMockWorkerEnv({
+        RESEND_API_KEY: 're_live_sz',
+        CF_API_TOKEN: 'cf_tok_sz',
+        CF_ACCOUNT_ID: 'acc_sz',
+        BACKUP_ALERT_EMAIL: 'alert@kasirmudah.app',
+        tables: baseTables,
+        BACKUP_BUCKET: bucket,
+      });
+      const sentAlerts = [];
+      const bigRandom = nodeCrypto.randomBytes(64 * 1024); // incompressible random bytes -> gz > 64KB
+      global.fetch = async (url, opts = {}) => {
+        const u = String(url);
+        if (u.endsWith('/export')) {
+          return new Response(JSON.stringify({
+            success: true,
+            result: { status: 'complete', result: { signed_url: 'https://r2-signed.mock.test/big.sql' } },
+          }), { status: 200 });
+        }
+        if (u === 'https://r2-signed.mock.test/big.sql') {
+          return new Response(bigRandom, { status: 200 });
+        }
+        if (u === 'https://api.resend.com/emails') {
+          sentAlerts.push(JSON.parse(opts.body));
+          return new Response(JSON.stringify({ id: 'alert_sz' }), { status: 200 });
+        }
+        throw new Error('Unexpected fetch: ' + u);
+      };
+      const resFileBrake = await runBackup(env, {
+        now: '2026-12-16T19:00:00.000Z',
+        pollIntervalMs: 0,
+        maxFileBytes: 16 * 1024, // 16 KB test limit -> trips on >64 KB incompressible gz
+      });
+      assert.strictEqual(resFileBrake.ok, false);
+      assert.strictEqual(resFileBrake.status, 'BACKUP_FAIL');
+      assert.ok(resFileBrake.error.includes('Rem ukuran file trip'));
+      assert.strictEqual(bucket._stats.abortedCount, 1, 'Multipart upload wajib di-abort saat file melebihi batas');
+      assert.strictEqual(await bucket.get('daily/2026-12-17.sql.gz'), null, 'File yang dibatalkan tidak boleh tersisa di R2');
+      assert.strictEqual(sentAlerts.length, 1);
+
+      // 6b. Rem total bucket > 25 GB sebelum export -> berhenti tanpa memanggil /export
+      const fullBucket = makeMockR2Bucket({
+        'daily/2026-12-10.sql.gz': { size: 25 * 1024 * 1024 * 1024 + 1024 },
+      });
+      const envFull = makeMockWorkerEnv({
+        RESEND_API_KEY: 're_live_bkt',
+        CF_API_TOKEN: 'cf_tok_bkt',
+        CF_ACCOUNT_ID: 'acc_bkt',
+        BACKUP_ALERT_EMAIL: 'alert@kasirmudah.app',
+        tables: baseTables,
+        BACKUP_BUCKET: fullBucket,
+      });
+      let exportCalledOnFull = 0;
+      const bktAlerts = [];
+      global.fetch = async (url, opts = {}) => {
+        if (String(url).endsWith('/export')) { exportCalledOnFull++; return new Response('{}', { status: 200 }); }
+        if (String(url) === 'https://api.resend.com/emails') {
+          bktAlerts.push(JSON.parse(opts.body));
+          return new Response(JSON.stringify({ id: 'alert_bkt' }), { status: 200 });
+        }
+        throw new Error('Unexpected fetch: ' + url);
+      };
+      const resBktBrake = await runBackup(envFull, { now: '2026-12-16T19:00:00.000Z' });
+      assert.strictEqual(resBktBrake.ok, false);
+      assert.strictEqual(resBktBrake.status, 'BACKUP_FAIL');
+      assert.ok(resBktBrake.error.includes('Rem ukuran bucket trip'));
+      assert.strictEqual(exportCalledOnFull, 0, 'Bucket > 25 GB wajib berhenti sebelum memanggil /export');
+      assert.strictEqual(bktAlerts.length, 1);
+    }
+
+    // 7. Rem durasi (> 12 menit) -> export dibatalkan -> BACKUP_FAIL + alert Resend
+    {
+      const env = makeMockWorkerEnv({
+        RESEND_API_KEY: 're_live_dur',
+        CF_API_TOKEN: 'cf_tok_dur',
+        CF_ACCOUNT_ID: 'acc_dur',
+        BACKUP_ALERT_EMAIL: 'alert@kasirmudah.app',
+        tables: baseTables,
+      });
+      let simNow = 1765911600000;
+      let pollCalls = 0;
+      const durAlerts = [];
+      global.fetch = async (url, opts = {}) => {
+        const u = String(url);
+        if (u.endsWith('/export')) {
+          pollCalls++;
+          simNow += 13 * 60 * 1000; // lompat +13 menit saat polling pertama
+          return new Response(JSON.stringify({
+            success: true,
+            result: { status: 'polling', current_bookmark: 'bm_slow' },
+          }), { status: 200 });
+        }
+        if (u === 'https://api.resend.com/emails') {
+          durAlerts.push(JSON.parse(opts.body));
+          return new Response(JSON.stringify({ id: 'alert_dur' }), { status: 200 });
+        }
+        throw new Error('Unexpected fetch: ' + u);
+      };
+      const resDur = await runBackup(env, {
+        now: '2026-12-16T19:00:00.000Z',
+        nowMs: () => simNow,
+        pollIntervalMs: 0,
+      });
+      assert.strictEqual(resDur.ok, false);
+      assert.strictEqual(resDur.status, 'BACKUP_FAIL');
+      assert.ok(resDur.error.includes('Rem durasi trip'));
+      assert.strictEqual(pollCalls, 1);
+      assert.ok(env.DB._tables.logs.some((l) => l.aksi === 'BACKUP_FAIL'));
+      assert.strictEqual(durAlerts.length, 1);
+    }
+
+    // 8. Cron scheduled() berjalan aman dan tidak melempar unhandled rejection meski gagal
+    {
+      const env = makeMockWorkerEnv({ tables: baseTables });
+      const waitList = [];
+      await worker.scheduled({ cron: '0 19 * * *' }, env, { waitUntil: (p) => waitList.push(p) });
+      await Promise.all(waitList);
+      assert.ok(env.DB._tables.logs.some((l) => l.aksi === 'BACKUP_FAIL' && l.oleh === 'cron'));
+    }
+  } finally {
+    global.fetch = prevFetch;
+  }
+}
+
 (async () => {
   await testPajakDanService();
   await testHargaDiskonDanSplitProportion();
@@ -4849,7 +5469,8 @@ async function testAuthScopedSession() {
   await testClientSubscribeLangkah4();
   await testOfflineAntiDobelLangkah5();
   await testAuthScopedSession();
-  console.log('ALL_TESTS_PASSED (29/29 suites)');
+  await testBackupMaksimalD1R2();
+  console.log('ALL_TESTS_PASSED (30/30 suites)');
 })().catch((err) => {
   console.error(err);
   process.exit(1);
