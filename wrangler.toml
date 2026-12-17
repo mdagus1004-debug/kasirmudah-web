@@ -5,7 +5,6 @@ compatibility_date = "2025-01-01"
 [assets]
 directory = "./"
 binding = "ASSETS"
-exclude = ["server.js","worker.mjs","worker.appwrite.mjs","schema.sql","wrangler.toml","package.json","package-lock.json","bun.lock","bun.lockb","metadata.json",".env",".env.example","RESTORE.md","docs/**","scripts/**","tests/**",".github/**","private_backups/**"]
 
 [vars]
 OTP_FROM_EMAIL = "otp@kasirmudah.app"
@@ -26,8 +25,7 @@ bucket_name = "warungku-backups"
 [triggers]
 crons = ["0 19 * * *"]
 
-[limits]
-cpu_ms = 300000
+# cpu_ms dipasang lagi sesudah upgrade Workers Paid
 
 [[durable_objects.bindings]]
 name = "KEDAI_ROOM"
