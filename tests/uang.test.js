@@ -2959,6 +2959,371 @@ async function testCacheLapis2DanLapis3DanVersiMenuPerToko() {
   assert.ok(trackedQueries.some((q) => /FROM\s+orders/i.test(q)), 'Order list wajib baca D1 langsung tanpa memory cache');
 }
 
+async function testServerSubscribeKedaiRoomLangkah2() {
+  const { default: worker, KedaiRoom, hashPin } = await getWorkerMod();
+  assert.strictEqual(typeof KedaiRoom, 'function', 'worker.mjs wajib export class KedaiRoom');
+
+  // 1. Static checks: Hibernation API + wrangler.toml migration new_sqlite_classes
+  const workerSrc = fs.readFileSync(path.join(ROOT, 'worker.mjs'), 'utf8');
+  const wranglerSrc = fs.readFileSync(path.join(ROOT, 'wrangler.toml'), 'utf8');
+  assert.ok(workerSrc.includes('state.acceptWebSocket(') || workerSrc.includes('this.state.acceptWebSocket('), 'Wajib pakai acceptWebSocket Hibernation API');
+  assert.ok(!/\b(?:ws|server)\.accept\s*\(/.test(workerSrc), 'Dilarang memakai ws.accept() / server.accept() biasa');
+  assert.ok(workerSrc.includes('setWebSocketAutoResponse') && workerSrc.includes("WebSocketRequestResponsePair('ping', 'pong')"), 'Wajib setWebSocketAutoResponse ping -> pong');
+  assert.ok(/\[\[durable_objects\.bindings\]\][\s\S]*name\s*=\s*"KEDAI_ROOM"[\s\S]*class_name\s*=\s*"KedaiRoom"/.test(wranglerSrc), 'wrangler.toml wajib bind KEDAI_ROOM -> KedaiRoom');
+  assert.ok(/\[\[migrations\]\][\s\S]*tag\s*=\s*"v\d+"[\s\S]*new_sqlite_classes\s*=\s*\[\s*"KedaiRoom"\s*\]/.test(wranglerSrc), 'wrangler.toml wajib migration new_sqlite_classes = ["KedaiRoom"]');
+
+  // 2. Patch WebSocket globals & Response(101) temporarily for Node runtime
+  const OrigResponse = globalThis.Response;
+  const OrigWebSocketPair = globalThis.WebSocketPair;
+  const OrigPair = globalThis.WebSocketRequestResponsePair;
+
+  class MockWsEndpoint {
+    constructor(side) {
+      this.side = side;
+      this.sent = [];
+      this.closed = null;
+      this._att = null;
+    }
+    send(msg) { this.sent.push(String(msg)); }
+    close(code, reason) { this.closed = { code, reason: String(reason || '') }; }
+    serializeAttachment(v) { this._att = JSON.parse(JSON.stringify(v)); }
+    deserializeAttachment() { return this._att ? JSON.parse(JSON.stringify(this._att)) : null; }
+  }
+  globalThis.WebSocketPair = class {
+    constructor() {
+      const client = new MockWsEndpoint('client');
+      const server = new MockWsEndpoint('server');
+      server._peer = client;
+      client._peer = server;
+      // server.send delivers to client side for inspection
+      server.send = (msg) => { server.sent.push(String(msg)); client.sent.push(String(msg)); };
+      return { 0: client, 1: server };
+    }
+  };
+  globalThis.WebSocketRequestResponsePair = class {
+    constructor(req, res) { this.request = req; this.response = res; }
+  };
+  globalThis.Response = class extends OrigResponse {
+    constructor(body, init = {}) {
+      if (init && init.status === 101) {
+        return {
+          status: 101,
+          ok: false,
+          headers: new Headers(init.headers || {}),
+          webSocket: init.webSocket,
+          async text() { return ''; },
+          async json() { return {}; },
+        };
+      }
+      return new OrigResponse(body, init);
+    }
+  };
+
+  try {
+    // Persistent storage per DO id (survives DO instance restart)
+    const doStorages = new Map();
+    const doSockets = new Map();
+    const doInstances = new Map();
+
+    function getDoState(roomKey) {
+      if (!doStorages.has(roomKey)) doStorages.set(roomKey, new Map());
+      if (!doSockets.has(roomKey)) doSockets.set(roomKey, []);
+      const kvMap = doStorages.get(roomKey);
+      const sockList = doSockets.get(roomKey);
+      const tagsMap = new WeakMap();
+      let autoResp = null;
+      return {
+        storage: {
+          async get(k) { await Promise.resolve(); return kvMap.has(k) ? kvMap.get(k) : undefined; },
+          async put(k, v) { await Promise.resolve(); kvMap.set(k, v); },
+        },
+        acceptWebSocket(ws, tags = []) {
+          sockList.push(ws);
+          tagsMap.set(ws, [...tags]);
+        },
+        getTags(ws) { return tagsMap.get(ws) || []; },
+        getWebSockets() { return sockList.filter((s) => !s.closed); },
+        setWebSocketAutoResponse(pair) { autoResp = pair; },
+        getWebSocketAutoResponse() { return autoResp; },
+        blockConcurrencyWhile(fn) { return Promise.resolve().then(fn); },
+      };
+    }
+
+    const baseEnv = makeMockWorkerEnv({
+      PAYMENT_WEBHOOK_SECRET: 'wh_sec_test',
+      tables: {
+        licenses: [
+          { id: 'licA', kode_warung: 'KM-WS-A', nama_warung: 'Kedai WS A', email_pembeli: 'a@test.com', aktif: 1, tier: 'RM 99', sampai_tanggal: '2099-01-01', pin_bos: await hashPin('1234'), katalog: 1 },
+          { id: 'licB', kode_warung: 'KM-WS-B', nama_warung: 'Kedai WS B', email_pembeli: 'b@test.com', aktif: 1, tier: 'RM 99', sampai_tanggal: '2099-01-01', pin_bos: await hashPin('5678'), katalog: 1 },
+        ],
+        stafs: [
+          { id: 'sA_kas', kedai: 'KM-WS-A', nama: 'Ani', peran: 'Kasir', pin: await hashPin('2222'), dapur: '' },
+          { id: 'sA_dap', kedai: 'KM-WS-A', nama: 'Chef A', peran: 'Dapur', pin: await hashPin('3333'), dapur: 'Dapur 1' },
+          { id: 'sA_pel', kedai: 'KM-WS-A', nama: 'Budi', peran: 'Pelayan', pin: await hashPin('1111'), dapur: '' },
+          { id: 'sB_dap', kedai: 'KM-WS-B', nama: 'Chef B', peran: 'Dapur', pin: await hashPin('4444'), dapur: 'Dapur B' },
+        ],
+        orders: [
+          { id: 'ord_wh_1', kedai: 'KM-WS-A', meja: 'Meja 9', menu: 'Teh Tarik', qty: 1, status: 'tunggu', harga: '5000', total: '5000', items: '{"pay":"BELUM"}' },
+        ],
+      },
+    });
+    baseEnv.KEDAI_ROOM = {
+      idFromName(name) { return 'room:' + String(name); },
+      get(id) {
+        const key = String(id);
+        if (!doInstances.has(key)) {
+          const st = getDoState(key);
+          doInstances.set(key, { inst: new KedaiRoom(st, baseEnv), state: st });
+        }
+        return {
+          fetch(reqOrUrl, init) {
+            const req = reqOrUrl instanceof Request ? reqOrUrl : new Request(reqOrUrl, init);
+            return doInstances.get(key).inst.fetch(req);
+          },
+        };
+      },
+    };
+
+    const waitBg = [];
+    const mockCtx = { waitUntil(p) { waitBg.push(Promise.resolve(p)); } };
+    async function flushBg() {
+      while (waitBg.length) {
+        const batch = waitBg.splice(0, waitBg.length);
+        await Promise.all(batch);
+      }
+    }
+
+    // Login tokens
+    const loginBosA = await callWorker(worker, baseEnv, '/api/auth/login-pin', 'POST', { kode_warung: 'KM-WS-A', pin: '1234', peran: 'bos' });
+    const loginKasA = await callWorker(worker, baseEnv, '/api/auth/login-pin', 'POST', { kode_warung: 'KM-WS-A', pin: '2222', peran: 'kasir' });
+    const loginDapA = await callWorker(worker, baseEnv, '/api/auth/login-pin', 'POST', { kode_warung: 'KM-WS-A', pin: '3333', peran: 'dapur' });
+    const loginPelA = await callWorker(worker, baseEnv, '/api/auth/login-pin', 'POST', { kode_warung: 'KM-WS-A', pin: '1111', peran: 'pelayan' });
+    const loginDapB = await callWorker(worker, baseEnv, '/api/auth/login-pin', 'POST', { kode_warung: 'KM-WS-B', pin: '4444', peran: 'dapur' });
+
+    const tokBosA = loginBosA.body.token;
+    const tokKasA = loginKasA.body.token;
+    const tokDapA = loginDapA.body.token;
+    const tokPelA = loginPelA.body.token;
+    const tokDapB = loginDapB.body.token;
+
+    // 3. Auth & Upgrade validation on GET /api/subscribe
+    const noTokRes = await callWorker(worker, baseEnv, '/api/subscribe?kode=KM-WS-A', 'GET', null, { Upgrade: 'websocket' });
+    assert.strictEqual(noTokRes.status, 401, 'Tanpa token harus ditolak 401 sebelum upgrade');
+
+    const badTokRes = await callWorker(worker, baseEnv, '/api/subscribe?kode=KM-WS-A&token=salah_token', 'GET', null, { Upgrade: 'websocket' });
+    assert.strictEqual(badTokRes.status, 401, 'Token salah harus ditolak 401 sebelum upgrade');
+
+    const crossShopRes = await callWorker(worker, baseEnv, '/api/subscribe?kode=KM-WS-B&token=' + encodeURIComponent(tokKasA), 'GET', null, { Upgrade: 'websocket' });
+    assert.strictEqual(crossShopRes.status, 403, 'Token kedai A subscribe room kedai B harus ditolak 403');
+
+    const nonUpgradeRes = await callWorker(worker, baseEnv, '/api/subscribe?kode=KM-WS-A&token=' + encodeURIComponent(tokKasA), 'GET');
+    assert.strictEqual(nonUpgradeRes.status, 426, 'Request bukan Upgrade websocket harus ditolak 426');
+
+    const noBindingEnv = { ...baseEnv, KEDAI_ROOM: undefined };
+    const noBindingRes = await callWorker(worker, noBindingEnv, '/api/subscribe?kode=KM-WS-A&token=' + encodeURIComponent(tokKasA), 'GET', null, { Upgrade: 'websocket' });
+    assert.strictEqual(noBindingRes.status, 503, 'Binding KEDAI_ROOM belum ada harus 503');
+
+    // 4. Public access to internal broadcast paths MUST be rejected
+    const pubInt1 = await callWorker(worker, baseEnv, '/__internal/broadcast', 'POST', { kode: 'KM-WS-A', type: 'fake', data: {} }, { 'X-Kedai-Internal': '1' });
+    assert.strictEqual(pubInt1.status, 403, 'Path internal tidak boleh dipanggil dari internet publik');
+    const pubInt2 = await callWorker(worker, baseEnv, '/__internal/subscribe', 'GET', null, { 'X-Kedai-Internal': '1', Upgrade: 'websocket' });
+    assert.strictEqual(pubInt2.status, 403, 'Path internal subscribe tidak boleh dipanggil dari internet publik');
+    // Direct DO fetch without internal header also blocked
+    const directDoRes = await doInstances.size ? null : await baseEnv.KEDAI_ROOM.get(baseEnv.KEDAI_ROOM.idFromName('KM-WS-A')).fetch('https://kedai-room.internal/__internal/broadcast', { method: 'POST', body: '{}' });
+    if (directDoRes) assert.strictEqual(directDoRes.status, 403, 'KedaiRoom.fetch tanpa header internal harus ditolak 403');
+
+    // 5. Connect valid clients (Bos A, Kasir A, Dapur A, Pelayan A, Dapur B) -> 101
+    async function subscribeWs(kode, token) {
+      const req = new Request('https://warungku.test/api/subscribe?kode=' + encodeURIComponent(kode) + '&token=' + encodeURIComponent(token), {
+        method: 'GET',
+        headers: { Upgrade: 'websocket' },
+      });
+      const res = await worker.fetch(req, baseEnv, mockCtx);
+      assert.strictEqual(res.status, 101, 'Token valid harus upgrade 101');
+      assert.ok(res.webSocket, 'Response 101 wajib menyertakan webSocket');
+      return res.webSocket;
+    }
+
+    const wsBosA = await subscribeWs('KM-WS-A', tokBosA);
+    const wsKasA = await subscribeWs('KM-WS-A', tokKasA);
+    const wsDapA = await subscribeWs('KM-WS-A', tokDapA);
+    const wsPelA = await subscribeWs('KM-WS-A', tokPelA);
+    const wsDapB = await subscribeWs('KM-WS-B', tokDapB);
+
+    // Verify autoResponse ping->pong configured on KedaiRoom state
+    const roomAEntry = doInstances.get('room:KM-WS-A');
+    assert.ok(roomAEntry.state.getWebSocketAutoResponse() && roomAEntry.state.getWebSocketAutoResponse().request === 'ping' && roomAEntry.state.getWebSocketAutoResponse().response === 'pong');
+
+    // 6. Kasir creates order -> Dapur A & Bos/Pelayan receive order_created, Kedai B receives nothing!
+    const callWithCtx = async (p, m, b, h = {}) => {
+      const req = new Request('https://warungku.test' + p, {
+        method: m,
+        headers: { 'cf-connecting-ip': '127.0.0.1', ...(b ? { 'Content-Type': 'application/json' } : {}), ...h },
+        body: b ? JSON.stringify(b) : undefined,
+      });
+      const r = await worker.fetch(req, baseEnv, mockCtx);
+      await flushBg();
+      return { status: r.status, body: JSON.parse(await r.text()) };
+    };
+
+    const ordCreateRes = await callWithCtx('/api/order/create', 'POST', {
+      kode_warung: 'KM-WS-A',
+      rowId: 'ord_ws_1',
+      data: { meja: 'Meja 3', menu: 'Nasi Goreng', qty: 2, harga: '15000', total: '30000' },
+    }, { 'X-Shop-Token': tokKasA });
+    assert.strictEqual(ordCreateRes.status, 200);
+    assert.strictEqual(wsDapA.sent.length, 1);
+    const ev1 = JSON.parse(wsDapA.sent[0]);
+    assert.strictEqual(ev1.type, 'order_created');
+    assert.strictEqual(ev1.seq, 1);
+    assert.ok(typeof ev1.ts === 'number' && ev1.data && ev1.data.id === 'ord_ws_1');
+    assert.strictEqual(wsDapB.sent.length, 0, 'Kedai B dilarang menerima broadcast Kedai A');
+
+    // 7. Katalog order (source:'katalog', status 'tunggu') broadcasts order_created to Kedai A
+    const katOrdRes = await callWithCtx('/api/order/create', 'POST', {
+      kode_warung: 'KM-WS-A',
+      source: 'katalog',
+      rowId: 'ord_ws_kat_1',
+      data: { meja: 'Meja 5', menu: 'Es Kopi', qty: 1, harga: '10000', total: '10000' },
+    });
+    assert.strictEqual(katOrdRes.status, 200);
+    assert.strictEqual(katOrdRes.body.row.status, 'tunggu');
+    assert.strictEqual(JSON.parse(wsDapA.sent[1]).seq, 2);
+
+    // 8. Update order status -> order_updated seq = 3
+    const ordUpdRes = await callWithCtx('/api/order/update', 'POST', {
+      kode_warung: 'KM-WS-A',
+      id: 'ord_ws_1',
+      data: { status: 'masak' },
+    }, { 'X-Shop-Token': tokDapA });
+    assert.strictEqual(ordUpdRes.status, 200);
+    const ev3 = JSON.parse(wsKasA.sent[2]);
+    assert.strictEqual(ev3.type, 'order_updated');
+    assert.strictEqual(ev3.seq, 3);
+    assert.strictEqual(ev3.data.status, 'masak');
+
+    // 9. Role filtering: log_created ONLY goes to bos & kasir (NOT pelayan or dapur)
+    const dapCountBeforeLog = wsDapA.sent.length;
+    const pelCountBeforeLog = wsPelA.sent.length;
+    const bosCountBeforeLog = wsBosA.sent.length;
+    const kasCountBeforeLog = wsKasA.sent.length;
+    const logRes = await callWithCtx('/api/log/create', 'POST', {
+      kode_warung: 'KM-WS-A',
+      rowId: 'log_ws_1',
+      data: { aksi: 'TEST_LOG', detail: 'Audit cek role' },
+    }, { 'X-Shop-Token': tokBosA });
+    assert.strictEqual(logRes.status, 200);
+    assert.strictEqual(wsBosA.sent.length, bosCountBeforeLog + 1);
+    assert.strictEqual(wsKasA.sent.length, kasCountBeforeLog + 1);
+    assert.strictEqual(wsDapA.sent.length, dapCountBeforeLog, 'Dapur tidak boleh menerima log_created');
+    assert.strictEqual(wsPelA.sent.length, pelCountBeforeLog, 'Pelayan tidak boleh menerima log_created');
+    const evLog = JSON.parse(wsBosA.sent[wsBosA.sent.length - 1]);
+    assert.strictEqual(evLog.type, 'log_created');
+    assert.strictEqual(evLog.seq, 4);
+
+    // 10. Menu/Staf/Meja/Dapur/Setting/Pengaturan/Webhook broadcast payload checks
+    const stafRes = await callWithCtx('/api/staf/create', 'POST', {
+      kode_warung: 'KM-WS-A',
+      rowId: 'stf_ws_new',
+      data: { nama: 'Siti', peran: 'Kasir', pin: '9876' },
+    }, { 'X-Shop-Token': tokBosA });
+    assert.strictEqual(stafRes.status, 200);
+    const evStaf = JSON.parse(wsBosA.sent[wsBosA.sent.length - 1]);
+    assert.strictEqual(evStaf.type, 'staf_created');
+    assert.strictEqual(evStaf.data.pin, undefined, 'Broadcast staf dilarang membocorkan pin');
+
+    await callWithCtx('/api/menu/create', 'POST', {
+      kode_warung: 'KM-WS-A',
+      rowId: 'mn_ws_1',
+      data: { nama: 'Soto Ayam', harga: 18000, dapur: 'Dapur 1' },
+    }, { 'X-Shop-Token': tokBosA });
+    const evMenu = JSON.parse(wsKasA.sent[wsKasA.sent.length - 1]);
+    assert.strictEqual(evMenu.type, 'menu_created');
+    assert.ok(evMenu.data.versi_menu >= 2, 'Broadcast menu wajib sertakan versi_menu');
+
+    await callWithCtx('/api/setting/set', 'POST', {
+      kode_warung: 'KM-WS-A',
+      keyPrefix: 'pajak',
+      data: { pajakPersen: 10 },
+    }, { 'X-Shop-Token': tokBosA });
+    const evSet = JSON.parse(wsKasA.sent[wsKasA.sent.length - 1]);
+    assert.strictEqual(evSet.type, 'setting_changed');
+    assert.deepStrictEqual(evSet.data, { keyPrefix: 'pajak' });
+
+    await callWithCtx('/api/webhook/payment', 'POST', {
+      orderIds: ['ord_wh_1'],
+      status_pembayaran: 'paid',
+    }, { 'X-Webhook-Secret': 'wh_sec_test' });
+    const evWh = JSON.parse(wsDapA.sent[wsDapA.sent.length - 1]);
+    assert.strictEqual(evWh.type, 'order_updated');
+    assert.deepStrictEqual(evWh.data, { id: 'ord_wh_1', status: 'baru', bayar: 'QRIS' });
+
+    // 11. Concurrent broadcasts never duplicate seq & survive DO restart
+    const seqBeforeBurst = JSON.parse(wsBosA.sent[wsBosA.sent.length - 1]).seq;
+    const roomStubA = baseEnv.KEDAI_ROOM.get(baseEnv.KEDAI_ROOM.idFromName('KM-WS-A'));
+    await Promise.all(
+      Array.from({ length: 10 }, (_, idx) => roomStubA.fetch('https://kedai-room.internal/__internal/broadcast', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Kedai-Internal': '1' },
+        body: JSON.stringify({ kode: 'KM-WS-A', type: 'order_updated', data: { idx }, roles: ['bos'] }),
+      }))
+    );
+    const burstSeqs = wsBosA.sent.slice(-10).map((s) => JSON.parse(s).seq);
+    assert.strictEqual(new Set(burstSeqs).size, 10, 'seq tidak boleh dobel saat broadcast bersamaan');
+    assert.deepStrictEqual(
+      burstSeqs,
+      Array.from({ length: 10 }, (_, i) => seqBeforeBurst + i + 1),
+      'seq harus berurutan kontinu'
+    );
+
+    // Simulate DO eviction/restart: delete in-memory DO instance while keeping storage + sockets
+    doInstances.delete('room:KM-WS-A');
+    const restartedRoom = baseEnv.KEDAI_ROOM.get(baseEnv.KEDAI_ROOM.idFromName('KM-WS-A'));
+    const afterRestartRes = await restartedRoom.fetch('https://kedai-room.internal/__internal/broadcast', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Kedai-Internal': '1' },
+      body: JSON.stringify({ kode: 'KM-WS-A', type: 'order_updated', data: { afterRestart: true }, roles: ['bos'] }),
+    });
+    const afterRestartJson = await afterRestartRes.json();
+    assert.strictEqual(afterRestartJson.seq, seqBeforeBurst + 11, 'seq wajib persist di storage dan lanjut setelah DO restart');
+
+    // 12. Broadcast failure (stub throws) NEVER breaks main D1 API response
+    const brokenEnv = makeMockWorkerEnv({ DB: baseEnv.DB, ADMIN_KV: baseEnv.ADMIN_KV });
+    brokenEnv.KEDAI_ROOM = {
+      idFromName() { return 'broken'; },
+      get() { return { async fetch() { throw new Error('DO network boom'); } }; },
+    };
+    const failBcReq = new Request('https://warungku.test/api/order/create', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Shop-Token': tokKasA },
+      body: JSON.stringify({
+        kode_warung: 'KM-WS-A',
+        rowId: 'ord_fail_bc_1',
+        data: { meja: 'Meja 7', menu: 'Bakmi', qty: 1, harga: '12000', total: '12000' },
+      }),
+    });
+    const failBcResp = await worker.fetch(failBcReq, brokenEnv, mockCtx);
+    await flushBg();
+    assert.strictEqual(failBcResp.status, 200);
+    const failBcBody = JSON.parse(await failBcResp.text());
+    assert.strictEqual(failBcBody.ok, true, 'API utama wajib tetap ok:true walau broadcast gagal');
+    assert.ok(baseEnv.DB._tables.orders.some((o) => o.id === 'ord_fail_bc_1'), 'Order tetap tersimpan di D1 saat broadcast gagal');
+
+    // 13. Client message other than 'ping' closes with 1008 'listen-only'
+    const serverWsBos = doSockets.get('room:KM-WS-A')[0];
+    await doInstances.get('room:KM-WS-A').inst.webSocketMessage(serverWsBos, '{"cmd":"hack"}');
+    assert.deepStrictEqual(serverWsBos.closed, { code: 1008, reason: 'listen-only' }, 'Pesan client selain ping wajib close 1008');
+
+    // webSocketClose & webSocketError handlers run cleanly without throwing
+    await doInstances.get('room:KM-WS-A').inst.webSocketClose(serverWsBos, 1008, 'listen-only', true);
+    await doInstances.get('room:KM-WS-A').inst.webSocketError(serverWsBos, new Error('socket reset'));
+  } finally {
+    globalThis.Response = OrigResponse;
+    globalThis.WebSocketPair = OrigWebSocketPair;
+    globalThis.WebSocketRequestResponsePair = OrigPair;
+  }
+}
+
 (async () => {
   await testPajakDanService();
   await testHargaDiskonDanSplitProportion();
@@ -2985,7 +3350,8 @@ async function testCacheLapis2DanLapis3DanVersiMenuPerToko() {
   await testKasirPelayanVersiMenuStrukDanStatusBadge();
   await testBosOfflineRejectDanRedButtonError();
   await testCacheLapis2DanLapis3DanVersiMenuPerToko();
-  console.log('ALL_TESTS_PASSED (25/25 suites)');
+  await testServerSubscribeKedaiRoomLangkah2();
+  console.log('ALL_TESTS_PASSED (26/26 suites)');
 })().catch((err) => {
   console.error(err);
   process.exit(1);

@@ -84,6 +84,40 @@ function json(obj, status = 200, extraHeaders = {}) {
   });
 }
 
+const ALL_SHOP_ROLES = ['bos', 'kasir', 'pelayan', 'dapur'];
+
+function broadcastToKedai(env, ctx, kode, type, data = {}, roles = ALL_SHOP_ROLES) {
+  try {
+    const cleanKode = String(kode || '').trim().toUpperCase();
+    if (!cleanKode || !env || !env.KEDAI_ROOM) return;
+    const targetRoles = (Array.isArray(roles) && roles.length ? roles : ALL_SHOP_ROLES)
+      .map((r) => String(r || '').trim().toLowerCase())
+      .filter(Boolean);
+    const task = (async () => {
+      try {
+        const roomId = env.KEDAI_ROOM.idFromName(cleanKode);
+        const stub = env.KEDAI_ROOM.get(roomId);
+        await stub.fetch('https://kedai-room.internal/__internal/broadcast', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Kedai-Internal': '1',
+          },
+          body: JSON.stringify({
+            kode: cleanKode,
+            type: String(type || ''),
+            data: data === undefined ? null : data,
+            roles: targetRoles,
+          }),
+        });
+      } catch (_) {}
+    })();
+    if (ctx && typeof ctx.waitUntil === 'function') {
+      ctx.waitUntil(task);
+    }
+  } catch (_) {}
+}
+
 async function safeEqual(a, b) {
   if (typeof a !== 'string' || typeof b !== 'string') return false;
   const enc = new TextEncoder();
@@ -1336,6 +1370,163 @@ async function verifyOtpOwnerSession(env, otpSession, ownerEmail) {
   return true;
 }
 
+export class KedaiRoom {
+  constructor(state, env) {
+    this.state = state;
+    this.env = env;
+    this.seq = null;
+    this._seqQueue = Promise.resolve();
+    if (state && typeof state.setWebSocketAutoResponse === 'function' && typeof WebSocketRequestResponsePair !== 'undefined') {
+      state.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
+    }
+    if (state && typeof state.blockConcurrencyWhile === 'function') {
+      state.blockConcurrencyWhile(async () => {
+        const stored = await this.state.storage.get('seq');
+        this.seq = Number(stored) || 0;
+      });
+    }
+  }
+
+  async _nextSeqAndSend(sendWithSeq) {
+    const run = this._seqQueue.then(async () => {
+      if (this.seq === null) {
+        const stored = await this.state.storage.get('seq');
+        this.seq = Number(stored) || 0;
+      }
+      const nextSeq = this.seq + 1;
+      await this.state.storage.put('seq', nextSeq);
+      this.seq = nextSeq;
+      return await sendWithSeq(nextSeq);
+    });
+    this._seqQueue = run.catch(() => {});
+    return run;
+  }
+
+  _readWsIdentity(ws) {
+    let att = {};
+    try {
+      if (ws && typeof ws.deserializeAttachment === 'function') {
+        att = ws.deserializeAttachment() || {};
+      }
+    } catch (_) { att = {}; }
+    let tags = [];
+    try {
+      if (this.state && typeof this.state.getTags === 'function') {
+        tags = this.state.getTags(ws) || [];
+      }
+    } catch (_) { tags = []; }
+    return {
+      kode: String(att.kode || tags[0] || '').trim().toUpperCase(),
+      role: String(att.role || tags[1] || '').trim().toLowerCase(),
+      nama: String(att.nama || tags[2] || '').trim(),
+    };
+  }
+
+  async fetch(request) {
+    const url = new URL(request.url);
+    if (request.headers.get('x-kedai-internal') !== '1') {
+      return new Response('Forbidden', { status: 403 });
+    }
+
+    if (url.pathname === '/__internal/subscribe' && request.method === 'GET') {
+      if (String(request.headers.get('upgrade') || '').toLowerCase() !== 'websocket') {
+        return new Response(JSON.stringify({ ok: false, error: 'Upgrade: websocket required' }), {
+          status: 426,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      const kode = String(request.headers.get('x-shop-kode') || '').trim().toUpperCase().slice(0, 80);
+      const role = String(request.headers.get('x-shop-role') || '').trim().toLowerCase().slice(0, 40);
+      const nama = String(request.headers.get('x-shop-nama') || '').trim().slice(0, 80);
+      if (!kode || !role) {
+        return new Response(JSON.stringify({ ok: false, error: 'Unauthorized' }), {
+          status: 401,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      const pair = new WebSocketPair();
+      const [client, server] = Object.values(pair);
+      this.state.acceptWebSocket(server, [kode, role, nama]);
+      if (typeof server.serializeAttachment === 'function') {
+        server.serializeAttachment({ kode, role, nama, connectedAt: Date.now() });
+      }
+      console.log('[KedaiRoom] connect', { kode, role, nama, code: 101, reason: 'upgrade' });
+      return new Response(null, { status: 101, webSocket: client });
+    }
+
+    if (url.pathname === '/__internal/broadcast' && request.method === 'POST') {
+      let body = {};
+      try { body = await request.json(); } catch (_) {}
+      const targetKode = String(body?.kode || '').trim().toUpperCase();
+      const type = String(body?.type || '').trim();
+      const data = body?.data === undefined ? null : body.data;
+      const rolesArr = Array.isArray(body?.roles) && body.roles.length
+        ? body.roles.map((r) => String(r || '').trim().toLowerCase()).filter(Boolean)
+        : ALL_SHOP_ROLES;
+      const allowedSet = new Set(rolesArr);
+
+      const result = await this._nextSeqAndSend(async (seq) => {
+        const payloadStr = JSON.stringify({
+          type,
+          seq,
+          ts: Date.now(),
+          data,
+        });
+        const sockets = (this.state && typeof this.state.getWebSockets === 'function')
+          ? this.state.getWebSockets()
+          : [];
+        let sent = 0;
+        for (const ws of sockets) {
+          const ident = this._readWsIdentity(ws);
+          if (targetKode && ident.kode && ident.kode !== targetKode) continue;
+          if (!allowedSet.has(ident.role)) continue;
+          try {
+            ws.send(payloadStr);
+            sent++;
+          } catch (_) {}
+        }
+        return { seq, sent };
+      });
+      return new Response(JSON.stringify({ ok: true, seq: result.seq, sent: result.sent }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+
+    return new Response('Not found', { status: 404 });
+  }
+
+  async webSocketMessage(ws, message) {
+    if (typeof message === 'string' && message === 'ping') {
+      try { ws.send('pong'); } catch (_) {}
+      return;
+    }
+    try { ws.close(1008, 'listen-only'); } catch (_) {}
+  }
+
+  async webSocketClose(ws, code, reason) {
+    const ident = this._readWsIdentity(ws);
+    console.log('[KedaiRoom] close', {
+      kode: ident.kode,
+      role: ident.role,
+      nama: ident.nama,
+      code,
+      reason: String(reason || ''),
+    });
+  }
+
+  async webSocketError(ws, error) {
+    const ident = this._readWsIdentity(ws);
+    console.log('[KedaiRoom] error', {
+      kode: ident.kode,
+      role: ident.role,
+      nama: ident.nama,
+      code: 1011,
+      reason: String((error && error.message) || error || 'ws_error'),
+    });
+  }
+}
+
 // ---------- router ----------
 export default {
   async fetch(request, env, ctx) {
@@ -1346,6 +1537,9 @@ export default {
     const SENSITIVE = new Set(['/server.js', '/worker.js', '/worker.mjs', '/worker.appwrite.mjs', '/schema.sql', '/fix-d1.sql', '/migration-sync-d1.sql', '/wrangler.toml', '/package.json', '/package-lock.json', '/bun.lock', '/bun.lockb', '/metadata.json', '/.env', '/.env.example', '/RESTORE.md']);
     if (SENSITIVE.has(path) || path.endsWith('.sql') || path.startsWith('/tests/') || path.startsWith('/.github/') || path.startsWith('/private_backups/')) {
       return new Response('Not found', { status: 404 });
+    }
+    if (path.startsWith('/__internal/')) {
+      return json({ ok: false, error: 'Forbidden' }, 403);
     }
     if (!path.startsWith('/api/')) {
       if (env.ASSETS) return env.ASSETS.fetch(request);
@@ -1362,6 +1556,35 @@ export default {
           'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Admin-Token, X-Shop-Token',
         }
       });
+    }
+
+    // REALTIME SUBSCRIBE (WebSocket Hibernation via KedaiRoom DO)
+    if (path === '/api/subscribe' && method === 'GET') {
+      const cleanKode = String(url.searchParams.get('kode') || url.searchParams.get('kode_warung') || '').trim().toUpperCase();
+      const queryToken = String(url.searchParams.get('token') || '').trim();
+      const reqBaru = new Request(request.url, {
+        method: 'GET',
+        headers: queryToken ? { 'x-shop-token': queryToken } : {},
+      });
+      const auth = await verifyShopSession(reqBaru, env, cleanKode, ALL_SHOP_ROLES);
+      if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+      if (String(request.headers.get('upgrade') || '').toLowerCase() !== 'websocket') {
+        return json({ ok: false, error: 'Upgrade: websocket required' }, 426);
+      }
+      if (!env.KEDAI_ROOM) {
+        return json({ ok: false, error: 'KEDAI_ROOM belum di-bind di environment server.' }, 503);
+      }
+      const roomId = env.KEDAI_ROOM.idFromName(auth.kode);
+      const stub = env.KEDAI_ROOM.get(roomId);
+      const doHeaders = new Headers(request.headers);
+      doHeaders.set('x-kedai-internal', '1');
+      doHeaders.set('x-shop-kode', auth.kode);
+      doHeaders.set('x-shop-role', auth.role);
+      doHeaders.set('x-shop-nama', String((auth.session && auth.session.nama) || ''));
+      return stub.fetch(new Request('https://kedai-room.internal/__internal/subscribe', {
+        method: 'GET',
+        headers: doHeaders,
+      }));
     }
 
     const needAdmin = (path.startsWith('/api/admin/') && path !== '/api/admin/session' && path !== '/api/admin/login');
@@ -2618,7 +2841,9 @@ export default {
           throw err;
         }
         const created = await getD1RowById(env, 'stafs', rid);
-        return json({ ok: true, row: sanitizeStaf(created) });
+        const safeCreated = sanitizeStaf(created);
+        broadcastToKedai(env, ctx, auth.kode, 'staf_created', safeCreated, ALL_SHOP_ROLES);
+        return json({ ok: true, row: safeCreated });
       }
       if (path === '/api/staf/update' && method === 'POST') {
         if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
@@ -2648,7 +2873,9 @@ export default {
         const vals = [...cols.map(c => patch[c]), now, id];
         await d1Run(env, 'UPDATE stafs SET ' + sets.join(', ') + ' WHERE id = ?', vals);
         const updated = await getD1RowById(env, 'stafs', id);
-        return json({ ok: true, row: sanitizeStaf(updated) });
+        const safeUpdated = sanitizeStaf(updated);
+        broadcastToKedai(env, ctx, auth.kode, 'staf_updated', safeUpdated, ALL_SHOP_ROLES);
+        return json({ ok: true, row: safeUpdated });
       }
       if (path === '/api/staf/delete' && method === 'POST') {
         if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
@@ -2662,6 +2889,7 @@ export default {
         if (!existing) return json({ ok: false, error: 'Staf tidak ditemukan.' }, 404);
         if (String(existing.kedai || '').trim().toUpperCase() !== auth.kode) return json({ ok: false, error: 'Akses ditolak: beda warung.' }, 403);
         await d1Run(env, 'DELETE FROM stafs WHERE id = ?', [id]);
+        broadcastToKedai(env, ctx, auth.kode, 'staf_deleted', { id }, ALL_SHOP_ROLES);
         return json({ ok: true });
       }
 
@@ -2697,6 +2925,7 @@ export default {
           throw err;
         }
         const created = await getD1RowById(env, 'dapurs', rid);
+        broadcastToKedai(env, ctx, auth.kode, 'dapur_created', created, ALL_SHOP_ROLES);
         return json({ ok: true, row: created });
       }
       if (path === '/api/dapur/update' && method === 'POST') {
@@ -2716,6 +2945,7 @@ export default {
         const now = new Date().toISOString();
         await d1Run(env, 'UPDATE dapurs SET nama = ?, updated_at = ? WHERE id = ?', [nama, now, id]);
         const updated = await getD1RowById(env, 'dapurs', id);
+        broadcastToKedai(env, ctx, auth.kode, 'dapur_updated', updated, ALL_SHOP_ROLES);
         return json({ ok: true, row: updated });
       }
       if (path === '/api/dapur/delete' && method === 'POST') {
@@ -2730,6 +2960,7 @@ export default {
         if (!existing) return json({ ok: false, error: 'Dapur tidak ditemukan.' }, 404);
         if (String(existing.kedai || '').trim().toUpperCase() !== auth.kode) return json({ ok: false, error: 'Akses ditolak: beda warung.' }, 403);
         await d1Run(env, 'DELETE FROM dapurs WHERE id = ?', [id]);
+        broadcastToKedai(env, ctx, auth.kode, 'dapur_deleted', { id }, ALL_SHOP_ROLES);
         return json({ ok: true });
       }
 
@@ -2764,6 +2995,7 @@ export default {
           throw err;
         }
         const created = await getD1RowById(env, 'mejas', rid);
+        broadcastToKedai(env, ctx, auth.kode, 'meja_created', created, ALL_SHOP_ROLES);
         return json({ ok: true, row: created });
       }
       if (path === '/api/meja/update' && method === 'POST') {
@@ -2783,6 +3015,7 @@ export default {
         const now = new Date().toISOString();
         await d1Run(env, 'UPDATE mejas SET nama = ?, updated_at = ? WHERE id = ?', [nama, now, id]);
         const updated = await getD1RowById(env, 'mejas', id);
+        broadcastToKedai(env, ctx, auth.kode, 'meja_updated', updated, ALL_SHOP_ROLES);
         return json({ ok: true, row: updated });
       }
       if (path === '/api/meja/delete' && method === 'POST') {
@@ -2797,6 +3030,7 @@ export default {
         if (!existing) return json({ ok: false, error: 'Meja tidak ditemukan.' }, 404);
         if (String(existing.kedai || '').trim().toUpperCase() !== auth.kode) return json({ ok: false, error: 'Akses ditolak: beda warung.' }, 403);
         await d1Run(env, 'DELETE FROM mejas WHERE id = ?', [id]);
+        broadcastToKedai(env, ctx, auth.kode, 'meja_deleted', { id }, ALL_SHOP_ROLES);
         return json({ ok: true });
       }
 
@@ -2852,6 +3086,7 @@ export default {
           getD1RowById(env, 'menus', rid),
           bumpShopMenuVersion(env, auth.kode),
         ]);
+        broadcastToKedai(env, ctx, auth.kode, 'menu_created', { ...(created || {}), versi_menu: versiMenu }, ALL_SHOP_ROLES);
         return json({ ok: true, row: created, versi_menu: versiMenu });
       }
       if (path === '/api/menu/update' && method === 'POST') {
@@ -2892,6 +3127,7 @@ export default {
           getD1RowById(env, 'menus', id),
           bumpShopMenuVersion(env, auth.kode),
         ]);
+        broadcastToKedai(env, ctx, auth.kode, 'menu_updated', { ...(updated || {}), versi_menu: versiMenu }, ALL_SHOP_ROLES);
         return json({ ok: true, row: updated, versi_menu: versiMenu });
       }
       if (path === '/api/menu/delete' && method === 'POST') {
@@ -2907,6 +3143,7 @@ export default {
         if (String(existing.kedai || '').trim().toUpperCase() !== auth.kode) return json({ ok: false, error: 'Akses ditolak: beda warung.' }, 403);
         await d1Run(env, 'DELETE FROM menus WHERE id = ?', [id]);
         const versiMenu = await bumpShopMenuVersion(env, auth.kode);
+        broadcastToKedai(env, ctx, auth.kode, 'menu_deleted', { id, versi_menu: versiMenu }, ALL_SHOP_ROLES);
         return json({ ok: true, versi_menu: versiMenu });
       }
 
@@ -2993,6 +3230,7 @@ export default {
           throw err;
         }
         const created = await getD1RowById(env, 'orders', rid);
+        broadcastToKedai(env, ctx, auth.kode, 'order_created', created, ALL_SHOP_ROLES);
         return json({ ok: true, row: created });
       }
       if (path === '/api/order/update' && method === 'POST') {
@@ -3039,6 +3277,7 @@ export default {
         const vals = [...cols.map(c => patch[c]), now, id];
         await d1Run(env, 'UPDATE orders SET ' + sets.join(', ') + ' WHERE id = ?', vals);
         const updated = await getD1RowById(env, 'orders', id);
+        broadcastToKedai(env, ctx, auth.kode, 'order_updated', updated, ALL_SHOP_ROLES);
         return json({ ok: true, row: updated });
       }
       if (path === '/api/order/delete' && method === 'POST') {
@@ -3056,6 +3295,7 @@ export default {
           return json({ ok: false, error: 'Hanya BOS yang boleh menghapus/mengarsip order selesai.' }, 403);
         }
         await d1Run(env, 'DELETE FROM orders WHERE id = ?', [id]);
+        broadcastToKedai(env, ctx, auth.kode, 'order_deleted', { id }, ALL_SHOP_ROLES);
         return json({ ok: true });
       }
 
@@ -3094,6 +3334,7 @@ export default {
           throw err;
         }
         const created = await getD1RowById(env, 'logs', rid);
+        broadcastToKedai(env, ctx, auth.kode, 'log_created', created, ['bos', 'kasir']);
         return json({ ok: true, row: created });
       }
 
@@ -3155,6 +3396,7 @@ export default {
           if (keyPrefix === 'tz') invalidateShopTzCache(env, auth.kode);
           if (keyPrefix === 'katalog_extra') invalidateShopKatalogCache(env, auth.kode);
           const updated = await getD1RowById(env, 'settings', existing.id);
+          broadcastToKedai(env, ctx, auth.kode, 'setting_changed', { keyPrefix }, ALL_SHOP_ROLES);
           return json({ ok: true, key, row: updated });
         }
         const rid = makeRowIdSafe();
@@ -3162,6 +3404,7 @@ export default {
         if (keyPrefix === 'tz') invalidateShopTzCache(env, auth.kode);
         if (keyPrefix === 'katalog_extra') invalidateShopKatalogCache(env, auth.kode);
         const created = await getD1RowById(env, 'settings', rid);
+        broadcastToKedai(env, ctx, auth.kode, 'setting_changed', { keyPrefix }, ALL_SHOP_ROLES);
         return json({ ok: true, key, row: created });
       }
 
@@ -3232,6 +3475,7 @@ export default {
           );
           invalidateShopKatalogCache(env, auth.kode);
           const updated = await getD1RowById(env, 'pengaturan', existing.id);
+          broadcastToKedai(env, ctx, auth.kode, 'pengaturan_changed', updated, ALL_SHOP_ROLES);
           return json({ ok: true, row: updated });
         }
 
@@ -3243,6 +3487,7 @@ export default {
         );
         invalidateShopKatalogCache(env, auth.kode);
         const created = await getD1RowById(env, 'pengaturan', rid);
+        broadcastToKedai(env, ctx, auth.kode, 'pengaturan_changed', created, ALL_SHOP_ROLES);
         return json({ ok: true, row: created });
       }
 
@@ -3579,7 +3824,13 @@ export default {
           const res = (typeof nextItems === 'string' && nextItems.length <= 255)
             ? await d1Run(env, 'UPDATE orders SET status = ?, bayar = ?, items = ?, updated_at = ? WHERE id = ?', ['baru', 'QRIS', nextItems, now, rowId])
             : await d1Run(env, 'UPDATE orders SET status = ?, bayar = ?, updated_at = ? WHERE id = ?', ['baru', 'QRIS', now, rowId]);
-          if (res && (!res.meta || res.meta.changes > 0)) promotedIds.push(rowId);
+          if (res && (!res.meta || res.meta.changes > 0)) {
+            promotedIds.push(rowId);
+            const rowKode = String(row.kedai || body.kode_warung || '').trim().toUpperCase();
+            if (rowKode) {
+              broadcastToKedai(env, ctx, rowKode, 'order_updated', { id: rowId, status: 'baru', bayar: 'QRIS' }, ALL_SHOP_ROLES);
+            }
+          }
         }
         return json({ ok: true, promotedCount: promotedIds.length, orderIds: promotedIds });
       }

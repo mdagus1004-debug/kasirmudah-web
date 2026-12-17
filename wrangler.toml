@@ -25,3 +25,11 @@ bucket_name = "warungku-backups"
 
 [triggers]
 crons = ["0 */6 * * *"]
+
+[[durable_objects.bindings]]
+name = "KEDAI_ROOM"
+class_name = "KedaiRoom"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["KedaiRoom"]
