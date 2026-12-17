@@ -218,6 +218,12 @@ function fmtAngkaAdmin(n){
   var val = Number(n) || 0;
   return val.toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 }
+function fmtHargaAdmin(harga, mataUang){ // PERBAIKAN IDR: format harga admin sesuai mata uang
+  var cur = String(mataUang || 'MYR').toUpperCase(); // PERBAIKAN IDR:
+  var val = Number(harga) || 0; // PERBAIKAN IDR:
+  if(cur === 'IDR') return 'Rp ' + Math.round(val).toLocaleString('id-ID'); // PERBAIKAN IDR:
+  return 'RM ' + fmtAngkaAdmin(val); // PERBAIKAN IDR:
+} // PERBAIKAN IDR:
 function setPesan(msg, isOk){
   var el = document.getElementById('pesan');
   if(!el) return;
@@ -345,7 +351,12 @@ async function loadOverview(){
   document.getElementById('kpiAktif').textContent = sum.totalTokoAktif !== undefined ? sum.totalTokoAktif : '-';
   document.getElementById('kpiVerif').textContent = sum.totalMenungguVerifikasi !== undefined ? sum.totalMenungguVerifikasi : '-';
   document.getElementById('kpiHabis').textContent = sum.totalMauHabis7Hari !== undefined ? sum.totalMauHabis7Hari : '-';
-  document.getElementById('kpiPemasukan').textContent = 'RM ' + fmtAngkaAdmin(sum.pemasukanBulanIni || 0);
+  var kpiPemEl = document.getElementById('kpiPemasukan'); // PERBAIKAN IDR: tampilkan pemasukan RM dan Rp terpisah
+  if(kpiPemEl){ // PERBAIKAN IDR:
+    var myrTotal = sum.pemasukanBulanIniMYR !== undefined ? sum.pemasukanBulanIniMYR : (sum.pemasukanBulanIni || 0); // PERBAIKAN IDR:
+    var idrTotal = sum.pemasukanBulanIniIDR || 0; // PERBAIKAN IDR:
+    kpiPemEl.innerHTML = '<div>' + esc(fmtHargaAdmin(myrTotal, 'MYR')) + '</div><div style="font-size:15px;margin-top:2px">' + esc(fmtHargaAdmin(idrTotal, 'IDR')) + '</div>'; // PERBAIKAN IDR:
+  } // PERBAIKAN IDR:
 
   // Render Pengingat Otomatis
   var remRows = Array.isArray(res.data.reminders) ? res.data.reminders : [];
@@ -458,9 +469,11 @@ function renderDetailToko(data){
 
   var riwayatBayarHtml = bayaran.length
     ? bayaran.map(function(p){
+        var pCur = p.mata_uang || 'MYR'; // PERBAIKAN IDR: mata uang riwayat bayar
+        var pHarga = p.harga_paket_tampilan !== undefined ? Number(p.harga_paket_tampilan) : (pCur === 'IDR' ? Math.round((Number(p.harga_paket) || 0) * 3000) : (Number(p.harga_paket) || 0)); // PERBAIKAN IDR:
         return '<div class="item" style="margin-top:6px;padding:8px">' +
           '<div class="row" style="justify-content:space-between"><div><b style="font-family:monospace">' + esc(p.nomor_pesanan || '-') + '</b> &bull; ' + esc(p.paket || p.jenis_addon || '-') + '</div>' + badgeStatusPay(p.status) + '</div>' +
-          '<div class="meta">Tipe: ' + esc(p.type) + ' &bull; Paket: RM ' + esc(p.harga_paket) + ' &bull; Dibayar: RM ' + esc(p.jumlah_dibayar) + ' &bull; Tgl: ' + esc(fmtWaktu(p.diproses_pada || p.created_at)) + '</div>' +
+          '<div class="meta">Tipe: ' + esc(p.type) + ' &bull; Paket: ' + esc(fmtHargaAdmin(pHarga, pCur)) + ' &bull; Dibayar: ' + esc(fmtHargaAdmin(p.jumlah_dibayar, pCur)) + ' &bull; Tgl: ' + esc(fmtWaktu(p.diproses_pada || p.created_at)) + '</div>' + // PERBAIKAN IDR: format harga riwayat
           (p.alasan_tolak ? '<div class="mismatch-warn">Alasan Tolak: ' + esc(p.alasan_tolak) + '</div>' : '') +
         '</div>';
       }).join('')
@@ -605,7 +618,7 @@ async function unduhLaporanBulanan(){
       return '"' + str.replace(/"/g, '""') + '"';
     };
     var lines = [];
-    lines.push(['Nomor Pesanan', 'Tanggal', 'Kode Toko', 'Nama Toko', 'No HP', 'Tipe', 'Paket', 'Jumlah Dibayar (RM)'].map(csvCell).join(','));
+    lines.push(['Nomor Pesanan', 'Tanggal', 'Kode Toko', 'Nama Toko', 'No HP', 'Tipe', 'Paket', 'Mata Uang', 'Jumlah Dibayar'].map(csvCell).join(',')); // PERBAIKAN IDR: tambah kolom Mata Uang
     var items = Array.isArray(r.data.items) ? r.data.items : [];
     items.forEach(function(it){
       lines.push([
@@ -616,10 +629,14 @@ async function unduhLaporanBulanan(){
         it.no_wa || '-',
         it.tipe || '-',
         it.paket || '-',
+        it.mata_uang || 'MYR', // PERBAIKAN IDR: kolom mata uang per transaksi
         Number(it.jumlah_dibayar) || 0
       ].map(csvCell).join(','));
     });
-    lines.push(['', '', '', '', '', '', 'TOTAL PEMASUKAN (' + (r.data.bulan || bulan) + ')', Number(r.data.total_pemasukan) || 0].map(csvCell).join(','));
+    var totalMyr = r.data.total_pemasukan_myr !== undefined ? Number(r.data.total_pemasukan_myr) : (Number(r.data.total_pemasukan) || 0); // PERBAIKAN IDR: total MYR terpisah
+    var totalIdr = Number(r.data.total_pemasukan_idr) || 0; // PERBAIKAN IDR: total IDR terpisah
+    lines.push(['', '', '', '', '', '', 'TOTAL PEMASUKAN MYR (' + (r.data.bulan || bulan) + ')', 'MYR', totalMyr].map(csvCell).join(',')); // PERBAIKAN IDR: baris total MYR
+    lines.push(['', '', '', '', '', '', 'TOTAL PEMASUKAN IDR (' + (r.data.bulan || bulan) + ')', 'IDR', totalIdr].map(csvCell).join(',')); // PERBAIKAN IDR: baris total IDR
     var blob = new Blob([lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
     var urlObj = URL.createObjectURL(blob);
     var a = document.createElement('a');
@@ -629,7 +646,7 @@ async function unduhLaporanBulanan(){
     a.click();
     document.body.removeChild(a);
     setTimeout(function(){ URL.revokeObjectURL(urlObj); }, 1000);
-    setPesan('Laporan ' + (r.data.bulan || '') + ' diunduh (' + items.length + ' transaksi, total RM ' + fmtAngkaAdmin(r.data.total_pemasukan || 0) + ')', true);
+    setPesan('Laporan ' + (r.data.bulan || '') + ' diunduh (' + items.length + ' transaksi, total ' + fmtHargaAdmin(totalMyr, 'MYR') + ' / ' + fmtHargaAdmin(totalIdr, 'IDR') + ')', true); // PERBAIKAN IDR: ringkasan pesan pisah MYR & IDR
   }catch(e){
     setPesan(e.message || 'Gagal mengunduh laporan');
   }
@@ -707,17 +724,19 @@ async function loadList(){
     var tDef = tebakTierPaket(x.paket);
     var pDef = tebakPeriodePaket(x.paket, x.tambah_hari);
     var hargaPaket = Number(x.harga_paket) || 0;
+    var mataUang = x.mata_uang || 'MYR'; // PERBAIKAN IDR: ambil mata uang transaksi
+    var hargaValid = x.harga_paket_tampilan !== undefined ? Number(x.harga_paket_tampilan) : (mataUang === 'IDR' ? Math.round(hargaPaket * 3000) : hargaPaket); // PERBAIKAN IDR: harga validasi sesuai mata uang
     var jumlahBayar = Number(x.jumlah_dibayar) || 0;
     var isVerify = x.status === 'Menunggu Verifikasi';
     var hasProof = Boolean(x.bukti_bayar);
-    var amountMatch = hargaPaket > 0 && jumlahBayar === hargaPaket;
+    var amountMatch = hargaValid > 0 && jumlahBayar === hargaValid; // PERBAIKAN IDR: bandingkan dengan hargaValid
     var canApprove = isVerify && hasProof && amountMatch;
 
     var warnHtml = '';
     if(isVerify && !hasProof){
       warnHtml = '<div class="mismatch-warn">Bukti transfer belum ada &mdash; tombol Setuju dinonaktifkan.</div>';
     } else if(isVerify && !amountMatch){
-      warnHtml = '<div class="mismatch-warn">Jumlah dibayar (RM ' + esc(jumlahBayar) + ') tidak sama dengan harga paket (RM ' + esc(hargaPaket) + ') &mdash; tombol Setuju dinonaktifkan.</div>';
+      warnHtml = '<div class="mismatch-warn">Jumlah dibayar (' + esc(fmtHargaAdmin(jumlahBayar, mataUang)) + ') tidak sama dengan harga paket (' + esc(fmtHargaAdmin(hargaValid, mataUang)) + ') &mdash; tombol Setuju dinonaktifkan.</div>'; // PERBAIKAN IDR: warning pakai fmtHargaAdmin
     }
 
     return '<div class="item">' +
@@ -730,7 +749,7 @@ async function loadList(){
       '<div class="pay-detail-grid">' +
         '<div>' +
           '<div>Paket: <b>' + esc(x.paket) + '</b></div>' +
-          '<div class="meta">Jumlah Harus Dibayar: <b>RM ' + esc(hargaPaket) + '</b> &bull; Jumlah Dikirim User: <b>RM ' + esc(jumlahBayar) + '</b> &bull; Tgl Transfer: <b>' + esc(x.tanggal_bayar || '-') + '</b></div>' +
+          '<div class="meta">Jumlah Harus Dibayar: <b>' + esc(fmtHargaAdmin(hargaValid, mataUang)) + '</b> &bull; Jumlah Dikirim User: <b>' + esc(fmtHargaAdmin(jumlahBayar, mataUang)) + '</b> &bull; Tgl Transfer: <b>' + esc(x.tanggal_bayar || '-') + '</b></div>' + // PERBAIKAN IDR: tampilkan jumlah pakai fmtHargaAdmin
           '<div class="meta">Diajukan: ' + esc(x.diajukan_oleh || x.email_pembeli || '-') + ' (' + esc(fmtWaktu(x.diajukan_pada || x.created_at)) + ')</div>' +
           (x.dikirim_bukti_pada ? '<div class="meta">Bukti dikirim: ' + esc(fmtWaktu(x.dikirim_bukti_pada)) + '</div>' : '') +
           (x.diproses_pada ? '<div class="meta">Diproses: ' + esc(x.diproses_oleh || 'Admin') + ' (' + esc(fmtWaktu(x.diproses_pada)) + ')</div>' : '') +
@@ -818,17 +837,19 @@ async function loadAddonRequests(){
   el.innerHTML = rows.map(function(x){
     var id = ambilId(x);
     var hargaPaket = Number(x.harga_paket) || 0;
+    var mataUang = x.mata_uang || 'MYR'; // PERBAIKAN IDR: ambil mata uang transaksi add-on
+    var hargaValid = x.harga_paket_tampilan !== undefined ? Number(x.harga_paket_tampilan) : (mataUang === 'IDR' ? Math.round(hargaPaket * 3000) : hargaPaket); // PERBAIKAN IDR: harga validasi add-on
     var jumlahBayar = Number(x.jumlah_dibayar) || 0;
     var isVerify = x.status === 'Menunggu Verifikasi';
     var hasProof = Boolean(x.bukti_bayar);
-    var amountMatch = hargaPaket > 0 && jumlahBayar === hargaPaket;
+    var amountMatch = hargaValid > 0 && jumlahBayar === hargaValid; // PERBAIKAN IDR: bandingkan dengan hargaValid
     var canApprove = isVerify && hasProof && amountMatch;
 
     var warnHtml = '';
     if(isVerify && !hasProof){
       warnHtml = '<div class="mismatch-warn">Bukti transfer belum ada &mdash; tombol Setuju dinonaktifkan.</div>';
     } else if(isVerify && !amountMatch){
-      warnHtml = '<div class="mismatch-warn">Jumlah dibayar (RM ' + esc(jumlahBayar) + ') tidak sama dengan harga paket (RM ' + esc(hargaPaket) + ') &mdash; tombol Setuju dinonaktifkan.</div>';
+      warnHtml = '<div class="mismatch-warn">Jumlah dibayar (' + esc(fmtHargaAdmin(jumlahBayar, mataUang)) + ') tidak sama dengan harga paket (' + esc(fmtHargaAdmin(hargaValid, mataUang)) + ') &mdash; tombol Setuju dinonaktifkan.</div>'; // PERBAIKAN IDR: warning add-on pakai fmtHargaAdmin
     }
 
     return '<div class="item">' +
@@ -841,7 +862,7 @@ async function loadAddonRequests(){
       '<div class="pay-detail-grid">' +
         '<div>' +
           '<div>Paket: <b>' + esc(x.paket) + '</b></div>' +
-          '<div class="meta">Jumlah Harus Dibayar: <b>RM ' + esc(hargaPaket) + '</b> &bull; Jumlah Dikirim User: <b>RM ' + esc(jumlahBayar) + '</b> &bull; Tgl Transfer: <b>' + esc(x.tanggal_bayar || '-') + '</b></div>' +
+          '<div class="meta">Jumlah Harus Dibayar: <b>' + esc(fmtHargaAdmin(hargaValid, mataUang)) + '</b> &bull; Jumlah Dikirim User: <b>' + esc(fmtHargaAdmin(jumlahBayar, mataUang)) + '</b> &bull; Tgl Transfer: <b>' + esc(x.tanggal_bayar || '-') + '</b></div>' + // PERBAIKAN IDR: tampilkan jumlah add-on pakai fmtHargaAdmin
           '<div class="meta">Kuota: ' + esc(x.jumlah_lama) + ' &rarr; ' + esc(x.jumlah_baru) + ' &bull; Diajukan: ' + esc(x.diajukan_oleh || x.email_pembeli || '-') + ' (' + esc(fmtWaktu(x.diajukan_pada || x.created_at)) + ')</div>' +
           (x.dikirim_bukti_pada ? '<div class="meta">Bukti dikirim: ' + esc(fmtWaktu(x.dikirim_bukti_pada)) + '</div>' : '') +
           (x.diproses_pada ? '<div class="meta">Diproses: ' + esc(x.diproses_oleh || 'Admin') + ' (' + esc(fmtWaktu(x.diproses_pada)) + ')</div>' : '') +
@@ -947,8 +968,8 @@ async function loadPaymentLogs(){
       '<div class="meta">Admin/Pelaku: <b>' + esc(adminWho) + '</b> &bull; Toko: <b>' + esc(l.nama_warung || '-') + '</b> (' + esc(l.kode_warung) + ')</div>' +
       '<div class="meta">' +
         (d.paket ? 'Detail: <b>' + esc(d.paket) + '</b>' : '') +
-        (d.harga_paket ? ' &bull; Harga: RM ' + esc(d.harga_paket) : '') +
-        (d.jumlah_dibayar ? ' &bull; Dibayar: RM ' + esc(d.jumlah_dibayar) : '') +
+        (d.harga_paket ? ' &bull; Harga: ' + esc(fmtHargaAdmin(d.harga_paket_tampilan !== undefined ? d.harga_paket_tampilan : (d.mata_uang === 'IDR' ? Math.round(Number(d.harga_paket) * 3000) : d.harga_paket), d.mata_uang || 'MYR')) : '') + // PERBAIKAN IDR: format harga log
+        (d.jumlah_dibayar ? ' &bull; Dibayar: ' + esc(fmtHargaAdmin(d.jumlah_dibayar, d.mata_uang || 'MYR')) : '') + // PERBAIKAN IDR: format dibayar log
         (l.dari || l.ke ? ' &bull; Perubahan: ' + esc(l.dari || '-') + ' &rarr; <b>' + esc(l.ke || '-') + '</b>' : '') +
       '</div>' +
       (alasanTxt ? '<div class="meta" style="margin-top:4px;color:#111827">Alasan: <b>' + esc(alasanTxt) + '</b></div>' : '') +

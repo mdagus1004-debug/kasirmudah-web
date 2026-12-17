@@ -135,6 +135,35 @@ const ADDON_PRICES_RM = {
   offline: 10,
 };
 
+const IDR_MULTIPLIER = 3000; // PERBAIKAN IDR: patokan kurs tetap 1 RM = Rp 3000
+const IDR_TIMEZONES = new Set(['Asia/Jakarta', 'Asia/Makassar', 'Asia/Jayapura']); // PERBAIKAN IDR: zona waktu Indonesia pakai IDR
+
+function getCurrencyForTimezone(tz) { // PERBAIKAN IDR: tentukan mata uang dari timezone toko
+  const clean = normalizeTimezone(tz); // PERBAIKAN IDR: normalisasi timezone
+  return IDR_TIMEZONES.has(clean) ? 'IDR' : 'MYR'; // PERBAIKAN IDR: WIB/WITA/WIT -> IDR, selain itu MYR
+} // PERBAIKAN IDR: akhir getCurrencyForTimezone
+
+function convertPriceToIdr(hargaRm) { // PERBAIKAN IDR: konversi harga RM ke IDR
+  return Math.round(Number(hargaRm) * IDR_MULTIPLIER); // PERBAIKAN IDR: bulatkan hasil kali 3000
+} // PERBAIKAN IDR: akhir convertPriceToIdr
+
+function formatCurrencyLabel(currency) { // PERBAIKAN IDR: label tampilan mata uang
+  return String(currency || '').toUpperCase() === 'IDR' ? 'Rp' : 'RM'; // PERBAIKAN IDR: Rp untuk IDR, RM untuk MYR
+} // PERBAIKAN IDR: akhir formatCurrencyLabel
+
+async function getShopCurrency(env, kode) { // PERBAIKAN IDR: ambil mata uang toko dari settings tz_KODE (default MYR jika tidak ketemu)
+  const cleanKode = String(kode || '').trim().toUpperCase(); // PERBAIKAN IDR: bersihkan kode warung
+  if (!cleanKode || !env || !env.DB) return 'MYR'; // PERBAIKAN IDR: jika tidak ketemu = MYR
+  try {
+    const row = await d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', ['tz_' + cleanKode]); // PERBAIKAN IDR: baca timezone toko
+    if (row && row.value) {
+      const parsed = JSON.parse(String(row.value));
+      if (parsed && parsed.tz) return getCurrencyForTimezone(parsed.tz); // PERBAIKAN IDR: petakan timezone ke IDR atau MYR
+    }
+  } catch (_) {}
+  return 'MYR'; // PERBAIKAN IDR: jika tidak ketemu = MYR
+} // PERBAIKAN IDR: akhir getShopCurrency
+
 const PAYMENT_STATUS = {
   WAITING_PAYMENT: 'Menunggu Bayaran',
   WAITING_VERIFICATION: 'Menunggu Verifikasi',
@@ -225,6 +254,7 @@ async function writePaymentAuditLog(env, {
   paket = '',
   harga_paket = 0,
   jumlah_dibayar = null,
+  mata_uang = '', // PERBAIKAN IDR: mata uang pembayaran opsional untuk audit log
   alasan = '',
   waktu = new Date().toISOString(),
 }) {
@@ -235,6 +265,7 @@ async function writePaymentAuditLog(env, {
     paket: String(paket || ''),
     harga_paket: Number(harga_paket) || 0,
     ...(jumlah_dibayar !== null && jumlah_dibayar !== undefined ? { jumlah_dibayar: Number(jumlah_dibayar) } : {}),
+    ...(mata_uang ? { mata_uang: String(mata_uang) } : {}), // PERBAIKAN IDR: catat mata uang di detail log
     ...(alasan ? { alasan: String(alasan) } : {}),
     waktu,
   };
@@ -268,6 +299,8 @@ function enrichPaymentRow(reqRow, type, meta, namaWarungFallback = '') {
     nomor_pesanan: m.nomor_pesanan || '',
     nama_warung: m.nama_warung || namaWarungFallback || '',
     harga_paket: m.harga_paket !== undefined ? Number(m.harga_paket) : inferHarga,
+    mata_uang: m.mata_uang || 'MYR', // PERBAIKAN IDR: mata uang transaksi (default MYR untuk transaksi lama)
+    harga_paket_tampilan: m.harga_paket_tampilan !== undefined ? Number(m.harga_paket_tampilan) : undefined, // PERBAIKAN IDR: harga tampilan sesuai mata uang
     jumlah_dibayar: m.jumlah_dibayar !== undefined ? Number(m.jumlah_dibayar) : 0,
     tanggal_bayar: m.tanggal_bayar || reqRow.tanggal_bayar || '',
     bukti_bayar: m.bukti_bayar || '',
@@ -452,6 +485,8 @@ async function loadAdminDashboardState(env, reqBulan = '') {
   const paymentsByKode = {};
   let totalMenungguVerifikasi = 0;
   let pemasukanBulanIni = 0;
+  let pemasukanBulanIniMYR = 0; // PERBAIKAN IDR: total pemasukan bulan ini mata uang MYR
+  let pemasukanBulanIniIDR = 0; // PERBAIKAN IDR: total pemasukan bulan ini mata uang IDR
   const monthlyPayments = [];
 
   for (const p of allPayments) {
@@ -464,8 +499,14 @@ async function loadAdminDashboardState(env, reqBulan = '') {
     if (p.status === PAYMENT_STATUS.ACTIVE) {
       const effDate = String(p.diproses_pada || p.tanggal_bayar || p.updated_at || p.created_at || '').slice(0, 7);
       if (effDate === bulanIni) {
-        const nom = Number(p.jumlah_dibayar || p.harga_paket) || 0;
-        pemasukanBulanIni = Math.round((pemasukanBulanIni + nom) * 100) / 100;
+        const mataUang = p.mata_uang || 'MYR'; // PERBAIKAN IDR: ambil mata uang transaksi
+        const nom = Number(p.jumlah_dibayar || (mataUang === 'IDR' ? (p.harga_paket_tampilan || convertPriceToIdr(p.harga_paket)) : p.harga_paket)) || 0; // PERBAIKAN IDR: nominal dibayar sesuai mata uang
+        if (mataUang === 'IDR') { // PERBAIKAN IDR: pisahkan akumulasi IDR dan MYR
+          pemasukanBulanIniIDR = Math.round((pemasukanBulanIniIDR + nom) * 100) / 100; // PERBAIKAN IDR: tambah pemasukan IDR
+        } else {
+          pemasukanBulanIniMYR = Math.round((pemasukanBulanIniMYR + nom) * 100) / 100; // PERBAIKAN IDR: tambah pemasukan MYR
+          pemasukanBulanIni = Math.round((pemasukanBulanIni + nom) * 100) / 100; // PERBAIKAN IDR: jaga pemasukanBulanIni MYR
+        }
         monthlyPayments.push({
           id: p.id || p.$id || '',
           nomor_pesanan: p.nomor_pesanan || '-',
@@ -475,6 +516,7 @@ async function loadAdminDashboardState(env, reqBulan = '') {
           no_wa: p.no_wa || '',
           tipe: p.type === 'addon' ? 'Add-on' : 'Perpanjang',
           paket: p.paket || p.jenis_addon || '-',
+          mata_uang: mataUang, // PERBAIKAN IDR: sertakan mata uang per item laporan
           jumlah_dibayar: nom,
           diproses_pada: p.diproses_pada || p.created_at || '',
         });
@@ -560,6 +602,8 @@ async function loadAdminDashboardState(env, reqBulan = '') {
       totalMenungguVerifikasi,
       totalMauHabis7Hari,
       pemasukanBulanIni,
+      pemasukanBulanIniMYR, // PERBAIKAN IDR: ringkasan pemasukan MYR
+      pemasukanBulanIniIDR, // PERBAIKAN IDR: ringkasan pemasukan IDR
     },
     reminders,
     stores,
@@ -1714,6 +1758,8 @@ export default {
           bulan: state.bulanIni,
           count: state.monthlyPayments.length,
           total_pemasukan: state.summary.pemasukanBulanIni,
+          total_pemasukan_myr: state.summary.pemasukanBulanIniMYR, // PERBAIKAN IDR: total pemasukan bulanan MYR
+          total_pemasukan_idr: state.summary.pemasukanBulanIniIDR, // PERBAIKAN IDR: total pemasukan bulanan IDR
           items: state.monthlyPayments,
         });
       }
@@ -1804,9 +1850,12 @@ export default {
           return json({ ok: false, error: 'Bukti transfer wajib ada sebelum menyetujui.' }, 400);
         }
         const hargaPaket = Number(meta.harga_paket) || 0;
+        const mataUang = meta.mata_uang || 'MYR'; // PERBAIKAN IDR: ambil mata uang dari payment meta
+        const hargaValidasi = mataUang === 'IDR' ? convertPriceToIdr(hargaPaket) : hargaPaket; // PERBAIKAN IDR: hitung nominal validasi sesuai mata uang
+        const labelUang = formatCurrencyLabel(mataUang); // PERBAIKAN IDR: label mata uang untuk pesan error
         const jumlahDibayar = Number(meta.jumlah_dibayar) || 0;
-        if (!hargaPaket || jumlahDibayar !== hargaPaket) {
-          return json({ ok: false, error: 'Jumlah yang dibayar (RM ' + jumlahDibayar + ') tidak sama dengan harga paket (RM ' + hargaPaket + ').' }, 400);
+        if (!hargaValidasi || jumlahDibayar !== hargaValidasi) { // PERBAIKAN IDR: validasi jumlah dibayar terhadap hargaValidasi
+          return json({ ok: false, error: 'Jumlah yang dibayar (' + labelUang + ' ' + jumlahDibayar.toLocaleString('id-ID') + ') tidak sama dengan harga paket (' + labelUang + ' ' + hargaValidasi.toLocaleString('id-ID') + ').' }, 400); // PERBAIKAN IDR: pesan error dengan format mata uang
         }
 
         const lis = await findLicenseByKode(env, kode);
@@ -1859,6 +1908,7 @@ export default {
           paket: meta.paket || reqRow.paket || '',
           harga_paket: hargaPaket,
           jumlah_dibayar: jumlahDibayar,
+          mata_uang: mataUang, // PERBAIKAN IDR: simpan mata uang ke audit log
           waktu: now,
         });
         return json({ ok: true, kode, status: PAYMENT_STATUS.ACTIVE, nomor_pesanan: meta.nomor_pesanan || '', sampai_tanggal: sampai, tier: resolvedTier, periode: resolvedPeriode, tz });
@@ -1919,9 +1969,12 @@ export default {
         }
         const jenis = String(reqRow.jenis_addon || '').trim().toLowerCase();
         const hargaPaket = Number(meta.harga_paket) || ADDON_PRICES_RM[jenis] || 0;
+        const mataUang = meta.mata_uang || 'MYR'; // PERBAIKAN IDR: ambil mata uang dari payment meta
+        const hargaValidasi = mataUang === 'IDR' ? convertPriceToIdr(hargaPaket) : hargaPaket; // PERBAIKAN IDR: hitung nominal validasi sesuai mata uang
+        const labelUang = formatCurrencyLabel(mataUang); // PERBAIKAN IDR: label mata uang untuk pesan error
         const jumlahDibayar = Number(meta.jumlah_dibayar) || 0;
-        if (!hargaPaket || jumlahDibayar !== hargaPaket) {
-          return json({ ok: false, error: 'Jumlah yang dibayar (RM ' + jumlahDibayar + ') tidak sama dengan harga paket (RM ' + hargaPaket + ').' }, 400);
+        if (!hargaValidasi || jumlahDibayar !== hargaValidasi) { // PERBAIKAN IDR: validasi jumlah dibayar terhadap hargaValidasi
+          return json({ ok: false, error: 'Jumlah yang dibayar (' + labelUang + ' ' + jumlahDibayar.toLocaleString('id-ID') + ') tidak sama dengan harga paket (' + labelUang + ' ' + hargaValidasi.toLocaleString('id-ID') + ').' }, 400); // PERBAIKAN IDR: pesan error dengan format mata uang
         }
 
         const kode = String(reqRow.kode_warung || '').trim().toUpperCase();
@@ -1990,6 +2043,7 @@ export default {
           paket: meta.paket || reqRow.paket || '',
           harga_paket: hargaPaket,
           jumlah_dibayar: jumlahDibayar,
+          mata_uang: mataUang, // PERBAIKAN IDR: simpan mata uang ke audit log
           waktu: now,
         });
         return json({ ok: true, kode, status: PAYMENT_STATUS.ACTIVE, nomor_pesanan: meta.nomor_pesanan || '', jenis, delta, patchLisensi });
@@ -3049,6 +3103,8 @@ export default {
         const hargaPaket = getPerpanjangPriceRm(tierReq, periodeReq);
         const emailPembeli = String(body?.email_pembeli || lis.email_pembeli || '').trim().toLowerCase();
         const tz = await getShopTimezone(env, kode);
+        const currency = await getShopCurrency(env, kode); // PERBAIKAN IDR: deteksi mata uang toko dari settings tz_KODE (default MYR)
+        const hargaTampilan = currency === 'IDR' ? convertPriceToIdr(hargaPaket) : hargaPaket; // PERBAIKAN IDR: hitung harga tampilan IDR/MYR
         const nomorPesanan = await generatePaymentOrderNumber(env, tz);
         const rid = makeRowIdSafe();
         const now = new Date().toISOString();
@@ -3069,6 +3125,8 @@ export default {
           periode: periodeReq,
           tambah_hari: tambahHari,
           harga_paket: hargaPaket,
+          mata_uang: currency, // PERBAIKAN IDR: wajib simpan mata uang di payment meta
+          harga_paket_tampilan: hargaTampilan, // PERBAIKAN IDR: simpan harga tampilan di payment meta
           jumlah_dibayar: 0,
           tanggal_bayar: '',
           bukti_bayar: '',
@@ -3090,6 +3148,7 @@ export default {
           nomor_pesanan: nomorPesanan,
           paket: paketFinal,
           harga_paket: hargaPaket,
+          mata_uang: currency, // PERBAIKAN IDR: catat mata uang di audit log
           waktu: now,
         });
         const created = await getD1RowById(env, 'perpanjang_requests', rid);
@@ -3099,6 +3158,8 @@ export default {
           periode: periodeReq,
           nomor_pesanan: nomorPesanan,
           harga_paket: hargaPaket,
+          mata_uang: currency, // PERBAIKAN IDR: kirim mata uang ke frontend
+          harga_paket_tampilan: hargaTampilan, // PERBAIKAN IDR: kirim harga tampilan ke frontend
           status: PAYMENT_STATUS.WAITING_PAYMENT,
           row: enrichPaymentRow(created, 'perpanjang', meta, lis.nama_warung || ''),
         });
@@ -3131,6 +3192,8 @@ export default {
         const jumlahLama = Number(body?.jumlah_lama) || 0;
         const jumlahBaru = Number(body?.jumlah_baru) || 0;
         const tz = await getShopTimezone(env, kode);
+        const currency = await getShopCurrency(env, kode); // PERBAIKAN IDR: deteksi mata uang toko dari settings tz_KODE (default MYR)
+        const hargaTampilan = currency === 'IDR' ? convertPriceToIdr(hargaRm) : hargaRm; // PERBAIKAN IDR: hitung harga tampilan IDR/MYR
         const nomorPesanan = await generatePaymentOrderNumber(env, tz);
         const rid = makeRowIdSafe();
         const now = new Date().toISOString();
@@ -3151,6 +3214,8 @@ export default {
           jumlah_lama: jumlahLama,
           jumlah_baru: jumlahBaru,
           harga_paket: hargaRm,
+          mata_uang: currency, // PERBAIKAN IDR: wajib simpan mata uang di payment meta
+          harga_paket_tampilan: hargaTampilan, // PERBAIKAN IDR: simpan harga tampilan di payment meta
           jumlah_dibayar: 0,
           tanggal_bayar: '',
           bukti_bayar: '',
@@ -3172,6 +3237,7 @@ export default {
           nomor_pesanan: nomorPesanan,
           paket: paketFinal,
           harga_paket: hargaRm,
+          mata_uang: currency, // PERBAIKAN IDR: catat mata uang di audit log
           waktu: now,
         });
         const created = await getD1RowById(env, 'addon_requests', rid);
@@ -3179,6 +3245,8 @@ export default {
           ok: true,
           harga_rm: hargaRm,
           harga_paket: hargaRm,
+          mata_uang: currency, // PERBAIKAN IDR: kirim mata uang ke frontend
+          harga_paket_tampilan: hargaTampilan, // PERBAIKAN IDR: kirim harga tampilan ke frontend
           nomor_pesanan: nomorPesanan,
           status: PAYMENT_STATUS.WAITING_PAYMENT,
           row: enrichPaymentRow(created, 'addon', meta, lis.nama_warung || ''),
@@ -3239,6 +3307,7 @@ export default {
           paket: nextMeta.paket || reqRow.paket || '',
           harga_paket: nextMeta.harga_paket || 0,
           jumlah_dibayar: jumlahDibayar,
+          mata_uang: nextMeta.mata_uang || 'MYR', // PERBAIKAN IDR: catat mata uang di audit log
           waktu: now,
         });
         const updatedRow = await getD1RowById(env, table, reqId);
@@ -3297,10 +3366,12 @@ export default {
           try { detailObj = l.detail ? JSON.parse(String(l.detail)) : {}; } catch (_) {}
           return { ...l, detail_obj: detailObj };
         });
+        const shopCurrency = await getShopCurrency(env, kode); // PERBAIKAN IDR: deteksi mata uang toko untuk halaman bayar
         return json({
           ok: true,
           kode_warung: kode,
           nama_warung: String(lis.nama_warung || ''),
+          mata_uang: shopCurrency, // PERBAIKAN IDR: kirim mata uang toko ke halaman perpanjang/tambahan
           lisensi: sanitizeLicense(lis),
           orders,
           logs,

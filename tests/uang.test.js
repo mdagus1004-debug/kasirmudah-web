@@ -2129,6 +2129,274 @@ async function testAdminMaxMasalah4() {
   assert.strictEqual(repRes.body.total_pemasukan, 69);
 }
 
+async function testIdrMasalah6() { // PERBAIKAN IDR: suite pengujian wajib 8 skenario Masalah 6
+  const fs = require('fs');
+  const path = require('path');
+  const vm = require('vm');
+  const { default: worker } = await getWorkerMod();
+  const sampleProof = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+  const nowIso = new Date().toISOString();
+  const bulanIni = nowIso.slice(0, 7);
+  const tglHariIni = nowIso.slice(0, 10);
+
+  const env = makeMockWorkerEnv({
+    ADMIN_PASSWORD: 'admin-idr-password',
+    tables: {
+      licenses: [
+        { id: 'l_jkt', kode_warung: 'KM-JKT-01', nama_warung: 'Warung Jakarta', email_pembeli: 'jkt@test.com', aktif: 1, sampai_tanggal: '2026-12-31', tier: 'RM 29', periode: 'bulanan', max_kasir: 1, max_pelayan: 1, max_dapur: 2, max_staf_dapur: 2, max_meja: 15, max_menu: 100, katalog: 0 },
+        { id: 'l_kl', kode_warung: 'KM-KL-01', nama_warung: 'Warung KL', email_pembeli: 'kl@test.com', aktif: 1, sampai_tanggal: '2026-12-31', tier: 'RM 29', periode: 'bulanan', max_kasir: 1, max_pelayan: 1, max_dapur: 2, max_staf_dapur: 2, max_meja: 15, max_menu: 100, katalog: 0 },
+        { id: 'l_mks', kode_warung: 'KM-MKS-01', nama_warung: 'Warung Makassar', email_pembeli: 'mks@test.com', aktif: 1, sampai_tanggal: '2026-12-31', tier: 'RM 29', periode: 'bulanan', max_kasir: 1, max_pelayan: 1, max_dapur: 2, max_staf_dapur: 2, max_meja: 15, max_menu: 100, katalog: 0 },
+        { id: 'l_jyp', kode_warung: 'KM-JYP-01', nama_warung: 'Warung Jayapura', email_pembeli: 'jyp@test.com', aktif: 1, sampai_tanggal: '2026-12-31', tier: 'RM 29', periode: 'bulanan', max_kasir: 1, max_pelayan: 1, max_dapur: 2, max_staf_dapur: 2, max_meja: 15, max_menu: 100, katalog: 0 },
+        { id: 'l_brn', kode_warung: 'KM-BRN-01', nama_warung: 'Warung Brunei', email_pembeli: 'brn@test.com', aktif: 1, sampai_tanggal: '2026-12-31', tier: 'RM 29', periode: 'bulanan', max_kasir: 1, max_pelayan: 1, max_dapur: 2, max_staf_dapur: 2, max_meja: 15, max_menu: 100, katalog: 0 },
+        { id: 'l_old', kode_warung: 'KM-OLD-01', nama_warung: 'Warung Lama', email_pembeli: 'old@test.com', aktif: 1, sampai_tanggal: '2026-12-31', tier: 'RM 29', periode: 'bulanan', max_kasir: 1, max_pelayan: 1, max_dapur: 2, max_staf_dapur: 2, max_meja: 15, max_menu: 100, katalog: 0 },
+      ],
+      settings: [
+        { id: 'tz_1', key: 'tz_KM-JKT-01', value: JSON.stringify({ tz: 'Asia/Jakarta' }) },
+        { id: 'tz_2', key: 'tz_KM-KL-01', value: JSON.stringify({ tz: 'Asia/Kuala_Lumpur' }) },
+        { id: 'tz_3', key: 'tz_KM-MKS-01', value: JSON.stringify({ tz: 'Asia/Makassar' }) },
+        { id: 'tz_4', key: 'tz_KM-JYP-01', value: JSON.stringify({ tz: 'Asia/Jayapura' }) },
+        { id: 'tz_5', key: 'tz_KM-BRN-01', value: JSON.stringify({ tz: 'Asia/Brunei' }) },
+        // Test 8: transaksi lama tanpa field mata_uang harus tetap MYR
+        {
+          id: 'pm_old_1',
+          key: 'pay_meta_perpanjang_pr_old_1',
+          value: JSON.stringify({
+            reqId: 'pr_old_1', type: 'perpanjang', nomor_pesanan: 'KM-OLD-100',
+            kode_warung: 'KM-OLD-01', nama_warung: 'Warung Lama', paket: 'RM 29 Bulanan',
+            harga_paket: 29, jumlah_dibayar: 29, tanggal_bayar: tglHariIni,
+            status: 'Aktif', diproses_oleh: 'Admin', diproses_pada: nowIso,
+          }),
+        },
+      ],
+      perpanjang_requests: [
+        { id: 'pr_old_1', kode_warung: 'KM-OLD-01', email_pembeli: 'old@test.com', paket: 'RM 29 Bulanan', tambah_hari: 30, status: 'Aktif', tanggal_bayar: tglHariIni, created_at: nowIso, updated_at: nowIso },
+      ],
+    },
+  });
+
+  const adminLogin = await callWorker(worker, env, '/api/admin/session', 'POST', { password: 'admin-idr-password' });
+  assert.strictEqual(adminLogin.status, 200);
+  const hdr = { Authorization: 'Bearer ' + adminLogin.body.token };
+
+  // Test 1: Toko Asia/Jakarta -> IDR, Rp 87.000, bayar 87000 diterima & tersimpan IDR
+  const reqJkt = await callWorker(worker, env, '/api/perpanjang/request', 'POST', {
+    kode_warung: 'KM-JKT-01', email_pembeli: 'jkt@test.com', paket: 'RM 29 Bulanan', tier: 'RM 29', periode: 'bulanan', tambah_hari: 30,
+  });
+  assert.strictEqual(reqJkt.status, 200);
+  assert.strictEqual(reqJkt.body.mata_uang, 'IDR');
+  assert.strictEqual(reqJkt.body.harga_paket, 29);
+  assert.strictEqual(reqJkt.body.harga_paket_tampilan, 87000);
+  const jktReqId = reqJkt.body.row.id;
+  const metaJktRow = env.DB._tables.settings.find((s) => s.key === 'pay_meta_perpanjang_' + jktReqId);
+  assert.ok(metaJktRow);
+  const metaJktParsed = JSON.parse(metaJktRow.value);
+  assert.strictEqual(metaJktParsed.mata_uang, 'IDR');
+  assert.strictEqual(metaJktParsed.harga_paket_tampilan, 87000);
+
+  const proofJkt = await callWorker(worker, env, '/api/payment/submit-proof', 'POST', {
+    type: 'perpanjang', reqId: jktReqId, kode_warung: 'KM-JKT-01', jumlah_dibayar: 87000, tanggal_bayar: tglHariIni, bukti_bayar: sampleProof,
+  });
+  assert.strictEqual(proofJkt.status, 200);
+
+  // Test 3: Admin approve IDR benar (87000) berhasil; salah (50000) ditolak dengan pesan Rp
+  const reqJktWrong = await callWorker(worker, env, '/api/perpanjang/request', 'POST', {
+    kode_warung: 'KM-JKT-01', email_pembeli: 'jkt@test.com', paket: 'RM 29 Bulanan', tier: 'RM 29', periode: 'bulanan', tambah_hari: 30,
+  });
+  assert.strictEqual(reqJktWrong.status, 200);
+  const jktWrongId = reqJktWrong.body.row.id;
+  await callWorker(worker, env, '/api/payment/submit-proof', 'POST', {
+    type: 'perpanjang', reqId: jktWrongId, kode_warung: 'KM-JKT-01', jumlah_dibayar: 50000, tanggal_bayar: tglHariIni, bukti_bayar: sampleProof,
+  });
+  const appJktWrong = await callWorker(worker, env, '/api/admin/perpanjang/approve', 'POST', {
+    reqId: jktWrongId, kode: 'KM-JKT-01', hari: 30, tier: 'RM 29', periode: 'bulanan',
+  }, hdr);
+  assert.strictEqual(appJktWrong.status, 400);
+  assert.ok(appJktWrong.body.error.includes('Rp ') && appJktWrong.body.error.includes('87.000'));
+
+  const appJktOk = await callWorker(worker, env, '/api/admin/perpanjang/approve', 'POST', {
+    reqId: jktReqId, kode: 'KM-JKT-01', hari: 30, tier: 'RM 29', periode: 'bulanan',
+  }, hdr);
+  assert.strictEqual(appJktOk.status, 200);
+
+  // Test 2 & 4: Toko Asia/Kuala_Lumpur -> MYR, RM 29, bayar 29 diterima, salah ditolak dengan RM
+  const reqKl = await callWorker(worker, env, '/api/perpanjang/request', 'POST', {
+    kode_warung: 'KM-KL-01', email_pembeli: 'kl@test.com', paket: 'RM 29 Bulanan', tier: 'RM 29', periode: 'bulanan', tambah_hari: 30,
+  });
+  assert.strictEqual(reqKl.status, 200);
+  assert.strictEqual(reqKl.body.mata_uang, 'MYR');
+  assert.strictEqual(reqKl.body.harga_paket_tampilan, 29);
+  const klReqId = reqKl.body.row.id;
+  await callWorker(worker, env, '/api/payment/submit-proof', 'POST', {
+    type: 'perpanjang', reqId: klReqId, kode_warung: 'KM-KL-01', jumlah_dibayar: 29, tanggal_bayar: tglHariIni, bukti_bayar: sampleProof,
+  });
+  const appKlOk = await callWorker(worker, env, '/api/admin/perpanjang/approve', 'POST', {
+    reqId: klReqId, kode: 'KM-KL-01', hari: 30, tier: 'RM 29', periode: 'bulanan',
+  }, hdr);
+  assert.strictEqual(appKlOk.status, 200);
+
+  const reqKlWrong = await callWorker(worker, env, '/api/perpanjang/request', 'POST', {
+    kode_warung: 'KM-KL-01', email_pembeli: 'kl@test.com', paket: 'RM 29 Bulanan', tier: 'RM 29', periode: 'bulanan', tambah_hari: 30,
+  });
+  const klWrongId = reqKlWrong.body.row.id;
+  await callWorker(worker, env, '/api/payment/submit-proof', 'POST', {
+    type: 'perpanjang', reqId: klWrongId, kode_warung: 'KM-KL-01', jumlah_dibayar: 15, tanggal_bayar: tglHariIni, bukti_bayar: sampleProof,
+  });
+  const appKlWrong = await callWorker(worker, env, '/api/admin/perpanjang/approve', 'POST', {
+    reqId: klWrongId, kode: 'KM-KL-01', hari: 30, tier: 'RM 29', periode: 'bulanan',
+  }, hdr);
+  assert.strictEqual(appKlWrong.status, 400);
+  assert.ok(appKlWrong.body.error.includes('RM '));
+
+  // Test 5: Add-on IDR (pelayan RM 10 -> Rp 30.000)
+  const reqAddonJkt = await callWorker(worker, env, '/api/addon/request', 'POST', {
+    kode_warung: 'KM-JKT-01', email_pembeli: 'jkt@test.com', jenis_addon: 'pelayan', paket: 'Tambah Pelayan (Rp 30.000 / bulan)', jumlah_lama: 0, jumlah_baru: 1,
+  });
+  assert.strictEqual(reqAddonJkt.status, 200);
+  assert.strictEqual(reqAddonJkt.body.mata_uang, 'IDR');
+  assert.strictEqual(reqAddonJkt.body.harga_paket, 10);
+  assert.strictEqual(reqAddonJkt.body.harga_paket_tampilan, 30000);
+  const addonJktId = reqAddonJkt.body.row.id;
+  await callWorker(worker, env, '/api/payment/submit-proof', 'POST', {
+    type: 'addon', reqId: addonJktId, kode_warung: 'KM-JKT-01', jumlah_dibayar: 30000, tanggal_bayar: tglHariIni, bukti_bayar: sampleProof,
+  });
+  const appAddonOk = await callWorker(worker, env, '/api/admin/addon/approve', 'POST', { rowId: addonJktId }, hdr);
+  assert.strictEqual(appAddonOk.status, 200);
+
+  // Test 7: Makassar & Jayapura -> IDR, Brunei -> MYR, tidak ketemu -> MYR
+  const stMks = await callWorker(worker, env, '/api/payment/status', 'POST', { kode_warung: 'KM-MKS-01' });
+  assert.strictEqual(stMks.body.mata_uang, 'IDR');
+  const stJyp = await callWorker(worker, env, '/api/payment/status', 'POST', { kode_warung: 'KM-JYP-01' });
+  assert.strictEqual(stJyp.body.mata_uang, 'IDR');
+  const stBrn = await callWorker(worker, env, '/api/payment/status', 'POST', { kode_warung: 'KM-BRN-01' });
+  assert.strictEqual(stBrn.body.mata_uang, 'MYR');
+  const stOld = await callWorker(worker, env, '/api/payment/status', 'POST', { kode_warung: 'KM-OLD-01' });
+  assert.strictEqual(stOld.body.mata_uang, 'MYR');
+  // Test 8: transaksi lama tetap MYR (harga_paket: 29, mata_uang: 'MYR')
+  assert.strictEqual(stOld.body.orders[0].mata_uang, 'MYR');
+  assert.strictEqual(stOld.body.orders[0].harga_paket, 29);
+
+  // Test 6: Overview & Laporan bulanan memisahkan MYR dan IDR + item punya mata_uang
+  const ovRes = await callWorker(worker, env, '/api/admin/overview?bulan=' + bulanIni, 'GET', null, hdr);
+  assert.strictEqual(ovRes.status, 200);
+  assert.strictEqual(ovRes.body.summary.pemasukanBulanIniMYR, 58); // 29 (KL) + 29 (OLD)
+  assert.strictEqual(ovRes.body.summary.pemasukanBulanIniIDR, 117000); // 87000 (JKT perp) + 30000 (JKT addon)
+
+  const repRes = await callWorker(worker, env, '/api/admin/reports/monthly?bulan=' + bulanIni, 'GET', null, hdr);
+  assert.strictEqual(repRes.status, 200);
+  assert.strictEqual(repRes.body.total_pemasukan_myr, 58);
+  assert.strictEqual(repRes.body.total_pemasukan_idr, 117000);
+  assert.ok(repRes.body.items.some((i) => i.kode_warung === 'KM-JKT-01' && i.mata_uang === 'IDR'));
+  assert.ok(repRes.body.items.some((i) => i.kode_warung === 'KM-KL-01' && i.mata_uang === 'MYR'));
+  assert.ok(repRes.body.items.some((i) => i.kode_warung === 'KM-OLD-01' && i.mata_uang === 'MYR'));
+
+  // Verifikasi HTML + JS client di perpanjang.html, tambahan.html, admin_perpanjang.html
+  const rootDir = path.join(__dirname, '..');
+  const perpanjangHtml = fs.readFileSync(path.join(rootDir, 'perpanjang.html'), 'utf8');
+  const tambahanHtml = fs.readFileSync(path.join(rootDir, 'tambahan.html'), 'utf8');
+  const adminHtml = fs.readFileSync(path.join(rootDir, 'admin_perpanjang.html'), 'utf8');
+
+  [29, 59, 99, 290, 590, 990].forEach((rm) => {
+    assert.ok(perpanjangHtml.includes('class="harga-display" data-rm="' + rm + '"'), 'perpanjang.html harus bungkus RM ' + rm);
+  });
+  assert.ok(perpanjangHtml.includes('id="labelMataUangJumlah"'));
+  [10, 15, 5, 25].forEach((rm) => {
+    assert.ok(tambahanHtml.includes('class="harga-display" data-rm="' + rm + '"'), 'tambahan.html harus bungkus RM ' + rm);
+  });
+  assert.ok(tambahanHtml.includes('id="labelMataUangJumlah"'));
+
+  // Jalankan fungsi JS dari perpanjang.html di VM untuk cek konversi & updateSemuaHargaTampilan
+  const perpScriptMatch = perpanjangHtml.match(/<script>\s*([\s\S]*?)<\/script>\s*<\/body>/);
+  assert.ok(perpScriptMatch);
+  const perpNodes = [
+    { getAttribute: () => '29', textContent: '' },
+    { getAttribute: () => '59', textContent: '' },
+    { getAttribute: () => '99', textContent: '' },
+    { getAttribute: () => '290', textContent: '' },
+  ];
+  const lblEl = { textContent: '' };
+  const perpCtx = {
+    window: { getKodeWarung: () => 'KM-JKT-01' },
+    localStorage: { getItem: (k) => (k === 'km_tz_KM-JKT-01' ? 'Asia/Jakarta' : '') },
+    document: {
+      getElementById: (id) => (id === 'labelMataUangJumlah' ? lblEl : { textContent: '', value: '', style: {} }),
+      querySelectorAll: () => perpNodes,
+    },
+    fetch: async () => ({ ok: true, json: async () => ({ ok: true, mata_uang: 'IDR', orders: [] }) }),
+    Number, String, Math, JSON, Date, Promise,
+  };
+  vm.runInNewContext(perpScriptMatch[1], perpCtx);
+  await perpCtx.deteksiMataUangToko();
+  perpCtx.updateSemuaHargaTampilan();
+  assert.strictEqual(perpCtx.CURRENCY, 'IDR');
+  assert.strictEqual(perpNodes[0].textContent, 'Rp 87.000');
+  assert.strictEqual(perpNodes[1].textContent, 'Rp 177.000');
+  assert.strictEqual(perpNodes[2].textContent, 'Rp 297.000');
+  assert.strictEqual(perpNodes[3].textContent, 'Rp 870.000');
+  assert.ok(lblEl.textContent.includes('(Rp)'));
+
+  // Jalankan fungsi JS dari admin_perpanjang.html untuk cek fmtHargaAdmin, warning, KPI, dan CSV
+  const adminScriptMatch = adminHtml.match(/<script src="license\.js"><\/script>\s*<script>\s*([\s\S]*?)<\/script>\s*<\/body>/);
+  assert.ok(adminScriptMatch);
+  let capturedCsv = '';
+  const listEl = { innerHTML: '', addEventListener: () => {} };
+  const kpiPemEl = { innerHTML: '' };
+  const pesanEl = { textContent: '', className: '' };
+  const adminCtx = {
+    window: {},
+    Blob: class { constructor(parts) { capturedCsv = parts.join(''); } },
+    URL: { createObjectURL: () => 'blob:test', revokeObjectURL: () => {} },
+    document: {
+      getElementById: (id) => {
+        if (id === 'list') return listEl;
+        if (id === 'kpiPemasukan') return kpiPemEl;
+        if (id === 'pesan') return pesanEl;
+        if (id === 'laporanBulan') return { value: bulanIni };
+        return { textContent: '', innerHTML: '', value: '', addEventListener: () => {} };
+      },
+      querySelectorAll: () => [],
+      createElement: () => ({ click: () => {}, set href(_) {}, set download(_) {} }),
+      body: { appendChild: () => {}, removeChild: () => {} },
+    },
+    fetch: async (url) => {
+      if (url.includes('/api/admin/requests/list')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            ok: true,
+            rows: [
+              { id: 'r1', nomor_pesanan: 'KM-1', kode_warung: 'KM-JKT-01', nama_warung: 'Toko JKT', paket: 'RM 29 Bulanan', harga_paket: 29, mata_uang: 'IDR', harga_paket_tampilan: 87000, jumlah_dibayar: 87000, bukti_bayar: sampleProof, status: 'Menunggu Verifikasi' },
+              { id: 'r2', nomor_pesanan: 'KM-2', kode_warung: 'KM-JKT-01', nama_warung: 'Toko JKT', paket: 'RM 29 Bulanan', harga_paket: 29, mata_uang: 'IDR', harga_paket_tampilan: 87000, jumlah_dibayar: 50000, bukti_bayar: sampleProof, status: 'Menunggu Verifikasi' },
+              { id: 'r3', nomor_pesanan: 'KM-3', kode_warung: 'KM-KL-01', nama_warung: 'Toko KL', paket: 'RM 29 Bulanan', harga_paket: 29, mata_uang: 'MYR', harga_paket_tampilan: 29, jumlah_dibayar: 29, bukti_bayar: sampleProof, status: 'Menunggu Verifikasi' },
+            ],
+          }),
+        };
+      }
+      if (url.includes('/api/admin/reports/monthly')) {
+        return { ok: true, status: 200, json: async () => repRes.body };
+      }
+      if (url.includes('/api/admin/overview')) {
+        return { ok: true, status: 200, json: async () => ovRes.body };
+      }
+      return { ok: true, status: 200, json: async () => ({ ok: true }) };
+    },
+    Number, String, Math, JSON, Date, Array, encodeURIComponent, setTimeout: () => {},
+  };
+  vm.runInNewContext(adminScriptMatch[1], adminCtx);
+  assert.strictEqual(adminCtx.fmtHargaAdmin(87000, 'IDR'), 'Rp 87.000');
+  assert.strictEqual(adminCtx.fmtHargaAdmin(29, 'MYR'), 'RM 29');
+  await adminCtx.loadList();
+  assert.ok(listEl.innerHTML.includes('data-id="r1"') && !listEl.innerHTML.includes('disabled data-req-act="approve" data-id="r1"'));
+  assert.ok(listEl.innerHTML.includes('disabled data-req-act="approve" data-id="r2"'));
+  assert.ok(listEl.innerHTML.includes('Rp 50.000') && listEl.innerHTML.includes('Rp 87.000'));
+  assert.ok(listEl.innerHTML.includes('RM 29'));
+  await adminCtx.loadOverview();
+  assert.ok(kpiPemEl.innerHTML.includes('RM 58') && kpiPemEl.innerHTML.includes('Rp 117.000'));
+  adminCtx.adminToken = 'tok';
+  await adminCtx.unduhLaporanBulanan();
+  assert.ok(capturedCsv.includes('"Mata Uang"') && capturedCsv.includes('"IDR"') && capturedCsv.includes('"MYR"'));
+}
+
 (async () => {
   await testPajakDanService();
   await testHargaDiskonDanSplitProportion();
@@ -2148,7 +2416,8 @@ async function testAdminMaxMasalah4() {
   await testBosDeviceQr();
   await testAlurPenuhL6L7L8L9();
   await testAdminMaxMasalah4();
-  console.log('ALL_TESTS_PASSED (18/18 suites)');
+  await testIdrMasalah6();
+  console.log('ALL_TESTS_PASSED (19/19 suites)');
 })().catch((err) => {
   console.error(err);
   process.exit(1);

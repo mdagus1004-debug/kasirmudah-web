@@ -50,7 +50,7 @@
     <span data-i18n="kod_warung">Kode Toko</span>
     <b id="kode">-</b>
     <div id="tierInfoBox" style="margin-top:4px;font-size:11.5px;color:var(--ink);text-transform:none">Memeriksa paket...</div>
-    <input id="kodeInput" placeholder="KM-XXXX-XXXX" style="display:none;margin-top:8px;width:100%;padding:8px;border:1px solid var(--line);border-radius:6px" onchange="muatTierTambahan();muatStatusPembayaran()">
+    <input id="kodeInput" placeholder="KM-XXXX-XXXX" style="display:none;margin-top:8px;width:100%;padding:8px;border:1px solid var(--line);border-radius:6px" onchange="onGantiKodeToko()">
 </div>
 
 <div class="cara-beli">
@@ -71,32 +71,33 @@
 </div>
 
 <div class="plan-stack" id="addonButtonsWrap">
-    <button class="plan-btn" onclick="ajukan(event, 'pelayan', 1, 'tambah_pelayan', 'RM 10 / bulan')">
-        <span data-i18n="tambah_pelayan">Tambah Kuota Pelayan (+1)</span> <small>RM 10 / bln</small>
+    <!-- PERBAIKAN IDR: bungkus semua harga add-on dengan span.harga-display -->
+    <button class="plan-btn" onclick="ajukan(event, 'pelayan', 1, 'tambah_pelayan', 'RM 10 / bulan', 10)">
+        <span data-i18n="tambah_pelayan">Tambah Kuota Pelayan (+1)</span> <small><span class="harga-display" data-rm="10">RM 10</span> / bln</small>
     </button>
-    <button class="plan-btn" onclick="ajukan(event, 'kasir', 1, 'tambah_kasir', 'RM 15 / bulan')">
-        <span data-i18n="tambah_kasir">Tambah Kuota Kasir (+1)</span> <small>RM 15 / bln</small>
+    <button class="plan-btn" onclick="ajukan(event, 'kasir', 1, 'tambah_kasir', 'RM 15 / bulan', 15)">
+        <span data-i18n="tambah_kasir">Tambah Kuota Kasir (+1)</span> <small><span class="harga-display" data-rm="15">RM 15</span> / bln</small>
     </button>
-    <button class="plan-btn" onclick="ajukan(event, 'dapur', 1, 'tambah_dapur', 'RM 15 / bulan')">
-        <span data-i18n="tambah_dapur">Tambah Kuota Dapur (+1)</span> <small>RM 15 / bln</small>
+    <button class="plan-btn" onclick="ajukan(event, 'dapur', 1, 'tambah_dapur', 'RM 15 / bulan', 15)">
+        <span data-i18n="tambah_dapur">Tambah Kuota Dapur (+1)</span> <small><span class="harga-display" data-rm="15">RM 15</span> / bln</small>
     </button>
-    <button class="plan-btn" onclick="ajukan(event, 'meja', 15, 'tambah_meja', 'RM 10 / bulan')">
-        <span data-i18n="tambah_meja">Tambah Kuota Meja (+15)</span> <small>RM 10 / bln</small>
+    <button class="plan-btn" onclick="ajukan(event, 'meja', 15, 'tambah_meja', 'RM 10 / bulan', 10)">
+        <span data-i18n="tambah_meja">Tambah Kuota Meja (+15)</span> <small><span class="harga-display" data-rm="10">RM 10</span> / bln</small>
     </button>
-    <button class="plan-btn" onclick="ajukan(event, 'menu', 100, 'tambah_menu_kuota', 'RM 5 / bulan')">
-        <span>Tambah Menu (+100)</span> <small>RM 5 / bln</small>
+    <button class="plan-btn" onclick="ajukan(event, 'menu', 100, 'tambah_menu_kuota', 'RM 5 / bulan', 5)">
+        <span>Tambah Menu (+100)</span> <small><span class="harga-display" data-rm="5">RM 5</span> / bln</small>
     </button>
-    <button class="plan-btn" id="btnAddonKatalog" onclick="ajukan(event, 'katalog', 1, 'aktifkan_katalog', 'RM 25 / bulan')">
-        <span>Aktifkan Katalog</span> <small>RM 25 / bln</small>
+    <button class="plan-btn" id="btnAddonKatalog" onclick="ajukan(event, 'katalog', 1, 'aktifkan_katalog', 'RM 25 / bulan', 25)">
+        <span>Aktifkan Katalog</span> <small><span class="harga-display" data-rm="25">RM 25</span> / bln</small>
     </button>
-    <button class="plan-btn" onclick="ajukan(event, 'laporan', 1, 'addon_laporan', 'RM 10 / bulan')">
-        <span>Laporan Lengkap</span> <small>RM 10 / bln</small>
+    <button class="plan-btn" onclick="ajukan(event, 'laporan', 1, 'addon_laporan', 'RM 10 / bulan', 10)">
+        <span>Laporan Lengkap</span> <small><span class="harga-display" data-rm="10">RM 10</span> / bln</small>
     </button>
-    <button class="plan-btn" onclick="ajukan(event, 'backup', 1, 'addon_backup', 'RM 5 / bulan')">
-        <span>Backup Cloud</span> <small>RM 5 / bln</small>
+    <button class="plan-btn" onclick="ajukan(event, 'backup', 1, 'addon_backup', 'RM 5 / bulan', 5)">
+        <span>Backup Cloud</span> <small><span class="harga-display" data-rm="5">RM 5</span> / bln</small>
     </button>
-    <button class="plan-btn" onclick="ajukan(event, 'offline', 1, 'addon_offline', 'RM 10 / bulan')">
-        <span>Mode Offline</span> <small>RM 10 / bln</small>
+    <button class="plan-btn" onclick="ajukan(event, 'offline', 1, 'addon_offline', 'RM 10 / bulan', 10)">
+        <span>Mode Offline</span> <small><span class="harga-display" data-rm="10">RM 10</span> / bln</small>
     </button>
 </div>
 
@@ -114,7 +115,8 @@
   </div>
   <label class="field-lbl" for="ordPaket">Paket Add-on Dipilih</label>
   <input id="ordPaket" readonly style="background:#f3f4f6">
-  <label class="field-lbl" for="ordJumlah">Jumlah yang Harus Dibayar (RM)</label>
+  <!-- PERBAIKAN IDR: tambah id labelMataUangJumlah -->
+  <label class="field-lbl" id="labelMataUangJumlah" for="ordJumlah">Jumlah yang Harus Dibayar (RM)</label>
   <input id="ordJumlah" type="number" readonly style="background:#f3f4f6;font-family:var(--font-mono);font-weight:700">
   <label class="field-lbl" for="ordTanggal">Tanggal Transfer</label>
   <input id="ordTanggal" type="date">
@@ -147,6 +149,75 @@ var PERIODE_AKTIF = 'bulanan';
 var activeOrder = null;
 var uploadedProofDataUrl = '';
 var _cachedOrders = [];
+var IDR_MULTIPLIER = 3000; // PERBAIKAN IDR: patokan konversi MYR ke IDR
+var IDR_TIMEZONES = ['Asia/Jakarta', 'Asia/Makassar', 'Asia/Jayapura']; // PERBAIKAN IDR: timezone Indonesia
+var CURRENCY = 'MYR'; // PERBAIKAN IDR: default mata uang MYR
+var CURRENCY_LABEL = 'RM'; // PERBAIKAN IDR: label default mata uang RM
+
+function hargaTampilan(hargaRm, mataUang){ // PERBAIKAN IDR: hitung harga tampilan sesuai mata uang
+  var cur = String(mataUang || CURRENCY || 'MYR').toUpperCase(); // PERBAIKAN IDR:
+  var rm = Number(hargaRm) || 0; // PERBAIKAN IDR:
+  return cur === 'IDR' ? Math.round(rm * IDR_MULTIPLIER) : rm; // PERBAIKAN IDR:
+} // PERBAIKAN IDR:
+
+function formatHargaDisplay(hargaRm, mataUang, hargaKonversi){ // PERBAIKAN IDR: format tampilan harga RM / Rp
+  var cur = String(mataUang || CURRENCY || 'MYR').toUpperCase(); // PERBAIKAN IDR:
+  var lbl = cur === 'IDR' ? 'Rp' : 'RM'; // PERBAIKAN IDR:
+  var val = (hargaKonversi !== undefined && hargaKonversi !== null && !isNaN(Number(hargaKonversi))) // PERBAIKAN IDR:
+    ? Number(hargaKonversi) // PERBAIKAN IDR:
+    : hargaTampilan(hargaRm, cur); // PERBAIKAN IDR:
+  if(cur === 'IDR') return lbl + ' ' + Math.round(val).toLocaleString('id-ID'); // PERBAIKAN IDR:
+  return lbl + ' ' + val.toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 2 }); // PERBAIKAN IDR:
+} // PERBAIKAN IDR:
+
+function setMataUangAktif(cur){ // PERBAIKAN IDR: set status mata uang aktif
+  CURRENCY = String(cur || 'MYR').toUpperCase() === 'IDR' ? 'IDR' : 'MYR'; // PERBAIKAN IDR:
+  CURRENCY_LABEL = CURRENCY === 'IDR' ? 'Rp' : 'RM'; // PERBAIKAN IDR:
+} // PERBAIKAN IDR:
+
+function updateSemuaHargaTampilan(){ // PERBAIKAN IDR: perbarui semua label harga add-on & input jumlah
+  var els = document.querySelectorAll('.harga-display[data-rm]'); // PERBAIKAN IDR:
+  for(var i = 0; i < els.length; i++){ // PERBAIKAN IDR:
+    var rm = Number(els[i].getAttribute('data-rm')) || 0; // PERBAIKAN IDR:
+    els[i].textContent = formatHargaDisplay(rm, CURRENCY); // PERBAIKAN IDR:
+  } // PERBAIKAN IDR:
+  var lblEl = document.getElementById('labelMataUangJumlah'); // PERBAIKAN IDR:
+  if(lblEl){ // PERBAIKAN IDR:
+    var formCurLbl = activeOrder && activeOrder.mata_uang ? (activeOrder.mata_uang === 'IDR' ? 'Rp' : 'RM') : CURRENCY_LABEL; // PERBAIKAN IDR:
+    lblEl.textContent = 'Jumlah yang Harus Dibayar (' + formCurLbl + ')'; // PERBAIKAN IDR:
+  } // PERBAIKAN IDR:
+} // PERBAIKAN IDR:
+
+async function deteksiMataUangToko(){ // PERBAIKAN IDR: deteksi mata uang toko dari timezone/server
+  var kode = ambilKodeAktif(); // PERBAIKAN IDR:
+  setMataUangAktif('MYR'); // PERBAIKAN IDR:
+  if(!kode) return CURRENCY; // PERBAIKAN IDR:
+  try{ // PERBAIKAN IDR:
+    var tzLocal = localStorage.getItem('km_tz_' + kode) || ''; // PERBAIKAN IDR:
+    if(tzLocal){ // PERBAIKAN IDR:
+      setMataUangAktif(IDR_TIMEZONES.indexOf(tzLocal) !== -1 ? 'IDR' : 'MYR'); // PERBAIKAN IDR:
+    } // PERBAIKAN IDR:
+  }catch(_){} // PERBAIKAN IDR:
+  try{ // PERBAIKAN IDR:
+    var res = await fetch('/api/payment/status', { // PERBAIKAN IDR:
+      method: 'POST', // PERBAIKAN IDR:
+      headers: { 'Content-Type': 'application/json' }, // PERBAIKAN IDR:
+      body: JSON.stringify({ kode_warung: kode }) // PERBAIKAN IDR:
+    }); // PERBAIKAN IDR:
+    var d = await res.json().catch(function(){ return {}; }); // PERBAIKAN IDR:
+    if(res.ok && d && d.mata_uang){ // PERBAIKAN IDR:
+      setMataUangAktif(d.mata_uang); // PERBAIKAN IDR:
+    } // PERBAIKAN IDR:
+  }catch(_){} // PERBAIKAN IDR:
+  return CURRENCY; // PERBAIKAN IDR:
+} // PERBAIKAN IDR:
+
+async function onGantiKodeToko(){ // PERBAIKAN IDR: muat ulang mata uang, tier, & status saat kode diubah
+  await deteksiMataUangToko(); // PERBAIKAN IDR:
+  updateSemuaHargaTampilan(); // PERBAIKAN IDR:
+  muatTierTambahan(); // PERBAIKAN IDR:
+  muatStatusPembayaran(); // PERBAIKAN IDR:
+} // PERBAIKAN IDR:
 
 function setMsg(txt, isErr){
   var el = document.getElementById('payMsg');
@@ -233,9 +304,15 @@ function kompresBukti(file){
 function bukaFormBukti(order){
   activeOrder = order;
   uploadedProofDataUrl = '';
+  var ordCur = (order && order.mata_uang) ? String(order.mata_uang).toUpperCase() : CURRENCY; // PERBAIKAN IDR: mata uang pesanan
+  var ordJumlahTampil = (order && order.harga_paket_tampilan !== undefined && order.harga_paket_tampilan !== null) // PERBAIKAN IDR:
+    ? Number(order.harga_paket_tampilan) // PERBAIKAN IDR:
+    : hargaTampilan(order.harga_paket, ordCur); // PERBAIKAN IDR:
   document.getElementById('ordNomor').value = order.nomor_pesanan || '';
   document.getElementById('ordPaket').value = order.paket || '';
-  document.getElementById('ordJumlah').value = Number(order.harga_paket) || '';
+  document.getElementById('ordJumlah').value = ordJumlahTampil || ''; // PERBAIKAN IDR: tampilkan jumlah sesuai mata uang
+  var lblEl = document.getElementById('labelMataUangJumlah'); // PERBAIKAN IDR:
+  if(lblEl) lblEl.textContent = 'Jumlah yang Harus Dibayar (' + (ordCur === 'IDR' ? 'Rp' : 'RM') + ')'; // PERBAIKAN IDR: update label jumlah
   document.getElementById('ordTanggal').value = new Date().toISOString().slice(0, 10);
   var fEl = document.getElementById('ordBuktiFile');
   if(fEl) fEl.value = '';
@@ -279,7 +356,7 @@ async function pilihBukti(input){
   }
 }
 
-async function ajukan(event, jenisDb, jumlah, labelKey, hargaLabel){
+async function ajukan(event, jenisDb, jumlah, labelKey, hargaLabel, hargaRmArg){ // PERBAIKAN IDR: terima hargaRmArg untuk label dinamis
   var kode = ambilKodeAktif();
   var email = localStorage.getItem('km_email') || '';
   if(!kode){ setMsg('Isi Kode Toko terlebih dahulu.', true); return; }
@@ -312,7 +389,10 @@ async function ajukan(event, jenisDb, jumlah, labelKey, hargaLabel){
       offline: 'Mode Offline'
     };
     var namaFitur = TT(labelKey, labelFb[jenisDb] || jenisDb);
-    var paketLabel = 'Tambah ' + namaFitur + ' (' + hargaLabel + ')';
+    var labelHargaTampil = (CURRENCY === 'IDR' && hargaRmArg) // PERBAIKAN IDR: tampilkan harga IDR pada paketLabel bila IDR
+      ? (formatHargaDisplay(hargaRmArg, 'IDR') + ' / bulan') // PERBAIKAN IDR:
+      : hargaLabel; // PERBAIKAN IDR:
+    var paketLabel = 'Tambah ' + namaFitur + ' (' + labelHargaTampil + ')'; // PERBAIKAN IDR:
 
     var payload = {
       kode_warung: kode,
@@ -334,15 +414,22 @@ async function ajukan(event, jenisDb, jumlah, labelKey, hargaLabel){
       throw new Error(resData.error || resData.message || 'Gagal koneksi server');
     }
 
+    if(resData.mata_uang){ // PERBAIKAN IDR: sinkronkan mata uang dari response server
+      setMataUangAktif(resData.mata_uang); // PERBAIKAN IDR:
+      updateSemuaHargaTampilan(); // PERBAIKAN IDR:
+    } // PERBAIKAN IDR:
     var ord = resData.row || {
       id: '',
       nomor_pesanan: resData.nomor_pesanan,
       paket: paketLabel,
-      harga_paket: resData.harga_paket || resData.harga_rm
+      harga_paket: resData.harga_paket || resData.harga_rm,
+      mata_uang: resData.mata_uang || CURRENCY, // PERBAIKAN IDR: simpan mata uang pada order
+      harga_paket_tampilan: resData.harga_paket_tampilan !== undefined ? resData.harga_paket_tampilan : hargaTampilan(resData.harga_paket || resData.harga_rm, resData.mata_uang || CURRENCY) // PERBAIKAN IDR: simpan harga tampilan
     };
     ord.type = 'addon';
     bukaFormBukti(ord);
-    setMsg('Pesanan ' + ord.nomor_pesanan + ' dibuat (Status: Menunggu Bayaran). Silakan transfer dan upload screenshot bukti.', false);
+    var nominalTxt = formatHargaDisplay(ord.harga_paket, ord.mata_uang || CURRENCY, ord.harga_paket_tampilan); // PERBAIKAN IDR: nominal pesan sesuai mata uang
+    setMsg('Pesanan ' + ord.nomor_pesanan + ' dibuat (' + nominalTxt + ', Status: Menunggu Bayaran). Silakan transfer dan upload screenshot bukti.', false); // PERBAIKAN IDR:
     muatStatusPembayaran();
   } catch(e) {
     setMsg('Gagal: ' + e.message, true);
@@ -350,6 +437,7 @@ async function ajukan(event, jenisDb, jumlah, labelKey, hargaLabel){
     if(btn){
       btn.disabled = false;
       btn.innerHTML = originalText;
+      updateSemuaHargaTampilan(); // PERBAIKAN IDR: pastikan tampilan harga tombol terbarui setelah reset
     }
   }
 }
@@ -424,6 +512,10 @@ async function muatStatusPembayaran(){
       box.textContent = data.error || 'Gagal memuat status pembayaran.';
       return;
     }
+    if(data.mata_uang){ // PERBAIKAN IDR: sinkronkan mata uang dari response status
+      setMataUangAktif(data.mata_uang); // PERBAIKAN IDR:
+      updateSemuaHargaTampilan(); // PERBAIKAN IDR:
+    } // PERBAIKAN IDR:
     var orders = (data.orders || []).filter(function(o){ return o.type === 'addon'; });
     _cachedOrders = orders;
     if(!orders.length){
@@ -432,12 +524,14 @@ async function muatStatusPembayaran(){
     }
     box.innerHTML = orders.map(function(o){
       var oid = o.id || o.$id;
+      var oCur = o.mata_uang || 'MYR'; // PERBAIKAN IDR: mata uang asli transaksi
+      var oHargaStr = formatHargaDisplay(o.harga_paket, oCur, o.harga_paket_tampilan); // PERBAIKAN IDR: format harga per transaksi
       return '<div class="status-item">' +
         '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">' +
           '<b style="font-family:var(--font-mono)">' + esc(o.nomor_pesanan || oid) + '</b>' +
           '<span class="st-badge ' + badgeClass(o.status) + '">' + esc(o.status) + '</span>' +
         '</div>' +
-        '<div style="margin-top:4px;color:var(--ink)">' + esc(o.paket) + ' &bull; <b>RM ' + esc(o.harga_paket) + '</b></div>' +
+        '<div style="margin-top:4px;color:var(--ink)">' + esc(o.paket) + ' &bull; <b>' + esc(oHargaStr) + '</b></div>' + // PERBAIKAN IDR: tampilkan harga sesuai mata uang transaksi
         '<div style="margin-top:2px;font-size:11.5px;color:var(--muted)">Diajukan: ' + esc(String(o.diajukan_pada || '').slice(0, 16).replace('T', ' ')) +
           (o.diproses_pada ? ' &bull; Diproses: ' + esc(String(o.diproses_pada).slice(0, 16).replace('T', ' ')) : '') +
         '</div>' +
@@ -450,7 +544,7 @@ async function muatStatusPembayaran(){
   }
 }
 
-(function(){
+(async function(){ // PERBAIKAN IDR: ubah IIFE jadi async untuk deteksi mata uang saat load
   var k = window.getKodeWarung();
   document.getElementById('kode').textContent = k || '-';
   if(!k) {
@@ -458,6 +552,8 @@ async function muatStatusPembayaran(){
     document.getElementById('kode').style.display = 'none';
   }
   if(typeof window.terapkanTerjemahanOtomatis === 'function') window.terapkanTerjemahanOtomatis();
+  await deteksiMataUangToko(); // PERBAIKAN IDR: deteksi mata uang toko saat load
+  updateSemuaHargaTampilan(); // PERBAIKAN IDR: perbarui semua harga add-on
   muatTierTambahan();
   muatStatusPembayaran();
 })();
