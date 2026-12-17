@@ -266,6 +266,7 @@ async function syncOfflineDapur(ev){
   if(n > 0) await loadAll(renderDapur);
 }
 window.addEventListener('km-sync', syncOfflineDapur);
+window.addEventListener('km-offline-updated', function(){ try{ if(_loadedOnce) renderDapur(); }catch(_){} });
 
 async function tulisLogDapur(aksi, detail, dari, ke){
   try{ await apiPost('/api/log/create', { kode_warung: KODE, rowId: makeRowId(), data: { aksi: aksi, detail: detail, oleh: 'DAPUR', dari: String(dari || ''), ke: String(ke || '') } }); }catch(e){}
@@ -475,10 +476,38 @@ function renderDapur(){
   }).join('') : '<p class="muted">' + TT('belum_ada','Belum ada') + ' ' + TT('dapur','Dapur') + '</p>';
   if(dapurFilter){
     if(db.dapurs.some(d => d.id === dapurFilter || d.nama === dapurFilter)){ filterDapur(dapurFilter); }
-    else { dapurFilter = ''; localStorage.removeItem('km_dapur_filter_' + KODE); document.getElementById('orderDapur').innerHTML = ''; }
+    else { dapurFilter = ''; localStorage.removeItem('km_dapur_filter_' + KODE); document.getElementById('orderDapur').innerHTML = buildDapurOfflineBarHtml(); }
   }else if(db.dapurs.length === 1){
     filterDapur(db.dapurs[0].id);
+  }else{
+    let odEl = document.getElementById('orderDapur');
+    if(odEl) odEl.innerHTML = buildDapurOfflineBarHtml();
   }
+}
+
+function buildDapurOfflineBarHtml(){
+  let qItems = typeof window.getOfflineQueue === 'function'
+    ? window.getOfflineQueue(KODE).filter(it => it && it.order && (it.order._type === 'upd' || it.order._type === 'del'))
+    : [];
+  let maxRetries = window.MAX_OFFLINE_RETRIES || 5;
+  let statusMap = typeof window.getStatusOrderMap === 'function' ? window.getStatusOrderMap(KODE) : {};
+  let qIds = {};
+  let gagalCount = 0;
+  qItems.forEach(it => {
+    let oid = it.rowId || (it.order && (it.order._rowId || it.order.id)) || '';
+    if(oid) qIds[oid] = true;
+    if((Number(it.retries) || 0) >= maxRetries) gagalCount++;
+  });
+  let statusGagalExtra = 0;
+  Object.keys(statusMap).forEach(rid => {
+    if(statusMap[rid] && statusMap[rid].status === 'gagal' && !qIds[rid]){
+      statusGagalExtra++;
+      gagalCount++;
+    }
+  });
+  let pendingTotal = qItems.length + statusGagalExtra;
+  if(pendingTotal <= 0 && gagalCount <= 0) return '';
+  return `<div class="offline-dapur-indikator" style="padding:8px 12px;margin-bottom:8px;border-radius:8px;background:#fef3c7;color:#92400e;font-size:12.5px;font-weight:600">${pendingTotal} perubahan offline menunggu koneksi (${gagalCount} gagal)</div>`;
 }
 
 function formatKdsElapsed(created){
@@ -521,7 +550,7 @@ function filterDapur(id){
   }).sort((a, b) => new Date(b.updatedAt || b.created) - new Date(a.updatedAt || a.created)).slice(0, 12);
   let orders = activeOrders.concat(batalOrders);
   let hematMode = typeof window.isHematWritesAktif === 'function' ? window.isHematWritesAktif(KODE) : true;
-  document.getElementById('orderDapur').innerHTML = `<div class="kds-summary"><span>${TT('dapur','Dapur')}: <b>${esc(dapurObj.nama)}</b></span><b class="num">${activeOrders.length} aktif${batalOrders.length ? ' · <span class="text-danger">' + batalOrders.length + ' batal</span>' : ''}</b></div>` + (orders.length ? `<div class="kds-grid">` + orders.map(o => {
+  document.getElementById('orderDapur').innerHTML = buildDapurOfflineBarHtml() + `<div class="kds-summary"><span>${TT('dapur','Dapur')}: <b>${esc(dapurObj.nama)}</b></span><b class="num">${activeOrders.length} aktif${batalOrders.length ? ' · <span class="text-danger">' + batalOrders.length + ' batal</span>' : ''}</b></div>` + (orders.length ? `<div class="kds-grid">` + orders.map(o => {
     let elp = formatKdsElapsed(o.created);
     let isMasak = o.status === 'masak';
     let isBatal = o.status === 'batal';

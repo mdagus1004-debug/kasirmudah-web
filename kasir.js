@@ -319,6 +319,7 @@ async function syncOfflineKasir(ev){
   if(n > 0){ setMsgKasir(n + ' order offline terkirim.', false); await loadAll(renderKasir); }
 }
 window.addEventListener('km-sync', syncOfflineKasir);
+window.addEventListener('km-offline-updated', function(){ try{ if(_loadedOnceKasir) renderKasir(); }catch(_){} });
 
 async function tulisLogKasir(aksi, detail){
   let payload = { aksi: aksi, detail: detail, oleh: 'KASIR ' + (stafKasirDipilih || ''), dari: '', ke: '' };
@@ -532,6 +533,8 @@ function handlerKasir(ev, requestSync, meta, onRender){
   if((!meta || meta.isLast) && _dirtyOrderRenderKasir){
     _dirtyOrderRenderKasir = false;
     renderFn();
+    snapshotAtKasir = Date.now();
+    try{ localStorage.setItem('km_cache_kasir_' + KODE, JSON.stringify({ ...db, at: snapshotAtKasir, versi_menu: versiMenuLokal || 1 })); }catch(e){}
   }
 }
 function startPush(cb){
@@ -1294,11 +1297,36 @@ function renderKasir(){
   let bayarMap = { Tunai: TT('tunai','Tunai'), QRIS: TT('qris','QRIS'), Transfer: TT('transfer','Transfer') };
   document.getElementById('pilihBayarArea').innerHTML = ['Tunai', 'QRIS', 'Transfer'].map(b => `<button class="btn-ghost ${bayarDipilih === b ? 'is-active' : ''}" onclick="pilihBayar('${b}')">${esc(bayarMap[b] || b)} ${bayarDipilih === b ? '•' : ''}</button>`).join('');
   let aktif = db.orders.filter(o => o.status !== 'selesai' && o.status !== 'batal' && o.status !== 'tunggu');
+  let serverIds = {};
+  aktif.forEach(o => { if(o.id) serverIds[o.id] = true; });
+  let statusMap = window.getStatusOrderMap ? window.getStatusOrderMap(KODE) : {};
+  let qCreates = window.getOfflineQueue ? window.getOfflineQueue(KODE).filter(it => it && it.order && (it.order._type === 'create' || (!it.order._type && it.order.meja)) && (!it.order._col || it.order._col === 'orders')) : [];
+  let maxRetries = window.MAX_OFFLINE_RETRIES || 5;
+  let offlineItems = [];
+  let offlineById = {};
+  qCreates.forEach(it => {
+    let ord = it.order || {};
+    let rid = it.rowId || ord._rowId || '';
+    if(rid) offlineById[rid] = it;
+    if(rid && serverIds[rid]) return;
+    let retries = Number(it.retries) || 0;
+    let badgeSt = retries >= maxRetries ? 'gagal' : 'menunggu';
+    offlineItems.push({
+      id: rid,
+      meja: ord.meja || '-',
+      menu: ord.menu || '-',
+      qty: ord.qty || 1,
+      total: Number(ord.total || (Number(ord.harga || 0) * (Number(ord.qty) || 1))) || 0,
+      pelayan: ord.pelayan || stafKasirDipilih || '-',
+      delivery: badgeSt,
+      lastError: it.lastError || ''
+    });
+  });
   let perMeja = {}; aktif.forEach(o => { if(!perMeja[o.meja]) perMeja[o.meja] = []; perMeja[o.meja].push(o); });
   let entries = Object.entries(perMeja);
   let bMeja = document.getElementById('badgeMejaBelumLunas');
   if(bMeja) bMeja.textContent = String(entries.length);
-  document.getElementById('listKasir').innerHTML = entries.length ? entries.map(([meja, list], idx) => {
+  let serverHtml = entries.map(([meja, list], idx) => {
     let s = getKasirMeja(meja); let h = hitungMeja(list, s.diskon);
     let kem = bayarDipilih === 'Tunai' ? Math.max(0, Math.round((s.bayar - h.totalAkhir) * 100) / 100) : 0;
     let kurang = bayarDipilih === 'Tunai' ? Math.max(0, Math.round((h.totalAkhir - s.bayar) * 100) / 100) : 0;
@@ -1311,7 +1339,20 @@ function renderKasir(){
     let tipeTag = h.tipeOrder === 'takeaway' ? ` <span class="tag takeaway">🥡 ${TT('takeaway','Bungkus')}</span>` : '';
     let renderItemRow = (o) => {
       let hd = hargaDiskon(o);
-      return `<div class="item"><div><b>${esc(o.menu)} <span class="num">x${o.qty}</span></b>${o.varian ? ` <span class="tag varian">${esc(o.varian)}</span>` : ''}${o.tipe === 'takeaway' ? ` <span class="tag takeaway">🥡</span>` : ''}${o.catatan ? `<br><span class="note-badge">📝 ${esc(o.catatan)}</span>` : ''}<br><small>${TT('pelayan','Pelayan')}: ${esc(o.pelayan || '-')} • ${esc(o.status)}${hd.disc > 0 ? ' • <b class="text-danger">-' + hd.disc + '%</b>' : ''}</small></div><div style="text-align:right;flex-shrink:0"><b class="num">${FM(hd.total)}</b>${hd.disc > 0 ? `<br><small class="num"><s>${FM(hd.hAsli * (o.qty || 1))}</s></small>` : ''}<br><button class="btn-danger" style="min-height:32px;padding:4px 9px;font-size:11.5px;margin-top:4px" onclick="batalOrder('${o.id}')">${TT('batal','Batal')}</button></div></div>`;
+      let stInfo = o.id ? statusMap[o.id] : null;
+      let qIt = o.id ? offlineById[o.id] : null;
+      let statusBadge = '';
+      if(stInfo && stInfo.status === 'konflik'){
+        statusBadge = ' <span class="tag status-badge-err">Dilewati (server lebih baru)</span>';
+      }else if(qIt){
+        let qRetries = Number(qIt.retries) || 0;
+        statusBadge = qRetries >= maxRetries
+          ? ` <span class="tag status-badge-err">Gagal</span>${qIt.lastError ? ' <span class="muted">(' + esc(qIt.lastError) + ')</span>' : ''}`
+          : ' <span class="tag status-badge-wait">Menunggu koneksi</span>';
+      }else if(stInfo && stInfo.status === 'gagal'){
+        statusBadge = ` <span class="tag status-badge-err">Gagal</span>${stInfo.error ? ' <span class="muted">(' + esc(stInfo.error) + ')</span>' : ''}`;
+      }
+      return `<div class="item"><div><b>${esc(o.menu)} <span class="num">x${o.qty}</span></b>${o.varian ? ` <span class="tag varian">${esc(o.varian)}</span>` : ''}${o.tipe === 'takeaway' ? ` <span class="tag takeaway">🥡</span>` : ''}${o.catatan ? `<br><span class="note-badge">📝 ${esc(o.catatan)}</span>` : ''}<br><small>${TT('pelayan','Pelayan')}: ${esc(o.pelayan || '-')} • ${esc(o.status)}${statusBadge}${hd.disc > 0 ? ' • <b class="text-danger">-' + hd.disc + '%</b>' : ''}</small></div><div style="text-align:right;flex-shrink:0"><b class="num">${FM(hd.total)}</b>${hd.disc > 0 ? `<br><small class="num"><s>${FM(hd.hAsli * (o.qty || 1))}</s></small>` : ''}<br><button class="btn-danger" style="min-height:32px;padding:4px 9px;font-size:11.5px;margin-top:4px" onclick="batalOrder('${o.id}')">${TT('batal','Batal')}</button></div></div>`;
     };
     let hasGrup = list.some(o => !!o.grup);
     let itemsHtml = '';
@@ -1334,7 +1375,24 @@ function renderKasir(){
       itemsHtml = list.map(renderItemRow).join('');
     }
     return `<div class="meja-kasir"><div class="meja-kasir-head"><div><h3>${esc(meja)}${tipeTag}</h3><span class="muted num">${list.length} item</span></div><div style="display:flex;gap:6px"><button class="btn-ghost" style="min-height:36px;padding:6px 10px;font-size:12px" onclick="bukaPindahMeja('${escAttr(meja)}')">${TT('pindah_meja','Pindah Meja')}</button><button class="btn-ghost" style="min-height:36px;padding:6px 10px;font-size:12px" onclick="bukaSplitBill('${escAttr(meja)}')">${TT('split_bill','Split Bill')}</button></div></div>` + itemsHtml + `<p class="num" style="margin:10px 0 2px"><b>${TT('subtotal','Subtotal')}: ${FM(h.subDiskon)}</b>${h.diskonMenu > 0 ? ` <span class="text-danger">(${TT('hemat_diskon','Hemat dari diskon menu')} ${FM(h.diskonMenu)})</span>` : ''}</p>` + `<p id="mejaRincian_${idx}" class="muted num" style="margin:2px 0">${esc(rincianLines.join(' • '))}</p>` + `<label>${TT('diskon_tambahan','Diskon Tambahan - misal voucher')}</label><input type="number" min="0" step="any" placeholder="0" value="${s.diskon || ''}" oninput="setDiskonMeja('${escAttr(meja)}',this.value,${idx})">` + `<div class="meja-kasir-total-row"><span>${TT('total','TOTAL')}</span><span id="mejaTotal_${idx}">${FM(h.totalAkhir)}</span></div>` + (bayarDipilih === 'Tunai' ? `<label>${TT('uang_bayar','Uang Bayar')}</label><input id="mejaBayarInput_${idx}" type="number" min="0" step="any" placeholder="0" value="${s.bayar || ''}" oninput="setBayarMeja('${escAttr(meja)}',this.value,${idx})"><div class="row" style="margin-top:6px"><button class="btn-ghost" onclick="setBayarPas('${escAttr(meja)}',${idx})">${TT('pas','Pas')}</button><button class="btn-ghost" onclick="setBayarCepat('${escAttr(meja)}',${q1},${idx})">${q1Lbl}</button><button class="btn-ghost" onclick="setBayarCepat('${escAttr(meja)}',${q2},${idx})">${q2Lbl}</button></div><p id="mejaBayarInfo_${idx}" class="${kurang > 0 ? 'text-danger' : 'text-success'} num" style="font-weight:800;margin:8px 0 0">${s.bayar > 0 ? (kurang > 0 ? TT('kurang','Kurang') + ' ' + FM(kurang) : TT('kembalian','Kembalian') + ' ' + FM(kem)) : TT('isi_uang_bayar','Isi uang bayar dulu')}</p>` : `<p class="muted" style="margin:8px 0 0">${esc(bayarMap[bayarDipilih] || bayarDipilih)} - ${TT('tidak_perlu_kembalian','tidak perlu kembalian.')}</p>`) + `<div class="row" style="margin-top:12px"><button id="btnLunas_${idx}" class="btn-primary" onclick="selesaiMeja('${escAttr(meja)}',${idx})">${TT('lunas','Lunas')}</button><button class="btn-ghost" onclick="lihatStruk('${escAttr(meja)}')">${TT('struk','Struk')}</button></div></div>`;
-  }).join('') : '<p class="muted">' + TT('belum_ada_order_meja','Belum ada order. Menunggu Pelayan.') + '</p>';
+  }).join('');
+  let offlineHtml = offlineItems.map(it => {
+    let isErr = it.delivery === 'gagal';
+    let badge = isErr
+      ? '<span class="tag status-badge-err">Gagal</span>'
+      : '<span class="tag status-badge-wait">Menunggu koneksi</span>';
+    return `<div class="meja-kasir"><div class="meja-kasir-head"><div><h3>${esc(it.meja)}</h3><span class="muted num">${esc(it.qty)} item</span></div>${badge}</div><div class="item"><div><b>${esc(it.menu)} <span class="num">x${it.qty}</span></b><br><small>${TT('pelayan','Pelayan')}: ${esc(it.pelayan || '-')} • ${badge}${it.lastError ? ' <span class="muted">(' + esc(it.lastError) + ')</span>' : ''}</small></div><div style="text-align:right;flex-shrink:0"><b class="num">${FM(it.total)}</b></div></div></div>`;
+  }).join('');
+  let extraStatusHtml = Object.keys(statusMap).filter(rid => statusMap[rid] && (statusMap[rid].status === 'gagal' || statusMap[rid].status === 'konflik') && !serverIds[rid] && !offlineItems.some(x => x.id === rid)).map(rid => {
+    let info = statusMap[rid];
+    let isKonflik = info.status === 'konflik';
+    let badge = isKonflik
+      ? '<span class="tag status-badge-err">Dilewati (server lebih baru)</span>'
+      : '<span class="tag status-badge-err">Gagal</span>';
+    return `<div class="meja-kasir"><div class="item"><div><b>${esc(info.meja || '-')} - ${esc(info.menu || ('Order ' + rid))} <span class="num">x${info.qty || 1}</span></b><br><small>${badge}${info.error ? ' <span class="muted">(' + esc(info.error) + ')</span>' : ''}</small></div></div></div>`;
+  }).join('');
+  let combinedKasir = offlineHtml + extraStatusHtml + serverHtml;
+  document.getElementById('listKasir').innerHTML = combinedKasir || ('<p class="muted">' + TT('belum_ada_order_meja','Belum ada order. Menunggu Pelayan.') + '</p>');
   let boxShift = document.getElementById('boxShiftKasir');
   if(boxShift && !boxShift.classList.contains('hidden')) renderShiftKasir();
   renderOrderKasir();

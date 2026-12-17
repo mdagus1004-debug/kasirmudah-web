@@ -393,6 +393,14 @@
           );
         }catch(_){}
       }
+      var reasonSelesai = 'Order sudah selesai di server';
+      setStatusOrderLokal(id, 'konflik', {
+        error: reasonSelesai,
+        reason: 'selesai_locked',
+        statusServer: 'selesai',
+        statusLokal: String(data.status || '')
+      });
+      emitOfflineUpdated({ action: 'conflict', id: id, reason: 'selesai_locked' });
       return { ok: true, conflict: true, skipped: true, reason: 'selesai_locked' };
     }
 
@@ -427,6 +435,14 @@
         );
       }catch(_){}
     }
+    var reasonNewer = 'Server lebih baru';
+    setStatusOrderLokal(id, 'konflik', {
+      error: reasonNewer,
+      reason: 'server_newer',
+      statusServer: String(serverRow.status || ''),
+      statusLokal: String((data && data.status) || '')
+    });
+    emitOfflineUpdated({ action: 'conflict', id: id, reason: 'server_newer' });
     return { ok: true, conflict: true, skipped: true, reason: 'server_newer' };
   };
 

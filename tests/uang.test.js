@@ -3329,25 +3329,27 @@ async function testServerSubscribeKedaiRoomLangkah2() {
 async function testClientSubscribeLangkah4() {
   // 1. Static checks: sw.js, 4 HTML files, and zero old polling timers in 4 role JS files
   const swSrc = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.ok(swSrc.includes("CACHE = 'kasirmudah-v17'"), 'sw.js wajib CACHE kasirmudah-v17');
-  assert.ok(swSrc.includes("'subscribe.js?v=1'"), 'sw.js wajib precache subscribe.js?v=1');
-  for (const jsAsset of ['kasir.js?v=13.1', 'pelayan.js?v=13.1', 'dapur.js?v=13.1', 'bos.js?v=13.1', 'bos-katalog.js?v=13.0']) {
+  assert.ok(swSrc.includes("CACHE = 'kasirmudah-v18'"), 'sw.js wajib CACHE kasirmudah-v18');
+  assert.ok(swSrc.includes("'offline.js?v=3'"), 'sw.js wajib precache offline.js?v=3');
+  assert.ok(swSrc.includes("'subscribe.js?v=2'"), 'sw.js wajib precache subscribe.js?v=2');
+  for (const jsAsset of ['kasir.js?v=13.2', 'pelayan.js?v=13.2', 'dapur.js?v=13.2', 'bos.js?v=13.2', 'bos-katalog.js?v=13.0']) {
     assert.ok(swSrc.includes(`'${jsAsset}'`), `sw.js CORE wajib memuat ${jsAsset}`);
   }
   assert.ok(swSrc.includes("url.pathname.startsWith('/api/')") && swSrc.includes('e.respondWith(fetch(e.request))'), 'sw.js /api/ harus tetap network-only');
 
   for (const [htmlFile, jsFile] of [
-    ['kasir.html', 'kasir.js?v=13.1'],
-    ['pelayan.html', 'pelayan.js?v=13.1'],
-    ['dapur.html', 'dapur.js?v=13.1'],
-    ['bos.html', 'bos.js?v=13.1'],
+    ['kasir.html', 'kasir.js?v=13.2'],
+    ['pelayan.html', 'pelayan.js?v=13.2'],
+    ['dapur.html', 'dapur.js?v=13.2'],
+    ['bos.html', 'bos.js?v=13.2'],
   ]) {
     const html = fs.readFileSync(path.join(ROOT, htmlFile), 'utf8');
     assert.ok(html.includes('id="statusRealtime"'), `${htmlFile} wajib punya #statusRealtime`);
+    const idxOff = html.indexOf('offline.js?v=3');
     const idxBahasa = html.indexOf('bahasa.js?v=12.0');
-    const idxSub = html.indexOf('subscribe.js?v=1');
+    const idxSub = html.indexOf('subscribe.js?v=2');
     const idxRole = html.indexOf(jsFile);
-    assert.ok(idxBahasa !== -1 && idxSub > idxBahasa && idxRole > idxSub, `${htmlFile} wajib load subscribe.js?v=1 setelah bahasa.js dan sebelum ${jsFile}`);
+    assert.ok(idxOff !== -1 && idxBahasa > idxOff && idxSub > idxBahasa && idxRole > idxSub, `${htmlFile} wajib load offline.js?v=3 & subscribe.js?v=2 sebelum ${jsFile}`);
   }
 
   for (const f of ['kasir.js', 'pelayan.js', 'dapur.js', 'bos.js']) {
@@ -3822,6 +3824,524 @@ async function testClientSubscribeLangkah4() {
   }
 }
 
+async function testOfflineAntiDobelLangkah5() {
+  const { default: worker } = await getWorkerMod();
+
+  // Helper: real worker + KedaiRoom DO harness for end-to-end server idempotency + multi-kedai isolation
+  const KODE_A = 'KM-L5-A';
+  const KODE_B = 'KM-L5-B';
+  const OrigResponse = globalThis.Response;
+  const OrigWebSocketPair = globalThis.WebSocketPair;
+  const OrigPair = globalThis.WebSocketRequestResponsePair;
+  const doInstances = new Map();
+  const roomEvents = { [KODE_A]: [], [KODE_B]: [] };
+
+  try {
+    globalThis.Response = class extends OrigResponse {
+      constructor(body, init) {
+        if (init && init.status === 101 && init.webSocket) {
+          super(null, { status: 200, headers: init.headers });
+          this._wsStatus = 101;
+          this.webSocket = init.webSocket;
+        } else {
+          super(body, init);
+        }
+      }
+    };
+    const mkMockWs = () => {
+      const ws = {
+        sent: [],
+        closed: null,
+        _att: null,
+        serializeAttachment(v) { this._att = JSON.parse(JSON.stringify(v)); },
+        deserializeAttachment() { return this._att; },
+        send(msg) { this.sent.push(String(msg)); },
+        close(code, reason) { this.closed = { code, reason }; },
+      };
+      return ws;
+    };
+    globalThis.WebSocketPair = class {
+      constructor() {
+        const client = mkMockWs();
+        const server = mkMockWs();
+        this[0] = client;
+        this[1] = server;
+      }
+    };
+    globalThis.WebSocketRequestResponsePair = class {
+      constructor(req, res) { this.req = req; this.res = res; }
+    };
+
+    const makeRoomStub = (kode) => ({
+      async fetch(req, init) {
+        const u = new URL(typeof req === 'string' ? req : req.url);
+        const method = String((init && init.method) || (req && req.method) || 'GET').toUpperCase();
+        if (u.pathname === '/__internal/broadcast' && method === 'POST') {
+          const rawBody = (init && init.body !== undefined) ? String(init.body) : await req.text();
+          const ev = JSON.parse(rawBody);
+          roomEvents[kode].push(ev);
+          const inst = doInstances.get(kode);
+          if (inst) {
+            const payload = JSON.stringify({ ...ev, seq: roomEvents[kode].length });
+            for (const s of inst.sockets) s.send(payload);
+          }
+          return new OrigResponse(JSON.stringify({ ok: true, seq: roomEvents[kode].length }), { status: 200 });
+        }
+        return new OrigResponse(JSON.stringify({ ok: true }), { status: 200 });
+      },
+    });
+
+    const env = makeMockWorkerEnv({
+      tables: {
+        licenses: [
+          { id: 'la', kode_warung: KODE_A, nama_warung: 'Warung L5 A', email_pembeli: 'a@l5.test', aktif: 1, sampai_tanggal: '2099-01-01', tier: 'RM 59', periode: 'bulanan', max_kasir: 3, max_pelayan: 3, max_dapur: 3, max_staf_dapur: 3, max_meja: 30, max_menu: 300, katalog: 1 },
+          { id: 'lb', kode_warung: KODE_B, nama_warung: 'Warung L5 B', email_pembeli: 'b@l5.test', aktif: 1, sampai_tanggal: '2099-01-01', tier: 'RM 59', periode: 'bulanan', max_kasir: 3, max_pelayan: 3, max_dapur: 3, max_staf_dapur: 3, max_meja: 30, max_menu: 300, katalog: 1 },
+        ],
+        dapurs: [
+          { id: 'da1', kedai: KODE_A, nama: 'Dapur A' },
+          { id: 'db1', kedai: KODE_B, nama: 'Dapur B' },
+        ],
+        menus: [
+          { id: 'ma1', kedai: KODE_A, nama: 'Nasi Goreng L5', harga: 20000, modal: 8000, dapur: 'Dapur A', stok: 50, diskon: 0 },
+          { id: 'ma2', kedai: KODE_A, nama: 'Es Teh L5', harga: 5000, modal: 1000, dapur: 'Dapur A', stok: 50, diskon: 0 },
+          { id: 'mb1', kedai: KODE_B, nama: 'Bakso B', harga: 15000, modal: 6000, dapur: 'Dapur B', stok: 50, diskon: 0 },
+        ],
+        mejas: [
+          { id: 'mja1', kedai: KODE_A, nama: 'Meja 1' },
+          { id: 'mja2', kedai: KODE_A, nama: 'Meja 2' },
+          { id: 'mjb1', kedai: KODE_B, nama: 'Meja 1B' },
+        ],
+        stafs: [
+          { id: 'sa_k', kedai: KODE_A, nama: 'Ani', peran: 'Kasir', pin: '' },
+          { id: 'sa_p', kedai: KODE_A, nama: 'Budi', peran: 'Pelayan', pin: '' },
+          { id: 'sb_k', kedai: KODE_B, nama: 'Siti', peran: 'Kasir', pin: '' },
+        ],
+        orders: [],
+        logs: [],
+        settings: [],
+      },
+    });
+    env.KEDAI_ROOM = {
+      idFromName(name) { return 'room:' + name; },
+      get(id) {
+        const kode = String(id).replace(/^room:/, '');
+        if (!doInstances.has(kode)) doInstances.set(kode, { sockets: [] });
+        return makeRoomStub(kode);
+      },
+    };
+    const tokKasA = 'tok_l5_kas_a';
+    const tokPelA = 'tok_l5_pel_a';
+    const tokDapA = 'tok_l5_dap_a';
+    const tokBosA = 'tok_l5_bos_a';
+    const tokKasB = 'tok_l5_kas_b';
+    await env.ADMIN_KV.put('shop_sess:' + tokKasA, JSON.stringify({ kode_warung: KODE_A, peran: 'kasir', nama: 'Ani', expiresAt: Date.now() + 86400000 }));
+    await env.ADMIN_KV.put('shop_sess:' + tokPelA, JSON.stringify({ kode_warung: KODE_A, peran: 'pelayan', nama: 'Budi', expiresAt: Date.now() + 86400000 }));
+    await env.ADMIN_KV.put('shop_sess:' + tokDapA, JSON.stringify({ kode_warung: KODE_A, peran: 'dapur', nama: 'Koki', expiresAt: Date.now() + 86400000 }));
+    await env.ADMIN_KV.put('shop_sess:' + tokBosA, JSON.stringify({ kode_warung: KODE_A, peran: 'bos', nama: 'BOS', expiresAt: Date.now() + 86400000 }));
+    await env.ADMIN_KV.put('shop_sess:' + tokKasB, JSON.stringify({ kode_warung: KODE_B, peran: 'kasir', nama: 'Siti', expiresAt: Date.now() + 86400000 }));
+
+    // Build controllable timer + MockWebSocket harness connected to worker & roomEvents
+    function makeL5Env(kode, roleKey, token, initialOnline = true) {
+      let now = 2000000;
+      let nextId = 1;
+      const tasks = new Map();
+      const sockets = [];
+      const winListeners = {};
+      const docListeners = {};
+      let onlineVal = initialOnline;
+      const sharedLs = makeLocalStorage();
+      const domMap = {
+        statusRealtime: { innerHTML: '-' },
+        statusKonek: { innerHTML: '' },
+        lastUpdate: { innerText: '' },
+        listKasir: { innerHTML: '' },
+        listOrderPelayan: { innerHTML: '' },
+        orderDapur: { innerHTML: '' },
+        listDapurBtn: { innerHTML: '' },
+        judulDapur: { innerText: '' },
+        pilihKasirArea: { innerHTML: '' },
+        pilihBayarArea: { innerHTML: '' },
+        badgeMejaBelumLunas: { textContent: '' },
+        badgeKeranjangKasir: { textContent: '' },
+        isiKeranjangKasir: { innerHTML: '' },
+        listMenuKasirOrder: { innerHTML: '' },
+        listMejaKasirOrder: { innerHTML: '' },
+        listMenuPelayan: { innerHTML: '' },
+        listMeja: { innerHTML: '' },
+        boxShiftKasir: { classList: { contains: () => true, add() {}, remove() {}, toggle() {} } },
+        bosContent: { classList: { contains: () => false, add() {}, remove() {}, toggle() {} } },
+      };
+
+      class MockWS {
+        constructor(url) {
+          this.url = url;
+          this.readyState = 0;
+          this.sent = [];
+          this.onopen = null;
+          this.onmessage = null;
+          this.onerror = null;
+          this.onclose = null;
+          sockets.push(this);
+        }
+        _open() {
+          this.readyState = 1;
+          if (typeof this.onopen === 'function') this.onopen({});
+        }
+        _recv(d) {
+          if (typeof this.onmessage === 'function') {
+            this.onmessage({ data: typeof d === 'string' ? d : JSON.stringify(d) });
+          }
+        }
+        _drop() {
+          if (this.readyState === 3) return;
+          this.readyState = 3;
+          if (typeof this.onclose === 'function') this.onclose({ code: 1006, reason: 'drop' });
+        }
+        send(m) { this.sent.push(String(m)); }
+        close(c = 1000, r = '') {
+          if (this.readyState === 3) return;
+          this.readyState = 3;
+          if (typeof this.onclose === 'function') this.onclose({ code: c, reason: r });
+        }
+      }
+
+      const fetchLog = [];
+      let failOrderCreate = false;
+      const customFetch = async (url, opts = {}) => {
+        const u = String(url);
+        const body = opts.body ? JSON.parse(opts.body) : null;
+        fetchLog.push({ url: u, body });
+        if (!onlineVal) throw new Error('Network offline');
+        if (failOrderCreate && u === '/api/order/create') {
+          return { ok: false, status: 500, json: async () => ({ ok: false, error: 'Server 500 forced' }) };
+        }
+        const headers = { ...(opts.headers || {}), 'cf-connecting-ip': '10.9.9.9' };
+        const res = await callWorker(worker, env, u, opts.method || 'POST', body, headers);
+        return { ok: res.status >= 200 && res.status < 300, status: res.status, json: async () => res.body };
+      };
+
+      const ctx = makeBrowserEnv({
+        localStorage: sharedLs,
+        navigator: { get onLine() { return onlineVal; } },
+        fetch: customFetch,
+      });
+      ctx.WebSocket = MockWS;
+      ctx.setTimeout = (fn, d = 0) => { const id = nextId++; tasks.set(id, { id, at: now + Math.max(0, Number(d) || 0), iv: null, fn }); return id; };
+      ctx.clearTimeout = (id) => tasks.delete(id);
+      ctx.setInterval = (fn, d = 0) => { const iv = Math.max(1, Number(d) || 1); const id = nextId++; tasks.set(id, { id, at: now + iv, iv, fn }); return id; };
+      ctx.clearInterval = (id) => tasks.delete(id);
+      ctx.addEventListener = (ev, fn) => { (winListeners[ev] = winListeners[ev] || []).push(fn); };
+      ctx.removeEventListener = (ev, fn) => { if (winListeners[ev]) winListeners[ev] = winListeners[ev].filter((f) => f !== fn); };
+      ctx.dispatchEvent = (ev) => {
+        const name = ev && ev.type ? ev.type : String(ev);
+        for (const fn of [...(winListeners[name] || [])]) fn(ev);
+      };
+      ctx.document = {
+        ...ctx.document,
+        visibilityState: 'visible',
+        addEventListener(ev, fn) { (docListeners[ev] = docListeners[ev] || []).push(fn); },
+        removeEventListener(ev, fn) { if (docListeners[ev]) docListeners[ev] = docListeners[ev].filter((f) => f !== fn); },
+        getElementById(id) {
+          if (!domMap[id]) {
+            domMap[id] = {
+              innerText: '', innerHTML: '', textContent: '', value: '', checked: false, disabled: false,
+              style: {}, className: '', classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } },
+            };
+          }
+          return domMap[id];
+        },
+      };
+      ctx.alert = () => {};
+      ctx.confirm = () => true;
+      ctx.playNotifBeep = () => {};
+
+      loadScript(ctx, 'license.js');
+      loadScript(ctx, 'bahasa.js');
+      loadScript(ctx, 'offline.js');
+      loadScript(ctx, 'subscribe.js');
+      ctx.setKodeWarung(kode);
+      ctx.kmSetShopToken(kode, roleKey, token);
+
+      async function advance(ms) {
+        const target = now + ms;
+        while (true) {
+          let soon = null;
+          for (const t of tasks.values()) {
+            if (t.at <= target && (!soon || t.at < soon.at || (t.at === soon.at && t.id < soon.id))) soon = t;
+          }
+          if (!soon) break;
+          now = soon.at;
+          if (soon.iv) soon.at = now + soon.iv;
+          else tasks.delete(soon.id);
+          await soon.fn();
+        }
+        now = target;
+      }
+
+      return {
+        ctx, domMap, sockets, fetchLog, sharedLs,
+        setOnline(v) { onlineVal = v; },
+        setFailOrderCreate(v) { failOrderCreate = v; },
+        advance,
+      };
+    }
+
+    // Checklist 1, 4, 5, 9, 10: Kasir offline create -> reload offline overlay visible -> online flush 1x -> WS order_created dedup + cache write + Dapur instant & Kedai B isolated
+    const kas1 = makeL5Env(KODE_A, 'kasir', tokKasA, true);
+    loadBootedModule(kas1.ctx, 'kasir.js');
+    kas1.ctx.setPajakConfig({ mode: 'off', pajakPersen: 0, servicePersen: 0, termasukPajak: false, serviceHanyaDineIn: false }, KODE_A);
+    await kas1.ctx.loadAll(kas1.ctx.renderKasir);
+    kas1.ctx.startPush(kas1.ctx.renderKasir);
+    const kas1Ws = kas1.sockets[0];
+    kas1Ws._open();
+    await kas1.advance(500);
+    assert.ok(kas1.domMap.statusRealtime.innerHTML.includes('nyambung'), 'Status realtime harus nyambung');
+
+    const dap1 = makeL5Env(KODE_A, 'dapur', tokDapA, true);
+    loadBootedModule(dap1.ctx, 'dapur.js');
+    await dap1.ctx.loadAll(dap1.ctx.renderDapur);
+    dap1.ctx.startPush(dap1.ctx.renderDapur);
+    const dap1Ws = dap1.sockets[0];
+    dap1Ws._open();
+    await dap1.advance(500);
+    await new Promise((r) => setImmediate(r));
+    const dapOrderListCountBefore = dap1.fetchLog.filter((f) => f.url === '/api/order/list').length;
+
+    const pel1 = makeL5Env(KODE_A, 'pelayan', tokPelA, true);
+    loadBootedModule(pel1.ctx, 'pelayan.js');
+    vm.runInContext('_pinOk = true;', pel1.ctx);
+    await pel1.ctx.loadAll(pel1.ctx.renderPelayan);
+    pel1.ctx.startPush(pel1.ctx.renderPelayan);
+    const pel1Ws = pel1.sockets[0];
+    pel1Ws._open();
+    await pel1.advance(500);
+
+    const bos1 = makeL5Env(KODE_A, 'bos', tokBosA, true);
+    loadBootedModule(bos1.ctx, 'bos.js');
+    await bos1.ctx.loadAll(() => { bos1.ctx.renderRakit(); bos1.ctx.hitungOmset(); });
+    bos1.ctx.startPush(() => { bos1.ctx.renderRakit(); bos1.ctx.hitungOmset(); });
+    const bos1Ws = bos1.sockets[0];
+    bos1Ws._open();
+    await bos1.advance(500);
+
+    // Go offline on kasir, create order
+    kas1.setOnline(false);
+    vm.runInContext(`
+      stafKasirDipilih = 'Ani';
+      mejaOrderKasir = 'Meja 1';
+      keranjangKasir = [{ nama: 'Nasi Goreng L5', harga: 20000, hAsli: 20000, diskon: 0, qty: 1, catatan: '', varian: '', _rowId: 'OFFLINE-L5-SINGLE-1' }];
+    `, kas1.ctx);
+    await kas1.ctx.kirimOrderKasir();
+    assert.strictEqual(kas1.ctx.jumlahOffline(), 1, 'Order offline harus masuk antrean');
+    assert.strictEqual(env.DB._tables.orders.length, 0, 'Saat offline server belum menerima order');
+    assert.strictEqual(vm.runInContext("db.orders.filter(o => o.id === 'OFFLINE-L5-SINGLE-1').length", kas1.ctx), 1);
+
+    // Checklist 5a: Simulate page reload while STILL offline -> F1 overlay in renderKasir still shows queued order
+    const kasReload = makeL5Env(KODE_A, 'kasir', tokKasA, false);
+    // Copy localStorage from kas1 before reload (contains cache & km_offline_q)
+    for (let i = 0; i < kas1.sharedLs.length; i++) {
+      const k = kas1.sharedLs.key(i);
+      kasReload.sharedLs.setItem(k, kas1.sharedLs.getItem(k));
+    }
+    loadBootedModule(kasReload.ctx, 'kasir.js');
+    kasReload.ctx.setPajakConfig({ mode: 'off', pajakPersen: 0, servicePersen: 0, termasukPajak: false, serviceHanyaDineIn: false }, KODE_A);
+    await kasReload.ctx.loadAll(kasReload.ctx.renderKasir);
+    assert.ok(kasReload.domMap.listKasir.innerHTML.includes('Nasi Goreng L5'), 'F1: Reload saat offline tetap menampilkan order antrean');
+    assert.ok(kasReload.domMap.listKasir.innerHTML.includes('Menunggu koneksi'), 'F1: Badge Menunggu koneksi tampil saat offline reload');
+
+    // Checklist 1 + 4: Back online on kas1 -> sync sends 1x -> WS order_created arrives at kasir/dapur/pelayan/bos -> kasir stays 1 row, dapur instant without polling, cache updated (F2)
+    kas1.setOnline(true);
+    await kas1.ctx.syncOfflineKasir();
+    assert.strictEqual(env.DB._tables.orders.length, 1, 'Order offline terkirim 1x ke D1');
+    assert.strictEqual(roomEvents[KODE_A].filter((e) => e.type === 'order_created').length, 1, 'Server broadcast 1x order_created');
+    assert.strictEqual(roomEvents[KODE_B].length, 0, 'Checklist 10: Kedai B tidak menerima event Kedai A');
+
+    const bcEv1 = { ...roomEvents[KODE_A][0], seq: 1 };
+    kas1Ws._recv(bcEv1);
+    dap1Ws._recv(bcEv1);
+    pel1Ws._recv(bcEv1);
+    bos1Ws._recv(bcEv1);
+    await kas1.advance(200);
+    await dap1.advance(200);
+    await pel1.advance(200);
+    await bos1.advance(200);
+
+    // Checklist 4: Kasir id-match remains 1 row even after order_created WS arrives
+    assert.strictEqual(vm.runInContext("db.orders.filter(o => o.id === 'OFFLINE-L5-SINGLE-1').length", kas1.ctx), 1, 'Checklist 4: Kasir tetap 1 baris setelah order_created');
+    // Checklist 4: Pelayan serverIds dedup remains 1 row when order_created arrives while queue copy had same rowId
+    vm.runInContext(`simpanOrderOffline({ _type: 'create', _col: 'orders', _rowId: 'OFFLINE-L5-SINGLE-1', meja: 'Meja 1', menu: 'Nasi Goreng L5', qty: 1, status: 'baru', pelayan: 'Budi' });`, pel1.ctx);
+    pel1.ctx.renderPelayan();
+    const pelMatches = (pel1.domMap.listOrderPelayan.innerHTML.match(/Nasi Goreng L5/g) || []).length;
+    assert.strictEqual(pelMatches, 1, 'Checklist 4: Pelayan serverIds dedup menjaga tetap 1 baris');
+    pel1.ctx.localStorage.setItem('km_offline_q', '[]');
+
+    // Checklist 9: Dapur renders instant and does not hit polling
+    assert.ok(dap1.domMap.orderDapur.innerHTML.includes('Nasi Goreng L5'), 'Checklist 9: Dapur tampil instan via WS');
+    await dap1.advance(15000);
+    assert.strictEqual(dap1.fetchLog.filter((f) => f.url === '/api/order/list').length, dapOrderListCountBefore, 'Checklist 9: Polling lama tetap mati');
+
+    // Checklist 5b (F2): WS event updated km_cache_kasir_, km_cache_pelayan_, km_cache_bos_, NOT km_cache_dapur_
+    const kCache = JSON.parse(kas1.sharedLs.getItem('km_cache_kasir_' + KODE_A) || '{}');
+    const pCache = JSON.parse(pel1.sharedLs.getItem('km_cache_pelayan_' + KODE_A) || '{}');
+    const bCache = JSON.parse(bos1.sharedLs.getItem('km_cache_bos_' + KODE_A) || '{}');
+    assert.ok(Array.isArray(kCache.orders) && kCache.orders.some((o) => o.id === 'OFFLINE-L5-SINGLE-1'), 'F2: km_cache_kasir_ terupdate saat WS event');
+    assert.ok(Array.isArray(pCache.orders) && pCache.orders.some((o) => o.id === 'OFFLINE-L5-SINGLE-1'), 'F2: km_cache_pelayan_ terupdate saat WS event');
+    assert.ok(Array.isArray(bCache.orders) && bCache.orders.some((o) => o.id === 'OFFLINE-L5-SINGLE-1'), 'F2: km_cache_bos_ terupdate saat WS event');
+    assert.strictEqual(dap1.sharedLs.getItem('km_cache_dapur_' + KODE_A), null, 'Dapur dilarang punya km_cache_dapur_');
+
+    // Checklist 10: Kedai B GET /api/order/list sees 0 orders from Kedai A
+    const listBRes = await callWorker(worker, env, '/api/order/list', 'POST', { kode_warung: KODE_B }, { 'X-Shop-Token': tokKasB });
+    assert.strictEqual(listBRes.status, 200);
+    assert.strictEqual(listBRes.body.rows.length, 0, 'Checklist 10: Kedai B tidak menerima order Kedai A');
+
+    // Checklist 2: Offline 3 orders -> online -> sent in exact FIFO order without duplicates
+    const fifoSentIds = [];
+    const fifoEnv = makeL5Env(KODE_A, 'kasir', tokKasA, false);
+    fifoEnv.ctx.simpanOrderOffline({ _type: 'create', _col: 'orders', _rowId: 'OFFLINE-FIFO-1', meja: 'Meja 1', menu: 'Nasi Goreng L5', qty: 1, harga: '20000', total: '20000', status: 'baru', pelayan: 'Ani' });
+    fifoEnv.ctx.simpanOrderOffline({ _type: 'create', _col: 'orders', _rowId: 'OFFLINE-FIFO-2', meja: 'Meja 1', menu: 'Es Teh L5', qty: 1, harga: '5000', total: '5000', status: 'baru', pelayan: 'Ani' });
+    fifoEnv.ctx.simpanOrderOffline({ _type: 'create', _col: 'orders', _rowId: 'OFFLINE-FIFO-3', meja: 'Meja 2', menu: 'Nasi Goreng L5', qty: 2, harga: '20000', total: '40000', status: 'baru', pelayan: 'Ani' });
+    fifoEnv.setOnline(true);
+    await fifoEnv.ctx.syncOffline(async (item) => {
+      fifoSentIds.push(item._rowId);
+      const copy = { ...item };
+      delete copy._type; delete copy._col; delete copy._rowId;
+      const res = await callWorker(worker, env, '/api/order/create', 'POST', { kode_warung: KODE_A, rowId: item._rowId, data: copy }, { 'X-Shop-Token': tokKasA });
+      assert.strictEqual(res.status, 200);
+      return { ok: true, duplicateIgnored: !!(res.body && res.body.duplicateIgnored) };
+    });
+    assert.deepStrictEqual(fifoSentIds, ['OFFLINE-FIFO-1', 'OFFLINE-FIFO-2', 'OFFLINE-FIFO-3'], 'Checklist 2: 3 order offline wajib dikirim FIFO');
+    assert.strictEqual(fifoEnv.ctx.jumlahOffline(), 0);
+
+    // Checklist 3: Force resend same rowId 2x -> server stores 1 order & emits 1 event (duplicateIgnored: true, no 2nd broadcast)
+    const bcCountBeforeDup = roomEvents[KODE_A].length;
+    const dup1 = await callWorker(worker, env, '/api/order/create', 'POST', {
+      kode_warung: KODE_A, rowId: 'OFFLINE-DUP-FORCE-1',
+      data: { meja: 'Meja 2', menu: 'Es Teh L5', qty: 1, status: 'baru', harga: '5000', total: '5000', pelayan: 'Ani' },
+    }, { 'X-Shop-Token': tokKasA });
+    const dup2 = await callWorker(worker, env, '/api/order/create', 'POST', {
+      kode_warung: KODE_A, rowId: 'OFFLINE-DUP-FORCE-1',
+      data: { meja: 'Meja 2', menu: 'Es Teh L5', qty: 1, status: 'baru', harga: '5000', total: '5000', pelayan: 'Ani' },
+    }, { 'X-Shop-Token': tokKasA });
+    for (let i = 0; i < 6; i++) await Promise.resolve();
+    assert.strictEqual(dup1.status, 200);
+    assert.strictEqual(dup2.status, 200);
+    assert.strictEqual(dup2.body.duplicateIgnored, true, 'Checklist 3: Kirim ulang rowId sama wajib duplicateIgnored:true');
+    assert.strictEqual(env.DB._tables.orders.filter((o) => o.id === 'OFFLINE-DUP-FORCE-1').length, 1, 'Checklist 3: D1 hanya simpan 1 row');
+    assert.strictEqual(roomEvents[KODE_A].length, bcCountBeforeDup + 1, 'Checklist 3: Server broadcast event hanya 1x');
+
+    // Checklist 6 (F5): Offline update conflict -> server newer wins, KONFLIK logged, status 'konflik' & badge 'Dilewati (server lebih baru)'
+    const rowServer = env.DB._tables.orders.find((o) => o.id === 'OFFLINE-FIFO-1');
+    const baseOldIso = '2026-01-01T00:00:00.000Z';
+    rowServer.status = 'masak';
+    rowServer.updated_at = '2026-12-17T12:00:00.000Z';
+    let conflictUpdatedEventFired = false;
+    kas1.ctx.addEventListener('km-offline-updated', (ev) => {
+      if (ev && ev.detail && ev.detail.action === 'conflict') conflictUpdatedEventFired = true;
+    });
+    const logsBeforeKonflik = env.DB._tables.logs.length;
+    kas1.ctx.simpanOrderOffline({
+      _type: 'upd',
+      _col: 'orders',
+      id: 'OFFLINE-FIFO-1',
+      data: { status: 'batal', catatan: 'coba ubah' },
+      baseUpdatedAt: baseOldIso,
+    });
+    await kas1.ctx.syncOfflineKasir();
+    assert.strictEqual(conflictUpdatedEventFired, true, 'F5: Konflik wajib emit km-offline-updated');
+    assert.strictEqual(env.DB._tables.orders.find((o) => o.id === 'OFFLINE-FIFO-1').status, 'masak', 'Checklist 6: Data server lebih baru menang');
+    assert.ok(env.DB._tables.logs.slice(logsBeforeKonflik).some((l) => l.aksi === 'KONFLIK'), 'Checklist 6: Log KONFLIK dicatat');
+    assert.strictEqual(kas1.ctx.getStatusOrderMap(KODE_A)['OFFLINE-FIFO-1'].status, 'konflik', 'F5: statusOrderMap menyimpan status konflik');
+    await kas1.ctx.loadAll(kas1.ctx.renderKasir);
+    assert.ok(kas1.domMap.listKasir.innerHTML.includes('Dilewati (server lebih baru)'), 'F5: Badge Dilewati tampil di Kasir');
+
+    // Verify Pelayan also renders 'Dilewati (server lebih baru)' for status 'konflik'
+    pel1.ctx.setStatusOrderLokal('OFFLINE-FIFO-1', 'konflik', { error: 'Server lebih baru' }, KODE_A);
+    await pel1.ctx.loadAll(pel1.ctx.renderPelayan);
+    assert.ok(pel1.domMap.listOrderPelayan.innerHTML.includes('Dilewati (server lebih baru)'), 'F5: Badge Dilewati tampil di Pelayan');
+
+    // Also verify selesai_locked conflict sets 'konflik' status
+    const resLock = await kas1.ctx.jalankanUpdOfflineDenganKonflik({
+      col: 'orders',
+      id: 'OFFLINE-LOCK-1',
+      data: { status: 'baru' },
+      baseUpdatedAt: baseOldIso,
+      getRowFn: async () => ({ $id: 'OFFLINE-LOCK-1', status: 'selesai', $updatedAt: '2026-12-17T12:00:00.000Z' }),
+      updateRowFn: async () => {},
+    });
+    assert.strictEqual(resLock.reason, 'selesai_locked');
+    assert.strictEqual(kas1.ctx.getStatusOrderMap(KODE_A)['OFFLINE-LOCK-1'].status, 'konflik');
+
+    // Checklist 7 (F1, F3, F4): Queue fails >= 5 retries -> entry kept + 'Gagal' in kasir/pelayan + dapur bar + bos toast 1x/rowId
+    kas1.ctx.localStorage.setItem('km_offline_q', '[]');
+    kas1.ctx.simpanOrderOffline({ _type: 'create', _col: 'orders', _rowId: 'OFFLINE-FAIL-5X', meja: 'Meja 2', menu: 'Ayam Gagal', qty: 1, harga: '15000', total: '15000', status: 'baru', pelayan: 'Ani' });
+    kas1.setFailOrderCreate(true);
+    for (let r = 0; r < 5; r++) {
+      await kas1.ctx.syncOfflineKasir({ detail: { respectBackoff: false } });
+    }
+    kas1.setFailOrderCreate(false);
+    const qAfter5 = kas1.ctx.getOfflineQueue(KODE_A);
+    assert.strictEqual(qAfter5.length, 1, 'Checklist 7: Item gagal >=5x tidak boleh dihapus dari antrean');
+    assert.strictEqual(qAfter5[0].retries, 5);
+    kas1.ctx.renderKasir();
+    assert.ok(kas1.domMap.listKasir.innerHTML.includes('Gagal') && kas1.domMap.listKasir.innerHTML.includes('Ayam Gagal'), 'F1 Checklist 7: Badge Gagal tampil di Kasir');
+
+    // Verify Pelayan shows 'Gagal' for retries >= 5
+    pel1.sharedLs.setItem('km_offline_q', JSON.stringify(qAfter5));
+    pel1.ctx.renderPelayan();
+    assert.ok(pel1.domMap.listOrderPelayan.innerHTML.includes('Gagal') && pel1.domMap.listOrderPelayan.innerHTML.includes('Ayam Gagal'), 'Checklist 7: Badge Gagal tampil di Pelayan');
+
+    // Verify F3 Dapur indicator shows "N perubahan offline menunggu koneksi (M gagal)"
+    dap1.sharedLs.setItem('km_offline_q', JSON.stringify([
+      { _qid: 'qd1', kedai: KODE_A, retries: 0, order: { _type: 'upd', _col: 'orders', id: 'OFFLINE-FIFO-1', data: { status: 'siap' } } },
+      { _qid: 'qd2', kedai: KODE_A, retries: 5, order: { _type: 'upd', _col: 'orders', id: 'OFFLINE-FIFO-2', data: { status: 'batal' } } },
+    ]));
+    dap1.ctx.renderDapur();
+    assert.ok(dap1.domMap.orderDapur.innerHTML.includes('2 perubahan offline menunggu koneksi (1 gagal)'), 'F3: Indikator dapur wajib tampil "2 perubahan offline menunggu koneksi (1 gagal)"');
+
+    // Verify F4 Bos shows toast once per failed rowId even if km-offline-updated fires twice
+    const bosToastCalls = [];
+    bos1.ctx.tampilFeedbackBos = (tipe, msg) => { bosToastCalls.push({ tipe, msg }); };
+    bos1.sharedLs.setItem('km_offline_q', JSON.stringify(qAfter5));
+    bos1.ctx.dispatchEvent(new bos1.ctx.Event('km-offline-updated'));
+    bos1.ctx.dispatchEvent(new bos1.ctx.Event('km-offline-updated'));
+    assert.strictEqual(bosToastCalls.length, 1, 'F4: Notif gagal di Bos hanya tampil 1x per rowId');
+    assert.strictEqual(bosToastCalls[0].tipe, 'error');
+    assert.ok(bosToastCalls[0].msg.includes('Ayam Gagal'));
+
+    // Checklist 8: Switch kedai on same device -> old kedai queue NOT sent to new kedai
+    const switchEnv = makeL5Env(KODE_B, 'kasir', tokKasB, true);
+    switchEnv.sharedLs.setItem('km_offline_q', JSON.stringify([
+      { _qid: 'q_old_a', kedai: KODE_A, rowId: 'OFFLINE-ONLY-A', retries: 0, order: { _type: 'create', _col: 'orders', _rowId: 'OFFLINE-ONLY-A', meja: 'Meja 1', menu: 'Nasi Goreng L5', qty: 1 } },
+    ]));
+    let sentToB = 0;
+    await switchEnv.ctx.syncOffline(async () => { sentToB++; return true; });
+    assert.strictEqual(sentToB, 0, 'Checklist 8: Ganti kedai tidak boleh mengirim antrean kedai lama');
+    assert.strictEqual(switchEnv.ctx.jumlahOffline(), 1, 'Checklist 8: Antrean kedai lama tetap tersimpan aman');
+
+    // Checklist 11 (F6): WS reconnect dispatches km-sync and syncOffline _syncing prevents double flush
+    const f6Env = makeL5Env(KODE_A, 'kasir', tokKasA, true);
+    loadBootedModule(f6Env.ctx, 'kasir.js');
+    await f6Env.ctx.loadAll(f6Env.ctx.renderKasir);
+    f6Env.ctx.simpanOrderOffline({ _type: 'create', _col: 'orders', _rowId: 'OFFLINE-F6-RECONN-1', meja: 'Meja 1', menu: 'Nasi Goreng L5', qty: 1, harga: '20000', total: '20000', status: 'baru', pelayan: 'Ani' });
+    f6Env.ctx.startPush(f6Env.ctx.renderKasir);
+    const f6Ws = f6Env.sockets[0];
+    let kmSyncCount = 0;
+    f6Env.ctx.addEventListener('km-sync', () => { kmSyncCount++; });
+    // Trigger WS onopen + simultaneous 'online' event -> only 1 create HTTP call reaches server (no double flush due to _syncing)
+    f6Ws._open();
+    f6Env.ctx.dispatchEvent(new f6Env.ctx.Event('online'));
+    await f6Env.advance(50);
+    await new Promise((r) => setImmediate(r));
+    assert.ok(kmSyncCount >= 1, 'F6: WS onopen wajib memicu event km-sync');
+    assert.strictEqual(env.DB._tables.orders.filter((o) => o.id === 'OFFLINE-F6-RECONN-1').length, 1, 'Checklist 11: Reconnect + online hanya kirim 1x tanpa double flush');
+    assert.strictEqual(f6Env.ctx.jumlahOffline(), 0);
+  } finally {
+    globalThis.Response = OrigResponse;
+    globalThis.WebSocketPair = OrigWebSocketPair;
+    globalThis.WebSocketRequestResponsePair = OrigPair;
+  }
+}
+
 (async () => {
   await testPajakDanService();
   await testHargaDiskonDanSplitProportion();
@@ -3850,7 +4370,8 @@ async function testClientSubscribeLangkah4() {
   await testCacheLapis2DanLapis3DanVersiMenuPerToko();
   await testServerSubscribeKedaiRoomLangkah2();
   await testClientSubscribeLangkah4();
-  console.log('ALL_TESTS_PASSED (27/27 suites)');
+  await testOfflineAntiDobelLangkah5();
+  console.log('ALL_TESTS_PASSED (28/28 suites)');
 })().catch((err) => {
   console.error(err);
   process.exit(1);

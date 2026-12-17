@@ -586,6 +586,8 @@ function handlerPelayan(ev, requestSync, meta, onRender){
     _dirtyOrderRenderPelayan = false;
     cekBeepPelayan();
     renderFn();
+    snapshotAtPelayan = Date.now();
+    try{ localStorage.setItem('km_cache_pelayan_' + KODE, JSON.stringify({ ...db, at: snapshotAtPelayan, versi_menu: versiMenuLokal || 1 })); }catch(e){}
   }
 }
 function startPush(cb){
@@ -840,7 +842,14 @@ function renderPelayan(){
     });
     let serverHtml = aktif.map(o => {
       let st = (o.status || 'baru').toLowerCase();
-      return `<div class="item"><div><b>${esc(o.meja)} - ${esc(o.menu)} <span class="num">x${o.qty}</span></b>${o.varian ? ` <span class="tag varian">${esc(o.varian)}</span>` : ''}${o.tipe === 'takeaway' ? ` <span class="tag takeaway">🥡 ${TT('takeaway','Bungkus')}</span>` : ''}${o.catatan ? `<br><span class="note-badge">📝 ${esc(o.catatan)}</span>` : ''}<br><small>${TT('pelayan','Pelayan')}: ${esc(o.pelayan || '-')} • <span class="tag ${esc(st)}">${esc(st)}</span> <span class="tag status-badge-ok">Terkirim</span></small></div><div class="aksi">${(!hemat && st === 'siap') ? `<button class="btn-primary" onclick="ubahStatusPelayan('${o.id}','antar')">${TT('antar','Antar')}</button>` : ''}</div></div>`;
+      let stInfo = o.id ? statusMap[o.id] : null;
+      let statusBadge = '<span class="tag status-badge-ok">Terkirim</span>';
+      if(stInfo && stInfo.status === 'konflik'){
+        statusBadge = '<span class="tag status-badge-err">Dilewati (server lebih baru)</span>';
+      }else if(stInfo && stInfo.status === 'gagal'){
+        statusBadge = '<span class="tag status-badge-err">Gagal</span>';
+      }
+      return `<div class="item"><div><b>${esc(o.meja)} - ${esc(o.menu)} <span class="num">x${o.qty}</span></b>${o.varian ? ` <span class="tag varian">${esc(o.varian)}</span>` : ''}${o.tipe === 'takeaway' ? ` <span class="tag takeaway">🥡 ${TT('takeaway','Bungkus')}</span>` : ''}${o.catatan ? `<br><span class="note-badge">📝 ${esc(o.catatan)}</span>` : ''}<br><small>${TT('pelayan','Pelayan')}: ${esc(o.pelayan || '-')} • <span class="tag ${esc(st)}">${esc(st)}</span> ${statusBadge}</small></div><div class="aksi">${(!hemat && st === 'siap') ? `<button class="btn-primary" onclick="ubahStatusPelayan('${o.id}','antar')">${TT('antar','Antar')}</button>` : ''}</div></div>`;
     }).join('');
     let offlineHtml = offlineItems.map(it => {
       let isErr = it.delivery === 'gagal';
@@ -849,9 +858,13 @@ function renderPelayan(){
         : '<span class="tag status-badge-wait">Menunggu koneksi</span>';
       return `<div class="item"><div><b>${esc(it.meja)} - ${esc(it.menu)} <span class="num">x${it.qty}</span></b><br><small>${TT('pelayan','Pelayan')}: ${esc(it.pelayan || '-')} • ${badge}${it.lastError ? ' <span class="muted">(' + esc(it.lastError) + ')</span>' : ''}</small></div></div>`;
     }).join('');
-    let gagalExtraHtml = Object.keys(statusMap).filter(rid => statusMap[rid] && statusMap[rid].status === 'gagal' && !serverIds[rid] && !offlineItems.some(x => x.id === rid)).map(rid => {
+    let gagalExtraHtml = Object.keys(statusMap).filter(rid => statusMap[rid] && (statusMap[rid].status === 'gagal' || statusMap[rid].status === 'konflik') && !serverIds[rid] && !offlineItems.some(x => x.id === rid)).map(rid => {
       let info = statusMap[rid];
-      return `<div class="item"><div><b>${esc(info.meja || '-')} - ${esc(info.menu || '-')} <span class="num">x${info.qty || 1}</span></b><br><small><span class="tag status-badge-err">Gagal</span> ${info.error ? esc(info.error) : ''}</small></div></div>`;
+      let isKonflik = info.status === 'konflik';
+      let badge = isKonflik
+        ? '<span class="tag status-badge-err">Dilewati (server lebih baru)</span>'
+        : '<span class="tag status-badge-err">Gagal</span>';
+      return `<div class="item"><div><b>${esc(info.meja || '-')} - ${esc(info.menu || ('Order ' + rid))} <span class="num">x${info.qty || 1}</span></b><br><small>${badge} ${info.error ? esc(info.error) : ''}</small></div></div>`;
     }).join('');
     let combined = offlineHtml + gagalExtraHtml + serverHtml;
     orderEl.innerHTML = combined || ('<p class="muted">' + TT('belum_ada_order_aktif','Belum ada order aktif.') + '</p>');

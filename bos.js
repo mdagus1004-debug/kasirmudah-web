@@ -507,6 +507,29 @@ return false;
 if(n > 0){ alert(n + ' data offline terkirim.'); await loadAll(() => { renderRakit(); hitungOmset(); }); }
 }
 window.addEventListener('km-sync', syncOfflineBos);
+let _notifiedOfflineFailBos = {};
+function cekNotifOfflineGagalBos(){
+  try{
+    if(typeof window.getOfflineQueue !== 'function' || typeof tampilFeedbackBos !== 'function') return;
+    let maxRetries = window.MAX_OFFLINE_RETRIES || 5;
+    let q = window.getOfflineQueue(KODE) || [];
+    let gagalItems = [];
+    for(let i = 0; i < q.length; i++){
+      let it = q[i];
+      if(!it || (Number(it.retries) || 0) < maxRetries) continue;
+      let key = it.rowId || (it.order && (it.order._rowId || it.order.id)) || it._qid;
+      if(!key || _notifiedOfflineFailBos[key]) continue;
+      _notifiedOfflineFailBos[key] = true;
+      let ord = it.order || {};
+      let lbl = (ord.menu || ord.aksi || ord.meja || ord._type || 'Data') + (ord.meja && ord.menu ? ' (' + ord.meja + ')' : '');
+      gagalItems.push(lbl);
+    }
+    if(gagalItems.length){
+      tampilFeedbackBos('error', 'Antrean offline gagal: ' + gagalItems.join(', '));
+    }
+  }catch(_){}
+}
+window.addEventListener('km-offline-updated', cekNotifOfflineGagalBos);
 async function tulisLog(aksi, detail, dari, ke){
 let payload = { aksi: aksi, detail: detail, oleh: 'BOS', dari: String(dari || ''), ke: String(ke || '') };
 let auditWajib = aksi === 'SELESAI_BOS' || aksi.indexOf('ARSIP') !== -1;
@@ -687,6 +710,9 @@ if(typeof loadLogs === 'function') loadLogs();
 if((!meta || meta.isLast) && _dirtyOrderRenderBos){
 _dirtyOrderRenderBos = false;
 renderFn();
+snapshotAtBos = Date.now();
+try{ localStorage.setItem('km_cache_bos_' + KODE, JSON.stringify({ ...db, at: snapshotAtBos, versi_menu: versiMenuBos, cachedAt: snapshotAtBos })); }catch(e){}
+renderCacheStatusBos();
 }
 }
 function startPush(cb){

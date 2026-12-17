@@ -255,6 +255,9 @@
         }
       }, 30000);
       scheduleSync('om');
+      if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof Event === 'function') {
+        try { window.dispatchEvent(new Event('km-sync')); } catch (_) {}
+      }
     };
 
     sock.onmessage = function (msgEv) {
