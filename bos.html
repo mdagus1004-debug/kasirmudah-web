@@ -250,6 +250,7 @@
           <p class="muted" data-i18n="foto_kompres_info" style="margin:6px 0">Foto otomatis dikompres ke 50KB. Kalau kosong, pakai URL di atas / SVG cantik.</p>
           <select id="inMenuDapur" style="margin-top:4px"></select>
           <button class="btn-primary" onclick="tambah('menus')" style="width:100%;margin-top:8px" id="btnTambahMenu" data-i18n="tambah_menu_btn">Tambah Menu</button>
+          <button class="btn-lock" onclick="beliTambah('menu')">🔒 Tambah Kuota Menu (+100)</button>
           <div id="listMenu" style="margin-top:10px"></div>
         </div>
 
@@ -280,6 +281,7 @@
           <h2>📖 <span data-i18n="katalog_addon">Katalog - Add-on</span></h2>
           <p class="muted" id="katalogInfo">-</p>
           <button class="btn-lock" id="btnBeliKatalog" onclick="beliTambah('katalog')" data-i18n="beli_katalog">🔒 Beli Katalog - Aktifkan</button>
+          <button class="btn-lock" onclick="window.location.href='tambahan.html'">🔒 Tambah Kuota &amp; Add-on</button>
           <div id="boxPengaturanKatalog" style="display:none">
             <label data-i18n="nama_warung">Nama Toko</label><input id="inNamaWarung" placeholder="Warung Budi">
             <div class="row">
