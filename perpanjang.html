@@ -50,17 +50,17 @@
 <div class="plan-stack">
   <button class="plan-btn" onclick="ajukan('RM 29 Bulanan',30,'RM 29','bulanan')">
     <!-- PERBAIKAN IDR: bungkus harga paket bulanan 29 dengan span.harga-display -->
-    <div class="plan-btn-left"><strong>Paket <span class="harga-display" data-rm="29">RM 29</span> / bulan</strong><span>Kasir 1, Pelayan 1, Dapur 2, Meja 15, Menu 100, Laporan Harian Ringkas</span></div>
+    <div class="plan-btn-left"><strong>Paket Starter <span class="harga-display" data-rm="29">RM 29</span> / bulan</strong><span>Kasir 1, Pelayan 1, Dapur 2, Meja 15, Menu 100, Laporan Harian Ringkas</span></div>
     <small><span class="harga-display" data-rm="29">RM 29</span></small>
   </button>
   <button class="plan-btn" onclick="ajukan('RM 59 Bulanan',30,'RM 59','bulanan')">
     <!-- PERBAIKAN IDR: bungkus harga paket bulanan 59 dengan span.harga-display -->
-    <div class="plan-btn-left"><strong>Paket <span class="harga-display" data-rm="59">RM 59</span> / bulan</strong><span>Kasir 2, Pelayan 3, Dapur 3, Meja 30, Menu 300, Laporan Lengkap, Target, Shift, Pajak</span></div>
+    <div class="plan-btn-left"><strong>Paket Business <span class="harga-display" data-rm="59">RM 59</span> / bulan</strong><span>Kasir 2, Pelayan 3, Dapur 3, Meja 30, Menu 300, Laporan Lengkap, Target, Shift, Pajak</span></div>
     <small><span class="harga-display" data-rm="59">RM 59</span></small>
   </button>
   <button class="plan-btn" onclick="ajukan('RM 99 Bulanan',30,'RM 99','bulanan')">
     <!-- PERBAIKAN IDR: bungkus harga paket bulanan 99 dengan span.harga-display -->
-    <div class="plan-btn-left"><strong>Paket <span class="harga-display" data-rm="99">RM 99</span> / bulan</strong><span>Kasir 5, Pelayan 10, Dapur 5, Meja Unlimited, Menu Unlimited, Katalog, Laporan Lengkap, Target, Shift, Pajak, Backup, Offline</span></div>
+    <div class="plan-btn-left"><strong>Paket Pro <span class="harga-display" data-rm="99">RM 99</span> / bulan</strong><span>Kasir 5, Pelayan 10, Dapur 5, Meja Unlimited, Menu Unlimited, Katalog, Laporan Lengkap, Target, Shift, Pajak, Backup, Offline</span></div>
     <small><span class="harga-display" data-rm="99">RM 99</span></small>
   </button>
 </div>
@@ -70,17 +70,17 @@
 <div class="plan-stack">
   <button class="plan-btn" onclick="ajukan('RM 290 Tahunan (Bayar 10 Dapat 12)',365,'RM 29','tahunan')">
     <!-- PERBAIKAN IDR: bungkus harga paket tahunan 290 dengan span.harga-display -->
-    <div class="plan-btn-left"><strong>Paket <span class="harga-display" data-rm="290">RM 290</span> / tahun</strong><span>Bayar 10 Dapat 12 &bull; Kasir 1, Pelayan 1, Dapur 2, Meja 15, Menu 100, Laporan Harian Ringkas</span></div>
+    <div class="plan-btn-left"><strong>Paket Starter <span class="harga-display" data-rm="290">RM 290</span> / tahun</strong><span>Bayar 10 Dapat 12 &bull; Kasir 1, Pelayan 1, Dapur 2, Meja 15, Menu 100, Laporan Harian Ringkas</span></div>
     <small><span class="harga-display" data-rm="290">RM 290</span></small>
   </button>
   <button class="plan-btn" onclick="ajukan('RM 590 Tahunan (Bayar 10 Dapat 12)',365,'RM 59','tahunan')">
     <!-- PERBAIKAN IDR: bungkus harga paket tahunan 590 dengan span.harga-display -->
-    <div class="plan-btn-left"><strong>Paket <span class="harga-display" data-rm="590">RM 590</span> / tahun</strong><span>Bayar 10 Dapat 12 &bull; Kasir 2, Pelayan 3, Dapur 3, Meja 30, Menu 300, Laporan Lengkap, Target, Shift, Pajak</span></div>
+    <div class="plan-btn-left"><strong>Paket Business <span class="harga-display" data-rm="590">RM 590</span> / tahun</strong><span>Bayar 10 Dapat 12 &bull; Kasir 2, Pelayan 3, Dapur 3, Meja 30, Menu 300, Laporan Lengkap, Target, Shift, Pajak</span></div>
     <small><span class="harga-display" data-rm="590">RM 590</span></small>
   </button>
   <button class="plan-btn" onclick="ajukan('RM 990 Tahunan (Bayar 10 Dapat 12)',365,'RM 99','tahunan')">
     <!-- PERBAIKAN IDR: bungkus harga paket tahunan 990 dengan span.harga-display -->
-    <div class="plan-btn-left"><strong>Paket <span class="harga-display" data-rm="990">RM 990</span> / tahun</strong><span>Bayar 10 Dapat 12 &bull; Kasir 5, Pelayan 10, Dapur 5, Meja Unlimited, Menu Unlimited, Katalog, Laporan Lengkap, Target, Shift, Pajak, Backup, Offline</span></div>
+    <div class="plan-btn-left"><strong>Paket Pro <span class="harga-display" data-rm="990">RM 990</span> / tahun</strong><span>Bayar 10 Dapat 12 &bull; Kasir 5, Pelayan 10, Dapur 5, Meja Unlimited, Menu Unlimited, Katalog, Laporan Lengkap, Target, Shift, Pajak, Backup, Offline</span></div>
     <small><span class="harga-display" data-rm="990">RM 990</span></small>
   </button>
 </div>
@@ -455,7 +455,7 @@ async function muatStatusPembayaran(){
           if(tAktif === 'TRIAL'){
             el.textContent = 'Paket saat ini: TRIAL (14 hari gratis) • Sisa: ' + hitungSisaHari(lis.sampai_tanggal) + ' hari' + (lis.sampai_tanggal ? ' • s/d ' + lis.sampai_tanggal : '');
           }else{
-            el.textContent = 'Paket saat ini: ' + tAktif + ' (' + (lis.periode === 'tahunan' ? 'Tahunan' : 'Bulanan') + ')' + (lis.sampai_tanggal ? ' • s/d ' + lis.sampai_tanggal : '');
+            el.textContent = 'Paket saat ini: ' + (window.tierLabel ? window.tierLabel(tAktif) : tAktif) + ' (' + (lis.periode === 'tahunan' ? 'Tahunan' : 'Bulanan') + ')' + (lis.sampai_tanggal ? ' • s/d ' + lis.sampai_tanggal : '');
           }
         }
       }
