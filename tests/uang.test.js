@@ -170,6 +170,141 @@ function makeMockD1(initialTables = {}) {
       const cnt = rows.filter(fn).length;
       return { results: [{ [alias]: cnt }], meta: { changes: 0 } };
     }
+    if (/^SELECT\b/i.test(q) && /\bAS\s+omzet_hari_ini\b/i.test(q)) {
+      const [tS1, tE1, tS2, tE2, tS3, tE3, yS1, yE1, yS2, yE2, kedai, s7, tEnd] = params;
+      const calcOmzet = (o) => {
+        const tot = parseFloat(String(o.total ?? '').trim());
+        if (Number.isFinite(tot) && tot > 0) return tot;
+        const mid = String(o.menu_id || '');
+        const mn = tables.menus.find((m) => m.kedai === o.kedai && (mid !== '' ? m.id === mid : m.nama === o.menu));
+        return (Number(mn && mn.harga) || 0) * (Number(o.qty) || 0);
+      };
+      let omzetHari = 0, pesHari = 0, porsiHari = 0, omzetKem = 0, pesKem = 0, batal7 = 0, total7 = 0;
+      for (const o of tables.orders) {
+        const ca = String(o.created_at || '');
+        if (o.kedai !== kedai || ca < String(s7) || ca >= String(tEnd)) continue;
+        total7++;
+        if (o.status === 'batal') batal7++;
+        if (o.status === 'selesai') {
+          if (ca >= String(tS1) && ca < String(tE1)) omzetHari += calcOmzet(o);
+          if (ca >= String(tS2) && ca < String(tE2)) pesHari++;
+          if (ca >= String(tS3) && ca < String(tE3)) porsiHari += (Number(o.qty) || 0);
+          if (ca >= String(yS1) && ca <= String(yE1)) omzetKem += calcOmzet(o);
+          if (ca >= String(yS2) && ca <= String(yE2)) pesKem++;
+        }
+      }
+      return {
+        results: [{
+          omzet_hari_ini: omzetHari,
+          pesanan_hari_ini: pesHari,
+          porsi_hari_ini: porsiHari,
+          omzet_kemarin: omzetKem,
+          pesanan_kemarin: pesKem,
+          batal_7_hari: batal7,
+          total_pesanan_7_hari: total7,
+        }],
+        meta: { changes: 0 },
+      };
+    }
+    if (/^SELECT\b/i.test(q) && /\bAS\s+porsi\b/i.test(q) && /\bAS\s+omzet\b/i.test(q) && /\bLIMIT\s+5\b/i.test(q)) {
+      const [kedai, s7, tEnd] = params;
+      const calcOmzet = (o) => {
+        const tot = parseFloat(String(o.total ?? '').trim());
+        if (Number.isFinite(tot) && tot > 0) return tot;
+        const mid = String(o.menu_id || '');
+        const mn = tables.menus.find((m) => m.kedai === o.kedai && (mid !== '' ? m.id === mid : m.nama === o.menu));
+        return (Number(mn && mn.harga) || 0) * (Number(o.qty) || 0);
+      };
+      const agg = new Map();
+      for (const o of tables.orders) {
+        const ca = String(o.created_at || '');
+        if (o.kedai !== kedai || o.status !== 'selesai' || ca < String(s7) || ca >= String(tEnd)) continue;
+        const mid = String(o.menu_id || '');
+        const key = mid !== '' ? ('id:' + mid) : ('nama:' + String(o.menu || ''));
+        if (!agg.has(key)) {
+          const mn = mid !== '' ? tables.menus.find((m) => m.kedai === kedai && m.id === mid) : null;
+          agg.set(key, { nama: mn ? mn.nama : String(o.menu || ''), porsi: 0, omzet: 0 });
+        }
+        const cur = agg.get(key);
+        cur.porsi += (Number(o.qty) || 0);
+        cur.omzet += calcOmzet(o);
+      }
+      const res = Array.from(agg.values())
+        .sort((a, b) => (b.porsi - a.porsi) || (b.omzet - a.omzet) || (a.nama < b.nama ? -1 : a.nama > b.nama ? 1 : 0))
+        .slice(0, 5);
+      return { results: res, meta: { changes: 0 } };
+    }
+    if (/^SELECT\b/i.test(q) && /\bAS\s+terjual_14\b/i.test(q)) {
+      const [s7i, kedaiI, s14i, tEi, s7n, kedaiN, s14n, tEn, kedaiM] = params;
+      const byId = new Map();
+      const byNama = new Map();
+      for (const o of tables.orders) {
+        const ca = String(o.created_at || '');
+        const mid = String(o.menu_id || '');
+        if (o.status !== 'selesai') continue;
+        if (mid !== '' && o.kedai === kedaiI && ca >= String(s14i) && ca < String(tEi)) {
+          const cur = byId.get(mid) || { q7: 0, q14: 0 };
+          cur.q14 += (Number(o.qty) || 0);
+          if (ca >= String(s7i)) cur.q7 += (Number(o.qty) || 0);
+          byId.set(mid, cur);
+        } else if (mid === '' && o.kedai === kedaiN && ca >= String(s14n) && ca < String(tEn)) {
+          const nm = String(o.menu || '');
+          const cur = byNama.get(nm) || { q7: 0, q14: 0 };
+          cur.q14 += (Number(o.qty) || 0);
+          if (ca >= String(s7n)) cur.q7 += (Number(o.qty) || 0);
+          byNama.set(nm, cur);
+        }
+      }
+      const res = tables.menus
+        .filter((m) => m.kedai === kedaiM)
+        .map((m) => {
+          const ci = byId.get(m.id) || { q7: 0, q14: 0 };
+          const cn = byNama.get(m.nama) || { q7: 0, q14: 0 };
+          return { ...m, terjual_7: ci.q7 + cn.q7, terjual_14: ci.q14 + cn.q14 };
+        })
+        .sort((a, b) => (String(a.nama) < String(b.nama) ? -1 : String(a.nama) > String(b.nama) ? 1 : 0));
+      return { results: res, meta: { changes: 0 } };
+    }
+    if (/^SELECT\b/i.test(q) && /\bAS\s+terpakai_7\b/i.test(q)) {
+      const [kedaiP, s7, tEnd, kedaiB] = params;
+      const useMap = new Map();
+      for (const p of tables.pergerakan_stok) {
+        const ca = String(p.created_at || '');
+        const bid = p.bahan_id === null || p.bahan_id === undefined ? '' : String(p.bahan_id);
+        if (p.kedai !== kedaiP || p.jenis !== 'jual' || bid === '' || ca < String(s7) || ca >= String(tEnd)) continue;
+        useMap.set(bid, (useMap.get(bid) || 0) + Math.abs(Number(p.qty) || 0));
+      }
+      const res = [];
+      for (const b of tables.bahan) {
+        if (b.kedai !== kedaiB) continue;
+        const terpakai7 = useMap.get(b.id) || 0;
+        if (terpakai7 <= 0) continue;
+        const sisa = (Math.max(0, Number(b.stok) || 0) * 7.0) / terpakai7;
+        if (sisa <= 3.000000001) {
+          res.push({ id: b.id, nama: b.nama, stok: b.stok, satuan: b.satuan, terpakai_7: terpakai7, __sisa: sisa });
+        }
+      }
+      res.sort((a, b) => (a.__sisa - b.__sisa) || (String(a.nama) < String(b.nama) ? -1 : String(a.nama) > String(b.nama) ? 1 : 0));
+      return { results: res.map(({ __sisa, ...rest }) => rest), meta: { changes: 0 } };
+    }
+    if (/^SELECT\b/i.test(q) && /\bAS\s+jam\b/i.test(q) && /\bGROUP\s+BY\s+jam\b/i.test(q)) {
+      const [tzMod, kedai, s14, tEnd] = params;
+      const mm = String(tzMod || '').match(/^([+-]?\d+)\s*minutes$/i);
+      const offMin = mm ? parseInt(mm[1], 10) : 0;
+      const jamMap = new Map();
+      for (const o of tables.orders) {
+        const ca = String(o.created_at || '');
+        if (o.kedai !== kedai || o.status !== 'selesai' || ca < String(s14) || ca >= String(tEnd)) continue;
+        const ms = Date.parse(ca);
+        if (!Number.isFinite(ms)) continue;
+        const jam = new Date(ms + offMin * 60000).getUTCHours();
+        jamMap.set(jam, (jamMap.get(jam) || 0) + 1);
+      }
+      const res = Array.from(jamMap.entries())
+        .map(([jam, pesanan]) => ({ jam, pesanan }))
+        .sort((a, b) => a.jam - b.jam);
+      return { results: res, meta: { changes: 0 } };
+    }
     let m = q.match(
       /^SELECT\s+\*\s+FROM\s+([a-zA-Z0-9_]+)(?:\s+WHERE\s+(.+?))?(?:\s+ORDER\s+BY\s+(.+?))?(?:\s+LIMIT\s+(\d+))?$/i
     );
@@ -6302,6 +6437,355 @@ async function testBahanDanRincianPutaran3() {
   }
 }
 
+async function testMesinGrowPutaran4() {
+  const { default: worker, hashPin } = await getWorkerMod();
+  const KODE_A = 'KM-GROW-A';
+  const KODE_B = 'KM-GROW-B';
+
+  const now = new Date();
+  const localParts = (d, tz) => {
+    const map = {};
+    for (const p of new Intl.DateTimeFormat('en-GB', {
+      timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+    }).formatToParts(d)) {
+      if (p.type !== 'literal') map[p.type] = parseInt(p.value, 10);
+    }
+    return { ...map, hour: map.hour === 24 ? 0 : map.hour };
+  };
+  const jktNow = localParts(now, 'Asia/Jakarta');
+  const nearMidnight = (jktNow.hour === 0 && jktNow.minute < 3) || (jktNow.hour === 23 && jktNow.minute >= 57);
+  const tzA = nearMidnight ? 'Asia/Jayapura' : 'Asia/Jakarta';
+  const offHours = tzA === 'Asia/Jayapura' ? 9 : 7;
+  const todayYmd = now.toLocaleDateString('en-CA', { timeZone: tzA });
+  const shiftYmd = (ymd, delta) => {
+    const d = new Date(ymd + 'T12:00:00Z');
+    d.setUTCDate(d.getUTCDate() + delta);
+    return d.toISOString().slice(0, 10);
+  };
+  const atLocalIso = (ymd, h, m = 0, s = 0) => {
+    const [y, mo, da] = ymd.split('-').map((x) => parseInt(x, 10));
+    return new Date(Date.UTC(y, mo - 1, da, h - offHours, m, s, 0)).toISOString();
+  };
+
+  const todayIso = new Date(now.getTime() - 60_000).toISOString();
+  const yestBeforeIso = new Date(now.getTime() - 86_400_000 - 60_000).toISOString();
+  const yestAfterIso = new Date(now.getTime() - 86_400_000 + 60_000).toISOString();
+  const d3Ymd = shiftYmd(todayYmd, -3);
+  const d10Iso = atLocalIso(shiftYmd(todayYmd, -10), 14, 0, 0);
+  const d20Iso = atLocalIso(shiftYmd(todayYmd, -20), 15, 0, 0);
+
+  const pinBosA = await hashPin('1234');
+  const pinBosB = await hashPin('5678');
+  const pinKas = await hashPin('2222');
+  const pinPel = await hashPin('1111');
+  const pinDap = await hashPin('3333');
+
+  const menusSeed = [
+    // stok = 10, sold 35 in 7d -> laju 5/hari, sisa 2 hari (masuk stok_menipis & top 5 #1)
+    { id: 'm_laris1', kedai: KODE_A, nama: 'Ayam Geprek', harga: 20000, modal: 10000, dapur: 'Dapur 1', kategori: 'Makan', stok: 10, diskon: 0, foto_url: '', created_at: d20Iso, updated_at: d20Iso },
+    // sold 20 in 7d (top 5 #2), stok 100 -> sisa 35 hari (aman)
+    { id: 'm_laris2', kedai: KODE_A, nama: 'Nasi Goreng', harga: 18000, modal: 8000, dapur: 'Dapur 1', kategori: 'Makan', stok: 100, diskon: 0, foto_url: '', created_at: d20Iso, updated_at: d20Iso },
+    // stok = 0, sold 12 in 7d -> masuk stok_habis (atas) & top 5 #3, TIDAK masuk stok_menipis
+    { id: 'm_habis_laku', kedai: KODE_A, nama: 'Es Teh', harga: 5000, modal: 1000, dapur: 'Dapur 1', kategori: 'Minum', stok: 0, diskon: 0, foto_url: '', created_at: d20Iso, updated_at: d20Iso },
+    // sold 9 in 7d (top 5 #4), stok 50
+    { id: 'm_laris4', kedai: KODE_A, nama: 'Mie Ayam', harga: 15000, modal: 6000, dapur: 'Dapur 1', kategori: 'Makan', stok: 50, diskon: 0, foto_url: '', created_at: d20Iso, updated_at: d20Iso },
+    // sold 7 in 7d (top 5 #5), stok 2 -> laju 1/hari, sisa 2 hari
+    { id: 'm_laris5', kedai: KODE_A, nama: 'Kopi Susu', harga: 12000, modal: 4000, dapur: 'Dapur 1', kategori: 'Minum', stok: 2, diskon: 0, foto_url: '', created_at: d20Iso, updated_at: d20Iso },
+    // sold 2 in 7d (rank #6 -> terpotong LIMIT 5), stok 20
+    { id: 'm_laris6', kedai: KODE_A, nama: 'Soto Ayam', harga: 16000, modal: 7000, dapur: 'Dapur 1', kategori: 'Makan', stok: 20, diskon: 0, foto_url: '', created_at: d20Iso, updated_at: d20Iso },
+    // sold 3 at d10 (dalam 14d, luar 7d) -> BUKAN menu_sepi, BUKAN stok_menipis
+    { id: 'm_d10', kedai: KODE_A, nama: 'Bakso', harga: 17000, modal: 7000, dapur: 'Dapur 1', kategori: 'Makan', stok: 10, diskon: 0, foto_url: '', created_at: d20Iso, updated_at: d20Iso },
+    // stok = 10, sold 0 in 14d -> TIDAK masuk stok_menipis, MASUK menu_sepi
+    { id: 'm_sepi', kedai: KODE_A, nama: 'Jus Alpukat', harga: 14000, modal: 5000, dapur: 'Dapur 1', kategori: 'Minum', stok: 10, diskon: 0, foto_url: '', created_at: d20Iso, updated_at: d20Iso },
+    // stok = 0, sold 0 in 14d -> masuk stok_habis (bawah) & menu_sepi
+    { id: 'm_habis_nol', kedai: KODE_A, nama: 'Roti Bakar', harga: 11000, modal: 4000, dapur: 'Dapur 1', kategori: 'Snack', stok: 0, diskon: 0, foto_url: '', created_at: d20Iso, updated_at: d20Iso },
+    // Warung B
+    { id: 'mb_1', kedai: KODE_B, nama: 'Menu Rahasia B', harga: 999999, modal: 1, dapur: 'Dapur B', kategori: 'Makan', stok: 0, diskon: 0, foto_url: '', created_at: d20Iso, updated_at: d20Iso },
+  ];
+
+  const ordersSeed = [
+    // HARI INI Warung A: 2 selesai (omzet 40000 + fallback 3*12000 = 36000 -> total 76000, 2 pesanan, 5 porsi)
+    { id: 'oa_t1', kedai: KODE_A, meja: 'M1', menu: 'Ayam Geprek', menu_id: 'm_laris1', qty: 2, harga: '20000', total: '40000', pelayan: 'Budi', status: 'selesai', bayar: 'Tunai', kasir: 'Ani', created_at: todayIso, updated_at: todayIso },
+    { id: 'oa_t2', kedai: KODE_A, meja: 'M2', menu: 'Kopi Susu', menu_id: 'm_laris5', qty: 3, harga: '12000', total: '0', pelayan: 'Budi', status: 'selesai', bayar: 'QRIS', kasir: 'Ani', created_at: todayIso, updated_at: todayIso },
+    // HARI INI batal & baru -> TIDAK masuk omzet/pesanan/porsi hari ini (batal masuk batal 7 hari)
+    { id: 'oa_tbatal', kedai: KODE_A, meja: 'M3', menu: 'Ayam Geprek', menu_id: 'm_laris1', qty: 5, harga: '20000', total: '100000', pelayan: 'Budi', status: 'batal', bayar: '', kasir: '', created_at: todayIso, updated_at: todayIso },
+    { id: 'oa_tbaru', kedai: KODE_A, meja: 'M4', menu: 'Jus Alpukat', menu_id: 'm_sepi', qty: 4, harga: '14000', total: '56000', pelayan: 'Budi', status: 'baru', bayar: '', kasir: '', created_at: todayIso, updated_at: todayIso },
+    // KEMARIN SEBELUM jam sama -> MASUK kemarin_sama_jam (omzet 40000, 1 pesanan)
+    { id: 'oa_yb1', kedai: KODE_A, meja: 'M1', menu: 'Ayam Geprek', menu_id: 'm_laris1', qty: 2, harga: '20000', total: '40000', pelayan: 'Budi', status: 'selesai', bayar: 'Tunai', kasir: 'Ani', created_at: yestBeforeIso, updated_at: yestBeforeIso },
+    // KEMARIN SESUDAH jam sama -> TIDAK masuk kemarin_sama_jam (tapi tetap masuk 7 hari)
+    { id: 'oa_ya1', kedai: KODE_A, meja: 'M1', menu: 'Kopi Susu', menu_id: 'm_laris5', qty: 4, harga: '12000', total: '48000', pelayan: 'Budi', status: 'selesai', bayar: 'Tunai', kasir: 'Ani', created_at: yestAfterIso, updated_at: yestAfterIso },
+    // 10 hari lalu (dalam 14d, luar 7d) -> Bakso tidak sepi
+    { id: 'oa_d10', kedai: KODE_A, meja: 'M5', menu: 'Bakso', menu_id: 'm_d10', qty: 3, harga: '17000', total: '51000', pelayan: 'Budi', status: 'selesai', bayar: 'Tunai', kasir: 'Ani', created_at: d10Iso, updated_at: d10Iso },
+    // 20 hari lalu (luar 14d) -> diabaikan sama sekali
+    { id: 'oa_d20', kedai: KODE_A, meja: 'M5', menu: 'Jus Alpukat', menu_id: 'm_sepi', qty: 9, harga: '14000', total: '126000', pelayan: 'Budi', status: 'selesai', bayar: 'Tunai', kasir: 'Ani', created_at: d20Iso, updated_at: d20Iso },
+    // Warung B hari ini (TIDAK boleh bocor ke Warung A; kemarin Warung B = 0)
+    { id: 'ob_t1', kedai: KODE_B, meja: 'B1', menu: 'Menu Rahasia B', menu_id: 'mb_1', qty: 1, harga: '999999', total: '999999', pelayan: 'X', status: 'selesai', bayar: 'Tunai', kasir: 'Y', created_at: todayIso, updated_at: todayIso },
+  ];
+  // 3 hari lalu jam 12:00..12:11 lokal: 10 pesanan selesai untuk jam puncak = 12 dan menggenapkan total 7 hari
+  // Ayam Geprek: 2 (t1) + 2 (yb1) + 31 (d3) = 35 porsi
+  // Nasi Goreng: 20 porsi, Es Teh: 12 porsi (2 pesanan), Mie Ayam: 9 porsi (2 pesanan), Soto Ayam: 2 porsi (1 pesanan)
+  // Plus 1 pesanan batal di d3 -> total batal 7d = 2
+  const d3Specs = [
+    ['oa_d3_1', 'Ayam Geprek', 'm_laris1', 10, '20000', '200000', 'selesai', 12, 1],
+    ['oa_d3_2', 'Ayam Geprek', 'm_laris1', 10, '20000', '200000', 'selesai', 12, 2],
+    ['oa_d3_3', 'Ayam Geprek', 'm_laris1', 11, '20000', '220000', 'selesai', 12, 3],
+    ['oa_d3_4', 'Nasi Goreng', 'm_laris2', 10, '18000', '180000', 'selesai', 12, 4],
+    ['oa_d3_5', 'Nasi Goreng', 'm_laris2', 10, '18000', '180000', 'selesai', 12, 5],
+    ['oa_d3_6', 'Es Teh', 'm_habis_laku', 6, '5000', '30000', 'selesai', 12, 6],
+    ['oa_d3_7', 'Es Teh', 'm_habis_laku', 6, '5000', '30000', 'selesai', 12, 7],
+    ['oa_d3_8', 'Mie Ayam', 'm_laris4', 5, '15000', '75000', 'selesai', 12, 8],
+    ['oa_d3_9', 'Mie Ayam', 'm_laris4', 4, '15000', '60000', 'selesai', 12, 9],
+    ['oa_d3_10', 'Soto Ayam', 'm_laris6', 2, '16000', '32000', 'selesai', 12, 10],
+    ['oa_d3_batal', 'Soto Ayam', 'm_laris6', 1, '16000', '16000', 'batal', 12, 11],
+  ];
+  for (const [id, menu, menu_id, qty, harga, total, status, hh, mm] of d3Specs) {
+    const iso = atLocalIso(d3Ymd, hh, mm, 0);
+    ordersSeed.push({ id, kedai: KODE_A, meja: 'M9', menu, menu_id, qty, harga, total, pelayan: 'Budi', status, bayar: status === 'selesai' ? 'Tunai' : '', kasir: status === 'selesai' ? 'Ani' : '', created_at: iso, updated_at: iso });
+  }
+  // Total pesanan Warung A 7 hari: 6 (t1,t2,tbatal,tbaru,yb1,ya1) + 11 (d3Specs) = 17. Batal = 2 -> 11.8%.
+
+  const bahanSeed = [
+    // stok 700, pakai 3500 dalam 7d -> laju 500/hari -> sisa 1.4 hari (masuk)
+    { id: 'bh_ayam', kedai: KODE_A, nama: 'Ayam Fillet', satuan: 'g', stok: 700, harga_beli: 40, created_at: d20Iso, updated_at: d20Iso },
+    // stok 10000, pakai 700 -> sisa 100 hari (aman)
+    { id: 'bh_gula', kedai: KODE_A, nama: 'Gula Pasir', satuan: 'g', stok: 10000, harga_beli: 15, created_at: d20Iso, updated_at: d20Iso },
+    // stok 50, pakai 0 (hanya ada masuk & jual >7d) -> tidak masuk
+    { id: 'bh_garam', kedai: KODE_A, nama: 'Garam', satuan: 'g', stok: 50, harga_beli: 5, created_at: d20Iso, updated_at: d20Iso },
+    // Warung B
+    { id: 'bh_b', kedai: KODE_B, nama: 'Bahan Rahasia B', satuan: 'g', stok: 1, harga_beli: 1, created_at: d20Iso, updated_at: d20Iso },
+  ];
+  const d3Iso = atLocalIso(d3Ymd, 12, 5, 0);
+  const pergerakanSeed = [
+    { id: 'ps_1', kedai: KODE_A, menu_id: 'm_laris1', bahan_id: 'bh_ayam', jenis: 'jual', qty: -2000, stok_sebelum: 4200, stok_sesudah: 2200, sebab: 'Order', ref_jenis: 'order', ref_id: 'oa_d3_1', oleh_role: 'kasir', oleh_nama: 'Ani', created_at: d3Iso },
+    { id: 'ps_2', kedai: KODE_A, menu_id: 'm_laris1', bahan_id: 'bh_ayam', jenis: 'jual', qty: -1500, stok_sebelum: 2200, stok_sesudah: 700, sebab: 'Order', ref_jenis: 'order', ref_id: 'oa_d3_2', oleh_role: 'kasir', oleh_nama: 'Ani', created_at: todayIso },
+    { id: 'ps_3', kedai: KODE_A, menu_id: 'm_laris1', bahan_id: 'bh_ayam', jenis: 'masuk', qty: 9999, stok_sebelum: 0, stok_sesudah: 9999, sebab: 'Beli', ref_jenis: '', ref_id: '', oleh_role: 'bos', oleh_nama: 'Bos', created_at: d3Iso },
+    { id: 'ps_4', kedai: KODE_A, menu_id: 'm_laris5', bahan_id: 'bh_gula', jenis: 'jual', qty: -700, stok_sebelum: 10700, stok_sesudah: 10000, sebab: 'Order', ref_jenis: 'order', ref_id: 'oa_t2', oleh_role: 'kasir', oleh_nama: 'Ani', created_at: todayIso },
+    { id: 'ps_5', kedai: KODE_A, menu_id: null, bahan_id: 'bh_garam', jenis: 'masuk', qty: 50, stok_sebelum: 0, stok_sesudah: 50, sebab: 'Awal', ref_jenis: '', ref_id: '', oleh_role: 'bos', oleh_nama: 'Bos', created_at: d3Iso },
+    { id: 'ps_6', kedai: KODE_A, menu_id: null, bahan_id: 'bh_garam', jenis: 'jual', qty: -500, stok_sebelum: 550, stok_sesudah: 50, sebab: 'Lama', ref_jenis: 'order', ref_id: 'oa_d10', oleh_role: 'kasir', oleh_nama: 'Ani', created_at: d10Iso },
+    // bahan_id kosong (seed server.js) harus diabaikan
+    { id: 'ps_7', kedai: KODE_A, menu_id: 'm_laris2', bahan_id: '', jenis: 'jual', qty: -20, stok_sebelum: 120, stok_sesudah: 100, sebab: 'Order menu', ref_jenis: 'order', ref_id: 'oa_d3_4', oleh_role: 'kasir', oleh_nama: 'Ani', created_at: d3Iso },
+    // Warung B
+    { id: 'ps_b', kedai: KODE_B, menu_id: 'mb_1', bahan_id: 'bh_b', jenis: 'jual', qty: -1000, stok_sebelum: 1001, stok_sesudah: 1, sebab: 'B', ref_jenis: 'order', ref_id: 'ob_t1', oleh_role: 'kasir', oleh_nama: 'Y', created_at: todayIso },
+  ];
+  const licensesSeed = [
+    { id: 'lg_a', kode_warung: KODE_A, nama_warung: 'Warung Grow A', email_pembeli: 'ga@test.com', aktif: 1, sampai_tanggal: '2099-01-01', tier: 'RM 99', pin_bos: pinBosA, katalog: 1 },
+    { id: 'lg_b', kode_warung: KODE_B, nama_warung: 'Warung Grow B', email_pembeli: 'gb@test.com', aktif: 1, sampai_tanggal: '2099-01-01', tier: 'RM 99', pin_bos: pinBosB, katalog: 1 },
+  ];
+  const stafsSeed = [
+    { id: 'sg_kas', kedai: KODE_A, nama: 'Ani', peran: 'Kasir', pin: pinKas, dapur: '' },
+    { id: 'sg_pel', kedai: KODE_A, nama: 'Budi', peran: 'Pelayan', pin: pinPel, dapur: '' },
+    { id: 'sg_dap', kedai: KODE_A, nama: 'Chef', peran: 'Dapur', pin: pinDap, dapur: 'Dapur 1' },
+  ];
+  const settingsSeed = [
+    { id: 'set_tza', key: 'tz_' + KODE_A, value: tzA },
+    { id: 'set_tzb', key: 'tz_' + KODE_B, value: tzA },
+  ];
+
+  const assertGrowContract = (resA, resB, label) => {
+    assert.strictEqual(resA.status, 200, label + ' A 200');
+    const a = resA.body;
+    assert.strictEqual(a.ok, true);
+    assert.strictEqual(a.zona_waktu, tzA);
+    assert.strictEqual(a.tanggal, todayYmd);
+    // 1. hari_ini: selesai saja, batal & baru tidak masuk, fallback total=0 dihitung dari harga*qty
+    assert.deepStrictEqual(a.hari_ini, { omzet: 76000, pesanan: 2, porsi_terjual: 5 }, label + ' hari_ini');
+    // 2. kemarin_sama_jam: hanya oa_yb1 (oa_ya1 sesudah jam sama dikecualikan)
+    assert.deepStrictEqual(a.kemarin_sama_jam, { omzet: 40000, pesanan: 1 }, label + ' kemarin_sama_jam');
+    // 3. perubahan_persen: (76000 - 40000) / 40000 * 100 = 90
+    assert.strictEqual(a.perubahan_persen, 90, label + ' perubahan_persen');
+    // 4. menu_terlaris: 5 teratas urut porsi DESC
+    assert.strictEqual(a.menu_terlaris.length, 5, label + ' top 5 length');
+    assert.deepStrictEqual(a.menu_terlaris.map((x) => [x.nama, x.porsi, x.omzet]), [
+      ['Ayam Geprek', 35, 700000],
+      ['Nasi Goreng', 20, 360000],
+      ['Es Teh', 12, 60000],
+      ['Mie Ayam', 9, 135000],
+      ['Kopi Susu', 7, 84000],
+    ], label + ' menu_terlaris');
+    // 5. menu_sepi: hanya 0 terjual dalam 14 hari (Bakso d10 tidak masuk; Jus Alpukat & Roti Bakar masuk)
+    assert.deepStrictEqual(a.menu_sepi, [
+      { nama: 'Jus Alpukat', harga: 14000, stok: 10 },
+      { nama: 'Roti Bakar', harga: 11000, stok: 0 },
+    ], label + ' menu_sepi');
+    // 6. stok_menipis: Ayam Geprek (10, 35/7=5, sisa 2) & Kopi Susu (2, 7/7=1, sisa 2); stok 0 & laju 0 tidak masuk
+    assert.deepStrictEqual(a.stok_menipis, [
+      { nama: 'Ayam Geprek', stok: 10, laju_per_hari: 5, sisa_hari: 2 },
+      { nama: 'Kopi Susu', stok: 2, laju_per_hari: 1, sisa_hari: 2 },
+    ], label + ' stok_menipis');
+    // 7. stok_habis: Es Teh (12) di atas Roti Bakar (0)
+    assert.deepStrictEqual(a.stok_habis, [
+      { nama: 'Es Teh', terjual_7_hari: 12 },
+      { nama: 'Roti Bakar', terjual_7_hari: 0 },
+    ], label + ' stok_habis');
+    // 8. bahan_menipis: hanya Ayam Fillet (700 / (3500/7) = 1.4)
+    assert.deepStrictEqual(a.bahan_menipis, [
+      { nama: 'Ayam Fillet', stok: 700, satuan: 'g', sisa_hari: 1.4 },
+    ], label + ' bahan_menipis');
+    // 9. jam_ramai: jam 12 dengan >= 10 pesanan, per_jam 24 slot (0..23)
+    assert.strictEqual(a.jam_ramai.jam, 12, label + ' jam puncak');
+    assert.ok(a.jam_ramai.pesanan >= 10, label + ' jam puncak pesanan');
+    assert.strictEqual(a.jam_ramai.per_jam.length, 24, label + ' per_jam 24');
+    assert.strictEqual(a.jam_ramai.per_jam[0].jam, 0);
+    assert.strictEqual(a.jam_ramai.per_jam[23].jam, 23);
+    assert.strictEqual(a.jam_ramai.per_jam[12].pesanan, a.jam_ramai.pesanan);
+    // 10. batal: 2 dari 17 pesanan 7 hari = 11.8%
+    assert.deepStrictEqual(a.batal, { jumlah_7_hari: 2, persen_dari_pesanan: 11.8 }, label + ' batal');
+    // Tidak ada kebocoran dari Warung B
+    assert.ok(!JSON.stringify(a).includes('Rahasia B'), label + ' no cross-tenant leak');
+
+    // Warung B: kemarin 0 -> perubahan_persen null (bukan error/NaN)
+    assert.strictEqual(resB.status, 200, label + ' B 200');
+    assert.strictEqual(resB.body.hari_ini.omzet, 999999, label + ' B omzet');
+    assert.strictEqual(resB.body.kemarin_sama_jam.omzet, 0, label + ' B kemarin 0');
+    assert.strictEqual(resB.body.perubahan_persen, null, label + ' B perubahan null');
+    assert.strictEqual(resB.body.batal.persen_dari_pesanan, 0, label + ' B batal 0');
+    assert.ok(!JSON.stringify(resB.body).includes('Ayam Geprek'), label + ' B isolated');
+  };
+
+  // Jalur 1: makeMockD1 (kompatibel Node 20 CI)
+  const envMock = makeMockWorkerEnv({
+    PAYMENT_WEBHOOK_SECRET: 'wh_grow_test',
+    tables: {
+      licenses: licensesSeed,
+      stafs: stafsSeed,
+      settings: settingsSeed,
+      menus: [
+        ...menusSeed,
+        // Simulasi kolom aktif = 0 (bila ditambahkan di migrasi masa depan) -> tidak masuk menu_sepi / stok_habis
+        { id: 'm_nonaktif', kedai: KODE_A, nama: 'Menu Nonaktif', harga: 9000, modal: 3000, dapur: 'Dapur 1', kategori: 'Makan', stok: 0, diskon: 0, foto_url: '', aktif: 0, created_at: d20Iso, updated_at: d20Iso },
+      ],
+      orders: ordersSeed,
+      bahan: bahanSeed,
+      pergerakan_stok: pergerakanSeed,
+    },
+  });
+  const login = async (env, kode, pin, peran) => {
+    const r = await callWorker(worker, env, '/api/auth/login-pin', 'POST', { kode_warung: kode, pin, peran });
+    assert.strictEqual(r.status, 200, 'login ' + peran);
+    return { 'X-Shop-Token': r.body.token };
+  };
+  const hBosA = await login(envMock, KODE_A, '1234', 'bos');
+  const hBosB = await login(envMock, KODE_B, '5678', 'bos');
+  const hKas = await login(envMock, KODE_A, '2222', 'kasir');
+  const hPel = await login(envMock, KODE_A, '1111', 'pelayan');
+  const hDap = await login(envMock, KODE_A, '3333', 'dapur');
+
+  const resMockA = await callWorker(worker, envMock, '/api/grow/ringkasan', 'POST', { kode_warung: KODE_A }, hBosA);
+  const resMockB = await callWorker(worker, envMock, '/api/grow/ringkasan', 'POST', { kode_warung: KODE_B }, hBosB);
+  assertGrowContract(resMockA, resMockB, '[mockD1]');
+
+  // Akses kontrol: kasir, pelayan, dapur, tanpa token, dan bos kedai lain ditolak
+  assert.strictEqual((await callWorker(worker, envMock, '/api/grow/ringkasan', 'POST', { kode_warung: KODE_A }, hKas)).status, 403);
+  assert.strictEqual((await callWorker(worker, envMock, '/api/grow/ringkasan', 'POST', { kode_warung: KODE_A }, hPel)).status, 403);
+  assert.strictEqual((await callWorker(worker, envMock, '/api/grow/ringkasan', 'POST', { kode_warung: KODE_A }, hDap)).status, 403);
+  assert.strictEqual((await callWorker(worker, envMock, '/api/grow/ringkasan', 'POST', { kode_warung: KODE_A }, {})).status, 401);
+  assert.strictEqual((await callWorker(worker, envMock, '/api/grow/ringkasan', 'POST', { kode_warung: KODE_A }, hBosB)).status, 403);
+
+  // Jalur 2: SQLite nyata (node:sqlite pada Node 22+) terhadap schema.sql asli
+  let DatabaseSync = null;
+  try { ({ DatabaseSync } = require('node:sqlite')); } catch (_) {}
+  if (DatabaseSync) {
+    const db = new DatabaseSync(':memory:');
+    db.exec(fs.readFileSync(path.join(ROOT, 'schema.sql'), 'utf8'));
+    const insertRows = (table, rows) => {
+      if (!rows.length) return;
+      const cols = Object.keys(rows[0]);
+      const stmt = db.prepare(`INSERT INTO ${table} (${cols.map((c) => '"' + c + '"').join(',')}) VALUES (${cols.map(() => '?').join(',')})`);
+      for (const r of rows) stmt.run(...cols.map((c) => (r[c] === undefined ? null : r[c])));
+    };
+    insertRows('licenses', licensesSeed);
+    insertRows('stafs', stafsSeed);
+    insertRows('settings', settingsSeed);
+    insertRows('menus', menusSeed);
+    insertRows('orders', ordersSeed);
+    insertRows('bahan', bahanSeed);
+    insertRows('pergerakan_stok', pergerakanSeed);
+    const wrapStmt = (sql, args = []) => ({
+      bind: (...next) => wrapStmt(sql, next),
+      all: async () => ({ results: db.prepare(sql).all(...args), meta: { changes: 0 } }),
+      first: async () => { const r = db.prepare(sql).get(...args); return r === undefined ? null : r; },
+      run: async () => ({ results: [], meta: { changes: Number(db.prepare(sql).run(...args).changes || 0) } }),
+    });
+    const envReal = makeMockWorkerEnv({
+      DB: { prepare: (sql) => wrapStmt(sql, []) },
+      PAYMENT_WEBHOOK_SECRET: 'wh_grow_real',
+    });
+    const hrBosA = await login(envReal, KODE_A, '1234', 'bos');
+    const hrBosB = await login(envReal, KODE_B, '5678', 'bos');
+    const resRealA = await callWorker(worker, envReal, '/api/grow/ringkasan', 'POST', { kode_warung: KODE_A }, hrBosA);
+    const resRealB = await callWorker(worker, envReal, '/api/grow/ringkasan', 'POST', { kode_warung: KODE_B }, hrBosB);
+    assertGrowContract(resRealA, resRealB, '[node:sqlite]');
+    db.close();
+  }
+
+  // Cek UI bos.html, bos.js, & 30 kunci baru bahasa.js (ms/id/en)
+  const bosHtml = fs.readFileSync(path.join(ROOT, 'bos.html'), 'utf8');
+  for (const id of ['sideGrow', 'barGrow', 'bosGrow', 'btnRefreshGrow', 'growJamChart', 'growListTerlaris', 'growListStokHabis', 'growListStokMenipis', 'growListBahanMenipis', 'growListMenuSepi']) {
+    assert.ok(bosHtml.includes(`id="${id}"`), 'bos.html missing #' + id);
+  }
+  const bosWrap = setupApiCtx({ tablesData: {} });
+  bosWrap.ctx.localStorage.setItem('bahasa_hp', 'id');
+  loadScript(bosWrap.ctx, 'license.js');
+  loadScript(bosWrap.ctx, 'bahasa.js');
+  loadScript(bosWrap.ctx, 'offline.js');
+  bosWrap.ctx.setKodeWarung(KODE_A);
+  seedShopTokens(bosWrap.ctx, KODE_A);
+  loadBootedModule(bosWrap.ctx, 'bos.js');
+
+  const chartHtml = bosWrap.ctx.window.renderGrowJamChartHtml(resMockA.body.jam_ramai);
+  assert.strictEqual((chartHtml.match(/class="grow-hour-col"/g) || []).length, 24, '24 CSS bars');
+  assert.ok(chartHtml.includes('is-peak'), 'peak bar highlighted');
+  const emptyChartHtml = bosWrap.ctx.window.renderGrowJamChartHtml({ jam: null, pesanan: 0, per_jam: [] });
+  assert.ok(emptyChartHtml.includes('Belum ada pesanan selesai'), 'polite empty chart text');
+  assert.strictEqual(bosWrap.ctx.window.formatAngkaGrow1(5.0), '5');
+  assert.strictEqual(bosWrap.ctx.window.formatAngkaGrow1(1.44), '1.4');
+
+  // Pastikan gantiTabBos di bos.js mencakup stok & grow
+  const makeEl = () => {
+    const cls = new Set(['hidden']);
+    return { classList: { toggle: (c, f) => (f ? cls.add(c) : cls.delete(c)), add: (c) => cls.add(c), remove: (c) => cls.delete(c), contains: (c) => cls.has(c) } };
+  };
+  const elMap = {};
+  for (const id of ['bosDashboard', 'bosRakit', 'bosStok', 'bosGrow', 'bosPengaturan', 'bosLog', 'sideDashboard', 'sideRakit', 'sideStok', 'sideGrow', 'sidePengaturan', 'sideLog', 'barDashboard', 'barRakit', 'barStok', 'barGrow', 'barPengaturan', 'barLog']) {
+    elMap[id] = makeEl();
+  }
+  const origGetById = bosWrap.ctx.document.getElementById;
+  bosWrap.ctx.document.getElementById = (id) => elMap[id] || null;
+  let growCalled = 0;
+  let stokCalled = 0;
+  bosWrap.ctx.window.muatRuangGrow = () => { growCalled++; };
+  bosWrap.ctx.window.muatRuangStok = () => { stokCalled++; };
+  bosWrap.ctx.gantiTabBos('grow');
+  assert.strictEqual(elMap.bosGrow.classList.contains('hidden'), false, 'bosGrow visible');
+  assert.strictEqual(elMap.bosStok.classList.contains('hidden'), true, 'bosStok hidden');
+  assert.strictEqual(elMap.sideGrow.classList.contains('active'), true, 'sideGrow active');
+  assert.strictEqual(elMap.barGrow.classList.contains('active'), true, 'barGrow active');
+  assert.strictEqual(growCalled, 1, 'muatRuangGrow dipanggil');
+  bosWrap.ctx.gantiTabBos('stok');
+  assert.strictEqual(elMap.bosStok.classList.contains('hidden'), false, 'bosStok visible');
+  assert.strictEqual(stokCalled, 1, 'muatRuangStok dipanggil');
+  bosWrap.ctx.document.getElementById = origGetById;
+
+  const growKeys = [
+    'ruang_grow', 'grow_judul', 'grow_omzet_hari_ini', 'grow_lawan_kemarin', 'grow_kemarin_label',
+    'grow_kemarin_kosong', 'grow_naik', 'grow_turun', 'grow_sama', 'grow_pesanan_hari_ini',
+    'grow_porsi_terjual', 'grow_batal_7_hari', 'grow_menu_terlaris', 'grow_menu_sepi',
+    'grow_stok_menipis', 'grow_stok_habis', 'grow_bahan_menipis', 'grow_jam_ramai',
+    'grow_jam_puncak', 'grow_porsi_label', 'grow_pesanan_label', 'grow_terjual_7_hari',
+    'grow_laju_hari', 'grow_sisa_hari', 'grow_kosong_terlaris', 'grow_kosong_sepi',
+    'grow_kosong_stok_menipis', 'grow_kosong_stok_habis', 'grow_kosong_bahan_menipis',
+    'grow_kosong_jam_ramai',
+  ];
+  assert.strictEqual(growKeys.length, 30);
+  const kamus = bosWrap.ctx.window.KAMUS_KASIRMUDAH;
+  for (const lang of ['ms', 'id', 'en']) {
+    for (const k of growKeys) {
+      assert.ok(typeof kamus[lang][k] === 'string' && kamus[lang][k].trim().length > 0, `Missing ${lang}.${k}`);
+    }
+  }
+}
+
 (async () => {
   await testPajakDanService();
   await testHargaDiskonDanSplitProportion();
@@ -6336,7 +6820,8 @@ async function testBahanDanRincianPutaran3() {
   await testFondasiStokPutaran1();
   await testRuangStokPutaran2();
   await testBahanDanRincianPutaran3();
-  console.log('ALL_TESTS_PASSED (33/33 suites)');
+  await testMesinGrowPutaran4();
+  console.log('ALL_TESTS_PASSED (34/34 suites)');
 })().catch((err) => {
   console.error(err);
   process.exit(1);

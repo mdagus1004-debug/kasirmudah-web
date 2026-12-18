@@ -1149,6 +1149,31 @@ body.store-page{padding-bottom:84px}
     padding:18px 16px calc(18px + env(safe-area-inset-bottom,0px));
     max-height:88vh;
   }
-  .pos-bottom-bar button{padding:4px 2px;font-size:10.5px}
+  .pos-bottom-bar button{padding:4px 2px;font-size:10px;min-width:0}
+  .pos-bottom-bar button span:last-child{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 }
+
+/* Ruang Grow Bos */
+.grow-sub-meta{font-size:11.5px;color:var(--muted);margin-top:4px;line-height:1.35}
+.grow-delta{display:inline-flex;align-items:center;gap:4px;font-family:var(--font-display);font-size:20px;font-weight:800;font-variant-numeric:tabular-nums;margin-top:4px}
+.grow-delta.is-up{color:var(--success)}
+.grow-delta.is-down{color:var(--danger)}
+.grow-delta.is-flat{color:var(--muted)}
+.grow-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.grow-grid .card{margin-bottom:0}
+.grow-hours-chart{display:grid;grid-template-columns:repeat(24,minmax(0,1fr));gap:3px;align-items:end;height:132px;padding:12px 6px 4px;background:var(--surface-subtle);border:1px solid var(--line);border-radius:10px}
+.grow-hour-col{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;min-width:0;gap:4px}
+.grow-hour-bar-wrap{width:100%;flex:1;display:flex;align-items:flex-end;justify-content:center;min-height:0}
+.grow-hour-bar{width:100%;max-width:18px;border-radius:4px 4px 0 0;background:var(--primary);opacity:.55;min-height:2px;transition:height .2s ease}
+.grow-hour-bar.is-zero{background:var(--line);opacity:.65}
+.grow-hour-bar.is-peak{background:var(--primary);opacity:1}
+.grow-hour-lbl{font-size:9.5px;font-family:var(--font-mono);color:var(--muted);line-height:1;font-variant-numeric:tabular-nums}
+.grow-hour-lbl.is-peak{color:var(--ink);font-weight:800}
+@media(max-width:720px){
+  .grow-grid{grid-template-columns:minmax(0,1fr)}
+  .grow-hours-chart{gap:2px;height:112px;padding:10px 4px 4px}
+  .grow-hour-lbl{font-size:8px}
+  .grow-hour-lbl.is-odd-hide{visibility:hidden}
+}
+
 

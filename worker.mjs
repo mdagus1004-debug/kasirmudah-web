@@ -1331,6 +1331,113 @@ function addDaysYmd(baseYmd, days) {
   return d.toISOString().slice(0, 10);
 }
 
+function roundUang(v) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return 0;
+  const r = Math.round(n * 100) / 100;
+  return Object.is(r, -0) ? 0 : r;
+}
+
+function round1(v) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return 0;
+  const r = Math.round(n * 10) / 10;
+  return Object.is(r, -0) ? 0 : r;
+}
+
+function getLocalPartsInTz(dateObj, tz) {
+  const safeTz = normalizeTimezone(tz);
+  const d = new Date(dateObj);
+  try {
+    const fmt = new Intl.DateTimeFormat('en-GB', {
+      timeZone: safeTz,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hourCycle: 'h23',
+    });
+    const map = {};
+    for (const p of fmt.formatToParts(d)) {
+      if (p.type !== 'literal') map[p.type] = parseInt(p.value, 10);
+    }
+    return {
+      year: map.year || d.getUTCFullYear(),
+      month: map.month || (d.getUTCMonth() + 1),
+      day: map.day || d.getUTCDate(),
+      hour: (map.hour === 24 ? 0 : (map.hour || 0)),
+      minute: map.minute || 0,
+      second: map.second || 0,
+      ms: d.getUTCMilliseconds(),
+    };
+  } catch (_) {
+    return {
+      year: d.getUTCFullYear(),
+      month: d.getUTCMonth() + 1,
+      day: d.getUTCDate(),
+      hour: d.getUTCHours(),
+      minute: d.getUTCMinutes(),
+      second: d.getUTCSeconds(),
+      ms: d.getUTCMilliseconds(),
+    };
+  }
+}
+
+function getTzOffsetMinutes(dateObj, tz) {
+  const d = new Date(dateObj);
+  const p = getLocalPartsInTz(d, tz);
+  const asUtc = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
+  const actualUtc = Date.UTC(
+    d.getUTCFullYear(),
+    d.getUTCMonth(),
+    d.getUTCDate(),
+    d.getUTCHours(),
+    d.getUTCMinutes(),
+    d.getUTCSeconds()
+  );
+  return Math.round((asUtc - actualUtc) / 60000);
+}
+
+function localWallTimeToUtcIso(ymd, hour, minute, second, ms, tz) {
+  const [y, m, d] = String(ymd).split('-').map((x) => parseInt(x, 10));
+  const targetAsUtc = Date.UTC(y, m - 1, d, hour, minute, second, ms);
+  const off1 = getTzOffsetMinutes(new Date(targetAsUtc), tz);
+  let guess = targetAsUtc - off1 * 60000;
+  const off2 = getTzOffsetMinutes(new Date(guess), tz);
+  if (off2 !== off1) {
+    guess = targetAsUtc - off2 * 60000;
+  }
+  return new Date(guess).toISOString();
+}
+
+function getGrowTimeBounds(now, tz) {
+  const safeTz = normalizeTimezone(tz);
+  const todayYmd = formatYmdInTz(now, safeTz);
+  const yesterdayYmd = addDaysYmd(todayYmd, -1);
+  const tomorrowYmd = addDaysYmd(todayYmd, 1);
+  const start7Ymd = addDaysYmd(todayYmd, -6);
+  const start14Ymd = addDaysYmd(todayYmd, -13);
+  const parts = getLocalPartsInTz(now, safeTz);
+  const offsetMin = getTzOffsetMinutes(now, safeTz);
+  const tzModifier = (offsetMin >= 0 ? '+' : '') + offsetMin + ' minutes';
+  return {
+    tz: safeTz,
+    todayYmd,
+    todayStartIso: localWallTimeToUtcIso(todayYmd, 0, 0, 0, 0, safeTz),
+    tomorrowStartIso: localWallTimeToUtcIso(tomorrowYmd, 0, 0, 0, 0, safeTz),
+    yesterdayStartIso: localWallTimeToUtcIso(yesterdayYmd, 0, 0, 0, 0, safeTz),
+    yesterdaySameTimeIso: localWallTimeToUtcIso(yesterdayYmd, parts.hour, parts.minute, parts.second, parts.ms, safeTz),
+    start7Iso: localWallTimeToUtcIso(start7Ymd, 0, 0, 0, 0, safeTz),
+    start14Iso: localWallTimeToUtcIso(start14Ymd, 0, 0, 0, 0, safeTz),
+    offsetMin,
+    tzModifier,
+  };
+}
+
+const GROW_ORDER_OMZET_SQL = `CASE WHEN CAST(o.total AS REAL) > 0 THEN CAST(o.total AS REAL) ELSE COALESCE((SELECT m.harga FROM menus m WHERE m.kedai = o.kedai AND ((o.menu_id != '' AND m.id = o.menu_id) OR (o.menu_id = '' AND m.nama = o.menu)) LIMIT 1), 0) * o.qty END`;
+
 async function findLicenseByKode(env, kode) {
   const cleanKode = String(kode || '').trim().toUpperCase();
   if (!cleanKode) return null;
@@ -5045,6 +5152,243 @@ export default {
           dari_bahan: nowBerincian,
           rincian: rincianOut,
           versi_menu: versiMenu,
+        });
+      }
+
+      // MESIN GROW (/api/grow/ringkasan) — khusus role bos, hanya membaca
+      if (path === '/api/grow/ringkasan' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+
+        const tz = await getShopTimezone(env, auth.kode);
+        const bounds = getGrowTimeBounds(new Date(), tz);
+        const {
+          todayStartIso,
+          tomorrowStartIso,
+          yesterdayStartIso,
+          yesterdaySameTimeIso,
+          start7Iso,
+          start14Iso,
+          tzModifier,
+        } = bounds;
+
+        const sqlPeriode = `SELECT
+          COALESCE(SUM(CASE WHEN o.status = 'selesai' AND o.created_at >= ? AND o.created_at < ? THEN (${GROW_ORDER_OMZET_SQL}) ELSE 0 END), 0) AS omzet_hari_ini,
+          COALESCE(SUM(CASE WHEN o.status = 'selesai' AND o.created_at >= ? AND o.created_at < ? THEN 1 ELSE 0 END), 0) AS pesanan_hari_ini,
+          COALESCE(SUM(CASE WHEN o.status = 'selesai' AND o.created_at >= ? AND o.created_at < ? THEN o.qty ELSE 0 END), 0) AS porsi_hari_ini,
+          COALESCE(SUM(CASE WHEN o.status = 'selesai' AND o.created_at >= ? AND o.created_at <= ? THEN (${GROW_ORDER_OMZET_SQL}) ELSE 0 END), 0) AS omzet_kemarin,
+          COALESCE(SUM(CASE WHEN o.status = 'selesai' AND o.created_at >= ? AND o.created_at <= ? THEN 1 ELSE 0 END), 0) AS pesanan_kemarin,
+          COALESCE(SUM(CASE WHEN o.status = 'batal' THEN 1 ELSE 0 END), 0) AS batal_7_hari,
+          COUNT(*) AS total_pesanan_7_hari
+        FROM orders o
+        WHERE o.kedai = ? AND o.created_at >= ? AND o.created_at < ?`;
+
+        const sqlTerlaris = `SELECT
+          COALESCE((SELECT m.nama FROM menus m WHERE m.kedai = o.kedai AND o.menu_id != '' AND m.id = o.menu_id LIMIT 1), o.menu) AS nama,
+          COALESCE(SUM(o.qty), 0) AS porsi,
+          COALESCE(SUM(${GROW_ORDER_OMZET_SQL}), 0) AS omzet
+        FROM orders o
+        WHERE o.kedai = ? AND o.status = 'selesai' AND o.created_at >= ? AND o.created_at < ?
+        GROUP BY CASE WHEN o.menu_id != '' THEN 'id:' || o.menu_id ELSE 'nama:' || o.menu END
+        ORDER BY porsi DESC, omzet DESC, nama ASC
+        LIMIT 5`;
+
+        const sqlMenuStat = `SELECT
+          m.*,
+          COALESCE(si.qty7, 0) + COALESCE(sn.qty7, 0) AS terjual_7,
+          COALESCE(si.qty14, 0) + COALESCE(sn.qty14, 0) AS terjual_14
+        FROM menus m
+        LEFT JOIN (
+          SELECT o.menu_id,
+            COALESCE(SUM(CASE WHEN o.created_at >= ? THEN o.qty ELSE 0 END), 0) AS qty7,
+            COALESCE(SUM(o.qty), 0) AS qty14
+          FROM orders o
+          WHERE o.kedai = ? AND o.status = 'selesai' AND o.menu_id != '' AND o.created_at >= ? AND o.created_at < ?
+          GROUP BY o.menu_id
+        ) si ON si.menu_id = m.id
+        LEFT JOIN (
+          SELECT o.menu,
+            COALESCE(SUM(CASE WHEN o.created_at >= ? THEN o.qty ELSE 0 END), 0) AS qty7,
+            COALESCE(SUM(o.qty), 0) AS qty14
+          FROM orders o
+          WHERE o.kedai = ? AND o.status = 'selesai' AND o.menu_id = '' AND o.created_at >= ? AND o.created_at < ?
+          GROUP BY o.menu
+        ) sn ON sn.menu = m.nama
+        WHERE m.kedai = ?
+        ORDER BY m.nama ASC`;
+
+        const sqlBahanMenipis = `SELECT
+          b.id,
+          b.nama,
+          b.stok,
+          b.satuan,
+          u.terpakai_7
+        FROM bahan b
+        JOIN (
+          SELECT bahan_id, SUM(ABS(qty)) AS terpakai_7
+          FROM pergerakan_stok
+          WHERE kedai = ? AND jenis = 'jual'
+            AND bahan_id IS NOT NULL AND bahan_id != ''
+            AND created_at >= ? AND created_at < ?
+          GROUP BY bahan_id
+          HAVING SUM(ABS(qty)) > 0
+        ) u ON u.bahan_id = b.id
+        WHERE b.kedai = ?
+          AND (MAX(0, b.stok) * 7.0 / u.terpakai_7) <= 3.000000001
+        ORDER BY (MAX(0, b.stok) * 7.0 / u.terpakai_7) ASC, b.nama ASC`;
+
+        const sqlJamRamai = `SELECT
+          CAST(strftime('%H', datetime(o.created_at, ?)) AS INTEGER) AS jam,
+          COUNT(*) AS pesanan
+        FROM orders o
+        WHERE o.kedai = ? AND o.status = 'selesai' AND o.created_at >= ? AND o.created_at < ?
+        GROUP BY jam
+        ORDER BY jam ASC`;
+
+        const [periodeRow, terlarisRes, menuStatRes, bahanRes, jamRes] = await Promise.all([
+          env.DB.prepare(sqlPeriode).bind(
+            todayStartIso, tomorrowStartIso,
+            todayStartIso, tomorrowStartIso,
+            todayStartIso, tomorrowStartIso,
+            yesterdayStartIso, yesterdaySameTimeIso,
+            yesterdayStartIso, yesterdaySameTimeIso,
+            auth.kode, start7Iso, tomorrowStartIso
+          ).first(),
+          env.DB.prepare(sqlTerlaris).bind(auth.kode, start7Iso, tomorrowStartIso).all(),
+          env.DB.prepare(sqlMenuStat).bind(
+            start7Iso, auth.kode, start14Iso, tomorrowStartIso,
+            start7Iso, auth.kode, start14Iso, tomorrowStartIso,
+            auth.kode
+          ).all(),
+          env.DB.prepare(sqlBahanMenipis).bind(auth.kode, start7Iso, tomorrowStartIso, auth.kode).all(),
+          env.DB.prepare(sqlJamRamai).bind(tzModifier, auth.kode, start14Iso, tomorrowStartIso).all(),
+        ]);
+
+        const omzetHariIni = roundUang(periodeRow?.omzet_hari_ini);
+        const pesananHariIni = Number(periodeRow?.pesanan_hari_ini) || 0;
+        const porsiHariIni = Number(periodeRow?.porsi_hari_ini) || 0;
+        const omzetKemarin = roundUang(periodeRow?.omzet_kemarin);
+        const pesananKemarin = Number(periodeRow?.pesanan_kemarin) || 0;
+        const batal7Hari = Number(periodeRow?.batal_7_hari) || 0;
+        const totalPesanan7Hari = Number(periodeRow?.total_pesanan_7_hari) || 0;
+
+        const perubahanPersen = omzetKemarin === 0
+          ? null
+          : round1(((omzetHariIni - omzetKemarin) / omzetKemarin) * 100);
+
+        const menuTerlaris = (terlarisRes?.results || []).map((r) => ({
+          nama: String(r.nama || ''),
+          porsi: Number(r.porsi) || 0,
+          omzet: roundUang(r.omzet),
+        }));
+
+        const menuSepi = [];
+        const stokMenipis = [];
+        const stokHabis = [];
+        for (const m of (menuStatRes?.results || [])) {
+          const isAktif = m.aktif !== undefined ? (m.aktif === true || Number(m.aktif) === 1) : true;
+          const nama = String(m.nama || '');
+          const harga = roundUang(m.harga);
+          const stok = Math.max(0, Number(m.stok) || 0);
+          const terjual7 = Math.max(0, Number(m.terjual_7) || 0);
+          const terjual14 = Math.max(0, Number(m.terjual_14) || 0);
+          if (isAktif && terjual14 === 0) {
+            menuSepi.push({ nama, harga, stok });
+          }
+          if (isAktif && stok === 0) {
+            stokHabis.push({ nama, terjual_7_hari: terjual7 });
+          } else if (stok > 0 && terjual7 > 0) {
+            const lajuRaw = terjual7 / 7;
+            const sisaRaw = stok / lajuRaw;
+            if (sisaRaw <= 3 + 1e-9) {
+              stokMenipis.push({
+                nama,
+                stok,
+                laju_per_hari: round1(lajuRaw),
+                sisa_hari: round1(sisaRaw),
+                _sisaRaw: sisaRaw,
+              });
+            }
+          }
+        }
+        menuSepi.sort((a, b) => a.nama.localeCompare(b.nama));
+        stokHabis.sort((a, b) => (b.terjual_7_hari - a.terjual_7_hari) || a.nama.localeCompare(b.nama));
+        stokMenipis.sort((a, b) => (a._sisaRaw - b._sisaRaw) || a.nama.localeCompare(b.nama));
+        const stokMenipisOut = stokMenipis.map(({ _sisaRaw, ...rest }) => rest);
+
+        const bahanMenipis = (bahanRes?.results || [])
+          .map((b) => {
+            const stok = Math.max(0, roundQty(b.stok));
+            const terpakai7 = Number(b.terpakai_7) || 0;
+            if (terpakai7 <= 0) return null;
+            const sisaRaw = (stok * 7) / terpakai7;
+            if (sisaRaw > 3 + 1e-9) return null;
+            return {
+              nama: String(b.nama || ''),
+              stok,
+              satuan: String(b.satuan || ''),
+              sisa_hari: round1(sisaRaw),
+              _sisaRaw: sisaRaw,
+            };
+          })
+          .filter(Boolean)
+          .sort((a, b) => (a._sisaRaw - b._sisaRaw) || a.nama.localeCompare(b.nama))
+          .map(({ _sisaRaw, ...rest }) => rest);
+
+        const jamMap = new Map();
+        for (const r of (jamRes?.results || [])) {
+          const j = Number(r.jam);
+          if (Number.isInteger(j) && j >= 0 && j <= 23) {
+            jamMap.set(j, Number(r.pesanan) || 0);
+          }
+        }
+        const perJam = [];
+        let peakJam = null;
+        let peakPesanan = 0;
+        for (let h = 0; h < 24; h++) {
+          const cnt = jamMap.get(h) || 0;
+          perJam.push({ jam: h, pesanan: cnt });
+          if (cnt > peakPesanan) {
+            peakPesanan = cnt;
+            peakJam = h;
+          }
+        }
+
+        const persenBatal = totalPesanan7Hari === 0
+          ? 0
+          : round1((batal7Hari / totalPesanan7Hari) * 100);
+
+        return json({
+          ok: true,
+          zona_waktu: bounds.tz,
+          tanggal: bounds.todayYmd,
+          hari_ini: {
+            omzet: omzetHariIni,
+            pesanan: pesananHariIni,
+            porsi_terjual: porsiHariIni,
+          },
+          kemarin_sama_jam: {
+            omzet: omzetKemarin,
+            pesanan: pesananKemarin,
+          },
+          perubahan_persen: perubahanPersen,
+          menu_terlaris: menuTerlaris,
+          menu_sepi: menuSepi,
+          stok_menipis: stokMenipisOut,
+          stok_habis: stokHabis,
+          bahan_menipis: bahanMenipis,
+          jam_ramai: {
+            jam: peakJam,
+            pesanan: peakPesanan,
+            per_jam: perJam,
+          },
+          batal: {
+            jumlah_7_hari: batal7Hari,
+            persen_dari_pesanan: persenBatal,
+          },
         });
       }
 

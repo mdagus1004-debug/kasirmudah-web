@@ -669,6 +669,10 @@ let bs = typeof document !== 'undefined' && document.getElementById ? document.g
 if(bs && bs.classList && !bs.classList.contains('hidden') && typeof window.muatRuangStok === 'function'){
   window.muatRuangStok();
 }
+let bg = typeof document !== 'undefined' && document.getElementById ? document.getElementById('bosGrow') : null;
+if(bg && bg.classList && !bg.classList.contains('hidden') && typeof window.muatRuangGrow === 'function'){
+  window.muatRuangGrow();
+}
 }
 function handlerBos(ev, requestSync, meta, onRender){
 if(!ev || !ev.type) return;
@@ -929,12 +933,12 @@ document.getElementById('inputPin').value = '';
 }
 setTimeout(cekKunciPin, 500);
 function gantiTabBos(t){
-var map={dashboard:'bosDashboard',rakit:'bosRakit',pengaturan:'bosPengaturan',log:'bosLog'};
+var map={dashboard:'bosDashboard',rakit:'bosRakit',stok:'bosStok',grow:'bosGrow',pengaturan:'bosPengaturan',log:'bosLog'};
 Object.keys(map).forEach(function(k){ var el=document.getElementById(map[k]); if(el) el.classList.toggle('hidden', k!==t); });
-['sideDashboard','sideRakit','sidePengaturan','sideLog','barDashboard','barRakit','barPengaturan','barLog'].forEach(function(id){ var e=document.getElementById(id); if(e) e.classList.remove('active'); });
-var act={dashboard:['sideDashboard','barDashboard'],rakit:['sideRakit','barRakit'],pengaturan:['sidePengaturan','barPengaturan'],log:['sideLog','barLog']};
+['sideDashboard','sideRakit','sideStok','sideGrow','sidePengaturan','sideLog','barDashboard','barRakit','barStok','barGrow','barPengaturan','barLog'].forEach(function(id){ var e=document.getElementById(id); if(e) e.classList.remove('active'); });
+var act={dashboard:['sideDashboard','barDashboard'],rakit:['sideRakit','barRakit'],stok:['sideStok','barStok'],grow:['sideGrow','barGrow'],pengaturan:['sidePengaturan','barPengaturan'],log:['sideLog','barLog']};
 (act[t]||[]).forEach(function(id){ var e=document.getElementById(id); if(e) e.classList.add('active'); });
-if(t === 'dashboard') hitungOmset(); if(t === 'rakit') renderRakit(); if(t === 'pengaturan') renderQR(); if(t === 'log') loadLogs();
+if(t === 'dashboard') hitungOmset(); if(t === 'rakit') renderRakit(); if(t === 'stok' && typeof window.muatRuangStok === 'function') window.muatRuangStok(); if(t === 'grow' && typeof window.muatRuangGrow === 'function') window.muatRuangGrow(); if(t === 'pengaturan') renderQR(); if(t === 'log') loadLogs();
 }
 function terapkanTanggal(){ let v = document.getElementById('filterTanggal').value; if(!v) return alert(TT('pilih','Pilih') + ' tanggal!'); tanggalDipilih = v; tanggalDari = ''; tanggalSampai = ''; hitungOmset(); }
 function terapkanRentang(){ let d = document.getElementById('filterDari').value, s = document.getElementById('filterSampai').value; if(!d || !s) return alert('Isi Dari & Sampai!'); if(d > s) return alert('Tanggal Dari tidak boleh lebih besar dari Sampai!'); tanggalDari = d; tanggalSampai = s; tanggalDipilih = ''; hitungOmset(); }
@@ -3025,4 +3029,223 @@ if(typeof window !== 'undefined'){
   window.hapusBarisRincian = hapusBarisRincian;
   window.simpanRincianMenu = simpanRincianMenu;
 }
+
+// RUANGAN GROW BOS (hanya membaca ringkasan angka)
+let growData = null;
+let _growLoading = false;
+let _growNeedReload = false;
+
+function formatAngkaGrow1(v){
+  let n = Number(v);
+  if(!Number.isFinite(n)) return '0';
+  let r = Math.round(n * 10) / 10;
+  return String(Object.is(r, -0) ? 0 : r);
+}
+function renderGrowListHtml(items, emptyText, mapFn){
+  if(!Array.isArray(items) || !items.length){
+    return '<p class="muted" style="margin:4px 0">' + esc(emptyText) + '</p>';
+  }
+  return items.map(mapFn).join('');
+}
+function renderGrowJamChartHtml(jamRamai){
+  let jr = jamRamai && typeof jamRamai === 'object' ? jamRamai : null;
+  let perJam = jr && Array.isArray(jr.per_jam) ? jr.per_jam : [];
+  let maxVal = 0;
+  for(let i = 0; i < perJam.length; i++){
+    let p = Number(perJam[i] && perJam[i].pesanan) || 0;
+    if(p > maxVal) maxVal = p;
+  }
+  if(!perJam.length || maxVal <= 0){
+    return '<p class="muted" style="margin:4px 0">' + esc(TT('grow_kosong_jam_ramai', 'Belum ada pesanan selesai dalam 14 hari terakhir untuk menampilkan jam ramai.')) + '</p>';
+  }
+  let map = {};
+  perJam.forEach(r => {
+    let h = Number(r && r.jam);
+    if(Number.isInteger(h) && h >= 0 && h <= 23) map[h] = Number(r.pesanan) || 0;
+  });
+  let peakJam = jr.jam !== null && jr.jam !== undefined ? Number(jr.jam) : -1;
+  let pesananLbl = TT('grow_pesanan_label', 'pesanan');
+  let cols = [];
+  for(let h = 0; h < 24; h++){
+    let cnt = map[h] || 0;
+    let pct = cnt > 0 ? Math.min(100, Math.max(8, Math.round((cnt / maxVal) * 100))) : 2;
+    let isPeak = h === peakJam && cnt > 0;
+    let hh = String(h).padStart(2, '0');
+    let barCls = 'grow-hour-bar' + (isPeak ? ' is-peak' : (cnt === 0 ? ' is-zero' : ''));
+    let lblCls = 'grow-hour-lbl' + (isPeak ? ' is-peak' : '') + ((h % 2 === 1) ? ' is-odd-hide' : '');
+    let tip = hh + ':00 — ' + cnt + ' ' + pesananLbl;
+    cols.push(`<div class="grow-hour-col" title="${esc(tip)}"><div class="grow-hour-bar-wrap"><div class="${barCls}" style="height:${pct}%"></div></div><span class="${lblCls}">${esc(hh)}</span></div>`);
+  }
+  return '<div class="grow-hours-chart">' + cols.join('') + '</div>';
+}
+function renderRuangGrow(){
+  let d = growData;
+  if(!d || typeof d !== 'object') return;
+  let hariIni = d.hari_ini || { omzet: 0, pesanan: 0, porsi_terjual: 0 };
+  let kemarin = d.kemarin_sama_jam || { omzet: 0, pesanan: 0 };
+  let batal = d.batal || { jumlah_7_hari: 0, persen_dari_pesanan: 0 };
+  let jamRamai = d.jam_ramai || { jam: null, pesanan: 0, per_jam: [] };
+  let porsiLbl = TT('grow_porsi_label', 'porsi');
+  let pesananLbl = TT('grow_pesanan_label', 'pesanan');
+
+  let metaEl = document.getElementById('growMetaInfo');
+  if(metaEl){
+    let tgl = d.tanggal ? String(d.tanggal) : '-';
+    let tzLbl = tzLabelShort(d.zona_waktu || tzWarung());
+    metaEl.textContent = tgl + ' • ' + tzLbl;
+  }
+  let omzetEl = document.getElementById('growOmzetHariIni');
+  if(omzetEl) omzetEl.textContent = FM(hariIni.omzet || 0);
+  let porsiEl = document.getElementById('growPorsiMeta');
+  if(porsiEl) porsiEl.textContent = TT('grow_porsi_terjual', 'Porsi terjual') + ': ' + (Number(hariIni.porsi_terjual) || 0) + ' ' + porsiLbl;
+
+  let deltaEl = document.getElementById('growPerubahan');
+  let kemEl = document.getElementById('growKemarinMeta');
+  if(deltaEl){
+    if(d.perubahan_persen === null || d.perubahan_persen === undefined || !Number.isFinite(Number(d.perubahan_persen))){
+      deltaEl.className = 'grow-delta is-flat';
+      deltaEl.textContent = '—';
+      if(kemEl) kemEl.textContent = TT('grow_kemarin_kosong', 'Belum ada data kemarin');
+    }else{
+      let pct = Number(d.perubahan_persen);
+      if(pct > 0){
+        deltaEl.className = 'grow-delta is-up';
+        deltaEl.textContent = '▲ +' + formatAngkaGrow1(pct) + '%';
+      }else if(pct < 0){
+        deltaEl.className = 'grow-delta is-down';
+        deltaEl.textContent = '▼ ' + formatAngkaGrow1(pct) + '%';
+      }else{
+        deltaEl.className = 'grow-delta is-flat';
+        deltaEl.textContent = '— 0%';
+      }
+      if(kemEl) kemEl.textContent = TT('grow_kemarin_label', 'Kemarin') + ': ' + FM(kemarin.omzet || 0) + ' (' + (Number(kemarin.pesanan) || 0) + ' ' + pesananLbl + ')';
+    }
+  }
+
+  let pesEl = document.getElementById('growPesananHariIni');
+  if(pesEl) pesEl.textContent = String(Number(hariIni.pesanan) || 0);
+  let batEl = document.getElementById('growBatalMeta');
+  if(batEl) batEl.textContent = TT('grow_batal_7_hari', 'Batal 7 hari') + ': ' + (Number(batal.jumlah_7_hari) || 0) + ' (' + formatAngkaGrow1(batal.persen_dari_pesanan || 0) + '%)';
+
+  let puncakEl = document.getElementById('growJamPuncak');
+  if(puncakEl){
+    if(jamRamai.jam !== null && jamRamai.jam !== undefined && Number(jamRamai.pesanan) > 0){
+      let hh = String(Number(jamRamai.jam)).padStart(2, '0');
+      puncakEl.textContent = TT('grow_jam_puncak', 'Jam paling ramai') + ': ' + hh + ':00 (' + Number(jamRamai.pesanan) + ' ' + pesananLbl + ')';
+    }else{
+      puncakEl.textContent = '-';
+    }
+  }
+  let chartEl = document.getElementById('growJamChart');
+  if(chartEl) chartEl.innerHTML = renderGrowJamChartHtml(jamRamai);
+
+  let terlarisEl = document.getElementById('growListTerlaris');
+  if(terlarisEl){
+    terlarisEl.innerHTML = renderGrowListHtml(d.menu_terlaris, TT('grow_kosong_terlaris', 'Belum ada penjualan selesai dalam 7 hari terakhir.'), (r, idx) =>
+      `<div class="stok-hist-row">
+        <div style="min-width:0;flex:1"><b>${idx + 1}. ${esc(r.nama)}</b></div>
+        <div style="text-align:right;flex-shrink:0">
+          <b class="num-mono">${esc(String(Number(r.porsi) || 0))} ${esc(porsiLbl)}</b><br>
+          <small class="muted num-mono">${esc(FM(r.omzet || 0))}</small>
+        </div>
+      </div>`
+    );
+  }
+
+  let habisEl = document.getElementById('growListStokHabis');
+  if(habisEl){
+    let tjLbl = TT('grow_terjual_7_hari', 'Terjual 7 hari');
+    habisEl.innerHTML = renderGrowListHtml(d.stok_habis, TT('grow_kosong_stok_habis', 'Tidak ada menu aktif yang stoknya habis.'), r =>
+      `<div class="stok-hist-row">
+        <div style="min-width:0;flex:1">
+          <b>${esc(r.nama)}</b><br>
+          <small class="muted">${esc(tjLbl)}: ${esc(String(Number(r.terjual_7_hari) || 0))} ${esc(porsiLbl)}</small>
+        </div>
+        <div style="text-align:right;flex-shrink:0"><span class="tag batal">${esc(TT('stok_habis', 'HABIS'))}</span></div>
+      </div>`
+    );
+  }
+
+  let menipisEl = document.getElementById('growListStokMenipis');
+  if(menipisEl){
+    let lajuLbl = TT('grow_laju_hari', '/hari');
+    let sisaLbl = TT('grow_sisa_hari', 'hari lagi');
+    let stokLbl = TT('stok', 'Stok');
+    menipisEl.innerHTML = renderGrowListHtml(d.stok_menipis, TT('grow_kosong_stok_menipis', 'Tidak ada stok menu yang diperkirakan habis dalam 3 hari.'), r =>
+      `<div class="stok-hist-row">
+        <div style="min-width:0;flex:1">
+          <b>${esc(r.nama)}</b><br>
+          <small class="muted num-mono">${esc(stokLbl)}: ${esc(String(Number(r.stok) || 0))} • ${esc(formatAngkaGrow1(r.laju_per_hari))}${esc(lajuLbl)}</small>
+        </div>
+        <div style="text-align:right;flex-shrink:0"><b class="num-mono text-danger">${esc(formatAngkaGrow1(r.sisa_hari))} ${esc(sisaLbl)}</b></div>
+      </div>`
+    );
+  }
+
+  let bahanEl = document.getElementById('growListBahanMenipis');
+  if(bahanEl){
+    let sisaLbl = TT('grow_sisa_hari', 'hari lagi');
+    let stokLbl = TT('stok', 'Stok');
+    bahanEl.innerHTML = renderGrowListHtml(d.bahan_menipis, TT('grow_kosong_bahan_menipis', 'Tidak ada bahan yang diperkirakan habis dalam 3 hari.'), r => {
+      let sat = r.satuan ? (' ' + String(r.satuan).trim()) : '';
+      return `<div class="stok-hist-row">
+        <div style="min-width:0;flex:1">
+          <b>${esc(r.nama)}</b><br>
+          <small class="muted num-mono">${esc(stokLbl)}: ${esc(formatAngkaStok(r.stok) + sat)}</small>
+        </div>
+        <div style="text-align:right;flex-shrink:0"><b class="num-mono text-danger">${esc(formatAngkaGrow1(r.sisa_hari))} ${esc(sisaLbl)}</b></div>
+      </div>`;
+    });
+  }
+
+  let sepiEl = document.getElementById('growListMenuSepi');
+  if(sepiEl){
+    let stokLbl = TT('stok', 'Stok');
+    sepiEl.innerHTML = renderGrowListHtml(d.menu_sepi, TT('grow_kosong_sepi', 'Tidak ada menu sepi. Semua menu aktif terjual dalam 14 hari terakhir.'), r =>
+      `<div class="stok-hist-row">
+        <div style="min-width:0;flex:1"><b>${esc(r.nama)}</b></div>
+        <div style="text-align:right;flex-shrink:0">
+          <b class="num-mono">${esc(FM(r.harga || 0))}</b><br>
+          <small class="muted num-mono">${esc(stokLbl)}: ${esc(String(Number(r.stok) || 0))}</small>
+        </div>
+      </div>`
+    );
+  }
+}
+async function muatRuangGrow(){
+  if(!KODE) return;
+  if(_growLoading){ _growNeedReload = true; return; }
+  _growLoading = true;
+  let metaEl = document.getElementById('growMetaInfo');
+  let chartEl = document.getElementById('growJamChart');
+  if(!growData){
+    if(metaEl) metaEl.textContent = TT('loading', 'Memuat...');
+    if(chartEl) chartEl.innerHTML = '<p class="muted">' + esc(TT('loading', 'Memuat...')) + '</p>';
+  }
+  try{
+    let r = await apiPost('/api/grow/ringkasan', { kode_warung: KODE });
+    if(r && r.ok !== false){
+      growData = r;
+      renderRuangGrow();
+    }
+  }catch(e){
+    if(e && e.status === 401){ tanganiErrorBos(e, '', null); return; }
+    let msg = (e && e.data && (e.data.error || e.data.message)) || (e && e.message) || TT('gagal', 'Gagal');
+    if(metaEl) metaEl.textContent = TT('gagal', 'Gagal') + ': ' + msg;
+    if(!growData && chartEl) chartEl.innerHTML = '<p class="muted text-danger">' + esc(msg) + '</p>';
+  }finally{
+    _growLoading = false;
+    if(_growNeedReload){
+      _growNeedReload = false;
+      muatRuangGrow();
+    }
+  }
+}
+if(typeof window !== 'undefined'){
+  window.muatRuangGrow = muatRuangGrow;
+  window.renderRuangGrow = renderRuangGrow;
+  window.renderGrowJamChartHtml = renderGrowJamChartHtml;
+  window.formatAngkaGrow1 = formatAngkaGrow1;
+}
+
 

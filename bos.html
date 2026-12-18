@@ -14,6 +14,7 @@
   <button onclick="gantiTabBos('dashboard')" id="sideDashboard" class="pos-nav-btn active">📊 <span data-i18n="dashboard">Dashboard</span></button>
   <button onclick="gantiTabBos('rakit')" id="sideRakit" class="pos-nav-btn">🍽️ <span data-i18n="rakit">Kelola Menu</span></button>
   <button onclick="gantiTabBos('stok')" id="sideStok" class="pos-nav-btn">📦 <span data-i18n="ruang_stok">Stok</span></button>
+  <button onclick="gantiTabBos('grow')" id="sideGrow" class="pos-nav-btn">📈 <span data-i18n="ruang_grow">Grow</span></button>
   <button onclick="gantiTabBos('pengaturan')" id="sidePengaturan" class="pos-nav-btn">⚙️ <span data-i18n="pengaturan">Pengaturan / QR</span></button>
   <button onclick="gantiTabBos('log')" id="sideLog" class="pos-nav-btn">📋 <span data-i18n="log">Log</span></button>
   <div class="pos-sidebar-foot">
@@ -299,6 +300,66 @@
       </div>
     </div>
 
+    <div id="bosGrow" class="hidden">
+      <div class="card" style="padding:14px 16px">
+        <h2 style="margin-bottom:4px">
+          <span data-i18n="grow_judul">Ringkasan Grow</span>
+          <button type="button" class="btn-ghost" style="min-height:36px;padding:6px 12px;font-size:12.5px" onclick="muatRuangGrow()" id="btnRefreshGrow" data-i18n="refresh">Refresh</button>
+        </h2>
+        <p class="muted" id="growMetaInfo" style="margin:0;font-size:12px">-</p>
+      </div>
+
+      <div class="stok-summary-grid" id="growSummary">
+        <div class="stok-stat-card">
+          <small data-i18n="grow_omzet_hari_ini">Omzet Hari Ini</small>
+          <b id="growOmzetHariIni">-</b>
+          <div class="grow-sub-meta" id="growPorsiMeta">-</div>
+        </div>
+        <div class="stok-stat-card">
+          <small data-i18n="grow_lawan_kemarin">Lawan Kemarin (Jam Sama)</small>
+          <div class="grow-delta is-flat" id="growPerubahan">-</div>
+          <div class="grow-sub-meta" id="growKemarinMeta">-</div>
+        </div>
+        <div class="stok-stat-card">
+          <small data-i18n="grow_pesanan_hari_ini">Pesanan Hari Ini</small>
+          <b id="growPesananHariIni">0</b>
+          <div class="grow-sub-meta" id="growBatalMeta">-</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>
+          <span data-i18n="grow_jam_ramai">Jam Ramai (14 Hari)</span>
+          <small class="muted" id="growJamPuncak" style="font-size:12px;font-weight:600">-</small>
+        </h2>
+        <div id="growJamChart"></div>
+      </div>
+
+      <div class="grow-grid">
+        <div class="card">
+          <h2 data-i18n="grow_menu_terlaris">Menu Terlaris (7 Hari)</h2>
+          <div id="growListTerlaris"></div>
+        </div>
+        <div class="card">
+          <h2 data-i18n="grow_stok_habis">Stok Habis</h2>
+          <div id="growListStokHabis"></div>
+        </div>
+        <div class="card">
+          <h2 data-i18n="grow_stok_menipis">Stok Menipis (≤3 Hari)</h2>
+          <div id="growListStokMenipis"></div>
+        </div>
+        <div class="card">
+          <h2 data-i18n="grow_bahan_menipis">Bahan Menipis (≤3 Hari)</h2>
+          <div id="growListBahanMenipis"></div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:14px">
+        <h2 data-i18n="grow_menu_sepi">Menu Sepi (14 Hari)</h2>
+        <div id="growListMenuSepi"></div>
+      </div>
+    </div>
+
     <div id="bosLog" class="hidden">
       <div class="card">
         <h2><span id="txtLogAktivitas" data-i18n="log_aktivitas">Log Aktivitas</span> <button class="btn-primary" style="min-height:36px;padding:6px 12px;font-size:12.5px" onclick="loadLogs()" id="btnRefreshLog" data-i18n="refresh">Refresh Log</button></h2>
@@ -525,6 +586,7 @@
   <button onclick="gantiTabBos('dashboard')" id="barDashboard" class="active"><span class="nav-ico">📊</span><span data-i18n="dashboard">Dashboard</span></button>
   <button onclick="gantiTabBos('rakit')" id="barRakit"><span class="nav-ico">🍽️</span><span data-i18n="rakit">Kelola Menu</span></button>
   <button onclick="gantiTabBos('stok')" id="barStok"><span class="nav-ico">📦</span><span data-i18n="ruang_stok">Stok</span></button>
+  <button onclick="gantiTabBos('grow')" id="barGrow"><span class="nav-ico">📈</span><span data-i18n="ruang_grow">Grow</span></button>
   <button onclick="gantiTabBos('pengaturan')" id="barPengaturan"><span class="nav-ico">⚙️</span><span data-i18n="pengaturan">Pengaturan</span></button>
   <button onclick="gantiTabBos('log')" id="barLog"><span class="nav-ico">📋</span><span data-i18n="log">Log</span></button>
 </nav>
@@ -537,12 +599,13 @@
 <script src="subscribe.js?v=3"></script>
 <script>
 function gantiTabBos(t){
-  var map={dashboard:'bosDashboard',rakit:'bosRakit',stok:'bosStok',pengaturan:'bosPengaturan',log:'bosLog'};
+  var map={dashboard:'bosDashboard',rakit:'bosRakit',stok:'bosStok',grow:'bosGrow',pengaturan:'bosPengaturan',log:'bosLog'};
   Object.keys(map).forEach(function(k){ var el=document.getElementById(map[k]); if(el) el.classList.toggle('hidden', k!==t); });
-  ['sideDashboard','sideRakit','sideStok','sidePengaturan','sideLog','barDashboard','barRakit','barStok','barPengaturan','barLog'].forEach(function(id){var e=document.getElementById(id); if(e) e.classList.remove('active');});
-  var act={dashboard:['sideDashboard','barDashboard'],rakit:['sideRakit','barRakit'],stok:['sideStok','barStok'],pengaturan:['sidePengaturan','barPengaturan'],log:['sideLog','barLog']};
+  ['sideDashboard','sideRakit','sideStok','sideGrow','sidePengaturan','sideLog','barDashboard','barRakit','barStok','barGrow','barPengaturan','barLog'].forEach(function(id){var e=document.getElementById(id); if(e) e.classList.remove('active');});
+  var act={dashboard:['sideDashboard','barDashboard'],rakit:['sideRakit','barRakit'],stok:['sideStok','barStok'],grow:['sideGrow','barGrow'],pengaturan:['sidePengaturan','barPengaturan'],log:['sideLog','barLog']};
   (act[t]||[]).forEach(function(id){var e=document.getElementById(id); if(e) e.classList.add('active');});
   if(t==='stok' && typeof window.muatRuangStok==='function'){ window.muatRuangStok(); }
+  if(t==='grow' && typeof window.muatRuangGrow==='function'){ window.muatRuangGrow(); }
 }
 function pilihMenuBos(t){ gantiTabBos(t); }
 function tutupStart(){}
