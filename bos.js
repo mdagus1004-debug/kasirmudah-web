@@ -3227,9 +3227,11 @@ async function muatRuangGrow(){
     baruEl.innerHTML = '<p class="muted">' + esc(TT('loading', 'Memuat...')) + '</p>';
   }
   try{
-    let [r, sr] = await Promise.all([
+    let bhs = getBahasaAktifGrow();
+    let [r, sr, br] = await Promise.all([
       apiPost('/api/grow/ringkasan', { kode_warung: KODE }),
       apiPost('/api/grow/saran/list', { kode_warung: KODE }),
+      apiPost('/api/grow/briefing', { kode_warung: KODE, bahasa: bhs }).catch(() => null),
     ]);
     if(r && r.ok !== false){
       growData = r;
@@ -3240,6 +3242,11 @@ async function muatRuangGrow(){
       growSaranRiwayat = Array.isArray(sr.riwayat) ? sr.riwayat : [];
       _growSaranLoaded = true;
       renderSaranGrow();
+    }
+    if(br && br.ok !== false){
+      growBriefingState = br;
+      renderBriefingGrow();
+      renderMingguanGrow();
     }
   }catch(e){
     if(e && e.status === 401){ tanganiErrorBos(e, '', null); return; }
@@ -3335,8 +3342,11 @@ function renderSaranGrow(){
             </div>
           </div>`;
         }
+        let aiBadge = s.sumber === 'ai'
+          ? `<span class="grow-ai-badge">${esc(TT('grow_saran_badge_ai', 'AI'))}</span>`
+          : '';
         return `<div class="grow-saran-item">
-          <div class="grow-saran-judul">${esc(s.judul)}</div>
+          <div class="grow-saran-judul">${esc(s.judul)}${aiBadge}</div>
           <p class="grow-saran-isi">${esc(s.isi)}</p>
           ${efekHtml}
           <div class="grow-saran-aksi">
@@ -3464,6 +3474,147 @@ async function kirimAbaikanSaranGrow(btn){
     if(typeof setBtnBusy === 'function') setBtnBusy(btn, false);
   }
 }
+// BAGIAN BRIEFING PAGI, MODE AWAL, LAPORAN MINGGUAN, & BAHASA (Putaran 6)
+let growBriefingState = null;
+
+function getBahasaAktifGrow(){
+  try{
+    let b = (typeof window !== 'undefined' && typeof window.getBahasa === 'function')
+      ? window.getBahasa()
+      : (localStorage.getItem('bahasa_hp') || 'ms');
+    b = String(b || 'ms').trim().toLowerCase();
+    return (b === 'ms' || b === 'id' || b === 'en') ? b : 'ms';
+  }catch(_){
+    return 'ms';
+  }
+}
+
+async function simpanBahasaBosKeServer(b){
+  if(!KODE) return;
+  let safe = String(b || '').trim().toLowerCase();
+  if(safe !== 'ms' && safe !== 'id' && safe !== 'en') return;
+  try{
+    await apiPost('/api/grow/bahasa', { kode_warung: KODE, bahasa: safe });
+  }catch(_){}
+}
+
+function renderBriefingGrow(){
+  let bodyEl = document.getElementById('growBriefingBody');
+  let metaEl = document.getElementById('growBriefingMeta');
+  if(!bodyEl) return;
+  let st = growBriefingState;
+  if(!st){
+    if(metaEl) metaEl.textContent = '';
+    bodyEl.innerHTML = '<p class="muted" style="margin:4px 0;font-size:12.5px">' + esc(TT('grow_briefing_kosong', 'Briefing pagi belum tersedia. Dibuat otomatis sekitar jam 2 pagi bila kedai ada jualan kemarin.')) + '</p>';
+    return;
+  }
+  let lblKemarin = TT('grow_briefing_kemarin', 'Keadaan Kemarin');
+  let lblPrio = TT('grow_briefing_prioritas', 'Satu Prioritas Hari Ini');
+  let lblAngka = TT('grow_briefing_angka', 'Satu Angka yang Dijaga');
+
+  if(st.mode_awal){
+    let demo = st.contoh_demo || {};
+    let hari = Number(st.hari_jualan) || 0;
+    let minHari = Number(st.min_hari_jualan) || 3;
+    let badge = demo.label_demo || TT('grow_briefing_demo_badge', 'Contoh dari kedai demo');
+    let ket = demo.keterangan || TT('grow_briefing_demo_info', 'Saran kedai sendiri muncul sesudah 3 hari jualan.');
+    if(metaEl) metaEl.textContent = TT('grow_briefing_hari_jualan', 'Hari jualan tercatat') + ': ' + hari + '/' + minHari;
+    bodyEl.innerHTML = `<div class="grow-briefing-demo"><b>${esc(badge)}</b> — ${esc(ket)}</div>
+      <div class="grow-briefing-grid">
+        <div class="grow-briefing-box"><small>${esc(lblKemarin)}</small><p>${esc(demo.keadaan_kemarin || '')}</p></div>
+        <div class="grow-briefing-box"><small>${esc(lblPrio)}</small><p>${esc(demo.prioritas_hari_ini || '')}</p></div>
+        <div class="grow-briefing-box"><small>${esc(lblAngka)}</small><p>${esc(demo.angka_dijaga || '')}</p></div>
+      </div>`;
+    return;
+  }
+
+  let b = st.briefing;
+  if(!b){
+    if(metaEl) metaEl.textContent = '';
+    bodyEl.innerHTML = '<p class="muted" style="margin:4px 0;font-size:12.5px">' + esc(TT('grow_briefing_kosong', 'Briefing pagi belum tersedia. Dibuat otomatis sekitar jam 2 pagi bila kedai ada jualan kemarin.')) + '</p>';
+    return;
+  }
+
+  let aiTag = b.sumber === 'ai' ? ' • ' + TT('grow_saran_badge_ai', 'AI') : '';
+  if(metaEl) metaEl.textContent = (b.tanggal || '') + aiTag;
+
+  let hasilHtml = '';
+  let hasilList = Array.isArray(b.hasil_saran) ? b.hasil_saran : [];
+  if(hasilList.length){
+    let itemsHtml = hasilList.map(h => `<li>${esc(h && h.catatan ? h.catatan : '')}</li>`).join('');
+    hasilHtml = `<div class="grow-briefing-hasil"><b>${esc(TT('grow_briefing_hasil_judul', 'Hasil Saran 7 Hari Lalu'))}</b><ul>${itemsHtml}</ul></div>`;
+  }
+
+  let bid = String(b.id || '');
+  let respon = String(b.status_respon || '');
+  let clsBuat = respon === 'buat' ? 'btn-primary grow-respon-aktif' : 'btn-ghost';
+  let clsTidak = respon === 'tidak_cocok' ? 'btn-primary grow-respon-aktif' : 'btn-ghost';
+  let lblBuat = TT('grow_briefing_saya_buat', 'Saya buat');
+  let lblTidak = TT('grow_briefing_tidak_cocok', 'Tidak cocok');
+  let statusNote = '';
+  if(respon === 'buat'){
+    statusNote = `<small class="muted" style="align-self:center">${esc(TT('grow_briefing_respon_buat_ok', 'Ditandai: Saya buat'))}</small>`;
+  }else if(respon === 'tidak_cocok'){
+    statusNote = `<small class="muted" style="align-self:center">${esc(TT('grow_briefing_respon_tidak_ok', 'Ditandai: Tidak cocok'))}</small>`;
+  }
+
+  bodyEl.innerHTML = `<div class="grow-briefing-grid">
+      <div class="grow-briefing-box"><small>${esc(lblKemarin)}</small><p>${esc(b.keadaan_kemarin)}</p></div>
+      <div class="grow-briefing-box"><small>${esc(lblPrio)}</small><p>${esc(b.prioritas_hari_ini)}</p></div>
+      <div class="grow-briefing-box"><small>${esc(lblAngka)}</small><p>${esc(b.angka_dijaga)}</p></div>
+    </div>
+    ${hasilHtml}
+    <div class="grow-saran-aksi">
+      <button type="button" class="${clsBuat}" data-briefing-id="${esc(bid)}" data-respon="buat" onclick="responBriefingGrow(this)">${esc(lblBuat)}</button>
+      <button type="button" class="${clsTidak}" data-briefing-id="${esc(bid)}" data-respon="tidak_cocok" onclick="responBriefingGrow(this)">${esc(lblTidak)}</button>
+      ${statusNote}
+    </div>`;
+}
+
+function renderMingguanGrow(){
+  let cardEl = document.getElementById('growMingguanCard');
+  let bodyEl = document.getElementById('growMingguanBody');
+  let metaEl = document.getElementById('growMingguanMeta');
+  if(!cardEl || !bodyEl) return;
+  let m = growBriefingState && growBriefingState.mingguan;
+  if(!m){
+    cardEl.classList.add('hidden');
+    return;
+  }
+  cardEl.classList.remove('hidden');
+  let aiTag = m.sumber === 'ai' ? ' • ' + TT('grow_saran_badge_ai', 'AI') : '';
+  if(metaEl) metaEl.textContent = (m.minggu_key || '') + (m.tanggal_mulai && m.tanggal_selesai ? ' (' + m.tanggal_mulai + ' - ' + m.tanggal_selesai + ')' : '') + aiTag;
+  let sorotan = Array.isArray(m.sorotan) ? m.sorotan : [];
+  let sorotanHtml = sorotan.length
+    ? `<div class="grow-briefing-hasil"><b>${esc(TT('grow_mingguan_sorotan', 'Sorotan Minggu Ini'))}</b><ul>${sorotan.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>`
+    : '';
+  bodyEl.innerHTML = `<div class="grow-saran-judul">${esc(m.judul)}</div>
+    <p class="grow-saran-isi" style="color:var(--ink)">${esc(m.isi)}</p>
+    ${sorotanHtml}`;
+}
+
+async function responBriefingGrow(btn){
+  if(!KODE || !btn || !btn.getAttribute) return;
+  let bid = String(btn.getAttribute('data-briefing-id') || '');
+  let respon = String(btn.getAttribute('data-respon') || '');
+  if(!bid || (respon !== 'buat' && respon !== 'tidak_cocok')) return;
+  if(typeof setBtnBusy === 'function') setBtnBusy(btn, true, TT('memproses', 'Memproses...'));
+  try{
+    let r = await apiPost('/api/grow/briefing/respon', { kode_warung: KODE, briefing_id: bid, respon: respon });
+    if(r && r.row && growBriefingState){
+      growBriefingState.briefing = r.row;
+      renderBriefingGrow();
+    }
+    tampilFeedbackBos('success', TT('grow_briefing_respon_tersimpan', 'Jawaban disimpan.'));
+  }catch(e){
+    if(e && e.status === 401){ tanganiErrorBos(e, '', btn); return; }
+    let msg = (e && e.data && (e.data.error || e.data.message)) || (e && e.message) || TT('gagal', 'Gagal');
+    tampilFeedbackBos('error', msg);
+  }finally{
+    if(typeof setBtnBusy === 'function') setBtnBusy(btn, false);
+  }
+}
+
 if(typeof window !== 'undefined'){
   window.muatSaranGrow = muatSaranGrow;
   window.renderSaranGrow = renderSaranGrow;
@@ -3473,6 +3624,11 @@ if(typeof window !== 'undefined'){
   window.tutupAbaikanSaranGrow = tutupAbaikanSaranGrow;
   window.kirimAbaikanSaranGrow = kirimAbaikanSaranGrow;
   window.formatAkibatSaranGrow = formatAkibatSaranGrow;
+  window.renderBriefingGrow = renderBriefingGrow;
+  window.renderMingguanGrow = renderMingguanGrow;
+  window.responBriefingGrow = responBriefingGrow;
+  window.simpanBahasaBosKeServer = simpanBahasaBosKeServer;
+  window.getBahasaAktifGrow = getBahasaAktifGrow;
 }
 
 

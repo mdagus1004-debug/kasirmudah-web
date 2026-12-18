@@ -1183,6 +1183,19 @@ body.store-page{padding-bottom:84px}
 .grow-saran-aksi{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 .grow-saran-aksi button{min-height:36px;padding:6px 14px;font-size:12.5px}
 .grow-saran-abaikan-box{margin-top:10px;padding-top:10px;border-top:1px solid var(--line-soft);display:flex;flex-direction:column;gap:8px}
+.grow-briefing-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:8px}
+.grow-briefing-box{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--surface-subtle)}
+.grow-briefing-box small{display:block;font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.02em;margin-bottom:4px}
+.grow-briefing-box p{margin:0;font-size:13px;line-height:1.45;color:var(--ink)}
+.grow-briefing-demo{border:1px dashed var(--warn-line);background:var(--warn-bg);color:var(--warn);border-radius:10px;padding:10px 12px;font-size:12.5px;margin-bottom:10px;line-height:1.45}
+.grow-briefing-hasil{margin-top:10px;padding-top:10px;border-top:1px solid var(--line-soft);font-size:12px;color:var(--muted)}
+.grow-briefing-hasil ul{margin:4px 0 0;padding-left:18px}
+.grow-briefing-hasil li{margin-bottom:4px;line-height:1.4}
+.grow-ai-badge{display:inline-flex;align-items:center;padding:1px 6px;border-radius:4px;font-size:10px;font-weight:800;letter-spacing:.03em;background:var(--primary);color:#fff;margin-left:6px;vertical-align:middle}
+.grow-respon-aktif{border-color:var(--primary) !important;background:var(--primary) !important;color:#fff !important}
+@media(max-width:720px){
+  .grow-briefing-grid{grid-template-columns:minmax(0,1fr)}
+}
 
 
 

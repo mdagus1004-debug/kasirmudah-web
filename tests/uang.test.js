@@ -60,6 +60,10 @@ function makeMockD1(initialTables = {}) {
     rincian_menu: [],
     pergerakan_stok: [],
     grow_saran: [],
+    grow_briefing: [],
+    grow_laporan_mingguan: [],
+    grow_ai_usage: [],
+    grow_keputusan_riwayat: [],
   };
   for (const [name, list] of Object.entries(initialTables || {})) {
     if (!tables[name] || !Array.isArray(list)) continue;
@@ -143,6 +147,12 @@ function makeMockD1(initialTables = {}) {
         const val = m[2];
         return (row) => String(row[col] ?? '') === val;
       }
+      m = clause.match(/^("?[a-zA-Z0-9_]+"?)\s*=\s*(-?\d+(?:\.\d+)?)$/);
+      if (m) {
+        const col = cleanIdent(m[1]);
+        const num = Number(m[2]);
+        return (row) => Number(row[col]) === num;
+      }
       m = clause.match(/^("?[a-zA-Z0-9_]+"?)\s*=\s*\?$/);
       if (m) {
         const col = cleanIdent(m[1]);
@@ -187,10 +197,51 @@ function makeMockD1(initialTables = {}) {
     if (tableName === 'grow_saran' && candidateRow.status !== undefined && !['baru', 'diterima', 'diabaikan', 'selesai'].includes(candidateRow.status)) {
       throw new Error('CHECK constraint failed: grow_saran.status');
     }
+    if (tableName === 'grow_saran' && candidateRow.sumber !== undefined && !['aturan', 'ai'].includes(candidateRow.sumber)) {
+      throw new Error('CHECK constraint failed: grow_saran.sumber');
+    }
+    if (tableName === 'grow_briefing') {
+      if (rows.some((r) => r.kedai === candidateRow.kedai && r.tanggal === candidateRow.tanggal && r.id !== ignoreId)) {
+        throw new Error('UNIQUE constraint failed: grow_briefing.kedai, grow_briefing.tanggal');
+      }
+      if (candidateRow.status_respon !== undefined && !['', 'buat', 'tidak_cocok'].includes(candidateRow.status_respon)) {
+        throw new Error('CHECK constraint failed: grow_briefing.status_respon');
+      }
+      if (candidateRow.sumber !== undefined && !['ai', 'aturan'].includes(candidateRow.sumber)) {
+        throw new Error('CHECK constraint failed: grow_briefing.sumber');
+      }
+    }
+    if (tableName === 'grow_laporan_mingguan') {
+      if (rows.some((r) => r.kedai === candidateRow.kedai && r.minggu_key === candidateRow.minggu_key && r.id !== ignoreId)) {
+        throw new Error('UNIQUE constraint failed: grow_laporan_mingguan.kedai, grow_laporan_mingguan.minggu_key');
+      }
+    }
+    if (tableName === 'grow_ai_usage') {
+      if (rows.some((r) => r.kedai === candidateRow.kedai && r.bulan === candidateRow.bulan && r.id !== ignoreId)) {
+        throw new Error('UNIQUE constraint failed: grow_ai_usage.kedai, grow_ai_usage.bulan');
+      }
+    }
+    if (tableName === 'grow_keputusan_riwayat') {
+      if (rows.some((r) => r.kedai === candidateRow.kedai && r.sumber_jenis === candidateRow.sumber_jenis && r.referensi_id === candidateRow.referensi_id && r.id !== ignoreId)) {
+        throw new Error('UNIQUE constraint failed: grow_keputusan_riwayat.kedai, sumber_jenis, referensi_id');
+      }
+      if (candidateRow.sumber_jenis !== undefined && !['saran', 'briefing', 'hasil_7_hari'].includes(candidateRow.sumber_jenis)) {
+        throw new Error('CHECK constraint failed: grow_keputusan_riwayat.sumber_jenis');
+      }
+      if (candidateRow.keputusan !== undefined && !['diterima', 'diabaikan', 'selesai', 'buat', 'tidak_cocok', 'dievaluasi'].includes(candidateRow.keputusan)) {
+        throw new Error('CHECK constraint failed: grow_keputusan_riwayat.keputusan');
+      }
+    }
   }
 
   function execSql(sql, params = []) {
     const q = String(sql || '').trim();
+    if (/^PRAGMA\s+table_info\(\s*grow_saran\s*\)/i.test(q)) {
+      return { results: [{ name: 'id' }, { name: 'sumber' }], meta: { changes: 0 } };
+    }
+    if (/^ALTER\s+TABLE\s+/i.test(q)) {
+      return { results: [], meta: { changes: 0 } };
+    }
     const ddlTbl = q.match(/^CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS\s+("?[a-zA-Z0-9_]+"?)/i);
     if (ddlTbl) {
       const tname = cleanIdent(ddlTbl[1]);
@@ -199,6 +250,48 @@ function makeMockD1(initialTables = {}) {
     }
     if (/^CREATE\s+(?:UNIQUE\s+)?INDEX\s+IF\s+NOT\s+EXISTS\s+/i.test(q)) {
       return { results: [], meta: { changes: 0 } };
+    }
+    if (/^SELECT\s+DISTINCT\s+substr\(datetime\(created_at,\s*\?\),\s*1,\s*10\)\s+AS\s+ymd\b/i.test(q)) {
+      const [tzMod, kedai] = params;
+      const mm = String(tzMod || '').match(/^([+-]?\d+)\s*minutes$/i);
+      const offMin = mm ? parseInt(mm[1], 10) : 0;
+      const seen = new Set();
+      for (const o of tables.orders) {
+        if (o.kedai !== kedai || o.status !== 'selesai') continue;
+        const ms = Date.parse(String(o.created_at || ''));
+        if (!Number.isFinite(ms)) continue;
+        seen.add(new Date(ms + offMin * 60000).toISOString().slice(0, 10));
+      }
+      return { results: Array.from(seen).sort().map((ymd) => ({ ymd })), meta: { changes: 0 } };
+    }
+    if (/^SELECT\b/i.test(q) && /\bAS\s+omzet,\s*COUNT\(\*\)\s+AS\s+pesanan,/i.test(q) && /\bAS\s+porsi\b/i.test(q)) {
+      const calcOmzet = (o) => {
+        const tot = parseFloat(String(o.total ?? '').trim());
+        if (Number.isFinite(tot) && tot > 0) return tot;
+        const mid = String(o.menu_id || '');
+        const mn = tables.menus.find((m) => m.kedai === o.kedai && (mid !== '' ? m.id === mid : m.nama === o.menu));
+        return (Number(mn && mn.harga) || 0) * (Number(o.qty) || 0);
+      };
+      const isMenuScoped = /o\.menu_id\s*=\s*\?/.test(q);
+      const [kedai, p1, p2, p3, p4] = params;
+      const startIso = isMenuScoped ? String(p3) : String(p1);
+      const endIso = isMenuScoped ? String(p4) : String(p2);
+      const menuId = isMenuScoped ? String(p1 || '') : '';
+      const menuNama = isMenuScoped ? String(p2 || '') : '';
+      let omzet = 0, pesanan = 0, porsi = 0;
+      for (const o of tables.orders) {
+        const ca = String(o.created_at || '');
+        if (o.kedai !== kedai || o.status !== 'selesai' || ca < startIso || ca >= endIso) continue;
+        if (isMenuScoped) {
+          const omid = String(o.menu_id || '');
+          const match = (omid !== '' && omid === menuId) || (omid === '' && String(o.menu || '') === menuNama);
+          if (!match) continue;
+        }
+        omzet += calcOmzet(o);
+        pesanan++;
+        porsi += (Number(o.qty) || 0);
+      }
+      return { results: [{ omzet, pesanan, porsi }], meta: { changes: 0 } };
     }
     let cm = q.match(/^SELECT\s+COUNT\(\*\)(?:\s+AS\s+([a-zA-Z0-9_]+))?\s+FROM\s+([a-zA-Z0-9_]+)(?:\s+WHERE\s+(.+?))?$/i);
     if (cm) {
@@ -608,6 +701,9 @@ function makeMockWorkerEnv(overrides = {}) {
     CF_API_TOKEN: overrides.CF_API_TOKEN !== undefined ? overrides.CF_API_TOKEN : '',
     CF_ACCOUNT_ID: overrides.CF_ACCOUNT_ID !== undefined ? overrides.CF_ACCOUNT_ID : '',
     BACKUP_ALERT_EMAIL: overrides.BACKUP_ALERT_EMAIL !== undefined ? overrides.BACKUP_ALERT_EMAIL : '',
+    OPENROUTER_API_KEY: overrides.OPENROUTER_API_KEY !== undefined ? overrides.OPENROUTER_API_KEY : '',
+    MODEL_MAX: overrides.MODEL_MAX !== undefined ? overrides.MODEL_MAX : '',
+    MODEL_FLASH: overrides.MODEL_FLASH !== undefined ? overrides.MODEL_FLASH : '',
     ADMIN_KV: overrides.ADMIN_KV || makeMockKv(),
     BACKUP_BUCKET: overrides.BACKUP_BUCKET || makeMockR2Bucket(),
     ASSETS: overrides.ASSETS || {
@@ -3793,24 +3889,24 @@ async function testServerSubscribeKedaiRoomLangkah2() {
 async function testClientSubscribeLangkah4() {
   // 1. Static checks: sw.js, 4 HTML files, and zero old polling timers in 4 role JS files
   const swSrc = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.ok(swSrc.includes("CACHE = 'kasirmudah-v19'"), 'sw.js wajib CACHE kasirmudah-v19');
+  assert.ok(swSrc.includes("CACHE = 'kasirmudah-v20'"), 'sw.js wajib CACHE kasirmudah-v20');
   assert.ok(swSrc.includes("'offline.js?v=3'"), 'sw.js wajib precache offline.js?v=3');
   assert.ok(swSrc.includes("'subscribe.js?v=3'"), 'sw.js wajib precache subscribe.js?v=3');
-  for (const jsAsset of ['kasir.js?v=13.2', 'pelayan.js?v=13.2', 'dapur.js?v=13.2', 'bos.js?v=13.2', 'bos-katalog.js?v=13.0']) {
+  for (const jsAsset of ['kasir.js?v=13.2', 'pelayan.js?v=13.2', 'dapur.js?v=13.2', 'bos.js?v=13.3', 'bos-katalog.js?v=13.0']) {
     assert.ok(swSrc.includes(`'${jsAsset}'`), `sw.js CORE wajib memuat ${jsAsset}`);
   }
   assert.ok(swSrc.includes("url.pathname.startsWith('/api/')") && swSrc.includes('e.respondWith(fetch(e.request))'), 'sw.js /api/ harus tetap network-only');
 
-  for (const [htmlFile, jsFile] of [
-    ['kasir.html', 'kasir.js?v=13.2'],
-    ['pelayan.html', 'pelayan.js?v=13.2'],
-    ['dapur.html', 'dapur.js?v=13.2'],
-    ['bos.html', 'bos.js?v=13.2'],
+  for (const [htmlFile, jsFile, bahasaFile] of [
+    ['kasir.html', 'kasir.js?v=13.2', 'bahasa.js?v=12.0'],
+    ['pelayan.html', 'pelayan.js?v=13.2', 'bahasa.js?v=12.0'],
+    ['dapur.html', 'dapur.js?v=13.2', 'bahasa.js?v=12.0'],
+    ['bos.html', 'bos.js?v=13.3', 'bahasa.js?v=12.1'],
   ]) {
     const html = fs.readFileSync(path.join(ROOT, htmlFile), 'utf8');
     assert.ok(html.includes('id="statusRealtime"'), `${htmlFile} wajib punya #statusRealtime`);
     const idxOff = html.indexOf('offline.js?v=3');
-    const idxBahasa = html.indexOf('bahasa.js?v=12.0');
+    const idxBahasa = html.indexOf(bahasaFile);
     const idxSub = html.indexOf('subscribe.js?v=3');
     const idxRole = html.indexOf(jsFile);
     assert.ok(idxOff !== -1 && idxBahasa > idxOff && idxSub > idxBahasa && idxRole > idxSub, `${htmlFile} wajib load offline.js?v=3 & subscribe.js?v=3 sebelum ${jsFile}`);
@@ -7376,6 +7472,689 @@ async function testMesinGrowSaranPutaran5() {
   }
 }
 
+async function testMesinGrowAiPutaran6() {
+  const {
+    default: worker,
+    hashPin,
+    runGrowNightly,
+    getGrowModelMax,
+    getGrowModelFlash,
+    computeGrowAiCostRm,
+    GROW_AI_DEFAULT_MODEL_MAX,
+    GROW_AI_DEFAULT_MODEL_FLASH,
+    GROW_AI_MONTHLY_CAP_RM,
+    GROW_AI_USD_TO_RM,
+    GROW_AI_MODEL_RATES_USD_PER_1M,
+  } = await getWorkerMod();
+
+  assert.strictEqual(GROW_AI_MONTHLY_CAP_RM, 5.0);
+  assert.strictEqual(GROW_AI_USD_TO_RM, 4.2);
+  assert.strictEqual(GROW_AI_DEFAULT_MODEL_MAX, 'qwen/qwen4-max');
+  assert.strictEqual(GROW_AI_DEFAULT_MODEL_FLASH, 'qwen/qwen3.8-flash');
+  assert.deepStrictEqual(Object.keys(GROW_AI_MODEL_RATES_USD_PER_1M).sort(), ['qwen/qwen3.8-flash', 'qwen/qwen4-max']);
+  assert.deepStrictEqual(GROW_AI_MODEL_RATES_USD_PER_1M['qwen/qwen4-max'], { input: 1.43, output: 4.28 });
+  assert.deepStrictEqual(GROW_AI_MODEL_RATES_USD_PER_1M['qwen/qwen3.8-flash'], { input: 0.15, output: 0.47 });
+  assert.strictEqual(getGrowModelMax({}), 'qwen/qwen4-max');
+  assert.strictEqual(getGrowModelFlash({}), 'qwen/qwen3.8-flash');
+  assert.strictEqual(getGrowModelMax({ MODEL_MAX: 'custom/max-override' }), 'custom/max-override');
+  assert.strictEqual(getGrowModelFlash({ MODEL_FLASH: 'custom/flash-override' }), 'custom/flash-override');
+  // Cek hitung biaya persis dari usage (USD/1M * kurs 4.2)
+  assert.strictEqual(computeGrowAiCostRm('qwen/qwen4-max', { prompt_tokens: 1000, completion_tokens: 2000 }).rm, 0.041958);
+  assert.strictEqual(computeGrowAiCostRm('qwen/qwen3.8-flash', { prompt_tokens: 1000, completion_tokens: 2000 }).rm, 0.004578);
+  // Model override yang tidak ada di peta tarif jatuh konservatif ke tarif MODEL_MAX
+  assert.strictEqual(computeGrowAiCostRm('custom/other', { prompt_tokens: 1000, completion_tokens: 2000 }).rm, 0.041958);
+
+  const K_A = 'KM-AI-A';
+  const K_NOSALES = 'KM-AI-NOSALES';
+  const K_NEW = 'KM-AI-NEW';
+  const K_CAP = 'KM-AI-CAP';
+  const K_B = 'KM-AI-B';
+  // Selasa 2026-12-22 02:00 MYT (UTC+8) = 2026-12-21T18:00:00Z
+  const runTue = new Date('2026-12-21T18:00:00.000Z');
+  // Senin 2026-12-21 02:00 MYT (UTC+8) = 2026-12-20T18:00:00Z
+  const runMon = new Date('2026-12-20T18:00:00.000Z');
+
+  const pinBosA = await hashPin('1234');
+  const pinBosB = await hashPin('5678');
+  const pinKas = await hashPin('2222');
+  const pinPel = await hashPin('1111');
+  const pinDap = await hashPin('3333');
+
+  const mkOrder = (id, kedai, menuId, menu, qty, harga, iso, status = 'selesai') => ({
+    id, kedai, meja: 'M1', menu, menu_id: menuId, qty,
+    harga: String(harga), total: String(qty * harga),
+    pelayan: 'RahasiaPelayanBudi', kasir: 'RahasiaKasirAni',
+    status, bayar: 'Tunai', created_at: iso, updated_at: iso,
+  });
+
+  const menusSeed = [
+    { id: 'ma_sepi', kedai: K_A, nama: 'Kue Lapis', harga: 10000, modal: 4000, dapur: 'D1', kategori: 'Snack', stok: 15, diskon: 0, foto_url: '', created_at: '2026-11-01T00:00:00Z', updated_at: '2026-11-01T00:00:00Z' },
+    { id: 'ma_harga', kedai: K_A, nama: 'Nasi Lemak', harga: 10000, modal: 4000, dapur: 'D1', kategori: 'Makan', stok: 30, diskon: 0, foto_url: '', created_at: '2026-11-01T00:00:00Z', updated_at: '2026-11-01T00:00:00Z' },
+    { id: 'ma_habis', kedai: K_A, nama: 'Teh Tarik', harga: 5000, modal: 1500, dapur: 'D1', kategori: 'Minum', stok: 0, diskon: 0, foto_url: '', created_at: '2026-11-01T00:00:00Z', updated_at: '2026-11-01T00:00:00Z' },
+    { id: 'ma_extra', kedai: K_A, nama: 'Milo Ais', harga: 6000, modal: 2000, dapur: 'D1', kategori: 'Minum', stok: 20, diskon: 0, foto_url: '', created_at: '2026-11-01T00:00:00Z', updated_at: '2026-11-01T00:00:00Z' },
+    { id: 'm_cap_sepi', kedai: K_CAP, nama: 'Roti Canai', harga: 8000, modal: 3000, dapur: 'D1', kategori: 'Makan', stok: 10, diskon: 0, foto_url: '', created_at: '2026-11-01T00:00:00Z', updated_at: '2026-11-01T00:00:00Z' },
+    { id: 'm_cap_laku', kedai: K_CAP, nama: 'Kopi O', harga: 4000, modal: 1000, dapur: 'D1', kategori: 'Minum', stok: 20, diskon: 0, foto_url: '', created_at: '2026-11-01T00:00:00Z', updated_at: '2026-11-01T00:00:00Z' },
+    { id: 'm_new_1', kedai: K_NEW, nama: 'Menu Baru', harga: 10000, modal: 4000, dapur: 'D1', kategori: 'Makan', stok: 10, diskon: 0, foto_url: '', created_at: '2026-11-01T00:00:00Z', updated_at: '2026-11-01T00:00:00Z' },
+    { id: 'm_ns_1', kedai: K_NOSALES, nama: 'Menu NS', harga: 10000, modal: 4000, dapur: 'D1', kategori: 'Makan', stok: 10, diskon: 0, foto_url: '', created_at: '2026-11-01T00:00:00Z', updated_at: '2026-11-01T00:00:00Z' },
+    { id: 'm_b_1', kedai: K_B, nama: 'Menu B', harga: 12000, modal: 5000, dapur: 'D1', kategori: 'Makan', stok: 10, diskon: 0, foto_url: '', created_at: '2026-11-01T00:00:00Z', updated_at: '2026-11-01T00:00:00Z' },
+  ];
+  const bahanSeed = [
+    { id: 'ba_tipis', kedai: K_A, nama: 'Susu Pekat', satuan: 'ml', stok: 200, harga_beli: 8, created_at: '2026-11-01T00:00:00Z', updated_at: '2026-11-01T00:00:00Z' },
+  ];
+  const ordersSeed = [
+    // K_A: 3 hari berbeda (2026-12-10, 2026-12-14, 2026-12-21 MYT), ada jualan kemarin (2026-12-21)
+    mkOrder('oa_10', K_A, 'ma_harga', 'Nasi Lemak', 1, 10000, '2026-12-10T05:00:00.000Z'),
+    mkOrder('oa_14', K_A, 'ma_harga', 'Nasi Lemak', 1, 10000, '2026-12-14T05:00:00.000Z'), // data tipis (1 porsi)
+    mkOrder('oa_21a', K_A, 'ma_harga', 'Nasi Lemak', 2, 10000, '2026-12-21T05:00:00.000Z'), // data tipis (2 porsi)
+    mkOrder('oa_21b', K_A, 'ma_habis', 'Teh Tarik', 5, 5000, '2026-12-21T06:00:00.000Z'),
+    // K_NOSALES: 3 hari berbeda, tapi TIDAK ada jualan kemarin (2026-12-21)
+    mkOrder('ons_1', K_NOSALES, 'm_ns_1', 'Menu NS', 2, 10000, '2026-12-10T05:00:00.000Z'),
+    mkOrder('ons_2', K_NOSALES, 'm_ns_1', 'Menu NS', 2, 10000, '2026-12-12T05:00:00.000Z'),
+    mkOrder('ons_3', K_NOSALES, 'm_ns_1', 'Menu NS', 2, 10000, '2026-12-14T05:00:00.000Z'),
+    // K_NEW: hanya 2 hari jualan (2026-12-20, 2026-12-21) -> mode awal
+    mkOrder('onw_1', K_NEW, 'm_new_1', 'Menu Baru', 2, 10000, '2026-12-20T05:00:00.000Z'),
+    mkOrder('onw_2', K_NEW, 'm_new_1', 'Menu Baru', 3, 10000, '2026-12-21T05:00:00.000Z'),
+    // K_CAP: 3 hari berbeda + ada jualan kemarin, plafon sudah habis RM5
+    mkOrder('oc_1', K_CAP, 'm_cap_laku', 'Kopi O', 2, 4000, '2026-12-10T05:00:00.000Z'),
+    mkOrder('oc_2', K_CAP, 'm_cap_laku', 'Kopi O', 2, 4000, '2026-12-14T05:00:00.000Z'),
+    mkOrder('oc_3', K_CAP, 'm_cap_laku', 'Kopi O', 4, 4000, '2026-12-21T05:00:00.000Z'),
+    // K_B: 3 hari berbeda, tidak ada jualan kemarin (agar fokus tes isolasi baca)
+    mkOrder('ob_1', K_B, 'm_b_1', 'Menu B', 1, 12000, '2026-12-10T05:00:00.000Z'),
+    mkOrder('ob_2', K_B, 'm_b_1', 'Menu B', 1, 12000, '2026-12-11T05:00:00.000Z'),
+    mkOrder('ob_3', K_B, 'm_b_1', 'Menu B', 1, 12000, '2026-12-12T05:00:00.000Z'),
+  ];
+  const licensesSeed = [
+    { id: 'la_1', kode_warung: K_A, nama_warung: 'WarungRahasiaPemilikA', email_pembeli: 'rahasia_pemilik@test.com', aktif: 1, sampai_tanggal: '2099-01-01', tier: 'RM 99', pin_bos: pinBosA, katalog: 1 },
+    { id: 'la_ns', kode_warung: K_NOSALES, nama_warung: 'Warung NS', email_pembeli: 'ns@test.com', aktif: 1, sampai_tanggal: '2099-01-01', tier: 'RM 99', pin_bos: pinBosA, katalog: 1 },
+    { id: 'la_nw', kode_warung: K_NEW, nama_warung: 'Warung New', email_pembeli: 'nw@test.com', aktif: 1, sampai_tanggal: '2099-01-01', tier: 'RM 99', pin_bos: pinBosA, katalog: 1 },
+    { id: 'la_cp', kode_warung: K_CAP, nama_warung: 'Warung Cap', email_pembeli: 'cp@test.com', aktif: 1, sampai_tanggal: '2099-01-01', tier: 'RM 99', pin_bos: pinBosA, katalog: 1 },
+    { id: 'la_b', kode_warung: K_B, nama_warung: 'Warung B', email_pembeli: 'b@test.com', aktif: 1, sampai_tanggal: '2099-01-01', tier: 'RM 99', pin_bos: pinBosB, katalog: 1 },
+  ];
+  const stafsSeed = [
+    { id: 'sa_k', kedai: K_A, nama: 'RahasiaKasirAni', peran: 'Kasir', pin: pinKas, dapur: '' },
+    { id: 'sa_p', kedai: K_A, nama: 'RahasiaPelayanBudi', peran: 'Pelayan', pin: pinPel, dapur: '' },
+    { id: 'sa_d', kedai: K_A, nama: 'ChefDapur', peran: 'Dapur', pin: pinDap, dapur: 'D1' },
+  ];
+  const settingsSeed = [
+    { id: 'st_a', key: 'tz_' + K_A, value: JSON.stringify({ tz: 'Asia/Kuala_Lumpur' }) },
+    { id: 'st_ns', key: 'tz_' + K_NOSALES, value: JSON.stringify({ tz: 'Asia/Kuala_Lumpur' }) },
+    { id: 'st_nw', key: 'tz_' + K_NEW, value: JSON.stringify({ tz: 'Asia/Kuala_Lumpur' }) },
+    { id: 'st_cp', key: 'tz_' + K_CAP, value: JSON.stringify({ tz: 'Asia/Kuala_Lumpur' }) },
+    { id: 'st_b', key: 'tz_' + K_B, value: JSON.stringify({ tz: 'Asia/Kuala_Lumpur' }) },
+  ];
+  // Saran diterima tepat 7 hari lalu (2026-12-15 MYT) pada K_A untuk uji evaluasi hasil saran
+  const saran7dSeed = [
+    {
+      id: 'srn_acc_7d', kedai: K_A, jenis: 'menu_sepi', target_id: 'ma_harga',
+      judul: 'Diskon Nasi Lemak 10%', isi: 'Uji hasil.',
+      aksi: JSON.stringify({ tipe: 'diskon_menu', menu_id: 'ma_harga', diskon: 10 }),
+      sumber: 'aturan', status: 'diterima', alasan_abaikan: '',
+      dibuat_pada: '2026-12-15T01:00:00.000Z', diputuskan_pada: '2026-12-15T06:00:00.000Z', oleh_nama: 'BOS',
+    },
+  ];
+  const usageSeed = [
+    { id: 'u_cap', kedai: K_CAP, bulan: '2026-12', model: GROW_AI_DEFAULT_MODEL_MAX, panggilan: 50, prompt_tokens: 100000, completion_tokens: 400000, reasoning_tokens: 200000, biaya_rm: 5.0, updated_at: '2026-12-20T00:00:00.000Z' },
+  ];
+
+  const login = async (env, kode, pin, peran) => {
+    const r = await callWorker(worker, env, '/api/auth/login-pin', 'POST', { kode_warung: kode, pin, peran });
+    assert.strictEqual(r.status, 200, 'login ' + kode + ' ' + peran);
+    return { 'X-Shop-Token': r.body.token };
+  };
+
+  const envMock = makeMockWorkerEnv({
+    PAYMENT_WEBHOOK_SECRET: 'wh_ai_test',
+    OPENROUTER_API_KEY: 'sk-or-test-secret-do-not-leak',
+    tables: {
+      licenses: licensesSeed,
+      stafs: stafsSeed,
+      settings: settingsSeed,
+      menus: menusSeed,
+      bahan: bahanSeed,
+      orders: ordersSeed,
+      pergerakan_stok: [],
+      grow_saran: saran7dSeed,
+      grow_briefing: [],
+      grow_laporan_mingguan: [],
+      grow_ai_usage: usageSeed,
+    },
+  });
+
+  const hBosA = await login(envMock, K_A, '1234', 'bos');
+  const hBosNew = await login(envMock, K_NEW, '1234', 'bos');
+  const hBosB = await login(envMock, K_B, '5678', 'bos');
+  const hKas = await login(envMock, K_A, '2222', 'kasir');
+  const hPel = await login(envMock, K_A, '1111', 'pelayan');
+  const hDap = await login(envMock, K_A, '3333', 'dapur');
+
+  // 1. RBAC pada endpoint baru (/api/grow/briefing, /respon, /bahasa)
+  for (const ep of ['/api/grow/briefing', '/api/grow/briefing/respon', '/api/grow/bahasa']) {
+    assert.strictEqual((await callWorker(worker, envMock, ep, 'POST', { kode_warung: K_A })).status, 401, ep + ' no token 401');
+    assert.strictEqual((await callWorker(worker, envMock, ep, 'POST', { kode_warung: K_A }, hKas)).status, 403, ep + ' kasir 403');
+    assert.strictEqual((await callWorker(worker, envMock, ep, 'POST', { kode_warung: K_A }, hPel)).status, 403, ep + ' pelayan 403');
+    assert.strictEqual((await callWorker(worker, envMock, ep, 'POST', { kode_warung: K_A }, hDap)).status, 403, ep + ' dapur 403');
+    assert.strictEqual((await callWorker(worker, envMock, ep, 'POST', { kode_warung: K_A }, hBosB)).status, 403, ep + ' beda warung 403');
+  }
+
+  // 2. Simpan bahasa bos K_A -> 'id'
+  const rBhs = await callWorker(worker, envMock, '/api/grow/bahasa', 'POST', { kode_warung: K_A, bahasa: 'id' }, hBosA);
+  assert.strictEqual(rBhs.status, 200);
+  assert.strictEqual(rBhs.body.bahasa, 'id');
+  assert.strictEqual((await callWorker(worker, envMock, '/api/grow/bahasa', 'POST', { kode_warung: K_A, bahasa: 'jp' }, hBosA)).status, 400);
+
+  // 3. Jalankan cron malam (0 18 * * *) dengan OpenRouter ditiru (mock)
+  const aiCalls = [];
+  const origGlobalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, opts) => {
+    const u = String(url || '');
+    if (u === 'https://openrouter.ai/api/v1/chat/completions') {
+      const parsedBody = JSON.parse(opts.body);
+      aiCalls.push({ url: u, headers: opts.headers, body: parsedBody });
+      const userJson = JSON.parse(parsedBody.messages[1].content);
+      const isWeekly = !!userJson.minggu_key;
+      const content = isWeekly
+        ? { judul: 'Ringkasan Minggu W51', isi: 'Total jualan 7 hari stabil.', sorotan: ['Teh Tarik laris', 'Data minggu lalu tipis'] }
+        : {
+            briefing: {
+              keadaan_kemarin: 'Kemarin 45000 dari 2 pesanan, naik dibanding minggu lalu 10000.',
+              prioritas_hari_ini: 'Tambah stok Teh Tarik sebelum siang.',
+              angka_dijaga: 'Pastikan Teh Tarik tidak kosong lagi.',
+            },
+            saran: [
+              // 8 saran INVALID yang wajib dibuang:
+              { jenis: 'ai_rekomendasi', judul: 'ID palsu menu', isi: 'x', aksi: { tipe: 'diskon_menu', menu_id: 'menu_karangan', diskon: 20 } },
+              { jenis: 'ai_rekomendasi', target_id: 'bahan_karangan', judul: 'ID palsu bahan', isi: 'x', aksi: { tipe: 'pengingat', teks: 'beli' } },
+              { jenis: 'ai_rekomendasi', judul: 'Aksi terlarang 1', isi: 'x', aksi: { tipe: 'nonaktif_menu', menu_id: 'ma_sepi' } },
+              { jenis: 'ai_rekomendasi', judul: 'Aksi terlarang 2', isi: 'x', aksi: { tipe: 'hapus_menu', menu_id: 'ma_sepi' } },
+              { jenis: 'ai_rekomendasi', judul: 'Diskon 4% (<5)', isi: 'x', aksi: { tipe: 'diskon_menu', menu_id: 'ma_sepi', diskon: 4 } },
+              { jenis: 'ai_rekomendasi', judul: 'Diskon 51% (>50)', isi: 'x', aksi: { tipe: 'diskon_menu', menu_id: 'ma_sepi', diskon: 51 } },
+              { jenis: 'ai_rekomendasi', judul: 'Harga <70%', isi: 'x', aksi: { tipe: 'harga_menu', menu_id: 'ma_harga', harga: 6999 } },
+              { jenis: 'ai_rekomendasi', judul: 'Harga >130%', isi: 'x', aksi: { tipe: 'harga_menu', menu_id: 'ma_harga', harga: 13001 } },
+              // 6 saran VALID -> hanya 5 pertama yang boleh disimpan:
+              { jenis: 'menu_sepi', judul: 'Diskon Kue Lapis 20%', isi: '0 terjual 14 hari.', risiko: 'Margin turun sementara.', aksi: { tipe: 'diskon_menu', menu_id: 'ma_sepi', diskon: 20 } },
+              { jenis: 'ai_rekomendasi', judul: 'Naikkan Nasi Lemak', isi: 'Harga naik 20% dalam batas.', aksi: { tipe: 'harga_menu', menu_id: 'ma_harga', harga: 12000 } },
+              { jenis: 'stok_habis', target_id: 'ma_habis', judul: 'Restok Teh Tarik', isi: 'Terjual 5, stok 0.', aksi: { tipe: 'pengingat', teks: 'Tambah stok Teh Tarik' } },
+              { jenis: 'bahan_menipis', target_id: 'ba_tipis', judul: 'Cek Susu Pekat', isi: 'Sisa 200 ml.', aksi: { tipe: 'pengingat', teks: 'Belanja Susu Pekat' } },
+              { jenis: 'ai_rekomendasi', target_id: 'kedai', judul: 'Jaga jam siang', isi: 'Siapkan bahan utama.', aksi: { tipe: 'pengingat', teks: 'Siapkan sebelum 12:00' } },
+              { jenis: 'ai_rekomendasi', target_id: 'ma_extra', judul: 'Saran ke-6 terpotong', isi: 'Tidak boleh masuk.', aksi: { tipe: 'pengingat', teks: 'Extra' } },
+            ],
+          };
+      return {
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({
+          model: parsedBody.model,
+          choices: [{ message: { content: JSON.stringify(content) } }],
+          usage: { prompt_tokens: 800, completion_tokens: 1200, completion_tokens_details: { reasoning_tokens: 600 } },
+        }),
+      };
+    }
+    return origGlobalFetch(url, opts);
+  };
+
+  try {
+    const waits1 = [];
+    await worker.scheduled({ cron: '0 18 * * *', scheduledTime: runTue.getTime() }, envMock, { waitUntil: (p) => waits1.push(p) });
+    await Promise.all(waits1);
+
+    // Hanya K_A yang memanggil OpenRouter (K_NOSALES tidak ada jualan kemarin, K_NEW <3 hari, K_CAP plafon habis, K_B tidak ada jualan kemarin)
+    assert.strictEqual(aiCalls.length, 1, 'hanya 1 kedai (K_A) yang memanggil OpenRouter');
+    assert.strictEqual(aiCalls[0].body.model, GROW_AI_DEFAULT_MODEL_MAX);
+    assert.ok(aiCalls[0].body.reasoning && aiCalls[0].body.reasoning.max_tokens > 0, 'ada batas token mikir');
+
+    // Pastikan payload ke OpenRouter TIDAK membawa PII (nama staf, email, nama warung, ID pesanan) & membawa bahasa 'id'
+    const sentStr = JSON.stringify(aiCalls[0].body.messages);
+    assert.ok(!sentStr.includes('RahasiaKasirAni'), 'tidak kirim nama kasir');
+    assert.ok(!sentStr.includes('RahasiaPelayanBudi'), 'tidak kirim nama pelayan');
+    assert.ok(!sentStr.includes('rahasia_pemilik@test.com'), 'tidak kirim email');
+    assert.ok(!sentStr.includes('WarungRahasiaPemilikA'), 'tidak kirim nama warung');
+    assert.ok(!sentStr.includes('oa_21a'), 'tidak kirim ID pesanan');
+    assert.ok(!sentStr.includes('sk-or-test-secret'), 'tidak kirim kunci di body');
+    const sentUser = JSON.parse(aiCalls[0].body.messages[1].content);
+    assert.strictEqual(sentUser.bahasa, 'id', 'payload AI memakai bahasa tersimpan bos');
+    assert.strictEqual(sentUser.hasil_saran_7_hari_lalu.length, 1, 'hasil saran 7 hari lalu ikut dikirim');
+    assert.strictEqual(sentUser.hasil_saran_7_hari_lalu[0].data_tipis, true, 'data tipis terdeteksi');
+    assert.ok(/belum bisa dipastikan/i.test(sentUser.hasil_saran_7_hari_lalu[0].catatan), 'data tipis wajib bilang belum bisa dipastikan');
+
+    // Cek saran K_A: tepat 5 saran AI (8 invalid dibuang, saran ke-6 dipotong)
+    const aiSaranA = envMock.DB._tables.grow_saran.filter((r) => r.kedai === K_A && r.sumber === 'ai');
+    assert.strictEqual(aiSaranA.length, 5, 'tepat 5 saran AI tersimpan');
+    assert.ok(!aiSaranA.some((r) => r.judul.includes('karangan') || r.judul.includes('terlarang') || r.judul.includes('ke-6')));
+    assert.ok(aiSaranA.some((r) => r.target_id === 'ma_sepi' && r.isi.includes('Risiko:')));
+
+    // Cek pemakaian K_A tercatat di grow_ai_usage
+    const usageA = envMock.DB._tables.grow_ai_usage.find((r) => r.kedai === K_A && r.bulan === '2026-12');
+    assert.ok(usageA && usageA.panggilan === 1 && usageA.biaya_rm > 0, 'usage tercatat di grow_ai_usage');
+
+    // Cek K_NOSALES & K_NEW tidak punya briefing & tidak ada saran baru
+    assert.strictEqual(envMock.DB._tables.grow_briefing.filter((r) => r.kedai === K_NOSALES).length, 0, 'K_NOSALES dilewati');
+    assert.strictEqual(envMock.DB._tables.grow_briefing.filter((r) => r.kedai === K_NEW).length, 0, 'K_NEW (<3 hari) dilewati');
+
+    // Cek K_CAP jatuh diam-diam ke saran aturan (sumber = 'aturan')
+    const briefCap = envMock.DB._tables.grow_briefing.find((r) => r.kedai === K_CAP && r.tanggal === '2026-12-22');
+    assert.ok(briefCap && briefCap.sumber === 'aturan', 'K_CAP fallback briefing aturan');
+    const saranCap = envMock.DB._tables.grow_saran.filter((r) => r.kedai === K_CAP && r.sumber === 'aturan');
+    assert.ok(saranCap.length >= 1, 'K_CAP fallback saran aturan');
+
+    // 4. Jalankan pekerjaan malam KEDUA kali di tanggal sama -> tidak menggandakan briefing & tidak panggil AI kedua
+    const waits2 = [];
+    await worker.scheduled({ cron: '0 18 * * *', scheduledTime: runTue.getTime() }, envMock, { waitUntil: (p) => waits2.push(p) });
+    await Promise.all(waits2);
+    assert.strictEqual(aiCalls.length, 1, 'cron kedua tidak memanggil AI lagi');
+    assert.strictEqual(envMock.DB._tables.grow_briefing.filter((r) => r.kedai === K_A && r.tanggal === '2026-12-22').length, 1, 'tidak menggandakan briefing');
+
+    // 5. Uji baca briefing & isolasi tenant & tidak bocorkan angka plafon/biaya
+    const rBriefA = await callWorker(worker, envMock, '/api/grow/briefing', 'POST', { kode_warung: K_A }, hBosA);
+    assert.strictEqual(rBriefA.status, 200);
+    assert.strictEqual(rBriefA.body.mode_awal, false);
+    assert.strictEqual(rBriefA.body.briefing.sumber, 'ai');
+    assert.strictEqual(rBriefA.body.briefing.tanggal, '2026-12-22');
+    assert.strictEqual(rBriefA.body.briefing.hasil_saran.length, 1);
+    const briefStr = JSON.stringify(rBriefA.body);
+    assert.ok(!briefStr.includes('biaya_rm') && !briefStr.includes('plafon') && !briefStr.includes('sk-or-test'), 'bos tidak melihat angka plafon atau kunci');
+
+    // Kedai lain (K_B) tidak bisa membaca briefing K_A maupun merespons briefing_id K_A
+    const rBriefB = await callWorker(worker, envMock, '/api/grow/briefing', 'POST', { kode_warung: K_B }, hBosB);
+    assert.strictEqual(rBriefB.status, 200);
+    assert.strictEqual(rBriefB.body.briefing, null, 'K_B tidak melihat briefing K_A');
+    const rCrossResp = await callWorker(worker, envMock, '/api/grow/briefing/respon', 'POST', {
+      kode_warung: K_B, briefing_id: rBriefA.body.briefing.id, respon: 'buat',
+    }, hBosB);
+    assert.strictEqual(rCrossResp.status, 403, 'K_B ditolak merespons briefing K_A');
+
+    // 6. Respon bos K_A: Saya buat & Tidak cocok (tersimpan terstruktur di grow_keputusan_riwayat tanpa ganda)
+    const rResp1 = await callWorker(worker, envMock, '/api/grow/briefing/respon', 'POST', {
+      kode_warung: K_A, briefing_id: rBriefA.body.briefing.id, respon: 'buat',
+    }, hBosA);
+    assert.strictEqual(rResp1.status, 200);
+    assert.strictEqual(rResp1.body.row.status_respon, 'buat');
+    const rResp2 = await callWorker(worker, envMock, '/api/grow/briefing/respon', 'POST', {
+      kode_warung: K_A, briefing_id: rBriefA.body.briefing.id, respon: 'tidak_cocok',
+    }, hBosA);
+    assert.strictEqual(rResp2.status, 200);
+    assert.strictEqual(rResp2.body.row.status_respon, 'tidak_cocok');
+    const kepBriefA = envMock.DB._tables.grow_keputusan_riwayat.filter((r) => r.kedai === K_A && r.sumber_jenis === 'briefing' && r.referensi_id === rBriefA.body.briefing.id);
+    assert.strictEqual(kepBriefA.length, 1, 'respon briefing upsert 1 baris terstruktur');
+    assert.strictEqual(kepBriefA[0].keputusan, 'tidak_cocok');
+    const kepHasilA = envMock.DB._tables.grow_keputusan_riwayat.filter((r) => r.kedai === K_A && r.sumber_jenis === 'hasil_7_hari' && r.referensi_id === 'srn_acc_7d');
+    assert.strictEqual(kepHasilA.length, 1, 'hasil saran 7 hari tersimpan terstruktur');
+    assert.strictEqual(kepHasilA[0].keputusan, 'dievaluasi');
+    assert.strictEqual(kepHasilA[0].data_tipis, 1);
+
+    // 7. Mode awal K_NEW: tampil contoh demo bertanda jelas, tanpa panggil AI
+    const rBriefNew = await callWorker(worker, envMock, '/api/grow/briefing', 'POST', { kode_warung: K_NEW, bahasa: 'id' }, hBosNew);
+    assert.strictEqual(rBriefNew.status, 200);
+    assert.strictEqual(rBriefNew.body.mode_awal, true);
+    assert.strictEqual(rBriefNew.body.hari_jualan, 2);
+    assert.strictEqual(rBriefNew.body.contoh_demo.label_demo, 'Contoh dari kedai demo');
+    assert.ok(rBriefNew.body.contoh_demo.keterangan.includes('3 hari'));
+    assert.strictEqual(aiCalls.length, 1, 'mode awal tidak memanggil AI');
+
+    // 8. Tampered saran AI diskon 60% ditolak saat terima, sedangkan saran aturan 60% tetap mengikuti Putaran 5 (0..90)
+    envMock.DB._tables.grow_saran.push({
+      id: 'srn_ai_60', kedai: K_A, jenis: 'ai_rekomendasi', target_id: 'ma_sepi',
+      judul: 'AI 60%', isi: 'Tamper AI.', aksi: JSON.stringify({ tipe: 'diskon_menu', menu_id: 'ma_sepi', diskon: 60 }),
+      sumber: 'ai', status: 'baru', alasan_abaikan: '', dibuat_pada: '2026-12-22T00:00:00Z', diputuskan_pada: null, oleh_nama: '',
+    });
+    assert.strictEqual((await callWorker(worker, envMock, '/api/grow/saran/terima', 'POST', { kode_warung: K_A, saran_id: 'srn_ai_60' }, hBosA)).status, 400);
+    envMock.DB._tables.grow_saran.push({
+      id: 'srn_rule_60', kedai: K_A, jenis: 'menu_sepi', target_id: 'ma_sepi',
+      judul: 'Aturan 60%', isi: 'Putaran 5.', aksi: JSON.stringify({ tipe: 'diskon_menu', menu_id: 'ma_sepi', diskon: 60 }),
+      sumber: 'aturan', status: 'baru', alasan_abaikan: '', dibuat_pada: '2026-12-22T00:00:00Z', diputuskan_pada: null, oleh_nama: '',
+    });
+    assert.strictEqual((await callWorker(worker, envMock, '/api/grow/saran/terima', 'POST', { kode_warung: K_A, saran_id: 'srn_rule_60' }, hBosA)).status, 200);
+
+    // 9. Kunci kosong OPENROUTER_API_KEY -> tidak panggil AI, jatuh ke aturan
+    const envNoKey = makeMockWorkerEnv({
+      PAYMENT_WEBHOOK_SECRET: 'wh_nokey',
+      OPENROUTER_API_KEY: '',
+      tables: {
+        licenses: [licensesSeed[0]],
+        settings: [settingsSeed[0]],
+        menus: menusSeed.filter((m) => m.kedai === K_A),
+        bahan: bahanSeed,
+        orders: ordersSeed.filter((o) => o.kedai === K_A),
+        pergerakan_stok: [],
+        grow_saran: [],
+        grow_briefing: [],
+        grow_laporan_mingguan: [],
+        grow_ai_usage: [],
+      },
+    });
+    const callsBeforeNoKey = aiCalls.length;
+    const nkRes = await runGrowNightly(envNoKey, { now: runTue });
+    assert.strictEqual(aiCalls.length, callsBeforeNoKey, 'kunci kosong tidak memanggil OpenRouter');
+    assert.strictEqual(nkRes.results[0].sumber, 'aturan');
+    assert.ok(envNoKey.DB._tables.grow_saran.some((r) => r.sumber === 'aturan'), 'kunci kosong membuat saran aturan');
+
+    // 10. Laporan mingguan di hari Senin (runMon): 2 panggilan AI terpisah (harian + mingguan), anti-ganda
+    const envMon = makeMockWorkerEnv({
+      PAYMENT_WEBHOOK_SECRET: 'wh_mon',
+      OPENROUTER_API_KEY: 'sk-or-test-mon',
+      tables: {
+        licenses: [licensesSeed[0]],
+        settings: [settingsSeed[0]],
+        menus: menusSeed.filter((m) => m.kedai === K_A),
+        bahan: bahanSeed,
+        orders: [
+          mkOrder('om_1', K_A, 'ma_harga', 'Nasi Lemak', 2, 10000, '2026-12-10T05:00:00.000Z'),
+          mkOrder('om_2', K_A, 'ma_harga', 'Nasi Lemak', 2, 10000, '2026-12-14T05:00:00.000Z'),
+          mkOrder('om_3', K_A, 'ma_harga', 'Nasi Lemak', 3, 10000, '2026-12-20T05:00:00.000Z'), // kemarin (Minggu)
+        ],
+        pergerakan_stok: [],
+        grow_saran: [],
+        grow_briefing: [],
+        grow_laporan_mingguan: [],
+        grow_ai_usage: [],
+      },
+    });
+    const callsBeforeMon = aiCalls.length;
+    const monRes = await runGrowNightly(envMon, { now: runMon });
+    assert.strictEqual(aiCalls.length - callsBeforeMon, 2, 'Senin memanggil AI 2 kali (harian + mingguan)');
+    assert.strictEqual(monRes.results[0].mingguan.status, 'created');
+    assert.strictEqual(envMon.DB._tables.grow_laporan_mingguan.length, 1);
+    const monRes2 = await runGrowNightly(envMon, { now: runMon });
+    assert.strictEqual(monRes2.results[0].status, 'skipped_exists');
+    assert.strictEqual(aiCalls.length - callsBeforeMon, 2, 'ulang Senin tidak menggandakan');
+    const hBosMon = await login(envMon, K_A, '1234', 'bos');
+    const rBriefMon = await callWorker(worker, envMon, '/api/grow/briefing', 'POST', { kode_warung: K_A }, hBosMon);
+    assert.strictEqual(rBriefMon.body.mingguan.minggu_key, '2026-W51');
+  } finally {
+    globalThis.fetch = origGlobalFetch;
+  }
+
+  // 10b. Memori keputusan 30 hari (maks 10 baris) & larangan ulang saran ditolak tanpa alasan_ulang
+  {
+    const K_MEM = 'KM-AI-MEM';
+    const memKepSeed = [
+      // Lebih dari 30 hari lalu -> harus tersaring
+      { id: 'kp_old', kedai: K_MEM, sumber_jenis: 'saran', referensi_id: 'old_1', tanggal: '2026-11-10', jenis: 'menu_sepi', target_id: 'mm_3', aksi_tipe: 'diskon_menu', judul: 'Saran Lama 42 Hari', keputusan: 'diabaikan', alasan: 'Sudah lama', hasil_json: '{}', data_tipis: 0, created_at: '2026-11-10T05:00:00.000Z' },
+      // Milik kedai lain -> tidak boleh masuk
+      { id: 'kp_other', kedai: K_B, sumber_jenis: 'saran', referensi_id: 'oth_1', tanggal: '2026-12-20', jenis: 'menu_sepi', target_id: 'm_b_1', aksi_tipe: 'diskon_menu', judul: 'Rahasia Kedai Lain', keputusan: 'diabaikan', alasan: 'Jangan bocor', hasil_json: '{}', data_tipis: 0, created_at: '2026-12-20T05:00:00.000Z' },
+    ];
+    // 10 baris lama dalam 30 hari (ditambah 2 penolakan baru = 12 baris -> hanya 10 terbaru yang dikirim)
+    for (let i = 1; i <= 10; i++) {
+      const day = String(1 + i).padStart(2, '0');
+      memKepSeed.push({
+        id: `kp_m_${i}`, kedai: K_MEM, sumber_jenis: i % 2 === 0 ? 'hasil_7_hari' : 'briefing',
+        referensi_id: `ref_${i}`, tanggal: `2026-12-${day}`, jenis: i % 2 === 0 ? 'menu_sepi' : 'briefing',
+        target_id: 'kedai', aksi_tipe: i % 2 === 0 ? 'diskon_menu' : 'briefing',
+        judul: `Keputusan ${i}`, keputusan: i % 2 === 0 ? 'dievaluasi' : 'buat',
+        alasan: '', hasil_json: i % 2 === 0 ? JSON.stringify({ delta_porsi_persen: 10 }) : '{}',
+        data_tipis: 0, created_at: `2026-12-${day}T05:00:00.000Z`,
+      });
+    }
+    const envMem = makeMockWorkerEnv({
+      PAYMENT_WEBHOOK_SECRET: 'wh_ai_mem',
+      OPENROUTER_API_KEY: 'sk-or-test-mem',
+      tables: {
+        licenses: [{ id: 'lm_1', kode_warung: K_MEM, nama_warung: 'Warung Mem', email_pembeli: 'm@test.com', aktif: 1, sampai_tanggal: '2099-01-01', tier: 'RM 99', pin_bos: pinBosA, katalog: 1 }],
+        settings: [{ id: 'sm_1', key: 'tz_' + K_MEM, value: JSON.stringify({ tz: 'Asia/Kuala_Lumpur' }) }],
+        menus: [
+          { id: 'mm_1', kedai: K_MEM, nama: 'Laksa', harga: 10000, modal: 4000, dapur: 'D1', kategori: 'Makan', stok: 20, diskon: 0, foto_url: '' },
+          { id: 'mm_2', kedai: K_MEM, nama: 'Cendol', harga: 6000, modal: 2000, dapur: 'D1', kategori: 'Minum', stok: 40, diskon: 0, foto_url: '' },
+          { id: 'mm_3', kedai: K_MEM, nama: 'Mee Goreng', harga: 9000, modal: 3500, dapur: 'D1', kategori: 'Makan', stok: 15, diskon: 0, foto_url: '' },
+        ],
+        bahan: [],
+        orders: [
+          mkOrder('omem_1', K_MEM, 'mm_3', 'Mee Goreng', 3, 9000, '2026-12-10T05:00:00.000Z'),
+          mkOrder('omem_2', K_MEM, 'mm_3', 'Mee Goreng', 3, 9000, '2026-12-14T05:00:00.000Z'),
+          mkOrder('omem_3', K_MEM, 'mm_3', 'Mee Goreng', 4, 9000, '2026-12-21T05:00:00.000Z'),
+        ],
+        grow_saran: [
+          { id: 'sm_rej_1', kedai: K_MEM, jenis: 'menu_sepi', target_id: 'mm_1', judul: 'Diskon Laksa 15%', isi: 'x', aksi: JSON.stringify({ tipe: 'diskon_menu', menu_id: 'mm_1', diskon: 15 }), sumber: 'ai', status: 'baru', alasan_abaikan: '', dibuat_pada: '2026-12-20T01:00:00.000Z', diputuskan_pada: null, oleh_nama: '' },
+          { id: 'sm_rej_2', kedai: K_MEM, jenis: 'menu_sepi', target_id: 'mm_2', judul: 'Diskon Cendol 15%', isi: 'x', aksi: JSON.stringify({ tipe: 'diskon_menu', menu_id: 'mm_2', diskon: 15 }), sumber: 'ai', status: 'baru', alasan_abaikan: '', dibuat_pada: '2026-12-20T01:00:00.000Z', diputuskan_pada: null, oleh_nama: '' },
+        ],
+        grow_briefing: [],
+        grow_laporan_mingguan: [],
+        grow_ai_usage: [],
+        grow_keputusan_riwayat: memKepSeed,
+      },
+    });
+    const hBosMem = await login(envMem, K_MEM, '1234', 'bos');
+    assert.strictEqual((await callWorker(worker, envMem, '/api/grow/saran/abaikan', 'POST', { kode_warung: K_MEM, saran_id: 'sm_rej_1', alasan: 'Margin Laksa tipis' }, hBosMem)).status, 200);
+    assert.strictEqual((await callWorker(worker, envMem, '/api/grow/saran/abaikan', 'POST', { kode_warung: K_MEM, saran_id: 'sm_rej_2', alasan: 'Belum perlu promo' }, hBosMem)).status, 200);
+    // Pastikan timestamp dua penolakan baru berada sebelum runTue (2026-12-22) agar masuk window & jadi 2 terbaru
+    for (const r of envMem.DB._tables.grow_keputusan_riwayat) {
+      if (r.referensi_id === 'sm_rej_1') r.created_at = '2026-12-21T08:00:00.000Z';
+      if (r.referensi_id === 'sm_rej_2') r.created_at = '2026-12-21T09:00:00.000Z';
+    }
+
+    let capturedMemReq = null;
+    globalThis.fetch = async (url, opts) => {
+      if (String(url).startsWith('https://openrouter.ai/api/v1/chat/completions')) {
+        capturedMemReq = JSON.parse(opts.body);
+        return {
+          ok: true,
+          status: 200,
+          text: async () => JSON.stringify({
+            model: 'qwen/qwen4-max',
+            choices: [{ message: { content: JSON.stringify({
+              briefing: { keadaan_kemarin: 'K1', prioritas_hari_ini: 'P1', angka_dijaga: 'A1' },
+              saran: [
+                // Ulang saran mm_1 yg baru ditolak TANPA alasan_ulang -> WAJIB dibuang
+                { jenis: 'menu_sepi', target_id: 'mm_1', judul: 'Ulang Diskon Laksa', isi: 'Coba diskon lagi.', aksi: { tipe: 'diskon_menu', menu_id: 'mm_1', diskon: 20 } },
+                // Ulang saran mm_2 yg baru ditolak DENGAN alasan_ulang -> diterima & alasan ikut di isi
+                { jenis: 'menu_sepi', target_id: 'mm_2', judul: 'Ulang Diskon Cendol', isi: 'Cendol masih 0 terjual.', alasan_ulang: 'Stok menumpuk 40 porsi, 0 terjual 14 hari', aksi: { tipe: 'diskon_menu', menu_id: 'mm_2', diskon: 20 } },
+                // Aksi berbeda (pengingat) pada mm_1 -> tetap diterima
+                { jenis: 'ai_rekomendasi', target_id: 'mm_1', judul: 'Cek resep Laksa', isi: 'Tinjau tampilan menu.', aksi: { tipe: 'pengingat', teks: 'Periksa foto Laksa' } },
+              ],
+            }) } }],
+            usage: { prompt_tokens: 500, completion_tokens: 500 },
+          }),
+        };
+      }
+      return origGlobalFetch(url, opts);
+    };
+    try {
+      const memRes = await runGrowNightly(envMem, { now: runTue });
+      assert.strictEqual(memRes.ok, true);
+      assert.strictEqual(memRes.results[0].sumber, 'ai');
+      assert.strictEqual(memRes.results[0].saran_dibuang, 1, 'saran ulang tanpa alasan_ulang dibuang');
+    } finally {
+      globalThis.fetch = origGlobalFetch;
+    }
+    assert.ok(capturedMemReq, 'OpenRouter dipanggil untuk K_MEM');
+    const sysPrompt = capturedMemReq.messages[0].content;
+    assert.ok(sysPrompt.includes('riwayat_keputusan_30_hari') && sysPrompt.includes('alasan_ulang'), 'prompt memuat aturan anti-ulang');
+    const sentMem = JSON.parse(capturedMemReq.messages[1].content);
+    assert.strictEqual(sentMem.riwayat_keputusan_30_hari.length, 10, 'ringkasan keputusan dibatasi maks 10 baris');
+    const sentMemStr = JSON.stringify(sentMem.riwayat_keputusan_30_hari);
+    assert.ok(!sentMemStr.includes('Saran Lama 42 Hari'), 'keputusan >30 hari tidak dikirim');
+    assert.ok(!sentMemStr.includes('Rahasia Kedai Lain'), 'keputusan kedai lain tidak dikirim');
+    assert.ok(!sentMemStr.includes('oleh_nama') && !sentMemStr.includes('sm_rej_1'), 'tidak mengirim nama staf atau ID internal');
+    assert.strictEqual(sentMem.riwayat_keputusan_30_hari[0].target_id, 'mm_2', 'urut terbaru dulu');
+    assert.strictEqual(sentMem.riwayat_keputusan_30_hari[1].alasan, 'Margin Laksa tipis');
+    const newAiMem = envMem.DB._tables.grow_saran.filter((r) => r.kedai === K_MEM && r.status === 'baru');
+    assert.strictEqual(newAiMem.length, 2, 'hanya 2 saran lolos (1 dibuang)');
+    assert.ok(!newAiMem.some((r) => r.judul === 'Ulang Diskon Laksa'), 'saran ulang Laksa tanpa alasan dibuang');
+    const cendolSaran = newAiMem.find((r) => r.target_id === 'mm_2');
+    assert.ok(cendolSaran && cendolSaran.isi.includes('Alasan ulang: Stok menumpuk 40 porsi'), 'alasan_ulang tercatat di isi');
+  }
+
+  // 10c. Giliran batch 5 kedai: 12 kedai layak + 2 tidak layak, 3 malam berturut -> semua 12 terproses tepat sekali, malam ke-4 kembali ke awal
+  {
+    const rotLicenses = [];
+    const rotSettings = [];
+    const rotMenus = [];
+    const rotOrders = [];
+    const eligibleKodes = [];
+    const saleDays = ['2026-12-10', '2026-12-14', '2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24'];
+    // 2 kedai tidak layak (tidak boleh menghabiskan slot batch)
+    rotLicenses.push({ id: 'lr_ns', kode_warung: 'KM-ROT-00-NS', nama_warung: 'NS', email_pembeli: 'ns@r.test', aktif: 1, sampai_tanggal: '2099-01-01', tier: 'RM 99', pin_bos: pinBosA, katalog: 1 });
+    rotSettings.push({ id: 'sr_ns', key: 'tz_KM-ROT-00-NS', value: JSON.stringify({ tz: 'Asia/Kuala_Lumpur' }) });
+    rotMenus.push({ id: 'mr_ns', kedai: 'KM-ROT-00-NS', nama: 'M', harga: 5000, modal: 2000, dapur: 'D1', kategori: 'M', stok: 10, diskon: 0, foto_url: '' });
+    rotOrders.push(mkOrder('or_ns1', 'KM-ROT-00-NS', 'mr_ns', 'M', 1, 5000, '2026-12-01T05:00:00.000Z'));
+    rotOrders.push(mkOrder('or_ns2', 'KM-ROT-00-NS', 'mr_ns', 'M', 1, 5000, '2026-12-02T05:00:00.000Z'));
+    rotOrders.push(mkOrder('or_ns3', 'KM-ROT-00-NS', 'mr_ns', 'M', 1, 5000, '2026-12-03T05:00:00.000Z'));
+    rotLicenses.push({ id: 'lr_nw', kode_warung: 'KM-ROT-07-NEW', nama_warung: 'NW', email_pembeli: 'nw@r.test', aktif: 1, sampai_tanggal: '2099-01-01', tier: 'RM 99', pin_bos: pinBosA, katalog: 1 });
+    rotSettings.push({ id: 'sr_nw', key: 'tz_KM-ROT-07-NEW', value: JSON.stringify({ tz: 'Asia/Kuala_Lumpur' }) });
+    rotMenus.push({ id: 'mr_nw', kedai: 'KM-ROT-07-NEW', nama: 'M', harga: 5000, modal: 2000, dapur: 'D1', kategori: 'M', stok: 10, diskon: 0, foto_url: '' });
+    rotOrders.push(mkOrder('or_nw1', 'KM-ROT-07-NEW', 'mr_nw', 'M', 1, 5000, '2026-12-21T05:00:00.000Z'));
+    // 12 kedai layak
+    for (let i = 1; i <= 12; i++) {
+      const k = `KM-ROT-${String(i).padStart(2, '0')}`;
+      eligibleKodes.push(k);
+      rotLicenses.push({ id: `lr_${i}`, kode_warung: k, nama_warung: `W ${i}`, email_pembeli: `w${i}@r.test`, aktif: 1, sampai_tanggal: '2099-01-01', tier: 'RM 99', pin_bos: pinBosA, katalog: 1 });
+      rotSettings.push({ id: `sr_${i}`, key: 'tz_' + k, value: JSON.stringify({ tz: 'Asia/Kuala_Lumpur' }) });
+      rotMenus.push({ id: `mr_${i}`, kedai: k, nama: `Menu ${i}`, harga: 5000, modal: 2000, dapur: 'D1', kategori: 'M', stok: 10, diskon: 0, foto_url: '' });
+      for (const d of saleDays) {
+        rotOrders.push(mkOrder(`or_${i}_${d}`, k, `mr_${i}`, `Menu ${i}`, 2, 5000, `${d}T05:00:00.000Z`));
+      }
+    }
+    const envRot = makeMockWorkerEnv({
+      PAYMENT_WEBHOOK_SECRET: 'wh_rot',
+      OPENROUTER_API_KEY: '',
+      tables: {
+        licenses: rotLicenses, settings: rotSettings, menus: rotMenus, orders: rotOrders,
+        bahan: [], grow_saran: [], grow_briefing: [], grow_laporan_mingguan: [], grow_ai_usage: [], grow_keputusan_riwayat: [],
+      },
+    });
+    const r1 = await runGrowNightly(envRot, { now: new Date('2026-12-21T18:00:00.000Z') }); // 22 Des
+    const r2 = await runGrowNightly(envRot, { now: new Date('2026-12-22T18:00:00.000Z') }); // 23 Des
+    const r3 = await runGrowNightly(envRot, { now: new Date('2026-12-23T18:00:00.000Z') }); // 24 Des
+    const createdOf = (res) => res.results.filter((x) => x.status === 'created').map((x) => x.kode);
+    assert.deepStrictEqual(createdOf(r1), ['KM-ROT-01', 'KM-ROT-02', 'KM-ROT-03', 'KM-ROT-04', 'KM-ROT-05']);
+    assert.strictEqual(r1.cursor_sesudah, 'KM-ROT-05');
+    assert.deepStrictEqual(createdOf(r2), ['KM-ROT-06', 'KM-ROT-07', 'KM-ROT-08', 'KM-ROT-09', 'KM-ROT-10']);
+    assert.strictEqual(r2.cursor_sesudah, 'KM-ROT-10');
+    assert.deepStrictEqual(createdOf(r3), ['KM-ROT-11', 'KM-ROT-12']);
+    assert.strictEqual(r3.cursor_sesudah, '');
+    const counts = {};
+    for (const k of [...createdOf(r1), ...createdOf(r2), ...createdOf(r3)]) counts[k] = (counts[k] || 0) + 1;
+    assert.strictEqual(Object.keys(counts).length, 12, 'semua 12 kedai layak terproses');
+    for (const k of eligibleKodes) assert.strictEqual(counts[k], 1, `${k} terproses tepat sekali`);
+    assert.strictEqual(counts['KM-ROT-00-NS'] || 0, 0, 'kedai tanpa jualan tidak terproses');
+    assert.strictEqual(counts['KM-ROT-07-NEW'] || 0, 0, 'kedai baru tidak terproses');
+    // Malam ke-4 kembali ke batch awal
+    const r4 = await runGrowNightly(envRot, { now: new Date('2026-12-24T18:00:00.000Z') }); // 25 Des
+    assert.deepStrictEqual(createdOf(r4), ['KM-ROT-01', 'KM-ROT-02', 'KM-ROT-03', 'KM-ROT-04', 'KM-ROT-05']);
+    assert.strictEqual(r4.cursor_sesudah, 'KM-ROT-05');
+  }
+
+  // 11. Jalur node:sqlite asli (Node 22+) — migrasi DB Putaran 5 (tanpa kolom sumber & 3 tabel baru) + schema.sql penuh
+  let DatabaseSync = null;
+  try { ({ DatabaseSync } = require('node:sqlite')); } catch (_) {}
+  if (DatabaseSync) {
+    const schemaFull = fs.readFileSync(path.join(ROOT, 'schema.sql'), 'utf8');
+    const dbFull = new DatabaseSync(':memory:');
+    dbFull.exec(schemaFull);
+    for (const tbl of ['grow_saran', 'grow_briefing', 'grow_laporan_mingguan', 'grow_ai_usage', 'grow_keputusan_riwayat']) {
+      assert.ok(dbFull.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name=?").get(tbl), 'schema.sql memuat ' + tbl);
+    }
+    dbFull.close();
+
+    // DB Putaran 5 lama tanpa kolom sumber & tanpa grow_briefing/grow_laporan_mingguan/grow_ai_usage
+    const cut17 = schemaFull.indexOf('-- 17. grow_briefing');
+    const legacySchema = schemaFull.slice(0, cut17).replace("  sumber TEXT NOT NULL DEFAULT 'aturan' CHECK (sumber IN ('aturan', 'ai')),\n", '');
+    const dbOld = new DatabaseSync(':memory:');
+    dbOld.exec(legacySchema);
+    const colsBefore = dbOld.prepare('PRAGMA table_info(grow_saran)').all().map((c) => c.name);
+    assert.ok(!colsBefore.includes('sumber'), 'DB Putaran 5 belum punya kolom sumber');
+    const ins = (tbl, r) => {
+      const c = Object.keys(r);
+      dbOld.prepare(`INSERT INTO ${tbl} (${c.map((x) => '"' + x + '"').join(',')}) VALUES (${c.map(() => '?').join(',')})`).run(...c.map((x) => r[x] === undefined ? null : r[x]));
+    };
+    ins('licenses', licensesSeed[0]);
+    ins('settings', settingsSeed[0]);
+    for (const m of menusSeed.filter((x) => x.kedai === K_A)) ins('menus', m);
+    for (const o of ordersSeed.filter((x) => x.kedai === K_A)) ins('orders', o);
+    const wrapStmt = (sql, args = []) => {
+      const norm = args.map((v) => (v === undefined ? null : (typeof v === 'boolean' ? (v ? 1 : 0) : v)));
+      return {
+        _execSync() {
+          const st = dbOld.prepare(sql);
+          if (/^\s*(SELECT|PRAGMA)\b/i.test(sql)) return { results: st.all(...norm).map((x) => ({ ...x })), success: true, meta: { changes: 0 } };
+          return { results: [], success: true, meta: { changes: Number(st.run(...norm).changes || 0) } };
+        },
+        bind: (...next) => wrapStmt(sql, next),
+        all: async () => ({ results: dbOld.prepare(sql).all(...norm).map((x) => ({ ...x })), success: true, meta: { changes: 0 } }),
+        first: async () => { const r = dbOld.prepare(sql).get(...norm); return r === undefined ? null : { ...r }; },
+        run: async () => ({ results: [], success: true, meta: { changes: Number(dbOld.prepare(sql).run(...norm).changes || 0) } }),
+      };
+    };
+    const envReal = makeMockWorkerEnv({
+      PAYMENT_WEBHOOK_SECRET: 'wh_ai_real',
+      OPENROUTER_API_KEY: '',
+      DB: {
+        prepare: (s) => wrapStmt(s, []),
+        async batch(stmts) {
+          dbOld.exec('BEGIN IMMEDIATE');
+          try { const o = stmts.map((s) => s._execSync()); dbOld.exec('COMMIT'); return o; }
+          catch (e) { try { dbOld.exec('ROLLBACK'); } catch (_) {} throw e; }
+        },
+      },
+    });
+    const resReal = await runGrowNightly(envReal, { now: runTue });
+    assert.strictEqual(resReal.ok, true);
+    assert.strictEqual(resReal.results[0].status, 'created');
+    const colsAfter = dbOld.prepare('PRAGMA table_info(grow_saran)').all().map((c) => c.name);
+    assert.ok(colsAfter.includes('sumber'), 'ensureGrowSaranTable menambah kolom sumber');
+    for (const tbl of ['grow_briefing', 'grow_laporan_mingguan', 'grow_ai_usage', 'grow_keputusan_riwayat']) {
+      assert.ok(dbOld.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name=?").get(tbl), 'ensureGrowAiTables membuat ' + tbl);
+    }
+    dbOld.close();
+  }
+
+  // 12. Cek UI bos.html, sw.js cache bump, bos.js, & 18 kunci baru bahasa.js (ms/id/en)
+  const bosHtml = fs.readFileSync(path.join(ROOT, 'bos.html'), 'utf8');
+  const iBrief = bosHtml.indexOf('id="growBriefingCard"');
+  const iSaran = bosHtml.indexOf('id="growSaranCard"');
+  const iWeek = bosHtml.indexOf('id="growMingguanCard"');
+  assert.ok(iBrief > 0 && iSaran > iBrief && iWeek > iSaran, 'urutan growBriefingCard -> growSaranCard -> growMingguanCard');
+  assert.ok(bosHtml.includes('style.css?v=13.1') && bosHtml.includes('bahasa.js?v=12.1') && bosHtml.includes('bos.js?v=13.3'), 'bos.html ?v= dinaikkan');
+
+  const swJs = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
+  assert.ok(swJs.includes("kasirmudah-v20") && swJs.includes("'style.css?v=13.1'") && swJs.includes("'bahasa.js?v=12.1'") && swJs.includes("'bos.js?v=13.3'"), 'sw.js CACHE & CORE diperbarui');
+
+  const bosWrap = setupApiCtx({ tablesData: {} });
+  bosWrap.ctx.localStorage.setItem('bahasa_hp', 'id');
+  loadScript(bosWrap.ctx, 'license.js');
+  loadScript(bosWrap.ctx, 'bahasa.js');
+  loadScript(bosWrap.ctx, 'offline.js');
+  bosWrap.ctx.setKodeWarung(K_A);
+  seedShopTokens(bosWrap.ctx, K_A);
+  loadBootedModule(bosWrap.ctx, 'bos.js');
+
+  const calledUrls = [];
+  const origFetch = bosWrap.ctx.fetch;
+  bosWrap.ctx.fetch = async (url, opts) => {
+    const u = String(url || '');
+    calledUrls.push(u);
+    if (u.includes('/api/grow/briefing')) {
+      const b = { ok: true, mode_awal: true, hari_jualan: 1, min_hari_jualan: 3, bahasa: 'id', briefing: null, mingguan: null, contoh_demo: { label_demo: 'Contoh dari kedai demo', keterangan: 'Saran kedai sendiri muncul sesudah 3 hari jualan.', keadaan_kemarin: 'x', prioritas_hari_ini: 'y', angka_dijaga: 'z' } };
+      return { ok: true, status: 200, text: async () => JSON.stringify(b), json: async () => b, headers: { get: () => 'application/json' } };
+    }
+    if (u.includes('/api/grow/saran/list')) {
+      const s = { ok: true, baru: [], riwayat: [] };
+      return { ok: true, status: 200, text: async () => JSON.stringify(s), json: async () => s, headers: { get: () => 'application/json' } };
+    }
+    if (u.includes('/api/grow/ringkasan')) {
+      const d = { ok: true, zona_waktu: 'Asia/Kuala_Lumpur', tanggal: '2026-12-22', hari_ini: { omzet: 0, pesanan: 0, porsi_terjual: 0 }, kemarin_sama_jam: { omzet: 0, pesanan: 0 }, perubahan_persen: null, menu_terlaris: [], menu_sepi: [], stok_menipis: [], stok_habis: [], bahan_menipis: [], jam_ramai: { jam: null, pesanan: 0, per_jam: [] }, batal: { jumlah_7_hari: 0, persen_dari_pesanan: 0 } };
+      return { ok: true, status: 200, text: async () => JSON.stringify(d), json: async () => d, headers: { get: () => 'application/json' } };
+    }
+    return origFetch(url, opts);
+  };
+  await bosWrap.ctx.window.muatRuangGrow();
+  assert.ok(calledUrls.some((u) => u.includes('/api/grow/briefing')), 'muatRuangGrow panggil briefing');
+  assert.ok(!calledUrls.some((u) => u.includes('/api/grow/saran/buat')), 'muatRuangGrow tidak auto-panggil saran/buat');
+
+  const p6Keys = [
+    'grow_saran_badge_ai', 'grow_briefing_judul', 'grow_briefing_kosong', 'grow_briefing_kemarin',
+    'grow_briefing_prioritas', 'grow_briefing_angka', 'grow_briefing_saya_buat', 'grow_briefing_tidak_cocok',
+    'grow_briefing_respon_tersimpan', 'grow_briefing_respon_buat_ok', 'grow_briefing_respon_tidak_ok',
+    'grow_briefing_hasil_judul', 'grow_briefing_demo_badge', 'grow_briefing_demo_info',
+    'grow_briefing_hari_jualan', 'grow_mingguan_judul', 'grow_mingguan_kosong', 'grow_mingguan_sorotan',
+  ];
+  assert.strictEqual(p6Keys.length, 18);
+  const kamus = bosWrap.ctx.window.KAMUS_KASIRMUDAH;
+  for (const lang of ['ms', 'id', 'en']) {
+    for (const k of p6Keys) {
+      assert.ok(typeof kamus[lang][k] === 'string' && kamus[lang][k].trim().length > 0, `Missing ${lang}.${k}`);
+    }
+  }
+}
+
 (async () => {
   await testPajakDanService();
   await testHargaDiskonDanSplitProportion();
@@ -7412,7 +8191,8 @@ async function testMesinGrowSaranPutaran5() {
   await testBahanDanRincianPutaran3();
   await testMesinGrowPutaran4();
   await testMesinGrowSaranPutaran5();
-  console.log('ALL_TESTS_PASSED (35/35 suites)');
+  await testMesinGrowAiPutaran6();
+  console.log('ALL_TESTS_PASSED (36/36 suites)');
 })().catch((err) => {
   console.error(err);
   process.exit(1);

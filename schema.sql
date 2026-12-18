@@ -1,4 +1,4 @@
--- schema.sql - Cloudflare D1 Schema (16 Tabel)
+-- schema.sql - Cloudflare D1 Schema (20 Tabel)
 -- Pemetaan field sistem di layer Worker:
 --   id -> $id (dan rowId)
 --   created_at -> $createdAt
@@ -247,6 +247,7 @@ CREATE TABLE IF NOT EXISTS grow_saran (
   judul TEXT NOT NULL,
   isi TEXT NOT NULL,
   aksi TEXT NOT NULL,
+  sumber TEXT NOT NULL DEFAULT 'aturan' CHECK (sumber IN ('aturan', 'ai')),
   status TEXT NOT NULL DEFAULT 'baru' CHECK (status IN ('baru', 'diterima', 'diabaikan', 'selesai')),
   alasan_abaikan TEXT NOT NULL DEFAULT '',
   dibuat_pada TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
@@ -256,3 +257,76 @@ CREATE TABLE IF NOT EXISTS grow_saran (
 CREATE INDEX IF NOT EXISTS idx_grow_saran_kedai_status_dibuat ON grow_saran (kedai, status, dibuat_pada DESC);
 CREATE INDEX IF NOT EXISTS idx_grow_saran_kedai_jenis_target ON grow_saran (kedai, jenis, target_id);
 CREATE INDEX IF NOT EXISTS idx_grow_saran_kedai_diputuskan ON grow_saran (kedai, diputuskan_pada DESC);
+
+-- 17. grow_briefing (briefing pagi harian, 1 kedai 1 tanggal)
+CREATE TABLE IF NOT EXISTS grow_briefing (
+  id TEXT PRIMARY KEY,
+  kedai TEXT NOT NULL,
+  tanggal TEXT NOT NULL,
+  bahasa TEXT NOT NULL DEFAULT 'ms',
+  sumber TEXT NOT NULL DEFAULT 'ai' CHECK (sumber IN ('ai', 'aturan')),
+  keadaan_kemarin TEXT NOT NULL,
+  prioritas_hari_ini TEXT NOT NULL,
+  angka_dijaga TEXT NOT NULL,
+  hasil_saran TEXT NOT NULL DEFAULT '[]',
+  ringkasan_json TEXT NOT NULL DEFAULT '{}',
+  status_respon TEXT NOT NULL DEFAULT '' CHECK (status_respon IN ('', 'buat', 'tidak_cocok')),
+  direspon_pada TEXT,
+  oleh_nama TEXT NOT NULL DEFAULT '',
+  dibuat_pada TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  UNIQUE (kedai, tanggal)
+);
+CREATE INDEX IF NOT EXISTS idx_grow_briefing_kedai_tanggal ON grow_briefing (kedai, tanggal DESC);
+
+-- 18. grow_laporan_mingguan (laporan mingguan, 1 kedai 1 minggu ISO)
+CREATE TABLE IF NOT EXISTS grow_laporan_mingguan (
+  id TEXT PRIMARY KEY,
+  kedai TEXT NOT NULL,
+  minggu_key TEXT NOT NULL,
+  tanggal_mulai TEXT NOT NULL,
+  tanggal_selesai TEXT NOT NULL,
+  bahasa TEXT NOT NULL DEFAULT 'ms',
+  sumber TEXT NOT NULL DEFAULT 'ai' CHECK (sumber IN ('ai', 'aturan')),
+  judul TEXT NOT NULL,
+  isi TEXT NOT NULL,
+  sorotan_json TEXT NOT NULL DEFAULT '[]',
+  dibuat_pada TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  UNIQUE (kedai, minggu_key)
+);
+CREATE INDEX IF NOT EXISTS idx_grow_mingguan_kedai_dibuat ON grow_laporan_mingguan (kedai, dibuat_pada DESC);
+
+-- 19. grow_ai_usage (catatan pemakaian & plafon biaya AI per kedai per bulan untuk pemilik aplikasi)
+CREATE TABLE IF NOT EXISTS grow_ai_usage (
+  id TEXT PRIMARY KEY,
+  kedai TEXT NOT NULL,
+  bulan TEXT NOT NULL,
+  model TEXT NOT NULL DEFAULT '',
+  panggilan INTEGER NOT NULL DEFAULT 0,
+  prompt_tokens INTEGER NOT NULL DEFAULT 0,
+  completion_tokens INTEGER NOT NULL DEFAULT 0,
+  reasoning_tokens INTEGER NOT NULL DEFAULT 0,
+  biaya_rm REAL NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  UNIQUE (kedai, bulan)
+);
+CREATE INDEX IF NOT EXISTS idx_grow_ai_usage_bulan ON grow_ai_usage (bulan, kedai);
+
+-- 20. grow_keputusan_riwayat (riwayat terstruktur umpan balik bos & hasil saran 7 hari per kedai)
+CREATE TABLE IF NOT EXISTS grow_keputusan_riwayat (
+  id TEXT PRIMARY KEY,
+  kedai TEXT NOT NULL,
+  sumber_jenis TEXT NOT NULL CHECK (sumber_jenis IN ('saran', 'briefing', 'hasil_7_hari')),
+  referensi_id TEXT NOT NULL,
+  tanggal TEXT NOT NULL,
+  jenis TEXT NOT NULL DEFAULT '',
+  target_id TEXT NOT NULL DEFAULT '',
+  aksi_tipe TEXT NOT NULL DEFAULT '',
+  judul TEXT NOT NULL DEFAULT '',
+  keputusan TEXT NOT NULL CHECK (keputusan IN ('diterima', 'diabaikan', 'selesai', 'buat', 'tidak_cocok', 'dievaluasi')),
+  alasan TEXT NOT NULL DEFAULT '',
+  hasil_json TEXT NOT NULL DEFAULT '{}',
+  data_tipis INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  UNIQUE (kedai, sumber_jenis, referensi_id)
+);
+CREATE INDEX IF NOT EXISTS idx_grow_keputusan_kedai_created ON grow_keputusan_riwayat (kedai, created_at DESC);

@@ -1,7 +1,7 @@
 <!DOCTYPE html><html lang="ms"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Pemilik - KasirMudah</title><link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#0f172a">
-<link rel="stylesheet" href="style.css?v=13.0">
+<link rel="stylesheet" href="style.css?v=13.1">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 </head>
 <body class="pos-shell">
@@ -309,6 +309,14 @@
         <p class="muted" id="growMetaInfo" style="margin:0;font-size:12px">-</p>
       </div>
 
+      <div class="card" id="growBriefingCard">
+        <h2 style="margin-bottom:6px">
+          <span data-i18n="grow_briefing_judul">Briefing Pagi</span>
+          <small class="muted" id="growBriefingMeta" style="font-size:12px;font-weight:600"></small>
+        </h2>
+        <div id="growBriefingBody"></div>
+      </div>
+
       <div class="card" id="growSaranCard">
         <h2 style="margin-bottom:6px">
           <span data-i18n="grow_saran_judul">Saran Tindakan</span>
@@ -320,6 +328,14 @@
           <h3 style="margin:0 0 6px;font-size:13px;font-weight:700;color:var(--muted)" data-i18n="grow_saran_riwayat_judul">10 Keputusan Terakhir</h3>
           <div id="growListSaranRiwayat"></div>
         </div>
+      </div>
+
+      <div class="card hidden" id="growMingguanCard">
+        <h2 style="margin-bottom:6px">
+          <span data-i18n="grow_mingguan_judul">Laporan Mingguan</span>
+          <small class="muted" id="growMingguanMeta" style="font-size:12px;font-weight:600"></small>
+        </h2>
+        <div id="growMingguanBody"></div>
       </div>
 
       <div class="stok-summary-grid" id="growSummary">
@@ -608,7 +624,7 @@
 <script src="license.js?v=10.0"></script>
 <script src="otp.js"></script>
 <script src="offline.js?v=3"></script>
-<script src="bahasa.js?v=12.0"></script>
+<script src="bahasa.js?v=12.1"></script>
 <script src="subscribe.js?v=3"></script>
 <script>
 function gantiTabBos(t){
@@ -622,8 +638,11 @@ function gantiTabBos(t){
 }
 function pilihMenuBos(t){ gantiTabBos(t); }
 function tutupStart(){}
-function setBahasa3(b){
+async function setBahasa3(b){
   localStorage.setItem('bahasa_hp', b);
+  if(typeof window.simpanBahasaBosKeServer === 'function'){
+    try{ await window.simpanBahasaBosKeServer(b); }catch(e){}
+  }
   if(window.setBahasa){ try{ window.setBahasa(b); return; }catch(e){} }
   location.reload();
 }
@@ -715,7 +734,7 @@ function terjemahBos(){
 document.addEventListener('DOMContentLoaded', terjemahBos);
 terjemahBos();
 </script>
-<script src="bos.js?v=13.2"></script>
+<script src="bos.js?v=13.3"></script>
 <script src="bos-katalog.js?v=13.0"></script>
 <script>
 if('serviceWorker' in navigator){
