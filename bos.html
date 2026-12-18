@@ -13,6 +13,7 @@
   </div>
   <button onclick="gantiTabBos('dashboard')" id="sideDashboard" class="pos-nav-btn active">📊 <span data-i18n="dashboard">Dashboard</span></button>
   <button onclick="gantiTabBos('rakit')" id="sideRakit" class="pos-nav-btn">🍽️ <span data-i18n="rakit">Kelola Menu</span></button>
+  <button onclick="gantiTabBos('stok')" id="sideStok" class="pos-nav-btn">📦 <span data-i18n="ruang_stok">Stok</span></button>
   <button onclick="gantiTabBos('pengaturan')" id="sidePengaturan" class="pos-nav-btn">⚙️ <span data-i18n="pengaturan">Pengaturan / QR</span></button>
   <button onclick="gantiTabBos('log')" id="sideLog" class="pos-nav-btn">📋 <span data-i18n="log">Log</span></button>
   <div class="pos-sidebar-foot">
@@ -267,6 +268,28 @@
       </div>
     </div>
 
+    <div id="bosStok" class="hidden">
+      <div class="stok-summary-grid" id="stokSummary">
+        <div class="stok-stat-card is-habis"><small data-i18n="stok_ringkasan_habis">Habis</small><b id="stokCountHabis">0</b></div>
+        <div class="stok-stat-card is-menipis"><small data-i18n="stok_ringkasan_menipis">Menipis (1-5)</small><b id="stokCountMenipis">0</b></div>
+        <div class="stok-stat-card is-aman"><small data-i18n="stok_ringkasan_aman">Aman (&gt;5)</small><b id="stokCountAman">0</b></div>
+      </div>
+
+      <div class="card">
+        <h2>
+          <span data-i18n="daftar_stok_menu">Daftar Stok Menu</span>
+          <button class="btn-ghost" style="min-height:36px;padding:6px 12px;font-size:12.5px" onclick="muatRuangStok()" id="btnRefreshStok" data-i18n="refresh">Refresh</button>
+        </h2>
+        <input id="inCariStok" data-i18n-ph="cari_stok_ph" placeholder="Cari nama menu..." oninput="renderRuangStok()">
+        <div id="listStokMenu" style="margin-top:10px"></div>
+      </div>
+
+      <div class="card">
+        <h2 data-i18n="riwayat_terakhir_stok">Riwayat Pergerakan Terakhir</h2>
+        <div id="listRiwayatStokSemua"></div>
+      </div>
+    </div>
+
     <div id="bosLog" class="hidden">
       <div class="card">
         <h2><span id="txtLogAktivitas" data-i18n="log_aktivitas">Log Aktivitas</span> <button class="btn-primary" style="min-height:36px;padding:6px 12px;font-size:12.5px" onclick="loadLogs()" id="btnRefreshLog" data-i18n="refresh">Refresh Log</button></h2>
@@ -391,9 +414,54 @@
   </div>
 </div>
 
+<div id="modalStokBos" class="modal modal-sheet no-print" onclick="if(event.target===this)tutupSheetStok()">
+  <div class="modal-box">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+      <h2 id="stokSheetTitle" style="margin:0;font-size:17px" data-i18n="panel_tambah_stok">Tambah Stok</h2>
+      <button type="button" class="btn-ghost" style="min-height:34px;padding:4px 10px" onclick="tutupSheetStok()" data-i18n="tutup">Tutup</button>
+    </div>
+    <p class="muted" id="stokSheetSub" style="margin:6px 0 12px"></p>
+
+    <div id="stokSheetTambahWrap">
+      <label data-i18n="jumlah_tambah">Jumlah tambah</label>
+      <div class="stok-quick-row">
+        <button type="button" class="btn-ghost" onclick="setCepatTambahStok(5)">+5</button>
+        <button type="button" class="btn-ghost" onclick="setCepatTambahStok(10)">+10</button>
+        <button type="button" class="btn-ghost" onclick="setCepatTambahStok(20)">+20</button>
+      </div>
+      <input id="inTambahJumlahStok" type="number" min="1" step="1" style="margin-top:8px" placeholder="10">
+      <label data-i18n="pilih_sebab">Sebab</label>
+      <select id="inTambahSebabPilih" onchange="toggleSebabLainStok('tambah')">
+        <option value="beli_pagi" data-i18n="sebab_beli_pagi">Beli / Buat pagi</option>
+        <option value="lainnya" data-i18n="sebab_lainnya">Lainnya</option>
+      </select>
+      <input id="inTambahSebabLain" class="hidden" style="margin-top:8px" data-i18n-ph="tulis_sebab_ph" placeholder="Tulis sebab...">
+    </div>
+
+    <div id="stokSheetAturWrap" class="hidden">
+      <label data-i18n="stok_hasil_hitung">Stok hasil hitung fisik</label>
+      <input id="inAturStokBaru" type="number" min="0" step="1" placeholder="0">
+      <label data-i18n="pilih_sebab">Sebab</label>
+      <select id="inAturSebabPilih" onchange="toggleSebabLainStok('atur')">
+        <option value="koreksi" data-i18n="sebab_koreksi_hitung">Koreksi hitung</option>
+        <option value="rusak" data-i18n="sebab_rusak_buang">Rusak / terbuang</option>
+        <option value="lainnya" data-i18n="sebab_lainnya">Lainnya</option>
+      </select>
+      <input id="inAturSebabLain" class="hidden" style="margin-top:8px" data-i18n-ph="tulis_sebab_ph" placeholder="Tulis sebab...">
+    </div>
+
+    <p class="muted text-danger" id="stokSheetErr" style="margin:8px 0 0"></p>
+    <div class="row" style="margin-top:14px">
+      <button type="button" class="btn-ghost" onclick="tutupSheetStok()" data-i18n="batal">Batal</button>
+      <button type="button" class="btn-primary" id="btnSimpanStokSheet" onclick="simpanSheetStok(this)" data-i18n="simpan_stok">Simpan Stok</button>
+    </div>
+  </div>
+</div>
+
 <nav class="pos-bottom-bar no-print">
   <button onclick="gantiTabBos('dashboard')" id="barDashboard" class="active"><span class="nav-ico">📊</span><span data-i18n="dashboard">Dashboard</span></button>
   <button onclick="gantiTabBos('rakit')" id="barRakit"><span class="nav-ico">🍽️</span><span data-i18n="rakit">Kelola Menu</span></button>
+  <button onclick="gantiTabBos('stok')" id="barStok"><span class="nav-ico">📦</span><span data-i18n="ruang_stok">Stok</span></button>
   <button onclick="gantiTabBos('pengaturan')" id="barPengaturan"><span class="nav-ico">⚙️</span><span data-i18n="pengaturan">Pengaturan</span></button>
   <button onclick="gantiTabBos('log')" id="barLog"><span class="nav-ico">📋</span><span data-i18n="log">Log</span></button>
 </nav>
@@ -406,11 +474,12 @@
 <script src="subscribe.js?v=3"></script>
 <script>
 function gantiTabBos(t){
-  var map={dashboard:'bosDashboard',rakit:'bosRakit',pengaturan:'bosPengaturan',log:'bosLog'};
+  var map={dashboard:'bosDashboard',rakit:'bosRakit',stok:'bosStok',pengaturan:'bosPengaturan',log:'bosLog'};
   Object.keys(map).forEach(function(k){ var el=document.getElementById(map[k]); if(el) el.classList.toggle('hidden', k!==t); });
-  ['sideDashboard','sideRakit','sidePengaturan','sideLog','barDashboard','barRakit','barPengaturan','barLog'].forEach(function(id){var e=document.getElementById(id); if(e) e.classList.remove('active');});
-  var act={dashboard:['sideDashboard','barDashboard'],rakit:['sideRakit','barRakit'],pengaturan:['sidePengaturan','barPengaturan'],log:['sideLog','barLog']};
+  ['sideDashboard','sideRakit','sideStok','sidePengaturan','sideLog','barDashboard','barRakit','barStok','barPengaturan','barLog'].forEach(function(id){var e=document.getElementById(id); if(e) e.classList.remove('active');});
+  var act={dashboard:['sideDashboard','barDashboard'],rakit:['sideRakit','barRakit'],stok:['sideStok','barStok'],pengaturan:['sidePengaturan','barPengaturan'],log:['sideLog','barLog']};
   (act[t]||[]).forEach(function(id){var e=document.getElementById(id); if(e) e.classList.add('active');});
+  if(t==='stok' && typeof window.muatRuangStok==='function'){ window.muatRuangStok(); }
 }
 function pilihMenuBos(t){ gantiTabBos(t); }
 function tutupStart(){}

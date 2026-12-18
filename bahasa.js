@@ -127,7 +127,19 @@
       hemat_judul:'Mod Jimat / Lite Mode', hemat_desc:'Kurangkan beban pangkalan data dengan melangkau status perantara (Masak / Hantar) & log rutin (Lunas / Terima QR).', hemat_aktif_lbl:'Aktifkan Mod Jimat (Disyorkan)', hemat_simpan:'Simpan Tetapan Mod Jimat', hemat_simpan_ok:'Tetapan Mod Jimat disimpan & disegerakkan.', hemat_status_on:'Status: AKTIF (Jimat beban pangkalan data ~40-60%)', hemat_status_off:'Status: PENUH (Semua status Masak/Hantar & log aktif)',
       rekap_arsip_45:'Rekap & Arkib >45 Hari', rekap_bulanan_arsip:'Ringkasan Jualan Bulanan (Arkib)', belum_ada_arsip:'Belum ada arkib bulanan.', siap_arsip_45:'pesanan >45 hari sedia diarkibkan', auto_arsip_info:'Auto-arkib aktif: pesanan >45 hari diringkas & diarkib automatik apabila Pemilik dibuka dalam talian.', auto_arsip_selesai:'Auto-arkib selesai:',
       tambah_fitur:'Tambah Kuota & Add-on', tambah_fitur_desc:'Tambah meja atau staf jika kuota habis.', tambah_meja:'Tambah Kuota Meja', tambah_pelayan:'Tambah Kuota Pelayan', tambah_dapur:'Tambah Kuota Dapur', tambah_kasir:'Tambah Kuota Juruwang',
-      export_csv_harian:'Export CSV Tarikh', export_csv_rentang:'Export CSV Julat', export_csv_bulanan:'Export CSV Bulanan', nota_grup:'Nota'
+      export_csv_harian:'Export CSV Tarikh', export_csv_rentang:'Export CSV Julat', export_csv_bulanan:'Export CSV Bulanan', nota_grup:'Nota',
+      ruang_stok:'Stok', stok_ringkasan_habis:'Habis', stok_ringkasan_menipis:'Hampir Habis (1-5)', stok_ringkasan_aman:'Selamat (>5)',
+      stok_status_menipis:'HAMPIR HABIS', stok_status_aman:'SELAMAT', stok_porsi:'hidangan',
+      cari_stok_ph:'Cari nama menu...', tombol_tambah_stok:'Tambah', tombol_atur_stok:'Atur', lihat_riwayat:'Riwayat',
+      panel_tambah_stok:'Tambah Stok', panel_atur_stok:'Atur Stok Fizikal', stok_sekarang:'Stok semasa',
+      jumlah_tambah:'Jumlah tambah', stok_hasil_hitung:'Stok hasil kiraan fizikal', pilih_sebab:'Sebab', tulis_sebab_ph:'Tulis sebab...',
+      sebab_beli_pagi:'Beli / Buat pagi', sebab_koreksi_hitung:'Pembetulan kiraan', sebab_rusak_buang:'Rosak / terbuang', sebab_lainnya:'Lainnya',
+      simpan_stok:'Simpan Stok', jenis_stok_awal:'Awal', jenis_stok_masuk:'Masuk', jenis_stok_jual:'Terjual', jenis_stok_retur:'Kembali', jenis_stok_penyesuaian:'Pembetulan',
+      riwayat_terakhir_stok:'Riwayat Pergerakan Terkini', riwayat_menu_stok:'Riwayat Menu',
+      belum_ada_menu_stok:'Belum ada menu lagi. Tambah menu di tab Urus Menu.', stok_cari_kosong:'Tiada menu yang sepadan dengan carian.',
+      belum_ada_riwayat_stok:'Belum ada riwayat pergerakan stok.', stok_jumlah_wajib_pos:'Jumlah tambah mesti lebih daripada 0.',
+      stok_baru_tidak_negatif:'Stok baharu tidak boleh negatif.', stok_sebab_wajib:'Sebab wajib diisi.',
+      stok_berhasil_disimpan:'Stok berjaya dikemas kini.', stok_sisa_label:'Baki', stok_oleh_label:'Oleh', daftar_stok_menu:'Senarai Stok Menu'
     },
     id: {
       app_nama:'KasirMudah', masuk:'Masuk', keluar:'Keluar', batal:'Batal', hapus:'Hapus', edit:'Edit', tambah:'Tambah', simpan:'Simpan', cari:'Cari', tampilkan:'Tampilkan', refresh:'Refresh', print:'Print', salin:'Salin', kirim:'Kirim', tutup:'Tutup', lanjut:'Lanjut', kembali:'Kembali', pilih:'Pilih', belum_pilih:'Belum pilih', belum_ada:'Belum ada', loading:'Memuat...', offline:'OFFLINE', gagal:'Gagal', berhasil:'Berhasil', menghubungkan:'Menghubungkan...',
@@ -158,7 +170,19 @@
       hemat_judul:'Mode Hemat / Lite Mode', hemat_desc:'Kurangi beban database dengan melewati status perantara (Masak / Antar) & log rutin (Lunas / Terima QR).', hemat_aktif_lbl:'Aktifkan Mode Hemat (Disarankan)', hemat_simpan:'Simpan Pengaturan Mode Hemat', hemat_simpan_ok:'Pengaturan Mode Hemat disimpan & disinkronkan.', hemat_status_on:'Status: AKTIF (Hemat beban database ~40-60%)', hemat_status_off:'Status: PENUH (Semua status Masak/Antar & semua log aktif)',
       rekap_arsip_45:'Rekap & Arsip >45 Hari', rekap_bulanan_arsip:'Rekap Omzet Bulanan (Arsip)', belum_ada_arsip:'Belum ada rekap arsip bulanan.', siap_arsip_45:'pesanan >45 hari siap direkap & diarsip', auto_arsip_info:'Auto-arsip aktif: pesanan >45 hari diringkas & diarsip otomatis saat Pemilik dibuka online.', auto_arsip_selesai:'Auto-arsip selesai:',
       tambah_fitur:'Tambah Kuota & Add-on', tambah_fitur_desc:'Tambah meja atau staf jika kuota habis.', tambah_meja:'Tambah Kuota Meja', tambah_pelayan:'Tambah Kuota Pelayan', tambah_dapur:'Tambah Kuota Dapur', tambah_kasir:'Tambah Kuota Kasir',
-      export_csv_harian:'Export CSV Tanggal', export_csv_rentang:'Export CSV Rentang', export_csv_bulanan:'Export CSV Bulanan', nota_grup:'Nota'
+      export_csv_harian:'Export CSV Tanggal', export_csv_rentang:'Export CSV Rentang', export_csv_bulanan:'Export CSV Bulanan', nota_grup:'Nota',
+      ruang_stok:'Stok', stok_ringkasan_habis:'Habis', stok_ringkasan_menipis:'Menipis (1-5)', stok_ringkasan_aman:'Aman (>5)',
+      stok_status_menipis:'MENIPIS', stok_status_aman:'AMAN', stok_porsi:'porsi',
+      cari_stok_ph:'Cari nama menu...', tombol_tambah_stok:'Tambah', tombol_atur_stok:'Atur', lihat_riwayat:'Riwayat',
+      panel_tambah_stok:'Tambah Stok', panel_atur_stok:'Atur Stok Fisik', stok_sekarang:'Stok sekarang',
+      jumlah_tambah:'Jumlah tambah', stok_hasil_hitung:'Stok hasil hitung fisik', pilih_sebab:'Sebab', tulis_sebab_ph:'Tulis sebab...',
+      sebab_beli_pagi:'Beli / Buat pagi', sebab_koreksi_hitung:'Koreksi hitung', sebab_rusak_buang:'Rusak / terbuang', sebab_lainnya:'Lainnya',
+      simpan_stok:'Simpan Stok', jenis_stok_awal:'Awal', jenis_stok_masuk:'Masuk', jenis_stok_jual:'Terjual', jenis_stok_retur:'Kembali', jenis_stok_penyesuaian:'Koreksi',
+      riwayat_terakhir_stok:'Riwayat Pergerakan Terakhir', riwayat_menu_stok:'Riwayat Menu',
+      belum_ada_menu_stok:'Belum ada menu. Tambahkan menu di tab Kelola Menu.', stok_cari_kosong:'Tidak ada menu yang cocok dengan pencarian.',
+      belum_ada_riwayat_stok:'Belum ada riwayat pergerakan stok.', stok_jumlah_wajib_pos:'Jumlah tambah harus lebih dari 0.',
+      stok_baru_tidak_negatif:'Stok baru tidak boleh negatif.', stok_sebab_wajib:'Sebab wajib diisi.',
+      stok_berhasil_disimpan:'Stok berhasil diperbarui.', stok_sisa_label:'Sisa', stok_oleh_label:'Oleh', daftar_stok_menu:'Daftar Stok Menu'
     },
     en: {
       app_nama:'KasirMudah', masuk:'Login', keluar:'Logout', batal:'Cancel', hapus:'Delete', edit:'Edit', tambah:'Add', simpan:'Save', cari:'Search', tampilkan:'Show', refresh:'Refresh', print:'Print', salin:'Copy', kirim:'Send', tutup:'Close', lanjut:'Continue', kembali:'Back', pilih:'Select', belum_pilih:'Not selected', belum_ada:'No data yet', loading:'Loading...', offline:'OFFLINE', gagal:'Failed', berhasil:'Success', menghubungkan:'Connecting...',
@@ -189,7 +213,19 @@
       hemat_judul:'Lite Mode', hemat_desc:'Reduce database load by skipping intermediate statuses (Cook / Serve) & routine logs (Paid / QR Accept).', hemat_aktif_lbl:'Enable Lite Mode (Recommended)', hemat_simpan:'Save Lite Mode Settings', hemat_simpan_ok:'Lite Mode settings saved & synced.', hemat_status_on:'Status: ACTIVE (Saves ~40-60% database load)', hemat_status_off:'Status: FULL (All Cook/Serve steps & all logs active)',
       rekap_arsip_45:'Summarize & Archive >45 Days', rekap_bulanan_arsip:'Monthly Revenue Archive', belum_ada_arsip:'No monthly archive summaries yet.', siap_arsip_45:'orders >45 days ready to archive', auto_arsip_info:'Auto-archive active: orders >45 days are summarized & archived automatically when Owner opens online.', auto_arsip_selesai:'Auto-archived:',
       tambah_fitur:'Upgrade & Add-ons', tambah_fitur_desc:'Add tables or staff when quota runs out.', tambah_meja:'Add Table Quota', tambah_pelayan:'Add Waiter Quota', tambah_dapur:'Add Kitchen Quota', tambah_kasir:'Add Cashier Quota',
-      export_csv_harian:'Export Date CSV', export_csv_rentang:'Export Range CSV', export_csv_bulanan:'Export Monthly CSV', nota_grup:'Receipt'
+      export_csv_harian:'Export Date CSV', export_csv_rentang:'Export Range CSV', export_csv_bulanan:'Export Monthly CSV', nota_grup:'Receipt',
+      ruang_stok:'Stock', stok_ringkasan_habis:'Out of Stock', stok_ringkasan_menipis:'Low (1-5)', stok_ringkasan_aman:'In Stock (>5)',
+      stok_status_menipis:'LOW', stok_status_aman:'OK', stok_porsi:'portions',
+      cari_stok_ph:'Search menu name...', tombol_tambah_stok:'Add', tombol_atur_stok:'Adjust', lihat_riwayat:'History',
+      panel_tambah_stok:'Add Stock', panel_atur_stok:'Adjust Physical Stock', stok_sekarang:'Current stock',
+      jumlah_tambah:'Quantity to add', stok_hasil_hitung:'Counted physical stock', pilih_sebab:'Reason', tulis_sebab_ph:'Enter reason...',
+      sebab_beli_pagi:'Morning prep / restock', sebab_koreksi_hitung:'Count correction', sebab_rusak_buang:'Spoiled / wasted', sebab_lainnya:'Other',
+      simpan_stok:'Save Stock', jenis_stok_awal:'Initial', jenis_stok_masuk:'In', jenis_stok_jual:'Sold', jenis_stok_retur:'Returned', jenis_stok_penyesuaian:'Adjusted',
+      riwayat_terakhir_stok:'Recent Stock Movements', riwayat_menu_stok:'Menu History',
+      belum_ada_menu_stok:'No menus yet. Add menus in Menu Setup tab.', stok_cari_kosong:'No menus match your search.',
+      belum_ada_riwayat_stok:'No stock movement history yet.', stok_jumlah_wajib_pos:'Quantity to add must be greater than 0.',
+      stok_baru_tidak_negatif:'New stock cannot be negative.', stok_sebab_wajib:'Reason is required.',
+      stok_berhasil_disimpan:'Stock updated successfully.', stok_sisa_label:'Bal', stok_oleh_label:'By', daftar_stok_menu:'Menu Stock List'
     }
   };
 

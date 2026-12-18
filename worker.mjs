@@ -4220,6 +4220,164 @@ export default {
         return json({ ok: true, versi_menu: versiMenu });
       }
 
+      // STOK RUANG BOS (/api/stok/*) — khusus role bos
+      if (path === '/api/stok/list' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const rawMenus = await d1All(env, 'menus', 'SELECT * FROM menus WHERE kedai = ?', [auth.kode]);
+        const rows = rawMenus
+          .map((m) => ({
+            id: m.id,
+            $id: m.id,
+            nama: String(m.nama || ''),
+            stok: Math.max(0, Number(m.stok) || 0),
+            aktif: m.aktif !== undefined ? (m.aktif === true || Number(m.aktif) === 1) : true,
+          }))
+          .sort((a, b) => {
+            if (a.stok !== b.stok) return a.stok - b.stok;
+            return a.nama.localeCompare(b.nama);
+          });
+        return json({ ok: true, rows });
+      }
+      if (path === '/api/stok/tambah' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const menuId = String(body?.menu_id || '').trim();
+        if (!menuId) return json({ ok: false, error: 'menu_id wajib diisi.' }, 400);
+        const rawJumlah = body?.jumlah;
+        const jumlahNum = Number(rawJumlah);
+        if (rawJumlah === undefined || rawJumlah === null || String(rawJumlah).trim() === '' || !Number.isFinite(jumlahNum) || jumlahNum <= 0 || Math.floor(jumlahNum) !== jumlahNum) {
+          return json({ ok: false, error: 'Jumlah tambah stok harus bilangan bulat lebih dari 0.' }, 400);
+        }
+        const jumlahInt = Math.floor(jumlahNum);
+        const existing = await getD1RowById(env, 'menus', menuId);
+        if (!existing) return json({ ok: false, error: 'Menu tidak ditemukan.' }, 404);
+        if (String(existing.kedai || '').trim().toUpperCase() !== auth.kode) return json({ ok: false, error: 'Akses ditolak: beda warung.' }, 403);
+        const stokSebelum = Math.max(0, Number(existing.stok) || 0);
+        const stokSesudah = stokSebelum + jumlahInt;
+        const sebab = String(body?.sebab || '').trim();
+        const now = new Date().toISOString();
+        const actor = getActorFromAuth(auth, 'BOS');
+        const updateStmt = env.DB.prepare('UPDATE menus SET stok = stok + ?, updated_at = ? WHERE id = ? AND kedai = ?')
+          .bind(jumlahInt, now, menuId, auth.kode);
+        const psStmt = preparePergerakanStok(env, {
+          kedai: auth.kode,
+          menuId,
+          jenis: 'masuk',
+          qty: jumlahInt,
+          stokSebelum,
+          stokSesudah,
+          sebab,
+          refJenis: 'menu',
+          refId: menuId,
+          olehRole: actor.oleh_role,
+          olehNama: actor.oleh_nama,
+          now,
+        });
+        await env.DB.batch([updateStmt, psStmt]);
+        const [updated, versiMenu] = await Promise.all([
+          getD1RowById(env, 'menus', menuId),
+          bumpShopMenuVersion(env, auth.kode),
+        ]);
+        broadcastToKedai(env, ctx, auth.kode, 'menu_updated', { ...(updated || {}), versi_menu: versiMenu }, ALL_SHOP_ROLES);
+        return json({ ok: true, stok_baru: Number(updated?.stok ?? stokSesudah), row: updated, versi_menu: versiMenu });
+      }
+      if (path === '/api/stok/atur' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const menuId = String(body?.menu_id || '').trim();
+        if (!menuId) return json({ ok: false, error: 'menu_id wajib diisi.' }, 400);
+        const rawStokBaru = body?.stok_baru;
+        const stokBaruNum = Number(rawStokBaru);
+        if (rawStokBaru === undefined || rawStokBaru === null || String(rawStokBaru).trim() === '' || !Number.isFinite(stokBaruNum) || stokBaruNum < 0 || Math.floor(stokBaruNum) !== stokBaruNum) {
+          return json({ ok: false, error: 'stok_baru tidak boleh negatif dan harus bilangan bulat.' }, 400);
+        }
+        const sebab = String(body?.sebab || '').trim();
+        if (!sebab) return json({ ok: false, error: 'Sebab wajib diisi untuk pengaturan stok.' }, 400);
+        const existing = await getD1RowById(env, 'menus', menuId);
+        if (!existing) return json({ ok: false, error: 'Menu tidak ditemukan.' }, 404);
+        if (String(existing.kedai || '').trim().toUpperCase() !== auth.kode) return json({ ok: false, error: 'Akses ditolak: beda warung.' }, 403);
+        const stokSebelum = Math.max(0, Number(existing.stok) || 0);
+        const stokBaruInt = Math.floor(stokBaruNum);
+        const delta = stokBaruInt - stokSebelum;
+        if (delta === 0) {
+          return json({ ok: true, stok_baru: stokSebelum, delta: 0, row: existing });
+        }
+        const now = new Date().toISOString();
+        const actor = getActorFromAuth(auth, 'BOS');
+        const jenis = delta > 0 ? 'masuk' : 'penyesuaian';
+        const updateStmt = env.DB.prepare('UPDATE menus SET stok = ?, updated_at = ? WHERE id = ? AND kedai = ?')
+          .bind(stokBaruInt, now, menuId, auth.kode);
+        const psStmt = preparePergerakanStok(env, {
+          kedai: auth.kode,
+          menuId,
+          jenis,
+          qty: delta,
+          stokSebelum,
+          stokSesudah: stokBaruInt,
+          sebab,
+          refJenis: 'menu',
+          refId: menuId,
+          olehRole: actor.oleh_role,
+          olehNama: actor.oleh_nama,
+          now,
+        });
+        await env.DB.batch([updateStmt, psStmt]);
+        const [updated, versiMenu] = await Promise.all([
+          getD1RowById(env, 'menus', menuId),
+          bumpShopMenuVersion(env, auth.kode),
+        ]);
+        broadcastToKedai(env, ctx, auth.kode, 'menu_updated', { ...(updated || {}), versi_menu: versiMenu }, ALL_SHOP_ROLES);
+        return json({ ok: true, stok_baru: Number(updated?.stok ?? stokBaruInt), delta, row: updated, versi_menu: versiMenu });
+      }
+      if (path === '/api/stok/riwayat' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const rawBatas = Number(body?.batas);
+        const batas = (Number.isFinite(rawBatas) && rawBatas > 0) ? Math.min(100, Math.floor(rawBatas)) : 50;
+        const menuIdFilter = String(body?.menu_id || '').trim();
+        const where = ['kedai = ?'];
+        const params = [auth.kode];
+        if (menuIdFilter) {
+          where.push('menu_id = ?');
+          params.push(menuIdFilter);
+        }
+        const [movRows, menuRows] = await Promise.all([
+          d1All(env, 'pergerakan_stok', 'SELECT * FROM pergerakan_stok WHERE ' + where.join(' AND ') + ' ORDER BY created_at DESC, rowid DESC LIMIT ' + batas, params),
+          d1All(env, 'menus', 'SELECT * FROM menus WHERE kedai = ?', [auth.kode]),
+        ]);
+        const menuNameMap = new Map(menuRows.map((m) => [m.id, String(m.nama || '')]));
+        const rows = movRows.map((r) => ({
+          id: r.id,
+          $id: r.id,
+          menu_id: r.menu_id || '',
+          nama_menu: menuNameMap.get(r.menu_id || '') || '',
+          jenis: r.jenis || '',
+          qty: Number(r.qty) || 0,
+          stok_sebelum: Number(r.stok_sebelum) || 0,
+          stok_sesudah: Number(r.stok_sesudah) || 0,
+          sebab: r.sebab || '',
+          ref_jenis: r.ref_jenis || '',
+          ref_id: r.ref_id || '',
+          oleh_role: r.oleh_role || '',
+          oleh_nama: r.oleh_nama || '',
+          created_at: r.created_at || '',
+        }));
+        return json({ ok: true, rows });
+      }
+
       // ORDER PROXY (/api/order/*)
       if (path === '/api/order/list' && method === 'POST') {
         if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
