@@ -4561,6 +4561,9 @@ export default {
         if (currentTier === 'RM 29' && jenisAddon === 'katalog') {
           return json({ ok: false, error: 'Fitur Katalog hanya untuk paket RM 59 ke atas.' }, 403);
         }
+        if (currentTier === 'RM 59' && jenisAddon === 'laporan') {
+          return json({ ok: false, error: 'Laporan Lengkap sudah termasuk paket Business (RM 59).' }, 403);
+        }
         const emailPembeli = String(body?.email_pembeli || lis.email_pembeli || '').trim().toLowerCase();
         const hargaRm = ADDON_PRICES_RM[jenisAddon];
         const paketRaw = String(body?.paket || '').trim();

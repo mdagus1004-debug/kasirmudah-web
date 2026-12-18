@@ -90,7 +90,7 @@
     <button class="plan-btn" id="btnAddonKatalog" onclick="ajukan(event, 'katalog', 1, 'aktifkan_katalog', 'RM 25 / bulan', 25)">
         <span>Aktifkan Katalog</span> <small><span class="harga-display" data-rm="25">RM 25</span> / bln</small>
     </button>
-    <button class="plan-btn" onclick="ajukan(event, 'laporan', 1, 'addon_laporan', 'RM 10 / bulan', 10)">
+    <button class="plan-btn" id="btnAddonLaporan" onclick="ajukan(event, 'laporan', 1, 'addon_laporan', 'RM 10 / bulan', 10)">
         <span>Laporan Lengkap</span> <small><span class="harga-display" data-rm="10">RM 10</span> / bln</small>
     </button>
     <button class="plan-btn" onclick="ajukan(event, 'backup', 1, 'addon_backup', 'RM 5 / bulan', 5)">
@@ -235,6 +235,7 @@ function terapkanAturanTierTambahan(tier, periode){
   var wrap = document.getElementById('addonButtonsWrap');
   var rm99Notice = document.getElementById('rm99Notice');
   var btnKat = document.getElementById('btnAddonKatalog');
+  var btnLap = document.getElementById('btnAddonLaporan');
   var katNotice = document.getElementById('katalogNotice');
   if(TIER_AKTIF === 'RM 99'){
     if(wrap) wrap.style.display = 'none';
@@ -249,6 +250,11 @@ function terapkanAturanTierTambahan(tier, periode){
     } else {
       if(btnKat) btnKat.style.display = 'flex';
       if(katNotice) katNotice.style.display = 'none';
+    }
+    if(TIER_AKTIF === 'RM 59'){
+      if(btnLap) btnLap.style.display = 'none';
+    } else {
+      if(btnLap) btnLap.style.display = 'flex';
     }
   }
 }
@@ -366,6 +372,10 @@ async function ajukan(event, jenisDb, jumlah, labelKey, hargaLabel, hargaRmArg){
   }
   if(TIER_AKTIF === 'RM 29' && jenisDb === 'katalog'){
     setMsg('Fitur Katalog hanya untuk paket RM 59 ke atas.', true);
+    return;
+  }
+  if(TIER_AKTIF === 'RM 59' && jenisDb === 'laporan'){
+    setMsg('Laporan Lengkap sudah termasuk paket Business (RM 59).', true);
     return;
   }
 
