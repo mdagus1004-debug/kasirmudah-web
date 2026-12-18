@@ -285,6 +285,15 @@
       </div>
 
       <div class="card">
+        <h2>
+          <span data-i18n="daftar_bahan">Daftar Bahan</span>
+          <button class="btn-primary" style="min-height:36px;padding:6px 12px;font-size:12.5px" onclick="bukaSheetBahanBaru()" id="btnBahanBaru" data-i18n="tombol_bahan_baru">+ Bahan Baru</button>
+        </h2>
+        <input id="inCariBahan" data-i18n-ph="cari_bahan_ph" placeholder="Cari nama bahan..." oninput="renderDaftarBahan()">
+        <div id="listBahanStok" style="margin-top:10px"></div>
+      </div>
+
+      <div class="card">
         <h2 data-i18n="riwayat_terakhir_stok">Riwayat Pergerakan Terakhir</h2>
         <div id="listRiwayatStokSemua"></div>
       </div>
@@ -424,12 +433,16 @@
 
     <div id="stokSheetTambahWrap">
       <label data-i18n="jumlah_tambah">Jumlah tambah</label>
-      <div class="stok-quick-row">
-        <button type="button" class="btn-ghost" onclick="setCepatTambahStok(5)">+5</button>
-        <button type="button" class="btn-ghost" onclick="setCepatTambahStok(10)">+10</button>
-        <button type="button" class="btn-ghost" onclick="setCepatTambahStok(20)">+20</button>
+      <div class="stok-quick-row" id="stokQuickRow">
+        <button type="button" class="btn-ghost" id="stokQuick1" onclick="setCepatTambahStok(5)">+5</button>
+        <button type="button" class="btn-ghost" id="stokQuick2" onclick="setCepatTambahStok(10)">+10</button>
+        <button type="button" class="btn-ghost" id="stokQuick3" onclick="setCepatTambahStok(20)">+20</button>
       </div>
       <input id="inTambahJumlahStok" type="number" min="1" step="1" style="margin-top:8px" placeholder="10">
+      <div id="stokSheetHargaBeliWrap" class="hidden">
+        <label data-i18n="harga_beli_opsional">Harga beli (opsional)</label>
+        <input id="inTambahHargaBeli" type="number" min="0" step="any" placeholder="0">
+      </div>
       <label data-i18n="pilih_sebab">Sebab</label>
       <select id="inTambahSebabPilih" onchange="toggleSebabLainStok('tambah')">
         <option value="beli_pagi" data-i18n="sebab_beli_pagi">Beli / Buat pagi</option>
@@ -454,6 +467,56 @@
     <div class="row" style="margin-top:14px">
       <button type="button" class="btn-ghost" onclick="tutupSheetStok()" data-i18n="batal">Batal</button>
       <button type="button" class="btn-primary" id="btnSimpanStokSheet" onclick="simpanSheetStok(this)" data-i18n="simpan_stok">Simpan Stok</button>
+    </div>
+  </div>
+</div>
+
+<div id="modalBahanBaruBos" class="modal modal-sheet no-print" onclick="if(event.target===this)tutupSheetBahanBaru()">
+  <div class="modal-box">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+      <h2 style="margin:0;font-size:17px" data-i18n="panel_bahan_baru">Bahan Baru</h2>
+      <button type="button" class="btn-ghost" style="min-height:34px;padding:4px 10px" onclick="tutupSheetBahanBaru()" data-i18n="tutup">Tutup</button>
+    </div>
+    <label data-i18n="nama_bahan">Nama Bahan</label>
+    <input id="inBahanBaruNama" data-i18n-ph="nama_bahan_ph" placeholder="Contoh: Ayam, Beras">
+    <label data-i18n="satuan_bahan">Satuan</label>
+    <input id="inBahanBaruSatuan" data-i18n-ph="satuan_bahan_ph" placeholder="Contoh: g, ml, biji, ikat">
+    <div class="row" style="margin-top:8px">
+      <div>
+        <label data-i18n="stok_awal_bahan">Stok awal</label>
+        <input id="inBahanBaruStokAwal" type="number" min="0" step="any" placeholder="0">
+      </div>
+      <div>
+        <label data-i18n="harga_beli_opsional">Harga beli (opsional)</label>
+        <input id="inBahanBaruHargaBeli" type="number" min="0" step="any" placeholder="0">
+      </div>
+    </div>
+    <p class="muted text-danger" id="bahanBaruErr" style="margin:8px 0 0"></p>
+    <div class="row" style="margin-top:14px">
+      <button type="button" class="btn-ghost" onclick="tutupSheetBahanBaru()" data-i18n="batal">Batal</button>
+      <button type="button" class="btn-primary" id="btnSimpanBahanBaru" onclick="simpanBahanBaru(this)" data-i18n="simpan_bahan">Simpan Bahan</button>
+    </div>
+  </div>
+</div>
+
+<div id="modalRincianBos" class="modal modal-sheet no-print" onclick="if(event.target===this)tutupSheetRincianMenu()">
+  <div class="modal-box">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+      <h2 style="margin:0;font-size:17px" data-i18n="panel_rincian_menu">Rincian Menu</h2>
+      <button type="button" class="btn-ghost" style="min-height:34px;padding:4px 10px" onclick="tutupSheetRincianMenu()" data-i18n="tutup">Tutup</button>
+    </div>
+    <p class="muted" id="rincianSheetSub" style="margin:6px 0 10px"></p>
+    <div class="stok-rincian-preview">
+      <span class="muted" style="font-size:12.5px;font-weight:700" data-i18n="rincian_perkiraan_porsi">Perkiraan porsi tersedia</span>
+      <b id="rincianPreviewPorsi" class="stok-qty-big">-</b>
+    </div>
+    <div id="listRincianRows"></div>
+    <button type="button" class="btn-ghost" style="width:100%;margin-top:4px" id="btnTambahBarisRincian" onclick="tambahBarisRincian()" data-i18n="rincian_tambah_baris">+ Tambah Bahan</button>
+    <p class="muted" style="font-size:12px;margin:8px 0 0" data-i18n="rincian_kosong_manual">Daftar kosong berarti stok porsi diisi manual.</p>
+    <p class="muted text-danger" id="rincianSheetErr" style="margin:8px 0 0"></p>
+    <div class="row" style="margin-top:14px">
+      <button type="button" class="btn-ghost" onclick="tutupSheetRincianMenu()" data-i18n="batal">Batal</button>
+      <button type="button" class="btn-primary" id="btnSimpanRincian" onclick="simpanRincianMenu(this)" data-i18n="rincian_simpan">Simpan Rincian</button>
     </div>
   </div>
 </div>

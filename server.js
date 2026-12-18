@@ -281,6 +281,8 @@ function isSensitivePath(reqPath) {
     '/metadata.json',
     '/.env',
     '/.env.example',
+    '/.assetsignore',
+    '/_headers',
     '/RESTORE.md',
   ]);
   return (
@@ -288,7 +290,9 @@ function isSensitivePath(reqPath) {
     reqPath.endsWith('.sql') ||
     reqPath.startsWith('/tests/') ||
     reqPath.startsWith('/.github/') ||
-    reqPath.startsWith('/private_backups/')
+    reqPath.startsWith('/private_backups/') ||
+    reqPath.startsWith('/docs/') ||
+    reqPath.startsWith('/scripts/')
   );
 }
 
@@ -316,6 +320,10 @@ async function startServer() {
     RESEND_API_KEY: process.env.RESEND_API_KEY || '',
     PAYMENT_WEBHOOK_SECRET: process.env.PAYMENT_WEBHOOK_SECRET || '',
     OTP_FROM_EMAIL: process.env.OTP_FROM_EMAIL || 'otp@kasirmudah.app',
+    CF_ACCOUNT_ID: process.env.CF_ACCOUNT_ID || '',
+    CF_API_TOKEN: process.env.CF_API_TOKEN || '',
+    CF_D1_DATABASE_ID: process.env.CF_D1_DATABASE_ID || '',
+    BACKUP_ALERT_EMAIL: process.env.BACKUP_ALERT_EMAIL || '',
   };
 
   const app = express();

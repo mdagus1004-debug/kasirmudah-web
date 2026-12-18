@@ -1081,6 +1081,238 @@ function preparePergerakanStok(env, {
   );
 }
 
+function roundQty(v) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return 0;
+  return Math.round(n * 1e6) / 1e6;
+}
+
+function parseNonNegReal(raw) {
+  if (raw === undefined || raw === null || String(raw).trim() === '') return null;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < 0) return null;
+  return roundQty(n);
+}
+
+function parsePosReal(raw) {
+  if (raw === undefined || raw === null || String(raw).trim() === '') return null;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n <= 0) return null;
+  return roundQty(n);
+}
+
+function parseOptionalHargaBeli(raw) {
+  if (raw === undefined || raw === null || String(raw).trim() === '') {
+    return { ok: true, value: null };
+  }
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < 0) return { ok: false, value: null };
+  return { ok: true, value: roundQty(n) };
+}
+
+function formatBahanRow(b) {
+  if (!b) return null;
+  const id = b.id || b.$id || '';
+  return {
+    id,
+    $id: id,
+    nama: String(b.nama || ''),
+    satuan: String(b.satuan || ''),
+    stok: roundQty(b.stok),
+    harga_beli: (b.harga_beli === null || b.harga_beli === undefined || b.harga_beli === '') ? null : roundQty(b.harga_beli),
+    created_at: b.created_at || b.$createdAt || '',
+    updated_at: b.updated_at || b.$updatedAt || '',
+  };
+}
+
+function hitungPorsiDariRincian(rincianRows, bahanById) {
+  if (!Array.isArray(rincianRows) || rincianRows.length === 0) return null;
+  let minPorsi = Infinity;
+  for (const r of rincianRows) {
+    const qtyPerPorsi = Number(r.qty);
+    if (!Number.isFinite(qtyPerPorsi) || qtyPerPorsi <= 0) return 0;
+    const b = bahanById instanceof Map ? bahanById.get(r.bahan_id) : (bahanById && bahanById[r.bahan_id]);
+    const stokBahan = b ? Number(b.stok) : 0;
+    if (!Number.isFinite(stokBahan) || stokBahan <= 0) return 0;
+    const porsi = Math.floor((roundQty(stokBahan) + 1e-9) / qtyPerPorsi);
+    if (porsi < minPorsi) minPorsi = porsi;
+  }
+  return Number.isFinite(minPorsi) ? Math.max(0, minPorsi) : 0;
+}
+
+async function prepareHitungUlangPorsiMenu(env, kedai, menuIds, now, stokOverrideByBahanId = null, preloaded = null) {
+  const uniqueIds = Array.from(new Set((Array.isArray(menuIds) ? menuIds : []).filter(Boolean)));
+  if (!uniqueIds.length) return { stmts: [], updatedMenus: [], porsiByMenuId: new Map() };
+  const allRincian = preloaded && preloaded.allRincian
+    ? preloaded.allRincian
+    : await d1All(env, 'rincian_menu', 'SELECT * FROM rincian_menu WHERE kedai = ?', [kedai]);
+  const allBahan = preloaded && preloaded.allBahan
+    ? preloaded.allBahan
+    : await d1All(env, 'bahan', 'SELECT * FROM bahan WHERE kedai = ?', [kedai]);
+  const allMenus = preloaded && preloaded.allMenus
+    ? preloaded.allMenus
+    : await d1All(env, 'menus', 'SELECT * FROM menus WHERE kedai = ?', [kedai]);
+
+  const bahanMap = new Map();
+  for (const b of allBahan) {
+    const stokVal = (stokOverrideByBahanId && stokOverrideByBahanId.has(b.id))
+      ? roundQty(stokOverrideByBahanId.get(b.id))
+      : roundQty(b.stok);
+    bahanMap.set(b.id, { ...b, stok: stokVal });
+  }
+  const menuMap = new Map(allMenus.map((m) => [m.id, m]));
+  const rincianByMenu = new Map();
+  for (const r of allRincian) {
+    if (!rincianByMenu.has(r.menu_id)) rincianByMenu.set(r.menu_id, []);
+    rincianByMenu.get(r.menu_id).push(r);
+  }
+
+  const stmts = [];
+  const updatedMenus = [];
+  const porsiByMenuId = new Map();
+  for (const mid of uniqueIds) {
+    const rRows = rincianByMenu.get(mid) || [];
+    if (!rRows.length) continue;
+    const porsiBaru = hitungPorsiDariRincian(rRows, bahanMap);
+    porsiByMenuId.set(mid, porsiBaru);
+    const mRow = menuMap.get(mid);
+    if (!mRow) continue;
+    const stokLama = Math.max(0, Number(mRow.stok) || 0);
+    if (porsiBaru !== stokLama) {
+      stmts.push(
+        env.DB.prepare('UPDATE menus SET stok = ?, updated_at = ? WHERE id = ? AND kedai = ?')
+          .bind(porsiBaru, now, mid, kedai)
+      );
+      updatedMenus.push({
+        menu_id: mid,
+        nama: String(mRow.nama || ''),
+        stok_sebelum: stokLama,
+        stok_sesudah: porsiBaru,
+        menuRow: { ...mRow, stok: porsiBaru, updated_at: now, $updatedAt: now },
+      });
+    }
+  }
+  return { stmts, updatedMenus, porsiByMenuId };
+}
+
+async function hitungUlangPorsiDariBahan(env, kedai, bahanIds, now, stokOverrideByBahanId = null, preloaded = null) {
+  const targetSet = new Set((Array.isArray(bahanIds) ? bahanIds : []).filter(Boolean));
+  if (!targetSet.size) return { stmts: [], updatedMenus: [], porsiByMenuId: new Map(), menuIds: [] };
+  const allRincian = preloaded && preloaded.allRincian
+    ? preloaded.allRincian
+    : await d1All(env, 'rincian_menu', 'SELECT * FROM rincian_menu WHERE kedai = ?', [kedai]);
+  const affectedMenuIds = [];
+  for (const r of allRincian) {
+    if (targetSet.has(r.bahan_id)) affectedMenuIds.push(r.menu_id);
+  }
+  const res = await prepareHitungUlangPorsiMenu(env, kedai, affectedMenuIds, now, stokOverrideByBahanId, {
+    ...(preloaded || {}),
+    allRincian,
+  });
+  return { ...res, menuIds: Array.from(new Set(affectedMenuIds)) };
+}
+
+async function broadcastMenuUpdates(env, ctx, kedai, updatedMenus) {
+  if (!Array.isArray(updatedMenus) || !updatedMenus.length) return null;
+  const versiMenu = await bumpShopMenuVersion(env, kedai);
+  for (const item of updatedMenus) {
+    broadcastToKedai(env, ctx, kedai, 'menu_updated', { ...(item.menuRow || {}), id: item.menu_id, stok: item.stok_sesudah, versi_menu: versiMenu }, ALL_SHOP_ROLES);
+  }
+  return versiMenu;
+}
+
+async function buildReturOrderStokStmts(env, auth, existing, orderId, primaryStmt, now, sebab) {
+  const menuId = String(existing.menu_id || '').trim();
+  if (!menuId) return { didRetur: false, stmts: [], updatedMenus: [] };
+  const menuRow = await d1First(env, 'menus', 'SELECT * FROM menus WHERE id = ? AND kedai = ? LIMIT 1', [menuId, auth.kode]);
+  if (!menuRow) return { didRetur: false, stmts: [], updatedMenus: [] };
+
+  const orderQty = Math.max(1, Math.floor(Number(existing.qty) || 1));
+  const actor = getActorFromAuth(auth);
+  const rincianRows = await d1All(env, 'rincian_menu', 'SELECT * FROM rincian_menu WHERE kedai = ? AND menu_id = ?', [auth.kode, menuId]);
+
+  if (!rincianRows.length) {
+    const stokSebelum = Number(menuRow.stok) || 0;
+    const stokSesudah = stokSebelum + orderQty;
+    const incMenuStmt = env.DB.prepare('UPDATE menus SET stok = stok + ?, updated_at = ? WHERE id = ? AND kedai = ?')
+      .bind(orderQty, now, menuId, auth.kode);
+    const psStmt = preparePergerakanStok(env, {
+      kedai: auth.kode,
+      menuId,
+      jenis: 'retur',
+      qty: orderQty,
+      stokSebelum,
+      stokSesudah,
+      sebab,
+      refJenis: 'order',
+      refId: orderId,
+      olehRole: actor.oleh_role,
+      olehNama: actor.oleh_nama,
+      now,
+    });
+    return { didRetur: true, isBahan: false, stmts: [primaryStmt, incMenuStmt, psStmt], updatedMenus: [] };
+  }
+
+  const allBahan = await d1All(env, 'bahan', 'SELECT * FROM bahan WHERE kedai = ?', [auth.kode]);
+  const bahanMap = new Map(allBahan.map((b) => [b.id, b]));
+  const stmts = [primaryStmt];
+  const overrideMap = new Map();
+  const touchedBahanIds = [];
+  for (const r of rincianRows) {
+    const b = bahanMap.get(r.bahan_id);
+    if (!b) continue;
+    const retQty = roundQty((Number(r.qty) || 0) * orderQty);
+    if (retQty <= 0) continue;
+    const before = overrideMap.has(b.id) ? overrideMap.get(b.id) : roundQty(b.stok);
+    const after = roundQty(before + retQty);
+    overrideMap.set(b.id, after);
+    touchedBahanIds.push(b.id);
+    stmts.push(
+      env.DB.prepare('UPDATE bahan SET stok = stok + ?, updated_at = ? WHERE id = ? AND kedai = ?')
+        .bind(retQty, now, b.id, auth.kode)
+    );
+    stmts.push(
+      preparePergerakanStok(env, {
+        kedai: auth.kode,
+        menuId,
+        bahanId: b.id,
+        jenis: 'retur',
+        qty: retQty,
+        stokSebelum: before,
+        stokSesudah: after,
+        sebab,
+        refJenis: 'order',
+        refId: orderId,
+        olehRole: actor.oleh_role,
+        olehNama: actor.oleh_nama,
+        now,
+      })
+    );
+  }
+  const recalc = await hitungUlangPorsiDariBahan(env, auth.kode, touchedBahanIds, now, overrideMap, { allBahan });
+  stmts.push(...recalc.stmts);
+  const menuStokSebelum = Math.max(0, Number(menuRow.stok) || 0);
+  const menuStokSesudah = recalc.porsiByMenuId.has(menuId) ? recalc.porsiByMenuId.get(menuId) : menuStokSebelum;
+  stmts.push(
+    preparePergerakanStok(env, {
+      kedai: auth.kode,
+      menuId,
+      bahanId: null,
+      jenis: 'retur',
+      qty: orderQty,
+      stokSebelum: menuStokSebelum,
+      stokSesudah: menuStokSesudah,
+      sebab,
+      refJenis: 'order',
+      refId: orderId,
+      olehRole: actor.oleh_role,
+      olehNama: actor.oleh_nama,
+      now,
+    })
+  );
+  return { didRetur: true, isBahan: true, stmts, updatedMenus: recalc.updatedMenus };
+}
+
 function normalizeTimezone(tz) {
   let t = String(tz || '').trim();
   if (t === 'Asia/Singapura') t = 'Asia/Singapore';
@@ -4151,6 +4383,9 @@ export default {
         if (!existing) return json({ ok: false, error: 'Menu tidak ditemukan.' }, 404);
         if (String(existing.kedai || '').trim().toUpperCase() !== auth.kode) return json({ ok: false, error: 'Akses ditolak: beda warung.' }, 403);
         const raw = (body?.data && typeof body.data === 'object') ? body.data : {};
+        if (auth.role !== 'bos' && raw.stok !== undefined) {
+          return json({ ok: false, error: 'Akses ditolak: hanya pemilik (bos) yang boleh mengubah stok menu.' }, 403);
+        }
         const patch = {};
         if (auth.role === 'bos') {
           if (raw.nama !== undefined && String(raw.nama).trim()) patch.nama = String(raw.nama).trim();
@@ -4161,19 +4396,21 @@ export default {
           if (raw.stok !== undefined && Number.isFinite(Number(raw.stok)) && Number(raw.stok) >= 0) patch.stok = Math.floor(Number(raw.stok));
           if (raw.diskon !== undefined && Number.isFinite(Number(raw.diskon))) patch.diskon = Math.min(100, Math.max(0, Math.floor(Number(raw.diskon))));
           if (raw.foto_url !== undefined) patch.foto_url = String(raw.foto_url).trim();
-        } else {
-          if (raw.stok !== undefined && Number.isFinite(Number(raw.stok)) && Number(raw.stok) >= 0) {
-            patch.stok = Math.floor(Number(raw.stok));
-          }
         }
         if (!Object.keys(patch).length) return json({ ok: false, error: 'Tidak ada field valid untuk diupdate oleh peran ini.' }, 400);
+        const stokSebelum = Number(existing.stok) || 0;
+        const delta = patch.stok !== undefined ? (Number(patch.stok) - stokSebelum) : 0;
+        if (patch.stok !== undefined && delta !== 0) {
+          const hasRincian = await d1First(env, 'rincian_menu', 'SELECT * FROM rincian_menu WHERE kedai = ? AND menu_id = ? LIMIT 1', [auth.kode, id]);
+          if (hasRincian) {
+            return json({ ok: false, error: 'Stok menu ini mengikuti bahan dan tidak bisa diubah manual.' }, 400);
+          }
+        }
         const now = new Date().toISOString();
         const cols = Object.keys(patch);
         const sets = cols.map(c => c + ' = ?');
         sets.push('updated_at = ?');
         const vals = [...cols.map(c => patch[c]), now, id];
-        const stokSebelum = Number(existing.stok) || 0;
-        const delta = patch.stok !== undefined ? (Number(patch.stok) - stokSebelum) : 0;
         if (patch.stok !== undefined && delta !== 0) {
           const actor = getActorFromAuth(auth);
           const sebab = String(raw?.sebab ?? body?.sebab ?? '').trim();
@@ -4214,7 +4451,10 @@ export default {
         const existing = await getD1RowById(env, 'menus', id);
         if (!existing) return json({ ok: false, error: 'Menu tidak ditemukan.' }, 404);
         if (String(existing.kedai || '').trim().toUpperCase() !== auth.kode) return json({ ok: false, error: 'Akses ditolak: beda warung.' }, 403);
-        await d1Run(env, 'DELETE FROM menus WHERE id = ?', [id]);
+        await env.DB.batch([
+          env.DB.prepare('DELETE FROM rincian_menu WHERE kedai = ? AND menu_id = ?').bind(auth.kode, id),
+          env.DB.prepare('DELETE FROM menus WHERE id = ?').bind(id),
+        ]);
         const versiMenu = await bumpShopMenuVersion(env, auth.kode);
         broadcastToKedai(env, ctx, auth.kode, 'menu_deleted', { id, versi_menu: versiMenu }, ALL_SHOP_ROLES);
         return json({ ok: true, versi_menu: versiMenu });
@@ -4227,7 +4467,14 @@ export default {
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
-        const rawMenus = await d1All(env, 'menus', 'SELECT * FROM menus WHERE kedai = ?', [auth.kode]);
+        const [rawMenus, rawRincian] = await Promise.all([
+          d1All(env, 'menus', 'SELECT * FROM menus WHERE kedai = ?', [auth.kode]),
+          d1All(env, 'rincian_menu', 'SELECT * FROM rincian_menu WHERE kedai = ?', [auth.kode]),
+        ]);
+        const rincianCountMap = new Map();
+        for (const r of rawRincian) {
+          rincianCountMap.set(r.menu_id, (rincianCountMap.get(r.menu_id) || 0) + 1);
+        }
         const rows = rawMenus
           .map((m) => ({
             id: m.id,
@@ -4235,6 +4482,8 @@ export default {
             nama: String(m.nama || ''),
             stok: Math.max(0, Number(m.stok) || 0),
             aktif: m.aktif !== undefined ? (m.aktif === true || Number(m.aktif) === 1) : true,
+            dari_bahan: (rincianCountMap.get(m.id) || 0) > 0,
+            jumlah_bahan: rincianCountMap.get(m.id) || 0,
           }))
           .sort((a, b) => {
             if (a.stok !== b.stok) return a.stok - b.stok;
@@ -4259,6 +4508,10 @@ export default {
         const existing = await getD1RowById(env, 'menus', menuId);
         if (!existing) return json({ ok: false, error: 'Menu tidak ditemukan.' }, 404);
         if (String(existing.kedai || '').trim().toUpperCase() !== auth.kode) return json({ ok: false, error: 'Akses ditolak: beda warung.' }, 403);
+        const hasRincian = await d1First(env, 'rincian_menu', 'SELECT * FROM rincian_menu WHERE kedai = ? AND menu_id = ? LIMIT 1', [auth.kode, menuId]);
+        if (hasRincian) {
+          return json({ ok: false, error: 'Stok menu ini mengikuti bahan dan tidak bisa diubah manual.' }, 400);
+        }
         const stokSebelum = Math.max(0, Number(existing.stok) || 0);
         const stokSesudah = stokSebelum + jumlahInt;
         const sebab = String(body?.sebab || '').trim();
@@ -4306,6 +4559,10 @@ export default {
         const existing = await getD1RowById(env, 'menus', menuId);
         if (!existing) return json({ ok: false, error: 'Menu tidak ditemukan.' }, 404);
         if (String(existing.kedai || '').trim().toUpperCase() !== auth.kode) return json({ ok: false, error: 'Akses ditolak: beda warung.' }, 403);
+        const hasRincian = await d1First(env, 'rincian_menu', 'SELECT * FROM rincian_menu WHERE kedai = ? AND menu_id = ? LIMIT 1', [auth.kode, menuId]);
+        if (hasRincian) {
+          return json({ ok: false, error: 'Stok menu ini mengikuti bahan dan tidak bisa diubah manual.' }, 400);
+        }
         const stokSebelum = Math.max(0, Number(existing.stok) || 0);
         const stokBaruInt = Math.floor(stokBaruNum);
         const delta = stokBaruInt - stokSebelum;
@@ -4348,34 +4605,447 @@ export default {
         const rawBatas = Number(body?.batas);
         const batas = (Number.isFinite(rawBatas) && rawBatas > 0) ? Math.min(100, Math.floor(rawBatas)) : 50;
         const menuIdFilter = String(body?.menu_id || '').trim();
+        const bahanIdFilter = String(body?.bahan_id || '').trim();
         const where = ['kedai = ?'];
         const params = [auth.kode];
         if (menuIdFilter) {
           where.push('menu_id = ?');
           params.push(menuIdFilter);
         }
-        const [movRows, menuRows] = await Promise.all([
+        if (bahanIdFilter) {
+          where.push('bahan_id = ?');
+          params.push(bahanIdFilter);
+        }
+        const [movRows, menuRows, bahanRows] = await Promise.all([
           d1All(env, 'pergerakan_stok', 'SELECT * FROM pergerakan_stok WHERE ' + where.join(' AND ') + ' ORDER BY created_at DESC, rowid DESC LIMIT ' + batas, params),
           d1All(env, 'menus', 'SELECT * FROM menus WHERE kedai = ?', [auth.kode]),
+          d1All(env, 'bahan', 'SELECT * FROM bahan WHERE kedai = ?', [auth.kode]),
         ]);
         const menuNameMap = new Map(menuRows.map((m) => [m.id, String(m.nama || '')]));
-        const rows = movRows.map((r) => ({
-          id: r.id,
-          $id: r.id,
-          menu_id: r.menu_id || '',
-          nama_menu: menuNameMap.get(r.menu_id || '') || '',
-          jenis: r.jenis || '',
-          qty: Number(r.qty) || 0,
-          stok_sebelum: Number(r.stok_sebelum) || 0,
-          stok_sesudah: Number(r.stok_sesudah) || 0,
-          sebab: r.sebab || '',
-          ref_jenis: r.ref_jenis || '',
-          ref_id: r.ref_id || '',
-          oleh_role: r.oleh_role || '',
-          oleh_nama: r.oleh_nama || '',
-          created_at: r.created_at || '',
-        }));
+        const bahanMap = new Map(bahanRows.map((b) => [b.id, b]));
+        const rows = movRows.map((r) => {
+          const bId = r.bahan_id || '';
+          const bObj = bId ? bahanMap.get(bId) : null;
+          return {
+            id: r.id,
+            $id: r.id,
+            menu_id: r.menu_id || '',
+            nama_menu: menuNameMap.get(r.menu_id || '') || '',
+            bahan_id: bId,
+            nama_bahan: bObj ? String(bObj.nama || '') : '',
+            satuan_bahan: bObj ? String(bObj.satuan || '') : '',
+            is_bahan: Boolean(bId),
+            jenis: r.jenis || '',
+            qty: roundQty(r.qty),
+            stok_sebelum: roundQty(r.stok_sebelum),
+            stok_sesudah: roundQty(r.stok_sesudah),
+            sebab: r.sebab || '',
+            ref_jenis: r.ref_jenis || '',
+            ref_id: r.ref_id || '',
+            oleh_role: r.oleh_role || '',
+            oleh_nama: r.oleh_nama || '',
+            created_at: r.created_at || '',
+          };
+        });
         return json({ ok: true, rows });
+      }
+
+      // BAHAN BAKU (/api/bahan/*) — khusus role bos
+      if (path === '/api/bahan/list' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const rawBahan = await d1All(env, 'bahan', 'SELECT * FROM bahan WHERE kedai = ?', [auth.kode]);
+        const rows = rawBahan
+          .map(formatBahanRow)
+          .sort((a, b) => a.nama.localeCompare(b.nama));
+        return json({ ok: true, rows });
+      }
+      if (path === '/api/bahan/buat' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const nama = String(body?.nama || '').trim().slice(0, 120);
+        if (!nama) return json({ ok: false, error: 'Nama bahan wajib diisi.' }, 400);
+        const satuan = String(body?.satuan ?? '').trim().slice(0, 40);
+        const stokAwal = (body?.stok_awal === undefined || body?.stok_awal === null || String(body.stok_awal).trim() === '')
+          ? 0
+          : parseNonNegReal(body.stok_awal);
+        if (stokAwal === null) return json({ ok: false, error: 'stok_awal tidak boleh negatif dan harus angka valid.' }, 400);
+        const hb = parseOptionalHargaBeli(body?.harga_beli);
+        if (!hb.ok) return json({ ok: false, error: 'harga_beli tidak valid.' }, 400);
+        const dup = await d1First(env, 'bahan', 'SELECT * FROM bahan WHERE kedai = ? AND LOWER(nama) = ? LIMIT 1', [auth.kode, nama.toLowerCase()]);
+        if (dup) return json({ ok: false, error: 'Nama bahan "' + nama + '" sudah ada di kedai ini.' }, 409);
+        const rid = makeRowIdSafe(body?.rowId);
+        const now = new Date().toISOString();
+        if (stokAwal > 0) {
+          const actor = getActorFromAuth(auth, 'BOS');
+          const insStmt = env.DB.prepare(
+            'INSERT INTO bahan (id, kedai, nama, satuan, stok, harga_beli, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+          ).bind(rid, auth.kode, nama, satuan, stokAwal, hb.value, now, now);
+          const psStmt = preparePergerakanStok(env, {
+            kedai: auth.kode,
+            menuId: null,
+            bahanId: rid,
+            jenis: 'awal',
+            qty: stokAwal,
+            stokSebelum: 0,
+            stokSesudah: stokAwal,
+            sebab: String(body?.sebab || '').trim(),
+            refJenis: 'bahan',
+            refId: rid,
+            olehRole: actor.oleh_role,
+            olehNama: actor.oleh_nama,
+            now,
+          });
+          await env.DB.batch([insStmt, psStmt]);
+        } else {
+          await d1Run(
+            env,
+            'INSERT INTO bahan (id, kedai, nama, satuan, stok, harga_beli, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+            [rid, auth.kode, nama, satuan, stokAwal, hb.value, now, now]
+          );
+        }
+        const created = await getD1RowById(env, 'bahan', rid);
+        return json({ ok: true, row: formatBahanRow(created) });
+      }
+      if (path === '/api/bahan/tambah' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const bahanId = String(body?.bahan_id || '').trim();
+        if (!bahanId) return json({ ok: false, error: 'bahan_id wajib diisi.' }, 400);
+        const jumlah = parsePosReal(body?.jumlah);
+        if (jumlah === null) return json({ ok: false, error: 'Jumlah tambah bahan harus lebih dari 0.' }, 400);
+        const hasHargaBeli = body?.harga_beli !== undefined && body?.harga_beli !== null && String(body.harga_beli).trim() !== '';
+        const hb = hasHargaBeli ? parseOptionalHargaBeli(body.harga_beli) : { ok: true, value: null };
+        if (!hb.ok) return json({ ok: false, error: 'harga_beli tidak valid.' }, 400);
+        const existing = await getD1RowById(env, 'bahan', bahanId);
+        if (!existing) return json({ ok: false, error: 'Bahan tidak ditemukan.' }, 404);
+        if (String(existing.kedai || '').trim().toUpperCase() !== auth.kode) return json({ ok: false, error: 'Akses ditolak: beda warung.' }, 403);
+        const stokSebelum = roundQty(existing.stok);
+        const stokSesudah = roundQty(stokSebelum + jumlah);
+        const sebab = String(body?.sebab || '').trim();
+        const now = new Date().toISOString();
+        const actor = getActorFromAuth(auth, 'BOS');
+        const updStmt = hasHargaBeli
+          ? env.DB.prepare('UPDATE bahan SET stok = stok + ?, harga_beli = ?, updated_at = ? WHERE id = ? AND kedai = ?')
+            .bind(jumlah, hb.value, now, bahanId, auth.kode)
+          : env.DB.prepare('UPDATE bahan SET stok = stok + ?, updated_at = ? WHERE id = ? AND kedai = ?')
+            .bind(jumlah, now, bahanId, auth.kode);
+        const psStmt = preparePergerakanStok(env, {
+          kedai: auth.kode,
+          menuId: null,
+          bahanId,
+          jenis: 'masuk',
+          qty: jumlah,
+          stokSebelum,
+          stokSesudah,
+          sebab,
+          refJenis: 'bahan',
+          refId: bahanId,
+          olehRole: actor.oleh_role,
+          olehNama: actor.oleh_nama,
+          now,
+        });
+        const recalc = await hitungUlangPorsiDariBahan(env, auth.kode, [bahanId], now, new Map([[bahanId, stokSesudah]]));
+        await env.DB.batch([updStmt, psStmt, ...recalc.stmts]);
+        const updated = await getD1RowById(env, 'bahan', bahanId);
+        const versiMenu = await broadcastMenuUpdates(env, ctx, auth.kode, recalc.updatedMenus);
+        return json({
+          ok: true,
+          stok_baru: roundQty(updated?.stok ?? stokSesudah),
+          row: formatBahanRow(updated),
+          menu_diperbarui: recalc.updatedMenus.map((u) => ({ menu_id: u.menu_id, nama: u.nama, stok_sebelum: u.stok_sebelum, stok_sesudah: u.stok_sesudah })),
+          ...(versiMenu !== null ? { versi_menu: versiMenu } : {}),
+        });
+      }
+      if (path === '/api/bahan/atur' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const bahanId = String(body?.bahan_id || '').trim();
+        if (!bahanId) return json({ ok: false, error: 'bahan_id wajib diisi.' }, 400);
+        const stokBaru = parseNonNegReal(body?.stok_baru);
+        if (stokBaru === null) return json({ ok: false, error: 'stok_baru tidak boleh negatif dan harus angka valid.' }, 400);
+        const sebab = String(body?.sebab || '').trim();
+        if (!sebab) return json({ ok: false, error: 'Sebab wajib diisi untuk pengaturan stok bahan.' }, 400);
+        const existing = await getD1RowById(env, 'bahan', bahanId);
+        if (!existing) return json({ ok: false, error: 'Bahan tidak ditemukan.' }, 404);
+        if (String(existing.kedai || '').trim().toUpperCase() !== auth.kode) return json({ ok: false, error: 'Akses ditolak: beda warung.' }, 403);
+        const stokSebelum = roundQty(existing.stok);
+        const delta = roundQty(stokBaru - stokSebelum);
+        if (delta === 0) {
+          return json({ ok: true, stok_baru: stokSebelum, delta: 0, row: formatBahanRow(existing), menu_diperbarui: [] });
+        }
+        const now = new Date().toISOString();
+        const actor = getActorFromAuth(auth, 'BOS');
+        const jenis = delta > 0 ? 'masuk' : 'penyesuaian';
+        const updStmt = env.DB.prepare('UPDATE bahan SET stok = ?, updated_at = ? WHERE id = ? AND kedai = ?')
+          .bind(stokBaru, now, bahanId, auth.kode);
+        const psStmt = preparePergerakanStok(env, {
+          kedai: auth.kode,
+          menuId: null,
+          bahanId,
+          jenis,
+          qty: delta,
+          stokSebelum,
+          stokSesudah: stokBaru,
+          sebab,
+          refJenis: 'bahan',
+          refId: bahanId,
+          olehRole: actor.oleh_role,
+          olehNama: actor.oleh_nama,
+          now,
+        });
+        const recalc = await hitungUlangPorsiDariBahan(env, auth.kode, [bahanId], now, new Map([[bahanId, stokBaru]]));
+        await env.DB.batch([updStmt, psStmt, ...recalc.stmts]);
+        const updated = await getD1RowById(env, 'bahan', bahanId);
+        const versiMenu = await broadcastMenuUpdates(env, ctx, auth.kode, recalc.updatedMenus);
+        return json({
+          ok: true,
+          stok_baru: roundQty(updated?.stok ?? stokBaru),
+          delta,
+          row: formatBahanRow(updated),
+          menu_diperbarui: recalc.updatedMenus.map((u) => ({ menu_id: u.menu_id, nama: u.nama, stok_sebelum: u.stok_sebelum, stok_sesudah: u.stok_sesudah })),
+          ...(versiMenu !== null ? { versi_menu: versiMenu } : {}),
+        });
+      }
+      if (path === '/api/bahan/hapus' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const bahanId = String(body?.bahan_id || '').trim();
+        if (!bahanId) return json({ ok: false, error: 'bahan_id wajib diisi.' }, 400);
+        const existing = await getD1RowById(env, 'bahan', bahanId);
+        if (!existing) return json({ ok: false, error: 'Bahan tidak ditemukan.' }, 404);
+        if (String(existing.kedai || '').trim().toUpperCase() !== auth.kode) return json({ ok: false, error: 'Akses ditolak: beda warung.' }, 403);
+        const usedRows = await d1All(env, 'rincian_menu', 'SELECT * FROM rincian_menu WHERE kedai = ? AND bahan_id = ?', [auth.kode, bahanId]);
+        if (usedRows.length > 0) {
+          const allMenus = await d1All(env, 'menus', 'SELECT * FROM menus WHERE kedai = ?', [auth.kode]);
+          const menuMap = new Map(allMenus.map((m) => [m.id, String(m.nama || '')]));
+          const menuNames = Array.from(new Set(usedRows.map((r) => menuMap.get(r.menu_id) || r.menu_id))).sort((a, b) => a.localeCompare(b));
+          return json({
+            ok: false,
+            inUse: true,
+            menu_names: menuNames,
+            error: 'Bahan "' + existing.nama + '" masih dipakai oleh menu: ' + menuNames.join(', ') + '.',
+          }, 409);
+        }
+        await d1Run(env, 'DELETE FROM bahan WHERE id = ? AND kedai = ?', [bahanId, auth.kode]);
+        return json({ ok: true, id: bahanId });
+      }
+
+      // RINCIAN MENU (/api/rincian/*) — khusus role bos
+      if (path === '/api/rincian/list' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const menuId = String(body?.menu_id || '').trim();
+        if (!menuId) return json({ ok: false, error: 'menu_id wajib diisi.' }, 400);
+        const menuRow = await getD1RowById(env, 'menus', menuId);
+        if (!menuRow) return json({ ok: false, error: 'Menu tidak ditemukan.' }, 404);
+        if (String(menuRow.kedai || '').trim().toUpperCase() !== auth.kode) return json({ ok: false, error: 'Akses ditolak: beda warung.' }, 403);
+        const [rincianRows, bahanRows] = await Promise.all([
+          d1All(env, 'rincian_menu', 'SELECT * FROM rincian_menu WHERE kedai = ? AND menu_id = ?', [auth.kode, menuId]),
+          d1All(env, 'bahan', 'SELECT * FROM bahan WHERE kedai = ?', [auth.kode]),
+        ]);
+        const bahanMap = new Map(bahanRows.map((b) => [b.id, b]));
+        const rows = rincianRows
+          .map((r) => {
+            const b = bahanMap.get(r.bahan_id);
+            return {
+              id: r.id,
+              $id: r.id,
+              menu_id: r.menu_id,
+              bahan_id: r.bahan_id,
+              nama_bahan: b ? String(b.nama || '') : '',
+              satuan: b ? String(b.satuan || '') : String(r.satuan || ''),
+              qty: roundQty(r.qty),
+              stok_bahan: b ? roundQty(b.stok) : 0,
+            };
+          })
+          .sort((a, b) => a.nama_bahan.localeCompare(b.nama_bahan));
+        const porsiTersedia = hitungPorsiDariRincian(rows, bahanMap);
+        return json({
+          ok: true,
+          menu_id: menuId,
+          nama_menu: String(menuRow.nama || ''),
+          porsi_tersedia: porsiTersedia,
+          rows,
+        });
+      }
+      if (path === '/api/rincian/atur' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const menuId = String(body?.menu_id || '').trim();
+        if (!menuId) return json({ ok: false, error: 'menu_id wajib diisi.' }, 400);
+        if (!Array.isArray(body?.rincian)) return json({ ok: false, error: 'rincian harus berupa array.' }, 400);
+        const menuRow = await getD1RowById(env, 'menus', menuId);
+        if (!menuRow) return json({ ok: false, error: 'Menu tidak ditemukan.' }, 404);
+        if (String(menuRow.kedai || '').trim().toUpperCase() !== auth.kode) return json({ ok: false, error: 'Akses ditolak: beda warung.' }, 403);
+
+        const [oldRincian, allBahan] = await Promise.all([
+          d1All(env, 'rincian_menu', 'SELECT * FROM rincian_menu WHERE kedai = ? AND menu_id = ?', [auth.kode, menuId]),
+          d1All(env, 'bahan', 'SELECT * FROM bahan WHERE kedai = ?', [auth.kode]),
+        ]);
+        const bahanMap = new Map(allBahan.map((b) => [b.id, b]));
+
+        const seen = new Set();
+        const cleanItems = [];
+        for (const item of body.rincian) {
+          const bId = String(item?.bahan_id || '').trim();
+          if (!bId) return json({ ok: false, error: 'bahan_id pada setiap baris rincian wajib diisi.' }, 400);
+          if (seen.has(bId)) return json({ ok: false, error: 'Bahan tidak boleh dobel dalam satu rincian menu.' }, 400);
+          const qtyVal = parsePosReal(item?.qty);
+          if (qtyVal === null) return json({ ok: false, error: 'qty rincian harus lebih dari 0.' }, 400);
+          if (!bahanMap.has(bId)) {
+            const otherBahan = await getD1RowById(env, 'bahan', bId);
+            if (otherBahan) return json({ ok: false, error: 'Akses ditolak: bahan milik kedai lain.' }, 403);
+            return json({ ok: false, error: 'Bahan tidak ditemukan di kedai ini: ' + bId }, 404);
+          }
+          seen.add(bId);
+          cleanItems.push({ bahan_id: bId, qty: qtyVal, bahan: bahanMap.get(bId) });
+        }
+
+        const wasBerincian = oldRincian.length > 0;
+        const nowBerincian = cleanItems.length > 0;
+        const stokLama = Math.max(0, Number(menuRow.stok) || 0);
+        const now = new Date().toISOString();
+        const actor = getActorFromAuth(auth, 'BOS');
+        const stmts = [
+          env.DB.prepare('DELETE FROM rincian_menu WHERE kedai = ? AND menu_id = ?').bind(auth.kode, menuId),
+        ];
+        for (const it of cleanItems) {
+          const rId = makeRowIdSafe();
+          stmts.push(
+            env.DB.prepare(
+              'INSERT INTO rincian_menu (id, kedai, menu_id, bahan_id, qty, satuan, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+            ).bind(rId, auth.kode, menuId, it.bahan_id, it.qty, String(it.bahan.satuan || ''), now, now)
+          );
+        }
+
+        let stokBaru = stokLama;
+        if (nowBerincian) {
+          stokBaru = hitungPorsiDariRincian(cleanItems, bahanMap);
+          const delta = stokBaru - stokLama;
+          if (stokBaru !== stokLama) {
+            stmts.push(
+              env.DB.prepare('UPDATE menus SET stok = ?, updated_at = ? WHERE id = ? AND kedai = ?')
+                .bind(stokBaru, now, menuId, auth.kode)
+            );
+          }
+          if (!wasBerincian && delta !== 0) {
+            stmts.push(
+              preparePergerakanStok(env, {
+                kedai: auth.kode,
+                menuId,
+                bahanId: null,
+                jenis: 'penyesuaian',
+                qty: delta,
+                stokSebelum: stokLama,
+                stokSesudah: stokBaru,
+                sebab: 'Pasang rincian',
+                refJenis: 'rincian',
+                refId: menuId,
+                olehRole: actor.oleh_role,
+                olehNama: actor.oleh_nama,
+                now,
+              })
+            );
+          } else if (wasBerincian && delta !== 0) {
+            stmts.push(
+              preparePergerakanStok(env, {
+                kedai: auth.kode,
+                menuId,
+                bahanId: null,
+                jenis: 'penyesuaian',
+                qty: delta,
+                stokSebelum: stokLama,
+                stokSesudah: stokBaru,
+                sebab: 'Ubah rincian',
+                refJenis: 'rincian',
+                refId: menuId,
+                olehRole: actor.oleh_role,
+                olehNama: actor.oleh_nama,
+                now,
+              })
+            );
+          }
+        } else if (wasBerincian) {
+          const porsiAkhir = hitungPorsiDariRincian(oldRincian, bahanMap);
+          stokBaru = porsiAkhir !== null ? porsiAkhir : stokLama;
+          const delta = stokBaru - stokLama;
+          if (stokBaru !== stokLama) {
+            stmts.push(
+              env.DB.prepare('UPDATE menus SET stok = ?, updated_at = ? WHERE id = ? AND kedai = ?')
+                .bind(stokBaru, now, menuId, auth.kode)
+            );
+          }
+          stmts.push(
+            preparePergerakanStok(env, {
+              kedai: auth.kode,
+              menuId,
+              bahanId: null,
+              jenis: 'penyesuaian',
+              qty: delta,
+              stokSebelum: stokLama,
+              stokSesudah: stokBaru,
+              sebab: 'Lepas rincian',
+              refJenis: 'rincian',
+              refId: menuId,
+              olehRole: actor.oleh_role,
+              olehNama: actor.oleh_nama,
+              now,
+            })
+          );
+        }
+
+        await env.DB.batch(stmts);
+        const [updatedMenu, savedRincian, versiMenu] = await Promise.all([
+          getD1RowById(env, 'menus', menuId),
+          d1All(env, 'rincian_menu', 'SELECT * FROM rincian_menu WHERE kedai = ? AND menu_id = ?', [auth.kode, menuId]),
+          bumpShopMenuVersion(env, auth.kode),
+        ]);
+        broadcastToKedai(env, ctx, auth.kode, 'menu_updated', { ...(updatedMenu || {}), versi_menu: versiMenu }, ALL_SHOP_ROLES);
+        const rincianOut = savedRincian
+          .map((r) => {
+            const b = bahanMap.get(r.bahan_id);
+            return {
+              id: r.id,
+              $id: r.id,
+              menu_id: r.menu_id,
+              bahan_id: r.bahan_id,
+              nama_bahan: b ? String(b.nama || '') : '',
+              satuan: b ? String(b.satuan || '') : String(r.satuan || ''),
+              qty: roundQty(r.qty),
+              stok_bahan: b ? roundQty(b.stok) : 0,
+            };
+          })
+          .sort((a, b) => a.nama_bahan.localeCompare(b.nama_bahan));
+        return json({
+          ok: true,
+          menu_id: menuId,
+          stok_baru: Number(updatedMenu?.stok ?? stokBaru),
+          dari_bahan: nowBerincian,
+          rincian: rincianOut,
+          versi_menu: versiMenu,
+        });
       }
 
       // ORDER PROXY (/api/order/*)
@@ -4464,39 +5134,115 @@ export default {
         if (!menuRow) {
           return json({ ok: false, error: 'Menu tidak ditemukan di kedai ini: ' + menuId }, 404);
         }
-        const stokSebelum = Number(menuRow.stok) || 0;
-        if (stokSebelum < qty) {
-          return json({
-            ok: false,
-            insufficientStock: true,
-            error: 'Stok "' + (menuRow.nama || menu) + '" tidak cukup (sisa ' + stokSebelum + ', minta ' + qty + ').',
-          }, 400);
-        }
-        const stokSesudah = stokSebelum - qty;
+        const rincianRows = await d1All(env, 'rincian_menu', 'SELECT * FROM rincian_menu WHERE kedai = ? AND menu_id = ?', [auth.kode, menuId]);
         const actor = getActorFromAuth(auth, pelayan || kasir || (auth.isKatalog ? 'Katalog' : ''));
         const now = new Date().toISOString();
-        const decMenuStmt = env.DB.prepare(
-          'UPDATE menus SET stok = stok - ?, updated_at = ? WHERE id = ? AND kedai = ?'
-        ).bind(qty, now, menuId, auth.kode);
         const insertOrderStmt = env.DB.prepare(
           'INSERT INTO orders (id, kedai, meja, menu, menu_id, qty, status, harga, total, harga_asli, diskon, pelayan, kasir, bayar, items, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
         ).bind(rid, auth.kode, meja, menu, menuId, qty, status, hargaStr, totalStr, hargaAsli, diskon, pelayan, kasir, bayar, items, now, now);
-        const psStmt = preparePergerakanStok(env, {
-          kedai: auth.kode,
-          menuId,
-          jenis: 'jual',
-          qty: -qty,
-          stokSebelum,
-          stokSesudah,
-          sebab: 'Order ' + meja + ' (' + status + ')',
-          refJenis: 'order',
-          refId: rid,
-          olehRole: actor.oleh_role,
-          olehNama: actor.oleh_nama,
-          now,
-        });
+
+        let updatedMenusFromBahan = [];
+        let batchStmts = [];
+        if (!rincianRows.length) {
+          const stokSebelum = Number(menuRow.stok) || 0;
+          if (stokSebelum < qty) {
+            return json({
+              ok: false,
+              insufficientStock: true,
+              error: 'Stok "' + (menuRow.nama || menu) + '" tidak cukup (sisa ' + stokSebelum + ', minta ' + qty + ').',
+            }, 400);
+          }
+          const stokSesudah = stokSebelum - qty;
+          const decMenuStmt = env.DB.prepare(
+            'UPDATE menus SET stok = stok - ?, updated_at = ? WHERE id = ? AND kedai = ?'
+          ).bind(qty, now, menuId, auth.kode);
+          const psStmt = preparePergerakanStok(env, {
+            kedai: auth.kode,
+            menuId,
+            jenis: 'jual',
+            qty: -qty,
+            stokSebelum,
+            stokSesudah,
+            sebab: 'Order ' + meja + ' (' + status + ')',
+            refJenis: 'order',
+            refId: rid,
+            olehRole: actor.oleh_role,
+            olehNama: actor.oleh_nama,
+            now,
+          });
+          batchStmts = [decMenuStmt, insertOrderStmt, psStmt];
+        } else {
+          const allBahan = await d1All(env, 'bahan', 'SELECT * FROM bahan WHERE kedai = ?', [auth.kode]);
+          const bahanMap = new Map(allBahan.map((b) => [b.id, b]));
+          const plan = [];
+          for (const r of rincianRows) {
+            const b = bahanMap.get(r.bahan_id);
+            const qtyPerPorsi = Number(r.qty) || 0;
+            const need = roundQty(qtyPerPorsi * qty);
+            const avail = b ? roundQty(b.stok) : 0;
+            if (!b || need <= 0 || avail + 1e-9 < need) {
+              const sat = b && b.satuan ? ' ' + b.satuan : '';
+              return json({
+                ok: false,
+                insufficientStock: true,
+                error: 'Stok bahan "' + (b ? b.nama : r.bahan_id) + '" tidak cukup untuk "' + (menuRow.nama || menu) + '" (sisa ' + avail + sat + ', butuh ' + need + sat + ').',
+              }, 400);
+            }
+            plan.push({ b, need, avail, after: roundQty(avail - need) });
+          }
+          const overrideMap = new Map();
+          const touchedBahanIds = [];
+          for (const p of plan) {
+            overrideMap.set(p.b.id, p.after);
+            touchedBahanIds.push(p.b.id);
+            batchStmts.push(
+              env.DB.prepare('UPDATE bahan SET stok = stok - ?, updated_at = ? WHERE id = ? AND kedai = ?')
+                .bind(p.need, now, p.b.id, auth.kode)
+            );
+            batchStmts.push(
+              preparePergerakanStok(env, {
+                kedai: auth.kode,
+                menuId,
+                bahanId: p.b.id,
+                jenis: 'jual',
+                qty: -p.need,
+                stokSebelum: p.avail,
+                stokSesudah: p.after,
+                sebab: 'Order ' + meja + ' (' + status + ')',
+                refJenis: 'order',
+                refId: rid,
+                olehRole: actor.oleh_role,
+                olehNama: actor.oleh_nama,
+                now,
+              })
+            );
+          }
+          batchStmts.push(insertOrderStmt);
+          const recalc = await hitungUlangPorsiDariBahan(env, auth.kode, touchedBahanIds, now, overrideMap, { allBahan });
+          batchStmts.push(...recalc.stmts);
+          updatedMenusFromBahan = recalc.updatedMenus;
+          const menuStokSebelum = Math.max(0, Number(menuRow.stok) || 0);
+          const menuStokSesudah = recalc.porsiByMenuId.has(menuId) ? recalc.porsiByMenuId.get(menuId) : menuStokSebelum;
+          batchStmts.push(
+            preparePergerakanStok(env, {
+              kedai: auth.kode,
+              menuId,
+              bahanId: null,
+              jenis: 'jual',
+              qty: -qty,
+              stokSebelum: menuStokSebelum,
+              stokSesudah: menuStokSesudah,
+              sebab: 'Order ' + meja + ' (' + status + ')',
+              refJenis: 'order',
+              refId: rid,
+              olehRole: actor.oleh_role,
+              olehNama: actor.oleh_nama,
+              now,
+            })
+          );
+        }
         try {
-          await env.DB.batch([decMenuStmt, insertOrderStmt, psStmt]);
+          await env.DB.batch(batchStmts);
         } catch (err) {
           if (isCheckConstraintError(err)) {
             return json({
@@ -4513,6 +5259,9 @@ export default {
         }
         const created = await getD1RowById(env, 'orders', rid);
         broadcastToKedai(env, ctx, auth.kode, 'order_created', created, ALL_SHOP_ROLES);
+        if (updatedMenusFromBahan.length) {
+          await broadcastMenuUpdates(env, ctx, auth.kode, updatedMenusFromBahan);
+        }
         return json({ ok: true, row: created });
       }
       if (path === '/api/order/update' && method === 'POST') {
@@ -4528,6 +5277,9 @@ export default {
         if (String(existing.kedai || '').trim().toUpperCase() !== auth.kode) return json({ ok: false, error: 'Akses ditolak: beda warung.' }, 403);
 
         const raw = (body?.data && typeof body.data === 'object') ? body.data : {};
+        if (raw.qty !== undefined) {
+          return json({ ok: false, error: 'Field qty tidak boleh diubah lewat /api/order/update. Gunakan /api/order/split.' }, 400);
+        }
         const curStatus = String(existing.status || '').toLowerCase();
         if (curStatus === 'selesai' && raw.status !== undefined && String(raw.status).toLowerCase() !== 'selesai') {
           return json({ ok: false, error: 'Order selesai terkunci, tidak bisa diubah statusnya.' }, 409);
@@ -4542,7 +5294,6 @@ export default {
         const patch = {};
         if (raw.status !== undefined) patch.status = String(raw.status).trim().toLowerCase();
         if (raw.meja !== undefined) patch.meja = String(raw.meja).trim();
-        if (raw.qty !== undefined && Number.isFinite(Number(raw.qty)) && Number(raw.qty) >= 1) patch.qty = Math.floor(Number(raw.qty));
         if (raw.harga !== undefined) patch.harga = String(raw.harga);
         if (raw.total !== undefined) patch.total = String(raw.total);
         if (raw.diskon !== undefined && Number.isFinite(Number(raw.diskon))) patch.diskon = Math.min(100, Math.max(0, Math.floor(Number(raw.diskon))));
@@ -4560,33 +5311,16 @@ export default {
 
         const isCancelling = patch.status === 'batal' && curStatus !== 'batal';
         const shouldReturnStock = isCancelling && (curStatus === 'baru' || curStatus === 'tunggu');
-        const menuId = String(existing.menu_id || '').trim();
         let didReturBatch = false;
-        if (shouldReturnStock && menuId) {
-          const menuRow = await d1First(env, 'menus', 'SELECT * FROM menus WHERE id = ? AND kedai = ? LIMIT 1', [menuId, auth.kode]);
-          if (menuRow) {
-            const orderQty = Math.max(1, Math.floor(Number(existing.qty) || 1));
-            const stokSebelum = Number(menuRow.stok) || 0;
-            const stokSesudah = stokSebelum + orderQty;
-            const actor = getActorFromAuth(auth);
-            const updateOrderStmt = env.DB.prepare('UPDATE orders SET ' + sets.join(', ') + ' WHERE id = ?').bind(...vals);
-            const incMenuStmt = env.DB.prepare('UPDATE menus SET stok = stok + ?, updated_at = ? WHERE id = ? AND kedai = ?').bind(orderQty, now, menuId, auth.kode);
-            const psStmt = preparePergerakanStok(env, {
-              kedai: auth.kode,
-              menuId,
-              jenis: 'retur',
-              qty: orderQty,
-              stokSebelum,
-              stokSesudah,
-              sebab: String(raw?.sebab ?? body?.sebab ?? ('Batal order dari status ' + curStatus)).trim(),
-              refJenis: 'order',
-              refId: id,
-              olehRole: actor.oleh_role,
-              olehNama: actor.oleh_nama,
-              now,
-            });
-            await env.DB.batch([updateOrderStmt, incMenuStmt, psStmt]);
+        let updatedMenusFromRetur = [];
+        if (shouldReturnStock) {
+          const updateOrderStmt = env.DB.prepare('UPDATE orders SET ' + sets.join(', ') + ' WHERE id = ?').bind(...vals);
+          const sebab = String(raw?.sebab ?? body?.sebab ?? ('Batal order dari status ' + curStatus)).trim();
+          const ret = await buildReturOrderStokStmts(env, auth, existing, id, updateOrderStmt, now, sebab);
+          if (ret.didRetur) {
+            await env.DB.batch(ret.stmts);
             didReturBatch = true;
+            updatedMenusFromRetur = ret.updatedMenus || [];
           }
         }
         if (!didReturBatch) {
@@ -4594,6 +5328,9 @@ export default {
         }
         const updated = await getD1RowById(env, 'orders', id);
         broadcastToKedai(env, ctx, auth.kode, 'order_updated', updated, ALL_SHOP_ROLES);
+        if (updatedMenusFromRetur.length) {
+          await broadcastMenuUpdates(env, ctx, auth.kode, updatedMenusFromRetur);
+        }
         return json({ ok: true, row: updated });
       }
       if (path === '/api/order/split' && method === 'POST') {
@@ -4695,11 +5432,30 @@ export default {
         const existing = await getD1RowById(env, 'orders', id);
         if (!existing) return json({ ok: false, error: 'Order tidak ditemukan.' }, 404);
         if (String(existing.kedai || '').trim().toUpperCase() !== auth.kode) return json({ ok: false, error: 'Akses ditolak: beda warung.' }, 403);
-        if (String(existing.status || '').toLowerCase() === 'selesai' && auth.role !== 'bos') {
-          return json({ ok: false, error: 'Hanya BOS yang boleh menghapus/mengarsip order selesai.' }, 403);
+        const curStatus = String(existing.status || '').trim().toLowerCase();
+        if (curStatus === 'batal') {
+          await d1Run(env, 'DELETE FROM orders WHERE id = ?', [id]);
+          broadcastToKedai(env, ctx, auth.kode, 'order_deleted', { id }, ALL_SHOP_ROLES);
+          return json({ ok: true });
         }
-        await d1Run(env, 'DELETE FROM orders WHERE id = ?', [id]);
+        if (curStatus !== 'baru' && curStatus !== 'tunggu') {
+          return json({ ok: false, error: 'Pesanan berstatus "' + (curStatus || 'tidak dikenal') + '" tidak boleh dihapus.' }, 409);
+        }
+        const now = new Date().toISOString();
+        const delStmt = env.DB.prepare('DELETE FROM orders WHERE id = ?').bind(id);
+        const sebab = String(body?.sebab || ('Hapus order dari status ' + curStatus)).trim();
+        const ret = await buildReturOrderStokStmts(env, auth, existing, id, delStmt, now, sebab);
+        let updatedMenusFromRetur = [];
+        if (ret.didRetur) {
+          await env.DB.batch(ret.stmts);
+          updatedMenusFromRetur = ret.updatedMenus || [];
+        } else {
+          await d1Run(env, 'DELETE FROM orders WHERE id = ?', [id]);
+        }
         broadcastToKedai(env, ctx, auth.kode, 'order_deleted', { id }, ALL_SHOP_ROLES);
+        if (updatedMenusFromRetur.length) {
+          await broadcastMenuUpdates(env, ctx, auth.kode, updatedMenusFromRetur);
+        }
         return json({ ok: true });
       }
 
