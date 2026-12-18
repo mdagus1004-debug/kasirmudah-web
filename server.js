@@ -32,6 +32,22 @@ function createD1Database(schemaPath) {
       const makeBound = (boundParams) => {
         const params = boundParams.map(normalizeParam);
         return {
+          _execSync() {
+            const stmt = sqlite.prepare(sql);
+            if (/^\s*(SELECT|PRAGMA)\b/i.test(sql)) {
+              const rows = stmt.all(...params).map(toPlainRow);
+              return { results: rows, success: true, meta: { changes: 0 } };
+            }
+            const info = stmt.run(...params);
+            return {
+              results: [],
+              success: true,
+              meta: {
+                changes: Number(info && info.changes) || 0,
+                last_row_id: Number(info && info.lastInsertRowid) || 0,
+              },
+            };
+          },
           async all() {
             const stmt = sqlite.prepare(sql);
             const rows = stmt.all(...params).map(toPlainRow);
@@ -70,6 +86,24 @@ function createD1Database(schemaPath) {
           return makeBound([]).run();
         },
       };
+    },
+    async batch(statements) {
+      const list = Array.isArray(statements) ? statements : [];
+      sqlite.exec('BEGIN IMMEDIATE');
+      try {
+        const results = [];
+        for (const s of list) {
+          if (!s || typeof s._execSync !== 'function') {
+            throw new Error('Invalid statement in batch()');
+          }
+          results.push(s._execSync());
+        }
+        sqlite.exec('COMMIT');
+        return results;
+      } catch (err) {
+        try { sqlite.exec('ROLLBACK'); } catch (_) {}
+        throw err;
+      }
     },
   };
 }
@@ -187,19 +221,28 @@ async function seedDemoShopIfEmpty(db, workerMod) {
   }
 
   const menus = [
-    ['mn_demo_1', 'Nasi Goreng Spesial', 15, 7, 'Dapur Utama', 'Makanan'],
-    ['mn_demo_2', 'Ayam Bakar Madu', 18, 9, 'Dapur Utama', 'Makanan'],
-    ['mn_demo_3', 'Es Teh Manis', 4, 1, 'Minuman', 'Minuman'],
-    ['mn_demo_4', 'Kopi Susu', 7, 2, 'Minuman', 'Minuman'],
+    ['mn_demo_1', 'Nasi Goreng Spesial', 15, 7, 'Dapur Utama', 'Makanan', 50],
+    ['mn_demo_2', 'Ayam Bakar Madu', 18, 9, 'Dapur Utama', 'Makanan', 50],
+    ['mn_demo_3', 'Es Teh Manis', 4, 1, 'Minuman', 'Minuman', 50],
+    ['mn_demo_4', 'Kopi Susu', 7, 2, 'Minuman', 'Minuman', 50],
   ];
-  for (const [id, nama, harga, modal, dapur, kategori] of menus) {
-    await db
-      .prepare(
+  const menuBatch = [];
+  for (let idx = 0; idx < menus.length; idx++) {
+    const [id, nama, harga, modal, dapur, kategori, stokAwal] = menus[idx];
+    menuBatch.push(
+      db.prepare(
         'INSERT INTO menus (id, kedai, nama, harga, modal, dapur, kategori, stok, diskon, foto_url, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-      )
-      .bind(id, kode, nama, harga, modal, dapur, kategori, 50, 0, '', now, now)
-      .run();
+      ).bind(id, kode, nama, harga, modal, dapur, kategori, stokAwal, 0, '', now, now)
+    );
+    if (stokAwal > 0) {
+      menuBatch.push(
+        db.prepare(
+          'INSERT INTO pergerakan_stok (id, kedai, menu_id, bahan_id, jenis, qty, stok_sebelum, stok_sesudah, sebab, ref_jenis, ref_id, oleh_role, oleh_nama, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        ).bind('ps_demo_' + (idx + 1), kode, id, '', 'awal', stokAwal, 0, stokAwal, 'Seed menu demo', 'seed', id, 'system', 'seed', now)
+      );
+    }
   }
+  await db.batch(menuBatch);
 
   const stafs = [
     ['st_demo_1', 'Ani', 'Kasir', pinKasirHash, ''],

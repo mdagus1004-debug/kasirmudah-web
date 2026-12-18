@@ -369,7 +369,7 @@ else s = s.replace(/,/g, '');
 let n = parseFloat(s);
 return isNaN(n) ? 0 : n;
 }
-function parseStok(v){ if(v === null || v === undefined || v === '') return 999; return Math.max(0, Math.floor(toAngka(v))); }
+function parseStok(v){ if(v === null || v === undefined || v === '') return 0; return Math.max(0, Math.floor(toAngka(v))); }
 function tzWarung(){ return typeof window.getTimezoneWarung === 'function' ? window.getTimezoneWarung(KODE) : 'Asia/Jakarta'; }
 function tzLabelShort(tz){
   if(tz === 'Asia/Kuala_Lumpur') return 'MYT';
@@ -566,13 +566,14 @@ let meta = typeof window.parseOrderMeta === 'function' ? window.parseOrderMeta(x
 let id = x.$id || x.id || '';
 let created = x.$createdAt || x.created_at || x.created || '';
 let updatedAt = x.$updatedAt || x.updated_at || created || '';
-return { id: id, meja: x.meja, menu: x.menu, qty: Math.max(1, toAngka(x.qty) || 1), status: x.status, created: created, updatedAt: updatedAt, harga: toAngka(x.harga), total: toAngka(x.total), diskon: Math.min(100, Math.max(0, toAngka(x.diskon))), pelayan: x.pelayan || '', kasir: x.kasir || '', bayar: x.bayar || '', catatan: meta.c || '', varian: meta.v || '', tipe: meta.tip || 'dine', grup: meta.g || '', meta: meta };
+return { id: id, meja: x.meja, menu: x.menu, menu_id: x.menu_id || '', qty: Math.max(1, toAngka(x.qty) || 1), status: x.status, created: created, updatedAt: updatedAt, harga: toAngka(x.harga), total: toAngka(x.total), diskon: Math.min(100, Math.max(0, toAngka(x.diskon))), pelayan: x.pelayan || '', kasir: x.kasir || '', bayar: x.bayar || '', catatan: meta.c || '', varian: meta.v || '', tipe: meta.tip || 'dine', grup: meta.g || '', meta: meta };
 }
 function mergePartialOrderBos(existing, d){
 if(d.meja !== undefined && d.menu !== undefined) return mapOrderRowBos(d);
 let next = Object.assign({}, existing);
 if(d.meja !== undefined) next.meja = d.meja;
 if(d.menu !== undefined) next.menu = d.menu;
+if(d.menu_id !== undefined) next.menu_id = d.menu_id || '';
 if(d.qty !== undefined) next.qty = Math.max(1, toAngka(d.qty) || 1);
 if(d.status !== undefined) next.status = d.status;
 if(d.harga !== undefined) next.harga = toAngka(d.harga);
@@ -1538,7 +1539,7 @@ if(!confirm('Timpa semua data?')) return;
 for(let x of db.dapurs) await delDoc('dapurs', x.id); for(let x of db.menus) await delDoc('menus', x.id); for(let x of db.mejas) await delDoc('mejas', x.id); for(let x of db.stafs) await delDoc('stafs', x.id); for(let x of db.orders) await delDoc('orders', x.id);
 let data = t === 'kopi' ? { dapurs: ['Bar Kopi', 'Dapur Snack'], menus: [ { n: 'Kopi Hitam', h: 8000, modal: 4000, d: 'Bar Kopi' }, { n: 'Es Kopi Susu', h: 15000, modal: 7000, d: 'Bar Kopi' }, { n: 'Roti Bakar', h: 10000, modal: 5000, d: 'Dapur Snack' } ], mejas: ['Meja 1', 'Meja 2', 'Meja 3', 'Take Away'], stafs: [ { n: 'Budi', p: 'Pelayan', pin: '1111', dapur: '' } ] } : { dapurs: ['Dapur Gorengan', 'Dapur Minuman'], menus: [ { n: 'Ayam Geprek', h: 18000, modal: 10000, d: 'Dapur Gorengan' }, { n: 'Nasi Goreng', h: 15000, modal: 8000, d: 'Dapur Gorengan' }, { n: 'Es Teh', h: 5000, modal: 2000, d: 'Dapur Minuman' } ], mejas: ['Meja 1', 'Meja 2', 'Meja 3', 'Meja 4', 'Meja 5', 'Take Away'], stafs: [ { n: 'Budi', p: 'Pelayan', pin: '1111', dapur: '' }, { n: 'Ani', p: 'Pelayan', pin: '2222', dapur: '' }, { n: 'Kasir', p: 'Kasir', pin: '3333', dapur: '' }, { n: 'Dedi', p: 'Dapur', pin: '4444', dapur: 'Dapur Gorengan' } ] };
 if(t === 'kosong') data = { dapurs: [], menus: [], mejas: [], stafs: [] };
-for(let v of data.dapurs) await addDoc('dapurs', { nama: v }); for(let m of data.menus) await addDoc('menus', { nama: m.n, harga: m.h, modal: m.modal, dapur: m.d, kategori: 'Makanan', stok: 999, diskon: 0 }); for(let v of data.mejas) await addDoc('mejas', { nama: v }); for(let s of data.stafs) await addDoc('stafs', { nama: s.n, peran: s.p, pin: s.pin, dapur: s.dapur || '' });
+for(let v of data.dapurs) await addDoc('dapurs', { nama: v }); for(let m of data.menus) await addDoc('menus', { nama: m.n, harga: m.h, modal: m.modal, dapur: m.d, kategori: 'Makanan', stok: 0, diskon: 0 }); for(let v of data.mejas) await addDoc('mejas', { nama: v }); for(let s of data.stafs) await addDoc('stafs', { nama: s.n, peran: s.p, pin: s.pin, dapur: s.dapur || '' });
 await tulisLog('LOAD_TEMPLATE', 'Template ' + t, '', ''); await loadAll(() => { renderRakit(); hitungOmset(); });
 }
 async function tambah(k, btnEl){
@@ -1641,7 +1642,7 @@ let stokEl = document.getElementById('inMenuStok');
 let discEl = document.getElementById('inMenuDiskon');
 let varEl = document.getElementById('inMenuVarian');
 let imgEl = document.getElementById('inMenuGambar');
-let stok = stokEl && stokEl.value !== '' ? parseInt(stokEl.value, 10) : 50;
+let stok = stokEl && stokEl.value !== '' ? parseInt(stokEl.value, 10) : 0;
 if(isNaN(stok) || stok < 0){ tampilFeedbackBos('error', 'Stok awal tidak valid!'); return alert('Stok awal tidak valid!'); }
 let disc = discEl && discEl.value !== '' ? parseInt(discEl.value, 10) : 0;
 if(isNaN(disc) || disc < 0 || disc > 100){ tampilFeedbackBos('error', 'Diskon harus 0 - 100%!'); return alert('Diskon harus 0 - 100%!'); }
@@ -2072,7 +2073,6 @@ setBtnBusy(btn, true, 'Menyelesaikan...');
 tampilFeedbackBos('loading', 'Menyelesaikan order "' + o.menu + '"...');
 try{
 await updDoc('orders', id, { status: 'selesai', kasir: o.kasir || 'BOS', bayar: o.bayar || 'Tunai', total: String(totalFinal) });
-if(m){ let stokBaru = Math.max(0, (m.stok || 0) - (o.qty || 1)); m.stok = stokBaru; await updDoc('menus', m.id, { stok: stokBaru }); }
 await tulisLog('SELESAI_BOS', o.meja + ' - ' + o.menu + ' x' + o.qty + ' ' + FM(totalFinal), o.status, 'selesai');
 if((await loadAll(hitungOmset)) === false) return;
 let msg = 'Order "' + o.menu + '" berhasil diselesaikan.';

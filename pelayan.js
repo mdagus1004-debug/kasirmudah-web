@@ -234,7 +234,7 @@ function toAngka(v){
   let n = parseFloat(s);
   return isNaN(n) ? 0 : n;
 }
-function parseStok(v){ if(v === null || v === undefined || v === '') return 999; return Math.max(0, Math.floor(toAngka(v))); }
+function parseStok(v){ if(v === null || v === undefined || v === '') return 0; return Math.max(0, Math.floor(toAngka(v))); }
 
 const API_PREFIX = { dapurs:'dapur', menus:'menu', mejas:'meja', stafs:'staf', orders:'order', logs:'log' };
 async function getAll(c){
@@ -376,14 +376,12 @@ function hargaDiskonMenu(m){
 }
 function stokSisa(nama){
   let m = db.menus.find(x => x.n === nama); if(!m) return 0;
-  let terpakai = db.orders.filter(o => o.menu === nama && o.status !== 'selesai' && o.status !== 'batal' && o.status !== 'tunggu').reduce((a, o) => a + (o.qty || 1), 0);
-  let diKeranjang = keranjang.filter(x => x.nama === nama).reduce((a, x) => a + (x.qty || 1), 0);
-  return Math.max(0, (m.stok || 0) - terpakai - diKeranjang);
+  let diKeranjang = keranjang.filter(x => (x.menuId && m.id) ? x.menuId === m.id : x.nama === nama).reduce((a, x) => a + (x.qty || 1), 0);
+  return Math.max(0, (m.stok || 0) - diKeranjang);
 }
 function stokSisaTanpaKeranjang(nama){
   let m = db.menus.find(x => x.n === nama); if(!m) return 0;
-  let terpakai = db.orders.filter(o => o.menu === nama && o.status !== 'selesai' && o.status !== 'batal' && o.status !== 'tunggu').reduce((a, o) => a + (o.qty || 1), 0);
-  return Math.max(0, (m.stok || 0) - terpakai);
+  return Math.max(0, (m.stok || 0));
 }
 
 let _loadedOncePelayan = false;
@@ -405,13 +403,14 @@ function mapOrderRowPelayan(x){
   let id = x.$id || x.id || '';
   let created = x.$createdAt || x.created_at || x.created || '';
   let updatedAt = x.$updatedAt || x.updated_at || created || '';
-  return { id: id, meja: x.meja, menu: x.menu, qty: Math.max(1, toAngka(x.qty) || 1), status: x.status, created: created, updatedAt: updatedAt, harga: toAngka(x.harga), total: toAngka(x.total), pelayan: x.pelayan || '', kasir: x.kasir || '', bayar: x.bayar || '', catatan: meta.c || '', varian: meta.v || '', tipe: meta.tip || 'dine', src: meta.src || '', payClaim: meta.pay || '', grup: meta.g || '' };
+  return { id: id, meja: x.meja, menu: x.menu, menu_id: x.menu_id || '', qty: Math.max(1, toAngka(x.qty) || 1), status: x.status, created: created, updatedAt: updatedAt, harga: toAngka(x.harga), total: toAngka(x.total), pelayan: x.pelayan || '', kasir: x.kasir || '', bayar: x.bayar || '', catatan: meta.c || '', varian: meta.v || '', tipe: meta.tip || 'dine', src: meta.src || '', payClaim: meta.pay || '', grup: meta.g || '' };
 }
 function mergePartialOrderPelayan(existing, d){
   if(d.meja !== undefined && d.menu !== undefined) return mapOrderRowPelayan(d);
   let next = Object.assign({}, existing);
   if(d.meja !== undefined) next.meja = d.meja;
   if(d.menu !== undefined) next.menu = d.menu;
+  if(d.menu_id !== undefined) next.menu_id = d.menu_id || '';
   if(d.qty !== undefined) next.qty = Math.max(1, toAngka(d.qty) || 1);
   if(d.status !== undefined) next.status = d.status;
   if(d.harga !== undefined) next.harga = toAngka(d.harga);
@@ -662,9 +661,9 @@ function tambahKeranjang(id, chosenVarian){
   let hd = hargaDiskonMenu(m);
   let hUnit = Math.round((hd.hAkhir + extra) * 100) / 100;
   let hAsliUnit = Math.round(((Number(m.h) || 0) + extra) * 100) / 100;
-  let ada = keranjang.find(x => x.nama === m.n && (x.varian || '') === vNama);
-  if(ada) ada.qty++;
-  else keranjang.push({ nama: m.n, varian: vNama, extraHarga: extra, harga: hUnit, hAsli: hAsliUnit, diskon: hd.disc, qty: 1, catatan: '' });
+  let ada = keranjang.find(x => (x.menuId ? x.menuId === m.id : x.nama === m.n) && (x.varian || '') === vNama);
+  if(ada){ ada.menuId = m.id; ada.qty++; }
+  else keranjang.push({ menuId: m.id, nama: m.n, varian: vNama, extraHarga: extra, harga: hUnit, hAsli: hAsliUnit, diskon: hd.disc, qty: 1, catatan: '' });
   setMsgPelayan('', false);
   simpanCartLokal();
   renderKeranjang(); renderPelayan();
@@ -881,9 +880,10 @@ async function kirimOrder(){
   if(!mejaPilih){ setMsgPelayan(TT('pilih_meja_dulu','Pilih meja dulu!'), true); return; }
   if(!keranjang.length){ setMsgPelayan(TT('keranjang_kosong','Keranjang kosong!'), true); return; }
   for(let item of keranjang){
-    let m = db.menus.find(x => x.n === item.nama);
+    let m = db.menus.find(x => (item.menuId ? x.id === item.menuId : x.n === item.nama)) || db.menus.find(x => x.n === item.nama);
     if(!m){ setMsgPelayan(item.nama + ' sudah dihapus dari menu. Hapus dari keranjang dulu.', true); return; }
-    let sisa = stokSisaTanpaKeranjang(item.nama);
+    if(!item.menuId) item.menuId = m.id;
+    let sisa = stokSisaTanpaKeranjang(m.n);
     if(item.qty > sisa){ setMsgPelayan(item.nama + ' stok tinggal ' + sisa + ', keranjang ' + item.qty + '. Kurangi dulu.', true); return; }
   }
   _sedangKirim = true;
@@ -900,6 +900,8 @@ async function kirimOrder(){
     for(let i = 0; i < snapshot.length; i++){
       let item = snapshot[i];
       if(!item._rowId) item._rowId = makeRowId();
+      let m = db.menus.find(x => (item.menuId ? x.id === item.menuId : x.n === item.nama)) || db.menus.find(x => x.n === item.nama);
+      let menuId = item.menuId || (m ? m.id : '');
       try{
         let totalItem = Math.round(item.harga * item.qty * 100) / 100;
         let metaStr = typeof window.buildOrderMeta === 'function' ? window.buildOrderMeta({ c: item.catatan || '', v: item.varian || '', tip: tipeOrderPelayan, src: 'pos', g: item._grupId || batchGrupId }) : '';
@@ -907,6 +909,7 @@ async function kirimOrder(){
           _rowId: item._rowId,
           meja: mejaPilih,
           menu: item.nama,
+          menu_id: menuId,
           qty: item.qty,
           status: 'baru',
           harga: String(item.harga),
