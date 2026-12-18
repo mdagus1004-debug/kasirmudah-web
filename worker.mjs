@@ -1569,7 +1569,7 @@ async function ensureGrowAiTables(env) {
   await env.DB.prepare(`CREATE TABLE IF NOT EXISTS grow_keputusan_riwayat (
     id TEXT PRIMARY KEY,
     kedai TEXT NOT NULL,
-    sumber_jenis TEXT NOT NULL CHECK (sumber_jenis IN ('saran', 'briefing', 'hasil_7_hari')),
+    sumber_jenis TEXT NOT NULL CHECK (sumber_jenis IN ('saran', 'briefing', 'hasil_7_hari', 'select')),
     referensi_id TEXT NOT NULL,
     tanggal TEXT NOT NULL,
     jenis TEXT NOT NULL DEFAULT '',
@@ -1584,6 +1584,34 @@ async function ensureGrowAiTables(env) {
     UNIQUE (kedai, sumber_jenis, referensi_id)
   )`).run();
   await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_grow_keputusan_kedai_created ON grow_keputusan_riwayat (kedai, created_at DESC)').run();
+  // Migrasi aman untuk tabel grow_keputusan_riwayat lama yang belum mengizinkan sumber_jenis 'select'
+  try {
+    const tblMeta = await env.DB.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'grow_keputusan_riwayat'").first();
+    const ddl = String(tblMeta?.sql || '');
+    if (ddl && !ddl.includes("'select'")) {
+      await env.DB.prepare(`CREATE TABLE grow_keputusan_riwayat_new (
+        id TEXT PRIMARY KEY,
+        kedai TEXT NOT NULL,
+        sumber_jenis TEXT NOT NULL CHECK (sumber_jenis IN ('saran', 'briefing', 'hasil_7_hari', 'select')),
+        referensi_id TEXT NOT NULL,
+        tanggal TEXT NOT NULL,
+        jenis TEXT NOT NULL DEFAULT '',
+        target_id TEXT NOT NULL DEFAULT '',
+        aksi_tipe TEXT NOT NULL DEFAULT '',
+        judul TEXT NOT NULL DEFAULT '',
+        keputusan TEXT NOT NULL CHECK (keputusan IN ('diterima', 'diabaikan', 'selesai', 'buat', 'tidak_cocok', 'dievaluasi')),
+        alasan TEXT NOT NULL DEFAULT '',
+        hasil_json TEXT NOT NULL DEFAULT '{}',
+        data_tipis INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+        UNIQUE (kedai, sumber_jenis, referensi_id)
+      )`).run();
+      await env.DB.prepare('INSERT INTO grow_keputusan_riwayat_new (id, kedai, sumber_jenis, referensi_id, tanggal, jenis, target_id, aksi_tipe, judul, keputusan, alasan, hasil_json, data_tipis, created_at) SELECT id, kedai, sumber_jenis, referensi_id, tanggal, jenis, target_id, aksi_tipe, judul, keputusan, alasan, hasil_json, data_tipis, created_at FROM grow_keputusan_riwayat').run();
+      await env.DB.prepare('DROP TABLE grow_keputusan_riwayat').run();
+      await env.DB.prepare('ALTER TABLE grow_keputusan_riwayat_new RENAME TO grow_keputusan_riwayat').run();
+      await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_grow_keputusan_kedai_created ON grow_keputusan_riwayat (kedai, created_at DESC)').run();
+    }
+  } catch (_) {}
   await env.DB.prepare(`CREATE TABLE IF NOT EXISTS grow_select_sesi (
     id TEXT PRIMARY KEY,
     kedai TEXT NOT NULL,
@@ -1599,11 +1627,20 @@ async function ensureGrowAiTables(env) {
     status_respon TEXT NOT NULL DEFAULT '' CHECK (status_respon IN ('', 'buat', 'tidak_cocok')),
     direspon_pada TEXT,
     oleh_nama TEXT NOT NULL DEFAULT '',
+    version INTEGER NOT NULL DEFAULT 1,
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     expires_at TEXT NOT NULL
   )`).run();
   await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_grow_select_sesi_kedai_exp ON grow_select_sesi (kedai, expires_at DESC)').run();
+  // Migrasi aman untuk tabel grow_select_sesi lama yang belum memiliki kolom version
+  try {
+    const infoSel = await env.DB.prepare('PRAGMA table_info(grow_select_sesi)').all();
+    const colsSel = new Set((infoSel?.results || []).map((r) => String(r.name || '').toLowerCase()));
+    if (colsSel.size > 0 && !colsSel.has('version')) {
+      await env.DB.prepare('ALTER TABLE grow_select_sesi ADD COLUMN version INTEGER NOT NULL DEFAULT 1').run();
+    }
+  } catch (_) {}
   if (typeof env.DB === 'object') _ensuredGrowAiDbs.add(env.DB);
 }
 
@@ -4067,6 +4104,7 @@ function formatGrowSelectSessionResponse(row) {
     pilihan: tahap === 'pilihan' && Array.isArray(pilihanObj?.pilihan) ? pilihanObj.pilihan : [],
     tindakan: tahap === 'tindakan' ? (tindakanObj || null) : null,
     status_respon: String(row?.status_respon || ''),
+    version: Math.max(1, Number(row?.version) || 1),
     expires_at: String(row?.expires_at || ''),
   };
 }
@@ -8202,17 +8240,17 @@ export default {
         const pilihanPayload = { judul_langkah: step.judul_langkah, pertanyaan: step.pertanyaan, pilihan: step.pilihan };
         await d1Run(
           env,
-          'INSERT INTO grow_select_sesi (id, kedai, pintu, bahasa, tingkat, tahap, jalur_json, riwayat_json, pilihan_json, tindakan_json, sumber, status_respon, direspon_pada, oleh_nama, created_at, updated_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          'INSERT INTO grow_select_sesi (id, kedai, pintu, bahasa, tingkat, tahap, jalur_json, riwayat_json, pilihan_json, tindakan_json, sumber, status_respon, direspon_pada, oleh_nama, version, created_at, updated_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
           [
             sesiId, auth.kode, pintu, bahasa, 1, 'pilihan',
             '[]', '[]', JSON.stringify(pilihanPayload), '{}',
-            step.sumber, '', null, '', nowIso, nowIso, expiresAt,
+            step.sumber, '', null, '', 1, nowIso, nowIso, expiresAt,
           ]
         );
         return json(formatGrowSelectSessionResponse({
           id: sesiId, kedai: auth.kode, pintu, bahasa, tingkat: 1, tahap: 'pilihan',
           jalur_json: '[]', pilihan_json: JSON.stringify(pilihanPayload), tindakan_json: '{}',
-          sumber: step.sumber, status_respon: '', expires_at: expiresAt,
+          sumber: step.sumber, status_respon: '', version: 1, expires_at: expiresAt,
         }));
       }
 
@@ -8259,6 +8297,18 @@ export default {
 
         const nowIso = nowDate.toISOString();
         const expiresAt = new Date(nowDate.getTime() + GROW_SELECT_SESSION_TTL_MS).toISOString();
+        const curVersion = Math.max(1, Number(sesi.version) || 1);
+        const nextVersion = curVersion + 1;
+        const makeConflictRes = async () => {
+          const latest = await getD1RowById(env, 'grow_select_sesi', sesiId);
+          const sameShop = latest && String(latest.kedai || '').trim().toUpperCase() === auth.kode;
+          return json({
+            ok: false,
+            conflict: true,
+            error: 'Sesi SELECT telah diperbarui. Memuat ulang sesi.',
+            sesi: sameShop ? formatGrowSelectSessionResponse(latest) : null,
+          }, 409);
+        };
 
         if (isTidakCocok) {
           const prevRejected = Array.isArray(ditolakMap[String(curTingkat)]) ? ditolakMap[String(curTingkat)] : [];
@@ -8269,16 +8319,18 @@ export default {
           const step = await generateGrowSelectOptionsStep(env, auth.kode, pintu, curTingkat, jalur, mergedRejected, metrics, riwayat30, bahasa, nowDate);
           const nextPilihan = { judul_langkah: step.judul_langkah, pertanyaan: step.pertanyaan, pilihan: step.pilihan };
           const nextRiwayat = { stack, ditolak: ditolakMap };
-          await d1Run(
+          const upd = await d1Run(
             env,
-            'UPDATE grow_select_sesi SET riwayat_json = ?, pilihan_json = ?, sumber = ?, updated_at = ?, expires_at = ? WHERE id = ? AND kedai = ?',
-            [JSON.stringify(nextRiwayat), JSON.stringify(nextPilihan), step.sumber, nowIso, expiresAt, sesiId, auth.kode]
+            'UPDATE grow_select_sesi SET riwayat_json = ?, pilihan_json = ?, sumber = ?, version = ?, updated_at = ?, expires_at = ? WHERE id = ? AND kedai = ? AND version = ?',
+            [JSON.stringify(nextRiwayat), JSON.stringify(nextPilihan), step.sumber, nextVersion, nowIso, expiresAt, sesiId, auth.kode, curVersion]
           );
+          if ((Number(upd?.meta?.changes) || 0) === 0) return await makeConflictRes();
           return json(formatGrowSelectSessionResponse({
             ...sesi,
             riwayat_json: JSON.stringify(nextRiwayat),
             pilihan_json: JSON.stringify(nextPilihan),
             sumber: step.sumber,
+            version: nextVersion,
             updated_at: nowIso,
             expires_at: expiresAt,
           }));
@@ -8308,11 +8360,12 @@ export default {
           const rejNext = Array.isArray(ditolakMap[String(nextTingkat)]) ? ditolakMap[String(nextTingkat)] : [];
           const step = await generateGrowSelectOptionsStep(env, auth.kode, pintu, nextTingkat, nextJalur, rejNext, metrics, riwayat30, bahasa, nowDate);
           const nextPilihan = { judul_langkah: step.judul_langkah, pertanyaan: step.pertanyaan, pilihan: step.pilihan };
-          await d1Run(
+          const upd = await d1Run(
             env,
-            'UPDATE grow_select_sesi SET tingkat = ?, tahap = ?, jalur_json = ?, riwayat_json = ?, pilihan_json = ?, sumber = ?, updated_at = ?, expires_at = ? WHERE id = ? AND kedai = ?',
-            [nextTingkat, 'pilihan', JSON.stringify(nextJalur), JSON.stringify(nextRiwayat), JSON.stringify(nextPilihan), step.sumber, nowIso, expiresAt, sesiId, auth.kode]
+            'UPDATE grow_select_sesi SET tingkat = ?, tahap = ?, jalur_json = ?, riwayat_json = ?, pilihan_json = ?, sumber = ?, version = ?, updated_at = ?, expires_at = ? WHERE id = ? AND kedai = ? AND version = ?',
+            [nextTingkat, 'pilihan', JSON.stringify(nextJalur), JSON.stringify(nextRiwayat), JSON.stringify(nextPilihan), step.sumber, nextVersion, nowIso, expiresAt, sesiId, auth.kode, curVersion]
           );
+          if ((Number(upd?.meta?.changes) || 0) === 0) return await makeConflictRes();
           return json(formatGrowSelectSessionResponse({
             ...sesi,
             tingkat: nextTingkat,
@@ -8321,6 +8374,7 @@ export default {
             riwayat_json: JSON.stringify(nextRiwayat),
             pilihan_json: JSON.stringify(nextPilihan),
             sumber: step.sumber,
+            version: nextVersion,
             updated_at: nowIso,
             expires_at: expiresAt,
           }));
@@ -8329,11 +8383,12 @@ export default {
         // Tingkat 3 selesai -> kartu tindakan akhir (MODEL_MAX)
         const allRejected = Object.values(ditolakMap).flat().filter(Boolean);
         const finalStep = await generateGrowSelectActionStep(env, auth.kode, pintu, nextJalur, allRejected, metrics, riwayat30, bahasa, nowDate);
-        await d1Run(
+        const upd = await d1Run(
           env,
-          'UPDATE grow_select_sesi SET tingkat = ?, tahap = ?, jalur_json = ?, riwayat_json = ?, tindakan_json = ?, sumber = ?, updated_at = ?, expires_at = ? WHERE id = ? AND kedai = ?',
-          [GROW_SELECT_MAX_DEPTH, 'tindakan', JSON.stringify(nextJalur), JSON.stringify(nextRiwayat), JSON.stringify(finalStep.tindakan), finalStep.sumber, nowIso, expiresAt, sesiId, auth.kode]
+          'UPDATE grow_select_sesi SET tingkat = ?, tahap = ?, jalur_json = ?, riwayat_json = ?, tindakan_json = ?, sumber = ?, version = ?, updated_at = ?, expires_at = ? WHERE id = ? AND kedai = ? AND version = ?',
+          [GROW_SELECT_MAX_DEPTH, 'tindakan', JSON.stringify(nextJalur), JSON.stringify(nextRiwayat), JSON.stringify(finalStep.tindakan), finalStep.sumber, nextVersion, nowIso, expiresAt, sesiId, auth.kode, curVersion]
         );
+        if ((Number(upd?.meta?.changes) || 0) === 0) return await makeConflictRes();
         return json(formatGrowSelectSessionResponse({
           ...sesi,
           tingkat: GROW_SELECT_MAX_DEPTH,
@@ -8342,6 +8397,7 @@ export default {
           riwayat_json: JSON.stringify(nextRiwayat),
           tindakan_json: JSON.stringify(finalStep.tindakan),
           sumber: finalStep.sumber,
+          version: nextVersion,
           updated_at: nowIso,
           expires_at: expiresAt,
         }));
@@ -8386,12 +8442,24 @@ export default {
         const prevSumber = String(prev?.sumber || 'aturan') === 'ai' ? 'ai' : 'aturan';
         const nowIso = nowDate.toISOString();
         const expiresAt = new Date(nowDate.getTime() + GROW_SELECT_SESSION_TTL_MS).toISOString();
+        const curVersion = Math.max(1, Number(sesi.version) || 1);
+        const nextVersion = curVersion + 1;
 
-        await d1Run(
+        const upd = await d1Run(
           env,
-          'UPDATE grow_select_sesi SET tingkat = ?, tahap = ?, jalur_json = ?, riwayat_json = ?, pilihan_json = ?, tindakan_json = ?, sumber = ?, updated_at = ?, expires_at = ? WHERE id = ? AND kedai = ?',
-          [prevTingkat, 'pilihan', JSON.stringify(nextJalur), JSON.stringify(nextRiwayat), JSON.stringify(prevPilihan), '{}', prevSumber, nowIso, expiresAt, sesiId, auth.kode]
+          'UPDATE grow_select_sesi SET tingkat = ?, tahap = ?, jalur_json = ?, riwayat_json = ?, pilihan_json = ?, tindakan_json = ?, sumber = ?, version = ?, updated_at = ?, expires_at = ? WHERE id = ? AND kedai = ? AND version = ?',
+          [prevTingkat, 'pilihan', JSON.stringify(nextJalur), JSON.stringify(nextRiwayat), JSON.stringify(prevPilihan), '{}', prevSumber, nextVersion, nowIso, expiresAt, sesiId, auth.kode, curVersion]
         );
+        if ((Number(upd?.meta?.changes) || 0) === 0) {
+          const latest = await getD1RowById(env, 'grow_select_sesi', sesiId);
+          const sameShop = latest && String(latest.kedai || '').trim().toUpperCase() === auth.kode;
+          return json({
+            ok: false,
+            conflict: true,
+            error: 'Sesi SELECT telah diperbarui. Memuat ulang sesi.',
+            sesi: sameShop ? formatGrowSelectSessionResponse(latest) : null,
+          }, 409);
+        }
         return json(formatGrowSelectSessionResponse({
           ...sesi,
           tingkat: prevTingkat,
@@ -8401,6 +8469,7 @@ export default {
           pilihan_json: JSON.stringify(prevPilihan),
           tindakan_json: '{}',
           sumber: prevSumber,
+          version: nextVersion,
           updated_at: nowIso,
           expires_at: expiresAt,
         }));
@@ -8439,14 +8508,26 @@ export default {
         const tz = await getShopTimezone(env, auth.kode);
         const tindakan = parseJsonSafe(sesi.tindakan_json, {});
         const jalur = parseJsonSafe(sesi.jalur_json, []);
-        await d1Run(
+        const curVersion = Math.max(1, Number(sesi.version) || 1);
+        const nextVersion = curVersion + 1;
+        const upd = await d1Run(
           env,
-          'UPDATE grow_select_sesi SET status_respon = ?, direspon_pada = ?, oleh_nama = ?, updated_at = ? WHERE id = ? AND kedai = ?',
-          [respon, nowIso, actor.oleh_nama, nowIso, sesiId, auth.kode]
+          'UPDATE grow_select_sesi SET status_respon = ?, direspon_pada = ?, oleh_nama = ?, version = ?, updated_at = ? WHERE id = ? AND kedai = ? AND version = ?',
+          [respon, nowIso, actor.oleh_nama, nextVersion, nowIso, sesiId, auth.kode, curVersion]
         );
+        if ((Number(upd?.meta?.changes) || 0) === 0) {
+          const latest = await getD1RowById(env, 'grow_select_sesi', sesiId);
+          const sameShop = latest && String(latest.kedai || '').trim().toUpperCase() === auth.kode;
+          return json({
+            ok: false,
+            conflict: true,
+            error: 'Sesi SELECT telah diperbarui. Memuat ulang sesi.',
+            sesi: sameShop ? formatGrowSelectSessionResponse(latest) : null,
+          }, 409);
+        }
         await recordGrowKeputusan(env, {
           kedai: auth.kode,
-          sumber_jenis: 'briefing',
+          sumber_jenis: 'select',
           referensi_id: 'select:' + sesiId,
           tanggal: formatYmdInTz(nowDate, tz),
           jenis: 'select_' + String(sesi.pintu || 'sepi'),
@@ -8477,6 +8558,7 @@ export default {
           status_respon: respon,
           direspon_pada: nowIso,
           oleh_nama: actor.oleh_nama,
+          version: nextVersion,
           updated_at: nowIso,
         }));
       }

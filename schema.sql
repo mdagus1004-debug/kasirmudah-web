@@ -315,7 +315,7 @@ CREATE INDEX IF NOT EXISTS idx_grow_ai_usage_bulan ON grow_ai_usage (bulan, keda
 CREATE TABLE IF NOT EXISTS grow_keputusan_riwayat (
   id TEXT PRIMARY KEY,
   kedai TEXT NOT NULL,
-  sumber_jenis TEXT NOT NULL CHECK (sumber_jenis IN ('saran', 'briefing', 'hasil_7_hari')),
+  sumber_jenis TEXT NOT NULL CHECK (sumber_jenis IN ('saran', 'briefing', 'hasil_7_hari', 'select')),
   referensi_id TEXT NOT NULL,
   tanggal TEXT NOT NULL,
   jenis TEXT NOT NULL DEFAULT '',
@@ -347,6 +347,7 @@ CREATE TABLE IF NOT EXISTS grow_select_sesi (
   status_respon TEXT NOT NULL DEFAULT '' CHECK (status_respon IN ('', 'buat', 'tidak_cocok')),
   direspon_pada TEXT,
   oleh_nama TEXT NOT NULL DEFAULT '',
+  version INTEGER NOT NULL DEFAULT 1,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
   expires_at TEXT NOT NULL

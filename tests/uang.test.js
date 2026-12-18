@@ -242,7 +242,7 @@ function makeMockD1(initialTables = {}) {
       if (rows.some((r) => r.kedai === candidateRow.kedai && r.sumber_jenis === candidateRow.sumber_jenis && r.referensi_id === candidateRow.referensi_id && r.id !== ignoreId)) {
         throw new Error('UNIQUE constraint failed: grow_keputusan_riwayat.kedai, sumber_jenis, referensi_id');
       }
-      if (candidateRow.sumber_jenis !== undefined && !['saran', 'briefing', 'hasil_7_hari'].includes(candidateRow.sumber_jenis)) {
+      if (candidateRow.sumber_jenis !== undefined && !['saran', 'briefing', 'hasil_7_hari', 'select'].includes(candidateRow.sumber_jenis)) {
         throw new Error('CHECK constraint failed: grow_keputusan_riwayat.sumber_jenis');
       }
       if (candidateRow.keputusan !== undefined && !['diterima', 'diabaikan', 'selesai', 'buat', 'tidak_cocok', 'dievaluasi'].includes(candidateRow.keputusan)) {
@@ -266,6 +266,12 @@ function makeMockD1(initialTables = {}) {
     const q = String(sql || '').trim();
     if (/^PRAGMA\s+table_info\(\s*grow_saran\s*\)/i.test(q)) {
       return { results: [{ name: 'id' }, { name: 'sumber' }], meta: { changes: 0 } };
+    }
+    if (/^PRAGMA\s+table_info\(\s*grow_select_sesi\s*\)/i.test(q)) {
+      return { results: [{ name: 'id' }, { name: 'version' }], meta: { changes: 0 } };
+    }
+    if (/^SELECT\s+sql\s+FROM\s+sqlite_master\b/i.test(q)) {
+      return { results: [], meta: { changes: 0 } };
     }
     if (/^ALTER\s+TABLE\s+/i.test(q)) {
       return { results: [], meta: { changes: 0 } };
@@ -8345,40 +8351,61 @@ async function testMesinGrowSelectPutaran7() {
   const bGrow = await callWorker(worker, envBase, '/api/grow/select/beranda', 'POST', { kode_warung: K_GROW, bahasa: 'id' }, hBosGrow);
   assert.strictEqual(bGrow.body.paling_penting.pintu, 'berkembang', 'kedai sehat -> pintu berkembang');
 
-  // 3. Kunci kosong: pohon aturan cadangan jalan 3 tingkat sampai kartu tindakan tanpa error
+  // 3. Alur ujung ke ujung (kunci kosong): mulai -> pilih -> pilih -> pilih -> kartu tindakan -> respon buat
   const s1 = await callWorker(worker, envBase, '/api/grow/select/mulai', 'POST', { kode_warung: K_STOK, pintu: 'stok', bahasa: 'id' }, hBosStok);
   assert.strictEqual(s1.status, 200);
   assert.strictEqual(s1.body.sumber, 'aturan');
   assert.strictEqual(s1.body.tingkat, 1);
+  assert.strictEqual(s1.body.version, 1);
   assert.ok(s1.body.pilihan.length >= 3 && s1.body.pilihan.length <= 4, 'tingkat 1 ada 3-4 pilihan');
 
   const s2 = await callWorker(worker, envBase, '/api/grow/select/pilih', 'POST', { kode_warung: K_STOK, sesi_id: s1.body.sesi_id, pilihan_id: s1.body.pilihan[0].id }, hBosStok);
   assert.strictEqual(s2.status, 200);
   assert.strictEqual(s2.body.sumber, 'aturan');
   assert.strictEqual(s2.body.tingkat, 2);
+  assert.strictEqual(s2.body.version, 2);
   assert.ok(s2.body.pilihan.length >= 3 && s2.body.pilihan.length <= 4);
 
   const s3 = await callWorker(worker, envBase, '/api/grow/select/pilih', 'POST', { kode_warung: K_STOK, sesi_id: s1.body.sesi_id, pilihan_id: s2.body.pilihan[0].id }, hBosStok);
   assert.strictEqual(s3.status, 200);
   assert.strictEqual(s3.body.tingkat, 3);
   assert.strictEqual(s3.body.tahap, 'pilihan');
+  assert.strictEqual(s3.body.version, 3);
 
   const sEnd = await callWorker(worker, envBase, '/api/grow/select/pilih', 'POST', { kode_warung: K_STOK, sesi_id: s1.body.sesi_id, pilihan_id: s3.body.pilihan[0].id }, hBosStok);
   assert.strictEqual(sEnd.status, 200);
   assert.strictEqual(sEnd.body.tahap, 'tindakan');
   assert.strictEqual(sEnd.body.sumber, 'aturan');
+  assert.strictEqual(sEnd.body.version, 4);
   assert.ok(sEnd.body.tindakan && sEnd.body.tindakan.tindakan.length > 0);
   assert.ok(sEnd.body.tindakan.perkiraan_hasil_rm >= 0);
   assert.ok(['ringan', 'sedang'].includes(sEnd.body.tindakan.usaha));
   assert.ok(sEnd.body.tindakan.modal_rm >= 0);
   assert.ok(sEnd.body.tindakan.risiko.length > 0);
 
-  // Simpan "Saya buat" ke ingatan keputusan
+  // Simpan "Saya buat" ke ingatan keputusan dengan sumber_jenis = 'select'
   const sResp = await callWorker(worker, envBase, '/api/grow/select/respon', 'POST', { kode_warung: K_STOK, sesi_id: s1.body.sesi_id, respon: 'buat' }, hBosStok);
   assert.strictEqual(sResp.status, 200);
   assert.strictEqual(sResp.body.status_respon, 'buat');
+  assert.strictEqual(sResp.body.version, 5);
   const kep1 = envBase.DB._tables.grow_keputusan_riwayat.find((r) => r.referensi_id === 'select:' + s1.body.sesi_id);
-  assert.ok(kep1 && kep1.keputusan === 'buat' && kep1.aksi_tipe === 'select', 'respon Saya buat masuk ingatan keputusan');
+  assert.ok(kep1 && kep1.sumber_jenis === 'select' && kep1.keputusan === 'buat' && kep1.aksi_tipe === 'select', 'respon Saya buat tersimpan dengan sumber_jenis select');
+
+  // 3b. Dua request pilih bersamaan pada versi sesi yang sama: tepat satu 200, satu 409 Conflict
+  const sRace = await callWorker(worker, envBase, '/api/grow/select/mulai', 'POST', { kode_warung: K_STOK, pintu: 'stok', bahasa: 'id' }, hBosStok);
+  assert.strictEqual(sRace.status, 200);
+  assert.strictEqual(sRace.body.version, 1);
+  const [raceA, raceB] = await Promise.all([
+    callWorker(worker, envBase, '/api/grow/select/pilih', 'POST', { kode_warung: K_STOK, sesi_id: sRace.body.sesi_id, pilihan_id: sRace.body.pilihan[0].id }, hBosStok),
+    callWorker(worker, envBase, '/api/grow/select/pilih', 'POST', { kode_warung: K_STOK, sesi_id: sRace.body.sesi_id, pilihan_id: sRace.body.pilihan[1].id }, hBosStok),
+  ]);
+  const raceStatuses = [raceA.status, raceB.status].sort((a, b) => a - b);
+  assert.deepStrictEqual(raceStatuses, [200, 409], 'dua request pilih bersamaan -> satu 200, satu 409');
+  const raceWin = raceA.status === 200 ? raceA : raceB;
+  const raceLose = raceA.status === 409 ? raceA : raceB;
+  assert.strictEqual(raceWin.body.version, 2, 'versi sesi pemenang naik menjadi 2');
+  assert.strictEqual(raceLose.body.conflict, true, 'response 409 menandai conflict');
+  assert.ok(raceLose.body.sesi && raceLose.body.sesi.sesi_id === sRace.body.sesi_id && raceLose.body.sesi.version === 2, 'response 409 mengirim state sesi terbaru untuk reload');
 
   // 4. GROW_AI_BASE_URL diganti mock + GROW_AI_API_KEY prioritas:
   //    tingkat 1-3 pakai MODEL_FLASH, saran akhir pakai MODEL_MAX, Tidak cocok, Kembali, plafon mencatat, payload bebas PII, sesi kedaluwarsa 30 menit
@@ -8480,11 +8507,11 @@ async function testMesinGrowSelectPutaran7() {
     assert.strictEqual(fEnd.body.tindakan.usaha, 'sedang');
     assert.strictEqual(fEnd.body.tindakan.modal_rm, 40);
 
-    // Respon "Tidak cocok" pada kartu tindakan akhir masuk ingatan keputusan
+    // Respon "Tidak cocok" pada kartu tindakan akhir masuk ingatan keputusan (sumber_jenis = 'select')
     const rTidak = await callWorker(worker, envAi, '/api/grow/select/respon', 'POST', { kode_warung: K_STOK, sesi_id: a1.body.sesi_id, respon: 'tidak_cocok', alasan: 'Bahan habis di pasar' }, hBosAi);
     assert.strictEqual(rTidak.status, 200);
     const kep2 = envAi.DB._tables.grow_keputusan_riwayat.find((r) => r.referensi_id === 'select:' + a1.body.sesi_id);
-    assert.ok(kep2 && kep2.keputusan === 'tidak_cocok' && kep2.alasan === 'Bahan habis di pasar');
+    assert.ok(kep2 && kep2.sumber_jenis === 'select' && kep2.keputusan === 'tidak_cocok' && kep2.alasan === 'Bahan habis di pasar');
 
     // Plafon mencatat semua panggilan AI
     const usageRow = envAi.DB._tables.grow_ai_usage.find((r) => r.kedai === K_STOK);
@@ -8509,9 +8536,13 @@ async function testMesinGrowSelectPutaran7() {
     globalThis.fetch = origGlobalFetch;
   }
 
-  // 5. Cek schema.sql, bos.html (growSelectCard di atas growBriefingCard), & kunci bahasa ms/id/en
+  // 5. Cek schema.sql, bos.js (reload sesi pada 409), bos.html (growSelectCard di atas growBriefingCard), & kunci bahasa ms/id/en
   const schemaFull = fs.readFileSync(path.join(ROOT, 'schema.sql'), 'utf8');
   assert.ok(schemaFull.includes('CREATE TABLE IF NOT EXISTS grow_select_sesi'), 'schema.sql memuat grow_select_sesi');
+  assert.ok(schemaFull.includes('version INTEGER NOT NULL DEFAULT 1'), 'schema.sql memuat kolom version di grow_select_sesi');
+  assert.ok(schemaFull.includes("CHECK (sumber_jenis IN ('saran', 'briefing', 'hasil_7_hari', 'select'))"), 'schema.sql mengizinkan sumber_jenis select');
+  const bosJsSrc = fs.readFileSync(path.join(ROOT, 'bos.js'), 'utf8');
+  assert.ok(bosJsSrc.includes('e.status === 409') && bosJsSrc.includes('handleSelectConflict'), 'bos.js menangani 409 dengan muat ulang sesi tanpa error');
   const bosHtml = fs.readFileSync(path.join(ROOT, 'bos.html'), 'utf8');
   const iSel = bosHtml.indexOf('id="growSelectCard"');
   const iBr = bosHtml.indexOf('id="growBriefingCard"');

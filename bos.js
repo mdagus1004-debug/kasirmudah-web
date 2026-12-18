@@ -3745,6 +3745,18 @@ function handleSelectExpired(){
   tampilFeedbackBos('info', TT('grow_select_sesi_habis', 'Sesi habis (30 menit). Silakan pilih ulang.'));
 }
 
+function handleSelectConflict(err){
+  let latest = err && err.data && err.data.sesi;
+  if(latest && latest.sesi_id){
+    growSelectSesi = latest;
+    renderSelectGrow();
+    return;
+  }
+  growSelectSesi = null;
+  renderSelectGrow();
+  if(typeof muatRuangGrow === 'function') muatRuangGrow();
+}
+
 async function mulaiSelectGrow(btnOrPintu){
   if(!KODE) return;
   let pintu = typeof btnOrPintu === 'string'
@@ -3780,6 +3792,7 @@ async function pilihSelectGrow(btn){
     }
   }catch(e){
     if(e && e.status === 401){ tanganiErrorBos(e, '', btn); return; }
+    if(e && e.status === 409){ handleSelectConflict(e); return; }
     if(e && e.status === 410){ handleSelectExpired(); return; }
     tampilFeedbackBos('error', (e && e.data && e.data.error) || (e && e.message) || TT('gagal', 'Gagal'));
   }finally{
@@ -3798,6 +3811,7 @@ async function tidakCocokSelectGrow(btn){
     }
   }catch(e){
     if(e && e.status === 401){ tanganiErrorBos(e, '', btn); return; }
+    if(e && e.status === 409){ handleSelectConflict(e); return; }
     if(e && e.status === 410){ handleSelectExpired(); return; }
     tampilFeedbackBos('error', (e && e.data && e.data.error) || (e && e.message) || TT('gagal', 'Gagal'));
   }finally{
@@ -3819,6 +3833,7 @@ async function kembaliSelectGrow(btn){
     }
   }catch(e){
     if(e && e.status === 401){ tanganiErrorBos(e, '', btn); return; }
+    if(e && e.status === 409){ handleSelectConflict(e); return; }
     if(e && e.status === 410){ handleSelectExpired(); return; }
     tampilFeedbackBos('error', (e && e.data && e.data.error) || (e && e.message) || TT('gagal', 'Gagal'));
   }finally{
@@ -3845,6 +3860,7 @@ async function responSelectGrow(btn){
     }
   }catch(e){
     if(e && e.status === 401){ tanganiErrorBos(e, '', btn); return; }
+    if(e && e.status === 409){ handleSelectConflict(e); return; }
     if(e && e.status === 410){ handleSelectExpired(); return; }
     tampilFeedbackBos('error', (e && e.data && e.data.error) || (e && e.message) || TT('gagal', 'Gagal'));
   }finally{
