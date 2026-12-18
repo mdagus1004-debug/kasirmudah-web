@@ -287,6 +287,11 @@
   async function ambilSatuLisensi(kode, throwOnError){
     try{
       var data = await window.kmApiPost('/api/license/check', { kode_warung: kode }, { noAuth: true, noClearOn401: true });
+      if(data && data.waktu_server){
+        window._serverTimeISO = data.waktu_server;
+        var parsedSrv = Date.parse(data.waktu_server);
+        if(isFinite(parsedSrv)) window._serverTimeOffsetMs = parsedSrv - Date.now();
+      }
       return data.lisensi || null;
     }catch(e){
       console.log('ERROR AMBIL KODE:', e.data || e.message);
@@ -298,6 +303,11 @@
   async function ambilByEmail(email, throwOnError){
     try{
       var data = await window.kmApiPost('/api/license/check', { email: email }, { noAuth: true, noClearOn401: true });
+      if(data && data.waktu_server){
+        window._serverTimeISO = data.waktu_server;
+        var parsedSrv = Date.parse(data.waktu_server);
+        if(isFinite(parsedSrv)) window._serverTimeOffsetMs = parsedSrv - Date.now();
+      }
       return data.lisensi || null;
     }catch(e){
       console.log('ERROR AMBIL EMAIL:', e.data || e.message);
@@ -316,14 +326,24 @@
     }
     // Online: WAJIB cek server langsung, JANGAN fallback ke cache
     try{
-      var lis = await ambilSatuLisensi(kode, false);
+      var data = await window.kmApiPost('/api/license/check', { kode_warung: kode }, { noAuth: true, noClearOn401: true });
+      if(data && data.waktu_server){
+        window._serverTimeISO = data.waktu_server;
+        var parsedSrv = Date.parse(data.waktu_server);
+        if(isFinite(parsedSrv)) window._serverTimeOffsetMs = parsedSrv - Date.now();
+      }
+      var lis = (data && data.lisensi) || null;
       if(lis){
         simpanTierPeriodeLokal(kode, lis);
         window.simpanCacheLisensi(kode, lis);
+        if(typeof window.renderBannerPaket === 'function'){
+          try{ window.renderBannerPaket(lis); }catch(_){}
+        }
         return lis;
       }
       return null;
     }catch(e){
+      console.log('ERROR AMBIL KODE:', e.data || e.message);
       console.log('cekLisensi error', e);
       return null;
     }
@@ -416,6 +436,148 @@
       location.href = 'masuk.html';
       return null;
     }
+    if(typeof window.renderBannerPaket === 'function'){
+      try{ window.renderBannerPaket(lis); }catch(_){}
+    }
     return lis;
   };
-})(); 
+
+  window.renderBannerPaket = function(lis){
+    if(window._bannerPaketTimer){
+      clearInterval(window._bannerPaketTimer);
+      window._bannerPaketTimer = null;
+    }
+    if(typeof document === 'undefined' || typeof document.getElementById !== 'function') return;
+    var el = document.getElementById('bannerPaket');
+    if(!el) return;
+
+    var hideBanner = function(){
+      if(el.style) el.style.display = 'none';
+      el.innerHTML = '';
+    };
+
+    var role = '';
+    try{
+      role = String(window.KM_PAGE_ROLE || localStorage.getItem('peran_dipilih') || '').trim().toLowerCase();
+    }catch(_){
+      role = String(window.KM_PAGE_ROLE || '').trim().toLowerCase();
+    }
+    if(role !== 'bos'){
+      hideBanner();
+      return;
+    }
+
+    if(!lis || !lis.sampai_tanggal){
+      hideBanner();
+      return;
+    }
+
+    var getServerNowMs = function(){
+      if(typeof window._serverTimeOffsetMs === 'number' && isFinite(window._serverTimeOffsetMs)){
+        return Date.now() + window._serverTimeOffsetMs;
+      }
+      if(window._serverTimeISO){
+        var parsed = Date.parse(window._serverTimeISO);
+        if(isFinite(parsed)) return parsed;
+      }
+      return Date.now();
+    };
+
+    var tzRaw = (lis && lis.timezone) || (window.getTimezoneWarung ? window.getTimezoneWarung(lis && lis.kode_warung) : 'Asia/Jakarta');
+    var tz = window.normalizeTimezoneWarung ? window.normalizeTimezoneWarung(tzRaw) : (tzRaw || 'Asia/Jakarta');
+
+    var serverTime = window._serverTimeISO ? new Date(window._serverTimeISO) : new Date(getServerNowMs());
+    if(isNaN(serverTime.getTime())) serverTime = new Date();
+    var todayYmd;
+    try{
+      todayYmd = serverTime.toLocaleDateString('en-CA', { timeZone: tz });
+    }catch(_){
+      todayYmd = serverTime.toISOString().slice(0, 10);
+    }
+
+    var targetDate = new Date(String(lis.sampai_tanggal).trim() + 'T00:00:00Z');
+    var todayDate = new Date(todayYmd + 'T00:00:00Z');
+    if(isNaN(targetDate.getTime()) || isNaN(todayDate.getTime())){
+      hideBanner();
+      return;
+    }
+    var sisaHari = Math.ceil((targetDate - todayDate) / 86400000);
+
+    if(sisaHari > 3 || sisaHari < 0){
+      hideBanner();
+      return;
+    }
+
+    if(sisaHari >= 1 && sisaHari <= 3){
+      try{
+        if(localStorage.getItem('bannerPaketTutup') === todayYmd){
+          hideBanner();
+          return;
+        }
+      }catch(_){}
+      el.className = 'banner-paket banner-paket-kuning no-print';
+      el.innerHTML = 'Paket habis dalam ' + sisaHari + ' hari lagi - <a href="perpanjang.html">Perpanjang &gt;</a><button type="button" class="banner-paket-tutup" aria-label="Tutup">&times;</button>';
+      if(el.style) el.style.display = 'block';
+      var btnTutup = typeof el.querySelector === 'function' ? el.querySelector('.banner-paket-tutup') : null;
+      if(btnTutup){
+        btnTutup.onclick = function(){
+          try{ localStorage.setItem('bannerPaketTutup', todayYmd); }catch(_){}
+          hideBanner();
+        };
+      }
+      return;
+    }
+
+    var formatCountdown = function(){
+      var nowMs = getServerNowMs();
+      var h = 0, m = 0, s = 0, curYmd = todayYmd;
+      try{
+        var parts = new Intl.DateTimeFormat('en-GB', {
+          timeZone: tz,
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit',
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+          hour12: false
+        }).formatToParts(new Date(nowMs));
+        var map = {};
+        for(var i = 0; i < parts.length; i++){
+          map[parts[i].type] = parts[i].value;
+        }
+        curYmd = map.year + '-' + map.month + '-' + map.day;
+        h = parseInt(map.hour, 10) || 0;
+        if(h === 24) h = 0;
+        m = parseInt(map.minute, 10) || 0;
+        s = parseInt(map.second, 10) || 0;
+      }catch(_){
+        var d = new Date(nowMs);
+        curYmd = d.toISOString().slice(0, 10);
+        h = d.getUTCHours();
+        m = d.getUTCMinutes();
+        s = d.getUTCSeconds();
+      }
+      var rem = (curYmd === todayYmd) ? Math.max(0, 86399 - (h * 3600 + m * 60 + s)) : 0;
+      var hh = String(Math.floor(rem / 3600)).padStart(2, '0');
+      var mm = String(Math.floor((rem % 3600) / 60)).padStart(2, '0');
+      var ss = String(rem % 60).padStart(2, '0');
+      return hh + ':' + mm + ':' + ss;
+    };
+
+    el.className = 'banner-paket banner-paket-merah no-print';
+    el.innerHTML = 'Paket habis dalam <span class="banner-paket-hitungan" id="bannerPaketHitungan">' + formatCountdown() + '</span> - <a href="perpanjang.html">Perpanjang Sekarang</a>';
+    if(el.style) el.style.display = 'block';
+    window._bannerPaketTimer = setInterval(function(){
+      var span = document.getElementById('bannerPaketHitungan');
+      if(!span){
+        if(window._bannerPaketTimer){
+          clearInterval(window._bannerPaketTimer);
+          window._bannerPaketTimer = null;
+        }
+        return;
+      }
+      span.textContent = formatCountdown();
+    }, 1000);
+  };
+})();

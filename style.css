@@ -987,3 +987,23 @@ body.store-page{padding-bottom:84px}
   border-color:#991b1b!important;
 }
 
+.banner-paket {
+  padding: 10px 14px; border-radius: 8px; margin: 10px 14px 0;
+  font-size: 13.5px; font-weight: 600; text-align: center;
+  display: none;
+}
+.banner-paket-kuning {
+  background: #fef3c7; color: #92400e; border: 1px solid #fcd34d;
+}
+.banner-paket-merah {
+  background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5;
+}
+.banner-paket-hitungan {
+  font-family: var(--font-mono); font-size: 15px; font-weight: 800;
+  margin-left: 8px;
+}
+.banner-paket a { color: inherit; font-weight: 800; }
+.banner-paket-tutup {
+  float: right; background: none; border: none;
+  font-size: 16px; cursor: pointer; color: inherit;
+}

@@ -3464,18 +3464,18 @@ export default {
 
       // LICENSE CHECK (Memory Lapis 3 cache hanya untuk metadata tampil kode, TTL 45 detik; otorisasi transaksi tetap baca D1 langsung)
       if (path === '/api/license/check' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.', waktu_server: new Date().toISOString() }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
         const kode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const email = String(body?.email || body?.email_pembeli || '').trim().toLowerCase();
-        if (!kode && !email) return json({ ok: false, error: 'kode_warung atau email wajib diisi' }, 400);
+        if (!kode && !email) return json({ ok: false, error: 'kode_warung atau email wajib diisi', waktu_server: new Date().toISOString() }, 400);
         if (kode) {
           const bucket = getMemCacheBucket(env);
           const now = Date.now();
           if (bucket && bucket.lic.has(kode)) {
             const cached = bucket.lic.get(kode);
             if (cached && cached.expiresAt > now) {
-              return json({ ok: true, lisensi: cached.value, cacheHit: true });
+              return json({ ok: true, lisensi: cached.value, cacheHit: true, waktu_server: new Date().toISOString() });
             }
             bucket.lic.delete(kode);
           }
@@ -3484,10 +3484,10 @@ export default {
           if (bucket && sanitized) {
             bucket.lic.set(kode, { value: sanitized, expiresAt: now + MEM_TTL_LICENSE_MS });
           }
-          return json({ ok: true, lisensi: sanitized });
+          return json({ ok: true, lisensi: sanitized, waktu_server: new Date().toISOString() });
         }
         const lis = await findLicenseByEmail(env, email);
-        return json({ ok: true, lisensi: sanitizeLicense(lis) });
+        return json({ ok: true, lisensi: sanitizeLicense(lis), waktu_server: new Date().toISOString() });
       }
 
       // LOGIN PIN (SHOP SESSION + RATE LIMIT + QUOTA + SINGLE SESSION PER KODE+PERAN+NAMA)
