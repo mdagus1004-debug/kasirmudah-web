@@ -3228,10 +3228,11 @@ async function muatRuangGrow(){
   }
   try{
     let bhs = getBahasaAktifGrow();
-    let [r, sr, br] = await Promise.all([
+    let [r, sr, br, sel] = await Promise.all([
       apiPost('/api/grow/ringkasan', { kode_warung: KODE }),
       apiPost('/api/grow/saran/list', { kode_warung: KODE }),
       apiPost('/api/grow/briefing', { kode_warung: KODE, bahasa: bhs }).catch(() => null),
+      apiPost('/api/grow/select/beranda', { kode_warung: KODE, bahasa: bhs }).catch(() => null),
     ]);
     if(r && r.ok !== false){
       growData = r;
@@ -3247,6 +3248,10 @@ async function muatRuangGrow(){
       growBriefingState = br;
       renderBriefingGrow();
       renderMingguanGrow();
+    }
+    if(sel && sel.ok !== false){
+      growSelectBeranda = sel;
+      if(!growSelectSesi) renderSelectGrow();
     }
   }catch(e){
     if(e && e.status === 401){ tanganiErrorBos(e, '', null); return; }
@@ -3631,5 +3636,228 @@ if(typeof window !== 'undefined'){
   window.getBahasaAktifGrow = getBahasaAktifGrow;
 }
 
+var growSelectBeranda = null;
+var growSelectSesi = null;
 
+function formatRmSelect(v){
+  let n = Number(v);
+  if(!isFinite(n) || n < 0) n = 0;
+  return 'RM ' + (Math.round(n * 100) / 100).toFixed(2);
+}
 
+function renderSelectGrow(){
+  let bodyEl = document.getElementById('growSelectBody');
+  let metaEl = document.getElementById('growSelectMeta');
+  if(!bodyEl) return;
+
+  let sesi = growSelectSesi;
+  if(sesi){
+    let aiTag = sesi.sumber === 'ai' ? ' • ' + TT('grow_saran_badge_ai', 'AI') : '';
+    let maxT = Number(sesi.max_tingkat) || 3;
+    let curT = Number(sesi.tingkat) || 1;
+    let jalur = Array.isArray(sesi.jalur) ? sesi.jalur : [];
+    let pathText = [sesi.pintu_label || sesi.pintu].concat(jalur.map(j => String(j.label || ''))).filter(Boolean).join(' → ');
+
+    if(sesi.tahap === 'tindakan' && sesi.tindakan){
+      let td = sesi.tindakan;
+      let usahaRaw = String(td.usaha || 'ringan').toLowerCase();
+      let usahaLbl = usahaRaw === 'sedang'
+        ? TT('grow_select_usaha_sedang', 'Sedang')
+        : TT('grow_select_usaha_ringan', 'Ringan');
+      let respon = String(sesi.status_respon || '');
+      let clsBuat = respon === 'buat' ? 'btn-primary grow-respon-aktif' : 'btn-ghost';
+      let clsTidak = respon === 'tidak_cocok' ? 'btn-primary grow-respon-aktif' : 'btn-ghost';
+      if(metaEl) metaEl.textContent = (sesi.pintu_label || '') + aiTag;
+      let dasarHtml = td.dasar_perkiraan
+        ? `<div class="grow-sub-meta" style="margin:0 0 8px">${esc(td.dasar_perkiraan)}</div>`
+        : '';
+      bodyEl.innerHTML = `<div class="grow-select-path">${esc(pathText)}</div>
+        <div class="grow-select-action-card">
+          <div class="grow-select-action-title">${esc(td.judul || '')}</div>
+          <p class="grow-select-action-body">${esc(td.tindakan || '')}</p>
+          <div class="grow-select-metrics">
+            <div class="grow-select-metric"><small>${esc(TT('grow_select_perkiraan', 'Perkiraan hasil (RM)'))}</small><b>${esc(formatRmSelect(td.perkiraan_hasil_rm))}</b></div>
+            <div class="grow-select-metric"><small>${esc(TT('grow_select_usaha', 'Usaha'))}</small><b>${esc(usahaLbl)}</b></div>
+            <div class="grow-select-metric"><small>${esc(TT('grow_select_modal', 'Modal (RM)'))}</small><b>${esc(formatRmSelect(td.modal_rm))}</b></div>
+          </div>
+          ${dasarHtml}
+          <div class="grow-select-risk"><b>${esc(TT('grow_select_risiko', 'Risiko'))}:</b> ${esc(td.risiko || '')}</div>
+          <div class="grow-saran-aksi">
+            <button type="button" class="${clsBuat}" data-respon="buat" onclick="responSelectGrow(this)">${esc(TT('grow_select_saya_buat', 'Saya buat'))}</button>
+            <button type="button" class="${clsTidak}" data-respon="tidak_cocok" onclick="responSelectGrow(this)">${esc(TT('grow_select_tidak_cocok', 'Tidak cocok'))}</button>
+            <button type="button" class="btn-ghost" onclick="kembaliSelectGrow(this)">${esc(TT('grow_select_kembali', 'Kembali'))}</button>
+            <button type="button" class="btn-ghost" onclick="tutupSelectGrow()">${esc(TT('grow_select_mula_semula', 'Pilih masalah lain'))}</button>
+          </div>
+        </div>`;
+      return;
+    }
+
+    if(metaEl) metaEl.textContent = TT('grow_select_tingkat', 'Langkah') + ' ' + curT + '/' + maxT + aiTag;
+    let choices = Array.isArray(sesi.pilihan) ? sesi.pilihan : [];
+    let choicesHtml = choices.map(c =>
+      `<button type="button" class="grow-select-choice" data-pilihan-id="${esc(c.id || '')}" onclick="pilihSelectGrow(this)">
+        <b>${esc(c.label || '')}</b>
+        ${c.ringkas ? `<small>${esc(c.ringkas)}</small>` : ''}
+      </button>`
+    ).join('');
+    bodyEl.innerHTML = `<div class="grow-select-path">${esc(pathText)}</div>
+      <div class="grow-select-q">${esc(sesi.pertanyaan || sesi.judul_langkah || '')}</div>
+      <div class="grow-select-choices">${choicesHtml}</div>
+      <div class="grow-saran-aksi">
+        <button type="button" class="btn-ghost" onclick="tidakCocokSelectGrow(this)">${esc(TT('grow_select_tidak_cocok', 'Tidak cocok'))}</button>
+        <button type="button" class="btn-ghost" onclick="kembaliSelectGrow(this)">${esc(TT('grow_select_kembali', 'Kembali'))}</button>
+      </div>`;
+    return;
+  }
+
+  let st = growSelectBeranda;
+  if(!st){
+    if(metaEl) metaEl.textContent = '';
+    bodyEl.innerHTML = '<p class="muted" style="margin:4px 0;font-size:12.5px">' + esc(TT('loading', 'Memuat...')) + '</p>';
+    return;
+  }
+  if(metaEl) metaEl.textContent = '';
+  let pp = st.paling_penting || null;
+  let topHtml = '';
+  if(pp && pp.pintu){
+    topHtml = `<button type="button" class="grow-select-top" data-pintu="${esc(pp.pintu)}" onclick="mulaiSelectGrow(this)">
+      <div class="grow-select-top-body">
+        <span class="grow-select-top-kicker">${esc(TT('grow_select_paling_penting', 'Paling penting hari ini'))}</span>
+        <span class="grow-select-top-title">${esc(pp.judul || pp.pintu_label || '')}</span>
+        <span class="grow-select-top-sub">${esc(pp.alasan || '')}</span>
+      </div>
+      <span class="grow-select-top-go">${esc(TT('grow_select_masuk', 'Buka →'))}</span>
+    </button>`;
+  }
+  let doors = Array.isArray(st.pintu) ? st.pintu : [];
+  let doorsHtml = doors.map(d =>
+    `<button type="button" class="grow-select-door" data-pintu="${esc(d.id || '')}" onclick="mulaiSelectGrow(this)">
+      <b>${esc(d.label || '')}</b>
+      <small>${esc(d.desc || '')}</small>
+    </button>`
+  ).join('');
+  bodyEl.innerHTML = `${topHtml}<div class="grow-select-doors">${doorsHtml}</div>`;
+}
+
+function handleSelectExpired(){
+  growSelectSesi = null;
+  renderSelectGrow();
+  tampilFeedbackBos('info', TT('grow_select_sesi_habis', 'Sesi habis (30 menit). Silakan pilih ulang.'));
+}
+
+async function mulaiSelectGrow(btnOrPintu){
+  if(!KODE) return;
+  let pintu = typeof btnOrPintu === 'string'
+    ? btnOrPintu
+    : String((btnOrPintu && btnOrPintu.getAttribute && btnOrPintu.getAttribute('data-pintu')) || '');
+  if(!pintu) return;
+  let btn = typeof btnOrPintu === 'object' ? btnOrPintu : null;
+  if(btn && typeof setBtnBusy === 'function') setBtnBusy(btn, true, TT('memproses', 'Memproses...'));
+  try{
+    let r = await apiPost('/api/grow/select/mulai', { kode_warung: KODE, pintu: pintu, bahasa: getBahasaAktifGrow() });
+    if(r && r.ok !== false && r.sesi_id){
+      growSelectSesi = r;
+      renderSelectGrow();
+    }
+  }catch(e){
+    if(e && e.status === 401){ tanganiErrorBos(e, '', btn); return; }
+    tampilFeedbackBos('error', (e && e.data && e.data.error) || (e && e.message) || TT('gagal', 'Gagal'));
+  }finally{
+    if(btn && typeof setBtnBusy === 'function') setBtnBusy(btn, false);
+  }
+}
+
+async function pilihSelectGrow(btn){
+  if(!KODE || !growSelectSesi || !btn || !btn.getAttribute) return;
+  let pid = String(btn.getAttribute('data-pilihan-id') || '');
+  if(!pid) return;
+  if(typeof setBtnBusy === 'function') setBtnBusy(btn, true, TT('memproses', 'Memproses...'));
+  try{
+    let r = await apiPost('/api/grow/select/pilih', { kode_warung: KODE, sesi_id: growSelectSesi.sesi_id, pilihan_id: pid });
+    if(r && r.ok !== false){
+      growSelectSesi = r;
+      renderSelectGrow();
+    }
+  }catch(e){
+    if(e && e.status === 401){ tanganiErrorBos(e, '', btn); return; }
+    if(e && e.status === 410){ handleSelectExpired(); return; }
+    tampilFeedbackBos('error', (e && e.data && e.data.error) || (e && e.message) || TT('gagal', 'Gagal'));
+  }finally{
+    if(typeof setBtnBusy === 'function') setBtnBusy(btn, false);
+  }
+}
+
+async function tidakCocokSelectGrow(btn){
+  if(!KODE || !growSelectSesi) return;
+  if(btn && typeof setBtnBusy === 'function') setBtnBusy(btn, true, TT('memproses', 'Memproses...'));
+  try{
+    let r = await apiPost('/api/grow/select/pilih', { kode_warung: KODE, sesi_id: growSelectSesi.sesi_id, tidak_cocok: true });
+    if(r && r.ok !== false){
+      growSelectSesi = r;
+      renderSelectGrow();
+    }
+  }catch(e){
+    if(e && e.status === 401){ tanganiErrorBos(e, '', btn); return; }
+    if(e && e.status === 410){ handleSelectExpired(); return; }
+    tampilFeedbackBos('error', (e && e.data && e.data.error) || (e && e.message) || TT('gagal', 'Gagal'));
+  }finally{
+    if(btn && typeof setBtnBusy === 'function') setBtnBusy(btn, false);
+  }
+}
+
+async function kembaliSelectGrow(btn){
+  if(!KODE || !growSelectSesi) return;
+  if(btn && typeof setBtnBusy === 'function') setBtnBusy(btn, true, TT('memproses', 'Memproses...'));
+  try{
+    let r = await apiPost('/api/grow/select/kembali', { kode_warung: KODE, sesi_id: growSelectSesi.sesi_id });
+    if(r && r.kembali_ke_pintu){
+      growSelectSesi = null;
+      renderSelectGrow();
+    }else if(r && r.ok !== false){
+      growSelectSesi = r;
+      renderSelectGrow();
+    }
+  }catch(e){
+    if(e && e.status === 401){ tanganiErrorBos(e, '', btn); return; }
+    if(e && e.status === 410){ handleSelectExpired(); return; }
+    tampilFeedbackBos('error', (e && e.data && e.data.error) || (e && e.message) || TT('gagal', 'Gagal'));
+  }finally{
+    if(btn && typeof setBtnBusy === 'function') setBtnBusy(btn, false);
+  }
+}
+
+function tutupSelectGrow(){
+  growSelectSesi = null;
+  renderSelectGrow();
+}
+
+async function responSelectGrow(btn){
+  if(!KODE || !growSelectSesi || !btn || !btn.getAttribute) return;
+  let respon = String(btn.getAttribute('data-respon') || '');
+  if(respon !== 'buat' && respon !== 'tidak_cocok') return;
+  if(typeof setBtnBusy === 'function') setBtnBusy(btn, true, TT('memproses', 'Memproses...'));
+  try{
+    let r = await apiPost('/api/grow/select/respon', { kode_warung: KODE, sesi_id: growSelectSesi.sesi_id, respon: respon });
+    if(r && r.ok !== false){
+      growSelectSesi = r;
+      renderSelectGrow();
+      tampilFeedbackBos('success', TT('grow_select_tersimpan', 'Keputusan SELECT disimpan.'));
+    }
+  }catch(e){
+    if(e && e.status === 401){ tanganiErrorBos(e, '', btn); return; }
+    if(e && e.status === 410){ handleSelectExpired(); return; }
+    tampilFeedbackBos('error', (e && e.data && e.data.error) || (e && e.message) || TT('gagal', 'Gagal'));
+  }finally{
+    if(typeof setBtnBusy === 'function') setBtnBusy(btn, false);
+  }
+}
+
+if(typeof window !== 'undefined'){
+  window.renderSelectGrow = renderSelectGrow;
+  window.mulaiSelectGrow = mulaiSelectGrow;
+  window.pilihSelectGrow = pilihSelectGrow;
+  window.tidakCocokSelectGrow = tidakCocokSelectGrow;
+  window.kembaliSelectGrow = kembaliSelectGrow;
+  window.tutupSelectGrow = tutupSelectGrow;
+  window.responSelectGrow = responSelectGrow;
+}

@@ -64,6 +64,7 @@ function makeMockD1(initialTables = {}) {
     grow_laporan_mingguan: [],
     grow_ai_usage: [],
     grow_keputusan_riwayat: [],
+    grow_select_sesi: [],
   };
   for (const [name, list] of Object.entries(initialTables || {})) {
     if (!tables[name] || !Array.isArray(list)) continue;
@@ -120,6 +121,22 @@ function makeMockD1(initialTables = {}) {
         const col = cleanIdent(m[1]);
         const val = params[idx++];
         return (row) => String(row[col] ?? '') >= String(val ?? '');
+      }
+      m = clause.match(/^("?[a-zA-Z0-9_]+"?)\s*<=\s*\?$/);
+      if (m) {
+        const col = cleanIdent(m[1]);
+        const val = params[idx++];
+        return (row) => String(row[col] ?? '') <= String(val ?? '');
+      }
+      m = clause.match(/^("?[a-zA-Z0-9_]+"?)\s*<\s*\?$/);
+      if (m) {
+        const col = cleanIdent(m[1]);
+        const val = params[idx++];
+        return (row) => {
+          const rv = row[col];
+          if (rv === null || rv === undefined || rv === '') return false;
+          return String(rv) < String(val ?? '');
+        };
       }
       m = clause.match(/^("?[a-zA-Z0-9_]+"?)\s+IN\s*\(([^)]+)\)$/i);
       if (m) {
@@ -230,6 +247,17 @@ function makeMockD1(initialTables = {}) {
       }
       if (candidateRow.keputusan !== undefined && !['diterima', 'diabaikan', 'selesai', 'buat', 'tidak_cocok', 'dievaluasi'].includes(candidateRow.keputusan)) {
         throw new Error('CHECK constraint failed: grow_keputusan_riwayat.keputusan');
+      }
+    }
+    if (tableName === 'grow_select_sesi') {
+      if (candidateRow.tahap !== undefined && !['pilihan', 'tindakan'].includes(candidateRow.tahap)) {
+        throw new Error('CHECK constraint failed: grow_select_sesi.tahap');
+      }
+      if (candidateRow.sumber !== undefined && !['ai', 'aturan'].includes(candidateRow.sumber)) {
+        throw new Error('CHECK constraint failed: grow_select_sesi.sumber');
+      }
+      if (candidateRow.status_respon !== undefined && !['', 'buat', 'tidak_cocok'].includes(candidateRow.status_respon)) {
+        throw new Error('CHECK constraint failed: grow_select_sesi.status_respon');
       }
     }
   }
@@ -438,15 +466,16 @@ function makeMockD1(initialTables = {}) {
       return { results: res, meta: { changes: 0 } };
     }
     let m = q.match(
-      /^SELECT\s+\*\s+FROM\s+([a-zA-Z0-9_]+)(?:\s+WHERE\s+(.+?))?(?:\s+ORDER\s+BY\s+(.+?))?(?:\s+LIMIT\s+(\d+))?$/i
+      /^SELECT\s+(\*|[a-zA-Z0-9_,\s]+?)\s+FROM\s+([a-zA-Z0-9_]+)(?:\s+WHERE\s+(.+?))?(?:\s+ORDER\s+BY\s+(.+?))?(?:\s+LIMIT\s+(\d+))?$/i
     );
     if (m) {
-      const rows = tables[m[1]];
-      if (!rows) throw new Error('no such table: ' + m[1]);
-      const { fn } = buildFilter(m[2], params, 0);
+      const selCols = m[1].trim() === '*' ? null : m[1].split(',').map((c) => cleanIdent(c)).filter(Boolean);
+      const rows = tables[m[2]];
+      if (!rows) throw new Error('no such table: ' + m[2]);
+      const { fn } = buildFilter(m[3], params, 0);
       let result = rows.map((r, idx) => ({ ...r, __rowid: idx + 1 })).filter(fn);
-      if (m[3]) {
-        const terms = m[3].split(',').map((part) => {
+      if (m[4]) {
+        const terms = m[4].split(',').map((part) => {
           const pm = part.trim().match(/^("?[a-zA-Z0-9_]+"?)(?:\s+(ASC|DESC))?$/i);
           return pm ? { col: cleanIdent(pm[1]), desc: String(pm[2] || 'ASC').toUpperCase() === 'DESC' } : null;
         }).filter(Boolean);
@@ -464,8 +493,13 @@ function makeMockD1(initialTables = {}) {
           return 0;
         });
       }
-      result = result.map(({ __rowid, ...rest }) => rest);
-      if (m[4]) result = result.slice(0, parseInt(m[4], 10));
+      result = result.map(({ __rowid, ...rest }) => {
+        if (!selCols) return rest;
+        const proj = {};
+        for (const c of selCols) proj[c] = rest[c];
+        return proj;
+      });
+      if (m[5]) result = result.slice(0, parseInt(m[5], 10));
       return { results: result, meta: { changes: 0 } };
     }
     m = q.match(/^INSERT\s+INTO\s+([a-zA-Z0-9_]+)\s*\(([^)]+)\)\s*VALUES\s*\(([^)]+)\)$/i);
@@ -702,6 +736,8 @@ function makeMockWorkerEnv(overrides = {}) {
     CF_ACCOUNT_ID: overrides.CF_ACCOUNT_ID !== undefined ? overrides.CF_ACCOUNT_ID : '',
     BACKUP_ALERT_EMAIL: overrides.BACKUP_ALERT_EMAIL !== undefined ? overrides.BACKUP_ALERT_EMAIL : '',
     OPENROUTER_API_KEY: overrides.OPENROUTER_API_KEY !== undefined ? overrides.OPENROUTER_API_KEY : '',
+    GROW_AI_BASE_URL: overrides.GROW_AI_BASE_URL !== undefined ? overrides.GROW_AI_BASE_URL : '',
+    GROW_AI_API_KEY: overrides.GROW_AI_API_KEY !== undefined ? overrides.GROW_AI_API_KEY : '',
     MODEL_MAX: overrides.MODEL_MAX !== undefined ? overrides.MODEL_MAX : '',
     MODEL_FLASH: overrides.MODEL_FLASH !== undefined ? overrides.MODEL_FLASH : '',
     ADMIN_KV: overrides.ADMIN_KV || makeMockKv(),
@@ -3889,10 +3925,10 @@ async function testServerSubscribeKedaiRoomLangkah2() {
 async function testClientSubscribeLangkah4() {
   // 1. Static checks: sw.js, 4 HTML files, and zero old polling timers in 4 role JS files
   const swSrc = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.ok(swSrc.includes("CACHE = 'kasirmudah-v20'"), 'sw.js wajib CACHE kasirmudah-v20');
+  assert.ok(swSrc.includes("CACHE = 'kasirmudah-v21'"), 'sw.js wajib CACHE kasirmudah-v21');
   assert.ok(swSrc.includes("'offline.js?v=3'"), 'sw.js wajib precache offline.js?v=3');
   assert.ok(swSrc.includes("'subscribe.js?v=3'"), 'sw.js wajib precache subscribe.js?v=3');
-  for (const jsAsset of ['kasir.js?v=13.2', 'pelayan.js?v=13.2', 'dapur.js?v=13.2', 'bos.js?v=13.3', 'bos-katalog.js?v=13.0']) {
+  for (const jsAsset of ['kasir.js?v=13.2', 'pelayan.js?v=13.2', 'dapur.js?v=13.2', 'bos.js?v=13.4', 'bos-katalog.js?v=13.0']) {
     assert.ok(swSrc.includes(`'${jsAsset}'`), `sw.js CORE wajib memuat ${jsAsset}`);
   }
   assert.ok(swSrc.includes("url.pathname.startsWith('/api/')") && swSrc.includes('e.respondWith(fetch(e.request))'), 'sw.js /api/ harus tetap network-only');
@@ -3901,7 +3937,7 @@ async function testClientSubscribeLangkah4() {
     ['kasir.html', 'kasir.js?v=13.2', 'bahasa.js?v=12.0'],
     ['pelayan.html', 'pelayan.js?v=13.2', 'bahasa.js?v=12.0'],
     ['dapur.html', 'dapur.js?v=13.2', 'bahasa.js?v=12.0'],
-    ['bos.html', 'bos.js?v=13.3', 'bahasa.js?v=12.1'],
+    ['bos.html', 'bos.js?v=13.4', 'bahasa.js?v=12.2'],
   ]) {
     const html = fs.readFileSync(path.join(ROOT, htmlFile), 'utf8');
     assert.ok(html.includes('id="statusRealtime"'), `${htmlFile} wajib punya #statusRealtime`);
@@ -8102,10 +8138,10 @@ async function testMesinGrowAiPutaran6() {
   const iSaran = bosHtml.indexOf('id="growSaranCard"');
   const iWeek = bosHtml.indexOf('id="growMingguanCard"');
   assert.ok(iBrief > 0 && iSaran > iBrief && iWeek > iSaran, 'urutan growBriefingCard -> growSaranCard -> growMingguanCard');
-  assert.ok(bosHtml.includes('style.css?v=13.1') && bosHtml.includes('bahasa.js?v=12.1') && bosHtml.includes('bos.js?v=13.3'), 'bos.html ?v= dinaikkan');
+  assert.ok(bosHtml.includes('style.css?v=13.2') && bosHtml.includes('bahasa.js?v=12.2') && bosHtml.includes('bos.js?v=13.4'), 'bos.html ?v= dinaikkan');
 
   const swJs = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.ok(swJs.includes("kasirmudah-v20") && swJs.includes("'style.css?v=13.1'") && swJs.includes("'bahasa.js?v=12.1'") && swJs.includes("'bos.js?v=13.3'"), 'sw.js CACHE & CORE diperbarui');
+  assert.ok(swJs.includes("kasirmudah-v21") && swJs.includes("'style.css?v=13.2'") && swJs.includes("'bahasa.js?v=12.2'") && swJs.includes("'bos.js?v=13.4'"), 'sw.js CACHE & CORE diperbarui');
 
   const bosWrap = setupApiCtx({ tablesData: {} });
   bosWrap.ctx.localStorage.setItem('bahasa_hp', 'id');
@@ -8155,6 +8191,348 @@ async function testMesinGrowAiPutaran6() {
   }
 }
 
+async function testMesinGrowSelectPutaran7() {
+  const workerMod = await import(pathToFileURL(path.join(ROOT, 'worker.mjs')).href);
+  const worker = workerMod.default;
+  const {
+    hashPin,
+    getGrowAiBaseUrl,
+    getGrowAiApiKey,
+    GROW_AI_DEFAULT_BASE_URL,
+    GROW_AI_DEFAULT_MODEL_MAX,
+    GROW_AI_DEFAULT_MODEL_FLASH,
+    GROW_SELECT_SESSION_TTL_MS,
+  } = workerMod;
+
+  assert.strictEqual(GROW_AI_DEFAULT_BASE_URL, 'https://openrouter.ai/api/v1');
+  assert.strictEqual(GROW_SELECT_SESSION_TTL_MS, 30 * 60 * 1000);
+  assert.strictEqual(getGrowAiBaseUrl({}), 'https://openrouter.ai/api/v1');
+  assert.strictEqual(getGrowAiBaseUrl({ GROW_AI_BASE_URL: 'https://mock-ai.example/custom/v1/' }), 'https://mock-ai.example/custom/v1');
+  assert.strictEqual(getGrowAiApiKey({ OPENROUTER_API_KEY: 'or-fallback' }), 'or-fallback');
+  assert.strictEqual(getGrowAiApiKey({ GROW_AI_API_KEY: 'gen-primary', OPENROUTER_API_KEY: 'or-fallback' }), 'gen-primary');
+
+  const pinBos = await hashPin('1234');
+  const pinBosB = await hashPin('5678');
+  const pinKas = await hashPin('2222');
+  const pinPel = await hashPin('1111');
+  const pinDap = await hashPin('3333');
+
+  const nowIso = new Date().toISOString();
+  const yesterdayIso = new Date(Date.now() - 86400000).toISOString();
+  const twoDaysAgoIso = new Date(Date.now() - 2 * 86400000).toISOString();
+  const mkOrd = (id, kedai, menuId, menu, qty, harga, createdAt, status = 'selesai') => ({
+    id, kedai, meja: 'M1', menu_id: menuId, menu, qty, harga,
+    status, catatan: '', created_at: createdAt, updated_at: createdAt,
+  });
+
+  const K_STOK = 'KM-SEL-STOK';
+  const K_UNT = 'KM-SEL-UNT';
+  const K_SEPI = 'KM-SEL-SEPI';
+  const K_GROW = 'KM-SEL-GROW';
+  const K_CAP = 'KM-SEL-CAP';
+  const K_B = 'KM-SEL-B';
+
+  const makeEnv = (extra = {}) => makeMockWorkerEnv({
+    PAYMENT_WEBHOOK_SECRET: 'wh_sel',
+    ...extra,
+    tables: {
+      licenses: [
+        { id: 'ls_1', kode_warung: K_STOK, nama_warung: 'WarungRahasiaStok', email_pembeli: 'rahasia_bos@sel.test', aktif: 1, sampai_tanggal: '2099-01-01', tier: 'RM 99', pin_bos: pinBos, katalog: 1 },
+        { id: 'ls_2', kode_warung: K_UNT, nama_warung: 'Warung Untung', email_pembeli: 'u@sel.test', aktif: 1, sampai_tanggal: '2099-01-01', tier: 'RM 99', pin_bos: pinBos, katalog: 1 },
+        { id: 'ls_3', kode_warung: K_SEPI, nama_warung: 'Warung Sepi', email_pembeli: 's@sel.test', aktif: 1, sampai_tanggal: '2099-01-01', tier: 'RM 99', pin_bos: pinBos, katalog: 1 },
+        { id: 'ls_4', kode_warung: K_GROW, nama_warung: 'Warung Grow', email_pembeli: 'g@sel.test', aktif: 1, sampai_tanggal: '2099-01-01', tier: 'RM 99', pin_bos: pinBos, katalog: 1 },
+        { id: 'ls_5', kode_warung: K_CAP, nama_warung: 'Warung Cap', email_pembeli: 'c@sel.test', aktif: 1, sampai_tanggal: '2099-01-01', tier: 'RM 99', pin_bos: pinBos, katalog: 1 },
+        { id: 'ls_6', kode_warung: K_B, nama_warung: 'Warung B', email_pembeli: 'b@sel.test', aktif: 1, sampai_tanggal: '2099-01-01', tier: 'RM 99', pin_bos: pinBosB, katalog: 1 },
+      ],
+      stafs: [
+        { id: 'sf_k', kedai: K_STOK, nama: 'RahasiaKasirSiti', peran: 'Kasir', pin: pinKas, dapur: '' },
+        { id: 'sf_p', kedai: K_STOK, nama: 'RahasiaPelayanRoni', peran: 'Pelayan', pin: pinPel, dapur: '' },
+        { id: 'sf_d', kedai: K_STOK, nama: 'Chef Rahasia', peran: 'Dapur', pin: pinDap, dapur: 'D1' },
+      ],
+      settings: [
+        { id: 'st_1', key: 'tz_' + K_STOK, value: JSON.stringify({ tz: 'Asia/Kuala_Lumpur' }) },
+        { id: 'st_2', key: 'tz_' + K_UNT, value: JSON.stringify({ tz: 'Asia/Kuala_Lumpur' }) },
+        { id: 'st_3', key: 'tz_' + K_SEPI, value: JSON.stringify({ tz: 'Asia/Kuala_Lumpur' }) },
+        { id: 'st_4', key: 'tz_' + K_GROW, value: JSON.stringify({ tz: 'Asia/Kuala_Lumpur' }) },
+        { id: 'st_5', key: 'tz_' + K_CAP, value: JSON.stringify({ tz: 'Asia/Kuala_Lumpur' }) },
+        { id: 'st_6', key: 'tz_' + K_B, value: JSON.stringify({ tz: 'Asia/Kuala_Lumpur' }) },
+      ],
+      menus: [
+        // K_STOK: menu terlaris stok 0 -> pintu stok
+        { id: 'ms_1', kedai: K_STOK, nama: 'Nasi Goreng', harga: 12, modal: 5, dapur: 'D1', kategori: 'Makan', stok: 0, diskon: 0, foto_url: '' },
+        { id: 'ms_2', kedai: K_STOK, nama: 'Es Teh', harga: 4, modal: 1, dapur: 'D1', kategori: 'Minum', stok: 20, diskon: 0, foto_url: '' },
+        { id: 'ms_3', kedai: K_STOK, nama: 'Roti Bakar', harga: 8, modal: 3, dapur: 'D1', kategori: 'Snack', stok: 15, diskon: 0, foto_url: '' },
+        // K_UNT: stok aman, penjualan jalan, margin tipis (<35%) -> pintu untung
+        { id: 'mu_1', kedai: K_UNT, nama: 'Sate Ayam', harga: 10, modal: 8, dapur: 'D1', kategori: 'Makan', stok: 100, diskon: 0, foto_url: '' },
+        // K_SEPI: stok aman, kemarin ada jualan tapi hari ini 0 -> pintu sepi
+        { id: 'mq_1', kedai: K_SEPI, nama: 'Soto', harga: 12, modal: 4, dapur: 'D1', kategori: 'Makan', stok: 100, diskon: 0, foto_url: '' },
+        // K_GROW: stok aman, margin sehat, hari ini > kemarin -> pintu berkembang
+        { id: 'mg_1', kedai: K_GROW, nama: 'Bakso', harga: 15, modal: 5, dapur: 'D1', kategori: 'Makan', stok: 100, diskon: 0, foto_url: '' },
+        // K_CAP: plafon habis -> fallback pohon aturan
+        { id: 'mc_1', kedai: K_CAP, nama: 'Mie Ayam', harga: 12, modal: 4, dapur: 'D1', kategori: 'Makan', stok: 0, diskon: 0, foto_url: '' },
+      ],
+      bahan: [],
+      orders: [
+        mkOrd('ORD_SECRET_1', K_STOK, 'ms_1', 'Nasi Goreng', 8, 12, yesterdayIso),
+        mkOrd('ORD_SECRET_2', K_STOK, 'ms_2', 'Es Teh', 5, 4, yesterdayIso),
+        mkOrd('ou_1', K_UNT, 'mu_1', 'Sate Ayam', 4, 10, yesterdayIso),
+        mkOrd('ou_2', K_UNT, 'mu_1', 'Sate Ayam', 4, 10, nowIso),
+        mkOrd('oq_1', K_SEPI, 'mq_1', 'Soto', 5, 12, yesterdayIso),
+        mkOrd('og_1', K_GROW, 'mg_1', 'Bakso', 3, 15, twoDaysAgoIso),
+        mkOrd('og_2', K_GROW, 'mg_1', 'Bakso', 3, 15, yesterdayIso),
+        mkOrd('og_3', K_GROW, 'mg_1', 'Bakso', 6, 15, nowIso),
+        mkOrd('oc_1', K_CAP, 'mc_1', 'Mie Ayam', 6, 12, yesterdayIso),
+      ],
+      grow_saran: [],
+      grow_briefing: [],
+      grow_laporan_mingguan: [],
+      grow_ai_usage: [
+        { id: 'uc_1', kedai: K_CAP, bulan: new Date().toISOString().slice(0, 7), model: GROW_AI_DEFAULT_MODEL_MAX, panggilan: 99, prompt_tokens: 100000, completion_tokens: 500000, reasoning_tokens: 0, biaya_rm: 5.0, updated_at: nowIso },
+      ],
+      grow_keputusan_riwayat: [],
+      grow_select_sesi: [],
+    },
+  });
+
+  const login = async (env, kode, pin, peran) => {
+    const r = await callWorker(worker, env, '/api/auth/login-pin', 'POST', { kode_warung: kode, pin, peran });
+    assert.strictEqual(r.status, 200, 'login ' + kode + ' ' + peran);
+    return { 'X-Shop-Token': r.body.token };
+  };
+
+  // 1. RBAC di semua 5 endpoint baru + tanpa token 401 + kasir/pelayan/dapur/beda warung 403
+  const envBase = makeEnv({ GROW_AI_API_KEY: '', OPENROUTER_API_KEY: '' });
+  const hBosStok = await login(envBase, K_STOK, '1234', 'bos');
+  const hBosUnt = await login(envBase, K_UNT, '1234', 'bos');
+  const hBosSepi = await login(envBase, K_SEPI, '1234', 'bos');
+  const hBosGrow = await login(envBase, K_GROW, '1234', 'bos');
+  const hBosB = await login(envBase, K_B, '5678', 'bos');
+  const hKas = await login(envBase, K_STOK, '2222', 'kasir');
+  const hPel = await login(envBase, K_STOK, '1111', 'pelayan');
+  const hDap = await login(envBase, K_STOK, '3333', 'dapur');
+
+  const selectEndpoints = [
+    '/api/grow/select/beranda',
+    '/api/grow/select/mulai',
+    '/api/grow/select/pilih',
+    '/api/grow/select/kembali',
+    '/api/grow/select/respon',
+  ];
+  for (const ep of selectEndpoints) {
+    assert.strictEqual((await callWorker(worker, envBase, ep, 'POST', { kode_warung: K_STOK })).status, 401, ep + ' tanpa token -> 401');
+    assert.strictEqual((await callWorker(worker, envBase, ep, 'POST', { kode_warung: K_STOK }, hKas)).status, 403, ep + ' kasir -> 403');
+    assert.strictEqual((await callWorker(worker, envBase, ep, 'POST', { kode_warung: K_STOK }, hPel)).status, 403, ep + ' pelayan -> 403');
+    assert.strictEqual((await callWorker(worker, envBase, ep, 'POST', { kode_warung: K_STOK }, hDap)).status, 403, ep + ' dapur -> 403');
+    assert.strictEqual((await callWorker(worker, envBase, ep, 'POST', { kode_warung: K_STOK }, hBosB)).status, 403, ep + ' beda warung -> 403');
+  }
+
+  // 2. Empat pintu tampil & kartu "Paling penting hari ini" menunjuk pintu yang benar
+  const bStok = await callWorker(worker, envBase, '/api/grow/select/beranda', 'POST', { kode_warung: K_STOK, bahasa: 'id' }, hBosStok);
+  assert.strictEqual(bStok.status, 200, 'beranda stok error: ' + JSON.stringify(bStok.body));
+  assert.strictEqual(bStok.body.pintu.length, 4);
+  assert.deepStrictEqual(
+    bStok.body.pintu.map((p) => p.label),
+    ['Kedai lagi sepi', 'Untung tipis', 'Stok bermasalah', 'Mau berkembang']
+  );
+  assert.strictEqual(bStok.body.paling_penting.pintu, 'stok', 'stok habis -> pintu stok');
+
+  const bUnt = await callWorker(worker, envBase, '/api/grow/select/beranda', 'POST', { kode_warung: K_UNT, bahasa: 'id' }, hBosUnt);
+  assert.strictEqual(bUnt.body.paling_penting.pintu, 'untung', 'margin tipis -> pintu untung');
+
+  const bSepi = await callWorker(worker, envBase, '/api/grow/select/beranda', 'POST', { kode_warung: K_SEPI, bahasa: 'id' }, hBosSepi);
+  assert.strictEqual(bSepi.body.paling_penting.pintu, 'sepi', 'hari ini 0 vs kemarin ramai -> pintu sepi');
+
+  const bGrow = await callWorker(worker, envBase, '/api/grow/select/beranda', 'POST', { kode_warung: K_GROW, bahasa: 'id' }, hBosGrow);
+  assert.strictEqual(bGrow.body.paling_penting.pintu, 'berkembang', 'kedai sehat -> pintu berkembang');
+
+  // 3. Kunci kosong: pohon aturan cadangan jalan 3 tingkat sampai kartu tindakan tanpa error
+  const s1 = await callWorker(worker, envBase, '/api/grow/select/mulai', 'POST', { kode_warung: K_STOK, pintu: 'stok', bahasa: 'id' }, hBosStok);
+  assert.strictEqual(s1.status, 200);
+  assert.strictEqual(s1.body.sumber, 'aturan');
+  assert.strictEqual(s1.body.tingkat, 1);
+  assert.ok(s1.body.pilihan.length >= 3 && s1.body.pilihan.length <= 4, 'tingkat 1 ada 3-4 pilihan');
+
+  const s2 = await callWorker(worker, envBase, '/api/grow/select/pilih', 'POST', { kode_warung: K_STOK, sesi_id: s1.body.sesi_id, pilihan_id: s1.body.pilihan[0].id }, hBosStok);
+  assert.strictEqual(s2.status, 200);
+  assert.strictEqual(s2.body.sumber, 'aturan');
+  assert.strictEqual(s2.body.tingkat, 2);
+  assert.ok(s2.body.pilihan.length >= 3 && s2.body.pilihan.length <= 4);
+
+  const s3 = await callWorker(worker, envBase, '/api/grow/select/pilih', 'POST', { kode_warung: K_STOK, sesi_id: s1.body.sesi_id, pilihan_id: s2.body.pilihan[0].id }, hBosStok);
+  assert.strictEqual(s3.status, 200);
+  assert.strictEqual(s3.body.tingkat, 3);
+  assert.strictEqual(s3.body.tahap, 'pilihan');
+
+  const sEnd = await callWorker(worker, envBase, '/api/grow/select/pilih', 'POST', { kode_warung: K_STOK, sesi_id: s1.body.sesi_id, pilihan_id: s3.body.pilihan[0].id }, hBosStok);
+  assert.strictEqual(sEnd.status, 200);
+  assert.strictEqual(sEnd.body.tahap, 'tindakan');
+  assert.strictEqual(sEnd.body.sumber, 'aturan');
+  assert.ok(sEnd.body.tindakan && sEnd.body.tindakan.tindakan.length > 0);
+  assert.ok(sEnd.body.tindakan.perkiraan_hasil_rm >= 0);
+  assert.ok(['ringan', 'sedang'].includes(sEnd.body.tindakan.usaha));
+  assert.ok(sEnd.body.tindakan.modal_rm >= 0);
+  assert.ok(sEnd.body.tindakan.risiko.length > 0);
+
+  // Simpan "Saya buat" ke ingatan keputusan
+  const sResp = await callWorker(worker, envBase, '/api/grow/select/respon', 'POST', { kode_warung: K_STOK, sesi_id: s1.body.sesi_id, respon: 'buat' }, hBosStok);
+  assert.strictEqual(sResp.status, 200);
+  assert.strictEqual(sResp.body.status_respon, 'buat');
+  const kep1 = envBase.DB._tables.grow_keputusan_riwayat.find((r) => r.referensi_id === 'select:' + s1.body.sesi_id);
+  assert.ok(kep1 && kep1.keputusan === 'buat' && kep1.aksi_tipe === 'select', 'respon Saya buat masuk ingatan keputusan');
+
+  // 4. GROW_AI_BASE_URL diganti mock + GROW_AI_API_KEY prioritas:
+  //    tingkat 1-3 pakai MODEL_FLASH, saran akhir pakai MODEL_MAX, Tidak cocok, Kembali, plafon mencatat, payload bebas PII, sesi kedaluwarsa 30 menit
+  const origGlobalFetch = globalThis.fetch;
+  const mockCalls = [];
+  const envAi = makeEnv({
+    GROW_AI_BASE_URL: 'https://mock-ai.example/custom/v1',
+    GROW_AI_API_KEY: 'sk-generic-primary',
+    OPENROUTER_API_KEY: 'sk-or-unused-fallback',
+  });
+  const hBosAi = await login(envAi, K_STOK, '1234', 'bos');
+  const hBosCap = await login(envAi, K_CAP, '1234', 'bos');
+
+  globalThis.fetch = async (url, opts) => {
+    const u = String(url || '');
+    if (u.startsWith('https://mock-ai.example/custom/v1/chat/completions')) {
+      const parsed = JSON.parse(opts.body);
+      mockCalls.push({ url: u, auth: opts.headers.Authorization, body: parsed });
+      const userObj = JSON.parse(parsed.messages[1].content);
+      const isAction = parsed.model === GROW_AI_DEFAULT_MODEL_MAX;
+      const content = isAction
+        ? {
+            judul: 'Siapkan Nasi Goreng 8 porsi',
+            tindakan: 'Masak ulang 8 porsi Nasi Goreng sebelum jam ramai hari ini.',
+            perkiraan_hasil_rm: 96,
+            dasar_perkiraan: '8 porsi × RM 12',
+            usaha: 'sedang',
+            modal_rm: 40,
+            risiko: 'Jangan berlebih jika hujan membuat kedai sepi.',
+            target_id: 'ms_1',
+          }
+        : {
+            judul_langkah: `Langkah ${userObj.tingkat}`,
+            pertanyaan: `Pertanyaan AI tingkat ${userObj.tingkat}?`,
+            pilihan: [
+              { id: `p${userObj.tingkat}_a${mockCalls.length}`, label: `Opsi A${mockCalls.length} Nasi Goreng`, ringkas: 'Fokus stok 0', target_id: 'ms_1' },
+              { id: `p${userObj.tingkat}_b${mockCalls.length}`, label: `Opsi B${mockCalls.length} Es Teh`, ringkas: 'Cek stok 20', target_id: 'ms_2' },
+              { id: `p${userObj.tingkat}_c${mockCalls.length}`, label: `Opsi C${mockCalls.length} Kedai`, ringkas: 'Cek keseluruhan', target_id: 'kedai' },
+            ],
+          };
+      return {
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({
+          model: parsed.model,
+          choices: [{ message: { content: JSON.stringify(content) } }],
+          usage: { prompt_tokens: 1000, completion_tokens: 500 },
+        }),
+      };
+    }
+    return origGlobalFetch(url, opts);
+  };
+
+  try {
+    // Mulai tingkat 1 (MODEL_FLASH)
+    const a1 = await callWorker(worker, envAi, '/api/grow/select/mulai', 'POST', { kode_warung: K_STOK, pintu: 'stok', bahasa: 'id' }, hBosAi);
+    assert.strictEqual(a1.status, 200);
+    assert.strictEqual(a1.body.sumber, 'ai');
+    assert.strictEqual(mockCalls.length, 1);
+    assert.strictEqual(mockCalls[0].url, 'https://mock-ai.example/custom/v1/chat/completions');
+    assert.strictEqual(mockCalls[0].auth, 'Bearer sk-generic-primary', 'GROW_AI_API_KEY dipakai');
+    assert.strictEqual(mockCalls[0].body.model, GROW_AI_DEFAULT_MODEL_FLASH, 'tingkat 1 pakai MODEL_FLASH');
+
+    // Payload bebas data pribadi
+    const sentStr = JSON.stringify(mockCalls[0].body.messages);
+    for (const secret of ['RahasiaKasirSiti', 'RahasiaPelayanRoni', 'Chef Rahasia', 'rahasia_bos@sel.test', 'WarungRahasiaStok', K_STOK, 'ORD_SECRET_1', 'sk-generic-primary']) {
+      assert.ok(!sentStr.includes(secret), 'payload AI tidak boleh memuat: ' + secret);
+    }
+
+    // Lanjut tingkat 2 (MODEL_FLASH)
+    const a2 = await callWorker(worker, envAi, '/api/grow/select/pilih', 'POST', { kode_warung: K_STOK, sesi_id: a1.body.sesi_id, pilihan_id: a1.body.pilihan[0].id }, hBosAi);
+    assert.strictEqual(a2.body.tingkat, 2);
+    assert.strictEqual(mockCalls[1].body.model, GROW_AI_DEFAULT_MODEL_FLASH);
+
+    // Tekan "Tidak cocok" di tingkat 2 -> tetap tingkat 2, opsi lama masuk pilihan_ditolak
+    const a2Alt = await callWorker(worker, envAi, '/api/grow/select/pilih', 'POST', { kode_warung: K_STOK, sesi_id: a1.body.sesi_id, tidak_cocok: true }, hBosAi);
+    assert.strictEqual(a2Alt.body.tingkat, 2);
+    assert.strictEqual(a2Alt.body.sumber, 'ai');
+    const rejPayload = JSON.parse(mockCalls[2].body.messages[1].content);
+    assert.ok(rejPayload.pilihan_ditolak.includes(a2.body.pilihan[0].label), 'label ditolak dikirim agar tidak diulang');
+
+    // Tekan "Kembali" -> balik ke tingkat 1 tanpa memanggil AI lagi
+    const callsBeforeBack = mockCalls.length;
+    const aBack = await callWorker(worker, envAi, '/api/grow/select/kembali', 'POST', { kode_warung: K_STOK, sesi_id: a1.body.sesi_id }, hBosAi);
+    assert.strictEqual(aBack.status, 200);
+    assert.strictEqual(aBack.body.tingkat, 1);
+    assert.strictEqual(mockCalls.length, callsBeforeBack, 'kembali tidak memanggil AI ulang');
+
+    // Maju lagi tingkat 1 -> 2 -> 3 -> tindakan akhir (MODEL_MAX)
+    const f2 = await callWorker(worker, envAi, '/api/grow/select/pilih', 'POST', { kode_warung: K_STOK, sesi_id: a1.body.sesi_id, pilihan_id: aBack.body.pilihan[0].id }, hBosAi);
+    const f3 = await callWorker(worker, envAi, '/api/grow/select/pilih', 'POST', { kode_warung: K_STOK, sesi_id: a1.body.sesi_id, pilihan_id: f2.body.pilihan[0].id }, hBosAi);
+    assert.strictEqual(f3.body.tingkat, 3);
+    assert.strictEqual(f3.body.tahap, 'pilihan');
+    const fEnd = await callWorker(worker, envAi, '/api/grow/select/pilih', 'POST', { kode_warung: K_STOK, sesi_id: a1.body.sesi_id, pilihan_id: f3.body.pilihan[0].id }, hBosAi);
+    assert.strictEqual(fEnd.body.tahap, 'tindakan');
+    assert.strictEqual(fEnd.body.sumber, 'ai');
+    assert.strictEqual(mockCalls[mockCalls.length - 1].body.model, GROW_AI_DEFAULT_MODEL_MAX, 'saran akhir pakai MODEL_MAX');
+    assert.strictEqual(fEnd.body.tindakan.perkiraan_hasil_rm, 96);
+    assert.strictEqual(fEnd.body.tindakan.usaha, 'sedang');
+    assert.strictEqual(fEnd.body.tindakan.modal_rm, 40);
+
+    // Respon "Tidak cocok" pada kartu tindakan akhir masuk ingatan keputusan
+    const rTidak = await callWorker(worker, envAi, '/api/grow/select/respon', 'POST', { kode_warung: K_STOK, sesi_id: a1.body.sesi_id, respon: 'tidak_cocok', alasan: 'Bahan habis di pasar' }, hBosAi);
+    assert.strictEqual(rTidak.status, 200);
+    const kep2 = envAi.DB._tables.grow_keputusan_riwayat.find((r) => r.referensi_id === 'select:' + a1.body.sesi_id);
+    assert.ok(kep2 && kep2.keputusan === 'tidak_cocok' && kep2.alasan === 'Bahan habis di pasar');
+
+    // Plafon mencatat semua panggilan AI
+    const usageRow = envAi.DB._tables.grow_ai_usage.find((r) => r.kedai === K_STOK);
+    assert.ok(usageRow && usageRow.panggilan === mockCalls.length && usageRow.biaya_rm > 0, 'plafon mencatat panggilan dan biaya RM');
+
+    // Kedai yang plafonnya sudah habis -> jatuh ke pohon aturan tanpa memanggil AI
+    const callsBeforeCap = mockCalls.length;
+    const capStart = await callWorker(worker, envAi, '/api/grow/select/mulai', 'POST', { kode_warung: K_CAP, pintu: 'stok', bahasa: 'id' }, hBosCap);
+    assert.strictEqual(capStart.status, 200);
+    assert.strictEqual(capStart.body.sumber, 'aturan', 'plafon habis jatuh ke pohon aturan');
+    assert.strictEqual(mockCalls.length, callsBeforeCap, 'plafon habis tidak memanggil AI');
+
+    // Sesi kedaluwarsa 30 menit -> 410 expired:true
+    const sesiRec = envAi.DB._tables.grow_select_sesi.find((r) => r.id === a1.body.sesi_id);
+    sesiRec.expires_at = new Date(Date.now() - 1000).toISOString();
+    const expRes = await callWorker(worker, envAi, '/api/grow/select/pilih', 'POST', { kode_warung: K_STOK, sesi_id: a1.body.sesi_id, tidak_cocok: true }, hBosAi);
+    assert.strictEqual(expRes.status, 410);
+    assert.strictEqual(expRes.body.expired, true);
+    const expBack = await callWorker(worker, envAi, '/api/grow/select/kembali', 'POST', { kode_warung: K_STOK, sesi_id: a1.body.sesi_id }, hBosAi);
+    assert.strictEqual(expBack.status, 410);
+  } finally {
+    globalThis.fetch = origGlobalFetch;
+  }
+
+  // 5. Cek schema.sql, bos.html (growSelectCard di atas growBriefingCard), & kunci bahasa ms/id/en
+  const schemaFull = fs.readFileSync(path.join(ROOT, 'schema.sql'), 'utf8');
+  assert.ok(schemaFull.includes('CREATE TABLE IF NOT EXISTS grow_select_sesi'), 'schema.sql memuat grow_select_sesi');
+  const bosHtml = fs.readFileSync(path.join(ROOT, 'bos.html'), 'utf8');
+  const iSel = bosHtml.indexOf('id="growSelectCard"');
+  const iBr = bosHtml.indexOf('id="growBriefingCard"');
+  assert.ok(iSel > 0 && iBr > iSel, 'growSelectCard berada di atas growBriefingCard');
+
+  const bosWrap = setupApiCtx({ tablesData: {} });
+  loadScript(bosWrap.ctx, 'bahasa.js');
+  const kamus = bosWrap.ctx.window.KAMUS_KASIRMUDAH;
+  const p7Keys = [
+    'grow_select_judul', 'grow_select_paling_penting', 'grow_select_masuk', 'grow_select_tingkat',
+    'grow_select_tidak_cocok', 'grow_select_kembali', 'grow_select_mula_semula', 'grow_select_saya_buat',
+    'grow_select_perkiraan', 'grow_select_usaha', 'grow_select_usaha_ringan', 'grow_select_usaha_sedang',
+    'grow_select_modal', 'grow_select_risiko', 'grow_select_sesi_habis', 'grow_select_tersimpan',
+  ];
+  for (const lang of ['ms', 'id', 'en']) {
+    for (const k of p7Keys) {
+      assert.ok(typeof kamus[lang][k] === 'string' && kamus[lang][k].trim().length > 0, `Missing ${lang}.${k}`);
+    }
+  }
+}
+
 (async () => {
   await testPajakDanService();
   await testHargaDiskonDanSplitProportion();
@@ -8192,7 +8570,8 @@ async function testMesinGrowAiPutaran6() {
   await testMesinGrowPutaran4();
   await testMesinGrowSaranPutaran5();
   await testMesinGrowAiPutaran6();
-  console.log('ALL_TESTS_PASSED (36/36 suites)');
+  await testMesinGrowSelectPutaran7();
+  console.log('ALL_TESTS_PASSED (37/37 suites)');
 })().catch((err) => {
   console.error(err);
   process.exit(1);

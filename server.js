@@ -324,6 +324,11 @@ async function startServer() {
     CF_API_TOKEN: process.env.CF_API_TOKEN || '',
     CF_D1_DATABASE_ID: process.env.CF_D1_DATABASE_ID || '',
     BACKUP_ALERT_EMAIL: process.env.BACKUP_ALERT_EMAIL || '',
+    GROW_AI_BASE_URL: process.env.GROW_AI_BASE_URL || '',
+    GROW_AI_API_KEY: process.env.GROW_AI_API_KEY || '',
+    OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY || '',
+    MODEL_MAX: process.env.MODEL_MAX || '',
+    MODEL_FLASH: process.env.MODEL_FLASH || '',
   };
 
   const app = express();

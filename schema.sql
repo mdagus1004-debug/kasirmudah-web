@@ -330,3 +330,26 @@ CREATE TABLE IF NOT EXISTS grow_keputusan_riwayat (
   UNIQUE (kedai, sumber_jenis, referensi_id)
 );
 CREATE INDEX IF NOT EXISTS idx_grow_keputusan_kedai_created ON grow_keputusan_riwayat (kedai, created_at DESC);
+
+-- 21. grow_select_sesi (konteks sesi SELECT bercabang untuk bos, kedaluwarsa 30 menit)
+CREATE TABLE IF NOT EXISTS grow_select_sesi (
+  id TEXT PRIMARY KEY,
+  kedai TEXT NOT NULL,
+  pintu TEXT NOT NULL,
+  bahasa TEXT NOT NULL DEFAULT 'ms',
+  tingkat INTEGER NOT NULL DEFAULT 1,
+  tahap TEXT NOT NULL DEFAULT 'pilihan' CHECK (tahap IN ('pilihan', 'tindakan')),
+  jalur_json TEXT NOT NULL DEFAULT '[]',
+  riwayat_json TEXT NOT NULL DEFAULT '[]',
+  pilihan_json TEXT NOT NULL DEFAULT '[]',
+  tindakan_json TEXT NOT NULL DEFAULT '{}',
+  sumber TEXT NOT NULL DEFAULT 'aturan' CHECK (sumber IN ('ai', 'aturan')),
+  status_respon TEXT NOT NULL DEFAULT '' CHECK (status_respon IN ('', 'buat', 'tidak_cocok')),
+  direspon_pada TEXT,
+  oleh_nama TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  expires_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_grow_select_sesi_kedai_exp ON grow_select_sesi (kedai, expires_at DESC);
+
