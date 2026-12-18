@@ -3228,12 +3228,20 @@ async function muatRuangGrow(){
   }
   try{
     let bhs = getBahasaAktifGrow();
-    let [r, sr, br, sel] = await Promise.all([
+    let br = await apiPost('/api/grow/briefing', { kode_warung: KODE, bahasa: bhs });
+    growLockedState = null;
+    if(br && br.ok !== false && br.mode_awal){
+      growBriefingState = br;
+      renderGrowOnboarding(br);
+      if(!growDemoData) setGrowViewMode('onboarding');
+      return;
+    }
+    let [r, sr, sel] = await Promise.all([
       apiPost('/api/grow/ringkasan', { kode_warung: KODE }),
       apiPost('/api/grow/saran/list', { kode_warung: KODE }),
-      apiPost('/api/grow/briefing', { kode_warung: KODE, bahasa: bhs }).catch(() => null),
       apiPost('/api/grow/select/beranda', { kode_warung: KODE, bahasa: bhs }).catch(() => null),
     ]);
+    if(!growDemoData) setGrowViewMode('active');
     if(r && r.ok !== false){
       growData = r;
       renderRuangGrow();
@@ -3255,6 +3263,12 @@ async function muatRuangGrow(){
     }
   }catch(e){
     if(e && e.status === 401){ tanganiErrorBos(e, '', null); return; }
+    if(e && e.status === 403 && e.data && e.data.locked === true){
+      growLockedState = e.data;
+      renderGrowLocked(e.data);
+      if(!growDemoData) setGrowViewMode('locked');
+      return;
+    }
     let msg = (e && e.data && (e.data.error || e.data.message)) || (e && e.message) || TT('gagal', 'Gagal');
     if(metaEl) metaEl.textContent = TT('gagal', 'Gagal') + ': ' + msg;
     if(!growData && chartEl) chartEl.innerHTML = '<p class="muted text-danger">' + esc(msg) + '</p>';
@@ -3877,3 +3891,269 @@ if(typeof window !== 'undefined'){
   window.tutupSelectGrow = tutupSelectGrow;
   window.responSelectGrow = responSelectGrow;
 }
+
+// KUNCI PAKET, MODE AWAL, & ETALASE DEMO 3 LANGKAH GROW
+let growLockedState = null;
+let growDemoData = null;
+let growDemoStep = 1;
+let growDemoChoice = '';
+let growDemoSentDone = false;
+let _growViewBeforeDemo = 'active';
+
+function formatHargaGrowPayload(rm, tampilan, mataUang){
+  let cur = String(mataUang || 'MYR').toUpperCase();
+  if(cur === 'IDR'){
+    let v = Number(tampilan);
+    if(!Number.isFinite(v)) v = Math.round((Number(rm) || 0) * 3000);
+    return 'Rp ' + Math.round(v).toLocaleString('id-ID');
+  }
+  let n = Number(rm) || 0;
+  return 'RM ' + (Number.isInteger(n) ? n : n.toFixed(2));
+}
+
+function setGrowViewMode(mode){
+  let lockedEl = document.getElementById('growLockedBox');
+  let onbEl = document.getElementById('growOnboardingBox');
+  let demoEl = document.getElementById('growDemoBox');
+  let activeEl = document.getElementById('growActiveContent');
+  if(lockedEl) lockedEl.classList.toggle('hidden', mode !== 'locked');
+  if(onbEl) onbEl.classList.toggle('hidden', mode !== 'onboarding');
+  if(demoEl) demoEl.classList.toggle('hidden', mode !== 'demo');
+  if(activeEl) activeEl.classList.toggle('hidden', mode !== 'active');
+}
+
+function renderGrowLocked(data){
+  let el = document.getElementById('growLockedBox');
+  if(!el || !data) return;
+  let pkgName = String(data.paket_pembuka_nama || 'Pro');
+  let pkgCode = String(data.paket_pembuka || '');
+  let cur = String(data.mata_uang || 'MYR');
+  let addonPrice = formatHargaGrowPayload(data.addon_harga_rm, data.addon_harga_tampilan, cur);
+  let pkgPrice = formatHargaGrowPayload(data.paket_pembuka_harga_rm, data.paket_pembuka_harga_tampilan, cur);
+  let perBln = TT('grow_lock_per_bln', '/ bulan');
+  el.innerHTML = `<span class="grow-gate-kicker">${esc(TT('grow_lock_badge', 'Fitur Pro / Add-on'))}</span>
+    <h2 class="grow-gate-title">${esc(TT('grow_lock_judul', 'Grow + SELECT terkunci untuk kedai ini'))}</h2>
+    <p class="grow-gate-desc">${esc(TT('grow_lock_desc', 'Lihat ringkasan harian, briefing pagi, saran tindakan, dan jalur SELECT dari data kedai Anda sendiri.'))}</p>
+    <div class="grow-gate-price-grid">
+      <div class="grow-gate-price-box">
+        <small>${esc(TT('grow_lock_addon_lbl', 'Add-on Grow'))}</small>
+        <b>${esc(addonPrice)} <span style="font-size:12px;font-weight:600;color:var(--muted)">${esc(perBln)}</span></b>
+        <span>${esc(String(data.tier || ''))}</span>
+      </div>
+      <div class="grow-gate-price-box">
+        <small>${esc(TT('grow_lock_paket_lbl', 'Termasuk di paket'))}</small>
+        <b>${esc(pkgName)} (${esc(pkgCode)})</b>
+        <span>${esc(pkgPrice)} ${esc(perBln)}</span>
+      </div>
+    </div>
+    <div class="grow-gate-actions">
+      <a class="btn-primary" href="tambahan.html">${esc(TT('grow_lock_beli_addon', 'Beli Add-on Grow'))}</a>
+      <a class="btn-ghost" href="perpanjang.html">${esc(TT('grow_lock_naik_paket', 'Naik ke'))} ${esc(pkgName)}</a>
+      <button type="button" class="btn-ghost" onclick="bukaDemoGrow(this)">${esc(TT('grow_lock_lihat_contoh', 'Lihat Contoh'))}</button>
+    </div>`;
+}
+
+function renderGrowOnboarding(st){
+  let el = document.getElementById('growOnboardingBox');
+  if(!el || !st) return;
+  let menuCount = Number(st.menu_count) || 0;
+  let stokCount = Number(st.stok_terisi_count) || 0;
+  let hari = Number(st.hari_jualan) || 0;
+  let minHari = Number(st.min_hari_jualan) || 3;
+  let d1 = menuCount > 0;
+  let d2 = stokCount > 0;
+  let d3 = hari >= minHari;
+  el.innerHTML = `<span class="grow-gate-kicker">${esc(TT('grow_onboard_badge', 'Mode Awal'))}</span>
+    <h2 class="grow-gate-title">${esc(TT('grow_onboard_judul', 'Siapkan kedai agar Grow mulai bekerja'))}</h2>
+    <p class="grow-gate-desc">${esc(TT('grow_onboard_desc', 'Grow menampilkan briefing dan saran nyata setelah data penjualan cukup.'))}</p>
+    <div class="grow-onboard-list">
+      <div class="grow-onboard-step ${d1 ? 'is-done' : ''}">
+        <div class="grow-onboard-step-info">
+          <b>${esc(TT('grow_onboard_s1_judul', '1. Isi menu'))} (${menuCount})</b>
+          <small>${esc(TT('grow_onboard_s1_desc', 'Tambahkan nama menu, harga jual, dan modal.'))}</small>
+        </div>
+        <button type="button" class="btn-ghost" onclick="gantiTabBos('rakit')">${esc(TT('grow_onboard_s1_btn', 'Buka Kelola Menu'))}</button>
+      </div>
+      <div class="grow-onboard-step ${d2 ? 'is-done' : ''}">
+        <div class="grow-onboard-step-info">
+          <b>${esc(TT('grow_onboard_s2_judul', '2. Isi stok'))} (${stokCount})</b>
+          <small>${esc(TT('grow_onboard_s2_desc', 'Isi stok menu dan bahan agar Grow bisa memantau stok menipis.'))}</small>
+        </div>
+        <button type="button" class="btn-ghost" onclick="gantiTabBos('stok')">${esc(TT('grow_onboard_s2_btn', 'Buka Stok'))}</button>
+      </div>
+      <div class="grow-onboard-step ${d3 ? 'is-done' : ''}">
+        <div class="grow-onboard-step-info">
+          <b>${esc(TT('grow_onboard_s3_judul', '3. Catat penjualan'))} (${hari}/${minHari} ${esc(TT('grow_onboard_hari', 'hari'))})</b>
+          <small>${esc(TT('grow_onboard_s3_desc', 'Catat pesanan di Kasir minimal'))} ${minHari} ${esc(TT('grow_onboard_hari', 'hari'))}.</small>
+        </div>
+      </div>
+    </div>
+    <div class="grow-gate-actions">
+      <button type="button" class="btn-primary" onclick="bukaDemoGrow(this)">${esc(TT('grow_lock_lihat_contoh', 'Lihat Contoh'))}</button>
+    </div>`;
+}
+
+function catatEventDemoGrow(ev, target){
+  if(!KODE || !ev) return;
+  try{
+    apiPost('/api/grow/demo/event', { kode_warung: KODE, event: ev, target: target || '' }).catch(() => {});
+  }catch(_){}
+}
+
+async function bukaDemoGrow(btn){
+  if(!KODE) return;
+  if(btn && typeof setBtnBusy === 'function') setBtnBusy(btn, true, TT('loading', 'Memuat...'));
+  try{
+    if(growLockedState) _growViewBeforeDemo = 'locked';
+    else if(growBriefingState && growBriefingState.mode_awal) _growViewBeforeDemo = 'onboarding';
+    else _growViewBeforeDemo = 'active';
+    let r = await apiPost('/api/grow/demo', { kode_warung: KODE, bahasa: getBahasaAktifGrow() });
+    if(r && r.demo){
+      growDemoData = r.demo;
+      growDemoStep = 1;
+      growDemoChoice = '';
+      growDemoSentDone = false;
+      renderDemoGrow();
+      setGrowViewMode('demo');
+      catatEventDemoGrow('buka');
+    }
+  }catch(e){
+    if(e && e.status === 401){ tanganiErrorBos(e, '', btn); return; }
+    tampilFeedbackBos('error', (e && e.data && e.data.error) || (e && e.message) || TT('gagal', 'Gagal'));
+  }finally{
+    if(btn && typeof setBtnBusy === 'function') setBtnBusy(btn, false);
+  }
+}
+
+function langkahDemoGrow(step){
+  if(!growDemoData) return;
+  let next = Math.max(1, Math.min(3, Number(step) || 1));
+  growDemoStep = next;
+  if(next === 3 && !growDemoSentDone){
+    growDemoSentDone = true;
+    catatEventDemoGrow('selesai');
+  }
+  renderDemoGrow();
+}
+
+function pilihDemoGrow(btn){
+  if(!growDemoData || !btn || !btn.getAttribute) return;
+  let id = String(btn.getAttribute('data-demo-opsi') || '');
+  if(!id || !growDemoData.hasil_map || !growDemoData.hasil_map[id]) return;
+  growDemoChoice = id;
+  langkahDemoGrow(3);
+}
+
+function tutupDemoGrow(){
+  growDemoData = null;
+  growDemoStep = 1;
+  growDemoChoice = '';
+  growDemoSentDone = false;
+  setGrowViewMode(_growViewBeforeDemo || (growLockedState ? 'locked' : 'onboarding'));
+}
+
+async function pergiBeliDariDemo(target){
+  let safeTarget = target === 'upgrade' ? 'upgrade' : 'addon';
+  try{
+    await apiPost('/api/grow/demo/event', { kode_warung: KODE, event: 'beli', target: safeTarget });
+  }catch(_){}
+  window.location.href = safeTarget === 'upgrade' ? 'perpanjang.html' : 'tambahan.html';
+}
+
+function renderDemoGrow(){
+  let el = document.getElementById('growDemoBox');
+  if(!el || !growDemoData) return;
+  let d = growDemoData;
+  let badge = String(d.label_contoh || 'Contoh');
+  let stepLbl = growDemoStep === 1
+    ? TT('grow_demo_langkah_1', 'Langkah 1/3 • Masalah')
+    : (growDemoStep === 2
+        ? TT('grow_demo_langkah_2', 'Langkah 2/3 • Pilihan')
+        : TT('grow_demo_langkah_3', 'Langkah 3/3 • Hasil'));
+  let exitBtn = `<button type="button" class="btn-ghost" style="min-height:34px;padding:4px 12px;font-size:12px" onclick="tutupDemoGrow()">${esc(TT('grow_demo_tutup', 'Tutup contoh'))}</button>`;
+  let srcNote = d.pakai_menu_asli
+    ? TT('grow_demo_menu_asli', 'Memakai nama menu kedai Anda')
+    : TT('grow_demo_menu_umum', 'Memakai contoh kedai makan Malaysia');
+
+  let bodyHtml = '';
+  if(growDemoStep === 1){
+    let m = d.masalah || {};
+    let nums = Array.isArray(m.angka) ? m.angka : [];
+    let numsHtml = nums.map(a =>
+      `<div class="grow-demo-num"><small>${esc(a.label || '')}</small><b>${esc(a.nilai || '')}</b></div>`
+    ).join('');
+    bodyHtml = `<div class="grow-select-q">${esc(m.judul || '')}</div>
+      <p class="muted" style="margin:0 0 8px;font-size:13px">${esc(srcNote)}</p>
+      <p class="grow-saran-isi" style="color:var(--ink);font-size:13.5px">${esc(m.ringkasan || '')}</p>
+      <div class="grow-demo-nums">${numsHtml}</div>
+      <div class="grow-demo-disclaimer">${esc(d.disclaimer || '')}</div>
+      <div class="grow-gate-actions">
+        <button type="button" class="btn-primary" onclick="langkahDemoGrow(2)">${esc(TT('grow_demo_lanjut', 'Lihat Pilihan →'))}</button>
+        ${exitBtn}
+      </div>`;
+  }else if(growDemoStep === 2){
+    let p = d.pilihan || {};
+    let opts = Array.isArray(p.opsi) ? p.opsi : [];
+    let optsHtml = opts.map(o =>
+      `<button type="button" class="grow-select-choice" data-demo-opsi="${esc(o.id || '')}" onclick="pilihDemoGrow(this)">
+        <b>${esc(o.label || '')}</b>
+        <small>${esc(o.ringkas || '')}</small>
+      </button>`
+    ).join('');
+    bodyHtml = `<div class="grow-select-q">${esc(p.pertanyaan || '')}</div>
+      <div class="grow-select-choices">${optsHtml}</div>
+      <div class="grow-demo-disclaimer">${esc(d.disclaimer || '')}</div>
+      <div class="grow-gate-actions">
+        <button type="button" class="btn-ghost" onclick="langkahDemoGrow(1)">${esc(TT('grow_demo_kembali', '← Kembali'))}</button>
+        ${exitBtn}
+      </div>`;
+  }else{
+    let h = (d.hasil_map && d.hasil_map[growDemoChoice]) || (d.hasil_map && d.hasil_map.naik_harga) || {};
+    let ctaHtml = d.terkunci
+      ? `<button type="button" class="btn-primary" onclick="pergiBeliDariDemo('addon')">${esc(TT('grow_lock_beli_addon', 'Beli Add-on Grow'))} (${esc(formatHargaGrowPayload(d.addon_harga_rm, d.addon_harga_tampilan, d.mata_uang))} ${esc(TT('grow_lock_per_bln', '/ bulan'))})</button>
+         <button type="button" class="btn-ghost" onclick="pergiBeliDariDemo('upgrade')">${esc(TT('grow_lock_naik_paket', 'Naik ke'))} ${esc(d.paket_pembuka_nama || 'Pro')}</button>`
+      : `<button type="button" class="btn-primary" onclick="tutupDemoGrow()">${esc(TT('grow_demo_kembali_awal', 'Kembali ke Panduan Awal'))}</button>`;
+    bodyHtml = `<div class="grow-select-action-card">
+        <div class="grow-select-action-title">${esc(h.judul || '')}</div>
+        <p class="grow-select-action-body">${esc(h.tindakan || '')}</p>
+        <div class="grow-demo-big-profit">
+          <small>${esc(badge)} • ${esc(TT('grow_demo_tambahan_bln', 'Perkiraan tambahan untung / bulan'))}</small>
+          <b>${esc(h.perkiraan_bulanan_teks || '')}</b>
+          <div style="font-size:12px;margin-top:2px">${esc(h.dasar || '')}</div>
+        </div>
+        <div class="grow-select-metrics">
+          <div class="grow-select-metric"><small>${esc(TT('grow_select_usaha', 'Usaha'))}</small><b>${esc(h.usaha || 'ringan')}</b></div>
+          <div class="grow-select-metric"><small>${esc(TT('grow_select_modal', 'Modal (RM)'))}</small><b>${esc(h.modal_teks || '0')}</b></div>
+          <div class="grow-select-metric"><small>${esc(badge)}</small><b>${esc(d.menu_nama || '')}</b></div>
+        </div>
+        <div class="grow-select-risk"><b>${esc(TT('grow_select_risiko', 'Risiko'))}:</b> ${esc(h.risiko || '')}</div>
+        <div class="grow-demo-disclaimer">${esc(d.disclaimer || '')}</div>
+      </div>
+      <div class="grow-gate-actions">
+        ${ctaHtml}
+        <button type="button" class="btn-ghost" onclick="langkahDemoGrow(2)">${esc(TT('grow_demo_kembali', '← Kembali'))}</button>
+        ${exitBtn}
+      </div>`;
+  }
+
+  el.innerHTML = `<div class="grow-demo-head">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <span class="grow-demo-badge">${esc(badge)}</span>
+        <span class="grow-demo-steps">${esc(stepLbl)}</span>
+      </div>
+      ${exitBtn}
+    </div>
+    ${bodyHtml}`;
+}
+
+if(typeof window !== 'undefined'){
+  window.bukaDemoGrow = bukaDemoGrow;
+  window.pilihDemoGrow = pilihDemoGrow;
+  window.langkahDemoGrow = langkahDemoGrow;
+  window.tutupDemoGrow = tutupDemoGrow;
+  window.pergiBeliDariDemo = pergiBeliDariDemo;
+  window.renderGrowLocked = renderGrowLocked;
+  window.renderGrowOnboarding = renderGrowOnboarding;
+  window.renderDemoGrow = renderDemoGrow;
+}
+

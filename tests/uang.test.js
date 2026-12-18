@@ -7474,6 +7474,14 @@ async function testMesinGrowSaranPutaran5() {
   bosWrap.ctx.fetch = async (url, opts) => {
     const u = String(url || '');
     calledUrls.push(u);
+    if (u.includes('/api/grow/briefing')) {
+      const dummyBr = { ok: true, mode_awal: false, briefing: null, mingguan: null };
+      return { ok: true, status: 200, text: async () => JSON.stringify(dummyBr), json: async () => dummyBr, headers: { get: () => 'application/json' } };
+    }
+    if (u.includes('/api/grow/select/beranda')) {
+      const dummySel = { ok: true, pintu: [] };
+      return { ok: true, status: 200, text: async () => JSON.stringify(dummySel), json: async () => dummySel, headers: { get: () => 'application/json' } };
+    }
     if (u.includes('/api/grow/saran/list')) {
       return { ok: true, status: 200, text: async () => JSON.stringify({ ok: true, baru: [], riwayat: [] }), json: async () => ({ ok: true, baru: [], riwayat: [] }), headers: { get: () => 'application/json' } };
     }
@@ -8564,6 +8572,306 @@ async function testMesinGrowSelectPutaran7() {
   }
 }
 
+async function testKunciPaketModeAwalDanDemoGrow() {
+  const { default: worker, hashPin, runGrowNightly, ADDON_PRICES_RM, getGrowAccessInfo, formatYmdInTz } = await getWorkerMod();
+
+  // 1. Kunci & harga add-on Grow terdaftar di ADDON_PRICES_RM
+  assert.strictEqual(ADDON_PRICES_RM.grow, 15, 'ADDON_PRICES_RM.grow harus 15');
+
+  const todayJkt = formatYmdInTz(new Date(), 'Asia/Jakarta');
+  const nowIso = new Date().toISOString();
+  const sampleProof = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+
+  const K_START = 'KM-GL-START';
+  const K_START_AD = 'KM-GL-START-AD';
+  const K_BIZ = 'KM-GL-BIZ';
+  const K_BIZ_AD = 'KM-GL-BIZ-AD';
+  const K_PRO = 'KM-GL-PRO';
+  const K_TRIAL = 'KM-GL-TRIAL';
+  const K_EMPTY = 'KM-GL-EMPTY';
+
+  const pinBosHash = await hashPin('1234');
+  const pinKasHash = await hashPin('2222');
+
+  const mkLic = (id, kode, nama, tier) => ({
+    id, kode_warung: kode, nama_warung: nama, email_pembeli: `${kode.toLowerCase()}@test.my`,
+    pin_bos: pinBosHash,
+    aktif: 1, sampai_tanggal: '2099-12-31', tier, periode: 'bulanan',
+    max_kasir: 2, max_pelayan: 2, max_dapur: 2, max_staf_dapur: 2, max_meja: 20, max_menu: 200, katalog: 0,
+  });
+
+  const env = makeMockWorkerEnv({
+    ADMIN_PASSWORD: 'admin-grow-lock-pw',
+    GROW_AI_BASE_URL: 'https://mock-ai.locked-test/v1',
+    GROW_AI_API_KEY: 'sk-should-never-be-called-for-locked',
+    tables: {
+      licenses: [
+        mkLic('l_st', K_START, 'Kedai Starter Kunci', 'RM 29'),
+        mkLic('l_stad', K_START_AD, 'Kedai Starter Addon', 'RM 29'),
+        mkLic('l_bz', K_BIZ, 'Kedai Biz Kunci', 'RM 59'),
+        mkLic('l_bzad', K_BIZ_AD, 'Kedai Biz Addon', 'RM 59'),
+        mkLic('l_pr', K_PRO, 'Kedai Pro', 'RM 99'),
+        mkLic('l_tr', K_TRIAL, 'Kedai Trial', 'TRIAL'),
+        mkLic('l_em', K_EMPTY, 'Kedai Kosong', 'RM 29'),
+      ],
+      stafs: [
+        { id: 'st_gl_kas', kedai: K_START, nama: 'Kasir Starter', peran: 'Kasir', pin: pinKasHash, dapur: '' },
+      ],
+      settings: [
+        { id: 'set_bz_ad', key: 'addons_' + K_BIZ_AD, value: JSON.stringify({ grow: true }) },
+      ],
+      menus: [
+        { id: 'm_st_1', kedai: K_START, nama: 'Mee Goreng Mamak A', harga: 9, modal: 6, stok: 15, aktif: 1, kategori: 'Makanan', updated_at: nowIso },
+        { id: 'm_bz_1', kedai: K_BIZ, nama: 'Roti Canai Rahasia B', harga: 4, modal: 2, stok: 20, aktif: 1, kategori: 'Sarapan', updated_at: nowIso },
+        { id: 'm_pr_1', kedai: K_PRO, nama: 'Teh Tarik Pro', harga: 4, modal: 1, stok: 10, aktif: 1, kategori: 'Minuman', updated_at: nowIso },
+        { id: 'm_pr_2', kedai: K_PRO, nama: 'Nasi Kerabu Pro', harga: 14, modal: 8, stok: 0, aktif: 1, kategori: 'Makanan', updated_at: nowIso },
+      ],
+      orders: [
+        { id: 'o_st_1', kedai: K_START, status: 'selesai', menu: 'Mee Goreng Mamak A', qty: 3, harga: 9, total: 27, created_at: nowIso },
+        { id: 'o_pr_1', kedai: K_PRO, status: 'selesai', menu: 'Teh Tarik Pro', qty: 2, harga: 4, total: 8, created_at: nowIso },
+      ],
+      bahan: [
+        { id: 'b_st_1', kedai: K_START, nama: 'Mee Kuning', satuan: 'kg', stok: 5, harga_satuan: 4, aktif: 1, updated_at: nowIso },
+      ],
+    },
+  });
+
+  const loginPin = async (kode, peran, pin, ip) => {
+    const r = await callWorker(worker, env, '/api/auth/login-pin', 'POST', { kode_warung: kode, peran, pin }, { 'cf-connecting-ip': ip });
+    assert.strictEqual(r.status, 200, `Login ${kode} ${peran} gagal: ${JSON.stringify(r.body)}`);
+    return r.body.token;
+  };
+  const tokStartBos = await loginPin(K_START, 'bos', '1234', '10.9.0.1');
+  const tokStartKas = await loginPin(K_START, 'kasir', '2222', '10.9.0.2');
+  const tokStartAdBos = await loginPin(K_START_AD, 'bos', '1234', '10.9.0.3');
+  const tokBizBos = await loginPin(K_BIZ, 'bos', '1234', '10.9.0.4');
+  const tokBizAdBos = await loginPin(K_BIZ_AD, 'bos', '1234', '10.9.0.5');
+  const tokProBos = await loginPin(K_PRO, 'bos', '1234', '10.9.0.6');
+  const tokTrialBos = await loginPin(K_TRIAL, 'bos', '1234', '10.9.0.7');
+  const tokEmptyBos = await loginPin(K_EMPTY, 'bos', '1234', '10.9.0.8');
+
+  // 2. Jalur pembelian add-on Grow yang sudah ada (/api/addon/request -> submit proof -> /api/admin/addon/approve)
+  const adminLogin = await callWorker(worker, env, '/api/admin/session', 'POST', { password: 'admin-grow-lock-pw' });
+  assert.strictEqual(adminLogin.status, 200);
+  const adminHdr = { Authorization: 'Bearer ' + adminLogin.body.token };
+
+  const reqAddon = await callWorker(worker, env, '/api/addon/request', 'POST', {
+    kode_warung: K_START_AD,
+    email_pembeli: `${K_START_AD.toLowerCase()}@test.my`,
+    jenis_addon: 'grow',
+    paket: 'Add-on Grow',
+    jumlah_lama: 0,
+    jumlah_baru: 1,
+  });
+  assert.strictEqual(reqAddon.status, 200);
+  assert.strictEqual(reqAddon.body.harga_paket, 15);
+  const growReqId = reqAddon.body.row.id;
+
+  const proofAddon = await callWorker(worker, env, '/api/payment/submit-proof', 'POST', {
+    type: 'addon', reqId: growReqId, kode_warung: K_START_AD, jumlah_dibayar: 15, tanggal_bayar: todayJkt, bukti_bayar: sampleProof,
+  });
+  assert.strictEqual(proofAddon.status, 200);
+
+  const approveAddon = await callWorker(worker, env, '/api/admin/addon/approve', 'POST', { rowId: growReqId }, adminHdr);
+  assert.strictEqual(approveAddon.status, 200);
+  const accStAd = await getGrowAccessInfo(env, K_START_AD);
+  assert.strictEqual(accStAd.open, true, 'Starter dengan add-on grow aktif harus terbuka');
+  assert.strictEqual(accStAd.addons.fitur.grow, true);
+
+  // 3. Matriks kunci pada SEMUA 13 endpoint fitur /api/grow/*
+  const gatedEndpoints = [
+    ['/api/grow/ringkasan', {}],
+    ['/api/grow/saran/buat', {}],
+    ['/api/grow/saran/list', {}],
+    ['/api/grow/saran/terima', { saran_id: 'nonexistent' }],
+    ['/api/grow/saran/abaikan', { saran_id: 'nonexistent' }],
+    ['/api/grow/bahasa', { bahasa: 'id' }],
+    ['/api/grow/briefing', {}],
+    ['/api/grow/briefing/respon', { briefing_id: 'nonexistent', respon: 'buat' }],
+    ['/api/grow/select/beranda', {}],
+    ['/api/grow/select/mulai', { pintu: 'sepi' }],
+    ['/api/grow/select/pilih', { sesi_id: 'nonexistent', tidak_cocok: true }],
+    ['/api/grow/select/kembali', { sesi_id: 'nonexistent' }],
+    ['/api/grow/select/respon', { sesi_id: 'nonexistent', respon: 'buat' }],
+  ];
+  assert.strictEqual(gatedEndpoints.length, 13);
+
+  const origGlobalFetch = globalThis.fetch;
+  let aiFetchCount = 0;
+  globalThis.fetch = async (url, opts) => {
+    const u = String(url);
+    if (u.includes('mock-ai.locked-test') || u.includes('openrouter.ai')) {
+      aiFetchCount++;
+      throw new Error('AI tidak boleh dipanggil untuk kedai terkunci atau demo! URL=' + u);
+    }
+    return origGlobalFetch(url, opts);
+  };
+
+  try {
+    // 3a. Starter tanpa add-on & Business tanpa add-on: semua 13 endpoint -> 403 locked:true
+    for (const [kode, tok] of [[K_START, tokStartBos], [K_BIZ, tokBizBos]]) {
+      for (const [ep, extra] of gatedEndpoints) {
+        const res = await callWorker(worker, env, ep, 'POST', { kode_warung: kode, ...extra }, { 'X-Shop-Token': tok });
+        assert.strictEqual(res.status, 403, `${kode} ${ep} harus 403, dapat ${res.status}`);
+        assert.strictEqual(res.body.locked, true, `${kode} ${ep} harus locked:true`);
+        assert.strictEqual(res.body.kode_error, 'GROW_LOCKED', `${kode} ${ep} kode_error harus GROW_LOCKED`);
+        assert.strictEqual(res.body.paket_pembuka, 'RM 99');
+        assert.strictEqual(res.body.paket_pembuka_nama, 'Pro');
+        assert.strictEqual(res.body.addon_key, 'grow');
+        assert.strictEqual(res.body.addon_harga_rm, 15);
+      }
+    }
+
+    // 3b. Starter+addon, Business+addon, Pro, TRIAL: TIDAK terkunci (bukan locked:true)
+    for (const [kode, tok] of [
+      [K_START_AD, tokStartAdBos],
+      [K_BIZ_AD, tokBizAdBos],
+      [K_PRO, tokProBos],
+      [K_TRIAL, tokTrialBos],
+    ]) {
+      const rRing = await callWorker(worker, env, '/api/grow/ringkasan', 'POST', { kode_warung: kode }, { 'X-Shop-Token': tok });
+      assert.strictEqual(rRing.status, 200, `${kode} /ringkasan harus 200`);
+      const rBr = await callWorker(worker, env, '/api/grow/briefing', 'POST', { kode_warung: kode }, { 'X-Shop-Token': tok });
+      assert.strictEqual(rBr.status, 200, `${kode} /briefing harus 200`);
+      const rSel = await callWorker(worker, env, '/api/grow/select/beranda', 'POST', { kode_warung: kode }, { 'X-Shop-Token': tok });
+      assert.strictEqual(rSel.status, 200, `${kode} /select/beranda harus 200`);
+    }
+
+    // 3c. Kasir 403 (bukan locked:true) & tanpa token 401
+    for (const [ep, extra] of gatedEndpoints) {
+      const rKas = await callWorker(worker, env, ep, 'POST', { kode_warung: K_START, ...extra }, { 'X-Shop-Token': tokStartKas });
+      assert.strictEqual(rKas.status, 403, `kasir ${ep} harus 403`);
+      assert.ok(!rKas.body.locked, `kasir ${ep} tidak boleh berlabel locked`);
+      const rNo = await callWorker(worker, env, ep, 'POST', { kode_warung: K_START, ...extra });
+      assert.strictEqual(rNo.status, 401, `no token ${ep} harus 401`);
+    }
+
+    // 4. Nightly job melewati kedai terkunci (nol biaya AI)
+    const nightly = await runGrowNightly(env, { now: new Date().toISOString() });
+    const skippedSt = (nightly.results || []).find((r) => r.kode === K_START);
+    const skippedBz = (nightly.results || []).find((r) => r.kode === K_BIZ);
+    assert.ok(skippedSt && skippedSt.status === 'skipped_locked', 'Starter terkunci harus di-skip nightly');
+    assert.ok(skippedBz && skippedBz.status === 'skipped_locked', 'Business terkunci harus di-skip nightly');
+    assert.strictEqual(aiFetchCount, 0, 'Kedai terkunci tidak boleh memicu panggilan AI');
+
+    // 5. Mode awal kedai baru (terbuka tapi < 3 hari penjualan)
+    const brPro = await callWorker(worker, env, '/api/grow/briefing', 'POST', { kode_warung: K_PRO, bahasa: 'id' }, { 'X-Shop-Token': tokProBos });
+    assert.strictEqual(brPro.status, 200);
+    assert.strictEqual(brPro.body.mode_awal, true);
+    assert.strictEqual(brPro.body.hari_jualan, 1);
+    assert.strictEqual(brPro.body.min_hari_jualan, 3);
+    assert.strictEqual(brPro.body.menu_count, 2, 'menu_count harus sesuai menu kedai Pro');
+    assert.strictEqual(brPro.body.stok_terisi_count, 1, 'stok_terisi_count hanya menghitung menu dengan stok > 0');
+
+    // 6. Demo 3 langkah + TIGA pagar wajib
+    // Snapshot semua tabel operasional & Grow sebelum demo
+    const watchedTables = [
+      'menus', 'orders', 'bahan',
+      'grow_saran', 'grow_briefing', 'grow_laporan_mingguan',
+      'grow_keputusan_riwayat', 'grow_select_sesi', 'grow_ai_usage',
+    ];
+    const snapBefore = {};
+    for (const t of watchedTables) {
+      snapBefore[t] = JSON.parse(JSON.stringify(env.DB._tables[t] || []));
+    }
+
+    // 6a. Demo dari layar terkunci (kedai A punya menu sendiri)
+    const dLockedA = await callWorker(worker, env, '/api/grow/demo', 'POST', { kode_warung: K_START, bahasa: 'id' }, { 'X-Shop-Token': tokStartBos });
+    assert.strictEqual(dLockedA.status, 200);
+    assert.strictEqual(dLockedA.body.demo.is_demo, true);
+    assert.strictEqual(dLockedA.body.demo.terkunci, true);
+    assert.strictEqual(dLockedA.body.demo.paket_pembuka_nama, 'Pro');
+    assert.strictEqual(dLockedA.body.demo.addon_harga_rm, 15);
+    assert.strictEqual(dLockedA.body.demo.pakai_menu_asli, true);
+    assert.strictEqual(dLockedA.body.demo.menu_nama, 'Mee Goreng Mamak A', 'Demo harus pakai menu kedai A');
+    assert.ok(!JSON.stringify(dLockedA.body).includes('Roti Canai Rahasia B'), 'Demo A tidak boleh bocor menu kedai B');
+    assert.strictEqual(dLockedA.body.demo.pilihan.opsi.length, 2);
+    assert.ok(dLockedA.body.demo.hasil_map.naik_harga && dLockedA.body.demo.hasil_map.kurangi_porsi);
+    assert.ok(/bukan janji hasil/i.test(dLockedA.body.demo.disclaimer));
+
+    // 6b. Demo dari mode awal (kedai terbuka Pro)
+    const dOpenPro = await callWorker(worker, env, '/api/grow/demo', 'POST', { kode_warung: K_PRO, bahasa: 'ms' }, { 'X-Shop-Token': tokProBos });
+    assert.strictEqual(dOpenPro.status, 200);
+    assert.strictEqual(dOpenPro.body.demo.terkunci, false);
+    assert.ok(['Nasi Kerabu Pro', 'Teh Tarik Pro'].includes(dOpenPro.body.demo.menu_nama));
+    assert.ok(/bukan janji hasil/i.test(dOpenPro.body.demo.disclaimer));
+
+    // 6c. Demo untuk kedai tanpa menu -> pakai contoh Malaysia
+    const dEmpty = await callWorker(worker, env, '/api/grow/demo', 'POST', { kode_warung: K_EMPTY, bahasa: 'id' }, { 'X-Shop-Token': tokEmptyBos });
+    assert.strictEqual(dEmpty.status, 200);
+    assert.strictEqual(dEmpty.body.demo.pakai_menu_asli, false);
+    assert.strictEqual(dEmpty.body.demo.menu_nama, 'Nasi Lemak Ayam Goreng');
+
+    // 6d. Catat event demo (buka, selesai, beli) -> masuk ke logs
+    for (const ev of ['buka', 'selesai', 'beli']) {
+      const rEv = await callWorker(worker, env, '/api/grow/demo/event', 'POST', { kode_warung: K_START, event: ev, target: ev === 'beli' ? 'addon' : '' }, { 'X-Shop-Token': tokStartBos });
+      assert.strictEqual(rEv.status, 200);
+      assert.strictEqual(rEv.body.event, ev);
+    }
+    const rEvBad = await callWorker(worker, env, '/api/grow/demo/event', 'POST', { kode_warung: K_START, event: 'hapus_semua' }, { 'X-Shop-Token': tokStartBos });
+    assert.strictEqual(rEvBad.status, 400);
+
+    const demoLogs = (env.DB._tables.logs || []).filter((l) => l.kedai === K_START && String(l.aksi || '').startsWith('GROW_DEMO_'));
+    assert.deepStrictEqual(demoLogs.map((l) => l.aksi).sort(), ['GROW_DEMO_BELI', 'GROW_DEMO_BUKA', 'GROW_DEMO_SELESAI']);
+
+    // Pagar 1: data kedai, laporan, ingatan keputusan, sesi SELECT, dan usage AI tidak berubah sama sekali
+    for (const t of watchedTables) {
+      assert.deepStrictEqual(env.DB._tables[t] || [], snapBefore[t], `Tabel ${t} tidak boleh berubah selama demo`);
+    }
+
+    // Pagar 2: nol panggilan AI selama demo (terkunci & terbuka)
+    assert.strictEqual(aiFetchCount, 0, 'Demo tidak boleh memanggil AI sama sekali');
+
+    // Pagar 3: isolasi dua kedai — login A memaksa baca kedai B via field apa pun -> 403
+    for (const field of ['kode_warung', 'kode', 'kedai', 'menu_kedai', 'target_kedai', 'kedai_lain']) {
+      const rCross = await callWorker(worker, env, '/api/grow/demo', 'POST', { [field]: K_BIZ }, { 'X-Shop-Token': tokStartBos });
+      assert.strictEqual(rCross.status, 403, `Bypass field ${field} ke kedai B harus ditolak 403`);
+    }
+    const rKasDemo = await callWorker(worker, env, '/api/grow/demo', 'POST', { kode_warung: K_START }, { 'X-Shop-Token': tokStartKas });
+    assert.strictEqual(rKasDemo.status, 403);
+    const rNoDemo = await callWorker(worker, env, '/api/grow/demo', 'POST', { kode_warung: K_START });
+    assert.strictEqual(rNoDemo.status, 401);
+    const rKasEv = await callWorker(worker, env, '/api/grow/demo/event', 'POST', { kode_warung: K_START, event: 'buka' }, { 'X-Shop-Token': tokStartKas });
+    assert.strictEqual(rKasEv.status, 403);
+    const rNoEv = await callWorker(worker, env, '/api/grow/demo/event', 'POST', { kode_warung: K_START, event: 'buka' });
+    assert.strictEqual(rNoEv.status, 401);
+  } finally {
+    globalThis.fetch = origGlobalFetch;
+  }
+
+  // 7. Cek statis UI & terjemahan ms/id/en
+  const bosHtml = fs.readFileSync(path.join(ROOT, 'bos.html'), 'utf8');
+  for (const id of ['growLockedBox', 'growOnboardingBox', 'growDemoBox', 'growActiveContent']) {
+    assert.ok(bosHtml.includes(`id="${id}"`), `bos.html harus memuat #${id}`);
+  }
+  const bosJs = fs.readFileSync(path.join(ROOT, 'bos.js'), 'utf8');
+  assert.ok(bosJs.includes('e.data.locked === true') && bosJs.includes('bukaDemoGrow') && bosJs.includes('tutupDemoGrow'), 'bos.js menangani layar terkunci dan demo');
+  const tambahanHtml = fs.readFileSync(path.join(ROOT, 'tambahan.html'), 'utf8');
+  assert.ok(tambahanHtml.includes('id="btnAddonGrow"') && tambahanHtml.includes("data-rm=\"15\""), 'tambahan.html memuat tombol add-on Grow RM 15');
+  const adminHtml = fs.readFileSync(path.join(ROOT, 'admin_perpanjang.html'), 'utf8');
+  assert.ok(adminHtml.includes('value="grow"'), 'admin_perpanjang.html memuat opsi add-on grow');
+
+  const bosWrap = setupApiCtx({ tablesData: {} });
+  loadScript(bosWrap.ctx, 'bahasa.js');
+  const kamus = bosWrap.ctx.window.KAMUS_KASIRMUDAH;
+  const gateKeys = [
+    'grow_lock_badge', 'grow_lock_judul', 'grow_lock_desc', 'grow_lock_addon_lbl', 'grow_lock_paket_lbl',
+    'grow_lock_per_bln', 'grow_lock_beli_addon', 'grow_lock_naik_paket', 'grow_lock_lihat_contoh',
+    'grow_onboard_badge', 'grow_onboard_judul', 'grow_onboard_desc',
+    'grow_onboard_s1_judul', 'grow_onboard_s1_desc', 'grow_onboard_s1_btn',
+    'grow_onboard_s2_judul', 'grow_onboard_s2_desc', 'grow_onboard_s2_btn',
+    'grow_onboard_s3_judul', 'grow_onboard_s3_desc', 'grow_onboard_hari',
+    'grow_demo_tutup', 'grow_demo_lanjut', 'grow_demo_kembali',
+    'grow_demo_langkah_1', 'grow_demo_langkah_2', 'grow_demo_langkah_3',
+    'grow_demo_menu_asli', 'grow_demo_menu_umum', 'grow_demo_tambahan_bln', 'grow_demo_kembali_awal',
+  ];
+  for (const lang of ['ms', 'id', 'en']) {
+    for (const k of gateKeys) {
+      assert.ok(typeof kamus[lang][k] === 'string' && kamus[lang][k].trim().length > 0, `Missing ${lang}.${k}`);
+    }
+  }
+}
+
 (async () => {
   await testPajakDanService();
   await testHargaDiskonDanSplitProportion();
@@ -8602,7 +8910,8 @@ async function testMesinGrowSelectPutaran7() {
   await testMesinGrowSaranPutaran5();
   await testMesinGrowAiPutaran6();
   await testMesinGrowSelectPutaran7();
-  console.log('ALL_TESTS_PASSED (37/37 suites)');
+  await testKunciPaketModeAwalDanDemoGrow();
+  console.log('ALL_TESTS_PASSED (38/38 suites)');
 })().catch((err) => {
   console.error(err);
   process.exit(1);

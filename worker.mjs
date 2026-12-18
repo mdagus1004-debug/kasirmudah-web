@@ -199,6 +199,7 @@ const ADDON_PRICES_RM = {
   laporan: 10,
   backup: 5,
   offline: 10,
+  grow: 15,
 };
 
 const IDR_MULTIPLIER = 3000; // PERBAIKAN IDR: patokan kurs tetap 1 RM = Rp 3000
@@ -407,11 +408,13 @@ function computeActiveAddons(lis, addonSettingsObj = {}) {
     isKatalogEnabled(lis) ||
     lis && (lis.katalog === 1 || lis.katalog === '1' || lis.katalog === true)
   );
+  const growAktif = Boolean(tier === 'RM 99' || tier === 'TRIAL' || aSet.grow);
   const fitur = {
     katalog: katalogAktif,
     laporan: Boolean(aSet.laporan),
     backup: Boolean(aSet.backup),
     offline: Boolean(aSet.offline),
+    grow: growAktif,
   };
   const kuota = {
     max_kasir: Number(lis && lis.max_kasir) || 0,
@@ -432,6 +435,7 @@ function computeActiveAddons(lis, addonSettingsObj = {}) {
   if (fitur.laporan) labels.push('Laporan Lengkap');
   if (fitur.backup) labels.push('Backup Auto');
   if (fitur.offline) labels.push('Mode Offline');
+  if (fitur.grow) labels.push('Grow');
   if (ekstra.kasir > 0) labels.push('+' + ekstra.kasir + ' Kasir');
   if (ekstra.pelayan > 0) labels.push('+' + ekstra.pelayan + ' Pelayan');
   if (ekstra.dapur > 0) labels.push('+' + ekstra.dapur + ' Dapur');
@@ -2960,7 +2964,247 @@ async function maybeGenerateGrowWeeklyReport(env, kode, nowDate, tz, bahasa, pay
   return { status: 'created', sumber, minggu_key: mingguKey };
 }
 
+const GROW_DEMO_ALLOWED_EVENTS = Object.freeze(['buka', 'selesai', 'beli']);
+const GROW_UNLOCK_TIER = 'RM 99';
+const GROW_UNLOCK_TIER_NAME = 'Pro';
+const GROW_ADDON_KEY = 'grow';
+
+async function getGrowAccessInfo(env, kode) {
+  const cleanKode = String(kode || '').trim().toUpperCase();
+  const lis = await findLicenseByKode(env, cleanKode);
+  const tier = normalizeTier(lis && lis.tier, cleanKode);
+  let addonSettingsObj = {};
+  if (env && env.DB && cleanKode) {
+    try {
+      const addonRow = await d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', ['addons_' + cleanKode]);
+      if (addonRow && addonRow.value) {
+        const parsed = JSON.parse(String(addonRow.value));
+        if (parsed && typeof parsed === 'object') addonSettingsObj = parsed;
+      }
+    } catch (_) {}
+  }
+  const addons = computeActiveAddons(lis, addonSettingsObj);
+  const open = Boolean(lis) && (tier === GROW_UNLOCK_TIER || tier === 'TRIAL' || Boolean(addons.fitur && addons.fitur.grow));
+  const currency = await getShopCurrency(env, cleanKode);
+  const addonHargaRm = Number(ADDON_PRICES_RM[GROW_ADDON_KEY]) || 0;
+  const paketHargaRm = Number(TIER_QUOTAS[GROW_UNLOCK_TIER]?.harga_bulanan) || 0;
+  return {
+    open,
+    tier,
+    paket_pembuka: GROW_UNLOCK_TIER,
+    paket_pembuka_nama: GROW_UNLOCK_TIER_NAME,
+    paket_pembuka_harga_rm: paketHargaRm,
+    paket_pembuka_harga_tampilan: currency === 'IDR' ? convertPriceToIdr(paketHargaRm) : paketHargaRm,
+    addon_key: GROW_ADDON_KEY,
+    addon_harga_rm: addonHargaRm,
+    addon_harga_tampilan: currency === 'IDR' ? convertPriceToIdr(addonHargaRm) : addonHargaRm,
+    mata_uang: currency,
+    addons,
+  };
+}
+
+function buildGrowLockedResponse(access) {
+  const curLbl = formatCurrencyLabel(access.mata_uang);
+  const addonTxt = access.mata_uang === 'IDR'
+    ? `${curLbl} ${Number(access.addon_harga_tampilan || 0).toLocaleString('id-ID')}`
+    : `${curLbl} ${access.addon_harga_rm}`;
+  return json({
+    ok: false,
+    locked: true,
+    kode_error: 'GROW_LOCKED',
+    error: `Grow termasuk di paket ${access.paket_pembuka_nama} (${access.paket_pembuka}) atau add-on Grow ${addonTxt}/bulan.`,
+    tier: access.tier,
+    paket_pembuka: access.paket_pembuka,
+    paket_pembuka_nama: access.paket_pembuka_nama,
+    paket_pembuka_harga_rm: access.paket_pembuka_harga_rm,
+    paket_pembuka_harga_tampilan: access.paket_pembuka_harga_tampilan,
+    addon_key: access.addon_key,
+    addon_harga_rm: access.addon_harga_rm,
+    addon_harga_tampilan: access.addon_harga_tampilan,
+    mata_uang: access.mata_uang,
+  }, 403);
+}
+
+function buildGrowShowcaseDemo(menuNamaAsli, bahasa, access) {
+  const lang = normalizeGrowBahasa(bahasa);
+  const pakaiMenuAsli = Boolean(menuNamaAsli && String(menuNamaAsli).trim());
+  const menuNama = pakaiMenuAsli ? String(menuNamaAsli).trim().slice(0, 80) : 'Nasi Lemak Ayam Goreng';
+  const cur = String(access?.mata_uang || 'MYR').toUpperCase();
+  const sym = cur === 'IDR' ? 'Rp' : 'RM';
+  const conv = (rm) => cur === 'IDR' ? Math.round(rm * IDR_MULTIPLIER) : rm;
+  const fmt = (rm) => {
+    const v = conv(rm);
+    return cur === 'IDR'
+      ? `${sym} ${v.toLocaleString('id-ID')}`
+      : `${sym} ${Number.isInteger(v) ? v : v.toFixed(2)}`;
+  };
+  const hargaJual = 12;
+  const modal = 10;
+  const untung = hargaJual - modal;
+  const porsiHarian = 20;
+  const tambahanHarga = 1;
+  const hematPorsi = 0.8;
+  const ekstraBulanA = Math.round(porsiHarian * tambahanHarga * 30);
+  const ekstraBulanB = Math.round(porsiHarian * hematPorsi * 30);
+
+  const labelContoh = lang === 'en' ? 'Example' : 'Contoh';
+  const disclaimer = lang === 'en'
+    ? 'Estimated from example data — not a guaranteed result.'
+    : (lang === 'ms'
+        ? 'Anggaran daripada data contoh — bukan janji hasil.'
+        : 'Perkiraan dari data contoh — bukan janji hasil.');
+
+  const masalah = lang === 'en'
+    ? {
+        judul: `${menuNama} sells well, but profit is thin`,
+        ringkasan: `Example: sells about ${porsiHarian} portions/day at ${fmt(hargaJual)}, cost ${fmt(modal)}. Profit is only ${fmt(untung)} per portion (${Math.round((untung / hargaJual) * 100)}%).`,
+        angka: [
+          { label: 'Selling price', nilai: fmt(hargaJual) },
+          { label: 'Cost', nilai: fmt(modal) },
+          { label: 'Profit / portion', nilai: fmt(untung) },
+          { label: 'Est. daily sales', nilai: `${porsiHarian} portions` },
+        ],
+      }
+    : (lang === 'ms'
+        ? {
+            judul: `${menuNama} laku, tetapi untung nipis`,
+            ringkasan: `Contoh: terjual lebih kurang ${porsiHarian} hidangan/hari pada harga ${fmt(hargaJual)}, modal ${fmt(modal)}. Untung cuma ${fmt(untung)} sehidangan (${Math.round((untung / hargaJual) * 100)}%).`,
+            angka: [
+              { label: 'Harga jual', nilai: fmt(hargaJual) },
+              { label: 'Modal', nilai: fmt(modal) },
+              { label: 'Untung / hidangan', nilai: fmt(untung) },
+              { label: 'Anggaran jualan/hari', nilai: `${porsiHarian} hidangan` },
+            ],
+          }
+        : {
+            judul: `${menuNama} laku, tapi untung tipis`,
+            ringkasan: `Contoh: terjual sekitar ${porsiHarian} porsi/hari dengan harga ${fmt(hargaJual)}, modal ${fmt(modal)}. Untung hanya ${fmt(untung)} per porsi (${Math.round((untung / hargaJual) * 100)}%).`,
+            angka: [
+              { label: 'Harga jual', nilai: fmt(hargaJual) },
+              { label: 'Modal', nilai: fmt(modal) },
+              { label: 'Untung / porsi', nilai: fmt(untung) },
+              { label: 'Perkiraan terjual/hari', nilai: `${porsiHarian} porsi` },
+            ],
+          });
+
+  const pilihan = lang === 'en'
+    ? {
+        pertanyaan: `What would you test first for ${menuNama}?`,
+        opsi: [
+          { id: 'naik_harga', label: `Raise price by ${fmt(tambahanHarga)}`, ringkas: `From ${fmt(hargaJual)} to ${fmt(hargaJual + tambahanHarga)}` },
+          { id: 'kurangi_porsi', label: `Trim portion / ingredient cost by ${fmt(hematPorsi)}`, ringkas: `Keep price at ${fmt(hargaJual)}` },
+        ],
+      }
+    : (lang === 'ms'
+        ? {
+            pertanyaan: `Apa yang bos mahu cuba dulu untuk ${menuNama}?`,
+            opsi: [
+              { id: 'naik_harga', label: `Naikkan harga ${fmt(tambahanHarga)}`, ringkas: `Daripada ${fmt(hargaJual)} kepada ${fmt(hargaJual + tambahanHarga)}` },
+              { id: 'kurangi_porsi', label: `Kurangkan kos / saiz lauk ${fmt(hematPorsi)}`, ringkas: `Kekalkan harga ${fmt(hargaJual)}` },
+            ],
+          }
+        : {
+            pertanyaan: `Apa yang ingin bos coba dulu untuk ${menuNama}?`,
+            opsi: [
+              { id: 'naik_harga', label: `Naikkan harga ${fmt(tambahanHarga)}`, ringkas: `Dari ${fmt(hargaJual)} ke ${fmt(hargaJual + tambahanHarga)}` },
+              { id: 'kurangi_porsi', label: `Kurangi biaya / porsi lauk ${fmt(hematPorsi)}`, ringkas: `Harga tetap ${fmt(hargaJual)}` },
+            ],
+          });
+
+  const hasilMap = {
+    naik_harga: lang === 'en'
+      ? {
+          judul: `Test ${fmt(hargaJual + tambahanHarga)} on ${menuNama}`,
+          tindakan: `Raise ${menuNama} by ${fmt(tambahanHarga)} today and monitor whether daily orders hold near ${porsiHarian} portions.`,
+          perkiraan_bulanan_rm: ekstraBulanA,
+          perkiraan_bulanan_teks: `+${fmt(ekstraBulanA)} / month`,
+          dasar: `${porsiHarian} portions × ${fmt(tambahanHarga)} × 30 days`,
+          usaha: 'ringan',
+          modal_teks: fmt(0),
+          risiko: 'Regular customers may pause briefly if other menus also rise at the same time.',
+        }
+      : (lang === 'ms'
+          ? {
+              judul: `Cuba harga ${fmt(hargaJual + tambahanHarga)} untuk ${menuNama}`,
+              tindakan: `Naikkan harga ${menuNama} sebanyak ${fmt(tambahanHarga)} hari ini dan pantau sama ada jualan kekal sekitar ${porsiHarian} hidangan sehari.`,
+              perkiraan_bulanan_rm: ekstraBulanA,
+              perkiraan_bulanan_teks: `+${fmt(ekstraBulanA)} / bulan`,
+              dasar: `${porsiHarian} hidangan × ${fmt(tambahanHarga)} × 30 hari`,
+              usaha: 'ringan',
+              modal_teks: fmt(0),
+              risiko: 'Pelanggan tetap mungkin perasan jika banyak menu dinaikkan serentak.',
+            }
+          : {
+              judul: `Uji harga ${fmt(hargaJual + tambahanHarga)} untuk ${menuNama}`,
+              tindakan: `Naikkan harga ${menuNama} sebesar ${fmt(tambahanHarga)} hari ini dan pantau apakah penjualan tetap sekitar ${porsiHarian} porsi per hari.`,
+              perkiraan_bulanan_rm: ekstraBulanA,
+              perkiraan_bulanan_teks: `+${fmt(ekstraBulanA)} / bulan`,
+              dasar: `${porsiHarian} porsi × ${fmt(tambahanHarga)} × 30 hari`,
+              usaha: 'ringan',
+              modal_teks: fmt(0),
+              risiko: 'Pelanggan tetap bisa merasa berat bila banyak menu dinaikkan bersamaan.',
+            }),
+    kurangi_porsi: lang === 'en'
+      ? {
+          judul: `Tighten portion cost for ${menuNama}`,
+          tindakan: `Standardize side-dish portions to save about ${fmt(hematPorsi)} per portion while keeping the price at ${fmt(hargaJual)}.`,
+          perkiraan_bulanan_rm: ekstraBulanB,
+          perkiraan_bulanan_teks: `+${fmt(ekstraBulanB)} / month`,
+          dasar: `${porsiHarian} portions × ${fmt(hematPorsi)} × 30 days`,
+          usaha: 'ringan',
+          modal_teks: fmt(0),
+          risiko: 'Do not cut too sharply or customers may feel value dropped.',
+        }
+      : (lang === 'ms'
+          ? {
+              judul: `Seragamkan kos lauk ${menuNama}`,
+              tindakan: `Sukat bahagian lauk supaya jimat sekitar ${fmt(hematPorsi)} sehidangan sambil mengekalkan harga ${fmt(hargaJual)}.`,
+              perkiraan_bulanan_rm: ekstraBulanB,
+              perkiraan_bulanan_teks: `+${fmt(ekstraBulanB)} / bulan`,
+              dasar: `${porsiHarian} hidangan × ${fmt(hematPorsi)} × 30 hari`,
+              usaha: 'ringan',
+              modal_teks: fmt(0),
+              risiko: 'Jangan kurangkan terlalu banyak supaya pelanggan tidak kecewa.',
+            }
+          : {
+              judul: `Rapikan porsi lauk ${menuNama}`,
+              tindakan: `Takar porsi lauk agar hemat sekitar ${fmt(hematPorsi)} per porsi sambil mempertahankan harga ${fmt(hargaJual)}.`,
+              perkiraan_bulanan_rm: ekstraBulanB,
+              perkiraan_bulanan_teks: `+${fmt(ekstraBulanB)} / bulan`,
+              dasar: `${porsiHarian} porsi × ${fmt(hematPorsi)} × 30 hari`,
+              usaha: 'ringan',
+              modal_teks: fmt(0),
+              risiko: 'Jangan kurangi terlalu drastis agar pelanggan tidak kecewa.',
+            }),
+  };
+
+  return {
+    is_demo: true,
+    label_contoh: labelContoh,
+    disclaimer,
+    sumber: 'contoh',
+    pakai_menu_asli: pakaiMenuAsli,
+    menu_nama: menuNama,
+    terkunci: !access?.open,
+    paket_pembuka: access?.paket_pembuka || GROW_UNLOCK_TIER,
+    paket_pembuka_nama: access?.paket_pembuka_nama || GROW_UNLOCK_TIER_NAME,
+    paket_pembuka_harga_rm: access?.paket_pembuka_harga_rm || 0,
+    paket_pembuka_harga_tampilan: access?.paket_pembuka_harga_tampilan || 0,
+    addon_key: access?.addon_key || GROW_ADDON_KEY,
+    addon_harga_rm: access?.addon_harga_rm || 0,
+    addon_harga_tampilan: access?.addon_harga_tampilan || 0,
+    mata_uang: cur,
+    masalah,
+    pilihan,
+    hasil_map: hasilMap,
+  };
+}
+
 async function checkGrowShopEligible(env, kode, nowDate) {
+  const access = await getGrowAccessInfo(env, kode);
+  if (!access.open) {
+    return { eligible: false, result: { kode, status: 'skipped_locked', tier: access.tier } };
+  }
   const tz = await getShopTimezone(env, kode);
   const stats = await computeGrowSalesDayStats(env, kode, nowDate, tz);
   if (stats.distinctDays < GROW_MIN_SALES_DAYS_FOR_AI) {
@@ -5976,7 +6220,7 @@ export default {
             meja: { col: 'max_meja', defaultQty: 15, label: 'Meja' },
             menu: { col: 'max_menu', defaultQty: 100, label: 'Menu' },
           };
-          const featureCols = ['katalog', 'laporan', 'backup', 'offline'];
+          const featureCols = ['katalog', 'laporan', 'backup', 'offline', 'grow'];
           if (!quotaMap[jenis] && !featureCols.includes(jenis)) {
             return json({ ok: false, error: 'Jenis add-on tidak valid: ' + jenis }, 400);
           }
@@ -6310,7 +6554,7 @@ export default {
         const jLama = Number(reqRow.jumlah_lama) || 0;
         const jBaru = Number(reqRow.jumlah_baru);
         const delta = jBaru - jLama;
-        const featureOnlyAddons = ['katalog', 'laporan', 'backup', 'offline'];
+        const featureOnlyAddons = ['katalog', 'laporan', 'backup', 'offline', 'grow'];
         if (!featureOnlyAddons.includes(jenis) && (!Number.isFinite(delta) || delta <= 0)) return json({ ok: false, error: 'Delta jumlah tidak valid: ' + delta }, 400);
         const lis = await findLicenseByKode(env, kode);
         if (!lis) return json({ ok: false, error: 'Lisensi tidak ketemu: ' + kode }, 404);
@@ -6333,7 +6577,7 @@ export default {
         }
         else if (jenis === 'menu') patchLisensi.max_menu = (Number(lis.max_menu) || 0) + delta;
         else if (jenis === 'katalog') patchLisensi.katalog = 1;
-        else if (!['laporan', 'backup', 'offline'].includes(jenis)) return json({ ok: false, error: 'Jenis add-on tidak valid: ' + reqRow.jenis_addon }, 400);
+        else if (!['laporan', 'backup', 'offline', 'grow'].includes(jenis)) return json({ ok: false, error: 'Jenis add-on tidak valid: ' + reqRow.jenis_addon }, 400);
 
         const now = new Date().toISOString();
         if (Object.keys(patchLisensi).length > 0) {
@@ -7834,6 +8078,8 @@ export default {
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const access = await getGrowAccessInfo(env, auth.kode);
+        if (!access.open) return buildGrowLockedResponse(access);
 
         const { payload } = await computeGrowRingkasan(env, auth.kode);
         return json(payload);
@@ -7846,6 +8092,8 @@ export default {
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const access = await getGrowAccessInfo(env, auth.kode);
+        if (!access.open) return buildGrowLockedResponse(access);
         await ensureGrowSaranTable(env);
 
         const nowMs = Date.now();
@@ -7863,6 +8111,8 @@ export default {
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const access = await getGrowAccessInfo(env, auth.kode);
+        if (!access.open) return buildGrowLockedResponse(access);
         await ensureGrowSaranTable(env);
 
         const [baruRaw, riwayatRaw, menuRows] = await Promise.all([
@@ -7885,6 +8135,8 @@ export default {
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const access = await getGrowAccessInfo(env, auth.kode);
+        if (!access.open) return buildGrowLockedResponse(access);
         await ensureGrowSaranTable(env);
 
         const saranId = String(body?.saran_id || body?.id || '').trim();
@@ -8024,6 +8276,8 @@ export default {
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const access = await getGrowAccessInfo(env, auth.kode);
+        if (!access.open) return buildGrowLockedResponse(access);
         await ensureGrowSaranTable(env);
 
         const saranId = String(body?.saran_id || body?.id || '').trim();
@@ -8081,6 +8335,8 @@ export default {
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const access = await getGrowAccessInfo(env, auth.kode);
+        if (!access.open) return buildGrowLockedResponse(access);
         const rawBahasa = String(body?.bahasa || '').trim().toLowerCase();
         if (!GROW_ALLOWED_BAHASA.includes(rawBahasa)) {
           return json({ ok: false, error: 'Bahasa harus salah satu dari: ms, id, en.' }, 400);
@@ -8095,6 +8351,8 @@ export default {
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const access = await getGrowAccessInfo(env, auth.kode);
+        if (!access.open) return buildGrowLockedResponse(access);
         await ensureGrowAiTables(env);
 
         const reqBahasa = String(body?.bahasa || '').trim().toLowerCase();
@@ -8109,11 +8367,16 @@ export default {
         const stats = await computeGrowSalesDayStats(env, auth.kode, new Date(), tz);
         const modeAwal = stats.distinctDays < GROW_MIN_SALES_DAYS_FOR_AI;
         if (modeAwal) {
+          const menuRows = await d1All(env, 'menus', 'SELECT stok FROM menus WHERE kedai = ?', [auth.kode]);
+          const menuCount = menuRows.length;
+          const stokTerisiCount = menuRows.filter((m) => (Number(m.stok) || 0) > 0).length;
           return json({
             ok: true,
             mode_awal: true,
             hari_jualan: stats.distinctDays,
             min_hari_jualan: GROW_MIN_SALES_DAYS_FOR_AI,
+            menu_count: menuCount,
+            stok_terisi_count: stokTerisiCount,
             bahasa,
             briefing: null,
             mingguan: null,
@@ -8143,6 +8406,8 @@ export default {
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const access = await getGrowAccessInfo(env, auth.kode);
+        if (!access.open) return buildGrowLockedResponse(access);
         await ensureGrowAiTables(env);
 
         const briefingId = String(body?.briefing_id || body?.id || '').trim();
@@ -8186,6 +8451,58 @@ export default {
         return json({ ok: true, row: formatGrowBriefingRow(updated) });
       }
 
+      // ETALASE DEMO GROW (/api/grow/demo & /api/grow/demo/event) — boleh untuk kedai terkunci & terbuka (khusus bos)
+      // Server mengambil kedai strictly dari token login; tidak memanggil AI; tidak mengubah data/laporan/ingatan keputusan.
+      if (path === '/api/grow/demo' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        for (const extraField of ['menu_kedai', 'target_kedai', 'kedai_lain']) {
+          const v = String(body?.[extraField] || '').trim().toUpperCase();
+          if (v && v !== auth.kode) {
+            return json({ ok: false, error: 'Akses ditolak: demo hanya boleh memakai menu kedai yang sedang login.' }, 403);
+          }
+        }
+        const reqBahasa = String(body?.bahasa || '').trim().toLowerCase();
+        const bahasa = GROW_ALLOWED_BAHASA.includes(reqBahasa) ? reqBahasa : await getShopBahasa(env, auth.kode);
+        const [access, menuRow] = await Promise.all([
+          getGrowAccessInfo(env, auth.kode),
+          d1First(env, 'menus', 'SELECT nama FROM menus WHERE kedai = ? ORDER BY nama ASC LIMIT 1', [auth.kode]),
+        ]);
+        const menuNama = menuRow && menuRow.nama ? String(menuRow.nama).trim().slice(0, 80) : '';
+        return json({
+          ok: true,
+          demo: buildGrowShowcaseDemo(menuNama, bahasa, access),
+        });
+      }
+
+      if (path === '/api/grow/demo/event' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const ev = String(body?.event || '').trim().toLowerCase();
+        if (!GROW_DEMO_ALLOWED_EVENTS.includes(ev)) {
+          return json({ ok: false, error: 'event demo tidak valid.' }, 400);
+        }
+        const access = await getGrowAccessInfo(env, auth.kode);
+        const aksi = 'GROW_DEMO_' + ev.toUpperCase();
+        const detail = ev === 'beli'
+          ? `Demo Grow: tombol beli (${String(body?.target || '').slice(0, 40) || 'addon'})`
+          : `Demo Grow: ${ev}`;
+        await writeGrowSaranLog(env, ctx, auth, {
+          aksi,
+          detail,
+          dari: access.open ? 'terbuka' : 'terkunci',
+          ke: ev,
+          now: new Date().toISOString(),
+        });
+        return json({ ok: true, event: ev });
+      }
+
       // MESIN GROW SELECT (/api/grow/select/*) — khusus role bos, kedalaman maks 3, sesi 30 menit
       if (path === '/api/grow/select/beranda' && method === 'POST') {
         if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
@@ -8193,6 +8510,8 @@ export default {
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const access = await getGrowAccessInfo(env, auth.kode);
+        if (!access.open) return buildGrowLockedResponse(access);
         await ensureGrowAiTables(env);
 
         const reqBahasa = String(body?.bahasa || '').trim().toLowerCase();
@@ -8217,6 +8536,8 @@ export default {
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const access = await getGrowAccessInfo(env, auth.kode);
+        if (!access.open) return buildGrowLockedResponse(access);
         await ensureGrowAiTables(env);
 
         const pintu = String(body?.pintu || '').trim().toLowerCase();
@@ -8260,6 +8581,8 @@ export default {
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const access = await getGrowAccessInfo(env, auth.kode);
+        if (!access.open) return buildGrowLockedResponse(access);
         await ensureGrowAiTables(env);
 
         const sesiId = String(body?.sesi_id || '').trim();
@@ -8409,6 +8732,8 @@ export default {
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const access = await getGrowAccessInfo(env, auth.kode);
+        if (!access.open) return buildGrowLockedResponse(access);
         await ensureGrowAiTables(env);
 
         const sesiId = String(body?.sesi_id || '').trim();
@@ -8481,6 +8806,8 @@ export default {
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const access = await getGrowAccessInfo(env, auth.kode);
+        if (!access.open) return buildGrowLockedResponse(access);
         await ensureGrowAiTables(env);
 
         const sesiId = String(body?.sesi_id || '').trim();
@@ -9542,6 +9869,8 @@ export {
   GROW_AI_USD_TO_RM,
   GROW_AI_MODEL_RATES_USD_PER_1M,
   GROW_SELECT_SESSION_TTL_MS,
+  ADDON_PRICES_RM,
+  getGrowAccessInfo,
   getIsoWeekKey,
   getBackupDateContext,
   Sha256Streamer,
