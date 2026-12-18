@@ -59,6 +59,7 @@ function makeMockD1(initialTables = {}) {
     bahan: [],
     rincian_menu: [],
     pergerakan_stok: [],
+    grow_saran: [],
   };
   for (const [name, list] of Object.entries(initialTables || {})) {
     if (!tables[name] || !Array.isArray(list)) continue;
@@ -116,6 +117,32 @@ function makeMockD1(initialTables = {}) {
         const val = params[idx++];
         return (row) => String(row[col] ?? '') >= String(val ?? '');
       }
+      m = clause.match(/^("?[a-zA-Z0-9_]+"?)\s+IN\s*\(([^)]+)\)$/i);
+      if (m) {
+        const col = cleanIdent(m[1]);
+        const items = m[2].split(',').map((s) => s.trim()).map((s) => {
+          if (s === '?') return params[idx++];
+          const qm = s.match(/^'(.*)'$/);
+          return qm ? qm[1] : s;
+        });
+        return (row) => items.includes(row[col]);
+      }
+      m = clause.match(/^("?[a-zA-Z0-9_]+"?)\s*>\s*\?$/);
+      if (m) {
+        const col = cleanIdent(m[1]);
+        const val = params[idx++];
+        return (row) => {
+          const rv = row[col];
+          if (rv === null || rv === undefined || rv === '') return false;
+          return String(rv) > String(val ?? '');
+        };
+      }
+      m = clause.match(/^("?[a-zA-Z0-9_]+"?)\s*=\s*'([^']*)'$/);
+      if (m) {
+        const col = cleanIdent(m[1]);
+        const val = m[2];
+        return (row) => String(row[col] ?? '') === val;
+      }
       m = clause.match(/^("?[a-zA-Z0-9_]+"?)\s*=\s*\?$/);
       if (m) {
         const col = cleanIdent(m[1]);
@@ -157,10 +184,22 @@ function makeMockD1(initialTables = {}) {
     if (tableName === 'pergerakan_stok' && !['awal', 'masuk', 'jual', 'retur', 'penyesuaian'].includes(candidateRow.jenis)) {
       throw new Error('CHECK constraint failed: pergerakan_stok.jenis');
     }
+    if (tableName === 'grow_saran' && candidateRow.status !== undefined && !['baru', 'diterima', 'diabaikan', 'selesai'].includes(candidateRow.status)) {
+      throw new Error('CHECK constraint failed: grow_saran.status');
+    }
   }
 
   function execSql(sql, params = []) {
     const q = String(sql || '').trim();
+    const ddlTbl = q.match(/^CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS\s+("?[a-zA-Z0-9_]+"?)/i);
+    if (ddlTbl) {
+      const tname = cleanIdent(ddlTbl[1]);
+      if (!tables[tname]) tables[tname] = [];
+      return { results: [], meta: { changes: 0 } };
+    }
+    if (/^CREATE\s+(?:UNIQUE\s+)?INDEX\s+IF\s+NOT\s+EXISTS\s+/i.test(q)) {
+      return { results: [], meta: { changes: 0 } };
+    }
     let cm = q.match(/^SELECT\s+COUNT\(\*\)(?:\s+AS\s+([a-zA-Z0-9_]+))?\s+FROM\s+([a-zA-Z0-9_]+)(?:\s+WHERE\s+(.+?))?$/i);
     if (cm) {
       const alias = cm[1] || 'COUNT(*)';
@@ -359,6 +398,13 @@ function makeMockD1(initialTables = {}) {
         if (sm) {
           const col = cleanIdent(sm[1]);
           const val = params[pIdx++];
+          updaters.push((_row, patch) => { patch[col] = val; });
+          continue;
+        }
+        sm = sp.match(/^("?[a-zA-Z0-9_]+"?)\s*=\s*'([^']*)'$/);
+        if (sm) {
+          const col = cleanIdent(sm[1]);
+          const val = sm[2];
           updaters.push((_row, patch) => { patch[col] = val; });
           continue;
         }
@@ -6786,6 +6832,550 @@ async function testMesinGrowPutaran4() {
   }
 }
 
+async function testMesinGrowSaranPutaran5() {
+  const { default: worker, hashPin } = await getWorkerMod();
+  const KODE_A = 'KM-SRN-A';
+  const KODE_B = 'KM-SRN-B';
+  const nowMs = Date.now();
+  const d2Iso = new Date(nowMs - 2 * 86_400_000).toISOString();
+  const d3Iso = new Date(nowMs - 3 * 86_400_000).toISOString();
+  const d10Iso = new Date(nowMs - 10 * 86_400_000).toISOString();
+  const d20Iso = new Date(nowMs - 20 * 86_400_000).toISOString();
+
+  const pinBosA = await hashPin('1234');
+  const pinBosB = await hashPin('5678');
+  const pinKas = await hashPin('2222');
+  const pinPel = await hashPin('1111');
+  const pinDap = await hashPin('3333');
+
+  const menusSeed = [
+    // stok 0, terjual 8 dalam 7 hari -> picu stok_habis
+    { id: 'ms_habis_laku', kedai: KODE_A, nama: 'Es Teh', harga: 5000, modal: 1000, dapur: 'Dapur 1', kategori: 'Minum', stok: 0, diskon: 0, foto_url: '', created_at: d20Iso, updated_at: d20Iso },
+    // stok 0, terjual 1 di hari ke-10 (0 di 7 hari, >0 di 14 hari) -> tidak picu stok_habis maupun menu_sepi
+    { id: 'ms_habis_nol', kedai: KODE_A, nama: 'Air Mineral', harga: 3000, modal: 1000, dapur: 'Dapur 1', kategori: 'Minum', stok: 0, diskon: 0, foto_url: '', created_at: d20Iso, updated_at: d20Iso },
+    // stok 7, terjual 35 dalam 7 hari -> laju 5/hari, sisa 1.4 <= 2 -> picu stok_menipis
+    { id: 'ms_tipis_ok', kedai: KODE_A, nama: 'Ayam Bakar', harga: 25000, modal: 12000, dapur: 'Dapur 1', kategori: 'Makan', stok: 7, diskon: 0, foto_url: '', created_at: d20Iso, updated_at: d20Iso },
+    // stok 14, terjual 35 dalam 7 hari -> laju 5/hari, sisa 2.8 (> 2) -> tidak picu stok_menipis
+    { id: 'ms_tipis_batas', kedai: KODE_A, nama: 'Nasi Uduk', harga: 15000, modal: 6000, dapur: 'Dapur 1', kategori: 'Makan', stok: 14, diskon: 0, foto_url: '', created_at: d20Iso, updated_at: d20Iso },
+    // stok 10, harga > 0, terjual 0 dalam 14 hari -> picu menu_sepi (diskon_menu 20)
+    { id: 'ms_sepi', kedai: KODE_A, nama: 'Kue Lapis', harga: 12000, modal: 5000, dapur: 'Dapur 1', kategori: 'Snack', stok: 10, diskon: 0, foto_url: '', created_at: d20Iso, updated_at: d20Iso },
+    // harga 0, terjual 0 dalam 14 hari -> tidak picu menu_sepi
+    { id: 'ms_gratis', kedai: KODE_A, nama: 'Sambal Gratis', harga: 0, modal: 0, dapur: 'Dapur 1', kategori: 'Lain', stok: 50, diskon: 0, foto_url: '', created_at: d20Iso, updated_at: d20Iso },
+    // Warung B
+    { id: 'msb_1', kedai: KODE_B, nama: 'Mie Goreng B', harga: 16000, modal: 7000, dapur: 'Dapur B', kategori: 'Makan', stok: 50, diskon: 0, foto_url: '', created_at: d20Iso, updated_at: d20Iso },
+  ];
+
+  const ordersSeed = [
+    { id: 'os_1', kedai: KODE_A, meja: 'M1', menu: 'Es Teh', menu_id: 'ms_habis_laku', qty: 8, harga: '5000', total: '40000', pelayan: 'Budi', status: 'selesai', bayar: 'Tunai', kasir: 'Ani', created_at: d2Iso, updated_at: d2Iso },
+    { id: 'os_2', kedai: KODE_A, meja: 'M2', menu: 'Ayam Bakar', menu_id: 'ms_tipis_ok', qty: 35, harga: '25000', total: '875000', pelayan: 'Budi', status: 'selesai', bayar: 'Tunai', kasir: 'Ani', created_at: d2Iso, updated_at: d2Iso },
+    { id: 'os_3', kedai: KODE_A, meja: 'M3', menu: 'Nasi Uduk', menu_id: 'ms_tipis_batas', qty: 35, harga: '15000', total: '525000', pelayan: 'Budi', status: 'selesai', bayar: 'Tunai', kasir: 'Ani', created_at: d2Iso, updated_at: d2Iso },
+    { id: 'os_d10', kedai: KODE_A, meja: 'M4', menu: 'Air Mineral', menu_id: 'ms_habis_nol', qty: 1, harga: '3000', total: '3000', pelayan: 'Budi', status: 'selesai', bayar: 'Tunai', kasir: 'Ani', created_at: d10Iso, updated_at: d10Iso },
+    // 5 batal + 2 baru + 3 selesai = 10 pesanan 7 hari -> 50% batal dan >= 5 -> picu batal_tinggi
+    { id: 'os_b1', kedai: KODE_A, meja: 'M1', menu: 'Nasi Uduk', menu_id: 'ms_tipis_batas', qty: 1, harga: '15000', total: '15000', pelayan: 'Budi', status: 'batal', bayar: '', kasir: '', created_at: d2Iso, updated_at: d2Iso },
+    { id: 'os_b2', kedai: KODE_A, meja: 'M1', menu: 'Nasi Uduk', menu_id: 'ms_tipis_batas', qty: 1, harga: '15000', total: '15000', pelayan: 'Budi', status: 'batal', bayar: '', kasir: '', created_at: d2Iso, updated_at: d2Iso },
+    { id: 'os_b3', kedai: KODE_A, meja: 'M1', menu: 'Nasi Uduk', menu_id: 'ms_tipis_batas', qty: 1, harga: '15000', total: '15000', pelayan: 'Budi', status: 'batal', bayar: '', kasir: '', created_at: d2Iso, updated_at: d2Iso },
+    { id: 'os_b4', kedai: KODE_A, meja: 'M1', menu: 'Nasi Uduk', menu_id: 'ms_tipis_batas', qty: 1, harga: '15000', total: '15000', pelayan: 'Budi', status: 'batal', bayar: '', kasir: '', created_at: d3Iso, updated_at: d3Iso },
+    { id: 'os_b5', kedai: KODE_A, meja: 'M1', menu: 'Nasi Uduk', menu_id: 'ms_tipis_batas', qty: 1, harga: '15000', total: '15000', pelayan: 'Budi', status: 'batal', bayar: '', kasir: '', created_at: d3Iso, updated_at: d3Iso },
+    { id: 'os_n1', kedai: KODE_A, meja: 'M2', menu: 'Nasi Uduk', menu_id: 'ms_tipis_batas', qty: 1, harga: '15000', total: '15000', pelayan: 'Budi', status: 'baru', bayar: '', kasir: '', created_at: d3Iso, updated_at: d3Iso },
+    { id: 'os_n2', kedai: KODE_A, meja: 'M2', menu: 'Nasi Uduk', menu_id: 'ms_tipis_batas', qty: 1, harga: '15000', total: '15000', pelayan: 'Budi', status: 'baru', bayar: '', kasir: '', created_at: d3Iso, updated_at: d3Iso },
+    // Warung B: 2 batal dari 3 pesanan (66.7%) tetapi < 5 -> TIDAK picu batal_tinggi
+    { id: 'osb_1', kedai: KODE_B, meja: 'B1', menu: 'Mie Goreng B', menu_id: 'msb_1', qty: 1, harga: '16000', total: '16000', pelayan: 'X', status: 'selesai', bayar: 'Tunai', kasir: 'Y', created_at: d2Iso, updated_at: d2Iso },
+    { id: 'osb_b1', kedai: KODE_B, meja: 'B1', menu: 'Mie Goreng B', menu_id: 'msb_1', qty: 1, harga: '16000', total: '16000', pelayan: 'X', status: 'batal', bayar: '', kasir: '', created_at: d2Iso, updated_at: d2Iso },
+    { id: 'osb_b2', kedai: KODE_B, meja: 'B1', menu: 'Mie Goreng B', menu_id: 'msb_1', qty: 1, harga: '16000', total: '16000', pelayan: 'X', status: 'batal', bayar: '', kasir: '', created_at: d2Iso, updated_at: d2Iso },
+  ];
+
+  const bahanSeed = [
+    // stok 500, pakai 2100/7 hari -> sisa 1.67 <= 2 -> picu bahan_menipis
+    { id: 'bs_tipis', kedai: KODE_A, nama: 'Santan', satuan: 'ml', stok: 500, harga_beli: 10, created_at: d20Iso, updated_at: d20Iso },
+    // stok 800, pakai 2100/7 hari -> sisa 2.67 (> 2) -> tidak picu bahan_menipis
+    { id: 'bs_batas', kedai: KODE_A, nama: 'Kecap', satuan: 'ml', stok: 800, harga_beli: 12, created_at: d20Iso, updated_at: d20Iso },
+  ];
+
+  const pergerakanSeed = [
+    { id: 'pss_1', kedai: KODE_A, menu_id: 'ms_tipis_ok', bahan_id: 'bs_tipis', jenis: 'jual', qty: -2100, stok_sebelum: 2600, stok_sesudah: 500, sebab: 'Order', ref_jenis: 'order', ref_id: 'os_2', oleh_role: 'kasir', oleh_nama: 'Ani', created_at: d2Iso },
+    { id: 'pss_2', kedai: KODE_A, menu_id: 'ms_tipis_ok', bahan_id: 'bs_batas', jenis: 'jual', qty: -2100, stok_sebelum: 2900, stok_sesudah: 800, sebab: 'Order', ref_jenis: 'order', ref_id: 'os_2', oleh_role: 'kasir', oleh_nama: 'Ani', created_at: d2Iso },
+  ];
+
+  const licensesSeed = [
+    { id: 'ls_a', kode_warung: KODE_A, nama_warung: 'Warung Saran A', email_pembeli: 'sa@test.com', aktif: 1, sampai_tanggal: '2099-01-01', tier: 'RM 99', pin_bos: pinBosA, katalog: 1 },
+    { id: 'ls_b', kode_warung: KODE_B, nama_warung: 'Warung Saran B', email_pembeli: 'sb@test.com', aktif: 1, sampai_tanggal: '2099-01-01', tier: 'RM 99', pin_bos: pinBosB, katalog: 1 },
+  ];
+  const stafsSeed = [
+    { id: 'ss_kas', kedai: KODE_A, nama: 'Ani', peran: 'Kasir', pin: pinKas, dapur: '' },
+    { id: 'ss_pel', kedai: KODE_A, nama: 'Budi', peran: 'Pelayan', pin: pinPel, dapur: '' },
+    { id: 'ss_dap', kedai: KODE_A, nama: 'Chef', peran: 'Dapur', pin: pinDap, dapur: 'Dapur 1' },
+  ];
+  const settingsSeed = [
+    { id: 'sets_a', key: 'tz_' + KODE_A, value: JSON.stringify({ tz: 'Asia/Jakarta' }) },
+    { id: 'sets_b', key: 'tz_' + KODE_B, value: JSON.stringify({ tz: 'Asia/Jakarta' }) },
+  ];
+
+  const login = async (env, kode, pin, peran) => {
+    const r = await callWorker(worker, env, '/api/auth/login-pin', 'POST', { kode_warung: kode, pin, peran });
+    assert.strictEqual(r.status, 200, 'login ' + peran);
+    return { 'X-Shop-Token': r.body.token };
+  };
+
+  // Jalur 1: makeMockD1 (kompatibel Node 20 CI)
+  const envMock = makeMockWorkerEnv({
+    PAYMENT_WEBHOOK_SECRET: 'wh_saran_test',
+    tables: {
+      licenses: licensesSeed,
+      stafs: stafsSeed,
+      settings: settingsSeed,
+      menus: menusSeed,
+      orders: ordersSeed,
+      bahan: bahanSeed,
+      pergerakan_stok: pergerakanSeed,
+      grow_saran: [],
+    },
+  });
+
+  const hBosA = await login(envMock, KODE_A, '1234', 'bos');
+  const hBosB = await login(envMock, KODE_B, '5678', 'bos');
+  const hKas = await login(envMock, KODE_A, '2222', 'kasir');
+  const hPel = await login(envMock, KODE_A, '1111', 'pelayan');
+  const hDap = await login(envMock, KODE_A, '3333', 'dapur');
+
+  // 1. RBAC pada 4 endpoint
+  for (const ep of ['/api/grow/saran/buat', '/api/grow/saran/list', '/api/grow/saran/terima', '/api/grow/saran/abaikan']) {
+    const noTok = await callWorker(worker, envMock, ep, 'POST', { kode_warung: KODE_A });
+    assert.strictEqual(noTok.status, 401, ep + ' tanpa token -> 401');
+    for (const [lbl, hdr] of [['kasir', hKas], ['pelayan', hPel], ['dapur', hDap]]) {
+      const rr = await callWorker(worker, envMock, ep, 'POST', { kode_warung: KODE_A }, hdr);
+      assert.strictEqual(rr.status, 403, ep + ' ' + lbl + ' -> 403');
+    }
+    const cross = await callWorker(worker, envMock, ep, 'POST', { kode_warung: KODE_A }, hBosB);
+    assert.strictEqual(cross.status, 403, ep + ' beda warung -> 403');
+  }
+
+  // 2. Buat saran pertama kali -> tepat 5 saran (stok_habis, stok_menipis, bahan_menipis, menu_sepi, batal_tinggi)
+  const buat1 = await callWorker(worker, envMock, '/api/grow/saran/buat', 'POST', { kode_warung: KODE_A }, hBosA);
+  assert.strictEqual(buat1.status, 200);
+  assert.strictEqual(buat1.body.ok, true);
+  assert.strictEqual(buat1.body.dibuat, 5, 'harus membuat tepat 5 saran');
+  assert.strictEqual(buat1.body.dilewati, 0);
+  const jenisSet = new Set(buat1.body.rows.map((r) => r.jenis));
+  assert.deepStrictEqual(Array.from(jenisSet).sort(), ['bahan_menipis', 'batal_tinggi', 'menu_sepi', 'stok_habis', 'stok_menipis']);
+
+  const rowHabis = buat1.body.rows.find((r) => r.jenis === 'stok_habis');
+  assert.ok(rowHabis.judul.includes('Es Teh') && rowHabis.judul.includes('8'), 'judul stok_habis sebut menu dan jumlah terjual');
+  assert.ok(/stok|bahan/i.test(rowHabis.isi), 'isi stok_habis suruh tambah stok atau bahan');
+  assert.strictEqual(rowHabis.aksi_obj.tipe, 'pengingat');
+
+  const rowSepi = buat1.body.rows.find((r) => r.jenis === 'menu_sepi');
+  assert.strictEqual(rowSepi.target_id, 'ms_sepi');
+  assert.ok(rowSepi.isi.includes('14 hari'), 'isi menu_sepi jelaskan 14 hari');
+  assert.strictEqual(rowSepi.aksi, JSON.stringify({ tipe: 'diskon_menu', menu_id: 'ms_sepi', diskon: 20 }));
+
+  // Warung B (2 batal dari 3 = 66.7% tapi < 5) tidak dapat batal_tinggi
+  const buatB = await callWorker(worker, envMock, '/api/grow/saran/buat', 'POST', { kode_warung: KODE_B }, hBosB);
+  assert.strictEqual(buatB.status, 200);
+  assert.strictEqual(buatB.body.dibuat, 0, 'Warung B tidak dapat batal_tinggi karena < 5');
+
+  // 3. Panggil buat dua kali -> anti dobel (dibuat 0, dilewati 5)
+  const buat2 = await callWorker(worker, envMock, '/api/grow/saran/buat', 'POST', { kode_warung: KODE_A }, hBosA);
+  assert.strictEqual(buat2.status, 200);
+  assert.strictEqual(buat2.body.dibuat, 0, 'anti dobel status baru');
+  assert.strictEqual(buat2.body.dilewati, 5);
+
+  // 4. Abaikan menu_sepi -> tidak muncul lagi saat buat dipanggil ulang
+  const abaiRes = await callWorker(worker, envMock, '/api/grow/saran/abaikan', 'POST', {
+    kode_warung: KODE_A,
+    saran_id: rowSepi.id,
+    alasan: 'Sudah mau ganti menu',
+  }, hBosA);
+  assert.strictEqual(abaiRes.status, 200);
+  assert.strictEqual(abaiRes.body.row.status, 'diabaikan');
+  assert.strictEqual(abaiRes.body.row.alasan_abaikan, 'Sudah mau ganti menu');
+  assert.ok(abaiRes.body.row.diputuskan_pada, 'diputuskan_pada tercatat');
+  assert.ok(abaiRes.body.row.oleh_nama, 'oleh_nama tercatat');
+  assert.ok(envMock.DB._tables.logs.some((l) => l.aksi === 'GROW_SARAN_ABAIKAN' && l.kedai === KODE_A), 'log abaikan tercatat');
+
+  const buat3 = await callWorker(worker, envMock, '/api/grow/saran/buat', 'POST', { kode_warung: KODE_A }, hBosA);
+  assert.strictEqual(buat3.body.dibuat, 0, 'saran diabaikan < 7 hari tidak dibuat lagi');
+  assert.strictEqual(buat3.body.dilewati, 5);
+
+  // Abaikan/terima ulang saran yang sudah diputuskan -> 409
+  const reAbai = await callWorker(worker, envMock, '/api/grow/saran/abaikan', 'POST', { kode_warung: KODE_A, saran_id: rowSepi.id }, hBosA);
+  assert.strictEqual(reAbai.status, 409);
+  const reTerima = await callWorker(worker, envMock, '/api/grow/saran/terima', 'POST', { kode_warung: KODE_A, saran_id: rowSepi.id }, hBosA);
+  assert.strictEqual(reTerima.status, 409);
+
+  // 5. Mundurkan diputuskan_pada 8 hari -> boleh muncul lagi
+  const abaiDbRow = envMock.DB._tables.grow_saran.find((r) => r.id === rowSepi.id);
+  abaiDbRow.diputuskan_pada = new Date(Date.now() - 8 * 86_400_000).toISOString();
+  const buat4 = await callWorker(worker, envMock, '/api/grow/saran/buat', 'POST', { kode_warung: KODE_A }, hBosA);
+  assert.strictEqual(buat4.body.dibuat, 1, 'saran diabaikan > 7 hari boleh muncul lagi');
+  assert.strictEqual(buat4.body.dilewati, 4);
+  const rowSepiBaru = buat4.body.rows[0];
+  assert.strictEqual(rowSepiBaru.jenis, 'menu_sepi');
+
+  // 6. Terima saran diskon_menu -> diskon menu berubah, status diterima, log tercatat, versi_menu naik
+  const terimaDiskon = await callWorker(worker, envMock, '/api/grow/saran/terima', 'POST', {
+    kode_warung: KODE_A,
+    saran_id: rowSepiBaru.id,
+  }, hBosA);
+  assert.strictEqual(terimaDiskon.status, 200);
+  assert.strictEqual(terimaDiskon.body.row.status, 'diterima');
+  assert.ok(terimaDiskon.body.row.oleh_nama && terimaDiskon.body.row.diputuskan_pada);
+  assert.strictEqual(envMock.DB._tables.menus.find((m) => m.id === 'ms_sepi').diskon, 20, 'diskon menu berubah jadi 20');
+  const vMenu1 = Number(terimaDiskon.body.versi_menu || 0);
+  assert.ok(vMenu1 >= 1, 'versi_menu naik');
+  assert.ok(envMock.DB._tables.logs.some((l) => l.aksi === 'GROW_SARAN_TERIMA' && l.detail.includes('Kue Lapis')), 'log terima diskon tercatat');
+
+  // 7. Terima saran harga_menu valid -> harga menu berubah
+  const hargaId = 'srn_harga_ok';
+  envMock.DB._tables.grow_saran.push({
+    id: hargaId,
+    kedai: KODE_A,
+    jenis: 'uji_harga',
+    target_id: 'ms_sepi',
+    judul: 'Ubah harga Kue Lapis',
+    isi: 'Naikkan harga ke 15000.',
+    aksi: JSON.stringify({ tipe: 'harga_menu', menu_id: 'ms_sepi', harga: 15000 }),
+    status: 'baru',
+    alasan_abaikan: '',
+    dibuat_pada: new Date().toISOString(),
+    diputuskan_pada: null,
+    oleh_nama: '',
+  });
+  const terimaHarga = await callWorker(worker, envMock, '/api/grow/saran/terima', 'POST', { kode_warung: KODE_A, saran_id: hargaId }, hBosA);
+  assert.strictEqual(terimaHarga.status, 200);
+  assert.strictEqual(terimaHarga.body.row.status, 'diterima');
+  assert.strictEqual(envMock.DB._tables.menus.find((m) => m.id === 'ms_sepi').harga, 15000);
+  assert.ok(Number(terimaHarga.body.versi_menu) > vMenu1, 'versi_menu naik lagi');
+
+  // 8. Terima saran pengingat -> status selesai, data operasional (menus/orders/bahan/pergerakan_stok) tidak berubah
+  const snapBefore = JSON.stringify({
+    menus: envMock.DB._tables.menus,
+    orders: envMock.DB._tables.orders,
+    bahan: envMock.DB._tables.bahan,
+    pergerakan_stok: envMock.DB._tables.pergerakan_stok,
+  });
+  const terimaPengingat = await callWorker(worker, envMock, '/api/grow/saran/terima', 'POST', {
+    kode_warung: KODE_A,
+    saran_id: rowHabis.id,
+  }, hBosA);
+  assert.strictEqual(terimaPengingat.status, 200);
+  assert.strictEqual(terimaPengingat.body.row.status, 'selesai');
+  const snapAfter = JSON.stringify({
+    menus: envMock.DB._tables.menus,
+    orders: envMock.DB._tables.orders,
+    bahan: envMock.DB._tables.bahan,
+    pergerakan_stok: envMock.DB._tables.pergerakan_stok,
+  });
+  assert.strictEqual(snapAfter, snapBefore, 'pengingat tidak mengubah data menu/order/bahan/stok');
+
+  // 9. Sisipkan baris tampered di luar daftar putih -> ditolak 400, status tetap baru
+  const badActions = [
+    ['nonaktif', JSON.stringify({ tipe: 'nonaktif_menu', menu_id: 'ms_sepi' })],
+    ['aktif', JSON.stringify({ tipe: 'aktif_menu', menu_id: 'ms_sepi' })],
+    ['hapus', JSON.stringify({ tipe: 'hapus_menu', menu_id: 'ms_sepi' })],
+    ['diskon_95', JSON.stringify({ tipe: 'diskon_menu', menu_id: 'ms_sepi', diskon: 95 })],
+    ['diskon_neg', JSON.stringify({ tipe: 'diskon_menu', menu_id: 'ms_sepi', diskon: -1 })],
+    ['diskon_str', JSON.stringify({ tipe: 'diskon_menu', menu_id: 'ms_sepi', diskon: '20' })],
+    ['diskon_float', JSON.stringify({ tipe: 'diskon_menu', menu_id: 'ms_sepi', diskon: 10.5 })],
+    ['harga_0', JSON.stringify({ tipe: 'harga_menu', menu_id: 'ms_sepi', harga: 0 })],
+    ['extra_key', JSON.stringify({ tipe: 'pengingat', teks: 'halo', evil: 1 })],
+    ['malformed', '{bukan_json'],
+  ];
+  for (const [tag, rawAksi] of badActions) {
+    const tid = 'srn_bad_' + tag;
+    envMock.DB._tables.grow_saran.push({
+      id: tid,
+      kedai: KODE_A,
+      jenis: 'tamper',
+      target_id: 'ms_sepi',
+      judul: 'Tamper ' + tag,
+      isi: 'Uji tolak.',
+      aksi: rawAksi,
+      status: 'baru',
+      alasan_abaikan: '',
+      dibuat_pada: new Date().toISOString(),
+      diputuskan_pada: null,
+      oleh_nama: '',
+    });
+    const rBad = await callWorker(worker, envMock, '/api/grow/saran/terima', 'POST', { kode_warung: KODE_A, saran_id: tid }, hBosA);
+    assert.strictEqual(rBad.status, 400, 'aksi tampered ' + tag + ' harus ditolak 400');
+    assert.strictEqual(envMock.DB._tables.grow_saran.find((r) => r.id === tid).status, 'baru', 'status ' + tag + ' tetap baru');
+  }
+
+  // 10. Tampered menu_id milik Warung B -> 403, menu B aman, status tetap baru
+  const crossMenuId = 'srn_cross_menu';
+  envMock.DB._tables.grow_saran.push({
+    id: crossMenuId,
+    kedai: KODE_A,
+    jenis: 'tamper',
+    target_id: 'msb_1',
+    judul: 'Diskon menu B',
+    isi: 'Uji lintas warung.',
+    aksi: JSON.stringify({ tipe: 'diskon_menu', menu_id: 'msb_1', diskon: 50 }),
+    status: 'baru',
+    alasan_abaikan: '',
+    dibuat_pada: new Date().toISOString(),
+    diputuskan_pada: null,
+    oleh_nama: '',
+  });
+  const rCrossMenu = await callWorker(worker, envMock, '/api/grow/saran/terima', 'POST', { kode_warung: KODE_A, saran_id: crossMenuId }, hBosA);
+  assert.strictEqual(rCrossMenu.status, 403, 'menu target beda warung ditolak 403');
+  assert.strictEqual(envMock.DB._tables.menus.find((m) => m.id === 'msb_1').diskon, 0, 'menu B tidak berubah');
+  assert.strictEqual(envMock.DB._tables.grow_saran.find((r) => r.id === crossMenuId).status, 'baru');
+
+  // 11. Menu target tidak ada -> 404, status tetap baru
+  const missMenuId = 'srn_miss_menu';
+  envMock.DB._tables.grow_saran.push({
+    id: missMenuId,
+    kedai: KODE_A,
+    jenis: 'tamper',
+    target_id: 'tidak_ada',
+    judul: 'Menu hilang',
+    isi: 'Uji 404.',
+    aksi: JSON.stringify({ tipe: 'diskon_menu', menu_id: 'tidak_ada', diskon: 10 }),
+    status: 'baru',
+    alasan_abaikan: '',
+    dibuat_pada: new Date().toISOString(),
+    diputuskan_pada: null,
+    oleh_nama: '',
+  });
+  const rMiss = await callWorker(worker, envMock, '/api/grow/saran/terima', 'POST', { kode_warung: KODE_A, saran_id: missMenuId }, hBosA);
+  assert.strictEqual(rMiss.status, 404);
+  assert.strictEqual(envMock.DB._tables.grow_saran.find((r) => r.id === missMenuId).status, 'baru');
+
+  // 12. Simulasi kegagalan DB batch saat terima -> 500, status tetap baru & diskon tidak berubah
+  const failId = 'srn_fail_batch';
+  envMock.DB._tables.grow_saran.push({
+    id: failId,
+    kedai: KODE_A,
+    jenis: 'uji_fail',
+    target_id: 'ms_sepi',
+    judul: 'Uji gagal batch',
+    isi: 'Simulasi error.',
+    aksi: JSON.stringify({ tipe: 'diskon_menu', menu_id: 'ms_sepi', diskon: 35 }),
+    status: 'baru',
+    alasan_abaikan: '',
+    dibuat_pada: new Date().toISOString(),
+    diputuskan_pada: null,
+    oleh_nama: '',
+  });
+  const origBatch = envMock.DB.batch;
+  envMock.DB.batch = async () => { throw new Error('simulated sqlite busy'); };
+  try {
+    const rFail = await callWorker(worker, envMock, '/api/grow/saran/terima', 'POST', { kode_warung: KODE_A, saran_id: failId }, hBosA);
+    assert.strictEqual(rFail.status, 500);
+    assert.ok(!String(rFail.body.error || '').includes('sqlite'), 'error internal tidak bocor ke klien');
+    assert.strictEqual(envMock.DB._tables.grow_saran.find((r) => r.id === failId).status, 'baru', 'status tetap baru saat batch gagal');
+    assert.strictEqual(envMock.DB._tables.menus.find((m) => m.id === 'ms_sepi').diskon, 20, 'diskon tetap 20 saat batch gagal');
+  } finally {
+    envMock.DB.batch = origBatch;
+  }
+
+  // 13. Bos B mencoba terima/abaikan saran milik A dengan kode_warung B -> 403
+  const rowTipis = buat1.body.rows.find((r) => r.jenis === 'stok_menipis');
+  const bTerimaA = await callWorker(worker, envMock, '/api/grow/saran/terima', 'POST', { kode_warung: KODE_B, saran_id: rowTipis.id }, hBosB);
+  assert.strictEqual(bTerimaA.status, 403);
+  const bAbaiA = await callWorker(worker, envMock, '/api/grow/saran/abaikan', 'POST', { kode_warung: KODE_B, saran_id: rowTipis.id }, hBosB);
+  assert.strictEqual(bAbaiA.status, 403);
+  assert.strictEqual(envMock.DB._tables.grow_saran.find((r) => r.id === rowTipis.id).status, 'baru');
+
+  // 14. /api/grow/saran/list: riwayat dibatasi 10 keputusan terakhir, urut diputuskan_pada DESC
+  for (let i = 0; i < 8; i++) {
+    const ts = new Date(Date.now() - (20 + i) * 86_400_000).toISOString();
+    envMock.DB._tables.grow_saran.push({
+      id: 'srn_old_' + i,
+      kedai: KODE_A,
+      jenis: 'lama',
+      target_id: 't_' + i,
+      judul: 'Lama ' + i,
+      isi: 'Riwayat lama.',
+      aksi: JSON.stringify({ tipe: 'pengingat', teks: 'lama' }),
+      status: 'diabaikan',
+      alasan_abaikan: '',
+      dibuat_pada: ts,
+      diputuskan_pada: ts,
+      oleh_nama: 'BOS',
+    });
+  }
+  const listRes = await callWorker(worker, envMock, '/api/grow/saran/list', 'POST', { kode_warung: KODE_A }, hBosA);
+  assert.strictEqual(listRes.status, 200);
+  assert.strictEqual(listRes.body.riwayat.length, 10, 'riwayat dibatasi 10 keputusan terakhir');
+  assert.ok(listRes.body.riwayat.every((r) => ['diterima', 'diabaikan', 'selesai'].includes(r.status)));
+  assert.ok(listRes.body.baru.every((r) => r.status === 'baru'));
+  for (let i = 1; i < listRes.body.riwayat.length; i++) {
+    assert.ok(String(listRes.body.riwayat[i - 1].diputuskan_pada) >= String(listRes.body.riwayat[i].diputuskan_pada), 'riwayat urut terbaru dulu');
+  }
+  const listTarget = listRes.body.baru.find((r) => r.id === failId);
+  assert.strictEqual(listTarget.target_nama, 'Kue Lapis', 'list mengisi target_nama dari menus');
+
+  // Jalur 2: node:sqlite asli (Node 22+) — cek schema.sql penuh & ensureGrowSaranTable pada DB lama tanpa grow_saran
+  let DatabaseSync = null;
+  try { ({ DatabaseSync } = require('node:sqlite')); } catch (_) {}
+  if (DatabaseSync) {
+    const schemaFull = fs.readFileSync(path.join(ROOT, 'schema.sql'), 'utf8');
+    // 2a. schema.sql penuh membentuk grow_saran + 3 indeks
+    const dbFull = new DatabaseSync(':memory:');
+    dbFull.exec(schemaFull);
+    const objs = dbFull.prepare("SELECT type, name FROM sqlite_master WHERE name LIKE '%grow_saran%'").all();
+    assert.ok(objs.some((o) => o.type === 'table' && o.name === 'grow_saran'), 'schema.sql memuat tabel grow_saran');
+    for (const idxName of ['idx_grow_saran_kedai_status_dibuat', 'idx_grow_saran_kedai_jenis_target', 'idx_grow_saran_kedai_diputuskan']) {
+      assert.ok(objs.some((o) => o.type === 'index' && o.name === idxName), 'schema.sql memuat indeks ' + idxName);
+    }
+    dbFull.close();
+
+    // 2b. DB lama TANPA bagian grow_saran -> ensureGrowSaranTable otomatis membuatnya
+    const cutAt = schemaFull.indexOf('-- 16. grow_saran');
+    assert.ok(cutAt > 0, 'komentar -- 16. grow_saran ditemukan di schema.sql');
+    const dbOld = new DatabaseSync(':memory:');
+    dbOld.exec(schemaFull.slice(0, cutAt));
+    const beforeTbl = dbOld.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='grow_saran'").get();
+    assert.strictEqual(beforeTbl, undefined, 'DB lama belum punya grow_saran');
+
+    const insertRows = (tbl, list) => {
+      for (const r of list) {
+        const cols = Object.keys(r);
+        dbOld.prepare(`INSERT INTO ${tbl} (${cols.map((c) => '"' + c + '"').join(',')}) VALUES (${cols.map(() => '?').join(',')})`).run(...cols.map((c) => r[c] === undefined ? null : r[c]));
+      }
+    };
+    insertRows('licenses', licensesSeed);
+    insertRows('stafs', stafsSeed);
+    insertRows('settings', settingsSeed);
+    insertRows('menus', menusSeed);
+    insertRows('orders', ordersSeed);
+    insertRows('bahan', bahanSeed);
+    insertRows('pergerakan_stok', pergerakanSeed);
+
+    const wrapStmt = (sql, args = []) => {
+      const norm = args.map((v) => (v === undefined ? null : (typeof v === 'boolean' ? (v ? 1 : 0) : v)));
+      return {
+        _execSync() {
+          const st = dbOld.prepare(sql);
+          if (/^\s*(SELECT|PRAGMA)\b/i.test(sql)) return { results: st.all(...norm).map((x) => ({ ...x })), success: true, meta: { changes: 0 } };
+          const info = st.run(...norm);
+          return { results: [], success: true, meta: { changes: Number(info.changes || 0) } };
+        },
+        bind: (...next) => wrapStmt(sql, next),
+        all: async () => ({ results: dbOld.prepare(sql).all(...norm).map((x) => ({ ...x })), success: true, meta: { changes: 0 } }),
+        first: async () => { const r = dbOld.prepare(sql).get(...norm); return r === undefined ? null : { ...r }; },
+        run: async () => ({ results: [], success: true, meta: { changes: Number(dbOld.prepare(sql).run(...norm).changes || 0) } }),
+      };
+    };
+    const envReal = makeMockWorkerEnv({
+      PAYMENT_WEBHOOK_SECRET: 'wh_saran_real',
+      DB: {
+        prepare: (sql) => wrapStmt(sql, []),
+        async batch(stmts) {
+          dbOld.exec('BEGIN IMMEDIATE');
+          try {
+            const out = [];
+            for (const s of stmts) out.push(s._execSync());
+            dbOld.exec('COMMIT');
+            return out;
+          } catch (err) {
+            try { dbOld.exec('ROLLBACK'); } catch (_) {}
+            throw err;
+          }
+        },
+      },
+    });
+    const hrBosA = await login(envReal, KODE_A, '1234', 'bos');
+    const rListOld = await callWorker(worker, envReal, '/api/grow/saran/list', 'POST', { kode_warung: KODE_A }, hrBosA);
+    assert.strictEqual(rListOld.status, 200, '[node:sqlite] list pada DB lama sukses');
+    const afterTbl = dbOld.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='grow_saran'").get();
+    assert.strictEqual(afterTbl && afterTbl.name, 'grow_saran', '[node:sqlite] ensureGrowSaranTable membuat grow_saran');
+
+    const rBuatReal = await callWorker(worker, envReal, '/api/grow/saran/buat', 'POST', { kode_warung: KODE_A }, hrBosA);
+    assert.strictEqual(rBuatReal.status, 200);
+    assert.strictEqual(rBuatReal.body.dibuat, 5, '[node:sqlite] buat 5 saran');
+    const rSepiReal = rBuatReal.body.rows.find((r) => r.jenis === 'menu_sepi');
+    const rTerReal = await callWorker(worker, envReal, '/api/grow/saran/terima', 'POST', { kode_warung: KODE_A, saran_id: rSepiReal.id }, hrBosA);
+    assert.strictEqual(rTerReal.status, 200);
+    assert.strictEqual(dbOld.prepare('SELECT diskon FROM menus WHERE id = ?').get('ms_sepi').diskon, 20);
+    assert.strictEqual(dbOld.prepare('SELECT status FROM grow_saran WHERE id = ?').get(rSepiReal.id).status, 'diterima');
+
+    const rHabisReal = rBuatReal.body.rows.find((r) => r.jenis === 'stok_habis');
+    const rPengReal = await callWorker(worker, envReal, '/api/grow/saran/terima', 'POST', { kode_warung: KODE_A, saran_id: rHabisReal.id }, hrBosA);
+    assert.strictEqual(rPengReal.status, 200);
+    assert.strictEqual(rPengReal.body.row.status, 'selesai');
+
+    dbOld.prepare('INSERT INTO grow_saran (id, kedai, jenis, target_id, judul, isi, aksi, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(
+      'real_bad', KODE_A, 'tamper', 'ms_sepi', 'Nonaktif', 'Uji', JSON.stringify({ tipe: 'nonaktif_menu', menu_id: 'ms_sepi' }), 'baru'
+    );
+    const rBadReal = await callWorker(worker, envReal, '/api/grow/saran/terima', 'POST', { kode_warung: KODE_A, saran_id: 'real_bad' }, hrBosA);
+    assert.strictEqual(rBadReal.status, 400);
+    assert.strictEqual(dbOld.prepare('SELECT status FROM grow_saran WHERE id = ?').get('real_bad').status, 'baru');
+    dbOld.close();
+  }
+
+  // 15. Cek UI bos.html, bos.js, & 25 kunci baru bahasa.js (ms/id/en)
+  const bosHtml = fs.readFileSync(path.join(ROOT, 'bos.html'), 'utf8');
+  const idxSaran = bosHtml.indexOf('id="growSaranCard"');
+  const idxSummary = bosHtml.indexOf('id="growSummary"');
+  assert.ok(idxSaran > 0 && idxSummary > idxSaran, 'growSaranCard tampil di atas growSummary');
+  for (const id of ['btnPeriksaSaran', 'growSaranInfo', 'growListSaranBaru', 'growListSaranRiwayat']) {
+    assert.ok(bosHtml.includes(`id="${id}"`), 'bos.html missing #' + id);
+  }
+
+  const bosWrap = setupApiCtx({ tablesData: {} });
+  bosWrap.ctx.localStorage.setItem('bahasa_hp', 'id');
+  loadScript(bosWrap.ctx, 'license.js');
+  loadScript(bosWrap.ctx, 'bahasa.js');
+  loadScript(bosWrap.ctx, 'offline.js');
+  bosWrap.ctx.setKodeWarung(KODE_A);
+  seedShopTokens(bosWrap.ctx, KODE_A);
+  loadBootedModule(bosWrap.ctx, 'bos.js');
+
+  assert.strictEqual(
+    bosWrap.ctx.window.formatAkibatSaranGrow({ target_nama: 'Es Teh', aksi_obj: { tipe: 'diskon_menu', menu_id: 'm1', diskon: 20 } }),
+    'Es Teh diskon 20 persen',
+    'teks akibat diskon_menu jelas'
+  );
+
+  // muatRuangGrow hanya memanggil /api/grow/ringkasan & /api/grow/saran/list, TIDAK /api/grow/saran/buat
+  const calledUrls = [];
+  const origFetch = bosWrap.ctx.fetch;
+  bosWrap.ctx.fetch = async (url, opts) => {
+    const u = String(url || '');
+    calledUrls.push(u);
+    if (u.includes('/api/grow/saran/list')) {
+      return { ok: true, status: 200, text: async () => JSON.stringify({ ok: true, baru: [], riwayat: [] }), json: async () => ({ ok: true, baru: [], riwayat: [] }), headers: { get: () => 'application/json' } };
+    }
+    if (u.includes('/api/grow/ringkasan')) {
+      const dummy = {
+        ok: true, zona_waktu: 'Asia/Jakarta', tanggal: '2026-01-01',
+        hari_ini: { omzet: 0, pesanan: 0, porsi_terjual: 0 },
+        kemarin_sama_jam: { omzet: 0, pesanan: 0 }, perubahan_persen: null,
+        menu_terlaris: [], menu_sepi: [], stok_menipis: [], stok_habis: [], bahan_menipis: [],
+        jam_ramai: { jam: null, pesanan: 0, per_jam: [] },
+        batal: { jumlah_7_hari: 0, persen_dari_pesanan: 0 },
+      };
+      return { ok: true, status: 200, text: async () => JSON.stringify(dummy), json: async () => dummy, headers: { get: () => 'application/json' } };
+    }
+    return origFetch(url, opts);
+  };
+  await bosWrap.ctx.window.muatRuangGrow();
+  assert.ok(calledUrls.some((u) => u.includes('/api/grow/ringkasan')), 'muatRuangGrow panggil ringkasan');
+  assert.ok(calledUrls.some((u) => u.includes('/api/grow/saran/list')), 'muatRuangGrow panggil saran/list');
+  assert.ok(!calledUrls.some((u) => u.includes('/api/grow/saran/buat')), 'muatRuangGrow TIDAK otomatis panggil saran/buat');
+
+  const saranKeys = [
+    'grow_saran_judul', 'grow_saran_periksa', 'grow_saran_terima', 'grow_saran_abaikan',
+    'grow_saran_konfirmasi_abaikan', 'grow_saran_alasan_ph', 'grow_saran_akibat',
+    'grow_saran_akibat_diskon', 'grow_saran_persen', 'grow_saran_akibat_harga',
+    'grow_saran_akibat_pengingat', 'grow_saran_kosong', 'grow_saran_riwayat_judul',
+    'grow_saran_riwayat_kosong', 'grow_saran_status_baru', 'grow_saran_status_diterima',
+    'grow_saran_status_diabaikan', 'grow_saran_status_selesai', 'grow_saran_hasil_dibuat',
+    'grow_saran_hasil_dilewati', 'grow_saran_alasan_label', 'grow_saran_berhasil_diterima',
+    'grow_saran_berhasil_selesai', 'grow_saran_berhasil_diabaikan', 'grow_saran_aksi_tidak_dikenal',
+  ];
+  assert.strictEqual(saranKeys.length, 25);
+  const kamus = bosWrap.ctx.window.KAMUS_KASIRMUDAH;
+  for (const lang of ['ms', 'id', 'en']) {
+    for (const k of saranKeys) {
+      assert.ok(typeof kamus[lang][k] === 'string' && kamus[lang][k].trim().length > 0, `Missing ${lang}.${k}`);
+    }
+  }
+}
+
 (async () => {
   await testPajakDanService();
   await testHargaDiskonDanSplitProportion();
@@ -6821,7 +7411,8 @@ async function testMesinGrowPutaran4() {
   await testRuangStokPutaran2();
   await testBahanDanRincianPutaran3();
   await testMesinGrowPutaran4();
-  console.log('ALL_TESTS_PASSED (34/34 suites)');
+  await testMesinGrowSaranPutaran5();
+  console.log('ALL_TESTS_PASSED (35/35 suites)');
 })().catch((err) => {
   console.error(err);
   process.exit(1);

@@ -1,4 +1,4 @@
--- schema.sql - Cloudflare D1 Schema (15 Tabel)
+-- schema.sql - Cloudflare D1 Schema (16 Tabel)
 -- Pemetaan field sistem di layer Worker:
 --   id -> $id (dan rowId)
 --   created_at -> $createdAt
@@ -237,3 +237,22 @@ CREATE TABLE IF NOT EXISTS pergerakan_stok (
 );
 CREATE INDEX IF NOT EXISTS idx_pergerakan_stok_kedai_created ON pergerakan_stok (kedai, created_at);
 CREATE INDEX IF NOT EXISTS idx_pergerakan_stok_kedai_menu_created ON pergerakan_stok (kedai, menu_id, created_at);
+
+-- 16. grow_saran
+CREATE TABLE IF NOT EXISTS grow_saran (
+  id TEXT PRIMARY KEY,
+  kedai TEXT NOT NULL,
+  jenis TEXT NOT NULL,
+  target_id TEXT NOT NULL DEFAULT '',
+  judul TEXT NOT NULL,
+  isi TEXT NOT NULL,
+  aksi TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'baru' CHECK (status IN ('baru', 'diterima', 'diabaikan', 'selesai')),
+  alasan_abaikan TEXT NOT NULL DEFAULT '',
+  dibuat_pada TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  diputuskan_pada TEXT,
+  oleh_nama TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_grow_saran_kedai_status_dibuat ON grow_saran (kedai, status, dibuat_pada DESC);
+CREATE INDEX IF NOT EXISTS idx_grow_saran_kedai_jenis_target ON grow_saran (kedai, jenis, target_id);
+CREATE INDEX IF NOT EXISTS idx_grow_saran_kedai_diputuskan ON grow_saran (kedai, diputuskan_pada DESC);

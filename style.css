@@ -1175,5 +1175,14 @@ body.store-page{padding-bottom:84px}
   .grow-hour-lbl{font-size:8px}
   .grow-hour-lbl.is-odd-hide{visibility:hidden}
 }
+.grow-saran-item{border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:10px;background:var(--surface-subtle)}
+.grow-saran-item:last-child{margin-bottom:0}
+.grow-saran-judul{font-size:14px;font-weight:700;color:var(--ink);line-height:1.35}
+.grow-saran-isi{font-size:12.5px;color:var(--muted);margin:4px 0 0;line-height:1.45}
+.grow-saran-efek{display:inline-block;margin-top:6px;padding:3px 8px;border-radius:6px;font-size:12px;font-weight:700;background:var(--warn-bg);color:var(--warn);border:1px solid var(--warn-line)}
+.grow-saran-aksi{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.grow-saran-aksi button{min-height:36px;padding:6px 14px;font-size:12.5px}
+.grow-saran-abaikan-box{margin-top:10px;padding-top:10px;border-top:1px solid var(--line-soft);display:flex;flex-direction:column;gap:8px}
+
 
 

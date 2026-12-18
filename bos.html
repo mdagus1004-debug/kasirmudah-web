@@ -309,6 +309,19 @@
         <p class="muted" id="growMetaInfo" style="margin:0;font-size:12px">-</p>
       </div>
 
+      <div class="card" id="growSaranCard">
+        <h2 style="margin-bottom:6px">
+          <span data-i18n="grow_saran_judul">Saran Tindakan</span>
+          <button type="button" class="btn-primary" style="min-height:36px;padding:6px 12px;font-size:12.5px" onclick="periksaSaranGrow(this)" id="btnPeriksaSaran" data-i18n="grow_saran_periksa">Periksa Saran</button>
+        </h2>
+        <p class="muted" id="growSaranInfo" style="margin:0 0 8px;font-size:12px"></p>
+        <div id="growListSaranBaru"></div>
+        <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line-soft)">
+          <h3 style="margin:0 0 6px;font-size:13px;font-weight:700;color:var(--muted)" data-i18n="grow_saran_riwayat_judul">10 Keputusan Terakhir</h3>
+          <div id="growListSaranRiwayat"></div>
+        </div>
+      </div>
+
       <div class="stok-summary-grid" id="growSummary">
         <div class="stok-stat-card">
           <small data-i18n="grow_omzet_hari_ini">Omzet Hari Ini</small>

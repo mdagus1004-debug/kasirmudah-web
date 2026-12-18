@@ -1438,6 +1438,469 @@ function getGrowTimeBounds(now, tz) {
 
 const GROW_ORDER_OMZET_SQL = `CASE WHEN CAST(o.total AS REAL) > 0 THEN CAST(o.total AS REAL) ELSE COALESCE((SELECT m.harga FROM menus m WHERE m.kedai = o.kedai AND ((o.menu_id != '' AND m.id = o.menu_id) OR (o.menu_id = '' AND m.nama = o.menu)) LIMIT 1), 0) * o.qty END`;
 
+const GROW_SARAN_ALLOWED_AKSI = Object.freeze(['diskon_menu', 'harga_menu', 'pengingat']);
+const MENU_PATCH_ALLOWED_COLS = new Set(['nama', 'harga', 'modal', 'dapur', 'kategori', 'stok', 'diskon', 'foto_url']);
+const _ensuredGrowSaranDbs = new WeakSet();
+
+async function ensureGrowSaranTable(env) {
+  if (!env || !env.DB) return;
+  if (typeof env.DB === 'object' && _ensuredGrowSaranDbs.has(env.DB)) return;
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS grow_saran (
+    id TEXT PRIMARY KEY,
+    kedai TEXT NOT NULL,
+    jenis TEXT NOT NULL,
+    target_id TEXT NOT NULL DEFAULT '',
+    judul TEXT NOT NULL,
+    isi TEXT NOT NULL,
+    aksi TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'baru' CHECK (status IN ('baru', 'diterima', 'diabaikan', 'selesai')),
+    alasan_abaikan TEXT NOT NULL DEFAULT '',
+    dibuat_pada TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    diputuskan_pada TEXT,
+    oleh_nama TEXT NOT NULL DEFAULT ''
+  )`).run();
+  await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_grow_saran_kedai_status_dibuat ON grow_saran (kedai, status, dibuat_pada DESC)').run();
+  await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_grow_saran_kedai_jenis_target ON grow_saran (kedai, jenis, target_id)').run();
+  await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_grow_saran_kedai_diputuskan ON grow_saran (kedai, diputuskan_pada DESC)').run();
+  if (typeof env.DB === 'object') _ensuredGrowSaranDbs.add(env.DB);
+}
+
+function validateGrowAksi(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ok: false, error: 'Aksi saran harus berupa objek JSON yang valid.' };
+  }
+  const tipe = raw.tipe;
+  if (typeof tipe !== 'string' || !GROW_SARAN_ALLOWED_AKSI.includes(tipe)) {
+    return { ok: false, error: 'Aksi di luar daftar putih dan tidak boleh dijalankan.' };
+  }
+  const keys = Object.keys(raw);
+  if (tipe === 'diskon_menu') {
+    if (keys.length !== 3 || !keys.every((k) => k === 'tipe' || k === 'menu_id' || k === 'diskon')) {
+      return { ok: false, error: 'Struktur aksi diskon_menu tidak valid.' };
+    }
+    const menuId = typeof raw.menu_id === 'string' ? raw.menu_id.trim() : '';
+    if (!menuId || menuId.length > 64) {
+      return { ok: false, error: 'menu_id pada aksi diskon_menu wajib valid.' };
+    }
+    if (typeof raw.diskon !== 'number' || !Number.isFinite(raw.diskon) || !Number.isInteger(raw.diskon) || raw.diskon < 0 || raw.diskon > 90) {
+      return { ok: false, error: 'diskon pada aksi diskon_menu harus bilangan bulat 0 sampai 90.' };
+    }
+    return { ok: true, aksi: { tipe: 'diskon_menu', menu_id: menuId, diskon: raw.diskon } };
+  }
+  if (tipe === 'harga_menu') {
+    if (keys.length !== 3 || !keys.every((k) => k === 'tipe' || k === 'menu_id' || k === 'harga')) {
+      return { ok: false, error: 'Struktur aksi harga_menu tidak valid.' };
+    }
+    const menuId = typeof raw.menu_id === 'string' ? raw.menu_id.trim() : '';
+    if (!menuId || menuId.length > 64) {
+      return { ok: false, error: 'menu_id pada aksi harga_menu wajib valid.' };
+    }
+    if (typeof raw.harga !== 'number' || !Number.isFinite(raw.harga) || raw.harga <= 0) {
+      return { ok: false, error: 'harga pada aksi harga_menu harus lebih dari 0.' };
+    }
+    const hargaInt = Math.round(raw.harga);
+    if (!Number.isFinite(hargaInt) || hargaInt <= 0) {
+      return { ok: false, error: 'harga pada aksi harga_menu harus lebih dari 0.' };
+    }
+    return { ok: true, aksi: { tipe: 'harga_menu', menu_id: menuId, harga: hargaInt } };
+  }
+  if (tipe === 'pengingat') {
+    if (keys.length !== 2 || !keys.every((k) => k === 'tipe' || k === 'teks')) {
+      return { ok: false, error: 'Struktur aksi pengingat tidak valid.' };
+    }
+    const teks = typeof raw.teks === 'string' ? raw.teks.trim() : '';
+    if (!teks || teks.length > 400) {
+      return { ok: false, error: 'teks pada aksi pengingat wajib diisi.' };
+    }
+    return { ok: true, aksi: { tipe: 'pengingat', teks } };
+  }
+  return { ok: false, error: 'Aksi di luar daftar putih dan tidak boleh dijalankan.' };
+}
+
+function parseGrowAksiSafe(rawText) {
+  if (typeof rawText !== 'string' || !rawText.trim()) return null;
+  try {
+    const parsed = JSON.parse(rawText);
+    return (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) ? parsed : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function formatGrowSaranRow(row, menuNameMap = null) {
+  if (!row || typeof row !== 'object') return null;
+  const aksiStr = String(row.aksi ?? '');
+  const aksiObj = parseGrowAksiSafe(aksiStr);
+  let targetNama = '';
+  if (menuNameMap && aksiObj && typeof aksiObj.menu_id === 'string' && menuNameMap.has(aksiObj.menu_id)) {
+    targetNama = menuNameMap.get(aksiObj.menu_id);
+  }
+  return {
+    id: String(row.id || ''),
+    kedai: String(row.kedai || ''),
+    jenis: String(row.jenis || ''),
+    target_id: String(row.target_id || ''),
+    judul: String(row.judul || ''),
+    isi: String(row.isi || ''),
+    aksi: aksiStr,
+    aksi_obj: aksiObj,
+    target_nama: targetNama,
+    status: String(row.status || 'baru'),
+    alasan_abaikan: String(row.alasan_abaikan || ''),
+    dibuat_pada: String(row.dibuat_pada || ''),
+    diputuskan_pada: row.diputuskan_pada ? String(row.diputuskan_pada) : null,
+    oleh_nama: String(row.oleh_nama || ''),
+  };
+}
+
+async function applyMenuPatchForBos(env, ctx, auth, menuId, patch, opts = {}) {
+  const now = opts.now || new Date().toISOString();
+  const cols = Object.keys(patch || {}).filter((c) => MENU_PATCH_ALLOWED_COLS.has(c));
+  if (!cols.length) throw new Error('Tidak ada field valid untuk diperbarui.');
+  const sets = cols.map((c) => c + ' = ?');
+  sets.push('updated_at = ?');
+  const vals = [...cols.map((c) => patch[c]), now, menuId, auth.kode];
+  const extraStmts = Array.isArray(opts.extraBatchStmts) ? opts.extraBatchStmts : [];
+  if (extraStmts.length) {
+    const updateMenuStmt = env.DB.prepare('UPDATE menus SET ' + sets.join(', ') + ' WHERE id = ? AND kedai = ?').bind(...vals);
+    await env.DB.batch([updateMenuStmt, ...extraStmts]);
+  } else {
+    await d1Run(env, 'UPDATE menus SET ' + sets.join(', ') + ' WHERE id = ? AND kedai = ?', vals);
+  }
+  const [updated, versiMenu] = await Promise.all([
+    getD1RowById(env, 'menus', menuId),
+    bumpShopMenuVersion(env, auth.kode),
+  ]);
+  broadcastToKedai(env, ctx, auth.kode, 'menu_updated', { ...(updated || {}), versi_menu: versiMenu }, ALL_SHOP_ROLES);
+  return { updated, versiMenu };
+}
+
+async function writeGrowSaranLog(env, ctx, auth, { aksi, detail, dari = '', ke = '', now = new Date().toISOString() }) {
+  const actor = getActorFromAuth(auth, 'BOS');
+  const rid = makeRowIdSafe();
+  await d1Run(
+    env,
+    'INSERT INTO logs (id, kedai, aksi, detail, oleh, dari, ke, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    [
+      rid,
+      auth.kode,
+      String(aksi || 'GROW_SARAN').slice(0, 60),
+      String(detail || '').slice(0, 250),
+      String(actor.oleh_nama || 'BOS').slice(0, 60),
+      String(dari || '').slice(0, 60),
+      String(ke || '').slice(0, 60),
+      now,
+      now,
+    ]
+  );
+  const created = await getD1RowById(env, 'logs', rid);
+  if (created) {
+    broadcastToKedai(env, ctx, auth.kode, 'log_created', created, ['bos']);
+  }
+  return created;
+}
+
+async function computeGrowRingkasan(env, kode) {
+  const tz = await getShopTimezone(env, kode);
+  const bounds = getGrowTimeBounds(new Date(), tz);
+  const {
+    todayStartIso,
+    tomorrowStartIso,
+    yesterdayStartIso,
+    yesterdaySameTimeIso,
+    start7Iso,
+    start14Iso,
+    tzModifier,
+  } = bounds;
+
+  const sqlPeriode = `SELECT
+    COALESCE(SUM(CASE WHEN o.status = 'selesai' AND o.created_at >= ? AND o.created_at < ? THEN (${GROW_ORDER_OMZET_SQL}) ELSE 0 END), 0) AS omzet_hari_ini,
+    COALESCE(SUM(CASE WHEN o.status = 'selesai' AND o.created_at >= ? AND o.created_at < ? THEN 1 ELSE 0 END), 0) AS pesanan_hari_ini,
+    COALESCE(SUM(CASE WHEN o.status = 'selesai' AND o.created_at >= ? AND o.created_at < ? THEN o.qty ELSE 0 END), 0) AS porsi_hari_ini,
+    COALESCE(SUM(CASE WHEN o.status = 'selesai' AND o.created_at >= ? AND o.created_at <= ? THEN (${GROW_ORDER_OMZET_SQL}) ELSE 0 END), 0) AS omzet_kemarin,
+    COALESCE(SUM(CASE WHEN o.status = 'selesai' AND o.created_at >= ? AND o.created_at <= ? THEN 1 ELSE 0 END), 0) AS pesanan_kemarin,
+    COALESCE(SUM(CASE WHEN o.status = 'batal' THEN 1 ELSE 0 END), 0) AS batal_7_hari,
+    COUNT(*) AS total_pesanan_7_hari
+  FROM orders o
+  WHERE o.kedai = ? AND o.created_at >= ? AND o.created_at < ?`;
+
+  const sqlTerlaris = `SELECT
+    COALESCE((SELECT m.nama FROM menus m WHERE m.kedai = o.kedai AND o.menu_id != '' AND m.id = o.menu_id LIMIT 1), o.menu) AS nama,
+    COALESCE(SUM(o.qty), 0) AS porsi,
+    COALESCE(SUM(${GROW_ORDER_OMZET_SQL}), 0) AS omzet
+  FROM orders o
+  WHERE o.kedai = ? AND o.status = 'selesai' AND o.created_at >= ? AND o.created_at < ?
+  GROUP BY CASE WHEN o.menu_id != '' THEN 'id:' || o.menu_id ELSE 'nama:' || o.menu END
+  ORDER BY porsi DESC, omzet DESC, nama ASC
+  LIMIT 5`;
+
+  const sqlMenuStat = `SELECT
+    m.*,
+    COALESCE(si.qty7, 0) + COALESCE(sn.qty7, 0) AS terjual_7,
+    COALESCE(si.qty14, 0) + COALESCE(sn.qty14, 0) AS terjual_14
+  FROM menus m
+  LEFT JOIN (
+    SELECT o.menu_id,
+      COALESCE(SUM(CASE WHEN o.created_at >= ? THEN o.qty ELSE 0 END), 0) AS qty7,
+      COALESCE(SUM(o.qty), 0) AS qty14
+    FROM orders o
+    WHERE o.kedai = ? AND o.status = 'selesai' AND o.menu_id != '' AND o.created_at >= ? AND o.created_at < ?
+    GROUP BY o.menu_id
+  ) si ON si.menu_id = m.id
+  LEFT JOIN (
+    SELECT o.menu,
+      COALESCE(SUM(CASE WHEN o.created_at >= ? THEN o.qty ELSE 0 END), 0) AS qty7,
+      COALESCE(SUM(o.qty), 0) AS qty14
+    FROM orders o
+    WHERE o.kedai = ? AND o.status = 'selesai' AND o.menu_id = '' AND o.created_at >= ? AND o.created_at < ?
+    GROUP BY o.menu
+  ) sn ON sn.menu = m.nama
+  WHERE m.kedai = ?
+  ORDER BY m.nama ASC`;
+
+  const sqlBahanMenipis = `SELECT
+    b.id,
+    b.nama,
+    b.stok,
+    b.satuan,
+    u.terpakai_7
+  FROM bahan b
+  JOIN (
+    SELECT bahan_id, SUM(ABS(qty)) AS terpakai_7
+    FROM pergerakan_stok
+    WHERE kedai = ? AND jenis = 'jual'
+      AND bahan_id IS NOT NULL AND bahan_id != ''
+      AND created_at >= ? AND created_at < ?
+    GROUP BY bahan_id
+    HAVING SUM(ABS(qty)) > 0
+  ) u ON u.bahan_id = b.id
+  WHERE b.kedai = ?
+    AND (MAX(0, b.stok) * 7.0 / u.terpakai_7) <= 3.000000001
+  ORDER BY (MAX(0, b.stok) * 7.0 / u.terpakai_7) ASC, b.nama ASC`;
+
+  const sqlJamRamai = `SELECT
+    CAST(strftime('%H', datetime(o.created_at, ?)) AS INTEGER) AS jam,
+    COUNT(*) AS pesanan
+  FROM orders o
+  WHERE o.kedai = ? AND o.status = 'selesai' AND o.created_at >= ? AND o.created_at < ?
+  GROUP BY jam
+  ORDER BY jam ASC`;
+
+  const [periodeRow, terlarisRes, menuStatRes, bahanRes, jamRes] = await Promise.all([
+    env.DB.prepare(sqlPeriode).bind(
+      todayStartIso, tomorrowStartIso,
+      todayStartIso, tomorrowStartIso,
+      todayStartIso, tomorrowStartIso,
+      yesterdayStartIso, yesterdaySameTimeIso,
+      yesterdayStartIso, yesterdaySameTimeIso,
+      kode, start7Iso, tomorrowStartIso
+    ).first(),
+    env.DB.prepare(sqlTerlaris).bind(kode, start7Iso, tomorrowStartIso).all(),
+    env.DB.prepare(sqlMenuStat).bind(
+      start7Iso, kode, start14Iso, tomorrowStartIso,
+      start7Iso, kode, start14Iso, tomorrowStartIso,
+      kode
+    ).all(),
+    env.DB.prepare(sqlBahanMenipis).bind(kode, start7Iso, tomorrowStartIso, kode).all(),
+    env.DB.prepare(sqlJamRamai).bind(tzModifier, kode, start14Iso, tomorrowStartIso).all(),
+  ]);
+
+  const omzetHariIni = roundUang(periodeRow?.omzet_hari_ini);
+  const pesananHariIni = Number(periodeRow?.pesanan_hari_ini) || 0;
+  const porsiHariIni = Number(periodeRow?.porsi_hari_ini) || 0;
+  const omzetKemarin = roundUang(periodeRow?.omzet_kemarin);
+  const pesananKemarin = Number(periodeRow?.pesanan_kemarin) || 0;
+  const batal7Hari = Number(periodeRow?.batal_7_hari) || 0;
+  const totalPesanan7Hari = Number(periodeRow?.total_pesanan_7_hari) || 0;
+
+  const perubahanPersen = omzetKemarin === 0
+    ? null
+    : round1(((omzetHariIni - omzetKemarin) / omzetKemarin) * 100);
+
+  const menuTerlaris = (terlarisRes?.results || []).map((r) => ({
+    nama: String(r.nama || ''),
+    porsi: Number(r.porsi) || 0,
+    omzet: roundUang(r.omzet),
+  }));
+
+  const menuSepiDetail = [];
+  const stokMenipisDetail = [];
+  const stokHabisDetail = [];
+  for (const m of (menuStatRes?.results || [])) {
+    const isAktif = m.aktif !== undefined ? (m.aktif === true || Number(m.aktif) === 1) : true;
+    const menuId = String(m.id || '');
+    const nama = String(m.nama || '');
+    const harga = roundUang(m.harga);
+    const stok = Math.max(0, Number(m.stok) || 0);
+    const terjual7 = Math.max(0, Number(m.terjual_7) || 0);
+    const terjual14 = Math.max(0, Number(m.terjual_14) || 0);
+    if (isAktif && terjual14 === 0) {
+      menuSepiDetail.push({ menu_id: menuId, nama, harga, stok });
+    }
+    if (isAktif && stok === 0) {
+      stokHabisDetail.push({ menu_id: menuId, nama, terjual_7_hari: terjual7 });
+    } else if (stok > 0 && terjual7 > 0) {
+      const lajuRaw = terjual7 / 7;
+      const sisaRaw = stok / lajuRaw;
+      if (sisaRaw <= 3 + 1e-9) {
+        stokMenipisDetail.push({
+          menu_id: menuId,
+          nama,
+          stok,
+          laju_per_hari: round1(lajuRaw),
+          sisa_hari: round1(sisaRaw),
+          _sisaRaw: sisaRaw,
+        });
+      }
+    }
+  }
+  menuSepiDetail.sort((a, b) => a.nama.localeCompare(b.nama));
+  stokHabisDetail.sort((a, b) => (b.terjual_7_hari - a.terjual_7_hari) || a.nama.localeCompare(b.nama));
+  stokMenipisDetail.sort((a, b) => (a._sisaRaw - b._sisaRaw) || a.nama.localeCompare(b.nama));
+
+  const bahanMenipisDetail = (bahanRes?.results || [])
+    .map((b) => {
+      const stok = Math.max(0, roundQty(b.stok));
+      const terpakai7 = Number(b.terpakai_7) || 0;
+      if (terpakai7 <= 0) return null;
+      const sisaRaw = (stok * 7) / terpakai7;
+      if (sisaRaw > 3 + 1e-9) return null;
+      return {
+        bahan_id: String(b.id || ''),
+        nama: String(b.nama || ''),
+        stok,
+        satuan: String(b.satuan || ''),
+        sisa_hari: round1(sisaRaw),
+        _sisaRaw: sisaRaw,
+      };
+    })
+    .filter(Boolean)
+    .sort((a, b) => (a._sisaRaw - b._sisaRaw) || a.nama.localeCompare(b.nama));
+
+  const jamMap = new Map();
+  for (const r of (jamRes?.results || [])) {
+    const j = Number(r.jam);
+    if (Number.isInteger(j) && j >= 0 && j <= 23) {
+      jamMap.set(j, Number(r.pesanan) || 0);
+    }
+  }
+  const perJam = [];
+  let peakJam = null;
+  let peakPesanan = 0;
+  for (let h = 0; h < 24; h++) {
+    const cnt = jamMap.get(h) || 0;
+    perJam.push({ jam: h, pesanan: cnt });
+    if (cnt > peakPesanan) {
+      peakPesanan = cnt;
+      peakJam = h;
+    }
+  }
+
+  const persenBatal = totalPesanan7Hari === 0
+    ? 0
+    : round1((batal7Hari / totalPesanan7Hari) * 100);
+
+  const payload = {
+    ok: true,
+    zona_waktu: bounds.tz,
+    tanggal: bounds.todayYmd,
+    hari_ini: {
+      omzet: omzetHariIni,
+      pesanan: pesananHariIni,
+      porsi_terjual: porsiHariIni,
+    },
+    kemarin_sama_jam: {
+      omzet: omzetKemarin,
+      pesanan: pesananKemarin,
+    },
+    perubahan_persen: perubahanPersen,
+    menu_terlaris: menuTerlaris,
+    menu_sepi: menuSepiDetail.map(({ menu_id, ...rest }) => rest),
+    stok_menipis: stokMenipisDetail.map(({ menu_id, _sisaRaw, ...rest }) => rest),
+    stok_habis: stokHabisDetail.map(({ menu_id, ...rest }) => rest),
+    bahan_menipis: bahanMenipisDetail.map(({ bahan_id, _sisaRaw, ...rest }) => rest),
+    jam_ramai: {
+      jam: peakJam,
+      pesanan: peakPesanan,
+      per_jam: perJam,
+    },
+    batal: {
+      jumlah_7_hari: batal7Hari,
+      persen_dari_pesanan: persenBatal,
+    },
+  };
+
+  return {
+    payload,
+    detail: {
+      stok_habis: stokHabisDetail,
+      stok_menipis: stokMenipisDetail,
+      bahan_menipis: bahanMenipisDetail,
+      menu_sepi: menuSepiDetail,
+      batal: payload.batal,
+    },
+  };
+}
+
+function buildGrowSaranKandidat(detail) {
+  const list = [];
+  for (const item of (detail.stok_habis || [])) {
+    if (item.terjual_7_hari > 0 && item.menu_id) {
+      list.push({
+        jenis: 'stok_habis',
+        target_id: item.menu_id,
+        judul: `${item.nama} habis (${item.terjual_7_hari} porsi terjual 7 hari)`,
+        isi: `Menu ${item.nama} terjual ${item.terjual_7_hari} porsi dalam 7 hari terakhir, tetapi stok sekarang 0. Segera tambah stok atau bahan agar tidak kehilangan pesanan.`,
+        aksi: { tipe: 'pengingat', teks: `Tambah stok atau bahan untuk ${item.nama}` },
+      });
+    }
+  }
+  for (const item of (detail.stok_menipis || [])) {
+    if (item._sisaRaw <= 2 + 1e-9 && item.menu_id) {
+      list.push({
+        jenis: 'stok_menipis',
+        target_id: item.menu_id,
+        judul: `Stok ${item.nama} menipis (sisa ${item.sisa_hari} hari)`,
+        isi: `Stok ${item.nama} tersisa ${item.stok} porsi dengan laju ${item.laju_per_hari} porsi/hari. Perkiraan habis dalam ${item.sisa_hari} hari; siapkan penambahan stok.`,
+        aksi: { tipe: 'pengingat', teks: `Siapkan penambahan stok ${item.nama}` },
+      });
+    }
+  }
+  for (const item of (detail.bahan_menipis || [])) {
+    if (item._sisaRaw <= 2 + 1e-9 && item.bahan_id) {
+      const sat = item.satuan ? (' ' + item.satuan) : '';
+      list.push({
+        jenis: 'bahan_menipis',
+        target_id: item.bahan_id,
+        judul: `Bahan ${item.nama} menipis (sisa ${item.sisa_hari} hari)`,
+        isi: `Stok bahan ${item.nama} tersisa ${item.stok}${sat} dan diperkirakan habis dalam ${item.sisa_hari} hari berdasarkan pemakaian 7 hari terakhir.`,
+        aksi: { tipe: 'pengingat', teks: `Belanja atau tambah stok bahan ${item.nama}` },
+      });
+    }
+  }
+  for (const item of (detail.menu_sepi || [])) {
+    if (item.harga > 0 && item.menu_id) {
+      list.push({
+        jenis: 'menu_sepi',
+        target_id: item.menu_id,
+        judul: `Beri diskon 20% untuk ${item.nama}`,
+        isi: `Menu ${item.nama} tidak terjual dalam 14 hari terakhir. Coba diskon 20 persen untuk membantu menarik pesanan.`,
+        aksi: { tipe: 'diskon_menu', menu_id: item.menu_id, diskon: 20 },
+      });
+    }
+  }
+  if (detail.batal && detail.batal.persen_dari_pesanan > 10 && detail.batal.jumlah_7_hari >= 5) {
+    list.push({
+      jenis: 'batal_tinggi',
+      target_id: 'kedai',
+      judul: `Pembatalan tinggi (${detail.batal.persen_dari_pesanan}% dalam 7 hari)`,
+      isi: `Tercatat ${detail.batal.jumlah_7_hari} pesanan dibatalkan dalam 7 hari terakhir (${detail.batal.persen_dari_pesanan}% dari semua pesanan). Periksa ketersediaan stok, kecepatan masak, dan catatan batal.`,
+      aksi: { tipe: 'pengingat', teks: `Evaluasi ${detail.batal.jumlah_7_hari} pesanan batal dalam 7 hari terakhir` },
+    });
+  }
+  return list;
+}
+
 async function findLicenseByKode(env, kode) {
   const cleanKode = String(kode || '').trim().toUpperCase();
   if (!cleanKode) return null;
@@ -4538,7 +5001,8 @@ export default {
           });
           await env.DB.batch([updateStmt, psStmt]);
         } else {
-          await d1Run(env, 'UPDATE menus SET ' + sets.join(', ') + ' WHERE id = ?', vals);
+          const { updated, versiMenu } = await applyMenuPatchForBos(env, ctx, auth, id, patch, { now });
+          return json({ ok: true, row: updated, versi_menu: versiMenu });
         }
         const [updated, versiMenu] = await Promise.all([
           getD1RowById(env, 'menus', id),
@@ -5163,233 +5627,241 @@ export default {
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
 
-        const tz = await getShopTimezone(env, auth.kode);
-        const bounds = getGrowTimeBounds(new Date(), tz);
-        const {
-          todayStartIso,
-          tomorrowStartIso,
-          yesterdayStartIso,
-          yesterdaySameTimeIso,
-          start7Iso,
-          start14Iso,
-          tzModifier,
-        } = bounds;
+        const { payload } = await computeGrowRingkasan(env, auth.kode);
+        return json(payload);
+      }
 
-        const sqlPeriode = `SELECT
-          COALESCE(SUM(CASE WHEN o.status = 'selesai' AND o.created_at >= ? AND o.created_at < ? THEN (${GROW_ORDER_OMZET_SQL}) ELSE 0 END), 0) AS omzet_hari_ini,
-          COALESCE(SUM(CASE WHEN o.status = 'selesai' AND o.created_at >= ? AND o.created_at < ? THEN 1 ELSE 0 END), 0) AS pesanan_hari_ini,
-          COALESCE(SUM(CASE WHEN o.status = 'selesai' AND o.created_at >= ? AND o.created_at < ? THEN o.qty ELSE 0 END), 0) AS porsi_hari_ini,
-          COALESCE(SUM(CASE WHEN o.status = 'selesai' AND o.created_at >= ? AND o.created_at <= ? THEN (${GROW_ORDER_OMZET_SQL}) ELSE 0 END), 0) AS omzet_kemarin,
-          COALESCE(SUM(CASE WHEN o.status = 'selesai' AND o.created_at >= ? AND o.created_at <= ? THEN 1 ELSE 0 END), 0) AS pesanan_kemarin,
-          COALESCE(SUM(CASE WHEN o.status = 'batal' THEN 1 ELSE 0 END), 0) AS batal_7_hari,
-          COUNT(*) AS total_pesanan_7_hari
-        FROM orders o
-        WHERE o.kedai = ? AND o.created_at >= ? AND o.created_at < ?`;
+      // MESIN GROW SARAN (/api/grow/saran/*) — khusus role bos, daftar putih ketat
+      if (path === '/api/grow/saran/buat' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        await ensureGrowSaranTable(env);
 
-        const sqlTerlaris = `SELECT
-          COALESCE((SELECT m.nama FROM menus m WHERE m.kedai = o.kedai AND o.menu_id != '' AND m.id = o.menu_id LIMIT 1), o.menu) AS nama,
-          COALESCE(SUM(o.qty), 0) AS porsi,
-          COALESCE(SUM(${GROW_ORDER_OMZET_SQL}), 0) AS omzet
-        FROM orders o
-        WHERE o.kedai = ? AND o.status = 'selesai' AND o.created_at >= ? AND o.created_at < ?
-        GROUP BY CASE WHEN o.menu_id != '' THEN 'id:' || o.menu_id ELSE 'nama:' || o.menu END
-        ORDER BY porsi DESC, omzet DESC, nama ASC
-        LIMIT 5`;
-
-        const sqlMenuStat = `SELECT
-          m.*,
-          COALESCE(si.qty7, 0) + COALESCE(sn.qty7, 0) AS terjual_7,
-          COALESCE(si.qty14, 0) + COALESCE(sn.qty14, 0) AS terjual_14
-        FROM menus m
-        LEFT JOIN (
-          SELECT o.menu_id,
-            COALESCE(SUM(CASE WHEN o.created_at >= ? THEN o.qty ELSE 0 END), 0) AS qty7,
-            COALESCE(SUM(o.qty), 0) AS qty14
-          FROM orders o
-          WHERE o.kedai = ? AND o.status = 'selesai' AND o.menu_id != '' AND o.created_at >= ? AND o.created_at < ?
-          GROUP BY o.menu_id
-        ) si ON si.menu_id = m.id
-        LEFT JOIN (
-          SELECT o.menu,
-            COALESCE(SUM(CASE WHEN o.created_at >= ? THEN o.qty ELSE 0 END), 0) AS qty7,
-            COALESCE(SUM(o.qty), 0) AS qty14
-          FROM orders o
-          WHERE o.kedai = ? AND o.status = 'selesai' AND o.menu_id = '' AND o.created_at >= ? AND o.created_at < ?
-          GROUP BY o.menu
-        ) sn ON sn.menu = m.nama
-        WHERE m.kedai = ?
-        ORDER BY m.nama ASC`;
-
-        const sqlBahanMenipis = `SELECT
-          b.id,
-          b.nama,
-          b.stok,
-          b.satuan,
-          u.terpakai_7
-        FROM bahan b
-        JOIN (
-          SELECT bahan_id, SUM(ABS(qty)) AS terpakai_7
-          FROM pergerakan_stok
-          WHERE kedai = ? AND jenis = 'jual'
-            AND bahan_id IS NOT NULL AND bahan_id != ''
-            AND created_at >= ? AND created_at < ?
-          GROUP BY bahan_id
-          HAVING SUM(ABS(qty)) > 0
-        ) u ON u.bahan_id = b.id
-        WHERE b.kedai = ?
-          AND (MAX(0, b.stok) * 7.0 / u.terpakai_7) <= 3.000000001
-        ORDER BY (MAX(0, b.stok) * 7.0 / u.terpakai_7) ASC, b.nama ASC`;
-
-        const sqlJamRamai = `SELECT
-          CAST(strftime('%H', datetime(o.created_at, ?)) AS INTEGER) AS jam,
-          COUNT(*) AS pesanan
-        FROM orders o
-        WHERE o.kedai = ? AND o.status = 'selesai' AND o.created_at >= ? AND o.created_at < ?
-        GROUP BY jam
-        ORDER BY jam ASC`;
-
-        const [periodeRow, terlarisRes, menuStatRes, bahanRes, jamRes] = await Promise.all([
-          env.DB.prepare(sqlPeriode).bind(
-            todayStartIso, tomorrowStartIso,
-            todayStartIso, tomorrowStartIso,
-            todayStartIso, tomorrowStartIso,
-            yesterdayStartIso, yesterdaySameTimeIso,
-            yesterdayStartIso, yesterdaySameTimeIso,
-            auth.kode, start7Iso, tomorrowStartIso
-          ).first(),
-          env.DB.prepare(sqlTerlaris).bind(auth.kode, start7Iso, tomorrowStartIso).all(),
-          env.DB.prepare(sqlMenuStat).bind(
-            start7Iso, auth.kode, start14Iso, tomorrowStartIso,
-            start7Iso, auth.kode, start14Iso, tomorrowStartIso,
-            auth.kode
-          ).all(),
-          env.DB.prepare(sqlBahanMenipis).bind(auth.kode, start7Iso, tomorrowStartIso, auth.kode).all(),
-          env.DB.prepare(sqlJamRamai).bind(tzModifier, auth.kode, start14Iso, tomorrowStartIso).all(),
+        const nowMs = Date.now();
+        const now = new Date(nowMs).toISOString();
+        const sevenDaysAgoIso = new Date(nowMs - 7 * 86_400_000).toISOString();
+        const [{ detail }, existingBaru, existingAbaikan] = await Promise.all([
+          computeGrowRingkasan(env, auth.kode),
+          d1All(env, 'grow_saran', "SELECT * FROM grow_saran WHERE kedai = ? AND status = 'baru'", [auth.kode]),
+          d1All(env, 'grow_saran', "SELECT * FROM grow_saran WHERE kedai = ? AND status = 'diabaikan' AND diputuskan_pada > ?", [auth.kode, sevenDaysAgoIso]),
         ]);
 
-        const omzetHariIni = roundUang(periodeRow?.omzet_hari_ini);
-        const pesananHariIni = Number(periodeRow?.pesanan_hari_ini) || 0;
-        const porsiHariIni = Number(periodeRow?.porsi_hari_ini) || 0;
-        const omzetKemarin = roundUang(periodeRow?.omzet_kemarin);
-        const pesananKemarin = Number(periodeRow?.pesanan_kemarin) || 0;
-        const batal7Hari = Number(periodeRow?.batal_7_hari) || 0;
-        const totalPesanan7Hari = Number(periodeRow?.total_pesanan_7_hari) || 0;
+        const blocked = new Set();
+        for (const r of existingBaru) blocked.add(`${r.jenis}::${r.target_id}`);
+        for (const r of existingAbaikan) blocked.add(`${r.jenis}::${r.target_id}`);
 
-        const perubahanPersen = omzetKemarin === 0
-          ? null
-          : round1(((omzetHariIni - omzetKemarin) / omzetKemarin) * 100);
-
-        const menuTerlaris = (terlarisRes?.results || []).map((r) => ({
-          nama: String(r.nama || ''),
-          porsi: Number(r.porsi) || 0,
-          omzet: roundUang(r.omzet),
-        }));
-
-        const menuSepi = [];
-        const stokMenipis = [];
-        const stokHabis = [];
-        for (const m of (menuStatRes?.results || [])) {
-          const isAktif = m.aktif !== undefined ? (m.aktif === true || Number(m.aktif) === 1) : true;
-          const nama = String(m.nama || '');
-          const harga = roundUang(m.harga);
-          const stok = Math.max(0, Number(m.stok) || 0);
-          const terjual7 = Math.max(0, Number(m.terjual_7) || 0);
-          const terjual14 = Math.max(0, Number(m.terjual_14) || 0);
-          if (isAktif && terjual14 === 0) {
-            menuSepi.push({ nama, harga, stok });
+        const kandidat = buildGrowSaranKandidat(detail);
+        let dibuat = 0;
+        let dilewati = 0;
+        const createdRows = [];
+        const insertStmts = [];
+        for (const k of kandidat) {
+          const check = validateGrowAksi(k.aksi);
+          if (!check.ok) continue;
+          const key = `${k.jenis}::${k.target_id}`;
+          if (blocked.has(key)) {
+            dilewati++;
+            continue;
           }
-          if (isAktif && stok === 0) {
-            stokHabis.push({ nama, terjual_7_hari: terjual7 });
-          } else if (stok > 0 && terjual7 > 0) {
-            const lajuRaw = terjual7 / 7;
-            const sisaRaw = stok / lajuRaw;
-            if (sisaRaw <= 3 + 1e-9) {
-              stokMenipis.push({
-                nama,
-                stok,
-                laju_per_hari: round1(lajuRaw),
-                sisa_hari: round1(sisaRaw),
-                _sisaRaw: sisaRaw,
-              });
-            }
-          }
+          blocked.add(key);
+          const rid = makeRowIdSafe();
+          const aksiJson = JSON.stringify(check.aksi);
+          insertStmts.push(
+            env.DB.prepare(
+              'INSERT INTO grow_saran (id, kedai, jenis, target_id, judul, isi, aksi, status, alasan_abaikan, dibuat_pada, diputuskan_pada, oleh_nama) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+            ).bind(rid, auth.kode, k.jenis, k.target_id, k.judul, k.isi, aksiJson, 'baru', '', now, null, '')
+          );
+          createdRows.push(formatGrowSaranRow({
+            id: rid,
+            kedai: auth.kode,
+            jenis: k.jenis,
+            target_id: k.target_id,
+            judul: k.judul,
+            isi: k.isi,
+            aksi: aksiJson,
+            status: 'baru',
+            alasan_abaikan: '',
+            dibuat_pada: now,
+            diputuskan_pada: null,
+            oleh_nama: '',
+          }));
+          dibuat++;
         }
-        menuSepi.sort((a, b) => a.nama.localeCompare(b.nama));
-        stokHabis.sort((a, b) => (b.terjual_7_hari - a.terjual_7_hari) || a.nama.localeCompare(b.nama));
-        stokMenipis.sort((a, b) => (a._sisaRaw - b._sisaRaw) || a.nama.localeCompare(b.nama));
-        const stokMenipisOut = stokMenipis.map(({ _sisaRaw, ...rest }) => rest);
-
-        const bahanMenipis = (bahanRes?.results || [])
-          .map((b) => {
-            const stok = Math.max(0, roundQty(b.stok));
-            const terpakai7 = Number(b.terpakai_7) || 0;
-            if (terpakai7 <= 0) return null;
-            const sisaRaw = (stok * 7) / terpakai7;
-            if (sisaRaw > 3 + 1e-9) return null;
-            return {
-              nama: String(b.nama || ''),
-              stok,
-              satuan: String(b.satuan || ''),
-              sisa_hari: round1(sisaRaw),
-              _sisaRaw: sisaRaw,
-            };
-          })
-          .filter(Boolean)
-          .sort((a, b) => (a._sisaRaw - b._sisaRaw) || a.nama.localeCompare(b.nama))
-          .map(({ _sisaRaw, ...rest }) => rest);
-
-        const jamMap = new Map();
-        for (const r of (jamRes?.results || [])) {
-          const j = Number(r.jam);
-          if (Number.isInteger(j) && j >= 0 && j <= 23) {
-            jamMap.set(j, Number(r.pesanan) || 0);
-          }
+        if (insertStmts.length) {
+          await env.DB.batch(insertStmts);
         }
-        const perJam = [];
-        let peakJam = null;
-        let peakPesanan = 0;
-        for (let h = 0; h < 24; h++) {
-          const cnt = jamMap.get(h) || 0;
-          perJam.push({ jam: h, pesanan: cnt });
-          if (cnt > peakPesanan) {
-            peakPesanan = cnt;
-            peakJam = h;
-          }
-        }
+        return json({ ok: true, dibuat, dilewati, rows: createdRows });
+      }
 
-        const persenBatal = totalPesanan7Hari === 0
-          ? 0
-          : round1((batal7Hari / totalPesanan7Hari) * 100);
+      if (path === '/api/grow/saran/list' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        await ensureGrowSaranTable(env);
 
+        const [baruRaw, riwayatRaw, menuRows] = await Promise.all([
+          d1All(env, 'grow_saran', "SELECT * FROM grow_saran WHERE kedai = ? AND status = 'baru' ORDER BY dibuat_pada DESC, rowid DESC", [auth.kode]),
+          d1All(env, 'grow_saran', "SELECT * FROM grow_saran WHERE kedai = ? AND status IN ('diterima', 'diabaikan', 'selesai') ORDER BY diputuskan_pada DESC, rowid DESC LIMIT 10", [auth.kode]),
+          d1All(env, 'menus', 'SELECT * FROM menus WHERE kedai = ?', [auth.kode]),
+        ]);
+        const menuNameMap = new Map();
+        for (const m of menuRows) menuNameMap.set(String(m.id || ''), String(m.nama || ''));
         return json({
           ok: true,
-          zona_waktu: bounds.tz,
-          tanggal: bounds.todayYmd,
-          hari_ini: {
-            omzet: omzetHariIni,
-            pesanan: pesananHariIni,
-            porsi_terjual: porsiHariIni,
-          },
-          kemarin_sama_jam: {
-            omzet: omzetKemarin,
-            pesanan: pesananKemarin,
-          },
-          perubahan_persen: perubahanPersen,
-          menu_terlaris: menuTerlaris,
-          menu_sepi: menuSepi,
-          stok_menipis: stokMenipisOut,
-          stok_habis: stokHabis,
-          bahan_menipis: bahanMenipis,
-          jam_ramai: {
-            jam: peakJam,
-            pesanan: peakPesanan,
-            per_jam: perJam,
-          },
-          batal: {
-            jumlah_7_hari: batal7Hari,
-            persen_dari_pesanan: persenBatal,
-          },
+          baru: baruRaw.map((r) => formatGrowSaranRow(r, menuNameMap)),
+          riwayat: riwayatRaw.map((r) => formatGrowSaranRow(r, menuNameMap)),
         });
+      }
+
+      if (path === '/api/grow/saran/terima' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        await ensureGrowSaranTable(env);
+
+        const saranId = String(body?.saran_id || body?.id || '').trim();
+        if (!saranId) return json({ ok: false, error: 'saran_id wajib diisi.' }, 400);
+        const saran = await getD1RowById(env, 'grow_saran', saranId);
+        if (!saran) return json({ ok: false, error: 'Saran tidak ditemukan.' }, 404);
+        if (String(saran.kedai || '').trim().toUpperCase() !== auth.kode) {
+          return json({ ok: false, error: 'Akses ditolak: beda warung.' }, 403);
+        }
+        if (String(saran.status || '') !== 'baru') {
+          return json({ ok: false, error: 'Saran sudah diputuskan sebelumnya.' }, 409);
+        }
+
+        // Periksa dua kali: jangan pernah percaya isi kolom aksi di tabel
+        const parsedAksi = parseGrowAksiSafe(saran.aksi);
+        const check = validateGrowAksi(parsedAksi);
+        if (!check.ok) {
+          return json({ ok: false, error: check.error }, 400);
+        }
+        const aksi = check.aksi;
+        const actor = getActorFromAuth(auth, 'BOS');
+        const now = new Date().toISOString();
+
+        if (aksi.tipe === 'pengingat') {
+          const upd = await d1Run(
+            env,
+            "UPDATE grow_saran SET status = 'selesai', diputuskan_pada = ?, oleh_nama = ? WHERE id = ? AND kedai = ? AND status = 'baru'",
+            [now, actor.oleh_nama, saranId, auth.kode]
+          );
+          if (!upd?.meta?.changes) {
+            return json({ ok: false, error: 'Saran sudah diputuskan sebelumnya.' }, 409);
+          }
+          await writeGrowSaranLog(env, ctx, auth, {
+            aksi: 'GROW_SARAN_TERIMA',
+            detail: `Pengingat selesai: ${saran.judul}`,
+            dari: 'baru',
+            ke: 'selesai',
+            now,
+          });
+          const updatedSaran = await getD1RowById(env, 'grow_saran', saranId);
+          return json({ ok: true, row: formatGrowSaranRow(updatedSaran), efek: { tipe: 'pengingat' } });
+        }
+
+        // Aksi menu: diskon_menu atau harga_menu — jalankan lewat jalur yang sama dengan /api/menu/update
+        const existingMenu = await getD1RowById(env, 'menus', aksi.menu_id);
+        if (!existingMenu) {
+          return json({ ok: false, error: 'Menu target tidak ditemukan.' }, 404);
+        }
+        if (String(existingMenu.kedai || '').trim().toUpperCase() !== auth.kode) {
+          return json({ ok: false, error: 'Akses ditolak: menu target milik warung lain.' }, 403);
+        }
+
+        const patch = {};
+        let logDetail = '';
+        let logDari = '';
+        let logKe = '';
+        if (aksi.tipe === 'diskon_menu') {
+          patch.diskon = aksi.diskon;
+          const lama = Number(existingMenu.diskon) || 0;
+          logDetail = `${existingMenu.nama}: diskon ${lama}% -> ${aksi.diskon}%`;
+          logDari = String(lama);
+          logKe = String(aksi.diskon);
+        } else if (aksi.tipe === 'harga_menu') {
+          patch.harga = aksi.harga;
+          const lama = Number(existingMenu.harga) || 0;
+          logDetail = `${existingMenu.nama}: harga ${lama} -> ${aksi.harga}`;
+          logDari = String(lama);
+          logKe = String(aksi.harga);
+        }
+
+        const updateSaranStmt = env.DB.prepare(
+          "UPDATE grow_saran SET status = 'diterima', diputuskan_pada = ?, oleh_nama = ? WHERE id = ? AND kedai = ? AND status = 'baru'"
+        ).bind(now, actor.oleh_nama, saranId, auth.kode);
+
+        let updatedMenu = null;
+        let versiMenu = null;
+        try {
+          const res = await applyMenuPatchForBos(env, ctx, auth, aksi.menu_id, patch, {
+            now,
+            extraBatchStmts: [updateSaranStmt],
+          });
+          updatedMenu = res.updated;
+          versiMenu = res.versiMenu;
+        } catch (_) {
+          return json({ ok: false, error: 'Gagal menjalankan aksi perubahan menu.' }, 500);
+        }
+
+        await writeGrowSaranLog(env, ctx, auth, {
+          aksi: 'GROW_SARAN_TERIMA',
+          detail: logDetail,
+          dari: logDari,
+          ke: logKe,
+          now,
+        });
+        const updatedSaran = await getD1RowById(env, 'grow_saran', saranId);
+        const nameMap = new Map([[String(existingMenu.id || ''), String((updatedMenu && updatedMenu.nama) || existingMenu.nama || '')]]);
+        return json({ ok: true, row: formatGrowSaranRow(updatedSaran, nameMap), menu: updatedMenu, versi_menu: versiMenu });
+      }
+
+      if (path === '/api/grow/saran/abaikan' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        await ensureGrowSaranTable(env);
+
+        const saranId = String(body?.saran_id || body?.id || '').trim();
+        if (!saranId) return json({ ok: false, error: 'saran_id wajib diisi.' }, 400);
+        const saran = await getD1RowById(env, 'grow_saran', saranId);
+        if (!saran) return json({ ok: false, error: 'Saran tidak ditemukan.' }, 404);
+        if (String(saran.kedai || '').trim().toUpperCase() !== auth.kode) {
+          return json({ ok: false, error: 'Akses ditolak: beda warung.' }, 403);
+        }
+        if (String(saran.status || '') !== 'baru') {
+          return json({ ok: false, error: 'Saran sudah diputuskan sebelumnya.' }, 409);
+        }
+
+        const alasan = String(body?.alasan ?? '').trim().slice(0, 300);
+        const actor = getActorFromAuth(auth, 'BOS');
+        const now = new Date().toISOString();
+        const upd = await d1Run(
+          env,
+          "UPDATE grow_saran SET status = 'diabaikan', alasan_abaikan = ?, diputuskan_pada = ?, oleh_nama = ? WHERE id = ? AND kedai = ? AND status = 'baru'",
+          [alasan, now, actor.oleh_nama, saranId, auth.kode]
+        );
+        if (!upd?.meta?.changes) {
+          return json({ ok: false, error: 'Saran sudah diputuskan sebelumnya.' }, 409);
+        }
+        await writeGrowSaranLog(env, ctx, auth, {
+          aksi: 'GROW_SARAN_ABAIKAN',
+          detail: alasan ? `${saran.judul} (${alasan})` : saran.judul,
+          dari: 'baru',
+          ke: 'diabaikan',
+          now,
+        });
+        const updatedSaran = await getD1RowById(env, 'grow_saran', saranId);
+        return json({ ok: true, row: formatGrowSaranRow(updatedSaran) });
       }
 
       // ORDER PROXY (/api/order/*)

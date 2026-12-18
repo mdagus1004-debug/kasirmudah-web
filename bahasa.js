@@ -174,7 +174,20 @@
       grow_kosong_stok_menipis:'Tiada stok menu yang dijangka habis dalam 3 hari.',
       grow_kosong_stok_habis:'Tiada menu aktif yang kehabisan stok.',
       grow_kosong_bahan_menipis:'Tiada bahan yang dijangka habis dalam 3 hari.',
-      grow_kosong_jam_ramai:'Belum ada pesanan selesai dalam 14 hari terakhir untuk memaparkan jam ramai.'
+      grow_kosong_jam_ramai:'Belum ada pesanan selesai dalam 14 hari terakhir untuk memaparkan jam ramai.',
+      grow_saran_judul:'Saran Tindakan', grow_saran_periksa:'Periksa Saran',
+      grow_saran_terima:'Terima', grow_saran_abaikan:'Abaikan',
+      grow_saran_konfirmasi_abaikan:'Sahkan Abaikan', grow_saran_alasan_ph:'Sebab ringkas (pilihan)...',
+      grow_saran_akibat:'Kesan', grow_saran_akibat_diskon:'diskaun', grow_saran_persen:'peratus',
+      grow_saran_akibat_harga:'harga menjadi', grow_saran_akibat_pengingat:'Peringatan sahaja, tiada data diubah.',
+      grow_saran_kosong:'Belum ada saran baharu. Tekan Periksa Saran.',
+      grow_saran_riwayat_judul:'10 Keputusan Terakhir', grow_saran_riwayat_kosong:'Belum ada keputusan saran.',
+      grow_saran_status_baru:'Baharu', grow_saran_status_diterima:'Diterima',
+      grow_saran_status_diabaikan:'Diabaikan', grow_saran_status_selesai:'Selesai',
+      grow_saran_hasil_dibuat:'saran baharu dibuat', grow_saran_hasil_dilewati:'dilangkau',
+      grow_saran_alasan_label:'Sebab', grow_saran_berhasil_diterima:'Saran diterima dan dijalankan.',
+      grow_saran_berhasil_selesai:'Peringatan ditanda selesai.', grow_saran_berhasil_diabaikan:'Saran diabaikan.',
+      grow_saran_aksi_tidak_dikenal:'Tindakan tidak dikenali.'
     },
     id: {
       app_nama:'KasirMudah', masuk:'Masuk', keluar:'Keluar', batal:'Batal', hapus:'Hapus', edit:'Edit', tambah:'Tambah', simpan:'Simpan', cari:'Cari', tampilkan:'Tampilkan', refresh:'Refresh', print:'Print', salin:'Salin', kirim:'Kirim', tutup:'Tutup', lanjut:'Lanjut', kembali:'Kembali', pilih:'Pilih', belum_pilih:'Belum pilih', belum_ada:'Belum ada', loading:'Memuat...', offline:'OFFLINE', gagal:'Gagal', berhasil:'Berhasil', menghubungkan:'Menghubungkan...',
@@ -252,7 +265,20 @@
       grow_kosong_stok_menipis:'Tidak ada stok menu yang diperkirakan habis dalam 3 hari.',
       grow_kosong_stok_habis:'Tidak ada menu aktif yang stoknya habis.',
       grow_kosong_bahan_menipis:'Tidak ada bahan yang diperkirakan habis dalam 3 hari.',
-      grow_kosong_jam_ramai:'Belum ada pesanan selesai dalam 14 hari terakhir untuk menampilkan jam ramai.'
+      grow_kosong_jam_ramai:'Belum ada pesanan selesai dalam 14 hari terakhir untuk menampilkan jam ramai.',
+      grow_saran_judul:'Saran Tindakan', grow_saran_periksa:'Periksa Saran',
+      grow_saran_terima:'Terima', grow_saran_abaikan:'Abaikan',
+      grow_saran_konfirmasi_abaikan:'Konfirmasi Abaikan', grow_saran_alasan_ph:'Alasan singkat (opsional)...',
+      grow_saran_akibat:'Akibat', grow_saran_akibat_diskon:'diskon', grow_saran_persen:'persen',
+      grow_saran_akibat_harga:'harga menjadi', grow_saran_akibat_pengingat:'Pengingat saja, tidak mengubah data.',
+      grow_saran_kosong:'Belum ada saran baru. Tekan Periksa Saran.',
+      grow_saran_riwayat_judul:'10 Keputusan Terakhir', grow_saran_riwayat_kosong:'Belum ada keputusan saran.',
+      grow_saran_status_baru:'Baru', grow_saran_status_diterima:'Diterima',
+      grow_saran_status_diabaikan:'Diabaikan', grow_saran_status_selesai:'Selesai',
+      grow_saran_hasil_dibuat:'saran baru dibuat', grow_saran_hasil_dilewati:'dilewati',
+      grow_saran_alasan_label:'Alasan', grow_saran_berhasil_diterima:'Saran diterima dan dijalankan.',
+      grow_saran_berhasil_selesai:'Pengingat ditandai selesai.', grow_saran_berhasil_diabaikan:'Saran diabaikan.',
+      grow_saran_aksi_tidak_dikenal:'Aksi tidak dikenali.'
     },
     en: {
       app_nama:'KasirMudah', masuk:'Login', keluar:'Logout', batal:'Cancel', hapus:'Delete', edit:'Edit', tambah:'Add', simpan:'Save', cari:'Search', tampilkan:'Show', refresh:'Refresh', print:'Print', salin:'Copy', kirim:'Send', tutup:'Close', lanjut:'Continue', kembali:'Back', pilih:'Select', belum_pilih:'Not selected', belum_ada:'No data yet', loading:'Loading...', offline:'OFFLINE', gagal:'Failed', berhasil:'Success', menghubungkan:'Connecting...',
@@ -330,7 +356,20 @@
       grow_kosong_stok_menipis:'No menu stock is estimated to run out within 3 days.',
       grow_kosong_stok_habis:'No active menus are out of stock.',
       grow_kosong_bahan_menipis:'No ingredients are estimated to run out within 3 days.',
-      grow_kosong_jam_ramai:'No completed orders in the last 14 days to show busy hours yet.'
+      grow_kosong_jam_ramai:'No completed orders in the last 14 days to show busy hours yet.',
+      grow_saran_judul:'Suggested Actions', grow_saran_periksa:'Check Suggestions',
+      grow_saran_terima:'Accept', grow_saran_abaikan:'Dismiss',
+      grow_saran_konfirmasi_abaikan:'Confirm Dismiss', grow_saran_alasan_ph:'Short reason (optional)...',
+      grow_saran_akibat:'Effect', grow_saran_akibat_diskon:'discount', grow_saran_persen:'percent',
+      grow_saran_akibat_harga:'price becomes', grow_saran_akibat_pengingat:'Reminder only, no data changed.',
+      grow_saran_kosong:'No new suggestions yet. Press Check Suggestions.',
+      grow_saran_riwayat_judul:'Last 10 Decisions', grow_saran_riwayat_kosong:'No suggestion decisions yet.',
+      grow_saran_status_baru:'New', grow_saran_status_diterima:'Accepted',
+      grow_saran_status_diabaikan:'Dismissed', grow_saran_status_selesai:'Done',
+      grow_saran_hasil_dibuat:'new suggestions created', grow_saran_hasil_dilewati:'skipped',
+      grow_saran_alasan_label:'Reason', grow_saran_berhasil_diterima:'Suggestion accepted and applied.',
+      grow_saran_berhasil_selesai:'Reminder marked done.', grow_saran_berhasil_diabaikan:'Suggestion dismissed.',
+      grow_saran_aksi_tidak_dikenal:'Unrecognized action.'
     }
   };
 

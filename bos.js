@@ -3218,15 +3218,28 @@ async function muatRuangGrow(){
   _growLoading = true;
   let metaEl = document.getElementById('growMetaInfo');
   let chartEl = document.getElementById('growJamChart');
+  let baruEl = document.getElementById('growListSaranBaru');
   if(!growData){
     if(metaEl) metaEl.textContent = TT('loading', 'Memuat...');
     if(chartEl) chartEl.innerHTML = '<p class="muted">' + esc(TT('loading', 'Memuat...')) + '</p>';
   }
+  if(!_growSaranLoaded && baruEl){
+    baruEl.innerHTML = '<p class="muted">' + esc(TT('loading', 'Memuat...')) + '</p>';
+  }
   try{
-    let r = await apiPost('/api/grow/ringkasan', { kode_warung: KODE });
+    let [r, sr] = await Promise.all([
+      apiPost('/api/grow/ringkasan', { kode_warung: KODE }),
+      apiPost('/api/grow/saran/list', { kode_warung: KODE }),
+    ]);
     if(r && r.ok !== false){
       growData = r;
       renderRuangGrow();
+    }
+    if(sr && sr.ok !== false){
+      growSaranBaru = Array.isArray(sr.baru) ? sr.baru : [];
+      growSaranRiwayat = Array.isArray(sr.riwayat) ? sr.riwayat : [];
+      _growSaranLoaded = true;
+      renderSaranGrow();
     }
   }catch(e){
     if(e && e.status === 401){ tanganiErrorBos(e, '', null); return; }
@@ -3247,5 +3260,220 @@ if(typeof window !== 'undefined'){
   window.renderGrowJamChartHtml = renderGrowJamChartHtml;
   window.formatAngkaGrow1 = formatAngkaGrow1;
 }
+
+// BAGIAN SARAN DI RUANGAN GROW (Putaran 5 — manual, daftar putih)
+let growSaranBaru = [];
+let growSaranRiwayat = [];
+let _growSaranLoaded = false;
+let _growAbaikanOpenId = '';
+
+function formatAkibatSaranGrow(s){
+  let aksi = (s && s.aksi_obj && typeof s.aksi_obj === 'object') ? s.aksi_obj : null;
+  if(!aksi && s && typeof s.aksi === 'string'){
+    try{ aksi = JSON.parse(s.aksi); }catch(_){ aksi = null; }
+  }
+  if(!aksi || typeof aksi.tipe !== 'string') return '';
+  if(aksi.tipe === 'diskon_menu'){
+    let nama = (s && s.target_nama) ? String(s.target_nama) : '';
+    if(!nama && Array.isArray(db.menus)){
+      let m = db.menus.find(x => x.id === aksi.menu_id);
+      if(m && m.n) nama = String(m.n);
+    }
+    if(!nama) nama = TT('menu', 'Menu');
+    return nama + ' ' + TT('grow_saran_akibat_diskon', 'diskon') + ' ' + (Number(aksi.diskon) || 0) + ' ' + TT('grow_saran_persen', 'persen');
+  }
+  if(aksi.tipe === 'harga_menu'){
+    let nama = (s && s.target_nama) ? String(s.target_nama) : '';
+    if(!nama && Array.isArray(db.menus)){
+      let m = db.menus.find(x => x.id === aksi.menu_id);
+      if(m && m.n) nama = String(m.n);
+    }
+    if(!nama) nama = TT('menu', 'Menu');
+    return nama + ' ' + TT('grow_saran_akibat_harga', 'harga menjadi') + ' ' + FM(Number(aksi.harga) || 0);
+  }
+  if(aksi.tipe === 'pengingat'){
+    return TT('grow_saran_akibat_pengingat', 'Pengingat saja, tidak mengubah data.');
+  }
+  return TT('grow_saran_aksi_tidak_dikenal', 'Aksi tidak dikenali.');
+}
+function labelStatusSaranGrow(status){
+  let st = String(status || '').toLowerCase();
+  if(st === 'diterima') return { text: TT('grow_saran_status_diterima', 'Diterima'), cls: 'siap' };
+  if(st === 'selesai') return { text: TT('grow_saran_status_selesai', 'Selesai'), cls: 'siap' };
+  if(st === 'diabaikan') return { text: TT('grow_saran_status_diabaikan', 'Diabaikan'), cls: 'batal' };
+  return { text: TT('grow_saran_status_baru', 'Baru'), cls: '' };
+}
+function renderSaranGrow(){
+  let baruEl = document.getElementById('growListSaranBaru');
+  let riwEl = document.getElementById('growListSaranRiwayat');
+  if(baruEl){
+    if(!growSaranBaru.length){
+      baruEl.innerHTML = '<p class="muted" style="margin:4px 0">' + esc(TT('grow_saran_kosong', 'Belum ada saran baru. Tekan Periksa Saran.')) + '</p>';
+    }else{
+      let lblTerima = TT('grow_saran_terima', 'Terima');
+      let lblAbaikan = TT('grow_saran_abaikan', 'Abaikan');
+      let lblKonf = TT('grow_saran_konfirmasi_abaikan', 'Konfirmasi Abaikan');
+      let lblBatal = TT('batal', 'Batal');
+      let phAlasan = TT('grow_saran_alasan_ph', 'Alasan singkat (opsional)...');
+      let lblAkibat = TT('grow_saran_akibat', 'Akibat');
+      baruEl.innerHTML = growSaranBaru.map(s => {
+        let sid = String(s.id || '');
+        let efek = formatAkibatSaranGrow(s);
+        let isDiskon = s.aksi_obj && (s.aksi_obj.tipe === 'diskon_menu' || s.aksi_obj.tipe === 'harga_menu');
+        let efekHtml = efek
+          ? (isDiskon
+              ? `<div class="grow-saran-efek">${esc(lblAkibat)}: ${esc(efek)}</div>`
+              : `<div class="grow-sub-meta">${esc(efek)}</div>`)
+          : '';
+        let abaikanBox = '';
+        if(_growAbaikanOpenId === sid){
+          abaikanBox = `<div class="grow-saran-abaikan-box">
+            <input type="text" id="inAlasanAbaikanGrow" maxlength="300" placeholder="${esc(phAlasan)}">
+            <div class="grow-saran-aksi" style="margin-top:0">
+              <button type="button" class="btn-primary" data-saran-id="${esc(sid)}" onclick="kirimAbaikanSaranGrow(this)">${esc(lblKonf)}</button>
+              <button type="button" class="btn-ghost" onclick="tutupAbaikanSaranGrow()">${esc(lblBatal)}</button>
+            </div>
+          </div>`;
+        }
+        return `<div class="grow-saran-item">
+          <div class="grow-saran-judul">${esc(s.judul)}</div>
+          <p class="grow-saran-isi">${esc(s.isi)}</p>
+          ${efekHtml}
+          <div class="grow-saran-aksi">
+            <button type="button" class="btn-primary" data-saran-id="${esc(sid)}" onclick="terimaSaranGrow(this)">${esc(lblTerima)}</button>
+            <button type="button" class="btn-ghost" data-saran-id="${esc(sid)}" onclick="bukaAbaikanSaranGrow(this)">${esc(lblAbaikan)}</button>
+          </div>
+          ${abaikanBox}
+        </div>`;
+      }).join('');
+    }
+  }
+  if(riwEl){
+    if(!growSaranRiwayat.length){
+      riwEl.innerHTML = '<p class="muted" style="margin:4px 0;font-size:12px">' + esc(TT('grow_saran_riwayat_kosong', 'Belum ada keputusan saran.')) + '</p>';
+    }else{
+      let lblOleh = TT('stok_oleh_label', 'Oleh');
+      let lblAlasan = TT('grow_saran_alasan_label', 'Alasan');
+      riwEl.innerHTML = growSaranRiwayat.map(s => {
+        let st = labelStatusSaranGrow(s.status);
+        let meta = formatWaktuRiwayatStok(s.diputuskan_pada || s.dibuat_pada);
+        if(s.oleh_nama) meta += ' • ' + lblOleh + ': ' + s.oleh_nama;
+        let alasanHtml = s.alasan_abaikan
+          ? `<br><small class="muted">${esc(lblAlasan)}: ${esc(s.alasan_abaikan)}</small>`
+          : '';
+        return `<div class="stok-hist-row">
+          <div style="min-width:0;flex:1">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+              <b>${esc(s.judul)}</b>
+              <span class="tag ${st.cls}">${esc(st.text)}</span>
+            </div>
+            <small class="muted">${esc(meta)}</small>${alasanHtml}
+          </div>
+        </div>`;
+      }).join('');
+    }
+  }
+}
+async function muatSaranGrow(){
+  if(!KODE) return;
+  let sr = await apiPost('/api/grow/saran/list', { kode_warung: KODE });
+  if(sr && sr.ok !== false){
+    growSaranBaru = Array.isArray(sr.baru) ? sr.baru : [];
+    growSaranRiwayat = Array.isArray(sr.riwayat) ? sr.riwayat : [];
+    _growSaranLoaded = true;
+    renderSaranGrow();
+  }
+}
+async function periksaSaranGrow(btn){
+  if(!KODE) return;
+  let infoEl = document.getElementById('growSaranInfo');
+  if(typeof setBtnBusy === 'function') setBtnBusy(btn, true, TT('memproses', 'Memproses...'));
+  try{
+    let r = await apiPost('/api/grow/saran/buat', { kode_warung: KODE });
+    let dibuat = Number(r && r.dibuat) || 0;
+    let dilewati = Number(r && r.dilewati) || 0;
+    let msg = dibuat + ' ' + TT('grow_saran_hasil_dibuat', 'saran baru dibuat') + ', ' + dilewati + ' ' + TT('grow_saran_hasil_dilewati', 'dilewati') + '.';
+    if(infoEl) infoEl.textContent = msg;
+    await muatSaranGrow();
+    tampilFeedbackBos('success', msg);
+  }catch(e){
+    if(e && e.status === 401){ tanganiErrorBos(e, '', btn); return; }
+    let msg = (e && e.data && (e.data.error || e.data.message)) || (e && e.message) || TT('gagal', 'Gagal');
+    if(infoEl) infoEl.textContent = TT('gagal', 'Gagal') + ': ' + msg;
+    tampilFeedbackBos('error', msg);
+  }finally{
+    if(typeof setBtnBusy === 'function') setBtnBusy(btn, false);
+  }
+}
+function bukaAbaikanSaranGrow(btn){
+  let sid = btn && btn.getAttribute ? String(btn.getAttribute('data-saran-id') || '') : '';
+  if(!sid) return;
+  _growAbaikanOpenId = (_growAbaikanOpenId === sid) ? '' : sid;
+  renderSaranGrow();
+}
+function tutupAbaikanSaranGrow(){
+  _growAbaikanOpenId = '';
+  renderSaranGrow();
+}
+async function terimaSaranGrow(btn){
+  if(!KODE) return;
+  let sid = btn && btn.getAttribute ? String(btn.getAttribute('data-saran-id') || '') : '';
+  if(!sid) return;
+  if(typeof setBtnBusy === 'function') setBtnBusy(btn, true, TT('memproses', 'Memproses...'));
+  try{
+    let r = await apiPost('/api/grow/saran/terima', { kode_warung: KODE, saran_id: sid });
+    if(r && r.menu && Array.isArray(db.menus)){
+      let m = db.menus.find(x => x.id === r.menu.id || x.id === r.menu.$id);
+      if(m){
+        if(r.menu.diskon !== undefined) m.diskon = Math.min(100, Math.max(0, Number(r.menu.diskon) || 0));
+        if(r.menu.harga !== undefined) m.h = Number(r.menu.harga) || m.h;
+      }
+      renderRakit();
+    }
+    if(_growAbaikanOpenId === sid) _growAbaikanOpenId = '';
+    await muatSaranGrow();
+    let isSelesai = r && r.row && r.row.status === 'selesai';
+    tampilFeedbackBos('success', isSelesai
+      ? TT('grow_saran_berhasil_selesai', 'Pengingat ditandai selesai.')
+      : TT('grow_saran_berhasil_diterima', 'Saran diterima dan dijalankan.'));
+  }catch(e){
+    if(e && e.status === 401){ tanganiErrorBos(e, '', btn); return; }
+    let msg = (e && e.data && (e.data.error || e.data.message)) || (e && e.message) || TT('gagal', 'Gagal');
+    tampilFeedbackBos('error', msg);
+  }finally{
+    if(typeof setBtnBusy === 'function') setBtnBusy(btn, false);
+  }
+}
+async function kirimAbaikanSaranGrow(btn){
+  if(!KODE) return;
+  let sid = btn && btn.getAttribute ? String(btn.getAttribute('data-saran-id') || '') : '';
+  if(!sid) return;
+  let inEl = document.getElementById('inAlasanAbaikanGrow');
+  let alasan = inEl ? String(inEl.value || '').trim() : '';
+  if(typeof setBtnBusy === 'function') setBtnBusy(btn, true, TT('memproses', 'Memproses...'));
+  try{
+    await apiPost('/api/grow/saran/abaikan', { kode_warung: KODE, saran_id: sid, alasan: alasan });
+    _growAbaikanOpenId = '';
+    await muatSaranGrow();
+    tampilFeedbackBos('success', TT('grow_saran_berhasil_diabaikan', 'Saran diabaikan.'));
+  }catch(e){
+    if(e && e.status === 401){ tanganiErrorBos(e, '', btn); return; }
+    let msg = (e && e.data && (e.data.error || e.data.message)) || (e && e.message) || TT('gagal', 'Gagal');
+    tampilFeedbackBos('error', msg);
+  }finally{
+    if(typeof setBtnBusy === 'function') setBtnBusy(btn, false);
+  }
+}
+if(typeof window !== 'undefined'){
+  window.muatSaranGrow = muatSaranGrow;
+  window.renderSaranGrow = renderSaranGrow;
+  window.periksaSaranGrow = periksaSaranGrow;
+  window.terimaSaranGrow = terimaSaranGrow;
+  window.bukaAbaikanSaranGrow = bukaAbaikanSaranGrow;
+  window.tutupAbaikanSaranGrow = tutupAbaikanSaranGrow;
+  window.kirimAbaikanSaranGrow = kirimAbaikanSaranGrow;
+  window.formatAkibatSaranGrow = formatAkibatSaranGrow;
+}
+
 
 
