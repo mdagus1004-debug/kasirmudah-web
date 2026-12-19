@@ -10,6 +10,7 @@ node_modules/
 .assetsignore
 wrangler.toml
 worker.mjs
+worker/
 worker.appwrite.mjs
 server.js
 schema.sql

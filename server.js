@@ -292,7 +292,8 @@ function isSensitivePath(reqPath) {
     reqPath.startsWith('/.github/') ||
     reqPath.startsWith('/private_backups/') ||
     reqPath.startsWith('/docs/') ||
-    reqPath.startsWith('/scripts/')
+    reqPath.startsWith('/scripts/') ||
+    reqPath.startsWith('/worker/')
   );
 }
 
