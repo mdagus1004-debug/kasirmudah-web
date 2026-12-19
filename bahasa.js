@@ -276,7 +276,16 @@
       panduan_btn_pengaturan:'Buka Tetapan',
       panduan_btn_kasir:'Buka Juruwang',
       panduan_btn_kelola:'Urus Menu',
-      panduan_selesai:'Semua langkah selesai!'
+      panduan_selesai:'Semua langkah selesai!',
+      cabang_judul:'Cawangan',
+      cabang_btn_bikin:'Buat Cawangan Baharu',
+      cabang_nama_ph:'Nama cawangan',
+      cabang_email_ph:'Emel pemilik cawangan',
+      cabang_simpan:'Simpan Cawangan',
+      cabang_aktif:'Aktif',
+      cabang_kosong:'Belum ada cawangan lain.',
+      cabang_info_salin:'Menyalin menu, dapur, tetapan cukai & Meja 1-5 (tanpa staf, PIN, pesanan, stok).',
+      cabang_ok:'Cawangan berjaya dibuat:'
     },
     id: {
       app_nama:'KasirMudah', masuk:'Masuk', keluar:'Keluar', batal:'Batal', hapus:'Hapus', edit:'Edit', tambah:'Tambah', simpan:'Simpan', cari:'Cari', tampilkan:'Tampilkan', refresh:'Refresh', print:'Print', salin:'Salin', kirim:'Kirim', tutup:'Tutup', lanjut:'Lanjut', kembali:'Kembali', pilih:'Pilih', belum_pilih:'Belum pilih', belum_ada:'Belum ada', loading:'Memuat...', offline:'OFFLINE', gagal:'Gagal', berhasil:'Berhasil', menghubungkan:'Menghubungkan...',
@@ -456,7 +465,16 @@
       panduan_btn_pengaturan:'Buka Pengaturan',
       panduan_btn_kasir:'Buka Kasir',
       panduan_btn_kelola:'Kelola Menu',
-      panduan_selesai:'Semua langkah selesai!'
+      panduan_selesai:'Semua langkah selesai!',
+      cabang_judul:'Cabang',
+      cabang_btn_bikin:'Bikin Cabang Baru',
+      cabang_nama_ph:'Nama cabang',
+      cabang_email_ph:'Email bos cabang',
+      cabang_simpan:'Buat Cabang',
+      cabang_aktif:'Aktif',
+      cabang_kosong:'Belum ada cabang lain.',
+      cabang_info_salin:'Menyalin menu, dapur, pengaturan pajak & Meja 1-5 (tanpa staf, PIN, order, stok).',
+      cabang_ok:'Cabang berhasil dibuat:'
     },
     en: {
       app_nama:'KasirMudah', masuk:'Login', keluar:'Logout', batal:'Cancel', hapus:'Delete', edit:'Edit', tambah:'Add', simpan:'Save', cari:'Search', tampilkan:'Show', refresh:'Refresh', print:'Print', salin:'Copy', kirim:'Send', tutup:'Close', lanjut:'Continue', kembali:'Back', pilih:'Select', belum_pilih:'Not selected', belum_ada:'No data yet', loading:'Loading...', offline:'OFFLINE', gagal:'Failed', berhasil:'Success', menghubungkan:'Connecting...',
@@ -636,7 +654,16 @@
       panduan_btn_pengaturan:'Open Settings',
       panduan_btn_kasir:'Open Cashier',
       panduan_btn_kelola:'Manage Menu',
-      panduan_selesai:'All steps completed!'
+      panduan_selesai:'All steps completed!',
+      cabang_judul:'Branches',
+      cabang_btn_bikin:'Create New Branch',
+      cabang_nama_ph:'Branch name',
+      cabang_email_ph:'Branch owner email',
+      cabang_simpan:'Create Branch',
+      cabang_aktif:'Active',
+      cabang_kosong:'No other branches yet.',
+      cabang_info_salin:'Copies menus, kitchens, tax settings & Tables 1-5 (no staff, PIN, orders, stock).',
+      cabang_ok:'Branch created:'
     }
   };
 

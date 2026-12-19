@@ -89,6 +89,23 @@
         </div>
       </div>
 
+      <div class="card no-print" id="cardCabangBos">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+          <h2 style="margin:0" data-i18n="cabang_judul">Cabang</h2>
+          <button class="btn-primary" style="min-height:34px;padding:6px 12px;font-size:12.5px" onclick="toggleFormCabang()" id="btnToggleCabang" data-i18n="cabang_btn_bikin">Bikin Cabang Baru</button>
+        </div>
+        <div id="listCabangBos" style="display:flex;flex-direction:column;gap:6px;margin-top:10px"></div>
+        <div id="formCabangBaru" class="hidden" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--line-soft)">
+          <p class="muted" style="margin:0 0 8px;font-size:12.5px" data-i18n="cabang_info_salin">Menyalin menu, dapur, pengaturan pajak &amp; Meja 1-5 (tanpa staf, PIN, order, stok).</p>
+          <div class="bos-grid" style="gap:8px">
+            <input id="inCabangNama" data-i18n-ph="cabang_nama_ph" placeholder="Nama cabang">
+            <input id="inCabangEmail" type="email" data-i18n-ph="cabang_email_ph" placeholder="Email bos cabang">
+          </div>
+          <button class="btn-primary" style="width:100%;margin-top:8px" onclick="bikinCabangBaru(this)" id="btnSimpanCabang" data-i18n="cabang_simpan">Buat Cabang</button>
+          <p class="muted" id="cabangInfo" style="margin:6px 0 0"></p>
+        </div>
+      </div>
+
       <div class="card no-print">
         <h2><span id="txtTanggal" data-i18n="tanggal">Tanggal</span> <span class="muted" id="labelTanggal" style="font-weight:500">-</span></h2>
         <div class="bos-grid" style="gap:10px">

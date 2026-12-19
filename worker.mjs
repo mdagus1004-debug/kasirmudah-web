@@ -4502,6 +4502,12 @@ async function findLicenseByEmail(env, email) {
   return await d1First(env, 'licenses', 'SELECT * FROM licenses WHERE LOWER(email_pembeli) = ? LIMIT 1', [cleanEmail]);
 }
 
+async function findLicensesByEmail(env, email) {
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  if (!cleanEmail) return [];
+  return await d1All(env, 'licenses', 'SELECT * FROM licenses WHERE LOWER(email_pembeli) = ? ORDER BY created_at ASC, id ASC', [cleanEmail]);
+}
+
 async function getShopTimezone(env, kode) {
   const cleanKode = String(kode || '').trim().toUpperCase();
   if (!cleanKode || !env.DB) return 'Asia/Jakarta';
@@ -5638,7 +5644,7 @@ function isResendConfigured(env) {
   return Boolean(key && !key.startsWith('REPLACE_') && !key.startsWith('YOUR_'));
 }
 
-async function verifyOtpOwnerSession(env, otpSession, ownerEmail) {
+async function verifyOtpOwnerSession(env, otpSession, ownerEmail, consume = true) {
   if (!otpSession || typeof otpSession !== 'object' || !ownerEmail || !env?.ADMIN_KV) return false;
   const cleanOwner = String(ownerEmail).trim().toLowerCase();
   const otpToken = String(otpSession.otpToken || '').trim();
@@ -5653,7 +5659,7 @@ async function verifyOtpOwnerSession(env, otpSession, ownerEmail) {
   if (!recEmail || !(await safeEqual(recEmail, cleanOwner))) {
     return false;
   }
-  await env.ADMIN_KV.delete(kvKey);
+  if (consume) await env.ADMIN_KV.delete(kvKey);
   return true;
 }
 
@@ -6001,11 +6007,22 @@ export default {
         if (otpPeranSend !== 'bos') {
           return json({ ok: false, error: 'OTP hanya untuk pemilik (bos). Staf wajib masuk dengan PIN.' }, 403);
         }
-        if (!isResendConfigured(env)) return json({ ok: false, error: 'RESEND_API_KEY belum diset di environment server.' }, 503);
         const email = String(body?.email || '').trim().toLowerCase();
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
           return json({ ok: false, error: 'Format email tidak valid.' }, 400);
         }
+        const targetKodeOtp = String(body?.kode_warung || body?.kodePilih || body?.kode || '').trim().toUpperCase();
+        if (targetKodeOtp) {
+          const targetLic = await findLicenseByKode(env, targetKodeOtp);
+          if (!targetLic) {
+            return json({ ok: false, error: 'Kode warung tidak ditemukan: ' + targetKodeOtp }, 404);
+          }
+          const targetOwner = String(targetLic.email_pembeli || '').trim().toLowerCase();
+          if (!targetOwner || targetOwner !== email) {
+            return json({ ok: false, error: 'Email ini tidak terdaftar sebagai pemilik kedai tersebut.' }, 403);
+          }
+        }
+        if (!isResendConfigured(env)) return json({ ok: false, error: 'RESEND_API_KEY belum diset di environment server.' }, 503);
         const code = generateSixDigitOtp();
         const nowMs = Date.now();
         const nowIso = new Date(nowMs).toISOString();
@@ -7107,13 +7124,49 @@ export default {
         const peranTujuan = 'bos';
 
         if (!email) return json({ ok: false, error: 'Email wajib diisi.' }, 400);
-        const verified = await verifyOtpOwnerSession(env, otpSession, email);
+        const verified = await verifyOtpOwnerSession(env, otpSession, email, false);
         if (!verified) {
           return json({ ok: false, error: 'Sesi OTP tidak valid atau email tidak cocok.' }, 403);
         }
+        const consumeOtp = async () => {
+          const tok = String((otpSession && otpSession.otpToken) || '').trim();
+          if (tok && env.ADMIN_KV) await env.ADMIN_KV.delete('otp_verified:' + tok);
+        };
 
-        const existing = await findLicenseByEmail(env, email);
-        if (existing) {
+        const kodePilih = String(body?.kodePilih || body?.kode_warung || '').trim().toUpperCase();
+        const existingList = await findLicensesByEmail(env, email);
+        if (kodePilih) {
+          const chosen = existingList.find(l => String(l.kode_warung || '').trim().toUpperCase() === kodePilih);
+          if (!chosen) {
+            return json({ ok: false, error: 'Email ini tidak terdaftar sebagai pemilik kedai tersebut.' }, 403);
+          }
+          await consumeOtp();
+          const chosenKode = String(chosen.kode_warung || '').trim().toUpperCase();
+          await deleteMatchingShopSessions(env, chosenKode, 'bos', 'BOS', ctx);
+          const token = await createShopSession(env, {
+            kode_warung: chosenKode,
+            peran: 'bos',
+            nama: 'BOS',
+          });
+          return json({
+            ok: true,
+            sudahAda: true,
+            token,
+            peran: 'bos',
+            warung: sanitizeLicense(chosen),
+          });
+        }
+        if (existingList.length > 1) {
+          return json({
+            ok: true,
+            sudahAda: true,
+            pilihKedai: true,
+            kedais: existingList.map(sanitizeLicense),
+          });
+        }
+        if (existingList.length === 1) {
+          await consumeOtp();
+          const existing = existingList[0];
           const existingKode = String(existing.kode_warung || '').trim().toUpperCase();
           await deleteMatchingShopSessions(env, existingKode, 'bos', 'BOS', ctx);
           const token = await createShopSession(env, {
@@ -7133,6 +7186,7 @@ export default {
         if (!/^\d{4}$/.test(pinBos)) {
           return json({ ok: false, error: 'PIN BOS wajib 4 angka!' }, 400);
         }
+        await consumeOtp();
         let kodeFinal = /^KM-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(rawKodeBaru) ? rawKodeBaru : makeKodeWarung();
         const collision = await findLicenseByKode(env, kodeFinal);
         if (collision) kodeFinal = makeKodeWarung();
@@ -7156,6 +7210,116 @@ export default {
           token,
           peran: 'bos',
           warung: sanitizeLicense(created),
+        });
+      }
+
+      // B2: CABANG (/api/cabang/*) — tiap cabang adalah kode_warung sendiri terikat email bos
+      if (path === '/api/cabang/list' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const induk = await findLicenseByKode(env, auth.kode);
+        const emailBos = String((induk && induk.email_pembeli) || '').trim().toLowerCase();
+        const rows = emailBos ? await findLicensesByEmail(env, emailBos) : (induk ? [induk] : []);
+        return json({
+          ok: true,
+          email_bos: emailBos,
+          rows: rows.map(sanitizeLicense),
+        });
+      }
+      if (path === '/api/cabang/buat' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const induk = await findLicenseByKode(env, auth.kode);
+        if (!induk) return json({ ok: false, error: 'Kedai induk tidak ditemukan.' }, 404);
+        const namaCabang = String(body?.nama_cabang || body?.namaCabang || body?.nama || '').trim().slice(0, 80);
+        if (!namaCabang) return json({ ok: false, error: 'Nama cabang wajib diisi.' }, 400);
+        const emailCabang = String(body?.email_bos || body?.emailBos || body?.email || induk.email_pembeli || '').trim().toLowerCase();
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailCabang)) {
+          return json({ ok: false, error: 'Email bos cabang tidak valid.' }, 400);
+        }
+
+        let kodeBaru = makeKodeWarung();
+        for (let attempt = 0; attempt < 5; attempt++) {
+          const hit = await findLicenseByKode(env, kodeBaru);
+          if (!hit) break;
+          kodeBaru = makeKodeWarung();
+        }
+        const todayYmd = formatYmdInTz(new Date(), 'Asia/Jakarta');
+        const sampaiTanggal = addDaysYmd(todayYmd, 14);
+        const now = new Date().toISOString();
+        const licId = makeRowIdSafe();
+
+        const [dapursInduk, menusInduk, pajakInduk] = await Promise.all([
+          d1All(env, 'dapurs', 'SELECT * FROM dapurs WHERE kedai = ?', [auth.kode]),
+          d1All(env, 'menus', 'SELECT * FROM menus WHERE kedai = ?', [auth.kode]),
+          d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', ['pajak_' + auth.kode]),
+        ]);
+
+        const stmts = [
+          env.DB.prepare(
+            'INSERT INTO licenses (id, kode_warung, nama_warung, email_pembeli, pin_bos, aktif, sampai_tanggal, tier, periode, paket, max_kasir, max_pelayan, max_dapur, max_staf_dapur, max_meja, max_menu, katalog, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+          ).bind(licId, kodeBaru, namaCabang, emailCabang, '', 1, sampaiTanggal, 'TRIAL', 'bulanan', '', 5, 10, 5, 5, 999999, 999999, 1, now, now),
+        ];
+
+        for (const d of dapursInduk) {
+          stmts.push(
+            env.DB.prepare('INSERT INTO dapurs (id, kedai, nama, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
+              .bind(makeRowIdSafe(), kodeBaru, String(d.nama || '').trim(), now, now)
+          );
+        }
+        for (const m of menusInduk) {
+          stmts.push(
+            env.DB.prepare(
+              'INSERT INTO menus (id, kedai, nama, harga, modal, dapur, kategori, stok, diskon, foto_url, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+            ).bind(
+              makeRowIdSafe(),
+              kodeBaru,
+              String(m.nama || '').trim(),
+              Math.round(Number(m.harga) || 0),
+              Math.max(0, Math.round(Number(m.modal) || 0)),
+              String(m.dapur || '').trim(),
+              String(m.kategori || 'Makanan').trim(),
+              0,
+              Math.min(100, Math.max(0, Math.floor(Number(m.diskon) || 0))),
+              String(m.foto_url || '').trim(),
+              now,
+              now
+            )
+          );
+        }
+        for (let i = 1; i <= 5; i++) {
+          stmts.push(
+            env.DB.prepare('INSERT INTO mejas (id, kedai, nama, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
+              .bind(makeRowIdSafe(), kodeBaru, 'Meja ' + i, now, now)
+          );
+        }
+        let pajakDisalin = false;
+        if (pajakInduk && pajakInduk.value) {
+          stmts.push(
+            env.DB.prepare('INSERT INTO settings (id, "key", value, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
+              .bind(makeRowIdSafe(), 'pajak_' + kodeBaru, String(pajakInduk.value), now, now)
+          );
+          pajakDisalin = true;
+        }
+
+        await env.DB.batch(stmts);
+        invalidateShopLicenseCache(env, kodeBaru);
+        const created = await getD1RowById(env, 'licenses', licId);
+        return json({
+          ok: true,
+          cabang: sanitizeLicense(created),
+          disalin: {
+            dapurs: dapursInduk.length,
+            menus: menusInduk.length,
+            mejas: 5,
+            pajak: pajakDisalin,
+          },
         });
       }
 

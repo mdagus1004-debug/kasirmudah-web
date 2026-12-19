@@ -68,6 +68,10 @@
         peranTujuan: 'bos'
       }, { noAuth: true, noClearOn401: true });
 
+      if(result && result.pilihKedai && Array.isArray(result.kedais)){
+        return { pilihKedai: true, kedais: result.kedais, otpSession: otpSession, email: email };
+      }
+
       var warung = result.warung || {};
       var kodeFinal = warung.kode_warung || kodeBaru;
       var peranOk = 'bos';
@@ -90,5 +94,37 @@
     }
   }
 
-  window.OTP = { kirimOTP: kirimOTP, buatSesiOTP: buatSesiOTP, verifikasiOTP: verifikasiOTP };
+  async function pilihKedaiOTP(otpSession, kodePilih){
+    if(_verifying) throw new Error('Sedang memverifikasi...');
+    var email = String((otpSession && otpSession.email) || '').trim().toLowerCase();
+    var kode = String(kodePilih || '').trim().toUpperCase();
+    if(!email || !kode) throw new Error('Data pilihan kedai tidak lengkap.');
+    _verifying = true;
+    try{
+      var result = await window.kmApiPost('/api/license/create-by-otp', {
+        otpSession: otpSession,
+        email: email,
+        kodePilih: kode,
+        peranTujuan: 'bos'
+      }, { noAuth: true, noClearOn401: true });
+      var warung = result.warung || {};
+      var kodeFinal = warung.kode_warung || kode;
+      window.setKodeWarung(kodeFinal);
+      if(result.token && window.kmSetShopToken) window.kmSetShopToken(kodeFinal, 'bos', result.token);
+      if(window.simpanCacheLisensi){
+        window.simpanCacheLisensi(kodeFinal, warung);
+      }else{
+        try{ localStorage.setItem('km_cache_lisensi_' + kodeFinal, JSON.stringify({ lis: warung, cachedAt: Date.now() })); }catch(_){}
+      }
+      localStorage.setItem('km_email', email);
+      localStorage.setItem('peran_dipilih', 'bos');
+      localStorage.setItem('km_sesi_bos_' + kodeFinal, '1');
+      localStorage.setItem('bos_pin_ok_' + kodeFinal, '1');
+      return { warung: warung, sudahAda: true, targetUrl: 'bos.html', token: result.token || '' };
+    }finally{
+      _verifying = false;
+    }
+  }
+
+  window.OTP = { kirimOTP: kirimOTP, buatSesiOTP: buatSesiOTP, verifikasiOTP: verifikasiOTP, pilihKedaiOTP: pilihKedaiOTP };
 })();

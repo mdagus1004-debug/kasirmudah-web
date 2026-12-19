@@ -1691,6 +1691,74 @@ function renderPanduanSetup(){
     `<span>${x.act}</span></div>`
   ).join('') + (selesai === 5 ? `<p class="text-success" style="margin:4px 0 0;font-weight:700;font-size:13px">🎉 ${esc(TT('panduan_selesai','Semua langkah selesai!'))}</p>` : '');
 }
+let cabangRowsBos = [];
+let emailBosCabangDefault = '';
+function toggleFormCabang(){
+  let box = document.getElementById('formCabangBaru');
+  if(!box || !box.classList) return;
+  let willShow = box.classList.contains('hidden');
+  box.classList.toggle('hidden', !willShow);
+  if(willShow){
+    let em = document.getElementById('inCabangEmail');
+    if(em && !em.value && emailBosCabangDefault) em.value = emailBosCabangDefault;
+    let nm = document.getElementById('inCabangNama');
+    if(nm && typeof nm.focus === 'function') nm.focus();
+  }
+}
+function renderCabangBos(){
+  let el = document.getElementById('listCabangBos');
+  if(!el) return;
+  if(!cabangRowsBos.length){
+    el.innerHTML = `<p class="muted" style="margin:0">${esc(TT('cabang_kosong','Belum ada cabang lain.'))}</p>`;
+    return;
+  }
+  el.innerHTML = cabangRowsBos.map(c => {
+    let aktif = String(c.kode_warung || '').toUpperCase() === String(KODE || '').toUpperCase();
+    return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px;border:1px solid var(--line-soft);border-radius:8px">` +
+      `<span><b>${esc(c.nama_warung || c.kode_warung)}</b> <small class="muted">(${esc(c.kode_warung)})</small></span>` +
+      (aktif ? `<span class="tag">${esc(TT('cabang_aktif','Aktif'))}</span>` : `<small class="muted">${esc(c.email_pembeli || '')}</small>`) +
+      `</div>`;
+  }).join('');
+}
+async function loadCabangBos(){
+  if(typeof document === 'undefined' || !document.getElementById('listCabangBos')) return;
+  try{
+    let r = await apiPost('/api/cabang/list', { kode_warung: KODE });
+    cabangRowsBos = (r && Array.isArray(r.rows)) ? r.rows : [];
+    emailBosCabangDefault = (r && r.email_bos) ? String(r.email_bos) : ((LISENSI && LISENSI.email_pembeli) || '');
+    renderCabangBos();
+  }catch(e){
+    let el = document.getElementById('listCabangBos');
+    if(el) el.innerHTML = `<p class="muted" style="margin:0">${esc(e.message || 'Gagal memuat cabang')}</p>`;
+  }
+}
+async function bikinCabangBaru(btnEl){
+  let btn = resolveActionBtn(btnEl, 'btnSimpanCabang');
+  let nmEl = document.getElementById('inCabangNama');
+  let emEl = document.getElementById('inCabangEmail');
+  let infoEl = document.getElementById('cabangInfo');
+  let nama = (nmEl ? nmEl.value : '').trim();
+  let email = (emEl ? emEl.value : '').trim().toLowerCase() || emailBosCabangDefault;
+  if(!nama){ alert('Isi nama cabang dulu.'); if(nmEl && typeof nmEl.focus === 'function') nmEl.focus(); return; }
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){ alert('Email bos cabang tidak valid.'); if(emEl && typeof emEl.focus === 'function') emEl.focus(); return; }
+  setBtnBusy(btn, true, TT('loading','Memuat...'));
+  try{
+    let r = await apiPost('/api/cabang/buat', { kode_warung: KODE, nama_cabang: nama, email_bos: email });
+    let cb = r && r.cabang ? r.cabang : {};
+    let ds = r && r.disalin ? r.disalin : {};
+    let msg = TT('cabang_ok','Cabang berhasil dibuat:') + ' ' + (cb.kode_warung || '') + ' (' + (ds.menus || 0) + ' menu, ' + (ds.dapurs || 0) + ' dapur, ' + (ds.mejas || 0) + ' meja)';
+    if(infoEl) infoEl.textContent = msg;
+    if(nmEl) nmEl.value = '';
+    await tulisLog('BIKIN_CABANG', (cb.nama_warung || nama) + ' (' + (cb.kode_warung || '') + ') -> ' + email, '', '');
+    await loadCabangBos();
+    tampilFeedbackBos('success', msg);
+    alert(msg);
+  }catch(e){
+    tanganiErrorBos(e, 'Gagal bikin cabang', btn);
+  }finally{
+    setBtnBusy(btn, false);
+  }
+}
 async function tambah(k, btnEl){
 let btnMap = { dapurs: 'btnTambahDapur', mejas: 'btnTambahMeja', menus: 'btnTambahMenu', stafs: 'btnTambahStaf' };
 let btn = resolveActionBtn(btnEl, btnMap[k]);
@@ -2285,6 +2353,7 @@ await loadAll(() => {
 renderRakit();
 if(!document.getElementById('bosContent').classList.contains('hidden')) hitungOmset();
 });
+loadCabangBos();
 startPush(() => { renderRakit(); if(!document.getElementById('bosContent').classList.contains('hidden')) hitungOmset(); });
 setTimeout(syncOfflineBos, 2000);
 }

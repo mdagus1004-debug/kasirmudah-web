@@ -76,6 +76,10 @@
   </div>
 </div>
 
+<div id="pilihKedaiBox" class="form-stack" style="display:none;margin-top:12px">
+  <label id="t-pilihKedai" style="margin:0;font-weight:700">Pilih kedai / cabang:</label>
+  <div id="pilihKedaiList" class="form-stack" style="margin-top:4px"></div>
+</div>
 <p id="pesan"></p>
 <p class="muted" id="otpHelp" style="display:none;margin-top:4px"></p>
 <p style="text-align:center;margin:14px 0 0"><a href="perpanjang.html" id="t-perpanjang" style="color:var(--ink);font-weight:700;text-decoration:none">Trial habis? Perpanjang</a></p>
@@ -277,6 +281,38 @@ async function kirimOTP(tipe){
   }
 }
 
+var _otpSessionPilih = null;
+function tampilPilihKedai(kedais, otpSession){
+  _otpSessionPilih = otpSession;
+  var box = document.getElementById('pilihKedaiBox');
+  var list = document.getElementById('pilihKedaiList');
+  if(!box || !list) return;
+  list.innerHTML = '';
+  kedais.forEach(function(k){
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'btn-primary';
+    b.textContent = (k.nama_warung || k.kode_warung) + ' (' + k.kode_warung + ')';
+    b.onclick = function(){ pilihKedaiMasuk(k.kode_warung); };
+    list.appendChild(b);
+  });
+  box.style.display = 'flex';
+  setPesan('Email ini punya ' + kedais.length + ' kedai. Pilih mau masuk ke mana.', false);
+}
+async function pilihKedaiMasuk(kodePilih){
+  if(_busy || !_otpSessionPilih) return;
+  _busy = true;
+  setPesan('Masuk ke ' + kodePilih + '...', false);
+  try{
+    var res = await window.OTP.pilihKedaiOTP(_otpSessionPilih, kodePilih);
+    window.location.href = (res && res.targetUrl) || 'bos.html';
+  }catch(e){
+    setPesan(e.message || 'Gagal masuk ke kedai terpilih', true);
+  }finally{
+    _busy = false;
+  }
+}
+
 async function verifikasi(){
   if(_busy) return;
   if(peranDipilih !== 'bos'){ setPesan('OTP hanya untuk pemilik (bos). Staf wajib masuk dengan PIN.', true); return; }
@@ -294,7 +330,11 @@ async function verifikasi(){
   setPesan('Memverifikasi OTP...', false);
   try{
     var res = await window.OTP.verifikasiOTP(otp, nama, mode==='daftar', pinBos, peranDipilih);
-    var tujuan = (res && res.targetUrl) || ({ bos:'bos.html', kasir:'kasir.html', pelayan:'pelayan.html', dapur:'dapur.html' }[peranDipilih]) || 'bos.html';
+    if(res && res.pilihKedai && Array.isArray(res.kedais)){
+      tampilPilihKedai(res.kedais, res.otpSession);
+      return;
+    }
+    var tujuan = (res && res.targetUrl) || 'bos.html';
     if(res && res.sudahAda && mode==='daftar'){
       setPesan('Email sudah terdaftar (' + res.warung.kode_warung + '), masuk ke warung lama...', false);
     }
