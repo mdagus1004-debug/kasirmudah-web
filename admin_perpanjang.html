@@ -170,6 +170,24 @@ button.small{padding:6px 9px;font-size:12px;border-radius:7px}
       <div id="listLisensi" style="margin-top:6px"><span class="meta">Belum login</span></div>
     </div>
 
+    <!-- 4B. TINJAUAN OTOMATIS AI (LULUS OTOMATIS & PERLU KEPUTUSAN ADMIN) -->
+    <div class="two-col" style="margin-top:12px">
+      <div class="card">
+        <div class="row" style="justify-content:space-between">
+          <h3 style="margin:0">Lulus Otomatis</h3>
+          <span class="badge">AI Verified</span>
+        </div>
+        <div id="listLulusOtomatis" style="margin-top:6px"><span class="meta">Belum login</span></div>
+      </div>
+      <div class="card">
+        <div class="row" style="justify-content:space-between">
+          <h3 style="margin:0">Perlu Keputusan Admin</h3>
+          <span class="badge waitpay">Manual Review</span>
+        </div>
+        <div id="listPerluKeputusan" style="margin-top:6px"><span class="meta">Belum login</span></div>
+      </div>
+    </div>
+
     <!-- 5. VERIFIKASI PEMBAYARAN -->
     <div class="card" style="margin-top:12px"><h3>Verifikasi Perpanjang</h3><div id="list">Belum login</div></div>
     <div class="card" style="margin-top:12px"><h3>Verifikasi Add-on</h3><div id="listAddon">Belum login</div></div>
@@ -290,6 +308,7 @@ function refreshSemuaAdmin(){
   refreshPembayaran();
 }
 function refreshPembayaran(){
+  loadAiReviewColumns();
   loadList();
   loadAddonRequests();
   loadPaymentLogs();
@@ -297,6 +316,7 @@ function refreshPembayaran(){
 function terapkanCariFilter(){
   currentSearchQuery = (document.getElementById('cari') || {}).value ? document.getElementById('cari').value.trim() : '';
   loadOverview();
+  loadAiReviewColumns();
   loadList();
   loadAddonRequests();
 }
@@ -305,6 +325,7 @@ function resetCariFilter(){
   if(inp) inp.value = '';
   currentSearchQuery = '';
   loadOverview();
+  loadAiReviewColumns();
   loadList();
   loadAddonRequests();
 }
@@ -745,6 +766,139 @@ function renderBuktiSection(x){
   }
   return '<div class="meta" style="color:var(--danger)">Belum ada screenshot bukti transfer</div>';
 }
+
+async function loadAiReviewColumns(){
+  var elLulus = document.getElementById('listLulusOtomatis');
+  var elPerlu = document.getElementById('listPerluKeputusan');
+  if(!elLulus || !elPerlu) return;
+  try{
+    var qEnc = encodeURIComponent(currentSearchQuery || '');
+    var [rLulusPerp, rLulusAdd, rPerluPerp, rPerluAdd] = await Promise.all([
+      adminGet('/api/admin/requests/list?type=perpanjang&status=lulus_otomatis&q=' + qEnc),
+      adminGet('/api/admin/requests/list?type=addon&status=lulus_otomatis&q=' + qEnc),
+      adminGet('/api/admin/requests/list?type=perpanjang&status=perlu_keputusan_admin&q=' + qEnc),
+      adminGet('/api/admin/requests/list?type=addon&status=perlu_keputusan_admin&q=' + qEnc),
+    ]);
+    var lulusRows = []
+      .concat((rLulusPerp.ok && rLulusPerp.data && rLulusPerp.data.rows) || [])
+      .concat((rLulusAdd.ok && rLulusAdd.data && rLulusAdd.data.rows) || [])
+      .sort(function(a, b){ return String(b.diproses_pada || b.updated_at || '').localeCompare(String(a.diproses_pada || a.updated_at || '')); });
+    var perluRows = []
+      .concat((rPerluPerp.ok && rPerluPerp.data && rPerluPerp.data.rows) || [])
+      .concat((rPerluAdd.ok && rPerluAdd.data && rPerluAdd.data.rows) || [])
+      .sort(function(a, b){ return String(b.dikirim_bukti_pada || b.updated_at || '').localeCompare(String(a.dikirim_bukti_pada || a.updated_at || '')); });
+
+    if(!lulusRows.length){
+      elLulus.innerHTML = '<span class="meta">Belum ada pesanan lulus otomatis.</span>';
+    } else {
+      elLulus.innerHTML = lulusRows.map(function(x){
+        var mataUang = x.mata_uang || 'MYR';
+        var hargaPaket = Number(x.harga_paket) || 0;
+        var hargaValid = x.harga_paket_tampilan !== undefined ? Number(x.harga_paket_tampilan) : (mataUang === 'IDR' ? Math.round(hargaPaket * 3000) : hargaPaket);
+        var nomAi = x.ai_resit && typeof x.ai_resit.nominal === 'number' ? x.ai_resit.nominal : (Number(x.jumlah_dibayar) || hargaValid);
+        var rujukan = x.nomor_rujukan || (x.ai_resit && x.ai_resit.nomor_rujukan) || '-';
+        var waktu = x.diproses_pada || (x.ai_resit && x.ai_resit.waktu_dibaca) || x.ai_dibaca_pada || '';
+        return '<div class="item">' +
+          '<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">' +
+            '<div><b>' + esc(x.nama_warung || 'Tanpa Nama') + '</b> (' + esc(x.kode_warung) + ') <span class="badge">' + esc(x.type === 'addon' ? 'Add-on' : 'Perpanjang') + '</span></div>' +
+            '<span class="meta">' + esc(fmtWaktu(waktu)) + '</span>' +
+          '</div>' +
+          '<div class="meta" style="margin-top:4px">Nominal: <b>' + esc(fmtHargaAdmin(nomAi, mataUang)) + '</b> &bull; Rujukan: <b style="font-family:monospace">' + esc(rujukan) + '</b></div>' +
+          '<div class="meta" style="margin-top:2px">Alasan: ' + esc(x.ai_alasan || 'nominal cocok, mata uang cocok, AI yakin, rujukan baru') + '</div>' +
+          '<div class="actions">' +
+            '<button class="danger small" data-ai-cancel-kode="' + esc(x.kode_warung) + '">Batalkan / Blokir Lisensi</button>' +
+          '</div>' +
+        '</div>';
+      }).join('');
+    }
+
+    if(!perluRows.length){
+      elPerlu.innerHTML = '<span class="meta">Tidak ada pesanan yang menunggu keputusan admin.</span>';
+    } else {
+      elPerlu.innerHTML = perluRows.map(function(x){
+        var id = ambilId(x);
+        var isAddon = x.type === 'addon';
+        var mataUang = x.mata_uang || 'MYR';
+        var hargaPaket = Number(x.harga_paket) || 0;
+        var hargaValid = x.harga_paket_tampilan !== undefined ? Number(x.harga_paket_tampilan) : (mataUang === 'IDR' ? Math.round(hargaPaket * 3000) : hargaPaket);
+        var nomAiRaw = x.ai_resit && typeof x.ai_resit.nominal === 'number' ? x.ai_resit.nominal : null;
+        var curAi = x.ai_resit && x.ai_resit.mata_uang ? x.ai_resit.mata_uang : (mataUang === 'IDR' ? 'Rp' : 'RM');
+        var nomAiTxt = nomAiRaw !== null ? fmtHargaAdmin(nomAiRaw, curAi === 'Rp' ? 'IDR' : 'MYR') : 'Tidak terbaca';
+        var rujukan = x.nomor_rujukan || (x.ai_resit && x.ai_resit.nomor_rujukan) || '-';
+        var alasanAi = x.ai_alasan || 'Menunggu pembacaan AI / verifikasi manual';
+        var jumlahBayar = Number(x.jumlah_dibayar) || 0;
+        var canApprove = Boolean(x.bukti_bayar) && hargaValid > 0 && jumlahBayar === hargaValid;
+        var btnZoom = x.bukti_bayar
+          ? '<button class="small" data-zoom-src="' + esc(x.bukti_bayar) + '">Lihat Gambar</button>'
+          : '';
+        return '<div class="item">' +
+          '<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">' +
+            '<div><b>' + esc(x.nama_warung || 'Tanpa Nama') + '</b> (' + esc(x.kode_warung) + ') <span class="badge ' + (isAddon ? 'addon' : 'verify') + '">' + esc(isAddon ? 'Add-on' : 'Perpanjang') + '</span></div>' +
+            '<span class="meta">' + esc(x.nomor_pesanan || '-') + '</span>' +
+          '</div>' +
+          '<div class="meta" style="margin-top:4px">Tagihan: <b>' + esc(fmtHargaAdmin(hargaValid, mataUang)) + '</b> &bull; Terbaca AI: <b>' + esc(nomAiTxt) + '</b></div>' +
+          '<div class="meta">Rujukan: <b style="font-family:monospace">' + esc(rujukan) + '</b></div>' +
+          '<div class="mismatch-warn" style="margin-top:4px">Alasan: ' + esc(alasanAi) + '</div>' +
+          '<div style="margin-top:6px"><input id="alasanAi_' + esc(x.type) + '_' + esc(id) + '" placeholder="Alasan jika tolak (wajib saat menolak)"></div>' +
+          '<div class="actions">' +
+            btnZoom +
+            '<button class="primary small" ' + (canApprove ? '' : 'disabled ') + 'data-ai-act="approve" data-type="' + esc(x.type) + '" data-id="' + esc(id) + '" data-kode="' + esc(x.kode_warung) + '" data-hari="' + esc(x.tambah_hari || 30) + '">Setuju</button>' +
+            '<button class="danger small" data-ai-act="tolak" data-type="' + esc(x.type) + '" data-id="' + esc(id) + '">Tolak</button>' +
+          '</div>' +
+        '</div>';
+      }).join('');
+    }
+  }catch(e){
+    elLulus.innerHTML = '<span class="meta">Gagal memuat daftar otomatis.</span>';
+    elPerlu.innerHTML = '<span class="meta">Gagal memuat daftar tinjauan.</span>';
+  }
+}
+
+document.getElementById('listLulusOtomatis').addEventListener('click', function(e){
+  var btn = e.target && e.target.closest ? e.target.closest('button[data-ai-cancel-kode]') : null;
+  if(!btn) return;
+  bukaDetailToko(btn.getAttribute('data-ai-cancel-kode') || '');
+});
+
+document.getElementById('listPerluKeputusan').addEventListener('click', async function(e){
+  var zBtn = e.target && e.target.closest ? e.target.closest('button[data-zoom-src]') : null;
+  if(zBtn){ lihatBukti(zBtn.getAttribute('data-zoom-src')); return; }
+  var btn = e.target && e.target.closest ? e.target.closest('button[data-ai-act]') : null;
+  if(!btn || btn.disabled) return;
+  var act = btn.getAttribute('data-ai-act');
+  var type = btn.getAttribute('data-type') || 'perpanjang';
+  var id = btn.getAttribute('data-id') || '';
+  if(act === 'approve'){
+    if(type === 'addon'){
+      await approveAddon(id, btn.getAttribute('data-kode') || '', '');
+    } else {
+      await approve(id, btn.getAttribute('data-kode') || '', btn.getAttribute('data-hari'));
+    }
+    return;
+  }
+  if(act === 'tolak'){
+    var inp = document.getElementById('alasanAi_' + type + '_' + id);
+    var alasan = inp ? inp.value.trim() : '';
+    if(!alasan){
+      setPesan('Wajib tulis alasan penolakan dulu.');
+      if(inp) inp.focus();
+      return;
+    }
+    var endpoint = type === 'addon' ? '/api/admin/addon/tolak' : '/api/admin/perpanjang/tolak';
+    var payload = type === 'addon' ? { rowId: id, alasan: alasan } : { reqId: id, alasan: alasan };
+    try{
+      var r = await adminPost(endpoint, payload);
+      if(!r.ok || !r.data || !r.data.ok){
+        setPesan((r.data && r.data.error) || 'Gagal tolak');
+        return;
+      }
+      setPesan('Pesanan ditolak.', true);
+      refreshSemuaAdmin();
+    }catch(err){
+      setPesan(err.message || 'Koneksi gagal');
+    }
+  }
+});
 
 async function loadList(){
   var url = '/api/admin/requests/list?type=perpanjang&status=' + encodeURIComponent(currentPayStatusFilter) + '&q=' + encodeURIComponent(currentSearchQuery);

@@ -124,6 +124,7 @@ const REDACTED_SECRET_KEYS = [
   'RESEND_API_KEY',
   'TELEGRAM_BOT_TOKEN',
   'TELEGRAM_CHAT_ID',
+  'TELEGRAM_WEBHOOK_SECRET',
   'PAYMENT_WEBHOOK_SECRET',
 ];
 
@@ -232,33 +233,83 @@ async function sendServerErrorAlertEmail(env, info) {
   }
 }
 
-async function sendServerErrorAlertTelegram(env, info) {
+function getTelegramConfig(env) {
   const token = String(env?.TELEGRAM_BOT_TOKEN || '').trim();
   const chatId = String(env?.TELEGRAM_CHAT_ID || '').trim();
-  if (!isBackupSecretSet(token) || !isBackupSecretSet(chatId)) {
-    return { sent: false, reason: 'TELEGRAM_BOT_TOKEN atau TELEGRAM_CHAT_ID belum diset' };
+  if (!isBackupSecretSet(token)) {
+    return { ok: false, token: '', chatId, reason: 'TELEGRAM_BOT_TOKEN belum diset' };
   }
   if (/[\s/?#]/.test(token)) {
-    return { sent: false, reason: 'TELEGRAM_BOT_TOKEN tidak valid' };
+    return { ok: false, token: '', chatId, reason: 'TELEGRAM_BOT_TOKEN tidak valid' };
+  }
+  return { ok: true, token, chatId, reason: '' };
+}
+
+async function callTelegramBotApi(env, apiMethod, payload) {
+  const cfg = getTelegramConfig(env);
+  if (!cfg.ok) {
+    return { sent: false, reason: cfg.reason };
   }
   try {
-    const endpoint = String(info?.endpoint || '-');
-    const pesan = sanitizeErrorMessage(info?.error || 'Server error', getRedactSecretsFromEnv(env, [token]));
-    const text = '[KasirMudah] SERVER_ERROR ' + endpoint + '\n' + formatServerErrorAlertText({ ...info, error: pesan });
-    const res = await fetch('https://api.telegram.org/bot' + token + '/sendMessage', {
+    const res = await fetch('https://api.telegram.org/bot' + cfg.token + '/' + apiMethod, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        chat_id: chatId,
-        text,
-        disable_web_page_preview: true,
-      }),
+      body: JSON.stringify(payload || {}),
     });
-    if (!res.ok) return { sent: false, reason: 'Telegram HTTP ' + res.status };
-    return { sent: true };
+    if (!res.ok) return { sent: false, status: res.status, reason: 'Telegram HTTP ' + res.status };
+    return { sent: true, status: res.status };
   } catch (err) {
-    return { sent: false, reason: sanitizeErrorMessage(err?.message || 'Gagal kirim alert Telegram', getRedactSecretsFromEnv(env, [token])) };
+    return { sent: false, reason: sanitizeErrorMessage(err?.message || 'Gagal kirim alert Telegram', getRedactSecretsFromEnv(env, [cfg.token])) };
   }
+}
+
+async function sendTelegramPaymentNotification(env, text, inlineButtons = null) {
+  const cfg = getTelegramConfig(env);
+  if (!cfg.ok || !isBackupSecretSet(cfg.chatId)) {
+    return { sent: false, reason: 'TELEGRAM_BOT_TOKEN atau TELEGRAM_CHAT_ID belum diset' };
+  }
+  const payload = {
+    chat_id: cfg.chatId,
+    text: String(text || '').slice(0, 4000),
+    disable_web_page_preview: true,
+  };
+  if (Array.isArray(inlineButtons) && inlineButtons.length > 0) {
+    payload.reply_markup = { inline_keyboard: inlineButtons };
+  }
+  return await callTelegramBotApi(env, 'sendMessage', payload);
+}
+
+async function answerTelegramCallback(env, callbackQueryId, text) {
+  if (!callbackQueryId) return { sent: false, reason: 'callback_query_id kosong' };
+  return await callTelegramBotApi(env, 'answerCallbackQuery', {
+    callback_query_id: String(callbackQueryId),
+    text: String(text || '').slice(0, 200),
+  });
+}
+
+async function editTelegramMessageText(env, chatId, messageId, text) {
+  if (!chatId || !messageId) return { sent: false, reason: 'chatId atau messageId kosong' };
+  return await callTelegramBotApi(env, 'editMessageText', {
+    chat_id: String(chatId),
+    message_id: messageId,
+    text: String(text || '').slice(0, 4000),
+    disable_web_page_preview: true,
+  });
+}
+
+async function sendServerErrorAlertTelegram(env, info) {
+  const cfg = getTelegramConfig(env);
+  if (!cfg.ok || !isBackupSecretSet(cfg.chatId)) {
+    return { sent: false, reason: 'TELEGRAM_BOT_TOKEN atau TELEGRAM_CHAT_ID belum diset' };
+  }
+  const endpoint = String(info?.endpoint || '-');
+  const pesan = sanitizeErrorMessage(info?.error || 'Server error', getRedactSecretsFromEnv(env, [cfg.token]));
+  const text = '[KasirMudah] SERVER_ERROR ' + endpoint + '\n' + formatServerErrorAlertText({ ...info, error: pesan });
+  return await callTelegramBotApi(env, 'sendMessage', {
+    chat_id: cfg.chatId,
+    text,
+    disable_web_page_preview: true,
+  });
 }
 
 function escapeHtmlSimple(s) {
@@ -800,7 +851,535 @@ function enrichPaymentRow(reqRow, type, meta, namaWarungFallback = '') {
     kode_cabang: m.kode_cabang || '',
     induk_kode: m.induk_kode || '',
     tier_pilihan: m.tier_pilihan || '',
+    ai_status: m.ai_status || '',
+    ai_alasan: m.ai_alasan || '',
+    ai_resit: (m.ai_resit && typeof m.ai_resit === 'object') ? m.ai_resit : null,
+    ai_dibaca_pada: m.ai_dibaca_pada || '',
+    nomor_rujukan: m.nomor_rujukan || (m.ai_resit && m.ai_resit.nomor_rujukan) || '',
+    diputuskan_oleh: m.diputuskan_oleh || m.diproses_oleh || '',
   };
+}
+
+function formatNominalSingkat(curSymbol, val) {
+  const num = Number(val);
+  if (!Number.isFinite(num)) return '';
+  if (curSymbol === 'Rp') return 'Rp' + Math.round(num).toLocaleString('id-ID');
+  return 'RM' + (Number.isInteger(num) ? String(num) : num.toFixed(2));
+}
+
+async function findDuplicateNomorRujukan(env, nomorRujukan, excludeReqId = '') {
+  const normRef = String(nomorRujukan || '').trim().toUpperCase();
+  if (!normRef) return { duplicate: false, matchReqId: '' };
+  const exclude = String(excludeReqId || '').trim();
+  const [perpMetas, addonMetas] = await Promise.all([
+    d1All(env, 'settings', 'SELECT * FROM settings WHERE "key" LIKE ?', ['pay_meta_perpanjang_%']),
+    d1All(env, 'settings', 'SELECT * FROM settings WHERE "key" LIKE ?', ['pay_meta_addon_%']),
+  ]);
+  const allRows = [...(perpMetas || []), ...(addonMetas || [])];
+  for (const row of allRows) {
+    const k = String(row.key || '');
+    const idFromKey = k.startsWith('pay_meta_perpanjang_')
+      ? k.slice('pay_meta_perpanjang_'.length)
+      : (k.startsWith('pay_meta_addon_') ? k.slice('pay_meta_addon_'.length) : '');
+    let parsed = null;
+    try { parsed = JSON.parse(String(row.value || '{}')); } catch (_) {}
+    if (!parsed || typeof parsed !== 'object') continue;
+    const entryId = String(parsed.reqId || idFromKey || '').trim();
+    if (exclude && entryId === exclude) continue;
+    const st = normalizePaymentStatus(parsed.status);
+    const isApproved = st === PAYMENT_STATUS.ACTIVE || parsed.ai_status === 'lulus_otomatis';
+    if (!isApproved) continue;
+    const existingRef = String(parsed.nomor_rujukan || (parsed.ai_resit && parsed.ai_resit.nomor_rujukan) || '').trim().toUpperCase();
+    if (existingRef && existingRef === normRef) {
+      return { duplicate: true, matchReqId: entryId };
+    }
+  }
+  return { duplicate: false, matchReqId: '' };
+}
+
+async function approvePerpanjangOrder(env, { reqId, kode = '', hari = 0, tier = '', periode = '', oleh = 'Admin', metaPatch = null }) {
+  const reqRow = await getD1RowById(env, 'perpanjang_requests', reqId);
+  if (!reqRow) return { ok: false, status: 404, error: 'Data perpanjang request tidak ditemukan.' };
+  const rowKode = String(reqRow.kode_warung || '').trim().toUpperCase();
+  const resolvedKode = String(kode || rowKode).trim().toUpperCase();
+  if (!resolvedKode || rowKode !== resolvedKode) {
+    return { ok: false, status: 400, error: 'Kode warung tidak sesuai dengan pesanan.' };
+  }
+  const meta = await getPaymentMeta(env, 'perpanjang', reqId);
+  const curStatus = normalizePaymentStatus((meta && meta.status) || reqRow.status);
+  if (curStatus !== PAYMENT_STATUS.WAITING_VERIFICATION) {
+    return {
+      ok: false,
+      status: 409,
+      alreadyDecided: true,
+      error: 'Hanya pesanan berstatus "' + PAYMENT_STATUS.WAITING_VERIFICATION + '" yang bisa disetujui (status sekarang: ' + curStatus + ').',
+    };
+  }
+  if (!meta || !meta.bukti_bayar) {
+    return { ok: false, status: 400, error: 'Bukti transfer wajib ada sebelum menyetujui.' };
+  }
+  const hariInput = parseInt(hari, 10) || parseInt(reqRow.tambah_hari, 10) || (String(meta.periode || '').toLowerCase() === 'tahunan' ? 365 : 30);
+  if (!hariInput || hariInput <= 0 || hariInput > 3650) {
+    return { ok: false, status: 400, error: 'reqId, kode, dan jumlah hari (> 0) wajib valid.' };
+  }
+  const hargaPaket = Number(meta.harga_paket) || 0;
+  const mataUang = meta.mata_uang || 'MYR'; // PERBAIKAN IDR: ambil mata uang dari payment meta
+  const hargaValidasi = mataUang === 'IDR' ? convertPriceToIdr(hargaPaket) : hargaPaket; // PERBAIKAN IDR: hitung nominal validasi sesuai mata uang
+  const labelUang = formatCurrencyLabel(mataUang); // PERBAIKAN IDR: label mata uang untuk pesan error
+  const jumlahDibayar = Number(meta.jumlah_dibayar) || 0;
+  if (!hargaValidasi || jumlahDibayar !== hargaValidasi) { // PERBAIKAN IDR: validasi jumlah dibayar terhadap hargaValidasi
+    return { ok: false, status: 400, error: 'Jumlah yang dibayar (' + labelUang + ' ' + jumlahDibayar.toLocaleString('id-ID') + ') tidak sama dengan harga paket (' + labelUang + ' ' + hargaValidasi.toLocaleString('id-ID') + ').' }; // PERBAIKAN IDR: pesan error dengan format mata uang
+  }
+
+  const lis = await findLicenseByKode(env, resolvedKode);
+  if (!lis) return { ok: false, status: 404, error: 'Lisensi tidak ketemu: ' + resolvedKode };
+  const lisId = lis.id || lis.$id;
+  const tz = await getShopTimezone(env, resolvedKode);
+  const todayStr = formatYmdInTz(new Date(), tz);
+  const isSetupApprove = isLicenseSetupServer(lis);
+  const isCabangTagihan = Boolean(meta.is_cabang || isCabangLicense(lis));
+
+  const hasTierInput = Boolean(tier && String(tier).trim());
+  const hasPeriodeInput = Boolean(periode && String(periode).trim());
+  let resolvedTier = hasTierInput
+    ? normalizeTier(tier, resolvedKode)
+    : (meta.tier_pilihan || meta.tier || inferTierFromPaket(reqRow && reqRow.paket, '') || normalizeTier(lis.tier, resolvedKode));
+  if (!resolvedTier || resolvedTier === 'TRIAL') resolvedTier = 'RM 29';
+  const resolvedPeriode = hasPeriodeInput
+    ? normalizePeriode(periode)
+    : (meta.periode || normalizePeriode('', (reqRow && reqRow.paket) || (hariInput >= 360 ? 'tahunan' : 'bulanan')));
+
+  const hariFinal = isSetupApprove ? (resolvedPeriode === 'tahunan' ? 365 : 30) : hariInput;
+  const currentExp = String(lis.sampai_tanggal || '').trim();
+  const baseYmd = isSetupApprove
+    ? todayStr
+    : ((/^\d{4}-\d{2}-\d{2}$/.test(currentExp) && currentExp >= todayStr) ? currentExp : todayStr);
+  const sampai = addDaysYmd(baseYmd, hariFinal);
+
+  const tQuota = getQuotaForTier(resolvedTier, resolvedKode);
+  const now = new Date().toISOString();
+  const nextKatalog = tQuota.katalog !== undefined
+    ? tQuota.katalog
+    : (normalizeTier(lis.tier, resolvedKode) === 'TRIAL' ? 0 : (Number(lis.katalog) || 0));
+
+  await d1Run(
+    env,
+    'UPDATE licenses SET sampai_tanggal = ?, aktif = ?, status = ?, tier = ?, periode = ?, max_kasir = ?, max_pelayan = ?, max_dapur = ?, max_staf_dapur = ?, max_meja = ?, max_menu = ?, katalog = ?, updated_at = ? WHERE id = ?',
+    [sampai, 1, 'aktif', resolvedTier, resolvedPeriode, tQuota.max_kasir, tQuota.max_pelayan, tQuota.max_dapur, tQuota.max_staf_dapur, tQuota.max_meja, tQuota.max_menu, nextKatalog, now, lisId]
+  );
+  await d1Run(
+    env,
+    'UPDATE perpanjang_requests SET status = ?, updated_at = ? WHERE id = ?',
+    [PAYMENT_STATUS.ACTIVE, now, reqId]
+  );
+  await savePaymentMeta(env, 'perpanjang', reqId, {
+    ...meta,
+    ...(metaPatch && typeof metaPatch === 'object' ? metaPatch : {}),
+    status: PAYMENT_STATUS.ACTIVE,
+    diproses_oleh: oleh,
+    diputuskan_oleh: oleh,
+    diproses_pada: now,
+  });
+  await writePaymentAuditLog(env, {
+    kode_warung: resolvedKode,
+    aksi: 'BAYAR_SETUJU',
+    oleh,
+    dari: PAYMENT_STATUS.WAITING_VERIFICATION,
+    ke: PAYMENT_STATUS.ACTIVE,
+    nomor_pesanan: meta.nomor_pesanan || '',
+    paket: meta.paket || reqRow.paket || '',
+    harga_paket: hargaPaket,
+    jumlah_dibayar: jumlahDibayar,
+    mata_uang: mataUang, // PERBAIKAN IDR: simpan mata uang ke audit log
+    waktu: now,
+  });
+  invalidateShopLicenseCache(env, resolvedKode);
+  return {
+    ok: true,
+    status: 200,
+    data: {
+      ok: true,
+      kode: resolvedKode,
+      status: PAYMENT_STATUS.ACTIVE,
+      status_lisensi: 'aktif',
+      is_cabang: isCabangTagihan,
+      nomor_pesanan: meta.nomor_pesanan || '',
+      sampai_tanggal: sampai,
+      tier: resolvedTier,
+      periode: resolvedPeriode,
+      tz,
+    },
+  };
+}
+
+async function rejectPerpanjangOrder(env, { reqId, alasan, oleh = 'Admin' }) {
+  const cleanAlasan = String(alasan || '').trim().slice(0, 300);
+  if (!reqId) return { ok: false, status: 400, error: 'reqId wajib diisi' };
+  if (!cleanAlasan) return { ok: false, status: 400, error: 'Alasan penolakan wajib diisi.' };
+  const reqRow = await getD1RowById(env, 'perpanjang_requests', reqId);
+  if (!reqRow) return { ok: false, status: 404, error: 'Data perpanjang request tidak ditemukan.' };
+  const meta = await getPaymentMeta(env, 'perpanjang', reqId);
+  const curStatus = normalizePaymentStatus((meta && meta.status) || reqRow.status);
+  if (curStatus !== PAYMENT_STATUS.WAITING_VERIFICATION) {
+    return {
+      ok: false,
+      status: 409,
+      alreadyDecided: true,
+      error: 'Hanya pesanan berstatus "' + PAYMENT_STATUS.WAITING_VERIFICATION + '" yang bisa ditolak (status sekarang: ' + curStatus + ').',
+    };
+  }
+  const now = new Date().toISOString();
+  const kode = String(reqRow.kode_warung || '').trim().toUpperCase();
+  await d1Run(env, 'UPDATE perpanjang_requests SET status = ?, updated_at = ? WHERE id = ?', [PAYMENT_STATUS.REJECTED, now, reqId]);
+  await savePaymentMeta(env, 'perpanjang', reqId, {
+    ...(meta || { reqId, type: 'perpanjang', kode_warung: kode, paket: reqRow.paket }),
+    status: PAYMENT_STATUS.REJECTED,
+    alasan_tolak: cleanAlasan,
+    diproses_oleh: oleh,
+    diputuskan_oleh: oleh,
+    diproses_pada: now,
+  });
+  await writePaymentAuditLog(env, {
+    kode_warung: kode,
+    aksi: 'BAYAR_TOLAK',
+    oleh,
+    dari: PAYMENT_STATUS.WAITING_VERIFICATION,
+    ke: PAYMENT_STATUS.REJECTED,
+    nomor_pesanan: (meta && meta.nomor_pesanan) || '',
+    paket: (meta && meta.paket) || reqRow.paket || '',
+    harga_paket: (meta && meta.harga_paket) || 0,
+    jumlah_dibayar: (meta && meta.jumlah_dibayar) || 0,
+    alasan: cleanAlasan,
+    waktu: now,
+  });
+  return { ok: true, status: 200, data: { ok: true, status: PAYMENT_STATUS.REJECTED, alasan_tolak: cleanAlasan } };
+}
+
+async function approveAddonOrder(env, { rowId, oleh = 'Admin', metaPatch = null }) {
+  if (!rowId) return { ok: false, status: 400, error: 'rowId wajib diisi' };
+  const reqRow = await getD1RowById(env, 'addon_requests', rowId);
+  if (!reqRow) return { ok: false, status: 404, error: 'Data add-on request tidak ditemukan' };
+  const meta = await getPaymentMeta(env, 'addon', rowId);
+  const curStatus = normalizePaymentStatus((meta && meta.status) || reqRow.status);
+  if (curStatus !== PAYMENT_STATUS.WAITING_VERIFICATION) {
+    return {
+      ok: false,
+      status: 409,
+      alreadyDecided: true,
+      error: 'Hanya pesanan berstatus "' + PAYMENT_STATUS.WAITING_VERIFICATION + '" yang bisa disetujui (status sekarang: ' + curStatus + ').',
+    };
+  }
+  if (!meta || !meta.bukti_bayar) {
+    return { ok: false, status: 400, error: 'Bukti transfer wajib ada sebelum menyetujui.' };
+  }
+  const jenis = String(reqRow.jenis_addon || '').trim().toLowerCase();
+  const hargaPaket = Number(meta.harga_paket) || ADDON_PRICES_RM[jenis] || 0;
+  const mataUang = meta.mata_uang || 'MYR'; // PERBAIKAN IDR: ambil mata uang dari payment meta
+  const hargaValidasi = mataUang === 'IDR' ? convertPriceToIdr(hargaPaket) : hargaPaket; // PERBAIKAN IDR: hitung nominal validasi sesuai mata uang
+  const labelUang = formatCurrencyLabel(mataUang); // PERBAIKAN IDR: label mata uang untuk pesan error
+  const jumlahDibayar = Number(meta.jumlah_dibayar) || 0;
+  if (!hargaValidasi || jumlahDibayar !== hargaValidasi) { // PERBAIKAN IDR: validasi jumlah dibayar terhadap hargaValidasi
+    return { ok: false, status: 400, error: 'Jumlah yang dibayar (' + labelUang + ' ' + jumlahDibayar.toLocaleString('id-ID') + ') tidak sama dengan harga paket (' + labelUang + ' ' + hargaValidasi.toLocaleString('id-ID') + ').' }; // PERBAIKAN IDR: pesan error dengan format mata uang
+  }
+
+  const kode = String(reqRow.kode_warung || '').trim().toUpperCase();
+  const jLama = Number(reqRow.jumlah_lama) || 0;
+  const jBaru = Number(reqRow.jumlah_baru);
+  const delta = jBaru - jLama;
+  const featureOnlyAddons = ['katalog', 'laporan', 'backup', 'offline', 'grow'];
+  if (!featureOnlyAddons.includes(jenis) && (!Number.isFinite(delta) || delta <= 0)) {
+    return { ok: false, status: 400, error: 'Delta jumlah tidak valid: ' + delta };
+  }
+  const lis = await findLicenseByKode(env, kode);
+  if (!lis) return { ok: false, status: 404, error: 'Lisensi tidak ketemu: ' + kode };
+  const hasExplicitTier = Boolean(lis.tier && String(lis.tier).trim());
+  const currentTier = normalizeTier(lis.tier, kode);
+  if (currentTier === 'RM 99' || currentTier === 'TRIAL') {
+    return { ok: false, status: 403, error: 'Paket ' + currentTier + ' sudah termasuk semua fitur dan kuota.' };
+  }
+  if (jenis === 'katalog' && hasExplicitTier && currentTier === 'RM 29') {
+    return { ok: false, status: 403, error: 'Fitur Katalog hanya untuk paket RM 59 ke atas.' };
+  }
+  const lisId = lis.id || lis.$id;
+  const patchLisensi = {};
+  if (jenis === 'meja') patchLisensi.max_meja = (Number(lis.max_meja) || 0) + delta;
+  else if (jenis === 'pelayan') patchLisensi.max_pelayan = (Number(lis.max_pelayan) || 0) + delta;
+  else if (jenis === 'kasir') patchLisensi.max_kasir = (Number(lis.max_kasir) || 0) + delta;
+  else if (jenis === 'dapur') {
+    patchLisensi.max_dapur = (Number(lis.max_dapur) || 0) + delta;
+    if (lis.max_staf_dapur !== undefined) patchLisensi.max_staf_dapur = (Number(lis.max_staf_dapur) || 0) + delta;
+  }
+  else if (jenis === 'menu') patchLisensi.max_menu = (Number(lis.max_menu) || 0) + delta;
+  else if (jenis === 'katalog') patchLisensi.katalog = 1;
+  else if (!['laporan', 'backup', 'offline', 'grow'].includes(jenis)) {
+    return { ok: false, status: 400, error: 'Jenis add-on tidak valid: ' + reqRow.jenis_addon };
+  }
+
+  const now = new Date().toISOString();
+  if (Object.keys(patchLisensi).length > 0) {
+    const cols = Object.keys(patchLisensi);
+    const sets = cols.map(c => c + ' = ?');
+    sets.push('updated_at = ?');
+    const vals = [...cols.map(c => patchLisensi[c]), now, lisId];
+    await d1Run(env, 'UPDATE licenses SET ' + sets.join(', ') + ' WHERE id = ?', vals);
+  } else {
+    const addonKey = 'addons_' + kode;
+    const existingSet = await d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', [addonKey]);
+    let curObj = {};
+    if (existingSet && existingSet.value) { try { curObj = JSON.parse(String(existingSet.value)) || {}; } catch (_) {} }
+    curObj[jenis] = true;
+    const valStr = JSON.stringify(curObj);
+    if (existingSet) {
+      await d1Run(env, 'UPDATE settings SET value = ?, updated_at = ? WHERE id = ?', [valStr, now, existingSet.id]);
+    } else {
+      await d1Run(env, 'INSERT INTO settings (id, "key", value, created_at, updated_at) VALUES (?, ?, ?, ?, ?)', [makeRowIdSafe(), addonKey, valStr, now, now]);
+    }
+  }
+  await d1Run(env, 'UPDATE addon_requests SET status = ?, updated_at = ? WHERE id = ?', [PAYMENT_STATUS.ACTIVE, now, rowId]);
+  await savePaymentMeta(env, 'addon', rowId, {
+    ...meta,
+    ...(metaPatch && typeof metaPatch === 'object' ? metaPatch : {}),
+    status: PAYMENT_STATUS.ACTIVE,
+    diproses_oleh: oleh,
+    diputuskan_oleh: oleh,
+    diproses_pada: now,
+  });
+  await writePaymentAuditLog(env, {
+    kode_warung: kode,
+    aksi: 'BAYAR_SETUJU',
+    oleh,
+    dari: PAYMENT_STATUS.WAITING_VERIFICATION,
+    ke: PAYMENT_STATUS.ACTIVE,
+    nomor_pesanan: meta.nomor_pesanan || '',
+    paket: meta.paket || reqRow.paket || '',
+    harga_paket: hargaPaket,
+    jumlah_dibayar: jumlahDibayar,
+    mata_uang: mataUang, // PERBAIKAN IDR: simpan mata uang ke audit log
+    waktu: now,
+  });
+  invalidateShopLicenseCache(env, kode);
+  return {
+    ok: true,
+    status: 200,
+    data: { ok: true, kode, status: PAYMENT_STATUS.ACTIVE, nomor_pesanan: meta.nomor_pesanan || '', jenis, delta, patchLisensi },
+  };
+}
+
+async function rejectAddonOrder(env, { rowId, alasan, oleh = 'Admin' }) {
+  const cleanAlasan = String(alasan || '').trim().slice(0, 300);
+  if (!rowId) return { ok: false, status: 400, error: 'rowId wajib diisi' };
+  if (!cleanAlasan) return { ok: false, status: 400, error: 'Alasan penolakan wajib diisi.' };
+  const reqRow = await getD1RowById(env, 'addon_requests', rowId);
+  if (!reqRow) return { ok: false, status: 404, error: 'Data add-on request tidak ditemukan' };
+  const meta = await getPaymentMeta(env, 'addon', rowId);
+  const curStatus = normalizePaymentStatus((meta && meta.status) || reqRow.status);
+  if (curStatus !== PAYMENT_STATUS.WAITING_VERIFICATION) {
+    return {
+      ok: false,
+      status: 409,
+      alreadyDecided: true,
+      error: 'Hanya pesanan berstatus "' + PAYMENT_STATUS.WAITING_VERIFICATION + '" yang bisa ditolak (status sekarang: ' + curStatus + ').',
+    };
+  }
+  const now = new Date().toISOString();
+  const kode = String(reqRow.kode_warung || '').trim().toUpperCase();
+  await d1Run(env, 'UPDATE addon_requests SET status = ?, updated_at = ? WHERE id = ?', [PAYMENT_STATUS.REJECTED, now, rowId]);
+  await savePaymentMeta(env, 'addon', rowId, {
+    ...(meta || { reqId: rowId, type: 'addon', kode_warung: kode, paket: reqRow.paket }),
+    status: PAYMENT_STATUS.REJECTED,
+    alasan_tolak: cleanAlasan,
+    diproses_oleh: oleh,
+    diputuskan_oleh: oleh,
+    diproses_pada: now,
+  });
+  await writePaymentAuditLog(env, {
+    kode_warung: kode,
+    aksi: 'BAYAR_TOLAK',
+    oleh,
+    dari: PAYMENT_STATUS.WAITING_VERIFICATION,
+    ke: PAYMENT_STATUS.REJECTED,
+    nomor_pesanan: (meta && meta.nomor_pesanan) || '',
+    paket: (meta && meta.paket) || reqRow.paket || '',
+    harga_paket: (meta && meta.harga_paket) || 0,
+    jumlah_dibayar: (meta && meta.jumlah_dibayar) || 0,
+    alasan: cleanAlasan,
+    waktu: now,
+  });
+  return { ok: true, status: 200, data: { ok: true, status: PAYMENT_STATUS.REJECTED, alasan_tolak: cleanAlasan } };
+}
+
+async function evaluasiResitOtomatis(env, { type, reqId, dataUrlGambar = '' }) {
+  try {
+    const cleanType = type === 'addon' ? 'addon' : 'perpanjang';
+    const table = cleanType === 'addon' ? 'addon_requests' : 'perpanjang_requests';
+    const cleanId = String(reqId || '').trim();
+    if (!cleanId) return { ok: false, skipped: true, reason: 'reqId_kosong' };
+
+    const reqBefore = await getD1RowById(env, table, cleanId);
+    const metaBefore = await getPaymentMeta(env, cleanType, cleanId);
+    if (!reqBefore || !metaBefore) return { ok: false, skipped: true, reason: 'pesanan_tidak_ditemukan' };
+
+    const statusBefore = normalizePaymentStatus(metaBefore.status || reqBefore.status);
+    if (statusBefore !== PAYMENT_STATUS.WAITING_VERIFICATION || metaBefore.ai_status === 'lulus_otomatis') {
+      return { ok: true, skipped: true, reason: 'already_decided' };
+    }
+
+    const imgUrl = dataUrlGambar || metaBefore.bukti_bayar || '';
+    const aiOut = await bacaResit(env, imgUrl);
+
+    const reqRow = await getD1RowById(env, table, cleanId);
+    const meta = await getPaymentMeta(env, cleanType, cleanId);
+    if (!reqRow || !meta) return { ok: false, skipped: true, reason: 'pesanan_tidak_ditemukan' };
+
+    const curStatus = normalizePaymentStatus(meta.status || reqRow.status);
+    if (curStatus !== PAYMENT_STATUS.WAITING_VERIFICATION || meta.ai_status === 'lulus_otomatis') {
+      return { ok: true, skipped: true, reason: 'already_decided' };
+    }
+
+    const nowIso = new Date().toISOString();
+    const kode = String(reqRow.kode_warung || meta.kode_warung || '').trim().toUpperCase();
+    const namaWarung = String(meta.nama_warung || '').trim();
+    const warungLabel = namaWarung ? (kode + ' / ' + namaWarung) : kode;
+
+    const jenisAddon = cleanType === 'addon' ? String(reqRow.jenis_addon || '').trim().toLowerCase() : '';
+    const hargaPaket = Number(meta.harga_paket) || (cleanType === 'addon' ? (ADDON_PRICES_RM[jenisAddon] || 0) : 0);
+    const mataUangMeta = String(meta.mata_uang || 'MYR').toUpperCase();
+    const expectedCurrency = mataUangMeta === 'IDR' ? 'Rp' : 'RM';
+    const hargaValidasi = mataUangMeta === 'IDR' ? convertPriceToIdr(hargaPaket) : hargaPaket;
+    const cbJenis = cleanType === 'addon' ? 'tambahan' : 'perpanjang';
+    const inlineButtons = [[
+      { text: 'Lulus', callback_data: 'bayar:lulus:' + cbJenis + ':' + cleanId },
+      { text: 'Tolak', callback_data: 'bayar:tolak:' + cbJenis + ':' + cleanId },
+    ]];
+
+    if (!aiOut || !aiOut.ok || !aiOut.hasil) {
+      const alasanGagal = 'AI gagal/timeout: ' + String((aiOut && aiOut.alasan) || 'tidak_diketahui').slice(0, 120);
+      const aiResitEmpty = {
+        nominal: null,
+        mata_uang: null,
+        tanggal: null,
+        penerima: null,
+        nomor_rujukan: null,
+        pengirim: null,
+        yakin: false,
+        waktu_dibaca: nowIso,
+      };
+      await savePaymentMeta(env, cleanType, cleanId, {
+        ...meta,
+        ai_resit: aiResitEmpty,
+        ai_status: 'perlu_keputusan_admin',
+        ai_alasan: alasanGagal,
+        ai_dibaca_pada: nowIso,
+        nomor_rujukan: '',
+      });
+      const tgText =
+        'Peringatan: AI gagal membaca resit, pesanan masuk keputusan manual.\n' +
+        'Warung: ' + warungLabel + '\n' +
+        'Tagihan: ' + formatNominalSingkat(expectedCurrency, hargaValidasi) + '\n' +
+        'Nominal terbaca: tidak terbaca\n' +
+        'Alasan: ' + alasanGagal;
+      const tgRes = await sendTelegramPaymentNotification(env, tgText, inlineButtons);
+      return { ok: true, keputusan: 'perlu_keputusan_admin', alasan: alasanGagal, telegramSent: Boolean(tgRes && tgRes.sent) };
+    }
+
+    const h = aiOut.hasil;
+    const aiResitRecord = {
+      nominal: h.nominal,
+      mata_uang: h.mata_uang,
+      tanggal: h.tanggal,
+      penerima: h.penerima,
+      nomor_rujukan: h.nomor_rujukan,
+      pengirim: h.pengirim,
+      yakin: h.yakin === true,
+      waktu_dibaca: nowIso,
+    };
+
+    const reasons = [];
+    if (h.nominal === null) {
+      reasons.push('nominal tidak terbaca');
+    } else if (!hargaValidasi || h.nominal !== hargaValidasi) {
+      reasons.push('nominal tidak cocok: dibayar ' + formatNominalSingkat(h.mata_uang || expectedCurrency, h.nominal) + ', tagihan ' + formatNominalSingkat(expectedCurrency, hargaValidasi));
+    }
+    if (h.mata_uang !== expectedCurrency) {
+      reasons.push('mata uang tidak cocok: terbaca ' + (h.mata_uang || '-') + ', tagihan ' + expectedCurrency);
+    }
+    if (h.yakin !== true) {
+      reasons.push('AI tidak yakin');
+    }
+    if (!h.nomor_rujukan) {
+      reasons.push('nomor rujukan tidak terbaca');
+    } else {
+      const dup = await findDuplicateNomorRujukan(env, h.nomor_rujukan, cleanId);
+      if (dup.duplicate) {
+        reasons.push('rujukan sudah pernah dipakai');
+      }
+    }
+
+    if (reasons.length === 0) {
+      const aiAlasan = 'nominal cocok, mata uang cocok, AI yakin, rujukan baru';
+      const metaPatch = {
+        ai_resit: aiResitRecord,
+        ai_status: 'lulus_otomatis',
+        ai_alasan: aiAlasan,
+        ai_dibaca_pada: nowIso,
+        nomor_rujukan: h.nomor_rujukan,
+      };
+      const approveRes = cleanType === 'addon'
+        ? await approveAddonOrder(env, { rowId: cleanId, oleh: 'AI_OTOMATIS', metaPatch })
+        : await approvePerpanjangOrder(env, { reqId: cleanId, kode, hari: reqRow.tambah_hari, oleh: 'AI_OTOMATIS', metaPatch });
+
+      if (approveRes && approveRes.ok) {
+        const tgText = 'Lulus otomatis: warung ' + warungLabel + ', ' + formatNominalSingkat(expectedCurrency, h.nominal) + ', rujukan ' + h.nomor_rujukan + ', lisensi aktif. Silakan cocokkan mutasi.';
+        const tgRes = await sendTelegramPaymentNotification(env, tgText);
+        return { ok: true, keputusan: 'lulus_otomatis', alasan: aiAlasan, telegramSent: Boolean(tgRes && tgRes.sent) };
+      }
+
+      if (approveRes && approveRes.alreadyDecided) {
+        return { ok: true, skipped: true, reason: 'already_decided' };
+      }
+
+      const fallbackAlasan = String((approveRes && approveRes.error) || 'validasi aktivasi gagal').slice(0, 200);
+      await savePaymentMeta(env, cleanType, cleanId, {
+        ...meta,
+        ai_resit: aiResitRecord,
+        ai_status: 'perlu_keputusan_admin',
+        ai_alasan: fallbackAlasan,
+        ai_dibaca_pada: nowIso,
+        nomor_rujukan: h.nomor_rujukan || '',
+      });
+      const tgText =
+        'Perlu keputusan admin: warung ' + warungLabel + '\n' +
+        'Tagihan: ' + formatNominalSingkat(expectedCurrency, hargaValidasi) + '\n' +
+        'Nominal terbaca: ' + formatNominalSingkat(h.mata_uang || expectedCurrency, h.nominal) + '\n' +
+        'Rujukan: ' + (h.nomor_rujukan || '-') + '\n' +
+        'Alasan: ' + fallbackAlasan;
+      const tgRes = await sendTelegramPaymentNotification(env, tgText, inlineButtons);
+      return { ok: true, keputusan: 'perlu_keputusan_admin', alasan: fallbackAlasan, telegramSent: Boolean(tgRes && tgRes.sent) };
+    }
+
+    const aiAlasan = reasons.join('; ');
+    await savePaymentMeta(env, cleanType, cleanId, {
+      ...meta,
+      ai_resit: aiResitRecord,
+      ai_status: 'perlu_keputusan_admin',
+      ai_alasan: aiAlasan,
+      ai_dibaca_pada: nowIso,
+      nomor_rujukan: h.nomor_rujukan || '',
+    });
+    const nominalTerbacaTxt = h.nominal !== null
+      ? formatNominalSingkat(h.mata_uang || expectedCurrency, h.nominal)
+      : 'tidak terbaca';
+    const tgText =
+      'Perlu keputusan admin: warung ' + warungLabel + '\n' +
+      'Tagihan: ' + formatNominalSingkat(expectedCurrency, hargaValidasi) + '\n' +
+      'Nominal terbaca: ' + nominalTerbacaTxt + '\n' +
+      'Rujukan: ' + (h.nomor_rujukan || '-') + '\n' +
+      'Alasan: ' + aiAlasan;
+    const tgRes = await sendTelegramPaymentNotification(env, tgText, inlineButtons);
+    return { ok: true, keputusan: 'perlu_keputusan_admin', alasan: aiAlasan, telegramSent: Boolean(tgRes && tgRes.sent) };
+  } catch (err) {
+    return { ok: false, alasan: sanitizeErrorMessage(err?.message || 'evaluasi_gagal', getRedactSecretsFromEnv(env)) };
+  }
 }
 
 function computeDaysDiffYmd(targetYmd, baseYmd) {
@@ -5854,32 +6433,18 @@ async function sendBackupAlertEmail(env, detail) {
 }
 
 async function sendBackupAlertTelegram(env, detail) {
-  const token = String(env?.TELEGRAM_BOT_TOKEN || '').trim();
-  const chatId = String(env?.TELEGRAM_CHAT_ID || '').trim();
-  if (!isBackupSecretSet(token) || !isBackupSecretSet(chatId)) {
+  const cfg = getTelegramConfig(env);
+  if (!cfg.ok || !isBackupSecretSet(cfg.chatId)) {
     return { sent: false, reason: 'TELEGRAM_BOT_TOKEN atau TELEGRAM_CHAT_ID belum diset' };
   }
-  if (/[\s/?#]/.test(token)) {
-    return { sent: false, reason: 'TELEGRAM_BOT_TOKEN tidak valid' };
-  }
-  try {
-    const dateYmd = String(detail?.date || '');
-    const reason = sanitizeErrorMessage(detail?.error || 'Backup gagal', getRedactSecretsFromEnv(env, [token]));
-    const text = '[KasirMudah] BACKUP_FAIL ' + dateYmd + '\n' + formatBackupAlertText({ ...detail, error: reason }, env);
-    const res = await fetch('https://api.telegram.org/bot' + token + '/sendMessage', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        chat_id: chatId,
-        text,
-        disable_web_page_preview: true,
-      }),
-    });
-    if (!res.ok) return { sent: false, reason: 'Telegram HTTP ' + res.status };
-    return { sent: true };
-  } catch (err) {
-    return { sent: false, reason: sanitizeErrorMessage(err?.message || 'Gagal kirim alert Telegram', getRedactSecretsFromEnv(env, [token])) };
-  }
+  const dateYmd = String(detail?.date || '');
+  const reason = sanitizeErrorMessage(detail?.error || 'Backup gagal', getRedactSecretsFromEnv(env, [cfg.token]));
+  const text = '[KasirMudah] BACKUP_FAIL ' + dateYmd + '\n' + formatBackupAlertText({ ...detail, error: reason }, env);
+  return await callTelegramBotApi(env, 'sendMessage', {
+    chat_id: cfg.chatId,
+    text,
+    disable_web_page_preview: true,
+  });
 }
 
 async function requestD1ExportSignedUrl(env, accountId, databaseId, apiToken, opts = {}) {
@@ -6980,10 +7545,15 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           });
         }
         if (statusParam && statusParam.toLowerCase() !== 'all' && statusParam.toLowerCase() !== 'semua') {
-          if (statusParam.toLowerCase() === 'menunggu') {
+          const sp = statusParam.toLowerCase();
+          if (sp === 'menunggu') {
             enriched = enriched.filter((r) => r.status === PAYMENT_STATUS.WAITING_VERIFICATION || r.status === PAYMENT_STATUS.WAITING_PAYMENT);
-          } else if (statusParam.toLowerCase() === 'mau habis') {
+          } else if (sp === 'mau habis') {
             enriched = enriched.filter((r) => expiringKodes.has(String(r.kode_warung || '').trim().toUpperCase()));
+          } else if (sp === 'lulus_otomatis') {
+            enriched = enriched.filter((r) => r.ai_status === 'lulus_otomatis');
+          } else if (sp === 'perlu_keputusan_admin') {
+            enriched = enriched.filter((r) => r.status === PAYMENT_STATUS.WAITING_VERIFICATION && r.ai_status !== 'lulus_otomatis');
           } else {
             const target = normalizePaymentStatus(statusParam);
             enriched = enriched.filter((r) => r.status === target);
@@ -7362,265 +7932,41 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const kode = String(body?.kode || '').trim().toUpperCase();
         const hari = parseInt(body?.hari, 10) || 0;
         if (!reqId || !kode || !hari || hari <= 0 || hari > 3650) return json({ ok: false, error: 'reqId, kode, dan jumlah hari (> 0) wajib valid.' }, 400);
-
-        const reqRow = await getD1RowById(env, 'perpanjang_requests', reqId);
-        if (!reqRow) return json({ ok: false, error: 'Data perpanjang request tidak ditemukan.' }, 404);
-        if (String(reqRow.kode_warung || '').trim().toUpperCase() !== kode) {
-          return json({ ok: false, error: 'Kode warung tidak sesuai dengan pesanan.' }, 400);
-        }
-        const meta = await getPaymentMeta(env, 'perpanjang', reqId);
-        const curStatus = normalizePaymentStatus((meta && meta.status) || reqRow.status);
-        if (curStatus !== PAYMENT_STATUS.WAITING_VERIFICATION) {
-          return json({ ok: false, error: 'Hanya pesanan berstatus "' + PAYMENT_STATUS.WAITING_VERIFICATION + '" yang bisa disetujui (status sekarang: ' + curStatus + ').' }, 409);
-        }
-        if (!meta || !meta.bukti_bayar) {
-          return json({ ok: false, error: 'Bukti transfer wajib ada sebelum menyetujui.' }, 400);
-        }
-        const hargaPaket = Number(meta.harga_paket) || 0;
-        const mataUang = meta.mata_uang || 'MYR'; // PERBAIKAN IDR: ambil mata uang dari payment meta
-        const hargaValidasi = mataUang === 'IDR' ? convertPriceToIdr(hargaPaket) : hargaPaket; // PERBAIKAN IDR: hitung nominal validasi sesuai mata uang
-        const labelUang = formatCurrencyLabel(mataUang); // PERBAIKAN IDR: label mata uang untuk pesan error
-        const jumlahDibayar = Number(meta.jumlah_dibayar) || 0;
-        if (!hargaValidasi || jumlahDibayar !== hargaValidasi) { // PERBAIKAN IDR: validasi jumlah dibayar terhadap hargaValidasi
-          return json({ ok: false, error: 'Jumlah yang dibayar (' + labelUang + ' ' + jumlahDibayar.toLocaleString('id-ID') + ') tidak sama dengan harga paket (' + labelUang + ' ' + hargaValidasi.toLocaleString('id-ID') + ').' }, 400); // PERBAIKAN IDR: pesan error dengan format mata uang
-        }
-
-        const lis = await findLicenseByKode(env, kode);
-        if (!lis) return json({ ok: false, error: 'Lisensi tidak ketemu: ' + kode }, 404);
-        const lisId = lis.id || lis.$id;
-        const tz = await getShopTimezone(env, kode);
-        const todayStr = formatYmdInTz(new Date(), tz);
-        const isSetupApprove = isLicenseSetupServer(lis);
-        const isCabangTagihan = Boolean(meta.is_cabang || isCabangLicense(lis));
-
-        const hasTierInput = Boolean(body?.tier && String(body.tier).trim());
-        const hasPeriodeInput = Boolean(body?.periode && String(body.periode).trim());
-        let resolvedTier = hasTierInput
-          ? normalizeTier(body.tier, kode)
-          : (meta.tier_pilihan || meta.tier || inferTierFromPaket(reqRow && reqRow.paket, '') || normalizeTier(lis.tier, kode));
-        if (!resolvedTier || resolvedTier === 'TRIAL') resolvedTier = 'RM 29';
-        const resolvedPeriode = hasPeriodeInput
-          ? normalizePeriode(body.periode)
-          : (meta.periode || normalizePeriode('', (reqRow && reqRow.paket) || (hari >= 360 ? 'tahunan' : 'bulanan')));
-
-        const hariFinal = isSetupApprove ? (resolvedPeriode === 'tahunan' ? 365 : 30) : hari;
-        const currentExp = String(lis.sampai_tanggal || '').trim();
-        const baseYmd = isSetupApprove
-          ? todayStr
-          : ((/^\d{4}-\d{2}-\d{2}$/.test(currentExp) && currentExp >= todayStr) ? currentExp : todayStr);
-        const sampai = addDaysYmd(baseYmd, hariFinal);
-
-        const tQuota = getQuotaForTier(resolvedTier, kode);
-        const now = new Date().toISOString();
-        const nextKatalog = tQuota.katalog !== undefined
-          ? tQuota.katalog
-          : (normalizeTier(lis.tier, kode) === 'TRIAL' ? 0 : (Number(lis.katalog) || 0));
-
-        await d1Run(
-          env,
-          'UPDATE licenses SET sampai_tanggal = ?, aktif = ?, status = ?, tier = ?, periode = ?, max_kasir = ?, max_pelayan = ?, max_dapur = ?, max_staf_dapur = ?, max_meja = ?, max_menu = ?, katalog = ?, updated_at = ? WHERE id = ?',
-          [sampai, 1, 'aktif', resolvedTier, resolvedPeriode, tQuota.max_kasir, tQuota.max_pelayan, tQuota.max_dapur, tQuota.max_staf_dapur, tQuota.max_meja, tQuota.max_menu, nextKatalog, now, lisId]
-        );
-        await d1Run(
-          env,
-          'UPDATE perpanjang_requests SET status = ?, updated_at = ? WHERE id = ?',
-          [PAYMENT_STATUS.ACTIVE, now, reqId]
-        );
-        await savePaymentMeta(env, 'perpanjang', reqId, {
-          ...meta,
-          status: PAYMENT_STATUS.ACTIVE,
-          diproses_oleh: 'Admin',
-          diproses_pada: now,
-        });
-        await writePaymentAuditLog(env, {
-          kode_warung: kode,
-          aksi: 'BAYAR_SETUJU',
+        const res = await approvePerpanjangOrder(env, {
+          reqId,
+          kode,
+          hari,
+          tier: body?.tier,
+          periode: body?.periode,
           oleh: 'Admin',
-          dari: PAYMENT_STATUS.WAITING_VERIFICATION,
-          ke: PAYMENT_STATUS.ACTIVE,
-          nomor_pesanan: meta.nomor_pesanan || '',
-          paket: meta.paket || reqRow.paket || '',
-          harga_paket: hargaPaket,
-          jumlah_dibayar: jumlahDibayar,
-          mata_uang: mataUang, // PERBAIKAN IDR: simpan mata uang ke audit log
-          waktu: now,
         });
-        invalidateShopLicenseCache(env, kode);
-        return json({ ok: true, kode, status: PAYMENT_STATUS.ACTIVE, status_lisensi: 'aktif', is_cabang: isCabangTagihan, nomor_pesanan: meta.nomor_pesanan || '', sampai_tanggal: sampai, tier: resolvedTier, periode: resolvedPeriode, tz });
+        if (!res.ok) return json({ ok: false, error: res.error }, res.status || 400);
+        return json(res.data);
       }
       if (path === '/api/admin/perpanjang/tolak' && method === 'POST') {
         let body = {}; try { body = await request.json(); } catch (_) {}
         const reqId = String(body?.reqId || '').trim();
         const alasan = String(body?.alasan || '').trim().slice(0, 300);
-        if (!reqId) return json({ ok: false, error: 'reqId wajib diisi' }, 400);
-        if (!alasan) return json({ ok: false, error: 'Alasan penolakan wajib diisi.' }, 400);
-        const reqRow = await getD1RowById(env, 'perpanjang_requests', reqId);
-        if (!reqRow) return json({ ok: false, error: 'Data perpanjang request tidak ditemukan.' }, 404);
-        const meta = await getPaymentMeta(env, 'perpanjang', reqId);
-        const curStatus = normalizePaymentStatus((meta && meta.status) || reqRow.status);
-        if (curStatus !== PAYMENT_STATUS.WAITING_VERIFICATION) {
-          return json({ ok: false, error: 'Hanya pesanan berstatus "' + PAYMENT_STATUS.WAITING_VERIFICATION + '" yang bisa ditolak (status sekarang: ' + curStatus + ').' }, 409);
-        }
-        const now = new Date().toISOString();
-        const kode = String(reqRow.kode_warung || '').trim().toUpperCase();
-        await d1Run(env, 'UPDATE perpanjang_requests SET status = ?, updated_at = ? WHERE id = ?', [PAYMENT_STATUS.REJECTED, now, reqId]);
-        await savePaymentMeta(env, 'perpanjang', reqId, {
-          ...(meta || { reqId, type: 'perpanjang', kode_warung: kode, paket: reqRow.paket }),
-          status: PAYMENT_STATUS.REJECTED,
-          alasan_tolak: alasan,
-          diproses_oleh: 'Admin',
-          diproses_pada: now,
-        });
-        await writePaymentAuditLog(env, {
-          kode_warung: kode,
-          aksi: 'BAYAR_TOLAK',
-          oleh: 'Admin',
-          dari: PAYMENT_STATUS.WAITING_VERIFICATION,
-          ke: PAYMENT_STATUS.REJECTED,
-          nomor_pesanan: (meta && meta.nomor_pesanan) || '',
-          paket: (meta && meta.paket) || reqRow.paket || '',
-          harga_paket: (meta && meta.harga_paket) || 0,
-          jumlah_dibayar: (meta && meta.jumlah_dibayar) || 0,
-          alasan,
-          waktu: now,
-        });
-        return json({ ok: true, status: PAYMENT_STATUS.REJECTED, alasan_tolak: alasan });
+        const res = await rejectPerpanjangOrder(env, { reqId, alasan, oleh: 'Admin' });
+        if (!res.ok) return json({ ok: false, error: res.error }, res.status || 400);
+        return json(res.data);
       }
 
       // ADDON APPROVE / TOLAK
       if (path === '/api/admin/addon/approve' && method === 'POST') {
         let body = {}; try { body = await request.json(); } catch (_) {}
         const rowId = String(body?.rowId || '').trim();
-        if (!rowId) return json({ ok: false, error: 'rowId wajib diisi' }, 400);
-        const reqRow = await getD1RowById(env, 'addon_requests', rowId);
-        if (!reqRow) return json({ ok: false, error: 'Data add-on request tidak ditemukan' }, 404);
-        const meta = await getPaymentMeta(env, 'addon', rowId);
-        const curStatus = normalizePaymentStatus((meta && meta.status) || reqRow.status);
-        if (curStatus !== PAYMENT_STATUS.WAITING_VERIFICATION) {
-          return json({ ok: false, error: 'Hanya pesanan berstatus "' + PAYMENT_STATUS.WAITING_VERIFICATION + '" yang bisa disetujui (status sekarang: ' + curStatus + ').' }, 409);
-        }
-        if (!meta || !meta.bukti_bayar) {
-          return json({ ok: false, error: 'Bukti transfer wajib ada sebelum menyetujui.' }, 400);
-        }
-        const jenis = String(reqRow.jenis_addon || '').trim().toLowerCase();
-        const hargaPaket = Number(meta.harga_paket) || ADDON_PRICES_RM[jenis] || 0;
-        const mataUang = meta.mata_uang || 'MYR'; // PERBAIKAN IDR: ambil mata uang dari payment meta
-        const hargaValidasi = mataUang === 'IDR' ? convertPriceToIdr(hargaPaket) : hargaPaket; // PERBAIKAN IDR: hitung nominal validasi sesuai mata uang
-        const labelUang = formatCurrencyLabel(mataUang); // PERBAIKAN IDR: label mata uang untuk pesan error
-        const jumlahDibayar = Number(meta.jumlah_dibayar) || 0;
-        if (!hargaValidasi || jumlahDibayar !== hargaValidasi) { // PERBAIKAN IDR: validasi jumlah dibayar terhadap hargaValidasi
-          return json({ ok: false, error: 'Jumlah yang dibayar (' + labelUang + ' ' + jumlahDibayar.toLocaleString('id-ID') + ') tidak sama dengan harga paket (' + labelUang + ' ' + hargaValidasi.toLocaleString('id-ID') + ').' }, 400); // PERBAIKAN IDR: pesan error dengan format mata uang
-        }
-
-        const kode = String(reqRow.kode_warung || '').trim().toUpperCase();
-        const jLama = Number(reqRow.jumlah_lama) || 0;
-        const jBaru = Number(reqRow.jumlah_baru);
-        const delta = jBaru - jLama;
-        const featureOnlyAddons = ['katalog', 'laporan', 'backup', 'offline', 'grow'];
-        if (!featureOnlyAddons.includes(jenis) && (!Number.isFinite(delta) || delta <= 0)) return json({ ok: false, error: 'Delta jumlah tidak valid: ' + delta }, 400);
-        const lis = await findLicenseByKode(env, kode);
-        if (!lis) return json({ ok: false, error: 'Lisensi tidak ketemu: ' + kode }, 404);
-        const hasExplicitTier = Boolean(lis.tier && String(lis.tier).trim());
-        const currentTier = normalizeTier(lis.tier, kode);
-        if (currentTier === 'RM 99' || currentTier === 'TRIAL') {
-          return json({ ok: false, error: 'Paket ' + currentTier + ' sudah termasuk semua fitur dan kuota.' }, 403);
-        }
-        if (jenis === 'katalog' && hasExplicitTier && currentTier === 'RM 29') {
-          return json({ ok: false, error: 'Fitur Katalog hanya untuk paket RM 59 ke atas.' }, 403);
-        }
-        const lisId = lis.id || lis.$id;
-        const patchLisensi = {};
-        if (jenis === 'meja') patchLisensi.max_meja = (Number(lis.max_meja) || 0) + delta;
-        else if (jenis === 'pelayan') patchLisensi.max_pelayan = (Number(lis.max_pelayan) || 0) + delta;
-        else if (jenis === 'kasir') patchLisensi.max_kasir = (Number(lis.max_kasir) || 0) + delta;
-        else if (jenis === 'dapur') {
-          patchLisensi.max_dapur = (Number(lis.max_dapur) || 0) + delta;
-          if (lis.max_staf_dapur !== undefined) patchLisensi.max_staf_dapur = (Number(lis.max_staf_dapur) || 0) + delta;
-        }
-        else if (jenis === 'menu') patchLisensi.max_menu = (Number(lis.max_menu) || 0) + delta;
-        else if (jenis === 'katalog') patchLisensi.katalog = 1;
-        else if (!['laporan', 'backup', 'offline', 'grow'].includes(jenis)) return json({ ok: false, error: 'Jenis add-on tidak valid: ' + reqRow.jenis_addon }, 400);
-
-        const now = new Date().toISOString();
-        if (Object.keys(patchLisensi).length > 0) {
-          const cols = Object.keys(patchLisensi);
-          const sets = cols.map(c => c + ' = ?');
-          sets.push('updated_at = ?');
-          const vals = [...cols.map(c => patchLisensi[c]), now, lisId];
-          await d1Run(env, 'UPDATE licenses SET ' + sets.join(', ') + ' WHERE id = ?', vals);
-        } else {
-          const addonKey = 'addons_' + kode;
-          const existingSet = await d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', [addonKey]);
-          let curObj = {};
-          if (existingSet && existingSet.value) { try { curObj = JSON.parse(String(existingSet.value)) || {}; } catch (_) {} }
-          curObj[jenis] = true;
-          const valStr = JSON.stringify(curObj);
-          if (existingSet) {
-            await d1Run(env, 'UPDATE settings SET value = ?, updated_at = ? WHERE id = ?', [valStr, now, existingSet.id]);
-          } else {
-            await d1Run(env, 'INSERT INTO settings (id, "key", value, created_at, updated_at) VALUES (?, ?, ?, ?, ?)', [makeRowIdSafe(), addonKey, valStr, now, now]);
-          }
-        }
-        await d1Run(env, 'UPDATE addon_requests SET status = ?, updated_at = ? WHERE id = ?', [PAYMENT_STATUS.ACTIVE, now, rowId]);
-        await savePaymentMeta(env, 'addon', rowId, {
-          ...meta,
-          status: PAYMENT_STATUS.ACTIVE,
-          diproses_oleh: 'Admin',
-          diproses_pada: now,
-        });
-        await writePaymentAuditLog(env, {
-          kode_warung: kode,
-          aksi: 'BAYAR_SETUJU',
-          oleh: 'Admin',
-          dari: PAYMENT_STATUS.WAITING_VERIFICATION,
-          ke: PAYMENT_STATUS.ACTIVE,
-          nomor_pesanan: meta.nomor_pesanan || '',
-          paket: meta.paket || reqRow.paket || '',
-          harga_paket: hargaPaket,
-          jumlah_dibayar: jumlahDibayar,
-          mata_uang: mataUang, // PERBAIKAN IDR: simpan mata uang ke audit log
-          waktu: now,
-        });
-        invalidateShopLicenseCache(env, kode);
-        return json({ ok: true, kode, status: PAYMENT_STATUS.ACTIVE, nomor_pesanan: meta.nomor_pesanan || '', jenis, delta, patchLisensi });
+        const res = await approveAddonOrder(env, { rowId, oleh: 'Admin' });
+        if (!res.ok) return json({ ok: false, error: res.error }, res.status || 400);
+        return json(res.data);
       }
       if (path === '/api/admin/addon/tolak' && method === 'POST') {
         let body = {}; try { body = await request.json(); } catch (_) {}
         const rowId = String(body?.rowId || '').trim();
         const alasan = String(body?.alasan || '').trim().slice(0, 300);
-        if (!rowId) return json({ ok: false, error: 'rowId wajib diisi' }, 400);
-        if (!alasan) return json({ ok: false, error: 'Alasan penolakan wajib diisi.' }, 400);
-        const reqRow = await getD1RowById(env, 'addon_requests', rowId);
-        if (!reqRow) return json({ ok: false, error: 'Data add-on request tidak ditemukan' }, 404);
-        const meta = await getPaymentMeta(env, 'addon', rowId);
-        const curStatus = normalizePaymentStatus((meta && meta.status) || reqRow.status);
-        if (curStatus !== PAYMENT_STATUS.WAITING_VERIFICATION) {
-          return json({ ok: false, error: 'Hanya pesanan berstatus "' + PAYMENT_STATUS.WAITING_VERIFICATION + '" yang bisa ditolak (status sekarang: ' + curStatus + ').' }, 409);
-        }
-        const now = new Date().toISOString();
-        const kode = String(reqRow.kode_warung || '').trim().toUpperCase();
-        await d1Run(env, 'UPDATE addon_requests SET status = ?, updated_at = ? WHERE id = ?', [PAYMENT_STATUS.REJECTED, now, rowId]);
-        await savePaymentMeta(env, 'addon', rowId, {
-          ...(meta || { reqId: rowId, type: 'addon', kode_warung: kode, paket: reqRow.paket }),
-          status: PAYMENT_STATUS.REJECTED,
-          alasan_tolak: alasan,
-          diproses_oleh: 'Admin',
-          diproses_pada: now,
-        });
-        await writePaymentAuditLog(env, {
-          kode_warung: kode,
-          aksi: 'BAYAR_TOLAK',
-          oleh: 'Admin',
-          dari: PAYMENT_STATUS.WAITING_VERIFICATION,
-          ke: PAYMENT_STATUS.REJECTED,
-          nomor_pesanan: (meta && meta.nomor_pesanan) || '',
-          paket: (meta && meta.paket) || reqRow.paket || '',
-          harga_paket: (meta && meta.harga_paket) || 0,
-          jumlah_dibayar: (meta && meta.jumlah_dibayar) || 0,
-          alasan,
-          waktu: now,
-        });
-        return json({ ok: true, status: PAYMENT_STATUS.REJECTED, alasan_tolak: alasan });
+        const res = await rejectAddonOrder(env, { rowId, alasan, oleh: 'Admin' });
+        if (!res.ok) return json({ ok: false, error: res.error }, res.status || 400);
+        return json(res.data);
       }
 
       // TES BACA RESIT (ADMIN, READ-ONLY, TANPA SIMPAN / UBAH DATA)
@@ -11082,6 +11428,10 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           mata_uang: nextMeta.mata_uang || 'MYR', // PERBAIKAN IDR: catat mata uang di audit log
           waktu: now,
         });
+        const aiTask = evaluasiResitOtomatis(env, { type, reqId, dataUrlGambar: imgCheck.value }).catch(() => {});
+        if (ctx && typeof ctx.waitUntil === 'function') {
+          ctx.waitUntil(aiTask);
+        }
         const updatedRow = await getD1RowById(env, table, reqId);
         const enriched = enrichPaymentRow(updatedRow, type, nextMeta, nextMeta.nama_warung || '');
         delete enriched.bukti_bayar;
@@ -11148,6 +11498,80 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           orders,
           logs,
         });
+      }
+
+      // WEBHOOK TELEGRAM (APPROVE / TOLAK VIA INLINE BUTTON)
+      if (path === '/api/telegram/webhook' && method === 'POST') {
+        const expectedSecret = String(env?.TELEGRAM_WEBHOOK_SECRET || '').trim();
+        const providedSecret = String(request.headers.get('x-telegram-bot-api-secret-token') || '').trim();
+        if (!expectedSecret || !providedSecret || !(await safeEqual(providedSecret, expectedSecret))) {
+          return json({ ok: false, error: 'Forbidden' }, 403);
+        }
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cb = body && body.callback_query;
+        if (!cb || typeof cb !== 'object') {
+          return json({ ok: true, ignored: true });
+        }
+        const cbId = String(cb.id || '');
+        const msg = cb.message || {};
+        const chatId = msg.chat && msg.chat.id;
+        const messageId = msg.message_id;
+        const adminChatId = String(env?.TELEGRAM_CHAT_ID || '').trim();
+        if (!adminChatId || String(chatId ?? '') !== adminChatId) {
+          return json({ ok: true, ignored: true });
+        }
+        const cbData = String(cb.data || '');
+        const match = cbData.match(/^bayar:(lulus|tolak):(perpanjang|tambahan):([A-Za-z0-9_-]{1,80})$/);
+        if (!match) {
+          await answerTelegramCallback(env, cbId, 'Aksi tidak dikenal');
+          return json({ ok: true, ignored: true });
+        }
+        const action = match[1];
+        const cbJenis = match[2];
+        const reqId = match[3];
+        const foundType = cbJenis === 'tambahan' ? 'addon' : 'perpanjang';
+        const targetTable = foundType === 'addon' ? 'addon_requests' : 'perpanjang_requests';
+        const reqRow = await getD1RowById(env, targetTable, reqId);
+        if (!reqRow) {
+          await answerTelegramCallback(env, cbId, 'Pesanan tidak ditemukan');
+          return json({ ok: true, found: false });
+        }
+
+        const meta = await getPaymentMeta(env, foundType, reqId);
+        const curStatus = normalizePaymentStatus((meta && meta.status) || reqRow.status);
+        if (curStatus !== PAYMENT_STATUS.WAITING_VERIFICATION || (meta && meta.ai_status === 'lulus_otomatis')) {
+          await answerTelegramCallback(env, cbId, 'Pesanan sudah diputuskan');
+          return json({ ok: true, alreadyDecided: true });
+        }
+
+        if (action === 'lulus') {
+          const res = foundType === 'addon'
+            ? await approveAddonOrder(env, { rowId: reqId, oleh: 'Admin (Telegram)' })
+            : await approvePerpanjangOrder(env, {
+                reqId,
+                kode: String(reqRow.kode_warung || '').trim().toUpperCase(),
+                hari: reqRow.tambah_hari,
+                oleh: 'Admin (Telegram)',
+              });
+          if (!res.ok) {
+            await answerTelegramCallback(env, cbId, res.alreadyDecided ? 'Pesanan sudah diputuskan' : (res.error || 'Gagal meluluskan'));
+            return json({ ok: false, error: res.error }, 200);
+          }
+          await answerTelegramCallback(env, cbId, 'Sudah diluluskan oleh admin');
+          await editTelegramMessageText(env, chatId, messageId, 'Sudah diluluskan oleh admin');
+          return json({ ok: true, action: 'lulus', type: foundType, reqId });
+        }
+
+        const res = foundType === 'addon'
+          ? await rejectAddonOrder(env, { rowId: reqId, alasan: 'Ditolak admin via Telegram', oleh: 'Admin (Telegram)' })
+          : await rejectPerpanjangOrder(env, { reqId, alasan: 'Ditolak admin via Telegram', oleh: 'Admin (Telegram)' });
+        if (!res.ok) {
+          await answerTelegramCallback(env, cbId, res.alreadyDecided ? 'Pesanan sudah diputuskan' : (res.error || 'Gagal menolak'));
+          return json({ ok: false, error: res.error }, 200);
+        }
+        await answerTelegramCallback(env, cbId, 'Sudah ditolak oleh admin');
+        await editTelegramMessageText(env, chatId, messageId, 'Sudah ditolak oleh admin');
+        return json({ ok: true, action: 'tolak', type: foundType, reqId });
       }
 
       // WEBHOOK PAYMENT
@@ -11274,4 +11698,6 @@ export {
   verifyPinHash,
   MODEL_BACA_RESIT,
   bacaResit,
+  evaluasiResitOtomatis,
+  findDuplicateNomorRujukan,
 };

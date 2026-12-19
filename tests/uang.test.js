@@ -9783,6 +9783,672 @@ async function testBacaResitDanEndpointTes() {
   }
 }
 
+async function testAiResitOtomatisDanTelegramWebhook() {
+  const fs = require('fs');
+  const path = require('path');
+  const workerMod = await import('../worker.mjs');
+  const worker = workerMod.default;
+  const sampleProof = 'data:image/jpeg;base64,' + Buffer.from('fake-resit-bytes-secret-check').toString('base64');
+  const today = new Date().toISOString().slice(0, 10);
+  const addDaysStr = (ymd, delta) => {
+    const [y, m, d] = ymd.split('-').map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d + delta));
+    return dt.toISOString().slice(0, 10);
+  };
+  const tgToken = '123456789:AAFAKE_SECRET_TOKEN_1234567890abcdef';
+  const tgChatId = '-100999888777';
+  const tgWebhookSecret = 'whsec_telegram_test_9876543210';
+
+  const makeTestEnv = ({ aiRunImpl, extraLicenses = [], extraPerp = [], extraAddon = [], extraSettings = [] } = {}) => {
+    const env = makeMockWorkerEnv({
+      ADMIN_PASSWORD: 'pw-admin-ai-flow',
+      tables: {
+        licenses: [
+          {
+            id: 'lic_auto', kode_warung: 'KM-AUTO-1', nama_warung: 'Warung Auto',
+            email_pembeli: 'auto@test.com', aktif: 1, sampai_tanggal: '2026-12-31',
+            tier: 'RM 29', periode: 'bulanan', max_kasir: 1, max_pelayan: 1,
+            max_dapur: 2, max_staf_dapur: 2, max_meja: 15, max_menu: 100, katalog: 0,
+          },
+          {
+            id: 'lic_tg', kode_warung: 'KM-TG-1', nama_warung: 'Warung Telegram',
+            email_pembeli: 'tg@test.com', aktif: 1, sampai_tanggal: '2026-12-31',
+            tier: 'RM 29', periode: 'bulanan', max_kasir: 1, max_pelayan: 1,
+            max_dapur: 2, max_staf_dapur: 2, max_meja: 15, max_menu: 100, katalog: 0,
+          },
+          ...extraLicenses,
+        ],
+        settings: [
+          { id: 'tz_auto', key: 'tz_KM-AUTO-1', value: JSON.stringify({ tz: 'Asia/Kuala_Lumpur' }) },
+          { id: 'tz_tg', key: 'tz_KM-TG-1', value: JSON.stringify({ tz: 'Asia/Kuala_Lumpur' }) },
+          ...extraSettings,
+        ],
+        perpanjang_requests: [...extraPerp],
+        addon_requests: [...extraAddon],
+      },
+    });
+    env.TELEGRAM_BOT_TOKEN = tgToken;
+    env.TELEGRAM_CHAT_ID = tgChatId;
+    env.TELEGRAM_WEBHOOK_SECRET = tgWebhookSecret;
+    env.AI = { run: aiRunImpl };
+    return env;
+  };
+
+  const origFetch = global.fetch;
+  const origLog = console.log;
+  const origErr = console.error;
+  const tgCalls = [];
+  const logs = [];
+  global.fetch = async (url, opts) => {
+    const u = String(url || '');
+    if (u.startsWith('https://api.telegram.org/')) {
+      const method = u.split('/').pop();
+      let payload = {};
+      try { payload = JSON.parse(opts && opts.body ? String(opts.body) : '{}'); } catch (_) {}
+      tgCalls.push({ url: u, method, payload });
+      return new Response(JSON.stringify({ ok: true, result: {} }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    throw new Error('Unexpected fetch URL in test: ' + u);
+  };
+  console.log = (...a) => logs.push(a.join(' '));
+  console.error = (...a) => logs.push(a.join(' '));
+
+  try {
+    // 1. Lulus otomatis (semua 4 aturan terpenuhi) via submit-proof + ctx.waitUntil
+    {
+      tgCalls.length = 0;
+      const env = makeTestEnv({
+        aiRunImpl: async () => ({
+          response: JSON.stringify({
+            nominal: 29, mata_uang: 'RM', tanggal: today,
+            penerima: 'KEDAI TEST', nomor_rujukan: 'REF-AUTO-001',
+            pengirim: 'ALI', yakin: true,
+          }),
+        }),
+      });
+      const reqOrd = await callWorker(worker, env, '/api/perpanjang/request', 'POST', {
+        kode_warung: 'KM-AUTO-1', email_pembeli: 'auto@test.com',
+        paket: 'RM 29 Bulanan', tier: 'RM 29', periode: 'bulanan', tambah_hari: 30,
+      });
+      assert.strictEqual(reqOrd.status, 200);
+      const reqId = reqOrd.body.row.id;
+
+      const waitPromises = [];
+      const submitRes = await worker.fetch(
+        new Request('https://kasirmudah.app/api/payment/submit-proof', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'cf-connecting-ip': '127.0.0.1' },
+          body: JSON.stringify({
+            type: 'perpanjang', reqId, kode_warung: 'KM-AUTO-1',
+            jumlah_dibayar: 29, tanggal_bayar: today, bukti_bayar: sampleProof,
+          }),
+        }),
+        env,
+        { waitUntil: (p) => waitPromises.push(p) }
+      );
+      assert.strictEqual(submitRes.status, 200);
+      const submitJson = await submitRes.json();
+      assert.strictEqual(submitJson.ok, true);
+      assert.strictEqual(submitJson.status, 'Menunggu Verifikasi');
+      await Promise.all(waitPromises);
+
+      const licAfter = env.DB._tables.licenses.find((l) => l.kode_warung === 'KM-AUTO-1');
+      assert.strictEqual(licAfter.sampai_tanggal, addDaysStr('2026-12-31', 30), 'Lisensi harus aktif/bertambah 30 hari');
+      const metaRow = env.DB._tables.settings.find((s) => s.key === 'pay_meta_perpanjang_' + reqId);
+      const meta = JSON.parse(metaRow.value);
+      assert.strictEqual(meta.status, 'Aktif');
+      assert.strictEqual(meta.ai_status, 'lulus_otomatis');
+      assert.strictEqual(meta.ai_alasan, 'nominal cocok, mata uang cocok, AI yakin, rujukan baru');
+      assert.strictEqual(meta.nomor_rujukan, 'REF-AUTO-001');
+      assert.strictEqual(meta.ai_resit.yakin, true);
+      assert.ok(meta.ai_resit.waktu_dibaca);
+      assert.ok(meta.bukti_bayar, 'Gambar bukti bayar tetap disimpan');
+
+      assert.strictEqual(tgCalls.length, 1);
+      assert.strictEqual(tgCalls[0].method, 'sendMessage');
+      assert.strictEqual(tgCalls[0].payload.chat_id, tgChatId);
+      assert.ok(tgCalls[0].payload.text.includes('Lulus otomatis: warung'));
+      assert.ok(tgCalls[0].payload.text.includes('REF-AUTO-001'));
+      assert.ok(!tgCalls[0].payload.text.includes('data:image'), 'Tidak boleh kirim gambar ke Telegram');
+      assert.ok(!tgCalls[0].payload.reply_markup, 'Lulus otomatis tidak perlu tombol inline');
+
+      // Verifikasi filter admin requests/list?status=lulus_otomatis
+      const login = await callWorker(worker, env, '/api/admin/session', 'POST', { password: 'pw-admin-ai-flow' });
+      const listAuto = await callWorker(worker, env, '/api/admin/requests/list?type=perpanjang&status=lulus_otomatis', 'GET', null, { Authorization: 'Bearer ' + login.body.token });
+      assert.strictEqual(listAuto.status, 200);
+      assert.strictEqual(listAuto.body.rows.length, 1);
+      assert.strictEqual(listAuto.body.rows[0].ai_status, 'lulus_otomatis');
+    }
+
+    // 2. Nominal tidak cocok -> perlu_keputusan_admin + tombol inline Telegram
+    {
+      tgCalls.length = 0;
+      const env = makeTestEnv({
+        aiRunImpl: async () => ({
+          response: JSON.stringify({
+            nominal: 15, mata_uang: 'RM', tanggal: today,
+            penerima: 'KEDAI TEST', nomor_rujukan: 'REF-MISMATCH-002',
+            pengirim: 'BUDI', yakin: true,
+          }),
+        }),
+      });
+      const reqOrd = await callWorker(worker, env, '/api/perpanjang/request', 'POST', {
+        kode_warung: 'KM-AUTO-1', email_pembeli: 'auto@test.com',
+        paket: 'RM 29 Bulanan', tier: 'RM 29', periode: 'bulanan', tambah_hari: 30,
+      });
+      const reqId = reqOrd.body.row.id;
+      const waitPromises = [];
+      await worker.fetch(
+        new Request('https://kasirmudah.app/api/payment/submit-proof', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'cf-connecting-ip': '127.0.0.1' },
+          body: JSON.stringify({
+            type: 'perpanjang', reqId, kode_warung: 'KM-AUTO-1',
+            jumlah_dibayar: 29, tanggal_bayar: today, bukti_bayar: sampleProof,
+          }),
+        }),
+        env,
+        { waitUntil: (p) => waitPromises.push(p) }
+      );
+      await Promise.all(waitPromises);
+
+      const meta = JSON.parse(env.DB._tables.settings.find((s) => s.key === 'pay_meta_perpanjang_' + reqId).value);
+      assert.strictEqual(meta.status, 'Menunggu Verifikasi');
+      assert.strictEqual(meta.ai_status, 'perlu_keputusan_admin');
+      assert.ok(meta.ai_alasan.includes('nominal tidak cocok') && meta.ai_alasan.includes('RM15') && meta.ai_alasan.includes('RM29'));
+      const licAfter = env.DB._tables.licenses.find((l) => l.kode_warung === 'KM-AUTO-1');
+      assert.strictEqual(licAfter.sampai_tanggal, '2026-12-31', 'Lisensi tidak boleh aktif');
+
+      assert.strictEqual(tgCalls.length, 1);
+      const btns = tgCalls[0].payload.reply_markup && tgCalls[0].payload.reply_markup.inline_keyboard;
+      assert.ok(Array.isArray(btns) && btns[0].length === 2);
+      assert.strictEqual(btns[0][0].callback_data, 'bayar:lulus:perpanjang:' + reqId);
+      assert.strictEqual(btns[0][1].callback_data, 'bayar:tolak:perpanjang:' + reqId);
+    }
+
+    // 3. AI tidak yakin (yakin: false) -> perlu_keputusan_admin
+    {
+      tgCalls.length = 0;
+      const env = makeTestEnv({
+        aiRunImpl: async () => ({
+          response: JSON.stringify({
+            nominal: 29, mata_uang: 'RM', tanggal: today,
+            penerima: 'KEDAI TEST', nomor_rujukan: 'REF-UNSURE-003',
+            pengirim: 'CITRA', yakin: false,
+          }),
+        }),
+      });
+      const reqOrd = await callWorker(worker, env, '/api/perpanjang/request', 'POST', {
+        kode_warung: 'KM-AUTO-1', email_pembeli: 'auto@test.com',
+        paket: 'RM 29 Bulanan', tier: 'RM 29', periode: 'bulanan', tambah_hari: 30,
+      });
+      const reqId = reqOrd.body.row.id;
+      const waitPromises = [];
+      await worker.fetch(
+        new Request('https://kasirmudah.app/api/payment/submit-proof', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'cf-connecting-ip': '127.0.0.1' },
+          body: JSON.stringify({
+            type: 'perpanjang', reqId, kode_warung: 'KM-AUTO-1',
+            jumlah_dibayar: 29, tanggal_bayar: today, bukti_bayar: sampleProof,
+          }),
+        }),
+        env,
+        { waitUntil: (p) => waitPromises.push(p) }
+      );
+      await Promise.all(waitPromises);
+      const meta = JSON.parse(env.DB._tables.settings.find((s) => s.key === 'pay_meta_perpanjang_' + reqId).value);
+      assert.strictEqual(meta.ai_status, 'perlu_keputusan_admin');
+      assert.ok(meta.ai_alasan.includes('AI tidak yakin'));
+    }
+
+    // 4. Nomor rujukan duplikat -> perlu_keputusan_admin
+    {
+      tgCalls.length = 0;
+      const env = makeTestEnv({
+        extraSettings: [
+          {
+            id: 'pm_old_dup',
+            key: 'pay_meta_perpanjang_pr_existing_ok',
+            value: JSON.stringify({
+              reqId: 'pr_existing_ok', type: 'perpanjang', status: 'Aktif',
+              ai_status: 'lulus_otomatis', nomor_rujukan: 'REF-DUP-777',
+            }),
+          },
+        ],
+        aiRunImpl: async () => ({
+          response: JSON.stringify({
+            nominal: 29, mata_uang: 'RM', tanggal: today,
+            penerima: 'KEDAI TEST', nomor_rujukan: 'ref-dup-777',
+            pengirim: 'DEDI', yakin: true,
+          }),
+        }),
+      });
+      const reqOrd = await callWorker(worker, env, '/api/perpanjang/request', 'POST', {
+        kode_warung: 'KM-AUTO-1', email_pembeli: 'auto@test.com',
+        paket: 'RM 29 Bulanan', tier: 'RM 29', periode: 'bulanan', tambah_hari: 30,
+      });
+      const reqId = reqOrd.body.row.id;
+      const waitPromises = [];
+      await worker.fetch(
+        new Request('https://kasirmudah.app/api/payment/submit-proof', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'cf-connecting-ip': '127.0.0.1' },
+          body: JSON.stringify({
+            type: 'perpanjang', reqId, kode_warung: 'KM-AUTO-1',
+            jumlah_dibayar: 29, tanggal_bayar: today, bukti_bayar: sampleProof,
+          }),
+        }),
+        env,
+        { waitUntil: (p) => waitPromises.push(p) }
+      );
+      await Promise.all(waitPromises);
+      const meta = JSON.parse(env.DB._tables.settings.find((s) => s.key === 'pay_meta_perpanjang_' + reqId).value);
+      assert.strictEqual(meta.ai_status, 'perlu_keputusan_admin');
+      assert.ok(meta.ai_alasan.includes('rujukan sudah pernah dipakai'));
+    }
+
+    // 5. AI gagal / throw -> upload bos tetap 200 ok, masuk perlu_keputusan_admin, Telegram peringatan
+    {
+      tgCalls.length = 0;
+      const env = makeTestEnv({
+        aiRunImpl: async () => { throw new Error('timeout_ai_simulasi'); },
+      });
+      const reqOrd = await callWorker(worker, env, '/api/perpanjang/request', 'POST', {
+        kode_warung: 'KM-AUTO-1', email_pembeli: 'auto@test.com',
+        paket: 'RM 29 Bulanan', tier: 'RM 29', periode: 'bulanan', tambah_hari: 30,
+      });
+      const reqId = reqOrd.body.row.id;
+      const waitPromises = [];
+      const submitRes = await worker.fetch(
+        new Request('https://kasirmudah.app/api/payment/submit-proof', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'cf-connecting-ip': '127.0.0.1' },
+          body: JSON.stringify({
+            type: 'perpanjang', reqId, kode_warung: 'KM-AUTO-1',
+            jumlah_dibayar: 29, tanggal_bayar: today, bukti_bayar: sampleProof,
+          }),
+        }),
+        env,
+        { waitUntil: (p) => waitPromises.push(p) }
+      );
+      assert.strictEqual(submitRes.status, 200, 'Upload bos tidak boleh gagal walau AI error');
+      await Promise.all(waitPromises);
+
+      const meta = JSON.parse(env.DB._tables.settings.find((s) => s.key === 'pay_meta_perpanjang_' + reqId).value);
+      assert.strictEqual(meta.status, 'Menunggu Verifikasi');
+      assert.strictEqual(meta.ai_status, 'perlu_keputusan_admin');
+      assert.ok(meta.ai_alasan.includes('AI gagal/timeout'));
+      assert.strictEqual(tgCalls.length, 1);
+      assert.ok(tgCalls[0].payload.text.includes('AI gagal membaca resit'));
+      assert.ok(tgCalls[0].payload.reply_markup.inline_keyboard[0][0].callback_data === 'bayar:lulus:perpanjang:' + reqId);
+    }
+
+    // 6-10. Webhook Telegram: secret salah (403), chat.id bukan admin (diabaikan), Lulus valid, klik dua kali (tidak proses ulang)
+    {
+      tgCalls.length = 0;
+      const env = makeTestEnv({
+        aiRunImpl: async () => ({
+          response: JSON.stringify({
+            nominal: 29, mata_uang: 'RM', tanggal: today,
+            penerima: null, nomor_rujukan: 'REF-TG-001',
+            pengirim: 'EKO', yakin: false,
+          }),
+        }),
+      });
+      const reqOrd = await callWorker(worker, env, '/api/perpanjang/request', 'POST', {
+        kode_warung: 'KM-TG-1', email_pembeli: 'tg@test.com',
+        paket: 'RM 29 Bulanan', tier: 'RM 29', periode: 'bulanan', tambah_hari: 30,
+      });
+      const reqId = reqOrd.body.row.id;
+      const waitPromises = [];
+      await worker.fetch(
+        new Request('https://kasirmudah.app/api/payment/submit-proof', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'cf-connecting-ip': '127.0.0.1' },
+          body: JSON.stringify({
+            type: 'perpanjang', reqId, kode_warung: 'KM-TG-1',
+            jumlah_dibayar: 29, tanggal_bayar: today, bukti_bayar: sampleProof,
+          }),
+        }),
+        env,
+        { waitUntil: (p) => waitPromises.push(p) }
+      );
+      await Promise.all(waitPromises);
+      tgCalls.length = 0;
+
+      // Secret salah -> 403
+      const whWrongSecret = await callWorker(worker, env, '/api/telegram/webhook', 'POST', {
+        callback_query: { id: 'cb_1', data: 'bayar:lulus:perpanjang:' + reqId, message: { message_id: 11, chat: { id: tgChatId } } },
+      }, { 'X-Telegram-Bot-Api-Secret-Token': 'salah-secret' });
+      assert.strictEqual(whWrongSecret.status, 403, 'Webhook secret salah wajib 403');
+
+      // Tanpa secret header -> 403
+      const whNoSecret = await callWorker(worker, env, '/api/telegram/webhook', 'POST', {
+        callback_query: { id: 'cb_1b', data: 'bayar:lulus:perpanjang:' + reqId, message: { message_id: 11, chat: { id: tgChatId } } },
+      });
+      assert.strictEqual(whNoSecret.status, 403, 'Webhook tanpa secret wajib 403');
+
+      // chat.id bukan admin -> diabaikan, lisensi tidak aktif
+      const whNonAdmin = await callWorker(worker, env, '/api/telegram/webhook', 'POST', {
+        callback_query: { id: 'cb_2', data: 'bayar:lulus:perpanjang:' + reqId, message: { message_id: 12, chat: { id: '999999' } } },
+      }, { 'X-Telegram-Bot-Api-Secret-Token': tgWebhookSecret });
+      assert.strictEqual(whNonAdmin.status, 200);
+      assert.strictEqual(whNonAdmin.body.ignored, true);
+      assert.strictEqual(env.DB._tables.licenses.find((l) => l.kode_warung === 'KM-TG-1').sampai_tanggal, '2026-12-31');
+
+      // Klik Lulus valid dari admin -> aktifkan lisensi + answerCallbackQuery + editMessageText tanpa tombol
+      const whApprove = await callWorker(worker, env, '/api/telegram/webhook', 'POST', {
+        callback_query: { id: 'cb_3', data: 'bayar:lulus:perpanjang:' + reqId, message: { message_id: 13, chat: { id: tgChatId } } },
+      }, { 'X-Telegram-Bot-Api-Secret-Token': tgWebhookSecret });
+      assert.strictEqual(whApprove.status, 200);
+      assert.strictEqual(whApprove.body.ok, true);
+      assert.strictEqual(whApprove.body.action, 'lulus');
+      assert.strictEqual(env.DB._tables.licenses.find((l) => l.kode_warung === 'KM-TG-1').sampai_tanggal, addDaysStr('2026-12-31', 30));
+      const approveMeta = JSON.parse(env.DB._tables.settings.find((s) => s.key === 'pay_meta_perpanjang_' + reqId).value);
+      assert.strictEqual(approveMeta.status, 'Aktif');
+      assert.strictEqual(approveMeta.diputuskan_oleh, 'Admin (Telegram)');
+      assert.ok(tgCalls.some((c) => c.method === 'answerCallbackQuery'));
+      const editCall = tgCalls.find((c) => c.method === 'editMessageText');
+      assert.ok(editCall);
+      assert.strictEqual(editCall.payload.text, 'Sudah diluluskan oleh admin');
+      assert.strictEqual(editCall.payload.reply_markup, undefined, 'Tombol inline harus dihapus setelah edit');
+
+      // Klik dua kali -> tidak proses ulang, jawab "Pesanan sudah diputuskan"
+      tgCalls.length = 0;
+      const whDouble = await callWorker(worker, env, '/api/telegram/webhook', 'POST', {
+        callback_query: { id: 'cb_4', data: 'bayar:lulus:perpanjang:' + reqId, message: { message_id: 13, chat: { id: tgChatId } } },
+      }, { 'X-Telegram-Bot-Api-Secret-Token': tgWebhookSecret });
+      assert.strictEqual(whDouble.status, 200);
+      assert.strictEqual(whDouble.body.alreadyDecided, true);
+      assert.strictEqual(env.DB._tables.licenses.find((l) => l.kode_warung === 'KM-TG-1').sampai_tanggal, addDaysStr('2026-12-31', 30), 'Tidak boleh menambah hari lagi saat klik dua kali');
+      assert.ok(tgCalls.some((c) => c.method === 'answerCallbackQuery' && c.payload.text === 'Pesanan sudah diputuskan'));
+      assert.ok(!tgCalls.some((c) => c.method === 'editMessageText'));
+
+      // Klik Tolak valid pada pesanan lain -> Ditolak + editMessageText "Sudah ditolak oleh admin"
+      const reqOrd2 = await callWorker(worker, env, '/api/perpanjang/request', 'POST', {
+        kode_warung: 'KM-TG-1', email_pembeli: 'tg@test.com',
+        paket: 'RM 29 Bulanan', tier: 'RM 29', periode: 'bulanan', tambah_hari: 30,
+      });
+      const reqId2 = reqOrd2.body.row.id;
+      const wait2 = [];
+      await worker.fetch(
+        new Request('https://kasirmudah.app/api/payment/submit-proof', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'cf-connecting-ip': '127.0.0.1' },
+          body: JSON.stringify({
+            type: 'perpanjang', reqId: reqId2, kode_warung: 'KM-TG-1',
+            jumlah_dibayar: 29, tanggal_bayar: today, bukti_bayar: sampleProof,
+          }),
+        }),
+        env,
+        { waitUntil: (p) => wait2.push(p) }
+      );
+      await Promise.all(wait2);
+      tgCalls.length = 0;
+      const whReject = await callWorker(worker, env, '/api/telegram/webhook', 'POST', {
+        callback_query: { id: 'cb_5', data: 'bayar:tolak:perpanjang:' + reqId2, message: { message_id: 14, chat: { id: tgChatId } } },
+      }, { 'X-Telegram-Bot-Api-Secret-Token': tgWebhookSecret });
+      assert.strictEqual(whReject.status, 200);
+      assert.strictEqual(whReject.body.action, 'tolak');
+      const rejMeta = JSON.parse(env.DB._tables.settings.find((s) => s.key === 'pay_meta_perpanjang_' + reqId2).value);
+      assert.strictEqual(rejMeta.status, 'Ditolak');
+      assert.ok(tgCalls.some((c) => c.method === 'editMessageText' && c.payload.text === 'Sudah ditolak oleh admin'));
+    }
+
+    // 11. Tabrakan ID antara perpanjang & tambahan: klik Lulus tambahan wajib panggil approveAddonOrder (bukan approvePerpanjangOrder)
+    {
+      tgCalls.length = 0;
+      const sharedId = 'shared-id-collision-01';
+      const nowIso = today + 'T09:00:00.000Z';
+      const env = makeTestEnv({
+        extraPerp: [
+          {
+            id: sharedId, kode_warung: 'KM-TG-1', email_pembeli: 'tg@test.com',
+            paket: 'RM 29 Bulanan', tambah_hari: 30, status: 'Menunggu Verifikasi',
+            tanggal_bayar: today, created_at: nowIso, updated_at: nowIso,
+          },
+        ],
+        extraAddon: [
+          {
+            id: sharedId, kode_warung: 'KM-TG-1', email_pembeli: 'tg@test.com',
+            jenis_addon: 'pelayan', paket: 'Tambah Pelayan (RM 10)', jumlah_lama: 1, jumlah_baru: 2,
+            status: 'Menunggu Verifikasi', tanggal_bayar: today, created_at: nowIso, updated_at: nowIso,
+          },
+        ],
+        extraSettings: [
+          {
+            id: 'pm_col_perp',
+            key: 'pay_meta_perpanjang_' + sharedId,
+            value: JSON.stringify({
+              reqId: sharedId, type: 'perpanjang', nomor_pesanan: 'KM-COL-PERP',
+              kode_warung: 'KM-TG-1', nama_warung: 'Warung Telegram', paket: 'RM 29 Bulanan',
+              harga_paket: 29, mata_uang: 'MYR', jumlah_dibayar: 29, tanggal_bayar: today,
+              bukti_bayar: sampleProof, status: 'Menunggu Verifikasi',
+            }),
+          },
+          {
+            id: 'pm_col_addon',
+            key: 'pay_meta_addon_' + sharedId,
+            value: JSON.stringify({
+              reqId: sharedId, type: 'addon', nomor_pesanan: 'KM-COL-ADDON',
+              kode_warung: 'KM-TG-1', nama_warung: 'Warung Telegram', paket: 'Tambah Pelayan (RM 10)',
+              harga_paket: 10, mata_uang: 'MYR', jumlah_dibayar: 10, tanggal_bayar: today,
+              bukti_bayar: sampleProof, status: 'Menunggu Verifikasi',
+            }),
+          },
+        ],
+        aiRunImpl: async () => ({
+          response: JSON.stringify({
+            nominal: 10, mata_uang: 'RM', tanggal: today,
+            penerima: null, nomor_rujukan: 'REF-ADDON-COL',
+            pengirim: 'FIRA', yakin: false,
+          }),
+        }),
+      });
+
+      // Evaluasi AI untuk tambahan harus kirim callback_data dengan jenis "tambahan"
+      await workerMod.evaluasiResitOtomatis(env, { type: 'addon', reqId: sharedId, dataUrlGambar: sampleProof });
+      assert.strictEqual(tgCalls.length, 1);
+      const btnsAddon = tgCalls[0].payload.reply_markup.inline_keyboard;
+      assert.strictEqual(btnsAddon[0][0].callback_data, 'bayar:lulus:tambahan:' + sharedId);
+      assert.strictEqual(btnsAddon[0][1].callback_data, 'bayar:tolak:tambahan:' + sharedId);
+
+      // Format lama tanpa jenis harus diabaikan (tidak menebak tabel)
+      tgCalls.length = 0;
+      const whLegacy = await callWorker(worker, env, '/api/telegram/webhook', 'POST', {
+        callback_query: { id: 'cb_leg', data: 'bayar:lulus:' + sharedId, message: { message_id: 20, chat: { id: tgChatId } } },
+      }, { 'X-Telegram-Bot-Api-Secret-Token': tgWebhookSecret });
+      assert.strictEqual(whLegacy.status, 200);
+      assert.strictEqual(whLegacy.body.ignored, true);
+      assert.strictEqual(env.DB._tables.licenses.find((l) => l.kode_warung === 'KM-TG-1').max_pelayan, 1);
+      assert.strictEqual(env.DB._tables.licenses.find((l) => l.kode_warung === 'KM-TG-1').sampai_tanggal, '2026-12-31');
+
+      // Klik Lulus untuk tambahan -> hanya approveAddonOrder yang berjalan, perpanjang tetap menunggu
+      tgCalls.length = 0;
+      const whAddonApprove = await callWorker(worker, env, '/api/telegram/webhook', 'POST', {
+        callback_query: { id: 'cb_add_ok', data: 'bayar:lulus:tambahan:' + sharedId, message: { message_id: 21, chat: { id: tgChatId } } },
+      }, { 'X-Telegram-Bot-Api-Secret-Token': tgWebhookSecret });
+      assert.strictEqual(whAddonApprove.status, 200);
+      assert.strictEqual(whAddonApprove.body.ok, true);
+      assert.strictEqual(whAddonApprove.body.type, 'addon');
+      const licCol = env.DB._tables.licenses.find((l) => l.kode_warung === 'KM-TG-1');
+      assert.strictEqual(licCol.max_pelayan, 2, 'approveAddonOrder wajib menaikkan kuota pelayan');
+      assert.strictEqual(licCol.sampai_tanggal, '2026-12-31', 'approvePerpanjangOrder TIDAK boleh terpanggil');
+      const addonMetaAfter = JSON.parse(env.DB._tables.settings.find((s) => s.key === 'pay_meta_addon_' + sharedId).value);
+      const perpMetaAfter = JSON.parse(env.DB._tables.settings.find((s) => s.key === 'pay_meta_perpanjang_' + sharedId).value);
+      assert.strictEqual(addonMetaAfter.status, 'Aktif');
+      assert.strictEqual(perpMetaAfter.status, 'Menunggu Verifikasi');
+      assert.ok(tgCalls.some((c) => c.method === 'editMessageText' && c.payload.text === 'Sudah diluluskan oleh admin'));
+    }
+
+    // 12. Kolom Lulus Otomatis & Perlu Keputusan Admin memuat pesanan TAMBAHAN (addon) dan bisa disetujui/ditolak dari panel
+    {
+      const vm = require('vm');
+      const sharedId = 'shared-panel-01';
+      const nowIso = today + 'T10:00:00.000Z';
+      const env = makeTestEnv({
+        extraPerp: [
+          {
+            id: 'perp_wait_1', kode_warung: 'KM-AUTO-1', email_pembeli: 'auto@test.com',
+            paket: 'RM 29 Bulanan', tambah_hari: 30, status: 'Menunggu Verifikasi',
+            tanggal_bayar: today, created_at: nowIso, updated_at: nowIso,
+          },
+        ],
+        extraAddon: [
+          {
+            id: sharedId, kode_warung: 'KM-AUTO-1', email_pembeli: 'auto@test.com',
+            jenis_addon: 'kasir', paket: 'Tambah Kasir (RM 15)', jumlah_lama: 1, jumlah_baru: 2,
+            status: 'Menunggu Verifikasi', tanggal_bayar: today, created_at: nowIso, updated_at: nowIso,
+          },
+          {
+            id: 'addon_auto_ok_1', kode_warung: 'KM-TG-1', email_pembeli: 'tg@test.com',
+            jenis_addon: 'meja', paket: 'Tambah Meja (RM 10)', jumlah_lama: 15, jumlah_baru: 25,
+            status: 'Aktif', tanggal_bayar: today, created_at: nowIso, updated_at: nowIso,
+          },
+        ],
+        extraSettings: [
+          {
+            id: 'pm_panel_p1',
+            key: 'pay_meta_perpanjang_perp_wait_1',
+            value: JSON.stringify({
+              reqId: 'perp_wait_1', type: 'perpanjang', nomor_pesanan: 'KM-PNL-P1',
+              kode_warung: 'KM-AUTO-1', nama_warung: 'Warung Auto', paket: 'RM 29 Bulanan',
+              harga_paket: 29, mata_uang: 'MYR', jumlah_dibayar: 29, tanggal_bayar: today,
+              bukti_bayar: sampleProof, status: 'Menunggu Verifikasi',
+              ai_status: 'perlu_keputusan_admin', ai_alasan: 'AI tidak yakin',
+            }),
+          },
+          {
+            id: 'pm_panel_a1',
+            key: 'pay_meta_addon_' + sharedId,
+            value: JSON.stringify({
+              reqId: sharedId, type: 'addon', nomor_pesanan: 'KM-PNL-A1',
+              kode_warung: 'KM-AUTO-1', nama_warung: 'Warung Auto', paket: 'Tambah Kasir (RM 15)',
+              harga_paket: 15, mata_uang: 'MYR', jumlah_dibayar: 15, tanggal_bayar: today,
+              bukti_bayar: sampleProof, status: 'Menunggu Verifikasi',
+              ai_status: 'perlu_keputusan_admin', ai_alasan: 'nominal tidak cocok: dibayar RM10, tagihan RM15',
+            }),
+          },
+          {
+            id: 'pm_panel_a_ok',
+            key: 'pay_meta_addon_addon_auto_ok_1',
+            value: JSON.stringify({
+              reqId: 'addon_auto_ok_1', type: 'addon', nomor_pesanan: 'KM-PNL-AOK',
+              kode_warung: 'KM-TG-1', nama_warung: 'Warung Telegram', paket: 'Tambah Meja (RM 10)',
+              harga_paket: 10, mata_uang: 'MYR', jumlah_dibayar: 10, tanggal_bayar: today,
+              bukti_bayar: sampleProof, status: 'Aktif',
+              ai_status: 'lulus_otomatis', ai_alasan: 'nominal cocok, mata uang cocok, AI yakin, rujukan baru',
+              nomor_rujukan: 'REF-ADDON-AUTO', diproses_pada: nowIso,
+            }),
+          },
+        ],
+        aiRunImpl: async () => ({ response: '' }),
+      });
+
+      const login = await callWorker(worker, env, '/api/admin/session', 'POST', { password: 'pw-admin-ai-flow' });
+      const hdr = { Authorization: 'Bearer ' + login.body.token };
+
+      const listPerluAddon = await callWorker(worker, env, '/api/admin/requests/list?type=addon&status=perlu_keputusan_admin', 'GET', null, hdr);
+      assert.strictEqual(listPerluAddon.status, 200);
+      assert.strictEqual(listPerluAddon.body.rows.length, 1);
+      assert.strictEqual(listPerluAddon.body.rows[0].id, sharedId);
+      assert.strictEqual(listPerluAddon.body.rows[0].type, 'addon');
+
+      const listLulusAddon = await callWorker(worker, env, '/api/admin/requests/list?type=addon&status=lulus_otomatis', 'GET', null, hdr);
+      assert.strictEqual(listLulusAddon.status, 200);
+      assert.strictEqual(listLulusAddon.body.rows.length, 1);
+      assert.strictEqual(listLulusAddon.body.rows[0].nomor_rujukan, 'REF-ADDON-AUTO');
+
+      // Uji render & aksi di admin_perpanjang.html menggunakan VM
+      const adminHtml = fs.readFileSync(path.join(__dirname, '..', 'admin_perpanjang.html'), 'utf8');
+      const scriptMatch = adminHtml.match(/<script src="license\.js"><\/script>\s*<script>\s*([\s\S]*?)<\/script>\s*<\/body>/);
+      assert.ok(scriptMatch);
+      const listeners = {};
+      const els = {
+        listLulusOtomatis: { innerHTML: '', addEventListener: (ev, fn) => { listeners['lulus_' + ev] = fn; } },
+        listPerluKeputusan: { innerHTML: '', addEventListener: (ev, fn) => { listeners['perlu_' + ev] = fn; } },
+        pesan: { textContent: '', className: '' },
+        ['alasanAi_addon_' + sharedId]: { value: 'Nominal kurang RM5', focus: () => {} },
+      };
+      const panelCalls = [];
+      const adminCtx = {
+        window: {},
+        document: {
+          getElementById: (id) => els[id] || { textContent: '', innerHTML: '', value: '', style: {}, addEventListener: () => {} },
+          querySelectorAll: () => [],
+        },
+        fetch: async (url, opts) => {
+          panelCalls.push({ url, method: (opts && opts.method) || 'GET', body: opts && opts.body ? JSON.parse(opts.body) : null });
+          const r = await callWorker(worker, env, url, (opts && opts.method) || 'GET', opts && opts.body ? JSON.parse(opts.body) : null, hdr);
+          return { ok: r.status >= 200 && r.status < 300, status: r.status, json: async () => r.body };
+        },
+        Number, String, Math, JSON, Date, Array, Promise, encodeURIComponent, setTimeout: () => {},
+      };
+      vm.runInNewContext(scriptMatch[1], adminCtx);
+      adminCtx.adminToken = login.body.token;
+      await adminCtx.loadAiReviewColumns();
+
+      assert.ok(els.listLulusOtomatis.innerHTML.includes('REF-ADDON-AUTO'), 'Kolom Lulus Otomatis wajib menampilkan pesanan tambahan');
+      assert.ok(els.listPerluKeputusan.innerHTML.includes('KM-PNL-P1'), 'Kolom Perlu Keputusan Admin wajib menampilkan perpanjang');
+      assert.ok(els.listPerluKeputusan.innerHTML.includes('KM-PNL-A1'), 'Kolom Perlu Keputusan Admin wajib menampilkan tambahan');
+      assert.ok(els.listPerluKeputusan.innerHTML.includes('data-type="addon" data-id="' + sharedId + '"'));
+      assert.ok(els.listPerluKeputusan.innerHTML.includes('id="alasanAi_addon_' + sharedId + '"'));
+
+      // Klik Setuju pada pesanan tambahan -> memanggil /api/admin/addon/approve (bukan /api/admin/perpanjang/approve)
+      panelCalls.length = 0;
+      await listeners.perlu_click({
+        target: {
+          closest: (sel) => sel === 'button[data-ai-act]'
+            ? { disabled: false, getAttribute: (k) => ({ 'data-ai-act': 'approve', 'data-type': 'addon', 'data-id': sharedId, 'data-kode': 'KM-AUTO-1' })[k] || '' }
+            : null,
+        },
+      });
+      assert.ok(panelCalls.some((c) => c.url === '/api/admin/addon/approve' && c.body && c.body.rowId === sharedId));
+      assert.ok(!panelCalls.some((c) => c.url === '/api/admin/perpanjang/approve'));
+      assert.strictEqual(env.DB._tables.licenses.find((l) => l.kode_warung === 'KM-AUTO-1').max_kasir, 2);
+
+      // Kembalikan status ke Menunggu Verifikasi lalu uji klik Tolak -> memanggil /api/admin/addon/tolak
+      const addRowObj = env.DB._tables.addon_requests.find((a) => a.id === sharedId);
+      addRowObj.status = 'Menunggu Verifikasi';
+      const addMetaObj = env.DB._tables.settings.find((s) => s.key === 'pay_meta_addon_' + sharedId);
+      addMetaObj.value = JSON.stringify({ ...JSON.parse(addMetaObj.value), status: 'Menunggu Verifikasi' });
+
+      panelCalls.length = 0;
+      await listeners.perlu_click({
+        target: {
+          closest: (sel) => sel === 'button[data-ai-act]'
+            ? { disabled: false, getAttribute: (k) => ({ 'data-ai-act': 'tolak', 'data-type': 'addon', 'data-id': sharedId })[k] || '' }
+            : null,
+        },
+      });
+      assert.ok(panelCalls.some((c) => c.url === '/api/admin/addon/tolak' && c.body && c.body.rowId === sharedId));
+      const rejAddonPanel = JSON.parse(env.DB._tables.settings.find((s) => s.key === 'pay_meta_addon_' + sharedId).value);
+      assert.strictEqual(rejAddonPanel.status, 'Ditolak');
+      assert.strictEqual(rejAddonPanel.alasan_tolak, 'Nominal kurang RM5');
+    }
+
+    // Tidak ada token, chat id, gambar, atau webhook secret bocor di console log
+    const joined = logs.join('\n');
+    assert.ok(!joined.includes(tgToken), 'Tidak boleh log TELEGRAM_BOT_TOKEN');
+    assert.ok(!joined.includes(tgChatId), 'Tidak boleh log TELEGRAM_CHAT_ID');
+    assert.ok(!joined.includes(tgWebhookSecret), 'Tidak boleh log TELEGRAM_WEBHOOK_SECRET');
+    assert.ok(!joined.includes('fake-resit-bytes'), 'Tidak boleh log gambar resit');
+
+    // Cek struktur dua kolom di admin_perpanjang.html
+    const adminHtml = fs.readFileSync(path.join(__dirname, '..', 'admin_perpanjang.html'), 'utf8');
+    assert.ok(adminHtml.includes('id="listLulusOtomatis"'));
+    assert.ok(adminHtml.includes('id="listPerluKeputusan"'));
+    assert.ok(adminHtml.includes('Lulus Otomatis'));
+    assert.ok(adminHtml.includes('Perlu Keputusan Admin'));
+    assert.ok(adminHtml.includes('Batalkan / Blokir Lisensi'));
+  } finally {
+    global.fetch = origFetch;
+    console.log = origLog;
+    console.error = origErr;
+  }
+}
+
 (async () => {
   await testPajakDanService();
   await testHargaDiskonDanSplitProportion();
@@ -9826,7 +10492,8 @@ async function testBacaResitDanEndpointTes() {
   await testPromptA3RedaksiSecret();
   await testPromptCLaporanGabunganBos();
   await testBacaResitDanEndpointTes();
-  console.log('ALL_TESTS_PASSED (42/42 suites)');
+  await testAiResitOtomatisDanTelegramWebhook();
+  console.log('ALL_TESTS_PASSED (43/43 suites)');
 })().catch((err) => {
   console.error(err);
   process.exit(1);
