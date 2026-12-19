@@ -4,6 +4,11 @@ const OTP_TTL_MS = 5 * 60 * 1000;
 const OTP_MAX_ATTEMPTS = 5;
 const OTP_SESSION_TTL_MS = 10 * 60 * 1000;
 const OTP_FROM_EMAIL = 'KasirMudah <otp@kasirmudah.app>';
+function getOtpFromEmail(env) {
+  const raw = String(env?.OTP_FROM_EMAIL || '').trim();
+  if (!raw) return OTP_FROM_EMAIL;
+  return raw.includes('<') ? raw : 'KasirMudah <' + raw + '>';
+}
 
 const D1_DATABASE_ID = '2dc94108-66c4-4767-b0a1-23f86d14283c';
 const BACKUP_TIMEZONE = 'Asia/Kuala_Lumpur';
@@ -19,6 +24,16 @@ const ADMIN_LOGIN_MAX_ATTEMPTS = 5;
 const SHOP_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const PIN_LOGIN_WINDOW_MS = 60 * 1000;
 const PIN_LOGIN_MAX_ATTEMPTS = 5;
+const LOGIN_LOCK_STEPS_SEC = [60, 300, 900]; // 1 menit -> 5 menit -> 15 menit
+const LOGIN_RL_RECORD_TTL_SEC = 3600; // riwayat eskalasi disimpan 1 jam sejak gagal terakhir
+const ERROR_ALERT_COOLDOWN_MS = 15 * 60 * 1000; // max 1 alert (email/telegram) per jenis error per 15 menit
+const ALLOWED_CORS_ORIGINS = new Set([
+  'https://kasirmudah.app',
+  'https://www.kasirmudah.app',
+]);
+const CORS_ALLOW_METHODS = 'GET, POST, PATCH, DELETE, OPTIONS';
+const CORS_ALLOW_HEADERS = 'Content-Type, Authorization, X-Admin-Token, X-Shop-Token';
+const errAlertMemCooldown = new Map();
 
 const PUBLIC_KATALOG_SETTINGS = new Set([
   'mata_uang', 'tz', 'pajak', 'menu_opsi', 'katalog_extra', 'hemat_writes'
@@ -74,10 +89,256 @@ function json(obj, status = 200, extraHeaders = {}) {
       'Cache-Control': 'no-store, no-cache, must-revalidate',
       'Pragma': 'no-cache',
       'Expires': '0',
-      'Access-Control-Allow-Origin': '*',
+      'Vary': 'Origin',
       ...extraHeaders,
     }
   });
+}
+
+function getAllowedCorsOrigin(request) {
+  const origin = String(request?.headers?.get('origin') || '').trim();
+  if (!origin) return { hasOrigin: false, origin: '', allowed: true };
+  const normalized = origin.replace(/\/+$/, '');
+  return { hasOrigin: true, origin: normalized, allowed: ALLOWED_CORS_ORIGINS.has(normalized) };
+}
+
+function applyCorsHeaders(res, corsInfo) {
+  if (!res || res.status === 101 || res.webSocket || !res.headers) return res;
+  const headers = new Headers(res.headers);
+  headers.delete('Access-Control-Allow-Origin');
+  headers.set('Vary', 'Origin');
+  if (corsInfo && corsInfo.hasOrigin && corsInfo.allowed) {
+    headers.set('Access-Control-Allow-Origin', corsInfo.origin);
+  }
+  return new Response(res.body, {
+    status: res.status,
+    statusText: res.statusText,
+    headers,
+  });
+}
+
+function sanitizeErrorMessage(raw, extraSecrets = []) {
+  let s = String(raw ?? 'Server error').replace(/\s+/g, ' ').trim();
+  if (Array.isArray(extraSecrets)) {
+    for (const sec of extraSecrets) {
+      const sv = String(sec || '').trim();
+      if (sv.length >= 6) {
+        s = s.split(sv).join('[SECRET_REDACTED]');
+      }
+    }
+  }
+  s = s.replace(/data:image\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=_-]+/gi, '[MEDIA_REDACTED]');
+  s = s.replace(/\/bot[^/\s]+\//gi, '/bot[REDACTED]/');
+  s = s.replace(/\b\d{6,12}:[A-Za-z0-9_-]{30,}\b/g, '[TG_TOKEN_REDACTED]');
+  s = s.replace(/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+/gi, '$1 [REDACTED]');
+  s = s.replace(/("(?:pin|pin_bos|pin_baru|pin_lama|password|pass|secret|token|bot_?token|telegram_?bot_?token|otpToken|api_?key|authorization|cookie|bukti_?bayar|otp|kode_otp|session)"\s*:\s*)("[^"]*"|\d+)/gi, '$1"[REDACTED]"');
+  s = s.replace(/\b(pin|pin_bos|pin_baru|pin_lama|password|pass|secret|token|bot_?token|telegram_?bot_?token|otpToken|api_?key|authorization|cookie|bukti_?bayar|otp|kode_otp|session)\s*[:=]\s*([^\s,;&"']+)/gi, '$1=[REDACTED]');
+  s = s.replace(/\b(?:re|sk|pk|cf)_[A-Za-z0-9_-]{12,}\b/g, '[KEY_REDACTED]');
+  if (s.length > 500) s = s.slice(0, 500) + '...';
+  return s || 'Server error';
+}
+
+async function computeErrorAlertSig(method, path, message) {
+  const normMsg = String(message || '')
+    .toLowerCase()
+    .replace(/\b[0-9a-f]{8,}\b/g, '#')
+    .replace(/\b\d+\b/g, '#')
+    .slice(0, 200);
+  const raw = String(method || 'GET').toUpperCase() + ' ' + String(path || '/') + '|' + normMsg;
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(raw));
+  return Array.from(new Uint8Array(buf)).slice(0, 8).map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function extractKedaiFromRequestBestEffort(request, url) {
+  try {
+    const q = url?.searchParams?.get('kode_warung') || url?.searchParams?.get('kode') || url?.searchParams?.get('kedai') || '';
+    if (q) return String(q).trim().toUpperCase().slice(0, 40);
+  } catch (_) {}
+  try {
+    const ct = String(request?.headers?.get('content-type') || '').toLowerCase();
+    if (ct.includes('application/json') && request?.clone) {
+      const b = await request.clone().json();
+      const k = b?.kode_warung || b?.kode || b?.kedai || '';
+      if (k) return String(k).trim().toUpperCase().slice(0, 40);
+    }
+  } catch (_) {}
+  return '';
+}
+
+function formatServerErrorAlertText(info) {
+  const waktu = String(info?.waktu || '');
+  const kedai = String(info?.kode_kedai || '-');
+  const endpoint = String(info?.endpoint || '-');
+  const pesan = String(info?.error || 'Server error');
+  return 'Terjadi error server yang tidak tertangani.\nWaktu: ' + waktu + '\nKedai: ' + kedai + '\nEndpoint: ' + endpoint + '\nPesan: ' + pesan;
+}
+
+async function sendServerErrorAlertEmail(env, info) {
+  const alertEmail = String(env?.BACKUP_ALERT_EMAIL || '').trim();
+  if (!isBackupSecretSet(alertEmail) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(alertEmail)) {
+    return { sent: false, reason: 'BACKUP_ALERT_EMAIL belum diset atau tidak valid' };
+  }
+  if (!isResendConfigured(env)) {
+    return { sent: false, reason: 'RESEND_API_KEY belum diset' };
+  }
+  try {
+    const waktu = String(info?.waktu || '');
+    const kedai = String(info?.kode_kedai || '-');
+    const endpoint = String(info?.endpoint || '-');
+    const pesan = String(info?.error || 'Server error');
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        'Authorization': 'Bearer ' + String(env.RESEND_API_KEY).trim(),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from: getOtpFromEmail(env),
+        to: [alertEmail],
+        subject: '[KasirMudah] SERVER_ERROR ' + endpoint,
+        text: formatServerErrorAlertText(info),
+        html: '<p><strong>Error Server KasirMudah</strong></p><ul><li>Waktu: ' + escapeHtmlSimple(waktu) + '</li><li>Kedai: ' + escapeHtmlSimple(kedai) + '</li><li>Endpoint: ' + escapeHtmlSimple(endpoint) + '</li><li>Pesan: ' + escapeHtmlSimple(pesan) + '</li></ul>',
+      }),
+    });
+    if (!res.ok) return { sent: false, reason: 'Resend HTTP ' + res.status };
+    return { sent: true };
+  } catch (err) {
+    return { sent: false, reason: sanitizeErrorMessage(err?.message || 'Gagal kirim alert email', [env?.RESEND_API_KEY, env?.TELEGRAM_BOT_TOKEN]) };
+  }
+}
+
+async function sendServerErrorAlertTelegram(env, info) {
+  const token = String(env?.TELEGRAM_BOT_TOKEN || '').trim();
+  const chatId = String(env?.TELEGRAM_CHAT_ID || '').trim();
+  if (!isBackupSecretSet(token) || !isBackupSecretSet(chatId)) {
+    return { sent: false, reason: 'TELEGRAM_BOT_TOKEN atau TELEGRAM_CHAT_ID belum diset' };
+  }
+  if (/[\s/?#]/.test(token)) {
+    return { sent: false, reason: 'TELEGRAM_BOT_TOKEN tidak valid' };
+  }
+  try {
+    const endpoint = String(info?.endpoint || '-');
+    const text = '[KasirMudah] SERVER_ERROR ' + endpoint + '\n' + formatServerErrorAlertText(info);
+    const res = await fetch('https://api.telegram.org/bot' + token + '/sendMessage', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        chat_id: chatId,
+        text,
+        disable_web_page_preview: true,
+      }),
+    });
+    if (!res.ok) return { sent: false, reason: 'Telegram HTTP ' + res.status };
+    return { sent: true };
+  } catch (err) {
+    return { sent: false, reason: sanitizeErrorMessage(err?.message || 'Gagal kirim alert Telegram', [token, env?.RESEND_API_KEY]) };
+  }
+}
+
+function escapeHtmlSimple(s) {
+  return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+async function handleUnhandledErrorSafe(request, env, { url, method, path, err, nowMs }) {
+  const now = Number.isFinite(nowMs) ? nowMs : Date.now();
+  const waktu = new Date(now).toISOString();
+  const endpoint = String(method || 'GET').toUpperCase() + ' ' + String(path || '/');
+  const safeMsg = sanitizeErrorMessage(err?.message || String(err || 'Server error'), [env?.TELEGRAM_BOT_TOKEN, env?.RESEND_API_KEY]);
+  let kodeKedai = '';
+  try {
+    kodeKedai = await extractKedaiFromRequestBestEffort(request, url);
+  } catch (_) {}
+  const detailObj = {
+    waktu,
+    kode_kedai: kodeKedai,
+    endpoint,
+    error: safeMsg,
+  };
+  let logged = false;
+  try {
+    if (env?.DB) {
+      const rid = makeRowIdSafe();
+      await d1Run(
+        env,
+        'INSERT INTO logs (id, kedai, aksi, detail, oleh, dari, ke, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [rid, kodeKedai || 'SYSTEM', 'SERVER_ERROR', JSON.stringify(detailObj), 'server', '', endpoint, waktu, waktu]
+      );
+      logged = true;
+    }
+  } catch (_) {}
+
+  let alertSent = false;
+  let emailSent = false;
+  let telegramSent = false;
+  let throttled = false;
+  try {
+    const sig = await computeErrorAlertSig(method, path, safeMsg);
+    const kvKey = 'err_alert:' + sig;
+    let inCooldown = false;
+    if (env?.ADMIN_KV) {
+      try {
+        const hit = await env.ADMIN_KV.get(kvKey, 'json');
+        if (hit && hit.expiresAt && hit.expiresAt > now) inCooldown = true;
+      } catch (_) {}
+    }
+    if (!inCooldown) {
+      const memExp = errAlertMemCooldown.get(kvKey) || 0;
+      if (memExp > now) inCooldown = true;
+    }
+    if (inCooldown) {
+      throttled = true;
+    } else {
+      const expAt = now + ERROR_ALERT_COOLDOWN_MS;
+      errAlertMemCooldown.set(kvKey, expAt);
+      if (env?.ADMIN_KV) {
+        try {
+          await env.ADMIN_KV.put(kvKey, JSON.stringify({ sentAt: now, expiresAt: expAt }), {
+            expirationTtl: Math.floor(ERROR_ALERT_COOLDOWN_MS / 1000),
+          });
+        } catch (_) {}
+      }
+      const [mailSettled, tgSettled] = await Promise.allSettled([
+        sendServerErrorAlertEmail(env, detailObj),
+        sendServerErrorAlertTelegram(env, detailObj),
+      ]);
+      emailSent = mailSettled.status === 'fulfilled' && Boolean(mailSettled.value && mailSettled.value.sent);
+      telegramSent = tgSettled.status === 'fulfilled' && Boolean(tgSettled.value && tgSettled.value.sent);
+      alertSent = emailSent || telegramSent;
+    }
+  } catch (_) {}
+  return { logged, alertSent, emailSent, telegramSent, throttled, detail: detailObj };
+}
+
+async function checkLoginRateLimit(env, rlKey, now = Date.now()) {
+  let rec = await env.ADMIN_KV.get(rlKey, 'json');
+  if (rec && rec.lockedUntil && now < rec.lockedUntil) {
+    const retryAfterSec = Math.max(1, Math.ceil((rec.lockedUntil - now) / 1000));
+    return { blocked: true, rec, retryAfterSec, lockLevel: Number(rec.level) || 1 };
+  }
+  return { blocked: false, rec };
+}
+
+async function recordLoginFailure(env, rlKey, prevRec, maxAttempts, now = Date.now()) {
+  const prev = prevRec && typeof prevRec === 'object' ? prevRec : null;
+  const prevLevel = Number(prev?.level) || 0;
+  const prevCount = Number(prev?.count) || 0;
+  if (prevLevel >= 1) {
+    const nextLevel = Math.min(LOGIN_LOCK_STEPS_SEC.length, prevLevel + 1);
+    const lockSec = LOGIN_LOCK_STEPS_SEC[nextLevel - 1];
+    const nextRec = { count: prevCount + 1, level: nextLevel, lockedUntil: now + lockSec * 1000, lastFailAt: now };
+    await env.ADMIN_KV.put(rlKey, JSON.stringify(nextRec), { expirationTtl: LOGIN_RL_RECORD_TTL_SEC });
+    return { lockedNow: true, retryAfterSec: lockSec, lockLevel: nextLevel, rec: nextRec };
+  }
+  const nextCount = prevCount + 1;
+  if (nextCount >= maxAttempts) {
+    const lockSec = LOGIN_LOCK_STEPS_SEC[0];
+    const nextRec = { count: nextCount, level: 1, lockedUntil: now + lockSec * 1000, lastFailAt: now };
+    await env.ADMIN_KV.put(rlKey, JSON.stringify(nextRec), { expirationTtl: LOGIN_RL_RECORD_TTL_SEC });
+    return { lockedNow: false, newlyLocked: true, retryAfterSec: lockSec, lockLevel: 1, rec: nextRec };
+  }
+  const nextRec = { count: nextCount, level: 0, lockedUntil: 0, lastFailAt: now };
+  await env.ADMIN_KV.put(rlKey, JSON.stringify(nextRec), { expirationTtl: LOGIN_RL_RECORD_TTL_SEC });
+  return { lockedNow: false, newlyLocked: false, retryAfterSec: 0, lockLevel: 0, rec: nextRec };
 }
 
 const ALL_SHOP_ROLES = ['bos', 'kasir', 'pelayan', 'dapur'];
@@ -4800,18 +5061,24 @@ async function handleAdminLogin(request, env) {
   const ip = getClientIp(request);
   const rlKey = 'rl:' + ip;
   const now = Date.now();
-  let rec = await env.ADMIN_KV.get(rlKey, 'json');
-  if (rec && now >= rec.resetAt) { await env.ADMIN_KV.delete(rlKey); rec = null; }
-  if (rec && rec.count >= ADMIN_LOGIN_MAX_ATTEMPTS) {
-    const retryAfterSec = Math.max(1, Math.ceil((rec.resetAt - now) / 1000));
-    return json({ ok: false, throttled: true, retryAfterSec, error: 'Terlalu banyak percobaan login. Coba lagi dalam ' + retryAfterSec + ' detik.' }, 429, { 'Retry-After': String(retryAfterSec) });
+  const rlCheck = await checkLoginRateLimit(env, rlKey, now);
+  if (rlCheck.blocked) {
+    return json({
+      ok: false, throttled: true, retryAfterSec: rlCheck.retryAfterSec, lockLevel: rlCheck.lockLevel,
+      error: 'Terlalu banyak percobaan login. Coba lagi dalam ' + rlCheck.retryAfterSec + ' detik.'
+    }, 429, { 'Retry-After': String(rlCheck.retryAfterSec) });
   }
   let body = {};
   try { body = await request.json(); } catch (_) {}
   const password = typeof body?.password === 'string' ? body.password.trim() : '';
   if (!password || !(await safeEqual(password, configuredPass))) {
-    const nextRec = rec ? { count: rec.count + 1, resetAt: rec.resetAt } : { count: 1, resetAt: now + ADMIN_LOGIN_WINDOW_MS };
-    await env.ADMIN_KV.put(rlKey, JSON.stringify(nextRec), { expirationTtl: 60 });
+    const failRes = await recordLoginFailure(env, rlKey, rlCheck.rec, ADMIN_LOGIN_MAX_ATTEMPTS, now);
+    if (failRes.lockedNow) {
+      return json({
+        ok: false, throttled: true, retryAfterSec: failRes.retryAfterSec, lockLevel: failRes.lockLevel,
+        error: 'Terlalu banyak percobaan login. Coba lagi dalam ' + failRes.retryAfterSec + ' detik.'
+      }, 429, { 'Retry-After': String(failRes.retryAfterSec) });
+    }
     return json({ ok: false, configured: true, error: 'Password salah' }, 401);
   }
   await env.ADMIN_KV.delete(rlKey);
@@ -5180,7 +5447,7 @@ async function sendBackupAlertEmail(env, detail) {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        from: OTP_FROM_EMAIL,
+        from: getOtpFromEmail(env),
         to: [alertEmail],
         subject: '[KasirMudah] BACKUP_FAIL ' + dateYmd,
         text: 'Backup D1 gagal.\nTanggal: ' + dateYmd + '\nSumber: ' + source + '\nKey target: ' + key + '\nAlasan: ' + reason,
@@ -5896,8 +6163,7 @@ export class KedaiRoom {
 }
 
 // ---------- router ----------
-export default {
-  async fetch(request, env, ctx) {
+async function handleWorkerFetch(request, env, ctx, corsInfo) {
     const url = new URL(request.url);
     const path = url.pathname;
     const method = request.method.toUpperCase();
@@ -5914,17 +6180,33 @@ export default {
       return new Response('Assets belum di-bind', { status: 500 });
     }
 
-    // CORS preflight
+    // CORS preflight & strict origin check
     if (method === 'OPTIONS') {
-      return new Response(null, {
-        status: 204,
-        headers: {
-          'Access-Control-Allow-Origin': '*',
-          'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS',
-          'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Admin-Token, X-Shop-Token',
-        }
-      });
+      if (corsInfo.hasOrigin && !corsInfo.allowed) {
+        return new Response(null, { status: 403, headers: { 'Vary': 'Origin' } });
+      }
+      const preHeaders = {
+        'Access-Control-Allow-Methods': CORS_ALLOW_METHODS,
+        'Access-Control-Allow-Headers': CORS_ALLOW_HEADERS,
+        'Vary': 'Origin',
+      };
+      if (corsInfo.hasOrigin && corsInfo.allowed) {
+        preHeaders['Access-Control-Allow-Origin'] = corsInfo.origin;
+      }
+      return new Response(null, { status: 204, headers: preHeaders });
     }
+    if (corsInfo.hasOrigin && !corsInfo.allowed) {
+      return json({ ok: false, error: 'Origin tidak diizinkan.' }, 403);
+    }
+
+    let reqForErrLog = null;
+    try {
+      const ctLog = String(request.headers.get('content-type') || '').toLowerCase();
+      const clLog = Number(request.headers.get('content-length') || 0);
+      if (method !== 'GET' && method !== 'HEAD' && ctLog.includes('application/json') && (!clLog || clLog <= 16384)) {
+        reqForErrLog = request.clone();
+      }
+    } catch (_) {}
 
     // SUBSCRIBE TICKET (one-time short-lived WebSocket ticket)
     if (path === '/api/subscribe-ticket' && method === 'POST') {
@@ -6086,7 +6368,7 @@ export default {
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({
-            from: OTP_FROM_EMAIL,
+            from: getOtpFromEmail(env),
             to: [email],
             subject: 'Kode OTP KasirMudah: ' + code,
             html: '<p>Kode OTP KasirMudah Anda: <strong style="font-size:20px;letter-spacing:3px">' + code + '</strong></p><p>Kode berlaku selama 5 menit. Jangan bagikan kode ini kepada siapa pun.</p><p style="color:#64748b;font-size:12px">KasirMudah - kasirmudah.app</p>',
@@ -7023,14 +7305,12 @@ export default {
         const ip = getClientIp(request);
         const rlKey = 'pin_rl:' + ip + ':' + cleanKode + ':' + cleanPeran;
         const now = Date.now();
-        let rec = await env.ADMIN_KV.get(rlKey, 'json');
-        if (rec && now >= rec.resetAt) { await env.ADMIN_KV.delete(rlKey); rec = null; }
-        if (rec && rec.count >= PIN_LOGIN_MAX_ATTEMPTS) {
-          const retryAfterSec = Math.max(1, Math.ceil((rec.resetAt - now) / 1000));
+        const rlCheck = await checkLoginRateLimit(env, rlKey, now);
+        if (rlCheck.blocked) {
           return json({
-            ok: false, throttled: true, retryAfterSec,
-            error: 'Terlalu banyak percobaan PIN salah. Coba lagi dalam ' + retryAfterSec + ' detik.'
-          }, 429, { 'Retry-After': String(retryAfterSec) });
+            ok: false, throttled: true, retryAfterSec: rlCheck.retryAfterSec, lockLevel: rlCheck.lockLevel,
+            error: 'Terlalu banyak percobaan PIN salah. Coba lagi dalam ' + rlCheck.retryAfterSec + ' detik.'
+          }, 429, { 'Retry-After': String(rlCheck.retryAfterSec) });
         }
 
         const lis = await findLicenseByKode(env, cleanKode);
@@ -7079,10 +7359,13 @@ export default {
         }
 
         if (!matched) {
-          const nextRec = rec
-            ? { count: rec.count + 1, resetAt: rec.resetAt }
-            : { count: 1, resetAt: now + PIN_LOGIN_WINDOW_MS };
-          await env.ADMIN_KV.put(rlKey, JSON.stringify(nextRec), { expirationTtl: 60 });
+          const failRes = await recordLoginFailure(env, rlKey, rlCheck.rec, PIN_LOGIN_MAX_ATTEMPTS, now);
+          if (failRes.lockedNow) {
+            return json({
+              ok: false, throttled: true, retryAfterSec: failRes.retryAfterSec, lockLevel: failRes.lockLevel,
+              error: 'Terlalu banyak percobaan PIN salah. Coba lagi dalam ' + failRes.retryAfterSec + ' detik.'
+            }, 429, { 'Retry-After': String(failRes.retryAfterSec) });
+          }
           return json({ ok: false, error: 'PIN salah!' }, 401);
         }
 
@@ -10418,8 +10701,25 @@ export default {
 
       return json({ ok: false, error: 'Not found: ' + path }, 404);
     } catch (err) {
-      return json({ ok: false, error: err.message || 'Server error' }, err.status || 500);
+      const status = Number(err?.status) || 500;
+      const safeErrMsg = sanitizeErrorMessage(err?.message || String(err || 'Server error'), [env?.TELEGRAM_BOT_TOKEN, env?.RESEND_API_KEY]);
+      if (status >= 500) {
+        const task = handleUnhandledErrorSafe(reqForErrLog || request, env, { url, method, path, err });
+        if (ctx && typeof ctx.waitUntil === 'function') {
+          ctx.waitUntil(task);
+        } else {
+          await task;
+        }
+      }
+      return json({ ok: false, error: safeErrMsg || 'Server error' }, status);
     }
+}
+
+export default {
+  async fetch(request, env, ctx) {
+    const corsInfo = getAllowedCorsOrigin(request);
+    const res = await handleWorkerFetch(request, env, ctx, corsInfo);
+    return applyCorsHeaders(res, corsInfo);
   },
   async scheduled(event, env, ctx) {
     const cron = String(event?.cron || '').trim();

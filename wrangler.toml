@@ -8,6 +8,7 @@ binding = "ASSETS"
 
 [vars]
 OTP_FROM_EMAIL = "otp@kasirmudah.app"
+BACKUP_ALERT_EMAIL = "muhammadhafidzhulquran@gmail.com"
 
 [[d1_databases]]
 binding = "DB"
