@@ -2659,7 +2659,7 @@ async function testAdminMaxMasalah4() {
   assert.strictEqual(det.body.riwayat_bayaran.length, 2);
   assert.strictEqual(det.body.riwayat_perpanjang.length, 1);
 
-  // 4. Aksi lengkap di detail user — wajib alasan + masuk log
+  // 4. Aksi lengkap di detail user â€” wajib alasan + masuk log
   const missingReason = await callWorker(worker, env, '/api/admin/store/action', 'POST', { kode: 'KM-03H-1', aksi: 'tambah_durasi', hari: 10, alasan: '' }, hdr);
   assert.strictEqual(missingReason.status, 400);
 
@@ -7345,7 +7345,7 @@ async function testMesinGrowSaranPutaran5() {
   const listTarget = listRes.body.baru.find((r) => r.id === failId);
   assert.strictEqual(listTarget.target_nama, 'Kue Lapis', 'list mengisi target_nama dari menus');
 
-  // Jalur 2: node:sqlite asli (Node 22+) — cek schema.sql penuh & ensureGrowSaranTable pada DB lama tanpa grow_saran
+  // Jalur 2: node:sqlite asli (Node 22+) â€” cek schema.sql penuh & ensureGrowSaranTable pada DB lama tanpa grow_saran
   let DatabaseSync = null;
   try { ({ DatabaseSync } = require('node:sqlite')); } catch (_) {}
   if (DatabaseSync) {
@@ -8082,7 +8082,7 @@ async function testMesinGrowAiPutaran6() {
     assert.strictEqual(r4.cursor_sesudah, 'KM-ROT-05');
   }
 
-  // 11. Jalur node:sqlite asli (Node 22+) — migrasi DB Putaran 5 (tanpa kolom sumber & 3 tabel baru) + schema.sql penuh
+  // 11. Jalur node:sqlite asli (Node 22+) â€” migrasi DB Putaran 5 (tanpa kolom sumber & 3 tabel baru) + schema.sql penuh
   let DatabaseSync = null;
   try { ({ DatabaseSync } = require('node:sqlite')); } catch (_) {}
   if (DatabaseSync) {
@@ -8439,7 +8439,7 @@ async function testMesinGrowSelectPutaran7() {
             judul: 'Siapkan Nasi Goreng 8 porsi',
             tindakan: 'Masak ulang 8 porsi Nasi Goreng sebelum jam ramai hari ini.',
             perkiraan_hasil_rm: 96,
-            dasar_perkiraan: '8 porsi × RM 12',
+            dasar_perkiraan: '8 porsi Ã— RM 12',
             usaha: 'sedang',
             modal_rm: 40,
             risiko: 'Jangan berlebih jika hujan membuat kedai sepi.',
@@ -8822,7 +8822,7 @@ async function testKunciPaketModeAwalDanDemoGrow() {
     // Pagar 2: nol panggilan AI selama demo (terkunci & terbuka)
     assert.strictEqual(aiFetchCount, 0, 'Demo tidak boleh memanggil AI sama sekali');
 
-    // Pagar 3: isolasi dua kedai — login A memaksa baca kedai B via field apa pun -> 403
+    // Pagar 3: isolasi dua kedai â€” login A memaksa baca kedai B via field apa pun -> 403
     for (const field of ['kode_warung', 'kode', 'kedai', 'menu_kedai', 'target_kedai', 'kedai_lain']) {
       const rCross = await callWorker(worker, env, '/api/grow/demo', 'POST', { [field]: K_BIZ }, { 'X-Shop-Token': tokStartBos });
       assert.strictEqual(rCross.status, 403, `Bypass field ${field} ke kedai B harus ditolak 403`);
@@ -10537,14 +10537,128 @@ async function testAiResitOtomatisDanTelegramWebhook() {
     assert.ok(!joined.includes(tgWebhookSecret), 'Tidak boleh log TELEGRAM_WEBHOOK_SECRET');
     assert.ok(!joined.includes('fake-resit-bytes'), 'Tidak boleh log gambar resit');
 
-    // Cek nama penerima di perpanjang.html & tambahan.html (placeholder wajib sudah diganti)
+    // 14. /api/payment/status hanya mengirim perlu_admin (boolean), tanpa ai_status / ai_alasan / ai_resit / ai_dibaca_pada
+    {
+      const nowIso = today + 'T08:00:00.000Z';
+      const env = makeTestEnv({
+        extraPerp: [
+          {
+            id: 'perp_manual_1', kode_warung: 'KM-AUTO-1', email_pembeli: 'auto@test.com',
+            paket: 'RM 29 Bulanan', tambah_hari: 30, status: 'Menunggu Verifikasi',
+            tanggal_bayar: today, created_at: nowIso, updated_at: nowIso,
+          },
+          {
+            id: 'perp_auto_1', kode_warung: 'KM-AUTO-1', email_pembeli: 'auto@test.com',
+            paket: 'RM 29 Bulanan', tambah_hari: 30, status: 'Aktif',
+            tanggal_bayar: today, created_at: nowIso, updated_at: nowIso,
+          },
+        ],
+        extraAddon: [
+          {
+            id: 'addon_manual_1', kode_warung: 'KM-AUTO-1', email_pembeli: 'auto@test.com',
+            jenis_addon: 'kasir', paket: 'Tambah Kasir (RM 15)', jumlah_lama: 1, jumlah_baru: 2,
+            status: 'Menunggu Verifikasi', tanggal_bayar: today, created_at: nowIso, updated_at: nowIso,
+          },
+          {
+            id: 'addon_wait_ai_1', kode_warung: 'KM-AUTO-1', email_pembeli: 'auto@test.com',
+            jenis_addon: 'meja', paket: 'Tambah Meja (RM 10)', jumlah_lama: 15, jumlah_baru: 30,
+            status: 'Menunggu Verifikasi', tanggal_bayar: today, created_at: nowIso, updated_at: nowIso,
+          },
+        ],
+        extraSettings: [
+          {
+            id: 'pm_st_1', key: 'pay_meta_perpanjang_perp_manual_1',
+            value: JSON.stringify({
+              reqId: 'perp_manual_1', type: 'perpanjang', nomor_pesanan: 'KM-ST-M1',
+              status: 'Menunggu Verifikasi', harga_paket: 29, mata_uang: 'MYR',
+              ai_status: 'perlu_keputusan_admin', ai_alasan: 'alasan rahasia internal',
+              ai_resit: { nominal: 10, yakin: false }, ai_dibaca_pada: nowIso,
+            }),
+          },
+          {
+            id: 'pm_st_2', key: 'pay_meta_perpanjang_perp_auto_1',
+            value: JSON.stringify({
+              reqId: 'perp_auto_1', type: 'perpanjang', nomor_pesanan: 'KM-ST-A1',
+              status: 'Aktif', harga_paket: 29, mata_uang: 'MYR',
+              ai_status: 'lulus_otomatis', ai_alasan: 'nominal cocok',
+              ai_resit: { nominal: 29, yakin: true }, ai_dibaca_pada: nowIso,
+            }),
+          },
+          {
+            id: 'pm_st_3', key: 'pay_meta_addon_addon_manual_1',
+            value: JSON.stringify({
+              reqId: 'addon_manual_1', type: 'addon', nomor_pesanan: 'KM-ST-AM1',
+              status: 'Menunggu Verifikasi', harga_paket: 15, mata_uang: 'MYR',
+              ai_status: 'perlu_keputusan_admin', ai_alasan: 'penerima tidak cocok',
+              ai_resit: { nominal: 15, yakin: true }, ai_dibaca_pada: nowIso,
+            }),
+          },
+          {
+            id: 'pm_st_4', key: 'pay_meta_addon_addon_wait_ai_1',
+            value: JSON.stringify({
+              reqId: 'addon_wait_ai_1', type: 'addon', nomor_pesanan: 'KM-ST-AW1',
+              status: 'Menunggu Verifikasi', harga_paket: 10, mata_uang: 'MYR',
+            }),
+          },
+        ],
+        aiRunImpl: async () => ({ response: '' }),
+      });
+
+      const stRes = await callWorker(worker, env, '/api/payment/status', 'POST', { kode_warung: 'KM-AUTO-1' });
+      assert.strictEqual(stRes.status, 200);
+      assert.strictEqual(stRes.body.orders.length, 4);
+      for (const ord of stRes.body.orders) {
+        assert.strictEqual(Object.prototype.hasOwnProperty.call(ord, 'ai_status'), false, 'Respons status bos tidak boleh mengandung ai_status');
+        assert.strictEqual(Object.prototype.hasOwnProperty.call(ord, 'ai_alasan'), false, 'Respons status bos tidak boleh mengandung ai_alasan');
+        assert.strictEqual(Object.prototype.hasOwnProperty.call(ord, 'ai_resit'), false, 'Respons status bos tidak boleh mengandung ai_resit');
+        assert.strictEqual(Object.prototype.hasOwnProperty.call(ord, 'ai_dibaca_pada'), false, 'Respons status bos tidak boleh mengandung ai_dibaca_pada');
+        assert.strictEqual(typeof ord.perlu_admin, 'boolean', 'perlu_admin wajib boolean');
+      }
+      const byNo = Object.fromEntries(stRes.body.orders.map((o) => [o.nomor_pesanan, o]));
+      assert.strictEqual(byNo['KM-ST-M1'].perlu_admin, true);
+      assert.strictEqual(byNo['KM-ST-A1'].perlu_admin, false);
+      assert.strictEqual(byNo['KM-ST-AM1'].perlu_admin, true);
+      assert.strictEqual(byNo['KM-ST-AW1'].perlu_admin, false);
+    }
+
+    // Cek UX polling hemat, kontak admin, langkah bernomor, penomoran, dan validitas sintaks JS di perpanjang.html & tambahan.html
+    const vmMod = require('vm');
     for (const pageFile of ['perpanjang.html', 'tambahan.html']) {
       const pageHtml = fs.readFileSync(path.join(__dirname, '..', pageFile), 'utf8');
       assert.ok(pageHtml.includes('HAFIS MUHAMMAD'), pageFile + ' wajib berisi HAFIS MUHAMMAD');
       assert.ok(pageHtml.includes('RAJA GABUS NUSANTARA'), pageFile + ' wajib berisi RAJA GABUS NUSANTARA');
       assert.ok(!pageHtml.includes('ISI_NAMA_TNG'), pageFile + ' tidak boleh masih berisi ISI_NAMA_TNG');
       assert.ok(!pageHtml.includes('ISI_NAMA_DANA'), pageFile + ' tidak boleh masih berisi ISI_NAMA_DANA');
+      assert.ok(pageHtml.includes("var TELEGRAM_ADMIN = 'kasirmudah';"), pageFile + ' wajib punya konstanta TELEGRAM_ADMIN');
+      assert.ok(pageHtml.includes("var EMAIL_ADMIN = 'admin@kasirmudah.app';"), pageFile + ' wajib punya konstanta EMAIL_ADMIN');
+      assert.ok(pageHtml.includes('POLL_SCHEDULE_SEC = [5, 15, 35, 70, 120]'), pageFile + ' wajib punya jadwal polling 5/15/35/70/120');
+      assert.ok(!pageHtml.includes('setInterval('), pageFile + ' tidak boleh pakai setInterval');
+      assert.ok(pageHtml.includes('sessionStorage'), pageFile + ' wajib simpan anggaran polling di sessionStorage');
+      assert.ok(pageHtml.includes('visibilitychange'), pageFile + ' wajib handle visibilitychange');
+      assert.ok(pageHtml.includes('Terakhir dicek '), pageFile + ' wajib tampilkan Terakhir dicek');
+      assert.ok(pageHtml.includes('Sambungan bermasalah. Tekan Muat Ulang untuk cek lagi.'), pageFile + ' wajib punya teks gagal jaringan');
+      assert.ok(pageHtml.includes('Bukti sedang disemak. Biasanya aktif dalam 1 minit. Halaman ini memperbarui sendiri.'), pageFile + ' wajib punya teks menunggu otomatis');
+      assert.ok(pageHtml.includes('Semakan manual admin sedang berjalan.'), pageFile + ' wajib punya teks semakan manual');
+      assert.ok(pageHtml.includes('Jika uang sudah terkirim, JANGAN transfer lagi. Hubungi admin lewat Telegram atau email di bawah dan sebut nomor pesanan ini.'), pageFile + ' wajib punya pesan ditolak baru');
+      assert.ok(pageHtml.includes('Hubungi Admin (Telegram)'), pageFile + ' wajib punya tombol Telegram');
+      assert.ok(pageHtml.includes('Email Admin'), pageFile + ' wajib punya tombol Email Admin');
+      assert.ok(pageHtml.includes('id="proofMsg"'), pageFile + ' wajib punya area error upload dekat tombol kirim');
+      assert.ok(pageHtml.includes('Kembali ke Dashboard'), pageFile + ' wajib punya pautan Kembali ke Dashboard');
+      assert.ok(pageHtml.includes('Scan QR dan transfer jumlah persis di atas.'), pageFile + ' wajib punya langkah 1 sebelum QR');
+      assert.ok(pageHtml.includes('Upload screenshot itu di bawah ini.'), pageFile + ' wajib punya langkah 4 sebelum QR');
+      const inlineMatch = pageHtml.match(/<script>\s*([\s\S]*?)<\/script>\s*<\/body>/);
+      assert.ok(inlineMatch, pageFile + ' wajib punya inline script');
+      new vmMod.Script(inlineMatch[1], { filename: pageFile });
     }
+    const tambahHtml = fs.readFileSync(path.join(__dirname, '..', 'tambahan.html'), 'utf8');
+    assert.ok(tambahHtml.includes('<h3>1. Pembayaran &amp; Upload Bukti Transfer</h3>'), 'tambahan.html kotak bayar wajib bernomor 1.');
+    assert.ok(tambahHtml.includes("grow: 'Fitur Grow + SELECT'"), 'tambahan.html wajib punya fallback grow');
+
+    const bahasaSrc = fs.readFileSync(path.join(__dirname, '..', 'bahasa.js'), 'utf8');
+    assert.ok(!bahasaSrc.includes("cabang_bayar_sec_tahunan:'2."), 'bahasa.js tidak boleh masih memakai prefix 2. pada judul tahunan cabang');
+
+    const bosHtml = fs.readFileSync(path.join(__dirname, '..', 'bos.html'), 'utf8');
+    assert.ok(bosHtml.includes('Perpanjang / Riwayat Bayaran'), 'bos.html wajib punya pautan Perpanjang / Riwayat Bayaran');
 
     // Cek struktur dua kolom di admin_perpanjang.html
     const adminHtml = fs.readFileSync(path.join(__dirname, '..', 'admin_perpanjang.html'), 'utf8');
