@@ -284,6 +284,9 @@
       cabang_simpan:'Simpan Cawangan',
       cabang_aktif:'Aktif',
       cabang_setup:'Setup',
+      cabang_setup_banner_judul:'Cawangan ini masih berstatus Setup',
+      cabang_setup_banner_isi:'Anda boleh atur menu, meja, dapur & staf. Pesanan dan katalog awam belum boleh diterima sehingga pakej diaktifkan.',
+      cabang_setup_banner_btn:'Aktifkan Cawangan',
       cabang_kosong:'Belum ada cawangan lain.',
       cabang_info_salin:'Menyalin menu, dapur, tetapan cukai & Meja 1-5 (tanpa staf, PIN, pesanan, stok).',
       cabang_ok:'Cawangan berjaya dibuat:'
@@ -474,6 +477,9 @@
       cabang_simpan:'Buat Cabang',
       cabang_aktif:'Aktif',
       cabang_setup:'Setup',
+      cabang_setup_banner_judul:'Cabang ini masih status Setup',
+      cabang_setup_banner_isi:'Kamu bisa atur menu, meja, dapur & staf. Order dan katalog publik belum bisa diterima sampai paket diaktifkan.',
+      cabang_setup_banner_btn:'Aktifkan Cabang',
       cabang_kosong:'Belum ada cabang lain.',
       cabang_info_salin:'Menyalin menu, dapur, pengaturan pajak & Meja 1-5 (tanpa staf, PIN, order, stok).',
       cabang_ok:'Cabang berhasil dibuat:'
@@ -664,6 +670,9 @@
       cabang_simpan:'Create Branch',
       cabang_aktif:'Active',
       cabang_setup:'Setup',
+      cabang_setup_banner_judul:'This branch is in Setup mode',
+      cabang_setup_banner_isi:'You can set up menus, tables, kitchens & staff. Orders and public catalog are disabled until a plan is activated.',
+      cabang_setup_banner_btn:'Activate Branch',
       cabang_kosong:'No other branches yet.',
       cabang_info_salin:'Copies menus, kitchens, tax settings & Tables 1-5 (no staff, PIN, orders, stock).',
       cabang_ok:'Branch created:'

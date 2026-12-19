@@ -758,6 +758,16 @@ function isLicenseActiveServer(lis, tz = 'Asia/Jakarta') {
   return true;
 }
 
+function isLicenseSetupServer(lis) {
+  if (!lis) return false;
+  return String(lis.status || '').trim().toLowerCase() === 'setup';
+}
+
+function canSetupLicenseServer(lis, tz = 'Asia/Jakarta') {
+  if (!lis) return false;
+  return isLicenseSetupServer(lis) || isLicenseActiveServer(lis, tz);
+}
+
 function makeKodeWarung() {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const b = new Uint8Array(8);
@@ -4719,7 +4729,10 @@ async function verifyShopOrKatalog(request, env, body, allowedRoles = ['bos', 'k
     const lis = await findLicenseByKode(env, cleanKode);
     const tz = await getShopTimezone(env, cleanKode);
     if (!lis || !isLicenseActiveServer(lis, tz) || !isKatalogEnabled(lis)) {
-      return { ok: false, status: 403, error: 'Fitur Katalog belum aktif atau lisensi tidak aktif.' };
+      const msg = isLicenseSetupServer(lis)
+        ? 'Cabang belum aktif (masih status setup). Katalog publik belum bisa menerima order.'
+        : 'Fitur Katalog belum aktif atau lisensi tidak aktif.';
+      return { ok: false, status: 403, error: msg };
     }
     return { ok: true, isKatalog: true, kode: cleanKode, role: 'katalog', lisensi: lis };
   }
@@ -6994,7 +7007,7 @@ export default {
         }
         const kodeFinal = String(lis.kode_warung || cleanKode).trim().toUpperCase();
         const tz = await getShopTimezone(env, kodeFinal);
-        if (!isLicenseActiveServer(lis, tz)) {
+        if (!canSetupLicenseServer(lis, tz)) {
           return json({
             ok: false, expired: true,
             lisensi: sanitizeLicense(lis),
@@ -7402,7 +7415,7 @@ export default {
           d1All(env, 'stafs', 'SELECT * FROM stafs WHERE kedai = ?', [auth.kode]),
           getShopTimezone(env, auth.kode),
         ]);
-        if (!isLicenseActiveServer(lis, tz)) {
+        if (!canSetupLicenseServer(lis, tz)) {
           return json({ ok: false, error: 'Trial habis, tidak bisa menambah staf baru.' }, 403);
         }
         const pLower = peran.toLowerCase();
@@ -7507,7 +7520,7 @@ export default {
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
         const [lisDapur, tzDapur] = await Promise.all([findLicenseByKode(env, auth.kode), getShopTimezone(env, auth.kode)]);
-        if (!isLicenseActiveServer(lisDapur, tzDapur)) {
+        if (!canSetupLicenseServer(lisDapur, tzDapur)) {
           return json({ ok: false, error: 'Trial habis, tidak bisa menambah dapur baru.' }, 403);
         }
         const raw = (body?.data && typeof body.data === 'object') ? body.data : body;
@@ -7577,7 +7590,7 @@ export default {
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
         const [lisMeja, tzMeja] = await Promise.all([findLicenseByKode(env, auth.kode), getShopTimezone(env, auth.kode)]);
-        if (!isLicenseActiveServer(lisMeja, tzMeja)) {
+        if (!canSetupLicenseServer(lisMeja, tzMeja)) {
           return json({ ok: false, error: 'Trial habis, tidak bisa menambah meja baru.' }, 403);
         }
         const raw = (body?.data && typeof body.data === 'object') ? body.data : body;
@@ -7650,7 +7663,7 @@ export default {
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
         const [lisMenu, tzMenu] = await Promise.all([findLicenseByKode(env, auth.kode), getShopTimezone(env, auth.kode)]);
-        if (!isLicenseActiveServer(lisMenu, tzMenu)) {
+        if (!canSetupLicenseServer(lisMenu, tzMenu)) {
           return json({ ok: false, error: 'Trial habis, tidak bisa menambah menu baru.' }, 403);
         }
         const raw = (body?.data && typeof body.data === 'object') ? body.data : body;
@@ -7820,7 +7833,7 @@ export default {
           getShopTimezone(env, auth.kode),
           getShopCurrency(env, auth.kode),
         ]);
-        if (!isLicenseActiveServer(lisMenu, tzMenu)) {
+        if (!canSetupLicenseServer(lisMenu, tzMenu)) {
           return json({ ok: false, error: 'Trial habis, tidak bisa menambah menu contoh.' }, 403);
         }
         const rawLang = String(body?.bahasa || 'ms').trim().toLowerCase();
@@ -9369,7 +9382,10 @@ export default {
         const lis = auth.lisensi || await findLicenseByKode(env, auth.kode);
         const tzOrder = await getShopTimezone(env, auth.kode);
         if (!isLicenseActiveServer(lis, tzOrder)) {
-          return json({ ok: false, error: 'Trial habis, tidak bisa buat order baru' }, 403);
+          const msg = isLicenseSetupServer(lis)
+            ? 'Cabang belum aktif (masih status setup), belum bisa menerima order. Aktifkan paket dulu.'
+            : 'Trial habis, tidak bisa buat order baru';
+          return json({ ok: false, error: msg }, 403);
         }
         const raw = (body?.data && typeof body.data === 'object') ? body.data : body;
         const meja = String(raw?.meja || '').trim();

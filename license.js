@@ -113,6 +113,12 @@
     return true;
   };
 
+  window.isLisensiSetup = function(lis){
+    if(!lis) return false;
+    if(lis._offlineDisplayOnly === true || lis._displayOnly === true) return false;
+    return String(lis.status || '').trim().toLowerCase() === 'setup';
+  };
+
   window.normalizeTierWarung = function(rawTier, kodeOverride){
     var s = String(rawTier || '').trim().toUpperCase();
     if(!s) return 'RM 29';
@@ -421,7 +427,7 @@
       return null;
     }
     var lis = await window.cekLisensi(kode);
-    if(!window.isLisensiAktif(lis)){
+    if(!window.isLisensiAktif(lis) && !window.isLisensiSetup(lis)){
       if(lis && lis.sampai_tanggal && lis.sampai_tanggal < window.tanggalLisensiHariIni(lis.kode_warung)){
         var tNorm = window.normalizeTierWarung(lis.tier, lis.kode_warung);
         if(tNorm === 'TRIAL'){
