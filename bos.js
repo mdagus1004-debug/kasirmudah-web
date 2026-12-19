@@ -297,7 +297,7 @@ let wrap = document.querySelector('.wrap');
 if(wrap) wrap.insertBefore(existing, wrap.firstChild);
 }
 }
-existing.innerHTML = '<div><b>' + esc(TT('cabang_setup_banner_judul','Cabang ini masih status Setup')) + '</b><br><small>' + esc(TT('cabang_setup_banner_isi','Kamu bisa atur menu, meja, dapur & staf. Order dan katalog publik belum bisa diterima sampai paket diaktifkan.')) + '</small></div><a href="perpanjang.html" class="btn-primary" style="text-decoration:none;white-space:nowrap">' + esc(TT('cabang_setup_banner_btn','Aktifkan Cabang')) + '</a>';
+existing.innerHTML = '<div><b>' + esc(TT('cabang_setup_banner_judul','Cabang ini masih status Setup')) + '</b><br><small>' + esc(TT('cabang_setup_banner_isi','Kamu bisa atur menu, meja, dapur & staf. Order dan katalog publik belum bisa diterima sampai paket diaktifkan.')) + '</small></div><a href="perpanjang.html?kode=' + encodeURIComponent(KODE || '') + '" class="btn-primary" style="text-decoration:none;white-space:nowrap">' + esc(TT('cabang_setup_banner_btn','Aktifkan Cabang')) + '</a>';
 }catch(_){}
 }
 async function cekLisensiBos(){

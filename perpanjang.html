@@ -36,18 +36,19 @@
 </style></head><body class="auth-page">
 <div class="auth-wrap"><div class="auth-card">
 <div class="auth-eyebrow" data-i18n="kasir_restoran">Kasir Restoran</div>
-<h2 data-i18n="masa_trial_habis">Pilih Paket &amp; Perpanjang</h2>
-<p class="auth-sub" data-i18n="perpanjang_lanjut">Pilih paket Bulanan atau Tahunan sesuai kebutuhan warung.</p>
+<h2 id="pageTitlePerpanjang" data-i18n="masa_trial_habis">Pilih Paket &amp; Perpanjang</h2>
+<p class="auth-sub" id="pageSubPerpanjang" data-i18n="perpanjang_lanjut">Pilih paket Bulanan atau Tahunan sesuai kebutuhan warung.</p>
 <div id="pilihBahasa" style="margin-top:12px"></div>
 <div class="kode-box"><span data-i18n="kod_warung">Kode Toko</span><b id="kode"></b><div id="tierAktifInfo" style="margin-top:4px;font-size:11.5px;color:var(--ink);text-transform:none"></div><input id="kodeInput" placeholder="KM-XXXX-XXXX" style="display:none;margin-top:8px" onchange="onGantiKodeToko()"></div>
+<div id="cabangInfoBox" style="display:none;margin-top:10px;padding:11px 13px;border-radius:12px;background:#fef3c7;border:1px solid #fcd34d;color:#92400e;font-size:12.5px;line-height:1.45"></div>
 
 <img class="qr-pay" src="dana.jpg" alt="QR Pembayaran">
 <p class="pay-info">Transfer Manual DANA<br><b>0877-4914-0953</b></p>
 
 <div id="payMsg" class="pay-msg"></div>
 
-<div class="plan-section-title">1. Pilih Paket Bulanan</div>
-<div class="plan-stack">
+<div class="plan-section-title" id="planTitleBulanan">1. Pilih Paket Bulanan</div>
+<div class="plan-stack" id="planListBulanan">
   <button class="plan-btn" onclick="ajukan('RM 29 Bulanan',30,'RM 29','bulanan')">
     <!-- PERBAIKAN IDR: bungkus harga paket bulanan 29 dengan span.harga-display -->
     <div class="plan-btn-left"><strong>Paket Starter <span class="harga-display" data-rm="29">RM 29</span> / bulan</strong><span>Kasir 1, Pelayan 1, Dapur 2, Meja 15, Menu 100, Laporan Harian Ringkas</span></div>
@@ -65,9 +66,9 @@
   </button>
 </div>
 
-<div class="plan-section-title">Tahunan &mdash; Bayar 10 Dapat 12</div>
-<p class="plan-section-sub">Pilihan hemat &mdash; bayar 10 bulan langsung aktif 12 bulan.</p>
-<div class="plan-stack">
+<div class="plan-section-title" id="planTitleTahunan">Tahunan &mdash; Bayar 10 Dapat 12</div>
+<p class="plan-section-sub" id="planSubTahunan">Pilihan hemat &mdash; bayar 10 bulan langsung aktif 12 bulan.</p>
+<div class="plan-stack" id="planListTahunan">
   <button class="plan-btn" onclick="ajukan('RM 290 Tahunan (Bayar 10 Dapat 12)',365,'RM 29','tahunan')">
     <!-- PERBAIKAN IDR: bungkus harga paket tahunan 290 dengan span.harga-display -->
     <div class="plan-btn-left"><strong>Paket Starter <span class="harga-display" data-rm="290">RM 290</span> / tahun</strong><span>Bayar 10 Dapat 12 &bull; Kasir 1, Pelayan 1, Dapur 2, Meja 15, Menu 100, Laporan Harian Ringkas</span></div>
@@ -188,7 +189,11 @@ async function deteksiMataUangToko(){ // PERBAIKAN IDR: deteksi mata uang toko d
   return CURRENCY; // PERBAIKAN IDR:
 } // PERBAIKAN IDR:
 
-async function onGantiKodeToko(){ // PERBAIKAN IDR: muat ulang mata uang & status saat kode diubah
+async function onGantiKodeToko(){ // PERBAIKAN IDR: muat ulang mata uang, mode cabang & status saat kode diubah
+  var val = (document.getElementById('kodeInput').value || '').trim().toUpperCase();
+  if(val && window.setKodeWarung) window.setKodeWarung(val);
+  document.getElementById('kode').textContent = val || '-';
+  await muatInfoTokoDanModeCabang(val);
   await deteksiMataUangToko(); // PERBAIKAN IDR:
   updateSemuaHargaTampilan(); // PERBAIKAN IDR:
   muatStatusPembayaran(); // PERBAIKAN IDR:
@@ -252,7 +257,7 @@ function bukaFormBukti(order){
     ? Number(order.harga_paket_tampilan) // PERBAIKAN IDR:
     : hargaTampilan(order.harga_paket, ordCur); // PERBAIKAN IDR:
   document.getElementById('ordNomor').value = order.nomor_pesanan || '';
-  document.getElementById('ordPaket').value = order.paket || '';
+  document.getElementById('ordPaket').value = formatPaketDisplayCabang(order.paket, Boolean(order.is_cabang || _isModeCabang));
   document.getElementById('ordJumlah').value = ordJumlahTampil || ''; // PERBAIKAN IDR: tampilkan jumlah sesuai mata uang
   var lblEl = document.getElementById('labelMataUangJumlah'); // PERBAIKAN IDR:
   if(lblEl) lblEl.textContent = 'Jumlah yang Harus Dibayar (' + (ordCur === 'IDR' ? 'Rp' : 'RM') + ')'; // PERBAIKAN IDR: update label jumlah
@@ -427,7 +432,7 @@ async function muatStatusPembayaran(){
           '<b style="font-family:var(--font-mono)">' + esc(o.nomor_pesanan || oid) + '</b>' +
           '<span class="st-badge ' + badgeClass(o.status) + '">' + esc(o.status) + '</span>' +
         '</div>' +
-        '<div style="margin-top:4px;color:var(--ink)">' + esc(o.paket) + ' &bull; <b>' + esc(oHargaStr) + '</b></div>' + // PERBAIKAN IDR: tampilkan harga sesuai mata uang transaksi
+        '<div style="margin-top:4px;color:var(--ink)">' + esc(formatPaketDisplayCabang(o.paket, Boolean(o.is_cabang || _isModeCabang))) + ' &bull; <b>' + esc(oHargaStr) + '</b></div>' + // PERBAIKAN IDR: tampilkan harga sesuai mata uang transaksi
         '<div style="margin-top:2px;font-size:11.5px;color:var(--muted)">Diajukan: ' + esc(String(o.diajukan_pada || '').slice(0, 16).replace('T', ' ')) +
           (o.diproses_pada ? ' &bull; Diproses: ' + esc(String(o.diproses_pada).slice(0, 16).replace('T', ' ')) : '') +
         '</div>' +
@@ -440,27 +445,136 @@ async function muatStatusPembayaran(){
   }
 }
 
+var _isModeCabang = false;
+var _defaultPlanState = null;
+function formatPaketDisplayCabang(paket, isCabang){
+  var s = String(paket || '');
+  if(!isCabang && !/^cabang\s+rm\s*(29|59|99)\b/i.test(s)) return s;
+  return s.replace(/\bRM\s*29\b/gi, 'RM 25').replace(/\bRM\s*59\b/gi, 'RM 45').replace(/\bRM\s*99\b/gi, 'RM 75');
+}
+
+function simpanDefaultPlans(){
+  if(_defaultPlanState) return;
+  _defaultPlanState = {
+    title: document.getElementById('pageTitlePerpanjang').innerHTML,
+    sub: document.getElementById('pageSubPerpanjang').innerHTML,
+    bTitle: document.getElementById('planTitleBulanan').innerHTML,
+    bList: document.getElementById('planListBulanan').innerHTML,
+    tTitle: document.getElementById('planTitleTahunan').innerHTML,
+    tSub: document.getElementById('planSubTahunan').innerHTML,
+    tList: document.getElementById('planListTahunan').innerHTML,
+  };
+}
+
+function deteksiModeCabangDariLisensi(lis){
+  if(!lis) return false;
+  var st = String(lis.status || '').trim().toLowerCase();
+  var induk = String(lis.induk_kode || '').trim();
+  return st === 'setup' || Boolean(induk);
+}
+
+function renderTombolCabang(items, periodeLabel){
+  return items.map(function(it){
+    return '<button class="plan-btn" onclick="ajukan(\'' + esc(it.paket) + '\',' + it.hari + ',\'' + esc(it.tier) + '\',\'' + esc(it.periode) + '\')">' +
+      '<div class="plan-btn-left"><strong>' + esc(it.nama) + ' <span class="harga-display" data-rm="' + it.rm + '">RM ' + it.rm + '</span> / ' + esc(periodeLabel) + '</strong><span>' + esc(it.fitur) + '</span></div>' +
+      '<small><span class="harga-display" data-rm="' + it.rm + '">RM ' + it.rm + '</span></small>' +
+    '</button>';
+  }).join('');
+}
+
+function terapkanModeTampilanCabang(isCabang, lis){
+  simpanDefaultPlans();
+  _isModeCabang = Boolean(isCabang);
+  var infoBox = document.getElementById('cabangInfoBox');
+  var tSubEl = document.getElementById('planSubTahunan');
+  if(!_isModeCabang){
+    document.getElementById('pageTitlePerpanjang').innerHTML = _defaultPlanState.title;
+    document.getElementById('pageSubPerpanjang').innerHTML = _defaultPlanState.sub;
+    document.getElementById('planTitleBulanan').innerHTML = _defaultPlanState.bTitle;
+    document.getElementById('planListBulanan').innerHTML = _defaultPlanState.bList;
+    document.getElementById('planTitleTahunan').innerHTML = _defaultPlanState.tTitle;
+    tSubEl.innerHTML = _defaultPlanState.tSub;
+    tSubEl.style.display = '';
+    document.getElementById('planListTahunan').innerHTML = _defaultPlanState.tList;
+    if(infoBox){ infoBox.style.display = 'none'; infoBox.innerHTML = ''; }
+    if(typeof window.terapkanTerjemahanOtomatis === 'function') window.terapkanTerjemahanOtomatis();
+    return;
+  }
+  var isSetup = String((lis && lis.status) || '').trim().toLowerCase() === 'setup';
+  var namaCabang = String((lis && lis.nama_warung) || '').trim() || '-';
+  var kodeCabang = String((lis && lis.kode_warung) || '').trim() || '-';
+  var indukKode = String((lis && lis.induk_kode) || '').trim() || '-';
+  document.getElementById('pageTitlePerpanjang').textContent = TT('cabang_bayar_judul', 'Tagihan Cabang') + ' — ' + namaCabang;
+  document.getElementById('pageSubPerpanjang').textContent = TT('cabang_bayar_sub', 'Pilih paket bulanan atau tahunan untuk cabang ini.');
+  if(infoBox){
+    infoBox.innerHTML = '<b>' + esc(TT('cabang_bayar_judul', 'Tagihan Cabang')) + ': ' + esc(namaCabang) + '</b> (' + esc(kodeCabang) + ')' +
+      '<br>' + esc(TT('cabang_bayar_induk', 'Induk')) + ': <b style="font-family:var(--font-mono)">' + esc(indukKode) + '</b>' +
+      '<br>' + esc(isSetup ? TT('cabang_bayar_info_setup', 'Status cabang: Setup. Aktif +30 hari (bulanan) atau +365 hari (tahunan) sejak disetujui admin.') : TT('cabang_bayar_info_aktif', 'Cabang aktif — perpanjangan tetap pakai harga cabang.'));
+    infoBox.style.display = 'block';
+  }
+  document.getElementById('planTitleBulanan').textContent = TT('cabang_bayar_sec_bulanan', '1. Pilih Paket Bulanan Cabang');
+  document.getElementById('planTitleTahunan').textContent = TT('cabang_bayar_sec_tahunan', '2. Pilih Paket Tahunan Cabang');
+  tSubEl.style.display = 'none';
+  tSubEl.textContent = '';
+
+  var nmStarter = TT('cabang_paket_starter', 'Paket Starter');
+  var nmPro = TT('cabang_paket_pro', 'Paket Pro');
+  var nmAtas = TT('cabang_paket_atas', 'Paket Atas');
+  var lblBln = TT('cabang_bayar_bulan', 'bulan');
+  var lblThn = TT('cabang_bayar_tahun', 'tahun');
+
+  document.getElementById('planListBulanan').innerHTML = renderTombolCabang([
+    { nama: nmStarter, rm: 25, hari: 30, tier: 'RM 29', periode: 'bulanan', paket: 'Cabang RM 29 (Bulanan)', fitur: 'Kasir 1, Pelayan 1, Dapur 2, Meja 15, Menu 100, Laporan Harian Ringkas' },
+    { nama: nmPro, rm: 45, hari: 30, tier: 'RM 59', periode: 'bulanan', paket: 'Cabang RM 59 (Bulanan)', fitur: 'Kasir 2, Pelayan 3, Dapur 3, Meja 30, Menu 300, Laporan Lengkap, Target, Shift, Pajak' },
+    { nama: nmAtas, rm: 75, hari: 30, tier: 'RM 99', periode: 'bulanan', paket: 'Cabang RM 99 (Bulanan)', fitur: 'Kasir 5, Pelayan 10, Dapur 5, Meja Unlimited, Menu Unlimited, Katalog, Laporan Lengkap, Target, Shift, Pajak, Backup, Offline' },
+  ], lblBln);
+
+  document.getElementById('planListTahunan').innerHTML = renderTombolCabang([
+    { nama: nmStarter, rm: 250, hari: 365, tier: 'RM 29', periode: 'tahunan', paket: 'Cabang RM 29 (Tahunan)', fitur: 'Kasir 1, Pelayan 1, Dapur 2, Meja 15, Menu 100, Laporan Harian Ringkas' },
+    { nama: nmPro, rm: 450, hari: 365, tier: 'RM 59', periode: 'tahunan', paket: 'Cabang RM 59 (Tahunan)', fitur: 'Kasir 2, Pelayan 3, Dapur 3, Meja 30, Menu 300, Laporan Lengkap, Target, Shift, Pajak' },
+    { nama: nmAtas, rm: 750, hari: 365, tier: 'RM 99', periode: 'tahunan', paket: 'Cabang RM 99 (Tahunan)', fitur: 'Kasir 5, Pelayan 10, Dapur 5, Meja Unlimited, Menu Unlimited, Katalog, Laporan Lengkap, Target, Shift, Pajak, Backup, Offline' },
+  ], lblThn);
+}
+
+async function muatInfoTokoDanModeCabang(k){
+  var el = document.getElementById('tierAktifInfo');
+  if(!k || typeof window.cekLisensi !== 'function'){
+    terapkanModeTampilanCabang(false, null);
+    if(el) el.textContent = '';
+    return;
+  }
+  try{
+    var lis = await window.cekLisensi(k);
+    if(!lis){
+      terapkanModeTampilanCabang(false, null);
+      if(el) el.textContent = '';
+      return;
+    }
+    var isCabang = deteksiModeCabangDariLisensi(lis);
+    var isSetup = String(lis.status || '').trim().toLowerCase() === 'setup';
+    terapkanModeTampilanCabang(isCabang, lis);
+    var tAktif = window.normalizeTierWarung ? window.normalizeTierWarung(lis.tier, lis.kode_warung) : (lis.tier || 'RM 29');
+    if(el){
+      if(isSetup){
+        el.textContent = TT('cabang_bayar_status_setup', 'Status: Setup (belum aktif)');
+      }else if(tAktif === 'TRIAL'){
+        el.textContent = 'Paket saat ini: TRIAL (14 hari gratis) • Sisa: ' + hitungSisaHari(lis.sampai_tanggal) + ' hari' + (lis.sampai_tanggal ? ' • s/d ' + lis.sampai_tanggal : '');
+      }else{
+        el.textContent = 'Paket saat ini: ' + (window.tierLabel ? window.tierLabel(tAktif) : tAktif) + ' (' + (lis.periode === 'tahunan' ? 'Tahunan' : 'Bulanan') + ')' + (lis.sampai_tanggal ? ' • s/d ' + lis.sampai_tanggal : '');
+      }
+    }
+  }catch(_){
+    terapkanModeTampilanCabang(false, null);
+  }
+}
+
 (async function(){
+  simpanDefaultPlans();
   var k = window.getKodeWarung();
   document.getElementById('kode').textContent = k || '-';
   if(!k) document.getElementById('kodeInput').style.display = 'block';
   if(typeof window.terapkanTerjemahanOtomatis === 'function') window.terapkanTerjemahanOtomatis();
-  if(k && typeof window.cekLisensi === 'function'){
-    try{
-      var lis = await window.cekLisensi(k);
-      if(lis){
-        var el = document.getElementById('tierAktifInfo');
-        var tAktif = window.normalizeTierWarung ? window.normalizeTierWarung(lis.tier, lis.kode_warung) : (lis.tier || 'RM 29');
-        if(el){
-          if(tAktif === 'TRIAL'){
-            el.textContent = 'Paket saat ini: TRIAL (14 hari gratis) • Sisa: ' + hitungSisaHari(lis.sampai_tanggal) + ' hari' + (lis.sampai_tanggal ? ' • s/d ' + lis.sampai_tanggal : '');
-          }else{
-            el.textContent = 'Paket saat ini: ' + (window.tierLabel ? window.tierLabel(tAktif) : tAktif) + ' (' + (lis.periode === 'tahunan' ? 'Tahunan' : 'Bulanan') + ')' + (lis.sampai_tanggal ? ' • s/d ' + lis.sampai_tanggal : '');
-          }
-        }
-      }
-    }catch(_){}
-  }
+  await muatInfoTokoDanModeCabang(k);
   await deteksiMataUangToko(); // PERBAIKAN IDR: deteksi mata uang toko saat load
   updateSemuaHargaTampilan(); // PERBAIKAN IDR: perbarui semua tampilan harga paket
   muatStatusPembayaran();
