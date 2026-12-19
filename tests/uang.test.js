@@ -9118,6 +9118,461 @@ async function testPaket1PerbaikanListC() {
   assert.ok(!/12 koleksi JSON/i.test(restoreMd), 'RESTORE.md tidak boleh lagi mengarahkan format lama JSON 12 koleksi');
 }
 
+async function testPromptA3RedaksiSecret() {
+  const workerMod = await import(pathToFileURL(path.join(ROOT, 'worker.mjs')).href);
+  const worker = workerMod.default;
+  const runBackup = workerMod.runBackup;
+
+  // Nilai palsu sengaja tidak mengikuti pola regex (tanpa re_/sk_/bot/key=) untuk membuktikan redaksi dari daftar env terpusat
+  const mockSecrets = {
+    ADMIN_PASSWORD: 'mock_adm_pw_value_9911',
+    CF_API_TOKEN: 'mock_cf_tok_value_9922',
+    CF_ACCOUNT_ID: 'mock_cf_acc_value_9933',
+    RESEND_API_KEY: 'mock_res_key_value_9944',
+    TELEGRAM_BOT_TOKEN: 'mock_tg_bot_value_9955',
+    TELEGRAM_CHAT_ID: 'mock_tg_chat_value_9966',
+    PAYMENT_WEBHOOK_SECRET: 'mock_pay_wh_value_9977',
+  };
+  const secretEntries = Object.entries(mockSecrets);
+  const assertNoSecrets = (text, label) => {
+    const s = String(text || '');
+    for (const [k, v] of secretEntries) {
+      assert.ok(!s.includes(v), `${label} tidak boleh membocorkan ${k}`);
+    }
+  };
+  const leakedErrorMsg = 'Boom detail ' + secretEntries.map(([k, v]) => `${k}_val=${v}`).join(' | ');
+
+  // 1. Jalur HTTP 500 unhandled error -> response, log D1, email Resend, Telegram
+  const origFetch = global.fetch;
+  try {
+    const sentEmails = [];
+    const sentTelegrams = [];
+    global.fetch = async (url, init) => {
+      const u = String(url);
+      if (u.includes('api.resend.com/emails')) {
+        sentEmails.push(JSON.parse(String((init && init.body) || '{}')));
+        return new Response(JSON.stringify({ id: 'em_a3_1' }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      if (u.includes('api.telegram.org/bot')) {
+        sentTelegrams.push(JSON.parse(String((init && init.body) || '{}')));
+        return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      return new Response('{}', { status: 404 });
+    };
+
+    const baseDb = makeMockD1({ licenses: [], logs: [] });
+    const throwingDb = {
+      _tables: baseDb._tables,
+      prepare(sql) {
+        const s = String(sql || '');
+        if (/SELECT \* FROM licenses/i.test(s) || /FROM licenses WHERE/i.test(s)) {
+          return {
+            bind() { return this; },
+            async first() { throw new Error(leakedErrorMsg); },
+            async all() { throw new Error(leakedErrorMsg); },
+            async run() { throw new Error(leakedErrorMsg); },
+          };
+        }
+        return baseDb.prepare(sql);
+      },
+      batch: (stmts) => baseDb.batch(stmts),
+    };
+    const envHttp = {
+      ...makeMockWorkerEnv({
+        ...mockSecrets,
+        BACKUP_ALERT_EMAIL: 'alert-test@example.invalid',
+        DB: throwingDb,
+        ADMIN_KV: makeMockKv(),
+        BACKUP_BUCKET: makeMockR2Bucket(),
+      }),
+      TELEGRAM_BOT_TOKEN: mockSecrets.TELEGRAM_BOT_TOKEN,
+      TELEGRAM_CHAT_ID: mockSecrets.TELEGRAM_CHAT_ID,
+      OTP_FROM_EMAIL: 'otp-test@example.invalid',
+    };
+
+    const pendingWait = [];
+    const httpRes = await worker.fetch(
+      new Request('https://kasirmudah.app/api/license/check', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kode_warung: 'KM-A3-TEST' }),
+      }),
+      envHttp,
+      { waitUntil(p) { pendingWait.push(Promise.resolve(p)); } }
+    );
+    await Promise.all(pendingWait);
+    assert.strictEqual(httpRes.status, 500, 'HTTP handler harus mengembalikan 500 saat DB melempar error');
+    const httpRaw = await httpRes.text();
+    assertNoSecrets(httpRaw, 'HTTP 500 response');
+    assert.ok(httpRaw.includes('[SECRET_REDACTED]'), 'HTTP 500 response harus memuat penanda [SECRET_REDACTED]');
+
+    assert.ok(envHttp.DB._tables.logs.length >= 1, 'SERVER_ERROR harus tercatat di tabel logs');
+    const errLogStr = JSON.stringify(envHttp.DB._tables.logs[envHttp.DB._tables.logs.length - 1]);
+    assertNoSecrets(errLogStr, 'DB log SERVER_ERROR');
+    assert.ok(errLogStr.includes('[SECRET_REDACTED]'), 'DB log SERVER_ERROR harus memuat [SECRET_REDACTED]');
+
+    assert.strictEqual(sentEmails.length, 1, 'Alert email SERVER_ERROR harus terkirim sekali');
+    assertNoSecrets(JSON.stringify(sentEmails[0]), 'Email alert SERVER_ERROR');
+    assert.ok(String(sentEmails[0].text || '').includes('[SECRET_REDACTED]'), 'Email text SERVER_ERROR harus memuat [SECRET_REDACTED]');
+
+    assert.strictEqual(sentTelegrams.length, 1, 'Alert Telegram SERVER_ERROR harus terkirim sekali');
+    assertNoSecrets(String(sentTelegrams[0].text || ''), 'Telegram alert SERVER_ERROR text');
+    assert.ok(String(sentTelegrams[0].text || '').includes('[SECRET_REDACTED]'), 'Telegram text SERVER_ERROR harus memuat [SECRET_REDACTED]');
+
+    // 2. Jalur backup gagal -> return object, log BACKUP_FAIL, email Resend, Telegram
+    sentEmails.length = 0;
+    sentTelegrams.length = 0;
+    const backupDb = makeMockD1({ licenses: [], logs: [] });
+    const failingBucket = {
+      async head() { return null; },
+      async list() { throw new Error(leakedErrorMsg); },
+      async get() { return null; },
+      async put() {},
+      async delete() {},
+    };
+    const envBackup = {
+      ...makeMockWorkerEnv({
+        ...mockSecrets,
+        BACKUP_ALERT_EMAIL: 'alert-test@example.invalid',
+        DB: backupDb,
+        ADMIN_KV: makeMockKv(),
+        BACKUP_BUCKET: failingBucket,
+      }),
+      TELEGRAM_BOT_TOKEN: mockSecrets.TELEGRAM_BOT_TOKEN,
+      TELEGRAM_CHAT_ID: mockSecrets.TELEGRAM_CHAT_ID,
+      OTP_FROM_EMAIL: 'otp-test@example.invalid',
+    };
+    const bkRes = await runBackup(envBackup, { source: 'admin', now: new Date('2026-12-19T03:00:00Z') });
+    assert.strictEqual(bkRes.ok, false);
+    assert.strictEqual(bkRes.status, 'BACKUP_FAIL');
+    assertNoSecrets(JSON.stringify(bkRes), 'runBackup result error');
+    assert.ok(String(bkRes.error || '').includes('[SECRET_REDACTED]'), 'runBackup error harus memuat [SECRET_REDACTED]');
+
+    assert.ok(backupDb._tables.logs.length >= 1, 'BACKUP_FAIL harus tercatat di tabel logs');
+    const bkLogStr = JSON.stringify(backupDb._tables.logs[backupDb._tables.logs.length - 1]);
+    assertNoSecrets(bkLogStr, 'DB log BACKUP_FAIL');
+
+    assert.strictEqual(sentEmails.length, 1, 'Alert email BACKUP_FAIL harus terkirim sekali');
+    assertNoSecrets(JSON.stringify(sentEmails[0]), 'Email alert BACKUP_FAIL');
+    assert.strictEqual(sentTelegrams.length, 1, 'Alert Telegram BACKUP_FAIL harus terkirim sekali');
+    assertNoSecrets(String(sentTelegrams[0].text || ''), 'Telegram alert BACKUP_FAIL text');
+    assert.ok(String(sentTelegrams[0].text || '').includes('[SECRET_REDACTED]'), 'Telegram text BACKUP_FAIL harus memuat [SECRET_REDACTED]');
+
+    // 3. Jalur pembacaan status backup (log lama yang masih berisi teks mentah) harus ikut ter-redaksi di response API
+    const envStatus = {
+      ...makeMockWorkerEnv({
+        ...mockSecrets,
+        BACKUP_ALERT_EMAIL: 'alert-test@example.invalid',
+        DB: makeMockD1({
+          logs: [{
+            id: 'log_raw_a3',
+            kedai: 'SYSTEM',
+            aksi: 'BACKUP_FAIL',
+            detail: JSON.stringify({ error: leakedErrorMsg, dailyKey: 'daily/2026-12-19.sql.gz' }),
+            oleh: 'cron',
+            created_at: '2026-12-19T03:05:00.000Z',
+            updated_at: '2026-12-19T03:05:00.000Z',
+          }],
+        }),
+        ADMIN_KV: makeMockKv(),
+        BACKUP_BUCKET: makeMockR2Bucket(),
+      }),
+      TELEGRAM_BOT_TOKEN: mockSecrets.TELEGRAM_BOT_TOKEN,
+      TELEGRAM_CHAT_ID: mockSecrets.TELEGRAM_CHAT_ID,
+      OTP_FROM_EMAIL: 'otp-test@example.invalid',
+    };
+    const loginAdmin = await callWorker(worker, envStatus, '/api/admin/login', 'POST', { password: mockSecrets.ADMIN_PASSWORD });
+    assert.strictEqual(loginAdmin.status, 200);
+    const statusRes = await callWorker(worker, envStatus, '/api/admin/backup/status', 'GET', null, {
+      Authorization: 'Bearer ' + loginAdmin.body.token,
+    });
+    assert.strictEqual(statusRes.status, 200);
+    assertNoSecrets(statusRes.body.lastBackup && statusRes.body.lastBackup.error, '/api/admin/backup/status lastBackup.error');
+    assert.ok(String(statusRes.body.lastBackup.error || '').includes('[SECRET_REDACTED]'), 'lastBackup.error harus memuat [SECRET_REDACTED]');
+  } finally {
+    global.fetch = origFetch;
+  }
+}
+
+async function testPromptCLaporanGabunganBos() {
+  const workerMod = await import(pathToFileURL(path.join(ROOT, 'worker.mjs')).href);
+  const worker = workerMod.default;
+  const hashPin = workerMod.hashPin;
+  const pinHash = await hashPin('1234');
+
+  // 2026-12-31T16:30:00Z -> Johor (UTC+8) = 2027-01-01 00:30, Jakarta (UTC+7) = 2026-12-31 23:30
+  const fixedNowMs = Date.parse('2026-12-31T16:30:00.000Z');
+  const RealDate = Date;
+  class FixedDate extends RealDate {
+    constructor(...args) {
+      if (args.length === 0) super(fixedNowMs);
+      else super(...args);
+    }
+    static now() { return fixedNowMs; }
+  }
+
+  const licenses = [
+    { id: 'lic_c_jhr', kode_warung: 'KM-JHR-A', nama_warung: 'Kedai Johor <script>x</script>', email_pembeli: 'bosa@test.invalid', pin_bos: pinHash, aktif: 1, sampai_tanggal: '2027-12-31', tier: 'PRO', induk_kode: '' },
+    { id: 'lic_c_jkt', kode_warung: 'KM-JKT-A', nama_warung: 'Warung Jakarta', email_pembeli: 'bosa@test.invalid', pin_bos: pinHash, aktif: 1, sampai_tanggal: '2027-12-31', tier: 'PRO', induk_kode: 'KM-JHR-A' },
+    { id: 'lic_c_notz', kode_warung: 'KM-NOTZ-A', nama_warung: 'Cabang Tanpa TZ', email_pembeli: 'bosa@test.invalid', pin_bos: pinHash, aktif: 1, sampai_tanggal: '2027-12-31', tier: 'PRO', induk_kode: 'KM-JHR-A' },
+    { id: 'lic_c_b', kode_warung: 'KM-SOLO-B', nama_warung: 'Toko Bos B', email_pembeli: 'bosb@test.invalid', pin_bos: pinHash, aktif: 1, sampai_tanggal: '2027-12-31', tier: 'PRO', induk_kode: '' },
+  ];
+  const stafs = [
+    { id: 'st_c_kas', kedai: 'KM-JHR-A', nama: 'Kasir A', peran: 'Kasir', pin: pinHash, dapur: '' },
+  ];
+  const menus = [
+    { id: 'm_jhr_1', kedai: 'KM-JHR-A', nama: 'Laksa Johor', harga: 15, modal: 6, dapur: 'Utama', kategori: 'Makanan' },
+  ];
+  const settings = [
+    { id: 's_tz_jhr', key: 'tz_KM-JHR-A', value: JSON.stringify({ tz: 'Asia/Kuala_Lumpur' }) },
+    { id: 's_mu_jhr', key: 'mata_uang_KM-JHR-A', value: JSON.stringify({ simbol: 'RM', sen: '2' }) },
+    { id: 's_rek_jhr', key: 'rekap_bulanan_KM-JHR-A', value: JSON.stringify({ '2027-01': { omset: 50, order: 2 }, '2026-12': { omset: 999, order: 10 } }) },
+    { id: 's_tz_jkt', key: 'tz_KM-JKT-A', value: JSON.stringify({ tz: 'Asia/Jakarta' }) },
+    { id: 's_mu_jkt', key: 'mata_uang_KM-JKT-A', value: JSON.stringify({ simbol: 'Rp', sen: '0' }) },
+    { id: 's_rek_jkt', key: 'rekap_bulanan_KM-JKT-A', value: JSON.stringify({ '2026-12': { omset: 100000, order: 5 } }) },
+    // KM-NOTZ-A sengaja tidak punya tz_ maupun mata_uang_ untuk uji fallback eksplisit
+    { id: 's_tz_b', key: 'tz_KM-SOLO-B', value: JSON.stringify({ tz: 'Asia/Jakarta' }) },
+  ];
+  const orders = [
+    // Johor (2027-01-01 00:30 MYT)
+    { id: 'o_jhr_1', kedai: 'KM-JHR-A', menu_id: 'm_jhr_1', menu: 'Laksa Johor', qty: 1, total: 120.5, status: 'selesai', created_at: '2026-12-31T16:10:00.000Z' },
+    { id: 'o_jhr_2', kedai: 'KM-JHR-A', menu_id: 'm_jhr_1', menu: 'Laksa Johor', qty: 2, total: 0, status: 'selesai', created_at: '2026-12-31T16:20:00.000Z' }, // fallback harga menu 15*2=30
+    { id: 'o_jhr_prev', kedai: 'KM-JHR-A', menu_id: 'm_jhr_1', menu: 'Laksa Johor', qty: 1, total: 99, status: 'selesai', created_at: '2026-12-31T15:50:00.000Z' }, // 2026-12-31 23:50 MYT (bulan lalu)
+    { id: 'o_jhr_batal', kedai: 'KM-JHR-A', menu_id: 'm_jhr_1', menu: 'Laksa Johor', qty: 1, total: 500, status: 'batal', created_at: '2026-12-31T16:25:00.000Z' },
+    { id: 'o_jhr_baru', kedai: 'KM-JHR-A', menu_id: 'm_jhr_1', menu: 'Laksa Johor', qty: 1, total: 500, status: 'baru', created_at: '2026-12-31T16:26:00.000Z' },
+    // Jakarta (2026-12-31 23:30 WIB)
+    { id: 'o_jkt_1', kedai: 'KM-JKT-A', menu_id: '', menu: 'Bakso', qty: 1, total: 45000, status: 'selesai', created_at: '2026-12-31T16:10:00.000Z' }, // 2026-12-31 23:10 WIB
+    { id: 'o_jkt_2', kedai: 'KM-JKT-A', menu_id: '', menu: 'Soto', qty: 1, total: 30000, status: 'selesai', created_at: '2026-12-30T17:10:00.000Z' }, // 2026-12-31 00:10 WIB
+    { id: 'o_jkt_yd', kedai: 'KM-JKT-A', menu_id: '', menu: 'Mie', qty: 1, total: 25000, status: 'selesai', created_at: '2026-12-30T16:50:00.000Z' }, // 2026-12-30 23:50 WIB (bulan ini, kemarin)
+    { id: 'o_jkt_prev', kedai: 'KM-JKT-A', menu_id: '', menu: 'Es', qty: 1, total: 100000, status: 'selesai', created_at: '2026-11-30T16:50:00.000Z' }, // 2026-11-30 23:50 WIB (bulan lalu)
+    // KM-NOTZ-A (fallback Asia/Jakarta = 2026-12-31, fallback currency MYR)
+    { id: 'o_notz_1', kedai: 'KM-NOTZ-A', menu_id: '', menu: 'Teh', qty: 1, total: 19.5, status: 'selesai', created_at: '2026-12-31T16:05:00.000Z' },
+    // Bos B (tidak boleh pernah muncul ke Bos A)
+    { id: 'o_b_1', kedai: 'KM-SOLO-B', menu_id: '', menu: 'Rahasia B', qty: 1, total: 777777, status: 'selesai', created_at: '2026-12-31T16:15:00.000Z' },
+  ];
+
+  const { DatabaseSync } = require('node:sqlite');
+  const sqlite = new DatabaseSync(':memory:');
+  sqlite.exec(fs.readFileSync(path.join(ROOT, 'schema.sql'), 'utf8'));
+  const nowIsoSeed = new Date(fixedNowMs).toISOString();
+  for (const l of licenses) {
+    sqlite.prepare('INSERT INTO licenses (id, kode_warung, nama_warung, email_pembeli, pin_bos, aktif, sampai_tanggal, tier, induk_kode, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(l.id, l.kode_warung, l.nama_warung, l.email_pembeli, l.pin_bos, l.aktif, l.sampai_tanggal, l.tier, l.induk_kode, nowIsoSeed, nowIsoSeed);
+  }
+  for (const st of stafs) {
+    sqlite.prepare('INSERT INTO stafs (id, kedai, nama, peran, pin, dapur, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(st.id, st.kedai, st.nama, st.peran, st.pin, st.dapur, nowIsoSeed, nowIsoSeed);
+  }
+  for (const mn of menus) {
+    sqlite.prepare('INSERT INTO menus (id, kedai, nama, harga, modal, dapur, kategori, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(mn.id, mn.kedai, mn.nama, mn.harga, mn.modal, mn.dapur, mn.kategori, nowIsoSeed, nowIsoSeed);
+  }
+  for (const s of settings) {
+    sqlite.prepare('INSERT INTO settings (id, "key", value, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
+      .run(s.id, s.key, s.value, nowIsoSeed, nowIsoSeed);
+  }
+  for (const o of orders) {
+    sqlite.prepare('INSERT INTO orders (id, kedai, meja, menu, menu_id, qty, status, total, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(o.id, o.kedai, 'Meja 1', o.menu, o.menu_id || '', o.qty, o.status, String(o.total), o.created_at, o.created_at);
+  }
+  const d1Db = {
+    prepare(sql) {
+      const makeBound = (args) => {
+        const params = args.map((v) => (v === undefined ? null : (typeof v === 'boolean' ? (v ? 1 : 0) : v)));
+        return {
+          async all() {
+            const rows = sqlite.prepare(sql).all(...params).map((r) => ({ ...r }));
+            return { results: rows, success: true, meta: { changes: 0 } };
+          },
+          async first() {
+            const row = sqlite.prepare(sql).get(...params);
+            return row ? { ...row } : null;
+          },
+          async run() {
+            const info = sqlite.prepare(sql).run(...params);
+            return { success: true, meta: { changes: Number(info && info.changes) || 0 } };
+          },
+        };
+      };
+      return {
+        bind(...args) { return makeBound(args); },
+        all() { return makeBound([]).all(); },
+        first() { return makeBound([]).first(); },
+        run() { return makeBound([]).run(); },
+      };
+    },
+    async batch(stmts) {
+      const out = [];
+      for (const s of stmts) out.push(await s.run());
+      return out;
+    },
+  };
+
+  const env = makeMockWorkerEnv({
+    DB: d1Db,
+    ADMIN_KV: makeMockKv(),
+  });
+
+  global.Date = FixedDate;
+  try {
+    const loginBosA = await callWorker(worker, env, '/api/auth/login-pin', 'POST', { kode_warung: 'KM-JHR-A', peran: 'bos', pin: '1234' });
+    assert.strictEqual(loginBosA.status, 200);
+    const hBosA = { Authorization: 'Bearer ' + loginBosA.body.token };
+
+    const loginBosB = await callWorker(worker, env, '/api/auth/login-pin', 'POST', { kode_warung: 'KM-SOLO-B', peran: 'bos', pin: '1234' });
+    assert.strictEqual(loginBosB.status, 200);
+    const hBosB = { Authorization: 'Bearer ' + loginBosB.body.token };
+
+    const loginKasA = await callWorker(worker, env, '/api/auth/login-pin', 'POST', { kode_warung: 'KM-JHR-A', peran: 'kasir', nama: 'Kasir A', pin: '1234' });
+    assert.strictEqual(loginKasA.status, 200);
+    const hKasA = { Authorization: 'Bearer ' + loginKasA.body.token };
+
+    // 1. Multi-toko Bos A: zona waktu per toko + mata uang terpisah + fallback eksplisit
+    const ringA = await callWorker(worker, env, '/api/cabang/ringkasan', 'POST', {
+      kode_warung: 'KM-JHR-A',
+      // Percobaan manipulasi parameter client: harus diabaikan sepenuhnya
+      email_bos: 'bosb@test.invalid',
+      kodes: ['KM-SOLO-B'],
+    }, hBosA);
+    assert.strictEqual(ringA.status, 200);
+    assert.strictEqual(ringA.body.multi_toko, true);
+    assert.strictEqual(ringA.body.jumlah_toko, 3);
+    assert.strictEqual(ringA.body.tz_fallback_default, 'Asia/Jakarta');
+    assert.strictEqual(ringA.body.ada_tz_fallback, true);
+    assert.strictEqual(ringA.body.ada_currency_fallback, true);
+    assert.ok(!ringA.body.toko.some((t) => t.kode_warung === 'KM-SOLO-B'), 'Toko Bos B tidak boleh pernah muncul pada hasil Bos A');
+
+    const jhr = ringA.body.toko.find((t) => t.kode_warung === 'KM-JHR-A');
+    const jkt = ringA.body.toko.find((t) => t.kode_warung === 'KM-JKT-A');
+    const notz = ringA.body.toko.find((t) => t.kode_warung === 'KM-NOTZ-A');
+    assert.ok(jhr && jkt && notz);
+
+    assert.strictEqual(jhr.zona_waktu, 'Asia/Kuala_Lumpur');
+    assert.strictEqual(jhr.tz_fallback, false);
+    assert.strictEqual(jhr.tanggal_lokal, '2027-01-01');
+    assert.strictEqual(jhr.bulan_lokal, '2027-01');
+    assert.strictEqual(jhr.omzet_hari_ini, 150.5);
+    assert.strictEqual(jhr.order_hari_ini, 2);
+    assert.strictEqual(jhr.omzet_bulan_ini, 200.5);
+    assert.strictEqual(jhr.order_bulan_ini, 4);
+
+    assert.strictEqual(jkt.zona_waktu, 'Asia/Jakarta');
+    assert.strictEqual(jkt.tz_fallback, false);
+    assert.strictEqual(jkt.tanggal_lokal, '2026-12-31');
+    assert.strictEqual(jkt.bulan_lokal, '2026-12');
+    assert.strictEqual(jkt.omzet_hari_ini, 75000);
+    assert.strictEqual(jkt.order_hari_ini, 2);
+    assert.strictEqual(jkt.omzet_bulan_ini, 200000);
+    assert.strictEqual(jkt.order_bulan_ini, 8);
+
+    assert.strictEqual(notz.zona_waktu, 'Asia/Jakarta');
+    assert.strictEqual(notz.tz_fallback, true);
+    assert.strictEqual(notz.currency_fallback, true);
+    assert.strictEqual(notz.omzet_hari_ini, 19.5);
+    assert.strictEqual(notz.omzet_bulan_ini, 19.5);
+
+    // Total dipisahkan per mata uang (IDR tidak dicampur dengan MYR)
+    assert.strictEqual(ringA.body.total_per_mata_uang.length, 2);
+    const totIdr = ringA.body.total_per_mata_uang.find((g) => g.mata_uang === 'IDR');
+    const totMyr = ringA.body.total_per_mata_uang.find((g) => g.mata_uang === 'MYR');
+    assert.deepStrictEqual(
+      { jumlah: totIdr.jumlah_toko, hari: totIdr.omzet_hari_ini, bulan: totIdr.omzet_bulan_ini },
+      { jumlah: 1, hari: 75000, bulan: 200000 }
+    );
+    assert.deepStrictEqual(
+      { jumlah: totMyr.jumlah_toko, hari: totMyr.omzet_hari_ini, bulan: totMyr.omzet_bulan_ini },
+      { jumlah: 2, hari: 170, bulan: 220 }
+    );
+
+    // 2. Bos B (1 toko): multi_toko = false, array kosong
+    const ringB = await callWorker(worker, env, '/api/cabang/ringkasan', 'POST', { kode_warung: 'KM-SOLO-B' }, hBosB);
+    assert.strictEqual(ringB.status, 200);
+    assert.strictEqual(ringB.body.multi_toko, false);
+    assert.strictEqual(ringB.body.jumlah_toko, 1);
+    assert.deepStrictEqual(ringB.body.toko, []);
+    assert.deepStrictEqual(ringB.body.total_per_mata_uang, []);
+
+    // 3. Keamanan: Bos A minta kode Bos B -> 403; Bos B minta kode Bos A -> 403; kasir -> 403; tanpa token -> 401
+    assert.strictEqual((await callWorker(worker, env, '/api/cabang/ringkasan', 'POST', { kode_warung: 'KM-SOLO-B' }, hBosA)).status, 403);
+    assert.strictEqual((await callWorker(worker, env, '/api/cabang/ringkasan', 'POST', { kode_warung: 'KM-JHR-A' }, hBosB)).status, 403);
+    assert.strictEqual((await callWorker(worker, env, '/api/cabang/ringkasan', 'POST', { kode_warung: 'KM-JHR-A' }, hKasA)).status, 403);
+    assert.strictEqual((await callWorker(worker, env, '/api/cabang/ringkasan', 'POST', { kode_warung: 'KM-JHR-A' }, {})).status, 401);
+
+    // 4. Uji UI bos.js: bos 1 toko tidak menampilkan kotak gabungan & tidak memanggil /api/cabang/ringkasan; bos multi-toko tampil + escape HTML
+    const makeEl = (hidden = false) => {
+      const classes = new Set(hidden ? ['hidden'] : []);
+      return {
+        innerHTML: '',
+        textContent: '',
+        classList: {
+          add(c) { classes.add(c); },
+          remove(c) { classes.delete(c); },
+          contains(c) { return classes.has(c); },
+          toggle(c, force) { const on = force !== undefined ? Boolean(force) : !classes.has(c); if (on) classes.add(c); else classes.delete(c); },
+        },
+      };
+    };
+    const bosJsSrc = fs.readFileSync(path.join(ROOT, 'bos.js'), 'utf8');
+    const elList = makeEl(false);
+    const elRing = makeEl(true);
+    const calledPaths = [];
+    const bosCtx = {
+      console,
+      Date: FixedDate,
+      setTimeout,
+      clearTimeout,
+      localStorage: { getItem: () => '', setItem: () => {}, removeItem: () => {} },
+      window: { getKodeWarung: () => 'KM-SOLO-B', kmGetShopToken: () => 'tok' },
+      document: {
+        getElementById(id) {
+          if (id === 'listCabangBos') return elList;
+          if (id === 'ringkasanGabunganCabang') return elRing;
+          return null;
+        },
+        body: { appendChild: () => {} },
+        createElement: () => makeEl(false),
+      },
+      fetch: async (p) => {
+        calledPaths.push(String(p));
+        if (String(p).includes('/api/cabang/list')) {
+          return new Response(JSON.stringify({ ok: true, email_bos: 'bosb@test.invalid', rows: [licenses[3]] }), { status: 200 });
+        }
+        if (String(p).includes('/api/cabang/ringkasan')) {
+          return new Response(JSON.stringify(ringA.body), { status: 200 });
+        }
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      },
+    };
+    bosCtx.window.kmApiPost = async (p) => {
+      calledPaths.push(String(p));
+      if (p === '/api/cabang/list') return { ok: true, email_bos: 'bosb@test.invalid', rows: [licenses[3]] };
+      if (p === '/api/cabang/ringkasan') return ringA.body;
+      return { ok: true };
+    };
+    const startIdx = bosJsSrc.indexOf('let cabangRowsBos = [];');
+    const endIdx = bosJsSrc.indexOf('async function bikinCabangBaru');
+    assert.ok(startIdx > 0 && endIdx > startIdx, 'Blok fungsi cabang bos.js harus ditemukan');
+    const snippet = 'const KODE = "KM-SOLO-B"; const LISENSI = null; const TT = (k, f) => f || k; const esc = (s) => String(s ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); const apiPost = window.kmApiPost;\n' + bosJsSrc.slice(startIdx, endIdx);
+    vm.createContext(bosCtx);
+    vm.runInContext(snippet, bosCtx);
+
+    await bosCtx.loadCabangBos();
+    assert.strictEqual(elRing.classList.contains('hidden'), true, 'Bos 1 toko: #ringkasanGabunganCabang harus tetap hidden');
+    assert.strictEqual(elRing.innerHTML, '', 'Bos 1 toko: #ringkasanGabunganCabang harus kosong');
+    assert.ok(!calledPaths.includes('/api/cabang/ringkasan'), 'Bos 1 toko tidak boleh memanggil /api/cabang/ringkasan');
+
+    bosCtx.renderRingkasanGabunganCabang(ringA.body);
+    assert.strictEqual(elRing.classList.contains('hidden'), false, 'Bos multi-toko: #ringkasanGabunganCabang harus tampil');
+    assert.ok(!elRing.innerHTML.includes('<script>'), 'Nama toko wajib di-escape');
+    assert.ok(elRing.innerHTML.includes('&lt;script&gt;x&lt;/script&gt;'), 'Nama toko ter-escape harus tampil');
+    assert.ok(elRing.innerHTML.includes('Total IDR') && elRing.innerHTML.includes('Total MYR'), 'Total IDR dan MYR harus tampil terpisah');
+    assert.ok(elRing.innerHTML.includes('Rp 75,000') && elRing.innerHTML.includes('RM 170.00'), 'Format uang IDR & MYR harus benar');
+    assert.ok(elRing.innerHTML.includes('fallback Asia/Jakarta'), 'Catatan fallback zona waktu harus tampil');
+  } finally {
+    global.Date = RealDate;
+  }
+}
+
 (async () => {
   await testPajakDanService();
   await testHargaDiskonDanSplitProportion();
@@ -9158,7 +9613,9 @@ async function testPaket1PerbaikanListC() {
   await testMesinGrowSelectPutaran7();
   await testKunciPaketModeAwalDanDemoGrow();
   await testPaket1PerbaikanListC();
-  console.log('ALL_TESTS_PASSED (39/39 suites)');
+  await testPromptA3RedaksiSecret();
+  await testPromptCLaporanGabunganBos();
+  console.log('ALL_TESTS_PASSED (41/41 suites)');
 })().catch((err) => {
   console.error(err);
   process.exit(1);

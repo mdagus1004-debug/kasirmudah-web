@@ -117,6 +117,31 @@ function applyCorsHeaders(res, corsInfo) {
   });
 }
 
+const REDACTED_SECRET_KEYS = [
+  'ADMIN_PASSWORD',
+  'CF_API_TOKEN',
+  'CF_ACCOUNT_ID',
+  'RESEND_API_KEY',
+  'TELEGRAM_BOT_TOKEN',
+  'TELEGRAM_CHAT_ID',
+  'PAYMENT_WEBHOOK_SECRET',
+];
+
+function getRedactSecretsFromEnv(env, extra = []) {
+  const out = [];
+  if (env && typeof env === 'object') {
+    for (const key of REDACTED_SECRET_KEYS) {
+      if (env[key] !== undefined && env[key] !== null) out.push(env[key]);
+    }
+  }
+  if (Array.isArray(extra)) {
+    for (const v of extra) {
+      if (v !== undefined && v !== null) out.push(v);
+    }
+  }
+  return out;
+}
+
 function sanitizeErrorMessage(raw, extraSecrets = []) {
   let s = String(raw ?? 'Server error').replace(/\s+/g, ' ').trim();
   if (Array.isArray(extraSecrets)) {
@@ -185,7 +210,7 @@ async function sendServerErrorAlertEmail(env, info) {
     const waktu = String(info?.waktu || '');
     const kedai = String(info?.kode_kedai || '-');
     const endpoint = String(info?.endpoint || '-');
-    const pesan = String(info?.error || 'Server error');
+    const pesan = sanitizeErrorMessage(info?.error || 'Server error', getRedactSecretsFromEnv(env));
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: {
@@ -196,14 +221,14 @@ async function sendServerErrorAlertEmail(env, info) {
         from: getOtpFromEmail(env),
         to: [alertEmail],
         subject: '[KasirMudah] SERVER_ERROR ' + endpoint,
-        text: formatServerErrorAlertText(info),
+        text: formatServerErrorAlertText({ ...info, error: pesan }),
         html: '<p><strong>Error Server KasirMudah</strong></p><ul><li>Waktu: ' + escapeHtmlSimple(waktu) + '</li><li>Kedai: ' + escapeHtmlSimple(kedai) + '</li><li>Endpoint: ' + escapeHtmlSimple(endpoint) + '</li><li>Pesan: ' + escapeHtmlSimple(pesan) + '</li></ul>',
       }),
     });
     if (!res.ok) return { sent: false, reason: 'Resend HTTP ' + res.status };
     return { sent: true };
   } catch (err) {
-    return { sent: false, reason: sanitizeErrorMessage(err?.message || 'Gagal kirim alert email', [env?.RESEND_API_KEY, env?.TELEGRAM_BOT_TOKEN]) };
+    return { sent: false, reason: sanitizeErrorMessage(err?.message || 'Gagal kirim alert email', getRedactSecretsFromEnv(env)) };
   }
 }
 
@@ -218,7 +243,8 @@ async function sendServerErrorAlertTelegram(env, info) {
   }
   try {
     const endpoint = String(info?.endpoint || '-');
-    const text = '[KasirMudah] SERVER_ERROR ' + endpoint + '\n' + formatServerErrorAlertText(info);
+    const pesan = sanitizeErrorMessage(info?.error || 'Server error', getRedactSecretsFromEnv(env, [token]));
+    const text = '[KasirMudah] SERVER_ERROR ' + endpoint + '\n' + formatServerErrorAlertText({ ...info, error: pesan });
     const res = await fetch('https://api.telegram.org/bot' + token + '/sendMessage', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -231,7 +257,7 @@ async function sendServerErrorAlertTelegram(env, info) {
     if (!res.ok) return { sent: false, reason: 'Telegram HTTP ' + res.status };
     return { sent: true };
   } catch (err) {
-    return { sent: false, reason: sanitizeErrorMessage(err?.message || 'Gagal kirim alert Telegram', [token, env?.RESEND_API_KEY]) };
+    return { sent: false, reason: sanitizeErrorMessage(err?.message || 'Gagal kirim alert Telegram', getRedactSecretsFromEnv(env, [token])) };
   }
 }
 
@@ -243,7 +269,7 @@ async function handleUnhandledErrorSafe(request, env, { url, method, path, err, 
   const now = Number.isFinite(nowMs) ? nowMs : Date.now();
   const waktu = new Date(now).toISOString();
   const endpoint = String(method || 'GET').toUpperCase() + ' ' + String(path || '/');
-  const safeMsg = sanitizeErrorMessage(err?.message || String(err || 'Server error'), [env?.TELEGRAM_BOT_TOKEN, env?.RESEND_API_KEY]);
+  const safeMsg = sanitizeErrorMessage(err?.message || String(err || 'Server error'), getRedactSecretsFromEnv(env));
   let kodeKedai = '';
   try {
     kodeKedai = await extractKedaiFromRequestBestEffort(request, url);
@@ -4833,6 +4859,255 @@ async function getShopTimezone(env, kode) {
   return resolved;
 }
 
+const DEFAULT_SHOP_TIMEZONE = 'Asia/Jakarta';
+const DEFAULT_SHOP_CURRENCY = 'MYR';
+
+function normalizeCabangCurrencyGroup(rawSimbol, rawSen) {
+  const s = String(rawSimbol || '').trim();
+  const upper = s.toUpperCase();
+  if (!s) return null;
+  let code = upper;
+  let simbol = s;
+  if (upper === 'RM' || upper === 'MYR') { code = 'MYR'; simbol = 'RM'; }
+  else if (upper === 'RP' || upper === 'IDR') { code = 'IDR'; simbol = 'Rp'; }
+  let sen = '2';
+  if (rawSen === '0' || rawSen === 0 || rawSen === false) sen = '0';
+  else if (rawSen === '2' || rawSen === 2 || rawSen === true) sen = '2';
+  else if (simbol === 'Rp' || simbol === '₫' || simbol === '₭' || simbol === '៛' || simbol === 'K') sen = '0';
+  return { code, simbol, sen };
+}
+
+async function getOwnedCabangLicenses(env, authKode) {
+  const cleanAuthKode = String(authKode || '').trim().toUpperCase();
+  const induk = await findLicenseByKode(env, cleanAuthKode);
+  const emailBos = String((induk && induk.email_pembeli) || '').trim().toLowerCase();
+  const [byEmail, byInduk] = await Promise.all([
+    emailBos ? findLicensesByEmail(env, emailBos) : Promise.resolve(induk ? [induk] : []),
+    d1All(env, 'licenses', 'SELECT * FROM licenses WHERE UPPER(induk_kode) = ? ORDER BY created_at ASC, id ASC', [cleanAuthKode]),
+  ]);
+  const seen = new Set();
+  const rows = [];
+  for (const r of [...byEmail, ...byInduk]) {
+    const k = String((r && r.kode_warung) || '').trim().toUpperCase();
+    if (!k || seen.has(k)) continue;
+    seen.add(k);
+    rows.push(r);
+  }
+  return { induk, emailBos, rows };
+}
+
+async function resolveShopTzAndCurrency(env, kode) {
+  const cleanKode = String(kode || '').trim().toUpperCase();
+  let tzRaw = '';
+  let tz = DEFAULT_SHOP_TIMEZONE;
+  let tzFallback = true;
+  let tzFallbackReason = 'missing';
+  let hasValidTzSetting = false;
+  let currencyObj = null;
+
+  if (cleanKode && env && env.DB) {
+    const [tzRow, muRow] = await Promise.all([
+      d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', ['tz_' + cleanKode]).catch(() => null),
+      d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', ['mata_uang_' + cleanKode]).catch(() => null),
+    ]);
+    if (tzRow && tzRow.value) {
+      try {
+        const parsedTz = JSON.parse(String(tzRow.value));
+        const candidate = String((parsedTz && parsedTz.tz) || '').trim();
+        if (candidate) {
+          tzRaw = candidate;
+          const mappedCandidate = candidate === 'Asia/Singapura' ? 'Asia/Singapore' : candidate;
+          try {
+            new Intl.DateTimeFormat('en-CA', { timeZone: mappedCandidate }).format(new Date());
+            tz = mappedCandidate;
+            tzFallback = false;
+            tzFallbackReason = '';
+            hasValidTzSetting = true;
+          } catch (_) {
+            tz = DEFAULT_SHOP_TIMEZONE;
+            tzFallback = true;
+            tzFallbackReason = 'invalid';
+          }
+        }
+      } catch (_) {
+        tzFallback = true;
+        tzFallbackReason = 'invalid';
+      }
+    }
+    if (muRow && muRow.value) {
+      try {
+        const parsedMu = JSON.parse(String(muRow.value));
+        if (parsedMu && parsedMu.simbol) {
+          currencyObj = normalizeCabangCurrencyGroup(parsedMu.simbol, parsedMu.sen);
+        }
+      } catch (_) {}
+    }
+  }
+
+  let currencyFallback = false;
+  if (!currencyObj) {
+    if (hasValidTzSetting) {
+      const code = getCurrencyForTimezone(tz);
+      currencyObj = {
+        code,
+        simbol: formatCurrencyLabel(code),
+        sen: code === 'IDR' ? '0' : '2',
+      };
+    } else {
+      currencyObj = {
+        code: DEFAULT_SHOP_CURRENCY,
+        simbol: formatCurrencyLabel(DEFAULT_SHOP_CURRENCY),
+        sen: '2',
+      };
+      currencyFallback = true;
+    }
+  }
+
+  return {
+    tz,
+    tzRaw,
+    tzFallback,
+    tzFallbackReason,
+    currency: currencyObj.code,
+    simbol: currencyObj.simbol,
+    sen: currencyObj.sen,
+    currencyFallback,
+  };
+}
+
+function getNextMonthStartYmd(bulanYmd) {
+  let y = parseInt(String(bulanYmd).slice(0, 4), 10);
+  let m = parseInt(String(bulanYmd).slice(5, 7), 10) + 1;
+  if (m > 12) { m = 1; y += 1; }
+  return String(y) + '-' + String(m).padStart(2, '0') + '-01';
+}
+
+async function computeShopOmzetSummary(env, licRow, nowDate) {
+  const cleanKode = String((licRow && licRow.kode_warung) || '').trim().toUpperCase();
+  const tzMu = await resolveShopTzAndCurrency(env, cleanKode);
+  const todayYmd = formatYmdInTz(nowDate, tzMu.tz);
+  const bulanIni = todayYmd.slice(0, 7);
+  const monthStartYmd = bulanIni + '-01';
+  const nextMonthStartYmd = getNextMonthStartYmd(bulanIni);
+  const queryStartIso = new Date(Date.parse(localWallTimeToUtcIso(monthStartYmd, 0, 0, 0, 0, tzMu.tz)) - 14 * 3600000).toISOString();
+  const queryEndIso = new Date(Date.parse(localWallTimeToUtcIso(nextMonthStartYmd, 0, 0, 0, 0, tzMu.tz)) + 14 * 3600000).toISOString();
+
+  const [orders, menus, rekapRow] = await Promise.all([
+    d1All(
+      env,
+      'orders',
+      'SELECT * FROM orders WHERE kedai = ? AND status = ? AND created_at >= ? AND created_at < ?',
+      [cleanKode, 'selesai', queryStartIso, queryEndIso]
+    ),
+    d1All(env, 'menus', 'SELECT id, nama, harga FROM menus WHERE kedai = ?', [cleanKode]),
+    d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', ['rekap_bulanan_' + cleanKode]).catch(() => null),
+  ]);
+
+  const menuHargaById = new Map();
+  const menuHargaByNama = new Map();
+  for (const m of menus) {
+    const h = Number(m && m.harga) || 0;
+    const mid = String((m && (m.id || m.$id)) || '').trim();
+    const mn = String((m && m.nama) || '').trim();
+    if (mid && !menuHargaById.has(mid)) menuHargaById.set(mid, h);
+    if (mn && !menuHargaByNama.has(mn)) menuHargaByNama.set(mn, h);
+  }
+
+  let omzetHari = 0;
+  let orderHari = 0;
+  let omzetBulan = 0;
+  let orderBulan = 0;
+  for (const o of orders) {
+    if (!o || String(o.status || '') !== 'selesai') continue;
+    const ts = o.created_at || o.created;
+    if (!ts) continue;
+    const tgl = formatYmdInTz(ts, tzMu.tz);
+    if (tgl.slice(0, 7) !== bulanIni) continue;
+    const rawTotal = Number(o.total);
+    const qty = Number(o.qty) || 1;
+    let unitHarga = 0;
+    const mid = String(o.menu_id || '').trim();
+    const mn = String(o.menu || '').trim();
+    if (mid && menuHargaById.has(mid)) unitHarga = menuHargaById.get(mid);
+    else if (mn && menuHargaByNama.has(mn)) unitHarga = menuHargaByNama.get(mn);
+    const total = rawTotal > 0 ? rawTotal : unitHarga * qty;
+    omzetBulan += total;
+    orderBulan += 1;
+    if (tgl === todayYmd) {
+      omzetHari += total;
+      orderHari += 1;
+    }
+  }
+
+  let arsipBulanIni = 0;
+  let arsipOrderBulanIni = 0;
+  if (rekapRow && rekapRow.value) {
+    try {
+      const rekapParsed = JSON.parse(String(rekapRow.value));
+      const curRekap = rekapParsed && typeof rekapParsed === 'object' ? rekapParsed[bulanIni] : null;
+      if (curRekap && typeof curRekap === 'object') {
+        arsipBulanIni = Number(curRekap.omset) || 0;
+        arsipOrderBulanIni = Number(curRekap.order) || 0;
+        omzetBulan += arsipBulanIni;
+        orderBulan += arsipOrderBulanIni;
+      }
+    } catch (_) {}
+  }
+
+  const sanitized = sanitizeLicense(licRow);
+  const exp = String(sanitized.sampai_tanggal || '').trim();
+  const aktifSekarang = Boolean(sanitized.aktif) && (!exp || exp >= todayYmd);
+
+  return {
+    kode_warung: cleanKode,
+    nama_warung: String(sanitized.nama_warung || cleanKode),
+    status: String(sanitized.status || ''),
+    aktif: Boolean(sanitized.aktif),
+    aktif_sekarang: aktifSekarang,
+    sampai_tanggal: exp,
+    zona_waktu: tzMu.tz,
+    tz_fallback: tzMu.tzFallback,
+    tz_fallback_reason: tzMu.tzFallbackReason,
+    mata_uang: tzMu.currency,
+    simbol: tzMu.simbol,
+    sen: tzMu.sen,
+    currency_fallback: tzMu.currencyFallback,
+    tanggal_lokal: todayYmd,
+    bulan_lokal: bulanIni,
+    omzet_hari_ini: roundUang(omzetHari),
+    order_hari_ini: orderHari,
+    omzet_bulan_ini: roundUang(omzetBulan),
+    order_bulan_ini: orderBulan,
+    arsip_bulan_ini: roundUang(arsipBulanIni),
+  };
+}
+
+function groupCabangTotalsByCurrency(tokoSummaries) {
+  const map = new Map();
+  for (const t of tokoSummaries) {
+    const key = String(t.mata_uang || DEFAULT_SHOP_CURRENCY).toUpperCase();
+    if (!map.has(key)) {
+      map.set(key, {
+        mata_uang: key,
+        simbol: String(t.simbol || key),
+        sen: t.sen === '0' ? '0' : '2',
+        jumlah_toko: 0,
+        omzet_hari_ini: 0,
+        order_hari_ini: 0,
+        omzet_bulan_ini: 0,
+        order_bulan_ini: 0,
+      });
+    }
+    const g = map.get(key);
+    g.jumlah_toko += 1;
+    g.omzet_hari_ini = roundUang(g.omzet_hari_ini + (Number(t.omzet_hari_ini) || 0));
+    g.order_hari_ini += Number(t.order_hari_ini) || 0;
+    g.omzet_bulan_ini = roundUang(g.omzet_bulan_ini + (Number(t.omzet_bulan_ini) || 0));
+    g.order_bulan_ini += Number(t.order_bulan_ini) || 0;
+  }
+  return Array.from(map.values()).sort((a, b) => a.mata_uang.localeCompare(b.mata_uang));
+}
+
 async function getShopMenuVersion(env, kode) {
   const cleanKode = String(kode || '').trim().toUpperCase();
   if (!cleanKode || !env.DB) return 1;
@@ -5427,9 +5702,9 @@ async function writeBackupLog(env, aksi, detailObj, source = 'cron', targetKey =
   } catch (_) {}
 }
 
-function formatBackupAlertText(detail) {
+function formatBackupAlertText(detail, env) {
   const dateYmd = String(detail?.date || '');
-  const reason = sanitizeErrorMessage(detail?.error || 'Backup gagal');
+  const reason = sanitizeErrorMessage(detail?.error || 'Backup gagal', getRedactSecretsFromEnv(env));
   const source = String(detail?.source || 'cron');
   const key = String(detail?.dailyKey || '');
   return 'Backup D1 gagal.\nTanggal: ' + dateYmd + '\nSumber: ' + source + '\nKey target: ' + key + '\nAlasan: ' + reason;
@@ -5445,7 +5720,7 @@ async function sendBackupAlertEmail(env, detail) {
   }
   try {
     const dateYmd = String(detail?.date || '');
-    const reason = sanitizeErrorMessage(detail?.error || 'Backup gagal', [env?.RESEND_API_KEY, env?.TELEGRAM_BOT_TOKEN, env?.CF_API_TOKEN]);
+    const reason = sanitizeErrorMessage(detail?.error || 'Backup gagal', getRedactSecretsFromEnv(env));
     const source = String(detail?.source || 'cron');
     const key = String(detail?.dailyKey || '');
     const res = await fetch('https://api.resend.com/emails', {
@@ -5458,14 +5733,14 @@ async function sendBackupAlertEmail(env, detail) {
         from: getOtpFromEmail(env),
         to: [alertEmail],
         subject: '[KasirMudah] BACKUP_FAIL ' + dateYmd,
-        text: formatBackupAlertText({ ...detail, error: reason }),
+        text: formatBackupAlertText({ ...detail, error: reason }, env),
         html: '<p><strong>Backup D1 KasirMudah GAGAL</strong></p><ul><li>Tanggal: ' + escapeHtmlSimple(dateYmd) + '</li><li>Sumber: ' + escapeHtmlSimple(source) + '</li><li>Target: ' + escapeHtmlSimple(key) + '</li><li>Alasan: ' + escapeHtmlSimple(reason) + '</li></ul>',
       }),
     });
     if (!res.ok) return { sent: false, reason: 'Resend HTTP ' + res.status };
     return { sent: true };
   } catch (err) {
-    return { sent: false, reason: sanitizeErrorMessage(err?.message || 'Gagal kirim alert email', [env?.RESEND_API_KEY, env?.TELEGRAM_BOT_TOKEN, env?.CF_API_TOKEN]) };
+    return { sent: false, reason: sanitizeErrorMessage(err?.message || 'Gagal kirim alert email', getRedactSecretsFromEnv(env)) };
   }
 }
 
@@ -5480,8 +5755,8 @@ async function sendBackupAlertTelegram(env, detail) {
   }
   try {
     const dateYmd = String(detail?.date || '');
-    const reason = sanitizeErrorMessage(detail?.error || 'Backup gagal', [token, env?.RESEND_API_KEY, env?.CF_API_TOKEN]);
-    const text = '[KasirMudah] BACKUP_FAIL ' + dateYmd + '\n' + formatBackupAlertText({ ...detail, error: reason });
+    const reason = sanitizeErrorMessage(detail?.error || 'Backup gagal', getRedactSecretsFromEnv(env, [token]));
+    const text = '[KasirMudah] BACKUP_FAIL ' + dateYmd + '\n' + formatBackupAlertText({ ...detail, error: reason }, env);
     const res = await fetch('https://api.telegram.org/bot' + token + '/sendMessage', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -5494,7 +5769,7 @@ async function sendBackupAlertTelegram(env, detail) {
     if (!res.ok) return { sent: false, reason: 'Telegram HTTP ' + res.status };
     return { sent: true };
   } catch (err) {
-    return { sent: false, reason: sanitizeErrorMessage(err?.message || 'Gagal kirim alert Telegram', [token, env?.RESEND_API_KEY, env?.CF_API_TOKEN]) };
+    return { sent: false, reason: sanitizeErrorMessage(err?.message || 'Gagal kirim alert Telegram', getRedactSecretsFromEnv(env, [token])) };
   }
 }
 
@@ -5678,7 +5953,7 @@ async function getDurableBackupStatus(env) {
       gzBytes: Number(logDetail?.gzBytes ?? currentStatus.gzBytes) || 0,
       durationMs: Number(logDetail?.durationMs ?? currentStatus.durationMs) || 0,
       source: manifestData ? 'r2+log' : 'log',
-      error: latestLog.aksi === 'BACKUP_FAIL' ? sanitizeErrorMessage(logDetail?.error || 'Backup gagal', [env?.TELEGRAM_BOT_TOKEN, env?.RESEND_API_KEY, env?.CF_API_TOKEN]) : null,
+      error: latestLog.aksi === 'BACKUP_FAIL' ? sanitizeErrorMessage(logDetail?.error || 'Backup gagal', getRedactSecretsFromEnv(env)) : null,
     };
   }
 
@@ -5715,7 +5990,7 @@ async function runBackup(env, options = {}) {
 
   const failBackup = async (reason) => {
     const durationMs = Math.max(0, nowMs() - startedAt);
-    const errMsg = sanitizeErrorMessage(reason || 'Backup gagal', [env?.TELEGRAM_BOT_TOKEN, env?.RESEND_API_KEY, env?.CF_API_TOKEN]);
+    const errMsg = sanitizeErrorMessage(reason || 'Backup gagal', getRedactSecretsFromEnv(env));
     if (env?.BACKUP_BUCKET && typeof env.BACKUP_BUCKET.delete === 'function' && createdKeysInRun.length) {
       for (const k of createdKeysInRun) {
         await env.BACKUP_BUCKET.delete(k).catch(() => {});
@@ -7637,24 +7912,48 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
-        const induk = await findLicenseByKode(env, auth.kode);
-        const emailBos = String((induk && induk.email_pembeli) || '').trim().toLowerCase();
-        const [byEmail, byInduk] = await Promise.all([
-          emailBos ? findLicensesByEmail(env, emailBos) : Promise.resolve(induk ? [induk] : []),
-          d1All(env, 'licenses', 'SELECT * FROM licenses WHERE UPPER(induk_kode) = ? ORDER BY created_at ASC, id ASC', [auth.kode]),
-        ]);
-        const seen = new Set();
-        const rows = [];
-        for (const r of [...byEmail, ...byInduk]) {
-          const k = String((r && r.kode_warung) || '').trim().toUpperCase();
-          if (!k || seen.has(k)) continue;
-          seen.add(k);
-          rows.push(r);
-        }
+        const { emailBos, rows } = await getOwnedCabangLicenses(env, auth.kode);
         return json({
           ok: true,
           email_bos: emailBos,
           rows: rows.map(sanitizeLicense),
+        });
+      }
+      if (path === '/api/cabang/ringkasan' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const { rows } = await getOwnedCabangLicenses(env, auth.kode);
+        const nowDate = new Date();
+        if (rows.length <= 1) {
+          return json({
+            ok: true,
+            multi_toko: false,
+            jumlah_toko: rows.length,
+            tz_fallback_default: DEFAULT_SHOP_TIMEZONE,
+            currency_fallback_default: DEFAULT_SHOP_CURRENCY,
+            ada_tz_fallback: false,
+            ada_currency_fallback: false,
+            waktu_server: nowDate.toISOString(),
+            toko: [],
+            total_per_mata_uang: [],
+          });
+        }
+        const toko = await Promise.all(rows.map((r) => computeShopOmzetSummary(env, r, nowDate)));
+        const totalPerMataUang = groupCabangTotalsByCurrency(toko);
+        return json({
+          ok: true,
+          multi_toko: true,
+          jumlah_toko: toko.length,
+          tz_fallback_default: DEFAULT_SHOP_TIMEZONE,
+          currency_fallback_default: DEFAULT_SHOP_CURRENCY,
+          ada_tz_fallback: toko.some((t) => t.tz_fallback),
+          ada_currency_fallback: toko.some((t) => t.currency_fallback),
+          waktu_server: nowDate.toISOString(),
+          toko,
+          total_per_mata_uang: totalPerMataUang,
         });
       }
       if (path === '/api/cabang/buat' && method === 'POST') {
@@ -10786,7 +11085,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
       return json({ ok: false, error: 'Not found: ' + path }, 404);
     } catch (err) {
       const status = Number(err?.status) || 500;
-      const safeErrMsg = sanitizeErrorMessage(err?.message || String(err || 'Server error'), [env?.TELEGRAM_BOT_TOKEN, env?.RESEND_API_KEY]);
+      const safeErrMsg = sanitizeErrorMessage(err?.message || String(err || 'Server error'), getRedactSecretsFromEnv(env));
       if (status >= 500) {
         const task = handleUnhandledErrorSafe(reqForErrLog || request, env, { url, method, path, err });
         if (ctx && typeof ctx.waitUntil === 'function') {
@@ -10816,7 +11115,7 @@ export default {
         date: formatYmdInTz(new Date(), BACKUP_TIMEZONE),
         dailyKey: '',
         source: 'cron',
-        error: sanitizeErrorMessage(err?.message || String(err || 'Backup cron exception'), [env?.TELEGRAM_BOT_TOKEN, env?.RESEND_API_KEY, env?.CF_API_TOKEN]),
+        error: sanitizeErrorMessage(err?.message || String(err || 'Backup cron exception'), getRedactSecretsFromEnv(env)),
       };
       await Promise.allSettled([
         sendBackupAlertEmail(env, detailObj),

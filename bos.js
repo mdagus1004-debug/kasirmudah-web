@@ -1768,6 +1768,97 @@ function renderCabangBos(){
       `</div>`;
   }).join('');
 }
+function fmtUangCabang(nilai, simbol, sen){
+  let v = Number(nilai) || 0;
+  let sym = String(simbol || 'RM').trim() || 'RM';
+  let des = (sen === '0' || sen === 0 || sen === false) ? 0 : 2;
+  try{
+    return sym + ' ' + v.toFixed(des).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  }catch(_){
+    return sym + ' ' + v;
+  }
+}
+function hideRingkasanGabunganCabang(){
+  let box = document.getElementById('ringkasanGabunganCabang');
+  if(!box) return;
+  if(box.classList) box.classList.add('hidden');
+  box.innerHTML = '';
+}
+function renderRingkasanGabunganCabang(data){
+  let box = document.getElementById('ringkasanGabunganCabang');
+  if(!box) return;
+  let toko = (data && Array.isArray(data.toko)) ? data.toko : [];
+  if(!data || !data.multi_toko || toko.length <= 1){
+    hideRingkasanGabunganCabang();
+    return;
+  }
+  let totals = Array.isArray(data.total_per_mata_uang) ? data.total_per_mata_uang : [];
+  let tzFallbackDefault = String(data.tz_fallback_default || 'Asia/Jakarta');
+  let curFallbackDefault = String(data.currency_fallback_default || 'MYR');
+  let rowsHtml = toko.map(t => {
+    let tzBadge = t.tz_fallback
+      ? `<small class="muted">(${esc(t.zona_waktu)} - fallback)</small>`
+      : `<small class="muted">(${esc(t.zona_waktu)})</small>`;
+    let tglTxt = t.tanggal_lokal ? `<small class="muted">${esc(t.tanggal_lokal)}</small>` : '';
+    let hariStr = fmtUangCabang(t.omzet_hari_ini, t.simbol, t.sen);
+    let bulanStr = fmtUangCabang(t.omzet_bulan_ini, t.simbol, t.sen);
+    return `<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:8px;border:1px solid var(--line-soft);border-radius:8px;flex-wrap:wrap">` +
+      `<div style="min-width:0"><b>${esc(t.nama_warung || t.kode_warung)}</b> <small class="muted">(${esc(t.kode_warung)})</small><br>${tzBadge} ${tglTxt}</div>` +
+      `<div style="text-align:right;font-size:12.5px;flex-shrink:0">` +
+        `<div><span class="muted">Hari ini:</span> <b>${esc(hariStr)}</b> <small class="muted">(${esc(t.order_hari_ini || 0)})</small></div>` +
+        `<div><span class="muted">Bulan ini:</span> <b>${esc(bulanStr)}</b> <small class="muted">(${esc(t.order_bulan_ini || 0)})</small></div>` +
+      `</div>` +
+    `</div>`;
+  }).join('');
+  let totalsHtml = totals.map(g => {
+    let label = totals.length > 1 ? ('Total ' + g.mata_uang) : ('Total Gabungan (' + g.mata_uang + ')');
+    let hariTot = fmtUangCabang(g.omzet_hari_ini, g.simbol, g.sen);
+    let bulanTot = fmtUangCabang(g.omzet_bulan_ini, g.simbol, g.sen);
+    return `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 10px;background:var(--card-soft, rgba(0,0,0,0.03));border-radius:8px;flex-wrap:wrap">` +
+      `<div><b>${esc(label)}</b> <small class="muted">(${esc(g.jumlah_toko || 0)} toko)</small></div>` +
+      `<div style="text-align:right;font-size:12.5px">` +
+        `<span class="muted">Hari ini:</span> <b>${esc(hariTot)}</b> &bull; <span class="muted">Bulan ini:</span> <b>${esc(bulanTot)}</b>` +
+      `</div>` +
+    `</div>`;
+  }).join('');
+  let notes = [];
+  if(totals.length > 1){
+    notes.push('Total dipisahkan per mata uang dan tidak dijumlahkan lintas mata uang.');
+  }
+  if(data.ada_tz_fallback){
+    notes.push('Toko tanpa zona waktu tersimpan memakai fallback ' + tzFallbackDefault + '.');
+  }
+  if(data.ada_currency_fallback){
+    notes.push('Toko tanpa pengaturan mata uang memakai fallback ' + curFallbackDefault + '.');
+  }
+  let noteHtml = notes.length ? `<p class="muted" style="margin:6px 0 0;font-size:12px">${esc(notes.join(' '))}</p>` : '';
+  box.innerHTML =
+    `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">` +
+      `<h3 style="margin:0;font-size:14px">${esc(TT('cabang_ringkasan_judul','Ringkasan Gabungan Multi-Toko'))}</h3>` +
+      `<button class="btn-ghost" type="button" style="min-height:30px;padding:4px 10px;font-size:12px" onclick="loadRingkasanGabunganCabang()">${esc(TT('cabang_ringkasan_refresh','Segarkan'))}</button>` +
+    `</div>` +
+    `<div style="display:flex;flex-direction:column;gap:6px">${rowsHtml}</div>` +
+    `<div style="display:flex;flex-direction:column;gap:6px;margin-top:8px">${totalsHtml}</div>` +
+    noteHtml;
+  if(box.classList) box.classList.remove('hidden');
+}
+async function loadRingkasanGabunganCabang(){
+  if(typeof document === 'undefined' || !document.getElementById('ringkasanGabunganCabang')) return;
+  if(!Array.isArray(cabangRowsBos) || cabangRowsBos.length <= 1){
+    hideRingkasanGabunganCabang();
+    return;
+  }
+  try{
+    let r = await apiPost('/api/cabang/ringkasan', { kode_warung: KODE });
+    renderRingkasanGabunganCabang(r);
+  }catch(e){
+    let box = document.getElementById('ringkasanGabunganCabang');
+    if(box){
+      box.innerHTML = `<p class="muted" style="margin:0">${esc(e.message || 'Gagal memuat ringkasan gabungan')}</p>`;
+      if(box.classList) box.classList.remove('hidden');
+    }
+  }
+}
 async function loadCabangBos(){
   if(typeof document === 'undefined' || !document.getElementById('listCabangBos')) return;
   try{
@@ -1775,9 +1866,15 @@ async function loadCabangBos(){
     cabangRowsBos = (r && Array.isArray(r.rows)) ? r.rows : [];
     emailBosCabangDefault = (r && r.email_bos) ? String(r.email_bos) : ((LISENSI && LISENSI.email_pembeli) || '');
     renderCabangBos();
+    if(cabangRowsBos.length > 1){
+      await loadRingkasanGabunganCabang();
+    }else{
+      hideRingkasanGabunganCabang();
+    }
   }catch(e){
     let el = document.getElementById('listCabangBos');
     if(el) el.innerHTML = `<p class="muted" style="margin:0">${esc(e.message || 'Gagal memuat cabang')}</p>`;
+    hideRingkasanGabunganCabang();
   }
 }
 async function bikinCabangBaru(btnEl){
