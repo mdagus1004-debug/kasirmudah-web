@@ -2659,7 +2659,7 @@ async function testAdminMaxMasalah4() {
   assert.strictEqual(det.body.riwayat_bayaran.length, 2);
   assert.strictEqual(det.body.riwayat_perpanjang.length, 1);
 
-  // 4. Aksi lengkap di detail user â€” wajib alasan + masuk log
+  // 4. Aksi lengkap di detail user — wajib alasan + masuk log
   const missingReason = await callWorker(worker, env, '/api/admin/store/action', 'POST', { kode: 'KM-03H-1', aksi: 'tambah_durasi', hari: 10, alasan: '' }, hdr);
   assert.strictEqual(missingReason.status, 400);
 
@@ -7345,7 +7345,7 @@ async function testMesinGrowSaranPutaran5() {
   const listTarget = listRes.body.baru.find((r) => r.id === failId);
   assert.strictEqual(listTarget.target_nama, 'Kue Lapis', 'list mengisi target_nama dari menus');
 
-  // Jalur 2: node:sqlite asli (Node 22+) â€” cek schema.sql penuh & ensureGrowSaranTable pada DB lama tanpa grow_saran
+  // Jalur 2: node:sqlite asli (Node 22+) — cek schema.sql penuh & ensureGrowSaranTable pada DB lama tanpa grow_saran
   let DatabaseSync = null;
   try { ({ DatabaseSync } = require('node:sqlite')); } catch (_) {}
   if (DatabaseSync) {
@@ -8082,7 +8082,7 @@ async function testMesinGrowAiPutaran6() {
     assert.strictEqual(r4.cursor_sesudah, 'KM-ROT-05');
   }
 
-  // 11. Jalur node:sqlite asli (Node 22+) â€” migrasi DB Putaran 5 (tanpa kolom sumber & 3 tabel baru) + schema.sql penuh
+  // 11. Jalur node:sqlite asli (Node 22+) — migrasi DB Putaran 5 (tanpa kolom sumber & 3 tabel baru) + schema.sql penuh
   let DatabaseSync = null;
   try { ({ DatabaseSync } = require('node:sqlite')); } catch (_) {}
   if (DatabaseSync) {
@@ -8439,7 +8439,7 @@ async function testMesinGrowSelectPutaran7() {
             judul: 'Siapkan Nasi Goreng 8 porsi',
             tindakan: 'Masak ulang 8 porsi Nasi Goreng sebelum jam ramai hari ini.',
             perkiraan_hasil_rm: 96,
-            dasar_perkiraan: '8 porsi Ã— RM 12',
+            dasar_perkiraan: '8 porsi × RM 12',
             usaha: 'sedang',
             modal_rm: 40,
             risiko: 'Jangan berlebih jika hujan membuat kedai sepi.',
@@ -8822,7 +8822,7 @@ async function testKunciPaketModeAwalDanDemoGrow() {
     // Pagar 2: nol panggilan AI selama demo (terkunci & terbuka)
     assert.strictEqual(aiFetchCount, 0, 'Demo tidak boleh memanggil AI sama sekali');
 
-    // Pagar 3: isolasi dua kedai â€” login A memaksa baca kedai B via field apa pun -> 403
+    // Pagar 3: isolasi dua kedai — login A memaksa baca kedai B via field apa pun -> 403
     for (const field of ['kode_warung', 'kode', 'kedai', 'menu_kedai', 'target_kedai', 'kedai_lain']) {
       const rCross = await callWorker(worker, env, '/api/grow/demo', 'POST', { [field]: K_BIZ }, { 'X-Shop-Token': tokStartBos });
       assert.strictEqual(rCross.status, 403, `Bypass field ${field} ke kedai B harus ditolak 403`);
