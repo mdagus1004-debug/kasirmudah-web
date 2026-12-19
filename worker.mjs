@@ -11549,17 +11549,19 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             try { addonMetaMap[k.slice('pay_meta_addon_'.length)] = JSON.parse(String(r.value || '{}')); } catch (_) {}
           }
         }
+        const sanitizeOrderForUser = (out) => {
+          const perluAdmin = out.ai_status === 'perlu_keputusan_admin';
+          delete out.bukti_bayar;
+          delete out.ai_status;
+          delete out.ai_alasan;
+          delete out.ai_resit;
+          delete out.ai_dibaca_pada;
+          out.perlu_admin = perluAdmin;
+          return out;
+        };
         const orders = [
-          ...perpRows.map((r) => {
-            const out = enrichPaymentRow(r, 'perpanjang', perpMetaMap[r.id || r.$id], lis.nama_warung || '');
-            delete out.bukti_bayar;
-            return out;
-          }),
-          ...addonRows.map((r) => {
-            const out = enrichPaymentRow(r, 'addon', addonMetaMap[r.id || r.$id], lis.nama_warung || '');
-            delete out.bukti_bayar;
-            return out;
-          }),
+          ...perpRows.map((r) => sanitizeOrderForUser(enrichPaymentRow(r, 'perpanjang', perpMetaMap[r.id || r.$id], lis.nama_warung || ''))),
+          ...addonRows.map((r) => sanitizeOrderForUser(enrichPaymentRow(r, 'addon', addonMetaMap[r.id || r.$id], lis.nama_warung || ''))),
         ].sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
         const logs = logRows.map((l) => {
           let detailObj = {};
