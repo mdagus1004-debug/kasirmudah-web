@@ -42,6 +42,8 @@
 
   async function verifikasiOTP(otp, namaWarung, isDaftar, pinBos, peranTujuan){
     if(_verifying) throw new Error('Sedang memverifikasi...');
+    var roleReq = String(peranTujuan || 'bos').trim().toLowerCase();
+    if(roleReq !== 'bos') throw new Error('OTP hanya untuk pemilik (bos). Staf wajib masuk dengan PIN.');
     otp = (otp || '').trim();
     if(!otp) throw new Error('Isi kode OTP dulu');
 
@@ -49,8 +51,6 @@
     try{
       var otpSession = await buatSesiOTP(otp);
       var email = otpSession.email;
-
-      var tujuanMap = { bos:'bos.html', kasir:'kasir.html', pelayan:'pelayan.html', dapur:'dapur.html' };
 
       if(isDaftar && !/^\d{4}$/.test(pinBos || '')){
         var cekLama = await window.cekLisensiByEmail(email);
@@ -65,12 +65,12 @@
         kodeBaru: kodeBaru,
         pinBos: pinBos,
         isDaftar: !!isDaftar,
-        peranTujuan: peranTujuan || 'bos'
+        peranTujuan: 'bos'
       }, { noAuth: true, noClearOn401: true });
 
       var warung = result.warung || {};
       var kodeFinal = warung.kode_warung || kodeBaru;
-      var peranOk = result.peran || (result.sudahAda ? (peranTujuan || 'bos') : 'bos');
+      var peranOk = 'bos';
       if(kodeFinal){
         window.setKodeWarung(kodeFinal);
         if(result.token && window.kmSetShopToken) window.kmSetShopToken(kodeFinal, peranOk, result.token);
@@ -81,11 +81,10 @@
         }
         localStorage.setItem('km_email', email);
         localStorage.setItem('peran_dipilih', peranOk);
-        localStorage.setItem('km_sesi_' + peranOk + '_' + kodeFinal, '1');
-        if(peranOk === 'bos') localStorage.setItem('bos_pin_ok_' + kodeFinal, '1');
+        localStorage.setItem('km_sesi_bos_' + kodeFinal, '1');
+        localStorage.setItem('bos_pin_ok_' + kodeFinal, '1');
       }
-      var targetUrl = tujuanMap[peranOk] || 'bos.html';
-      return { warung: warung, sudahAda: !!result.sudahAda, targetUrl: targetUrl, token: result.token || '' };
+      return { warung: warung, sudahAda: !!result.sudahAda, targetUrl: 'bos.html', token: result.token || '' };
     }finally{
       _verifying = false;
     }

@@ -5996,8 +5996,12 @@ export default {
       // OTP SEND / VERIFY (D1 otp_codes + Resend)
       if (path === '/api/otp/send' && method === 'POST') {
         if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
-        if (!isResendConfigured(env)) return json({ ok: false, error: 'RESEND_API_KEY belum diset di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
+        const otpPeranSend = String(body?.peranTujuan || body?.peran || 'bos').trim().toLowerCase();
+        if (otpPeranSend !== 'bos') {
+          return json({ ok: false, error: 'OTP hanya untuk pemilik (bos). Staf wajib masuk dengan PIN.' }, 403);
+        }
+        if (!isResendConfigured(env)) return json({ ok: false, error: 'RESEND_API_KEY belum diset di environment server.' }, 503);
         const email = String(body?.email || '').trim().toLowerCase();
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
           return json({ ok: false, error: 'Format email tidak valid.' }, 400);
@@ -6041,6 +6045,10 @@ export default {
         if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
         if (!env.ADMIN_KV) return json({ ok: false, error: 'ADMIN_KV belum di-bind di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
+        const otpPeranVerify = String(body?.peranTujuan || body?.peran || 'bos').trim().toLowerCase();
+        if (otpPeranVerify !== 'bos') {
+          return json({ ok: false, error: 'OTP hanya untuk pemilik (bos). Staf wajib masuk dengan PIN.' }, 403);
+        }
         const email = String(body?.email || '').trim().toLowerCase();
         const otp = String(body?.otp || '').trim();
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
@@ -7092,9 +7100,11 @@ export default {
         const rawKodeBaru = String(body?.kodeBaru || body?.kode_warung || '').trim().toUpperCase();
         const pinBos = String(body?.pinBos || body?.pin_bos || '').trim();
         const otpSession = body?.otpSession;
-        const peranTujuan = ['bos', 'kasir', 'pelayan', 'dapur'].includes(String(body?.peranTujuan || '').toLowerCase())
-          ? String(body.peranTujuan).toLowerCase()
-          : 'bos';
+        const otpPeranTujuan = String(body?.peranTujuan || body?.peran || 'bos').trim().toLowerCase();
+        if (otpPeranTujuan !== 'bos') {
+          return json({ ok: false, error: 'OTP hanya untuk pemilik (bos). Staf wajib masuk dengan PIN.' }, 403);
+        }
+        const peranTujuan = 'bos';
 
         if (!email) return json({ ok: false, error: 'Email wajib diisi.' }, 400);
         const verified = await verifyOtpOwnerSession(env, otpSession, email);
@@ -7105,17 +7115,17 @@ export default {
         const existing = await findLicenseByEmail(env, email);
         if (existing) {
           const existingKode = String(existing.kode_warung || '').trim().toUpperCase();
-          await deleteMatchingShopSessions(env, existingKode, peranTujuan, peranTujuan === 'bos' ? 'BOS' : peranTujuan.toUpperCase(), ctx);
+          await deleteMatchingShopSessions(env, existingKode, 'bos', 'BOS', ctx);
           const token = await createShopSession(env, {
             kode_warung: existingKode,
-            peran: peranTujuan,
-            nama: peranTujuan === 'bos' ? 'BOS' : peranTujuan.toUpperCase(),
+            peran: 'bos',
+            nama: 'BOS',
           });
           return json({
             ok: true,
             sudahAda: true,
             token,
-            peran: peranTujuan,
+            peran: 'bos',
             warung: sanitizeLicense(existing),
           });
         }

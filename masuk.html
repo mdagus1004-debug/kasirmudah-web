@@ -58,7 +58,7 @@
 </div>
 
 <div id="formMasuk" class="form-stack" style="display:none">
-  <div class="auth-seg" style="margin-top:0">
+  <div id="metodeMasukSeg" class="auth-seg" style="margin-top:0">
     <button id="tabLoginPin" class="active" onclick="gantiMetodeMasuk('pin')">Kode + PIN</button>
     <button id="tabLoginOtp" onclick="gantiMetodeMasuk('otp')">Email + OTP</button>
   </div>
@@ -140,6 +140,13 @@ function tukarBahasaMasuk(b){
   document.getElementById('pilihBahasaSelect').value = b;
 }
 
+function syncMetodeMasukByPeran(){
+  var isBos = (peranDipilih === 'bos');
+  var seg = document.getElementById('metodeMasukSeg');
+  if(seg) seg.style.display = isBos ? '' : 'none';
+  if(!isBos) gantiMetodeMasuk('pin');
+}
+
 function pilihPeran(r){
   peranDipilih = r;
   localStorage.setItem('peran_dipilih', r);
@@ -149,6 +156,7 @@ function pilihPeran(r){
   if(r !== 'bos' && mode === 'daftar'){
     gantiTab('masuk');
   }
+  syncMetodeMasukByPeran();
   tukarBahasaMasuk(localStorage.getItem('bahasa_hp') || 'ms');
   updateBoxPin();
 }
@@ -175,6 +183,7 @@ function gantiTab(m){
 }
 
 function gantiMetodeMasuk(met){
+  if(peranDipilih !== 'bos' && met === 'otp') met = 'pin';
   metodeMasuk = met;
   document.getElementById('tabLoginPin').className = met==='pin' ? 'active' : '';
   document.getElementById('tabLoginOtp').className = met==='otp' ? 'active' : '';
@@ -240,6 +249,7 @@ async function masukPakaiPin(){
 
 async function kirimOTP(tipe){
   if(_busy) return;
+  if(peranDipilih !== 'bos'){ setPesan('OTP hanya untuk pemilik (bos). Staf wajib masuk dengan PIN.', true); return; }
   mode = tipe;
   var email = tipe==='daftar' ? document.getElementById('emailDaftar').value.trim().toLowerCase() : document.getElementById('emailMasuk').value.trim().toLowerCase();
   var b = localStorage.getItem('bahasa_hp') || 'ms';
@@ -269,6 +279,7 @@ async function kirimOTP(tipe){
 
 async function verifikasi(){
   if(_busy) return;
+  if(peranDipilih !== 'bos'){ setPesan('OTP hanya untuk pemilik (bos). Staf wajib masuk dengan PIN.', true); return; }
   var otp = mode==='daftar' ? document.getElementById('otp').value.trim() : document.getElementById('otpMasuk').value.trim();
   var nama = document.getElementById('namaWarung').value.trim();
   var pinBos = document.getElementById('pinBosDaftar').value.trim();
