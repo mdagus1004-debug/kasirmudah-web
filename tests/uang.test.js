@@ -9648,6 +9648,7 @@ async function testBacaResitDanEndpointTes() {
     penerima: 'KASIRMUDAH',
     nomor_rujukan: 'TNG123456',
     pengirim: 'ALI',
+    status_transaksi: null,
     yakin: true,
   });
 
@@ -9676,6 +9677,7 @@ async function testBacaResitDanEndpointTes() {
     penerima: 'KEDAI',
     nomor_rujukan: 'REF-CH-1',
     pengirim: 'SITI',
+    status_transaksi: null,
     yakin: true,
   });
 
@@ -9789,7 +9791,12 @@ async function testAiResitOtomatisDanTelegramWebhook() {
   const workerMod = await import('../worker.mjs');
   const worker = workerMod.default;
   const sampleProof = 'data:image/jpeg;base64,' + Buffer.from('fake-resit-bytes-secret-check').toString('base64');
-  const today = new Date().toISOString().slice(0, 10);
+  const today = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kuala_Lumpur',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
   const addDaysStr = (ymd, delta) => {
     const [y, m, d] = ymd.split('-').map(Number);
     const dt = new Date(Date.UTC(y, m - 1, d + delta));
@@ -9854,15 +9861,15 @@ async function testAiResitOtomatisDanTelegramWebhook() {
   console.error = (...a) => logs.push(a.join(' '));
 
   try {
-    // 1. Lulus otomatis (semua 4 aturan terpenuhi) via submit-proof + ctx.waitUntil
+    // 1. Lulus otomatis (semua aturan terpenuhi, penerima HAFIS MUHAMMAD) via submit-proof + ctx.waitUntil
     {
       tgCalls.length = 0;
       const env = makeTestEnv({
         aiRunImpl: async () => ({
           response: JSON.stringify({
             nominal: 29, mata_uang: 'RM', tanggal: today,
-            penerima: 'KEDAI TEST', nomor_rujukan: 'REF-AUTO-001',
-            pengirim: 'ALI', yakin: true,
+            penerima: 'HAFIS MUHAMMAD', nomor_rujukan: 'REF-AUTO-001',
+            pengirim: 'ALI', status_transaksi: 'berjaya', yakin: true,
           }),
         }),
       });
@@ -9898,8 +9905,9 @@ async function testAiResitOtomatisDanTelegramWebhook() {
       const meta = JSON.parse(metaRow.value);
       assert.strictEqual(meta.status, 'Aktif');
       assert.strictEqual(meta.ai_status, 'lulus_otomatis');
-      assert.strictEqual(meta.ai_alasan, 'nominal cocok, mata uang cocok, AI yakin, rujukan baru');
-      assert.strictEqual(meta.nomor_rujukan, 'REF-AUTO-001');
+      assert.strictEqual(meta.ai_alasan, 'nominal cocok, mata uang cocok, penerima cocok, status berjaya, tanggal segar, AI yakin, rujukan baru');
+      assert.strictEqual(meta.nomor_rujukan, 'REFAUTO001');
+      assert.strictEqual(meta.ai_resit.status_transaksi, 'berjaya');
       assert.strictEqual(meta.ai_resit.yakin, true);
       assert.ok(meta.ai_resit.waktu_dibaca);
       assert.ok(meta.bukti_bayar, 'Gambar bukti bayar tetap disimpan');
@@ -9908,7 +9916,7 @@ async function testAiResitOtomatisDanTelegramWebhook() {
       assert.strictEqual(tgCalls[0].method, 'sendMessage');
       assert.strictEqual(tgCalls[0].payload.chat_id, tgChatId);
       assert.ok(tgCalls[0].payload.text.includes('Lulus otomatis: warung'));
-      assert.ok(tgCalls[0].payload.text.includes('REF-AUTO-001'));
+      assert.ok(tgCalls[0].payload.text.includes('REFAUTO001'));
       assert.ok(!tgCalls[0].payload.text.includes('data:image'), 'Tidak boleh kirim gambar ke Telegram');
       assert.ok(!tgCalls[0].payload.reply_markup, 'Lulus otomatis tidak perlu tombol inline');
 
@@ -10002,7 +10010,7 @@ async function testAiResitOtomatisDanTelegramWebhook() {
       assert.ok(meta.ai_alasan.includes('AI tidak yakin'));
     }
 
-    // 4. Nomor rujukan duplikat -> perlu_keputusan_admin
+    // 4. Nomor rujukan duplikat beda spasi/tanda hubung -> terdeteksi duplikat, perlu_keputusan_admin
     {
       tgCalls.length = 0;
       const env = makeTestEnv({
@@ -10012,15 +10020,15 @@ async function testAiResitOtomatisDanTelegramWebhook() {
             key: 'pay_meta_perpanjang_pr_existing_ok',
             value: JSON.stringify({
               reqId: 'pr_existing_ok', type: 'perpanjang', status: 'Aktif',
-              ai_status: 'lulus_otomatis', nomor_rujukan: 'REF-DUP-777',
+              ai_status: 'lulus_otomatis', nomor_rujukan: 'REF-DUP 777',
             }),
           },
         ],
         aiRunImpl: async () => ({
           response: JSON.stringify({
             nominal: 29, mata_uang: 'RM', tanggal: today,
-            penerima: 'KEDAI TEST', nomor_rujukan: 'ref-dup-777',
-            pengirim: 'DEDI', yakin: true,
+            penerima: 'HAFIS MUHAMMAD', nomor_rujukan: 'refdup-777',
+            pengirim: 'DEDI', status_transaksi: 'berjaya', yakin: true,
           }),
         }),
       });
@@ -10045,6 +10053,7 @@ async function testAiResitOtomatisDanTelegramWebhook() {
       await Promise.all(waitPromises);
       const meta = JSON.parse(env.DB._tables.settings.find((s) => s.key === 'pay_meta_perpanjang_' + reqId).value);
       assert.strictEqual(meta.ai_status, 'perlu_keputusan_admin');
+      assert.strictEqual(meta.nomor_rujukan, 'REFDUP777', 'Nomor rujukan tersimpan wajib ternormalisasi');
       assert.ok(meta.ai_alasan.includes('rujukan sudah pernah dipakai'));
     }
 
@@ -10428,12 +10437,114 @@ async function testAiResitOtomatisDanTelegramWebhook() {
       assert.strictEqual(rejAddonPanel.alasan_tolak, 'Nominal kurang RM5');
     }
 
+    // 13. Syarat ketat evaluasiResitOtomatis (penerima, status_transaksi, tanggal, normalisasi)
+    const runStrictCase = async (aiResult, label) => {
+      tgCalls.length = 0;
+      const env = makeTestEnv({
+        aiRunImpl: async () => ({ response: JSON.stringify(aiResult) }),
+      });
+      const reqOrd = await callWorker(worker, env, '/api/perpanjang/request', 'POST', {
+        kode_warung: 'KM-AUTO-1', email_pembeli: 'auto@test.com',
+        paket: 'RM 29 Bulanan', tier: 'RM 29', periode: 'bulanan', tambah_hari: 30,
+      });
+      const reqId = reqOrd.body.row.id;
+      const waitPromises = [];
+      await worker.fetch(
+        new Request('https://kasirmudah.app/api/payment/submit-proof', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'cf-connecting-ip': '127.0.0.1' },
+          body: JSON.stringify({
+            type: 'perpanjang', reqId, kode_warung: 'KM-AUTO-1',
+            jumlah_dibayar: 29, tanggal_bayar: today, bukti_bayar: sampleProof,
+          }),
+        }),
+        env,
+        { waitUntil: (p) => waitPromises.push(p) }
+      );
+      await Promise.all(waitPromises);
+      const meta = JSON.parse(env.DB._tables.settings.find((s) => s.key === 'pay_meta_perpanjang_' + reqId).value);
+      const lic = env.DB._tables.licenses.find((l) => l.kode_warung === 'KM-AUTO-1');
+      assert.ok(meta && meta.ai_status, label + ': meta ai_status wajib terisi');
+      return { meta, lic };
+    };
+
+    // 13a. Penerima orang lain, nominal cocok -> perlu_keputusan_admin
+    {
+      const { meta, lic } = await runStrictCase({
+        nominal: 29, mata_uang: 'RM', tanggal: today,
+        penerima: 'ALI BIN AHMAD', nomor_rujukan: 'REF-STR-1',
+        pengirim: 'BUDI', status_transaksi: 'berjaya', yakin: true,
+      }, 'penerima orang lain');
+      assert.strictEqual(meta.ai_status, 'perlu_keputusan_admin');
+      assert.strictEqual(meta.status, 'Menunggu Verifikasi');
+      assert.ok(meta.ai_alasan.includes('penerima tidak cocok: ALI BIN AHMAD'));
+      assert.strictEqual(lic.sampai_tanggal, '2026-12-31');
+    }
+
+    // 13b. Penerima terpotong "HAFIS MUHA...", semua cocok -> tetap lulus otomatis
+    {
+      const { meta, lic } = await runStrictCase({
+        nominal: 29, mata_uang: 'RM', tanggal: today,
+        penerima: 'HAFIS MUHA...', nomor_rujukan: 'REF-STR-2',
+        pengirim: 'BUDI', status_transaksi: 'berjaya', yakin: true,
+      }, 'penerima terpotong');
+      assert.strictEqual(meta.ai_status, 'lulus_otomatis');
+      assert.strictEqual(meta.status, 'Aktif');
+      assert.strictEqual(lic.sampai_tanggal, addDaysStr('2026-12-31', 30));
+    }
+
+    // 13c. Resit RM tapi penerima RAJA GABUS -> perlu_keputusan_admin
+    {
+      const { meta, lic } = await runStrictCase({
+        nominal: 29, mata_uang: 'RM', tanggal: today,
+        penerima: 'RAJA GABUS NUSANTARA', nomor_rujukan: 'REF-STR-3',
+        pengirim: 'BUDI', status_transaksi: 'berjaya', yakin: true,
+      }, 'resit RM penerima RAJA GABUS');
+      assert.strictEqual(meta.ai_status, 'perlu_keputusan_admin');
+      assert.ok(meta.ai_alasan.includes('penerima tidak cocok: RAJA GABUS NUSANTARA'));
+      assert.strictEqual(lic.sampai_tanggal, '2026-12-31');
+    }
+
+    // 13d. status_transaksi "pending" -> perlu_keputusan_admin
+    {
+      const { meta, lic } = await runStrictCase({
+        nominal: 29, mata_uang: 'RM', tanggal: today,
+        penerima: 'HAFIS MUHAMMAD', nomor_rujukan: 'REF-STR-4',
+        pengirim: 'BUDI', status_transaksi: 'pending', yakin: true,
+      }, 'status transaksi pending');
+      assert.strictEqual(meta.ai_status, 'perlu_keputusan_admin');
+      assert.ok(meta.ai_alasan.includes('status transaksi bukan berjaya: pending'));
+      assert.strictEqual(lic.sampai_tanggal, '2026-12-31');
+    }
+
+    // 13e. Tanggal 10 hari lalu -> perlu_keputusan_admin
+    {
+      const tenDaysAgo = addDaysStr(today, -10);
+      const { meta, lic } = await runStrictCase({
+        nominal: 29, mata_uang: 'RM', tanggal: tenDaysAgo,
+        penerima: 'HAFIS MUHAMMAD', nomor_rujukan: 'REF-STR-5',
+        pengirim: 'BUDI', status_transaksi: 'berjaya', yakin: true,
+      }, 'tanggal 10 hari lalu');
+      assert.strictEqual(meta.ai_status, 'perlu_keputusan_admin');
+      assert.ok(meta.ai_alasan.includes('tanggal resit tidak segar: ' + tenDaysAgo));
+      assert.strictEqual(lic.sampai_tanggal, '2026-12-31');
+    }
+
     // Tidak ada token, chat id, gambar, atau webhook secret bocor di console log
     const joined = logs.join('\n');
     assert.ok(!joined.includes(tgToken), 'Tidak boleh log TELEGRAM_BOT_TOKEN');
     assert.ok(!joined.includes(tgChatId), 'Tidak boleh log TELEGRAM_CHAT_ID');
     assert.ok(!joined.includes(tgWebhookSecret), 'Tidak boleh log TELEGRAM_WEBHOOK_SECRET');
     assert.ok(!joined.includes('fake-resit-bytes'), 'Tidak boleh log gambar resit');
+
+    // Cek nama penerima di perpanjang.html & tambahan.html (placeholder wajib sudah diganti)
+    for (const pageFile of ['perpanjang.html', 'tambahan.html']) {
+      const pageHtml = fs.readFileSync(path.join(__dirname, '..', pageFile), 'utf8');
+      assert.ok(pageHtml.includes('HAFIS MUHAMMAD'), pageFile + ' wajib berisi HAFIS MUHAMMAD');
+      assert.ok(pageHtml.includes('RAJA GABUS NUSANTARA'), pageFile + ' wajib berisi RAJA GABUS NUSANTARA');
+      assert.ok(!pageHtml.includes('ISI_NAMA_TNG'), pageFile + ' tidak boleh masih berisi ISI_NAMA_TNG');
+      assert.ok(!pageHtml.includes('ISI_NAMA_DANA'), pageFile + ' tidak boleh masih berisi ISI_NAMA_DANA');
+    }
 
     // Cek struktur dua kolom di admin_perpanjang.html
     const adminHtml = fs.readFileSync(path.join(__dirname, '..', 'admin_perpanjang.html'), 'utf8');

@@ -128,6 +128,20 @@ const REDACTED_SECRET_KEYS = [
   'PAYMENT_WEBHOOK_SECRET',
 ];
 
+// Kata kunci wajib nama penerima resit transfer sesuai mata uang pesanan.
+// MYR/RM: Touch 'n Go Malaysia (HAFIS MUHAMMAD)
+// IDR/Rp: DANA Indonesia (RAJA GABUS NUSANTARA)
+const PENERIMA_KATA_KUNCI = {
+  MYR: ['HAFIS', 'MUHAMMAD'],
+  IDR: ['RAJA', 'GABUS'],
+};
+// Panjang awalan minimal jika nama penerima di resit terpotong dengan "..." atau "…" (mis. "HAFIS MUHA...").
+const PENERIMA_MIN_PREFIX_LEN = 4;
+// Batas kesegaran tanggal resit (dihitung terhadap hari ini di zona Asia/Kuala_Lumpur).
+const RESIT_TIMEZONE = 'Asia/Kuala_Lumpur';
+const RESIT_MAX_AGE_DAYS = 3;
+const RESIT_MAX_FUTURE_DAYS = 1;
+
 function getRedactSecretsFromEnv(env, extra = []) {
   const out = [];
   if (env && typeof env === 'object') {
@@ -719,12 +733,13 @@ const PROMPT_BACA_RESIT_ID = [
   'Baca screenshot resit transfer ini dengan teliti.',
   'Jawab HANYA dengan satu objek JSON valid tanpa teks lain, tanpa penjelasan, tanpa markdown.',
   'Format wajib:',
-  '{"nominal": angka atau null, "mata_uang": "RM"/"Rp"/null, "tanggal": "YYYY-MM-DD" atau null, "penerima": teks atau null, "nomor_rujukan": teks atau null, "pengirim": teks atau null, "yakin": true/false}',
+  '{"nominal": angka atau null, "mata_uang": "RM"/"Rp"/null, "tanggal": "YYYY-MM-DD" atau null, "penerima": teks atau null, "nomor_rujukan": teks atau null, "pengirim": teks atau null, "status_transaksi": "berjaya"/"gagal"/"pending"/null, "yakin": true/false}',
   'Aturan ketat:',
   '- Kalau ada field yang tidak terbaca jelas, isi null. Jangan menebak.',
   '- Nominal harus berupa angka saja tanpa pemisah ribuan dan tanpa simbol mata uang.',
   '- Mata uang hanya boleh "RM", "Rp", atau null.',
   '- Tanggal dalam format YYYY-MM-DD atau null.',
+  '- status_transaksi: "berjaya" jika di resit tertulis berjaya/successful/success/berhasil/sukses/completed; "gagal" jika gagal/failed/declined; "pending" jika pending/menunggu/diproses; selain itu null.',
 ].join('\n');
 
 function stripJsonCodeFence(rawText) {
@@ -808,6 +823,13 @@ async function bacaResit(env, dataUrlGambar) {
     return { ok: false, alasan: 'parse_gagal', mentah: rawText };
   }
 
+  const rawStatusTx = typeof parsed.status_transaksi === 'string'
+    ? parsed.status_transaksi.trim().toLowerCase()
+    : '';
+  const statusTransaksi = (rawStatusTx === 'berjaya' || rawStatusTx === 'gagal' || rawStatusTx === 'pending')
+    ? rawStatusTx
+    : null;
+
   return {
     ok: true,
     hasil: {
@@ -817,6 +839,7 @@ async function bacaResit(env, dataUrlGambar) {
       penerima: (typeof parsed.penerima === 'string' && parsed.penerima.trim()) ? parsed.penerima.trim() : null,
       nomor_rujukan: (typeof parsed.nomor_rujukan === 'string' && parsed.nomor_rujukan.trim()) ? parsed.nomor_rujukan.trim() : null,
       pengirim: (typeof parsed.pengirim === 'string' && parsed.pengirim.trim()) ? parsed.pengirim.trim() : null,
+      status_transaksi: statusTransaksi,
       yakin: parsed.yakin === true,
     },
   };
@@ -867,8 +890,49 @@ function formatNominalSingkat(curSymbol, val) {
   return 'RM' + (Number.isInteger(num) ? String(num) : num.toFixed(2));
 }
 
+function normalizeNomorRujukan(raw) {
+  return String(raw || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
+function normalizePenerima(raw) {
+  return String(raw || '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function isPenerimaCocok(penerimaRaw, mataUangMeta) {
+  const curKey = String(mataUangMeta || 'MYR').toUpperCase() === 'IDR' ? 'IDR' : 'MYR';
+  const required = PENERIMA_KATA_KUNCI[curKey] || [];
+  const rawStr = String(penerimaRaw || '').trim();
+  if (!rawStr || required.length === 0) return false;
+  const isTruncated = /(\.{2,}|…)\s*$/.test(rawStr);
+  const normalized = normalizePenerima(rawStr);
+  if (!normalized) return false;
+  const tokens = normalized.split(' ').filter(Boolean);
+  if (tokens.length === 0) return false;
+  const lastToken = tokens[tokens.length - 1];
+  return required.every((kw) => {
+    if (tokens.includes(kw)) return true;
+    if (isTruncated && lastToken.length >= PENERIMA_MIN_PREFIX_LEN && kw.startsWith(lastToken)) {
+      return true;
+    }
+    return false;
+  });
+}
+
+function isValidCalendarYmd(ymd) {
+  const s = String(ymd || '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const [y, m, d] = s.split('-').map(Number);
+  if (!y || m < 1 || m > 12 || d < 1 || d > 31) return false;
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && (dt.getUTCMonth() + 1) === m && dt.getUTCDate() === d;
+}
+
 async function findDuplicateNomorRujukan(env, nomorRujukan, excludeReqId = '') {
-  const normRef = String(nomorRujukan || '').trim().toUpperCase();
+  const normRef = normalizeNomorRujukan(nomorRujukan);
   if (!normRef) return { duplicate: false, matchReqId: '' };
   const exclude = String(excludeReqId || '').trim();
   const [perpMetas, addonMetas] = await Promise.all([
@@ -889,7 +953,7 @@ async function findDuplicateNomorRujukan(env, nomorRujukan, excludeReqId = '') {
     const st = normalizePaymentStatus(parsed.status);
     const isApproved = st === PAYMENT_STATUS.ACTIVE || parsed.ai_status === 'lulus_otomatis';
     if (!isApproved) continue;
-    const existingRef = String(parsed.nomor_rujukan || (parsed.ai_resit && parsed.ai_resit.nomor_rujukan) || '').trim().toUpperCase();
+    const existingRef = normalizeNomorRujukan(parsed.nomor_rujukan || (parsed.ai_resit && parsed.ai_resit.nomor_rujukan) || '');
     if (existingRef && existingRef === normRef) {
       return { duplicate: true, matchReqId: entryId };
     }
@@ -1261,6 +1325,7 @@ async function evaluasiResitOtomatis(env, { type, reqId, dataUrlGambar = '' }) {
         penerima: null,
         nomor_rujukan: null,
         pengirim: null,
+        status_transaksi: null,
         yakin: false,
         waktu_dibaca: nowIso,
       };
@@ -1283,13 +1348,15 @@ async function evaluasiResitOtomatis(env, { type, reqId, dataUrlGambar = '' }) {
     }
 
     const h = aiOut.hasil;
+    const normalizedRujukan = normalizeNomorRujukan(h.nomor_rujukan);
     const aiResitRecord = {
       nominal: h.nominal,
       mata_uang: h.mata_uang,
       tanggal: h.tanggal,
       penerima: h.penerima,
-      nomor_rujukan: h.nomor_rujukan,
+      nomor_rujukan: normalizedRujukan || null,
       pengirim: h.pengirim,
+      status_transaksi: h.status_transaksi || null,
       yakin: h.yakin === true,
       waktu_dibaca: nowIso,
     };
@@ -1303,33 +1370,44 @@ async function evaluasiResitOtomatis(env, { type, reqId, dataUrlGambar = '' }) {
     if (h.mata_uang !== expectedCurrency) {
       reasons.push('mata uang tidak cocok: terbaca ' + (h.mata_uang || '-') + ', tagihan ' + expectedCurrency);
     }
+    if (!isPenerimaCocok(h.penerima, mataUangMeta)) {
+      reasons.push('penerima tidak cocok: ' + (h.penerima || '-'));
+    }
+    if (h.status_transaksi !== 'berjaya') {
+      reasons.push('status transaksi bukan berjaya: ' + (h.status_transaksi || '-'));
+    }
+    const todayMy = formatYmdInTz(new Date(), RESIT_TIMEZONE);
+    const tanggalDiff = isValidCalendarYmd(h.tanggal) ? computeDaysDiffYmd(h.tanggal, todayMy) : null;
+    if (tanggalDiff === null || tanggalDiff < -RESIT_MAX_AGE_DAYS || tanggalDiff > RESIT_MAX_FUTURE_DAYS) {
+      reasons.push('tanggal resit tidak segar: ' + (h.tanggal || '-'));
+    }
     if (h.yakin !== true) {
       reasons.push('AI tidak yakin');
     }
-    if (!h.nomor_rujukan) {
+    if (!normalizedRujukan) {
       reasons.push('nomor rujukan tidak terbaca');
     } else {
-      const dup = await findDuplicateNomorRujukan(env, h.nomor_rujukan, cleanId);
+      const dup = await findDuplicateNomorRujukan(env, normalizedRujukan, cleanId);
       if (dup.duplicate) {
         reasons.push('rujukan sudah pernah dipakai');
       }
     }
 
     if (reasons.length === 0) {
-      const aiAlasan = 'nominal cocok, mata uang cocok, AI yakin, rujukan baru';
+      const aiAlasan = 'nominal cocok, mata uang cocok, penerima cocok, status berjaya, tanggal segar, AI yakin, rujukan baru';
       const metaPatch = {
         ai_resit: aiResitRecord,
         ai_status: 'lulus_otomatis',
         ai_alasan: aiAlasan,
         ai_dibaca_pada: nowIso,
-        nomor_rujukan: h.nomor_rujukan,
+        nomor_rujukan: normalizedRujukan,
       };
       const approveRes = cleanType === 'addon'
         ? await approveAddonOrder(env, { rowId: cleanId, oleh: 'AI_OTOMATIS', metaPatch })
         : await approvePerpanjangOrder(env, { reqId: cleanId, kode, hari: reqRow.tambah_hari, oleh: 'AI_OTOMATIS', metaPatch });
 
       if (approveRes && approveRes.ok) {
-        const tgText = 'Lulus otomatis: warung ' + warungLabel + ', ' + formatNominalSingkat(expectedCurrency, h.nominal) + ', rujukan ' + h.nomor_rujukan + ', lisensi aktif. Silakan cocokkan mutasi.';
+        const tgText = 'Lulus otomatis: warung ' + warungLabel + ', ' + formatNominalSingkat(expectedCurrency, h.nominal) + ', rujukan ' + normalizedRujukan + ', lisensi aktif. Silakan cocokkan mutasi.';
         const tgRes = await sendTelegramPaymentNotification(env, tgText);
         return { ok: true, keputusan: 'lulus_otomatis', alasan: aiAlasan, telegramSent: Boolean(tgRes && tgRes.sent) };
       }
@@ -1345,13 +1423,13 @@ async function evaluasiResitOtomatis(env, { type, reqId, dataUrlGambar = '' }) {
         ai_status: 'perlu_keputusan_admin',
         ai_alasan: fallbackAlasan,
         ai_dibaca_pada: nowIso,
-        nomor_rujukan: h.nomor_rujukan || '',
+        nomor_rujukan: normalizedRujukan,
       });
       const tgText =
         'Perlu keputusan admin: warung ' + warungLabel + '\n' +
         'Tagihan: ' + formatNominalSingkat(expectedCurrency, hargaValidasi) + '\n' +
         'Nominal terbaca: ' + formatNominalSingkat(h.mata_uang || expectedCurrency, h.nominal) + '\n' +
-        'Rujukan: ' + (h.nomor_rujukan || '-') + '\n' +
+        'Rujukan: ' + (normalizedRujukan || '-') + '\n' +
         'Alasan: ' + fallbackAlasan;
       const tgRes = await sendTelegramPaymentNotification(env, tgText, inlineButtons);
       return { ok: true, keputusan: 'perlu_keputusan_admin', alasan: fallbackAlasan, telegramSent: Boolean(tgRes && tgRes.sent) };
@@ -1364,7 +1442,7 @@ async function evaluasiResitOtomatis(env, { type, reqId, dataUrlGambar = '' }) {
       ai_status: 'perlu_keputusan_admin',
       ai_alasan: aiAlasan,
       ai_dibaca_pada: nowIso,
-      nomor_rujukan: h.nomor_rujukan || '',
+      nomor_rujukan: normalizedRujukan,
     });
     const nominalTerbacaTxt = h.nominal !== null
       ? formatNominalSingkat(h.mata_uang || expectedCurrency, h.nominal)
@@ -1373,7 +1451,7 @@ async function evaluasiResitOtomatis(env, { type, reqId, dataUrlGambar = '' }) {
       'Perlu keputusan admin: warung ' + warungLabel + '\n' +
       'Tagihan: ' + formatNominalSingkat(expectedCurrency, hargaValidasi) + '\n' +
       'Nominal terbaca: ' + nominalTerbacaTxt + '\n' +
-      'Rujukan: ' + (h.nomor_rujukan || '-') + '\n' +
+      'Rujukan: ' + (normalizedRujukan || '-') + '\n' +
       'Alasan: ' + aiAlasan;
     const tgRes = await sendTelegramPaymentNotification(env, tgText, inlineButtons);
     return { ok: true, keputusan: 'perlu_keputusan_admin', alasan: aiAlasan, telegramSent: Boolean(tgRes && tgRes.sent) };
