@@ -1091,6 +1091,7 @@ try{
     if(ok === false) throw new Error('Gagal menyimpan pengaturan pajak ke server');
   }
   tampilPajakBos();
+  renderPanduanSetup();
   await tulisLog('SET_PAJAK', (window.getLabelPajak ? window.getLabelPajak(cfg) : 'Pajak') + ' ' + pajakPersen + '% Service ' + servicePersen + '%' + (serviceHanyaDineIn ? ' (Dine-In only)' : ''), '', '');
   let msg = TT('simpan_pajak_ok','Pengaturan Pajak disimpan & disinkronkan ke Kasir.');
   tampilFeedbackBos('success', msg);
@@ -1550,6 +1551,146 @@ if(t === 'kosong') data = { dapurs: [], menus: [], mejas: [], stafs: [] };
 for(let v of data.dapurs) await addDoc('dapurs', { nama: v }); for(let m of data.menus) await addDoc('menus', { nama: m.n, harga: m.h, modal: m.modal, dapur: m.d, kategori: 'Makanan', stok: 0, diskon: 0 }); for(let v of data.mejas) await addDoc('mejas', { nama: v }); for(let s of data.stafs) await addDoc('stafs', { nama: s.n, peran: s.p, pin: s.pin, dapur: s.dapur || '' });
 await tulisLog('LOAD_TEMPLATE', 'Template ' + t, '', ''); await loadAll(() => { renderRakit(); hitungOmset(); });
 }
+function isMenuContoh(m){
+  return String((m && (m.id || m.$id)) || '').indexOf('contoh_') === 0;
+}
+function syncTombolMenuContoh(){
+  if(typeof document === 'undefined' || !document.getElementById) return;
+  let adaContoh = db.menus.some(isMenuContoh);
+  ['btnHapusContohDash', 'btnHapusContohDashMini', 'btnHapusContohRakit'].forEach(function(id){
+    let el = document.getElementById(id);
+    if(el && el.classList) el.classList.toggle('hidden', !adaContoh);
+  });
+}
+async function pasangMenuContoh(btnEl){
+  let btn = resolveActionBtn(btnEl, 'btnPasangContohDash');
+  if(isTrialExpired()){
+    tampilFeedbackBos('error', 'Trial habis, tidak bisa menambah data baru');
+    alert('Trial habis, tidak bisa menambah data baru');
+    return;
+  }
+  let bhs = (typeof window.getBahasa === 'function') ? window.getBahasa() : 'ms';
+  setBtnBusy(btn, true, TT('loading','Memuat...'));
+  try{
+    let r = await apiPost('/api/menu/contoh/pasang', { kode_warung: KODE, bahasa: bhs });
+    if(r && r.added > 0){
+      await tulisLog('MENU_CONTOH_PASANG', r.added + ' menu contoh (' + bhs + ')', '', '');
+      await loadAll(() => { renderRakit(); hitungOmset(); });
+      let msg = r.added + ' ' + TT('menu_contoh_ok','menu contoh dipasang.');
+      tampilFeedbackBos('success', msg);
+      alert(msg);
+    }else{
+      let msg = TT('menu_contoh_sudah','Menu contoh sudah terpasang.');
+      tampilFeedbackBos('success', msg);
+      alert(msg);
+    }
+  }catch(e){
+    tanganiErrorBos(e, 'Gagal pasang menu contoh', btn);
+  }finally{
+    setBtnBusy(btn, false);
+  }
+}
+async function hapusMenuContoh(btnEl){
+  let btn = resolveActionBtn(btnEl, 'btnHapusContohDash');
+  if(!db.menus.some(isMenuContoh)){
+    alert(TT('menu_contoh_kosong','Tidak ada menu contoh untuk dihapus.'));
+    return;
+  }
+  if(!confirm(TT('menu_contoh_konfirm_hapus','Hapus semua menu contoh saja? Menu buatan Anda tidak disentuh.'))) return;
+  setBtnBusy(btn, true, TT('loading','Memuat...'));
+  try{
+    let r = await apiPost('/api/menu/contoh/hapus', { kode_warung: KODE });
+    if(r && r.deleted > 0){
+      await tulisLog('MENU_CONTOH_HAPUS', r.deleted + ' menu contoh dihapus', '', '');
+    }
+    await loadAll(() => { renderRakit(); hitungOmset(); });
+    let msg = (r && r.deleted ? r.deleted + ' ' + TT('menu_contoh_hapus_ok','menu contoh dihapus.') : TT('menu_contoh_kosong','Tidak ada menu contoh untuk dihapus.'));
+    tampilFeedbackBos('success', msg);
+    alert(msg);
+  }catch(e){
+    tanganiErrorBos(e, 'Gagal hapus menu contoh', btn);
+  }finally{
+    setBtnBusy(btn, false);
+  }
+}
+async function buatMejaCepat(btnEl){
+  let btn = resolveActionBtn(btnEl, 'btnMejaCepat');
+  if(isTrialExpired()){
+    tampilFeedbackBos('error', 'Trial habis, tidak bisa menambah data baru');
+    alert('Trial habis, tidak bisa menambah data baru');
+    return;
+  }
+  let prefix = TT('meja','Meja');
+  let ada = new Set(db.mejas.map(m => String(m.nama || '').trim().toLowerCase()));
+  let dibuat = 0;
+  setBtnBusy(btn, true, TT('loading','Memuat...'));
+  try{
+    for(let i = 1; i <= 5; i++){
+      let nama = prefix + ' ' + i;
+      if(ada.has(nama.toLowerCase()) || ada.has(('meja ' + i)) || ada.has(('table ' + i))) continue;
+      if(db.mejas.length + dibuat >= JATAH.maxMeja) break;
+      await addDoc('mejas', { nama: nama });
+      await tulisLog('TAMBAH_MEJA', nama, '', '');
+      dibuat++;
+    }
+    await loadAll(() => { renderRakit(); hitungOmset(); });
+    let msg = dibuat > 0 ? (dibuat + ' ' + TT('panduan_meja_ok','meja berhasil dibuat.')) : TT('panduan_meja_sudah','Meja 1-5 sudah lengkap.');
+    tampilFeedbackBos('success', msg);
+    alert(msg);
+  }catch(e){
+    tanganiErrorBos(e, 'Gagal bikin meja cepat', btn);
+  }finally{
+    setBtnBusy(btn, false);
+  }
+}
+function tutupPanduanSetup(){
+  try{ localStorage.setItem('km_panduan_tutup_' + KODE, '1'); }catch(_){}
+  renderPanduanSetup();
+}
+function isPengaturanSiap(){
+  let pajakOk = false;
+  try{
+    if(typeof window.getPajakConfig === 'function'){
+      let c = window.getPajakConfig(KODE);
+      if(c && (Number(c.pajakPersen) > 0 || Number(c.servicePersen) > 0 || c.termasukPajak || String(c.labelCustom || '').trim())) pajakOk = true;
+    }
+  }catch(_){}
+  let qrOk = false;
+  try{
+    if(typeof pengaturan !== 'undefined' && pengaturan && String(pengaturan.qr_bayar_url || '').trim()) qrOk = true;
+    let elQr = document.getElementById('inQrBayar');
+    if(!qrOk && elQr && String(elQr.value || '').trim()) qrOk = true;
+  }catch(_){}
+  return pajakOk || qrOk;
+}
+function renderPanduanSetup(){
+  syncTombolMenuContoh();
+  if(typeof document === 'undefined' || !document.getElementById) return;
+  let card = document.getElementById('cardPanduanSetup');
+  let mini = document.getElementById('boxMenuContohDash');
+  let ditutup = false;
+  try{ ditutup = localStorage.getItem('km_panduan_tutup_' + KODE) === '1'; }catch(_){}
+  if(card && card.classList) card.classList.toggle('hidden', ditutup);
+  if(mini && mini.classList) mini.classList.toggle('hidden', !ditutup);
+  if(ditutup) return;
+  let list = document.getElementById('listPanduanSetup');
+  if(!list) return;
+  let langkah = [
+    { done: db.menus.length > 0, label: TT('panduan_s1','Isi menu atau pasang contoh'), act: `<button class="btn-ghost" style="min-height:30px;padding:2px 8px;font-size:12px" onclick="gantiTabBos('rakit')">${esc(TT('panduan_btn_kelola','Kelola Menu'))}</button>` },
+    { done: db.mejas.length > 0, label: TT('panduan_s2','Atur meja'), act: `<button class="btn-ghost" style="min-height:30px;padding:2px 8px;font-size:12px" onclick="gantiTabBos('rakit')">${esc(TT('meja','Meja'))}</button>` },
+    { done: db.stafs.length > 0, label: TT('panduan_s3','Tambah staf + PIN'), act: `<button class="btn-ghost" style="min-height:30px;padding:2px 8px;font-size:12px" onclick="gantiTabBos('rakit');setTimeout(function(){var e=document.getElementById('inStaf');if(e)e.focus();},100)">${esc(TT('panduan_btn_staf','Tambah Staf'))}</button>` },
+    { done: isPengaturanSiap(), label: TT('panduan_s4','Atur pajak dan QR bayar'), act: `<button class="btn-ghost" style="min-height:30px;padding:2px 8px;font-size:12px" onclick="gantiTabBos('pengaturan')">${esc(TT('panduan_btn_pengaturan','Buka Pengaturan'))}</button>` },
+    { done: db.orders.length > 0, label: TT('panduan_s5','Coba order pertama'), act: `<a class="btn-ghost" style="min-height:30px;padding:4px 8px;font-size:12px;text-decoration:none;display:inline-flex;align-items:center" href="kasir.html">${esc(TT('panduan_btn_kasir','Buka Kasir'))}</a>` },
+  ];
+  let selesai = langkah.filter(x => x.done).length;
+  let prog = document.getElementById('panduanProgress');
+  if(prog) prog.textContent = selesai + '/5' + (selesai === 5 ? ' ✓' : '');
+  list.innerHTML = langkah.map((x, idx) =>
+    `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px;border:1px solid var(--line-soft);border-radius:8px;${x.done ? 'opacity:.75' : ''}">` +
+    `<span style="font-size:13px">${x.done ? '✅' : '⬜'} <b>${idx + 1}.</b> ${x.done ? '<s>' + esc(x.label) + '</s>' : esc(x.label)}</span>` +
+    `<span>${x.act}</span></div>`
+  ).join('') + (selesai === 5 ? `<p class="text-success" style="margin:4px 0 0;font-weight:700;font-size:13px">🎉 ${esc(TT('panduan_selesai','Semua langkah selesai!'))}</p>` : '');
+}
 async function tambah(k, btnEl){
 let btnMap = { dapurs: 'btnTambahDapur', mejas: 'btnTambahMeja', menus: 'btnTambahMenu', stafs: 'btnTambahStaf' };
 let btn = resolveActionBtn(btnEl, btnMap[k]);
@@ -1820,6 +1961,7 @@ let orphanStaf = db.stafs.filter(s => s.p === 'Dapur' && !dapurNames.has(s.dapur
 if(orphanStaf.length) warnings.push('Staf Dapur tanpa dapur valid: ' + orphanStaf.join(', '));
 let msg = warnings.length ? warnings.join(' • ') : 'Semua siap dipakai! (' + db.dapurs.length + ' dapur, ' + db.menus.length + ' menu, ' + db.mejas.length + ' meja, ' + db.stafs.length + ' staf)';
 let c1 = document.getElementById('cek'); let c2 = document.getElementById('cek2'); if(c1) c1.innerText = msg; if(c2) c2.innerText = msg;
+renderPanduanSetup();
 }
 function fmtMaxKuota(n){ return Number(n) >= 999999 ? 'Unlimited' : String(n); }
 function renderRakit(){
@@ -1841,7 +1983,7 @@ document.getElementById('listDapur').innerHTML = db.dapurs.map(x => `<div class=
 document.getElementById('listMenu').innerHTML = db.menus.map(x => {
 let vars = typeof window.getMenuVarianList === 'function' ? window.getMenuVarianList(x.n, KODE) : [];
 let varInfo = vars.length ? `<br><small class="muted">🏷️ ${esc(vars.map(v => v.nama + (v.tambah > 0 ? ' (+' + FM(v.tambah) + ')' : '')).join(', '))}</small>` : '';
-return `<div class="item"><div style="display:flex;align-items:center;gap:10px"><img src="${esc(getMenuImg(x.n))}" alt="${esc(x.n)}" style="width:42px;height:42px;border-radius:8px;object-fit:cover;border:1px solid #e8e2d9" onerror="this.onerror=null;this.src='${esc(defaultMenuSvg(x.n))}'"><div><b>${esc(x.n)} ${x.diskon > 0 ? '<span class="text-danger">- ' + x.diskon + '%</span>' : ''}</b><br><small>${FM(x.h)} • ${TT('modal','Modal')} ${FM(x.modal || 0)} • ${esc(x.d)} • ${TT('stok','Stok')}: <b class="${x.stok <= 5 ? 'text-danger' : 'text-success'}">${x.stok}</b>${x.stok === 0 ? ' ' + TT('stok_habis','HABIS') : x.stok <= 5 ? ' ' + TT('stok_mau_habis','MAU HABIS') : ''}</small>${varInfo}</div></div><div class="aksi"><button class="btn-primary" onclick="tambahStok('${x.id}',this)">${TT('tambah_stok','+Stok')}</button><button class="btn-ghost" onclick="editMenu('${x.id}',this)">${TT('edit','Edit')}</button><button class="btn-ghost" onclick="hapus('menus','${x.id}',this)">${TT('hapus','Hapus')}</button></div></div>`;
+return `<div class="item"><div style="display:flex;align-items:center;gap:10px"><img src="${esc(getMenuImg(x.n))}" alt="${esc(x.n)}" style="width:42px;height:42px;border-radius:8px;object-fit:cover;border:1px solid #e8e2d9" onerror="this.onerror=null;this.src='${esc(defaultMenuSvg(x.n))}'"><div><b>${esc(x.n)} ${isMenuContoh(x) ? '<span class="tag" style="font-size:10px">' + esc(TT('menu_contoh_badge','Contoh')) + '</span> ' : ''}${x.diskon > 0 ? '<span class="text-danger">- ' + x.diskon + '%</span>' : ''}</b><br><small>${FM(x.h)} • ${TT('modal','Modal')} ${FM(x.modal || 0)} • ${esc(x.d)} • ${TT('stok','Stok')}: <b class="${x.stok <= 5 ? 'text-danger' : 'text-success'}">${x.stok}</b>${x.stok === 0 ? ' ' + TT('stok_habis','HABIS') : x.stok <= 5 ? ' ' + TT('stok_mau_habis','MAU HABIS') : ''}</small>${varInfo}</div></div><div class="aksi"><button class="btn-primary" onclick="tambahStok('${x.id}',this)">${TT('tambah_stok','+Stok')}</button><button class="btn-ghost" onclick="editMenu('${x.id}',this)">${TT('edit','Edit')}</button><button class="btn-ghost" onclick="hapus('menus','${x.id}',this)">${TT('hapus','Hapus')}</button></div></div>`;
 }).join('');
 document.getElementById('listMeja').innerHTML = db.mejas.map(x => `<div class="item"><b>${esc(x.nama)}</b><button class="btn-ghost" onclick="hapus('mejas','${x.id}',this)">${TT('hapus','Hapus')}</button></div>`).join('');
 document.getElementById('listStaf').innerHTML = db.stafs.map(x => `<div class="item"><div><b>${esc(x.n)}</b><br><small>${esc(x.p)} ${x.dapur ? '• ' + esc(x.dapur) : ''} • PIN: <b>${(x.hasPin || x.pin) ? '••••' : '-'}</b></small></div><div class="aksi"><button class="btn-ghost" onclick="editStaf('${x.id}',this)">${TT('edit_pin_dapur','Edit PIN/Dapur')}</button><button class="btn-ghost" onclick="hapus('stafs','${x.id}',this)">${TT('hapus','Hapus')}</button></div></div>`).join('');
@@ -1892,6 +2034,7 @@ let kemarin = (!tanggalDipilih && !isRentang) ? tanggalJakartaHariIni(-1) : tamb
 let bulanIni = hariIni.slice(0, 7); let y = parseInt(bulanIni.slice(0, 4), 10), mm = parseInt(bulanIni.slice(5, 7), 10); mm--; if(mm === 0){ mm = 12; y--; } let bulanLalu = y + '-' + String(mm).padStart(2, '0');
 function masuk(t){ if(isRentang) return t >= tanggalDari && t <= tanggalSampai; return t === hariIni; }
 if(!document.getElementById('labelTanggal')) return;
+renderPanduanSetup();
 document.getElementById('labelTanggal').innerText = TT('menampilkan','Menampilkan') + ': ' + label;
 document.getElementById('labelOmsetHari').innerText = isRentang ? TT('omset_rentang','Omzet Rentang') : TT('omset_dipilih','Penjualan Terpilih');
 let omsetHari = 0, orderHari = 0, omsetKem = 0, orderKem = 0, omsetBulan = 0, omsetBulanLalu = 0, omsetTotal = 0, batalHari = 0, modalHari = 0, totalPorsi = 0;

@@ -66,6 +66,29 @@
   <div id="bannerPaket" class="banner-paket no-print"></div>
   <div id="bosContent" class="hidden">
     <div id="bosDashboard">
+      <div class="card no-print" id="cardPanduanSetup">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap">
+          <div>
+            <h2 style="margin:0"><span data-i18n="panduan_judul">Panduan Setup Toko</span> <span class="tag" id="panduanProgress">0/5</span></h2>
+            <p class="muted" style="margin:4px 0 0" data-i18n="panduan_sub">5 langkah menuju order pertama</p>
+          </div>
+          <button class="btn-ghost" style="min-height:34px;padding:4px 10px;font-size:12px" onclick="tutupPanduanSetup()" data-i18n="panduan_tutup">Tutup panduan</button>
+        </div>
+        <div id="listPanduanSetup" style="display:flex;flex-direction:column;gap:8px;margin-top:12px"></div>
+        <div class="row" style="gap:8px;margin-top:12px;flex-wrap:wrap">
+          <button class="btn-primary" id="btnPasangContohDash" onclick="pasangMenuContoh(this)" data-i18n="menu_contoh_pasang">Pasang Menu Contoh</button>
+          <button class="btn-ghost hidden" id="btnHapusContohDash" onclick="hapusMenuContoh(this)" data-i18n="menu_contoh_hapus">Hapus Menu Contoh</button>
+          <button class="btn-ghost" id="btnMejaCepat" onclick="buatMejaCepat(this)" data-i18n="panduan_btn_meja_cepat">Bikin Meja 1-5</button>
+        </div>
+      </div>
+
+      <div class="card no-print hidden" id="boxMenuContohDash" style="padding:10px 14px">
+        <div class="row" style="gap:8px;flex-wrap:wrap">
+          <button class="btn-primary" id="btnPasangContohDashMini" onclick="pasangMenuContoh(this)" data-i18n="menu_contoh_pasang">Pasang Menu Contoh</button>
+          <button class="btn-ghost hidden" id="btnHapusContohDashMini" onclick="hapusMenuContoh(this)" data-i18n="menu_contoh_hapus">Hapus Menu Contoh</button>
+        </div>
+      </div>
+
       <div class="card no-print">
         <h2><span id="txtTanggal" data-i18n="tanggal">Tanggal</span> <span class="muted" id="labelTanggal" style="font-weight:500">-</span></h2>
         <div class="bos-grid" style="gap:10px">
@@ -252,6 +275,10 @@
           <p class="muted" data-i18n="foto_kompres_info" style="margin:6px 0">Foto otomatis dikompres ke 50KB. Kalau kosong, pakai URL di atas / SVG cantik.</p>
           <select id="inMenuDapur" style="margin-top:4px"></select>
           <button class="btn-primary" onclick="tambah('menus')" style="width:100%;margin-top:8px" id="btnTambahMenu" data-i18n="tambah_menu_btn">Tambah Menu</button>
+          <div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap">
+            <button class="btn-ghost" id="btnPasangContohRakit" onclick="pasangMenuContoh(this)" data-i18n="menu_contoh_pasang">Pasang Menu Contoh</button>
+            <button class="btn-ghost hidden" id="btnHapusContohRakit" onclick="hapusMenuContoh(this)" data-i18n="menu_contoh_hapus">Hapus Menu Contoh</button>
+          </div>
           <button class="btn-lock" onclick="beliTambah('menu')">🔒 Tambah Kuota Menu (+100)</button>
           <div id="listMenu" style="margin-top:10px"></div>
         </div>

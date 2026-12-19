@@ -7620,6 +7620,114 @@ export default {
         return json({ ok: true, versi_menu: versiMenu });
       }
 
+      // E1: MENU CONTOH (/api/menu/contoh/*) — ditandai prefix id "contoh_"
+      if (path === '/api/menu/contoh/pasang' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const [lisMenu, tzMenu, currency] = await Promise.all([
+          findLicenseByKode(env, auth.kode),
+          getShopTimezone(env, auth.kode),
+          getShopCurrency(env, auth.kode),
+        ]);
+        if (!isLicenseActiveServer(lisMenu, tzMenu)) {
+          return json({ ok: false, error: 'Trial habis, tidak bisa menambah menu contoh.' }, 403);
+        }
+        const rawLang = String(body?.bahasa || 'ms').trim().toLowerCase();
+        const lang = (rawLang === 'id' || rawLang === 'en') ? rawLang : 'ms';
+        const isIdr = String(currency || '').toUpperCase() === 'IDR';
+        const daftarContoh = {
+          ms: [
+            { nama: 'Nasi Goreng Kampung', hRm: 12, mRm: 6, hRp: 20000, mRp: 10000, kategori: 'Makanan' },
+            { nama: 'Ayam Goreng Berempah', hRm: 14, mRm: 7, hRp: 25000, mRp: 13000, kategori: 'Makanan' },
+            { nama: 'Mee Goreng Mamak', hRm: 11, mRm: 5, hRp: 18000, mRp: 9000, kategori: 'Makanan' },
+            { nama: 'Teh Tarik', hRm: 4, mRm: 1, hRp: 6000, mRp: 2000, kategori: 'Minuman' },
+            { nama: 'Kopi Ais', hRm: 5, mRm: 2, hRp: 15000, mRp: 7000, kategori: 'Minuman' },
+            { nama: 'Air Limau Ais', hRm: 3, mRm: 1, hRp: 8000, mRp: 3000, kategori: 'Minuman' },
+          ],
+          id: [
+            { nama: 'Nasi Goreng Spesial', hRm: 12, mRm: 6, hRp: 20000, mRp: 10000, kategori: 'Makanan' },
+            { nama: 'Ayam Bakar Madu', hRm: 14, mRm: 7, hRp: 25000, mRp: 13000, kategori: 'Makanan' },
+            { nama: 'Mie Goreng Jawa', hRm: 11, mRm: 5, hRp: 18000, mRp: 9000, kategori: 'Makanan' },
+            { nama: 'Es Teh Manis', hRm: 3, mRm: 1, hRp: 5000, mRp: 2000, kategori: 'Minuman' },
+            { nama: 'Es Kopi Susu', hRm: 5, mRm: 2, hRp: 15000, mRp: 7000, kategori: 'Minuman' },
+            { nama: 'Jus Jeruk Segar', hRm: 4, mRm: 1, hRp: 10000, mRp: 4000, kategori: 'Minuman' },
+          ],
+          en: [
+            { nama: 'Fried Rice', hRm: 12, mRm: 6, hRp: 20000, mRp: 10000, kategori: 'Food' },
+            { nama: 'Crispy Fried Chicken', hRm: 14, mRm: 7, hRp: 25000, mRp: 13000, kategori: 'Food' },
+            { nama: 'Stir-Fry Noodles', hRm: 11, mRm: 5, hRp: 18000, mRp: 9000, kategori: 'Food' },
+            { nama: 'Milk Tea', hRm: 4, mRm: 1, hRp: 6000, mRp: 2000, kategori: 'Drinks' },
+            { nama: 'Iced Coffee Latte', hRm: 5, mRm: 2, hRp: 15000, mRp: 7000, kategori: 'Drinks' },
+            { nama: 'Fresh Lime Juice', hRm: 3, mRm: 1, hRp: 8000, mRp: 3000, kategori: 'Drinks' },
+          ],
+        }[lang];
+
+        const [dapurs, existingContoh] = await Promise.all([
+          d1All(env, 'dapurs', 'SELECT * FROM dapurs WHERE kedai = ?', [auth.kode]),
+          d1All(env, 'menus', "SELECT id FROM menus WHERE kedai = ? AND id LIKE 'contoh_%'", [auth.kode]),
+        ]);
+        const now = new Date().toISOString();
+        let dapurNama = dapurs.length ? String(dapurs[0].nama || '').trim() : '';
+        if (!dapurNama) {
+          dapurNama = lang === 'en' ? 'Main Kitchen' : 'Dapur Utama';
+          const dapId = makeRowIdSafe('dap_' + auth.kode.replace(/[^A-Z0-9]/g, '').slice(0, 20) + '_1');
+          try {
+            await d1Run(env, 'INSERT INTO dapurs (id, kedai, nama, created_at, updated_at) VALUES (?, ?, ?, ?, ?)', [dapId, auth.kode, dapurNama, now, now]);
+            broadcastToKedai(env, ctx, auth.kode, 'dapur_created', { id: dapId, $id: dapId, kedai: auth.kode, nama: dapurNama, created_at: now, updated_at: now }, ALL_SHOP_ROLES);
+          } catch (err) {
+            if (!isDuplicateConstraintError(err)) throw err;
+          }
+        }
+
+        const safeKode = auth.kode.replace(/[^A-Z0-9]/g, '').slice(0, 20);
+        const existingSet = new Set(existingContoh.map(r => String(r.id || '')));
+        const stmts = [];
+        for (let i = 0; i < daftarContoh.length; i++) {
+          const item = daftarContoh[i];
+          const rid = makeRowIdSafe('contoh_' + safeKode + '_' + (i + 1));
+          if (existingSet.has(rid)) continue;
+          const hargaInt = isIdr ? item.hRp : item.hRm;
+          const modalInt = isIdr ? item.mRp : item.mRm;
+          stmts.push(
+            env.DB.prepare(
+              'INSERT OR IGNORE INTO menus (id, kedai, nama, harga, modal, dapur, kategori, stok, diskon, foto_url, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+            ).bind(rid, auth.kode, item.nama, hargaInt, modalInt, dapurNama, item.kategori, 50, 0, '', now, now)
+          );
+        }
+
+        if (!stmts.length) {
+          const curVersi = await getShopMenuVersion(env, auth.kode);
+          return json({ ok: true, added: 0, alreadyExists: true, versi_menu: curVersi });
+        }
+
+        await env.DB.batch(stmts);
+        const versiMenu = await bumpShopMenuVersion(env, auth.kode);
+        broadcastToKedai(env, ctx, auth.kode, 'menu_created', { contoh: true, added: stmts.length, versi_menu: versiMenu }, ALL_SHOP_ROLES);
+        return json({ ok: true, added: stmts.length, alreadyExists: false, versi_menu: versiMenu });
+      }
+      if (path === '/api/menu/contoh/hapus' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const existingContoh = await d1All(env, 'menus', "SELECT id FROM menus WHERE kedai = ? AND id LIKE 'contoh_%'", [auth.kode]);
+        if (!existingContoh.length) {
+          const curVersi = await getShopMenuVersion(env, auth.kode);
+          return json({ ok: true, deleted: 0, versi_menu: curVersi });
+        }
+        await env.DB.batch([
+          env.DB.prepare("DELETE FROM rincian_menu WHERE kedai = ? AND menu_id LIKE 'contoh_%'").bind(auth.kode),
+          env.DB.prepare("DELETE FROM menus WHERE kedai = ? AND id LIKE 'contoh_%'").bind(auth.kode),
+        ]);
+        const versiMenu = await bumpShopMenuVersion(env, auth.kode);
+        broadcastToKedai(env, ctx, auth.kode, 'menu_deleted', { contoh: true, deleted: existingContoh.length, versi_menu: versiMenu }, ALL_SHOP_ROLES);
+        return json({ ok: true, deleted: existingContoh.length, versi_menu: versiMenu });
+      }
+
       // STOK RUANG BOS (/api/stok/*) — khusus role bos
       if (path === '/api/stok/list' && method === 'POST') {
         if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
