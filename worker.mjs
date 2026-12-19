@@ -253,6 +253,27 @@ function getPerpanjangPriceRm(tier, periode) {
   return map[k] || 29;
 }
 
+const CABANG_PRICES_RM = {
+  'RM 29|bulanan': 25,
+  'RM 59|bulanan': 45,
+  'RM 99|bulanan': 75,
+  'RM 29|tahunan': 250,
+  'RM 59|tahunan': 450,
+  'RM 99|tahunan': 750,
+};
+
+function isCabangLicense(lis) {
+  if (!lis) return false;
+  return Boolean(String(lis.induk_kode || '').trim()) || isLicenseSetupServer(lis);
+}
+
+function getCabangPriceRm(tier, periode) {
+  const t = normalizeTier(tier);
+  const p = normalizePeriode(periode);
+  const k = (t === 'TRIAL' ? 'RM 29' : t) + '|' + p;
+  return CABANG_PRICES_RM[k] || 25;
+}
+
 function normalizePaymentStatus(raw) {
   const s = String(raw || '').trim();
   const low = s.toLowerCase();
@@ -379,6 +400,10 @@ function enrichPaymentRow(reqRow, type, meta, namaWarungFallback = '') {
     dikirim_bukti_pada: m.dikirim_bukti_pada || '',
     diproses_oleh: m.diproses_oleh || '',
     diproses_pada: m.diproses_pada || '',
+    is_cabang: Boolean(m.is_cabang),
+    kode_cabang: m.kode_cabang || '',
+    induk_kode: m.induk_kode || '',
+    tier_pilihan: m.tier_pilihan || '',
   };
 }
 
@@ -6615,19 +6640,26 @@ export default {
         const lisId = lis.id || lis.$id;
         const tz = await getShopTimezone(env, kode);
         const todayStr = formatYmdInTz(new Date(), tz);
-        const currentExp = String(lis.sampai_tanggal || '').trim();
-        const baseYmd = (/^\d{4}-\d{2}-\d{2}$/.test(currentExp) && currentExp >= todayStr) ? currentExp : todayStr;
-        const sampai = addDaysYmd(baseYmd, hari);
+        const isSetupApprove = isLicenseSetupServer(lis);
+        const isCabangTagihan = Boolean(meta.is_cabang || isCabangLicense(lis));
 
         const hasTierInput = Boolean(body?.tier && String(body.tier).trim());
         const hasPeriodeInput = Boolean(body?.periode && String(body.periode).trim());
         let resolvedTier = hasTierInput
           ? normalizeTier(body.tier, kode)
-          : (meta.tier || inferTierFromPaket(reqRow && reqRow.paket, '') || normalizeTier(lis.tier, kode));
+          : (meta.tier_pilihan || meta.tier || inferTierFromPaket(reqRow && reqRow.paket, '') || normalizeTier(lis.tier, kode));
         if (!resolvedTier || resolvedTier === 'TRIAL') resolvedTier = 'RM 29';
         const resolvedPeriode = hasPeriodeInput
           ? normalizePeriode(body.periode)
           : (meta.periode || normalizePeriode('', (reqRow && reqRow.paket) || (hari >= 360 ? 'tahunan' : 'bulanan')));
+
+        const hariFinal = isSetupApprove ? (resolvedPeriode === 'tahunan' ? 365 : 30) : hari;
+        const currentExp = String(lis.sampai_tanggal || '').trim();
+        const baseYmd = isSetupApprove
+          ? todayStr
+          : ((/^\d{4}-\d{2}-\d{2}$/.test(currentExp) && currentExp >= todayStr) ? currentExp : todayStr);
+        const sampai = addDaysYmd(baseYmd, hariFinal);
+
         const tQuota = getQuotaForTier(resolvedTier, kode);
         const now = new Date().toISOString();
         const nextKatalog = tQuota.katalog !== undefined
@@ -6636,8 +6668,8 @@ export default {
 
         await d1Run(
           env,
-          'UPDATE licenses SET sampai_tanggal = ?, aktif = ?, tier = ?, periode = ?, max_kasir = ?, max_pelayan = ?, max_dapur = ?, max_staf_dapur = ?, max_meja = ?, max_menu = ?, katalog = ?, updated_at = ? WHERE id = ?',
-          [sampai, 1, resolvedTier, resolvedPeriode, tQuota.max_kasir, tQuota.max_pelayan, tQuota.max_dapur, tQuota.max_staf_dapur, tQuota.max_meja, tQuota.max_menu, nextKatalog, now, lisId]
+          'UPDATE licenses SET sampai_tanggal = ?, aktif = ?, status = ?, tier = ?, periode = ?, max_kasir = ?, max_pelayan = ?, max_dapur = ?, max_staf_dapur = ?, max_meja = ?, max_menu = ?, katalog = ?, updated_at = ? WHERE id = ?',
+          [sampai, 1, 'aktif', resolvedTier, resolvedPeriode, tQuota.max_kasir, tQuota.max_pelayan, tQuota.max_dapur, tQuota.max_staf_dapur, tQuota.max_meja, tQuota.max_menu, nextKatalog, now, lisId]
         );
         await d1Run(
           env,
@@ -6664,7 +6696,7 @@ export default {
           waktu: now,
         });
         invalidateShopLicenseCache(env, kode);
-        return json({ ok: true, kode, status: PAYMENT_STATUS.ACTIVE, nomor_pesanan: meta.nomor_pesanan || '', sampai_tanggal: sampai, tier: resolvedTier, periode: resolvedPeriode, tz });
+        return json({ ok: true, kode, status: PAYMENT_STATUS.ACTIVE, status_lisensi: 'aktif', is_cabang: isCabangTagihan, nomor_pesanan: meta.nomor_pesanan || '', sampai_tanggal: sampai, tier: resolvedTier, periode: resolvedPeriode, tz });
       }
       if (path === '/api/admin/perpanjang/tolak' && method === 'POST') {
         let body = {}; try { body = await request.json(); } catch (_) {}
@@ -10039,11 +10071,15 @@ export default {
         }
         const lis = await findLicenseByKode(env, kode);
         if (!lis) return json({ ok: false, error: 'Kode warung tidak ditemukan: ' + kode }, 404);
+        const isCabang = isCabangLicense(lis);
         let tierReq = body?.tier ? normalizeTier(body.tier, kode) : inferTierFromPaket(paketRaw, '');
         if (!tierReq || tierReq === 'TRIAL') tierReq = 'RM 29';
         const periodeReq = body?.periode ? normalizePeriode(body.periode) : normalizePeriode('', paketRaw);
-        const paketFinal = /RM\s*(29|59|99|290|590|990)/i.test(paketRaw) ? paketRaw : (tierReq + ' (' + (periodeReq === 'tahunan' ? 'Tahunan' : 'Bulanan') + ')');
-        const hargaPaket = getPerpanjangPriceRm(tierReq, periodeReq);
+        const tambahHariFinal = isCabang ? (periodeReq === 'tahunan' ? 365 : 30) : tambahHari;
+        const paketFinal = isCabang
+          ? ('Cabang ' + tierReq + ' (' + (periodeReq === 'tahunan' ? 'Tahunan' : 'Bulanan') + ')')
+          : (/RM\s*(29|59|99|290|590|990)/i.test(paketRaw) ? paketRaw : (tierReq + ' (' + (periodeReq === 'tahunan' ? 'Tahunan' : 'Bulanan') + ')'));
+        const hargaPaket = isCabang ? getCabangPriceRm(tierReq, periodeReq) : getPerpanjangPriceRm(tierReq, periodeReq);
         const emailPembeli = String(body?.email_pembeli || lis.email_pembeli || '').trim().toLowerCase();
         const tz = await getShopTimezone(env, kode);
         const currency = await getShopCurrency(env, kode); // PERBAIKAN IDR: deteksi mata uang toko dari settings tz_KODE (default MYR)
@@ -10054,7 +10090,7 @@ export default {
         await d1Run(
           env,
           'INSERT INTO perpanjang_requests (id, kode_warung, email_pembeli, paket, tambah_hari, status, tanggal_bayar, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-          [rid, kode, emailPembeli, paketFinal, tambahHari, PAYMENT_STATUS.WAITING_PAYMENT, '', now, now]
+          [rid, kode, emailPembeli, paketFinal, tambahHariFinal, PAYMENT_STATUS.WAITING_PAYMENT, '', now, now]
         );
         const meta = {
           reqId: rid,
@@ -10066,7 +10102,7 @@ export default {
           paket: paketFinal,
           tier: tierReq,
           periode: periodeReq,
-          tambah_hari: tambahHari,
+          tambah_hari: tambahHariFinal,
           harga_paket: hargaPaket,
           mata_uang: currency, // PERBAIKAN IDR: wajib simpan mata uang di payment meta
           harga_paket_tampilan: hargaTampilan, // PERBAIKAN IDR: simpan harga tampilan di payment meta
@@ -10080,6 +10116,10 @@ export default {
           dikirim_bukti_pada: '',
           diproses_oleh: '',
           diproses_pada: '',
+          is_cabang: isCabang,
+          kode_cabang: isCabang ? kode : '',
+          induk_kode: isCabang ? String(lis.induk_kode || '').trim().toUpperCase() : '',
+          tier_pilihan: isCabang ? tierReq : '',
         };
         await savePaymentMeta(env, 'perpanjang', rid, meta);
         await writePaymentAuditLog(env, {
@@ -10104,6 +10144,8 @@ export default {
           mata_uang: currency, // PERBAIKAN IDR: kirim mata uang ke frontend
           harga_paket_tampilan: hargaTampilan, // PERBAIKAN IDR: kirim harga tampilan ke frontend
           status: PAYMENT_STATUS.WAITING_PAYMENT,
+          is_cabang: isCabang,
+          kode_cabang: isCabang ? kode : '',
           row: enrichPaymentRow(created, 'perpanjang', meta, lis.nama_warung || ''),
         });
       }
