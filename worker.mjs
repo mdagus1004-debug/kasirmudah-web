@@ -5427,6 +5427,14 @@ async function writeBackupLog(env, aksi, detailObj, source = 'cron', targetKey =
   } catch (_) {}
 }
 
+function formatBackupAlertText(detail) {
+  const dateYmd = String(detail?.date || '');
+  const reason = sanitizeErrorMessage(detail?.error || 'Backup gagal');
+  const source = String(detail?.source || 'cron');
+  const key = String(detail?.dailyKey || '');
+  return 'Backup D1 gagal.\nTanggal: ' + dateYmd + '\nSumber: ' + source + '\nKey target: ' + key + '\nAlasan: ' + reason;
+}
+
 async function sendBackupAlertEmail(env, detail) {
   const alertEmail = String(env?.BACKUP_ALERT_EMAIL || '').trim();
   if (!isBackupSecretSet(alertEmail) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(alertEmail)) {
@@ -5437,7 +5445,7 @@ async function sendBackupAlertEmail(env, detail) {
   }
   try {
     const dateYmd = String(detail?.date || '');
-    const reason = String(detail?.error || 'Backup gagal');
+    const reason = sanitizeErrorMessage(detail?.error || 'Backup gagal', [env?.RESEND_API_KEY, env?.TELEGRAM_BOT_TOKEN, env?.CF_API_TOKEN]);
     const source = String(detail?.source || 'cron');
     const key = String(detail?.dailyKey || '');
     const res = await fetch('https://api.resend.com/emails', {
@@ -5450,14 +5458,43 @@ async function sendBackupAlertEmail(env, detail) {
         from: getOtpFromEmail(env),
         to: [alertEmail],
         subject: '[KasirMudah] BACKUP_FAIL ' + dateYmd,
-        text: 'Backup D1 gagal.\nTanggal: ' + dateYmd + '\nSumber: ' + source + '\nKey target: ' + key + '\nAlasan: ' + reason,
-        html: '<p><strong>Backup D1 KasirMudah GAGAL</strong></p><ul><li>Tanggal: ' + dateYmd + '</li><li>Sumber: ' + source + '</li><li>Target: ' + key + '</li><li>Alasan: ' + reason + '</li></ul>',
+        text: formatBackupAlertText({ ...detail, error: reason }),
+        html: '<p><strong>Backup D1 KasirMudah GAGAL</strong></p><ul><li>Tanggal: ' + escapeHtmlSimple(dateYmd) + '</li><li>Sumber: ' + escapeHtmlSimple(source) + '</li><li>Target: ' + escapeHtmlSimple(key) + '</li><li>Alasan: ' + escapeHtmlSimple(reason) + '</li></ul>',
       }),
     });
     if (!res.ok) return { sent: false, reason: 'Resend HTTP ' + res.status };
     return { sent: true };
   } catch (err) {
-    return { sent: false, reason: err?.message || 'Gagal kirim alert email' };
+    return { sent: false, reason: sanitizeErrorMessage(err?.message || 'Gagal kirim alert email', [env?.RESEND_API_KEY, env?.TELEGRAM_BOT_TOKEN, env?.CF_API_TOKEN]) };
+  }
+}
+
+async function sendBackupAlertTelegram(env, detail) {
+  const token = String(env?.TELEGRAM_BOT_TOKEN || '').trim();
+  const chatId = String(env?.TELEGRAM_CHAT_ID || '').trim();
+  if (!isBackupSecretSet(token) || !isBackupSecretSet(chatId)) {
+    return { sent: false, reason: 'TELEGRAM_BOT_TOKEN atau TELEGRAM_CHAT_ID belum diset' };
+  }
+  if (/[\s/?#]/.test(token)) {
+    return { sent: false, reason: 'TELEGRAM_BOT_TOKEN tidak valid' };
+  }
+  try {
+    const dateYmd = String(detail?.date || '');
+    const reason = sanitizeErrorMessage(detail?.error || 'Backup gagal', [token, env?.RESEND_API_KEY, env?.CF_API_TOKEN]);
+    const text = '[KasirMudah] BACKUP_FAIL ' + dateYmd + '\n' + formatBackupAlertText({ ...detail, error: reason });
+    const res = await fetch('https://api.telegram.org/bot' + token + '/sendMessage', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        chat_id: chatId,
+        text,
+        disable_web_page_preview: true,
+      }),
+    });
+    if (!res.ok) return { sent: false, reason: 'Telegram HTTP ' + res.status };
+    return { sent: true };
+  } catch (err) {
+    return { sent: false, reason: sanitizeErrorMessage(err?.message || 'Gagal kirim alert Telegram', [token, env?.RESEND_API_KEY, env?.CF_API_TOKEN]) };
   }
 }
 
@@ -5585,7 +5622,6 @@ async function getDurableBackupStatus(env) {
   }
 
   const m = latestManifestWrap?.manifest || null;
-  const stateHasRun = lastBackupState && lastBackupState.status && lastBackupState.status !== 'never';
   const manifestData = m ? {
     ok: m.status === 'BACKUP_OK',
     status: m.status || 'BACKUP_OK',
@@ -5599,19 +5635,50 @@ async function getDurableBackupStatus(env) {
     rawBytes: Number(m.rawBytes) || 0,
     sha256: m.sha256 || null,
     counts: m.counts || {},
+    totalRows: (Number(m.counts?.licenses) || 0) + (Number(m.counts?.orders) || 0) + (Number(m.counts?.menus) || 0),
     durationMs: Number(m.durationMs) || 0,
+    retentionDays: 7,
+    source: 'r2',
     error: null,
   } : null;
 
-  let currentStatus = stateHasRun ? { ...lastBackupState } : (manifestData || { ...lastBackupState });
-  if (latestLog && (!stateHasRun || (latestLog.created_at && String(latestLog.created_at) >= String(currentStatus.lastBackupAt || '')))) {
+  const emptyDurable = {
+    ok: false,
+    status: 'never',
+    lastBackupAt: null,
+    filename: null,
+    dailyKey: null,
+    manifestKey: null,
+    weeklyKey: null,
+    monthlyKey: null,
+    sizeBytes: 0,
+    gzBytes: 0,
+    rawBytes: 0,
+    sha256: null,
+    counts: {},
+    totalRows: 0,
+    durationMs: 0,
+    retentionDays: 7,
+    source: 'none',
+    error: null,
+  };
+
+  let currentStatus = manifestData ? { ...manifestData } : { ...emptyDurable };
+  if (latestLog && (!manifestData || (latestLog.created_at && String(latestLog.created_at) >= String(manifestData.lastBackupAt || '')))) {
     const logOk = latestLog.aksi === 'BACKUP_OK' || latestLog.aksi === 'BACKUP_SKIP';
+    const sameOkManifest = Boolean(manifestData && latestLog.aksi === 'BACKUP_OK' && logDetail?.dailyKey && logDetail.dailyKey === manifestData.dailyKey);
     currentStatus = {
-      ...(manifestData || currentStatus),
+      ...(manifestData || emptyDurable),
       ok: logOk,
       status: latestLog.aksi,
-      lastBackupAt: latestLog.created_at || currentStatus.lastBackupAt || null,
-      error: latestLog.aksi === 'BACKUP_FAIL' ? (logDetail?.error || 'Backup gagal') : null,
+      lastBackupAt: sameOkManifest ? manifestData.lastBackupAt : (latestLog.created_at || currentStatus.lastBackupAt || null),
+      dailyKey: logDetail?.dailyKey || currentStatus.dailyKey || null,
+      manifestKey: logDetail?.manifestKey || currentStatus.manifestKey || null,
+      sizeBytes: Number(logDetail?.gzBytes ?? currentStatus.sizeBytes) || 0,
+      gzBytes: Number(logDetail?.gzBytes ?? currentStatus.gzBytes) || 0,
+      durationMs: Number(logDetail?.durationMs ?? currentStatus.durationMs) || 0,
+      source: manifestData ? 'r2+log' : 'log',
+      error: latestLog.aksi === 'BACKUP_FAIL' ? sanitizeErrorMessage(logDetail?.error || 'Backup gagal', [env?.TELEGRAM_BOT_TOKEN, env?.RESEND_API_KEY, env?.CF_API_TOKEN]) : null,
     };
   }
 
@@ -5630,6 +5697,7 @@ async function getDurableBackupStatus(env) {
       cfAccountId: isBackupSecretSet(env?.CF_ACCOUNT_ID),
       backupAlertEmail: isBackupSecretSet(env?.BACKUP_ALERT_EMAIL),
       resendApiKey: isResendConfigured(env),
+      telegramConfigured: isBackupSecretSet(env?.TELEGRAM_BOT_TOKEN) && isBackupSecretSet(env?.TELEGRAM_CHAT_ID),
     },
   };
 }
@@ -5647,7 +5715,7 @@ async function runBackup(env, options = {}) {
 
   const failBackup = async (reason) => {
     const durationMs = Math.max(0, nowMs() - startedAt);
-    const errMsg = String(reason || 'Backup gagal');
+    const errMsg = sanitizeErrorMessage(reason || 'Backup gagal', [env?.TELEGRAM_BOT_TOKEN, env?.RESEND_API_KEY, env?.CF_API_TOKEN]);
     if (env?.BACKUP_BUCKET && typeof env.BACKUP_BUCKET.delete === 'function' && createdKeysInRun.length) {
       for (const k of createdKeysInRun) {
         await env.BACKUP_BUCKET.delete(k).catch(() => {});
@@ -5661,7 +5729,12 @@ async function runBackup(env, options = {}) {
       error: errMsg,
     };
     await writeBackupLog(env, 'BACKUP_FAIL', detailObj, source, dateCtx.dailyKey);
-    const alertRes = await sendBackupAlertEmail(env, detailObj);
+    const [mailSettled, tgSettled] = await Promise.allSettled([
+      sendBackupAlertEmail(env, detailObj),
+      sendBackupAlertTelegram(env, detailObj),
+    ]);
+    const emailAlertSent = mailSettled.status === 'fulfilled' && Boolean(mailSettled.value && mailSettled.value.sent);
+    const telegramAlertSent = tgSettled.status === 'fulfilled' && Boolean(tgSettled.value && tgSettled.value.sent);
     lastBackupState = {
       ...lastBackupState,
       ok: false,
@@ -5670,7 +5743,9 @@ async function runBackup(env, options = {}) {
       dailyKey: dateCtx.dailyKey,
       durationMs,
       error: errMsg,
-      alertSent: Boolean(alertRes.sent),
+      alertSent: emailAlertSent || telegramAlertSent,
+      emailAlertSent,
+      telegramAlertSent,
     };
     return lastBackupState;
   };
@@ -6300,6 +6375,12 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         try {
           if (env.ADMIN_KV) adminSessionCount = (await env.ADMIN_KV.list({ prefix: 'sess:' })).keys.length;
         } catch (_) { adminSessionCount = 0; }
+        let durableBackup = null;
+        try {
+          const st = await getDurableBackupStatus(env);
+          durableBackup = st?.lastBackup || null;
+        } catch (_) { durableBackup = null; }
+        const bk = durableBackup || { ok: false, status: 'never', lastBackupAt: null, dailyKey: null, sizeBytes: 0, counts: {}, totalRows: 0, retentionDays: 7 };
         return json({
           ok: true, service: 'warungku', version: 'cloudflare-worker-d1',
           features: {
@@ -6310,13 +6391,13 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             scheduledBackup: Boolean(env.DB),
           },
           backup: {
-            ok: Boolean(lastBackupState.ok),
-            status: lastBackupState.status || 'never',
-            lastBackupAt: lastBackupState.lastBackupAt || null,
-            dailyKey: lastBackupState.dailyKey || null,
-            sizeBytes: Number(lastBackupState.sizeBytes) || 0,
-            counts: lastBackupState.counts || {},
-            totalRows: Number(lastBackupState.totalRows) || 0,
+            ok: Boolean(bk.ok),
+            status: bk.status || 'never',
+            lastBackupAt: bk.lastBackupAt || null,
+            dailyKey: bk.dailyKey || null,
+            sizeBytes: Number(bk.sizeBytes) || 0,
+            counts: bk.counts || {},
+            totalRows: Number(bk.totalRows) || 0,
             retentionDays: 7,
           },
           queue: { adminSessions: adminSessionCount, offlineQueueScope: 'client-localStorage' },
@@ -6832,6 +6913,9 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           totalRows: result.totalRows,
           durationMs: result.durationMs,
           retentionDays: result.retentionDays,
+          alertSent: Boolean(result.alertSent),
+          emailAlertSent: Boolean(result.emailAlertSent),
+          telegramAlertSent: Boolean(result.telegramAlertSent),
           error: result.error || null,
         }, result.ok ? 200 : 502);
       }
@@ -10727,7 +10811,18 @@ export default {
       ctx.waitUntil(runGrowNightly(env, { source: 'cron', now: event?.scheduledTime }).catch(() => {}));
       return;
     }
-    ctx.waitUntil(runBackup(env, { source: 'cron' }).catch(() => {}));
+    ctx.waitUntil(runBackup(env, { source: 'cron' }).catch(async (err) => {
+      const detailObj = {
+        date: formatYmdInTz(new Date(), BACKUP_TIMEZONE),
+        dailyKey: '',
+        source: 'cron',
+        error: sanitizeErrorMessage(err?.message || String(err || 'Backup cron exception'), [env?.TELEGRAM_BOT_TOKEN, env?.RESEND_API_KEY, env?.CF_API_TOKEN]),
+      };
+      await Promise.allSettled([
+        sendBackupAlertEmail(env, detailObj),
+        sendBackupAlertTelegram(env, detailObj),
+      ]);
+    }));
   }
 };
 export {

@@ -121,6 +121,19 @@ button.small{padding:6px 9px;font-size:12px;border-radius:7px}
       </div>
     </div>
 
+    <!-- BACKUP D1 (R2 backup-meta/) -->
+    <div class="card" id="panelBackup" style="margin-top:12px">
+      <div class="row" style="justify-content:space-between;flex-wrap:wrap;margin-bottom:8px">
+        <h3 style="margin:0">Backup Database D1 (R2)</h3>
+        <div class="row" style="flex:0 0 auto;gap:6px">
+          <button class="primary small" id="btnBackupNow" style="flex:0 0 auto" onclick="triggerBackupNow()">Backup sekarang</button>
+          <button class="small" style="flex:0 0 auto" onclick="loadBackupStatus()">Refresh Status</button>
+        </div>
+      </div>
+      <div id="backupStatusBody" class="meta">Belum login</div>
+      <div id="backupActionMsg" style="margin-top:8px"></div>
+    </div>
+
     <!-- 7. PENGINGAT OTOMATIS -->
     <div class="card" id="panelReminders" style="margin-top:12px;border-color:#fecaca;background:#fffafa">
       <div class="row" style="justify-content:space-between">
@@ -273,6 +286,7 @@ async function adminGet(url){
 function refreshSemuaAdmin(){
   loadOverview();
   loadMultiWarungOmset();
+  loadBackupStatus();
   refreshPembayaran();
 }
 function refreshPembayaran(){
@@ -316,6 +330,10 @@ async function login(){
       adminToken = '';
       var panelOff = document.getElementById('panelMultiWarung');
       if(panelOff) panelOff.style.display = 'none';
+      var bkBody = document.getElementById('backupStatusBody');
+      if(bkBody) bkBody.innerHTML = 'Belum login';
+      var bkMsg = document.getElementById('backupActionMsg');
+      if(bkMsg) bkMsg.innerHTML = '';
       setPesan((srv.data && srv.data.error) || 'Password salah');
       return;
     }
@@ -965,9 +983,113 @@ function formatAksiLabel(aksi){
     ADMIN_TAMBAH_ADDON: 'Admin Tambah Add-on',
     ADMIN_HAPUS_ADDON: 'Admin Hapus / Nonaktifkan Add-on',
     ADMIN_BLOKIR: 'Admin Blokir Sementara',
-    ADMIN_BUKA_BLOKIR: 'Admin Buka Blokir'
+    ADMIN_BUKA_BLOKIR: 'Admin Buka Blokir',
+    BACKUP_OK: 'Backup D1 Berhasil',
+    BACKUP_SKIP: 'Backup D1 Dilewati (Sudah Ada)',
+    BACKUP_FAIL: 'Backup D1 Gagal'
   };
   return map[aksi] || aksi;
+}
+
+function fmtBytesAdmin(n){
+  var b = Number(n) || 0;
+  if(b >= 1048576) return (b / 1048576).toFixed(2) + ' MB';
+  if(b >= 1024) return (b / 1024).toFixed(2) + ' KB';
+  return b + ' B';
+}
+
+function renderBackupBadge(st){
+  if(st === 'BACKUP_OK') return '<span class="badge">BACKUP_OK</span>';
+  if(st === 'BACKUP_SKIP') return '<span class="badge verify">BACKUP_SKIP</span>';
+  if(st === 'BACKUP_FAIL') return '<span class="badge off">BACKUP_FAIL</span>';
+  return '<span class="badge waitpay">' + esc(st || 'Belum ada backup') + '</span>';
+}
+
+async function loadBackupStatus(){
+  var bodyEl = document.getElementById('backupStatusBody');
+  if(!bodyEl) return;
+  if(!adminToken){ bodyEl.innerHTML = 'Belum login'; return; }
+  bodyEl.innerHTML = '<span class="meta">Memuat status backup dari R2...</span>';
+  try{
+    var r = await adminGet('/api/admin/backup/status');
+    if(!r.ok || !r.data || !r.data.ok){
+      bodyEl.innerHTML = '<div class="mismatch-warn">' + esc((r.data && r.data.error) || ('Gagal memuat status backup (' + r.status + ')')) + '</div>';
+      return;
+    }
+    var lb = r.data.lastBackup || {};
+    var sec = r.data.secretsConfigured || {};
+    var cnt = lb.counts || {};
+    var manifestKey = r.data.latestManifestKey || lb.manifestKey || '-';
+    var countsTxt = (cnt.licenses !== undefined || cnt.orders !== undefined || cnt.menus !== undefined)
+      ? ('licenses: ' + esc(cnt.licenses ?? 0) + ', orders: ' + esc(cnt.orders ?? 0) + ', menus: ' + esc(cnt.menus ?? 0))
+      : '-';
+    var flagChip = function(label, ok){
+      return '<span class="badge ' + (ok ? '' : 'off') + '">' + esc(label) + ': ' + (ok ? 'Ada' : 'Kosong') + '</span>';
+    };
+    var errHtml = lb.error
+      ? '<div class="mismatch-warn">Error terakhir: ' + esc(lb.error) + '</div>'
+      : '';
+    var logHtml = '';
+    if(r.data.latestLog){
+      var ll = r.data.latestLog;
+      logHtml = '<div class="meta" style="margin-top:6px">Log terbaru: <b>' + esc(formatAksiLabel(ll.aksi)) + '</b> &bull; ' + esc(fmtWaktu(ll.created_at)) + ' &bull; Sumber: <b>' + esc(ll.oleh || '-') + '</b></div>';
+    }
+    bodyEl.innerHTML =
+      '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
+        renderBackupBadge(lb.status) +
+        '<span class="meta">Terakhir: <b>' + esc(fmtWaktu(lb.lastBackupAt)) + '</b></span>' +
+        '<span class="meta">Ukuran: <b>' + esc(fmtBytesAdmin(lb.gzBytes || lb.sizeBytes)) + '</b></span>' +
+      '</div>' +
+      '<div class="meta" style="margin-top:6px">File R2: <b style="font-family:monospace">' + esc(lb.dailyKey || '-') + '</b> &bull; Manifest: <b style="font-family:monospace">' + esc(manifestKey) + '</b></div>' +
+      '<div class="meta" style="margin-top:4px">Jumlah baris manifest: <b>' + countsTxt + '</b></div>' +
+      '<div class="addon-chips" style="margin-top:8px">' +
+        flagChip('CF_API_TOKEN', sec.cfApiToken) +
+        flagChip('CF_ACCOUNT_ID', sec.cfAccountId) +
+        flagChip('BACKUP_ALERT_EMAIL', sec.backupAlertEmail) +
+        flagChip('RESEND_API_KEY', sec.resendApiKey) +
+        flagChip('TELEGRAM', sec.telegramConfigured) +
+      '</div>' +
+      logHtml +
+      errHtml;
+  }catch(e){
+    bodyEl.innerHTML = '<div class="mismatch-warn">' + esc(e.message || 'Koneksi gagal') + '</div>';
+  }
+}
+
+async function triggerBackupNow(){
+  if(!adminToken){
+    setPesan('Silakan login admin dulu.');
+    return;
+  }
+  var btn = document.getElementById('btnBackupNow');
+  var msgEl = document.getElementById('backupActionMsg');
+  if(btn){ btn.disabled = true; btn.textContent = 'Memproses...'; }
+  if(msgEl) msgEl.innerHTML = '<div class="meta">Menjalankan backup D1 ke R2...</div>';
+  try{
+    var r = await adminPost('/api/admin/backup/trigger', {});
+    var d = r.data || {};
+    var summary = 'Status: ' + (d.status || ('HTTP ' + r.status)) +
+      (d.dailyKey ? ' | File: ' + d.dailyKey : '') +
+      (d.gzBytes ? ' | Ukuran: ' + fmtBytesAdmin(d.gzBytes) : '') +
+      (d.durationMs !== undefined ? ' | Durasi: ' + d.durationMs + ' ms' : '');
+    if(r.ok && d.ok){
+      if(msgEl) msgEl.innerHTML = '<div class="ok-banner">' + esc(summary) + (d.skipped ? ' (file harian sudah ada, tidak menimpa)' : '') + '</div>';
+      setPesan('Backup selesai: ' + (d.status || 'BACKUP_OK'), true);
+    } else {
+      var errTxt = d.error || ('Gagal backup (HTTP ' + r.status + ')');
+      var alertTxt = d.status === 'BACKUP_FAIL'
+        ? (' | Alert email: ' + (d.emailAlertSent ? 'terkirim' : 'tidak terkirim') + ', Telegram: ' + (d.telegramAlertSent ? 'terkirim' : 'tidak terkirim'))
+        : '';
+      if(msgEl) msgEl.innerHTML = '<div class="mismatch-warn">' + esc(summary + ' | Error: ' + errTxt + alertTxt) + '</div>';
+      setPesan('Backup gagal: ' + errTxt);
+    }
+    await loadBackupStatus();
+  }catch(e){
+    if(msgEl) msgEl.innerHTML = '<div class="mismatch-warn">Error: ' + esc(e.message || 'Koneksi gagal') + '</div>';
+    setPesan(e.message || 'Koneksi gagal');
+  }finally{
+    if(btn){ btn.disabled = false; btn.textContent = 'Backup sekarang'; }
+  }
 }
 
 async function loadPaymentLogs(){
