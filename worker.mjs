@@ -723,6 +723,9 @@ function sanitizeLicense(lis) {
   copy.has_pin_bos = hasPin;
   copy.tier = normalizeTier(copy.tier, copy.kode_warung);
   copy.periode = normalizePeriode(copy.periode, copy.paket);
+  const rawStatus = String(copy.status || '').trim().toLowerCase();
+  copy.status = rawStatus === 'setup' ? 'setup' : 'aktif';
+  copy.induk_kode = String(copy.induk_kode || '').trim().toUpperCase();
   return copy;
 }
 
@@ -890,6 +893,8 @@ const D1_COLUMN_MIGRATIONS = {
     max_meja: 'max_meja INTEGER NOT NULL DEFAULT 15',
     max_menu: 'max_menu INTEGER NOT NULL DEFAULT 100',
     katalog: 'katalog INTEGER NOT NULL DEFAULT 0',
+    status: "status TEXT NOT NULL DEFAULT 'aktif'",
+    induk_kode: "induk_kode TEXT NOT NULL DEFAULT ''",
     created_at: "created_at TEXT NOT NULL DEFAULT ''",
     updated_at: "updated_at TEXT NOT NULL DEFAULT ''",
   },
@@ -6894,8 +6899,8 @@ export default {
         try {
           await d1Run(
             env,
-            'INSERT INTO licenses (id, kode_warung, nama_warung, email_pembeli, pin_bos, aktif, sampai_tanggal, tier, periode, paket, max_kasir, max_pelayan, max_dapur, max_staf_dapur, max_meja, max_menu, katalog, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-            [rid, kode, namaWarung, emailPembeli, '', aktif ? 1 : 0, tgl, tier, periode, '', q.max_kasir, q.max_pelayan, q.max_dapur, q.max_staf_dapur, q.max_meja, q.max_menu, katalogVal, now, now]
+            'INSERT INTO licenses (id, kode_warung, nama_warung, email_pembeli, pin_bos, aktif, sampai_tanggal, tier, periode, paket, max_kasir, max_pelayan, max_dapur, max_staf_dapur, max_meja, max_menu, katalog, status, induk_kode, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            [rid, kode, namaWarung, emailPembeli, '', aktif ? 1 : 0, tgl, tier, periode, '', q.max_kasir, q.max_pelayan, q.max_dapur, q.max_staf_dapur, q.max_meja, q.max_menu, katalogVal, 'aktif', '', now, now]
           );
         } catch (err) {
           if (isDuplicateConstraintError(err)) return json({ ok: false, error: 'Kode warung sudah ada: ' + kode }, 409);
@@ -7198,8 +7203,8 @@ export default {
         const pinBosHash = await hashPin(pinBos);
         await d1Run(
           env,
-          'INSERT INTO licenses (id, kode_warung, nama_warung, email_pembeli, pin_bos, aktif, sampai_tanggal, tier, periode, paket, max_kasir, max_pelayan, max_dapur, max_staf_dapur, max_meja, max_menu, katalog, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-          [rid, kodeFinal, namaWarung, email, pinBosHash, 1, sampaiTanggal, 'TRIAL', 'bulanan', '', 5, 10, 5, 5, 999999, 999999, 1, now, now]
+          'INSERT INTO licenses (id, kode_warung, nama_warung, email_pembeli, pin_bos, aktif, sampai_tanggal, tier, periode, paket, max_kasir, max_pelayan, max_dapur, max_staf_dapur, max_meja, max_menu, katalog, status, induk_kode, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          [rid, kodeFinal, namaWarung, email, pinBosHash, 1, sampaiTanggal, 'TRIAL', 'bulanan', '', 5, 10, 5, 5, 999999, 999999, 1, 'aktif', '', now, now]
         );
         const created = await getD1RowById(env, 'licenses', rid);
         invalidateShopLicenseCache(env, kodeFinal);
@@ -7222,7 +7227,18 @@ export default {
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
         const induk = await findLicenseByKode(env, auth.kode);
         const emailBos = String((induk && induk.email_pembeli) || '').trim().toLowerCase();
-        const rows = emailBos ? await findLicensesByEmail(env, emailBos) : (induk ? [induk] : []);
+        const [byEmail, byInduk] = await Promise.all([
+          emailBos ? findLicensesByEmail(env, emailBos) : Promise.resolve(induk ? [induk] : []),
+          d1All(env, 'licenses', 'SELECT * FROM licenses WHERE UPPER(induk_kode) = ? ORDER BY created_at ASC, id ASC', [auth.kode]),
+        ]);
+        const seen = new Set();
+        const rows = [];
+        for (const r of [...byEmail, ...byInduk]) {
+          const k = String((r && r.kode_warung) || '').trim().toUpperCase();
+          if (!k || seen.has(k)) continue;
+          seen.add(k);
+          rows.push(r);
+        }
         return json({
           ok: true,
           email_bos: emailBos,
@@ -7250,8 +7266,6 @@ export default {
           if (!hit) break;
           kodeBaru = makeKodeWarung();
         }
-        const todayYmd = formatYmdInTz(new Date(), 'Asia/Jakarta');
-        const sampaiTanggal = addDaysYmd(todayYmd, 14);
         const now = new Date().toISOString();
         const licId = makeRowIdSafe();
 
@@ -7263,8 +7277,8 @@ export default {
 
         const stmts = [
           env.DB.prepare(
-            'INSERT INTO licenses (id, kode_warung, nama_warung, email_pembeli, pin_bos, aktif, sampai_tanggal, tier, periode, paket, max_kasir, max_pelayan, max_dapur, max_staf_dapur, max_meja, max_menu, katalog, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-          ).bind(licId, kodeBaru, namaCabang, emailCabang, '', 1, sampaiTanggal, 'TRIAL', 'bulanan', '', 5, 10, 5, 5, 999999, 999999, 1, now, now),
+            'INSERT INTO licenses (id, kode_warung, nama_warung, email_pembeli, pin_bos, aktif, sampai_tanggal, tier, periode, paket, max_kasir, max_pelayan, max_dapur, max_staf_dapur, max_meja, max_menu, katalog, status, induk_kode, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+          ).bind(licId, kodeBaru, namaCabang, emailCabang, '', 0, '', 'RM 29', 'bulanan', '', 5, 10, 5, 5, 999999, 999999, 0, 'setup', auth.kode, now, now),
         ];
 
         for (const d of dapursInduk) {

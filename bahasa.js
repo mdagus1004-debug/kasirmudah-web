@@ -283,6 +283,7 @@
       cabang_email_ph:'Emel pemilik cawangan',
       cabang_simpan:'Simpan Cawangan',
       cabang_aktif:'Aktif',
+      cabang_setup:'Setup',
       cabang_kosong:'Belum ada cawangan lain.',
       cabang_info_salin:'Menyalin menu, dapur, tetapan cukai & Meja 1-5 (tanpa staf, PIN, pesanan, stok).',
       cabang_ok:'Cawangan berjaya dibuat:'
@@ -472,6 +473,7 @@
       cabang_email_ph:'Email bos cabang',
       cabang_simpan:'Buat Cabang',
       cabang_aktif:'Aktif',
+      cabang_setup:'Setup',
       cabang_kosong:'Belum ada cabang lain.',
       cabang_info_salin:'Menyalin menu, dapur, pengaturan pajak & Meja 1-5 (tanpa staf, PIN, order, stok).',
       cabang_ok:'Cabang berhasil dibuat:'
@@ -661,6 +663,7 @@
       cabang_email_ph:'Branch owner email',
       cabang_simpan:'Create Branch',
       cabang_aktif:'Active',
+      cabang_setup:'Setup',
       cabang_kosong:'No other branches yet.',
       cabang_info_salin:'Copies menus, kitchens, tax settings & Tables 1-5 (no staff, PIN, orders, stock).',
       cabang_ok:'Branch created:'

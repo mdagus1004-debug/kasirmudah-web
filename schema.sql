@@ -122,11 +122,14 @@ CREATE TABLE IF NOT EXISTS licenses (
   max_meja INTEGER NOT NULL DEFAULT 15,
   max_menu INTEGER NOT NULL DEFAULT 100,
   katalog INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'aktif',
+  induk_kode TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 CREATE INDEX IF NOT EXISTS idx_licenses_kode ON licenses (kode_warung);
 CREATE INDEX IF NOT EXISTS idx_licenses_email ON licenses (email_pembeli);
+CREATE INDEX IF NOT EXISTS idx_licenses_induk ON licenses (induk_kode);
 
 -- 9. addon_requests
 CREATE TABLE IF NOT EXISTS addon_requests (

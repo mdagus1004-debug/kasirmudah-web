@@ -1714,9 +1714,14 @@ function renderCabangBos(){
   }
   el.innerHTML = cabangRowsBos.map(c => {
     let aktif = String(c.kode_warung || '').toUpperCase() === String(KODE || '').toUpperCase();
+    let isSetup = String(c.status || '').trim().toLowerCase() === 'setup';
+    let badge = aktif
+      ? `<span class="tag">${esc(TT('cabang_aktif','Aktif'))}</span>`
+      : (isSetup ? `<span class="tag" style="background:var(--warn-bg);color:var(--warn);border:1px solid var(--warn-line)">${esc(TT('cabang_setup','Setup'))}</span>` : '');
+    let emailTxt = (!aktif && c.email_pembeli) ? `<small class="muted">${esc(c.email_pembeli)}</small>` : '';
     return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px;border:1px solid var(--line-soft);border-radius:8px">` +
-      `<span><b>${esc(c.nama_warung || c.kode_warung)}</b> <small class="muted">(${esc(c.kode_warung)})</small></span>` +
-      (aktif ? `<span class="tag">${esc(TT('cabang_aktif','Aktif'))}</span>` : `<small class="muted">${esc(c.email_pembeli || '')}</small>`) +
+      `<span style="min-width:0"><b>${esc(c.nama_warung || c.kode_warung)}</b> <small class="muted">(${esc(c.kode_warung)})</small></span>` +
+      `<span style="display:flex;align-items:center;gap:6px;flex-shrink:0">${emailTxt}${badge}</span>` +
       `</div>`;
   }).join('');
 }
