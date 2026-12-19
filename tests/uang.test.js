@@ -8872,6 +8872,252 @@ async function testKunciPaketModeAwalDanDemoGrow() {
   }
 }
 
+async function testPaket1PerbaikanListC() {
+  const {
+    default: worker,
+    hashPin,
+    GROW_NIGHTLY_CRON,
+    ORDER_TOTAL_TOLERANCE,
+    hitungPajakDanServiceServer,
+    computeServerOrderPricing,
+  } = await getWorkerMod();
+
+  assert.strictEqual(ORDER_TOTAL_TOLERANCE, 0.01, 'Toleransi pembulatan harus 0.01 (1 sen)');
+  assert.strictEqual(GROW_NIGHTLY_CRON, '0 18 * * *', 'GROW_NIGHTLY_CRON harus 0 18 * * *');
+
+  const KODE = 'KM-P1-TEST';
+  const nowIso = new Date().toISOString();
+  const mockR2 = makeMockR2Bucket();
+
+  const env = makeMockWorkerEnv({
+    BACKUP_BUCKET: mockR2,
+    tables: {
+      licenses: [
+        {
+          id: 'ls_p1',
+          kode_warung: KODE,
+          nama_warung: 'Warung Paket 1',
+          email_pembeli: 'p1@test.com',
+          aktif: 1,
+          sampai_tanggal: '2099-01-01',
+          tier: 'RM 99',
+          pin_bos: await hashPin('1234'),
+          katalog: 1,
+        },
+      ],
+      stafs: [
+        { id: 'st_p1_kas', kedai: KODE, nama: 'Kasir P1', peran: 'Kasir', pin: await hashPin('2222'), dapur: '' },
+      ],
+      menus: [
+        { id: 'mn_p1_plain', kedai: KODE, nama: 'Nasi Goreng', harga: 12, diskon: 0, stok: 100, kat: 'Makan', aktif: 1 },
+        { id: 'mn_p1_disc', kedai: KODE, nama: 'Ayam Penyet', harga: 15, diskon: 20, stok: 100, kat: 'Makan', aktif: 1 },
+      ],
+      settings: [
+        { id: 'set_p1_tz', key: 'tz_' + KODE, value: JSON.stringify({ tz: 'Asia/Kuala_Lumpur' }), created_at: nowIso, updated_at: nowIso },
+        {
+          id: 'set_p1_tax',
+          key: 'pajak_' + KODE,
+          value: JSON.stringify({ mode: 'ms', pajakPersen: 6, servicePersen: 10, termasukPajak: false, serviceHanyaDineIn: true }),
+          created_at: nowIso,
+          updated_at: nowIso,
+        },
+        {
+          id: 'set_p1_opsi',
+          key: 'menu_opsi_' + KODE,
+          value: JSON.stringify({ 'Ayam Penyet': [{ nama: 'Jumbo', tambah: 3 }, { nama: 'Biasa', tambah: 0 }] }),
+          created_at: nowIso,
+          updated_at: nowIso,
+        },
+      ],
+    },
+  });
+
+  const loginKas = await callWorker(worker, env, '/api/auth/login-pin', 'POST', { kode_warung: KODE, pin: '2222', peran: 'kasir' });
+  assert.strictEqual(loginKas.status, 200);
+  const tokKas = loginKas.body.token;
+  assert.ok(tokKas);
+
+  // 1. Total dikecilkan (klien kirim 5 untuk 2x RM 12 = RM 24) -> diterima pakai total server + dicatat SELISIH_TOTAL_ORDER
+  const rTamper = await callWorker(worker, env, '/api/order/create', 'POST', {
+    kode_warung: KODE,
+    rowId: 'ORD-P1-TAMPER-01',
+    data: { meja: 'Meja 1', menu: 'Nasi Goreng', menu_id: 'mn_p1_plain', qty: 2, status: 'baru', harga: '2.5', total: '5', kasir: 'Kasir P1' },
+  }, { 'X-Shop-Token': tokKas });
+  assert.strictEqual(rTamper.status, 200);
+  assert.strictEqual(rTamper.body.serverRecalculated, true);
+  assert.strictEqual(rTamper.body.priceAdjusted, true);
+  assert.strictEqual(rTamper.body.selisihTotal, 19);
+  assert.strictEqual(Number(rTamper.body.row.total), 24);
+  assert.strictEqual(Number(rTamper.body.row.harga), 12);
+  assert.ok(/server/i.test(rTamper.body.priceNotice || ''));
+  assert.ok((env.DB._tables.logs || []).some((l) => l.kedai === KODE && l.aksi === 'SELISIH_TOTAL_ORDER' && String(l.detail).includes('ORD-P1-TAMPER-01')));
+
+  // 2. Total 0 -> diterima pakai total server + dicatat SELISIH_TOTAL_ORDER
+  const rZero = await callWorker(worker, env, '/api/order/create', 'POST', {
+    kode_warung: KODE,
+    rowId: 'ORD-P1-ZERO-02',
+    data: { meja: 'Meja 2', menu: 'Nasi Goreng', menu_id: 'mn_p1_plain', qty: 2, status: 'baru', harga: '0', total: '0', kasir: 'Kasir P1' },
+  }, { 'X-Shop-Token': tokKas });
+  assert.strictEqual(rZero.status, 200);
+  assert.strictEqual(rZero.body.priceAdjusted, true);
+  assert.strictEqual(Number(rZero.body.row.total), 24);
+  assert.ok((env.DB._tables.logs || []).some((l) => l.kedai === KODE && l.aksi === 'SELISIH_TOTAL_ORDER' && String(l.detail).includes('ORD-P1-ZERO-02')));
+
+  // 3. Harga berubah saat offline (OFFLINE-*) -> TIDAK ditolak, pakai total server, log SELISIH_HARGA_OFFLINE
+  const rOffline = await callWorker(worker, env, '/api/order/create', 'POST', {
+    kode_warung: KODE,
+    rowId: 'OFFLINE-1700000000000-AbCdEf123456',
+    data: { meja: 'Meja 3', menu: 'Nasi Goreng', menu_id: 'mn_p1_plain', qty: 1, status: 'baru', harga: '10', total: '10', kasir: 'Kasir P1' },
+  }, { 'X-Shop-Token': tokKas });
+  assert.strictEqual(rOffline.status, 200);
+  assert.strictEqual(rOffline.body.priceAdjusted, true);
+  assert.strictEqual(Number(rOffline.body.row.total), 12);
+  assert.ok(/offline/i.test(rOffline.body.priceNotice || ''));
+  assert.ok((env.DB._tables.logs || []).some((l) => l.kedai === KODE && l.aksi === 'SELISIH_HARGA_OFFLINE' && String(l.detail).includes('OFFLINE-1700000000000-AbCdEf123456')));
+
+  // 4. Toleransi pembulatan 0.01 (selisih <= 0.01 -> priceAdjusted false, tidak masuk log selisih)
+  const logsBeforeTol = (env.DB._tables.logs || []).length;
+  const rTol = await callWorker(worker, env, '/api/order/create', 'POST', {
+    kode_warung: KODE,
+    rowId: 'ORD-P1-TOL-04',
+    data: { meja: 'Meja 4', menu: 'Nasi Goreng', menu_id: 'mn_p1_plain', qty: 2, status: 'baru', harga: '12', total: '24.01', kasir: 'Kasir P1' },
+  }, { 'X-Shop-Token': tokKas });
+  assert.strictEqual(rTol.status, 200);
+  assert.strictEqual(rTol.body.priceAdjusted, false);
+  assert.strictEqual(Number(rTol.body.row.total), 24);
+  assert.strictEqual((env.DB._tables.logs || []).length, logsBeforeTol, 'Selisih 0.01 tidak boleh mencatat log selisih');
+
+  // 5. Diskon % + varian extra + SST + service charge (dine-in: base 15 * 0.8 + 3 = 15, x2 = 30, svc 10% = 3, SST 6% dr 33 = 1.98, akhir = 34.98)
+  const rDiscTax = await callWorker(worker, env, '/api/order/create', 'POST', {
+    kode_warung: KODE,
+    rowId: 'ORD-P1-DISC-05',
+    data: {
+      meja: 'Meja 5',
+      menu: 'Ayam Penyet',
+      menu_id: 'mn_p1_disc',
+      qty: 2,
+      status: 'baru',
+      harga: '15',
+      total: '34.98',
+      items: JSON.stringify({ v: 'Jumbo', tip: 'dine' }),
+      kasir: 'Kasir P1',
+    },
+  }, { 'X-Shop-Token': tokKas });
+  assert.strictEqual(rDiscTax.status, 200);
+  assert.strictEqual(rDiscTax.body.priceAdjusted, false, 'Total klien dengan SST+service harus diterima tanpa dianggap curang');
+  assert.strictEqual(Number(rDiscTax.body.row.total), 30, 'orders.total disimpan pra-pajak agar checkout tidak dobel pajak');
+  assert.strictEqual(Number(rDiscTax.body.row.harga), 15);
+  assert.strictEqual(Number(rDiscTax.body.row.diskon), 20);
+  assert.strictEqual(rDiscTax.body.pricing.extraHarga, 3);
+  assert.strictEqual(rDiscTax.body.pricing.pajakLabel, 'SST');
+  assert.strictEqual(rDiscTax.body.pricing.serviceNilai, 3);
+  assert.strictEqual(rDiscTax.body.pricing.pajakNilai, 1.98);
+  assert.strictEqual(rDiscTax.body.pricing.totalDenganPajak, 34.98);
+
+  // 5b. Takeaway dengan serviceHanyaDineIn=true & mode inklusif
+  const taPricing = computeServerOrderPricing({
+    menuRow: { id: 'mn_p1_disc', nama: 'Ayam Penyet', harga: 15, diskon: 20 },
+    qty: 2,
+    itemsStr: JSON.stringify({ v: 'Jumbo', tip: 'takeaway' }),
+    meja: 'Take Away',
+    pajakCfg: { mode: 'ms', pajakPersen: 6, servicePersen: 10, termasukPajak: false, serviceHanyaDineIn: true },
+    menuOpsiMap: { 'Ayam Penyet': [{ nama: 'Jumbo', tambah: 3 }] },
+    currency: 'MYR',
+  });
+  assert.strictEqual(taPricing.serviceNilai, 0);
+  assert.strictEqual(taPricing.pajakNilai, 1.8);
+  assert.strictEqual(taPricing.totalDenganPajak, 31.8);
+
+  const incTax = hitungPajakDanServiceServer(106, { mode: 'ms', pajakPersen: 6, servicePersen: 0, termasukPajak: true }, 'dine', 'MYR');
+  assert.strictEqual(incTax.pajakNilai, 6);
+  assert.strictEqual(incTax.totalAkhir, 106);
+
+  // 6. Split bill & checkout (selesai) tetap berjalan normal
+  const rSplit = await callWorker(worker, env, '/api/order/split', 'POST', {
+    kode_warung: KODE,
+    id: 'ORD-P1-DISC-05',
+    rowId: 'ORD-P1-SPLIT-05B',
+    qtyBayar: 1,
+    sisaTotal: '15',
+    total: '17.49',
+    bayar: 'Tunai',
+    kasir: 'Kasir P1',
+    items: JSON.stringify({ v: 'Jumbo', tip: 'dine' }),
+  }, { 'X-Shop-Token': tokKas });
+  assert.strictEqual(rSplit.status, 200);
+  const rFinish = await callWorker(worker, env, '/api/order/update', 'POST', {
+    kode_warung: KODE,
+    id: 'ORD-P1-TAMPER-01',
+    data: { status: 'selesai', bayar: 'QR', kasir: 'Kasir P1' },
+  }, { 'X-Shop-Token': tokKas });
+  assert.strictEqual(rFinish.status, 200);
+
+  // 7. Scheduled cron separation + wrangler.toml + .assetsignore
+  const nowMs = Date.now();
+  for (const daysAgo of [1, 2, 3]) {
+    const ts = new Date(nowMs - daysAgo * 86400 * 1000).toISOString();
+    env.DB._tables.orders.push({
+      id: `ORD-P1-HIST-${daysAgo}`,
+      kedai: KODE,
+      meja: 'Meja 1',
+      menu: 'Nasi Goreng',
+      menu_id: 'mn_p1_plain',
+      qty: 2,
+      status: 'selesai',
+      harga: '12',
+      total: '24',
+      harga_asli: 12,
+      diskon: 0,
+      pelayan: '',
+      kasir: 'Kasir P1',
+      bayar: 'Tunai',
+      items: '',
+      created_at: ts,
+      updated_at: ts,
+    });
+  }
+  const waitPromises = [];
+  const mockCtx = { waitUntil(p) { waitPromises.push(p); } };
+  await worker.scheduled({ cron: '0 18 * * *', scheduledTime: nowMs }, env, mockCtx);
+  await Promise.all(waitPromises.splice(0));
+  assert.strictEqual((env.DB._tables.logs || []).filter((l) => String(l.aksi || '').startsWith('BACKUP_')).length, 0, 'Cron Grow 0 18 * * * tidak boleh menjalankan backup');
+  assert.ok((env.DB._tables.settings || []).some((s) => s.key === 'grow_nightly_cursor'), 'Cron 0 18 * * * harus menjalankan runGrowNightly');
+
+  await worker.scheduled({ cron: '0 19 * * *', scheduledTime: nowMs }, env, mockCtx);
+  await Promise.all(waitPromises.splice(0));
+  assert.ok((env.DB._tables.logs || []).some((l) => String(l.aksi || '').startsWith('BACKUP_') && l.oleh === 'cron'), 'Cron backup 0 19 * * * harus menjalankan runBackup');
+
+  const wranglerToml = fs.readFileSync(path.join(ROOT, 'wrangler.toml'), 'utf8');
+  assert.ok(wranglerToml.includes('"0 18 * * *"') && wranglerToml.includes('"0 19 * * *"'), 'wrangler.toml harus mendaftarkan kedua cron 0 18 dan 0 19');
+  const assetsIgnore = fs.readFileSync(path.join(ROOT, '.assetsignore'), 'utf8');
+  for (const ignored of ['server.js', 'package.json', 'bun.lock']) {
+    assert.ok(assetsIgnore.includes(ignored), `.assetsignore harus mengabaikan ${ignored}`);
+  }
+
+  // 8. scripts/restore.mjs & RESTORE.md
+  const restoreMod = await import(pathToFileURL(path.join(ROOT, 'scripts', 'restore.mjs')).href);
+  const cmpOk = restoreMod.compareCounts({ licenses: 1, orders: 2, bahan: 3 }, { licenses: 1, orders: 2, bahan: 3 });
+  assert.strictEqual(cmpOk.matched, true);
+  const cmpFail = restoreMod.compareCounts({ licenses: 1, orders: 2, bahan: 3 }, { licenses: 1, orders: 2, bahan: 1 });
+  assert.strictEqual(cmpFail.matched, false);
+  await assert.rejects(
+    () => restoreMod.runRestoreHelper({ dummyDb: 'WARUNG-1', date: '2026-12-01' }),
+    /warung-1/i,
+    'restore.mjs harus menolak WARUNG-1 (case-insensitive) tanpa allowProduction'
+  );
+  await assert.rejects(
+    () => restoreMod.runRestoreHelper({ dummyDb: 'warung-1-restore-test', date: '2026-12-01', r2Key: '../secret.sql.gz' }),
+    /tidak valid/i,
+    'restore.mjs harus menolak path traversal r2Key'
+  );
+
+  const restoreMd = fs.readFileSync(path.join(ROOT, 'RESTORE.md'), 'utf8');
+  for (const must of ['.sql.gz', 'SHA-256', 'scripts/restore.mjs', 'warung-1-restore-test', '--allow-production']) {
+    assert.ok(restoreMd.includes(must), `RESTORE.md harus memuat ${must}`);
+  }
+  assert.ok(!/12 koleksi JSON/i.test(restoreMd), 'RESTORE.md tidak boleh lagi mengarahkan format lama JSON 12 koleksi');
+}
+
 (async () => {
   await testPajakDanService();
   await testHargaDiskonDanSplitProportion();
@@ -8911,7 +9157,8 @@ async function testKunciPaketModeAwalDanDemoGrow() {
   await testMesinGrowAiPutaran6();
   await testMesinGrowSelectPutaran7();
   await testKunciPaketModeAwalDanDemoGrow();
-  console.log('ALL_TESTS_PASSED (38/38 suites)');
+  await testPaket1PerbaikanListC();
+  console.log('ALL_TESTS_PASSED (39/39 suites)');
 })().catch((err) => {
   console.error(err);
   process.exit(1);

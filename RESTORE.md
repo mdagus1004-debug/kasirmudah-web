@@ -1,76 +1,128 @@
-# Panduan Restore Backup WarungKu (Cloudflare D1 `warung-1`)
+# RESTORE.md — Panduan Darurat Restore KasirMudah (Cloudflare D1 `warung-1`)
 
-Dokumen ini menjelaskan langkah pemulihan (*restore*) data WarungKu dari file backup JSON di R2 (`warungku-backups`) ke database Cloudflare D1 `warung-1` menggunakan `wrangler`.
+Tarik napas dulu. Jangan buru-buru menyentuh database produksi.
+Backup sekarang **bukan** file JSON 12 tabel lagi — format resminya adalah **`.sql.gz` + manifest SHA-256** di bucket R2 `warungku-backups` (lihat `docs/BACKUP.md` dan `scripts/restore.mjs`).
 
-## 1. Lokasi & Format File Backup
-- File backup otomatis disimpan Worker ke bucket R2 `warungku-backups` (`binding = "BACKUP_BUCKET"` di `wrangler.toml`) setiap 6 jam (`0 */6 * * *`) atau manual lewat `POST /api/admin/backup/run` (wajib login sesi admin).
-- Format nama file di R2: `backup-YYYY-MM-DDTHH-MM-SS-SSSZ.json`
-- Retensi acuan: **7 hari**.
-- Tabel yang dicakup (12 tabel):
-  1. `orders`
-  2. `menus`
-  3. `mejas`
-  4. `stafs`
-  5. `dapurs`
-  6. `logs`
-  7. `settings`
-  8. `licenses`
-  9. `addon_requests`
-  10. `perpanjang_requests`
-  11. `pengaturan`
-  12. `otp_codes`
+---
 
-## 2. Prasyarat Restore
-1. Pastikan `wrangler` sudah login (`npx wrangler login`) dan `wrangler.toml` sudah mengarah ke D1 `database_name = "warung-1"` serta R2 `bucket_name = "warungku-backups"`.
-2. Cek status backup terakhir lewat endpoint `GET /api/health` pada bagian `backup.lastBackupAt`, `backup.counts`, dan `backup.totalRows`.
-3. Jika database D1 target masih kosong, terapkan skema tabel terlebih dahulu:
-   ```bash
-   npx wrangler d1 execute warung-1 --remote --file=./schema.sql
-   ```
-   *(Ganti `--remote` menjadi `--local` jika melakukan uji restore di D1 lokal bersama `npx wrangler dev`.)*
+## 0. Kapan Harus Berhenti dengan Selamat
 
-## 3. Langkah Restore ke D1 `warung-1`
-1. **Unduh file backup JSON dari R2 (`warungku-backups`)**:
+Kalau ragu di tengah jalan, **STOP** di langkah mana pun sebelum langkah **Restore ke Produksi** (Bagian 4):
+- Selama kamu memakai `--verify-only` atau `--dummy-db warung-1-restore-test`, **database produksi `warung-1` tidak tersentuh sama sekali**.
+- `scripts/restore.mjs` otomatis **menolak** menulis ke `warung-1` kecuali kamu sengaja menambahkan `--allow-production`.
+- Kalau muncul `HASH_MISMATCH`, **JANGAN lanjut**. Skrip berhenti sebelum mengeksekusi SQL.
+- Untuk membatalkan proses di terminal, tekan `Ctrl + C`. Tidak ada data produksi yang berubah kalau kamu masih di Bagian 1–3.
+
+---
+
+## 1. Cek Lokasi & Tanggal Backup Terbaru
+
+Format file di R2 `warungku-backups` (`worker.mjs` `runBackup`, cron `0 19 * * *` UTC = **03:00 MYT / 02:00 WIB**):
+- Harian: `daily/YYYY-MM-DD.sql.gz` (retensi lifecycle 7 hari)
+- Mingguan (Senin): `weekly/YYYY-Www.sql.gz` (retensi 28 hari)
+- Bulanan (tanggal 1): `monthly/YYYY-MM.sql.gz` (retensi 365 hari)
+- Manifest verifikasi: `backup-meta/YYYY-MM-DD.json` (berisi `sha256`, ukuran byte, dan `counts` tabel `licenses`, `orders`, `menus`)
+
+Cek backup terakhir (tidak mengubah data):
+1. Buka `https://kasirmudah.app/api/health` atau login ke panel admin lalu cek `GET /api/admin/backup/status`.
+2. Catat **tanggal backup terakhir** (format `YYYY-MM-DD`, contoh: `2026-12-18`).
+3. Pastikan kamu sudah login Wrangler di laptop/komputer:
    ```bash
-   npx wrangler r2 object get warungku-backups/<NAMA_FILE_BACKUP>.json --file=./<NAMA_FILE_BACKUP>.json --remote
+   npx wrangler whoami
    ```
-2. **Verifikasi isi dan jumlah baris file backup**:
+   Kalau belum login:
    ```bash
-   node -e "const d=require('./<NAMA_FILE_BACKUP>.json'); console.log(d.createdAt, d.totalRows, d.counts);"
+   npx wrangler login
    ```
-3. **Konversi JSON backup menjadi file SQL sementara (`restore.sql`)**:
+
+---
+
+## 2. Cek Hash File Backup Saja (Paling Aman, Tanpa Sentuh DB)
+
+Ganti `YYYY-MM-DD` dengan tanggal backup yang mau dicek:
+
+```bash
+mkdir -p ./tmp-restore-check
+npx wrangler r2 object get warungku-backups/daily/YYYY-MM-DD.sql.gz --file=./tmp-restore-check/YYYY-MM-DD.sql.gz --remote
+npx wrangler r2 object get warungku-backups/backup-meta/YYYY-MM-DD.json --file=./tmp-restore-check/YYYY-MM-DD.json --remote
+node scripts/restore.mjs --gz ./tmp-restore-check/YYYY-MM-DD.sql.gz --manifest ./tmp-restore-check/YYYY-MM-DD.json --verify-only
+```
+
+- **Bukti lulus:** muncul `RESTORE_VERIFIED_OK` dengan `"verifyOnly":true` dan `"verifiedHash":"..."`.
+- **Kalau gagal (`HASH_MISMATCH`):** STOP. File rusak atau tidak cocok manifest. Coba tanggal backup satu hari sebelumnya.
+
+---
+
+## 3. Uji Restore ke Database Dummy (TIDAK Menyentuh Produksi)
+
+> **PENTING:** Langkah ini aman dijalankan kapan saja untuk uji rutin. Targetnya database terpisah `warung-1-restore-test`, bukan `warung-1`.
+
+1. **Buat database dummy** (cukup sekali saja):
    ```bash
-   node -e "
-   const fs = require('fs');
-   const bak = JSON.parse(fs.readFileSync('./<NAMA_FILE_BACKUP>.json', 'utf8'));
-   const esc = (v) => v === null || v === undefined ? 'NULL' : (typeof v === 'number' ? String(v) : (typeof v === 'boolean' ? (v ? '1' : '0') : \"'\" + String(v).replace(/'/g, \"''\") + \"'\"));
-   const out = [];
-   for (const tbl of bak.tableNames || Object.keys(bak.tables || {})) {
-     for (const raw of (bak.tables && bak.tables[tbl]) || []) {
-       const row = { ...raw };
-       if (!row.id && row.\$id) row.id = row.\$id;
-       if (!row.created_at && row.\$createdAt) row.created_at = row.\$createdAt;
-       if (!row.updated_at && row.\$updatedAt) row.updated_at = row.\$updatedAt;
-       delete row.\$id; delete row.\$createdAt; delete row.\$updatedAt;
-       const cols = Object.keys(row);
-       if (!cols.length) continue;
-       const colSql = cols.map((c) => '\"' + c + '\"').join(', ');
-       const valSql = cols.map((c) => esc(row[c])).join(', ');
-       out.push('INSERT OR REPLACE INTO \"' + tbl + '\" (' + colSql + ') VALUES (' + valSql + ');');
-     }
-   }
-   fs.writeFileSync('./restore.sql', out.join('\n') + '\n');
-   console.log('SQL statements:', out.length);
-   "
+   npx wrangler d1 create warung-1-restore-test
    ```
-4. **Jalankan file `restore.sql` ke D1 `warung-1`**:
+   *(Kalau sudah pernah dibuat, lewati langkah ini.)*
+
+2. **Jalankan helper restore ke database dummy:**
    ```bash
-   npx wrangler d1 execute warung-1 --remote --file=./restore.sql
+   node scripts/restore.mjs --date YYYY-MM-DD --dummy-db warung-1-restore-test
    ```
-5. **Verifikasi jumlah baris (row count) di D1 `warung-1`**:
-   Bandingkan jumlah baris setiap tabel dengan `counts` di file backup JSON:
+   *(Jika ingin memakai file dari folder lokal yang sudah diunduh di Bagian 2:)*
    ```bash
-   npx wrangler d1 execute warung-1 --remote --command="SELECT 'orders' AS tbl, COUNT(*) AS n FROM orders UNION ALL SELECT 'menus', COUNT(*) FROM menus UNION ALL SELECT 'mejas', COUNT(*) FROM mejas UNION ALL SELECT 'stafs', COUNT(*) FROM stafs UNION ALL SELECT 'dapurs', COUNT(*) FROM dapurs UNION ALL SELECT 'logs', COUNT(*) FROM logs UNION ALL SELECT 'settings', COUNT(*) FROM settings UNION ALL SELECT 'licenses', COUNT(*) FROM licenses UNION ALL SELECT 'addon_requests', COUNT(*) FROM addon_requests UNION ALL SELECT 'perpanjang_requests', COUNT(*) FROM perpanjang_requests UNION ALL SELECT 'pengaturan', COUNT(*) FROM pengaturan UNION ALL SELECT 'otp_codes', COUNT(*) FROM otp_codes;"
+   node scripts/restore.mjs --gz ./tmp-restore-check/YYYY-MM-DD.sql.gz --manifest ./tmp-restore-check/YYYY-MM-DD.json --dummy-db warung-1-restore-test
    ```
-6. **Bersihkan file sementara & uji fungsional ringan**:
-   Hapus file `./<NAMA_FILE_BACKUP>.json` dan `./restore.sql` setelah selesai, lalu buka `index.html`, `kasir.html`, `bos.html`, dan `admin_perpanjang.html` untuk memastikan data order, menu, lisensi, dan pengaturan katalog tampil normal.
+   *(Jika ingin menguji salinan mingguan/bulanan di R2, tambahkan `--r2-key weekly/YYYY-Www.sql.gz` atau `--r2-key monthly/YYYY-MM.sql.gz`.)*
+
+3. **Apa yang otomatis dilakukan `scripts/restore.mjs`:**
+   - Mengunduh manifest `backup-meta/YYYY-MM-DD.json` dan file `.sql.gz` dari R2 `warungku-backups` ke folder temp.
+   - Memverifikasi **SHA-256** file `.sql.gz` terhadap `manifest.sha256`. Jika beda 1 byte pun → berhenti dengan `HASH_MISMATCH`.
+   - Melakukan gunzip ke file SQL sementara.
+   - Mengeksekusi SQL ke `warung-1-restore-test`.
+   - Menjalankan `SELECT COUNT(*)` untuk semua tabel yang ada di `manifest.counts` (`licenses`, `orders`, `menus`) dan mencocokkannya satu per satu.
+   - Menghapus file SQL sementara dan folder temp saat selesai.
+
+4. **Bukti lulus uji dummy:**
+   - Output terminal berisi **`RESTORE_VERIFIED_OK`**, dengan `expectedCounts` dan `actualCounts` sama persis.
+   - Tidak ada `HASH_MISMATCH` maupun `COUNT_MISMATCH`.
+
+5. **Bersihkan file sementara lokal** setelah selesai:
+   ```bash
+   rm -rf ./tmp-restore-check
+   ```
+
+*(Catatan: jika database dummy sudah berisi tabel dari uji lama dan eksekusi `CREATE TABLE` / `INSERT` bentrok, hapus dulu DB dummy lalu buat ulang dengan `npx wrangler d1 delete warung-1-restore-test && npx wrangler d1 create warung-1-restore-test`. **Periksa nama DB dua kali — jangan sampai salah ketik `warung-1`.**)*
+
+---
+
+## 4. Restore Darurat ke Produksi `warung-1`
+
+> **PERINGATAN — MENIMPA DATA PRODUKSI**
+> Perintah di bawah ini menulis langsung ke database hidup `warung-1`.
+> Data yang masuk **setelah** jam backup `YYYY-MM-DD` (03:00 MYT / 02:00 WIB) **tidak ada** di file backup ini.
+> **Jangan pernah** jalankan langkah ini sebelum Bagian 3 lulus dengan `RESTORE_VERIFIED_OK`.
+
+1. Pastikan sumber masalah (bug/hapus tidak sengaja) sudah dihentikan.
+2. Catat dulu kondisi produksi saat ini (opsional bila DB masih terbaca) agar ada pegangan kalau perlu investigasi.
+3. Pastikan Bagian 3 (`warung-1-restore-test`) sudah keluar **`RESTORE_VERIFIED_OK`**.
+4. Jalankan restore produksi dengan flag pengaman eksplisit:
+   ```bash
+   node scripts/restore.mjs --date YYYY-MM-DD --dummy-db warung-1 --allow-production
+   ```
+5. Tunggu sampai muncul **`RESTORE_VERIFIED_OK`**.
+6. Verifikasi cepat:
+   - Buka `https://kasirmudah.app/api/health` — pastikan status sehat.
+   - Login ke `admin_perpanjang.html` — cek jumlah kedai dan status backup.
+   - Login sebagai bos di salah satu kedai — cek menu, pesanan, dan stok.
+7. Kalau di tengah jalan muncul `COUNT_MISMATCH` atau error SQL:
+   - **Berhenti**, jangan ulangi perintah secara membabi buta.
+   - Simpan pesan error lengkap dari terminal.
+   - Cek isi tabel di `warung-1` (baca saja):
+     ```bash
+     npx wrangler d1 execute warung-1 --remote --command="SELECT 'licenses' AS tbl, COUNT(*) AS cnt FROM licenses UNION ALL SELECT 'orders', COUNT(*) FROM orders UNION ALL SELECT 'menus', COUNT(*) FROM menus;"
+     ```
+
+---
+
+## 5. Catatan Enkripsi Salinan Bulanan Off-Site
+
+Sesuai `docs/BACKUP.md` Bagian 5, salinan bulanan (`monthly/YYYY-MM.sql.gz` + `backup-meta/YYYY-MM-01.json`) diverifikasi SHA-256 lalu dienkripsi 7-Zip AES-256 (`-mhe=on`) sebelum disimpan offline. Saat memulihkan dari file `.7z`, ekstrak dulu ke folder lokal, lalu jalankan perintah **Bagian 2** dan **Bagian 3** menggunakan `--gz` dan `--manifest`.

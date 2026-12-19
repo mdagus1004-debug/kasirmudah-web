@@ -68,9 +68,15 @@ export function parseManifest(manifestRaw) {
   return m;
 }
 
+function getVerifyTables(expectedCounts) {
+  const keys = expectedCounts && typeof expectedCounts === 'object' ? Object.keys(expectedCounts) : [];
+  const valid = keys.filter((k) => /^[a-z_][a-z0-9_]*$/.test(k));
+  return valid.length ? valid : VERIFY_TABLES;
+}
+
 export function compareCounts(expectedCounts, actualCounts) {
   const diffs = [];
-  for (const tbl of VERIFY_TABLES) {
+  for (const tbl of getVerifyTables(expectedCounts)) {
     const exp = Number(expectedCounts?.[tbl]);
     const act = Number(actualCounts?.[tbl]);
     if (!Number.isFinite(exp) || !Number.isFinite(act) || exp !== act) {
@@ -104,12 +110,13 @@ function defaultExecWrangler(args) {
 
 export async function runRestoreHelper(opts = {}) {
   const execWrangler = typeof opts.execWrangler === 'function' ? opts.execWrangler : defaultExecWrangler;
-  const workDir = opts.workDir ? path.resolve(opts.workDir) : fs.mkdtempSync(path.join(os.tmpdir(), 'km-restore-'));
+  const ownsWorkDir = !opts.workDir;
+  const workDir = ownsWorkDir ? fs.mkdtempSync(path.join(os.tmpdir(), 'km-restore-')) : path.resolve(opts.workDir);
   const bucket = validateIdentifier(opts.bucket || DEFAULT_BUCKET, 'bucket');
   const dummyDb = validateIdentifier(opts.dummyDb || DEFAULT_DUMMY_DB, 'dummy-db');
   const remoteFlag = opts.local ? '--local' : '--remote';
 
-  if (dummyDb === 'warung-1' && !opts.allowProduction) {
+  if (dummyDb.toLowerCase() === 'warung-1' && !opts.allowProduction) {
     throw new Error('Pengaman aktif: target database adalah "warung-1" (produksi). Gunakan database dummy atau tambahkan --allow-production untuk restore darurat.');
   }
 
@@ -122,6 +129,9 @@ export async function runRestoreHelper(opts = {}) {
       throw new Error('Wajib mengisi --date YYYY-MM-DD atau pasangan --gz dan --manifest');
     }
     const r2GzKey = opts.r2Key ? String(opts.r2Key).trim() : `daily/${dateYmd}.sql.gz`;
+    if (!/^[a-zA-Z0-9._/-]+$/.test(r2GzKey) || r2GzKey.includes('..') || r2GzKey.startsWith('/')) {
+      throw new Error(`Parameter r2-key tidak valid: ${r2GzKey}`);
+    }
     const r2ManifestKey = `backup-meta/${dateYmd}.json`;
     if (!manifestPath) {
       manifestPath = path.join(workDir, `${dateYmd}.manifest.json`);
@@ -148,12 +158,13 @@ export async function runRestoreHelper(opts = {}) {
     );
   }
 
+  const verifyTables = getVerifyTables(manifest.counts);
   const tempSqlPath = path.join(workDir, `restore-${Date.now()}.sql`);
   try {
     await gunzipToFile(gzPath, tempSqlPath);
     if (!opts.verifyOnly) {
       execWrangler(['d1', 'execute', dummyDb, remoteFlag, `--file=${tempSqlPath}`]);
-      const countSql = "SELECT 'licenses' AS tbl, COUNT(*) AS cnt FROM licenses UNION ALL SELECT 'orders', COUNT(*) FROM orders UNION ALL SELECT 'menus', COUNT(*) FROM menus;";
+      const countSql = verifyTables.map((tbl) => `SELECT '${tbl}' AS tbl, COUNT(*) AS cnt FROM ${tbl}`).join(' UNION ALL ') + ';';
       const countOut = execWrangler(['d1', 'execute', dummyDb, remoteFlag, '--json', `--command=${countSql}`]);
       const actualCounts = typeof opts.readCounts === 'function'
         ? await opts.readCounts()
@@ -166,6 +177,7 @@ export async function runRestoreHelper(opts = {}) {
         ok: true,
         verifiedHash: hashCheck.actual,
         dummyDb,
+        verifyTables,
         expectedCounts: manifest.counts,
         actualCounts,
       };
@@ -175,10 +187,14 @@ export async function runRestoreHelper(opts = {}) {
       verifiedHash: hashCheck.actual,
       dummyDb,
       verifyOnly: true,
+      verifyTables,
       expectedCounts: manifest.counts,
     };
   } finally {
     try { if (fs.existsSync(tempSqlPath)) fs.unlinkSync(tempSqlPath); } catch (_) {}
+    if (ownsWorkDir && !opts.keepTemp) {
+      try { fs.rmSync(workDir, { recursive: true, force: true }); } catch (_) {}
+    }
   }
 }
 

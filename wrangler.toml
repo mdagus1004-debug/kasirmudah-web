@@ -23,7 +23,7 @@ binding = "BACKUP_BUCKET"
 bucket_name = "warungku-backups"
 
 [triggers]
-crons = ["0 19 * * *"]
+crons = ["0 18 * * *", "0 19 * * *"]
 
 # cpu_ms dipasang lagi sesudah upgrade Workers Paid
 
