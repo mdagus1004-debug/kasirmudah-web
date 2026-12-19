@@ -1,5 +1,6 @@
 // worker.mjs - Cloudflare Worker + Cloudflare D1 (Zero Appwrite)
 import { json, getAllowedCorsOrigin, applyCorsHeaders, getRedactSecretsFromEnv, sanitizeErrorMessage, escapeHtmlSimple, bytesToHex, hexToBytes, getCurrencyForTimezone, convertPriceToIdr, formatCurrencyLabel, computeDaysDiffYmd, makeRowIdSafe, mapRow, isDuplicateConstraintError, isCheckConstraintError, parseMissingColumnError, roundQty, parseNonNegReal, parsePosReal, parseOptionalHargaBeli, normalizeTimezone, formatYmdInTz, addDaysYmd, roundUang, round1, getLocalPartsInTz, getTzOffsetMinutes, localWallTimeToUtcIso, parseJsonSafe, roundSen, normalizeCabangCurrencyGroup, getNextMonthStartYmd, groupCabangTotalsByCurrency, isBackupSecretSet, getIsoWeekKey, IDR_MULTIPLIER, DEFAULT_SHOP_CURRENCY } from './worker/helpers.mjs';
+import { getMemCacheBucket, invalidateShopTzCache, invalidateShopKatalogCache, invalidateShopLicenseCache } from './worker/cache.mjs';
 
 const OTP_TTL_MS = 5 * 60 * 1000;
 const OTP_MAX_ATTEMPTS = 5;
@@ -47,35 +48,6 @@ let lastBackupState = {
 const MEM_TTL_LICENSE_MS = 45 * 1000;
 const MEM_TTL_TZ_MS = 5 * 60 * 1000;
 const MEM_TTL_KATALOG_MS = 5 * 60 * 1000;
-const WORKER_MEM_CACHE = new WeakMap();
-
-function getMemCacheBucket(env) {
-  if (!env || !env.DB || typeof env.DB !== 'object') return null;
-  let bucket = WORKER_MEM_CACHE.get(env.DB);
-  if (!bucket) {
-    bucket = { tz: new Map(), katalog: new Map(), lic: new Map() };
-    WORKER_MEM_CACHE.set(env.DB, bucket);
-  }
-  return bucket;
-}
-function invalidateShopTzCache(env, kode) {
-  const b = getMemCacheBucket(env);
-  const clean = String(kode || '').trim().toUpperCase();
-  if (b && clean) b.tz.delete(clean);
-}
-function invalidateShopKatalogCache(env, kode) {
-  const b = getMemCacheBucket(env);
-  const clean = String(kode || '').trim().toUpperCase();
-  if (b && clean) {
-    b.katalog.delete(clean);
-    b.katalog.delete('extra:' + clean);
-  }
-}
-function invalidateShopLicenseCache(env, kode) {
-  const b = getMemCacheBucket(env);
-  const clean = String(kode || '').trim().toUpperCase();
-  if (b && clean) b.lic.delete(clean);
-}
 
 // ---------- helper ----------
 
