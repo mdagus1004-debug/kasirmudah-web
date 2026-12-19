@@ -9573,6 +9573,216 @@ async function testPromptCLaporanGabunganBos() {
   }
 }
 
+async function testBacaResitDanEndpointTes() {
+  const fs = require('fs');
+  const { default: workerMod, MODEL_BACA_RESIT, bacaResit } = await import('../worker.mjs');
+
+  // 1. Cek konfigurasi wrangler.toml
+  const wranglerTxt = fs.readFileSync('wrangler.toml', 'utf8');
+  assert.ok(/\[ai\]\s+binding\s*=\s*"AI"/.test(wranglerTxt), 'wrangler.toml harus memuat [ai] binding = "AI"');
+  assert.strictEqual(MODEL_BACA_RESIT, '@cf/qwen/qwen3.8-27b', 'MODEL_BACA_RESIT harus @cf/qwen/qwen3.8-27b');
+
+  const sampleImg = 'data:image/jpeg;base64,' + Buffer.from('fake-jpeg-bytes').toString('base64');
+
+  // 2. env.AI tidak ada -> tidak throw, return { ok: false, alasan }
+  const resNoAi = await bacaResit({}, sampleImg);
+  assert.strictEqual(resNoAi.ok, false);
+  assert.strictEqual(resNoAi.alasan, 'ai_tidak_tersedia');
+
+  // 3. Gambar invalid & kebesaran ditolak tanpa memanggil env.AI
+  let calledOnBad = false;
+  const mockEnvBad = { AI: { run: async () => { calledOnBad = true; return {}; } } };
+  const resBadFmt = await bacaResit(mockEnvBad, 'data:text/plain;base64,abc');
+  assert.strictEqual(resBadFmt.ok, false);
+  assert.strictEqual(calledOnBad, false);
+  const resTooBig = await bacaResit(mockEnvBad, 'data:image/png;base64,' + 'A'.repeat(750010));
+  assert.strictEqual(resTooBig.ok, false);
+  assert.strictEqual(calledOnBad, false);
+
+  // 4. env.AI.run throw error -> tidak throw, return { ok: false, alasan } ter-redaksi
+  const resErr = await bacaResit(
+    {
+      ADMIN_PASSWORD: 'SUPER_SECRET_ADMIN_PW',
+      AI: { run: async () => { throw new Error('boom SUPER_SECRET_ADMIN_PW ' + sampleImg); } },
+    },
+    sampleImg
+  );
+  assert.strictEqual(resErr.ok, false);
+  assert.ok(!String(resErr.alasan || '').includes('SUPER_SECRET_ADMIN_PW'), 'Secret harus ter-redaksi');
+  assert.ok(!String(resErr.alasan || '').includes('fake-jpeg-bytes'), 'Data gambar tidak boleh bocor di alasan error');
+
+  // 5. Jawaban model berupa hasil.response dengan pagar ```json + cek payload & parameter
+  let usedModel = '';
+  let usedPayload = null;
+  const resOk = await bacaResit(
+    {
+      AI: {
+        run: async (model, payload) => {
+          usedModel = model;
+          usedPayload = payload;
+          return {
+            response: '```json\n{"nominal": 59, "mata_uang": "RM", "tanggal": "2026-12-19", "penerima": "KASIRMUDAH", "nomor_rujukan": "TNG123456", "pengirim": "ALI", "yakin": true}\n```',
+          };
+        },
+      },
+    },
+    sampleImg
+  );
+  assert.strictEqual(usedModel, '@cf/qwen/qwen3.8-27b');
+  assert.ok(usedPayload && Array.isArray(usedPayload.messages) && usedPayload.messages.length === 2, 'Payload harus punya 2 messages (system + user)');
+  assert.strictEqual(usedPayload.messages[0].role, 'system', 'Message pertama harus role system');
+  assert.ok(typeof usedPayload.messages[0].content === 'string' && usedPayload.messages[0].content.includes('JSON'), 'Prompt system harus string JSON');
+  assert.strictEqual(usedPayload.messages[1].role, 'user', 'Message kedua harus role user');
+  assert.ok(Array.isArray(usedPayload.messages[1].content) && usedPayload.messages[1].content.length === 2, 'User content harus berisi text + image_url');
+  assert.strictEqual(usedPayload.messages[1].content[0].type, 'text', 'Item pertama user content harus type text');
+  assert.strictEqual(usedPayload.messages[1].content[1].type, 'image_url', 'Item kedua user content harus type image_url');
+  assert.strictEqual(usedPayload.messages[1].content[1].image_url.url, sampleImg, 'image_url.url harus sama dengan dataUrlGambar');
+  assert.strictEqual(usedPayload.reasoning_effort, 'low', 'reasoning_effort harus low (off tidak didukung skema qwen3.8-27b)');
+  assert.strictEqual(usedPayload.temperature, 0, 'temperature harus 0');
+  assert.strictEqual(usedPayload.max_tokens, 1000, 'max_tokens harus 1000');
+  assert.strictEqual(resOk.ok, true);
+  assert.deepStrictEqual(resOk.hasil, {
+    nominal: 59,
+    mata_uang: 'RM',
+    tanggal: '2026-12-19',
+    penerima: 'KASIRMUDAH',
+    nomor_rujukan: 'TNG123456',
+    pengirim: 'ALI',
+    yakin: true,
+  });
+
+  // 5b. Jawaban model berupa choices[0].message.content (OpenAI-style)
+  const resChoices = await bacaResit(
+    {
+      AI: {
+        run: async () => ({
+          choices: [
+            {
+              message: {
+                content: '{"nominal": 290, "mata_uang": "RM", "tanggal": "2026-12-20", "penerima": "KEDAI", "nomor_rujukan": "REF-CH-1", "pengirim": "SITI", "yakin": true}',
+              },
+            },
+          ],
+        }),
+      },
+    },
+    sampleImg
+  );
+  assert.strictEqual(resChoices.ok, true);
+  assert.deepStrictEqual(resChoices.hasil, {
+    nominal: 290,
+    mata_uang: 'RM',
+    tanggal: '2026-12-20',
+    penerima: 'KEDAI',
+    nomor_rujukan: 'REF-CH-1',
+    pengirim: 'SITI',
+    yakin: true,
+  });
+
+  // 5c. Respons kosong (keduanya tidak ada / whitespace) -> { ok: false, alasan: "respons_kosong" } tanpa throw
+  const resEmptyObj = await bacaResit({ AI: { run: async () => ({}) } }, sampleImg);
+  assert.deepStrictEqual(resEmptyObj, { ok: false, alasan: 'respons_kosong' });
+  const resEmptyStr = await bacaResit(
+    { AI: { run: async () => ({ response: '   ', choices: [{ message: { content: '' } }] }) } },
+    sampleImg
+  );
+  assert.deepStrictEqual(resEmptyStr, { ok: false, alasan: 'respons_kosong' });
+  const resNull = await bacaResit({ AI: { run: async () => null } }, sampleImg);
+  assert.deepStrictEqual(resNull, { ok: false, alasan: 'respons_kosong' });
+
+  // 6. Jawaban model gagal parse -> { ok: false, alasan: "parse_gagal", mentah }
+  const resParseFail = await bacaResit(
+    { AI: { run: async () => ({ response: 'maaf gambar buram tidak bisa dibaca' }) } },
+    sampleImg
+  );
+  assert.strictEqual(resParseFail.ok, false);
+  assert.strictEqual(resParseFail.alasan, 'parse_gagal');
+  assert.strictEqual(resParseFail.mentah, 'maaf gambar buram tidak bisa dibaca');
+
+  // 7. Endpoint POST /api/admin/resit/tes: auth admin + validasi + read-only + tidak log gambar
+  const kvStore = new Map([['sess:tok-admin-resit', { expiresAt: Date.now() + 60000 }]]);
+  let dbMutated = false;
+  const mockEnv = {
+    ADMIN_PASSWORD: 'pw-admin-resit-test',
+    ADMIN_KV: {
+      get: async (k) => kvStore.get(k) || null,
+      delete: async (k) => kvStore.delete(k),
+    },
+    DB: {
+      prepare: () => ({
+        bind: () => ({
+          run: async () => { dbMutated = true; return { success: true }; },
+          first: async () => null,
+          all: async () => ({ results: [] }),
+        }),
+        run: async () => { dbMutated = true; return { success: true }; },
+        first: async () => null,
+        all: async () => ({ results: [] }),
+      }),
+    },
+    AI: {
+      run: async () => ({
+        response: '{"nominal": 87000, "mata_uang": "Rp", "tanggal": "2026-12-19", "penerima": null, "nomor_rujukan": "REF99", "pengirim": "BUDI", "yakin": false}',
+      }),
+    },
+  };
+
+  // Tanpa auth -> 401
+  const rUnauth = await workerMod.fetch(
+    new Request('https://kasirmudah.app/api/admin/resit/tes', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ gambar: sampleImg }),
+    }),
+    mockEnv,
+    { waitUntil: () => {} }
+  );
+  assert.strictEqual(rUnauth.status, 401, 'Tanpa sesi admin wajib 401');
+
+  // Dengan auth admin tapi gambar invalid -> 400
+  const rBad = await workerMod.fetch(
+    new Request('https://kasirmudah.app/api/admin/resit/tes', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer tok-admin-resit' },
+      body: JSON.stringify({ gambar: 'bukan-gambar' }),
+    }),
+    mockEnv,
+    { waitUntil: () => {} }
+  );
+  assert.strictEqual(rBad.status, 400, 'Gambar invalid wajib 400');
+
+  // Dengan auth admin & gambar valid -> 200, tidak ubah DB, tidak log isi resit/gambar
+  const origLog = console.log;
+  const origErr = console.error;
+  const logged = [];
+  console.log = (...a) => logged.push(a.join(' '));
+  console.error = (...a) => logged.push(a.join(' '));
+  try {
+    const rOk = await workerMod.fetch(
+      new Request('https://kasirmudah.app/api/admin/resit/tes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer tok-admin-resit' },
+        body: JSON.stringify({ gambar: sampleImg }),
+      }),
+      mockEnv,
+      { waitUntil: () => {} }
+    );
+    assert.strictEqual(rOk.status, 200, 'Dengan sesi admin & gambar valid wajib 200');
+    const bodyOk = await rOk.json();
+    assert.strictEqual(bodyOk.ok, true);
+    assert.strictEqual(bodyOk.hasil.nominal, 87000);
+    assert.strictEqual(bodyOk.hasil.mata_uang, 'Rp');
+    assert.strictEqual(bodyOk.hasil.penerima, null);
+    assert.strictEqual(bodyOk.hasil.yakin, false);
+    assert.strictEqual(dbMutated, false, 'Endpoint tes tidak boleh mengubah DB');
+    const joinedLogs = logged.join('\n');
+    assert.ok(!joinedLogs.includes('fake-jpeg-bytes') && !joinedLogs.includes('REF99'), 'Tidak boleh log gambar atau isi resit');
+  } finally {
+    console.log = origLog;
+    console.error = origErr;
+  }
+}
+
 (async () => {
   await testPajakDanService();
   await testHargaDiskonDanSplitProportion();
@@ -9615,7 +9825,8 @@ async function testPromptCLaporanGabunganBos() {
   await testPaket1PerbaikanListC();
   await testPromptA3RedaksiSecret();
   await testPromptCLaporanGabunganBos();
-  console.log('ALL_TESTS_PASSED (41/41 suites)');
+  await testBacaResitDanEndpointTes();
+  console.log('ALL_TESTS_PASSED (42/42 suites)');
 })().catch((err) => {
   console.error(err);
   process.exit(1);

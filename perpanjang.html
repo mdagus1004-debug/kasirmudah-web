@@ -3,9 +3,19 @@
 <style>
 .kode-box{margin-top:16px;background:var(--warn-bg);border:1px solid var(--warn-line);border-radius:12px;padding:12px 14px;font-size:11.5px;letter-spacing:.06em;color:var(--warn);text-transform:uppercase;font-weight:700}
 .kode-box b{display:block;font-family:var(--font-mono);font-size:17px;letter-spacing:.04em;color:var(--ink);text-transform:none;margin-top:3px}
-.qr-pay{margin:16px auto 0;width:196px;display:block;border-radius:12px;border:1px solid var(--line)}
-.pay-info{text-align:center;color:var(--muted);font-size:12.5px;margin:10px 0 0}
-.pay-info b{color:var(--ink);font-size:14px}
+.qr-pay-box{margin:12px 0 10px;padding:14px;border-radius:12px;background:#f8fafc;border:1px solid var(--line);text-align:center}
+.pay-exact{margin:0 0 12px;font-size:18px;font-weight:800;color:var(--ink);line-height:1.3}
+.pay-exact span{font-family:var(--font-mono);color:var(--primary)}
+.qr-pay{margin:0 auto;width:240px;max-width:100%;display:block;border-radius:12px;border:1px solid var(--line);background:#fff}
+.btn-save-qr{margin:10px auto 0;display:inline-flex;align-items:center;justify-content:center;padding:8px 16px;font-size:13px;font-weight:700;border-radius:9px;border:1px solid var(--ink);background:#fff;color:var(--ink);cursor:pointer}
+.btn-save-qr:hover{background:#f3f4f6}
+.qr-scan-hint{margin:10px 0 0;font-size:12.5px;color:var(--ink);line-height:1.45}
+.qr-recipient{margin:8px 0 0;padding:8px 10px;border-radius:8px;background:#fff;border:1px solid var(--line);font-size:13px;color:var(--ink)}
+.qr-recipient b{color:var(--ink)}
+.qr-rules{margin:10px 0 0;padding:9px 11px;border-radius:9px;background:var(--warn-bg);border:1px solid var(--warn-line);color:var(--warn);font-size:12px;font-weight:650;line-height:1.5;text-align:left}
+.proof-divider{border:0;border-top:1px solid var(--line);margin:14px 0}
+.upload-criteria{margin:0 0 8px;padding:9px 11px;border-radius:9px;background:#eff6ff;border:1px solid #bfdbfe;color:#1e3a8a;font-size:12px;font-weight:600;line-height:1.45}
+.upload-hint{margin:3px 0 6px;font-size:11.5px;color:var(--muted)}
 .plan-section-title{margin:18px 0 6px;font-size:12px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--ink)}
 .plan-section-sub{margin:0 0 8px;font-size:12px;color:var(--muted)}
 .plan-stack{display:flex;flex-direction:column;gap:8px;margin-top:8px}
@@ -16,7 +26,6 @@
 .plan-btn small{font-family:var(--font-mono);color:var(--ink);font-weight:800;white-space:nowrap;font-size:13px}
 .proof-box{display:none;margin-top:18px;padding:14px;border:1.5px solid var(--ink);border-radius:12px;background:#fff}
 .proof-box h3{margin:0 0 8px;font-size:15px;color:var(--ink)}
-.proof-warn{padding:9px 11px;border-radius:9px;background:var(--warn-bg);border:1px solid var(--warn-line);color:var(--warn);font-size:12px;font-weight:650;margin-bottom:10px;line-height:1.45}
 .field-lbl{display:block;font-size:11.5px;font-weight:700;color:var(--muted);margin:10px 0 4px;text-transform:uppercase;letter-spacing:.04em}
 .ro-row{display:flex;gap:8px;align-items:center}
 .ro-row input{flex:1;font-family:var(--font-mono);font-weight:700;background:#f3f4f6}
@@ -32,18 +41,15 @@
 .st-verify{background:#dbeafe;color:#1e40af}
 .st-active{background:#dcfce7;color:#166534}
 .st-reject{background:#fee2e2;color:#b91c1c}
-.reject-reason{margin-top:6px;padding:7px 9px;border-radius:8px;background:#fef2f2;border:1px solid #fecaca;color:#991b1b;font-size:12px}
+.reject-reason{margin-top:6px;padding:7px 9px;border-radius:8px;background:#fef2f2;border:1px solid #fecaca;color:#991b1b;font-size:12px;line-height:1.45}
 </style></head><body class="auth-page">
 <div class="auth-wrap"><div class="auth-card">
 <div class="auth-eyebrow" data-i18n="kasir_restoran">Kasir Restoran</div>
-<h2 id="pageTitlePerpanjang" data-i18n="masa_trial_habis">Pilih Paket &amp; Perpanjang</h2>
-<p class="auth-sub" id="pageSubPerpanjang" data-i18n="perpanjang_lanjut">Pilih paket Bulanan atau Tahunan sesuai kebutuhan warung.</p>
+<h2 id="pageTitlePerpanjang">Pilih Paket &amp; Perpanjang</h2>
+<p class="auth-sub" id="pageSubPerpanjang">Pilih paket Bulanan atau Tahunan sesuai kebutuhan warung.</p>
 <div id="pilihBahasa" style="margin-top:12px"></div>
 <div class="kode-box"><span data-i18n="kod_warung">Kode Toko</span><b id="kode"></b><div id="tierAktifInfo" style="margin-top:4px;font-size:11.5px;color:var(--ink);text-transform:none"></div><input id="kodeInput" placeholder="KM-XXXX-XXXX" style="display:none;margin-top:8px" onchange="onGantiKodeToko()"></div>
 <div id="cabangInfoBox" style="display:none;margin-top:10px;padding:11px 13px;border-radius:12px;background:#fef3c7;border:1px solid #fcd34d;color:#92400e;font-size:12.5px;line-height:1.45"></div>
-
-<img class="qr-pay" src="dana.jpg" alt="QR Pembayaran">
-<p class="pay-info">Transfer Manual DANA<br><b>0877-4914-0953</b></p>
 
 <div id="payMsg" class="pay-msg"></div>
 
@@ -87,9 +93,19 @@
 </div>
 
 <div id="paymentProofBox" class="proof-box">
-  <h3>2. Konfirmasi &amp; Upload Bukti Transfer</h3>
-  <div class="proof-warn">Wajib tulis <b>Nomor Pesanan</b> di keterangan transfer DANA / bank. Tanpa nomor pesanan ini, admin akan menolak pengajuan Anda.</div>
-  <label class="field-lbl" for="ordNomor">Nomor Pesanan (Otomatis)</label>
+  <h3>2. Pembayaran &amp; Upload Bukti Transfer</h3>
+  <div class="qr-pay-box">
+    <p class="pay-exact">Transfer persis <span id="payExactAmount">-</span></p>
+    <img id="qrPayImg" class="qr-pay" src="" alt="QR Pembayaran">
+    <button type="button" id="btnSimpanQr" class="btn-save-qr" onclick="simpanQr()">Simpan QR</button>
+    <p id="qrScanHint" class="qr-scan-hint"></p>
+    <p class="qr-recipient">Nama penerima yang muncul: <b id="qrRecipientName">-</b></p>
+    <div class="qr-rules">
+      <div>Tidak perlu tulis keterangan apa pun di transfer.</div>
+      <div>Nominal harus persis sama, jangan kurang atau lebih.</div>
+    </div>
+  </div>
+  <label class="field-lbl" for="ordNomor">Nomor Pesanan (Info)</label>
   <div class="ro-row">
     <input id="ordNomor" readonly>
     <button type="button" onclick="salinNomor()" style="white-space:nowrap">Salin</button>
@@ -99,9 +115,12 @@
   <!-- PERBAIKAN IDR: tambah id labelMataUangJumlah -->
   <label class="field-lbl" id="labelMataUangJumlah" for="ordJumlah">Jumlah yang Harus Dibayar (RM)</label>
   <input id="ordJumlah" type="number" readonly style="background:#f3f4f6;font-family:var(--font-mono);font-weight:700">
+  <hr class="proof-divider">
+  <div class="upload-criteria">Screenshot resit transfer, pastikan terlihat: nominal, tanggal, nama penerima, dan nomor rujukan.</div>
   <label class="field-lbl" for="ordTanggal">Tanggal Transfer</label>
   <input id="ordTanggal" type="date">
-  <label class="field-lbl" for="ordBuktiFile">Upload Screenshot Bukti Transfer (Wajib)</label>
+  <label class="field-lbl" for="ordBuktiFile">Upload Screenshot Resit Transfer (Wajib)</label>
+  <div class="upload-hint">Format gambar JPG/PNG, dari galeri atau screenshot langsung.</div>
   <input id="ordBuktiFile" type="file" accept="image/*" onchange="pilihBukti(this)">
   <img id="ordBuktiPreview" class="bukti-preview" alt="Preview bukti transfer">
   <button id="btnKirimBukti" class="btn-primary" style="width:100%;margin-top:12px" disabled onclick="kirimBuktiBayar()">Kirim Bukti Bayar</button>
@@ -122,10 +141,15 @@
 <script src="license.js"></script>
 <script src="bahasa.js?v=12.0"></script>
 <script>
+var NAMA_PENERIMA_TNG = 'ISI_NAMA_TNG';
+var NAMA_PENERIMA_DANA = 'ISI_NAMA_DANA';
 function TT(k, fb){ try{ if(typeof T==='function'){ var v=T(k); if(v!==k) return v; } }catch(e){} return fb||k; }
 function esc(s){ return String(s === undefined || s === null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
 var activeOrder = null;
 var uploadedProofDataUrl = '';
+var _sendingProof = false;
+var _currentQrFile = '';
+var _currentQrDownloadName = '';
 var IDR_MULTIPLIER = 3000; // PERBAIKAN IDR: patokan konversi MYR ke IDR
 var IDR_TIMEZONES = ['Asia/Jakarta', 'Asia/Makassar', 'Asia/Jayapura']; // PERBAIKAN IDR: timezone Indonesia
 var CURRENCY = 'MYR'; // PERBAIKAN IDR: default mata uang MYR
@@ -193,10 +217,14 @@ async function onGantiKodeToko(){ // PERBAIKAN IDR: muat ulang mata uang, mode c
   var val = (document.getElementById('kodeInput').value || '').trim().toUpperCase();
   if(val && window.setKodeWarung) window.setKodeWarung(val);
   document.getElementById('kode').textContent = val || '-';
+  activeOrder = null;
+  uploadedProofDataUrl = '';
+  var box = document.getElementById('paymentProofBox');
+  if(box) box.style.display = 'none';
   await muatInfoTokoDanModeCabang(val);
   await deteksiMataUangToko(); // PERBAIKAN IDR:
   updateSemuaHargaTampilan(); // PERBAIKAN IDR:
-  muatStatusPembayaran(); // PERBAIKAN IDR:
+  muatStatusPembayaran({ autoOpenPending: true }); // PERBAIKAN IDR:
 } // PERBAIKAN IDR:
 
 function setMsg(txt, isErr){
@@ -249,27 +277,86 @@ function kompresBukti(file){
   });
 }
 
-function bukaFormBukti(order){
+function tanggalLokalHariIni(){
+  var d = new Date();
+  var y = d.getFullYear();
+  var m = String(d.getMonth() + 1).padStart(2, '0');
+  var day = String(d.getDate()).padStart(2, '0');
+  return y + '-' + m + '-' + day;
+}
+
+function terapkanQrPembayaran(mataUang){
+  var isIdr = String(mataUang || CURRENCY || 'MYR').toUpperCase() === 'IDR';
+  var qrSrc = isIdr ? 'dana.jpg' : 'tng.jpg';
+  var qrAlt = isIdr ? 'QR Pembayaran DANA' : "QR Pembayaran Touch 'n Go";
+  var namaPenerima = isIdr ? NAMA_PENERIMA_DANA : NAMA_PENERIMA_TNG;
+  var scanHint = isIdr
+    ? 'Buka DANA atau aplikasi bank, scan QR ini. Kalau pakai HP yang sama, simpan QR dulu lalu scan dari galeri.'
+    : "Buka Touch 'n Go atau aplikasi bank, scan QR ini. Kalau pakai HP yang sama, simpan QR dulu lalu scan dari galeri.";
+  _currentQrFile = qrSrc;
+  _currentQrDownloadName = isIdr ? 'QR-DANA-KasirMudah.jpg' : 'QR-TouchNGo-KasirMudah.jpg';
+  var img = document.getElementById('qrPayImg');
+  if(img){ img.src = qrSrc; img.alt = qrAlt; }
+  var hint = document.getElementById('qrScanHint');
+  if(hint) hint.textContent = scanHint;
+  var rec = document.getElementById('qrRecipientName');
+  if(rec) rec.textContent = namaPenerima;
+}
+
+async function simpanQr(){
+  if(!_currentQrFile){ return; }
+  var fname = _currentQrDownloadName || _currentQrFile;
+  try{
+    var res = await fetch(_currentQrFile);
+    if(!res.ok) throw new Error('File QR belum tersedia');
+    var blob = await res.blob();
+    var objUrl = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = objUrl;
+    a.download = fname;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function(){ URL.revokeObjectURL(objUrl); }, 1000);
+  }catch(_){
+    var aFallback = document.createElement('a');
+    aFallback.href = _currentQrFile;
+    aFallback.download = fname;
+    document.body.appendChild(aFallback);
+    aFallback.click();
+    document.body.removeChild(aFallback);
+  }
+}
+
+function bukaFormBukti(order, opts){
   activeOrder = order;
   uploadedProofDataUrl = '';
   var ordCur = (order && order.mata_uang) ? String(order.mata_uang).toUpperCase() : CURRENCY; // PERBAIKAN IDR: mata uang pesanan
   var ordJumlahTampil = (order && order.harga_paket_tampilan !== undefined && order.harga_paket_tampilan !== null) // PERBAIKAN IDR:
     ? Number(order.harga_paket_tampilan) // PERBAIKAN IDR:
     : hargaTampilan(order.harga_paket, ordCur); // PERBAIKAN IDR:
+  var nominalTxt = formatHargaDisplay(order.harga_paket, ordCur, ordJumlahTampil);
+  var exactEl = document.getElementById('payExactAmount');
+  if(exactEl) exactEl.textContent = nominalTxt;
+  terapkanQrPembayaran(ordCur);
   document.getElementById('ordNomor').value = order.nomor_pesanan || '';
   document.getElementById('ordPaket').value = formatPaketDisplayCabang(order.paket, Boolean(order.is_cabang || _isModeCabang));
   document.getElementById('ordJumlah').value = ordJumlahTampil || ''; // PERBAIKAN IDR: tampilkan jumlah sesuai mata uang
   var lblEl = document.getElementById('labelMataUangJumlah'); // PERBAIKAN IDR:
   if(lblEl) lblEl.textContent = 'Jumlah yang Harus Dibayar (' + (ordCur === 'IDR' ? 'Rp' : 'RM') + ')'; // PERBAIKAN IDR: update label jumlah
-  document.getElementById('ordTanggal').value = new Date().toISOString().slice(0, 10);
+  document.getElementById('ordTanggal').value = tanggalLokalHariIni();
   var fEl = document.getElementById('ordBuktiFile');
   if(fEl) fEl.value = '';
   var prev = document.getElementById('ordBuktiPreview');
   if(prev){ prev.src = ''; prev.style.display = 'none'; }
-  document.getElementById('btnKirimBukti').disabled = true;
+  var btn = document.getElementById('btnKirimBukti');
+  btn.disabled = true;
+  btn.textContent = 'Kirim Bukti Bayar';
   var box = document.getElementById('paymentProofBox');
   box.style.display = 'block';
-  box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  if(!opts || !opts.noScroll){
+    box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
 }
 
 function salinNomor(){
@@ -297,17 +384,32 @@ async function pilihBukti(input){
   try{
     uploadedProofDataUrl = await kompresBukti(file);
     if(prev){ prev.src = uploadedProofDataUrl; prev.style.display = 'block'; }
-    btn.disabled = !(activeOrder && uploadedProofDataUrl);
+    btn.disabled = !(_sendingProof ? true : Boolean(activeOrder && uploadedProofDataUrl));
     setMsg('', false);
   }catch(e){
     setMsg(e.message || 'Gagal memproses gambar bukti', true);
   }
 }
 
+function cariPesananMenungguBayaran(){
+  for(var i = 0; i < _cachedOrders.length; i++){
+    if(_cachedOrders[i] && _cachedOrders[i].status === 'Menunggu Bayaran') return _cachedOrders[i];
+  }
+  return null;
+}
+
 async function ajukan(paket, hari, tier, periode){
   var kode = ambilKodeAktif();
   var email = localStorage.getItem('km_email') || '';
   if(!kode){ setMsg('Isi Kode Toko terlebih dahulu.', true); return; }
+  var existingPending = cariPesananMenungguBayaran();
+  if(existingPending){
+    bukaFormBukti(existingPending);
+    var pCur = existingPending.mata_uang || CURRENCY;
+    var pNom = formatHargaDisplay(existingPending.harga_paket, pCur, existingPending.harga_paket_tampilan);
+    setMsg('Anda masih punya pesanan Menunggu Bayaran (' + (existingPending.nomor_pesanan || '-') + ', ' + pNom + '). Selesaikan pembayaran dan upload bukti di bawah — jangan transfer dua kali.', true);
+    return;
+  }
   setMsg('Membuat nomor pesanan...', false);
   try{
     var res = await fetch('/api/perpanjang/request', {
@@ -335,20 +437,22 @@ async function ajukan(paket, hari, tier, periode){
     ord.type = 'perpanjang';
     bukaFormBukti(ord);
     var nominalTxt = formatHargaDisplay(ord.harga_paket, ord.mata_uang || CURRENCY, ord.harga_paket_tampilan); // PERBAIKAN IDR: nominal pesan sesuai mata uang
-    setMsg('Pesanan ' + ord.nomor_pesanan + ' dibuat (' + nominalTxt + ', Status: Menunggu Bayaran). Silakan transfer dan upload screenshot bukti.', false); // PERBAIKAN IDR:
-    muatStatusPembayaran();
+    setMsg('Pesanan ' + ord.nomor_pesanan + ' dibuat. Transfer persis ' + nominalTxt + ' lewat QR di bawah lalu upload screenshot resit.', false); // PERBAIKAN IDR:
+    muatStatusPembayaran({ autoOpenPending: false });
   }catch(e){
     setMsg(e.message || 'Gagal menghubungi server', true);
   }
 }
 
 async function kirimBuktiBayar(){
+  if(_sendingProof) return;
   var kode = ambilKodeAktif();
   if(!activeOrder || !kode){ setMsg('Pilih paket terlebih dahulu.', true); return; }
-  if(!uploadedProofDataUrl){ setMsg('Upload screenshot bukti transfer wajib dilakukan sebelum mengirim.', true); return; }
+  if(!uploadedProofDataUrl){ setMsg('Upload screenshot resit transfer wajib dilakukan sebelum mengirim.', true); return; }
   var btn = document.getElementById('btnKirimBukti');
+  _sendingProof = true;
   btn.disabled = true;
-  btn.textContent = 'Mengirim bukti...';
+  btn.textContent = 'Mengirim...';
   try{
     var res = await fetch('/api/payment/submit-proof', {
       method: 'POST',
@@ -365,20 +469,23 @@ async function kirimBuktiBayar(){
     var data = await res.json().catch(function(){ return {}; });
     if(!res.ok || !data.ok){
       setMsg(data.error || 'Gagal mengirim bukti bayar', true);
-      btn.disabled = false;
+      btn.disabled = !(activeOrder && uploadedProofDataUrl);
       btn.textContent = 'Kirim Bukti Bayar';
       return;
     }
     document.getElementById('paymentProofBox').style.display = 'none';
     activeOrder = null;
     uploadedProofDataUrl = '';
-    setMsg('Bukti transfer untuk ' + data.nomor_pesanan + ' berhasil dikirim! Status: Menunggu Verifikasi.', false);
-    muatStatusPembayaran();
+    btn.disabled = true;
+    btn.textContent = 'Kirim Bukti Bayar';
+    setMsg('Bukti diterima dan sedang diperiksa. Biasanya langsung aktif. Pantau status di bawah, tekan Muat Ulang untuk cek.', false);
+    muatStatusPembayaran({ autoOpenPending: false });
   }catch(e){
     setMsg(e.message || 'Gagal menghubungi server', true);
-    btn.disabled = false;
-  } finally {
+    btn.disabled = !(activeOrder && uploadedProofDataUrl);
     btn.textContent = 'Kirim Bukti Bayar';
+  } finally {
+    _sendingProof = false;
   }
 }
 
@@ -395,7 +502,8 @@ function lanjutUploadById(id){
   if(found && found.type === 'perpanjang') bukaFormBukti(found);
 }
 
-async function muatStatusPembayaran(){
+async function muatStatusPembayaran(opts){
+  var autoOpen = !opts || opts.autoOpenPending !== false;
   var box = document.getElementById('statusListBox');
   var kode = ambilKodeAktif();
   if(!kode){
@@ -436,10 +544,19 @@ async function muatStatusPembayaran(){
         '<div style="margin-top:2px;font-size:11.5px;color:var(--muted)">Diajukan: ' + esc(String(o.diajukan_pada || '').slice(0, 16).replace('T', ' ')) +
           (o.diproses_pada ? ' &bull; Diproses: ' + esc(String(o.diproses_pada).slice(0, 16).replace('T', ' ')) : '') +
         '</div>' +
-        (o.status === 'Menunggu Bayaran' ? '<div style="margin-top:8px"><button type="button" onclick="lanjutUploadById(\'' + esc(oid) + '\')" style="padding:6px 10px;font-size:12px">Upload Bukti Bayar</button></div>' : '') +
-        (o.status === 'Ditolak' ? '<div class="reject-reason"><b>Alasan Ditolak:</b> ' + esc(o.alasan_tolak || '-') + '</div>' : '') +
+        (o.status === 'Menunggu Bayaran' ? '<div style="margin-top:8px"><button type="button" onclick="lanjutUploadById(\'' + esc(oid) + '\')" style="padding:6px 10px;font-size:12px">Lanjutkan Pembayaran &amp; Upload Bukti</button></div>' : '') +
+        (o.status === 'Ditolak' ? '<div class="reject-reason">Bukti ditolak: ' + esc(o.alasan_tolak || '-') + '. Jangan transfer lagi. Buat pesanan baru di atas lalu upload bukti yang benar, atau hubungi admin kalau uang sudah terlanjur terkirim.</div>' : '') +
       '</div>';
     }).join('');
+    if(autoOpen && !activeOrder){
+      var pending = cariPesananMenungguBayaran();
+      if(pending){
+        bukaFormBukti(pending, { noScroll: true });
+        var pCur = pending.mata_uang || CURRENCY;
+        var pNom = formatHargaDisplay(pending.harga_paket, pCur, pending.harga_paket_tampilan);
+        setMsg('Anda punya pesanan Menunggu Bayaran (' + (pending.nomor_pesanan || '-') + ', ' + pNom + '). Selesaikan pembayaran dan upload bukti di bawah — jangan transfer dua kali.', false);
+      }
+    }
   }catch(e){
     box.textContent = e.message || 'Gagal memuat status.';
   }
@@ -577,7 +694,7 @@ async function muatInfoTokoDanModeCabang(k){
   await muatInfoTokoDanModeCabang(k);
   await deteksiMataUangToko(); // PERBAIKAN IDR: deteksi mata uang toko saat load
   updateSemuaHargaTampilan(); // PERBAIKAN IDR: perbarui semua tampilan harga paket
-  muatStatusPembayaran();
+  await muatStatusPembayaran({ autoOpenPending: true });
 })();
 
 async function cekLagi(){

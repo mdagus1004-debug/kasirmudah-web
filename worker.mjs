@@ -662,6 +662,115 @@ function validateProofImageDataUrl(raw) {
   return { ok: true, value: s };
 }
 
+const MODEL_BACA_RESIT = '@cf/qwen/qwen3.8-27b';
+const BACA_RESIT_TIMEOUT_MS = 25000;
+const PROMPT_BACA_RESIT_ID = [
+  'Baca screenshot resit transfer ini dengan teliti.',
+  'Jawab HANYA dengan satu objek JSON valid tanpa teks lain, tanpa penjelasan, tanpa markdown.',
+  'Format wajib:',
+  '{"nominal": angka atau null, "mata_uang": "RM"/"Rp"/null, "tanggal": "YYYY-MM-DD" atau null, "penerima": teks atau null, "nomor_rujukan": teks atau null, "pengirim": teks atau null, "yakin": true/false}',
+  'Aturan ketat:',
+  '- Kalau ada field yang tidak terbaca jelas, isi null. Jangan menebak.',
+  '- Nominal harus berupa angka saja tanpa pemisah ribuan dan tanpa simbol mata uang.',
+  '- Mata uang hanya boleh "RM", "Rp", atau null.',
+  '- Tanggal dalam format YYYY-MM-DD atau null.',
+].join('\n');
+
+function stripJsonCodeFence(rawText) {
+  let s = String(rawText || '').trim();
+  const fenceMatch = s.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+  if (fenceMatch) return fenceMatch[1].trim();
+  return s;
+}
+
+async function bacaResit(env, dataUrlGambar) {
+  const imgCheck = validateProofImageDataUrl(dataUrlGambar);
+  if (!imgCheck.ok) {
+    return { ok: false, alasan: imgCheck.error };
+  }
+  if (!env || !env.AI || typeof env.AI.run !== 'function') {
+    return { ok: false, alasan: 'ai_tidak_tersedia' };
+  }
+  let timeoutId = null;
+  let aiRes = null;
+  try {
+    const aiPromise = env.AI.run(MODEL_BACA_RESIT, {
+      messages: [
+        { role: 'system', content: PROMPT_BACA_RESIT_ID },
+        {
+          role: 'user',
+          content: [
+            { type: 'text', text: 'Baca screenshot resit transfer ini dan jawab HANYA JSON sesuai format.' },
+            { type: 'image_url', image_url: { url: imgCheck.value } },
+          ],
+        },
+      ],
+      reasoning_effort: 'low',
+      temperature: 0,
+      max_tokens: 1000,
+    });
+    const timeoutPromise = new Promise((_, reject) => {
+      timeoutId = setTimeout(() => reject(new Error('timeout')), BACA_RESIT_TIMEOUT_MS);
+    });
+    aiRes = await Promise.race([aiPromise, timeoutPromise]);
+  } catch (err) {
+    if (err && err.message === 'timeout') {
+      return { ok: false, alasan: 'timeout' };
+    }
+    const rawMsg = err && err.message ? String(err.message) : 'ai_gagal';
+    const cleanMsg = sanitizeErrorMessage(
+      rawMsg.replace(/data:image\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=]+/gi, '[gambar]'),
+      getRedactSecretsFromEnv(env)
+    ).slice(0, 240);
+    return { ok: false, alasan: cleanMsg || 'ai_gagal' };
+  } finally {
+    if (timeoutId !== null) clearTimeout(timeoutId);
+  }
+
+  let rawText = '';
+  if (aiRes && typeof aiRes === 'object') {
+    if (typeof aiRes.response === 'string' && aiRes.response.trim()) {
+      rawText = aiRes.response;
+    } else if (
+      aiRes.choices &&
+      aiRes.choices[0] &&
+      aiRes.choices[0].message &&
+      typeof aiRes.choices[0].message.content === 'string' &&
+      aiRes.choices[0].message.content.trim()
+    ) {
+      rawText = aiRes.choices[0].message.content;
+    }
+  }
+  if (!rawText.trim()) {
+    return { ok: false, alasan: 'respons_kosong' };
+  }
+
+  let parsed = null;
+  const cleaned = stripJsonCodeFence(rawText);
+  try {
+    const candidate = JSON.parse(cleaned);
+    if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) {
+      return { ok: false, alasan: 'parse_gagal', mentah: rawText };
+    }
+    parsed = candidate;
+  } catch (_) {
+    return { ok: false, alasan: 'parse_gagal', mentah: rawText };
+  }
+
+  return {
+    ok: true,
+    hasil: {
+      nominal: (typeof parsed.nominal === 'number' && Number.isFinite(parsed.nominal)) ? parsed.nominal : null,
+      mata_uang: (parsed.mata_uang === 'RM' || parsed.mata_uang === 'Rp') ? parsed.mata_uang : null,
+      tanggal: (typeof parsed.tanggal === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(parsed.tanggal.trim())) ? parsed.tanggal.trim() : null,
+      penerima: (typeof parsed.penerima === 'string' && parsed.penerima.trim()) ? parsed.penerima.trim() : null,
+      nomor_rujukan: (typeof parsed.nomor_rujukan === 'string' && parsed.nomor_rujukan.trim()) ? parsed.nomor_rujukan.trim() : null,
+      pengirim: (typeof parsed.pengirim === 'string' && parsed.pengirim.trim()) ? parsed.pengirim.trim() : null,
+      yakin: parsed.yakin === true,
+    },
+  };
+}
+
 function enrichPaymentRow(reqRow, type, meta, namaWarungFallback = '') {
   const m = (meta && typeof meta === 'object') ? meta : {};
   const status = normalizePaymentStatus(m.status || reqRow.status);
@@ -7514,6 +7623,15 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json({ ok: true, status: PAYMENT_STATUS.REJECTED, alasan_tolak: alasan });
       }
 
+      // TES BACA RESIT (ADMIN, READ-ONLY, TANPA SIMPAN / UBAH DATA)
+      if (path === '/api/admin/resit/tes' && method === 'POST') {
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const imgCheck = validateProofImageDataUrl(body?.gambar);
+        if (!imgCheck.ok) return json({ ok: false, alasan: imgCheck.error }, 400);
+        const hasil = await bacaResit(env, imgCheck.value);
+        return json(hasil, 200);
+      }
+
       // LICENSE PATCH / CREATE / DELETE (ADMIN)
       if (path === '/api/admin/license/patch' && method === 'POST') {
         let body = {}; try { body = await request.json(); } catch (_) {}
@@ -11154,4 +11272,6 @@ export {
   sanitizeStaf,
   hashPin,
   verifyPinHash,
+  MODEL_BACA_RESIT,
+  bacaResit,
 };

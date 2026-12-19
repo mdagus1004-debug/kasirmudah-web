@@ -35,3 +35,6 @@ class_name = "KedaiRoom"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["KedaiRoom"]
+
+[ai]
+binding = "AI"
