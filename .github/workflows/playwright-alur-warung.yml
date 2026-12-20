@@ -37,10 +37,11 @@ jobs:
         run: node scripts/seed-local-e2e.mjs --persist-to .wrangler-e2e
 
       - name: Jalankan Worker lokal & tes Playwright 6 langkah
+        timeout-minutes: 8
         env:
           BASE_URL: http://127.0.0.1:8787
         run: |
-          npx --yes wrangler@4 dev --local --ip 127.0.0.1 --port 8787 --persist-to .wrangler-e2e --var RESEND_API_KEY: --var ADMIN_PASSWORD: > wrangler-e2e.log 2>&1 &
+          npx --yes wrangler@4 dev --local --ip 127.0.0.1 --port 8787 --persist-to .wrangler-e2e --var RESEND_API_KEY: --var ADMIN_PASSWORD: --var ALLOW_LOOPBACK_ORIGIN:1 > wrangler-e2e.log 2>&1 &
           WORKER_PID=$!
           trap 'kill $WORKER_PID 2>/dev/null || true; rm -rf .wrangler-e2e' EXIT
 
@@ -61,7 +62,7 @@ jobs:
           npx playwright test --config=playwright.alur-warung.config.js
 
       - name: Simpan screenshot & trace saat gagal
-        if: failure()
+        if: failure() || cancelled()
         uses: actions/upload-artifact@v4
         with:
           name: playwright-alur-warung-gagal
