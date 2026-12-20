@@ -1,0 +1,373 @@
+-- schema.sql - Cloudflare D1 Schema (20 Tabel)
+-- Pemetaan field sistem di layer Worker:
+--   id -> $id (dan rowId)
+--   created_at -> $createdAt
+--   updated_at -> $updatedAt
+
+-- 1. orders
+CREATE TABLE IF NOT EXISTS orders (
+  id TEXT PRIMARY KEY,
+  kedai TEXT NOT NULL,
+  meja TEXT NOT NULL,
+  menu TEXT NOT NULL,
+  menu_id TEXT NOT NULL DEFAULT '',
+  qty INTEGER NOT NULL DEFAULT 1,
+  status TEXT NOT NULL DEFAULT 'baru',
+  harga TEXT NOT NULL DEFAULT '0',
+  total TEXT NOT NULL DEFAULT '0',
+  harga_asli INTEGER NOT NULL DEFAULT 0,
+  diskon INTEGER NOT NULL DEFAULT 0,
+  pelayan TEXT NOT NULL DEFAULT '',
+  kasir TEXT NOT NULL DEFAULT '',
+  bayar TEXT NOT NULL DEFAULT '',
+  items TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE INDEX IF NOT EXISTS idx_orders_kedai ON orders (kedai);
+CREATE INDEX IF NOT EXISTS idx_orders_kedai_meja_status_created ON orders (kedai, meja, status, created_at);
+CREATE INDEX IF NOT EXISTS idx_orders_kedai_status_created ON orders (kedai, status, created_at);
+CREATE INDEX IF NOT EXISTS idx_orders_kedai_created ON orders (kedai, created_at);
+CREATE INDEX IF NOT EXISTS idx_orders_kedai_menu_id ON orders (kedai, menu_id);
+
+-- 2. menus
+CREATE TABLE IF NOT EXISTS menus (
+  id TEXT PRIMARY KEY,
+  kedai TEXT NOT NULL,
+  nama TEXT NOT NULL,
+  harga INTEGER NOT NULL,
+  modal INTEGER NOT NULL DEFAULT 0,
+  dapur TEXT NOT NULL DEFAULT '',
+  kategori TEXT NOT NULL DEFAULT 'Makanan',
+  stok INTEGER NOT NULL DEFAULT 0,
+  diskon INTEGER NOT NULL DEFAULT 0,
+  foto_url TEXT NOT NULL DEFAULT '',
+  cara_stok TEXT NOT NULL DEFAULT 'porsi' CHECK (cara_stok IN ('porsi', 'resep')),
+  ditandai_habis INTEGER NOT NULL DEFAULT 0,
+  ditandai_habis_oleh TEXT NOT NULL DEFAULT '',
+  ditandai_habis_pada TEXT NOT NULL DEFAULT '',
+  tampil_sisa_katalog INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE INDEX IF NOT EXISTS idx_menus_kedai ON menus (kedai);
+CREATE INDEX IF NOT EXISTS idx_menus_kedai_nama ON menus (kedai, nama);
+
+-- 3. mejas
+CREATE TABLE IF NOT EXISTS mejas (
+  id TEXT PRIMARY KEY,
+  kedai TEXT NOT NULL,
+  nama TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE INDEX IF NOT EXISTS idx_mejas_kedai ON mejas (kedai);
+
+-- 4. stafs
+CREATE TABLE IF NOT EXISTS stafs (
+  id TEXT PRIMARY KEY,
+  kedai TEXT NOT NULL,
+  nama TEXT NOT NULL,
+  peran TEXT NOT NULL,
+  pin TEXT NOT NULL,
+  dapur TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE INDEX IF NOT EXISTS idx_stafs_kedai ON stafs (kedai);
+
+-- 5. dapurs
+CREATE TABLE IF NOT EXISTS dapurs (
+  id TEXT PRIMARY KEY,
+  kedai TEXT NOT NULL,
+  nama TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE INDEX IF NOT EXISTS idx_dapurs_kedai ON dapurs (kedai);
+
+-- 6. logs
+CREATE TABLE IF NOT EXISTS logs (
+  id TEXT PRIMARY KEY,
+  kedai TEXT NOT NULL,
+  aksi TEXT NOT NULL DEFAULT 'INFO',
+  detail TEXT NOT NULL DEFAULT '',
+  oleh TEXT NOT NULL DEFAULT '',
+  dari TEXT NOT NULL DEFAULT '',
+  ke TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE INDEX IF NOT EXISTS idx_logs_kedai_created ON logs (kedai, created_at DESC);
+
+-- 7. settings
+CREATE TABLE IF NOT EXISTS settings (
+  id TEXT PRIMARY KEY,
+  "key" TEXT NOT NULL UNIQUE,
+  value TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE INDEX IF NOT EXISTS idx_settings_key ON settings ("key");
+
+-- 8. licenses
+CREATE TABLE IF NOT EXISTS licenses (
+  id TEXT PRIMARY KEY,
+  kode_warung TEXT NOT NULL UNIQUE,
+  nama_warung TEXT NOT NULL DEFAULT '',
+  email_pembeli TEXT NOT NULL DEFAULT '',
+  pin_bos TEXT NOT NULL DEFAULT '',
+  aktif INTEGER NOT NULL DEFAULT 1,
+  sampai_tanggal TEXT NOT NULL DEFAULT '',
+  tier TEXT NOT NULL DEFAULT 'RM 29',
+  periode TEXT NOT NULL DEFAULT 'bulanan',
+  paket TEXT NOT NULL DEFAULT '',
+  max_kasir INTEGER NOT NULL DEFAULT 1,
+  max_pelayan INTEGER NOT NULL DEFAULT 1,
+  max_dapur INTEGER NOT NULL DEFAULT 2,
+  max_staf_dapur INTEGER NOT NULL DEFAULT 2,
+  max_meja INTEGER NOT NULL DEFAULT 15,
+  max_menu INTEGER NOT NULL DEFAULT 100,
+  katalog INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'aktif',
+  induk_kode TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE INDEX IF NOT EXISTS idx_licenses_kode ON licenses (kode_warung);
+CREATE INDEX IF NOT EXISTS idx_licenses_email ON licenses (email_pembeli);
+CREATE INDEX IF NOT EXISTS idx_licenses_email_lower ON licenses (LOWER(email_pembeli), created_at, id);
+CREATE INDEX IF NOT EXISTS idx_licenses_induk ON licenses (induk_kode);
+CREATE INDEX IF NOT EXISTS idx_licenses_induk_upper ON licenses (UPPER(induk_kode), created_at, id);
+
+-- 9. addon_requests
+CREATE TABLE IF NOT EXISTS addon_requests (
+  id TEXT PRIMARY KEY,
+  kode_warung TEXT NOT NULL,
+  email_pembeli TEXT NOT NULL DEFAULT '',
+  jenis_addon TEXT NOT NULL,
+  paket TEXT NOT NULL DEFAULT '',
+  jumlah_lama INTEGER NOT NULL DEFAULT 0,
+  jumlah_baru INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'menunggu',
+  tanggal_bayar TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE INDEX IF NOT EXISTS idx_addon_requests_status ON addon_requests (status);
+CREATE INDEX IF NOT EXISTS idx_addon_requests_kode ON addon_requests (kode_warung);
+CREATE INDEX IF NOT EXISTS idx_addon_requests_created ON addon_requests (created_at DESC);
+
+-- 10. perpanjang_requests
+CREATE TABLE IF NOT EXISTS perpanjang_requests (
+  id TEXT PRIMARY KEY,
+  kode_warung TEXT NOT NULL,
+  email_pembeli TEXT NOT NULL DEFAULT '',
+  paket TEXT NOT NULL,
+  tambah_hari INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'menunggu',
+  tanggal_bayar TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE INDEX IF NOT EXISTS idx_perpanjang_requests_status ON perpanjang_requests (status);
+CREATE INDEX IF NOT EXISTS idx_perpanjang_requests_kode ON perpanjang_requests (kode_warung);
+CREATE INDEX IF NOT EXISTS idx_perpanjang_requests_created ON perpanjang_requests (created_at DESC);
+
+-- 11. pengaturan (tidak ikut BACKUP_TABLES)
+CREATE TABLE IF NOT EXISTS pengaturan (
+  id TEXT PRIMARY KEY,
+  kedai TEXT NOT NULL UNIQUE,
+  nama_warung TEXT NOT NULL DEFAULT '',
+  status_buka TEXT NOT NULL DEFAULT 'Buka',
+  no_wa TEXT NOT NULL DEFAULT '',
+  qr_bayar_url TEXT NOT NULL DEFAULT '',
+  katalog_aktif INTEGER NOT NULL DEFAULT 1,
+  jam_buka TEXT NOT NULL DEFAULT '',
+  banner_promo TEXT NOT NULL DEFAULT '',
+  no_rekening TEXT NOT NULL DEFAULT '',
+  nama_bank TEXT NOT NULL DEFAULT '',
+  nama_pemilik TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE INDEX IF NOT EXISTS idx_pengaturan_kedai ON pengaturan (kedai);
+
+-- 12. otp_codes (tidak ikut BACKUP_TABLES, TTL 5 menit, max 5 percobaan)
+CREATE TABLE IF NOT EXISTS otp_codes (
+  id TEXT PRIMARY KEY,
+  email TEXT NOT NULL UNIQUE,
+  code TEXT NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  expires_at TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE INDEX IF NOT EXISTS idx_otp_codes_email ON otp_codes (email);
+CREATE INDEX IF NOT EXISTS idx_otp_codes_email_lower ON otp_codes (LOWER(email));
+
+-- 13. bahan
+CREATE TABLE IF NOT EXISTS bahan (
+  id TEXT PRIMARY KEY,
+  kedai TEXT NOT NULL,
+  nama TEXT NOT NULL,
+  satuan TEXT NOT NULL DEFAULT '',
+  stok REAL NOT NULL DEFAULT 0,
+  harga_beli REAL,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE INDEX IF NOT EXISTS idx_bahan_kedai_nama ON bahan (kedai, nama);
+
+-- 14. rincian_menu
+CREATE TABLE IF NOT EXISTS rincian_menu (
+  id TEXT PRIMARY KEY,
+  kedai TEXT NOT NULL,
+  menu_id TEXT NOT NULL,
+  bahan_id TEXT NOT NULL,
+  qty REAL NOT NULL,
+  satuan TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  UNIQUE (kedai, menu_id, bahan_id)
+);
+CREATE INDEX IF NOT EXISTS idx_rincian_menu_kedai_menu ON rincian_menu (kedai, menu_id);
+CREATE INDEX IF NOT EXISTS idx_rincian_menu_kedai_bahan ON rincian_menu (kedai, bahan_id);
+
+-- 15. pergerakan_stok
+CREATE TABLE IF NOT EXISTS pergerakan_stok (
+  id TEXT PRIMARY KEY,
+  kedai TEXT NOT NULL,
+  menu_id TEXT,
+  bahan_id TEXT,
+  jenis TEXT NOT NULL CHECK (jenis IN ('awal', 'masuk', 'jual', 'retur', 'penyesuaian')),
+  qty REAL NOT NULL,
+  stok_sebelum REAL NOT NULL DEFAULT 0,
+  stok_sesudah REAL NOT NULL DEFAULT 0,
+  sebab TEXT NOT NULL DEFAULT '',
+  ref_jenis TEXT NOT NULL DEFAULT '',
+  ref_id TEXT NOT NULL DEFAULT '',
+  oleh_role TEXT NOT NULL DEFAULT '',
+  oleh_nama TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE INDEX IF NOT EXISTS idx_pergerakan_stok_kedai_created ON pergerakan_stok (kedai, created_at);
+CREATE INDEX IF NOT EXISTS idx_pergerakan_stok_kedai_menu_created ON pergerakan_stok (kedai, menu_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_pergerakan_stok_kedai_bahan_created ON pergerakan_stok (kedai, bahan_id, created_at);
+
+-- 16. grow_saran
+CREATE TABLE IF NOT EXISTS grow_saran (
+  id TEXT PRIMARY KEY,
+  kedai TEXT NOT NULL,
+  jenis TEXT NOT NULL,
+  target_id TEXT NOT NULL DEFAULT '',
+  judul TEXT NOT NULL,
+  isi TEXT NOT NULL,
+  aksi TEXT NOT NULL,
+  sumber TEXT NOT NULL DEFAULT 'aturan' CHECK (sumber IN ('aturan', 'ai')),
+  status TEXT NOT NULL DEFAULT 'baru' CHECK (status IN ('baru', 'diterima', 'diabaikan', 'selesai')),
+  alasan_abaikan TEXT NOT NULL DEFAULT '',
+  dibuat_pada TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  diputuskan_pada TEXT,
+  oleh_nama TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_grow_saran_kedai_status_dibuat ON grow_saran (kedai, status, dibuat_pada DESC);
+CREATE INDEX IF NOT EXISTS idx_grow_saran_kedai_jenis_target ON grow_saran (kedai, jenis, target_id);
+CREATE INDEX IF NOT EXISTS idx_grow_saran_kedai_diputuskan ON grow_saran (kedai, diputuskan_pada DESC);
+
+-- 17. grow_briefing (briefing pagi harian, 1 kedai 1 tanggal)
+CREATE TABLE IF NOT EXISTS grow_briefing (
+  id TEXT PRIMARY KEY,
+  kedai TEXT NOT NULL,
+  tanggal TEXT NOT NULL,
+  bahasa TEXT NOT NULL DEFAULT 'ms',
+  sumber TEXT NOT NULL DEFAULT 'ai' CHECK (sumber IN ('ai', 'aturan')),
+  keadaan_kemarin TEXT NOT NULL,
+  prioritas_hari_ini TEXT NOT NULL,
+  angka_dijaga TEXT NOT NULL,
+  hasil_saran TEXT NOT NULL DEFAULT '[]',
+  ringkasan_json TEXT NOT NULL DEFAULT '{}',
+  status_respon TEXT NOT NULL DEFAULT '' CHECK (status_respon IN ('', 'buat', 'tidak_cocok')),
+  direspon_pada TEXT,
+  oleh_nama TEXT NOT NULL DEFAULT '',
+  dibuat_pada TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  UNIQUE (kedai, tanggal)
+);
+CREATE INDEX IF NOT EXISTS idx_grow_briefing_kedai_tanggal ON grow_briefing (kedai, tanggal DESC);
+
+-- 18. grow_laporan_mingguan (laporan mingguan, 1 kedai 1 minggu ISO)
+CREATE TABLE IF NOT EXISTS grow_laporan_mingguan (
+  id TEXT PRIMARY KEY,
+  kedai TEXT NOT NULL,
+  minggu_key TEXT NOT NULL,
+  tanggal_mulai TEXT NOT NULL,
+  tanggal_selesai TEXT NOT NULL,
+  bahasa TEXT NOT NULL DEFAULT 'ms',
+  sumber TEXT NOT NULL DEFAULT 'ai' CHECK (sumber IN ('ai', 'aturan')),
+  judul TEXT NOT NULL,
+  isi TEXT NOT NULL,
+  sorotan_json TEXT NOT NULL DEFAULT '[]',
+  dibuat_pada TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  UNIQUE (kedai, minggu_key)
+);
+CREATE INDEX IF NOT EXISTS idx_grow_mingguan_kedai_dibuat ON grow_laporan_mingguan (kedai, dibuat_pada DESC);
+
+-- 19. grow_ai_usage (catatan pemakaian & plafon biaya AI per kedai per bulan untuk pemilik aplikasi)
+CREATE TABLE IF NOT EXISTS grow_ai_usage (
+  id TEXT PRIMARY KEY,
+  kedai TEXT NOT NULL,
+  bulan TEXT NOT NULL,
+  model TEXT NOT NULL DEFAULT '',
+  panggilan INTEGER NOT NULL DEFAULT 0,
+  prompt_tokens INTEGER NOT NULL DEFAULT 0,
+  completion_tokens INTEGER NOT NULL DEFAULT 0,
+  reasoning_tokens INTEGER NOT NULL DEFAULT 0,
+  biaya_rm REAL NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  UNIQUE (kedai, bulan)
+);
+CREATE INDEX IF NOT EXISTS idx_grow_ai_usage_bulan ON grow_ai_usage (bulan, kedai);
+
+-- 20. grow_keputusan_riwayat (riwayat terstruktur umpan balik bos & hasil saran 7 hari per kedai)
+CREATE TABLE IF NOT EXISTS grow_keputusan_riwayat (
+  id TEXT PRIMARY KEY,
+  kedai TEXT NOT NULL,
+  sumber_jenis TEXT NOT NULL CHECK (sumber_jenis IN ('saran', 'briefing', 'hasil_7_hari', 'select')),
+  referensi_id TEXT NOT NULL,
+  tanggal TEXT NOT NULL,
+  jenis TEXT NOT NULL DEFAULT '',
+  target_id TEXT NOT NULL DEFAULT '',
+  aksi_tipe TEXT NOT NULL DEFAULT '',
+  judul TEXT NOT NULL DEFAULT '',
+  keputusan TEXT NOT NULL CHECK (keputusan IN ('diterima', 'diabaikan', 'selesai', 'buat', 'tidak_cocok', 'dievaluasi')),
+  alasan TEXT NOT NULL DEFAULT '',
+  hasil_json TEXT NOT NULL DEFAULT '{}',
+  data_tipis INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  UNIQUE (kedai, sumber_jenis, referensi_id)
+);
+CREATE INDEX IF NOT EXISTS idx_grow_keputusan_kedai_created ON grow_keputusan_riwayat (kedai, created_at DESC);
+
+-- 21. grow_select_sesi (konteks sesi SELECT bercabang untuk bos, kedaluwarsa 30 menit)
+CREATE TABLE IF NOT EXISTS grow_select_sesi (
+  id TEXT PRIMARY KEY,
+  kedai TEXT NOT NULL,
+  pintu TEXT NOT NULL,
+  bahasa TEXT NOT NULL DEFAULT 'ms',
+  tingkat INTEGER NOT NULL DEFAULT 1,
+  tahap TEXT NOT NULL DEFAULT 'pilihan' CHECK (tahap IN ('pilihan', 'tindakan')),
+  jalur_json TEXT NOT NULL DEFAULT '[]',
+  riwayat_json TEXT NOT NULL DEFAULT '[]',
+  pilihan_json TEXT NOT NULL DEFAULT '[]',
+  tindakan_json TEXT NOT NULL DEFAULT '{}',
+  sumber TEXT NOT NULL DEFAULT 'aturan' CHECK (sumber IN ('ai', 'aturan')),
+  status_respon TEXT NOT NULL DEFAULT '' CHECK (status_respon IN ('', 'buat', 'tidak_cocok')),
+  direspon_pada TEXT,
+  oleh_nama TEXT NOT NULL DEFAULT '',
+  version INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  expires_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_grow_select_sesi_kedai_exp ON grow_select_sesi (kedai, expires_at DESC);
+
