@@ -107,10 +107,112 @@ function computeServerOrderPricing({ menuRow, qty, itemsStr, meja, pajakCfg, men
   };
 }
 
+function isExactSen(a, b) {
+  const na = Number(a);
+  const nb = Number(b);
+  if (!Number.isFinite(na) || !Number.isFinite(nb)) return false;
+  return Math.round(na * 100) === Math.round(nb * 100);
+}
+
+function mergeOrderMetaPreservingPricing(existingItemsStr, incomingItemsStr) {
+  const origMeta = parseOrderMetaServer(existingItemsStr);
+  const incMeta = parseOrderMetaServer(incomingItemsStr);
+  const merged = { ...origMeta };
+  if (incMeta.c !== undefined) merged.c = incMeta.c;
+  else if (incomingItemsStr !== undefined && incMeta.c === undefined) delete merged.c;
+  if (incMeta.g !== undefined) merged.g = incMeta.g;
+  if (incMeta.src !== undefined && !origMeta.src) merged.src = incMeta.src;
+  if (incMeta.pay !== undefined) merged.pay = incMeta.pay;
+  if (incMeta.tip === 'takeaway' || incMeta.tip === 'dine') merged.tip = incMeta.tip;
+  // Snapshot varian (v) selalu dipertahankan agar harga tambahan varian tidak bisa dihapus dari client
+  if (origMeta.v) merged.v = origMeta.v;
+  else delete merged.v;
+  if (!Object.keys(merged).length) return '';
+  return JSON.stringify(merged).slice(0, 255);
+}
+
+function computeSnapshotOrderPricing({
+  existing,
+  qtyOverride,
+  diskonOverride,
+  diskonManualOverride,
+  mejaOverride,
+  itemsOverride,
+  pajakCfg,
+  currency,
+}) {
+  const safeQty = qtyOverride !== undefined
+    ? Math.max(1, parseInt(qtyOverride, 10) || 1)
+    : Math.max(1, parseInt(existing && existing.qty, 10) || 1);
+  const origDiscPersen = Math.min(100, Math.max(0, Math.floor(Number(existing && existing.diskon) || 0)));
+  const snapHargaUnit = roundSen(Math.max(0, Number(existing && existing.harga) || 0));
+  const rawHargaAsli = Number(existing && existing.harga_asli) || 0;
+  const snapHargaAsli = rawHargaAsli > 0
+    ? roundSen(rawHargaAsli)
+    : (origDiscPersen > 0 && origDiscPersen < 100
+      ? roundSen(snapHargaUnit / (1 - origDiscPersen / 100))
+      : snapHargaUnit);
+
+  let discPersen = origDiscPersen;
+  let hargaUnit = snapHargaUnit;
+  let diskonPersenChanged = false;
+  if (diskonOverride !== undefined && Number.isFinite(Number(diskonOverride))) {
+    const nextDisc = Math.min(100, Math.max(0, Math.floor(Number(diskonOverride))));
+    if (nextDisc !== origDiscPersen) {
+      discPersen = nextDisc;
+      diskonPersenChanged = true;
+      hargaUnit = roundSen((snapHargaAsli * (100 - nextDisc)) / 100);
+    }
+  }
+
+  const subtotal = roundSen(hargaUnit * safeQty);
+  const rawDiskonManual = (diskonManualOverride !== undefined && diskonManualOverride !== null && String(diskonManualOverride).trim() !== '')
+    ? Number(diskonManualOverride)
+    : 0;
+  const diskonManual = Number.isFinite(rawDiskonManual) ? roundSen(Math.max(0, rawDiskonManual)) : 0;
+  const diskonManualExceeds = diskonManual > subtotal + 1e-9;
+  const diskonManualCapped = Math.min(subtotal, diskonManual);
+  const subtotalSetelahDiskon = roundSen(Math.max(0, subtotal - diskonManualCapped));
+
+  const itemsForMeta = itemsOverride !== undefined ? itemsOverride : (existing && existing.items);
+  const meta = parseOrderMetaServer(itemsForMeta);
+  const mejaStr = String(mejaOverride !== undefined ? mejaOverride : (existing && existing.meja) || '').trim();
+  const tipeOrder = meta.tip === 'takeaway' || /^(take\s*away|bungkus)$/i.test(mejaStr)
+    ? 'takeaway'
+    : 'dine';
+  const tax = hitungPajakDanServiceServer(subtotalSetelahDiskon, pajakCfg, tipeOrder, currency);
+
+  return {
+    snapHargaUnit,
+    snapHargaAsli,
+    origDiscPersen,
+    discPersen,
+    diskonPersenChanged,
+    hargaUnit,
+    qty: safeQty,
+    subtotal,
+    diskonManual: diskonManualCapped,
+    diskonManualRaw: diskonManual,
+    diskonManualExceeds,
+    subtotalSetelahDiskon,
+    tipeOrder,
+    servicePersen: tax.servicePersen,
+    serviceNilai: tax.serviceNilai,
+    pajakPersen: tax.pajakPersen,
+    pajakLabel: tax.pajakLabel,
+    pajakNilai: tax.pajakNilai,
+    termasukPajak: tax.termasukPajak,
+    totalDenganPajak: tax.totalAkhir,
+  };
+}
+
 export {
   ORDER_TOTAL_TOLERANCE,
+  isExactSen,
   parseOrderMetaServer,
+  mergeOrderMetaPreservingPricing,
   getLabelPajakServer,
   hitungPajakDanServiceServer,
   computeServerOrderPricing,
+  computeSnapshotOrderPricing,
 };

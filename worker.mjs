@@ -9,7 +9,7 @@ import { PIN_LOGIN_MAX_ATTEMPTS, checkLoginRateLimit, recordLoginFailure, safeEq
 import { getOtpFromEmail, isResendConfigured, sendTelegramPaymentNotification, answerTelegramCallback, editTelegramMessageText, handleUnhandledErrorSafe, sendBackupAlertEmail, sendBackupAlertTelegram } from './worker/alert.mjs';
 import { PUBLIC_KATALOG_SETTINGS, maskMenuForRole, broadcastMaskedMenuEvent, broadcastMenuUpdates, applyMenuPatchForBos, parseMenuVarianListServer, getShopMenuVersion, bumpShopMenuVersion } from './worker/menu.mjs';
 import { SATUAN_BAHAN_LIST, ALASAN_KURANG_BAHAN_LIST, normalisasiAlasanKurangBahan, normalisasiSatuan, satuanSekeluarga, keBasisSatuan, dariBasisSatuan, decimalToScaledBigInt, scaledBigIntToNumber, preparePergerakanStok, prepareLogStok, formatBahanRow, hitungDetailPorsiDariRincian, hitungPorsiDariRincian, hitungInfoResepMenu, hitungUlangPorsiDariBahan, buildReturOrderStokStmts, buildVerifikasiOrdersPlan, getSemakPagiCandidates } from './worker/stok.mjs';
-import { ORDER_TOTAL_TOLERANCE, parseOrderMetaServer, hitungPajakDanServiceServer, computeServerOrderPricing } from './worker/pesanan.mjs';
+import { ORDER_TOTAL_TOLERANCE, isExactSen, parseOrderMetaServer, mergeOrderMetaPreservingPricing, hitungPajakDanServiceServer, computeServerOrderPricing, computeSnapshotOrderPricing } from './worker/pesanan.mjs';
 import { BACKUP_TIMEZONE, getShopCurrency, getShopTimezone, DEFAULT_SHOP_TIMEZONE, resolveShopTzAndCurrency, GROW_ALLOWED_BAHASA, normalizeGrowBahasa, getShopBahasa, setShopBahasa } from './worker/toko.mjs';
 import { getGrowTimeBounds, GROW_AI_DEFAULT_BASE_URL, GROW_AI_DEFAULT_MODEL_MAX, GROW_AI_DEFAULT_MODEL_FLASH, GROW_AI_MONTHLY_CAP_RM, GROW_SELECT_SESSION_TTL_MS, GROW_SELECT_MAX_DEPTH, GROW_SELECT_ALLOWED_PINTU, GROW_AI_USD_TO_RM, GROW_AI_MODEL_RATES_USD_PER_1M, GROW_NIGHTLY_CRON, GROW_NIGHTLY_BATCH_SIZE, GROW_MIN_SALES_DAYS_FOR_AI, GROW_AI_MAX_SARAN_HARIAN, GROW_AI_DISKON_MIN, GROW_AI_DISKON_MAX, GROW_AI_HARGA_MIN_RATIO, GROW_AI_HARGA_MAX_RATIO, ensureGrowSaranTable, ensureGrowAiTables, validateGrowAksi, parseGrowAksiSafe, formatGrowSaranRow, writeGrowSaranLog, computeGrowRingkasan, buildGrowSaranKandidat, getGrowModelMax, getGrowModelFlash, getGrowAiBaseUrl, getGrowAiApiKey, getGrowNightlyCursor, setGrowNightlyCursor, recordGrowKeputusan, loadGrowKeputusan30Hari, buildRecentRejectedSaranKeys, computeGrowAiCostRm, getGrowAiMonthlyUsage, recordGrowAiUsage, insertGrowSaranCandidates, computeGrowPeriodTotals, computeGrowSalesDayStats, loadGrowCandidateMaps, getGrowThinDataText, computeGrowSaranOutcomes, validateAiGrowSaranItem, callOpenRouterJson, buildGrowFallbackBriefing, buildGrowDemoBriefing, formatGrowBriefingRow, formatGrowMingguanRow, buildGrowDailySystemPrompt, maybeGenerateGrowWeeklyReport } from './worker/grow.mjs';
 import { getGrowSelectDoors, computeGrowSelectMetrics, pickGrowSelectMostImportant, generateGrowSelectOptionsStep, generateGrowSelectActionStep, formatGrowSelectSessionResponse } from './worker/grow-select.mjs';
@@ -6617,6 +6617,13 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         }
         const clientHargaRaw = raw?.harga;
         const clientTotalRaw = raw?.total;
+        const clientDiskonManualRaw = raw?.diskon_manual;
+        if (clientDiskonManualRaw !== undefined && clientDiskonManualRaw !== null && String(clientDiskonManualRaw).trim() !== '') {
+          const dm = Number(clientDiskonManualRaw);
+          if (Number.isFinite(dm) && dm > 0 && (auth.isKatalog || (auth.role !== 'bos' && auth.role !== 'kasir'))) {
+            return json({ ok: false, error: 'Hanya BOS atau Kasir yang boleh memberi diskon manual.' }, 403);
+          }
+        }
         const clientHargaNum = (clientHargaRaw !== undefined && clientHargaRaw !== null && String(clientHargaRaw).trim() !== '')
           ? Number(clientHargaRaw) : null;
         const clientTotalNum = (clientTotalRaw !== undefined && clientTotalRaw !== null && String(clientTotalRaw).trim() !== '')
@@ -6952,9 +6959,60 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           return json({ ok: false, error: 'Field qty tidak boleh diubah lewat /api/order/update. Gunakan /api/order/split.' }, 400);
         }
         const curStatus = String(existing.status || '').toLowerCase();
-        if (curStatus === 'selesai' && raw.status !== undefined && String(raw.status).toLowerCase() !== 'selesai') {
-          return json({ ok: false, error: 'Order selesai terkunci, tidak bisa diubah statusnya.' }, 409);
+        const isBosOrKasir = auth.role === 'bos' || auth.role === 'kasir';
+
+        // Tolak pergantian menu / menu_id pada pesanan yang sudah dibuat
+        if (raw.menu !== undefined && String(raw.menu).trim() !== String(existing.menu || '').trim()) {
+          return json({ ok: false, error: 'Menu pesanan tidak boleh diubah. Batalkan lalu buat order baru.' }, 400);
         }
+        if (raw.menu_id !== undefined && String(raw.menu_id).trim() !== String(existing.menu_id || '').trim()) {
+          return json({ ok: false, error: 'menu_id pesanan tidak boleh diubah.' }, 400);
+        }
+
+        // Kunci pesanan yang sudah dibayar / selesai atau batal
+        if (curStatus === 'selesai') {
+          const triesNonSelesai = raw.status !== undefined && String(raw.status).trim().toLowerCase() !== 'selesai';
+          const triesContentEdit =
+            (raw.meja !== undefined && String(raw.meja).trim() !== String(existing.meja || '').trim())
+            || (raw.harga !== undefined && !isExactSen(raw.harga, existing.harga))
+            || (raw.total !== undefined && !isExactSen(raw.total, existing.total))
+            || (raw.harga_asli !== undefined && Number(raw.harga_asli) !== Number(existing.harga_asli || 0))
+            || (raw.diskon !== undefined && Number(raw.diskon) !== Number(existing.diskon || 0))
+            || (raw.diskon_manual !== undefined && Number(raw.diskon_manual) > 0)
+            || (raw.items !== undefined && String(raw.items || '').slice(0, 255) !== String(existing.items || ''))
+            || (raw.bayar !== undefined && String(raw.bayar || '') !== String(existing.bayar || ''));
+          if (triesNonSelesai || triesContentEdit) {
+            return json({
+              ok: false,
+              code: 'ORDER_LOCKED',
+              error: 'Order selesai terkunci, tidak bisa diubah status maupun isinya.',
+              row: existing,
+            }, 409);
+          }
+          return json({ ok: true, alreadyLocked: true, row: existing });
+        }
+        if (curStatus === 'batal') {
+          const triesNonBatal = raw.status !== undefined && String(raw.status).trim().toLowerCase() !== 'batal';
+          const triesContentEdit =
+            raw.meja !== undefined
+            || raw.harga !== undefined
+            || raw.total !== undefined
+            || raw.harga_asli !== undefined
+            || raw.diskon !== undefined
+            || raw.diskon_manual !== undefined
+            || raw.items !== undefined
+            || raw.bayar !== undefined;
+          if (triesNonBatal || triesContentEdit) {
+            return json({
+              ok: false,
+              code: 'ORDER_LOCKED',
+              error: 'Order batal terkunci, tidak bisa diubah lagi.',
+              row: existing,
+            }, 409);
+          }
+          return json({ ok: true, row: existing });
+        }
+
         if (raw.status !== undefined) {
           const nextStatus = String(raw.status).trim().toLowerCase();
           if ((auth.role === 'pelayan' || auth.role === 'dapur') && nextStatus === 'selesai') {
@@ -6962,19 +7020,204 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           }
         }
 
+        // Batasi peran untuk perubahan isi/harga/diskon/pembayaran
+        const touchesPriceOrDiscount =
+          raw.harga !== undefined
+          || raw.total !== undefined
+          || raw.harga_asli !== undefined
+          || raw.diskon !== undefined
+          || raw.diskon_manual !== undefined;
+        const touchesPaymentFields = raw.bayar !== undefined || raw.kasir !== undefined;
+        const changesMeja = raw.meja !== undefined && String(raw.meja).trim() !== String(existing.meja || '').trim();
+        const changesItems = raw.items !== undefined && String(raw.items || '').slice(0, 255) !== String(existing.items || '');
+        if (!isBosOrKasir && (touchesPriceOrDiscount || touchesPaymentFields || changesMeja || changesItems)) {
+          return json({
+            ok: false,
+            code: 'ROLE_FORBIDDEN',
+            error: 'Peran "' + auth.role + '" tidak diizinkan mengubah harga, diskon, isi, meja, atau pembayaran pesanan.',
+          }, 403);
+        }
+
+        // Validasi nilai diskon manual & diskon persen bila dikirim oleh bos/kasir
+        const hasDiskonPersen = raw.diskon !== undefined && raw.diskon !== null && String(raw.diskon).trim() !== '';
+        let reqDiskonPersen = undefined;
+        if (hasDiskonPersen) {
+          const numD = Number(raw.diskon);
+          if (!Number.isFinite(numD) || numD < 0 || numD > 100) {
+            return json({ ok: false, error: 'Diskon persen harus antara 0 sampai 100.' }, 400);
+          }
+          reqDiskonPersen = Math.floor(numD);
+        }
+        const hasDiskonManual = raw.diskon_manual !== undefined && raw.diskon_manual !== null && String(raw.diskon_manual).trim() !== '';
+        let reqDiskonManual = 0;
+        if (hasDiskonManual) {
+          const numDm = Number(raw.diskon_manual);
+          if (!Number.isFinite(numDm) || numDm < 0) {
+            return json({ ok: false, error: 'Diskon manual harus berupa angka 0 atau lebih.' }, 400);
+          }
+          reqDiskonManual = numDm;
+        }
+
         const patch = {};
         if (raw.status !== undefined) patch.status = String(raw.status).trim().toLowerCase();
-        if (raw.meja !== undefined) patch.meja = String(raw.meja).trim();
-        if (raw.harga !== undefined) patch.harga = String(raw.harga);
-        if (raw.total !== undefined) patch.total = String(raw.total);
-        if (raw.diskon !== undefined && Number.isFinite(Number(raw.diskon))) patch.diskon = Math.min(100, Math.max(0, Math.floor(Number(raw.diskon))));
-        if (raw.pelayan !== undefined) patch.pelayan = String(raw.pelayan || '');
-        if (raw.kasir !== undefined) patch.kasir = String(raw.kasir || '');
-        if (raw.bayar !== undefined) patch.bayar = String(raw.bayar || '');
-        if (raw.items !== undefined) patch.items = String(raw.items || '').slice(0, 255);
-        if (!Object.keys(patch).length) return json({ ok: false, error: 'Tidak ada data valid untuk diupdate.' }, 400);
+        if (raw.meja !== undefined && isBosOrKasir) patch.meja = String(raw.meja).trim();
+        if (raw.pelayan !== undefined) patch.pelayan = String(raw.pelayan || '').slice(0, 60);
+        if (raw.kasir !== undefined && isBosOrKasir) patch.kasir = String(raw.kasir || '').slice(0, 60);
+        if (raw.bayar !== undefined && isBosOrKasir) patch.bayar = String(raw.bayar || '').slice(0, 40);
+        if (raw.items !== undefined && isBosOrKasir) {
+          // Pertahankan snapshot varian (v) agar harga tambahan varian tidak bisa dihapus diam-diam
+          patch.items = mergeOrderMetaPreservingPricing(existing.items, String(raw.items || '').slice(0, 255));
+        }
+
+        const isFinishing = patch.status === 'selesai' && curStatus !== 'selesai';
+        let priceAdjusted = false;
+        let selisihTotal = 0;
+        let priceNotice = '';
+        let pricingSnapshot = null;
+        let diskonAudit = null;
+        let clientCompareVal = null;
+
+        // Server selalu menghitung ulang harga/diskon/pajak/service dari snapshot pesanan di database
+        if (isBosOrKasir && (touchesPriceOrDiscount || isFinishing || changesMeja || changesItems)) {
+          const [pajakSettingRow, currencyRow] = await Promise.all([
+            d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', ['pajak_' + auth.kode]),
+            getShopCurrency(env, auth.kode),
+          ]);
+          const pajakCfg = parseJsonSafe(pajakSettingRow && pajakSettingRow.value, {});
+          pricingSnapshot = computeSnapshotOrderPricing({
+            existing,
+            diskonOverride: reqDiskonPersen,
+            diskonManualOverride: hasDiskonManual ? reqDiskonManual : undefined,
+            mejaOverride: patch.meja !== undefined ? patch.meja : existing.meja,
+            itemsOverride: patch.items !== undefined ? patch.items : existing.items,
+            pajakCfg,
+            currency: currencyRow,
+          });
+          if (hasDiskonManual && pricingSnapshot.diskonManualExceeds) {
+            return json({
+              ok: false,
+              code: 'DISKON_INVALID',
+              error: 'Diskon manual (' + pricingSnapshot.diskonManualRaw + ') tidak boleh melebihi subtotal pesanan (' + pricingSnapshot.subtotal + ').',
+              serverSubtotal: pricingSnapshot.subtotal,
+              serverTotal: pricingSnapshot.totalDenganPajak,
+            }, 400);
+          }
+
+          if (pricingSnapshot.diskonPersenChanged || pricingSnapshot.diskonManual > 0) {
+            diskonAudit = {
+              dariPersen: pricingSnapshot.origDiscPersen,
+              kePersen: pricingSnapshot.discPersen,
+              diskonManual: pricingSnapshot.diskonManual,
+              subtotalSebelum: pricingSnapshot.subtotal,
+              subtotalSesudah: pricingSnapshot.subtotalSetelahDiskon,
+              totalAkhir: pricingSnapshot.totalDenganPajak,
+            };
+          }
+
+          // Cek selisih kiriman klien hanya untuk deteksi & log (TIDAK dipakai untuk hitungan)
+          const hasClientTotal = raw.total !== undefined && raw.total !== null && String(raw.total).trim() !== '';
+          const hasClientHarga = raw.harga !== undefined && raw.harga !== null && String(raw.harga).trim() !== '';
+          const clientTotalNum = hasClientTotal ? Number(raw.total) : null;
+          const clientHargaNum = hasClientHarga ? Number(raw.harga) : null;
+          const tolEps = ORDER_TOTAL_TOLERANCE + 1e-9;
+          const validClientTotal = clientTotalNum !== null && Number.isFinite(clientTotalNum);
+          const validClientHarga = clientHargaNum !== null && Number.isFinite(clientHargaNum);
+          const expectedTotalForWrite = isFinishing ? pricingSnapshot.totalDenganPajak : pricingSnapshot.subtotalSetelahDiskon;
+          if (validClientTotal) {
+            const diffPreTax = Math.abs(clientTotalNum - pricingSnapshot.subtotalSetelahDiskon);
+            const diffWithTax = Math.abs(clientTotalNum - pricingSnapshot.totalDenganPajak);
+            if (diffPreTax > tolEps && diffWithTax > tolEps) {
+              priceAdjusted = true;
+              clientCompareVal = clientTotalNum;
+              selisihTotal = Math.round((expectedTotalForWrite - clientTotalNum) * 100) / 100;
+            }
+          } else if (validClientHarga) {
+            const diffHarga = Math.abs(clientHargaNum - pricingSnapshot.hargaUnit);
+            if (diffHarga > tolEps) {
+              priceAdjusted = true;
+              clientCompareVal = clientHargaNum;
+              selisihTotal = Math.round((pricingSnapshot.hargaUnit - clientHargaNum) * 100) / 100;
+            }
+          }
+
+          if (priceAdjusted) {
+            priceNotice = 'Total disesuaikan ke hitungan server ' + expectedTotalForWrite + ' (nilai dari klien: ' + clientCompareVal + ').';
+          }
+
+          if (isFinishing) {
+            patch.harga = String(pricingSnapshot.hargaUnit);
+            patch.diskon = pricingSnapshot.discPersen;
+            patch.total = String(pricingSnapshot.totalDenganPajak);
+          } else if (pricingSnapshot.diskonPersenChanged || pricingSnapshot.diskonManual > 0 || (priceAdjusted && (raw.total !== undefined || raw.harga !== undefined))) {
+            patch.harga = String(pricingSnapshot.hargaUnit);
+            patch.diskon = pricingSnapshot.discPersen;
+            patch.total = String(pricingSnapshot.subtotalSetelahDiskon);
+          }
+        }
+
+        if (!Object.keys(patch).length && !priceAdjusted) {
+          return json({ ok: false, error: 'Tidak ada data valid untuk diupdate.' }, 400);
+        }
 
         const now = new Date().toISOString();
+        const actor = getActorFromAuth(auth, auth.role ? auth.role.toUpperCase() : 'STAF');
+        const actorNama = String(actor.oleh_nama || auth.role.toUpperCase()).slice(0, 40);
+        const actorRole = String(actor.oleh_role || auth.role).slice(0, 20);
+        const actorOlehStr = (actorNama + ' (' + actorRole + ')').slice(0, 60);
+
+        const auditLogStmts = [];
+        if (priceAdjusted && pricingSnapshot) {
+          const expectedLogTotal = isFinishing ? pricingSnapshot.totalDenganPajak : pricingSnapshot.subtotalSetelahDiskon;
+          const logDetail = ('Update order ' + id + ' • ' + (existing.menu || existing.menu_id) + ' x' + (Number(existing.qty) || 1)
+            + ' • klien=' + (clientCompareVal !== null ? clientCompareVal : '-')
+            + ' • server=' + expectedLogTotal + ' (selisih=' + selisihTotal + ')'
+            + ' • oleh ' + actorOlehStr).slice(0, 255);
+          auditLogStmts.push(
+            env.DB.prepare(
+              'INSERT INTO logs (id, kedai, aksi, detail, oleh, dari, ke, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+            ).bind(
+              makeRowIdSafe('log_upd_prc_' + id.slice(0, 14) + '_' + Date.now().toString(36)),
+              auth.kode,
+              'SELISIH_TOTAL_ORDER',
+              logDetail,
+              actorOlehStr,
+              String(clientCompareVal !== null ? clientCompareVal : ''),
+              String(expectedLogTotal),
+              now,
+              now
+            )
+          );
+        }
+        if (diskonAudit) {
+          const parts = [];
+          if (diskonAudit.kePersen !== diskonAudit.dariPersen) {
+            parts.push('diskon ' + diskonAudit.dariPersen + '% -> ' + diskonAudit.kePersen + '%');
+          }
+          if (diskonAudit.diskonManual > 0) {
+            parts.push('diskon_manual=' + diskonAudit.diskonManual);
+          }
+          const logDetail = ('Order ' + id + ' • ' + (existing.menu || existing.menu_id) + ' x' + (Number(existing.qty) || 1)
+            + ' • ' + parts.join(', ')
+            + ' • sub=' + diskonAudit.subtotalSebelum + ' -> ' + diskonAudit.subtotalSesudah
+            + ' • total=' + diskonAudit.totalAkhir
+            + ' • oleh ' + actorOlehStr).slice(0, 255);
+          auditLogStmts.push(
+            env.DB.prepare(
+              'INSERT INTO logs (id, kedai, aksi, detail, oleh, dari, ke, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+            ).bind(
+              makeRowIdSafe('log_disc_' + id.slice(0, 16) + '_' + Date.now().toString(36)),
+              auth.kode,
+              'DISKON_MANUAL',
+              logDetail,
+              actorOlehStr,
+              String(diskonAudit.subtotalSebelum),
+              String(diskonAudit.subtotalSesudah),
+              now,
+              now
+            )
+          );
+        }
+
         const cols = Object.keys(patch);
         const sets = cols.map(c => c + ' = ?');
         sets.push('updated_at = ?');
@@ -7026,7 +7269,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           try {
             for (let attempt = 0; attempt < 2; attempt++) {
               try {
-                await env.DB.batch(plan.stmts);
+                await env.DB.batch([...plan.stmts, ...auditLogStmts]);
                 break;
               } catch (bErr) {
                 if (attempt === 0 && allowForce && isCheckConstraintError(bErr)) {
@@ -7052,17 +7295,13 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           const sebab = String(raw?.sebab ?? body?.sebab ?? ('Batal order dari status ' + curStatus)).trim();
           const ret = await buildReturOrderStokStmts(env, auth, existing, id, updateOrderStmt, now, sebab);
           if (ret.didRetur) {
-            await env.DB.batch(ret.stmts);
+            await env.DB.batch([...ret.stmts, ...auditLogStmts]);
             didReturBatch = true;
             updatedMenusFromRetur = ret.updatedMenus || [];
           }
         } else if (shouldLogBuang) {
           const updateOrderStmt = env.DB.prepare('UPDATE orders SET ' + sets.join(', ') + ' WHERE id = ?').bind(...vals);
           const sebabRaw = String(raw?.sebab ?? body?.sebab ?? ('Batal order dari status ' + curStatus)).trim();
-          const actor = getActorFromAuth(auth, auth.role ? auth.role.toUpperCase() : 'STAF');
-          const actorNama = String(actor.oleh_nama || auth.role.toUpperCase()).slice(0, 80);
-          const actorRole = String(actor.oleh_role || auth.role).slice(0, 30);
-          const olehStr = (actorNama + ' (' + actorRole + ')').slice(0, 60);
           const mId = existing.menu_id ? String(existing.menu_id) : null;
           let curStok = 0;
           if (mId) {
@@ -7085,21 +7324,28 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           });
           const logDetail = (existing.menu || mId || id) + ' x' + (Number(existing.qty) || 0)
             + ' • batal dari ' + curStatus + ' (buang, stok tidak kembali) • ' + sebabRaw
-            + ' • oleh ' + actorNama + ' (' + actorRole + ') • ' + now;
+            + ' • oleh ' + actorOlehStr + ' • ' + now;
           const logStmt = prepareLogStok(env, {
             kedai: auth.kode,
             aksi: 'BATAL_BUANG',
             detail: logDetail,
-            oleh: olehStr,
+            oleh: actorOlehStr,
             dari: curStatus,
             ke: 'batal',
             now,
           });
-          await env.DB.batch([updateOrderStmt, psStmt, logStmt]);
+          await env.DB.batch([updateOrderStmt, psStmt, logStmt, ...auditLogStmts]);
           didReturBatch = true;
         }
         if (!didReturBatch) {
-          await d1Run(env, 'UPDATE orders SET ' + sets.join(', ') + ' WHERE id = ?', vals);
+          if (auditLogStmts.length && cols.length) {
+            const updStmt = env.DB.prepare('UPDATE orders SET ' + sets.join(', ') + ' WHERE id = ?').bind(...vals);
+            await env.DB.batch([updStmt, ...auditLogStmts]);
+          } else if (auditLogStmts.length) {
+            await env.DB.batch(auditLogStmts);
+          } else {
+            await d1Run(env, 'UPDATE orders SET ' + sets.join(', ') + ' WHERE id = ?', vals);
+          }
         }
         const updated = await getD1RowById(env, 'orders', id);
         broadcastToKedai(env, ctx, auth.kode, 'order_updated', updated, ALL_SHOP_ROLES);
@@ -7111,12 +7357,38 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             detail: verifyMeta.logDetail,
           }, ['bos']);
         }
+        if (priceAdjusted && pricingSnapshot) {
+          broadcastToKedai(env, ctx, auth.kode, 'log_created', {
+            aksi: 'SELISIH_TOTAL_ORDER',
+            kedai: auth.kode,
+            order_id: id,
+            dari: String(clientCompareVal !== null ? clientCompareVal : ''),
+            ke: String(isFinishing ? pricingSnapshot.totalDenganPajak : pricingSnapshot.subtotalSetelahDiskon),
+          }, ['bos']);
+        }
+        if (diskonAudit) {
+          broadcastToKedai(env, ctx, auth.kode, 'log_created', {
+            aksi: 'DISKON_MANUAL',
+            kedai: auth.kode,
+            order_id: id,
+            oleh: actorOlehStr,
+            dari: String(diskonAudit.subtotalSebelum),
+            ke: String(diskonAudit.subtotalSesudah),
+          }, ['bos']);
+        }
         if (updatedMenusFromRetur.length) {
           await broadcastMenuUpdates(env, ctx, auth.kode, updatedMenusFromRetur);
         }
         const resp = { ok: true, row: updated };
         if (isAlreadyVerifiedRetry) resp.alreadyVerified = true;
         if (verifyMeta) resp.paksa = verifyMeta.paksa;
+        if (pricingSnapshot) {
+          resp.serverRecalculated = true;
+          resp.priceAdjusted = priceAdjusted;
+          resp.selisihTotal = selisihTotal;
+          resp.pricing = pricingSnapshot;
+          if (priceNotice) resp.priceNotice = priceNotice;
+        }
         return json(resp);
       }
       if (path === '/api/order/verifikasi-grup' && method === 'POST') {
@@ -7360,21 +7632,69 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
         const id = String(body?.id || '').trim();
         if (!id) return json({ ok: false, error: 'id order asal wajib diisi.' }, 400);
-        const rawQtyBayar = Number(body?.qtyBayar);
-        const qtyBayar = Math.floor(rawQtyBayar);
-        if (!Number.isFinite(rawQtyBayar) || rawQtyBayar !== qtyBayar || qtyBayar <= 0) {
-          return json({ ok: false, error: 'qtyBayar wajib bilangan bulat lebih dari 0.' }, 400);
-        }
         const existing = await getD1RowById(env, 'orders', id);
         if (!existing) return json({ ok: false, error: 'Order tidak ditemukan.' }, 404);
         if (String(existing.kedai || '').trim().toUpperCase() !== auth.kode) return json({ ok: false, error: 'Akses ditolak: beda warung.' }, 403);
         const curStatus = String(existing.status || '').toLowerCase();
         if (curStatus === 'selesai' || curStatus === 'batal') {
-          return json({ ok: false, error: 'Order berstatus "' + curStatus + '" tidak dapat di-split.' }, 409);
+          return json({ ok: false, code: 'ORDER_LOCKED', error: 'Order berstatus "' + curStatus + '" tidak dapat di-split.', row: existing }, 409);
         }
         const origQty = Math.floor(Number(existing.qty) || 0);
+        if (origQty <= 0) {
+          return json({ ok: false, error: 'Qty pesanan asal tidak valid.' }, 400);
+        }
+
+        const [pajakSettingRow, currencyRow] = await Promise.all([
+          d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', ['pajak_' + auth.kode]),
+          getShopCurrency(env, auth.kode),
+        ]);
+        const pajakCfg = parseJsonSafe(pajakSettingRow && pajakSettingRow.value, {});
+
+        // Validasi opsional split nominal / multi-pembayaran: jumlah semua split wajib persis sama dengan total server
+        if (Array.isArray(body?.splits)) {
+          if (!body.splits.length) {
+            return json({ ok: false, code: 'SPLIT_TOTAL_MISMATCH', error: 'Daftar splits tidak boleh kosong.' }, 400);
+          }
+          const origPricing = computeSnapshotOrderPricing({
+            existing,
+            qtyOverride: origQty,
+            pajakCfg,
+            currency: currencyRow,
+          });
+          let sumSplit = 0;
+          for (const sp of body.splits) {
+            const amt = typeof sp === 'object' && sp !== null ? Number(sp.total ?? sp.jumlah ?? sp.amount) : Number(sp);
+            if (!Number.isFinite(amt) || amt <= 0) {
+              return json({ ok: false, code: 'SPLIT_INVALID', error: 'Setiap nominal split harus lebih dari 0.' }, 400);
+            }
+            sumSplit += amt;
+          }
+          sumSplit = roundSen(sumSplit);
+          if (!isExactSen(sumSplit, origPricing.totalDenganPajak)) {
+            return json({
+              ok: false,
+              code: 'SPLIT_TOTAL_MISMATCH',
+              error: 'Jumlah semua split (' + sumSplit + ') harus sama persis dengan total server (' + origPricing.totalDenganPajak + ').',
+              serverTotal: origPricing.totalDenganPajak,
+              clientSum: sumSplit,
+              row: existing,
+            }, 400);
+          }
+        }
+
+        const rawQtyBayar = Number(body?.qtyBayar);
+        const qtyBayar = Math.floor(rawQtyBayar);
+        if (!Number.isFinite(rawQtyBayar) || rawQtyBayar !== qtyBayar || qtyBayar <= 0) {
+          return json({ ok: false, error: 'qtyBayar wajib bilangan bulat lebih dari 0.' }, 400);
+        }
         if (qtyBayar >= origQty) {
-          return json({ ok: false, error: 'qtyBayar harus kurang dari qty pesanan asal (' + origQty + ').' }, 400);
+          return json({
+            ok: false,
+            code: 'SPLIT_QTY_EXCEEDED',
+            error: 'qtyBayar harus kurang dari qty pesanan asal (' + origQty + ').',
+            origQty,
+            row: existing,
+          }, 400);
         }
 
         const splitRid = makeRowIdSafe(body?.rowId);
@@ -7385,22 +7705,118 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           }
         }
 
+        // Validasi diskon opsional untuk split (hanya bos/kasir, sudah dibatasi auth di atas)
+        const hasDiskonPersen = body?.diskon !== undefined && body?.diskon !== null && String(body.diskon).trim() !== '';
+        let reqDiskonPersen = undefined;
+        if (hasDiskonPersen) {
+          const numD = Number(body.diskon);
+          if (!Number.isFinite(numD) || numD < 0 || numD > 100) {
+            return json({ ok: false, error: 'Diskon persen harus antara 0 sampai 100.' }, 400);
+          }
+          reqDiskonPersen = Math.floor(numD);
+        }
+        const hasDiskonManual = body?.diskon_manual !== undefined && body?.diskon_manual !== null && String(body.diskon_manual).trim() !== '';
+        let reqDiskonManual = 0;
+        if (hasDiskonManual) {
+          const numDm = Number(body.diskon_manual);
+          if (!Number.isFinite(numDm) || numDm < 0) {
+            return json({ ok: false, error: 'Diskon manual harus berupa angka 0 atau lebih.' }, 400);
+          }
+          reqDiskonManual = numDm;
+        }
+
         const sisaQty = origQty - qtyBayar;
-        const unitHarga = Number(existing.harga) || 0;
-        const unitHargaAsli = Number(existing.harga_asli) || unitHarga;
-        const diskonBase = existing.diskon !== undefined ? Math.min(100, Math.max(0, Math.floor(Number(existing.diskon) || 0))) : 0;
-        const sisaTotalStr = body?.sisaTotal !== undefined ? String(body.sisaTotal) : String(Math.round(unitHarga * sisaQty * 100) / 100);
-        const paidTotalStr = body?.total !== undefined ? String(body.total) : String(Math.round(unitHarga * qtyBayar * 100) / 100);
-        const hargaAsliVal = body?.harga_asli !== undefined ? Math.round(Number(body.harga_asli) || 0) : Math.round(unitHargaAsli);
-        const diskonVal = body?.diskon !== undefined ? Math.min(100, Math.max(0, Math.floor(Number(body.diskon) || 0))) : diskonBase;
+        const itemsVal = body?.items !== undefined
+          ? mergeOrderMetaPreservingPricing(existing.items, String(body.items || '').slice(0, 255))
+          : String(existing.items || '').slice(0, 255);
+
+        const origPricingAll = computeSnapshotOrderPricing({
+          existing,
+          qtyOverride: origQty,
+          pajakCfg,
+          currency: currencyRow,
+        });
+        const paidPricing = computeSnapshotOrderPricing({
+          existing,
+          qtyOverride: qtyBayar,
+          diskonOverride: reqDiskonPersen,
+          diskonManualOverride: hasDiskonManual ? reqDiskonManual : undefined,
+          itemsOverride: itemsVal,
+          pajakCfg,
+          currency: currencyRow,
+        });
+        if (hasDiskonManual && paidPricing.diskonManualExceeds) {
+          return json({
+            ok: false,
+            code: 'DISKON_INVALID',
+            error: 'Diskon manual (' + paidPricing.diskonManualRaw + ') tidak boleh melebihi subtotal split (' + paidPricing.subtotal + ').',
+            serverSubtotal: paidPricing.subtotal,
+            serverTotal: paidPricing.totalDenganPajak,
+          }, 400);
+        }
+        const sisaPricing = computeSnapshotOrderPricing({
+          existing,
+          qtyOverride: sisaQty,
+          pajakCfg,
+          currency: currencyRow,
+        });
+
+        // Tolak jika nominal total/sisaTotal kiriman client tidak sama persis dengan hitungan server
+        if (body?.total !== undefined && body?.total !== null && String(body.total).trim() !== '') {
+          const clientPaidTotal = Number(body.total);
+          if (!Number.isFinite(clientPaidTotal) || !isExactSen(clientPaidTotal, paidPricing.totalDenganPajak)) {
+            return json({
+              ok: false,
+              code: 'SPLIT_TOTAL_MISMATCH',
+              error: 'Total split (' + body.total + ') tidak sesuai total server (' + paidPricing.totalDenganPajak + '). Muat ulang pesanan dan coba lagi.',
+              serverTotal: paidPricing.totalDenganPajak,
+              serverSubtotal: paidPricing.subtotalSetelahDiskon,
+              serverSisaTotal: sisaPricing.subtotal,
+              serverOrderTotal: origPricingAll.totalDenganPajak,
+              row: existing,
+            }, 400);
+          }
+        }
+        if (body?.sisaTotal !== undefined && body?.sisaTotal !== null && String(body.sisaTotal).trim() !== '') {
+          const clientSisaTotal = Number(body.sisaTotal);
+          if (!Number.isFinite(clientSisaTotal) || !isExactSen(clientSisaTotal, sisaPricing.subtotal)) {
+            return json({
+              ok: false,
+              code: 'SPLIT_TOTAL_MISMATCH',
+              error: 'Sisa total split (' + body.sisaTotal + ') tidak sesuai hitungan server (' + sisaPricing.subtotal + '). Muat ulang pesanan dan coba lagi.',
+              serverTotal: paidPricing.totalDenganPajak,
+              serverSubtotal: paidPricing.subtotalSetelahDiskon,
+              serverSisaTotal: sisaPricing.subtotal,
+              serverOrderTotal: origPricingAll.totalDenganPajak,
+              row: existing,
+            }, 400);
+          }
+        }
+
+        const sisaTotalStr = String(sisaPricing.subtotal);
+        const paidTotalStr = String(paidPricing.totalDenganPajak);
+        const hargaAsliVal = Math.round(paidPricing.snapHargaAsli);
+        const diskonVal = paidPricing.discPersen;
         const kasirVal = body?.kasir !== undefined ? String(body.kasir || '').slice(0, 60) : String(existing.kasir || '').slice(0, 60);
         const bayarVal = body?.bayar !== undefined ? String(body.bayar || '').slice(0, 40) : String(existing.bayar || '').slice(0, 40);
-        const itemsVal = body?.items !== undefined ? String(body.items || '').slice(0, 255) : String(existing.items || '').slice(0, 255);
         const now = new Date().toISOString();
 
-        const updOrigStmt = env.DB.prepare(
-          'UPDATE orders SET qty = ?, total = ?, updated_at = ? WHERE id = ? AND kedai = ?'
-        ).bind(sisaQty, sisaTotalStr, now, id, auth.kode);
+        // Atomic claim guard: cegah double-pay / balapan qty atau perubahan status yang membuat total bayar > qty asal
+        const claimRes = await d1Run(
+          env,
+          'UPDATE orders SET qty = ?, total = ?, updated_at = ? WHERE id = ? AND kedai = ? AND qty = ? AND status = ?',
+          [sisaQty, sisaTotalStr, now, id, auth.kode, origQty, String(existing.status || '')]
+        );
+        if (claimRes && claimRes.meta && Number(claimRes.meta.changes) === 0) {
+          const freshOrig = await getD1RowById(env, 'orders', id);
+          return json({
+            ok: false,
+            code: 'ORDER_CHANGED',
+            error: 'Qty atau status pesanan sudah berubah oleh transaksi lain. Muat ulang dan periksa sisa qty.',
+            row: freshOrig || existing,
+          }, 409);
+        }
+
         const insSplitStmt = env.DB.prepare(
           'INSERT INTO orders (id, kedai, meja, menu, menu_id, qty, status, harga, total, harga_asli, diskon, pelayan, kasir, bayar, items, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
         ).bind(
@@ -7411,7 +7827,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           String(existing.menu_id || ''),
           qtyBayar,
           'selesai',
-          String(existing.harga || '0'),
+          String(paidPricing.hargaUnit),
           paidTotalStr,
           hargaAsliVal,
           diskonVal,
@@ -7422,9 +7838,41 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           now,
           now
         );
+        const splitBatch = [insSplitStmt];
+        const hasSplitDiscAudit = paidPricing.diskonPersenChanged || paidPricing.diskonManual > 0;
+        if (hasSplitDiscAudit) {
+          const actor = getActorFromAuth(auth, kasirVal || auth.role.toUpperCase());
+          const actorOlehStr = (String(actor.oleh_nama || auth.role.toUpperCase()).slice(0, 40) + ' (' + String(actor.oleh_role || auth.role).slice(0, 16) + ')').slice(0, 60);
+          const dParts = [];
+          if (paidPricing.diskonPersenChanged) dParts.push('diskon ' + paidPricing.origDiscPersen + '% -> ' + paidPricing.discPersen + '%');
+          if (paidPricing.diskonManual > 0) dParts.push('diskon_manual=' + paidPricing.diskonManual);
+          const dDetail = ('Split ' + splitRid + ' dari ' + id + ' • ' + (existing.menu || existing.menu_id) + ' x' + qtyBayar
+            + ' • ' + dParts.join(', ') + ' • total=' + paidPricing.totalDenganPajak + ' • oleh ' + actorOlehStr).slice(0, 255);
+          splitBatch.push(
+            env.DB.prepare(
+              'INSERT INTO logs (id, kedai, aksi, detail, oleh, dari, ke, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+            ).bind(
+              makeRowIdSafe('log_sdisc_' + splitRid.slice(0, 14) + '_' + Date.now().toString(36)),
+              auth.kode,
+              'DISKON_MANUAL',
+              dDetail,
+              actorOlehStr,
+              String(paidPricing.subtotal),
+              String(paidPricing.subtotalSetelahDiskon),
+              now,
+              now
+            )
+          );
+        }
         try {
-          await env.DB.batch([updOrigStmt, insSplitStmt]);
+          await env.DB.batch(splitBatch);
         } catch (err) {
+          // Kembalikan qty & total pesanan asal bila insert split gagal
+          await d1Run(
+            env,
+            'UPDATE orders SET qty = ?, total = ?, updated_at = ? WHERE id = ? AND kedai = ?',
+            [origQty, String(existing.total || '0'), now, id, auth.kode]
+          ).catch(() => {});
           if (isDuplicateConstraintError(err)) {
             const dupSplit = await getD1RowById(env, 'orders', splitRid);
             const curOrig = await getD1RowById(env, 'orders', id);
@@ -7438,7 +7886,16 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         ]);
         broadcastToKedai(env, ctx, auth.kode, 'order_updated', originalRow, ALL_SHOP_ROLES);
         broadcastToKedai(env, ctx, auth.kode, 'order_created', createdSplit, ALL_SHOP_ROLES);
-        return json({ ok: true, originalRow, row: createdSplit });
+        if (hasSplitDiscAudit) {
+          broadcastToKedai(env, ctx, auth.kode, 'log_created', {
+            aksi: 'DISKON_MANUAL',
+            kedai: auth.kode,
+            order_id: splitRid,
+            dari: String(paidPricing.subtotal),
+            ke: String(paidPricing.subtotalSetelahDiskon),
+          }, ['bos']);
+        }
+        return json({ ok: true, originalRow, row: createdSplit, serverRecalculated: true, pricing: paidPricing });
       }
       if (path === '/api/order/delete' && method === 'POST') {
         if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);

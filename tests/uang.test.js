@@ -13116,10 +13116,335 @@ async function testKuotaServerCabangDanPro() {
   assert.strictEqual(uiLoc.href, 'tambahan.html', 'Konfirmasi kuota_penuh RM 29 menuju tambahan.html');
 }
 
+async function testHargaTotalOtoritatifDanSplit() {
+  const { default: worker, hashPin } = await getWorkerMod();
+  const KODE = 'KM-OTOR-1';
+  const nowIso = new Date().toISOString();
+  const pinBosHash = await hashPin('1111');
+  const pinKasHash = await hashPin('2222');
+  const pinPelHash = await hashPin('3333');
+  const pinDapHash = await hashPin('4444');
+  const env = makeMockWorkerEnv({
+    tables: {
+      licenses: [{
+        id: 'lic_otor_1',
+        kode_warung: KODE,
+        nama_warung: 'Warung Otoritatif',
+        aktif: 1,
+        tier: 'RM 99',
+        sampai_tanggal: '2099-12-31',
+        pin_bos: pinBosHash,
+        katalog: 1,
+        max_kasir: 5,
+        max_pelayan: 10,
+        max_dapur: 5,
+        max_meja: 999999,
+        max_menu: 999999,
+      }],
+      stafs: [
+        { id: 'st_o_kas', kedai: KODE, nama: 'Kasir Ani', peran: 'Kasir', pin: pinKasHash, dapur: '' },
+        { id: 'st_o_pel', kedai: KODE, nama: 'Pelayan Budi', peran: 'Pelayan', pin: pinPelHash, dapur: '' },
+        { id: 'st_o_dap', kedai: KODE, nama: 'Koki Cici', peran: 'Dapur', pin: pinDapHash, dapur: 'Dapur 1' },
+      ],
+      menus: [
+        { id: 'mn_o_nasi', kedai: KODE, nama: 'Nasi Lemak', harga: 12, modal: 6, dapur: 'Dapur 1', kategori: 'Makan', stok: 100, diskon: 0, cara_stok: 'porsi' },
+        { id: 'mn_o_teh', kedai: KODE, nama: 'Teh Tarik', harga: 5, modal: 2, dapur: 'Dapur 1', kategori: 'Minum', stok: 100, diskon: 0, cara_stok: 'porsi' },
+      ],
+      mejas: [{ id: 'mj_o_1', kedai: KODE, nama: 'Meja 1' }],
+      settings: [
+        { id: 'set_o_tz', key: 'tz_' + KODE, value: JSON.stringify({ tz: 'Asia/Kuala_Lumpur' }), created_at: nowIso, updated_at: nowIso },
+        { id: 'set_o_cur', key: 'mata_uang_' + KODE, value: JSON.stringify('MYR'), created_at: nowIso, updated_at: nowIso },
+        { id: 'set_o_tax', key: 'pajak_' + KODE, value: JSON.stringify({ mode: 'ms', pajakPersen: 6, servicePersen: 10, termasukPajak: false, serviceHanyaDineIn: true }), created_at: nowIso, updated_at: nowIso },
+      ],
+      orders: [],
+      logs: [],
+      pergerakan_stok: [],
+    },
+  });
+
+  const tokBos = (await callWorker(worker, env, '/api/auth/login-pin', 'POST', { kode_warung: KODE, pin: '1111', peran: 'bos' })).body.token;
+  const tokKas = (await callWorker(worker, env, '/api/auth/login-pin', 'POST', { kode_warung: KODE, pin: '2222', peran: 'kasir' })).body.token;
+  const tokPel = (await callWorker(worker, env, '/api/auth/login-pin', 'POST', { kode_warung: KODE, pin: '3333', peran: 'pelayan' })).body.token;
+  const tokDap = (await callWorker(worker, env, '/api/auth/login-pin', 'POST', { kode_warung: KODE, pin: '4444', peran: 'dapur' })).body.token;
+  const hBos = { 'X-Shop-Token': tokBos };
+  const hKas = { 'X-Shop-Token': tokKas };
+  const hPel = { 'X-Shop-Token': tokPel };
+  const hDap = { 'X-Shop-Token': tokDap };
+
+  // 1) Pelayan & Katalog kirim harga 0.01 lewat API langsung -> total tetap harga menu DB
+  const pelCheap = await callWorker(worker, env, '/api/order/create', 'POST', {
+    kode_warung: KODE,
+    rowId: 'ORD-O-PEL-CHEAP',
+    data: { meja: 'Meja 1', menu: 'Nasi Lemak', menu_id: 'mn_o_nasi', qty: 2, status: 'baru', harga: '0.01', total: '0.02', pelayan: 'Pelayan Budi' },
+  }, hPel);
+  assert.strictEqual(pelCheap.status, 200);
+  assert.strictEqual(Number(pelCheap.body.row.harga), 12);
+  assert.strictEqual(Number(pelCheap.body.row.total), 24);
+  assert.strictEqual(pelCheap.body.priceAdjusted, true);
+  assert.ok(env.DB._tables.logs.some((l) => l.aksi === 'SELISIH_TOTAL_ORDER' && String(l.detail).includes('ORD-O-PEL-CHEAP')));
+
+  const katCheap = await callWorker(worker, env, '/api/order/create', 'POST', {
+    kode_warung: KODE,
+    source: 'katalog',
+    rowId: 'ORD-O-KAT-CHEAP',
+    data: { meja: 'Meja 1', menu: 'Nasi Lemak', menu_id: 'mn_o_nasi', qty: 1, harga: '0.01', total: '0.01', pelayan: 'QR: Tamu' },
+  });
+  assert.strictEqual(katCheap.status, 200);
+  assert.strictEqual(katCheap.body.row.status, 'tunggu');
+  assert.strictEqual(Number(katCheap.body.row.harga), 12);
+  assert.strictEqual(Number(katCheap.body.row.total), 12);
+  assert.strictEqual(katCheap.body.priceAdjusted, true);
+  assert.ok(env.DB._tables.logs.some((l) => l.aksi === 'SELISIH_TOTAL_ORDER' && String(l.detail).includes('ORD-O-KAT-CHEAP')));
+
+  // 2) Pelayan, Dapur, dan Katalog ditolak ubah harga/total/diskon/items di /api/order/update
+  for (const [label, hdr] of [['pelayan', hPel], ['dapur', hDap]]) {
+    const rHarga = await callWorker(worker, env, '/api/order/update', 'POST', { kode_warung: KODE, id: 'ORD-O-PEL-CHEAP', data: { harga: '0.01', total: '0.02' } }, hdr);
+    assert.strictEqual(rHarga.status, 403, `${label} harus ditolak ubah harga/total`);
+    const rDisc = await callWorker(worker, env, '/api/order/update', 'POST', { kode_warung: KODE, id: 'ORD-O-PEL-CHEAP', data: { diskon: 50 } }, hdr);
+    assert.strictEqual(rDisc.status, 403, `${label} harus ditolak beri diskon`);
+    const rDm = await callWorker(worker, env, '/api/order/update', 'POST', { kode_warung: KODE, id: 'ORD-O-PEL-CHEAP', data: { diskon_manual: 5 } }, hdr);
+    assert.strictEqual(rDm.status, 403, `${label} harus ditolak beri diskon_manual`);
+    const rItems = await callWorker(worker, env, '/api/order/update', 'POST', { kode_warung: KODE, id: 'ORD-O-PEL-CHEAP', data: { items: JSON.stringify({ tip: 'takeaway' }) } }, hdr);
+    assert.strictEqual(rItems.status, 403, `${label} harus ditolak ubah items/tipe`);
+  }
+  const katUpd = await callWorker(worker, env, '/api/order/update', 'POST', { kode_warung: KODE, source: 'katalog', id: 'ORD-O-KAT-CHEAP', data: { harga: '0.01', total: '0.01' } });
+  assert.ok(katUpd.status === 401 || katUpd.status === 403, 'Katalog tanpa sesi staf harus ditolak di /api/order/update');
+  const katSplit = await callWorker(worker, env, '/api/order/split', 'POST', { kode_warung: KODE, source: 'katalog', id: 'ORD-O-PEL-CHEAP', qtyBayar: 1, total: '1' });
+  assert.ok(katSplit.status === 401 || katSplit.status === 403, 'Katalog harus ditolak di /api/order/split');
+
+  // 3) Kasir tambah item -> total naik sesuai harga database
+  const kasAdd = await callWorker(worker, env, '/api/order/create', 'POST', {
+    kode_warung: KODE,
+    rowId: 'ORD-O-KAS-TEH',
+    data: { meja: 'Meja 1', menu: 'Teh Tarik', menu_id: 'mn_o_teh', qty: 3, status: 'baru', harga: '1', total: '3', pelayan: 'Kasir Ani' },
+  }, hKas);
+  assert.strictEqual(kasAdd.status, 200);
+  assert.strictEqual(Number(kasAdd.body.row.harga), 5);
+  assert.strictEqual(Number(kasAdd.body.row.total), 15);
+  assert.strictEqual(kasAdd.body.priceAdjusted, true);
+
+  // 4) Harga menu diubah sesudah pesanan dibuat -> item lama tetap snapshot (12), item baru pakai harga baru (20)
+  const menuRow = env.DB._tables.menus.find((m) => m.id === 'mn_o_nasi');
+  menuRow.harga = 20;
+  const kasNew = await callWorker(worker, env, '/api/order/create', 'POST', {
+    kode_warung: KODE,
+    rowId: 'ORD-O-NEW-20',
+    data: { meja: 'Meja 1', menu: 'Nasi Lemak', menu_id: 'mn_o_nasi', qty: 1, status: 'baru', harga: '12', total: '12', pelayan: 'Kasir Ani' },
+  }, hKas);
+  assert.strictEqual(kasNew.status, 200);
+  assert.strictEqual(Number(kasNew.body.row.harga), 20, 'Item baru harus pakai harga menu DB terbaru (20)');
+  assert.strictEqual(Number(kasNew.body.row.total), 20);
+  assert.strictEqual(kasNew.body.priceAdjusted, true);
+
+  // Update item lama oleh kasir dengan percobaan harga 0.01 -> tetap snapshot 12 (2x12=24) dan log selisih
+  const updOldSnap = await callWorker(worker, env, '/api/order/update', 'POST', {
+    kode_warung: KODE,
+    id: 'ORD-O-PEL-CHEAP',
+    data: { harga: '0.01', total: '0.02' },
+  }, hKas);
+  assert.strictEqual(updOldSnap.status, 200);
+  assert.strictEqual(updOldSnap.body.priceAdjusted, true);
+  assert.strictEqual(Number(updOldSnap.body.row.harga), 12, 'Item lama wajib mempertahankan harga snapshot 12');
+  assert.strictEqual(Number(updOldSnap.body.row.total), 24, 'Item lama subtotal tetap 24 bukan 40 atau 0.02');
+  assert.ok(env.DB._tables.logs.some((l) => l.aksi === 'SELISIH_TOTAL_ORDER' && String(l.detail).includes('Update order ORD-O-PEL-CHEAP')));
+
+  // 5) Diskon manual oleh pelayan ditolak (di atas), oleh kasir/bos diterima & tercatat siapa + berapa; > subtotal ditolak
+  const dmTooBig = await callWorker(worker, env, '/api/order/update', 'POST', {
+    kode_warung: KODE,
+    id: 'ORD-O-KAS-TEH',
+    data: { diskon_manual: 99 },
+  }, hKas);
+  assert.strictEqual(dmTooBig.status, 400);
+  assert.strictEqual(dmTooBig.body.code, 'DISKON_INVALID');
+
+  const dmOk = await callWorker(worker, env, '/api/order/update', 'POST', {
+    kode_warung: KODE,
+    id: 'ORD-O-KAS-TEH',
+    data: { diskon_manual: 3 },
+  }, hKas);
+  assert.strictEqual(dmOk.status, 200);
+  assert.strictEqual(Number(dmOk.body.row.total), 12, '3x5=15 dikurangi diskon manual 3 = 12');
+  const dmLog = env.DB._tables.logs.find((l) => l.aksi === 'DISKON_MANUAL' && String(l.detail).includes('ORD-O-KAS-TEH'));
+  assert.ok(dmLog, 'Diskon manual kasir wajib tercatat di logs');
+  assert.ok(String(dmLog.oleh).includes('Kasir Ani') && String(dmLog.detail).includes('diskon_manual=3'), 'Log diskon harus mencatat siapa dan berapa');
+
+  // Diskon persen oleh bos juga tercatat
+  const dpBos = await callWorker(worker, env, '/api/order/update', 'POST', {
+    kode_warung: KODE,
+    id: 'ORD-O-NEW-20',
+    data: { diskon: 10 },
+  }, hBos);
+  assert.strictEqual(dpBos.status, 200);
+  assert.strictEqual(Number(dpBos.body.row.diskon), 10);
+  assert.strictEqual(Number(dpBos.body.row.harga), 18);
+  assert.strictEqual(Number(dpBos.body.row.total), 18);
+  assert.ok(env.DB._tables.logs.some((l) => l.aksi === 'DISKON_MANUAL' && String(l.detail).includes('ORD-O-NEW-20') && String(l.detail).includes('0% -> 10%')));
+
+  // 6) Split: kurang/lebih ditolak, array splits tidak pas ditolak, pas lolos (tetap harga snapshot 12 + svc 10% + SST 6% = 13.99), dobel bayar ditolak
+  const spLess = await callWorker(worker, env, '/api/order/split', 'POST', {
+    kode_warung: KODE,
+    id: 'ORD-O-PEL-CHEAP',
+    qtyBayar: 1,
+    rowId: 'ORD-O-SP-LESS',
+    total: '10.00',
+    sisaTotal: '12',
+  }, hKas);
+  assert.strictEqual(spLess.status, 400);
+  assert.strictEqual(spLess.body.code, 'SPLIT_TOTAL_MISMATCH');
+  assert.strictEqual(spLess.body.serverTotal, 13.99);
+
+  const spMore = await callWorker(worker, env, '/api/order/split', 'POST', {
+    kode_warung: KODE,
+    id: 'ORD-O-PEL-CHEAP',
+    qtyBayar: 1,
+    rowId: 'ORD-O-SP-MORE',
+    total: '14.50',
+    sisaTotal: '12',
+  }, hKas);
+  assert.strictEqual(spMore.status, 400);
+  assert.strictEqual(spMore.body.code, 'SPLIT_TOTAL_MISMATCH');
+
+  const spBadArr = await callWorker(worker, env, '/api/order/split', 'POST', {
+    kode_warung: KODE,
+    id: 'ORD-O-PEL-CHEAP',
+    qtyBayar: 1,
+    rowId: 'ORD-O-SP-ARR',
+    splits: [10, 10], // harus 27.98
+  }, hKas);
+  assert.strictEqual(spBadArr.status, 400);
+  assert.strictEqual(spBadArr.body.code, 'SPLIT_TOTAL_MISMATCH');
+
+  const spExact = await callWorker(worker, env, '/api/order/split', 'POST', {
+    kode_warung: KODE,
+    id: 'ORD-O-PEL-CHEAP',
+    qtyBayar: 1,
+    rowId: 'ORD-O-SP-OK',
+    kasir: 'Kasir Ani',
+    bayar: 'Tunai',
+    total: '13.99',
+    sisaTotal: '12',
+    splits: [13.99, 13.99],
+  }, hKas);
+  assert.strictEqual(spExact.status, 200);
+  assert.strictEqual(spExact.body.originalRow.qty, 1);
+  assert.strictEqual(Number(spExact.body.originalRow.total), 12);
+  assert.strictEqual(Number(spExact.body.row.harga), 12, 'Split harus memakai snapshot harga 12 bukan harga menu baru 20');
+  assert.strictEqual(Number(spExact.body.row.total), 13.99);
+
+  // Double pay: sisa qty sekarang tinggal 1 -> split qtyBayar=1 lagi harus ditolak (qtyBayar >= origQty)
+  const spDouble = await callWorker(worker, env, '/api/order/split', 'POST', {
+    kode_warung: KODE,
+    id: 'ORD-O-PEL-CHEAP',
+    qtyBayar: 1,
+    rowId: 'ORD-O-SP-DOUBLE',
+    total: '13.99',
+  }, hKas);
+  assert.strictEqual(spDouble.status, 400);
+  assert.strictEqual(spDouble.body.code, 'SPLIT_QTY_EXCEEDED');
+
+  // 7) Ubah pesanan yang sudah dibayar (selesai) ditolak 409
+  const updPaid = await callWorker(worker, env, '/api/order/update', 'POST', {
+    kode_warung: KODE,
+    id: 'ORD-O-SP-OK',
+    data: { total: '1.00', harga: '1.00' },
+  }, hBos);
+  assert.strictEqual(updPaid.status, 409);
+  assert.strictEqual(updPaid.body.code, 'ORDER_LOCKED');
+
+  const updPaidStatus = await callWorker(worker, env, '/api/order/update', 'POST', {
+    kode_warung: KODE,
+    id: 'ORD-O-SP-OK',
+    data: { status: 'batal' },
+  }, hBos);
+  assert.strictEqual(updPaidStatus.status, 409);
+  assert.strictEqual(updPaidStatus.body.code, 'ORDER_LOCKED');
+
+  const splitPaid = await callWorker(worker, env, '/api/order/split', 'POST', {
+    kode_warung: KODE,
+    id: 'ORD-O-SP-OK',
+    qtyBayar: 1,
+  }, hBos);
+  assert.strictEqual(splitPaid.status, 409);
+  assert.strictEqual(splitPaid.body.code, 'ORDER_LOCKED');
+
+  // 8) UI kasir.js: tampilkan pesan jelas & angka terbaru saat server menolak split / menyesuaikan harga
+  const kasirAlerts = [];
+  const kasirEls = {
+    kasirMsg: { textContent: '', className: '' },
+    kasirOrderMsg: { textContent: '', className: '' },
+    strukPrint: { innerText: '' },
+    strukInfo: { innerText: '' },
+    modalStruk: { style: { display: '' }, classList: { add() {}, remove() {} } },
+    modalSplit: { style: { display: '' }, classList: { add() {}, remove() {} } },
+    splitTitle: { innerText: '' },
+    splitDiskon: { value: '' },
+    splitBayarInp: { value: '50' },
+    splitItemsArea: { innerHTML: '' },
+    splitTotalInfo: { innerText: '' },
+    splitBayarArea: { style: { display: '' } },
+    splitKembalianInfo: { innerText: '' },
+    btnProsesSplit: { disabled: false, textContent: 'Bayar Split' },
+    pilihKasirArea: { innerHTML: '' },
+    pilihBayarArea: { innerHTML: '' },
+    listKasir: { innerHTML: '' },
+    statusKonek: { innerHTML: '' },
+    lastUpdate: { innerText: '' },
+  };
+  let reloadedOrders = 0;
+  const kCtx = makeBrowserEnv();
+  kCtx.alert = (m) => kasirAlerts.push(String(m));
+  kCtx.document.getElementById = (id) => kasirEls[id] || null;
+  kCtx.document.querySelectorAll = (sel) => sel === '.split-chk'
+    ? [{ checked: true, getAttribute: () => 'ORD-UI-1' }]
+    : [];
+  kCtx.document.querySelector = (sel) => sel.includes('ORD-UI-1') ? { value: '1' } : null;
+  kCtx.document.addEventListener = () => {};
+  kCtx.fetch = async (url) => {
+    if (url === '/api/order/split') {
+      return {
+        ok: false,
+        status: 400,
+        json: async () => ({
+          ok: false,
+          code: 'SPLIT_TOTAL_MISMATCH',
+          error: 'Total split (10) tidak sesuai total server (13.99).',
+          serverTotal: 13.99,
+          serverSisaTotal: 12,
+        }),
+      };
+    }
+    if (url === '/api/order/list') {
+      reloadedOrders++;
+      return { ok: true, status: 200, json: async () => ({ ok: true, rows: [] }) };
+    }
+    return { ok: true, status: 200, json: async () => ({ ok: true, rows: [] }) };
+  };
+  loadScript(kCtx, 'license.js');
+  loadScript(kCtx, 'bahasa.js');
+  loadScript(kCtx, 'offline.js');
+  kCtx.setKodeWarung(KODE);
+  kCtx.kmSetShopToken(KODE, 'kasir', 'tok-ui');
+  loadBootedModule(kCtx, 'kasir.js');
+  await new Promise((r) => setTimeout(r, 10));
+  vm.runInContext(`
+    db.stafs = [{ id: 's1', n: 'Kasir Ani', p: 'Kasir' }];
+    stafKasirDipilih = 'Kasir Ani';
+    bayarDipilih = 'Tunai';
+    _splitMeja = 'Meja 1';
+    db.orders = [{ id: 'ORD-UI-1', meja: 'Meja 1', menu: 'Nasi Lemak', menu_id: 'mn_o_nasi', qty: 2, status: 'baru', harga: 12, harga_asli: 12, total: 24, diskon: 0 }];
+  `, kCtx);
+  await vm.runInContext(`prosesSplitBill()`, kCtx);
+  assert.ok(kasirEls.kasirMsg.textContent.includes('13.99'), 'Pesan kasir harus memuat angka terbaru dari server (13.99)');
+  assert.ok(kasirEls.kasirMsg.className.includes('err'), 'Pesan penolakan harus ditandai error');
+  assert.ok(kasirAlerts.some((a) => a.includes('13.99')), 'Alert kasir harus memuat angka terbaru dari server');
+  assert.ok(reloadedOrders >= 1, 'Kasir harus memuat ulang daftar order setelah server menolak split');
+}
+
   await testVerifikasiKatalogDanStok();
   await testAturanAddonPerTier();
   await testKuotaServerCabangDanPro();
-  console.log('ALL_TESTS_PASSED (50/50 suites)');
+  await testHargaTotalOtoritatifDanSplit();
+  console.log('ALL_TESTS_PASSED (51/51 suites)');
 })().catch((err) => {
   console.error(err);
   process.exit(1);

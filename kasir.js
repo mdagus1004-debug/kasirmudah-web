@@ -254,10 +254,34 @@ async function bacaRowServer(c, id){
     throw e;
   }
 }
+let _lastPriceNoticesKasir = [];
+function catatNoticeHargaServerKasir(r, label){
+  if(!r || !r.priceAdjusted) return;
+  let txt = r.priceNotice || ('Total ' + (label || 'pesanan') + ' disesuaikan oleh server.');
+  if(_lastPriceNoticesKasir.indexOf(txt) === -1) _lastPriceNoticesKasir.push(txt);
+}
+function formatErrorHargaKasir(e, fallback){
+  let data = e && e.data && typeof e.data === 'object' ? e.data : {};
+  let msg = data.error || (e && e.message) || fallback || 'Gagal memproses.';
+  let extras = [];
+  if(data.serverTotal !== undefined && data.serverTotal !== null) extras.push('Total server: ' + FM(data.serverTotal));
+  if(data.serverSisaTotal !== undefined && data.serverSisaTotal !== null) extras.push('Sisa server: ' + FM(data.serverSisaTotal));
+  return extras.length ? (msg + ' (' + extras.join(', ') + ')') : msg;
+}
+function hitungRincianItemDenganDiskonKasir(itemSub, itemDiscManual, tipeOrder){
+  let sub = Math.max(0, Math.round((Number(itemSub) || 0) * 100) / 100);
+  let dm = Math.max(0, Math.min(sub, Math.round((Number(itemDiscManual) || 0) * 100) / 100));
+  let subAfter = Math.max(0, Math.round((sub - dm) * 100) / 100);
+  let tx = typeof window.hitungPajakDanService === 'function'
+    ? window.hitungPajakDanService(subAfter, null, tipeOrder)
+    : { servicePersen: 0, serviceNilai: 0, pajakPersen: 0, pajakLabel: 'PPN', pajakNilai: 0, termasukPajak: false, totalAkhir: subAfter };
+  return { sub, diskonManual: dm, subAfter, ...tx };
+}
 async function updDoc(c, id, d){
   if(isOrderSelesaiTerkunci(c, id, d)) throw new Error('Order selesai terkunci, tidak bisa diubah statusnya.');
   let prefix = API_PREFIX[c] || c;
   let r = await apiPost('/api/' + prefix + '/update', { kode_warung: KODE, id: id, data: d });
+  if(c === 'orders') catatNoticeHargaServerKasir(r, id);
   return r.row || { $id: id };
 }
 async function updDocAman(c, id, d){
@@ -705,21 +729,39 @@ async function selesaiMeja(meja, idx){
   let btnLunas = idx !== undefined ? document.getElementById('btnLunas_' + idx) : null;
   if(btnLunas){ btnLunas.disabled = true; btnLunas.textContent = TT('memproses','Memproses...'); }
   try{
+    _lastPriceNoticesKasir = [];
     let kem = bayarDipilih === 'Tunai' ? Math.max(0, Math.round((s.bayar - h.totalAkhir) * 100) / 100) : 0;
-    let sisaTotalBayar = h.totalAkhir;
+    let sisaDiskonManual = h.diskonTambahan || 0;
     let isOffline = !navigator.onLine;
+    let serverTotalAktual = 0;
     for(let i = 0; i < list.length; i++){
       let o = list[i]; let hd = hargaDiskon(o);
-      let totalFinal = 0;
-      if(i === list.length - 1){
-        totalFinal = Math.max(0, Math.round(sisaTotalBayar * 100) / 100);
-      } else {
-        let share = h.subDiskon > 0 ? (hd.total / h.subDiskon) : (1 / list.length);
-        totalFinal = Math.max(0, Math.round(h.totalAkhir * share * 100) / 100);
-        sisaTotalBayar = Math.max(0, sisaTotalBayar - totalFinal);
+      let itemDiscManual = 0;
+      if(sisaDiskonManual > 0){
+        if(i === list.length - 1){
+          itemDiscManual = Math.max(0, Math.min(hd.total, Math.round(sisaDiskonManual * 100) / 100));
+        } else {
+          let share = h.subDiskon > 0 ? (hd.total / h.subDiskon) : (1 / list.length);
+          itemDiscManual = Math.max(0, Math.min(hd.total, Math.round((h.diskonTambahan || 0) * share * 100) / 100));
+          sisaDiskonManual = Math.max(0, Math.round((sisaDiskonManual - itemDiscManual) * 100) / 100);
+        }
       }
+      let itemCalc = hitungRincianItemDenganDiskonKasir(hd.total, itemDiscManual, h.tipeOrder);
+      let totalFinal = itemCalc.totalAkhir;
       let updPayload = { status: 'selesai', kasir: stafKasirDipilih, bayar: bayarDipilih, total: String(totalFinal), harga_asli: Math.round(hd.hAsli), diskon: hd.disc };
-      await updDocAman('orders', o.id, updPayload);
+      if(itemDiscManual > 0) updPayload.diskon_manual = String(itemDiscManual);
+      let updatedRow = await updDocAman('orders', o.id, updPayload);
+      let savedTotal = (updatedRow && !updatedRow._offline && updatedRow.total !== undefined) ? toAngka(updatedRow.total) : totalFinal;
+      if(updatedRow && !updatedRow._offline && Math.abs(savedTotal - totalFinal) > 0.01){
+        let diffTxt = 'Total ' + o.menu + ' diperbarui server: ' + FM(savedTotal) + ' (sebelumnya ' + FM(totalFinal) + ').';
+        if(_lastPriceNoticesKasir.indexOf(diffTxt) === -1) _lastPriceNoticesKasir.push(diffTxt);
+      }
+      serverTotalAktual = Math.round((serverTotalAktual + savedTotal) * 100) / 100;
+    }
+    let noticeStr = _lastPriceNoticesKasir.join(' ');
+    if(noticeStr && Math.abs(serverTotalAktual - h.totalAkhir) > 0.01){
+      h = { ...h, totalAkhir: serverTotalAktual };
+      kem = bayarDipilih === 'Tunai' ? Math.max(0, Math.round((s.bayar - h.totalAkhir) * 100) / 100) : 0;
     }
     await tulisLogKasir('LUNAS_MEJA', meja + ' total ' + FM(h.totalAkhir) + (h.pajakNilai > 0 ? ' (' + h.pajakLabel + ' ' + FM(h.pajakNilai) + ')' : '') + ' bayar ' + bayarDipilih);
     strukTerakhir = buatStruk(meja, list, h, s.bayar, kem);
@@ -728,10 +770,12 @@ async function selesaiMeja(meja, idx){
     else { await loadAll(renderKasir); }
     document.getElementById('strukPrint').innerText = strukTerakhir;
     let m = document.getElementById('modalStruk'); m.style.display = 'flex'; m.classList.add('open');
-    document.getElementById('strukInfo').innerText = isOffline ? meja + ' lunas OFFLINE! Akan terkirim pas online.' : meja + ' ' + TT('lunas','lunas') + '! ' + (bayarDipilih === 'Tunai' ? TT('kembalian','Kembalian') + ' ' + FM(kem) : '(' + bayarDipilih + ')');
-    setMsgKasir(meja + ' lunas (' + bayarDipilih + ').', false);
+    document.getElementById('strukInfo').innerText = (isOffline ? meja + ' lunas OFFLINE! Akan terkirim pas online.' : meja + ' ' + TT('lunas','lunas') + '! ' + (bayarDipilih === 'Tunai' ? TT('kembalian','Kembalian') + ' ' + FM(kem) : '(' + bayarDipilih + ')')) + (noticeStr ? ' • ' + noticeStr : '');
+    setMsgKasir(noticeStr ? (meja + ' lunas. PERHATIAN: ' + noticeStr) : (meja + ' lunas (' + bayarDipilih + ').'), !!noticeStr);
   }catch(e){
-    setMsgKasir('Gagal memproses pembayaran: ' + e.message, true);
+    let errMsg = formatErrorHargaKasir(e, 'Gagal memproses pembayaran.');
+    setMsgKasir('Gagal memproses pembayaran: ' + errMsg, true);
+    if(navigator.onLine) await loadAll(renderKasir).catch(() => {});
   }finally{
     _sedangLunas = false;
     if(btnLunas){ btnLunas.disabled = false; btnLunas.textContent = TT('lunas','Lunas'); }
@@ -847,21 +891,27 @@ async function prosesSplitBill(){
   let btn = document.getElementById('btnProsesSplit');
   if(btn){ btn.disabled = true; btn.textContent = TT('memproses','Memproses...'); }
   try{
+    _lastPriceNoticesKasir = [];
     let kem = bayarDipilih === 'Tunai' ? Math.max(0, Math.round((bayarVal - h.totalAkhir) * 100) / 100) : 0;
-    let sisaTotalBayar = h.totalAkhir;
+    let sisaDiskonManual = h.diskonTambahan || 0;
+    let serverSplitTotal = 0;
     for(let i = 0; i < chosen.length; i++){
       let c = chosen[i];
       let o = c.orig;
       let hd = hargaDiskon(o);
       let partTotalBeforeTax = Math.round(hd.hAkhir * c.qtyBayar * 100) / 100;
-      let paidTotal = 0;
-      if(i === chosen.length - 1){
-        paidTotal = Math.max(0, Math.round(sisaTotalBayar * 100) / 100);
-      } else {
-        let share = h.subDiskon > 0 ? (partTotalBeforeTax / h.subDiskon) : (1 / chosen.length);
-        paidTotal = Math.max(0, Math.round(h.totalAkhir * share * 100) / 100);
-        sisaTotalBayar = Math.max(0, sisaTotalBayar - paidTotal);
+      let itemDiscManual = 0;
+      if(sisaDiskonManual > 0){
+        if(i === chosen.length - 1){
+          itemDiscManual = Math.max(0, Math.min(partTotalBeforeTax, Math.round(sisaDiskonManual * 100) / 100));
+        } else {
+          let share = h.subDiskon > 0 ? (partTotalBeforeTax / h.subDiskon) : (1 / chosen.length);
+          itemDiscManual = Math.max(0, Math.min(partTotalBeforeTax, Math.round((h.diskonTambahan || 0) * share * 100) / 100));
+          sisaDiskonManual = Math.max(0, Math.round((sisaDiskonManual - itemDiscManual) * 100) / 100);
+        }
       }
+      let itemCalc = hitungRincianItemDenganDiskonKasir(partTotalBeforeTax, itemDiscManual, h.tipeOrder);
+      let paidTotal = itemCalc.totalAkhir;
       if(c.qtyBayar < o.qty){
         let sisaQty = o.qty - c.qtyBayar;
         let sisaTotal = Math.round(hd.hAkhir * sisaQty * 100) / 100;
@@ -871,7 +921,7 @@ async function prosesSplitBill(){
           ? window.buildOrderMeta(origMeta)
           : (o.rawItems || '');
         let splitRid = makeRowId();
-        await apiPost('/api/order/split', {
+        let spPayload = {
           kode_warung: KODE,
           id: o.id,
           qtyBayar: c.qtyBayar,
@@ -883,18 +933,34 @@ async function prosesSplitBill(){
           harga_asli: Math.round(hd.hAsli),
           diskon: hd.disc,
           items: splitItems
-        });
-        o.qty = sisaQty;
-        o.total = sisaTotal;
+        };
+        if(itemDiscManual > 0) spPayload.diskon_manual = String(itemDiscManual);
+        let spRes = await apiPost('/api/order/split', spPayload);
+        catatNoticeHargaServerKasir(spRes, o.menu);
+        let savedSplitTotal = (spRes && spRes.row && spRes.row.total !== undefined) ? toAngka(spRes.row.total) : paidTotal;
+        serverSplitTotal = Math.round((serverSplitTotal + savedSplitTotal) * 100) / 100;
+        o.qty = spRes && spRes.originalRow ? toAngka(spRes.originalRow.qty) : sisaQty;
+        o.total = spRes && spRes.originalRow ? toAngka(spRes.originalRow.total) : sisaTotal;
       } else {
-        await updDocAman('orders', o.id, { status: 'selesai', kasir: stafKasirDipilih, bayar: bayarDipilih, total: String(paidTotal), harga_asli: Math.round(hd.hAsli), diskon: hd.disc });
+        let updPayload = { status: 'selesai', kasir: stafKasirDipilih, bayar: bayarDipilih, total: String(paidTotal), harga_asli: Math.round(hd.hAsli), diskon: hd.disc };
+        if(itemDiscManual > 0) updPayload.diskon_manual = String(itemDiscManual);
+        let updatedRow = await updDocAman('orders', o.id, updPayload);
+        let savedTotal = (updatedRow && !updatedRow._offline && updatedRow.total !== undefined) ? toAngka(updatedRow.total) : paidTotal;
+        serverSplitTotal = Math.round((serverSplitTotal + savedTotal) * 100) / 100;
         o.status = 'selesai';
         o.kasir = stafKasirDipilih;
         o.bayar = bayarDipilih;
-        o.total = paidTotal;
+        o.total = savedTotal;
         o.harga_asli = Math.round(hd.hAsli);
         o.diskon = hd.disc;
       }
+    }
+    let noticeStr = _lastPriceNoticesKasir.join(' ');
+    if(Math.abs(serverSplitTotal - h.totalAkhir) > 0.01){
+      let diffMsg = 'Total split diperbarui server: ' + FM(serverSplitTotal) + ' (sebelumnya ' + FM(h.totalAkhir) + ').';
+      noticeStr = noticeStr ? (noticeStr + ' ' + diffMsg) : diffMsg;
+      h = { ...h, totalAkhir: serverSplitTotal };
+      kem = bayarDipilih === 'Tunai' ? Math.max(0, Math.round((bayarVal - h.totalAkhir) * 100) / 100) : 0;
     }
     await tulisLogKasir('SPLIT_BILL', _splitMeja + ' split total ' + FM(h.totalAkhir) + ' bayar ' + bayarDipilih);
     strukTerakhir = buatStruk(_splitMeja, virtualList, h, bayarVal, kem, 'SPLIT');
@@ -907,10 +973,18 @@ async function prosesSplitBill(){
     }
     document.getElementById('strukPrint').innerText = strukTerakhir;
     let m = document.getElementById('modalStruk'); m.style.display = 'flex'; m.classList.add('open');
-    document.getElementById('strukInfo').innerText = 'Split Bill ' + _splitMeja + ' ' + TT('lunas','lunas') + '!';
-    setMsgKasir('Split Bill ' + _splitMeja + ' ' + TT('berhasil','berhasil') + '.', false);
+    document.getElementById('strukInfo').innerText = 'Split Bill ' + _splitMeja + ' ' + TT('lunas','lunas') + '!' + (noticeStr ? ' • ' + noticeStr : '');
+    setMsgKasir(noticeStr ? ('Split Bill ' + _splitMeja + ' berhasil. PERHATIAN: ' + noticeStr) : ('Split Bill ' + _splitMeja + ' ' + TT('berhasil','berhasil') + '.'), !!noticeStr);
   }catch(e){
-    alert(TT('gagal','Gagal') + ': ' + e.message);
+    let errMsg = formatErrorHargaKasir(e, 'Gagal memproses Split Bill.');
+    setMsgKasir('Split Bill ditolak: ' + errMsg, true);
+    alert(TT('gagal','Gagal') + ': ' + errMsg);
+    if(navigator.onLine){
+      await loadAll(renderKasir).catch(() => {});
+      if(e && e.data && (e.data.code === 'SPLIT_TOTAL_MISMATCH' || e.data.code === 'ORDER_CHANGED' || e.data.code === 'ORDER_LOCKED')){
+        bukaSplitBill(_splitMeja);
+      }
+    }
   }finally{
     _sedangLunas = false;
     if(btn){ btn.disabled = false; btn.textContent = TT('bayar_split','Bayar Split'); }
@@ -999,8 +1073,11 @@ async function addDocOrder(c, d, rowIdOverride){
   let prefix = API_PREFIX[c] || c;
   try{
     let r = await apiPost('/api/' + prefix + '/create', { kode_warung: KODE, rowId: rid, data: clean });
-    if(c === 'orders' && window.setStatusOrderLokal){
-      window.setStatusOrderLokal(rid, 'terkirim', { duplicateIgnored: !!r.duplicateIgnored }, KODE);
+    if(c === 'orders'){
+      catatNoticeHargaServerKasir(r, clean.menu || rid);
+      if(window.setStatusOrderLokal){
+        window.setStatusOrderLokal(rid, 'terkirim', { duplicateIgnored: !!r.duplicateIgnored }, KODE);
+      }
     }
     return r.duplicateIgnored ? { $id: rid, duplicateIgnored: true } : (r.row || { $id: rid });
   }catch(e){
@@ -1287,6 +1364,7 @@ async function kirimOrderKasir(){
   renderKeranjangKasir();
   let sisaGagal = [];
   try{
+    _lastPriceNoticesKasir = [];
     let isOffline = !navigator.onLine;
     for(let i = 0; i < snapshot.length; i++){
       let item = snapshot[i];
@@ -1333,9 +1411,14 @@ async function kirimOrderKasir(){
         throw errItem;
       }
     }
-    setMsgOrderKasir(isOffline ? TT('order_offline','Order disimpan OFFLINE! Akan terkirim pas online.') : TT('order_terkirim','Order terkirim ke Dapur & Bayar Meja!'), false);
-    if(isOffline) renderKasir();
-    else await loadAll(renderKasir);
+    let noticeOrder = _lastPriceNoticesKasir.join(' ');
+    if(isOffline){
+      setMsgOrderKasir(TT('order_offline','Order disimpan OFFLINE! Akan terkirim pas online.'), false);
+      renderKasir();
+    } else {
+      setMsgOrderKasir(noticeOrder ? (TT('order_terkirim','Order terkirim ke Dapur & Bayar Meja!') + ' PERHATIAN: ' + noticeOrder) : TT('order_terkirim','Order terkirim ke Dapur & Bayar Meja!'), !!noticeOrder);
+      await loadAll(renderKasir);
+    }
   }catch(e){
     if(sisaGagal.length){
       keranjangKasir = sisaGagal;
