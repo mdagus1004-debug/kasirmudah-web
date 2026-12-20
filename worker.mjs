@@ -5140,7 +5140,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const recalc = await hitungUlangPorsiDariBahan(env, auth.kode, [bahanId], now, new Map([[bahanId, stokSesudah]]));
         await env.DB.batch([updStmt, psStmt, ...recalc.stmts]);
         const updated = await getD1RowById(env, 'bahan', bahanId);
-        const versiMenu = await broadcastMenuUpdates(env, ctx, auth.kode, recalc.updatedMenus);
+        const versiMenu = await broadcastMenuUpdates(env, ctx, auth.kode, recalc.updatedMenus, { preloaded: recalc.preloaded });
         return json({
           ok: true,
           stok_baru: roundQty(updated?.stok ?? stokSesudah),
@@ -5220,7 +5220,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         });
         const recalc = await hitungUlangPorsiDariBahan(env, auth.kode, [bahanId], now, new Map([[bahanId, stokSesudah]]));
         await env.DB.batch([updStmt, psStmt, logStmt, ...recalc.stmts]);
-        const versiMenu = await broadcastMenuUpdates(env, ctx, auth.kode, recalc.updatedMenus);
+        const versiMenu = await broadcastMenuUpdates(env, ctx, auth.kode, recalc.updatedMenus, { preloaded: recalc.preloaded });
         if (auth.role === 'dapur') {
           return json({
             ok: true,
@@ -5329,7 +5329,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const recalc = await hitungUlangPorsiDariBahan(env, auth.kode, [bahanId], now, new Map([[bahanId, stokBaru]]));
         await env.DB.batch([updStmt, psStmt, logStmt, ...recalc.stmts]);
         const updated = await getD1RowById(env, 'bahan', bahanId);
-        const versiMenu = await broadcastMenuUpdates(env, ctx, auth.kode, recalc.updatedMenus);
+        const versiMenu = await broadcastMenuUpdates(env, ctx, auth.kode, recalc.updatedMenus, { preloaded: recalc.preloaded });
         return json({
           ok: true,
           stok_baru: roundQty(updated?.stok ?? stokBaru),
@@ -6708,6 +6708,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         ).bind(rid, auth.kode, meja, menu, menuId, qty, status, hargaStr, totalStr, hargaAsli, diskon, pelayan, kasir, bayar, items, now, now);
 
         let updatedMenusFromBahan = [];
+        let preloadedFromBahan = null;
         let batchStmts = [];
         const isTungguOrder = status === 'tunggu';
         const isResepMode = String(menuRow.cara_stok || '').trim().toLowerCase() === 'resep';
@@ -6846,6 +6847,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             const recalc = await hitungUlangPorsiDariBahan(env, auth.kode, touchedBahanIds, now, overrideMap, { allBahan });
             batchStmts.push(...recalc.stmts);
             updatedMenusFromBahan = recalc.updatedMenus;
+            preloadedFromBahan = recalc.preloaded || null;
             const menuStokSebelum = hitungPorsiDariRincian(rincianRows, bahanMap) ?? 0;
             const menuStokSesudah = recalc.porsiByMenuId.has(menuId) ? recalc.porsiByMenuId.get(menuId) : menuStokSebelum;
             batchStmts.push(
@@ -6929,7 +6931,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           }, ['bos']);
         }
         if (updatedMenusFromBahan.length) {
-          await broadcastMenuUpdates(env, ctx, auth.kode, updatedMenusFromBahan);
+          await broadcastMenuUpdates(env, ctx, auth.kode, updatedMenusFromBahan, { preloaded: preloadedFromBahan });
         }
         const resp = {
           ok: true,
@@ -7230,6 +7232,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const shouldLogBuang = isCancelling && (curStatus === 'masak' || curStatus === 'siap' || curStatus === 'antar');
         let didReturBatch = false;
         let updatedMenusFromRetur = [];
+        let preloadedFromRetur = null;
         let verifyMeta = null;
 
         if (isVerifying) {
@@ -7289,6 +7292,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           }
           didReturBatch = true;
           updatedMenusFromRetur = plan.updatedMenus || [];
+          preloadedFromRetur = plan.preloaded || null;
           verifyMeta = { paksa: plan.isPaksa, logAksi: plan.logAksi, logDetail: plan.logDetail };
         } else if (shouldReturnStock) {
           const updateOrderStmt = env.DB.prepare('UPDATE orders SET ' + sets.join(', ') + ' WHERE id = ?').bind(...vals);
@@ -7298,6 +7302,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             await env.DB.batch([...ret.stmts, ...auditLogStmts]);
             didReturBatch = true;
             updatedMenusFromRetur = ret.updatedMenus || [];
+            preloadedFromRetur = ret.preloaded || null;
           }
         } else if (shouldLogBuang) {
           const updateOrderStmt = env.DB.prepare('UPDATE orders SET ' + sets.join(', ') + ' WHERE id = ?').bind(...vals);
@@ -7377,7 +7382,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           }, ['bos']);
         }
         if (updatedMenusFromRetur.length) {
-          await broadcastMenuUpdates(env, ctx, auth.kode, updatedMenusFromRetur);
+          await broadcastMenuUpdates(env, ctx, auth.kode, updatedMenusFromRetur, { preloaded: preloadedFromRetur });
         }
         const resp = { ok: true, row: updated };
         if (isAlreadyVerifiedRetry) resp.alreadyVerified = true;
@@ -7536,7 +7541,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           detail: plan.logDetail,
         }, ['bos']);
         if (plan.updatedMenus && plan.updatedMenus.length) {
-          await broadcastMenuUpdates(env, ctx, auth.kode, plan.updatedMenus);
+          await broadcastMenuUpdates(env, ctx, auth.kode, plan.updatedMenus, { preloaded: plan.preloaded });
         }
         return json({
           ok: true,
@@ -7923,15 +7928,17 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const sebab = String(body?.sebab || ('Hapus order dari status ' + curStatus)).trim();
         const ret = await buildReturOrderStokStmts(env, auth, existing, id, delStmt, now, sebab);
         let updatedMenusFromRetur = [];
+        let preloadedFromRetur = null;
         if (ret.didRetur) {
           await env.DB.batch(ret.stmts);
           updatedMenusFromRetur = ret.updatedMenus || [];
+          preloadedFromRetur = ret.preloaded || null;
         } else {
           await d1Run(env, 'DELETE FROM orders WHERE id = ?', [id]);
         }
         broadcastToKedai(env, ctx, auth.kode, 'order_deleted', { id }, ALL_SHOP_ROLES);
         if (updatedMenusFromRetur.length) {
-          await broadcastMenuUpdates(env, ctx, auth.kode, updatedMenusFromRetur);
+          await broadcastMenuUpdates(env, ctx, auth.kode, updatedMenusFromRetur, { preloaded: preloadedFromRetur });
         }
         return json({ ok: true });
       }
@@ -8594,7 +8601,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
               }
             }
             if (plan.updatedMenus && plan.updatedMenus.length) {
-              await broadcastMenuUpdates(env, ctx, kKode, plan.updatedMenus);
+              await broadcastMenuUpdates(env, ctx, kKode, plan.updatedMenus, { preloaded: plan.preloaded });
             }
           }
         }

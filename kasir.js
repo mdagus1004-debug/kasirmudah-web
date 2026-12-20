@@ -572,7 +572,11 @@ function handlerKasir(ev, requestSync, meta, onRender){
       db.orders.splice(idx, 1);
       _dirtyOrderRenderKasir = true;
     }
-  } else if(ev.type === 'menu_created' || ev.type === 'menu_updated' || ev.type === 'menu_deleted'){
+  } else if(ev.type === 'menu_batch_updated'){
+    if(!applyMenuPatchListKasir(d.menus, d.versi_menu)){ doSync('menus'); return; }
+  } else if(ev.type === 'menu_updated'){
+    if(!applyMenuPatchListKasir(d && (d.id || d.$id) ? [d] : [], d && d.versi_menu)){ doSync('menus'); return; }
+  } else if(ev.type === 'menu_created' || ev.type === 'menu_deleted'){
     doSync('menus');
   } else if(/^(meja|staf|dapur)_/.test(ev.type) || ev.type === 'setting_changed' || ev.type === 'pengaturan_changed'){
     doSync('all');
@@ -583,6 +587,39 @@ function handlerKasir(ev, requestSync, meta, onRender){
     snapshotAtKasir = Date.now();
     try{ localStorage.setItem('km_cache_kasir_' + KODE, JSON.stringify({ ...db, at: snapshotAtKasir, versi_menu: versiMenuLokal || 1 })); }catch(e){}
   }
+}
+function mapMenuRowKasir(x){
+  let base = { id: x.$id || x.id, n: x.nama, h: toAngka(x.harga), modal: toAngka(x.modal), d: x.dapur, stok: parseStok(x.stok), diskon: Math.min(100, Math.max(0, toAngka(x.diskon))), foto: x.foto_url || x.foto || '', cara_stok: x.cara_stok === 'resep' ? 'resep' : 'porsi', ditandai_habis: Number(x.ditandai_habis) === 1, ditandai_habis_oleh: x.ditandai_habis_oleh || '', ditandai_habis_pada: x.ditandai_habis_pada || '' };
+  if(base.cara_stok === 'resep'){
+    base.dari_bahan = Boolean(x.dari_bahan);
+    base.cukup_porsi = x.cukup_porsi !== undefined ? (x.cukup_porsi === null ? null : parseStok(x.cukup_porsi)) : null;
+    base.pembatas = Array.isArray(x.pembatas) ? x.pembatas : [];
+    base.berbagi = Boolean(x.berbagi);
+    base.berbagi_bahan = Array.isArray(x.berbagi_bahan) ? x.berbagi_bahan : [];
+  }
+  return base;
+}
+function applyMenuPatchListKasir(list, versiMenu){
+  if(!Array.isArray(list) || !list.length) return false;
+  for(let i = 0; i < list.length; i++){
+    let x = list[i];
+    let mid = x && (x.id || x.$id);
+    if(!mid || x.nama === undefined) return false;
+  }
+  for(let i = 0; i < list.length; i++){
+    let mapped = mapMenuRowKasir(list[i]);
+    let idx = db.menus.findIndex(m => m.id === mapped.id);
+    if(idx >= 0) db.menus[idx] = mapped;
+    else db.menus.push(mapped);
+  }
+  let vNum = Number(versiMenu || (list[0] && list[0].versi_menu) || 0);
+  if(vNum > 0 && vNum >= versiMenuLokal){
+    versiMenuLokal = vNum;
+    _lastMenuVersiServer = vNum;
+    try{ if(KODE) localStorage.setItem('km_versi_menu_' + KODE, String(versiMenuLokal)); }catch(_){}
+  }
+  _dirtyOrderRenderKasir = true;
+  return true;
 }
 function startPush(cb){
   if(unsubscribe) unsubscribe();

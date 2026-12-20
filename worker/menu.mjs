@@ -146,24 +146,93 @@ function broadcastMaskedMenuEvent(env, ctx, kedai, type, menuRow, opts = {}) {
   broadcastToKedai(env, ctx, kedai, type, maskMenuForRole(menuRow, 'dapur', info, extras), ['dapur']);
 }
 
-async function loadMenuInfoMap(env, kedai, menus = null) {
-  const [allMenus, allRincian, allBahan] = await Promise.all([
-    Array.isArray(menus) ? Promise.resolve(menus) : d1All(env, 'menus', 'SELECT * FROM menus WHERE kedai = ?', [kedai]),
-    d1All(env, 'rincian_menu', 'SELECT * FROM rincian_menu WHERE kedai = ?', [kedai]),
-    d1All(env, 'bahan', 'SELECT * FROM bahan WHERE kedai = ?', [kedai]),
+function broadcastMaskedMenuBatchEvent(env, ctx, kedai, type, items, opts = {}) {
+  if (!Array.isArray(items) || !items.length) return;
+  const versiMenu = opts.versiMenu;
+  const bosMenus = [];
+  const kpMenus = [];
+  const dapMenus = [];
+  for (const it of items) {
+    if (!it || !it.menuRow) continue;
+    const info = it.info || null;
+    const extras = {};
+    if (versiMenu !== undefined) extras.versi_menu = versiMenu;
+    if (it.cukupPorsi !== undefined) extras.cukup_porsi = it.cukupPorsi;
+    bosMenus.push(maskMenuForRole(it.menuRow, 'bos', info, extras));
+    kpMenus.push(maskMenuForRole(it.menuRow, 'kasir', info, extras));
+    dapMenus.push(maskMenuForRole(it.menuRow, 'dapur', info, extras));
+  }
+  if (!bosMenus.length) return;
+  const suffix = versiMenu !== undefined ? { versi_menu: versiMenu } : {};
+  broadcastToKedai(env, ctx, kedai, type, { menus: bosMenus, ...suffix }, ['bos']);
+  broadcastToKedai(env, ctx, kedai, type, { menus: kpMenus, ...suffix }, ['kasir', 'pelayan']);
+  broadcastToKedai(env, ctx, kedai, type, { menus: dapMenus, ...suffix }, ['dapur']);
+}
+
+async function loadMenuInfoMap(env, kedai, preloaded = null) {
+  const hasMenus = Array.isArray(preloaded)
+    ? true
+    : Boolean(preloaded && Array.isArray(preloaded.allMenus));
+  const menusInput = Array.isArray(preloaded)
+    ? preloaded
+    : (hasMenus ? preloaded.allMenus : null);
+  const hasInfoMap = Boolean(preloaded && !Array.isArray(preloaded) && preloaded.infoMap instanceof Map);
+  const hasRincian = Boolean(preloaded && !Array.isArray(preloaded) && Array.isArray(preloaded.allRincian));
+  const hasBahan = Boolean(preloaded && !Array.isArray(preloaded) && Array.isArray(preloaded.allBahan));
+
+  const allMenus = hasMenus
+    ? menusInput
+    : await d1All(env, 'menus', 'SELECT * FROM menus WHERE kedai = ?', [kedai]);
+
+  if (hasInfoMap) {
+    return { allMenus, infoMap: preloaded.infoMap };
+  }
+
+  const [allRincian, allBahan] = await Promise.all([
+    hasRincian ? Promise.resolve(preloaded.allRincian) : d1All(env, 'rincian_menu', 'SELECT * FROM rincian_menu WHERE kedai = ?', [kedai]),
+    hasBahan ? Promise.resolve(preloaded.allBahan) : d1All(env, 'bahan', 'SELECT * FROM bahan WHERE kedai = ?', [kedai]),
   ]);
   return { allMenus, infoMap: hitungInfoResepMenu(allMenus, allRincian, allBahan) };
 }
 
-async function broadcastMenuUpdates(env, ctx, kedai, updatedMenus) {
+async function broadcastMenuUpdates(env, ctx, kedai, updatedMenus, opts = {}) {
   if (!Array.isArray(updatedMenus) || !updatedMenus.length) return null;
-  const [versiMenu, loaded] = await Promise.all([
-    bumpShopMenuVersion(env, kedai),
-    env.DB ? loadMenuInfoMap(env, kedai).catch(() => ({ allMenus: [], infoMap: new Map() })) : Promise.resolve({ allMenus: [], infoMap: new Map() }),
-  ]);
-  const menuById = new Map((loaded.allMenus || []).map((m) => [m.id || m.$id, m]));
+  const dedupedMap = new Map();
   for (const item of updatedMenus) {
+    if (!item) continue;
     const id = item.menu_id || (item.menuRow && (item.menuRow.id || item.menuRow.$id));
+    if (!id) continue;
+    dedupedMap.set(id, { ...item, menu_id: id });
+  }
+  const deduped = Array.from(dedupedMap.values());
+  if (!deduped.length) return null;
+
+  const preloaded = (opts && opts.preloaded && typeof opts.preloaded === 'object') ? opts.preloaded : null;
+  const hasFullPreload = Boolean(
+    preloaded &&
+    Array.isArray(preloaded.allMenus) &&
+    ((preloaded.infoMap instanceof Map) || (Array.isArray(preloaded.allRincian) && Array.isArray(preloaded.allBahan)))
+  );
+
+  let loaded;
+  let versiMenu;
+  if (hasFullPreload) {
+    const infoMap = preloaded.infoMap instanceof Map
+      ? preloaded.infoMap
+      : hitungInfoResepMenu(preloaded.allMenus, preloaded.allRincian, preloaded.allBahan);
+    loaded = { allMenus: preloaded.allMenus, infoMap };
+    versiMenu = await bumpShopMenuVersion(env, kedai);
+  } else {
+    [versiMenu, loaded] = await Promise.all([
+      bumpShopMenuVersion(env, kedai),
+      env.DB ? loadMenuInfoMap(env, kedai, preloaded).catch(() => ({ allMenus: [], infoMap: new Map() })) : Promise.resolve({ allMenus: [], infoMap: new Map() }),
+    ]);
+  }
+
+  const menuById = new Map((loaded.allMenus || []).map((m) => [m.id || m.$id, m]));
+  if (deduped.length === 1) {
+    const item = deduped[0];
+    const id = item.menu_id;
     const baseRow = menuById.get(id) || item.menuRow || {};
     const info = loaded.infoMap.get(id) || null;
     broadcastMaskedMenuEvent(env, ctx, kedai, 'menu_updated', { ...baseRow, id }, {
@@ -171,7 +240,20 @@ async function broadcastMenuUpdates(env, ctx, kedai, updatedMenus) {
       cukupPorsi: item.stok_sesudah,
       versiMenu,
     });
+    return versiMenu;
   }
+
+  const batchItems = deduped.map((item) => {
+    const id = item.menu_id;
+    const baseRow = menuById.get(id) || item.menuRow || {};
+    const info = loaded.infoMap.get(id) || null;
+    return {
+      menuRow: { ...baseRow, id },
+      info,
+      cukupPorsi: item.stok_sesudah,
+    };
+  });
+  broadcastMaskedMenuBatchEvent(env, ctx, kedai, 'menu_batch_updated', batchItems, { versiMenu });
   return versiMenu;
 }
 
@@ -274,6 +356,7 @@ export {
   PUBLIC_KATALOG_SETTINGS,
   maskMenuForRole,
   broadcastMaskedMenuEvent,
+  broadcastMaskedMenuBatchEvent,
   broadcastMenuUpdates,
   MENU_PATCH_ALLOWED_COLS,
   applyMenuPatchForBos,

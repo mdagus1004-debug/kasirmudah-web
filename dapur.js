@@ -415,7 +415,11 @@ function handlerDapur(ev, requestSync, meta, onRender){
       db.orders.splice(idx, 1);
       _dirtyOrderRenderDapur = true;
     }
-  } else if(ev.type === 'menu_created' || ev.type === 'menu_updated' || ev.type === 'menu_deleted'){
+  } else if(ev.type === 'menu_batch_updated'){
+    if(!applyMenuPatchListDapur(d.menus)){ doSync('menus'); return; }
+  } else if(ev.type === 'menu_updated'){
+    if(!applyMenuPatchListDapur(d && (d.id || d.$id) ? [d] : [])){ doSync('menus'); return; }
+  } else if(ev.type === 'menu_created' || ev.type === 'menu_deleted'){
     doSync('menus');
   } else if(/^(meja|staf|dapur)_/.test(ev.type) || ev.type === 'setting_changed' || ev.type === 'pengaturan_changed'){
     doSync('all');
@@ -425,6 +429,33 @@ function handlerDapur(ev, requestSync, meta, onRender){
     cekBeepDapur();
     renderFn();
   }
+}
+function applyMenuPatchListDapur(list){
+  if(!Array.isArray(list) || !list.length) return false;
+  for(let i = 0; i < list.length; i++){
+    let x = list[i];
+    let mid = x && (x.id || x.$id);
+    if(!mid || x.nama === undefined) return false;
+  }
+  for(let i = 0; i < list.length; i++){
+    let x = list[i];
+    let mid = x.id || x.$id;
+    let idx = db.menus.findIndex(m => m.id === mid);
+    let prev = idx >= 0 ? db.menus[idx] : null;
+    let mapped = {
+      id: mid,
+      n: x.nama,
+      h: prev ? prev.h : toAngka(x.harga),
+      modal: prev ? prev.modal : toAngka(x.modal),
+      d: x.dapur !== undefined ? x.dapur : (prev ? prev.d : ''),
+      ditandai_habis: Number(x.ditandai_habis) === 1
+    };
+    if(idx >= 0) db.menus[idx] = mapped;
+    else db.menus.push(mapped);
+  }
+  if(typeof simpanRiwayatDapurMenu === 'function') simpanRiwayatDapurMenu(db.menus);
+  _dirtyOrderRenderDapur = true;
+  return true;
 }
 function startPush(cb){
   if(unsubscribe) unsubscribe();

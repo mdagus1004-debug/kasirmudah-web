@@ -871,7 +871,11 @@ if(idx >= 0){
 db.orders.splice(idx, 1);
 _dirtyOrderRenderBos = true;
 }
-} else if(ev.type === 'menu_created' || ev.type === 'menu_updated' || ev.type === 'menu_deleted'){
+} else if(ev.type === 'menu_batch_updated'){
+if(!applyMenuPatchListBos(d.menus, d.versi_menu)){ doSync('menus'); return; }
+} else if(ev.type === 'menu_updated'){
+if(!applyMenuPatchListBos(d && (d.id || d.$id) ? [d] : [], d && d.versi_menu)){ doSync('menus'); return; }
+} else if(ev.type === 'menu_created' || ev.type === 'menu_deleted'){
 doSync('menus');
 } else if(/^(meja|staf|dapur)_/.test(ev.type) || ev.type === 'setting_changed' || ev.type === 'pengaturan_changed'){
 doSync('all');
@@ -885,6 +889,39 @@ snapshotAtBos = Date.now();
 try{ localStorage.setItem('km_cache_bos_' + KODE, JSON.stringify({ ...db, at: snapshotAtBos, versi_menu: versiMenuBos, cachedAt: snapshotAtBos })); }catch(e){}
 renderCacheStatusBos();
 }
+}
+function mapMenuRowBos(x){
+  let cara = x.cara_stok === 'resep' ? 'resep' : 'porsi';
+  let base = { id: x.$id || x.id, n: x.nama, h: toAngka(x.harga), modal: toAngka(x.modal), d: x.dapur, stok: cara === 'resep' ? null : parseStok(x.stok), diskon: Math.min(100, Math.max(0, toAngka(x.diskon))), foto: x.foto_url || x.foto || '', cara_stok: cara, tampil_sisa_katalog: cara === 'porsi' && Number(x.tampil_sisa_katalog) === 1 ? 1 : 0, ditandai_habis: Number(x.ditandai_habis) === 1, ditandai_habis_oleh: x.ditandai_habis_oleh || '', ditandai_habis_pada: x.ditandai_habis_pada || '' };
+  if(base.cara_stok === 'resep'){
+    base.dari_bahan = Boolean(x.dari_bahan);
+    base.cukup_porsi = x.cukup_porsi !== undefined ? (x.cukup_porsi === null ? null : Math.max(0, parseStok(x.cukup_porsi))) : null;
+    base.pembatas = Array.isArray(x.pembatas) ? x.pembatas : [];
+    base.berbagi = Boolean(x.berbagi);
+    base.berbagi_bahan = Array.isArray(x.berbagi_bahan) ? x.berbagi_bahan : [];
+  }
+  return base;
+}
+function applyMenuPatchListBos(list, versiMenu){
+  if(!Array.isArray(list) || !list.length) return false;
+  for(let i = 0; i < list.length; i++){
+    let x = list[i];
+    let mid = x && (x.id || x.$id);
+    if(!mid || x.nama === undefined) return false;
+  }
+  for(let i = 0; i < list.length; i++){
+    let mapped = mapMenuRowBos(list[i]);
+    let idx = db.menus.findIndex(m => m.id === mapped.id);
+    if(idx >= 0) db.menus[idx] = mapped;
+    else db.menus.push(mapped);
+  }
+  let vNum = Number(versiMenu || (list[0] && list[0].versi_menu) || 0);
+  if(vNum > 0 && vNum >= versiMenuBos){
+    versiMenuBos = vNum;
+    try{ if(KODE) localStorage.setItem('km_versi_menu_' + KODE, String(versiMenuBos)); }catch(_){}
+  }
+  _dirtyOrderRenderBos = true;
+  return true;
 }
 function startPush(cb){
 if(unsubscribe) unsubscribe();

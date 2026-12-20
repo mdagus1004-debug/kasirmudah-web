@@ -324,7 +324,13 @@ async function prepareHitungUlangPorsiMenu(env, kedai, menuIds, now, stokOverrid
       menuRow: { ...mRow, stok: porsiBaru, cukup_porsi: porsiBaru, updated_at: now, $updatedAt: now },
     });
   }
-  return { stmts, updatedMenus, porsiByMenuId };
+  const updatedAllBahan = allBahan.map((b) => (bahanMap.has(b.id) ? bahanMap.get(b.id) : b));
+  return {
+    stmts,
+    updatedMenus,
+    porsiByMenuId,
+    preloaded: { allMenus, allRincian, allBahan: updatedAllBahan },
+  };
 }
 
 async function hitungUlangPorsiDariBahan(env, kedai, bahanIds, now, stokOverrideByBahanId = null, preloaded = null) {
@@ -456,7 +462,7 @@ async function buildReturOrderStokStmts(env, auth, existing, orderId, primaryStm
       now,
     })
   );
-  return { didRetur: true, isBahan: true, stmts, updatedMenus: recalc.updatedMenus };
+  return { didRetur: true, isBahan: true, stmts, updatedMenus: recalc.updatedMenus, preloaded: recalc.preloaded };
 }
 
 function getSemakPagiCandidates(allMenus, allBahan, todayYmd, tz, formatYmdFn) {
@@ -985,10 +991,14 @@ async function buildVerifikasiOrdersPlan(env, auth, orderRows, options = {}) {
     now,
   });
 
+  const updatedAllMenus = allMenus.map((m) => (remMenuStok.has(m.id) ? { ...m, stok: remMenuStok.get(m.id) } : m));
+  const updatedAllBahan = allBahan.map((b) => (overrideMap.has(b.id) ? { ...b, stok: overrideMap.get(b.id) } : b));
+
   return {
     ok: true,
     stmts: [...finalBahanStmts, ...stmts, ...recalc.stmts, logStmt],
     updatedMenus: Array.from(updatedMenusMap.values()),
+    preloaded: { allMenus: updatedAllMenus, allRincian, allBahan: updatedAllBahan },
     masalah,
     isPaksa,
     hasKurang,
