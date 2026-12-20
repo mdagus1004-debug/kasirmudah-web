@@ -380,7 +380,22 @@ async function buildReturOrderStokStmts(env, auth, existing, orderId, primaryStm
       olehNama: actor.oleh_nama,
       now,
     });
-    return { didRetur: true, isBahan: false, stmts: [primaryStmt, incMenuStmt, psStmt], updatedMenus: [] };
+    const updatedMenus = [];
+    if ((stokSebelum <= 0 && stokSesudah > 0) || Number(menuRow.tampil_sisa_katalog) === 1) {
+      updatedMenus.push({
+        menu_id: menuId,
+        nama: String(menuRow.nama || ''),
+        stok_sebelum: stokSebelum,
+        stok_sesudah: stokSesudah,
+        menuRow: { ...menuRow, stok: stokSesudah, updated_at: now, $updatedAt: now },
+      });
+    }
+    return {
+      didRetur: true,
+      isBahan: false,
+      stmts: [primaryStmt, incMenuStmt, psStmt],
+      updatedMenus,
+    };
   }
   if (!rincianRows.length) {
     return { didRetur: false, isBahan: true, stmts: [], updatedMenus: [] };

@@ -318,7 +318,7 @@ async function getShopMenuVersion(env, kode) {
   const cleanKode = String(kode || '').trim().toUpperCase();
   if (!cleanKode || !env.DB) return 1;
   try {
-    const row = await d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', ['versi_menu_' + cleanKode]);
+    const row = await d1First(env, 'settings', 'SELECT value FROM settings WHERE "key" = ? LIMIT 1', ['versi_menu_' + cleanKode]);
     if (row && row.value) {
       const parsed = JSON.parse(String(row.value));
       const v = parseInt(parsed && parsed.v, 10);

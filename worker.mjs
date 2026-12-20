@@ -3819,6 +3819,18 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
       }
 
       // MENU PROXY (/api/menu/*)
+      if (path === '/api/menu/versi' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const auth = await verifyShopOrKatalog(request, env, body, ['bos', 'kasir', 'pelayan', 'dapur'], { cacheLicense: true });
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const serverVersi = await getShopMenuVersion(env, auth.kode);
+        const rawClientVersi = body?.versi_menu !== undefined ? body.versi_menu : body?.versi;
+        const clientVersi = parseInt(String(rawClientVersi ?? ''), 10);
+        const hasValidClient = Number.isFinite(clientVersi) && clientVersi >= 1;
+        const berubah = !hasValidClient || clientVersi !== serverVersi;
+        return json({ ok: true, versi_menu: serverVersi, berubah });
+      }
       if (path === '/api/menu/list' && method === 'POST') {
         if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
@@ -6579,6 +6591,57 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           omset7,
         });
       }
+      if (path === '/api/order/status-pelanggan' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const auth = await verifyShopOrKatalog(request, env, body, ['bos', 'kasir', 'pelayan', 'dapur']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const meja = String(body?.meja || '').trim();
+        if (!meja) {
+          return json({ ok: false, error: 'meja wajib diisi.' }, 400);
+        }
+        const rawIds = Array.isArray(body?.order_ids) ? body.order_ids : [];
+        const cleanIds = Array.from(new Set(
+          rawIds
+            .map((x) => String(x || '').trim())
+            .filter((x) => /^[a-zA-Z0-9_-]{3,48}$/.test(x))
+        )).slice(0, 30);
+        if (!cleanIds.length) {
+          return json({ ok: false, error: 'order_ids wajib berisi minimal 1 ID pesanan milik Anda.' }, 400);
+        }
+        const placeholders = cleanIds.map(() => '?').join(', ');
+        const rows = await d1All(
+          env,
+          'orders',
+          `SELECT id, meja, menu, menu_id, qty, status, harga, total, items, created_at, updated_at FROM orders WHERE kedai = ? AND meja = ? AND id IN (${placeholders})`,
+          [auth.kode, meja, ...cleanIds]
+        );
+        const mapped = rows.map((r) => {
+          const st = String(r.status || '').trim().toLowerCase();
+          return {
+            id: r.id,
+            $id: r.id,
+            meja: r.meja,
+            menu: r.menu,
+            menu_id: r.menu_id || '',
+            qty: r.qty,
+            status: st,
+            harga: r.harga,
+            total: r.total,
+            items: r.items || '',
+            created_at: r.created_at,
+            updated_at: r.updated_at,
+          };
+        });
+        const aktifCount = mapped.filter((r) => r.status !== 'selesai' && r.status !== 'batal').length;
+        return json({
+          ok: true,
+          meja,
+          rows: mapped,
+          aktif: aktifCount,
+          has_active: aktifCount > 0,
+        });
+      }
       if (path === '/api/order/get' && method === 'POST') {
         if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
@@ -6766,7 +6829,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const menuRow = await d1First(
           env,
           'menus',
-          'SELECT id, kedai, nama, harga, modal, dapur, kategori, stok, diskon, foto_url, cara_stok, ditandai_habis, ditandai_habis_oleh, ditandai_habis_pada, created_at, updated_at FROM menus WHERE id = ? AND kedai = ? LIMIT 1',
+          'SELECT id, kedai, nama, harga, modal, dapur, kategori, stok, diskon, foto_url, cara_stok, tampil_sisa_katalog, ditandai_habis, ditandai_habis_oleh, ditandai_habis_pada, created_at, updated_at FROM menus WHERE id = ? AND kedai = ? LIMIT 1',
           [menuId, auth.kode]
         );
         if (!menuRow) {
@@ -6834,6 +6897,8 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         let batchStmts = [];
         const isTungguOrder = status === 'tunggu';
         const isResepMode = String(menuRow.cara_stok || '').trim().toLowerCase() === 'resep';
+        let shouldBumpPorsiVersi = false;
+        let porsiStokSesudah = null;
         if (!isResepMode) {
           const stokSebelum = Number(menuRow.stok) || 0;
           if (stokSebelum < qty && !allowNegative) {
@@ -6852,6 +6917,8 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             batchStmts = [insertOrderStmt];
           } else {
             const stokSesudah = stokSebelum - qty;
+            porsiStokSesudah = stokSesudah;
+            shouldBumpPorsiVersi = (stokSesudah <= 0 || Number(menuRow.tampil_sisa_katalog) === 1);
             const decMenuStmt = env.DB.prepare(
               'UPDATE menus SET stok = stok - ?, updated_at = ? WHERE id = ? AND kedai = ?'
             ).bind(qty, now, menuId, auth.kode);
@@ -7052,8 +7119,17 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             ke: String(pricing.subtotal),
           }, ['bos']);
         }
+        let versiMenuOrder = null;
         if (updatedMenusFromBahan.length) {
-          await broadcastMenuUpdates(env, ctx, auth.kode, updatedMenusFromBahan, { preloaded: preloadedFromBahan });
+          versiMenuOrder = await broadcastMenuUpdates(env, ctx, auth.kode, updatedMenusFromBahan, { preloaded: preloadedFromBahan });
+        } else if (shouldBumpPorsiVersi) {
+          versiMenuOrder = await broadcastMenuUpdates(env, ctx, auth.kode, [{
+            menu_id: menuId,
+            nama: String(menuRow.nama || menu),
+            stok_sebelum: Number(menuRow.stok) || 0,
+            stok_sesudah: porsiStokSesudah,
+            menuRow: { ...menuRow, stok: porsiStokSesudah, updated_at: now, $updatedAt: now },
+          }]);
         }
         const resp = {
           ok: true,
@@ -7063,6 +7139,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           selisihTotal,
           pricing,
         };
+        if (versiMenuOrder !== null) resp.versi_menu = versiMenuOrder;
         if (priceNotice) resp.priceNotice = priceNotice;
         return json(resp);
       }
@@ -8159,17 +8236,19 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           await d1Run(env, 'UPDATE settings SET value = ?, updated_at = ? WHERE id = ?', [value, now, existing.id]);
           if (keyPrefix === 'tz') invalidateShopTzCache(env, auth.kode);
           if (keyPrefix === 'katalog_extra') invalidateShopKatalogCache(env, auth.kode);
+          const versiMenuSet = keyPrefix === 'menu_opsi' ? await bumpShopMenuVersion(env, auth.kode) : null;
           const updated = await getD1RowById(env, 'settings', existing.id);
-          broadcastToKedai(env, ctx, auth.kode, 'setting_changed', { keyPrefix }, ALL_SHOP_ROLES);
-          return json({ ok: true, key, row: updated });
+          broadcastToKedai(env, ctx, auth.kode, 'setting_changed', { keyPrefix, ...(versiMenuSet !== null ? { versi_menu: versiMenuSet } : {}) }, ALL_SHOP_ROLES);
+          return json({ ok: true, key, row: updated, ...(versiMenuSet !== null ? { versi_menu: versiMenuSet } : {}) });
         }
         const rid = makeRowIdSafe();
         await d1Run(env, 'INSERT INTO settings (id, "key", value, created_at, updated_at) VALUES (?, ?, ?, ?, ?)', [rid, key, value, now, now]);
         if (keyPrefix === 'tz') invalidateShopTzCache(env, auth.kode);
         if (keyPrefix === 'katalog_extra') invalidateShopKatalogCache(env, auth.kode);
+        const versiMenuSet = keyPrefix === 'menu_opsi' ? await bumpShopMenuVersion(env, auth.kode) : null;
         const created = await getD1RowById(env, 'settings', rid);
-        broadcastToKedai(env, ctx, auth.kode, 'setting_changed', { keyPrefix }, ALL_SHOP_ROLES);
-        return json({ ok: true, key, row: created });
+        broadcastToKedai(env, ctx, auth.kode, 'setting_changed', { keyPrefix, ...(versiMenuSet !== null ? { versi_menu: versiMenuSet } : {}) }, ALL_SHOP_ROLES);
+        return json({ ok: true, key, row: created, ...(versiMenuSet !== null ? { versi_menu: versiMenuSet } : {}) });
       }
 
       // PENGATURAN KATALOG PROXY

@@ -1,6 +1,7 @@
 // worker/auth.mjs - Authentication, session, cookie, PIN hashing, OTP, and login rate-limit helpers extracted from worker.mjs
 import { bytesToHex, hexToBytes, json } from './helpers.mjs';
-import { findLicenseByKode, isKatalogEnabled, isLicenseActiveServer, isLicenseSetupServer } from './lisensi.mjs';
+import { getMemCacheBucket } from './cache.mjs';
+import { findLicenseByKode, isKatalogEnabled, isLicenseActiveServer, isLicenseSetupServer, sanitizeLicense } from './lisensi.mjs';
 import { getShopTimezone } from './toko.mjs';
 
 const ADMIN_SESSION_TTL_MS = 12 * 60 * 60 * 1000;
@@ -336,7 +337,7 @@ function getActorFromAuth(auth, fallbackNama = '') {
   return { oleh_role: role, oleh_nama: nama };
 }
 
-async function verifyShopOrKatalog(request, env, body, allowedRoles = ['bos', 'kasir', 'pelayan', 'dapur']) {
+async function verifyShopOrKatalog(request, env, body, allowedRoles = ['bos', 'kasir', 'pelayan', 'dapur'], opts = {}) {
   const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
   if (!cleanKode) return { ok: false, status: 400, error: 'kode_warung wajib diisi.' };
   const token = getShopTokenFromRequest(request);
@@ -344,7 +345,30 @@ async function verifyShopOrKatalog(request, env, body, allowedRoles = ['bos', 'k
     return await verifyShopSession(request, env, cleanKode, allowedRoles);
   }
   if (String(body?.source || '').toLowerCase() === 'katalog') {
-    const lis = await findLicenseByKode(env, cleanKode);
+    let lis = null;
+    const useCache = Boolean(opts && opts.cacheLicense);
+    const bucket = useCache ? getMemCacheBucket(env) : null;
+    const now = useCache ? Date.now() : 0;
+    if (bucket) {
+      const shared = bucket.lic.get(cleanKode);
+      if (shared && shared.expiresAt > now) {
+        lis = shared.value;
+      } else {
+        const authCached = bucket.lic.get('auth:' + cleanKode);
+        if (authCached && authCached.expiresAt > now) {
+          lis = authCached.value;
+        } else if (authCached) {
+          bucket.lic.delete('auth:' + cleanKode);
+        }
+      }
+    }
+    if (!lis) {
+      const rawLis = await findLicenseByKode(env, cleanKode);
+      lis = rawLis;
+      if (bucket && rawLis) {
+        bucket.lic.set('auth:' + cleanKode, { value: sanitizeLicense(rawLis), expiresAt: now + 45000 });
+      }
+    }
     const tz = await getShopTimezone(env, cleanKode);
     if (!lis || !isLicenseActiveServer(lis, tz) || !isKatalogEnabled(lis)) {
       const msg = isLicenseSetupServer(lis)

@@ -199,6 +199,29 @@ let qrCart = [];
 let detailIndex = -1;
 let detailVarianIdx = 0;
 let _kirimQrLock = false;
+let _versiMenuKatalog = 0;
+let _pesananAktifIds = [];
+function keyPesananAktif(){ return 'km_qr_active_orders_' + KODE + '_' + String(MEJA || '').trim(); }
+function bacaPesananAktifIds(){
+  try{
+    let raw = JSON.parse(localStorage.getItem(keyPesananAktif()) || '[]');
+    if(!Array.isArray(raw)) return [];
+    return Array.from(new Set(raw.map(x => String(x || '').trim()).filter(x => /^[a-zA-Z0-9_-]{3,48}$/.test(x)))).slice(0, 30);
+  }catch(_){ return []; }
+}
+function simpanPesananAktifIds(ids){
+  _pesananAktifIds = Array.from(new Set((Array.isArray(ids) ? ids : []).map(x => String(x || '').trim()).filter(x => /^[a-zA-Z0-9_-]{3,48}$/.test(x)))).slice(0, 30);
+  try{
+    if(_pesananAktifIds.length) localStorage.setItem(keyPesananAktif(), JSON.stringify(_pesananAktifIds));
+    else localStorage.removeItem(keyPesananAktif());
+  }catch(_){}
+}
+function tambahPesananAktifId(id){
+  let clean = String(id || '').trim();
+  if(!clean) return;
+  simpanPesananAktifIds(_pesananAktifIds.concat([clean]));
+}
+_pesananAktifIds = bacaPesananAktifIds();
 
 try{
   qrCart = JSON.parse(localStorage.getItem('km_qrcart_' + KODE) || '[]');
@@ -485,12 +508,14 @@ async function kirimQrOrder(){
   _kirimQrLock = true;
   if(btn){ btn.disabled = true; btn.innerText = TT('mengirim','Mengirim...'); }
   if(msgEl) msgEl.innerText = '';
+  let itemNamaGagal = '';
   try{
     let preItems = [];
     for(let item of qrCart){
       let m = menus.find(x => item.menuId ? x.id === item.menuId : x.n === item.nama) || menus.find(x => x.n === item.nama);
       let menuId = item.menuId || (m ? m.id : '');
       if(!menuId){
+        itemNamaGagal = item.nama || '';
         throw new Error('Menu "' + item.nama + '" tidak ditemukan. Hapus dari keranjang dan pilih ulang.');
       }
       preItems.push({ menu_id: menuId, nama: item.nama, qty: item.qty });
@@ -502,6 +527,7 @@ async function kirimQrOrder(){
     qrCart.forEach(it => { if(!it._rowId) it._rowId = makeQrRowId(); if(!it._grupId) it._grupId = batchGrupId; });
     simpanQrCart();
     for(let item of qrCart){
+      itemNamaGagal = item.nama || '';
       let m = menus.find(x => item.menuId ? x.id === item.menuId : x.n === item.nama) || menus.find(x => x.n === item.nama);
       let menuId = item.menuId || (m ? m.id : '');
       if(!menuId){
@@ -527,21 +553,48 @@ async function kirimQrOrder(){
       let noItemsCol = false;
       try{ noItemsCol = sessionStorage.getItem('km_no_items_col_' + KODE) === '1'; }catch(_){}
       if(metaStr && !noItemsCol) payload.items = metaStr;
-      await apiKatalog('/api/order/create', { rowId: item._rowId, data: payload });
+      let createdRes = await apiKatalog('/api/order/create', { rowId: item._rowId, data: payload });
+      let createdId = (createdRes && createdRes.row && (createdRes.row.id || createdRes.row.$id)) || item._rowId;
+      tambahPesananAktifId(createdId);
     }
     localStorage.setItem('km_qr_last_send_' + KODE, String(Date.now()));
     qrCart = [];
     simpanQrCart();
     updateQrCartBar();
     tutupQrCart();
-    await loadAll();
+    await cekStatusPesananSaya();
+    mulaiPollingStatus();
     alert(TT('pesan_qr_terkirim','Pesanan terkirim! Silakan tunggu pelayan mengonfirmasi pesanan Anda.'));
   }catch(e){
+    let perluRefreshMenu = false;
     if(e && e.insufficientStock && Array.isArray(e.kurang) && e.kurang.length){
-      if(msgEl) msgEl.innerText = TT('pesan_jumlah_tersedia','Maaf, ketersediaan beberapa menu tidak mencukupi. Anda bisa menyesuaikan ke jumlah yang tersedia.');
+      perluRefreshMenu = true;
+      let habisNames = [];
+      let kurangNames = [];
+      e.kurang.forEach(k => {
+        if(!k) return;
+        let nm = String(k.nama || k.menu_id || 'Menu');
+        let sisa = Math.max(0, Math.floor(Number(k.tersedia) || 0));
+        if(k.habis || sisa <= 0) habisNames.push(nm);
+        else kurangNames.push(nm + ' (' + TT('tersedia','tersedia') + ' ' + sisa + ')');
+      });
+      let parts = [];
+      if(habisNames.length) parts.push('Menu berikut sudah habis: ' + habisNames.join(', '));
+      if(kurangNames.length) parts.push('Stok tidak mencukupi: ' + kurangNames.join(', '));
+      if(msgEl) msgEl.innerText = 'Maaf, ' + parts.join('. ') + '. Keranjang Anda tetap tersimpan.';
       tampilAdjustQr(e.kurang);
+    }else if(e && (e.markedSoldOut || e.insufficientStock)){
+      perluRefreshMenu = true;
+      let sisaInfo = (e.data && typeof e.data.tersedia === 'number' && e.data.tersedia > 0) ? (' (tersedia ' + Math.floor(e.data.tersedia) + ')') : '';
+      let nm = itemNamaGagal ? ('"' + itemNamaGagal + '"') : 'menu ini';
+      if(msgEl) msgEl.innerText = e.markedSoldOut
+        ? ('Maaf, ' + nm + ' sudah habis. Keranjang Anda tetap tersimpan.')
+        : ('Maaf, stok ' + nm + ' tidak mencukupi' + sisaInfo + '. Keranjang Anda tetap tersimpan.');
     }else{
-      if(msgEl) msgEl.innerText = (e && e.markedSoldOut) ? TT('pesan_habis_pelanggan','Maaf, menu ini sedang habis.') : (TT('gagal','Gagal') + ': ' + e.message);
+      if(msgEl) msgEl.innerText = TT('gagal','Gagal') + ': ' + e.message;
+    }
+    if(perluRefreshMenu){
+      try{ await loadAll('menus'); }catch(_){}
     }
   }finally{
     _kirimQrLock = false;
@@ -605,6 +658,10 @@ async function getAll(c){
   try{
     if(c === 'menus'){
       const r = await apiKatalog('/api/menu/list');
+      if(r && r.versi_menu !== undefined){
+        let v = parseInt(r.versi_menu, 10);
+        if(Number.isFinite(v) && v >= 1) _versiMenuKatalog = v;
+      }
       return r.rows || [];
     }
     if(c === 'mejas'){
@@ -616,17 +673,68 @@ async function getAll(c){
       return r.row ? [r.row] : [];
     }
     if(c === 'orders'){
-      if(!MEJA) return [];
-      const cutoffIso = new Date(Date.now() - 86400000).toISOString();
-      const r = await apiKatalog('/api/order/list', { meja: MEJA, cutoffIso });
+      if(!MEJA || !_pesananAktifIds.length) return [];
+      const r = await apiKatalog('/api/order/status-pelanggan', { meja: MEJA, order_ids: _pesananAktifIds });
       return r.rows || [];
     }
   }catch(e){}
   return [];
 }
+function mapStatusOrderKatalog(x){
+  let meta = typeof window.parseOrderMeta === 'function' ? window.parseOrderMeta(x.items) : {};
+  return { id:x.$id||x.id, meja:x.meja, menu:x.menu, menu_id:x.menu_id||'', qty:Math.max(1,toAngka(x.qty)||1), status:String(x.status||'').toLowerCase(), harga:toAngka(x.harga), catatan:meta.c||'', varian:meta.v||'', tipe:meta.tip||'dine', grup:meta.g||'' };
+}
 function isMenuHabis(m){ return !!(m && (m.habis || m.tersedia === false || Number(m.ditandai_habis) === 1)); }
 function toAngka(v){ if(v==null||v==='') return 0; let n=parseFloat(String(v).replace(/[^0-9.-]/g,'')); return isNaN(n)?0:n; }
 let _loadedOnceMenu = false;
+async function cekVersiMenuKatalog(){
+  if(!KODE) return false;
+  try{
+    const r = await apiKatalog('/api/menu/versi', { versi_menu: _versiMenuKatalog });
+    const serverVersi = parseInt(r && r.versi_menu, 10);
+    if(r && r.berubah === false){
+      if(Number.isFinite(serverVersi) && serverVersi >= 1) _versiMenuKatalog = serverVersi;
+      return false;
+    }
+    await loadAll('menus');
+    return true;
+  }catch(_){
+    return false;
+  }
+}
+async function cekStatusPesananSaya(){
+  if(!MEJA){
+    orders = [];
+    hentiPollingStatus();
+    renderPesanan();
+    return false;
+  }
+  _pesananAktifIds = bacaPesananAktifIds();
+  if(!_pesananAktifIds.length){
+    orders = [];
+    hentiPollingStatus();
+    renderPesanan();
+    return false;
+  }
+  try{
+    const r = await apiKatalog('/api/order/status-pelanggan', { meja: MEJA, order_ids: _pesananAktifIds });
+    const rows = (r && Array.isArray(r.rows)) ? r.rows : [];
+    const mapped = rows.map(mapStatusOrderKatalog);
+    orders = mapped;
+    const stillActiveIds = mapped
+      .filter(o => o.status !== 'selesai' && o.status !== 'batal')
+      .map(o => o.id);
+    simpanPesananAktifIds(stillActiveIds);
+    if(!r.has_active || !stillActiveIds.length){
+      orders = [];
+      hentiPollingStatus();
+    }
+    renderPesanan();
+    return stillActiveIds.length > 0;
+  }catch(_){
+    return _pesananAktifIds.length > 0;
+  }
+}
 async function loadAll(scope){
   let mode = (_loadedOnceMenu && scope) ? scope : 'all';
   if(mode === 'all' || mode === 'menus'){
@@ -659,25 +767,75 @@ async function loadAll(scope){
     if(pengaturan.bank) document.getElementById('namaBank').innerText=pengaturan.bank;
     if(pengaturan.pemilik) document.getElementById('namaPemilik').innerText=pengaturan.pemilik;
   }
-  if(MEJA && (mode === 'all' || mode === 'orders')){
-    let o=await getAll('orders');
-    orders=o.map(x=>{
-      let meta = typeof window.parseOrderMeta === 'function' ? window.parseOrderMeta(x.items) : {};
-      return { id:x.$id, meja:x.meja, menu:x.menu, menu_id:x.menu_id||'', qty:Math.max(1,toAngka(x.qty)||1), status:x.status, harga:toAngka(x.harga), catatan:meta.c||'', varian:meta.v||'', tipe:meta.tip||'dine', grup:meta.g||'' };
-    });
+  if(mode === 'all' || mode === 'orders'){
+    _pesananAktifIds = bacaPesananAktifIds();
+    if(MEJA && _pesananAktifIds.length){
+      await cekStatusPesananSaya();
+    } else {
+      orders = [];
+      hentiPollingStatus();
+    }
   }
   _loadedOnceMenu = true;
   renderMenu(); renderPesanan();
 }
+const MENU_VERSI_POLL_MS = 15000;
+const STATUS_ORDER_POLL_MS = 15000;
 let _pollTimerMenu = null;
-function startPush(){
-  if(_pollTimerMenu) return;
+let _pollTimerStatus = null;
+let _visibilityWired = false;
+function isTabVisible(){
+  return typeof document === 'undefined' || !document.visibilityState || document.visibilityState === 'visible';
+}
+function hentiPollingMenu(){
+  if(_pollTimerMenu){ clearInterval(_pollTimerMenu); _pollTimerMenu = null; }
+}
+function hentiPollingStatus(){
+  if(_pollTimerStatus){ clearInterval(_pollTimerStatus); _pollTimerStatus = null; }
+}
+function stopPush(){
+  hentiPollingMenu();
+  hentiPollingStatus();
+}
+function mulaiPollingMenu(){
+  if(_pollTimerMenu || !isTabVisible()) return;
   _pollTimerMenu = setInterval(() => {
-    try{
-      if(typeof document !== 'undefined' && document.visibilityState && document.visibilityState !== 'visible') return;
-      loadAll(MEJA ? 'orders' : 'menus');
-    }catch(_){}
-  }, 15000);
+    if(!isTabVisible()){ hentiPollingMenu(); return; }
+    cekVersiMenuKatalog();
+  }, MENU_VERSI_POLL_MS);
+}
+function mulaiPollingStatus(){
+  if(_pollTimerStatus || !isTabVisible() || !MEJA || !_pesananAktifIds.length) return;
+  _pollTimerStatus = setInterval(() => {
+    if(!isTabVisible()){ hentiPollingStatus(); return; }
+    if(!_pesananAktifIds.length){ hentiPollingStatus(); return; }
+    cekStatusPesananSaya();
+  }, STATUS_ORDER_POLL_MS);
+}
+function onVisibilityChangeKatalog(){
+  if(!isTabVisible()){
+    stopPush();
+    return;
+  }
+  cekVersiMenuKatalog();
+  mulaiPollingMenu();
+  if(MEJA && bacaPesananAktifIds().length){
+    cekStatusPesananSaya().then(active => { if(active) mulaiPollingStatus(); });
+  }
+}
+function startPush(){
+  if(!_visibilityWired && typeof document !== 'undefined' && typeof document.addEventListener === 'function'){
+    document.addEventListener('visibilitychange', onVisibilityChangeKatalog);
+    _visibilityWired = true;
+  }
+  if(!isTabVisible()){
+    stopPush();
+    return;
+  }
+  mulaiPollingMenu();
+  if(MEJA && _pesananAktifIds.length){
+    mulaiPollingStatus();
+  }
 }
 (function(){
   let lang = localStorage.getItem('bahasa_hp') || 'ms';

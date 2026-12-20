@@ -27,7 +27,10 @@ function invalidateShopKatalogCache(env, kode) {
 function invalidateShopLicenseCache(env, kode) {
   const b = getMemCacheBucket(env);
   const clean = String(kode || '').trim().toUpperCase();
-  if (b && clean) b.lic.delete(clean);
+  if (b && clean) {
+    b.lic.delete(clean);
+    b.lic.delete('auth:' + clean);
+  }
 }
 
 export {
