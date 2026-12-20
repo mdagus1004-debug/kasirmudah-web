@@ -8994,7 +8994,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
 
 export default {
   async fetch(request, env, ctx) {
-    const corsInfo = getAllowedCorsOrigin(request);
+    const corsInfo = getAllowedCorsOrigin(request, env);
     const res = await handleWorkerFetch(request, env, ctx, corsInfo);
     return applyCorsHeaders(res, corsInfo);
   },

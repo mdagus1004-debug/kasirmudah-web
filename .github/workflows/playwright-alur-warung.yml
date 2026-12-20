@@ -40,27 +40,48 @@ jobs:
         timeout-minutes: 8
         env:
           BASE_URL: http://127.0.0.1:8787
+          CI: 'true'
+          WRANGLER_SEND_METRICS: 'false'
         run: |
-          LOG_FILE=/tmp/wrangler-e2e.log
-          npx --yes wrangler@4 dev --local --ip 127.0.0.1 --port 8787 --persist-to .wrangler-e2e --var RESEND_API_KEY: --var ADMIN_PASSWORD: --var ALLOW_LOOPBACK_ORIGIN:1 > "$LOG_FILE" 2>&1 &
-          WORKER_PID=$!
-          trap 'kill $WORKER_PID 2>/dev/null || true; rm -rf .wrangler-e2e' EXIT
+          LOG_FILE="/tmp/wrangler-e2e.log"
+          rm -f "$LOG_FILE" wrangler-e2e.log
 
+          npx --yes wrangler@4 dev --local --show-interactive-dev-session=false --ip 127.0.0.1 --port 8787 --persist-to .wrangler-e2e --var RESEND_API_KEY: --var ADMIN_PASSWORD: --var ALLOW_LOOPBACK_ORIGIN:1 < /dev/null > "$LOG_FILE" 2>&1 &
+          WORKER_PID=$!
+          trap 'pkill -P "$WORKER_PID" 2>/dev/null || true; kill "$WORKER_PID" 2>/dev/null || true; cp -f "$LOG_FILE" wrangler-e2e.log 2>/dev/null || true; rm -rf .wrangler-e2e' EXIT
+
+          READY=0
           for i in $(seq 1 60); do
-            if curl --max-time 2 -fsS http://127.0.0.1:8787/masuk.html > /dev/null 2>&1; then
-              echo "Worker lokal siap."
+            if ! kill -0 "$WORKER_PID" 2>/dev/null; then
+              echo "GAGAL: Proses Wrangler berhenti sebelum siap (detik ke-$i)."
+              cp -f "$LOG_FILE" wrangler-e2e.log 2>/dev/null || true
+              cat "$LOG_FILE" || true
+              exit 1
+            fi
+            if curl -fsS --connect-timeout 2 --max-time 2 http://127.0.0.1:8787/masuk.html > /dev/null 2>&1; then
+              echo "Worker lokal siap (detik ke-$i)."
+              READY=1
               break
             fi
             sleep 1
           done
 
-          if ! curl --max-time 2 -fsS http://127.0.0.1:8787/masuk.html > /dev/null 2>&1; then
-            echo "GAGAL: Worker lokal tidak merespons di port 8787."
-            cat "$LOG_FILE"
+          if [ "$READY" -ne 1 ]; then
+            echo "GAGAL: Worker lokal tidak merespons di port 8787 dalam 60 detik."
+            cp -f "$LOG_FILE" wrangler-e2e.log 2>/dev/null || true
+            cat "$LOG_FILE" || true
             exit 1
           fi
 
           npx playwright test --config=playwright.alur-warung.config.js
+
+      - name: Cetak log error Playwright & Wrangler saat gagal
+        if: failure()
+        run: |
+          echo "===== ERROR CONTEXT PLAYWRIGHT ====="
+          find test-results -name "error-context.md" -type f -print -exec cat {} \; -exec echo "" \; 2>/dev/null || true
+          echo "===== WRANGLER LOG ====="
+          tail -n 200 /tmp/wrangler-e2e.log 2>/dev/null || tail -n 200 wrangler-e2e.log 2>/dev/null || echo "(log wrangler tidak ditemukan)"
 
       - name: Simpan screenshot & trace saat gagal
         if: failure() || cancelled()
@@ -70,5 +91,5 @@ jobs:
           path: |
             test-results/alur-warung/
             playwright-report/alur-warung/
-            /tmp/wrangler-e2e.log
+            wrangler-e2e.log
           if-no-files-found: ignore

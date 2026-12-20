@@ -4,6 +4,10 @@ const ALLOWED_CORS_ORIGINS = new Set([
   'https://kasirmudah.app',
   'https://www.kasirmudah.app',
 ]);
+const ALLOWED_LOOPBACK_ORIGINS = new Set([
+  'http://127.0.0.1:8787',
+  'http://localhost:8787',
+]);
 function json(obj, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(obj), {
     status,
@@ -17,11 +21,13 @@ function json(obj, status = 200, extraHeaders = {}) {
     }
   });
 }
-function getAllowedCorsOrigin(request) {
+function getAllowedCorsOrigin(request, env) {
   const origin = String(request?.headers?.get('origin') || '').trim();
   if (!origin) return { hasOrigin: false, origin: '', allowed: true };
   const normalized = origin.replace(/\/+$/, '');
-  return { hasOrigin: true, origin: normalized, allowed: ALLOWED_CORS_ORIGINS.has(normalized) };
+  const allowLoopback = Boolean(env && String(env.ALLOW_LOOPBACK_ORIGIN) === '1');
+  const allowed = ALLOWED_CORS_ORIGINS.has(normalized) || (allowLoopback && ALLOWED_LOOPBACK_ORIGINS.has(normalized));
+  return { hasOrigin: true, origin: normalized, allowed };
 }
 function applyCorsHeaders(res, corsInfo) {
   if (!res || res.status === 101 || res.webSocket || !res.headers) return res;
