@@ -327,6 +327,13 @@ async function verifyOtpOwnerSession(env, otpSession, ownerEmail, consume = true
   return true;
 }
 
+function getActorFromAuth(auth, fallbackNama = '') {
+  const role = String((auth && auth.role) || (auth && auth.isKatalog ? 'katalog' : '') || '').trim().toLowerCase();
+  const sessNama = auth && auth.session && auth.session.nama ? String(auth.session.nama).trim() : '';
+  const nama = sessNama || String(fallbackNama || '').trim() || (role === 'bos' ? 'BOS' : role === 'katalog' ? 'Katalog' : role.toUpperCase());
+  return { oleh_role: role, oleh_nama: nama };
+}
+
 export {
   ADMIN_SESSION_TTL_MS,
   ADMIN_LOGIN_WINDOW_MS,
@@ -355,4 +362,5 @@ export {
   handleAdminLogin,
   generateSixDigitOtp,
   verifyOtpOwnerSession,
+  getActorFromAuth,
 };
