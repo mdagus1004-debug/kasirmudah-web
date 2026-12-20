@@ -14,7 +14,7 @@ function isKatalogAktif(){
 try{
 let tier = getTierAktifBos();
 if(tier === 'RM 29') return false;
-if(tier === 'RM 99') return true;
+if(tier === 'RM 99' || tier === 'TRIAL') return true;
 if(typeof JATAH !== 'undefined' && JATAH.katalog === 1) return true;
 if(pengaturan && pengaturan.katalog_aktif) return true;
 if(typeof LISENSI !== 'undefined' && LISENSI){
@@ -29,7 +29,7 @@ try{
 let tier = getTierAktifBos();
 if(typeof JATAH !== 'undefined'){
 if(tier === 'RM 29'){ JATAH.katalog = 0; return; }
-if(tier === 'RM 99'){ JATAH.katalog = 1; return; }
+if(tier === 'RM 99' || tier === 'TRIAL'){ JATAH.katalog = 1; return; }
 }
 if(typeof LISENSI !== 'undefined' && LISENSI && typeof JATAH !== 'undefined'){
 let v = LISENSI.katalog ?? LISENSI.fitur_katalog ?? LISENSI.addon_katalog;
@@ -97,11 +97,12 @@ let aktif = isKatalogAktif();
 let info = document.getElementById('katalogInfo');
 if(info){
 if(tier === 'RM 29') info.textContent = 'Katalog hanya tersedia untuk paket Business (RM 59) ke atas. Upgrade paket di Perpanjang.';
+else if(tier === 'TRIAL') info.textContent = T('katalog_aktif_status','Katalog: AKTIF (Termasuk Paket TRIAL)');
 else if(tier === 'RM 99') info.textContent = T('katalog_aktif_status','Katalog: AKTIF (Termasuk Paket Pro (RM 99))');
 else info.textContent = aktif ? T('katalog_aktif_status','Katalog: AKTIF') : T('katalog_belum_status','Katalog: BELUM AKTIF - Beli dulu (RM 25/bulan)');
 }
 let btn = document.getElementById('btnBeliKatalog');
-if(btn) btn.style.display = (tier === 'RM 29' || tier === 'RM 99' || aktif) ? 'none' : 'block';
+if(btn) btn.style.display = (tier === 'RM 29' || tier === 'RM 99' || tier === 'TRIAL' || aktif) ? 'none' : 'block';
 let box = document.getElementById('boxPengaturanKatalog');
 if(box) box.style.display = aktif ? 'block' : 'none';
 }
@@ -145,11 +146,21 @@ alert(T('katalog_qr_dimuat','QR Bayar dimuat, klik Simpan Pengaturan Katalog'));
 let origAjukan = ajukanAddon;
 ajukanAddon = async function(jenis, jumlahLama, jumlahBaru){
 let tier = getTierAktifBos();
-if(tier === 'RM 99'){
-alert('Paket Pro (RM 99) sudah termasuk semua fitur dan kuota.');
+let j = String(jenis || '').trim().toLowerCase();
+let isQuota = (j === 'pelayan' || j === 'kasir' || j === 'dapur' || j === 'meja' || j === 'menu');
+if(j === 'laporan' || j === 'backup' || j === 'offline'){
+alert('Fitur ini sudah termasuk di semua paket.');
 return;
 }
-if(jenis === 'katalog'){
+if(tier === 'TRIAL'){
+alert('Paket TRIAL sudah termasuk semua fitur dan kuota.');
+return;
+}
+if(tier === 'RM 99' && !isQuota){
+alert('Paket Pro (RM 99) sudah termasuk semua fitur.');
+return;
+}
+if(j === 'katalog'){
 if(tier === 'RM 29'){
 alert('Fitur Katalog hanya untuk paket Business (RM 59) ke atas.');
 return;
@@ -170,11 +181,26 @@ return origAjukan(jenis, jumlahLama, jumlahBaru);
 let origBeli = beliTambah;
 beliTambah = function(jenis){
 let tier = getTierAktifBos();
-if(tier === 'RM 99'){
-alert('Paket Pro (RM 99) sudah termasuk semua fitur dan kuota.');
+let j = String(jenis || '').trim().toLowerCase();
+let isQuotaDitawarkanRm99 = (j === 'pelayan' || j === 'kasir' || j === 'dapur');
+if(j === 'laporan' || j === 'backup' || j === 'offline'){
+alert('Fitur ini sudah termasuk di semua paket.');
 return;
 }
-if(jenis === 'katalog'){
+if(tier === 'TRIAL'){
+alert('Paket TRIAL sudah termasuk semua fitur dan kuota.');
+return;
+}
+if(tier === 'RM 99'){
+if(isQuotaDitawarkanRm99) return origBeli(jenis);
+if(j === 'meja' || j === 'menu'){
+alert('Kuota ' + (j === 'meja' ? 'Meja' : 'Menu') + ' sudah tanpa batas pada paket RM 99.');
+return;
+}
+alert('Paket Pro (RM 99) sudah termasuk semua fitur.');
+return;
+}
+if(j === 'katalog'){
 if(tier === 'RM 29'){
 alert('Fitur Katalog hanya untuk paket Business (RM 59) ke atas.');
 return;

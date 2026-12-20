@@ -23,6 +23,8 @@ const ADDON_PRICES_RM = {
 };
 
 const INCLUDED_ALL_TIER_ADDONS = new Set(['laporan', 'backup', 'offline']);
+const QUOTA_ADDONS = new Set(['pelayan', 'kasir', 'dapur', 'meja', 'menu']);
+const FEATURE_ADDONS = new Set(['katalog', 'grow']);
 
 function checkAddonEligibility(lis, jenisAddon, addonSettingsObj = {}) {
   const jenis = String(jenisAddon || '').trim().toLowerCase();
@@ -34,8 +36,14 @@ function checkAddonEligibility(lis, jenisAddon, addonSettingsObj = {}) {
     return { ok: false, status: 403, reason: 'included_all', error: 'Fitur ' + (labelMap[jenis] || jenis) + ' sudah termasuk di semua paket.' };
   }
   const currentTier = normalizeTier(lis && lis.tier, lis && lis.kode_warung);
-  if (currentTier === 'RM 99' || currentTier === 'TRIAL') {
-    return { ok: false, status: 403, reason: 'tier_all_included', error: 'Paket ' + currentTier + ' sudah termasuk semua fitur dan kuota.' };
+  if (currentTier === 'TRIAL') {
+    return { ok: false, status: 403, reason: 'tier_all_included', error: 'Paket TRIAL sudah termasuk semua fitur dan kuota.' };
+  }
+  if (QUOTA_ADDONS.has(jenis)) {
+    return { ok: true, tier: currentTier, jenis };
+  }
+  if (FEATURE_ADDONS.has(jenis) && currentTier === 'RM 99') {
+    return { ok: false, status: 403, reason: 'tier_all_included', error: 'Paket RM 99 sudah termasuk semua fitur.' };
   }
   const aSet = (addonSettingsObj && typeof addonSettingsObj === 'object') ? addonSettingsObj : {};
   if (jenis === 'katalog') {
@@ -258,6 +266,8 @@ export {
   TIER_QUOTAS,
   ADDON_PRICES_RM,
   INCLUDED_ALL_TIER_ADDONS,
+  QUOTA_ADDONS,
+  FEATURE_ADDONS,
   checkAddonEligibility,
   getPerpanjangPriceRm,
   CABANG_PRICES_RM,

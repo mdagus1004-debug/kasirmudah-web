@@ -213,10 +213,75 @@ return { tier: 'RM 59', maxDapur: 3, maxPelayan: 3, maxKasir: 2, maxStafDapur: 3
 }
 return { tier: 'RM 29', maxDapur: 2, maxPelayan: 1, maxKasir: 1, maxStafDapur: 2, maxMeja: 15, maxMenu: 100 };
 }
-function isTierRm99(){
+function getTierAktifBosCore(){
 let t = (LISENSI && LISENSI.tier) || (window.getTierWarung ? window.getTierWarung(KODE) : 'RM 29');
-let norm = window.normalizeTierWarung ? window.normalizeTierWarung(t, KODE) : t;
-return norm === 'RM 99' || norm === 'TRIAL';
+let norm = window.normalizeTierWarung ? window.normalizeTierWarung(t, KODE) : String(t || 'RM 29').trim().toUpperCase();
+return norm || 'RM 29';
+}
+function isTierTrial(){
+return getTierAktifBosCore() === 'TRIAL';
+}
+function isTierRm99(){
+return getTierAktifBosCore() === 'RM 99';
+}
+function getJenisAddonFromBtn(b){
+if(!b || typeof b.getAttribute !== 'function') return '';
+let oc = String(b.getAttribute('onclick') || '');
+let m = oc.match(/beliTambah\(\s*['"]([^'"]+)['"]\s*\)/);
+if(m) return String(m[1]).trim().toLowerCase();
+if(oc.indexOf('tambahan.html') !== -1) return '_tambahan_page';
+return '';
+}
+function bolehTampilAddonBtn(jenis, tierOpt){
+let tier = tierOpt || getTierAktifBosCore();
+if(tier === 'TRIAL') return false;
+let j = String(jenis || '').trim().toLowerCase();
+if(j === 'laporan' || j === 'backup' || j === 'offline') return false;
+if(tier === 'RM 99'){
+return j === 'pelayan' || j === 'kasir' || j === 'dapur' || j === '_tambahan_page';
+}
+return true;
+}
+function cekBolehAddonBos(jenis, mode){
+let tier = getTierAktifBosCore();
+let j = String(jenis || '').trim().toLowerCase();
+let isQuotaAll = (j === 'pelayan' || j === 'kasir' || j === 'dapur' || j === 'meja' || j === 'menu');
+let isQuotaDitawarkanRm99 = (j === 'pelayan' || j === 'kasir' || j === 'dapur');
+if(j === 'laporan' || j === 'backup' || j === 'offline'){
+return { ok: false, msg: 'Fitur ini sudah termasuk di semua paket.' };
+}
+if(tier === 'TRIAL'){
+return { ok: false, msg: 'Paket TRIAL sudah termasuk semua fitur dan kuota.' };
+}
+if(tier === 'RM 99'){
+if(mode === 'nav'){
+if(isQuotaDitawarkanRm99) return { ok: true };
+if(j === 'meja' || j === 'menu'){
+return { ok: false, msg: 'Kuota ' + (j === 'meja' ? 'Meja' : 'Menu') + ' sudah tanpa batas pada paket RM 99.' };
+}
+return { ok: false, msg: 'Paket RM 99 sudah termasuk semua fitur.' };
+}
+if(!isQuotaAll){
+return { ok: false, msg: 'Paket RM 99 sudah termasuk semua fitur.' };
+}
+return { ok: true };
+}
+if(j === 'katalog' && tier !== 'RM 59'){
+return { ok: false, msg: 'Fitur Katalog hanya tersedia sebagai add-on untuk paket RM 59.' };
+}
+return { ok: true };
+}
+function terapkanVisibilitasBtnLockBos(tierOpt){
+let tier = tierOpt || getTierAktifBosCore();
+document.querySelectorAll('.btn-lock').forEach(function(b){
+if(b.id === 'btnBeliKatalog') return;
+let jenis = getJenisAddonFromBtn(b);
+if(jenis){
+b.style.display = bolehTampilAddonBtn(jenis, tier) ? '' : 'none';
+}else{
+b.style.display = tier === 'TRIAL' ? 'none' : '';
+}
+});
 }
 function isTrialExpired(){
 try{
@@ -349,15 +414,19 @@ JATAH = { maxDapur: qTier.maxDapur, maxPelayan: qTier.maxPelayan, maxKasir: qTie
 }
 if(tierAktif === 'RM 99' || tierAktif === 'TRIAL'){
 JATAH.katalog = 1;
-document.querySelectorAll('.btn-lock').forEach(function(b){ b.style.display = 'none'; });
+let btnKat = document.getElementById('btnBeliKatalog');
+if(btnKat) btnKat.style.display = 'none';
 }
+terapkanVisibilitasBtnLockBos(tierAktif);
 updateBosTierBadge(tierAktif);
 renderBannerTrialExpired();
 renderBannerSetupBranch();
 }
 async function ajukanAddon(jenis, jumlahLama, jumlahBaru){
-var labelMap = { pelayan:'Pelayan', kasir:'Kasir', dapur:'Dapur', meja:'Meja' };
-var label = labelMap[jenis] || jenis;
+let cek = cekBolehAddonBos(jenis, 'submit');
+if(!cek.ok){ alert(cek.msg); return; }
+var labelMap = { pelayan:'Pelayan', kasir:'Kasir', dapur:'Dapur', meja:'Meja', menu:'Menu' };
+var label = labelMap[String(jenis || '').trim().toLowerCase()] || jenis;
 var paket = 'Tambah ' + label + ' ' + jumlahLama + ' ke ' + jumlahBaru;
 var email = localStorage.getItem('km_email') || '';
 try{
@@ -370,7 +439,8 @@ alert('Pengajuan dikirim, tunggu approve, lalu refresh.');
 
 // PERBAIKAN DI SINI: Mengarahkan ke halaman tambahan.html
 function beliTambah(jenis){
-if(isTierRm99()){ alert('Paket RM 99 sudah termasuk semua fitur dan kuota.'); return; }
+let cek = cekBolehAddonBos(jenis, 'nav');
+if(!cek.ok){ alert(cek.msg); return; }
 window.location.href = 'tambahan.html';
 }
 
@@ -1939,10 +2009,11 @@ tampilFeedbackBos('error', 'Trial habis, tidak bisa menambah data baru');
 alert('Trial habis, tidak bisa menambah data baru');
 return;
 }
+let isTrial = isTierTrial();
 let rm99 = isTierRm99();
 let pesanSukses = '';
 if(k === 'dapurs'){
-if(db.dapurs.length >= JATAH.maxDapur){ if(rm99){ alert('Kuota Dapur paket RM 99 penuh (' + db.dapurs.length + '/' + JATAH.maxDapur + ').'); } else if(confirm('Kuota Dapur habis (' + db.dapurs.length + '/' + JATAH.maxDapur + '). Tambah kuota?')){ beliTambah('dapur'); } return; }
+if(db.dapurs.length >= JATAH.maxDapur){ if(isTrial){ alert('Kuota Dapur paket TRIAL penuh (' + db.dapurs.length + '/' + JATAH.maxDapur + ').'); } else if(confirm('Kuota Dapur habis (' + db.dapurs.length + '/' + JATAH.maxDapur + '). Tambah kuota?')){ beliTambah('dapur'); } return; }
 let inp = document.getElementById('inDapur');
 let v = (inp ? inp.value : '').trim();
 if(!v){ tampilFeedbackBos('error', 'Isi dulu nama dapur!'); alert('Isi dulu nama dapur!'); if(inp && typeof inp.focus === 'function') inp.focus(); return; }
@@ -1962,7 +2033,7 @@ finally{ setBtnBusy(btn, false); }
 return;
 }
 if(k === 'mejas'){
-if(db.mejas.length >= JATAH.maxMeja){ if(rm99){ alert('Kuota Meja penuh.'); } else if(confirm('Kuota Meja habis (' + db.mejas.length + '/' + JATAH.maxMeja + '). Tambah kuota?')){ beliTambah('meja'); } return; }
+if(db.mejas.length >= JATAH.maxMeja){ if(isTrial || rm99){ alert('Kuota Meja penuh.'); } else if(confirm('Kuota Meja habis (' + db.mejas.length + '/' + JATAH.maxMeja + '). Tambah kuota?')){ beliTambah('meja'); } return; }
 let inp = document.getElementById('inMeja');
 let v = (inp ? inp.value : '').trim();
 if(!v){ tampilFeedbackBos('error', 'Isi dulu nama meja!'); alert('Isi dulu nama meja!'); if(inp && typeof inp.focus === 'function') inp.focus(); return; }
@@ -1993,7 +2064,7 @@ if(!pin){ tampilFeedbackBos('error', 'Isi dulu PIN staf 4 angka!'); alert('Isi d
 if(!/^\d{4}$/.test(pin)){ let m = TT('pin_wajib_4','PIN Staf wajib 4 angka!'); tampilFeedbackBos('error', m); return alert(m); }
 if(p === 'Dapur' && !dapurStaf){ tampilFeedbackBos('error', 'Isi dulu / pilih Dapur untuk staf ini!'); return alert('Isi dulu / pilih Dapur untuk staf ini!'); }
 let hitung = db.stafs.filter(s => s.p === p).length; let max = p === 'Pelayan' ? JATAH.maxPelayan : p === 'Kasir' ? JATAH.maxKasir : p === 'Dapur' ? JATAH.maxStafDapur : 99;
-if(hitung >= max){ if(!rm99 && (p === 'Pelayan' || p === 'Kasir')){ if(confirm('Kuota ' + p + ' habis (' + hitung + '/' + max + '). Tambah kuota?')) beliTambah(p.toLowerCase()); } else { alert('Kuota ' + p + ' habis (' + hitung + '/' + max + ').'); } return; }
+if(hitung >= max){ if(!isTrial && (p === 'Pelayan' || p === 'Kasir')){ if(confirm('Kuota ' + p + ' habis (' + hitung + '/' + max + '). Tambah kuota?')) beliTambah(p.toLowerCase()); } else { alert('Kuota ' + p + ' habis (' + hitung + '/' + max + ').'); } return; }
 setBtnBusy(btn, true, 'Menyimpan...');
 tampilFeedbackBos('loading', 'Menambahkan staf "' + v + '"...');
 try{
@@ -2010,7 +2081,7 @@ finally{ setBtnBusy(btn, false); }
 return;
 }
 if(k === 'menus'){
-if(db.menus.length >= JATAH.maxMenu){ if(rm99){ alert('Kuota Menu penuh.'); } else if(confirm('Kuota Menu habis (' + db.menus.length + '/' + JATAH.maxMenu + '). Tambah kuota?')){ beliTambah('menu'); } return; }
+if(db.menus.length >= JATAH.maxMenu){ if(isTrial || rm99){ alert('Kuota Menu penuh.'); } else if(confirm('Kuota Menu habis (' + db.menus.length + '/' + JATAH.maxMenu + '). Tambah kuota?')){ beliTambah('menu'); } return; }
 let nEl = document.getElementById('inMenuNama');
 let hEl = document.getElementById('inMenuHarga');
 let moEl = document.getElementById('inMenuModal');
@@ -2264,19 +2335,17 @@ renderPanduanSetup();
 function fmtMaxKuota(n){ return Number(n) >= 999999 ? 'Unlimited' : String(n); }
 function renderRakit(){
 if(!document.getElementById('countDapur')) return;
+let isTrial = isTierTrial();
 let rm99 = isTierRm99();
-document.querySelectorAll('.btn-lock').forEach(function(b){
-  if(b.id === 'btnBeliKatalog') return;
-  b.style.display = rm99 ? 'none' : '';
-});
+terapkanVisibilitasBtnLockBos();
 document.getElementById('countDapur').innerText = db.dapurs.length + ' / ' + JATAH.maxDapur + ' Dapur';
 document.getElementById('countMenu').innerText = db.menus.length + ' / ' + fmtMaxKuota(JATAH.maxMenu) + ' Menu';
 document.getElementById('countMeja').innerText = db.mejas.length + ' / ' + fmtMaxKuota(JATAH.maxMeja) + ' Meja';
 document.getElementById('countStaf').innerText = db.stafs.length + ' Staf';
-let jD = document.getElementById('infoJatahDapur'); if(jD) jD.innerHTML = 'Kuota: ' + db.dapurs.length + '/' + JATAH.maxDapur + ' Dapur. ' + (!rm99 && db.dapurs.length >= JATAH.maxDapur ? '<button class="btn-ghost" onclick="beliTambah(\'dapur\')">🔒 Tambah Kuota</button>' : '');
+let jD = document.getElementById('infoJatahDapur'); if(jD) jD.innerHTML = 'Kuota: ' + db.dapurs.length + '/' + JATAH.maxDapur + ' Dapur. ' + (!isTrial && db.dapurs.length >= JATAH.maxDapur ? '<button class="btn-ghost" onclick="beliTambah(\'dapur\')">🔒 Tambah Kuota</button>' : '');
 let jS = document.getElementById('infoJatahStaf');
-if(jS){ let p = db.stafs.filter(s => s.p === 'Pelayan').length, k = db.stafs.filter(s => s.p === 'Kasir').length, d = db.stafs.filter(s => s.p === 'Dapur').length; jS.innerHTML = 'Kuota: Pelayan ' + p + '/' + JATAH.maxPelayan + ' ' + (!rm99 && p >= JATAH.maxPelayan ? '<button class="btn-ghost" onclick="beliTambah(\'pelayan\')">🔒 Tambah Kuota</button>' : '') + ' • Kasir ' + k + '/' + JATAH.maxKasir + ' ' + (!rm99 && k >= JATAH.maxKasir ? '<button class="btn-ghost" onclick="beliTambah(\'kasir\')">🔒 Tambah Kuota</button>' : '') + ' • Dapur ' + d + '/' + JATAH.maxStafDapur; }
-let jM = document.getElementById('infoJatahMeja'); if(jM) jM.innerHTML = 'Kuota: ' + db.mejas.length + '/' + fmtMaxKuota(JATAH.maxMeja) + ' Meja. ' + (!rm99 && db.mejas.length >= JATAH.maxMeja ? '<button class="btn-ghost" onclick="beliTambah(\'meja\')">🔒 Tambah Kuota</button>' : '');
+if(jS){ let p = db.stafs.filter(s => s.p === 'Pelayan').length, k = db.stafs.filter(s => s.p === 'Kasir').length, d = db.stafs.filter(s => s.p === 'Dapur').length; jS.innerHTML = 'Kuota: Pelayan ' + p + '/' + JATAH.maxPelayan + ' ' + (!isTrial && p >= JATAH.maxPelayan ? '<button class="btn-ghost" onclick="beliTambah(\'pelayan\')">🔒 Tambah Kuota</button>' : '') + ' • Kasir ' + k + '/' + JATAH.maxKasir + ' ' + (!isTrial && k >= JATAH.maxKasir ? '<button class="btn-ghost" onclick="beliTambah(\'kasir\')">🔒 Tambah Kuota</button>' : '') + ' • Dapur ' + d + '/' + JATAH.maxStafDapur; }
+let jM = document.getElementById('infoJatahMeja'); if(jM) jM.innerHTML = 'Kuota: ' + db.mejas.length + '/' + fmtMaxKuota(JATAH.maxMeja) + ' Meja. ' + (!isTrial && !rm99 && db.mejas.length >= JATAH.maxMeja ? '<button class="btn-ghost" onclick="beliTambah(\'meja\')">🔒 Tambah Kuota</button>' : '');
 document.getElementById('listDapur').innerHTML = db.dapurs.map(x => `<div class="item"><b>${esc(x.nama)}</b><button class="btn-ghost" onclick="hapus('dapurs','${x.id}',this)">${TT('hapus','Hapus')}</button></div>`).join('');
 document.getElementById('listMenu').innerHTML = db.menus.map(x => {
 let vars = typeof window.getMenuVarianList === 'function' ? window.getMenuVarianList(x.n, KODE) : [];

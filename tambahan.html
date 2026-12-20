@@ -78,24 +78,24 @@
 <div id="payMsg" class="pay-msg"></div>
 
 <div id="rm99Notice" style="display:none;margin-top:12px;padding:10px 12px;border-radius:8px;background:var(--success-bg,#f0fdf4);border:1px solid var(--success-line,#bbf7d0);color:var(--success,#166534);font-size:13px;font-weight:600;text-align:center">
-  Paket RM 99 sudah termasuk semua fitur &amp; kuota. Tidak perlu tambah add-on.
+  Paket RM 99 sudah termasuk semua fitur, meja &amp; menu tanpa batas. Anda tetap bisa tambah kuota pelayan, kasir, dan dapur.
 </div>
 
 <div class="plan-stack" id="addonButtonsWrap">
     <!-- PERBAIKAN IDR: bungkus semua harga add-on dengan span.harga-display -->
-    <button class="plan-btn" onclick="ajukan(event, 'pelayan', 1, 'tambah_pelayan', 'RM 10 / bulan', 10)">
+    <button class="plan-btn" id="btnAddonPelayan" onclick="ajukan(event, 'pelayan', 1, 'tambah_pelayan', 'RM 10 / bulan', 10)">
         <span data-i18n="tambah_pelayan">Tambah Kuota Pelayan (+1)</span> <small><span class="harga-display" data-rm="10">RM 10</span> / bln</small>
     </button>
-    <button class="plan-btn" onclick="ajukan(event, 'kasir', 1, 'tambah_kasir', 'RM 15 / bulan', 15)">
+    <button class="plan-btn" id="btnAddonKasir" onclick="ajukan(event, 'kasir', 1, 'tambah_kasir', 'RM 15 / bulan', 15)">
         <span data-i18n="tambah_kasir">Tambah Kuota Kasir (+1)</span> <small><span class="harga-display" data-rm="15">RM 15</span> / bln</small>
     </button>
-    <button class="plan-btn" onclick="ajukan(event, 'dapur', 1, 'tambah_dapur', 'RM 15 / bulan', 15)">
+    <button class="plan-btn" id="btnAddonDapur" onclick="ajukan(event, 'dapur', 1, 'tambah_dapur', 'RM 15 / bulan', 15)">
         <span data-i18n="tambah_dapur">Tambah Kuota Dapur (+1)</span> <small><span class="harga-display" data-rm="15">RM 15</span> / bln</small>
     </button>
-    <button class="plan-btn" onclick="ajukan(event, 'meja', 15, 'tambah_meja', 'RM 10 / bulan', 10)">
+    <button class="plan-btn" id="btnAddonMeja" onclick="ajukan(event, 'meja', 15, 'tambah_meja', 'RM 10 / bulan', 10)">
         <span data-i18n="tambah_meja">Tambah Kuota Meja (+15)</span> <small><span class="harga-display" data-rm="10">RM 10</span> / bln</small>
     </button>
-    <button class="plan-btn" onclick="ajukan(event, 'menu', 100, 'tambah_menu_kuota', 'RM 5 / bulan', 5)">
+    <button class="plan-btn" id="btnAddonMenu" onclick="ajukan(event, 'menu', 100, 'tambah_menu_kuota', 'RM 5 / bulan', 5)">
         <span>Tambah Menu (+100)</span> <small><span class="harga-display" data-rm="5">RM 5</span> / bln</small>
     </button>
     <button class="plan-btn" id="btnAddonKatalog" onclick="ajukan(event, 'katalog', 1, 'aktifkan_katalog', 'RM 25 / bulan', 25)">
@@ -518,20 +518,49 @@ function terapkanAturanTierTambahan(tier, periode, lisOpt){
   if(info) info.textContent = 'Paket aktif: ' + TIER_AKTIF + ' (' + (PERIODE_AKTIF === 'tahunan' ? 'Tahunan' : 'Bulanan') + ')';
   var wrap = document.getElementById('addonButtonsWrap');
   var rm99Notice = document.getElementById('rm99Notice');
+  var btnPelayan = document.getElementById('btnAddonPelayan');
+  var btnKasir = document.getElementById('btnAddonKasir');
+  var btnDapur = document.getElementById('btnAddonDapur');
+  var btnMeja = document.getElementById('btnAddonMeja');
+  var btnMenu = document.getElementById('btnAddonMenu');
   var btnKat = document.getElementById('btnAddonKatalog');
   var btnGrow = document.getElementById('btnAddonGrow');
   var katNotice = document.getElementById('katalogNotice');
-  if(TIER_AKTIF === 'RM 99' || TIER_AKTIF === 'TRIAL'){
+  if(TIER_AKTIF === 'TRIAL'){
     if(wrap) wrap.style.display = 'none';
+    if(btnPelayan) btnPelayan.style.display = 'none';
+    if(btnKasir) btnKasir.style.display = 'none';
+    if(btnDapur) btnDapur.style.display = 'none';
+    if(btnMeja) btnMeja.style.display = 'none';
+    if(btnMenu) btnMenu.style.display = 'none';
     if(btnKat) btnKat.style.display = 'none';
     if(btnGrow) btnGrow.style.display = 'none';
     if(rm99Notice){
-      rm99Notice.textContent = 'Paket ' + TIER_AKTIF + ' sudah termasuk semua fitur & kuota. Tidak perlu tambah add-on.';
+      rm99Notice.textContent = 'Paket TRIAL sudah termasuk semua fitur & kuota. Tidak perlu tambah add-on.';
+      rm99Notice.style.display = 'block';
+    }
+    if(katNotice) katNotice.style.display = 'none';
+  } else if(TIER_AKTIF === 'RM 99'){
+    if(wrap) wrap.style.display = 'flex';
+    if(btnPelayan) btnPelayan.style.display = 'flex';
+    if(btnKasir) btnKasir.style.display = 'flex';
+    if(btnDapur) btnDapur.style.display = 'flex';
+    if(btnMeja) btnMeja.style.display = 'none';
+    if(btnMenu) btnMenu.style.display = 'none';
+    if(btnKat) btnKat.style.display = 'none';
+    if(btnGrow) btnGrow.style.display = 'none';
+    if(rm99Notice){
+      rm99Notice.textContent = 'Paket RM 99 sudah termasuk semua fitur, meja & menu tanpa batas. Anda tetap bisa tambah kuota pelayan, kasir, dan dapur.';
       rm99Notice.style.display = 'block';
     }
     if(katNotice) katNotice.style.display = 'none';
   } else {
     if(wrap) wrap.style.display = 'flex';
+    if(btnPelayan) btnPelayan.style.display = 'flex';
+    if(btnKasir) btnKasir.style.display = 'flex';
+    if(btnDapur) btnDapur.style.display = 'flex';
+    if(btnMeja) btnMeja.style.display = 'flex';
+    if(btnMenu) btnMenu.style.display = 'flex';
     if(rm99Notice) rm99Notice.style.display = 'none';
     if(TIER_AKTIF === 'RM 59' && !KATALOG_AKTIF_LOKAL){
       if(btnKat) btnKat.style.display = 'flex';
@@ -735,12 +764,17 @@ async function ajukan(event, jenisDb, jumlah, labelKey, hargaLabel, hargaRmArg){
     return;
   }
   var jenisNorm = String(jenisDb || '').trim().toLowerCase();
+  var isQuotaAddon = (jenisNorm === 'pelayan' || jenisNorm === 'kasir' || jenisNorm === 'dapur' || jenisNorm === 'meja' || jenisNorm === 'menu');
   if(jenisNorm === 'laporan' || jenisNorm === 'backup' || jenisNorm === 'offline'){
     setMsg('Fitur ini sudah termasuk di semua paket.', true);
     return;
   }
-  if(TIER_AKTIF === 'RM 99' || TIER_AKTIF === 'TRIAL'){
-    setMsg('Paket ' + TIER_AKTIF + ' sudah termasuk semua fitur dan kuota.', true);
+  if(TIER_AKTIF === 'TRIAL'){
+    setMsg('Paket TRIAL sudah termasuk semua fitur dan kuota.', true);
+    return;
+  }
+  if(TIER_AKTIF === 'RM 99' && !isQuotaAddon){
+    setMsg('Paket RM 99 sudah termasuk semua fitur.', true);
     return;
   }
   if(jenisNorm === 'katalog'){
