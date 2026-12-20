@@ -12375,8 +12375,203 @@ async function testVerifikasiKatalogDanStok() {
   assert.strictEqual(env.DB._tables.orders.find((o) => o.id === 'vk_kas_ui_2').status, 'batal', '(q) Tolak dari kasir bekerja');
 }
 
+async function testAturanAddonPerTier() {
+  const { default: worker } = await getWorkerMod();
+  const fsMod = require('fs');
+  const pathMod = require('path');
+  const tambahanHtml = fsMod.readFileSync(pathMod.join(__dirname, '..', 'tambahan.html'), 'utf8');
+
+  // 1) Kartu laporan, backup, offline tidak boleh ada di markup tambahan.html
+  assert.ok(!/btnAddonLaporan|addon_laporan|'laporan'/.test(tambahanHtml.split('<script>')[0]), 'Kartu laporan harus dihapus dari tambahan.html');
+  assert.ok(!/addon_backup|'backup'/.test(tambahanHtml.split('<script>')[0]), 'Kartu backup harus dihapus dari tambahan.html');
+  assert.ok(!/addon_offline|'offline'/.test(tambahanHtml.split('<script>')[0]), 'Kartu offline harus dihapus dari tambahan.html');
+  assert.ok(/id="btnAddonKatalog"/.test(tambahanHtml), 'Kartu katalog tetap ada untuk RM 59');
+  assert.ok(/id="btnAddonGrow"/.test(tambahanHtml), 'Kartu grow tetap ada untuk RM 29/59');
+
+  // 2) Ekstrak dan jalankan logic inline tambahan.html dengan DOM mock
+  const scripts = [...tambahanHtml.matchAll(/<script>([\s\S]*?)<\/script>/gi)];
+  const inlineJs = scripts[scripts.length - 1][1];
+  const makeEl = (id) => ({
+    id, value: '', textContent: '', innerHTML: '', className: '', disabled: false,
+    style: { display: '' },
+    addEventListener() {},
+    querySelector() { return null; },
+    querySelectorAll() { return []; },
+    closest() { return null; },
+  });
+  const els = {
+    tierInfoBox: makeEl('tierInfoBox'),
+    addonButtonsWrap: makeEl('addonButtonsWrap'),
+    rm99Notice: makeEl('rm99Notice'),
+    btnAddonKatalog: makeEl('btnAddonKatalog'),
+    btnAddonGrow: makeEl('btnAddonGrow'),
+    katalogNotice: makeEl('katalogNotice'),
+    payMsg: makeEl('payMsg'),
+    kode: makeEl('kode'),
+    kodeInput: makeEl('kodeInput'),
+    statusListBox: makeEl('statusListBox'),
+    statusAdminContact: makeEl('statusAdminContact'),
+    pollNetMsg: makeEl('pollNetMsg'),
+    paymentProofBox: makeEl('paymentProofBox'),
+  };
+  let fetchCalls = [];
+  const ctx = makeBrowserEnv();
+  ctx.document.getElementById = (id) => els[id] || null;
+  ctx.document.querySelectorAll = () => [];
+  ctx.document.addEventListener = () => {};
+  ctx.document.hidden = false;
+  ctx.fetch = async (url, opts) => {
+    fetchCalls.push({ url, body: opts && opts.body ? JSON.parse(opts.body) : {} });
+    return { ok: true, status: 200, json: async () => ({ ok: true, orders: [], mata_uang: 'MYR' }) };
+  };
+  loadScript(ctx, 'license.js');
+  ctx.setKodeWarung('KM-ADD-29');
+  ctx.localStorage.setItem('km_email', 'bos@test.com');
+  // Jalankan hanya definisi fungsi (hindari IIFE async load awal)
+  const cutIdx = inlineJs.indexOf('(async function(){');
+  vm.runInContext(inlineJs.slice(0, cutIdx), ctx);
+
+  const checkUi = (tier, lisOpt, expectWrap, expectNotice, expectKat, expectKatNotice, expectGrow) => {
+    vm.runInContext(`terapkanAturanTierTambahan(${JSON.stringify(tier)}, 'bulanan', ${JSON.stringify(lisOpt)})`, ctx);
+    assert.strictEqual(els.addonButtonsWrap.style.display, expectWrap, `${tier} wrap`);
+    assert.strictEqual(els.rm99Notice.style.display, expectNotice, `${tier} notice`);
+    assert.strictEqual(els.btnAddonKatalog.style.display, expectKat, `${tier} katalog btn`);
+    assert.strictEqual(els.katalogNotice.style.display, expectKatNotice, `${tier} katalog notice`);
+    assert.strictEqual(els.btnAddonGrow.style.display, expectGrow, `${tier} grow btn`);
+  };
+
+  checkUi('TRIAL', { tier: 'TRIAL', katalog: 1, katalog_aktif: true, grow_aktif: true }, 'none', 'block', 'none', 'none', 'none');
+  assert.ok(els.rm99Notice.textContent.includes('TRIAL'), 'Notice TRIAL menyebut TRIAL');
+  checkUi('RM 29', { tier: 'RM 29', katalog: 0, katalog_aktif: false, grow_aktif: false }, 'flex', 'none', 'none', 'block', 'flex');
+  checkUi('RM 29', { tier: 'RM 29', katalog: 0, katalog_aktif: false, grow_aktif: true }, 'flex', 'none', 'none', 'block', 'none');
+  checkUi('RM 59', { tier: 'RM 59', katalog: 0, katalog_aktif: false, grow_aktif: false }, 'flex', 'none', 'flex', 'none', 'flex');
+  checkUi('RM 59', { tier: 'RM 59', katalog: 1, katalog_aktif: true, grow_aktif: false }, 'flex', 'none', 'none', 'none', 'flex');
+  checkUi('RM 59', { tier: 'RM 59', katalog: 0, katalog_aktif: false, grow_aktif: true }, 'flex', 'none', 'flex', 'none', 'none');
+  checkUi('RM 99', { tier: 'RM 99', katalog: 1, katalog_aktif: true, grow_aktif: true }, 'none', 'block', 'none', 'none', 'none');
+  assert.ok(els.rm99Notice.textContent.includes('RM 99'), 'Notice RM 99 menyebut RM 99');
+
+  // Guard client ajukan() menolak yang tidak berhak tanpa memanggil fetch
+  fetchCalls = [];
+  vm.runInContext(`terapkanAturanTierTambahan('TRIAL', 'bulanan', { tier: 'TRIAL', katalog_aktif: true, grow_aktif: true })`, ctx);
+  for (const j of ['laporan', 'backup', 'offline', 'katalog', 'grow', 'meja']) {
+    await vm.runInContext(`ajukan(null, ${JSON.stringify(j)}, 1, 'k', 'RM 10 / bulan', 10)`, ctx);
+  }
+  vm.runInContext(`terapkanAturanTierTambahan('RM 29', 'bulanan', { tier: 'RM 29', katalog_aktif: false, grow_aktif: false })`, ctx);
+  for (const j of ['laporan', 'backup', 'offline', 'katalog']) {
+    await vm.runInContext(`ajukan(null, ${JSON.stringify(j)}, 1, 'k', 'RM 10 / bulan', 10)`, ctx);
+  }
+  vm.runInContext(`terapkanAturanTierTambahan('RM 99', 'bulanan', { tier: 'RM 99', katalog_aktif: true, grow_aktif: true })`, ctx);
+  for (const j of ['laporan', 'backup', 'offline', 'katalog', 'grow', 'meja']) {
+    await vm.runInContext(`ajukan(null, ${JSON.stringify(j)}, 1, 'k', 'RM 10 / bulan', 10)`, ctx);
+  }
+  assert.strictEqual(fetchCalls.length, 0, 'Guard client harus menolak semua pengajuan ilegal tanpa hit server');
+
+  // 3) Uji langsung API server /api/addon/request untuk 4 tier + flag lama tetap utuh
+  const legacyFlags = { laporan: true, backup: true, offline: true };
+  const sampleProof = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA==';
+  const mkMeta = (id, kode, jenis, harga) => ({
+    id: 'm_' + id,
+    key: 'pay_meta_addon_' + id,
+    value: JSON.stringify({
+      reqId: id, type: 'addon', nomor_pesanan: 'KM-20261220-' + id, kode_warung: kode,
+      jenis_addon: jenis, harga_paket: harga, jumlah_dibayar: harga,
+      bukti_bayar: sampleProof, status: 'Menunggu Verifikasi',
+    }),
+  });
+  const env = makeMockWorkerEnv({
+    tables: {
+      licenses: [
+        { id: 'lt', kode_warung: 'KM-T-TRIAL', email_pembeli: 't@test.com', tier: 'TRIAL', katalog: 1, aktif: 1, sampai_tanggal: '2026-12-31' },
+        { id: 'l29', kode_warung: 'KM-T-29', email_pembeli: '29@test.com', tier: 'RM 29', katalog: 0, aktif: 1, sampai_tanggal: '2026-12-31' },
+        { id: 'l59', kode_warung: 'KM-T-59', email_pembeli: '59@test.com', tier: 'RM 59', katalog: 0, aktif: 1, sampai_tanggal: '2026-12-31' },
+        { id: 'l99', kode_warung: 'KM-T-99', email_pembeli: '99@test.com', tier: 'RM 99', katalog: 1, aktif: 1, sampai_tanggal: '2026-12-31' },
+      ],
+      settings: [
+        { id: 's_legacy_29', key: 'addons_KM-T-29', value: JSON.stringify(legacyFlags) },
+        { id: 's_legacy_59', key: 'addons_KM-T-59', value: JSON.stringify(legacyFlags) },
+        mkMeta('old_lap', 'KM-T-29', 'laporan', 10),
+        mkMeta('old_bak', 'KM-T-59', 'backup', 5),
+        mkMeta('old_off', 'KM-T-59', 'offline', 10),
+      ],
+      addon_requests: [
+        { id: 'old_lap', kode_warung: 'KM-T-29', jenis_addon: 'laporan', jumlah_lama: 0, jumlah_baru: 1, status: 'Menunggu Verifikasi' },
+        { id: 'old_bak', kode_warung: 'KM-T-59', jenis_addon: 'backup', jumlah_lama: 0, jumlah_baru: 1, status: 'Menunggu Verifikasi' },
+        { id: 'old_off', kode_warung: 'KM-T-59', jenis_addon: 'offline', jumlah_lama: 0, jumlah_baru: 1, status: 'Menunggu Verifikasi' },
+      ],
+    },
+  });
+
+  const reqAddon = (kode, jenis) => callWorker(worker, env, '/api/addon/request', 'POST', {
+    kode_warung: kode, jenis_addon: jenis, jumlah_lama: 0, jumlah_baru: 1,
+  });
+
+  // /api/license/check mengembalikan katalog_aktif & grow_aktif yang cocok
+  const chk29 = await callWorker(worker, env, '/api/license/check', 'POST', { kode_warung: 'KM-T-29' });
+  assert.strictEqual(chk29.body.lisensi.katalog_aktif, false);
+  assert.strictEqual(chk29.body.lisensi.grow_aktif, false);
+  const chk59 = await callWorker(worker, env, '/api/license/check', 'POST', { kode_warung: 'KM-T-59' });
+  assert.strictEqual(chk59.body.lisensi.katalog_aktif, false);
+  assert.strictEqual(chk59.body.lisensi.grow_aktif, false);
+  const chkT = await callWorker(worker, env, '/api/license/check', 'POST', { kode_warung: 'KM-T-TRIAL' });
+  assert.strictEqual(chkT.body.lisensi.katalog_aktif, true);
+  assert.strictEqual(chkT.body.lisensi.grow_aktif, true);
+  const chk99 = await callWorker(worker, env, '/api/license/check', 'POST', { kode_warung: 'KM-T-99' });
+  assert.strictEqual(chk99.body.lisensi.katalog_aktif, true);
+  assert.strictEqual(chk99.body.lisensi.grow_aktif, true);
+
+  // laporan, backup, offline ditolak 403 di SEMUA tier
+  for (const kode of ['KM-T-TRIAL', 'KM-T-29', 'KM-T-59', 'KM-T-99']) {
+    for (const jenis of ['laporan', 'backup', 'offline']) {
+      const r = await reqAddon(kode, jenis);
+      assert.strictEqual(r.status, 403, `${kode} ${jenis} wajib 403`);
+    }
+  }
+  // TRIAL & RM 99 ditolak 403 untuk semua add-on
+  for (const kode of ['KM-T-TRIAL', 'KM-T-99']) {
+    for (const jenis of ['katalog', 'grow', 'meja', 'kasir', 'pelayan', 'dapur', 'menu']) {
+      const r = await reqAddon(kode, jenis);
+      assert.strictEqual(r.status, 403, `${kode} ${jenis} wajib 403`);
+    }
+  }
+  // RM 29: katalog 403, grow 200, meja 200
+  assert.strictEqual((await reqAddon('KM-T-29', 'katalog')).status, 403, 'RM 29 katalog wajib 403');
+  assert.strictEqual((await reqAddon('KM-T-29', 'grow')).status, 200, 'RM 29 grow boleh 200');
+  assert.strictEqual((await reqAddon('KM-T-29', 'meja')).status, 200, 'RM 29 meja boleh 200');
+  // RM 59: katalog 200, grow 200, meja 200
+  assert.strictEqual((await reqAddon('KM-T-59', 'katalog')).status, 200, 'RM 59 katalog boleh 200');
+  assert.strictEqual((await reqAddon('KM-T-59', 'grow')).status, 200, 'RM 59 grow boleh 200');
+  assert.strictEqual((await reqAddon('KM-T-59', 'meja')).status, 200, 'RM 59 meja boleh 200');
+
+  // Sudah aktif -> 409 di server
+  env.DB._tables.licenses.find((l) => l.kode_warung === 'KM-T-59').katalog = 1;
+  env.DB._tables.settings.find((s) => s.key === 'addons_KM-T-29').value = JSON.stringify({ ...legacyFlags, grow: true });
+  env.DB._tables.settings.find((s) => s.key === 'addons_KM-T-59').value = JSON.stringify({ ...legacyFlags, grow: true });
+  assert.strictEqual((await reqAddon('KM-T-59', 'katalog')).status, 409, 'RM 59 katalog aktif wajib 409');
+  assert.strictEqual((await reqAddon('KM-T-29', 'grow')).status, 409, 'RM 29 grow aktif wajib 409');
+  assert.strictEqual((await reqAddon('KM-T-59', 'grow')).status, 409, 'RM 59 grow aktif wajib 409');
+
+  // Admin approve juga menolak laporan, backup, offline
+  const admLogin = await callWorker(worker, env, '/api/admin/session', 'POST', { password: 'test-admin-password' });
+  const admHdr = { Authorization: 'Bearer ' + admLogin.body.token };
+  for (const rowId of ['old_lap', 'old_bak', 'old_off']) {
+    const ar = await callWorker(worker, env, '/api/admin/addon/approve', 'POST', { rowId }, admHdr);
+    assert.strictEqual(ar.status, 403, `Approve ${rowId} wajib 403`);
+  }
+
+  // Flag lama di settings TIDAK dihapus
+  const flag29 = JSON.parse(env.DB._tables.settings.find((s) => s.key === 'addons_KM-T-29').value);
+  const flag59 = JSON.parse(env.DB._tables.settings.find((s) => s.key === 'addons_KM-T-59').value);
+  assert.strictEqual(flag29.laporan, true);
+  assert.strictEqual(flag29.backup, true);
+  assert.strictEqual(flag29.offline, true);
+  assert.strictEqual(flag59.laporan, true);
+  assert.strictEqual(flag59.backup, true);
+  assert.strictEqual(flag59.offline, true);
+}
+
   await testVerifikasiKatalogDanStok();
-  console.log('ALL_TESTS_PASSED (48/48 suites)');
+  await testAturanAddonPerTier();
+  console.log('ALL_TESTS_PASSED (49/49 suites)');
 })().catch((err) => {
   console.error(err);
   process.exit(1);

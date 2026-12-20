@@ -22,6 +22,41 @@ const ADDON_PRICES_RM = {
   grow: 15,
 };
 
+const INCLUDED_ALL_TIER_ADDONS = new Set(['laporan', 'backup', 'offline']);
+
+function checkAddonEligibility(lis, jenisAddon, addonSettingsObj = {}) {
+  const jenis = String(jenisAddon || '').trim().toLowerCase();
+  if (!jenis || !Object.prototype.hasOwnProperty.call(ADDON_PRICES_RM, jenis)) {
+    return { ok: false, status: 400, reason: 'invalid', error: 'Jenis add-on tidak valid: ' + jenisAddon };
+  }
+  if (INCLUDED_ALL_TIER_ADDONS.has(jenis)) {
+    const labelMap = { laporan: 'Laporan Lengkap', backup: 'Backup Cloud', offline: 'Mode Offline' };
+    return { ok: false, status: 403, reason: 'included_all', error: 'Fitur ' + (labelMap[jenis] || jenis) + ' sudah termasuk di semua paket.' };
+  }
+  const currentTier = normalizeTier(lis && lis.tier, lis && lis.kode_warung);
+  if (currentTier === 'RM 99' || currentTier === 'TRIAL') {
+    return { ok: false, status: 403, reason: 'tier_all_included', error: 'Paket ' + currentTier + ' sudah termasuk semua fitur dan kuota.' };
+  }
+  const aSet = (addonSettingsObj && typeof addonSettingsObj === 'object') ? addonSettingsObj : {};
+  if (jenis === 'katalog') {
+    if (currentTier !== 'RM 59') {
+      return { ok: false, status: 403, reason: 'katalog_tier', error: 'Fitur Katalog hanya tersedia sebagai add-on untuk paket RM 59.' };
+    }
+    if (isKatalogEnabled(lis)) {
+      return { ok: false, status: 409, reason: 'already_active', error: 'Fitur Katalog sudah aktif untuk kedai ini.' };
+    }
+  }
+  if (jenis === 'grow') {
+    if (currentTier !== 'RM 29' && currentTier !== 'RM 59') {
+      return { ok: false, status: 403, reason: 'grow_tier', error: 'Fitur Grow sudah termasuk di paket ' + currentTier + '.' };
+    }
+    if (Boolean(aSet.grow)) {
+      return { ok: false, status: 409, reason: 'already_active', error: 'Fitur Grow sudah aktif untuk kedai ini.' };
+    }
+  }
+  return { ok: true, tier: currentTier, jenis };
+}
+
 function getPerpanjangPriceRm(tier, periode) {
   const t = normalizeTier(tier);
   const p = normalizePeriode(periode);
@@ -222,6 +257,8 @@ async function getOwnedCabangLicenses(env, authKode) {
 export {
   TIER_QUOTAS,
   ADDON_PRICES_RM,
+  INCLUDED_ALL_TIER_ADDONS,
+  checkAddonEligibility,
   getPerpanjangPriceRm,
   CABANG_PRICES_RM,
   isCabangLicense,

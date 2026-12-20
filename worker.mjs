@@ -4,7 +4,7 @@ import { getMemCacheBucket, invalidateShopTzCache, invalidateShopKatalogCache, i
 import { d1All, d1First, d1Run, getD1RowById, tryAutoAddMissingColumns, ensureMenusAllowNegativeStok } from './worker/d1.mjs';
 import { broadcastToKedai } from './worker/realtime.mjs';
 export { KedaiRoom } from './worker/realtime.mjs';
-import { TIER_QUOTAS, ADDON_PRICES_RM, getPerpanjangPriceRm, isCabangLicense, getCabangPriceRm, getReminderLevel, computeActiveAddons, normalizeTier, normalizePeriode, inferTierFromPaket, getQuotaForTier, sanitizeLicense, isKatalogEnabled, isLicenseActiveServer, isLicenseSetupServer, canSetupLicenseServer, findLicenseByKode, findLicenseByEmail, findLicensesByEmail, getOwnedCabangLicenses } from './worker/lisensi.mjs';
+import { TIER_QUOTAS, ADDON_PRICES_RM, checkAddonEligibility, getPerpanjangPriceRm, isCabangLicense, getCabangPriceRm, getReminderLevel, computeActiveAddons, normalizeTier, normalizePeriode, inferTierFromPaket, getQuotaForTier, sanitizeLicense, isKatalogEnabled, isLicenseActiveServer, isLicenseSetupServer, canSetupLicenseServer, findLicenseByKode, findLicenseByEmail, findLicensesByEmail, getOwnedCabangLicenses } from './worker/lisensi.mjs';
 import { PIN_LOGIN_MAX_ATTEMPTS, checkLoginRateLimit, recordLoginFailure, safeEqual, hashPin, verifyPinHash, sanitizeStaf, parseCookies, getClientIp, getShopTokenFromRequest, revokeShopSockets, createShopSession, deleteMatchingShopSessions, verifyShopSession, verifyAdminRequest, handleAdminLogin, generateSixDigitOtp, verifyOtpOwnerSession, getActorFromAuth, verifyShopOrKatalog } from './worker/auth.mjs';
 import { getOtpFromEmail, isResendConfigured, sendTelegramPaymentNotification, answerTelegramCallback, editTelegramMessageText, handleUnhandledErrorSafe, sendBackupAlertEmail, sendBackupAlertTelegram } from './worker/alert.mjs';
 import { PUBLIC_KATALOG_SETTINGS, maskMenuForRole, broadcastMaskedMenuEvent, broadcastMenuUpdates, applyMenuPatchForBos, parseMenuVarianListServer, getShopMenuVersion, bumpShopMenuVersion } from './worker/menu.mjs';
@@ -604,13 +604,13 @@ async function approveAddonOrder(env, { rowId, oleh = 'Admin', metaPatch = null 
   }
   const lis = await findLicenseByKode(env, kode);
   if (!lis) return { ok: false, status: 404, error: 'Lisensi tidak ketemu: ' + kode };
-  const hasExplicitTier = Boolean(lis.tier && String(lis.tier).trim());
-  const currentTier = normalizeTier(lis.tier, kode);
-  if (currentTier === 'RM 99' || currentTier === 'TRIAL') {
-    return { ok: false, status: 403, error: 'Paket ' + currentTier + ' sudah termasuk semua fitur dan kuota.' };
-  }
-  if (jenis === 'katalog' && hasExplicitTier && currentTier === 'RM 29') {
-    return { ok: false, status: 403, error: 'Fitur Katalog hanya untuk paket RM 59 ke atas.' };
+  const addonKeyCheck = 'addons_' + kode;
+  const addonSetRowCheck = await d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', [addonKeyCheck]);
+  let addonSetObjCheck = {};
+  if (addonSetRowCheck && addonSetRowCheck.value) { try { addonSetObjCheck = JSON.parse(String(addonSetRowCheck.value)) || {}; } catch (_) {} }
+  const elig = checkAddonEligibility(lis, jenis, addonSetObjCheck);
+  if (!elig.ok) {
+    return { ok: false, status: elig.status, error: elig.error };
   }
   const lisId = lis.id || lis.$id;
   const patchLisensi = {};
@@ -3038,7 +3038,20 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             bucket.lic.delete(kode);
           }
           const lis = await findLicenseByKode(env, kode);
-          const sanitized = sanitizeLicense(lis);
+          let sanitized = sanitizeLicense(lis);
+          if (sanitized) {
+            let addonSetObj = {};
+            try {
+              const addonRow = await d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', ['addons_' + kode]);
+              if (addonRow && addonRow.value) addonSetObj = JSON.parse(String(addonRow.value)) || {};
+            } catch (_) {}
+            const addonsInfo = computeActiveAddons(lis, addonSetObj);
+            sanitized = {
+              ...sanitized,
+              katalog_aktif: Boolean(addonsInfo.fitur && addonsInfo.fitur.katalog),
+              grow_aktif: Boolean(addonsInfo.fitur && addonsInfo.fitur.grow),
+            };
+          }
           if (bucket && sanitized) {
             bucket.lic.set(kode, { value: sanitized, expiresAt: now + MEM_TTL_LICENSE_MS });
           }
@@ -7659,15 +7672,14 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         }
         const lis = await findLicenseByKode(env, kode);
         if (!lis) return json({ ok: false, error: 'Kode warung tidak ditemukan: ' + kode }, 404);
-        const currentTier = normalizeTier(lis.tier, kode);
-        if (currentTier === 'RM 99' || currentTier === 'TRIAL') {
-          return json({ ok: false, error: 'Paket ' + currentTier + ' sudah termasuk semua fitur dan kuota.' }, 403);
-        }
-        if (currentTier === 'RM 29' && jenisAddon === 'katalog') {
-          return json({ ok: false, error: 'Fitur Katalog hanya untuk paket RM 59 ke atas.' }, 403);
-        }
-        if (currentTier === 'RM 59' && jenisAddon === 'laporan') {
-          return json({ ok: false, error: 'Laporan Lengkap sudah termasuk paket Business (RM 59).' }, 403);
+        let addonSetObj = {};
+        try {
+          const addonRow = await d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', ['addons_' + kode]);
+          if (addonRow && addonRow.value) addonSetObj = JSON.parse(String(addonRow.value)) || {};
+        } catch (_) {}
+        const elig = checkAddonEligibility(lis, jenisAddon, addonSetObj);
+        if (!elig.ok) {
+          return json({ ok: false, error: elig.error }, elig.status);
         }
         const emailPembeli = String(body?.email_pembeli || lis.email_pembeli || '').trim().toLowerCase();
         const hargaRm = ADDON_PRICES_RM[jenisAddon];
