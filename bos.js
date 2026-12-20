@@ -644,14 +644,14 @@ try{
 if(mode === 'all'){
 let d = await getAll('dapurs'), m = await getAll('menus'), mj = await getAll('mejas'), s = await getAll('stafs'), o = await getAll('orders');
 db.dapurs = d.map(x => ({ id: x.$id, nama: x.nama }));
-db.menus = m.map(x => ({ id: x.$id, n: x.nama, h: toAngka(x.harga), modal: toAngka(x.modal), d: x.dapur, stok: parseStok(x.stok), diskon: Math.min(100, Math.max(0, toAngka(x.diskon))), foto: x.foto_url || x.foto || '' }));
+db.menus = m.map(x => ({ id: x.$id, n: x.nama, h: toAngka(x.harga), modal: toAngka(x.modal), d: x.dapur, stok: parseStok(x.stok), diskon: Math.min(100, Math.max(0, toAngka(x.diskon))), foto: x.foto_url || x.foto || '', cara_stok: x.cara_stok === 'resep' ? 'resep' : 'porsi', ditandai_habis: Number(x.ditandai_habis) === 1, ditandai_habis_oleh: x.ditandai_habis_oleh || '', ditandai_habis_pada: x.ditandai_habis_pada || '' }));
 db.mejas = mj.map(x => ({ id: x.$id, nama: x.nama }));
 db.stafs = s.map(x => ({ id: x.$id, n: x.nama, p: x.peran, hasPin: !!x.has_pin, dapur: x.dapur || '' }));
 db.orders = o.map(mapOrderRowBos);
 }else{
 if(mode === 'menus' || mode === 'om'){
 let m = await getAll('menus');
-db.menus = m.map(x => ({ id: x.$id, n: x.nama, h: toAngka(x.harga), modal: toAngka(x.modal), d: x.dapur, stok: parseStok(x.stok), diskon: Math.min(100, Math.max(0, toAngka(x.diskon))), foto: x.foto_url || x.foto || '' }));
+db.menus = m.map(x => ({ id: x.$id, n: x.nama, h: toAngka(x.harga), modal: toAngka(x.modal), d: x.dapur, stok: parseStok(x.stok), diskon: Math.min(100, Math.max(0, toAngka(x.diskon))), foto: x.foto_url || x.foto || '', cara_stok: x.cara_stok === 'resep' ? 'resep' : 'porsi', ditandai_habis: Number(x.ditandai_habis) === 1, ditandai_habis_oleh: x.ditandai_habis_oleh || '', ditandai_habis_pada: x.ditandai_habis_pada || '' }));
 }
 if(mode === 'orders' || mode === 'om'){
 let o = await getAll('orders');
@@ -2000,17 +2000,25 @@ if(!n){ tampilFeedbackBos('error', 'Isi dulu nama menu!'); alert('Isi dulu nama 
 if(h <= 0){ tampilFeedbackBos('error', 'Isi dulu harga jual (> 0)!'); alert('Isi dulu harga jual (> 0)!'); if(hEl && typeof hEl.focus === 'function') hEl.focus(); return; }
 if(!d){ tampilFeedbackBos('error', 'Buat Dapur dulu!'); alert('Buat Dapur dulu!'); return; }
 if(db.menus.some(m => m.n.toLowerCase() === n.toLowerCase())){ tampilFeedbackBos('error', 'Nama menu "' + n + '" sudah ada!'); return alert('Nama menu "' + n + '" sudah ada!'); }
+let caraEl = document.querySelector('input[name="inMenuCaraStok"]:checked');
+let caraStok = caraEl ? String(caraEl.value || '').trim() : '';
+if(caraStok !== 'porsi' && caraStok !== 'resep'){
+  let msgCara = TT('wajib_pilih_cara_stok', 'Pilih Kira porsi atau Kira resep dulu.');
+  tampilFeedbackBos('error', msgCara);
+  alert(msgCara);
+  return;
+}
 let stokEl = document.getElementById('inMenuStok');
 let discEl = document.getElementById('inMenuDiskon');
 let varEl = document.getElementById('inMenuVarian');
 let imgEl = document.getElementById('inMenuGambar');
-let stok = stokEl && stokEl.value !== '' ? parseInt(stokEl.value, 10) : 0;
+let stok = caraStok === 'resep' ? 0 : (stokEl && stokEl.value !== '' ? parseInt(stokEl.value, 10) : 0);
 if(isNaN(stok) || stok < 0){ tampilFeedbackBos('error', 'Stok awal tidak valid!'); return alert('Stok awal tidak valid!'); }
 let disc = discEl && discEl.value !== '' ? parseInt(discEl.value, 10) : 0;
 if(isNaN(disc) || disc < 0 || disc > 100){ tampilFeedbackBos('error', 'Diskon harus 0 - 100%!'); return alert('Diskon harus 0 - 100%!'); }
 let imgVal = imgEl ? imgEl.value.trim() : '';
 if(imgVal) setMenuImg(n, imgVal);
-let menuPayload = { nama: n, harga: Math.round(h), modal: Math.round(mo), dapur: d, kategori: 'Makanan', stok: stok, diskon: disc };
+let menuPayload = { nama: n, harga: Math.round(h), modal: Math.round(mo), dapur: d, kategori: 'Makanan', stok: stok, diskon: disc, cara_stok: caraStok };
 setBtnBusy(btn, true, 'Menyimpan...');
 tampilFeedbackBos('loading', 'Menambahkan menu "' + n + '"...');
 try{
@@ -2031,9 +2039,11 @@ if(varEl && varEl.value.trim() && typeof window.parseMenuVarianString === 'funct
     await window.simpanMenuVarianKeServer(vMap, KODE);
   }
 }
-await tulisLog('TAMBAH_MENU', n + ' harga ' + FM(h) + ' stok ' + stok + ' diskon ' + disc + '%', '', '');
+await tulisLog('TAMBAH_MENU', n + ' harga ' + FM(h) + ' cara ' + caraStok + ' stok ' + stok + ' diskon ' + disc + '%', '', '');
 if(nEl) nEl.value = ''; if(hEl) hEl.value = ''; if(moEl) moEl.value = '';
 if(stokEl) stokEl.value = ''; if(discEl) discEl.value = ''; if(varEl) varEl.value = ''; if(imgEl) imgEl.value = '';
+document.querySelectorAll('input[name="inMenuCaraStok"]').forEach(function(r){ r.checked = false; });
+onChangeCaraStokMenu();
 pesanSukses = 'Menu "' + n + '" berhasil ditambahkan.';
 if((await loadAll(() => { renderRakit(); hitungOmset(); })) === false) return;
 tampilFeedbackBos('success', pesanSukses);
@@ -2041,6 +2051,28 @@ alert(pesanSukses);
 }catch(e){ tanganiErrorBos(e, 'Gagal tambah menu', btn); }
 finally{ setBtnBusy(btn, false); }
 }
+}
+function onChangeCaraStokMenu(){
+  let sel = document.querySelector('input[name="inMenuCaraStok"]:checked');
+  let val = sel ? sel.value : '';
+  let stokEl = document.getElementById('inMenuStok');
+  if(!stokEl) return;
+  if(val === 'resep'){
+    stokEl.value = '';
+    stokEl.style.display = 'none';
+  } else {
+    stokEl.style.display = '';
+  }
+}
+async function toggleMenuHabisBos(menuId, habis, btnEl){
+  let m = db.menus.find(x => x.id === menuId); if(!m) return;
+  setBtnBusy(btnEl, true, '...');
+  try{
+    await apiPost('/api/menu/habis', { kode_warung: KODE, menu_id: menuId, habis: !!habis });
+    if((await loadAll(() => { renderRakit(); hitungOmset(); }, 'menus')) === false) return;
+    tampilFeedbackBos('success', m.n + ' • ' + (habis ? TT('menu_ditandai_habis', 'Ditandai habis') : TT('buka_lagi', 'Buka lagi')));
+  }catch(e){ tanganiErrorBos(e, 'Gagal ubah status habis menu', btnEl); }
+  finally{ setBtnBusy(btnEl, false); }
 }
 async function hapus(k, id, btnEl){
 let btn = resolveActionBtn(btnEl);
@@ -2196,7 +2228,10 @@ document.getElementById('listDapur').innerHTML = db.dapurs.map(x => `<div class=
 document.getElementById('listMenu').innerHTML = db.menus.map(x => {
 let vars = typeof window.getMenuVarianList === 'function' ? window.getMenuVarianList(x.n, KODE) : [];
 let varInfo = vars.length ? `<br><small class="muted">🏷️ ${esc(vars.map(v => v.nama + (v.tambah > 0 ? ' (+' + FM(v.tambah) + ')' : '')).join(', '))}</small>` : '';
-return `<div class="item"><div style="display:flex;align-items:center;gap:10px"><img src="${esc(getMenuImg(x.n))}" alt="${esc(x.n)}" style="width:42px;height:42px;border-radius:8px;object-fit:cover;border:1px solid #e8e2d9" onerror="this.onerror=null;this.src='${esc(defaultMenuSvg(x.n))}'"><div><b>${esc(x.n)} ${isMenuContoh(x) ? '<span class="tag" style="font-size:10px">' + esc(TT('menu_contoh_badge','Contoh')) + '</span> ' : ''}${x.diskon > 0 ? '<span class="text-danger">- ' + x.diskon + '%</span>' : ''}</b><br><small>${FM(x.h)} • ${TT('modal','Modal')} ${FM(x.modal || 0)} • ${esc(x.d)} • ${TT('stok','Stok')}: <b class="${x.stok <= 5 ? 'text-danger' : 'text-success'}">${x.stok}</b>${x.stok === 0 ? ' ' + TT('stok_habis','HABIS') : x.stok <= 5 ? ' ' + TT('stok_mau_habis','MAU HABIS') : ''}</small>${varInfo}</div></div><div class="aksi"><button class="btn-primary" onclick="tambahStok('${x.id}',this)">${TT('tambah_stok','+Stok')}</button><button class="btn-ghost" onclick="editMenu('${x.id}',this)">${TT('edit','Edit')}</button><button class="btn-ghost" onclick="hapus('menus','${x.id}',this)">${TT('hapus','Hapus')}</button></div></div>`;
+let caraLbl = x.cara_stok === 'resep' ? TT('kira_resep', 'Kira resep') : TT('kira_porsi', 'Kira porsi');
+let habisBadge = x.ditandai_habis ? ` <span class="tag batal" style="font-size:10px">${esc(TT('menu_ditandai_habis', 'Ditandai habis'))}</span>` : '';
+let btnHabis = `<button class="${x.ditandai_habis ? 'btn-primary' : 'btn-danger'}" onclick="toggleMenuHabisBos('${x.id}',${x.ditandai_habis ? 'false' : 'true'},this)">${esc(x.ditandai_habis ? TT('buka_lagi', 'Buka lagi') : TT('tandai_habis', 'Tandai habis'))}</button>`;
+return `<div class="item"><div style="display:flex;align-items:center;gap:10px"><img src="${esc(getMenuImg(x.n))}" alt="${esc(x.n)}" style="width:42px;height:42px;border-radius:8px;object-fit:cover;border:1px solid #e8e2d9" onerror="this.onerror=null;this.src='${esc(defaultMenuSvg(x.n))}'"><div><b>${esc(x.n)} ${isMenuContoh(x) ? '<span class="tag" style="font-size:10px">' + esc(TT('menu_contoh_badge','Contoh')) + '</span> ' : ''}${x.diskon > 0 ? '<span class="text-danger">- ' + x.diskon + '%</span>' : ''}${habisBadge}</b><br><small>${FM(x.h)} • ${TT('modal','Modal')} ${FM(x.modal || 0)} • ${esc(x.d)} • ${esc(caraLbl)} • ${TT('stok','Stok')}: <b class="${x.stok <= 5 ? 'text-danger' : 'text-success'}">${x.stok}</b>${x.stok === 0 ? ' ' + TT('stok_habis','HABIS') : x.stok <= 5 ? ' ' + TT('stok_mau_habis','MAU HABIS') : ''}</small>${varInfo}</div></div><div class="aksi">${btnHabis}<button class="btn-primary" onclick="tambahStok('${x.id}',this)">${TT('tambah_stok','+Stok')}</button><button class="btn-ghost" onclick="editMenu('${x.id}',this)">${TT('edit','Edit')}</button><button class="btn-ghost" onclick="hapus('menus','${x.id}',this)">${TT('hapus','Hapus')}</button></div></div>`;
 }).join('');
 document.getElementById('listMeja').innerHTML = db.mejas.map(x => `<div class="item"><b>${esc(x.nama)}</b><button class="btn-ghost" onclick="hapus('mejas','${x.id}',this)">${TT('hapus','Hapus')}</button></div>`).join('');
 document.getElementById('listStaf').innerHTML = db.stafs.map(x => `<div class="item"><div><b>${esc(x.n)}</b><br><small>${esc(x.p)} ${x.dapur ? '• ' + esc(x.dapur) : ''} • PIN: <b>${(x.hasPin || x.pin) ? '••••' : '-'}</b></small></div><div class="aksi"><button class="btn-ghost" onclick="editStaf('${x.id}',this)">${TT('edit_pin_dapur','Edit PIN/Dapur')}</button><button class="btn-ghost" onclick="hapus('stafs','${x.id}',this)">${TT('hapus','Hapus')}</button></div></div>`).join('');

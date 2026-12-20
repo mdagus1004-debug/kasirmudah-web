@@ -16,6 +16,7 @@ async function broadcastMenuUpdates(env, ctx, kedai, updatedMenus) {
   return versiMenu;
 }
 
+// cara_stok dan ditandai_habis* sengaja tidak dimasukkan: tidak boleh diubah lewat patch menu biasa.
 const MENU_PATCH_ALLOWED_COLS = new Set(['nama', 'harga', 'modal', 'dapur', 'kategori', 'stok', 'diskon', 'foto_url']);
 
 async function applyMenuPatchForBos(env, ctx, auth, menuId, patch, opts = {}) {

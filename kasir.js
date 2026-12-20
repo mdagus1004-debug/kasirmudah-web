@@ -50,6 +50,7 @@ let modeKasir = 'bayar';
 let mejaOrderKasir = KODE ? (localStorage.getItem('km_kasir_meja_' + KODE) || '') : '';
 let tipeOrderKasir = KODE ? (localStorage.getItem('km_kasir_tipe_' + KODE) || 'dine') : 'dine';
 let keranjangKasir = [];
+let _konfirmasiHabisKasir = new Set();
 try{
   if(KODE) keranjangKasir = JSON.parse(localStorage.getItem('km_keranjang_kasir_' + KODE) || '[]');
   if(!Array.isArray(keranjangKasir)) keranjangKasir = [];
@@ -399,14 +400,14 @@ async function loadAll(cb, scope){
     if(mode === 'all'){
       let d = await getAll('dapurs'), m = await getAll('menus'), mj = await getAll('mejas'), s = await getAll('stafs'), o = await getAll('orders');
       db.dapurs = d.map(x => ({ id: x.$id, nama: x.nama }));
-      db.menus = m.map(x => ({ id: x.$id, n: x.nama, h: toAngka(x.harga), modal: toAngka(x.modal), d: x.dapur, stok: parseStok(x.stok), diskon: Math.min(100, Math.max(0, toAngka(x.diskon))), foto: x.foto_url || x.foto || '' }));
+      db.menus = m.map(x => ({ id: x.$id, n: x.nama, h: toAngka(x.harga), modal: toAngka(x.modal), d: x.dapur, stok: parseStok(x.stok), diskon: Math.min(100, Math.max(0, toAngka(x.diskon))), foto: x.foto_url || x.foto || '', cara_stok: x.cara_stok === 'resep' ? 'resep' : 'porsi', ditandai_habis: Number(x.ditandai_habis) === 1, ditandai_habis_oleh: x.ditandai_habis_oleh || '', ditandai_habis_pada: x.ditandai_habis_pada || '' }));
       db.mejas = mj.map(x => ({ id: x.$id, nama: x.nama }));
       db.stafs = s.map(x => ({ id: x.$id, n: x.nama, p: x.peran, pin: x.pin || '' }));
       db.orders = o.map(mapOrderRowKasir);
     }else{
       if(mode === 'menus' || mode === 'om'){
         let m = await getAll('menus');
-        db.menus = m.map(x => ({ id: x.$id, n: x.nama, h: toAngka(x.harga), modal: toAngka(x.modal), d: x.dapur, stok: parseStok(x.stok), diskon: Math.min(100, Math.max(0, toAngka(x.diskon))), foto: x.foto_url || x.foto || '' }));
+        db.menus = m.map(x => ({ id: x.$id, n: x.nama, h: toAngka(x.harga), modal: toAngka(x.modal), d: x.dapur, stok: parseStok(x.stok), diskon: Math.min(100, Math.max(0, toAngka(x.diskon))), foto: x.foto_url || x.foto || '', cara_stok: x.cara_stok === 'resep' ? 'resep' : 'porsi', ditandai_habis: Number(x.ditandai_habis) === 1, ditandai_habis_oleh: x.ditandai_habis_oleh || '', ditandai_habis_pada: x.ditandai_habis_pada || '' }));
       }
       if(mode === 'orders' || mode === 'om'){
         let o = await getAll('orders');
@@ -1091,9 +1092,17 @@ function tambahVarianKasir(id, vi){
   tutupVarianKasir();
   tambahKeranjangKasir(id, vObj);
 }
+function konfirmasiHabisKasirSekali(m){
+  if(!m || !m.ditandai_habis) return true;
+  if(_konfirmasiHabisKasir.has(m.id)) return true;
+  let ok = confirm(m.n + ' — ' + TT('konfirmasi_habis_kasir', 'Menu ini sedang ditandai habis. Tetap jual?'));
+  if(ok) _konfirmasiHabisKasir.add(m.id);
+  return ok;
+}
 function tambahKeranjangKasir(id, chosenVarian){
   let m = db.menus.find(x => x.id === id); if(!m) return;
   if(stokSisaKasir(m.n) <= 0){ setMsgOrderKasir(m.n + ' ' + TT('stok_habis','HABIS!') + ' 0.', true); return; }
+  if(!konfirmasiHabisKasirSekali(m)) return;
   let vars = getVarianForMenuKasir(m.n);
   if(vars.length && !chosenVarian){
     bukaVarianKasir(m, vars);
@@ -1113,7 +1122,9 @@ function tambahKeranjangKasir(id, chosenVarian){
 }
 function tambahKasirCartIdx(idx){
   let item = keranjangKasir[idx]; if(!item) return;
+  let m = db.menus.find(x => (item.menuId ? x.id === item.menuId : x.n === item.nama));
   if(stokSisaKasir(item.nama) <= 0){ setMsgOrderKasir(item.nama + ' ' + TT('stok_habis','HABIS!'), true); return; }
+  if(m && !konfirmasiHabisKasirSekali(m)) return;
   item.qty++;
   simpanCartKasirLokal();
   renderOrderKasir();
@@ -1121,12 +1132,19 @@ function tambahKasirCartIdx(idx){
 function kurangKasirCartIdx(idx){
   let item = keranjangKasir[idx]; if(!item) return;
   item.qty--;
-  if(item.qty <= 0) keranjangKasir.splice(idx, 1);
+  if(item.qty <= 0){
+    let removedId = item.menuId;
+    keranjangKasir.splice(idx, 1);
+    if(removedId && !keranjangKasir.some(x => x.menuId === removedId)) _konfirmasiHabisKasir.delete(removedId);
+  }
   simpanCartKasirLokal();
   renderOrderKasir();
 }
 function hapusKasirCartIdx(idx){
+  let item = keranjangKasir[idx];
+  let removedId = item ? item.menuId : '';
   keranjangKasir.splice(idx, 1);
+  if(removedId && !keranjangKasir.some(x => x.menuId === removedId)) _konfirmasiHabisKasir.delete(removedId);
   simpanCartKasirLokal();
   renderOrderKasir();
 }
@@ -1186,7 +1204,8 @@ function renderOrderKasir(){
       let vars = getVarianForMenuKasir(m.n);
       let imgSrc = getMenuImgKasir(m.n);
       let fallbackSrc = defaultMenuSvgKasir(m.n);
-      return `<div class="pelayan-menu-card ${habis ? 'is-dim' : ''}"><div class="menu-left"><img class="menu-thumb" src="${esc(imgSrc)}" alt="${esc(m.n)}" onerror="this.onerror=null;this.src='${escAttr(fallbackSrc)}'"><div style="min-width:0"><b style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(m.n)} ${hd.disc > 0 ? '<span class="text-danger">-' + hd.disc + '%</span>' : ''}</b><small class="num" style="display:block">${hd.disc > 0 ? '<s class="muted">' + FM(hd.hAsli) + '</s> ' : ''}<b>${FM(hd.hAkhir)}</b>${vars.length ? ` · <span class="tag varian">${vars.length} opt</span>` : ''}</small><small class="muted">${esc(m.d)} · ${TT('stok','Stok')}: <b class="${sisa <= 5 ? 'text-danger' : 'text-success'}">${sisa}</b>${habis ? ' · ' + TT('stok_habis','Habis') : sisa <= 5 ? ' · ' + TT('stok_mau_habis','MAU HABIS') : ''}</small></div></div>${habis ? `<button class="btn-danger" style="min-height:38px;padding:6px 10px;font-size:12px" disabled>${TT('stok_habis','Habis')}</button>` : `<button class="btn-primary" style="min-height:38px;padding:6px 12px;font-size:12.5px;flex-shrink:0" onclick="tambahKeranjangKasir('${m.id}')">${vars.length ? TT('pilih','Pilih') : TT('tambah_menu','+ Pesan')}</button>`}</div>`;
+      let habisManualBadge = m.ditandai_habis ? ` <span class="tag batal" style="font-size:10px">${esc(TT('menu_ditandai_habis','Ditandai habis'))}</span>` : '';
+      return `<div class="pelayan-menu-card ${habis || m.ditandai_habis ? 'is-dim' : ''}"><div class="menu-left"><img class="menu-thumb" src="${esc(imgSrc)}" alt="${esc(m.n)}" onerror="this.onerror=null;this.src='${escAttr(fallbackSrc)}'"><div style="min-width:0"><b style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(m.n)} ${hd.disc > 0 ? '<span class="text-danger">-' + hd.disc + '%</span>' : ''}${habisManualBadge}</b><small class="num" style="display:block">${hd.disc > 0 ? '<s class="muted">' + FM(hd.hAsli) + '</s> ' : ''}<b>${FM(hd.hAkhir)}</b>${vars.length ? ` · <span class="tag varian">${vars.length} opt</span>` : ''}</small><small class="muted">${esc(m.d)} · ${TT('stok','Stok')}: <b class="${sisa <= 5 ? 'text-danger' : 'text-success'}">${sisa}</b>${habis ? ' · ' + TT('stok_habis','Habis') : sisa <= 5 ? ' · ' + TT('stok_mau_habis','MAU HABIS') : ''}</small></div></div>${habis ? `<button class="btn-danger" style="min-height:38px;padding:6px 10px;font-size:12px" disabled>${TT('stok_habis','Habis')}</button>` : `<button class="btn-primary" style="min-height:38px;padding:6px 12px;font-size:12.5px;flex-shrink:0" onclick="tambahKeranjangKasir('${m.id}')">${vars.length ? TT('pilih','Pilih') : TT('tambah_menu','+ Pesan')}</button>`}</div>`;
     }).join('') : '<p class="muted">Menu tidak ditemukan.</p>';
   }
   renderKeranjangKasir();
@@ -1217,6 +1236,7 @@ async function kirimOrderKasir(){
   let batchGrupId = (snapshot.find(x => x._grupId) || {})._grupId || (typeof window.buatNotaGrupId === 'function' ? window.buatNotaGrupId() : ('N-' + Date.now().toString(36).toUpperCase() + '-' + Math.random().toString(36).slice(2, 6).toUpperCase()));
   snapshot.forEach(x => { x._grupId = batchGrupId; });
   keranjangKasir = [];
+  _konfirmasiHabisKasir.clear();
   simpanCartKasirLokal();
   renderKeranjangKasir();
   let sisaGagal = [];

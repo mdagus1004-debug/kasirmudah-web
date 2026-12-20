@@ -173,6 +173,7 @@ async function apiKatalog(path, body){
     const err = new Error(data.error || data.message || ('HTTP ' + res.status));
     err.status = res.status;
     err.code = res.status;
+    if(data.markedSoldOut) err.markedSoldOut = true;
     throw err;
   }
   return data;
@@ -262,14 +263,15 @@ function bukaDetail(i){
   let h=hargaAkhir(m) + extra;
   document.getElementById('dHarga').innerHTML=FM(h)+(m.diskon>0?' <span class="coret">'+FM(m.h + extra)+'</span> -'+m.diskon+'%':'');
   document.getElementById('dDapur').innerText=TT('dapur','Dapur')+': '+(m.d||'-');
-  document.getElementById('dStatus').innerText=(m.stok<=0?TT('stok_habis','Habis'):TT('stok_ada','Ada'))+(m.laris?' · ⭐ '+TT('urut_laris','Laris'):'');
+  let habis = isMenuHabis(m);
+  document.getElementById('dStatus').innerText=(habis?TT('stok_habis','Habis'):TT('stok_ada','Ada'))+(m.laris?' · ⭐ '+TT('urut_laris','Laris'):'');
   renderDetailVarian(m);
   let btnD = document.getElementById('btnPesanDetail');
   if(btnD){
-    let boleh = selfOrderAktif && m.stok > 0 && (pengaturan.status_buka || 'Buka') === 'Buka';
+    let boleh = selfOrderAktif && !habis && (pengaturan.status_buka || 'Buka') === 'Buka';
     btnD.style.display = selfOrderAktif ? 'block' : 'none';
     btnD.disabled = !boleh;
-    btnD.innerText = m.stok <= 0 ? TT('stok_habis','Habis') : TT('tambah_ke_pesanan','+ Tambah ke Pesanan');
+    btnD.innerText = habis ? TT('stok_habis','Habis') : TT('tambah_ke_pesanan','+ Tambah ke Pesanan');
   }
   document.getElementById('modalDetail').classList.add('open');
 }
@@ -291,7 +293,7 @@ function pilihKat(c){ kategoriAktif=c; renderKategori(); renderMenu(); }
 function tambahQrCart(idx, chosenVarian){
   if(!selfOrderAktif) return;
   if((pengaturan.status_buka || 'Buka') !== 'Buka'){ alert(TT('status_tutup','Tutup')); return; }
-  let m = menus[idx]; if(!m || m.stok <= 0) return;
+  let m = menus[idx]; if(!m || isMenuHabis(m)){ alert(TT('pesan_habis_pelanggan','Maaf, menu ini sedang habis.')); return; }
   let vars = getVarianForMenu(m.n);
   if(vars.length && !chosenVarian){
     bukaDetail(idx);
@@ -304,7 +306,7 @@ function tambahQrCart(idx, chosenVarian){
   let ada = qrCart.find(x => (x.menuId ? x.menuId === m.id : x.nama === m.n) && (x.varian || '') === vNama);
   if(ada){
     ada.menuId = m.id;
-    if(ada.qty >= 20 || ada.qty >= m.stok) return;
+    if(ada.qty >= 20) return;
     ada.qty++;
   } else {
     qrCart.push({ menuId: m.id, nama: m.n, varian: vNama, extraHarga: extra, harga: h, hAsli: hAsli, diskon: m.diskon, qty: 1, catatan: '' });
@@ -314,8 +316,7 @@ function tambahQrCart(idx, chosenVarian){
 }
 function ubahQtyQr(i, delta){
   let item = qrCart[i]; if(!item) return;
-  let m = menus.find(x => item.menuId ? x.id === item.menuId : x.n === item.nama) || menus.find(x => x.n === item.nama);
-  let maxQty = m ? Math.min(20, m.stok) : 20;
+  let maxQty = 20;
   item.qty += delta;
   if(item.qty <= 0) qrCart.splice(i, 1);
   else if(item.qty > maxQty) item.qty = maxQty;
@@ -463,7 +464,7 @@ async function kirimQrOrder(){
     await loadAll();
     alert(TT('pesan_qr_terkirim','Pesanan terkirim! Silakan tunggu pelayan mengonfirmasi pesanan Anda.'));
   }catch(e){
-    if(msgEl) msgEl.innerText = TT('gagal','Gagal') + ': ' + e.message;
+    if(msgEl) msgEl.innerText = (e && e.markedSoldOut) ? TT('pesan_habis_pelanggan','Maaf, menu ini sedang habis.') : (TT('gagal','Gagal') + ': ' + e.message);
   }finally{
     _kirimQrLock = false;
     if(btn){ btn.disabled = false; btn.innerText = TT('kirim_ke_pelayan','Kirim ke Pelayan'); }
@@ -473,7 +474,7 @@ async function kirimQrOrder(){
 function renderMenu(){
   let q=(document.getElementById('inputCari').value||'').toLowerCase();
   let urut=document.getElementById('urutSelect').value;
-  let list=menus.filter(m=>{ if(kategoriAktif!=='__ALL__'&&(m.d||TT('lainnya','Lainnya'))!==kategoriAktif) return false; if(q&&!m.n.toLowerCase().includes(q)) return false; if(sembunyiHabis&&m.stok<=0) return false; return true; });
+  let list=menus.filter(m=>{ if(kategoriAktif!=='__ALL__'&&(m.d||TT('lainnya','Lainnya'))!==kategoriAktif) return false; if(q&&!m.n.toLowerCase().includes(q)) return false; if(sembunyiHabis&&isMenuHabis(m)) return false; return true; });
   if(urut==='murah') list.sort((a,b)=>hargaAkhir(a)-hargaAkhir(b));
   else if(urut==='az') list.sort((a,b)=>a.n.localeCompare(b.n));
   else list.sort((a,b)=>(b.laris?1:0)-(a.laris?1:0));
@@ -481,10 +482,11 @@ function renderMenu(){
   let bolehOrder = selfOrderAktif && (pengaturan.status_buka || 'Buka') === 'Buka';
   document.getElementById('gridMenu').innerHTML=list.map(m=>{
     let idx=menus.indexOf(m); let h=hargaAkhir(m);
+    let habis=isMenuHabis(m);
     let vars = getVarianForMenu(m.n);
-    let btnHtml = selfOrderAktif ? `<button class="btn-pesan-kartu" ${(!bolehOrder || m.stok<=0)?'disabled':''} onclick="event.stopPropagation();tambahQrCart(${idx})">${m.stok<=0?TT('stok_habis','Habis'):(vars.length ? TT('pilih','Pilih') : TT('tambah_menu','+ Pesan'))}</button>` : '';
-    let metaLine = (m.stok<=0?TT('stok_habis','Habis'):TT('stok_ada','Ada')) + (m.d ? ' · ' + esc(m.d) : '') + (vars.length ? ' · ' + vars.length + ' opt' : '') + (m.laris ? ' · ⭐ ' + TT('urut_laris','Laris') : '');
-    return '<div class="store-card '+(m.stok<=0?'habis':'')+'"><div class="store-card-click" onclick="bukaDetail('+idx+')"><div class="store-card-media"><img src="'+fotoMenu(m)+'" loading="lazy" alt="'+esc(m.n)+'" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src=\''+escAttr(svgMenu(m.n))+'\'"></div><div class="store-card-body"><div class="store-card-title">'+esc(m.n)+'</div><div class="store-card-price">'+FM(h)+(m.diskon>0?'<span class="coret">'+FM(m.h)+'</span>':'')+'</div><div class="store-card-meta">'+metaLine+'</div></div></div>'+btnHtml+'</div>';
+    let btnHtml = selfOrderAktif ? `<button class="btn-pesan-kartu" ${(!bolehOrder || habis)?'disabled':''} onclick="event.stopPropagation();tambahQrCart(${idx})">${habis?TT('stok_habis','Habis'):(vars.length ? TT('pilih','Pilih') : TT('tambah_menu','+ Pesan'))}</button>` : '';
+    let metaLine = (habis?TT('stok_habis','Habis'):TT('stok_ada','Ada')) + (m.d ? ' · ' + esc(m.d) : '') + (vars.length ? ' · ' + vars.length + ' opt' : '') + (m.laris ? ' · ⭐ ' + TT('urut_laris','Laris') : '');
+    return '<div class="store-card '+(habis?'habis':'')+'"><div class="store-card-click" onclick="bukaDetail('+idx+')"><div class="store-card-media"><img src="'+fotoMenu(m)+'" loading="lazy" alt="'+esc(m.n)+'" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src=\''+escAttr(svgMenu(m.n))+'\'"></div><div class="store-card-body"><div class="store-card-title">'+esc(m.n)+'</div><div class="store-card-price">'+FM(h)+(m.diskon>0?'<span class="coret">'+FM(m.h)+'</span>':'')+'</div><div class="store-card-meta">'+metaLine+'</div></div></div>'+btnHtml+'</div>';
   }).join('');
   renderKategori();
   updateQrCartBar();
@@ -543,13 +545,14 @@ async function getAll(c){
   }catch(e){}
   return [];
 }
+function isMenuHabis(m){ return !!(m && (m.habis || m.tersedia === false || Number(m.ditandai_habis) === 1)); }
 function toAngka(v){ if(v==null||v==='') return 0; let n=parseFloat(String(v).replace(/[^0-9.-]/g,'')); return isNaN(n)?0:n; }
 let _loadedOnceMenu = false;
 async function loadAll(scope){
   let mode = (_loadedOnceMenu && scope) ? scope : 'all';
   if(mode === 'all' || mode === 'menus'){
     let m=await getAll('menus');
-    menus=m.map(x=>({ id:x.$id, n:x.nama, h:toAngka(x.harga), d:x.dapur||'', stok:x.stok===''||x.stok==null?0:Math.max(0,Math.floor(toAngka(x.stok))), diskon:Math.min(100,Math.max(0,toAngka(x.diskon))), foto:x.foto_url||x.foto||'', laris:x.laris?true:false }));
+    menus=m.map(x=>({ id:x.$id||x.id, n:x.nama, h:toAngka(x.harga), d:x.dapur||'', ditandai_habis:Number(x.ditandai_habis)===1?1:0, habis:!!(x.habis||x.tersedia===false||Number(x.ditandai_habis)===1), tersedia:!(x.habis||x.tersedia===false||Number(x.ditandai_habis)===1), diskon:Math.min(100,Math.max(0,toAngka(x.diskon))), foto:x.foto_url||x.foto||'', laris:x.laris?true:false }));
   }
   if(mode === 'all'){
     try{ let mj=await getAll('mejas'); mejas=mj.map(x=>({ id:x.$id, nama:x.nama })); }catch(e){}

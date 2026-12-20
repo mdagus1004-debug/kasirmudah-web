@@ -336,7 +336,7 @@ async function loadAll(cb, scope){
     if(mode === 'all'){
       let d = await getAll('dapurs'), m = await getAll('menus'), mj = await getAll('mejas'), s = await getAll('stafs'), o = await getAll('orders');
       db.dapurs = d.map(x => ({ id: x.$id, nama: x.nama }));
-      db.menus = m.map(x => ({ id: x.$id, n: x.nama, h: toAngka(x.harga), modal: toAngka(x.modal), d: x.dapur }));
+      db.menus = m.map(x => ({ id: x.$id, n: x.nama, h: toAngka(x.harga), modal: toAngka(x.modal), d: x.dapur, ditandai_habis: Number(x.ditandai_habis) === 1 }));
       db.mejas = mj.map(x => ({ id: x.$id, nama: x.nama }));
       db.stafs = s.map(x => ({ id: x.$id, n: x.nama, p: x.peran, pin: x.pin || '', dapur: x.dapur || '' }));
       db.orders = o.map(mapOrderRowDapur);
@@ -344,7 +344,7 @@ async function loadAll(cb, scope){
     }else{
       if(mode === 'menus' || mode === 'om'){
         let m = await getAll('menus');
-        db.menus = m.map(x => ({ id: x.$id, n: x.nama, h: toAngka(x.harga), modal: toAngka(x.modal), d: x.dapur }));
+        db.menus = m.map(x => ({ id: x.$id, n: x.nama, h: toAngka(x.harga), modal: toAngka(x.modal), d: x.dapur, ditandai_habis: Number(x.ditandai_habis) === 1 }));
         simpanRiwayatDapurMenu(db.menus);
       }
       if(mode === 'orders' || mode === 'om'){
@@ -476,12 +476,13 @@ function renderDapur(){
   }).join('') : '<p class="muted">' + TT('belum_ada','Belum ada') + ' ' + TT('dapur','Dapur') + '</p>';
   if(dapurFilter){
     if(db.dapurs.some(d => d.id === dapurFilter || d.nama === dapurFilter)){ filterDapur(dapurFilter); }
-    else { dapurFilter = ''; localStorage.removeItem('km_dapur_filter_' + KODE); document.getElementById('orderDapur').innerHTML = buildDapurOfflineBarHtml(); }
+    else { dapurFilter = ''; localStorage.removeItem('km_dapur_filter_' + KODE); document.getElementById('orderDapur').innerHTML = buildDapurOfflineBarHtml(); renderMenuDapur(null); }
   }else if(db.dapurs.length === 1){
     filterDapur(db.dapurs[0].id);
   }else{
     let odEl = document.getElementById('orderDapur');
     if(odEl) odEl.innerHTML = buildDapurOfflineBarHtml();
+    renderMenuDapur(null);
   }
 }
 
@@ -560,6 +561,41 @@ function filterDapur(id){
       : `${(!hematMode && o.status === 'baru') ? `<button class="btn-ghost" onclick="mulaiMasakDapur('${o.id}')">${TT('masak','Masak')}</button>` : ''}<button class="btn-primary" onclick="selesaiDapur('${o.id}')">${TT('masak_selesai','Masak Selesai')}</button><button class="btn-danger" style="flex:0 0 auto" onclick="batalDapur('${o.id}')">${TT('batal','Batal')}</button>`;
     return `<div class="kds-ticket ${isBatal ? 'is-batal' : (isMasak ? 'is-masak' : '')}"><div><div class="kds-ticket-head"><div><div class="kds-table">${esc(o.meja)}${o.tipe === 'takeaway' ? ` <span class="tag takeaway">🥡 ${TT('takeaway','Bungkus')}</span>` : ''}</div><small class="muted">${TT('pelayan','Pelayan')}: ${esc(o.pelayan || '-')} · <span class="tag ${isBatal ? 'batal' : (isMasak ? 'masak' : '')}">${isBatal ? 'BATAL' : esc(o.status)}</span>${deletedNotice}</small></div><span class="kds-timer ${elp.urgent && !isBatal ? 'urgent' : ''}">⏱ ${elp.text}</span></div><div style="margin-top:10px"><div class="kds-dish">${esc(o.menu)}<span class="kds-qty">x${o.qty}</span></div>${o.varian ? `<div style="margin-top:6px"><span class="tag varian">${esc(o.varian)}</span></div>` : ''}${o.catatan ? `<div class="note-badge" style="margin-top:8px;display:block;font-size:13px">📝 ${esc(o.catatan)}</div>` : ''}</div></div><div class="kds-actions">${actionHtml}</div></div>`;
   }).join('') + `</div>` : '<p class="muted">' + TT('belum_ada_order_dapur','Belum ada order buat dapur ini.') + '</p>');
+  renderMenuDapur(dapurObj);
+}
+
+function renderMenuDapur(dapurObj){
+  let el = document.getElementById('listMenuDapur');
+  if(!el) return;
+  if(!dapurObj){
+    el.innerHTML = '<p class="muted">' + esc(TT('pilih_dapurmu','Pilih Dapurmu')) + '</p>';
+    return;
+  }
+  let stationMenus = db.menus.filter(m => m.d === dapurObj.nama);
+  if(!stationMenus.length){
+    el.innerHTML = '<p class="muted">' + esc(TT('belum_ada','Belum ada')) + ' ' + esc(TT('menu','Menu')) + '</p>';
+    return;
+  }
+  el.innerHTML = stationMenus.map(m => {
+    let habis = !!m.ditandai_habis;
+    let badge = habis ? ` <span class="tag batal" style="font-size:11px">${esc(TT('menu_ditandai_habis','Ditandai habis'))}</span>` : '';
+    let btnCls = habis ? 'btn-primary' : 'btn-danger';
+    let btnTxt = habis ? TT('buka_lagi','Buka lagi') : TT('tandai_habis','Tandai habis');
+    return `<div class="item" style="display:flex;justify-content:space-between;align-items:center;gap:10px"><div><b>${esc(m.n)}</b>${badge}</div><button type="button" class="${btnCls}" style="min-height:36px;padding:6px 12px;font-size:12.5px;flex-shrink:0" onclick="toggleMenuHabisDapur('${esc(m.id)}',${habis ? 'false' : 'true'},this)">${esc(btnTxt)}</button></div>`;
+  }).join('');
+}
+
+async function toggleMenuHabisDapur(menuId, habis, btnEl){
+  if(!menuId) return;
+  if(btnEl){ btnEl.disabled = true; }
+  try{
+    await apiPost('/api/menu/habis', { kode_warung: KODE, menu_id: menuId, habis: !!habis });
+    await loadAll(renderDapur, 'menus');
+  }catch(e){
+    alert(TT('gagal','Gagal') + ': ' + (e && e.message ? e.message : e));
+  }finally{
+    if(btnEl){ btnEl.disabled = false; }
+  }
 }
 
 async function mulaiMasakDapur(id){

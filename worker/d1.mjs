@@ -30,6 +30,10 @@ const D1_COLUMN_MIGRATIONS = {
     stok: 'stok INTEGER NOT NULL DEFAULT 0',
     diskon: 'diskon INTEGER NOT NULL DEFAULT 0',
     foto_url: "foto_url TEXT NOT NULL DEFAULT ''",
+    cara_stok: "cara_stok TEXT NOT NULL DEFAULT 'porsi' CHECK (cara_stok IN ('porsi', 'resep'))",
+    ditandai_habis: 'ditandai_habis INTEGER NOT NULL DEFAULT 0',
+    ditandai_habis_oleh: "ditandai_habis_oleh TEXT NOT NULL DEFAULT ''",
+    ditandai_habis_pada: "ditandai_habis_pada TEXT NOT NULL DEFAULT ''",
     created_at: "created_at TEXT NOT NULL DEFAULT ''",
     updated_at: "updated_at TEXT NOT NULL DEFAULT ''",
   },
@@ -151,6 +155,7 @@ async function tryAutoAddMissingColumns(env, err, sql, tableHint = '') {
   if (!colDefs) return false;
 
   let added = false;
+  let addedCaraStok = false;
   try {
     const infoRes = await env.DB.prepare('PRAGMA table_info(' + parsed.table + ')').all();
     const existingCols = new Set(
@@ -164,10 +169,24 @@ async function tryAutoAddMissingColumns(env, err, sql, tableHint = '') {
           try {
             await env.DB.prepare('ALTER TABLE ' + parsed.table + ' ADD COLUMN ' + colDef).run();
             added = true;
+            if (parsed.table === 'menus' && colName === 'cara_stok') {
+              addedCaraStok = true;
+            }
           } catch (alterErr) {
             if (!/duplicate column name/i.test(String((alterErr && alterErr.message) || alterErr || ''))) {
               throw alterErr;
             }
+          }
+        }
+      }
+      if (addedCaraStok) {
+        try {
+          await env.DB.prepare(
+            "UPDATE menus SET cara_stok = 'resep' WHERE EXISTS (SELECT 1 FROM rincian_menu r WHERE r.kedai = menus.kedai AND r.menu_id = menus.id)"
+          ).run();
+        } catch (bfErr) {
+          if (!/no such table/i.test(String((bfErr && bfErr.message) || bfErr || ''))) {
+            throw bfErr;
           }
         }
       }
@@ -179,6 +198,17 @@ async function tryAutoAddMissingColumns(env, err, sql, tableHint = '') {
   if (!singleDef) return false;
   try {
     await env.DB.prepare('ALTER TABLE ' + parsed.table + ' ADD COLUMN ' + singleDef).run();
+    if (parsed.table === 'menus' && parsed.col === 'cara_stok') {
+      try {
+        await env.DB.prepare(
+          "UPDATE menus SET cara_stok = 'resep' WHERE EXISTS (SELECT 1 FROM rincian_menu r WHERE r.kedai = menus.kedai AND r.menu_id = menus.id)"
+        ).run();
+      } catch (bfErr) {
+        if (!/no such table/i.test(String((bfErr && bfErr.message) || bfErr || ''))) {
+          throw bfErr;
+        }
+      }
+    }
     return true;
   } catch (alterErr) {
     if (/duplicate column name/i.test(String((alterErr && alterErr.message) || alterErr || ''))) return true;

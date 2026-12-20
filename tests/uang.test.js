@@ -2399,7 +2399,7 @@ async function testAlurPenuhL6L7L8L9() {
     assert.strictEqual(crDap.status, 200);
     assert.ok(crDap.body.row.$id && crDap.body.row.$createdAt && crDap.body.row.$updatedAt);
 
-    const crMenu = await callWorker(worker, env, '/api/menu/create', 'POST', { kode_warung: KODE, data: { nama: 'Nasi Goreng', harga: 15, modal: 7, dapur: 'Dapur Utama', stok: 50, diskon: 0 } }, bosHdr);
+    const crMenu = await callWorker(worker, env, '/api/menu/create', 'POST', { kode_warung: KODE, data: { nama: 'Nasi Goreng', harga: 15, modal: 7, dapur: 'Dapur Utama', stok: 50, diskon: 0, cara_stok: 'porsi' } }, bosHdr);
     assert.strictEqual(crMenu.status, 200);
     const crMeja = await callWorker(worker, env, '/api/meja/create', 'POST', { kode_warung: KODE, data: { nama: 'Meja 1' } }, bosHdr);
     assert.strictEqual(crMeja.status, 200);
@@ -3353,6 +3353,7 @@ async function testBosOfflineRejectDanRedButtonError() {
   ctx.alert = (m) => alerts.push(String(m));
   ctx.confirm = () => true;
   ctx.document.getElementById = (id) => inputs[id] || null;
+  ctx.document.querySelector = (sel) => (sel === 'input[name="inMenuCaraStok"]:checked' ? { value: 'porsi' } : null);
   loadScript(ctx, 'license.js');
   loadScript(ctx, 'bahasa.js');
   loadScript(ctx, 'offline.js');
@@ -3466,7 +3467,7 @@ async function testCacheLapis2DanLapis3DanVersiMenuPerToko() {
   const createA = await callWorker(worker, baseEnv, '/api/menu/create', 'POST', {
     kode_warung: 'KM-TOKO-A',
     rowId: 'mn_A_1',
-    data: { nama: 'Soto', harga: 12000, modal: 5000, dapur: 'Dapur', stok: 10, diskon: 0 },
+    data: { nama: 'Soto', harga: 12000, modal: 5000, dapur: 'Dapur', stok: 10, diskon: 0, cara_stok: 'porsi' },
   }, hdrA);
   assert.strictEqual(createA.body.versi_menu, 2);
 
@@ -3474,7 +3475,7 @@ async function testCacheLapis2DanLapis3DanVersiMenuPerToko() {
   const dupA = await callWorker(worker, baseEnv, '/api/menu/create', 'POST', {
     kode_warung: 'KM-TOKO-A',
     rowId: 'mn_A_1',
-    data: { nama: 'Soto', harga: 12000, modal: 5000, dapur: 'Dapur', stok: 10, diskon: 0 },
+    data: { nama: 'Soto', harga: 12000, modal: 5000, dapur: 'Dapur', stok: 10, diskon: 0, cara_stok: 'porsi' },
   }, hdrA);
   assert.strictEqual(dupA.body.duplicateIgnored, true);
   assert.strictEqual(dupA.body.versi_menu, 2, 'Duplicate create tidak boleh menaikkan versi_menu');
@@ -3841,7 +3842,7 @@ async function testServerSubscribeKedaiRoomLangkah2() {
     await callWithCtx('/api/menu/create', 'POST', {
       kode_warung: 'KM-WS-A',
       rowId: 'mn_ws_1',
-      data: { nama: 'Soto Ayam', harga: 18000, dapur: 'Dapur 1' },
+      data: { nama: 'Soto Ayam', harga: 18000, dapur: 'Dapur 1', cara_stok: 'porsi' },
     }, { 'X-Shop-Token': tokBosA });
     const evMenu = JSON.parse(wsKasA.sent[wsKasA.sent.length - 1]);
     assert.strictEqual(evMenu.type, 'menu_created');
@@ -5898,7 +5899,7 @@ async function testFondasiStokPutaran1() {
   const m0 = await callWorker(worker, env, '/api/menu/create', 'POST', {
     kode_warung: KODE,
     rowId: 'mn_stok_0',
-    data: { nama: 'Menu Nol', harga: 10000, dapur: 'Dapur 1' },
+    data: { nama: 'Menu Nol', harga: 10000, dapur: 'Dapur 1', cara_stok: 'porsi' },
   }, hBos);
   assert.strictEqual(m0.status, 200);
   assert.strictEqual(m0.body.row.stok, 0);
@@ -5908,7 +5909,7 @@ async function testFondasiStokPutaran1() {
   const m1 = await callWorker(worker, env, '/api/menu/create', 'POST', {
     kode_warung: KODE,
     rowId: 'mn_stok_1',
-    data: { nama: 'Nasi Lemak', harga: 15000, dapur: 'Dapur 1', stok: 10 },
+    data: { nama: 'Nasi Lemak', harga: 15000, dapur: 'Dapur 1', stok: 10, cara_stok: 'porsi' },
   }, hBos);
   assert.strictEqual(m1.status, 200);
   assert.strictEqual(m1.body.row.stok, 10);
@@ -5922,7 +5923,7 @@ async function testFondasiStokPutaran1() {
   const mLain = await callWorker(worker, env, '/api/menu/create', 'POST', {
     kode_warung: KODE_LAIN,
     rowId: 'mn_lain_1',
-    data: { nama: 'Nasi Lemak', harga: 15000, dapur: 'Dapur 1', stok: 10 },
+    data: { nama: 'Nasi Lemak', harga: 15000, dapur: 'Dapur 1', stok: 10, cara_stok: 'porsi' },
   }, hBosLain);
   assert.strictEqual(mLain.status, 200);
 
@@ -6111,10 +6112,10 @@ async function testRuangStokPutaran2() {
   const hPel = { 'X-Shop-Token': pelLogin.body.token };
   const hDap = { 'X-Shop-Token': dapLogin.body.token };
 
-  await callWorker(worker, env, '/api/menu/create', 'POST', { kode_warung: KODE_A, rowId: 'mn_s2_aman', data: { nama: 'Es Teh Manis', harga: 5000, modal: 1000, dapur: 'Dapur Utama', stok: 20 } }, hBosA);
-  await callWorker(worker, env, '/api/menu/create', 'POST', { kode_warung: KODE_A, rowId: 'mn_s2_habis', data: { nama: 'Ayam Bakar', harga: 25000, modal: 12000, dapur: 'Dapur Utama' } }, hBosA);
-  await callWorker(worker, env, '/api/menu/create', 'POST', { kode_warung: KODE_A, rowId: 'mn_s2_tipis', data: { nama: 'Soto Ayam', harga: 18000, modal: 9000, dapur: 'Dapur Utama', stok: 3 } }, hBosA);
-  await callWorker(worker, env, '/api/menu/create', 'POST', { kode_warung: KODE_B, rowId: 'mn_s2_shopB', data: { nama: 'Menu B', harga: 10000, modal: 5000, dapur: 'Dapur B', stok: 8 } }, hBosB);
+  await callWorker(worker, env, '/api/menu/create', 'POST', { kode_warung: KODE_A, rowId: 'mn_s2_aman', data: { nama: 'Es Teh Manis', harga: 5000, modal: 1000, dapur: 'Dapur Utama', stok: 20, cara_stok: 'porsi' } }, hBosA);
+  await callWorker(worker, env, '/api/menu/create', 'POST', { kode_warung: KODE_A, rowId: 'mn_s2_habis', data: { nama: 'Ayam Bakar', harga: 25000, modal: 12000, dapur: 'Dapur Utama', cara_stok: 'porsi' } }, hBosA);
+  await callWorker(worker, env, '/api/menu/create', 'POST', { kode_warung: KODE_A, rowId: 'mn_s2_tipis', data: { nama: 'Soto Ayam', harga: 18000, modal: 9000, dapur: 'Dapur Utama', stok: 3, cara_stok: 'porsi' } }, hBosA);
+  await callWorker(worker, env, '/api/menu/create', 'POST', { kode_warung: KODE_B, rowId: 'mn_s2_shopB', data: { nama: 'Menu B', harga: 10000, modal: 5000, dapur: 'Dapur B', stok: 8, cara_stok: 'porsi' } }, hBosB);
 
   // 1. /api/stok/list mengurutkan stok paling sedikit dulu (0/habis paling atas) & menyaring kedai dari auth
   const listRes = await callWorker(worker, env, '/api/stok/list', 'POST', {}, hBosA);

@@ -308,6 +308,19 @@
           <h2><span>3. <span data-i18n="menu">Menu</span></span> <span class="tag" id="countMenu"></span></h2>
           <input id="inMenuNama" data-i18n-ph="nama_menu" placeholder="Nama Menu">
           <div class="row" style="margin-top:8px"><input id="inMenuHarga" type="number" step="any" data-i18n-ph="harga_jual" placeholder="Harga Jual"><input id="inMenuModal" type="number" step="any" data-i18n-ph="modal" placeholder="Modal"></div>
+          <div id="wrapCaraStok" style="margin-top:8px;padding:8px 10px;border:1px solid var(--border,#e8e2d9);border-radius:10px">
+            <div class="muted" style="font-size:12px;margin-bottom:6px" data-i18n="pilih_cara_stok">Pilih cara hitung stok</div>
+            <div class="row" style="gap:16px;align-items:center">
+              <label style="display:flex;align-items:center;gap:6px;margin:0;cursor:pointer;font-weight:600">
+                <input type="radio" name="inMenuCaraStok" id="inMenuCaraPorsi" value="porsi" style="width:auto;margin:0" onchange="onChangeCaraStokMenu()">
+                <span data-i18n="kira_porsi">Kira porsi</span>
+              </label>
+              <label style="display:flex;align-items:center;gap:6px;margin:0;cursor:pointer;font-weight:600">
+                <input type="radio" name="inMenuCaraStok" id="inMenuCaraResep" value="resep" style="width:auto;margin:0" onchange="onChangeCaraStokMenu()">
+                <span data-i18n="kira_resep">Kira resep</span>
+              </label>
+            </div>
+          </div>
           <div class="row" style="margin-top:8px"><input id="inMenuStok" type="number" min="0" data-i18n-ph="stok_awal_ph" placeholder="Stok (default 0)"><input id="inMenuDiskon" type="number" min="0" max="100" data-i18n-ph="diskon_ph" placeholder="Diskon % (0)"></div>
           <input id="inMenuVarian" data-i18n-ph="varian_placeholder" placeholder="Varian/Topping (opsional), mis: Biasa:0, Jumbo:+5000" style="margin-top:8px">
           <input id="inMenuGambar" data-i18n-ph="gambar_url_ph" placeholder="URL Gambar (opsional)" style="margin-top:8px">
