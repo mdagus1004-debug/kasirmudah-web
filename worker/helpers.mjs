@@ -356,6 +356,8 @@ function getIsoWeekKey(ymd) {
   return String(isoYear) + '-W' + String(weekNo).padStart(2, '0');
 }
 
+const ALL_SHOP_ROLES = ['bos', 'kasir', 'pelayan', 'dapur'];
+
 export {
   json,
   getAllowedCorsOrigin,
@@ -395,4 +397,5 @@ export {
   getIsoWeekKey,
   IDR_MULTIPLIER,
   DEFAULT_SHOP_CURRENCY,
+  ALL_SHOP_ROLES,
 };

@@ -3541,10 +3541,12 @@ async function testServerSubscribeKedaiRoomLangkah2() {
 
   // 1. Static checks: Hibernation API + wrangler.toml migration new_sqlite_classes
   const workerSrc = fs.readFileSync(path.join(ROOT, 'worker.mjs'), 'utf8');
+  const realtimeSrc = fs.readFileSync(path.join(ROOT, 'worker/realtime.mjs'), 'utf8');
   const wranglerSrc = fs.readFileSync(path.join(ROOT, 'wrangler.toml'), 'utf8');
-  assert.ok(workerSrc.includes('state.acceptWebSocket(') || workerSrc.includes('this.state.acceptWebSocket('), 'Wajib pakai acceptWebSocket Hibernation API');
-  assert.ok(!/\b(?:ws|server)\.accept\s*\(/.test(workerSrc), 'Dilarang memakai ws.accept() / server.accept() biasa');
-  assert.ok(workerSrc.includes('setWebSocketAutoResponse') && workerSrc.includes("WebSocketRequestResponsePair('ping', 'pong')"), 'Wajib setWebSocketAutoResponse ping -> pong');
+  const wsCombinedSrc = workerSrc + realtimeSrc;
+  assert.ok(wsCombinedSrc.includes('state.acceptWebSocket(') || wsCombinedSrc.includes('this.state.acceptWebSocket('), 'Wajib pakai acceptWebSocket Hibernation API');
+  assert.ok(!/\b(?:ws|server)\.accept\s*\(/.test(workerSrc) && !/\b(?:ws|server)\.accept\s*\(/.test(realtimeSrc), 'Dilarang memakai ws.accept() / server.accept() biasa');
+  assert.ok(wsCombinedSrc.includes('setWebSocketAutoResponse') && wsCombinedSrc.includes("WebSocketRequestResponsePair('ping', 'pong')"), 'Wajib setWebSocketAutoResponse ping -> pong');
   assert.ok(/\[\[durable_objects\.bindings\]\][\s\S]*name\s*=\s*"KEDAI_ROOM"[\s\S]*class_name\s*=\s*"KedaiRoom"/.test(wranglerSrc), 'wrangler.toml wajib bind KEDAI_ROOM -> KedaiRoom');
   assert.ok(/\[\[migrations\]\][\s\S]*tag\s*=\s*"v\d+"[\s\S]*new_sqlite_classes\s*=\s*\[\s*"KedaiRoom"\s*\]/.test(wranglerSrc), 'wrangler.toml wajib migration new_sqlite_classes = ["KedaiRoom"]');
 
