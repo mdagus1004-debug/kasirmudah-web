@@ -34,6 +34,7 @@ const D1_COLUMN_MIGRATIONS = {
     ditandai_habis: 'ditandai_habis INTEGER NOT NULL DEFAULT 0',
     ditandai_habis_oleh: "ditandai_habis_oleh TEXT NOT NULL DEFAULT ''",
     ditandai_habis_pada: "ditandai_habis_pada TEXT NOT NULL DEFAULT ''",
+    tampil_sisa_katalog: 'tampil_sisa_katalog INTEGER NOT NULL DEFAULT 0',
     created_at: "created_at TEXT NOT NULL DEFAULT ''",
     updated_at: "updated_at TEXT NOT NULL DEFAULT ''",
   },
@@ -259,8 +260,88 @@ async function getD1RowById(env, table, id) {
   return await d1First(env, table, 'SELECT * FROM ' + table + ' WHERE id = ? LIMIT 1', [id]);
 }
 
+const _menusNegCheckMigrated = new WeakSet();
+
+async function ensureMenusAllowNegativeStok(env) {
+  if (!env || !env.DB) return { migrated: false };
+  if (_menusNegCheckMigrated.has(env.DB)) return { migrated: false };
+  let tblRes;
+  try {
+    tblRes = await env.DB.prepare(
+      "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'menus' LIMIT 1"
+    ).first();
+  } catch (err) {
+    const msg = String((err && err.message) || err || '');
+    if (/unsupported sql|no such table: sqlite_master/i.test(msg)) {
+      _menusNegCheckMigrated.add(env.DB);
+      return { migrated: false };
+    }
+    throw err;
+  }
+  const tblSql = String((tblRes && tblRes.sql) || '');
+  if (!tblSql || !/CHECK\s*\(\s*stok\s*>=\s*0\s*\)/i.test(tblSql)) {
+    _menusNegCheckMigrated.add(env.DB);
+    return { migrated: false };
+  }
+  try {
+    const infoRes = await env.DB.prepare('PRAGMA table_info(menus)').all();
+    const colsInfo = (infoRes && Array.isArray(infoRes.results)) ? infoRes.results : [];
+    const existingCols = new Set(colsInfo.map((c) => String(c && c.name || '').trim().toLowerCase()).filter(Boolean));
+    const hasTampilSisa = existingCols.has('tampil_sisa_katalog');
+    const copyCols = colsInfo.map((c) => String(c.name || '').trim()).filter(Boolean);
+
+    const newColDefs = [
+      'id TEXT PRIMARY KEY',
+      'kedai TEXT NOT NULL',
+      'nama TEXT NOT NULL',
+      'harga INTEGER NOT NULL',
+      'modal INTEGER NOT NULL DEFAULT 0',
+      "dapur TEXT NOT NULL DEFAULT ''",
+      "kategori TEXT NOT NULL DEFAULT 'Makanan'",
+      'stok INTEGER NOT NULL DEFAULT 0',
+      'diskon INTEGER NOT NULL DEFAULT 0',
+      "foto_url TEXT NOT NULL DEFAULT ''",
+      "cara_stok TEXT NOT NULL DEFAULT 'porsi' CHECK (cara_stok IN ('porsi', 'resep'))",
+      'ditandai_habis INTEGER NOT NULL DEFAULT 0',
+      "ditandai_habis_oleh TEXT NOT NULL DEFAULT ''",
+      "ditandai_habis_pada TEXT NOT NULL DEFAULT ''",
+      'tampil_sisa_katalog INTEGER NOT NULL DEFAULT 0',
+      "created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))",
+      "updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))",
+    ];
+    const standardSet = new Set([
+      'id', 'kedai', 'nama', 'harga', 'modal', 'dapur', 'kategori', 'stok', 'diskon',
+      'foto_url', 'cara_stok', 'ditandai_habis', 'ditandai_habis_oleh', 'ditandai_habis_pada',
+      'tampil_sisa_katalog', 'created_at', 'updated_at',
+    ]);
+    for (const c of colsInfo) {
+      const cn = String(c.name || '').trim();
+      if (cn && !standardSet.has(cn.toLowerCase())) {
+        newColDefs.push(cn + ' ' + String(c.type || 'TEXT'));
+      }
+    }
+    const targetCols = copyCols.filter(Boolean);
+    const colListSql = targetCols.map((cn) => '"' + cn.replace(/"/g, '') + '"').join(', ');
+    const insertColsSql = hasTampilSisa ? colListSql : (colListSql + ', "tampil_sisa_katalog"');
+    const insertSelectSql = hasTampilSisa ? colListSql : (colListSql + ', 0');
+
+    await env.DB.prepare('DROP TABLE IF EXISTS menus_new').run();
+    await env.DB.prepare('CREATE TABLE menus_new (' + newColDefs.join(', ') + ')').run();
+    await env.DB.prepare('INSERT INTO menus_new (' + insertColsSql + ') SELECT ' + insertSelectSql + ' FROM menus').run();
+    await env.DB.prepare('DROP TABLE menus').run();
+    await env.DB.prepare('ALTER TABLE menus_new RENAME TO menus').run();
+    await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_menus_kedai ON menus (kedai)').run();
+    _menusNegCheckMigrated.add(env.DB);
+    return { migrated: true };
+  } catch (err) {
+    try { await env.DB.prepare('DROP TABLE IF EXISTS menus_new').run(); } catch (_) {}
+    throw err;
+  }
+}
+
 export {
   tryAutoAddMissingColumns,
+  ensureMenusAllowNegativeStok,
   d1All,
   d1First,
   d1Run,

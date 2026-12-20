@@ -598,6 +598,71 @@ async function toggleMenuHabisDapur(menuId, habis, btnEl){
   }
 }
 
+let _bahanDapurList = [];
+async function bukaModalKurangBahanDapur(){
+  let modal = document.getElementById('modalKurangBahanDapur');
+  let sel = document.getElementById('selKurangBahanDapur');
+  let errEl = document.getElementById('kurangBahanDapurErr');
+  let jInp = document.getElementById('inKurangBahanDapurJumlah');
+  let cInp = document.getElementById('inKurangBahanDapurCatatan');
+  let aSel = document.getElementById('selKurangBahanDapurAlasan');
+  if(errEl) errEl.textContent = '';
+  if(jInp) jInp.value = '';
+  if(cInp) cInp.value = '';
+  if(aSel) aSel.value = 'rusak';
+  if(sel) sel.innerHTML = '<option value="">' + esc(TT('loading','Memuat...')) + '</option>';
+  if(modal) modal.classList.add('open');
+  try{
+    let r = await apiPost('/api/bahan/list', { kode_warung: KODE });
+    _bahanDapurList = Array.isArray(r && r.rows) ? r.rows : [];
+    if(sel){
+      if(!_bahanDapurList.length){
+        sel.innerHTML = '<option value="">' + esc(TT('belum_ada_bahan','Belum ada bahan')) + '</option>';
+      }else{
+        sel.innerHTML = _bahanDapurList.map(b => '<option value="' + esc(b.id) + '">' + esc(b.nama) + (b.satuan ? ' (' + esc(b.satuan) + ')' : '') + '</option>').join('');
+      }
+    }
+  }catch(e){
+    if(errEl) errEl.textContent = (e && e.message) ? e.message : TT('gagal','Gagal');
+    if(sel) sel.innerHTML = '';
+  }
+}
+function tutupModalKurangBahanDapur(){
+  let modal = document.getElementById('modalKurangBahanDapur');
+  if(modal) modal.classList.remove('open');
+}
+async function simpanKurangBahanDapur(btnEl){
+  let errEl = document.getElementById('kurangBahanDapurErr');
+  if(errEl) errEl.textContent = '';
+  let bahanId = (document.getElementById('selKurangBahanDapur') || {}).value || '';
+  if(!bahanId){ if(errEl) errEl.textContent = TT('belum_ada_bahan','Belum ada bahan'); return; }
+  let rawJ = ((document.getElementById('inKurangBahanDapurJumlah') || {}).value || '').trim();
+  let jNum = Number(rawJ);
+  if(!rawJ || !Number.isFinite(jNum) || jNum <= 0){
+    if(errEl) errEl.textContent = TT('kurang_bahan_wajib_pos','Jumlah kurang bahan harus lebih dari 0.');
+    return;
+  }
+  let alasan = (document.getElementById('selKurangBahanDapurAlasan') || {}).value || 'rusak';
+  let catatan = ((document.getElementById('inKurangBahanDapurCatatan') || {}).value || '').trim();
+  if(btnEl) btnEl.disabled = true;
+  try{
+    await apiPost('/api/bahan/kurang', {
+      kode_warung: KODE,
+      bahan_id: bahanId,
+      jumlah: jNum,
+      alasan,
+      catatan,
+    });
+    tutupModalKurangBahanDapur();
+    alert(TT('kurang_bahan_berhasil','Pengurangan bahan berhasil dicatat.'));
+    await loadAll(renderDapur, 'menus');
+  }catch(e){
+    if(errEl) errEl.textContent = (e && e.message) ? e.message : TT('gagal','Gagal');
+  }finally{
+    if(btnEl) btnEl.disabled = false;
+  }
+}
+
 async function mulaiMasakDapur(id){
   let o = db.orders.find(x => x.id === id); if(!o || o.status !== 'baru') return;
   await updDocAman('orders', id, { status: 'masak' });

@@ -322,6 +322,12 @@
             </div>
           </div>
           <div class="row" style="margin-top:8px"><input id="inMenuStok" type="number" min="0" data-i18n-ph="stok_awal_ph" placeholder="Stok (default 0)"><input id="inMenuDiskon" type="number" min="0" max="100" data-i18n-ph="diskon_ph" placeholder="Diskon % (0)"></div>
+          <div id="wrapTampilSisaKatalog" class="hidden" style="margin-top:8px">
+            <label style="display:flex;align-items:center;gap:8px;margin:0;cursor:pointer;font-size:12.5px;font-weight:600">
+              <input type="checkbox" id="inMenuTampilSisa" style="width:auto;margin:0">
+              <span data-i18n="tampilkan_sisa_katalog">Tampilkan sisa di katalog pelanggan</span>
+            </label>
+          </div>
           <input id="inMenuVarian" data-i18n-ph="varian_placeholder" placeholder="Varian/Topping (opsional), mis: Biasa:0, Jumbo:+5000" style="margin-top:8px">
           <input id="inMenuGambar" data-i18n-ph="gambar_url_ph" placeholder="URL Gambar (opsional)" style="margin-top:8px">
           <input type="file" id="inMenuFoto" accept="image/*" style="margin-top:8px">
@@ -711,6 +717,32 @@
     <div class="row" style="margin-top:14px">
       <button type="button" class="btn-ghost" onclick="tutupSheetRincianMenu()" data-i18n="batal">Batal</button>
       <button type="button" class="btn-primary" id="btnSimpanRincian" onclick="simpanRincianMenu(this)" data-i18n="rincian_simpan">Simpan Rincian</button>
+    </div>
+  </div>
+</div>
+
+<div id="modalKurangBahanBos" class="modal modal-sheet no-print" onclick="if(event.target===this)tutupSheetKurangBahan()">
+  <div class="modal-box">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+      <h2 style="margin:0;font-size:17px" data-i18n="panel_kurang_bahan">Kurang Bahan</h2>
+      <button type="button" class="btn-ghost" style="min-height:34px;padding:4px 10px" onclick="tutupSheetKurangBahan()" data-i18n="tutup">Tutup</button>
+    </div>
+    <p class="muted" id="kurangBahanSub" style="margin:6px 0 12px"></p>
+    <label data-i18n="jumlah_kurang">Jumlah dikurangkan</label>
+    <input id="inKurangBahanJumlah" type="number" min="0.0001" step="any" placeholder="0">
+    <label data-i18n="pilih_sebab">Alasan</label>
+    <select id="inKurangBahanAlasan">
+      <option value="rusak" data-i18n="alasan_rusak">Rusak</option>
+      <option value="tumpah" data-i18n="alasan_tumpah">Tumpah</option>
+      <option value="makan staf" data-i18n="alasan_makan_staf">Makan staf</option>
+      <option value="lain-lain" data-i18n="alasan_lain_lain">Lain-lain</option>
+    </select>
+    <label data-i18n="catatan">Catatan (opsional)</label>
+    <input id="inKurangBahanCatatan" maxlength="120" placeholder="...">
+    <p class="muted text-danger" id="kurangBahanErr" style="margin:8px 0 0"></p>
+    <div class="row" style="margin-top:14px">
+      <button type="button" class="btn-ghost" onclick="tutupSheetKurangBahan()" data-i18n="batal">Batal</button>
+      <button type="button" class="btn-danger" id="btnSimpanKurangBahan" onclick="simpanKurangBahan(this)" data-i18n="tombol_kurang_bahan">Kurang bahan</button>
     </div>
   </div>
 </div>

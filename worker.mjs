@@ -1,14 +1,14 @@
 // worker.mjs - Cloudflare Worker + Cloudflare D1 (Zero Appwrite)
 import { json, getAllowedCorsOrigin, applyCorsHeaders, getRedactSecretsFromEnv, sanitizeErrorMessage, escapeHtmlSimple, bytesToHex, hexToBytes, getCurrencyForTimezone, convertPriceToIdr, formatCurrencyLabel, computeDaysDiffYmd, makeRowIdSafe, mapRow, isDuplicateConstraintError, isCheckConstraintError, parseMissingColumnError, roundQty, parseNonNegReal, parsePosReal, parseOptionalHargaBeli, normalizeTimezone, formatYmdInTz, addDaysYmd, roundUang, round1, getLocalPartsInTz, getTzOffsetMinutes, localWallTimeToUtcIso, parseJsonSafe, roundSen, normalizeCabangCurrencyGroup, getNextMonthStartYmd, groupCabangTotalsByCurrency, isBackupSecretSet, getIsoWeekKey, IDR_MULTIPLIER, DEFAULT_SHOP_CURRENCY, ALL_SHOP_ROLES } from './worker/helpers.mjs';
 import { getMemCacheBucket, invalidateShopTzCache, invalidateShopKatalogCache, invalidateShopLicenseCache } from './worker/cache.mjs';
-import { d1All, d1First, d1Run, getD1RowById, tryAutoAddMissingColumns } from './worker/d1.mjs';
+import { d1All, d1First, d1Run, getD1RowById, tryAutoAddMissingColumns, ensureMenusAllowNegativeStok } from './worker/d1.mjs';
 import { broadcastToKedai } from './worker/realtime.mjs';
 export { KedaiRoom } from './worker/realtime.mjs';
 import { TIER_QUOTAS, ADDON_PRICES_RM, getPerpanjangPriceRm, isCabangLicense, getCabangPriceRm, getReminderLevel, computeActiveAddons, normalizeTier, normalizePeriode, inferTierFromPaket, getQuotaForTier, sanitizeLicense, isKatalogEnabled, isLicenseActiveServer, isLicenseSetupServer, canSetupLicenseServer, findLicenseByKode, findLicenseByEmail, findLicensesByEmail, getOwnedCabangLicenses } from './worker/lisensi.mjs';
 import { PIN_LOGIN_MAX_ATTEMPTS, checkLoginRateLimit, recordLoginFailure, safeEqual, hashPin, verifyPinHash, sanitizeStaf, parseCookies, getClientIp, getShopTokenFromRequest, revokeShopSockets, createShopSession, deleteMatchingShopSessions, verifyShopSession, verifyAdminRequest, handleAdminLogin, generateSixDigitOtp, verifyOtpOwnerSession, getActorFromAuth, verifyShopOrKatalog } from './worker/auth.mjs';
 import { getOtpFromEmail, isResendConfigured, sendTelegramPaymentNotification, answerTelegramCallback, editTelegramMessageText, handleUnhandledErrorSafe, sendBackupAlertEmail, sendBackupAlertTelegram } from './worker/alert.mjs';
 import { PUBLIC_KATALOG_SETTINGS, broadcastMenuUpdates, applyMenuPatchForBos, parseMenuVarianListServer, getShopMenuVersion, bumpShopMenuVersion } from './worker/menu.mjs';
-import { SATUAN_BAHAN_LIST, normalisasiSatuan, satuanSekeluarga, keBasisSatuan, dariBasisSatuan, decimalToScaledBigInt, scaledBigIntToNumber, preparePergerakanStok, formatBahanRow, hitungDetailPorsiDariRincian, hitungPorsiDariRincian, hitungInfoResepMenu, hitungUlangPorsiDariBahan, buildReturOrderStokStmts } from './worker/stok.mjs';
+import { SATUAN_BAHAN_LIST, ALASAN_KURANG_BAHAN_LIST, normalisasiAlasanKurangBahan, normalisasiSatuan, satuanSekeluarga, keBasisSatuan, dariBasisSatuan, decimalToScaledBigInt, scaledBigIntToNumber, preparePergerakanStok, prepareLogStok, formatBahanRow, hitungDetailPorsiDariRincian, hitungPorsiDariRincian, hitungInfoResepMenu, hitungUlangPorsiDariBahan, buildReturOrderStokStmts } from './worker/stok.mjs';
 import { ORDER_TOTAL_TOLERANCE, parseOrderMetaServer, hitungPajakDanServiceServer, computeServerOrderPricing } from './worker/pesanan.mjs';
 import { BACKUP_TIMEZONE, getShopCurrency, getShopTimezone, DEFAULT_SHOP_TIMEZONE, resolveShopTzAndCurrency, GROW_ALLOWED_BAHASA, normalizeGrowBahasa, getShopBahasa, setShopBahasa } from './worker/toko.mjs';
 import { getGrowTimeBounds, GROW_AI_DEFAULT_BASE_URL, GROW_AI_DEFAULT_MODEL_MAX, GROW_AI_DEFAULT_MODEL_FLASH, GROW_AI_MONTHLY_CAP_RM, GROW_SELECT_SESSION_TTL_MS, GROW_SELECT_MAX_DEPTH, GROW_SELECT_ALLOWED_PINTU, GROW_AI_USD_TO_RM, GROW_AI_MODEL_RATES_USD_PER_1M, GROW_NIGHTLY_CRON, GROW_NIGHTLY_BATCH_SIZE, GROW_MIN_SALES_DAYS_FOR_AI, GROW_AI_MAX_SARAN_HARIAN, GROW_AI_DISKON_MIN, GROW_AI_DISKON_MAX, GROW_AI_HARGA_MIN_RATIO, GROW_AI_HARGA_MAX_RATIO, ensureGrowSaranTable, ensureGrowAiTables, validateGrowAksi, parseGrowAksiSafe, formatGrowSaranRow, writeGrowSaranLog, computeGrowRingkasan, buildGrowSaranKandidat, getGrowModelMax, getGrowModelFlash, getGrowAiBaseUrl, getGrowAiApiKey, getGrowNightlyCursor, setGrowNightlyCursor, recordGrowKeputusan, loadGrowKeputusan30Hari, buildRecentRejectedSaranKeys, computeGrowAiCostRm, getGrowAiMonthlyUsage, recordGrowAiUsage, insertGrowSaranCandidates, computeGrowPeriodTotals, computeGrowSalesDayStats, loadGrowCandidateMaps, getGrowThinDataText, computeGrowSaranOutcomes, validateAiGrowSaranItem, callOpenRouterJson, buildGrowFallbackBriefing, buildGrowDemoBriefing, formatGrowBriefingRow, formatGrowMingguanRow, buildGrowDailySystemPrompt, maybeGenerateGrowWeeklyReport } from './worker/grow.mjs';
@@ -3755,16 +3755,18 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             d1All(
               env,
               'menus',
-              'SELECT id, kedai, nama, harga, dapur, kategori, diskon, foto_url, cara_stok, ditandai_habis, created_at, updated_at, CASE WHEN stok > 0 THEN 1 ELSE 0 END AS _stok_ada FROM menus WHERE kedai = ?',
+              'SELECT id, kedai, nama, harga, dapur, kategori, diskon, foto_url, cara_stok, ditandai_habis, stok, tampil_sisa_katalog, created_at, updated_at FROM menus WHERE kedai = ?',
               [auth.kode]
             ),
             getShopMenuVersion(env, auth.kode),
           ]);
           const rows = rawRows.map((m) => {
             const ditandaiHabis = Number(m.ditandai_habis) === 1 ? 1 : 0;
-            const stokAda = Number(m._stok_ada) === 1;
+            const stokNum = Number(m.stok) || 0;
+            const stokAda = stokNum > 0;
             const habis = !stokAda || ditandaiHabis === 1;
-            return {
+            const tampilSisa = (m.cara_stok === 'porsi') && (Number(m.tampil_sisa_katalog) === 1) && ditandaiHabis !== 1 && stokNum > 0;
+            const out = {
               id: m.id,
               $id: m.id,
               kedai: m.kedai,
@@ -3774,25 +3776,42 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
               kategori: m.kategori,
               diskon: m.diskon,
               foto_url: m.foto_url,
-              cara_stok: m.cara_stok === 'resep' ? 'resep' : 'porsi',
               ditandai_habis: ditandaiHabis,
               habis,
               tersedia: !habis,
               created_at: m.created_at,
               updated_at: m.updated_at,
             };
+            if (tampilSisa) {
+              out.stok = Math.floor(stokNum);
+            }
+            return out;
           });
           return json({ ok: true, rows, versi_menu: versiMenu });
         }
-        const [rows, versiMenu] = await Promise.all([
+        const [rawShopRows, versiMenu] = await Promise.all([
           d1All(
             env,
             'menus',
-            'SELECT id, kedai, nama, harga, modal, dapur, kategori, stok, diskon, foto_url, cara_stok, ditandai_habis, ditandai_habis_oleh, ditandai_habis_pada, created_at, updated_at FROM menus WHERE kedai = ?',
+            'SELECT id, kedai, nama, harga, modal, dapur, kategori, stok, diskon, foto_url, cara_stok, tampil_sisa_katalog, ditandai_habis, ditandai_habis_oleh, ditandai_habis_pada, created_at, updated_at FROM menus WHERE kedai = ?',
             [auth.kode]
           ),
           getShopMenuVersion(env, auth.kode),
         ]);
+        const isBos = auth.role === 'bos';
+        const rows = rawShopRows.map((m) => {
+          const stokReal = Number(m.stok) || 0;
+          if (isBos) {
+            return {
+              ...m,
+              stok: stokReal,
+              tampil_sisa_katalog: (m.cara_stok === 'porsi' && Number(m.tampil_sisa_katalog) === 1) ? 1 : 0,
+            };
+          }
+          const safe = { ...m, stok: Math.max(0, stokReal) };
+          delete safe.tampil_sisa_katalog;
+          return safe;
+        });
         if (auth.role === 'dapur') {
           return json({ ok: true, rows, versi_menu: versiMenu });
         }
@@ -3850,6 +3869,12 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
               : 0);
         const diskonInt = Math.min(100, Math.max(0, Math.floor(Number(raw?.diskon) || 0)));
         const fotoStr = raw?.foto_url ? String(raw.foto_url).trim() : '';
+        const rawTampilSisa = raw?.tampil_sisa_katalog;
+        const reqTampilSisa = (rawTampilSisa === true || rawTampilSisa === 1 || String(rawTampilSisa) === '1' || String(rawTampilSisa).toLowerCase() === 'true') ? 1 : 0;
+        if (caraStok === 'resep' && reqTampilSisa === 1) {
+          return json({ ok: false, error: 'Saklar tampilkan sisa katalog hanya untuk menu kira porsi.' }, 400);
+        }
+        const tampilSisaInt = caraStok === 'porsi' ? reqTampilSisa : 0;
         const rid = makeRowIdSafe(body?.rowId);
         if (body?.rowId) {
           const existingMenu = await getD1RowById(env, 'menus', rid);
@@ -3859,8 +3884,8 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           }
         }
         const now = new Date().toISOString();
-        const insertSql = 'INSERT INTO menus (id, kedai, nama, harga, modal, dapur, kategori, stok, diskon, foto_url, cara_stok, ditandai_habis, ditandai_habis_oleh, ditandai_habis_pada, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)';
-        const insertVals = [rid, auth.kode, nama, hargaInt, modalInt, dapurStr, kategoriStr, stokInt, diskonInt, fotoStr, caraStok, '', '', now, now];
+        const insertSql = 'INSERT INTO menus (id, kedai, nama, harga, modal, dapur, kategori, stok, diskon, foto_url, cara_stok, tampil_sisa_katalog, ditandai_habis, ditandai_habis_oleh, ditandai_habis_pada, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)';
+        const insertVals = [rid, auth.kode, nama, hargaInt, modalInt, dapurStr, kategoriStr, stokInt, diskonInt, fotoStr, caraStok, tampilSisaInt, '', '', now, now];
         try {
           for (let attempt = 0; attempt < 2; attempt++) {
             try {
@@ -3894,7 +3919,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         } catch (err) {
           if (isDuplicateConstraintError(err)) {
             const curVersi = await getShopMenuVersion(env, auth.kode);
-            return json({ ok: true, duplicateIgnored: true, versi_menu: curVersi, row: { $id: rid, id: rid, $createdAt: now, $updatedAt: now, kedai: auth.kode, nama, harga: hargaInt, modal: modalInt, dapur: dapurStr, kategori: kategoriStr, stok: stokInt, diskon: diskonInt, foto_url: fotoStr, cara_stok: caraStok, ditandai_habis: 0, ditandai_habis_oleh: '', ditandai_habis_pada: '' } });
+            return json({ ok: true, duplicateIgnored: true, versi_menu: curVersi, row: { $id: rid, id: rid, $createdAt: now, $updatedAt: now, kedai: auth.kode, nama, harga: hargaInt, modal: modalInt, dapur: dapurStr, kategori: kategoriStr, stok: stokInt, diskon: diskonInt, foto_url: fotoStr, cara_stok: caraStok, tampil_sisa_katalog: tampilSisaInt, ditandai_habis: 0, ditandai_habis_oleh: '', ditandai_habis_pada: '' } });
           }
           throw err;
         }
@@ -3993,6 +4018,14 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           if (raw.stok !== undefined && Number.isFinite(Number(raw.stok)) && Number(raw.stok) >= 0) patch.stok = Math.floor(Number(raw.stok));
           if (raw.diskon !== undefined && Number.isFinite(Number(raw.diskon))) patch.diskon = Math.min(100, Math.max(0, Math.floor(Number(raw.diskon))));
           if (raw.foto_url !== undefined) patch.foto_url = String(raw.foto_url).trim();
+          if (raw.tampil_sisa_katalog !== undefined) {
+            const curCara = existing.cara_stok === 'resep' ? 'resep' : 'porsi';
+            const nextTampil = (raw.tampil_sisa_katalog === true || raw.tampil_sisa_katalog === 1 || String(raw.tampil_sisa_katalog) === '1' || String(raw.tampil_sisa_katalog).toLowerCase() === 'true') ? 1 : 0;
+            if (nextTampil === 1 && curCara === 'resep') {
+              return json({ ok: false, error: 'Saklar tampilkan sisa katalog hanya untuk menu kira porsi.' }, 400);
+            }
+            patch.tampil_sisa_katalog = curCara === 'porsi' ? nextTampil : 0;
+          }
         }
         if (!Object.keys(patch).length) return json({ ok: false, error: 'Tidak ada field valid untuk diupdate oleh peran ini.' }, 400);
         const stokSebelum = Number(existing.stok) || 0;
@@ -4011,7 +4044,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         if (patch.stok !== undefined && delta !== 0) {
           const actor = getActorFromAuth(auth);
           const sebab = String(raw?.sebab ?? body?.sebab ?? '').trim();
-          const updateStmt = env.DB.prepare('UPDATE menus SET ' + sets.join(', ') + ' WHERE id = ?').bind(...vals);
+          const updSql = 'UPDATE menus SET ' + sets.join(', ') + ' WHERE id = ?';
           const psStmt = preparePergerakanStok(env, {
             kedai: auth.kode,
             menuId: id,
@@ -4026,7 +4059,27 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             olehNama: actor.oleh_nama,
             now,
           });
-          await env.DB.batch([updateStmt, psStmt]);
+          for (let attempt = 0; attempt < 2; attempt++) {
+            try {
+              const updateStmt = env.DB.prepare(updSql).bind(...vals);
+              await env.DB.batch([updateStmt, psStmt]);
+              break;
+            } catch (updErr) {
+              if (attempt === 0 && await tryAutoAddMissingColumns(env, updErr, updSql, 'menus')) continue;
+              throw updErr;
+            }
+          }
+        } else if (patch.tampil_sisa_katalog !== undefined) {
+          const updSql = 'UPDATE menus SET ' + sets.join(', ') + ' WHERE id = ?';
+          for (let attempt = 0; attempt < 2; attempt++) {
+            try {
+              await d1Run(env, updSql, vals);
+              break;
+            } catch (updErr) {
+              if (attempt === 0 && await tryAutoAddMissingColumns(env, updErr, updSql, 'menus')) continue;
+              throw updErr;
+            }
+          }
         } else {
           const { updated, versiMenu } = await applyMenuPatchForBos(env, ctx, auth, id, patch, { now });
           return json({ ok: true, row: updated, versi_menu: versiMenu });
@@ -4035,7 +4088,13 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           getD1RowById(env, 'menus', id),
           bumpShopMenuVersion(env, auth.kode),
         ]);
-        broadcastToKedai(env, ctx, auth.kode, 'menu_updated', { ...(updated || {}), versi_menu: versiMenu }, ALL_SHOP_ROLES);
+        const payloadBos = { ...(updated || {}), versi_menu: versiMenu };
+        if (Number(updated?.stok) < 0) {
+          broadcastToKedai(env, ctx, auth.kode, 'menu_updated', payloadBos, ['bos']);
+          broadcastToKedai(env, ctx, auth.kode, 'menu_updated', { ...payloadBos, stok: 0 }, ['kasir', 'pelayan', 'dapur']);
+        } else {
+          broadcastToKedai(env, ctx, auth.kode, 'menu_updated', payloadBos, ALL_SHOP_ROLES);
+        }
         return json({ ok: true, row: updated, versi_menu: versiMenu });
       }
       if (path === '/api/menu/delete' && method === 'POST') {
@@ -4185,20 +4244,22 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const infoMap = hitungInfoResepMenu(rawMenus, rawRincian, rawBahan);
         const rows = rawMenus
           .map((m) => {
+            const cara = m.cara_stok === 'resep' ? 'resep' : 'porsi';
             const base = {
               id: m.id,
               $id: m.id,
               nama: String(m.nama || ''),
-              stok: Math.max(0, Number(m.stok) || 0),
+              cara_stok: cara,
+              stok: Number(m.stok) || 0,
+              tampil_sisa_katalog: (cara === 'porsi' && Number(m.tampil_sisa_katalog) === 1) ? 1 : 0,
               aktif: m.aktif !== undefined ? (m.aktif === true || Number(m.aktif) === 1) : true,
               dari_bahan: (rincianCountMap.get(m.id) || 0) > 0,
               jumlah_bahan: rincianCountMap.get(m.id) || 0,
             };
-            if (m.cara_stok === 'resep') {
+            if (cara === 'resep') {
               const info = infoMap.get(m.id);
               return {
                 ...base,
-                cara_stok: 'resep',
                 cukup_porsi: info ? info.cukup_porsi : null,
                 pembatas: info ? info.pembatas : [],
                 berbagi: info ? info.berbagi : false,
@@ -4234,7 +4295,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         if (hasRincian) {
           return json({ ok: false, error: 'Stok menu ini mengikuti bahan dan tidak bisa diubah manual.' }, 400);
         }
-        const stokSebelum = Math.max(0, Number(existing.stok) || 0);
+        const stokSebelum = Number(existing.stok) || 0;
         const stokSesudah = stokSebelum + jumlahInt;
         const sebab = String(body?.sebab || '').trim();
         const now = new Date().toISOString();
@@ -4260,7 +4321,13 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           getD1RowById(env, 'menus', menuId),
           bumpShopMenuVersion(env, auth.kode),
         ]);
-        broadcastToKedai(env, ctx, auth.kode, 'menu_updated', { ...(updated || {}), versi_menu: versiMenu }, ALL_SHOP_ROLES);
+        const payloadBos = { ...(updated || {}), versi_menu: versiMenu };
+        if (Number(updated?.stok) < 0) {
+          broadcastToKedai(env, ctx, auth.kode, 'menu_updated', payloadBos, ['bos']);
+          broadcastToKedai(env, ctx, auth.kode, 'menu_updated', { ...payloadBos, stok: 0 }, ['kasir', 'pelayan', 'dapur']);
+        } else {
+          broadcastToKedai(env, ctx, auth.kode, 'menu_updated', payloadBos, ALL_SHOP_ROLES);
+        }
         return json({ ok: true, stok_baru: Number(updated?.stok ?? stokSesudah), row: updated, versi_menu: versiMenu });
       }
       if (path === '/api/stok/atur' && method === 'POST') {
@@ -4285,32 +4352,56 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         if (hasRincian) {
           return json({ ok: false, error: 'Stok menu ini mengikuti bahan dan tidak bisa diubah manual.' }, 400);
         }
-        const stokSebelum = Math.max(0, Number(existing.stok) || 0);
+        const stokSebelum = Number(existing.stok) || 0;
         const stokBaruInt = Math.floor(stokBaruNum);
         const delta = stokBaruInt - stokSebelum;
-        if (delta === 0) {
-          return json({ ok: true, stok_baru: stokSebelum, delta: 0, row: existing });
-        }
         const now = new Date().toISOString();
         const actor = getActorFromAuth(auth, 'BOS');
-        const jenis = delta > 0 ? 'masuk' : 'penyesuaian';
+        const actorNama = String(actor.oleh_nama || 'BOS').slice(0, 80);
+        const actorRole = String(actor.oleh_role || auth.role).slice(0, 30);
+        const olehStr = (actorNama + ' (' + actorRole + ')').slice(0, 60);
+        if (delta === 0) {
+          const detailPengesahan = (existing.nama || menuId) + ' • Pengesahan kira fizikal=' + stokSebelum + ' • ' + sebab + ' • oleh ' + actorNama + ' (' + actorRole + ') • ' + now;
+          const logStmt = prepareLogStok(env, {
+            kedai: auth.kode,
+            aksi: 'PENGESAHAN_STOK',
+            detail: detailPengesahan,
+            oleh: olehStr,
+            dari: String(stokSebelum),
+            ke: String(stokBaruInt),
+            now,
+          });
+          await logStmt.run();
+          return json({ ok: true, stok_baru: stokSebelum, delta: 0, disahkan: true, row: existing });
+        }
         const updateStmt = env.DB.prepare('UPDATE menus SET stok = ?, updated_at = ? WHERE id = ? AND kedai = ?')
           .bind(stokBaruInt, now, menuId, auth.kode);
         const psStmt = preparePergerakanStok(env, {
           kedai: auth.kode,
           menuId,
-          jenis,
+          jenis: 'penyesuaian',
           qty: delta,
           stokSebelum,
           stokSesudah: stokBaruInt,
           sebab,
-          refJenis: 'menu',
+          refJenis: 'selisih_fizikal',
           refId: menuId,
-          olehRole: actor.oleh_role,
-          olehNama: actor.oleh_nama,
+          olehRole: actorRole,
+          olehNama: actorNama,
           now,
         });
-        await env.DB.batch([updateStmt, psStmt]);
+        const selisihStr = delta > 0 ? ('+' + delta) : String(delta);
+        const logDetail = (existing.nama || menuId) + ' • sebelum=' + stokSebelum + ' sesudah=' + stokBaruInt + ' selisih=' + selisihStr + ' • ' + sebab + ' • oleh ' + actorNama + ' (' + actorRole + ') • ' + now;
+        const logStmt = prepareLogStok(env, {
+          kedai: auth.kode,
+          aksi: 'SELISIH_STOK',
+          detail: logDetail,
+          oleh: olehStr,
+          dari: String(stokSebelum),
+          ke: String(stokBaruInt),
+          now,
+        });
+        await env.DB.batch([updateStmt, psStmt, logStmt]);
         const [updated, versiMenu] = await Promise.all([
           getD1RowById(env, 'menus', menuId),
           bumpShopMenuVersion(env, auth.kode),
@@ -4372,14 +4463,28 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json({ ok: true, rows });
       }
 
-      // BAHAN BAKU (/api/bahan/*) — khusus role bos
+      // BAHAN BAKU (/api/bahan/*) — bos penuh, dapur daftar minimal & kurang bahan
       if (path === '/api/bahan/list' && method === 'POST') {
         if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
-        const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos', 'dapur']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
         const rawBahan = await d1All(env, 'bahan', 'SELECT * FROM bahan WHERE kedai = ?', [auth.kode]);
+        if (auth.role === 'dapur') {
+          const rows = rawBahan
+            .map((b) => {
+              const id = b.id || b.$id || '';
+              return {
+                id,
+                $id: id,
+                nama: String(b.nama || ''),
+                satuan: String(b.satuan || ''),
+              };
+            })
+            .sort((a, b) => a.nama.localeCompare(b.nama));
+          return json({ ok: true, rows });
+        }
         const rows = rawBahan
           .map(formatBahanRow)
           .sort((a, b) => a.nama.localeCompare(b.nama));
@@ -4511,6 +4616,101 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           ...(versiMenu !== null ? { versi_menu: versiMenu } : {}),
         });
       }
+      if (path === '/api/bahan/kurang' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos', 'dapur']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const bahanId = String(body?.bahan_id || '').trim();
+        if (!bahanId) return json({ ok: false, error: 'bahan_id wajib diisi.' }, 400);
+        const jumlah = parsePosReal(body?.jumlah);
+        if (jumlah === null) return json({ ok: false, error: 'Jumlah kurang bahan harus lebih dari 0.' }, 400);
+        const alasan = normalisasiAlasanKurangBahan(body?.alasan);
+        if (!alasan) {
+          return json({
+            ok: false,
+            error: 'Alasan wajib dipilih: ' + ALASAN_KURANG_BAHAN_LIST.join(', ') + '.',
+          }, 400);
+        }
+        const catatan = String(body?.catatan || body?.sebab || '').trim().slice(0, 120);
+        const existing = await getD1RowById(env, 'bahan', bahanId);
+        if (!existing) return json({ ok: false, error: 'Bahan tidak ditemukan.' }, 404);
+        if (String(existing.kedai || '').trim().toUpperCase() !== auth.kode) return json({ ok: false, error: 'Akses ditolak: beda warung.' }, 403);
+        const stokSebelum = roundQty(existing.stok);
+        const curSat = normalisasiSatuan(existing.satuan);
+        let stokSesudah = roundQty(stokSebelum - jumlah);
+        if (curSat) {
+          const sb = keBasisSatuan(stokSebelum, curSat);
+          const jb = keBasisSatuan(jumlah, curSat);
+          if (sb !== null && jb !== null) stokSesudah = dariBasisSatuan(sb - jb, curSat);
+        } else {
+          const ss = decimalToScaledBigInt(stokSebelum);
+          const js = decimalToScaledBigInt(jumlah);
+          if (ss !== null && js !== null) stokSesudah = scaledBigIntToNumber(ss - js, 1);
+        }
+        const sebabText = catatan ? (alasan + ' • ' + catatan) : alasan;
+        const now = new Date().toISOString();
+        const actor = getActorFromAuth(auth, auth.role === 'bos' ? 'BOS' : 'Dapur');
+        const actorNama = String(actor.oleh_nama || auth.role.toUpperCase()).slice(0, 80);
+        const actorRole = String(actor.oleh_role || auth.role).slice(0, 30);
+        const olehStr = (actorNama + ' (' + actorRole + ')').slice(0, 60);
+        const updStmt = env.DB.prepare('UPDATE bahan SET stok = ?, updated_at = ? WHERE id = ? AND kedai = ?')
+          .bind(stokSesudah, now, bahanId, auth.kode);
+        const psStmt = preparePergerakanStok(env, {
+          kedai: auth.kode,
+          menuId: null,
+          bahanId,
+          jenis: 'penyesuaian',
+          qty: -jumlah,
+          stokSebelum,
+          stokSesudah,
+          sebab: sebabText,
+          refJenis: 'kurang_bahan',
+          refId: bahanId,
+          olehRole: actorRole,
+          olehNama: actorNama,
+          now,
+        });
+        const satLabel = existing.satuan ? (' ' + existing.satuan) : '';
+        const logDetail = (existing.nama || bahanId) + ' • -' + jumlah + satLabel + ' • ' + sebabText
+          + ' • sebelum=' + stokSebelum + ' sesudah=' + stokSesudah
+          + ' • oleh ' + actorNama + ' (' + actorRole + ') • ' + now;
+        const logStmt = prepareLogStok(env, {
+          kedai: auth.kode,
+          aksi: 'KURANG_BAHAN',
+          detail: logDetail,
+          oleh: olehStr,
+          dari: String(stokSebelum),
+          ke: String(stokSesudah),
+          now,
+        });
+        const recalc = await hitungUlangPorsiDariBahan(env, auth.kode, [bahanId], now, new Map([[bahanId, stokSesudah]]));
+        await env.DB.batch([updStmt, psStmt, logStmt, ...recalc.stmts]);
+        const versiMenu = await broadcastMenuUpdates(env, ctx, auth.kode, recalc.updatedMenus);
+        if (auth.role === 'dapur') {
+          return json({
+            ok: true,
+            bahan_id: bahanId,
+            nama: String(existing.nama || ''),
+            satuan: String(existing.satuan || ''),
+            jumlah,
+            alasan,
+            ...(versiMenu !== null ? { versi_menu: versiMenu } : {}),
+          });
+        }
+        const updated = await getD1RowById(env, 'bahan', bahanId);
+        return json({
+          ok: true,
+          stok_sebelum: stokSebelum,
+          stok_sesudah: roundQty(updated?.stok ?? stokSesudah),
+          stok_baru: roundQty(updated?.stok ?? stokSesudah),
+          alasan,
+          row: formatBahanRow(updated),
+          menu_diperbarui: recalc.updatedMenus.map((u) => ({ menu_id: u.menu_id, nama: u.nama, stok_sebelum: u.stok_sebelum, stok_sesudah: u.stok_sesudah })),
+          ...(versiMenu !== null ? { versi_menu: versiMenu } : {}),
+        });
+      }
       if (path === '/api/bahan/atur' && method === 'POST') {
         if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
@@ -4545,31 +4745,56 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           const os = decimalToScaledBigInt(stokSebelum);
           if (ns !== null && os !== null) delta = scaledBigIntToNumber(ns - os, 1);
         }
-        if (delta === 0) {
-          return json({ ok: true, stok_baru: stokSebelum, delta: 0, row: formatBahanRow(existing), menu_diperbarui: [] });
-        }
         const now = new Date().toISOString();
         const actor = getActorFromAuth(auth, 'BOS');
-        const jenis = delta > 0 ? 'masuk' : 'penyesuaian';
+        const actorNama = String(actor.oleh_nama || 'BOS').slice(0, 80);
+        const actorRole = String(actor.oleh_role || auth.role).slice(0, 30);
+        const olehStr = (actorNama + ' (' + actorRole + ')').slice(0, 60);
+        const satLabel = existing.satuan ? (' ' + existing.satuan) : '';
+        if (delta === 0) {
+          const detailPengesahan = (existing.nama || bahanId) + ' • Pengesahan kira fizikal=' + stokSebelum + satLabel + ' • ' + sebab + ' • oleh ' + actorNama + ' (' + actorRole + ') • ' + now;
+          const logStmt = prepareLogStok(env, {
+            kedai: auth.kode,
+            aksi: 'PENGESAHAN_STOK',
+            detail: detailPengesahan,
+            oleh: olehStr,
+            dari: String(stokSebelum),
+            ke: String(stokBaru),
+            now,
+          });
+          await logStmt.run();
+          return json({ ok: true, stok_baru: stokSebelum, delta: 0, disahkan: true, row: formatBahanRow(existing), menu_diperbarui: [] });
+        }
         const updStmt = env.DB.prepare('UPDATE bahan SET stok = ?, updated_at = ? WHERE id = ? AND kedai = ?')
           .bind(stokBaru, now, bahanId, auth.kode);
         const psStmt = preparePergerakanStok(env, {
           kedai: auth.kode,
           menuId: null,
           bahanId,
-          jenis,
+          jenis: 'penyesuaian',
           qty: delta,
           stokSebelum,
           stokSesudah: stokBaru,
           sebab,
-          refJenis: 'bahan',
+          refJenis: 'selisih_fizikal',
           refId: bahanId,
-          olehRole: actor.oleh_role,
-          olehNama: actor.oleh_nama,
+          olehRole: actorRole,
+          olehNama: actorNama,
+          now,
+        });
+        const selisihStr = delta > 0 ? ('+' + delta) : String(delta);
+        const logDetail = (existing.nama || bahanId) + ' • sebelum=' + stokSebelum + satLabel + ' sesudah=' + stokBaru + satLabel + ' selisih=' + selisihStr + satLabel + ' • ' + sebab + ' • oleh ' + actorNama + ' (' + actorRole + ') • ' + now;
+        const logStmt = prepareLogStok(env, {
+          kedai: auth.kode,
+          aksi: 'SELISIH_STOK',
+          detail: logDetail,
+          oleh: olehStr,
+          dari: String(stokSebelum),
+          ke: String(stokBaru),
           now,
         });
         const recalc = await hitungUlangPorsiDariBahan(env, auth.kode, [bahanId], now, new Map([[bahanId, stokBaru]]));
-        await env.DB.batch([updStmt, psStmt, ...recalc.stmts]);
+        await env.DB.batch([updStmt, psStmt, logStmt, ...recalc.stmts]);
         const updated = await getD1RowById(env, 'bahan', bahanId);
         const versiMenu = await broadcastMenuUpdates(env, ctx, auth.kode, recalc.updatedMenus);
         return json({
@@ -5717,6 +5942,121 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         if (String(row.kedai || '').trim().toUpperCase() !== auth.kode) return json({ ok: false, error: 'Akses ditolak: beda warung.' }, 403);
         return json({ ok: true, row });
       }
+      if (path === '/api/order/cek-stok' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const auth = await verifyShopOrKatalog(request, env, body, ['bos', 'kasir', 'pelayan']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const rawItems = Array.isArray(body?.items) ? body.items : [];
+        if (!rawItems.length) return json({ ok: false, error: 'items wajib berupa daftar menu tidak kosong.' }, 400);
+        const [allMenus, allRincian, allBahan] = await Promise.all([
+          d1All(env, 'menus', 'SELECT id, kedai, nama, stok, cara_stok, ditandai_habis FROM menus WHERE kedai = ?', [auth.kode]),
+          d1All(env, 'rincian_menu', 'SELECT * FROM rincian_menu WHERE kedai = ?', [auth.kode]),
+          d1All(env, 'bahan', 'SELECT * FROM bahan WHERE kedai = ?', [auth.kode]),
+        ]);
+        const menuMap = new Map(allMenus.map((m) => [m.id, m]));
+        const rincianByMenu = new Map();
+        for (const r of allRincian) {
+          if (!rincianByMenu.has(r.menu_id)) rincianByMenu.set(r.menu_id, []);
+          rincianByMenu.get(r.menu_id).push(r);
+        }
+        const remMenuStok = new Map();
+        for (const m of allMenus) {
+          remMenuStok.set(m.id, Math.max(0, Math.floor(Number(m.stok) || 0)));
+        }
+        const bahanMap = new Map(allBahan.map((b) => [b.id, b]));
+        const remBahanVal = new Map();
+        for (const b of allBahan) {
+          const bSat = normalisasiSatuan(b.satuan);
+          if (bSat) {
+            const bi = keBasisSatuan(b.stok, bSat);
+            remBahanVal.set(b.id, { mode: 'basis', sat: bSat, val: bi !== null ? bi : 0n });
+          } else {
+            const sc = decimalToScaledBigInt(b.stok);
+            remBahanVal.set(b.id, { mode: 'scaled', sat: '', val: sc !== null ? sc : 0n });
+          }
+        }
+        const kurang = [];
+        for (const rawIt of rawItems) {
+          const mId = String(rawIt?.menu_id || rawIt?.menuId || '').trim();
+          const qtyNum = Number(rawIt?.qty);
+          const qtyReq = Number.isFinite(qtyNum) ? Math.floor(qtyNum) : 0;
+          if (!mId || qtyReq < 1) {
+            kurang.push({ menu_id: mId, nama: String(rawIt?.nama || mId || ''), diminta: qtyReq, tersedia: 0, habis: true });
+            continue;
+          }
+          const m = menuMap.get(mId);
+          if (!m) {
+            kurang.push({ menu_id: mId, nama: String(rawIt?.nama || mId), diminta: qtyReq, tersedia: 0, habis: true });
+            continue;
+          }
+          const namaMenu = String(m.nama || rawIt?.nama || mId);
+          if (Number(m.ditandai_habis) === 1) {
+            kurang.push({ menu_id: m.id, nama: namaMenu, diminta: qtyReq, tersedia: 0, habis: true });
+            continue;
+          }
+          const rRows = rincianByMenu.get(m.id) || [];
+          if (m.cara_stok === 'resep' || rRows.length > 0) {
+            if (!rRows.length) {
+              kurang.push({ menu_id: m.id, nama: namaMenu, diminta: qtyReq, tersedia: 0, habis: true });
+              continue;
+            }
+            let maxPorsi = Infinity;
+            const reqPerPorsiList = [];
+            for (const r of rRows) {
+              const b = bahanMap.get(r.bahan_id);
+              const rv = remBahanVal.get(r.bahan_id);
+              const qPer = Number(r.qty) || 0;
+              if (!b || !rv || qPer <= 0) { maxPorsi = 0; break; }
+              if (rv.mode === 'basis') {
+                const rSat = normalisasiSatuan(r.satuan) || rv.sat;
+                if (!rSat || !satuanSekeluarga(rv.sat, rSat)) { maxPorsi = 0; break; }
+                const needPer = keBasisSatuan(qPer, rSat);
+                if (needPer === null || needPer <= 0n) { maxPorsi = 0; break; }
+                const can = rv.val > 0n ? Number(rv.val / needPer) : 0;
+                if (can < maxPorsi) maxPorsi = can;
+                reqPerPorsiList.push({ id: b.id, needPer });
+              } else {
+                const rSat = normalisasiSatuan(r.satuan);
+                if (rSat) { maxPorsi = 0; break; }
+                const needPer = decimalToScaledBigInt(qPer);
+                if (needPer === null || needPer <= 0n) { maxPorsi = 0; break; }
+                const can = rv.val > 0n ? Number(rv.val / needPer) : 0;
+                if (can < maxPorsi) maxPorsi = can;
+                reqPerPorsiList.push({ id: b.id, needPer });
+              }
+            }
+            const safeMax = Number.isFinite(maxPorsi) ? Math.max(0, maxPorsi) : 0;
+            const reserve = Math.min(qtyReq, safeMax);
+            if (safeMax < qtyReq) {
+              kurang.push({ menu_id: m.id, nama: namaMenu, diminta: qtyReq, tersedia: safeMax, habis: safeMax <= 0 });
+            }
+            if (reserve > 0) {
+              for (const rq of reqPerPorsiList) {
+                const rv = remBahanVal.get(rq.id);
+                if (rv) rv.val = rv.val - (rq.needPer * BigInt(reserve));
+              }
+            }
+          } else {
+            const avail = remMenuStok.get(m.id) || 0;
+            if (avail < qtyReq) {
+              kurang.push({ menu_id: m.id, nama: namaMenu, diminta: qtyReq, tersedia: avail, habis: avail <= 0 });
+              remMenuStok.set(m.id, 0);
+            } else {
+              remMenuStok.set(m.id, avail - qtyReq);
+            }
+          }
+        }
+        if (kurang.length > 0) {
+          return json({
+            ok: false,
+            insufficientStock: true,
+            error: 'Maaf, beberapa menu di keranjang melebihi ketersediaan.',
+            kurang,
+          }, 400);
+        }
+        return json({ ok: true, kurang: [] });
+      }
       if (path === '/api/order/create' && method === 'POST') {
         if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
@@ -5826,6 +6166,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
 
         const rincianRows = await d1All(env, 'rincian_menu', 'SELECT * FROM rincian_menu WHERE kedai = ? AND menu_id = ?', [auth.kode, menuId]);
         const actor = getActorFromAuth(auth, pelayan || kasir || (auth.isKatalog ? 'Katalog' : ''));
+        const allowNegative = !auth.isKatalog && (auth.role === 'bos' || auth.role === 'kasir');
         const now = new Date().toISOString();
         const insertOrderStmt = env.DB.prepare(
           'INSERT INTO orders (id, kedai, meja, menu, menu_id, qty, status, harga, total, harga_asli, diskon, pelayan, kasir, bayar, items, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
@@ -5835,13 +6176,15 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         let batchStmts = [];
         if (!rincianRows.length) {
           const stokSebelum = Number(menuRow.stok) || 0;
-          if (stokSebelum < qty) {
+          if (stokSebelum < qty && !allowNegative) {
+            const tersedia = Math.max(0, Math.floor(stokSebelum));
             return json({
               ok: false,
               insufficientStock: true,
+              tersedia,
               error: (auth.isKatalog || auth.role === 'dapur')
-                ? 'Maaf, stok "' + (menuRow.nama || menu) + '" tidak mencukupi.'
-                : 'Stok "' + (menuRow.nama || menu) + '" tidak cukup (sisa ' + stokSebelum + ', minta ' + qty + ').',
+                ? 'Maaf, ketersediaan "' + (menuRow.nama || menu) + '" tidak mencukupi.'
+                : 'Stok "' + (menuRow.nama || menu) + '" tidak cukup (sisa ' + tersedia + ', minta ' + qty + ').',
             }, 400);
           }
           const stokSesudah = stokSebelum - qty;
@@ -5884,8 +6227,8 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
                 if (availBasis !== null && needPerBasis !== null && needPerBasis > 0n) {
                   const needBasis = needPerBasis * BigInt(qty);
                   need = dariBasisSatuan(needBasis, bSat);
+                  after = dariBasisSatuan(availBasis - needBasis, bSat);
                   if (availBasis >= needBasis) {
-                    after = dariBasisSatuan(availBasis - needBasis, bSat);
                     cukup = true;
                   }
                 }
@@ -5895,8 +6238,8 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
                 if (availScaled !== null && needPerScaled !== null && needPerScaled > 0n) {
                   const needScaled = needPerScaled * BigInt(qty);
                   need = scaledBigIntToNumber(needScaled, 1);
+                  after = scaledBigIntToNumber(availScaled - needScaled, 1);
                   if (availScaled >= needScaled) {
-                    after = scaledBigIntToNumber(availScaled - needScaled, 1);
                     cukup = true;
                   }
                 }
@@ -5904,20 +6247,24 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
                 return json({
                   ok: false,
                   insufficientStock: true,
+                  tersedia: 0,
                   error: hideBahanInfo
-                    ? 'Maaf, stok "' + (menuRow.nama || menu) + '" tidak mencukupi.'
+                    ? 'Maaf, ketersediaan "' + (menuRow.nama || menu) + '" tidak mencukupi.'
                     : 'Satuan rincian "' + (r.satuan || '') + '" tidak sekeluarga dengan bahan "' + (b.nama || r.bahan_id) + '" (' + (b.satuan || '') + ').',
                 }, 400);
               }
             }
-            if (!b || !cukup || need <= 0) {
+            if (!b || (!cukup && !allowNegative) || need <= 0) {
               const sat = b && b.satuan ? ' ' + b.satuan : '';
+              const detailPorsi = hitungDetailPorsiDariRincian(rincianRows, bahanMap);
+              const tersediaPorsi = (b && need > 0 && detailPorsi) ? detailPorsi.porsi : 0;
               return json({
                 ok: false,
                 insufficientStock: true,
+                tersedia: tersediaPorsi,
                 error: hideBahanInfo
-                  ? 'Maaf, stok "' + (menuRow.nama || menu) + '" tidak mencukupi.'
-                  : 'Stok bahan "' + (b ? b.nama : r.bahan_id) + '" tidak cukup untuk "' + (menuRow.nama || menu) + '" (sisa ' + avail + sat + ', butuh ' + need + sat + ').',
+                  ? 'Maaf, ketersediaan "' + (menuRow.nama || menu) + '" tidak mencukupi.'
+                  : 'Stok bahan "' + (b ? b.nama : r.bahan_id) + '" tidak cukup untuk "' + (menuRow.nama || menu) + '" (sisa ' + Math.max(0, avail) + sat + ', butuh ' + need + sat + ').',
               }, 400);
             }
             plan.push({ b, need, avail, after });
@@ -5997,7 +6344,18 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           );
         }
         try {
-          await env.DB.batch(batchStmts);
+          for (let attempt = 0; attempt < 2; attempt++) {
+            try {
+              await env.DB.batch(batchStmts);
+              break;
+            } catch (bErr) {
+              if (attempt === 0 && allowNegative && isCheckConstraintError(bErr)) {
+                const migrated = await ensureMenusAllowNegativeStok(env);
+                if (migrated) continue;
+              }
+              throw bErr;
+            }
+          }
         } catch (err) {
           if (isCheckConstraintError(err)) {
             return json({
@@ -6084,6 +6442,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
 
         const isCancelling = patch.status === 'batal' && curStatus !== 'batal';
         const shouldReturnStock = isCancelling && (curStatus === 'baru' || curStatus === 'tunggu');
+        const shouldLogBuang = isCancelling && (curStatus === 'masak' || curStatus === 'siap' || curStatus === 'antar');
         let didReturBatch = false;
         let updatedMenusFromRetur = [];
         if (shouldReturnStock) {
@@ -6095,6 +6454,47 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             didReturBatch = true;
             updatedMenusFromRetur = ret.updatedMenus || [];
           }
+        } else if (shouldLogBuang) {
+          const updateOrderStmt = env.DB.prepare('UPDATE orders SET ' + sets.join(', ') + ' WHERE id = ?').bind(...vals);
+          const sebabRaw = String(raw?.sebab ?? body?.sebab ?? ('Batal order dari status ' + curStatus)).trim();
+          const actor = getActorFromAuth(auth, auth.role ? auth.role.toUpperCase() : 'STAF');
+          const actorNama = String(actor.oleh_nama || auth.role.toUpperCase()).slice(0, 80);
+          const actorRole = String(actor.oleh_role || auth.role).slice(0, 30);
+          const olehStr = (actorNama + ' (' + actorRole + ')').slice(0, 60);
+          const mId = existing.menu_id ? String(existing.menu_id) : null;
+          let curStok = 0;
+          if (mId) {
+            const mRow = await getD1RowById(env, 'menus', mId);
+            if (mRow) curStok = Number(mRow.stok) || 0;
+          }
+          const psStmt = preparePergerakanStok(env, {
+            kedai: auth.kode,
+            menuId: mId,
+            jenis: 'penyesuaian',
+            qty: 0,
+            stokSebelum: curStok,
+            stokSesudah: curStok,
+            sebab: ('Buang: ' + sebabRaw).slice(0, 200),
+            refJenis: 'batal_buang',
+            refId: id,
+            olehRole: actorRole,
+            olehNama: actorNama,
+            now,
+          });
+          const logDetail = (existing.menu || mId || id) + ' x' + (Number(existing.qty) || 0)
+            + ' • batal dari ' + curStatus + ' (buang, stok tidak kembali) • ' + sebabRaw
+            + ' • oleh ' + actorNama + ' (' + actorRole + ') • ' + now;
+          const logStmt = prepareLogStok(env, {
+            kedai: auth.kode,
+            aksi: 'BATAL_BUANG',
+            detail: logDetail,
+            oleh: olehStr,
+            dari: curStatus,
+            ke: 'batal',
+            now,
+          });
+          await env.DB.batch([updateOrderStmt, psStmt, logStmt]);
+          didReturBatch = true;
         }
         if (!didReturBatch) {
           await d1Run(env, 'UPDATE orders SET ' + sets.join(', ') + ' WHERE id = ?', vals);

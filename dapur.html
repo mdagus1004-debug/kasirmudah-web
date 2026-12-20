@@ -63,10 +63,42 @@
       <div id="listMenuDapur" style="margin-top:10px"></div>
     </details>
 
+    <div class="card no-print" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+      <b data-i18n="panel_kurang_bahan">Kurang Bahan</b>
+      <button type="button" class="btn-danger" id="btnBukaKurangBahanDapur" onclick="bukaModalKurangBahanDapur()" data-i18n="tombol_kurang_bahan">Kurang bahan</button>
+    </div>
+
     <div class="card no-print" style="max-width:460px">
       <h2 id="txtBahasa" data-i18n="bahasa">Bahasa</h2>
       <div id="pilihBahasa"><select id="pilihBahasaDapur" onchange="setBahasa3(this.value)"><option value="ms">🇲🇾 Bahasa Melayu</option><option value="id">🇮🇩 Bahasa Indonesia</option><option value="en">🇬🇧 English</option></select></div>
       <p class="muted" style="margin:8px 0 0" data-i18n="info_bahasa_staf">Bahasa ikut perangkat ini. Mata uang ikut toko, Pemilik yang atur di Pengaturan Pemilik.</p>
+    </div>
+  </div>
+</div>
+
+<div id="modalKurangBahanDapur" class="modal modal-sheet no-print" onclick="if(event.target===this)tutupModalKurangBahanDapur()">
+  <div class="modal-box">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+      <h2 style="margin:0;font-size:17px" data-i18n="panel_kurang_bahan">Kurang Bahan</h2>
+      <button type="button" class="btn-ghost" style="min-height:34px;padding:4px 10px" onclick="tutupModalKurangBahanDapur()" data-i18n="tutup">Tutup</button>
+    </div>
+    <label data-i18n="nama_bahan">Bahan</label>
+    <select id="selKurangBahanDapur"></select>
+    <label data-i18n="jumlah_kurang">Jumlah dikurangkan</label>
+    <input id="inKurangBahanDapurJumlah" type="number" min="0.0001" step="any" placeholder="0">
+    <label data-i18n="pilih_sebab">Alasan</label>
+    <select id="selKurangBahanDapurAlasan">
+      <option value="rusak" data-i18n="alasan_rusak">Rusak</option>
+      <option value="tumpah" data-i18n="alasan_tumpah">Tumpah</option>
+      <option value="makan staf" data-i18n="alasan_makan_staf">Makan staf</option>
+      <option value="lain-lain" data-i18n="alasan_lain_lain">Lain-lain</option>
+    </select>
+    <label data-i18n="catatan">Catatan (opsional)</label>
+    <input id="inKurangBahanDapurCatatan" maxlength="120" placeholder="...">
+    <p class="muted text-danger" id="kurangBahanDapurErr" style="margin:8px 0 0"></p>
+    <div class="row" style="margin-top:14px">
+      <button type="button" class="btn-ghost" onclick="tutupModalKurangBahanDapur()" data-i18n="batal">Batal</button>
+      <button type="button" class="btn-danger" id="btnSimpanKurangBahanDapur" onclick="simpanKurangBahanDapur(this)" data-i18n="tombol_kurang_bahan">Kurang bahan</button>
     </div>
   </div>
 </div>

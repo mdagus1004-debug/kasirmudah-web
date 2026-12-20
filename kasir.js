@@ -51,6 +51,7 @@ let mejaOrderKasir = KODE ? (localStorage.getItem('km_kasir_meja_' + KODE) || ''
 let tipeOrderKasir = KODE ? (localStorage.getItem('km_kasir_tipe_' + KODE) || 'dine') : 'dine';
 let keranjangKasir = [];
 let _konfirmasiHabisKasir = new Set();
+let _konfirmasiStokKurangKasir = new Set();
 try{
   if(KODE) keranjangKasir = JSON.parse(localStorage.getItem('km_keranjang_kasir_' + KODE) || '[]');
   if(!Array.isArray(keranjangKasir)) keranjangKasir = [];
@@ -1119,9 +1120,18 @@ function konfirmasiHabisKasirSekali(m){
   if(ok) _konfirmasiHabisKasir.add(m.id);
   return ok;
 }
+function konfirmasiStokKurangKasirSekali(m){
+  if(!m) return true;
+  if(_konfirmasiStokKurangKasir.has(m.id)) return true;
+  let ok = confirm(m.n + ' — ' + TT('peringatan_stok_kurang_lanjut', 'Stok tidak cukup. Tetap lanjutkan pesanan?'));
+  if(ok) _konfirmasiStokKurangKasir.add(m.id);
+  return ok;
+}
 function tambahKeranjangKasir(id, chosenVarian){
   let m = db.menus.find(x => x.id === id); if(!m) return;
-  if(stokSisaKasir(m.n) <= 0){ setMsgOrderKasir(m.n + ' ' + TT('stok_habis','HABIS!') + ' 0.', true); return; }
+  if(stokSisaKasir(m.n) <= 0){
+    if(!konfirmasiStokKurangKasirSekali(m)) return;
+  }
   if(!konfirmasiHabisKasirSekali(m)) return;
   let vars = getVarianForMenuKasir(m.n);
   if(vars.length && !chosenVarian){
@@ -1143,7 +1153,9 @@ function tambahKeranjangKasir(id, chosenVarian){
 function tambahKasirCartIdx(idx){
   let item = keranjangKasir[idx]; if(!item) return;
   let m = db.menus.find(x => (item.menuId ? x.id === item.menuId : x.n === item.nama));
-  if(stokSisaKasir(item.nama) <= 0){ setMsgOrderKasir(item.nama + ' ' + TT('stok_habis','HABIS!'), true); return; }
+  if(stokSisaKasir(item.nama) <= 0){
+    if(m && !konfirmasiStokKurangKasirSekali(m)) return;
+  }
   if(m && !konfirmasiHabisKasirSekali(m)) return;
   item.qty++;
   simpanCartKasirLokal();
@@ -1155,7 +1167,10 @@ function kurangKasirCartIdx(idx){
   if(item.qty <= 0){
     let removedId = item.menuId;
     keranjangKasir.splice(idx, 1);
-    if(removedId && !keranjangKasir.some(x => x.menuId === removedId)) _konfirmasiHabisKasir.delete(removedId);
+    if(removedId && !keranjangKasir.some(x => x.menuId === removedId)){
+      _konfirmasiHabisKasir.delete(removedId);
+      _konfirmasiStokKurangKasir.delete(removedId);
+    }
   }
   simpanCartKasirLokal();
   renderOrderKasir();
@@ -1164,7 +1179,10 @@ function hapusKasirCartIdx(idx){
   let item = keranjangKasir[idx];
   let removedId = item ? item.menuId : '';
   keranjangKasir.splice(idx, 1);
-  if(removedId && !keranjangKasir.some(x => x.menuId === removedId)) _konfirmasiHabisKasir.delete(removedId);
+  if(removedId && !keranjangKasir.some(x => x.menuId === removedId)){
+    _konfirmasiHabisKasir.delete(removedId);
+    _konfirmasiStokKurangKasir.delete(removedId);
+  }
   simpanCartKasirLokal();
   renderOrderKasir();
 }
@@ -1230,7 +1248,7 @@ function renderOrderKasir(){
       let stokLine = isResep
         ? `${esc(m.d)} · ${esc(TT('cukup_porsi','Cukup'))}: <b class="${sisa <= 5 ? 'text-danger' : 'text-success'}">${sisa}</b>${habis ? ' · ' + TT('stok_habis','Habis') : sisa <= 5 ? ' · ' + TT('stok_mau_habis','MAU HABIS') : ''}${Array.isArray(m.pembatas) && m.pembatas.length ? ' · ' + esc(TT('menu_pembatas_label','Pembatas')) + ': <b>' + esc(m.pembatas.join(', ')) + '</b>' : ''}`
         : `${esc(m.d)} · ${TT('stok','Stok')}: <b class="${sisa <= 5 ? 'text-danger' : 'text-success'}">${sisa}</b>${habis ? ' · ' + TT('stok_habis','Habis') : sisa <= 5 ? ' · ' + TT('stok_mau_habis','MAU HABIS') : ''}`;
-      return `<div class="pelayan-menu-card ${habis || m.ditandai_habis ? 'is-dim' : ''}"><div class="menu-left"><img class="menu-thumb" src="${esc(imgSrc)}" alt="${esc(m.n)}" onerror="this.onerror=null;this.src='${escAttr(fallbackSrc)}'"><div style="min-width:0"><b style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(m.n)} ${hd.disc > 0 ? '<span class="text-danger">-' + hd.disc + '%</span>' : ''}${habisManualBadge}${berbagiBadge}</b><small class="num" style="display:block">${hd.disc > 0 ? '<s class="muted">' + FM(hd.hAsli) + '</s> ' : ''}<b>${FM(hd.hAkhir)}</b>${vars.length ? ` · <span class="tag varian">${vars.length} opt</span>` : ''}</small><small class="muted">${stokLine}</small></div></div>${habis ? `<button class="btn-danger" style="min-height:38px;padding:6px 10px;font-size:12px" disabled>${TT('stok_habis','Habis')}</button>` : `<button class="btn-primary" style="min-height:38px;padding:6px 12px;font-size:12.5px;flex-shrink:0" onclick="tambahKeranjangKasir('${m.id}')">${vars.length ? TT('pilih','Pilih') : TT('tambah_menu','+ Pesan')}</button>`}</div>`;
+      return `<div class="pelayan-menu-card ${habis || m.ditandai_habis ? 'is-dim' : ''}"><div class="menu-left"><img class="menu-thumb" src="${esc(imgSrc)}" alt="${esc(m.n)}" onerror="this.onerror=null;this.src='${escAttr(fallbackSrc)}'"><div style="min-width:0"><b style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(m.n)} ${hd.disc > 0 ? '<span class="text-danger">-' + hd.disc + '%</span>' : ''}${habisManualBadge}${berbagiBadge}</b><small class="num" style="display:block">${hd.disc > 0 ? '<s class="muted">' + FM(hd.hAsli) + '</s> ' : ''}<b>${FM(hd.hAkhir)}</b>${vars.length ? ` · <span class="tag varian">${vars.length} opt</span>` : ''}</small><small class="muted">${stokLine}</small></div></div>${habis ? `<button class="btn-danger" style="min-height:38px;padding:6px 10px;font-size:12px;flex-shrink:0" onclick="tambahKeranjangKasir('${m.id}')">${TT('stok_habis','Habis')}</button>` : `<button class="btn-primary" style="min-height:38px;padding:6px 12px;font-size:12.5px;flex-shrink:0" onclick="tambahKeranjangKasir('${m.id}')">${vars.length ? TT('pilih','Pilih') : TT('tambah_menu','+ Pesan')}</button>`}</div>`;
     }).join('') : '<p class="muted">Menu tidak ditemukan.</p>';
   }
   renderKeranjangKasir();
@@ -1253,7 +1271,9 @@ async function kirimOrderKasir(){
     if(!m){ setMsgOrderKasir(item.nama + ' sudah dihapus dari menu. Hapus dari keranjang dulu.', true); return; }
     if(!item.menuId) item.menuId = m.id;
     let sisa = stokSisaKasirTanpaKeranjang(m.n);
-    if(item.qty > sisa){ setMsgOrderKasir(item.nama + ' stok tinggal ' + sisa + ', keranjang ' + item.qty + '. Kurangi dulu.', true); return; }
+    if(item.qty > sisa){
+      if(!konfirmasiStokKurangKasirSekali(m)) return;
+    }
   }
   _sedangKirimKasir = true;
   if(btn){ btn.disabled = true; btn.textContent = TT('mengirim','Mengirim...'); }
@@ -1262,6 +1282,7 @@ async function kirimOrderKasir(){
   snapshot.forEach(x => { x._grupId = batchGrupId; });
   keranjangKasir = [];
   _konfirmasiHabisKasir.clear();
+  _konfirmasiStokKurangKasir.clear();
   simpanCartKasirLokal();
   renderKeranjangKasir();
   let sisaGagal = [];

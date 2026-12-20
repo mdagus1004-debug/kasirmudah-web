@@ -4,6 +4,29 @@ import { d1All, d1First } from './d1.mjs';
 import { getActorFromAuth } from './auth.mjs';
 
 const SATUAN_BAHAN_LIST = ['gram', 'kilo', 'ml', 'liter', 'pcs', 'potong', 'biji'];
+const ALASAN_KURANG_BAHAN_LIST = ['rusak', 'tumpah', 'makan staf', 'lain-lain'];
+function normalisasiAlasanKurangBahan(v) {
+  const s = String(v ?? '').trim().toLowerCase();
+  if (ALASAN_KURANG_BAHAN_LIST.includes(s)) return s;
+  return '';
+}
+function prepareLogStok(env, { kedai, aksi, detail = '', oleh = '', dari = '', ke = '', now = '' }) {
+  const ts = now || new Date().toISOString();
+  const id = makeRowIdSafe();
+  return env.DB.prepare(
+    'INSERT INTO logs (id, kedai, aksi, detail, oleh, dari, ke, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+  ).bind(
+    id,
+    String(kedai || ''),
+    String(aksi || 'INFO').slice(0, 60),
+    String(detail || '').slice(0, 255),
+    String(oleh || '').slice(0, 60),
+    String(dari ?? '').slice(0, 120),
+    String(ke ?? '').slice(0, 120),
+    ts,
+    ts
+  );
+}
 const SATUAN_INFO = {
   gram: { keluarga: 'berat', faktor: 1, basis: 'gram' },
   kilo: { keluarga: 'berat', faktor: 1000, basis: 'gram' },
@@ -440,6 +463,8 @@ async function buildReturOrderStokStmts(env, auth, existing, orderId, primaryStm
 export {
   SATUAN_BAHAN_LIST,
   SATUAN_INFO,
+  ALASAN_KURANG_BAHAN_LIST,
+  normalisasiAlasanKurangBahan,
   normalisasiSatuan,
   isSatuanValid,
   getKeluargaSatuan,
@@ -451,6 +476,7 @@ export {
   decimalToScaledBigInt,
   scaledBigIntToNumber,
   preparePergerakanStok,
+  prepareLogStok,
   formatBahanRow,
   hitungDetailPorsiDariRincian,
   hitungPorsiDariRincian,

@@ -38,13 +38,14 @@ CREATE TABLE IF NOT EXISTS menus (
   modal INTEGER NOT NULL DEFAULT 0,
   dapur TEXT NOT NULL DEFAULT '',
   kategori TEXT NOT NULL DEFAULT 'Makanan',
-  stok INTEGER NOT NULL DEFAULT 0 CHECK (stok >= 0),
+  stok INTEGER NOT NULL DEFAULT 0,
   diskon INTEGER NOT NULL DEFAULT 0,
   foto_url TEXT NOT NULL DEFAULT '',
   cara_stok TEXT NOT NULL DEFAULT 'porsi' CHECK (cara_stok IN ('porsi', 'resep')),
   ditandai_habis INTEGER NOT NULL DEFAULT 0,
   ditandai_habis_oleh TEXT NOT NULL DEFAULT '',
   ditandai_habis_pada TEXT NOT NULL DEFAULT '',
+  tampil_sisa_katalog INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
