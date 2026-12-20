@@ -747,6 +747,56 @@
   </div>
 </div>
 
+<div id="modalTukarCaraStok" class="modal modal-sheet no-print" onclick="if(event.target===this)tutupModalTukarCara()">
+  <div class="modal-box" style="max-width:560px">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+      <h2 style="margin:0;font-size:17px" id="tukarCaraTitle" data-i18n="tukar_cara_stok">Tukar cara stok</h2>
+      <button type="button" class="btn-ghost" style="min-height:34px;padding:4px 10px" onclick="tutupModalTukarCara()" data-i18n="tutup">Tutup</button>
+    </div>
+    <p class="muted" id="tukarCaraSub" style="margin:6px 0 8px"></p>
+    <div id="tukarCaraNotice" style="background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.35);border-radius:10px;padding:10px 12px;font-size:13px;margin:0 0 12px"></div>
+    <div id="wrapTukarKeResep" style="display:none">
+      <div id="listTukarRincian" style="display:flex;flex-direction:column;gap:8px"></div>
+      <button type="button" class="btn-ghost" style="margin-top:8px" onclick="tambahBarisTukarRincian()">+ <span data-i18n="rincian_tambah_bahan">Tambah Bahan</span></button>
+    </div>
+    <div id="wrapTukarKePorsi" style="display:none">
+      <label data-i18n="stok_porsi_awal">Stok porsi awal</label>
+      <input id="inTukarStokAwal" type="number" min="0" step="1" placeholder="0">
+    </div>
+    <p class="muted text-danger" id="tukarCaraErr" style="margin:8px 0 0"></p>
+    <div class="row" style="margin-top:14px">
+      <button type="button" class="btn-ghost" onclick="tutupModalTukarCara()" data-i18n="batal">Batal</button>
+      <button type="button" class="btn-primary" id="btnKonfirmasiTukarCara" onclick="simpanTukarCara(this)" data-i18n="tukar_cara_stok">Tukar cara stok</button>
+    </div>
+  </div>
+</div>
+
+<div id="modalSemakPagi" class="modal modal-sheet no-print">
+  <div class="modal-box" style="max-width:600px;max-height:90vh;overflow-y:auto">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+      <h2 style="margin:0;font-size:18px" data-i18n="semak_pagi">Semak pagi</h2>
+      <small class="muted" id="semakPagiTanggal"></small>
+    </div>
+    <div id="wrapSemakHabis" style="display:none;margin-top:12px">
+      <h3 style="margin:0 0 8px;font-size:14px" data-i18n="menu_ditandai_habis">Menu ditandai habis</h3>
+      <div id="listSemakHabis" style="display:flex;flex-direction:column;gap:8px"></div>
+    </div>
+    <div id="wrapSemakSisa" style="display:none;margin-top:14px">
+      <h3 style="margin:0 0 8px;font-size:14px" data-i18n="kira_porsi">Kira porsi</h3>
+      <div id="listSemakSisa" style="display:flex;flex-direction:column;gap:8px"></div>
+    </div>
+    <div id="wrapSemakMinus" style="display:none;margin-top:14px">
+      <h3 style="margin:0 0 8px;font-size:14px;color:var(--danger)" data-i18n="stok_minus_peringatan">Peringatan stok minus</h3>
+      <div id="listSemakMinus" style="display:flex;flex-direction:column;gap:6px"></div>
+    </div>
+    <p class="muted text-danger" id="semakPagiErr" style="margin:10px 0 0"></p>
+    <div class="row" style="margin-top:14px">
+      <button type="button" class="btn-ghost" id="btnLewatiSemakPagi" onclick="lewatiSemakPagi(this)" data-i18n="lewati">Lewati</button>
+      <button type="button" class="btn-primary" id="btnSelesaiSemakPagi" onclick="selesaiSemakPagi(this)" data-i18n="selesai">Selesai</button>
+    </div>
+  </div>
+</div>
+
 <nav class="pos-bottom-bar no-print">
   <button onclick="gantiTabBos('dashboard')" id="barDashboard" class="active"><span class="nav-ico">📊</span><span data-i18n="dashboard">Dashboard</span></button>
   <button onclick="gantiTabBos('rakit')" id="barRakit"><span class="nav-ico">🍽️</span><span data-i18n="rakit">Kelola Menu</span></button>

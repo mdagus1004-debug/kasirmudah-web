@@ -6441,7 +6441,7 @@ async function testBahanDanRincianPutaran3() {
   assert.strictEqual(aturNasi.status, 200);
   assert.strictEqual(aturNasi.body.stok_baru, 20);
   assert.strictEqual(aturNasi.body.dari_bahan, true);
-  assert.strictEqual(env.DB._tables.menus.find((m) => m.id === 'mn_p3_nasi').stok, 20);
+  assert.strictEqual(env.DB._tables.menus.find((m) => m.id === 'mn_p3_nasi').stok, 0);
 
   const stokList = await callWorker(worker, env, '/api/stok/list', 'POST', {}, hBosA);
   const nasiRow = stokList.body.rows.find((r) => r.id === 'mn_p3_nasi');
@@ -6465,7 +6465,9 @@ async function testBahanDanRincianPutaran3() {
   assert.strictEqual(ordNasi3.status, 200);
   assert.strictEqual(env.DB._tables.bahan.find((b) => b.id === 'bh_ayam').stok, 2550);
   assert.strictEqual(env.DB._tables.bahan.find((b) => b.id === 'bh_beras').stok, 4400);
-  assert.strictEqual(env.DB._tables.menus.find((m) => m.id === 'mn_p3_nasi').stok, 17);
+  assert.strictEqual(env.DB._tables.menus.find((m) => m.id === 'mn_p3_nasi').stok, 0);
+  const listAfterNasi3 = await callWorker(worker, env, '/api/menu/list', 'POST', { kode_warung: KODE_A }, hBosA);
+  assert.strictEqual(listAfterNasi3.body.rows.find((m) => m.id === 'mn_p3_nasi').cukup_porsi, 17);
   const jualNasi3 = env.DB._tables.pergerakan_stok.filter((p) => p.ref_id === 'ord_p3_nasi3' && p.jenis === 'jual');
   assert.strictEqual(jualNasi3.length, 3);
   const jualAyam = jualNasi3.find((p) => p.bahan_id === 'bh_ayam');
@@ -6486,7 +6488,7 @@ async function testBahanDanRincianPutaran3() {
   assert.strictEqual(ordNasi18.body.insufficientStock, true);
   assert.strictEqual(env.DB._tables.bahan.find((b) => b.id === 'bh_ayam').stok, 2550);
   assert.strictEqual(env.DB._tables.bahan.find((b) => b.id === 'bh_beras').stok, 4400);
-  assert.strictEqual(env.DB._tables.menus.find((m) => m.id === 'mn_p3_nasi').stok, 17);
+  assert.strictEqual(env.DB._tables.menus.find((m) => m.id === 'mn_p3_nasi').stok, 0);
   assert.strictEqual(env.DB._tables.orders.length, ordCountBefore);
   assert.strictEqual(env.DB._tables.pergerakan_stok.length, psCountBefore);
 
@@ -6497,7 +6499,8 @@ async function testBahanDanRincianPutaran3() {
   assert.strictEqual(batalNasi3.status, 200);
   assert.strictEqual(env.DB._tables.bahan.find((b) => b.id === 'bh_ayam').stok, 3000);
   assert.strictEqual(env.DB._tables.bahan.find((b) => b.id === 'bh_beras').stok, 5000);
-  assert.strictEqual(env.DB._tables.menus.find((m) => m.id === 'mn_p3_nasi').stok, 20);
+  assert.strictEqual(env.DB._tables.menus.find((m) => m.id === 'mn_p3_nasi').stok, 0);
+  assert.strictEqual((await callWorker(worker, env, '/api/rincian/list', 'POST', { menu_id: 'mn_p3_nasi' }, hBosA)).body.porsi_tersedia, 20);
   const retNasi3 = env.DB._tables.pergerakan_stok.filter((p) => p.ref_id === 'ord_p3_nasi3' && p.jenis === 'retur');
   assert.strictEqual(retNasi3.length, 3);
 
@@ -6511,7 +6514,8 @@ async function testBahanDanRincianPutaran3() {
   assert.strictEqual(delNasi.status, 200);
   assert.strictEqual(env.DB._tables.bahan.find((b) => b.id === 'bh_ayam').stok, 3000);
   assert.strictEqual(env.DB._tables.bahan.find((b) => b.id === 'bh_beras').stok, 5000);
-  assert.strictEqual(env.DB._tables.menus.find((m) => m.id === 'mn_p3_nasi').stok, 20);
+  assert.strictEqual(env.DB._tables.menus.find((m) => m.id === 'mn_p3_nasi').stok, 0);
+  assert.strictEqual((await callWorker(worker, env, '/api/rincian/list', 'POST', { menu_id: 'mn_p3_nasi' }, hBosA)).body.porsi_tersedia, 20);
 
   // Batal sesudah masak tidak mengembalikan bahan; lalu QR tunggu & split bill tetap sesuai aturan
   await callWorker(worker, env, '/api/order/create', 'POST', {
@@ -6522,14 +6526,16 @@ async function testBahanDanRincianPutaran3() {
   await callWorker(worker, env, '/api/order/update', 'POST', { kode_warung: KODE_A, id: 'ord_p3_masaknasi', data: { status: 'batal' } }, hBosA);
   assert.strictEqual(env.DB._tables.bahan.find((b) => b.id === 'bh_ayam').stok, 2850);
   assert.strictEqual(env.DB._tables.bahan.find((b) => b.id === 'bh_beras').stok, 4800);
-  assert.strictEqual(env.DB._tables.menus.find((m) => m.id === 'mn_p3_nasi').stok, 19);
+  assert.strictEqual(env.DB._tables.menus.find((m) => m.id === 'mn_p3_nasi').stok, 0);
+  assert.strictEqual((await callWorker(worker, env, '/api/rincian/list', 'POST', { menu_id: 'mn_p3_nasi' }, hBosA)).body.porsi_tersedia, 19);
 
   // Kembalikan ke 3000 / 5000 lewat /api/bahan/atur (sebab wajib dicek)
   const aturNoSebab = await callWorker(worker, env, '/api/bahan/atur', 'POST', { bahan_id: 'bh_ayam', stok_baru: 3000 }, hBosA);
   assert.strictEqual(aturNoSebab.status, 400);
   await callWorker(worker, env, '/api/bahan/atur', 'POST', { bahan_id: 'bh_ayam', stok_baru: 3000, sebab: 'Reset uji' }, hBosA);
   await callWorker(worker, env, '/api/bahan/atur', 'POST', { bahan_id: 'bh_beras', stok_baru: 5000, sebab: 'Reset uji' }, hBosA);
-  assert.strictEqual(env.DB._tables.menus.find((m) => m.id === 'mn_p3_nasi').stok, 20);
+  assert.strictEqual(env.DB._tables.menus.find((m) => m.id === 'mn_p3_nasi').stok, 0);
+  assert.strictEqual((await callWorker(worker, env, '/api/rincian/list', 'POST', { menu_id: 'mn_p3_nasi' }, hBosA)).body.porsi_tersedia, 20);
 
   // 8. Tambah Ayam 1500g (jadi 4500g) + harga_beli baru -> Beras 5000/200=25 menahan porsi di 25
   const tmbAyam = await callWorker(worker, env, '/api/bahan/tambah', 'POST', {
@@ -6538,7 +6544,7 @@ async function testBahanDanRincianPutaran3() {
   assert.strictEqual(tmbAyam.status, 200);
   assert.strictEqual(tmbAyam.body.stok_baru, 4500);
   assert.strictEqual(tmbAyam.body.row.harga_beli, 40000);
-  assert.strictEqual(env.DB._tables.menus.find((m) => m.id === 'mn_p3_nasi').stok, 25);
+  assert.strictEqual(env.DB._tables.menus.find((m) => m.id === 'mn_p3_nasi').stok, 0);
   assert.ok(tmbAyam.body.menu_diperbarui.some((u) => u.menu_id === 'mn_p3_nasi' && u.stok_sesudah === 25));
 
   // 9. Hapus Ayam saat masih dipakai Nasi Ayam -> 409 & menyebut "Nasi Ayam"
@@ -6556,7 +6562,7 @@ async function testBahanDanRincianPutaran3() {
   }, hBosA);
   assert.strictEqual(pasangJumbo.status, 200);
   assert.strictEqual(pasangJumbo.body.stok_baru, 25);
-  assert.strictEqual(env.DB._tables.menus.find((m) => m.id === 'mn_p3_manual50').stok, 25);
+  assert.strictEqual(env.DB._tables.menus.find((m) => m.id === 'mn_p3_manual50').stok, 50);
   const psPasang = env.DB._tables.pergerakan_stok.find((p) => p.menu_id === 'mn_p3_manual50' && p.sebab === 'Pasang rincian');
   assert.ok(psPasang && psPasang.jenis === 'penyesuaian' && psPasang.qty === -25 && psPasang.stok_sebelum === 50 && psPasang.stok_sesudah === 25);
 
@@ -6564,17 +6570,19 @@ async function testBahanDanRincianPutaran3() {
   assert.strictEqual((await callWorker(worker, env, '/api/stok/tambah', 'POST', { menu_id: 'mn_p3_manual50', jumlah: 5, sebab: 'Tes' }, hBosA)).status, 400);
   assert.strictEqual((await callWorker(worker, env, '/api/stok/atur', 'POST', { menu_id: 'mn_p3_manual50', stok_baru: 10, sebab: 'Tes' }, hBosA)).status, 400);
   assert.strictEqual((await callWorker(worker, env, '/api/menu/update', 'POST', { id: 'mn_p3_manual50', data: { stok: 10 } }, hBosA)).status, 400);
-  const updNamaSameStok = await callWorker(worker, env, '/api/menu/update', 'POST', { id: 'mn_p3_manual50', data: { nama: 'Nasi Ayam Jumbo XL', stok: 25 } }, hBosA);
+  const updNamaSameStok = await callWorker(worker, env, '/api/menu/update', 'POST', { id: 'mn_p3_manual50', data: { nama: 'Nasi Ayam Jumbo XL' } }, hBosA);
   assert.strictEqual(updNamaSameStok.status, 200);
 
-  // 11. Lepas rincian (rincian: []) -> kembali manual, stok tetap 25 (tidak di-nol-kan), tercatat 'Lepas rincian'
+  // 11. Lepas rincian (rincian: []) -> tercatat 'Lepas rincian', cara tetap 'resep' (stok manual ditolak sampai tukar cara ke porsi)
   const lepasJumbo = await callWorker(worker, env, '/api/rincian/atur', 'POST', { menu_id: 'mn_p3_manual50', rincian: [] }, hBosA);
   assert.strictEqual(lepasJumbo.status, 200);
   assert.strictEqual(lepasJumbo.body.dari_bahan, false);
   assert.strictEqual(lepasJumbo.body.stok_baru, 25);
-  assert.strictEqual(env.DB._tables.menus.find((m) => m.id === 'mn_p3_manual50').stok, 25);
+  assert.strictEqual(env.DB._tables.menus.find((m) => m.id === 'mn_p3_manual50').stok, 50);
   const psLepas = env.DB._tables.pergerakan_stok.find((p) => p.menu_id === 'mn_p3_manual50' && p.sebab === 'Lepas rincian');
   assert.ok(psLepas && psLepas.jenis === 'penyesuaian' && psLepas.stok_sesudah === 25);
+  const tukarJumbo = await callWorker(worker, env, '/api/menu/tukar-cara', 'POST', { menu_id: 'mn_p3_manual50', cara_stok_baru: 'porsi', stok_awal: 25 }, hBosA);
+  assert.strictEqual(tukarJumbo.status, 200);
   const tmbJumboManual = await callWorker(worker, env, '/api/stok/tambah', 'POST', { menu_id: 'mn_p3_manual50', jumlah: 5, sebab: 'Manual lagi' }, hBosA);
   assert.strictEqual(tmbJumboManual.status, 200);
   assert.strictEqual(tmbJumboManual.body.stok_baru, 30);
@@ -10891,9 +10899,10 @@ async function testTahap2SatuanDanKonversi() {
   const ayamAfter = env.DB._tables.bahan.find((b) => b.id === 'b_t2_ayam');
   assert.strictEqual(ayamAfter.stok, 1.85, 'Ayam harus tepat 1.85 kilo tanpa 1.8499999999999999');
   assert.strictEqual(String(ayamAfter.stok), '1.85');
-  assert.strictEqual(env.DB._tables.menus.find((m) => m.id === 'm_t2_1').stok, 12);
-  assert.strictEqual(env.DB._tables.menus.find((m) => m.id === 'm_t2_2').stok, 12);
-  assert.strictEqual(env.DB._tables.menus.find((m) => m.id === 'm_t2_3').stok, 12);
+  const listAfterOrd1 = await callWorker(worker, env, '/api/menu/list', 'POST', { kode_warung: KODE }, hBos);
+  assert.strictEqual(listAfterOrd1.body.rows.find((m) => m.id === 'm_t2_1').cukup_porsi, 12);
+  assert.strictEqual(listAfterOrd1.body.rows.find((m) => m.id === 'm_t2_2').cukup_porsi, 12);
+  assert.strictEqual(listAfterOrd1.body.rows.find((m) => m.id === 'm_t2_3').cukup_porsi, 12);
 
   // Retur sadar konversi: batal ord_t2_1 -> ayam kembali tepat 2 kilo, porsi kembali 13
   const btlOrd1 = await callWorker(worker, env, '/api/order/update', 'POST', {
@@ -10901,9 +10910,10 @@ async function testTahap2SatuanDanKonversi() {
   }, hKas);
   assert.strictEqual(btlOrd1.status, 200);
   assert.strictEqual(env.DB._tables.bahan.find((b) => b.id === 'b_t2_ayam').stok, 2);
-  assert.strictEqual(env.DB._tables.menus.find((m) => m.id === 'm_t2_1').stok, 13);
-  assert.strictEqual(env.DB._tables.menus.find((m) => m.id === 'm_t2_2').stok, 13);
-  assert.strictEqual(env.DB._tables.menus.find((m) => m.id === 'm_t2_3').stok, 13);
+  const listAfterBtl1 = await callWorker(worker, env, '/api/menu/list', 'POST', { kode_warung: KODE }, hBos);
+  assert.strictEqual(listAfterBtl1.body.rows.find((m) => m.id === 'm_t2_1').cukup_porsi, 13);
+  assert.strictEqual(listAfterBtl1.body.rows.find((m) => m.id === 'm_t2_2').cukup_porsi, 13);
+  assert.strictEqual(listAfterBtl1.body.rows.find((m) => m.id === 'm_t2_3').cukup_porsi, 13);
 
   // Presisi eksak: 3 kilo - 1.15 kilo = 1.85 (bukan 1.8499999999999999)
   await callWorker(worker, env, '/api/rincian/atur', 'POST', {
@@ -11099,10 +11109,17 @@ async function testTahap3AturanStok() {
   const stokBos = await callWorker(worker, env, '/api/stok/list', 'POST', { kode_warung: KODE }, hBos);
   assert.strictEqual(listBos.body.rows.find((m) => m.id === 'm_t3_porsi').stok, -3);
   assert.strictEqual(stokBos.body.rows.find((m) => m.id === 'm_t3_porsi').stok, -3);
-  for (const h of [hKas, hPel, hDap]) {
+  for (const h of [hKas, hPel]) {
     const lst = await callWorker(worker, env, '/api/menu/list', 'POST', { kode_warung: KODE }, h);
-    assert.strictEqual(lst.body.rows.find((m) => m.id === 'm_t3_porsi').stok, 0, 'Non-bos tidak boleh menerima stok minus');
-    assert.strictEqual('tampil_sisa_katalog' in lst.body.rows.find((m) => m.id === 'm_t3_porsi'), false);
+    const mPorsi = lst.body.rows.find((m) => m.id === 'm_t3_porsi');
+    assert.strictEqual(mPorsi.stok, 0, 'Kasir/pelayan tidak boleh menerima stok minus');
+    assert.strictEqual('tampil_sisa_katalog' in mPorsi, false);
+    assert.strictEqual('modal' in mPorsi, false, 'Kasir/pelayan tidak boleh menerima modal');
+  }
+  const listDapT3 = await callWorker(worker, env, '/api/menu/list', 'POST', { kode_warung: KODE }, hDap);
+  const mPorsiDap = listDapT3.body.rows.find((m) => m.id === 'm_t3_porsi');
+  for (const k of ['stok', 'cukup_porsi', 'modal', 'cara_stok', 'tampil_sisa_katalog', 'ditandai_habis_pada', 'ditandai_habis_oleh']) {
+    assert.strictEqual(k in mPorsiDap, false, 'Dapur tidak boleh menerima ' + k);
   }
 
   // Kembalikan stok via /api/stok/atur & /api/bahan/atur (j) selisih_fizikal
@@ -11381,6 +11398,493 @@ async function testTahap3AturanStok() {
   }
 }
 
+async function testTahap4TukarCaraDanSemakPagi() {
+  const { default: worker, hashPin } = await getWorkerMod();
+  const KODE_JKT = 'KM-T4JKT';
+  const KODE_NY = 'KM-T4NY';
+  const KODE_CLEAN = 'KM-T4CLN';
+  const KODE_OTHER = 'KM-T4OTH';
+
+  const makeMockDate = (fixedIso) => {
+    const RealDate = Date;
+    const fixedMs = new RealDate(fixedIso).getTime();
+    class FakeDate extends RealDate {
+      constructor(...args) {
+        if (args.length === 0) super(fixedMs);
+        else super(...args);
+      }
+      static now() { return fixedMs; }
+    }
+    return { RealDate, FakeDate };
+  };
+
+  const withFixedTime = async (iso, fn) => {
+    const { RealDate, FakeDate } = makeMockDate(iso);
+    global.Date = FakeDate;
+    try {
+      return await fn();
+    } finally {
+      global.Date = RealDate;
+    }
+  };
+
+  const env = makeMockWorkerEnv({
+    tables: {
+      licenses: [
+        { id: 'lic_t4_jkt', kode_warung: KODE_JKT, email_pembeli: 'jkt@t4.test', nama_warung: 'Warung T4 JKT', tier: 'RM 99', paket: 'Bulanan', aktif: 1, katalog: 1, pin_bos: await hashPin('1234'), sampai_tanggal: '2099-12-31' },
+        { id: 'lic_t4_ny', kode_warung: KODE_NY, email_pembeli: 'ny@t4.test', nama_warung: 'Warung T4 NY', tier: 'RM 99', paket: 'Bulanan', aktif: 1, katalog: 1, pin_bos: await hashPin('1234'), sampai_tanggal: '2099-12-31' },
+        { id: 'lic_t4_cln', kode_warung: KODE_CLEAN, email_pembeli: 'cln@t4.test', nama_warung: 'Warung T4 Bersih', tier: 'RM 99', paket: 'Bulanan', aktif: 1, katalog: 1, pin_bos: await hashPin('1234'), sampai_tanggal: '2099-12-31' },
+        { id: 'lic_t4_oth', kode_warung: KODE_OTHER, email_pembeli: 'oth@t4.test', nama_warung: 'Warung T4 Lain', tier: 'RM 99', paket: 'Bulanan', aktif: 1, katalog: 1, pin_bos: await hashPin('1234'), sampai_tanggal: '2099-12-31' },
+      ],
+      settings: [
+        { id: 'set_tz_jkt', key: 'tz_' + KODE_JKT, value: JSON.stringify({ tz: 'Asia/Jakarta' }) },
+        { id: 'set_tz_ny', key: 'tz_' + KODE_NY, value: JSON.stringify({ tz: 'America/New_York' }) },
+        { id: 'set_tz_cln', key: 'tz_' + KODE_CLEAN, value: JSON.stringify({ tz: 'Asia/Jakarta' }) },
+      ],
+      stafs: [
+        { id: 'st_t4_kas', kedai: KODE_JKT, nama: 'Kasir T4', peran: 'Kasir', pin: await hashPin('2222'), dapur: '' },
+        { id: 'st_t4_pel', kedai: KODE_JKT, nama: 'Pelayan T4', peran: 'Pelayan', pin: await hashPin('1111'), dapur: '' },
+        { id: 'st_t4_dap', kedai: KODE_JKT, nama: 'Chef T4', peran: 'Dapur', pin: await hashPin('3333'), dapur: 'Dapur' },
+      ],
+      menus: [
+        // Untuk uji (a),(b),(c),(d),(o),(p)
+        { id: 'm_t4_porsi6', kedai: KODE_JKT, nama: 'Bakso Spesial', harga: 20000, modal: 10000, dapur: 'Dapur', stok: 6, diskon: 0, cara_stok: 'porsi', tampil_sisa_katalog: 1, ditandai_habis: 0, ditandai_habis_pada: '' },
+        { id: 'm_t4_resep', kedai: KODE_JKT, nama: 'Mie Ayam', harga: 18000, modal: 9000, dapur: 'Dapur', stok: 0, diskon: 0, cara_stok: 'resep', tampil_sisa_katalog: 0, ditandai_habis: 0, ditandai_habis_pada: '' },
+        { id: 'm_t4_atom', kedai: KODE_JKT, nama: 'Soto Atom', harga: 15000, modal: 7000, dapur: 'Dapur', stok: 4, diskon: 0, cara_stok: 'porsi', tampil_sisa_katalog: 1, ditandai_habis: 0, ditandai_habis_pada: '' },
+        // Untuk uji semak pagi (e),(f),(g),(h),(i),(j),(l)
+        { id: 'm_t4_habis_kmrn', kedai: KODE_JKT, nama: 'Rendang', harga: 30000, modal: 15000, dapur: 'Dapur', stok: 5, diskon: 0, cara_stok: 'porsi', tampil_sisa_katalog: 0, ditandai_habis: 1, ditandai_habis_pada: '2026-12-19T10:00:00.000Z' },
+        { id: 'm_t4_habis_kosong', kedai: KODE_JKT, nama: 'Gulai', harga: 28000, modal: 14000, dapur: 'Dapur', stok: 5, diskon: 0, cara_stok: 'porsi', tampil_sisa_katalog: 0, ditandai_habis: 1, ditandai_habis_pada: '' },
+        { id: 'm_t4_habis_hrini', kedai: KODE_JKT, nama: 'Sate', harga: 25000, modal: 12000, dapur: 'Dapur', stok: 5, diskon: 0, cara_stok: 'porsi', tampil_sisa_katalog: 0, ditandai_habis: 1, ditandai_habis_pada: '2026-12-19T20:00:00.000Z' },
+        { id: 'm_t4_sisa8', kedai: KODE_JKT, nama: 'Lemper', harga: 5000, modal: 2000, dapur: 'Bar', stok: 8, diskon: 0, cara_stok: 'porsi', tampil_sisa_katalog: 0, ditandai_habis: 0, ditandai_habis_pada: '' },
+        { id: 'm_t4_sisa5_jual', kedai: KODE_JKT, nama: 'Kroket', harga: 5000, modal: 2000, dapur: 'Bar', stok: 5, diskon: 0, cara_stok: 'porsi', tampil_sisa_katalog: 0, ditandai_habis: 0, ditandai_habis_pada: '' },
+        { id: 'm_t4_sisa5_betul', kedai: KODE_JKT, nama: 'Risoles', harga: 5000, modal: 2000, dapur: 'Bar', stok: 5, diskon: 0, cara_stok: 'porsi', tampil_sisa_katalog: 0, ditandai_habis: 0, ditandai_habis_pada: '' },
+        { id: 'm_t4_minus', kedai: KODE_JKT, nama: 'Es Teh', harga: 4000, modal: 1000, dapur: 'Bar', stok: -3, diskon: 0, cara_stok: 'porsi', tampil_sisa_katalog: 0, ditandai_habis: 0, ditandai_habis_pada: '' },
+        // Kedai NY untuk uji (q) zona waktu berbeda (ditandai 2026-12-19T12:00Z = 2026-12-19 di JKT & NY; dicek 2026-12-20T01:00Z = 2026-12-20 di JKT & 2026-12-19 di NY)
+        { id: 'm_t4_ny_habis', kedai: KODE_NY, nama: 'Bagel', harga: 15000, modal: 6000, dapur: 'Dapur', stok: 5, diskon: 0, cara_stok: 'porsi', tampil_sisa_katalog: 0, ditandai_habis: 1, ditandai_habis_pada: '2026-12-19T12:00:00.000Z' },
+        // Kedai bersih untuk uji (k)
+        { id: 'm_t4_cln_ok', kedai: KODE_CLEAN, nama: 'Kopi Tubruk', harga: 8000, modal: 3000, dapur: 'Bar', stok: 0, diskon: 0, cara_stok: 'porsi', tampil_sisa_katalog: 0, ditandai_habis: 0, ditandai_habis_pada: '' },
+      ],
+      bahan: [
+        { id: 'b_t4_daging', kedai: KODE_JKT, nama: 'Daging Sapi', satuan: 'kilo', stok: 2, harga_beli: 100000 },
+        { id: 'b_t4_mie', kedai: KODE_JKT, nama: 'Mie Basah', satuan: 'gram', stok: 1000, harga_beli: 15000 },
+        { id: 'b_t4_min_bh', kedai: KODE_JKT, nama: 'Saus', satuan: 'liter', stok: -2.5, harga_beli: 20000 },
+        { id: 'b_t4_other', kedai: KODE_OTHER, nama: 'Bahan Lain', satuan: 'gram', stok: 500, harga_beli: 10000 },
+      ],
+      rincian_menu: [
+        { id: 'rm_t4_mie', kedai: KODE_JKT, menu_id: 'm_t4_resep', bahan_id: 'b_t4_mie', qty: 100, satuan: 'gram' },
+      ],
+      orders: [],
+      pergerakan_stok: [],
+      logs: [],
+    },
+  });
+
+  const bosJkt = await callWorker(worker, env, '/api/auth/login-pin', 'POST', { kode_warung: KODE_JKT, peran: 'bos', pin: '1234' }, { 'cf-connecting-ip': '10.4.0.1' });
+  const kasJkt = await callWorker(worker, env, '/api/auth/login-pin', 'POST', { kode_warung: KODE_JKT, peran: 'kasir', pin: '2222' }, { 'cf-connecting-ip': '10.4.0.2' });
+  const pelJkt = await callWorker(worker, env, '/api/auth/login-pin', 'POST', { kode_warung: KODE_JKT, peran: 'pelayan', pin: '1111' }, { 'cf-connecting-ip': '10.4.0.3' });
+  const dapJkt = await callWorker(worker, env, '/api/auth/login-pin', 'POST', { kode_warung: KODE_JKT, peran: 'dapur', pin: '3333' }, { 'cf-connecting-ip': '10.4.0.4' });
+  const bosNy = await callWorker(worker, env, '/api/auth/login-pin', 'POST', { kode_warung: KODE_NY, peran: 'bos', pin: '1234' }, { 'cf-connecting-ip': '10.4.0.5' });
+  const bosCln = await callWorker(worker, env, '/api/auth/login-pin', 'POST', { kode_warung: KODE_CLEAN, peran: 'bos', pin: '1234' }, { 'cf-connecting-ip': '10.4.0.6' });
+  const hBos = { 'X-Shop-Token': bosJkt.body.token };
+  const hKas = { 'X-Shop-Token': kasJkt.body.token };
+  const hPel = { 'X-Shop-Token': pelJkt.body.token };
+  const hDap = { 'X-Shop-Token': dapJkt.body.token };
+  const hBosNy = { 'X-Shop-Token': bosNy.body.token };
+  const hBosCln = { 'X-Shop-Token': bosCln.body.token };
+
+  // Pastikan aturan Tahap 2 (/api/rincian/atur menolak menu kira porsi) TIDAK dilonggarkan
+  const rAturPorsi = await callWorker(worker, env, '/api/rincian/atur', 'POST', {
+    menu_id: 'm_t4_porsi6', rincian: [{ bahan_id: 'b_t4_daging', qty: 100, satuan: 'gram' }],
+  }, hBos);
+  assert.strictEqual(rAturPorsi.status, 400);
+
+  // (a) Tukar porsi -> resep tanpa rincian ditolak
+  const tukarNoRinc = await callWorker(worker, env, '/api/menu/tukar-cara', 'POST', {
+    menu_id: 'm_t4_porsi6', cara_stok_baru: 'resep', rincian: [],
+  }, hBos);
+  assert.strictEqual(tukarNoRinc.status, 400);
+  assert.strictEqual(env.DB._tables.menus.find((m) => m.id === 'm_t4_porsi6').cara_stok, 'porsi');
+  assert.strictEqual(env.DB._tables.menus.find((m) => m.id === 'm_t4_porsi6').tampil_sisa_katalog, 1);
+
+  // (o) Tukar porsi -> resep dengan rincian tidak valid di tengah daftar -> ditolak atomik, tidak tersimpan sebagian
+  const tukarMidInvalid = await callWorker(worker, env, '/api/menu/tukar-cara', 'POST', {
+    menu_id: 'm_t4_atom',
+    cara_stok_baru: 'resep',
+    rincian: [
+      { bahan_id: 'b_t4_daging', qty: 100, satuan: 'gram' },
+      { bahan_id: 'b_t4_mie', qty: 50, satuan: 'liter' }, // satuan tidak sekeluarga dengan gram
+      { bahan_id: 'b_t4_other', qty: 10, satuan: 'gram' },
+    ],
+  }, hBos);
+  assert.strictEqual(tukarMidInvalid.status, 400);
+  assert.strictEqual(env.DB._tables.menus.find((m) => m.id === 'm_t4_atom').cara_stok, 'porsi');
+  assert.strictEqual(env.DB._tables.rincian_menu.filter((r) => r.menu_id === 'm_t4_atom').length, 0);
+  const tukarMidCross = await callWorker(worker, env, '/api/menu/tukar-cara', 'POST', {
+    menu_id: 'm_t4_atom',
+    cara_stok_baru: 'resep',
+    rincian: [
+      { bahan_id: 'b_t4_daging', qty: 100, satuan: 'gram' },
+      { bahan_id: 'b_t4_other', qty: 10, satuan: 'gram' },
+    ],
+  }, hBos);
+  assert.strictEqual(tukarMidCross.status, 403);
+  assert.strictEqual(env.DB._tables.menus.find((m) => m.id === 'm_t4_atom').cara_stok, 'porsi');
+  assert.strictEqual(env.DB._tables.rincian_menu.filter((r) => r.menu_id === 'm_t4_atom').length, 0);
+
+  // (b) Tukar porsi -> resep pada menu stok porsi 6 & saklar sisa menyala
+  const tukarB = await callWorker(worker, env, '/api/menu/tukar-cara', 'POST', {
+    menu_id: 'm_t4_porsi6',
+    cara_stok_baru: 'resep',
+    rincian: [{ bahan_id: 'b_t4_daging', qty: 200, satuan: 'gram' }],
+  }, hBos);
+  assert.strictEqual(tukarB.status, 200);
+  assert.strictEqual(tukarB.body.cara_stok, 'resep');
+  assert.strictEqual(tukarB.body.tampil_sisa_katalog, 0);
+  assert.strictEqual(tukarB.body.stok_diabaikan, 6);
+  assert.strictEqual(tukarB.body.cukup_porsi, 10);
+  const mPorsi6After = env.DB._tables.menus.find((m) => m.id === 'm_t4_porsi6');
+  assert.strictEqual(mPorsi6After.cara_stok, 'resep');
+  assert.strictEqual(mPorsi6After.tampil_sisa_katalog, 0);
+  assert.strictEqual(mPorsi6After.stok, 6, 'Kolom menus.stok lama harus dibiarkan tidak berubah');
+
+  // Pesanan baru mengurangi bahan, tidak mengurangi menus.stok (tetap 6)
+  const ordB = await callWorker(worker, env, '/api/order/create', 'POST', {
+    kode_warung: KODE_JKT, rowId: 'ord_t4_b',
+    data: { meja: 'M1', menu: 'Bakso Spesial', menu_id: 'm_t4_porsi6', qty: 2, harga: '20000', total: '40000' },
+  }, hKas);
+  assert.strictEqual(ordB.status, 200);
+  assert.strictEqual(env.DB._tables.bahan.find((b) => b.id === 'b_t4_daging').stok, 1.6);
+  assert.strictEqual(env.DB._tables.menus.find((m) => m.id === 'm_t4_porsi6').stok, 6);
+  const listBosB = await callWorker(worker, env, '/api/menu/list', 'POST', { kode_warung: KODE_JKT }, hBos);
+  const rowBosB = listBosB.body.rows.find((m) => m.id === 'm_t4_porsi6');
+  assert.strictEqual(rowBosB.stok, null, 'Stok porsi lama tidak tampil untuk menu resep bos');
+  assert.strictEqual(rowBosB.cukup_porsi, 8);
+  const listDapB = await callWorker(worker, env, '/api/menu/list', 'POST', { kode_warung: KODE_JKT }, hDap);
+  const rowDapB = listDapB.body.rows.find((m) => m.id === 'm_t4_porsi6');
+  for (const k of ['stok', 'cukup_porsi', 'modal', 'cara_stok', 'tampil_sisa_katalog', 'ditandai_habis_pada', 'ditandai_habis_oleh']) {
+    assert.strictEqual(k in rowDapB, false, 'Dapur menu resep tidak boleh menerima ' + k);
+  }
+  const listKatB = await callWorker(worker, env, '/api/menu/list', 'POST', { kode_warung: KODE_JKT, source: 'katalog' });
+  const rowKatB = listKatB.body.rows.find((m) => m.id === 'm_t4_porsi6');
+  assert.strictEqual('stok' in rowKatB, false, 'Katalog menu resep tidak boleh memuat stok');
+  assert.strictEqual('cukup_porsi' in rowKatB, false);
+  assert.strictEqual('modal' in rowKatB, false);
+  assert.strictEqual('cara_stok' in rowKatB, false);
+  const psJualMenuB = env.DB._tables.pergerakan_stok.find((p) => p.ref_id === 'ord_t4_b' && !p.bahan_id);
+  assert.ok(psJualMenuB && psJualMenuB.stok_sebelum === 10 && psJualMenuB.stok_sesudah === 8, 'pergerakan_stok menu resep mencatat porsi resep bukan menus.stok 6');
+  assert.ok(env.DB._tables.logs.some((l) => l.aksi === 'TUKAR_CARA_STOK' && l.dari === 'porsi' && l.ke === 'resep' && l.oleh && l.created_at));
+
+  // (c) Tukar resep -> porsi: negatif/kosong/desimal ditolak; stok awal 20 diterima, pesanan kurangi porsi & bahan tidak berubah
+  assert.strictEqual((await callWorker(worker, env, '/api/menu/tukar-cara', 'POST', { menu_id: 'm_t4_resep', cara_stok_baru: 'porsi', stok_awal: -1 }, hBos)).status, 400);
+  assert.strictEqual((await callWorker(worker, env, '/api/menu/tukar-cara', 'POST', { menu_id: 'm_t4_resep', cara_stok_baru: 'porsi', stok_awal: '' }, hBos)).status, 400);
+  assert.strictEqual((await callWorker(worker, env, '/api/menu/tukar-cara', 'POST', { menu_id: 'm_t4_resep', cara_stok_baru: 'porsi', stok_awal: 2.5 }, hBos)).status, 400);
+
+  const tukarC = await callWorker(worker, env, '/api/menu/tukar-cara', 'POST', {
+    menu_id: 'm_t4_resep', cara_stok_baru: 'porsi', stok_awal: 20,
+  }, hBos);
+  assert.strictEqual(tukarC.status, 200);
+  assert.strictEqual(tukarC.body.cara_stok, 'porsi');
+  assert.strictEqual(tukarC.body.stok_baru, 20);
+  // Rincian lama Mie Ayam tetap tersimpan di rincian_menu
+  assert.strictEqual(env.DB._tables.rincian_menu.filter((r) => r.menu_id === 'm_t4_resep').length, 1);
+
+  const ordC = await callWorker(worker, env, '/api/order/create', 'POST', {
+    kode_warung: KODE_JKT, rowId: 'ord_t4_c',
+    data: { meja: 'M2', menu: 'Mie Ayam', menu_id: 'm_t4_resep', qty: 2, harga: '18000', total: '36000' },
+  }, hKas);
+  assert.strictEqual(ordC.status, 200);
+  assert.strictEqual(env.DB._tables.menus.find((m) => m.id === 'm_t4_resep').stok, 18);
+  assert.strictEqual(env.DB._tables.bahan.find((b) => b.id === 'b_t4_mie').stok, 1000, 'Bahan tidak boleh berkurang sesudah tukar ke porsi');
+  assert.ok(env.DB._tables.logs.some((l) => l.aksi === 'TUKAR_CARA_STOK' && l.dari === 'resep' && l.ke === 'porsi' && l.oleh && l.created_at));
+
+  // (p) Tukar balik resep -> porsi -> resep: rincian lama masih ada & tukar balik berhasil (plus uji UI bos.js)
+  const rOldList = await callWorker(worker, env, '/api/rincian/list', 'POST', { menu_id: 'm_t4_resep' }, hBos);
+  assert.strictEqual(rOldList.status, 200);
+  assert.strictEqual(rOldList.body.rows.length, 1);
+  assert.strictEqual(rOldList.body.rows[0].bahan_id, 'b_t4_mie');
+  assert.strictEqual(rOldList.body.rows[0].qty, 100);
+  const tukarBalik = await callWorker(worker, env, '/api/menu/tukar-cara', 'POST', {
+    menu_id: 'm_t4_resep', cara_stok_baru: 'resep',
+    rincian: rOldList.body.rows.map((r) => ({ bahan_id: r.bahan_id, qty: r.qty, satuan: r.satuan })),
+  }, hBos);
+  assert.strictEqual(tukarBalik.status, 200);
+  assert.strictEqual(tukarBalik.body.cara_stok, 'resep');
+  assert.strictEqual(tukarBalik.body.cukup_porsi, 10);
+
+  // (d) Tukar cara oleh kasir/pelayan/dapur ditolak 403
+  for (const h of [hKas, hPel, hDap]) {
+    assert.strictEqual((await callWorker(worker, env, '/api/menu/tukar-cara', 'POST', { menu_id: 'm_t4_atom', cara_stok_baru: 'resep', rincian: [{ bahan_id: 'b_t4_daging', qty: 100, satuan: 'gram' }] }, h)).status, 403);
+  }
+
+  // (m) Semak pagi ditolak untuk kasir, pelayan, dapur, dan katalog (tanpa sesi)
+  for (const ep of ['/api/semak-pagi/cek', '/api/semak-pagi/simpan']) {
+    for (const h of [hKas, hPel, hDap]) {
+      assert.strictEqual((await callWorker(worker, env, ep, 'POST', { kode_warung: KODE_JKT }, h)).status, 403, ep + ' harus tolak non-bos');
+    }
+    assert.strictEqual((await callWorker(worker, env, ep, 'POST', { kode_warung: KODE_JKT, source: 'katalog' })).status, 401);
+  }
+
+  // (l) Ganti hari tanpa bos membuka dashboard -> tanda habis, sisa, dan minus tetap persis
+  await withFixedTime('2026-12-20T01:00:00.000Z', async () => {
+    assert.strictEqual(env.DB._tables.menus.find((m) => m.id === 'm_t4_habis_kmrn').ditandai_habis, 1);
+    assert.strictEqual(env.DB._tables.menus.find((m) => m.id === 'm_t4_sisa8').stok, 8);
+    assert.strictEqual(env.DB._tables.menus.find((m) => m.id === 'm_t4_minus').stok, -3);
+    assert.strictEqual(env.DB._tables.bahan.find((b) => b.id === 'b_t4_min_bh').stok, -2.5);
+
+    // (e),(f),(g),(h),(i) Cek kandidat semak pagi di 2026-12-20 08:00 WIB (UTC+7)
+    const cekJkt = await callWorker(worker, env, '/api/semak-pagi/cek', 'POST', { kode_warung: KODE_JKT }, hBos);
+    assert.strictEqual(cekJkt.status, 200);
+    assert.strictEqual(cekJkt.body.perlu_semak, true);
+    assert.strictEqual(cekJkt.body.tanggal, '2026-12-20');
+    const habisIds = cekJkt.body.habis_lama.map((x) => x.menu_id);
+    assert.ok(habisIds.includes('m_t4_habis_kmrn'), '(e) habis kemarin wajib tampil');
+    assert.ok(habisIds.includes('m_t4_habis_kosong'), 'ditandai_habis_pada kosong diperlakukan sebelum hari ini');
+    assert.strictEqual(habisIds.includes('m_t4_habis_hrini'), false, '(f) 2026-12-19T20:00Z adalah 2026-12-20 03:00 WIB -> hari ini, tidak ditanya');
+    const sisaIds = cekJkt.body.sisa_porsi.map((x) => x.menu_id);
+    assert.ok(sisaIds.includes('m_t4_sisa8') && sisaIds.includes('m_t4_sisa5_jual') && sisaIds.includes('m_t4_sisa5_betul'));
+    assert.ok(cekJkt.body.menu_minus.some((x) => x.menu_id === 'm_t4_minus' && x.stok === -3), '(i) menu minus tampil');
+    assert.ok(cekJkt.body.bahan_minus.some((x) => x.bahan_id === 'b_t4_min_bh' && x.stok === -2.5), '(i) bahan minus tampil');
+
+    // (q) Pada UTC instant yang sama (2026-12-20T01:00Z), NY masih 2026-12-19 -> m_t4_ny_habis (2026-12-19T12:00Z) adalah HARI INI di NY -> tidak perlu semak
+    const cekNy = await callWorker(worker, env, '/api/semak-pagi/cek', 'POST', { kode_warung: KODE_NY }, hBosNy);
+    assert.strictEqual(cekNy.status, 200);
+    assert.strictEqual(cekNy.body.tanggal, '2026-12-19');
+    assert.strictEqual(cekNy.body.perlu_semak, false);
+    assert.strictEqual(cekNy.body.habis_lama.length, 0);
+
+    // (j) Lewati -> tidak ada perubahan, tidak muncul lagi di hari sama
+    const lewati = await callWorker(worker, env, '/api/semak-pagi/simpan', 'POST', { kode_warung: KODE_JKT, aksi: 'lewati' }, hBos);
+    assert.strictEqual(lewati.status, 200);
+    assert.strictEqual(env.DB._tables.menus.find((m) => m.id === 'm_t4_habis_kmrn').ditandai_habis, 1);
+    assert.strictEqual(env.DB._tables.menus.find((m) => m.id === 'm_t4_sisa8').stok, 8);
+    const cekLagi = await callWorker(worker, env, '/api/semak-pagi/cek', 'POST', { kode_warung: KODE_JKT }, hBos);
+    assert.strictEqual(cekLagi.body.perlu_semak, false);
+    assert.strictEqual(cekLagi.body.sudah_disemak, true);
+
+    // (k) Hari baru bersih -> tidak tampil, ditandai sudah disemak otomatis_kosong
+    const cekClean = await callWorker(worker, env, '/api/semak-pagi/cek', 'POST', { kode_warung: KODE_CLEAN }, hBosCln);
+    assert.strictEqual(cekClean.status, 200);
+    assert.strictEqual(cekClean.body.perlu_semak, false);
+    assert.strictEqual(cekClean.body.otomatis_kosong, true);
+    const markerCln = env.DB._tables.settings.find((s) => s.key === 'semak_pagi_' + KODE_CLEAN);
+    assert.ok(markerCln && JSON.parse(markerCln.value).status === 'otomatis_kosong');
+  });
+
+  // (j) besok -> muncul lagi! lalu (e),(g),(h),(i) jalankan keputusan selesai
+  await withFixedTime('2026-12-21T01:00:00.000Z', async () => {
+    const cekBesok = await callWorker(worker, env, '/api/semak-pagi/cek', 'POST', { kode_warung: KODE_JKT }, hBos);
+    assert.strictEqual(cekBesok.status, 200);
+    assert.strictEqual(cekBesok.body.perlu_semak, true, '(j) sesudah lewati, besok wajib muncul lagi');
+    assert.ok(cekBesok.body.habis_lama.some((x) => x.menu_id === 'm_t4_habis_hrini'), 'Yang kemarin hari ini kini ikut ditanya besok');
+
+    // (q) Pada 2026-12-21T01:00Z, NY sudah 2026-12-20 -> kini m_t4_ny_habis (2026-12-19) jadi habis_lama di NY
+    const cekNyBesok = await callWorker(worker, env, '/api/semak-pagi/cek', 'POST', { kode_warung: KODE_NY }, hBosNy);
+    assert.strictEqual(cekNyBesok.body.tanggal, '2026-12-20');
+    assert.strictEqual(cekNyBesok.body.perlu_semak, true);
+    assert.ok(cekNyBesok.body.habis_lama.some((x) => x.menu_id === 'm_t4_ny_habis'));
+
+    const simpan = await callWorker(worker, env, '/api/semak-pagi/simpan', 'POST', {
+      kode_warung: KODE_JKT,
+      aksi: 'selesai',
+      keputusan_habis: [
+        { menu_id: 'm_t4_habis_kmrn', pilih: 'buka' },
+        { menu_id: 'm_t4_habis_kosong', pilih: 'tetap' },
+      ],
+      keputusan_sisa: [
+        { menu_id: 'm_t4_sisa8', pilih: 'buang' },
+        { menu_id: 'm_t4_sisa5_jual', pilih: 'jual' },
+        { menu_id: 'm_t4_sisa5_betul', pilih: 'betulkan', stok_baru: 3 },
+      ],
+    }, hBos);
+    assert.strictEqual(simpan.status, 200);
+
+    // (e) buka lagi -> bisa dipesan di katalog
+    assert.strictEqual(env.DB._tables.menus.find((m) => m.id === 'm_t4_habis_kmrn').ditandai_habis, 0);
+    assert.strictEqual(env.DB._tables.menus.find((m) => m.id === 'm_t4_habis_kosong').ditandai_habis, 1);
+    const katE = await callWorker(worker, env, '/api/menu/list', 'POST', { kode_warung: KODE_JKT, source: 'katalog' });
+    assert.strictEqual(katE.body.rows.find((m) => m.id === 'm_t4_habis_kmrn').habis, false);
+
+    // (g) buang jadi 0 + log buang pagi; masih bisa jual tetap 5
+    assert.strictEqual(env.DB._tables.menus.find((m) => m.id === 'm_t4_sisa8').stok, 0);
+    assert.strictEqual(env.DB._tables.menus.find((m) => m.id === 'm_t4_sisa5_jual').stok, 5);
+    const psBuang = env.DB._tables.pergerakan_stok.find((p) => p.menu_id === 'm_t4_sisa8' && p.ref_jenis === 'buang_pagi');
+    assert.ok(psBuang && psBuang.qty === -8 && psBuang.stok_sesudah === 0);
+    assert.ok(env.DB._tables.logs.some((l) => l.aksi === 'BUANG_PAGI' && String(l.detail).includes('8')));
+
+    // (h) betulkan isi 3 -> jadi 3 + selisih -2
+    assert.strictEqual(env.DB._tables.menus.find((m) => m.id === 'm_t4_sisa5_betul').stok, 3);
+    const psBetul = env.DB._tables.pergerakan_stok.find((p) => p.menu_id === 'm_t4_sisa5_betul' && p.ref_jenis === 'selisih_fizikal');
+    assert.ok(psBetul && psBetul.qty === -2 && psBetul.stok_sebelum === 5 && psBetul.stok_sesudah === 3);
+
+    // (i) stok minus yang dibiarkan tetap minus
+    assert.strictEqual(env.DB._tables.menus.find((m) => m.id === 'm_t4_minus').stok, -3);
+    assert.strictEqual(env.DB._tables.bahan.find((b) => b.id === 'b_t4_min_bh').stok, -2.5);
+  });
+
+  // Cek UI bos.html, bos.js, tidak bocor ke kasir/pelayan/menu/dapur, dan semua kunci bahasa Tahap 4 di ms/id/en
+  const bosHtml = fs.readFileSync(path.join(ROOT, 'bos.html'), 'utf8');
+  const bosJs = fs.readFileSync(path.join(ROOT, 'bos.js'), 'utf8');
+  const kasirJs = fs.readFileSync(path.join(ROOT, 'kasir.js'), 'utf8');
+  const pelayanJs = fs.readFileSync(path.join(ROOT, 'pelayan.js'), 'utf8');
+  const menuHtml = fs.readFileSync(path.join(ROOT, 'menu.html'), 'utf8');
+  const dapurHtml = fs.readFileSync(path.join(ROOT, 'dapur.html'), 'utf8');
+  const dapurJs = fs.readFileSync(path.join(ROOT, 'dapur.js'), 'utf8');
+  assert.ok(bosHtml.includes('id="modalTukarCaraStok"') && bosHtml.includes('id="modalSemakPagi"'));
+  assert.ok(bosJs.includes('bukaModalTukarCara') && bosJs.includes('simpanTukarCara') && bosJs.includes('cekSemakPagiBos'));
+  assert.ok(bosJs.includes('/api/rincian/list'), 'bukaModalTukarCara harus memuat rincian lama untuk pre-fill form');
+  for (const [fn, src] of [['kasir.js', kasirJs], ['pelayan.js', pelayanJs], ['menu.html', menuHtml], ['dapur.html', dapurHtml], ['dapur.js', dapurJs]]) {
+    assert.strictEqual(src.includes('semak-pagi') || src.includes('modalSemakPagi'), false, fn + ' tidak boleh mengandung semak pagi');
+  }
+
+  const langWrap = setupApiCtx({ tablesData: {} });
+  loadScript(langWrap.ctx, 'bahasa.js');
+  const tahap4Keys = [
+    'tukar_cara_stok', 'pengesahan_tukar_ke_resep', 'pengesahan_tukar_ke_porsi',
+    'isi_rincian_dulu', 'stok_porsi_awal', 'semak_pagi', 'buka_lagi', 'tetap_habis',
+    'masih_bisa_jual', 'buang_sisa', 'lewati', 'stok_minus_peringatan',
+  ];
+  for (const lg of ['ms', 'id', 'en']) {
+    for (const k of tahap4Keys) {
+      assert.ok(langWrap.ctx.KAMUS_KASIRMUDAH && langWrap.ctx.KAMUS_KASIRMUDAH[lg] && langWrap.ctx.KAMUS_KASIRMUDAH[lg][k], `Kunci bahasa ${lg}.${k} wajib ada`);
+    }
+  }
+}
+
+async function testMaskingMenuPerPeran() {
+  const { default: worker, hashPin } = await getWorkerMod();
+  const KODE = 'KM-MSK';
+  const captured = [];
+  const env = makeMockWorkerEnv({
+    tables: {
+      licenses: [
+        { id: 'lic_msk', kode_warung: KODE, email_pembeli: 'm@t.test', nama_warung: 'Warung Masking', tier: 'RM 99', paket: 'Bulanan', aktif: 1, katalog: 1, pin_bos: await hashPin('1234'), sampai_tanggal: '2099-12-31' },
+      ],
+      stafs: [
+        { id: 'st_mk', kedai: KODE, nama: 'Kasir M', peran: 'Kasir', pin: await hashPin('2222'), dapur: '' },
+        { id: 'st_mp', kedai: KODE, nama: 'Pelayan M', peran: 'Pelayan', pin: await hashPin('1111'), dapur: '' },
+        { id: 'st_md', kedai: KODE, nama: 'Chef M', peran: 'Dapur', pin: await hashPin('3333'), dapur: 'Dapur' },
+      ],
+      menus: [
+        { id: 'm_msk_porsi_ok', kedai: KODE, nama: 'Puding Sisa', harga: 8000, modal: 3000, dapur: 'Bar', stok: 5, diskon: 0, cara_stok: 'porsi', tampil_sisa_katalog: 1, ditandai_habis: 0, ditandai_habis_pada: '', ditandai_habis_oleh: '' },
+        { id: 'm_msk_porsi_min', kedai: KODE, nama: 'Es Teh Min', harga: 4000, modal: 1000, dapur: 'Bar', stok: -3, diskon: 0, cara_stok: 'porsi', tampil_sisa_katalog: 1, ditandai_habis: 0, ditandai_habis_pada: '', ditandai_habis_oleh: '' },
+        { id: 'm_msk_swap', kedai: KODE, nama: 'Bakso Swap', harga: 20000, modal: 10000, dapur: 'Dapur', stok: 6, diskon: 0, cara_stok: 'porsi', tampil_sisa_katalog: 1, ditandai_habis: 0, ditandai_habis_pada: '2026-12-19T00:00:00.000Z', ditandai_habis_oleh: 'BOS' },
+      ],
+      bahan: [
+        { id: 'b_msk_dg', kedai: KODE, nama: 'Daging', satuan: 'kilo', stok: 2, harga_beli: 100000 },
+      ],
+      rincian_menu: [],
+      orders: [],
+      pergerakan_stok: [],
+      logs: [],
+      settings: [],
+    },
+  });
+  let phase = '';
+  env.KEDAI_ROOM = {
+    idFromName: (n) => n,
+    get: () => ({
+      fetch: async (url, init) => {
+        const body = JSON.parse(init.body);
+        captured.push({ phase, roles: body.roles, type: body.type, data: body.data });
+        return new Response(JSON.stringify({ ok: true, seq: captured.length, sent: 1 }), { status: 200 });
+      },
+    }),
+  };
+  const call = async (ep, payload, headers = {}) => {
+    const req = new Request('https://test.local' + ep, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...headers },
+      body: JSON.stringify(payload),
+    });
+    const waits = [];
+    const res = await worker.fetch(req, env, { waitUntil: (p) => waits.push(p) });
+    await Promise.all(waits);
+    return { status: res.status, body: await res.json() };
+  };
+
+  const hBos = { 'X-Shop-Token': (await call('/api/auth/login-pin', { kode_warung: KODE, peran: 'bos', pin: '1234' }, { 'cf-connecting-ip': '10.8.0.1' })).body.token };
+  const hKas = { 'X-Shop-Token': (await call('/api/auth/login-pin', { kode_warung: KODE, peran: 'kasir', pin: '2222' }, { 'cf-connecting-ip': '10.8.0.2' })).body.token };
+  const hPel = { 'X-Shop-Token': (await call('/api/auth/login-pin', { kode_warung: KODE, peran: 'pelayan', pin: '1111' }, { 'cf-connecting-ip': '10.8.0.3' })).body.token };
+  const hDap = { 'X-Shop-Token': (await call('/api/auth/login-pin', { kode_warung: KODE, peran: 'dapur', pin: '3333' }, { 'cf-connecting-ip': '10.8.0.4' })).body.token };
+
+  const dapurForbidden = ['stok', 'cukup_porsi', 'modal', 'cara_stok', 'tampil_sisa_katalog', 'ditandai_habis_pada', 'ditandai_habis_oleh'];
+  const assertDapurClean = (obj, label) => {
+    assert.ok(obj && obj.id && obj.nama && 'ditandai_habis' in obj, label + ' dapur wajib memuat id, nama, ditandai_habis');
+    for (const k of dapurForbidden) assert.strictEqual(k in obj, false, label + ' dapur bocor field: ' + k);
+  };
+  const assertNoSharedMenuBroadcast = () => {
+    for (const b of captured.filter((x) => x.type === 'menu_updated' || x.type === 'menu_created')) {
+      assert.ok(b.roles.length < 4, 'Broadcast menu dilarang mengirim satu payload untuk semua 4 peran: ' + b.phase);
+    }
+  };
+
+  // 1. Broadcast tukar cara porsi -> resep (stok lama 6, bahan 2 kg / 200 g = 10 porsi)
+  phase = 'tukar_cara';
+  assert.strictEqual((await call('/api/menu/tukar-cara', { menu_id: 'm_msk_swap', cara_stok_baru: 'resep', rincian: [{ bahan_id: 'b_msk_dg', qty: 200, satuan: 'gram' }] }, hBos)).status, 200);
+  const tcBos = captured.find((b) => b.phase === 'tukar_cara' && b.roles.includes('bos')).data;
+  const tcKp = captured.find((b) => b.phase === 'tukar_cara' && b.roles.includes('kasir')).data;
+  const tcDap = captured.find((b) => b.phase === 'tukar_cara' && b.roles.includes('dapur')).data;
+  assert.strictEqual(tcBos.modal, 10000);
+  assert.strictEqual(tcBos.cara_stok, 'resep');
+  assert.strictEqual(tcBos.stok, null);
+  assert.strictEqual(tcBos.cukup_porsi, 10);
+  assert.strictEqual('modal' in tcKp, false);
+  assert.strictEqual(tcKp.cukup_porsi, 10);
+  assertDapurClean(tcDap, 'tukar_cara');
+
+  // 2. Broadcast bahan berubah (via /api/bahan/tambah +0.4 kg -> 12 porsi; dan via /api/order/create -2 porsi -> 10 porsi)
+  phase = 'bahan_tambah';
+  assert.strictEqual((await call('/api/bahan/tambah', { bahan_id: 'b_msk_dg', jumlah: 0.4, sebab: 'Restok' }, hBos)).status, 200);
+  const btBos = captured.find((b) => b.phase === 'bahan_tambah' && b.roles.includes('bos')).data;
+  const btKp = captured.find((b) => b.phase === 'bahan_tambah' && b.roles.includes('kasir')).data;
+  const btDap = captured.find((b) => b.phase === 'bahan_tambah' && b.roles.includes('dapur')).data;
+  assert.strictEqual(btBos.modal, 10000);
+  assert.strictEqual(btBos.cara_stok, 'resep');
+  assert.strictEqual(btBos.stok, null);
+  assert.strictEqual(btBos.cukup_porsi, 12);
+  assert.strictEqual('modal' in btKp, false);
+  assert.strictEqual(btKp.cukup_porsi, 12);
+  assertDapurClean(btDap, 'bahan_tambah');
+
+  // 3. Menu porsi minus broadcast via /api/menu/habis (dapur toggle)
+  phase = 'habis_dapur_porsi_min';
+  const rHab = await call('/api/menu/habis', { kode_warung: KODE, menu_id: 'm_msk_porsi_min', habis: true }, hDap);
+  assert.strictEqual(rHab.status, 200);
+  assertDapurClean(rHab.body.row, 'resp /api/menu/habis dapur');
+  const hbBos = captured.find((b) => b.phase === 'habis_dapur_porsi_min' && b.roles.includes('bos')).data;
+  const hbKp = captured.find((b) => b.phase === 'habis_dapur_porsi_min' && b.roles.includes('kasir')).data;
+  const hbDap = captured.find((b) => b.phase === 'habis_dapur_porsi_min' && b.roles.includes('dapur')).data;
+  assert.strictEqual(hbBos.stok, -3);
+  assert.strictEqual(hbBos.modal, 1000);
+  assert.strictEqual(hbKp.stok, 0);
+  assert.strictEqual('modal' in hbKp, false);
+  assertDapurClean(hbDap, 'habis_dapur_porsi_min');
+
+  // 4. Menu list untuk semua 5 peran
+  const lBos = (await call('/api/menu/list', { kode_warung: KODE }, hBos)).body.rows;
+  const lKas = (await call('/api/menu/list', { kode_warung: KODE }, hKas)).body.rows;
+  const lPel = (await call('/api/menu/list', { kode_warung: KODE }, hPel)).body.rows;
+  const lDap = (await call('/api/menu/list', { kode_warung: KODE }, hDap)).body.rows;
+  const lKat = (await call('/api/menu/list', { kode_warung: KODE, source: 'katalog' })).body.rows;
+  assert.strictEqual(lBos.find((m) => m.id === 'm_msk_porsi_min').stok, -3);
+  assert.strictEqual(lBos.find((m) => m.id === 'm_msk_swap').stok, null);
+  assert.strictEqual(lBos.find((m) => m.id === 'm_msk_swap').cukup_porsi, 12);
+  for (const lst of [lKas, lPel]) {
+    assert.strictEqual(lst.find((m) => m.id === 'm_msk_porsi_min').stok, 0);
+    assert.strictEqual('modal' in lst.find((m) => m.id === 'm_msk_porsi_min'), false);
+    assert.strictEqual('modal' in lst.find((m) => m.id === 'm_msk_swap'), false);
+    assert.strictEqual(lst.find((m) => m.id === 'm_msk_swap').cukup_porsi, 12);
+  }
+  for (const m of lDap) assertDapurClean(m, '/api/menu/list dapur');
+  assert.strictEqual(lKat.find((m) => m.id === 'm_msk_porsi_ok').stok, 5);
+  assert.strictEqual('stok' in lKat.find((m) => m.id === 'm_msk_porsi_min'), false);
+  assert.strictEqual('stok' in lKat.find((m) => m.id === 'm_msk_swap'), false);
+  assert.strictEqual('modal' in lKat.find((m) => m.id === 'm_msk_swap'), false);
+  assert.strictEqual('cara_stok' in lKat.find((m) => m.id === 'm_msk_swap'), false);
+
+  assertNoSharedMenuBroadcast();
+}
+
 (async () => {
   await testPajakDanService();
   await testHargaDiskonDanSplitProportion();
@@ -11427,7 +11931,9 @@ async function testTahap3AturanStok() {
   await testAiResitOtomatisDanTelegramWebhook();
   await testTahap2SatuanDanKonversi();
   await testTahap3AturanStok();
-  console.log('ALL_TESTS_PASSED (45/45 suites)');
+  await testTahap4TukarCaraDanSemakPagi();
+  await testMaskingMenuPerPeran();
+  console.log('ALL_TESTS_PASSED (47/47 suites)');
 })().catch((err) => {
   console.error(err);
   process.exit(1);

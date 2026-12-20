@@ -1,17 +1,176 @@
-// worker/menu.mjs - Menu/katalog allowlists, version counter, patch applier, variant parser, and menu broadcast extracted from worker.mjs
+// worker/menu.mjs - Menu/katalog allowlists, version counter, patch applier, variant parser, shared role masking, and menu broadcast
 import { ALL_SHOP_ROLES, makeRowIdSafe, roundSen } from './helpers.mjs';
-import { d1First, d1Run, getD1RowById } from './d1.mjs';
+import { d1All, d1First, d1Run, getD1RowById } from './d1.mjs';
 import { broadcastToKedai } from './realtime.mjs';
+import { hitungInfoResepMenu } from './stok.mjs';
 
 const PUBLIC_KATALOG_SETTINGS = new Set([
   'mata_uang', 'tz', 'pajak', 'menu_opsi', 'katalog_extra', 'hemat_writes'
 ]);
 
+function maskMenuForRole(menuRow, role, info = null, extras = {}) {
+  if (!menuRow) return null;
+  const r = String(role || '').trim().toLowerCase();
+  const id = menuRow.id || menuRow.$id || '';
+  const isResep = String(menuRow.cara_stok || '').trim().toLowerCase() === 'resep';
+  const stokReal = Number(menuRow.stok) || 0;
+  const ditandaiHabis = Number(menuRow.ditandai_habis) === 1 ? 1 : 0;
+  const hasInfo = Boolean(info && typeof info === 'object');
+  const rawCukup = hasInfo && info.cukup_porsi !== undefined
+    ? info.cukup_porsi
+    : (extras && extras.cukup_porsi !== undefined
+      ? extras.cukup_porsi
+      : (menuRow.cukup_porsi !== undefined ? menuRow.cukup_porsi : null));
+  const cukupNum = rawCukup === null || rawCukup === undefined ? null : (Number(rawCukup) || 0);
+  const versiMenu = extras && extras.versi_menu !== undefined ? extras.versi_menu : undefined;
+
+  if (r === 'katalog') {
+    const stokNum = isResep ? Number(cukupNum || 0) : stokReal;
+    const stokAda = stokNum > 0;
+    const habis = !stokAda || ditandaiHabis === 1;
+    const tampilSisa = !isResep && (Number(menuRow.tampil_sisa_katalog) === 1) && ditandaiHabis !== 1 && stokNum > 0;
+    const out = {
+      id,
+      $id: id,
+      kedai: menuRow.kedai,
+      nama: menuRow.nama,
+      harga: menuRow.harga,
+      dapur: menuRow.dapur,
+      kategori: menuRow.kategori,
+      diskon: menuRow.diskon,
+      foto_url: menuRow.foto_url,
+      ditandai_habis: ditandaiHabis,
+      habis,
+      tersedia: !habis,
+      created_at: menuRow.created_at,
+      updated_at: menuRow.updated_at,
+    };
+    if (tampilSisa) {
+      out.stok = Math.floor(stokNum);
+    }
+    return out;
+  }
+
+  if (r === 'dapur') {
+    const out = {
+      id,
+      $id: id,
+      kedai: menuRow.kedai,
+      nama: menuRow.nama,
+      dapur: menuRow.dapur,
+      kategori: menuRow.kategori,
+      ditandai_habis: ditandaiHabis,
+      habis: ditandaiHabis === 1,
+      created_at: menuRow.created_at,
+      updated_at: menuRow.updated_at,
+    };
+    if (menuRow.$createdAt !== undefined) out.$createdAt = menuRow.$createdAt;
+    if (menuRow.$updatedAt !== undefined) out.$updatedAt = menuRow.$updatedAt;
+    if (versiMenu !== undefined) out.versi_menu = versiMenu;
+    return out;
+  }
+
+  if (r === 'bos') {
+    const out = {
+      ...menuRow,
+      id,
+      $id: id,
+      cara_stok: isResep ? 'resep' : 'porsi',
+      ditandai_habis: ditandaiHabis,
+      stok: isResep ? null : stokReal,
+      tampil_sisa_katalog: isResep ? 0 : (Number(menuRow.tampil_sisa_katalog) === 1 ? 1 : 0),
+    };
+    if (isResep) {
+      if (hasInfo) {
+        out.dari_bahan = Boolean(info.dari_bahan);
+        out.cukup_porsi = info.cukup_porsi;
+        out.pembatas = Array.isArray(info.pembatas) ? info.pembatas : [];
+        out.berbagi = Boolean(info.berbagi);
+        out.berbagi_bahan = Array.isArray(info.berbagi_bahan) ? info.berbagi_bahan : [];
+      } else if (cukupNum !== null) {
+        out.cukup_porsi = cukupNum;
+      }
+    } else {
+      delete out.dari_bahan;
+      delete out.cukup_porsi;
+      delete out.pembatas;
+      delete out.berbagi;
+      delete out.berbagi_bahan;
+    }
+    if (versiMenu !== undefined) out.versi_menu = versiMenu;
+    return out;
+  }
+
+  // kasir & pelayan
+  const out = {
+    ...menuRow,
+    id,
+    $id: id,
+    cara_stok: isResep ? 'resep' : 'porsi',
+    ditandai_habis: ditandaiHabis,
+  };
+  delete out.modal;
+  delete out.tampil_sisa_katalog;
+  if (isResep) {
+    const cukupSafe = Math.max(0, Number(cukupNum) || 0);
+    out.stok = cukupSafe;
+    if (hasInfo) {
+      out.dari_bahan = Boolean(info.dari_bahan);
+      out.cukup_porsi = cukupSafe;
+      out.pembatas = Array.isArray(info.pembatas) ? info.pembatas : [];
+      out.berbagi = Boolean(info.berbagi);
+      out.berbagi_bahan = Array.isArray(info.berbagi_bahan) ? info.berbagi_bahan : [];
+    } else if (cukupNum !== null) {
+      out.cukup_porsi = cukupSafe;
+    }
+  } else {
+    out.stok = Math.max(0, stokReal);
+    delete out.dari_bahan;
+    delete out.cukup_porsi;
+    delete out.pembatas;
+    delete out.berbagi;
+    delete out.berbagi_bahan;
+  }
+  if (versiMenu !== undefined) out.versi_menu = versiMenu;
+  return out;
+}
+
+function broadcastMaskedMenuEvent(env, ctx, kedai, type, menuRow, opts = {}) {
+  if (!menuRow) return;
+  const info = opts.info || null;
+  const extras = {};
+  if (opts.versiMenu !== undefined) extras.versi_menu = opts.versiMenu;
+  if (opts.cukupPorsi !== undefined) extras.cukup_porsi = opts.cukupPorsi;
+  broadcastToKedai(env, ctx, kedai, type, maskMenuForRole(menuRow, 'bos', info, extras), ['bos']);
+  broadcastToKedai(env, ctx, kedai, type, maskMenuForRole(menuRow, 'kasir', info, extras), ['kasir', 'pelayan']);
+  broadcastToKedai(env, ctx, kedai, type, maskMenuForRole(menuRow, 'dapur', info, extras), ['dapur']);
+}
+
+async function loadMenuInfoMap(env, kedai, menus = null) {
+  const [allMenus, allRincian, allBahan] = await Promise.all([
+    Array.isArray(menus) ? Promise.resolve(menus) : d1All(env, 'menus', 'SELECT * FROM menus WHERE kedai = ?', [kedai]),
+    d1All(env, 'rincian_menu', 'SELECT * FROM rincian_menu WHERE kedai = ?', [kedai]),
+    d1All(env, 'bahan', 'SELECT * FROM bahan WHERE kedai = ?', [kedai]),
+  ]);
+  return { allMenus, infoMap: hitungInfoResepMenu(allMenus, allRincian, allBahan) };
+}
+
 async function broadcastMenuUpdates(env, ctx, kedai, updatedMenus) {
   if (!Array.isArray(updatedMenus) || !updatedMenus.length) return null;
-  const versiMenu = await bumpShopMenuVersion(env, kedai);
+  const [versiMenu, loaded] = await Promise.all([
+    bumpShopMenuVersion(env, kedai),
+    env.DB ? loadMenuInfoMap(env, kedai).catch(() => ({ allMenus: [], infoMap: new Map() })) : Promise.resolve({ allMenus: [], infoMap: new Map() }),
+  ]);
+  const menuById = new Map((loaded.allMenus || []).map((m) => [m.id || m.$id, m]));
   for (const item of updatedMenus) {
-    broadcastToKedai(env, ctx, kedai, 'menu_updated', { ...(item.menuRow || {}), id: item.menu_id, stok: item.stok_sesudah, versi_menu: versiMenu }, ALL_SHOP_ROLES);
+    const id = item.menu_id || (item.menuRow && (item.menuRow.id || item.menuRow.$id));
+    const baseRow = menuById.get(id) || item.menuRow || {};
+    const info = loaded.infoMap.get(id) || null;
+    broadcastMaskedMenuEvent(env, ctx, kedai, 'menu_updated', { ...baseRow, id }, {
+      info,
+      cukupPorsi: item.stok_sesudah,
+      versiMenu,
+    });
   }
   return versiMenu;
 }
@@ -37,7 +196,12 @@ async function applyMenuPatchForBos(env, ctx, auth, menuId, patch, opts = {}) {
     getD1RowById(env, 'menus', menuId),
     bumpShopMenuVersion(env, auth.kode),
   ]);
-  broadcastToKedai(env, ctx, auth.kode, 'menu_updated', { ...(updated || {}), versi_menu: versiMenu }, ALL_SHOP_ROLES);
+  let info = null;
+  if (updated && String(updated.cara_stok || '').trim().toLowerCase() === 'resep') {
+    const loaded = await loadMenuInfoMap(env, auth.kode).catch(() => ({ infoMap: new Map() }));
+    info = loaded.infoMap.get(menuId) || null;
+  }
+  broadcastMaskedMenuEvent(env, ctx, auth.kode, 'menu_updated', updated, { info, versiMenu });
   return { updated, versiMenu };
 }
 
@@ -108,6 +272,8 @@ async function bumpShopMenuVersion(env, kode) {
 
 export {
   PUBLIC_KATALOG_SETTINGS,
+  maskMenuForRole,
+  broadcastMaskedMenuEvent,
   broadcastMenuUpdates,
   MENU_PATCH_ALLOWED_COLS,
   applyMenuPatchForBos,
