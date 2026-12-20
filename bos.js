@@ -520,10 +520,120 @@ function tzLabelShort(tz){
 function tanggalJakarta(d){ try{ return new Date(d).toLocaleDateString('en-CA', { timeZone: tzWarung() }); }catch(e){ return new Date(d).toISOString().slice(0, 10); } }
 function tambahHariJakarta(ymd, delta){ let d = new Date(ymd + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + (delta || 0)); return d.toISOString().slice(0, 10); }
 function tanggalJakartaHariIni(o){ let todayYmd = tanggalJakarta(new Date()); return o ? tambahHariJakarta(todayYmd, o) : todayYmd; }
+const ORDER_CUTOFF_DAYS_BOS = 2;
+let dbOrdersCutoffIso = '';
+let ordersLaporanBos = null;
+let ordersLaporanRangeKey = '';
+let ordersCariBos = null;
+let ringkasanServerBos = null;
+function getLocalPartsInTzBos(dateObj, tz){
+  let d = new Date(dateObj);
+  try{
+    let fmt = new Intl.DateTimeFormat('en-GB', {
+      timeZone: tz,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hourCycle: 'h23'
+    });
+    let map = {};
+    fmt.formatToParts(d).forEach(p => { if(p.type !== 'literal') map[p.type] = parseInt(p.value, 10); });
+    return {
+      year: map.year || d.getUTCFullYear(),
+      month: map.month || (d.getUTCMonth() + 1),
+      day: map.day || d.getUTCDate(),
+      hour: map.hour === 24 ? 0 : (map.hour || 0),
+      minute: map.minute || 0,
+      second: map.second || 0
+    };
+  }catch(_){
+    return {
+      year: d.getUTCFullYear(),
+      month: d.getUTCMonth() + 1,
+      day: d.getUTCDate(),
+      hour: d.getUTCHours(),
+      minute: d.getUTCMinutes(),
+      second: d.getUTCSeconds()
+    };
+  }
+}
+function getTzOffsetMinutesBos(dateObj, tz){
+  let d = new Date(dateObj);
+  let p = getLocalPartsInTzBos(d, tz);
+  let asUtc = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
+  let actualUtc = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds());
+  return Math.round((asUtc - actualUtc) / 60000);
+}
+function ymdStartUtcIsoBos(ymd){
+  let parts = String(ymd || '').split('-').map(x => parseInt(x, 10));
+  if(parts.length !== 3 || !parts[0] || !parts[1] || !parts[2]) return '';
+  let tz = tzWarung();
+  let targetAsUtc = Date.UTC(parts[0], parts[1] - 1, parts[2], 0, 0, 0, 0);
+  let off1 = getTzOffsetMinutesBos(new Date(targetAsUtc), tz);
+  let guess = targetAsUtc - off1 * 60000;
+  let off2 = getTzOffsetMinutesBos(new Date(guess), tz);
+  if(off2 !== off1) guess = targetAsUtc - off2 * 60000;
+  return new Date(guess).toISOString();
+}
+function nextMonthStartYmdBos(ym){
+  let y = parseInt(String(ym || '').slice(0, 4), 10);
+  let m = parseInt(String(ym || '').slice(5, 7), 10) + 1;
+  if(m > 12){ m = 1; y += 1; }
+  return String(y) + '-' + String(m).padStart(2, '0') + '-01';
+}
+async function fetchOrdersServer(opts){
+  let cfg = opts || {};
+  let body = { kode_warung: KODE };
+  if(cfg.full) body.full = true;
+  if(cfg.cutoffIso) body.cutoffIso = cfg.cutoffIso;
+  if(cfg.endIso) body.endIso = cfg.endIso;
+  let r = await apiPost('/api/order/list', body);
+  let rows = (r && Array.isArray(r.rows)) ? r.rows : [];
+  return { rows: rows.map(mapOrderRowBos), meta: r || {} };
+}
+async function loadRingkasanOrderBos(tgl, endIso){
+  if(!KODE) return null;
+  let targetTgl = (tgl && /^\d{4}-\d{2}-\d{2}$/.test(tgl)) ? tgl : tanggalJakartaHariIni(0);
+  let body = { kode_warung: KODE, tanggal: targetTgl };
+  if(endIso) body.endIso = endIso;
+  try{
+    let r = await apiPost('/api/order/ringkasan', body);
+    if(r && r.ok && r.omset7){
+      ringkasanServerBos = r;
+      return r;
+    }
+  }catch(_){}
+  ringkasanServerBos = null;
+  return null;
+}
+async function muatOrdersLaporanBos(dari, sampai){
+  let d = String(dari || '').trim();
+  let s = String(sampai || d).trim();
+  if(!d || !s) return null;
+  let key = d + '_' + s + '_' + tzWarung();
+  let cutoffIso = ymdStartUtcIsoBos(tambahHariJakarta(d, -1));
+  let endIso = ymdStartUtcIsoBos(tambahHariJakarta(s, 1));
+  let res = await fetchOrdersServer({ cutoffIso: cutoffIso, endIso: endIso });
+  ordersLaporanBos = res.rows;
+  ordersLaporanRangeKey = key;
+  return ordersLaporanBos;
+}
 const API_PREFIX = { dapurs:'dapur', menus:'menu', mejas:'meja', stafs:'staf', orders:'order', logs:'log' };
 async function getAll(c){
 let prefix = API_PREFIX[c] || c;
-let r = await apiPost('/api/' + prefix + '/list', { kode_warung: KODE });
+let body = { kode_warung: KODE };
+let cutoff = '';
+if(c === 'orders'){
+  cutoff = new Date(Date.now() - ORDER_CUTOFF_DAYS_BOS * 86400000).toISOString();
+  body.cutoffIso = cutoff;
+}
+let r = await apiPost('/api/' + prefix + '/list', body);
+if(c === 'orders'){
+  dbOrdersCutoffIso = (r && r.cutoff_iso) ? String(r.cutoff_iso) : cutoff;
+}
 if(c === 'menus' && r && r.versi_menu !== undefined){
   let v = parseInt(r.versi_menu, 10);
   if(isFinite(v) && v >= 1){
@@ -755,6 +865,10 @@ db.menus = m.map(x => {
 db.mejas = mj.map(x => ({ id: x.$id, nama: x.nama }));
 db.stafs = s.map(x => ({ id: x.$id, n: x.nama, p: x.peran, hasPin: !!x.has_pin, dapur: x.dapur || '' }));
 db.orders = o.map(mapOrderRowBos);
+let tglRing = (tanggalDari && tanggalSampai) ? tanggalDari : (tanggalDipilih || tanggalJakartaHariIni(0));
+await loadRingkasanOrderBos(tglRing, dbOrdersCutoffIso);
+if(tanggalDari && tanggalSampai) await muatOrdersLaporanBos(tanggalDari, tanggalSampai).catch(() => {});
+else if(tanggalDipilih) await muatOrdersLaporanBos(tanggalDipilih, tanggalDipilih).catch(() => {});
 }else{
 if(mode === 'menus' || mode === 'om'){
 let m = await getAll('menus');
@@ -774,13 +888,17 @@ db.menus = m.map(x => {
 if(mode === 'orders' || mode === 'om'){
 let o = await getAll('orders');
 db.orders = o.map(mapOrderRowBos);
+let tglRing = (tanggalDari && tanggalSampai) ? tanggalDari : (tanggalDipilih || tanggalJakartaHariIni(0));
+await loadRingkasanOrderBos(tglRing, dbOrdersCutoffIso);
+if(tanggalDari && tanggalSampai) await muatOrdersLaporanBos(tanggalDari, tanggalSampai).catch(() => {});
+else if(tanggalDipilih) await muatOrdersLaporanBos(tanggalDipilih, tanggalDipilih).catch(() => {});
 }
 }
 loadedOnceBos = true;
 snapshotAtBos = Date.now();
 let tierLbl = (LISENSI && LISENSI.tier) ? (' • <span id="bosTierBadge" style="display:inline-block;padding:1px 7px;border-radius:999px;font-size:11px;font-weight:700;' + (LISENSI.tier === 'TRIAL' ? 'background:#fef3c7;color:#92400e' : 'background:#eef2ff;color:#3730a3') + '">' + esc(LISENSI.tier) + (LISENSI.tier === 'TRIAL' ? '' : ' (' + esc(LISENSI.periode === 'tahunan' ? 'Tahunan' : 'Bulanan') + ')') + '</span>') : '';
 let skEl = document.getElementById('statusKonek');
-if(skEl) skEl.innerHTML = 'Status: <span class="dot on"></span> ' + TT('tersambung','Tersambung') + ' • ' + esc(KODE) + tierLbl + ' • Pesanan: ' + db.orders.length + (navigator.onLine ? '' : ' • ' + TT('offline','OFFLINE'));
+if(skEl) skEl.innerHTML = 'Status: <span class="dot on"></span> ' + TT('tersambung','Tersambung') + ' • ' + esc(KODE) + tierLbl + ' • Pesanan (2 hari): ' + db.orders.length + (navigator.onLine ? '' : ' • ' + TT('offline','OFFLINE'));
 let luEl = document.getElementById('lastUpdate');
 if(luEl) luEl.innerText = 'Data per ' + formatWaktuBos(snapshotAtBos) + ' • Menu v' + versiMenuBos;
 renderCacheStatusBos();
@@ -1153,9 +1271,44 @@ var act={dashboard:['sideDashboard','barDashboard'],rakit:['sideRakit','barRakit
 (act[t]||[]).forEach(function(id){ var e=document.getElementById(id); if(e) e.classList.add('active'); });
 if(t === 'dashboard') hitungOmset(); if(t === 'rakit') renderRakit(); if(t === 'stok' && typeof window.muatRuangStok === 'function') window.muatRuangStok(); if(t === 'grow' && typeof window.muatRuangGrow === 'function') window.muatRuangGrow(); if(t === 'pengaturan') renderQR(); if(t === 'log') loadLogs();
 }
-function terapkanTanggal(){ let v = document.getElementById('filterTanggal').value; if(!v) return alert(TT('pilih','Pilih') + ' tanggal!'); tanggalDipilih = v; tanggalDari = ''; tanggalSampai = ''; hitungOmset(); }
-function terapkanRentang(){ let d = document.getElementById('filterDari').value, s = document.getElementById('filterSampai').value; if(!d || !s) return alert('Isi Dari & Sampai!'); if(d > s) return alert('Tanggal Dari tidak boleh lebih besar dari Sampai!'); tanggalDari = d; tanggalSampai = s; tanggalDipilih = ''; hitungOmset(); }
-function resetTanggal(){ tanggalDipilih = ''; tanggalDari = ''; tanggalSampai = ''; kataCari = ''; document.getElementById('filterTanggal').value = ''; document.getElementById('filterDari').value = ''; document.getElementById('filterSampai').value = ''; document.getElementById('inputCari').value = ''; hitungOmset(); }
+async function terapkanTanggal(){
+let v = document.getElementById('filterTanggal').value;
+if(!v) return alert(TT('pilih','Pilih') + ' tanggal!');
+tanggalDipilih = v; tanggalDari = ''; tanggalSampai = '';
+try{
+  await Promise.all([
+    muatOrdersLaporanBos(v, v),
+    loadRingkasanOrderBos(v, dbOrdersCutoffIso)
+  ]);
+}catch(e){ alert(TT('gagal','Gagal') + ': ' + e.message); }
+hitungOmset();
+}
+async function terapkanRentang(){
+let d = document.getElementById('filterDari').value, s = document.getElementById('filterSampai').value;
+if(!d || !s) return alert('Isi Dari & Sampai!');
+if(d > s) return alert('Tanggal Dari tidak boleh lebih besar dari Sampai!');
+tanggalDari = d; tanggalSampai = s; tanggalDipilih = '';
+try{
+  await Promise.all([
+    muatOrdersLaporanBos(d, s),
+    loadRingkasanOrderBos(d, dbOrdersCutoffIso)
+  ]);
+}catch(e){ alert(TT('gagal','Gagal') + ': ' + e.message); }
+hitungOmset();
+}
+async function resetTanggal(){
+tanggalDipilih = ''; tanggalDari = ''; tanggalSampai = ''; kataCari = '';
+ordersLaporanBos = null; ordersLaporanRangeKey = ''; ordersCariBos = null;
+document.getElementById('filterTanggal').value = '';
+document.getElementById('filterDari').value = '';
+document.getElementById('filterSampai').value = '';
+document.getElementById('inputCari').value = '';
+let hariIni = tanggalJakartaHariIni(0);
+if(!ringkasanServerBos || ringkasanServerBos.tanggal !== hariIni){
+  await loadRingkasanOrderBos(hariIni, dbOrdersCutoffIso);
+}
+hitungOmset();
+}
 function ambilBiaya(t){ try{ let j = JSON.parse(localStorage.getItem('biaya_' + KODE + '_' + t) || '{}'); return { gaji: Math.max(0, toAngka(j.gaji)), listrik: Math.max(0, toAngka(j.listrik)), sewa: Math.max(0, toAngka(j.sewa)), lain: Math.max(0, toAngka(j.lain)) }; }catch(e){ return { gaji: 0, listrik: 0, sewa: 0, lain: 0 }; } }
 async function simpanKeuanganServer(tgl){
 if(typeof navigator !== 'undefined' && navigator.onLine === false){
@@ -1381,8 +1534,19 @@ try{
   setBtnBusy(btn, false);
 }
 }
-function cariOrder(){ kataCari = document.getElementById('inputCari').value.trim().toLowerCase(); hitungOmset(); }
-function resetCari(){ kataCari = ''; document.getElementById('inputCari').value = ''; hitungOmset(); }
+async function cariOrder(){
+kataCari = document.getElementById('inputCari').value.trim().toLowerCase();
+if(!kataCari){ ordersCariBos = null; hitungOmset(); return; }
+try{
+  let res = await fetchOrdersServer({ full: true });
+  ordersCariBos = res.rows;
+}catch(e){
+  ordersCariBos = null;
+  alert(TT('gagal','Gagal') + ': ' + e.message);
+}
+hitungOmset();
+}
+function resetCari(){ kataCari = ''; ordersCariBos = null; document.getElementById('inputCari').value = ''; hitungOmset(); }
 function teksLaporan(){
 let l = laporanTerakhir;
 return 'LAPORAN ' + KODE + '\nTanggal: ' + l.tanggal + '\nOmzet: ' + FM(l.omset) + '\nPesanan: ' + l.order + '\nModal: ' + FM(l.modal) + '\nLaba Kotor: ' + FM(l.untung) + '\nBiaya: ' + FM(l.biaya) + '\nLaba Bersih: ' + FM(l.untungBersih) + '\nTunai: ' + FM(l.tunai) + '\nQRIS: ' + FM(l.qris) + '\nTransfer: ' + FM(l.transfer) + '\nMenu Laku: ' + l.top + '\n' + l.untungMenuText + 'Batal: ' + l.batal;
@@ -1434,7 +1598,8 @@ if(mode === 'rentang'){
   suffix = tglTarget;
   filterFn = (tgl) => tgl === tglTarget;
 }
-let matched = db.orders.filter(o => o.status === 'selesai' && filterFn(tanggalJakarta(o.created)))
+let sourceOrders = Array.isArray(cfg.ordersOverride) ? cfg.ordersOverride : db.orders;
+let matched = sourceOrders.filter(o => o.status === 'selesai' && filterFn(tanggalJakarta(o.created)))
   .sort((a, b) => new Date(a.created) - new Date(b.created));
 matched.forEach(o => {
   let tgl = tanggalJakarta(o.created);
@@ -1500,31 +1665,47 @@ a.click();
 document.body.removeChild(a);
 setTimeout(() => { try{ URL.revokeObjectURL(url); }catch(_){} }, 1000);
 }
-function exportCsvHarian(){
+async function exportCsvHarian(){
 try{
-  let res = buildCsvLaporan({ mode: 'harian' });
+  let tglTarget = String(tanggalDipilih || tanggalJakartaHariIni(0)).trim();
+  let resOrders = await fetchOrdersServer({
+    cutoffIso: ymdStartUtcIsoBos(tglTarget),
+    endIso: ymdStartUtcIsoBos(tambahHariJakarta(tglTarget, 1))
+  });
+  let res = buildCsvLaporan({ mode: 'harian', tanggal: tglTarget, ordersOverride: resOrders.rows });
   downloadCsvFile(res.filename, res.csv);
   let info = document.getElementById('salinInfo');
   if(info) info.innerText = 'CSV: ' + res.filename + ' (' + res.rowCount + ' • ' + FM(res.totalOmset) + ')';
 }catch(e){ alert(e.message); }
 }
-function exportCsvRentang(){
+async function exportCsvRentang(){
 try{
   let dariEl = document.getElementById('filterDari');
   let sampaiEl = document.getElementById('filterSampai');
   let dari = tanggalDari || (dariEl ? dariEl.value : '');
   let sampai = tanggalSampai || (sampaiEl ? sampaiEl.value : '');
-  let res = buildCsvLaporan({ mode: 'rentang', dari, sampai });
+  if(!dari || !sampai) throw new Error('Isi tanggal Dari & Sampai dulu!');
+  if(dari > sampai) throw new Error('Tanggal Dari tidak boleh lebih besar dari Sampai!');
+  let resOrders = await fetchOrdersServer({
+    cutoffIso: ymdStartUtcIsoBos(dari),
+    endIso: ymdStartUtcIsoBos(tambahHariJakarta(sampai, 1))
+  });
+  let res = buildCsvLaporan({ mode: 'rentang', dari, sampai, ordersOverride: resOrders.rows });
   downloadCsvFile(res.filename, res.csv);
   let info = document.getElementById('salinInfo');
   if(info) info.innerText = 'CSV: ' + res.filename + ' (' + res.rowCount + ' • ' + FM(res.totalOmset) + ')';
 }catch(e){ alert(e.message); }
 }
-function exportCsvBulanan(bulanArg){
+async function exportCsvBulanan(bulanArg){
 try{
   let inp = document.getElementById('csvBulanPilih');
   let bulan = bulanArg || (inp ? inp.value : '') || (tanggalDipilih || tanggalDari || tanggalJakartaHariIni(0)).slice(0, 7);
-  let res = buildCsvLaporan({ mode: 'bulanan', bulan });
+  if(!/^\d{4}-\d{2}$/.test(bulan)) throw new Error('Format bulan harus YYYY-MM');
+  let resOrders = await fetchOrdersServer({
+    cutoffIso: ymdStartUtcIsoBos(bulan + '-01'),
+    endIso: ymdStartUtcIsoBos(nextMonthStartYmdBos(bulan))
+  });
+  let res = buildCsvLaporan({ mode: 'bulanan', bulan, ordersOverride: resOrders.rows });
   downloadCsvFile(res.filename, res.csv);
   let info = document.getElementById('salinInfo');
   if(info) info.innerText = 'CSV: ' + res.filename + ' (' + res.rowCount + ' • ' + FM(res.totalOmset) + ')';
@@ -1634,6 +1815,8 @@ break;
 }
 if(Object.keys(deletedIds).length){
 db.orders = db.orders.filter(x => !deletedIds[x.id]);
+if(Array.isArray(ordersLaporanBos)) ordersLaporanBos = ordersLaporanBos.filter(x => !deletedIds[x.id]);
+if(Array.isArray(ordersCariBos)) ordersCariBos = ordersCariBos.filter(x => !deletedIds[x.id]);
 }
 if(deletedChunk.length){
 let { delta, totalOmset } = buildRekapDelta(deletedChunk);
@@ -1683,7 +1866,9 @@ return `<div class="item"><div><b>${esc(ym)}</b><br><small class="muted num">${N
 }
 }
 async function arsipLama(){
-let b = new Date(); b.setDate(b.getDate() - 30); let lama = db.orders.filter(o => o.status === 'batal' && new Date(o.created) < b);
+let b = new Date(); b.setDate(b.getDate() - 30);
+let resOrders = await fetchOrdersServer({ full: true, endIso: b.toISOString() });
+let lama = resOrders.rows.filter(o => o.status === 'batal' && new Date(o.created) < b);
 if(!lama.length) return alert('Tidak ada order BATAL >30 hari. Untuk order SELESAI >45 hari, gunakan tombol Rekap & Arsip >45 Hari.');
 if(!confirm('Hapus ' + lama.length + ' order BATAL >30 hari?')) return;
 for(let o of lama) await delDoc('orders', o.id); await tulisLog('ARSIP_BATAL', 'Hapus ' + lama.length + ' order batal >30 hari', '', ''); await loadAll(() => { renderRakit(); hitungOmset(); });
@@ -1692,21 +1877,22 @@ async function autoArsip45Hari(){
 if(!KODE || !navigator.onLine || !loadedOnceBos || autoArsipRunning) return;
 let bc = document.getElementById('bosContent');
 if(!bc || bc.classList.contains('hidden')) return;
+let lastRun = 0;
+try{ lastRun = parseInt(localStorage.getItem('km_last_auto_arsip_' + KODE) || '0', 10) || 0; }catch(_){}
+if(lastRun > 0 && Date.now() - lastRun < 6 * 3600 * 1000) return;
 autoArsipRunning = true;
 try{
 let flushed = await flushPendingRekap();
 if(!flushed) return;
 let b = new Date(); b.setDate(b.getDate() - 45);
-let target = db.orders
+let resOrders = await fetchOrdersServer({ full: true, endIso: b.toISOString() });
+let target = resOrders.rows
 .filter(o => (o.status === 'selesai' || o.status === 'batal') && new Date(o.created) < b)
 .sort((a, b) => new Date(a.created) - new Date(b.created));
 if(!target.length){
 try{ localStorage.setItem('km_last_auto_arsip_' + KODE, String(Date.now())); }catch(_){}
 return;
 }
-let lastRun = 0;
-try{ lastRun = parseInt(localStorage.getItem('km_last_auto_arsip_' + KODE) || '0', 10) || 0; }catch(_){}
-if(Date.now() - lastRun < 6 * 3600 * 1000 && target.length < 100) return;
 let batch = target.slice(0, 100);
 let res = await prosesArsipList(batch);
 if(res.count > 0){
@@ -1718,6 +1904,8 @@ let autoEl = document.getElementById('autoArsipInfo');
 if(autoEl){
 autoEl.textContent = TT('auto_arsip_selesai','Auto-arsip selesai:') + ' ' + res.count + ' order (' + FM(res.omset) + ')';
 }
+let tglRing = (tanggalDari && tanggalSampai) ? tanggalDari : (tanggalDipilih || tanggalJakartaHariIni(0));
+await loadRingkasanOrderBos(tglRing, dbOrdersCutoffIso);
 hitungOmset();
 }
 }catch(e){
@@ -1730,7 +1918,8 @@ async function arsipRekap45Hari(){
 if(!navigator.onLine) return alert('Harus online untuk menyimpan rekap & mengarsip order.');
 if(autoArsipRunning) return alert('Auto-arsip sedang berjalan, tunggu beberapa detik lalu coba lagi.');
 let b = new Date(); b.setDate(b.getDate() - 45);
-let target = db.orders.filter(o => (o.status === 'selesai' || o.status === 'batal') && new Date(o.created) < b);
+let resOrders = await fetchOrdersServer({ full: true, endIso: b.toISOString() });
+let target = resOrders.rows.filter(o => (o.status === 'selesai' || o.status === 'batal') && new Date(o.created) < b);
 if(!target.length) return alert('Belum ada order SELESAI/BATAL yang lebih dari 45 hari.');
 let selesaiList = target.filter(o => o.status === 'selesai');
 let batalCount = target.length - selesaiList.length;
@@ -1758,7 +1947,8 @@ if(btn){ btn.disabled = false; btn.textContent = TT('rekap_arsip_45','Rekap & Ar
 }
 async function loadTemplate(t){
 if(!confirm('Timpa semua data?')) return;
-for(let x of db.dapurs) await delDoc('dapurs', x.id); for(let x of db.menus) await delDoc('menus', x.id); for(let x of db.mejas) await delDoc('mejas', x.id); for(let x of db.stafs) await delDoc('stafs', x.id); for(let x of db.orders) await delDoc('orders', x.id);
+let allOrdersRes = await fetchOrdersServer({ full: true });
+for(let x of db.dapurs) await delDoc('dapurs', x.id); for(let x of db.menus) await delDoc('menus', x.id); for(let x of db.mejas) await delDoc('mejas', x.id); for(let x of db.stafs) await delDoc('stafs', x.id); for(let x of allOrdersRes.rows) await delDoc('orders', x.id);
 let data = t === 'kopi' ? { dapurs: ['Bar Kopi', 'Dapur Snack'], menus: [ { n: 'Kopi Hitam', h: 8000, modal: 4000, d: 'Bar Kopi' }, { n: 'Es Kopi Susu', h: 15000, modal: 7000, d: 'Bar Kopi' }, { n: 'Roti Bakar', h: 10000, modal: 5000, d: 'Dapur Snack' } ], mejas: ['Meja 1', 'Meja 2', 'Meja 3', 'Take Away'], stafs: [ { n: 'Budi', p: 'Pelayan', pin: '1111', dapur: '' } ] } : { dapurs: ['Dapur Gorengan', 'Dapur Minuman'], menus: [ { n: 'Ayam Geprek', h: 18000, modal: 10000, d: 'Dapur Gorengan' }, { n: 'Nasi Goreng', h: 15000, modal: 8000, d: 'Dapur Gorengan' }, { n: 'Es Teh', h: 5000, modal: 2000, d: 'Dapur Minuman' } ], mejas: ['Meja 1', 'Meja 2', 'Meja 3', 'Meja 4', 'Meja 5', 'Take Away'], stafs: [ { n: 'Budi', p: 'Pelayan', pin: '1111', dapur: '' }, { n: 'Ani', p: 'Pelayan', pin: '2222', dapur: '' }, { n: 'Kasir', p: 'Kasir', pin: '3333', dapur: '' }, { n: 'Dedi', p: 'Dapur', pin: '4444', dapur: 'Dapur Gorengan' } ] };
 if(t === 'kosong') data = { dapurs: [], menus: [], mejas: [], stafs: [] };
 for(let v of data.dapurs) await addDoc('dapurs', { nama: v }); for(let m of data.menus) await addDoc('menus', { nama: m.n, harga: m.h, modal: m.modal, dapur: m.d, kategori: 'Makanan', stok: 0, diskon: 0 }); for(let v of data.mejas) await addDoc('mejas', { nama: v }); for(let s of data.stafs) await addDoc('stafs', { nama: s.n, peran: s.p, pin: s.pin, dapur: s.dapur || '' });
@@ -1893,7 +2083,7 @@ function renderPanduanSetup(){
     { done: db.mejas.length > 0, label: TT('panduan_s2','Atur meja'), act: `<button class="btn-ghost" style="min-height:30px;padding:2px 8px;font-size:12px" onclick="gantiTabBos('rakit')">${esc(TT('meja','Meja'))}</button>` },
     { done: db.stafs.length > 0, label: TT('panduan_s3','Tambah staf + PIN'), act: `<button class="btn-ghost" style="min-height:30px;padding:2px 8px;font-size:12px" onclick="gantiTabBos('rakit');setTimeout(function(){var e=document.getElementById('inStaf');if(e)e.focus();},100)">${esc(TT('panduan_btn_staf','Tambah Staf'))}</button>` },
     { done: isPengaturanSiap(), label: TT('panduan_s4','Atur pajak dan QR bayar'), act: `<button class="btn-ghost" style="min-height:30px;padding:2px 8px;font-size:12px" onclick="gantiTabBos('pengaturan')">${esc(TT('panduan_btn_pengaturan','Buka Pengaturan'))}</button>` },
-    { done: db.orders.length > 0, label: TT('panduan_s5','Coba order pertama'), act: `<a class="btn-ghost" style="min-height:30px;padding:4px 8px;font-size:12px;text-decoration:none;display:inline-flex;align-items:center" href="kasir.html">${esc(TT('panduan_btn_kasir','Buka Kasir'))}</a>` },
+    { done: db.orders.length > 0 || !!(ringkasanServerBos && ringkasanServerBos.order_total > 0), label: TT('panduan_s5','Coba order pertama'), act: `<a class="btn-ghost" style="min-height:30px;padding:4px 8px;font-size:12px;text-decoration:none;display:inline-flex;align-items:center" href="kasir.html">${esc(TT('panduan_btn_kasir','Buka Kasir'))}</a>` },
   ];
   let selesai = langkah.filter(x => x.done).length;
   let prog = document.getElementById('panduanProgress');
@@ -2584,11 +2774,43 @@ document.getElementById('labelOmsetHari').innerText = isRentang ? TT('omset_rent
 let omsetHari = 0, orderHari = 0, omsetKem = 0, orderKem = 0, omsetBulan = 0, omsetBulanLalu = 0, omsetTotal = 0, batalHari = 0, modalHari = 0, totalPorsi = 0;
 let hitungMenu = {}, hitungMeja = {}, hitungStaf = {}, hitungBayar = {}, hitungJam = {}, belum = [], hariList = [], omset7 = {}; let untungPerMenu = {};
 for(let i = 6; i >= 0; i--){ omset7[tambahHariJakarta(hariIni, -i)] = 0; }
-db.orders.forEach(o => {
+let useLaporanPool = !!(ordersLaporanBos && (isRentang || tanggalDipilih));
+let poolLaporan = useLaporanPool ? ordersLaporanBos : db.orders;
+let useRingkasan = !!(ringkasanServerBos && ringkasanServerBos.tanggal === hariIni && ringkasanServerBos.omset7 && (!ringkasanServerBos.end_iso || ringkasanServerBos.end_iso === dbOrdersCutoffIso));
+let ringkasanEndMs = (useRingkasan && ringkasanServerBos.end_iso) ? Date.parse(ringkasanServerBos.end_iso) : NaN;
+if(useRingkasan){
+  omsetTotal = Number(ringkasanServerBos.omset_total) || 0;
+  omsetBulan = Number(ringkasanServerBos.omset_bulan_ini) || 0;
+  omsetBulanLalu = Number(ringkasanServerBos.omset_bulan_lalu) || 0;
+  Object.keys(omset7).forEach(k => { omset7[k] = Number(ringkasanServerBos.omset7[k]) || 0; });
+  if(Number.isFinite(ringkasanEndMs)){
+    db.orders.forEach(o => {
+      if(o.status !== 'selesai') return;
+      let ms = Date.parse(o.created);
+      if(!Number.isFinite(ms) || ms < ringkasanEndMs) return;
+      let tgl = tanggalJakarta(o.created);
+      let total = o.total > 0 ? o.total : (harga[o.menu] || 0) * (o.qty || 1);
+      omsetTotal += total;
+      if(tgl.slice(0, 7) === bulanIni) omsetBulan += total;
+      if(tgl.slice(0, 7) === bulanLalu) omsetBulanLalu += total;
+      if(omset7[tgl] !== undefined) omset7[tgl] += total;
+    });
+  }
+}else{
+  db.orders.forEach(o => {
+    if(o.status !== 'selesai') return;
+    let tgl = tanggalJakarta(o.created);
+    let total = o.total > 0 ? o.total : (harga[o.menu] || 0) * (o.qty || 1);
+    omsetTotal += total;
+    if(tgl.slice(0, 7) === bulanIni) omsetBulan += total;
+    if(tgl.slice(0, 7) === bulanLalu) omsetBulanLalu += total;
+    if(omset7[tgl] !== undefined) omset7[tgl] += total;
+  });
+}
+poolLaporan.forEach(o => {
 let tgl = tanggalJakarta(o.created); let total = o.total > 0 ? o.total : (harga[o.menu] || 0) * (o.qty || 1); let mdl = (modal[o.menu] || 0) * (o.qty || 1);
 if(o.status === 'batal'){ if(masuk(tgl)) batalHari++; return; }
 if(o.status !== 'selesai'){ if(masuk(tgl)) belum.push({ ...o, total }); return; }
-omsetTotal += total; if(tgl.slice(0, 7) === bulanIni) omsetBulan += total; if(tgl.slice(0, 7) === bulanLalu) omsetBulanLalu += total; if(omset7[tgl] !== undefined) omset7[tgl] += total;
 if(masuk(tgl)){
 omsetHari += total; orderHari++; modalHari += mdl; totalPorsi += (o.qty || 1); hariList.push({ ...o, total });
 hitungMenu[o.menu] = (hitungMenu[o.menu] || 0) + (o.qty || 1); hitungMeja[o.meja] = (hitungMeja[o.meja] || 0) + 1;
@@ -2720,7 +2942,8 @@ document.getElementById('orderBelumList').innerHTML = belumGrouped.length ? belu
   return renderBelumRow(grp.items[0]);
 }).join('') : '<p class="muted">' + TT('belum_ada_order_aktif','Belum ada order aktif.') + '</p>';
 if(kataCari){
-let hasil = db.orders.filter(o => (o.meja + ' ' + o.menu + ' ' + o.pelayan + ' ' + o.kasir + ' ' + o.status + ' ' + o.bayar + ' ' + (o.varian || '') + ' ' + (o.grup || '') + ' ' + tanggalJakarta(o.created)).toLowerCase().includes(kataCari)).sort((a, b) => new Date(b.created) - new Date(a.created)).slice(0, 30);
+let hasilPool = Array.isArray(ordersCariBos) ? ordersCariBos : db.orders;
+let hasil = hasilPool.filter(o => (o.meja + ' ' + o.menu + ' ' + o.pelayan + ' ' + o.kasir + ' ' + o.status + ' ' + o.bayar + ' ' + (o.varian || '') + ' ' + (o.grup || '') + ' ' + tanggalJakarta(o.created)).toLowerCase().includes(kataCari)).sort((a, b) => new Date(b.created) - new Date(a.created)).slice(0, 30);
 let hasilGrouped = groupOrdersByNota(hasil);
 document.getElementById('hasilCari').innerHTML = '<p><b>"' + esc(kataCari) + '": ' + hasil.length + '</b></p>' + (hasilGrouped.length ? hasilGrouped.map(grp => {
   if(grp.grup){

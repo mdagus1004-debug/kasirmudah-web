@@ -1762,9 +1762,9 @@ async function testWorkerProxyDanKeamanan() {
         { id: 'mn_1', kedai: 'KM-PROXY-1', nama: 'Soto', harga: 12, modal: 5, dapur: 'Dapur', stok: 20, diskon: 0 },
       ],
       orders: [
-        { id: 'ord_open', kedai: 'KM-PROXY-1', meja: 'Meja 1', menu: 'Soto', qty: 1, status: 'baru', harga: '12', total: '12', created_at: '2026-12-14T10:00:00Z' },
-        { id: 'ord_done', kedai: 'KM-PROXY-1', meja: 'Meja 1', menu: 'Soto', qty: 1, status: 'selesai', harga: '12', total: '12', created_at: '2026-12-14T09:00:00Z' },
-        { id: 'ord_other', kedai: 'KM-OTHER-2', meja: 'Meja X', menu: 'Kopi', qty: 1, status: 'baru', harga: '5', total: '5', created_at: '2026-12-14T10:00:00Z' },
+        { id: 'ord_open', kedai: 'KM-PROXY-1', meja: 'Meja 1', menu: 'Soto', qty: 1, status: 'baru', harga: '12', total: '12', created_at: new Date(Date.now() - 3600000).toISOString() },
+        { id: 'ord_done', kedai: 'KM-PROXY-1', meja: 'Meja 1', menu: 'Soto', qty: 1, status: 'selesai', harga: '12', total: '12', created_at: new Date(Date.now() - 7200000).toISOString() },
+        { id: 'ord_other', kedai: 'KM-OTHER-2', meja: 'Meja X', menu: 'Kopi', qty: 1, status: 'baru', harga: '5', total: '5', created_at: new Date(Date.now() - 3600000).toISOString() },
       ],
       settings: [
         { id: 's_mu', key: 'mata_uang_KM-PROXY-1', value: JSON.stringify({ simbol: 'RM', sen: '2' }) },

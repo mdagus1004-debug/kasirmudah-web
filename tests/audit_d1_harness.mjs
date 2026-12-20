@@ -517,7 +517,10 @@ async function run() {
 
   // 1. Order list polling variants
   results.push(await callApi('order/list (kasir/dapur/pelayan, cutoff 2h)', '/api/order/list', { kode_warung: kedai, cutoffIso: cutoff2d }, sessions.kasir));
+  results.push(await callApi('order/list (bos, cutoff 2h)', '/api/order/list', { kode_warung: kedai, cutoffIso: cutoff2d }, sessions.bos));
+  results.push(await callApi('order/ringkasan (bos, endIso 2h)', '/api/order/ringkasan', { kode_warung: kedai, endIso: cutoff2d }, sessions.bos));
   results.push(await callApi('order/list (bos, TANPA cutoff)', '/api/order/list', { kode_warung: kedai }, sessions.bos));
+  results.push(await callApi('order/list (bos, full=true arsip/ekspor)', '/api/order/list', { kode_warung: kedai, full: true }, sessions.bos));
   results.push(await callApi('order/list (katalog Meja 1, cutoff 1h)', '/api/order/list', { kode_warung: kedai, source: 'katalog', meja: 'Meja 1', cutoffIso: cutoff1d }));
 
   // 2. Menu list variants
@@ -753,17 +756,17 @@ async function run() {
   // Dashboard bos total calculation
   const bosDashLabels = [
     'bos: dapur/list', 'menu/list (kasir/bos staf)', 'bos: meja/list', 'bos: staf/list',
-    'order/list (bos, TANPA cutoff)', 'semak-pagi/cek (pertama hari ini)',
+    'order/list (bos, cutoff 2h)', 'order/ringkasan (bos, endIso 2h)', 'semak-pagi/cek (pertama hari ini)',
   ];
   const bosSum = results.filter((r) => bosDashLabels.includes(r.label)).reduce((acc, r) => ({
     reads: acc.reads + r.reads, writes: acc.writes + r.writes, rows: acc.rows + r.rowsReturned, bytes: acc.bytes + r.bytes,
   }), { reads: 0, writes: 0, rows: 0, bytes: 0 });
-  console.log('\n=== TOTAL LOAD DASHBOARD BOS (mode=all + semak-pagi) ===');
+  console.log('\n=== TOTAL LOAD DASHBOARD BOS (mode=all + cutoff 2h + ringkasan + semak-pagi) ===');
   console.log(bosSum);
 
   // Check if bos laporan harian calls extra endpoint
   console.log('\n=== DETAIL TABEL PER ENDPOINT PENTING ===');
-  for (const r of results.filter((x) => /verifikasi|create|grow|cabang|menu\/list|semak-pagi|order\/list/.test(x.label))) {
+  for (const r of results.filter((x) => /verifikasi|create|grow|cabang|menu\/list|semak-pagi|order\/list|order\/ringkasan/.test(x.label))) {
     console.log(`- ${r.label}: tables=`, JSON.stringify(r.tableCounts));
   }
 

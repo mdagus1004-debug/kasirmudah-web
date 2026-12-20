@@ -6433,6 +6433,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
       }
 
       // ORDER PROXY (/api/order/*)
+      const DEFAULT_ORDER_LIST_CUTOFF_DAYS = 2;
       if (path === '/api/order/list' && method === 'POST') {
         if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
@@ -6444,9 +6445,34 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           where.push('meja = ?');
           params.push(String(body.meja).trim());
         }
-        if (body?.cutoffIso && /^\d{4}-\d{2}-\d{2}T/.test(String(body.cutoffIso))) {
+        const rawCutoff = body?.cutoffIso !== undefined && body?.cutoffIso !== null ? String(body.cutoffIso).trim() : '';
+        const hasValidCutoff = !!(rawCutoff && /^\d{4}-\d{2}-\d{2}T/.test(rawCutoff) && Number.isFinite(Date.parse(rawCutoff)));
+        const rawEnd = body?.endIso !== undefined && body?.endIso !== null ? String(body.endIso).trim() : '';
+        const hasValidEnd = !!(rawEnd && /^\d{4}-\d{2}-\d{2}T/.test(rawEnd) && Number.isFinite(Date.parse(rawEnd)));
+        const wantsFull = !auth.isKatalog && auth.role === 'bos' && (body?.full === true || body?.rentangPenuh === true);
+        let truncated = false;
+        let defaultCutoffApplied = false;
+        let appliedCutoffIso = '';
+        if (wantsFull) {
+          if (hasValidCutoff) {
+            where.push('created_at >= ?');
+            params.push(rawCutoff);
+            appliedCutoffIso = rawCutoff;
+          }
+        } else if (hasValidCutoff) {
           where.push('created_at >= ?');
-          params.push(String(body.cutoffIso).trim());
+          params.push(rawCutoff);
+          appliedCutoffIso = rawCutoff;
+        } else {
+          appliedCutoffIso = new Date(Date.now() - DEFAULT_ORDER_LIST_CUTOFF_DAYS * 86400000).toISOString();
+          where.push('created_at >= ?');
+          params.push(appliedCutoffIso);
+          truncated = true;
+          defaultCutoffApplied = true;
+        }
+        if (hasValidEnd) {
+          where.push('created_at < ?');
+          params.push(rawEnd);
         }
         let rows = await d1All(env, 'orders', 'SELECT * FROM orders WHERE ' + where.join(' AND '), params);
         if (auth.isKatalog) {
@@ -6455,7 +6481,103 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             return st !== 'selesai' && st !== 'batal';
           });
         }
-        return json({ ok: true, rows });
+        const metaResp = {
+          ok: true,
+          rows,
+          truncated,
+          default_cutoff_applied: defaultCutoffApplied,
+          cutoff_iso: appliedCutoffIso || null,
+        };
+        if (wantsFull) metaResp.full = true;
+        if (hasValidEnd) metaResp.end_iso = rawEnd;
+        return json(metaResp);
+      }
+      if (path === '/api/order/ringkasan' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const tz = await getShopTimezone(env, auth.kode);
+        const rawTgl = String(body?.tanggal || '').trim();
+        const hariIni = /^\d{4}-\d{2}-\d{2}$/.test(rawTgl) ? rawTgl : formatYmdInTz(new Date(), tz);
+        const kemarin = addDaysYmd(hariIni, -1);
+        const bulanIni = hariIni.slice(0, 7);
+        let py = parseInt(bulanIni.slice(0, 4), 10);
+        let pm = parseInt(bulanIni.slice(5, 7), 10) - 1;
+        if (pm === 0) { pm = 12; py -= 1; }
+        const bulanLalu = String(py) + '-' + String(pm).padStart(2, '0');
+        const mPrevStartIso = localWallTimeToUtcIso(bulanLalu + '-01', 0, 0, 0, 0, tz);
+        const mCurrStartIso = localWallTimeToUtcIso(bulanIni + '-01', 0, 0, 0, 0, tz);
+        const mNextStartIso = localWallTimeToUtcIso(getNextMonthStartYmd(bulanIni + '-01'), 0, 0, 0, 0, tz);
+        const dayKeys = [];
+        const dayBounds = [];
+        for (let i = 6; i >= 0; i--) {
+          const ymd = addDaysYmd(hariIni, -i);
+          dayKeys.push(ymd);
+          dayBounds.push({
+            start: localWallTimeToUtcIso(ymd, 0, 0, 0, 0, tz),
+            end: localWallTimeToUtcIso(addDaysYmd(ymd, 1), 0, 0, 0, 0, tz),
+          });
+        }
+        const rawEnd = body?.endIso !== undefined && body?.endIso !== null ? String(body.endIso).trim() : '';
+        const hasValidEnd = !!(rawEnd && /^\d{4}-\d{2}-\d{2}T/.test(rawEnd) && Number.isFinite(Date.parse(rawEnd)));
+        const totExpr = 'CASE WHEN CAST(o.total AS REAL) > 0 THEN CAST(o.total AS REAL) ELSE COALESCE((SELECT m.harga FROM menus m WHERE m.kedai = o.kedai AND m.nama = o.menu LIMIT 1), 0) * CASE WHEN CAST(o.qty AS REAL) > 0 THEN CAST(o.qty AS REAL) ELSE 1 END END';
+        const whereSql = hasValidEnd
+          ? "o.kedai = ? AND o.status = 'selesai' AND o.created_at < ?"
+          : "o.kedai = ? AND o.status = 'selesai'";
+        const sqlParams = [
+          mCurrStartIso, mNextStartIso,
+          mPrevStartIso, mCurrStartIso,
+          dayBounds[5].start, dayBounds[5].end,
+          dayBounds[5].start, dayBounds[5].end,
+          dayBounds[0].start, dayBounds[0].end,
+          dayBounds[1].start, dayBounds[1].end,
+          dayBounds[2].start, dayBounds[2].end,
+          dayBounds[3].start, dayBounds[3].end,
+          dayBounds[4].start, dayBounds[4].end,
+          dayBounds[5].start, dayBounds[5].end,
+          dayBounds[6].start, dayBounds[6].end,
+          auth.kode,
+        ];
+        if (hasValidEnd) sqlParams.push(rawEnd);
+        const aggSql = `SELECT
+          COUNT(*) AS order_total,
+          COALESCE(SUM(${totExpr}), 0) AS omset_total,
+          COALESCE(SUM(CASE WHEN o.created_at >= ? AND o.created_at < ? THEN ${totExpr} ELSE 0 END), 0) AS omset_bulan_ini,
+          COALESCE(SUM(CASE WHEN o.created_at >= ? AND o.created_at < ? THEN ${totExpr} ELSE 0 END), 0) AS omset_bulan_lalu,
+          COALESCE(SUM(CASE WHEN o.created_at >= ? AND o.created_at < ? THEN ${totExpr} ELSE 0 END), 0) AS omset_kemarin,
+          COALESCE(SUM(CASE WHEN o.created_at >= ? AND o.created_at < ? THEN 1 ELSE 0 END), 0) AS order_kemarin,
+          COALESCE(SUM(CASE WHEN o.created_at >= ? AND o.created_at < ? THEN ${totExpr} ELSE 0 END), 0) AS omset_d0,
+          COALESCE(SUM(CASE WHEN o.created_at >= ? AND o.created_at < ? THEN ${totExpr} ELSE 0 END), 0) AS omset_d1,
+          COALESCE(SUM(CASE WHEN o.created_at >= ? AND o.created_at < ? THEN ${totExpr} ELSE 0 END), 0) AS omset_d2,
+          COALESCE(SUM(CASE WHEN o.created_at >= ? AND o.created_at < ? THEN ${totExpr} ELSE 0 END), 0) AS omset_d3,
+          COALESCE(SUM(CASE WHEN o.created_at >= ? AND o.created_at < ? THEN ${totExpr} ELSE 0 END), 0) AS omset_d4,
+          COALESCE(SUM(CASE WHEN o.created_at >= ? AND o.created_at < ? THEN ${totExpr} ELSE 0 END), 0) AS omset_d5,
+          COALESCE(SUM(CASE WHEN o.created_at >= ? AND o.created_at < ? THEN ${totExpr} ELSE 0 END), 0) AS omset_d6
+        FROM orders o
+        WHERE ${whereSql}`;
+        const row = (await d1First(env, 'orders', aggSql, sqlParams)) || {};
+        const omset7 = {};
+        for (let i = 0; i < 7; i++) {
+          omset7[dayKeys[i]] = roundUang(row['omset_d' + i] || 0);
+        }
+        return json({
+          ok: true,
+          tanggal: hariIni,
+          kemarin,
+          bulan_ini: bulanIni,
+          bulan_lalu: bulanLalu,
+          zona_waktu: tz,
+          end_iso: hasValidEnd ? rawEnd : null,
+          order_total: Number(row.order_total) || 0,
+          omset_total: roundUang(row.omset_total || 0),
+          omset_bulan_ini: roundUang(row.omset_bulan_ini || 0),
+          omset_bulan_lalu: roundUang(row.omset_bulan_lalu || 0),
+          omset_kemarin: roundUang(row.omset_kemarin || 0),
+          order_kemarin: Number(row.order_kemarin) || 0,
+          omset7,
+        });
       }
       if (path === '/api/order/get' && method === 'POST') {
         if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
