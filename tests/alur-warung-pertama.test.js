@@ -160,7 +160,7 @@ test('Alur warung pertama (6 langkah berurutan)', async ({ browser, request }) =
       await page.locator('#kodeWarungMasuk').fill(KODE_WARUNG);
       await page.locator('#pinMasuk').fill(PIN_BOS);
       await Promise.all([
-        page.waitForURL(/bos\.html/, { timeout: 20000 }),
+        page.waitForURL(/\/bos(\.html)?(\?|#|$)/, { timeout: 20000 }),
         page.locator('#t-masukPinBtn').click(),
       ]);
       await expect(page.locator('#bosContent')).toBeVisible({ timeout: 20000 });
