@@ -1,0 +1,63 @@
+name: D1 Migrations (Manual)
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Pilih tindakan migrasi D1 (list = cek saja, apply = terapkan)
+        required: true
+        type: choice
+        default: list
+        options:
+          - list
+          - apply
+
+permissions:
+  contents: read
+
+concurrency:
+  group: d1-migrations-warung-1
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout kode
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Validasi secret Cloudflare
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "GAGAL: secret CLOUDFLARE_API_TOKEN belum diisi di GitHub Actions Secrets."
+            exit 1
+          fi
+          if [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "GAGAL: secret CLOUDFLARE_ACCOUNT_ID belum diisi di GitHub Actions Secrets."
+            exit 1
+          fi
+
+      - name: Jalankan Wrangler D1 migrations
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CI: "true"
+          ACTION: ${{ inputs.action }}
+        run: |
+          if [ "$ACTION" = "apply" ]; then
+            echo "Menerapkan migrasi ke warung-1 (remote)..."
+            npx --yes wrangler d1 migrations apply warung-1 --remote
+            echo "--- Cek isi tabel d1_migrations ---"
+            npx --yes wrangler d1 execute warung-1 --remote --command "SELECT id, name, applied_at FROM d1_migrations ORDER BY id;"
+          else
+            echo "Mengecek status migrasi di warung-1 (remote)..."
+            npx --yes wrangler d1 migrations list warung-1 --remote
+          fi
