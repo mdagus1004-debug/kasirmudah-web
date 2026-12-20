@@ -472,6 +472,10 @@ button:disabled{opacity:.5;cursor:not-allowed}
   font-variant-numeric:tabular-nums;
   letter-spacing:-0.02em;
 }
+.bos-ringkasan-atas{margin-top:0;margin-bottom:14px}
+.bos-ringkasan-atas .omset-box{min-width:0}
+.bos-ringkasan-atas .omset-box b.bos-ringkasan-menu{font-size:15px;line-height:1.25;overflow-wrap:anywhere}
+.bos-ringkasan-atas .bos-ringkasan-sub{margin-top:4px;font-weight:500}
 .omset-summary-bar{
   margin-top:12px;
   padding-top:12px;

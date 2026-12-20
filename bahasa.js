@@ -302,7 +302,18 @@
       cabang_bayar_status_setup:'Status: Setup (belum aktif)',
       cabang_kosong:'Belum ada cawangan lain.',
       cabang_info_salin:'Menyalin menu, dapur, tetapan cukai & Meja 1-5 (tanpa staf, PIN, pesanan, stok).',
-      cabang_ok:'Cawangan berjaya dibuat:'
+      cabang_ok:'Cawangan berjaya dibuat:',
+      ringkasan_omzet_hari_ini:'Jualan Hari Ini',
+      ringkasan_transaksi_hari_ini:'Transaksi Hari Ini',
+      ringkasan_menu_terlaris:'Menu Terlaris',
+      ringkasan_stok_mau_habis:'Stok Hampir Habis',
+      ringkasan_vs_kemarin:'vs semalam',
+      ringkasan_kemarin_nol:'Semalam 0',
+      ringkasan_belum_transaksi:'Belum ada transaksi hari ini',
+      ringkasan_pesanan_selesai:'pesanan selesai',
+      ringkasan_terjual:'terjual',
+      ringkasan_stok_aman:'Stok aman',
+      ringkasan_menu_perlu_isi:'menu perlu diisi (≤5)'
     },
     id: {
       app_nama:'KasirMudah', masuk:'Masuk', keluar:'Keluar', batal:'Batal', hapus:'Hapus', edit:'Edit', tambah:'Tambah', simpan:'Simpan', cari:'Cari', tampilkan:'Tampilkan', refresh:'Refresh', print:'Print', salin:'Salin', kirim:'Kirim', tutup:'Tutup', lanjut:'Lanjut', kembali:'Kembali', pilih:'Pilih', belum_pilih:'Belum pilih', belum_ada:'Belum ada', loading:'Memuat...', offline:'OFFLINE', gagal:'Gagal', berhasil:'Berhasil', menghubungkan:'Menghubungkan...',
@@ -508,7 +519,18 @@
       cabang_bayar_status_setup:'Status: Setup (belum aktif)',
       cabang_kosong:'Belum ada cabang lain.',
       cabang_info_salin:'Menyalin menu, dapur, pengaturan pajak & Meja 1-5 (tanpa staf, PIN, order, stok).',
-      cabang_ok:'Cabang berhasil dibuat:'
+      cabang_ok:'Cabang berhasil dibuat:',
+      ringkasan_omzet_hari_ini:'Omzet Hari Ini',
+      ringkasan_transaksi_hari_ini:'Transaksi Hari Ini',
+      ringkasan_menu_terlaris:'Menu Terlaris',
+      ringkasan_stok_mau_habis:'Stok Mau Habis',
+      ringkasan_vs_kemarin:'vs kemarin',
+      ringkasan_kemarin_nol:'Kemarin 0',
+      ringkasan_belum_transaksi:'Belum ada transaksi hari ini',
+      ringkasan_pesanan_selesai:'pesanan selesai',
+      ringkasan_terjual:'terjual',
+      ringkasan_stok_aman:'Stok aman',
+      ringkasan_menu_perlu_isi:'menu perlu diisi (≤5)'
     },
     en: {
       app_nama:'KasirMudah', masuk:'Login', keluar:'Logout', batal:'Cancel', hapus:'Delete', edit:'Edit', tambah:'Add', simpan:'Save', cari:'Search', tampilkan:'Show', refresh:'Refresh', print:'Print', salin:'Copy', kirim:'Send', tutup:'Close', lanjut:'Continue', kembali:'Back', pilih:'Select', belum_pilih:'Not selected', belum_ada:'No data yet', loading:'Loading...', offline:'OFFLINE', gagal:'Failed', berhasil:'Success', menghubungkan:'Connecting...',
@@ -714,7 +736,18 @@
       cabang_bayar_status_setup:'Status: Setup (not active yet)',
       cabang_kosong:'No other branches yet.',
       cabang_info_salin:'Copies menus, kitchens, tax settings & Tables 1-5 (no staff, PIN, orders, stock).',
-      cabang_ok:'Branch created:'
+      cabang_ok:'Branch created:',
+      ringkasan_omzet_hari_ini:'Sales Today',
+      ringkasan_transaksi_hari_ini:'Transactions Today',
+      ringkasan_menu_terlaris:'Top Menu',
+      ringkasan_stok_mau_habis:'Low Stock',
+      ringkasan_vs_kemarin:'vs yesterday',
+      ringkasan_kemarin_nol:'Yesterday 0',
+      ringkasan_belum_transaksi:'No transactions today',
+      ringkasan_pesanan_selesai:'completed orders',
+      ringkasan_terjual:'sold',
+      ringkasan_stok_aman:'Stock is safe',
+      ringkasan_menu_perlu_isi:'items to restock (≤5)'
     }
   };
 

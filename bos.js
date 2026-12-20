@@ -2240,6 +2240,86 @@ let items = qrItems(); let html = items.map((it, i) => { let src = getQrSrc(i); 
 let w = window.open('', '_blank'); if(!w) return alert('Popup diblokir browser. Izinkan popup untuk mencetak QR.');
 w.document.write('<html><head><title>QR ' + esc(KODE) + '</title></head><body style="text-align:center;font-family:sans-serif">' + html + '</body></html>'); w.document.close(); setTimeout(function(){ w.print(); }, 500);
 }
+function renderRingkasanAtasBos(hargaMap){
+  let elOmzet = document.getElementById('ringkasanOmzetHariIni');
+  if(!elOmzet) return;
+  let elDelta = document.getElementById('ringkasanOmzetDelta');
+  let elTrx = document.getElementById('ringkasanTransaksiHariIni');
+  let elTrxSub = document.getElementById('ringkasanTransaksiSub');
+  let elTop = document.getElementById('ringkasanMenuTerlaris');
+  let elTopSub = document.getElementById('ringkasanMenuTerlarisSub');
+  let elStok = document.getElementById('ringkasanStokMauHabis');
+  let elStokSub = document.getElementById('ringkasanStokSub');
+
+  let hariIniAsli = tanggalJakartaHariIni(0);
+  let kemarinAsli = tanggalJakartaHariIni(-1);
+  let omzetHariIni = 0, omzetKemarin = 0, trxHariIni = 0;
+  let menuQty = {};
+
+  (db.orders || []).forEach(o => {
+    if(!o || o.status !== 'selesai') return;
+    let tgl = tanggalJakarta(o.created);
+    if(tgl !== hariIniAsli && tgl !== kemarinAsli) return;
+    let qty = Number(o.qty) || 1;
+    let total = Number(o.total) > 0 ? Number(o.total) : ((hargaMap && hargaMap[o.menu]) || 0) * qty;
+    if(tgl === hariIniAsli){
+      omzetHariIni += total;
+      trxHariIni++;
+      if(o.menu) menuQty[o.menu] = (menuQty[o.menu] || 0) + qty;
+    }else if(tgl === kemarinAsli){
+      omzetKemarin += total;
+    }
+  });
+
+  elOmzet.textContent = FM(omzetHariIni);
+  if(elDelta){
+    elDelta.className = 'bos-ringkasan-sub mono';
+    if(omzetKemarin > 0){
+      let pct = Math.round(((omzetHariIni - omzetKemarin) / omzetKemarin) * 1000) / 10;
+      let sign = pct > 0 ? '+' : '';
+      let arrow = pct > 0 ? '▲ ' : (pct < 0 ? '▼ ' : '');
+      elDelta.textContent = arrow + sign + pct + '% ' + TT('ringkasan_vs_kemarin', 'vs kemarin');
+      elDelta.classList.add(pct > 0 ? 'text-success' : (pct < 0 ? 'text-danger' : 'muted'));
+    }else if(omzetHariIni > 0){
+      elDelta.textContent = '▲ ' + TT('ringkasan_kemarin_nol', 'Kemarin 0');
+      elDelta.classList.add('text-success');
+    }else{
+      elDelta.textContent = '0% ' + TT('ringkasan_vs_kemarin', 'vs kemarin');
+      elDelta.classList.add('muted');
+    }
+  }
+
+  if(elTrx) elTrx.textContent = String(trxHariIni);
+  if(elTrxSub){
+    elTrxSub.textContent = trxHariIni > 0
+      ? TT('ringkasan_pesanan_selesai', 'pesanan selesai')
+      : TT('ringkasan_belum_transaksi', 'Belum ada transaksi hari ini');
+  }
+
+  let topMenu = Object.entries(menuQty).sort((a, b) => b[1] - a[1])[0];
+  if(elTop) elTop.textContent = topMenu ? topMenu[0] : '-';
+  if(elTopSub){
+    elTopSub.textContent = topMenu
+      ? (topMenu[1] + ' ' + TT('ringkasan_terjual', 'terjual'))
+      : TT('ringkasan_belum_transaksi', 'Belum ada transaksi hari ini');
+  }
+
+  let stokMauHabis = (db.menus || []).filter(m => {
+    if(!m || m.stok === null || m.stok === undefined || m.stok === '' || String(m.stok).trim() === '') return false;
+    let s = Number(m.stok);
+    return Number.isFinite(s) && s <= 5;
+  }).length;
+  if(elStok){
+    elStok.textContent = String(stokMauHabis);
+    elStok.className = 'mono ' + (stokMauHabis > 0 ? 'text-danger' : 'text-success');
+  }
+  if(elStokSub){
+    elStokSub.className = 'bos-ringkasan-sub ' + (stokMauHabis > 0 ? 'text-danger' : 'text-success');
+    elStokSub.textContent = stokMauHabis > 0
+      ? TT('ringkasan_menu_perlu_isi', 'menu perlu diisi (≤5)')
+      : TT('ringkasan_stok_aman', 'Stok aman');
+  }
+}
 function hitungOmset(){
 let harga = {}, modal = {}; db.menus.forEach(m => { harga[m.n] = m.h || 0; modal[m.n] = m.modal || 0; });
 let isRentang = !!(tanggalDari && tanggalSampai); let hariIni = isRentang ? tanggalDari : (tanggalDipilih || tanggalJakartaHariIni(0)); let label = isRentang ? (tanggalDari + ' s/d ' + tanggalSampai) : hariIni;
@@ -2248,6 +2328,7 @@ let bulanIni = hariIni.slice(0, 7); let y = parseInt(bulanIni.slice(0, 4), 10), 
 function masuk(t){ if(isRentang) return t >= tanggalDari && t <= tanggalSampai; return t === hariIni; }
 if(!document.getElementById('labelTanggal')) return;
 renderPanduanSetup();
+renderRingkasanAtasBos(harga);
 document.getElementById('labelTanggal').innerText = TT('menampilkan','Menampilkan') + ': ' + label;
 document.getElementById('labelOmsetHari').innerText = isRentang ? TT('omset_rentang','Omzet Rentang') : TT('omset_dipilih','Penjualan Terpilih');
 let omsetHari = 0, orderHari = 0, omsetKem = 0, orderKem = 0, omsetBulan = 0, omsetBulanLalu = 0, omsetTotal = 0, batalHari = 0, modalHari = 0, totalPorsi = 0;

@@ -66,6 +66,28 @@
   <div id="bannerPaket" class="banner-paket no-print"></div>
   <div id="bosContent" class="hidden">
     <div id="bosDashboard">
+      <section class="omset-grid bos-ringkasan-atas" id="bosRingkasanAtas" aria-label="Ringkasan hari ini">
+        <div class="omset-box">
+          <small data-i18n="ringkasan_omzet_hari_ini">Omzet Hari Ini</small>
+          <b id="ringkasanOmzetHariIni" class="mono">RM 0</b>
+          <small id="ringkasanOmzetDelta" class="bos-ringkasan-sub muted mono">0%</small>
+        </div>
+        <div class="omset-box">
+          <small data-i18n="ringkasan_transaksi_hari_ini">Transaksi Hari Ini</small>
+          <b id="ringkasanTransaksiHariIni" class="mono">0</b>
+          <small id="ringkasanTransaksiSub" class="bos-ringkasan-sub muted" data-i18n="ringkasan_belum_transaksi">Belum ada transaksi hari ini</small>
+        </div>
+        <div class="omset-box">
+          <small data-i18n="ringkasan_menu_terlaris">Menu Terlaris</small>
+          <b id="ringkasanMenuTerlaris" class="bos-ringkasan-menu">-</b>
+          <small id="ringkasanMenuTerlarisSub" class="bos-ringkasan-sub muted mono" data-i18n="ringkasan_belum_transaksi">Belum ada transaksi hari ini</small>
+        </div>
+        <div class="omset-box">
+          <small data-i18n="ringkasan_stok_mau_habis">Stok Mau Habis</small>
+          <b id="ringkasanStokMauHabis" class="mono text-success">0</b>
+          <small id="ringkasanStokSub" class="bos-ringkasan-sub text-success" data-i18n="ringkasan_stok_aman">Stok aman</small>
+        </div>
+      </section>
       <div class="card no-print" id="cardPanduanSetup">
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap">
           <div>
