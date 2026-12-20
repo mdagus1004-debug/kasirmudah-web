@@ -471,6 +471,26 @@ function makeMockD1(initialTables = {}) {
         .sort((a, b) => a.jam - b.jam);
       return { results: res, meta: { changes: 0 } };
     }
+    if (/^SELECT\b/i.test(q) && /CASE\s+WHEN\s+stok\s*>\s*0\s+THEN\s+1\s+ELSE\s+0\s+END\s+AS\s+_stok_ada/i.test(q) && /\bFROM\s+menus\b/i.test(q)) {
+      const wm = q.match(/\bWHERE\s+(.+)$/i);
+      const { fn } = buildFilter(wm ? wm[1] : '', params, 0);
+      const res = (tables.menus || []).filter(fn).map((r) => ({
+        id: r.id,
+        kedai: r.kedai,
+        nama: r.nama,
+        harga: r.harga,
+        dapur: r.dapur,
+        kategori: r.kategori,
+        diskon: r.diskon,
+        foto_url: r.foto_url,
+        cara_stok: r.cara_stok,
+        ditandai_habis: r.ditandai_habis,
+        created_at: r.created_at,
+        updated_at: r.updated_at,
+        _stok_ada: Number(r.stok) > 0 ? 1 : 0,
+      }));
+      return { results: res, meta: { changes: 0 } };
+    }
     let m = q.match(
       /^SELECT\s+(\*|[a-zA-Z0-9_,\s]+?)\s+FROM\s+([a-zA-Z0-9_]+)(?:\s+WHERE\s+(.+?))?(?:\s+ORDER\s+BY\s+(.+?))?(?:\s+LIMIT\s+(\d+))?$/i
     );
@@ -6272,12 +6292,12 @@ async function testBahanDanRincianPutaran3() {
       ],
       menus: [
         { id: 'mn_p3_manual', kedai: KODE_A, nama: 'Teh Tawar', harga: 4000, modal: 1000, dapur: 'Dapur', stok: 10, diskon: 0 },
-        { id: 'mn_p3_nasi', kedai: KODE_A, nama: 'Nasi Ayam', harga: 22000, modal: 12000, dapur: 'Dapur', stok: 0, diskon: 0 },
-        { id: 'mn_p3_manual50', kedai: KODE_A, nama: 'Nasi Ayam Jumbo', harga: 28000, modal: 15000, dapur: 'Dapur', stok: 50, diskon: 0 },
+        { id: 'mn_p3_nasi', kedai: KODE_A, nama: 'Nasi Ayam', harga: 22000, modal: 12000, dapur: 'Dapur', stok: 0, diskon: 0, cara_stok: 'resep' },
+        { id: 'mn_p3_manual50', kedai: KODE_A, nama: 'Nasi Ayam Jumbo', harga: 28000, modal: 15000, dapur: 'Dapur', stok: 50, diskon: 0, cara_stok: 'resep' },
         { id: 'mn_p3_b', kedai: KODE_B, nama: 'Menu B', harga: 10000, modal: 5000, dapur: 'Dapur', stok: 5, diskon: 0 },
       ],
       bahan: [
-        { id: 'bh_p3_b', kedai: KODE_B, nama: 'Gula B', satuan: 'g', stok: 1000, harga_beli: 15000 },
+        { id: 'bh_p3_b', kedai: KODE_B, nama: 'Gula B', satuan: 'gram', stok: 1000, harga_beli: 15000 },
       ],
     },
   });
@@ -6362,11 +6382,11 @@ async function testBahanDanRincianPutaran3() {
   assert.strictEqual(env.DB._tables.menus.find((m) => m.id === 'mn_p3_manual').stok, 8);
 
   // 4. Buat bahan Ayam 3000g & Beras 5000g (validasi kosong/dobel/awal), lalu pasang rincian Nasi Ayam -> 20 porsi
-  const emptyNama = await callWorker(worker, env, '/api/bahan/buat', 'POST', { nama: '   ', satuan: 'g' }, hBosA);
+  const emptyNama = await callWorker(worker, env, '/api/bahan/buat', 'POST', { nama: '   ', satuan: 'gram' }, hBosA);
   assert.strictEqual(emptyNama.status, 400);
 
   const buatAyam = await callWorker(worker, env, '/api/bahan/buat', 'POST', {
-    rowId: 'bh_ayam', nama: 'Ayam', satuan: 'g', stok_awal: 3000, harga_beli: 38000,
+    rowId: 'bh_ayam', nama: 'Ayam', satuan: 'gram', stok_awal: 3000, harga_beli: 38000,
   }, hBosA);
   assert.strictEqual(buatAyam.status, 200);
   assert.strictEqual(buatAyam.body.row.stok, 3000);
@@ -6374,17 +6394,17 @@ async function testBahanDanRincianPutaran3() {
   const psAwalAyam = env.DB._tables.pergerakan_stok.find((p) => p.bahan_id === 'bh_ayam' && p.jenis === 'awal');
   assert.ok(psAwalAyam && psAwalAyam.qty === 3000 && psAwalAyam.stok_sesudah === 3000);
 
-  const dupAyam = await callWorker(worker, env, '/api/bahan/buat', 'POST', { nama: 'ayam', satuan: 'g', stok_awal: 0 }, hBosA);
+  const dupAyam = await callWorker(worker, env, '/api/bahan/buat', 'POST', { nama: 'ayam', satuan: 'gram', stok_awal: 0 }, hBosA);
   assert.strictEqual(dupAyam.status, 409);
 
   const buatBeras = await callWorker(worker, env, '/api/bahan/buat', 'POST', {
-    rowId: 'bh_beras', nama: 'Beras', satuan: 'g', stok_awal: 5000, harga_beli: 14000,
+    rowId: 'bh_beras', nama: 'Beras', satuan: 'gram', stok_awal: 5000, harga_beli: 14000,
   }, hBosA);
   assert.strictEqual(buatBeras.status, 200);
 
   // Bahan stok_awal 0 tidak mencatat pergerakan awal
   const buatGaram = await callWorker(worker, env, '/api/bahan/buat', 'POST', {
-    rowId: 'bh_garam', nama: 'Garam', satuan: 'g', stok_awal: 0,
+    rowId: 'bh_garam', nama: 'Garam', satuan: 'gram', stok_awal: 0,
   }, hBosA);
   assert.strictEqual(buatGaram.status, 200);
   assert.strictEqual(env.DB._tables.pergerakan_stok.filter((p) => p.bahan_id === 'bh_garam').length, 0);
@@ -6582,7 +6602,7 @@ async function testBahanDanRincianPutaran3() {
   // 14. Riwayat bahan di /api/stok/riwayat + UI/helper bos.js & bos.html & bahasa.js
   const riwBahan = await callWorker(worker, env, '/api/stok/riwayat', 'POST', { bahan_id: 'bh_ayam', batas: 10 }, hBosA);
   assert.strictEqual(riwBahan.status, 200);
-  assert.ok(riwBahan.body.rows.length > 0 && riwBahan.body.rows.every((r) => r.bahan_id === 'bh_ayam' && r.nama_bahan === 'Ayam' && r.satuan_bahan === 'g'));
+  assert.ok(riwBahan.body.rows.length > 0 && riwBahan.body.rows.every((r) => r.bahan_id === 'bh_ayam' && r.nama_bahan === 'Ayam' && r.satuan_bahan === 'gram'));
 
   // 15. QR tunggu memotong bahan & split bill tidak menyentuh bahan
   const qrNasi = await callWorker(worker, env, '/api/order/create', 'POST', {
@@ -6616,9 +6636,9 @@ async function testBahanDanRincianPutaran3() {
   ), 20);
   assert.strictEqual(bosWrap.ctx.hitungPerkiraanPorsiLayar([], [{ id: 'a', stok: 100 }]), null);
   const histBahanHtml = bosWrap.ctx.renderBarisRiwayatStokHtml([
-    { bahan_id: 'bh_ayam', is_bahan: true, nama_bahan: 'Ayam', satuan_bahan: 'g', nama_menu: 'Nasi Ayam', jenis: 'jual', qty: -450, stok_sesudah: 2550, sebab: 'Order M5', created_at: '2026-12-18T08:00:00Z' },
+    { bahan_id: 'bh_ayam', is_bahan: true, nama_bahan: 'Ayam', satuan_bahan: 'gram', nama_menu: 'Nasi Ayam', jenis: 'jual', qty: -450, stok_sesudah: 2550, sebab: 'Order M5', created_at: '2026-12-18T08:00:00Z' },
   ], true, false);
-  assert.ok(histBahanHtml.includes('Ayam') && histBahanHtml.includes('-450 g') && histBahanHtml.includes('2550 g'));
+  assert.ok(histBahanHtml.includes('Ayam') && histBahanHtml.includes('-450 gram') && histBahanHtml.includes('2550 gram'));
   for (const lang of ['ms', 'id', 'en']) {
     bosWrap.ctx.window.setBahasa(lang);
     assert.ok(bosWrap.ctx.window.T('daftar_bahan') && bosWrap.ctx.window.T('label_dari_bahan') && bosWrap.ctx.window.T('panel_rincian_menu'));
@@ -6735,13 +6755,13 @@ async function testMesinGrowPutaran4() {
 
   const bahanSeed = [
     // stok 700, pakai 3500 dalam 7d -> laju 500/hari -> sisa 1.4 hari (masuk)
-    { id: 'bh_ayam', kedai: KODE_A, nama: 'Ayam Fillet', satuan: 'g', stok: 700, harga_beli: 40, created_at: d20Iso, updated_at: d20Iso },
+    { id: 'bh_ayam', kedai: KODE_A, nama: 'Ayam Fillet', satuan: 'gram', stok: 700, harga_beli: 40, created_at: d20Iso, updated_at: d20Iso },
     // stok 10000, pakai 700 -> sisa 100 hari (aman)
-    { id: 'bh_gula', kedai: KODE_A, nama: 'Gula Pasir', satuan: 'g', stok: 10000, harga_beli: 15, created_at: d20Iso, updated_at: d20Iso },
+    { id: 'bh_gula', kedai: KODE_A, nama: 'Gula Pasir', satuan: 'gram', stok: 10000, harga_beli: 15, created_at: d20Iso, updated_at: d20Iso },
     // stok 50, pakai 0 (hanya ada masuk & jual >7d) -> tidak masuk
-    { id: 'bh_garam', kedai: KODE_A, nama: 'Garam', satuan: 'g', stok: 50, harga_beli: 5, created_at: d20Iso, updated_at: d20Iso },
+    { id: 'bh_garam', kedai: KODE_A, nama: 'Garam', satuan: 'gram', stok: 50, harga_beli: 5, created_at: d20Iso, updated_at: d20Iso },
     // Warung B
-    { id: 'bh_b', kedai: KODE_B, nama: 'Bahan Rahasia B', satuan: 'g', stok: 1, harga_beli: 1, created_at: d20Iso, updated_at: d20Iso },
+    { id: 'bh_b', kedai: KODE_B, nama: 'Bahan Rahasia B', satuan: 'gram', stok: 1, harga_beli: 1, created_at: d20Iso, updated_at: d20Iso },
   ];
   const d3Iso = atLocalIso(d3Ymd, 12, 5, 0);
   const pergerakanSeed = [
@@ -6808,7 +6828,7 @@ async function testMesinGrowPutaran4() {
     ], label + ' stok_habis');
     // 8. bahan_menipis: hanya Ayam Fillet (700 / (3500/7) = 1.4)
     assert.deepStrictEqual(a.bahan_menipis, [
-      { nama: 'Ayam Fillet', stok: 700, satuan: 'g', sisa_hari: 1.4 },
+      { nama: 'Ayam Fillet', stok: 700, satuan: 'gram', sisa_hari: 1.4 },
     ], label + ' bahan_menipis');
     // 9. jam_ramai: jam 12 dengan >= 10 pesanan, per_jam 24 slot (0..23)
     assert.strictEqual(a.jam_ramai.jam, 12, label + ' jam puncak');
@@ -8635,7 +8655,7 @@ async function testKunciPaketModeAwalDanDemoGrow() {
         { id: 'o_pr_1', kedai: K_PRO, status: 'selesai', menu: 'Teh Tarik Pro', qty: 2, harga: 4, total: 8, created_at: nowIso },
       ],
       bahan: [
-        { id: 'b_st_1', kedai: K_START, nama: 'Mee Kuning', satuan: 'kg', stok: 5, harga_satuan: 4, aktif: 1, updated_at: nowIso },
+        { id: 'b_st_1', kedai: K_START, nama: 'Mee Kuning', satuan: 'kilo', stok: 5, harga_satuan: 4, aktif: 1, updated_at: nowIso },
       ],
     },
   });
@@ -10678,6 +10698,333 @@ async function testAiResitOtomatisDanTelegramWebhook() {
   }
 }
 
+async function testTahap2SatuanDanKonversi() {
+  const { default: worker, hashPin } = await getWorkerMod();
+  const KODE = 'KM-T2-A';
+  const env = makeMockWorkerEnv({
+    tables: {
+      licenses: [
+        { id: 'lic_t2', kode_warung: KODE, email_pembeli: 'bos@t2.test', nama_warung: 'Warung T2', tier: 'RM 99', paket: 'Bulanan', aktif: 1, katalog: 1, pin_bos: await hashPin('1234'), sampai_tanggal: '2099-12-31' },
+      ],
+      stafs: [
+        { id: 'st_t2_kas', kedai: KODE, nama: 'Kasir T2', peran: 'Kasir', pin: await hashPin('2222'), dapur: '' },
+        { id: 'st_t2_pel', kedai: KODE, nama: 'Pelayan T2', peran: 'Pelayan', pin: await hashPin('1111'), dapur: '' },
+        { id: 'st_t2_dap', kedai: KODE, nama: 'Dapur T2', peran: 'Dapur', pin: await hashPin('3333'), dapur: 'Dapur' },
+      ],
+      menus: [
+        { id: 'm_t2_1', kedai: KODE, nama: 'Ayam Bakar', harga: 25000, modal: 12000, dapur: 'Dapur', stok: 0, diskon: 0, cara_stok: 'resep' },
+        { id: 'm_t2_2', kedai: KODE, nama: 'Ayam Goreng', harga: 24000, modal: 11000, dapur: 'Dapur', stok: 0, diskon: 0, cara_stok: 'resep' },
+        { id: 'm_t2_3', kedai: KODE, nama: 'Soto Ayam', harga: 20000, modal: 10000, dapur: 'Dapur', stok: 0, diskon: 0, cara_stok: 'resep' },
+        { id: 'm_t2_susu', kedai: KODE, nama: 'Susu Kocok', harga: 12000, modal: 5000, dapur: 'Bar', stok: 0, diskon: 0, cara_stok: 'resep' },
+        { id: 'm_t2_porsi', kedai: KODE, nama: 'Es Teh Porsi', harga: 5000, modal: 1000, dapur: 'Bar', stok: 10, diskon: 0, cara_stok: 'porsi' },
+        { id: 'm_t2_seri', kedai: KODE, nama: 'Menu Seri', harga: 18000, modal: 9000, dapur: 'Dapur', stok: 0, diskon: 0, cara_stok: 'resep' },
+      ],
+      bahan: [],
+      rincian_menu: [],
+    },
+  });
+
+  const bosLogin = await callWorker(worker, env, '/api/auth/login-pin', 'POST', { kode_warung: KODE, peran: 'bos', pin: '1234' }, { 'cf-connecting-ip': '10.2.0.1' });
+  const kasLogin = await callWorker(worker, env, '/api/auth/login-pin', 'POST', { kode_warung: KODE, peran: 'kasir', pin: '2222' }, { 'cf-connecting-ip': '10.2.0.2' });
+  const pelLogin = await callWorker(worker, env, '/api/auth/login-pin', 'POST', { kode_warung: KODE, peran: 'pelayan', pin: '1111' }, { 'cf-connecting-ip': '10.2.0.3' });
+  const dapLogin = await callWorker(worker, env, '/api/auth/login-pin', 'POST', { kode_warung: KODE, peran: 'dapur', pin: '3333' }, { 'cf-connecting-ip': '10.2.0.4' });
+  const hBos = { 'X-Shop-Token': bosLogin.body.token };
+  const hKas = { 'X-Shop-Token': kasLogin.body.token };
+  const hPel = { 'X-Shop-Token': pelLogin.body.token };
+  const hDap = { 'X-Shop-Token': dapLogin.body.token };
+
+  // (a) Satuan di luar daftar tetap ditolak server & UI bos.html memakai <select> 7 satuan tetap
+  for (const badSat of ['', 'g', 'kg', 'ikat', 'ons', 'tbsp']) {
+    const rBad = await callWorker(worker, env, '/api/bahan/buat', 'POST', { nama: 'Bad ' + badSat, satuan: badSat, stok_awal: 1 }, hBos);
+    assert.strictEqual(rBad.status, 400, `Satuan '${badSat}' harus ditolak server`);
+  }
+  const rNeg = await callWorker(worker, env, '/api/bahan/buat', 'POST', { nama: 'Negatif', satuan: 'gram', stok_awal: -1 }, hBos);
+  assert.strictEqual(rNeg.status, 400, 'Stok awal negatif harus ditolak server');
+
+  const bosHtml = fs.readFileSync(path.join(ROOT, 'bos.html'), 'utf8');
+  assert.ok(bosHtml.includes('<select id="inBahanBaruSatuan">'), 'bos.html harus memakai select #inBahanBaruSatuan');
+  assert.ok(!bosHtml.includes('g, ml, biji, ikat'), 'bos.html tidak boleh punya placeholder lama g, ml, biji, ikat');
+  for (const u of ['gram', 'kilo', 'ml', 'liter', 'pcs', 'potong', 'biji']) {
+    assert.ok(bosHtml.includes(`value="${u}"`), `Option ${u} wajib ada di #inBahanBaruSatuan`);
+  }
+  const bahasaSrc = fs.readFileSync(path.join(ROOT, 'bahasa.js'), 'utf8');
+  assert.ok(!bahasaSrc.includes('g, ml, biji, ikat') && !bahasaSrc.includes('g, ml, pcs, bunch'), 'bahasa.js harus bersih dari placeholder lama');
+
+  // Uji UI bos.js menolak satuan di luar daftar
+  const bosWrap = setupApiCtx({ tablesData: {} });
+  bosWrap.ctx.localStorage.setItem('bahasa_hp', 'id');
+  loadScript(bosWrap.ctx, 'license.js');
+  loadScript(bosWrap.ctx, 'bahasa.js');
+  loadScript(bosWrap.ctx, 'offline.js');
+  bosWrap.ctx.setKodeWarung(KODE);
+  seedShopTokens(bosWrap.ctx, KODE);
+  loadBootedModule(bosWrap.ctx, 'bos.js');
+  const elMap = {
+    inBahanBaruNama: { value: 'Daun Bawang', textContent: '' },
+    inBahanBaruSatuan: { value: 'ikat', textContent: '' },
+    inBahanBaruStokAwal: { value: '5', textContent: '' },
+    inBahanBaruHargaBeli: { value: '', textContent: '' },
+    bahanBaruErr: { value: '', textContent: '' },
+    btnSimpanBahanBaru: { value: '', textContent: 'Simpan Bahan', disabled: false, dataset: {}, classList: { add() {}, remove() {}, toggle() {}, contains: () => false } },
+  };
+  const origGetById = bosWrap.ctx.document.getElementById;
+  bosWrap.ctx.document.getElementById = (id) => elMap[id] || null;
+  let calledApi = false;
+  const origApiPost = bosWrap.ctx.apiPost;
+  bosWrap.ctx.apiPost = async (...args) => { calledApi = true; return origApiPost(...args); };
+  await bosWrap.ctx.simpanBahanBaru(elMap.btnSimpanBahanBaru);
+  assert.strictEqual(calledApi, false, 'UI bos.js harus menolak satuan di luar daftar tetap sebelum panggil server');
+  assert.ok(elMap.bahanBaruErr.textContent.length > 0, 'UI bos.js harus menampilkan pesan error satuan wajib');
+  bosWrap.ctx.apiPost = origApiPost;
+  bosWrap.ctx.document.getElementById = origGetById;
+
+  // Buat bahan valid
+  const rAyam = await callWorker(worker, env, '/api/bahan/buat', 'POST', { rowId: 'b_t2_ayam', nama: 'Ayam', satuan: 'kilo', stok_awal: 2 }, hBos);
+  assert.strictEqual(rAyam.status, 200);
+  const rSusu = await callWorker(worker, env, '/api/bahan/buat', 'POST', { rowId: 'b_t2_susu', nama: 'Susu', satuan: 'liter', stok_awal: 1 }, hBos);
+  assert.strictEqual(rSusu.status, 200);
+  const rRoti = await callWorker(worker, env, '/api/bahan/buat', 'POST', { rowId: 'b_t2_roti', nama: 'Roti', satuan: 'pcs', stok_awal: 10 }, hBos);
+  assert.strictEqual(rRoti.status, 200);
+  const rA = await callWorker(worker, env, '/api/bahan/buat', 'POST', { rowId: 'b_t2_a', nama: 'Cabai', satuan: 'gram', stok_awal: 100 }, hBos);
+  assert.strictEqual(rA.status, 200);
+  const rB = await callWorker(worker, env, '/api/bahan/buat', 'POST', { rowId: 'b_t2_b', nama: 'Bawang', satuan: 'gram', stok_awal: 100 }, hBos);
+  assert.strictEqual(rB.status, 200);
+  const rPres = await callWorker(worker, env, '/api/bahan/buat', 'POST', { rowId: 'b_t2_pres', nama: 'Tepung', satuan: 'kilo', stok_awal: 3 }, hBos);
+  assert.strictEqual(rPres.status, 200);
+
+  // (b) Ubah satuan bahan tersimpan ditolak server
+  const chgTambah = await callWorker(worker, env, '/api/bahan/tambah', 'POST', { bahan_id: 'b_t2_ayam', jumlah: 1, sebab: 'Tes', satuan: 'gram' }, hBos);
+  assert.strictEqual(chgTambah.status, 400, '/api/bahan/tambah harus menolak perubahan satuan');
+  const chgAtur = await callWorker(worker, env, '/api/bahan/atur', 'POST', { bahan_id: 'b_t2_ayam', stok_baru: 2, sebab: 'Tes', satuan: 'gram' }, hBos);
+  assert.strictEqual(chgAtur.status, 400, '/api/bahan/atur harus menolak perubahan satuan');
+  assert.strictEqual(env.DB._tables.bahan.find((b) => b.id === 'b_t2_ayam').satuan, 'kilo');
+
+  // (f) Rincian tidak sekeluarga & qty <= 0 ditolak server
+  const rMismatch = await callWorker(worker, env, '/api/rincian/atur', 'POST', {
+    menu_id: 'm_t2_1', rincian: [{ bahan_id: 'b_t2_roti', qty: 10, satuan: 'gram' }],
+  }, hBos);
+  assert.strictEqual(rMismatch.status, 400, 'Bahan pcs dengan rincian gram harus ditolak server');
+  const rZeroQty = await callWorker(worker, env, '/api/rincian/atur', 'POST', {
+    menu_id: 'm_t2_1', rincian: [{ bahan_id: 'b_t2_ayam', qty: 0, satuan: 'gram' }],
+  }, hBos);
+  assert.strictEqual(rZeroQty.status, 400, 'Qty seporsi 0 harus ditolak server');
+  const rNegQty = await callWorker(worker, env, '/api/rincian/atur', 'POST', {
+    menu_id: 'm_t2_1', rincian: [{ bahan_id: 'b_t2_ayam', qty: -50, satuan: 'gram' }],
+  }, hBos);
+  assert.strictEqual(rNegQty.status, 400, 'Qty seporsi negatif harus ditolak server');
+
+  // (c) Ayam 2 kilo, seporsi 150 gram -> porsi 13, pembatas Ayam
+  const setM1 = await callWorker(worker, env, '/api/rincian/atur', 'POST', {
+    menu_id: 'm_t2_1', rincian: [{ bahan_id: 'b_t2_ayam', qty: 150, satuan: 'gram' }],
+  }, hBos);
+  assert.strictEqual(setM1.status, 200);
+  assert.strictEqual(setM1.body.stok_baru, 13);
+  assert.deepStrictEqual(setM1.body.pembatas, ['Ayam']);
+  assert.strictEqual(setM1.body.rincian[0].satuan, 'gram');
+  assert.strictEqual(setM1.body.rincian[0].satuan_bahan, 'kilo');
+
+  // Preview bos.js sadar konversi & keluarga satuan
+  assert.strictEqual(bosWrap.ctx.hitungPerkiraanPorsiLayar(
+    [{ bahan_id: 'b_t2_ayam', qty: 150, satuan: 'gram' }],
+    [{ id: 'b_t2_ayam', nama: 'Ayam', stok: 2, satuan: 'kilo' }]
+  ), 13);
+  const detailSeriLayar = bosWrap.ctx.hitungDetailPerkiraanPorsiLayar(
+    [{ bahan_id: 'a', qty: 20, satuan: 'gram' }, { bahan_id: 'b', qty: 20, satuan: 'gram' }],
+    [{ id: 'a', nama: 'Cabai', stok: 100, satuan: 'gram' }, { id: 'b', nama: 'Bawang', stok: 100, satuan: 'gram' }]
+  );
+  assert.strictEqual(detailSeriLayar.porsi, 5);
+  assert.deepStrictEqual(Array.from(detailSeriLayar.pembatas), ['Bawang', 'Cabai']);
+  assert.strictEqual(bosWrap.ctx.hitungPerkiraanPorsiLayar(
+    [{ bahan_id: 'b_t2_roti', qty: 10, satuan: 'gram' }],
+    [{ id: 'b_t2_roti', nama: 'Roti', stok: 10, satuan: 'pcs' }]
+  ), null);
+  assert.deepStrictEqual(Array.from(bosWrap.ctx.getSatuanSekeluargaLayar('kilo')), ['gram', 'kilo']);
+  assert.deepStrictEqual(Array.from(bosWrap.ctx.getSatuanSekeluargaLayar('liter')), ['ml', 'liter']);
+  assert.deepStrictEqual(Array.from(bosWrap.ctx.getSatuanSekeluargaLayar('pcs')), ['pcs']);
+
+  // (e) Susu 1 liter, seporsi 200 ml -> porsi 5
+  const setSusu = await callWorker(worker, env, '/api/rincian/atur', 'POST', {
+    menu_id: 'm_t2_susu', rincian: [{ bahan_id: 'b_t2_susu', qty: 200, satuan: 'ml' }],
+  }, hBos);
+  assert.strictEqual(setSusu.status, 200);
+  assert.strictEqual(setSusu.body.stok_baru, 5);
+  assert.deepStrictEqual(setSusu.body.pembatas, ['Susu']);
+
+  // Seri pembatas: Cabai 100g/20g = 5 dan Bawang 100g/20g = 5 -> tampilkan semua
+  const setSeri = await callWorker(worker, env, '/api/rincian/atur', 'POST', {
+    menu_id: 'm_t2_seri', rincian: [
+      { bahan_id: 'b_t2_a', qty: 20, satuan: 'gram' },
+      { bahan_id: 'b_t2_b', qty: 20, satuan: 'gram' },
+    ],
+  }, hBos);
+  assert.strictEqual(setSeri.status, 200);
+  assert.strictEqual(setSeri.body.stok_baru, 5);
+  assert.deepStrictEqual(setSeri.body.pembatas, ['Bawang', 'Cabai']);
+
+  // (g) Ayam dipakai 3 menu kira resep: ketiganya bertanda berbagi, satu laku porsi dua lain ikut turun
+  const setM2 = await callWorker(worker, env, '/api/rincian/atur', 'POST', {
+    menu_id: 'm_t2_2', rincian: [{ bahan_id: 'b_t2_ayam', qty: 150, satuan: 'gram' }],
+  }, hBos);
+  const setM3 = await callWorker(worker, env, '/api/rincian/atur', 'POST', {
+    menu_id: 'm_t2_3', rincian: [{ bahan_id: 'b_t2_ayam', qty: 150, satuan: 'gram' }],
+  }, hBos);
+  assert.strictEqual(setM2.status, 200);
+  assert.strictEqual(setM3.status, 200);
+  assert.strictEqual(setM3.body.berbagi, true);
+
+  // (d) Pesan 1 Ayam Bakar: ayam berkurang tepat 150 gram (2 -> 1.85 eksak), porsi semua 3 menu jadi 12
+  const ord1 = await callWorker(worker, env, '/api/order/create', 'POST', {
+    kode_warung: KODE, rowId: 'ord_t2_1',
+    data: { meja: 'M1', menu: 'Ayam Bakar', menu_id: 'm_t2_1', qty: 1, harga: '25000', total: '25000' },
+  }, hKas);
+  assert.strictEqual(ord1.status, 200);
+  const ayamAfter = env.DB._tables.bahan.find((b) => b.id === 'b_t2_ayam');
+  assert.strictEqual(ayamAfter.stok, 1.85, 'Ayam harus tepat 1.85 kilo tanpa 1.8499999999999999');
+  assert.strictEqual(String(ayamAfter.stok), '1.85');
+  assert.strictEqual(env.DB._tables.menus.find((m) => m.id === 'm_t2_1').stok, 12);
+  assert.strictEqual(env.DB._tables.menus.find((m) => m.id === 'm_t2_2').stok, 12);
+  assert.strictEqual(env.DB._tables.menus.find((m) => m.id === 'm_t2_3').stok, 12);
+
+  // Retur sadar konversi: batal ord_t2_1 -> ayam kembali tepat 2 kilo, porsi kembali 13
+  const btlOrd1 = await callWorker(worker, env, '/api/order/update', 'POST', {
+    kode_warung: KODE, id: 'ord_t2_1', data: { status: 'batal' },
+  }, hKas);
+  assert.strictEqual(btlOrd1.status, 200);
+  assert.strictEqual(env.DB._tables.bahan.find((b) => b.id === 'b_t2_ayam').stok, 2);
+  assert.strictEqual(env.DB._tables.menus.find((m) => m.id === 'm_t2_1').stok, 13);
+  assert.strictEqual(env.DB._tables.menus.find((m) => m.id === 'm_t2_2').stok, 13);
+  assert.strictEqual(env.DB._tables.menus.find((m) => m.id === 'm_t2_3').stok, 13);
+
+  // Presisi eksak: 3 kilo - 1.15 kilo = 1.85 (bukan 1.8499999999999999)
+  await callWorker(worker, env, '/api/rincian/atur', 'POST', {
+    menu_id: 'm_t2_1', rincian: [{ bahan_id: 'b_t2_pres', qty: 1150, satuan: 'gram' }],
+  }, hBos);
+  const ordPres = await callWorker(worker, env, '/api/order/create', 'POST', {
+    kode_warung: KODE, rowId: 'ord_t2_pres',
+    data: { meja: 'M1', menu: 'Ayam Bakar', menu_id: 'm_t2_1', qty: 1, harga: '25000', total: '25000' },
+  }, hKas);
+  assert.strictEqual(ordPres.status, 200);
+  const tepAfter = env.DB._tables.bahan.find((b) => b.id === 'b_t2_pres');
+  assert.strictEqual(tepAfter.stok, 1.85);
+  assert.strictEqual(String(tepAfter.stok), '1.85');
+  // Kembalikan resep m_t2_1 ke Ayam agar 3 menu berbagi Ayam lagi
+  await callWorker(worker, env, '/api/order/update', 'POST', { kode_warung: KODE, id: 'ord_t2_pres', data: { status: 'batal' } }, hKas);
+  await callWorker(worker, env, '/api/rincian/atur', 'POST', {
+    menu_id: 'm_t2_1', rincian: [{ bahan_id: 'b_t2_ayam', qty: 150, satuan: 'gram' }],
+  }, hBos);
+
+  // (h) Menu kira porsi tidak berubah sama sekali & tidak dikirim pembatas/berbagi
+  const listBos = await callWorker(worker, env, '/api/menu/list', 'POST', { kode_warung: KODE }, hBos);
+  const listKas = await callWorker(worker, env, '/api/menu/list', 'POST', { kode_warung: KODE }, hKas);
+  const listPel = await callWorker(worker, env, '/api/menu/list', 'POST', { kode_warung: KODE }, hPel);
+  assert.strictEqual(listBos.status, 200);
+  for (const lst of [listBos, listKas, listPel]) {
+    const porsiM = lst.body.rows.find((m) => m.id === 'm_t2_porsi');
+    assert.strictEqual(porsiM.stok, 10);
+    assert.strictEqual('pembatas' in porsiM, false);
+    assert.strictEqual('berbagi' in porsiM, false);
+    for (const id of ['m_t2_1', 'm_t2_2', 'm_t2_3']) {
+      const rm = lst.body.rows.find((m) => m.id === id);
+      assert.strictEqual(rm.cukup_porsi, 13);
+      assert.deepStrictEqual(rm.pembatas, ['Ayam']);
+      assert.strictEqual(rm.berbagi, true);
+    }
+    const seriM = lst.body.rows.find((m) => m.id === 'm_t2_seri');
+    assert.deepStrictEqual(seriM.pembatas, ['Bawang', 'Cabai']);
+    assert.strictEqual(seriM.berbagi, false);
+  }
+
+  // (i) Katalog pelanggan dan sesi dapur tidak menerima angka bahan, nama pembatas, atau tanda berbagi (termasuk pesan error)
+  const listDap = await callWorker(worker, env, '/api/menu/list', 'POST', { kode_warung: KODE }, hDap);
+  assert.strictEqual(listDap.status, 200);
+  for (const m of listDap.body.rows) {
+    assert.strictEqual('pembatas' in m, false, 'dapur tidak boleh menerima pembatas');
+    assert.strictEqual('berbagi' in m, false, 'dapur tidak boleh menerima berbagi');
+    assert.strictEqual('cukup_porsi' in m, false, 'dapur tidak boleh menerima cukup_porsi');
+    assert.strictEqual('berbagi_bahan' in m, false, 'dapur tidak boleh menerima berbagi_bahan');
+  }
+  const listKat = await callWorker(worker, env, '/api/menu/list', 'POST', { kode_warung: KODE, source: 'katalog' });
+  assert.strictEqual(listKat.status, 200);
+  for (const m of listKat.body.rows) {
+    assert.strictEqual('pembatas' in m, false, 'katalog tidak boleh menerima pembatas');
+    assert.strictEqual('berbagi' in m, false, 'katalog tidak boleh menerima berbagi');
+    assert.strictEqual('cukup_porsi' in m, false, 'katalog tidak boleh menerima cukup_porsi');
+    assert.strictEqual('berbagi_bahan' in m, false, 'katalog tidak boleh menerima berbagi_bahan');
+  }
+
+  // Pesan error stok habis di katalog tidak boleh membocorkan nama/angka bahan
+  const errKat = await callWorker(worker, env, '/api/order/create', 'POST', {
+    kode_warung: KODE, source: 'katalog', rowId: 'ord_t2_err_kat',
+    data: { meja: 'M2', menu: 'Ayam Bakar', menu_id: 'm_t2_1', qty: 99, harga: '25000', total: '2475000' },
+  });
+  assert.strictEqual(errKat.status, 400);
+  assert.strictEqual(errKat.body.insufficientStock, true);
+  const errKatMsg = String(errKat.body && errKat.body.error || '').toLowerCase();
+  const errKatNoMenu = errKatMsg.replace('ayam bakar', '');
+  assert.ok(
+    !errKatNoMenu.includes('bahan') && !errKatNoMenu.includes('ayam') && !errKatNoMenu.includes('kilo') && !errKatNoMenu.includes('gram') && !errKatNoMenu.includes('sisa') && !errKatNoMenu.includes('butuh') && !/\d/.test(errKatNoMenu),
+    'Error katalog tidak boleh bocor bahan: ' + errKatMsg
+  );
+
+  // Pesan error stok habis di sesi dapur tidak boleh membocorkan nama/angka bahan
+  const errDap = await callWorker(worker, env, '/api/order/create', 'POST', {
+    kode_warung: KODE, rowId: 'ord_t2_err_dap',
+    data: { meja: 'M2', menu: 'Ayam Bakar', menu_id: 'm_t2_1', qty: 99, harga: '25000', total: '2475000' },
+  }, hDap);
+  assert.ok(errDap.status === 403 || errDap.status === 400, 'Status dapur harus 403 atau 400, dapat: ' + errDap.status);
+  const errDapMsg = String(errDap.body && errDap.body.error || '').toLowerCase();
+  const errDapNoMenu = errDapMsg.replace('ayam bakar', '');
+  assert.ok(
+    !errDapNoMenu.includes('bahan') && !errDapNoMenu.includes('ayam') && !errDapNoMenu.includes('kilo') && !errDapNoMenu.includes('gram') && !errDapNoMenu.includes('sisa') && !errDapNoMenu.includes('butuh') && !/\d/.test(errDapNoMenu),
+    'Error dapur tidak boleh bocor bahan: ' + errDapMsg
+  );
+
+  // Sementara bos/kasir tetap menerima detail kekurangan bahan yang jelas
+  const errKas = await callWorker(worker, env, '/api/order/create', 'POST', {
+    kode_warung: KODE, rowId: 'ord_t2_err_kas',
+    data: { meja: 'M2', menu: 'Ayam Bakar', menu_id: 'm_t2_1', qty: 99, harga: '25000', total: '2475000' },
+  }, hKas);
+  assert.strictEqual(errKas.status, 400);
+  assert.strictEqual(errKas.body.insufficientStock, true);
+  assert.ok(String(errKas.body && errKas.body.error || '').includes('Ayam'), 'Error kasir boleh menyebut bahan pembatas');
+
+  // Cek tampilan bos.js, kasir.js, pelayan.js memiliki markup cukup/pembatas/berbagi hanya untuk resep
+  const kasirSrc = fs.readFileSync(path.join(ROOT, 'kasir.js'), 'utf8');
+  const pelayanSrc = fs.readFileSync(path.join(ROOT, 'pelayan.js'), 'utf8');
+  const bosSrc = fs.readFileSync(path.join(ROOT, 'bos.js'), 'utf8');
+  assert.ok(kasirSrc.includes("TT('cukup_porsi'") && kasirSrc.includes("TT('menu_pembatas_label'") && kasirSrc.includes("TT('berbagi'"));
+  assert.ok(pelayanSrc.includes("TT('cukup_porsi'") && pelayanSrc.includes("TT('menu_pembatas_label'") && pelayanSrc.includes("TT('berbagi'"));
+  assert.ok(bosSrc.includes("TT('cukup_porsi'") && bosSrc.includes("TT('menu_pembatas_label'") && bosSrc.includes("TT('berbagi'"));
+
+  // (k) Pasang rincian ke menu kira porsi & menu tanpa cara_stok ditolak server, rincian tidak tersimpan, stok tidak berubah
+  const rPorsiRinc = await callWorker(worker, env, '/api/rincian/atur', 'POST', {
+    menu_id: 'm_t2_porsi', rincian: [{ bahan_id: 'b_t2_ayam', qty: 100, satuan: 'gram' }],
+  }, hBos);
+  assert.strictEqual(rPorsiRinc.status, 400, 'Pasang rincian ke menu kira porsi wajib ditolak server');
+  assert.strictEqual(env.DB._tables.rincian_menu.filter((r) => r.menu_id === 'm_t2_porsi').length, 0, 'Rincian tidak boleh tersimpan pada menu kira porsi');
+  assert.strictEqual(env.DB._tables.menus.find((m) => m.id === 'm_t2_porsi').stok, 10, 'Stok menu kira porsi tidak boleh berubah');
+
+  env.DB._tables.menus.push({ id: 'm_t2_tanpa_cara', kedai: KODE, nama: 'Menu Rusak', harga: 10000, modal: 5000, dapur: 'Dapur', stok: 7, diskon: 0 });
+  const rNoCaraRinc = await callWorker(worker, env, '/api/rincian/atur', 'POST', {
+    menu_id: 'm_t2_tanpa_cara', rincian: [{ bahan_id: 'b_t2_ayam', qty: 100, satuan: 'gram' }],
+  }, hBos);
+  assert.strictEqual(rNoCaraRinc.status, 400, 'Pasang rincian ke menu tanpa cara_stok wajib ditolak server');
+  assert.strictEqual(env.DB._tables.rincian_menu.filter((r) => r.menu_id === 'm_t2_tanpa_cara').length, 0, 'Rincian tidak boleh tersimpan pada menu tanpa cara_stok');
+  assert.strictEqual(env.DB._tables.menus.find((m) => m.id === 'm_t2_tanpa_cara').stok, 7, 'Stok menu tanpa cara_stok tidak boleh berubah');
+
+  // UI bos.js menyembunyikan tombol Rincian & memblokir bukaSheetRincianMenu untuk menu bukan resep
+  assert.ok(bosSrc.includes("${isResep ? `<button type=\"button\" class=\"btn-ghost\" onclick=\"bukaSheetRincianMenu("), 'Tombol Rincian di bos.js harus khusus menu resep');
+  assert.ok(bosSrc.includes("if(m.cara_stok !== 'resep'){"), 'bukaSheetRincianMenu di bos.js harus menolak menu bukan resep');
+
+  // (l) Pasang rincian ke menu kira resep tetap bisa seperti biasa
+  const rResepOk = await callWorker(worker, env, '/api/rincian/atur', 'POST', {
+    menu_id: 'm_t2_1', rincian: [{ bahan_id: 'b_t2_ayam', qty: 150, satuan: 'gram' }],
+  }, hBos);
+  assert.strictEqual(rResepOk.status, 200);
+  assert.strictEqual(rResepOk.body.stok_baru, 13);
+  assert.deepStrictEqual(rResepOk.body.pembatas, ['Ayam']);
+}
+
 (async () => {
   await testPajakDanService();
   await testHargaDiskonDanSplitProportion();
@@ -10722,7 +11069,8 @@ async function testAiResitOtomatisDanTelegramWebhook() {
   await testPromptCLaporanGabunganBos();
   await testBacaResitDanEndpointTes();
   await testAiResitOtomatisDanTelegramWebhook();
-  console.log('ALL_TESTS_PASSED (43/43 suites)');
+  await testTahap2SatuanDanKonversi();
+  console.log('ALL_TESTS_PASSED (44/44 suites)');
 })().catch((err) => {
   console.error(err);
   process.exit(1);

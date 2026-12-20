@@ -449,14 +449,34 @@ async function loadAll(cb, scope){
     if(mode === 'all'){
       let d = await getAll('dapurs'), m = await getAll('menus'), mj = await getAll('mejas'), s = await getAll('stafs'), o = await getAll('orders');
       db.dapurs = d.map(x => ({ id: x.$id, nama: x.nama }));
-      db.menus = m.map(x => ({ id: x.$id, n: x.nama, h: toAngka(x.harga), modal: toAngka(x.modal), d: x.dapur, stok: parseStok(x.stok), diskon: Math.min(100, Math.max(0, toAngka(x.diskon))), foto: x.foto_url || x.foto || '', cara_stok: x.cara_stok === 'resep' ? 'resep' : 'porsi', ditandai_habis: Number(x.ditandai_habis) === 1, ditandai_habis_oleh: x.ditandai_habis_oleh || '', ditandai_habis_pada: x.ditandai_habis_pada || '' }));
+      db.menus = m.map(x => {
+        let base = { id: x.$id, n: x.nama, h: toAngka(x.harga), modal: toAngka(x.modal), d: x.dapur, stok: parseStok(x.stok), diskon: Math.min(100, Math.max(0, toAngka(x.diskon))), foto: x.foto_url || x.foto || '', cara_stok: x.cara_stok === 'resep' ? 'resep' : 'porsi', ditandai_habis: Number(x.ditandai_habis) === 1, ditandai_habis_oleh: x.ditandai_habis_oleh || '', ditandai_habis_pada: x.ditandai_habis_pada || '' };
+        if(base.cara_stok === 'resep'){
+          base.dari_bahan = Boolean(x.dari_bahan);
+          base.cukup_porsi = x.cukup_porsi !== undefined ? (x.cukup_porsi === null ? null : parseStok(x.cukup_porsi)) : null;
+          base.pembatas = Array.isArray(x.pembatas) ? x.pembatas : [];
+          base.berbagi = Boolean(x.berbagi);
+          base.berbagi_bahan = Array.isArray(x.berbagi_bahan) ? x.berbagi_bahan : [];
+        }
+        return base;
+      });
       db.mejas = mj.map(x => ({ id: x.$id, nama: x.nama }));
       db.stafs = s.map(x => ({ id: x.$id, n: x.nama, p: x.peran, pin: x.pin || '' }));
       db.orders = o.map(mapOrderRowPelayan);
     }else{
       if(mode === 'menus' || mode === 'om'){
         let m = await getAll('menus');
-        db.menus = m.map(x => ({ id: x.$id, n: x.nama, h: toAngka(x.harga), modal: toAngka(x.modal), d: x.dapur, stok: parseStok(x.stok), diskon: Math.min(100, Math.max(0, toAngka(x.diskon))), foto: x.foto_url || x.foto || '', cara_stok: x.cara_stok === 'resep' ? 'resep' : 'porsi', ditandai_habis: Number(x.ditandai_habis) === 1, ditandai_habis_oleh: x.ditandai_habis_oleh || '', ditandai_habis_pada: x.ditandai_habis_pada || '' }));
+        db.menus = m.map(x => {
+          let base = { id: x.$id, n: x.nama, h: toAngka(x.harga), modal: toAngka(x.modal), d: x.dapur, stok: parseStok(x.stok), diskon: Math.min(100, Math.max(0, toAngka(x.diskon))), foto: x.foto_url || x.foto || '', cara_stok: x.cara_stok === 'resep' ? 'resep' : 'porsi', ditandai_habis: Number(x.ditandai_habis) === 1, ditandai_habis_oleh: x.ditandai_habis_oleh || '', ditandai_habis_pada: x.ditandai_habis_pada || '' };
+          if(base.cara_stok === 'resep'){
+            base.dari_bahan = Boolean(x.dari_bahan);
+            base.cukup_porsi = x.cukup_porsi !== undefined ? (x.cukup_porsi === null ? null : parseStok(x.cukup_porsi)) : null;
+            base.pembatas = Array.isArray(x.pembatas) ? x.pembatas : [];
+            base.berbagi = Boolean(x.berbagi);
+            base.berbagi_bahan = Array.isArray(x.berbagi_bahan) ? x.berbagi_bahan : [];
+          }
+          return base;
+        });
       }
       if(mode === 'orders' || mode === 'om'){
         let o = await getAll('orders');
@@ -814,7 +834,12 @@ function renderPelayan(){
     let imgSrc = getMenuImg(m.n);
     let fallbackSrc = defaultMenuSvg(m.n);
     let habisManualBadge = m.ditandai_habis ? ` <span class="tag batal" style="font-size:10px">${esc(TT('menu_ditandai_habis','Ditandai habis'))}</span>` : '';
-    return `<div class="pelayan-menu-card ${habis ? 'is-dim' : ''}"><div class="menu-left"><img class="menu-thumb" src="${esc(imgSrc)}" alt="${esc(m.n)}" onerror="this.onerror=null;this.src='${escAttr(fallbackSrc)}'"><div style="min-width:0"><b style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(m.n)} ${hd.disc > 0 ? '<span class="text-danger">-' + hd.disc + '%</span>' : ''}${habisManualBadge}</b><small class="num" style="display:block">${hd.disc > 0 ? '<s class="muted">' + FM(hd.hAsli) + '</s> ' : ''}<b>${FM(hd.hAkhir)}</b>${vars.length ? ` · <span class="tag varian">${vars.length} opt</span>` : ''}</small><small class="muted">${esc(m.d)} · ${TT('stok','Stok')}: <b class="${sisa <= 5 ? 'text-danger' : 'text-success'}">${sisa}</b>${habis ? ' · ' + TT('stok_habis','Habis') : sisa <= 5 ? ' · ' + TT('stok_mau_habis','MAU HABIS') : ''}</small></div></div>${habis ? `<button class="btn-danger" style="min-height:38px;padding:6px 10px;font-size:12px" disabled>${TT('stok_habis','Habis')}</button>` : `<button class="btn-primary" style="min-height:38px;padding:6px 12px;font-size:12.5px;flex-shrink:0" onclick="tambahKeranjang('${m.id}')">${vars.length ? TT('pilih','Pilih') : TT('tambah_menu','+ Pesan')}</button>`}</div>`;
+    let isResep = m.cara_stok === 'resep';
+    let berbagiBadge = isResep && m.berbagi ? ` <span class="tag" style="font-size:10px">${esc(TT('berbagi','Berbagi'))}</span>` : '';
+    let stokLine = isResep
+      ? `${esc(m.d)} · ${esc(TT('cukup_porsi','Cukup'))}: <b class="${sisa <= 5 ? 'text-danger' : 'text-success'}">${sisa}</b>${habis ? ' · ' + TT('stok_habis','Habis') : sisa <= 5 ? ' · ' + TT('stok_mau_habis','MAU HABIS') : ''}${Array.isArray(m.pembatas) && m.pembatas.length ? ' · ' + esc(TT('menu_pembatas_label','Pembatas')) + ': <b>' + esc(m.pembatas.join(', ')) + '</b>' : ''}`
+      : `${esc(m.d)} · ${TT('stok','Stok')}: <b class="${sisa <= 5 ? 'text-danger' : 'text-success'}">${sisa}</b>${habis ? ' · ' + TT('stok_habis','Habis') : sisa <= 5 ? ' · ' + TT('stok_mau_habis','MAU HABIS') : ''}`;
+    return `<div class="pelayan-menu-card ${habis ? 'is-dim' : ''}"><div class="menu-left"><img class="menu-thumb" src="${esc(imgSrc)}" alt="${esc(m.n)}" onerror="this.onerror=null;this.src='${escAttr(fallbackSrc)}'"><div style="min-width:0"><b style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(m.n)} ${hd.disc > 0 ? '<span class="text-danger">-' + hd.disc + '%</span>' : ''}${habisManualBadge}${berbagiBadge}</b><small class="num" style="display:block">${hd.disc > 0 ? '<s class="muted">' + FM(hd.hAsli) + '</s> ' : ''}<b>${FM(hd.hAkhir)}</b>${vars.length ? ` · <span class="tag varian">${vars.length} opt</span>` : ''}</small><small class="muted">${stokLine}</small></div></div>${habis ? `<button class="btn-danger" style="min-height:38px;padding:6px 10px;font-size:12px" disabled>${TT('stok_habis','Habis')}</button>` : `<button class="btn-primary" style="min-height:38px;padding:6px 12px;font-size:12.5px;flex-shrink:0" onclick="tambahKeranjang('${m.id}')">${vars.length ? TT('pilih','Pilih') : TT('tambah_menu','+ Pesan')}</button>`}</div>`;
   }).join('');
 
   let orderEl = document.getElementById('listOrderPelayan');

@@ -665,7 +665,16 @@
     <label data-i18n="nama_bahan">Nama Bahan</label>
     <input id="inBahanBaruNama" data-i18n-ph="nama_bahan_ph" placeholder="Contoh: Ayam, Beras">
     <label data-i18n="satuan_bahan">Satuan</label>
-    <input id="inBahanBaruSatuan" data-i18n-ph="satuan_bahan_ph" placeholder="Contoh: g, ml, biji, ikat">
+    <select id="inBahanBaruSatuan">
+      <option value="" data-i18n="satuan_bahan_ph">Pilih satuan</option>
+      <option value="gram" data-i18n="satuan_gram">gram</option>
+      <option value="kilo" data-i18n="satuan_kilo">kilo</option>
+      <option value="ml" data-i18n="satuan_ml">ml</option>
+      <option value="liter" data-i18n="satuan_liter">liter</option>
+      <option value="pcs" data-i18n="satuan_pcs">pcs</option>
+      <option value="potong" data-i18n="satuan_potong">potong</option>
+      <option value="biji" data-i18n="satuan_biji">biji</option>
+    </select>
     <div class="row" style="margin-top:8px">
       <div>
         <label data-i18n="stok_awal_bahan">Stok awal</label>
