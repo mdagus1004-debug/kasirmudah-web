@@ -8,6 +8,11 @@ node_modules/
 .env
 .env.example
 .assetsignore
+.gitignore
+.wrangler/
+.wrangler-e2e/
+test-results/
+playwright-report/
 wrangler.toml
 worker.mjs
 worker/
