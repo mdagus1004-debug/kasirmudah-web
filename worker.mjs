@@ -4,6 +4,7 @@ import { getMemCacheBucket, invalidateShopTzCache, invalidateShopKatalogCache, i
 import { d1All, d1First, d1Run, getD1RowById } from './worker/d1.mjs';
 import { broadcastToKedai } from './worker/realtime.mjs';
 export { KedaiRoom } from './worker/realtime.mjs';
+import { TIER_QUOTAS, ADDON_PRICES_RM, getPerpanjangPriceRm, isCabangLicense, getCabangPriceRm, getReminderLevel, computeActiveAddons, normalizeTier, normalizePeriode, inferTierFromPaket, getQuotaForTier, sanitizeLicense, isKatalogEnabled, isLicenseActiveServer, isLicenseSetupServer, canSetupLicenseServer, findLicenseByKode, findLicenseByEmail, findLicensesByEmail, getOwnedCabangLicenses } from './worker/lisensi.mjs';
 
 const OTP_TTL_MS = 5 * 60 * 1000;
 const OTP_MAX_ATTEMPTS = 5;
@@ -380,26 +381,6 @@ async function verifyPinHash(pin, storedHash) {
   return diff === 0;
 }
 
-const TIER_QUOTAS = {
-  'TRIAL': { tier: 'TRIAL', harga_bulanan: 0, harga_tahunan: 0, max_kasir: 5, max_pelayan: 10, max_dapur: 5, max_staf_dapur: 5, max_meja: 999999, max_menu: 999999, katalog: 1 },
-  'RM 29': { tier: 'RM 29', harga_bulanan: 29, harga_tahunan: 290, max_kasir: 1, max_pelayan: 1, max_dapur: 2, max_staf_dapur: 2, max_meja: 15, max_menu: 100, katalog: 0 },
-  'RM 59': { tier: 'RM 59', harga_bulanan: 59, harga_tahunan: 590, max_kasir: 2, max_pelayan: 3, max_dapur: 3, max_staf_dapur: 3, max_meja: 30, max_menu: 300 },
-  'RM 99': { tier: 'RM 99', harga_bulanan: 99, harga_tahunan: 990, max_kasir: 5, max_pelayan: 10, max_dapur: 5, max_staf_dapur: 5, max_meja: 999999, max_menu: 999999, katalog: 1 },
-};
-
-const ADDON_PRICES_RM = {
-  pelayan: 10,
-  kasir: 15,
-  dapur: 15,
-  meja: 10,
-  menu: 5,
-  katalog: 25,
-  laporan: 10,
-  backup: 5,
-  offline: 10,
-  grow: 15,
-};
-
 
 
 
@@ -423,42 +404,6 @@ const PAYMENT_STATUS = {
   ACTIVE: 'Aktif',
   REJECTED: 'Ditolak',
 };
-
-function getPerpanjangPriceRm(tier, periode) {
-  const t = normalizeTier(tier);
-  const p = normalizePeriode(periode);
-  const k = (t === 'TRIAL' ? 'RM 29' : t) + '|' + p;
-  const map = {
-    'RM 29|bulanan': 29,
-    'RM 59|bulanan': 59,
-    'RM 99|bulanan': 99,
-    'RM 29|tahunan': 290,
-    'RM 59|tahunan': 590,
-    'RM 99|tahunan': 990,
-  };
-  return map[k] || 29;
-}
-
-const CABANG_PRICES_RM = {
-  'RM 29|bulanan': 25,
-  'RM 59|bulanan': 45,
-  'RM 99|bulanan': 75,
-  'RM 29|tahunan': 250,
-  'RM 59|tahunan': 450,
-  'RM 99|tahunan': 750,
-};
-
-function isCabangLicense(lis) {
-  if (!lis) return false;
-  return Boolean(String(lis.induk_kode || '').trim()) || isLicenseSetupServer(lis);
-}
-
-function getCabangPriceRm(tier, periode) {
-  const t = normalizeTier(tier);
-  const p = normalizePeriode(periode);
-  const k = (t === 'TRIAL' ? 'RM 29' : t) + '|' + p;
-  return CABANG_PRICES_RM[k] || 25;
-}
 
 function normalizePaymentStatus(raw) {
   const s = String(raw || '').trim();
@@ -1295,57 +1240,6 @@ async function evaluasiResitOtomatis(env, { type, reqId, dataUrlGambar = '' }) {
 }
 
 
-function getReminderLevel(sisaHari, aktifFlag) {
-  if (!aktifFlag || sisaHari === null || sisaHari < 0 || sisaHari > 7) return '';
-  if (sisaHari <= 1) return '1 hari';
-  if (sisaHari <= 3) return '3 hari';
-  return '7 hari';
-}
-
-function computeActiveAddons(lis, addonSettingsObj = {}) {
-  const tier = normalizeTier(lis && lis.tier, lis && lis.kode_warung);
-  const baseQ = getQuotaForTier(tier, lis && lis.kode_warung);
-  const aSet = (addonSettingsObj && typeof addonSettingsObj === 'object') ? addonSettingsObj : {};
-  const katalogAktif = Boolean(
-    isKatalogEnabled(lis) ||
-    lis && (lis.katalog === 1 || lis.katalog === '1' || lis.katalog === true)
-  );
-  const growAktif = Boolean(tier === 'RM 99' || tier === 'TRIAL' || aSet.grow);
-  const fitur = {
-    katalog: katalogAktif,
-    laporan: Boolean(aSet.laporan),
-    backup: Boolean(aSet.backup),
-    offline: Boolean(aSet.offline),
-    grow: growAktif,
-  };
-  const kuota = {
-    max_kasir: Number(lis && lis.max_kasir) || 0,
-    max_pelayan: Number(lis && lis.max_pelayan) || 0,
-    max_dapur: Number(lis && lis.max_dapur) || 0,
-    max_meja: Number(lis && lis.max_meja) || 0,
-    max_menu: Number(lis && lis.max_menu) || 0,
-  };
-  const ekstra = {
-    kasir: Math.max(0, kuota.max_kasir - (Number(baseQ.max_kasir) || 0)),
-    pelayan: Math.max(0, kuota.max_pelayan - (Number(baseQ.max_pelayan) || 0)),
-    dapur: Math.max(0, kuota.max_dapur - (Number(baseQ.max_dapur) || 0)),
-    meja: Math.max(0, kuota.max_meja - (Number(baseQ.max_meja) || 0)),
-    menu: Math.max(0, kuota.max_menu - (Number(baseQ.max_menu) || 0)),
-  };
-  const labels = [];
-  if (fitur.katalog) labels.push('Katalog Online');
-  if (fitur.laporan) labels.push('Laporan Lengkap');
-  if (fitur.backup) labels.push('Backup Auto');
-  if (fitur.offline) labels.push('Mode Offline');
-  if (fitur.grow) labels.push('Grow');
-  if (ekstra.kasir > 0) labels.push('+' + ekstra.kasir + ' Kasir');
-  if (ekstra.pelayan > 0) labels.push('+' + ekstra.pelayan + ' Pelayan');
-  if (ekstra.dapur > 0) labels.push('+' + ekstra.dapur + ' Dapur');
-  if (ekstra.meja > 0) labels.push('+' + ekstra.meja + ' Meja');
-  if (ekstra.menu > 0) labels.push('+' + ekstra.menu + ' Menu');
-  return { fitur, kuota, ekstra, labels };
-}
-
 async function writeAdminAuditLog(env, {
   kode_warung,
   aksi,
@@ -1588,49 +1482,6 @@ async function loadAdminDashboardState(env, reqBulan = '') {
   };
 }
 
-function normalizeTier(rawTier, kodeWarung = '') {
-  const s = String(rawTier || '').trim().toUpperCase();
-  if (!s) return 'RM 29';
-  if (s === 'TRIAL') return 'TRIAL';
-  if (s.includes('99') || s.includes('VIP') || s.includes('UNLIMITED') || s.includes('ENTERPRISE')) return 'RM 99';
-  if (s.includes('59') || s.includes('PRO') || s.includes('STANDARD') || s.includes('STANDAR')) return 'RM 59';
-  return 'RM 29';
-}
-
-function normalizePeriode(rawPeriode, rawPaket = '') {
-  const p = String(rawPeriode || '').trim().toLowerCase();
-  const pkt = String(rawPaket || '').trim().toLowerCase();
-  if (/tahun|year|12|290|590|990/.test(p) || /tahun|year|12|290|590|990/.test(pkt)) return 'tahunan';
-  return 'bulanan';
-}
-
-function inferTierFromPaket(rawPaket, fallbackTier = '') {
-  const s = String(rawPaket || '').trim().toUpperCase();
-  if (s.includes('990') || s.includes('99')) return 'RM 99';
-  if (s.includes('590') || s.includes('59')) return 'RM 59';
-  if (s.includes('290') || s.includes('29')) return 'RM 29';
-  return fallbackTier ? normalizeTier(fallbackTier) : '';
-}
-
-function getQuotaForTier(tier, kodeWarung = '') {
-  const t = normalizeTier(tier, kodeWarung);
-  return { ...(TIER_QUOTAS[t] || TIER_QUOTAS['RM 29']) };
-}
-
-function sanitizeLicense(lis) {
-  if (!lis || typeof lis !== 'object') return null;
-  const copy = { ...lis };
-  const hasPin = Boolean(copy.pin_bos && String(copy.pin_bos).trim());
-  delete copy.pin_bos;
-  copy.has_pin_bos = hasPin;
-  copy.tier = normalizeTier(copy.tier, copy.kode_warung);
-  copy.periode = normalizePeriode(copy.periode, copy.paket);
-  const rawStatus = String(copy.status || '').trim().toLowerCase();
-  copy.status = rawStatus === 'setup' ? 'setup' : 'aktif';
-  copy.induk_kode = String(copy.induk_kode || '').trim().toUpperCase();
-  return copy;
-}
-
 function sanitizeStaf(s) {
   if (!s || typeof s !== 'object') return null;
   const copy = { ...s };
@@ -1638,36 +1489,6 @@ function sanitizeStaf(s) {
   delete copy.pin;
   copy.has_pin = hasPin;
   return copy;
-}
-
-function isKatalogEnabled(lis) {
-  if (!lis) return false;
-  const hasExplicitTier = Boolean(lis.tier && String(lis.tier).trim());
-  const tier = normalizeTier(lis.tier, lis.kode_warung);
-  if (tier === 'RM 99' || tier === 'TRIAL') return true;
-  if (hasExplicitTier && tier === 'RM 29') return false;
-  const v = lis.katalog ?? lis.fitur_katalog ?? lis.addon_katalog ?? lis.katalog_aktif;
-  return (v === 1 || v === '1' || v === true || v === 'aktif');
-}
-
-function isLicenseActiveServer(lis, tz = 'Asia/Jakarta') {
-  if (!lis) return false;
-  if (lis.aktif !== true) return false;
-  if (lis.sampai_tanggal) {
-    const today = formatYmdInTz(new Date(), tz || 'Asia/Jakarta');
-    if (String(lis.sampai_tanggal) < today) return false;
-  }
-  return true;
-}
-
-function isLicenseSetupServer(lis) {
-  if (!lis) return false;
-  return String(lis.status || '').trim().toLowerCase() === 'setup';
-}
-
-function canSetupLicenseServer(lis, tz = 'Asia/Jakarta') {
-  if (!lis) return false;
-  return isLicenseSetupServer(lis) || isLicenseActiveServer(lis, tz);
 }
 
 function makeKodeWarung() {
@@ -5002,24 +4823,6 @@ function formatGrowSelectSessionResponse(row) {
   };
 }
 
-async function findLicenseByKode(env, kode) {
-  const cleanKode = String(kode || '').trim().toUpperCase();
-  if (!cleanKode) return null;
-  return await d1First(env, 'licenses', 'SELECT * FROM licenses WHERE kode_warung = ? LIMIT 1', [cleanKode]);
-}
-
-async function findLicenseByEmail(env, email) {
-  const cleanEmail = String(email || '').trim().toLowerCase();
-  if (!cleanEmail) return null;
-  return await d1First(env, 'licenses', 'SELECT * FROM licenses WHERE LOWER(email_pembeli) = ? LIMIT 1', [cleanEmail]);
-}
-
-async function findLicensesByEmail(env, email) {
-  const cleanEmail = String(email || '').trim().toLowerCase();
-  if (!cleanEmail) return [];
-  return await d1All(env, 'licenses', 'SELECT * FROM licenses WHERE LOWER(email_pembeli) = ? ORDER BY created_at ASC, id ASC', [cleanEmail]);
-}
-
 async function getShopTimezone(env, kode) {
   const cleanKode = String(kode || '').trim().toUpperCase();
   if (!cleanKode || !env.DB) return 'Asia/Jakarta';
@@ -5046,25 +4849,6 @@ async function getShopTimezone(env, kode) {
 
 const DEFAULT_SHOP_TIMEZONE = 'Asia/Jakarta';
 
-
-async function getOwnedCabangLicenses(env, authKode) {
-  const cleanAuthKode = String(authKode || '').trim().toUpperCase();
-  const induk = await findLicenseByKode(env, cleanAuthKode);
-  const emailBos = String((induk && induk.email_pembeli) || '').trim().toLowerCase();
-  const [byEmail, byInduk] = await Promise.all([
-    emailBos ? findLicensesByEmail(env, emailBos) : Promise.resolve(induk ? [induk] : []),
-    d1All(env, 'licenses', 'SELECT * FROM licenses WHERE UPPER(induk_kode) = ? ORDER BY created_at ASC, id ASC', [cleanAuthKode]),
-  ]);
-  const seen = new Set();
-  const rows = [];
-  for (const r of [...byEmail, ...byInduk]) {
-    const k = String((r && r.kode_warung) || '').trim().toUpperCase();
-    if (!k || seen.has(k)) continue;
-    seen.add(k);
-    rows.push(r);
-  }
-  return { induk, emailBos, rows };
-}
 
 async function resolveShopTzAndCurrency(env, kode) {
   const cleanKode = String(kode || '').trim().toUpperCase();
