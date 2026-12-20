@@ -1,0 +1,72 @@
+name: Playwright Alur Warung Pertama
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: playwright-alur-warung
+  cancel-in-progress: false
+
+jobs:
+  e2e-local:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout kode
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Pasang Playwright & Chromium
+        run: |
+          npm install --no-save @playwright/test
+          npx playwright install --with-deps chromium
+
+      - name: Terapkan migrasi baseline ke D1 LOKAL (--local)
+        run: |
+          rm -rf .wrangler-e2e
+          npx --yes wrangler@4 d1 migrations apply warung-1 --local --persist-to .wrangler-e2e
+
+      - name: Seed kedai uji unik di D1 LOKAL
+        run: node scripts/seed-local-e2e.mjs --persist-to .wrangler-e2e
+
+      - name: Jalankan Worker lokal & tes Playwright 6 langkah
+        env:
+          BASE_URL: http://127.0.0.1:8787
+        run: |
+          npx --yes wrangler@4 dev --local --ip 127.0.0.1 --port 8787 --persist-to .wrangler-e2e --var RESEND_API_KEY: --var ADMIN_PASSWORD: > wrangler-e2e.log 2>&1 &
+          WORKER_PID=$!
+          trap 'kill $WORKER_PID 2>/dev/null || true; rm -rf .wrangler-e2e' EXIT
+
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8787/masuk.html > /dev/null 2>&1; then
+              echo "Worker lokal siap."
+              break
+            fi
+            sleep 1
+          done
+
+          if ! curl -fsS http://127.0.0.1:8787/masuk.html > /dev/null 2>&1; then
+            echo "GAGAL: Worker lokal tidak merespons di port 8787."
+            cat wrangler-e2e.log
+            exit 1
+          fi
+
+          npx playwright test --config=playwright.alur-warung.config.js
+
+      - name: Simpan screenshot & trace saat gagal
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-alur-warung-gagal
+          path: |
+            test-results/alur-warung/
+            playwright-report/alur-warung/
+            wrangler-e2e.log
+          if-no-files-found: ignore
