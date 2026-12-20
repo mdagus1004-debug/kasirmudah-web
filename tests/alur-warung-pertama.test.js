@@ -251,8 +251,9 @@ test('Alur warung pertama (6 langkah berurutan)', async ({ browser, request }) =
       expect(parseMoneyNumber(cartTotalText), `Total keranjang harus ${TX1_EXPECTED_TOTAL}, terbaca "${cartTotalText}"`).toBe(TX1_EXPECTED_TOTAL);
 
       await page.locator('#btnKirimOrderKasir').click();
-      await expect(page.locator('#isiKeranjangKasir')).toContainText(/(kosong|empty)/i, { timeout: 15000 });
+      await expect(page.locator('#kasirOrderMsg')).toContainText(/(terkirim|dihantar|sent)/i, { timeout: 15000 });
       await expect(page.locator('#kasirOrderMsg')).not.toHaveClass(/\b(err|error|danger)\b/);
+      await expect(page.locator('#isiKeranjangKasir')).toContainText(/(kosong|empty)/i, { timeout: 15000 });
 
       // Verifikasi langsung ke API server
       const rows = await fetchServerOrdersForMeja(kasirToken, MEJA_1);
