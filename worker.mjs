@@ -7,6 +7,7 @@ export { KedaiRoom } from './worker/realtime.mjs';
 import { TIER_QUOTAS, ADDON_PRICES_RM, getPerpanjangPriceRm, isCabangLicense, getCabangPriceRm, getReminderLevel, computeActiveAddons, normalizeTier, normalizePeriode, inferTierFromPaket, getQuotaForTier, sanitizeLicense, isKatalogEnabled, isLicenseActiveServer, isLicenseSetupServer, canSetupLicenseServer, findLicenseByKode, findLicenseByEmail, findLicensesByEmail, getOwnedCabangLicenses } from './worker/lisensi.mjs';
 import { PIN_LOGIN_MAX_ATTEMPTS, checkLoginRateLimit, recordLoginFailure, safeEqual, hashPin, verifyPinHash, sanitizeStaf, parseCookies, getClientIp, getShopTokenFromRequest, revokeShopSockets, createShopSession, deleteMatchingShopSessions, verifyShopSession, verifyAdminRequest, handleAdminLogin, generateSixDigitOtp, verifyOtpOwnerSession } from './worker/auth.mjs';
 import { getOtpFromEmail, isResendConfigured, sendTelegramPaymentNotification, answerTelegramCallback, editTelegramMessageText, handleUnhandledErrorSafe, sendBackupAlertEmail, sendBackupAlertTelegram } from './worker/alert.mjs';
+import { PUBLIC_KATALOG_SETTINGS, broadcastMenuUpdates, applyMenuPatchForBos, parseMenuVarianListServer, getShopMenuVersion, bumpShopMenuVersion } from './worker/menu.mjs';
 
 const OTP_TTL_MS = 5 * 60 * 1000;
 const OTP_MAX_ATTEMPTS = 5;
@@ -22,10 +23,6 @@ const BACKUP_COUNT_TABLES = ['licenses', 'orders', 'menus'];
 
 const CORS_ALLOW_METHODS = 'GET, POST, PATCH, DELETE, OPTIONS';
 const CORS_ALLOW_HEADERS = 'Content-Type, Authorization, X-Admin-Token, X-Shop-Token';
-
-const PUBLIC_KATALOG_SETTINGS = new Set([
-  'mata_uang', 'tz', 'pajak', 'menu_opsi', 'katalog_extra', 'hemat_writes'
-]);
 
 let lastBackupState = {
   ok: false, status: 'never', lastBackupAt: null,
@@ -1328,15 +1325,6 @@ async function hitungUlangPorsiDariBahan(env, kedai, bahanIds, now, stokOverride
   return { ...res, menuIds: Array.from(new Set(affectedMenuIds)) };
 }
 
-async function broadcastMenuUpdates(env, ctx, kedai, updatedMenus) {
-  if (!Array.isArray(updatedMenus) || !updatedMenus.length) return null;
-  const versiMenu = await bumpShopMenuVersion(env, kedai);
-  for (const item of updatedMenus) {
-    broadcastToKedai(env, ctx, kedai, 'menu_updated', { ...(item.menuRow || {}), id: item.menu_id, stok: item.stok_sesudah, versi_menu: versiMenu }, ALL_SHOP_ROLES);
-  }
-  return versiMenu;
-}
-
 async function buildReturOrderStokStmts(env, auth, existing, orderId, primaryStmt, now, sebab) {
   const menuId = String(existing.menu_id || '').trim();
   if (!menuId) return { didRetur: false, stmts: [], updatedMenus: [] };
@@ -1462,7 +1450,6 @@ function getGrowTimeBounds(now, tz) {
 const GROW_ORDER_OMZET_SQL = `CASE WHEN CAST(o.total AS REAL) > 0 THEN CAST(o.total AS REAL) ELSE COALESCE((SELECT m.harga FROM menus m WHERE m.kedai = o.kedai AND ((o.menu_id != '' AND m.id = o.menu_id) OR (o.menu_id = '' AND m.nama = o.menu)) LIMIT 1), 0) * o.qty END`;
 
 const GROW_SARAN_ALLOWED_AKSI = Object.freeze(['diskon_menu', 'harga_menu', 'pengingat']);
-const MENU_PATCH_ALLOWED_COLS = new Set(['nama', 'harga', 'modal', 'dapur', 'kategori', 'stok', 'diskon', 'foto_url']);
 const _ensuredGrowSaranDbs = new WeakSet();
 const _ensuredGrowAiDbs = new WeakSet();
 
@@ -1751,28 +1738,6 @@ function formatGrowSaranRow(row, menuNameMap = null) {
     diputuskan_pada: row.diputuskan_pada ? String(row.diputuskan_pada) : null,
     oleh_nama: String(row.oleh_nama || ''),
   };
-}
-
-async function applyMenuPatchForBos(env, ctx, auth, menuId, patch, opts = {}) {
-  const now = opts.now || new Date().toISOString();
-  const cols = Object.keys(patch || {}).filter((c) => MENU_PATCH_ALLOWED_COLS.has(c));
-  if (!cols.length) throw new Error('Tidak ada field valid untuk diperbarui.');
-  const sets = cols.map((c) => c + ' = ?');
-  sets.push('updated_at = ?');
-  const vals = [...cols.map((c) => patch[c]), now, menuId, auth.kode];
-  const extraStmts = Array.isArray(opts.extraBatchStmts) ? opts.extraBatchStmts : [];
-  if (extraStmts.length) {
-    const updateMenuStmt = env.DB.prepare('UPDATE menus SET ' + sets.join(', ') + ' WHERE id = ? AND kedai = ?').bind(...vals);
-    await env.DB.batch([updateMenuStmt, ...extraStmts]);
-  } else {
-    await d1Run(env, 'UPDATE menus SET ' + sets.join(', ') + ' WHERE id = ? AND kedai = ?', vals);
-  }
-  const [updated, versiMenu] = await Promise.all([
-    getD1RowById(env, 'menus', menuId),
-    bumpShopMenuVersion(env, auth.kode),
-  ]);
-  broadcastToKedai(env, ctx, auth.kode, 'menu_updated', { ...(updated || {}), versi_menu: versiMenu }, ALL_SHOP_ROLES);
-  return { updated, versiMenu };
 }
 
 async function writeGrowSaranLog(env, ctx, auth, { aksi, detail, dari = '', ke = '', now = new Date().toISOString() }) {
@@ -4354,33 +4319,6 @@ function parseOrderMetaServer(rawItems) {
   return out;
 }
 
-function parseMenuVarianListServer(raw) {
-  if (Array.isArray(raw)) {
-    return raw
-      .map((v) => ({
-        nama: String(v && v.nama || '').trim().slice(0, 40),
-        tambah: Math.max(0, roundSen(v && v.tambah)),
-      }))
-      .filter((v) => v.nama);
-  }
-  if (typeof raw !== 'string') return [];
-  const out = [];
-  raw.split(',').forEach((part) => {
-    const s = part.trim();
-    if (!s) return;
-    const idx = s.lastIndexOf(':');
-    let nama = s;
-    let tambah = 0;
-    if (idx > 0) {
-      nama = s.slice(0, idx).trim();
-      const num = parseFloat(s.slice(idx + 1).replace(/[^0-9.-]/g, ''));
-      if (!Number.isNaN(num)) tambah = Math.max(0, roundSen(num));
-    }
-    if (nama) out.push({ nama: nama.slice(0, 40), tambah });
-  });
-  return out;
-}
-
 function getLabelPajakServer(cfg, currency) {
   const c = cfg && typeof cfg === 'object' ? cfg : {};
   if (c.mode === 'id') return 'PPN';
@@ -4702,44 +4640,6 @@ async function computeShopOmzetSummary(env, licRow, nowDate) {
   };
 }
 
-
-async function getShopMenuVersion(env, kode) {
-  const cleanKode = String(kode || '').trim().toUpperCase();
-  if (!cleanKode || !env.DB) return 1;
-  try {
-    const row = await d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', ['versi_menu_' + cleanKode]);
-    if (row && row.value) {
-      const parsed = JSON.parse(String(row.value));
-      const v = parseInt(parsed && parsed.v, 10);
-      if (Number.isFinite(v) && v >= 1) return v;
-    }
-  } catch (_) {}
-  return 1;
-}
-
-async function bumpShopMenuVersion(env, kode) {
-  const cleanKode = String(kode || '').trim().toUpperCase();
-  if (!cleanKode || !env.DB) return 1;
-  const key = 'versi_menu_' + cleanKode;
-  const existing = await d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', [key]);
-  let curV = 1;
-  if (existing && existing.value) {
-    try {
-      const parsed = JSON.parse(String(existing.value));
-      const v = parseInt(parsed && parsed.v, 10);
-      if (Number.isFinite(v) && v >= 1) curV = v;
-    } catch (_) {}
-  }
-  const nextV = curV + 1;
-  const now = new Date().toISOString();
-  const valStr = JSON.stringify({ v: nextV, updatedAt: now });
-  if (existing) {
-    await d1Run(env, 'UPDATE settings SET value = ?, updated_at = ? WHERE id = ?', [valStr, now, existing.id]);
-  } else {
-    await d1Run(env, 'INSERT INTO settings (id, "key", value, created_at, updated_at) VALUES (?, ?, ?, ?, ?)', [makeRowIdSafe(), key, valStr, now, now]);
-  }
-  return nextV;
-}
 
 async function verifyShopOrKatalog(request, env, body, allowedRoles = ['bos', 'kasir', 'pelayan', 'dapur']) {
   const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
