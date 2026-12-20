@@ -5,18 +5,18 @@ import { d1All, d1First, d1Run, getD1RowById } from './worker/d1.mjs';
 import { broadcastToKedai } from './worker/realtime.mjs';
 export { KedaiRoom } from './worker/realtime.mjs';
 import { TIER_QUOTAS, ADDON_PRICES_RM, getPerpanjangPriceRm, isCabangLicense, getCabangPriceRm, getReminderLevel, computeActiveAddons, normalizeTier, normalizePeriode, inferTierFromPaket, getQuotaForTier, sanitizeLicense, isKatalogEnabled, isLicenseActiveServer, isLicenseSetupServer, canSetupLicenseServer, findLicenseByKode, findLicenseByEmail, findLicensesByEmail, getOwnedCabangLicenses } from './worker/lisensi.mjs';
-import { PIN_LOGIN_MAX_ATTEMPTS, checkLoginRateLimit, recordLoginFailure, safeEqual, hashPin, verifyPinHash, sanitizeStaf, parseCookies, getClientIp, getShopTokenFromRequest, revokeShopSockets, createShopSession, deleteMatchingShopSessions, verifyShopSession, verifyAdminRequest, handleAdminLogin, generateSixDigitOtp, verifyOtpOwnerSession, getActorFromAuth } from './worker/auth.mjs';
+import { PIN_LOGIN_MAX_ATTEMPTS, checkLoginRateLimit, recordLoginFailure, safeEqual, hashPin, verifyPinHash, sanitizeStaf, parseCookies, getClientIp, getShopTokenFromRequest, revokeShopSockets, createShopSession, deleteMatchingShopSessions, verifyShopSession, verifyAdminRequest, handleAdminLogin, generateSixDigitOtp, verifyOtpOwnerSession, getActorFromAuth, verifyShopOrKatalog } from './worker/auth.mjs';
 import { getOtpFromEmail, isResendConfigured, sendTelegramPaymentNotification, answerTelegramCallback, editTelegramMessageText, handleUnhandledErrorSafe, sendBackupAlertEmail, sendBackupAlertTelegram } from './worker/alert.mjs';
 import { PUBLIC_KATALOG_SETTINGS, broadcastMenuUpdates, applyMenuPatchForBos, parseMenuVarianListServer, getShopMenuVersion, bumpShopMenuVersion } from './worker/menu.mjs';
 import { preparePergerakanStok, formatBahanRow, hitungPorsiDariRincian, hitungUlangPorsiDariBahan, buildReturOrderStokStmts } from './worker/stok.mjs';
 import { ORDER_TOTAL_TOLERANCE, parseOrderMetaServer, hitungPajakDanServiceServer, computeServerOrderPricing } from './worker/pesanan.mjs';
+import { BACKUP_TIMEZONE, getShopCurrency, getShopTimezone, DEFAULT_SHOP_TIMEZONE, resolveShopTzAndCurrency } from './worker/toko.mjs';
 
 const OTP_TTL_MS = 5 * 60 * 1000;
 const OTP_MAX_ATTEMPTS = 5;
 const OTP_SESSION_TTL_MS = 10 * 60 * 1000;
 
 const D1_DATABASE_ID = '2dc94108-66c4-4767-b0a1-23f86d14283c';
-const BACKUP_TIMEZONE = 'Asia/Kuala_Lumpur';
 const BACKUP_MAX_FILE_BYTES = 2 * 1024 * 1024 * 1024; // 2 GB
 const BACKUP_MAX_BUCKET_BYTES = 25 * 1024 * 1024 * 1024; // 25 GB
 const BACKUP_MAX_DURATION_MS = 12 * 60 * 1000; // 12 menit
@@ -35,7 +35,6 @@ let lastBackupState = {
 };
 
 const MEM_TTL_LICENSE_MS = 45 * 1000;
-const MEM_TTL_TZ_MS = 5 * 60 * 1000;
 const MEM_TTL_KATALOG_MS = 5 * 60 * 1000;
 
 // ---------- helper ----------
@@ -64,19 +63,6 @@ const RESIT_MAX_FUTURE_DAYS = 1;
 
 
 
-
-async function getShopCurrency(env, kode) { // PERBAIKAN IDR: ambil mata uang toko dari settings tz_KODE (default MYR jika tidak ketemu)
-  const cleanKode = String(kode || '').trim().toUpperCase(); // PERBAIKAN IDR: bersihkan kode warung
-  if (!cleanKode || !env || !env.DB) return 'MYR'; // PERBAIKAN IDR: jika tidak ketemu = MYR
-  try {
-    const row = await d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', ['tz_' + cleanKode]); // PERBAIKAN IDR: baca timezone toko
-    if (row && row.value) {
-      const parsed = JSON.parse(String(row.value));
-      if (parsed && parsed.tz) return getCurrencyForTimezone(parsed.tz); // PERBAIKAN IDR: petakan timezone ke IDR atau MYR
-    }
-  } catch (_) {}
-  return 'MYR'; // PERBAIKAN IDR: jika tidak ketemu = MYR
-} // PERBAIKAN IDR: akhir getShopCurrency
 
 const PAYMENT_STATUS = {
   WAITING_PAYMENT: 'Menunggu Bayaran',
@@ -4088,111 +4074,6 @@ function formatGrowSelectSessionResponse(row) {
   };
 }
 
-async function getShopTimezone(env, kode) {
-  const cleanKode = String(kode || '').trim().toUpperCase();
-  if (!cleanKode || !env.DB) return 'Asia/Jakarta';
-  const bucket = getMemCacheBucket(env);
-  const now = Date.now();
-  if (bucket && bucket.tz.has(cleanKode)) {
-    const cached = bucket.tz.get(cleanKode);
-    if (cached && cached.expiresAt > now) return cached.value;
-    bucket.tz.delete(cleanKode);
-  }
-  let resolved = 'Asia/Jakarta';
-  try {
-    const row = await d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', ['tz_' + cleanKode]);
-    if (row && row.value) {
-      const parsed = JSON.parse(String(row.value));
-      if (parsed && parsed.tz) resolved = normalizeTimezone(parsed.tz);
-    }
-  } catch (_) {}
-  if (bucket) {
-    bucket.tz.set(cleanKode, { value: resolved, expiresAt: now + MEM_TTL_TZ_MS });
-  }
-  return resolved;
-}
-
-const DEFAULT_SHOP_TIMEZONE = 'Asia/Jakarta';
-
-
-async function resolveShopTzAndCurrency(env, kode) {
-  const cleanKode = String(kode || '').trim().toUpperCase();
-  let tzRaw = '';
-  let tz = DEFAULT_SHOP_TIMEZONE;
-  let tzFallback = true;
-  let tzFallbackReason = 'missing';
-  let hasValidTzSetting = false;
-  let currencyObj = null;
-
-  if (cleanKode && env && env.DB) {
-    const [tzRow, muRow] = await Promise.all([
-      d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', ['tz_' + cleanKode]).catch(() => null),
-      d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', ['mata_uang_' + cleanKode]).catch(() => null),
-    ]);
-    if (tzRow && tzRow.value) {
-      try {
-        const parsedTz = JSON.parse(String(tzRow.value));
-        const candidate = String((parsedTz && parsedTz.tz) || '').trim();
-        if (candidate) {
-          tzRaw = candidate;
-          const mappedCandidate = candidate === 'Asia/Singapura' ? 'Asia/Singapore' : candidate;
-          try {
-            new Intl.DateTimeFormat('en-CA', { timeZone: mappedCandidate }).format(new Date());
-            tz = mappedCandidate;
-            tzFallback = false;
-            tzFallbackReason = '';
-            hasValidTzSetting = true;
-          } catch (_) {
-            tz = DEFAULT_SHOP_TIMEZONE;
-            tzFallback = true;
-            tzFallbackReason = 'invalid';
-          }
-        }
-      } catch (_) {
-        tzFallback = true;
-        tzFallbackReason = 'invalid';
-      }
-    }
-    if (muRow && muRow.value) {
-      try {
-        const parsedMu = JSON.parse(String(muRow.value));
-        if (parsedMu && parsedMu.simbol) {
-          currencyObj = normalizeCabangCurrencyGroup(parsedMu.simbol, parsedMu.sen);
-        }
-      } catch (_) {}
-    }
-  }
-
-  let currencyFallback = false;
-  if (!currencyObj) {
-    if (hasValidTzSetting) {
-      const code = getCurrencyForTimezone(tz);
-      currencyObj = {
-        code,
-        simbol: formatCurrencyLabel(code),
-        sen: code === 'IDR' ? '0' : '2',
-      };
-    } else {
-      currencyObj = {
-        code: DEFAULT_SHOP_CURRENCY,
-        simbol: formatCurrencyLabel(DEFAULT_SHOP_CURRENCY),
-        sen: '2',
-      };
-      currencyFallback = true;
-    }
-  }
-
-  return {
-    tz,
-    tzRaw,
-    tzFallback,
-    tzFallbackReason,
-    currency: currencyObj.code,
-    simbol: currencyObj.simbol,
-    sen: currencyObj.sen,
-    currencyFallback,
-  };
-}
 
 
 async function computeShopOmzetSummary(env, licRow, nowDate) {
@@ -4295,27 +4176,6 @@ async function computeShopOmzetSummary(env, licRow, nowDate) {
   };
 }
 
-
-async function verifyShopOrKatalog(request, env, body, allowedRoles = ['bos', 'kasir', 'pelayan', 'dapur']) {
-  const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
-  if (!cleanKode) return { ok: false, status: 400, error: 'kode_warung wajib diisi.' };
-  const token = getShopTokenFromRequest(request);
-  if (token) {
-    return await verifyShopSession(request, env, cleanKode, allowedRoles);
-  }
-  if (String(body?.source || '').toLowerCase() === 'katalog') {
-    const lis = await findLicenseByKode(env, cleanKode);
-    const tz = await getShopTimezone(env, cleanKode);
-    if (!lis || !isLicenseActiveServer(lis, tz) || !isKatalogEnabled(lis)) {
-      const msg = isLicenseSetupServer(lis)
-        ? 'Cabang belum aktif (masih status setup). Katalog publik belum bisa menerima order.'
-        : 'Fitur Katalog belum aktif atau lisensi tidak aktif.';
-      return { ok: false, status: 403, error: msg };
-    }
-    return { ok: true, isKatalog: true, kode: cleanKode, role: 'katalog', lisensi: lis };
-  }
-  return { ok: false, status: 401, error: 'Unauthorized: sesi login warung diperlukan.' };
-}
 
 const SHA256_K = new Int32Array([
   0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,

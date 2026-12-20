@@ -1,5 +1,7 @@
 // worker/auth.mjs - Authentication, session, cookie, PIN hashing, OTP, and login rate-limit helpers extracted from worker.mjs
 import { bytesToHex, hexToBytes, json } from './helpers.mjs';
+import { findLicenseByKode, isKatalogEnabled, isLicenseActiveServer, isLicenseSetupServer } from './lisensi.mjs';
+import { getShopTimezone } from './toko.mjs';
 
 const ADMIN_SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 const ADMIN_LOGIN_WINDOW_MS = 60 * 1000;
@@ -334,6 +336,27 @@ function getActorFromAuth(auth, fallbackNama = '') {
   return { oleh_role: role, oleh_nama: nama };
 }
 
+async function verifyShopOrKatalog(request, env, body, allowedRoles = ['bos', 'kasir', 'pelayan', 'dapur']) {
+  const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+  if (!cleanKode) return { ok: false, status: 400, error: 'kode_warung wajib diisi.' };
+  const token = getShopTokenFromRequest(request);
+  if (token) {
+    return await verifyShopSession(request, env, cleanKode, allowedRoles);
+  }
+  if (String(body?.source || '').toLowerCase() === 'katalog') {
+    const lis = await findLicenseByKode(env, cleanKode);
+    const tz = await getShopTimezone(env, cleanKode);
+    if (!lis || !isLicenseActiveServer(lis, tz) || !isKatalogEnabled(lis)) {
+      const msg = isLicenseSetupServer(lis)
+        ? 'Cabang belum aktif (masih status setup). Katalog publik belum bisa menerima order.'
+        : 'Fitur Katalog belum aktif atau lisensi tidak aktif.';
+      return { ok: false, status: 403, error: msg };
+    }
+    return { ok: true, isKatalog: true, kode: cleanKode, role: 'katalog', lisensi: lis };
+  }
+  return { ok: false, status: 401, error: 'Unauthorized: sesi login warung diperlukan.' };
+}
+
 export {
   ADMIN_SESSION_TTL_MS,
   ADMIN_LOGIN_WINDOW_MS,
@@ -363,4 +386,5 @@ export {
   generateSixDigitOtp,
   verifyOtpOwnerSession,
   getActorFromAuth,
+  verifyShopOrKatalog,
 };
