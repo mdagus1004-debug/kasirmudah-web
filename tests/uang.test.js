@@ -4974,7 +4974,8 @@ async function testAuthScopedSession() {
 
   // A2 static check: NO list({ prefix: 'shop_sess:' }) without shop code anywhere in worker.mjs
   const workerSrc = fs.readFileSync(path.join(ROOT, 'worker.mjs'), 'utf8');
-  assert.strictEqual(/prefix:\s*['"]shop_sess:['"]/.test(workerSrc), false, 'worker.mjs dilarang melakukan KV list prefix shop_sess: tanpa kode kedai');
+  const authSrc = fs.readFileSync(path.join(ROOT, 'worker/auth.mjs'), 'utf8');
+  assert.strictEqual(/prefix:\s*['"]shop_sess:['"]/.test(workerSrc) || /prefix:\s*['"]shop_sess:['"]/.test(authSrc), false, 'worker.mjs dilarang melakukan KV list prefix shop_sess: tanpa kode kedai');
 
   const OrigResponse = globalThis.Response;
   const OrigWebSocketPair = globalThis.WebSocketPair;
