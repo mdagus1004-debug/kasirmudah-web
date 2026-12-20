@@ -165,17 +165,17 @@ function createR2Bucket() {
   };
 }
 
-async function seedDemoShopIfEmpty(db, workerMod) {
+async function seedDemoShopIfEmpty(db, hashPin) {
   const existing = await db.prepare('SELECT id FROM licenses LIMIT 1').first();
   if (existing) return;
 
   const now = new Date().toISOString();
   const expDate = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
   const kode = 'KM-DEMO-2026';
-  const pinBosHash = await workerMod.hashPin('1234');
-  const pinKasirHash = await workerMod.hashPin('2222');
-  const pinPelayanHash = await workerMod.hashPin('1111');
-  const pinDapurHash = await workerMod.hashPin('3333');
+  const pinBosHash = await hashPin('1234');
+  const pinKasirHash = await hashPin('2222');
+  const pinPelayanHash = await hashPin('1111');
+  const pinDapurHash = await hashPin('3333');
 
   await db
     .prepare(
@@ -308,10 +308,11 @@ function readRawBody(req) {
 
 async function startServer() {
   const workerMod = await import(pathToFileURL(path.join(ROOT, 'worker.mjs')).href);
+  const { hashPin } = await import(pathToFileURL(path.join(ROOT, 'worker', 'auth.mjs')).href);
   const worker = workerMod.default;
 
   const db = createD1Database(path.join(ROOT, 'schema.sql'));
-  await seedDemoShopIfEmpty(db, workerMod);
+  await seedDemoShopIfEmpty(db, hashPin);
 
   const env = {
     DB: db,
@@ -330,6 +331,9 @@ async function startServer() {
     OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY || '',
     MODEL_MAX: process.env.MODEL_MAX || '',
     MODEL_FLASH: process.env.MODEL_FLASH || '',
+    TELEGRAM_BOT_TOKEN: process.env.TELEGRAM_BOT_TOKEN || '',
+    TELEGRAM_CHAT_ID: process.env.TELEGRAM_CHAT_ID || '',
+    TELEGRAM_WEBHOOK_SECRET: process.env.TELEGRAM_WEBHOOK_SECRET || '',
   };
 
   const app = express();

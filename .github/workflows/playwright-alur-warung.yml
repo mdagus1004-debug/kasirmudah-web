@@ -40,7 +40,7 @@ jobs:
         env:
           BASE_URL: http://127.0.0.1:8787
         run: |
-          npx --yes wrangler@4 dev --local --ip 127.0.0.1 --port 8787 --persist-to .wrangler-e2e --var RESEND_API_KEY: --var ADMIN_PASSWORD: --var ALLOW_LOOPBACK_ORIGIN:1 > wrangler-e2e.log 2>&1 &
+          npx --yes wrangler@4 dev --local --ip 127.0.0.1 --port 8787 --persist-to .wrangler-e2e --var RESEND_API_KEY: --var ADMIN_PASSWORD: > wrangler-e2e.log 2>&1 &
           WORKER_PID=$!
           trap 'kill $WORKER_PID 2>/dev/null || true; rm -rf .wrangler-e2e' EXIT
 

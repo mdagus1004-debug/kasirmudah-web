@@ -48,10 +48,10 @@ function randomPin4() {
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   const root = process.cwd();
-  const workerPath = path.join(root, 'worker.mjs');
+  const workerPath = path.join(root, 'worker', 'auth.mjs');
   const workerMod = await import(pathToFileURL(workerPath).href);
   if (typeof workerMod.hashPin !== 'function') {
-    throw new Error('hashPin tidak ditemukan di worker.mjs.');
+    throw new Error('hashPin tidak ditemukan di worker/auth.mjs.');
   }
 
   const runTag = (process.env.E2E_RUN_TAG || crypto.randomBytes(3).toString('hex')).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8) || 'E2E1';

@@ -8994,7 +8994,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
 
 export default {
   async fetch(request, env, ctx) {
-    const corsInfo = getAllowedCorsOrigin(request, env);
+    const corsInfo = getAllowedCorsOrigin(request);
     const res = await handleWorkerFetch(request, env, ctx, corsInfo);
     return applyCorsHeaders(res, corsInfo);
   },
@@ -9017,39 +9017,4 @@ export default {
       ]);
     }));
   }
-};
-export {
-  runBackup,
-  runGrowNightly,
-  getGrowModelMax,
-  getGrowModelFlash,
-  getGrowAiBaseUrl,
-  getGrowAiApiKey,
-  computeGrowAiCostRm,
-  GROW_AI_DEFAULT_BASE_URL,
-  GROW_AI_DEFAULT_MODEL_MAX,
-  GROW_AI_DEFAULT_MODEL_FLASH,
-  GROW_AI_MONTHLY_CAP_RM,
-  GROW_AI_USD_TO_RM,
-  GROW_AI_MODEL_RATES_USD_PER_1M,
-  GROW_SELECT_SESSION_TTL_MS,
-  GROW_NIGHTLY_CRON,
-  ORDER_TOTAL_TOLERANCE,
-  hitungPajakDanServiceServer,
-  computeServerOrderPricing,
-  ADDON_PRICES_RM,
-  getGrowAccessInfo,
-  getIsoWeekKey,
-  getBackupDateContext,
-  Sha256Streamer,
-  formatYmdInTz,
-  normalizeTimezone,
-  sanitizeLicense,
-  sanitizeStaf,
-  hashPin,
-  verifyPinHash,
-  MODEL_BACA_RESIT,
-  bacaResit,
-  evaluasiResitOtomatis,
-  findDuplicateNomorRujukan,
 };

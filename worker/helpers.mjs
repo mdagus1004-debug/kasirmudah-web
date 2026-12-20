@@ -17,13 +17,11 @@ function json(obj, status = 200, extraHeaders = {}) {
     }
   });
 }
-function getAllowedCorsOrigin(request, env) {
+function getAllowedCorsOrigin(request) {
   const origin = String(request?.headers?.get('origin') || '').trim();
   if (!origin) return { hasOrigin: false, origin: '', allowed: true };
   const normalized = origin.replace(/\/+$/, '');
-  const loopbackOk = String(env?.ALLOW_LOOPBACK_ORIGIN || '') === '1'
-    && /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(normalized);
-  return { hasOrigin: true, origin: normalized, allowed: ALLOWED_CORS_ORIGINS.has(normalized) || loopbackOk };
+  return { hasOrigin: true, origin: normalized, allowed: ALLOWED_CORS_ORIGINS.has(normalized) };
 }
 function applyCorsHeaders(res, corsInfo) {
   if (!res || res.status === 101 || res.webSocket || !res.headers) return res;
