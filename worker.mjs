@@ -9,7 +9,7 @@ import { PIN_LOGIN_MAX_ATTEMPTS, checkLoginRateLimit, recordLoginFailure, safeEq
 import { getOtpFromEmail, isResendConfigured, sendTelegramPaymentNotification, answerTelegramCallback, editTelegramMessageText, handleUnhandledErrorSafe, sendBackupAlertEmail, sendBackupAlertTelegram } from './worker/alert.mjs';
 import { PUBLIC_KATALOG_SETTINGS, maskMenuForRole, broadcastMaskedMenuEvent, broadcastMenuUpdates, applyMenuPatchForBos, parseMenuVarianListServer, getShopMenuVersion, bumpShopMenuVersion } from './worker/menu.mjs';
 import { SATUAN_BAHAN_LIST, ALASAN_KURANG_BAHAN_LIST, normalisasiAlasanKurangBahan, normalisasiSatuan, satuanSekeluarga, keBasisSatuan, dariBasisSatuan, decimalToScaledBigInt, scaledBigIntToNumber, preparePergerakanStok, prepareLogStok, formatBahanRow, hitungDetailPorsiDariRincian, hitungPorsiDariRincian, hitungInfoResepMenu, hitungUlangPorsiDariBahan, buildReturOrderStokStmts, buildVerifikasiOrdersPlan, getSemakPagiCandidates } from './worker/stok.mjs';
-import { ORDER_TOTAL_TOLERANCE, isExactSen, parseOrderMetaServer, mergeOrderMetaPreservingPricing, hitungPajakDanServiceServer, computeServerOrderPricing, computeSnapshotOrderPricing } from './worker/pesanan.mjs';
+import { ORDER_TOTAL_TOLERANCE, isExactSen, parseOrderMetaServer, mergeOrderMetaPreservingPricing, hitungPajakDanServiceServer, computeServerOrderPricing, computeSnapshotOrderPricing, broadcastOrderUpdates } from './worker/pesanan.mjs';
 import { BACKUP_TIMEZONE, getShopCurrency, getShopTimezone, DEFAULT_SHOP_TIMEZONE, resolveShopTzAndCurrency, GROW_ALLOWED_BAHASA, normalizeGrowBahasa, getShopBahasa, setShopBahasa } from './worker/toko.mjs';
 import { getGrowTimeBounds, GROW_AI_DEFAULT_BASE_URL, GROW_AI_DEFAULT_MODEL_MAX, GROW_AI_DEFAULT_MODEL_FLASH, GROW_AI_MONTHLY_CAP_RM, GROW_SELECT_SESSION_TTL_MS, GROW_SELECT_MAX_DEPTH, GROW_SELECT_ALLOWED_PINTU, GROW_AI_USD_TO_RM, GROW_AI_MODEL_RATES_USD_PER_1M, GROW_NIGHTLY_CRON, GROW_NIGHTLY_BATCH_SIZE, GROW_MIN_SALES_DAYS_FOR_AI, GROW_AI_MAX_SARAN_HARIAN, GROW_AI_DISKON_MIN, GROW_AI_DISKON_MAX, GROW_AI_HARGA_MIN_RATIO, GROW_AI_HARGA_MAX_RATIO, ensureGrowSaranTable, ensureGrowAiTables, validateGrowAksi, parseGrowAksiSafe, formatGrowSaranRow, writeGrowSaranLog, computeGrowRingkasan, buildGrowSaranKandidat, getGrowModelMax, getGrowModelFlash, getGrowAiBaseUrl, getGrowAiApiKey, getGrowNightlyCursor, setGrowNightlyCursor, recordGrowKeputusan, loadGrowKeputusan30Hari, buildRecentRejectedSaranKeys, computeGrowAiCostRm, getGrowAiMonthlyUsage, recordGrowAiUsage, insertGrowSaranCandidates, computeGrowPeriodTotals, computeGrowSalesDayStats, loadGrowCandidateMaps, getGrowThinDataText, computeGrowSaranOutcomes, validateAiGrowSaranItem, callOpenRouterJson, buildGrowFallbackBriefing, buildGrowDemoBriefing, formatGrowBriefingRow, formatGrowMingguanRow, buildGrowDailySystemPrompt, maybeGenerateGrowWeeklyReport } from './worker/grow.mjs';
 import { getGrowSelectDoors, computeGrowSelectMetrics, pickGrowSelectMostImportant, generateGrowSelectOptionsStep, generateGrowSelectActionStep, formatGrowSelectSessionResponse } from './worker/grow-select.mjs';
@@ -7530,11 +7530,9 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const updatedRows = [];
         for (const oid of wonIds) {
           const r = await getD1RowById(env, 'orders', oid);
-          if (r) {
-            updatedRows.push(r);
-            broadcastToKedai(env, ctx, auth.kode, 'order_updated', r, ALL_SHOP_ROLES);
-          }
+          if (r) updatedRows.push(r);
         }
+        broadcastOrderUpdates(env, ctx, auth.kode, updatedRows, ALL_SHOP_ROLES);
         broadcastToKedai(env, ctx, auth.kode, 'log_created', {
           aksi: plan.logAksi,
           kedai: auth.kode,

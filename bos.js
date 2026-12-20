@@ -845,25 +845,39 @@ else loadAll(renderFn, sc);
 };
 let d = ev.data && typeof ev.data === 'object' ? ev.data : null;
 let oid = d ? (d.$id || d.id || '') : '';
+const applyOrderUpdate = (item) => {
+let itemId = item && typeof item === 'object' ? (item.$id || item.id || '') : '';
+if(!itemId) return false;
+let idx = db.orders.findIndex(o => o.id === itemId);
+if(idx >= 0){
+db.orders[idx] = mergePartialOrderBos(db.orders[idx], item);
+_dirtyOrderRenderBos = true;
+return true;
+} else if(item.meja !== undefined && item.menu !== undefined){
+db.orders.push(mapOrderRowBos(item));
+_dirtyOrderRenderBos = true;
+return true;
+}
+return false;
+};
 if(ev.type === 'order_created'){
 if(!oid || d.meja === undefined || d.menu === undefined){ doSync('om'); return; }
 if(!db.orders.some(o => o.id === oid)){
 db.orders.push(mapOrderRowBos(d));
 }
 _dirtyOrderRenderBos = true;
+} else if(ev.type === 'order_batch_updated'){
+let list = d && Array.isArray(d.orders) ? d.orders : null;
+if(!list || !list.length){ doSync('om'); return; }
+let valid = list.every(item => {
+let itemId = item && typeof item === 'object' ? (item.$id || item.id || '') : '';
+if(!itemId) return false;
+return db.orders.some(o => o.id === itemId) || (item.meja !== undefined && item.menu !== undefined);
+});
+if(!valid){ doSync('om'); return; }
+for(let i = 0; i < list.length; i++) applyOrderUpdate(list[i]);
 } else if(ev.type === 'order_updated'){
-if(!oid){ doSync('om'); return; }
-let idx = db.orders.findIndex(o => o.id === oid);
-if(idx >= 0){
-db.orders[idx] = mergePartialOrderBos(db.orders[idx], d);
-_dirtyOrderRenderBos = true;
-} else if(d.meja !== undefined && d.menu !== undefined){
-db.orders.push(mapOrderRowBos(d));
-_dirtyOrderRenderBos = true;
-} else {
-doSync('om');
-return;
-}
+if(!applyOrderUpdate(d)){ doSync('om'); return; }
 } else if(ev.type === 'order_deleted'){
 if(!oid){ doSync('om'); return; }
 let idx = db.orders.findIndex(o => o.id === oid);

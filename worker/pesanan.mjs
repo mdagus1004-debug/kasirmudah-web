@@ -1,6 +1,7 @@
 // worker/pesanan.mjs - Order metadata parsing, tax/service calculation, and server-side order pricing extracted from worker.mjs
-import { parseJsonSafe, roundSen } from './helpers.mjs';
+import { ALL_SHOP_ROLES, parseJsonSafe, roundSen } from './helpers.mjs';
 import { parseMenuVarianListServer } from './menu.mjs';
+import { broadcastToKedai } from './realtime.mjs';
 
 const ORDER_TOTAL_TOLERANCE = 0.01;
 
@@ -206,6 +207,25 @@ function computeSnapshotOrderPricing({
   };
 }
 
+function broadcastOrderUpdates(env, ctx, kode, orders, roles = ALL_SHOP_ROLES) {
+  if (!Array.isArray(orders) || !orders.length) return 0;
+  const dedupedMap = new Map();
+  for (const row of orders) {
+    if (!row || typeof row !== 'object') continue;
+    const id = row.$id || row.id || '';
+    if (!id) continue;
+    dedupedMap.set(id, row);
+  }
+  const deduped = Array.from(dedupedMap.values());
+  if (!deduped.length) return 0;
+  if (deduped.length === 1) {
+    broadcastToKedai(env, ctx, kode, 'order_updated', deduped[0], roles);
+    return 1;
+  }
+  broadcastToKedai(env, ctx, kode, 'order_batch_updated', { orders: deduped }, roles);
+  return deduped.length;
+}
+
 export {
   ORDER_TOTAL_TOLERANCE,
   isExactSen,
@@ -215,4 +235,5 @@ export {
   hitungPajakDanServiceServer,
   computeServerOrderPricing,
   computeSnapshotOrderPricing,
+  broadcastOrderUpdates,
 };
