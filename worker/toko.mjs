@@ -46,8 +46,7 @@ async function getShopTimezone(env, kode) {
 
 const DEFAULT_SHOP_TIMEZONE = 'Asia/Jakarta';
 
-async function resolveShopTzAndCurrency(env, kode) {
-  const cleanKode = String(kode || '').trim().toUpperCase();
+function buildTzAndCurrencyResult(tzRow, muRow) {
   let tzRaw = '';
   let tz = DEFAULT_SHOP_TIMEZONE;
   let tzFallback = true;
@@ -55,43 +54,37 @@ async function resolveShopTzAndCurrency(env, kode) {
   let hasValidTzSetting = false;
   let currencyObj = null;
 
-  if (cleanKode && env && env.DB) {
-    const [tzRow, muRow] = await Promise.all([
-      d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', ['tz_' + cleanKode]).catch(() => null),
-      d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', ['mata_uang_' + cleanKode]).catch(() => null),
-    ]);
-    if (tzRow && tzRow.value) {
-      try {
-        const parsedTz = JSON.parse(String(tzRow.value));
-        const candidate = String((parsedTz && parsedTz.tz) || '').trim();
-        if (candidate) {
-          tzRaw = candidate;
-          const mappedCandidate = candidate === 'Asia/Singapura' ? 'Asia/Singapore' : candidate;
-          try {
-            new Intl.DateTimeFormat('en-CA', { timeZone: mappedCandidate }).format(new Date());
-            tz = mappedCandidate;
-            tzFallback = false;
-            tzFallbackReason = '';
-            hasValidTzSetting = true;
-          } catch (_) {
-            tz = DEFAULT_SHOP_TIMEZONE;
-            tzFallback = true;
-            tzFallbackReason = 'invalid';
-          }
+  if (tzRow && tzRow.value) {
+    try {
+      const parsedTz = JSON.parse(String(tzRow.value));
+      const candidate = String((parsedTz && parsedTz.tz) || '').trim();
+      if (candidate) {
+        tzRaw = candidate;
+        const mappedCandidate = candidate === 'Asia/Singapura' ? 'Asia/Singapore' : candidate;
+        try {
+          new Intl.DateTimeFormat('en-CA', { timeZone: mappedCandidate }).format(new Date());
+          tz = mappedCandidate;
+          tzFallback = false;
+          tzFallbackReason = '';
+          hasValidTzSetting = true;
+        } catch (_) {
+          tz = DEFAULT_SHOP_TIMEZONE;
+          tzFallback = true;
+          tzFallbackReason = 'invalid';
         }
-      } catch (_) {
-        tzFallback = true;
-        tzFallbackReason = 'invalid';
       }
+    } catch (_) {
+      tzFallback = true;
+      tzFallbackReason = 'invalid';
     }
-    if (muRow && muRow.value) {
-      try {
-        const parsedMu = JSON.parse(String(muRow.value));
-        if (parsedMu && parsedMu.simbol) {
-          currencyObj = normalizeCabangCurrencyGroup(parsedMu.simbol, parsedMu.sen);
-        }
-      } catch (_) {}
-    }
+  }
+  if (muRow && muRow.value) {
+    try {
+      const parsedMu = JSON.parse(String(muRow.value));
+      if (parsedMu && parsedMu.simbol) {
+        currencyObj = normalizeCabangCurrencyGroup(parsedMu.simbol, parsedMu.sen);
+      }
+    } catch (_) {}
   }
 
   let currencyFallback = false;
@@ -123,6 +116,18 @@ async function resolveShopTzAndCurrency(env, kode) {
     sen: currencyObj.sen,
     currencyFallback,
   };
+}
+
+async function resolveShopTzAndCurrency(env, kode) {
+  const cleanKode = String(kode || '').trim().toUpperCase();
+  if (cleanKode && env && env.DB) {
+    const [tzRow, muRow] = await Promise.all([
+      d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', ['tz_' + cleanKode]).catch(() => null),
+      d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', ['mata_uang_' + cleanKode]).catch(() => null),
+    ]);
+    return buildTzAndCurrencyResult(tzRow, muRow);
+  }
+  return buildTzAndCurrencyResult(null, null);
 }
 
 const GROW_ALLOWED_BAHASA = Object.freeze(['ms', 'id', 'en']);
@@ -171,6 +176,7 @@ export {
   getShopCurrency,
   getShopTimezone,
   DEFAULT_SHOP_TIMEZONE,
+  buildTzAndCurrencyResult,
   resolveShopTzAndCurrency,
   GROW_ALLOWED_BAHASA,
   normalizeGrowBahasa,

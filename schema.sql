@@ -25,7 +25,8 @@ CREATE TABLE IF NOT EXISTS orders (
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 CREATE INDEX IF NOT EXISTS idx_orders_kedai ON orders (kedai);
-CREATE INDEX IF NOT EXISTS idx_orders_kedai_meja_status ON orders (kedai, meja, status);
+CREATE INDEX IF NOT EXISTS idx_orders_kedai_meja_status_created ON orders (kedai, meja, status, created_at);
+CREATE INDEX IF NOT EXISTS idx_orders_kedai_status_created ON orders (kedai, status, created_at);
 CREATE INDEX IF NOT EXISTS idx_orders_kedai_created ON orders (kedai, created_at);
 CREATE INDEX IF NOT EXISTS idx_orders_kedai_menu_id ON orders (kedai, menu_id);
 
@@ -50,6 +51,7 @@ CREATE TABLE IF NOT EXISTS menus (
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 CREATE INDEX IF NOT EXISTS idx_menus_kedai ON menus (kedai);
+CREATE INDEX IF NOT EXISTS idx_menus_kedai_nama ON menus (kedai, nama);
 
 -- 3. mejas
 CREATE TABLE IF NOT EXISTS mejas (
@@ -134,7 +136,9 @@ CREATE TABLE IF NOT EXISTS licenses (
 );
 CREATE INDEX IF NOT EXISTS idx_licenses_kode ON licenses (kode_warung);
 CREATE INDEX IF NOT EXISTS idx_licenses_email ON licenses (email_pembeli);
+CREATE INDEX IF NOT EXISTS idx_licenses_email_lower ON licenses (LOWER(email_pembeli), created_at, id);
 CREATE INDEX IF NOT EXISTS idx_licenses_induk ON licenses (induk_kode);
+CREATE INDEX IF NOT EXISTS idx_licenses_induk_upper ON licenses (UPPER(induk_kode), created_at, id);
 
 -- 9. addon_requests
 CREATE TABLE IF NOT EXISTS addon_requests (
@@ -152,6 +156,7 @@ CREATE TABLE IF NOT EXISTS addon_requests (
 );
 CREATE INDEX IF NOT EXISTS idx_addon_requests_status ON addon_requests (status);
 CREATE INDEX IF NOT EXISTS idx_addon_requests_kode ON addon_requests (kode_warung);
+CREATE INDEX IF NOT EXISTS idx_addon_requests_created ON addon_requests (created_at DESC);
 
 -- 10. perpanjang_requests
 CREATE TABLE IF NOT EXISTS perpanjang_requests (
@@ -167,6 +172,7 @@ CREATE TABLE IF NOT EXISTS perpanjang_requests (
 );
 CREATE INDEX IF NOT EXISTS idx_perpanjang_requests_status ON perpanjang_requests (status);
 CREATE INDEX IF NOT EXISTS idx_perpanjang_requests_kode ON perpanjang_requests (kode_warung);
+CREATE INDEX IF NOT EXISTS idx_perpanjang_requests_created ON perpanjang_requests (created_at DESC);
 
 -- 11. pengaturan (tidak ikut BACKUP_TABLES)
 CREATE TABLE IF NOT EXISTS pengaturan (
@@ -198,6 +204,7 @@ CREATE TABLE IF NOT EXISTS otp_codes (
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 CREATE INDEX IF NOT EXISTS idx_otp_codes_email ON otp_codes (email);
+CREATE INDEX IF NOT EXISTS idx_otp_codes_email_lower ON otp_codes (LOWER(email));
 
 -- 13. bahan
 CREATE TABLE IF NOT EXISTS bahan (
@@ -225,6 +232,7 @@ CREATE TABLE IF NOT EXISTS rincian_menu (
   UNIQUE (kedai, menu_id, bahan_id)
 );
 CREATE INDEX IF NOT EXISTS idx_rincian_menu_kedai_menu ON rincian_menu (kedai, menu_id);
+CREATE INDEX IF NOT EXISTS idx_rincian_menu_kedai_bahan ON rincian_menu (kedai, bahan_id);
 
 -- 15. pergerakan_stok
 CREATE TABLE IF NOT EXISTS pergerakan_stok (
@@ -245,6 +253,7 @@ CREATE TABLE IF NOT EXISTS pergerakan_stok (
 );
 CREATE INDEX IF NOT EXISTS idx_pergerakan_stok_kedai_created ON pergerakan_stok (kedai, created_at);
 CREATE INDEX IF NOT EXISTS idx_pergerakan_stok_kedai_menu_created ON pergerakan_stok (kedai, menu_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_pergerakan_stok_kedai_bahan_created ON pergerakan_stok (kedai, bahan_id, created_at);
 
 -- 16. grow_saran
 CREATE TABLE IF NOT EXISTS grow_saran (

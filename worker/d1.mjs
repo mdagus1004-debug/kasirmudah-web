@@ -260,6 +260,27 @@ async function getD1RowById(env, table, id) {
   return await d1First(env, table, 'SELECT * FROM ' + table + ' WHERE id = ? LIMIT 1', [id]);
 }
 
+async function getD1RowsByIds(env, table, ids, opts = {}) {
+  const cleanIds = Array.from(new Set(
+    (Array.isArray(ids) ? ids : [])
+      .map((x) => String(x || '').trim())
+      .filter(Boolean)
+  ));
+  const out = new Map();
+  if (!cleanIds.length) return out;
+  const chunkSize = Math.max(1, Math.min(95, Number(opts.chunkSize) || 90));
+  for (let i = 0; i < cleanIds.length; i += chunkSize) {
+    const chunk = cleanIds.slice(i, i + chunkSize);
+    const placeholders = chunk.map(() => '?').join(', ');
+    const rows = await d1All(env, table, `SELECT * FROM ${table} WHERE id IN (${placeholders})`, chunk);
+    for (const r of rows) {
+      const rid = String((r && (r.id || r.$id)) || '').trim();
+      if (rid) out.set(rid, r);
+    }
+  }
+  return out;
+}
+
 const _menusNegCheckMigrated = new WeakSet();
 
 async function ensureMenusAllowNegativeStok(env) {
@@ -346,4 +367,5 @@ export {
   d1First,
   d1Run,
   getD1RowById,
+  getD1RowsByIds,
 };

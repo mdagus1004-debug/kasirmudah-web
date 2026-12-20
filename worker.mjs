@@ -1,7 +1,7 @@
 // worker.mjs - Cloudflare Worker + Cloudflare D1 (Zero Appwrite)
 import { json, getAllowedCorsOrigin, applyCorsHeaders, getRedactSecretsFromEnv, sanitizeErrorMessage, escapeHtmlSimple, bytesToHex, hexToBytes, getCurrencyForTimezone, convertPriceToIdr, formatCurrencyLabel, computeDaysDiffYmd, makeRowIdSafe, mapRow, isDuplicateConstraintError, isCheckConstraintError, parseMissingColumnError, roundQty, parseNonNegReal, parsePosReal, parseOptionalHargaBeli, normalizeTimezone, formatYmdInTz, addDaysYmd, roundUang, round1, getLocalPartsInTz, getTzOffsetMinutes, localWallTimeToUtcIso, parseJsonSafe, roundSen, normalizeCabangCurrencyGroup, getNextMonthStartYmd, groupCabangTotalsByCurrency, isBackupSecretSet, getIsoWeekKey, IDR_MULTIPLIER, DEFAULT_SHOP_CURRENCY, ALL_SHOP_ROLES } from './worker/helpers.mjs';
 import { getMemCacheBucket, invalidateShopTzCache, invalidateShopKatalogCache, invalidateShopLicenseCache } from './worker/cache.mjs';
-import { d1All, d1First, d1Run, getD1RowById, tryAutoAddMissingColumns, ensureMenusAllowNegativeStok } from './worker/d1.mjs';
+import { d1All, d1First, d1Run, getD1RowById, getD1RowsByIds, tryAutoAddMissingColumns, ensureMenusAllowNegativeStok } from './worker/d1.mjs';
 import { broadcastToKedai } from './worker/realtime.mjs';
 export { KedaiRoom } from './worker/realtime.mjs';
 import { TIER_QUOTAS, ADDON_PRICES_RM, checkAddonEligibility, checkQuotaLimit, getPerpanjangPriceRm, isCabangLicense, getCabangPriceRm, getReminderLevel, computeActiveAddons, normalizeTier, normalizePeriode, inferTierFromPaket, getQuotaForTier, sanitizeLicense, isKatalogEnabled, isLicenseActiveServer, isLicenseSetupServer, canSetupLicenseServer, findLicenseByKode, findLicenseByEmail, findLicensesByEmail, getOwnedCabangLicenses } from './worker/lisensi.mjs';
@@ -10,7 +10,7 @@ import { getOtpFromEmail, isResendConfigured, sendTelegramPaymentNotification, a
 import { PUBLIC_KATALOG_SETTINGS, maskMenuForRole, broadcastMaskedMenuEvent, broadcastMenuUpdates, applyMenuPatchForBos, parseMenuVarianListServer, getShopMenuVersion, bumpShopMenuVersion } from './worker/menu.mjs';
 import { SATUAN_BAHAN_LIST, ALASAN_KURANG_BAHAN_LIST, normalisasiAlasanKurangBahan, normalisasiSatuan, satuanSekeluarga, keBasisSatuan, dariBasisSatuan, decimalToScaledBigInt, scaledBigIntToNumber, preparePergerakanStok, prepareLogStok, formatBahanRow, hitungDetailPorsiDariRincian, hitungPorsiDariRincian, hitungInfoResepMenu, hitungUlangPorsiDariBahan, buildReturOrderStokStmts, buildVerifikasiOrdersPlan, getSemakPagiCandidates } from './worker/stok.mjs';
 import { ORDER_TOTAL_TOLERANCE, isExactSen, parseOrderMetaServer, mergeOrderMetaPreservingPricing, hitungPajakDanServiceServer, computeServerOrderPricing, computeSnapshotOrderPricing, broadcastOrderUpdates } from './worker/pesanan.mjs';
-import { BACKUP_TIMEZONE, getShopCurrency, getShopTimezone, DEFAULT_SHOP_TIMEZONE, resolveShopTzAndCurrency, GROW_ALLOWED_BAHASA, normalizeGrowBahasa, getShopBahasa, setShopBahasa } from './worker/toko.mjs';
+import { BACKUP_TIMEZONE, getShopCurrency, getShopTimezone, DEFAULT_SHOP_TIMEZONE, buildTzAndCurrencyResult, resolveShopTzAndCurrency, GROW_ALLOWED_BAHASA, normalizeGrowBahasa, getShopBahasa, setShopBahasa } from './worker/toko.mjs';
 import { getGrowTimeBounds, GROW_AI_DEFAULT_BASE_URL, GROW_AI_DEFAULT_MODEL_MAX, GROW_AI_DEFAULT_MODEL_FLASH, GROW_AI_MONTHLY_CAP_RM, GROW_SELECT_SESSION_TTL_MS, GROW_SELECT_MAX_DEPTH, GROW_SELECT_ALLOWED_PINTU, GROW_AI_USD_TO_RM, GROW_AI_MODEL_RATES_USD_PER_1M, GROW_NIGHTLY_CRON, GROW_NIGHTLY_BATCH_SIZE, GROW_MIN_SALES_DAYS_FOR_AI, GROW_AI_MAX_SARAN_HARIAN, GROW_AI_DISKON_MIN, GROW_AI_DISKON_MAX, GROW_AI_HARGA_MIN_RATIO, GROW_AI_HARGA_MAX_RATIO, ensureGrowSaranTable, ensureGrowAiTables, validateGrowAksi, parseGrowAksiSafe, formatGrowSaranRow, writeGrowSaranLog, computeGrowRingkasan, buildGrowSaranKandidat, getGrowModelMax, getGrowModelFlash, getGrowAiBaseUrl, getGrowAiApiKey, getGrowNightlyCursor, setGrowNightlyCursor, recordGrowKeputusan, loadGrowKeputusan30Hari, buildRecentRejectedSaranKeys, computeGrowAiCostRm, getGrowAiMonthlyUsage, recordGrowAiUsage, insertGrowSaranCandidates, computeGrowPeriodTotals, computeGrowSalesDayStats, loadGrowCandidateMaps, getGrowThinDataText, computeGrowSaranOutcomes, validateAiGrowSaranItem, callOpenRouterJson, buildGrowFallbackBriefing, buildGrowDemoBriefing, formatGrowBriefingRow, formatGrowMingguanRow, buildGrowDailySystemPrompt, maybeGenerateGrowWeeklyReport } from './worker/grow.mjs';
 import { getGrowSelectDoors, computeGrowSelectMetrics, pickGrowSelectMostImportant, generateGrowSelectOptionsStep, generateGrowSelectActionStep, formatGrowSelectSessionResponse } from './worker/grow-select.mjs';
 import { GROW_DEMO_ALLOWED_EVENTS, getGrowAccessInfo, buildGrowLockedResponse, buildGrowShowcaseDemo, runGrowNightly } from './worker/grow-nightly.mjs';
@@ -1276,6 +1276,160 @@ async function computeShopOmzetSummary(env, licRow, nowDate) {
     order_bulan_ini: orderBulan,
     arsip_bulan_ini: roundUang(arsipBulanIni),
   };
+}
+
+async function computeShopsOmzetSummaryBatch(env, licRows, nowDate) {
+  if (!Array.isArray(licRows) || !licRows.length) return [];
+  const kodes = Array.from(new Set(licRows.map((r) => String((r && r.kode_warung) || '').trim().toUpperCase()).filter(Boolean)));
+  if (!kodes.length) return [];
+
+  // 1. Batch settings (tz_, mata_uang_, rekap_bulanan_) for all shops
+  const settingMap = new Map();
+  const settingKeys = [];
+  for (const k of kodes) {
+    settingKeys.push('tz_' + k, 'mata_uang_' + k, 'rekap_bulanan_' + k);
+  }
+  for (let i = 0; i < settingKeys.length; i += 90) {
+    const chunk = settingKeys.slice(i, i + 90);
+    const ph = chunk.map(() => '?').join(', ');
+    const sRows = await d1All(env, 'settings', `SELECT "key", value FROM settings WHERE "key" IN (${ph})`, chunk).catch(() => []);
+    for (const s of sRows) {
+      if (s && s.key) settingMap.set(String(s.key), s);
+    }
+  }
+
+  // Resolve timezone, currency & monthly window per shop
+  const shopMeta = new Map();
+  let minStartIso = '';
+  let maxEndIso = '';
+  for (const k of kodes) {
+    const tzMu = buildTzAndCurrencyResult(settingMap.get('tz_' + k) || null, settingMap.get('mata_uang_' + k) || null);
+    const todayYmd = formatYmdInTz(nowDate, tzMu.tz);
+    const bulanIni = todayYmd.slice(0, 7);
+    const monthStartYmd = bulanIni + '-01';
+    const nextMonthStartYmd = getNextMonthStartYmd(bulanIni);
+    const queryStartIso = new Date(Date.parse(localWallTimeToUtcIso(monthStartYmd, 0, 0, 0, 0, tzMu.tz)) - 14 * 3600000).toISOString();
+    const queryEndIso = new Date(Date.parse(localWallTimeToUtcIso(nextMonthStartYmd, 0, 0, 0, 0, tzMu.tz)) + 14 * 3600000).toISOString();
+    if (!minStartIso || queryStartIso < minStartIso) minStartIso = queryStartIso;
+    if (!maxEndIso || queryEndIso > maxEndIso) maxEndIso = queryEndIso;
+    shopMeta.set(k, { tzMu, todayYmd, bulanIni, queryStartIso, queryEndIso });
+  }
+
+  // 2 & 3. Batch menus & completed orders across all shops in one widest time range
+  const menusByKedai = new Map();
+  const ordersByKedai = new Map();
+  for (let i = 0; i < kodes.length; i += 85) {
+    const chunk = kodes.slice(i, i + 85);
+    const ph = chunk.map(() => '?').join(', ');
+    const [mRows, oRows] = await Promise.all([
+      d1All(env, 'menus', `SELECT kedai, id, nama, harga FROM menus WHERE kedai IN (${ph})`, chunk),
+      d1All(
+        env,
+        'orders',
+        `SELECT kedai, status, created_at, total, qty, menu_id, menu FROM orders WHERE kedai IN (${ph}) AND status = ? AND created_at >= ? AND created_at < ?`,
+        [...chunk, 'selesai', minStartIso, maxEndIso]
+      ),
+    ]);
+    for (const m of mRows) {
+      const mk = String((m && m.kedai) || '').trim().toUpperCase();
+      if (!mk) continue;
+      if (!menusByKedai.has(mk)) menusByKedai.set(mk, []);
+      menusByKedai.get(mk).push(m);
+    }
+    for (const o of oRows) {
+      const ok = String((o && o.kedai) || '').trim().toUpperCase();
+      if (!ok) continue;
+      if (!ordersByKedai.has(ok)) ordersByKedai.set(ok, []);
+      ordersByKedai.get(ok).push(o);
+    }
+  }
+
+  return licRows.map((licRow) => {
+    const cleanKode = String((licRow && licRow.kode_warung) || '').trim().toUpperCase();
+    const meta = shopMeta.get(cleanKode);
+    const { tzMu, todayYmd, bulanIni, queryStartIso, queryEndIso } = meta;
+    const menus = menusByKedai.get(cleanKode) || [];
+    const orders = ordersByKedai.get(cleanKode) || [];
+    const rekapRow = settingMap.get('rekap_bulanan_' + cleanKode) || null;
+
+    const menuHargaById = new Map();
+    const menuHargaByNama = new Map();
+    for (const m of menus) {
+      const h = Number(m && m.harga) || 0;
+      const mid = String((m && (m.id || m.$id)) || '').trim();
+      const mn = String((m && m.nama) || '').trim();
+      if (mid && !menuHargaById.has(mid)) menuHargaById.set(mid, h);
+      if (mn && !menuHargaByNama.has(mn)) menuHargaByNama.set(mn, h);
+    }
+
+    let omzetHari = 0;
+    let orderHari = 0;
+    let omzetBulan = 0;
+    let orderBulan = 0;
+    for (const o of orders) {
+      if (!o || String(o.status || '') !== 'selesai') continue;
+      const ts = o.created_at || o.created;
+      if (!ts || ts < queryStartIso || ts >= queryEndIso) continue;
+      const tgl = formatYmdInTz(ts, tzMu.tz);
+      if (tgl.slice(0, 7) !== bulanIni) continue;
+      const rawTotal = Number(o.total);
+      const qty = Number(o.qty) || 1;
+      let unitHarga = 0;
+      const mid = String(o.menu_id || '').trim();
+      const mn = String(o.menu || '').trim();
+      if (mid && menuHargaById.has(mid)) unitHarga = menuHargaById.get(mid);
+      else if (mn && menuHargaByNama.has(mn)) unitHarga = menuHargaByNama.get(mn);
+      const total = rawTotal > 0 ? rawTotal : unitHarga * qty;
+      omzetBulan += total;
+      orderBulan += 1;
+      if (tgl === todayYmd) {
+        omzetHari += total;
+        orderHari += 1;
+      }
+    }
+
+    let arsipBulanIni = 0;
+    let arsipOrderBulanIni = 0;
+    if (rekapRow && rekapRow.value) {
+      try {
+        const rekapParsed = JSON.parse(String(rekapRow.value));
+        const curRekap = rekapParsed && typeof rekapParsed === 'object' ? rekapParsed[bulanIni] : null;
+        if (curRekap && typeof curRekap === 'object') {
+          arsipBulanIni = Number(curRekap.omset) || 0;
+          arsipOrderBulanIni = Number(curRekap.order) || 0;
+          omzetBulan += arsipBulanIni;
+          orderBulan += arsipOrderBulanIni;
+        }
+      } catch (_) {}
+    }
+
+    const sanitized = sanitizeLicense(licRow);
+    const exp = String(sanitized.sampai_tanggal || '').trim();
+    const aktifSekarang = Boolean(sanitized.aktif) && (!exp || exp >= todayYmd);
+
+    return {
+      kode_warung: cleanKode,
+      nama_warung: String(sanitized.nama_warung || cleanKode),
+      status: String(sanitized.status || ''),
+      aktif: Boolean(sanitized.aktif),
+      aktif_sekarang: aktifSekarang,
+      sampai_tanggal: exp,
+      zona_waktu: tzMu.tz,
+      tz_fallback: tzMu.tzFallback,
+      tz_fallback_reason: tzMu.tzFallbackReason,
+      mata_uang: tzMu.currency,
+      simbol: tzMu.simbol,
+      sen: tzMu.sen,
+      currency_fallback: tzMu.currencyFallback,
+      tanggal_lokal: todayYmd,
+      bulan_lokal: bulanIni,
+      omzet_hari_ini: roundUang(omzetHari),
+      order_hari_ini: orderHari,
+      omzet_bulan_ini: roundUang(omzetBulan),
+      order_bulan_ini: orderBulan,
+      arsip_bulan_ini: roundUang(arsipBulanIni),
+    };
+  });
 }
 
 
@@ -3356,7 +3510,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             total_per_mata_uang: [],
           });
         }
-        const toko = await Promise.all(rows.map((r) => computeShopOmzetSummary(env, r, nowDate)));
+        const toko = await computeShopsOmzetSummaryBatch(env, rows, nowDate);
         const totalPerMataUang = groupCabangTotalsByCurrency(toko);
         return json({
           ok: true,
@@ -4764,8 +4918,9 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             d1All(env, 'bahan', 'SELECT * FROM bahan WHERE kedai = ?', [auth.kode]),
           ]);
           const infoMapNow = hitungInfoResepMenu(allMenusNow, allRincianNow, allBahanNow);
+          const menuByIdNow = new Map(allMenusNow.map((m) => [m.id, m]));
           for (const mid of touchedMenuIds) {
-            const upd = await getD1RowById(env, 'menus', mid);
+            const upd = menuByIdNow.get(mid);
             if (!upd) continue;
             const info = String(upd.cara_stok || '').trim().toLowerCase() === 'resep'
               ? (infoMapNow.get(mid) || { dari_bahan: true, cukup_porsi: 0, pembatas: [], berbagi: false, berbagi_bahan: [] })
@@ -7613,9 +7768,10 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
 
         let targetRows = [];
         if (reqIds.length) {
+          const fetchedMap = await getD1RowsByIds(env, 'orders', reqIds);
           const allMejaRows = [];
           for (const oid of reqIds) {
-            const row = await getD1RowById(env, 'orders', oid);
+            const row = fetchedMap.get(oid);
             if (!row) continue;
             if (String(row.kedai || '').trim().toUpperCase() !== auth.kode) {
               return json({ ok: false, error: 'Akses ditolak: beda warung.' }, 403);
@@ -7726,9 +7882,10 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           throw vErr;
         }
 
+        const updatedMap = await getD1RowsByIds(env, 'orders', wonIds);
         const updatedRows = [];
         for (const oid of wonIds) {
-          const r = await getD1RowById(env, 'orders', oid);
+          const r = updatedMap.get(oid);
           if (r) updatedRows.push(r);
         }
         broadcastOrderUpdates(env, ctx, auth.kode, updatedRows, ALL_SHOP_ROLES);
@@ -7766,8 +7923,9 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
 
         let targetRows = [];
         if (reqIds.length) {
+          const fetchedMap = await getD1RowsByIds(env, 'orders', reqIds);
           for (const oid of reqIds) {
-            const row = await getD1RowById(env, 'orders', oid);
+            const row = fetchedMap.get(oid);
             if (!row) continue;
             if (String(row.kedai || '').trim().toUpperCase() !== auth.kode) {
               return json({ ok: false, error: 'Akses ditolak: beda warung.' }, 403);
@@ -7812,16 +7970,17 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         stmts.push(logStmt);
         const results = await env.DB.batch(stmts);
         const rejectedIds = [];
-        const updatedRows = [];
         for (let i = 0; i < targetRows.length; i++) {
           const ch = results[i] && results[i].meta ? Number(results[i].meta.changes) : 0;
-          if (ch > 0) {
-            rejectedIds.push(targetRows[i].id);
-            const r = await getD1RowById(env, 'orders', targetRows[i].id);
-            if (r) {
-              updatedRows.push(r);
-              broadcastToKedai(env, ctx, auth.kode, 'order_updated', r, ALL_SHOP_ROLES);
-            }
+          if (ch > 0) rejectedIds.push(targetRows[i].id);
+        }
+        const updatedMap = rejectedIds.length ? await getD1RowsByIds(env, 'orders', rejectedIds) : new Map();
+        const updatedRows = [];
+        for (const oid of rejectedIds) {
+          const r = updatedMap.get(oid);
+          if (r) {
+            updatedRows.push(r);
+            broadcastToKedai(env, ctx, auth.kode, 'order_updated', r, ALL_SHOP_ROLES);
           }
         }
         return json({ ok: true, rejectedIds, rows: updatedRows });
@@ -8735,11 +8894,10 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         if (!isPaid) return json({ ok: true, ignored: true, reason: 'Status belum lunas: ' + (rawStatus || 'unknown') });
         let targetRows = [];
         if (Array.isArray(body.orderIds) && body.orderIds.length > 0) {
-          for (const rawId of body.orderIds) {
-            const oid = String(rawId || '').trim();
-            if (!oid) continue;
-            const found = await getD1RowById(env, 'orders', oid);
-            targetRows.push(found || { id: oid, $id: oid });
+          const cleanIds = Array.from(new Set(body.orderIds.map((rawId) => String(rawId || '').trim()).filter(Boolean)));
+          const foundMap = await getD1RowsByIds(env, 'orders', cleanIds);
+          for (const oid of cleanIds) {
+            targetRows.push(foundMap.get(oid) || { id: oid, $id: oid });
           }
         } else if (body.kode_warung && body.meja) {
           const kode = String(body.kode_warung).trim().toUpperCase();
@@ -8752,17 +8910,28 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const paymentRef = String(body.payment_ref || body.order_id || body.external_id || 'GATEWAY').slice(0, 40);
         const now = new Date().toISOString();
         const promotedByKode = new Map();
+        const validRows = [];
+        const updStmts = [];
         for (const row of targetRows) {
           const rowId = row.id || row.$id;
           if (!rowId) continue;
-          const prevStatus = String(row.status || '').toLowerCase();
           let nextItems = row.items;
           if (typeof row.items === 'string' && row.items.trim().startsWith('{')) {
             try { const meta = JSON.parse(row.items); meta.pay = 'LUNAS:' + paymentRef; nextItems = JSON.stringify(meta); } catch (_) {}
           }
-          const res = (typeof nextItems === 'string' && nextItems.length <= 255)
-            ? await d1Run(env, "UPDATE orders SET status = ?, bayar = ?, items = ?, updated_at = ? WHERE id = ? AND status = 'tunggu'", ['baru', 'QRIS', nextItems, now, rowId])
-            : await d1Run(env, "UPDATE orders SET status = ?, bayar = ?, updated_at = ? WHERE id = ? AND status = 'tunggu'", ['baru', 'QRIS', now, rowId]);
+          validRows.push(row);
+          updStmts.push(
+            (typeof nextItems === 'string' && nextItems.length <= 255)
+              ? env.DB.prepare("UPDATE orders SET status = ?, bayar = ?, items = ?, updated_at = ? WHERE id = ? AND status = 'tunggu'").bind('baru', 'QRIS', nextItems, now, rowId)
+              : env.DB.prepare("UPDATE orders SET status = ?, bayar = ?, updated_at = ? WHERE id = ? AND status = 'tunggu'").bind('baru', 'QRIS', now, rowId)
+          );
+        }
+        const updResults = updStmts.length ? await env.DB.batch(updStmts) : [];
+        for (let i = 0; i < validRows.length; i++) {
+          const row = validRows[i];
+          const rowId = row.id || row.$id;
+          const prevStatus = String(row.status || '').toLowerCase();
+          const res = updResults[i];
           if (res && (!res.meta || res.meta.changes > 0)) {
             promotedIds.push(rowId);
             const rowKode = String(row.kedai || body.kode_warung || '').trim().toUpperCase();

@@ -1428,8 +1428,10 @@ async function testAuditLogHematDanLockSelesaiDanArsip() {
       + serverRekap['2025-01'].omset) * 100
   ) / 100;
   await bosWrap.ctx.arsipRekap45Hari();
+  const bosTz = (typeof bosWrap.ctx.getTzWarung === 'function' ? bosWrap.ctx.getTzWarung() : '') || 'Asia/Jakarta';
+  const oldYmTz = new Intl.DateTimeFormat('en-CA', { timeZone: bosTz }).format(new Date(oldDateIso)).slice(0, 7);
   assert.ok(bosWrap.deletedRows.some((d) => d.rowId === 'ord_old_1'), 'Old >45d order must be deleted after saving rekap');
-  assert.ok(serverRekap[oldYm] && serverRekap[oldYm].omset >= 40, 'Archived month omset must be stored in rekap_bulanan');
+  assert.ok(serverRekap[oldYmTz] && serverRekap[oldYmTz].omset >= 40, 'Archived month omset must be stored in rekap_bulanan');
   assert.strictEqual(serverRekap['2025-01'].omset, 100, 'Existing archived months must be preserved');
   const totalAfter = Math.round(
     (vm.runInContext(`db.orders.filter(o => o.status === 'selesai').reduce((a, o) => a + (Number(o.total) || 0), 0)`, bosWrap.ctx)
