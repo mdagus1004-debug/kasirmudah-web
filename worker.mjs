@@ -4,7 +4,7 @@ import { getMemCacheBucket, invalidateShopTzCache, invalidateShopKatalogCache, i
 import { d1All, d1First, d1Run, getD1RowById, tryAutoAddMissingColumns, ensureMenusAllowNegativeStok } from './worker/d1.mjs';
 import { broadcastToKedai } from './worker/realtime.mjs';
 export { KedaiRoom } from './worker/realtime.mjs';
-import { TIER_QUOTAS, ADDON_PRICES_RM, checkAddonEligibility, getPerpanjangPriceRm, isCabangLicense, getCabangPriceRm, getReminderLevel, computeActiveAddons, normalizeTier, normalizePeriode, inferTierFromPaket, getQuotaForTier, sanitizeLicense, isKatalogEnabled, isLicenseActiveServer, isLicenseSetupServer, canSetupLicenseServer, findLicenseByKode, findLicenseByEmail, findLicensesByEmail, getOwnedCabangLicenses } from './worker/lisensi.mjs';
+import { TIER_QUOTAS, ADDON_PRICES_RM, checkAddonEligibility, checkQuotaLimit, getPerpanjangPriceRm, isCabangLicense, getCabangPriceRm, getReminderLevel, computeActiveAddons, normalizeTier, normalizePeriode, inferTierFromPaket, getQuotaForTier, sanitizeLicense, isKatalogEnabled, isLicenseActiveServer, isLicenseSetupServer, canSetupLicenseServer, findLicenseByKode, findLicenseByEmail, findLicensesByEmail, getOwnedCabangLicenses } from './worker/lisensi.mjs';
 import { PIN_LOGIN_MAX_ATTEMPTS, checkLoginRateLimit, recordLoginFailure, safeEqual, hashPin, verifyPinHash, sanitizeStaf, parseCookies, getClientIp, getShopTokenFromRequest, revokeShopSockets, createShopSession, deleteMatchingShopSessions, verifyShopSession, verifyAdminRequest, handleAdminLogin, generateSixDigitOtp, verifyOtpOwnerSession, getActorFromAuth, verifyShopOrKatalog } from './worker/auth.mjs';
 import { getOtpFromEmail, isResendConfigured, sendTelegramPaymentNotification, answerTelegramCallback, editTelegramMessageText, handleUnhandledErrorSafe, sendBackupAlertEmail, sendBackupAlertTelegram } from './worker/alert.mjs';
 import { PUBLIC_KATALOG_SETTINGS, maskMenuForRole, broadcastMaskedMenuEvent, broadcastMenuUpdates, applyMenuPatchForBos, parseMenuVarianListServer, getShopMenuVersion, bumpShopMenuVersion } from './worker/menu.mjs';
@@ -455,7 +455,7 @@ async function approvePerpanjangOrder(env, { reqId, kode = '', hari = 0, tier = 
   const hasPeriodeInput = Boolean(periode && String(periode).trim());
   let resolvedTier = hasTierInput
     ? normalizeTier(tier, resolvedKode)
-    : (meta.tier_pilihan || meta.tier || inferTierFromPaket(reqRow && reqRow.paket, '') || normalizeTier(lis.tier, resolvedKode));
+    : normalizeTier(meta.tier_pilihan || meta.tier || inferTierFromPaket(reqRow && reqRow.paket, '') || lis.tier, resolvedKode);
   if (!resolvedTier || resolvedTier === 'TRIAL') resolvedTier = 'RM 29';
   const resolvedPeriode = hasPeriodeInput
     ? normalizePeriode(periode)
@@ -3386,12 +3386,30 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           return json({ ok: false, error: 'Email bos cabang tidak valid.' }, 400);
         }
 
+        const rawTierCabang = body?.tier ?? body?.paket_cabang ?? body?.paket ?? '';
+        let tierCabang = 'RM 29';
+        if (String(rawTierCabang || '').trim()) {
+          const rawUpper = String(rawTierCabang).trim().toUpperCase();
+          if (rawUpper === 'TRIAL') {
+            return json({ ok: false, error: 'Paket cabang harus RM 29, RM 59, atau RM 99.' }, 400);
+          }
+          tierCabang = normalizeTier(rawTierCabang, '');
+          if (tierCabang !== 'RM 29' && tierCabang !== 'RM 59' && tierCabang !== 'RM 99') {
+            return json({ ok: false, error: 'Paket cabang harus RM 29, RM 59, atau RM 99.' }, 400);
+          }
+        }
+        const periodeCabang = body?.periode ? normalizePeriode(body.periode) : 'bulanan';
+
         let kodeBaru = makeKodeWarung();
         for (let attempt = 0; attempt < 5; attempt++) {
           const hit = await findLicenseByKode(env, kodeBaru);
           if (!hit) break;
           kodeBaru = makeKodeWarung();
         }
+        const qCabang = getQuotaForTier(tierCabang, kodeBaru);
+        const katalogCabang = qCabang.katalog !== undefined ? qCabang.katalog : 0;
+        const hargaBulanan = getCabangPriceRm(tierCabang, 'bulanan');
+        const hargaTahunan = getCabangPriceRm(tierCabang, 'tahunan');
         const now = new Date().toISOString();
         const licId = makeRowIdSafe();
 
@@ -3404,7 +3422,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const stmts = [
           env.DB.prepare(
             'INSERT INTO licenses (id, kode_warung, nama_warung, email_pembeli, pin_bos, aktif, sampai_tanggal, tier, periode, paket, max_kasir, max_pelayan, max_dapur, max_staf_dapur, max_meja, max_menu, katalog, status, induk_kode, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-          ).bind(licId, kodeBaru, namaCabang, emailCabang, '', 0, '', 'RM 29', 'bulanan', '', 5, 10, 5, 5, 999999, 999999, 0, 'setup', auth.kode, now, now),
+          ).bind(licId, kodeBaru, namaCabang, emailCabang, '', 0, '', tierCabang, periodeCabang, '', qCabang.max_kasir, qCabang.max_pelayan, qCabang.max_dapur, qCabang.max_staf_dapur, qCabang.max_meja, qCabang.max_menu, katalogCabang, 'setup', auth.kode, now, now),
         ];
 
         for (const d of dapursInduk) {
@@ -3454,6 +3472,8 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json({
           ok: true,
           cabang: sanitizeLicense(created),
+          harga_bulanan: hargaBulanan,
+          harga_tahunan: hargaTahunan,
           disalin: {
             dapurs: dapursInduk.length,
             menus: menusInduk.length,
@@ -3532,18 +3552,19 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           return json({ ok: false, error: 'Trial habis, tidak bisa menambah staf baru.' }, 403);
         }
         const pLower = peran.toLowerCase();
-        const tierQuota = getQuotaForTier(lis && lis.tier, auth.kode);
-        const hasExplicitTier = Boolean(lis && lis.tier && String(lis.tier).trim());
-        let maxQuota = null;
-        if (pLower === 'pelayan') maxQuota = Math.max(Number(lis && (lis.max_pelayan ?? lis.maxpelayan)) || 0, hasExplicitTier ? tierQuota.max_pelayan : 1);
-        else if (pLower === 'kasir') maxQuota = Math.max(Number(lis && (lis.max_kasir ?? lis.maxkasir)) || 0, hasExplicitTier ? tierQuota.max_kasir : 1);
-        else if (pLower === 'dapur') maxQuota = Math.max(Number(lis && (lis.max_staf_dapur ?? lis.max_stafdapur ?? lis.maxstafdapur)) || 0, hasExplicitTier ? tierQuota.max_staf_dapur : 2);
-        if (maxQuota !== null) {
+        const quotaJenisStaf = pLower === 'dapur' ? 'staf_dapur' : pLower;
+        if (quotaJenisStaf === 'pelayan' || quotaJenisStaf === 'kasir' || quotaJenisStaf === 'staf_dapur') {
           const curCount = existing.filter((s) => String(s.peran || '').trim().toLowerCase() === pLower).length;
-          if (curCount >= maxQuota) {
+          const qCheck = checkQuotaLimit(lis, quotaJenisStaf, curCount, 1);
+          if (!qCheck.ok) {
             return json({
-              ok: false, quotaFull: true,
-              error: 'Kuota ' + peran + ' penuh (' + curCount + '/' + maxQuota + '). Silakan tambah kuota.'
+              ok: false,
+              quotaFull: true,
+              kode: qCheck.kode,
+              jenis: qCheck.jenis,
+              batas: qCheck.batas,
+              terpakai: qCheck.terpakai,
+              error: 'Kuota ' + peran + ' penuh (' + qCheck.terpakai + '/' + qCheck.batas + '). Silakan tambah kuota.',
             }, 403);
           }
         }
@@ -3632,7 +3653,11 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
-        const [lisDapur, tzDapur] = await Promise.all([findLicenseByKode(env, auth.kode), getShopTimezone(env, auth.kode)]);
+        const [lisDapur, existingDapurs, tzDapur] = await Promise.all([
+          findLicenseByKode(env, auth.kode),
+          d1All(env, 'dapurs', 'SELECT id FROM dapurs WHERE kedai = ?', [auth.kode]),
+          getShopTimezone(env, auth.kode),
+        ]);
         if (!canSetupLicenseServer(lisDapur, tzDapur)) {
           return json({ ok: false, error: 'Trial habis, tidak bisa menambah dapur baru.' }, 403);
         }
@@ -3640,6 +3665,22 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const nama = String(raw?.nama || '').trim();
         if (!nama) return json({ ok: false, error: 'Nama dapur wajib diisi.' }, 400);
         const rid = makeRowIdSafe(body?.rowId);
+        if (body?.rowId) {
+          const existingDapur = await getD1RowById(env, 'dapurs', rid);
+          if (existingDapur) return json({ ok: true, duplicateIgnored: true, row: existingDapur });
+        }
+        const qDapur = checkQuotaLimit(lisDapur, 'dapur', existingDapurs.length, 1);
+        if (!qDapur.ok) {
+          return json({
+            ok: false,
+            quotaFull: true,
+            kode: qDapur.kode,
+            jenis: qDapur.jenis,
+            batas: qDapur.batas,
+            terpakai: qDapur.terpakai,
+            error: qDapur.error,
+          }, 403);
+        }
         const now = new Date().toISOString();
         try {
           await d1Run(env, 'INSERT INTO dapurs (id, kedai, nama, created_at, updated_at) VALUES (?, ?, ?, ?, ?)', [rid, auth.kode, nama, now, now]);
@@ -3702,7 +3743,11 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
-        const [lisMeja, tzMeja] = await Promise.all([findLicenseByKode(env, auth.kode), getShopTimezone(env, auth.kode)]);
+        const [lisMeja, existingMejas, tzMeja] = await Promise.all([
+          findLicenseByKode(env, auth.kode),
+          d1All(env, 'mejas', 'SELECT id FROM mejas WHERE kedai = ?', [auth.kode]),
+          getShopTimezone(env, auth.kode),
+        ]);
         if (!canSetupLicenseServer(lisMeja, tzMeja)) {
           return json({ ok: false, error: 'Trial habis, tidak bisa menambah meja baru.' }, 403);
         }
@@ -3710,6 +3755,22 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const nama = String(raw?.nama || '').trim();
         if (!nama) return json({ ok: false, error: 'Nama meja wajib diisi.' }, 400);
         const rid = makeRowIdSafe(body?.rowId);
+        if (body?.rowId) {
+          const existingMeja = await getD1RowById(env, 'mejas', rid);
+          if (existingMeja) return json({ ok: true, duplicateIgnored: true, row: existingMeja });
+        }
+        const qMeja = checkQuotaLimit(lisMeja, 'meja', existingMejas.length, 1);
+        if (!qMeja.ok) {
+          return json({
+            ok: false,
+            quotaFull: true,
+            kode: qMeja.kode,
+            jenis: qMeja.jenis,
+            batas: qMeja.batas,
+            terpakai: qMeja.terpakai,
+            error: qMeja.error,
+          }, 403);
+        }
         const now = new Date().toISOString();
         try {
           await d1Run(env, 'INSERT INTO mejas (id, kedai, nama, created_at, updated_at) VALUES (?, ?, ?, ?, ?)', [rid, auth.kode, nama, now, now]);
@@ -3849,6 +3910,19 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             const curVersi = await getShopMenuVersion(env, auth.kode);
             return json({ ok: true, duplicateIgnored: true, versi_menu: curVersi, row: existingMenu });
           }
+        }
+        const existingMenus = await d1All(env, 'menus', 'SELECT id FROM menus WHERE kedai = ?', [auth.kode]);
+        const qMenu = checkQuotaLimit(lisMenu, 'menu', existingMenus.length, 1);
+        if (!qMenu.ok) {
+          return json({
+            ok: false,
+            quotaFull: true,
+            kode: qMenu.kode,
+            jenis: qMenu.jenis,
+            batas: qMenu.batas,
+            terpakai: qMenu.terpakai,
+            error: qMenu.error,
+          }, 403);
         }
         const now = new Date().toISOString();
         const insertSql = 'INSERT INTO menus (id, kedai, nama, harga, modal, dapur, kategori, stok, diskon, foto_url, cara_stok, tampil_sisa_katalog, ditandai_habis, ditandai_habis_oleh, ditandai_habis_pada, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)';
@@ -4140,13 +4214,55 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           ],
         }[lang];
 
-        const [dapurs, existingContoh] = await Promise.all([
+        const [dapurs, allMenus] = await Promise.all([
           d1All(env, 'dapurs', 'SELECT * FROM dapurs WHERE kedai = ?', [auth.kode]),
-          d1All(env, 'menus', "SELECT id FROM menus WHERE kedai = ? AND id LIKE 'contoh_%'", [auth.kode]),
+          d1All(env, 'menus', 'SELECT id FROM menus WHERE kedai = ?', [auth.kode]),
         ]);
         const now = new Date().toISOString();
+        const safeKode = auth.kode.replace(/[^A-Z0-9]/g, '').slice(0, 20);
+        const existingSet = new Set(
+          allMenus.map(r => String(r.id || '')).filter(id => id.startsWith('contoh_'))
+        );
+        const toInsert = [];
+        for (let i = 0; i < daftarContoh.length; i++) {
+          const item = daftarContoh[i];
+          const rid = makeRowIdSafe('contoh_' + safeKode + '_' + (i + 1));
+          if (existingSet.has(rid)) continue;
+          toInsert.push({ item, rid });
+        }
+
+        if (!toInsert.length) {
+          const curVersi = await getShopMenuVersion(env, auth.kode);
+          return json({ ok: true, added: 0, alreadyExists: true, versi_menu: curVersi });
+        }
+
+        const qContoh = checkQuotaLimit(lisMenu, 'menu', allMenus.length, toInsert.length);
+        if (!qContoh.ok) {
+          return json({
+            ok: false,
+            quotaFull: true,
+            kode: qContoh.kode,
+            jenis: qContoh.jenis,
+            batas: qContoh.batas,
+            terpakai: qContoh.terpakai,
+            error: qContoh.error,
+          }, 403);
+        }
+
         let dapurNama = dapurs.length ? String(dapurs[0].nama || '').trim() : '';
         if (!dapurNama) {
+          const qDapurAuto = checkQuotaLimit(lisMenu, 'dapur', dapurs.length, 1);
+          if (!qDapurAuto.ok) {
+            return json({
+              ok: false,
+              quotaFull: true,
+              kode: qDapurAuto.kode,
+              jenis: qDapurAuto.jenis,
+              batas: qDapurAuto.batas,
+              terpakai: qDapurAuto.terpakai,
+              error: qDapurAuto.error,
+            }, 403);
+          }
           dapurNama = lang === 'en' ? 'Main Kitchen' : 'Dapur Utama';
           const dapId = makeRowIdSafe('dap_' + auth.kode.replace(/[^A-Z0-9]/g, '').slice(0, 20) + '_1');
           try {
@@ -4157,26 +4273,13 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           }
         }
 
-        const safeKode = auth.kode.replace(/[^A-Z0-9]/g, '').slice(0, 20);
-        const existingSet = new Set(existingContoh.map(r => String(r.id || '')));
-        const stmts = [];
-        for (let i = 0; i < daftarContoh.length; i++) {
-          const item = daftarContoh[i];
-          const rid = makeRowIdSafe('contoh_' + safeKode + '_' + (i + 1));
-          if (existingSet.has(rid)) continue;
+        const stmts = toInsert.map(({ item, rid }) => {
           const hargaInt = isIdr ? item.hRp : item.hRm;
           const modalInt = isIdr ? item.mRp : item.mRm;
-          stmts.push(
-            env.DB.prepare(
-              'INSERT OR IGNORE INTO menus (id, kedai, nama, harga, modal, dapur, kategori, stok, diskon, foto_url, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-            ).bind(rid, auth.kode, item.nama, hargaInt, modalInt, dapurNama, item.kategori, 50, 0, '', now, now)
-          );
-        }
-
-        if (!stmts.length) {
-          const curVersi = await getShopMenuVersion(env, auth.kode);
-          return json({ ok: true, added: 0, alreadyExists: true, versi_menu: curVersi });
-        }
+          return env.DB.prepare(
+            'INSERT OR IGNORE INTO menus (id, kedai, nama, harga, modal, dapur, kategori, stok, diskon, foto_url, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+          ).bind(rid, auth.kode, item.nama, hargaInt, modalInt, dapurNama, item.kategori, 50, 0, '', now, now);
+        });
 
         await env.DB.batch(stmts);
         const versiMenu = await bumpShopMenuVersion(env, auth.kode);
@@ -7581,7 +7684,9 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const lis = await findLicenseByKode(env, kode);
         if (!lis) return json({ ok: false, error: 'Kode warung tidak ditemukan: ' + kode }, 404);
         const isCabang = isCabangLicense(lis);
-        let tierReq = body?.tier ? normalizeTier(body.tier, kode) : inferTierFromPaket(paketRaw, '');
+        let tierReq = body?.tier
+          ? normalizeTier(body.tier, kode)
+          : (inferTierFromPaket(paketRaw, '') || (isCabang ? normalizeTier(lis.tier, kode) : ''));
         if (!tierReq || tierReq === 'TRIAL') tierReq = 'RM 29';
         const periodeReq = body?.periode ? normalizePeriode(body.periode) : normalizePeriode('', paketRaw);
         const tambahHariFinal = isCabang ? (periodeReq === 'tahunan' ? 365 : 30) : tambahHari;

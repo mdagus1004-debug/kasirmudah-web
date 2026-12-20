@@ -124,6 +124,12 @@
             <input id="inCabangNama" data-i18n-ph="cabang_nama_ph" placeholder="Nama cabang">
             <input id="inCabangEmail" type="email" data-i18n-ph="cabang_email_ph" placeholder="Email bos cabang">
           </div>
+          <label for="inCabangTier" style="display:block;margin-top:8px;font-size:12.5px">Paket Cabang</label>
+          <select id="inCabangTier" style="margin-top:4px">
+            <option value="RM 29">RM 29 — Starter (Cabang RM 25/bln)</option>
+            <option value="RM 59">RM 59 — Business (Cabang RM 45/bln)</option>
+            <option value="RM 99">RM 99 — Pro (Cabang RM 75/bln)</option>
+          </select>
           <button class="btn-primary" style="width:100%;margin-top:8px" onclick="bikinCabangBaru(this)" id="btnSimpanCabang" data-i18n="cabang_simpan">Buat Cabang</button>
           <p class="muted" id="cabangInfo" style="margin:6px 0 0"></p>
         </div>

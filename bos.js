@@ -115,6 +115,24 @@ function setBtnSaveError(btn, errText){
   }catch(_){}
 }
 if(typeof window !== 'undefined') window.setBtnSaveError = setBtnSaveError;
+function tanganiKuotaPenuhBos(err, btn){
+  let data = err && err.data ? err.data : null;
+  if(!data) return false;
+  let isKuotaPenuh = data.kode === 'kuota_penuh' || data.quotaFull === true;
+  if(!isKuotaPenuh) return false;
+  if(btn) setBtnSaveError(btn, 'Kuota penuh');
+  let msg = data.error || 'Kuota sudah penuh.';
+  let jenis = String(data.jenis || '').trim().toLowerCase();
+  if(jenis === 'staf_dapur') jenis = 'dapur';
+  tampilFeedbackBos('error', msg);
+  let bolehBeli = jenis ? cekBolehAddonBos(jenis, 'nav').ok : false;
+  if(bolehBeli && confirm(msg + ' Tambah kuota sekarang?')){
+    beliTambah(jenis);
+  }else{
+    alert(msg);
+  }
+  return true;
+}
 function tanganiErrorBos(err, aksiLabel, btn){
   if(btn) setBtnSaveError(btn, 'Belum tersimpan, coba lagi');
   let is401 = !!(err && (err.status === 401 || (err.data && err.data.status === 401)));
@@ -138,6 +156,7 @@ function tanganiErrorBos(err, aksiLabel, btn){
     alert(pesan401);
     return true;
   }
+  if(tanganiKuotaPenuhBos(err, btn)) return true;
   let serverMsg = (err && err.data && (err.data.error || err.data.message)) || (err && err.message) || String(err || 'Terjadi kesalahan');
   let fullMsg = aksiLabel ? (aksiLabel + ': ' + serverMsg) : serverMsg;
   tampilFeedbackBos('error', fullMsg);
@@ -410,7 +429,14 @@ maxMenu: Math.max(Number(LISENSI.max_menu) || 0, qTier.maxMenu),
 katalog: 0
 };
 }else{
-JATAH = { maxDapur: qTier.maxDapur, maxPelayan: qTier.maxPelayan, maxKasir: qTier.maxKasir, maxStafDapur: qTier.maxStafDapur, maxMeja: qTier.maxMeja, maxMenu: qTier.maxMenu };
+JATAH = {
+maxDapur: Math.max(Number(LISENSI.max_dapur) || 0, qTier.maxDapur),
+maxPelayan: Math.max(Number(LISENSI.max_pelayan) || 0, qTier.maxPelayan),
+maxKasir: Math.max(Number(LISENSI.max_kasir) || 0, qTier.maxKasir),
+maxStafDapur: Math.max(Number(LISENSI.max_staf_dapur) || 0, qTier.maxStafDapur),
+maxMeja: Math.max(Number(LISENSI.max_meja) || 0, qTier.maxMeja),
+maxMenu: Math.max(Number(LISENSI.max_menu) || 0, qTier.maxMenu),
+};
 }
 if(tierAktif === 'RM 99' || tierAktif === 'TRIAL'){
 JATAH.katalog = 1;
@@ -1855,9 +1881,10 @@ function renderCabangBos(){
       ? `<span class="tag">${esc(TT('cabang_aktif','Aktif'))}</span>`
       : (isSetup ? `<span class="tag" style="background:var(--warn-bg);color:var(--warn);border:1px solid var(--warn-line)">${esc(TT('cabang_setup','Setup'))}</span>` : '');
     let emailTxt = (!aktif && c.email_pembeli) ? `<small class="muted">${esc(c.email_pembeli)}</small>` : '';
+    let tierTxt = c.tier ? `<small class="muted">${esc(c.tier)}</small>` : '';
     return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px;border:1px solid var(--line-soft);border-radius:8px">` +
       `<span style="min-width:0"><b>${esc(c.nama_warung || c.kode_warung)}</b> <small class="muted">(${esc(c.kode_warung)})</small></span>` +
-      `<span style="display:flex;align-items:center;gap:6px;flex-shrink:0">${emailTxt}${badge}</span>` +
+      `<span style="display:flex;align-items:center;gap:6px;flex-shrink:0">${tierTxt}${emailTxt}${badge}</span>` +
       `</div>`;
   }).join('');
 }
@@ -1974,20 +2001,24 @@ async function bikinCabangBaru(btnEl){
   let btn = resolveActionBtn(btnEl, 'btnSimpanCabang');
   let nmEl = document.getElementById('inCabangNama');
   let emEl = document.getElementById('inCabangEmail');
+  let tierEl = document.getElementById('inCabangTier');
   let infoEl = document.getElementById('cabangInfo');
   let nama = (nmEl ? nmEl.value : '').trim();
   let email = (emEl ? emEl.value : '').trim().toLowerCase() || emailBosCabangDefault;
+  let tier = (tierEl && tierEl.value) ? String(tierEl.value).trim() : 'RM 29';
   if(!nama){ alert('Isi nama cabang dulu.'); if(nmEl && typeof nmEl.focus === 'function') nmEl.focus(); return; }
   if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){ alert('Email bos cabang tidak valid.'); if(emEl && typeof emEl.focus === 'function') emEl.focus(); return; }
   setBtnBusy(btn, true, TT('loading','Memuat...'));
   try{
-    let r = await apiPost('/api/cabang/buat', { kode_warung: KODE, nama_cabang: nama, email_bos: email });
+    let r = await apiPost('/api/cabang/buat', { kode_warung: KODE, nama_cabang: nama, email_bos: email, tier: tier });
     let cb = r && r.cabang ? r.cabang : {};
     let ds = r && r.disalin ? r.disalin : {};
-    let msg = TT('cabang_ok','Cabang berhasil dibuat:') + ' ' + (cb.kode_warung || '') + ' (' + (ds.menus || 0) + ' menu, ' + (ds.dapurs || 0) + ' dapur, ' + (ds.mejas || 0) + ' meja)';
+    let tierLabel = cb.tier || tier;
+    let hargaInfo = (r && r.harga_bulanan) ? (' • RM ' + r.harga_bulanan + '/bln') : '';
+    let msg = TT('cabang_ok','Cabang berhasil dibuat:') + ' ' + (cb.kode_warung || '') + ' [' + tierLabel + hargaInfo + '] (' + (ds.menus || 0) + ' menu, ' + (ds.dapurs || 0) + ' dapur, ' + (ds.mejas || 0) + ' meja)';
     if(infoEl) infoEl.textContent = msg;
     if(nmEl) nmEl.value = '';
-    await tulisLog('BIKIN_CABANG', (cb.nama_warung || nama) + ' (' + (cb.kode_warung || '') + ') -> ' + email, '', '');
+    await tulisLog('BIKIN_CABANG', (cb.nama_warung || nama) + ' (' + (cb.kode_warung || '') + ') ' + tierLabel + ' -> ' + email, '', '');
     await loadCabangBos();
     tampilFeedbackBos('success', msg);
     alert(msg);
@@ -2121,7 +2152,7 @@ try{
 if(imgVal){
   try{ await addDoc('menus', { ...menuPayload, foto_url: imgVal }); }
   catch(errImg){
-    if(errImg && errImg.status === 401) throw errImg;
+    if(errImg && (errImg.status === 401 || (errImg.data && (errImg.data.kode === 'kuota_penuh' || errImg.data.quotaFull === true)))) throw errImg;
     await addDoc('menus', menuPayload);
   }
 } else {

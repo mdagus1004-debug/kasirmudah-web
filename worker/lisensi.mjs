@@ -157,7 +157,8 @@ function normalizeTier(rawTier, kodeWarung = '') {
   if (!s) return 'RM 29';
   if (s === 'TRIAL') return 'TRIAL';
   if (s.includes('99') || s.includes('VIP') || s.includes('UNLIMITED') || s.includes('ENTERPRISE')) return 'RM 99';
-  if (s.includes('59') || s.includes('PRO') || s.includes('STANDARD') || s.includes('STANDAR')) return 'RM 59';
+  if (s.includes('59') || s.includes('STANDARD') || s.includes('STANDAR')) return 'RM 59';
+  if (s.includes('PRO')) return 'RM 99';
   return 'RM 29';
 }
 
@@ -173,12 +174,77 @@ function inferTierFromPaket(rawPaket, fallbackTier = '') {
   if (s.includes('990') || s.includes('99')) return 'RM 99';
   if (s.includes('590') || s.includes('59')) return 'RM 59';
   if (s.includes('290') || s.includes('29')) return 'RM 29';
+  if (s.includes('PRO')) return 'RM 99';
   return fallbackTier ? normalizeTier(fallbackTier) : '';
 }
 
 function getQuotaForTier(tier, kodeWarung = '') {
   const t = normalizeTier(tier, kodeWarung);
   return { ...(TIER_QUOTAS[t] || TIER_QUOTAS['RM 29']) };
+}
+
+const UNLIMITED_QUOTA_THRESHOLD = 999999;
+
+const QUOTA_COLUMN_MAP = {
+  kasir: { cols: ['max_kasir', 'maxkasir'], tierKey: 'max_kasir', fallback: 1, label: 'Kasir' },
+  pelayan: { cols: ['max_pelayan', 'maxpelayan'], tierKey: 'max_pelayan', fallback: 1, label: 'Pelayan' },
+  staf_dapur: { cols: ['max_staf_dapur', 'max_stafdapur', 'maxstafdapur'], tierKey: 'max_staf_dapur', fallback: 2, label: 'Staf Dapur' },
+  dapur: { cols: ['max_dapur', 'maxdapur'], tierKey: 'max_dapur', fallback: 2, label: 'Dapur' },
+  meja: { cols: ['max_meja', 'maxmeja'], tierKey: 'max_meja', fallback: 15, label: 'Meja' },
+  menu: { cols: ['max_menu', 'maxmenu'], tierKey: 'max_menu', fallback: 100, label: 'Menu' },
+};
+
+function normalizeQuotaJenis(rawJenis) {
+  const j = String(rawJenis || '').trim().toLowerCase();
+  if (j === 'staf_dapur' || j === 'stafdapur') return 'staf_dapur';
+  if (j === 'dapur' || j === 'stasiun_dapur') return 'dapur';
+  if (j === 'kasir' || j === 'pelayan' || j === 'meja' || j === 'menu') return j;
+  return '';
+}
+
+function readLicenseQuotaCol(lis, cols) {
+  if (!lis || typeof lis !== 'object') return null;
+  for (const c of cols) {
+    if (lis[c] !== undefined && lis[c] !== null && String(lis[c]).trim() !== '') {
+      const n = Number(lis[c]);
+      if (Number.isFinite(n) && n >= 0) return Math.floor(n);
+    }
+  }
+  return null;
+}
+
+function checkQuotaLimit(lis, jenis, terpakai, tambah = 1) {
+  const normJenis = normalizeQuotaJenis(jenis);
+  const cfg = QUOTA_COLUMN_MAP[normJenis];
+  const cur = Math.max(0, Math.floor(Number(terpakai) || 0));
+  const addCount = Math.max(1, Math.floor(Number(tambah) || 1));
+  if (!cfg) {
+    return { ok: true, jenis: normJenis, label: '', batas: null, terpakai: cur, tambah: addCount, unlimited: false };
+  }
+  const hasExplicitTier = Boolean(lis && lis.tier && String(lis.tier).trim());
+  const tierQuota = getQuotaForTier(lis && lis.tier, lis && lis.kode_warung);
+  const rawCol = readLicenseQuotaCol(lis, cfg.cols);
+  const tierFloor = hasExplicitTier ? (Number(tierQuota[cfg.tierKey]) || cfg.fallback) : cfg.fallback;
+  const batas = Math.max(rawCol === null ? 0 : rawCol, tierFloor);
+  const unlimited = batas >= UNLIMITED_QUOTA_THRESHOLD;
+  if (unlimited || (cur + addCount) <= batas) {
+    return { ok: true, jenis: normJenis, label: cfg.label, batas, terpakai: cur, tambah: addCount, unlimited };
+  }
+  const error = addCount > 1
+    ? `Kuota ${cfg.label} tidak cukup (${cur}/${batas}, butuh +${addCount}). Silakan tambah kuota.`
+    : `Kuota ${cfg.label} penuh (${cur}/${batas}). Silakan tambah kuota.`;
+  return {
+    ok: false,
+    status: 403,
+    kode: 'kuota_penuh',
+    jenis: normJenis,
+    label: cfg.label,
+    batas,
+    terpakai: cur,
+    tambah: addCount,
+    unlimited: false,
+    error,
+  };
 }
 
 function sanitizeLicense(lis) {
@@ -279,6 +345,8 @@ export {
   normalizePeriode,
   inferTierFromPaket,
   getQuotaForTier,
+  UNLIMITED_QUOTA_THRESHOLD,
+  checkQuotaLimit,
   sanitizeLicense,
   isKatalogEnabled,
   isLicenseActiveServer,
