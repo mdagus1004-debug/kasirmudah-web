@@ -8,7 +8,7 @@ import { TIER_QUOTAS, ADDON_PRICES_RM, getPerpanjangPriceRm, isCabangLicense, ge
 import { PIN_LOGIN_MAX_ATTEMPTS, checkLoginRateLimit, recordLoginFailure, safeEqual, hashPin, verifyPinHash, sanitizeStaf, parseCookies, getClientIp, getShopTokenFromRequest, revokeShopSockets, createShopSession, deleteMatchingShopSessions, verifyShopSession, verifyAdminRequest, handleAdminLogin, generateSixDigitOtp, verifyOtpOwnerSession, getActorFromAuth, verifyShopOrKatalog } from './worker/auth.mjs';
 import { getOtpFromEmail, isResendConfigured, sendTelegramPaymentNotification, answerTelegramCallback, editTelegramMessageText, handleUnhandledErrorSafe, sendBackupAlertEmail, sendBackupAlertTelegram } from './worker/alert.mjs';
 import { PUBLIC_KATALOG_SETTINGS, maskMenuForRole, broadcastMaskedMenuEvent, broadcastMenuUpdates, applyMenuPatchForBos, parseMenuVarianListServer, getShopMenuVersion, bumpShopMenuVersion } from './worker/menu.mjs';
-import { SATUAN_BAHAN_LIST, ALASAN_KURANG_BAHAN_LIST, normalisasiAlasanKurangBahan, normalisasiSatuan, satuanSekeluarga, keBasisSatuan, dariBasisSatuan, decimalToScaledBigInt, scaledBigIntToNumber, preparePergerakanStok, prepareLogStok, formatBahanRow, hitungDetailPorsiDariRincian, hitungPorsiDariRincian, hitungInfoResepMenu, hitungUlangPorsiDariBahan, buildReturOrderStokStmts, getSemakPagiCandidates } from './worker/stok.mjs';
+import { SATUAN_BAHAN_LIST, ALASAN_KURANG_BAHAN_LIST, normalisasiAlasanKurangBahan, normalisasiSatuan, satuanSekeluarga, keBasisSatuan, dariBasisSatuan, decimalToScaledBigInt, scaledBigIntToNumber, preparePergerakanStok, prepareLogStok, formatBahanRow, hitungDetailPorsiDariRincian, hitungPorsiDariRincian, hitungInfoResepMenu, hitungUlangPorsiDariBahan, buildReturOrderStokStmts, buildVerifikasiOrdersPlan, getSemakPagiCandidates } from './worker/stok.mjs';
 import { ORDER_TOTAL_TOLERANCE, parseOrderMetaServer, hitungPajakDanServiceServer, computeServerOrderPricing } from './worker/pesanan.mjs';
 import { BACKUP_TIMEZONE, getShopCurrency, getShopTimezone, DEFAULT_SHOP_TIMEZONE, resolveShopTzAndCurrency, GROW_ALLOWED_BAHASA, normalizeGrowBahasa, getShopBahasa, setShopBahasa } from './worker/toko.mjs';
 import { getGrowTimeBounds, GROW_AI_DEFAULT_BASE_URL, GROW_AI_DEFAULT_MODEL_MAX, GROW_AI_DEFAULT_MODEL_FLASH, GROW_AI_MONTHLY_CAP_RM, GROW_SELECT_SESSION_TTL_MS, GROW_SELECT_MAX_DEPTH, GROW_SELECT_ALLOWED_PINTU, GROW_AI_USD_TO_RM, GROW_AI_MODEL_RATES_USD_PER_1M, GROW_NIGHTLY_CRON, GROW_NIGHTLY_BATCH_SIZE, GROW_MIN_SALES_DAYS_FOR_AI, GROW_AI_MAX_SARAN_HARIAN, GROW_AI_DISKON_MIN, GROW_AI_DISKON_MAX, GROW_AI_HARGA_MIN_RATIO, GROW_AI_HARGA_MAX_RATIO, ensureGrowSaranTable, ensureGrowAiTables, validateGrowAksi, parseGrowAksiSafe, formatGrowSaranRow, writeGrowSaranLog, computeGrowRingkasan, buildGrowSaranKandidat, getGrowModelMax, getGrowModelFlash, getGrowAiBaseUrl, getGrowAiApiKey, getGrowNightlyCursor, setGrowNightlyCursor, recordGrowKeputusan, loadGrowKeputusan30Hari, buildRecentRejectedSaranKeys, computeGrowAiCostRm, getGrowAiMonthlyUsage, recordGrowAiUsage, insertGrowSaranCandidates, computeGrowPeriodTotals, computeGrowSalesDayStats, loadGrowCandidateMaps, getGrowThinDataText, computeGrowSaranOutcomes, validateAiGrowSaranItem, callOpenRouterJson, buildGrowFallbackBriefing, buildGrowDemoBriefing, formatGrowBriefingRow, formatGrowMingguanRow, buildGrowDailySystemPrompt, maybeGenerateGrowWeeklyReport } from './worker/grow.mjs';
@@ -6586,6 +6586,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
 
         let updatedMenusFromBahan = [];
         let batchStmts = [];
+        const isTungguOrder = status === 'tunggu';
         const isResepMode = String(menuRow.cara_stok || '').trim().toLowerCase() === 'resep';
         if (!isResepMode) {
           const stokSebelum = Number(menuRow.stok) || 0;
@@ -6600,25 +6601,30 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
                 : 'Stok "' + (menuRow.nama || menu) + '" tidak cukup (sisa ' + tersedia + ', minta ' + qty + ').',
             }, 400);
           }
-          const stokSesudah = stokSebelum - qty;
-          const decMenuStmt = env.DB.prepare(
-            'UPDATE menus SET stok = stok - ?, updated_at = ? WHERE id = ? AND kedai = ?'
-          ).bind(qty, now, menuId, auth.kode);
-          const psStmt = preparePergerakanStok(env, {
-            kedai: auth.kode,
-            menuId,
-            jenis: 'jual',
-            qty: -qty,
-            stokSebelum,
-            stokSesudah,
-            sebab: 'Order ' + meja + ' (' + status + ')',
-            refJenis: 'order',
-            refId: rid,
-            olehRole: actor.oleh_role,
-            olehNama: actor.oleh_nama,
-            now,
-          });
-          batchStmts = [decMenuStmt, insertOrderStmt, psStmt];
+          if (isTungguOrder) {
+            // Pesanan katalog (tunggu): cek-awal tetap jalan, stok TIDAK bergerak sampai diverifikasi (tunggu -> baru).
+            batchStmts = [insertOrderStmt];
+          } else {
+            const stokSesudah = stokSebelum - qty;
+            const decMenuStmt = env.DB.prepare(
+              'UPDATE menus SET stok = stok - ?, updated_at = ? WHERE id = ? AND kedai = ?'
+            ).bind(qty, now, menuId, auth.kode);
+            const psStmt = preparePergerakanStok(env, {
+              kedai: auth.kode,
+              menuId,
+              jenis: 'jual',
+              qty: -qty,
+              stokSebelum,
+              stokSesudah,
+              sebab: 'Order ' + meja + ' (' + status + ')',
+              refJenis: 'order',
+              refId: rid,
+              olehRole: actor.oleh_role,
+              olehNama: actor.oleh_nama,
+              now,
+            });
+            batchStmts = [decMenuStmt, insertOrderStmt, psStmt];
+          }
         } else {
           const allBahan = await d1All(env, 'bahan', 'SELECT * FROM bahan WHERE kedai = ?', [auth.kode]);
           const bahanMap = new Map(allBahan.map((b) => [b.id, b]));
@@ -6682,24 +6688,52 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             }
             plan.push({ b, need, avail, after });
           }
-          const overrideMap = new Map();
-          const touchedBahanIds = [];
-          for (const p of plan) {
-            overrideMap.set(p.b.id, p.after);
-            touchedBahanIds.push(p.b.id);
-            batchStmts.push(
-              env.DB.prepare('UPDATE bahan SET stok = ?, updated_at = ? WHERE id = ? AND kedai = ?')
-                .bind(p.after, now, p.b.id, auth.kode)
-            );
+          if (isTungguOrder) {
+            // Pesanan katalog (tunggu): cek-awal bahan tetap jalan, bahan TIDAK dipotong sampai diverifikasi (tunggu -> baru).
+            batchStmts = [insertOrderStmt];
+          } else {
+            const overrideMap = new Map();
+            const touchedBahanIds = [];
+            for (const p of plan) {
+              overrideMap.set(p.b.id, p.after);
+              touchedBahanIds.push(p.b.id);
+              batchStmts.push(
+                env.DB.prepare('UPDATE bahan SET stok = ?, updated_at = ? WHERE id = ? AND kedai = ?')
+                  .bind(p.after, now, p.b.id, auth.kode)
+              );
+              batchStmts.push(
+                preparePergerakanStok(env, {
+                  kedai: auth.kode,
+                  menuId,
+                  bahanId: p.b.id,
+                  jenis: 'jual',
+                  qty: -p.need,
+                  stokSebelum: p.avail,
+                  stokSesudah: p.after,
+                  sebab: 'Order ' + meja + ' (' + status + ')',
+                  refJenis: 'order',
+                  refId: rid,
+                  olehRole: actor.oleh_role,
+                  olehNama: actor.oleh_nama,
+                  now,
+                })
+              );
+            }
+            batchStmts.push(insertOrderStmt);
+            const recalc = await hitungUlangPorsiDariBahan(env, auth.kode, touchedBahanIds, now, overrideMap, { allBahan });
+            batchStmts.push(...recalc.stmts);
+            updatedMenusFromBahan = recalc.updatedMenus;
+            const menuStokSebelum = hitungPorsiDariRincian(rincianRows, bahanMap) ?? 0;
+            const menuStokSesudah = recalc.porsiByMenuId.has(menuId) ? recalc.porsiByMenuId.get(menuId) : menuStokSebelum;
             batchStmts.push(
               preparePergerakanStok(env, {
                 kedai: auth.kode,
                 menuId,
-                bahanId: p.b.id,
+                bahanId: null,
                 jenis: 'jual',
-                qty: -p.need,
-                stokSebelum: p.avail,
-                stokSesudah: p.after,
+                qty: -qty,
+                stokSebelum: menuStokSebelum,
+                stokSesudah: menuStokSesudah,
                 sebab: 'Order ' + meja + ' (' + status + ')',
                 refJenis: 'order',
                 refId: rid,
@@ -6709,29 +6743,6 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
               })
             );
           }
-          batchStmts.push(insertOrderStmt);
-          const recalc = await hitungUlangPorsiDariBahan(env, auth.kode, touchedBahanIds, now, overrideMap, { allBahan });
-          batchStmts.push(...recalc.stmts);
-          updatedMenusFromBahan = recalc.updatedMenus;
-          const menuStokSebelum = hitungPorsiDariRincian(rincianRows, bahanMap) ?? 0;
-          const menuStokSesudah = recalc.porsiByMenuId.has(menuId) ? recalc.porsiByMenuId.get(menuId) : menuStokSebelum;
-          batchStmts.push(
-            preparePergerakanStok(env, {
-              kedai: auth.kode,
-              menuId,
-              bahanId: null,
-              jenis: 'jual',
-              qty: -qty,
-              stokSebelum: menuStokSebelum,
-              stokSesudah: menuStokSesudah,
-              sebab: 'Order ' + meja + ' (' + status + ')',
-              refJenis: 'order',
-              refId: rid,
-              olehRole: actor.oleh_role,
-              olehNama: actor.oleh_nama,
-              now,
-            })
-          );
         }
         if (priceAdjusted) {
           const logAksi = isOfflineOrder ? 'SELISIH_HARGA_OFFLINE' : 'SELISIH_TOTAL_ORDER';
@@ -6853,12 +6864,74 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         sets.push('updated_at = ?');
         const vals = [...cols.map(c => patch[c]), now, id];
 
+        const isVerifying = patch.status === 'baru' && curStatus === 'tunggu';
+        const isAlreadyVerifiedRetry = patch.status === 'baru' && curStatus === 'baru';
         const isCancelling = patch.status === 'batal' && curStatus !== 'batal';
-        const shouldReturnStock = isCancelling && (curStatus === 'baru' || curStatus === 'tunggu');
+        const shouldReturnStock = isCancelling && curStatus === 'baru';
         const shouldLogBuang = isCancelling && (curStatus === 'masak' || curStatus === 'siap' || curStatus === 'antar');
         let didReturBatch = false;
         let updatedMenusFromRetur = [];
-        if (shouldReturnStock) {
+        let verifyMeta = null;
+
+        if (isVerifying) {
+          if (auth.role === 'dapur') {
+            return json({ ok: false, error: 'Peran "dapur" tidak diizinkan memverifikasi pesanan menunggu.' }, 403);
+          }
+          const allowForce = auth.role === 'bos' || auth.role === 'kasir';
+          const paksaFlag = Boolean(body?.paksa || raw?.paksa);
+          const plan = await buildVerifikasiOrdersPlan(env, auth, [existing], {
+            paksa: allowForce && paksaFlag,
+            allowNegative: allowForce,
+            allowSoldOut: allowForce,
+            pelayanName: patch.pelayan,
+            kasirName: patch.kasir,
+            now,
+          });
+          if (!plan.ok) {
+            return json({
+              ok: false,
+              insufficientStock: Boolean(plan.insufficientStock),
+              markedSoldOut: Boolean(plan.markedSoldOut),
+              needConfirm: Boolean(plan.needConfirm),
+              masalah: plan.masalah || [],
+              error: plan.error,
+            }, plan.status || 400);
+          }
+          // Atomic claim guard: hanya satu permintaan yang bisa mengubah tunggu -> baru
+          const claimRes = await d1Run(
+            env,
+            "UPDATE orders SET " + sets.join(', ') + " WHERE id = ? AND kedai = ? AND status = 'tunggu'",
+            [...vals, auth.kode]
+          );
+          if (claimRes && claimRes.meta && claimRes.meta.changes === 0) {
+            const curRow = await getD1RowById(env, 'orders', id);
+            return json({ ok: true, alreadyVerified: true, row: curRow || existing });
+          }
+          try {
+            for (let attempt = 0; attempt < 2; attempt++) {
+              try {
+                await env.DB.batch(plan.stmts);
+                break;
+              } catch (bErr) {
+                if (attempt === 0 && allowForce && isCheckConstraintError(bErr)) {
+                  const migrated = await ensureMenusAllowNegativeStok(env);
+                  if (migrated) continue;
+                }
+                throw bErr;
+              }
+            }
+          } catch (vErr) {
+            // Rollback status agar tidak ada pesanan 'baru' tanpa pemotongan stok
+            await d1Run(env, "UPDATE orders SET status = 'tunggu', updated_at = ? WHERE id = ? AND kedai = ?", [now, id, auth.kode]).catch(() => {});
+            if (isCheckConstraintError(vErr)) {
+              return json({ ok: false, insufficientStock: true, error: 'Stok "' + (existing.menu || existing.menu_id) + '" tidak cukup.' }, 400);
+            }
+            throw vErr;
+          }
+          didReturBatch = true;
+          updatedMenusFromRetur = plan.updatedMenus || [];
+          verifyMeta = { paksa: plan.isPaksa, logAksi: plan.logAksi, logDetail: plan.logDetail };
+        } else if (shouldReturnStock) {
           const updateOrderStmt = env.DB.prepare('UPDATE orders SET ' + sets.join(', ') + ' WHERE id = ?').bind(...vals);
           const sebab = String(raw?.sebab ?? body?.sebab ?? ('Batal order dari status ' + curStatus)).trim();
           const ret = await buildReturOrderStokStmts(env, auth, existing, id, updateOrderStmt, now, sebab);
@@ -6914,10 +6987,254 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         }
         const updated = await getD1RowById(env, 'orders', id);
         broadcastToKedai(env, ctx, auth.kode, 'order_updated', updated, ALL_SHOP_ROLES);
+        if (verifyMeta) {
+          broadcastToKedai(env, ctx, auth.kode, 'log_created', {
+            aksi: verifyMeta.logAksi,
+            kedai: auth.kode,
+            order_id: id,
+            detail: verifyMeta.logDetail,
+          }, ['bos']);
+        }
         if (updatedMenusFromRetur.length) {
           await broadcastMenuUpdates(env, ctx, auth.kode, updatedMenusFromRetur);
         }
-        return json({ ok: true, row: updated });
+        const resp = { ok: true, row: updated };
+        if (isAlreadyVerifiedRetry) resp.alreadyVerified = true;
+        if (verifyMeta) resp.paksa = verifyMeta.paksa;
+        return json(resp);
+      }
+      if (path === '/api/order/verifikasi-grup' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos', 'kasir', 'pelayan']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+
+        const reqIds = Array.isArray(body?.order_ids)
+          ? Array.from(new Set(body.order_ids.map((x) => String(x || '').trim()).filter(Boolean)))
+          : [];
+        const mejaFilter = String(body?.meja || '').trim();
+        const grupFilter = String(body?.grup || '').trim();
+        if (!reqIds.length && !mejaFilter) {
+          return json({ ok: false, error: 'order_ids atau meja wajib diisi.' }, 400);
+        }
+
+        let targetRows = [];
+        if (reqIds.length) {
+          const allMejaRows = [];
+          for (const oid of reqIds) {
+            const row = await getD1RowById(env, 'orders', oid);
+            if (!row) continue;
+            if (String(row.kedai || '').trim().toUpperCase() !== auth.kode) {
+              return json({ ok: false, error: 'Akses ditolak: beda warung.' }, 403);
+            }
+            allMejaRows.push(row);
+          }
+          targetRows = allMejaRows.filter((r) => String(r.status || '').toLowerCase() === 'tunggu');
+          if (!targetRows.length) {
+            return json({ ok: true, alreadyVerified: true, updatedIds: [], rows: allMejaRows });
+          }
+        } else {
+          const candidates = await d1All(
+            env,
+            'orders',
+            "SELECT * FROM orders WHERE kedai = ? AND meja = ? AND status = 'tunggu' ORDER BY created_at ASC",
+            [auth.kode, mejaFilter]
+          );
+          targetRows = grupFilter
+            ? candidates.filter((r) => String(parseOrderMetaServer(r.items).g || '').trim() === grupFilter)
+            : candidates;
+          if (!targetRows.length) {
+            return json({ ok: true, alreadyVerified: true, updatedIds: [], rows: [] });
+          }
+        }
+
+        const allowForce = auth.role === 'bos' || auth.role === 'kasir';
+        const paksaFlag = Boolean(body?.paksa);
+        const pelayanVal = body?.pelayan !== undefined ? String(body.pelayan || '').slice(0, 60) : undefined;
+        const kasirVal = body?.kasir !== undefined ? String(body.kasir || '').slice(0, 60) : undefined;
+        const now = new Date().toISOString();
+
+        const plan = await buildVerifikasiOrdersPlan(env, auth, targetRows, {
+          paksa: allowForce && paksaFlag,
+          allowNegative: allowForce,
+          allowSoldOut: allowForce,
+          pelayanName: pelayanVal,
+          kasirName: kasirVal,
+          grupLabel: grupFilter || String(parseOrderMetaServer(targetRows[0].items).g || '').trim() || '',
+          now,
+        });
+        if (!plan.ok) {
+          return json({
+            ok: false,
+            insufficientStock: Boolean(plan.insufficientStock),
+            markedSoldOut: Boolean(plan.markedSoldOut),
+            needConfirm: Boolean(plan.needConfirm),
+            masalah: plan.masalah || [],
+            error: plan.error,
+          }, plan.status || 400);
+        }
+
+        // Klaim semua baris tunggu secara atomik dalam satu batch
+        const claimStmts = targetRows.map((ord) => {
+          const setCols = ["status = 'baru'", 'updated_at = ?'];
+          const bindVals = [now];
+          if (pelayanVal !== undefined && pelayanVal !== '') {
+            setCols.push('pelayan = ?');
+            bindVals.push(pelayanVal);
+          }
+          if (kasirVal !== undefined && kasirVal !== '') {
+            setCols.push('kasir = ?');
+            bindVals.push(kasirVal);
+          }
+          bindVals.push(ord.id, auth.kode);
+          return env.DB.prepare(
+            "UPDATE orders SET " + setCols.join(', ') + " WHERE id = ? AND kedai = ? AND status = 'tunggu'"
+          ).bind(...bindVals);
+        });
+
+        const claimResults = await env.DB.batch(claimStmts);
+        const wonIds = [];
+        for (let i = 0; i < targetRows.length; i++) {
+          const ch = claimResults[i] && claimResults[i].meta ? Number(claimResults[i].meta.changes) : 0;
+          if (ch > 0) wonIds.push(targetRows[i].id);
+        }
+        if (wonIds.length === 0) {
+          return json({ ok: true, alreadyVerified: true, updatedIds: [], rows: [] });
+        }
+        if (wonIds.length !== targetRows.length) {
+          const revertStmts = wonIds.map((oid) =>
+            env.DB.prepare("UPDATE orders SET status = 'tunggu', updated_at = ? WHERE id = ? AND kedai = ?").bind(now, oid, auth.kode)
+          );
+          await env.DB.batch(revertStmts).catch(() => {});
+          return json({ ok: false, error: 'Sebagian pesanan dalam grup sudah berubah status oleh pengguna lain. Muat ulang dan coba lagi.' }, 409);
+        }
+
+        try {
+          for (let attempt = 0; attempt < 2; attempt++) {
+            try {
+              await env.DB.batch(plan.stmts);
+              break;
+            } catch (bErr) {
+              if (attempt === 0 && allowForce && isCheckConstraintError(bErr)) {
+                const migrated = await ensureMenusAllowNegativeStok(env);
+                if (migrated) continue;
+              }
+              throw bErr;
+            }
+          }
+        } catch (vErr) {
+          const revertStmts = wonIds.map((oid) =>
+            env.DB.prepare("UPDATE orders SET status = 'tunggu', updated_at = ? WHERE id = ? AND kedai = ?").bind(now, oid, auth.kode)
+          );
+          await env.DB.batch(revertStmts).catch(() => {});
+          if (isCheckConstraintError(vErr)) {
+            return json({ ok: false, insufficientStock: true, error: 'Stok tidak mencukupi untuk memverifikasi grup ini.' }, 400);
+          }
+          throw vErr;
+        }
+
+        const updatedRows = [];
+        for (const oid of wonIds) {
+          const r = await getD1RowById(env, 'orders', oid);
+          if (r) {
+            updatedRows.push(r);
+            broadcastToKedai(env, ctx, auth.kode, 'order_updated', r, ALL_SHOP_ROLES);
+          }
+        }
+        broadcastToKedai(env, ctx, auth.kode, 'log_created', {
+          aksi: plan.logAksi,
+          kedai: auth.kode,
+          detail: plan.logDetail,
+        }, ['bos']);
+        if (plan.updatedMenus && plan.updatedMenus.length) {
+          await broadcastMenuUpdates(env, ctx, auth.kode, plan.updatedMenus);
+        }
+        return json({
+          ok: true,
+          updatedIds: wonIds,
+          rows: updatedRows,
+          paksa: plan.isPaksa,
+          masalah: plan.masalah || [],
+        });
+      }
+      if (path === '/api/order/tolak-grup' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos', 'kasir', 'pelayan']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+
+        const reqIds = Array.isArray(body?.order_ids)
+          ? Array.from(new Set(body.order_ids.map((x) => String(x || '').trim()).filter(Boolean)))
+          : [];
+        const mejaFilter = String(body?.meja || '').trim();
+        const grupFilter = String(body?.grup || '').trim();
+        if (!reqIds.length && !mejaFilter) {
+          return json({ ok: false, error: 'order_ids atau meja wajib diisi.' }, 400);
+        }
+
+        let targetRows = [];
+        if (reqIds.length) {
+          for (const oid of reqIds) {
+            const row = await getD1RowById(env, 'orders', oid);
+            if (!row) continue;
+            if (String(row.kedai || '').trim().toUpperCase() !== auth.kode) {
+              return json({ ok: false, error: 'Akses ditolak: beda warung.' }, 403);
+            }
+            if (String(row.status || '').toLowerCase() === 'tunggu') targetRows.push(row);
+          }
+        } else {
+          const candidates = await d1All(
+            env,
+            'orders',
+            "SELECT * FROM orders WHERE kedai = ? AND meja = ? AND status = 'tunggu' ORDER BY created_at ASC",
+            [auth.kode, mejaFilter]
+          );
+          targetRows = grupFilter
+            ? candidates.filter((r) => String(parseOrderMetaServer(r.items).g || '').trim() === grupFilter)
+            : candidates;
+        }
+        if (!targetRows.length) {
+          return json({ ok: true, rejectedIds: [], rows: [] });
+        }
+
+        const now = new Date().toISOString();
+        const actor = getActorFromAuth(auth, body?.pelayan || body?.kasir || '');
+        const olehStr = (String(actor.oleh_nama || auth.role.toUpperCase()).slice(0, 40) + ' (' + String(actor.oleh_role || auth.role) + ')').slice(0, 60);
+        const mejaLabel = String(targetRows[0].meja || mejaFilter || '-');
+        const grupTag = grupFilter ? `grup ${grupFilter} • ` : '';
+        const summary = targetRows.map((o) => `${o.menu || o.menu_id} x${Math.max(1, Math.floor(Number(o.qty) || 1))}`).join(', ');
+        const logStmt = prepareLogStok(env, {
+          kedai: auth.kode,
+          aksi: 'TOLAK_QR_GRUP',
+          detail: `${mejaLabel} • ${grupTag}${summary} • ditolak oleh ${olehStr} • ${now}`,
+          oleh: olehStr,
+          dari: 'tunggu',
+          ke: 'batal',
+          now,
+        });
+
+        const stmts = targetRows.map((ord) =>
+          env.DB.prepare("UPDATE orders SET status = 'batal', updated_at = ? WHERE id = ? AND kedai = ? AND status = 'tunggu'")
+            .bind(now, ord.id, auth.kode)
+        );
+        stmts.push(logStmt);
+        const results = await env.DB.batch(stmts);
+        const rejectedIds = [];
+        const updatedRows = [];
+        for (let i = 0; i < targetRows.length; i++) {
+          const ch = results[i] && results[i].meta ? Number(results[i].meta.changes) : 0;
+          if (ch > 0) {
+            rejectedIds.push(targetRows[i].id);
+            const r = await getD1RowById(env, 'orders', targetRows[i].id);
+            if (r) {
+              updatedRows.push(r);
+              broadcastToKedai(env, ctx, auth.kode, 'order_updated', r, ALL_SHOP_ROLES);
+            }
+          }
+        }
+        return json({ ok: true, rejectedIds, rows: updatedRows });
       }
       if (path === '/api/order/split' && method === 'POST') {
         if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
@@ -7019,12 +7336,13 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         if (!existing) return json({ ok: false, error: 'Order tidak ditemukan.' }, 404);
         if (String(existing.kedai || '').trim().toUpperCase() !== auth.kode) return json({ ok: false, error: 'Akses ditolak: beda warung.' }, 403);
         const curStatus = String(existing.status || '').trim().toLowerCase();
-        if (curStatus === 'batal') {
+        if (curStatus === 'batal' || curStatus === 'tunggu') {
+          // Pesanan 'tunggu' belum memotong stok, jadi hapus tidak meretur stok.
           await d1Run(env, 'DELETE FROM orders WHERE id = ?', [id]);
           broadcastToKedai(env, ctx, auth.kode, 'order_deleted', { id }, ALL_SHOP_ROLES);
           return json({ ok: true });
         }
-        if (curStatus !== 'baru' && curStatus !== 'tunggu') {
+        if (curStatus !== 'baru') {
           return json({ ok: false, error: 'Pesanan berstatus "' + (curStatus || 'tidak dikenal') + '" tidak boleh dihapus.' }, 409);
         }
         const now = new Date().toISOString();
@@ -7653,21 +7971,56 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const promotedIds = [];
         const paymentRef = String(body.payment_ref || body.order_id || body.external_id || 'GATEWAY').slice(0, 40);
         const now = new Date().toISOString();
+        const promotedByKode = new Map();
         for (const row of targetRows) {
           const rowId = row.id || row.$id;
           if (!rowId) continue;
+          const prevStatus = String(row.status || '').toLowerCase();
           let nextItems = row.items;
           if (typeof row.items === 'string' && row.items.trim().startsWith('{')) {
             try { const meta = JSON.parse(row.items); meta.pay = 'LUNAS:' + paymentRef; nextItems = JSON.stringify(meta); } catch (_) {}
           }
           const res = (typeof nextItems === 'string' && nextItems.length <= 255)
-            ? await d1Run(env, 'UPDATE orders SET status = ?, bayar = ?, items = ?, updated_at = ? WHERE id = ?', ['baru', 'QRIS', nextItems, now, rowId])
-            : await d1Run(env, 'UPDATE orders SET status = ?, bayar = ?, updated_at = ? WHERE id = ?', ['baru', 'QRIS', now, rowId]);
+            ? await d1Run(env, "UPDATE orders SET status = ?, bayar = ?, items = ?, updated_at = ? WHERE id = ? AND status = 'tunggu'", ['baru', 'QRIS', nextItems, now, rowId])
+            : await d1Run(env, "UPDATE orders SET status = ?, bayar = ?, updated_at = ? WHERE id = ? AND status = 'tunggu'", ['baru', 'QRIS', now, rowId]);
           if (res && (!res.meta || res.meta.changes > 0)) {
             promotedIds.push(rowId);
             const rowKode = String(row.kedai || body.kode_warung || '').trim().toUpperCase();
             if (rowKode) {
+              if (prevStatus === 'tunggu') {
+                if (!promotedByKode.has(rowKode)) promotedByKode.set(rowKode, []);
+                promotedByKode.get(rowKode).push(row);
+              }
               broadcastToKedai(env, ctx, rowKode, 'order_updated', { id: rowId, status: 'baru', bayar: 'QRIS' }, ALL_SHOP_ROLES);
+            }
+          }
+        }
+        // Potong stok untuk pesanan tunggu yang naik ke baru lewat webhook pembayaran
+        for (const [kKode, kRows] of promotedByKode.entries()) {
+          const whAuth = { ok: true, kode: kKode, role: 'bos', actorNama: 'WEBHOOK_BAYAR' };
+          const plan = await buildVerifikasiOrdersPlan(env, whAuth, kRows, {
+            paksa: true,
+            allowNegative: true,
+            allowSoldOut: true,
+            sebabPrefix: 'Webhook bayar',
+            actorOverride: { oleh_role: 'sistem', oleh_nama: 'WEBHOOK_BAYAR' },
+            now,
+          });
+          if (plan.ok && plan.stmts.length) {
+            for (let attempt = 0; attempt < 2; attempt++) {
+              try {
+                await env.DB.batch(plan.stmts);
+                break;
+              } catch (bErr) {
+                if (attempt === 0 && isCheckConstraintError(bErr)) {
+                  const migrated = await ensureMenusAllowNegativeStok(env);
+                  if (migrated) continue;
+                }
+                throw bErr;
+              }
+            }
+            if (plan.updatedMenus && plan.updatedMenus.length) {
+              await broadcastMenuUpdates(env, ctx, kKode, plan.updatedMenus);
             }
           }
         }

@@ -737,11 +737,26 @@ async function tulisLogPelayan(aksi, detail){
   try{ await apiPost('/api/log/create', { kode_warung: KODE, rowId: makeRowId(), data: { aksi: aksi, detail: detail, oleh: 'PELAYAN ' + (stafPelayanDipilih || ''), dari: 'tunggu', ke: aksi === 'APPROVE_QR' ? 'baru' : 'batal' } }); }catch(e){}
 }
 
+function formatMasalahVerifClient(err){
+  if(!err) return TT('verifikasi_stok_kurang','Stok tidak cukup saat verifikasi') + ' ' + TT('verifikasi_tetap_menunggu','Pesanan tetap menunggu.');
+  if(err.data && err.data.error) return err.data.error;
+  return err.message || (TT('verifikasi_stok_kurang','Stok tidak cukup saat verifikasi') + ' ' + TT('verifikasi_tetap_menunggu','Pesanan tetap menunggu.'));
+}
+
+function getPendingQrGroupRows(meja, grup){
+  return db.orders.filter(o => o.status === 'tunggu' && o.meja === meja && (grup ? (o.grup || '') === grup : true));
+}
+
 async function terimaQrOrder(id){
   let o = db.orders.find(x => x.id === id);
   if(!o || o.status !== 'tunggu') return;
   if(!stafPelayanDipilih){ setMsgPelayan(TT('pilih_nama_dulu','Pilih nama pelayan dulu!'), true); return; }
-  await updDocAman('orders', id, { status: 'baru', pelayan: stafPelayanDipilih });
+  try{
+    await updDocAman('orders', id, { status: 'baru', pelayan: stafPelayanDipilih });
+  }catch(e){
+    setMsgPelayan(formatMasalahVerifClient(e), true);
+    return;
+  }
   let hemat = typeof window.isHematWritesAktif === 'function' ? window.isHematWritesAktif(KODE) : true;
   if(navigator.onLine && !hemat) await tulisLogPelayan('APPROVE_QR', o.meja + ' - ' + o.menu + ' x' + o.qty + (o.catatan ? ' (' + o.catatan + ')' : ''));
   setMsgPelayan('Order QR ' + o.meja + ' diterima → dikirim ke Dapur!', false);
@@ -755,27 +770,42 @@ async function tolakQrOrder(id){
   setMsgPelayan('Order QR ' + o.meja + ' ditolak.', false);
   await loadAll(renderPelayan);
 }
-async function terimaQrMeja(meja){
+async function terimaQrMeja(meja, grup){
   if(!stafPelayanDipilih){ setMsgPelayan(TT('pilih_nama_dulu','Pilih nama pelayan dulu!'), true); return; }
-  let list = db.orders.filter(o => o.meja === meja && o.status === 'tunggu');
+  let list = getPendingQrGroupRows(meja, grup || '');
   if(!list.length) return;
-  for(let o of list){
-    await updDocAman('orders', o.id, { status: 'baru', pelayan: stafPelayanDipilih });
+  try{
+    await apiPost('/api/order/verifikasi-grup', {
+      kode_warung: KODE,
+      meja: meja,
+      grup: grup || '',
+      order_ids: list.map(o => o.id),
+      pelayan: stafPelayanDipilih
+    });
+  }catch(e){
+    setMsgPelayan(formatMasalahVerifClient(e), true);
+    return;
   }
-  let hemat = typeof window.isHematWritesAktif === 'function' ? window.isHematWritesAktif(KODE) : true;
-  if(navigator.onLine && !hemat) await tulisLogPelayan('APPROVE_QR', meja + ' (' + list.length + ' item QR diterima)');
-  setMsgPelayan('Semua order QR ' + meja + ' dikirim ke Dapur!', false);
+  setMsgPelayan('Semua order QR ' + meja + (grup ? ' (' + grup + ')' : '') + ' dikirim ke Dapur!', false);
   await loadAll(renderPelayan);
 }
-async function tolakQrMeja(meja){
-  let list = db.orders.filter(o => o.meja === meja && o.status === 'tunggu');
+async function tolakQrMeja(meja, grup){
+  let list = getPendingQrGroupRows(meja, grup || '');
   if(!list.length) return;
-  if(!confirm('Tolak semua ' + list.length + ' pesanan QR untuk ' + meja + '?')) return;
-  for(let o of list){
-    await updDocAman('orders', o.id, { status: 'batal' });
+  if(!confirm('Tolak semua ' + list.length + ' pesanan QR untuk ' + meja + (grup ? ' (' + grup + ')' : '') + '?')) return;
+  try{
+    await apiPost('/api/order/tolak-grup', {
+      kode_warung: KODE,
+      meja: meja,
+      grup: grup || '',
+      order_ids: list.map(o => o.id),
+      pelayan: stafPelayanDipilih
+    });
+  }catch(e){
+    setMsgPelayan(formatMasalahVerifClient(e), true);
+    return;
   }
-  if(navigator.onLine) await tulisLogPelayan('TOLAK_QR', meja + ' (' + list.length + ' item QR ditolak)');
-  setMsgPelayan('Pesanan QR ' + meja + ' ditolak.', false);
+  setMsgPelayan('Pesanan QR ' + meja + (grup ? ' (' + grup + ')' : '') + ' ditolak.', false);
   await loadAll(renderPelayan);
 }
 
@@ -812,13 +842,19 @@ function renderPelayan(){
   if(cardQr && listQrEl){
     if(pendingQr.length){
       cardQr.classList.remove('hidden');
-      let perMeja = {};
-      pendingQr.forEach(o => { if(!perMeja[o.meja]) perMeja[o.meja] = []; perMeja[o.meja].push(o); });
-      listQrEl.innerHTML = Object.entries(perMeja).map(([meja, items]) => {
+      let groups = new Map();
+      pendingQr.forEach(o => {
+        let gId = o.grup || '';
+        let key = o.meja + '||' + gId;
+        if(!groups.has(key)) groups.set(key, { meja: o.meja, grup: gId, items: [] });
+        groups.get(key).items.push(o);
+      });
+      listQrEl.innerHTML = Array.from(groups.values()).map(({ meja, grup, items }) => {
         let totalMeja = items.reduce((a, x) => a + (Number(x.total) || Number(x.harga) * (x.qty || 1) || 0), 0);
         let tamu = items[0] ? (items[0].pelayan || 'QR') : 'QR';
         let payClaim = items[0] ? (items[0].payClaim || '') : '';
-        return `<div class="qr-pending-group"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><div><b>${esc(meja)}</b> • <small>${esc(tamu)}</small>${payClaim ? ` <span class="tag">${esc(payClaim)}</span>` : ''}<br><small class="muted num">${TT('estimasi_total','Total')}: <b>${FM(totalMeja)}</b></small></div><div class="aksi"><button class="btn-primary" onclick="terimaQrMeja('${escAttr(meja)}')">✅ ${TT('terima_ke_dapur','Terima → Dapur')}</button><button class="btn-danger" onclick="tolakQrMeja('${escAttr(meja)}')">❌ ${TT('tolak','Tolak')}</button></div></div>` + items.map(o => `<div class="item" style="margin-top:6px;padding:8px 0"><div><b>${esc(o.menu)} <span class="num">x${o.qty}</span></b>${o.varian ? ` <span class="tag varian">${esc(o.varian)}</span>` : ''}${o.tipe === 'takeaway' ? ` <span class="tag takeaway">🥡 ${TT('takeaway','Bungkus')}</span>` : ''} <small class="num">(${FM(o.total || o.harga * o.qty)})</small>${o.catatan ? `<br><span class="note-badge">📝 ${esc(o.catatan)}</span>` : ''}</div><div class="aksi"><button class="btn-ghost" onclick="terimaQrOrder('${o.id}')">✅</button><button class="btn-danger" onclick="tolakQrOrder('${o.id}')">❌</button></div></div>`).join('') + `</div>`;
+        let grupBadge = grup ? ` <span class="tag">🧾 ${esc(TT('nota_grup_tunggu','Nota Grup'))} ${esc(grup)}</span>` : '';
+        return `<div class="qr-pending-group"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><div><b>${esc(meja)}</b>${grupBadge} • <small>${esc(tamu)}</small>${payClaim ? ` <span class="tag">${esc(payClaim)}</span>` : ''}<br><small class="muted num">${TT('estimasi_total','Total')}: <b>${FM(totalMeja)}</b></small></div><div class="aksi"><button class="btn-primary" onclick="terimaQrMeja('${escAttr(meja)}','${escAttr(grup)}')">✅ ${TT('terima_grup','Terima Grup → Dapur')}</button><button class="btn-danger" onclick="tolakQrMeja('${escAttr(meja)}','${escAttr(grup)}')">❌ ${TT('tolak_grup','Tolak Grup')}</button></div></div>` + items.map(o => `<div class="item" style="margin-top:6px;padding:8px 0"><div><b>${esc(o.menu)} <span class="num">x${o.qty}</span></b>${o.varian ? ` <span class="tag varian">${esc(o.varian)}</span>` : ''}${o.tipe === 'takeaway' ? ` <span class="tag takeaway">🥡 ${TT('takeaway','Bungkus')}</span>` : ''} <small class="num">(${FM(o.total || o.harga * o.qty)})</small>${o.catatan ? `<br><span class="note-badge">📝 ${esc(o.catatan)}</span>` : ''}</div><div class="aksi"><button class="btn-ghost" onclick="terimaQrOrder('${o.id}')">✅</button><button class="btn-danger" onclick="tolakQrOrder('${o.id}')">❌</button></div></div>`).join('') + `</div>`;
       }).join('');
     } else {
       cardQr.classList.add('hidden');

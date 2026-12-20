@@ -539,6 +539,466 @@ function getSemakPagiCandidates(allMenus, allBahan, todayYmd, tz, formatYmdFn) {
   return { perluSemak, habisLama, sisaPorsi, menuMinus, bahanMinus };
 }
 
+function formatMasalahVerifikasi(masalah, opts = {}) {
+  const list = Array.isArray(masalah) ? masalah : [];
+  if (!list.length) return '';
+  const hideBahan = Boolean(opts.hideBahanInfo);
+  return list.map((it) => {
+    const nama = String(it.nama || it.menu_id || it.order_id || 'Menu');
+    if (it.alasan === 'ditandai_habis') {
+      return `"${nama}" sedang ditandai habis`;
+    }
+    if (it.alasan === 'menu_tidak_ditemukan') {
+      return `"${nama}" tidak ditemukan`;
+    }
+    if (it.alasan === 'rincian_tidak_valid') {
+      return hideBahan
+        ? `"${nama}" tidak mencukupi`
+        : `"${nama}": ${it.detail || 'rincian bahan tidak valid'}`;
+    }
+    if (it.bahan_nama && !hideBahan) {
+      const sat = it.satuan ? ' ' + it.satuan : '';
+      return `"${nama}" (bahan "${it.bahan_nama}" sisa ${Math.max(0, roundQty(it.tersedia_bahan))}${sat}, butuh ${roundQty(it.butuh_bahan)}${sat})`;
+    }
+    return `"${nama}" tidak cukup (sisa ${Math.max(0, Math.floor(Number(it.tersedia) || 0))}, minta ${Math.max(0, Math.floor(Number(it.diminta) || 0))})`;
+  }).join('; ');
+}
+
+function summarizeOrderItemsForLog(orderRows) {
+  return (Array.isArray(orderRows) ? orderRows : []).map((o) => {
+    const nama = String(o.menu || o.menu_id || o.id || 'Item');
+    const qty = Math.max(1, Math.floor(Number(o.qty) || 1));
+    return `${nama} x${qty}`;
+  }).join(', ');
+}
+
+async function buildVerifikasiOrdersPlan(env, auth, orderRows, options = {}) {
+  const rows = Array.isArray(orderRows) ? orderRows.filter(Boolean) : [];
+  if (!rows.length) {
+    return {
+      ok: true,
+      stmts: [],
+      updatedMenus: [],
+      masalah: [],
+      isPaksa: false,
+      logAksi: '',
+      logDetail: '',
+      olehStr: '',
+    };
+  }
+
+  const now = options.now || new Date().toISOString();
+  const allowNegative = Boolean(options.allowNegative);
+  const allowSoldOut = Boolean(options.allowSoldOut);
+  const paksa = Boolean(options.paksa);
+  const hideBahanInfo = Boolean(options.hideBahanInfo);
+  const actor = options.actorOverride || getActorFromAuth(auth, options.pelayanName || options.kasirName || '');
+  const actorNama = String(actor.oleh_nama || (auth && auth.role ? auth.role.toUpperCase() : 'STAF')).slice(0, 80);
+  const actorRole = String(actor.oleh_role || (auth && auth.role ? auth.role : 'staf')).slice(0, 30);
+  const olehStr = (actorNama + ' (' + actorRole + ')').slice(0, 60);
+  const sebabPrefix = String(options.sebabPrefix || 'Verifikasi order').trim();
+
+  const [allMenus, allRincian, allBahan] = await Promise.all([
+    d1All(env, 'menus', 'SELECT id, kedai, nama, harga, modal, dapur, kategori, stok, diskon, foto_url, cara_stok, ditandai_habis, ditandai_habis_oleh, ditandai_habis_pada, tampil_sisa_katalog, created_at, updated_at FROM menus WHERE kedai = ?', [auth.kode]),
+    d1All(env, 'rincian_menu', 'SELECT * FROM rincian_menu WHERE kedai = ?', [auth.kode]),
+    d1All(env, 'bahan', 'SELECT * FROM bahan WHERE kedai = ?', [auth.kode]),
+  ]);
+
+  const menuMap = new Map(allMenus.map((m) => [m.id, m]));
+  const bahanMap = new Map(allBahan.map((b) => [b.id, b]));
+  const rincianByMenu = new Map();
+  for (const r of allRincian) {
+    if (!rincianByMenu.has(r.menu_id)) rincianByMenu.set(r.menu_id, []);
+    rincianByMenu.get(r.menu_id).push(r);
+  }
+
+  // Working stock trackers so shared menus & shared ingredients within one group are summed accurately
+  const remMenuStok = new Map();
+  for (const m of allMenus) {
+    remMenuStok.set(m.id, Number(m.stok) || 0);
+  }
+  const remBahanTrack = new Map();
+  for (const b of allBahan) {
+    const bSat = normalisasiSatuan(b.satuan);
+    if (bSat) {
+      const bi = keBasisSatuan(b.stok, bSat);
+      remBahanTrack.set(b.id, { mode: 'basis', sat: bSat, val: bi !== null ? bi : 0n, curReal: roundQty(b.stok) });
+    } else {
+      const sc = decimalToScaledBigInt(b.stok);
+      remBahanTrack.set(b.id, { mode: 'scaled', sat: '', val: sc !== null ? sc : 0n, curReal: roundQty(b.stok) });
+    }
+  }
+
+  const masalah = [];
+  let hasKurang = false;
+  let hasHabis = false;
+  let hasFatal = false;
+  const stmts = [];
+  const touchedBahanIds = new Set();
+  const touchedPorsiMenuIds = new Set();
+  const porsiBeforeByMenu = new Map();
+
+  for (const ord of rows) {
+    const orderId = String(ord.id || ord.$id || '').trim();
+    const menuId = String(ord.menu_id || '').trim();
+    const qty = Math.max(1, Math.floor(Number(ord.qty) || 1));
+    const meja = String(ord.meja || '-');
+    const menuRow = menuId ? menuMap.get(menuId) : null;
+    if (!menuRow) {
+      hasFatal = true;
+      masalah.push({
+        order_id: orderId,
+        menu_id: menuId,
+        nama: String(ord.menu || menuId || 'Menu'),
+        diminta: qty,
+        tersedia: 0,
+        alasan: 'menu_tidak_ditemukan',
+        habis: true,
+      });
+      continue;
+    }
+
+    const namaMenu = String(menuRow.nama || ord.menu || menuId);
+    if (Number(menuRow.ditandai_habis) === 1) {
+      hasHabis = true;
+      masalah.push({
+        order_id: orderId,
+        menu_id: menuId,
+        nama: namaMenu,
+        diminta: qty,
+        tersedia: 0,
+        alasan: 'ditandai_habis',
+        habis: true,
+      });
+    }
+
+    const isResepMode = String(menuRow.cara_stok || '').trim().toLowerCase() === 'resep';
+    if (!isResepMode) {
+      const stokSebelum = remMenuStok.get(menuId) ?? 0;
+      const stokSesudah = stokSebelum - qty;
+      if (!porsiBeforeByMenu.has(menuId)) porsiBeforeByMenu.set(menuId, stokSebelum);
+      touchedPorsiMenuIds.add(menuId);
+      if (stokSebelum < qty) {
+        hasKurang = true;
+        masalah.push({
+          order_id: orderId,
+          menu_id: menuId,
+          nama: namaMenu,
+          diminta: qty,
+          tersedia: Math.max(0, Math.floor(stokSebelum)),
+          alasan: 'stok_kurang',
+          habis: stokSebelum <= 0,
+        });
+      }
+      remMenuStok.set(menuId, stokSesudah);
+      stmts.push(
+        env.DB.prepare('UPDATE menus SET stok = stok - ?, updated_at = ? WHERE id = ? AND kedai = ?')
+          .bind(qty, now, menuId, auth.kode)
+      );
+      stmts.push(
+        preparePergerakanStok(env, {
+          kedai: auth.kode,
+          menuId,
+          jenis: 'jual',
+          qty: -qty,
+          stokSebelum,
+          stokSesudah,
+          sebab: `${sebabPrefix} ${meja} (tunggu->baru)`,
+          refJenis: 'order',
+          refId: orderId,
+          olehRole: actorRole,
+          olehNama: actorNama,
+          now,
+        })
+      );
+    } else {
+      const rRows = rincianByMenu.get(menuId) || [];
+      if (!rRows.length) {
+        hasKurang = true;
+        masalah.push({
+          order_id: orderId,
+          menu_id: menuId,
+          nama: namaMenu,
+          diminta: qty,
+          tersedia: 0,
+          alasan: 'rincian_tidak_valid',
+          detail: 'menu resep belum punya rincian bahan',
+          habis: true,
+        });
+        continue;
+      }
+
+      // Compute working bahan snapshot BEFORE this order for menu-level pergerakan_stok
+      const workingBahanMapBefore = new Map();
+      for (const b of allBahan) {
+        const tr = remBahanTrack.get(b.id);
+        workingBahanMapBefore.set(b.id, { ...b, stok: tr ? tr.curReal : roundQty(b.stok) });
+      }
+      const menuPorsiSebelum = hitungPorsiDariRincian(rRows, workingBahanMapBefore) ?? 0;
+
+      for (const r of rRows) {
+        const b = bahanMap.get(r.bahan_id);
+        const tr = remBahanTrack.get(r.bahan_id);
+        const qtyPerPorsi = Number(r.qty) || 0;
+        if (!b || !tr || qtyPerPorsi <= 0) {
+          hasFatal = true;
+          masalah.push({
+            order_id: orderId,
+            menu_id: menuId,
+            nama: namaMenu,
+            diminta: qty,
+            tersedia: 0,
+            alasan: 'rincian_tidak_valid',
+            detail: `bahan "${r.bahan_id}" tidak ditemukan atau qty tidak valid`,
+            habis: true,
+          });
+          continue;
+        }
+        const availReal = tr.curReal;
+        let needReal = 0;
+        let afterReal = availReal;
+        let cukup = false;
+        if (tr.mode === 'basis') {
+          const rSat = normalisasiSatuan(r.satuan) || tr.sat;
+          if (!rSat || !satuanSekeluarga(tr.sat, rSat)) {
+            hasFatal = true;
+            masalah.push({
+              order_id: orderId,
+              menu_id: menuId,
+              nama: namaMenu,
+              diminta: qty,
+              tersedia: 0,
+              alasan: 'rincian_tidak_valid',
+              detail: `satuan rincian "${r.satuan || ''}" tidak sekeluarga dengan bahan "${b.nama || r.bahan_id}" (${b.satuan || ''})`,
+              habis: true,
+            });
+            continue;
+          }
+          const needPerBasis = keBasisSatuan(qtyPerPorsi, rSat);
+          if (needPerBasis === null || needPerBasis <= 0n) {
+            hasFatal = true;
+            masalah.push({
+              order_id: orderId,
+              menu_id: menuId,
+              nama: namaMenu,
+              diminta: qty,
+              tersedia: 0,
+              alasan: 'rincian_tidak_valid',
+              detail: `qty bahan "${b.nama || r.bahan_id}" tidak valid`,
+              habis: true,
+            });
+            continue;
+          }
+          const needBasis = needPerBasis * BigInt(qty);
+          needReal = dariBasisSatuan(needBasis, tr.sat);
+          const afterBasis = tr.val - needBasis;
+          afterReal = dariBasisSatuan(afterBasis, tr.sat);
+          cukup = tr.val >= needBasis;
+          tr.val = afterBasis;
+          tr.curReal = afterReal;
+        } else {
+          const rSat = normalisasiSatuan(r.satuan);
+          if (rSat) {
+            hasFatal = true;
+            masalah.push({
+              order_id: orderId,
+              menu_id: menuId,
+              nama: namaMenu,
+              diminta: qty,
+              tersedia: 0,
+              alasan: 'rincian_tidak_valid',
+              detail: `satuan rincian "${r.satuan || ''}" tidak sekeluarga dengan bahan "${b.nama || r.bahan_id}"`,
+              habis: true,
+            });
+            continue;
+          }
+          const needPerScaled = decimalToScaledBigInt(qtyPerPorsi);
+          if (needPerScaled === null || needPerScaled <= 0n) {
+            hasFatal = true;
+            masalah.push({
+              order_id: orderId,
+              menu_id: menuId,
+              nama: namaMenu,
+              diminta: qty,
+              tersedia: 0,
+              alasan: 'rincian_tidak_valid',
+              detail: `qty bahan "${b.nama || r.bahan_id}" tidak valid`,
+              habis: true,
+            });
+            continue;
+          }
+          const needScaled = needPerScaled * BigInt(qty);
+          needReal = scaledBigIntToNumber(needScaled, 1);
+          const afterScaled = tr.val - needScaled;
+          afterReal = scaledBigIntToNumber(afterScaled, 1);
+          cukup = tr.val >= needScaled;
+          tr.val = afterScaled;
+          tr.curReal = afterReal;
+        }
+        if (!cukup) {
+          hasKurang = true;
+          masalah.push({
+            order_id: orderId,
+            menu_id: menuId,
+            nama: namaMenu,
+            bahan_id: b.id,
+            bahan_nama: String(b.nama || b.id),
+            satuan: String(b.satuan || ''),
+            diminta: qty,
+            tersedia: menuPorsiSebelum,
+            tersedia_bahan: Math.max(0, availReal),
+            butuh_bahan: needReal,
+            alasan: 'stok_kurang',
+            habis: menuPorsiSebelum <= 0,
+          });
+        }
+        touchedBahanIds.add(b.id);
+        stmts.push(
+          preparePergerakanStok(env, {
+            kedai: auth.kode,
+            menuId,
+            bahanId: b.id,
+            jenis: 'jual',
+            qty: -needReal,
+            stokSebelum: availReal,
+            stokSesudah: afterReal,
+            sebab: `${sebabPrefix} ${meja} (tunggu->baru)`,
+            refJenis: 'order',
+            refId: orderId,
+            olehRole: actorRole,
+            olehNama: actorNama,
+            now,
+          })
+        );
+      }
+
+      const workingBahanMapAfter = new Map();
+      for (const b of allBahan) {
+        const tr = remBahanTrack.get(b.id);
+        workingBahanMapAfter.set(b.id, { ...b, stok: tr ? tr.curReal : roundQty(b.stok) });
+      }
+      const menuPorsiSesudah = hitungPorsiDariRincian(rRows, workingBahanMapAfter) ?? 0;
+      stmts.push(
+        preparePergerakanStok(env, {
+          kedai: auth.kode,
+          menuId,
+          bahanId: null,
+          jenis: 'jual',
+          qty: -qty,
+          stokSebelum: menuPorsiSebelum,
+          stokSesudah: menuPorsiSesudah,
+          sebab: `${sebabPrefix} ${meja} (tunggu->baru)`,
+          refJenis: 'order',
+          refId: orderId,
+          olehRole: actorRole,
+          olehNama: actorNama,
+          now,
+        })
+      );
+    }
+  }
+
+  const msgMasalah = formatMasalahVerifikasi(masalah, { hideBahanInfo });
+  if (hasFatal) {
+    return {
+      ok: false,
+      status: 400,
+      insufficientStock: hasKurang,
+      markedSoldOut: hasHabis,
+      needConfirm: false,
+      masalah,
+      error: `Verifikasi ditolak: ${msgMasalah}. Pesanan tetap menunggu.`,
+    };
+  }
+  if ((hasHabis && !allowSoldOut) || (hasKurang && !allowNegative)) {
+    return {
+      ok: false,
+      status: 400,
+      insufficientStock: hasKurang,
+      markedSoldOut: hasHabis,
+      needConfirm: false,
+      masalah,
+      error: `Verifikasi ditolak: ${msgMasalah}. Pesanan tetap menunggu.`,
+    };
+  }
+  if ((hasHabis || hasKurang) && !paksa) {
+    return {
+      ok: false,
+      status: 409,
+      insufficientStock: hasKurang,
+      markedSoldOut: hasHabis,
+      needConfirm: true,
+      masalah,
+      error: `Peringatan: ${msgMasalah}. Konfirmasi paksa untuk tetap memverifikasi ke Dapur?`,
+    };
+  }
+
+  // Final UPDATE statements per touched ingredient (net total across all orders in batch)
+  const overrideMap = new Map();
+  const finalBahanStmts = [];
+  for (const bId of touchedBahanIds) {
+    const tr = remBahanTrack.get(bId);
+    if (!tr) continue;
+    overrideMap.set(bId, tr.curReal);
+    finalBahanStmts.push(
+      env.DB.prepare('UPDATE bahan SET stok = ?, updated_at = ? WHERE id = ? AND kedai = ?')
+        .bind(tr.curReal, now, bId, auth.kode)
+    );
+  }
+
+  const recalc = await hitungUlangPorsiDariBahan(env, auth.kode, Array.from(touchedBahanIds), now, overrideMap, { allBahan, allRincian, allMenus });
+  const updatedMenusMap = new Map();
+  for (const u of (recalc.updatedMenus || [])) {
+    updatedMenusMap.set(u.menu_id, u);
+  }
+  for (const mid of touchedPorsiMenuIds) {
+    const mRow = menuMap.get(mid);
+    if (!mRow) continue;
+    const afterStok = remMenuStok.get(mid) ?? 0;
+    updatedMenusMap.set(mid, {
+      menu_id: mid,
+      nama: String(mRow.nama || ''),
+      stok_sebelum: porsiBeforeByMenu.get(mid) ?? (Number(mRow.stok) || 0),
+      stok_sesudah: afterStok,
+      menuRow: { ...mRow, stok: afterStok, updated_at: now, $updatedAt: now },
+    });
+  }
+
+  const isPaksa = Boolean(paksa && (hasKurang || hasHabis));
+  const reasons = [];
+  if (hasKurang) reasons.push('minus');
+  if (hasHabis) reasons.push('ditandai_habis');
+  const mejaLabel = String(rows[0].meja || '-');
+  const itemSummary = summarizeOrderItemsForLog(rows);
+  const logAksi = isPaksa ? 'VERIFIKASI_PAKSA' : 'VERIFIKASI_ORDER';
+  const grupTag = options.grupLabel ? `grup ${options.grupLabel} • ` : (rows.length > 1 ? `grup ${rows.length} item • ` : '');
+  const logDetail = isPaksa
+    ? `${mejaLabel} • ${grupTag}PAKSA [${reasons.join(',')}] • ${itemSummary} • oleh ${olehStr} • ${now}`
+    : `${mejaLabel} • ${grupTag}${itemSummary} • diverifikasi oleh ${olehStr} • ${now}`;
+  const logStmt = prepareLogStok(env, {
+    kedai: auth.kode,
+    aksi: logAksi,
+    detail: logDetail,
+    oleh: olehStr,
+    dari: 'tunggu',
+    ke: 'baru',
+    now,
+  });
+
+  return {
+    ok: true,
+    stmts: [...finalBahanStmts, ...stmts, ...recalc.stmts, logStmt],
+    updatedMenus: Array.from(updatedMenusMap.values()),
+    masalah,
+    isPaksa,
+    hasKurang,
+    hasHabis,
+    logAksi,
+    logDetail,
+    olehStr,
+  };
+}
+
 export {
   SATUAN_BAHAN_LIST,
   SATUAN_INFO,
@@ -563,5 +1023,7 @@ export {
   prepareHitungUlangPorsiMenu,
   hitungUlangPorsiDariBahan,
   buildReturOrderStokStmts,
+  buildVerifikasiOrdersPlan,
+  formatMasalahVerifikasi,
   getSemakPagiCandidates,
 };
