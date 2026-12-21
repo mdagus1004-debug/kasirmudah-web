@@ -366,6 +366,23 @@
           <div id="einvoiceRekapBody"></div>
         </div>
 
+        <div class="card" id="saluranRekapCard">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+            <h2 style="margin:0" data-i18n="sal_rekap_judul">Rekap Saluran Penjualan</h2>
+            <div style="display:flex;gap:6px">
+              <button type="button" id="btnSalModeHarian" class="btn-ghost is-active" style="min-height:30px;padding:4px 10px;font-size:12px" onclick="gantiModeRekapSaluranBos('harian')" data-i18n="sal_mode_harian">Harian</button>
+              <button type="button" id="btnSalModeBulanan" class="btn-ghost" style="min-height:30px;padding:4px 10px;font-size:12px" onclick="gantiModeRekapSaluranBos('bulanan')" data-i18n="sal_mode_bulanan">Bulanan</button>
+            </div>
+          </div>
+          <p class="muted" style="margin:0 0 8px;font-size:12px" data-i18n="sal_rekap_sub">Cocokkan total penjualan, komisen &amp; uang bersih yang harus diterima dari setiap saluran.</p>
+          <div class="row no-print" style="gap:6px;flex-wrap:wrap;margin-bottom:8px">
+            <input type="date" id="saluranTanggalInput" style="flex:1;min-width:140px">
+            <input type="month" id="saluranBulanInput" class="hidden" style="flex:1;min-width:140px">
+            <button type="button" class="btn-primary" style="min-height:34px;padding:6px 12px;font-size:12.5px" onclick="muatSaluranRekapBos()" data-i18n="sal_rekap_muat">Muat Rekap</button>
+          </div>
+          <div id="saluranRekapBody"></div>
+        </div>
+
         <div class="card">
           <h2 id="txtLaporan" data-i18n="laporan">Laporan</h2>
           <input id="inputWaBos" placeholder="6281234567890">
@@ -800,6 +817,14 @@
             </div>
             <button type="button" class="btn-primary" id="btnSimpanEinvoicePajak" onclick="simpanEinvoicePajakBos(this)" style="width:100%;margin-top:10px" data-i18n="einv_simpan_btn">Simpan Data Pajak</button>
             <p class="muted" id="einvoicePajakInfo" style="margin:6px 0 0"></p>
+          </div>
+
+          <div class="card" style="margin-bottom:0" id="cardSaluranBos">
+            <h2 data-i18n="sal_judul">Saluran Penjualan (Manual)</h2>
+            <p class="muted" style="margin:0 0 10px;font-size:12.5px" data-i18n="sal_sub">Pengaturan saluran pesan-antar &amp; WhatsApp tanpa sambungan API. Komisen dicatat terpisah dari pajak.</p>
+            <div id="saluranConfigList" style="display:flex;flex-direction:column;gap:8px"></div>
+            <button type="button" class="btn-primary" id="btnSimpanSaluranBos" onclick="simpanSaluranConfigBos(this)" style="width:100%;margin-top:10px" data-i18n="sal_simpan_btn">Simpan Saluran</button>
+            <p class="muted" id="saluranConfigInfo" style="margin:6px 0 0"></p>
           </div>
 
           <div class="card" style="margin-bottom:0" id="cardGatewayBos">

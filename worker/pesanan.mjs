@@ -186,7 +186,8 @@ function computeSnapshotOrderPricing({
   const itemsForMeta = itemsOverride !== undefined ? itemsOverride : (existing && existing.items);
   const meta = parseOrderMetaServer(itemsForMeta);
   const mejaStr = String(mejaOverride !== undefined ? mejaOverride : (existing && existing.meja) || '').trim();
-  const tipeOrder = meta.tip === 'takeaway' || /^(take\s*away|bungkus)$/i.test(mejaStr)
+  const isSaluranOrder = Boolean(existing && String(existing.saluran || '').trim());
+  const tipeOrder = isSaluranOrder || meta.tip === 'takeaway' || /^(take\s*away|bungkus)$/i.test(mejaStr)
     ? 'takeaway'
     : 'dine';
   const tax = hitungPajakDanServiceServer(subtotalSetelahDiskon, pajakCfg, tipeOrder, currency);

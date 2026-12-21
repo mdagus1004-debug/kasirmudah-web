@@ -898,6 +898,7 @@ if(mode === 'all' && typeof muatHutangRingkasanBos === 'function'){ muatHutangRi
 if(mode === 'all' && typeof muatAkunUangBos === 'function'){ muatAkunUangBos().catch(function(){}); }
 if(mode === 'all' && typeof muatKeuanganBos === 'function'){ muatKeuanganBos().catch(function(){}); }
 if(mode === 'all' && typeof muatEinvoiceBos === 'function'){ muatEinvoiceBos().catch(function(){}); }
+if(mode === 'all' && typeof muatSaluranBos === 'function'){ muatSaluranBos().catch(function(){}); }
 }catch(e){
 if(e && e.status === 401){
 let bc = document.getElementById('bosContent');
@@ -1274,7 +1275,7 @@ Object.keys(map).forEach(function(k){ var el=document.getElementById(map[k]); if
 ['sideDashboard','sideRakit','sideStok','sideGrow','sidePengaturan','sideLog','barDashboard','barRakit','barStok','barGrow','barPengaturan','barLog'].forEach(function(id){ var e=document.getElementById(id); if(e) e.classList.remove('active'); });
 var act={dashboard:['sideDashboard','barDashboard'],rakit:['sideRakit','barRakit'],stok:['sideStok','barStok'],grow:['sideGrow','barGrow'],pengaturan:['sidePengaturan','barPengaturan'],log:['sideLog','barLog']};
 (act[t]||[]).forEach(function(id){ var e=document.getElementById(id); if(e) e.classList.add('active'); });
-if(t === 'dashboard'){ hitungOmset(); if(typeof muatAbsensiBos === 'function') muatAbsensiBos(); if(typeof muatKomisiBos === 'function') muatKomisiBos(); if(typeof muatHutangRingkasanBos === 'function') muatHutangRingkasanBos().catch(function(){}); if(typeof muatAkunUangBos === 'function') muatAkunUangBos().catch(function(){}); if(typeof muatKeuanganBos === 'function') muatKeuanganBos().catch(function(){}); if(typeof muatEinvoiceBos === 'function') muatEinvoiceBos().catch(function(){}); } if(t === 'rakit') renderRakit(); if(t === 'stok' && typeof window.muatRuangStok === 'function') window.muatRuangStok(); if(t === 'grow' && typeof window.muatRuangGrow === 'function') window.muatRuangGrow(); if(t === 'pengaturan'){ renderQR(); muatNegaraBos(); muatGatewayBos(); muatMasalahPembayaranBos(); muatLoyaltyBos(); if(typeof muatEinvoiceConfigBos === 'function') muatEinvoiceConfigBos().catch(function(){}); } if(t === 'log') loadLogs();
+if(t === 'dashboard'){ hitungOmset(); if(typeof muatAbsensiBos === 'function') muatAbsensiBos(); if(typeof muatKomisiBos === 'function') muatKomisiBos(); if(typeof muatHutangRingkasanBos === 'function') muatHutangRingkasanBos().catch(function(){}); if(typeof muatAkunUangBos === 'function') muatAkunUangBos().catch(function(){}); if(typeof muatKeuanganBos === 'function') muatKeuanganBos().catch(function(){}); if(typeof muatEinvoiceBos === 'function') muatEinvoiceBos().catch(function(){}); if(typeof muatSaluranBos === 'function') muatSaluranBos().catch(function(){}); } if(t === 'rakit') renderRakit(); if(t === 'stok' && typeof window.muatRuangStok === 'function') window.muatRuangStok(); if(t === 'grow' && typeof window.muatRuangGrow === 'function') window.muatRuangGrow(); if(t === 'pengaturan'){ renderQR(); muatNegaraBos(); muatGatewayBos(); muatMasalahPembayaranBos(); muatLoyaltyBos(); if(typeof muatEinvoiceConfigBos === 'function') muatEinvoiceConfigBos().catch(function(){}); if(typeof muatSaluranConfigBos === 'function') muatSaluranConfigBos().catch(function(){}); } if(t === 'log') loadLogs();
 }
 async function terapkanTanggal(){
 let v = document.getElementById('filterTanggal').value;
@@ -7124,6 +7125,7 @@ async function terapkanGantiNegaraBos(btnEl){
     tampilPajakBos();
     await muatGatewayBos();
     if(typeof muatEinvoiceBos === 'function') await muatEinvoiceBos().catch(function(){});
+    if(typeof muatSaluranBos === 'function') await muatSaluranBos().catch(function(){});
     if(!document.getElementById('bosContent').classList.contains('hidden')) hitungOmset();
     let msg = TT('negara_diatur_ke','Negara kedai diatur ke ') + res.nama_negara + ' (' + res.kode_hp_label + ').';
     if(app.gateway_reset_aktif){
@@ -8735,4 +8737,170 @@ if(typeof window !== 'undefined'){
   window.unduhEinvoiceCsvBos = unduhEinvoiceCsvBos;
   window.unduhEinvoiceBulanLaluDariBanner = unduhEinvoiceBulanLaluDariBanner;
   window.muatEinvoiceBos = muatEinvoiceBos;
+}
+
+// =========================================================
+// SALURAN PENJUALAN MANUAL (GrabFood / foodpanda / ShopeeFood / GoFood / WhatsApp)
+// =========================================================
+let saluranConfigBos = null;
+let saluranRekapModeBos = 'harian';
+
+function renderSaluranConfigBos(channels){
+  let box = document.getElementById('saluranConfigList');
+  if(!box) return;
+  if(!Array.isArray(channels) || !channels.length){
+    box.innerHTML = `<p class="muted" style="margin:0">${esc(TT('sal_tidak_ada_aktif', 'Tidak ada saluran aktif saat ini.'))}</p>`;
+    return;
+  }
+  box.innerHTML = channels.map(ch => `
+    <div style="border:1px solid var(--line-soft);border-radius:10px;padding:10px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">
+        <b style="font-size:14px">${esc(ch.nama)}</b>
+        <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:12.5px">
+          <input type="checkbox" class="sal-cfg-aktif" data-kode="${escAttr(ch.kode)}" ${ch.aktif ? 'checked' : ''}>
+          <span>${esc(ch.aktif ? TT('sal_aktif', 'Aktif') : TT('sal_nonaktif', 'Dimatikan'))}</span>
+        </label>
+      </div>
+      <div class="row" style="gap:8px">
+        <div>
+          <label style="font-size:12px">${esc(TT('sal_komisen_lbl', 'Komisen (%)'))}</label>
+          <input type="number" class="sal-cfg-komisen" data-kode="${escAttr(ch.kode)}" min="0" max="100" step="0.1" value="${escAttr(String(ch.komisen_persen || 0))}">
+        </div>
+        <div>
+          <label style="font-size:12px">${esc(TT('sal_markup_lbl', 'Naik Harga (%)'))}</label>
+          <input type="number" class="sal-cfg-markup" data-kode="${escAttr(ch.kode)}" min="0" max="500" step="0.1" value="${escAttr(String(ch.markup_persen || 0))}">
+        </div>
+      </div>
+    </div>
+  `).join('');
+}
+
+async function muatSaluranConfigBos(){
+  if(!KODE || typeof apiPost !== 'function') return null;
+  try{
+    let res = await apiPost('/api/saluran/config-get', { kode_warung: KODE });
+    if(!res || !res.ok) return null;
+    saluranConfigBos = res;
+    renderSaluranConfigBos(res.channels || []);
+    return res;
+  }catch(_){
+    return null;
+  }
+}
+
+async function simpanSaluranConfigBos(btnEl){
+  let btn = btnEl || document.getElementById('btnSimpanSaluranBos');
+  let info = document.getElementById('saluranConfigInfo');
+  if(!KODE || !saluranConfigBos) return;
+  let channels = (saluranConfigBos.channels || []).map(ch => {
+    let chk = document.querySelector(`.sal-cfg-aktif[data-kode="${ch.kode}"]`);
+    let kom = document.querySelector(`.sal-cfg-komisen[data-kode="${ch.kode}"]`);
+    let mk = document.querySelector(`.sal-cfg-markup[data-kode="${ch.kode}"]`);
+    return {
+      kode: ch.kode,
+      aktif: chk ? chk.checked : !!ch.aktif,
+      komisen_persen: kom ? Number(kom.value || 0) : Number(ch.komisen_persen || 0),
+      markup_persen: mk ? Number(mk.value || 0) : Number(ch.markup_persen || 0),
+    };
+  });
+  if(btn) btn.disabled = true;
+  if(info) info.textContent = '';
+  try{
+    let res = await apiPost('/api/saluran/config-save', { kode_warung: KODE, channels });
+    if(res && res.ok){
+      saluranConfigBos = res;
+      renderSaluranConfigBos(res.channels || []);
+      let msg = TT('sal_simpan_ok', 'Pengaturan saluran penjualan berhasil disimpan.');
+      if(info) info.textContent = msg;
+      if(typeof tampilFeedbackBos === 'function') tampilFeedbackBos('success', msg);
+    }else{
+      let msg = (res && res.error) || TT('sal_simpan_gagal', 'Gagal menyimpan pengaturan saluran penjualan.');
+      if(info) info.textContent = msg;
+    }
+  }catch(e){
+    if(info) info.textContent = (e && e.message) || TT('sal_simpan_gagal', 'Gagal menyimpan pengaturan saluran penjualan.');
+  }finally{
+    if(btn) btn.disabled = false;
+  }
+}
+
+function gantiModeRekapSaluranBos(mode){
+  saluranRekapModeBos = mode === 'bulanan' ? 'bulanan' : 'harian';
+  let btnH = document.getElementById('btnSalModeHarian');
+  let btnB = document.getElementById('btnSalModeBulanan');
+  let inpT = document.getElementById('saluranTanggalInput');
+  let inpB = document.getElementById('saluranBulanInput');
+  if(btnH) btnH.classList.toggle('is-active', saluranRekapModeBos === 'harian');
+  if(btnB) btnB.classList.toggle('is-active', saluranRekapModeBos === 'bulanan');
+  if(inpT) inpT.classList.toggle('hidden', saluranRekapModeBos !== 'harian');
+  if(inpB) inpB.classList.toggle('hidden', saluranRekapModeBos !== 'bulanan');
+  muatSaluranRekapBos();
+}
+
+function renderSaluranRekapBos(data){
+  let body = document.getElementById('saluranRekapBody');
+  if(!body) return;
+  if(!data || !data.ok){
+    body.innerHTML = `<p class="muted" style="margin:0">${esc(TT('sal_rekap_kosong', 'Belum ada order saluran pada periode ini.'))}</p>`;
+    return;
+  }
+  let list = Array.isArray(data.saluran) ? data.saluran : [];
+  let summary = `
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin-bottom:10px">
+      <div style="padding:8px;border:1px solid var(--line-soft);border-radius:8px"><small class="muted">${esc(TT('sal_rekap_jual', 'Total Penjualan'))}</small><div class="num" style="font-weight:800">${esc(FM(data.total_penjualan || 0))}</div></div>
+      <div style="padding:8px;border:1px solid var(--line-soft);border-radius:8px"><small class="muted">${esc(TT('sal_rekap_komisen', 'Total Komisen'))}</small><div class="num text-danger" style="font-weight:800">${esc(FM(data.total_komisen || 0))}</div></div>
+      <div style="padding:8px;border:1px solid var(--line-soft);border-radius:8px"><small class="muted">${esc(TT('sal_rekap_bersih', 'Uang Bersih Diterima'))}</small><div class="num text-success" style="font-weight:800">${esc(FM(data.total_uang_bersih || 0))}</div></div>
+      <div style="padding:8px;border:1px solid var(--line-soft);border-radius:8px"><small class="muted">${esc(TT('sal_rekap_pajak', 'Pajak (Sekali)'))}</small><div class="num" style="font-weight:800">${esc(FM(data.total_pajak || 0))}</div></div>
+    </div>
+  `;
+  let cards = list.map(ch => `
+    <div style="border:1px solid var(--line-soft);border-radius:10px;padding:10px;margin-bottom:8px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px">
+        <b style="font-size:14px">${esc(ch.nama)}</b>
+        <span class="tag num" style="font-size:11px">${esc(String(ch.jumlah_order || 0))} ${esc(TT('sal_rekap_jml_order', 'Jml Order'))}</span>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:6px;font-size:12.5px">
+        <div><span class="muted">${esc(TT('sal_rekap_jual', 'Total Penjualan'))}:</span> <b class="num">${esc(FM(ch.total_penjualan || 0))}</b></div>
+        <div><span class="muted">${esc(TT('sal_rekap_komisen', 'Total Komisen'))}:</span> <b class="num text-danger">${esc(FM(ch.total_komisen || 0))}</b></div>
+        <div><span class="muted">${esc(TT('sal_rekap_bersih', 'Uang Bersih Diterima'))}:</span> <b class="num text-success">${esc(FM(ch.uang_bersih || 0))}</b></div>
+        <div><span class="muted">${esc(TT('sal_rekap_pajak', 'Pajak (Sekali)'))}:</span> <b class="num">${esc(FM(ch.total_pajak || 0))}</b></div>
+      </div>
+    </div>
+  `).join('');
+  body.innerHTML = summary + (cards || `<p class="muted" style="margin:0">${esc(TT('sal_rekap_kosong', 'Belum ada order saluran pada periode ini.'))}</p>`);
+}
+
+async function muatSaluranRekapBos(){
+  if(!KODE || typeof apiPost !== 'function') return null;
+  let inpT = document.getElementById('saluranTanggalInput');
+  let inpB = document.getElementById('saluranBulanInput');
+  let todayStr = new Date().toLocaleDateString('en-CA', { timeZone: tzWarung() });
+  if(inpT && !inpT.value) inpT.value = todayStr;
+  if(inpB && !inpB.value) inpB.value = todayStr.slice(0, 7);
+  let payload = { kode_warung: KODE, mode: saluranRekapModeBos };
+  if(saluranRekapModeBos === 'bulanan') payload.bulan = inpB ? inpB.value : todayStr.slice(0, 7);
+  else payload.tanggal = inpT ? inpT.value : todayStr;
+  try{
+    let res = await apiPost('/api/saluran/rekap', payload);
+    renderSaluranRekapBos(res);
+    return res;
+  }catch(_){
+    renderSaluranRekapBos(null);
+    return null;
+  }
+}
+
+async function muatSaluranBos(){
+  await Promise.all([
+    muatSaluranConfigBos(),
+    muatSaluranRekapBos(),
+  ]);
+}
+
+if(typeof window !== 'undefined'){
+  window.muatSaluranConfigBos = muatSaluranConfigBos;
+  window.simpanSaluranConfigBos = simpanSaluranConfigBos;
+  window.gantiModeRekapSaluranBos = gantiModeRekapSaluranBos;
+  window.muatSaluranRekapBos = muatSaluranRekapBos;
+  window.muatSaluranBos = muatSaluranBos;
 }

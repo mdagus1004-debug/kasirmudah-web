@@ -75,7 +75,17 @@
         </div>
 
         <div id="panelKasirOrder" class="hidden">
-          <div class="card">
+          <div class="card" id="kasirSaluranBox">
+            <h2 style="margin:0 0 8px" data-i18n="sal_pilih_lbl">Saluran Penjualan</h2>
+            <div id="listSaluranKasir" style="display:flex;gap:6px;flex-wrap:wrap"></div>
+            <div id="kasirSaluranOrderNoWrap" class="hidden" style="margin-top:10px;padding-top:10px;border-top:1px dashed var(--line-soft)">
+              <label for="kasirSaluranOrderNo" style="display:block;font-weight:700;font-size:13px;margin-bottom:4px" data-i18n="sal_order_no_lbl">No. Order Saluran</label>
+              <input id="kasirSaluranOrderNo" type="text" maxlength="60" data-i18n-ph="sal_order_no_ph" placeholder="Contoh: GF-123456" oninput="setSaluranOrderNoKasir(this.value)">
+              <p class="muted" id="kasirSaluranHint" style="margin:4px 0 0;font-size:12px" data-i18n="sal_tidak_masuk_laci">Tidak masuk laci kasir</p>
+            </div>
+          </div>
+
+          <div class="card" id="kasirMejaTipeCard">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">
               <h2 style="margin:0">📝 <span data-i18n="pilih_meja_tipe">Pilih Meja &amp; Tipe Pesanan</span></h2>
               <div style="display:flex;gap:6px">

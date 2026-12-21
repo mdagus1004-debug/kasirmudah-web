@@ -25,6 +25,7 @@ import { handleSupplierList, handleSupplierSave, handleSupplierToggle, handlePem
 import { ensureAkunTables, buildOrderSaleMutasiStmts, prepareMutasiCancelByRef, handleAkunList, handleAkunSave, handleAkunToggle, handleAkunMutasiList, handleAkunTransfer, handleAkunTransferBatal, handleAkunMutasiEditBlocked } from './worker/akun.mjs';
 import { handleBiayaKategoriList, handleBiayaKategoriSave, handleBiayaList, handleBiayaSimpan, handleBiayaBatal, handleLaporanLabaRugi, handleLaporanArusKas } from './worker/keuangan.mjs';
 import { applyEinvoiceOnOrderFinish, handleEinvoiceConfigGet, handleEinvoiceConfigSave, handleEinvoiceTandai, handleEinvoiceRekap, handleEinvoiceRekapCsv, handleEinvoiceReminder } from './worker/einvoice.mjs';
+import { computeSaluranPriceUnit, computeSaluranKomisenSen, resolveChannelForOrder, handleSaluranConfigGet, handleSaluranConfigSave, handleSaluranRekap } from './worker/saluran.mjs';
 
 const OTP_TTL_MS = 5 * 60 * 1000;
 const OTP_MAX_ATTEMPTS = 5;
@@ -5395,7 +5396,8 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const qty = (raw?.qty === undefined || raw?.qty === null || raw?.qty === '')
           ? 1
           : (Number.isFinite(rawQty) ? Math.floor(rawQty) : NaN);
-        if (!meja || !menu) return json({ ok: false, error: 'Meja dan menu order wajib diisi.' }, 400);
+        const _hasSaluranReq = !auth.isKatalog && String(raw?.saluran ?? body?.saluran ?? '').trim() !== '';
+        if ((!meja && !_hasSaluranReq) || !menu) return json({ ok: false, error: 'Meja dan menu order wajib diisi.' }, 400);
         if (!menuId) return json({ ok: false, error: 'menu_id wajib diisi.' }, 400);
         if (!Number.isInteger(qty) || qty < 1) return json({ ok: false, error: 'qty order tidak valid.' }, 400);
         let status = String(raw?.status || 'baru').trim().toLowerCase();
@@ -5419,8 +5421,27 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           ? Number(clientTotalRaw) : null;
         const pelayan = raw?.pelayan !== undefined ? String(raw.pelayan || '').slice(0, 60) : '';
         const kasir = raw?.kasir !== undefined ? (auth.isKatalog ? '' : String(raw.kasir || '').slice(0, 60)) : '';
-        const bayar = raw?.bayar !== undefined ? (auth.isKatalog ? '' : String(raw.bayar || '').slice(0, 40)) : '';
+        let bayar = raw?.bayar !== undefined ? (auth.isKatalog ? '' : String(raw.bayar || '').slice(0, 40)) : '';
         const items = raw?.items !== undefined ? String(raw.items || '').slice(0, 255) : '';
+
+        // Saluran penjualan manual (GrabFood/foodpanda/ShopeeFood/GoFood/WhatsApp)
+        const rawSaluran = auth.isKatalog ? '' : String(raw?.saluran ?? body?.saluran ?? '').trim();
+        const rawSaluranOrderNo = raw?.saluran_order_no ?? body?.saluran_order_no ?? '';
+        const rawHargaManual = raw?.harga_manual ?? body?.harga_manual;
+        let saluranInfo = null;
+        if (rawSaluran) {
+          if (auth.role !== 'bos' && auth.role !== 'kasir') {
+            return json({ ok: false, error: 'Hanya BOS atau Kasir yang boleh membuat order saluran.' }, 403);
+          }
+          const resolvedSal = await resolveChannelForOrder(env, auth.kode, rawSaluran, rawSaluranOrderNo);
+          if (!resolvedSal.ok) {
+            return json({ ok: false, error: resolvedSal.error }, resolvedSal.status || 400);
+          }
+          saluranInfo = resolvedSal;
+          // Pembayaran tercatat sudah dibayar lewat saluran (tidak masuk laci tunai)
+          bayar = resolvedSal.channel.nama;
+        }
+        const mejaFinal = meja || (saluranInfo ? `${saluranInfo.channel.nama} #${saluranInfo.orderNo}` : '');
 
         const rid = makeRowIdSafe(body?.rowId);
         if (body?.rowId) {
@@ -5458,15 +5479,47 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         ]);
         const pajakCfg = parseJsonSafe(pajakSettingRow && pajakSettingRow.value, {});
         const menuOpsiMap = parseJsonSafe(menuOpsiSettingRow && menuOpsiSettingRow.value, {});
-        const pricing = computeServerOrderPricing({
+        const basePricing = computeServerOrderPricing({
           menuRow,
           qty,
           itemsStr: items,
-          meja,
+          meja: mejaFinal || meja,
           pajakCfg,
           menuOpsiMap,
           currency: currencyRow,
         });
+        let pricing = basePricing;
+        let saluranHargaManual = 0;
+        let saluranKomisenSen = 0;
+        if (saluranInfo) {
+          const salPrice = computeSaluranPriceUnit({
+            basePrice: basePricing.basePrice,
+            discPersen: basePricing.discPersen,
+            extraHarga: basePricing.extraHarga,
+            markupPersen: saluranInfo.channel.markup_persen,
+            manualHargaUnit: rawHargaManual !== undefined && rawHargaManual !== null && String(rawHargaManual).trim() !== '' ? Number(rawHargaManual) : null,
+            currency: currencyRow,
+          });
+          saluranHargaManual = salPrice.isManual ? 1 : 0;
+          const salSubtotal = Math.round(salPrice.hargaUnit * qty * 100) / 100;
+          // Pajak dihitung SEKALI ikut aturan kedai (mode takeaway, tanpa pajak ganda). Komisen dihitung terpisah.
+          const salTax = hitungPajakDanServiceServer(salSubtotal, pajakCfg, 'takeaway', currencyRow);
+          saluranKomisenSen = computeSaluranKomisenSen(Math.round(salSubtotal * 100), saluranInfo.channel.komisen_persen);
+          pricing = {
+            ...basePricing,
+            hargaAsliUnit: salPrice.hargaAsliUnit,
+            hargaUnit: salPrice.hargaUnit,
+            subtotal: salSubtotal,
+            tipeOrder: 'takeaway',
+            servicePersen: salTax.servicePersen,
+            serviceNilai: salTax.serviceNilai,
+            pajakPersen: salTax.pajakPersen,
+            pajakLabel: salTax.pajakLabel,
+            pajakNilai: salTax.pajakNilai,
+            termasukPajak: salTax.termasukPajak,
+            totalDenganPajak: salTax.totalAkhir,
+          };
+        }
         const hargaStr = String(pricing.hargaUnit);
         const totalStr = String(pricing.subtotal);
         const hargaAsli = Math.round(pricing.hargaAsliUnit);
@@ -5496,7 +5549,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const modalSnapshotVal = (menuRow && menuRow.modal !== undefined && menuRow.modal !== null && Number.isFinite(Number(menuRow.modal))) ? Number(menuRow.modal) : 0;
         const insertOrderStmt = env.DB.prepare(
           'INSERT INTO orders (id, kedai, meja, menu, menu_id, qty, status, harga, total, harga_asli, diskon, pelayan, kasir, bayar, items, modal_snapshot, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-        ).bind(rid, auth.kode, meja, menu, menuId, qty, status, hargaStr, totalStr, hargaAsli, diskon, pelayan, kasir, bayar, items, modalSnapshotVal, now, now);
+        ).bind(rid, auth.kode, mejaFinal, menu, menuId, qty, status, hargaStr, totalStr, hargaAsli, diskon, pelayan, kasir, bayar, items, modalSnapshotVal, now, now);
 
         let updatedMenusFromBahan = [];
         let preloadedFromBahan = null;
@@ -5734,6 +5787,34 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           throw err;
         }
         let created = await getD1RowById(env, 'orders', rid);
+        if (saluranInfo && created) {
+          try {
+            const salTaxSen = Math.round((Number(pricing && pricing.pajakNilai) || 0) * 100);
+            await d1Run(
+              env,
+              `UPDATE orders SET saluran = ?, saluran_nama = ?, saluran_order_no = ?, saluran_komisen_persen = ?, saluran_komisen_sen = ?, saluran_markup_persen = ?, saluran_harga_manual = ?, pajak_sen = ?, pajak_label = ?, pajak_persen = ?, bayar = ?, updated_at = ? WHERE id = ? AND kedai = ?`,
+              [
+                saluranInfo.channel.kode,
+                saluranInfo.channel.nama,
+                saluranInfo.orderNo,
+                saluranInfo.channel.komisen_persen,
+                saluranKomisenSen,
+                saluranInfo.channel.markup_persen,
+                saluranHargaManual,
+                salTaxSen,
+                String((pricing && pricing.pajakLabel) || ''),
+                Number(pricing && pricing.pajakPersen) || 0,
+                saluranInfo.channel.nama,
+                now,
+                rid,
+                auth.kode,
+              ]
+            );
+            created = await getD1RowById(env, 'orders', rid) || created;
+          } catch (salErr) {
+            console.warn('saluran order simpan gagal:', salErr && salErr.message);
+          }
+        }
         if (status === 'selesai' && created) {
           try {
             const createAmtSen = Math.round((Number(created.total) || 0) * 100);
@@ -5800,6 +5881,12 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         };
         if (created && created.no_struk) resp.no_struk = created.no_struk;
         if (created && Number(created.einvoice_wajib) === 1) resp.einvoice_wajib = 1;
+        if (saluranInfo && created) {
+          resp.saluran = created.saluran || saluranInfo.channel.kode;
+          resp.saluran_nama = created.saluran_nama || saluranInfo.channel.nama;
+          resp.saluran_order_no = created.saluran_order_no || saluranInfo.orderNo;
+          resp.saluran_komisen_sen = Number(created.saluran_komisen_sen) || saluranKomisenSen;
+        }
         if (versiMenuOrder !== null) resp.versi_menu = versiMenuOrder;
         if (priceNotice) resp.priceNotice = priceNotice;
         if (issuedMejaToken) resp.meja_session_token = issuedMejaToken;
@@ -9048,6 +9135,34 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
         const res = await handleEinvoiceReminder(env, auth);
+        return json(res, res.status || (res.ok ? 200 : 400));
+      }
+      if (path === '/api/saluran/config-get' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ALL_SHOP_ROLES);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const res = await handleSaluranConfigGet(env, auth);
+        return json(res, res.status || (res.ok ? 200 : 400));
+      }
+      if (path === '/api/saluran/config-save' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const res = await handleSaluranConfigSave(env, auth, body);
+        if (res.ok) broadcastToKedai(env, ctx, auth.kode, 'setting_changed', { keyPrefix: 'saluran_cfg' }, ALL_SHOP_ROLES);
+        return json(res, res.status || (res.ok ? 200 : 400));
+      }
+      if (path === '/api/saluran/rekap' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const res = await handleSaluranRekap(env, auth, body);
         return json(res, res.status || (res.ok ? 200 : 400));
       }
 

@@ -22,6 +22,7 @@ function metodeKeJenisAkun(metode) {
   const s = String(metode || '').trim().toLowerCase();
   if (s === 'transfer' || s === 'bank') return 'bank';
   if (s.startsWith('qr') || s === 'ewallet' || s === 'e-wallet') return 'ewallet';
+  if (s === 'grabfood' || s === 'foodpanda' || s === 'shopeefood' || s === 'gofood' || s === 'whatsapp') return 'ewallet';
   return 'kas';
 }
 

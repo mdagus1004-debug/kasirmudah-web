@@ -36,6 +36,13 @@ CREATE TABLE IF NOT EXISTS orders (
   einvoice_minta INTEGER NOT NULL DEFAULT 0,
   einvoice_wajib INTEGER NOT NULL DEFAULT 0,
   einvoice_pembeli_json TEXT NOT NULL DEFAULT '',
+  saluran TEXT NOT NULL DEFAULT '',
+  saluran_nama TEXT NOT NULL DEFAULT '',
+  saluran_order_no TEXT NOT NULL DEFAULT '',
+  saluran_komisen_persen REAL NOT NULL DEFAULT 0,
+  saluran_komisen_sen INTEGER NOT NULL DEFAULT 0,
+  saluran_markup_persen REAL NOT NULL DEFAULT 0,
+  saluran_harga_manual INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
@@ -46,6 +53,7 @@ CREATE INDEX IF NOT EXISTS idx_orders_kedai_created ON orders (kedai, created_at
 CREATE INDEX IF NOT EXISTS idx_orders_kedai_menu_id ON orders (kedai, menu_id);
 CREATE INDEX IF NOT EXISTS idx_orders_kedai_struk ON orders (kedai, no_struk);
 CREATE INDEX IF NOT EXISTS idx_orders_kedai_einvoice ON orders (kedai, einvoice_minta, einvoice_wajib);
+CREATE INDEX IF NOT EXISTS idx_orders_kedai_saluran ON orders (kedai, saluran, status, created_at);
 
 -- 2. menus
 CREATE TABLE IF NOT EXISTS menus (
