@@ -21,6 +21,10 @@ function parseOrderMetaServer(rawItems) {
     const g = String(obj.g).trim().slice(0, 40);
     if (g) out.g = g;
   }
+  if (obj.hp !== undefined && obj.hp !== null) {
+    const hp = String(obj.hp).replace(/\D+/g, '').slice(0, 16);
+    if (hp.length >= 7) out.hp = hp;
+  }
   return out;
 }
 
@@ -127,6 +131,8 @@ function mergeOrderMetaPreservingPricing(existingItemsStr, incomingItemsStr) {
   if (incMeta.src !== undefined && !origMeta.src) merged.src = incMeta.src;
   if (incMeta.pay !== undefined) merged.pay = incMeta.pay;
   if (incMeta.tip === 'takeaway' || incMeta.tip === 'dine') merged.tip = incMeta.tip;
+  if (origMeta.hp) merged.hp = origMeta.hp;
+  else if (incMeta.hp) merged.hp = incMeta.hp;
   // Snapshot varian (v) selalu dipertahankan agar harga tambahan varian tidak bisa dihapus dari client
   if (origMeta.v) merged.v = origMeta.v;
   else delete merged.v;

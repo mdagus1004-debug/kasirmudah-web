@@ -144,6 +144,11 @@
     </select>
     <label data-i18n="nama_pemesan_lbl">Nama Pemesan (agar pelayan mudah cek di meja)</label>
     <input id="qrNamaPemesan" placeholder="Misal: Andi / Baju Merah" data-i18n-ph="nama_pemesan_ph">
+    <div id="qrPhoneWrap" style="display:none;margin-top:8px">
+      <label for="qrNoHp">No. HP (opsional, untuk kumpul poin loyalty)</label>
+      <input id="qrNoHp" type="tel" inputmode="numeric" placeholder="Contoh: 0123456789">
+      <small class="muted" id="qrLoyaltyHint">Kosongkan jika tidak ingin kumpul poin.</small>
+    </div>
     <div id="qrBayarMetodeWrap">
       <label data-i18n="rencana_bayar_lbl">Rencana Pembayaran</label>
       <select id="qrBayarMetode" onchange="toggleQrPaymentBox()">
@@ -554,6 +559,30 @@ async function cekStatusCaraAPublic(){
     return false;
   }
 }
+let _loyaltyPublicStatus = { aktif: false, poin_per_nominal: 1, nominal_per_unit: 10 };
+function terapkanModeLoyaltyMenu(){
+  let wrap = document.getElementById('qrPhoneWrap');
+  let hint = document.getElementById('qrLoyaltyHint');
+  let inp = document.getElementById('qrNoHp');
+  let aktif = Boolean(_loyaltyPublicStatus && _loyaltyPublicStatus.aktif);
+  if(wrap) wrap.style.display = aktif ? 'block' : 'none';
+  if(aktif && inp && !inp.value){
+    try{ inp.value = localStorage.getItem('km_qr_hp_' + KODE) || ''; }catch(_){}
+  }
+  if(hint && aktif){
+    hint.textContent = 'Belanja ' + (_loyaltyPublicStatus.nominal_per_unit || 10) + ' = ' + (_loyaltyPublicStatus.poin_per_nominal || 1) + ' poin. Kosongkan jika tidak kumpul poin.';
+  }
+}
+async function cekStatusLoyaltyPublic(){
+  try{
+    let res = await apiKatalog('/api/loyalty/status-public', {});
+    _loyaltyPublicStatus = (res && res.ok) ? res : { aktif: false };
+  }catch(_){
+    _loyaltyPublicStatus = { aktif: false };
+  }
+  terapkanModeLoyaltyMenu();
+  return Boolean(_loyaltyPublicStatus && _loyaltyPublicStatus.aktif);
+}
 async function mulaiBayarCaraA(orderIds){
   if(_createDynLock) return;
   let cleanIds = Array.from(new Set((Array.isArray(orderIds) ? orderIds : []).map(x => String(x || '').trim()).filter(Boolean)));
@@ -908,7 +937,13 @@ async function kirimQrOrder(){
         throw new Error('Menu "' + item.nama + '" tidak ditemukan. Hapus dari keranjang dan pilih ulang.');
       }
       let totalItem = Math.round(item.harga * item.qty * 100) / 100;
-      let metaStr = typeof window.buildOrderMeta === 'function' ? window.buildOrderMeta({ c: item.catatan || '', v: item.varian || '', tip: tipeOrder, src: 'qr', pay: metodeKlaim, g: item._grupId || batchGrupId }) : '';
+      let qrHpRaw = (_loyaltyPublicStatus && _loyaltyPublicStatus.aktif)
+        ? String((document.getElementById('qrNoHp') || {}).value || '').replace(/\D+/g, '').slice(0, 16)
+        : '';
+      if(qrHpRaw.length >= 7){ try{ localStorage.setItem('km_qr_hp_' + KODE, qrHpRaw); }catch(_){} }
+      let metaObj = { c: item.catatan || '', v: item.varian || '', tip: tipeOrder, src: 'qr', pay: metodeKlaim, g: item._grupId || batchGrupId };
+      if(qrHpRaw.length >= 7) metaObj.hp = qrHpRaw;
+      let metaStr = typeof window.buildOrderMeta === 'function' ? window.buildOrderMeta(metaObj) : '';
       let payload = {
         kedai: KODE,
         meja: mejaKirim,
@@ -1266,6 +1301,7 @@ function startPush(){
   if(typeof window.terapkanTerjemahanOtomatis === 'function') window.terapkanTerjemahanOtomatis();
   await loadAll();
   await cekStatusCaraAPublic();
+  await cekStatusLoyaltyPublic();
   renderPesanan();
   startPush();
   let refFromUrl = String(_p.get('ref') || '').trim();

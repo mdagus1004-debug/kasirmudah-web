@@ -17,6 +17,7 @@ import { GROW_DEMO_ALLOWED_EVENTS, getGrowAccessInfo, buildGrowLockedResponse, b
 import { getDurableBackupStatus, runBackup } from './worker/backup.mjs';
 import { PAYMENT_STATUS, normalizePaymentStatus, getPaymentMeta, savePaymentMeta, generatePaymentOrderNumber, writePaymentAuditLog, validateProofImageDataUrl, bacaResit, enrichPaymentRow, approvePerpanjangOrder, rejectPerpanjangOrder, approveAddonOrder, rejectAddonOrder, evaluasiResitOtomatis } from './worker/pembayaran.mjs';
 import { loadGatewayConfigRow, formatGatewayConfigForBos, saveGatewayConfig, getGatewayStatusPublic, getMejaTokenFromRequest, attachOrderToMejaSession, expireStaleDynamicPayments, createDynamicPayment, checkDynamicPayment, detectGatewayPayloadRef, processGatewayWebhook, listPaymentIssues, resolvePaymentIssue } from './worker/gateway.mjs';
+import { getLoyaltyConfig, saveLoyaltyConfig, getLoyaltyCustomerByPhone, awardLoyaltyPoints, validateLoyaltyRedeem, claimRedeemPoints, rollbackRedeemPoints, makeRedeemRefKey, allocateSenByWeight } from './worker/loyalty.mjs';
 
 const OTP_TTL_MS = 5 * 60 * 1000;
 const OTP_MAX_ATTEMPTS = 5;
@@ -5812,13 +5813,32 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           const validClientTotal = clientTotalNum !== null && Number.isFinite(clientTotalNum);
           const validClientHarga = clientHargaNum !== null && Number.isFinite(clientHargaNum);
           const expectedTotalForWrite = isFinishing ? pricingSnapshot.totalDenganPajak : pricingSnapshot.subtotalSetelahDiskon;
+          let redeemPlanForUpdate = null;
+          if (isFinishing) {
+            const rawRedeemPoin = body?.redeem_poin ?? raw?.redeem_poin;
+            const custPhoneForRedeem = String(body?.customer_phone ?? raw?.customer_phone ?? parseOrderMetaServer(patch.items !== undefined ? patch.items : existing.items).hp ?? '').trim();
+            redeemPlanForUpdate = await validateLoyaltyRedeem(env, auth.kode, {
+              phone: custPhoneForRedeem,
+              poin: rawRedeemPoin,
+              maxDiscountSen: Math.round(pricingSnapshot.totalDenganPajak * 100),
+              refKey: makeRedeemRefKey(auth.kode, 'upd_' + id),
+            });
+            if (!redeemPlanForUpdate.ok) {
+              return json({ ok: false, code: redeemPlanForUpdate.code, error: redeemPlanForUpdate.error, saldo: redeemPlanForUpdate.saldo }, redeemPlanForUpdate.status || 400);
+            }
+          }
+          const finalTotalAfterRedeem = (isFinishing && redeemPlanForUpdate && !redeemPlanForUpdate.skipped)
+            ? roundSen(Math.max(0, Math.round(pricingSnapshot.totalDenganPajak * 100) - redeemPlanForUpdate.potonganSen) / 100)
+            : expectedTotalForWrite;
+
           if (validClientTotal) {
             const diffPreTax = Math.abs(clientTotalNum - pricingSnapshot.subtotalSetelahDiskon);
             const diffWithTax = Math.abs(clientTotalNum - pricingSnapshot.totalDenganPajak);
-            if (diffPreTax > tolEps && diffWithTax > tolEps) {
+            const diffAfterRedeem = Math.abs(clientTotalNum - finalTotalAfterRedeem);
+            if (diffPreTax > tolEps && diffWithTax > tolEps && diffAfterRedeem > tolEps) {
               priceAdjusted = true;
               clientCompareVal = clientTotalNum;
-              selisihTotal = Math.round((expectedTotalForWrite - clientTotalNum) * 100) / 100;
+              selisihTotal = Math.round((finalTotalAfterRedeem - clientTotalNum) * 100) / 100;
             }
           } else if (validClientHarga) {
             const diffHarga = Math.abs(clientHargaNum - pricingSnapshot.hargaUnit);
@@ -5830,19 +5850,22 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           }
 
           if (priceAdjusted) {
-            priceNotice = 'Total disesuaikan ke hitungan server ' + expectedTotalForWrite + ' (nilai dari klien: ' + clientCompareVal + ').';
+            priceNotice = 'Total disesuaikan ke hitungan server ' + finalTotalAfterRedeem + ' (nilai dari klien: ' + clientCompareVal + ').';
           }
 
           if (isFinishing) {
             patch.harga = String(pricingSnapshot.hargaUnit);
             patch.diskon = pricingSnapshot.discPersen;
-            patch.total = String(pricingSnapshot.totalDenganPajak);
+            patch.total = String(finalTotalAfterRedeem);
+            patch._redeemPlan = (redeemPlanForUpdate && !redeemPlanForUpdate.skipped) ? redeemPlanForUpdate : null;
           } else if (pricingSnapshot.diskonPersenChanged || pricingSnapshot.diskonManual > 0 || (priceAdjusted && (raw.total !== undefined || raw.harga !== undefined))) {
             patch.harga = String(pricingSnapshot.hargaUnit);
             patch.diskon = pricingSnapshot.discPersen;
             patch.total = String(pricingSnapshot.subtotalSetelahDiskon);
           }
         }
+        const updateRedeemPlan = patch._redeemPlan || null;
+        delete patch._redeemPlan;
 
         if (!Object.keys(patch).length && !priceAdjusted) {
           return json({ ok: false, error: 'Tidak ada data valid untuk diupdate.' }, 400);
@@ -6029,8 +6052,74 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           await env.DB.batch([updateOrderStmt, psStmt, logStmt, ...auditLogStmts]);
           didReturBatch = true;
         }
+        let redeemClaimForUpdate = null;
         if (!didReturBatch) {
-          if (auditLogStmts.length && cols.length) {
+          if (updateRedeemPlan && isFinishing) {
+            // Atomic claim order dulu agar poin tidak terpotong bila order sudah lunas/batal
+            const guardClaim = await d1Run(
+              env,
+              "UPDATE orders SET " + sets.join(', ') + " WHERE id = ? AND kedai = ? AND status NOT IN ('selesai', 'batal')",
+              [...vals, auth.kode]
+            );
+            if (!guardClaim || !guardClaim.meta || Number(guardClaim.meta.changes) === 0) {
+              return json({
+                ok: false,
+                code: 'ORDER_LOCKED',
+                error: 'Order sudah selesai atau dibatalkan oleh transaksi lain. Poin tidak dipotong.',
+              }, 409);
+            }
+            redeemClaimForUpdate = await claimRedeemPoints(env, auth.kode, {
+              customerId: updateRedeemPlan.customer_id,
+              phoneNorm: updateRedeemPlan.phone_norm,
+              poin: updateRedeemPlan.poin,
+              refKey: updateRedeemPlan.ref_key,
+              catatan: 'Tukar poin order ' + id + ' (potongan ' + updateRedeemPlan.potongan + ')',
+            });
+            if (!redeemClaimForUpdate.ok) {
+              // Kembalikan order ke kondisi semula -> batal bayar, order & poin utuh
+              await d1Run(
+                env,
+                'UPDATE orders SET status = ?, kasir = ?, bayar = ?, harga = ?, harga_asli = ?, diskon = ?, total = ?, updated_at = ? WHERE id = ? AND kedai = ?',
+                [
+                  String(existing.status || 'baru'),
+                  String(existing.kasir || ''),
+                  String(existing.bayar || ''),
+                  String(existing.harga || '0'),
+                  Math.round(Number(existing.harga_asli) || 0),
+                  Math.round(Number(existing.diskon) || 0),
+                  String(existing.total || '0'),
+                  String(existing.updated_at || now),
+                  id,
+                  auth.kode,
+                ]
+              ).catch(() => {});
+              return json({ ok: false, code: redeemClaimForUpdate.code, error: redeemClaimForUpdate.error }, redeemClaimForUpdate.status || 409);
+            }
+            if (auditLogStmts.length) {
+              try {
+                await env.DB.batch(auditLogStmts);
+              } catch (logErr) {
+                await rollbackRedeemPoints(env, auth.kode, redeemClaimForUpdate);
+                await d1Run(
+                  env,
+                  'UPDATE orders SET status = ?, kasir = ?, bayar = ?, harga = ?, harga_asli = ?, diskon = ?, total = ?, updated_at = ? WHERE id = ? AND kedai = ?',
+                  [
+                    String(existing.status || 'baru'),
+                    String(existing.kasir || ''),
+                    String(existing.bayar || ''),
+                    String(existing.harga || '0'),
+                    Math.round(Number(existing.harga_asli) || 0),
+                    Math.round(Number(existing.diskon) || 0),
+                    String(existing.total || '0'),
+                    String(existing.updated_at || now),
+                    id,
+                    auth.kode,
+                  ]
+                ).catch(() => {});
+                throw logErr;
+              }
+            }
+          } else if (auditLogStmts.length && cols.length) {
             const updStmt = env.DB.prepare('UPDATE orders SET ' + sets.join(', ') + ' WHERE id = ?').bind(...vals);
             await env.DB.batch([updStmt, ...auditLogStmts]);
           } else if (auditLogStmts.length) {
@@ -6074,6 +6163,26 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         if (updatedMenusFromRetur.length) {
           await broadcastMenuUpdates(env, ctx, auth.kode, updatedMenusFromRetur, { preloaded: preloadedFromRetur });
         }
+        let loyaltyRes = null;
+        if (isFinishing && updated) {
+          const custPhone = String(body?.customer_phone ?? raw?.customer_phone ?? parseOrderMetaServer(updated.items).hp ?? '').trim();
+          if (custPhone) {
+            loyaltyRes = await awardLoyaltyPoints(env, auth.kode, {
+              phone: custPhone,
+              orders: [{ id, totalSen: Math.max(0, Math.round((Number(updated.total) || 0) * 100)) }],
+              source: String(updated.bayar || patch.bayar || 'kasir'),
+            });
+          }
+        }
+        if (redeemClaimForUpdate && redeemClaimForUpdate.ok) {
+          loyaltyRes = {
+            ...(loyaltyRes || { earned: 0, phone_norm: redeemClaimForUpdate.phone_norm }),
+            redeemed: redeemClaimForUpdate.redeemed,
+            potongan_sen: updateRedeemPlan.potonganSen,
+            potongan: updateRedeemPlan.potongan,
+            saldo: (loyaltyRes && loyaltyRes.saldo !== undefined) ? loyaltyRes.saldo : redeemClaimForUpdate.saldo,
+          };
+        }
         const resp = { ok: true, row: updated };
         if (isAlreadyVerifiedRetry) resp.alreadyVerified = true;
         if (verifyMeta) resp.paksa = verifyMeta.paksa;
@@ -6083,6 +6192,9 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           resp.selisihTotal = selisihTotal;
           resp.pricing = pricingSnapshot;
           if (priceNotice) resp.priceNotice = priceNotice;
+        }
+        if (loyaltyRes && (loyaltyRes.earned > 0 || loyaltyRes.redeemed > 0 || loyaltyRes.duplicate_count > 0)) {
+          resp.loyalty = loyaltyRes;
         }
         return json(resp);
       }
@@ -6458,15 +6570,35 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           currency: currencyRow,
         });
 
+        const splitPhoneInput = String(body?.customer_phone ?? parseOrderMetaServer(itemsVal).hp ?? '').trim();
+        const splitBasePaidSen = Math.round(paidPricing.totalDenganPajak * 100);
+        const splitRedeemPlan = await validateLoyaltyRedeem(env, auth.kode, {
+          phone: splitPhoneInput,
+          poin: body?.redeem_poin,
+          maxDiscountSen: splitBasePaidSen,
+          refKey: makeRedeemRefKey(auth.kode, 'spl_' + splitRid),
+        });
+        if (!splitRedeemPlan.ok) {
+          return json({
+            ok: false,
+            code: splitRedeemPlan.code,
+            error: splitRedeemPlan.error,
+            saldo: splitRedeemPlan.saldo,
+          }, splitRedeemPlan.status || 400);
+        }
+        const splitPotonganSen = splitRedeemPlan.skipped ? 0 : splitRedeemPlan.potonganSen;
+        const paidTotalAfterRedeemSen = Math.max(0, splitBasePaidSen - splitPotonganSen);
+        const paidTotalAfterRedeem = roundSen(paidTotalAfterRedeemSen / 100);
+
         // Tolak jika nominal total/sisaTotal kiriman client tidak sama persis dengan hitungan server
         if (body?.total !== undefined && body?.total !== null && String(body.total).trim() !== '') {
           const clientPaidTotal = Number(body.total);
-          if (!Number.isFinite(clientPaidTotal) || !isExactSen(clientPaidTotal, paidPricing.totalDenganPajak)) {
+          if (!Number.isFinite(clientPaidTotal) || !isExactSen(clientPaidTotal, paidTotalAfterRedeem)) {
             return json({
               ok: false,
               code: 'SPLIT_TOTAL_MISMATCH',
-              error: 'Total split (' + body.total + ') tidak sesuai total server (' + paidPricing.totalDenganPajak + '). Muat ulang pesanan dan coba lagi.',
-              serverTotal: paidPricing.totalDenganPajak,
+              error: 'Total split (' + body.total + ') tidak sesuai total server (' + paidTotalAfterRedeem + '). Muat ulang pesanan dan coba lagi.',
+              serverTotal: paidTotalAfterRedeem,
               serverSubtotal: paidPricing.subtotalSetelahDiskon,
               serverSisaTotal: sisaPricing.subtotal,
               serverOrderTotal: origPricingAll.totalDenganPajak,
@@ -6481,7 +6613,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
               ok: false,
               code: 'SPLIT_TOTAL_MISMATCH',
               error: 'Sisa total split (' + body.sisaTotal + ') tidak sesuai hitungan server (' + sisaPricing.subtotal + '). Muat ulang pesanan dan coba lagi.',
-              serverTotal: paidPricing.totalDenganPajak,
+              serverTotal: paidTotalAfterRedeem,
               serverSubtotal: paidPricing.subtotalSetelahDiskon,
               serverSisaTotal: sisaPricing.subtotal,
               serverOrderTotal: origPricingAll.totalDenganPajak,
@@ -6491,7 +6623,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         }
 
         const sisaTotalStr = String(sisaPricing.subtotal);
-        const paidTotalStr = String(paidPricing.totalDenganPajak);
+        const paidTotalStr = String(paidTotalAfterRedeem);
         const hargaAsliVal = Math.round(paidPricing.snapHargaAsli);
         const diskonVal = paidPricing.discPersen;
         const kasirVal = body?.kasir !== undefined ? String(body.kasir || '').slice(0, 60) : String(existing.kasir || '').slice(0, 60);
@@ -6504,15 +6636,14 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           if (!normParts.ok) {
             return json({ ok: false, code: normParts.code, error: normParts.error }, 400);
           }
-          const paidTotalSen = Math.round(paidPricing.totalDenganPajak * 100);
-          if (normParts.totalSen !== paidTotalSen) {
+          if (normParts.totalSen !== paidTotalAfterRedeemSen) {
             return json({
               ok: false,
               code: 'PAYMENT_PARTS_MISMATCH',
-              error: 'Total bayar campur (' + normParts.total + ') harus sama persis dengan total split (' + paidPricing.totalDenganPajak + ').',
-              serverTotal: paidPricing.totalDenganPajak,
+              error: 'Total bayar campur (' + normParts.total + ') harus sama persis dengan total split (' + paidTotalAfterRedeem + ').',
+              serverTotal: paidTotalAfterRedeem,
               clientTotal: normParts.total,
-              selisihSen: normParts.totalSen - paidTotalSen,
+              selisihSen: normParts.totalSen - paidTotalAfterRedeemSen,
               row: existing,
             }, 400);
           }
@@ -6536,6 +6667,24 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             error: 'Qty atau status pesanan sudah berubah oleh transaksi lain. Muat ulang dan periksa sisa qty.',
             row: freshOrig || existing,
           }, 409);
+        }
+        let splitRedeemClaim = null;
+        if (!splitRedeemPlan.skipped) {
+          splitRedeemClaim = await claimRedeemPoints(env, auth.kode, {
+            customerId: splitRedeemPlan.customer_id,
+            phoneNorm: splitRedeemPlan.phone_norm,
+            poin: splitRedeemPlan.poin,
+            refKey: splitRedeemPlan.ref_key,
+            catatan: 'Tukar poin split ' + splitRid + ' (potongan ' + splitRedeemPlan.potongan + ')',
+          });
+          if (!splitRedeemClaim.ok) {
+            await d1Run(
+              env,
+              'UPDATE orders SET qty = ?, total = ?, updated_at = ? WHERE id = ? AND kedai = ?',
+              [origQty, String(existing.total || '0'), now, id, auth.kode]
+            ).catch(() => {});
+            return json({ ok: false, code: splitRedeemClaim.code, error: splitRedeemClaim.error }, splitRedeemClaim.status || 409);
+          }
         }
 
         const insSplitStmt = env.DB.prepare(
@@ -6606,7 +6755,10 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         try {
           await env.DB.batch(splitBatch);
         } catch (err) {
-          // Kembalikan qty & total pesanan asal bila insert split gagal
+          // Kembalikan qty, total pesanan asal & poin redeem bila insert split gagal
+          if (splitRedeemClaim && splitRedeemClaim.ok) {
+            await rollbackRedeemPoints(env, auth.kode, splitRedeemClaim);
+          }
           await d1Run(
             env,
             'UPDATE orders SET qty = ?, total = ?, updated_at = ? WHERE id = ? AND kedai = ?',
@@ -6637,8 +6789,31 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             ke: String(paidPricing.subtotalSetelahDiskon),
           }, ['bos']);
         }
+        let splitLoyaltyRes = null;
+        if (createdSplit) {
+          const splitPhone = String(body?.customer_phone ?? parseOrderMetaServer(createdSplit.items).hp ?? '').trim();
+          if (splitPhone) {
+            splitLoyaltyRes = await awardLoyaltyPoints(env, auth.kode, {
+              phone: splitPhone,
+              orders: [{ id: splitRid, totalSen: paidTotalAfterRedeemSen }],
+              source: bayarVal || 'split',
+            });
+          }
+        }
+        if (splitRedeemClaim && splitRedeemClaim.ok) {
+          splitLoyaltyRes = {
+            ...(splitLoyaltyRes || { earned: 0, phone_norm: splitRedeemClaim.phone_norm }),
+            redeemed: splitRedeemClaim.redeemed,
+            potongan_sen: splitRedeemPlan.potonganSen,
+            potongan: splitRedeemPlan.potongan,
+            saldo: (splitLoyaltyRes && splitLoyaltyRes.saldo !== undefined) ? splitLoyaltyRes.saldo : splitRedeemClaim.saldo,
+          };
+        }
         const splitResp = { ok: true, originalRow, row: createdSplit, serverRecalculated: true, pricing: paidPricing };
         if (splitMixedParts.length) splitResp.payment_parts = createdSplit && createdSplit.payment_parts ? createdSplit.payment_parts : splitMixedParts;
+        if (splitLoyaltyRes && (splitLoyaltyRes.earned > 0 || splitLoyaltyRes.redeemed > 0 || splitLoyaltyRes.duplicate_count > 0)) {
+          splitResp.loyalty = splitLoyaltyRes;
+        }
         return json(splitResp);
       }
       if (path === '/api/order/pay-mixed' && method === 'POST') {
@@ -6735,19 +6910,52 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           prepared.push({ id: oid, existing, pricing, totalSen });
         }
 
+        const payRef = String(body?.payment_ref || ('MIX_' + Date.now().toString(36).toUpperCase() + '_' + Math.random().toString(36).slice(2, 6).toUpperCase())).slice(0, 80);
+        const mixedPhoneForRedeem = String(body?.customer_phone || parseOrderMetaServer(prepared[0] && prepared[0].existing && prepared[0].existing.items).hp || '').trim();
+        const mixedRedeemPlan = await validateLoyaltyRedeem(env, auth.kode, {
+          phone: mixedPhoneForRedeem,
+          poin: body?.redeem_poin,
+          maxDiscountSen: grandTotalSen,
+          refKey: makeRedeemRefKey(auth.kode, payRef),
+        });
+        if (!mixedRedeemPlan.ok) {
+          return json({
+            ok: false,
+            code: mixedRedeemPlan.code,
+            error: mixedRedeemPlan.error,
+            saldo: mixedRedeemPlan.saldo,
+          }, mixedRedeemPlan.status || 400);
+        }
+        const mixedPotonganSen = mixedRedeemPlan.skipped ? 0 : mixedRedeemPlan.potonganSen;
+        const grandTotalAfterSen = Math.max(0, grandTotalSen - mixedPotonganSen);
+        if (!mixedRedeemPlan.skipped && grandTotalAfterSen <= 0) {
+          return json({
+            ok: false,
+            code: 'LOYALTY_FULL_COVER_USE_SINGLE',
+            error: 'Total tagihan menjadi 0 setelah potongan poin. Gunakan metode bayar tunggal untuk menyelesaikan transaksi.',
+          }, 400);
+        }
+        const redeemShares = allocateSenByWeight(prepared, mixedPotonganSen);
+        for (let i = 0; i < prepared.length; i++) {
+          const shareSen = redeemShares[i] || 0;
+          prepared[i].redeemShareSen = shareSen;
+          prepared[i].afterTotalSen = Math.max(0, prepared[i].totalSen - shareSen);
+          prepared[i].afterTotal = roundSen(prepared[i].afterTotalSen / 100);
+        }
+
         const allocRes = allocatePaymentPartsToOrders(
-          prepared.map((p) => ({ id: p.id, totalSen: p.totalSen })),
+          prepared.map((p) => ({ id: p.id, totalSen: p.afterTotalSen })),
           normParts.parts
         );
         if (!allocRes.ok) {
-          const serverTotal = roundSen(grandTotalSen / 100);
+          const serverTotal = roundSen(grandTotalAfterSen / 100);
           return json({
             ok: false,
             code: 'PAYMENT_PARTS_MISMATCH',
             error: 'Total bayar campur (' + normParts.total + ') harus sama persis dengan total tagihan (' + serverTotal + ').',
             serverTotal,
             clientTotal: normParts.total,
-            selisihSen: normParts.totalSen - grandTotalSen,
+            selisihSen: normParts.totalSen - grandTotalAfterSen,
           }, 400);
         }
 
@@ -6755,9 +6963,8 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const actor = getActorFromAuth(auth, body?.kasir || auth.role.toUpperCase());
         const kasirVal = body?.kasir !== undefined ? String(body.kasir || '').slice(0, 60) : String(actor.oleh_nama || auth.role.toUpperCase()).slice(0, 60);
         const actorOlehStr = (String(actor.oleh_nama || auth.role.toUpperCase()).slice(0, 40) + ' (' + String(actor.oleh_role || auth.role).slice(0, 16) + ')').slice(0, 60);
-        const payRef = String(body?.payment_ref || ('MIX_' + Date.now().toString(36).toUpperCase() + '_' + Math.random().toString(36).slice(2, 6).toUpperCase())).slice(0, 80);
 
-        // Atomic claim per order before writing payment_parts
+        // Atomic claim per order before redeeming points or writing payment_parts
         const claimed = [];
         for (const p of prepared) {
           const claimRes = await d1Run(
@@ -6768,7 +6975,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
               String(p.pricing.hargaUnit),
               Math.round(p.pricing.snapHargaAsli),
               p.pricing.discPersen,
-              String(p.pricing.totalDenganPajak),
+              String(p.afterTotal),
               now,
               p.id,
               auth.kode,
@@ -6800,6 +7007,38 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             }, 409);
           }
           claimed.push(p);
+        }
+
+        let mixedRedeemClaim = null;
+        if (!mixedRedeemPlan.skipped) {
+          mixedRedeemClaim = await claimRedeemPoints(env, auth.kode, {
+            customerId: mixedRedeemPlan.customer_id,
+            phoneNorm: mixedRedeemPlan.phone_norm,
+            poin: mixedRedeemPlan.poin,
+            refKey: mixedRedeemPlan.ref_key,
+            catatan: 'Tukar poin campur ' + payRef + ' (potongan ' + mixedRedeemPlan.potongan + ')',
+          });
+          if (!mixedRedeemClaim.ok) {
+            for (const c of claimed) {
+              await d1Run(
+                env,
+                'UPDATE orders SET status = ?, kasir = ?, bayar = ?, harga = ?, harga_asli = ?, diskon = ?, total = ?, updated_at = ? WHERE id = ? AND kedai = ?',
+                [
+                  String(c.existing.status || 'baru'),
+                  String(c.existing.kasir || ''),
+                  String(c.existing.bayar || ''),
+                  String(c.existing.harga || '0'),
+                  Math.round(Number(c.existing.harga_asli) || 0),
+                  Math.round(Number(c.existing.diskon) || 0),
+                  String(c.existing.total || '0'),
+                  String(c.existing.updated_at || now),
+                  c.id,
+                  auth.kode,
+                ]
+              ).catch(() => {});
+            }
+            return json({ ok: false, code: mixedRedeemClaim.code, error: mixedRedeemClaim.error }, mixedRedeemClaim.status || 409);
+          }
         }
 
         const batchStmts = [];
@@ -6850,6 +7089,9 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         try {
           if (batchStmts.length) await env.DB.batch(batchStmts);
         } catch (bErr) {
+          if (mixedRedeemClaim && mixedRedeemClaim.ok) {
+            await rollbackRedeemPoints(env, auth.kode, mixedRedeemClaim);
+          }
           for (const c of claimed) {
             await d1Run(
               env,
@@ -6886,13 +7128,45 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             ke: da.ke,
           }, ['bos']);
         }
-        return json({
+        let mixedLoyaltyRes = null;
+        const bodyPhone = String(body?.customer_phone || '').trim();
+        const byPhone = new Map();
+        for (const r of enrichedRows) {
+          const hp = bodyPhone || String(parseOrderMetaServer(r.items).hp || '').trim();
+          if (!hp) continue;
+          if (!byPhone.has(hp)) byPhone.set(hp, []);
+          byPhone.get(hp).push({
+            id: r.id,
+            totalSen: Math.max(0, Math.round((Number(r.total) || 0) * 100)),
+          });
+        }
+        for (const [phone, orders] of byPhone.entries()) {
+          const lr = await awardLoyaltyPoints(env, auth.kode, { phone, orders, source: 'Campur' });
+          if (lr && (lr.earned > 0 || lr.duplicate_count > 0)) {
+            mixedLoyaltyRes = mixedLoyaltyRes
+              ? { ...lr, earned: mixedLoyaltyRes.earned + lr.earned }
+              : lr;
+          }
+        }
+        if (mixedRedeemClaim && mixedRedeemClaim.ok) {
+          mixedLoyaltyRes = {
+            ...(mixedLoyaltyRes || { earned: 0, phone_norm: mixedRedeemClaim.phone_norm }),
+            redeemed: mixedRedeemClaim.redeemed,
+            potongan_sen: mixedRedeemPlan.potonganSen,
+            potongan: mixedRedeemPlan.potongan,
+            saldo: (mixedLoyaltyRes && mixedLoyaltyRes.saldo !== undefined) ? mixedLoyaltyRes.saldo : mixedRedeemClaim.saldo,
+          };
+        }
+        const mixedResp = {
           ok: true,
           payment_ref: payRef,
-          total: roundSen(grandTotalSen / 100),
+          total: roundSen(grandTotalAfterSen / 100),
+          total_sebelum_poin: roundSen(grandTotalSen / 100),
           payment_parts: normParts.parts,
           rows: enrichedRows,
-        });
+        };
+        if (mixedLoyaltyRes) mixedResp.loyalty = mixedLoyaltyRes;
+        return json(mixedResp);
       }
       if (path === '/api/table-group/list' && method === 'POST') {
         if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
@@ -7666,6 +7940,60 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
         const status = await getGatewayStatusPublic(env, auth.kode);
         return json(status);
+      }
+      // LOYALTY PELANGGAN (LANGKAH 1: PENGATURAN, STATUS PUBLIK, CEK SALDO)
+      if (path === '/api/loyalty/config/get' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos', 'kasir', 'pelayan']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const config = await getLoyaltyConfig(env, auth.kode);
+        return json({ ok: true, config });
+      }
+      if (path === '/api/loyalty/config/save' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const res = await saveLoyaltyConfig(env, auth.kode, body);
+        if (!res.ok) return json({ ok: false, error: res.error }, res.status || 400);
+        broadcastToKedai(env, ctx, auth.kode, 'loyalty_config_updated', res.config, ALL_SHOP_ROLES);
+        return json({ ok: true, config: res.config });
+      }
+      if (path === '/api/loyalty/status-public' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const auth = await verifyShopOrKatalog(request, env, body, ['bos', 'kasir', 'pelayan']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const cfg = await getLoyaltyConfig(env, auth.kode);
+        return json({
+          ok: true,
+          aktif: Boolean(cfg.aktif),
+          poin_per_nominal: cfg.poin_per_nominal,
+          nominal_per_unit: cfg.nominal_per_unit,
+          nilai_tukar_sen: cfg.nilai_tukar_sen,
+          min_tukar_poin: cfg.min_tukar_poin,
+        });
+      }
+      if (path === '/api/loyalty/balance' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos', 'kasir']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const res = await getLoyaltyCustomerByPhone(env, auth.kode, body?.phone ?? body?.no_hp ?? body?.hp ?? '');
+        if (!res.ok) return json({ ok: false, error: res.error }, res.status || 400);
+        const cfg = await getLoyaltyConfig(env, auth.kode);
+        return json({
+          ...res,
+          aktif: Boolean(cfg.aktif),
+          nominal_per_unit: cfg.nominal_per_unit,
+          poin_per_nominal: cfg.poin_per_nominal,
+          nilai_tukar_sen: cfg.nilai_tukar_sen,
+          min_tukar_poin: cfg.min_tukar_poin,
+        });
       }
       if (path === '/api/payment/create-dynamic' && method === 'POST') {
         if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);

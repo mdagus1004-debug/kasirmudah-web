@@ -4,8 +4,9 @@ import { d1All, d1First, d1Run, getD1RowsByIds, ensureMenusAllowNegativeStok } f
 import { broadcastToKedai } from './realtime.mjs';
 import { broadcastMenuUpdates } from './menu.mjs';
 import { buildVerifikasiOrdersPlan } from './stok.mjs';
-import { computeSnapshotOrderPricing } from './pesanan.mjs';
+import { computeSnapshotOrderPricing, parseOrderMetaServer } from './pesanan.mjs';
 import { getShopCurrency } from './toko.mjs';
+import { awardLoyaltyPoints } from './loyalty.mjs';
 import * as billplzAdapter from './gateway-billplz.mjs';
 import * as midtransAdapter from './gateway-midtrans.mjs';
 
@@ -927,12 +928,40 @@ async function processGatewayWebhook(env, ctx, { payload, headers, paymentRef, h
     await broadcastMenuUpdates(env, ctx, tx.kedai, plan.updatedMenus, { preloaded: plan.preloaded });
   }
 
+  // Loyalty earn untuk Cara A saat webhook lunas (idempotent per order via ref_key UNIQUE)
+  let loyaltyEarned = 0;
+  try {
+    const promotedSet = new Set(promotedIds);
+    const byPhone = new Map();
+    for (const row of targetRows) {
+      if (!promotedSet.has(row.id)) continue;
+      const meta = parseOrderMetaServer(row.items);
+      const hp = String(meta.hp || '').trim();
+      if (!hp) continue;
+      if (!byPhone.has(hp)) byPhone.set(hp, { nama: String(row.pelayan || '').replace(/^QR:\s*/i, '').trim(), orders: [] });
+      byPhone.get(hp).orders.push({
+        id: row.id,
+        totalSen: Math.max(0, Math.round((Number(row.total) || 0) * 100)),
+      });
+    }
+    for (const [phone, group] of byPhone.entries()) {
+      const lr = await awardLoyaltyPoints(env, tx.kedai, {
+        phone,
+        nama: group.nama,
+        orders: group.orders,
+        source: bayarLabel,
+      });
+      if (lr && lr.earned > 0) loyaltyEarned += lr.earned;
+    }
+  } catch (_) {}
+
   return {
     ok: true,
     status: 200,
     payment_ref: cleanRef,
     kedai: tx.kedai,
     provider: tx.provider,
+    loyalty_earned: loyaltyEarned,
     tx_status: 'paid',
     promotedCount: promotedIds.length,
     orderIds: promotedIds,

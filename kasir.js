@@ -255,6 +255,212 @@ async function bacaRowServer(c, id){
   }
 }
 let _lastPriceNoticesKasir = [];
+let _lastLoyaltyKasir = { earned: 0, redeemed: 0, potongan: 0, saldo: null, phone_norm: '' };
+let _kasirLoyaltyState = {
+  checked: false,
+  aktif: false,
+  found: false,
+  phone_norm: '',
+  nama: '',
+  poin_saldo: 0,
+  nilai_tukar_sen: 0,
+  min_tukar_poin: 10,
+  nominal_per_unit: 10,
+  poin_per_nominal: 1,
+  redeem_poin: 0,
+};
+function resetLoyaltyKasirResult(){
+  _lastLoyaltyKasir = { earned: 0, redeemed: 0, potongan: 0, saldo: null, phone_norm: '' };
+}
+function catatLoyaltyKasir(r){
+  if(!r || !r.loyalty) return;
+  let l = r.loyalty;
+  if(l.earned > 0){
+    _lastLoyaltyKasir.earned += Number(l.earned) || 0;
+  }
+  if(l.redeemed > 0){
+    _lastLoyaltyKasir.redeemed += Number(l.redeemed) || 0;
+  }
+  if(l.potongan > 0){
+    _lastLoyaltyKasir.potongan = Math.round(((_lastLoyaltyKasir.potongan || 0) + Number(l.potongan)) * 100) / 100;
+  }
+  if(l.saldo !== undefined && l.saldo !== null){
+    _lastLoyaltyKasir.saldo = Number(l.saldo) || 0;
+  }
+  if(l.phone_norm){
+    _lastLoyaltyKasir.phone_norm = String(l.phone_norm);
+  }
+}
+function bacaPhoneLoyaltyKasir(){
+  let el = document.getElementById('kasirLoyaltyPhone');
+  return el ? String(el.value || '').trim() : '';
+}
+function hitungRedeemKasir(totalSebelumPoin){
+  let base = Math.max(0, Math.round((Number(totalSebelumPoin) || 0) * 100) / 100);
+  let baseSen = Math.round(base * 100);
+  let st = _kasirLoyaltyState;
+  let poin = Math.max(0, Math.floor(Number(st && st.redeem_poin) || 0));
+  if(!poin || !st || !st.checked){
+    return { poin: 0, potongan: 0, potonganSen: 0, totalSebelumPoin: base, totalAkhir: base, error: '' };
+  }
+  if(!st.aktif){
+    return { poin, potongan: 0, potonganSen: 0, totalSebelumPoin: base, totalAkhir: base, error: 'Loyalty sedang nonaktif.' };
+  }
+  if(!st.nilai_tukar_sen || st.nilai_tukar_sen <= 0){
+    return { poin, potongan: 0, potonganSen: 0, totalSebelumPoin: base, totalAkhir: base, error: 'Nilai tukar poin belum diatur.' };
+  }
+  if(poin < (st.min_tukar_poin || 1)){
+    return { poin, potongan: 0, potonganSen: 0, totalSebelumPoin: base, totalAkhir: base, error: 'Minimal tukar ' + (st.min_tukar_poin || 1) + ' poin.' };
+  }
+  if(poin > (st.poin_saldo || 0)){
+    return { poin, potongan: 0, potonganSen: 0, totalSebelumPoin: base, totalAkhir: base, error: 'Saldo poin tidak cukup (saldo: ' + (st.poin_saldo || 0) + ').' };
+  }
+  let rawPotonganSen = poin * st.nilai_tukar_sen;
+  let potonganSen = Math.min(rawPotonganSen, baseSen);
+  let potongan = Math.round(potonganSen) / 100;
+  let totalAkhir = Math.round(Math.max(0, baseSen - potonganSen)) / 100;
+  return { poin, potongan, potonganSen, totalSebelumPoin: base, totalAkhir, error: '' };
+}
+function terapkanRedeemKeH(h){
+  let r = hitungRedeemKasir(h.totalAkhir);
+  return {
+    ...h,
+    totalSebelumPoin: r.totalSebelumPoin,
+    redeemPoin: r.error ? 0 : r.poin,
+    redeemPotongan: r.error ? 0 : r.potongan,
+    redeemPotonganSen: r.error ? 0 : r.potonganSen,
+    redeemError: r.error,
+    totalAkhir: r.error ? r.totalSebelumPoin : r.totalAkhir,
+  };
+}
+function refreshRedeemInfoKasir(){
+  let wrap = document.getElementById('kasirLoyaltyRedeemWrap');
+  let info = document.getElementById('kasirRedeemInfo');
+  let inp = document.getElementById('kasirRedeemPoin');
+  let st = _kasirLoyaltyState;
+  let bisaTukar = Boolean(st && st.checked && st.aktif && st.found && st.nilai_tukar_sen > 0 && st.poin_saldo >= (st.min_tukar_poin || 1));
+  if(wrap) wrap.classList.toggle('hidden', !bisaTukar);
+  if(inp && bisaTukar){
+    inp.max = String(st.poin_saldo || 0);
+  }
+  if(!info) return;
+  if(!bisaTukar){
+    info.textContent = '-';
+    return;
+  }
+  let poin = Math.max(0, Math.floor(Number(st.redeem_poin) || 0));
+  if(!poin){
+    info.textContent = '1 poin = ' + FM(st.nilai_tukar_sen / 100) + ' • Min ' + st.min_tukar_poin + ' poin • Maks ' + st.poin_saldo + ' poin.';
+    info.className = 'muted num';
+  } else if(poin < st.min_tukar_poin){
+    info.textContent = 'Minimal tukar ' + st.min_tukar_poin + ' poin.';
+    info.className = 'text-danger num';
+  } else if(poin > st.poin_saldo){
+    info.textContent = 'Saldo poin tidak cukup (saldo: ' + st.poin_saldo + ').';
+    info.className = 'text-danger num';
+  } else {
+    info.textContent = 'Tukar ' + poin + ' poin = potongan ' + FM((poin * st.nilai_tukar_sen) / 100);
+    info.className = 'text-success num';
+  }
+}
+function onUbahRedeemPoinKasir(val){
+  let raw = Math.floor(Number(val) || 0);
+  _kasirLoyaltyState.redeem_poin = Math.max(0, raw);
+  refreshRedeemInfoKasir();
+  renderKasir();
+  let mSplit = document.getElementById('modalSplit');
+  if(mSplit && mSplit.classList.contains('open')) hitungSplitPreview();
+}
+function setRedeemMinKasir(){
+  if(!_kasirLoyaltyState || !_kasirLoyaltyState.checked) return;
+  let v = Math.max(1, Number(_kasirLoyaltyState.min_tukar_poin) || 1);
+  let inp = document.getElementById('kasirRedeemPoin');
+  if(inp) inp.value = String(v);
+  onUbahRedeemPoinKasir(v);
+}
+function resetRedeemPoinKasir(){
+  _kasirLoyaltyState.redeem_poin = 0;
+  let inp = document.getElementById('kasirRedeemPoin');
+  if(inp) inp.value = '';
+  refreshRedeemInfoKasir();
+  renderKasir();
+  let mSplit = document.getElementById('modalSplit');
+  if(mSplit && mSplit.classList.contains('open')) hitungSplitPreview();
+}
+function formatLoyaltyToastKasir(){
+  let parts = [];
+  if(_lastLoyaltyKasir && _lastLoyaltyKasir.redeemed > 0){
+    parts.push('Tukar ' + _lastLoyaltyKasir.redeemed + ' poin (-' + FM(_lastLoyaltyKasir.potongan || 0) + ')');
+  }
+  if(_lastLoyaltyKasir && _lastLoyaltyKasir.earned > 0){
+    parts.push('+' + _lastLoyaltyKasir.earned + ' poin masuk');
+  }
+  if(!parts.length) return '';
+  let msg = parts.join(' • ');
+  if(_lastLoyaltyKasir.saldo !== null) msg += ' (saldo: ' + _lastLoyaltyKasir.saldo + ')';
+  return msg;
+}
+function sinkronSaldoLoyaltySetelahBayar(){
+  if(!_lastLoyaltyKasir) return;
+  if(_lastLoyaltyKasir.redeemed > 0){
+    _kasirLoyaltyState.redeem_poin = 0;
+    let inp = document.getElementById('kasirRedeemPoin');
+    if(inp) inp.value = '';
+  }
+  if(_lastLoyaltyKasir.saldo !== null && _kasirLoyaltyState.checked && (!_lastLoyaltyKasir.phone_norm || _lastLoyaltyKasir.phone_norm === _kasirLoyaltyState.phone_norm)){
+    _kasirLoyaltyState.poin_saldo = Math.max(0, Math.floor(Number(_lastLoyaltyKasir.saldo) || 0));
+  }
+  refreshRedeemInfoKasir();
+}
+async function cekSaldoLoyaltyKasir(){
+  let info = document.getElementById('kasirLoyaltyInfo');
+  let rawPhone = bacaPhoneLoyaltyKasir();
+  if(!rawPhone){
+    _kasirLoyaltyState = { ..._kasirLoyaltyState, checked: false, found: false, poin_saldo: 0, redeem_poin: 0, phone_norm: '' };
+    refreshRedeemInfoKasir();
+    if(info) info.textContent = 'Isi nomor HP pelanggan dulu.';
+    renderKasir();
+    return;
+  }
+  if(info) info.textContent = 'Mengecek saldo poin...';
+  try{
+    let res = await apiPost('/api/loyalty/balance', { kode_warung: KODE, phone: rawPhone });
+    if(!res || !res.ok) throw new Error((res && res.error) || 'Gagal cek saldo poin');
+    _kasirLoyaltyState = {
+      checked: true,
+      aktif: Boolean(res.aktif),
+      found: Boolean(res.found),
+      phone_norm: String(res.phone_norm || ''),
+      nama: String(res.nama || ''),
+      poin_saldo: Math.max(0, Math.floor(Number(res.poin_saldo) || 0)),
+      nilai_tukar_sen: Math.max(0, Math.round(Number(res.nilai_tukar_sen) || 0)),
+      min_tukar_poin: Math.max(1, Math.floor(Number(res.min_tukar_poin) || 1)),
+      nominal_per_unit: Math.max(1, Math.floor(Number(res.nominal_per_unit) || 10)),
+      poin_per_nominal: Math.max(1, Math.floor(Number(res.poin_per_nominal) || 1)),
+      redeem_poin: 0,
+    };
+    let inpRedeem = document.getElementById('kasirRedeemPoin');
+    if(inpRedeem) inpRedeem.value = '';
+    let statusTxt = res.aktif ? '' : ' • (Loyalty sedang nonaktif)';
+    if(!res.found){
+      if(info) info.textContent = 'Pelanggan baru (' + res.phone_norm + ') • Saldo: 0 poin' + statusTxt;
+    }else{
+      let nm = res.nama ? (res.nama + ' • ') : '';
+      let extraTukar = (res.aktif && res.nilai_tukar_sen > 0 && res.poin_saldo < (res.min_tukar_poin || 1))
+        ? ' • (Min tukar ' + res.min_tukar_poin + ' poin)'
+        : '';
+      if(info) info.textContent = nm + 'Saldo: ' + res.poin_saldo + ' poin (' + res.total_kunjungan + ' kunjungan)' + extraTukar + statusTxt;
+    }
+    refreshRedeemInfoKasir();
+    renderKasir();
+    let mSplit = document.getElementById('modalSplit');
+    if(mSplit && mSplit.classList.contains('open')) hitungSplitPreview();
+  }catch(e){
+    _kasirLoyaltyState = { ..._kasirLoyaltyState, checked: false, found: false, poin_saldo: 0, redeem_poin: 0 };
+    refreshRedeemInfoKasir();
+    if(info) info.textContent = (e && e.message) || 'Gagal cek saldo poin.';
+  }
+}
 function catatNoticeHargaServerKasir(r, label){
   if(!r || !r.priceAdjusted) return;
   let txt = r.priceNotice || ('Total ' + (label || 'pesanan') + ' disesuaikan oleh server.');
@@ -281,7 +487,10 @@ async function updDoc(c, id, d){
   if(isOrderSelesaiTerkunci(c, id, d)) throw new Error('Order selesai terkunci, tidak bisa diubah statusnya.');
   let prefix = API_PREFIX[c] || c;
   let r = await apiPost('/api/' + prefix + '/update', { kode_warung: KODE, id: id, data: d });
-  if(c === 'orders') catatNoticeHargaServerKasir(r, id);
+  if(c === 'orders'){
+    catatNoticeHargaServerKasir(r, id);
+    catatLoyaltyKasir(r);
+  }
   return r.row || { $id: id };
 }
 async function updDocAman(c, id, d){
@@ -865,12 +1074,13 @@ function orderAktifMeja(meja){
   return db.orders.filter(o => o.meja === meja && o.status !== 'selesai' && o.status !== 'batal' && o.status !== 'tunggu');
 }
 function updateRingkasanMeja(meja, idx){
-  let list = orderAktifMeja(meja); let s = getKasirMeja(meja); let h = hitungMeja(list, s.diskon);
+  let list = orderAktifMeja(meja); let s = getKasirMeja(meja); let h = terapkanRedeemKeH(hitungMeja(list, s.diskon));
   let rEl = document.getElementById('mejaRincian_' + idx);
   if(rEl){
     let lines = [];
     if(h.serviceNilai > 0) lines.push(TT('service_charge','Service Charge') + ' (' + h.servicePersen + '%): ' + FM(h.serviceNilai));
     if(h.pajakNilai > 0) lines.push(h.pajakLabel + ' (' + h.pajakPersen + '%' + (h.termasukPajak ? ' ink' : '') + '): ' + FM(h.pajakNilai));
+    if(h.redeemPotongan > 0) lines.push('Tukar ' + h.redeemPoin + ' poin: -' + FM(h.redeemPotongan));
     rEl.innerText = lines.join(' • ');
   }
   let totalEl = document.getElementById('mejaTotal_' + idx); if(totalEl) totalEl.innerText = TT('total','TOTAL') + ': ' + FM(h.totalAkhir);
@@ -888,7 +1098,7 @@ function updateRingkasanMeja(meja, idx){
 function setDiskonMeja(m, v, idx){ getKasirMeja(m).diskon = Math.max(0, toAngka(v)); updateRingkasanMeja(m, idx); }
 function setBayarMeja(m, v, idx){ getKasirMeja(m).bayar = Math.max(0, toAngka(v)); updateRingkasanMeja(m, idx); }
 function setBayarCepat(m, v, idx){ let val = Math.max(0, toAngka(v)); getKasirMeja(m).bayar = val; let inp = document.getElementById('mejaBayarInput_' + idx); if(inp) inp.value = val || ''; updateRingkasanMeja(m, idx); }
-function setBayarPas(m, idx){ let list = orderAktifMeja(m); let s = getKasirMeja(m); let h = hitungMeja(list, s.diskon); setBayarCepat(m, h.totalAkhir, idx); }
+function setBayarPas(m, idx){ let list = orderAktifMeja(m); let s = getKasirMeja(m); let h = terapkanRedeemKeH(hitungMeja(list, s.diskon)); setBayarCepat(m, h.totalAkhir, idx); }
 
 function buatStruk(meja, list, h, bayar, kem, labelExtra, opts){
   let now = new Date().toLocaleString('id-ID', { timeZone: tzWarung() });
@@ -910,6 +1120,7 @@ function buatStruk(meja, list, h, bayar, kem, labelExtra, opts){
   if(h.diskonTambahan > 0) t += TT('diskon_tambahan','Diskon Tambahan').slice(0,18).padEnd(20, ' ') + '-' + FM(h.diskonTambahan) + '\n';
   if(h.serviceNilai > 0) t += ('Service (' + h.servicePersen + '%)').padEnd(20, ' ') + FM(h.serviceNilai) + '\n';
   if(h.pajakNilai > 0) t += (h.pajakLabel + ' (' + h.pajakPersen + '%)').padEnd(20, ' ') + (h.termasukPajak ? '(ink) ' : '') + FM(h.pajakNilai) + '\n';
+  if(h.redeemPotongan > 0) t += ('Tukar Poin (' + h.redeemPoin + 'p)').slice(0,19).padEnd(20, ' ') + '-' + FM(h.redeemPotongan) + '\n';
   t += TT('total','TOTAL').toUpperCase().padEnd(20, ' ') + FM(h.totalAkhir) + '\n';
   if(bayarDipilih === 'Tunai'){ t += TT('bayar','Bayar').padEnd(20, ' ') + FM(bayar || 0) + '\n'; t += TT('kembalian','Kembali').padEnd(20, ' ') + FM(kem || 0) + '\n'; }
   if(bayarDipilih === 'Campur' && opts && Array.isArray(opts.paymentParts) && opts.paymentParts.length){
@@ -917,6 +1128,12 @@ function buatStruk(meja, list, h, bayar, kem, labelExtra, opts){
       let pv = pp.amount_sen !== undefined ? (pp.amount_sen / 100) : (Number(pp.amount) || 0);
       t += ('  - ' + (pp.metode || 'Tunai')).padEnd(20, ' ') + FM(pv) + '\n';
     });
+  }
+  if(opts && opts.loyalty && (opts.loyalty.earned > 0 || opts.loyalty.redeemed > 0)){
+    t += '----------------------------\n';
+    if(opts.loyalty.redeemed > 0) t += 'Poin Ditukar'.padEnd(20, ' ') + '-' + opts.loyalty.redeemed + ' poin\n';
+    if(opts.loyalty.earned > 0) t += 'Poin Masuk'.padEnd(20, ' ') + '+' + opts.loyalty.earned + ' poin\n';
+    if(opts.loyalty.saldo !== null && opts.loyalty.saldo !== undefined) t += 'Saldo Poin'.padEnd(20, ' ') + opts.loyalty.saldo + ' poin\n';
   }
   if(offlineWarn){
     let snapLbl = formatWaktuKasir(snapshotAtKasir || Date.now());
@@ -942,7 +1159,7 @@ function hitungMeja(list, diskonTambahan){
   return { subAsli, subDiskon, diskonMenu, diskonTambahan: discExtra, subSetelahDiskon, tipeOrder, ...tx };
 }
 function lihatStruk(meja){
-  let list = orderAktifMeja(meja); if(!list.length) return; let s = getKasirMeja(meja); let h = hitungMeja(list, s.diskon); let kem = bayarDipilih === 'Tunai' ? Math.max(0, Math.round((s.bayar - h.totalAkhir) * 100) / 100) : 0;
+  let list = orderAktifMeja(meja); if(!list.length) return; let s = getKasirMeja(meja); let h = terapkanRedeemKeH(hitungMeja(list, s.diskon)); let kem = bayarDipilih === 'Tunai' ? Math.max(0, Math.round((s.bayar - h.totalAkhir) * 100) / 100) : 0;
   let isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
   strukTerakhir = buatStruk(meja, list, h, s.bayar, kem, undefined, { offlineWarning: isOffline });
   document.getElementById('strukPrint').innerText = strukTerakhir;
@@ -981,7 +1198,11 @@ async function selesaiMeja(meja, idx){
     else { stafKasirDipilih = 'Kasir'; }
   }
   let list = orderAktifMeja(meja); if(!list.length) return;
-  let s = getKasirMeja(meja); let h = hitungMeja(list, s.diskon);
+  let s = getKasirMeja(meja); let h = terapkanRedeemKeH(hitungMeja(list, s.diskon));
+  if(h.redeemError){
+    setMsgKasir(h.redeemError, true);
+    return;
+  }
   if(bayarDipilih === 'Tunai' && s.bayar < h.totalAkhir){
     setMsgKasir(TT('uang_kurang','Uang kurang!') + ' Total ' + FM(h.totalAkhir), true);
     return;
@@ -1003,67 +1224,86 @@ async function selesaiMeja(meja, idx){
   if(btnLunas){ btnLunas.disabled = true; btnLunas.textContent = TT('memproses','Memproses...'); }
   try{
     _lastPriceNoticesKasir = [];
+    resetLoyaltyKasirResult();
+    let custPhoneKasir = bacaPhoneLoyaltyKasir();
+    let redeemPoinKasir = h.redeemPoin || 0;
     let kem = bayarDipilih === 'Tunai' ? Math.max(0, Math.round((s.bayar - h.totalAkhir) * 100) / 100) : 0;
     let sisaDiskonManual = h.diskonTambahan || 0;
     let isOffline = !navigator.onLine;
     let serverTotalAktual = 0;
     let usedParts = [];
-    if(bayarDipilih === 'Campur'){
-      let mixItems = [];
-      for(let i = 0; i < list.length; i++){
-        let o = list[i]; let hd = hargaDiskon(o);
-        let itemDiscManual = 0;
-        if(sisaDiskonManual > 0){
-          if(i === list.length - 1){
-            itemDiscManual = Math.max(0, Math.min(hd.total, Math.round(sisaDiskonManual * 100) / 100));
-          } else {
-            let share = h.subDiskon > 0 ? (hd.total / h.subDiskon) : (1 / list.length);
-            itemDiscManual = Math.max(0, Math.min(hd.total, Math.round((h.diskonTambahan || 0) * share * 100) / 100));
-            sisaDiskonManual = Math.max(0, Math.round((sisaDiskonManual - itemDiscManual) * 100) / 100);
-          }
+    let itemPlans = [];
+    for(let i = 0; i < list.length; i++){
+      let o = list[i]; let hd = hargaDiskon(o);
+      let itemDiscManual = 0;
+      if(sisaDiskonManual > 0){
+        if(i === list.length - 1){
+          itemDiscManual = Math.max(0, Math.min(hd.total, Math.round(sisaDiskonManual * 100) / 100));
+        } else {
+          let share = h.subDiskon > 0 ? (hd.total / h.subDiskon) : (1 / list.length);
+          itemDiscManual = Math.max(0, Math.min(hd.total, Math.round((h.diskonTambahan || 0) * share * 100) / 100));
+          sisaDiskonManual = Math.max(0, Math.round((sisaDiskonManual - itemDiscManual) * 100) / 100);
         }
-        let itPayload = { id: o.id };
-        if(itemDiscManual > 0) itPayload.diskon_manual = String(itemDiscManual);
-        mixItems.push(itPayload);
       }
-      let mixRes = await apiPost('/api/order/pay-mixed', {
+      let itemCalc = hitungRincianItemDenganDiskonKasir(hd.total, itemDiscManual, h.tipeOrder);
+      itemPlans.push({ o, hd, itemDiscManual, totalFinal: itemCalc.totalAkhir });
+    }
+    let largestIdx = 0;
+    for(let i = 1; i < itemPlans.length; i++){
+      if(itemPlans[i].totalFinal > itemPlans[largestIdx].totalFinal) largestIdx = i;
+    }
+    let useMultiRedeemViaMixed = bayarDipilih !== 'Campur'
+      && redeemPoinKasir > 0
+      && itemPlans.length > 1
+      && itemPlans[largestIdx].totalFinal + 0.001 < h.redeemPotongan
+      && h.totalAkhir > 0
+      && ['Tunai', 'QRIS', 'Transfer'].indexOf(bayarDipilih) !== -1;
+
+    if(bayarDipilih === 'Campur' || useMultiRedeemViaMixed){
+      let mixItems = itemPlans.map(p => {
+        let itPayload = { id: p.o.id };
+        if(p.itemDiscManual > 0) itPayload.diskon_manual = String(p.itemDiscManual);
+        return itPayload;
+      });
+      let partsToSend = bayarDipilih === 'Campur'
+        ? campurState.validRows.map(r => ({ metode: r.metode, amount_sen: r.amount_sen }))
+        : [{ metode: bayarDipilih, amount_sen: Math.round(h.totalAkhir * 100) }];
+      let mixPayload = {
         kode_warung: KODE,
         kasir: stafKasirDipilih,
         items: mixItems,
-        payment_parts: campurState.validRows.map(r => ({ metode: r.metode, amount_sen: r.amount_sen })),
-      });
-      usedParts = Array.isArray(mixRes && mixRes.payment_parts) ? mixRes.payment_parts : campurState.validRows;
+        payment_parts: partsToSend,
+      };
+      if(custPhoneKasir) mixPayload.customer_phone = custPhoneKasir;
+      if(redeemPoinKasir > 0) mixPayload.redeem_poin = redeemPoinKasir;
+      let mixRes = await apiPost('/api/order/pay-mixed', mixPayload);
+      catatLoyaltyKasir(mixRes);
+      usedParts = Array.isArray(mixRes && mixRes.payment_parts) ? mixRes.payment_parts : partsToSend;
       serverTotalAktual = (mixRes && mixRes.total !== undefined) ? toAngka(mixRes.total) : h.totalAkhir;
       if(Math.abs(serverTotalAktual - h.totalAkhir) > 0.01){
         h = { ...h, totalAkhir: serverTotalAktual };
       }
     } else {
-      for(let i = 0; i < list.length; i++){
-        let o = list[i]; let hd = hargaDiskon(o);
-        let itemDiscManual = 0;
-        if(sisaDiskonManual > 0){
-          if(i === list.length - 1){
-            itemDiscManual = Math.max(0, Math.min(hd.total, Math.round(sisaDiskonManual * 100) / 100));
-          } else {
-            let share = h.subDiskon > 0 ? (hd.total / h.subDiskon) : (1 / list.length);
-            itemDiscManual = Math.max(0, Math.min(hd.total, Math.round((h.diskonTambahan || 0) * share * 100) / 100));
-            sisaDiskonManual = Math.max(0, Math.round((sisaDiskonManual - itemDiscManual) * 100) / 100);
-          }
-        }
-        let itemCalc = hitungRincianItemDenganDiskonKasir(hd.total, itemDiscManual, h.tipeOrder);
-        let totalFinal = itemCalc.totalAkhir;
-        let updPayload = { status: 'selesai', kasir: stafKasirDipilih, bayar: bayarDipilih, total: String(totalFinal), harga_asli: Math.round(hd.hAsli), diskon: hd.disc };
+      for(let i = 0; i < itemPlans.length; i++){
+        let { o, hd, itemDiscManual, totalFinal } = itemPlans[i];
+        let isRedeemTarget = redeemPoinKasir > 0 && i === largestIdx;
+        let expectedSendTotal = isRedeemTarget ? Math.max(0, Math.round((totalFinal - h.redeemPotongan) * 100) / 100) : totalFinal;
+        let updPayload = { status: 'selesai', kasir: stafKasirDipilih, bayar: bayarDipilih, total: String(expectedSendTotal), harga_asli: Math.round(hd.hAsli), diskon: hd.disc };
         if(itemDiscManual > 0) updPayload.diskon_manual = String(itemDiscManual);
+        if(custPhoneKasir) updPayload.customer_phone = custPhoneKasir;
+        if(isRedeemTarget) updPayload.redeem_poin = redeemPoinKasir;
         let updatedRow = await updDocAman('orders', o.id, updPayload);
-        let savedTotal = (updatedRow && !updatedRow._offline && updatedRow.total !== undefined) ? toAngka(updatedRow.total) : totalFinal;
-        if(updatedRow && !updatedRow._offline && Math.abs(savedTotal - totalFinal) > 0.01){
-          let diffTxt = 'Total ' + o.menu + ' diperbarui server: ' + FM(savedTotal) + ' (sebelumnya ' + FM(totalFinal) + ').';
+        let savedTotal = (updatedRow && !updatedRow._offline && updatedRow.total !== undefined) ? toAngka(updatedRow.total) : expectedSendTotal;
+        if(updatedRow && !updatedRow._offline && Math.abs(savedTotal - expectedSendTotal) > 0.01){
+          let diffTxt = 'Total ' + o.menu + ' diperbarui server: ' + FM(savedTotal) + ' (sebelumnya ' + FM(expectedSendTotal) + ').';
           if(_lastPriceNoticesKasir.indexOf(diffTxt) === -1) _lastPriceNoticesKasir.push(diffTxt);
         }
         serverTotalAktual = Math.round((serverTotalAktual + savedTotal) * 100) / 100;
       }
     }
     let noticeStr = _lastPriceNoticesKasir.join(' ');
+    let loyaltyToast = formatLoyaltyToastKasir();
+    sinkronSaldoLoyaltySetelahBayar();
     if(noticeStr && Math.abs(serverTotalAktual - h.totalAkhir) > 0.01){
       h = { ...h, totalAkhir: serverTotalAktual };
       kem = bayarDipilih === 'Tunai' ? Math.max(0, Math.round((s.bayar - h.totalAkhir) * 100) / 100) : 0;
@@ -1071,15 +1311,19 @@ async function selesaiMeja(meja, idx){
     let bayarLogLabel = bayarDipilih === 'Campur'
       ? ('Campur (' + usedParts.map(p => p.metode + ' ' + FM(p.amount_sen !== undefined ? p.amount_sen / 100 : p.amount)).join(', ') + ')')
       : bayarDipilih;
-    await tulisLogKasir('LUNAS_MEJA', meja + ' total ' + FM(h.totalAkhir) + (h.pajakNilai > 0 ? ' (' + h.pajakLabel + ' ' + FM(h.pajakNilai) + ')' : '') + ' bayar ' + bayarLogLabel);
-    strukTerakhir = buatStruk(meja, list, h, s.bayar, kem, undefined, { paymentParts: usedParts });
+    await tulisLogKasir('LUNAS_MEJA', meja + ' total ' + FM(h.totalAkhir) + (h.pajakNilai > 0 ? ' (' + h.pajakLabel + ' ' + FM(h.pajakNilai) + ')' : '') + (h.redeemPotongan > 0 ? ' tukar ' + h.redeemPoin + 'p (-' + FM(h.redeemPotongan) + ')' : '') + ' bayar ' + bayarLogLabel);
+    strukTerakhir = buatStruk(meja, list, h, s.bayar, kem, undefined, { paymentParts: usedParts, loyalty: _lastLoyaltyKasir });
     delete kasirState[meja];
     if(isOffline){ db.orders = db.orders.map(x => list.some(l => l.id === x.id) ? { ...x, status: 'selesai', total: h.totalAkhir / list.length, bayar: bayarDipilih, kasir: stafKasirDipilih } : x); renderKasir(); }
     else { await loadAll(renderKasir); }
     document.getElementById('strukPrint').innerText = strukTerakhir;
     let m = document.getElementById('modalStruk'); m.style.display = 'flex'; m.classList.add('open');
-    document.getElementById('strukInfo').innerText = (isOffline ? meja + ' lunas OFFLINE! Akan terkirim pas online.' : meja + ' ' + TT('lunas','lunas') + '! ' + (bayarDipilih === 'Tunai' ? TT('kembalian','Kembalian') + ' ' + FM(kem) : '(' + bayarLogLabel + ')')) + (noticeStr ? ' • ' + noticeStr : '');
-    setMsgKasir(noticeStr ? (meja + ' lunas. PERHATIAN: ' + noticeStr) : (meja + ' lunas (' + bayarLogLabel + ').'), !!noticeStr);
+    document.getElementById('strukInfo').innerText = (isOffline ? meja + ' lunas OFFLINE! Akan terkirim pas online.' : meja + ' ' + TT('lunas','lunas') + '! ' + (bayarDipilih === 'Tunai' ? TT('kembalian','Kembalian') + ' ' + FM(kem) : '(' + bayarLogLabel + ')')) + (loyaltyToast ? ' • ' + loyaltyToast : '') + (noticeStr ? ' • ' + noticeStr : '');
+    setMsgKasir((noticeStr ? (meja + ' lunas. PERHATIAN: ' + noticeStr) : (meja + ' lunas (' + bayarLogLabel + ').')) + (loyaltyToast ? ' ' + loyaltyToast : ''), !!noticeStr);
+    if(loyaltyToast){
+      let loyInfoEl = document.getElementById('kasirLoyaltyInfo');
+      if(loyInfoEl) loyInfoEl.textContent = loyaltyToast;
+    }
   }catch(e){
     let errMsg = formatErrorHargaKasir(e, 'Gagal memproses pembayaran.');
     setMsgKasir('Gagal memproses pembayaran: ' + errMsg, true);
@@ -1087,7 +1331,8 @@ async function selesaiMeja(meja, idx){
   }finally{
     _sedangLunas = false;
     if(btnLunas){
-      btnLunas.disabled = (bayarDipilih === 'Campur' && !hitungCampurState(getKasirMeja(meja).campurRows, h.totalAkhir).isPas);
+      let curH = terapkanRedeemKeH(hitungMeja(list, s.diskon));
+      btnLunas.disabled = (bayarDipilih === 'Campur' && !hitungCampurState(getKasirMeja(meja).campurRows, curH.totalAkhir).isPas);
       btnLunas.textContent = TT('lunas','Lunas');
     }
   }
@@ -1250,11 +1495,12 @@ function hitungSplitPreview(){
   let chosen = ambilPilihanSplit();
   let virtualList = chosen.map(c => ({ ...c.orig, qty: c.qtyBayar }));
   let disc = Math.max(0, toAngka((document.getElementById('splitDiskon') || {}).value || 0));
-  let h = hitungMeja(virtualList, disc);
+  let h = terapkanRedeemKeH(hitungMeja(virtualList, disc));
   let info = document.getElementById('splitTotalInfo');
   let rincian = [];
   if(h.serviceNilai > 0) rincian.push('Service ' + FM(h.serviceNilai));
   if(h.pajakNilai > 0) rincian.push(h.pajakLabel + ' ' + FM(h.pajakNilai));
+  if(h.redeemPotongan > 0) rincian.push('Tukar ' + h.redeemPoin + ' poin: -' + FM(h.redeemPotongan));
   info.innerText = TT('total','TOTAL') + ' Split: ' + FM(h.totalAkhir) + (rincian.length ? ' (' + rincian.join(', ') + ')' : '');
   let bayarArea = document.getElementById('splitBayarArea');
   if(bayarArea) bayarArea.style.display = bayarDipilih === 'Tunai' ? 'block' : 'none';
@@ -1287,6 +1533,7 @@ async function prosesSplitBill(){
   if(_sedangLunas) return;
   let { chosen, virtualList, h, bayarVal, campurState } = hitungSplitPreview();
   if(!chosen.length){ alert(TT('pilih','Pilih') + ' item!'); return; }
+  if(h.redeemError){ alert(h.redeemError); return; }
   if(bayarDipilih === 'Tunai' && bayarVal < h.totalAkhir){ alert(TT('uang_kurang','Uang kurang!') + ' Total ' + FM(h.totalAkhir)); return; }
   if(bayarDipilih === 'Campur'){
     if(!campurState || !campurState.isPas){
@@ -1311,6 +1558,7 @@ async function prosesSplitBill(){
     let sisaDiskonManual = h.diskonTambahan || 0;
     let serverSplitTotal = 0;
     let usedSplitParts = bayarDipilih === 'Campur' ? campurState.validRows : [];
+    let splitRedeemPoin = h.redeemPoin || 0;
     let planned = [];
     for(let i = 0; i < chosen.length; i++){
       let c = chosen[i];
@@ -1330,12 +1578,26 @@ async function prosesSplitBill(){
       let itemCalc = hitungRincianItemDenganDiskonKasir(partTotalBeforeTax, itemDiscManual, h.tipeOrder);
       planned.push({ c, o, hd, itemDiscManual, paidTotal: itemCalc.totalAkhir, totalSen: Math.round(itemCalc.totalAkhir * 100) });
     }
+    let splitLargestIdx = 0;
+    for(let i = 1; i < planned.length; i++){
+      if(planned[i].totalSen > planned[splitLargestIdx].totalSen) splitLargestIdx = i;
+    }
+    let splitRedeemUsed = false;
+    resetLoyaltyKasirResult();
+    let splitPhoneKasir = bacaPhoneLoyaltyKasir();
     if(bayarDipilih === 'Campur'){
-      let allocs = allocatePartsLocalSen(planned, usedSplitParts);
+      let adjustedPlanned = planned.map(pl => ({ ...pl }));
+      let fullRedeemSen = h.redeemPotonganSen || 0;
+      if(fullRedeemSen > 0 && adjustedPlanned.length){
+        adjustedPlanned[splitLargestIdx].totalSen = Math.max(0, adjustedPlanned[splitLargestIdx].totalSen - fullRedeemSen);
+        adjustedPlanned[splitLargestIdx].paidTotal = Math.round(adjustedPlanned[splitLargestIdx].totalSen) / 100;
+      }
+      let allocs = allocatePartsLocalSen(adjustedPlanned, usedSplitParts);
       let fullPlanned = [];
-      for(let i = 0; i < planned.length; i++){
-        let pl = planned[i];
+      for(let i = 0; i < adjustedPlanned.length; i++){
+        let pl = adjustedPlanned[i];
         let oParts = allocs[i] || [];
+        let applyHere = splitRedeemPoin > 0 && !splitRedeemUsed && i === splitLargestIdx;
         if(pl.c.qtyBayar < pl.o.qty){
           let sisaQty = pl.o.qty - pl.c.qtyBayar;
           let sisaTotal = Math.round(pl.hd.hAkhir * sisaQty * 100) / 100;
@@ -1360,40 +1622,51 @@ async function prosesSplitBill(){
             items: splitItems
           };
           if(pl.itemDiscManual > 0) spPayload.diskon_manual = String(pl.itemDiscManual);
+          if(splitPhoneKasir) spPayload.customer_phone = splitPhoneKasir;
+          if(applyHere){ spPayload.redeem_poin = splitRedeemPoin; splitRedeemUsed = true; }
           let spRes = await apiPost('/api/order/split', spPayload);
           catatNoticeHargaServerKasir(spRes, pl.o.menu);
+          catatLoyaltyKasir(spRes);
           let savedSplitTotal = (spRes && spRes.row && spRes.row.total !== undefined) ? toAngka(spRes.row.total) : pl.paidTotal;
           serverSplitTotal = Math.round((serverSplitTotal + savedSplitTotal) * 100) / 100;
           pl.o.qty = spRes && spRes.originalRow ? toAngka(spRes.originalRow.qty) : sisaQty;
           pl.o.total = spRes && spRes.originalRow ? toAngka(spRes.originalRow.total) : sisaTotal;
         } else {
-          fullPlanned.push({ pl, oParts });
+          fullPlanned.push({ pl, oParts, applyHere });
         }
       }
       if(fullPlanned.length){
         let mergedFullMap = new Map();
         let fullItems = [];
-        fullPlanned.forEach(({ pl, oParts }) => {
+        let applyFullRedeem = false;
+        fullPlanned.forEach(({ pl, oParts, applyHere }) => {
           let itP = { id: pl.o.id };
           if(pl.itemDiscManual > 0) itP.diskon_manual = String(pl.itemDiscManual);
           fullItems.push(itP);
+          if(applyHere) applyFullRedeem = true;
           oParts.forEach(p => {
             mergedFullMap.set(p.metode, (mergedFullMap.get(p.metode) || 0) + p.amount_sen);
           });
         });
         let fullParts = Array.from(mergedFullMap.entries()).map(([metode, amount_sen]) => ({ metode, amount_sen }));
-        let mixRes = await apiPost('/api/order/pay-mixed', {
+        let fullMixPayload = {
           kode_warung: KODE,
           kasir: stafKasirDipilih,
           items: fullItems,
           payment_parts: fullParts,
-        });
+        };
+        if(splitPhoneKasir) fullMixPayload.customer_phone = splitPhoneKasir;
+        if(applyFullRedeem && !splitRedeemUsed){ fullMixPayload.redeem_poin = splitRedeemPoin; splitRedeemUsed = true; }
+        let mixRes = await apiPost('/api/order/pay-mixed', fullMixPayload);
+        catatLoyaltyKasir(mixRes);
         let savedFullTot = (mixRes && mixRes.total !== undefined) ? toAngka(mixRes.total) : 0;
         serverSplitTotal = Math.round((serverSplitTotal + savedFullTot) * 100) / 100;
       }
     } else {
       for(let i = 0; i < planned.length; i++){
         let { c, o, hd, itemDiscManual, paidTotal } = planned[i];
+        let applyHere = splitRedeemPoin > 0 && !splitRedeemUsed && i === splitLargestIdx;
+        let expectedPaid = applyHere ? Math.max(0, Math.round((paidTotal - (h.redeemPotongan || 0)) * 100) / 100) : paidTotal;
         if(c.qtyBayar < o.qty){
           let sisaQty = o.qty - c.qtyBayar;
           let sisaTotal = Math.round(hd.hAkhir * sisaQty * 100) / 100;
@@ -1410,24 +1683,29 @@ async function prosesSplitBill(){
             rowId: splitRid,
             kasir: stafKasirDipilih,
             bayar: bayarDipilih,
-            total: String(paidTotal),
+            total: String(expectedPaid),
             sisaTotal: String(sisaTotal),
             harga_asli: Math.round(hd.hAsli),
             diskon: hd.disc,
             items: splitItems
           };
           if(itemDiscManual > 0) spPayload.diskon_manual = String(itemDiscManual);
+          if(splitPhoneKasir) spPayload.customer_phone = splitPhoneKasir;
+          if(applyHere){ spPayload.redeem_poin = splitRedeemPoin; splitRedeemUsed = true; }
           let spRes = await apiPost('/api/order/split', spPayload);
           catatNoticeHargaServerKasir(spRes, o.menu);
-          let savedSplitTotal = (spRes && spRes.row && spRes.row.total !== undefined) ? toAngka(spRes.row.total) : paidTotal;
+          catatLoyaltyKasir(spRes);
+          let savedSplitTotal = (spRes && spRes.row && spRes.row.total !== undefined) ? toAngka(spRes.row.total) : expectedPaid;
           serverSplitTotal = Math.round((serverSplitTotal + savedSplitTotal) * 100) / 100;
           o.qty = spRes && spRes.originalRow ? toAngka(spRes.originalRow.qty) : sisaQty;
           o.total = spRes && spRes.originalRow ? toAngka(spRes.originalRow.total) : sisaTotal;
         } else {
-          let updPayload = { status: 'selesai', kasir: stafKasirDipilih, bayar: bayarDipilih, total: String(paidTotal), harga_asli: Math.round(hd.hAsli), diskon: hd.disc };
+          let updPayload = { status: 'selesai', kasir: stafKasirDipilih, bayar: bayarDipilih, total: String(expectedPaid), harga_asli: Math.round(hd.hAsli), diskon: hd.disc };
           if(itemDiscManual > 0) updPayload.diskon_manual = String(itemDiscManual);
+          if(splitPhoneKasir) updPayload.customer_phone = splitPhoneKasir;
+          if(applyHere){ updPayload.redeem_poin = splitRedeemPoin; splitRedeemUsed = true; }
           let updatedRow = await updDocAman('orders', o.id, updPayload);
-          let savedTotal = (updatedRow && !updatedRow._offline && updatedRow.total !== undefined) ? toAngka(updatedRow.total) : paidTotal;
+          let savedTotal = (updatedRow && !updatedRow._offline && updatedRow.total !== undefined) ? toAngka(updatedRow.total) : expectedPaid;
           serverSplitTotal = Math.round((serverSplitTotal + savedTotal) * 100) / 100;
           o.status = 'selesai';
           o.kasir = stafKasirDipilih;
@@ -1439,6 +1717,8 @@ async function prosesSplitBill(){
       }
     }
     let noticeStr = _lastPriceNoticesKasir.join(' ');
+    let loyaltyToast = formatLoyaltyToastKasir();
+    sinkronSaldoLoyaltySetelahBayar();
     if(Math.abs(serverSplitTotal - h.totalAkhir) > 0.01){
       let diffMsg = 'Total split diperbarui server: ' + FM(serverSplitTotal) + ' (sebelumnya ' + FM(h.totalAkhir) + ').';
       noticeStr = noticeStr ? (noticeStr + ' ' + diffMsg) : diffMsg;
@@ -1448,8 +1728,8 @@ async function prosesSplitBill(){
     let splitBayarLog = bayarDipilih === 'Campur'
       ? ('Campur (' + usedSplitParts.map(p => p.metode + ' ' + FM(p.amount_sen / 100)).join(', ') + ')')
       : bayarDipilih;
-    await tulisLogKasir('SPLIT_BILL', _splitMeja + ' split total ' + FM(h.totalAkhir) + ' bayar ' + splitBayarLog);
-    strukTerakhir = buatStruk(_splitMeja, virtualList, h, bayarVal, kem, 'SPLIT', { paymentParts: usedSplitParts });
+    await tulisLogKasir('SPLIT_BILL', _splitMeja + ' split total ' + FM(h.totalAkhir) + (h.redeemPotongan > 0 ? ' tukar ' + h.redeemPoin + 'p (-' + FM(h.redeemPotongan) + ')' : '') + ' bayar ' + splitBayarLog);
+    strukTerakhir = buatStruk(_splitMeja, virtualList, h, bayarVal, kem, 'SPLIT', { paymentParts: usedSplitParts, loyalty: _lastLoyaltyKasir });
     tutupSplitBill();
     if(!navigator.onLine){
       try{ localStorage.setItem('km_cache_kasir_' + KODE, JSON.stringify(db)); }catch(e){}
@@ -1459,8 +1739,12 @@ async function prosesSplitBill(){
     }
     document.getElementById('strukPrint').innerText = strukTerakhir;
     let m = document.getElementById('modalStruk'); m.style.display = 'flex'; m.classList.add('open');
-    document.getElementById('strukInfo').innerText = 'Split Bill ' + _splitMeja + ' ' + TT('lunas','lunas') + '!' + (noticeStr ? ' • ' + noticeStr : '');
-    setMsgKasir(noticeStr ? ('Split Bill ' + _splitMeja + ' berhasil. PERHATIAN: ' + noticeStr) : ('Split Bill ' + _splitMeja + ' ' + TT('berhasil','berhasil') + '.'), !!noticeStr);
+    document.getElementById('strukInfo').innerText = 'Split Bill ' + _splitMeja + ' ' + TT('lunas','lunas') + '!' + (loyaltyToast ? ' • ' + loyaltyToast : '') + (noticeStr ? ' • ' + noticeStr : '');
+    setMsgKasir((noticeStr ? ('Split Bill ' + _splitMeja + ' berhasil. PERHATIAN: ' + noticeStr) : ('Split Bill ' + _splitMeja + ' ' + TT('berhasil','berhasil') + '.')) + (loyaltyToast ? ' ' + loyaltyToast : ''), !!noticeStr);
+    if(loyaltyToast){
+      let loyInfoEl = document.getElementById('kasirLoyaltyInfo');
+      if(loyInfoEl) loyInfoEl.textContent = loyaltyToast;
+    }
   }catch(e){
     let errMsg = formatErrorHargaKasir(e, 'Gagal memproses Split Bill.');
     setMsgKasir('Split Bill ditolak: ' + errMsg, true);
@@ -2111,7 +2395,7 @@ function renderKasir(){
   let bMeja = document.getElementById('badgeMejaBelumLunas');
   if(bMeja) bMeja.textContent = String(entries.length);
   let serverHtml = entries.map(([meja, list], idx) => {
-    let s = getKasirMeja(meja); let h = hitungMeja(list, s.diskon);
+    let s = getKasirMeja(meja); let h = terapkanRedeemKeH(hitungMeja(list, s.diskon));
     let kem = bayarDipilih === 'Tunai' ? Math.max(0, Math.round((s.bayar - h.totalAkhir) * 100) / 100) : 0;
     let kurang = bayarDipilih === 'Tunai' ? Math.max(0, Math.round((h.totalAkhir - s.bayar) * 100) / 100) : 0;
     let sim = (typeof window.getMataUangSimbol === 'function') ? window.getMataUangSimbol() : '';
@@ -2120,6 +2404,7 @@ function renderKasir(){
     let rincianLines = [];
     if(h.serviceNilai > 0) rincianLines.push(TT('service_charge','Service Charge') + ' (' + h.servicePersen + '%): ' + FM(h.serviceNilai));
     if(h.pajakNilai > 0) rincianLines.push(h.pajakLabel + ' (' + h.pajakPersen + '%' + (h.termasukPajak ? ' ink' : '') + '): ' + FM(h.pajakNilai));
+    if(h.redeemPotongan > 0) rincianLines.push('Tukar ' + h.redeemPoin + ' poin: -' + FM(h.redeemPotongan));
     let tipeTag = h.tipeOrder === 'takeaway' ? ` <span class="tag takeaway">🥡 ${TT('takeaway','Bungkus')}</span>` : '';
     let renderItemRow = (o) => {
       let hd = hargaDiskon(o);

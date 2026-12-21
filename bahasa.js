@@ -1243,12 +1243,14 @@
     if(typeof rawItems === 'object'){
       var objCopy = Object.assign({}, rawItems);
       if(objCopy.g !== undefined && objCopy.g !== null) objCopy.g = String(objCopy.g).trim().slice(0, 40);
+      if(objCopy.hp !== undefined && objCopy.hp !== null) objCopy.hp = String(objCopy.hp).replace(/\D+/g, '').slice(0, 16);
       return objCopy;
     }
     try{
       var p = JSON.parse(String(rawItems));
       if(p && typeof p === 'object'){
         if(p.g !== undefined && p.g !== null) p.g = String(p.g).trim().slice(0, 40);
+        if(p.hp !== undefined && p.hp !== null) p.hp = String(p.hp).replace(/\D+/g, '').slice(0, 16);
         return p;
       }
     }catch(e){}
@@ -1264,6 +1266,10 @@
       if(obj && obj.pay) out.pay = String(obj.pay).slice(0, 30);
       if(obj && obj.tax) out.tax = obj.tax;
       if(obj && obj.g) out.g = String(obj.g).trim().slice(0, 40);
+      if(obj && obj.hp){
+        var hpDigits = String(obj.hp).replace(/\D+/g, '').slice(0, 16);
+        if(hpDigits.length >= 7) out.hp = hpDigits;
+      }
       if(!Object.keys(out).length) return '';
       return JSON.stringify(out);
     }catch(e){ return ''; }

@@ -646,6 +646,34 @@
             </div>
           </div>
 
+          <div class="card" style="margin-bottom:0" id="cardLoyaltyBos">
+            <h2>⭐ Poin Loyalty Pelanggan</h2>
+            <p class="muted" style="margin:0 0 8px">Pelanggan mengumpulkan poin saat lunas dan dapat menukar poin jadi potongan harga di kasir.</p>
+            <label style="display:flex;align-items:center;gap:8px;margin-top:6px;cursor:pointer">
+              <input id="loyAktif" type="checkbox">
+              <span>Aktifkan poin loyalty pelanggan</span>
+            </label>
+            <div style="margin-top:8px">
+              <label for="loyNominalUnit">Belanja berapa dapat 1 poin</label>
+              <input id="loyNominalUnit" type="number" min="1" step="1" value="10" placeholder="Contoh: 10">
+              <small class="muted">Contoh: isi 10 berarti belanja 10 = 1 poin (pembulatan ke bawah).</small>
+            </div>
+            <div class="row" style="margin-top:8px">
+              <div>
+                <label for="loyNilaiTukarUnit">1 poin = potongan berapa</label>
+                <input id="loyNilaiTukarUnit" type="number" min="0" step="0.01" value="0.10" placeholder="Contoh: 0.50">
+                <small class="muted">Dalam mata uang toko (mis. 0.50 atau 500).</small>
+              </div>
+              <div>
+                <label for="loyMinTukarPoin">Minimal tukar berapa poin</label>
+                <input id="loyMinTukarPoin" type="number" min="1" step="1" value="10" placeholder="Contoh: 10">
+                <small class="muted">Saldo minimal sebelum bisa ditukar.</small>
+              </div>
+            </div>
+            <button type="button" class="btn-primary" id="btnSimpanLoyalty" onclick="simpanLoyaltyBos(this)" style="width:100%;margin-top:12px">Simpan Pengaturan Loyalty</button>
+            <p class="muted" id="loyInfo" style="margin:6px 0 0">-</p>
+          </div>
+
           <div class="card" style="margin-bottom:0">
             <h2>⚡ <span data-i18n="hemat_judul">Mode Hemat / Lite Mode</span></h2>
             <p class="muted" style="margin:0 0 8px" data-i18n="hemat_desc">Kurangi beban database dengan melewati status perantara (Masak / Antar) &amp; log rutin (Lunas / Terima QR).</p>

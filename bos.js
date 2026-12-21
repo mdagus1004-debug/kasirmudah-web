@@ -1272,7 +1272,7 @@ Object.keys(map).forEach(function(k){ var el=document.getElementById(map[k]); if
 ['sideDashboard','sideRakit','sideStok','sideGrow','sidePengaturan','sideLog','barDashboard','barRakit','barStok','barGrow','barPengaturan','barLog'].forEach(function(id){ var e=document.getElementById(id); if(e) e.classList.remove('active'); });
 var act={dashboard:['sideDashboard','barDashboard'],rakit:['sideRakit','barRakit'],stok:['sideStok','barStok'],grow:['sideGrow','barGrow'],pengaturan:['sidePengaturan','barPengaturan'],log:['sideLog','barLog']};
 (act[t]||[]).forEach(function(id){ var e=document.getElementById(id); if(e) e.classList.add('active'); });
-if(t === 'dashboard') hitungOmset(); if(t === 'rakit') renderRakit(); if(t === 'stok' && typeof window.muatRuangStok === 'function') window.muatRuangStok(); if(t === 'grow' && typeof window.muatRuangGrow === 'function') window.muatRuangGrow(); if(t === 'pengaturan'){ renderQR(); muatGatewayBos(); muatMasalahPembayaranBos(); } if(t === 'log') loadLogs();
+if(t === 'dashboard') hitungOmset(); if(t === 'rakit') renderRakit(); if(t === 'stok' && typeof window.muatRuangStok === 'function') window.muatRuangStok(); if(t === 'grow' && typeof window.muatRuangGrow === 'function') window.muatRuangGrow(); if(t === 'pengaturan'){ renderQR(); muatGatewayBos(); muatMasalahPembayaranBos(); muatLoyaltyBos(); } if(t === 'log') loadLogs();
 }
 async function terapkanTanggal(){
 let v = document.getElementById('filterTanggal').value;
@@ -1762,6 +1762,77 @@ async function tandaiSelesaiMasalahPembayaran(btnEl){
   }catch(e){
     tanganiErrorBos(e, 'Gagal menandai selesai', btnEl);
     setBtnBusy(btnEl, false);
+  }
+}
+async function muatLoyaltyBos(){
+  if(!KODE || !getShopToken()) return;
+  let chk = document.getElementById('loyAktif');
+  let inp = document.getElementById('loyNominalUnit');
+  let inpTukar = document.getElementById('loyNilaiTukarUnit');
+  let inpMin = document.getElementById('loyMinTukarPoin');
+  let info = document.getElementById('loyInfo');
+  if(!chk && !inp) return;
+  try{
+    let res = await apiPost('/api/loyalty/config/get', { kode_warung: KODE });
+    let cfg = (res && res.config) || { aktif: false, nominal_per_unit: 10, poin_per_nominal: 1, nilai_tukar_sen: 10, min_tukar_poin: 10 };
+    if(chk) chk.checked = Boolean(cfg.aktif);
+    if(inp) inp.value = String(cfg.nominal_per_unit || 10);
+    if(inpTukar) inpTukar.value = String(Math.round(Number(cfg.nilai_tukar_sen) || 0) / 100);
+    if(inpMin) inpMin.value = String(cfg.min_tukar_poin || 10);
+    if(info) info.textContent = cfg.aktif
+      ? ('Aktif • Belanja ' + FM(cfg.nominal_per_unit || 10) + ' = ' + (cfg.poin_per_nominal || 1) + ' poin • 1 poin = ' + FM((Number(cfg.nilai_tukar_sen) || 0) / 100) + ' • Min ' + (cfg.min_tukar_poin || 10) + ' poin')
+      : 'Nonaktif • Poin belum dihitung saat bayar.';
+  }catch(e){
+    if(info) info.textContent = 'Gagal memuat pengaturan loyalty: ' + ((e && e.message) || 'Coba lagi');
+  }
+}
+async function simpanLoyaltyBos(btnEl){
+  let btn = resolveActionBtn(btnEl, 'btnSimpanLoyalty');
+  let chk = document.getElementById('loyAktif');
+  let inp = document.getElementById('loyNominalUnit');
+  let inpTukar = document.getElementById('loyNilaiTukarUnit');
+  let inpMin = document.getElementById('loyMinTukarPoin');
+  let info = document.getElementById('loyInfo');
+  let aktif = Boolean(chk && chk.checked);
+  let nominalUnit = Math.floor(Number(inp && inp.value) || 0);
+  let nilaiTukarUnit = Number(inpTukar ? inpTukar.value : 0);
+  let nilaiTukarSen = Number.isFinite(nilaiTukarUnit) ? Math.round(nilaiTukarUnit * 100) : NaN;
+  let minTukarPoin = Math.floor(Number(inpMin ? inpMin.value : 10) || 0);
+  if(!Number.isFinite(nominalUnit) || nominalUnit < 1){
+    if(info) info.textContent = 'Nominal belanja per 1 poin harus minimal 1.';
+    tampilFeedbackBos('error', 'Nominal belanja per 1 poin harus minimal 1.');
+    return;
+  }
+  if(!Number.isFinite(nilaiTukarSen) || nilaiTukarSen < 0){
+    if(info) info.textContent = 'Nilai tukar per 1 poin harus 0 atau lebih.';
+    tampilFeedbackBos('error', 'Nilai tukar per 1 poin harus 0 atau lebih.');
+    return;
+  }
+  if(!Number.isFinite(minTukarPoin) || minTukarPoin < 1){
+    if(info) info.textContent = 'Minimal tukar poin harus minimal 1.';
+    tampilFeedbackBos('error', 'Minimal tukar poin harus minimal 1.');
+    return;
+  }
+  setBtnBusy(btn, true, 'Menyimpan...');
+  try{
+    let res = await apiPost('/api/loyalty/config/save', {
+      kode_warung: KODE,
+      aktif,
+      nominal_per_unit: nominalUnit,
+      poin_per_nominal: 1,
+      nilai_tukar_sen: nilaiTukarSen,
+      min_tukar_poin: minTukarPoin,
+    });
+    if(!res || !res.ok) throw new Error((res && res.error) || 'Gagal menyimpan pengaturan loyalty');
+    let cfg = res.config || { aktif, nominal_per_unit: nominalUnit, poin_per_nominal: 1, nilai_tukar_sen: nilaiTukarSen, min_tukar_poin: minTukarPoin };
+    if(info) info.textContent = cfg.aktif
+      ? ('Aktif • Belanja ' + FM(cfg.nominal_per_unit || nominalUnit) + ' = ' + (cfg.poin_per_nominal || 1) + ' poin • 1 poin = ' + FM((Number(cfg.nilai_tukar_sen) || 0) / 100) + ' • Min ' + (cfg.min_tukar_poin || 10) + ' poin')
+      : 'Nonaktif • Poin belum dihitung saat bayar.';
+    tampilFeedbackBos('success', 'Pengaturan loyalty berhasil disimpan.');
+  }catch(e){
+    tanganiErrorBos(e, 'Gagal menyimpan loyalty', btn);
+  }finally{
+    setBtnBusy(btn, false);
   }
 }
 function tampilTimezoneBos(){
@@ -3334,6 +3405,7 @@ if(typeof window.syncJatahKatalog === 'function') window.syncJatahKatalog();
 if(typeof window.loadPengaturan === 'function') await window.loadPengaturan();
 await muatGatewayBos();
 await muatMasalahPembayaranBos();
+await muatLoyaltyBos();
 bukaGateBos();
 await loadAll(() => {
 renderRakit();
