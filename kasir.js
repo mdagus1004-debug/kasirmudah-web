@@ -389,7 +389,7 @@ function mapOrderRowKasir(x){
   let id = x.$id || x.id || '';
   let created = x.$createdAt || x.created_at || x.created || '';
   let updatedAt = x.$updatedAt || x.updated_at || created || '';
-  return { id: id, meja: x.meja, menu: x.menu, menu_id: x.menu_id || '', qty: Math.max(1, toAngka(x.qty) || 1), status: x.status, created: created, updatedAt: updatedAt, harga: toAngka(x.harga), harga_asli: toAngka(x.harga_asli), total: toAngka(x.total), pelayan: x.pelayan || '', kasir: x.kasir || '', bayar: x.bayar || '', diskon: Math.min(100, Math.max(0, toAngka(x.diskon))), catatan: meta.c || '', varian: meta.v || '', tipe: meta.tip || 'dine', grup: meta.g || '', rawItems: x.items || '' };
+  return { id: id, meja: x.meja, menu: x.menu, menu_id: x.menu_id || '', qty: Math.max(1, toAngka(x.qty) || 1), status: x.status, created: created, updatedAt: updatedAt, harga: toAngka(x.harga), harga_asli: toAngka(x.harga_asli), total: toAngka(x.total), pelayan: x.pelayan || '', kasir: x.kasir || '', bayar: x.bayar || '', payment_parts: Array.isArray(x.payment_parts) ? x.payment_parts : [], diskon: Math.min(100, Math.max(0, toAngka(x.diskon))), catatan: meta.c || '', varian: meta.v || '', tipe: meta.tip || 'dine', grup: meta.g || '', rawItems: x.items || '' };
 }
 function mergePartialOrderKasir(existing, d){
   if(d.meja !== undefined && d.menu !== undefined) return mapOrderRowKasir(d);
@@ -406,6 +406,7 @@ function mergePartialOrderKasir(existing, d){
   if(d.pelayan !== undefined) next.pelayan = d.pelayan || '';
   if(d.kasir !== undefined) next.kasir = d.kasir || '';
   if(d.bayar !== undefined) next.bayar = d.bayar || '';
+  if(Array.isArray(d.payment_parts)) next.payment_parts = d.payment_parts;
   if(d.$updatedAt !== undefined || d.updated_at !== undefined) next.updatedAt = d.$updatedAt || d.updated_at || next.updatedAt;
   if(d.items !== undefined){
     let meta = typeof window.parseOrderMeta === 'function' ? window.parseOrderMeta(d.items) : {};
@@ -659,7 +660,161 @@ function startPush(cb){
   }
 }
 
-function getKasirMeja(m){ if(!kasirState[m]) kasirState[m] = { diskon: 0, bayar: 0 }; return kasirState[m]; }
+function defaultCampurRows(){ return [{ metode: 'Tunai', amount: '' }, { metode: 'QRIS', amount: '' }]; }
+function getKasirMeja(m){
+  if(!kasirState[m]) kasirState[m] = { diskon: 0, bayar: 0, campurRows: defaultCampurRows() };
+  if(!Array.isArray(kasirState[m].campurRows) || !kasirState[m].campurRows.length) kasirState[m].campurRows = defaultCampurRows();
+  return kasirState[m];
+}
+function hitungCampurState(rows, totalAkhir){
+  let totalSen = Math.round((Number(totalAkhir) || 0) * 100);
+  let sumSen = 0;
+  let validRows = [];
+  let hasInvalid = false;
+  (Array.isArray(rows) ? rows : []).forEach(r => {
+    let m = (r && (r.metode === 'QRIS' || r.metode === 'Transfer' || r.metode === 'Tunai')) ? r.metode : 'Tunai';
+    let raw = r && r.amount !== undefined && r.amount !== null ? String(r.amount).trim() : '';
+    if(raw === '') return;
+    let val = toAngka(raw);
+    let sen = Math.round(val * 100);
+    if(!isFinite(val) || sen <= 0){ hasInvalid = true; return; }
+    sumSen += sen;
+    validRows.push({ metode: m, amount_sen: sen, amount: Math.round((sen / 100) * 100) / 100 });
+  });
+  let sisaSen = totalSen - sumSen;
+  let isPas = totalSen > 0 && validRows.length > 0 && !hasInvalid && sisaSen === 0;
+  return { validRows, totalSen, sumSen, sisaSen, sisa: Math.round((sisaSen / 100) * 100) / 100, hasInvalid, isPas };
+}
+function formatCampurSisaHtml(cs){
+  if(cs.totalSen <= 0) return '<span class="muted">Isi item dulu.</span>';
+  if(cs.hasInvalid) return '<span class="text-danger">Nominal tiap baris harus lebih dari 0.</span>';
+  if(cs.isPas) return '<span class="text-success">Pas ✓ Sisa ' + FM(0) + '</span>';
+  if(cs.sisaSen > 0) return '<span class="text-danger">Sisa: ' + FM(cs.sisa) + '</span>';
+  return '<span class="text-danger">Kelebihan: ' + FM(Math.abs(cs.sisa)) + '</span>';
+}
+function renderCampurBlockHtml(scope, key, rows, totalAkhir, idx){
+  let safeRows = (Array.isArray(rows) && rows.length) ? rows : defaultCampurRows();
+  let cs = hitungCampurState(safeRows, totalAkhir);
+  let infoId = scope === 'split' ? 'splitCampurSisaInfo' : ('mejaCampurInfo_' + idx);
+  let keyArg = scope === 'split' ? '' : escAttr(key);
+  let idxArg = scope === 'split' ? -1 : idx;
+  let rowsHtml = safeRows.map((r, ri) => {
+    let mOpts = ['Tunai', 'QRIS', 'Transfer'].map(m => `<option value="${m}" ${r.metode === m ? 'selected' : ''}>${m}</option>`).join('');
+    let valAttr = (r.amount !== undefined && r.amount !== null && r.amount !== '') ? esc(String(r.amount)) : '';
+    let delBtn = safeRows.length > 1 ? `<button type="button" class="btn-danger" style="min-height:36px;padding:4px 9px;font-size:12px" onclick="hapusCampurRow('${scope}','${keyArg}',${ri},${idxArg})">✕</button>` : '';
+    return `<div style="display:flex;gap:6px;align-items:center;margin-top:6px">`
+      + `<select style="width:110px;min-height:36px;padding:4px 6px" onchange="setCampurRowMetode('${scope}','${keyArg}',${ri},this.value,${idxArg})">${mOpts}</select>`
+      + `<input type="number" min="0" step="any" placeholder="0" value="${valAttr}" style="flex:1;min-height:36px;padding:4px 8px" oninput="setCampurRowAmount('${scope}','${keyArg}',${ri},this.value,${idxArg})">`
+      + `<button type="button" class="btn-ghost" style="min-height:36px;padding:4px 8px;font-size:11px;white-space:nowrap" onclick="isiSisaCampurRow('${scope}','${keyArg}',${ri},${idxArg})">Sisa</button>`
+      + delBtn
+      + `</div>`;
+  }).join('');
+  return `<div style="margin-top:8px;padding:8px;border:1px solid var(--border,#e5e7eb);border-radius:10px">`
+    + `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px"><label style="margin:0;font-weight:700">Bayar Campur</label><button type="button" class="btn-ghost" style="min-height:30px;padding:3px 8px;font-size:11.5px" onclick="tambahCampurRow('${scope}','${keyArg}',${idxArg})">+ Baris</button></div>`
+    + rowsHtml
+    + `<p id="${infoId}" class="num" style="font-weight:800;margin:8px 0 0">${formatCampurSisaHtml(cs)}</p>`
+    + `</div>`;
+}
+function getCampurRowsByScope(scope, key){
+  if(scope === 'split'){
+    if(!Array.isArray(_splitCampurRows) || !_splitCampurRows.length) _splitCampurRows = defaultCampurRows();
+    return _splitCampurRows;
+  }
+  return getKasirMeja(key).campurRows;
+}
+function getCampurTotalByScope(scope, key){
+  if(scope === 'split'){
+    let chosen = ambilPilihanSplit();
+    let virtualList = chosen.map(c => ({ ...c.orig, qty: c.qtyBayar }));
+    let disc = Math.max(0, toAngka((document.getElementById('splitDiskon') || {}).value || 0));
+    return hitungMeja(virtualList, disc).totalAkhir;
+  }
+  let list = orderAktifMeja(key);
+  let s = getKasirMeja(key);
+  return hitungMeja(list, s.diskon).totalAkhir;
+}
+function refreshCampurStatusOnly(scope, key, idx){
+  if(scope === 'split'){
+    let totalAkhir = getCampurTotalByScope('split', '');
+    let cs = hitungCampurState(getCampurRowsByScope('split', ''), totalAkhir);
+    let infoEl = document.getElementById('splitCampurSisaInfo');
+    if(infoEl) infoEl.innerHTML = formatCampurSisaHtml(cs);
+    let btn = document.getElementById('btnProsesSplit');
+    if(btn && bayarDipilih === 'Campur' && !_sedangLunas) btn.disabled = !cs.isPas;
+    return cs;
+  }
+  let totalAkhir = getCampurTotalByScope('meja', key);
+  let cs = hitungCampurState(getCampurRowsByScope('meja', key), totalAkhir);
+  let infoEl = document.getElementById('mejaCampurInfo_' + idx);
+  if(infoEl) infoEl.innerHTML = formatCampurSisaHtml(cs);
+  let btn = document.getElementById('btnLunas_' + idx);
+  if(btn && bayarDipilih === 'Campur' && !_sedangLunas) btn.disabled = !cs.isPas;
+  return cs;
+}
+function setCampurRowMetode(scope, key, ri, val, idx){
+  let rows = getCampurRowsByScope(scope, key);
+  if(rows[ri]) rows[ri].metode = val;
+  refreshCampurStatusOnly(scope, key, idx);
+}
+function setCampurRowAmount(scope, key, ri, val, idx){
+  let rows = getCampurRowsByScope(scope, key);
+  if(rows[ri]) rows[ri].amount = val;
+  refreshCampurStatusOnly(scope, key, idx);
+}
+function tambahCampurRow(scope, key, idx){
+  let rows = getCampurRowsByScope(scope, key);
+  let used = new Set(rows.map(r => r.metode));
+  let nextM = ['Tunai', 'QRIS', 'Transfer'].find(m => !used.has(m)) || 'Tunai';
+  rows.push({ metode: nextM, amount: '' });
+  if(scope === 'split') hitungSplitPreview();
+  else renderKasir();
+}
+function hapusCampurRow(scope, key, ri, idx){
+  let rows = getCampurRowsByScope(scope, key);
+  if(rows.length <= 1) return;
+  rows.splice(ri, 1);
+  if(scope === 'split') hitungSplitPreview();
+  else renderKasir();
+}
+function isiSisaCampurRow(scope, key, ri, idx){
+  let rows = getCampurRowsByScope(scope, key);
+  if(!rows[ri]) return;
+  let totalAkhir = getCampurTotalByScope(scope, key);
+  let totalSen = Math.round((Number(totalAkhir) || 0) * 100);
+  let otherSen = 0;
+  rows.forEach((r, i) => {
+    if(i === ri) return;
+    let raw = r && r.amount !== undefined && r.amount !== null ? String(r.amount).trim() : '';
+    if(!raw) return;
+    let v = toAngka(raw);
+    if(isFinite(v) && v > 0) otherSen += Math.round(v * 100);
+  });
+  let sisaSen = Math.max(0, totalSen - otherSen);
+  rows[ri].amount = sisaSen > 0 ? String(Math.round((sisaSen / 100) * 100) / 100) : '';
+  if(scope === 'split') hitungSplitPreview();
+  else renderKasir();
+}
+function allocatePartsLocalSen(orderTargets, parts){
+  let pool = (Array.isArray(parts) ? parts : []).map(p => ({ metode: p.metode, rem: Math.round(Number(p.amount_sen) || 0) }));
+  let pIdx = 0;
+  let out = [];
+  for(let oi = 0; oi < orderTargets.length; oi++){
+    let need = Math.round(Number(orderTargets[oi].totalSen) || 0);
+    let oParts = [];
+    while(need > 0 && pIdx < pool.length){
+      if(pool[pIdx].rem <= 0){ pIdx++; continue; }
+      let take = Math.min(need, pool[pIdx].rem);
+      if(take > 0){
+        oParts.push({ metode: pool[pIdx].metode, amount_sen: take, amount: Math.round((take / 100) * 100) / 100 });
+        pool[pIdx].rem -= take;
+        need -= take;
+      }
+      if(pool[pIdx].rem <= 0) pIdx++;
+    }
+    out.push(oParts);
+  }
+  return out;
+}
 function pilihStafKasir(n){ stafKasirDipilih = n; localStorage.setItem('staf_kasir_' + KODE, n); setMsgKasir('', false); renderKasir(); }
 function pilihBayar(b){ bayarDipilih = b; setMsgKasir('', false); renderKasir(); }
 function orderAktifMeja(meja){ return db.orders.filter(o => o.meja === meja && o.status !== 'selesai' && o.status !== 'batal' && o.status !== 'tunggu'); }
@@ -669,7 +824,7 @@ function updateRingkasanMeja(meja, idx){
   if(rEl){
     let lines = [];
     if(h.serviceNilai > 0) lines.push(TT('service_charge','Service Charge') + ' (' + h.servicePersen + '%): ' + FM(h.serviceNilai));
-    if(h.pajakNilai > 0) lines.push(h.pajakLabel + ' (' + h.pajakPersen + '%' + (h.termasukPajak ? ' inklusif' : '') + '): ' + FM(h.pajakNilai));
+    if(h.pajakNilai > 0) lines.push(h.pajakLabel + ' (' + h.pajakPersen + '%' + (h.termasukPajak ? ' ink' : '') + '): ' + FM(h.pajakNilai));
     rEl.innerText = lines.join(' • ');
   }
   let totalEl = document.getElementById('mejaTotal_' + idx); if(totalEl) totalEl.innerText = TT('total','TOTAL') + ': ' + FM(h.totalAkhir);
@@ -679,6 +834,9 @@ function updateRingkasanMeja(meja, idx){
     let kurang = Math.max(0, Math.round((h.totalAkhir - s.bayar) * 100) / 100);
     infoEl.className = kurang > 0 ? 'text-danger' : 'text-success'; infoEl.style.fontWeight = '800';
     infoEl.innerText = s.bayar > 0 ? (kurang > 0 ? TT('kurang','Kurang') + ' ' + FM(kurang) : TT('kembalian','Kembalian') + ' ' + FM(kem)) : TT('isi_uang_bayar','Isi uang bayar dulu');
+  }
+  if(bayarDipilih === 'Campur'){
+    refreshCampurStatusOnly('meja', meja, idx);
   }
 }
 function setDiskonMeja(m, v, idx){ getKasirMeja(m).diskon = Math.max(0, toAngka(v)); updateRingkasanMeja(m, idx); }
@@ -708,6 +866,12 @@ function buatStruk(meja, list, h, bayar, kem, labelExtra, opts){
   if(h.pajakNilai > 0) t += (h.pajakLabel + ' (' + h.pajakPersen + '%)').padEnd(20, ' ') + (h.termasukPajak ? '(ink) ' : '') + FM(h.pajakNilai) + '\n';
   t += TT('total','TOTAL').toUpperCase().padEnd(20, ' ') + FM(h.totalAkhir) + '\n';
   if(bayarDipilih === 'Tunai'){ t += TT('bayar','Bayar').padEnd(20, ' ') + FM(bayar || 0) + '\n'; t += TT('kembalian','Kembali').padEnd(20, ' ') + FM(kem || 0) + '\n'; }
+  if(bayarDipilih === 'Campur' && opts && Array.isArray(opts.paymentParts) && opts.paymentParts.length){
+    opts.paymentParts.forEach(pp => {
+      let pv = pp.amount_sen !== undefined ? (pp.amount_sen / 100) : (Number(pp.amount) || 0);
+      t += ('  - ' + (pp.metode || 'Tunai')).padEnd(20, ' ') + FM(pv) + '\n';
+    });
+  }
   if(offlineWarn){
     let snapLbl = formatWaktuKasir(snapshotAtKasir || Date.now());
     t += '----------------------------\n';
@@ -776,6 +940,18 @@ async function selesaiMeja(meja, idx){
     setMsgKasir(TT('uang_kurang','Uang kurang!') + ' Total ' + FM(h.totalAkhir), true);
     return;
   }
+  let campurState = null;
+  if(bayarDipilih === 'Campur'){
+    campurState = hitungCampurState(s.campurRows, h.totalAkhir);
+    if(!campurState.isPas){
+      setMsgKasir('Total bayar campur belum pas dengan ' + FM(h.totalAkhir) + '. Sisa: ' + FM(campurState.sisa), true);
+      return;
+    }
+    if(!navigator.onLine){
+      setMsgKasir('Bayar Campur butuh koneksi online agar rincian tersimpan.', true);
+      return;
+    }
+  }
   _sedangLunas = true;
   let btnLunas = idx !== undefined ? document.getElementById('btnLunas_' + idx) : null;
   if(btnLunas){ btnLunas.disabled = true; btnLunas.textContent = TT('memproses','Memproses...'); }
@@ -785,51 +961,89 @@ async function selesaiMeja(meja, idx){
     let sisaDiskonManual = h.diskonTambahan || 0;
     let isOffline = !navigator.onLine;
     let serverTotalAktual = 0;
-    for(let i = 0; i < list.length; i++){
-      let o = list[i]; let hd = hargaDiskon(o);
-      let itemDiscManual = 0;
-      if(sisaDiskonManual > 0){
-        if(i === list.length - 1){
-          itemDiscManual = Math.max(0, Math.min(hd.total, Math.round(sisaDiskonManual * 100) / 100));
-        } else {
-          let share = h.subDiskon > 0 ? (hd.total / h.subDiskon) : (1 / list.length);
-          itemDiscManual = Math.max(0, Math.min(hd.total, Math.round((h.diskonTambahan || 0) * share * 100) / 100));
-          sisaDiskonManual = Math.max(0, Math.round((sisaDiskonManual - itemDiscManual) * 100) / 100);
+    let usedParts = [];
+    if(bayarDipilih === 'Campur'){
+      let mixItems = [];
+      for(let i = 0; i < list.length; i++){
+        let o = list[i]; let hd = hargaDiskon(o);
+        let itemDiscManual = 0;
+        if(sisaDiskonManual > 0){
+          if(i === list.length - 1){
+            itemDiscManual = Math.max(0, Math.min(hd.total, Math.round(sisaDiskonManual * 100) / 100));
+          } else {
+            let share = h.subDiskon > 0 ? (hd.total / h.subDiskon) : (1 / list.length);
+            itemDiscManual = Math.max(0, Math.min(hd.total, Math.round((h.diskonTambahan || 0) * share * 100) / 100));
+            sisaDiskonManual = Math.max(0, Math.round((sisaDiskonManual - itemDiscManual) * 100) / 100);
+          }
         }
+        let itPayload = { id: o.id };
+        if(itemDiscManual > 0) itPayload.diskon_manual = String(itemDiscManual);
+        mixItems.push(itPayload);
       }
-      let itemCalc = hitungRincianItemDenganDiskonKasir(hd.total, itemDiscManual, h.tipeOrder);
-      let totalFinal = itemCalc.totalAkhir;
-      let updPayload = { status: 'selesai', kasir: stafKasirDipilih, bayar: bayarDipilih, total: String(totalFinal), harga_asli: Math.round(hd.hAsli), diskon: hd.disc };
-      if(itemDiscManual > 0) updPayload.diskon_manual = String(itemDiscManual);
-      let updatedRow = await updDocAman('orders', o.id, updPayload);
-      let savedTotal = (updatedRow && !updatedRow._offline && updatedRow.total !== undefined) ? toAngka(updatedRow.total) : totalFinal;
-      if(updatedRow && !updatedRow._offline && Math.abs(savedTotal - totalFinal) > 0.01){
-        let diffTxt = 'Total ' + o.menu + ' diperbarui server: ' + FM(savedTotal) + ' (sebelumnya ' + FM(totalFinal) + ').';
-        if(_lastPriceNoticesKasir.indexOf(diffTxt) === -1) _lastPriceNoticesKasir.push(diffTxt);
+      let mixRes = await apiPost('/api/order/pay-mixed', {
+        kode_warung: KODE,
+        kasir: stafKasirDipilih,
+        items: mixItems,
+        payment_parts: campurState.validRows.map(r => ({ metode: r.metode, amount_sen: r.amount_sen })),
+      });
+      usedParts = Array.isArray(mixRes && mixRes.payment_parts) ? mixRes.payment_parts : campurState.validRows;
+      serverTotalAktual = (mixRes && mixRes.total !== undefined) ? toAngka(mixRes.total) : h.totalAkhir;
+      if(Math.abs(serverTotalAktual - h.totalAkhir) > 0.01){
+        h = { ...h, totalAkhir: serverTotalAktual };
       }
-      serverTotalAktual = Math.round((serverTotalAktual + savedTotal) * 100) / 100;
+    } else {
+      for(let i = 0; i < list.length; i++){
+        let o = list[i]; let hd = hargaDiskon(o);
+        let itemDiscManual = 0;
+        if(sisaDiskonManual > 0){
+          if(i === list.length - 1){
+            itemDiscManual = Math.max(0, Math.min(hd.total, Math.round(sisaDiskonManual * 100) / 100));
+          } else {
+            let share = h.subDiskon > 0 ? (hd.total / h.subDiskon) : (1 / list.length);
+            itemDiscManual = Math.max(0, Math.min(hd.total, Math.round((h.diskonTambahan || 0) * share * 100) / 100));
+            sisaDiskonManual = Math.max(0, Math.round((sisaDiskonManual - itemDiscManual) * 100) / 100);
+          }
+        }
+        let itemCalc = hitungRincianItemDenganDiskonKasir(hd.total, itemDiscManual, h.tipeOrder);
+        let totalFinal = itemCalc.totalAkhir;
+        let updPayload = { status: 'selesai', kasir: stafKasirDipilih, bayar: bayarDipilih, total: String(totalFinal), harga_asli: Math.round(hd.hAsli), diskon: hd.disc };
+        if(itemDiscManual > 0) updPayload.diskon_manual = String(itemDiscManual);
+        let updatedRow = await updDocAman('orders', o.id, updPayload);
+        let savedTotal = (updatedRow && !updatedRow._offline && updatedRow.total !== undefined) ? toAngka(updatedRow.total) : totalFinal;
+        if(updatedRow && !updatedRow._offline && Math.abs(savedTotal - totalFinal) > 0.01){
+          let diffTxt = 'Total ' + o.menu + ' diperbarui server: ' + FM(savedTotal) + ' (sebelumnya ' + FM(totalFinal) + ').';
+          if(_lastPriceNoticesKasir.indexOf(diffTxt) === -1) _lastPriceNoticesKasir.push(diffTxt);
+        }
+        serverTotalAktual = Math.round((serverTotalAktual + savedTotal) * 100) / 100;
+      }
     }
     let noticeStr = _lastPriceNoticesKasir.join(' ');
     if(noticeStr && Math.abs(serverTotalAktual - h.totalAkhir) > 0.01){
       h = { ...h, totalAkhir: serverTotalAktual };
       kem = bayarDipilih === 'Tunai' ? Math.max(0, Math.round((s.bayar - h.totalAkhir) * 100) / 100) : 0;
     }
-    await tulisLogKasir('LUNAS_MEJA', meja + ' total ' + FM(h.totalAkhir) + (h.pajakNilai > 0 ? ' (' + h.pajakLabel + ' ' + FM(h.pajakNilai) + ')' : '') + ' bayar ' + bayarDipilih);
-    strukTerakhir = buatStruk(meja, list, h, s.bayar, kem);
+    let bayarLogLabel = bayarDipilih === 'Campur'
+      ? ('Campur (' + usedParts.map(p => p.metode + ' ' + FM(p.amount_sen !== undefined ? p.amount_sen / 100 : p.amount)).join(', ') + ')')
+      : bayarDipilih;
+    await tulisLogKasir('LUNAS_MEJA', meja + ' total ' + FM(h.totalAkhir) + (h.pajakNilai > 0 ? ' (' + h.pajakLabel + ' ' + FM(h.pajakNilai) + ')' : '') + ' bayar ' + bayarLogLabel);
+    strukTerakhir = buatStruk(meja, list, h, s.bayar, kem, undefined, { paymentParts: usedParts });
     delete kasirState[meja];
     if(isOffline){ db.orders = db.orders.map(x => list.some(l => l.id === x.id) ? { ...x, status: 'selesai', total: h.totalAkhir / list.length, bayar: bayarDipilih, kasir: stafKasirDipilih } : x); renderKasir(); }
     else { await loadAll(renderKasir); }
     document.getElementById('strukPrint').innerText = strukTerakhir;
     let m = document.getElementById('modalStruk'); m.style.display = 'flex'; m.classList.add('open');
-    document.getElementById('strukInfo').innerText = (isOffline ? meja + ' lunas OFFLINE! Akan terkirim pas online.' : meja + ' ' + TT('lunas','lunas') + '! ' + (bayarDipilih === 'Tunai' ? TT('kembalian','Kembalian') + ' ' + FM(kem) : '(' + bayarDipilih + ')')) + (noticeStr ? ' • ' + noticeStr : '');
-    setMsgKasir(noticeStr ? (meja + ' lunas. PERHATIAN: ' + noticeStr) : (meja + ' lunas (' + bayarDipilih + ').'), !!noticeStr);
+    document.getElementById('strukInfo').innerText = (isOffline ? meja + ' lunas OFFLINE! Akan terkirim pas online.' : meja + ' ' + TT('lunas','lunas') + '! ' + (bayarDipilih === 'Tunai' ? TT('kembalian','Kembalian') + ' ' + FM(kem) : '(' + bayarLogLabel + ')')) + (noticeStr ? ' • ' + noticeStr : '');
+    setMsgKasir(noticeStr ? (meja + ' lunas. PERHATIAN: ' + noticeStr) : (meja + ' lunas (' + bayarLogLabel + ').'), !!noticeStr);
   }catch(e){
     let errMsg = formatErrorHargaKasir(e, 'Gagal memproses pembayaran.');
     setMsgKasir('Gagal memproses pembayaran: ' + errMsg, true);
     if(navigator.onLine) await loadAll(renderKasir).catch(() => {});
   }finally{
     _sedangLunas = false;
-    if(btnLunas){ btnLunas.disabled = false; btnLunas.textContent = TT('lunas','Lunas'); }
+    if(btnLunas){
+      btnLunas.disabled = (bayarDipilih === 'Campur' && !hitungCampurState(getKasirMeja(meja).campurRows, h.totalAkhir).isPas);
+      btnLunas.textContent = TT('lunas','Lunas');
+    }
   }
 }
 
@@ -877,8 +1091,10 @@ async function konfirmasiPindahMeja(){
 
 // ---------- SPLIT BILL (PISAH NOTA) ----------
 let _splitMeja = '';
+let _splitCampurRows = defaultCampurRows();
 function bukaSplitBill(meja){
   _splitMeja = meja;
+  _splitCampurRows = defaultCampurRows();
   let list = orderAktifMeja(meja);
   if(!list.length) return;
   document.getElementById('splitTitle').innerText = TT('split_bill','Split Bill') + ' • ' + meja;
@@ -920,6 +1136,22 @@ function hitungSplitPreview(){
   info.innerText = TT('total','TOTAL') + ' Split: ' + FM(h.totalAkhir) + (rincian.length ? ' (' + rincian.join(', ') + ')' : '');
   let bayarArea = document.getElementById('splitBayarArea');
   if(bayarArea) bayarArea.style.display = bayarDipilih === 'Tunai' ? 'block' : 'none';
+  let campurArea = document.getElementById('splitCampurArea');
+  let campurState = null;
+  if(campurArea){
+    if(bayarDipilih === 'Campur'){
+      campurArea.classList.remove('hidden');
+      campurArea.innerHTML = renderCampurBlockHtml('split', '', _splitCampurRows, h.totalAkhir, -1);
+      campurState = hitungCampurState(_splitCampurRows, h.totalAkhir);
+    } else {
+      campurArea.classList.add('hidden');
+      campurArea.innerHTML = '';
+    }
+  }
+  let btnSplit = document.getElementById('btnProsesSplit');
+  if(btnSplit && !_sedangLunas){
+    btnSplit.disabled = (bayarDipilih === 'Campur' && (!campurState || !campurState.isPas));
+  }
   let bayarVal = toAngka((document.getElementById('splitBayarInp') || {}).value || 0);
   let kemInfo = document.getElementById('splitKembalianInfo');
   if(kemInfo && bayarDipilih === 'Tunai'){
@@ -927,13 +1159,23 @@ function hitungSplitPreview(){
     else if(bayarVal < h.totalAkhir) kemInfo.innerText = TT('kurang','Kurang') + ' ' + FM(h.totalAkhir - bayarVal);
     else kemInfo.innerText = TT('kembalian','Kembalian') + ' ' + FM(bayarVal - h.totalAkhir);
   }
-  return { chosen, virtualList, h, bayarVal };
+  return { chosen, virtualList, h, bayarVal, campurState };
 }
 async function prosesSplitBill(){
   if(_sedangLunas) return;
-  let { chosen, virtualList, h, bayarVal } = hitungSplitPreview();
+  let { chosen, virtualList, h, bayarVal, campurState } = hitungSplitPreview();
   if(!chosen.length){ alert(TT('pilih','Pilih') + ' item!'); return; }
   if(bayarDipilih === 'Tunai' && bayarVal < h.totalAkhir){ alert(TT('uang_kurang','Uang kurang!') + ' Total ' + FM(h.totalAkhir)); return; }
+  if(bayarDipilih === 'Campur'){
+    if(!campurState || !campurState.isPas){
+      alert('Total bayar campur harus pas dengan ' + FM(h.totalAkhir) + '. Sisa: ' + FM(campurState ? campurState.sisa : h.totalAkhir));
+      return;
+    }
+    if(!navigator.onLine){
+      alert('Bayar Campur butuh koneksi online agar rincian tersimpan.');
+      return;
+    }
+  }
   if(!stafKasirDipilih){
     let stafList = db.stafs.filter(s => s.p === 'Kasir' || s.p === 'Bos');
     stafKasirDipilih = stafList.length ? stafList[0].n : 'Kasir';
@@ -946,6 +1188,8 @@ async function prosesSplitBill(){
     let kem = bayarDipilih === 'Tunai' ? Math.max(0, Math.round((bayarVal - h.totalAkhir) * 100) / 100) : 0;
     let sisaDiskonManual = h.diskonTambahan || 0;
     let serverSplitTotal = 0;
+    let usedSplitParts = bayarDipilih === 'Campur' ? campurState.validRows : [];
+    let planned = [];
     for(let i = 0; i < chosen.length; i++){
       let c = chosen[i];
       let o = c.orig;
@@ -962,48 +1206,114 @@ async function prosesSplitBill(){
         }
       }
       let itemCalc = hitungRincianItemDenganDiskonKasir(partTotalBeforeTax, itemDiscManual, h.tipeOrder);
-      let paidTotal = itemCalc.totalAkhir;
-      if(c.qtyBayar < o.qty){
-        let sisaQty = o.qty - c.qtyBayar;
-        let sisaTotal = Math.round(hd.hAkhir * sisaQty * 100) / 100;
-        let origMeta = typeof window.parseOrderMeta === 'function' ? window.parseOrderMeta(o.rawItems) : {};
-        if(o.grup && !origMeta.g) origMeta.g = o.grup;
-        let splitItems = (typeof window.buildOrderMeta === 'function' && Object.keys(origMeta).length)
-          ? window.buildOrderMeta(origMeta)
-          : (o.rawItems || '');
-        let splitRid = makeRowId();
-        let spPayload = {
+      planned.push({ c, o, hd, itemDiscManual, paidTotal: itemCalc.totalAkhir, totalSen: Math.round(itemCalc.totalAkhir * 100) });
+    }
+    if(bayarDipilih === 'Campur'){
+      let allocs = allocatePartsLocalSen(planned, usedSplitParts);
+      let fullPlanned = [];
+      for(let i = 0; i < planned.length; i++){
+        let pl = planned[i];
+        let oParts = allocs[i] || [];
+        if(pl.c.qtyBayar < pl.o.qty){
+          let sisaQty = pl.o.qty - pl.c.qtyBayar;
+          let sisaTotal = Math.round(pl.hd.hAkhir * sisaQty * 100) / 100;
+          let origMeta = typeof window.parseOrderMeta === 'function' ? window.parseOrderMeta(pl.o.rawItems) : {};
+          if(pl.o.grup && !origMeta.g) origMeta.g = pl.o.grup;
+          let splitItems = (typeof window.buildOrderMeta === 'function' && Object.keys(origMeta).length)
+            ? window.buildOrderMeta(origMeta)
+            : (pl.o.rawItems || '');
+          let splitRid = makeRowId();
+          let spPayload = {
+            kode_warung: KODE,
+            id: pl.o.id,
+            qtyBayar: pl.c.qtyBayar,
+            rowId: splitRid,
+            kasir: stafKasirDipilih,
+            bayar: 'Campur',
+            payment_parts: oParts.map(p => ({ metode: p.metode, amount_sen: p.amount_sen })),
+            total: String(pl.paidTotal),
+            sisaTotal: String(sisaTotal),
+            harga_asli: Math.round(pl.hd.hAsli),
+            diskon: pl.hd.disc,
+            items: splitItems
+          };
+          if(pl.itemDiscManual > 0) spPayload.diskon_manual = String(pl.itemDiscManual);
+          let spRes = await apiPost('/api/order/split', spPayload);
+          catatNoticeHargaServerKasir(spRes, pl.o.menu);
+          let savedSplitTotal = (spRes && spRes.row && spRes.row.total !== undefined) ? toAngka(spRes.row.total) : pl.paidTotal;
+          serverSplitTotal = Math.round((serverSplitTotal + savedSplitTotal) * 100) / 100;
+          pl.o.qty = spRes && spRes.originalRow ? toAngka(spRes.originalRow.qty) : sisaQty;
+          pl.o.total = spRes && spRes.originalRow ? toAngka(spRes.originalRow.total) : sisaTotal;
+        } else {
+          fullPlanned.push({ pl, oParts });
+        }
+      }
+      if(fullPlanned.length){
+        let mergedFullMap = new Map();
+        let fullItems = [];
+        fullPlanned.forEach(({ pl, oParts }) => {
+          let itP = { id: pl.o.id };
+          if(pl.itemDiscManual > 0) itP.diskon_manual = String(pl.itemDiscManual);
+          fullItems.push(itP);
+          oParts.forEach(p => {
+            mergedFullMap.set(p.metode, (mergedFullMap.get(p.metode) || 0) + p.amount_sen);
+          });
+        });
+        let fullParts = Array.from(mergedFullMap.entries()).map(([metode, amount_sen]) => ({ metode, amount_sen }));
+        let mixRes = await apiPost('/api/order/pay-mixed', {
           kode_warung: KODE,
-          id: o.id,
-          qtyBayar: c.qtyBayar,
-          rowId: splitRid,
           kasir: stafKasirDipilih,
-          bayar: bayarDipilih,
-          total: String(paidTotal),
-          sisaTotal: String(sisaTotal),
-          harga_asli: Math.round(hd.hAsli),
-          diskon: hd.disc,
-          items: splitItems
-        };
-        if(itemDiscManual > 0) spPayload.diskon_manual = String(itemDiscManual);
-        let spRes = await apiPost('/api/order/split', spPayload);
-        catatNoticeHargaServerKasir(spRes, o.menu);
-        let savedSplitTotal = (spRes && spRes.row && spRes.row.total !== undefined) ? toAngka(spRes.row.total) : paidTotal;
-        serverSplitTotal = Math.round((serverSplitTotal + savedSplitTotal) * 100) / 100;
-        o.qty = spRes && spRes.originalRow ? toAngka(spRes.originalRow.qty) : sisaQty;
-        o.total = spRes && spRes.originalRow ? toAngka(spRes.originalRow.total) : sisaTotal;
-      } else {
-        let updPayload = { status: 'selesai', kasir: stafKasirDipilih, bayar: bayarDipilih, total: String(paidTotal), harga_asli: Math.round(hd.hAsli), diskon: hd.disc };
-        if(itemDiscManual > 0) updPayload.diskon_manual = String(itemDiscManual);
-        let updatedRow = await updDocAman('orders', o.id, updPayload);
-        let savedTotal = (updatedRow && !updatedRow._offline && updatedRow.total !== undefined) ? toAngka(updatedRow.total) : paidTotal;
-        serverSplitTotal = Math.round((serverSplitTotal + savedTotal) * 100) / 100;
-        o.status = 'selesai';
-        o.kasir = stafKasirDipilih;
-        o.bayar = bayarDipilih;
-        o.total = savedTotal;
-        o.harga_asli = Math.round(hd.hAsli);
-        o.diskon = hd.disc;
+          items: fullItems,
+          payment_parts: fullParts,
+        });
+        let savedFullTot = (mixRes && mixRes.total !== undefined) ? toAngka(mixRes.total) : 0;
+        serverSplitTotal = Math.round((serverSplitTotal + savedFullTot) * 100) / 100;
+      }
+    } else {
+      for(let i = 0; i < planned.length; i++){
+        let { c, o, hd, itemDiscManual, paidTotal } = planned[i];
+        if(c.qtyBayar < o.qty){
+          let sisaQty = o.qty - c.qtyBayar;
+          let sisaTotal = Math.round(hd.hAkhir * sisaQty * 100) / 100;
+          let origMeta = typeof window.parseOrderMeta === 'function' ? window.parseOrderMeta(o.rawItems) : {};
+          if(o.grup && !origMeta.g) origMeta.g = o.grup;
+          let splitItems = (typeof window.buildOrderMeta === 'function' && Object.keys(origMeta).length)
+            ? window.buildOrderMeta(origMeta)
+            : (o.rawItems || '');
+          let splitRid = makeRowId();
+          let spPayload = {
+            kode_warung: KODE,
+            id: o.id,
+            qtyBayar: c.qtyBayar,
+            rowId: splitRid,
+            kasir: stafKasirDipilih,
+            bayar: bayarDipilih,
+            total: String(paidTotal),
+            sisaTotal: String(sisaTotal),
+            harga_asli: Math.round(hd.hAsli),
+            diskon: hd.disc,
+            items: splitItems
+          };
+          if(itemDiscManual > 0) spPayload.diskon_manual = String(itemDiscManual);
+          let spRes = await apiPost('/api/order/split', spPayload);
+          catatNoticeHargaServerKasir(spRes, o.menu);
+          let savedSplitTotal = (spRes && spRes.row && spRes.row.total !== undefined) ? toAngka(spRes.row.total) : paidTotal;
+          serverSplitTotal = Math.round((serverSplitTotal + savedSplitTotal) * 100) / 100;
+          o.qty = spRes && spRes.originalRow ? toAngka(spRes.originalRow.qty) : sisaQty;
+          o.total = spRes && spRes.originalRow ? toAngka(spRes.originalRow.total) : sisaTotal;
+        } else {
+          let updPayload = { status: 'selesai', kasir: stafKasirDipilih, bayar: bayarDipilih, total: String(paidTotal), harga_asli: Math.round(hd.hAsli), diskon: hd.disc };
+          if(itemDiscManual > 0) updPayload.diskon_manual = String(itemDiscManual);
+          let updatedRow = await updDocAman('orders', o.id, updPayload);
+          let savedTotal = (updatedRow && !updatedRow._offline && updatedRow.total !== undefined) ? toAngka(updatedRow.total) : paidTotal;
+          serverSplitTotal = Math.round((serverSplitTotal + savedTotal) * 100) / 100;
+          o.status = 'selesai';
+          o.kasir = stafKasirDipilih;
+          o.bayar = bayarDipilih;
+          o.total = savedTotal;
+          o.harga_asli = Math.round(hd.hAsli);
+          o.diskon = hd.disc;
+        }
       }
     }
     let noticeStr = _lastPriceNoticesKasir.join(' ');
@@ -1013,8 +1323,11 @@ async function prosesSplitBill(){
       h = { ...h, totalAkhir: serverSplitTotal };
       kem = bayarDipilih === 'Tunai' ? Math.max(0, Math.round((bayarVal - h.totalAkhir) * 100) / 100) : 0;
     }
-    await tulisLogKasir('SPLIT_BILL', _splitMeja + ' split total ' + FM(h.totalAkhir) + ' bayar ' + bayarDipilih);
-    strukTerakhir = buatStruk(_splitMeja, virtualList, h, bayarVal, kem, 'SPLIT');
+    let splitBayarLog = bayarDipilih === 'Campur'
+      ? ('Campur (' + usedSplitParts.map(p => p.metode + ' ' + FM(p.amount_sen / 100)).join(', ') + ')')
+      : bayarDipilih;
+    await tulisLogKasir('SPLIT_BILL', _splitMeja + ' split total ' + FM(h.totalAkhir) + ' bayar ' + splitBayarLog);
+    strukTerakhir = buatStruk(_splitMeja, virtualList, h, bayarVal, kem, 'SPLIT', { paymentParts: usedSplitParts });
     tutupSplitBill();
     if(!navigator.onLine){
       try{ localStorage.setItem('km_cache_kasir_' + KODE, JSON.stringify(db)); }catch(e){}
@@ -1032,7 +1345,7 @@ async function prosesSplitBill(){
     alert(TT('gagal','Gagal') + ': ' + errMsg);
     if(navigator.onLine){
       await loadAll(renderKasir).catch(() => {});
-      if(e && e.data && (e.data.code === 'SPLIT_TOTAL_MISMATCH' || e.data.code === 'ORDER_CHANGED' || e.data.code === 'ORDER_LOCKED')){
+      if(e && e.data && (e.data.code === 'SPLIT_TOTAL_MISMATCH' || e.data.code === 'PAYMENT_PARTS_MISMATCH' || e.data.code === 'ORDER_CHANGED' || e.data.code === 'ORDER_LOCKED')){
         bukaSplitBill(_splitMeja);
       }
     }
@@ -1059,10 +1372,20 @@ function hitungShiftHariIni(){
     try{ tgl = new Date(o.created).toLocaleDateString('en-CA', { timeZone: tzWarung() }); }catch(e){}
     if(tgl !== today) return;
     count++;
-    total += o.total || 0;
-    if((o.bayar || 'Tunai') === 'QRIS') qris += o.total || 0;
-    else if(o.bayar === 'Transfer') transfer += o.total || 0;
-    else tunai += o.total || 0;
+    total = Math.round((total + (o.total || 0)) * 100) / 100;
+    let byr = o.bayar || 'Tunai';
+    if(String(byr).toLowerCase() === 'campur' && Array.isArray(o.payment_parts) && o.payment_parts.length){
+      o.payment_parts.forEach(pp => {
+        let pm = String(pp.metode || 'Tunai');
+        let pv = Math.round(((pp.amount_sen !== undefined ? Number(pp.amount_sen) / 100 : Number(pp.amount) || 0)) * 100) / 100;
+        if(pv <= 0) return;
+        if(pm === 'QRIS') qris = Math.round((qris + pv) * 100) / 100;
+        else if(pm === 'Transfer') transfer = Math.round((transfer + pv) * 100) / 100;
+        else tunai = Math.round((tunai + pv) * 100) / 100;
+      });
+    } else if(byr === 'QRIS') qris = Math.round((qris + (o.total || 0)) * 100) / 100;
+    else if(byr === 'Transfer') transfer = Math.round((transfer + (o.total || 0)) * 100) / 100;
+    else tunai = Math.round((tunai + (o.total || 0)) * 100) / 100;
   });
   return { today, tunai, qris, transfer, total, count };
 }
@@ -1627,8 +1950,8 @@ function renderKasir(){
   tampilInfoPajakKasir();
   let stafList = db.stafs.filter(s => s.p === 'Kasir' || s.p === 'Bos');
   document.getElementById('pilihKasirArea').innerHTML = stafList.length ? stafList.map(s => `<button class="btn-ghost ${stafKasirDipilih === s.n ? 'is-active' : ''}" onclick="pilihStafKasir('${escAttr(s.n)}')">${esc(s.n)} ${stafKasirDipilih === s.n ? '•' : ''}</button>`).join('') : '<span class="muted">' + TT('belum_ada','Belum ada') + ' ' + TT('kasir','Kasir') + '</span>';
-  let bayarMap = { Tunai: TT('tunai','Tunai'), QRIS: TT('qris','QRIS'), Transfer: TT('transfer','Transfer') };
-  document.getElementById('pilihBayarArea').innerHTML = ['Tunai', 'QRIS', 'Transfer'].map(b => `<button class="btn-ghost ${bayarDipilih === b ? 'is-active' : ''}" onclick="pilihBayar('${b}')">${esc(bayarMap[b] || b)} ${bayarDipilih === b ? '•' : ''}</button>`).join('');
+  let bayarMap = { Tunai: TT('tunai','Tunai'), QRIS: TT('qris','QRIS'), Transfer: TT('transfer','Transfer'), Campur: TT('campur','Campur') };
+  document.getElementById('pilihBayarArea').innerHTML = ['Tunai', 'QRIS', 'Transfer', 'Campur'].map(b => `<button class="btn-ghost ${bayarDipilih === b ? 'is-active' : ''}" onclick="pilihBayar('${b}')">${esc(bayarMap[b] || b)} ${bayarDipilih === b ? '•' : ''}</button>`).join('');
   let aktif = db.orders.filter(o => o.status !== 'selesai' && o.status !== 'batal' && o.status !== 'tunggu');
   let serverIds = {};
   aktif.forEach(o => { if(o.id) serverIds[o.id] = true; });
@@ -1707,7 +2030,14 @@ function renderKasir(){
     }else{
       itemsHtml = list.map(renderItemRow).join('');
     }
-    return `<div class="meja-kasir"><div class="meja-kasir-head"><div><h3>${esc(meja)}${tipeTag}</h3><span class="muted num">${list.length} item</span></div><div style="display:flex;gap:6px"><button class="btn-ghost" style="min-height:36px;padding:6px 10px;font-size:12px" onclick="bukaPindahMeja('${escAttr(meja)}')">${TT('pindah_meja','Pindah Meja')}</button><button class="btn-ghost" style="min-height:36px;padding:6px 10px;font-size:12px" onclick="bukaSplitBill('${escAttr(meja)}')">${TT('split_bill','Split Bill')}</button></div></div>` + itemsHtml + `<p class="num" style="margin:10px 0 2px"><b>${TT('subtotal','Subtotal')}: ${FM(h.subDiskon)}</b>${h.diskonMenu > 0 ? ` <span class="text-danger">(${TT('hemat_diskon','Hemat dari diskon menu')} ${FM(h.diskonMenu)})</span>` : ''}</p>` + `<p id="mejaRincian_${idx}" class="muted num" style="margin:2px 0">${esc(rincianLines.join(' • '))}</p>` + `<label>${TT('diskon_tambahan','Diskon Tambahan - misal voucher')}</label><input type="number" min="0" step="any" placeholder="0" value="${s.diskon || ''}" oninput="setDiskonMeja('${escAttr(meja)}',this.value,${idx})">` + `<div class="meja-kasir-total-row"><span>${TT('total','TOTAL')}</span><span id="mejaTotal_${idx}">${FM(h.totalAkhir)}</span></div>` + (bayarDipilih === 'Tunai' ? `<label>${TT('uang_bayar','Uang Bayar')}</label><input id="mejaBayarInput_${idx}" type="number" min="0" step="any" placeholder="0" value="${s.bayar || ''}" oninput="setBayarMeja('${escAttr(meja)}',this.value,${idx})"><div class="row" style="margin-top:6px"><button class="btn-ghost" onclick="setBayarPas('${escAttr(meja)}',${idx})">${TT('pas','Pas')}</button><button class="btn-ghost" onclick="setBayarCepat('${escAttr(meja)}',${q1},${idx})">${q1Lbl}</button><button class="btn-ghost" onclick="setBayarCepat('${escAttr(meja)}',${q2},${idx})">${q2Lbl}</button></div><p id="mejaBayarInfo_${idx}" class="${kurang > 0 ? 'text-danger' : 'text-success'} num" style="font-weight:800;margin:8px 0 0">${s.bayar > 0 ? (kurang > 0 ? TT('kurang','Kurang') + ' ' + FM(kurang) : TT('kembalian','Kembalian') + ' ' + FM(kem)) : TT('isi_uang_bayar','Isi uang bayar dulu')}</p>` : `<p class="muted" style="margin:8px 0 0">${esc(bayarMap[bayarDipilih] || bayarDipilih)} - ${TT('tidak_perlu_kembalian','tidak perlu kembalian.')}</p>`) + `<div class="row" style="margin-top:12px"><button id="btnLunas_${idx}" class="btn-primary" onclick="selesaiMeja('${escAttr(meja)}',${idx})">${TT('lunas','Lunas')}</button><button class="btn-ghost" onclick="lihatStruk('${escAttr(meja)}')">${TT('struk','Struk')}</button></div></div>`;
+    let campurStateMeja = bayarDipilih === 'Campur' ? hitungCampurState(s.campurRows, h.totalAkhir) : null;
+    let lunasDisabled = (bayarDipilih === 'Campur' && (!campurStateMeja || !campurStateMeja.isPas)) ? ' disabled' : '';
+    let bayarAreaHtml = bayarDipilih === 'Tunai'
+      ? `<label>${TT('uang_bayar','Uang Bayar')}</label><input id="mejaBayarInput_${idx}" type="number" min="0" step="any" placeholder="0" value="${s.bayar || ''}" oninput="setBayarMeja('${escAttr(meja)}',this.value,${idx})"><div class="row" style="margin-top:6px"><button class="btn-ghost" onclick="setBayarPas('${escAttr(meja)}',${idx})">${TT('pas','Pas')}</button><button class="btn-ghost" onclick="setBayarCepat('${escAttr(meja)}',${q1},${idx})">${q1Lbl}</button><button class="btn-ghost" onclick="setBayarCepat('${escAttr(meja)}',${q2},${idx})">${q2Lbl}</button></div><p id="mejaBayarInfo_${idx}" class="${kurang > 0 ? 'text-danger' : 'text-success'} num" style="font-weight:800;margin:8px 0 0">${s.bayar > 0 ? (kurang > 0 ? TT('kurang','Kurang') + ' ' + FM(kurang) : TT('kembalian','Kembalian') + ' ' + FM(kem)) : TT('isi_uang_bayar','Isi uang bayar dulu')}</p>`
+      : (bayarDipilih === 'Campur'
+        ? renderCampurBlockHtml('meja', meja, s.campurRows, h.totalAkhir, idx)
+        : `<p class="muted" style="margin:8px 0 0">${esc(bayarMap[bayarDipilih] || bayarDipilih)} - ${TT('tidak_perlu_kembalian','tidak perlu kembalian.')}</p>`);
+    return `<div class="meja-kasir"><div class="meja-kasir-head"><div><h3>${esc(meja)}${tipeTag}</h3><span class="muted num">${list.length} item</span></div><div style="display:flex;gap:6px"><button class="btn-ghost" style="min-height:36px;padding:6px 10px;font-size:12px" onclick="bukaPindahMeja('${escAttr(meja)}')">${TT('pindah_meja','Pindah Meja')}</button><button class="btn-ghost" style="min-height:36px;padding:6px 10px;font-size:12px" onclick="bukaSplitBill('${escAttr(meja)}')">${TT('split_bill','Split Bill')}</button></div></div>` + itemsHtml + `<p class="num" style="margin:10px 0 2px"><b>${TT('subtotal','Subtotal')}: ${FM(h.subDiskon)}</b>${h.diskonMenu > 0 ? ` <span class="text-danger">(${TT('hemat_diskon','Hemat dari diskon menu')} ${FM(h.diskonMenu)})</span>` : ''}</p>` + `<p id="mejaRincian_${idx}" class="muted num" style="margin:2px 0">${esc(rincianLines.join(' • '))}</p>` + `<label>${TT('diskon_tambahan','Diskon Tambahan - misal voucher')}</label><input type="number" min="0" step="any" placeholder="0" value="${s.diskon || ''}" oninput="setDiskonMeja('${escAttr(meja)}',this.value,${idx})">` + `<div class="meja-kasir-total-row"><span>${TT('total','TOTAL')}</span><span id="mejaTotal_${idx}">${FM(h.totalAkhir)}</span></div>` + bayarAreaHtml + `<div class="row" style="margin-top:12px"><button id="btnLunas_${idx}" class="btn-primary"${lunasDisabled} onclick="selesaiMeja('${escAttr(meja)}',${idx})">${TT('lunas','Lunas')}</button><button class="btn-ghost" onclick="lihatStruk('${escAttr(meja)}')">${TT('struk','Struk')}</button></div></div>`;
   }).join('');
   let offlineHtml = offlineItems.map(it => {
     let isErr = it.delivery === 'gagal';

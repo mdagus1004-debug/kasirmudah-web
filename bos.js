@@ -815,7 +815,7 @@ let meta = typeof window.parseOrderMeta === 'function' ? window.parseOrderMeta(x
 let id = x.$id || x.id || '';
 let created = x.$createdAt || x.created_at || x.created || '';
 let updatedAt = x.$updatedAt || x.updated_at || created || '';
-return { id: id, meja: x.meja, menu: x.menu, menu_id: x.menu_id || '', qty: Math.max(1, toAngka(x.qty) || 1), status: x.status, created: created, updatedAt: updatedAt, harga: toAngka(x.harga), total: toAngka(x.total), diskon: Math.min(100, Math.max(0, toAngka(x.diskon))), pelayan: x.pelayan || '', kasir: x.kasir || '', bayar: x.bayar || '', catatan: meta.c || '', varian: meta.v || '', tipe: meta.tip || 'dine', grup: meta.g || '', meta: meta };
+return { id: id, meja: x.meja, menu: x.menu, menu_id: x.menu_id || '', qty: Math.max(1, toAngka(x.qty) || 1), status: x.status, created: created, updatedAt: updatedAt, harga: toAngka(x.harga), total: toAngka(x.total), diskon: Math.min(100, Math.max(0, toAngka(x.diskon))), pelayan: x.pelayan || '', kasir: x.kasir || '', bayar: x.bayar || '', payment_parts: Array.isArray(x.payment_parts) ? x.payment_parts : [], catatan: meta.c || '', varian: meta.v || '', tipe: meta.tip || 'dine', grup: meta.g || '', meta: meta };
 }
 function mergePartialOrderBos(existing, d){
 if(d.meja !== undefined && d.menu !== undefined) return mapOrderRowBos(d);
@@ -831,6 +831,7 @@ if(d.diskon !== undefined) next.diskon = Math.min(100, Math.max(0, toAngka(d.dis
 if(d.pelayan !== undefined) next.pelayan = d.pelayan || '';
 if(d.kasir !== undefined) next.kasir = d.kasir || '';
 if(d.bayar !== undefined) next.bayar = d.bayar || '';
+if(Array.isArray(d.payment_parts)) next.payment_parts = d.payment_parts;
 if(d.$updatedAt !== undefined || d.updated_at !== undefined) next.updatedAt = d.$updatedAt || d.updated_at || next.updatedAt;
 if(d.items !== undefined){
 let meta = typeof window.parseOrderMeta === 'function' ? window.parseOrderMeta(d.items) : {};
@@ -1880,7 +1881,7 @@ matched.forEach(o => {
     csvEscapeCell(hrg, true),
     csvEscapeCell(total, true),
     csvEscapeCell(disc, true),
-    csvEscapeCell(o.bayar || 'Tunai', false),
+    csvEscapeCell((String(o.bayar || '').toLowerCase() === 'campur' && Array.isArray(o.payment_parts) && o.payment_parts.length) ? ('Campur (' + o.payment_parts.map(pp => (pp.metode || 'Tunai') + ':' + (Math.round(((Number(pp.amount_sen) || 0) / 100) * 100) / 100)).join(', ') + ')') : (o.bayar || 'Tunai'), false),
     csvEscapeCell(o.kasir || '', false),
     csvEscapeCell(o.pelayan || '', false),
     csvEscapeCell(o.status || 'selesai', false),
@@ -2018,9 +2019,20 @@ delta[ym].modal = Math.round((delta[ym].modal + mdl) * 100) / 100;
 delta[ym].order += 1;
 delta[ym].porsi += (o.qty || 1);
 let byr = o.bayar || 'Tunai';
-if(byr === 'QRIS') delta[ym].qris = Math.round((delta[ym].qris + total) * 100) / 100;
-else if(byr === 'Transfer') delta[ym].transfer = Math.round((delta[ym].transfer + total) * 100) / 100;
-else delta[ym].tunai = Math.round((delta[ym].tunai + total) * 100) / 100;
+if(String(byr).toLowerCase() === 'campur' && Array.isArray(o.payment_parts) && o.payment_parts.length){
+  o.payment_parts.forEach(pp => {
+    let pm = String(pp.metode || 'Tunai');
+    let pv = Math.round(((pp.amount_sen !== undefined ? Number(pp.amount_sen) / 100 : Number(pp.amount) || 0)) * 100) / 100;
+    if(pv <= 0) return;
+    if(pm === 'QRIS') delta[ym].qris = Math.round((delta[ym].qris + pv) * 100) / 100;
+    else if(pm === 'Transfer') delta[ym].transfer = Math.round((delta[ym].transfer + pv) * 100) / 100;
+    else delta[ym].tunai = Math.round((delta[ym].tunai + pv) * 100) / 100;
+  });
+} else {
+  if(byr === 'QRIS') delta[ym].qris = Math.round((delta[ym].qris + total) * 100) / 100;
+  else if(byr === 'Transfer') delta[ym].transfer = Math.round((delta[ym].transfer + total) * 100) / 100;
+  else delta[ym].tunai = Math.round((delta[ym].tunai + total) * 100) / 100;
+}
 });
 return { delta, totalOmset };
 }
@@ -3079,7 +3091,16 @@ if(masuk(tgl)){
 omsetHari += total; orderHari++; modalHari += mdl; totalPorsi += (o.qty || 1); hariList.push({ ...o, total });
 hitungMenu[o.menu] = (hitungMenu[o.menu] || 0) + (o.qty || 1); hitungMeja[o.meja] = (hitungMeja[o.meja] || 0) + 1;
 let ns = o.pelayan || 'Tidak pilih'; hitungStaf[ns] = (hitungStaf[ns] || 0) + 1; if(o.kasir && o.kasir !== o.pelayan) hitungStaf['Kasir: ' + o.kasir] = (hitungStaf['Kasir: ' + o.kasir] || 0) + 1;
-let b = o.bayar || 'Tunai'; hitungBayar[b] = (hitungBayar[b] || 0) + total;
+let b = o.bayar || 'Tunai';
+if(String(b).toLowerCase() === 'campur' && Array.isArray(o.payment_parts) && o.payment_parts.length){
+  o.payment_parts.forEach(pp => {
+    let pm = String(pp.metode || 'Tunai');
+    let pv = Math.round(((pp.amount_sen !== undefined ? Number(pp.amount_sen) / 100 : Number(pp.amount) || 0)) * 100) / 100;
+    if(pv > 0) hitungBayar[pm] = Math.round(((hitungBayar[pm] || 0) + pv) * 100) / 100;
+  });
+} else {
+  hitungBayar[b] = Math.round(((hitungBayar[b] || 0) + total) * 100) / 100;
+}
 let jam = ''; try{ let jStr = new Date(o.created).toLocaleTimeString('id-ID', { timeZone: tzWarung(), hour: '2-digit', hour12: false }); if(jStr === '24') jStr = '00'; jam = jStr + ':00'; }catch(e){ jam = '-'; } hitungJam[jam] = (hitungJam[jam] || 0) + 1;
 let hrg = harga[o.menu] || (o.qty ? Math.round(total / o.qty) : total), mdlS = modal[o.menu] || 0;
 if(!untungPerMenu[o.menu]) untungPerMenu[o.menu] = { qty: 0, omset: 0, modal: 0, untung: 0, harga: hrg, modalSatuan: mdlS };

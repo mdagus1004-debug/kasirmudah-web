@@ -1,9 +1,11 @@
 // worker/pesanan.mjs - Order metadata parsing, tax/service calculation, and server-side order pricing extracted from worker.mjs
 import { ALL_SHOP_ROLES, parseJsonSafe, roundSen } from './helpers.mjs';
 import { parseMenuVarianListServer } from './menu.mjs';
+import { d1All } from './d1.mjs';
 import { broadcastToKedai } from './realtime.mjs';
 
 const ORDER_TOTAL_TOLERANCE = 0.01;
+const MIXED_PAYMENT_METHODS = ['Tunai', 'QRIS', 'Transfer'];
 
 function parseOrderMetaServer(rawItems) {
   if (!rawItems) return {};
@@ -226,8 +228,190 @@ function broadcastOrderUpdates(env, ctx, kode, orders, roles = ALL_SHOP_ROLES) {
   return deduped.length;
 }
 
+function normalizePaymentMethodName(raw) {
+  const s = String(raw || '').trim().toLowerCase();
+  if (s === 'tunai' || s === 'cash') return 'Tunai';
+  if (s === 'qris' || s === 'qr') return 'QRIS';
+  if (s === 'transfer' || s === 'bank') return 'Transfer';
+  return '';
+}
+
+function normalizeMixedPaymentParts(rawParts) {
+  if (!Array.isArray(rawParts) || !rawParts.length) {
+    return { ok: false, code: 'PAYMENT_PARTS_INVALID', error: 'Rincian pembayaran campur wajib diisi.' };
+  }
+  const mergedMap = new Map();
+  const orderKeys = [];
+  let totalSen = 0;
+  for (let i = 0; i < rawParts.length; i++) {
+    const row = rawParts[i];
+    if (!row || typeof row !== 'object') {
+      return { ok: false, code: 'PAYMENT_PARTS_INVALID', error: 'Format baris pembayaran campur tidak valid.' };
+    }
+    const metode = normalizePaymentMethodName(row.metode || row.method || row.bayar);
+    if (!metode) {
+      return { ok: false, code: 'PAYMENT_PARTS_INVALID', error: 'Metode bayar hanya boleh Tunai, QRIS, atau Transfer.' };
+    }
+    let amountSen = 0;
+    if (row.amount_sen !== undefined && row.amount_sen !== null && String(row.amount_sen).trim() !== '') {
+      const numSen = Number(row.amount_sen);
+      if (!Number.isFinite(numSen) || Math.floor(numSen) !== numSen || numSen <= 0) {
+        return { ok: false, code: 'PAYMENT_PARTS_INVALID', error: 'Nominal setiap baris bayar campur harus lebih dari 0.' };
+      }
+      amountSen = numSen;
+    } else {
+      const rawVal = row.amount !== undefined ? row.amount : row.nominal;
+      const numVal = Number(rawVal);
+      if (!Number.isFinite(numVal) || numVal <= 0) {
+        return { ok: false, code: 'PAYMENT_PARTS_INVALID', error: 'Nominal setiap baris bayar campur harus lebih dari 0.' };
+      }
+      amountSen = Math.round(numVal * 100);
+      if (amountSen <= 0) {
+        return { ok: false, code: 'PAYMENT_PARTS_INVALID', error: 'Nominal setiap baris bayar campur harus lebih dari 0.' };
+      }
+    }
+    totalSen += amountSen;
+    if (!mergedMap.has(metode)) {
+      mergedMap.set(metode, amountSen);
+      orderKeys.push(metode);
+    } else {
+      mergedMap.set(metode, mergedMap.get(metode) + amountSen);
+    }
+  }
+  const parts = orderKeys.map((metode) => {
+    const amountSen = mergedMap.get(metode);
+    return { metode, amount_sen: amountSen, amount: roundSen(amountSen / 100) };
+  });
+  return { ok: true, parts, totalSen, total: roundSen(totalSen / 100) };
+}
+
+function allocatePaymentPartsToOrders(orderTargets, parts) {
+  const safeOrders = Array.isArray(orderTargets) ? orderTargets : [];
+  const safeParts = Array.isArray(parts) ? parts : [];
+  let sumOrdersSen = 0;
+  for (const o of safeOrders) sumOrdersSen += Math.max(0, Math.round(Number(o.totalSen) || 0));
+  let sumPartsSen = 0;
+  for (const p of safeParts) sumPartsSen += Math.max(0, Math.round(Number(p.amount_sen) || 0));
+  if (sumOrdersSen !== sumPartsSen) {
+    return {
+      ok: false,
+      code: 'PAYMENT_PARTS_MISMATCH',
+      error: 'Total bayar campur harus sama persis dengan total tagihan.',
+      serverTotalSen: sumOrdersSen,
+      clientTotalSen: sumPartsSen,
+    };
+  }
+  const allocated = [];
+  const pool = safeParts.map((p) => ({ metode: p.metode, rem: Math.round(Number(p.amount_sen) || 0) }));
+  let pIdx = 0;
+  for (const o of safeOrders) {
+    let need = Math.round(Number(o.totalSen) || 0);
+    const oParts = [];
+    while (need > 0 && pIdx < pool.length) {
+      if (pool[pIdx].rem <= 0) { pIdx++; continue; }
+      const take = Math.min(need, pool[pIdx].rem);
+      if (take > 0) {
+        oParts.push({ order_id: o.id, metode: pool[pIdx].metode, amount_sen: take, amount: roundSen(take / 100) });
+        pool[pIdx].rem -= take;
+        need -= take;
+      }
+      if (pool[pIdx].rem <= 0) pIdx++;
+    }
+    allocated.push({ order_id: o.id, parts: oParts });
+  }
+  return { ok: true, allocations: allocated, totalSen: sumOrdersSen };
+}
+
+async function attachPaymentPartsToOrders(env, kode, rows) {
+  if (!env || !env.DB || !Array.isArray(rows) || !rows.length) return rows;
+  const campurIds = [];
+  for (const r of rows) {
+    if (r && String(r.bayar || '').trim().toLowerCase() === 'campur' && r.id) {
+      campurIds.push(String(r.id));
+    }
+  }
+  if (!campurIds.length) return rows;
+  const byOrder = new Map();
+  const chunkSize = 80;
+  for (let i = 0; i < campurIds.length; i += chunkSize) {
+    const chunk = campurIds.slice(i, i + chunkSize);
+    const placeholders = chunk.map(() => '?').join(', ');
+    const ppRows = await d1All(
+      env,
+      'payment_parts',
+      `SELECT id, order_id, metode, amount_sen, payment_ref, created_at FROM payment_parts WHERE kedai = ? AND order_id IN (${placeholders}) ORDER BY created_at ASC, id ASC`,
+      [kode, ...chunk]
+    );
+    for (const pp of ppRows) {
+      const oid = String(pp.order_id || '');
+      if (!oid) continue;
+      if (!byOrder.has(oid)) byOrder.set(oid, []);
+      const amtSen = Math.round(Number(pp.amount_sen) || 0);
+      byOrder.get(oid).push({
+        id: pp.id,
+        order_id: oid,
+        metode: normalizePaymentMethodName(pp.metode) || String(pp.metode || ''),
+        amount_sen: amtSen,
+        amount: roundSen(amtSen / 100),
+        payment_ref: String(pp.payment_ref || ''),
+        created_at: pp.created_at || '',
+      });
+    }
+  }
+  return rows.map((r) => {
+    const oid = String((r && r.id) || '');
+    if (oid && byOrder.has(oid)) {
+      return { ...r, payment_parts: byOrder.get(oid) };
+    }
+    return r;
+  });
+}
+
+function computePaymentBreakdownForOrders(orders) {
+  const totalsSen = { Tunai: 0, QRIS: 0, Transfer: 0 };
+  const extraSen = {};
+  let totalSen = 0;
+  for (const o of (Array.isArray(orders) ? orders : [])) {
+    if (!o || String(o.status || '').toLowerCase() !== 'selesai') continue;
+    const ordTotalSen = Math.round((Number(o.total) || 0) * 100);
+    totalSen += ordTotalSen;
+    const isCampur = String(o.bayar || '').trim().toLowerCase() === 'campur';
+    if (isCampur && Array.isArray(o.payment_parts) && o.payment_parts.length > 0) {
+      for (const pp of o.payment_parts) {
+        const m = normalizePaymentMethodName(pp.metode) || String(pp.metode || 'Tunai');
+        const amtSen = pp.amount_sen !== undefined
+          ? Math.round(Number(pp.amount_sen) || 0)
+          : Math.round((Number(pp.amount) || 0) * 100);
+        if (amtSen <= 0) continue;
+        if (Object.prototype.hasOwnProperty.call(totalsSen, m)) totalsSen[m] += amtSen;
+        else extraSen[m] = (extraSen[m] || 0) + amtSen;
+      }
+    } else {
+      const m = normalizePaymentMethodName(o.bayar) || (String(o.bayar || '').trim() || 'Tunai');
+      if (Object.prototype.hasOwnProperty.call(totalsSen, m)) totalsSen[m] += ordTotalSen;
+      else extraSen[m] = (extraSen[m] || 0) + ordTotalSen;
+    }
+  }
+  const byMetode = {
+    Tunai: roundSen(totalsSen.Tunai / 100),
+    QRIS: roundSen(totalsSen.QRIS / 100),
+    Transfer: roundSen(totalsSen.Transfer / 100),
+  };
+  for (const [k, v] of Object.entries(extraSen)) {
+    byMetode[k] = roundSen(v / 100);
+  }
+  return {
+    tunai: byMetode.Tunai,
+    qris: byMetode.QRIS,
+    transfer: byMetode.Transfer,
+    total: roundSen(totalSen / 100),
+    byMetode,
+  };
+}
+
 export {
   ORDER_TOTAL_TOLERANCE,
+  MIXED_PAYMENT_METHODS,
   isExactSen,
   parseOrderMetaServer,
   mergeOrderMetaPreservingPricing,
@@ -236,4 +420,9 @@ export {
   computeServerOrderPricing,
   computeSnapshotOrderPricing,
   broadcastOrderUpdates,
+  normalizePaymentMethodName,
+  normalizeMixedPaymentParts,
+  allocatePaymentPartsToOrders,
+  attachPaymentPartsToOrders,
+  computePaymentBreakdownForOrders,
 };
