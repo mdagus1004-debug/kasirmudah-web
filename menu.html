@@ -2,6 +2,7 @@
 <title>Menu Digital</title>
 <meta name="theme-color" content="#0f172a">
 <link rel="stylesheet" href="style.css?v=13.0">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <style>
 .lock-box{max-width:440px;margin:48px auto;background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:26px;text-align:center;box-shadow:var(--shadow-sm)}
 .pesanan-card{margin:14px auto 0;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px;box-shadow:var(--shadow-xs)}
@@ -78,6 +79,9 @@
         <span data-i18n="total">Total</span><span id="totalPesanan">RM 0.00</span>
       </div>
       <div class="muted" id="infoStatusPesanan" style="margin-top:6px" data-i18n="info_status_tunggu">Pesanan dengan status ⏳ akan masuk dapur setelah dikonfirmasi pelayan.</div>
+      <div id="caraAResumeWrap" style="display:none;margin-top:10px">
+        <button type="button" class="btn-primary" style="width:100%" id="btnLanjutBayarCaraA" onclick="bukaUlangBayarCaraA()">Lanjutkan Pembayaran Online</button>
+      </div>
     </div>
 
     <div id="gridMenu" class="store-grid"></div>
@@ -158,15 +162,61 @@
   </div>
 </div>
 
+<div id="modalBayarCaraA" class="store-modal" onclick="if(event.target==this) tutupModalCaraA()">
+  <div class="box" style="text-align:center">
+    <h2 id="dynPayTitle" style="margin:0 0 4px;font-size:18px">Pembayaran Online</h2>
+    <p class="muted" id="dynPaySub" style="margin:0 0 12px">Selesaikan pembayaran sebelum waktu habis.</p>
+
+    <div id="dynPayLoading" style="display:none;padding:24px 0">
+      <p class="muted" style="margin:0">Menyiapkan pembayaran...</p>
+    </div>
+
+    <div id="dynPayBody" style="display:none">
+      <div id="dynPayAmount" class="num" style="font-size:30px;font-weight:800;letter-spacing:-0.02em;margin:4px 0">RM 0.00</div>
+      <div id="dynPayCountdown" class="num-mono" style="display:inline-block;margin:6px 0 12px;padding:4px 10px;border-radius:8px;background:var(--surface-subtle);border:1px solid var(--line);font-size:14px;font-weight:700">15:00</div>
+
+      <div id="dynPayQrisWrap" style="display:none;margin:8px auto">
+        <div id="dynPayQrCanvas" style="display:inline-flex;align-items:center;justify-content:center;padding:12px;background:#fff;border:1px solid var(--line);border-radius:12px;min-width:220px;min-height:220px"></div>
+        <img id="dynPayQrImgFallback" src="" alt="QR Pembayaran" referrerpolicy="no-referrer" style="display:none;margin:8px auto;width:220px;max-width:100%;border-radius:10px;border:1px solid var(--line)">
+        <p class="muted" style="margin:8px 0 0;font-size:12.5px">Scan QR di atas dengan aplikasi e-wallet atau mobile banking Anda.</p>
+      </div>
+
+      <div id="dynPayCheckoutWrap" style="display:none;margin:12px 0">
+        <a id="dynPayCheckoutBtn" href="#" target="_blank" rel="noopener noreferrer" class="btn-primary" style="display:flex;align-items:center;justify-content:center;width:100%;text-decoration:none;font-weight:700">Bayar Sekarang</a>
+        <p class="muted" style="margin:8px 0 0;font-size:12.5px">Halaman ini otomatis mengecek status pembayaran setiap 4 detik.</p>
+      </div>
+
+      <p class="muted num-mono" id="dynPayRefText" style="margin:10px 0 0;font-size:11.5px"></p>
+      <p class="muted" id="dynPayPollInfo" style="margin:6px 0 0;font-size:12px">Menunggu konfirmasi pembayaran...</p>
+    </div>
+
+    <div id="dynPayResult" style="display:none;padding:16px 6px">
+      <div id="dynPayResultIcon" style="font-size:40px;margin-bottom:6px">✅</div>
+      <h3 id="dynPayResultTitle" style="margin:0 0 6px;font-size:17px"></h3>
+      <p class="muted" id="dynPayResultDesc" style="margin:0 0 12px"></p>
+      <button type="button" class="btn-primary" style="width:100%" id="dynPayResultAction" onclick="tutupModalCaraA()">OK</button>
+    </div>
+
+    <div id="dynPayError" style="display:none;padding:12px 4px">
+      <p id="dynPayErrorMsg" style="margin:0 0 12px;color:var(--danger);font-weight:600"></p>
+      <button type="button" class="btn-primary" style="width:100%" id="btnFallbackKasir" onclick="pilihBayarKasirDariCaraA()">Bayar di Kasir</button>
+      <button type="button" class="btn-ghost" style="width:100%;margin-top:8px" id="btnCobaLagiCaraA" onclick="cobaLagiCaraA()">Coba Lagi</button>
+    </div>
+
+    <button type="button" class="btn-ghost" style="width:100%;margin-top:10px" id="btnTutupCaraA" onclick="tutupModalCaraA()">Tutup</button>
+  </div>
+</div>
+
 <script src="config.js?v=10.0"></script>
 <script src="license.js?v=10.0"></script>
 <script src="bahasa.js?v=12.0"></script>
 <script>
 window.KM_IS_KATALOG_PAGE = true;
-async function apiKatalog(path, body){
+async function apiKatalog(path, body, extraHeaders){
+  const hdrs = { 'Content-Type': 'application/json', ...(extraHeaders || {}) };
   const res = await fetch(path, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: hdrs,
     body: JSON.stringify({ kode_warung: KODE, source: 'katalog', ...(body || {}) })
   });
   const data = await res.json().catch(() => ({}));
@@ -222,6 +272,285 @@ function tambahPesananAktifId(id){
   simpanPesananAktifIds(_pesananAktifIds.concat([clean]));
 }
 _pesananAktifIds = bacaPesananAktifIds();
+
+const DYN_PAY_POLL_MS = 4000;
+let _caraAStatus = null;
+let _createDynLock = false;
+let _dynPollTimer = null;
+let _dynCountdownTimer = null;
+let _dynCurrentRef = '';
+let _dynCurrentExpiresAt = '';
+let _dynLastOrderIds = [];
+let _dynModalOpen = false;
+let _dynFinished = false;
+function keyMejaSessToken(){ return 'km_meja_sess_tok_' + KODE + '_' + String(MEJA || '').trim(); }
+function keyDynPayRef(){ return 'km_dyn_pay_ref_' + KODE + '_' + String(MEJA || '').trim(); }
+function bacaMejaSessToken(){
+  try{ return String(localStorage.getItem(keyMejaSessToken()) || '').trim(); }catch(_){ return ''; }
+}
+function simpanMejaSessToken(tok){
+  let clean = String(tok || '').trim();
+  if(!clean || !KODE || !MEJA) return;
+  try{ localStorage.setItem(keyMejaSessToken(), clean); }catch(_){}
+}
+function bacaDynPayRef(){
+  try{ return String(localStorage.getItem(keyDynPayRef()) || '').trim(); }catch(_){ return ''; }
+}
+function simpanDynPayRef(ref){
+  try{
+    if(ref && KODE && MEJA) localStorage.setItem(keyDynPayRef(), String(ref).trim());
+    else if(KODE && MEJA) localStorage.removeItem(keyDynPayRef());
+  }catch(_){}
+}
+function formatNominalCaraA(amountSen, currency){
+  let val = (Number(amountSen) || 0) / 100;
+  let cur = String(currency || '').toUpperCase();
+  if(cur === 'IDR'){
+    try{ return 'Rp ' + Math.round(val).toLocaleString('id-ID'); }catch(_){ return 'Rp ' + Math.round(val); }
+  }
+  if(cur === 'MYR'){
+    return 'RM ' + val.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  }
+  return FM(val);
+}
+function isSafeHttpUrl(raw){
+  try{
+    let u = new URL(String(raw || ''));
+    return u.protocol === 'https:' || u.protocol === 'http:';
+  }catch(_){ return false; }
+}
+function hentiPollingCaraA(){
+  if(_dynPollTimer){ clearInterval(_dynPollTimer); _dynPollTimer = null; }
+}
+function hentiCountdownCaraA(){
+  if(_dynCountdownTimer){ clearInterval(_dynCountdownTimer); _dynCountdownTimer = null; }
+}
+function setCaraASection(section){
+  let sLoad = document.getElementById('dynPayLoading');
+  let sBody = document.getElementById('dynPayBody');
+  let sRes = document.getElementById('dynPayResult');
+  let sErr = document.getElementById('dynPayError');
+  if(sLoad) sLoad.style.display = section === 'loading' ? 'block' : 'none';
+  if(sBody) sBody.style.display = section === 'body' ? 'block' : 'none';
+  if(sRes) sRes.style.display = section === 'result' ? 'block' : 'none';
+  if(sErr) sErr.style.display = section === 'error' ? 'block' : 'none';
+}
+function tampilHasilCaraA(status, title, desc, btnLabel, actionMode){
+  hentiPollingCaraA();
+  hentiCountdownCaraA();
+  _dynFinished = true;
+  simpanDynPayRef('');
+  setCaraASection('result');
+  let icon = document.getElementById('dynPayResultIcon');
+  let tEl = document.getElementById('dynPayResultTitle');
+  let dEl = document.getElementById('dynPayResultDesc');
+  let bEl = document.getElementById('dynPayResultAction');
+  let subEl = document.getElementById('dynPaySub');
+  if(subEl) subEl.style.display = 'none';
+  if(icon) icon.innerText = status === 'paid' ? '✅' : (status === 'expired' ? '⏰' : '⚠️');
+  if(tEl) tEl.innerText = title;
+  if(dEl) dEl.innerText = desc || '';
+  if(bEl){
+    bEl.innerText = btnLabel || 'OK';
+    bEl.onclick = function(){
+      tutupModalCaraA();
+      if(actionMode === 'reorder'){
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    };
+  }
+  cekStatusPesananSaya();
+}
+function tampilErrorCaraA(pesan){
+  hentiPollingCaraA();
+  hentiCountdownCaraA();
+  setCaraASection('error');
+  let subEl = document.getElementById('dynPaySub');
+  if(subEl) subEl.style.display = 'none';
+  let errEl = document.getElementById('dynPayErrorMsg');
+  if(errEl) errEl.innerText = pesan || 'Gagal membuat pembayaran online. Anda dapat bayar langsung di kasir.';
+  let btnRetry = document.getElementById('btnCobaLagiCaraA');
+  if(btnRetry) btnRetry.style.display = _dynLastOrderIds.length ? 'block' : 'none';
+}
+function pilihBayarKasirDariCaraA(){
+  hentiPollingCaraA();
+  hentiCountdownCaraA();
+  simpanDynPayRef('');
+  tutupModalCaraA();
+  cekStatusPesananSaya().then(active => { if(active) mulaiPollingStatus(); });
+  alert('Silakan lanjutkan pembayaran langsung di kasir. Pesanan Anda sudah tercatat.');
+}
+function bukaModalCaraA(){
+  _dynModalOpen = true;
+  let m = document.getElementById('modalBayarCaraA');
+  if(m) m.classList.add('open');
+}
+function tutupModalCaraA(){
+  _dynModalOpen = false;
+  hentiPollingCaraA();
+  hentiCountdownCaraA();
+  let m = document.getElementById('modalBayarCaraA');
+  if(m) m.classList.remove('open');
+  renderPesanan();
+}
+function renderQrOrCheckoutCaraA(data){
+  _dynFinished = false;
+  _dynCurrentRef = String(data.payment_ref || '');
+  _dynCurrentExpiresAt = String(data.expires_at || '');
+  simpanDynPayRef(_dynCurrentRef);
+
+  let subEl = document.getElementById('dynPaySub');
+  if(subEl){ subEl.style.display = 'block'; subEl.innerText = 'Selesaikan pembayaran sebelum waktu habis.'; }
+  let amtEl = document.getElementById('dynPayAmount');
+  if(amtEl) amtEl.innerText = formatNominalCaraA(data.amount_sen, data.currency);
+  let refEl = document.getElementById('dynPayRefText');
+  if(refEl) refEl.innerText = _dynCurrentRef ? ('Ref: ' + _dynCurrentRef) : '';
+  let pollEl = document.getElementById('dynPayPollInfo');
+  if(pollEl) pollEl.innerText = 'Menunggu konfirmasi pembayaran...';
+
+  let qrisWrap = document.getElementById('dynPayQrisWrap');
+  let chkWrap = document.getElementById('dynPayCheckoutWrap');
+  let isQris = data.flow === 'qris' || Boolean(data.qr_string);
+  if(isQris){
+    if(qrisWrap) qrisWrap.style.display = 'block';
+    if(chkWrap) chkWrap.style.display = 'none';
+    let qrCanvas = document.getElementById('dynPayQrCanvas');
+    let qrFallback = document.getElementById('dynPayQrImgFallback');
+    if(qrCanvas){ qrCanvas.innerHTML = ''; qrCanvas.style.display = 'inline-flex'; }
+    if(qrFallback) qrFallback.style.display = 'none';
+    if(data.qr_string && typeof QRCode !== 'undefined' && qrCanvas){
+      try{
+        new QRCode(qrCanvas, { text: String(data.qr_string), width: 200, height: 200, correctLevel: QRCode.CorrectLevel.M });
+      }catch(_){
+        if(qrFallback && isSafeHttpUrl(data.qr_url)){
+          qrFallback.src = data.qr_url;
+          qrFallback.style.display = 'block';
+          if(qrCanvas) qrCanvas.style.display = 'none';
+        }
+      }
+    }else if(qrFallback && isSafeHttpUrl(data.qr_url)){
+      qrFallback.src = data.qr_url;
+      qrFallback.style.display = 'block';
+      if(qrCanvas) qrCanvas.style.display = 'none';
+    }else if(qrCanvas){
+      qrCanvas.innerText = String(data.qr_string || 'QR tidak tersedia');
+    }
+  }else{
+    if(qrisWrap) qrisWrap.style.display = 'none';
+    if(chkWrap) chkWrap.style.display = 'block';
+    let btnChk = document.getElementById('dynPayCheckoutBtn');
+    if(btnChk){
+      if(isSafeHttpUrl(data.checkout_url)){
+        btnChk.href = data.checkout_url;
+        btnChk.style.pointerEvents = 'auto';
+        btnChk.style.opacity = '1';
+      }else{
+        btnChk.href = '#';
+        btnChk.style.pointerEvents = 'none';
+        btnChk.style.opacity = '0.5';
+      }
+    }
+  }
+
+  setCaraASection('body');
+  mulaiCountdownCaraA();
+  mulaiPollingCaraA();
+}
+function updateCountdownCaraATick(){
+  let cdEl = document.getElementById('dynPayCountdown');
+  if(!_dynCurrentExpiresAt){ if(cdEl) cdEl.innerText = '--:--'; return; }
+  let msLeft = Date.parse(_dynCurrentExpiresAt) - Date.now();
+  if(!Number.isFinite(msLeft) || msLeft <= 0){
+    if(cdEl) cdEl.innerText = '00:00';
+    hentiCountdownCaraA();
+    cekStatusCaraASekali();
+    return;
+  }
+  let totalSec = Math.ceil(msLeft / 1000);
+  let mm = String(Math.floor(totalSec / 60)).padStart(2, '0');
+  let ss = String(totalSec % 60).padStart(2, '0');
+  if(cdEl) cdEl.innerText = mm + ':' + ss;
+}
+function mulaiCountdownCaraA(){
+  hentiCountdownCaraA();
+  updateCountdownCaraATick();
+  _dynCountdownTimer = setInterval(updateCountdownCaraATick, 1000);
+}
+async function cekStatusCaraASekali(){
+  if(!_dynCurrentRef || _dynFinished) return;
+  let tok = bacaMejaSessToken();
+  if(!tok) return;
+  try{
+    let res = await apiKatalog('/api/payment/check-dynamic', { payment_ref: _dynCurrentRef }, { 'x-meja-token': tok });
+    if(!res || !res.status) return;
+    let st = String(res.status || '').toLowerCase();
+    if(st === 'paid' || st === 'lunas'){
+      tampilHasilCaraA('paid', 'Pembayaran diterima, pesanan masuk dapur', 'Terima kasih! Pesanan Anda sedang diproses.', 'Lihat Pesanan', 'close');
+    }else if(st === 'expired'){
+      tampilHasilCaraA('expired', 'Waktu bayar habis, pesanan dibatalkan', 'Silakan buat pesanan baru jika masih ingin memesan.', 'Pesan Lagi', 'reorder');
+    }else if(st === 'failed'){
+      tampilHasilCaraA('failed', 'Pembayaran gagal', 'Silakan pesan ulang atau bayar langsung di kasir.', 'Pesan Lagi', 'reorder');
+    }else{
+      if(res.expires_at) _dynCurrentExpiresAt = String(res.expires_at);
+    }
+  }catch(_){}
+}
+function mulaiPollingCaraA(){
+  hentiPollingCaraA();
+  if(!_dynCurrentRef || _dynFinished || !isTabVisible()) return;
+  _dynPollTimer = setInterval(() => {
+    if(!_dynModalOpen || _dynFinished || !isTabVisible()){ hentiPollingCaraA(); return; }
+    cekStatusCaraASekali();
+  }, DYN_PAY_POLL_MS);
+}
+async function cekStatusCaraAPublic(){
+  try{
+    let res = await apiKatalog('/api/gateway/config/status-public', {});
+    _caraAStatus = res || { cara_a_aktif: false };
+    return Boolean(_caraAStatus && _caraAStatus.cara_a_aktif);
+  }catch(_){
+    _caraAStatus = { cara_a_aktif: false };
+    return false;
+  }
+}
+async function mulaiBayarCaraA(orderIds){
+  if(_createDynLock) return;
+  let cleanIds = Array.from(new Set((Array.isArray(orderIds) ? orderIds : []).map(x => String(x || '').trim()).filter(Boolean)));
+  let tok = bacaMejaSessToken();
+  _dynLastOrderIds = cleanIds;
+  bukaModalCaraA();
+  setCaraASection('loading');
+  let subEl = document.getElementById('dynPaySub');
+  if(subEl){ subEl.style.display = 'block'; subEl.innerText = 'Menyiapkan tagihan dari server...'; }
+  if(!cleanIds.length || !tok){
+    tampilErrorCaraA('Sesi meja tidak ditemukan. Anda dapat melanjutkan pembayaran langsung di kasir.');
+    return;
+  }
+  _createDynLock = true;
+  let btnResume = document.getElementById('btnLanjutBayarCaraA');
+  if(btnResume) btnResume.disabled = true;
+  try{
+    // Amount TIDAK dikirim dari pelanggan; server yang hitung dari order DB
+    let res = await apiKatalog('/api/payment/create-dynamic', {
+      meja: MEJA,
+      orderIds: cleanIds,
+    }, { 'x-meja-token': tok });
+    renderQrOrCheckoutCaraA(res);
+  }catch(e){
+    tampilErrorCaraA('Pembayaran online sedang bermasalah: ' + ((e && e.message) || 'Coba lagi atau bayar di kasir.'));
+  }finally{
+    _createDynLock = false;
+    if(btnResume) btnResume.disabled = false;
+  }
+}
+function cobaLagiCaraA(){
+  if(_dynLastOrderIds.length) mulaiBayarCaraA(_dynLastOrderIds);
+}
+async function bukaUlangBayarCaraA(){
+  let tungguIds = orders.filter(o => o.meja === MEJA && o.status === 'tunggu').map(o => o.id);
+  if(!tungguIds.length) return;
+  await mulaiBayarCaraA(tungguIds);
+}
 
 try{
   qrCart = JSON.parse(localStorage.getItem('km_qrcart_' + KODE) || '[]');
@@ -526,6 +855,8 @@ async function kirimQrOrder(){
     let batchGrupId = (qrCart.find(it => it._grupId) || {})._grupId || (typeof window.buatNotaGrupId === 'function' ? window.buatNotaGrupId() : ('N-' + Date.now().toString(36).toUpperCase() + '-' + Math.random().toString(36).slice(2, 6).toUpperCase()));
     qrCart.forEach(it => { if(!it._rowId) it._rowId = makeQrRowId(); if(!it._grupId) it._grupId = batchGrupId; });
     simpanQrCart();
+    let batchOrderIds = [];
+    let activeMejaToken = bacaMejaSessToken();
     for(let item of qrCart){
       itemNamaGagal = item.nama || '';
       let m = menus.find(x => item.menuId ? x.id === item.menuId : x.n === item.nama) || menus.find(x => x.n === item.nama);
@@ -553,9 +884,20 @@ async function kirimQrOrder(){
       let noItemsCol = false;
       try{ noItemsCol = sessionStorage.getItem('km_no_items_col_' + KODE) === '1'; }catch(_){}
       if(metaStr && !noItemsCol) payload.items = metaStr;
-      let createdRes = await apiKatalog('/api/order/create', { rowId: item._rowId, data: payload });
+      let reqBody = { rowId: item._rowId, data: payload };
+      let reqHdrs = {};
+      if(activeMejaToken){
+        reqBody.meja_session_token = activeMejaToken;
+        reqHdrs['x-meja-token'] = activeMejaToken;
+      }
+      let createdRes = await apiKatalog('/api/order/create', reqBody, reqHdrs);
+      if(createdRes && createdRes.meja_session_token){
+        activeMejaToken = String(createdRes.meja_session_token).trim();
+        simpanMejaSessToken(activeMejaToken);
+      }
       let createdId = (createdRes && createdRes.row && (createdRes.row.id || createdRes.row.$id)) || item._rowId;
       tambahPesananAktifId(createdId);
+      batchOrderIds.push(createdId);
     }
     localStorage.setItem('km_qr_last_send_' + KODE, String(Date.now()));
     qrCart = [];
@@ -564,7 +906,12 @@ async function kirimQrOrder(){
     tutupQrCart();
     await cekStatusPesananSaya();
     mulaiPollingStatus();
-    alert(TT('pesan_qr_terkirim','Pesanan terkirim! Silakan tunggu pelayan mengonfirmasi pesanan Anda.'));
+    let caraAAktif = await cekStatusCaraAPublic();
+    if(caraAAktif && batchOrderIds.length && bacaMejaSessToken()){
+      await mulaiBayarCaraA(batchOrderIds);
+    }else{
+      alert(TT('pesan_qr_terkirim','Pesanan terkirim! Silakan tunggu pelayan mengonfirmasi pesanan Anda.'));
+    }
   }catch(e){
     let perluRefreshMenu = false;
     if(e && e.insufficientStock && Array.isArray(e.kurang) && e.kurang.length){
@@ -653,6 +1000,11 @@ function renderPesanan(){
     taxEl.innerText = pLines.join(' · ');
   }
   document.getElementById('totalPesanan').innerText=FM(tx.totalAkhir);
+  let resumeWrap = document.getElementById('caraAResumeWrap');
+  if(resumeWrap){
+    let hasTunggu = list.some(o => o.status === 'tunggu');
+    resumeWrap.style.display = (hasTunggu && _caraAStatus && _caraAStatus.cara_a_aktif && bacaMejaSessToken()) ? 'block' : 'none';
+  }
 }
 async function getAll(c){
   try{
@@ -796,6 +1148,7 @@ function hentiPollingStatus(){
 function stopPush(){
   hentiPollingMenu();
   hentiPollingStatus();
+  hentiPollingCaraA();
 }
 function mulaiPollingMenu(){
   if(_pollTimerMenu || !isTabVisible()) return;
@@ -821,6 +1174,10 @@ function onVisibilityChangeKatalog(){
   mulaiPollingMenu();
   if(MEJA && bacaPesananAktifIds().length){
     cekStatusPesananSaya().then(active => { if(active) mulaiPollingStatus(); });
+  }
+  if(_dynModalOpen && _dynCurrentRef && !_dynFinished){
+    cekStatusCaraASekali();
+    mulaiPollingCaraA();
   }
 }
 function startPush(){
@@ -862,6 +1219,27 @@ function startPush(){
   if(typeof window.terapkanTerjemahanOtomatis === 'function') window.terapkanTerjemahanOtomatis();
   await loadAll();
   startPush();
+  let refFromUrl = String(_p.get('ref') || '').trim();
+  let savedRef = refFromUrl || bacaDynPayRef();
+  if(MEJA && savedRef && bacaMejaSessToken()){
+    try{
+      let chk = await apiKatalog('/api/payment/check-dynamic', { payment_ref: savedRef }, { 'x-meja-token': bacaMejaSessToken() });
+      if(chk && chk.ok){
+        bukaModalCaraA();
+        if(chk.status === 'paid' || chk.status === 'lunas'){
+          tampilHasilCaraA('paid', 'Pembayaran diterima, pesanan masuk dapur', 'Terima kasih! Pesanan Anda sedang diproses.', 'Lihat Pesanan', 'close');
+        }else if(chk.status === 'expired'){
+          tampilHasilCaraA('expired', 'Waktu bayar habis, pesanan dibatalkan', 'Silakan buat pesanan baru jika masih ingin memesan.', 'Pesan Lagi', 'reorder');
+        }else if(chk.status === 'pending'){
+          await cekStatusCaraAPublic();
+          renderQrOrCheckoutCaraA({ ...chk, flow: chk.qr_string ? 'qris' : 'checkout_url' });
+        }
+      }
+    }catch(_){}
+  }else if(MEJA && orders.some(o => o.meja === MEJA && o.status === 'tunggu') && bacaMejaSessToken()){
+    await cekStatusCaraAPublic();
+    renderPesanan();
+  }
 })();
 </script>
 </body></html>
