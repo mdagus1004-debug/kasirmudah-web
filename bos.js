@@ -815,7 +815,7 @@ let meta = typeof window.parseOrderMeta === 'function' ? window.parseOrderMeta(x
 let id = x.$id || x.id || '';
 let created = x.$createdAt || x.created_at || x.created || '';
 let updatedAt = x.$updatedAt || x.updated_at || created || '';
-return { id: id, meja: x.meja, menu: x.menu, menu_id: x.menu_id || '', qty: Math.max(1, toAngka(x.qty) || 1), status: x.status, created: created, updatedAt: updatedAt, harga: toAngka(x.harga), total: toAngka(x.total), diskon: Math.min(100, Math.max(0, toAngka(x.diskon))), pelayan: x.pelayan || '', kasir: x.kasir || '', bayar: x.bayar || '', payment_parts: Array.isArray(x.payment_parts) ? x.payment_parts : [], catatan: meta.c || '', varian: meta.v || '', tipe: meta.tip || 'dine', grup: meta.g || '', meta: meta };
+return { id: id, meja: x.meja, menu: x.menu, menu_id: x.menu_id || '', qty: Math.max(1, toAngka(x.qty) || 1), status: x.status, created: created, updatedAt: updatedAt, harga: toAngka(x.harga), total: toAngka(x.total), diskon: Math.min(100, Math.max(0, toAngka(x.diskon))), pelayan: x.pelayan || '', kasir: x.kasir || '', bayar: x.bayar || '', sebab: x.sebab || '', dibatalkan_oleh: x.dibatalkan_oleh || '', payment_parts: Array.isArray(x.payment_parts) ? x.payment_parts : [], catatan: meta.c || '', varian: meta.v || '', tipe: meta.tip || 'dine', grup: meta.g || '', meta: meta };
 }
 function mergePartialOrderBos(existing, d){
 if(d.meja !== undefined && d.menu !== undefined) return mapOrderRowBos(d);
@@ -831,6 +831,8 @@ if(d.diskon !== undefined) next.diskon = Math.min(100, Math.max(0, toAngka(d.dis
 if(d.pelayan !== undefined) next.pelayan = d.pelayan || '';
 if(d.kasir !== undefined) next.kasir = d.kasir || '';
 if(d.bayar !== undefined) next.bayar = d.bayar || '';
+if(d.sebab !== undefined) next.sebab = d.sebab || '';
+if(d.dibatalkan_oleh !== undefined) next.dibatalkan_oleh = d.dibatalkan_oleh || '';
 if(Array.isArray(d.payment_parts)) next.payment_parts = d.payment_parts;
 if(d.$updatedAt !== undefined || d.updated_at !== undefined) next.updatedAt = d.$updatedAt || d.updated_at || next.updatedAt;
 if(d.items !== undefined){
@@ -3176,6 +3178,33 @@ function renderRingkasanAtasBos(hargaMap){
       : TT('ringkasan_stok_aman', 'Stok aman');
   }
 }
+function hitungLaporanBatalBos(list){
+  let perAlasanMap = {};
+  let perStafMap = {};
+  let totalJumlah = 0;
+  let totalNominal = 0;
+  (Array.isArray(list) ? list : []).forEach(o => {
+    if(!o) return;
+    let nominal = Math.round((Number(o.total) || 0) * 100) / 100;
+    let alasan = String(o.sebab || '').trim() || TT('alasan_tidak_tercatat', 'Tidak tercatat');
+    let staf = String(o.dibatalkan_oleh || '').trim() || TT('staf_tidak_tercatat', 'Tidak tercatat');
+    totalJumlah += 1;
+    totalNominal = Math.round((totalNominal + nominal) * 100) / 100;
+    if(!perAlasanMap[alasan]) perAlasanMap[alasan] = { label: alasan, jumlah: 0, nominal: 0 };
+    perAlasanMap[alasan].jumlah += 1;
+    perAlasanMap[alasan].nominal = Math.round((perAlasanMap[alasan].nominal + nominal) * 100) / 100;
+    if(!perStafMap[staf]) perStafMap[staf] = { label: staf, jumlah: 0, nominal: 0 };
+    perStafMap[staf].jumlah += 1;
+    perStafMap[staf].nominal = Math.round((perStafMap[staf].nominal + nominal) * 100) / 100;
+  });
+  let sortFn = (a, b) => (b.jumlah - a.jumlah) || (b.nominal - a.nominal) || a.label.localeCompare(b.label);
+  return {
+    totalJumlah: totalJumlah,
+    totalNominal: totalNominal,
+    perAlasan: Object.values(perAlasanMap).sort(sortFn),
+    perStaf: Object.values(perStafMap).sort(sortFn),
+  };
+}
 function hitungOmset(){
 let harga = {}, modal = {}; db.menus.forEach(m => { harga[m.n] = m.h || 0; modal[m.n] = m.modal || 0; });
 let isRentang = !!(tanggalDari && tanggalSampai); let hariIni = isRentang ? tanggalDari : (tanggalDipilih || tanggalJakartaHariIni(0)); let label = isRentang ? (tanggalDari + ' s/d ' + tanggalSampai) : hariIni;
@@ -3188,7 +3217,7 @@ renderRingkasanAtasBos(harga);
 document.getElementById('labelTanggal').innerText = TT('menampilkan','Menampilkan') + ': ' + label;
 document.getElementById('labelOmsetHari').innerText = isRentang ? TT('omset_rentang','Omzet Rentang') : TT('omset_dipilih','Penjualan Terpilih');
 let omsetHari = 0, orderHari = 0, omsetKem = 0, orderKem = 0, omsetBulan = 0, omsetBulanLalu = 0, omsetTotal = 0, batalHari = 0, modalHari = 0, totalPorsi = 0;
-let hitungMenu = {}, hitungMeja = {}, hitungStaf = {}, hitungBayar = {}, hitungJam = {}, belum = [], hariList = [], omset7 = {}; let untungPerMenu = {};
+let hitungMenu = {}, hitungMeja = {}, hitungStaf = {}, hitungBayar = {}, hitungJam = {}, belum = [], hariList = [], omset7 = {}, batalListHari = []; let untungPerMenu = {};
 for(let i = 6; i >= 0; i--){ omset7[tambahHariJakarta(hariIni, -i)] = 0; }
 let useLaporanPool = !!(ordersLaporanBos && (isRentang || tanggalDipilih));
 let poolLaporan = useLaporanPool ? ordersLaporanBos : db.orders;
@@ -3225,7 +3254,7 @@ if(useRingkasan){
 }
 poolLaporan.forEach(o => {
 let tgl = tanggalJakarta(o.created); let total = o.total > 0 ? o.total : (harga[o.menu] || 0) * (o.qty || 1); let mdl = (modal[o.menu] || 0) * (o.qty || 1);
-if(o.status === 'batal'){ if(masuk(tgl)) batalHari++; return; }
+if(o.status === 'batal'){ if(masuk(tgl)){ batalHari++; batalListHari.push({ ...o, total }); } return; }
 if(o.status !== 'selesai'){ if(masuk(tgl)) belum.push({ ...o, total }); return; }
 if(masuk(tgl)){
 omsetHari += total; orderHari++; modalHari += mdl; totalPorsi += (o.qty || 1); hariList.push({ ...o, total });
@@ -3333,6 +3362,29 @@ let sepi = db.menus.filter(m => !hitungMenu[m.n]).map(m => m.n);
 document.getElementById('menuSepiList').innerHTML = sepi.length ? sepi.map(n => `<div class="item"><b>${esc(n)}</b><span class="muted">0x</span></div>`).join('') : '<p class="muted">-</p>';
 let topStaf = Object.entries(hitungStaf).sort((a, b) => b[1] - a[1]).slice(0, 5); let maxS = topStaf.length ? Math.max(topStaf[0][1], 1) : 1;
 document.getElementById('topStafList').innerHTML = topStaf.length ? topStaf.map(([n, q]) => { let p = Math.max(0, Math.min(100, Math.round((q / maxS) * 100))); return `<div class="bar-row"><span>${esc(n)}</span><div class="bar-bg"><div class="bar-fill" style="width:${p}%"></div></div><b>${q}x</b></div>`; }).join('') : '<p class="muted">' + TT('belum_ada','Belum ada.') + '</p>';
+let lapBatal = hitungLaporanBatalBos(batalListHari);
+let elBatalSum = document.getElementById('laporanBatalSummary');
+if(elBatalSum) elBatalSum.innerText = lapBatal.totalJumlah + ' order • ' + FM(lapBatal.totalNominal);
+let elBatalAlasan = document.getElementById('batalPerAlasanList');
+if(elBatalAlasan){
+  let maxBA = lapBatal.perAlasan.length ? Math.max(lapBatal.perAlasan[0].jumlah, 1) : 1;
+  elBatalAlasan.innerHTML = lapBatal.perAlasan.length
+    ? lapBatal.perAlasan.map(x => {
+      let p = Math.max(0, Math.min(100, Math.round((x.jumlah / maxBA) * 100)));
+      return `<div class="bar-row"><span>${esc(x.label)}</span><div class="bar-bg"><div class="bar-fill" style="width:${p}%"></div></div><b>${x.jumlah}x • ${FM(x.nominal)}</b></div>`;
+    }).join('')
+    : '<p class="muted" style="margin:0">' + TT('belum_ada','Belum ada.') + '</p>';
+}
+let elBatalStaf = document.getElementById('batalPerStafList');
+if(elBatalStaf){
+  let maxBS = lapBatal.perStaf.length ? Math.max(lapBatal.perStaf[0].jumlah, 1) : 1;
+  elBatalStaf.innerHTML = lapBatal.perStaf.length
+    ? lapBatal.perStaf.map(x => {
+      let p = Math.max(0, Math.min(100, Math.round((x.jumlah / maxBS) * 100)));
+      return `<div class="bar-row"><span>${esc(x.label)}</span><div class="bar-bg"><div class="bar-fill" style="width:${p}%"></div></div><b>${x.jumlah}x • ${FM(x.nominal)}</b></div>`;
+    }).join('')
+    : '<p class="muted" style="margin:0">' + TT('belum_ada','Belum ada.') + '</p>';
+}
 let csvBulanEl = document.getElementById('csvBulanPilih');
 if(csvBulanEl && !csvBulanEl.value) csvBulanEl.value = bulanIni;
 function groupOrdersByNota(list){
@@ -3443,11 +3495,15 @@ let o = db.orders.find(x => x.id === id);
 if(!o){ alert('Order tidak ditemukan.'); return; }
 if(o.status === 'selesai'){ tampilFeedbackBos('error', 'Order SELESAI terkunci, tidak bisa dibatalkan!'); return alert('Order SELESAI terkunci, tidak bisa dibatalkan!'); }
 if(o.status === 'batal'){ alert('Order sudah berstatus BATAL.'); return; }
+let sebab = typeof window.pilihAlasanBatal === 'function'
+  ? await window.pilihAlasanBatal({ judul: TT('alasan_batal_order', 'Alasan Batal Order'), deskripsi: o.meja + ' - ' + o.menu + ' x' + o.qty })
+  : '';
+if(!sebab) return;
 setBtnBusy(btn, true, 'Membatalkan...');
 tampilFeedbackBos('loading', 'Membatalkan order "' + o.menu + '"...');
 try{
-await updDoc('orders', id, { status: 'batal' });
-await tulisLog('BATAL_ORDER', o.meja + ' - ' + o.menu + ' x' + o.qty + ' ' + FM(o.total), o.status, 'batal');
+await updDoc('orders', id, { status: 'batal', sebab: sebab });
+await tulisLog('BATAL_ORDER', o.meja + ' - ' + o.menu + ' x' + o.qty + ' ' + FM(o.total) + ' (' + sebab + ')', o.status, 'batal');
 if((await loadAll(hitungOmset)) === false) return;
 let msg = 'Order "' + o.menu + '" berhasil dibatalkan.';
 tampilFeedbackBos('success', msg);

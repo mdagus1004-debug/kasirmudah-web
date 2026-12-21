@@ -158,7 +158,7 @@ async function run() {
 
   // 2. tolak-grup (5 items): 1 batch pre-fetch + 1 batch post-fetch = 2 reads total (vs 10 reads before!)
   resetStats(stats);
-  const tolakRes = await callWorker(env, '/api/order/tolak-grup', { kode_warung: 'CBG1', order_ids: tolakIds }, 'tok_bos');
+  const tolakRes = await callWorker(env, '/api/order/tolak-grup', { kode_warung: 'CBG1', order_ids: tolakIds, sebab: 'Pelanggan batal' }, 'tok_bos');
   assert.equal(tolakRes.status, 200, JSON.stringify(tolakRes.json));
   assert.equal(tolakRes.json.rejectedIds.length, 5);
   assert.equal(tolakRes.json.rows.length, 5);

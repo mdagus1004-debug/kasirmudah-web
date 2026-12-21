@@ -403,7 +403,7 @@ function mapOrderRowPelayan(x){
   let id = x.$id || x.id || '';
   let created = x.$createdAt || x.created_at || x.created || '';
   let updatedAt = x.$updatedAt || x.updated_at || created || '';
-  return { id: id, meja: x.meja, menu: x.menu, menu_id: x.menu_id || '', qty: Math.max(1, toAngka(x.qty) || 1), status: x.status, created: created, updatedAt: updatedAt, harga: toAngka(x.harga), total: toAngka(x.total), pelayan: x.pelayan || '', kasir: x.kasir || '', bayar: x.bayar || '', catatan: meta.c || '', varian: meta.v || '', tipe: meta.tip || 'dine', src: meta.src || '', payClaim: meta.pay || '', grup: meta.g || '', pending_cara_a: Boolean(x.pending_cara_a) };
+  return { id: id, meja: x.meja, menu: x.menu, menu_id: x.menu_id || '', qty: Math.max(1, toAngka(x.qty) || 1), status: x.status, created: created, updatedAt: updatedAt, harga: toAngka(x.harga), total: toAngka(x.total), pelayan: x.pelayan || '', kasir: x.kasir || '', bayar: x.bayar || '', sebab: x.sebab || '', dibatalkan_oleh: x.dibatalkan_oleh || '', catatan: meta.c || '', varian: meta.v || '', tipe: meta.tip || 'dine', src: meta.src || '', payClaim: meta.pay || '', grup: meta.g || '', pending_cara_a: Boolean(x.pending_cara_a) };
 }
 function mergePartialOrderPelayan(existing, d){
   if(d.meja !== undefined && d.menu !== undefined) return mapOrderRowPelayan(d);
@@ -418,6 +418,8 @@ function mergePartialOrderPelayan(existing, d){
   if(d.pelayan !== undefined) next.pelayan = d.pelayan || '';
   if(d.kasir !== undefined) next.kasir = d.kasir || '';
   if(d.bayar !== undefined) next.bayar = d.bayar || '';
+  if(d.sebab !== undefined) next.sebab = d.sebab || '';
+  if(d.dibatalkan_oleh !== undefined) next.dibatalkan_oleh = d.dibatalkan_oleh || '';
   if(d.$updatedAt !== undefined || d.updated_at !== undefined) next.updatedAt = d.$updatedAt || d.updated_at || next.updatedAt;
   if(d.items !== undefined){
     let meta = typeof window.parseOrderMeta === 'function' ? window.parseOrderMeta(d.items) : {};
@@ -817,8 +819,17 @@ async function terimaQrOrder(id){
 async function tolakQrOrder(id){
   let o = db.orders.find(x => x.id === id);
   if(!o || o.status !== 'tunggu') return;
-  await updDocAman('orders', id, { status: 'batal' });
-  if(navigator.onLine) await tulisLogPelayan('TOLAK_QR', o.meja + ' - ' + o.menu + ' x' + o.qty);
+  let sebab = typeof window.pilihAlasanBatal === 'function'
+    ? await window.pilihAlasanBatal({ judul: TT('alasan_tolak_qr', 'Alasan Tolak Order QR'), deskripsi: o.meja + ' - ' + o.menu + ' x' + o.qty, tombolOk: TT('tolak', 'Tolak') })
+    : '';
+  if(!sebab) return;
+  try{
+    await updDocAman('orders', id, { status: 'batal', sebab: sebab });
+  }catch(e){
+    setMsgPelayan((e && e.message) || 'Gagal menolak pesanan.', true);
+    return;
+  }
+  if(navigator.onLine) await tulisLogPelayan('TOLAK_QR', o.meja + ' - ' + o.menu + ' x' + o.qty + ' (' + sebab + ')');
   setMsgPelayan('Order QR ' + o.meja + ' ditolak.', false);
   await loadAll(renderPelayan);
 }
@@ -844,14 +855,18 @@ async function terimaQrMeja(meja, grup){
 async function tolakQrMeja(meja, grup){
   let list = getPendingQrGroupRows(meja, grup || '');
   if(!list.length) return;
-  if(!confirm('Tolak semua ' + list.length + ' pesanan QR untuk ' + meja + (grup ? ' (' + grup + ')' : '') + '?')) return;
+  let sebab = typeof window.pilihAlasanBatal === 'function'
+    ? await window.pilihAlasanBatal({ judul: TT('alasan_tolak_qr_grup', 'Alasan Tolak Grup QR'), deskripsi: 'Tolak semua ' + list.length + ' pesanan QR untuk ' + meja + (grup ? ' (' + grup + ')' : ''), tombolOk: TT('tolak_grup', 'Tolak Grup') })
+    : '';
+  if(!sebab) return;
   try{
     await apiPost('/api/order/tolak-grup', {
       kode_warung: KODE,
       meja: meja,
       grup: grup || '',
       order_ids: list.map(o => o.id),
-      pelayan: stafPelayanDipilih
+      pelayan: stafPelayanDipilih,
+      sebab: sebab
     });
   }catch(e){
     setMsgPelayan(formatMasalahVerifClient(e), true);

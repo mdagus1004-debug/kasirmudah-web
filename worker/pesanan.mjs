@@ -493,9 +493,62 @@ async function dissolveEmptyTableGroups(env, ctx, kode, touchedMejas = []) {
   return dissolved;
 }
 
+const ALASAN_BATAL_LIST = [
+  'Salah pesan',
+  'Pelanggan batal',
+  'Bahan habis',
+  'Salah input',
+  'Lainnya',
+];
+
+function normalisasiAlasanBatal(rawSebab, rawLain = '') {
+  const s = String(rawSebab ?? '').trim().replace(/\s+/g, ' ');
+  const detail = String(rawLain ?? '').trim().replace(/\s+/g, ' ');
+  if (!s) {
+    return {
+      ok: false,
+      code: 'SEBAB_BATAL_REQUIRED',
+      error: 'Alasan batal wajib dipilih: ' + ALASAN_BATAL_LIST.join(', ') + '.',
+    };
+  }
+  const lower = s.toLowerCase();
+  if (lower === 'lainnya') {
+    if (!detail) {
+      return {
+        ok: false,
+        code: 'SEBAB_BATAL_REQUIRED',
+        error: 'Untuk alasan "Lainnya", wajib tuliskan keterangan pembatalan.',
+      };
+    }
+    return { ok: true, sebab: ('Lainnya: ' + detail).slice(0, 160), kategori: 'Lainnya' };
+  }
+  if (lower.startsWith('lainnya:')) {
+    const custom = s.slice('lainnya:'.length).trim() || detail;
+    if (!custom) {
+      return {
+        ok: false,
+        code: 'SEBAB_BATAL_REQUIRED',
+        error: 'Untuk alasan "Lainnya", wajib tuliskan keterangan pembatalan.',
+      };
+    }
+    return { ok: true, sebab: ('Lainnya: ' + custom).slice(0, 160), kategori: 'Lainnya' };
+  }
+  const matched = ALASAN_BATAL_LIST.find((item) => item !== 'Lainnya' && item.toLowerCase() === lower);
+  if (matched) {
+    return { ok: true, sebab: matched, kategori: matched };
+  }
+  return {
+    ok: false,
+    code: 'SEBAB_BATAL_INVALID',
+    error: 'Alasan batal tidak valid. Pilih salah satu: ' + ALASAN_BATAL_LIST.join(', ') + '.',
+  };
+}
+
 export {
   ORDER_TOTAL_TOLERANCE,
   MIXED_PAYMENT_METHODS,
+  ALASAN_BATAL_LIST,
+  normalisasiAlasanBatal,
   isExactSen,
   parseOrderMetaServer,
   mergeOrderMetaPreservingPricing,

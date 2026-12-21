@@ -476,7 +476,7 @@ async function run() {
   const returRes = await callWorker(env, '/api/order/update', {
     kode_warung: kedai,
     id: 'ord_last1_test',
-    data: { status: 'batal' },
+    data: { status: 'batal', sebab: 'Pelanggan batal' },
   }, 'tok_kasir');
   assert.equal(returRes.status, 200, JSON.stringify(returRes.json));
   const v3 = await getV();
@@ -631,7 +631,7 @@ async function run() {
   meja2Tab.localStorage.setItem(`km_qr_active_orders_${kedai}_Meja 2`, JSON.stringify(['ord_meja2_batal']));
   await meja2Tab.waitBoot();
   assert.equal(meja2Tab.getState()._pollTimerStatus, true);
-  await callWorker(env, '/api/order/update', { kode_warung: kedai, id: 'ord_meja2_batal', data: { status: 'batal' } }, 'tok_kasir');
+  await callWorker(env, '/api/order/update', { kode_warung: kedai, id: 'ord_meja2_batal', data: { status: 'batal', sebab: 'Pelanggan batal' } }, 'tok_kasir');
   clock.now += 15000;
   await meja2Tab.fireDueTimers();
   assert.equal(meja2Tab.getState()._pollTimerStatus, false, 'Status polling must stop once batal');

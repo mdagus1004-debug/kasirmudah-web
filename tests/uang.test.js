@@ -6085,7 +6085,7 @@ async function testFondasiStokPutaran1() {
   const batalBaru = await callWorker(worker, env, '/api/order/update', 'POST', {
     kode_warung: KODE,
     id: 'ord_p1_1',
-    data: { status: 'batal' },
+    data: { status: 'batal', sebab: 'Pelanggan batal' },
   }, hPel);
   assert.strictEqual(batalBaru.status, 200);
   assert.strictEqual(env.DB._tables.menus.find((m) => m.id === 'mn_stok_1').stok, 12);
@@ -6107,7 +6107,7 @@ async function testFondasiStokPutaran1() {
   await callWorker(worker, env, '/api/order/update', 'POST', { kode_warung: KODE, id: 'ord_p1_2', data: { status: 'masak' } }, hDap);
   assert.strictEqual(env.DB._tables.menus.find((m) => m.id === 'mn_stok_1').stok, 8);
   const psBeforeCancelMasak = env.DB._tables.pergerakan_stok.length;
-  await callWorker(worker, env, '/api/order/update', 'POST', { kode_warung: KODE, id: 'ord_p1_2', data: { status: 'batal' } }, hBos);
+  await callWorker(worker, env, '/api/order/update', 'POST', { kode_warung: KODE, id: 'ord_p1_2', data: { status: 'batal', sebab: 'Pelanggan batal' } }, hBos);
   assert.strictEqual(env.DB._tables.menus.find((m) => m.id === 'mn_stok_1').stok, 8);
   assert.strictEqual(env.DB._tables.pergerakan_stok.length, psBeforeCancelMasak + 1);
   const psBuangMasak = env.DB._tables.pergerakan_stok[env.DB._tables.pergerakan_stok.length - 1];
@@ -6141,7 +6141,7 @@ async function testFondasiStokPutaran1() {
   });
   assert.strictEqual(qr2.status, 200);
   assert.strictEqual(env.DB._tables.menus.find((m) => m.id === 'mn_stok_1').stok, 6);
-  await callWorker(worker, env, '/api/order/update', 'POST', { kode_warung: KODE, id: 'ord_qr_2', data: { status: 'batal' } }, hPel);
+  await callWorker(worker, env, '/api/order/update', 'POST', { kode_warung: KODE, id: 'ord_qr_2', data: { status: 'batal', sebab: 'Pelanggan batal' } }, hPel);
   assert.strictEqual(env.DB._tables.menus.find((m) => m.id === 'mn_stok_1').stok, 6);
 
   // 9. Split bill lewat /api/order/split tidak menyentuh stok dan tidak mencatat pergerakan_stok
@@ -6420,7 +6420,7 @@ async function testBahanDanRincianPutaran3() {
     data: { meja: 'M3', menu: 'Teh Tawar', menu_id: 'mn_p3_manual', qty: 1, harga: '4000', total: '4000' },
   }, hPel);
   assert.strictEqual(ordBatal.status, 200);
-  await callWorker(worker, env, '/api/order/update', 'POST', { kode_warung: KODE_A, id: 'ord_p3_batal', data: { status: 'batal' } }, hPel);
+  await callWorker(worker, env, '/api/order/update', 'POST', { kode_warung: KODE_A, id: 'ord_p3_batal', data: { status: 'batal', sebab: 'Pelanggan batal' } }, hPel);
   assert.strictEqual(env.DB._tables.menus.find((m) => m.id === 'mn_p3_manual').stok, 10);
   const psBeforeDelBatal = env.DB._tables.pergerakan_stok.length;
   const delBatal = await callWorker(worker, env, '/api/order/delete', 'POST', { kode_warung: KODE_A, id: 'ord_p3_batal' }, hBosA);
@@ -6559,7 +6559,7 @@ async function testBahanDanRincianPutaran3() {
 
   // 7. Batal order 3 sebelum masak -> bahan & porsi kembali + 2 retur bahan + 1 retur menu
   const batalNasi3 = await callWorker(worker, env, '/api/order/update', 'POST', {
-    kode_warung: KODE_A, id: 'ord_p3_nasi3', data: { status: 'batal' },
+    kode_warung: KODE_A, id: 'ord_p3_nasi3', data: { status: 'batal', sebab: 'Pelanggan batal' },
   }, hPel);
   assert.strictEqual(batalNasi3.status, 200);
   assert.strictEqual(env.DB._tables.bahan.find((b) => b.id === 'bh_ayam').stok, 3000);
@@ -6588,7 +6588,7 @@ async function testBahanDanRincianPutaran3() {
     data: { meja: 'M7', menu: 'Nasi Ayam', menu_id: 'mn_p3_nasi', qty: 1, harga: '22000', total: '22000' },
   }, hPel);
   await callWorker(worker, env, '/api/order/update', 'POST', { kode_warung: KODE_A, id: 'ord_p3_masaknasi', data: { status: 'masak' } }, hDap);
-  await callWorker(worker, env, '/api/order/update', 'POST', { kode_warung: KODE_A, id: 'ord_p3_masaknasi', data: { status: 'batal' } }, hBosA);
+  await callWorker(worker, env, '/api/order/update', 'POST', { kode_warung: KODE_A, id: 'ord_p3_masaknasi', data: { status: 'batal', sebab: 'Pelanggan batal' } }, hBosA);
   assert.strictEqual(env.DB._tables.bahan.find((b) => b.id === 'bh_ayam').stok, 2850);
   assert.strictEqual(env.DB._tables.bahan.find((b) => b.id === 'bh_beras').stok, 4800);
   assert.strictEqual(env.DB._tables.menus.find((m) => m.id === 'mn_p3_nasi').stok, 0);
@@ -10976,7 +10976,7 @@ async function testTahap2SatuanDanKonversi() {
 
   // Retur sadar konversi: batal ord_t2_1 -> ayam kembali tepat 2 kilo, porsi kembali 13
   const btlOrd1 = await callWorker(worker, env, '/api/order/update', 'POST', {
-    kode_warung: KODE, id: 'ord_t2_1', data: { status: 'batal' },
+    kode_warung: KODE, id: 'ord_t2_1', data: { status: 'batal', sebab: 'Pelanggan batal' },
   }, hKas);
   assert.strictEqual(btlOrd1.status, 200);
   assert.strictEqual(env.DB._tables.bahan.find((b) => b.id === 'b_t2_ayam').stok, 2);
@@ -10998,7 +10998,7 @@ async function testTahap2SatuanDanKonversi() {
   assert.strictEqual(tepAfter.stok, 1.85);
   assert.strictEqual(String(tepAfter.stok), '1.85');
   // Kembalikan resep m_t2_1 ke Ayam agar 3 menu berbagi Ayam lagi
-  await callWorker(worker, env, '/api/order/update', 'POST', { kode_warung: KODE, id: 'ord_t2_pres', data: { status: 'batal' } }, hKas);
+  await callWorker(worker, env, '/api/order/update', 'POST', { kode_warung: KODE, id: 'ord_t2_pres', data: { status: 'batal', sebab: 'Pelanggan batal' } }, hKas);
   await callWorker(worker, env, '/api/rincian/atur', 'POST', {
     menu_id: 'm_t2_1', rincian: [{ bahan_id: 'b_t2_ayam', qty: 150, satuan: 'gram' }],
   }, hBos);
@@ -11351,7 +11351,7 @@ async function testTahap3AturanStok() {
   }, hKas);
   assert.strictEqual(ordBaru.status, 200);
   assert.strictEqual(env.DB._tables.menus.find((m) => m.id === 'm_t3_porsi_sisa').stok, 2);
-  await callWorker(worker, env, '/api/order/update', 'POST', { kode_warung: KODE, id: 'ord_t3_batal_baru', data: { status: 'batal' } }, hKas);
+  await callWorker(worker, env, '/api/order/update', 'POST', { kode_warung: KODE, id: 'ord_t3_batal_baru', data: { status: 'batal', sebab: 'Pelanggan batal' } }, hKas);
   assert.strictEqual(env.DB._tables.menus.find((m) => m.id === 'm_t3_porsi_sisa').stok, 3, 'Batal dari baru wajib kembalikan stok');
 
   for (const st of ['masak', 'siap', 'antar']) {
@@ -11361,7 +11361,7 @@ async function testTahap3AturanStok() {
       data: { meja: 'M5', menu: 'Es Jeruk', menu_id: 'm_t3_porsi', qty: 1, harga: '6000', total: '6000', status: st },
     }, hKas);
     const stokBefore = env.DB._tables.menus.find((m) => m.id === 'm_t3_porsi').stok;
-    const upd = await callWorker(worker, env, '/api/order/update', 'POST', { kode_warung: KODE, id: oid, data: { status: 'batal' } }, hBos);
+    const upd = await callWorker(worker, env, '/api/order/update', 'POST', { kode_warung: KODE, id: oid, data: { status: 'batal', sebab: 'Pelanggan batal' } }, hBos);
     assert.strictEqual(upd.status, 200);
     assert.strictEqual(env.DB._tables.menus.find((m) => m.id === 'm_t3_porsi').stok, stokBefore, `Batal dari ${st} tidak boleh kembalikan stok`);
     const lastMv = env.DB._tables.pergerakan_stok.slice(-1)[0];
@@ -12234,7 +12234,7 @@ async function testVerifikasiKatalogDanStok() {
   assert.strictEqual(oTolak.status, 200);
   const psBeforeTolak = env.DB._tables.pergerakan_stok.length;
   const tolakRes = await callWorker(worker, env, '/api/order/update', 'POST', {
-    kode_warung: KODE, id: 'vk_ord_tolak', data: { status: 'batal' },
+    kode_warung: KODE, id: 'vk_ord_tolak', data: { status: 'batal', sebab: 'Pelanggan batal' },
   }, hPel);
   assert.strictEqual(tolakRes.status, 200);
   assert.strictEqual(env.DB._tables.menus.find((m) => m.id === 'm_vk_porsi').stok, 5, '(h) Tolak tunggu tidak boleh mengubah stok');
@@ -12247,7 +12247,7 @@ async function testVerifikasiKatalogDanStok() {
   }, hKas);
   assert.strictEqual(oBaruBtl.status, 200);
   assert.strictEqual(env.DB._tables.menus.find((m) => m.id === 'm_vk_porsi').stok, 4);
-  await callWorker(worker, env, '/api/order/update', 'POST', { kode_warung: KODE, id: 'vk_ord_barubtl', data: { status: 'batal' } }, hKas);
+  await callWorker(worker, env, '/api/order/update', 'POST', { kode_warung: KODE, id: 'vk_ord_barubtl', data: { status: 'batal', sebab: 'Pelanggan batal' } }, hKas);
   assert.strictEqual(env.DB._tables.menus.find((m) => m.id === 'm_vk_porsi').stok, 5, '(i) Batal dari baru mengembalikan stok');
 
   const oMasakBtl = await callWorker(worker, env, '/api/order/create', 'POST', {
@@ -12256,7 +12256,7 @@ async function testVerifikasiKatalogDanStok() {
   }, hKas);
   assert.strictEqual(oMasakBtl.status, 200);
   await callWorker(worker, env, '/api/order/update', 'POST', { kode_warung: KODE, id: 'vk_ord_masakbtl', data: { status: 'masak' } }, hDap);
-  await callWorker(worker, env, '/api/order/update', 'POST', { kode_warung: KODE, id: 'vk_ord_masakbtl', data: { status: 'batal' } }, hBos);
+  await callWorker(worker, env, '/api/order/update', 'POST', { kode_warung: KODE, id: 'vk_ord_masakbtl', data: { status: 'batal', sebab: 'Pelanggan batal' } }, hBos);
   assert.strictEqual(env.DB._tables.menus.find((m) => m.id === 'm_vk_porsi').stok, 4, '(i) Batal dari masak tidak mengembalikan stok');
   assert.ok(env.DB._tables.logs.some((l) => l.aksi === 'BATAL_BUANG' && l.detail.includes('Teh Tarik')), '(i) Batal dari masak wajib catat BATAL_BUANG');
 
@@ -12334,7 +12334,7 @@ async function testVerifikasiKatalogDanStok() {
 
   // Tolak grup sekaligus
   const tolakGrpP = await callWorker(worker, env, '/api/order/tolak-grup', 'POST', {
-    kode_warung: KODE, meja: 'M1', grup: gP, kasir: 'Kasir Ani',
+    kode_warung: KODE, meja: 'M1', grup: gP, kasir: 'Kasir Ani', sebab: 'Pelanggan batal',
   }, hKas);
   assert.strictEqual(tolakGrpP.status, 200);
   assert.strictEqual(tolakGrpP.body.rejectedIds.length, 2);
@@ -12425,6 +12425,7 @@ async function testVerifikasiKatalogDanStok() {
   vm.runInContext(`
     db.orders.push({ id: 'vk_kas_ui_2', meja: 'M2', menu: 'Teh Tarik', menu_id: 'm_vk_porsi', qty: 1, status: 'tunggu', harga: 5000, total: 5000, grup: 'G-KAS-TLK', tipe: 'dine', pelayan: 'QR' });
   `, kasWrap.ctx);
+  kasWrap.ctx.window.pilihAlasanBatal = async () => 'Pelanggan batal';
   await vm.runInContext(`tolakQrOrderKasir('vk_kas_ui_2')`, kasWrap.ctx);
   assert.strictEqual(env.DB._tables.orders.find((o) => o.id === 'vk_kas_ui_2').status, 'batal', '(q) Tolak dari kasir bekerja');
 }

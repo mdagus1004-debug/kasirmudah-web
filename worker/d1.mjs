@@ -17,6 +17,8 @@ const D1_COLUMN_MIGRATIONS = {
     kasir: "kasir TEXT NOT NULL DEFAULT ''",
     bayar: "bayar TEXT NOT NULL DEFAULT ''",
     items: "items TEXT NOT NULL DEFAULT ''",
+    sebab: "sebab TEXT NOT NULL DEFAULT ''",
+    dibatalkan_oleh: "dibatalkan_oleh TEXT NOT NULL DEFAULT ''",
     created_at: "created_at TEXT NOT NULL DEFAULT ''",
     updated_at: "updated_at TEXT NOT NULL DEFAULT ''",
   },

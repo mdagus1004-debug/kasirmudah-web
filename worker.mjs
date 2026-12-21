@@ -9,7 +9,7 @@ import { PIN_LOGIN_MAX_ATTEMPTS, checkLoginRateLimit, recordLoginFailure, safeEq
 import { getOtpFromEmail, isResendConfigured, sendTelegramPaymentNotification, answerTelegramCallback, editTelegramMessageText, handleUnhandledErrorSafe, sendBackupAlertEmail, sendBackupAlertTelegram } from './worker/alert.mjs';
 import { PUBLIC_KATALOG_SETTINGS, maskMenuForRole, broadcastMaskedMenuEvent, broadcastMenuUpdates, applyMenuPatchForBos, parseMenuVarianListServer, getShopMenuVersion, bumpShopMenuVersion } from './worker/menu.mjs';
 import { SATUAN_BAHAN_LIST, ALASAN_KURANG_BAHAN_LIST, normalisasiAlasanKurangBahan, normalisasiSatuan, satuanSekeluarga, keBasisSatuan, dariBasisSatuan, decimalToScaledBigInt, scaledBigIntToNumber, preparePergerakanStok, prepareLogStok, formatBahanRow, hitungDetailPorsiDariRincian, hitungPorsiDariRincian, hitungModalDariRincian, hitungInfoResepMenu, hitungUlangPorsiDariBahan, buildReturOrderStokStmts, buildVerifikasiOrdersPlan, getSemakPagiCandidates } from './worker/stok.mjs';
-import { ORDER_TOTAL_TOLERANCE, isExactSen, parseOrderMetaServer, mergeOrderMetaPreservingPricing, hitungPajakDanServiceServer, computeServerOrderPricing, computeSnapshotOrderPricing, broadcastOrderUpdates, normalizeMixedPaymentParts, allocatePaymentPartsToOrders, attachPaymentPartsToOrders, parseTableGroupRow, listActiveTableGroups, dissolveEmptyTableGroups } from './worker/pesanan.mjs';
+import { ORDER_TOTAL_TOLERANCE, ALASAN_BATAL_LIST, normalisasiAlasanBatal, isExactSen, parseOrderMetaServer, mergeOrderMetaPreservingPricing, hitungPajakDanServiceServer, computeServerOrderPricing, computeSnapshotOrderPricing, broadcastOrderUpdates, normalizeMixedPaymentParts, allocatePaymentPartsToOrders, attachPaymentPartsToOrders, parseTableGroupRow, listActiveTableGroups, dissolveEmptyTableGroups } from './worker/pesanan.mjs';
 import { BACKUP_TIMEZONE, getShopCurrency, getShopTimezone, DEFAULT_SHOP_TIMEZONE, buildTzAndCurrencyResult, resolveShopTzAndCurrency, GROW_ALLOWED_BAHASA, normalizeGrowBahasa, getShopBahasa, setShopBahasa } from './worker/toko.mjs';
 import { getGrowTimeBounds, GROW_AI_DEFAULT_BASE_URL, GROW_AI_DEFAULT_MODEL_MAX, GROW_AI_DEFAULT_MODEL_FLASH, GROW_AI_MONTHLY_CAP_RM, GROW_SELECT_SESSION_TTL_MS, GROW_SELECT_MAX_DEPTH, GROW_SELECT_ALLOWED_PINTU, GROW_AI_USD_TO_RM, GROW_AI_MODEL_RATES_USD_PER_1M, GROW_NIGHTLY_CRON, GROW_NIGHTLY_BATCH_SIZE, GROW_MIN_SALES_DAYS_FOR_AI, GROW_AI_MAX_SARAN_HARIAN, GROW_AI_DISKON_MIN, GROW_AI_DISKON_MAX, GROW_AI_HARGA_MIN_RATIO, GROW_AI_HARGA_MAX_RATIO, ensureGrowSaranTable, ensureGrowAiTables, validateGrowAksi, parseGrowAksiSafe, formatGrowSaranRow, writeGrowSaranLog, computeGrowRingkasan, buildGrowSaranKandidat, getGrowModelMax, getGrowModelFlash, getGrowAiBaseUrl, getGrowAiApiKey, getGrowNightlyCursor, setGrowNightlyCursor, recordGrowKeputusan, loadGrowKeputusan30Hari, buildRecentRejectedSaranKeys, computeGrowAiCostRm, getGrowAiMonthlyUsage, recordGrowAiUsage, insertGrowSaranCandidates, computeGrowPeriodTotals, computeGrowSalesDayStats, loadGrowCandidateMaps, getGrowThinDataText, computeGrowSaranOutcomes, validateAiGrowSaranItem, callOpenRouterJson, buildGrowFallbackBriefing, buildGrowDemoBriefing, formatGrowBriefingRow, formatGrowMingguanRow, buildGrowDailySystemPrompt, maybeGenerateGrowWeeklyReport } from './worker/grow.mjs';
 import { getGrowSelectDoors, computeGrowSelectMetrics, pickGrowSelectMostImportant, generateGrowSelectOptionsStep, generateGrowSelectActionStep, formatGrowSelectSessionResponse } from './worker/grow-select.mjs';
@@ -5974,6 +5974,24 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const actorRole = String(actor.oleh_role || auth.role).slice(0, 20);
         const actorOlehStr = (actorNama + ' (' + actorRole + ')').slice(0, 60);
 
+        const isCancellingEarly = patch.status === 'batal' && curStatus !== 'batal';
+        if (isCancellingEarly) {
+          const sebabCheck = normalisasiAlasanBatal(
+            raw?.sebab ?? body?.sebab,
+            raw?.sebab_lain ?? body?.sebab_lain
+          );
+          if (!sebabCheck.ok) {
+            return json({
+              ok: false,
+              code: sebabCheck.code,
+              error: sebabCheck.error,
+              pilihan: ALASAN_BATAL_LIST,
+            }, 400);
+          }
+          patch.sebab = sebabCheck.sebab;
+          patch.dibatalkan_oleh = actorOlehStr;
+        }
+
         const auditLogStmts = [];
         if (priceAdjusted && pricingSnapshot) {
           const expectedLogTotal = isFinishing ? pricingSnapshot.totalDenganPajak : pricingSnapshot.subtotalSetelahDiskon;
@@ -6102,52 +6120,86 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           preloadedFromRetur = plan.preloaded || null;
           verifyMeta = { paksa: plan.isPaksa, logAksi: plan.logAksi, logDetail: plan.logDetail };
         } else if (shouldReturnStock) {
-          const updateOrderStmt = env.DB.prepare('UPDATE orders SET ' + sets.join(', ') + ' WHERE id = ?').bind(...vals);
-          const sebab = String(raw?.sebab ?? body?.sebab ?? ('Batal order dari status ' + curStatus)).trim();
-          const ret = await buildReturOrderStokStmts(env, auth, existing, id, updateOrderStmt, now, sebab);
-          if (ret.didRetur) {
-            await env.DB.batch([...ret.stmts, ...auditLogStmts]);
-            didReturBatch = true;
-            updatedMenusFromRetur = ret.updatedMenus || [];
-            preloadedFromRetur = ret.preloaded || null;
+          const sebab = patch.sebab || String(raw?.sebab ?? body?.sebab ?? '').trim();
+          for (let attempt = 0; attempt < 2; attempt++) {
+            try {
+              const updateOrderStmt = env.DB.prepare('UPDATE orders SET ' + sets.join(', ') + ' WHERE id = ?').bind(...vals);
+              const ret = await buildReturOrderStokStmts(env, auth, existing, id, updateOrderStmt, now, sebab);
+              if (ret.didRetur) {
+                await env.DB.batch([...ret.stmts, ...auditLogStmts]);
+                didReturBatch = true;
+                updatedMenusFromRetur = ret.updatedMenus || [];
+                preloadedFromRetur = ret.preloaded || null;
+              }
+              break;
+            } catch (bErr) {
+              if (attempt === 0 && await tryAutoAddMissingColumns(env, bErr, 'UPDATE orders SET ' + sets.join(', '), 'orders')) {
+                continue;
+              }
+              throw bErr;
+            }
           }
         } else if (shouldLogBuang) {
-          const updateOrderStmt = env.DB.prepare('UPDATE orders SET ' + sets.join(', ') + ' WHERE id = ?').bind(...vals);
-          const sebabRaw = String(raw?.sebab ?? body?.sebab ?? ('Batal order dari status ' + curStatus)).trim();
+          const sebabRaw = patch.sebab || String(raw?.sebab ?? body?.sebab ?? '').trim();
           const mId = existing.menu_id ? String(existing.menu_id) : null;
           let curStok = 0;
           if (mId) {
             const mRow = await getD1RowById(env, 'menus', mId);
             if (mRow) curStok = Number(mRow.stok) || 0;
           }
-          const psStmt = preparePergerakanStok(env, {
-            kedai: auth.kode,
-            menuId: mId,
-            jenis: 'penyesuaian',
-            qty: 0,
-            stokSebelum: curStok,
-            stokSesudah: curStok,
-            sebab: ('Buang: ' + sebabRaw).slice(0, 200),
-            refJenis: 'batal_buang',
-            refId: id,
-            olehRole: actorRole,
-            olehNama: actorNama,
-            now,
-          });
-          const logDetail = (existing.menu || mId || id) + ' x' + (Number(existing.qty) || 0)
-            + ' • batal dari ' + curStatus + ' (buang, stok tidak kembali) • ' + sebabRaw
-            + ' • oleh ' + actorOlehStr + ' • ' + now;
-          const logStmt = prepareLogStok(env, {
-            kedai: auth.kode,
-            aksi: 'BATAL_BUANG',
-            detail: logDetail,
-            oleh: actorOlehStr,
-            dari: curStatus,
-            ke: 'batal',
-            now,
-          });
-          await env.DB.batch([updateOrderStmt, psStmt, logStmt, ...auditLogStmts]);
-          didReturBatch = true;
+          for (let attempt = 0; attempt < 2; attempt++) {
+            try {
+              const updateOrderStmt = env.DB.prepare('UPDATE orders SET ' + sets.join(', ') + ' WHERE id = ?').bind(...vals);
+              const psStmt = preparePergerakanStok(env, {
+                kedai: auth.kode,
+                menuId: mId,
+                jenis: 'penyesuaian',
+                qty: 0,
+                stokSebelum: curStok,
+                stokSesudah: curStok,
+                sebab: ('Buang: ' + sebabRaw).slice(0, 200),
+                refJenis: 'batal_buang',
+                refId: id,
+                olehRole: actorRole,
+                olehNama: actorNama,
+                now,
+              });
+              const logDetail = (existing.menu || mId || id) + ' x' + (Number(existing.qty) || 0)
+                + ' • batal dari ' + curStatus + ' (buang, stok tidak kembali) • ' + sebabRaw
+                + ' • oleh ' + actorOlehStr + ' • ' + now;
+              const logStmt = prepareLogStok(env, {
+                kedai: auth.kode,
+                aksi: 'BATAL_BUANG',
+                detail: logDetail,
+                oleh: actorOlehStr,
+                dari: curStatus,
+                ke: 'batal',
+                now,
+              });
+              await env.DB.batch([updateOrderStmt, psStmt, logStmt, ...auditLogStmts]);
+              didReturBatch = true;
+              break;
+            } catch (bErr) {
+              if (attempt === 0 && await tryAutoAddMissingColumns(env, bErr, 'UPDATE orders SET ' + sets.join(', '), 'orders')) {
+                continue;
+              }
+              throw bErr;
+            }
+          }
+        }
+        if (isCancelling && !shouldReturnStock && !shouldLogBuang) {
+          auditLogStmts.push(
+            prepareLogStok(env, {
+              kedai: auth.kode,
+              aksi: curStatus === 'tunggu' ? 'TOLAK_QR' : 'BATAL_ORDER',
+              detail: ((existing.meja || '-') + ' • ' + (existing.menu || existing.menu_id || id) + ' x' + (Number(existing.qty) || 0)
+                + ' • ' + (patch.sebab || '') + ' • oleh ' + actorOlehStr).slice(0, 255),
+              oleh: actorOlehStr,
+              dari: curStatus,
+              ke: 'batal',
+              now,
+            })
+          );
         }
         let redeemClaimForUpdate = null;
         if (!didReturBatch) {
@@ -6217,8 +6269,18 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
               }
             }
           } else if (auditLogStmts.length && cols.length) {
-            const updStmt = env.DB.prepare('UPDATE orders SET ' + sets.join(', ') + ' WHERE id = ?').bind(...vals);
-            await env.DB.batch([updStmt, ...auditLogStmts]);
+            for (let attempt = 0; attempt < 2; attempt++) {
+              try {
+                const updStmt = env.DB.prepare('UPDATE orders SET ' + sets.join(', ') + ' WHERE id = ?').bind(...vals);
+                await env.DB.batch([updStmt, ...auditLogStmts]);
+                break;
+              } catch (bErr) {
+                if (attempt === 0 && await tryAutoAddMissingColumns(env, bErr, 'UPDATE orders SET ' + sets.join(', '), 'orders')) {
+                  continue;
+                }
+                throw bErr;
+              }
+            }
           } else if (auditLogStmts.length) {
             await env.DB.batch(auditLogStmts);
           } else {
@@ -6492,28 +6554,48 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           return json({ ok: true, rejectedIds: [], rows: [] });
         }
 
+        const sebabCheck = normalisasiAlasanBatal(body?.sebab, body?.sebab_lain);
+        if (!sebabCheck.ok) {
+          return json({
+            ok: false,
+            code: sebabCheck.code,
+            error: sebabCheck.error,
+            pilihan: ALASAN_BATAL_LIST,
+          }, 400);
+        }
+
         const now = new Date().toISOString();
         const actor = getActorFromAuth(auth, body?.pelayan || body?.kasir || '');
         const olehStr = (String(actor.oleh_nama || auth.role.toUpperCase()).slice(0, 40) + ' (' + String(actor.oleh_role || auth.role) + ')').slice(0, 60);
         const mejaLabel = String(targetRows[0].meja || mejaFilter || '-');
         const grupTag = grupFilter ? `grup ${grupFilter} • ` : '';
         const summary = targetRows.map((o) => `${o.menu || o.menu_id} x${Math.max(1, Math.floor(Number(o.qty) || 1))}`).join(', ');
-        const logStmt = prepareLogStok(env, {
-          kedai: auth.kode,
-          aksi: 'TOLAK_QR_GRUP',
-          detail: `${mejaLabel} • ${grupTag}${summary} • ditolak oleh ${olehStr} • ${now}`,
-          oleh: olehStr,
-          dari: 'tunggu',
-          ke: 'batal',
-          now,
-        });
-
-        const stmts = targetRows.map((ord) =>
-          env.DB.prepare("UPDATE orders SET status = 'batal', updated_at = ? WHERE id = ? AND kedai = ? AND status = 'tunggu'")
-            .bind(now, ord.id, auth.kode)
-        );
-        stmts.push(logStmt);
-        const results = await env.DB.batch(stmts);
+        let results = [];
+        for (let attempt = 0; attempt < 2; attempt++) {
+          try {
+            const logStmt = prepareLogStok(env, {
+              kedai: auth.kode,
+              aksi: 'TOLAK_QR_GRUP',
+              detail: `${mejaLabel} • ${grupTag}${summary} • ${sebabCheck.sebab} • ditolak oleh ${olehStr} • ${now}`,
+              oleh: olehStr,
+              dari: 'tunggu',
+              ke: 'batal',
+              now,
+            });
+            const stmts = targetRows.map((ord) =>
+              env.DB.prepare("UPDATE orders SET status = 'batal', sebab = ?, dibatalkan_oleh = ?, updated_at = ? WHERE id = ? AND kedai = ? AND status = 'tunggu'")
+                .bind(sebabCheck.sebab, olehStr, now, ord.id, auth.kode)
+            );
+            stmts.push(logStmt);
+            results = await env.DB.batch(stmts);
+            break;
+          } catch (bErr) {
+            if (attempt === 0 && await tryAutoAddMissingColumns(env, bErr, "UPDATE orders SET status = 'batal', sebab = ?, dibatalkan_oleh = ?, updated_at = ?", 'orders')) {
+              continue;
+            }
+            throw bErr;
+          }
+        }
         const rejectedIds = [];
         for (let i = 0; i < targetRows.length; i++) {
           const ch = results[i] && results[i].meta ? Number(results[i].meta.changes) : 0;

@@ -1283,6 +1283,186 @@
   window.buildOrderMeta = buildOrderMeta;
   window.buatNotaGrupId = buatNotaGrupId;
 
+  // ---------- ALASAN BATAL ORDER (SHARED) ----------
+  var ALASAN_BATAL_LIST = [
+    'Salah pesan',
+    'Pelanggan batal',
+    'Bahan habis',
+    'Salah input',
+    'Lainnya'
+  ];
+  window.ALASAN_BATAL_LIST = ALASAN_BATAL_LIST;
+
+  function pilihAlasanBatal(opts){
+    opts = opts || {};
+    return new Promise(function(resolve){
+      if(typeof document === 'undefined' || !document.body){
+        resolve(null);
+        return;
+      }
+      var existing = document.getElementById('modalAlasanBatal');
+      if(existing && existing.parentNode) existing.parentNode.removeChild(existing);
+
+      var overlay = document.createElement('div');
+      overlay.id = 'modalAlasanBatal';
+      overlay.className = 'modal open';
+      overlay.style.zIndex = '120';
+
+      var box = document.createElement('div');
+      box.className = 'modal-box';
+      box.setAttribute('role', 'dialog');
+      box.setAttribute('aria-modal', 'true');
+
+      var title = document.createElement('h2');
+      title.style.margin = '0 0 6px';
+      title.textContent = opts.judul || TT('pilih_alasan_batal', 'Alasan Pembatalan');
+      box.appendChild(title);
+
+      if(opts.deskripsi){
+        var desc = document.createElement('p');
+        desc.className = 'muted';
+        desc.style.margin = '0 0 12px';
+        desc.style.fontSize = '13px';
+        desc.textContent = String(opts.deskripsi);
+        box.appendChild(desc);
+      }
+
+      var listWrap = document.createElement('div');
+      listWrap.style.display = 'flex';
+      listWrap.style.flexDirection = 'column';
+      listWrap.style.gap = '8px';
+
+      var selected = '';
+      var optionBtns = [];
+
+      var lainWrap = document.createElement('div');
+      lainWrap.style.marginTop = '10px';
+      lainWrap.style.display = 'none';
+
+      var lainLabel = document.createElement('label');
+      lainLabel.setAttribute('for', 'inputAlasanBatalLain');
+      lainLabel.textContent = TT('alasan_batal_lain_label', 'Tulis alasan pembatalan');
+      lainLabel.style.display = 'block';
+      lainLabel.style.marginBottom = '4px';
+      lainLabel.style.fontSize = '13px';
+
+      var lainInput = document.createElement('input');
+      lainInput.id = 'inputAlasanBatalLain';
+      lainInput.type = 'text';
+      lainInput.maxLength = 140;
+      lainInput.placeholder = TT('alasan_batal_lain_ph', 'Contoh: Tamu pindah ruangan / pesanan dobel');
+      lainInput.style.width = '100%';
+      lainWrap.appendChild(lainLabel);
+      lainWrap.appendChild(lainInput);
+
+      var errEl = document.createElement('p');
+      errEl.id = 'errAlasanBatal';
+      errEl.className = 'text-danger';
+      errEl.style.margin = '8px 0 0';
+      errEl.style.fontSize = '12.5px';
+      errEl.style.display = 'none';
+
+      function updateBtnStyles(){
+        optionBtns.forEach(function(item){
+          var active = item.value === selected;
+          item.btn.className = active ? 'btn-primary' : 'btn-ghost';
+          item.btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+        });
+        lainWrap.style.display = selected === 'Lainnya' ? 'block' : 'none';
+        if(selected === 'Lainnya'){
+          try{ lainInput.focus(); }catch(_){}
+        }
+        errEl.style.display = 'none';
+        errEl.textContent = '';
+      }
+
+      ALASAN_BATAL_LIST.forEach(function(alasan){
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn-ghost';
+        btn.style.width = '100%';
+        btn.style.textAlign = 'left';
+        btn.style.justifyContent = 'flex-start';
+        btn.textContent = alasan;
+        btn.addEventListener('click', function(){
+          selected = alasan;
+          updateBtnStyles();
+        });
+        optionBtns.push({ value: alasan, btn: btn });
+        listWrap.appendChild(btn);
+      });
+
+      box.appendChild(listWrap);
+      box.appendChild(lainWrap);
+      box.appendChild(errEl);
+
+      var actRow = document.createElement('div');
+      actRow.className = 'row';
+      actRow.style.gap = '8px';
+      actRow.style.marginTop = '14px';
+
+      var btnTutup = document.createElement('button');
+      btnTutup.type = 'button';
+      btnTutup.className = 'btn-ghost';
+      btnTutup.style.flex = '1';
+      btnTutup.textContent = TT('tutup', 'Tutup');
+
+      var btnOk = document.createElement('button');
+      btnOk.type = 'button';
+      btnOk.className = 'btn-danger';
+      btnOk.style.flex = '1';
+      btnOk.textContent = opts.tombolOk || TT('konfirmasi_batal', 'Konfirmasi Batal');
+
+      actRow.appendChild(btnTutup);
+      actRow.appendChild(btnOk);
+      box.appendChild(actRow);
+      overlay.appendChild(box);
+      document.body.appendChild(overlay);
+
+      var settled = false;
+      function cleanup(val){
+        if(settled) return;
+        settled = true;
+        document.removeEventListener('keydown', onKey);
+        if(overlay.parentNode) overlay.parentNode.removeChild(overlay);
+        resolve(val);
+      }
+      function submit(){
+        if(!selected){
+          errEl.textContent = TT('alasan_batal_wajib', 'Pilih alasan batal dulu.');
+          errEl.style.display = 'block';
+          return;
+        }
+        if(selected === 'Lainnya'){
+          var ket = String(lainInput.value || '').trim().replace(/\s+/g, ' ');
+          if(!ket){
+            errEl.textContent = TT('alasan_batal_lain_wajib', 'Tuliskan keterangan untuk alasan "Lainnya".');
+            errEl.style.display = 'block';
+            try{ lainInput.focus(); }catch(_){}
+            return;
+          }
+          cleanup(('Lainnya: ' + ket).slice(0, 160));
+          return;
+        }
+        cleanup(selected);
+      }
+      function onKey(ev){
+        if(ev.key === 'Escape') cleanup(null);
+        else if(ev.key === 'Enter' && selected === 'Lainnya' && document.activeElement === lainInput){
+          ev.preventDefault();
+          submit();
+        }
+      }
+      btnTutup.addEventListener('click', function(){ cleanup(null); });
+      btnOk.addEventListener('click', submit);
+      overlay.addEventListener('click', function(ev){
+        if(ev.target === overlay) cleanup(null);
+      });
+      document.addEventListener('keydown', onKey);
+    });
+  }
+  window.pilihAlasanBatal = pilihAlasanBatal;
+
   // ---------- AUDIO BEEP NOTIFIKASI ----------
   function playNotifBeep(freq){
     try{

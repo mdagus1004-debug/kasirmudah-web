@@ -21,6 +21,8 @@ CREATE TABLE IF NOT EXISTS orders (
   kasir TEXT NOT NULL DEFAULT '',
   bayar TEXT NOT NULL DEFAULT '',
   items TEXT NOT NULL DEFAULT '',
+  sebab TEXT NOT NULL DEFAULT '',
+  dibatalkan_oleh TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
