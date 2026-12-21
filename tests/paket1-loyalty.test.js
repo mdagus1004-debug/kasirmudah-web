@@ -300,7 +300,7 @@ async function runTests() {
     });
     assert.strictEqual(bal.status, 200);
     assert.strictEqual(bal.data.found, true);
-    assert.strictEqual(bal.data.phone_norm, '0123456789');
+    assert.strictEqual(bal.data.phone_norm, '60123456789');
     assert.strictEqual(bal.data.poin_saldo, 4);
   });
 

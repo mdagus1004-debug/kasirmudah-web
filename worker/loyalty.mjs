@@ -1,6 +1,7 @@
 // worker/loyalty.mjs - Pengaturan & perolehan poin loyalty pelanggan per kedai (langkah 1: earn + cek saldo)
 import { isDuplicateConstraintError, makeRowIdSafe } from './helpers.mjs';
 import { d1First, d1Run } from './d1.mjs';
+import { getShopNegara } from './toko.mjs';
 
 const DEFAULT_LOYALTY_CONFIG = Object.freeze({
   aktif: 0,
@@ -16,10 +17,37 @@ function isMissingLoyaltyTableError(err) {
   return /no such table/i.test(msg) && /loyalty_/i.test(msg);
 }
 
-function normalizePhone(raw) {
-  const digits = String(raw ?? '').replace(/\D+/g, '');
+function normalizePhone(raw, kodeHp = '') {
+  let digits = String(raw ?? '').replace(/\D+/g, '');
+  if (!digits) return '';
+  const cc = String(kodeHp || '').replace(/\D+/g, '');
+  if (cc) {
+    if (digits.startsWith('00')) digits = digits.slice(2);
+    if (digits.startsWith(cc + '0')) {
+      digits = cc + digits.slice(cc.length + 1);
+    } else if (digits.startsWith('0')) {
+      digits = cc + digits.slice(1);
+    }
+  }
   if (digits.length < 7 || digits.length > 16) return '';
   return digits;
+}
+
+function getLegacyLocalPhoneAlt(phoneNorm, kodeHp) {
+  const cc = String(kodeHp || '').replace(/\D+/g, '');
+  if (!cc || !phoneNorm || !phoneNorm.startsWith(cc)) return '';
+  const rest = phoneNorm.slice(cc.length);
+  if (!rest || rest.startsWith('0')) return '';
+  return '0' + rest;
+}
+
+async function resolveShopKodeHp(env, kode) {
+  if (!env?.DB || !kode) return '60';
+  try {
+    const info = await getShopNegara(env, kode);
+    if (info && info.kode_hp) return String(info.kode_hp).replace(/\D+/g, '') || '60';
+  } catch (_) {}
+  return '60';
 }
 
 function formatLoyaltyConfig(row, kode = '') {
@@ -193,7 +221,8 @@ async function validateLoyaltyRedeem(env, kode, { phone, poin, maxDiscountSen = 
   if (parsed.poin <= 0) return { ok: true, skipped: true, poin: 0, potonganSen: 0, potongan: 0 };
 
   const cleanKode = String(kode || '').trim().toUpperCase();
-  const phoneNorm = normalizePhone(phone);
+  const kodeHp = await resolveShopKodeHp(env, cleanKode);
+  const phoneNorm = normalizePhone(phone, kodeHp);
   if (!phoneNorm) {
     return { ok: false, status: 400, code: 'LOYALTY_PHONE_REQUIRED', error: 'Nomor HP wajib diisi untuk menukar poin.' };
   }
@@ -225,6 +254,17 @@ async function validateLoyaltyRedeem(env, kode, { phone, poin, maxDiscountSen = 
       'SELECT * FROM loyalty_customers WHERE kedai = ? AND phone_norm = ? LIMIT 1',
       [cleanKode, phoneNorm]
     );
+    if (!cust) {
+      const legacyAlt = getLegacyLocalPhoneAlt(phoneNorm, kodeHp);
+      if (legacyAlt) {
+        cust = await d1First(
+          env,
+          'loyalty_customers',
+          'SELECT * FROM loyalty_customers WHERE kedai = ? AND phone_norm = ? LIMIT 1',
+          [cleanKode, legacyAlt]
+        );
+      }
+    }
   } catch (err) {
     if (isMissingLoyaltyTableError(err)) {
       return { ok: false, status: 409, code: 'LOYALTY_INSUFFICIENT', error: 'Saldo poin tidak cukup.' };
@@ -341,17 +381,29 @@ async function rollbackRedeemPoints(env, kode, claim) {
 
 async function getLoyaltyCustomerByPhone(env, kode, rawPhone) {
   const cleanKode = String(kode || '').trim().toUpperCase();
-  const phoneNorm = normalizePhone(rawPhone);
+  const kodeHp = await resolveShopKodeHp(env, cleanKode);
+  const phoneNorm = normalizePhone(rawPhone, kodeHp);
   if (!phoneNorm) {
     return { ok: false, status: 400, error: 'Nomor HP tidak valid (7–16 digit).' };
   }
   try {
-    const row = await d1First(
+    let row = await d1First(
       env,
       'loyalty_customers',
       'SELECT * FROM loyalty_customers WHERE kedai = ? AND phone_norm = ? LIMIT 1',
       [cleanKode, phoneNorm]
     );
+    if (!row) {
+      const legacyAlt = getLegacyLocalPhoneAlt(phoneNorm, kodeHp);
+      if (legacyAlt) {
+        row = await d1First(
+          env,
+          'loyalty_customers',
+          'SELECT * FROM loyalty_customers WHERE kedai = ? AND phone_norm = ? LIMIT 1',
+          [cleanKode, legacyAlt]
+        );
+      }
+    }
     if (!row) {
       return {
         ok: true,
@@ -419,7 +471,8 @@ function allocatePointsAcrossOrders(items, totalPoin) {
 
 async function awardLoyaltyPoints(env, kode, { phone, nama = '', orders = [], source = '' } = {}) {
   const cleanKode = String(kode || '').trim().toUpperCase();
-  const phoneNorm = normalizePhone(phone);
+  const kodeHp = await resolveShopKodeHp(env, cleanKode);
+  const phoneNorm = normalizePhone(phone, kodeHp);
   if (!env?.DB || !cleanKode) return { earned: 0, skipped: true, reason: 'missing_env' };
   if (!phoneNorm) return { earned: 0, skipped: true, reason: 'no_phone' };
 
@@ -470,19 +523,38 @@ async function awardLoyaltyPoints(env, kode, { phone, nama = '', orders = [], so
     const now = new Date().toISOString();
     const cleanNama = String(nama || '').trim().slice(0, 60);
 
-    // Pastikan pelanggan terdaftar
-    const custNewId = makeRowIdSafe('lc_' + cleanKode + '_' + phoneNorm);
-    await d1Run(
-      env,
-      'INSERT OR IGNORE INTO loyalty_customers (id, kedai, phone_norm, nama, poin_saldo, total_belanja_sen, total_kunjungan, created_at, updated_at) VALUES (?, ?, ?, ?, 0, 0, 0, ?, ?)',
-      [custNewId, cleanKode, phoneNorm, cleanNama, now, now]
-    );
-    const cust = await d1First(
+    // Pastikan pelanggan terdaftar (cek format baru dulu, lalu fallback format lokal lama agar tidak terpecah jadi 2 orang)
+    let cust = await d1First(
       env,
       'loyalty_customers',
       'SELECT * FROM loyalty_customers WHERE kedai = ? AND phone_norm = ? LIMIT 1',
       [cleanKode, phoneNorm]
     );
+    if (!cust) {
+      const legacyAlt = getLegacyLocalPhoneAlt(phoneNorm, kodeHp);
+      if (legacyAlt) {
+        cust = await d1First(
+          env,
+          'loyalty_customers',
+          'SELECT * FROM loyalty_customers WHERE kedai = ? AND phone_norm = ? LIMIT 1',
+          [cleanKode, legacyAlt]
+        );
+      }
+    }
+    if (!cust) {
+      const custNewId = makeRowIdSafe('lc_' + cleanKode + '_' + phoneNorm);
+      await d1Run(
+        env,
+        'INSERT OR IGNORE INTO loyalty_customers (id, kedai, phone_norm, nama, poin_saldo, total_belanja_sen, total_kunjungan, created_at, updated_at) VALUES (?, ?, ?, ?, 0, 0, 0, ?, ?)',
+        [custNewId, cleanKode, phoneNorm, cleanNama, now, now]
+      );
+      cust = await d1First(
+        env,
+        'loyalty_customers',
+        'SELECT * FROM loyalty_customers WHERE kedai = ? AND phone_norm = ? LIMIT 1',
+        [cleanKode, phoneNorm]
+      );
+    }
     if (!cust || !cust.id) {
       return { earned: 0, skipped: true, reason: 'customer_missing', phone_norm: phoneNorm };
     }

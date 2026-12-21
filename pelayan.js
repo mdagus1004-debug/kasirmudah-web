@@ -386,7 +386,7 @@ function stokSisaTanpaKeranjang(nama){
 
 let _loadedOncePelayan = false;
 function formatWaktuPelayan(ts){
-  return window.formatWaktuSnapshot ? window.formatWaktuSnapshot(ts, tzWarung()) : new Date(ts || Date.now()).toLocaleTimeString('id-ID', { timeZone: tzWarung() });
+  return window.formatWaktuSnapshot ? window.formatWaktuSnapshot(ts, tzWarung()) : new Date(ts || Date.now()).toLocaleTimeString(typeof window.getLocaleTanggalBahasa === 'function' ? window.getLocaleTanggalBahasa() : 'ms-MY', { timeZone: tzWarung() });
 }
 function bersihkanCacheLokal(){
   Promise.resolve(window.bersihkanSemuaCache ? window.bersihkanSemuaCache(KODE) : false).then(() => {

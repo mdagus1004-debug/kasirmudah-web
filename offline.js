@@ -325,7 +325,8 @@
     if(!n) return '-';
     try{
       var zone = (tz || (window.getTimezoneWarung ? window.getTimezoneWarung() : '') || 'Asia/Jakarta');
-      return new Date(n).toLocaleString('id-ID', {
+      var loc = (typeof window.getLocaleTanggalBahasa === 'function') ? window.getLocaleTanggalBahasa() : 'ms-MY';
+      return new Date(n).toLocaleString(loc, {
         timeZone: zone,
         day: '2-digit',
         month: '2-digit',

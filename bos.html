@@ -589,6 +589,17 @@
         <div style="display:flex;flex-direction:column;gap:14px">
           <div class="card" style="margin-bottom:0">
             <h2 id="txtBahasaMataUang"><span data-i18n="bahasa">Bahasa</span> & <span data-i18n="mata_uang">Mata Uang</span></h2>
+            <div style="margin-bottom:12px;padding-bottom:12px;border-bottom:1px solid var(--line-soft)">
+              <label for="negaraWarungSelect">Negara Kedai</label>
+              <div class="row" style="margin-top:4px;gap:6px">
+                <select id="negaraWarungSelect" style="flex:1">
+                  <option value="MY">Malaysia (RM, MYT, SST, Billplz, +60)</option>
+                  <option value="ID">Indonesia (Rp, WIB, PPN, Midtrans, +62)</option>
+                </select>
+                <button type="button" class="btn-primary" id="btnSimpanNegara" onclick="mintaGantiNegaraBos(this)" style="white-space:nowrap">Simpan Negara</button>
+              </div>
+              <p class="muted" id="negaraWarungInfo" style="margin:6px 0 0">-</p>
+            </div>
             <label data-i18n="bahasa_hp_info">Bahasa - ikut perangkat ini (3 saja)</label>
             <div id="pilihBahasa"><select id="pilihBahasaBos" onchange="setBahasa3(this.value)" style="width:100%"><option value="ms">🇲🇾 Bahasa Melayu</option><option value="id">🇮🇩 Bahasa Indonesia</option><option value="en">🇬🇧 English</option></select></div>
             <label data-i18n="mata_uang_warung_info">Mata Uang - ikut toko, semua perangkat sama</label>
@@ -1014,6 +1025,19 @@
     <div class="row" style="margin-top:14px;gap:8px">
       <button type="button" class="btn-ghost" onclick="tutupModalSinkronMenu()">Tutup</button>
       <button type="button" class="btn-primary" id="btnTerapkanSinkronMenu" onclick="terapkanSinkronMenu(this)">Terapkan Sinkron</button>
+    </div>
+  </div>
+</div>
+
+<div id="modalKonfirmasiNegara" class="modal modal-sheet no-print" onclick="if(event.target===this)tutupKonfirmasiNegara()">
+  <div class="modal-box" style="max-width:460px;text-align:left">
+    <h2 style="margin:0 0 6px;font-size:17px">Konfirmasi Ganti Negara Kedai</h2>
+    <p id="konfirmasiNegaraText" class="muted" style="margin:0 0 10px;font-size:13px">-</p>
+    <div id="konfirmasiNegaraRincian" style="font-size:13px;padding:10px;border:1px solid var(--line-soft);border-radius:10px;margin-bottom:12px"></div>
+    <p class="muted" style="margin:0 0 12px;font-size:12px">Sesudahnya, Anda tetap bisa mengubah mata uang, zona waktu, pajak, atau gateway satu per satu secara manual.</p>
+    <div class="row" style="gap:8px">
+      <button type="button" class="btn-ghost" onclick="tutupKonfirmasiNegara()">Batal</button>
+      <button type="button" class="btn-primary" id="btnKonfirmasiGantiNegara" onclick="terapkanGantiNegaraBos(this)">Ya, Ganti Negara</button>
     </div>
   </div>
 </div>

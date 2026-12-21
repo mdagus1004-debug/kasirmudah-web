@@ -582,7 +582,7 @@ function hargaDiskon(o){
 
 let _loadedOnceKasir = false;
 function formatWaktuKasir(ts){
-  return window.formatWaktuSnapshot ? window.formatWaktuSnapshot(ts, tzWarung()) : new Date(ts || Date.now()).toLocaleTimeString('id-ID', { timeZone: tzWarung() });
+  return window.formatWaktuSnapshot ? window.formatWaktuSnapshot(ts, tzWarung()) : new Date(ts || Date.now()).toLocaleTimeString(typeof window.getLocaleTanggalBahasa === 'function' ? window.getLocaleTanggalBahasa() : 'ms-MY', { timeZone: tzWarung() });
 }
 function bersihkanCacheLokal(){
   Promise.resolve(window.bersihkanSemuaCache ? window.bersihkanSemuaCache(KODE) : false).then(() => {
@@ -1104,7 +1104,7 @@ function setBayarCepat(m, v, idx){ let val = Math.max(0, toAngka(v)); getKasirMe
 function setBayarPas(m, idx){ let list = orderAktifMeja(m); let s = getKasirMeja(m); let h = terapkanRedeemKeH(hitungMeja(list, s.diskon)); setBayarCepat(m, h.totalAkhir, idx); }
 
 function buatStruk(meja, list, h, bayar, kem, labelExtra, opts){
-  let now = new Date().toLocaleString('id-ID', { timeZone: tzWarung() });
+  let now = new Date().toLocaleString(typeof window.getLocaleTanggalBahasa === 'function' ? window.getLocaleTanggalBahasa() : 'ms-MY', { timeZone: tzWarung() });
   let tipeLbl = h.tipeOrder === 'takeaway' ? TT('takeaway','Takeaway') : TT('dine_in','Dine-In');
   let uniqGrups = [...new Set(list.map(x => x.grup).filter(Boolean))];
   let offlineWarn = Boolean((opts && opts.offlineWarning) || (typeof navigator !== 'undefined' && navigator.onLine === false));
@@ -2563,7 +2563,7 @@ let _sedangAbsen = false;
 function formatJamAbsenKasir(iso){
   if(!iso) return '-';
   try{
-    return new Date(iso).toLocaleTimeString('id-ID', { timeZone: tzWarung(), hour: '2-digit', minute: '2-digit', hour12: false });
+    return new Date(iso).toLocaleTimeString(typeof window.getLocaleTanggalBahasa === 'function' ? window.getLocaleTanggalBahasa() : 'ms-MY', { timeZone: tzWarung(), hour: '2-digit', minute: '2-digit', hour12: false });
   }catch(_){
     return String(iso).slice(11, 16) || '-';
   }

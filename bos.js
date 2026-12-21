@@ -180,9 +180,12 @@ let pendingCb = null;
 let versiMenuBos = 1;
 try{ if(KODE) versiMenuBos = parseInt(localStorage.getItem('km_versi_menu_' + KODE) || '1', 10) || 1; }catch(_){}
 let snapshotAtBos = 0;
+function localeTanggalBos(){
+  return typeof window.getLocaleTanggalBahasa === 'function' ? window.getLocaleTanggalBahasa() : 'ms-MY';
+}
 function formatWaktuBos(ts){
   if(typeof window.formatWaktuSnapshot === 'function') return window.formatWaktuSnapshot(ts || Date.now(), tzWarung());
-  try{ return new Date(ts || Date.now()).toLocaleTimeString('id-ID', { timeZone: tzWarung() }); }catch(_){ return '-'; }
+  try{ return new Date(ts || Date.now()).toLocaleTimeString(localeTanggalBos(), { timeZone: tzWarung() }); }catch(_){ return '-'; }
 }
 function renderCacheStatusBos(){
   try{
@@ -800,7 +803,7 @@ let el = document.getElementById('listLog'); if(!el) return; el.innerHTML = TT('
 try{
 let r = await apiPost('/api/log/list', { kode_warung: KODE });
 let d = r.rows || []; if(!d.length){ el.innerHTML = '<p class="muted">'+TT('belum_ada','Belum ada')+' log.</p>'; return; }
-el.innerHTML = d.map(x => `<div class="item"><div><b>${esc(x.aksi)}</b><br><small>${esc(x.detail)}</small><br><small>${new Date(x.$createdAt).toLocaleString('id-ID', { timeZone: tzWarung() })} • ${esc(x.oleh)}</small></div></div>`).join('');
+el.innerHTML = d.map(x => `<div class="item"><div><b>${esc(x.aksi)}</b><br><small>${esc(x.detail)}</small><br><small>${new Date(x.$createdAt).toLocaleString(localeTanggalBos(), { timeZone: tzWarung() })} • ${esc(x.oleh)}</small></div></div>`).join('');
 }catch(e){ el.innerHTML = 'Gagal load log: ' + esc(e.message); }
 }
 function toggleDapurStaf(){
@@ -1262,7 +1265,7 @@ Object.keys(map).forEach(function(k){ var el=document.getElementById(map[k]); if
 ['sideDashboard','sideRakit','sideStok','sideGrow','sidePengaturan','sideLog','barDashboard','barRakit','barStok','barGrow','barPengaturan','barLog'].forEach(function(id){ var e=document.getElementById(id); if(e) e.classList.remove('active'); });
 var act={dashboard:['sideDashboard','barDashboard'],rakit:['sideRakit','barRakit'],stok:['sideStok','barStok'],grow:['sideGrow','barGrow'],pengaturan:['sidePengaturan','barPengaturan'],log:['sideLog','barLog']};
 (act[t]||[]).forEach(function(id){ var e=document.getElementById(id); if(e) e.classList.add('active'); });
-if(t === 'dashboard'){ hitungOmset(); if(typeof muatAbsensiBos === 'function') muatAbsensiBos(); if(typeof muatKomisiBos === 'function') muatKomisiBos(); } if(t === 'rakit') renderRakit(); if(t === 'stok' && typeof window.muatRuangStok === 'function') window.muatRuangStok(); if(t === 'grow' && typeof window.muatRuangGrow === 'function') window.muatRuangGrow(); if(t === 'pengaturan'){ renderQR(); muatGatewayBos(); muatMasalahPembayaranBos(); muatLoyaltyBos(); } if(t === 'log') loadLogs();
+if(t === 'dashboard'){ hitungOmset(); if(typeof muatAbsensiBos === 'function') muatAbsensiBos(); if(typeof muatKomisiBos === 'function') muatKomisiBos(); } if(t === 'rakit') renderRakit(); if(t === 'stok' && typeof window.muatRuangStok === 'function') window.muatRuangStok(); if(t === 'grow' && typeof window.muatRuangGrow === 'function') window.muatRuangGrow(); if(t === 'pengaturan'){ renderQR(); muatNegaraBos(); muatGatewayBos(); muatMasalahPembayaranBos(); muatLoyaltyBos(); } if(t === 'log') loadLogs();
 }
 async function terapkanTanggal(){
 let v = document.getElementById('filterTanggal').value;
@@ -3278,7 +3281,7 @@ if(String(b).toLowerCase() === 'campur' && Array.isArray(o.payment_parts) && o.p
 } else {
   hitungBayar[b] = Math.round(((hitungBayar[b] || 0) + total) * 100) / 100;
 }
-let jam = ''; try{ let jStr = new Date(o.created).toLocaleTimeString('id-ID', { timeZone: tzWarung(), hour: '2-digit', hour12: false }); if(jStr === '24') jStr = '00'; jam = jStr + ':00'; }catch(e){ jam = '-'; } hitungJam[jam] = (hitungJam[jam] || 0) + 1;
+let jam = ''; try{ let jStr = new Date(o.created).toLocaleTimeString(localeTanggalBos(), { timeZone: tzWarung(), hour: '2-digit', hour12: false }); if(jStr === '24') jStr = '00'; jam = jStr + ':00'; }catch(e){ jam = '-'; } hitungJam[jam] = (hitungJam[jam] || 0) + 1;
 let hrg = harga[o.menu] || (o.qty ? Math.round(total / o.qty) : total), mdlS = modal[o.menu] || 0;
 if(!untungPerMenu[o.menu]) untungPerMenu[o.menu] = { qty: 0, omset: 0, modal: 0, untung: 0, harga: hrg, modalSatuan: mdlS };
 untungPerMenu[o.menu].qty += (o.qty || 1); untungPerMenu[o.menu].omset += total; untungPerMenu[o.menu].modal += mdl; untungPerMenu[o.menu].untung += (total - mdl);
@@ -3546,6 +3549,7 @@ await syncRekapBulanan();
 await syncKeuanganHariIni(tanggalJakartaHariIni(0));
 if(typeof window.syncJatahKatalog === 'function') window.syncJatahKatalog();
 if(typeof window.loadPengaturan === 'function') await window.loadPengaturan();
+await muatNegaraBos();
 await muatGatewayBos();
 await muatMasalahPembayaranBos();
 await muatLoyaltyBos();
@@ -3691,7 +3695,7 @@ function tagClassJenisStok(jenis){
 function formatWaktuRiwayatStok(iso){
   if(!iso) return '-';
   try{
-    return new Date(iso).toLocaleString('id-ID', { timeZone: tzWarung(), day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+    return new Date(iso).toLocaleString(localeTanggalBos(), { timeZone: tzWarung(), day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
   }catch(_){
     return String(iso).slice(0, 16);
   }
@@ -6322,7 +6326,7 @@ let absensiKoreksiId = '';
 function formatJamAbsenBos(iso, tzOverride){
   if(!iso) return '-';
   try{
-    return new Date(iso).toLocaleTimeString('id-ID', {
+    return new Date(iso).toLocaleTimeString(localeTanggalBos(), {
       timeZone: tzOverride || tzWarung(),
       hour: '2-digit',
       minute: '2-digit',
@@ -6967,6 +6971,120 @@ async function terapkanSinkronMenu(btnEl){
     setBtnBusy(btn, false);
   }
 }
+const NEGARA_PRESET_UI_BOS = {
+  MY: { kode: 'MY', nama: 'Malaysia', simbol: 'RM', sen: '2', tz: 'Asia/Kuala_Lumpur', pajak_label: 'SST', pajak_mode: 'ms', gateway: 'Billplz', kode_hp_label: '+60' },
+  ID: { kode: 'ID', nama: 'Indonesia', simbol: 'Rp', sen: '0', tz: 'Asia/Jakarta', pajak_label: 'PPN', pajak_mode: 'id', gateway: 'Midtrans', kode_hp_label: '+62' }
+};
+let negaraAktifBos = null;
+let pendingNegaraGantiBos = '';
+function renderInfoNegaraBos(info){
+  let sel = document.getElementById('negaraWarungSelect');
+  let infoEl = document.getElementById('negaraWarungInfo');
+  let kd = (info && info.negara && NEGARA_PRESET_UI_BOS[info.negara]) ? info.negara : 'MY';
+  let p = NEGARA_PRESET_UI_BOS[kd];
+  if(sel) sel.value = kd;
+  if(!infoEl) return;
+  if(info && info.inferred){
+    let asal = info.inferred_from === 'mata_uang' ? 'mata uang' : 'default';
+    infoEl.textContent = 'Terdeteksi dari ' + asal + ': ' + p.nama + ' (' + p.kode_hp_label + ') — belum disimpan permanen. Data lain tidak diubah.';
+  }else{
+    infoEl.textContent = 'Aktif: ' + p.nama + ' (' + p.kode_hp_label + ') • Mata uang, zona waktu, pajak & gateway tetap bisa diubah satu-satu.';
+  }
+}
+async function muatNegaraBos(){
+  if(!KODE) return null;
+  try{
+    let data = await apiPost('/api/negara/get', { kode_warung: KODE });
+    if(data && data.ok){
+      negaraAktifBos = data;
+      renderInfoNegaraBos(data);
+      return data;
+    }
+  }catch(e){
+    let infoEl = document.getElementById('negaraWarungInfo');
+    if(infoEl) infoEl.textContent = 'Gagal memuat negara kedai: ' + ((e && e.message) || e);
+  }
+  return null;
+}
+function tutupKonfirmasiNegara(){
+  pendingNegaraGantiBos = '';
+  let modal = document.getElementById('modalKonfirmasiNegara');
+  if(modal){ modal.style.display = 'none'; modal.classList.remove('open'); }
+}
+function bukaKonfirmasiNegara(kodeTujuan){
+  let p = NEGARA_PRESET_UI_BOS[kodeTujuan] || NEGARA_PRESET_UI_BOS.MY;
+  pendingNegaraGantiBos = p.kode;
+  let txt = document.getElementById('konfirmasiNegaraText');
+  let det = document.getElementById('konfirmasiNegaraRincian');
+  if(txt){
+    let dariNama = (negaraAktifBos && negaraAktifBos.nama_negara) ? negaraAktifBos.nama_negara : 'saat ini';
+    txt.textContent = 'Ganti negara kedai dari ' + dariNama + ' ke ' + p.nama + '? Pilihan berikut akan diisi otomatis:';
+  }
+  if(det){
+    det.innerHTML =
+      '<div>• Mata uang: <b>' + esc(p.simbol) + ' (' + esc(p.sen) + ' desimal)</b></div>' +
+      '<div>• Zona waktu: <b>' + esc(p.tz) + '</b></div>' +
+      '<div>• Label pajak: <b>' + esc(p.pajak_label) + '</b> (persen lama tetap)</div>' +
+      '<div>• Gateway pembayaran: <b>' + esc(p.gateway) + '</b></div>' +
+      '<div>• Kode HP loyalty: <b>' + esc(p.kode_hp_label) + '</b></div>';
+  }
+  let modal = document.getElementById('modalKonfirmasiNegara');
+  if(modal){ modal.style.display = 'flex'; modal.classList.add('open'); }
+}
+function mintaGantiNegaraBos(){
+  let sel = document.getElementById('negaraWarungSelect');
+  let chosen = sel ? String(sel.value || '').trim().toUpperCase() : '';
+  if(!NEGARA_PRESET_UI_BOS[chosen]){
+    tampilFeedbackBos('error', 'Pilih negara Malaysia atau Indonesia.');
+    return;
+  }
+  // Selalu minta konfirmasi sebelum menimpa pengaturan mata uang, zona waktu, pajak, dan gateway.
+  bukaKonfirmasiNegara(chosen);
+}
+async function terapkanGantiNegaraBos(btnEl){
+  let target = pendingNegaraGantiBos || '';
+  if(!NEGARA_PRESET_UI_BOS[target]){ tutupKonfirmasiNegara(); return; }
+  let btn = resolveActionBtn(btnEl, 'btnKonfirmasiGantiNegara');
+  setBtnBusy(btn, true, 'Menyimpan...');
+  try{
+    let res = await apiPost('/api/negara/set', {
+      kode_warung: KODE,
+      negara: target,
+      apply_preset: true
+    });
+    if(!res || !res.ok) throw new Error((res && res.error) || 'Gagal menyimpan negara kedai.');
+    negaraAktifBos = res;
+    tutupKonfirmasiNegara();
+    renderInfoNegaraBos(res);
+    let app = res.applied || {};
+    if(app.mata_uang && typeof window.setMataUangSendiri === 'function'){
+      window.setMataUangSendiri(app.mata_uang.simbol, app.mata_uang.sen);
+    }
+    if(app.tz && typeof window.setTimezoneWarung === 'function'){
+      window.setTimezoneWarung(app.tz, KODE);
+    }
+    if(app.pajak){
+      try{
+        localStorage.setItem('km_pajak_' + KODE, JSON.stringify(app.pajak));
+        localStorage.setItem('km_pajak', JSON.stringify(app.pajak));
+      }catch(_){}
+    }
+    if(typeof window.tampilMataUangBos === 'function') window.tampilMataUangBos();
+    tampilTimezoneBos();
+    tampilPajakBos();
+    await muatGatewayBos();
+    if(!document.getElementById('bosContent').classList.contains('hidden')) hitungOmset();
+    let msg = 'Negara kedai diatur ke ' + res.nama_negara + ' (' + res.kode_hp_label + ').';
+    if(app.gateway_reset_aktif){
+      msg += ' Gateway otomatis dinonaktifkan karena provider berubah; silakan isi kunci ' + (NEGARA_PRESET_UI_BOS[target].gateway) + '.';
+    }
+    tampilFeedbackBos('success', msg);
+  }catch(e){
+    tanganiErrorBos(e, 'Gagal simpan negara', btn);
+  }finally{
+    setBtnBusy(btn, false);
+  }
+}
 if(typeof window !== 'undefined'){
   window.muatAbsensiBos = muatAbsensiBos;
   window.bukaKoreksiAbsen = bukaKoreksiAbsen;
@@ -6986,6 +7104,10 @@ if(typeof window !== 'undefined'){
   window.tutupModalSinkronMenu = tutupModalSinkronMenu;
   window.muatPreviewSinkronMenu = muatPreviewSinkronMenu;
   window.terapkanSinkronMenu = terapkanSinkronMenu;
+  window.muatNegaraBos = muatNegaraBos;
+  window.mintaGantiNegaraBos = mintaGantiNegaraBos;
+  window.tutupKonfirmasiNegara = tutupKonfirmasiNegara;
+  window.terapkanGantiNegaraBos = terapkanGantiNegaraBos;
 }
 
 

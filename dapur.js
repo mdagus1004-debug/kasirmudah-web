@@ -362,7 +362,7 @@ async function loadAll(cb, scope){
     let skEl = document.getElementById('statusKonek');
     if(skEl) skEl.innerHTML = 'Status: <span class="dot on"></span> ' + TT('tersambung','Tersambung') + ' • ' + esc(KODE) + (navigator.onLine ? '' : ' • ' + TT('offline','OFFLINE'));
     let luEl = document.getElementById('lastUpdate');
-    if(luEl) luEl.innerText = 'Data per ' + (window.formatWaktuSnapshot ? window.formatWaktuSnapshot(_snapshotAtDapur, tzWarung()) : new Date(_snapshotAtDapur).toLocaleTimeString('id-ID', { timeZone: tzWarung() }));
+    if(luEl) luEl.innerText = 'Data per ' + (window.formatWaktuSnapshot ? window.formatWaktuSnapshot(_snapshotAtDapur, tzWarung()) : new Date(_snapshotAtDapur).toLocaleTimeString(typeof window.getLocaleTanggalBahasa === 'function' ? window.getLocaleTanggalBahasa() : 'ms-MY', { timeZone: tzWarung() }));
     if(cb) cb();
   }catch(e){
     if(e && e.status === 401){

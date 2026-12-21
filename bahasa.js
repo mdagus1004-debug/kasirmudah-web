@@ -907,6 +907,16 @@
   window.terapkanTerjemahanOtomatis = terapkanTerjemahanOtomatis;
   document.addEventListener('DOMContentLoaded', terapkanTerjemahanOtomatis);
 
+  // ---------- LOCALE TANGGAL/JAM IKUT BAHASA ----------
+  function getLocaleTanggalBahasa(langOverride){
+    var b = '';
+    try{ b = String(langOverride || getBahasa() || 'ms').trim().toLowerCase(); }catch(_){ b = 'ms'; }
+    if(b === 'id') return 'id-ID';
+    if(b === 'en') return 'en-GB';
+    return 'ms-MY';
+  }
+  window.getLocaleTanggalBahasa = getLocaleTanggalBahasa;
+
   // ---------- FORMAT UANG ----------
   function UANG(nilai){
     var v = Number(nilai) || 0;
