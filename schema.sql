@@ -23,6 +23,11 @@ CREATE TABLE IF NOT EXISTS orders (
   items TEXT NOT NULL DEFAULT '',
   sebab TEXT NOT NULL DEFAULT '',
   dibatalkan_oleh TEXT NOT NULL DEFAULT '',
+  komisi_staf_id TEXT NOT NULL DEFAULT '',
+  komisi_staf TEXT NOT NULL DEFAULT '',
+  komisi_persen REAL NOT NULL DEFAULT 0,
+  komisi_nominal REAL NOT NULL DEFAULT 0,
+  lunas_at TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
@@ -73,6 +78,7 @@ CREATE TABLE IF NOT EXISTS stafs (
   peran TEXT NOT NULL,
   pin TEXT NOT NULL,
   dapur TEXT NOT NULL DEFAULT '',
+  komisi_persen REAL NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );

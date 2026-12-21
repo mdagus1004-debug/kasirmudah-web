@@ -19,6 +19,7 @@ import { PAYMENT_STATUS, normalizePaymentStatus, getPaymentMeta, savePaymentMeta
 import { loadGatewayConfigRow, formatGatewayConfigForBos, saveGatewayConfig, getGatewayStatusPublic, getMejaTokenFromRequest, attachOrderToMejaSession, expireStaleDynamicPayments, createDynamicPayment, checkDynamicPayment, detectGatewayPayloadRef, processGatewayWebhook, listPaymentIssues, resolvePaymentIssue } from './worker/gateway.mjs';
 import { getLoyaltyConfig, saveLoyaltyConfig, getLoyaltyCustomerByPhone, awardLoyaltyPoints, validateLoyaltyRedeem, claimRedeemPoints, rollbackRedeemPoints, makeRedeemRefKey, allocateSenByWeight } from './worker/loyalty.mjs';
 import { handleAbsenMasuk, handleAbsenPulang, handleAbsenList, handleAbsenKoreksi, handleJadwalList, handleJadwalSave, handleJadwalHariIni } from './worker/absensi.mjs';
+import { normalizeKomisiPersen, stripKomisiFromOrder, resolveOrderOmzetForKomisi, resolveKomisiSnapshotForOrder, handleKomisiList, handleKomisiSave, handleKomisiRekap } from './worker/komisi.mjs';
 
 const OTP_TTL_MS = 5 * 60 * 1000;
 const OTP_MAX_ATTEMPTS = 5;
@@ -1965,7 +1966,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const auth = await verifyShopSession(request, env, cleanKode, ['bos', 'kasir', 'pelayan', 'dapur']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
         const rows = await d1All(env, 'stafs', 'SELECT * FROM stafs WHERE kedai = ?', [auth.kode]);
-        return json({ ok: true, rows: rows.map(sanitizeStaf) });
+        return json({ ok: true, rows: rows.map((r) => sanitizeStaf(r, { includeKomisi: auth.role === 'bos' })) });
       }
       if (path === '/api/staf/create' && method === 'POST') {
         if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
@@ -1978,6 +1979,9 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const peran = String(raw?.peran || '').trim();
         const pin = String(raw?.pin || '').trim();
         const dapur = String(raw?.dapur || '').trim();
+        const komisiCheck = normalizeKomisiPersen(raw?.komisi_persen);
+        if (!komisiCheck.ok) return json({ ok: false, error: komisiCheck.error }, 400);
+        const komisiPersen = komisiCheck.value;
         if (!nama || !peran) return json({ ok: false, error: 'Nama dan peran staf wajib diisi.' }, 400);
         if (!/^\d{4}$/.test(pin)) return json({ ok: false, error: 'PIN staf wajib 4 angka!' }, 400);
         if (peran.toLowerCase() === 'dapur' && !dapur) return json({ ok: false, error: 'Dapur staf wajib dipilih.' }, 400);
@@ -2014,19 +2018,19 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         try {
           await d1Run(
             env,
-            'INSERT INTO stafs (id, kedai, nama, peran, pin, dapur, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-            [rid, auth.kode, nama, peran, pinHash, dapur, now, now]
+            'INSERT INTO stafs (id, kedai, nama, peran, pin, dapur, komisi_persen, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            [rid, auth.kode, nama, peran, pinHash, dapur, komisiPersen, now, now]
           );
         } catch (err) {
           if (isDuplicateConstraintError(err)) {
-            return json({ ok: true, duplicateIgnored: true, row: sanitizeStaf({ $id: rid, id: rid, $createdAt: now, $updatedAt: now, kedai: auth.kode, nama, peran, pin: pinHash, dapur }) });
+            return json({ ok: true, duplicateIgnored: true, row: sanitizeStaf({ $id: rid, id: rid, $createdAt: now, $updatedAt: now, kedai: auth.kode, nama, peran, pin: pinHash, dapur, komisi_persen: komisiPersen }, { includeKomisi: true }) });
           }
           throw err;
         }
         const created = await getD1RowById(env, 'stafs', rid);
-        const safeCreated = sanitizeStaf(created);
-        broadcastToKedai(env, ctx, auth.kode, 'staf_created', safeCreated, ALL_SHOP_ROLES);
-        return json({ ok: true, row: safeCreated });
+        const safeCreatedForBos = sanitizeStaf(created, { includeKomisi: true });
+        broadcastToKedai(env, ctx, auth.kode, 'staf_created', sanitizeStaf(created), ALL_SHOP_ROLES);
+        return json({ ok: true, row: safeCreatedForBos });
       }
       if (path === '/api/staf/update' && method === 'POST') {
         if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
@@ -2043,6 +2047,11 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const patch = {};
         if (raw.nama !== undefined) patch.nama = String(raw.nama).trim();
         if (raw.dapur !== undefined) patch.dapur = String(raw.dapur).trim();
+        if (raw.komisi_persen !== undefined) {
+          const kc = normalizeKomisiPersen(raw.komisi_persen);
+          if (!kc.ok) return json({ ok: false, error: kc.error }, 400);
+          patch.komisi_persen = kc.value;
+        }
         if (raw.pin !== undefined && String(raw.pin).trim()) {
           const p = String(raw.pin).trim();
           if (!/^\d{4}$/.test(p)) return json({ ok: false, error: 'PIN wajib 4 angka!' }, 400);
@@ -2056,9 +2065,9 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const vals = [...cols.map(c => patch[c]), now, id];
         await d1Run(env, 'UPDATE stafs SET ' + sets.join(', ') + ' WHERE id = ?', vals);
         const updated = await getD1RowById(env, 'stafs', id);
-        const safeUpdated = sanitizeStaf(updated);
-        broadcastToKedai(env, ctx, auth.kode, 'staf_updated', safeUpdated, ALL_SHOP_ROLES);
-        return json({ ok: true, row: safeUpdated });
+        const safeUpdatedForBos = sanitizeStaf(updated, { includeKomisi: true });
+        broadcastToKedai(env, ctx, auth.kode, 'staf_updated', sanitizeStaf(updated), ALL_SHOP_ROLES);
+        return json({ ok: true, row: safeUpdatedForBos });
       }
       if (path === '/api/staf/delete' && method === 'POST') {
         if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
@@ -5062,6 +5071,9 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         if (!auth.isKatalog) {
           rows = await attachPaymentPartsToOrders(env, auth.kode, rows);
         }
+        if (auth.isKatalog || auth.role !== 'bos') {
+          rows = rows.map(stripKomisiFromOrder);
+        }
         const metaResp = {
           ok: true,
           rows,
@@ -6046,6 +6058,26 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           );
         }
 
+        if (isFinishing) {
+          const effPelayan = patch.pelayan !== undefined ? patch.pelayan : String(existing.pelayan || '');
+          const effKasir = patch.kasir !== undefined ? patch.kasir : String(existing.kasir || '');
+          const effOmzet = resolveOrderOmzetForKomisi({
+            total: patch.total !== undefined ? patch.total : existing.total,
+            harga: patch.harga !== undefined ? patch.harga : existing.harga,
+            qty: existing.qty,
+          });
+          const komSnap = await resolveKomisiSnapshotForOrder(env, auth.kode, {
+            pelayan: effPelayan,
+            kasir: effKasir,
+            omzet: effOmzet,
+          });
+          patch.komisi_staf_id = komSnap.komisi_staf_id;
+          patch.komisi_staf = komSnap.komisi_staf;
+          patch.komisi_persen = komSnap.komisi_persen;
+          patch.komisi_nominal = komSnap.komisi_nominal;
+          patch.lunas_at = now;
+        }
+
         const cols = Object.keys(patch);
         const sets = cols.map(c => c + ' = ?');
         sets.push('updated_at = ?');
@@ -6229,7 +6261,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
               // Kembalikan order ke kondisi semula -> batal bayar, order & poin utuh
               await d1Run(
                 env,
-                'UPDATE orders SET status = ?, kasir = ?, bayar = ?, harga = ?, harga_asli = ?, diskon = ?, total = ?, updated_at = ? WHERE id = ? AND kedai = ?',
+                'UPDATE orders SET status = ?, kasir = ?, bayar = ?, harga = ?, harga_asli = ?, diskon = ?, total = ?, komisi_staf_id = ?, komisi_staf = ?, komisi_persen = ?, komisi_nominal = ?, lunas_at = ?, updated_at = ? WHERE id = ? AND kedai = ?',
                 [
                   String(existing.status || 'baru'),
                   String(existing.kasir || ''),
@@ -6238,6 +6270,11 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
                   Math.round(Number(existing.harga_asli) || 0),
                   Math.round(Number(existing.diskon) || 0),
                   String(existing.total || '0'),
+                  String(existing.komisi_staf_id || ''),
+                  String(existing.komisi_staf || ''),
+                  Number(existing.komisi_persen) || 0,
+                  Number(existing.komisi_nominal) || 0,
+                  String(existing.lunas_at || ''),
                   String(existing.updated_at || now),
                   id,
                   auth.kode,
@@ -6252,7 +6289,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
                 await rollbackRedeemPoints(env, auth.kode, redeemClaimForUpdate);
                 await d1Run(
                   env,
-                  'UPDATE orders SET status = ?, kasir = ?, bayar = ?, harga = ?, harga_asli = ?, diskon = ?, total = ?, updated_at = ? WHERE id = ? AND kedai = ?',
+                  'UPDATE orders SET status = ?, kasir = ?, bayar = ?, harga = ?, harga_asli = ?, diskon = ?, total = ?, komisi_staf_id = ?, komisi_staf = ?, komisi_persen = ?, komisi_nominal = ?, lunas_at = ?, updated_at = ? WHERE id = ? AND kedai = ?',
                   [
                     String(existing.status || 'baru'),
                     String(existing.kasir || ''),
@@ -6261,6 +6298,11 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
                     Math.round(Number(existing.harga_asli) || 0),
                     Math.round(Number(existing.diskon) || 0),
                     String(existing.total || '0'),
+                    String(existing.komisi_staf_id || ''),
+                    String(existing.komisi_staf || ''),
+                    Number(existing.komisi_persen) || 0,
+                    Number(existing.komisi_nominal) || 0,
+                    String(existing.lunas_at || ''),
                     String(existing.updated_at || now),
                     id,
                     auth.kode,
@@ -6289,7 +6331,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           }
         }
         const updated = await getD1RowById(env, 'orders', id);
-        broadcastToKedai(env, ctx, auth.kode, 'order_updated', updated, ALL_SHOP_ROLES);
+        broadcastToKedai(env, ctx, auth.kode, 'order_updated', stripKomisiFromOrder(updated), ALL_SHOP_ROLES);
         if (isFinishing || isCancelling) {
           await dissolveEmptyTableGroups(env, ctx, auth.kode, [String(existing.meja || ''), String((updated && updated.meja) || '')]);
         }
@@ -6343,7 +6385,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             saldo: (loyaltyRes && loyaltyRes.saldo !== undefined) ? loyaltyRes.saldo : redeemClaimForUpdate.saldo,
           };
         }
-        const resp = { ok: true, row: updated };
+        const resp = { ok: true, row: auth.role === 'bos' ? updated : stripKomisiFromOrder(updated) };
         if (isAlreadyVerifiedRetry) resp.alreadyVerified = true;
         if (verifyMeta) resp.paksa = verifyMeta.paksa;
         if (pricingSnapshot) {
@@ -6867,8 +6909,13 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           }
         }
 
+        const splitKomSnap = await resolveKomisiSnapshotForOrder(env, auth.kode, {
+          pelayan: String(existing.pelayan || ''),
+          kasir: kasirVal,
+          omzet: paidTotalAfterRedeem,
+        });
         const insSplitStmt = env.DB.prepare(
-          'INSERT INTO orders (id, kedai, meja, menu, menu_id, qty, status, harga, total, harga_asli, diskon, pelayan, kasir, bayar, items, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+          'INSERT INTO orders (id, kedai, meja, menu, menu_id, qty, status, harga, total, harga_asli, diskon, pelayan, kasir, bayar, items, komisi_staf_id, komisi_staf, komisi_persen, komisi_nominal, lunas_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
         ).bind(
           splitRid,
           auth.kode,
@@ -6885,6 +6932,11 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           kasirVal,
           bayarVal,
           itemsVal,
+          splitKomSnap.komisi_staf_id,
+          splitKomSnap.komisi_staf,
+          splitKomSnap.komisi_persen,
+          splitKomSnap.komisi_nominal,
+          now,
           now,
           now
         );
@@ -6958,8 +7010,8 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const createdSplit = createdSplitRaw && splitMixedParts.length
           ? (await attachPaymentPartsToOrders(env, auth.kode, [createdSplitRaw]))[0]
           : createdSplitRaw;
-        broadcastToKedai(env, ctx, auth.kode, 'order_updated', originalRow, ALL_SHOP_ROLES);
-        broadcastToKedai(env, ctx, auth.kode, 'order_created', createdSplit, ALL_SHOP_ROLES);
+        broadcastToKedai(env, ctx, auth.kode, 'order_updated', stripKomisiFromOrder(originalRow), ALL_SHOP_ROLES);
+        broadcastToKedai(env, ctx, auth.kode, 'order_created', stripKomisiFromOrder(createdSplit), ALL_SHOP_ROLES);
         if (hasSplitDiscAudit) {
           broadcastToKedai(env, ctx, auth.kode, 'log_created', {
             aksi: 'DISKON_MANUAL',
@@ -7144,18 +7196,30 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const kasirVal = body?.kasir !== undefined ? String(body.kasir || '').slice(0, 60) : String(actor.oleh_nama || auth.role.toUpperCase()).slice(0, 60);
         const actorOlehStr = (String(actor.oleh_nama || auth.role.toUpperCase()).slice(0, 40) + ' (' + String(actor.oleh_role || auth.role).slice(0, 16) + ')').slice(0, 60);
 
+        const stafsForKomisi = await d1All(env, 'stafs', 'SELECT id, nama, peran, komisi_persen FROM stafs WHERE kedai = ?', [auth.kode]).catch(() => []);
         // Atomic claim per order before redeeming points or writing payment_parts
         const claimed = [];
         for (const p of prepared) {
+          const komSnap = await resolveKomisiSnapshotForOrder(env, auth.kode, {
+            pelayan: String(p.existing.pelayan || ''),
+            kasir: kasirVal,
+            omzet: p.afterTotal,
+            stafsCache: stafsForKomisi,
+          });
           const claimRes = await d1Run(
             env,
-            "UPDATE orders SET status = 'selesai', kasir = ?, bayar = 'Campur', harga = ?, harga_asli = ?, diskon = ?, total = ?, updated_at = ? WHERE id = ? AND kedai = ? AND status NOT IN ('selesai', 'batal')",
+            "UPDATE orders SET status = 'selesai', kasir = ?, bayar = 'Campur', harga = ?, harga_asli = ?, diskon = ?, total = ?, komisi_staf_id = ?, komisi_staf = ?, komisi_persen = ?, komisi_nominal = ?, lunas_at = ?, updated_at = ? WHERE id = ? AND kedai = ? AND status NOT IN ('selesai', 'batal')",
             [
               kasirVal,
               String(p.pricing.hargaUnit),
               Math.round(p.pricing.snapHargaAsli),
               p.pricing.discPersen,
               String(p.afterTotal),
+              komSnap.komisi_staf_id,
+              komSnap.komisi_staf,
+              komSnap.komisi_persen,
+              komSnap.komisi_nominal,
+              now,
               now,
               p.id,
               auth.kode,
@@ -7165,7 +7229,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             for (const c of claimed) {
               await d1Run(
                 env,
-                'UPDATE orders SET status = ?, kasir = ?, bayar = ?, harga = ?, harga_asli = ?, diskon = ?, total = ?, updated_at = ? WHERE id = ? AND kedai = ?',
+                'UPDATE orders SET status = ?, kasir = ?, bayar = ?, harga = ?, harga_asli = ?, diskon = ?, total = ?, komisi_staf_id = ?, komisi_staf = ?, komisi_persen = ?, komisi_nominal = ?, lunas_at = ?, updated_at = ? WHERE id = ? AND kedai = ?',
                 [
                   String(c.existing.status || 'baru'),
                   String(c.existing.kasir || ''),
@@ -7174,6 +7238,11 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
                   Math.round(Number(c.existing.harga_asli) || 0),
                   Math.round(Number(c.existing.diskon) || 0),
                   String(c.existing.total || '0'),
+                  String(c.existing.komisi_staf_id || ''),
+                  String(c.existing.komisi_staf || ''),
+                  Number(c.existing.komisi_persen) || 0,
+                  Number(c.existing.komisi_nominal) || 0,
+                  String(c.existing.lunas_at || ''),
                   String(c.existing.updated_at || now),
                   c.id,
                   auth.kode,
@@ -7202,7 +7271,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             for (const c of claimed) {
               await d1Run(
                 env,
-                'UPDATE orders SET status = ?, kasir = ?, bayar = ?, harga = ?, harga_asli = ?, diskon = ?, total = ?, updated_at = ? WHERE id = ? AND kedai = ?',
+                'UPDATE orders SET status = ?, kasir = ?, bayar = ?, harga = ?, harga_asli = ?, diskon = ?, total = ?, komisi_staf_id = ?, komisi_staf = ?, komisi_persen = ?, komisi_nominal = ?, lunas_at = ?, updated_at = ? WHERE id = ? AND kedai = ?',
                 [
                   String(c.existing.status || 'baru'),
                   String(c.existing.kasir || ''),
@@ -7211,6 +7280,11 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
                   Math.round(Number(c.existing.harga_asli) || 0),
                   Math.round(Number(c.existing.diskon) || 0),
                   String(c.existing.total || '0'),
+                  String(c.existing.komisi_staf_id || ''),
+                  String(c.existing.komisi_staf || ''),
+                  Number(c.existing.komisi_persen) || 0,
+                  Number(c.existing.komisi_nominal) || 0,
+                  String(c.existing.lunas_at || ''),
                   String(c.existing.updated_at || now),
                   c.id,
                   auth.kode,
@@ -7275,7 +7349,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           for (const c of claimed) {
             await d1Run(
               env,
-              'UPDATE orders SET status = ?, kasir = ?, bayar = ?, harga = ?, harga_asli = ?, diskon = ?, total = ?, updated_at = ? WHERE id = ? AND kedai = ?',
+              'UPDATE orders SET status = ?, kasir = ?, bayar = ?, harga = ?, harga_asli = ?, diskon = ?, total = ?, komisi_staf_id = ?, komisi_staf = ?, komisi_persen = ?, komisi_nominal = ?, lunas_at = ?, updated_at = ? WHERE id = ? AND kedai = ?',
               [
                 String(c.existing.status || 'baru'),
                 String(c.existing.kasir || ''),
@@ -7284,6 +7358,11 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
                 Math.round(Number(c.existing.harga_asli) || 0),
                 Math.round(Number(c.existing.diskon) || 0),
                 String(c.existing.total || '0'),
+                String(c.existing.komisi_staf_id || ''),
+                String(c.existing.komisi_staf || ''),
+                Number(c.existing.komisi_persen) || 0,
+                Number(c.existing.komisi_nominal) || 0,
+                String(c.existing.lunas_at || ''),
                 String(c.existing.updated_at || now),
                 c.id,
                 auth.kode,
@@ -7296,7 +7375,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const freshMap = await getD1RowsByIds(env, 'orders', prepared.map((p) => p.id));
         const freshRows = prepared.map((p) => freshMap.get(p.id)).filter(Boolean);
         const enrichedRows = await attachPaymentPartsToOrders(env, auth.kode, freshRows);
-        broadcastOrderUpdates(env, ctx, auth.kode, enrichedRows, ALL_SHOP_ROLES);
+        broadcastOrderUpdates(env, ctx, auth.kode, enrichedRows.map(stripKomisiFromOrder), ALL_SHOP_ROLES);
         const touchedMejas = Array.from(new Set(enrichedRows.map((r) => String(r.meja || '')).filter(Boolean)));
         await dissolveEmptyTableGroups(env, ctx, auth.kode, touchedMejas);
         for (const da of discAudits) {
@@ -8387,6 +8466,35 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const auth = await verifyShopSession(request, env, cleanKode, ['bos', 'kasir', 'pelayan', 'dapur']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
         const res = await handleJadwalHariIni(env, auth);
+        return json(res, res.status || (res.ok ? 200 : 400));
+      }
+
+      // KOMISI STAF (/api/komisi/*) - khusus BOS
+      if (path === '/api/komisi/list' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const res = await handleKomisiList(env, auth);
+        return json(res, res.status || (res.ok ? 200 : 400));
+      }
+      if (path === '/api/komisi/save' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const res = await handleKomisiSave(env, auth, body);
+        return json(res, res.status || (res.ok ? 200 : 400));
+      }
+      if (path === '/api/komisi/rekap' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const res = await handleKomisiRekap(env, auth, body);
         return json(res, res.status || (res.ok ? 200 : 400));
       }
 

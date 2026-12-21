@@ -855,7 +855,7 @@ let d = await getAll('dapurs'), m = await getAll('menus'), mj = await getAll('me
 db.dapurs = d.map(x => ({ id: x.$id, nama: x.nama }));
 db.menus = m.map(mapMenuRowBos);
 db.mejas = mj.map(x => ({ id: x.$id, nama: x.nama }));
-db.stafs = s.map(x => ({ id: x.$id, n: x.nama, p: x.peran, hasPin: !!x.has_pin, dapur: x.dapur || '' }));
+db.stafs = s.map(x => ({ id: x.$id, n: x.nama, p: x.peran, hasPin: !!x.has_pin, dapur: x.dapur || '', komisiPersen: Number(x.komisi_persen) || 0 }));
 db.orders = o.map(mapOrderRowBos);
 let tglRing = (tanggalDari && tanggalSampai) ? tanggalDari : (tanggalDipilih || tanggalJakartaHariIni(0));
 await loadRingkasanOrderBos(tglRing, dbOrdersCutoffIso);
@@ -889,6 +889,7 @@ updateCekOtomatis();
 if(cb) cb();
 if(mode === 'all' && typeof cekSemakPagiBos === 'function'){ cekSemakPagiBos(); }
 if(mode === 'all' && typeof muatAbsensiBos === 'function'){ muatAbsensiBos(); }
+if(mode === 'all' && typeof muatKomisiBos === 'function'){ muatKomisiBos(); }
 }catch(e){
 if(e && e.status === 401){
 let bc = document.getElementById('bosContent');
@@ -1261,7 +1262,7 @@ Object.keys(map).forEach(function(k){ var el=document.getElementById(map[k]); if
 ['sideDashboard','sideRakit','sideStok','sideGrow','sidePengaturan','sideLog','barDashboard','barRakit','barStok','barGrow','barPengaturan','barLog'].forEach(function(id){ var e=document.getElementById(id); if(e) e.classList.remove('active'); });
 var act={dashboard:['sideDashboard','barDashboard'],rakit:['sideRakit','barRakit'],stok:['sideStok','barStok'],grow:['sideGrow','barGrow'],pengaturan:['sidePengaturan','barPengaturan'],log:['sideLog','barLog']};
 (act[t]||[]).forEach(function(id){ var e=document.getElementById(id); if(e) e.classList.add('active'); });
-if(t === 'dashboard'){ hitungOmset(); if(typeof muatAbsensiBos === 'function') muatAbsensiBos(); } if(t === 'rakit') renderRakit(); if(t === 'stok' && typeof window.muatRuangStok === 'function') window.muatRuangStok(); if(t === 'grow' && typeof window.muatRuangGrow === 'function') window.muatRuangGrow(); if(t === 'pengaturan'){ renderQR(); muatGatewayBos(); muatMasalahPembayaranBos(); muatLoyaltyBos(); } if(t === 'log') loadLogs();
+if(t === 'dashboard'){ hitungOmset(); if(typeof muatAbsensiBos === 'function') muatAbsensiBos(); if(typeof muatKomisiBos === 'function') muatKomisiBos(); } if(t === 'rakit') renderRakit(); if(t === 'stok' && typeof window.muatRuangStok === 'function') window.muatRuangStok(); if(t === 'grow' && typeof window.muatRuangGrow === 'function') window.muatRuangGrow(); if(t === 'pengaturan'){ renderQR(); muatGatewayBos(); muatMasalahPembayaranBos(); muatLoyaltyBos(); } if(t === 'log') loadLogs();
 }
 async function terapkanTanggal(){
 let v = document.getElementById('filterTanggal').value;
@@ -1271,7 +1272,8 @@ try{
   await Promise.all([
     muatOrdersLaporanBos(v, v),
     loadRingkasanOrderBos(v, dbOrdersCutoffIso),
-    (typeof muatAbsensiBos === 'function' ? muatAbsensiBos() : Promise.resolve())
+    (typeof muatAbsensiBos === 'function' ? muatAbsensiBos() : Promise.resolve()),
+    (typeof muatKomisiBos === 'function' ? muatKomisiBos() : Promise.resolve())
   ]);
 }catch(e){ alert(TT('gagal','Gagal') + ': ' + e.message); }
 hitungOmset();
@@ -1285,7 +1287,8 @@ try{
   await Promise.all([
     muatOrdersLaporanBos(d, s),
     loadRingkasanOrderBos(d, dbOrdersCutoffIso),
-    (typeof muatAbsensiBos === 'function' ? muatAbsensiBos() : Promise.resolve())
+    (typeof muatAbsensiBos === 'function' ? muatAbsensiBos() : Promise.resolve()),
+    (typeof muatKomisiBos === 'function' ? muatKomisiBos() : Promise.resolve())
   ]);
 }catch(e){ alert(TT('gagal','Gagal') + ': ' + e.message); }
 hitungOmset();
@@ -1302,6 +1305,7 @@ if(!ringkasanServerBos || ringkasanServerBos.tanggal !== hariIni){
   await loadRingkasanOrderBos(hariIni, dbOrdersCutoffIso);
 }
 if(typeof muatAbsensiBos === 'function') muatAbsensiBos();
+if(typeof muatKomisiBos === 'function') muatKomisiBos();
 hitungOmset();
 }
 function ambilBiaya(t){ try{ let j = JSON.parse(localStorage.getItem('biaya_' + KODE + '_' + t) || '{}'); return { gaji: Math.max(0, toAngka(j.gaji)), listrik: Math.max(0, toAngka(j.listrik)), sewa: Math.max(0, toAngka(j.sewa)), lain: Math.max(0, toAngka(j.lain)) }; }catch(e){ return { gaji: 0, listrik: 0, sewa: 0, lain: 0 }; } }
@@ -3061,7 +3065,7 @@ if(marginInfo && marginInfo.terpercaya){
 return `<div class="item"><div style="display:flex;align-items:center;gap:10px"><img src="${esc(getMenuImg(x.n))}" alt="${esc(x.n)}" style="width:42px;height:42px;border-radius:8px;object-fit:cover;border:1px solid #e8e2d9" onerror="this.onerror=null;this.src='${esc(defaultMenuSvg(x.n))}'"><div><b>${esc(x.n)} ${isMenuContoh(x) ? '<span class="tag" style="font-size:10px">' + esc(TT('menu_contoh_badge','Contoh')) + '</span> ' : ''}${x.diskon > 0 ? '<span class="text-danger">- ' + x.diskon + '%</span>' : ''}${marginBadge}${habisBadge}${berbagiBadge}</b><br><small>${FM(x.h)} • ${modalInfoHtml}${marginLineHtml} • ${esc(x.d)} • ${esc(caraLbl)} • ${stokInfo}</small>${switchSisa ? '<br>' + switchSisa : ''}${varInfo}</div></div><div class="aksi">${btnHabis}${btnTukar}<button class="btn-primary" onclick="tambahStok('${x.id}',this)">${TT('tambah_stok','+Stok')}</button><button class="btn-ghost" onclick="editMenu('${x.id}',this)">${TT('edit','Edit')}</button><button class="btn-ghost" onclick="hapus('menus','${x.id}',this)">${TT('hapus','Hapus')}</button></div></div>`;
 }).join('');
 document.getElementById('listMeja').innerHTML = db.mejas.map(x => `<div class="item"><b>${esc(x.nama)}</b><button class="btn-ghost" onclick="hapus('mejas','${x.id}',this)">${TT('hapus','Hapus')}</button></div>`).join('');
-document.getElementById('listStaf').innerHTML = db.stafs.map(x => `<div class="item"><div><b>${esc(x.n)}</b><br><small>${esc(x.p)} ${x.dapur ? '• ' + esc(x.dapur) : ''} • PIN: <b>${(x.hasPin || x.pin) ? '••••' : '-'}</b></small></div><div class="aksi"><button class="btn-ghost" onclick="editStaf('${x.id}',this)">${TT('edit_pin_dapur','Edit PIN/Dapur')}</button><button class="btn-ghost" onclick="hapus('stafs','${x.id}',this)">${TT('hapus','Hapus')}</button></div></div>`).join('');
+document.getElementById('listStaf').innerHTML = db.stafs.map(x => `<div class="item"><div><b>${esc(x.n)}</b><br><small>${esc(x.p)} ${x.dapur ? '• ' + esc(x.dapur) : ''} • PIN: <b>${(x.hasPin || x.pin) ? '••••' : '-'}</b>${Number(x.komisiPersen) > 0 ? ' • Komisi: <b>' + esc(Number(x.komisiPersen)) + '%</b>' : ''}</small></div><div class="aksi"><button class="btn-ghost" onclick="editStaf('${x.id}',this)">${TT('edit_pin_dapur','Edit PIN/Dapur')}</button><button class="btn-ghost" onclick="hapus('stafs','${x.id}',this)">${TT('hapus','Hapus')}</button></div></div>`).join('');
 document.getElementById('inMenuDapur').innerHTML = db.dapurs.map(d => `<option>${esc(d.nama)}</option>`).join('') || '<option value="">Buat Dapur Dulu</option>';
 toggleDapurStaf(); updateCekOtomatis();
 }
@@ -6637,6 +6641,141 @@ async function simpanJadwalStaf(btnEl){
     if(btn) btn.disabled = false;
   }
 }
+let komisiDataBos = { rekap: [], dari: '', sampai: '', total_omzet: 0, total_komisi: 0, total_order: 0 };
+let komisiStafListBos = [];
+
+function formatPersenKomisiBos(val){
+  let n = Number(val);
+  if(!Number.isFinite(n) || n <= 0) return '0%';
+  return (Math.round(n * 100) / 100) + '%';
+}
+function renderKomisiBos(data){
+  let d = data || komisiDataBos || { rekap: [] };
+  let rekap = Array.isArray(d.rekap) ? d.rekap : [];
+  let sumEl = document.getElementById('komisiBosSummary');
+  if(sumEl){
+    let lbl = (d.dari && d.sampai && d.dari !== d.sampai) ? (d.dari + ' s/d ' + d.sampai) : (d.dari || '-');
+    sumEl.innerText = (Number(d.total_order) || 0) + ' order lunas • Omzet ' + FM(Number(d.total_omzet) || 0) + ' • Total komisi ' + FM(Number(d.total_komisi) || 0) + ' • ' + lbl;
+  }
+  let listEl = document.getElementById('komisiRekapList');
+  if(!listEl) return;
+  if(!rekap.length){
+    listEl.innerHTML = '<p class="muted" style="margin:0">' + TT('belum_ada','Belum ada.') + '</p>';
+    return;
+  }
+  listEl.innerHTML = rekap.map(x => {
+    let persenTxt = x.persen_beragam && Array.isArray(x.rincian_persen)
+      ? x.rincian_persen.map(rp => formatPersenKomisiBos(rp.persen) + ' (' + rp.jumlah_order + 'x)').join(', ')
+      : formatPersenKomisiBos(x.persen);
+    let bedaNote = (x.jumlah_order > 0 && Number(x.persen_saat_ini) !== Number(x.persen) && !x.persen_beragam)
+      ? ' • Kini: ' + formatPersenKomisiBos(x.persen_saat_ini)
+      : '';
+    return `
+      <div class="item" style="align-items:center;gap:8px;flex-wrap:wrap">
+        <div>
+          <b>${esc(x.nama_staf)}</b> <small class="muted">(${esc(x.peran || '-')})</small><br>
+          <small class="muted num">${Number(x.jumlah_order) || 0} order • Omzet ${esc(FM(Number(x.omzet) || 0))} • Komisi ${esc(persenTxt)}${esc(bedaNote)}</small>
+        </div>
+        <b class="num">${esc(FM(Number(x.komisi_nominal) || 0))}</b>
+      </div>
+    `;
+  }).join('');
+}
+async function muatKomisiBos(){
+  if(!KODE) return null;
+  let r = getRentangAbsensiBos();
+  try{
+    let data = await apiPost('/api/komisi/rekap', {
+      kode_warung: KODE,
+      dari: r.dari,
+      sampai: r.sampai
+    });
+    komisiDataBos = data;
+    renderKomisiBos(data);
+    return data;
+  }catch(e){
+    let sumEl = document.getElementById('komisiBosSummary');
+    if(sumEl) sumEl.innerText = 'Gagal memuat komisi: ' + ((e && e.message) || e);
+    return null;
+  }
+}
+function renderKomisiModalRows(){
+  let el = document.getElementById('komisiStafRows');
+  if(!el) return;
+  if(!komisiStafListBos.length){
+    el.innerHTML = '<p class="muted" style="margin:0">Belum ada data staf.</p>';
+    return;
+  }
+  el.innerHTML = komisiStafListBos.map(s => `
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:8px 10px;border:1px solid var(--line-soft);border-radius:10px">
+      <div>
+        <b>${esc(s.nama_staf)}</b><br>
+        <small class="muted">${esc(s.peran || '-')}</small>
+      </div>
+      <div style="display:flex;align-items:center;gap:6px">
+        <input type="number" min="0" max="100" step="0.01" id="inKomisi_${esc(s.staf_id)}" value="${esc(String(Number(s.komisi_persen) || 0))}" style="width:84px;min-height:34px;padding:4px 8px;margin:0;text-align:right">
+        <span class="muted" style="font-weight:700">%</span>
+        <button type="button" class="btn-primary" style="min-height:34px;padding:4px 10px;font-size:12px" onclick="simpanKomisiStaf('${esc(s.staf_id)}', this)">Simpan</button>
+      </div>
+    </div>
+  `).join('');
+}
+async function bukaModalKomisi(){
+  let errEl = document.getElementById('komisiModalErr');
+  let okEl = document.getElementById('komisiModalOk');
+  if(errEl) errEl.innerText = '';
+  if(okEl) okEl.innerText = '';
+  let modal = document.getElementById('modalKomisiStaf');
+  if(modal){ modal.style.display = 'flex'; modal.classList.add('open'); }
+  try{
+    let data = await apiPost('/api/komisi/list', { kode_warung: KODE });
+    komisiStafListBos = Array.isArray(data && data.stafs) ? data.stafs : [];
+    renderKomisiModalRows();
+  }catch(e){
+    if(errEl) errEl.innerText = (e && e.message) || 'Gagal memuat daftar komisi staf.';
+  }
+}
+function tutupModalKomisi(){
+  let modal = document.getElementById('modalKomisiStaf');
+  if(modal){ modal.style.display = 'none'; modal.classList.remove('open'); }
+}
+async function simpanKomisiStaf(stafId, btnEl){
+  let errEl = document.getElementById('komisiModalErr');
+  let okEl = document.getElementById('komisiModalOk');
+  if(errEl) errEl.innerText = '';
+  if(okEl) okEl.innerText = '';
+  let inp = document.getElementById('inKomisi_' + stafId);
+  let raw = inp ? String(inp.value || '').trim() : '0';
+  let val = raw === '' ? 0 : Number(raw.replace(',', '.'));
+  if(!Number.isFinite(val) || val < 0 || val > 100){
+    if(errEl) errEl.innerText = 'Persen komisi harus antara 0 dan 100.';
+    return;
+  }
+  let btn = resolveActionBtn(btnEl);
+  if(btn) btn.disabled = true;
+  try{
+    let res = await apiPost('/api/komisi/save', {
+      kode_warung: KODE,
+      staf_id: stafId,
+      komisi_persen: val
+    });
+    let updated = res && res.staf ? res.staf : null;
+    if(updated){
+      let item = komisiStafListBos.find(s => s.staf_id === stafId);
+      if(item) item.komisi_persen = updated.komisi_persen;
+      let dbItem = Array.isArray(db.stafs) ? db.stafs.find(s => s.id === stafId) : null;
+      if(dbItem) dbItem.komisiPersen = updated.komisi_persen;
+      if(inp) inp.value = String(updated.komisi_persen);
+      if(okEl) okEl.innerText = 'Komisi ' + (updated.nama_staf || '') + ' disimpan (' + formatPersenKomisiBos(updated.komisi_persen) + ').';
+      renderRakit();
+    }
+    await muatKomisiBos();
+  }catch(e){
+    if(errEl) errEl.innerText = (e && e.message) || 'Gagal menyimpan komisi.';
+  }finally{
+    if(btn) btn.disabled = false;
+  }
+}
 if(typeof window !== 'undefined'){
   window.muatAbsensiBos = muatAbsensiBos;
   window.bukaKoreksiAbsen = bukaKoreksiAbsen;
@@ -6648,6 +6787,10 @@ if(typeof window !== 'undefined'){
   window.onGantiStafJadwal = onGantiStafJadwal;
   window.onToggleHariJadwal = onToggleHariJadwal;
   window.simpanJadwalStaf = simpanJadwalStaf;
+  window.muatKomisiBos = muatKomisiBos;
+  window.bukaModalKomisi = bukaModalKomisi;
+  window.tutupModalKomisi = tutupModalKomisi;
+  window.simpanKomisiStaf = simpanKomisiStaf;
 }
 
 

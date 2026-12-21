@@ -99,12 +99,18 @@ async function verifyPinHash(pin, storedHash) {
   return diff === 0;
 }
 
-function sanitizeStaf(s) {
+function sanitizeStaf(s, opts = {}) {
   if (!s || typeof s !== 'object') return null;
   const copy = { ...s };
   const hasPin = Boolean(copy.pin && String(copy.pin).trim());
   delete copy.pin;
   copy.has_pin = hasPin;
+  if (opts && opts.includeKomisi) {
+    const rawK = Number(copy.komisi_persen);
+    copy.komisi_persen = (Number.isFinite(rawK) && rawK > 0) ? Math.min(100, Math.round(rawK * 100) / 100) : 0;
+  } else {
+    delete copy.komisi_persen;
+  }
   return copy;
 }
 
