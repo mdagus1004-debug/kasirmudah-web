@@ -2558,3 +2558,90 @@ function logoutKasir(){
 }
 if(typeof window !== 'undefined') window.logoutKasir = logoutKasir;
 
+let _sedangAbsen = false;
+function formatJamAbsenKasir(iso){
+  if(!iso) return '-';
+  try{
+    return new Date(iso).toLocaleTimeString('id-ID', { timeZone: tzWarung(), hour: '2-digit', minute: '2-digit', hour12: false });
+  }catch(_){
+    return String(iso).slice(11, 16) || '-';
+  }
+}
+function formatDurasiAbsenKasir(menit){
+  let m = Math.max(0, Math.round(Number(menit) || 0));
+  let j = Math.floor(m / 60);
+  let s = m % 60;
+  return j > 0 ? (j + ' jam ' + s + ' mnt') : (s + ' mnt');
+}
+function setAbsenMsg(txt, isErr){
+  let el = document.getElementById('absenMsg');
+  if(!el) return;
+  el.textContent = txt || '';
+  el.className = isErr ? 'toast-msg text-danger' : 'toast-msg text-success';
+}
+function bukaModalAbsen(){
+  let sel = document.getElementById('absenStafSelect');
+  if(sel){
+    let list = Array.isArray(db.stafs) ? db.stafs : [];
+    if(!list.length){
+      sel.innerHTML = '<option value="">Belum ada data staf</option>';
+    }else{
+      sel.innerHTML = list.map(s => `<option value="${escAttr(s.id)}">${esc(s.n)}${s.p ? ' (' + esc(s.p) + ')' : ''}</option>`).join('');
+      let found = list.find(s => s.n === stafKasirDipilih);
+      if(found) sel.value = found.id;
+    }
+  }
+  let pinEl = document.getElementById('absenPinInput');
+  if(pinEl) pinEl.value = '';
+  setAbsenMsg('', false);
+  let modal = document.getElementById('modalAbsen');
+  if(modal){ modal.style.display = 'flex'; modal.classList.add('open'); }
+}
+function tutupModalAbsen(){
+  let pinEl = document.getElementById('absenPinInput');
+  if(pinEl) pinEl.value = '';
+  let modal = document.getElementById('modalAbsen');
+  if(modal){ modal.style.display = 'none'; modal.classList.remove('open'); }
+}
+async function absenKirim(jenis){
+  if(_sedangAbsen) return;
+  let tipe = jenis === 'pulang' ? 'pulang' : 'masuk';
+  let sel = document.getElementById('absenStafSelect');
+  let pinEl = document.getElementById('absenPinInput');
+  let stafId = sel ? String(sel.value || '').trim() : '';
+  let pin = pinEl ? String(pinEl.value || '').trim() : '';
+  if(!stafId){ setAbsenMsg('Pilih nama staf terlebih dahulu.', true); return; }
+  if(!/^\d{4}$/.test(pin)){ setAbsenMsg('PIN wajib 4 angka.', true); return; }
+
+  _sedangAbsen = true;
+  let btnM = document.getElementById('btnAbsenMasuk');
+  let btnP = document.getElementById('btnAbsenPulang');
+  if(btnM) btnM.disabled = true;
+  if(btnP) btnP.disabled = true;
+  setAbsenMsg('Memproses...', false);
+  try{
+    let data = await apiPost('/api/absen/' + tipe, {
+      kode_warung: KODE,
+      staf_id: stafId,
+      pin: pin
+    }, { noClearOn401: true });
+    let row = data && data.row ? data.row : {};
+    if(tipe === 'masuk'){
+      setAbsenMsg('Absen masuk tercatat: ' + (row.nama_staf || '') + ' pukul ' + formatJamAbsenKasir(row.jam_masuk) + '.', false);
+    }else{
+      setAbsenMsg('Absen pulang tercatat: ' + (row.nama_staf || '') + ' pukul ' + formatJamAbsenKasir(row.jam_pulang) + ' (' + formatDurasiAbsenKasir(row.durasi_menit) + ').', false);
+    }
+  }catch(e){
+    setAbsenMsg((e && e.message) || 'Gagal memproses absensi.', true);
+  }finally{
+    if(pinEl) pinEl.value = '';
+    if(btnM) btnM.disabled = false;
+    if(btnP) btnP.disabled = false;
+    _sedangAbsen = false;
+  }
+}
+if(typeof window !== 'undefined'){
+  window.bukaModalAbsen = bukaModalAbsen;
+  window.tutupModalAbsen = tutupModalAbsen;
+  window.absenKirim = absenKirim;
+}

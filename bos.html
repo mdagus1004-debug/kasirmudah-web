@@ -230,6 +230,26 @@
             <div id="batalPerStafList"></div>
           </div>
         </div>
+
+        <div class="card" id="absensiBosCard">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">
+            <h2 style="margin:0">Absensi Staf</h2>
+            <button type="button" class="btn-ghost no-print" style="min-height:30px;padding:4px 10px;font-size:12px" onclick="muatAbsensiBos()">Refresh</button>
+          </div>
+          <p id="absensiBosSummary" class="muted" style="margin:0 0 8px">-</p>
+          <div id="absensiBelumPulangWrap" class="hidden" style="margin-bottom:10px;padding:8px 10px;border:1px solid rgba(239,68,68,.35);background:rgba(239,68,68,.06);border-radius:10px">
+            <small style="display:block;font-weight:700;color:var(--danger);margin-bottom:4px">Belum Pulang</small>
+            <div id="absensiBelumPulangList"></div>
+          </div>
+          <div style="margin-bottom:10px">
+            <small class="muted" style="display:block;font-weight:700;margin-bottom:4px">Rekap per Staf (ikut tanggal/rentang)</small>
+            <div id="absensiRekapList"></div>
+          </div>
+          <div>
+            <small class="muted" style="display:block;font-weight:700;margin-bottom:4px">Riwayat Masuk / Pulang</small>
+            <div id="absensiRiwayatList" style="max-height:240px;overflow:auto"></div>
+          </div>
+        </div>
       </div>
 
       <div class="bos-grid" style="margin-bottom:14px">
@@ -910,6 +930,24 @@
     <div class="row" style="margin-top:14px">
       <button type="button" class="btn-ghost" id="btnLewatiSemakPagi" onclick="lewatiSemakPagi(this)" data-i18n="lewati">Lewati</button>
       <button type="button" class="btn-primary" id="btnSelesaiSemakPagi" onclick="selesaiSemakPagi(this)" data-i18n="selesai">Selesai</button>
+    </div>
+  </div>
+</div>
+
+<div id="modalKoreksiAbsen" class="modal modal-sheet no-print" onclick="if(event.target===this)tutupKoreksiAbsen()">
+  <div class="modal-box" style="max-width:420px;text-align:left">
+    <h2 style="margin:0 0 6px;font-size:17px">Betulkan Jam Pulang</h2>
+    <p id="koreksiAbsenInfo" class="muted" style="margin:0 0 12px">-</p>
+    <label for="koreksiTglPulang">Tanggal Pulang</label>
+    <input id="koreksiTglPulang" type="date" style="margin-bottom:8px">
+    <label for="koreksiJamPulang">Jam Pulang</label>
+    <input id="koreksiJamPulang" type="time" style="margin-bottom:8px">
+    <label for="koreksiCatatan">Catatan (opsional)</label>
+    <input id="koreksiCatatan" type="text" maxlength="120" placeholder="Mis. lupa absen pulang">
+    <p id="koreksiAbsenErr" class="muted text-danger" style="margin:8px 0 0"></p>
+    <div class="row" style="margin-top:14px;gap:8px">
+      <button type="button" class="btn-ghost" onclick="tutupKoreksiAbsen()">Batal</button>
+      <button type="button" class="btn-primary" id="btnSimpanKoreksiAbsen" onclick="simpanKoreksiAbsen(this)">Simpan Koreksi</button>
     </div>
   </div>
 </div>

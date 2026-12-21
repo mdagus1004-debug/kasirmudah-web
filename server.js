@@ -366,6 +366,19 @@ async function startServer() {
       if (!headers.has('cf-connecting-ip')) {
         headers.set('cf-connecting-ip', req.ip || '127.0.0.1');
       }
+      // Strip Origin only for verified same-origin requests (AI Studio preview proxy / localhost)
+      // so worker.mjs keeps strict cross-origin CORS blocking intact.
+      const rawOrigin = headers.get('origin');
+      if (rawOrigin) {
+        try {
+          const originHost = new URL(rawOrigin).host.toLowerCase();
+          const expectedHost = host.toLowerCase();
+          const reqHost = String(req.headers.host || '').split(',')[0].trim().toLowerCase();
+          if (originHost === expectedHost || (reqHost && originHost === reqHost)) {
+            headers.delete('origin');
+          }
+        } catch (_) {}
+      }
 
       const method = req.method.toUpperCase();
       let body;

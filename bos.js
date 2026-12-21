@@ -888,6 +888,7 @@ try{ localStorage.setItem('km_cache_bos_' + KODE, JSON.stringify({ ...db, at: sn
 updateCekOtomatis();
 if(cb) cb();
 if(mode === 'all' && typeof cekSemakPagiBos === 'function'){ cekSemakPagiBos(); }
+if(mode === 'all' && typeof muatAbsensiBos === 'function'){ muatAbsensiBos(); }
 }catch(e){
 if(e && e.status === 401){
 let bc = document.getElementById('bosContent');
@@ -1260,7 +1261,7 @@ Object.keys(map).forEach(function(k){ var el=document.getElementById(map[k]); if
 ['sideDashboard','sideRakit','sideStok','sideGrow','sidePengaturan','sideLog','barDashboard','barRakit','barStok','barGrow','barPengaturan','barLog'].forEach(function(id){ var e=document.getElementById(id); if(e) e.classList.remove('active'); });
 var act={dashboard:['sideDashboard','barDashboard'],rakit:['sideRakit','barRakit'],stok:['sideStok','barStok'],grow:['sideGrow','barGrow'],pengaturan:['sidePengaturan','barPengaturan'],log:['sideLog','barLog']};
 (act[t]||[]).forEach(function(id){ var e=document.getElementById(id); if(e) e.classList.add('active'); });
-if(t === 'dashboard') hitungOmset(); if(t === 'rakit') renderRakit(); if(t === 'stok' && typeof window.muatRuangStok === 'function') window.muatRuangStok(); if(t === 'grow' && typeof window.muatRuangGrow === 'function') window.muatRuangGrow(); if(t === 'pengaturan'){ renderQR(); muatGatewayBos(); muatMasalahPembayaranBos(); muatLoyaltyBos(); } if(t === 'log') loadLogs();
+if(t === 'dashboard'){ hitungOmset(); if(typeof muatAbsensiBos === 'function') muatAbsensiBos(); } if(t === 'rakit') renderRakit(); if(t === 'stok' && typeof window.muatRuangStok === 'function') window.muatRuangStok(); if(t === 'grow' && typeof window.muatRuangGrow === 'function') window.muatRuangGrow(); if(t === 'pengaturan'){ renderQR(); muatGatewayBos(); muatMasalahPembayaranBos(); muatLoyaltyBos(); } if(t === 'log') loadLogs();
 }
 async function terapkanTanggal(){
 let v = document.getElementById('filterTanggal').value;
@@ -1269,7 +1270,8 @@ tanggalDipilih = v; tanggalDari = ''; tanggalSampai = '';
 try{
   await Promise.all([
     muatOrdersLaporanBos(v, v),
-    loadRingkasanOrderBos(v, dbOrdersCutoffIso)
+    loadRingkasanOrderBos(v, dbOrdersCutoffIso),
+    (typeof muatAbsensiBos === 'function' ? muatAbsensiBos() : Promise.resolve())
   ]);
 }catch(e){ alert(TT('gagal','Gagal') + ': ' + e.message); }
 hitungOmset();
@@ -1282,7 +1284,8 @@ tanggalDari = d; tanggalSampai = s; tanggalDipilih = '';
 try{
   await Promise.all([
     muatOrdersLaporanBos(d, s),
-    loadRingkasanOrderBos(d, dbOrdersCutoffIso)
+    loadRingkasanOrderBos(d, dbOrdersCutoffIso),
+    (typeof muatAbsensiBos === 'function' ? muatAbsensiBos() : Promise.resolve())
   ]);
 }catch(e){ alert(TT('gagal','Gagal') + ': ' + e.message); }
 hitungOmset();
@@ -1298,6 +1301,7 @@ let hariIni = tanggalJakartaHariIni(0);
 if(!ringkasanServerBos || ringkasanServerBos.tanggal !== hariIni){
   await loadRingkasanOrderBos(hariIni, dbOrdersCutoffIso);
 }
+if(typeof muatAbsensiBos === 'function') muatAbsensiBos();
 hitungOmset();
 }
 function ambilBiaya(t){ try{ let j = JSON.parse(localStorage.getItem('biaya_' + KODE + '_' + t) || '{}'); return { gaji: Math.max(0, toAngka(j.gaji)), listrik: Math.max(0, toAngka(j.listrik)), sewa: Math.max(0, toAngka(j.sewa)), lain: Math.max(0, toAngka(j.lain)) }; }catch(e){ return { gaji: 0, listrik: 0, sewa: 0, lain: 0 }; } }
@@ -6307,4 +6311,179 @@ if(typeof window !== 'undefined'){
   window.renderGrowOnboarding = renderGrowOnboarding;
   window.renderDemoGrow = renderDemoGrow;
 }
+
+let absensiDataBos = { rows: [], belum_pulang: [], rekap: [], dari: '', sampai: '' };
+let absensiKoreksiId = '';
+
+function formatJamAbsenBos(iso, tzOverride){
+  if(!iso) return '-';
+  try{
+    return new Date(iso).toLocaleTimeString('id-ID', {
+      timeZone: tzOverride || tzWarung(),
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false
+    });
+  }catch(_){
+    return String(iso).slice(11, 16) || '-';
+  }
+}
+function formatDurasiAbsenBos(menit){
+  if(menit === null || menit === undefined || menit === '') return '-';
+  let m = Math.max(0, Math.round(Number(menit) || 0));
+  let j = Math.floor(m / 60);
+  let s = m % 60;
+  return j > 0 ? (j + 'j ' + s + 'm') : (s + 'm');
+}
+function getRentangAbsensiBos(){
+  if(tanggalDari && tanggalSampai) return { dari: tanggalDari, sampai: tanggalSampai };
+  let t = tanggalDipilih || tanggalJakartaHariIni(0);
+  return { dari: t, sampai: t };
+}
+function renderAbsensiBos(data){
+  let d = data || absensiDataBos || { rows: [], belum_pulang: [], rekap: [] };
+  let rows = Array.isArray(d.rows) ? d.rows : [];
+  let belum = Array.isArray(d.belum_pulang) ? d.belum_pulang : [];
+  let rekap = Array.isArray(d.rekap) ? d.rekap : [];
+  let tz = d.tz || tzWarung();
+
+  let sumEl = document.getElementById('absensiBosSummary');
+  if(sumEl){
+    let lbl = (d.dari && d.sampai && d.dari !== d.sampai) ? (d.dari + ' s/d ' + d.sampai) : (d.dari || '-');
+    sumEl.innerText = rekap.length + ' staf hadir • ' + belum.length + ' belum pulang • ' + lbl;
+  }
+
+  let bpWrap = document.getElementById('absensiBelumPulangWrap');
+  let bpList = document.getElementById('absensiBelumPulangList');
+  if(bpWrap && bpList){
+    if(belum.length){
+      bpWrap.classList.remove('hidden');
+      bpList.innerHTML = belum.map(r => `
+        <div class="item" style="align-items:center;gap:8px;flex-wrap:wrap">
+          <div>
+            <b>${esc(r.nama_staf)}</b> <span class="tag status-badge-err" style="font-size:10px">Belum pulang</span><br>
+            <small class="muted">${esc(r.tanggal)} • Masuk ${esc(formatJamAbsenBos(r.jam_masuk, tz))}</small>
+          </div>
+          <button type="button" class="btn-primary no-print" style="min-height:30px;padding:4px 10px;font-size:12px" onclick="bukaKoreksiAbsen('${esc(r.id)}')">Betulkan Jam Pulang</button>
+        </div>
+      `).join('');
+    }else{
+      bpWrap.classList.add('hidden');
+      bpList.innerHTML = '';
+    }
+  }
+
+  let rekapEl = document.getElementById('absensiRekapList');
+  if(rekapEl){
+    rekapEl.innerHTML = rekap.length ? rekap.map(x => `
+      <div class="item" style="align-items:center;gap:8px">
+        <div>
+          <b>${esc(x.nama_staf)}</b> <small class="muted">(${esc(x.peran || '-')})</small><br>
+          <small class="muted">${x.hari_hadir} hari hadir${x.belum_pulang_count > 0 ? ' • <span class="text-danger">' + x.belum_pulang_count + ' belum pulang</span>' : ''}</small>
+        </div>
+        <b class="num">${Number(x.total_jam || 0).toFixed(2)} jam<br><small class="muted" style="font-weight:500">${esc(formatDurasiAbsenBos(x.total_menit))}</small></b>
+      </div>
+    `).join('') : '<p class="muted" style="margin:0">' + TT('belum_ada','Belum ada.') + '</p>';
+  }
+
+  let riwEl = document.getElementById('absensiRiwayatList');
+  if(riwEl){
+    riwEl.innerHTML = rows.length ? rows.map(r => {
+      let badge = r.belum_pulang
+        ? '<span class="tag status-badge-err" style="font-size:10px">Belum pulang</span>'
+        : (r.dikoreksi_bos ? '<span class="tag" style="font-size:10px">Dikoreksi BOS</span>' : '');
+      let pulangTxt = r.belum_pulang ? 'Belum pulang' : formatJamAbsenBos(r.jam_pulang, tz);
+      return `
+        <div class="item" style="align-items:center;gap:8px;flex-wrap:wrap">
+          <div>
+            <b>${esc(r.nama_staf)}</b> ${badge}<br>
+            <small class="muted num">${esc(r.tanggal)} • ${esc(formatJamAbsenBos(r.jam_masuk, tz))} – ${esc(pulangTxt)}${r.belum_pulang ? '' : ' • ' + esc(formatDurasiAbsenBos(r.durasi_menit))}</small>
+            ${r.catatan ? '<br><small class="muted">📝 ' + esc(r.catatan) + '</small>' : ''}
+          </div>
+          <button type="button" class="btn-ghost no-print" style="min-height:28px;padding:3px 9px;font-size:11.5px" onclick="bukaKoreksiAbsen('${esc(r.id)}')">Edit Pulang</button>
+        </div>
+      `;
+    }).join('') : '<p class="muted" style="margin:0">' + TT('belum_ada','Belum ada.') + '</p>';
+  }
+}
+async function muatAbsensiBos(){
+  if(!KODE) return null;
+  let r = getRentangAbsensiBos();
+  try{
+    let data = await apiPost('/api/absen/list', {
+      kode_warung: KODE,
+      dari: r.dari,
+      sampai: r.sampai
+    });
+    absensiDataBos = data;
+    renderAbsensiBos(data);
+    return data;
+  }catch(e){
+    let sumEl = document.getElementById('absensiBosSummary');
+    if(sumEl) sumEl.innerText = 'Gagal memuat absensi: ' + ((e && e.message) || e);
+    return null;
+  }
+}
+function bukaKoreksiAbsen(id){
+  let all = [...(absensiDataBos.belum_pulang || []), ...(absensiDataBos.rows || [])];
+  let row = all.find(x => x && x.id === id);
+  if(!row){ alert('Data absensi tidak ditemukan.'); return; }
+  absensiKoreksiId = id;
+  let tz = absensiDataBos.tz || tzWarung();
+  let infoEl = document.getElementById('koreksiAbsenInfo');
+  if(infoEl){
+    infoEl.innerText = (row.nama_staf || '-') + ' • ' + (row.tanggal || '-') + ' • Masuk ' + formatJamAbsenBos(row.jam_masuk, tz);
+  }
+  let tglEl = document.getElementById('koreksiTglPulang');
+  if(tglEl) tglEl.value = row.jam_pulang ? tanggalJakarta(row.jam_pulang) : (row.tanggal || tanggalJakartaHariIni(0));
+  let jamEl = document.getElementById('koreksiJamPulang');
+  if(jamEl){
+    let raw = row.jam_pulang ? formatJamAbsenBos(row.jam_pulang, tz) : '';
+    jamEl.value = /^\d{2}:\d{2}$/.test(raw) ? raw : '17:00';
+  }
+  let catEl = document.getElementById('koreksiCatatan');
+  if(catEl) catEl.value = row.catatan || '';
+  let errEl = document.getElementById('koreksiAbsenErr');
+  if(errEl) errEl.innerText = '';
+  let modal = document.getElementById('modalKoreksiAbsen');
+  if(modal){ modal.style.display = 'flex'; modal.classList.add('open'); }
+}
+function tutupKoreksiAbsen(){
+  absensiKoreksiId = '';
+  let modal = document.getElementById('modalKoreksiAbsen');
+  if(modal){ modal.style.display = 'none'; modal.classList.remove('open'); }
+}
+async function simpanKoreksiAbsen(btnEl){
+  if(!absensiKoreksiId) return;
+  let tgl = String((document.getElementById('koreksiTglPulang') || {}).value || '').trim();
+  let jam = String((document.getElementById('koreksiJamPulang') || {}).value || '').trim();
+  let catatan = String((document.getElementById('koreksiCatatan') || {}).value || '').trim();
+  let errEl = document.getElementById('koreksiAbsenErr');
+  if(errEl) errEl.innerText = '';
+  if(!jam){ if(errEl) errEl.innerText = 'Jam pulang wajib diisi.'; return; }
+  let btn = resolveActionBtn(btnEl);
+  if(btn) btn.disabled = true;
+  try{
+    await apiPost('/api/absen/koreksi', {
+      kode_warung: KODE,
+      id: absensiKoreksiId,
+      tanggal_pulang: tgl,
+      jam_pulang: jam,
+      catatan: catatan
+    });
+    tutupKoreksiAbsen();
+    await muatAbsensiBos();
+  }catch(e){
+    if(errEl) errEl.innerText = (e && e.message) || 'Gagal menyimpan koreksi.';
+  }finally{
+    if(btn) btn.disabled = false;
+  }
+}
+if(typeof window !== 'undefined'){
+  window.muatAbsensiBos = muatAbsensiBos;
+  window.bukaKoreksiAbsen = bukaKoreksiAbsen;
+  window.tutupKoreksiAbsen = tutupKoreksiAbsen;
+  window.simpanKoreksiAbsen = simpanKoreksiAbsen;
+}
+
 

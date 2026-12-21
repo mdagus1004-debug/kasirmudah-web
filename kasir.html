@@ -12,6 +12,7 @@
   </div>
   <button id="navSideKasirBayar" class="pos-nav-btn active" onclick="setModeKasir('bayar');window.scrollTo({top:0,behavior:'smooth'})">💰 <span data-i18n="kasir">Bayar Meja</span></button>
   <button id="navSideKasirOrder" class="pos-nav-btn" onclick="setModeKasir('order');window.scrollTo({top:0,behavior:'smooth'})">📝 <span data-i18n="buat_order">Buat Pesanan</span></button>
+  <button class="pos-nav-btn" onclick="bukaModalAbsen()">🕒 <span>Absen</span></button>
   <button class="pos-nav-btn" onclick="document.getElementById('txtShiftKasir').scrollIntoView({behavior:'smooth'})">🧾 <span data-i18n="tutup_shift">Tutup Shift</span></button>
   <button class="pos-nav-btn" onclick="document.getElementById('pilihBahasaKasir').scrollIntoView({behavior:'smooth'})">🌐 <span data-i18n="bahasa">Bahasa</span></button>
   <div class="pos-sidebar-foot">
@@ -59,6 +60,7 @@
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             <button id="tabKasirBayar" class="btn-primary" style="flex:1;min-width:150px" onclick="setModeKasir('bayar')">💰 <span data-i18n="belum_selesai">Bayar Meja</span> (<span id="badgeMejaBelumLunas">0</span>)</button>
             <button id="tabKasirOrder" class="btn-ghost" style="flex:1;min-width:150px" onclick="setModeKasir('order')">📝 Buat Pesanan (<span id="badgeKeranjangKasir">0</span>)</button>
+            <button id="btnBukaAbsen" class="btn-ghost" style="min-width:110px" onclick="bukaModalAbsen()">🕒 Absen</button>
           </div>
         </div>
 
@@ -164,10 +166,12 @@
 <div id="modalGabung" class="modal"><div class="modal-box" style="text-align:left"><h3 style="margin:0 0 8px" data-i18n="gabung_meja">Gabung Meja</h3><p class="muted" style="margin:0 0 8px">Pilih minimal 2 meja yang ada order aktif:</p><div id="gabungMejaList"></div><label style="margin-top:10px">Nama Tagihan Gabungan (opsional)</label><input id="gabungNamaInput" type="text" maxlength="80" placeholder="Otomatis: Meja 1 + Meja 2"><p id="gabungErrorMsg" class="text-danger" style="margin:6px 0 0;font-size:12.5px"></p><div class="row" style="margin-top:12px"><button id="btnKonfirmasiGabung" class="btn-primary" onclick="konfirmasiGabungMeja()">Gabungkan</button><button class="btn-ghost" onclick="tutupGabungMeja()" data-i18n="batal">Batal</button></div></div></div>
 
 <div id="modalVarianKasir" class="modal"><div class="modal-box" style="text-align:left"><h3 id="varianKasirTitle" style="margin:0 0 8px" data-i18n="pilih_varian">Pilih Varian</h3><div id="varianKasirList"></div><button class="btn-ghost" style="width:100%;margin-top:10px" onclick="tutupVarianKasir()" data-i18n="batal">Batal</button></div></div>
+<div id="modalAbsen" class="modal" onclick="if(event.target===this)tutupModalAbsen()"><div class="modal-box" style="text-align:left"><h3 style="margin:0 0 6px">🕒 Absen Staf</h3><p class="muted" style="margin:0 0 12px">Pilih nama, masukkan PIN 4 angka, lalu tekan Masuk atau Pulang.</p><label for="absenStafSelect">Nama Staf</label><select id="absenStafSelect" style="margin-bottom:10px"></select><label for="absenPinInput">PIN Staf (4 angka)</label><input id="absenPinInput" type="password" inputmode="numeric" maxlength="4" placeholder="PIN 4 angka" autocomplete="off"><div class="row" style="margin-top:12px;gap:8px"><button id="btnAbsenMasuk" class="btn-primary" style="flex:1" onclick="absenKirim('masuk')">Masuk</button><button id="btnAbsenPulang" class="btn-ghost" style="flex:1" onclick="absenKirim('pulang')">Pulang</button></div><p id="absenMsg" class="toast-msg" style="margin:10px 0 0;min-height:18px"></p><button id="btnTutupAbsen" class="btn-ghost" style="width:100%;margin-top:10px" onclick="tutupModalAbsen()" data-i18n="tutup">Tutup</button></div></div>
 
 <nav class="pos-bottom-bar no-print">
   <button id="navBotKasirBayar" class="active" onclick="setModeKasir('bayar');window.scrollTo({top:0,behavior:'smooth'})"><span class="nav-ico">💰</span><span data-i18n="kasir">Bayar</span></button>
   <button id="navBotKasirOrder" onclick="setModeKasir('order');window.scrollTo({top:0,behavior:'smooth'})"><span class="nav-ico">📝</span><span>Pesanan</span></button>
+  <button onclick="bukaModalAbsen()"><span class="nav-ico">🕒</span><span>Absen</span></button>
   <button onclick="document.getElementById('txtShiftKasir').scrollIntoView({behavior:'smooth'})"><span class="nav-ico">🧾</span><span data-i18n="tutup_shift">Shift</span></button>
   <button onclick="logoutKasir()"><span class="nav-ico">⏻</span><span data-i18n="keluar">Keluar</span></button>
 </nav>

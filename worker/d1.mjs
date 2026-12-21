@@ -147,6 +147,20 @@ const D1_COLUMN_MIGRATIONS = {
   grow_saran: {
     sumber: "sumber TEXT NOT NULL DEFAULT 'aturan'",
   },
+  absensi_staf: {
+    kedai: "kedai TEXT NOT NULL DEFAULT ''",
+    staf_id: "staf_id TEXT NOT NULL DEFAULT ''",
+    nama_staf: "nama_staf TEXT NOT NULL DEFAULT ''",
+    peran: "peran TEXT NOT NULL DEFAULT ''",
+    tanggal: "tanggal TEXT NOT NULL DEFAULT ''",
+    jam_masuk: "jam_masuk TEXT NOT NULL DEFAULT ''",
+    jam_pulang: "jam_pulang TEXT NOT NULL DEFAULT ''",
+    durasi_menit: 'durasi_menit INTEGER',
+    dikoreksi_bos: 'dikoreksi_bos INTEGER NOT NULL DEFAULT 0',
+    catatan: "catatan TEXT NOT NULL DEFAULT ''",
+    created_at: "created_at TEXT NOT NULL DEFAULT ''",
+    updated_at: "updated_at TEXT NOT NULL DEFAULT ''",
+  },
 };
 
 
