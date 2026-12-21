@@ -66,6 +66,9 @@ function normalizePajakIdentitas(raw) {
       tin: sanitizeText(myRaw.tin ?? myRaw.my_tin, 40),
       ssm_brn: sanitizeText(myRaw.ssm_brn ?? myRaw.ssm ?? myRaw.brn ?? myRaw.my_ssm_brn, 40),
       sst_no: sanitizeText(myRaw.sst_no ?? myRaw.sst ?? myRaw.my_sst_no, 40),
+      msic_code: sanitizeText(myRaw.msic_code ?? myRaw.msic ?? myRaw.my_msic_code, 20),
+      business_activity_desc: sanitizeText(myRaw.business_activity_desc ?? myRaw.business_activity ?? myRaw.keterangan_usaha ?? myRaw.my_business_activity_desc, 200),
+      alamat: sanitizeText(myRaw.alamat ?? myRaw.supplier_address ?? myRaw.address ?? myRaw.my_alamat, 250),
     },
     id: {
       npwp: sanitizeText(idRaw.npwp ?? idRaw.id_npwp, 40),
@@ -306,10 +309,22 @@ async function handleEinvoiceConfigSave(env, auth, body = {}) {
       tin: sanitizeText(incomingMy.tin, 40),
       ssm_brn: sanitizeText(incomingMy.ssm_brn ?? incomingMy.ssm ?? incomingMy.brn, 40),
       sst_no: sanitizeText(incomingMy.sst_no ?? incomingMy.sst, 40),
+      msic_code: (incomingMy.msic_code !== undefined || incomingMy.msic !== undefined)
+        ? sanitizeText(incomingMy.msic_code ?? incomingMy.msic, 20)
+        : prevNorm.my.msic_code,
+      business_activity_desc: (incomingMy.business_activity_desc !== undefined || incomingMy.business_activity !== undefined || incomingMy.keterangan_usaha !== undefined)
+        ? sanitizeText(incomingMy.business_activity_desc ?? incomingMy.business_activity ?? incomingMy.keterangan_usaha, 200)
+        : prevNorm.my.business_activity_desc,
+      alamat: (incomingMy.alamat !== undefined || incomingMy.supplier_address !== undefined || incomingMy.address !== undefined)
+        ? sanitizeText(incomingMy.alamat ?? incomingMy.supplier_address ?? incomingMy.address, 250)
+        : prevNorm.my.alamat,
     } : {
       tin: body?.tin !== undefined ? sanitizeText(body.tin, 40) : prevNorm.my.tin,
       ssm_brn: body?.ssm_brn !== undefined ? sanitizeText(body.ssm_brn, 40) : prevNorm.my.ssm_brn,
       sst_no: body?.sst_no !== undefined ? sanitizeText(body.sst_no, 40) : prevNorm.my.sst_no,
+      msic_code: body?.msic_code !== undefined ? sanitizeText(body.msic_code, 20) : prevNorm.my.msic_code,
+      business_activity_desc: body?.business_activity_desc !== undefined ? sanitizeText(body.business_activity_desc, 200) : prevNorm.my.business_activity_desc,
+      alamat: body?.alamat !== undefined ? sanitizeText(body.alamat, 250) : prevNorm.my.alamat,
     },
     id: incomingId ? {
       npwp: sanitizeText(incomingId.npwp, 40),
@@ -726,10 +741,6 @@ async function handleEinvoiceReminder(env, auth) {
 }
 
 const MYINVOIS_CSV_EMPTY_COLUMNS = Object.freeze([
-  'Supplier_MSIC_Code',
-  'Supplier_Business_Activity_Desc',
-  'Supplier_Address',
-  'Supplier_Email',
   'Buyer_ID_Type',
   'Buyer_ID_Number',
   'Buyer_SST_No',
@@ -786,7 +797,7 @@ async function handleEinvoiceExportTemplateCsv(env, auth, body = {}) {
     getShopNegara(env, cleanKode),
     getEinvoicePajakConfig(env, cleanKode),
     getShopCurrency(env, cleanKode),
-    d1First(env, 'licenses', 'SELECT nama_warung FROM licenses WHERE kode_warung = ? LIMIT 1', [cleanKode]).catch(() => null),
+    d1First(env, 'licenses', 'SELECT nama_warung, email_pembeli FROM licenses WHERE kode_warung = ? LIMIT 1', [cleanKode]).catch(() => null),
     d1First(env, 'pengaturan', 'SELECT no_wa FROM pengaturan WHERE kedai = ? LIMIT 1', [cleanKode]).catch(() => null),
   ]);
 
@@ -885,6 +896,10 @@ async function handleEinvoiceExportTemplateCsv(env, auth, body = {}) {
   const pi = cfg.pajak_identitas || { my: {}, id: {} };
   const supplierName = (licRow && licRow.nama_warung) || '';
   const supplierPhone = (pengRow && pengRow.no_wa) || '';
+  const supplierEmail = (licRow && licRow.email_pembeli) || '';
+  const supplierAddress = (pi.my && pi.my.alamat) || '';
+  const supplierMsic = (pi.my && pi.my.msic_code) || '';
+  const supplierBusinessDesc = (pi.my && pi.my.business_activity_desc) || '';
 
   let templateName = isId ? 'coretax' : 'myinvois';
   let headers = [];
@@ -1026,10 +1041,10 @@ async function handleEinvoiceExportTemplateCsv(env, auth, body = {}) {
         pi.my.tin || '',
         pi.my.ssm_brn || '',
         pi.my.sst_no || '',
-        '', // Supplier_MSIC_Code
-        '', // Supplier_Business_Activity_Desc
-        '', // Supplier_Address
-        '', // Supplier_Email
+        supplierMsic, // Supplier_MSIC_Code
+        supplierBusinessDesc, // Supplier_Business_Activity_Desc
+        supplierAddress, // Supplier_Address
+        supplierEmail, // Supplier_Email
         supplierPhone,
         p.nama || (isIndividual ? '' : 'General Public'),
         p.tax_id || '',

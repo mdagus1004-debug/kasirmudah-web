@@ -437,18 +437,70 @@ async function run() {
   });
   assert.strictEqual(res.status, 400, 'Rentang tanggal terbalik harus ditolak 400');
 
+  // 4a. Sebelum MSIC / Keterangan Usaha / Alamat diisi: tetap sukses tanpa error, email dari profil licenses
+  res = await callWorker(worker, env, '/api/einvoice/export-template-csv', {
+    token: tokBosMy,
+    body: { kode_warung: 'PKCMY', tanggal_awal: '2026-11-01', tanggal_akhir: '2026-11-30' },
+  });
+  assert.strictEqual(res.status, 200, `CSV MY (tanpa MSIC) gagal: ${res.text}`);
+  assert.strictEqual(res.json.template, 'myinvois');
+  assert.deepStrictEqual(res.json.empty_columns, [...einvMod.MYINVOIS_CSV_EMPTY_COLUMNS]);
+  const myEmptyParsed = parseCsvRows(res.json.csv);
+  assert.strictEqual(myEmptyParsed.rows.length, 2, 'CSV MY hanya boleh memuat 2 transaksi selesai bulan Nov');
+  assert.strictEqual(myEmptyParsed.rows[0].Supplier_Email, 'pkcmy@test.local', 'Supplier_Email harus diambil dari licenses.email_pembeli');
+  assert.strictEqual(myEmptyParsed.rows[0].Supplier_MSIC_Code, '', 'MSIC belum diisi harus kosong tanpa error');
+  assert.strictEqual(myEmptyParsed.rows[0].Supplier_Business_Activity_Desc, '', 'Keterangan Usaha belum diisi harus kosong tanpa error');
+  assert.strictEqual(myEmptyParsed.rows[0].Supplier_Address, '', 'Alamat belum diisi harus kosong tanpa error');
+  for (const col of einvMod.MYINVOIS_CSV_EMPTY_COLUMNS) {
+    assert.strictEqual(myEmptyParsed.rows[0][col], '', `Kolom kosong MyInvois harus blank: ${col}`);
+  }
+
+  // 4b. Simpan MSIC, Keterangan Usaha, dan Alamat Toko lalu pastikan muncul di CSV MY
+  res = await callWorker(worker, env, '/api/einvoice/config-save', {
+    token: tokBosMy,
+    body: {
+      kode_warung: 'PKCMY',
+      my: {
+        tin: 'C12345678900',
+        ssm_brn: '202001012345',
+        sst_no: 'W10-2401-32000001',
+        msic_code: '56101',
+        business_activity_desc: 'Restoran dan kafe',
+        alamat: 'No. 12 Jalan Bukit Bintang, Kuala Lumpur',
+      },
+    },
+  });
+  assert.strictEqual(res.status, 200, `Simpan profil MSIC gagal: ${res.text}`);
+  assert.strictEqual(res.json.pajak_identitas.my.msic_code, '56101');
+  assert.strictEqual(res.json.pajak_identitas.my.business_activity_desc, 'Restoran dan kafe');
+  assert.strictEqual(res.json.pajak_identitas.my.alamat, 'No. 12 Jalan Bukit Bintang, Kuala Lumpur');
+
+  // Simpan parsial gaya lama tanpa field baru tidak boleh menghapus MSIC / Keterangan Usaha / Alamat
+  res = await callWorker(worker, env, '/api/einvoice/config-save', {
+    token: tokBosMy,
+    body: {
+      kode_warung: 'PKCMY',
+      my: { tin: 'C12345678900', ssm_brn: '202001012345', sst_no: 'W10-2401-32000001' },
+    },
+  });
+  assert.strictEqual(res.status, 200);
+  assert.strictEqual(res.json.pajak_identitas.my.msic_code, '56101', 'Simpan parsial tidak boleh menghapus msic_code');
+  assert.strictEqual(res.json.pajak_identitas.my.alamat, 'No. 12 Jalan Bukit Bintang, Kuala Lumpur', 'Simpan parsial tidak boleh menghapus alamat');
+
   res = await callWorker(worker, env, '/api/einvoice/export-template-csv', {
     token: tokBosMy,
     body: { kode_warung: 'PKCMY', tanggal_awal: '2026-11-01', tanggal_akhir: '2026-11-30' },
   });
   assert.strictEqual(res.status, 200, `CSV MY gagal: ${res.text}`);
-  assert.strictEqual(res.json.template, 'myinvois');
-  assert.deepStrictEqual(res.json.empty_columns, [...einvMod.MYINVOIS_CSV_EMPTY_COLUMNS]);
   const myParsed = parseCsvRows(res.json.csv);
   assert.strictEqual(myParsed.rows.length, 2, 'CSV MY hanya boleh memuat 2 transaksi selesai bulan Nov');
   assert.strictEqual(myParsed.rows[0].Invoice_Number, 'INV-0001');
   assert.strictEqual(myParsed.rows[0].MyInvois_UUID, 'UUID-MY-0001');
   assert.strictEqual(myParsed.rows[0].MyInvois_Status, 'valid');
+  assert.strictEqual(myParsed.rows[0].Supplier_Email, 'pkcmy@test.local');
+  assert.strictEqual(myParsed.rows[0].Supplier_Address, 'No. 12 Jalan Bukit Bintang, Kuala Lumpur');
+  assert.strictEqual(myParsed.rows[0].Supplier_MSIC_Code, '56101');
+  assert.strictEqual(myParsed.rows[0].Supplier_Business_Activity_Desc, 'Restoran dan kafe');
   for (const col of einvMod.MYINVOIS_CSV_EMPTY_COLUMNS) {
     assert.strictEqual(myParsed.rows[0][col], '', `Kolom kosong MyInvois harus blank: ${col}`);
   }
@@ -492,6 +544,9 @@ async function run() {
     'myinvoisSigNote',
     'myinvoisSubmissionsList',
     'einvoiceIdCsvOnlyNote',
+    'einvMyMsic',
+    'einvMyBidang',
+    'einvMyAlamat',
   ]) {
     assert.ok(bosHtml.includes(`id="${id}"`), `Elemen #${id} wajib ada di bos.html`);
   }

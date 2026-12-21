@@ -8689,6 +8689,9 @@ async function muatEinvoiceConfigBos(){
       let elMyTin = document.getElementById('einvMyTin'); if(elMyTin) elMyTin.value = (pi.my && pi.my.tin) || '';
       let elMySsm = document.getElementById('einvMySsm'); if(elMySsm) elMySsm.value = (pi.my && pi.my.ssm_brn) || '';
       let elMySst = document.getElementById('einvMySst'); if(elMySst) elMySst.value = (pi.my && pi.my.sst_no) || '';
+      let elMyMsic = document.getElementById('einvMyMsic'); if(elMyMsic) elMyMsic.value = (pi.my && pi.my.msic_code) || '';
+      let elMyBidang = document.getElementById('einvMyBidang'); if(elMyBidang) elMyBidang.value = (pi.my && pi.my.business_activity_desc) || '';
+      let elMyAlamat = document.getElementById('einvMyAlamat'); if(elMyAlamat) elMyAlamat.value = (pi.my && pi.my.alamat) || '';
       let elIdNpwp = document.getElementById('einvIdNpwp'); if(elIdNpwp) elIdNpwp.value = (pi.id && pi.id.npwp) || '';
       let elIdPkp = document.getElementById('einvIdPkp'); if(elIdPkp) elIdPkp.value = (pi.id && pi.id.pkp) ? '1' : '0';
       let warnEl = document.getElementById('einvoiceTaxIdWarning');
@@ -8711,6 +8714,7 @@ async function muatEinvoiceConfigBos(){
           if(pi.my && pi.my.tin) parts.push('TIN: ' + pi.my.tin);
           if(pi.my && pi.my.ssm_brn) parts.push('SSM/BRN: ' + pi.my.ssm_brn);
           if(pi.my && pi.my.sst_no) parts.push('SST: ' + pi.my.sst_no);
+          if(pi.my && pi.my.msic_code) parts.push('MSIC: ' + pi.my.msic_code);
           infoEl.textContent = parts.length ? parts.join(' • ') : '-';
         }
       }
@@ -8729,6 +8733,9 @@ async function simpanEinvoicePajakBos(btnEl){
     tin: ((document.getElementById('einvMyTin') || {}).value || '').trim(),
     ssm_brn: ((document.getElementById('einvMySsm') || {}).value || '').trim(),
     sst_no: ((document.getElementById('einvMySst') || {}).value || '').trim(),
+    msic_code: ((document.getElementById('einvMyMsic') || {}).value || '').trim(),
+    business_activity_desc: ((document.getElementById('einvMyBidang') || {}).value || '').trim(),
+    alamat: ((document.getElementById('einvMyAlamat') || {}).value || '').trim(),
   };
   let id = {
     npwp: ((document.getElementById('einvIdNpwp') || {}).value || '').trim(),
