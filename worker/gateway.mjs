@@ -1,0 +1,730 @@
+// worker/gateway.mjs - Inti gateway BYO per kedai, transaksi dinamis (15 menit), sesi meja & webhook idempotent
+import { bytesToHex, makeRowIdSafe, parseJsonSafe, isDuplicateConstraintError, isCheckConstraintError } from './helpers.mjs';
+import { d1All, d1First, d1Run, getD1RowsByIds, ensureMenusAllowNegativeStok } from './d1.mjs';
+import { broadcastToKedai } from './realtime.mjs';
+import { broadcastMenuUpdates } from './menu.mjs';
+import { buildVerifikasiOrdersPlan } from './stok.mjs';
+import { computeSnapshotOrderPricing } from './pesanan.mjs';
+import { getShopCurrency } from './toko.mjs';
+import * as billplzAdapter from './gateway-billplz.mjs';
+import * as midtransAdapter from './gateway-midtrans.mjs';
+
+const GATEWAY_ADAPTERS = Object.freeze({
+  billplz: billplzAdapter,
+  midtrans: midtransAdapter,
+});
+
+const SUPPORTED_GATEWAY_PROVIDERS = Object.freeze(Object.keys(GATEWAY_ADAPTERS));
+const DYNAMIC_PAYMENT_EXPIRY_MINUTES = 15;
+const DYNAMIC_PAYMENT_EXPIRY_MS = DYNAMIC_PAYMENT_EXPIRY_MINUTES * 60 * 1000;
+const MEJA_SESSION_TTL_SEC = 2 * 60 * 60; // 2 jam
+const ALL_SHOP_ROLES = ['bos', 'kasir', 'pelayan', 'dapur'];
+
+function randomTokenHex(byteLen = 16) {
+  const b = new Uint8Array(byteLen);
+  crypto.getRandomValues(b);
+  return bytesToHex(b);
+}
+
+async function sha256Hex(text) {
+  const enc = new TextEncoder();
+  const digest = await crypto.subtle.digest('SHA-256', enc.encode(String(text || '')));
+  return bytesToHex(new Uint8Array(digest));
+}
+
+function bytesToBase64(bytes) {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin);
+}
+
+function base64ToBytes(b64) {
+  const bin = atob(String(b64 || ''));
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+async function deriveGatewayCryptoKey(env) {
+  const rawMaster = String((env && env.GATEWAY_ENC_KEY) || '').trim();
+  if (!rawMaster || rawMaster.length < 16) {
+    throw new Error('GATEWAY_ENC_KEY belum diset di environment server (minimal 16 karakter).');
+  }
+  const enc = new TextEncoder();
+  const hash = await crypto.subtle.digest('SHA-256', enc.encode(rawMaster));
+  return await crypto.subtle.importKey(
+    'raw',
+    hash,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt', 'decrypt']
+  );
+}
+
+async function encryptGatewaySecret(env, plaintext) {
+  const clean = String(plaintext || '');
+  if (!clean) return '';
+  const key = await deriveGatewayCryptoKey(env);
+  const iv = new Uint8Array(12);
+  crypto.getRandomValues(iv);
+  const enc = new TextEncoder();
+  const ct = await crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv },
+    key,
+    enc.encode(clean)
+  );
+  return 'v1:' + bytesToBase64(iv) + ':' + bytesToBase64(new Uint8Array(ct));
+}
+
+async function decryptGatewaySecret(env, stored) {
+  const raw = String(stored || '').trim();
+  if (!raw) return '';
+  const parts = raw.split(':');
+  if (parts.length !== 3 || parts[0] !== 'v1') {
+    throw new Error('Format secret terenkripsi tidak dikenali.');
+  }
+  const key = await deriveGatewayCryptoKey(env);
+  const iv = base64ToBytes(parts[1]);
+  const ct = base64ToBytes(parts[2]);
+  const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ct);
+  return new TextDecoder().decode(pt);
+}
+
+// Format referensi wajib mengandung identitas kedai (lossless: '-' di kode_warung di-encode jadi '_')
+// Contoh: KMP-KM_WARUNG_1-m5abc123-9f2a1c4e (aman untuk Midtrans <= 50 char & Billplz <= 120 char)
+function buildGatewayPaymentRef(kedai, nowMs = Date.now()) {
+  const safeKode = String(kedai || '').trim().toUpperCase().replace(/[^A-Z0-9-]/g, '').replace(/-/g, '_');
+  const tsPart = Math.max(0, Math.floor(Number(nowMs) || Date.now())).toString(36).toUpperCase();
+  const rndPart = randomTokenHex(4).toUpperCase();
+  return ('KMP-' + safeKode + '-' + tsPart + '-' + rndPart).slice(0, 50);
+}
+
+function parseKedaiFromPaymentRef(paymentRef) {
+  const s = String(paymentRef || '').trim().toUpperCase();
+  const m = s.match(/^KMP-([A-Z0-9_]+)-[A-Z0-9]+-[A-F0-9]{8}$/);
+  if (!m) return '';
+  return m[1].replace(/_/g, '-');
+}
+
+function isGatewayPaymentRef(paymentRef) {
+  return Boolean(parseKedaiFromPaymentRef(paymentRef));
+}
+
+async function loadGatewayConfigRow(env, kedai) {
+  const cleanKode = String(kedai || '').trim().toUpperCase();
+  if (!cleanKode || !env || !env.DB) return null;
+  return await d1First(env, 'payment_gateway_config', 'SELECT * FROM payment_gateway_config WHERE kedai = ? LIMIT 1', [cleanKode]);
+}
+
+// Versi aman untuk dashboard BOS: TIDAK PERNAH mengembalikan api_key atau webhook_secret mentah
+function formatGatewayConfigForBos(row, kedai, originUrl = '') {
+  const cleanKode = String(kedai || '').trim().toUpperCase();
+  const webhookUrl = originUrl ? (String(originUrl).replace(/\/$/, '') + '/api/webhook/payment') : '/api/webhook/payment';
+  if (!row) {
+    return {
+      kedai: cleanKode,
+      aktif: false,
+      terkonfigurasi: false,
+      provider: 'billplz',
+      mode: 'sandbox',
+      has_api_key: false,
+      has_webhook_secret: false,
+      has_extra: false,
+      webhook_url: webhookUrl,
+    };
+  }
+  const hasApiKey = Boolean(String(row.api_key_enc || '').trim());
+  const hasWebhookSecret = Boolean(String(row.webhook_secret_enc || '').trim());
+  const hasExtra = Boolean(String(row.extra_json_enc || '').trim());
+  return {
+    kedai: cleanKode,
+    aktif: Number(row.aktif) === 1,
+    terkonfigurasi: hasApiKey && (row.provider === 'midtrans' || hasWebhookSecret),
+    provider: SUPPORTED_GATEWAY_PROVIDERS.includes(row.provider) ? row.provider : 'billplz',
+    mode: row.mode === 'production' ? 'production' : 'sandbox',
+    has_api_key: hasApiKey,
+    has_webhook_secret: hasWebhookSecret,
+    has_extra: hasExtra,
+    webhook_url: webhookUrl,
+    updated_at: row.updated_at || '',
+  };
+}
+
+async function saveGatewayConfig(env, kedai, body = {}) {
+  const cleanKode = String(kedai || '').trim().toUpperCase();
+  const provider = String(body.provider || 'billplz').trim().toLowerCase();
+  if (!SUPPORTED_GATEWAY_PROVIDERS.includes(provider)) {
+    return { ok: false, status: 400, error: 'Provider tidak didukung. Pilih: ' + SUPPORTED_GATEWAY_PROVIDERS.join(', ') };
+  }
+  const mode = String(body.mode || 'sandbox').trim().toLowerCase() === 'production' ? 'production' : 'sandbox';
+  const aktif = body.aktif === true || Number(body.aktif) === 1 || String(body.aktif || '') === '1';
+
+  const existing = await loadGatewayConfigRow(env, cleanKode);
+  const rawApiKey = typeof body.api_key === 'string' ? body.api_key.trim() : '';
+  const rawWebhookSecret = typeof body.webhook_secret === 'string' ? body.webhook_secret.trim() : '';
+  const hasExtraObj = body.extra && typeof body.extra === 'object' && !Array.isArray(body.extra);
+
+  let apiKeyEnc = existing ? String(existing.api_key_enc || '') : '';
+  let webhookSecretEnc = existing ? String(existing.webhook_secret_enc || '') : '';
+  let extraJsonEnc = existing ? String(existing.extra_json_enc || '') : '';
+
+  if (rawApiKey) apiKeyEnc = await encryptGatewaySecret(env, rawApiKey);
+  if (rawWebhookSecret) webhookSecretEnc = await encryptGatewaySecret(env, rawWebhookSecret);
+  if (hasExtraObj) {
+    const cleanExtra = {};
+    if (body.extra.collection_id !== undefined) cleanExtra.collection_id = String(body.extra.collection_id || '').trim().slice(0, 80);
+    if (body.extra.acquirer !== undefined) cleanExtra.acquirer = String(body.extra.acquirer || '').trim().slice(0, 40);
+    extraJsonEnc = await encryptGatewaySecret(env, JSON.stringify(cleanExtra));
+  }
+
+  if (aktif && !apiKeyEnc) {
+    return { ok: false, status: 400, error: 'API key gateway wajib diisi sebelum mengaktifkan Cara A.' };
+  }
+  if (aktif && provider === 'billplz' && !webhookSecretEnc) {
+    return { ok: false, status: 400, error: 'X-Signature key (webhook_secret) Billplz wajib diisi.' };
+  }
+
+  const now = new Date().toISOString();
+  if (existing) {
+    await d1Run(
+      env,
+      'UPDATE payment_gateway_config SET aktif = ?, provider = ?, mode = ?, api_key_enc = ?, webhook_secret_enc = ?, extra_json_enc = ?, updated_at = ? WHERE kedai = ?',
+      [aktif ? 1 : 0, provider, mode, apiKeyEnc, webhookSecretEnc, extraJsonEnc, now, cleanKode]
+    );
+  } else {
+    await d1Run(
+      env,
+      'INSERT INTO payment_gateway_config (id, kedai, aktif, provider, mode, api_key_enc, webhook_secret_enc, extra_json_enc, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [makeRowIdSafe(), cleanKode, aktif ? 1 : 0, provider, mode, apiKeyEnc, webhookSecretEnc, extraJsonEnc, now]
+    );
+  }
+  const saved = await loadGatewayConfigRow(env, cleanKode);
+  return { ok: true, config: formatGatewayConfigForBos(saved, cleanKode) };
+}
+
+async function getGatewayStatusPublic(env, kedai) {
+  const cleanKode = String(kedai || '').trim().toUpperCase();
+  const [gwRow, pengRow] = await Promise.all([
+    loadGatewayConfigRow(env, cleanKode),
+    d1First(env, 'pengaturan', 'SELECT qr_bayar_url, no_rekening FROM pengaturan WHERE kedai = ? LIMIT 1', [cleanKode]),
+  ]);
+  const hasApiKey = Boolean(gwRow && String(gwRow.api_key_enc || '').trim());
+  const hasWebhookSecret = Boolean(gwRow && String(gwRow.webhook_secret_enc || '').trim());
+  const provider = gwRow && SUPPORTED_GATEWAY_PROVIDERS.includes(gwRow.provider) ? gwRow.provider : '';
+  const caraAAktif = Boolean(
+    gwRow &&
+    Number(gwRow.aktif) === 1 &&
+    hasApiKey &&
+    (provider === 'midtrans' || hasWebhookSecret)
+  );
+  const qrStatisTersedia = Boolean(
+    pengRow && (String(pengRow.qr_bayar_url || '').trim() || String(pengRow.no_rekening || '').trim())
+  );
+  return {
+    ok: true,
+    cara_a_aktif: caraAAktif,
+    provider: caraAAktif ? provider : '',
+    flow: caraAAktif ? (provider === 'billplz' ? 'checkout_url' : 'qris') : '',
+    qr_statis_tersedia: qrStatisTersedia,
+    expiry_minutes: DYNAMIC_PAYMENT_EXPIRY_MINUTES,
+  };
+}
+
+// Sesi meja untuk mengikat create-dynamic & check-dynamic agar order meja lain tidak bisa diakses
+function getMejaTokenFromRequest(request, body) {
+  const fromHdr = request && request.headers ? String(request.headers.get('x-meja-token') || '').trim() : '';
+  if (fromHdr) return fromHdr;
+  return String((body && (body.meja_session_token || body.mejaToken)) || '').trim();
+}
+
+async function attachOrderToMejaSession(env, { kedai, meja, orderId, token = '' }) {
+  if (!env || !env.ADMIN_KV) return '';
+  const cleanKode = String(kedai || '').trim().toUpperCase();
+  const cleanMeja = String(meja || '').trim();
+  if (!cleanKode || !cleanMeja || !orderId) return '';
+
+  let useToken = String(token || '').trim();
+  let rec = null;
+  if (useToken) {
+    rec = await env.ADMIN_KV.get('meja_sess:' + useToken, 'json');
+    if (rec && (rec.kedai !== cleanKode || rec.meja !== cleanMeja)) {
+      // Token tidak cocok dengan meja/kedai ini -> buat sesi baru agar tidak mencampur antar meja
+      useToken = '';
+      rec = null;
+    }
+  }
+  if (!useToken || !rec) {
+    useToken = 'ms_' + randomTokenHex(20);
+    rec = { kedai: cleanKode, meja: cleanMeja, order_ids: [], created_at: new Date().toISOString() };
+  }
+  const setIds = new Set(Array.isArray(rec.order_ids) ? rec.order_ids : []);
+  setIds.add(String(orderId));
+  rec.order_ids = Array.from(setIds).slice(-100);
+  rec.updated_at = new Date().toISOString();
+  await env.ADMIN_KV.put('meja_sess:' + useToken, JSON.stringify(rec), { expirationTtl: MEJA_SESSION_TTL_SEC });
+  return useToken;
+}
+
+async function verifyMejaSession(env, token, expectedKode = '', expectedMeja = '') {
+  if (!env || !env.ADMIN_KV) {
+    return { ok: false, status: 503, error: 'ADMIN_KV belum tersedia untuk verifikasi sesi meja.' };
+  }
+  const cleanToken = String(token || '').trim();
+  if (!cleanToken) {
+    return { ok: false, status: 401, error: 'Token sesi meja wajib disertakan.' };
+  }
+  const rec = await env.ADMIN_KV.get('meja_sess:' + cleanToken, 'json');
+  if (!rec || !rec.kedai || !rec.meja) {
+    return { ok: false, status: 401, error: 'Sesi meja tidak valid atau sudah berakhir.' };
+  }
+  if (expectedKode && String(rec.kedai).toUpperCase() !== String(expectedKode).trim().toUpperCase()) {
+    return { ok: false, status: 403, error: 'Sesi meja berbeda kedai.' };
+  }
+  if (expectedMeja && String(rec.meja) !== String(expectedMeja).trim()) {
+    return { ok: false, status: 403, error: 'Sesi meja tidak cocok dengan meja tujuan.' };
+  }
+  return {
+    ok: true,
+    token: cleanToken,
+    tokenHash: await sha256Hex(cleanToken),
+    kedai: String(rec.kedai).toUpperCase(),
+    meja: String(rec.meja),
+    orderIds: new Set(Array.isArray(rec.order_ids) ? rec.order_ids.map(String) : []),
+  };
+}
+
+// Kedaluwarsa malas (lazy on-demand, tanpa bergantung pada cron Cloudflare Workers):
+// Dipanggil saat check-dynamic, create-dynamic, webhook, dan order/list.
+async function expireStaleDynamicPayments(env, { kedai = '', meja = '', paymentRef = '', nowMs = Date.now(), ctx = null } = {}) {
+  if (!env || !env.DB) return { expiredCount: 0, cancelledOrderIds: [] };
+  const nowIso = new Date(nowMs).toISOString();
+  const where = ["status = 'pending'", 'expires_at <= ?'];
+  const params = [nowIso];
+  if (kedai) {
+    where.push('kedai = ?');
+    params.push(String(kedai).trim().toUpperCase());
+  }
+  if (meja) {
+    where.push('meja = ?');
+    params.push(String(meja).trim());
+  }
+  if (paymentRef) {
+    where.push('payment_ref = ?');
+    params.push(String(paymentRef).trim());
+  }
+  let staleRows = [];
+  try {
+    staleRows = await d1All(
+      env,
+      'payment_transactions',
+      'SELECT * FROM payment_transactions WHERE ' + where.join(' AND ') + ' LIMIT 20',
+      params
+    );
+  } catch (_) {
+    // Jika migrasi 0002 belum dijalankan di DB lama, jangan ganggu jalur utama
+    return { expiredCount: 0, cancelledOrderIds: [] };
+  }
+  if (!staleRows.length) return { expiredCount: 0, cancelledOrderIds: [] };
+
+  let expiredCount = 0;
+  const cancelledOrderIds = [];
+  for (const tx of staleRows) {
+    const claim = await d1Run(
+      env,
+      "UPDATE payment_transactions SET status = 'expired', updated_at = ? WHERE id = ? AND status = 'pending'",
+      [nowIso, tx.id]
+    );
+    if (claim && claim.meta && claim.meta.changes === 0) continue;
+    expiredCount += 1;
+    const orderIds = parseJsonSafe(tx.order_ids_json, []);
+    if (Array.isArray(orderIds) && orderIds.length) {
+      const stmts = [];
+      for (const oid of orderIds) {
+        const cleanId = String(oid || '').trim();
+        if (!cleanId) continue;
+        stmts.push(
+          env.DB.prepare("UPDATE orders SET status = 'batal', updated_at = ? WHERE id = ? AND kedai = ? AND status = 'tunggu'")
+            .bind(nowIso, cleanId, tx.kedai)
+        );
+      }
+      if (stmts.length) {
+        const results = await env.DB.batch(stmts);
+        for (let i = 0; i < orderIds.length; i++) {
+          const r = results[i];
+          if (!r || !r.meta || r.meta.changes > 0) {
+            const cid = String(orderIds[i]);
+            cancelledOrderIds.push(cid);
+            broadcastToKedai(env, ctx, tx.kedai, 'order_updated', { id: cid, status: 'batal' }, ALL_SHOP_ROLES);
+          }
+        }
+      }
+    }
+  }
+  return { expiredCount, cancelledOrderIds };
+}
+
+async function createDynamicPayment(env, { kedai, meja, orderIds, mejaToken, originUrl = '', nowMs = Date.now(), ctx = null }) {
+  const cleanKode = String(kedai || '').trim().toUpperCase();
+  const cleanMeja = String(meja || '').trim();
+  const sess = await verifyMejaSession(env, mejaToken, cleanKode);
+  if (!sess.ok) return sess;
+  if (cleanMeja && cleanMeja !== sess.meja) {
+    return { ok: false, status: 403, error: 'Sesi meja tidak cocok dengan meja yang diminta.' };
+  }
+  const targetMeja = sess.meja;
+
+  await expireStaleDynamicPayments(env, { kedai: cleanKode, meja: targetMeja, nowMs, ctx });
+
+  const cleanIds = Array.from(new Set(
+    (Array.isArray(orderIds) ? orderIds : []).map((x) => String(x || '').trim()).filter(Boolean)
+  ));
+  if (!cleanIds.length) {
+    return { ok: false, status: 400, error: 'orderIds wajib diisi.' };
+  }
+
+  // Pastikan setiap order berasal dari sesi meja yang sama (tolak order meja lain!)
+  for (const oid of cleanIds) {
+    if (!sess.orderIds.has(oid)) {
+      return { ok: false, status: 403, error: 'Order bukan milik sesi meja ini.' };
+    }
+  }
+
+  const foundMap = await getD1RowsByIds(env, 'orders', cleanIds);
+  const validOrders = [];
+  for (const oid of cleanIds) {
+    const o = foundMap.get(oid);
+    if (!o) return { ok: false, status: 404, error: 'Order tidak ditemukan: ' + oid };
+    if (String(o.kedai || '').trim().toUpperCase() !== cleanKode) {
+      return { ok: false, status: 403, error: 'Order berbeda kedai.' };
+    }
+    if (String(o.meja || '').trim() !== targetMeja) {
+      return { ok: false, status: 403, error: 'Tidak boleh membuat pembayaran untuk order meja lain.' };
+    }
+    if (String(o.status || '').toLowerCase() !== 'tunggu') {
+      return { ok: false, status: 409, error: 'Order sudah diproses atau dibatalkan: ' + oid };
+    }
+    validOrders.push(o);
+  }
+
+  const gwRow = await loadGatewayConfigRow(env, cleanKode);
+  if (!gwRow || Number(gwRow.aktif) !== 1 || !String(gwRow.api_key_enc || '').trim()) {
+    return { ok: false, status: 400, error: 'Pembayaran gateway (Cara A) belum diaktifkan oleh pemilik kedai.' };
+  }
+  const provider = String(gwRow.provider || '').toLowerCase();
+  const adapter = GATEWAY_ADAPTERS[provider];
+  if (!adapter) {
+    return { ok: false, status: 400, error: 'Provider gateway tidak didukung: ' + provider };
+  }
+
+  const [pajakSettingRow, currencyRow] = await Promise.all([
+    d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', ['pajak_' + cleanKode]),
+    getShopCurrency(env, cleanKode),
+  ]);
+  const pajakCfg = parseJsonSafe(pajakSettingRow && pajakSettingRow.value, {});
+
+  let totalDenganPajak = 0;
+  for (const o of validOrders) {
+    const pr = computeSnapshotOrderPricing({
+      existing: o,
+      qtyOverride: Math.max(1, Math.floor(Number(o.qty) || 1)),
+      pajakCfg,
+      currency: currencyRow,
+    });
+    totalDenganPajak += Number(pr.totalDenganPajak) || 0;
+  }
+  const amountSen = Math.round(totalDenganPajak * 100);
+  if (!Number.isFinite(amountSen) || amountSen <= 0) {
+    return { ok: false, status: 400, error: 'Total pembayaran tidak valid.' };
+  }
+
+  const apiKey = await decryptGatewaySecret(env, gwRow.api_key_enc);
+  const extraRaw = gwRow.extra_json_enc ? await decryptGatewaySecret(env, gwRow.extra_json_enc) : '';
+  const extra = parseJsonSafe(extraRaw, {});
+  const paymentRef = buildGatewayPaymentRef(cleanKode, nowMs);
+  const callbackUrl = (String(originUrl || '').replace(/\/$/, '') || 'https://kasirmudah.app') + '/api/webhook/payment';
+  const redirectUrl = (String(originUrl || '').replace(/\/$/, '') || 'https://kasirmudah.app')
+    + '/menu.html?kode=' + encodeURIComponent(cleanKode)
+    + '&meja=' + encodeURIComponent(targetMeja)
+    + '&ref=' + encodeURIComponent(paymentRef);
+
+  const charge = await adapter.createCharge({
+    apiKey,
+    mode: gwRow.mode,
+    extra,
+    paymentRef,
+    amountSen,
+    expiryMinutes: DYNAMIC_PAYMENT_EXPIRY_MINUTES,
+    description: 'Pesanan ' + targetMeja + ' (' + validOrders.length + ' item)',
+    customerName: 'Meja ' + targetMeja,
+    callbackUrl,
+    redirectUrl,
+  });
+
+  const nowIso = new Date(nowMs).toISOString();
+  const expiresAt = new Date(nowMs + DYNAMIC_PAYMENT_EXPIRY_MS).toISOString();
+  const txId = makeRowIdSafe();
+
+  await d1Run(
+    env,
+    'INSERT INTO payment_transactions (id, payment_ref, kedai, meja, order_ids_json, provider, provider_tx_id, amount_sen, currency, qr_string, qr_url, checkout_url, meja_session_hash, status, expires_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    [
+      txId,
+      paymentRef,
+      cleanKode,
+      targetMeja,
+      JSON.stringify(cleanIds),
+      provider,
+      String(charge.providerTxId || ''),
+      amountSen,
+      String(currencyRow || (provider === 'midtrans' ? 'IDR' : 'MYR')),
+      String(charge.qrString || ''),
+      String(charge.qrUrl || ''),
+      String(charge.checkoutUrl || ''),
+      sess.tokenHash,
+      'pending',
+      expiresAt,
+      nowIso,
+      nowIso,
+    ]
+  );
+
+  return {
+    ok: true,
+    payment_ref: paymentRef,
+    provider,
+    flow: charge.flow,
+    amount_sen: amountSen,
+    currency: String(currencyRow || (provider === 'midtrans' ? 'IDR' : 'MYR')),
+    checkout_url: String(charge.checkoutUrl || ''),
+    qr_string: String(charge.qrString || ''),
+    qr_url: String(charge.qrUrl || ''),
+    status: 'pending',
+    expires_at: expiresAt,
+  };
+}
+
+async function checkDynamicPayment(env, { paymentRef, mejaToken, nowMs = Date.now(), ctx = null }) {
+  const cleanRef = String(paymentRef || '').trim();
+  if (!cleanRef) return { ok: false, status: 400, error: 'payment_ref wajib diisi.' };
+  const sess = await verifyMejaSession(env, mejaToken);
+  if (!sess.ok) return sess;
+
+  await expireStaleDynamicPayments(env, { paymentRef: cleanRef, nowMs, ctx });
+
+  const tx = await d1First(env, 'payment_transactions', 'SELECT * FROM payment_transactions WHERE payment_ref = ? LIMIT 1', [cleanRef]);
+  if (!tx) return { ok: false, status: 404, error: 'Transaksi pembayaran tidak ditemukan.' };
+  if (String(tx.kedai).toUpperCase() !== sess.kedai || String(tx.meja) !== sess.meja) {
+    return { ok: false, status: 403, error: 'Tidak boleh memeriksa pembayaran meja lain.' };
+  }
+  if (!tx.meja_session_hash || tx.meja_session_hash !== sess.tokenHash) {
+    return { ok: false, status: 403, error: 'Token sesi meja tidak cocok dengan transaksi ini.' };
+  }
+
+  return {
+    ok: true,
+    payment_ref: tx.payment_ref,
+    provider: tx.provider,
+    status: tx.status,
+    amount_sen: Number(tx.amount_sen) || 0,
+    currency: tx.currency,
+    qr_string: tx.qr_string || '',
+    qr_url: tx.qr_url || '',
+    checkout_url: tx.checkout_url || '',
+    expires_at: tx.expires_at,
+    paid_at: tx.paid_at || null,
+  };
+}
+
+function detectGatewayPayloadRef(payload, headers) {
+  for (const provider of SUPPORTED_GATEWAY_PROVIDERS) {
+    const ref = GATEWAY_ADAPTERS[provider].extractPaymentRef(payload, headers);
+    if (ref && isGatewayPaymentRef(ref)) return { paymentRef: ref, hintedProvider: provider };
+  }
+  return null;
+}
+
+async function processGatewayWebhook(env, ctx, { payload, headers, paymentRef, nowMs = Date.now() }) {
+  const cleanRef = String(paymentRef || '').trim();
+  const parsedKedai = parseKedaiFromPaymentRef(cleanRef);
+  if (!parsedKedai) {
+    return { ok: false, status: 400, error: 'Referensi pembayaran tidak valid.' };
+  }
+
+  const tx = await d1First(env, 'payment_transactions', 'SELECT * FROM payment_transactions WHERE payment_ref = ? LIMIT 1', [cleanRef]);
+  if (!tx) {
+    return { ok: false, status: 404, error: 'Transaksi pembayaran tidak ditemukan.' };
+  }
+  if (String(tx.kedai || '').toUpperCase() !== parsedKedai) {
+    return { ok: false, status: 401, error: 'Referensi pembayaran tidak cocok dengan identitas kedai.' };
+  }
+
+  const adapter = GATEWAY_ADAPTERS[String(tx.provider || '').toLowerCase()];
+  if (!adapter) {
+    return { ok: false, status: 400, error: 'Provider transaksi tidak dikenal.' };
+  }
+
+  const gwRow = await loadGatewayConfigRow(env, tx.kedai);
+  if (!gwRow) {
+    return { ok: false, status: 401, error: 'Konfigurasi gateway kedai tidak ditemukan.' };
+  }
+  if (String(gwRow.provider || '').toLowerCase() !== String(tx.provider || '').toLowerCase()) {
+    return { ok: false, status: 401, error: 'Provider webhook tidak cocok dengan konfigurasi kedai.' };
+  }
+
+  const apiKey = gwRow.api_key_enc ? await decryptGatewaySecret(env, gwRow.api_key_enc) : '';
+  const webhookSecret = gwRow.webhook_secret_enc ? await decryptGatewaySecret(env, gwRow.webhook_secret_enc) : '';
+
+  const sigCheck = await adapter.verifyWebhook({ payload, headers, apiKey, webhookSecret });
+  if (!sigCheck.ok) {
+    return { ok: false, status: 401, error: sigCheck.error || 'Tanda tangan webhook tidak valid.' };
+  }
+
+  const event = adapter.parseWebhookEvent(payload);
+  const nowIso = new Date(nowMs).toISOString();
+
+  // Cek kedaluwarsa sebelum memproses pembayaran
+  await expireStaleDynamicPayments(env, { paymentRef: cleanRef, nowMs, ctx });
+  const freshTx = await d1First(env, 'payment_transactions', 'SELECT * FROM payment_transactions WHERE id = ? LIMIT 1', [tx.id]);
+
+  // Idempotency guard lintas webhook ganda
+  try {
+    await d1Run(
+      env,
+      'INSERT INTO webhook_events (id, kedai, payment_ref, provider, event_key, processed_at) VALUES (?, ?, ?, ?, ?, ?)',
+      [makeRowIdSafe(), tx.kedai, cleanRef, tx.provider, event.eventKey, nowIso]
+    );
+  } catch (dupErr) {
+    if (isDuplicateConstraintError(dupErr)) {
+      return { ok: true, status: 200, duplicateIgnored: true, payment_ref: cleanRef, tx_status: freshTx ? freshTx.status : tx.status };
+    }
+    throw dupErr;
+  }
+
+  if (freshTx && freshTx.status === 'expired') {
+    return { ok: true, status: 200, expired: true, promotedCount: 0, payment_ref: cleanRef };
+  }
+  if (freshTx && freshTx.status === 'paid') {
+    return { ok: true, status: 200, duplicateIgnored: true, payment_ref: cleanRef, tx_status: 'paid' };
+  }
+
+  if (event.status === 'expired' || event.status === 'failed') {
+    await d1Run(
+      env,
+      "UPDATE payment_transactions SET status = ?, webhook_event_id = ?, updated_at = ? WHERE id = ? AND status = 'pending'",
+      [event.status, event.eventKey, nowIso, tx.id]
+    );
+    const orderIds = parseJsonSafe(tx.order_ids_json, []);
+    if (Array.isArray(orderIds) && orderIds.length) {
+      const stmts = orderIds.map((oid) =>
+        env.DB.prepare("UPDATE orders SET status = 'batal', updated_at = ? WHERE id = ? AND kedai = ? AND status = 'tunggu'")
+          .bind(nowIso, String(oid), tx.kedai)
+      );
+      await env.DB.batch(stmts);
+      for (const oid of orderIds) {
+        broadcastToKedai(env, ctx, tx.kedai, 'order_updated', { id: String(oid), status: 'batal' }, ALL_SHOP_ROLES);
+      }
+    }
+    return { ok: true, status: 200, payment_ref: cleanRef, tx_status: event.status, promotedCount: 0 };
+  }
+
+  if (event.status !== 'paid') {
+    return { ok: true, status: 200, ignored: true, payment_ref: cleanRef, tx_status: event.status };
+  }
+
+  // Klaim atomik pending -> paid agar webhook paralel tidak pernah melunaskan 2x
+  const claimTx = await d1Run(
+    env,
+    "UPDATE payment_transactions SET status = 'paid', provider_tx_id = COALESCE(NULLIF(?, ''), provider_tx_id), webhook_event_id = ?, paid_at = ?, updated_at = ? WHERE id = ? AND status = 'pending'",
+    [event.providerTxId || '', event.eventKey, nowIso, nowIso, tx.id]
+  );
+  if (claimTx && claimTx.meta && claimTx.meta.changes === 0) {
+    return { ok: true, status: 200, duplicateIgnored: true, payment_ref: cleanRef };
+  }
+
+  const orderIds = parseJsonSafe(tx.order_ids_json, []);
+  const cleanIds = Array.isArray(orderIds) ? orderIds.map((x) => String(x || '').trim()).filter(Boolean) : [];
+  const foundMap = await getD1RowsByIds(env, 'orders', cleanIds);
+  const targetRows = cleanIds.map((oid) => foundMap.get(oid)).filter((r) => r && String(r.status || '').toLowerCase() === 'tunggu');
+
+  const promotedRows = [];
+  const promotedIds = [];
+  if (targetRows.length) {
+    const updStmts = targetRows.map((row) =>
+      env.DB.prepare("UPDATE orders SET status = 'baru', bayar = ?, updated_at = ? WHERE id = ? AND kedai = ? AND status = 'tunggu'")
+        .bind('QR_' + tx.provider.toUpperCase(), nowIso, row.id, tx.kedai)
+    );
+    const updResults = await env.DB.batch(updStmts);
+    for (let i = 0; i < targetRows.length; i++) {
+      const res = updResults[i];
+      if (!res || !res.meta || res.meta.changes > 0) {
+        promotedRows.push(targetRows[i]);
+        promotedIds.push(targetRows[i].id);
+        broadcastToKedai(env, ctx, tx.kedai, 'order_updated', { id: targetRows[i].id, status: 'baru', bayar: 'QR_' + tx.provider.toUpperCase() }, ALL_SHOP_ROLES);
+      }
+    }
+  }
+
+  // Potong stok untuk order tunggu yang naik ke baru lewat webhook terverifikasi
+  if (promotedRows.length) {
+    const whAuth = { ok: true, kode: tx.kedai, role: 'bos', actorNama: 'WEBHOOK_' + tx.provider.toUpperCase() };
+    const plan = await buildVerifikasiOrdersPlan(env, whAuth, promotedRows, {
+      paksa: true,
+      allowNegative: true,
+      allowSoldOut: true,
+      sebabPrefix: 'Webhook ' + tx.provider,
+      actorOverride: { oleh_role: 'sistem', oleh_nama: 'WEBHOOK_' + tx.provider.toUpperCase() },
+      now: nowIso,
+    });
+    if (plan.ok && plan.stmts.length) {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          await env.DB.batch(plan.stmts);
+          break;
+        } catch (bErr) {
+          if (attempt === 0 && isCheckConstraintError(bErr)) {
+            const migrated = await ensureMenusAllowNegativeStok(env);
+            if (migrated) continue;
+          }
+          throw bErr;
+        }
+      }
+      if (plan.updatedMenus && plan.updatedMenus.length) {
+        await broadcastMenuUpdates(env, ctx, tx.kedai, plan.updatedMenus, { preloaded: plan.preloaded });
+      }
+    }
+  }
+
+  return {
+    ok: true,
+    status: 200,
+    payment_ref: cleanRef,
+    kedai: tx.kedai,
+    provider: tx.provider,
+    tx_status: 'paid',
+    promotedCount: promotedIds.length,
+    orderIds: promotedIds,
+  };
+}
+
+export {
+  GATEWAY_ADAPTERS,
+  SUPPORTED_GATEWAY_PROVIDERS,
+  DYNAMIC_PAYMENT_EXPIRY_MINUTES,
+  encryptGatewaySecret,
+  decryptGatewaySecret,
+  buildGatewayPaymentRef,
+  parseKedaiFromPaymentRef,
+  isGatewayPaymentRef,
+  loadGatewayConfigRow,
+  formatGatewayConfigForBos,
+  saveGatewayConfig,
+  getGatewayStatusPublic,
+  getMejaTokenFromRequest,
+  attachOrderToMejaSession,
+  verifyMejaSession,
+  expireStaleDynamicPayments,
+  createDynamicPayment,
+  checkDynamicPayment,
+  detectGatewayPayloadRef,
+  processGatewayWebhook,
+};

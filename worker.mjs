@@ -16,6 +16,7 @@ import { getGrowSelectDoors, computeGrowSelectMetrics, pickGrowSelectMostImporta
 import { GROW_DEMO_ALLOWED_EVENTS, getGrowAccessInfo, buildGrowLockedResponse, buildGrowShowcaseDemo, runGrowNightly } from './worker/grow-nightly.mjs';
 import { getDurableBackupStatus, runBackup } from './worker/backup.mjs';
 import { PAYMENT_STATUS, normalizePaymentStatus, getPaymentMeta, savePaymentMeta, generatePaymentOrderNumber, writePaymentAuditLog, validateProofImageDataUrl, bacaResit, enrichPaymentRow, approvePerpanjangOrder, rejectPerpanjangOrder, approveAddonOrder, rejectAddonOrder, evaluasiResitOtomatis } from './worker/pembayaran.mjs';
+import { loadGatewayConfigRow, formatGatewayConfigForBos, saveGatewayConfig, getGatewayStatusPublic, getMejaTokenFromRequest, attachOrderToMejaSession, expireStaleDynamicPayments, createDynamicPayment, checkDynamicPayment, detectGatewayPayloadRef, processGatewayWebhook } from './worker/gateway.mjs';
 
 const OTP_TTL_MS = 5 * 60 * 1000;
 const OTP_MAX_ATTEMPTS = 5;
@@ -4923,6 +4924,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           where.push('created_at < ?');
           params.push(rawEnd);
         }
+        await expireStaleDynamicPayments(env, { kedai: auth.kode, meja: body?.meja ? String(body.meja).trim() : '', ctx });
         let rows = await d1All(env, 'orders', 'SELECT * FROM orders WHERE ' + where.join(' AND '), params);
         if (auth.isKatalog) {
           rows = rows.filter((r) => {
@@ -5568,6 +5570,16 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             menuRow: { ...menuRow, stok: porsiStokSesudah, updated_at: now, $updatedAt: now },
           }]);
         }
+        let issuedMejaToken = '';
+        if (auth.isKatalog) {
+          const reqMejaToken = getMejaTokenFromRequest(request, body);
+          issuedMejaToken = await attachOrderToMejaSession(env, {
+            kedai: auth.kode,
+            meja,
+            orderId: rid,
+            token: reqMejaToken,
+          });
+        }
         const resp = {
           ok: true,
           row: created,
@@ -5578,6 +5590,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         };
         if (versiMenuOrder !== null) resp.versi_menu = versiMenuOrder;
         if (priceNotice) resp.priceNotice = priceNotice;
+        if (issuedMejaToken) resp.meja_session_token = issuedMejaToken;
         return json(resp);
       }
       if (path === '/api/order/update' && method === 'POST') {
@@ -7163,14 +7176,94 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json({ ok: true, action: 'tolak', type: foundType, reqId });
       }
 
-      // WEBHOOK PAYMENT
+      // BYO PAYMENT GATEWAY CONFIG (BOS) & DYNAMIC PAYMENT (CARA A)
+      if (path === '/api/gateway/config/get' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const row = await loadGatewayConfigRow(env, auth.kode);
+        return json({ ok: true, config: formatGatewayConfigForBos(row, auth.kode, url.origin) });
+      }
+      if (path === '/api/gateway/config/save' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const res = await saveGatewayConfig(env, auth.kode, body);
+        if (!res.ok) return json({ ok: false, error: res.error }, res.status || 400);
+        return json({ ok: true, config: { ...res.config, webhook_url: url.origin + '/api/webhook/payment' } });
+      }
+      if (path === '/api/gateway/config/status-public' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const auth = await verifyShopOrKatalog(request, env, body, ['bos', 'kasir', 'pelayan']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const status = await getGatewayStatusPublic(env, auth.kode);
+        return json(status);
+      }
+      if (path === '/api/payment/create-dynamic' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const auth = await verifyShopOrKatalog(request, env, body, ['bos', 'kasir', 'pelayan']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const mejaToken = getMejaTokenFromRequest(request, body);
+        const res = await createDynamicPayment(env, {
+          kedai: auth.kode,
+          meja: body?.meja || '',
+          orderIds: body?.orderIds || body?.order_ids || [],
+          mejaToken,
+          originUrl: url.origin,
+          ctx,
+        });
+        if (!res.ok) return json({ ok: false, error: res.error }, res.status || 400);
+        return json(res);
+      }
+      if (path === '/api/payment/check-dynamic' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const mejaToken = getMejaTokenFromRequest(request, body);
+        const res = await checkDynamicPayment(env, {
+          paymentRef: body?.payment_ref || body?.paymentRef || '',
+          mejaToken,
+          ctx,
+        });
+        if (!res.ok) return json({ ok: false, error: res.error }, res.status || 400);
+        return json(res);
+      }
+
+      // WEBHOOK PAYMENT (satu alamat untuk semua kedai: BYO gateway KMP-* dan fallback legacy)
       if (path === '/api/webhook/payment' && method === 'POST') {
+        let body = {};
+        const ct = String(request.headers.get('content-type') || '').toLowerCase();
+        if (ct.includes('application/x-www-form-urlencoded')) {
+          try {
+            const rawText = await request.text();
+            const usp = new URLSearchParams(rawText);
+            for (const [k, v] of usp.entries()) body[k] = v;
+          } catch (_) {}
+        } else {
+          try { body = await request.json(); } catch (_) {}
+        }
+
+        // Jalur BYO Gateway (Billplz / Midtrans) berdasarkan payment_ref yang mengandung identitas kedai
+        const detected = detectGatewayPayloadRef(body, request.headers);
+        if (detected && env.DB) {
+          const gwRes = await processGatewayWebhook(env, ctx, {
+            payload: body,
+            headers: request.headers,
+            paymentRef: detected.paymentRef,
+          });
+          return json(gwRes, gwRes.status || (gwRes.ok ? 200 : 400));
+        }
+
         const webhookSecret = env.PAYMENT_WEBHOOK_SECRET || '';
         if (!webhookSecret || !env.DB) return json({ ok: false, error: 'PAYMENT_WEBHOOK_SECRET dan DB belum diset di environment server.' }, 503);
         const bearer = (request.headers.get('authorization') || '').replace(/^Bearer\s+/i, '').trim();
         const providedSecret = String(request.headers.get('x-webhook-secret') || request.headers.get('x-callback-token') || bearer || '').trim();
         if (!providedSecret || !(await safeEqual(providedSecret, webhookSecret))) return json({ ok: false, error: 'Unauthorized webhook signature' }, 401);
-        let body = {}; try { body = await request.json(); } catch (_) {}
         const rawStatus = String(body.status_pembayaran || body.transaction_status || body.status || '').toLowerCase();
         const isPaid = ['paid', 'settlement', 'capture', 'success', 'lunas'].includes(rawStatus);
         if (!isPaid) return json({ ok: true, ignored: true, reason: 'Status belum lunas: ' + (rawStatus || 'unknown') });
