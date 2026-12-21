@@ -12784,7 +12784,7 @@ async function testAturanAddonPerTier() {
   }
   assert.strictEqual(bosEls.btnBeliKatalog.style.display, 'block', 'RM 59 menampilkan beli katalog saat belum aktif');
 
-  // Uji beliTambah() & ajukanAddon() untuk 4 tier
+  // Uji beliTambah() untuk 4 tier
   const checkBeli = (tier, jenis, expectNav) => {
     setBosTier(tier, tier === 'RM 99' || tier === 'TRIAL' ? 1 : 0);
     bosLoc.href = 'bos.html';
@@ -12804,28 +12804,6 @@ async function testAturanAddonPerTier() {
   for (const j of ['katalog', 'laporan', 'backup', 'offline']) checkBeli('RM 29', j, false);
   for (const j of ['kasir', 'pelayan', 'dapur', 'meja', 'menu', 'katalog', 'grow']) checkBeli('RM 59', j, true);
   for (const j of ['laporan', 'backup', 'offline']) checkBeli('RM 59', j, false);
-
-  const checkAjukanBos = async (tier, jenis, expectHit) => {
-    setBosTier(tier, tier === 'RM 99' || tier === 'TRIAL' ? 1 : 0);
-    bosApiHits.length = 0;
-    bosAlerts.length = 0;
-    await vm.runInContext(`ajukanAddon(${JSON.stringify(jenis)}, 5, 6)`, bosCtx);
-    const hits = bosApiHits.filter((h) => h.url === '/api/addon/request');
-    if (expectHit) {
-      assert.strictEqual(hits.length, 1, `${tier} ajukanAddon('${jenis}') harus hit /api/addon/request`);
-      assert.strictEqual(hits[0].body.jenis_addon, jenis);
-    } else {
-      assert.strictEqual(hits.length, 0, `${tier} ajukanAddon('${jenis}') tidak boleh hit server`);
-      assert.ok(bosAlerts.length > 0, `${tier} ajukanAddon('${jenis}') menampilkan alert`);
-    }
-  };
-  for (const j of ['kasir', 'pelayan', 'dapur', 'meja', 'menu']) await checkAjukanBos('RM 99', j, true);
-  for (const j of ['katalog', 'grow', 'laporan', 'backup', 'offline']) await checkAjukanBos('RM 99', j, false);
-  for (const j of ['kasir', 'pelayan', 'dapur', 'meja', 'menu', 'katalog', 'grow', 'laporan', 'backup', 'offline']) await checkAjukanBos('TRIAL', j, false);
-  for (const j of ['kasir', 'pelayan', 'dapur', 'meja', 'menu', 'grow']) await checkAjukanBos('RM 29', j, true);
-  for (const j of ['katalog', 'laporan', 'backup', 'offline']) await checkAjukanBos('RM 29', j, false);
-  for (const j of ['kasir', 'pelayan', 'dapur', 'meja', 'menu', 'katalog', 'grow']) await checkAjukanBos('RM 59', j, true);
-  for (const j of ['laporan', 'backup', 'offline']) await checkAjukanBos('RM 59', j, false);
 
   // Uji infoJatah* & alur penuh kuota di tambah() untuk RM 99 vs TRIAL
   setBosTier('RM 99', 1);

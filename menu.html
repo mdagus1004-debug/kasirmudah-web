@@ -31,7 +31,6 @@
     <h2 style="margin:0 0 8px" data-i18n="katalog_terkunci">Katalog Terkunci</h2>
     <p class="muted" data-i18n="katalog_terkunci_desc">Fitur Katalog ini adalah Add-on berbayar. Pemilik belum mengaktifkan Katalog untuk toko ini.</p>
     <p class="num-mono" style="margin:12px 0"><b><span data-i18n="kode_warung">Kode</span>: <span id="lockKode">-</span></b></p>
-    <button class="btn-primary" style="width:100%" onclick="beliKatalog()" data-i18n="beli_katalog_dev">Beli Katalog - Hubungi Developer</button>
   </div>
 </div>
 
@@ -640,7 +639,6 @@ function salinRek(){
 function fallbackCopy(t){
   try{ let ta=document.createElement('textarea'); ta.value=t; ta.style.position='fixed'; ta.style.opacity='0'; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta); alert(TT('salin','Salin')+': '+t); }catch(e){ alert(t); }
 }
-function beliKatalog(){ let pesan='Halo, mau aktifkan Add-on Katalog\nKode: '+KODE+'\nSudah transfer ya'; window.open('https://wa.me/6287749140953?text='+encodeURIComponent(pesan),'_blank'); }
 function gantiMeja(){ if(LOCK) return; if(!confirm(TT('ganti_meja','Ganti Meja')+'?')) return; try{ localStorage.removeItem('km_meja_katalog_'+KODE); }catch(e){} location.href='menu.html?kode=' + encodeURIComponent(KODE); }
 function hargaAkhir(m){ let d=Math.min(100,Math.max(0,Number(m.diskon)||0)); return Math.round((Number(m.h)||0)*(100-d)/100*100)/100; }
 function svgMenu(nama){

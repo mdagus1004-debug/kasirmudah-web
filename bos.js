@@ -451,20 +451,6 @@ updateBosTierBadge(tierAktif);
 renderBannerTrialExpired();
 renderBannerSetupBranch();
 }
-async function ajukanAddon(jenis, jumlahLama, jumlahBaru){
-let cek = cekBolehAddonBos(jenis, 'submit');
-if(!cek.ok){ alert(cek.msg); return; }
-var labelMap = { pelayan:TT('pelayan','Pelayan'), kasir:TT('kasir','Kasir'), dapur:TT('dapur','Dapur'), meja:TT('meja','Meja'), menu:TT('menu','Menu') };
-var label = labelMap[String(jenis || '').trim().toLowerCase()] || jenis;
-var paket = TT('tambah','Tambah') + ' ' + label + ' ' + jumlahLama + ' -> ' + jumlahBaru;
-var email = localStorage.getItem('km_email') || '';
-try{
-await apiPost('/api/addon/request', { kode_warung: KODE, email_pembeli: email, jenis_addon: jenis, paket: paket, jumlah_lama: Number(jumlahLama), jumlah_baru: Number(jumlahBaru) });
-}catch(e){ console.log('Gagal simpan addon', e.message); }
-var pesan = TT('bos_wa_addon_halo','Halo, mau tambah') + ' ' + label + '\n' + TT('bos_wa_addon_kode','Kode') + ': ' + KODE + '\n' + TT('bos_wa_addon_paket','Paket') + ': ' + paket + '\n' + TT('bos_wa_addon_bayar','Sudah transfer ya');
-window.open('https://wa.me/6287749140953?text=' + encodeURIComponent(pesan), '_blank');
-alert(TT('berhasil','Pengajuan dikirim, tunggu approve, lalu refresh.'));
-}
 
 // PERBAIKAN DI SINI: Mengarahkan ke halaman tambahan.html
 function beliTambah(jenis){

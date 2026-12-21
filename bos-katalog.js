@@ -147,41 +147,6 @@ let el = document.getElementById('inQrBayar'); if(el) el.value = dataUrl;
 alert(TK('katalog_qr_dimuat','QR Bayar dimuat, klik Simpan Pengaturan Katalog'));
 }
 (function(){
-let origAjukan = ajukanAddon;
-ajukanAddon = async function(jenis, jumlahLama, jumlahBaru){
-let tier = getTierAktifBos();
-let j = String(jenis || '').trim().toLowerCase();
-let isQuota = (j === 'pelayan' || j === 'kasir' || j === 'dapur' || j === 'meja' || j === 'menu');
-if(j === 'laporan' || j === 'backup' || j === 'offline'){
-alert(TK('kat_fitur_semua_paket','Fitur ini sudah termasuk di semua paket.'));
-return;
-}
-if(tier === 'TRIAL'){
-alert(TK('kat_trial_semua_fitur','Paket TRIAL sudah termasuk semua fitur dan kuota.'));
-return;
-}
-if(tier === 'RM 99' && !isQuota){
-alert(TK('kat_pro_semua_fitur','Paket Pro (RM 99) sudah termasuk semua fitur.'));
-return;
-}
-if(j === 'katalog'){
-if(tier === 'RM 29'){
-alert(TK('kat_hanya_business_alert','Fitur Katalog hanya untuk paket Business (RM 59) ke atas.'));
-return;
-}
-let email = localStorage.getItem('km_email') || '';
-try{
-await apiPost('/api/addon/request', { kode_warung: KODE, email_pembeli: email, jenis_addon: 'katalog', paket: 'Aktifkan Katalog (RM 25/bln)', jumlah_lama: 0, jumlah_baru: 1 });
-}catch(e){
-alert(TK('gagal','Gagal') + ': ' + e.message);
-return;
-}
-window.open('https://wa.me/6287749140953?text=' + encodeURIComponent(TK('kat_wa_msg_halo','Halo, mau tambah Katalog\nKode: ') + KODE + '\n' + TK('kat_wa_msg_paket','Paket: Aktifkan Katalog (RM 25/bulan)') + '\n' + TK('kat_wa_msg_transfer','Sudah transfer ya')), '_blank');
-alert(TK('berhasil','Pengajuan dikirim, tunggu approve, lalu refresh.'));
-return;
-}
-return origAjukan(jenis, jumlahLama, jumlahBaru);
-};
 let origBeli = beliTambah;
 beliTambah = function(jenis){
 let tier = getTierAktifBos();
