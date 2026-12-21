@@ -2966,6 +2966,40 @@ let c1 = document.getElementById('cek'); let c2 = document.getElementById('cek2'
 renderPanduanSetup();
 }
 function fmtMaxKuota(n){ return Number(n) >= 999999 ? 'Unlimited' : String(n); }
+function hitungInfoMarginMenuBos(x){
+  if(!x) return null;
+  let isResep = x.cara_stok === 'resep';
+  if(isResep && !(x.modal_lengkap === true && x.modal_resep !== null && x.modal_resep !== undefined)){
+    return { terpercaya: false, untung: null, marginPct: null, marginTeks: '', status: '' };
+  }
+  let harga = Number(x.h ?? x.harga) || 0;
+  let modal = isResep ? Number(x.modal_resep) : (Number(x.modal) || 0);
+  if(!Number.isFinite(harga) || harga <= 0 || !Number.isFinite(modal)){
+    return { terpercaya: false, untung: null, marginPct: null, marginTeks: '', status: '' };
+  }
+  let untung = Math.round((harga - modal) * 100) / 100;
+  let marginRaw = ((harga - modal) / harga) * 100;
+  let marginRound1 = Math.round(marginRaw * 10) / 10;
+  let marginTeks = (Number.isInteger(marginRound1) ? String(marginRound1) : marginRound1.toFixed(1)) + '%';
+  let status = '';
+  if(modal > harga) status = 'rugi';
+  else if(modal === harga) status = 'impas';
+  else if(marginRaw < 15) status = 'tipis';
+  return { terpercaya: true, untung, marginPct: marginRound1, marginTeks, status };
+}
+function renderBadgeMarginMenuBos(info){
+  if(!info || !info.terpercaya || !info.status) return '';
+  if(info.status === 'rugi'){
+    return ` <span class="tag status-badge-err" style="font-size:10px">${esc(TT('margin_rugi', 'RUGI'))}</span>`;
+  }
+  if(info.status === 'impas'){
+    return ` <span class="tag" style="font-size:10px">${esc(TT('margin_impas', 'IMPAS'))}</span>`;
+  }
+  if(info.status === 'tipis'){
+    return ` <span class="tag status-badge-wait" style="font-size:10px">${esc(TT('margin_tipis', 'TIPIS'))}</span>`;
+  }
+  return '';
+}
 function renderRakit(){
 if(!document.getElementById('countDapur')) return;
 let isTrial = isTierTrial();
@@ -3010,7 +3044,15 @@ if(isResep){
 } else {
   modalInfoHtml = `${TT('modal','Modal')} ${FM(x.modal || 0)}`;
 }
-return `<div class="item"><div style="display:flex;align-items:center;gap:10px"><img src="${esc(getMenuImg(x.n))}" alt="${esc(x.n)}" style="width:42px;height:42px;border-radius:8px;object-fit:cover;border:1px solid #e8e2d9" onerror="this.onerror=null;this.src='${esc(defaultMenuSvg(x.n))}'"><div><b>${esc(x.n)} ${isMenuContoh(x) ? '<span class="tag" style="font-size:10px">' + esc(TT('menu_contoh_badge','Contoh')) + '</span> ' : ''}${x.diskon > 0 ? '<span class="text-danger">- ' + x.diskon + '%</span>' : ''}${habisBadge}${berbagiBadge}</b><br><small>${FM(x.h)} • ${modalInfoHtml} • ${esc(x.d)} • ${esc(caraLbl)} • ${stokInfo}</small>${switchSisa ? '<br>' + switchSisa : ''}${varInfo}</div></div><div class="aksi">${btnHabis}${btnTukar}<button class="btn-primary" onclick="tambahStok('${x.id}',this)">${TT('tambah_stok','+Stok')}</button><button class="btn-ghost" onclick="editMenu('${x.id}',this)">${TT('edit','Edit')}</button><button class="btn-ghost" onclick="hapus('menus','${x.id}',this)">${TT('hapus','Hapus')}</button></div></div>`;
+let marginInfo = hitungInfoMarginMenuBos(x);
+let marginBadge = renderBadgeMarginMenuBos(marginInfo);
+let marginLineHtml = '';
+if(marginInfo && marginInfo.terpercaya){
+  let uCls = marginInfo.status === 'rugi' ? 'text-danger' : (marginInfo.status === 'impas' ? 'muted' : (marginInfo.status === 'tipis' ? '' : 'text-success'));
+  let uStyle = marginInfo.status === 'tipis' ? ' style="color:var(--warn,#b45309)"' : '';
+  marginLineHtml = ` • <span class="${uCls}"${uStyle}>${esc(TT('untung_per_porsi', 'Untung'))} <b>${FM(marginInfo.untung)}</b> (${esc(marginInfo.marginTeks)})</span>`;
+}
+return `<div class="item"><div style="display:flex;align-items:center;gap:10px"><img src="${esc(getMenuImg(x.n))}" alt="${esc(x.n)}" style="width:42px;height:42px;border-radius:8px;object-fit:cover;border:1px solid #e8e2d9" onerror="this.onerror=null;this.src='${esc(defaultMenuSvg(x.n))}'"><div><b>${esc(x.n)} ${isMenuContoh(x) ? '<span class="tag" style="font-size:10px">' + esc(TT('menu_contoh_badge','Contoh')) + '</span> ' : ''}${x.diskon > 0 ? '<span class="text-danger">- ' + x.diskon + '%</span>' : ''}${marginBadge}${habisBadge}${berbagiBadge}</b><br><small>${FM(x.h)} • ${modalInfoHtml}${marginLineHtml} • ${esc(x.d)} • ${esc(caraLbl)} • ${stokInfo}</small>${switchSisa ? '<br>' + switchSisa : ''}${varInfo}</div></div><div class="aksi">${btnHabis}${btnTukar}<button class="btn-primary" onclick="tambahStok('${x.id}',this)">${TT('tambah_stok','+Stok')}</button><button class="btn-ghost" onclick="editMenu('${x.id}',this)">${TT('edit','Edit')}</button><button class="btn-ghost" onclick="hapus('menus','${x.id}',this)">${TT('hapus','Hapus')}</button></div></div>`;
 }).join('');
 document.getElementById('listMeja').innerHTML = db.mejas.map(x => `<div class="item"><b>${esc(x.nama)}</b><button class="btn-ghost" onclick="hapus('mejas','${x.id}',this)">${TT('hapus','Hapus')}</button></div>`).join('');
 document.getElementById('listStaf').innerHTML = db.stafs.map(x => `<div class="item"><div><b>${esc(x.n)}</b><br><small>${esc(x.p)} ${x.dapur ? '• ' + esc(x.dapur) : ''} • PIN: <b>${(x.hasPin || x.pin) ? '••••' : '-'}</b></small></div><div class="aksi"><button class="btn-ghost" onclick="editStaf('${x.id}',this)">${TT('edit_pin_dapur','Edit PIN/Dapur')}</button><button class="btn-ghost" onclick="hapus('stafs','${x.id}',this)">${TT('hapus','Hapus')}</button></div></div>`).join('');
@@ -3275,7 +3317,17 @@ document.getElementById('jamRamaiList').innerHTML = jamEntries.length ? jamEntri
 let top = Object.entries(hitungMenu).sort((a, b) => b[1] - a[1]).slice(0, 5); let max = top.length ? Math.max(top[0][1], 1) : 1;
 document.getElementById('topMenuList').innerHTML = top.length ? top.map(([n, q]) => { let p = Math.max(0, Math.min(100, Math.round((q / max) * 100))); return `<div class="bar-row"><span>${esc(n)}</span><div class="bar-bg"><div class="bar-fill" style="width:${p}%"></div></div><b>${q}x</b></div>`; }).join('') : '<p class="muted">' + TT('belum_ada','Belum ada.') + '</p>';
 let untungArr = Object.entries(untungPerMenu).sort((a, b) => b[1].untung - a[1].untung); let maxU = untungArr.length ? Math.max(...untungArr.map(x => x[1].untung), 1) : 1;
-document.getElementById('untungMenuList').innerHTML = untungArr.length ? untungArr.map(([n, d]) => { let p = Math.max(0, Math.min(100, Math.round((d.untung / maxU) * 100))); return `<div class="item"><div style="flex:1"><b>${esc(n)}</b><br><small>${d.qty}x • ${FM(d.omset)} • ${TT('modal','Modal')} ${FM(d.modal)}</small><div class="bar-bg" style="margin-top:6px"><div class="bar-fill" style="width:${p}%"></div></div></div><b>${FM(d.untung)}</b></div>`; }).join('') : '<p class="muted">' + TT('belum_ada','Belum ada.') + '</p>';
+document.getElementById('untungMenuList').innerHTML = untungArr.length ? untungArr.map(([n, d]) => {
+  let p = Math.max(0, Math.min(100, Math.round((d.untung / maxU) * 100)));
+  let menuObj = db.menus.find(m => m.n === n);
+  let modalTerpercaya = !menuObj || menuObj.cara_stok !== 'resep' || (menuObj.modal_lengkap === true && menuObj.modal_resep !== null && menuObj.modal_resep !== undefined);
+  let isRugi = modalTerpercaya && d.untung < 0;
+  let namaHtml = isRugi
+    ? `<b class="text-danger">${esc(n)}</b> <span class="tag status-badge-err" style="font-size:10px">${esc(TT('margin_rugi', 'RUGI'))}</span>`
+    : `<b>${esc(n)}</b>`;
+  let untungHtml = isRugi ? `<b class="text-danger">${FM(d.untung)}</b>` : `<b>${FM(d.untung)}</b>`;
+  return `<div class="item"><div style="flex:1">${namaHtml}<br><small>${d.qty}x • ${FM(d.omset)} • ${TT('modal','Modal')} ${FM(d.modal)}</small><div class="bar-bg" style="margin-top:6px"><div class="bar-fill" style="width:${p}%"></div></div></div>${untungHtml}</div>`;
+}).join('') : '<p class="muted">' + TT('belum_ada','Belum ada.') + '</p>';
 let untungText = untungArr.length ? 'Untung Per Menu:\n' + untungArr.slice(0, 5).map(([n, d]) => '- ' + n + ': ' + d.qty + 'x, ' + FM(d.untung)).join('\n') + '\n' : '';
 let sepi = db.menus.filter(m => !hitungMenu[m.n]).map(m => m.n);
 document.getElementById('menuSepiList').innerHTML = sepi.length ? sepi.map(n => `<div class="item"><b>${esc(n)}</b><span class="muted">0x</span></div>`).join('') : '<p class="muted">-</p>';
