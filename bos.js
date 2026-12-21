@@ -3686,10 +3686,14 @@ function labelJenisPergerakanStok(jenis, refJenis){
     if(rj === 'batal_buang') return TT('buang', 'Buang');
     if(rj === 'buang_pagi') return TT('buang_sisa', 'Buang sisa');
     if(rj === 'tukar_cara') return TT('tukar_cara_stok', 'Tukar cara stok');
+    if(rj === 'pembelian_batal') return TT('pmb_jenis_batal', 'Batal Beli');
     return TT('jenis_stok_penyesuaian', 'Koreksi');
   }
   if(j === 'awal') return TT('jenis_stok_awal', 'Awal');
-  if(j === 'masuk') return TT('jenis_stok_masuk', 'Masuk');
+  if(j === 'masuk'){
+    if(rj === 'pembelian') return TT('pmb_jenis_masuk', 'Pembelian');
+    return TT('jenis_stok_masuk', 'Masuk');
+  }
   if(j === 'jual') return TT('jenis_stok_jual', 'Terjual');
   if(j === 'retur') return TT('jenis_stok_retur', 'Kembali');
   return jenis || '-';
@@ -3981,6 +3985,8 @@ async function muatRuangStok(){
     renderRuangStok();
     renderDaftarBahan();
     renderRiwayatStokSemua();
+    if(typeof muatSupplierBos === 'function') muatSupplierBos().catch(function(){});
+    if(typeof muatPembelianBos === 'function') muatPembelianBos().catch(function(){});
   }catch(e){
     if(e && e.status === 401){ tanganiErrorBos(e, '', null); return; }
     if(listEl) listEl.innerHTML = '<p class="muted text-danger">' + esc(e && e.message ? e.message : TT('gagal', 'Gagal')) + '</p>';
@@ -7121,4 +7127,358 @@ if(typeof window !== 'undefined'){
   window.terapkanGantiNegaraBos = terapkanGantiNegaraBos;
 }
 
+// ---------- SUPPLIER & PEMBELIAN BAHAN (Paket 4 Nomor 6 Tahap 1) ----------
+var supplierBosRows = [];
+var pembelianBosRows = [];
+var _pmbBarisDraft = [];
 
+function renderFilterSupplierPembelian(){
+  let sel = document.getElementById('filterPmbSupplier');
+  if(!sel) return;
+  let cur = sel.value || '';
+  let opts = '<option value="">' + esc(TT('pmb_semua_supplier', 'Semua Supplier')) + '</option>';
+  supplierBosRows.forEach(s => {
+    let suffix = s.aktif ? '' : ' (' + TT('sup_nonaktif', 'Nonaktif') + ')';
+    opts += `<option value="${esc(s.id)}">${esc(s.nama + suffix)}</option>`;
+  });
+  sel.innerHTML = opts;
+  if(cur) sel.value = cur;
+}
+function renderSupplierBos(){
+  let el = document.getElementById('listSupplierBos');
+  if(!el) return;
+  renderFilterSupplierPembelian();
+  if(!supplierBosRows.length){
+    el.innerHTML = '<p class="muted" style="margin:0">' + esc(TT('sup_kosong', 'Belum ada supplier. Tambah dengan tombol + Supplier.')) + '</p>';
+    return;
+  }
+  el.innerHTML = supplierBosRows.map(s => {
+    let badge = s.aktif
+      ? `<span class="tag siap" style="font-size:10.5px">${esc(TT('sup_aktif', 'Aktif'))}</span>`
+      : `<span class="tag" style="font-size:10.5px">${esc(TT('sup_nonaktif', 'Nonaktif'))}</span>`;
+    let infoParts = [];
+    if(s.hp) infoParts.push(esc(s.hp));
+    if(s.alamat) infoParts.push(esc(s.alamat));
+    if(s.catatan) infoParts.push(esc(s.catatan));
+    let toggleLabel = s.aktif ? TT('sup_nonaktifkan_btn', 'Nonaktifkan') : TT('sup_aktifkan_btn', 'Aktifkan');
+    let toggleCls = s.aktif ? 'btn-danger' : 'btn-primary';
+    return `<div class="list-item" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+      <div style="min-width:0;flex:1">
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+          <b>${esc(s.nama)}</b> ${badge}
+        </div>
+        ${infoParts.length ? `<small class="muted">${infoParts.join(' • ')}</small>` : ''}
+      </div>
+      <div class="row" style="gap:6px;flex-shrink:0">
+        <button type="button" class="btn-ghost" style="min-height:34px;padding:4px 10px;font-size:12px" onclick="bukaModalSupplier('${esc(s.id)}')">${esc(TT('edit', 'Edit'))}</button>
+        <button type="button" class="${toggleCls}" style="min-height:34px;padding:4px 10px;font-size:12px" onclick="toggleSupplierBos('${esc(s.id)}', ${s.aktif ? 0 : 1}, this)">${esc(toggleLabel)}</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+async function muatSupplierBos(){
+  if(!KODE) return;
+  let el = document.getElementById('listSupplierBos');
+  if(!supplierBosRows.length && el) el.innerHTML = '<p class="muted" style="margin:0">' + esc(TT('loading', 'Memuat...')) + '</p>';
+  try{
+    let r = await apiPost('/api/supplier/list', { kode_warung: KODE, include_nonaktif: true });
+    supplierBosRows = Array.isArray(r && r.rows) ? r.rows : [];
+    renderSupplierBos();
+  }catch(e){
+    if(el) el.innerHTML = '<p class="muted text-danger" style="margin:0">' + esc(e && e.message ? e.message : TT('gagal', 'Gagal')) + '</p>';
+  }
+}
+function bukaModalSupplier(supplierId){
+  let modal = document.getElementById('modalSupplierBos');
+  if(!modal) return;
+  let s = supplierId ? supplierBosRows.find(x => x.id === supplierId) : null;
+  document.getElementById('supEditId').value = s ? s.id : '';
+  document.getElementById('supNamaInput').value = s ? s.nama : '';
+  document.getElementById('supHpInput').value = s ? s.hp : '';
+  document.getElementById('supAlamatInput').value = s ? s.alamat : '';
+  document.getElementById('supCatatanInput').value = s ? s.catatan : '';
+  document.getElementById('supModalErr').innerText = '';
+  let titleEl = document.getElementById('modalSupplierTitle');
+  if(titleEl) titleEl.innerText = s ? TT('sup_edit_judul', 'Ubah Supplier') : TT('sup_tambah_judul', 'Tambah Supplier');
+  modal.style.display = 'flex';
+  modal.classList.add('open');
+}
+function tutupModalSupplier(){
+  let modal = document.getElementById('modalSupplierBos');
+  if(modal){ modal.style.display = 'none'; modal.classList.remove('open'); }
+}
+async function simpanSupplierBos(btnEl){
+  let btn = resolveActionBtn(btnEl, 'btnSimpanSupplier');
+  let errEl = document.getElementById('supModalErr');
+  let id = document.getElementById('supEditId').value.trim();
+  let nama = document.getElementById('supNamaInput').value.trim();
+  let hp = document.getElementById('supHpInput').value.trim();
+  let alamat = document.getElementById('supAlamatInput').value.trim();
+  let catatan = document.getElementById('supCatatanInput').value.trim();
+  if(!nama){ if(errEl) errEl.innerText = TT('sup_nama_wajib', 'Nama supplier wajib diisi.'); return; }
+  if(errEl) errEl.innerText = '';
+  setBtnBusy(btn, true, TT('bos_menyimpan', 'Menyimpan...'));
+  try{
+    await apiPost('/api/supplier/save', { kode_warung: KODE, supplier_id: id, nama, hp, alamat, catatan });
+    tutupModalSupplier();
+    await muatSupplierBos();
+    tampilFeedbackBos('success', TT('sup_simpan_ok', 'Data supplier disimpan.'));
+  }catch(e){
+    if(errEl) errEl.innerText = e && e.message ? e.message : TT('gagal', 'Gagal');
+    tanganiErrorBos(e, '', btn);
+  }finally{
+    setBtnBusy(btn, false);
+  }
+}
+async function toggleSupplierBos(supplierId, nextAktif, btnEl){
+  let konfirmMsg = nextAktif ? TT('sup_konfirm_aktifkan', 'Aktifkan kembali supplier ini?') : TT('sup_konfirm_nonaktif', 'Nyahaktifkan supplier ini?');
+  if(!confirm(konfirmMsg)) return;
+  setBtnBusy(btnEl, true, TT('memproses', 'Memproses...'));
+  try{
+    await apiPost('/api/supplier/toggle', { kode_warung: KODE, supplier_id: supplierId, aktif: nextAktif });
+    await muatSupplierBos();
+    tampilFeedbackBos('success', TT('sup_status_ok', 'Status supplier diperbarui.'));
+  }catch(e){
+    tanganiErrorBos(e, '', btnEl);
+  }finally{
+    setBtnBusy(btnEl, false);
+  }
+}
+
+function renderPembelianBos(){
+  let el = document.getElementById('listPembelianBos');
+  if(!el) return;
+  if(!pembelianBosRows.length){
+    el.innerHTML = '<p class="muted" style="margin:0">' + esc(TT('pmb_kosong', 'Belum ada nota pembelian.')) + '</p>';
+    return;
+  }
+  el.innerHTML = pembelianBosRows.map(n => {
+    let isBatal = n.status === 'batal';
+    let badge = isBatal
+      ? `<span class="tag status-badge-err" style="font-size:10.5px">${esc(TT('pmb_status_batal', 'Batal'))}</span>`
+      : `<span class="tag siap" style="font-size:10.5px">${esc(TT('pmb_status_aktif', 'Aktif'))}</span>`;
+    let itemsHtml = (Array.isArray(n.items) ? n.items : []).map(it => {
+      let satLbl = labelSatuanLayar(it.satuan || '');
+      let sub = typeof FM === 'function' ? FM(it.subtotal) : it.subtotal;
+      let hrg = typeof FM === 'function' ? FM(it.harga_satuan) : it.harga_satuan;
+      return `<li>${esc(it.bahan_nama)}: ${esc(formatAngkaStok(it.qty))} ${esc(satLbl)} × ${esc(hrg)} = <b>${esc(sub)}</b></li>`;
+    }).join('');
+    let totalTxt = typeof FM === 'function' ? FM(n.total) : n.total;
+    let batalHtml = isBatal
+      ? `<small class="text-danger" style="display:block;margin-top:4px">${esc(TT('pmb_batal_alasan_lbl', 'Alasan Pembatalan'))}: ${esc(n.alasan_batal || '-')}${n.dibatalkan_oleh ? ' • ' + esc(TT('stok_oleh_label', 'Oleh')) + ': ' + esc(n.dibatalkan_oleh) : ''}</small>`
+      : '';
+    let btnBatal = isBatal ? '' : `<button type="button" class="btn-danger" style="min-height:32px;padding:4px 10px;font-size:12px" onclick="bukaModalBatalPembelian('${esc(n.id)}')">${esc(TT('pmb_batal_btn', 'Batalkan'))}</button>`;
+    return `<div class="list-item" style="display:block;${isBatal ? 'opacity:0.75;' : ''}">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap">
+        <div style="min-width:0;flex:1">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+            <b class="mono">${esc(n.nomor || n.id)}</b> ${badge}
+          </div>
+          <small class="muted">${esc(n.tanggal || '')} • ${esc(n.supplier_nama || '-')}${n.catatan ? ' • ' + esc(n.catatan) : ''}</small>
+        </div>
+        <div style="text-align:right;flex-shrink:0">
+          <b class="mono">${esc(totalTxt)}</b><br>
+          ${btnBatal}
+        </div>
+      </div>
+      ${itemsHtml ? `<ul style="margin:6px 0 0;padding-left:18px;font-size:12.5px">${itemsHtml}</ul>` : ''}
+      ${batalHtml}
+    </div>`;
+  }).join('');
+}
+async function muatPembelianBos(){
+  if(!KODE) return;
+  let el = document.getElementById('listPembelianBos');
+  if(!pembelianBosRows.length && el) el.innerHTML = '<p class="muted" style="margin:0">' + esc(TT('loading', 'Memuat...')) + '</p>';
+  let supId = (document.getElementById('filterPmbSupplier') || {}).value || '';
+  let dari = (document.getElementById('filterPmbDari') || {}).value || '';
+  let sampai = (document.getElementById('filterPmbSampai') || {}).value || '';
+  try{
+    let r = await apiPost('/api/pembelian/list', { kode_warung: KODE, supplier_id: supId, dari, sampai, batas: 50 });
+    pembelianBosRows = Array.isArray(r && r.rows) ? r.rows : [];
+    renderPembelianBos();
+  }catch(e){
+    if(el) el.innerHTML = '<p class="muted text-danger" style="margin:0">' + esc(e && e.message ? e.message : TT('gagal', 'Gagal')) + '</p>';
+  }
+}
+function _buildBahanOptionHtml(selectedId){
+  let opts = '<option value="">' + esc(TT('pmb_pilih_bahan', '-- Pilih bahan --')) + '</option>';
+  stokBahanRows.forEach(b => {
+    let satLbl = labelSatuanLayar(b.satuan || '');
+    let sel = (b.id === selectedId) ? ' selected' : '';
+    opts += `<option value="${esc(b.id)}"${sel}>${esc(b.nama)} (${esc(satLbl)})</option>`;
+  });
+  return opts;
+}
+function _hitungTotalDraftPembelian(){
+  let total = 0;
+  _pmbBarisDraft.forEach((row, idx) => {
+    let q = Number(row.qty);
+    let h = Number(row.harga_satuan);
+    let sub = (Number.isFinite(q) && q > 0 && Number.isFinite(h) && h >= 0) ? (q * h) : 0;
+    total += sub;
+    let subEl = document.getElementById('pmbSub_' + idx);
+    if(subEl) subEl.innerText = typeof FM === 'function' ? FM(sub) : sub.toFixed(2);
+  });
+  let totEl = document.getElementById('pmbTotalPreview');
+  if(totEl) totEl.innerText = typeof FM === 'function' ? FM(total) : total.toFixed(2);
+}
+function renderBarisPembelian(){
+  let wrap = document.getElementById('pmbItemsWrap');
+  if(!wrap) return;
+  wrap.innerHTML = _pmbBarisDraft.map((row, idx) => {
+    return `<div style="border:1px solid var(--line-soft);border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:6px">
+      <div class="row" style="gap:6px;align-items:center">
+        <select onchange="onUbahBarisPembelian(${idx}, 'bahan_id', this.value)" style="flex:1">${_buildBahanOptionHtml(row.bahan_id)}</select>
+        ${_pmbBarisDraft.length > 1 ? `<button type="button" class="btn-danger" style="min-height:36px;padding:4px 10px" onclick="hapusBarisPembelian(${idx})">×</button>` : ''}
+      </div>
+      <div class="row" style="gap:6px;align-items:center;flex-wrap:wrap">
+        <div style="flex:1;min-width:95px">
+          <small class="muted">${esc(TT('pmb_qty_lbl', 'Qty'))}</small>
+          <input type="number" step="any" min="0" value="${esc(row.qty)}" oninput="onUbahBarisPembelian(${idx}, 'qty', this.value)" placeholder="0">
+        </div>
+        <div style="flex:1;min-width:115px">
+          <small class="muted">${esc(TT('pmb_harga_lbl', 'Harga / satuan'))}</small>
+          <input type="number" step="any" min="0" value="${esc(row.harga_satuan)}" oninput="onUbahBarisPembelian(${idx}, 'harga_satuan', this.value)" placeholder="0">
+        </div>
+        <div style="min-width:95px;text-align:right">
+          <small class="muted">${esc(TT('pmb_subtotal_lbl', 'Subtotal'))}</small><br>
+          <b id="pmbSub_${idx}" class="mono">0</b>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+  _hitungTotalDraftPembelian();
+}
+function tambahBarisPembelian(){
+  _pmbBarisDraft.push({ bahan_id: '', qty: '', harga_satuan: '' });
+  renderBarisPembelian();
+}
+function hapusBarisPembelian(idx){
+  _pmbBarisDraft.splice(idx, 1);
+  if(!_pmbBarisDraft.length) _pmbBarisDraft.push({ bahan_id: '', qty: '', harga_satuan: '' });
+  renderBarisPembelian();
+}
+function onUbahBarisPembelian(idx, field, val){
+  if(!_pmbBarisDraft[idx]) return;
+  _pmbBarisDraft[idx][field] = val;
+  if(field === 'bahan_id' && val){
+    let b = stokBahanRows.find(x => x.id === val);
+    if(b && b.harga_beli !== null && b.harga_beli !== undefined && _pmbBarisDraft[idx].harga_satuan === ''){
+      _pmbBarisDraft[idx].harga_satuan = String(b.harga_beli);
+      renderBarisPembelian();
+      return;
+    }
+  }
+  _hitungTotalDraftPembelian();
+}
+async function bukaModalPembelian(){
+  let modal = document.getElementById('modalPembelianBos');
+  if(!modal) return;
+  if(!supplierBosRows.length) await muatSupplierBos();
+  let activeSups = supplierBosRows.filter(s => s.aktif);
+  if(!activeSups.length){ alert(TT('pmb_sup_belum_ada', 'Tambah supplier aktif dulu sebelum mencatat pembelian.')); return; }
+  if(!stokBahanRows.length){ alert(TT('pmb_bahan_belum_ada', 'Tambah bahan dulu sebelum mencatat pembelian.')); return; }
+  let sel = document.getElementById('pmbSupplierSelect');
+  sel.innerHTML = '<option value="">' + esc(TT('pmb_pilih_supplier', '-- Pilih supplier --')) + '</option>' +
+    activeSups.map(s => `<option value="${esc(s.id)}">${esc(s.nama)}</option>`).join('');
+  let tglEl = document.getElementById('pmbTanggalInput');
+  if(tglEl) tglEl.value = typeof tanggalJakartaHariIni === 'function' ? tanggalJakartaHariIni(0) : new Date().toISOString().slice(0, 10);
+  document.getElementById('pmbCatatanInput').value = '';
+  document.getElementById('pmbModalErr').innerText = '';
+  _pmbBarisDraft = [{ bahan_id: '', qty: '', harga_satuan: '' }];
+  renderBarisPembelian();
+  modal.style.display = 'flex';
+  modal.classList.add('open');
+}
+function tutupModalPembelian(){
+  let modal = document.getElementById('modalPembelianBos');
+  if(modal){ modal.style.display = 'none'; modal.classList.remove('open'); }
+}
+async function simpanPembelianBos(btnEl){
+  let btn = resolveActionBtn(btnEl, 'btnSimpanPembelian');
+  let errEl = document.getElementById('pmbModalErr');
+  let supplierId = (document.getElementById('pmbSupplierSelect') || {}).value || '';
+  let tanggal = (document.getElementById('pmbTanggalInput') || {}).value || '';
+  let catatan = (document.getElementById('pmbCatatanInput') || {}).value.trim() || '';
+  if(!supplierId){ if(errEl) errEl.innerText = TT('pmb_err_supplier', 'Pilih supplier dulu.'); return; }
+  let seen = new Set();
+  let items = [];
+  for(let row of _pmbBarisDraft){
+    if(!row.bahan_id) continue;
+    if(seen.has(row.bahan_id)){ if(errEl) errEl.innerText = TT('pmb_err_duplikat', 'Bahan yang sama tidak boleh dipilih dua kali dalam satu nota.'); return; }
+    let q = Number(row.qty);
+    let h = Number(row.harga_satuan);
+    if(!Number.isFinite(q) || q <= 0){ if(errEl) errEl.innerText = TT('pmb_err_qty', 'Qty harus lebih dari 0.'); return; }
+    if(String(row.harga_satuan).trim() === '' || !Number.isFinite(h) || h < 0){ if(errEl) errEl.innerText = TT('pmb_err_harga', 'Harga satuan tidak valid.'); return; }
+    seen.add(row.bahan_id);
+    items.push({ bahan_id: row.bahan_id, qty: q, harga_satuan: h });
+  }
+  if(!items.length){ if(errEl) errEl.innerText = TT('pmb_err_item', 'Tambahkan minimal 1 bahan pembelian.'); return; }
+  if(errEl) errEl.innerText = '';
+  setBtnBusy(btn, true, TT('bos_menyimpan', 'Menyimpan...'));
+  try{
+    await apiPost('/api/pembelian/simpan', { kode_warung: KODE, supplier_id: supplierId, tanggal, catatan, items });
+    tutupModalPembelian();
+    await muatRuangStok();
+    tampilFeedbackBos('success', TT('pmb_simpan_ok', 'Nota pembelian disimpan. Stok & harga beli diperbarui.'));
+  }catch(e){
+    if(errEl) errEl.innerText = e && e.message ? e.message : TT('gagal', 'Gagal');
+    tanganiErrorBos(e, '', btn);
+  }finally{
+    setBtnBusy(btn, false);
+  }
+}
+function bukaModalBatalPembelian(notaId){
+  let n = pembelianBosRows.find(x => x.id === notaId);
+  if(!n) return;
+  document.getElementById('pmbBatalId').value = n.id;
+  document.getElementById('pmbBatalAlasanInput').value = '';
+  document.getElementById('pmbBatalErr').innerText = '';
+  let tot = typeof FM === 'function' ? FM(n.total) : n.total;
+  document.getElementById('pmbBatalSummary').innerText = `${n.nomor || n.id} • ${n.supplier_nama || '-'} • ${tot}`;
+  let modal = document.getElementById('modalBatalPembelianBos');
+  modal.style.display = 'flex';
+  modal.classList.add('open');
+}
+function tutupModalBatalPembelian(){
+  let modal = document.getElementById('modalBatalPembelianBos');
+  if(modal){ modal.style.display = 'none'; modal.classList.remove('open'); }
+}
+async function konfirmBatalPembelianBos(btnEl){
+  let btn = resolveActionBtn(btnEl, 'btnKonfirmBatalPembelian');
+  let errEl = document.getElementById('pmbBatalErr');
+  let notaId = document.getElementById('pmbBatalId').value.trim();
+  let alasan = document.getElementById('pmbBatalAlasanInput').value.trim();
+  if(!alasan){ if(errEl) errEl.innerText = TT('pmb_batal_alasan_wajib', 'Alasan pembatalan wajib diisi.'); return; }
+  if(errEl) errEl.innerText = '';
+  setBtnBusy(btn, true, TT('memproses', 'Memproses...'));
+  try{
+    await apiPost('/api/pembelian/batal', { kode_warung: KODE, pembelian_id: notaId, alasan });
+    tutupModalBatalPembelian();
+    await muatRuangStok();
+    tampilFeedbackBos('success', TT('pmb_batal_ok', 'Nota pembelian dibatalkan. Stok & harga beli dikembalikan.'));
+  }catch(e){
+    if(errEl) errEl.innerText = e && e.message ? e.message : TT('gagal', 'Gagal');
+    tanganiErrorBos(e, '', btn);
+  }finally{
+    setBtnBusy(btn, false);
+  }
+}
+if(typeof window !== 'undefined'){
+  window.muatSupplierBos = muatSupplierBos;
+  window.bukaModalSupplier = bukaModalSupplier;
+  window.tutupModalSupplier = tutupModalSupplier;
+  window.simpanSupplierBos = simpanSupplierBos;
+  window.toggleSupplierBos = toggleSupplierBos;
+  window.muatPembelianBos = muatPembelianBos;
+  window.bukaModalPembelian = bukaModalPembelian;
+  window.tutupModalPembelian = tutupModalPembelian;
+  window.tambahBarisPembelian = tambahBarisPembelian;
+  window.hapusBarisPembelian = hapusBarisPembelian;
+  window.onUbahBarisPembelian = onUbahBarisPembelian;
+  window.simpanPembelianBos = simpanPembelianBos;
+  window.bukaModalBatalPembelian = bukaModalBatalPembelian;
+  window.tutupModalBatalPembelian = tutupModalBatalPembelian;
+  window.konfirmBatalPembelianBos = konfirmBatalPembelianBos;
+}

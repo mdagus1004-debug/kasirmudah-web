@@ -440,6 +440,28 @@
         <div id="listBahanStok" style="margin-top:10px"></div>
       </div>
 
+      <div class="card" id="supplierBosCard">
+        <h2>
+          <span data-i18n="sup_judul">Supplier</span>
+          <button type="button" class="btn-primary" style="min-height:36px;padding:6px 12px;font-size:12.5px" onclick="bukaModalSupplier()" id="btnTambahSupplier" data-i18n="sup_tambah_btn">+ Supplier</button>
+        </h2>
+        <div id="listSupplierBos" style="margin-top:10px"></div>
+      </div>
+
+      <div class="card" id="pembelianBosCard">
+        <h2>
+          <span data-i18n="pmb_judul">Pembelian Bahan</span>
+          <button type="button" class="btn-primary" style="min-height:36px;padding:6px 12px;font-size:12.5px" onclick="bukaModalPembelian()" id="btnTambahPembelian" data-i18n="pmb_tambah_btn">+ Catat Pembelian</button>
+        </h2>
+        <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:8px">
+          <select id="filterPmbSupplier" onchange="muatPembelianBos()" style="flex:1;min-width:140px"></select>
+          <input id="filterPmbDari" type="date" onchange="muatPembelianBos()" style="width:140px" data-i18n-title="pmb_filter_dari" title="Dari">
+          <input id="filterPmbSampai" type="date" onchange="muatPembelianBos()" style="width:140px" data-i18n-title="pmb_filter_sampai" title="Sampai">
+          <button type="button" class="btn-ghost" style="min-height:36px;padding:6px 10px;font-size:12.5px" onclick="muatPembelianBos()" data-i18n="refresh">Refresh</button>
+        </div>
+        <div id="listPembelianBos" style="margin-top:10px"></div>
+      </div>
+
       <div class="card">
         <h2 data-i18n="riwayat_terakhir_stok">Riwayat Pergerakan Terakhir</h2>
         <div id="listRiwayatStokSemua"></div>
@@ -1038,6 +1060,73 @@
     <div class="row" style="gap:8px">
       <button type="button" class="btn-ghost" onclick="tutupKonfirmasiNegara()" data-i18n="batal">Batal</button>
       <button type="button" class="btn-primary" id="btnKonfirmasiGantiNegara" onclick="terapkanGantiNegaraBos(this)" data-i18n="negara_konfirm_ya">Ya, Ganti Negara</button>
+    </div>
+  </div>
+</div>
+
+<div id="modalSupplierBos" class="modal modal-sheet no-print" onclick="if(event.target===this)tutupModalSupplier()">
+  <div class="modal-box" style="max-width:460px;text-align:left">
+    <h2 id="modalSupplierTitle" style="margin:0 0 10px;font-size:17px" data-i18n="sup_tambah_judul">Tambah Supplier</h2>
+    <input type="hidden" id="supEditId">
+    <label for="supNamaInput" data-i18n="sup_nama">Nama Supplier</label>
+    <input id="supNamaInput" data-i18n-ph="sup_nama_ph" placeholder="Contoh: Pemasok Ayam Segar" style="margin-bottom:8px">
+    <label for="supHpInput" data-i18n="sup_hp">No. HP</label>
+    <input id="supHpInput" data-i18n-ph="sup_hp_ph" placeholder="Contoh: 08123456789" style="margin-bottom:8px">
+    <label for="supAlamatInput" data-i18n="sup_alamat">Alamat</label>
+    <input id="supAlamatInput" data-i18n-ph="sup_alamat_ph" placeholder="Alamat supplier (opsional)" style="margin-bottom:8px">
+    <label for="supCatatanInput" data-i18n="sup_catatan">Catatan</label>
+    <input id="supCatatanInput" data-i18n-ph="sup_catatan_ph" placeholder="Catatan tambahan (opsional)">
+    <p id="supModalErr" class="muted text-danger" style="margin:8px 0 0"></p>
+    <div class="row" style="margin-top:14px;gap:8px">
+      <button type="button" class="btn-ghost" onclick="tutupModalSupplier()" data-i18n="batal">Batal</button>
+      <button type="button" class="btn-primary" id="btnSimpanSupplier" onclick="simpanSupplierBos(this)" data-i18n="simpan">Simpan</button>
+    </div>
+  </div>
+</div>
+
+<div id="modalPembelianBos" class="modal modal-sheet no-print" onclick="if(event.target===this)tutupModalPembelian()">
+  <div class="modal-box" style="max-width:600px;max-height:90vh;overflow-y:auto;text-align:left">
+    <h2 style="margin:0 0 6px;font-size:17px" data-i18n="pmb_modal_judul">Catat Nota Pembelian Bahan</h2>
+    <p class="muted" style="margin:0 0 12px;font-size:12px" data-i18n="pmb_rata_hint">Harga beli bahan diperbarui dengan rata-rata tertimbang (stok lama + pembelian baru), dan modal resep dihitung ulang otomatis.</p>
+    <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:10px">
+      <div style="flex:1;min-width:160px">
+        <label for="pmbSupplierSelect" data-i18n="pmb_supplier_lbl">Supplier</label>
+        <select id="pmbSupplierSelect"></select>
+      </div>
+      <div style="width:160px">
+        <label for="pmbTanggalInput" data-i18n="pmb_tanggal_lbl">Tanggal</label>
+        <input id="pmbTanggalInput" type="date">
+      </div>
+    </div>
+    <label data-i18n="pmb_daftar_bahan_lbl">Daftar Bahan</label>
+    <div id="pmbItemsWrap" style="display:flex;flex-direction:column;gap:8px;margin-top:4px"></div>
+    <button type="button" class="btn-ghost" style="margin-top:8px;min-height:36px;padding:6px 12px;font-size:12.5px" onclick="tambahBarisPembelian()" data-i18n="pmb_tambah_baris">+ Tambah Baris Bahan</button>
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;padding:10px;border:1px solid var(--line-soft);border-radius:10px">
+      <span style="font-weight:700" data-i18n="pmb_total_lbl">Total</span>
+      <b id="pmbTotalPreview" class="mono" style="font-size:16px">0</b>
+    </div>
+    <label for="pmbCatatanInput" style="margin-top:10px;display:block" data-i18n="pmb_catatan_lbl">Catatan</label>
+    <input id="pmbCatatanInput" data-i18n-ph="pmb_catatan_ph" placeholder="No. nota / catatan (opsional)">
+    <p id="pmbModalErr" class="muted text-danger" style="margin:8px 0 0"></p>
+    <div class="row" style="margin-top:14px;gap:8px">
+      <button type="button" class="btn-ghost" onclick="tutupModalPembelian()" data-i18n="batal">Batal</button>
+      <button type="button" class="btn-primary" id="btnSimpanPembelian" onclick="simpanPembelianBos(this)" data-i18n="pmb_simpan_btn">Simpan Nota</button>
+    </div>
+  </div>
+</div>
+
+<div id="modalBatalPembelianBos" class="modal modal-sheet no-print" onclick="if(event.target===this)tutupModalBatalPembelian()">
+  <div class="modal-box" style="max-width:460px;text-align:left">
+    <h2 style="margin:0 0 6px;font-size:17px" data-i18n="pmb_batal_modal_judul">Batalkan Nota Pembelian</h2>
+    <p id="pmbBatalSummary" style="margin:0 0 6px;font-weight:700;font-size:13.5px"></p>
+    <p class="muted" style="margin:0 0 10px;font-size:12.5px" data-i18n="pmb_batal_info">Stok bahan akan dikurangi kembali dan harga beli kembali seperti sebelum nota ini.</p>
+    <input type="hidden" id="pmbBatalId">
+    <label for="pmbBatalAlasanInput" data-i18n="pmb_batal_alasan_lbl">Alasan Pembatalan</label>
+    <input id="pmbBatalAlasanInput" data-i18n-ph="pmb_batal_alasan_ph" placeholder="Contoh: Salah input qty / harga">
+    <p id="pmbBatalErr" class="muted text-danger" style="margin:8px 0 0"></p>
+    <div class="row" style="margin-top:14px;gap:8px">
+      <button type="button" class="btn-ghost" onclick="tutupModalBatalPembelian()" data-i18n="batal">Batal</button>
+      <button type="button" class="btn-danger" id="btnKonfirmBatalPembelian" onclick="konfirmBatalPembelianBos(this)" data-i18n="pmb_batal_konfirm_btn">Konfirmasi Batal</button>
     </div>
   </div>
 </div>
