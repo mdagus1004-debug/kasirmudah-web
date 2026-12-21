@@ -510,9 +510,27 @@ CREATE TABLE IF NOT EXISTS absensi_staf (
   durasi_menit INTEGER,
   dikoreksi_bos INTEGER NOT NULL DEFAULT 0,
   catatan TEXT NOT NULL DEFAULT '',
+  jadwal_masuk TEXT NOT NULL DEFAULT '',
+  jadwal_pulang TEXT NOT NULL DEFAULT '',
+  telat_menit INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 CREATE INDEX IF NOT EXISTS idx_absensi_kedai_tanggal ON absensi_staf (kedai, tanggal DESC);
 CREATE INDEX IF NOT EXISTS idx_absensi_kedai_staf_tanggal ON absensi_staf (kedai, staf_id, tanggal);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_absensi_aktif_unik ON absensi_staf (kedai, staf_id) WHERE jam_pulang = '';
+
+-- 31. jadwal_staf (jadwal mingguan per staf: hari 0=Minggu..6=Sabtu)
+CREATE TABLE IF NOT EXISTS jadwal_staf (
+  id TEXT PRIMARY KEY,
+  kedai TEXT NOT NULL,
+  staf_id TEXT NOT NULL,
+  hari INTEGER NOT NULL CHECK (hari BETWEEN 0 AND 6),
+  aktif INTEGER NOT NULL DEFAULT 0,
+  jam_masuk TEXT NOT NULL DEFAULT '',
+  jam_pulang TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  UNIQUE (kedai, staf_id, hari)
+);
+CREATE INDEX IF NOT EXISTS idx_jadwal_kedai_hari ON jadwal_staf (kedai, hari, aktif);
+

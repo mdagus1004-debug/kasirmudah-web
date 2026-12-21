@@ -6349,8 +6349,9 @@ function renderAbsensiBos(data){
 
   let sumEl = document.getElementById('absensiBosSummary');
   if(sumEl){
+    let totalTelat = rekap.reduce((acc, x) => acc + (Number(x.telat_count) || 0), 0);
     let lbl = (d.dari && d.sampai && d.dari !== d.sampai) ? (d.dari + ' s/d ' + d.sampai) : (d.dari || '-');
-    sumEl.innerText = rekap.length + ' staf hadir • ' + belum.length + ' belum pulang • ' + lbl;
+    sumEl.innerText = rekap.length + ' staf hadir • ' + belum.length + ' belum pulang' + (totalTelat > 0 ? ' • ' + totalTelat + 'x telat' : '') + ' • ' + lbl;
   }
 
   let bpWrap = document.getElementById('absensiBelumPulangWrap');
@@ -6361,8 +6362,8 @@ function renderAbsensiBos(data){
       bpList.innerHTML = belum.map(r => `
         <div class="item" style="align-items:center;gap:8px;flex-wrap:wrap">
           <div>
-            <b>${esc(r.nama_staf)}</b> <span class="tag status-badge-err" style="font-size:10px">Belum pulang</span><br>
-            <small class="muted">${esc(r.tanggal)} • Masuk ${esc(formatJamAbsenBos(r.jam_masuk, tz))}</small>
+            <b>${esc(r.nama_staf)}</b> <span class="tag status-badge-err" style="font-size:10px">Belum pulang</span>${Number(r.telat_menit) > 0 ? ' <span class="tag status-badge-err" style="font-size:10px">Telat ' + Math.round(Number(r.telat_menit)) + ' mnt</span>' : ''}<br>
+            <small class="muted">${esc(r.tanggal)} • Masuk ${esc(formatJamAbsenBos(r.jam_masuk, tz))}${r.jadwal_masuk ? ' (Jadwal ' + esc(r.jadwal_masuk) + (r.jadwal_pulang ? '–' + esc(r.jadwal_pulang) : '') + ')' : ''}</small>
           </div>
           <button type="button" class="btn-primary no-print" style="min-height:30px;padding:4px 10px;font-size:12px" onclick="bukaKoreksiAbsen('${esc(r.id)}')">Betulkan Jam Pulang</button>
         </div>
@@ -6379,7 +6380,7 @@ function renderAbsensiBos(data){
       <div class="item" style="align-items:center;gap:8px">
         <div>
           <b>${esc(x.nama_staf)}</b> <small class="muted">(${esc(x.peran || '-')})</small><br>
-          <small class="muted">${x.hari_hadir} hari hadir${x.belum_pulang_count > 0 ? ' • <span class="text-danger">' + x.belum_pulang_count + ' belum pulang</span>' : ''}</small>
+          <small class="muted">${x.hari_hadir} hari hadir${x.belum_pulang_count > 0 ? ' • <span class="text-danger">' + x.belum_pulang_count + ' belum pulang</span>' : ''}${Number(x.telat_count) > 0 ? ' • <span class="text-danger">Telat ' + Number(x.telat_count) + 'x (' + Math.round(Number(x.total_telat_menit) || 0) + ' mnt)</span>' : ''}</small>
         </div>
         <b class="num">${Number(x.total_jam || 0).toFixed(2)} jam<br><small class="muted" style="font-weight:500">${esc(formatDurasiAbsenBos(x.total_menit))}</small></b>
       </div>
@@ -6389,15 +6390,18 @@ function renderAbsensiBos(data){
   let riwEl = document.getElementById('absensiRiwayatList');
   if(riwEl){
     riwEl.innerHTML = rows.length ? rows.map(r => {
-      let badge = r.belum_pulang
-        ? '<span class="tag status-badge-err" style="font-size:10px">Belum pulang</span>'
-        : (r.dikoreksi_bos ? '<span class="tag" style="font-size:10px">Dikoreksi BOS</span>' : '');
+      let badges = [];
+      if(r.belum_pulang) badges.push('<span class="tag status-badge-err" style="font-size:10px">Belum pulang</span>');
+      else if(r.dikoreksi_bos) badges.push('<span class="tag" style="font-size:10px">Dikoreksi BOS</span>');
+      if(Number(r.telat_menit) > 0) badges.push('<span class="tag status-badge-err" style="font-size:10px">Telat ' + Math.round(Number(r.telat_menit)) + ' mnt</span>');
+      let badge = badges.join(' ');
       let pulangTxt = r.belum_pulang ? 'Belum pulang' : formatJamAbsenBos(r.jam_pulang, tz);
+      let jadwalTxt = r.jadwal_masuk ? (' • Jadwal ' + esc(r.jadwal_masuk) + (r.jadwal_pulang ? '–' + esc(r.jadwal_pulang) : '')) : '';
       return `
         <div class="item" style="align-items:center;gap:8px;flex-wrap:wrap">
           <div>
             <b>${esc(r.nama_staf)}</b> ${badge}<br>
-            <small class="muted num">${esc(r.tanggal)} • ${esc(formatJamAbsenBos(r.jam_masuk, tz))} – ${esc(pulangTxt)}${r.belum_pulang ? '' : ' • ' + esc(formatDurasiAbsenBos(r.durasi_menit))}</small>
+            <small class="muted num">${esc(r.tanggal)} • ${esc(formatJamAbsenBos(r.jam_masuk, tz))} – ${esc(pulangTxt)}${r.belum_pulang ? '' : ' • ' + esc(formatDurasiAbsenBos(r.durasi_menit))}${jadwalTxt}</small>
             ${r.catatan ? '<br><small class="muted">📝 ' + esc(r.catatan) + '</small>' : ''}
           </div>
           <button type="button" class="btn-ghost no-print" style="min-height:28px;padding:3px 9px;font-size:11.5px" onclick="bukaKoreksiAbsen('${esc(r.id)}')">Edit Pulang</button>
@@ -6479,11 +6483,171 @@ async function simpanKoreksiAbsen(btnEl){
     if(btn) btn.disabled = false;
   }
 }
+
+let jadwalDataBos = { stafs: [] };
+const JADWAL_HARI_ORDER = [1, 2, 3, 4, 5, 6, 0];
+const NAMA_HARI_BOS = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+
+function renderJadwalFormBos(stafId){
+  let rowsEl = document.getElementById('jadwalHariRows');
+  if(!rowsEl) return;
+  let stafs = Array.isArray(jadwalDataBos.stafs) ? jadwalDataBos.stafs : [];
+  let staf = stafs.find(s => s.staf_id === stafId) || stafs[0];
+  if(!staf){
+    rowsEl.innerHTML = '<p class="muted" style="margin:0">Belum ada data staf.</p>';
+    return;
+  }
+  let mapHari = new Map();
+  (Array.isArray(staf.jadwal) ? staf.jadwal : []).forEach(item => {
+    mapHari.set(Number(item.hari), item);
+  });
+  rowsEl.innerHTML = JADWAL_HARI_ORDER.map(h => {
+    let it = mapHari.get(h) || { hari: h, aktif: false, jam_masuk: '', jam_pulang: '' };
+    let aktif = Boolean(it.aktif);
+    let jm = aktif && /^\d{2}:\d{2}$/.test(String(it.jam_masuk || '')) ? String(it.jam_masuk) : (it.jam_masuk || '09:00');
+    let jp = aktif && /^\d{2}:\d{2}$/.test(String(it.jam_pulang || '')) ? String(it.jam_pulang) : (it.jam_pulang || '17:00');
+    return `
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:8px 10px;border:1px solid var(--line-soft);border-radius:10px">
+        <label style="display:flex;align-items:center;gap:8px;min-width:110px;margin:0;cursor:pointer;font-weight:700">
+          <input type="checkbox" id="jdAktif_${h}" ${aktif ? 'checked' : ''} onchange="onToggleHariJadwal(${h})" style="width:auto;margin:0">
+          <span>${esc(NAMA_HARI_BOS[h])}</span>
+        </label>
+        <div style="display:flex;align-items:center;gap:6px">
+          <input type="time" id="jdMasuk_${h}" value="${esc(jm)}" ${aktif ? '' : 'disabled'} style="width:108px;min-height:34px;padding:4px 6px;margin:0">
+          <span class="muted">–</span>
+          <input type="time" id="jdPulang_${h}" value="${esc(jp)}" ${aktif ? '' : 'disabled'} style="width:108px;min-height:34px;padding:4px 6px;margin:0">
+          <span id="jdLblLibur_${h}" class="muted" style="font-size:11.5px;min-width:34px;text-align:right">${aktif ? '' : 'Libur'}</span>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+function onToggleHariJadwal(hari){
+  let chk = document.getElementById('jdAktif_' + hari);
+  let jm = document.getElementById('jdMasuk_' + hari);
+  let jp = document.getElementById('jdPulang_' + hari);
+  let lbl = document.getElementById('jdLblLibur_' + hari);
+  let on = Boolean(chk && chk.checked);
+  if(jm){ jm.disabled = !on; if(on && !jm.value) jm.value = '09:00'; }
+  if(jp){ jp.disabled = !on; if(on && !jp.value) jp.value = '17:00'; }
+  if(lbl) lbl.textContent = on ? '' : 'Libur';
+}
+function onGantiStafJadwal(){
+  let sel = document.getElementById('jadwalStafSelect');
+  let errEl = document.getElementById('jadwalModalErr');
+  let okEl = document.getElementById('jadwalModalOk');
+  if(errEl) errEl.innerText = '';
+  if(okEl) okEl.innerText = '';
+  renderJadwalFormBos(sel ? sel.value : '');
+}
+async function muatJadwalStafBos(selectedStafId){
+  if(!KODE) return null;
+  let sel = document.getElementById('jadwalStafSelect');
+  let errEl = document.getElementById('jadwalModalErr');
+  if(errEl) errEl.innerText = '';
+  try{
+    let data = await apiPost('/api/jadwal/list', { kode_warung: KODE });
+    jadwalDataBos = data || { stafs: [] };
+    let stafs = Array.isArray(jadwalDataBos.stafs) ? jadwalDataBos.stafs : [];
+    if(sel){
+      if(!stafs.length){
+        sel.innerHTML = '<option value="">Belum ada data staf</option>';
+      }else{
+        sel.innerHTML = stafs.map(s => `<option value="${esc(s.staf_id)}">${esc(s.nama_staf)}${s.peran ? ' (' + esc(s.peran) + ')' : ''}</option>`).join('');
+        let targetId = selectedStafId && stafs.some(s => s.staf_id === selectedStafId) ? selectedStafId : stafs[0].staf_id;
+        sel.value = targetId;
+        renderJadwalFormBos(targetId);
+      }
+    }
+    if(!stafs.length) renderJadwalFormBos('');
+    return data;
+  }catch(e){
+    if(errEl) errEl.innerText = (e && e.message) || 'Gagal memuat jadwal staf.';
+    return null;
+  }
+}
+async function bukaModalJadwal(){
+  let okEl = document.getElementById('jadwalModalOk');
+  let errEl = document.getElementById('jadwalModalErr');
+  if(okEl) okEl.innerText = '';
+  if(errEl) errEl.innerText = '';
+  let modal = document.getElementById('modalJadwalStaf');
+  if(modal){ modal.style.display = 'flex'; modal.classList.add('open'); }
+  await muatJadwalStafBos();
+}
+function tutupModalJadwal(){
+  let modal = document.getElementById('modalJadwalStaf');
+  if(modal){ modal.style.display = 'none'; modal.classList.remove('open'); }
+}
+async function simpanJadwalStaf(btnEl){
+  let sel = document.getElementById('jadwalStafSelect');
+  let errEl = document.getElementById('jadwalModalErr');
+  let okEl = document.getElementById('jadwalModalOk');
+  if(errEl) errEl.innerText = '';
+  if(okEl) okEl.innerText = '';
+  let stafId = sel ? String(sel.value || '').trim() : '';
+  if(!stafId){ if(errEl) errEl.innerText = 'Pilih staf terlebih dahulu.'; return; }
+
+  let jadwal = [];
+  for(const h of JADWAL_HARI_ORDER){
+    let chk = document.getElementById('jdAktif_' + h);
+    let jmEl = document.getElementById('jdMasuk_' + h);
+    let jpEl = document.getElementById('jdPulang_' + h);
+    let aktif = Boolean(chk && chk.checked);
+    let jamMasuk = jmEl ? String(jmEl.value || '').trim() : '';
+    let jamPulang = jpEl ? String(jpEl.value || '').trim() : '';
+    if(aktif){
+      if(!/^\d{2}:\d{2}$/.test(jamMasuk) || !/^\d{2}:\d{2}$/.test(jamPulang)){
+        if(errEl) errEl.innerText = 'Lengkapi jam masuk dan pulang untuk hari ' + NAMA_HARI_BOS[h] + '.';
+        return;
+      }
+      if(jamPulang <= jamMasuk){
+        if(errEl) errEl.innerText = 'Jam pulang harus lebih besar dari jam masuk pada hari ' + NAMA_HARI_BOS[h] + '.';
+        return;
+      }
+    }
+    jadwal.push({
+      hari: h,
+      aktif: aktif ? 1 : 0,
+      jam_masuk: aktif ? jamMasuk : '',
+      jam_pulang: aktif ? jamPulang : ''
+    });
+  }
+
+  let btn = resolveActionBtn(btnEl);
+  if(btn) btn.disabled = true;
+  try{
+    let res = await apiPost('/api/jadwal/save', {
+      kode_warung: KODE,
+      staf_id: stafId,
+      jadwal: jadwal
+    });
+    if(res && Array.isArray(res.stafs) && res.stafs.length){
+      let updated = res.stafs[0];
+      let arr = Array.isArray(jadwalDataBos.stafs) ? jadwalDataBos.stafs : [];
+      let idx = arr.findIndex(s => s.staf_id === stafId);
+      if(idx >= 0) arr[idx] = updated;
+      else arr.push(updated);
+      jadwalDataBos.stafs = arr;
+    }
+    if(okEl) okEl.innerText = 'Jadwal tersimpan.';
+  }catch(e){
+    if(errEl) errEl.innerText = (e && e.message) || 'Gagal menyimpan jadwal.';
+  }finally{
+    if(btn) btn.disabled = false;
+  }
+}
 if(typeof window !== 'undefined'){
   window.muatAbsensiBos = muatAbsensiBos;
   window.bukaKoreksiAbsen = bukaKoreksiAbsen;
   window.tutupKoreksiAbsen = tutupKoreksiAbsen;
   window.simpanKoreksiAbsen = simpanKoreksiAbsen;
+  window.bukaModalJadwal = bukaModalJadwal;
+  window.tutupModalJadwal = tutupModalJadwal;
+  window.muatJadwalStafBos = muatJadwalStafBos;
+  window.onGantiStafJadwal = onGantiStafJadwal;
+  window.onToggleHariJadwal = onToggleHariJadwal;
+  window.simpanJadwalStaf = simpanJadwalStaf;
 }
 
 

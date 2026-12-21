@@ -705,6 +705,7 @@ async function loadAll(cb, scope){
     if(luEl) luEl.innerText = 'Data per ' + formatWaktuKasir(snapshotAtKasir) + (versiMenuLokal ? ' • Menu v' + versiMenuLokal : '');
     if(window.simpanCacheMenu) window.simpanCacheMenu(db.menus, db.mejas, { kode: KODE, versi_menu: versiMenuLokal || 1 });
     try{ localStorage.setItem('km_cache_kasir_' + KODE, JSON.stringify({ ...db, at: snapshotAtKasir, versi_menu: versiMenuLokal || 1 })); }catch(e){}
+    if(mode === 'all') muatJadwalHariIniKasir();
     if(cb) cb();
   }catch(e){
     _menuReloadLock = false;
@@ -2640,8 +2641,44 @@ async function absenKirim(jenis){
     _sedangAbsen = false;
   }
 }
+function renderJadwalHariIniKasir(data){
+  let metaEl = document.getElementById('jadwalHariIniMeta');
+  let listEl = document.getElementById('jadwalHariIniList');
+  if(!listEl) return;
+  let d = data || {};
+  let rows = Array.isArray(d.rows) ? d.rows : [];
+  if(metaEl){
+    let labelHari = (d.nama_hari ? d.nama_hari + ', ' : '') + (d.tanggal || '');
+    metaEl.textContent = labelHari ? (labelHari + ' • ' + rows.length + ' staf dijadwalkan') : (rows.length + ' staf dijadwalkan');
+  }
+  if(!rows.length){
+    listEl.innerHTML = '<span class="muted">Tidak ada jadwal kerja hari ini.</span>';
+    return;
+  }
+  listEl.innerHTML = rows.map(r => `
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line-soft)">
+      <div>
+        <b>${esc(r.nama_staf)}</b>${r.peran ? ' <small class="muted">(' + esc(r.peran) + ')</small>' : ''}
+      </div>
+      <span class="num" style="font-weight:700;white-space:nowrap">${esc(r.jam_masuk)} – ${esc(r.jam_pulang)}</span>
+    </div>
+  `).join('');
+}
+async function muatJadwalHariIniKasir(){
+  if(!KODE) return null;
+  try{
+    let data = await apiPost('/api/jadwal/hari-ini', { kode_warung: KODE }, { noClearOn401: true });
+    renderJadwalHariIniKasir(data);
+    return data;
+  }catch(e){
+    let listEl = document.getElementById('jadwalHariIniList');
+    if(listEl) listEl.innerHTML = '<span class="muted">Gagal memuat jadwal hari ini.</span>';
+    return null;
+  }
+}
 if(typeof window !== 'undefined'){
   window.bukaModalAbsen = bukaModalAbsen;
   window.tutupModalAbsen = tutupModalAbsen;
   window.absenKirim = absenKirim;
+  window.muatJadwalHariIniKasir = muatJadwalHariIniKasir;
 }

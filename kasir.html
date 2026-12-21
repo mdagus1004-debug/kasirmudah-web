@@ -107,6 +107,15 @@
       </div>
 
       <div class="kasir-sidebar-col">
+        <div class="card no-print" id="jadwalHariIniCard">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px">
+            <h2 style="margin:0">Jadwal Hari Ini</h2>
+            <button type="button" class="btn-ghost" style="min-height:28px;padding:3px 9px;font-size:11.5px" onclick="muatJadwalHariIniKasir()">Refresh</button>
+          </div>
+          <p id="jadwalHariIniMeta" class="muted" style="margin:0 0 8px;font-size:12px">-</p>
+          <div id="jadwalHariIniList" class="muted" style="font-size:13px">Memuat jadwal...</div>
+        </div>
+
         <div class="card">
           <h2 id="txtKasirBertugas" data-i18n="pilih_kasir">Kasir Bertugas</h2>
           <div id="pilihKasirArea"></div>
