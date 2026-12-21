@@ -735,7 +735,7 @@ async function processGatewayWebhook(env, ctx, { payload, headers, paymentRef, h
       await env.DB.batch([
         webhookEvtStmt,
         env.DB.prepare(
-          'UPDATE payment_transactions SET issue_status = ?, issue_note = ?, received_amount_sen = COALESCE(?, received_amount_sen), webhook_event_id = ?, updated_at = ? WHERE id = ?'
+          "UPDATE payment_transactions SET issue_status = ?, issue_note = ?, received_amount_sen = COALESCE(?, received_amount_sen), issue_resolved_at = NULL, issue_resolved_by = '', webhook_event_id = ?, updated_at = ? WHERE id = ?"
         ).bind(event.status, issueNote.slice(0, 240), event.amountSen, event.eventKey, nowIso, tx.id),
       ]);
     } catch (dupErr) {
@@ -939,6 +939,95 @@ async function processGatewayWebhook(env, ctx, { payload, headers, paymentRef, h
   };
 }
 
+async function listPaymentIssues(env, kedai, { limit = 50 } = {}) {
+  const cleanKode = String(kedai || '').trim().toUpperCase();
+  if (!cleanKode || !env || !env.DB) return { ok: true, rows: [] };
+  const safeLimit = Math.max(1, Math.min(200, Math.floor(Number(limit) || 50)));
+  const rows = await d1All(
+    env,
+    'payment_transactions',
+    "SELECT id, payment_ref, kedai, meja, provider, status, amount_sen, received_amount_sen, currency, issue_status, issue_note, paid_at, created_at, updated_at, issue_resolved_at, issue_resolved_by FROM payment_transactions WHERE kedai = ? AND COALESCE(issue_status, '') != '' AND COALESCE(issue_resolved_at, '') = '' ORDER BY updated_at DESC, created_at DESC LIMIT ?",
+    [cleanKode, safeLimit]
+  );
+  return {
+    ok: true,
+    rows: rows.map((r) => ({
+      id: r.id,
+      payment_ref: r.payment_ref,
+      kedai: r.kedai,
+      meja: r.meja,
+      provider: r.provider,
+      status: r.status,
+      amount_sen: Number(r.amount_sen) || 0,
+      received_amount_sen: (r.received_amount_sen === null || r.received_amount_sen === undefined) ? null : Number(r.received_amount_sen),
+      currency: String(r.currency || 'MYR'),
+      issue_status: String(r.issue_status || ''),
+      issue_note: String(r.issue_note || ''),
+      paid_at: r.paid_at || null,
+      created_at: r.created_at || '',
+      updated_at: r.updated_at || '',
+    })),
+  };
+}
+
+async function resolvePaymentIssue(env, { kedai, paymentRef = '', id = '', resolvedBy = 'BOS', nowMs = Date.now(), ctx = null }) {
+  const cleanKode = String(kedai || '').trim().toUpperCase();
+  const cleanRef = String(paymentRef || '').trim();
+  const cleanId = String(id || '').trim();
+  if (!cleanKode || (!cleanRef && !cleanId)) {
+    return { ok: false, status: 400, error: 'payment_ref atau id wajib diisi.' };
+  }
+  const nowIso = new Date(nowMs).toISOString();
+  const actor = String(resolvedBy || 'BOS').trim().slice(0, 80) || 'BOS';
+
+  let row = null;
+  if (cleanRef) {
+    row = await d1First(
+      env,
+      'payment_transactions',
+      "SELECT id, payment_ref, kedai, meja, issue_status, issue_resolved_at FROM payment_transactions WHERE kedai = ? AND payment_ref = ? AND COALESCE(issue_status, '') != '' LIMIT 1",
+      [cleanKode, cleanRef]
+    );
+  } else {
+    row = await d1First(
+      env,
+      'payment_transactions',
+      "SELECT id, payment_ref, kedai, meja, issue_status, issue_resolved_at FROM payment_transactions WHERE kedai = ? AND id = ? AND COALESCE(issue_status, '') != '' LIMIT 1",
+      [cleanKode, cleanId]
+    );
+  }
+  if (!row) {
+    return { ok: false, status: 404, error: 'Masalah pembayaran tidak ditemukan.' };
+  }
+  if (row.issue_resolved_at) {
+    return { ok: false, status: 404, error: 'Masalah pembayaran sudah ditandai selesai.' };
+  }
+
+  const res = await d1Run(
+    env,
+    "UPDATE payment_transactions SET issue_resolved_at = ?, issue_resolved_by = ?, updated_at = ? WHERE id = ? AND kedai = ? AND COALESCE(issue_resolved_at, '') = ''",
+    [nowIso, actor, nowIso, row.id, cleanKode]
+  );
+  if (res && res.meta && res.meta.changes === 0) {
+    return { ok: false, status: 404, error: 'Masalah pembayaran sudah ditandai selesai.' };
+  }
+
+  broadcastToKedai(env, ctx, cleanKode, 'payment_issue', {
+    type: 'resolved',
+    payment_ref: row.payment_ref,
+    meja: row.meja,
+    issue_resolved_at: nowIso,
+    issue_resolved_by: actor,
+  }, BOS_ONLY_ROLES);
+
+  return {
+    ok: true,
+    payment_ref: row.payment_ref,
+    issue_resolved_at: nowIso,
+    issue_resolved_by: actor,
+  };
+}
+
 export {
   GATEWAY_ADAPTERS,
   SUPPORTED_GATEWAY_PROVIDERS,
@@ -960,4 +1049,6 @@ export {
   checkDynamicPayment,
   detectGatewayPayloadRef,
   processGatewayWebhook,
+  listPaymentIssues,
+  resolvePaymentIssue,
 };

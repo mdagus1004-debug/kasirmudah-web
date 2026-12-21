@@ -404,6 +404,8 @@ CREATE TABLE IF NOT EXISTS payment_transactions (
   issue_status TEXT NOT NULL DEFAULT '',
   issue_note TEXT NOT NULL DEFAULT '',
   received_amount_sen INTEGER,
+  issue_resolved_at TEXT,
+  issue_resolved_by TEXT NOT NULL DEFAULT '',
   webhook_event_id TEXT NOT NULL DEFAULT '',
   expires_at TEXT NOT NULL,
   paid_at TEXT,

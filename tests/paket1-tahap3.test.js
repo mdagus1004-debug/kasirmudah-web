@@ -676,6 +676,99 @@ async function runTests() {
     assert.deepStrictEqual(cbBroadcast.roles, ['bos']);
   });
 
+  await test('Tahap 3b: Migrasi aditif 0004 aman di atas 0001 + 0002 + 0003', async () => {
+    const mdb = new DatabaseSync(':memory:');
+    mdb.exec(loadSql('migrations/0001_baseline.sql'));
+    mdb.exec(loadSql('migrations/0002_paket1_meja_order_bayar.sql'));
+    mdb.exec(loadSql('migrations/0003_webhook_audit_fields.sql'));
+    mdb.prepare(`
+      INSERT INTO payment_transactions (id, payment_ref, kedai, meja, order_ids_json, provider, amount_sen, issue_status, expires_at)
+      VALUES ('tx-3b-old', 'KMP-KM_MY_01-OLD-11223344', 'KM-MY-01', 'Meja 1', '["o1"]', 'billplz', 1200, 'paid_late', '2099-01-01T00:00:00.000Z')
+    `).run();
+    mdb.exec(loadSql('migrations/0004_payment_issue_resolve.sql'));
+    const row = mdb.prepare('SELECT issue_status, issue_resolved_at, issue_resolved_by FROM payment_transactions WHERE id = ?').get('tx-3b-old');
+    assert.strictEqual(row.issue_status, 'paid_late');
+    assert.strictEqual(row.issue_resolved_at, null);
+    assert.strictEqual(row.issue_resolved_by, '');
+    mdb.close();
+  });
+
+  await test('Tahap 3b: issues/list & issues/resolve khusus BOS, hanya kedai sendiri, urut terbaru, selesai hilang dari daftar', async () => {
+    await seedShopSession(env, { token: 'tok-kasir-my', kode: 'KM-MY-01', peran: 'kasir', nama: 'Kasir MY' });
+    await seedShopSession(env, { token: 'tok-pelayan-id', kode: 'KM-ID-01', peran: 'pelayan', nama: 'Pelayan ID' });
+
+    // Non-bos ditolak 403
+    const denyListKasir = await callWorker(worker, env, '/api/gateway/issues/list', {
+      headers: { Authorization: 'Bearer tok-kasir-my' },
+      body: { kode_warung: 'KM-MY-01' },
+    });
+    assert.strictEqual(denyListKasir.status, 403);
+
+    const denyResolvePelayan = await callWorker(worker, env, '/api/gateway/issues/resolve', {
+      headers: { Authorization: 'Bearer tok-pelayan-id' },
+      body: { kode_warung: 'KM-ID-01', payment_ref: 'ANY' },
+    });
+    assert.strictEqual(denyResolvePelayan.status, 403);
+
+    // Tambah satu issue lagi di KM-ID-01 dengan timestamp lebih baru agar urutan bisa diverifikasi
+    db.prepare(`
+      INSERT INTO payment_transactions (id, payment_ref, kedai, meja, order_ids_json, provider, amount_sen, received_amount_sen, currency, status, issue_status, issue_note, expires_at, paid_at, created_at, updated_at)
+      VALUES ('tx-id-late-new', 'KMP-KM_ID_01-NEW-AABBCCDD', 'KM-ID-01', 'Meja 9', '["ord-z"]', 'midtrans', 3000000, 3000000, 'IDR', 'expired', 'paid_late', 'Bayar telat baru', '2099-01-01T00:00:00.000Z', '2099-01-01T00:01:00.000Z', '2099-01-01T00:00:00.000Z', '2099-01-01T00:01:00.000Z')
+    `).run();
+
+    // Daftar KM-MY-01 hanya berisi issue milik KM-MY-01 (tidak termasuk KM-ID-01 dan tidak termasuk transaksi normal)
+    const listMy = await callWorker(worker, env, '/api/gateway/issues/list', {
+      headers: { Authorization: 'Bearer tok-bos-my' },
+      body: { kode_warung: 'KM-MY-01' },
+    });
+    assert.strictEqual(listMy.status, 200);
+    assert.strictEqual(listMy.json.ok, true);
+    assert.ok(listMy.json.rows.length >= 1, 'KM-MY-01 minimal punya 1 paid_late dari tes Poin 2');
+    assert.ok(listMy.json.rows.every((r) => r.kedai === 'KM-MY-01' && r.issue_status !== ''), 'Hanya kedai sendiri & issue_status tidak kosong');
+
+    // Daftar KM-ID-01 urut terbaru (tx-id-late-new di indeks 0) dan hanya milik KM-ID-01
+    const listId = await callWorker(worker, env, '/api/gateway/issues/list', {
+      headers: { Authorization: 'Bearer tok-bos-id' },
+      body: { kode_warung: 'KM-ID-01' },
+    });
+    assert.strictEqual(listId.status, 200);
+    assert.ok(listId.json.rows.length >= 2, 'KM-ID-01 punya minimal 2 issue (chargeback + paid_late baru)');
+    assert.strictEqual(listId.json.rows[0].payment_ref, 'KMP-KM_ID_01-NEW-AABBCCDD', 'Harus urut terbaru');
+    assert.ok(listId.json.rows.every((r) => r.kedai === 'KM-ID-01' && r.issue_status !== ''));
+
+    // Bos KM-MY-01 tidak bisa resolve masalah milik KM-ID-01
+    const crossResolve = await callWorker(worker, env, '/api/gateway/issues/resolve', {
+      headers: { Authorization: 'Bearer tok-bos-my' },
+      body: { kode_warung: 'KM-MY-01', payment_ref: 'KMP-KM_ID_01-NEW-AABBCCDD' },
+    });
+    assert.strictEqual(crossResolve.status, 404);
+
+    // Bos KM-ID-01 resolve masalah miliknya -> sukses, kolom terisi, hilang dari list
+    capture.events.length = 0;
+    const okResolve = await callWorker(worker, env, '/api/gateway/issues/resolve', {
+      headers: { Authorization: 'Bearer tok-bos-id' },
+      body: { kode_warung: 'KM-ID-01', payment_ref: 'KMP-KM_ID_01-NEW-AABBCCDD' },
+    });
+    assert.strictEqual(okResolve.status, 200);
+    assert.strictEqual(okResolve.json.ok, true);
+    assert.ok(okResolve.json.issue_resolved_at);
+    assert.strictEqual(okResolve.json.issue_resolved_by, 'Bos ID');
+
+    const dbResolved = db.prepare('SELECT issue_resolved_at, issue_resolved_by FROM payment_transactions WHERE payment_ref = ?').get('KMP-KM_ID_01-NEW-AABBCCDD');
+    assert.ok(dbResolved.issue_resolved_at);
+    assert.strictEqual(dbResolved.issue_resolved_by, 'Bos ID');
+
+    const resolveBroadcast = capture.events.find((e) => e.type === 'payment_issue' && e.data && e.data.type === 'resolved');
+    assert.ok(resolveBroadcast, 'Harus broadcast payment_issue resolved ke BOS');
+    assert.deepStrictEqual(resolveBroadcast.roles, ['bos']);
+
+    const listIdAfter = await callWorker(worker, env, '/api/gateway/issues/list', {
+      headers: { Authorization: 'Bearer tok-bos-id' },
+      body: { kode_warung: 'KM-ID-01' },
+    });
+    assert.ok(!listIdAfter.json.rows.some((r) => r.payment_ref === 'KMP-KM_ID_01-NEW-AABBCCDD'), 'Issue yang selesai harus hilang dari daftar');
+  });
+
   db.close();
   console.log('PAKET1_TAHAP3_PASSED (' + passed + '/' + passed + ' tests)');
 }

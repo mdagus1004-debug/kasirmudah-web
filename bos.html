@@ -635,6 +635,17 @@
             <p class="muted" id="gwInfo" style="margin:6px 0 0">-</p>
           </div>
 
+          <div class="card" style="margin-bottom:0" id="cardGatewayIssuesBos">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+              <h2 style="margin:0">⚠️ Masalah Pembayaran</h2>
+              <button type="button" class="btn-ghost" id="btnMuatUlangIssuesGw" onclick="muatMasalahPembayaranBos()">Muat Ulang</button>
+            </div>
+            <p class="muted" style="margin:4px 0 8px">Transaksi pembayaran online yang butuh perhatian (bayar telat, refund, chargeback).</p>
+            <div id="gwIssuesList">
+              <p class="muted" style="margin:6px 0 0">Tidak ada masalah pembayaran.</p>
+            </div>
+          </div>
+
           <div class="card" style="margin-bottom:0">
             <h2>⚡ <span data-i18n="hemat_judul">Mode Hemat / Lite Mode</span></h2>
             <p class="muted" style="margin:0 0 8px" data-i18n="hemat_desc">Kurangi beban database dengan melewati status perantara (Masak / Antar) &amp; log rutin (Lunas / Terima QR).</p>

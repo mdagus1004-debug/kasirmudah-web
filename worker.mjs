@@ -16,7 +16,7 @@ import { getGrowSelectDoors, computeGrowSelectMetrics, pickGrowSelectMostImporta
 import { GROW_DEMO_ALLOWED_EVENTS, getGrowAccessInfo, buildGrowLockedResponse, buildGrowShowcaseDemo, runGrowNightly } from './worker/grow-nightly.mjs';
 import { getDurableBackupStatus, runBackup } from './worker/backup.mjs';
 import { PAYMENT_STATUS, normalizePaymentStatus, getPaymentMeta, savePaymentMeta, generatePaymentOrderNumber, writePaymentAuditLog, validateProofImageDataUrl, bacaResit, enrichPaymentRow, approvePerpanjangOrder, rejectPerpanjangOrder, approveAddonOrder, rejectAddonOrder, evaluasiResitOtomatis } from './worker/pembayaran.mjs';
-import { loadGatewayConfigRow, formatGatewayConfigForBos, saveGatewayConfig, getGatewayStatusPublic, getMejaTokenFromRequest, attachOrderToMejaSession, expireStaleDynamicPayments, createDynamicPayment, checkDynamicPayment, detectGatewayPayloadRef, processGatewayWebhook } from './worker/gateway.mjs';
+import { loadGatewayConfigRow, formatGatewayConfigForBos, saveGatewayConfig, getGatewayStatusPublic, getMejaTokenFromRequest, attachOrderToMejaSession, expireStaleDynamicPayments, createDynamicPayment, checkDynamicPayment, detectGatewayPayloadRef, processGatewayWebhook, listPaymentIssues, resolvePaymentIssue } from './worker/gateway.mjs';
 
 const OTP_TTL_MS = 5 * 60 * 1000;
 const OTP_MAX_ATTEMPTS = 5;
@@ -7195,6 +7195,32 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const res = await saveGatewayConfig(env, auth.kode, body);
         if (!res.ok) return json({ ok: false, error: res.error }, res.status || 400);
         return json({ ok: true, config: { ...res.config, webhook_url: url.origin + '/api/webhook/payment' } });
+      }
+      if (path === '/api/gateway/issues/list' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const res = await listPaymentIssues(env, auth.kode, { limit: body?.limit });
+        return json(res);
+      }
+      if (path === '/api/gateway/issues/resolve' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const resolvedBy = getActorFromAuth(auth, 'BOS').oleh_nama;
+        const res = await resolvePaymentIssue(env, {
+          kedai: auth.kode,
+          paymentRef: body?.payment_ref || body?.paymentRef || '',
+          id: body?.id || '',
+          resolvedBy,
+          ctx,
+        });
+        if (!res.ok) return json({ ok: false, error: res.error }, res.status || 400);
+        return json(res);
       }
       if (path === '/api/gateway/config/status-public' && method === 'POST') {
         if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);

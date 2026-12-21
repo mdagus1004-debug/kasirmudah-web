@@ -1013,6 +1013,8 @@ doSync('menus');
 doSync('all');
 } else if(ev.type === 'log_created'){
 if(typeof loadLogs === 'function') loadLogs();
+} else if(ev.type === 'payment_issue'){
+if(typeof muatMasalahPembayaranBos === 'function') muatMasalahPembayaranBos();
 }
 if((!meta || meta.isLast) && _dirtyOrderRenderBos){
 _dirtyOrderRenderBos = false;
@@ -1269,7 +1271,7 @@ Object.keys(map).forEach(function(k){ var el=document.getElementById(map[k]); if
 ['sideDashboard','sideRakit','sideStok','sideGrow','sidePengaturan','sideLog','barDashboard','barRakit','barStok','barGrow','barPengaturan','barLog'].forEach(function(id){ var e=document.getElementById(id); if(e) e.classList.remove('active'); });
 var act={dashboard:['sideDashboard','barDashboard'],rakit:['sideRakit','barRakit'],stok:['sideStok','barStok'],grow:['sideGrow','barGrow'],pengaturan:['sidePengaturan','barPengaturan'],log:['sideLog','barLog']};
 (act[t]||[]).forEach(function(id){ var e=document.getElementById(id); if(e) e.classList.add('active'); });
-if(t === 'dashboard') hitungOmset(); if(t === 'rakit') renderRakit(); if(t === 'stok' && typeof window.muatRuangStok === 'function') window.muatRuangStok(); if(t === 'grow' && typeof window.muatRuangGrow === 'function') window.muatRuangGrow(); if(t === 'pengaturan'){ renderQR(); muatGatewayBos(); } if(t === 'log') loadLogs();
+if(t === 'dashboard') hitungOmset(); if(t === 'rakit') renderRakit(); if(t === 'stok' && typeof window.muatRuangStok === 'function') window.muatRuangStok(); if(t === 'grow' && typeof window.muatRuangGrow === 'function') window.muatRuangGrow(); if(t === 'pengaturan'){ renderQR(); muatGatewayBos(); muatMasalahPembayaranBos(); } if(t === 'log') loadLogs();
 }
 async function terapkanTanggal(){
 let v = document.getElementById('filterTanggal').value;
@@ -1684,6 +1686,81 @@ async function salinWebhookGateway(){
     }catch(__){
       _setGwInfo('error', 'Gagal menyalin otomatis. Salin manual: ' + val);
     }
+  }
+}
+function _formatNominalMasalahBos(row){
+  let rawSen = (row && row.received_amount_sen !== null && row.received_amount_sen !== undefined)
+    ? Number(row.received_amount_sen)
+    : Number((row && row.amount_sen) || 0);
+  if(!Number.isFinite(rawSen)) return '-';
+  let cur = String((row && row.currency) || '').trim().toUpperCase();
+  let val = rawSen / 100;
+  if(cur === 'IDR') return 'Rp ' + Math.round(val).toLocaleString('id-ID');
+  if(cur === 'MYR') return 'RM ' + val.toFixed(2);
+  if(typeof FM === 'function') return FM(val);
+  return (cur ? (cur + ' ') : '') + val.toFixed(2);
+}
+function _labelJenisMasalahBos(issueStatus){
+  let s = String(issueStatus || '').trim().toLowerCase();
+  if(s === 'paid_late') return 'Bayar Telat';
+  if(s === 'refund') return 'Refund';
+  if(s === 'chargeback') return 'Chargeback';
+  return s ? s.toUpperCase() : 'Masalah';
+}
+function renderMasalahPembayaranBos(rows){
+  let box = document.getElementById('gwIssuesList');
+  if(!box) return;
+  let list = Array.isArray(rows) ? rows : [];
+  if(!list.length){
+    box.innerHTML = '<p class="muted" style="margin:6px 0 0">Tidak ada masalah pembayaran.</p>';
+    return;
+  }
+  box.innerHTML = list.map((r) => {
+    let jenis = String(r.issue_status || '').toLowerCase();
+    let label = _labelJenisMasalahBos(jenis);
+    let nominal = _formatNominalMasalahBos(r);
+    let waktu = formatWaktuBos(r.paid_at || r.updated_at || r.created_at);
+    let meja = r.meja ? String(r.meja).trim() : '-';
+    let mejaLabel = (meja === '-' || /^meja\b/i.test(meja)) ? meja : ('Meja ' + meja);
+    let ref = String(r.payment_ref || '');
+    let ketTelat = jenis === 'paid_late'
+      ? '<div style="margin-top:4px;font-size:13px;font-weight:600;color:var(--danger,#c0392b)">Bayar telat, order sudah batal. Refund atau masak manual.</div>'
+      : (r.issue_note ? '<div class="muted" style="margin-top:4px;font-size:12px">' + esc(r.issue_note) + '</div>' : '');
+    return '<div style="padding:10px 0;border-top:1px solid var(--line-soft);display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap">'
+      + '<div style="flex:1;min-width:200px">'
+      + '<div style="font-weight:700;font-size:14px">' + esc(label) + ' • ' + esc(mejaLabel) + ' • ' + esc(nominal) + '</div>'
+      + '<div class="muted" style="font-size:12px;margin-top:2px">Jam: ' + esc(waktu) + ' • Ref: <code>' + esc(ref) + '</code></div>'
+      + ketTelat
+      + '</div>'
+      + '<button type="button" class="btn-ghost" data-ref="' + esc(ref) + '" onclick="tandaiSelesaiMasalahPembayaran(this)">Tandai Selesai</button>'
+      + '</div>';
+  }).join('');
+}
+async function muatMasalahPembayaranBos(){
+  if(!KODE || !getShopToken()) return;
+  let box = document.getElementById('gwIssuesList');
+  if(!box) return;
+  try{
+    let res = await apiPost('/api/gateway/issues/list', { kode_warung: KODE });
+    if(res && Array.isArray(res.rows)){
+      renderMasalahPembayaranBos(res.rows);
+    }
+  }catch(e){
+    box.innerHTML = '<p class="muted" style="margin:6px 0 0;color:var(--danger,#c0392b)">Gagal memuat masalah pembayaran: ' + esc((e && e.message) || 'Coba lagi') + '</p>';
+  }
+}
+async function tandaiSelesaiMasalahPembayaran(btnEl){
+  let ref = btnEl && typeof btnEl.getAttribute === 'function' ? String(btnEl.getAttribute('data-ref') || '').trim() : '';
+  if(!ref) return;
+  setBtnBusy(btnEl, true, 'Menyimpan...');
+  try{
+    let res = await apiPost('/api/gateway/issues/resolve', { kode_warung: KODE, payment_ref: ref });
+    if(!res || !res.ok) throw new Error((res && res.error) || 'Gagal menandai selesai');
+    tampilFeedbackBos('success', 'Masalah pembayaran ditandai selesai.');
+    await muatMasalahPembayaranBos();
+  }catch(e){
+    tanganiErrorBos(e, 'Gagal menandai selesai', btnEl);
+    setBtnBusy(btnEl, false);
   }
 }
 function tampilTimezoneBos(){
@@ -3235,6 +3312,7 @@ await syncKeuanganHariIni(tanggalJakartaHariIni(0));
 if(typeof window.syncJatahKatalog === 'function') window.syncJatahKatalog();
 if(typeof window.loadPengaturan === 'function') await window.loadPengaturan();
 await muatGatewayBos();
+await muatMasalahPembayaranBos();
 bukaGateBos();
 await loadAll(() => {
 renderRakit();
