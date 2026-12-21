@@ -4931,6 +4931,34 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             const st = String(r.status || '').toLowerCase();
             return st !== 'selesai' && st !== 'batal';
           });
+        } else if (rows.some((r) => String(r.status || '').toLowerCase() === 'tunggu')) {
+          try {
+            const nowIso = new Date().toISOString();
+            const pendingTxs = await d1All(
+              env,
+              'payment_transactions',
+              "SELECT order_ids_json FROM payment_transactions WHERE kedai = ? AND status = 'pending' AND expires_at > ?",
+              [auth.kode, nowIso]
+            );
+            const caraAOrderIds = new Set();
+            for (const ptx of pendingTxs) {
+              const ids = parseJsonSafe(ptx.order_ids_json, []);
+              if (Array.isArray(ids)) {
+                for (const oid of ids) {
+                  const cleanOid = String(oid || '').trim();
+                  if (cleanOid) caraAOrderIds.add(cleanOid);
+                }
+              }
+            }
+            if (caraAOrderIds.size > 0) {
+              rows = rows.map((r) => {
+                if (String(r.status || '').toLowerCase() === 'tunggu' && caraAOrderIds.has(String(r.id || ''))) {
+                  return { ...r, pending_cara_a: true };
+                }
+                return r;
+              });
+            }
+          } catch (_) {}
         }
         const metaResp = {
           ok: true,

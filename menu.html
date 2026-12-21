@@ -71,6 +71,7 @@
       <button class="store-chip" onclick="location.reload()" data-i18n="refresh">Refresh</button>
     </div>
 
+    <div id="modePesanQrBanner" class="muted" style="margin:6px 0 8px;font-size:13px;font-weight:600;display:none"></div>
     <div id="pesananBox" class="pesanan-card" style="display:none">
       <h3 id="judulPesanan" style="margin:0 0 8px;font-size:15px" data-i18n="pesanan_meja_saya">Pesanan Meja Saya</h3>
       <div id="listPesanan"></div>
@@ -133,8 +134,8 @@
 
 <div id="modalQrCart" class="store-modal" onclick="if(event.target==this) tutupQrCart()">
   <div class="box">
-    <h2 style="margin:0 0 4px;font-size:17px" data-i18n="modal_qr_judul">Pesanan Anda (Konfirmasi Pelayan)</h2>
-    <p class="muted" style="margin:0 0 10px" data-i18n="modal_qr_sub">Pesanan akan dicek & dikonfirmasi oleh pelayan terlebih dahulu sebelum dimasak di dapur.</p>
+    <h2 id="modalQrJudul" style="margin:0 0 4px;font-size:17px" data-i18n="modal_qr_judul">Pesanan Anda (Konfirmasi Pelayan)</h2>
+    <p id="modalQrSub" class="muted" style="margin:0 0 10px" data-i18n="modal_qr_sub">Pesanan akan dicek & dikonfirmasi oleh pelayan terlebih dahulu sebelum dimasak di dapur.</p>
     <div id="qrCartMejaWrap"></div>
     <label data-i18n="tipe_order">Tipe Pesanan</label>
     <select id="qrTipeOrder" onchange="renderQrCartModal()">
@@ -143,14 +144,16 @@
     </select>
     <label data-i18n="nama_pemesan_lbl">Nama Pemesan (agar pelayan mudah cek di meja)</label>
     <input id="qrNamaPemesan" placeholder="Misal: Andi / Baju Merah" data-i18n-ph="nama_pemesan_ph">
-    <label data-i18n="rencana_bayar_lbl">Rencana Pembayaran</label>
-    <select id="qrBayarMetode" onchange="toggleQrPaymentBox()">
-      <option value="Bayar di Kasir" data-i18n="bayar_di_kasir">Bayar di Kasir (setelah makan)</option>
-      <option value="Klaim QRIS/Transfer" data-i18n="klaim_qris">Sudah Scan QRIS / Transfer (Cek Pelayan)</option>
-    </select>
-    <div id="qrPayInline" class="bayar-box" style="margin-top:8px">
-      <img id="imgQRInline" src="" alt="QR Bayar" referrerpolicy="no-referrer">
-      <p class="muted num" id="txtRekInline" style="margin:8px 0 0">-</p>
+    <div id="qrBayarMetodeWrap">
+      <label data-i18n="rencana_bayar_lbl">Rencana Pembayaran</label>
+      <select id="qrBayarMetode" onchange="toggleQrPaymentBox()">
+        <option value="Bayar di Kasir" data-i18n="bayar_di_kasir">Bayar di Kasir (setelah makan)</option>
+        <option value="Klaim QRIS/Transfer" data-i18n="klaim_qris">Sudah Scan QRIS / Transfer (Cek Pelayan)</option>
+      </select>
+      <div id="qrPayInline" class="bayar-box" style="margin-top:8px">
+        <img id="imgQRInline" src="" alt="QR Bayar" referrerpolicy="no-referrer">
+        <p class="muted num" id="txtRekInline" style="margin:8px 0 0">-</p>
+      </div>
     </div>
     <div id="qrCartItems" style="margin-top:10px"></div>
     <div id="qrCartPajakInfo" class="muted num" style="margin-top:8px"></div>
@@ -503,13 +506,51 @@ function mulaiPollingCaraA(){
     cekStatusCaraASekali();
   }, DYN_PAY_POLL_MS);
 }
+function terapkanModeCaraAMenu(){
+  let aktif = Boolean(_caraAStatus && _caraAStatus.cara_a_aktif);
+  let banner = document.getElementById('modePesanQrBanner');
+  let infoEl = document.getElementById('infoStatusPesanan');
+  let metodeWrap = document.getElementById('qrBayarMetodeWrap');
+  let judulModal = document.getElementById('modalQrJudul');
+  let subModal = document.getElementById('modalQrSub');
+  let btnKirim = document.getElementById('btnKirimQrOrder');
+  if(banner){
+    banner.style.display = 'block';
+    banner.textContent = aktif ? '💳 Bayar dulu, langsung masuk dapur' : '📝 Tunggu pelayan sahkan';
+  }
+  if(infoEl){
+    infoEl.textContent = aktif
+      ? 'Bayar dulu, langsung masuk dapur setelah pembayaran diterima.'
+      : TT('info_status_tunggu', 'Pesanan dengan status ⏳ akan masuk dapur setelah dikonfirmasi pelayan.');
+  }
+  if(metodeWrap){
+    metodeWrap.style.display = aktif ? 'none' : '';
+  }
+  if(judulModal){
+    judulModal.textContent = aktif
+      ? 'Pesanan Anda (Bayar Online)'
+      : TT('modal_qr_judul', 'Pesanan Anda (Konfirmasi Pelayan)');
+  }
+  if(subModal){
+    subModal.textContent = aktif
+      ? 'Bayar dulu, langsung masuk dapur.'
+      : TT('modal_qr_sub', 'Pesanan akan dicek & dikonfirmasi oleh pelayan terlebih dahulu sebelum dimasak di dapur.');
+  }
+  if(btnKirim && !_kirimQrLock){
+    btnKirim.textContent = aktif
+      ? 'Lanjut ke Pembayaran'
+      : TT('kirim_ke_pelayan', 'Kirim ke Pelayan');
+  }
+}
 async function cekStatusCaraAPublic(){
   try{
     let res = await apiKatalog('/api/gateway/config/status-public', {});
     _caraAStatus = res || { cara_a_aktif: false };
+    terapkanModeCaraAMenu();
     return Boolean(_caraAStatus && _caraAStatus.cara_a_aktif);
   }catch(_){
     _caraAStatus = { cara_a_aktif: false };
+    terapkanModeCaraAMenu();
     return false;
   }
 }
@@ -832,7 +873,9 @@ async function kirimQrOrder(){
   if(diffSec > 0){ if(msgEl) msgEl.innerText = diffSec + 's...'; return; }
 
   let tipeOrder = (document.getElementById('qrTipeOrder') || {}).value || 'dine';
-  let metodeKlaim = (document.getElementById('qrBayarMetode') || {}).value || 'Bayar di Kasir';
+  let metodeKlaim = (_caraAStatus && _caraAStatus.cara_a_aktif)
+    ? 'Bayar Online'
+    : ((document.getElementById('qrBayarMetode') || {}).value || 'Bayar di Kasir');
   let btn = document.getElementById('btnKirimQrOrder');
   _kirimQrLock = true;
   if(btn){ btn.disabled = true; btn.innerText = TT('mengirim','Mengirim...'); }
@@ -971,7 +1014,11 @@ function renderMenu(){
   updateQrCartBar();
 }
 function labelStatus(s){
-  if(s==='tunggu') return '<span class="tag masak">⏳ '+TT('menunggu_pelayan','Menunggu Pelayan')+'</span>';
+  if(s==='tunggu'){
+    return (_caraAStatus && _caraAStatus.cara_a_aktif)
+      ? '<span class="tag masak">⏳ Menunggu Bayar</span>'
+      : '<span class="tag masak">⏳ '+TT('menunggu_pelayan','Menunggu Pelayan')+'</span>';
+  }
   if(s==='baru') return '<span class="tag">✅ '+TT('diterima','Diterima')+'</span>';
   if(s==='masak') return '<span class="tag masak">🔥 '+TT('dimasak','Dimasak')+'</span>';
   if(s==='siap') return '<span class="tag siap">🍽️ '+TT('siap','Siap')+'</span>';
@@ -1218,6 +1265,8 @@ function startPush(){
   if(typeof window.syncMenuVarianDariServer === 'function') await window.syncMenuVarianDariServer(KODE);
   if(typeof window.terapkanTerjemahanOtomatis === 'function') window.terapkanTerjemahanOtomatis();
   await loadAll();
+  await cekStatusCaraAPublic();
+  renderPesanan();
   startPush();
   let refFromUrl = String(_p.get('ref') || '').trim();
   let savedRef = refFromUrl || bacaDynPayRef();
@@ -1231,14 +1280,10 @@ function startPush(){
         }else if(chk.status === 'expired'){
           tampilHasilCaraA('expired', 'Waktu bayar habis, pesanan dibatalkan', 'Silakan buat pesanan baru jika masih ingin memesan.', 'Pesan Lagi', 'reorder');
         }else if(chk.status === 'pending'){
-          await cekStatusCaraAPublic();
           renderQrOrCheckoutCaraA({ ...chk, flow: chk.qr_string ? 'qris' : 'checkout_url' });
         }
       }
     }catch(_){}
-  }else if(MEJA && orders.some(o => o.meja === MEJA && o.status === 'tunggu') && bacaMejaSessToken()){
-    await cekStatusCaraAPublic();
-    renderPesanan();
   }
 })();
 </script>

@@ -403,7 +403,7 @@ function mapOrderRowPelayan(x){
   let id = x.$id || x.id || '';
   let created = x.$createdAt || x.created_at || x.created || '';
   let updatedAt = x.$updatedAt || x.updated_at || created || '';
-  return { id: id, meja: x.meja, menu: x.menu, menu_id: x.menu_id || '', qty: Math.max(1, toAngka(x.qty) || 1), status: x.status, created: created, updatedAt: updatedAt, harga: toAngka(x.harga), total: toAngka(x.total), pelayan: x.pelayan || '', kasir: x.kasir || '', bayar: x.bayar || '', catatan: meta.c || '', varian: meta.v || '', tipe: meta.tip || 'dine', src: meta.src || '', payClaim: meta.pay || '', grup: meta.g || '' };
+  return { id: id, meja: x.meja, menu: x.menu, menu_id: x.menu_id || '', qty: Math.max(1, toAngka(x.qty) || 1), status: x.status, created: created, updatedAt: updatedAt, harga: toAngka(x.harga), total: toAngka(x.total), pelayan: x.pelayan || '', kasir: x.kasir || '', bayar: x.bayar || '', catatan: meta.c || '', varian: meta.v || '', tipe: meta.tip || 'dine', src: meta.src || '', payClaim: meta.pay || '', grup: meta.g || '', pending_cara_a: Boolean(x.pending_cara_a) };
 }
 function mergePartialOrderPelayan(existing, d){
   if(d.meja !== undefined && d.menu !== undefined) return mapOrderRowPelayan(d);
@@ -428,6 +428,7 @@ function mergePartialOrderPelayan(existing, d){
     next.payClaim = meta.pay || '';
     next.grup = meta.g || '';
   }
+  if(d.pending_cara_a !== undefined) next.pending_cara_a = Boolean(d.pending_cara_a);
   return next;
 }
 function cekBeepPelayan(){
@@ -904,8 +905,11 @@ function renderPelayan(){
         let totalMeja = items.reduce((a, x) => a + (Number(x.total) || Number(x.harga) * (x.qty || 1) || 0), 0);
         let tamu = items[0] ? (items[0].pelayan || 'QR') : 'QR';
         let payClaim = items[0] ? (items[0].payClaim || '') : '';
+        let isCaraAPending = items.some(x => x.pending_cara_a || String(x.payClaim || '').toLowerCase() === 'bayar online');
+        let caraABadge = isCaraAPending ? ' <span class="tag masak">⏳ Menunggu Bayar</span>' : '';
         let grupBadge = grup ? ` <span class="tag">🧾 ${esc(TT('nota_grup_tunggu','Nota Grup'))} ${esc(grup)}</span>` : '';
-        return `<div class="qr-pending-group"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><div><b>${esc(meja)}</b>${grupBadge} • <small>${esc(tamu)}</small>${payClaim ? ` <span class="tag">${esc(payClaim)}</span>` : ''}<br><small class="muted num">${TT('estimasi_total','Total')}: <b>${FM(totalMeja)}</b></small></div><div class="aksi"><button class="btn-primary" onclick="terimaQrMeja('${escAttr(meja)}','${escAttr(grup)}')">✅ ${TT('terima_grup','Terima Grup → Dapur')}</button><button class="btn-danger" onclick="tolakQrMeja('${escAttr(meja)}','${escAttr(grup)}')">❌ ${TT('tolak_grup','Tolak Grup')}</button></div></div>` + items.map(o => `<div class="item" style="margin-top:6px;padding:8px 0"><div><b>${esc(o.menu)} <span class="num">x${o.qty}</span></b>${o.varian ? ` <span class="tag varian">${esc(o.varian)}</span>` : ''}${o.tipe === 'takeaway' ? ` <span class="tag takeaway">🥡 ${TT('takeaway','Bungkus')}</span>` : ''} <small class="num">(${FM(o.total || o.harga * o.qty)})</small>${o.catatan ? `<br><span class="note-badge">📝 ${esc(o.catatan)}</span>` : ''}</div><div class="aksi"><button class="btn-ghost" onclick="terimaQrOrder('${o.id}')">✅</button><button class="btn-danger" onclick="tolakQrOrder('${o.id}')">❌</button></div></div>`).join('') + `</div>`;
+        let claimBadge = (!isCaraAPending && payClaim) ? ` <span class="tag">${esc(payClaim)}</span>` : '';
+        return `<div class="qr-pending-group"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><div><b>${esc(meja)}</b>${grupBadge}${caraABadge} • <small>${esc(tamu)}</small>${claimBadge}<br><small class="muted num">${TT('estimasi_total','Total')}: <b>${FM(totalMeja)}</b></small></div><div class="aksi"><button class="btn-primary" onclick="terimaQrMeja('${escAttr(meja)}','${escAttr(grup)}')">✅ ${TT('terima_grup','Terima Grup → Dapur')}</button><button class="btn-danger" onclick="tolakQrMeja('${escAttr(meja)}','${escAttr(grup)}')">❌ ${TT('tolak_grup','Tolak Grup')}</button></div></div>` + items.map(o => `<div class="item" style="margin-top:6px;padding:8px 0"><div><b>${esc(o.menu)} <span class="num">x${o.qty}</span></b>${o.varian ? ` <span class="tag varian">${esc(o.varian)}</span>` : ''}${o.tipe === 'takeaway' ? ` <span class="tag takeaway">🥡 ${TT('takeaway','Bungkus')}</span>` : ''} <small class="num">(${FM(o.total || o.harga * o.qty)})</small>${o.catatan ? `<br><span class="note-badge">📝 ${esc(o.catatan)}</span>` : ''}</div><div class="aksi"><button class="btn-ghost" onclick="terimaQrOrder('${o.id}')">✅</button><button class="btn-danger" onclick="tolakQrOrder('${o.id}')">❌</button></div></div>`).join('') + `</div>`;
       }).join('');
     } else {
       cardQr.classList.add('hidden');
