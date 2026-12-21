@@ -120,13 +120,13 @@ function tanganiKuotaPenuhBos(err, btn){
   if(!data) return false;
   let isKuotaPenuh = data.kode === 'kuota_penuh' || data.quotaFull === true;
   if(!isKuotaPenuh) return false;
-  if(btn) setBtnSaveError(btn, 'Kuota penuh');
-  let msg = data.error || 'Kuota sudah penuh.';
+  if(btn) setBtnSaveError(btn, TT('bos_kuota_penuh_lbl','Kuota penuh'));
+  let msg = data.error || TT('bos_kuota_sudah_penuh','Kuota sudah penuh.');
   let jenis = String(data.jenis || '').trim().toLowerCase();
   if(jenis === 'staf_dapur') jenis = 'dapur';
   tampilFeedbackBos('error', msg);
   let bolehBeli = jenis ? cekBolehAddonBos(jenis, 'nav').ok : false;
-  if(bolehBeli && confirm(msg + ' Tambah kuota sekarang?')){
+  if(bolehBeli && confirm(msg + ' ' + TT('bos_tanya_tambah_kuota','Tambah kuota sekarang?'))){
     beliTambah(jenis);
   }else{
     alert(msg);
@@ -134,10 +134,10 @@ function tanganiKuotaPenuhBos(err, btn){
   return true;
 }
 function tanganiErrorBos(err, aksiLabel, btn){
-  if(btn) setBtnSaveError(btn, 'Belum tersimpan, coba lagi');
+  if(btn) setBtnSaveError(btn, TT('bos_belum_tersimpan','Belum tersimpan, coba lagi'));
   let is401 = !!(err && (err.status === 401 || (err.data && err.data.status === 401)));
   if(is401){
-    let pesan401 = 'Sesi Pemilik habis, silakan login lagi';
+    let pesan401 = TT('bos_sesi_habis','Sesi Pemilik habis, silakan login lagi');
     if(!KODE){
       tampilFeedbackBos('error', pesan401);
       alert(pesan401);
@@ -157,7 +157,7 @@ function tanganiErrorBos(err, aksiLabel, btn){
     return true;
   }
   if(tanganiKuotaPenuhBos(err, btn)) return true;
-  let serverMsg = (err && err.data && (err.data.error || err.data.message)) || (err && err.message) || String(err || 'Terjadi kesalahan');
+  let serverMsg = (err && err.data && (err.data.error || err.data.message)) || (err && err.message) || String(err || TT('bos_terjadi_kesalahan','Terjadi kesalahan'));
   let fullMsg = aksiLabel ? (aksiLabel + ': ' + serverMsg) : serverMsg;
   tampilFeedbackBos('error', fullMsg);
   alert(fullMsg);
@@ -193,12 +193,12 @@ function renderCacheStatusBos(){
     let vEl = document.getElementById('versiMenuBosInfo');
     if(vEl) vEl.textContent = 'v' + versiMenuBos;
     let cEl = document.getElementById('cacheInfoBos');
-    if(cEl) cEl.textContent = 'v' + versiMenuBos + ' • Data per ' + (snapshotAtBos ? formatWaktuBos(snapshotAtBos) : '-');
+    if(cEl) cEl.textContent = 'v' + versiMenuBos + ' • ' + TT('bos_data_per','Data per') + ' ' + (snapshotAtBos ? formatWaktuBos(snapshotAtBos) : '-');
   }catch(_){}
 }
 async function bersihkanCacheBos(btnEl){
   let btn = resolveActionBtn(btnEl, 'btnBersihkanCacheBos');
-  setBtnBusy(btn, true, 'Membersihkan...');
+  setBtnBusy(btn, true, TT('bos_membersihkan','Membersihkan...'));
   try{
     if(typeof window.bersihkanSemuaCache === 'function'){
       await window.bersihkanSemuaCache(KODE);
@@ -208,9 +208,9 @@ async function bersihkanCacheBos(btnEl){
     snapshotAtBos = 0;
     renderCacheStatusBos();
     await loadAll(() => { renderRakit(); hitungOmset(); });
-    tampilFeedbackBos('success', 'Cache lokal berhasil dibersihkan & data dimuat ulang.');
+    tampilFeedbackBos('success', TT('bos_cache_dibersihkan','Cache lokal berhasil dibersihkan & data dimuat ulang.'));
   }catch(e){
-    tanganiErrorBos(e, 'Gagal bersihkan cache', btn);
+    tanganiErrorBos(e, TT('bos_cache_gagal','Gagal bersihkan cache'), btn);
   }finally{
     setBtnBusy(btn, false);
   }
@@ -454,16 +454,16 @@ renderBannerSetupBranch();
 async function ajukanAddon(jenis, jumlahLama, jumlahBaru){
 let cek = cekBolehAddonBos(jenis, 'submit');
 if(!cek.ok){ alert(cek.msg); return; }
-var labelMap = { pelayan:'Pelayan', kasir:'Kasir', dapur:'Dapur', meja:'Meja', menu:'Menu' };
+var labelMap = { pelayan:TT('pelayan','Pelayan'), kasir:TT('kasir','Kasir'), dapur:TT('dapur','Dapur'), meja:TT('meja','Meja'), menu:TT('menu','Menu') };
 var label = labelMap[String(jenis || '').trim().toLowerCase()] || jenis;
-var paket = 'Tambah ' + label + ' ' + jumlahLama + ' ke ' + jumlahBaru;
+var paket = TT('tambah','Tambah') + ' ' + label + ' ' + jumlahLama + ' -> ' + jumlahBaru;
 var email = localStorage.getItem('km_email') || '';
 try{
 await apiPost('/api/addon/request', { kode_warung: KODE, email_pembeli: email, jenis_addon: jenis, paket: paket, jumlah_lama: Number(jumlahLama), jumlah_baru: Number(jumlahBaru) });
 }catch(e){ console.log('Gagal simpan addon', e.message); }
-var pesan = 'Halo, mau tambah ' + label + '\nKode: ' + KODE + '\nPaket: ' + paket + '\nSudah transfer ya';
+var pesan = TT('bos_wa_addon_halo','Halo, mau tambah') + ' ' + label + '\n' + TT('bos_wa_addon_kode','Kode') + ': ' + KODE + '\n' + TT('bos_wa_addon_paket','Paket') + ': ' + paket + '\n' + TT('bos_wa_addon_bayar','Sudah transfer ya');
 window.open('https://wa.me/6287749140953?text=' + encodeURIComponent(pesan), '_blank');
-alert('Pengajuan dikirim, tunggu approve, lalu refresh.');
+alert(TT('berhasil','Pengajuan dikirim, tunggu approve, lalu refresh.'));
 }
 
 // PERBAIKAN DI SINI: Mengarahkan ke halaman tambahan.html
@@ -756,7 +756,7 @@ else if(item && (item._type === 'create' || (item.meja && !item._type))){
 }
 return false;
 }, { respectBackoff: respectBackoff });
-if(n > 0){ alert(n + ' data offline terkirim.'); await loadAll(() => { renderRakit(); hitungOmset(); }); }
+if(n > 0){ alert(n + ' ' + TT('bos_data_offline_terkirim','data offline terkirim.')); await loadAll(() => { renderRakit(); hitungOmset(); }); }
 }
 window.addEventListener('km-sync', syncOfflineBos);
 let _notifiedOfflineFailBos = {};
@@ -899,10 +899,11 @@ let bc = document.getElementById('bosContent');
 let wasOpen = !!(bc && bc.classList && !bc.classList.contains('hidden'));
 tutupGateBos();
 let errEl = document.getElementById('pinError');
-if(errEl) errEl.innerText = 'Sesi Pemilik habis, silakan login lagi';
+let msg401Load = TT('bos_sesi_habis','Sesi Pemilik habis, silakan login lagi');
+if(errEl) errEl.innerText = msg401Load;
 cekKunciPin();
-tampilFeedbackBos('error', 'Sesi Pemilik habis, silakan login lagi');
-if(wasOpen) alert('Sesi Pemilik habis, silakan login lagi');
+tampilFeedbackBos('error', msg401Load);
+if(wasOpen) alert(msg401Load);
 return false;
 }
 let skErr = document.getElementById('statusKonek');
@@ -1187,34 +1188,37 @@ let inp = document.getElementById('pinBaru');
 let infoEl = document.getElementById('pinInfo');
 let b = (inp ? inp.value : '').trim();
 if(!b){
-  if(infoEl) infoEl.innerText = 'Isi dulu PIN baru 4 angka!';
-  tampilFeedbackBos('error', 'Isi dulu PIN baru 4 angka!');
-  alert('Isi dulu PIN baru 4 angka!');
+  let msg = TT('bos_isi_pin_baru_4','Isi dulu PIN baru 4 angka!');
+  if(infoEl) infoEl.innerText = msg;
+  tampilFeedbackBos('error', msg);
+  alert(msg);
   if(inp && typeof inp.focus === 'function') inp.focus();
   return;
 }
 if(!/^\d{4}$/.test(b)){
-  if(infoEl) infoEl.innerText = 'PIN harus 4 angka!';
-  tampilFeedbackBos('error', 'PIN harus 4 angka!');
-  return alert('PIN harus 4 angka!');
+  let msg = TT('bos_pin_harus_4','PIN harus 4 angka!');
+  if(infoEl) infoEl.innerText = msg;
+  tampilFeedbackBos('error', msg);
+  return alert(msg);
 }
-if(!confirm('Tukar PIN Pemilik jadi "' + b + '"? Semua perangkat ikut PIN baru ini.')) return;
-setBtnBusy(btn, true, 'Menyimpan...');
-if(infoEl) infoEl.innerText = 'Menyimpan PIN baru...';
-tampilFeedbackBos('loading', 'Menyimpan PIN Pemilik baru...');
+if(!confirm(TT('bos_konfirm_tukar_pin_a','Tukar PIN Pemilik jadi "') + b + TT('bos_konfirm_tukar_pin_b','"? Semua perangkat ikut PIN baru ini.'))) return;
+setBtnBusy(btn, true, TT('bos_menyimpan','Menyimpan...'));
+if(infoEl) infoEl.innerText = TT('bos_menyimpan_pin_baru','Menyimpan PIN baru...');
+tampilFeedbackBos('loading', TT('bos_menyimpan_pin_pemilik','Menyimpan PIN Pemilik baru...'));
 try{
 await window.updatePinBos(KODE, b);
 if(LISENSI) LISENSI.has_pin_bos = true;
 localStorage.removeItem('pin_bos_' + KODE);
 localStorage.removeItem(gagalPinKey());
 await tulisLog('GANTI_PIN_BOS', 'PIN BOS ditukar', '', '');
-if(infoEl) infoEl.innerText = 'PIN baru disimpan.';
+if(infoEl) infoEl.innerText = TT('bos_pin_baru_disimpan','PIN baru disimpan.');
 if(inp) inp.value = '';
-tampilFeedbackBos('success', 'PIN Pemilik baru berhasil disimpan.');
-alert('PIN Pemilik baru berhasil disimpan.');
+let okMsg = TT('bos_pin_pemilik_tersimpan','PIN Pemilik baru berhasil disimpan.');
+tampilFeedbackBos('success', okMsg);
+alert(okMsg);
 }catch(e){
-if(infoEl) infoEl.innerText = 'Gagal ganti PIN: ' + ((e && e.message) || 'Error');
-tanganiErrorBos(e, 'Gagal ganti PIN', btn);
+if(infoEl) infoEl.innerText = TT('bos_gagal_ganti_pin','Gagal ganti PIN') + ': ' + ((e && e.message) || 'Error');
+tanganiErrorBos(e, TT('bos_gagal_ganti_pin','Gagal ganti PIN'), btn);
 }finally{
 setBtnBusy(btn, false);
 }
@@ -1227,33 +1231,33 @@ if(emailSimpan && !document.getElementById('emailLupaPin').value) document.getEl
 }
 async function kirimOtpLupaPin(){
 let email = document.getElementById('emailLupaPin').value.trim().toLowerCase();
-if(!email){ alert('Isi Email dulu'); return; }
+if(!email){ alert(TT('bos_isi_email_dulu','Isi Email dulu')); return; }
 try{
 let lis = await window.cekLisensiByEmail(email);
-if(!lis || lis.kode_warung !== KODE){ alert('Email ini bukan pemilik warung ini.'); return; }
+if(!lis || lis.kode_warung !== KODE){ alert(TT('bos_email_bukan_pemilik','Email ini bukan pemilik warung ini.')); return; }
 await window.OTP.kirimOTP(email);
-document.getElementById('lupaPinInfo').innerText = 'OTP dikirim ke ' + email;
+document.getElementById('lupaPinInfo').innerText = TT('bos_otp_dikirim_ke','OTP dikirim ke') + ' ' + email;
 }catch(e){ alert(e.message); }
 }
 async function resetPinLupa(){
 let otp = document.getElementById('otpLupaPin').value.trim();
 let pinBaru = document.getElementById('pinBaruLupa').value.trim();
 let email = document.getElementById('emailLupaPin').value.trim().toLowerCase();
-if(!/^\d{4}$/.test(pinBaru)){ alert('PIN Baru 4 angka!'); return; }
-if(!otp){ alert('Isi OTP dulu'); return; }
+if(!/^\d{4}$/.test(pinBaru)){ alert(TT('bos_isi_pin_baru_4','PIN Baru 4 angka!')); return; }
+if(!otp){ alert(TT('bos_isi_otp_dulu','Isi OTP dulu')); return; }
 try{
-if(!window.OTP || typeof window.OTP.buatSesiOTP !== 'function') throw new Error('Modul OTP belum siap');
+if(!window.OTP || typeof window.OTP.buatSesiOTP !== 'function') throw new Error(TT('bos_modul_otp_belum_siap','Modul OTP belum siap'));
 let otpSession = await window.OTP.buatSesiOTP(otp);
 let emailCek = email || otpSession.email;
 let lis = await window.cekLisensiByEmail(emailCek);
-if(!lis || lis.kode_warung !== KODE) throw new Error('Email bukan pemilik warung ini.');
+if(!lis || lis.kode_warung !== KODE) throw new Error(TT('bos_email_bukan_pemilik','Email bukan pemilik warung ini.'));
 otpSession.email = emailCek;
 await window.updatePinBos(KODE, pinBaru, { otpSession: otpSession });
 if(LISENSI) LISENSI.has_pin_bos = true;
 localStorage.removeItem(gagalPinKey());
 localStorage.removeItem(kunciPinKey());
 await tulisLog('RESET_PIN_LUPA', 'PIN BOS direset via OTP Email', '', '');
-alert('PIN baru disimpan. Silakan masuk pakai PIN baru.');
+alert(TT('bos_pin_reset_ok','PIN baru disimpan. Silakan masuk pakai PIN baru.'));
 document.getElementById('boxLupaPin').classList.add('hidden');
 document.getElementById('inputPin').value = '';
 }catch(e){ alert(e.message); }
@@ -1269,7 +1273,7 @@ if(t === 'dashboard'){ hitungOmset(); if(typeof muatAbsensiBos === 'function') m
 }
 async function terapkanTanggal(){
 let v = document.getElementById('filterTanggal').value;
-if(!v) return alert(TT('pilih','Pilih') + ' tanggal!');
+if(!v) return alert(TT('bos_pilih_tanggal','Pilih tanggal!'));
 tanggalDipilih = v; tanggalDari = ''; tanggalSampai = '';
 try{
   await Promise.all([
@@ -1283,8 +1287,8 @@ hitungOmset();
 }
 async function terapkanRentang(){
 let d = document.getElementById('filterDari').value, s = document.getElementById('filterSampai').value;
-if(!d || !s) return alert('Isi Dari & Sampai!');
-if(d > s) return alert('Tanggal Dari tidak boleh lebih besar dari Sampai!');
+if(!d || !s) return alert(TT('bos_isi_dari_sampai','Isi Dari & Sampai!'));
+if(d > s) return alert(TT('bos_dari_lebih_sampai','Tanggal Dari tidak boleh lebih besar dari Sampai!'));
 tanggalDari = d; tanggalSampai = s; tanggalDipilih = '';
 try{
   await Promise.all([
@@ -1314,7 +1318,7 @@ hitungOmset();
 function ambilBiaya(t){ try{ let j = JSON.parse(localStorage.getItem('biaya_' + KODE + '_' + t) || '{}'); return { gaji: Math.max(0, toAngka(j.gaji)), listrik: Math.max(0, toAngka(j.listrik)), sewa: Math.max(0, toAngka(j.sewa)), lain: Math.max(0, toAngka(j.lain)) }; }catch(e){ return { gaji: 0, listrik: 0, sewa: 0, lain: 0 }; } }
 async function simpanKeuanganServer(tgl){
 if(typeof navigator !== 'undefined' && navigator.onLine === false){
-  throw new Error('Tidak ada koneksi internet. Belum tersimpan, coba lagi.');
+  throw new Error(TT('bos_tidak_ada_internet','Tidak ada koneksi internet. Belum tersimpan, coba lagi.'));
 }
 if(typeof window.simpanSettingServer !== 'function') return;
 let b = ambilBiaya(tgl);
@@ -1323,7 +1327,7 @@ let kKey = 'harian_' + KODE + '_' + tgl;
 let kasAwal = localStorage.getItem('kasAwal_' + kKey);
 let kasFisik = localStorage.getItem('kasFisik_' + kKey);
 let ok = await window.simpanSettingServer('keuangan_' + tgl, { biaya: b, target: target, kasAwal: kasAwal, kasFisik: kasFisik }, KODE);
-if(ok === false) throw new Error('Gagal menyimpan ke server');
+if(ok === false) throw new Error(TT('bos_gagal_simpan_server','Gagal menyimpan ke server'));
 }
 async function syncKeuanganHariIni(tgl){
 try{
@@ -1345,68 +1349,68 @@ localStorage.setItem('km_shift_' + KODE + '_' + t, JSON.stringify(sh));
 }
 async function simpanBiaya(btnEl){
 let btn = resolveActionBtn(btnEl, 'btnSimpanBiaya');
-if(tanggalDari && tanggalSampai) return alert('Pilih 1 tanggal dulu!');
+if(tanggalDari && tanggalSampai) return alert(TT('bos_pilih_tanggal_dulu','Pilih 1 tanggal dulu!'));
 let t = tanggalDipilih || tanggalJakartaHariIni(0);
 let d = { gaji: Math.max(0, toAngka(document.getElementById('biayaGaji').value)), listrik: Math.max(0, toAngka(document.getElementById('biayaListrik').value)), sewa: Math.max(0, toAngka(document.getElementById('biayaSewa').value)), lain: Math.max(0, toAngka(document.getElementById('biayaLain').value)) };
 let prev = localStorage.getItem('biaya_' + KODE + '_' + t);
-setBtnBusy(btn, true, 'Menyimpan...');
+setBtnBusy(btn, true, TT('bos_menyimpan','Menyimpan...'));
 try{
   localStorage.setItem('biaya_' + KODE + '_' + t, JSON.stringify(d));
   await simpanKeuanganServer(t);
   hitungOmset();
-  tampilFeedbackBos('success', 'Biaya operasional disimpan.');
+  tampilFeedbackBos('success', TT('bos_biaya_disimpan','Biaya operasional disimpan.'));
 }catch(e){
   if(prev === null) localStorage.removeItem('biaya_' + KODE + '_' + t);
   else localStorage.setItem('biaya_' + KODE + '_' + t, prev);
   hitungOmset();
-  tanganiErrorBos(e, 'Gagal simpan biaya', btn);
+  tanganiErrorBos(e, TT('bos_gagal_simpan_biaya','Gagal simpan biaya'), btn);
 }finally{
   setBtnBusy(btn, false);
 }
 }
 async function simpanTarget(btnEl){
 let btn = resolveActionBtn(btnEl, 'btnSimpanTarget');
-if(tanggalDari && tanggalSampai) return alert('Pilih 1 tanggal dulu!');
+if(tanggalDari && tanggalSampai) return alert(TT('bos_pilih_tanggal_dulu','Pilih 1 tanggal dulu!'));
 let t = tanggalDipilih || tanggalJakartaHariIni(0);
-let v = toAngka(document.getElementById('inputTarget').value); if(v <= 0) return alert('Isi target lebih dari 0!');
+let v = toAngka(document.getElementById('inputTarget').value); if(v <= 0) return alert(TT('bos_isi_target_positif','Isi target lebih dari 0!'));
 let prev = localStorage.getItem('target_' + KODE + '_' + t);
-setBtnBusy(btn, true, 'Menyimpan...');
+setBtnBusy(btn, true, TT('bos_menyimpan','Menyimpan...'));
 try{
   localStorage.setItem('target_' + KODE + '_' + t, v);
   await simpanKeuanganServer(t);
   hitungOmset();
-  tampilFeedbackBos('success', 'Target harian disimpan.');
+  tampilFeedbackBos('success', TT('bos_target_disimpan','Target harian disimpan.'));
 }catch(e){
   if(prev === null) localStorage.removeItem('target_' + KODE + '_' + t);
   else localStorage.setItem('target_' + KODE + '_' + t, prev);
   hitungOmset();
-  tanganiErrorBos(e, 'Gagal simpan target', btn);
+  tanganiErrorBos(e, TT('bos_gagal_simpan_target','Gagal simpan target'), btn);
 }finally{
   setBtnBusy(btn, false);
 }
 }
 async function simpanKas(btnEl){
 let btn = resolveActionBtn(btnEl, 'btnSimpanKas');
-if(tanggalDari && tanggalSampai) return alert('Pilih 1 tanggal dulu!');
+if(tanggalDari && tanggalSampai) return alert(TT('bos_pilih_tanggal_dulu','Pilih 1 tanggal dulu!'));
 let t = tanggalDipilih || tanggalJakartaHariIni(0);
 let k = 'harian_' + KODE + '_' + t;
 let aRaw = document.getElementById('inputKasAwal').value; let fRaw = document.getElementById('inputKasFisik').value;
 let prevA = localStorage.getItem('kasAwal_' + k);
 let prevF = localStorage.getItem('kasFisik_' + k);
-setBtnBusy(btn, true, 'Menyimpan...');
+setBtnBusy(btn, true, TT('bos_menyimpan','Menyimpan...'));
 try{
   if(aRaw !== '') localStorage.setItem('kasAwal_' + k, Math.max(0, toAngka(aRaw)));
   if(fRaw !== '') localStorage.setItem('kasFisik_' + k, Math.max(0, toAngka(fRaw)));
   await simpanKeuanganServer(t);
   hitungOmset();
-  tampilFeedbackBos('success', 'Data kas harian disimpan.');
+  tampilFeedbackBos('success', TT('bos_kas_disimpan','Data kas harian disimpan.'));
 }catch(e){
   if(prevA === null) localStorage.removeItem('kasAwal_' + k);
   else localStorage.setItem('kasAwal_' + k, prevA);
   if(prevF === null) localStorage.removeItem('kasFisik_' + k);
   else localStorage.setItem('kasFisik_' + k, prevF);
   hitungOmset();
-  tanganiErrorBos(e, 'Gagal simpan kas', btn);
+  tanganiErrorBos(e, TT('bos_gagal_simpan_kas','Gagal simpan kas'), btn);
 }finally{
   setBtnBusy(btn, false);
 }
@@ -1417,9 +1421,9 @@ let w = document.getElementById('pajakCustomWrap');
 if(w) w.classList.toggle('hidden', m !== 'custom');
 let lbl = document.getElementById('lblPajakPersen');
 if(lbl){
-if(m === 'id') lbl.textContent = '% Pajak (PPN)';
-else if(m === 'ms') lbl.textContent = '% Pajak (SST)';
-else lbl.textContent = '% Pajak (PPN / SST)';
+if(m === 'id') lbl.textContent = TT('bos_pajak_persen_ppn','% Pajak (PPN)');
+else if(m === 'ms') lbl.textContent = TT('bos_pajak_persen_sst','% Pajak (SST)');
+else lbl.textContent = TT('bos_pajak_persen_umum','% Pajak (PPN / SST)');
 }
 }
 function tampilPajakBos(){
@@ -1436,7 +1440,7 @@ let lbl = typeof window.getLabelPajak === 'function' ? window.getLabelPajak(c) :
 let info = document.getElementById('pajakInfo');
 if(info){
 info.textContent = (c.pajakPersen > 0 || c.servicePersen > 0)
-? (lbl + ' ' + c.pajakPersen + '% • ' + TT('service_charge','Service') + ' ' + c.servicePersen + '%' + (c.termasukPajak ? ' (inklusif)' : '') + (c.serviceHanyaDineIn ? ' (' + TT('dine_in','Dine-In') + ')' : ''))
+? (lbl + ' ' + c.pajakPersen + '% • ' + TT('service_charge','Service') + ' ' + c.servicePersen + '%' + (c.termasukPajak ? ' (' + TT('bos_pajak_inklusif','inklusif') + ')' : '') + (c.serviceHanyaDineIn ? ' (' + TT('dine_in','Dine-In') + ')' : ''))
 : TT('pajak_nonaktif','Pajak: Nonaktif (0%)');
 }
 }
@@ -1449,14 +1453,14 @@ let servicePersen = Math.max(0, Math.min(100, toAngka((document.getElementById('
 let termasukPajak = !!((document.getElementById('pajakTermasuk') || {}).checked);
 let serviceHanyaDineIn = !!((document.getElementById('pajakServiceDineOnly') || {}).checked);
 let cfg = { mode, labelCustom, pajakPersen, servicePersen, termasukPajak, serviceHanyaDineIn };
-setBtnBusy(btn, true, 'Menyimpan...');
+setBtnBusy(btn, true, TT('bos_menyimpan','Menyimpan...'));
 try{
   if(typeof navigator !== 'undefined' && navigator.onLine === false){
-    throw new Error('Tidak ada koneksi internet. Belum tersimpan, coba lagi.');
+    throw new Error(TT('bos_tidak_ada_internet','Tidak ada koneksi internet. Belum tersimpan, coba lagi.'));
   }
   if(typeof window.simpanPajakKeServer === 'function'){
     let ok = await window.simpanPajakKeServer(cfg, KODE);
-    if(ok === false) throw new Error('Gagal menyimpan pengaturan pajak ke server');
+    if(ok === false) throw new Error(TT('bos_pajak_gagal_server','Gagal menyimpan pengaturan pajak ke server'));
   }
   tampilPajakBos();
   renderPanduanSetup();
@@ -1465,7 +1469,7 @@ try{
   tampilFeedbackBos('success', msg);
   alert(msg);
 }catch(e){
-  tanganiErrorBos(e, 'Gagal simpan pajak', btn);
+  tanganiErrorBos(e, TT('bos_pajak_gagal_simpan','Gagal simpan pajak'), btn);
 }finally{
   setBtnBusy(btn, false);
 }
@@ -1481,14 +1485,14 @@ async function simpanHematBos(btnEl){
 let btn = resolveActionBtn(btnEl, 'btnSimpanHemat');
 let chk = document.getElementById('hematWritesAktif');
 let aktif = chk ? !!chk.checked : true;
-setBtnBusy(btn, true, 'Menyimpan...');
+setBtnBusy(btn, true, TT('bos_menyimpan','Menyimpan...'));
 try{
   if(typeof navigator !== 'undefined' && navigator.onLine === false){
-    throw new Error('Tidak ada koneksi internet. Belum tersimpan, coba lagi.');
+    throw new Error(TT('bos_tidak_ada_internet','Tidak ada koneksi internet. Belum tersimpan, coba lagi.'));
   }
   if(typeof window.simpanHematWritesKeServer === 'function'){
     let ok = await window.simpanHematWritesKeServer(aktif, KODE);
-    if(ok === false) throw new Error('Gagal menyimpan mode hemat ke server');
+    if(ok === false) throw new Error(TT('bos_hemat_gagal_server','Gagal menyimpan mode hemat ke server'));
   }
   tampilHematBos();
   await tulisLog('SET_HEMAT_WRITES', aktif ? 'AKTIF' : 'PENUH', '', '');
@@ -1496,7 +1500,7 @@ try{
   tampilFeedbackBos('success', msg);
   alert(msg);
 }catch(e){
-  tanganiErrorBos(e, 'Gagal simpan mode hemat', btn);
+  tanganiErrorBos(e, TT('bos_hemat_gagal_simpan','Gagal simpan mode hemat'), btn);
 }finally{
   setBtnBusy(btn, false);
 }
@@ -1529,17 +1533,17 @@ function onChangeGatewayProvider(){
   let lblExtra = document.getElementById('lblGwExtra');
   let inExtra = document.getElementById('gwExtra');
 
-  if(lblApi) lblApi.textContent = isMidtrans ? 'Server Key (Midtrans)' : 'API Key (Billplz)';
-  if(inApi) inApi.placeholder = isMidtrans ? 'Masukkan Server Key' : 'Masukkan API Key';
+  if(lblApi) lblApi.textContent = isMidtrans ? TT('gw_serverkey_midtrans_lbl','Server Key (Midtrans)') : TT('gw_apikey_billplz_lbl','API Key (Billplz)');
+  if(inApi) inApi.placeholder = isMidtrans ? TT('gw_serverkey_ph','Masukkan Server Key') : TT('gw_apikey_ph','Masukkan API Key');
   if(whWrap) whWrap.classList.toggle('hidden', isMidtrans);
-  if(lblExtra) lblExtra.textContent = isMidtrans ? 'Acquirer (opsional)' : 'collection_id (wajib)';
-  if(inExtra) inExtra.placeholder = isMidtrans ? 'Contoh: gopay (boleh kosong)' : 'Contoh: coll_xxxxxxxx';
+  if(lblExtra) lblExtra.textContent = isMidtrans ? TT('gw_extra_midtrans_lbl','Acquirer (opsional)') : TT('gw_extra_billplz_lbl','collection_id (wajib)');
+  if(inExtra) inExtra.placeholder = isMidtrans ? TT('gw_extra_midtrans_ph','Contoh: gopay (boleh kosong)') : TT('gw_extra_billplz_ph','Contoh: coll_xxxxxxxx');
 
   let sameSavedProvider = _gwConfigState.loaded && _gwConfigState.provider === provider;
   let apiHint = document.getElementById('gwApiKeyHint');
   let whHint = document.getElementById('gwWebhookSecretHint');
   let extraHint = document.getElementById('gwExtraHint');
-  let txtSaved = 'sudah tersimpan, isi hanya jika mau ganti';
+  let txtSaved = TT('gw_saved_hint','sudah tersimpan, isi hanya jika mau ganti');
 
   if(apiHint){
     apiHint.textContent = txtSaved;
@@ -1588,8 +1592,8 @@ function tampilGatewayBos(cfg){
   onChangeGatewayProvider();
   if(_gwConfigState.loaded){
     let statusLbl = _gwConfigState.aktif
-      ? ('Status: AKTIF • ' + _gwConfigState.provider.toUpperCase() + ' (' + _gwConfigState.mode + ')')
-      : ('Status: Nonaktif' + (_gwConfigState.terkonfigurasi ? ' • Kredensial sudah tersimpan' : ' • Belum dikonfigurasi'));
+      ? (TT('gw_status_aktif','Status: AKTIF') + ' • ' + _gwConfigState.provider.toUpperCase() + ' (' + _gwConfigState.mode + ')')
+      : (TT('gw_status_nonaktif','Status: Nonaktif') + (_gwConfigState.terkonfigurasi ? ' • ' + TT('gw_cred_tersimpan','Kredensial sudah tersimpan') : ' • ' + TT('gw_belum_konfig','Belum dikonfigurasi')));
     _setGwInfo(_gwConfigState.aktif ? 'success' : '', statusLbl);
   }
 }
@@ -1601,7 +1605,7 @@ async function muatGatewayBos(){
       tampilGatewayBos(res.config);
     }
   }catch(e){
-    _setGwInfo('error', 'Gagal memuat konfigurasi gateway: ' + ((e && e.message) || 'Coba lagi'));
+    _setGwInfo('error', TT('gw_gagal_muat','Gagal memuat konfigurasi gateway') + ': ' + ((e && e.message) || ''));
   }
 }
 async function simpanGatewayBos(btnEl){
@@ -1616,20 +1620,20 @@ async function simpanGatewayBos(btnEl){
   let sameSaved = _gwConfigState.loaded && _gwConfigState.provider === provider;
   if(aktif && !apiKey && !(sameSaved && _gwConfigState.has_api_key)){
     let msg = provider === 'midtrans'
-      ? 'Server Key Midtrans wajib diisi sebelum mengaktifkan Cara A.'
-      : 'API Key Billplz wajib diisi sebelum mengaktifkan Cara A.';
+      ? TT('gw_wajib_midtrans_key','Server Key Midtrans wajib diisi sebelum mengaktifkan Cara A.')
+      : TT('gw_wajib_billplz_key','API Key Billplz wajib diisi sebelum mengaktifkan Cara A.');
     _setGwInfo('error', msg);
     tampilFeedbackBos('error', msg);
     return;
   }
   if(provider === 'billplz' && aktif && !webhookSecret && !(sameSaved && _gwConfigState.has_webhook_secret)){
-    let msg = 'Webhook Secret (x_signature) Billplz wajib diisi.';
+    let msg = TT('gw_wajib_billplz_wh','Webhook Secret (x_signature) Billplz wajib diisi.');
     _setGwInfo('error', msg);
     tampilFeedbackBos('error', msg);
     return;
   }
   if(provider === 'billplz' && aktif && !extraVal && !(sameSaved && _gwConfigState.has_extra)){
-    let msg = 'collection_id Billplz wajib diisi.';
+    let msg = TT('gw_wajib_billplz_coll','collection_id Billplz wajib diisi.');
     _setGwInfo('error', msg);
     tampilFeedbackBos('error', msg);
     return;
@@ -1644,22 +1648,22 @@ async function simpanGatewayBos(btnEl){
       : { collection_id: extraVal };
   }
 
-  setBtnBusy(btn, true, 'Menyimpan...');
+  setBtnBusy(btn, true, TT('bos_menyimpan','Menyimpan...'));
   try{
     if(typeof navigator !== 'undefined' && navigator.onLine === false){
-      throw new Error('Tidak ada koneksi internet. Belum tersimpan, coba lagi.');
+      throw new Error(TT('bos_tidak_ada_internet','Tidak ada koneksi internet. Belum tersimpan, coba lagi.'));
     }
     let res = await apiPost('/api/gateway/config/save', payload);
     if(res && res.config){
       tampilGatewayBos(res.config);
     }
-    let msg = 'Pengaturan gateway berhasil disimpan (' + (provider === 'midtrans' ? 'Midtrans' : 'Billplz') + ' • ' + mode + (aktif ? ' • AKTIF' : ' • Nonaktif') + ').';
+    let msg = TT('gw_simpan_ok','Pengaturan gateway berhasil disimpan') + ' (' + (provider === 'midtrans' ? 'Midtrans' : 'Billplz') + ' • ' + mode + (aktif ? ' • ' + TT('gw_status_aktif','AKTIF') : ' • ' + TT('gw_status_nonaktif','Nonaktif')) + ').';
     _setGwInfo('success', msg);
     tampilFeedbackBos('success', msg);
   }catch(e){
-    let errMsg = 'Gagal menyimpan pengaturan gateway: ' + ((e && e.message) || 'Coba lagi');
+    let errMsg = TT('gw_gagal_simpan','Gagal menyimpan pengaturan gateway') + ': ' + ((e && e.message) || '');
     _setGwInfo('error', errMsg);
-    tanganiErrorBos(e, 'Gagal simpan gateway', btn);
+    tanganiErrorBos(e, TT('gw_gagal_simpan_lbl','Gagal simpan gateway'), btn);
   }finally{
     setBtnBusy(btn, false);
   }
@@ -1674,17 +1678,17 @@ async function salinWebhookGateway(){
       elUrl.select();
       document.execCommand('copy');
     }
-    let msg = 'Alamat webhook disalin: ' + val;
+    let msg = TT('gw_wh_disalin','Alamat webhook disalin:') + ' ' + val;
     _setGwInfo('success', msg);
     tampilFeedbackBos('success', msg);
   }catch(_){
     try{
       if(elUrl){ elUrl.select(); document.execCommand('copy'); }
-      let msg = 'Alamat webhook disalin: ' + val;
+      let msg = TT('gw_wh_disalin','Alamat webhook disalin:') + ' ' + val;
       _setGwInfo('success', msg);
       tampilFeedbackBos('success', msg);
     }catch(__){
-      _setGwInfo('error', 'Gagal menyalin otomatis. Salin manual: ' + val);
+      _setGwInfo('error', TT('gw_wh_salin_manual','Gagal menyalin otomatis. Salin manual:') + ' ' + val);
     }
   }
 }
@@ -1702,17 +1706,17 @@ function _formatNominalMasalahBos(row){
 }
 function _labelJenisMasalahBos(issueStatus){
   let s = String(issueStatus || '').trim().toLowerCase();
-  if(s === 'paid_late') return 'Bayar Telat';
+  if(s === 'paid_late') return TT('gw_issue_telat','Bayar Telat');
   if(s === 'refund') return 'Refund';
   if(s === 'chargeback') return 'Chargeback';
-  return s ? s.toUpperCase() : 'Masalah';
+  return s ? s.toUpperCase() : TT('gw_issue_masalah','Masalah');
 }
 function renderMasalahPembayaranBos(rows){
   let box = document.getElementById('gwIssuesList');
   if(!box) return;
   let list = Array.isArray(rows) ? rows : [];
   if(!list.length){
-    box.innerHTML = '<p class="muted" style="margin:6px 0 0">Tidak ada masalah pembayaran.</p>';
+    box.innerHTML = '<p class="muted" style="margin:6px 0 0">' + esc(TT('gw_issues_kosong','Tidak ada masalah pembayaran.')) + '</p>';
     return;
   }
   box.innerHTML = list.map((r) => {
@@ -1721,18 +1725,18 @@ function renderMasalahPembayaranBos(rows){
     let nominal = _formatNominalMasalahBos(r);
     let waktu = formatWaktuBos(r.paid_at || r.updated_at || r.created_at);
     let meja = r.meja ? String(r.meja).trim() : '-';
-    let mejaLabel = (meja === '-' || /^meja\b/i.test(meja)) ? meja : ('Meja ' + meja);
+    let mejaLabel = (meja === '-' || /^meja\b/i.test(meja)) ? meja : (TT('meja','Meja') + ' ' + meja);
     let ref = String(r.payment_ref || '');
     let ketTelat = jenis === 'paid_late'
-      ? '<div style="margin-top:4px;font-size:13px;font-weight:600;color:var(--danger,#c0392b)">Bayar telat, order sudah batal. Refund atau masak manual.</div>'
+      ? '<div style="margin-top:4px;font-size:13px;font-weight:600;color:var(--danger,#c0392b)">' + esc(TT('gw_issue_ket_telat','Bayar telat, order sudah batal. Refund atau masak manual.')) + '</div>'
       : (r.issue_note ? '<div class="muted" style="margin-top:4px;font-size:12px">' + esc(r.issue_note) + '</div>' : '');
     return '<div style="padding:10px 0;border-top:1px solid var(--line-soft);display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap">'
       + '<div style="flex:1;min-width:200px">'
       + '<div style="font-weight:700;font-size:14px">' + esc(label) + ' • ' + esc(mejaLabel) + ' • ' + esc(nominal) + '</div>'
-      + '<div class="muted" style="font-size:12px;margin-top:2px">Jam: ' + esc(waktu) + ' • Ref: <code>' + esc(ref) + '</code></div>'
+      + '<div class="muted" style="font-size:12px;margin-top:2px">' + esc(TT('gw_issue_jam','Jam:')) + ' ' + esc(waktu) + ' • Ref: <code>' + esc(ref) + '</code></div>'
       + ketTelat
       + '</div>'
-      + '<button type="button" class="btn-ghost" data-ref="' + esc(ref) + '" onclick="tandaiSelesaiMasalahPembayaran(this)">Tandai Selesai</button>'
+      + '<button type="button" class="btn-ghost" data-ref="' + esc(ref) + '" onclick="tandaiSelesaiMasalahPembayaran(this)">' + esc(TT('gw_issue_tandai_selesai','Tandai Selesai')) + '</button>'
       + '</div>';
   }).join('');
 }
@@ -1746,20 +1750,20 @@ async function muatMasalahPembayaranBos(){
       renderMasalahPembayaranBos(res.rows);
     }
   }catch(e){
-    box.innerHTML = '<p class="muted" style="margin:6px 0 0;color:var(--danger,#c0392b)">Gagal memuat masalah pembayaran: ' + esc((e && e.message) || 'Coba lagi') + '</p>';
+    box.innerHTML = '<p class="muted" style="margin:6px 0 0;color:var(--danger,#c0392b)">' + esc(TT('gw_issue_gagal_muat','Gagal memuat masalah pembayaran')) + ': ' + esc((e && e.message) || '') + '</p>';
   }
 }
 async function tandaiSelesaiMasalahPembayaran(btnEl){
   let ref = btnEl && typeof btnEl.getAttribute === 'function' ? String(btnEl.getAttribute('data-ref') || '').trim() : '';
   if(!ref) return;
-  setBtnBusy(btnEl, true, 'Menyimpan...');
+  setBtnBusy(btnEl, true, TT('bos_menyimpan','Menyimpan...'));
   try{
     let res = await apiPost('/api/gateway/issues/resolve', { kode_warung: KODE, payment_ref: ref });
-    if(!res || !res.ok) throw new Error((res && res.error) || 'Gagal menandai selesai');
-    tampilFeedbackBos('success', 'Masalah pembayaran ditandai selesai.');
+    if(!res || !res.ok) throw new Error((res && res.error) || TT('gw_issue_gagal_resolve','Gagal menandai selesai'));
+    tampilFeedbackBos('success', TT('gw_issue_ditandai_ok','Masalah pembayaran ditandai selesai.'));
     await muatMasalahPembayaranBos();
   }catch(e){
-    tanganiErrorBos(e, 'Gagal menandai selesai', btnEl);
+    tanganiErrorBos(e, TT('gw_issue_gagal_resolve','Gagal menandai selesai'), btnEl);
     setBtnBusy(btnEl, false);
   }
 }
@@ -1779,10 +1783,10 @@ async function muatLoyaltyBos(){
     if(inpTukar) inpTukar.value = String(Math.round(Number(cfg.nilai_tukar_sen) || 0) / 100);
     if(inpMin) inpMin.value = String(cfg.min_tukar_poin || 10);
     if(info) info.textContent = cfg.aktif
-      ? ('Aktif • Belanja ' + FM(cfg.nominal_per_unit || 10) + ' = ' + (cfg.poin_per_nominal || 1) + ' poin • 1 poin = ' + FM((Number(cfg.nilai_tukar_sen) || 0) / 100) + ' • Min ' + (cfg.min_tukar_poin || 10) + ' poin')
-      : 'Nonaktif • Poin belum dihitung saat bayar.';
+      ? (TT('loy_status_aktif_belanja','Aktif • Belanja') + ' ' + FM(cfg.nominal_per_unit || 10) + ' = ' + (cfg.poin_per_nominal || 1) + ' ' + TT('loy_status_poin','poin') + ' • 1 ' + TT('loy_status_poin','poin') + ' = ' + FM((Number(cfg.nilai_tukar_sen) || 0) / 100) + ' • ' + TT('loy_status_min','Min') + ' ' + (cfg.min_tukar_poin || 10) + ' ' + TT('loy_status_poin','poin'))
+      : TT('loy_status_nonaktif','Nonaktif • Poin belum dihitung saat bayar.');
   }catch(e){
-    if(info) info.textContent = 'Gagal memuat pengaturan loyalty: ' + ((e && e.message) || 'Coba lagi');
+    if(info) info.textContent = TT('loy_gagal_muat','Gagal memuat pengaturan loyalty') + ': ' + ((e && e.message) || '');
   }
 }
 async function simpanLoyaltyBos(btnEl){
@@ -1798,21 +1802,24 @@ async function simpanLoyaltyBos(btnEl){
   let nilaiTukarSen = Number.isFinite(nilaiTukarUnit) ? Math.round(nilaiTukarUnit * 100) : NaN;
   let minTukarPoin = Math.floor(Number(inpMin ? inpMin.value : 10) || 0);
   if(!Number.isFinite(nominalUnit) || nominalUnit < 1){
-    if(info) info.textContent = 'Nominal belanja per 1 poin harus minimal 1.';
-    tampilFeedbackBos('error', 'Nominal belanja per 1 poin harus minimal 1.');
+    let msg = TT('loy_err_nominal','Nominal belanja per 1 poin harus minimal 1.');
+    if(info) info.textContent = msg;
+    tampilFeedbackBos('error', msg);
     return;
   }
   if(!Number.isFinite(nilaiTukarSen) || nilaiTukarSen < 0){
-    if(info) info.textContent = 'Nilai tukar per 1 poin harus 0 atau lebih.';
-    tampilFeedbackBos('error', 'Nilai tukar per 1 poin harus 0 atau lebih.');
+    let msg = TT('loy_err_tukar','Nilai tukar per 1 poin harus 0 atau lebih.');
+    if(info) info.textContent = msg;
+    tampilFeedbackBos('error', msg);
     return;
   }
   if(!Number.isFinite(minTukarPoin) || minTukarPoin < 1){
-    if(info) info.textContent = 'Minimal tukar poin harus minimal 1.';
-    tampilFeedbackBos('error', 'Minimal tukar poin harus minimal 1.');
+    let msg = TT('loy_err_min','Minimal tukar poin harus minimal 1.');
+    if(info) info.textContent = msg;
+    tampilFeedbackBos('error', msg);
     return;
   }
-  setBtnBusy(btn, true, 'Menyimpan...');
+  setBtnBusy(btn, true, TT('bos_menyimpan','Menyimpan...'));
   try{
     let res = await apiPost('/api/loyalty/config/save', {
       kode_warung: KODE,
@@ -1822,14 +1829,14 @@ async function simpanLoyaltyBos(btnEl){
       nilai_tukar_sen: nilaiTukarSen,
       min_tukar_poin: minTukarPoin,
     });
-    if(!res || !res.ok) throw new Error((res && res.error) || 'Gagal menyimpan pengaturan loyalty');
+    if(!res || !res.ok) throw new Error((res && res.error) || TT('loy_gagal_simpan_srv','Gagal menyimpan pengaturan loyalty'));
     let cfg = res.config || { aktif, nominal_per_unit: nominalUnit, poin_per_nominal: 1, nilai_tukar_sen: nilaiTukarSen, min_tukar_poin: minTukarPoin };
     if(info) info.textContent = cfg.aktif
-      ? ('Aktif • Belanja ' + FM(cfg.nominal_per_unit || nominalUnit) + ' = ' + (cfg.poin_per_nominal || 1) + ' poin • 1 poin = ' + FM((Number(cfg.nilai_tukar_sen) || 0) / 100) + ' • Min ' + (cfg.min_tukar_poin || 10) + ' poin')
-      : 'Nonaktif • Poin belum dihitung saat bayar.';
-    tampilFeedbackBos('success', 'Pengaturan loyalty berhasil disimpan.');
+      ? (TT('loy_status_aktif_belanja','Aktif • Belanja') + ' ' + FM(cfg.nominal_per_unit || nominalUnit) + ' = ' + (cfg.poin_per_nominal || 1) + ' ' + TT('loy_status_poin','poin') + ' • 1 ' + TT('loy_status_poin','poin') + ' = ' + FM((Number(cfg.nilai_tukar_sen) || 0) / 100) + ' • ' + TT('loy_status_min','Min') + ' ' + (cfg.min_tukar_poin || 10) + ' ' + TT('loy_status_poin','poin'))
+      : TT('loy_status_nonaktif','Nonaktif • Poin belum dihitung saat bayar.');
+    tampilFeedbackBos('success', TT('loy_simpan_ok','Pengaturan loyalty berhasil disimpan.'));
   }catch(e){
-    tanganiErrorBos(e, 'Gagal menyimpan loyalty', btn);
+    tanganiErrorBos(e, TT('loy_gagal_simpan','Gagal menyimpan loyalty'), btn);
   }finally{
     setBtnBusy(btn, false);
   }
@@ -1839,20 +1846,20 @@ let tz = tzWarung();
 let sel = document.getElementById('tzWarungSelect');
 if(sel) sel.value = tz;
 let info = document.getElementById('tzWarungInfo');
-if(info) info.textContent = 'Aktif: ' + tz + ' (' + tzLabelShort(tz) + ') • Hari ini: ' + tanggalJakartaHariIni(0);
+if(info) info.textContent = TT('bos_tz_aktif_prefix','Aktif:') + ' ' + tz + ' (' + tzLabelShort(tz) + ') • ' + TT('bos_tz_hari_ini','Hari ini:') + ' ' + tanggalJakartaHariIni(0);
 }
 async function simpanTimezoneBos(btnEl){
 let btn = resolveActionBtn(btnEl, 'btnSimpanTimezone');
 let sel = document.getElementById('tzWarungSelect');
 let tz = sel ? sel.value : 'Asia/Jakarta';
-setBtnBusy(btn, true, 'Menyimpan...');
+setBtnBusy(btn, true, TT('bos_menyimpan','Menyimpan...'));
 try{
   if(typeof navigator !== 'undefined' && navigator.onLine === false){
-    throw new Error('Tidak ada koneksi internet. Belum tersimpan, coba lagi.');
+    throw new Error(TT('bos_tidak_ada_internet','Tidak ada koneksi internet. Belum tersimpan, coba lagi.'));
   }
   if(typeof window.simpanTimezoneKeServer === 'function'){
     let ok = await window.simpanTimezoneKeServer(tz, KODE);
-    if(ok === false) throw new Error('Gagal menyimpan zona waktu ke server');
+    if(ok === false) throw new Error(TT('bos_tz_gagal_server','Gagal menyimpan zona waktu ke server'));
   }else if(typeof window.setTimezoneWarung === 'function'){
     window.setTimezoneWarung(tz, KODE);
   }
@@ -1860,11 +1867,11 @@ try{
   await syncKeuanganHariIni(tanggalJakartaHariIni(0));
   await tulisLog('SET_TIMEZONE', tz, '', '');
   if(!document.getElementById('bosContent').classList.contains('hidden')) hitungOmset();
-  let msg = 'Zona waktu warung disimpan: ' + tz;
+  let msg = TT('bos_tz_disimpan','Zona waktu warung disimpan:') + ' ' + tz;
   tampilFeedbackBos('success', msg);
   alert(msg);
 }catch(e){
-  tanganiErrorBos(e, 'Gagal simpan zona waktu', btn);
+  tanganiErrorBos(e, TT('bos_tz_gagal','Gagal simpan zona waktu'), btn);
 }finally{
   setBtnBusy(btn, false);
 }
@@ -1884,16 +1891,16 @@ hitungOmset();
 function resetCari(){ kataCari = ''; ordersCariBos = null; document.getElementById('inputCari').value = ''; hitungOmset(); }
 function teksLaporan(){
 let l = laporanTerakhir;
-return 'LAPORAN ' + KODE + '\nTanggal: ' + l.tanggal + '\nOmzet: ' + FM(l.omset) + '\nPesanan: ' + l.order + '\nModal: ' + FM(l.modal) + '\nLaba Kotor: ' + FM(l.untung) + '\nBiaya: ' + FM(l.biaya) + '\nLaba Bersih: ' + FM(l.untungBersih) + '\nTunai: ' + FM(l.tunai) + '\nQRIS: ' + FM(l.qris) + '\nTransfer: ' + FM(l.transfer) + '\nMenu Laku: ' + l.top + '\n' + l.untungMenuText + 'Batal: ' + l.batal;
+return TT('lap_judul','LAPORAN') + ' ' + KODE + '\n' + TT('lap_tanggal','Tanggal') + ': ' + l.tanggal + '\n' + TT('lap_omset','Omzet') + ': ' + FM(l.omset) + '\n' + TT('lap_order','Pesanan') + ': ' + l.order + '\n' + TT('lap_modal','Modal') + ': ' + FM(l.modal) + '\n' + TT('lap_laba_kotor','Laba Kotor') + ': ' + FM(l.untung) + '\n' + TT('lap_biaya','Biaya') + ': ' + FM(l.biaya) + '\n' + TT('lap_laba_bersih','Laba Bersih') + ': ' + FM(l.untungBersih) + '\n' + TT('lap_tunai','Tunai') + ': ' + FM(l.tunai) + '\nQRIS: ' + FM(l.qris) + '\n' + TT('lap_transfer','Transfer') + ': ' + FM(l.transfer) + '\n' + TT('lap_menu_laku','Menu Laku') + ': ' + l.top + '\n' + l.untungMenuText + TT('lap_batal','Batal') + ': ' + l.batal;
 }
-function kirimWaBos(){ let no = document.getElementById('inputWaBos').value.trim().replace(/[^0-9]/g, ''); if(!no) return alert('Isi nomor WA!'); localStorage.setItem('wa_bos_' + KODE, no); window.open('https://wa.me/' + no + '?text=' + encodeURIComponent(teksLaporan()), '_blank'); }
+function kirimWaBos(){ let no = document.getElementById('inputWaBos').value.trim().replace(/[^0-9]/g, ''); if(!no) return alert(TT('bos_isi_no_wa','Isi nomor WA!')); localStorage.setItem('wa_bos_' + KODE, no); window.open('https://wa.me/' + no + '?text=' + encodeURIComponent(teksLaporan()), '_blank'); }
 async function salinLaporan(){
 let teks = teksLaporan(); let info = document.getElementById('salinInfo');
-try{ if(navigator.clipboard && navigator.clipboard.writeText){ await navigator.clipboard.writeText(teks); if(info) info.innerText = 'Tersalin!'; return; } }catch(e){}
+try{ if(navigator.clipboard && navigator.clipboard.writeText){ await navigator.clipboard.writeText(teks); if(info) info.innerText = TT('bos_salin_ok','Tersalin!'); return; } }catch(e){}
 try{
 let ta = document.createElement('textarea'); ta.value = teks; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select(); let ok = document.execCommand('copy'); document.body.removeChild(ta);
-if(ok){ if(info) info.innerText = 'Tersalin!'; }else{ alert('Gagal menyalin otomatis. Gunakan tombol Print atau WhatsApp.'); }
-}catch(e){ alert('Gagal menyalin: ' + e.message); }
+if(ok){ if(info) info.innerText = TT('bos_salin_ok','Tersalin!'); }else{ alert(TT('bos_salin_gagal_auto','Gagal menyalin otomatis. Gunakan tombol Print atau WhatsApp.')); }
+}catch(e){ alert(TT('bos_salin_gagal','Gagal menyalin:') + ' ' + e.message); }
 }
 function csvEscapeCell(val, isNum){
 if(isNum){
@@ -2215,8 +2222,8 @@ async function arsipLama(){
 let b = new Date(); b.setDate(b.getDate() - 30);
 let resOrders = await fetchOrdersServer({ full: true, endIso: b.toISOString() });
 let lama = resOrders.rows.filter(o => o.status === 'batal' && new Date(o.created) < b);
-if(!lama.length) return alert('Tidak ada order BATAL >30 hari. Untuk order SELESAI >45 hari, gunakan tombol Rekap & Arsip >45 Hari.');
-if(!confirm('Hapus ' + lama.length + ' order BATAL >30 hari?')) return;
+if(!lama.length) return alert(TT('bos_arsip_batal_kosong','Tidak ada order BATAL >30 hari. Untuk order SELESAI >45 hari, gunakan tombol Rekap & Arsip >45 Hari.'));
+if(!confirm(TT('bos_arsip_batal_konfirm_a','Hapus ') + lama.length + TT('bos_arsip_batal_konfirm_b',' order BATAL >30 hari?'))) return;
 for(let o of lama) await delDoc('orders', o.id); await tulisLog('ARSIP_BATAL', 'Hapus ' + lama.length + ' order batal >30 hari', '', ''); await loadAll(() => { renderRakit(); hitungOmset(); });
 }
 async function autoArsip45Hari(){
@@ -2261,19 +2268,19 @@ autoArsipRunning = false;
 }
 }
 async function arsipRekap45Hari(){
-if(!navigator.onLine) return alert('Harus online untuk menyimpan rekap & mengarsip order.');
-if(autoArsipRunning) return alert('Auto-arsip sedang berjalan, tunggu beberapa detik lalu coba lagi.');
+if(!navigator.onLine) return alert(TT('bos_arsip_harus_online','Harus online untuk menyimpan rekap & mengarsip order.'));
+if(autoArsipRunning) return alert(TT('bos_arsip_auto_berjalan','Auto-arsip sedang berjalan, tunggu beberapa detik lalu coba lagi.'));
 let b = new Date(); b.setDate(b.getDate() - 45);
 let resOrders = await fetchOrdersServer({ full: true, endIso: b.toISOString() });
 let target = resOrders.rows.filter(o => (o.status === 'selesai' || o.status === 'batal') && new Date(o.created) < b);
-if(!target.length) return alert('Belum ada order SELESAI/BATAL yang lebih dari 45 hari.');
+if(!target.length) return alert(TT('bos_arsip_45_kosong','Belum ada order SELESAI/BATAL yang lebih dari 45 hari.'));
 let selesaiList = target.filter(o => o.status === 'selesai');
 let batalCount = target.length - selesaiList.length;
 let { totalOmset } = buildRekapDelta(selesaiList);
-let pesan = 'Rekap & arsip ' + target.length + ' order >45 hari?\n'
-+ '- Order selesai: ' + selesaiList.length + ' (' + FM(totalOmset) + ')\n'
-+ '- Order batal: ' + batalCount + '\n'
-+ 'Ringkasan omset bulanan akan disimpan permanen sebelum rincian order dihapus.';
+let pesan = TT('bos_arsip_45_konfirm_judul','Rekap & arsip ') + target.length + ' ' + TT('bos_arsip_order_45','order >45 hari') + '?\n'
++ '- ' + TT('bos_arsip_45_order_selesai','Order selesai:') + ' ' + selesaiList.length + ' (' + FM(totalOmset) + ')\n'
++ '- ' + TT('bos_arsip_45_order_batal','Order batal:') + ' ' + batalCount + '\n'
++ TT('bos_arsip_45_konfirm_nota','Ringkasan omset bulanan akan disimpan permanen sebelum rincian order dihapus.');
 if(!confirm(pesan)) return;
 let btn = document.getElementById('btnArsip45');
 if(btn){ btn.disabled = true; btn.textContent = TT('memproses','Memproses...'); }
@@ -2283,7 +2290,7 @@ let res = await prosesArsipList(target);
 try{ localStorage.setItem('km_last_auto_arsip_' + KODE, String(Date.now())); }catch(_){}
 await tulisLog('ARSIP_REKAP_45', 'Arsip ' + res.count + ' order >45 hari (Omset direkap: ' + FM(res.omset) + ')', '', '');
 await loadAll(() => { renderRakit(); hitungOmset(); });
-alert('Berhasil! ' + res.count + ' order >45 hari sudah direkap & diarsipkan.');
+alert(TT('bos_arsip_45_ok_a','Berhasil! ') + res.count + TT('bos_arsip_45_ok_b',' order >45 hari sudah direkap & diarsipkan.'));
 }catch(e){
 alert(TT('gagal','Gagal') + ': ' + e.message);
 }finally{
@@ -2292,7 +2299,7 @@ if(btn){ btn.disabled = false; btn.textContent = TT('rekap_arsip_45','Rekap & Ar
 }
 }
 async function loadTemplate(t){
-if(!confirm('Timpa semua data?')) return;
+if(!confirm(TT('bos_konfirm_timpa_data','Timpa semua data?'))) return;
 let allOrdersRes = await fetchOrdersServer({ full: true });
 for(let x of db.dapurs) await delDoc('dapurs', x.id); for(let x of db.menus) await delDoc('menus', x.id); for(let x of db.mejas) await delDoc('mejas', x.id); for(let x of db.stafs) await delDoc('stafs', x.id); for(let x of allOrdersRes.rows) await delDoc('orders', x.id);
 let data = t === 'kopi' ? { dapurs: ['Bar Kopi', 'Dapur Snack'], menus: [ { n: 'Kopi Hitam', h: 8000, modal: 4000, d: 'Bar Kopi' }, { n: 'Es Kopi Susu', h: 15000, modal: 7000, d: 'Bar Kopi' }, { n: 'Roti Bakar', h: 10000, modal: 5000, d: 'Dapur Snack' } ], mejas: ['Meja 1', 'Meja 2', 'Meja 3', 'Take Away'], stafs: [ { n: 'Budi', p: 'Pelayan', pin: '1111', dapur: '' } ] } : { dapurs: ['Dapur Gorengan', 'Dapur Minuman'], menus: [ { n: 'Ayam Geprek', h: 18000, modal: 10000, d: 'Dapur Gorengan' }, { n: 'Nasi Goreng', h: 15000, modal: 8000, d: 'Dapur Gorengan' }, { n: 'Es Teh', h: 5000, modal: 2000, d: 'Dapur Minuman' } ], mejas: ['Meja 1', 'Meja 2', 'Meja 3', 'Meja 4', 'Meja 5', 'Take Away'], stafs: [ { n: 'Budi', p: 'Pelayan', pin: '1111', dapur: '' }, { n: 'Ani', p: 'Pelayan', pin: '2222', dapur: '' }, { n: 'Kasir', p: 'Kasir', pin: '3333', dapur: '' }, { n: 'Dedi', p: 'Dapur', pin: '4444', dapur: 'Dapur Gorengan' } ] };
@@ -2314,8 +2321,9 @@ function syncTombolMenuContoh(){
 async function pasangMenuContoh(btnEl){
   let btn = resolveActionBtn(btnEl, 'btnPasangContohDash');
   if(isTrialExpired()){
-    tampilFeedbackBos('error', 'Trial habis, tidak bisa menambah data baru');
-    alert('Trial habis, tidak bisa menambah data baru');
+    let msgTr = TT('bos_trial_habis_tambah','Trial habis, tidak bisa menambah data baru');
+    tampilFeedbackBos('error', msgTr);
+    alert(msgTr);
     return;
   }
   let bhs = (typeof window.getBahasa === 'function') ? window.getBahasa() : 'ms';
@@ -2334,7 +2342,7 @@ async function pasangMenuContoh(btnEl){
       alert(msg);
     }
   }catch(e){
-    tanganiErrorBos(e, 'Gagal pasang menu contoh', btn);
+    tanganiErrorBos(e, TT('bos_gagal_pasang_contoh','Gagal pasang menu contoh'), btn);
   }finally{
     setBtnBusy(btn, false);
   }
@@ -2357,7 +2365,7 @@ async function hapusMenuContoh(btnEl){
     tampilFeedbackBos('success', msg);
     alert(msg);
   }catch(e){
-    tanganiErrorBos(e, 'Gagal hapus menu contoh', btn);
+    tanganiErrorBos(e, TT('bos_gagal_hapus_contoh','Gagal hapus menu contoh'), btn);
   }finally{
     setBtnBusy(btn, false);
   }
@@ -2365,8 +2373,9 @@ async function hapusMenuContoh(btnEl){
 async function buatMejaCepat(btnEl){
   let btn = resolveActionBtn(btnEl, 'btnMejaCepat');
   if(isTrialExpired()){
-    tampilFeedbackBos('error', 'Trial habis, tidak bisa menambah data baru');
-    alert('Trial habis, tidak bisa menambah data baru');
+    let msgTr = TT('bos_trial_habis_tambah','Trial habis, tidak bisa menambah data baru');
+    tampilFeedbackBos('error', msgTr);
+    alert(msgTr);
     return;
   }
   let prefix = TT('meja','Meja');
@@ -2387,7 +2396,7 @@ async function buatMejaCepat(btnEl){
     tampilFeedbackBos('success', msg);
     alert(msg);
   }catch(e){
-    tanganiErrorBos(e, 'Gagal bikin meja cepat', btn);
+    tanganiErrorBos(e, TT('bos_gagal_meja_cepat','Gagal bikin meja cepat'), btn);
   }finally{
     setBtnBusy(btn, false);
   }
@@ -2512,31 +2521,31 @@ function renderRingkasanGabunganCabang(data){
     return `<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:8px;border:1px solid var(--line-soft);border-radius:8px;flex-wrap:wrap">` +
       `<div style="min-width:0"><b>${esc(t.nama_warung || t.kode_warung)}</b> <small class="muted">(${esc(t.kode_warung)})</small><br>${tzBadge} ${tglTxt}</div>` +
       `<div style="text-align:right;font-size:12.5px;flex-shrink:0">` +
-        `<div><span class="muted">Hari ini:</span> <b>${esc(hariStr)}</b> <small class="muted">(${esc(t.order_hari_ini || 0)})</small></div>` +
-        `<div><span class="muted">Bulan ini:</span> <b>${esc(bulanStr)}</b> <small class="muted">(${esc(t.order_bulan_ini || 0)})</small></div>` +
+        `<div><span class="muted">${esc(TT('cabang_hari_ini_lbl','Hari ini:'))}</span> <b>${esc(hariStr)}</b> <small class="muted">(${esc(t.order_hari_ini || 0)})</small></div>` +
+        `<div><span class="muted">${esc(TT('cabang_bulan_ini_lbl','Bulan ini:'))}</span> <b>${esc(bulanStr)}</b> <small class="muted">(${esc(t.order_bulan_ini || 0)})</small></div>` +
       `</div>` +
     `</div>`;
   }).join('');
   let totalsHtml = totals.map(g => {
-    let label = totals.length > 1 ? ('Total ' + g.mata_uang) : ('Total Gabungan (' + g.mata_uang + ')');
+    let label = totals.length > 1 ? (TT('cabang_total_label','Total') + ' ' + g.mata_uang) : (TT('cabang_total_gabungan','Total Gabungan') + ' (' + g.mata_uang + ')');
     let hariTot = fmtUangCabang(g.omzet_hari_ini, g.simbol, g.sen);
     let bulanTot = fmtUangCabang(g.omzet_bulan_ini, g.simbol, g.sen);
     return `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 10px;background:var(--card-soft, rgba(0,0,0,0.03));border-radius:8px;flex-wrap:wrap">` +
-      `<div><b>${esc(label)}</b> <small class="muted">(${esc(g.jumlah_toko || 0)} toko)</small></div>` +
+      `<div><b>${esc(label)}</b> <small class="muted">(${esc(g.jumlah_toko || 0)} ${esc(TT('cabang_toko_unit','toko'))})</small></div>` +
       `<div style="text-align:right;font-size:12.5px">` +
-        `<span class="muted">Hari ini:</span> <b>${esc(hariTot)}</b> &bull; <span class="muted">Bulan ini:</span> <b>${esc(bulanTot)}</b>` +
+        `<span class="muted">${esc(TT('cabang_hari_ini_lbl','Hari ini:'))}</span> <b>${esc(hariTot)}</b> &bull; <span class="muted">${esc(TT('cabang_bulan_ini_lbl','Bulan ini:'))}</span> <b>${esc(bulanTot)}</b>` +
       `</div>` +
     `</div>`;
   }).join('');
   let notes = [];
   if(totals.length > 1){
-    notes.push('Total dipisahkan per mata uang dan tidak dijumlahkan lintas mata uang.');
+    notes.push(TT('cabang_note_pisah_uang','Total dipisahkan per mata uang dan tidak dijumlahkan lintas mata uang.'));
   }
   if(data.ada_tz_fallback){
-    notes.push('Toko tanpa zona waktu tersimpan memakai fallback ' + tzFallbackDefault + '.');
+    notes.push(TT('cabang_note_tz_fb','Toko tanpa zona waktu tersimpan memakai fallback') + ' ' + tzFallbackDefault + '.');
   }
   if(data.ada_currency_fallback){
-    notes.push('Toko tanpa pengaturan mata uang memakai fallback ' + curFallbackDefault + '.');
+    notes.push(TT('cabang_note_cur_fb','Toko tanpa pengaturan mata uang memakai fallback') + ' ' + curFallbackDefault + '.');
   }
   let noteHtml = notes.length ? `<p class="muted" style="margin:6px 0 0;font-size:12px">${esc(notes.join(' '))}</p>` : '';
   box.innerHTML =
@@ -2561,7 +2570,7 @@ async function loadRingkasanGabunganCabang(){
   }catch(e){
     let box = document.getElementById('ringkasanGabunganCabang');
     if(box){
-      box.innerHTML = `<p class="muted" style="margin:0">${esc(e.message || 'Gagal memuat ringkasan gabungan')}</p>`;
+      box.innerHTML = `<p class="muted" style="margin:0">${esc(e.message || TT('cabang_gagal_ringkasan','Gagal memuat ringkasan gabungan'))}</p>`;
       if(box.classList) box.classList.remove('hidden');
     }
   }
@@ -2580,7 +2589,7 @@ async function loadCabangBos(){
     }
   }catch(e){
     let el = document.getElementById('listCabangBos');
-    if(el) el.innerHTML = `<p class="muted" style="margin:0">${esc(e.message || 'Gagal memuat cabang')}</p>`;
+    if(el) el.innerHTML = `<p class="muted" style="margin:0">${esc(e.message || TT('cabang_gagal_muat','Gagal memuat cabang'))}</p>`;
     hideRingkasanGabunganCabang();
   }
 }
@@ -2593,8 +2602,8 @@ async function bikinCabangBaru(btnEl){
   let nama = (nmEl ? nmEl.value : '').trim();
   let email = (emEl ? emEl.value : '').trim().toLowerCase() || emailBosCabangDefault;
   let tier = (tierEl && tierEl.value) ? String(tierEl.value).trim() : 'RM 29';
-  if(!nama){ alert('Isi nama cabang dulu.'); if(nmEl && typeof nmEl.focus === 'function') nmEl.focus(); return; }
-  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){ alert('Email bos cabang tidak valid.'); if(emEl && typeof emEl.focus === 'function') emEl.focus(); return; }
+  if(!nama){ alert(TT('cabang_isi_nama_dulu','Isi nama cabang dulu.')); if(nmEl && typeof nmEl.focus === 'function') nmEl.focus(); return; }
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){ alert(TT('cabang_email_tidak_valid','Email bos cabang tidak valid.')); if(emEl && typeof emEl.focus === 'function') emEl.focus(); return; }
   setBtnBusy(btn, true, TT('loading','Memuat...'));
   try{
     let r = await apiPost('/api/cabang/buat', { kode_warung: KODE, nama_cabang: nama, email_bos: email, tier: tier });
@@ -2610,7 +2619,7 @@ async function bikinCabangBaru(btnEl){
     tampilFeedbackBos('success', msg);
     alert(msg);
   }catch(e){
-    tanganiErrorBos(e, 'Gagal bikin cabang', btn);
+    tanganiErrorBos(e, TT('cabang_gagal_bikin','Gagal bikin cabang'), btn);
   }finally{
     setBtnBusy(btn, false);
   }
@@ -2619,54 +2628,55 @@ async function tambah(k, btnEl){
 let btnMap = { dapurs: 'btnTambahDapur', mejas: 'btnTambahMeja', menus: 'btnTambahMenu', stafs: 'btnTambahStaf' };
 let btn = resolveActionBtn(btnEl, btnMap[k]);
 if(!k){
-alert('Jenis data tidak valid.');
+alert(TT('bos_jenis_tidak_valid','Jenis data tidak valid.'));
 return;
 }
 if(isTrialExpired()){
-tampilFeedbackBos('error', 'Trial habis, tidak bisa menambah data baru');
-alert('Trial habis, tidak bisa menambah data baru');
+let msgTr = TT('bos_trial_habis_tambah','Trial habis, tidak bisa menambah data baru');
+tampilFeedbackBos('error', msgTr);
+alert(msgTr);
 return;
 }
 let isTrial = isTierTrial();
 let rm99 = isTierRm99();
 let pesanSukses = '';
 if(k === 'dapurs'){
-if(db.dapurs.length >= JATAH.maxDapur){ if(isTrial){ alert('Kuota Dapur paket TRIAL penuh (' + db.dapurs.length + '/' + JATAH.maxDapur + ').'); } else if(confirm('Kuota Dapur habis (' + db.dapurs.length + '/' + JATAH.maxDapur + '). Tambah kuota?')){ beliTambah('dapur'); } return; }
+if(db.dapurs.length >= JATAH.maxDapur){ if(isTrial){ alert(TT('bos_kuota_dapur_penuh','Kuota Dapur paket TRIAL penuh') + ' (' + db.dapurs.length + '/' + JATAH.maxDapur + ').'); } else if(confirm(TT('bos_kuota_dapur_habis','Kuota Dapur habis') + ' (' + db.dapurs.length + '/' + JATAH.maxDapur + '). ' + TT('bos_tanya_tambah_kuota','Tambah kuota?'))){ beliTambah('dapur'); } return; }
 let inp = document.getElementById('inDapur');
 let v = (inp ? inp.value : '').trim();
-if(!v){ tampilFeedbackBos('error', 'Isi dulu nama dapur!'); alert('Isi dulu nama dapur!'); if(inp && typeof inp.focus === 'function') inp.focus(); return; }
-if(db.dapurs.some(d => d.nama.toLowerCase() === v.toLowerCase())){ tampilFeedbackBos('error', 'Nama dapur "' + v + '" sudah ada!'); return alert('Nama dapur "' + v + '" sudah ada!'); }
-setBtnBusy(btn, true, 'Menyimpan...');
-tampilFeedbackBos('loading', 'Menambahkan dapur "' + v + '"...');
+if(!v){ let msgD = TT('bos_isi_nama_dapur','Isi dulu nama dapur!'); tampilFeedbackBos('error', msgD); alert(msgD); if(inp && typeof inp.focus === 'function') inp.focus(); return; }
+if(db.dapurs.some(d => d.nama.toLowerCase() === v.toLowerCase())){ let msgDup = TT('bos_nama_dapur_ada_a','Nama dapur "') + v + TT('bos_sudah_ada_b','" sudah ada!'); tampilFeedbackBos('error', msgDup); return alert(msgDup); }
+setBtnBusy(btn, true, TT('bos_menyimpan','Menyimpan...'));
+tampilFeedbackBos('loading', TT('bos_menambah_dapur','Menambahkan dapur') + ' "' + v + '"...');
 try{
 await addDoc('dapurs', { nama: v });
 await tulisLog('TAMBAH_DAPUR', v, '', '');
 if(inp) inp.value = '';
-pesanSukses = 'Dapur "' + v + '" berhasil ditambahkan.';
+pesanSukses = TT('dapur','Dapur') + ' "' + v + '" ' + TT('bos_berhasil_ditambah','berhasil ditambahkan.');
 if((await loadAll(() => { renderRakit(); hitungOmset(); })) === false) return;
 tampilFeedbackBos('success', pesanSukses);
 alert(pesanSukses);
-}catch(e){ tanganiErrorBos(e, 'Gagal tambah dapur', btn); }
+}catch(e){ tanganiErrorBos(e, TT('bos_gagal_tambah_dapur','Gagal tambah dapur'), btn); }
 finally{ setBtnBusy(btn, false); }
 return;
 }
 if(k === 'mejas'){
-if(db.mejas.length >= JATAH.maxMeja){ if(isTrial || rm99){ alert('Kuota Meja penuh.'); } else if(confirm('Kuota Meja habis (' + db.mejas.length + '/' + JATAH.maxMeja + '). Tambah kuota?')){ beliTambah('meja'); } return; }
+if(db.mejas.length >= JATAH.maxMeja){ if(isTrial || rm99){ alert(TT('bos_kuota_meja_penuh','Kuota Meja penuh.')); } else if(confirm(TT('bos_kuota_meja_habis','Kuota Meja habis') + ' (' + db.mejas.length + '/' + JATAH.maxMeja + '). ' + TT('bos_tanya_tambah_kuota','Tambah kuota?'))){ beliTambah('meja'); } return; }
 let inp = document.getElementById('inMeja');
 let v = (inp ? inp.value : '').trim();
-if(!v){ tampilFeedbackBos('error', 'Isi dulu nama meja!'); alert('Isi dulu nama meja!'); if(inp && typeof inp.focus === 'function') inp.focus(); return; }
-if(db.mejas.some(m => m.nama.toLowerCase() === v.toLowerCase())){ tampilFeedbackBos('error', 'Nama meja "' + v + '" sudah ada!'); return alert('Nama meja "' + v + '" sudah ada!'); }
-setBtnBusy(btn, true, 'Menyimpan...');
-tampilFeedbackBos('loading', 'Menambahkan meja "' + v + '"...');
+if(!v){ let msgM = TT('bos_isi_nama_meja','Isi dulu nama meja!'); tampilFeedbackBos('error', msgM); alert(msgM); if(inp && typeof inp.focus === 'function') inp.focus(); return; }
+if(db.mejas.some(m => m.nama.toLowerCase() === v.toLowerCase())){ let msgDup = TT('bos_nama_meja_ada_a','Nama meja "') + v + TT('bos_sudah_ada_b','" sudah ada!'); tampilFeedbackBos('error', msgDup); return alert(msgDup); }
+setBtnBusy(btn, true, TT('bos_menyimpan','Menyimpan...'));
+tampilFeedbackBos('loading', TT('bos_menambah_meja','Menambahkan meja') + ' "' + v + '"...');
 try{
 await addDoc('mejas', { nama: v });
 await tulisLog('TAMBAH_MEJA', v, '', '');
 if(inp) inp.value = '';
-pesanSukses = 'Meja "' + v + '" berhasil ditambahkan.';
+pesanSukses = TT('meja','Meja') + ' "' + v + '" ' + TT('bos_berhasil_ditambah','berhasil ditambahkan.');
 if((await loadAll(() => { renderRakit(); hitungOmset(); })) === false) return;
 tampilFeedbackBos('success', pesanSukses);
 alert(pesanSukses);
-}catch(e){ tanganiErrorBos(e, 'Gagal tambah meja', btn); }
+}catch(e){ tanganiErrorBos(e, TT('bos_gagal_tambah_meja','Gagal tambah meja'), btn); }
 finally{ setBtnBusy(btn, false); }
 return;
 }
@@ -2674,32 +2684,32 @@ if(k === 'stafs'){
 let inpNama = document.getElementById('inStaf');
 let v = (inpNama ? inpNama.value : '').trim();
 let p = (document.getElementById('inStafPeran') || {}).value || 'Pelayan';
-if(!v){ tampilFeedbackBos('error', 'Isi dulu nama staf!'); alert('Isi dulu nama staf!'); if(inpNama && typeof inpNama.focus === 'function') inpNama.focus(); return; }
+if(!v){ let msgS = TT('bos_isi_nama_staf','Isi dulu nama staf!'); tampilFeedbackBos('error', msgS); alert(msgS); if(inpNama && typeof inpNama.focus === 'function') inpNama.focus(); return; }
 let pinEl = p === 'Dapur' ? document.getElementById('inStafPinDapur') : document.getElementById('inStafPin');
 let pin = (pinEl ? pinEl.value : '').trim();
 let dapurStaf = p === 'Dapur' ? ((document.getElementById('inStafDapur') || {}).value || '') : '';
-if(!pin){ tampilFeedbackBos('error', 'Isi dulu PIN staf 4 angka!'); alert('Isi dulu PIN staf 4 angka!'); if(pinEl && typeof pinEl.focus === 'function') pinEl.focus(); return; }
+if(!pin){ let msgP = TT('bos_isi_pin_staf_4','Isi dulu PIN staf 4 angka!'); tampilFeedbackBos('error', msgP); alert(msgP); if(pinEl && typeof pinEl.focus === 'function') pinEl.focus(); return; }
 if(!/^\d{4}$/.test(pin)){ let m = TT('pin_wajib_4','PIN Staf wajib 4 angka!'); tampilFeedbackBos('error', m); return alert(m); }
-if(p === 'Dapur' && !dapurStaf){ tampilFeedbackBos('error', 'Isi dulu / pilih Dapur untuk staf ini!'); return alert('Isi dulu / pilih Dapur untuk staf ini!'); }
+if(p === 'Dapur' && !dapurStaf){ let msgD = TT('bos_pilih_dapur_staf','Isi dulu / pilih Dapur untuk staf ini!'); tampilFeedbackBos('error', msgD); return alert(msgD); }
 let hitung = db.stafs.filter(s => s.p === p).length; let max = p === 'Pelayan' ? JATAH.maxPelayan : p === 'Kasir' ? JATAH.maxKasir : p === 'Dapur' ? JATAH.maxStafDapur : 99;
-if(hitung >= max){ if(!isTrial && (p === 'Pelayan' || p === 'Kasir')){ if(confirm('Kuota ' + p + ' habis (' + hitung + '/' + max + '). Tambah kuota?')) beliTambah(p.toLowerCase()); } else { alert('Kuota ' + p + ' habis (' + hitung + '/' + max + ').'); } return; }
-setBtnBusy(btn, true, 'Menyimpan...');
-tampilFeedbackBos('loading', 'Menambahkan staf "' + v + '"...');
+if(hitung >= max){ if(!isTrial && (p === 'Pelayan' || p === 'Kasir')){ if(confirm(TT('bos_kuota_lbl','Kuota') + ' ' + p + ' ' + TT('bos_kuota_staf_habis','habis') + ' (' + hitung + '/' + max + '). ' + TT('bos_tanya_tambah_kuota','Tambah kuota?'))) beliTambah(p.toLowerCase()); } else { alert(TT('bos_kuota_lbl','Kuota') + ' ' + p + ' ' + TT('bos_kuota_staf_habis','habis') + ' (' + hitung + '/' + max + ').'); } return; }
+setBtnBusy(btn, true, TT('bos_menyimpan','Menyimpan...'));
+tampilFeedbackBos('loading', TT('bos_menambah_staf','Menambahkan staf') + ' "' + v + '"...');
 try{
 await addDoc('stafs', { nama: v, peran: p, pin: pin, dapur: dapurStaf });
 if(inpNama) inpNama.value = '';
 if(pinEl) pinEl.value = '';
 await tulisLog('TAMBAH_STAF', v + ' - ' + p + (dapurStaf ? ' - ' + dapurStaf : ''), '', '');
-pesanSukses = 'Staf "' + v + '" berhasil ditambahkan.';
+pesanSukses = TT('staf','Staf') + ' "' + v + '" ' + TT('bos_berhasil_ditambah','berhasil ditambahkan.');
 if((await loadAll(() => { renderRakit(); hitungOmset(); })) === false) return;
 tampilFeedbackBos('success', pesanSukses);
 alert(pesanSukses);
-}catch(e){ tanganiErrorBos(e, 'Gagal tambah staf', btn); }
+}catch(e){ tanganiErrorBos(e, TT('bos_gagal_tambah_staf','Gagal tambah staf'), btn); }
 finally{ setBtnBusy(btn, false); }
 return;
 }
 if(k === 'menus'){
-if(db.menus.length >= JATAH.maxMenu){ if(isTrial || rm99){ alert('Kuota Menu penuh.'); } else if(confirm('Kuota Menu habis (' + db.menus.length + '/' + JATAH.maxMenu + '). Tambah kuota?')){ beliTambah('menu'); } return; }
+if(db.menus.length >= JATAH.maxMenu){ if(isTrial || rm99){ alert(TT('bos_kuota_menu_penuh','Kuota Menu penuh.')); } else if(confirm(TT('bos_kuota_menu_habis','Kuota Menu habis') + ' (' + db.menus.length + '/' + JATAH.maxMenu + '). ' + TT('bos_tanya_tambah_kuota','Tambah kuota?'))){ beliTambah('menu'); } return; }
 let nEl = document.getElementById('inMenuNama');
 let hEl = document.getElementById('inMenuHarga');
 let moEl = document.getElementById('inMenuModal');
@@ -2710,10 +2720,10 @@ let mo = 0;
 let caraElPre = document.querySelector('input[name="inMenuCaraStok"]:checked');
 if(!caraElPre || caraElPre.value !== 'resep') mo = Math.max(0, toAngka(moEl ? moEl.value : ''));
 let d = dEl ? dEl.value : '';
-if(!n){ tampilFeedbackBos('error', 'Isi dulu nama menu!'); alert('Isi dulu nama menu!'); if(nEl && typeof nEl.focus === 'function') nEl.focus(); return; }
-if(h <= 0){ tampilFeedbackBos('error', 'Isi dulu harga jual (> 0)!'); alert('Isi dulu harga jual (> 0)!'); if(hEl && typeof hEl.focus === 'function') hEl.focus(); return; }
-if(!d){ tampilFeedbackBos('error', 'Buat Dapur dulu!'); alert('Buat Dapur dulu!'); return; }
-if(db.menus.some(m => m.n.toLowerCase() === n.toLowerCase())){ tampilFeedbackBos('error', 'Nama menu "' + n + '" sudah ada!'); return alert('Nama menu "' + n + '" sudah ada!'); }
+if(!n){ let msgN = TT('bos_isi_nama_menu','Isi dulu nama menu!'); tampilFeedbackBos('error', msgN); alert(msgN); if(nEl && typeof nEl.focus === 'function') nEl.focus(); return; }
+if(h <= 0){ let msgH = TT('bos_isi_harga_positif','Isi dulu harga jual (> 0)!'); tampilFeedbackBos('error', msgH); alert(msgH); if(hEl && typeof hEl.focus === 'function') hEl.focus(); return; }
+if(!d){ let msgD = TT('bos_buat_dapur_dulu','Buat Dapur dulu!'); tampilFeedbackBos('error', msgD); alert(msgD); return; }
+if(db.menus.some(m => m.n.toLowerCase() === n.toLowerCase())){ let msgDup = TT('bos_nama_menu_ada_a','Nama menu "') + n + TT('bos_sudah_ada_b','" sudah ada!'); tampilFeedbackBos('error', msgDup); return alert(msgDup); }
 let caraEl = document.querySelector('input[name="inMenuCaraStok"]:checked');
 let caraStok = caraEl ? String(caraEl.value || '').trim() : '';
 if(caraStok !== 'porsi' && caraStok !== 'resep'){
@@ -2727,16 +2737,16 @@ let discEl = document.getElementById('inMenuDiskon');
 let varEl = document.getElementById('inMenuVarian');
 let imgEl = document.getElementById('inMenuGambar');
 let stok = caraStok === 'resep' ? 0 : (stokEl && stokEl.value !== '' ? parseInt(stokEl.value, 10) : 0);
-if(isNaN(stok) || stok < 0){ tampilFeedbackBos('error', 'Stok awal tidak valid!'); return alert('Stok awal tidak valid!'); }
+if(isNaN(stok) || stok < 0){ let msgSt = TT('bos_stok_awal_invalid','Stok awal tidak valid!'); tampilFeedbackBos('error', msgSt); return alert(msgSt); }
 let disc = discEl && discEl.value !== '' ? parseInt(discEl.value, 10) : 0;
-if(isNaN(disc) || disc < 0 || disc > 100){ tampilFeedbackBos('error', 'Diskon harus 0 - 100%!'); return alert('Diskon harus 0 - 100%!'); }
+if(isNaN(disc) || disc < 0 || disc > 100){ let msgDc = TT('bos_diskon_invalid','Diskon harus 0 - 100%!'); tampilFeedbackBos('error', msgDc); return alert(msgDc); }
 let imgVal = imgEl ? imgEl.value.trim() : '';
 if(imgVal) setMenuImg(n, imgVal);
 let tampilSisaEl = document.getElementById('inMenuTampilSisa');
 let tampilSisa = (caraStok === 'porsi' && tampilSisaEl && tampilSisaEl.checked) ? 1 : 0;
 let menuPayload = { nama: n, harga: Math.round(h), modal: Math.round(mo), dapur: d, kategori: 'Makanan', stok: stok, diskon: disc, cara_stok: caraStok, tampil_sisa_katalog: tampilSisa };
-setBtnBusy(btn, true, 'Menyimpan...');
-tampilFeedbackBos('loading', 'Menambahkan menu "' + n + '"...');
+setBtnBusy(btn, true, TT('bos_menyimpan','Menyimpan...'));
+tampilFeedbackBos('loading', TT('bos_menambah_menu','Menambahkan menu') + ' "' + n + '"...');
 try{
 if(imgVal){
   try{ await addDoc('menus', { ...menuPayload, foto_url: imgVal }); }
@@ -2760,11 +2770,11 @@ if(nEl) nEl.value = ''; if(hEl) hEl.value = ''; if(moEl) moEl.value = '';
 if(stokEl) stokEl.value = ''; if(discEl) discEl.value = ''; if(varEl) varEl.value = ''; if(imgEl) imgEl.value = '';
 document.querySelectorAll('input[name="inMenuCaraStok"]').forEach(function(r){ r.checked = false; });
 onChangeCaraStokMenu();
-pesanSukses = 'Menu "' + n + '" berhasil ditambahkan.';
+pesanSukses = TT('menu','Menu') + ' "' + n + '" ' + TT('bos_berhasil_ditambah','berhasil ditambahkan.');
 if((await loadAll(() => { renderRakit(); hitungOmset(); })) === false) return;
 tampilFeedbackBos('success', pesanSukses);
 alert(pesanSukses);
-}catch(e){ tanganiErrorBos(e, 'Gagal tambah menu', btn); }
+}catch(e){ tanganiErrorBos(e, TT('bos_gagal_tambah_menu','Gagal tambah menu'), btn); }
 finally{ setBtnBusy(btn, false); }
 }
 }
@@ -2821,7 +2831,7 @@ async function toggleTampilSisaKatalog(menuId, checked, cbEl){
     tampilFeedbackBos('success', (m.n || m.nama || '') + ' • ' + TT('tampilkan_sisa_katalog', 'Tampilkan sisa di katalog'));
   }catch(e){
     if(cbEl) cbEl.checked = !checked;
-    tanganiErrorBos(e, 'Gagal ubah saklar sisa katalog', null);
+    tanganiErrorBos(e, TT('bos_gagal_ubah_sisa','Gagal ubah saklar sisa katalog'), null);
   }
 }
 async function toggleMenuHabisBos(menuId, habis, btnEl){
@@ -2831,29 +2841,29 @@ async function toggleMenuHabisBos(menuId, habis, btnEl){
     await apiPost('/api/menu/habis', { kode_warung: KODE, menu_id: menuId, habis: !!habis });
     if((await loadAll(() => { renderRakit(); hitungOmset(); }, 'menus')) === false) return;
     tampilFeedbackBos('success', m.n + ' • ' + (habis ? TT('menu_ditandai_habis', 'Ditandai habis') : TT('buka_lagi', 'Buka lagi')));
-  }catch(e){ tanganiErrorBos(e, 'Gagal ubah status habis menu', btnEl); }
+  }catch(e){ tanganiErrorBos(e, TT('bos_gagal_ubah_habis','Gagal ubah status habis menu'), btnEl); }
   finally{ setBtnBusy(btnEl, false); }
 }
 async function hapus(k, id, btnEl){
 let btn = resolveActionBtn(btnEl);
-if(!k || !id){ alert('Data yang akan dihapus tidak ditemukan.'); return; }
+if(!k || !id){ alert(TT('bos_hapus_tidak_ditemukan','Data yang akan dihapus tidak ditemukan.')); return; }
 let nama = '', lama = '';
 if(k === 'menus'){ let m = db.menus.find(x => x.id === id); if(m){ nama = m.n; lama = FM(m.h); } }
 if(k === 'dapurs'){ let m = db.dapurs.find(x => x.id === id); if(m) nama = m.nama; }
 if(k === 'mejas'){ let m = db.mejas.find(x => x.id === id); if(m) nama = m.nama; }
 if(k === 'stafs'){ let m = db.stafs.find(x => x.id === id); if(m) nama = m.n; }
 if(!confirm(TT('hapus','Hapus') + (nama ? ' "' + nama + '"' : '') + '?')) return;
-setBtnBusy(btn, true, 'Menghapus...');
-tampilFeedbackBos('loading', 'Menghapus ' + (nama || k) + '...');
+setBtnBusy(btn, true, TT('bos_menghapus','Menghapus...'));
+tampilFeedbackBos('loading', TT('bos_menghapus','Menghapus') + ' ' + (nama || k) + '...');
 try{
 await delDoc(k, id);
 await tulisLog('HAPUS ' + k.toUpperCase(), nama + ' ' + lama, '', '');
 if((await loadAll(() => { renderRakit(); hitungOmset(); })) === false) return;
-let msg = (nama || 'Data') + ' berhasil dihapus.';
+let msg = (nama || 'Data') + ' ' + TT('bos_berhasil_dihapus','berhasil dihapus.');
 tampilFeedbackBos('success', msg);
 alert(msg);
 }catch(e){
-tanganiErrorBos(e, 'Gagal hapus ' + (nama || k), btn);
+tanganiErrorBos(e, TT('bos_gagal_hapus','Gagal hapus') + ' ' + (nama || k), btn);
 }finally{
 setBtnBusy(btn, false);
 }
@@ -2861,9 +2871,9 @@ setBtnBusy(btn, false);
 async function editMenu(id, btnEl){
 let btn = resolveActionBtn(btnEl);
 let l = db.menus.find(x => x.id === id);
-if(!l){ alert('Menu tidak ditemukan.'); return; }
-let nama = prompt(TT('nama_menu','Nama') + ':', l.n); if(nama === null) return; if(!nama.trim()){ tampilFeedbackBos('error', 'Isi dulu nama menu!'); return alert('Isi dulu nama menu!'); }
-let hRaw = prompt(TT('harga_jual','Harga') + ':', l.h); if(hRaw === null) return; if(!String(hRaw).trim()){ tampilFeedbackBos('error', 'Isi dulu harga menu!'); return alert('Isi dulu harga menu!'); } let h = toAngka(hRaw); if(isNaN(h) || h <= 0){ tampilFeedbackBos('error', 'Harga harus lebih dari 0!'); return alert('Harga harus lebih dari 0!'); }
+if(!l){ alert(TT('bos_menu_tidak_ditemukan','Menu tidak ditemukan.')); return; }
+let nama = prompt(TT('nama_menu','Nama') + ':', l.n); if(nama === null) return; if(!nama.trim()){ let m1 = TT('bos_isi_nama_menu','Isi dulu nama menu!'); tampilFeedbackBos('error', m1); return alert(m1); }
+let hRaw = prompt(TT('harga_jual','Harga') + ':', l.h); if(hRaw === null) return; if(!String(hRaw).trim()){ let m2 = TT('bos_isi_harga_menu','Isi dulu harga menu!'); tampilFeedbackBos('error', m2); return alert(m2); } let h = toAngka(hRaw); if(isNaN(h) || h <= 0){ let m3 = TT('bos_harga_lebih_0','Harga harus lebih dari 0!'); tampilFeedbackBos('error', m3); return alert(m3); }
 let isResepEdit = l.cara_stok === 'resep';
 let mo = isResepEdit ? (l.modal || 0) : null;
 if(!isResepEdit){
@@ -2871,17 +2881,17 @@ if(!isResepEdit){
 }
 let stok = isResepEdit ? 0 : null;
 if(!isResepEdit){
-  let stokRaw = prompt(TT('stok','Stok') + ':', l.stok); if(stokRaw === null) return; if(!String(stokRaw).trim()){ tampilFeedbackBos('error', 'Isi dulu stok menu!'); return alert('Isi dulu stok menu!'); } stok = parseInt(stokRaw, 10); if(isNaN(stok) || stok < 0){ tampilFeedbackBos('error', 'Stok tidak valid!'); return alert('Stok tidak valid!'); }
+  let stokRaw = prompt(TT('stok','Stok') + ':', l.stok); if(stokRaw === null) return; if(!String(stokRaw).trim()){ let m4 = TT('bos_isi_stok_menu','Isi dulu stok menu!'); tampilFeedbackBos('error', m4); return alert(m4); } stok = parseInt(stokRaw, 10); if(isNaN(stok) || stok < 0){ let m5 = TT('bos_stok_invalid','Stok tidak valid!'); tampilFeedbackBos('error', m5); return alert(m5); }
 }
-let discRaw = prompt('Diskon %:', l.diskon || 0); if(discRaw === null) return; let disc = String(discRaw).trim() === '' ? 0 : parseInt(discRaw, 10); if(isNaN(disc) || disc < 0 || disc > 100){ tampilFeedbackBos('error', 'Diskon harus 0 - 100%!'); return alert('Diskon harus 0 - 100%!'); }
-let d = prompt(TT('dapur','Dapur') + ':', l.d); if(d === null) return; if(!d.trim()){ tampilFeedbackBos('error', 'Isi dulu nama dapur!'); return alert('Isi dulu nama dapur!'); }
+let discRaw = prompt(TT('bos_diskon_prompt','Diskon %:'), l.diskon || 0); if(discRaw === null) return; let disc = String(discRaw).trim() === '' ? 0 : parseInt(discRaw, 10); if(isNaN(disc) || disc < 0 || disc > 100){ let m6 = TT('bos_diskon_invalid','Diskon harus 0 - 100%!'); tampilFeedbackBos('error', m6); return alert(m6); }
+let d = prompt(TT('dapur','Dapur') + ':', l.d); if(d === null) return; if(!d.trim()){ let m7 = TT('bos_isi_nama_dapur','Isi dulu nama dapur!'); tampilFeedbackBos('error', m7); return alert(m7); }
 let curVarStr = (typeof window.getMenuVarianList === 'function' && typeof window.formatMenuVarianString === 'function')
 ? window.formatMenuVarianString(window.getMenuVarianList(l.n, KODE))
 : '';
 let varRaw = prompt(TT('varian_opsional','Varian / Topping (opsional):'), curVarStr);
 let newName = nama.trim();
-setBtnBusy(btn, true, 'Menyimpan...');
-tampilFeedbackBos('loading', 'Menyimpan perubahan menu "' + newName + '"...');
+setBtnBusy(btn, true, TT('bos_menyimpan','Menyimpan...'));
+tampilFeedbackBos('loading', TT('bos_menyimpan_menu','Menyimpan perubahan menu') + ' "' + newName + '"...');
 try{
 let updPayload = isResepEdit
   ? { nama: newName, harga: Math.round(h), dapur: d.trim(), diskon: disc }
@@ -2897,11 +2907,11 @@ await window.simpanMenuVarianKeServer(vMap, KODE);
 }
 await tulisLog('EDIT_MENU', l.n + ' harga ' + l.h + ' -> ' + h + ' modal ' + l.modal + ' -> ' + mo + ' stok ' + l.stok + ' -> ' + stok + ' diskon ' + l.diskon + '% -> ' + disc + '% dapur ' + l.d + ' -> ' + d.trim(), String(l.h), String(h));
 if((await loadAll(() => { renderRakit(); hitungOmset(); })) === false) return;
-let msg = 'Menu "' + newName + '" berhasil diperbarui.';
+let msg = TT('menu','Menu') + ' "' + newName + '" ' + TT('bos_berhasil_diubah','berhasil diperbarui.');
 tampilFeedbackBos('success', msg);
 alert(msg);
 }catch(e){
-tanganiErrorBos(e, 'Gagal edit menu', btn);
+tanganiErrorBos(e, TT('bos_gagal_edit_menu','Gagal edit menu'), btn);
 }finally{
 setBtnBusy(btn, false);
 }
@@ -2909,22 +2919,22 @@ setBtnBusy(btn, false);
 async function tambahStok(id, btnEl){
 let btn = resolveActionBtn(btnEl);
 let l = db.menus.find(x => x.id === id);
-if(!l){ alert('Menu tidak ditemukan.'); return; }
-let raw = prompt('Tambah stok ' + l.n + ' sebanyak?', '20'); if(raw === null) return;
-if(!String(raw).trim()){ tampilFeedbackBos('error', 'Isi dulu jumlah stok!'); return alert('Isi dulu jumlah stok!'); }
-let t = parseInt(raw, 10); if(isNaN(t) || t <= 0){ tampilFeedbackBos('error', 'Jumlah stok harus lebih dari 0!'); return alert('Jumlah stok harus lebih dari 0!'); }
+if(!l){ alert(TT('bos_menu_tidak_ditemukan','Menu tidak ditemukan.')); return; }
+let raw = prompt(TT('bos_prompt_tambah_stok_a','Tambah stok ') + l.n + TT('bos_prompt_tambah_stok_b',' sebanyak?'), '20'); if(raw === null) return;
+if(!String(raw).trim()){ let m1 = TT('bos_isi_jumlah_stok','Isi dulu jumlah stok!'); tampilFeedbackBos('error', m1); return alert(m1); }
+let t = parseInt(raw, 10); if(isNaN(t) || t <= 0){ let m2 = TT('bos_jumlah_stok_positif','Jumlah stok harus lebih dari 0!'); tampilFeedbackBos('error', m2); return alert(m2); }
 let baru = (l.stok || 0) + t;
-setBtnBusy(btn, true, 'Menyimpan...');
-tampilFeedbackBos('loading', 'Menambah stok "' + l.n + '"...');
+setBtnBusy(btn, true, TT('bos_menyimpan','Menyimpan...'));
+tampilFeedbackBos('loading', TT('bos_menambah_stok','Menambah stok') + ' "' + l.n + '"...');
 try{
 await updDoc('menus', id, { stok: baru });
 await tulisLog('TAMBAH_STOK', l.n + ' stok ' + l.stok + ' -> ' + baru + ' (+' + t + ')', '', '');
 if((await loadAll(() => { renderRakit(); hitungOmset(); })) === false) return;
-let msg = 'Stok "' + l.n + '" berhasil ditambah menjadi ' + baru + '.';
+let msg = TT('stok','Stok') + ' "' + l.n + '" -> ' + baru + '.';
 tampilFeedbackBos('success', msg);
 alert(msg);
 }catch(e){
-tanganiErrorBos(e, 'Gagal tambah stok', btn);
+tanganiErrorBos(e, TT('bos_gagal_tambah_stok','Gagal tambah stok'), btn);
 }finally{
 setBtnBusy(btn, false);
 }
@@ -2932,32 +2942,32 @@ setBtnBusy(btn, false);
 async function editStaf(id, btnEl){
 let btn = resolveActionBtn(btnEl);
 let s = db.stafs.find(x => x.id === id);
-if(!s){ alert('Staf tidak ditemukan.'); return; }
-let pin = prompt('PIN baru 4 angka untuk ' + s.n + ' (' + s.p + ')' + (s.p === 'Dapur' ? ' (kosongkan jika tidak ganti):' : ':'), '');
+if(!s){ alert(TT('bos_staf_tidak_ditemukan','Staf tidak ditemukan.')); return; }
+let pin = prompt(TT('bos_prompt_pin_staf','PIN baru 4 angka untuk') + ' ' + s.n + ' (' + s.p + ')' + (s.p === 'Dapur' ? ' ' + TT('bos_prompt_pin_kosong','(kosongkan jika tidak ganti):') : ':'), '');
 if(pin === null) return;
 pin = pin.trim();
-if(!pin && s.p !== 'Dapur'){ tampilFeedbackBos('error', 'Isi dulu PIN staf 4 angka!'); return alert('Isi dulu PIN staf 4 angka!'); }
+if(!pin && s.p !== 'Dapur'){ let m1 = TT('bos_isi_pin_staf_4','Isi dulu PIN staf 4 angka!'); tampilFeedbackBos('error', m1); return alert(m1); }
 if(pin && !/^\d{4}$/.test(pin)){ let m = TT('pin_wajib_4','PIN 4 angka!'); tampilFeedbackBos('error', m); return alert(m); }
 let dapur = s.dapur || '';
 if(s.p === 'Dapur'){
-dapur = prompt('Dapur untuk ' + s.n + ':', s.dapur || '');
+dapur = prompt(TT('bos_prompt_dapur_untuk','Dapur untuk') + ' ' + s.n + ':', s.dapur || '');
 if(dapur === null) return;
-if(!dapur.trim()){ tampilFeedbackBos('error', 'Isi dulu dapur untuk staf Dapur!'); return alert('Isi dulu dapur untuk staf Dapur!'); }
+if(!dapur.trim()){ let m2 = TT('bos_pilih_dapur_staf','Isi dulu dapur untuk staf Dapur!'); tampilFeedbackBos('error', m2); return alert(m2); }
 dapur = dapur.trim();
 }
 let patch = { dapur: dapur };
 if(pin) patch.pin = pin;
-setBtnBusy(btn, true, 'Menyimpan...');
-tampilFeedbackBos('loading', 'Menyimpan perubahan staf "' + s.n + '"...');
+setBtnBusy(btn, true, TT('bos_menyimpan','Menyimpan...'));
+tampilFeedbackBos('loading', TT('bos_menyimpan','Menyimpan...') + ' "' + s.n + '"');
 try{
 await updDoc('stafs', id, patch);
 await tulisLog('EDIT_STAF', s.n + (pin ? ' PIN diubah' : '') + (dapur ? ', dapur -> ' + dapur : ''), '', '');
 if((await loadAll(() => { renderRakit(); hitungOmset(); })) === false) return;
-let msg = 'Data staf "' + s.n + '" berhasil diperbarui.';
+let msg = TT('staf','Staf') + ' "' + s.n + '" ' + TT('bos_berhasil_diubah','berhasil diperbarui.');
 tampilFeedbackBos('success', msg);
 alert(msg);
 }catch(e){
-tanganiErrorBos(e, 'Gagal edit staf', btn);
+tanganiErrorBos(e, TT('bos_gagal_tambah_staf','Gagal edit staf'), btn);
 }finally{
 setBtnBusy(btn, false);
 }
@@ -3052,7 +3062,7 @@ if(isResep){
     modalInfoHtml = `<span class="text-danger"><b>${esc(TT('modal_belum_ada_resep', 'Modal: belum ada resep'))}</b></span>`;
   } else {
     let kurangTxt = Array.isArray(x.modal_bahan_kurang) && x.modal_bahan_kurang.length ? ' (' + x.modal_bahan_kurang.join(', ') + ')' : '';
-    modalInfoHtml = `<span class="text-danger" title="${esc('Harga bahan belum lengkap' + kurangTxt)}"><b>⚠ ${esc(TT('harga_bahan_belum_lengkap', 'harga bahan belum lengkap'))}${esc(kurangTxt)}</b></span>`;
+    modalInfoHtml = `<span class="text-danger" title="${esc(TT('harga_bahan_belum_lengkap', 'harga bahan belum lengkap') + kurangTxt)}"><b>⚠ ${esc(TT('harga_bahan_belum_lengkap', 'harga bahan belum lengkap'))}${esc(kurangTxt)}</b></span>`;
   }
 } else {
   modalInfoHtml = `${TT('modal','Modal')} ${FM(x.modal || 0)}`;
@@ -3101,12 +3111,12 @@ updateCekOtomatis();
 }
 function getQrSrc(i){ let img = document.querySelector('#qrBox' + i + ' img'); if(img && img.src) return img.src; let canvas = document.querySelector('#qrBox' + i + ' canvas'); return canvas ? canvas.toDataURL('image/png') : ''; }
 function printSatuQR(i){
-let it = qrItems()[i]; if(!it) return; let src = getQrSrc(i); let w = window.open('', '_blank'); if(!w) return alert('Popup diblokir browser. Izinkan popup untuk mencetak QR.');
+let it = qrItems()[i]; if(!it) return; let src = getQrSrc(i); let w = window.open('', '_blank'); if(!w) return alert(TT('bos_popup_diblokir','Popup diblokir browser. Izinkan popup untuk mencetak QR.'));
 w.document.write('<html><head><title>' + esc(it.judul) + '</title></head><body style="text-align:center;font-family:sans-serif"><h1>' + esc(it.judul) + '</h1><p>' + esc(it.sub) + ' • ' + esc(KODE) + '</p><img src="' + src + '" style="width:300px;height:300px"><p>Scan untuk buka ' + esc(it.judul) + '</p></body></html>'); w.document.close(); setTimeout(function(){ w.print(); }, 500);
 }
 function printSemuaQR(){
 let items = qrItems(); let html = items.map((it, i) => { let src = getQrSrc(i); return '<div style="display:inline-block;width:45%;border:2px dashed #999;margin:10px;padding:14px;text-align:center"><h2>' + esc(it.judul) + '</h2><p>' + esc(it.sub) + ' • ' + esc(KODE) + '</p><img src="' + src + '" style="width:220px;height:220px"><p>Scan untuk buka ' + esc(it.judul) + '</p></div>'; }).join('');
-let w = window.open('', '_blank'); if(!w) return alert('Popup diblokir browser. Izinkan popup untuk mencetak QR.');
+let w = window.open('', '_blank'); if(!w) return alert(TT('bos_popup_diblokir','Popup diblokir browser. Izinkan popup untuk mencetak QR.'));
 w.document.write('<html><head><title>QR ' + esc(KODE) + '</title></head><body style="text-align:center;font-family:sans-serif">' + html + '</body></html>'); w.document.close(); setTimeout(function(){ w.print(); }, 500);
 }
 function renderRingkasanAtasBos(hargaMap){
@@ -3458,22 +3468,22 @@ laporanTerakhir = { omset: omsetHari, order: orderHari, modal: modalHari, untung
 async function ubahStatusBos(id, statusBaru, btnEl){
 let btn = resolveActionBtn(btnEl);
 let o = db.orders.find(x => x.id === id);
-if(!o){ alert('Order tidak ditemukan.'); return; }
-if(o.status === 'selesai'){ alert('Order sudah SELESAI dan terkunci.'); return; }
-if(o.status === 'batal'){ alert('Order sudah dibatalkan.'); return; }
-if(o.status === statusBaru){ tampilFeedbackBos('success', 'Status order sudah "' + statusBaru + '".'); alert('Status order sudah "' + statusBaru + '".'); return; }
+if(!o){ alert(TT('bos_order_tidak_ditemukan','Order tidak ditemukan.')); return; }
+if(o.status === 'selesai'){ alert(TT('bos_order_selesai_kunci','Order sudah SELESAI dan terkunci.')); return; }
+if(o.status === 'batal'){ alert(TT('bos_order_sudah_batal','Order sudah dibatalkan.')); return; }
+if(o.status === statusBaru){ let m = TT('bos_order_status_sudah','Status order sudah') + ' "' + statusBaru + '".'; tampilFeedbackBos('success', m); alert(m); return; }
 let lama = o.status;
-setBtnBusy(btn, true, 'Mengubah...');
-tampilFeedbackBos('loading', 'Mengubah status "' + o.menu + '" ke "' + statusBaru + '"...');
+setBtnBusy(btn, true, TT('bos_menyimpan','Mengubah...'));
+tampilFeedbackBos('loading', o.menu + ' -> ' + statusBaru + '...');
 try{
 await updDoc('orders', id, { status: statusBaru });
 await tulisLog('UBAH_STATUS', o.meja + ' - ' + o.menu + ' (' + lama + ' -> ' + statusBaru + ')', lama, statusBaru);
 if((await loadAll(hitungOmset)) === false) return;
-let msg = 'Status "' + o.menu + '" berhasil diubah menjadi "' + statusBaru + '".';
+let msg = '"' + o.menu + '" -> "' + statusBaru + '".';
 tampilFeedbackBos('success', msg);
 alert(msg);
 }catch(e){
-tanganiErrorBos(e, 'Gagal ubah status', btn);
+tanganiErrorBos(e, TT('gagal','Gagal'), btn);
 }finally{
 setBtnBusy(btn, false);
 }
@@ -3481,21 +3491,21 @@ setBtnBusy(btn, false);
 async function selesaiBos(id, btnEl){
 let btn = resolveActionBtn(btnEl);
 let o = db.orders.find(x => x.id === id);
-if(!o){ alert('Order tidak ditemukan.'); return; }
-if(o.status === 'selesai'){ alert('Order sudah berstatus SELESAI.'); return; }
-if(o.status === 'batal'){ alert('Order sudah dibatalkan.'); return; }
+if(!o){ alert(TT('bos_order_tidak_ditemukan','Order tidak ditemukan.')); return; }
+if(o.status === 'selesai'){ alert(TT('bos_order_berstatus_selesai','Order sudah berstatus SELESAI.')); return; }
+if(o.status === 'batal'){ alert(TT('bos_order_sudah_batal','Order sudah dibatalkan.')); return; }
 let m = db.menus.find(x => x.n === o.menu); let totalFinal = o.total > 0 ? o.total : (m ? Math.round((m.h * (100 - (m.diskon || 0)) / 100) * (o.qty || 1) * 100) / 100 : 0);
-setBtnBusy(btn, true, 'Menyelesaikan...');
-tampilFeedbackBos('loading', 'Menyelesaikan order "' + o.menu + '"...');
+setBtnBusy(btn, true, TT('bos_menyimpan','Menyelesaikan...'));
+tampilFeedbackBos('loading', o.menu + '...');
 try{
 await updDoc('orders', id, { status: 'selesai', kasir: o.kasir || 'BOS', bayar: o.bayar || 'Tunai', total: String(totalFinal) });
 await tulisLog('SELESAI_BOS', o.meja + ' - ' + o.menu + ' x' + o.qty + ' ' + FM(totalFinal), o.status, 'selesai');
 if((await loadAll(hitungOmset)) === false) return;
-let msg = 'Order "' + o.menu + '" berhasil diselesaikan.';
+let msg = '"' + o.menu + '" -> ' + TT('selesai','SELESAI') + '.';
 tampilFeedbackBos('success', msg);
 alert(msg);
 }catch(e){
-tanganiErrorBos(e, 'Gagal selesaikan order', btn);
+tanganiErrorBos(e, TT('gagal','Gagal'), btn);
 }finally{
 setBtnBusy(btn, false);
 }
@@ -3503,24 +3513,24 @@ setBtnBusy(btn, false);
 async function batalBos(id, btnEl){
 let btn = resolveActionBtn(btnEl);
 let o = db.orders.find(x => x.id === id);
-if(!o){ alert('Order tidak ditemukan.'); return; }
-if(o.status === 'selesai'){ tampilFeedbackBos('error', 'Order SELESAI terkunci, tidak bisa dibatalkan!'); return alert('Order SELESAI terkunci, tidak bisa dibatalkan!'); }
-if(o.status === 'batal'){ alert('Order sudah berstatus BATAL.'); return; }
+if(!o){ alert(TT('bos_order_tidak_ditemukan','Order tidak ditemukan.')); return; }
+if(o.status === 'selesai'){ let m = TT('bos_order_selesai_tidak_batal','Order SELESAI terkunci, tidak bisa dibatalkan!'); tampilFeedbackBos('error', m); return alert(m); }
+if(o.status === 'batal'){ alert(TT('bos_order_berstatus_batal','Order sudah berstatus BATAL.')); return; }
 let sebab = typeof window.pilihAlasanBatal === 'function'
   ? await window.pilihAlasanBatal({ judul: TT('alasan_batal_order', 'Alasan Batal Order'), deskripsi: o.meja + ' - ' + o.menu + ' x' + o.qty })
   : '';
 if(!sebab) return;
-setBtnBusy(btn, true, 'Membatalkan...');
-tampilFeedbackBos('loading', 'Membatalkan order "' + o.menu + '"...');
+setBtnBusy(btn, true, TT('bos_menyimpan','Membatalkan...'));
+tampilFeedbackBos('loading', o.menu + '...');
 try{
 await updDoc('orders', id, { status: 'batal', sebab: sebab });
 await tulisLog('BATAL_ORDER', o.meja + ' - ' + o.menu + ' x' + o.qty + ' ' + FM(o.total) + ' (' + sebab + ')', o.status, 'batal');
 if((await loadAll(hitungOmset)) === false) return;
-let msg = 'Order "' + o.menu + '" berhasil dibatalkan.';
+let msg = '"' + o.menu + '" -> ' + TT('batal','BATAL') + '.';
 tampilFeedbackBos('success', msg);
 alert(msg);
 }catch(e){
-tanganiErrorBos(e, 'Gagal batalkan order', btn);
+tanganiErrorBos(e, TT('gagal','Gagal'), btn);
 }finally{
 setBtnBusy(btn, false);
 }
@@ -4366,7 +4376,7 @@ async function ubahHargaBahanBos(bahanId, btnEl){
   let sat = String(b.satuan || '').trim();
   let satLbl = sat ? labelSatuanLayar(sat) : 'satuan';
   let cur = (b.harga_beli !== null && b.harga_beli !== undefined && b.harga_beli !== '') ? formatAngkaStok(b.harga_beli) : '';
-  let raw = prompt('Harga beli ' + b.nama + ' per ' + satLbl + ' (kosongkan untuk hapus harga):', cur);
+  let raw = prompt(TT('bos_prompt_harga_beli_a','Harga beli ') + b.nama + TT('bos_prompt_harga_beli_b',' per ') + satLbl + TT('bos_prompt_harga_beli_c',' (kosongkan untuk hapus harga):'), cur);
   if(raw === null) return;
   let trimmed = String(raw).trim();
   let hargaVal = null;
@@ -6358,8 +6368,8 @@ function renderAbsensiBos(data){
   let sumEl = document.getElementById('absensiBosSummary');
   if(sumEl){
     let totalTelat = rekap.reduce((acc, x) => acc + (Number(x.telat_count) || 0), 0);
-    let lbl = (d.dari && d.sampai && d.dari !== d.sampai) ? (d.dari + ' s/d ' + d.sampai) : (d.dari || '-');
-    sumEl.innerText = rekap.length + ' staf hadir • ' + belum.length + ' belum pulang' + (totalTelat > 0 ? ' • ' + totalTelat + 'x telat' : '') + ' • ' + lbl;
+    let lbl = (d.dari && d.sampai && d.dari !== d.sampai) ? (d.dari + ' – ' + d.sampai) : (d.dari || '-');
+    sumEl.innerText = rekap.length + ' ' + TT('absen_staf_hadir','staf hadir') + ' • ' + belum.length + ' ' + TT('absen_belum_pulang_low','belum pulang') + (totalTelat > 0 ? ' • ' + totalTelat + 'x ' + TT('absen_telat_low','telat') : '') + ' • ' + lbl;
   }
 
   let bpWrap = document.getElementById('absensiBelumPulangWrap');
@@ -6370,10 +6380,10 @@ function renderAbsensiBos(data){
       bpList.innerHTML = belum.map(r => `
         <div class="item" style="align-items:center;gap:8px;flex-wrap:wrap">
           <div>
-            <b>${esc(r.nama_staf)}</b> <span class="tag status-badge-err" style="font-size:10px">Belum pulang</span>${Number(r.telat_menit) > 0 ? ' <span class="tag status-badge-err" style="font-size:10px">Telat ' + Math.round(Number(r.telat_menit)) + ' mnt</span>' : ''}<br>
-            <small class="muted">${esc(r.tanggal)} • Masuk ${esc(formatJamAbsenBos(r.jam_masuk, tz))}${r.jadwal_masuk ? ' (Jadwal ' + esc(r.jadwal_masuk) + (r.jadwal_pulang ? '–' + esc(r.jadwal_pulang) : '') + ')' : ''}</small>
+            <b>${esc(r.nama_staf)}</b> <span class="tag status-badge-err" style="font-size:10px">${esc(TT('absen_belum_pulang','Belum Pulang'))}</span>${Number(r.telat_menit) > 0 ? ' <span class="tag status-badge-err" style="font-size:10px">' + esc(TT('absen_telat_cap','Telat')) + ' ' + Math.round(Number(r.telat_menit)) + ' ' + esc(TT('absen_mnt','mnt')) + '</span>' : ''}<br>
+            <small class="muted">${esc(r.tanggal)} • ${esc(TT('absen_masuk_lbl','Masuk'))} ${esc(formatJamAbsenBos(r.jam_masuk, tz))}${r.jadwal_masuk ? ' (' + esc(TT('absen_jadwal_lbl','Jadwal')) + ' ' + esc(r.jadwal_masuk) + (r.jadwal_pulang ? '–' + esc(r.jadwal_pulang) : '') + ')' : ''}</small>
           </div>
-          <button type="button" class="btn-primary no-print" style="min-height:30px;padding:4px 10px;font-size:12px" onclick="bukaKoreksiAbsen('${esc(r.id)}')">Betulkan Jam Pulang</button>
+          <button type="button" class="btn-primary no-print" style="min-height:30px;padding:4px 10px;font-size:12px" onclick="bukaKoreksiAbsen('${esc(r.id)}')">${esc(TT('absen_betulkan_btn','Betulkan Jam Pulang'))}</button>
         </div>
       `).join('');
     }else{
@@ -6388,9 +6398,9 @@ function renderAbsensiBos(data){
       <div class="item" style="align-items:center;gap:8px">
         <div>
           <b>${esc(x.nama_staf)}</b> <small class="muted">(${esc(x.peran || '-')})</small><br>
-          <small class="muted">${x.hari_hadir} hari hadir${x.belum_pulang_count > 0 ? ' • <span class="text-danger">' + x.belum_pulang_count + ' belum pulang</span>' : ''}${Number(x.telat_count) > 0 ? ' • <span class="text-danger">Telat ' + Number(x.telat_count) + 'x (' + Math.round(Number(x.total_telat_menit) || 0) + ' mnt)</span>' : ''}</small>
+          <small class="muted">${x.hari_hadir} ${esc(TT('absen_hari_hadir','hari hadir'))}${x.belum_pulang_count > 0 ? ' • <span class="text-danger">' + x.belum_pulang_count + ' ' + esc(TT('absen_belum_pulang_low','belum pulang')) + '</span>' : ''}${Number(x.telat_count) > 0 ? ' • <span class="text-danger">' + esc(TT('absen_telat_cap','Telat')) + ' ' + Number(x.telat_count) + 'x (' + Math.round(Number(x.total_telat_menit) || 0) + ' ' + esc(TT('absen_mnt','mnt')) + ')</span>' : ''}</small>
         </div>
-        <b class="num">${Number(x.total_jam || 0).toFixed(2)} jam<br><small class="muted" style="font-weight:500">${esc(formatDurasiAbsenBos(x.total_menit))}</small></b>
+        <b class="num">${Number(x.total_jam || 0).toFixed(2)} ${esc(TT('absen_jam_unit','jam'))}<br><small class="muted" style="font-weight:500">${esc(formatDurasiAbsenBos(x.total_menit))}</small></b>
       </div>
     `).join('') : '<p class="muted" style="margin:0">' + TT('belum_ada','Belum ada.') + '</p>';
   }
@@ -6399,12 +6409,12 @@ function renderAbsensiBos(data){
   if(riwEl){
     riwEl.innerHTML = rows.length ? rows.map(r => {
       let badges = [];
-      if(r.belum_pulang) badges.push('<span class="tag status-badge-err" style="font-size:10px">Belum pulang</span>');
-      else if(r.dikoreksi_bos) badges.push('<span class="tag" style="font-size:10px">Dikoreksi BOS</span>');
-      if(Number(r.telat_menit) > 0) badges.push('<span class="tag status-badge-err" style="font-size:10px">Telat ' + Math.round(Number(r.telat_menit)) + ' mnt</span>');
+      if(r.belum_pulang) badges.push('<span class="tag status-badge-err" style="font-size:10px">' + esc(TT('absen_belum_pulang','Belum Pulang')) + '</span>');
+      else if(r.dikoreksi_bos) badges.push('<span class="tag" style="font-size:10px">' + esc(TT('absen_dikoreksi_bos','Dikoreksi BOS')) + '</span>');
+      if(Number(r.telat_menit) > 0) badges.push('<span class="tag status-badge-err" style="font-size:10px">' + esc(TT('absen_telat_cap','Telat')) + ' ' + Math.round(Number(r.telat_menit)) + ' ' + esc(TT('absen_mnt','mnt')) + '</span>');
       let badge = badges.join(' ');
-      let pulangTxt = r.belum_pulang ? 'Belum pulang' : formatJamAbsenBos(r.jam_pulang, tz);
-      let jadwalTxt = r.jadwal_masuk ? (' • Jadwal ' + esc(r.jadwal_masuk) + (r.jadwal_pulang ? '–' + esc(r.jadwal_pulang) : '')) : '';
+      let pulangTxt = r.belum_pulang ? TT('absen_belum_pulang','Belum Pulang') : formatJamAbsenBos(r.jam_pulang, tz);
+      let jadwalTxt = r.jadwal_masuk ? (' • ' + esc(TT('absen_jadwal_lbl','Jadwal')) + ' ' + esc(r.jadwal_masuk) + (r.jadwal_pulang ? '–' + esc(r.jadwal_pulang) : '')) : '';
       return `
         <div class="item" style="align-items:center;gap:8px;flex-wrap:wrap">
           <div>
@@ -6412,7 +6422,7 @@ function renderAbsensiBos(data){
             <small class="muted num">${esc(r.tanggal)} • ${esc(formatJamAbsenBos(r.jam_masuk, tz))} – ${esc(pulangTxt)}${r.belum_pulang ? '' : ' • ' + esc(formatDurasiAbsenBos(r.durasi_menit))}${jadwalTxt}</small>
             ${r.catatan ? '<br><small class="muted">📝 ' + esc(r.catatan) + '</small>' : ''}
           </div>
-          <button type="button" class="btn-ghost no-print" style="min-height:28px;padding:3px 9px;font-size:11.5px" onclick="bukaKoreksiAbsen('${esc(r.id)}')">Edit Pulang</button>
+          <button type="button" class="btn-ghost no-print" style="min-height:28px;padding:3px 9px;font-size:11.5px" onclick="bukaKoreksiAbsen('${esc(r.id)}')">${esc(TT('absen_edit_pulang','Edit Pulang'))}</button>
         </div>
       `;
     }).join('') : '<p class="muted" style="margin:0">' + TT('belum_ada','Belum ada.') + '</p>';
@@ -6432,19 +6442,19 @@ async function muatAbsensiBos(){
     return data;
   }catch(e){
     let sumEl = document.getElementById('absensiBosSummary');
-    if(sumEl) sumEl.innerText = 'Gagal memuat absensi: ' + ((e && e.message) || e);
+    if(sumEl) sumEl.innerText = TT('absen_gagal_muat','Gagal memuat absensi:') + ' ' + ((e && e.message) || e);
     return null;
   }
 }
 function bukaKoreksiAbsen(id){
   let all = [...(absensiDataBos.belum_pulang || []), ...(absensiDataBos.rows || [])];
   let row = all.find(x => x && x.id === id);
-  if(!row){ alert('Data absensi tidak ditemukan.'); return; }
+  if(!row){ alert(TT('absen_data_tidak_ada','Data absensi tidak ditemukan.')); return; }
   absensiKoreksiId = id;
   let tz = absensiDataBos.tz || tzWarung();
   let infoEl = document.getElementById('koreksiAbsenInfo');
   if(infoEl){
-    infoEl.innerText = (row.nama_staf || '-') + ' • ' + (row.tanggal || '-') + ' • Masuk ' + formatJamAbsenBos(row.jam_masuk, tz);
+    infoEl.innerText = (row.nama_staf || '-') + ' • ' + (row.tanggal || '-') + ' • ' + TT('absen_masuk_lbl','Masuk') + ' ' + formatJamAbsenBos(row.jam_masuk, tz);
   }
   let tglEl = document.getElementById('koreksiTglPulang');
   if(tglEl) tglEl.value = row.jam_pulang ? tanggalJakarta(row.jam_pulang) : (row.tanggal || tanggalJakartaHariIni(0));
@@ -6472,7 +6482,7 @@ async function simpanKoreksiAbsen(btnEl){
   let catatan = String((document.getElementById('koreksiCatatan') || {}).value || '').trim();
   let errEl = document.getElementById('koreksiAbsenErr');
   if(errEl) errEl.innerText = '';
-  if(!jam){ if(errEl) errEl.innerText = 'Jam pulang wajib diisi.'; return; }
+  if(!jam){ if(errEl) errEl.innerText = TT('absen_jam_pulang_wajib','Jam pulang wajib diisi.'); return; }
   let btn = resolveActionBtn(btnEl);
   if(btn) btn.disabled = true;
   try{
@@ -6486,7 +6496,7 @@ async function simpanKoreksiAbsen(btnEl){
     tutupKoreksiAbsen();
     await muatAbsensiBos();
   }catch(e){
-    if(errEl) errEl.innerText = (e && e.message) || 'Gagal menyimpan koreksi.';
+    if(errEl) errEl.innerText = (e && e.message) || TT('absen_gagal_koreksi','Gagal menyimpan koreksi.');
   }finally{
     if(btn) btn.disabled = false;
   }
@@ -6495,6 +6505,7 @@ async function simpanKoreksiAbsen(btnEl){
 let jadwalDataBos = { stafs: [] };
 const JADWAL_HARI_ORDER = [1, 2, 3, 4, 5, 6, 0];
 const NAMA_HARI_BOS = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+function namaHariBos(h){ return TT('hari_' + h, NAMA_HARI_BOS[h] || ''); }
 
 function renderJadwalFormBos(stafId){
   let rowsEl = document.getElementById('jadwalHariRows');
@@ -6502,7 +6513,7 @@ function renderJadwalFormBos(stafId){
   let stafs = Array.isArray(jadwalDataBos.stafs) ? jadwalDataBos.stafs : [];
   let staf = stafs.find(s => s.staf_id === stafId) || stafs[0];
   if(!staf){
-    rowsEl.innerHTML = '<p class="muted" style="margin:0">Belum ada data staf.</p>';
+    rowsEl.innerHTML = '<p class="muted" style="margin:0">' + esc(TT('jadwal_belum_ada_staf','Belum ada data staf.')) + '</p>';
     return;
   }
   let mapHari = new Map();
@@ -6518,13 +6529,13 @@ function renderJadwalFormBos(stafId){
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:8px 10px;border:1px solid var(--line-soft);border-radius:10px">
         <label style="display:flex;align-items:center;gap:8px;min-width:110px;margin:0;cursor:pointer;font-weight:700">
           <input type="checkbox" id="jdAktif_${h}" ${aktif ? 'checked' : ''} onchange="onToggleHariJadwal(${h})" style="width:auto;margin:0">
-          <span>${esc(NAMA_HARI_BOS[h])}</span>
+          <span>${esc(namaHariBos(h))}</span>
         </label>
         <div style="display:flex;align-items:center;gap:6px">
           <input type="time" id="jdMasuk_${h}" value="${esc(jm)}" ${aktif ? '' : 'disabled'} style="width:108px;min-height:34px;padding:4px 6px;margin:0">
           <span class="muted">–</span>
           <input type="time" id="jdPulang_${h}" value="${esc(jp)}" ${aktif ? '' : 'disabled'} style="width:108px;min-height:34px;padding:4px 6px;margin:0">
-          <span id="jdLblLibur_${h}" class="muted" style="font-size:11.5px;min-width:34px;text-align:right">${aktif ? '' : 'Libur'}</span>
+          <span id="jdLblLibur_${h}" class="muted" style="font-size:11.5px;min-width:34px;text-align:right">${aktif ? '' : esc(TT('jadwal_libur','Libur'))}</span>
         </div>
       </div>
     `;
@@ -6538,7 +6549,7 @@ function onToggleHariJadwal(hari){
   let on = Boolean(chk && chk.checked);
   if(jm){ jm.disabled = !on; if(on && !jm.value) jm.value = '09:00'; }
   if(jp){ jp.disabled = !on; if(on && !jp.value) jp.value = '17:00'; }
-  if(lbl) lbl.textContent = on ? '' : 'Libur';
+  if(lbl) lbl.textContent = on ? '' : TT('jadwal_libur','Libur');
 }
 function onGantiStafJadwal(){
   let sel = document.getElementById('jadwalStafSelect');
@@ -6559,7 +6570,7 @@ async function muatJadwalStafBos(selectedStafId){
     let stafs = Array.isArray(jadwalDataBos.stafs) ? jadwalDataBos.stafs : [];
     if(sel){
       if(!stafs.length){
-        sel.innerHTML = '<option value="">Belum ada data staf</option>';
+        sel.innerHTML = '<option value="">' + esc(TT('jadwal_belum_ada_staf','Belum ada data staf')) + '</option>';
       }else{
         sel.innerHTML = stafs.map(s => `<option value="${esc(s.staf_id)}">${esc(s.nama_staf)}${s.peran ? ' (' + esc(s.peran) + ')' : ''}</option>`).join('');
         let targetId = selectedStafId && stafs.some(s => s.staf_id === selectedStafId) ? selectedStafId : stafs[0].staf_id;
@@ -6570,7 +6581,7 @@ async function muatJadwalStafBos(selectedStafId){
     if(!stafs.length) renderJadwalFormBos('');
     return data;
   }catch(e){
-    if(errEl) errEl.innerText = (e && e.message) || 'Gagal memuat jadwal staf.';
+    if(errEl) errEl.innerText = (e && e.message) || TT('jadwal_gagal_muat','Gagal memuat jadwal staf.');
     return null;
   }
 }
@@ -6594,7 +6605,7 @@ async function simpanJadwalStaf(btnEl){
   if(errEl) errEl.innerText = '';
   if(okEl) okEl.innerText = '';
   let stafId = sel ? String(sel.value || '').trim() : '';
-  if(!stafId){ if(errEl) errEl.innerText = 'Pilih staf terlebih dahulu.'; return; }
+  if(!stafId){ if(errEl) errEl.innerText = TT('jadwal_pilih_staf_dulu','Pilih staf terlebih dahulu.'); return; }
 
   let jadwal = [];
   for(const h of JADWAL_HARI_ORDER){
@@ -6606,11 +6617,11 @@ async function simpanJadwalStaf(btnEl){
     let jamPulang = jpEl ? String(jpEl.value || '').trim() : '';
     if(aktif){
       if(!/^\d{2}:\d{2}$/.test(jamMasuk) || !/^\d{2}:\d{2}$/.test(jamPulang)){
-        if(errEl) errEl.innerText = 'Lengkapi jam masuk dan pulang untuk hari ' + NAMA_HARI_BOS[h] + '.';
+        if(errEl) errEl.innerText = TT('jadwal_lengkapi_jam','Lengkapi jam masuk dan pulang untuk hari') + ' ' + namaHariBos(h) + '.';
         return;
       }
       if(jamPulang <= jamMasuk){
-        if(errEl) errEl.innerText = 'Jam pulang harus lebih besar dari jam masuk pada hari ' + NAMA_HARI_BOS[h] + '.';
+        if(errEl) errEl.innerText = TT('jadwal_pulang_lebih_besar','Jam pulang harus lebih besar dari jam masuk pada hari') + ' ' + namaHariBos(h) + '.';
         return;
       }
     }
@@ -6638,9 +6649,9 @@ async function simpanJadwalStaf(btnEl){
       else arr.push(updated);
       jadwalDataBos.stafs = arr;
     }
-    if(okEl) okEl.innerText = 'Jadwal tersimpan.';
+    if(okEl) okEl.innerText = TT('jadwal_tersimpan','Jadwal tersimpan.');
   }catch(e){
-    if(errEl) errEl.innerText = (e && e.message) || 'Gagal menyimpan jadwal.';
+    if(errEl) errEl.innerText = (e && e.message) || TT('jadwal_gagal_simpan','Gagal menyimpan jadwal.');
   }finally{
     if(btn) btn.disabled = false;
   }
@@ -6658,8 +6669,8 @@ function renderKomisiBos(data){
   let rekap = Array.isArray(d.rekap) ? d.rekap : [];
   let sumEl = document.getElementById('komisiBosSummary');
   if(sumEl){
-    let lbl = (d.dari && d.sampai && d.dari !== d.sampai) ? (d.dari + ' s/d ' + d.sampai) : (d.dari || '-');
-    sumEl.innerText = (Number(d.total_order) || 0) + ' order lunas • Omzet ' + FM(Number(d.total_omzet) || 0) + ' • Total komisi ' + FM(Number(d.total_komisi) || 0) + ' • ' + lbl;
+    let lbl = (d.dari && d.sampai && d.dari !== d.sampai) ? (d.dari + ' – ' + d.sampai) : (d.dari || '-');
+    sumEl.innerText = (Number(d.total_order) || 0) + ' ' + TT('komisi_order_lunas','order lunas') + ' • ' + TT('komisi_omzet_lbl','Omzet') + ' ' + FM(Number(d.total_omzet) || 0) + ' • ' + TT('komisi_total_lbl','Total komisi') + ' ' + FM(Number(d.total_komisi) || 0) + ' • ' + lbl;
   }
   let listEl = document.getElementById('komisiRekapList');
   if(!listEl) return;
@@ -6672,13 +6683,13 @@ function renderKomisiBos(data){
       ? x.rincian_persen.map(rp => formatPersenKomisiBos(rp.persen) + ' (' + rp.jumlah_order + 'x)').join(', ')
       : formatPersenKomisiBos(x.persen);
     let bedaNote = (x.jumlah_order > 0 && Number(x.persen_saat_ini) !== Number(x.persen) && !x.persen_beragam)
-      ? ' • Kini: ' + formatPersenKomisiBos(x.persen_saat_ini)
+      ? ' • ' + TT('komisi_kini_lbl','Kini:') + ' ' + formatPersenKomisiBos(x.persen_saat_ini)
       : '';
     return `
       <div class="item" style="align-items:center;gap:8px;flex-wrap:wrap">
         <div>
           <b>${esc(x.nama_staf)}</b> <small class="muted">(${esc(x.peran || '-')})</small><br>
-          <small class="muted num">${Number(x.jumlah_order) || 0} order • Omzet ${esc(FM(Number(x.omzet) || 0))} • Komisi ${esc(persenTxt)}${esc(bedaNote)}</small>
+          <small class="muted num">${Number(x.jumlah_order) || 0} order • ${esc(TT('komisi_omzet_lbl','Omzet'))} ${esc(FM(Number(x.omzet) || 0))} • ${esc(TT('komisi_lbl','Komisi'))} ${esc(persenTxt)}${esc(bedaNote)}</small>
         </div>
         <b class="num">${esc(FM(Number(x.komisi_nominal) || 0))}</b>
       </div>
@@ -6699,7 +6710,7 @@ async function muatKomisiBos(){
     return data;
   }catch(e){
     let sumEl = document.getElementById('komisiBosSummary');
-    if(sumEl) sumEl.innerText = 'Gagal memuat komisi: ' + ((e && e.message) || e);
+    if(sumEl) sumEl.innerText = TT('komisi_gagal_muat','Gagal memuat komisi:') + ' ' + ((e && e.message) || e);
     return null;
   }
 }
@@ -6707,7 +6718,7 @@ function renderKomisiModalRows(){
   let el = document.getElementById('komisiStafRows');
   if(!el) return;
   if(!komisiStafListBos.length){
-    el.innerHTML = '<p class="muted" style="margin:0">Belum ada data staf.</p>';
+    el.innerHTML = '<p class="muted" style="margin:0">' + esc(TT('jadwal_belum_ada_staf','Belum ada data staf.')) + '</p>';
     return;
   }
   el.innerHTML = komisiStafListBos.map(s => `
@@ -6719,7 +6730,7 @@ function renderKomisiModalRows(){
       <div style="display:flex;align-items:center;gap:6px">
         <input type="number" min="0" max="100" step="0.01" id="inKomisi_${esc(s.staf_id)}" value="${esc(String(Number(s.komisi_persen) || 0))}" style="width:84px;min-height:34px;padding:4px 8px;margin:0;text-align:right">
         <span class="muted" style="font-weight:700">%</span>
-        <button type="button" class="btn-primary" style="min-height:34px;padding:4px 10px;font-size:12px" onclick="simpanKomisiStaf('${esc(s.staf_id)}', this)">Simpan</button>
+        <button type="button" class="btn-primary" style="min-height:34px;padding:4px 10px;font-size:12px" onclick="simpanKomisiStaf('${esc(s.staf_id)}', this)">${esc(TT('simpan','Simpan'))}</button>
       </div>
     </div>
   `).join('');
@@ -6736,7 +6747,7 @@ async function bukaModalKomisi(){
     komisiStafListBos = Array.isArray(data && data.stafs) ? data.stafs : [];
     renderKomisiModalRows();
   }catch(e){
-    if(errEl) errEl.innerText = (e && e.message) || 'Gagal memuat daftar komisi staf.';
+    if(errEl) errEl.innerText = (e && e.message) || TT('komisi_gagal_daftar','Gagal memuat daftar komisi staf.');
   }
 }
 function tutupModalKomisi(){
@@ -6752,7 +6763,7 @@ async function simpanKomisiStaf(stafId, btnEl){
   let raw = inp ? String(inp.value || '').trim() : '0';
   let val = raw === '' ? 0 : Number(raw.replace(',', '.'));
   if(!Number.isFinite(val) || val < 0 || val > 100){
-    if(errEl) errEl.innerText = 'Persen komisi harus antara 0 dan 100.';
+    if(errEl) errEl.innerText = TT('komisi_err_persen','Persen komisi harus antara 0 dan 100.');
     return;
   }
   let btn = resolveActionBtn(btnEl);
@@ -6770,12 +6781,12 @@ async function simpanKomisiStaf(stafId, btnEl){
       let dbItem = Array.isArray(db.stafs) ? db.stafs.find(s => s.id === stafId) : null;
       if(dbItem) dbItem.komisiPersen = updated.komisi_persen;
       if(inp) inp.value = String(updated.komisi_persen);
-      if(okEl) okEl.innerText = 'Komisi ' + (updated.nama_staf || '') + ' disimpan (' + formatPersenKomisiBos(updated.komisi_persen) + ').';
+      if(okEl) okEl.innerText = TT('komisi_disimpan_a','Komisi ') + (updated.nama_staf || '') + TT('komisi_disimpan_b',' disimpan') + ' (' + formatPersenKomisiBos(updated.komisi_persen) + ').';
       renderRakit();
     }
     await muatKomisiBos();
   }catch(e){
-    if(errEl) errEl.innerText = (e && e.message) || 'Gagal menyimpan komisi.';
+    if(errEl) errEl.innerText = (e && e.message) || TT('komisi_gagal_simpan','Gagal menyimpan komisi.');
   }finally{
     if(btn) btn.disabled = false;
   }
@@ -6792,13 +6803,13 @@ function renderPreviewSinkronMenu(data){
   let hanyaTujuanCount = Number(data && data.hanya_tujuan_count) || 0;
 
   sumEl.innerText =
-    baru.length + ' menu baru • ' +
-    hargaBeda.length + ' perubahan harga • ' +
-    samaCount + ' harga sama • ' +
-    hanyaTujuanCount + ' hanya di cabang tujuan (tidak dihapus)';
+    baru.length + ' ' + TT('sinkron_sum_baru','menu baru') + ' • ' +
+    hargaBeda.length + ' ' + TT('sinkron_sum_beda','perubahan harga') + ' • ' +
+    samaCount + ' ' + TT('sinkron_sum_sama','harga sama') + ' • ' +
+    hanyaTujuanCount + ' ' + TT('sinkron_sum_hanya_tujuan','hanya di cabang tujuan (tidak dihapus)');
 
   if(!baru.length && !hargaBeda.length){
-    listEl.innerHTML = '<p class="muted" style="margin:4px 0">Tidak ada perbedaan menu atau harga dengan cabang tujuan.</p>';
+    listEl.innerHTML = '<p class="muted" style="margin:4px 0">' + esc(TT('sinkron_tidak_ada_beda','Tidak ada perbedaan menu atau harga dengan cabang tujuan.')) + '</p>';
     if(applyBtn) applyBtn.disabled = true;
     return;
   }
@@ -6811,21 +6822,21 @@ function renderPreviewSinkronMenu(data){
       let nama = esc(String(it.nama || '-'));
       let hargaTxt = esc(FM(Number(it.harga_asal) || 0));
       let modalTxt = it.ada_modal_manual
-        ? ' • Modal ' + esc(FM(Number(it.modal_asal) || 0))
-        : ' • Resep tidak disalin (modal awal 0)';
+        ? ' • ' + esc(TT('sinkron_modal_txt','Modal')) + ' ' + esc(FM(Number(it.modal_asal) || 0))
+        : ' • ' + esc(TT('sinkron_resep_tidak_salin','Resep tidak disalin (modal awal 0)'));
       let katTxt = esc(String(it.kategori || 'Makanan'));
       return `
         <label style="display:flex;align-items:flex-start;gap:8px;padding:8px 10px;border:1px solid var(--line-soft);border-radius:10px;cursor:pointer;margin:0">
           <input type="checkbox" data-sinkron-source-id="${sid}" data-sinkron-jenis="baru" checked style="width:auto;min-height:auto;margin-top:3px">
           <span style="flex:1;min-width:0">
-            <b>${nama}</b> <span class="tag" style="font-size:11px">Baru</span><br>
-            <small class="muted num">${katTxt} • Harga ${hargaTxt}${modalTxt} • Stok tujuan awal: 0</small>
+            <b>${nama}</b> <span class="tag" style="font-size:11px">${esc(TT('sinkron_badge_baru','Baru'))}</span><br>
+            <small class="muted num">${katTxt} • ${esc(TT('sinkron_harga_lbl','Harga'))} ${hargaTxt}${modalTxt} • ${esc(TT('sinkron_stok_tujuan_awal','Stok tujuan awal: 0'))}</small>
           </span>
         </label>`;
     }).join('');
     parts.push(
       '<div style="display:flex;flex-direction:column;gap:6px">' +
-      '<div style="font-size:13px;font-weight:700">Menu Baru (' + baru.length + ')</div>' +
+      '<div style="font-size:13px;font-weight:700">' + esc(TT('sinkron_sec_baru','Menu Baru')) + ' (' + baru.length + ')</div>' +
       baruRows +
       '</div>'
     );
@@ -6838,20 +6849,20 @@ function renderPreviewSinkronMenu(data){
       let oldHarga = esc(FM(Number(it.harga_tujuan) || 0));
       let newHarga = esc(FM(Number(it.harga_asal) || 0));
       let modalTxt = it.ada_modal_manual
-        ? ' • Modal ' + esc(FM(Number(it.modal_tujuan) || 0)) + ' → ' + esc(FM(Number(it.modal_asal) || 0))
-        : ' • Modal tujuan tetap (sumber resep tidak disalin)';
+        ? ' • ' + esc(TT('sinkron_modal_txt','Modal')) + ' ' + esc(FM(Number(it.modal_tujuan) || 0)) + ' → ' + esc(FM(Number(it.modal_asal) || 0))
+        : ' • ' + esc(TT('sinkron_modal_tujuan_tetap','Modal tujuan tetap (sumber resep tidak disalin)'));
       return `
         <label style="display:flex;align-items:flex-start;gap:8px;padding:8px 10px;border:1px solid var(--line-soft);border-radius:10px;cursor:pointer;margin:0">
           <input type="checkbox" data-sinkron-source-id="${sid}" data-sinkron-jenis="harga_beda" style="width:auto;min-height:auto;margin-top:3px">
           <span style="flex:1;min-width:0">
-            <b>${nama}</b> <span class="tag" style="font-size:11px;background:var(--warn-bg);color:var(--warn);border:1px solid var(--warn-line)">Harga beda</span><br>
-            <small class="muted num">${oldHarga} → <b>${newHarga}</b>${modalTxt} • Stok tujuan tetap (${esc(String(Number(it.stok_tujuan) || 0))})</small>
+            <b>${nama}</b> <span class="tag" style="font-size:11px;background:var(--warn-bg);color:var(--warn);border:1px solid var(--warn-line)">${esc(TT('sinkron_badge_beda','Harga beda'))}</span><br>
+            <small class="muted num">${oldHarga} → <b>${newHarga}</b>${modalTxt} • ${esc(TT('sinkron_stok_tujuan_tetap','Stok tujuan tetap'))} (${esc(String(Number(it.stok_tujuan) || 0))})</small>
           </span>
         </label>`;
     }).join('');
     parts.push(
       '<div style="display:flex;flex-direction:column;gap:6px;margin-top:6px">' +
-      '<div style="font-size:13px;font-weight:700">Perubahan Harga (' + hargaBeda.length + ') <small class="muted" style="font-weight:500">— awalnya tidak tercentang</small></div>' +
+      '<div style="font-size:13px;font-weight:700">' + esc(TT('sinkron_sec_beda','Perubahan Harga')) + ' (' + hargaBeda.length + ') <small class="muted" style="font-weight:500">' + esc(TT('sinkron_sec_beda_hint','— awalnya tidak tercentang')) + '</small></div>' +
       bedaRows +
       '</div>'
     );
@@ -6872,11 +6883,11 @@ async function muatPreviewSinkronMenu(){
   if(!kodeTujuan){
     sinkronPreviewBos = null;
     if(sumEl) sumEl.innerText = '';
-    if(listEl) listEl.innerHTML = '<p class="muted" style="margin:4px 0">Pilih cabang tujuan dulu.</p>';
+    if(listEl) listEl.innerHTML = '<p class="muted" style="margin:4px 0">' + esc(TT('sinkron_pilih_tujuan_dulu','Pilih cabang tujuan dulu.')) + '</p>';
     if(applyBtn) applyBtn.disabled = true;
     return;
   }
-  if(sumEl) sumEl.innerText = 'Membandingkan menu dengan ' + kodeTujuan + '...';
+  if(sumEl) sumEl.innerText = TT('sinkron_membandingkan','Membandingkan menu dengan') + ' ' + kodeTujuan + '...';
   if(listEl) listEl.innerHTML = '';
   if(applyBtn) applyBtn.disabled = true;
   try{
@@ -6889,7 +6900,7 @@ async function muatPreviewSinkronMenu(){
   }catch(e){
     sinkronPreviewBos = null;
     if(sumEl) sumEl.innerText = '';
-    if(errEl) errEl.innerText = (e && e.message) || 'Gagal memuat perbandingan menu.';
+    if(errEl) errEl.innerText = (e && e.message) || TT('sinkron_gagal_preview','Gagal memuat perbandingan menu.');
   }
 }
 async function bukaModalSinkronMenu(){
@@ -6911,16 +6922,16 @@ async function bukaModalSinkronMenu(){
     cabangRowsBos = (r && Array.isArray(r.rows)) ? r.rows : [];
     renderCabangBos();
   }catch(e){
-    if(errEl) errEl.innerText = (e && e.message) || 'Gagal memuat daftar cabang.';
+    if(errEl) errEl.innerText = (e && e.message) || TT('sinkron_gagal_daftar','Gagal memuat daftar cabang.');
     return;
   }
   let curKode = String(KODE || '').trim().toUpperCase();
   let targets = cabangRowsBos.filter(c => String(c.kode_warung || '').trim().toUpperCase() !== curKode);
   if(!sel) return;
   if(!targets.length){
-    sel.innerHTML = '<option value="">Belum ada cabang lain</option>';
+    sel.innerHTML = '<option value="">' + esc(TT('sinkron_belum_ada_lain','Belum ada cabang lain')) + '</option>';
     sel.disabled = true;
-    if(listEl) listEl.innerHTML = '<p class="muted" style="margin:4px 0">Anda belum memiliki cabang lain untuk disamakan menunya.</p>';
+    if(listEl) listEl.innerHTML = '<p class="muted" style="margin:4px 0">' + esc(TT('sinkron_belum_ada_lain_desc','Anda belum memiliki cabang lain untuk disamakan menunya.')) + '</p>';
     return;
   }
   sel.disabled = false;
@@ -6944,13 +6955,13 @@ async function terapkanSinkronMenu(btnEl){
   if(okEl) okEl.innerText = '';
   let kodeTujuan = sel ? String(sel.value || '').trim().toUpperCase() : '';
   if(!kodeTujuan){
-    if(errEl) errEl.innerText = 'Pilih cabang tujuan dulu.';
+    if(errEl) errEl.innerText = TT('sinkron_pilih_tujuan_dulu','Pilih cabang tujuan dulu.');
     return;
   }
   let checkedBoxes = listEl ? Array.from(listEl.querySelectorAll('input[data-sinkron-source-id]:checked')) : [];
   let selectedIds = checkedBoxes.map(cb => String(cb.getAttribute('data-sinkron-source-id') || '').trim()).filter(Boolean);
   if(!selectedIds.length){
-    if(errEl) errEl.innerText = 'Centang minimal satu menu yang ingin disamakan.';
+    if(errEl) errEl.innerText = TT('sinkron_centang_min1','Centang minimal satu menu yang ingin disamakan.');
     return;
   }
   let btn = resolveActionBtn(btnEl, 'btnTerapkanSinkronMenu');
@@ -6961,12 +6972,12 @@ async function terapkanSinkronMenu(btnEl){
       kode_tujuan: kodeTujuan,
       selected_source_ids: selectedIds
     });
-    let msg = 'Sinkron selesai ke ' + kodeTujuan + ': ' + (res.ditambah || 0) + ' menu ditambah, ' + (res.diperbarui || 0) + ' harga/modal diperbarui. Stok dan resep tujuan tidak diubah.';
+    let msg = TT('sinkron_selesai_a','Sinkron selesai ke ') + kodeTujuan + ': ' + (res.ditambah || 0) + ' ' + TT('sinkron_selesai_b','menu ditambah, ') + (res.diperbarui || 0) + ' ' + TT('sinkron_selesai_c','harga/modal diperbarui. Stok dan resep tujuan tidak diubah.');
     await muatPreviewSinkronMenu();
     if(okEl) okEl.innerText = msg;
     tampilFeedbackBos('success', msg);
   }catch(e){
-    if(errEl) errEl.innerText = (e && e.message) || 'Gagal menyamakan menu ke cabang tujuan.';
+    if(errEl) errEl.innerText = (e && e.message) || TT('sinkron_gagal_apply','Gagal menyamakan menu ke cabang tujuan.');
   }finally{
     setBtnBusy(btn, false);
   }
@@ -6985,10 +6996,10 @@ function renderInfoNegaraBos(info){
   if(sel) sel.value = kd;
   if(!infoEl) return;
   if(info && info.inferred){
-    let asal = info.inferred_from === 'mata_uang' ? 'mata uang' : 'default';
-    infoEl.textContent = 'Terdeteksi dari ' + asal + ': ' + p.nama + ' (' + p.kode_hp_label + ') — belum disimpan permanen. Data lain tidak diubah.';
+    let asal = info.inferred_from === 'mata_uang' ? TT('negara_asal_mata_uang','mata uang') : TT('negara_asal_default','default');
+    infoEl.textContent = TT('negara_info_inferred_a','Terdeteksi dari ') + asal + ': ' + p.nama + ' (' + p.kode_hp_label + ') ' + TT('negara_info_inferred_b','— belum disimpan permanen. Data lain tidak diubah.');
   }else{
-    infoEl.textContent = 'Aktif: ' + p.nama + ' (' + p.kode_hp_label + ') • Mata uang, zona waktu, pajak & gateway tetap bisa diubah satu-satu.';
+    infoEl.textContent = TT('bos_tz_aktif_prefix','Aktif:') + ' ' + p.nama + ' (' + p.kode_hp_label + ') ' + TT('negara_info_aktif_suf','• Mata uang, zona waktu, pajak & gateway tetap bisa diubah satu-satu.');
   }
 }
 async function muatNegaraBos(){
@@ -7002,7 +7013,7 @@ async function muatNegaraBos(){
     }
   }catch(e){
     let infoEl = document.getElementById('negaraWarungInfo');
-    if(infoEl) infoEl.textContent = 'Gagal memuat negara kedai: ' + ((e && e.message) || e);
+    if(infoEl) infoEl.textContent = TT('negara_gagal_muat','Gagal memuat negara kedai:') + ' ' + ((e && e.message) || e);
   }
   return null;
 }
@@ -7017,16 +7028,16 @@ function bukaKonfirmasiNegara(kodeTujuan){
   let txt = document.getElementById('konfirmasiNegaraText');
   let det = document.getElementById('konfirmasiNegaraRincian');
   if(txt){
-    let dariNama = (negaraAktifBos && negaraAktifBos.nama_negara) ? negaraAktifBos.nama_negara : 'saat ini';
-    txt.textContent = 'Ganti negara kedai dari ' + dariNama + ' ke ' + p.nama + '? Pilihan berikut akan diisi otomatis:';
+    let dariNama = (negaraAktifBos && negaraAktifBos.nama_negara) ? negaraAktifBos.nama_negara : TT('negara_saat_ini','saat ini');
+    txt.textContent = TT('negara_konfirm_tanya_a','Ganti negara kedai dari ') + dariNama + TT('negara_konfirm_tanya_b',' ke ') + p.nama + TT('negara_konfirm_tanya_c','? Pilihan berikut akan diisi otomatis:');
   }
   if(det){
     det.innerHTML =
-      '<div>• Mata uang: <b>' + esc(p.simbol) + ' (' + esc(p.sen) + ' desimal)</b></div>' +
-      '<div>• Zona waktu: <b>' + esc(p.tz) + '</b></div>' +
-      '<div>• Label pajak: <b>' + esc(p.pajak_label) + '</b> (persen lama tetap)</div>' +
-      '<div>• Gateway pembayaran: <b>' + esc(p.gateway) + '</b></div>' +
-      '<div>• Kode HP loyalty: <b>' + esc(p.kode_hp_label) + '</b></div>';
+      '<div>• ' + esc(TT('negara_det_uang','Mata uang:')) + ' <b>' + esc(p.simbol) + ' (' + esc(p.sen) + ' ' + esc(TT('negara_det_desimal','desimal')) + ')</b></div>' +
+      '<div>• ' + esc(TT('negara_det_tz','Zona waktu:')) + ' <b>' + esc(p.tz) + '</b></div>' +
+      '<div>• ' + esc(TT('negara_det_pajak','Label pajak:')) + ' <b>' + esc(p.pajak_label) + '</b> ' + esc(TT('negara_det_persen_tetap','(persen lama tetap)')) + '</div>' +
+      '<div>• ' + esc(TT('negara_det_gw','Gateway pembayaran:')) + ' <b>' + esc(p.gateway) + '</b></div>' +
+      '<div>• ' + esc(TT('negara_det_hp','Kode HP loyalty:')) + ' <b>' + esc(p.kode_hp_label) + '</b></div>';
   }
   let modal = document.getElementById('modalKonfirmasiNegara');
   if(modal){ modal.style.display = 'flex'; modal.classList.add('open'); }
@@ -7035,7 +7046,7 @@ function mintaGantiNegaraBos(){
   let sel = document.getElementById('negaraWarungSelect');
   let chosen = sel ? String(sel.value || '').trim().toUpperCase() : '';
   if(!NEGARA_PRESET_UI_BOS[chosen]){
-    tampilFeedbackBos('error', 'Pilih negara Malaysia atau Indonesia.');
+    tampilFeedbackBos('error', TT('negara_pilih_valid','Pilih negara Malaysia atau Indonesia.'));
     return;
   }
   // Selalu minta konfirmasi sebelum menimpa pengaturan mata uang, zona waktu, pajak, dan gateway.
@@ -7045,14 +7056,14 @@ async function terapkanGantiNegaraBos(btnEl){
   let target = pendingNegaraGantiBos || '';
   if(!NEGARA_PRESET_UI_BOS[target]){ tutupKonfirmasiNegara(); return; }
   let btn = resolveActionBtn(btnEl, 'btnKonfirmasiGantiNegara');
-  setBtnBusy(btn, true, 'Menyimpan...');
+  setBtnBusy(btn, true, TT('bos_menyimpan','Menyimpan...'));
   try{
     let res = await apiPost('/api/negara/set', {
       kode_warung: KODE,
       negara: target,
       apply_preset: true
     });
-    if(!res || !res.ok) throw new Error((res && res.error) || 'Gagal menyimpan negara kedai.');
+    if(!res || !res.ok) throw new Error((res && res.error) || TT('negara_gagal_simpan','Gagal menyimpan negara kedai.'));
     negaraAktifBos = res;
     tutupKonfirmasiNegara();
     renderInfoNegaraBos(res);
@@ -7074,13 +7085,13 @@ async function terapkanGantiNegaraBos(btnEl){
     tampilPajakBos();
     await muatGatewayBos();
     if(!document.getElementById('bosContent').classList.contains('hidden')) hitungOmset();
-    let msg = 'Negara kedai diatur ke ' + res.nama_negara + ' (' + res.kode_hp_label + ').';
+    let msg = TT('negara_diatur_ke','Negara kedai diatur ke ') + res.nama_negara + ' (' + res.kode_hp_label + ').';
     if(app.gateway_reset_aktif){
-      msg += ' Gateway otomatis dinonaktifkan karena provider berubah; silakan isi kunci ' + (NEGARA_PRESET_UI_BOS[target].gateway) + '.';
+      msg += ' ' + TT('negara_gw_reset_a','Gateway otomatis dinonaktifkan karena provider berubah; silakan isi kunci ') + (NEGARA_PRESET_UI_BOS[target].gateway) + TT('negara_gw_reset_b','.');
     }
     tampilFeedbackBos('success', msg);
   }catch(e){
-    tanganiErrorBos(e, 'Gagal simpan negara', btn);
+    tanganiErrorBos(e, TT('negara_gagal_simpan_lbl','Gagal simpan negara'), btn);
   }finally{
     setBtnBusy(btn, false);
   }

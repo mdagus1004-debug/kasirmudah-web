@@ -4,6 +4,10 @@
 // <script src="bos-katalog.js?v=1.0"></script>
 let pengaturan = { nama_warung:'', jam_buka:'', no_wa:'', banner_promo:'', status_buka:'Buka', qr_bayar_url:'', no_rekening:'', nama_bank:'', nama_pemilik:'', katalog_aktif:false };
 let pengaturanId = null;
+function TK(k, fb){
+try{ if(typeof T === 'function'){ let v = T(k); if(v && v !== k) return v; } }catch(e){}
+return fb || k;
+}
 function getTierAktifBos(){
 try{
 let raw = (typeof LISENSI !== 'undefined' && LISENSI && LISENSI.tier) || (window.getTierWarung ? window.getTierWarung(KODE) : 'RM 29');
@@ -52,7 +56,7 @@ let q = 0.82, out = null;
 for(let i=0;i<5;i++){ out = canvas.toDataURL('image/jpeg', q); if(out.length < 50000) break; q -= 0.15; }
 resolve(out);
 };
-img.onerror = ()=>reject(new Error(T('gagal','Gagal') + ': Foto tidak bisa dibaca'));
+img.onerror = ()=>reject(new Error(TK('gagal','Gagal') + ': ' + TK('kat_foto_tidak_baca','Foto tidak bisa dibaca')));
 img.src = url;
 });
 }
@@ -96,10 +100,10 @@ let tier = getTierAktifBos();
 let aktif = isKatalogAktif();
 let info = document.getElementById('katalogInfo');
 if(info){
-if(tier === 'RM 29') info.textContent = 'Katalog hanya tersedia untuk paket Business (RM 59) ke atas. Upgrade paket di Perpanjang.';
-else if(tier === 'TRIAL') info.textContent = T('katalog_aktif_status','Katalog: AKTIF (Termasuk Paket TRIAL)');
-else if(tier === 'RM 99') info.textContent = T('katalog_aktif_status','Katalog: AKTIF (Termasuk Paket Pro (RM 99))');
-else info.textContent = aktif ? T('katalog_aktif_status','Katalog: AKTIF') : T('katalog_belum_status','Katalog: BELUM AKTIF - Beli dulu (RM 25/bulan)');
+if(tier === 'RM 29') info.textContent = TK('kat_hanya_business_info','Katalog hanya tersedia untuk paket Business (RM 59) ke atas. Upgrade paket di Perpanjang.');
+else if(tier === 'TRIAL') info.textContent = TK('kat_katalog_status_trial','Katalog: AKTIF (Termasuk Paket TRIAL)');
+else if(tier === 'RM 99') info.textContent = TK('kat_katalog_status_pro','Katalog: AKTIF (Termasuk Paket Pro (RM 99))');
+else info.textContent = aktif ? TK('kat_katalog_status_aktif','Katalog: AKTIF') : TK('katalog_belum_status','Katalog: BELUM AKTIF - Beli dulu (RM 25/bulan)');
 }
 let btn = document.getElementById('btnBeliKatalog');
 if(btn) btn.style.display = (tier === 'RM 29' || tier === 'RM 99' || tier === 'TRIAL' || aktif) ? 'none' : 'block';
@@ -108,29 +112,29 @@ if(box) box.style.display = aktif ? 'block' : 'none';
 }
 async function simpanPengaturanKatalog(btnEl){
 let btn = typeof resolveActionBtn === 'function' ? resolveActionBtn(btnEl, 'btnSimpanKatalog') : (btnEl || null);
-if(getTierAktifBos() === 'RM 29'){ alert('Fitur Katalog hanya untuk paket Business (RM 59) ke atas.'); return; }
-if(!isKatalogAktif()){ alert(T('katalog_belum_status','Katalog belum aktif. Beli dulu.')); return; }
+if(getTierAktifBos() === 'RM 29'){ alert(TK('kat_hanya_business_alert','Fitur Katalog hanya untuk paket Business (RM 59) ke atas.')); return; }
+if(!isKatalogAktif()){ alert(TK('katalog_belum_status','Katalog belum aktif. Beli dulu.')); return; }
 let soVal = (document.getElementById('inSelfOrder')||{}).value !== '0';
 let data = { kedai: KODE, nama_warung: (document.getElementById('inNamaWarung')||{}).value || '', jam_buka: (document.getElementById('inJamBuka')||{}).value || '', no_wa: (document.getElementById('inNoWa')||{}).value || '', banner_promo: (document.getElementById('inBanner')||{}).value || '', status_buka: (document.getElementById('inStatusBuka')||{}).value || 'Buka', qr_bayar_url: (document.getElementById('inQrBayar')||{}).value || '', no_rekening: (document.getElementById('inNoRek')||{}).value || '', nama_bank: (document.getElementById('inBank')||{}).value || '', nama_pemilik: (document.getElementById('inPemilik')||{}).value || '', katalog_aktif: true };
-if(typeof setBtnBusy === 'function') setBtnBusy(btn, true, 'Menyimpan...');
+if(typeof setBtnBusy === 'function') setBtnBusy(btn, true, TK('bos_menyimpan','Menyimpan...'));
 try{
 if(typeof navigator !== 'undefined' && navigator.onLine === false){
-throw new Error('Tidak ada koneksi internet. Belum tersimpan, coba lagi saat online.');
+throw new Error(TK('kat_offline_msg','Tidak ada koneksi internet. Belum tersimpan, coba lagi saat online.'));
 }
 let saved = await apiPost('/api/pengaturan/save', { kode_warung: KODE, id: pengaturanId, data: data });
 if(saved && saved.row && saved.row.$id) pengaturanId = saved.row.$id;
 if(typeof window.simpanSettingServer === 'function'){
 let ok = await window.simpanSettingServer('katalog_extra', { selfOrder: soVal }, KODE);
-if(ok === false) throw new Error('Gagal menyimpan pengaturan self-order ke server');
+if(ok === false) throw new Error(TK('kat_gagal_simpan_self_order','Gagal menyimpan pengaturan self-order ke server'));
 }
 try{ localStorage.setItem('km_self_order_' + KODE, soVal ? '1' : '0'); }catch(_){}
 pengaturan = { ...pengaturan, ...data, selfOrder: soVal };
-if(typeof tampilFeedbackBos === 'function') tampilFeedbackBos('success', T('katalog_simpan_ok','Pengaturan Katalog disimpan'));
-alert(T('katalog_simpan_ok','Pengaturan Katalog disimpan'));
+if(typeof tampilFeedbackBos === 'function') tampilFeedbackBos('success', TK('katalog_simpan_ok','Pengaturan Katalog disimpan'));
+alert(TK('katalog_simpan_ok','Pengaturan Katalog disimpan'));
 }catch(e){
-if(typeof window.setBtnSaveError === 'function' && btn) window.setBtnSaveError(btn, 'Belum tersimpan, coba lagi');
-if(typeof tampilFeedbackBos === 'function') tampilFeedbackBos('error', T('gagal','Gagal') + ': ' + e.message);
-alert(T('gagal','Gagal') + ': ' + e.message);
+if(typeof window.setBtnSaveError === 'function' && btn) window.setBtnSaveError(btn, TK('bos_belum_tersimpan','Belum tersimpan, coba lagi'));
+if(typeof tampilFeedbackBos === 'function') tampilFeedbackBos('error', TK('gagal','Gagal') + ': ' + e.message);
+alert(TK('gagal','Gagal') + ': ' + e.message);
 throw e;
 }finally{
 if(typeof setBtnBusy === 'function') setBtnBusy(btn, false);
@@ -140,7 +144,7 @@ async function uploadQrBayar(input){
 let f = input.files && input.files[0]; if(!f) return;
 let dataUrl = await kompresFoto(f);
 let el = document.getElementById('inQrBayar'); if(el) el.value = dataUrl;
-alert(T('katalog_qr_dimuat','QR Bayar dimuat, klik Simpan Pengaturan Katalog'));
+alert(TK('katalog_qr_dimuat','QR Bayar dimuat, klik Simpan Pengaturan Katalog'));
 }
 (function(){
 let origAjukan = ajukanAddon;
@@ -149,31 +153,31 @@ let tier = getTierAktifBos();
 let j = String(jenis || '').trim().toLowerCase();
 let isQuota = (j === 'pelayan' || j === 'kasir' || j === 'dapur' || j === 'meja' || j === 'menu');
 if(j === 'laporan' || j === 'backup' || j === 'offline'){
-alert('Fitur ini sudah termasuk di semua paket.');
+alert(TK('kat_fitur_semua_paket','Fitur ini sudah termasuk di semua paket.'));
 return;
 }
 if(tier === 'TRIAL'){
-alert('Paket TRIAL sudah termasuk semua fitur dan kuota.');
+alert(TK('kat_trial_semua_fitur','Paket TRIAL sudah termasuk semua fitur dan kuota.'));
 return;
 }
 if(tier === 'RM 99' && !isQuota){
-alert('Paket Pro (RM 99) sudah termasuk semua fitur.');
+alert(TK('kat_pro_semua_fitur','Paket Pro (RM 99) sudah termasuk semua fitur.'));
 return;
 }
 if(j === 'katalog'){
 if(tier === 'RM 29'){
-alert('Fitur Katalog hanya untuk paket Business (RM 59) ke atas.');
+alert(TK('kat_hanya_business_alert','Fitur Katalog hanya untuk paket Business (RM 59) ke atas.'));
 return;
 }
 let email = localStorage.getItem('km_email') || '';
 try{
 await apiPost('/api/addon/request', { kode_warung: KODE, email_pembeli: email, jenis_addon: 'katalog', paket: 'Aktifkan Katalog (RM 25/bln)', jumlah_lama: 0, jumlah_baru: 1 });
 }catch(e){
-alert(T('gagal','Gagal') + ': ' + e.message);
+alert(TK('gagal','Gagal') + ': ' + e.message);
 return;
 }
-window.open('https://wa.me/6287749140953?text=' + encodeURIComponent('Halo, mau tambah Katalog\nKode: ' + KODE + '\nPaket: Aktifkan Katalog (RM 25/bulan)\nSudah transfer ya'), '_blank');
-alert(T('berhasil','Pengajuan dikirim, tunggu approve, lalu refresh.'));
+window.open('https://wa.me/6287749140953?text=' + encodeURIComponent(TK('kat_wa_msg_halo','Halo, mau tambah Katalog\nKode: ') + KODE + '\n' + TK('kat_wa_msg_paket','Paket: Aktifkan Katalog (RM 25/bulan)') + '\n' + TK('kat_wa_msg_transfer','Sudah transfer ya')), '_blank');
+alert(TK('berhasil','Pengajuan dikirim, tunggu approve, lalu refresh.'));
 return;
 }
 return origAjukan(jenis, jumlahLama, jumlahBaru);
@@ -184,25 +188,25 @@ let tier = getTierAktifBos();
 let j = String(jenis || '').trim().toLowerCase();
 let isQuotaDitawarkanRm99 = (j === 'pelayan' || j === 'kasir' || j === 'dapur');
 if(j === 'laporan' || j === 'backup' || j === 'offline'){
-alert('Fitur ini sudah termasuk di semua paket.');
+alert(TK('kat_fitur_semua_paket','Fitur ini sudah termasuk di semua paket.'));
 return;
 }
 if(tier === 'TRIAL'){
-alert('Paket TRIAL sudah termasuk semua fitur dan kuota.');
+alert(TK('kat_trial_semua_fitur','Paket TRIAL sudah termasuk semua fitur dan kuota.'));
 return;
 }
 if(tier === 'RM 99'){
 if(isQuotaDitawarkanRm99) return origBeli(jenis);
 if(j === 'meja' || j === 'menu'){
-alert('Kuota ' + (j === 'meja' ? 'Meja' : 'Menu') + ' sudah tanpa batas pada paket RM 99.');
+alert(TK('kat_kuota_tanpa_batas_a','Kuota ') + (j === 'meja' ? TK('meja','Meja') : TK('menu','Menu')) + TK('kat_kuota_tanpa_batas_b',' sudah tanpa batas pada paket RM 99.'));
 return;
 }
-alert('Paket Pro (RM 99) sudah termasuk semua fitur.');
+alert(TK('kat_pro_semua_fitur','Paket Pro (RM 99) sudah termasuk semua fitur.'));
 return;
 }
 if(j === 'katalog'){
 if(tier === 'RM 29'){
-alert('Fitur Katalog hanya untuk paket Business (RM 59) ke atas.');
+alert(TK('kat_hanya_business_alert','Fitur Katalog hanya untuk paket Business (RM 59) ke atas.'));
 return;
 }
 window.location.href = 'tambahan.html';

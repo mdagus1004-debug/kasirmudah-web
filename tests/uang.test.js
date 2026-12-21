@@ -2269,7 +2269,7 @@ async function testOtpTokenIdDanResetPinLupa() {
 
   failVerifyWith = null;
   await ctx.resetPinLupa();
-  assert.ok(alerts.pop().includes('PIN baru disimpan'));
+  assert.strictEqual(alerts.pop(), ctx.T('bos_pin_reset_ok'));
 }
 
 async function testLicenseProxyTanpaDirectAppwrite() {
@@ -2593,7 +2593,7 @@ async function testAlurPenuhL6L7L8L9() {
       };
     };
     await bosCtx.resetPinLupa();
-    assert.ok(bosAlerts.pop().includes('PIN baru disimpan'));
+    assert.strictEqual(bosAlerts.pop(), bosCtx.T('bos_pin_reset_ok'));
     assert.strictEqual(env.DB._tables.otp_codes.length, 0);
     const resetLicRow = env.DB._tables.licenses.find((l) => l.kode_warung === KODE);
     assert.ok(resetLicRow && resetLicRow.pin_bos.startsWith('pbkdf2_sha256$') && resetLicRow.pin_bos !== '5678');
@@ -3452,7 +3452,7 @@ async function testBosOfflineRejectDanRedButtonError() {
   const btnMenu = makeBtn('Tambah Menu');
   await ctx.tambah('menus', btnMenu);
   assert.strictEqual(btnMenu.classList.contains('btn-save-err'), true, 'Tombol tambah menu harus merah saat offline');
-  assert.ok(btnMenu.textContent.includes('Belum tersimpan'), 'Teks tombol harus info Belum tersimpan');
+  assert.ok(btnMenu.textContent.includes(ctx.T('bos_belum_tersimpan')), 'Teks tombol harus info Belum tersimpan');
   assert.strictEqual(ctx.jumlahOffline(), 0);
   assert.ok(!alerts.some((a) => /berhasil/i.test(a)), 'Tidak boleh ada alert sukses saat offline');
 
@@ -3466,7 +3466,7 @@ async function testBosOfflineRejectDanRedButtonError() {
 
   // bos-katalog.js offline throws, turns button red, and does not save km_self_order
   const btnKatalog = makeBtn('Simpan Pengaturan Katalog');
-  await assert.rejects(() => ctx.simpanPengaturanKatalog(btnKatalog), /koneksi|online/i);
+  await assert.rejects(() => ctx.simpanPengaturanKatalog(btnKatalog), /koneksi|online|sambungan|talian|connection/i);
   assert.strictEqual(btnKatalog.classList.contains('btn-save-err'), true);
   assert.strictEqual(ctx.localStorage.getItem('km_self_order_' + KODE), null);
 }
@@ -4028,7 +4028,7 @@ async function testClientSubscribeLangkah4() {
     ['kasir.html', 'kasir.js?v=13.2', 'bahasa.js?v=12.0'],
     ['pelayan.html', 'pelayan.js?v=13.2', 'bahasa.js?v=12.0'],
     ['dapur.html', 'dapur.js?v=13.2', 'bahasa.js?v=12.0'],
-    ['bos.html', 'bos.js?v=13.4', 'bahasa.js?v=12.2'],
+    ['bos.html', 'bos.js?v=13.4', 'bahasa.js?v=13.0'],
   ]) {
     const html = fs.readFileSync(path.join(ROOT, htmlFile), 'utf8');
     assert.ok(html.includes('id="statusRealtime"'), `${htmlFile} wajib punya #statusRealtime`);
@@ -8264,10 +8264,10 @@ async function testMesinGrowAiPutaran6() {
   const iSaran = bosHtml.indexOf('id="growSaranCard"');
   const iWeek = bosHtml.indexOf('id="growMingguanCard"');
   assert.ok(iBrief > 0 && iSaran > iBrief && iWeek > iSaran, 'urutan growBriefingCard -> growSaranCard -> growMingguanCard');
-  assert.ok(bosHtml.includes('style.css?v=13.2') && bosHtml.includes('bahasa.js?v=12.2') && bosHtml.includes('bos.js?v=13.4'), 'bos.html ?v= dinaikkan');
+  assert.ok(bosHtml.includes('style.css?v=13.2') && bosHtml.includes('bahasa.js?v=13.0') && bosHtml.includes('bos.js?v=13.4'), 'bos.html ?v= dinaikkan');
 
   const swJs = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.ok(swJs.includes("kasirmudah-v21") && swJs.includes("'style.css?v=13.2'") && swJs.includes("'bahasa.js?v=12.2'") && swJs.includes("'bos.js?v=13.4'"), 'sw.js CACHE & CORE diperbarui');
+  assert.ok(swJs.includes("kasirmudah-v21") && swJs.includes("'style.css?v=13.2'") && swJs.includes("'bahasa.js?v=13.0'") && swJs.includes("'bos.js?v=13.4'"), 'sw.js CACHE & CORE diperbarui');
 
   const bosWrap = setupApiCtx({ tablesData: {} });
   bosWrap.ctx.localStorage.setItem('bahasa_hp', 'id');
@@ -10747,7 +10747,7 @@ async function testAiResitOtomatisDanTelegramWebhook() {
       assert.ok(!pageHtml.includes('setInterval('), pageFile + ' tidak boleh pakai setInterval');
       assert.ok(pageHtml.includes('sessionStorage'), pageFile + ' wajib simpan anggaran polling di sessionStorage');
       assert.ok(pageHtml.includes('visibilitychange'), pageFile + ' wajib handle visibilitychange');
-      assert.ok(pageHtml.includes('Terakhir dicek '), pageFile + ' wajib tampilkan Terakhir dicek');
+      assert.ok(pageHtml.includes('Terakhir dicek'), pageFile + ' wajib tampilkan Terakhir dicek');
       assert.ok(pageHtml.includes('Sambungan bermasalah. Tekan Muat Ulang untuk cek lagi.'), pageFile + ' wajib punya teks gagal jaringan');
       assert.ok(pageHtml.includes('Bukti sedang disemak. Biasanya aktif dalam 1 minit. Halaman ini memperbarui sendiri.'), pageFile + ' wajib punya teks menunggu otomatis');
       assert.ok(pageHtml.includes('Semakan manual admin sedang berjalan.'), pageFile + ' wajib punya teks semakan manual');
@@ -10763,7 +10763,7 @@ async function testAiResitOtomatisDanTelegramWebhook() {
       new vmMod.Script(inlineMatch[1], { filename: pageFile });
     }
     const tambahHtml = fs.readFileSync(path.join(__dirname, '..', 'tambahan.html'), 'utf8');
-    assert.ok(tambahHtml.includes('<h3>1. Pembayaran &amp; Upload Bukti Transfer</h3>'), 'tambahan.html kotak bayar wajib bernomor 1.');
+    assert.ok(/<h3(?:\s+[^>]*)?>1\. Pembayaran &amp; Upload Bukti Transfer<\/h3>/.test(tambahHtml), 'tambahan.html kotak bayar wajib bernomor 1.');
     assert.ok(tambahHtml.includes("grow: 'Fitur Grow + SELECT'"), 'tambahan.html wajib punya fallback grow');
 
     const bahasaSrc = fs.readFileSync(path.join(__dirname, '..', 'bahasa.js'), 'utf8');
