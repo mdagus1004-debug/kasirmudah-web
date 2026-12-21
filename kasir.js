@@ -36,7 +36,7 @@ if(QR_LOCK && KODE){
     if(li){ li.style.display = 'block'; li.innerText = TT('terkunci_qr','Terkunci QR') + ' • ' + TT('kasir','Kasir') + ' • ' + KODE; }
   }, 100);
 }
-let db = { dapurs: [], menus: [], mejas: [], stafs: [], orders: [] };
+let db = { dapurs: [], menus: [], mejas: [], stafs: [], orders: [], tableGroups: [] };
 let unsubscribe = null;
 let stafKasirDipilih = KODE ? (localStorage.getItem('staf_kasir_' + KODE) || '') : '';
 let bayarDipilih = 'Tunai';
@@ -440,6 +440,7 @@ async function loadAll(cb, scope){
       db.mejas = mj.map(x => ({ id: x.$id, nama: x.nama }));
       db.stafs = s.map(x => ({ id: x.$id, n: x.nama, p: x.peran, pin: x.pin || '' }));
       db.orders = o.map(mapOrderRowKasir);
+      db.tableGroups = await fetchTableGroupsKasir();
     }else{
       if(mode === 'menus' || mode === 'om'){
         let m = await getAll('menus');
@@ -458,6 +459,7 @@ async function loadAll(cb, scope){
       if(mode === 'orders' || mode === 'om'){
         let o = await getAll('orders');
         db.orders = o.map(mapOrderRowKasir);
+        db.tableGroups = await fetchTableGroupsKasir();
       }
     }
     if(_lastMenuVersiServer > 0){
@@ -504,7 +506,7 @@ async function loadAll(cb, scope){
     try{
       let cache = JSON.parse(localStorage.getItem('km_cache_kasir_' + KODE) || 'null');
       if(cache && cache.menus){
-        db = Object.assign({ dapurs: [], menus: [], mejas: [], stafs: [], orders: [] }, cache);
+        db = Object.assign({ dapurs: [], menus: [], mejas: [], stafs: [], orders: [], tableGroups: [] }, cache);
         snapshotAtKasir = Number(cache.at || snapshotAtKasir || Date.now());
         if(cache.versi_menu) versiMenuLokal = Number(cache.versi_menu) || versiMenuLokal;
         applied = true;
@@ -593,6 +595,21 @@ function handlerKasir(ev, requestSync, meta, onRender){
     if(!applyMenuPatchListKasir(d && (d.id || d.$id) ? [d] : [], d && d.versi_menu)){ doSync('menus'); return; }
   } else if(ev.type === 'menu_created' || ev.type === 'menu_deleted'){
     doSync('menus');
+  } else if(ev.type === 'table_group_created' || ev.type === 'table_group_updated'){
+    if(!Array.isArray(db.tableGroups)) db.tableGroups = [];
+    if(d && d.id){
+      if(Number(d.aktif) === 1){
+        let gi = db.tableGroups.findIndex(g => g.id === d.id);
+        if(gi >= 0) db.tableGroups[gi] = d;
+        else db.tableGroups.push(d);
+      } else {
+        db.tableGroups = db.tableGroups.filter(g => g.id !== d.id);
+      }
+      _dirtyOrderRenderKasir = true;
+    } else {
+      doSync('orders');
+      return;
+    }
   } else if(/^(meja|staf|dapur)_/.test(ev.type) || ev.type === 'setting_changed' || ev.type === 'pengaturan_changed'){
     doSync('all');
   }
@@ -817,7 +834,36 @@ function allocatePartsLocalSen(orderTargets, parts){
 }
 function pilihStafKasir(n){ stafKasirDipilih = n; localStorage.setItem('staf_kasir_' + KODE, n); setMsgKasir('', false); renderKasir(); }
 function pilihBayar(b){ bayarDipilih = b; setMsgKasir('', false); renderKasir(); }
-function orderAktifMeja(meja){ return db.orders.filter(o => o.meja === meja && o.status !== 'selesai' && o.status !== 'batal' && o.status !== 'tunggu'); }
+async function fetchTableGroupsKasir(){
+  try{
+    let res = await apiPost('/api/table-group/list', { kode_warung: KODE });
+    return Array.isArray(res && res.rows) ? res.rows.filter(g => g && Number(g.aktif) === 1) : [];
+  }catch(_){
+    return Array.isArray(db.tableGroups) ? db.tableGroups : [];
+  }
+}
+function getActiveGroupByMeja(meja){
+  let list = Array.isArray(db.tableGroups) ? db.tableGroups : [];
+  for(let i = 0; i < list.length; i++){
+    let g = list[i];
+    if(!g || Number(g.aktif) !== 1) continue;
+    let members = Array.isArray(g.meja_list) ? g.meja_list : [];
+    if(g.meja_utama === meja || members.indexOf(meja) !== -1) return g;
+  }
+  return null;
+}
+function getGroupDisplayName(meja){
+  let g = getActiveGroupByMeja(meja);
+  if(g && g.meja_utama === meja) return g.nama_grup || (Array.isArray(g.meja_list) ? g.meja_list.join(' + ') : meja);
+  return meja;
+}
+function orderAktifMeja(meja){
+  let g = getActiveGroupByMeja(meja);
+  if(g && g.meja_utama === meja && Array.isArray(g.meja_list) && g.meja_list.length){
+    return db.orders.filter(o => g.meja_list.indexOf(o.meja) !== -1 && o.status !== 'selesai' && o.status !== 'batal' && o.status !== 'tunggu');
+  }
+  return db.orders.filter(o => o.meja === meja && o.status !== 'selesai' && o.status !== 'batal' && o.status !== 'tunggu');
+}
 function updateRingkasanMeja(meja, idx){
   let list = orderAktifMeja(meja); let s = getKasirMeja(meja); let h = hitungMeja(list, s.diskon);
   let rEl = document.getElementById('mejaRincian_' + idx);
@@ -850,7 +896,7 @@ function buatStruk(meja, list, h, bayar, kem, labelExtra, opts){
   let uniqGrups = [...new Set(list.map(x => x.grup).filter(Boolean))];
   let offlineWarn = Boolean((opts && opts.offlineWarning) || (typeof navigator !== 'undefined' && navigator.onLine === false));
   let t = '        KASIRMUDAH\n'; t += '      ' + KODE + (labelExtra ? ' (' + labelExtra + ')' : '') + '\n'; t += '============================\n';
-  t += TT('meja','Meja') + '  : ' + meja + ' (' + tipeLbl + ')\n' + (uniqGrups.length === 1 ? TT('nota_grup','Nota') + '  : ' + uniqGrups[0] + '\n' : '') + TT('kasir','Kasir') + ' : ' + (stafKasirDipilih || '-') + '\n' + TT('bayar','Bayar') + ' : ' + bayarDipilih + '\n' + TT('tanggal','Tgl') + '   : ' + now + '\n'; t += '----------------------------\n';
+  t += TT('meja','Meja') + '  : ' + getGroupDisplayName(meja) + ' (' + tipeLbl + ')\n' + (uniqGrups.length === 1 ? TT('nota_grup','Nota') + '  : ' + uniqGrups[0] + '\n' : '') + TT('kasir','Kasir') + ' : ' + (stafKasirDipilih || '-') + '\n' + TT('bayar','Bayar') + ' : ' + bayarDipilih + '\n' + TT('tanggal','Tgl') + '   : ' + now + '\n'; t += '----------------------------\n';
   list.forEach(o => {
     let hd = hargaDiskon(o);
     t += o.menu + (o.varian ? ' [' + o.varian + ']' : '') + ' x' + o.qty + '\n';
@@ -1086,6 +1132,82 @@ async function konfirmasiPindahMeja(){
     renderKasir();
   } else {
     await loadAll(renderKasir);
+  }
+}
+
+// ---------- GABUNG / PISAH MEJA ----------
+function bukaGabungMeja(){
+  let aktif = db.orders.filter(o => o.status !== 'selesai' && o.status !== 'batal' && o.status !== 'tunggu');
+  let perMeja = {};
+  aktif.forEach(o => {
+    if(getActiveGroupByMeja(o.meja)) return;
+    if(!perMeja[o.meja]) perMeja[o.meja] = 0;
+    perMeja[o.meja] += hargaDiskon(o).total;
+  });
+  let mejaTersedia = Object.keys(perMeja);
+  let errEl = document.getElementById('gabungErrorMsg');
+  if(errEl) errEl.textContent = '';
+  let namaEl = document.getElementById('gabungNamaInput');
+  if(namaEl) namaEl.value = '';
+  let listEl = document.getElementById('gabungMejaList');
+  if(listEl){
+    if(mejaTersedia.length < 2){
+      listEl.innerHTML = '<p class="muted" style="margin:4px 0">Minimal butuh 2 meja aktif yang belum digabung.</p>';
+    } else {
+      listEl.innerHTML = mejaTersedia.map(m => `<div class="item" style="align-items:center"><label style="display:flex;align-items:center;gap:8px;flex:1;margin:0;cursor:pointer"><input type="checkbox" class="gabung-chk" value="${escAttr(m)}" style="width:auto"> <span><b>${esc(m)}</b></span></label><span class="num muted">${FM(perMeja[m])}</span></div>`).join('');
+    }
+  }
+  let btn = document.getElementById('btnKonfirmasiGabung');
+  if(btn) btn.disabled = mejaTersedia.length < 2;
+  let modal = document.getElementById('modalGabung');
+  if(modal){ modal.style.display = 'flex'; modal.classList.add('open'); }
+}
+function tutupGabungMeja(){
+  let modal = document.getElementById('modalGabung');
+  if(modal){ modal.style.display = 'none'; modal.classList.remove('open'); }
+}
+async function konfirmasiGabungMeja(){
+  let errEl = document.getElementById('gabungErrorMsg');
+  if(errEl) errEl.textContent = '';
+  let selected = [];
+  document.querySelectorAll('.gabung-chk:checked').forEach(el => {
+    let val = String(el.value || '').trim();
+    if(val) selected.push(val);
+  });
+  if(selected.length < 2){
+    if(errEl) errEl.textContent = 'Pilih minimal 2 meja untuk digabung.';
+    return;
+  }
+  let namaGrup = String((document.getElementById('gabungNamaInput') || {}).value || '').trim();
+  let btn = document.getElementById('btnKonfirmasiGabung');
+  if(btn){ btn.disabled = true; btn.textContent = 'Menggabung...'; }
+  try{
+    let res = await apiPost('/api/table-group/create', {
+      kode_warung: KODE,
+      meja_list: selected,
+      nama_grup: namaGrup,
+    });
+    await tulisLogKasir('GABUNG_MEJA', (res && res.row ? res.row.nama_grup : selected.join(' + ')) + ' (' + selected.join(', ') + ')');
+    tutupGabungMeja();
+    setMsgKasir('Meja digabung: ' + (res && res.row ? res.row.nama_grup : selected.join(' + ')), false);
+    await loadAll(renderKasir, 'orders');
+  }catch(e){
+    let msg = (e && e.message) || 'Gagal menggabung meja.';
+    if(errEl) errEl.textContent = msg;
+    setMsgKasir(msg, true);
+  }finally{
+    if(btn){ btn.disabled = false; btn.textContent = 'Gabungkan'; }
+  }
+}
+async function pisahMejaGrup(groupId, namaGrup){
+  if(!groupId) return;
+  try{
+    await apiPost('/api/table-group/dissolve', { kode_warung: KODE, id: groupId });
+    await tulisLogKasir('PISAH_MEJA', namaGrup || groupId);
+    setMsgKasir('Gabungan "' + (namaGrup || '') + '" dipisahkan. Order kembali ke meja asal.', false);
+    await loadAll(renderKasir, 'orders');
+  }catch(e){
+    setMsgKasir((e && e.message) || 'Gagal memisahkan meja.', true);
   }
 }
 
@@ -1978,7 +2100,13 @@ function renderKasir(){
       lastError: it.lastError || ''
     });
   });
-  let perMeja = {}; aktif.forEach(o => { if(!perMeja[o.meja]) perMeja[o.meja] = []; perMeja[o.meja].push(o); });
+  let perMeja = {};
+  aktif.forEach(o => {
+    let g = getActiveGroupByMeja(o.meja);
+    let key = g ? g.meja_utama : o.meja;
+    if(!perMeja[key]) perMeja[key] = [];
+    perMeja[key].push(o);
+  });
   let entries = Object.entries(perMeja);
   let bMeja = document.getElementById('badgeMejaBelumLunas');
   if(bMeja) bMeja.textContent = String(entries.length);
@@ -2008,7 +2136,9 @@ function renderKasir(){
       }else if(stInfo && stInfo.status === 'gagal'){
         statusBadge = ` <span class="tag status-badge-err">Gagal</span>${stInfo.error ? ' <span class="muted">(' + esc(stInfo.error) + ')</span>' : ''}`;
       }
-      return `<div class="item"><div><b>${esc(o.menu)} <span class="num">x${o.qty}</span></b>${o.varian ? ` <span class="tag varian">${esc(o.varian)}</span>` : ''}${o.tipe === 'takeaway' ? ` <span class="tag takeaway">🥡</span>` : ''}${o.catatan ? `<br><span class="note-badge">📝 ${esc(o.catatan)}</span>` : ''}<br><small>${TT('pelayan','Pelayan')}: ${esc(o.pelayan || '-')} • ${esc(o.status)}${statusBadge}${hd.disc > 0 ? ' • <b class="text-danger">-' + hd.disc + '%</b>' : ''}</small></div><div style="text-align:right;flex-shrink:0"><b class="num">${FM(hd.total)}</b>${hd.disc > 0 ? `<br><small class="num"><s>${FM(hd.hAsli * (o.qty || 1))}</s></small>` : ''}<br><button class="btn-danger" style="min-height:32px;padding:4px 9px;font-size:11.5px;margin-top:4px" onclick="batalOrder('${o.id}')">${TT('batal','Batal')}</button></div></div>`;
+      let grpForCard = getActiveGroupByMeja(meja);
+      let asalMejaBadge = (grpForCard && grpForCard.meja_utama === meja && o.meja) ? ` <span class="tag">${esc(o.meja)}</span>` : '';
+      return `<div class="item"><div><b>${esc(o.menu)} <span class="num">x${o.qty}</span></b>${asalMejaBadge}${o.varian ? ` <span class="tag varian">${esc(o.varian)}</span>` : ''}${o.tipe === 'takeaway' ? ` <span class="tag takeaway">🥡</span>` : ''}${o.catatan ? `<br><span class="note-badge">📝 ${esc(o.catatan)}</span>` : ''}<br><small>${TT('pelayan','Pelayan')}: ${esc(o.pelayan || '-')} • ${esc(o.status)}${statusBadge}${hd.disc > 0 ? ' • <b class="text-danger">-' + hd.disc + '%</b>' : ''}</small></div><div style="text-align:right;flex-shrink:0"><b class="num">${FM(hd.total)}</b>${hd.disc > 0 ? `<br><small class="num"><s>${FM(hd.hAsli * (o.qty || 1))}</s></small>` : ''}<br><button class="btn-danger" style="min-height:32px;padding:4px 9px;font-size:11.5px;margin-top:4px" onclick="batalOrder('${o.id}')">${TT('batal','Batal')}</button></div></div>`;
     };
     let hasGrup = list.some(o => !!o.grup);
     let itemsHtml = '';
@@ -2037,7 +2167,14 @@ function renderKasir(){
       : (bayarDipilih === 'Campur'
         ? renderCampurBlockHtml('meja', meja, s.campurRows, h.totalAkhir, idx)
         : `<p class="muted" style="margin:8px 0 0">${esc(bayarMap[bayarDipilih] || bayarDipilih)} - ${TT('tidak_perlu_kembalian','tidak perlu kembalian.')}</p>`);
-    return `<div class="meja-kasir"><div class="meja-kasir-head"><div><h3>${esc(meja)}${tipeTag}</h3><span class="muted num">${list.length} item</span></div><div style="display:flex;gap:6px"><button class="btn-ghost" style="min-height:36px;padding:6px 10px;font-size:12px" onclick="bukaPindahMeja('${escAttr(meja)}')">${TT('pindah_meja','Pindah Meja')}</button><button class="btn-ghost" style="min-height:36px;padding:6px 10px;font-size:12px" onclick="bukaSplitBill('${escAttr(meja)}')">${TT('split_bill','Split Bill')}</button></div></div>` + itemsHtml + `<p class="num" style="margin:10px 0 2px"><b>${TT('subtotal','Subtotal')}: ${FM(h.subDiskon)}</b>${h.diskonMenu > 0 ? ` <span class="text-danger">(${TT('hemat_diskon','Hemat dari diskon menu')} ${FM(h.diskonMenu)})</span>` : ''}</p>` + `<p id="mejaRincian_${idx}" class="muted num" style="margin:2px 0">${esc(rincianLines.join(' • '))}</p>` + `<label>${TT('diskon_tambahan','Diskon Tambahan - misal voucher')}</label><input type="number" min="0" step="any" placeholder="0" value="${s.diskon || ''}" oninput="setDiskonMeja('${escAttr(meja)}',this.value,${idx})">` + `<div class="meja-kasir-total-row"><span>${TT('total','TOTAL')}</span><span id="mejaTotal_${idx}">${FM(h.totalAkhir)}</span></div>` + bayarAreaHtml + `<div class="row" style="margin-top:12px"><button id="btnLunas_${idx}" class="btn-primary"${lunasDisabled} onclick="selesaiMeja('${escAttr(meja)}',${idx})">${TT('lunas','Lunas')}</button><button class="btn-ghost" onclick="lihatStruk('${escAttr(meja)}')">${TT('struk','Struk')}</button></div></div>`;
+    let grpCard = getActiveGroupByMeja(meja);
+    let isGroupedCard = Boolean(grpCard && grpCard.meja_utama === meja);
+    let cardTitle = isGroupedCard ? (grpCard.nama_grup || grpCard.meja_list.join(' + ')) : meja;
+    let groupSubBadge = isGroupedCard ? ` <span class="tag">🔗 ${esc((grpCard.meja_list || []).join(', '))}</span>` : '';
+    let leftActionBtn = isGroupedCard
+      ? `<button class="btn-ghost" style="min-height:36px;padding:6px 10px;font-size:12px" onclick="pisahMejaGrup('${escAttr(grpCard.id)}','${escAttr(cardTitle)}')">${TT('pisah_meja','Pisah Meja')}</button>`
+      : `<button class="btn-ghost" style="min-height:36px;padding:6px 10px;font-size:12px" onclick="bukaPindahMeja('${escAttr(meja)}')">${TT('pindah_meja','Pindah Meja')}</button>`;
+    return `<div class="meja-kasir"><div class="meja-kasir-head"><div><h3>${esc(cardTitle)}${tipeTag}${groupSubBadge}</h3><span class="muted num">${list.length} item</span></div><div style="display:flex;gap:6px">${leftActionBtn}<button class="btn-ghost" style="min-height:36px;padding:6px 10px;font-size:12px" onclick="bukaSplitBill('${escAttr(meja)}')">${TT('split_bill','Split Bill')}</button></div></div>` + itemsHtml + `<p class="num" style="margin:10px 0 2px"><b>${TT('subtotal','Subtotal')}: ${FM(h.subDiskon)}</b>${h.diskonMenu > 0 ? ` <span class="text-danger">(${TT('hemat_diskon','Hemat dari diskon menu')} ${FM(h.diskonMenu)})</span>` : ''}</p>` + `<p id="mejaRincian_${idx}" class="muted num" style="margin:2px 0">${esc(rincianLines.join(' • '))}</p>` + `<label>${TT('diskon_tambahan','Diskon Tambahan - misal voucher')}</label><input type="number" min="0" step="any" placeholder="0" value="${s.diskon || ''}" oninput="setDiskonMeja('${escAttr(meja)}',this.value,${idx})">` + `<div class="meja-kasir-total-row"><span>${TT('total','TOTAL')}</span><span id="mejaTotal_${idx}">${FM(h.totalAkhir)}</span></div>` + bayarAreaHtml + `<div class="row" style="margin-top:12px"><button id="btnLunas_${idx}" class="btn-primary"${lunasDisabled} onclick="selesaiMeja('${escAttr(meja)}',${idx})">${TT('lunas','Lunas')}</button><button class="btn-ghost" onclick="lihatStruk('${escAttr(meja)}')">${TT('struk','Struk')}</button></div></div>`;
   }).join('');
   let offlineHtml = offlineItems.map(it => {
     let isErr = it.delivery === 'gagal';

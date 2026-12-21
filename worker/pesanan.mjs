@@ -1,7 +1,7 @@
 // worker/pesanan.mjs - Order metadata parsing, tax/service calculation, and server-side order pricing extracted from worker.mjs
 import { ALL_SHOP_ROLES, parseJsonSafe, roundSen } from './helpers.mjs';
 import { parseMenuVarianListServer } from './menu.mjs';
-import { d1All } from './d1.mjs';
+import { d1All, d1First, d1Run } from './d1.mjs';
 import { broadcastToKedai } from './realtime.mjs';
 
 const ORDER_TOTAL_TOLERANCE = 0.01;
@@ -409,6 +409,84 @@ function computePaymentBreakdownForOrders(orders) {
   };
 }
 
+function parseTableGroupRow(row) {
+  if (!row || typeof row !== 'object') return null;
+  const parsed = parseJsonSafe(row.meja_list_json, []);
+  const mejaList = Array.isArray(parsed)
+    ? Array.from(new Set(parsed.map((m) => String(m || '').trim()).filter(Boolean)))
+    : [];
+  return {
+    id: String(row.id || ''),
+    kedai: String(row.kedai || ''),
+    nama_grup: String(row.nama_grup || ''),
+    meja_utama: String(row.meja_utama || (mejaList[0] || '')),
+    meja_list: mejaList,
+    meja_list_json: JSON.stringify(mejaList),
+    aktif: Number(row.aktif) === 1 ? 1 : 0,
+    dibuat_oleh: String(row.dibuat_oleh || ''),
+    created_at: String(row.created_at || ''),
+    updated_at: String(row.updated_at || ''),
+  };
+}
+
+async function listActiveTableGroups(env, kode) {
+  if (!env || !env.DB || !kode) return [];
+  const rows = await d1All(
+    env,
+    'table_groups',
+    'SELECT * FROM table_groups WHERE kedai = ? AND aktif = 1 ORDER BY created_at ASC, id ASC',
+    [kode]
+  );
+  return rows.map(parseTableGroupRow).filter(Boolean);
+}
+
+async function dissolveEmptyTableGroups(env, ctx, kode, touchedMejas = []) {
+  if (!env || !env.DB || !kode) return [];
+  let activeGroups = [];
+  try {
+    activeGroups = await listActiveTableGroups(env, kode);
+  } catch (err) {
+    const msg = String((err && err.message) || err || '').toLowerCase();
+    if (msg.includes('no such table') || msg.includes('table_groups')) return [];
+    return [];
+  }
+  if (!activeGroups.length) return [];
+  const touchedSet = new Set(
+    (Array.isArray(touchedMejas) ? touchedMejas : [])
+      .map((m) => String(m || '').trim())
+      .filter(Boolean)
+  );
+  const candidates = touchedSet.size > 0
+    ? activeGroups.filter((g) => g.meja_list.some((m) => touchedSet.has(m)))
+    : activeGroups;
+  const dissolved = [];
+  const now = new Date().toISOString();
+  for (const grp of candidates) {
+    if (!grp.meja_list.length) continue;
+    const placeholders = grp.meja_list.map(() => '?').join(', ');
+    const cntRow = await d1First(
+      env,
+      'orders',
+      `SELECT COUNT(*) AS cnt FROM orders WHERE kedai = ? AND meja IN (${placeholders}) AND status NOT IN ('selesai', 'batal', 'tunggu')`,
+      [kode, ...grp.meja_list]
+    );
+    const activeCount = Number(cntRow && cntRow.cnt) || 0;
+    if (activeCount === 0) {
+      const updRes = await d1Run(
+        env,
+        'UPDATE table_groups SET aktif = 0, updated_at = ? WHERE id = ? AND kedai = ? AND aktif = 1',
+        [now, grp.id, kode]
+      );
+      if (updRes && updRes.meta && Number(updRes.meta.changes) > 0) {
+        const nextRow = { ...grp, aktif: 0, updated_at: now };
+        dissolved.push(nextRow);
+        broadcastToKedai(env, ctx, kode, 'table_group_updated', nextRow, ALL_SHOP_ROLES);
+      }
+    }
+  }
+  return dissolved;
+}
+
 export {
   ORDER_TOTAL_TOLERANCE,
   MIXED_PAYMENT_METHODS,
@@ -425,4 +503,7 @@ export {
   allocatePaymentPartsToOrders,
   attachPaymentPartsToOrders,
   computePaymentBreakdownForOrders,
+  parseTableGroupRow,
+  listActiveTableGroups,
+  dissolveEmptyTableGroups,
 };

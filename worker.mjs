@@ -9,7 +9,7 @@ import { PIN_LOGIN_MAX_ATTEMPTS, checkLoginRateLimit, recordLoginFailure, safeEq
 import { getOtpFromEmail, isResendConfigured, sendTelegramPaymentNotification, answerTelegramCallback, editTelegramMessageText, handleUnhandledErrorSafe, sendBackupAlertEmail, sendBackupAlertTelegram } from './worker/alert.mjs';
 import { PUBLIC_KATALOG_SETTINGS, maskMenuForRole, broadcastMaskedMenuEvent, broadcastMenuUpdates, applyMenuPatchForBos, parseMenuVarianListServer, getShopMenuVersion, bumpShopMenuVersion } from './worker/menu.mjs';
 import { SATUAN_BAHAN_LIST, ALASAN_KURANG_BAHAN_LIST, normalisasiAlasanKurangBahan, normalisasiSatuan, satuanSekeluarga, keBasisSatuan, dariBasisSatuan, decimalToScaledBigInt, scaledBigIntToNumber, preparePergerakanStok, prepareLogStok, formatBahanRow, hitungDetailPorsiDariRincian, hitungPorsiDariRincian, hitungInfoResepMenu, hitungUlangPorsiDariBahan, buildReturOrderStokStmts, buildVerifikasiOrdersPlan, getSemakPagiCandidates } from './worker/stok.mjs';
-import { ORDER_TOTAL_TOLERANCE, isExactSen, parseOrderMetaServer, mergeOrderMetaPreservingPricing, hitungPajakDanServiceServer, computeServerOrderPricing, computeSnapshotOrderPricing, broadcastOrderUpdates, normalizeMixedPaymentParts, allocatePaymentPartsToOrders, attachPaymentPartsToOrders } from './worker/pesanan.mjs';
+import { ORDER_TOTAL_TOLERANCE, isExactSen, parseOrderMetaServer, mergeOrderMetaPreservingPricing, hitungPajakDanServiceServer, computeServerOrderPricing, computeSnapshotOrderPricing, broadcastOrderUpdates, normalizeMixedPaymentParts, allocatePaymentPartsToOrders, attachPaymentPartsToOrders, parseTableGroupRow, listActiveTableGroups, dissolveEmptyTableGroups } from './worker/pesanan.mjs';
 import { BACKUP_TIMEZONE, getShopCurrency, getShopTimezone, DEFAULT_SHOP_TIMEZONE, buildTzAndCurrencyResult, resolveShopTzAndCurrency, GROW_ALLOWED_BAHASA, normalizeGrowBahasa, getShopBahasa, setShopBahasa } from './worker/toko.mjs';
 import { getGrowTimeBounds, GROW_AI_DEFAULT_BASE_URL, GROW_AI_DEFAULT_MODEL_MAX, GROW_AI_DEFAULT_MODEL_FLASH, GROW_AI_MONTHLY_CAP_RM, GROW_SELECT_SESSION_TTL_MS, GROW_SELECT_MAX_DEPTH, GROW_SELECT_ALLOWED_PINTU, GROW_AI_USD_TO_RM, GROW_AI_MODEL_RATES_USD_PER_1M, GROW_NIGHTLY_CRON, GROW_NIGHTLY_BATCH_SIZE, GROW_MIN_SALES_DAYS_FOR_AI, GROW_AI_MAX_SARAN_HARIAN, GROW_AI_DISKON_MIN, GROW_AI_DISKON_MAX, GROW_AI_HARGA_MIN_RATIO, GROW_AI_HARGA_MAX_RATIO, ensureGrowSaranTable, ensureGrowAiTables, validateGrowAksi, parseGrowAksiSafe, formatGrowSaranRow, writeGrowSaranLog, computeGrowRingkasan, buildGrowSaranKandidat, getGrowModelMax, getGrowModelFlash, getGrowAiBaseUrl, getGrowAiApiKey, getGrowNightlyCursor, setGrowNightlyCursor, recordGrowKeputusan, loadGrowKeputusan30Hari, buildRecentRejectedSaranKeys, computeGrowAiCostRm, getGrowAiMonthlyUsage, recordGrowAiUsage, insertGrowSaranCandidates, computeGrowPeriodTotals, computeGrowSalesDayStats, loadGrowCandidateMaps, getGrowThinDataText, computeGrowSaranOutcomes, validateAiGrowSaranItem, callOpenRouterJson, buildGrowFallbackBriefing, buildGrowDemoBriefing, formatGrowBriefingRow, formatGrowMingguanRow, buildGrowDailySystemPrompt, maybeGenerateGrowWeeklyReport } from './worker/grow.mjs';
 import { getGrowSelectDoors, computeGrowSelectMetrics, pickGrowSelectMostImportant, generateGrowSelectOptionsStep, generateGrowSelectActionStep, formatGrowSelectSessionResponse } from './worker/grow-select.mjs';
@@ -6041,6 +6041,9 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         }
         const updated = await getD1RowById(env, 'orders', id);
         broadcastToKedai(env, ctx, auth.kode, 'order_updated', updated, ALL_SHOP_ROLES);
+        if (isFinishing || isCancelling) {
+          await dissolveEmptyTableGroups(env, ctx, auth.kode, [String(existing.meja || ''), String((updated && updated.meja) || '')]);
+        }
         if (verifyMeta) {
           broadcastToKedai(env, ctx, auth.kode, 'log_created', {
             aksi: verifyMeta.logAksi,
@@ -6872,6 +6875,8 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const freshRows = prepared.map((p) => freshMap.get(p.id)).filter(Boolean);
         const enrichedRows = await attachPaymentPartsToOrders(env, auth.kode, freshRows);
         broadcastOrderUpdates(env, ctx, auth.kode, enrichedRows, ALL_SHOP_ROLES);
+        const touchedMejas = Array.from(new Set(enrichedRows.map((r) => String(r.meja || '')).filter(Boolean)));
+        await dissolveEmptyTableGroups(env, ctx, auth.kode, touchedMejas);
         for (const da of discAudits) {
           broadcastToKedai(env, ctx, auth.kode, 'log_created', {
             aksi: 'DISKON_MANUAL',
@@ -6888,6 +6893,102 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           payment_parts: normParts.parts,
           rows: enrichedRows,
         });
+      }
+      if (path === '/api/table-group/list' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos', 'kasir', 'pelayan']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const rows = await listActiveTableGroups(env, auth.kode);
+        return json({ ok: true, rows });
+      }
+      if (path === '/api/table-group/create' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos', 'kasir']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+
+        const rawList = Array.isArray(body?.meja_list) ? body.meja_list : [];
+        const mejaList = Array.from(new Set(rawList.map((m) => String(m || '').trim()).filter(Boolean)));
+        if (mejaList.length < 2) {
+          return json({ ok: false, code: 'TABLE_GROUP_MIN_2', error: 'Pilih minimal 2 meja untuk digabung.' }, 400);
+        }
+
+        const activeGroups = await listActiveTableGroups(env, auth.kode);
+        for (const m of mejaList) {
+          const conflict = activeGroups.find((g) => g.meja_list.includes(m));
+          if (conflict) {
+            return json({
+              ok: false,
+              code: 'TABLE_ALREADY_GROUPED',
+              error: 'Meja "' + m + '" sudah ada di gabungan "' + conflict.nama_grup + '". Pisahkan dulu sebelum digabung ulang.',
+              group: conflict,
+            }, 409);
+          }
+        }
+
+        const placeholders = mejaList.map(() => '?').join(', ');
+        const activeOrderRows = await d1All(
+          env,
+          'orders',
+          `SELECT DISTINCT meja FROM orders WHERE kedai = ? AND meja IN (${placeholders}) AND status NOT IN ('selesai', 'batal', 'tunggu')`,
+          [auth.kode, ...mejaList]
+        );
+        const mesasWithActive = new Set(activeOrderRows.map((r) => String(r.meja || '').trim()));
+        const emptyMejas = mejaList.filter((m) => !mesasWithActive.has(m));
+        if (emptyMejas.length) {
+          return json({
+            ok: false,
+            code: 'TABLE_NO_ACTIVE_ORDER',
+            error: 'Meja tanpa order aktif tidak bisa digabung: ' + emptyMejas.join(', ') + '.',
+            emptyMejas,
+          }, 400);
+        }
+
+        const now = new Date().toISOString();
+        const actor = getActorFromAuth(auth, auth.role ? auth.role.toUpperCase() : 'KASIR');
+        const olehStr = (String(actor.oleh_nama || auth.role.toUpperCase()).slice(0, 40) + ' (' + String(actor.oleh_role || auth.role).slice(0, 16) + ')').slice(0, 60);
+        const mejaUtama = mejaList[0];
+        const rawNama = String(body?.nama_grup || '').trim();
+        const namaGrup = (rawNama || mejaList.join(' + ')).slice(0, 80);
+        const grpId = makeRowIdSafe('tg_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7));
+
+        await d1Run(
+          env,
+          'INSERT INTO table_groups (id, kedai, nama_grup, meja_utama, meja_list_json, aktif, dibuat_oleh, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)',
+          [grpId, auth.kode, namaGrup, mejaUtama, JSON.stringify(mejaList), olehStr, now, now]
+        );
+        const createdRaw = await getD1RowById(env, 'table_groups', grpId);
+        const created = parseTableGroupRow(createdRaw);
+        broadcastToKedai(env, ctx, auth.kode, 'table_group_created', created, ALL_SHOP_ROLES);
+        return json({ ok: true, row: created });
+      }
+      if (path === '/api/table-group/dissolve' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos', 'kasir']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+
+        const grpId = String(body?.id || '').trim();
+        if (!grpId) return json({ ok: false, error: 'id gabungan meja wajib diisi.' }, 400);
+        const existingRaw = await getD1RowById(env, 'table_groups', grpId);
+        if (!existingRaw) return json({ ok: false, error: 'Gabungan meja tidak ditemukan.' }, 404);
+        if (String(existingRaw.kedai || '').trim().toUpperCase() !== auth.kode) {
+          return json({ ok: false, error: 'Akses ditolak: beda warung.' }, 403);
+        }
+        const now = new Date().toISOString();
+        await d1Run(
+          env,
+          'UPDATE table_groups SET aktif = 0, updated_at = ? WHERE id = ? AND kedai = ?',
+          [now, grpId, auth.kode]
+        );
+        const updatedRaw = await getD1RowById(env, 'table_groups', grpId);
+        const updated = parseTableGroupRow(updatedRaw);
+        broadcastToKedai(env, ctx, auth.kode, 'table_group_updated', updated, ALL_SHOP_ROLES);
+        return json({ ok: true, row: updated });
       }
       if (path === '/api/order/delete' && method === 'POST') {
         if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
