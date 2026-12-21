@@ -1,5 +1,5 @@
 <!DOCTYPE html><html lang="ms"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Menu Digital</title>
+<title data-i18n="menu_title_page">Menu Digital</title>
 <meta name="theme-color" content="#0f172a">
 <link rel="stylesheet" href="style.css?v=13.0">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
@@ -39,7 +39,7 @@
   <header class="store-header">
     <div class="store-container store-top">
       <div>
-        <h1 id="namaWarung">Warung</h1>
+        <h1 id="namaWarung" data-i18n="warung_default">Warung</h1>
         <div class="muted" id="infoJam">-</div>
       </div>
       <div style="text-align:right">
@@ -81,7 +81,7 @@
       </div>
       <div class="muted" id="infoStatusPesanan" style="margin-top:6px" data-i18n="info_status_tunggu">Pesanan dengan status ⏳ akan masuk dapur setelah dikonfirmasi pelayan.</div>
       <div id="caraAResumeWrap" style="display:none;margin-top:10px">
-        <button type="button" class="btn-primary" style="width:100%" id="btnLanjutBayarCaraA" onclick="bukaUlangBayarCaraA()">Lanjutkan Pembayaran Online</button>
+        <button type="button" class="btn-primary" style="width:100%" id="btnLanjutBayarCaraA" onclick="bukaUlangBayarCaraA()" data-i18n="lanjut_bayar_online">Lanjutkan Pembayaran Online</button>
       </div>
     </div>
 
@@ -112,7 +112,7 @@
 </div>
 
 <div id="qrCartBar" class="cart-bar">
-  <div class="num"><b id="cartBarCount" style="font-size:14px">0 item</b><br><small id="cartBarTotal" style="color:#cbd5e1">RM 0.00</small></div>
+  <div class="num"><b id="cartBarCount" style="font-size:14px">0 <span data-i18n="item_label">item</span></b><br><small id="cartBarTotal" style="color:#cbd5e1">RM 0.00</small></div>
   <button onclick="bukaQrCart()" data-i18n="kirim_pesanan_bar">Kirim Pesanan →</button>
 </div>
 
@@ -145,9 +145,9 @@
     <label data-i18n="nama_pemesan_lbl">Nama Pemesan (agar pelayan mudah cek di meja)</label>
     <input id="qrNamaPemesan" placeholder="Misal: Andi / Baju Merah" data-i18n-ph="nama_pemesan_ph">
     <div id="qrPhoneWrap" style="display:none;margin-top:8px">
-      <label for="qrNoHp">No. HP (opsional, untuk kumpul poin loyalty)</label>
-      <input id="qrNoHp" type="tel" inputmode="numeric" placeholder="Contoh: 0123456789">
-      <small class="muted" id="qrLoyaltyHint">Kosongkan jika tidak ingin kumpul poin.</small>
+      <label for="qrNoHp" data-i18n="hp_loyalty_menu_lbl">No. HP (opsional, untuk kumpul poin loyalty)</label>
+      <input id="qrNoHp" type="tel" inputmode="numeric" placeholder="Contoh: 0123456789" data-i18n-ph="hp_contoh_ph">
+      <small class="muted" id="qrLoyaltyHint" data-i18n="loyalty_kosongkan_hint">Kosongkan jika tidak ingin kumpul poin.</small>
     </div>
     <div id="qrBayarMetodeWrap">
       <label data-i18n="rencana_bayar_lbl">Rencana Pembayaran</label>
@@ -162,7 +162,7 @@
     </div>
     <div id="qrCartItems" style="margin-top:10px"></div>
     <div id="qrCartPajakInfo" class="muted num" style="margin-top:8px"></div>
-    <p class="num" style="font-weight:800;font-size:16px;margin:8px 0" id="qrCartTotal">Total: -</p>
+    <p class="num" style="font-weight:800;font-size:16px;margin:8px 0" id="qrCartTotal"><span data-i18n="total">Total</span>: -</p>
     <button class="btn-primary" style="width:100%" id="btnKirimQrOrder" onclick="kirimQrOrder()" data-i18n="kirim_ke_pelayan">Kirim ke Pelayan</button>
     <button class="btn-ghost" style="width:100%;margin-top:8px" onclick="tutupQrCart()" data-i18n="tambah_menu_lain">Tambah Menu Lain</button>
     <p id="qrOrderMsg" class="muted" style="margin-top:8px"></p>
@@ -172,11 +172,11 @@
 
 <div id="modalBayarCaraA" class="store-modal" onclick="if(event.target==this) tutupModalCaraA()">
   <div class="box" style="text-align:center">
-    <h2 id="dynPayTitle" style="margin:0 0 4px;font-size:18px">Pembayaran Online</h2>
-    <p class="muted" id="dynPaySub" style="margin:0 0 12px">Selesaikan pembayaran sebelum waktu habis.</p>
+    <h2 id="dynPayTitle" style="margin:0 0 4px;font-size:18px" data-i18n="bayar_online">Pembayaran Online</h2>
+    <p class="muted" id="dynPaySub" style="margin:0 0 12px" data-i18n="bayar_online_sub">Selesaikan pembayaran sebelum waktu habis.</p>
 
     <div id="dynPayLoading" style="display:none;padding:24px 0">
-      <p class="muted" style="margin:0">Menyiapkan pembayaran...</p>
+      <p class="muted" style="margin:0" data-i18n="bayar_online_menyiapkan">Menyiapkan pembayaran...</p>
     </div>
 
     <div id="dynPayBody" style="display:none">
@@ -186,16 +186,16 @@
       <div id="dynPayQrisWrap" style="display:none;margin:8px auto">
         <div id="dynPayQrCanvas" style="display:inline-flex;align-items:center;justify-content:center;padding:12px;background:#fff;border:1px solid var(--line);border-radius:12px;min-width:220px;min-height:220px"></div>
         <img id="dynPayQrImgFallback" src="" alt="QR Pembayaran" referrerpolicy="no-referrer" style="display:none;margin:8px auto;width:220px;max-width:100%;border-radius:10px;border:1px solid var(--line)">
-        <p class="muted" style="margin:8px 0 0;font-size:12.5px">Scan QR di atas dengan aplikasi e-wallet atau mobile banking Anda.</p>
+        <p class="muted" style="margin:8px 0 0;font-size:12.5px" data-i18n="bayar_online_scan_qr">Scan QR di atas dengan aplikasi e-wallet atau mobile banking Anda.</p>
       </div>
 
       <div id="dynPayCheckoutWrap" style="display:none;margin:12px 0">
-        <a id="dynPayCheckoutBtn" href="#" target="_blank" rel="noopener noreferrer" class="btn-primary" style="display:flex;align-items:center;justify-content:center;width:100%;text-decoration:none;font-weight:700">Bayar Sekarang</a>
-        <p class="muted" style="margin:8px 0 0;font-size:12.5px">Halaman ini otomatis mengecek status pembayaran setiap 4 detik.</p>
+        <a id="dynPayCheckoutBtn" href="#" target="_blank" rel="noopener noreferrer" class="btn-primary" style="display:flex;align-items:center;justify-content:center;width:100%;text-decoration:none;font-weight:700" data-i18n="bayar_sekarang">Bayar Sekarang</a>
+        <p class="muted" style="margin:8px 0 0;font-size:12.5px" data-i18n="bayar_online_auto_cek">Halaman ini otomatis mengecek status pembayaran setiap 4 detik.</p>
       </div>
 
       <p class="muted num-mono" id="dynPayRefText" style="margin:10px 0 0;font-size:11.5px"></p>
-      <p class="muted" id="dynPayPollInfo" style="margin:6px 0 0;font-size:12px">Menunggu konfirmasi pembayaran...</p>
+      <p class="muted" id="dynPayPollInfo" style="margin:6px 0 0;font-size:12px" data-i18n="bayar_online_menunggu">Menunggu konfirmasi pembayaran...</p>
     </div>
 
     <div id="dynPayResult" style="display:none;padding:16px 6px">
@@ -207,11 +207,11 @@
 
     <div id="dynPayError" style="display:none;padding:12px 4px">
       <p id="dynPayErrorMsg" style="margin:0 0 12px;color:var(--danger);font-weight:600"></p>
-      <button type="button" class="btn-primary" style="width:100%" id="btnFallbackKasir" onclick="pilihBayarKasirDariCaraA()">Bayar di Kasir</button>
-      <button type="button" class="btn-ghost" style="width:100%;margin-top:8px" id="btnCobaLagiCaraA" onclick="cobaLagiCaraA()">Coba Lagi</button>
+      <button type="button" class="btn-primary" style="width:100%" id="btnFallbackKasir" onclick="pilihBayarKasirDariCaraA()" data-i18n="bayar_di_kasir_btn">Bayar di Kasir</button>
+      <button type="button" class="btn-ghost" style="width:100%;margin-top:8px" id="btnCobaLagiCaraA" onclick="cobaLagiCaraA()" data-i18n="coba_lagi">Coba Lagi</button>
     </div>
 
-    <button type="button" class="btn-ghost" style="width:100%;margin-top:10px" id="btnTutupCaraA" onclick="tutupModalCaraA()">Tutup</button>
+    <button type="button" class="btn-ghost" style="width:100%;margin-top:10px" id="btnTutupCaraA" onclick="tutupModalCaraA()" data-i18n="tutup">Tutup</button>
   </div>
 </div>
 
@@ -376,7 +376,7 @@ function tampilErrorCaraA(pesan){
   let subEl = document.getElementById('dynPaySub');
   if(subEl) subEl.style.display = 'none';
   let errEl = document.getElementById('dynPayErrorMsg');
-  if(errEl) errEl.innerText = pesan || 'Gagal membuat pembayaran online. Anda dapat bayar langsung di kasir.';
+  if(errEl) errEl.innerText = pesan || TT('gagal_buat_bayar_online','Gagal membuat pembayaran online. Anda dapat bayar langsung di kasir.');
   let btnRetry = document.getElementById('btnCobaLagiCaraA');
   if(btnRetry) btnRetry.style.display = _dynLastOrderIds.length ? 'block' : 'none';
 }
@@ -386,7 +386,7 @@ function pilihBayarKasirDariCaraA(){
   simpanDynPayRef('');
   tutupModalCaraA();
   cekStatusPesananSaya().then(active => { if(active) mulaiPollingStatus(); });
-  alert('Silakan lanjutkan pembayaran langsung di kasir. Pesanan Anda sudah tercatat.');
+  alert(TT('lanjut_bayar_kasir_alert','Silakan lanjutkan pembayaran langsung di kasir. Pesanan Anda sudah tercatat.'));
 }
 function bukaModalCaraA(){
   _dynModalOpen = true;
@@ -408,13 +408,13 @@ function renderQrOrCheckoutCaraA(data){
   simpanDynPayRef(_dynCurrentRef);
 
   let subEl = document.getElementById('dynPaySub');
-  if(subEl){ subEl.style.display = 'block'; subEl.innerText = 'Selesaikan pembayaran sebelum waktu habis.'; }
+  if(subEl){ subEl.style.display = 'block'; subEl.innerText = TT('bayar_online_sub','Selesaikan pembayaran sebelum waktu habis.'); }
   let amtEl = document.getElementById('dynPayAmount');
   if(amtEl) amtEl.innerText = formatNominalCaraA(data.amount_sen, data.currency);
   let refEl = document.getElementById('dynPayRefText');
-  if(refEl) refEl.innerText = _dynCurrentRef ? ('Ref: ' + _dynCurrentRef) : '';
+  if(refEl) refEl.innerText = _dynCurrentRef ? (TT('ref_label','Ref') + ': ' + _dynCurrentRef) : '';
   let pollEl = document.getElementById('dynPayPollInfo');
-  if(pollEl) pollEl.innerText = 'Menunggu konfirmasi pembayaran...';
+  if(pollEl) pollEl.innerText = TT('bayar_online_menunggu','Menunggu konfirmasi pembayaran...');
 
   let qrisWrap = document.getElementById('dynPayQrisWrap');
   let chkWrap = document.getElementById('dynPayCheckoutWrap');
@@ -441,7 +441,7 @@ function renderQrOrCheckoutCaraA(data){
       qrFallback.style.display = 'block';
       if(qrCanvas) qrCanvas.style.display = 'none';
     }else if(qrCanvas){
-      qrCanvas.innerText = String(data.qr_string || 'QR tidak tersedia');
+      qrCanvas.innerText = String(data.qr_string || TT('qr_tidak_tersedia','QR tidak tersedia'));
     }
   }else{
     if(qrisWrap) qrisWrap.style.display = 'none';
@@ -493,11 +493,11 @@ async function cekStatusCaraASekali(){
     if(!res || !res.status) return;
     let st = String(res.status || '').toLowerCase();
     if(st === 'paid' || st === 'lunas'){
-      tampilHasilCaraA('paid', 'Pembayaran diterima, pesanan masuk dapur', 'Terima kasih! Pesanan Anda sedang diproses.', 'Lihat Pesanan', 'close');
+      tampilHasilCaraA('paid', TT('pembayaran_diterima_judul','Pembayaran diterima, pesanan masuk dapur'), TT('pembayaran_diterima_desc','Terima kasih! Pesanan Anda sedang diproses.'), TT('lihat_pesanan','Lihat Pesanan'), 'close');
     }else if(st === 'expired'){
-      tampilHasilCaraA('expired', 'Waktu bayar habis, pesanan dibatalkan', 'Silakan buat pesanan baru jika masih ingin memesan.', 'Pesan Lagi', 'reorder');
+      tampilHasilCaraA('expired', TT('waktu_bayar_habis_judul','Waktu bayar habis, pesanan dibatalkan'), TT('waktu_bayar_habis_desc','Silakan buat pesanan baru jika masih ingin memesan.'), TT('pesan_lagi','Pesan Lagi'), 'reorder');
     }else if(st === 'failed'){
-      tampilHasilCaraA('failed', 'Pembayaran gagal', 'Silakan pesan ulang atau bayar langsung di kasir.', 'Pesan Lagi', 'reorder');
+      tampilHasilCaraA('failed', TT('bayar_gagal_judul','Pembayaran gagal'), TT('bayar_gagal_desc','Silakan pesan ulang atau bayar langsung di kasir.'), TT('pesan_lagi','Pesan Lagi'), 'reorder');
     }else{
       if(res.expires_at) _dynCurrentExpiresAt = String(res.expires_at);
     }
@@ -521,11 +521,11 @@ function terapkanModeCaraAMenu(){
   let btnKirim = document.getElementById('btnKirimQrOrder');
   if(banner){
     banner.style.display = 'block';
-    banner.textContent = aktif ? '💳 Bayar dulu, langsung masuk dapur' : '📝 Tunggu pelayan sahkan';
+    banner.textContent = aktif ? ('💳 ' + TT('bayar_dulu_banner','Bayar dulu, langsung masuk dapur')) : ('📝 ' + TT('tunggu_pelayan_banner','Tunggu pelayan sahkan'));
   }
   if(infoEl){
     infoEl.textContent = aktif
-      ? 'Bayar dulu, langsung masuk dapur setelah pembayaran diterima.'
+      ? TT('bayar_dulu_info','Bayar dulu, langsung masuk dapur setelah pembayaran diterima.')
       : TT('info_status_tunggu', 'Pesanan dengan status ⏳ akan masuk dapur setelah dikonfirmasi pelayan.');
   }
   if(metodeWrap){
@@ -533,17 +533,17 @@ function terapkanModeCaraAMenu(){
   }
   if(judulModal){
     judulModal.textContent = aktif
-      ? 'Pesanan Anda (Bayar Online)'
+      ? TT('modal_qr_judul_online','Pesanan Anda (Bayar Online)')
       : TT('modal_qr_judul', 'Pesanan Anda (Konfirmasi Pelayan)');
   }
   if(subModal){
     subModal.textContent = aktif
-      ? 'Bayar dulu, langsung masuk dapur.'
+      ? TT('modal_qr_sub_online','Bayar dulu, langsung masuk dapur.')
       : TT('modal_qr_sub', 'Pesanan akan dicek & dikonfirmasi oleh pelayan terlebih dahulu sebelum dimasak di dapur.');
   }
   if(btnKirim && !_kirimQrLock){
     btnKirim.textContent = aktif
-      ? 'Lanjut ke Pembayaran'
+      ? TT('lanjut_ke_pembayaran','Lanjut ke Pembayaran')
       : TT('kirim_ke_pelayan', 'Kirim ke Pelayan');
   }
 }
@@ -570,7 +570,7 @@ function terapkanModeLoyaltyMenu(){
     try{ inp.value = localStorage.getItem('km_qr_hp_' + KODE) || ''; }catch(_){}
   }
   if(hint && aktif){
-    hint.textContent = 'Belanja ' + (_loyaltyPublicStatus.nominal_per_unit || 10) + ' = ' + (_loyaltyPublicStatus.poin_per_nominal || 1) + ' poin. Kosongkan jika tidak kumpul poin.';
+    hint.textContent = TT('loyalty_belanja','Belanja') + ' ' + (_loyaltyPublicStatus.nominal_per_unit || 10) + ' = ' + (_loyaltyPublicStatus.poin_per_nominal || 1) + ' ' + TT('loyalty_poin','poin') + '. ' + TT('loyalty_kosongkan_hint','Kosongkan jika tidak kumpul poin.');
   }
 }
 async function cekStatusLoyaltyPublic(){
@@ -591,9 +591,9 @@ async function mulaiBayarCaraA(orderIds){
   bukaModalCaraA();
   setCaraASection('loading');
   let subEl = document.getElementById('dynPaySub');
-  if(subEl){ subEl.style.display = 'block'; subEl.innerText = 'Menyiapkan tagihan dari server...'; }
+  if(subEl){ subEl.style.display = 'block'; subEl.innerText = TT('siapkan_tagihan_server','Menyiapkan tagihan dari server...'); }
   if(!cleanIds.length || !tok){
-    tampilErrorCaraA('Sesi meja tidak ditemukan. Anda dapat melanjutkan pembayaran langsung di kasir.');
+    tampilErrorCaraA(TT('sesi_meja_hilang','Sesi meja tidak ditemukan. Anda dapat melanjutkan pembayaran langsung di kasir.'));
     return;
   }
   _createDynLock = true;
@@ -607,7 +607,7 @@ async function mulaiBayarCaraA(orderIds){
     }, { 'x-meja-token': tok });
     renderQrOrCheckoutCaraA(res);
   }catch(e){
-    tampilErrorCaraA('Pembayaran online sedang bermasalah: ' + ((e && e.message) || 'Coba lagi atau bayar di kasir.'));
+    tampilErrorCaraA(TT('bayar_online_bermasalah','Pembayaran online sedang bermasalah') + ': ' + ((e && e.message) || TT('coba_atau_kasir','Coba lagi atau bayar di kasir.')));
   }finally{
     _createDynLock = false;
     if(btnResume) btnResume.disabled = false;
@@ -628,7 +628,7 @@ try{
 }catch(e){ qrCart = []; }
 function simpanQrCart(){ try{ localStorage.setItem('km_qrcart_' + KODE, JSON.stringify(qrCart)); }catch(e){} }
 
-function setLang(l){ if(window.setBahasa) window.setBahasa(l); document.querySelectorAll('.store-lang button').forEach(b=>b.classList.remove('on')); let b=document.getElementById('btn-'+l); if(b) b.classList.add('on'); renderMenu(); renderPesanan(); }
+function setLang(l){ try{ localStorage.setItem('bahasa_hp', l); localStorage.setItem('bahasa_manual', '1'); }catch(_){} if(window.setBahasa) window.setBahasa(l); document.querySelectorAll('.store-lang button').forEach(b=>b.classList.remove('on')); let b=document.getElementById('btn-'+l); if(b) b.classList.add('on'); renderMenu(); renderPesanan(); }
 function toggleSembunyi(){ sembunyiHabis=!sembunyiHabis; document.getElementById('btnSembunyi').innerText=sembunyiHabis ? TT('sembunyi_habis_on','Sembunyikan Habis: ON') : TT('sembunyi_habis_off','Sembunyikan Habis: OFF'); renderMenu(); }
 function toggleBayar(){ let el=document.getElementById('bayarBox'); el.style.display=el.style.display==='block'?'none':'block'; }
 function salinRek(){
@@ -770,7 +770,7 @@ function updateQrCartBar(){
   let sub = qrCart.reduce((a, x) => a + (x.harga * (x.qty || 1)), 0);
   let tipe = (document.getElementById('qrTipeOrder') || {}).value || 'dine';
   let tx = typeof window.hitungPajakDanService === 'function' ? window.hitungPajakDanService(sub, null, tipe) : { totalAkhir: sub };
-  document.getElementById('cartBarCount').innerText = count + ' item';
+  document.getElementById('cartBarCount').innerText = count + ' ' + TT('item_label','item');
   document.getElementById('cartBarTotal').innerText = FM(tx.totalAkhir);
   bar.classList.add('show');
 }
@@ -822,7 +822,7 @@ function renderQrCartModal(){
   let tx = typeof window.hitungPajakDanService === 'function' ? window.hitungPajakDanService(sub, null, tipe) : { servicePersen:0, serviceNilai:0, pajakPersen:0, pajakLabel:'PPN', pajakNilai:0, termasukPajak:false, totalAkhir:sub };
   let taxParts = [];
   if(tx.serviceNilai > 0) taxParts.push(TT('service_charge','Service') + ' ' + tx.servicePersen + '%: ' + FM(tx.serviceNilai));
-  if(tx.pajakNilai > 0) taxParts.push(tx.pajakLabel + ' ' + tx.pajakPersen + '%' + (tx.termasukPajak ? ' (ink)' : '') + ': ' + FM(tx.pajakNilai));
+  if(tx.pajakNilai > 0) taxParts.push(tx.pajakLabel + ' ' + tx.pajakPersen + '%' + (tx.termasukPajak ? ' (' + TT('ink_label','ink') + ')' : '') + ': ' + FM(tx.pajakNilai));
   document.getElementById('qrCartPajakInfo').innerText = taxParts.join(' · ');
   document.getElementById('qrCartTotal').innerText = TT('estimasi_total','Estimasi Total') + ': ' + FM(tx.totalAkhir);
 }
@@ -917,7 +917,7 @@ async function kirimQrOrder(){
       let menuId = item.menuId || (m ? m.id : '');
       if(!menuId){
         itemNamaGagal = item.nama || '';
-        throw new Error('Menu "' + item.nama + '" tidak ditemukan. Hapus dari keranjang dan pilih ulang.');
+        throw new Error(TT('menu_tidak_ditemukan_prefix','Menu') + ' "' + item.nama + '" ' + TT('menu_tidak_ditemukan_suffix','tidak ditemukan. Hapus dari keranjang dan pilih ulang.'));
       }
       preItems.push({ menu_id: menuId, nama: item.nama, qty: item.qty });
     }
@@ -934,7 +934,7 @@ async function kirimQrOrder(){
       let m = menus.find(x => item.menuId ? x.id === item.menuId : x.n === item.nama) || menus.find(x => x.n === item.nama);
       let menuId = item.menuId || (m ? m.id : '');
       if(!menuId){
-        throw new Error('Menu "' + item.nama + '" tidak ditemukan. Hapus dari keranjang dan pilih ulang.');
+        throw new Error(TT('menu_tidak_ditemukan_prefix','Menu') + ' "' + item.nama + '" ' + TT('menu_tidak_ditemukan_suffix','tidak ditemukan. Hapus dari keranjang dan pilih ulang.'));
       }
       let totalItem = Math.round(item.harga * item.qty * 100) / 100;
       let qrHpRaw = (_loyaltyPublicStatus && _loyaltyPublicStatus.aktif)
@@ -1004,17 +1004,17 @@ async function kirimQrOrder(){
         else kurangNames.push(nm + ' (' + TT('tersedia','tersedia') + ' ' + sisa + ')');
       });
       let parts = [];
-      if(habisNames.length) parts.push('Menu berikut sudah habis: ' + habisNames.join(', '));
-      if(kurangNames.length) parts.push('Stok tidak mencukupi: ' + kurangNames.join(', '));
-      if(msgEl) msgEl.innerText = 'Maaf, ' + parts.join('. ') + '. Keranjang Anda tetap tersimpan.';
+      if(habisNames.length) parts.push(TT('stok_habis_list_prefix','Menu berikut sudah habis') + ': ' + habisNames.join(', '));
+      if(kurangNames.length) parts.push(TT('stok_kurang_list_prefix','Stok tidak mencukupi') + ': ' + kurangNames.join(', '));
+      if(msgEl) msgEl.innerText = TT('maaf_prefix','Maaf,') + ' ' + parts.join('. ') + '. ' + TT('keranjang_tetap_simpan','Keranjang Anda tetap tersimpan.');
       tampilAdjustQr(e.kurang);
     }else if(e && (e.markedSoldOut || e.insufficientStock)){
       perluRefreshMenu = true;
-      let sisaInfo = (e.data && typeof e.data.tersedia === 'number' && e.data.tersedia > 0) ? (' (tersedia ' + Math.floor(e.data.tersedia) + ')') : '';
-      let nm = itemNamaGagal ? ('"' + itemNamaGagal + '"') : 'menu ini';
+      let sisaInfo = (e.data && typeof e.data.tersedia === 'number' && e.data.tersedia > 0) ? (' (' + TT('tersedia','tersedia') + ' ' + Math.floor(e.data.tersedia) + ')') : '';
+      let nm = itemNamaGagal ? ('"' + itemNamaGagal + '"') : TT('menu_ini_label','menu ini');
       if(msgEl) msgEl.innerText = e.markedSoldOut
-        ? ('Maaf, ' + nm + ' sudah habis. Keranjang Anda tetap tersimpan.')
-        : ('Maaf, stok ' + nm + ' tidak mencukupi' + sisaInfo + '. Keranjang Anda tetap tersimpan.');
+        ? (TT('maaf_prefix','Maaf,') + ' ' + nm + ' ' + TT('sudah_habis_label','sudah habis') + '. ' + TT('keranjang_tetap_simpan','Keranjang Anda tetap tersimpan.'))
+        : (TT('maaf_prefix','Maaf,') + ' ' + TT('stok_label','stok') + ' ' + nm + ' ' + TT('tidak_mencukupi_label','tidak mencukupi') + sisaInfo + '. ' + TT('keranjang_tetap_simpan','Keranjang Anda tetap tersimpan.'));
     }else{
       if(msgEl) msgEl.innerText = TT('gagal','Gagal') + ': ' + e.message;
     }
@@ -1042,7 +1042,7 @@ function renderMenu(){
     let vars = getVarianForMenu(m.n);
     let btnHtml = selfOrderAktif ? `<button class="btn-pesan-kartu" ${(!bolehOrder || habis)?'disabled':''} onclick="event.stopPropagation();tambahQrCart(${idx})">${habis?TT('stok_habis','Habis'):(vars.length ? TT('pilih','Pilih') : TT('tambah_menu','+ Pesan'))}</button>` : '';
     let sisaBadge = (!habis && typeof m.stok === 'number' && m.stok > 0) ? (' · ' + TT('tinggal_sisa','Tinggal') + ' ' + m.stok) : '';
-    let metaLine = (habis?TT('stok_habis','Habis'):TT('stok_ada','Ada')) + sisaBadge + (m.d ? ' · ' + esc(m.d) : '') + (vars.length ? ' · ' + vars.length + ' opt' : '') + (m.laris ? ' · ⭐ ' + TT('urut_laris','Laris') : '');
+    let metaLine = (habis?TT('stok_habis','Habis'):TT('stok_ada','Ada')) + sisaBadge + (m.d ? ' · ' + esc(m.d) : '') + (vars.length ? ' · ' + vars.length + ' ' + TT('opt_label','opt') : '') + (m.laris ? ' · ⭐ ' + TT('urut_laris','Laris') : '');
     return '<div class="store-card '+(habis?'habis':'')+'"><div class="store-card-click" onclick="bukaDetail('+idx+')"><div class="store-card-media"><img src="'+fotoMenu(m)+'" loading="lazy" alt="'+esc(m.n)+'" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src=\''+escAttr(svgMenu(m.n))+'\'"></div><div class="store-card-body"><div class="store-card-title">'+esc(m.n)+'</div><div class="store-card-price">'+FM(h)+(m.diskon>0?'<span class="coret">'+FM(m.h)+'</span>':'')+'</div><div class="store-card-meta">'+metaLine+'</div></div></div>'+btnHtml+'</div>';
   }).join('');
   renderKategori();
@@ -1051,7 +1051,7 @@ function renderMenu(){
 function labelStatus(s){
   if(s==='tunggu'){
     return (_caraAStatus && _caraAStatus.cara_a_aktif)
-      ? '<span class="tag masak">⏳ Menunggu Bayar</span>'
+      ? '<span class="tag masak">⏳ '+TT('menunggu_bayar','Menunggu Bayar')+'</span>'
       : '<span class="tag masak">⏳ '+TT('menunggu_pelayan','Menunggu Pelayan')+'</span>';
   }
   if(s==='baru') return '<span class="tag">✅ '+TT('diterima','Diterima')+'</span>';
@@ -1078,7 +1078,7 @@ function renderPesanan(){
   if(taxEl){
     let pLines = [];
     if(tx.serviceNilai > 0) pLines.push(TT('service_charge','Service') + ' ' + tx.servicePersen + '%: ' + FM(tx.serviceNilai));
-    if(tx.pajakNilai > 0) pLines.push(tx.pajakLabel + ' ' + tx.pajakPersen + '%' + (tx.termasukPajak ? ' (ink)' : '') + ': ' + FM(tx.pajakNilai));
+    if(tx.pajakNilai > 0) pLines.push(tx.pajakLabel + ' ' + tx.pajakPersen + '%' + (tx.termasukPajak ? ' (' + TT('ink_label','ink') + ')' : '') + ': ' + FM(tx.pajakNilai));
     taxEl.innerText = pLines.join(' · ');
   }
   document.getElementById('totalPesanan').innerText=FM(tx.totalAkhir);
@@ -1295,6 +1295,13 @@ function startPush(){
   if(!aktif){ document.getElementById('lockGembok').style.display='block'; if(typeof window.terapkanTerjemahanOtomatis==='function') window.terapkanTerjemahanOtomatis(); return; }
   document.getElementById('isiMenu').style.display='block';
   let btnGM = document.getElementById('btnGantiMeja'); if(btnGM) btnGM.style.display = LOCK ? 'none' : '';
+  if(typeof window.syncBahasaDariNegara === 'function'){
+    let resB = await window.syncBahasaDariNegara(KODE);
+    if(resB && resB.bahasa){
+      document.querySelectorAll('.store-lang button').forEach(b=>b.classList.remove('on'));
+      let bActive=document.getElementById('btn-'+resB.bahasa); if(bActive) bActive.classList.add('on');
+    }
+  }
   if(typeof window.syncMataUangDariServer === 'function') await window.syncMataUangDariServer(KODE);
   if(typeof window.syncPajakDariServer === 'function') await window.syncPajakDariServer(KODE);
   if(typeof window.syncMenuVarianDariServer === 'function') await window.syncMenuVarianDariServer(KODE);
@@ -1312,9 +1319,9 @@ function startPush(){
       if(chk && chk.ok){
         bukaModalCaraA();
         if(chk.status === 'paid' || chk.status === 'lunas'){
-          tampilHasilCaraA('paid', 'Pembayaran diterima, pesanan masuk dapur', 'Terima kasih! Pesanan Anda sedang diproses.', 'Lihat Pesanan', 'close');
+          tampilHasilCaraA('paid', TT('pembayaran_diterima_judul','Pembayaran diterima, pesanan masuk dapur'), TT('pembayaran_diterima_desc','Terima kasih! Pesanan Anda sedang diproses.'), TT('lihat_pesanan','Lihat Pesanan'), 'close');
         }else if(chk.status === 'expired'){
-          tampilHasilCaraA('expired', 'Waktu bayar habis, pesanan dibatalkan', 'Silakan buat pesanan baru jika masih ingin memesan.', 'Pesan Lagi', 'reorder');
+          tampilHasilCaraA('expired', TT('waktu_bayar_habis_judul','Waktu bayar habis, pesanan dibatalkan'), TT('waktu_bayar_habis_desc','Silakan buat pesanan baru jika masih ingin memesan.'), TT('pesan_lagi','Pesan Lagi'), 'reorder');
         }else if(chk.status === 'pending'){
           renderQrOrCheckoutCaraA({ ...chk, flow: chk.qr_string ? 'qris' : 'checkout_url' });
         }

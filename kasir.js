@@ -92,7 +92,7 @@ async function cekLisensiKasir(){
   LISENSI = await window.cekLisensi(KODE);
   if(LISENSI && (LISENSI._offlineDisplayOnly || LISENSI._displayOnly)){
     let infoToko = esc(LISENSI.nama_warung || LISENSI.kode_warung || KODE) + ' (' + esc(LISENSI.tier || '-') + ')';
-    document.body.innerHTML = lisensiHTML('Mode Offline (Tampilan Saja)', 'Toko: <b>' + infoToko + '</b><br>Sambungkan internet untuk verifikasi lisensi sebelum mulai jualan di Kasir.', '<button onclick="location.reload()" style="width:100%;padding:13px;border-radius:11px;background:#111;color:#fff;border:0;font-weight:650">Coba Lagi</button>');
+    document.body.innerHTML = lisensiHTML(TT('mode_offline_saja','Mode Offline (Tampilan Saja)'), TT('toko_label','Toko') + ': <b>' + infoToko + '</b><br>' + TT('mode_offline_pelayan_desc','Sambungkan internet untuk verifikasi lisensi sebelum mulai jualan di Kasir.'), '<button onclick="location.reload()" style="width:100%;padding:13px;border-radius:11px;background:#111;color:#fff;border:0;font-weight:650">' + TT('coba_lagi','Coba Lagi') + '</button>');
     throw new Error('Offline display only');
   }
   if(!LISENSI || !window.isLisensiAktif(LISENSI)){
@@ -148,7 +148,7 @@ function cekKunciPinKasir(){
     if(sampai > Date.now()){
       let sisa = Math.ceil((sampai - Date.now()) / 1000);
       let el = document.getElementById('pinErrorKasir');
-      if(el) el.innerText = 'Terkunci. Coba lagi ' + sisa + ' detik.';
+      if(el) el.innerText = TT('terkunci_coba_lagi','Terkunci. Coba lagi') + ' ' + sisa + ' ' + TT('detik','detik') + '.';
       let btn = document.getElementById('btnBukaKasir');
       if(btn) btn.disabled = true;
       setTimeout(cekKunciPinKasir, 1000);
@@ -350,16 +350,16 @@ function refreshRedeemInfoKasir(){
   }
   let poin = Math.max(0, Math.floor(Number(st.redeem_poin) || 0));
   if(!poin){
-    info.textContent = '1 poin = ' + FM(st.nilai_tukar_sen / 100) + ' • Min ' + st.min_tukar_poin + ' poin • Maks ' + st.poin_saldo + ' poin.';
+    info.textContent = '1 ' + TT('loyalty_poin','poin') + ' = ' + FM(st.nilai_tukar_sen / 100) + ' • ' + TT('min_label','Min') + ' ' + st.min_tukar_poin + ' ' + TT('loyalty_poin','poin') + ' • Maks ' + st.poin_saldo + ' ' + TT('loyalty_poin','poin') + '.';
     info.className = 'muted num';
   } else if(poin < st.min_tukar_poin){
-    info.textContent = 'Minimal tukar ' + st.min_tukar_poin + ' poin.';
+    info.textContent = TT('loyalty_min_tukar','Minimal tukar') + ' ' + st.min_tukar_poin + ' ' + TT('loyalty_poin','poin') + '.';
     info.className = 'text-danger num';
   } else if(poin > st.poin_saldo){
-    info.textContent = 'Saldo poin tidak cukup (saldo: ' + st.poin_saldo + ').';
+    info.textContent = TT('loyalty_saldo_kurang','Saldo poin tidak cukup') + ' (' + TT('loyalty_saldo','saldo') + ': ' + st.poin_saldo + ').';
     info.className = 'text-danger num';
   } else {
-    info.textContent = 'Tukar ' + poin + ' poin = potongan ' + FM((poin * st.nilai_tukar_sen) / 100);
+    info.textContent = TT('loyalty_tukar_btn','Tukar') + ' ' + poin + ' ' + TT('loyalty_poin','poin') + ' = ' + TT('loyalty_potongan','potongan') + ' ' + FM((poin * st.nilai_tukar_sen) / 100);
     info.className = 'text-success num';
   }
 }
@@ -418,11 +418,11 @@ async function cekSaldoLoyaltyKasir(){
   if(!rawPhone){
     _kasirLoyaltyState = { ..._kasirLoyaltyState, checked: false, found: false, poin_saldo: 0, redeem_poin: 0, phone_norm: '' };
     refreshRedeemInfoKasir();
-    if(info) info.textContent = 'Isi nomor HP pelanggan dulu.';
+    if(info) info.textContent = TT('loyalty_isi_hp','Isi nomor HP pelanggan dulu.');
     renderKasir();
     return;
   }
-  if(info) info.textContent = 'Mengecek saldo poin...';
+  if(info) info.textContent = TT('loyalty_mengecek','Mengecek saldo poin...');
   try{
     let res = await apiPost('/api/loyalty/balance', { kode_warung: KODE, phone: rawPhone });
     if(!res || !res.ok) throw new Error((res && res.error) || 'Gagal cek saldo poin');
@@ -443,13 +443,13 @@ async function cekSaldoLoyaltyKasir(){
     if(inpRedeem) inpRedeem.value = '';
     let statusTxt = res.aktif ? '' : ' • (Loyalty sedang nonaktif)';
     if(!res.found){
-      if(info) info.textContent = 'Pelanggan baru (' + res.phone_norm + ') • Saldo: 0 poin' + statusTxt;
+      if(info) info.textContent = TT('loyalty_pelanggan_baru','Pelanggan baru') + ' (' + res.phone_norm + ') • ' + TT('loyalty_saldo','Saldo') + ': 0 ' + TT('loyalty_poin','poin') + statusTxt;
     }else{
       let nm = res.nama ? (res.nama + ' • ') : '';
       let extraTukar = (res.aktif && res.nilai_tukar_sen > 0 && res.poin_saldo < (res.min_tukar_poin || 1))
-        ? ' • (Min tukar ' + res.min_tukar_poin + ' poin)'
+        ? ' • (' + TT('loyalty_min_tukar','Min tukar') + ' ' + res.min_tukar_poin + ' ' + TT('loyalty_poin','poin') + ')'
         : '';
-      if(info) info.textContent = nm + 'Saldo: ' + res.poin_saldo + ' poin (' + res.total_kunjungan + ' kunjungan)' + extraTukar + statusTxt;
+      if(info) info.textContent = nm + TT('loyalty_saldo','Saldo') + ': ' + res.poin_saldo + ' ' + TT('loyalty_poin','poin') + ' (' + res.total_kunjungan + ' ' + TT('loyalty_kunjungan','kunjungan') + ')' + extraTukar + statusTxt;
     }
     refreshRedeemInfoKasir();
     renderKasir();
@@ -458,7 +458,7 @@ async function cekSaldoLoyaltyKasir(){
   }catch(e){
     _kasirLoyaltyState = { ..._kasirLoyaltyState, checked: false, found: false, poin_saldo: 0, redeem_poin: 0 };
     refreshRedeemInfoKasir();
-    if(info) info.textContent = (e && e.message) || 'Gagal cek saldo poin.';
+    if(info) info.textContent = (e && e.message) || TT('gagal_cek_poin','Gagal cek saldo poin.');
   }
 }
 function catatNoticeHargaServerKasir(r, label){
@@ -702,7 +702,7 @@ async function loadAll(cb, scope){
     let skEl = document.getElementById('statusKonek');
     if(skEl) skEl.innerHTML = 'Status: <span class="dot on"></span> ' + TT('tersambung','Tersambung') + ' • ' + esc(KODE) + (navigator.onLine ? '' : ' • ' + TT('offline','OFFLINE'));
     let luEl = document.getElementById('lastUpdate');
-    if(luEl) luEl.innerText = 'Data per ' + formatWaktuKasir(snapshotAtKasir) + (versiMenuLokal ? ' • Menu v' + versiMenuLokal : '');
+    if(luEl) luEl.innerText = TT('data_per','Data per') + ' ' + formatWaktuKasir(snapshotAtKasir) + (versiMenuLokal ? ' • ' + TT('menu_v_label','Menu v') + versiMenuLokal : '');
     if(window.simpanCacheMenu) window.simpanCacheMenu(db.menus, db.mejas, { kode: KODE, versi_menu: versiMenuLokal || 1 });
     try{ localStorage.setItem('km_cache_kasir_' + KODE, JSON.stringify({ ...db, at: snapshotAtKasir, versi_menu: versiMenuLokal || 1 })); }catch(e){}
     if(mode === 'all') muatJadwalHariIniKasir();
@@ -739,7 +739,7 @@ async function loadAll(cb, scope){
       let skEl = document.getElementById('statusKonek');
       if(skEl) skEl.innerHTML = 'Status: <span class="dot"></span> ' + TT('offline','OFFLINE') + ' - data per ' + esc(formatWaktuKasir(snapshotAtKasir)) + ' • ' + esc(KODE);
       let luEl = document.getElementById('lastUpdate');
-      if(luEl) luEl.innerText = 'Data per ' + formatWaktuKasir(snapshotAtKasir) + ' (Offline)';
+      if(luEl) luEl.innerText = TT('data_per','Data per') + ' ' + formatWaktuKasir(snapshotAtKasir) + ' ' + TT('offline_tag','(Offline)');
       if(cb) cb();
     }else{
       let skEl = document.getElementById('statusKonek');
@@ -1166,7 +1166,7 @@ function lihatStruk(meja){
   let isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
   strukTerakhir = buatStruk(meja, list, h, s.bayar, kem, undefined, { offlineWarning: isOffline });
   document.getElementById('strukPrint').innerText = strukTerakhir;
-  document.getElementById('strukInfo').innerText = isOffline ? ('Peringatan: Mode offline — harga per ' + formatWaktuKasir(snapshotAtKasir || Date.now())) : '';
+  document.getElementById('strukInfo').innerText = isOffline ? (TT('struk_offline_warn','Peringatan: Mode offline — harga per') + ' ' + formatWaktuKasir(snapshotAtKasir || Date.now())) : '';
   let m = document.getElementById('modalStruk');
   m.style.display = 'flex'; m.classList.add('open');
 }
@@ -1176,10 +1176,10 @@ function tutupStruk(){
 }
 async function salinStruk(){
   let info = document.getElementById('strukInfo');
-  try{ if(navigator.clipboard && navigator.clipboard.writeText){ await navigator.clipboard.writeText(strukTerakhir); info.innerText = 'Struk tersalin!'; return; } }catch(e){}
+  try{ if(navigator.clipboard && navigator.clipboard.writeText){ await navigator.clipboard.writeText(strukTerakhir); info.innerText = TT('struk_tersalin','Struk tersalin!'); return; } }catch(e){}
   try{
-    let ta = document.createElement('textarea'); ta.value = strukTerakhir; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select(); let ok = document.execCommand('copy'); document.body.removeChild(ta); info.innerText = ok ? 'Struk tersalin!' : 'Gagal menyalin struk.';
-  }catch(e){ info.innerText = 'Gagal menyalin struk.'; }
+    let ta = document.createElement('textarea'); ta.value = strukTerakhir; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select(); let ok = document.execCommand('copy'); document.body.removeChild(ta); info.innerText = ok ? TT('struk_tersalin','Struk tersalin!') : TT('struk_gagal_salin','Gagal menyalin struk.');
+  }catch(e){ info.innerText = TT('struk_gagal_salin','Gagal menyalin struk.'); }
 }
 function kirimRawBT(){
   if(!strukTerakhir) return;
@@ -1187,7 +1187,7 @@ function kirimRawBT(){
     let b64 = btoa(unescape(encodeURIComponent(strukTerakhir + '\n\n\n')));
     location.href = 'rawbt:base64,' + b64;
     let info = document.getElementById('strukInfo');
-    if(info) info.innerText = 'Mengirim ke aplikasi RawBT (Printer Thermal Android). Jika tidak terbuka, pakai tombol Print atau Salin.';
+    if(info) info.innerText = TT('kirim_rawbt_info','Mengirim ke aplikasi RawBT (Printer Thermal Android). Jika tidak terbuka, pakai tombol Print atau Salin.');
   }catch(e){
     window.print();
   }
@@ -1214,11 +1214,11 @@ async function selesaiMeja(meja, idx){
   if(bayarDipilih === 'Campur'){
     campurState = hitungCampurState(s.campurRows, h.totalAkhir);
     if(!campurState.isPas){
-      setMsgKasir('Total bayar campur belum pas dengan ' + FM(h.totalAkhir) + '. Sisa: ' + FM(campurState.sisa), true);
+      setMsgKasir(TT('bayar_campur_belum_pas','Total bayar campur belum pas dengan') + ' ' + FM(h.totalAkhir) + '. ' + TT('bayar_campur_sisa','Sisa') + ': ' + FM(campurState.sisa), true);
       return;
     }
     if(!navigator.onLine){
-      setMsgKasir('Bayar Campur butuh koneksi online agar rincian tersimpan.', true);
+      setMsgKasir(TT('bayar_campur_online_err','Bayar Campur butuh koneksi online agar rincian tersimpan.'), true);
       return;
     }
   }
@@ -1321,15 +1321,15 @@ async function selesaiMeja(meja, idx){
     else { await loadAll(renderKasir); }
     document.getElementById('strukPrint').innerText = strukTerakhir;
     let m = document.getElementById('modalStruk'); m.style.display = 'flex'; m.classList.add('open');
-    document.getElementById('strukInfo').innerText = (isOffline ? meja + ' lunas OFFLINE! Akan terkirim pas online.' : meja + ' ' + TT('lunas','lunas') + '! ' + (bayarDipilih === 'Tunai' ? TT('kembalian','Kembalian') + ' ' + FM(kem) : '(' + bayarLogLabel + ')')) + (loyaltyToast ? ' • ' + loyaltyToast : '') + (noticeStr ? ' • ' + noticeStr : '');
-    setMsgKasir((noticeStr ? (meja + ' lunas. PERHATIAN: ' + noticeStr) : (meja + ' lunas (' + bayarLogLabel + ').')) + (loyaltyToast ? ' ' + loyaltyToast : ''), !!noticeStr);
+    document.getElementById('strukInfo').innerText = (isOffline ? meja + ' ' + TT('lunas_offline_msg','lunas OFFLINE! Akan terkirim pas online.') : meja + ' ' + TT('lunas','lunas') + '! ' + (bayarDipilih === 'Tunai' ? TT('kembalian','Kembalian') + ' ' + FM(kem) : '(' + bayarLogLabel + ')')) + (loyaltyToast ? ' • ' + loyaltyToast : '') + (noticeStr ? ' • ' + noticeStr : '');
+    setMsgKasir((noticeStr ? (meja + ' ' + TT('lunas','lunas') + '. ' + noticeStr) : (meja + ' ' + TT('lunas','lunas') + ' (' + bayarLogLabel + ').')) + (loyaltyToast ? ' ' + loyaltyToast : ''), !!noticeStr);
     if(loyaltyToast){
       let loyInfoEl = document.getElementById('kasirLoyaltyInfo');
       if(loyInfoEl) loyInfoEl.textContent = loyaltyToast;
     }
   }catch(e){
-    let errMsg = formatErrorHargaKasir(e, 'Gagal memproses pembayaran.');
-    setMsgKasir('Gagal memproses pembayaran: ' + errMsg, true);
+    let errMsg = formatErrorHargaKasir(e, TT('gagal_bayar','Gagal memproses pembayaran.'));
+    setMsgKasir(TT('gagal_bayar','Gagal memproses pembayaran.') + ' ' + errMsg, true);
     if(navigator.onLine) await loadAll(renderKasir).catch(() => {});
   }finally{
     _sedangLunas = false;
@@ -1360,7 +1360,7 @@ function bukaPindahMeja(mejaAsal){
   let title = document.getElementById('pindahTitle');
   if(title) title.innerText = TT('pindah_meja','Pindah Meja') + ': ' + mejaAsal;
   let listMeja = db.mejas.map(m => m.nama).filter(n => n !== mejaAsal);
-  if(!listMeja.length){ alert('Tidak ada meja lain tersedia.'); return; }
+  if(!listMeja.length){ alert(TT('tidak_ada_meja_lain','Tidak ada meja lain tersedia.')); return; }
   sel.innerHTML = listMeja.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('');
   let m = document.getElementById('modalPindah'); m.style.display = 'flex'; m.classList.add('open');
 }
@@ -1427,12 +1427,12 @@ async function konfirmasiGabungMeja(){
     if(val) selected.push(val);
   });
   if(selected.length < 2){
-    if(errEl) errEl.textContent = 'Pilih minimal 2 meja untuk digabung.';
+    if(errEl) errEl.textContent = TT('gabung_min_2_err','Pilih minimal 2 meja untuk digabung.');
     return;
   }
   let namaGrup = String((document.getElementById('gabungNamaInput') || {}).value || '').trim();
   let btn = document.getElementById('btnKonfirmasiGabung');
-  if(btn){ btn.disabled = true; btn.textContent = 'Menggabung...'; }
+  if(btn){ btn.disabled = true; btn.textContent = TT('menggabung','Menggabung...'); }
   try{
     let res = await apiPost('/api/table-group/create', {
       kode_warung: KODE,
@@ -1441,14 +1441,14 @@ async function konfirmasiGabungMeja(){
     });
     await tulisLogKasir('GABUNG_MEJA', (res && res.row ? res.row.nama_grup : selected.join(' + ')) + ' (' + selected.join(', ') + ')');
     tutupGabungMeja();
-    setMsgKasir('Meja digabung: ' + (res && res.row ? res.row.nama_grup : selected.join(' + ')), false);
+    setMsgKasir(TT('gabung_meja','Gabung Meja') + ': ' + (res && res.row ? res.row.nama_grup : selected.join(' + ')), false);
     await loadAll(renderKasir, 'orders');
   }catch(e){
-    let msg = (e && e.message) || 'Gagal menggabung meja.';
+    let msg = (e && e.message) || TT('gagal_gabung','Gagal menggabung meja.');
     if(errEl) errEl.textContent = msg;
     setMsgKasir(msg, true);
   }finally{
-    if(btn){ btn.disabled = false; btn.textContent = 'Gabungkan'; }
+    if(btn){ btn.disabled = false; btn.textContent = TT('gabungkan','Gabungkan'); }
   }
 }
 async function pisahMejaGrup(groupId, namaGrup){
@@ -1456,10 +1456,10 @@ async function pisahMejaGrup(groupId, namaGrup){
   try{
     await apiPost('/api/table-group/dissolve', { kode_warung: KODE, id: groupId });
     await tulisLogKasir('PISAH_MEJA', namaGrup || groupId);
-    setMsgKasir('Gabungan "' + (namaGrup || '') + '" dipisahkan. Order kembali ke meja asal.', false);
+    setMsgKasir(TT('gabung_meja','Gabung Meja') + ' "' + (namaGrup || '') + '" — ' + TT('berhasil','berhasil'), false);
     await loadAll(renderKasir, 'orders');
   }catch(e){
-    setMsgKasir((e && e.message) || 'Gagal memisahkan meja.', true);
+    setMsgKasir((e && e.message) || TT('gagal_pisah','Gagal memisahkan meja.'), true);
   }
 }
 
@@ -1544,11 +1544,11 @@ async function prosesSplitBill(){
   if(bayarDipilih === 'Tunai' && bayarVal < h.totalAkhir){ alert(TT('uang_kurang','Uang kurang!') + ' Total ' + FM(h.totalAkhir)); return; }
   if(bayarDipilih === 'Campur'){
     if(!campurState || !campurState.isPas){
-      alert('Total bayar campur harus pas dengan ' + FM(h.totalAkhir) + '. Sisa: ' + FM(campurState ? campurState.sisa : h.totalAkhir));
+      alert(TT('bayar_campur_harus_pas','Total bayar campur harus pas dengan') + ' ' + FM(h.totalAkhir) + '. ' + TT('bayar_campur_sisa','Sisa') + ': ' + FM(campurState ? campurState.sisa : h.totalAkhir));
       return;
     }
     if(!navigator.onLine){
-      alert('Bayar Campur butuh koneksi online agar rincian tersimpan.');
+      alert(TT('bayar_campur_online_err','Bayar Campur butuh koneksi online agar rincian tersimpan.'));
       return;
     }
   }
@@ -1753,8 +1753,8 @@ async function prosesSplitBill(){
       if(loyInfoEl) loyInfoEl.textContent = loyaltyToast;
     }
   }catch(e){
-    let errMsg = formatErrorHargaKasir(e, 'Gagal memproses Split Bill.');
-    setMsgKasir('Split Bill ditolak: ' + errMsg, true);
+    let errMsg = formatErrorHargaKasir(e, TT('gagal_split','Gagal memproses Split Bill.'));
+    setMsgKasir(TT('gagal_split','Gagal memproses Split Bill.') + ' ' + errMsg, true);
     alert(TT('gagal','Gagal') + ': ' + errMsg);
     if(navigator.onLine){
       await loadAll(renderKasir).catch(() => {});
@@ -2120,7 +2120,7 @@ function renderOrderKasir(){
 async function kirimOrderKasir(){
   if(_sedangKirimKasir) return;
   if(_menuReloadLock){ setMsgOrderKasir('Sedang memperbarui menu terbaru, tunggu sebentar...', true); return; }
-  if(LISENSI && !window.isLisensiAktif(LISENSI)){ alert('Trial habis, tidak bisa kirim order'); return; }
+  if(LISENSI && !window.isLisensiAktif(LISENSI)){ alert(TT('trial_habis_order','Trial habis, tidak bisa kirim order')); return; }
   let btn = document.getElementById('btnKirimOrderKasir');
   if(!stafKasirDipilih){
     let stafList = db.stafs.filter(s => s.p === 'Kasir' || s.p === 'Bos');
@@ -2260,11 +2260,11 @@ async function terimaQrOrderKasir(id){
         setMsgKasir('Order QR ' + o.meja + ' (' + o.menu + ') dipaksa kirim ke Dapur!', false);
         await loadAll(renderKasir);
       }catch(e2){
-        setMsgKasir((e2 && e2.message) || 'Gagal verifikasi paksa.', true);
+        setMsgKasir((e2 && e2.message) || TT('gagal_verif_paksa','Gagal verifikasi paksa.'), true);
       }
       return;
     }
-    setMsgKasir((e && e.data && e.data.error) || (e && e.message) || 'Gagal verifikasi.', true);
+    setMsgKasir((e && e.data && e.data.error) || (e && e.message) || TT('gagal_verif','Gagal verifikasi.'), true);
   }
 }
 async function tolakQrOrderKasir(id){
@@ -2280,7 +2280,7 @@ async function tolakQrOrderKasir(id){
     setMsgKasir('Order QR ' + o.meja + ' ditolak.', false);
     await loadAll(renderKasir);
   }catch(e){
-    setMsgKasir((e && e.message) || 'Gagal menolak pesanan.', true);
+    setMsgKasir((e && e.message) || TT('gagal_tolak_order','Gagal menolak pesanan.'), true);
   }
 }
 async function terimaQrGrupKasir(meja, grup){
@@ -2309,11 +2309,11 @@ async function terimaQrGrupKasir(meja, grup){
         setMsgKasir('Semua order QR ' + meja + (grup ? ' (' + grup + ')' : '') + ' dipaksa kirim ke Dapur!', false);
         await loadAll(renderKasir);
       }catch(e2){
-        setMsgKasir((e2 && e2.message) || 'Gagal verifikasi paksa grup.', true);
+        setMsgKasir((e2 && e2.message) || TT('gagal_verif_paksa_grup','Gagal verifikasi paksa grup.'), true);
       }
       return;
     }
-    setMsgKasir((e && e.data && e.data.error) || (e && e.message) || 'Gagal verifikasi grup.', true);
+    setMsgKasir((e && e.data && e.data.error) || (e && e.message) || TT('gagal_verif_grup','Gagal verifikasi grup.'), true);
   }
 }
 async function tolakQrGrupKasir(meja, grup){
@@ -2335,7 +2335,7 @@ async function tolakQrGrupKasir(meja, grup){
     setMsgKasir('Pesanan QR ' + meja + (grup ? ' (' + grup + ')' : '') + ' ditolak.', false);
     await loadAll(renderKasir);
   }catch(e){
-    setMsgKasir((e && e.message) || 'Gagal menolak grup pesanan.', true);
+    setMsgKasir((e && e.message) || TT('gagal_tolak_grup','Gagal menolak grup pesanan.'), true);
   }
 }
 function renderPendingQrKasir(){
@@ -2499,6 +2499,13 @@ function renderKasir(){
 }
 
 async function syncSettingsKasir(){
+  if(typeof window.syncBahasaDariNegara === 'function'){
+    const resB = await window.syncBahasaDariNegara(KODE);
+    if(resB && resB.changed){
+      if(typeof window.tampilKasir === 'function') window.tampilKasir();
+      if(typeof window.terjemahKasir === 'function') window.terjemahKasir();
+    }
+  }
   if(typeof window.syncMataUangDariServer === 'function'){
     await window.syncMataUangDariServer();
     if(typeof window.tampilKasir === 'function') window.tampilKasir();
@@ -2537,7 +2544,7 @@ else {
   }).catch(e => {
     console.log('Lisensi gagal:', e.message);
     let sk = document.getElementById('statusKonek');
-    if(sk) sk.innerHTML = 'Gagal cek lisensi: ' + esc(e.message) + ' <button class="btn-ghost" onclick="location.reload()">' + TT('coba_lagi','Coba Lagi') + '</button>';
+    if(sk) sk.innerHTML = TT('gagal_cek_lisensi','Gagal cek lisensi') + ': ' + esc(e.message) + ' <button class="btn-ghost" onclick="location.reload()">' + TT('coba_lagi','Coba Lagi') + '</button>';
   });
 }
 
@@ -2572,7 +2579,7 @@ function formatDurasiAbsenKasir(menit){
   let m = Math.max(0, Math.round(Number(menit) || 0));
   let j = Math.floor(m / 60);
   let s = m % 60;
-  return j > 0 ? (j + ' jam ' + s + ' mnt') : (s + ' mnt');
+  return j > 0 ? (j + ' ' + TT('jam_singkat','jam') + ' ' + s + ' ' + TT('mnt_singkat','mnt')) : (s + ' ' + TT('mnt_singkat','mnt'));
 }
 function setAbsenMsg(txt, isErr){
   let el = document.getElementById('absenMsg');
@@ -2585,7 +2592,7 @@ function bukaModalAbsen(){
   if(sel){
     let list = Array.isArray(db.stafs) ? db.stafs : [];
     if(!list.length){
-      sel.innerHTML = '<option value="">Belum ada data staf</option>';
+      sel.innerHTML = '<option value="">' + esc(TT('belum_ada_staf','Belum ada data staf')) + '</option>';
     }else{
       sel.innerHTML = list.map(s => `<option value="${escAttr(s.id)}">${esc(s.n)}${s.p ? ' (' + esc(s.p) + ')' : ''}</option>`).join('');
       let found = list.find(s => s.n === stafKasirDipilih);
@@ -2611,15 +2618,15 @@ async function absenKirim(jenis){
   let pinEl = document.getElementById('absenPinInput');
   let stafId = sel ? String(sel.value || '').trim() : '';
   let pin = pinEl ? String(pinEl.value || '').trim() : '';
-  if(!stafId){ setAbsenMsg('Pilih nama staf terlebih dahulu.', true); return; }
-  if(!/^\d{4}$/.test(pin)){ setAbsenMsg('PIN wajib 4 angka.', true); return; }
+  if(!stafId){ setAbsenMsg(TT('absen_pilih_staf_dulu','Pilih nama staf terlebih dahulu.'), true); return; }
+  if(!/^\d{4}$/.test(pin)){ setAbsenMsg(TT('pin_wajib_4','PIN wajib 4 angka.'), true); return; }
 
   _sedangAbsen = true;
   let btnM = document.getElementById('btnAbsenMasuk');
   let btnP = document.getElementById('btnAbsenPulang');
   if(btnM) btnM.disabled = true;
   if(btnP) btnP.disabled = true;
-  setAbsenMsg('Memproses...', false);
+  setAbsenMsg(TT('memproses','Memproses...'), false);
   try{
     let data = await apiPost('/api/absen/' + tipe, {
       kode_warung: KODE,
@@ -2628,12 +2635,12 @@ async function absenKirim(jenis){
     }, { noClearOn401: true });
     let row = data && data.row ? data.row : {};
     if(tipe === 'masuk'){
-      setAbsenMsg('Absen masuk tercatat: ' + (row.nama_staf || '') + ' pukul ' + formatJamAbsenKasir(row.jam_masuk) + '.', false);
+      setAbsenMsg(TT('absen_masuk_ok','Absen masuk tercatat') + ': ' + (row.nama_staf || '') + ' ' + TT('absen_pukul','pukul') + ' ' + formatJamAbsenKasir(row.jam_masuk) + '.', false);
     }else{
-      setAbsenMsg('Absen pulang tercatat: ' + (row.nama_staf || '') + ' pukul ' + formatJamAbsenKasir(row.jam_pulang) + ' (' + formatDurasiAbsenKasir(row.durasi_menit) + ').', false);
+      setAbsenMsg(TT('absen_pulang_ok','Absen pulang tercatat') + ': ' + (row.nama_staf || '') + ' ' + TT('absen_pukul','pukul') + ' ' + formatJamAbsenKasir(row.jam_pulang) + ' (' + formatDurasiAbsenKasir(row.durasi_menit) + ').', false);
     }
   }catch(e){
-    setAbsenMsg((e && e.message) || 'Gagal memproses absensi.', true);
+    setAbsenMsg((e && e.message) || TT('gagal_absen','Gagal memproses absensi.'), true);
   }finally{
     if(pinEl) pinEl.value = '';
     if(btnM) btnM.disabled = false;
@@ -2649,10 +2656,10 @@ function renderJadwalHariIniKasir(data){
   let rows = Array.isArray(d.rows) ? d.rows : [];
   if(metaEl){
     let labelHari = (d.nama_hari ? d.nama_hari + ', ' : '') + (d.tanggal || '');
-    metaEl.textContent = labelHari ? (labelHari + ' • ' + rows.length + ' staf dijadwalkan') : (rows.length + ' staf dijadwalkan');
+    metaEl.textContent = labelHari ? (labelHari + ' • ' + rows.length + ' ' + TT('staf_dijadwalkan','staf dijadwalkan')) : (rows.length + ' ' + TT('staf_dijadwalkan','staf dijadwalkan'));
   }
   if(!rows.length){
-    listEl.innerHTML = '<span class="muted">Tidak ada jadwal kerja hari ini.</span>';
+    listEl.innerHTML = '<span class="muted">' + esc(TT('tidak_ada_jadwal','Tidak ada jadwal kerja hari ini.')) + '</span>';
     return;
   }
   listEl.innerHTML = rows.map(r => `
@@ -2672,7 +2679,7 @@ async function muatJadwalHariIniKasir(){
     return data;
   }catch(e){
     let listEl = document.getElementById('jadwalHariIniList');
-    if(listEl) listEl.innerHTML = '<span class="muted">Gagal memuat jadwal hari ini.</span>';
+    if(listEl) listEl.innerHTML = '<span class="muted">' + esc(TT('gagal_muat_jadwal','Gagal memuat jadwal hari ini.')) + '</span>';
     return null;
   }
 }

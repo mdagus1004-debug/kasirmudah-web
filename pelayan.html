@@ -1,5 +1,5 @@
 <!DOCTYPE html><html lang="ms"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Pelayan - KasirMudah</title><link rel="manifest" href="manifest.json">
+<title data-i18n="pelayan_title_page">Pelayan - KasirMudah</title><link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#0f172a">
 <link rel="stylesheet" href="style.css?v=13.0">
 </head>
@@ -40,7 +40,7 @@
     </div>
     <div class="status-strip-actions">
       <button class="btn-ghost" style="min-height:34px;padding:5px 11px;font-size:12px" onclick="loadAll(renderPelayan)" data-i18n="refresh">Refresh</button>
-      <button class="btn-ghost" style="min-height:34px;padding:5px 11px;font-size:12px" onclick="bersihkanCacheLokal()">Bersihkan Cache</button>
+      <button class="btn-ghost" style="min-height:34px;padding:5px 11px;font-size:12px" onclick="bersihkanCacheLokal()" data-i18n="bersihkan_cache">Bersihkan Cache</button>
     </div>
   </div>
 
@@ -128,7 +128,7 @@
 <script src="bahasa.js?v=12.0"></script>
 <script src="subscribe.js?v=3"></script>
 <script>
-function setBahasa3(b){ localStorage.setItem('bahasa_hp', b); if(window.setBahasa){ try{ window.setBahasa(b); return; }catch(e){} } location.reload(); }
+function setBahasa3(b){ localStorage.setItem('bahasa_hp', b); localStorage.setItem('bahasa_manual', '1'); if(window.setBahasa){ try{ window.setBahasa(b); return; }catch(e){} } location.reload(); }
 function tampilPelayan(){
   var sel=document.getElementById('pilihBahasaPelayan'); if(sel) sel.value=localStorage.getItem('bahasa_hp')||'ms';
   var s=''; var sen='2';

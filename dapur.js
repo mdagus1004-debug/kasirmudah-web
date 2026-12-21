@@ -54,7 +54,7 @@ async function cekLisensiDapur(){
   LISENSI = await window.cekLisensi(KODE);
   if(LISENSI && (LISENSI._offlineDisplayOnly || LISENSI._displayOnly)){
     let infoToko = esc(LISENSI.nama_warung || LISENSI.kode_warung || KODE) + ' (' + esc(LISENSI.tier || '-') + ')';
-    document.body.innerHTML = lisensiHTML('Mode Offline (Tampilan Saja)', 'Toko: <b>' + infoToko + '</b><br>Sambungkan internet untuk verifikasi lisensi sebelum membuka dapur.', '<button onclick="location.reload()" style="width:100%;padding:13px;border-radius:11px;background:#111;color:#fff;border:0;font-weight:650">Coba Lagi</button>');
+    document.body.innerHTML = lisensiHTML(TT('mode_offline_saja','Mode Offline (Tampilan Saja)'), TT('toko_label','Toko') + ': <b>' + infoToko + '</b><br>' + TT('mode_offline_dapur_desc','Sambungkan internet untuk verifikasi lisensi sebelum membuka dapur.'), '<button onclick="location.reload()" style="width:100%;padding:13px;border-radius:11px;background:#111;color:#fff;border:0;font-weight:650">' + TT('coba_lagi','Coba Lagi') + '</button>');
     throw new Error('Offline display only');
   }
   if(!LISENSI || !window.isLisensiAktif(LISENSI)){
@@ -99,7 +99,7 @@ function cekKunciPinDapur(){
     if(sampai > Date.now()){
       let sisa = Math.ceil((sampai - Date.now()) / 1000);
       let el = document.getElementById('pinErrorDapur');
-      if(el) el.innerText = 'Terkunci. Coba lagi ' + sisa + ' detik.';
+      if(el) el.innerText = TT('terkunci_coba_lagi','Terkunci. Coba lagi') + ' ' + sisa + ' ' + TT('detik','detik') + '.';
       let btn = document.getElementById('btnBukaDapur');
       if(btn) btn.disabled = true;
       setTimeout(cekKunciPinDapur, 1000);
@@ -201,13 +201,13 @@ async function bacaRowServer(c, id){
   }
 }
 async function updDoc(c, id, d){
-  if(isOrderSelesaiTerkunci(c, id, d)) throw new Error('Order selesai terkunci, tidak bisa diubah statusnya.');
+  if(isOrderSelesaiTerkunci(c, id, d)) throw new Error(TT('order_selesai_terkunci','Order selesai terkunci, tidak bisa diubah statusnya.'));
   let prefix = API_PREFIX[c] || c;
   let r = await apiPost('/api/' + prefix + '/update', { kode_warung: KODE, id: id, data: d });
   return r.row || { $id: id };
 }
 async function updDocAman(c, id, d){
-  if(isOrderSelesaiTerkunci(c, id, d)) throw new Error('Order selesai terkunci, tidak bisa diubah statusnya.');
+  if(isOrderSelesaiTerkunci(c, id, d)) throw new Error(TT('order_selesai_terkunci','Order selesai terkunci, tidak bisa diubah statusnya.'));
   let baseUpdatedAt = getBaseUpdatedAt(c, id);
   if(!navigator.onLine){ window.simpanOrderOffline({ _type: 'upd', _col: c, id: id, data: d, baseUpdatedAt: baseUpdatedAt }); return { _offline: true }; }
   try{ return await updDoc(c, id, d); }
@@ -362,7 +362,7 @@ async function loadAll(cb, scope){
     let skEl = document.getElementById('statusKonek');
     if(skEl) skEl.innerHTML = 'Status: <span class="dot on"></span> ' + TT('tersambung','Tersambung') + ' • ' + esc(KODE) + (navigator.onLine ? '' : ' • ' + TT('offline','OFFLINE'));
     let luEl = document.getElementById('lastUpdate');
-    if(luEl) luEl.innerText = 'Data per ' + (window.formatWaktuSnapshot ? window.formatWaktuSnapshot(_snapshotAtDapur, tzWarung()) : new Date(_snapshotAtDapur).toLocaleTimeString(typeof window.getLocaleTanggalBahasa === 'function' ? window.getLocaleTanggalBahasa() : 'ms-MY', { timeZone: tzWarung() }));
+    if(luEl) luEl.innerText = TT('data_per','Data per') + ' ' + (window.formatWaktuSnapshot ? window.formatWaktuSnapshot(_snapshotAtDapur, tzWarung()) : new Date(_snapshotAtDapur).toLocaleTimeString(typeof window.getLocaleTanggalBahasa === 'function' ? window.getLocaleTanggalBahasa() : 'ms-MY', { timeZone: tzWarung() }));
     if(cb) cb();
   }catch(e){
     if(e && e.status === 401){
@@ -373,7 +373,7 @@ async function loadAll(cb, scope){
     // Dapur dilarang membaca pesanan dari cache saat offline/error
     db.orders = [];
     let skEl = document.getElementById('statusKonek');
-    if(skEl) skEl.innerHTML = '<span class="dot"></span> Offline / Gagal muat pesanan server: ' + esc(e.message || 'Jaringan putus');
+    if(skEl) skEl.innerHTML = '<span class="dot"></span> ' + TT('gagal_muat_server','Offline / Gagal muat pesanan server') + ': ' + esc(e.message || TT('jaringan_putus','Jaringan putus'));
     if(cb) cb();
   }finally{
     _loading = false;
@@ -598,7 +598,7 @@ function filterDapur(id){
   }).sort((a, b) => new Date(b.updatedAt || b.created) - new Date(a.updatedAt || a.created)).slice(0, 12);
   let orders = activeOrders.concat(batalOrders);
   let hematMode = typeof window.isHematWritesAktif === 'function' ? window.isHematWritesAktif(KODE) : true;
-  document.getElementById('orderDapur').innerHTML = buildDapurOfflineBarHtml() + `<div class="kds-summary"><span>${TT('dapur','Dapur')}: <b>${esc(dapurObj.nama)}</b></span><b class="num">${activeOrders.length} aktif${batalOrders.length ? ' · <span class="text-danger">' + batalOrders.length + ' batal</span>' : ''}</b></div>` + (orders.length ? `<div class="kds-grid">` + orders.map(o => {
+  document.getElementById('orderDapur').innerHTML = buildDapurOfflineBarHtml() + `<div class="kds-summary"><span>${TT('dapur','Dapur')}: <b>${esc(dapurObj.nama)}</b></span><b class="num">${activeOrders.length} ${TT('aktif_label','aktif')}${batalOrders.length ? ' · <span class="text-danger">' + batalOrders.length + ' ' + TT('batal_label','batal') + '</span>' : ''}</b></div>` + (orders.length ? `<div class="kds-grid">` + orders.map(o => {
     let elp = formatKdsElapsed(o.created);
     let isMasak = o.status === 'masak';
     let isBatal = o.status === 'batal';
@@ -734,6 +734,13 @@ async function batalDapur(id){
 }
 
 async function syncSettingsDapur(){
+  if(typeof window.syncBahasaDariNegara === 'function'){
+    const resB = await window.syncBahasaDariNegara(KODE);
+    if(resB && resB.changed){
+      if(typeof window.tampilDapur === 'function') window.tampilDapur();
+      if(typeof window.terjemahDapur === 'function') window.terjemahDapur();
+    }
+  }
   if(typeof window.syncMataUangDariServer === 'function'){
     await window.syncMataUangDariServer();
     if(typeof window.tampilDapur === 'function') window.tampilDapur();
@@ -762,7 +769,7 @@ else {
   }).catch(e => {
     console.log('Lisensi gagal:', e.message);
     let sk = document.getElementById('statusKonek');
-    if(sk) sk.innerHTML = 'Gagal cek lisensi: ' + esc(e.message) + ' <button class="btn-ghost" onclick="location.reload()">' + TT('coba_lagi','Coba Lagi') + '</button>';
+    if(sk) sk.innerHTML = TT('gagal_cek_lisensi','Gagal cek lisensi') + ': ' + esc(e.message) + ' <button class="btn-ghost" onclick="location.reload()">' + TT('coba_lagi','Coba Lagi') + '</button>';
   });
 }
 

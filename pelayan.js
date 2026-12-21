@@ -106,7 +106,7 @@ async function cekLisensiPelayan(){
   LISENSI = await window.cekLisensi(KODE);
   if(LISENSI && (LISENSI._offlineDisplayOnly || LISENSI._displayOnly)){
     let infoToko = esc(LISENSI.nama_warung || LISENSI.kode_warung || KODE) + ' (' + esc(LISENSI.tier || '-') + ')';
-    document.body.innerHTML = lisensiHTML('Mode Offline (Tampilan Saja)', 'Toko: <b>' + infoToko + '</b><br>Sambungkan internet untuk verifikasi lisensi sebelum mulai melayani.', '<button onclick="location.reload()" style="width:100%;padding:13px;border-radius:11px;background:#111;color:#fff;border:0;font-weight:650">Coba Lagi</button>');
+    document.body.innerHTML = lisensiHTML(TT('mode_offline_saja','Mode Offline (Tampilan Saja)'), TT('toko_label','Toko') + ': <b>' + infoToko + '</b><br>' + TT('mode_offline_pelayan_desc','Sambungkan internet untuk verifikasi lisensi sebelum mulai melayani.'), '<button onclick="location.reload()" style="width:100%;padding:13px;border-radius:11px;background:#111;color:#fff;border:0;font-weight:650">' + TT('coba_lagi','Coba Lagi') + '</button>');
     throw new Error('Offline display only');
   }
   if(!LISENSI || !window.isLisensiAktif(LISENSI)){
@@ -163,7 +163,7 @@ function cekKunciPinPelayan(){
     if(sampai > Date.now()){
       let sisa = Math.ceil((sampai - Date.now()) / 1000);
       let el = document.getElementById('pinErrorPelayan');
-      if(el) el.innerText = 'Terkunci. Coba lagi ' + sisa + ' detik.';
+      if(el) el.innerText = TT('terkunci_coba_lagi','Terkunci. Coba lagi') + ' ' + sisa + ' ' + TT('detik','detik') + '.';
       let btn = document.getElementById('btnBukaPelayan');
       if(btn) btn.disabled = true;
       setTimeout(cekKunciPinPelayan, 1000);
@@ -515,7 +515,7 @@ async function loadAll(cb, scope){
     let skEl = document.getElementById('statusKonek');
     if(skEl) skEl.innerHTML = 'Status: <span class="dot on"></span> ' + TT('tersambung','Tersambung') + ' • ' + esc(KODE) + (navigator.onLine ? '' : ' • ' + TT('offline','OFFLINE'));
     let luEl = document.getElementById('lastUpdate');
-    if(luEl) luEl.innerText = 'Data per ' + formatWaktuPelayan(snapshotAtPelayan) + (versiMenuLokal ? ' • Menu v' + versiMenuLokal : '');
+    if(luEl) luEl.innerText = TT('data_per','Data per') + ' ' + formatWaktuPelayan(snapshotAtPelayan) + (versiMenuLokal ? ' • ' + TT('menu_v_label','Menu v') + versiMenuLokal : '');
     if(window.simpanCacheMenu) window.simpanCacheMenu(db.menus, db.mejas, { kode: KODE, versi_menu: versiMenuLokal || 1 });
     try{ localStorage.setItem('km_cache_pelayan_' + KODE, JSON.stringify({ ...db, at: snapshotAtPelayan, versi_menu: versiMenuLokal || 1 })); }catch(e){}
     if(cb) cb();
@@ -551,7 +551,7 @@ async function loadAll(cb, scope){
       let skEl = document.getElementById('statusKonek');
       if(skEl) skEl.innerHTML = 'Status: <span class="dot"></span> ' + TT('offline','OFFLINE') + ' - data per ' + esc(formatWaktuPelayan(snapshotAtPelayan)) + ' • ' + esc(KODE);
       let luEl = document.getElementById('lastUpdate');
-      if(luEl) luEl.innerText = 'Data per ' + formatWaktuPelayan(snapshotAtPelayan) + ' (Offline)';
+      if(luEl) luEl.innerText = TT('data_per','Data per') + ' ' + formatWaktuPelayan(snapshotAtPelayan) + ' ' + TT('offline_tag','(Offline)');
       if(cb) cb();
     }else{
       let skEl = document.getElementById('statusKonek');
@@ -826,7 +826,7 @@ async function tolakQrOrder(id){
   try{
     await updDocAman('orders', id, { status: 'batal', sebab: sebab });
   }catch(e){
-    setMsgPelayan((e && e.message) || 'Gagal menolak pesanan.', true);
+    setMsgPelayan((e && e.message) || TT('gagal_tolak_order','Gagal menolak pesanan.'), true);
     return;
   }
   if(navigator.onLine) await tulisLogPelayan('TOLAK_QR', o.meja + ' - ' + o.menu + ' x' + o.qty + ' (' + sebab + ')');
@@ -1009,7 +1009,7 @@ function renderPelayan(){
 async function kirimOrder(){
   if(_sedangKirim) return;
   if(_menuReloadLock){ setMsgPelayan('Sedang memperbarui menu terbaru, tunggu sebentar...', true); return; }
-  if(LISENSI && !window.isLisensiAktif(LISENSI)){ alert('Trial habis, tidak bisa kirim order'); return; }
+  if(LISENSI && !window.isLisensiAktif(LISENSI)){ alert(TT('trial_habis_order','Trial habis, tidak bisa kirim order')); return; }
   let btn = document.getElementById('btnKirimOrder');
   if(!stafPelayanDipilih){ setMsgPelayan(TT('pilih_nama_dulu','Pilih nama pelayan dulu!'), true); return; }
   if(!mejaPilih){ setMsgPelayan(TT('pilih_meja_dulu','Pilih meja dulu!'), true); return; }
@@ -1090,6 +1090,13 @@ async function kirimOrder(){
 }
 
 async function syncSettingsPelayan(){
+  if(typeof window.syncBahasaDariNegara === 'function'){
+    const resB = await window.syncBahasaDariNegara(KODE);
+    if(resB && resB.changed){
+      if(typeof window.tampilPelayan === 'function') window.tampilPelayan();
+      if(typeof window.terjemahPelayan === 'function') window.terjemahPelayan();
+    }
+  }
   if(typeof window.syncMataUangDariServer === 'function'){
     await window.syncMataUangDariServer();
     if(typeof window.tampilPelayan === 'function') window.tampilPelayan();

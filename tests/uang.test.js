@@ -1444,8 +1444,8 @@ async function testAuditLogHematDanLockSelesaiDanArsip() {
     seedShopTokens(w.ctx, 'KM-AUD-1');
     loadBootedModule(w.ctx, mod);
     await w.ctx.loadAll();
-    await assert.rejects(() => w.ctx.updDoc('orders', 'ord_locked', { status: 'baru' }), /terkunci/i);
-    await assert.rejects(() => w.ctx.updDocAman('orders', 'ord_locked', { status: 'masak' }), /terkunci/i);
+    await assert.rejects(() => w.ctx.updDoc('orders', 'ord_locked', { status: 'baru' }), /terkunci|dikunci/i);
+    await assert.rejects(() => w.ctx.updDocAman('orders', 'ord_locked', { status: 'masak' }), /terkunci|dikunci/i);
     assert.strictEqual(w.updatedRows.length, 0);
   }
 
@@ -3185,7 +3185,7 @@ async function testLicenseOfflineGuardDanDisplayOnly() {
     loadScript(rCtx, 'offline.js');
     loadBootedModule(rCtx, scriptFile);
     await assert.rejects(() => rCtx[checkFnName](), /offline|tampilan/i, scriptFile + ' harus menolak akses mode offline display-only');
-    assert.ok(String(rCtx.document.body.innerHTML).includes('Mode Offline (Tampilan Saja)'), scriptFile + ' harus tampilkan notice Mode Offline');
+    assert.ok(/Mode Offline \(Tampilan Saja\)|Mod Luar Talian \(Paparan Sahaja\)/i.test(String(rCtx.document.body.innerHTML)), scriptFile + ' harus tampilkan notice Mode Offline');
   }
 }
 
@@ -3377,7 +3377,7 @@ async function testKasirPelayanVersiMenuStrukDanStatusBadge() {
   kas.ctx.lihatStruk('Meja 1');
   assert.ok(kas.dom.strukPrint.innerText.includes('! PERINGATAN OFFLINE:'), 'Struk offline wajib berisi peringatan');
   assert.ok(kas.dom.strukPrint.innerText.includes('Harga per '), 'Struk offline wajib menyertakan waktu snapshot');
-  assert.ok(kas.dom.strukInfo.innerText.includes('Mode offline'), 'Info modal struk wajib menampilkan peringatan offline');
+  assert.ok(/Mode offline|Mod luar talian/i.test(kas.dom.strukInfo.innerText), 'Info modal struk wajib menampilkan peringatan offline');
 }
 
 async function testBosOfflineRejectDanRedButtonError() {

@@ -1,5 +1,5 @@
 <!DOCTYPE html><html lang="ms"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Dapur - KasirMudah</title>
+<title data-i18n="dapur_title_page">Dapur - KasirMudah</title>
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#0f172a">
 <link rel="stylesheet" href="style.css?v=13.0">
@@ -12,7 +12,7 @@
     <p class="pos-sidebar-sub"><span data-i18n="kamu_sebagai">Anda sebagai</span>: <b data-i18n="dapur">Dapur</b></p>
   </div>
   <button class="pos-nav-btn active" onclick="window.scrollTo({top:0,behavior:'smooth'})">🍳 <span data-i18n="dapur">Dapur</span></button>
-  <button class="pos-nav-btn" onclick="document.getElementById('orderDapur').scrollIntoView({behavior:'smooth'})">📋 <span>KDS Pesanan</span></button>
+  <button class="pos-nav-btn" onclick="document.getElementById('orderDapur').scrollIntoView({behavior:'smooth'})">📋 <span data-i18n="kds_pesanan">KDS Pesanan</span></button>
   <button class="pos-nav-btn" onclick="document.getElementById('pilihBahasaDapur').scrollIntoView({behavior:'smooth'})">🌐 <span data-i18n="bahasa">Bahasa</span></button>
   <div class="pos-sidebar-foot">
     <button class="pos-logout-btn" onclick="logoutDapur()">⏻ <span data-i18n="keluar">Keluar</span></button>
@@ -40,7 +40,7 @@
     </div>
     <div class="status-strip-actions">
       <button class="btn-ghost" style="min-height:34px;padding:5px 11px;font-size:12px" onclick="loadAll(renderDapur)" data-i18n="refresh">Refresh</button>
-      <button class="btn-ghost" style="min-height:34px;padding:5px 11px;font-size:12px" onclick="bersihkanCacheLokal()">Bersihkan Cache</button>
+      <button class="btn-ghost" style="min-height:34px;padding:5px 11px;font-size:12px" onclick="bersihkanCacheLokal()" data-i18n="bersihkan_cache">Bersihkan Cache</button>
     </div>
   </div>
 
@@ -105,7 +105,7 @@
 
 <nav class="pos-bottom-bar no-print">
   <button class="active" onclick="window.scrollTo({top:0,behavior:'smooth'})"><span class="nav-ico">🍳</span><span data-i18n="dapur">Dapur</span></button>
-  <button onclick="document.getElementById('orderDapur').scrollIntoView({behavior:'smooth'})"><span class="nav-ico">📋</span><span>Pesanan</span></button>
+  <button onclick="document.getElementById('orderDapur').scrollIntoView({behavior:'smooth'})"><span class="nav-ico">📋</span><span data-i18n="pesanan">Pesanan</span></button>
   <button onclick="document.getElementById('pilihBahasaDapur').scrollIntoView({behavior:'smooth'})"><span class="nav-ico">🌐</span><span data-i18n="bahasa">Bahasa</span></button>
   <button onclick="logoutDapur()"><span class="nav-ico">⏻</span><span data-i18n="keluar">Keluar</span></button>
 </nav>
@@ -116,7 +116,7 @@
 <script src="bahasa.js?v=12.0"></script>
 <script src="subscribe.js?v=3"></script>
 <script>
-function setBahasa3(b){ localStorage.setItem('bahasa_hp', b); if(window.setBahasa){ try{ window.setBahasa(b); return; }catch(e){} } location.reload(); }
+function setBahasa3(b){ localStorage.setItem('bahasa_hp', b); localStorage.setItem('bahasa_manual', '1'); if(window.setBahasa){ try{ window.setBahasa(b); return; }catch(e){} } location.reload(); }
 function tampilDapur(){
   var sel=document.getElementById('pilihBahasaDapur'); if(sel) sel.value=localStorage.getItem('bahasa_hp')||'ms';
   var s=''; var sen='2';
