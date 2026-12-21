@@ -117,9 +117,9 @@ function parseWebhookEvent(payload) {
   const providerTxId = String((payload && payload.id) || '').trim();
   const rawStatus = String((payload && payload.status) || '').trim().toUpperCase();
   const amountSen = parseXenditAmountToSen(payload);
-  // Hanya status PAID yang menandai lunas
+  // Status PAID dan SETTLED menandai lunas (eventKey sama agar PAID -> SETTLED idempotent)
   let status = 'pending';
-  if (rawStatus === 'PAID') status = 'paid';
+  if (rawStatus === 'PAID' || rawStatus === 'SETTLED') status = 'paid';
   else if (rawStatus === 'EXPIRED') status = 'expired';
   else if (rawStatus === 'FAILED') status = 'failed';
   const eventKey = 'xendit:' + paymentRef + ':' + (providerTxId || 'na') + ':' + status;

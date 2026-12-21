@@ -471,8 +471,8 @@ async function runTests() {
     assert.strictEqual(whWrong.status, 401);
     assert.strictEqual(sqlite.prepare('SELECT status FROM orders WHERE id = ?').get('ord_xd_1').status, 'tunggu');
 
-    // Webhook non-PAID (PENDING, SETTLED) -> tidak menandai lunas
-    for (const nonPaid of ['PENDING', 'SETTLED']) {
+    // Webhook selain PAID/SETTLED (PENDING, UNKNOWN) -> tidak menandai lunas
+    for (const nonPaid of ['PENDING', 'UNKNOWN_STATUS']) {
       const whNonPaid = await callWorker(worker, env, '/api/webhook/payment', {
         headers: { 'x-callback-token': cbToken },
         body: { id: 'inv_xd_123', external_id: ref, status: nonPaid, amount: 50000 },
@@ -495,8 +495,9 @@ async function runTests() {
     assert.strictEqual(ordPaid.bayar, 'QR_XENDIT');
     const txPaid = sqlite.prepare('SELECT received_amount_sen FROM payment_transactions WHERE payment_ref = ?').get(ref);
     assert.strictEqual(Number(txPaid.received_amount_sen), 5000000);
+    const mutCountAfterPaid = sqlite.prepare('SELECT COUNT(*) AS cnt FROM akun_mutasi WHERE kedai = ?').get('XD-ID').cnt;
 
-    // Webhook ganda -> duplicateIgnored
+    // Webhook ganda (PAID ulang) -> duplicateIgnored
     const whDup = await callWorker(worker, env, '/api/webhook/payment', {
       headers: { 'x-callback-token': cbToken },
       body: { id: 'inv_xd_123', external_id: ref, status: 'PAID', amount: 50000 },
@@ -504,7 +505,49 @@ async function runTests() {
     assert.strictEqual(whDup.status, 200);
     assert.strictEqual(whDup.data.duplicateIgnored, true);
 
-    console.log('PASS: Xendit create/fail/webhook/invalid-token/non-paid/duplicate');
+    // PAID lalu SETTLED untuk invoice sama -> duplicateIgnored (tidak proses dua kali / tidak gandakan mutasi)
+    const whSettledAfterPaid = await callWorker(worker, env, '/api/webhook/payment', {
+      headers: { 'x-callback-token': cbToken },
+      body: { id: 'inv_xd_123', external_id: ref, status: 'SETTLED', amount: 50000 },
+    });
+    assert.strictEqual(whSettledAfterPaid.status, 200);
+    assert.strictEqual(whSettledAfterPaid.data.duplicateIgnored, true);
+    assert.strictEqual(sqlite.prepare('SELECT COUNT(*) AS cnt FROM akun_mutasi WHERE kedai = ?').get('XD-ID').cnt, mutCountAfterPaid);
+
+    // SETTLED saja tanpa PAID sebelumnya -> tetap menandai lunas & masuk dapur
+    seedTungguOrder(sqlite, { id: 'ord_xd_2', kode: 'XD-ID', meja: 'Meja 6', menu: 'Bakso', harga: 30000, qty: 1 });
+    const mejaTok2 = await gwMod.attachOrderToMejaSession(env, { kedai: 'XD-ID', meja: 'Meja 6', orderId: 'ord_xd_2' });
+    globalThis.fetch = async (url, init) => {
+      const b = JSON.parse(String(init.body || '{}'));
+      return new Response(JSON.stringify({
+        id: 'inv_xd_settled_only',
+        external_id: b.external_id,
+        invoice_url: 'https://checkout-staging.xendit.co/web/inv_xd_settled_only',
+        status: 'PENDING',
+        amount: 30000,
+      }), { status: 200 });
+    };
+    const okRes2 = await callWorker(worker, env, '/api/payment/create-dynamic', {
+      token: tokBos,
+      headers: { 'x-meja-token': mejaTok2 },
+      body: { kode_warung: 'XD-ID', meja: 'Meja 6', orderIds: ['ord_xd_2'] },
+    });
+    assert.strictEqual(okRes2.status, 200);
+    const ref2 = okRes2.data.payment_ref;
+    const whSettledOnly = await callWorker(worker, env, '/api/webhook/payment', {
+      headers: { 'x-callback-token': cbToken },
+      body: { id: 'inv_xd_settled_only', external_id: ref2, status: 'SETTLED', amount: 30000 },
+    });
+    assert.strictEqual(whSettledOnly.status, 200);
+    assert.strictEqual(whSettledOnly.data.tx_status, 'paid');
+    assert.strictEqual(whSettledOnly.data.promotedCount, 1);
+    const ordSettledOnly = sqlite.prepare('SELECT status, bayar FROM orders WHERE id = ?').get('ord_xd_2');
+    assert.strictEqual(ordSettledOnly.status, 'baru');
+    assert.strictEqual(ordSettledOnly.bayar, 'QR_XENDIT');
+    const txSettledOnly = sqlite.prepare('SELECT received_amount_sen FROM payment_transactions WHERE payment_ref = ?').get(ref2);
+    assert.strictEqual(Number(txSettledOnly.received_amount_sen), 3000000);
+
+    console.log('PASS: Xendit create/fail/webhook/invalid-token/non-paid/duplicate/settled');
   } finally {
     globalThis.fetch = origFetch;
   }
