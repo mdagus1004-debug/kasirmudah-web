@@ -403,7 +403,7 @@ function mapOrderRowPelayan(x){
   let id = x.$id || x.id || '';
   let created = x.$createdAt || x.created_at || x.created || '';
   let updatedAt = x.$updatedAt || x.updated_at || created || '';
-  return { id: id, meja: x.meja, menu: x.menu, menu_id: x.menu_id || '', qty: Math.max(1, toAngka(x.qty) || 1), status: x.status, created: created, updatedAt: updatedAt, harga: toAngka(x.harga), total: toAngka(x.total), pelayan: x.pelayan || '', kasir: x.kasir || '', bayar: x.bayar || '', sebab: x.sebab || '', dibatalkan_oleh: x.dibatalkan_oleh || '', catatan: meta.c || '', varian: meta.v || '', tipe: meta.tip || 'dine', src: meta.src || '', payClaim: meta.pay || '', grup: meta.g || '', pending_cara_a: Boolean(x.pending_cara_a), bukti_bayar_pelanggan: x.bukti_bayar_pelanggan || '', has_bukti_bayar_pelanggan: Number(x.has_bukti_bayar_pelanggan) === 1 || Boolean(x.bukti_bayar_pelanggan) ? 1 : 0 };
+  return { id: id, meja: x.meja, menu: x.menu, menu_id: x.menu_id || '', qty: Math.max(1, toAngka(x.qty) || 1), status: x.status, created: created, updatedAt: updatedAt, harga: toAngka(x.harga), total: toAngka(x.total), pelayan: x.pelayan || '', kasir: x.kasir || '', bayar: x.bayar || '', sebab: x.sebab || '', dibatalkan_oleh: x.dibatalkan_oleh || '', catatan: meta.c || '', varian: meta.v || '', tipe: meta.tip || 'dine', src: meta.src || '', payClaim: meta.pay || '', grup: meta.g || '', pending_cara_a: Boolean(x.pending_cara_a) };
 }
 function mergePartialOrderPelayan(existing, d){
   if(d.meja !== undefined && d.menu !== undefined) return mapOrderRowPelayan(d);
@@ -431,8 +431,6 @@ function mergePartialOrderPelayan(existing, d){
     next.grup = meta.g || '';
   }
   if(d.pending_cara_a !== undefined) next.pending_cara_a = Boolean(d.pending_cara_a);
-  if(d.bukti_bayar_pelanggan !== undefined) next.bukti_bayar_pelanggan = d.bukti_bayar_pelanggan || '';
-  if(d.has_bukti_bayar_pelanggan !== undefined || d.bukti_bayar_pelanggan) next.has_bukti_bayar_pelanggan = (Number(d.has_bukti_bayar_pelanggan) === 1 || Boolean(d.bukti_bayar_pelanggan)) ? 1 : (next.has_bukti_bayar_pelanggan || 0);
   return next;
 }
 function cekBeepPelayan(){
@@ -592,7 +590,6 @@ function handlerPelayan(ev, requestSync, meta, onRender){
   };
   if(ev.type === 'order_created'){
     if(!oid || d.meja === undefined || d.menu === undefined){ doSync('om'); return; }
-    if(Number(d.has_bukti_bayar_pelanggan) === 1 && !d.bukti_bayar_pelanggan){ doSync('om'); return; }
     if(!db.orders.some(o => o.id === oid)){
       db.orders.push(mapOrderRowPelayan(d));
     }
@@ -927,13 +924,7 @@ function renderPelayan(){
         let caraABadge = isCaraAPending ? ' <span class="tag masak">⏳ Menunggu Bayar</span>' : '';
         let grupBadge = grup ? ` <span class="tag">🧾 ${esc(TT('nota_grup_tunggu','Nota Grup'))} ${esc(grup)}</span>` : '';
         let claimBadge = (!isCaraAPending && payClaim) ? ` <span class="tag">${esc(payClaim)}</span>` : '';
-        let proofOrder = items.find(x => isSafeBuktiPelangganSrcPelayan(x.bukti_bayar_pelanggan)) || items.find(x => Number(x.has_bukti_bayar_pelanggan) === 1);
-        let proofBlock = '';
-        if(proofOrder){
-          let hasInline = isSafeBuktiPelangganSrcPelayan(proofOrder.bukti_bayar_pelanggan);
-          proofBlock = `<div style="margin-top:6px;padding:6px 8px;border-radius:8px;background:var(--surface-subtle,#f8fafc);border:1px solid var(--line);display:flex;align-items:center;gap:8px;flex-wrap:wrap">${hasInline ? `<img src="${esc(proofOrder.bukti_bayar_pelanggan)}" alt="Bukti" style="width:44px;height:44px;object-fit:cover;border-radius:6px;border:1px solid var(--line);cursor:pointer" onclick="bukaBuktiPelangganPelayan('${escAttr(proofOrder.id)}')">` : ''}<span class="tag" style="font-size:11px">🧾 ${esc(TT('bukti_pel_badge','Bukti Bayar Dilampirkan'))}</span><button type="button" class="btn-ghost" style="min-height:30px;padding:3px 9px;font-size:11.5px" onclick="bukaBuktiPelangganPelayan('${escAttr(proofOrder.id)}')">${esc(TT('bukti_pel_lihat','Lihat Bukti'))}</button></div>`;
-        }
-        return `<div class="qr-pending-group"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><div><b>${esc(meja)}</b>${grupBadge}${caraABadge} • <small>${esc(tamu)}</small>${claimBadge}<br><small class="muted num">${TT('estimasi_total','Total')}: <b>${FM(totalMeja)}</b></small></div><div class="aksi"><button class="btn-primary" onclick="terimaQrMeja('${escAttr(meja)}','${escAttr(grup)}')">✅ ${TT('terima_grup','Terima Grup → Dapur')}</button><button class="btn-danger" onclick="tolakQrMeja('${escAttr(meja)}','${escAttr(grup)}')">❌ ${TT('tolak_grup','Tolak Grup')}</button></div></div>${proofBlock}` + items.map(o => `<div class="item" style="margin-top:6px;padding:8px 0"><div><b>${esc(o.menu)} <span class="num">x${o.qty}</span></b>${o.varian ? ` <span class="tag varian">${esc(o.varian)}</span>` : ''}${o.tipe === 'takeaway' ? ` <span class="tag takeaway">🥡 ${TT('takeaway','Bungkus')}</span>` : ''} <small class="num">(${FM(o.total || o.harga * o.qty)})</small>${o.catatan ? `<br><span class="note-badge">📝 ${esc(o.catatan)}</span>` : ''}</div><div class="aksi"><button class="btn-ghost" onclick="terimaQrOrder('${o.id}')">✅</button><button class="btn-danger" onclick="tolakQrOrder('${o.id}')">❌</button></div></div>`).join('') + `</div>`;
+        return `<div class="qr-pending-group"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><div><b>${esc(meja)}</b>${grupBadge}${caraABadge} • <small>${esc(tamu)}</small>${claimBadge}<br><small class="muted num">${TT('estimasi_total','Total')}: <b>${FM(totalMeja)}</b></small></div><div class="aksi"><button class="btn-primary" onclick="terimaQrMeja('${escAttr(meja)}','${escAttr(grup)}')">✅ ${TT('terima_grup','Terima Grup → Dapur')}</button><button class="btn-danger" onclick="tolakQrMeja('${escAttr(meja)}','${escAttr(grup)}')">❌ ${TT('tolak_grup','Tolak Grup')}</button></div></div>` + items.map(o => `<div class="item" style="margin-top:6px;padding:8px 0"><div><b>${esc(o.menu)} <span class="num">x${o.qty}</span></b>${o.varian ? ` <span class="tag varian">${esc(o.varian)}</span>` : ''}${o.tipe === 'takeaway' ? ` <span class="tag takeaway">🥡 ${TT('takeaway','Bungkus')}</span>` : ''} <small class="num">(${FM(o.total || o.harga * o.qty)})</small>${o.catatan ? `<br><span class="note-badge">📝 ${esc(o.catatan)}</span>` : ''}</div><div class="aksi"><button class="btn-ghost" onclick="terimaQrOrder('${o.id}')">✅</button><button class="btn-danger" onclick="tolakQrOrder('${o.id}')">❌</button></div></div>`).join('') + `</div>`;
       }).join('');
     } else {
       cardQr.classList.add('hidden');
@@ -992,11 +983,7 @@ function renderPelayan(){
       }else if(stInfo && stInfo.status === 'gagal'){
         statusBadge = '<span class="tag status-badge-err">Gagal</span>';
       }
-      let hasInlineProof = isSafeBuktiPelangganSrcPelayan(o.bukti_bayar_pelanggan);
-      let proofChip = (hasInlineProof || Number(o.has_bukti_bayar_pelanggan) === 1)
-        ? ` <button type="button" class="btn-ghost" style="min-height:26px;padding:2px 8px;font-size:11px;margin-top:4px" onclick="bukaBuktiPelangganPelayan('${escAttr(o.id)}')">🧾 ${esc(TT('bukti_pel_lihat','Lihat Bukti'))}</button>`
-        : '';
-      return `<div class="item"><div><b>${esc(o.meja)} - ${esc(o.menu)} <span class="num">x${o.qty}</span></b>${o.varian ? ` <span class="tag varian">${esc(o.varian)}</span>` : ''}${o.tipe === 'takeaway' ? ` <span class="tag takeaway">🥡 ${TT('takeaway','Bungkus')}</span>` : ''}${o.catatan ? `<br><span class="note-badge">📝 ${esc(o.catatan)}</span>` : ''}<br><small>${TT('pelayan','Pelayan')}: ${esc(o.pelayan || '-')} • <span class="tag ${esc(st)}">${esc(st)}</span> ${statusBadge}</small>${proofChip}</div><div class="aksi">${(!hemat && st === 'siap') ? `<button class="btn-primary" onclick="ubahStatusPelayan('${o.id}','antar')">${TT('antar','Antar')}</button>` : ''}</div></div>`;
+      return `<div class="item"><div><b>${esc(o.meja)} - ${esc(o.menu)} <span class="num">x${o.qty}</span></b>${o.varian ? ` <span class="tag varian">${esc(o.varian)}</span>` : ''}${o.tipe === 'takeaway' ? ` <span class="tag takeaway">🥡 ${TT('takeaway','Bungkus')}</span>` : ''}${o.catatan ? `<br><span class="note-badge">📝 ${esc(o.catatan)}</span>` : ''}<br><small>${TT('pelayan','Pelayan')}: ${esc(o.pelayan || '-')} • <span class="tag ${esc(st)}">${esc(st)}</span> ${statusBadge}</small></div><div class="aksi">${(!hemat && st === 'siap') ? `<button class="btn-primary" onclick="ubahStatusPelayan('${o.id}','antar')">${TT('antar','Antar')}</button>` : ''}</div></div>`;
     }).join('');
     let offlineHtml = offlineItems.map(it => {
       let isErr = it.delivery === 'gagal';
@@ -1165,47 +1152,4 @@ function logoutPelayan(){
   location.href = 'masuk.html';
 }
 if(typeof window !== 'undefined') window.logoutPelayan = logoutPelayan;
-
-// =========================================================
-// BUKTI BAYAR PELANGGAN (Item 5)
-// =========================================================
-function isSafeBuktiPelangganSrcPelayan(raw){
-  let s = String(raw || '').trim();
-  return Boolean(s && s.length < 50000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/i.test(s));
-}
-
-async function bukaBuktiPelangganPelayan(orderId){
-  let o = (db.orders || []).find(x => x.id === orderId) || null;
-  let src = o ? String(o.bukti_bayar_pelanggan || '').trim() : '';
-  if(!isSafeBuktiPelangganSrcPelayan(src) && orderId && typeof apiPost === 'function'){
-    try{
-      let r = await apiPost('/api/order/bukti-bayar-get', { kode_warung: KODE, id: orderId });
-      if(r && r.ok && isSafeBuktiPelangganSrcPelayan(r.bukti_bayar_pelanggan)){
-        src = String(r.bukti_bayar_pelanggan).trim();
-        if(o) o.bukti_bayar_pelanggan = src;
-      }
-    }catch(_){}
-  }
-  if(!isSafeBuktiPelangganSrcPelayan(src)) return;
-  let img = document.getElementById('modalBuktiPelangganPelayanImg');
-  let meta = document.getElementById('modalBuktiPelangganPelayanMeta');
-  let m = document.getElementById('modalBuktiPelangganPelayan');
-  if(img) img.setAttribute('src', src);
-  if(meta) meta.textContent = o ? ((o.meja || '-') + ' • ' + (o.menu || '-')) : '';
-  if(m){ m.style.display = 'flex'; m.classList.add('open'); }
-}
-
-function tutupBuktiPelangganPelayan(){
-  let m = document.getElementById('modalBuktiPelangganPelayan');
-  let img = document.getElementById('modalBuktiPelangganPelayanImg');
-  if(img) img.removeAttribute('src');
-  if(m){ m.style.display = 'none'; m.classList.remove('open'); }
-}
-
-if(typeof window !== 'undefined'){
-  window.isSafeBuktiPelangganSrcPelayan = isSafeBuktiPelangganSrcPelayan;
-  window.bukaBuktiPelangganPelayan = bukaBuktiPelangganPelayan;
-  window.tutupBuktiPelangganPelayan = tutupBuktiPelangganPelayan;
-}
-
 

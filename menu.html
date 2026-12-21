@@ -158,15 +158,6 @@
       <div id="qrPayInline" class="bayar-box" style="margin-top:8px">
         <img id="imgQRInline" src="" alt="QR Bayar" referrerpolicy="no-referrer">
         <p class="muted num" id="txtRekInline" style="margin:8px 0 0">-</p>
-        <div id="qrBuktiUploadWrap" style="margin-top:10px;padding-top:10px;border-top:1px dashed var(--line);text-align:left">
-          <label for="qrBuktiFile" style="display:block;font-weight:700;font-size:12.5px;margin-bottom:4px" data-i18n="bukti_pel_lbl">Upload Bukti Bayar (opsional)</label>
-          <input id="qrBuktiFile" type="file" accept="image/*" onchange="pilihBuktiBayarPelanggan(this)">
-          <p class="muted" id="qrBuktiInfo" style="margin:4px 0 0;font-size:11.5px" data-i18n="bukti_pel_hint">Otomatis dikompres JPEG &lt; 50KB. Pesanan tetap bisa dikirim tanpa upload.</p>
-          <div id="qrBuktiPreviewWrap" style="display:none;margin-top:8px">
-            <img id="qrBuktiPreview" alt="Preview Bukti Bayar" style="max-width:180px;border-radius:8px;border:1px solid var(--line);display:block">
-            <button type="button" id="btnHapusQrBukti" class="btn-ghost" style="margin-top:6px;min-height:32px;padding:4px 10px;font-size:12px" onclick="hapusBuktiBayarPelanggan()" data-i18n="bukti_pel_hapus">Hapus Bukti</button>
-          </div>
-        </div>
       </div>
     </div>
     <div id="qrCartItems" style="margin-top:10px"></div>
@@ -790,76 +781,6 @@ function bukaQrCart(){
 function tutupQrCart(){
   document.getElementById('modalQrCart').classList.remove('open');
 }
-let _qrBuktiDataUrl = '';
-function kompresBuktiPelanggan(file){
-  return new Promise((resolve, reject) => {
-    let img = new Image();
-    let url = URL.createObjectURL(file);
-    img.onload = () => {
-      try{
-        let widths = [800, 640, 480, 360, 280];
-        let out = '';
-        for(let wIdx = 0; wIdx < widths.length; wIdx++){
-          let maxW = widths[wIdx];
-          let w = img.width || 1, h = img.height || 1;
-          if(w > maxW){ h = Math.max(1, Math.round(h * maxW / w)); w = maxW; }
-          let canvas = document.createElement('canvas');
-          canvas.width = w; canvas.height = h;
-          let ctx = canvas.getContext('2d');
-          ctx.fillStyle = '#ffffff';
-          ctx.fillRect(0, 0, w, h);
-          ctx.drawImage(img, 0, 0, w, h);
-          let q = 0.78;
-          for(let i = 0; i < 6; i++){
-            out = canvas.toDataURL('image/jpeg', q);
-            if(out && out.length < 50000){ URL.revokeObjectURL(url); resolve(out); return; }
-            q -= 0.12;
-            if(q < 0.25) break;
-          }
-        }
-        URL.revokeObjectURL(url);
-        reject(new Error(TT('bukti_pel_gagal_ukuran','Gambar terlalu besar untuk dikompres di bawah 50KB.')));
-      }catch(err){
-        URL.revokeObjectURL(url);
-        reject(err);
-      }
-    };
-    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error(TT('bukti_pel_gagal_baca','Gambar bukti bayar tidak bisa dibaca.'))); };
-    img.src = url;
-  });
-}
-function hapusBuktiBayarPelanggan(){
-  _qrBuktiDataUrl = '';
-  let fEl = document.getElementById('qrBuktiFile'); if(fEl) fEl.value = '';
-  let pWrap = document.getElementById('qrBuktiPreviewWrap'); if(pWrap) pWrap.style.display = 'none';
-  let pImg = document.getElementById('qrBuktiPreview'); if(pImg){ if(typeof pImg.removeAttribute === 'function') pImg.removeAttribute('src'); else pImg.src = ''; }
-  let info = document.getElementById('qrBuktiInfo');
-  if(info) info.innerText = TT('bukti_pel_hint','Otomatis dikompres JPEG < 50KB. Pesanan tetap bisa dikirim tanpa upload.');
-}
-async function pilihBuktiBayarPelanggan(input){
-  let f = input && input.files && input.files[0];
-  if(!f){ hapusBuktiBayarPelanggan(); return; }
-  let info = document.getElementById('qrBuktiInfo');
-  if(f.type && !/^image\//i.test(f.type)){
-    hapusBuktiBayarPelanggan();
-    if(info) info.innerText = TT('bukti_pel_bukan_gambar','File harus berupa gambar.');
-    return;
-  }
-  try{
-    let compressed = await kompresBuktiPelanggan(f);
-    if(!compressed || compressed.length >= 50000 || !/^data:image\/jpeg;base64,/i.test(compressed)){
-      throw new Error(TT('bukti_pel_gagal_ukuran','Gambar terlalu besar untuk dikompres di bawah 50KB.'));
-    }
-    _qrBuktiDataUrl = compressed;
-    let pImg = document.getElementById('qrBuktiPreview'); if(pImg) pImg.setAttribute('src', compressed);
-    let pWrap = document.getElementById('qrBuktiPreviewWrap'); if(pWrap) pWrap.style.display = 'block';
-    let kb = Math.max(1, Math.round(compressed.length / 1024));
-    if(info) info.innerText = TT('bukti_pel_kompres_ok','Bukti siap dikirim') + ' (~' + kb + 'KB JPEG).';
-  }catch(e){
-    hapusBuktiBayarPelanggan();
-    if(info) info.innerText = (e && e.message) || TT('bukti_pel_gagal_baca','Gambar bukti bayar tidak bisa dibaca.');
-  }
-}
 function toggleQrPaymentBox(){
   let v = (document.getElementById('qrBayarMetode') || {}).value;
   let box = document.getElementById('qrPayInline');
@@ -1008,7 +929,6 @@ async function kirimQrOrder(){
     simpanQrCart();
     let batchOrderIds = [];
     let activeMejaToken = bacaMejaSessToken();
-    let isCaraBClaim = !(_caraAStatus && _caraAStatus.cara_a_aktif) && metodeKlaim === 'Klaim QRIS/Transfer';
     for(let itemIdx = 0; itemIdx < qrCart.length; itemIdx++){
       let item = qrCart[itemIdx];
       itemNamaGagal = item.nama || '';
@@ -1040,9 +960,6 @@ async function kirimQrOrder(){
         kasir: '',
         bayar: ''
       };
-      if(isCaraBClaim && itemIdx === 0 && _qrBuktiDataUrl){
-        payload.bukti_bayar_pelanggan = _qrBuktiDataUrl;
-      }
       let noItemsCol = false;
       try{ noItemsCol = sessionStorage.getItem('km_no_items_col_' + KODE) === '1'; }catch(_){}
       if(metaStr && !noItemsCol) payload.items = metaStr;
@@ -1062,7 +979,6 @@ async function kirimQrOrder(){
       batchOrderIds.push(createdId);
     }
     localStorage.setItem('km_qr_last_send_' + KODE, String(Date.now()));
-    hapusBuktiBayarPelanggan();
     qrCart = [];
     simpanQrCart();
     updateQrCartBar();
