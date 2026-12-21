@@ -6,6 +6,30 @@ import { broadcastToKedai } from './realtime.mjs';
 
 const ORDER_TOTAL_TOLERANCE = 0.01;
 const MIXED_PAYMENT_METHODS = ['Tunai', 'QRIS', 'Transfer'];
+const CUSTOMER_PROOF_MAX_LEN = 50000;
+
+function validateCustomerProofDataUrl(raw) {
+  if (raw === undefined || raw === null) return { ok: true, value: '' };
+  const s = String(raw).trim();
+  if (!s) return { ok: true, value: '' };
+  if (s.length >= CUSTOMER_PROOF_MAX_LEN) {
+    return { ok: false, error: 'Ukuran bukti bayar terlalu besar (maksimal 50 KB setelah kompres).' };
+  }
+  if (!/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/i.test(s)) {
+    return { ok: false, error: 'Format bukti bayar pelanggan harus berupa JPEG data URL.' };
+  }
+  return { ok: true, value: s };
+}
+
+function stripCustomerProofFromOrder(row) {
+  if (!row || typeof row !== 'object') return row;
+  const hasProof = Boolean(String(row.bukti_bayar_pelanggan || '').trim());
+  if (!('bukti_bayar_pelanggan' in row) && !hasProof) return row;
+  const copy = { ...row };
+  delete copy.bukti_bayar_pelanggan;
+  if (hasProof) copy.has_bukti_bayar_pelanggan = 1;
+  return copy;
+}
 
 function parseOrderMetaServer(rawItems) {
   if (!rawItems) return {};
@@ -30,11 +54,11 @@ function parseOrderMetaServer(rawItems) {
 
 function getLabelPajakServer(cfg, currency) {
   const c = cfg && typeof cfg === 'object' ? cfg : {};
-  if (c.mode === 'id') return 'PPN';
+  if (c.mode === 'id') return 'Pajak Restoran';
   if (c.mode === 'ms') return 'SST';
   if (c.mode === 'custom' && c.labelCustom) return String(c.labelCustom).trim().slice(0, 20);
   const cur = String(currency || '').trim().toUpperCase();
-  if (cur === 'IDR' || cur === 'RP') return 'PPN';
+  if (cur === 'IDR' || cur === 'RP') return 'Pajak Restoran';
   if (cur === 'MYR' || cur === 'RM') return 'SST';
   return 'Tax';
 }
@@ -566,4 +590,7 @@ export {
   parseTableGroupRow,
   listActiveTableGroups,
   dissolveEmptyTableGroups,
+  CUSTOMER_PROOF_MAX_LEN,
+  validateCustomerProofDataUrl,
+  stripCustomerProofFromOrder,
 };

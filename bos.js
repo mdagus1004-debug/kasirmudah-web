@@ -1406,9 +1406,9 @@ let w = document.getElementById('pajakCustomWrap');
 if(w) w.classList.toggle('hidden', m !== 'custom');
 let lbl = document.getElementById('lblPajakPersen');
 if(lbl){
-if(m === 'id') lbl.textContent = TT('bos_pajak_persen_ppn','% Pajak (PPN)');
+if(m === 'id') lbl.textContent = TT('bos_pajak_persen_ppn','% Pajak (Pajak Restoran)');
 else if(m === 'ms') lbl.textContent = TT('bos_pajak_persen_sst','% Pajak (SST)');
-else lbl.textContent = TT('bos_pajak_persen_umum','% Pajak (PPN / SST)');
+else lbl.textContent = TT('bos_pajak_persen_umum','% Pajak (Pajak Restoran / SST)');
 }
 }
 function tampilPajakBos(){
@@ -7110,7 +7110,7 @@ async function terapkanSinkronMenu(btnEl){
 }
 const NEGARA_PRESET_UI_BOS = {
   MY: { kode: 'MY', nama: 'Malaysia', simbol: 'RM', sen: '2', tz: 'Asia/Kuala_Lumpur', pajak_label: 'SST', pajak_mode: 'ms', gateway: 'Billplz', kode_hp_label: '+60' },
-  ID: { kode: 'ID', nama: 'Indonesia', simbol: 'Rp', sen: '0', tz: 'Asia/Jakarta', pajak_label: 'PPN', pajak_mode: 'id', gateway: 'Midtrans', kode_hp_label: '+62' }
+  ID: { kode: 'ID', nama: 'Indonesia', simbol: 'Rp', sen: '0', tz: 'Asia/Jakarta', pajak_label: 'Pajak Restoran', pajak_mode: 'id', gateway: 'Midtrans', kode_hp_label: '+62' }
 };
 let negaraAktifBos = null;
 let pendingNegaraGantiBos = '';

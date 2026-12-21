@@ -743,7 +743,7 @@
               <div class="row" style="margin-top:4px;gap:6px">
                 <select id="negaraWarungSelect" style="flex:1">
                   <option value="MY" data-i18n="negara_opt_my">Malaysia (RM, MYT, SST, Billplz, +60)</option>
-                  <option value="ID" data-i18n="negara_opt_id">Indonesia (Rp, WIB, PPN, Midtrans, +62)</option>
+                  <option value="ID" data-i18n="negara_opt_id">Indonesia (Rp, WIB, Pajak Restoran, Midtrans, +62)</option>
                 </select>
                 <button type="button" class="btn-primary" id="btnSimpanNegara" onclick="mintaGantiNegaraBos(this)" style="white-space:nowrap" data-i18n="negara_simpan_btn">Simpan Negara</button>
               </div>
@@ -776,17 +776,17 @@
           </div>
 
           <div class="card" style="margin-bottom:0">
-            <h2 id="txtPajakCard" data-i18n="pajak_sst_ppn">Pajak (PPN) & Service Charge</h2>
+            <h2 id="txtPajakCard" data-i18n="pajak_sst_ppn">Pajak (Pajak Restoran) & Service Charge</h2>
             <label data-i18n="negara_label_pajak">Negara / Label Pajak</label>
             <select id="pajakMode" onchange="toggleCustomPajak()">
-              <option value="auto" data-i18n="pajak_auto">Otomatis (Rp = PPN, RM = SST)</option>
-              <option value="id">Indonesia — PPN</option>
+              <option value="auto" data-i18n="pajak_auto">Otomatis (Rp = Pajak Restoran, RM = SST)</option>
+              <option value="id">Indonesia — Pajak Restoran</option>
               <option value="ms">Malaysia — SST</option>
               <option value="custom" data-i18n="pajak_custom">Tulis Sendiri</option>
             </select>
             <div id="pajakCustomWrap" class="hidden"><label data-i18n="label_pajak">Label Pajak</label><input id="pajakLabelCustom" placeholder="Tax / GST / PB1"></div>
             <div class="row" style="margin-top:8px">
-              <div><label id="lblPajakPersen" data-i18n="persen_pajak">% Pajak (PPN)</label><input id="pajakPersen" type="number" min="0" max="100" step="0.5" placeholder="0 (11 / 6)"></div>
+              <div><label id="lblPajakPersen" data-i18n="persen_pajak">% Pajak (Pajak Restoran)</label><input id="pajakPersen" type="number" min="0" max="100" step="0.5" placeholder="0 (11 / 6)"></div>
               <div><label data-i18n="persen_service">% Service Charge</label><input id="servicePersen" type="number" min="0" max="100" step="0.5" placeholder="0 (5)"></div>
             </div>
             <label style="display:flex;align-items:center;gap:8px;margin-top:10px;cursor:pointer"><input id="pajakTermasuk" type="checkbox"> <span data-i18n="pajak_termasuk">Harga menu sudah termasuk pajak</span></label>

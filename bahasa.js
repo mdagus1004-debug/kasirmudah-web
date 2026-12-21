@@ -171,7 +171,7 @@
       daftar_baru:'Daftar Baru', masuk_lagi:'Masuk Lagi', email_gmail:'Emel Gmail', nama_warung:'Nama Restoran / Kedai', email_dulu:'Emel yang pernah didaftar', kirim_otp:'Hantar OTP ke Emel', kode_otp:'Kod OTP 6 angka', verifikasi_masuk:'Sahkan & Masuk', trial_14:'Percubaan 14 hari percuma.', trial_habis_perpanjang:'Percubaan tamat? Perpanjang', isi_email:'Isi emel dahulu', otp_dikirim:'OTP dihantar ke ',
       kasir_restoran:'Juruwang Restoran', masa_trial_habis:'Masa Percubaan Tamat', perpanjang_lanjut:'Perpanjang untuk terus guna juruwang.', kod_warung:'KOD KEDAI', satu_bulan:'1 Bulan', satu_tahun:'1 Tahun', cek_status:'Semak Status', bayar_qr:'Bayar melalui QR di atas, lalu pilih pakej. Tunggu kelulusan, lalu Semak Status.', belum_login:'- belum log masuk -',
       tersambung:'Tersambung', pin_wajib_4:'PIN wajib 4 angka!', hemat_diskon:'Jimat daripada diskaun menu', diskon_tambahan:'Diskaun Tambahan - contoh baucar', diskon_split:'Diskaun Tambahan Asing Bil', pas:'Tepat', kurang:'Kurang', terkunci_qr:'Dikunci QR', ganti_akun:'Tukar Akaun', coba_lagi:'Cuba Lagi', lisensi_kedaluwarsa:'Lesen Tamat Tempoh', pilih_dapurmu:'Pilih Dapur Anda', order_offline:'Pesanan disimpan LUAR TALIAN! Akan dihantar bila dalam talian.', pilih_nama_dulu:'Pilih nama pelayan dahulu!', pilih_meja_dulu:'Pilih meja dahulu!', tambah_menu:'+ Pesan', print_ini:'Cetak Ini', menampilkan:'Memaparkan', omset_rentang:'Jualan Julat',
-      pajak_sst_ppn:'Cukai (SST) & Caj Perkhidmatan', negara_label_pajak:'Negara / Label Cukai', pajak_auto:'Automatik (Rp = PPN, RM = SST)', pajak_custom:'Tulis Sendiri', label_pajak:'Label Cukai', persen_pajak:'% Cukai (PPN / SST)', persen_service:'% Caj Perkhidmatan', pajak_termasuk:'Harga menu sudah termasuk cukai', service_dine_only:'Caj perkhidmatan hanya untuk Makan di Kedai (Dine-In)', simpan_pajak:'Simpan Tetapan Cukai', pajak_nonaktif:'Cukai: Tidak aktif (0%)',
+      pajak_sst_ppn:'Cukai (SST) & Caj Perkhidmatan', negara_label_pajak:'Negara / Label Cukai', pajak_auto:'Automatik (Rp = Pajak Restoran, RM = SST)', pajak_custom:'Tulis Sendiri', label_pajak:'Label Cukai', persen_pajak:'% Cukai (Pajak Restoran / SST)', persen_service:'% Caj Perkhidmatan', pajak_termasuk:'Harga menu sudah termasuk cukai', service_dine_only:'Caj perkhidmatan hanya untuk Makan di Kedai (Dine-In)', simpan_pajak:'Simpan Tetapan Cukai', pajak_nonaktif:'Cukai: Tidak aktif (0%)',
       service_charge:'Caj Perkhidmatan', catatan:'Catatan', catatan_placeholder:'Catatan dapur (cth: kurang pedas, tanpa ais)', pindah_meja:'Tukar Meja', pilih_meja_tujuan:'Pilih meja tujuan:', pindahkan:'Pindahkan', split_bill:'Asing Bil', bayar_split:'Bayar Asing Bil', tutup_shift:'Tutup Syif Juruwang', buka_tutup:'Buka / Tutup', modal_laci:'Tunai Awal (Modal Laci)', uang_fisik_laci:'Tunai Fizikal Laci', simpan_hitung_shift:'Simpan & Kira Syif', salin_laporan_shift:'Salin Laporan Syif', belum_dihitung:'Belum dikira.',
       pesanan_qr_tunggu:'Pesanan QR Menunggu Pengesahan', hint_pending_qr:'Semak pelanggan di meja atau bukti bayaran sebelum hantar ke Dapur.', terima_ke_dapur:'Terima → Dapur', tolak:'Tolak', menunggu_pelayan:'Menunggu Pelayan', diterima:'Diterima', dimasak:'Dimasak', siap:'Siap', diantar:'Dihantar',
       tipe_order:'Jenis Pesanan', dine_in:'Makan di Kedai', takeaway:'Bungkus', pilih_varian:'Pilih Varian / Tambahan', varian_label:'Varian / Tambahan (pilihan)', varian_placeholder:'cth: Biasa:0, Pedas:0, Jumbo:+5, Telur:+2',
@@ -679,7 +679,7 @@
       sinkron_harga_lbl:'Harga',
       negara_kedai_label:'Negara Kedai',
       negara_opt_my:'Malaysia (RM, MYT, SST, Billplz, +60)',
-      negara_opt_id:'Indonesia (Rp, WIB, PPN, Midtrans, +62)',
+      negara_opt_id:'Indonesia (Rp, WIB, Pajak Restoran, Midtrans, +62)',
       negara_simpan_btn:'Simpan Negara',
       negara_konfirm_judul:'Sahkan Tukar Negara Kedai',
       negara_konfirm_nota:'Selepas ini, anda masih boleh menukar mata wang, zon masa, cukai, atau gateway satu per satu secara manual.',
@@ -726,9 +726,9 @@
       bos_tz_disimpan:'Zon masa kedai disimpan:',
       bos_tz_gagal:'Gagal simpan zon masa',
       bos_tz_gagal_server:'Gagal menyimpan zon masa ke pelayan',
-      bos_pajak_persen_ppn:'% Cukai (PPN)',
+      bos_pajak_persen_ppn:'% Cukai (Pajak Restoran)',
       bos_pajak_persen_sst:'% Cukai (SST)',
-      bos_pajak_persen_umum:'% Cukai (PPN / SST)',
+      bos_pajak_persen_umum:'% Cukai (Pajak Restoran / SST)',
       bos_pajak_inklusif:'(inklusif)',
       bos_pajak_gagal_simpan:'Gagal simpan cukai',
       bos_pajak_gagal_server:'Gagal menyimpan tetapan cukai ke pelayan',
@@ -1414,6 +1414,21 @@
       sal_rekap_promo:'Promo',
       sal_rekap_ongkir:'Penghantaran',
       sal_rekap_diskaun:'Diskaun',
+      kasir_qr_toko_judul:'QR Bayar Kedai',
+      kasir_qr_perbesar:'Besarkan QR',
+      kasir_qr_belum_diatur:'QR bayar kedai belum dimuat naik. Pemilik boleh mengisinya di Tetapan → Katalog & QR Bayar.',
+      kasir_qr_scan_hint:'Tunjukkan QR ini kepada pelanggan untuk imbas & bayar.',
+      bukti_pel_lbl:'Muat Naik Bukti Bayar (pilihan)',
+      bukti_pel_hint:'Automatik dimampatkan JPEG < 50KB. Pesanan tetap boleh dihantar tanpa muat naik.',
+      bukti_pel_hapus:'Buang Bukti',
+      bukti_pel_kompres_ok:'Bukti sedia dihantar',
+      bukti_pel_gagal_baca:'Imej bukti bayar tidak dapat dibaca.',
+      bukti_pel_gagal_ukuran:'Imej terlalu besar untuk dimampatkan bawah 50KB.',
+      bukti_pel_bukan_gambar:'Fail mesti berupa imej.',
+      bukti_pel_judul_modal:'Bukti Bayar Pelanggan',
+      bukti_pel_lihat:'Lihat Bukti',
+      bukti_pel_periksa:'Semak Bukti',
+      bukti_pel_badge:'Bukti Bayar Dilampirkan',
       einv_rekap_total_jual:'Jumlah Jualan',
       einv_rekap_total_pajak:'Jumlah Cukai',
       einv_rekap_jml_struk:'Bil. Resit',
@@ -1453,7 +1468,7 @@
       daftar_baru:'Daftar Baru', masuk_lagi:'Masuk Lagi', email_gmail:'Email Gmail', nama_warung:'Nama Restoran / Toko', email_dulu:'Email yang dulu daftar', kirim_otp:'Kirim OTP ke Email', kode_otp:'Kode OTP 6 angka', verifikasi_masuk:'Verifikasi & Masuk', trial_14:'Trial 14 hari gratis.', trial_habis_perpanjang:'Trial habis? Perpanjang', isi_email:'Isi email dulu', otp_dikirim:'OTP dikirim ke ',
       kasir_restoran:'Kasir Restoran', masa_trial_habis:'Masa Trial Habis', perpanjang_lanjut:'Perpanjang untuk lanjut pakai kasir.', kod_warung:'KODE TOKO', satu_bulan:'1 Bulan', satu_tahun:'1 Tahun', cek_status:'Cek Status', bayar_qr:'Bayar via QR di atas, lalu pilih paket. Tunggu persetujuan, lalu Cek Status.', belum_login:'- belum login -',
       tersambung:'Tersambung', pin_wajib_4:'PIN wajib 4 angka!', hemat_diskon:'Hemat dari diskon menu', diskon_tambahan:'Diskon Tambahan - misal voucher', diskon_split:'Diskon Tambahan Split', pas:'Pas', kurang:'Kurang', terkunci_qr:'Terkunci QR', ganti_akun:'Ganti Akun', coba_lagi:'Coba Lagi', lisensi_kedaluwarsa:'Lisensi Kedaluwarsa', pilih_dapurmu:'Pilih Dapurmu', order_offline:'Pesanan disimpan OFFLINE! Akan terkirim saat online.', pilih_nama_dulu:'Pilih nama pelayan dulu!', pilih_meja_dulu:'Pilih meja dulu!', tambah_menu:'+ Pesan', print_ini:'Print Ini', menampilkan:'Menampilkan', omset_rentang:'Omzet Rentang',
-      pajak_sst_ppn:'Pajak (PPN) & Service Charge', negara_label_pajak:'Negara / Label Pajak', pajak_auto:'Otomatis (Rp = PPN, RM = SST)', pajak_custom:'Tulis Sendiri', label_pajak:'Label Pajak', persen_pajak:'% Pajak (PPN)', persen_service:'% Service Charge', pajak_termasuk:'Harga menu sudah termasuk pajak', service_dine_only:'Service charge hanya untuk Makan di Tempat (Dine-In)', simpan_pajak:'Simpan Pengaturan Pajak', pajak_nonaktif:'Pajak: Nonaktif (0%)',
+      pajak_sst_ppn:'Pajak (Pajak Restoran) & Service Charge', negara_label_pajak:'Negara / Label Pajak', pajak_auto:'Otomatis (Rp = Pajak Restoran, RM = SST)', pajak_custom:'Tulis Sendiri', label_pajak:'Label Pajak', persen_pajak:'% Pajak (Pajak Restoran)', persen_service:'% Service Charge', pajak_termasuk:'Harga menu sudah termasuk pajak', service_dine_only:'Service charge hanya untuk Makan di Tempat (Dine-In)', simpan_pajak:'Simpan Pengaturan Pajak', pajak_nonaktif:'Pajak: Nonaktif (0%)',
       service_charge:'Service Charge', catatan:'Catatan', catatan_placeholder:'Catatan dapur (mis: pedas, es sedikit)', pindah_meja:'Pindah Meja', pilih_meja_tujuan:'Pilih meja tujuan:', pindahkan:'Pindahkan', split_bill:'Split Bill', bayar_split:'Bayar Split', tutup_shift:'Tutup Shift Kasir', buka_tutup:'Buka / Tutup', modal_laci:'Kas Awal (Modal Laci)', uang_fisik_laci:'Uang Fisik Laci', simpan_hitung_shift:'Simpan & Hitung Shift', salin_laporan_shift:'Salin Laporan Shift', belum_dihitung:'Belum dihitung.',
       pesanan_qr_tunggu:'Pesanan QR Menunggu Persetujuan', hint_pending_qr:'Cek tamu di meja atau bukti bayar dulu sebelum kirim ke Dapur.', terima_ke_dapur:'Terima → Dapur', tolak:'Tolak', menunggu_pelayan:'Menunggu Pelayan', diterima:'Diterima', dimasak:'Dimasak', siap:'Siap', diantar:'Diantar',
       tipe_order:'Tipe Pesanan', dine_in:'Makan di Sini', takeaway:'Bungkus', pilih_varian:'Pilih Varian / Topping', varian_label:'Varian / Topping (opsional)', varian_placeholder:'mis: Biasa:0, Pedas:0, Jumbo:+5000, Telur:+3000',
@@ -1961,7 +1976,7 @@
       sinkron_harga_lbl:'Harga',
       negara_kedai_label:'Negara Kedai',
       negara_opt_my:'Malaysia (RM, MYT, SST, Billplz, +60)',
-      negara_opt_id:'Indonesia (Rp, WIB, PPN, Midtrans, +62)',
+      negara_opt_id:'Indonesia (Rp, WIB, Pajak Restoran, Midtrans, +62)',
       negara_simpan_btn:'Simpan Negara',
       negara_konfirm_judul:'Konfirmasi Ganti Negara Kedai',
       negara_konfirm_nota:'Sesudahnya, Anda tetap bisa mengubah mata uang, zona waktu, pajak, atau gateway satu per satu secara manual.',
@@ -2008,9 +2023,9 @@
       bos_tz_disimpan:'Zona waktu warung disimpan:',
       bos_tz_gagal:'Gagal simpan zona waktu',
       bos_tz_gagal_server:'Gagal menyimpan zona waktu ke server',
-      bos_pajak_persen_ppn:'% Pajak (PPN)',
+      bos_pajak_persen_ppn:'% Pajak (Pajak Restoran)',
       bos_pajak_persen_sst:'% Pajak (SST)',
-      bos_pajak_persen_umum:'% Pajak (PPN / SST)',
+      bos_pajak_persen_umum:'% Pajak (Pajak Restoran / SST)',
       bos_pajak_inklusif:'(inklusif)',
       bos_pajak_gagal_simpan:'Gagal simpan pajak',
       bos_pajak_gagal_server:'Gagal menyimpan pengaturan pajak ke server',
@@ -2696,6 +2711,21 @@
       sal_rekap_promo:'Promo',
       sal_rekap_ongkir:'Ongkir',
       sal_rekap_diskaun:'Diskaun',
+      kasir_qr_toko_judul:'QR Bayar Toko',
+      kasir_qr_perbesar:'Perbesar QR',
+      kasir_qr_belum_diatur:'QR bayar toko belum diupload. Pemilik dapat mengisinya di Pengaturan → Katalog & QR Bayar.',
+      kasir_qr_scan_hint:'Tunjukkan QR ini ke pelanggan untuk scan & bayar.',
+      bukti_pel_lbl:'Upload Bukti Bayar (opsional)',
+      bukti_pel_hint:'Otomatis dikompres JPEG < 50KB. Pesanan tetap bisa dikirim tanpa upload.',
+      bukti_pel_hapus:'Hapus Bukti',
+      bukti_pel_kompres_ok:'Bukti siap dikirim',
+      bukti_pel_gagal_baca:'Gambar bukti bayar tidak bisa dibaca.',
+      bukti_pel_gagal_ukuran:'Gambar terlalu besar untuk dikompres di bawah 50KB.',
+      bukti_pel_bukan_gambar:'File harus berupa gambar.',
+      bukti_pel_judul_modal:'Bukti Bayar Pelanggan',
+      bukti_pel_lihat:'Lihat Bukti',
+      bukti_pel_periksa:'Periksa Bukti',
+      bukti_pel_badge:'Bukti Bayar Dilampirkan',
       einv_rekap_total_jual:'Total Penjualan',
       einv_rekap_total_pajak:'Total Pajak',
       einv_rekap_jml_struk:'Jml Struk',
@@ -2735,7 +2765,7 @@
       daftar_baru:'Sign Up', masuk_lagi:'Login', email_gmail:'Gmail Email', nama_warung:'Restaurant / Shop Name', email_dulu:'Email you registered', kirim_otp:'Send OTP to Email', kode_otp:'6-digit OTP Code', verifikasi_masuk:'Verify & Login', trial_14:'14 days free trial.', trial_habis_perpanjang:'Trial expired? Renew', isi_email:'Fill email first', otp_dikirim:'OTP sent to ',
       kasir_restoran:'Restaurant Cashier', masa_trial_habis:'Trial Expired', perpanjang_lanjut:'Renew to continue using the cashier.', kod_warung:'SHOP CODE', satu_bulan:'1 Month', satu_tahun:'1 Year', cek_status:'Check Status', bayar_qr:'Pay via QR above, then choose a package. Wait for approval, then Check Status.', belum_login:'- not logged in -',
       tersambung:'Connected', pin_wajib_4:'4-digit PIN required!', hemat_diskon:'Saved from menu discount', diskon_tambahan:'Extra Discount - e.g. voucher', diskon_split:'Extra Split Discount', pas:'Exact', kurang:'Short', terkunci_qr:'QR Locked', ganti_akun:'Switch Account', coba_lagi:'Try Again', lisensi_kedaluwarsa:'License Expired', pilih_dapurmu:'Select Your Kitchen', order_offline:'Order saved OFFLINE! Will send when online.', pilih_nama_dulu:'Select waiter name first!', pilih_meja_dulu:'Select table first!', tambah_menu:'+ Order', print_ini:'Print This', menampilkan:'Showing', omset_rentang:'Range Sales',
-      pajak_sst_ppn:'Tax (PPN / SST) & Service Charge', negara_label_pajak:'Country / Tax Label', pajak_auto:'Auto (Rp = PPN, RM = SST)', pajak_custom:'Custom Label', label_pajak:'Tax Label', persen_pajak:'% Tax (PPN / SST)', persen_service:'% Service Charge', pajak_termasuk:'Menu prices already include tax', service_dine_only:'Apply service charge to Dine-In only', simpan_pajak:'Save Tax Settings', pajak_nonaktif:'Tax: Inactive (0%)',
+      pajak_sst_ppn:'Tax (Pajak Restoran / SST) & Service Charge', negara_label_pajak:'Country / Tax Label', pajak_auto:'Auto (Rp = Pajak Restoran, RM = SST)', pajak_custom:'Custom Label', label_pajak:'Tax Label', persen_pajak:'% Tax (Pajak Restoran / SST)', persen_service:'% Service Charge', pajak_termasuk:'Menu prices already include tax', service_dine_only:'Apply service charge to Dine-In only', simpan_pajak:'Save Tax Settings', pajak_nonaktif:'Tax: Inactive (0%)',
       service_charge:'Service Charge', catatan:'Notes', catatan_placeholder:'Kitchen notes (e.g. less spicy, no ice)', pindah_meja:'Move Table', pilih_meja_tujuan:'Select destination table:', pindahkan:'Move', split_bill:'Split Bill', bayar_split:'Pay Split', tutup_shift:'Close Cashier Shift', buka_tutup:'Open / Close', modal_laci:'Opening Cash (Drawer)', uang_fisik_laci:'Physical Cash in Drawer', simpan_hitung_shift:'Save & Calculate Shift', salin_laporan_shift:'Copy Shift Report', belum_dihitung:'Not calculated yet.',
       pesanan_qr_tunggu:'QR Orders Waiting Approval', hint_pending_qr:'Verify the guest at the table or payment proof before sending to Kitchen.', terima_ke_dapur:'Accept → Kitchen', tolak:'Reject', menunggu_pelayan:'Waiting Waiter', diterima:'Accepted', dimasak:'Cooking', siap:'Ready', diantar:'Served',
       tipe_order:'Order Type', dine_in:'Dine-In', takeaway:'Takeaway', pilih_varian:'Select Variant / Add-on', varian_label:'Variants / Add-ons (optional)', varian_placeholder:'e.g. Regular:0, Spicy:0, Large:+2, Egg:+1',
@@ -3243,7 +3273,7 @@
       sinkron_harga_lbl:'Price',
       negara_kedai_label:'Shop Country',
       negara_opt_my:'Malaysia (RM, MYT, SST, Billplz, +60)',
-      negara_opt_id:'Indonesia (Rp, WIB, PPN, Midtrans, +62)',
+      negara_opt_id:'Indonesia (Rp, WIB, Pajak Restoran, Midtrans, +62)',
       negara_simpan_btn:'Save Country',
       negara_konfirm_judul:'Confirm Shop Country Change',
       negara_konfirm_nota:'Afterwards, you can still change currency, timezone, tax, or gateway individually.',
@@ -3290,9 +3320,9 @@
       bos_tz_disimpan:'Shop timezone saved:',
       bos_tz_gagal:'Failed to save timezone',
       bos_tz_gagal_server:'Failed to save timezone to server',
-      bos_pajak_persen_ppn:'% Tax (PPN)',
+      bos_pajak_persen_ppn:'% Tax (Pajak Restoran)',
       bos_pajak_persen_sst:'% Tax (SST)',
-      bos_pajak_persen_umum:'% Tax (PPN / SST)',
+      bos_pajak_persen_umum:'% Tax (Pajak Restoran / SST)',
       bos_pajak_inklusif:'(inclusive)',
       bos_pajak_gagal_simpan:'Failed to save tax settings',
       bos_pajak_gagal_server:'Failed to save tax settings to server',
@@ -3978,6 +4008,21 @@
       sal_rekap_promo:'Promo',
       sal_rekap_ongkir:'Delivery Fee',
       sal_rekap_diskaun:'Discount',
+      kasir_qr_toko_judul:'Store Payment QR',
+      kasir_qr_perbesar:'Enlarge QR',
+      kasir_qr_belum_diatur:'Store payment QR has not been uploaded yet. The owner can add it in Settings → Catalog & Payment QR.',
+      kasir_qr_scan_hint:'Show this QR to the customer to scan & pay.',
+      bukti_pel_lbl:'Upload Payment Proof (optional)',
+      bukti_pel_hint:'Automatically compressed to JPEG < 50KB. You can still send your order without uploading.',
+      bukti_pel_hapus:'Remove Proof',
+      bukti_pel_kompres_ok:'Proof ready to send',
+      bukti_pel_gagal_baca:'Unable to read payment proof image.',
+      bukti_pel_gagal_ukuran:'Image is too large to compress below 50KB.',
+      bukti_pel_bukan_gambar:'File must be an image.',
+      bukti_pel_judul_modal:'Customer Payment Proof',
+      bukti_pel_lihat:'View Proof',
+      bukti_pel_periksa:'Check Proof',
+      bukti_pel_badge:'Payment Proof Attached',
       einv_rekap_total_jual:'Total Sales',
       einv_rekap_total_pajak:'Total Tax',
       einv_rekap_jml_struk:'Receipts',
@@ -4210,7 +4255,7 @@
   window.simpanTimezoneKeServer = simpanTimezoneKeServer;
   window.syncTimezoneDariServer = syncTimezoneDariServer;
 
-  // ---------- PAJAK (PPN INDONESIA / SST MALAYSIA) & SERVICE CHARGE ----------
+  // ---------- PAJAK (PAJAK RESTORAN INDONESIA / SST MALAYSIA) & SERVICE CHARGE ----------
   function getPajakConfig(kodeOverride){
     var kode = (kodeOverride || getKodeWarungUntukMataUang() || '').trim().toUpperCase();
     var def = { mode: 'auto', pajakPersen: 0, servicePersen: 0, termasukPajak: false, serviceHanyaDineIn: false, labelCustom: '' };
@@ -4259,14 +4304,14 @@
   }
   function getLabelPajak(cfg){
     var c = cfg || getPajakConfig();
-    if(c.mode === 'id') return 'PPN';
+    if(c.mode === 'id') return 'Pajak Restoran';
     if(c.mode === 'ms') return 'SST';
     if(c.mode === 'custom' && c.labelCustom) return c.labelCustom;
     var sim = getMataUangSimbol();
-    if(sim === 'Rp') return 'PPN';
+    if(sim === 'Rp') return 'Pajak Restoran';
     if(sim === 'RM') return 'SST';
     var b = getBahasa();
-    if(b === 'id') return 'PPN';
+    if(b === 'id') return 'Pajak Restoran';
     if(b === 'ms') return 'SST';
     return 'Tax';
   }

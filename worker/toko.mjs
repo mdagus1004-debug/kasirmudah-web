@@ -29,7 +29,7 @@ const NEGARA_PRESETS = Object.freeze({
     sen: '0',
     tz: 'Asia/Jakarta',
     pajak_mode: 'id',
-    pajak_label: 'PPN',
+    pajak_label: 'Pajak Restoran',
     gateway_provider: 'midtrans',
     kode_hp: '62',
     kode_hp_label: '+62',

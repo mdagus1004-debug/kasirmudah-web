@@ -9,7 +9,7 @@ import { PIN_LOGIN_MAX_ATTEMPTS, checkLoginRateLimit, recordLoginFailure, safeEq
 import { getOtpFromEmail, isResendConfigured, sendTelegramPaymentNotification, answerTelegramCallback, editTelegramMessageText, handleUnhandledErrorSafe, sendBackupAlertEmail, sendBackupAlertTelegram } from './worker/alert.mjs';
 import { PUBLIC_KATALOG_SETTINGS, maskMenuForRole, broadcastMaskedMenuEvent, broadcastMenuUpdates, applyMenuPatchForBos, parseMenuVarianListServer, getShopMenuVersion, bumpShopMenuVersion } from './worker/menu.mjs';
 import { SATUAN_BAHAN_LIST, ALASAN_KURANG_BAHAN_LIST, normalisasiAlasanKurangBahan, normalisasiSatuan, satuanSekeluarga, keBasisSatuan, dariBasisSatuan, decimalToScaledBigInt, scaledBigIntToNumber, preparePergerakanStok, prepareLogStok, formatBahanRow, hitungDetailPorsiDariRincian, hitungPorsiDariRincian, hitungModalDariRincian, hitungInfoResepMenu, hitungUlangPorsiDariBahan, buildReturOrderStokStmts, buildVerifikasiOrdersPlan, getSemakPagiCandidates } from './worker/stok.mjs';
-import { ORDER_TOTAL_TOLERANCE, ALASAN_BATAL_LIST, normalisasiAlasanBatal, isExactSen, parseOrderMetaServer, mergeOrderMetaPreservingPricing, hitungPajakDanServiceServer, computeServerOrderPricing, computeSnapshotOrderPricing, broadcastOrderUpdates, normalizeMixedPaymentParts, allocatePaymentPartsToOrders, attachPaymentPartsToOrders, parseTableGroupRow, listActiveTableGroups, dissolveEmptyTableGroups } from './worker/pesanan.mjs';
+import { ORDER_TOTAL_TOLERANCE, ALASAN_BATAL_LIST, normalisasiAlasanBatal, isExactSen, parseOrderMetaServer, mergeOrderMetaPreservingPricing, hitungPajakDanServiceServer, computeServerOrderPricing, computeSnapshotOrderPricing, broadcastOrderUpdates, normalizeMixedPaymentParts, allocatePaymentPartsToOrders, attachPaymentPartsToOrders, parseTableGroupRow, listActiveTableGroups, dissolveEmptyTableGroups, validateCustomerProofDataUrl, stripCustomerProofFromOrder } from './worker/pesanan.mjs';
 import { BACKUP_TIMEZONE, getShopCurrency, getShopTimezone, DEFAULT_SHOP_TIMEZONE, buildTzAndCurrencyResult, resolveShopTzAndCurrency, GROW_ALLOWED_BAHASA, normalizeGrowBahasa, getShopBahasa, setShopBahasa, getShopNegara, setShopNegara } from './worker/toko.mjs';
 import { getGrowTimeBounds, GROW_AI_DEFAULT_BASE_URL, GROW_AI_DEFAULT_MODEL_MAX, GROW_AI_DEFAULT_MODEL_FLASH, GROW_AI_MONTHLY_CAP_RM, GROW_SELECT_SESSION_TTL_MS, GROW_SELECT_MAX_DEPTH, GROW_SELECT_ALLOWED_PINTU, GROW_AI_USD_TO_RM, GROW_AI_MODEL_RATES_USD_PER_1M, GROW_NIGHTLY_CRON, GROW_NIGHTLY_BATCH_SIZE, GROW_MIN_SALES_DAYS_FOR_AI, GROW_AI_MAX_SARAN_HARIAN, GROW_AI_DISKON_MIN, GROW_AI_DISKON_MAX, GROW_AI_HARGA_MIN_RATIO, GROW_AI_HARGA_MAX_RATIO, ensureGrowSaranTable, ensureGrowAiTables, validateGrowAksi, parseGrowAksiSafe, formatGrowSaranRow, writeGrowSaranLog, computeGrowRingkasan, buildGrowSaranKandidat, getGrowModelMax, getGrowModelFlash, getGrowAiBaseUrl, getGrowAiApiKey, getGrowNightlyCursor, setGrowNightlyCursor, recordGrowKeputusan, loadGrowKeputusan30Hari, buildRecentRejectedSaranKeys, computeGrowAiCostRm, getGrowAiMonthlyUsage, recordGrowAiUsage, insertGrowSaranCandidates, computeGrowPeriodTotals, computeGrowSalesDayStats, loadGrowCandidateMaps, getGrowThinDataText, computeGrowSaranOutcomes, validateAiGrowSaranItem, callOpenRouterJson, buildGrowFallbackBriefing, buildGrowDemoBriefing, formatGrowBriefingRow, formatGrowMingguanRow, buildGrowDailySystemPrompt, maybeGenerateGrowWeeklyReport } from './worker/grow.mjs';
 import { getGrowSelectDoors, computeGrowSelectMetrics, pickGrowSelectMostImportant, generateGrowSelectOptionsStep, generateGrowSelectActionStep, formatGrowSelectSessionResponse } from './worker/grow-select.mjs';
@@ -5098,6 +5098,10 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         if (auth.isKatalog || auth.role !== 'bos') {
           rows = rows.map(stripKomisiFromOrder);
         }
+        // Bukti bayar pelanggan hanya boleh dilihat role bos/kasir/pelayan toko terkait
+        if (auth.isKatalog || auth.role === 'dapur' || (auth.role !== 'bos' && auth.role !== 'kasir' && auth.role !== 'pelayan')) {
+          rows = rows.map(stripCustomerProofFromOrder);
+        }
         const metaResp = {
           ok: true,
           rows,
@@ -5258,7 +5262,32 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const row = await getD1RowById(env, 'orders', id);
         if (!row) return json({ ok: false, error: 'Order tidak ditemukan.' }, 404);
         if (String(row.kedai || '').trim().toUpperCase() !== auth.kode) return json({ ok: false, error: 'Akses ditolak: beda warung.' }, 403);
-        return json({ ok: true, row });
+        const safeRow = (auth.role === 'bos' || auth.role === 'kasir' || auth.role === 'pelayan')
+          ? row
+          : stripCustomerProofFromOrder(row);
+        return json({ ok: true, row: safeRow });
+      }
+      if (path === '/api/order/bukti-bayar-get' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos', 'kasir', 'pelayan']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const id = String(body?.id || '').trim();
+        if (!id) return json({ ok: false, error: 'id order wajib diisi.' }, 400);
+        const row = await getD1RowById(env, 'orders', id);
+        if (!row) return json({ ok: false, error: 'Order tidak ditemukan.' }, 404);
+        if (String(row.kedai || '').trim().toUpperCase() !== auth.kode) {
+          return json({ ok: false, error: 'Akses ditolak: beda warung.' }, 403);
+        }
+        const proof = String(row.bukti_bayar_pelanggan || '').trim();
+        return json({
+          ok: true,
+          id: row.id,
+          kedai: auth.kode,
+          has_bukti: Boolean(proof),
+          bukti_bayar_pelanggan: proof,
+        });
       }
       if (path === '/api/order/cek-stok' && method === 'POST') {
         if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
@@ -5423,6 +5452,16 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const kasir = raw?.kasir !== undefined ? (auth.isKatalog ? '' : String(raw.kasir || '').slice(0, 60)) : '';
         let bayar = raw?.bayar !== undefined ? (auth.isKatalog ? '' : String(raw.bayar || '').slice(0, 40)) : '';
         const items = raw?.items !== undefined ? String(raw.items || '').slice(0, 255) : '';
+        // Bukti bayar pelanggan opsional (khusus order katalog Cara B, terpisah dari bukti langganan pemilik ke admin)
+        let buktiBayarPelanggan = '';
+        if (auth.isKatalog || status === 'tunggu') {
+          const rawProofPel = raw?.bukti_bayar_pelanggan ?? body?.bukti_bayar_pelanggan;
+          const proofCheck = validateCustomerProofDataUrl(rawProofPel);
+          if (!proofCheck.ok) {
+            return json({ ok: false, error: proofCheck.error }, 400);
+          }
+          buktiBayarPelanggan = proofCheck.value;
+        }
 
         // Saluran penjualan manual (GrabFood/foodpanda/ShopeeFood/GoFood/WhatsApp)
         const rawSaluran = auth.isKatalog ? '' : String(raw?.saluran ?? body?.saluran ?? '').trim();
@@ -5869,7 +5908,20 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             console.warn('einvoice order create selesai gagal:', eiErr && eiErr.message);
           }
         }
-        broadcastToKedai(env, ctx, auth.kode, 'order_created', created, ALL_SHOP_ROLES);
+        if (buktiBayarPelanggan && created) {
+          try {
+            await d1Run(
+              env,
+              'UPDATE orders SET bukti_bayar_pelanggan = ?, updated_at = ? WHERE id = ? AND kedai = ?',
+              [buktiBayarPelanggan, now, rid, auth.kode]
+            );
+            created = await getD1RowById(env, 'orders', rid) || { ...created, bukti_bayar_pelanggan: buktiBayarPelanggan };
+          } catch (bpErr) {
+            console.warn('bukti_bayar_pelanggan simpan gagal:', bpErr && bpErr.message);
+            return json({ ok: false, error: 'Gagal menyimpan bukti bayar pelanggan.' }, 500);
+          }
+        }
+        broadcastToKedai(env, ctx, auth.kode, 'order_created', stripCustomerProofFromOrder(created), ALL_SHOP_ROLES);
         if (priceAdjusted) {
           broadcastToKedai(env, ctx, auth.kode, 'log_created', {
             aksi: isOfflineOrder ? 'SELISIH_HARGA_OFFLINE' : 'SELISIH_TOTAL_ORDER',
@@ -5901,14 +5953,18 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             token: reqMejaToken,
           });
         }
+        const respRow = (auth.isKatalog || auth.role === 'dapur')
+          ? stripCustomerProofFromOrder(created)
+          : created;
         const resp = {
           ok: true,
-          row: created,
+          row: respRow,
           serverRecalculated: true,
           priceAdjusted,
           selisihTotal,
           pricing,
         };
+        if (buktiBayarPelanggan) resp.has_bukti_bayar_pelanggan = 1;
         if (created && created.no_struk) resp.no_struk = created.no_struk;
         if (created && Number(created.einvoice_wajib) === 1) resp.einvoice_wajib = 1;
         if (saluranInfo && created) {
@@ -6582,7 +6638,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             console.warn('akun_mutasi order batal gagal:', mErr && mErr.message);
           }
         }
-        broadcastToKedai(env, ctx, auth.kode, 'order_updated', stripKomisiFromOrder(updated), ALL_SHOP_ROLES);
+        broadcastToKedai(env, ctx, auth.kode, 'order_updated', stripCustomerProofFromOrder(stripKomisiFromOrder(updated)), ALL_SHOP_ROLES);
         if (isFinishing || isCancelling) {
           await dissolveEmptyTableGroups(env, ctx, auth.kode, [String(existing.meja || ''), String((updated && updated.meja) || '')]);
         }
@@ -6636,7 +6692,10 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             saldo: (loyaltyRes && loyaltyRes.saldo !== undefined) ? loyaltyRes.saldo : redeemClaimForUpdate.saldo,
           };
         }
-        const resp = { ok: true, row: auth.role === 'bos' ? updated : stripKomisiFromOrder(updated) };
+        const updRowSafe = auth.role === 'bos'
+          ? updated
+          : (auth.role === 'dapur' ? stripCustomerProofFromOrder(stripKomisiFromOrder(updated)) : stripKomisiFromOrder(updated));
+        const resp = { ok: true, row: updRowSafe };
         if (einvUpdRes) {
           resp.no_struk = einvUpdRes.no_struk;
           resp.einvoice_wajib = einvUpdRes.einvoice_wajib;
@@ -7317,8 +7376,8 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const createdSplit = createdSplitRaw && splitMixedParts.length
           ? (await attachPaymentPartsToOrders(env, auth.kode, [createdSplitRaw]))[0]
           : createdSplitRaw;
-        broadcastToKedai(env, ctx, auth.kode, 'order_updated', stripKomisiFromOrder(originalRow), ALL_SHOP_ROLES);
-        broadcastToKedai(env, ctx, auth.kode, 'order_created', stripKomisiFromOrder(createdSplit), ALL_SHOP_ROLES);
+        broadcastToKedai(env, ctx, auth.kode, 'order_updated', stripCustomerProofFromOrder(stripKomisiFromOrder(originalRow)), ALL_SHOP_ROLES);
+        broadcastToKedai(env, ctx, auth.kode, 'order_created', stripCustomerProofFromOrder(stripKomisiFromOrder(createdSplit)), ALL_SHOP_ROLES);
         if (hasSplitDiscAudit) {
           broadcastToKedai(env, ctx, auth.kode, 'log_created', {
             aksi: 'DISKON_MANUAL',
@@ -7730,7 +7789,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const freshMap = await getD1RowsByIds(env, 'orders', prepared.map((p) => p.id));
         const freshRows = prepared.map((p) => freshMap.get(p.id)).filter(Boolean);
         const enrichedRows = await attachPaymentPartsToOrders(env, auth.kode, freshRows);
-        broadcastOrderUpdates(env, ctx, auth.kode, enrichedRows.map(stripKomisiFromOrder), ALL_SHOP_ROLES);
+        broadcastOrderUpdates(env, ctx, auth.kode, enrichedRows.map(stripKomisiFromOrder).map(stripCustomerProofFromOrder), ALL_SHOP_ROLES);
         const touchedMejas = Array.from(new Set(enrichedRows.map((r) => String(r.meja || '')).filter(Boolean)));
         await dissolveEmptyTableGroups(env, ctx, auth.kode, touchedMejas);
         for (const da of discAudits) {

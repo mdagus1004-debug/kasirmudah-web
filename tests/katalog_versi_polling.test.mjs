@@ -230,7 +230,7 @@ function createMenuTab(menuScript, { kode, meja, lock, fetchHook, clock }) {
   ctx.window.terapkanTerjemahanOtomatis = () => {};
   ctx.window.getMenuVarianList = () => [];
   ctx.window.getQuickNotes = () => ['Pedas', 'Tanpa Es'];
-  ctx.window.hitungPajakDanService = (sub) => ({ servicePersen: 0, serviceNilai: 0, pajakPersen: 0, pajakLabel: 'PPN', pajakNilai: 0, termasukPajak: false, totalAkhir: sub });
+  ctx.window.hitungPajakDanService = (sub) => ({ servicePersen: 0, serviceNilai: 0, pajakPersen: 0, pajakLabel: 'Pajak Restoran', pajakNilai: 0, termasukPajak: false, totalAkhir: sub });
   ctx.window.parseOrderMeta = (s) => { try { return JSON.parse(s || '{}') || {}; } catch { return {}; } };
   ctx.window.buildOrderMeta = (o) => JSON.stringify(o || {});
   ctx.window.buatNotaGrupId = () => 'N-TEST-001';

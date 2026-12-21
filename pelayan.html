@@ -115,6 +115,15 @@
   </div>
 </div>
 
+<div id="modalBuktiPelangganPelayan" class="modal no-print" onclick="if(event.target===this)tutupBuktiPelangganPelayan()">
+  <div class="modal-box" style="text-align:center;max-width:460px">
+    <h3 style="margin:0 0 8px" data-i18n="bukti_pel_judul_modal">Bukti Bayar Pelanggan</h3>
+    <p id="modalBuktiPelangganPelayanMeta" class="muted" style="margin:0 0 10px;font-size:12.5px"></p>
+    <img id="modalBuktiPelangganPelayanImg" alt="Bukti Bayar Pelanggan" style="width:100%;max-width:380px;border-radius:12px;border:1px solid var(--line);background:#fff;padding:4px;display:block;margin:0 auto">
+    <button type="button" class="btn-ghost" style="width:100%;margin-top:12px" onclick="tutupBuktiPelangganPelayan()" data-i18n="tutup">Tutup</button>
+  </div>
+</div>
+
 <nav class="pos-bottom-bar no-print">
   <button class="active" onclick="window.scrollTo({top:0,behavior:'smooth'})"><span class="nav-ico">🍽️</span><span data-i18n="meja">Meja</span></button>
   <button onclick="document.getElementById('listMenuPelayan').scrollIntoView({behavior:'smooth'})"><span class="nav-ico">📖</span><span data-i18n="menu">Menu</span></button>

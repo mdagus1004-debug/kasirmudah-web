@@ -42,6 +42,7 @@ const D1_COLUMN_MIGRATIONS = {
     promo_platform: 'promo_platform INTEGER NOT NULL DEFAULT 0',
     ongkir_platform: 'ongkir_platform INTEGER NOT NULL DEFAULT 0',
     diskaun_platform: 'diskaun_platform INTEGER NOT NULL DEFAULT 0',
+    bukti_bayar_pelanggan: "bukti_bayar_pelanggan TEXT NOT NULL DEFAULT ''",
     created_at: "created_at TEXT NOT NULL DEFAULT ''",
     updated_at: "updated_at TEXT NOT NULL DEFAULT ''",
   },
