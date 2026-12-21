@@ -241,11 +241,10 @@ test('Klik semua tombol BOS, Pelayan, Dapur, Kasir dengan data dummy TEST', asyn
       await page.locator('#btnSimpanKas').click();
     });
 
-    await runStep('Simpan Biaya', 'bos.html (Dashboard)', async () => {
-      for (const id of ['#biayaGaji', '#biayaListrik', '#biayaSewa', '#biayaLain']) {
-        if (!(await page.locator(id).inputValue())) await page.locator(id).fill('0');
-      }
-      await page.locator('#btnSimpanBiaya').click();
+    await runStep('Buka Modal Biaya', 'bos.html (Dashboard)', async () => {
+      await page.locator('#btnTambahBiaya').click();
+      await page.locator('#modalBiayaBos').waitFor({ state: 'visible', timeout: 5000 });
+      await page.locator('#modalBiayaBos button.btn-ghost').first().click();
     });
 
     await runStep('Cari Order', 'bos.html (Dashboard)', async () => {

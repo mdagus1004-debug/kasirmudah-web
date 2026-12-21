@@ -310,18 +310,35 @@
       </div>
 
       <div class="bos-grid" style="margin-bottom:14px">
-        <div class="card">
-          <h2 id="txtBiaya" data-i18n="biaya">Biaya</h2>
-          <div class="bos-grid" style="gap:8px">
-            <div><label id="lblGaji" data-i18n="gaji">Gaji</label><input id="biayaGaji" type="number" placeholder="0"></div>
-            <div><label id="lblListrik" data-i18n="listrik_gas">Listrik + Gas</label><input id="biayaListrik" type="number" placeholder="0"></div>
-            <div><label id="lblSewa" data-i18n="sewa">Sewa</label><input id="biayaSewa" type="number" placeholder="0"></div>
-            <div><label id="lblLain" data-i18n="lainnya">Lainnya</label><input id="biayaLain" type="number" placeholder="0"></div>
+        <div class="card" id="biayaCard">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+            <h2 id="txtBiaya" data-i18n="biaya" style="margin:0">Biaya</h2>
+            <div class="row no-print" style="gap:6px;flex-wrap:wrap">
+              <button type="button" class="btn-ghost" style="min-height:32px;padding:4px 10px;font-size:12px" onclick="bukaModalKategoriBiaya()" id="btnTambahKategoriBiaya" data-i18n="biaya_tambah_kat_btn">+ Kategori</button>
+              <button type="button" class="btn-primary" style="min-height:32px;padding:4px 10px;font-size:12px" onclick="bukaModalBiaya()" id="btnTambahBiaya" data-i18n="biaya_tambah_btn">+ Catat Biaya</button>
+            </div>
           </div>
-          <button class="btn-primary no-print" onclick="simpanBiaya()" style="width:100%;margin-top:12px" id="btnSimpanBiaya" data-i18n="simpan_biaya">Simpan Biaya</button>
-          <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:10px">
+          <div id="listBiayaBos" style="max-height:280px;overflow:auto"></div>
+          <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:10px;padding-top:8px;border-top:1px solid var(--line-soft)">
             <p id="biayaInfo" class="num" style="margin:0;font-weight:700">-</p>
             <p id="untungBersihInfo" class="text-success num" style="margin:0;font-weight:800">-</p>
+          </div>
+        </div>
+
+        <div class="card" id="laporanKeuanganCard">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+            <h2 style="margin:0" data-i18n="lap_keu_judul">Laporan Keuangan</h2>
+            <button type="button" class="btn-ghost no-print" style="min-height:30px;padding:4px 10px;font-size:12px" onclick="muatKeuanganBos()" data-i18n="refresh">Refresh</button>
+          </div>
+          <div class="row no-print" style="gap:6px;margin-bottom:10px">
+            <button type="button" class="btn-primary" id="tabBtnLabaRugi" style="min-height:32px;padding:4px 12px;font-size:12.5px" onclick="gantiTabLaporanKeu('lr')" data-i18n="lap_lr_tab">Laba Rugi</button>
+            <button type="button" class="btn-ghost" id="tabBtnArusKas" style="min-height:32px;padding:4px 12px;font-size:12.5px" onclick="gantiTabLaporanKeu('ak')" data-i18n="lap_ak_tab">Arus Kas</button>
+          </div>
+          <div id="panelLabaRugi">
+            <div id="laporanLabaRugiBody"></div>
+          </div>
+          <div id="panelArusKas" class="hidden">
+            <div id="laporanArusKasBody"></div>
           </div>
         </div>
 
@@ -1360,10 +1377,69 @@
         <option value="pembelian_lunas" data-i18n="akun_mutasi_jenis_pembelian_lunas">Pembelian Lunas</option>
         <option value="pembelian_bayar" data-i18n="akun_mutasi_jenis_pembelian_bayar">Bayar Hutang</option>
         <option value="transfer" data-i18n="akun_mutasi_jenis_transfer">Transfer</option>
+        <option value="biaya" data-i18n="akun_mutasi_jenis_biaya">Biaya</option>
       </select>
     </div>
     <div id="mutSummaryBar" style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:10px;font-size:12.5px"></div>
     <div id="listMutasiAkunBos"></div>
+  </div>
+</div>
+
+<div id="modalBiayaBos" class="modal modal-sheet no-print" onclick="if(event.target===this)tutupModalBiaya()">
+  <div class="modal-box" style="max-width:460px;text-align:left">
+    <h2 style="margin:0 0 10px;font-size:17px" data-i18n="biaya_modal_judul">Catat Biaya</h2>
+    <div class="row" style="gap:8px;flex-wrap:wrap">
+      <div style="flex:1;min-width:140px">
+        <label for="biayaTanggalInput" data-i18n="tanggal">Tanggal</label>
+        <input id="biayaTanggalInput" type="date">
+      </div>
+      <div style="flex:1;min-width:140px">
+        <label for="biayaJumlahInput" data-i18n="biaya_jumlah_lbl">Jumlah</label>
+        <input id="biayaJumlahInput" type="number" step="any" min="0" placeholder="0">
+      </div>
+    </div>
+    <label for="biayaKategoriSelect" style="margin-top:8px;display:block" data-i18n="biaya_kat_lbl">Kategori</label>
+    <select id="biayaKategoriSelect"></select>
+    <label for="biayaAkunSelect" style="margin-top:8px;display:block" data-i18n="biaya_akun_lbl">Akun Sumber</label>
+    <select id="biayaAkunSelect"></select>
+    <label for="biayaCatatanInput" style="margin-top:8px;display:block" data-i18n="biaya_catatan_lbl">Catatan</label>
+    <input id="biayaCatatanInput" data-i18n-ph="biaya_catatan_ph" placeholder="Keterangan biaya (opsional)">
+    <p id="biayaModalErr" class="muted text-danger" style="margin:8px 0 0"></p>
+    <div class="row" style="margin-top:14px;gap:8px">
+      <button type="button" class="btn-ghost" onclick="tutupModalBiaya()" data-i18n="batal">Batal</button>
+      <button type="button" class="btn-primary" id="btnSimpanBiayaTransaksi" onclick="simpanBiayaBos(this)" data-i18n="simpan">Simpan</button>
+    </div>
+  </div>
+</div>
+
+<div id="modalKategoriBiayaBos" class="modal modal-sheet no-print" onclick="if(event.target===this)tutupModalKategoriBiaya()">
+  <div class="modal-box" style="max-width:460px;text-align:left">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">
+      <h2 style="margin:0;font-size:17px" data-i18n="biaya_kat_modal_judul">Kategori Biaya</h2>
+      <button type="button" class="btn-ghost" style="min-height:30px;padding:4px 10px" onclick="tutupModalKategoriBiaya()" data-i18n="tutup">Tutup</button>
+    </div>
+    <label for="biayaKatNamaInput" data-i18n="biaya_kat_nama_lbl">Nama Kategori Baru</label>
+    <div class="row" style="gap:8px;margin-top:4px">
+      <input id="biayaKatNamaInput" data-i18n-ph="biaya_kat_nama_ph" placeholder="Contoh: Internet / Promosi" style="flex:1">
+      <button type="button" class="btn-primary" id="btnSimpanKategoriBiaya" onclick="simpanKategoriBiayaBos(this)" data-i18n="biaya_kat_simpan_btn">Tambah Kategori</button>
+    </div>
+    <p id="biayaKatModalErr" class="muted text-danger" style="margin:6px 0 8px"></p>
+    <div id="listKategoriBiayaBos" style="max-height:240px;overflow:auto"></div>
+  </div>
+</div>
+
+<div id="modalBatalBiayaBos" class="modal modal-sheet no-print" onclick="if(event.target===this)tutupModalBatalBiaya()">
+  <div class="modal-box" style="max-width:440px;text-align:left">
+    <h2 style="margin:0 0 6px;font-size:17px" data-i18n="biaya_batal_judul">Batalkan Biaya</h2>
+    <p class="muted" style="margin:0 0 10px;font-size:12.5px" data-i18n="biaya_batal_info">Membatalkan biaya ini akan otomatis membatalkan mutasi keluar terkait.</p>
+    <input type="hidden" id="batalBiayaId">
+    <label for="batalBiayaAlasanInput" data-i18n="pmb_batal_alasan_lbl">Alasan Pembatalan</label>
+    <input id="batalBiayaAlasanInput" data-i18n-ph="pmb_batal_alasan_ph" placeholder="Tulis alasan pembatalan">
+    <p id="batalBiayaErr" class="muted text-danger" style="margin:8px 0 0"></p>
+    <div class="row" style="margin-top:14px;gap:8px">
+      <button type="button" class="btn-ghost" onclick="tutupModalBatalBiaya()" data-i18n="tutup">Tutup</button>
+      <button type="button" class="btn-danger" id="btnKonfirmBatalBiaya" onclick="konfirmBatalBiayaBos(this)" data-i18n="biaya_batal_btn">Batalkan</button>
+    </div>
   </div>
 </div>
 

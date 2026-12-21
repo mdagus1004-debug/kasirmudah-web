@@ -57,7 +57,7 @@ async function ensureAkunTables(env) {
       tanggal TEXT NOT NULL,
       arah TEXT NOT NULL CHECK (arah IN ('masuk', 'keluar')),
       jumlah_sen INTEGER NOT NULL CHECK (jumlah_sen > 0),
-      jenis TEXT NOT NULL CHECK (jenis IN ('penjualan', 'pembelian_lunas', 'pembelian_bayar', 'transfer')),
+      jenis TEXT NOT NULL CHECK (jenis IN ('penjualan', 'pembelian_lunas', 'pembelian_bayar', 'transfer', 'biaya')),
       ref_jenis TEXT NOT NULL DEFAULT '',
       ref_id TEXT NOT NULL DEFAULT '',
       mutasi_key TEXT UNIQUE,
@@ -78,6 +78,51 @@ async function ensureAkunTables(env) {
   for (const sql of ddl) {
     await env.DB.prepare(sql).run();
   }
+
+  // Rebuild older akun_mutasi tables whose CHECK constraint does not yet include 'biaya'
+  try {
+    const tbl = await env.DB.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'akun_mutasi' LIMIT 1").first();
+    const tblSql = String((tbl && tbl.sql) || '');
+    if (tblSql && !/'biaya'/.test(tblSql)) {
+      await env.DB.batch([
+        env.DB.prepare(`CREATE TABLE akun_mutasi_new (
+          id TEXT PRIMARY KEY,
+          kedai TEXT NOT NULL,
+          akun_id TEXT NOT NULL,
+          tanggal TEXT NOT NULL,
+          arah TEXT NOT NULL CHECK (arah IN ('masuk', 'keluar')),
+          jumlah_sen INTEGER NOT NULL CHECK (jumlah_sen > 0),
+          jenis TEXT NOT NULL CHECK (jenis IN ('penjualan', 'pembelian_lunas', 'pembelian_bayar', 'transfer', 'biaya')),
+          ref_jenis TEXT NOT NULL DEFAULT '',
+          ref_id TEXT NOT NULL DEFAULT '',
+          mutasi_key TEXT UNIQUE,
+          transfer_grup_id TEXT NOT NULL DEFAULT '',
+          keterangan TEXT NOT NULL DEFAULT '',
+          status TEXT NOT NULL DEFAULT 'aktif' CHECK (status IN ('aktif', 'batal')),
+          alasan_batal TEXT NOT NULL DEFAULT '',
+          dibatalkan_oleh TEXT NOT NULL DEFAULT '',
+          dibatalkan_at TEXT NOT NULL DEFAULT '',
+          oleh_nama TEXT NOT NULL DEFAULT '',
+          created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+          updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+        )`),
+        env.DB.prepare(`INSERT INTO akun_mutasi_new (
+          id, kedai, akun_id, tanggal, arah, jumlah_sen, jenis, ref_jenis, ref_id,
+          mutasi_key, transfer_grup_id, keterangan, status, alasan_batal,
+          dibatalkan_oleh, dibatalkan_at, oleh_nama, created_at, updated_at
+        ) SELECT
+          id, kedai, akun_id, tanggal, arah, jumlah_sen, jenis, ref_jenis, ref_id,
+          mutasi_key, transfer_grup_id, keterangan, status, alasan_batal,
+          dibatalkan_oleh, dibatalkan_at, oleh_nama, created_at, updated_at
+        FROM akun_mutasi`),
+        env.DB.prepare('DROP TABLE akun_mutasi'),
+        env.DB.prepare('ALTER TABLE akun_mutasi_new RENAME TO akun_mutasi'),
+        env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_akun_mutasi_kedai_akun_tgl ON akun_mutasi (kedai, akun_id, tanggal, created_at)'),
+        env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_akun_mutasi_kedai_ref ON akun_mutasi (kedai, ref_jenis, ref_id)'),
+        env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_akun_mutasi_kedai_transfer ON akun_mutasi (kedai, transfer_grup_id)'),
+      ]);
+    }
+  } catch (_) {}
 
   // Ensure additive columns exist on older DBs
   const ensureCols = async (table, defs) => {
