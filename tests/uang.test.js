@@ -9,7 +9,59 @@ const ROOT = path.resolve(__dirname, '..');
 let _workerModPromise = null;
 function getWorkerMod() {
   if (!_workerModPromise) {
-    _workerModPromise = import(pathToFileURL(path.join(ROOT, 'worker.mjs')).href);
+    const load = (rel) => import(pathToFileURL(path.join(ROOT, rel)).href);
+    _workerModPromise = Promise.all([
+      load('worker.mjs'),
+      load('worker/helpers.mjs'),
+      load('worker/auth.mjs'),
+      load('worker/lisensi.mjs'),
+      load('worker/pesanan.mjs'),
+      load('worker/grow.mjs'),
+      load('worker/grow-nightly.mjs'),
+      load('worker/backup.mjs'),
+      load('worker/pembayaran.mjs'),
+    ]).then(([
+      workerMod,
+      helpersMod,
+      authMod,
+      lisensiMod,
+      pesananMod,
+      growMod,
+      growNightlyMod,
+      backupMod,
+      pembayaranMod,
+    ]) => ({
+      default: workerMod.default,
+      KedaiRoom: workerMod.KedaiRoom,
+      formatYmdInTz: helpersMod.formatYmdInTz,
+      normalizeTimezone: helpersMod.normalizeTimezone,
+      hashPin: authMod.hashPin,
+      verifyPinHash: authMod.verifyPinHash,
+      ADDON_PRICES_RM: lisensiMod.ADDON_PRICES_RM,
+      ORDER_TOTAL_TOLERANCE: pesananMod.ORDER_TOTAL_TOLERANCE,
+      hitungPajakDanServiceServer: pesananMod.hitungPajakDanServiceServer,
+      computeServerOrderPricing: pesananMod.computeServerOrderPricing,
+      GROW_AI_DEFAULT_BASE_URL: growMod.GROW_AI_DEFAULT_BASE_URL,
+      GROW_AI_DEFAULT_MODEL_MAX: growMod.GROW_AI_DEFAULT_MODEL_MAX,
+      GROW_AI_DEFAULT_MODEL_FLASH: growMod.GROW_AI_DEFAULT_MODEL_FLASH,
+      GROW_AI_MONTHLY_CAP_RM: growMod.GROW_AI_MONTHLY_CAP_RM,
+      GROW_AI_USD_TO_RM: growMod.GROW_AI_USD_TO_RM,
+      GROW_AI_MODEL_RATES_USD_PER_1M: growMod.GROW_AI_MODEL_RATES_USD_PER_1M,
+      GROW_NIGHTLY_CRON: growMod.GROW_NIGHTLY_CRON,
+      GROW_SELECT_SESSION_TTL_MS: growMod.GROW_SELECT_SESSION_TTL_MS,
+      getGrowAiBaseUrl: growMod.getGrowAiBaseUrl,
+      getGrowAiApiKey: growMod.getGrowAiApiKey,
+      getGrowModelMax: growMod.getGrowModelMax,
+      getGrowModelFlash: growMod.getGrowModelFlash,
+      computeGrowAiCostRm: growMod.computeGrowAiCostRm,
+      runGrowNightly: growNightlyMod.runGrowNightly,
+      getGrowAccessInfo: growNightlyMod.getGrowAccessInfo,
+      runBackup: backupMod.runBackup,
+      Sha256Streamer: backupMod.Sha256Streamer,
+      MODEL_BACA_RESIT: pembayaranMod.MODEL_BACA_RESIT,
+      bacaResit: pembayaranMod.bacaResit,
+      evaluasiResitOtomatis: pembayaranMod.evaluasiResitOtomatis,
+    }));
   }
   return _workerModPromise;
 }
@@ -8266,7 +8318,7 @@ async function testMesinGrowAiPutaran6() {
 }
 
 async function testMesinGrowSelectPutaran7() {
-  const workerMod = await import(pathToFileURL(path.join(ROOT, 'worker.mjs')).href);
+  const workerMod = await getWorkerMod();
   const worker = workerMod.default;
   const {
     hashPin,
@@ -9179,7 +9231,7 @@ async function testPaket1PerbaikanListC() {
 }
 
 async function testPromptA3RedaksiSecret() {
-  const workerMod = await import(pathToFileURL(path.join(ROOT, 'worker.mjs')).href);
+  const workerMod = await getWorkerMod();
   const worker = workerMod.default;
   const runBackup = workerMod.runBackup;
 
@@ -9355,7 +9407,7 @@ async function testPromptA3RedaksiSecret() {
 }
 
 async function testPromptCLaporanGabunganBos() {
-  const workerMod = await import(pathToFileURL(path.join(ROOT, 'worker.mjs')).href);
+  const workerMod = await getWorkerMod();
   const worker = workerMod.default;
   const hashPin = workerMod.hashPin;
   const pinHash = await hashPin('1234');
@@ -9635,7 +9687,7 @@ async function testPromptCLaporanGabunganBos() {
 
 async function testBacaResitDanEndpointTes() {
   const fs = require('fs');
-  const { default: workerMod, MODEL_BACA_RESIT, bacaResit } = await import('../worker.mjs');
+  const { default: workerMod, MODEL_BACA_RESIT, bacaResit } = await getWorkerMod();
 
   // 1. Cek konfigurasi wrangler.toml
   const wranglerTxt = fs.readFileSync('wrangler.toml', 'utf8');
@@ -9848,7 +9900,7 @@ async function testBacaResitDanEndpointTes() {
 async function testAiResitOtomatisDanTelegramWebhook() {
   const fs = require('fs');
   const path = require('path');
-  const workerMod = await import('../worker.mjs');
+  const workerMod = await getWorkerMod();
   const worker = workerMod.default;
   const sampleProof = 'data:image/jpeg;base64,' + Buffer.from('fake-resit-bytes-secret-check').toString('base64');
   const today = new Intl.DateTimeFormat('en-CA', {
