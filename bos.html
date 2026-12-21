@@ -844,7 +844,7 @@
 
           <div class="card" style="margin-bottom:0" id="cardGatewayBos">
             <h2 data-i18n="gw_judul">💳 Pembayaran Online (Gateway / Cara A)</h2>
-            <p class="muted" style="margin:0 0 8px" data-i18n-html="gw_desc_html">Terima pembayaran QR dinamis / checkout otomatis lewat akun Billplz atau Midtrans milik toko sendiri. Masa berlaku 15 menit. <b>Aktif = Cara A</b> (bayar dulu, langsung masuk dapur). <b>Nonaktif = Cara B</b> (pesan dulu, tunggu pelayan sahkan).</p>
+            <p class="muted" style="margin:0 0 8px" data-i18n-html="gw_desc_html">Terima pembayaran QR dinamis / checkout otomatis lewat akun Billplz, ToyyibPay, Midtrans, atau Xendit milik toko sendiri. Masa berlaku 15 menit. <b>Aktif = Cara A</b> (bayar dulu, langsung masuk dapur). <b>Nonaktif = Cara B</b> (pesan dulu, tunggu pelayan sahkan).</p>
             <div id="gwNegaraWarning" class="hidden" style="margin:0 0 10px;padding:8px 10px;border-radius:8px;border:1px solid #f59e0b;background:rgba(245,158,11,0.12);color:#92400e;font-size:12.5px"></div>
             <label style="display:flex;align-items:center;gap:8px;margin-top:6px;cursor:pointer">
               <input id="gwAktif" type="checkbox">
@@ -855,7 +855,7 @@
                 <label for="gwProvider" data-i18n="gw_provider_lbl">Provider Gateway</label>
                 <select id="gwProvider" onchange="onChangeGatewayProvider()">
                   <option value="billplz">Billplz</option>
-                  <option value="toyyibpay" disabled>ToyyibPay (Segera)</option>
+                  <option value="toyyibpay">ToyyibPay</option>
                 </select>
               </div>
               <div>
@@ -874,19 +874,19 @@
             </div>
 
             <div id="gwWebhookSecretWrap" style="margin-top:8px">
-              <label for="gwWebhookSecret" data-i18n="gw_wh_secret_lbl">Webhook Secret (x_signature)</label>
+              <label for="gwWebhookSecret" id="lblGwWebhookSecret" data-i18n="gw_wh_secret_lbl">Webhook Secret (x_signature)</label>
               <input id="gwWebhookSecret" type="password" autocomplete="new-password" data-i18n-ph="gw_wh_secret_ph" placeholder="Masukkan X-Signature Key">
               <small class="muted hidden" id="gwWebhookSecretHint" data-i18n="gw_saved_hint">sudah tersimpan, isi hanya jika mau ganti</small>
             </div>
 
-            <div style="margin-top:8px">
+            <div id="gwExtraWrap" style="margin-top:8px">
               <label for="gwExtra" id="lblGwExtra" data-i18n="gw_extra_billplz_lbl">collection_id (wajib)</label>
               <input id="gwExtra" type="text" autocomplete="off" data-i18n-ph="gw_extra_billplz_ph" placeholder="Contoh: coll_xxxxxxxx">
               <small class="muted hidden" id="gwExtraHint" data-i18n="gw_saved_hint">sudah tersimpan, isi hanya jika mau ganti</small>
             </div>
 
             <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line-soft)">
-              <label for="gwWebhookUrl" data-i18n="gw_wh_url_lbl">Alamat Webhook (tempel di dashboard Billplz / Midtrans)</label>
+              <label for="gwWebhookUrl" data-i18n="gw_wh_url_lbl">Alamat Webhook (tempel di dashboard Billplz / ToyyibPay / Midtrans / Xendit)</label>
               <div class="row" style="margin-top:4px;gap:8px">
                 <input id="gwWebhookUrl" type="text" readonly value="https://kasirmudah.app/api/webhook/payment" style="flex:1">
                 <button type="button" class="btn-ghost" id="btnSalinWebhookGw" onclick="salinWebhookGateway()" data-i18n="salin">Salin</button>

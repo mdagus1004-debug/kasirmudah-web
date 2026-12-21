@@ -829,6 +829,14 @@ function handlerKasir(ev, requestSync, meta, onRender){
       doSync('orders');
       return;
     }
+  } else if(ev.type === 'payment_issue'){
+    if(d && d.type === 'create_failed'){
+      let mejaInfo = d.meja ? (' (' + d.meja + ')') : '';
+      setMsgKasir(TT('gw_issue_create_failed','Gagal Buat Tagihan') + mejaInfo + ': ' + (d.note || d.payment_ref || ''), true);
+    } else if(d && d.type === 'paid_late'){
+      let mejaInfo = d.meja ? (' (' + d.meja + ')') : '';
+      setMsgKasir(TT('gw_issue_telat','Bayar Telat') + mejaInfo + ' • ' + (d.payment_ref || ''), true);
+    }
   } else if(/^(meja|staf|dapur)_/.test(ev.type) || ev.type === 'setting_changed' || ev.type === 'pengaturan_changed'){
     if(ev.type === 'pengaturan_changed' && typeof muatPengaturanKasir === 'function') muatPengaturanKasir().catch(() => {});
     doSync('all');

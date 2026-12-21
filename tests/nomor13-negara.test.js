@@ -408,23 +408,27 @@ async function runTests() {
     assert.strictEqual(gId.data.config.provider, 'billplz');
     assert.strictEqual(gId.data.config.aktif, true);
 
-    // ToyyibPay & Xendit wajib ditolak server
-    for (const p of ['toyyibpay', 'xendit']) {
-      const rBad = await reqJson(worker, env, 'POST', '/api/gateway/config/save', {
-        token: p === 'toyyibpay' ? tokMy : tokId,
-        body: { kode_warung: p === 'toyyibpay' ? 'GW-MY' : 'GW-ID', provider: p, mode: 'sandbox', aktif: true },
-      });
-      assert.strictEqual(rBad.status, 400, p + ' wajib ditolak');
-      assert.ok(/segera/i.test(rBad.data.error || ''), 'Pesan error harus sebut Segera: ' + rBad.data.error);
-    }
+    // ToyyibPay & Xendit kini tersedia di Paket B, tetapi tetap wajib kredensial lengkap saat diaktifkan
+    const rToyyibMissing = await reqJson(worker, env, 'POST', '/api/gateway/config/save', {
+      token: tokMy,
+      body: { kode_warung: 'GW-MY', provider: 'toyyibpay', mode: 'sandbox', aktif: true },
+    });
+    assert.strictEqual(rToyyibMissing.status, 400, 'toyyibpay tanpa secret key wajib ditolak');
+
+    const rXenditMissing = await reqJson(worker, env, 'POST', '/api/gateway/config/save', {
+      token: tokId,
+      body: { kode_warung: 'GW-ID', provider: 'xendit', mode: 'sandbox', aktif: true },
+    });
+    assert.strictEqual(rXenditMissing.status, 400, 'xendit tanpa api key wajib ditolak');
 
     // Verifikasi UI bos.js filter opsi dropdown dan banner peringatan
     const bosHtml = fs.readFileSync(path.join(ROOT, 'bos.html'), 'utf8');
     const bosSrc = fs.readFileSync(path.join(ROOT, 'bos.js'), 'utf8');
     assert.ok(bosHtml.includes('id="gwNegaraWarning"'));
     assert.ok(bosSrc.includes('GATEWAY_BY_NEGARA_BOS'));
-    assert.ok(bosSrc.includes("value: 'toyyibpay', label: 'ToyyibPay', ready: false"));
-    assert.ok(bosSrc.includes("value: 'xendit', label: 'Xendit', ready: false"));
+    assert.ok(bosSrc.includes("value: 'toyyibpay', label: 'ToyyibPay', ready: true"));
+    assert.ok(bosSrc.includes("value: 'xendit', label: 'Xendit', ready: true"));
+    assert.ok(!bosHtml.includes('ToyyibPay (Segera)'), 'Label Segera pada ToyyibPay harus dicabut');
     assert.ok(bosSrc.includes('renderGatewayProviderOptionsBos'));
 
     // Evaluasi fungsi renderGatewayProviderOptionsBos secara terisolasi
@@ -456,18 +460,20 @@ async function runTests() {
     };
     vm.runInNewContext(snippet, sandbox);
 
-    // MY: hanya Billplz + ToyyibPay (disabled, Segera)
+    // MY: Billplz + ToyyibPay (keduanya aktif, tanpa Segera)
     sandbox.renderGatewayProviderOptionsBos('MY', 'billplz');
     assert.ok(selMock.innerHTML.includes('value="billplz"'));
-    assert.ok(selMock.innerHTML.includes('value="toyyibpay" disabled>ToyyibPay (Segera)'));
+    assert.ok(selMock.innerHTML.includes('value="toyyibpay">ToyyibPay</option>'));
+    assert.ok(!/segera/i.test(selMock.innerHTML), 'Opsi MY tidak boleh ada label Segera');
     assert.ok(!selMock.innerHTML.includes('midtrans') && !selMock.innerHTML.includes('xendit'));
     assert.strictEqual(warnMock._hidden, true);
 
-    // ID dengan provider normal: hanya Midtrans + Xendit (disabled, Segera)
+    // ID dengan provider normal: Midtrans + Xendit (keduanya aktif, tanpa Segera)
     sandbox._gwConfigState = { loaded: true, negara: 'ID', provider: 'midtrans', aktif: false, terkonfigurasi: false, has_api_key: false };
     sandbox.renderGatewayProviderOptionsBos('ID', 'midtrans');
     assert.ok(selMock.innerHTML.includes('value="midtrans"'));
-    assert.ok(selMock.innerHTML.includes('value="xendit" disabled>Xendit (Segera)'));
+    assert.ok(selMock.innerHTML.includes('value="xendit">Xendit</option>'));
+    assert.ok(!/segera/i.test(selMock.innerHTML), 'Opsi ID tidak boleh ada label Segera');
     assert.ok(!selMock.innerHTML.includes('billplz') && !selMock.innerHTML.includes('toyyibpay'));
     assert.strictEqual(warnMock._hidden, true);
 

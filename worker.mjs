@@ -8656,7 +8656,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           originUrl: url.origin,
           ctx,
         });
-        if (!res.ok) return json({ ok: false, error: res.error }, res.status || 400);
+        if (!res.ok) return json({ ok: false, error: res.error, payment_ref: res.payment_ref || '', tx_status: res.tx_status || '' }, res.status || 400);
         return json(res);
       }
       if (path === '/api/payment/check-dynamic' && method === 'POST') {
@@ -8686,7 +8686,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           try { body = await request.json(); } catch (_) {}
         }
 
-        // Jalur BYO Gateway (Billplz / Midtrans) berdasarkan payment_ref yang mengandung identitas kedai
+        // Jalur BYO Gateway (Billplz / ToyyibPay / Midtrans / Xendit) berdasarkan payment_ref yang mengandung identitas kedai
         const detected = detectGatewayPayloadRef(body, request.headers);
         if (detected && env.DB) {
           const gwRes = await processGatewayWebhook(env, ctx, {

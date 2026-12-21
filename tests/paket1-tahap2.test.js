@@ -739,11 +739,13 @@ async function runTests() {
     assert.strictEqual(db.prepare('SELECT status FROM orders WHERE id = ?').get(legacyOrdId).status, 'baru');
   });
 
-  // Sanity: adapter registry exposes only billplz and midtrans
-  await test('Registry adapter hanya berisi billplz dan midtrans', async () => {
-    assert.deepStrictEqual(Object.keys(gatewayMod.GATEWAY_ADAPTERS).sort(), ['billplz', 'midtrans']);
+  // Sanity: adapter registry exposes billplz, midtrans, toyyibpay, and xendit
+  await test('Registry adapter berisi billplz, midtrans, toyyibpay, dan xendit', async () => {
+    assert.deepStrictEqual(Object.keys(gatewayMod.GATEWAY_ADAPTERS).sort(), ['billplz', 'midtrans', 'toyyibpay', 'xendit']);
     assert.strictEqual(typeof billplzMod.createCharge, 'function');
     assert.strictEqual(typeof midtransMod.createCharge, 'function');
+    assert.strictEqual(typeof gatewayMod.GATEWAY_ADAPTERS.toyyibpay.createCharge, 'function');
+    assert.strictEqual(typeof gatewayMod.GATEWAY_ADAPTERS.xendit.createCharge, 'function');
   });
 
   // 8. One active pending payment per table (reuse same order/amount, expire mismatched)

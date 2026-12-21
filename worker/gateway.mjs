@@ -10,13 +10,48 @@ import { awardLoyaltyPoints } from './loyalty.mjs';
 import { buildOrderSaleMutasiStmts } from './akun.mjs';
 import * as billplzAdapter from './gateway-billplz.mjs';
 import * as midtransAdapter from './gateway-midtrans.mjs';
+import * as toyyibpayAdapter from './gateway-toyyibpay.mjs';
+import * as xenditAdapter from './gateway-xendit.mjs';
 
 const GATEWAY_ADAPTERS = Object.freeze({
   billplz: billplzAdapter,
   midtrans: midtransAdapter,
+  toyyibpay: toyyibpayAdapter,
+  xendit: xenditAdapter,
 });
 
 const SUPPORTED_GATEWAY_PROVIDERS = Object.freeze(Object.keys(GATEWAY_ADAPTERS));
+
+function getGatewayFlow(provider) {
+  return String(provider || '').trim().toLowerCase() === 'midtrans' ? 'qris' : 'checkout_url';
+}
+
+function isGatewayConfigured(provider, { hasApiKey, hasWebhookSecret, hasExtra }) {
+  const p = String(provider || '').trim().toLowerCase();
+  if (!hasApiKey) return false;
+  if (p === 'midtrans') return true;
+  if (p === 'toyyibpay') return Boolean(hasExtra);
+  return Boolean(hasWebhookSecret);
+}
+
+function isIdrGatewayProvider(provider) {
+  const p = String(provider || '').trim().toLowerCase();
+  return p === 'midtrans' || p === 'xendit';
+}
+
+function sanitizeGatewayErrorMessage(err, secrets = []) {
+  let msg = String((err && err.message) || err || 'Gagal menghubungi gateway pembayaran.').trim();
+  for (const s of secrets) {
+    const clean = String(s || '').trim();
+    if (clean && clean.length >= 4) {
+      msg = msg.split(clean).join('[REDACTED]');
+    }
+  }
+  msg = msg.replace(/\bBasic\s+[A-Za-z0-9+/=._-]+/gi, 'Basic [REDACTED]');
+  msg = msg.replace(/\bBearer\s+[A-Za-z0-9+/=._-]+/gi, 'Bearer [REDACTED]');
+  msg = msg.replace(/\bxnd_(?:development|production)_[A-Za-z0-9_-]+/gi, '[REDACTED]');
+  return msg.slice(0, 200) || 'Gagal menghubungi gateway pembayaran.';
+}
 const DYNAMIC_PAYMENT_EXPIRY_MINUTES = 15;
 const DYNAMIC_PAYMENT_EXPIRY_MS = DYNAMIC_PAYMENT_EXPIRY_MINUTES * 60 * 1000;
 const MEJA_SESSION_TTL_SEC = 2 * 60 * 60; // 2 jam
@@ -143,7 +178,7 @@ function formatGatewayConfigForBos(row, kedai, originUrl = '') {
   return {
     kedai: cleanKode,
     aktif: Number(row.aktif) === 1,
-    terkonfigurasi: hasApiKey && (row.provider === 'midtrans' || hasWebhookSecret),
+    terkonfigurasi: isGatewayConfigured(row.provider, { hasApiKey, hasWebhookSecret, hasExtra }),
     provider: SUPPORTED_GATEWAY_PROVIDERS.includes(row.provider) ? row.provider : 'billplz',
     mode: row.mode === 'production' ? 'production' : 'sandbox',
     has_api_key: hasApiKey,
@@ -154,7 +189,7 @@ function formatGatewayConfigForBos(row, kedai, originUrl = '') {
   };
 }
 
-const COMING_SOON_GATEWAY_PROVIDERS = new Set(['toyyibpay', 'xendit']);
+const COMING_SOON_GATEWAY_PROVIDERS = new Set();
 
 async function saveGatewayConfig(env, kedai, body = {}) {
   const cleanKode = String(kedai || '').trim().toUpperCase();
@@ -169,18 +204,19 @@ async function saveGatewayConfig(env, kedai, body = {}) {
   const aktif = body.aktif === true || Number(body.aktif) === 1 || String(body.aktif || '') === '1';
 
   const existing = await loadGatewayConfigRow(env, cleanKode);
+  const isSameProvider = Boolean(existing && String(existing.provider || '').trim().toLowerCase() === provider);
   const rawApiKey = typeof body.api_key === 'string' ? body.api_key.trim() : '';
   const rawWebhookSecret = typeof body.webhook_secret === 'string' ? body.webhook_secret.trim() : '';
   const hasExtraObj = body.extra && typeof body.extra === 'object' && !Array.isArray(body.extra);
 
-  let apiKeyEnc = existing ? String(existing.api_key_enc || '') : '';
-  let webhookSecretEnc = existing ? String(existing.webhook_secret_enc || '') : '';
-  let extraJsonEnc = existing ? String(existing.extra_json_enc || '') : '';
+  let apiKeyEnc = isSameProvider ? String(existing.api_key_enc || '') : '';
+  let webhookSecretEnc = isSameProvider ? String(existing.webhook_secret_enc || '') : '';
+  let extraJsonEnc = isSameProvider ? String(existing.extra_json_enc || '') : '';
 
   let nextExtraObj = null;
   if (hasExtraObj) {
     let baseExtra = {};
-    if (existing && existing.extra_json_enc) {
+    if (isSameProvider && existing.extra_json_enc) {
       try { baseExtra = parseJsonSafe(await decryptGatewaySecret(env, existing.extra_json_enc), {}) || {}; } catch (_) { baseExtra = {}; }
     }
     const cleanExtra = {};
@@ -193,6 +229,11 @@ async function saveGatewayConfig(env, kedai, body = {}) {
       cleanExtra.acquirer = String(body.extra.acquirer || '').trim().slice(0, 40);
     } else if (baseExtra.acquirer !== undefined) {
       cleanExtra.acquirer = String(baseExtra.acquirer || '').trim().slice(0, 40);
+    }
+    if (body.extra.category_code !== undefined) {
+      cleanExtra.category_code = String(body.extra.category_code || '').trim().slice(0, 80);
+    } else if (baseExtra.category_code !== undefined) {
+      cleanExtra.category_code = String(baseExtra.category_code || '').trim().slice(0, 80);
     }
     nextExtraObj = cleanExtra;
     extraJsonEnc = await encryptGatewaySecret(env, JSON.stringify(cleanExtra));
@@ -215,6 +256,24 @@ async function saveGatewayConfig(env, kedai, body = {}) {
     const collectionId = String((resolvedExtra && resolvedExtra.collection_id) || '').trim();
     if (!collectionId) {
       return { ok: false, status: 400, error: 'collection_id Billplz wajib diisi sebelum mengaktifkan Cara A.' };
+    }
+  }
+  if (aktif && provider === 'toyyibpay') {
+    let resolvedExtra = nextExtraObj;
+    if (!resolvedExtra && extraJsonEnc) {
+      try { resolvedExtra = parseJsonSafe(await decryptGatewaySecret(env, extraJsonEnc), {}); } catch (_) { resolvedExtra = {}; }
+    }
+    const categoryCode = String((resolvedExtra && resolvedExtra.category_code) || '').trim();
+    if (!categoryCode) {
+      return { ok: false, status: 400, error: 'Category Code ToyyibPay wajib diisi sebelum mengaktifkan Cara A.' };
+    }
+  }
+  if (aktif && provider === 'xendit') {
+    if (!webhookSecretEnc) {
+      return { ok: false, status: 400, error: 'Webhook Verification Token Xendit wajib diisi sebelum mengaktifkan Cara A.' };
+    }
+    if (mode === 'production' && rawApiKey && /^xnd_development_/i.test(rawApiKey)) {
+      return { ok: false, status: 400, error: 'Mode Production tidak boleh memakai Secret API Key development Xendit.' };
     }
   }
 
@@ -244,12 +303,12 @@ async function getGatewayStatusPublic(env, kedai) {
   ]);
   const hasApiKey = Boolean(gwRow && String(gwRow.api_key_enc || '').trim());
   const hasWebhookSecret = Boolean(gwRow && String(gwRow.webhook_secret_enc || '').trim());
+  const hasExtra = Boolean(gwRow && String(gwRow.extra_json_enc || '').trim());
   const provider = gwRow && SUPPORTED_GATEWAY_PROVIDERS.includes(gwRow.provider) ? gwRow.provider : '';
   const caraAAktif = Boolean(
     gwRow &&
     Number(gwRow.aktif) === 1 &&
-    hasApiKey &&
-    (provider === 'midtrans' || hasWebhookSecret)
+    isGatewayConfigured(provider, { hasApiKey, hasWebhookSecret, hasExtra })
   );
   const qrStatisTersedia = Boolean(
     pengRow && (String(pengRow.qr_bayar_url || '').trim() || String(pengRow.no_rekening || '').trim())
@@ -258,7 +317,7 @@ async function getGatewayStatusPublic(env, kedai) {
     ok: true,
     cara_a_aktif: caraAAktif,
     provider: caraAAktif ? provider : '',
-    flow: caraAAktif ? (provider === 'billplz' ? 'checkout_url' : 'qris') : '',
+    flow: caraAAktif ? getGatewayFlow(provider) : '',
     qr_statis_tersedia: qrStatisTersedia,
     expiry_minutes: DYNAMIC_PAYMENT_EXPIRY_MINUTES,
   };
@@ -482,7 +541,7 @@ async function createDynamicPayment(env, { kedai, meja, orderIds, mejaToken, ori
     "SELECT * FROM payment_transactions WHERE kedai = ? AND meja = ? AND status = 'pending' AND expires_at > ? ORDER BY created_at DESC",
     [cleanKode, targetMeja, nowIso]
   );
-  const currencyFinal = String(currencyRow || (provider === 'midtrans' ? 'IDR' : 'MYR'));
+  const currencyFinal = String(currencyRow || (isIdrGatewayProvider(provider) ? 'IDR' : 'MYR'));
   for (const existingTx of activePendingRows) {
     const existingIdsRaw = parseJsonSafe(existingTx.order_ids_json, []);
     const existingIdsSorted = Array.isArray(existingIdsRaw)
@@ -498,7 +557,7 @@ async function createDynamicPayment(env, { kedai, meja, orderIds, mejaToken, ori
         reused: true,
         payment_ref: existingTx.payment_ref,
         provider: existingTx.provider,
-        flow: existingTx.provider === 'billplz' ? 'checkout_url' : 'qris',
+        flow: getGatewayFlow(existingTx.provider),
         amount_sen: Number(existingTx.amount_sen) || 0,
         currency: String(existingTx.currency || currencyFinal),
         checkout_url: String(existingTx.checkout_url || ''),
@@ -527,21 +586,69 @@ async function createDynamicPayment(env, { kedai, meja, orderIds, mejaToken, ori
     + '&meja=' + encodeURIComponent(targetMeja)
     + '&ref=' + encodeURIComponent(paymentRef);
 
-  const charge = await adapter.createCharge({
-    apiKey,
-    mode: gwRow.mode,
-    extra,
-    paymentRef,
-    amountSen,
-    expiryMinutes: DYNAMIC_PAYMENT_EXPIRY_MINUTES,
-    expiresAt,
-    description: 'Pesanan ' + targetMeja + ' (' + validOrders.length + ' item)',
-    customerName: 'Meja ' + targetMeja,
-    callbackUrl,
-    redirectUrl,
-  });
-
   const txId = makeRowIdSafe();
+  let charge = null;
+  try {
+    charge = await adapter.createCharge({
+      apiKey,
+      mode: gwRow.mode,
+      extra,
+      paymentRef,
+      amountSen,
+      expiryMinutes: DYNAMIC_PAYMENT_EXPIRY_MINUTES,
+      expiresAt,
+      description: 'Pesanan ' + targetMeja + ' (' + validOrders.length + ' item)',
+      customerName: 'Meja ' + targetMeja,
+      callbackUrl,
+      redirectUrl,
+    });
+  } catch (err) {
+    const safeErr = sanitizeGatewayErrorMessage(err, [apiKey, extra && extra.category_code, extra && extra.collection_id]);
+    const issueNote = 'Gagal membuat tagihan ' + provider.toUpperCase() + ': ' + safeErr;
+    // Pesanan tetap tersimpan di status 'tunggu'; catat transaksi failed agar kasir/bos bisa melihat statusnya
+    try {
+      await d1Run(
+        env,
+        'INSERT INTO payment_transactions (id, payment_ref, kedai, meja, order_ids_json, provider, provider_tx_id, amount_sen, currency, qr_string, qr_url, checkout_url, meja_session_hash, status, issue_status, issue_note, expires_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [
+          txId,
+          paymentRef,
+          cleanKode,
+          targetMeja,
+          JSON.stringify(cleanIds),
+          provider,
+          '',
+          amountSen,
+          currencyFinal,
+          '',
+          '',
+          '',
+          sess.tokenHash,
+          'failed',
+          'create_failed',
+          issueNote.slice(0, 240),
+          expiresAt,
+          nowIso,
+          nowIso,
+        ]
+      );
+    } catch (_) {}
+    broadcastToKedai(env, ctx, cleanKode, 'payment_issue', {
+      type: 'create_failed',
+      payment_ref: paymentRef,
+      meja: targetMeja,
+      provider,
+      amount_sen: amountSen,
+      note: issueNote.slice(0, 240),
+    }, BOS_KASIR_ROLES);
+    return {
+      ok: false,
+      status: 502,
+      error: issueNote,
+      payment_ref: paymentRef,
+      tx_status: 'failed',
+    };
+  }
 
   await d1Run(
     env,

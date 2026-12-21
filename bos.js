@@ -1511,11 +1511,11 @@ function _setGwInfo(tipe, pesan){
 const GATEWAY_BY_NEGARA_BOS = {
   MY: [
     { value: 'billplz', label: 'Billplz', ready: true },
-    { value: 'toyyibpay', label: 'ToyyibPay', ready: false },
+    { value: 'toyyibpay', label: 'ToyyibPay', ready: true },
   ],
   ID: [
     { value: 'midtrans', label: 'Midtrans', ready: true },
-    { value: 'xendit', label: 'Xendit', ready: false },
+    { value: 'xendit', label: 'Xendit', ready: true },
   ],
 };
 const GATEWAY_LABEL_MAP_BOS = {
@@ -1568,7 +1568,7 @@ function renderGatewayProviderOptionsBos(negaraKode, savedProvider){
     if(mismatch && _gwConfigState && _gwConfigState.loaded && (_gwConfigState.aktif || _gwConfigState.terkonfigurasi || _gwConfigState.has_api_key)){
       let namaNegara = kd === 'ID' ? 'Indonesia' : 'Malaysia';
       let namaProv = GATEWAY_LABEL_MAP_BOS[prov] || prov.toUpperCase();
-      let saran = kd === 'ID' ? 'Midtrans' : 'Billplz';
+      let saran = kd === 'ID' ? 'Midtrans / Xendit' : 'Billplz / ToyyibPay';
       warnEl.textContent = '⚠️ ' + TT('gw_warn_beda_negara_a', 'Gateway tersimpan (') + namaProv + TT('gw_warn_beda_negara_b', ') tidak sesuai dengan negara kedai (') + namaNegara + TT('gw_warn_beda_negara_c', '). Data lama tidak dihapus; silakan pilih ') + saran + TT('gw_warn_beda_negara_d', ' saat siap mengganti.');
       warnEl.classList.remove('hidden');
     } else {
@@ -1580,19 +1580,43 @@ function renderGatewayProviderOptionsBos(negaraKode, savedProvider){
 function onChangeGatewayProvider(){
   let selProv = document.getElementById('gwProvider');
   let rawProv = selProv ? String(selProv.value || '').trim().toLowerCase() : '';
-  let provider = rawProv === 'midtrans' ? 'midtrans' : 'billplz';
-  let isMidtrans = provider === 'midtrans';
+  let provider = GATEWAY_LABEL_MAP_BOS[rawProv] ? rawProv : 'billplz';
+  let needsWhSecret = provider === 'billplz' || provider === 'xendit';
+  let showExtra = provider !== 'xendit';
   let lblApi = document.getElementById('lblGwApiKey');
   let inApi = document.getElementById('gwApiKey');
   let whWrap = document.getElementById('gwWebhookSecretWrap');
+  let lblWh = document.getElementById('lblGwWebhookSecret');
+  let inWh = document.getElementById('gwWebhookSecret');
+  let extraWrap = document.getElementById('gwExtraWrap');
   let lblExtra = document.getElementById('lblGwExtra');
   let inExtra = document.getElementById('gwExtra');
 
-  if(lblApi) lblApi.textContent = isMidtrans ? TT('gw_serverkey_midtrans_lbl','Server Key (Midtrans)') : TT('gw_apikey_billplz_lbl','API Key (Billplz)');
-  if(inApi) inApi.placeholder = isMidtrans ? TT('gw_serverkey_ph','Masukkan Server Key') : TT('gw_apikey_ph','Masukkan API Key');
-  if(whWrap) whWrap.classList.toggle('hidden', isMidtrans);
-  if(lblExtra) lblExtra.textContent = isMidtrans ? TT('gw_extra_midtrans_lbl','Acquirer (opsional)') : TT('gw_extra_billplz_lbl','collection_id (wajib)');
-  if(inExtra) inExtra.placeholder = isMidtrans ? TT('gw_extra_midtrans_ph','Contoh: gopay (boleh kosong)') : TT('gw_extra_billplz_ph','Contoh: coll_xxxxxxxx');
+  if(provider === 'midtrans'){
+    if(lblApi) lblApi.textContent = TT('gw_serverkey_midtrans_lbl','Server Key (Midtrans)');
+    if(inApi) inApi.placeholder = TT('gw_serverkey_ph','Masukkan Server Key');
+    if(lblExtra) lblExtra.textContent = TT('gw_extra_midtrans_lbl','Acquirer (opsional)');
+    if(inExtra) inExtra.placeholder = TT('gw_extra_midtrans_ph','Contoh: gopay (boleh kosong)');
+  } else if(provider === 'toyyibpay'){
+    if(lblApi) lblApi.textContent = TT('gw_secretkey_toyyibpay_lbl','Secret Key (ToyyibPay)');
+    if(inApi) inApi.placeholder = TT('gw_secretkey_toyyibpay_ph','Masukkan User Secret Key');
+    if(lblExtra) lblExtra.textContent = TT('gw_extra_toyyibpay_lbl','Category Code (wajib)');
+    if(inExtra) inExtra.placeholder = TT('gw_extra_toyyibpay_ph','Contoh: j0tz3r4x');
+  } else if(provider === 'xendit'){
+    if(lblApi) lblApi.textContent = TT('gw_apikey_xendit_lbl','Secret API Key (Xendit)');
+    if(inApi) inApi.placeholder = TT('gw_apikey_xendit_ph','Masukkan Secret API Key (xnd_...)');
+    if(lblWh) lblWh.textContent = TT('gw_wh_secret_xendit_lbl','Webhook Verification Token (Xendit)');
+    if(inWh) inWh.placeholder = TT('gw_wh_secret_xendit_ph','Masukkan Webhook Verification Token');
+  } else {
+    if(lblApi) lblApi.textContent = TT('gw_apikey_billplz_lbl','API Key (Billplz)');
+    if(inApi) inApi.placeholder = TT('gw_apikey_ph','Masukkan API Key');
+    if(lblWh) lblWh.textContent = TT('gw_wh_secret_lbl','Webhook Secret (x_signature)');
+    if(inWh) inWh.placeholder = TT('gw_wh_secret_ph','Masukkan X-Signature Key');
+    if(lblExtra) lblExtra.textContent = TT('gw_extra_billplz_lbl','collection_id (wajib)');
+    if(inExtra) inExtra.placeholder = TT('gw_extra_billplz_ph','Contoh: coll_xxxxxxxx');
+  }
+  if(whWrap) whWrap.classList.toggle('hidden', !needsWhSecret);
+  if(extraWrap) extraWrap.classList.toggle('hidden', !showExtra);
 
   let sameSavedProvider = _gwConfigState.loaded && _gwConfigState.provider === provider;
   let apiHint = document.getElementById('gwApiKeyHint');
@@ -1606,20 +1630,21 @@ function onChangeGatewayProvider(){
   }
   if(whHint){
     whHint.textContent = txtSaved;
-    whHint.classList.toggle('hidden', !(!isMidtrans && sameSavedProvider && _gwConfigState.has_webhook_secret));
+    whHint.classList.toggle('hidden', !(needsWhSecret && sameSavedProvider && _gwConfigState.has_webhook_secret));
   }
   if(extraHint){
     extraHint.textContent = txtSaved;
-    extraHint.classList.toggle('hidden', !(sameSavedProvider && _gwConfigState.has_extra));
+    extraHint.classList.toggle('hidden', !(showExtra && sameSavedProvider && _gwConfigState.has_extra));
   }
 }
 function tampilGatewayBos(cfg, negaraOverride){
   if(cfg && typeof cfg === 'object'){
     let rawNeg = String(negaraOverride || cfg.negara || (negaraAktifBos && negaraAktifBos.negara) || '').trim().toUpperCase();
+    let cfgProv = String(cfg.provider || '').trim().toLowerCase();
     _gwConfigState = {
       loaded: true,
       negara: (rawNeg === 'ID' || rawNeg === 'MY') ? rawNeg : _getNegaraKodeGatewayBos(),
-      provider: cfg.provider === 'midtrans' ? 'midtrans' : 'billplz',
+      provider: GATEWAY_LABEL_MAP_BOS[cfgProv] ? cfgProv : 'billplz',
       mode: cfg.mode === 'production' ? 'production' : 'sandbox',
       aktif: Boolean(cfg.aktif),
       terkonfigurasi: Boolean(cfg.terkonfigurasi),
@@ -1667,16 +1692,10 @@ async function muatGatewayBos(){
 async function simpanGatewayBos(btnEl){
   let btn = resolveActionBtn(btnEl, 'btnSimpanGateway');
   let rawProv = String((document.getElementById('gwProvider') || {}).value || '').trim().toLowerCase();
-  if(rawProv === 'toyyibpay' || rawProv === 'xendit'){
-    let msg = TT('gw_tolak_segera', 'Provider ini belum tersedia (Segera) dan belum bisa diaktifkan.');
-    _setGwInfo('error', msg);
-    tampilFeedbackBos('error', msg);
-    return;
-  }
-  let provider = rawProv === 'midtrans' ? 'midtrans' : 'billplz';
+  let provider = GATEWAY_LABEL_MAP_BOS[rawProv] ? rawProv : 'billplz';
   let negaraKd = _getNegaraKodeGatewayBos();
   if(!_isGatewayAllowedForNegaraBos(provider, negaraKd)){
-    let saran = negaraKd === 'ID' ? 'Midtrans' : 'Billplz';
+    let saran = negaraKd === 'ID' ? 'Midtrans / Xendit' : 'Billplz / ToyyibPay';
     let msg = TT('gw_tolak_beda_negara', 'Provider tidak sesuai dengan negara kedai. Pilih ') + saran + '.';
     _setGwInfo('error', msg);
     tampilFeedbackBos('error', msg);
@@ -1692,7 +1711,11 @@ async function simpanGatewayBos(btnEl){
   if(aktif && !apiKey && !(sameSaved && _gwConfigState.has_api_key)){
     let msg = provider === 'midtrans'
       ? TT('gw_wajib_midtrans_key','Server Key Midtrans wajib diisi sebelum mengaktifkan Cara A.')
-      : TT('gw_wajib_billplz_key','API Key Billplz wajib diisi sebelum mengaktifkan Cara A.');
+      : (provider === 'toyyibpay'
+        ? TT('gw_wajib_toyyibpay_key','Secret Key ToyyibPay wajib diisi sebelum mengaktifkan Cara A.')
+        : (provider === 'xendit'
+          ? TT('gw_wajib_xendit_key','Secret API Key Xendit wajib diisi sebelum mengaktifkan Cara A.')
+          : TT('gw_wajib_billplz_key','API Key Billplz wajib diisi sebelum mengaktifkan Cara A.')));
     _setGwInfo('error', msg);
     tampilFeedbackBos('error', msg);
     return;
@@ -1709,14 +1732,26 @@ async function simpanGatewayBos(btnEl){
     tampilFeedbackBos('error', msg);
     return;
   }
+  if(provider === 'toyyibpay' && aktif && !extraVal && !(sameSaved && _gwConfigState.has_extra)){
+    let msg = TT('gw_wajib_toyyibpay_cat','Category Code ToyyibPay wajib diisi.');
+    _setGwInfo('error', msg);
+    tampilFeedbackBos('error', msg);
+    return;
+  }
+  if(provider === 'xendit' && aktif && !webhookSecret && !(sameSaved && _gwConfigState.has_webhook_secret)){
+    let msg = TT('gw_wajib_xendit_wh','Webhook Verification Token Xendit wajib diisi.');
+    _setGwInfo('error', msg);
+    tampilFeedbackBos('error', msg);
+    return;
+  }
 
   let payload = { kode_warung: KODE, provider: provider, mode: mode, aktif: aktif };
   if(apiKey) payload.api_key = apiKey;
-  if(provider === 'billplz' && webhookSecret) payload.webhook_secret = webhookSecret;
-  if(extraVal){
+  if((provider === 'billplz' || provider === 'xendit') && webhookSecret) payload.webhook_secret = webhookSecret;
+  if(extraVal && provider !== 'xendit'){
     payload.extra = provider === 'midtrans'
       ? { acquirer: extraVal }
-      : { collection_id: extraVal };
+      : (provider === 'toyyibpay' ? { category_code: extraVal } : { collection_id: extraVal });
   }
 
   setBtnBusy(btn, true, TT('bos_menyimpan','Menyimpan...'));
@@ -1728,7 +1763,8 @@ async function simpanGatewayBos(btnEl){
     if(res && res.config){
       tampilGatewayBos(res.config, _getNegaraKodeGatewayBos());
     }
-    let msg = TT('gw_simpan_ok','Pengaturan gateway berhasil disimpan') + ' (' + (provider === 'midtrans' ? 'Midtrans' : 'Billplz') + ' • ' + mode + (aktif ? ' • ' + TT('gw_status_aktif','AKTIF') : ' • ' + TT('gw_status_nonaktif','Nonaktif')) + ').';
+    let provLabel = GATEWAY_LABEL_MAP_BOS[provider] || provider.toUpperCase();
+    let msg = TT('gw_simpan_ok','Pengaturan gateway berhasil disimpan') + ' (' + provLabel + ' • ' + mode + (aktif ? ' • ' + TT('gw_status_aktif','AKTIF') : ' • ' + TT('gw_status_nonaktif','Nonaktif')) + ').';
     _setGwInfo('success', msg);
     tampilFeedbackBos('success', msg);
   }catch(e){
@@ -1778,6 +1814,7 @@ function _formatNominalMasalahBos(row){
 function _labelJenisMasalahBos(issueStatus){
   let s = String(issueStatus || '').trim().toLowerCase();
   if(s === 'paid_late') return TT('gw_issue_telat','Bayar Telat');
+  if(s === 'create_failed') return TT('gw_issue_create_failed','Gagal Buat Tagihan');
   if(s === 'refund') return 'Refund';
   if(s === 'chargeback') return 'Chargeback';
   return s ? s.toUpperCase() : TT('gw_issue_masalah','Masalah');
