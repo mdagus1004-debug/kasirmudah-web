@@ -24,7 +24,8 @@ import { handleCabangMenuPreview, handleCabangMenuSync } from './worker/sinkron-
 import { handleSupplierList, handleSupplierSave, handleSupplierToggle, handlePembelianList, handlePembelianSimpan, handlePembelianBatal, handlePembelianBayar, handlePembelianBayarBatal, handleHutangRingkasan } from './worker/pembelian.mjs';
 import { ensureAkunTables, buildOrderSaleMutasiStmts, prepareMutasiCancelByRef, handleAkunList, handleAkunSave, handleAkunToggle, handleAkunMutasiList, handleAkunTransfer, handleAkunTransferBatal, handleAkunMutasiEditBlocked } from './worker/akun.mjs';
 import { handleBiayaKategoriList, handleBiayaKategoriSave, handleBiayaList, handleBiayaSimpan, handleBiayaBatal, handleLaporanLabaRugi, handleLaporanArusKas } from './worker/keuangan.mjs';
-import { applyEinvoiceOnOrderFinish, handleEinvoiceConfigGet, handleEinvoiceConfigSave, handleEinvoiceTandai, handleEinvoiceRekap, handleEinvoiceRekapCsv, handleEinvoiceReminder } from './worker/einvoice.mjs';
+import { applyEinvoiceOnOrderFinish, handleEinvoiceConfigGet, handleEinvoiceConfigSave, handleEinvoiceTandai, handleEinvoiceRekap, handleEinvoiceRekapCsv, handleEinvoiceExportTemplateCsv, handleEinvoiceReminder } from './worker/einvoice.mjs';
+import { handleMyInvoisConfigGet, handleMyInvoisConfigSave, handleMyInvoisListSubmissions, handleMyInvoisSend } from './worker/einvoice-myinvois.mjs';
 import { computeSaluranPriceUnit, computeSaluranKomisenSen, resolveChannelForOrder, handleSaluranConfigGet, handleSaluranConfigSave, handleSaluranRekap } from './worker/saluran.mjs';
 
 const OTP_TTL_MS = 5 * 60 * 1000;
@@ -9173,6 +9174,51 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
         const res = await handleEinvoiceReminder(env, auth);
+        return json(res, res.status || (res.ok ? 200 : 400));
+      }
+      if (path === '/api/einvoice/export-template-csv' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const res = await handleEinvoiceExportTemplateCsv(env, auth, body);
+        return json(res, res.status || (res.ok ? 200 : 400));
+      }
+      if (path === '/api/einvoice/myinvois-config-get' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const res = await handleMyInvoisConfigGet(env, auth);
+        return json(res, res.status || (res.ok ? 200 : 400));
+      }
+      if (path === '/api/einvoice/myinvois-config-save' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const res = await handleMyInvoisConfigSave(env, auth, body);
+        return json(res, res.status || (res.ok ? 200 : 400));
+      }
+      if (path === '/api/einvoice/myinvois-send' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const res = await handleMyInvoisSend(env, auth, body);
+        return json(res, res.status || (res.ok ? 200 : 400));
+      }
+      if (path === '/api/einvoice/myinvois-submissions' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const res = await handleMyInvoisListSubmissions(env, auth, body);
         return json(res, res.status || (res.ok ? 200 : 400));
       }
       if (path === '/api/saluran/config-get' && method === 'POST') {

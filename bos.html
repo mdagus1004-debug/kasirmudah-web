@@ -362,8 +362,24 @@
             <button type="button" class="btn-primary" id="btnEinvoiceCsv" style="min-height:34px;padding:6px 12px;font-size:12.5px" onclick="unduhEinvoiceCsvBos(null, this)" data-i18n="einv_rekap_csv_btn">Unduh CSV</button>
           </div>
           <p class="muted" style="margin:0 0 8px;font-size:12px" data-i18n="einv_rekap_hint">CSV siap diunggah manual ke MyInvois atau diberikan ke akuntan.</p>
+          <div class="no-print" style="margin:8px 0;padding-top:8px;border-top:1px dashed var(--line-soft)">
+            <div style="font-size:12px;font-weight:700;margin-bottom:6px" data-i18n="einv_tpl_judul">Ekspor CSV Templat Resmi (Rentang Tanggal)</div>
+            <div class="row" style="gap:6px;flex-wrap:wrap">
+              <input type="date" id="einvoiceTglAwal" style="flex:1;min-width:130px" aria-label="Tanggal Awal">
+              <input type="date" id="einvoiceTglAkhir" style="flex:1;min-width:130px" aria-label="Tanggal Akhir">
+              <button type="button" class="btn-primary" id="btnEinvoiceTplCsv" style="min-height:34px;padding:6px 12px;font-size:12.5px" onclick="unduhEinvoiceTemplateCsvBos(this)" data-i18n="einv_tpl_csv_btn">Unduh CSV Resmi</button>
+            </div>
+            <p class="muted" id="einvoiceTplInfo" style="margin:4px 0 0;font-size:11.5px" data-i18n="einv_tpl_hint">MY: templat MyInvois • ID: templat Coretax. Kolom tanpa data dibiarkan kosong.</p>
+          </div>
           <p class="muted" id="einvoiceRekapStatus" style="margin:0 0 8px;font-size:12px"></p>
           <div id="einvoiceRekapBody"></div>
+          <div id="myinvoisSubmissionsWrap" class="hidden" style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line-soft)">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px">
+              <b style="font-size:13px" data-i18n="einv_myinvois_log_judul">Riwayat Pengiriman MyInvois</b>
+              <button type="button" class="btn-ghost no-print" style="min-height:28px;padding:2px 8px;font-size:11.5px" onclick="muatMyInvoisSubmissionsBos()" data-i18n="refresh">Refresh</button>
+            </div>
+            <div id="myinvoisSubmissionsList" style="max-height:200px;overflow:auto"></div>
+          </div>
         </div>
 
         <div class="card" id="saluranRekapCard">
@@ -815,8 +831,31 @@
                 <option value="1" data-i18n="einv_pkp_ya">PKP</option>
               </select>
             </div>
+            <div id="einvoiceTaxIdWarning" class="hidden" style="margin-top:8px;padding:8px 10px;border-radius:8px;background:#fef3c7;color:#92400e;font-size:12px;border:1px solid #fcd34d"></div>
             <button type="button" class="btn-primary" id="btnSimpanEinvoicePajak" onclick="simpanEinvoicePajakBos(this)" style="width:100%;margin-top:10px" data-i18n="einv_simpan_btn">Simpan Data Pajak</button>
             <p class="muted" id="einvoicePajakInfo" style="margin:6px 0 0"></p>
+            <div id="einvoiceMyInvoisSection" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line-soft)">
+              <h3 style="margin:0 0 4px;font-size:14.5px" data-i18n="einv_myinvois_judul">API MyInvois (Malaysia)</h3>
+              <p class="muted" style="margin:0 0 8px;font-size:12px" data-i18n="einv_myinvois_sub">Kredensial disimpan terenkripsi dan tidak pernah ditampilkan kembali secara penuh.</p>
+              <label for="myinvoisMode" data-i18n="einv_myinvois_mode">Mode Lingkungan</label>
+              <select id="myinvoisMode">
+                <option value="sandbox" data-i18n="einv_myinvois_sandbox">Sandbox (Uji Coba)</option>
+                <option value="production" data-i18n="einv_myinvois_prod">Production (Resmi)</option>
+              </select>
+              <label for="myinvoisTin" style="display:block;margin-top:8px" data-i18n="einv_my_tin">TIN Kedai (LHDN)</label>
+              <input id="myinvoisTin" type="text" maxlength="40" data-i18n-ph="einv_my_tin_ph" placeholder="Contoh: C12345678900">
+              <label for="myinvoisClientId" style="display:block;margin-top:8px" data-i18n="einv_myinvois_client_id">Client ID</label>
+              <input id="myinvoisClientId" type="password" autocomplete="off" maxlength="160" data-i18n-ph="einv_myinvois_client_id_ph" placeholder="Masukkan Client ID MyInvois">
+              <small class="muted" id="myinvoisClientIdHint" style="display:block;margin-top:2px"></small>
+              <label for="myinvoisClientSecret" style="display:block;margin-top:8px" data-i18n="einv_myinvois_client_secret">Client Secret</label>
+              <input id="myinvoisClientSecret" type="password" autocomplete="off" maxlength="200" data-i18n-ph="einv_myinvois_client_secret_ph" placeholder="Masukkan Client Secret MyInvois">
+              <small class="muted" id="myinvoisClientSecretHint" style="display:block;margin-top:2px"></small>
+              <div id="myinvoisTinWarning" class="hidden" style="margin-top:8px;padding:8px 10px;border-radius:8px;background:#fef3c7;color:#92400e;font-size:12px;border:1px solid #fcd34d"></div>
+              <button type="button" class="btn-primary" id="btnSimpanMyInvois" onclick="simpanMyInvoisConfigBos(this)" style="width:100%;margin-top:10px" data-i18n="einv_myinvois_simpan_btn">Simpan Kredensial MyInvois</button>
+              <p class="muted" id="myinvoisConfigInfo" style="margin:6px 0 0;font-size:12px"></p>
+              <div id="myinvoisSigNote" style="margin-top:8px;padding:8px 10px;border-radius:8px;background:#eff6ff;color:#1e40af;font-size:11.5px;border:1px solid #bfdbfe" data-i18n="einv_myinvois_sig_note">Catatan v1.1: Tanda tangan digital dokumen X.509 (.p12/.pfx dari CA berlisensi Malaysia) belum tersedia di server ini. Pengiriman memakai struktur UBL 2.1 v1.0 tanpa tanda tangan palsu.</div>
+            </div>
+            <div id="einvoiceIdCsvOnlyNote" class="hidden" style="margin-top:12px;padding:8px 10px;border-radius:8px;background:#f8fafc;color:#475569;font-size:12px;border:1px solid var(--line-soft)" data-i18n="einv_id_csv_only">Indonesia hanya mendukung ekspor CSV templat Coretax (tidak ada kirim API otomatis).</div>
           </div>
 
           <div class="card" style="margin-bottom:0" id="cardSaluranBos">

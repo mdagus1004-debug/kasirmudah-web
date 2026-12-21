@@ -5,6 +5,7 @@ import { makeRowIdSafe, formatYmdInTz, localWallTimeToUtcIso, parseJsonSafe, rou
 import { d1All, d1First, d1Run } from './d1.mjs';
 import { getActorFromAuth } from './auth.mjs';
 import { getShopNegara, getShopTimezone, getShopCurrency } from './toko.mjs';
+import { validateMalaysiaTin, validateIndonesiaNpwp, ensureMyInvoisTables } from './einvoice-myinvois.mjs';
 
 const MY_EINVOICE_THRESHOLD_SEN = 1000000; // RM 10.000,00 (di atas RM 10.000 wajib e-Invoice)
 const EINVOICE_PAJAK_PREFIX = 'einvoice_pajak_';
@@ -144,11 +145,22 @@ async function getEinvoicePajakConfig(env, kedai) {
     } catch (_) {}
   }
   const normalized = normalizePajakIdentitas(stored);
+  const taxCheck = negaraInfo.negara === 'ID'
+    ? validateIndonesiaNpwp(normalized.id.npwp)
+    : validateMalaysiaTin(normalized.my.tin);
+  const taxIdWarning = (!taxCheck.ok) ? {
+    valid: false,
+    code: taxCheck.code || 'INVALID_TAX_ID',
+    field: negaraInfo.negara === 'ID' ? 'npwp' : 'tin',
+    value: taxCheck.value,
+    message: taxCheck.error,
+  } : null;
   return {
     kedai: cleanKode,
     negara: negaraInfo.negara,
     nama_negara: negaraInfo.nama_negara,
     pajak_identitas: normalized,
+    tax_id_warning: taxIdWarning,
     ambang_wajib_my_sen: MY_EINVOICE_THRESHOLD_SEN,
     ambang_wajib_my: MY_EINVOICE_THRESHOLD_SEN / 100,
     updated_at: String(stored.updated_at || ''),
@@ -308,6 +320,21 @@ async function handleEinvoiceConfigSave(env, auth, body = {}) {
     },
     updated_at: new Date().toISOString(),
   };
+
+  // Validasi format TIN Malaysia / NPWP Indonesia saat pemilik menyimpan (hanya validasi format lokal)
+  if (negaraInfo.negara === 'ID') {
+    const npwpCheck = validateIndonesiaNpwp(nextObj.id.npwp);
+    if (!npwpCheck.ok) {
+      return { ok: false, status: 400, error: npwpCheck.error, code: npwpCheck.code };
+    }
+    nextObj.id.npwp = npwpCheck.value;
+  } else {
+    const tinCheck = validateMalaysiaTin(nextObj.my.tin);
+    if (!tinCheck.ok) {
+      return { ok: false, status: 400, error: tinCheck.error, code: tinCheck.code };
+    }
+    nextObj.my.tin = tinCheck.value;
+  }
 
   const key = EINVOICE_PAJAK_PREFIX + cleanKode;
   const valStr = JSON.stringify(nextObj);
@@ -698,10 +725,361 @@ async function handleEinvoiceReminder(env, auth) {
   return { ok: true, status: 200, ...state };
 }
 
+const MYINVOIS_CSV_EMPTY_COLUMNS = Object.freeze([
+  'Supplier_MSIC_Code',
+  'Supplier_Business_Activity_Desc',
+  'Supplier_Address',
+  'Supplier_Email',
+  'Buyer_ID_Type',
+  'Buyer_ID_Number',
+  'Buyer_SST_No',
+  'Buyer_Email',
+  'Item_Classification_Code',
+]);
+
+const CORETAX_CSV_EMPTY_COLUMNS = Object.freeze([
+  'Kode_Transaksi',
+  'Keterangan_Tambahan',
+  'Cap_Fasilitas',
+  'ID_TKU_Penjual',
+  'Jenis_ID_Pembeli',
+  'Negara_Pembeli',
+  'Nomor_Dokumen_Pembeli',
+  'Email_Pembeli',
+  'ID_TKU_Pembeli',
+  'Kode_Barang_Jasa',
+  'Satuan_Ukur',
+  'DPP_Nilai_Lain',
+  'PPnBM',
+]);
+
+function isValidYmd(str) {
+  if (!/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(String(str || '').trim())) return false;
+  const d = new Date(String(str).trim() + 'T00:00:00Z');
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === String(str).trim();
+}
+
+function formatTimeInTz(isoStr, tz) {
+  try {
+    const parts = new Intl.DateTimeFormat('en-GB', {
+      timeZone: tz || 'Asia/Kuala_Lumpur',
+      hour12: false,
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    }).formatToParts(new Date(isoStr));
+    const hh = (parts.find((p) => p.type === 'hour') || {}).value || '00';
+    const mm = (parts.find((p) => p.type === 'minute') || {}).value || '00';
+    const ss = (parts.find((p) => p.type === 'second') || {}).value || '00';
+    return `${hh === '24' ? '00' : hh}:${mm}:${ss}`;
+  } catch (_) {
+    return '00:00:00';
+  }
+}
+
+async function handleEinvoiceExportTemplateCsv(env, auth, body = {}) {
+  await ensureEinvoiceTables(env);
+  await ensureMyInvoisTables(env);
+  const cleanKode = auth.kode;
+  const [tz, negaraInfo, cfg, currency, licRow, pengRow] = await Promise.all([
+    getShopTimezone(env, cleanKode),
+    getShopNegara(env, cleanKode),
+    getEinvoicePajakConfig(env, cleanKode),
+    getShopCurrency(env, cleanKode),
+    d1First(env, 'licenses', 'SELECT nama_warung FROM licenses WHERE kode_warung = ? LIMIT 1', [cleanKode]).catch(() => null),
+    d1First(env, 'pengaturan', 'SELECT no_wa FROM pengaturan WHERE kedai = ? LIMIT 1', [cleanKode]).catch(() => null),
+  ]);
+
+  const todayYmd = formatYmdInTz(new Date(), tz);
+  const monthStart = todayYmd.slice(0, 7) + '-01';
+  const tglAwal = String(body?.tanggal_awal || body?.start_date || monthStart).trim();
+  const tglAkhir = String(body?.tanggal_akhir || body?.end_date || todayYmd).trim();
+  if (!isValidYmd(tglAwal) || !isValidYmd(tglAkhir)) {
+    return { ok: false, status: 400, error: 'Format tanggal tidak valid (gunakan YYYY-MM-DD).' };
+  }
+  if (tglAwal > tglAkhir) {
+    return { ok: false, status: 400, error: 'Tanggal awal tidak boleh lebih besar dari tanggal akhir.' };
+  }
+
+  const startIso = new Date(Date.parse(localWallTimeToUtcIso(tglAwal, 0, 0, 0, 0, tz)) - 24 * 3600000).toISOString();
+  const endIso = new Date(Date.parse(localWallTimeToUtcIso(tglAkhir, 23, 59, 59, 999, tz)) + 24 * 3600000).toISOString();
+
+  const [ordersRaw, subsRaw] = await Promise.all([
+    d1All(
+      env,
+      'orders',
+      `SELECT id, meja, menu, qty, total, bayar, status, lunas_at, created_at,
+              no_struk, pajak_sen, pajak_label, pajak_persen,
+              einvoice_minta, einvoice_wajib, einvoice_pembeli_json
+       FROM orders
+       WHERE kedai = ? AND status = 'selesai'
+         AND COALESCE(NULLIF(lunas_at, ''), created_at) >= ?
+         AND COALESCE(NULLIF(lunas_at, ''), created_at) <= ?
+       ORDER BY COALESCE(NULLIF(lunas_at, ''), created_at) ASC, id ASC`,
+      [cleanKode, startIso, endIso]
+    ),
+    d1All(
+      env,
+      'einvoice_submissions',
+      'SELECT no_struk, status, uuid, submission_uid, validation_url FROM einvoice_submissions WHERE kedai = ?',
+      [cleanKode]
+    ).catch(() => []),
+  ]);
+
+  const subByStruk = new Map();
+  for (const s of subsRaw) {
+    if (s && s.no_struk) subByStruk.set(String(s.no_struk), s);
+  }
+
+  const receiptMap = new Map();
+  for (const o of ordersRaw) {
+    const ts = String(o.lunas_at || o.created_at || '');
+    if (!ts) continue;
+    const tgl = formatYmdInTz(ts, tz);
+    if (tgl < tglAwal || tgl > tglAkhir) continue;
+    const noStruk = String(o.no_struk || '').trim();
+    const key = noStruk ? ('S:' + noStruk) : ('O:' + String(o.id || ''));
+    let grp = receiptMap.get(key);
+    if (!grp) {
+      grp = {
+        no_struk: noStruk || ('ORD-' + String(o.id || '').slice(0, 8)),
+        tanggal: tgl,
+        waktu_lokal: formatTimeInTz(ts, tz),
+        bayar: String(o.bayar || ''),
+        total_sen: 0,
+        pajak_sen: 0,
+        pajak_label: String(o.pajak_label || negaraInfo.preset.pajak_label || ''),
+        pajak_persen: Number(o.pajak_persen) || 0,
+        einvoice_minta: 0,
+        einvoice_wajib: 0,
+        pembeli: null,
+        item_count: 0,
+        line_count: 0,
+        single_unit_price_sen: 0,
+        ringkas_item: [],
+      };
+      receiptMap.set(key, grp);
+    }
+    const rowTotalSen = Math.max(0, Math.round((Number(o.total) || 0) * 100));
+    const rowPajakSen = Math.max(0, Math.round(Number(o.pajak_sen) || 0));
+    const rowQty = Math.max(1, Number(o.qty) || 1);
+    grp.total_sen += rowTotalSen;
+    grp.pajak_sen += rowPajakSen;
+    grp.line_count += 1;
+    grp.item_count += rowQty;
+    if (grp.line_count === 1) {
+      grp.single_unit_price_sen = Math.round(Math.max(0, rowTotalSen - rowPajakSen) / rowQty);
+    }
+    if (!grp.pajak_label && o.pajak_label) grp.pajak_label = String(o.pajak_label);
+    if (!grp.pajak_persen && Number(o.pajak_persen) > 0) grp.pajak_persen = Number(o.pajak_persen);
+    if (Number(o.einvoice_minta) === 1) grp.einvoice_minta = 1;
+    if (Number(o.einvoice_wajib) === 1) grp.einvoice_wajib = 1;
+    if (!grp.pembeli && o.einvoice_pembeli_json) {
+      const p = normalizePembeliData(o.einvoice_pembeli_json);
+      if (p.nama || p.tax_id || p.alamat || p.hp) grp.pembeli = p;
+    }
+    grp.ringkas_item.push(`${String(o.menu || '')} x${rowQty}`);
+  }
+
+  const isId = negaraInfo.negara === 'ID';
+  const pi = cfg.pajak_identitas || { my: {}, id: {} };
+  const supplierName = (licRow && licRow.nama_warung) || '';
+  const supplierPhone = (pengRow && pengRow.no_wa) || '';
+
+  let templateName = isId ? 'coretax' : 'myinvois';
+  let headers = [];
+  let emptyColumns = [];
+  const lines = [];
+
+  if (isId) {
+    headers = [
+      'Baris',
+      'Tanggal_Faktur',
+      'Jenis_Faktur',
+      'Kode_Transaksi',
+      'Keterangan_Tambahan',
+      'Dokumen_Pendukung',
+      'Referensi',
+      'Cap_Fasilitas',
+      'ID_TKU_Penjual',
+      'NPWP_Penjual',
+      'Status_PKP_Penjual',
+      'NPWP_NIK_Pembeli',
+      'Jenis_ID_Pembeli',
+      'Negara_Pembeli',
+      'Nomor_Dokumen_Pembeli',
+      'Nama_Pembeli',
+      'Alamat_Pembeli',
+      'Email_Pembeli',
+      'ID_TKU_Pembeli',
+      'Barang_Jasa',
+      'Kode_Barang_Jasa',
+      'Satuan_Ukur',
+      'Jumlah_Barang_Jasa',
+      'Mata_Uang',
+      'DPP',
+      'DPP_Nilai_Lain',
+      'Tarif_Pajak_Persen',
+      'Label_Pajak',
+      'Nilai_Pajak',
+      'Total_Harga',
+      'PPnBM',
+      'Metode_Bayar',
+    ];
+    emptyColumns = [...CORETAX_CSV_EMPTY_COLUMNS];
+    lines.push(headers.map(csvCell).join(','));
+    let rowIdx = 1;
+    for (const grp of receiptMap.values()) {
+      const p = grp.pembeli || {};
+      const dppSen = Math.max(0, grp.total_sen - grp.pajak_sen);
+      lines.push([
+        rowIdx++,
+        grp.tanggal,
+        'Normal',
+        '', // Kode_Transaksi
+        '', // Keterangan_Tambahan
+        grp.no_struk,
+        grp.no_struk,
+        '', // Cap_Fasilitas
+        '', // ID_TKU_Penjual
+        pi.id.npwp || '',
+        pi.id.pkp ? 'PKP' : 'NON-PKP',
+        p.tax_id || '',
+        '', // Jenis_ID_Pembeli
+        '', // Negara_Pembeli
+        '', // Nomor_Dokumen_Pembeli
+        p.nama || '',
+        p.alamat || '',
+        '', // Email_Pembeli
+        '', // ID_TKU_Pembeli
+        grp.ringkas_item.join('; ').slice(0, 300),
+        '', // Kode_Barang_Jasa
+        '', // Satuan_Ukur
+        grp.item_count,
+        currency || 'IDR',
+        formatAmountCsv(dppSen, 'IDR'),
+        '', // DPP_Nilai_Lain
+        grp.pajak_persen,
+        grp.pajak_label,
+        formatAmountCsv(grp.pajak_sen, 'IDR'),
+        formatAmountCsv(grp.total_sen, 'IDR'),
+        '', // PPnBM
+        grp.bayar,
+      ].map(csvCell).join(','));
+    }
+  } else {
+    headers = [
+      'Invoice_Number',
+      'Invoice_Date',
+      'Invoice_Time',
+      'Invoice_Type_Code',
+      'Invoice_Category',
+      'Currency_Code',
+      'Supplier_Name',
+      'Supplier_TIN',
+      'Supplier_BRN_SSM',
+      'Supplier_SST_No',
+      'Supplier_MSIC_Code',
+      'Supplier_Business_Activity_Desc',
+      'Supplier_Address',
+      'Supplier_Email',
+      'Supplier_Phone',
+      'Buyer_Name',
+      'Buyer_TIN',
+      'Buyer_ID_Type',
+      'Buyer_ID_Number',
+      'Buyer_SST_No',
+      'Buyer_Address',
+      'Buyer_Email',
+      'Buyer_Phone',
+      'Item_Classification_Code',
+      'Item_Description',
+      'Quantity',
+      'Unit_Price',
+      'Subtotal_Excl_Tax',
+      'Tax_Type',
+      'Tax_Rate_Percent',
+      'Tax_Amount',
+      'Total_Incl_Tax',
+      'Payment_Mode',
+      'MyInvois_UUID',
+      'MyInvois_Submission_UID',
+      'MyInvois_Status',
+      'MyInvois_Validation_URL',
+    ];
+    emptyColumns = [...MYINVOIS_CSV_EMPTY_COLUMNS];
+    lines.push(headers.map(csvCell).join(','));
+    for (const grp of receiptMap.values()) {
+      if (isMalaysiaWajibEinvoice(negaraInfo.negara, grp.total_sen)) grp.einvoice_wajib = 1;
+      const isIndividual = grp.einvoice_minta === 1 || grp.einvoice_wajib === 1;
+      const p = grp.pembeli || {};
+      const exclSen = Math.max(0, grp.total_sen - grp.pajak_sen);
+      const sub = subByStruk.get(grp.no_struk) || {};
+      lines.push([
+        grp.no_struk,
+        grp.tanggal,
+        grp.waktu_lokal,
+        '01',
+        isIndividual ? 'INDIVIDUAL' : 'CONSOLIDATED',
+        currency || 'MYR',
+        supplierName,
+        pi.my.tin || '',
+        pi.my.ssm_brn || '',
+        pi.my.sst_no || '',
+        '', // Supplier_MSIC_Code
+        '', // Supplier_Business_Activity_Desc
+        '', // Supplier_Address
+        '', // Supplier_Email
+        supplierPhone,
+        p.nama || (isIndividual ? '' : 'General Public'),
+        p.tax_id || '',
+        '', // Buyer_ID_Type
+        '', // Buyer_ID_Number
+        '', // Buyer_SST_No
+        p.alamat || '',
+        '', // Buyer_Email
+        p.hp || '',
+        '', // Item_Classification_Code
+        grp.ringkas_item.join('; ').slice(0, 300),
+        grp.item_count,
+        grp.line_count === 1 ? formatAmountCsv(grp.single_unit_price_sen, 'MYR') : '',
+        formatAmountCsv(exclSen, 'MYR'),
+        grp.pajak_label,
+        grp.pajak_persen,
+        formatAmountCsv(grp.pajak_sen, 'MYR'),
+        formatAmountCsv(grp.total_sen, 'MYR'),
+        grp.bayar,
+        sub.uuid || '',
+        sub.submission_uid || '',
+        sub.status || '',
+        sub.validation_url || '',
+      ].map(csvCell).join(','));
+    }
+  }
+
+  const csv = '\uFEFF' + lines.join('\r\n') + '\r\n';
+  return {
+    ok: true,
+    status: 200,
+    template: templateName,
+    negara: negaraInfo.negara,
+    tanggal_awal: tglAwal,
+    tanggal_akhir: tglAkhir,
+    filename: `einvoice-${templateName}-${cleanKode.toLowerCase()}-${tglAwal}_${tglAkhir}.csv`,
+    csv,
+    jumlah_struk: receiptMap.size,
+    headers,
+    empty_columns: emptyColumns,
+  };
+}
+
 export {
   MY_EINVOICE_THRESHOLD_SEN,
+  MYINVOIS_CSV_EMPTY_COLUMNS,
+  CORETAX_CSV_EMPTY_COLUMNS,
   formatNoStruk,
   isValidBulan,
+  isValidYmd,
   getPreviousBulan,
   normalizePembeliData,
   normalizePajakIdentitas,
@@ -716,6 +1094,7 @@ export {
   handleEinvoiceTandai,
   handleEinvoiceRekap,
   handleEinvoiceRekapCsv,
+  handleEinvoiceExportTemplateCsv,
   handleEinvoiceReminder,
   csvCell,
 };
