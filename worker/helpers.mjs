@@ -7,6 +7,8 @@ const ALLOWED_CORS_ORIGINS = new Set([
 const ALLOWED_LOOPBACK_ORIGINS = new Set([
   'http://127.0.0.1:8787',
   'http://localhost:8787',
+  'http://127.0.0.1:3000',
+  'http://localhost:3000',
 ]);
 function json(obj, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(obj), {

@@ -334,6 +334,8 @@ async function startServer() {
     TELEGRAM_BOT_TOKEN: process.env.TELEGRAM_BOT_TOKEN || '',
     TELEGRAM_CHAT_ID: process.env.TELEGRAM_CHAT_ID || '',
     TELEGRAM_WEBHOOK_SECRET: process.env.TELEGRAM_WEBHOOK_SECRET || '',
+    GATEWAY_ENC_KEY: process.env.GATEWAY_ENC_KEY || '',
+    ALLOW_LOOPBACK_ORIGIN: process.env.ALLOW_LOOPBACK_ORIGIN || '',
   };
 
   const app = express();
@@ -349,7 +351,7 @@ async function startServer() {
   app.use('/api', async (req, res) => {
     try {
       const proto = (req.headers['x-forwarded-proto'] || req.protocol || 'http').toString().split(',')[0].trim();
-      const host = req.headers.host || 'localhost:' + PORT;
+      const host = (req.headers['x-forwarded-host'] || req.headers.host || 'localhost:' + PORT).toString().split(',')[0].trim();
       const fullUrl = proto + '://' + host + req.originalUrl;
 
       const headers = new Headers();
