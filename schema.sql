@@ -29,6 +29,13 @@ CREATE TABLE IF NOT EXISTS orders (
   komisi_nominal REAL NOT NULL DEFAULT 0,
   lunas_at TEXT NOT NULL DEFAULT '',
   modal_snapshot REAL,
+  no_struk TEXT NOT NULL DEFAULT '',
+  pajak_sen INTEGER NOT NULL DEFAULT 0,
+  pajak_label TEXT NOT NULL DEFAULT '',
+  pajak_persen REAL NOT NULL DEFAULT 0,
+  einvoice_minta INTEGER NOT NULL DEFAULT 0,
+  einvoice_wajib INTEGER NOT NULL DEFAULT 0,
+  einvoice_pembeli_json TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
@@ -37,6 +44,8 @@ CREATE INDEX IF NOT EXISTS idx_orders_kedai_meja_status_created ON orders (kedai
 CREATE INDEX IF NOT EXISTS idx_orders_kedai_status_created ON orders (kedai, status, created_at);
 CREATE INDEX IF NOT EXISTS idx_orders_kedai_created ON orders (kedai, created_at);
 CREATE INDEX IF NOT EXISTS idx_orders_kedai_menu_id ON orders (kedai, menu_id);
+CREATE INDEX IF NOT EXISTS idx_orders_kedai_struk ON orders (kedai, no_struk);
+CREATE INDEX IF NOT EXISTS idx_orders_kedai_einvoice ON orders (kedai, einvoice_minta, einvoice_wajib);
 
 -- 2. menus
 CREATE TABLE IF NOT EXISTS menus (
@@ -700,3 +709,30 @@ CREATE TABLE IF NOT EXISTS biaya (
 );
 CREATE INDEX IF NOT EXISTS idx_biaya_kedai_tgl ON biaya (kedai, tanggal, status);
 CREATE INDEX IF NOT EXISTS idx_biaya_kedai_kat ON biaya (kedai, kategori_kode, status);
+
+-- 40. struk_counter (nomor urut struk tetap per kedai)
+CREATE TABLE IF NOT EXISTS struk_counter (
+  kedai TEXT PRIMARY KEY,
+  last_no INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+
+-- 41. einvoice_struk_ref (menjaga beberapa item dalam satu checkout berbagi nomor struk yang sama)
+CREATE TABLE IF NOT EXISTS einvoice_struk_ref (
+  kedai TEXT NOT NULL,
+  checkout_key TEXT NOT NULL,
+  no_struk TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  PRIMARY KEY (kedai, checkout_key)
+);
+
+-- 42. einvoice_rekap_log (riwayat unduhan CSV rekap e-Invoice bulanan per kedai)
+CREATE TABLE IF NOT EXISTS einvoice_rekap_log (
+  id TEXT PRIMARY KEY,
+  kedai TEXT NOT NULL,
+  bulan TEXT NOT NULL,
+  downloaded_at TEXT NOT NULL,
+  oleh_nama TEXT NOT NULL DEFAULT '',
+  UNIQUE (kedai, bulan)
+);
+CREATE INDEX IF NOT EXISTS idx_einvoice_rekap_log_kedai ON einvoice_rekap_log (kedai, bulan);

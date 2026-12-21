@@ -175,6 +175,16 @@
         </div>
       </div>
 
+      <div class="card no-print hidden" id="bannerEinvoiceReminder" style="border-left:4px solid var(--accent,#d97706);background:var(--warning-soft,#fffbeb)">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+          <div>
+            <b data-i18n="einv_ingat_judul">Pengingat e-Invoice Bulanan</b>
+            <p id="bannerEinvoiceReminderText" class="muted" style="margin:4px 0 0;font-size:12.5px">-</p>
+          </div>
+          <button type="button" class="btn-primary" id="btnEinvoiceReminderDl" style="min-height:34px;padding:6px 12px;font-size:12.5px;white-space:nowrap" onclick="unduhEinvoiceBulanLaluDariBanner(this)" data-i18n="einv_ingat_btn">Unduh CSV Bulan Lalu</button>
+        </div>
+      </div>
+
       <div class="card no-print">
         <h2><span id="txtTanggal" data-i18n="tanggal">Tanggal</span> <span class="muted" id="labelTanggal" style="font-weight:500">-</span></h2>
         <div class="bos-grid" style="gap:10px">
@@ -340,6 +350,20 @@
           <div id="panelArusKas" class="hidden">
             <div id="laporanArusKasBody"></div>
           </div>
+        </div>
+
+        <div class="card" id="einvoiceRekapCard">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+            <h2 style="margin:0" data-i18n="einv_rekap_judul">Rekap Bulanan e-Invoice</h2>
+          </div>
+          <div class="row no-print" style="gap:6px;flex-wrap:wrap;margin-bottom:8px">
+            <input type="month" id="einvoiceBulanInput" style="flex:1;min-width:140px">
+            <button type="button" class="btn-ghost" style="min-height:34px;padding:6px 10px;font-size:12.5px" onclick="muatEinvoiceRekapBos()" data-i18n="einv_rekap_muat">Muat Rekap</button>
+            <button type="button" class="btn-primary" id="btnEinvoiceCsv" style="min-height:34px;padding:6px 12px;font-size:12.5px" onclick="unduhEinvoiceCsvBos(null, this)" data-i18n="einv_rekap_csv_btn">Unduh CSV</button>
+          </div>
+          <p class="muted" style="margin:0 0 8px;font-size:12px" data-i18n="einv_rekap_hint">CSV siap diunggah manual ke MyInvois atau diberikan ke akuntan.</p>
+          <p class="muted" id="einvoiceRekapStatus" style="margin:0 0 8px;font-size:12px"></p>
+          <div id="einvoiceRekapBody"></div>
         </div>
 
         <div class="card">
@@ -752,6 +776,30 @@
             <label style="display:flex;align-items:center;gap:8px;margin-top:8px;cursor:pointer"><input id="pajakServiceDineOnly" type="checkbox"> <span data-i18n="service_dine_only">Service charge hanya untuk Makan di Tempat (Dine-In)</span></label>
             <button class="btn-primary" id="btnSimpanPajak" onclick="simpanPajakBos(this)" style="width:100%;margin-top:10px" data-i18n="simpan_pajak">Simpan Pengaturan Pajak</button>
             <p class="muted" id="pajakInfo" style="margin:6px 0 0" data-i18n="pajak_nonaktif">Pajak: Nonaktif (0%)</p>
+          </div>
+
+          <div class="card" style="margin-bottom:0" id="cardEinvoicePajakBos">
+            <h2 data-i18n="einv_judul">Identitas Pajak &amp; e-Invoice</h2>
+            <p class="muted" style="margin:0 0 10px;font-size:12.5px" data-i18n="einv_sub">Siap untuk e-Invoice manual (belum sambung API LHDN/Coretax).</p>
+            <div id="einvoiceFieldsMY">
+              <label for="einvMyTin" data-i18n="einv_my_tin">TIN Kedai (LHDN)</label>
+              <input id="einvMyTin" type="text" maxlength="40" data-i18n-ph="einv_my_tin_ph" placeholder="Contoh: C12345678900">
+              <label for="einvMySsm" style="display:block;margin-top:8px" data-i18n="einv_my_ssm">No. SSM / BRN</label>
+              <input id="einvMySsm" type="text" maxlength="40" data-i18n-ph="einv_my_ssm_ph" placeholder="Contoh: 202001012345">
+              <label for="einvMySst" style="display:block;margin-top:8px" data-i18n="einv_my_sst">No. SST</label>
+              <input id="einvMySst" type="text" maxlength="40" data-i18n-ph="einv_my_sst_ph" placeholder="Contoh: W10-2401-32000001 (opsional)">
+            </div>
+            <div id="einvoiceFieldsID" class="hidden">
+              <label for="einvIdNpwp" data-i18n="einv_id_npwp">NPWP Kedai</label>
+              <input id="einvIdNpwp" type="text" maxlength="40" data-i18n-ph="einv_id_npwp_ph" placeholder="Contoh: 01.234.567.8-012.000">
+              <label for="einvIdPkp" style="display:block;margin-top:8px" data-i18n="einv_id_pkp">Status PKP (Pengusaha Kena Pajak)</label>
+              <select id="einvIdPkp">
+                <option value="0" data-i18n="einv_pkp_tidak">Bukan PKP</option>
+                <option value="1" data-i18n="einv_pkp_ya">PKP</option>
+              </select>
+            </div>
+            <button type="button" class="btn-primary" id="btnSimpanEinvoicePajak" onclick="simpanEinvoicePajakBos(this)" style="width:100%;margin-top:10px" data-i18n="einv_simpan_btn">Simpan Data Pajak</button>
+            <p class="muted" id="einvoicePajakInfo" style="margin:6px 0 0"></p>
           </div>
 
           <div class="card" style="margin-bottom:0" id="cardGatewayBos">

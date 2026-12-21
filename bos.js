@@ -897,6 +897,7 @@ if(mode === 'all' && typeof muatKomisiBos === 'function'){ muatKomisiBos(); }
 if(mode === 'all' && typeof muatHutangRingkasanBos === 'function'){ muatHutangRingkasanBos().catch(function(){}); }
 if(mode === 'all' && typeof muatAkunUangBos === 'function'){ muatAkunUangBos().catch(function(){}); }
 if(mode === 'all' && typeof muatKeuanganBos === 'function'){ muatKeuanganBos().catch(function(){}); }
+if(mode === 'all' && typeof muatEinvoiceBos === 'function'){ muatEinvoiceBos().catch(function(){}); }
 }catch(e){
 if(e && e.status === 401){
 let bc = document.getElementById('bosContent');
@@ -1273,7 +1274,7 @@ Object.keys(map).forEach(function(k){ var el=document.getElementById(map[k]); if
 ['sideDashboard','sideRakit','sideStok','sideGrow','sidePengaturan','sideLog','barDashboard','barRakit','barStok','barGrow','barPengaturan','barLog'].forEach(function(id){ var e=document.getElementById(id); if(e) e.classList.remove('active'); });
 var act={dashboard:['sideDashboard','barDashboard'],rakit:['sideRakit','barRakit'],stok:['sideStok','barStok'],grow:['sideGrow','barGrow'],pengaturan:['sidePengaturan','barPengaturan'],log:['sideLog','barLog']};
 (act[t]||[]).forEach(function(id){ var e=document.getElementById(id); if(e) e.classList.add('active'); });
-if(t === 'dashboard'){ hitungOmset(); if(typeof muatAbsensiBos === 'function') muatAbsensiBos(); if(typeof muatKomisiBos === 'function') muatKomisiBos(); if(typeof muatHutangRingkasanBos === 'function') muatHutangRingkasanBos().catch(function(){}); if(typeof muatAkunUangBos === 'function') muatAkunUangBos().catch(function(){}); if(typeof muatKeuanganBos === 'function') muatKeuanganBos().catch(function(){}); } if(t === 'rakit') renderRakit(); if(t === 'stok' && typeof window.muatRuangStok === 'function') window.muatRuangStok(); if(t === 'grow' && typeof window.muatRuangGrow === 'function') window.muatRuangGrow(); if(t === 'pengaturan'){ renderQR(); muatNegaraBos(); muatGatewayBos(); muatMasalahPembayaranBos(); muatLoyaltyBos(); } if(t === 'log') loadLogs();
+if(t === 'dashboard'){ hitungOmset(); if(typeof muatAbsensiBos === 'function') muatAbsensiBos(); if(typeof muatKomisiBos === 'function') muatKomisiBos(); if(typeof muatHutangRingkasanBos === 'function') muatHutangRingkasanBos().catch(function(){}); if(typeof muatAkunUangBos === 'function') muatAkunUangBos().catch(function(){}); if(typeof muatKeuanganBos === 'function') muatKeuanganBos().catch(function(){}); if(typeof muatEinvoiceBos === 'function') muatEinvoiceBos().catch(function(){}); } if(t === 'rakit') renderRakit(); if(t === 'stok' && typeof window.muatRuangStok === 'function') window.muatRuangStok(); if(t === 'grow' && typeof window.muatRuangGrow === 'function') window.muatRuangGrow(); if(t === 'pengaturan'){ renderQR(); muatNegaraBos(); muatGatewayBos(); muatMasalahPembayaranBos(); muatLoyaltyBos(); if(typeof muatEinvoiceConfigBos === 'function') muatEinvoiceConfigBos().catch(function(){}); } if(t === 'log') loadLogs();
 }
 async function terapkanTanggal(){
 let v = document.getElementById('filterTanggal').value;
@@ -7122,6 +7123,7 @@ async function terapkanGantiNegaraBos(btnEl){
     tampilTimezoneBos();
     tampilPajakBos();
     await muatGatewayBos();
+    if(typeof muatEinvoiceBos === 'function') await muatEinvoiceBos().catch(function(){});
     if(!document.getElementById('bosContent').classList.contains('hidden')) hitungOmset();
     let msg = TT('negara_diatur_ke','Negara kedai diatur ke ') + res.nama_negara + ' (' + res.kode_hp_label + ').';
     if(app.gateway_reset_aktif){
@@ -8482,4 +8484,255 @@ if(typeof window !== 'undefined'){
   window.bukaModalBatalBiaya = bukaModalBatalBiaya;
   window.tutupModalBatalBiaya = tutupModalBatalBiaya;
   window.konfirmBatalBiayaBos = konfirmBatalBiayaBos;
+}
+
+// ==========================================================
+// KESIAPAN E-INVOICE (Nomor 2 — tanpa sambung API LHDN/Coretax)
+// ==========================================================
+let einvoiceConfigBos = null;
+let einvoiceReminderBos = null;
+let einvoiceRekapBos = null;
+
+function _defaultBulanEinvoice(){
+  try{
+    let today = typeof tanggalJakartaHariIni === 'function' ? tanggalJakartaHariIni(0) : new Date().toISOString().slice(0, 10);
+    return today.slice(0, 7);
+  }catch(_){
+    return new Date().toISOString().slice(0, 7);
+  }
+}
+
+function toggleEinvoiceFieldsByNegara(negara){
+  let isId = String(negara || '').toUpperCase() === 'ID';
+  let myEl = document.getElementById('einvoiceFieldsMY');
+  let idEl = document.getElementById('einvoiceFieldsID');
+  if(myEl) myEl.classList.toggle('hidden', isId);
+  if(idEl) idEl.classList.toggle('hidden', !isId);
+}
+
+async function muatEinvoiceConfigBos(){
+  if(!KODE) return null;
+  try{
+    let res = await apiPost('/api/einvoice/config-get', { kode_warung: KODE });
+    if(res && res.ok){
+      einvoiceConfigBos = res;
+      toggleEinvoiceFieldsByNegara(res.negara);
+      let pi = res.pajak_identitas || { my: {}, id: {} };
+      let elMyTin = document.getElementById('einvMyTin'); if(elMyTin) elMyTin.value = (pi.my && pi.my.tin) || '';
+      let elMySsm = document.getElementById('einvMySsm'); if(elMySsm) elMySsm.value = (pi.my && pi.my.ssm_brn) || '';
+      let elMySst = document.getElementById('einvMySst'); if(elMySst) elMySst.value = (pi.my && pi.my.sst_no) || '';
+      let elIdNpwp = document.getElementById('einvIdNpwp'); if(elIdNpwp) elIdNpwp.value = (pi.id && pi.id.npwp) || '';
+      let elIdPkp = document.getElementById('einvIdPkp'); if(elIdPkp) elIdPkp.value = (pi.id && pi.id.pkp) ? '1' : '0';
+      let infoEl = document.getElementById('einvoicePajakInfo');
+      if(infoEl){
+        if(res.negara === 'ID'){
+          infoEl.textContent = (pi.id && pi.id.npwp ? ('NPWP: ' + pi.id.npwp + ' • ') : '') + ((pi.id && pi.id.pkp) ? TT('einv_pkp_ya', 'PKP') : TT('einv_pkp_tidak', 'Bukan PKP'));
+        }else{
+          let parts = [];
+          if(pi.my && pi.my.tin) parts.push('TIN: ' + pi.my.tin);
+          if(pi.my && pi.my.ssm_brn) parts.push('SSM/BRN: ' + pi.my.ssm_brn);
+          if(pi.my && pi.my.sst_no) parts.push('SST: ' + pi.my.sst_no);
+          infoEl.textContent = parts.length ? parts.join(' • ') : '-';
+        }
+      }
+      return res;
+    }
+  }catch(e){
+    let infoEl = document.getElementById('einvoicePajakInfo');
+    if(infoEl) infoEl.textContent = (e && e.message) || TT('gagal', 'Gagal');
+  }
+  return null;
+}
+
+async function simpanEinvoicePajakBos(btnEl){
+  let btn = resolveActionBtn(btnEl, 'btnSimpanEinvoicePajak');
+  let my = {
+    tin: ((document.getElementById('einvMyTin') || {}).value || '').trim(),
+    ssm_brn: ((document.getElementById('einvMySsm') || {}).value || '').trim(),
+    sst_no: ((document.getElementById('einvMySst') || {}).value || '').trim(),
+  };
+  let id = {
+    npwp: ((document.getElementById('einvIdNpwp') || {}).value || '').trim(),
+    pkp: ((document.getElementById('einvIdPkp') || {}).value || '0') === '1',
+  };
+  setBtnBusy(btn, true, TT('bos_menyimpan', 'Menyimpan...'));
+  try{
+    let res = await apiPost('/api/einvoice/config-save', { kode_warung: KODE, my, id });
+    if(!res || !res.ok) throw new Error((res && res.error) || TT('gagal', 'Gagal'));
+    await muatEinvoiceConfigBos();
+    tampilFeedbackBos('success', TT('einv_simpan_ok', 'Data pajak kedai disimpan.'));
+  }catch(e){
+    tanganiErrorBos(e, TT('gagal', 'Gagal'), btn);
+  }finally{
+    setBtnBusy(btn, false);
+  }
+}
+
+async function muatEinvoiceReminderBos(){
+  let banner = document.getElementById('bannerEinvoiceReminder');
+  if(!KODE || !banner) return null;
+  try{
+    let res = await apiPost('/api/einvoice/reminder', { kode_warung: KODE });
+    einvoiceReminderBos = res;
+    if(res && res.ok && res.show){
+      let txt = document.getElementById('bannerEinvoiceReminderText');
+      if(txt){
+        let tpl = TT('einv_ingat_desc', 'Rekap e-Invoice bulan lalu ({bulan}) belum diunduh. Silakan unduh CSV sebelum tanggal 7.');
+        txt.textContent = tpl.replace('{bulan}', res.bulan_lalu || '-');
+      }
+      banner.classList.remove('hidden');
+    }else{
+      banner.classList.add('hidden');
+    }
+    return res;
+  }catch(_){
+    banner.classList.add('hidden');
+    return null;
+  }
+}
+
+function _renderEinvoiceReceiptListHtml(items, emptyText, isSeparated){
+  if(!Array.isArray(items) || !items.length){
+    return `<p class="muted" style="margin:4px 0;font-size:12.5px">${esc(emptyText)}</p>`;
+  }
+  return items.map(r => {
+    let badges = '';
+    if(isSeparated){
+      if(r.einvoice_wajib){
+        badges += ` <span class="tag" style="font-size:10px;background:#fef2f2;color:#b91c1c">${esc(TT('einv_rekap_alasan_wajib', 'Wajib > RM10.000'))}</span>`;
+      }
+      if(r.einvoice_minta){
+        badges += ` <span class="tag" style="font-size:10px;background:#eef2ff;color:#3730a3">${esc(TT('einv_rekap_alasan_minta', 'Diminta'))}</span>`;
+      }
+    }
+    let pembeliLine = '';
+    if(r.pembeli && (r.pembeli.nama || r.pembeli.tax_id || r.pembeli.hp)){
+      let pParts = [];
+      if(r.pembeli.nama) pParts.push(r.pembeli.nama);
+      if(r.pembeli.tax_id) pParts.push(r.pembeli.tax_id);
+      if(r.pembeli.hp) pParts.push(r.pembeli.hp);
+      if(r.pembeli.alamat) pParts.push(r.pembeli.alamat);
+      pembeliLine = `<div class="muted" style="font-size:11.5px;margin-top:2px">${esc(pParts.join(' • '))}</div>`;
+    }
+    let pajakTxt = r.pajak_sen > 0 ? (` • ${esc(r.pajak_label || 'Pajak')} ${esc(FM(r.pajak))}`) : '';
+    return `<div class="list-item" style="justify-content:space-between;align-items:flex-start;padding:6px 8px;gap:8px">
+      <div style="min-width:0">
+        <div><b class="num">${esc(r.no_struk)}</b> <span class="muted" style="font-size:11.5px">${esc(r.tanggal)}</span>${badges}</div>
+        ${pembeliLine}
+      </div>
+      <div style="text-align:right;white-space:nowrap">
+        <b class="num">${esc(FM(r.total))}</b>
+        <div class="muted num" style="font-size:11px">${esc(r.bayar || '-')}${pajakTxt}</div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function renderEinvoiceRekapBos(data){
+  let body = document.getElementById('einvoiceRekapBody');
+  let stEl = document.getElementById('einvoiceRekapStatus');
+  if(!body) return;
+  if(!data || !data.ok){
+    body.innerHTML = `<p class="muted" style="margin:0">${esc(TT('einv_rekap_kosong', 'Belum ada struk selesai pada bulan ini.'))}</p>`;
+    return;
+  }
+  if(stEl){
+    if(data.downloaded_at){
+      stEl.textContent = TT('einv_rekap_sudah_dl', 'CSV diunduh pada') + ' ' + formatWaktuRiwayatStok(data.downloaded_at);
+    }else{
+      stEl.textContent = TT('einv_rekap_belum_dl', 'CSV bulan ini belum diunduh.');
+    }
+  }
+  let con = data.consolidated || { jumlah_struk: 0, total_penjualan: 0, total_pajak: 0, items: [] };
+  let ind = data.individual || { jumlah_struk: 0, total_penjualan: 0, total_pajak: 0, items: [] };
+  body.innerHTML = `
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin-bottom:10px">
+      <div style="padding:8px;border:1px solid var(--line-soft);border-radius:8px"><small class="muted">${esc(TT('einv_rekap_total_jual', 'Total Penjualan'))}</small><div class="num" style="font-weight:800">${esc(FM(data.total_penjualan))}</div></div>
+      <div style="padding:8px;border:1px solid var(--line-soft);border-radius:8px"><small class="muted">${esc(TT('einv_rekap_total_pajak', 'Total Pajak'))}</small><div class="num" style="font-weight:800">${esc(FM(data.total_pajak))}</div></div>
+      <div style="padding:8px;border:1px solid var(--line-soft);border-radius:8px"><small class="muted">${esc(TT('einv_rekap_jml_struk', 'Jml Struk'))}</small><div class="num" style="font-weight:800">${esc(String(data.jumlah_struk || 0))}</div></div>
+    </div>
+    <div style="margin-top:8px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px">
+        <b style="font-size:13px">${esc(TT('einv_rekap_terpisah', 'Permintaan / Wajib e-Invoice (Terpisah)'))}</b>
+        <span class="tag num" style="font-size:11px">${esc(String(ind.jumlah_struk || 0))} • ${esc(FM(ind.total_penjualan || 0))}</span>
+      </div>
+      <div style="max-height:200px;overflow:auto">${_renderEinvoiceReceiptListHtml(ind.items, TT('einv_rekap_terpisah_kosong', 'Tidak ada permintaan atau transaksi wajib e-Invoice pada bulan ini.'), true)}</div>
+    </div>
+    <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line-soft)">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px">
+        <b style="font-size:13px">${esc(TT('einv_rekap_gabungan', 'Rekap Gabungan'))}</b>
+        <span class="tag num" style="font-size:11px">${esc(String(con.jumlah_struk || 0))} • ${esc(FM(con.total_penjualan || 0))}</span>
+      </div>
+      <div style="max-height:200px;overflow:auto">${_renderEinvoiceReceiptListHtml(con.items, TT('einv_rekap_gabungan_kosong', 'Tidak ada struk gabungan pada bulan ini.'), false)}</div>
+    </div>
+  `;
+}
+
+async function muatEinvoiceRekapBos(bulanArg){
+  if(!KODE) return null;
+  let inp = document.getElementById('einvoiceBulanInput');
+  let bulan = (bulanArg && /^\d{4}-\d{2}$/.test(bulanArg)) ? bulanArg : ((inp && inp.value) || _defaultBulanEinvoice());
+  if(inp && !inp.value) inp.value = bulan;
+  try{
+    let res = await apiPost('/api/einvoice/rekap', { kode_warung: KODE, bulan });
+    einvoiceRekapBos = res;
+    renderEinvoiceRekapBos(res);
+    return res;
+  }catch(e){
+    let body = document.getElementById('einvoiceRekapBody');
+    if(body) body.innerHTML = `<p class="muted text-danger" style="margin:0">${esc((e && e.message) || TT('gagal', 'Gagal'))}</p>`;
+    return null;
+  }
+}
+
+async function unduhEinvoiceCsvBos(bulanArg, btnEl){
+  let btn = resolveActionBtn(btnEl, 'btnEinvoiceCsv');
+  let inp = document.getElementById('einvoiceBulanInput');
+  let bulan = (bulanArg && /^\d{4}-\d{2}$/.test(bulanArg)) ? bulanArg : ((inp && inp.value) || _defaultBulanEinvoice());
+  if(btn) setBtnBusy(btn, true, TT('memproses', 'Memproses...'));
+  try{
+    let res = await apiPost('/api/einvoice/rekap-csv', { kode_warung: KODE, bulan });
+    if(!res || !res.ok || typeof res.csv !== 'string') throw new Error((res && res.error) || TT('gagal', 'Gagal'));
+    let blob = new Blob([res.csv], { type: 'text/csv;charset=utf-8;' });
+    let url = URL.createObjectURL(blob);
+    let a = document.createElement('a');
+    a.href = url;
+    a.download = res.filename || ('einvoice-' + bulan + '.csv');
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function(){ URL.revokeObjectURL(url); }, 1000);
+    await Promise.all([muatEinvoiceRekapBos(bulan), muatEinvoiceReminderBos()]);
+    tampilFeedbackBos('success', TT('einv_rekap_csv_ok', 'CSV rekap e-Invoice berhasil diunduh.'));
+  }catch(e){
+    tanganiErrorBos(e, TT('gagal', 'Gagal'), btn);
+  }finally{
+    if(btn) setBtnBusy(btn, false);
+  }
+}
+
+async function unduhEinvoiceBulanLaluDariBanner(btnEl){
+  let bl = einvoiceReminderBos && einvoiceReminderBos.bulan_lalu;
+  if(!bl) return;
+  let inp = document.getElementById('einvoiceBulanInput');
+  if(inp) inp.value = bl;
+  await unduhEinvoiceCsvBos(bl, btnEl);
+}
+
+async function muatEinvoiceBos(){
+  await Promise.all([
+    muatEinvoiceConfigBos(),
+    muatEinvoiceReminderBos(),
+    muatEinvoiceRekapBos(),
+  ]);
+}
+
+if(typeof window !== 'undefined'){
+  window.muatEinvoiceConfigBos = muatEinvoiceConfigBos;
+  window.simpanEinvoicePajakBos = simpanEinvoicePajakBos;
+  window.muatEinvoiceReminderBos = muatEinvoiceReminderBos;
+  window.muatEinvoiceRekapBos = muatEinvoiceRekapBos;
+  window.unduhEinvoiceCsvBos = unduhEinvoiceCsvBos;
+  window.unduhEinvoiceBulanLaluDariBanner = unduhEinvoiceBulanLaluDariBanner;
+  window.muatEinvoiceBos = muatEinvoiceBos;
 }

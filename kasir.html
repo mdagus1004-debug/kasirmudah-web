@@ -138,6 +138,18 @@
               <p class="muted num" id="kasirRedeemInfo" style="margin:4px 0 0;font-size:12px">-</p>
             </div>
           </div>
+          <div id="kasirEinvoiceBox" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line-soft)">
+            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:700;font-size:13px">
+              <input id="kasirEinvoiceMinta" type="checkbox" onchange="toggleEinvoiceKasir()">
+              <span data-i18n="einv_minta_lbl">Pelanggan minta e-Invoice</span>
+            </label>
+            <div id="kasirEinvoiceFields" class="hidden" style="margin-top:8px;display:none;flex-direction:column;gap:6px">
+              <input id="kasirEinvoiceNama" type="text" maxlength="120" data-i18n-ph="einv_pembeli_nama_ph" placeholder="Nama lengkap / perusahaan">
+              <input id="kasirEinvoiceTaxId" type="text" maxlength="40" data-i18n-ph="einv_pembeli_tax_my" placeholder="TIN Pembeli (opsional)">
+              <input id="kasirEinvoiceAlamat" type="text" maxlength="250" data-i18n-ph="einv_pembeli_alamat_ph" placeholder="Alamat tagihan (opsional)">
+              <input id="kasirEinvoiceHp" type="tel" maxlength="30" data-i18n-ph="einv_pembeli_hp_ph" placeholder="Contoh: 0123456789">
+            </div>
+          </div>
           <p class="toast-msg" id="kasirMsg"></p>
         </div>
 

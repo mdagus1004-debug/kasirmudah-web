@@ -24,6 +24,7 @@ import { handleCabangMenuPreview, handleCabangMenuSync } from './worker/sinkron-
 import { handleSupplierList, handleSupplierSave, handleSupplierToggle, handlePembelianList, handlePembelianSimpan, handlePembelianBatal, handlePembelianBayar, handlePembelianBayarBatal, handleHutangRingkasan } from './worker/pembelian.mjs';
 import { ensureAkunTables, buildOrderSaleMutasiStmts, prepareMutasiCancelByRef, handleAkunList, handleAkunSave, handleAkunToggle, handleAkunMutasiList, handleAkunTransfer, handleAkunTransferBatal, handleAkunMutasiEditBlocked } from './worker/akun.mjs';
 import { handleBiayaKategoriList, handleBiayaKategoriSave, handleBiayaList, handleBiayaSimpan, handleBiayaBatal, handleLaporanLabaRugi, handleLaporanArusKas } from './worker/keuangan.mjs';
+import { applyEinvoiceOnOrderFinish, handleEinvoiceConfigGet, handleEinvoiceConfigSave, handleEinvoiceTandai, handleEinvoiceRekap, handleEinvoiceRekapCsv, handleEinvoiceReminder } from './worker/einvoice.mjs';
 
 const OTP_TTL_MS = 5 * 60 * 1000;
 const OTP_MAX_ATTEMPTS = 5;
@@ -5732,7 +5733,31 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           }
           throw err;
         }
-        const created = await getD1RowById(env, 'orders', rid);
+        let created = await getD1RowById(env, 'orders', rid);
+        if (status === 'selesai' && created) {
+          try {
+            const createAmtSen = Math.round((Number(created.total) || 0) * 100);
+            const createTaxSen = Math.round((Number(pricing && pricing.pajakNilai) || 0) * 100);
+            const einvCreateRes = await applyEinvoiceOnOrderFinish(env, {
+              kedai: auth.kode,
+              orderId: rid,
+              existingNoStruk: String(created.no_struk || ''),
+              checkoutKey: String(body?.checkout_key || body?.struk_key || ''),
+              totalSen: createAmtSen,
+              pajakSen: createTaxSen,
+              pajakLabel: String((pricing && pricing.pajakLabel) || ''),
+              pajakPersen: Number(pricing && pricing.pajakPersen) || 0,
+              einvoiceMinta: body?.einvoice_minta ?? raw?.einvoice_minta,
+              einvoicePembeli: body?.einvoice_pembeli ?? raw?.einvoice_pembeli,
+              now,
+            });
+            if (einvCreateRes) {
+              created = await getD1RowById(env, 'orders', rid) || created;
+            }
+          } catch (eiErr) {
+            console.warn('einvoice order create selesai gagal:', eiErr && eiErr.message);
+          }
+        }
         broadcastToKedai(env, ctx, auth.kode, 'order_created', created, ALL_SHOP_ROLES);
         if (priceAdjusted) {
           broadcastToKedai(env, ctx, auth.kode, 'log_created', {
@@ -5773,6 +5798,8 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           selisihTotal,
           pricing,
         };
+        if (created && created.no_struk) resp.no_struk = created.no_struk;
+        if (created && Number(created.einvoice_wajib) === 1) resp.einvoice_wajib = 1;
         if (versiMenuOrder !== null) resp.versi_menu = versiMenuOrder;
         if (priceNotice) resp.priceNotice = priceNotice;
         if (issuedMejaToken) resp.meja_session_token = issuedMejaToken;
@@ -6377,8 +6404,31 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             await d1Run(env, 'UPDATE orders SET ' + sets.join(', ') + ' WHERE id = ?', vals);
           }
         }
-        const updated = await getD1RowById(env, 'orders', id);
+        let updated = await getD1RowById(env, 'orders', id);
+        let einvUpdRes = null;
         if (isFinishing && updated) {
+          try {
+            const amtSen = Math.round((Number(updated.total) || 0) * 100);
+            const taxSen = Math.round((Number(pricingSnapshot && pricingSnapshot.pajakNilai) || 0) * 100);
+            einvUpdRes = await applyEinvoiceOnOrderFinish(env, {
+              kedai: auth.kode,
+              orderId: id,
+              existingNoStruk: String(existing.no_struk || updated.no_struk || ''),
+              checkoutKey: String(body?.checkout_key || body?.struk_key || raw?.checkout_key || ''),
+              totalSen: amtSen,
+              pajakSen: taxSen,
+              pajakLabel: String((pricingSnapshot && pricingSnapshot.pajakLabel) || ''),
+              pajakPersen: Number(pricingSnapshot && pricingSnapshot.pajakPersen) || 0,
+              einvoiceMinta: body?.einvoice_minta ?? raw?.einvoice_minta,
+              einvoicePembeli: body?.einvoice_pembeli ?? raw?.einvoice_pembeli,
+              now,
+            });
+            if (einvUpdRes) {
+              updated = await getD1RowById(env, 'orders', id) || updated;
+            }
+          } catch (eiErr) {
+            console.warn('einvoice order selesai gagal:', eiErr && eiErr.message);
+          }
           try {
             const amtSen = Math.round((Number(updated.total) || 0) * 100);
             if (amtSen > 0) {
@@ -6466,6 +6516,13 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           };
         }
         const resp = { ok: true, row: auth.role === 'bos' ? updated : stripKomisiFromOrder(updated) };
+        if (einvUpdRes) {
+          resp.no_struk = einvUpdRes.no_struk;
+          resp.einvoice_wajib = einvUpdRes.einvoice_wajib;
+        } else if (updated && updated.no_struk) {
+          resp.no_struk = updated.no_struk;
+          resp.einvoice_wajib = Number(updated.einvoice_wajib) === 1 ? 1 : 0;
+        }
         if (isAlreadyVerifiedRetry) resp.alreadyVerified = true;
         if (verifyMeta) resp.paksa = verifyMeta.paksa;
         if (pricingSnapshot) {
@@ -7107,10 +7164,35 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           }
           throw err;
         }
-        const [originalRow, createdSplitRaw] = await Promise.all([
+        const [originalRow, createdSplitBase] = await Promise.all([
           getD1RowById(env, 'orders', id),
           getD1RowById(env, 'orders', splitRid),
         ]);
+        let createdSplitRaw = createdSplitBase;
+        let einvSplitRes = null;
+        if (createdSplitRaw) {
+          try {
+            const splitTaxSen = Math.round((Number(paidPricing && paidPricing.pajakNilai) || 0) * 100);
+            einvSplitRes = await applyEinvoiceOnOrderFinish(env, {
+              kedai: auth.kode,
+              orderId: splitRid,
+              existingNoStruk: String(createdSplitRaw.no_struk || ''),
+              checkoutKey: String(body?.checkout_key || body?.struk_key || splitPayRef || ''),
+              totalSen: paidTotalAfterRedeemSen,
+              pajakSen: splitTaxSen,
+              pajakLabel: String((paidPricing && paidPricing.pajakLabel) || ''),
+              pajakPersen: Number(paidPricing && paidPricing.pajakPersen) || 0,
+              einvoiceMinta: body?.einvoice_minta,
+              einvoicePembeli: body?.einvoice_pembeli,
+              now,
+            });
+            if (einvSplitRes) {
+              createdSplitRaw = await getD1RowById(env, 'orders', splitRid) || createdSplitRaw;
+            }
+          } catch (eiErr) {
+            console.warn('einvoice split gagal:', eiErr && eiErr.message);
+          }
+        }
         const createdSplit = createdSplitRaw && splitMixedParts.length
           ? (await attachPaymentPartsToOrders(env, auth.kode, [createdSplitRaw]))[0]
           : createdSplitRaw;
@@ -7146,6 +7228,10 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           };
         }
         const splitResp = { ok: true, originalRow, row: createdSplit, serverRecalculated: true, pricing: paidPricing };
+        if (einvSplitRes) {
+          splitResp.no_struk = einvSplitRes.no_struk;
+          splitResp.einvoice_wajib = einvSplitRes.einvoice_wajib;
+        }
         if (splitMixedParts.length) splitResp.payment_parts = createdSplit && createdSplit.payment_parts ? createdSplit.payment_parts : splitMixedParts;
         if (splitLoyaltyRes && (splitLoyaltyRes.earned > 0 || splitLoyaltyRes.redeemed > 0 || splitLoyaltyRes.duplicate_count > 0)) {
           splitResp.loyalty = splitLoyaltyRes;
@@ -7493,6 +7579,33 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           throw bErr;
         }
 
+        let mixedNoStruk = '';
+        let mixedWajib = 0;
+        const mixedCheckoutKey = String(body?.checkout_key || body?.struk_key || payRef || '').trim();
+        for (const p of prepared) {
+          try {
+            const pTaxSen = Math.round((Number(p.pricing && p.pricing.pajakNilai) || 0) * 100);
+            const eiRes = await applyEinvoiceOnOrderFinish(env, {
+              kedai: auth.kode,
+              orderId: p.id,
+              existingNoStruk: String(p.existing.no_struk || ''),
+              checkoutKey: mixedCheckoutKey,
+              totalSen: p.afterTotalSen,
+              pajakSen: pTaxSen,
+              pajakLabel: String((p.pricing && p.pricing.pajakLabel) || ''),
+              pajakPersen: Number(p.pricing && p.pricing.pajakPersen) || 0,
+              einvoiceMinta: body?.einvoice_minta,
+              einvoicePembeli: body?.einvoice_pembeli,
+              now,
+            });
+            if (eiRes) {
+              if (!mixedNoStruk) mixedNoStruk = eiRes.no_struk;
+              if (eiRes.einvoice_wajib === 1) mixedWajib = 1;
+            }
+          } catch (eiErr) {
+            console.warn('einvoice pay-mixed gagal:', eiErr && eiErr.message);
+          }
+        }
         const freshMap = await getD1RowsByIds(env, 'orders', prepared.map((p) => p.id));
         const freshRows = prepared.map((p) => freshMap.get(p.id)).filter(Boolean);
         const enrichedRows = await attachPaymentPartsToOrders(env, auth.kode, freshRows);
@@ -7545,6 +7658,10 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           payment_parts: normParts.parts,
           rows: enrichedRows,
         };
+        if (mixedNoStruk) {
+          mixedResp.no_struk = mixedNoStruk;
+          mixedResp.einvoice_wajib = mixedWajib;
+        }
         if (mixedLoyaltyRes) mixedResp.loyalty = mixedLoyaltyRes;
         return json(mixedResp);
       }
@@ -8874,6 +8991,63 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
         const res = await handleLaporanArusKas(env, auth, body);
+        return json(res, res.status || (res.ok ? 200 : 400));
+      }
+
+      // KESIAPAN E-INVOICE (Nomor 2 — tanpa sambung API LHDN/Coretax dulu)
+      if (path === '/api/einvoice/config-get' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ALL_SHOP_ROLES);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const res = await handleEinvoiceConfigGet(env, auth);
+        return json(res, res.status || (res.ok ? 200 : 400));
+      }
+      if (path === '/api/einvoice/config-save' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const res = await handleEinvoiceConfigSave(env, auth, body);
+        if (res.ok) broadcastToKedai(env, ctx, auth.kode, 'setting_changed', { keyPrefix: 'einvoice_pajak' }, ALL_SHOP_ROLES);
+        return json(res, res.status || (res.ok ? 200 : 400));
+      }
+      if (path === '/api/einvoice/tandai' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos', 'kasir']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const res = await handleEinvoiceTandai(env, auth, body);
+        return json(res, res.status || (res.ok ? 200 : 400));
+      }
+      if (path === '/api/einvoice/rekap' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const res = await handleEinvoiceRekap(env, auth, body);
+        return json(res, res.status || (res.ok ? 200 : 400));
+      }
+      if (path === '/api/einvoice/rekap-csv' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const res = await handleEinvoiceRekapCsv(env, auth, body);
+        return json(res, res.status || (res.ok ? 200 : 400));
+      }
+      if (path === '/api/einvoice/reminder' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const res = await handleEinvoiceReminder(env, auth);
         return json(res, res.status || (res.ok ? 200 : 400));
       }
 

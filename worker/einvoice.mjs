@@ -1,0 +1,721 @@
+// worker/einvoice.mjs - e-Invoice readiness (no external LHDN/Coretax API calls)
+// Covers: shop tax identity (MY/ID), immutable sequential receipt numbers, buyer e-Invoice flag,
+// Malaysia > RM 10,000 mandatory flag, monthly recap & safe CSV export, and MY day 1-7 reminder.
+import { makeRowIdSafe, formatYmdInTz, localWallTimeToUtcIso, parseJsonSafe, roundSen } from './helpers.mjs';
+import { d1All, d1First, d1Run } from './d1.mjs';
+import { getActorFromAuth } from './auth.mjs';
+import { getShopNegara, getShopTimezone, getShopCurrency } from './toko.mjs';
+
+const MY_EINVOICE_THRESHOLD_SEN = 1000000; // RM 10.000,00 (di atas RM 10.000 wajib e-Invoice)
+const EINVOICE_PAJAK_PREFIX = 'einvoice_pajak_';
+const _einvoiceTablesReady = new WeakSet();
+
+function formatNoStruk(seq) {
+  const n = Math.max(1, Math.floor(Number(seq) || 0));
+  return 'STR-' + String(n).padStart(6, '0');
+}
+
+function isValidBulan(str) {
+  return /^\d{4}-(0[1-9]|1[0-2])$/.test(String(str || '').trim());
+}
+
+function getPreviousBulan(ym) {
+  if (!isValidBulan(ym)) return '';
+  const [yStr, mStr] = ym.split('-');
+  let y = Number(yStr);
+  let m = Number(mStr) - 1;
+  if (m < 1) {
+    m = 12;
+    y -= 1;
+  }
+  return `${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}`;
+}
+
+function getNextBulan(ym) {
+  if (!isValidBulan(ym)) return '';
+  const [yStr, mStr] = ym.split('-');
+  let y = Number(yStr);
+  let m = Number(mStr) + 1;
+  if (m > 12) {
+    m = 1;
+    y += 1;
+  }
+  return `${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}`;
+}
+
+function sanitizeText(raw, maxLen) {
+  return String(raw ?? '').replace(/[\r\n]+/g, ' ').trim().slice(0, maxLen);
+}
+
+function normalizePembeliData(raw) {
+  const obj = typeof raw === 'string' ? parseJsonSafe(raw, {}) : (raw && typeof raw === 'object' ? raw : {});
+  const nama = sanitizeText(obj.nama ?? obj.name, 120);
+  const taxId = sanitizeText(obj.tax_id ?? obj.tin ?? obj.npwp ?? obj.tin_npwp, 40);
+  const alamat = sanitizeText(obj.alamat ?? obj.address, 250);
+  const hp = sanitizeText(obj.hp ?? obj.phone ?? obj.tel, 30);
+  return { nama, tax_id: taxId, alamat, hp };
+}
+
+function normalizePajakIdentitas(raw) {
+  const obj = raw && typeof raw === 'object' ? raw : {};
+  const myRaw = (obj.my && typeof obj.my === 'object') ? obj.my : obj;
+  const idRaw = (obj.id && typeof obj.id === 'object') ? obj.id : obj;
+  return {
+    my: {
+      tin: sanitizeText(myRaw.tin ?? myRaw.my_tin, 40),
+      ssm_brn: sanitizeText(myRaw.ssm_brn ?? myRaw.ssm ?? myRaw.brn ?? myRaw.my_ssm_brn, 40),
+      sst_no: sanitizeText(myRaw.sst_no ?? myRaw.sst ?? myRaw.my_sst_no, 40),
+    },
+    id: {
+      npwp: sanitizeText(idRaw.npwp ?? idRaw.id_npwp, 40),
+      pkp: Boolean(idRaw.pkp === true || idRaw.pkp === 1 || idRaw.pkp === '1' || idRaw.pkp === 'true' || idRaw.status_pkp === 'pkp'),
+    },
+  };
+}
+
+function isMalaysiaWajibEinvoice(negara, totalSen) {
+  return String(negara || '').trim().toUpperCase() === 'MY' && Math.round(Number(totalSen) || 0) > MY_EINVOICE_THRESHOLD_SEN;
+}
+
+function computeEinvoiceReminderState({ negara, todayYmd, lastMonthDownloaded }) {
+  const safeNegara = String(negara || '').trim().toUpperCase();
+  const safeToday = String(todayYmd || '').trim();
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(safeToday) ? Number(safeToday.slice(8, 10)) : 0;
+  const bulanSekarang = /^\d{4}-\d{2}-\d{2}$/.test(safeToday) ? safeToday.slice(0, 7) : '';
+  const bulanLalu = getPreviousBulan(bulanSekarang);
+  const inWindow = day >= 1 && day <= 7;
+  const downloaded = Boolean(lastMonthDownloaded);
+  const show = safeNegara === 'MY' && inWindow && Boolean(bulanLalu) && !downloaded;
+  return {
+    show,
+    negara: safeNegara,
+    today: safeToday,
+    day,
+    in_window: inWindow,
+    bulan_lalu: bulanLalu,
+    downloaded,
+    downloaded_at: lastMonthDownloaded || '',
+  };
+}
+
+async function ensureEinvoiceTables(env) {
+  if (!env || !env.DB) return;
+  if (_einvoiceTablesReady.has(env.DB)) return;
+  const ddl = [
+    `CREATE TABLE IF NOT EXISTS struk_counter (
+      kedai TEXT PRIMARY KEY,
+      last_no INTEGER NOT NULL DEFAULT 0,
+      updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+    )`,
+    `CREATE TABLE IF NOT EXISTS einvoice_struk_ref (
+      kedai TEXT NOT NULL,
+      checkout_key TEXT NOT NULL,
+      no_struk TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+      PRIMARY KEY (kedai, checkout_key)
+    )`,
+    `CREATE TABLE IF NOT EXISTS einvoice_rekap_log (
+      id TEXT PRIMARY KEY,
+      kedai TEXT NOT NULL,
+      bulan TEXT NOT NULL,
+      downloaded_at TEXT NOT NULL,
+      oleh_nama TEXT NOT NULL DEFAULT '',
+      UNIQUE (kedai, bulan)
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_einvoice_rekap_log_kedai ON einvoice_rekap_log (kedai, bulan)`,
+  ];
+  for (const sql of ddl) {
+    await env.DB.prepare(sql).run();
+  }
+  _einvoiceTablesReady.add(env.DB);
+}
+
+async function getEinvoicePajakConfig(env, kedai) {
+  const cleanKode = String(kedai || '').trim().toUpperCase();
+  const negaraInfo = await getShopNegara(env, cleanKode);
+  let stored = {};
+  if (cleanKode && env?.DB) {
+    try {
+      const row = await d1First(env, 'settings', 'SELECT value FROM settings WHERE "key" = ? LIMIT 1', [EINVOICE_PAJAK_PREFIX + cleanKode]);
+      if (row && row.value) {
+        const parsed = parseJsonSafe(row.value, {});
+        if (parsed && typeof parsed === 'object') stored = parsed;
+      }
+    } catch (_) {}
+  }
+  const normalized = normalizePajakIdentitas(stored);
+  return {
+    kedai: cleanKode,
+    negara: negaraInfo.negara,
+    nama_negara: negaraInfo.nama_negara,
+    pajak_identitas: normalized,
+    ambang_wajib_my_sen: MY_EINVOICE_THRESHOLD_SEN,
+    ambang_wajib_my: MY_EINVOICE_THRESHOLD_SEN / 100,
+    updated_at: String(stored.updated_at || ''),
+  };
+}
+
+async function allocateNextNoStruk(env, kedai, checkoutKey = '', now = new Date().toISOString()) {
+  const cleanKode = String(kedai || '').trim().toUpperCase();
+  if (!cleanKode || !env?.DB) return '';
+  await ensureEinvoiceTables(env);
+  const cleanKey = sanitizeText(checkoutKey, 80);
+
+  if (cleanKey) {
+    const existingRef = await d1First(
+      env,
+      'einvoice_struk_ref',
+      'SELECT no_struk FROM einvoice_struk_ref WHERE kedai = ? AND checkout_key = ? LIMIT 1',
+      [cleanKode, cleanKey]
+    );
+    if (existingRef && existingRef.no_struk) {
+      return String(existingRef.no_struk);
+    }
+  }
+
+  // Atomic monotonic increment per shop (compatible with D1 & SQLite without RETURNING)
+  const batchRes = await env.DB.batch([
+    env.DB.prepare('INSERT OR IGNORE INTO struk_counter (kedai, last_no, updated_at) VALUES (?, 0, ?)').bind(cleanKode, now),
+    env.DB.prepare('UPDATE struk_counter SET last_no = last_no + 1, updated_at = ? WHERE kedai = ?').bind(now, cleanKode),
+    env.DB.prepare('SELECT last_no FROM struk_counter WHERE kedai = ? LIMIT 1').bind(cleanKode),
+  ]);
+  const seqRows = batchRes && batchRes[2] && Array.isArray(batchRes[2].results) ? batchRes[2].results : [];
+  let seq = seqRows.length ? Number(seqRows[0].last_no) : 0;
+  if (!Number.isFinite(seq) || seq < 1) {
+    const fb = await d1First(env, 'struk_counter', 'SELECT last_no FROM struk_counter WHERE kedai = ? LIMIT 1', [cleanKode]);
+    seq = Number(fb && fb.last_no) || 1;
+  }
+  const noStruk = formatNoStruk(seq);
+
+  if (cleanKey) {
+    await env.DB.prepare(
+      'INSERT OR IGNORE INTO einvoice_struk_ref (kedai, checkout_key, no_struk, created_at) VALUES (?, ?, ?, ?)'
+    ).bind(cleanKode, cleanKey, noStruk, now).run();
+    const savedRef = await d1First(
+      env,
+      'einvoice_struk_ref',
+      'SELECT no_struk FROM einvoice_struk_ref WHERE kedai = ? AND checkout_key = ? LIMIT 1',
+      [cleanKode, cleanKey]
+    );
+    if (savedRef && savedRef.no_struk) {
+      return String(savedRef.no_struk);
+    }
+  }
+
+  return noStruk;
+}
+
+async function applyEinvoiceOnOrderFinish(env, {
+  kedai,
+  orderId,
+  existingNoStruk = '',
+  checkoutKey = '',
+  totalSen = 0,
+  pajakSen = 0,
+  pajakLabel = '',
+  pajakPersen = 0,
+  einvoiceMinta = undefined,
+  einvoicePembeli = undefined,
+  now = new Date().toISOString(),
+}) {
+  if (!env?.DB || !kedai || !orderId) return null;
+  const cleanKode = String(kedai).trim().toUpperCase();
+  const safeExisting = String(existingNoStruk || '').trim();
+  const noStruk = safeExisting || await allocateNextNoStruk(env, cleanKode, checkoutKey, now);
+  if (!noStruk) return null;
+
+  const negaraInfo = await getShopNegara(env, cleanKode);
+  const safePajakSen = Math.max(0, Math.round(Number(pajakSen) || 0));
+  const safePajakLabel = sanitizeText(pajakLabel, 20);
+  const safePajakPersen = Math.max(0, Number(pajakPersen) || 0);
+  const isWajibSingle = isMalaysiaWajibEinvoice(negaraInfo.negara, totalSen);
+
+  const setParts = ['no_struk = ?', 'pajak_sen = ?', 'pajak_label = ?', 'pajak_persen = ?'];
+  const vals = [noStruk, safePajakSen, safePajakLabel, safePajakPersen];
+
+  if (isWajibSingle) {
+    setParts.push('einvoice_wajib = 1');
+  }
+
+  if (einvoiceMinta === true || einvoiceMinta === 1 || einvoiceMinta === '1') {
+    const pembeli = normalizePembeliData(einvoicePembeli);
+    setParts.push('einvoice_minta = 1', 'einvoice_pembeli_json = ?');
+    vals.push(JSON.stringify(pembeli));
+  }
+
+  vals.push(orderId, cleanKode);
+  await d1Run(env, `UPDATE orders SET ${setParts.join(', ')} WHERE id = ? AND kedai = ?`, vals);
+
+  // Re-evaluate mandatory MY > RM 10,000 threshold across the entire receipt sharing this no_struk
+  let receiptTotalSen = Math.round(Number(totalSen) || 0);
+  let wajib = isWajibSingle ? 1 : 0;
+  if (negaraInfo.negara === 'MY') {
+    const sameStrukRows = await d1All(
+      env,
+      'orders',
+      'SELECT id, total FROM orders WHERE kedai = ? AND no_struk = ?',
+      [cleanKode, noStruk]
+    );
+    let sumSen = 0;
+    for (const r of sameStrukRows) {
+      sumSen += Math.max(0, Math.round((Number(r.total) || 0) * 100));
+    }
+    if (sumSen > 0) receiptTotalSen = sumSen;
+    if (isMalaysiaWajibEinvoice(negaraInfo.negara, receiptTotalSen)) {
+      wajib = 1;
+      await d1Run(
+        env,
+        'UPDATE orders SET einvoice_wajib = 1 WHERE kedai = ? AND no_struk = ?',
+        [cleanKode, noStruk]
+      );
+    }
+  }
+
+  return { no_struk: noStruk, einvoice_wajib: wajib, receipt_total_sen: receiptTotalSen };
+}
+
+async function handleEinvoiceConfigGet(env, auth) {
+  const cfg = await getEinvoicePajakConfig(env, auth.kode);
+  return { ok: true, status: 200, ...cfg };
+}
+
+async function handleEinvoiceConfigSave(env, auth, body = {}) {
+  const cleanKode = auth.kode;
+  const negaraInfo = await getShopNegara(env, cleanKode);
+  const prevRow = await d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', [EINVOICE_PAJAK_PREFIX + cleanKode]).catch(() => null);
+  const prevParsed = prevRow && prevRow.value ? parseJsonSafe(prevRow.value, {}) : {};
+  const prevNorm = normalizePajakIdentitas(prevParsed);
+
+  const incomingMy = (body?.my && typeof body.my === 'object') ? body.my : null;
+  const incomingId = (body?.id && typeof body.id === 'object') ? body.id : null;
+
+  const nextObj = {
+    my: incomingMy ? {
+      tin: sanitizeText(incomingMy.tin, 40),
+      ssm_brn: sanitizeText(incomingMy.ssm_brn ?? incomingMy.ssm ?? incomingMy.brn, 40),
+      sst_no: sanitizeText(incomingMy.sst_no ?? incomingMy.sst, 40),
+    } : {
+      tin: body?.tin !== undefined ? sanitizeText(body.tin, 40) : prevNorm.my.tin,
+      ssm_brn: body?.ssm_brn !== undefined ? sanitizeText(body.ssm_brn, 40) : prevNorm.my.ssm_brn,
+      sst_no: body?.sst_no !== undefined ? sanitizeText(body.sst_no, 40) : prevNorm.my.sst_no,
+    },
+    id: incomingId ? {
+      npwp: sanitizeText(incomingId.npwp, 40),
+      pkp: Boolean(incomingId.pkp === true || incomingId.pkp === 1 || incomingId.pkp === '1' || incomingId.pkp === 'true'),
+    } : {
+      npwp: body?.npwp !== undefined ? sanitizeText(body.npwp, 40) : prevNorm.id.npwp,
+      pkp: body?.pkp !== undefined ? Boolean(body.pkp === true || body.pkp === 1 || body.pkp === '1' || body.pkp === 'true') : prevNorm.id.pkp,
+    },
+    updated_at: new Date().toISOString(),
+  };
+
+  const key = EINVOICE_PAJAK_PREFIX + cleanKode;
+  const valStr = JSON.stringify(nextObj);
+  if (prevRow && prevRow.id) {
+    await d1Run(env, 'UPDATE settings SET value = ?, updated_at = ? WHERE id = ?', [valStr, nextObj.updated_at, prevRow.id]);
+  } else {
+    await d1Run(env, 'INSERT INTO settings (id, "key", value, created_at, updated_at) VALUES (?, ?, ?, ?, ?)', [makeRowIdSafe(), key, valStr, nextObj.updated_at, nextObj.updated_at]);
+  }
+
+  return {
+    ok: true,
+    status: 200,
+    kedai: cleanKode,
+    negara: negaraInfo.negara,
+    nama_negara: negaraInfo.nama_negara,
+    pajak_identitas: { my: nextObj.my, id: nextObj.id },
+    ambang_wajib_my_sen: MY_EINVOICE_THRESHOLD_SEN,
+    ambang_wajib_my: MY_EINVOICE_THRESHOLD_SEN / 100,
+    updated_at: nextObj.updated_at,
+  };
+}
+
+async function handleEinvoiceTandai(env, auth, body = {}) {
+  const cleanKode = auth.kode;
+  const noStrukParam = sanitizeText(body?.no_struk, 40);
+  const rawIds = Array.isArray(body?.order_ids)
+    ? body.order_ids
+    : (body?.order_id || body?.id ? [body.order_id || body.id] : []);
+  const orderIds = Array.from(new Set(rawIds.map((x) => sanitizeText(x, 80)).filter(Boolean)));
+
+  if (!noStrukParam && !orderIds.length) {
+    return { ok: false, status: 400, error: 'order_ids atau no_struk wajib diisi.' };
+  }
+
+  const minta = body?.minta === undefined ? true : Boolean(body.minta === true || body.minta === 1 || body.minta === '1' || body.minta === 'true');
+  const pembeli = minta ? normalizePembeliData(body?.pembeli || body) : { nama: '', tax_id: '', alamat: '', hp: '' };
+  if (minta && !pembeli.nama) {
+    return { ok: false, status: 400, error: 'Nama pembeli wajib diisi untuk permintaan e-Invoice.' };
+  }
+
+  let targetRows = [];
+  if (noStrukParam) {
+    targetRows = await d1All(env, 'orders', 'SELECT id, kedai, no_struk FROM orders WHERE kedai = ? AND no_struk = ?', [cleanKode, noStrukParam]);
+  } else {
+    const ph = orderIds.map(() => '?').join(', ');
+    targetRows = await d1All(env, 'orders', `SELECT id, kedai, no_struk FROM orders WHERE kedai = ? AND id IN (${ph})`, [cleanKode, ...orderIds]);
+  }
+
+  if (!targetRows.length) {
+    return { ok: false, status: 404, error: 'Order atau struk tidak ditemukan.' };
+  }
+
+  // Also include sibling rows sharing the same non-empty no_struk so a receipt flag stays consistent
+  const strukSet = new Set(targetRows.map((r) => String(r.no_struk || '').trim()).filter(Boolean));
+  const targetIdSet = new Set(targetRows.map((r) => String(r.id)));
+  const now = new Date().toISOString();
+  const pembeliJson = minta ? JSON.stringify(pembeli) : '';
+  const stmts = [];
+
+  for (const id of targetIdSet) {
+    stmts.push(
+      env.DB.prepare('UPDATE orders SET einvoice_minta = ?, einvoice_pembeli_json = ?, updated_at = ? WHERE id = ? AND kedai = ?')
+        .bind(minta ? 1 : 0, pembeliJson, now, id, cleanKode)
+    );
+  }
+  for (const st of strukSet) {
+    stmts.push(
+      env.DB.prepare('UPDATE orders SET einvoice_minta = ?, einvoice_pembeli_json = ?, updated_at = ? WHERE kedai = ? AND no_struk = ?')
+        .bind(minta ? 1 : 0, pembeliJson, now, cleanKode, st)
+    );
+  }
+  await env.DB.batch(stmts);
+
+  return {
+    ok: true,
+    status: 200,
+    minta,
+    pembeli: minta ? pembeli : null,
+    no_struk_list: Array.from(strukSet),
+    order_ids: Array.from(targetIdSet),
+  };
+}
+
+async function handleEinvoiceRekap(env, auth, body = {}) {
+  await ensureEinvoiceTables(env);
+  const cleanKode = auth.kode;
+  const [tz, negaraInfo, cfg, currency] = await Promise.all([
+    getShopTimezone(env, cleanKode),
+    getShopNegara(env, cleanKode),
+    getEinvoicePajakConfig(env, cleanKode),
+    getShopCurrency(env, cleanKode),
+  ]);
+
+  const todayYmd = formatYmdInTz(new Date(), tz);
+  const bulanRaw = String(body?.bulan || '').trim();
+  const bulan = bulanRaw || todayYmd.slice(0, 7);
+  if (!isValidBulan(bulan)) {
+    return { ok: false, status: 400, error: 'Format bulan tidak valid (gunakan YYYY-MM).' };
+  }
+
+  const startYmd = bulan + '-01';
+  const nextMonthStartYmd = getNextBulan(bulan) + '-01';
+  const startIso = new Date(Date.parse(localWallTimeToUtcIso(startYmd, 0, 0, 0, 0, tz)) - 24 * 3600000).toISOString();
+  const endIso = new Date(Date.parse(localWallTimeToUtcIso(nextMonthStartYmd, 0, 0, 0, 0, tz)) + 24 * 3600000).toISOString();
+
+  const [ordersRaw, logRow] = await Promise.all([
+    d1All(
+      env,
+      'orders',
+      `SELECT id, meja, menu, qty, total, bayar, status, lunas_at, created_at,
+              no_struk, pajak_sen, pajak_label, pajak_persen,
+              einvoice_minta, einvoice_wajib, einvoice_pembeli_json
+       FROM orders
+       WHERE kedai = ? AND status = 'selesai'
+         AND COALESCE(NULLIF(lunas_at, ''), created_at) >= ?
+         AND COALESCE(NULLIF(lunas_at, ''), created_at) < ?
+       ORDER BY COALESCE(NULLIF(lunas_at, ''), created_at) ASC, id ASC`,
+      [cleanKode, startIso, endIso]
+    ),
+    d1First(env, 'einvoice_rekap_log', 'SELECT downloaded_at, oleh_nama FROM einvoice_rekap_log WHERE kedai = ? AND bulan = ? LIMIT 1', [cleanKode, bulan]).catch(() => null),
+  ]);
+
+  const receiptMap = new Map();
+  for (const o of ordersRaw) {
+    const ts = String(o.lunas_at || o.created_at || '');
+    if (!ts) continue;
+    const tgl = formatYmdInTz(ts, tz);
+    if (tgl.slice(0, 7) !== bulan) continue;
+
+    const noStruk = String(o.no_struk || '').trim();
+    const key = noStruk ? ('S:' + noStruk) : ('O:' + String(o.id || ''));
+    let grp = receiptMap.get(key);
+    if (!grp) {
+      grp = {
+        no_struk: noStruk || ('ORD-' + String(o.id || '').slice(0, 8)),
+        is_legacy_no_struk: !noStruk,
+        tanggal: tgl,
+        waktu: ts,
+        meja: String(o.meja || ''),
+        bayar: String(o.bayar || ''),
+        total_sen: 0,
+        pajak_sen: 0,
+        pajak_label: String(o.pajak_label || negaraInfo.preset.pajak_label || ''),
+        pajak_persen: Number(o.pajak_persen) || 0,
+        einvoice_minta: 0,
+        einvoice_wajib: 0,
+        pembeli: null,
+        item_count: 0,
+        order_ids: [],
+        ringkas_item: [],
+      };
+      receiptMap.set(key, grp);
+    }
+    grp.total_sen += Math.max(0, Math.round((Number(o.total) || 0) * 100));
+    grp.pajak_sen += Math.max(0, Math.round(Number(o.pajak_sen) || 0));
+    if (!grp.pajak_label && o.pajak_label) grp.pajak_label = String(o.pajak_label);
+    if (!grp.pajak_persen && Number(o.pajak_persen) > 0) grp.pajak_persen = Number(o.pajak_persen);
+    if (Number(o.einvoice_minta) === 1) grp.einvoice_minta = 1;
+    if (Number(o.einvoice_wajib) === 1) grp.einvoice_wajib = 1;
+    if (!grp.pembeli && o.einvoice_pembeli_json) {
+      const p = normalizePembeliData(o.einvoice_pembeli_json);
+      if (p.nama || p.tax_id || p.alamat || p.hp) grp.pembeli = p;
+    }
+    grp.item_count += Math.max(1, Number(o.qty) || 1);
+    grp.order_ids.push(String(o.id || ''));
+    grp.ringkas_item.push(`${String(o.menu || '')} x${Math.max(1, Number(o.qty) || 1)}`);
+  }
+
+  const allReceipts = [];
+  const consolidatedItems = [];
+  const individualItems = [];
+  let totalPenjualanSen = 0;
+  let totalPajakSen = 0;
+  let conPenjualanSen = 0;
+  let conPajakSen = 0;
+  let indPenjualanSen = 0;
+  let indPajakSen = 0;
+
+  for (const grp of receiptMap.values()) {
+    // Safety net: also flag > RM 10.000 Malaysia receipts dynamically
+    if (isMalaysiaWajibEinvoice(negaraInfo.negara, grp.total_sen)) {
+      grp.einvoice_wajib = 1;
+    }
+    const isIndividual = grp.einvoice_minta === 1 || grp.einvoice_wajib === 1;
+    const alasan = [];
+    if (grp.einvoice_minta === 1) alasan.push('minta');
+    if (grp.einvoice_wajib === 1) alasan.push('wajib');
+
+    const row = {
+      no_struk: grp.no_struk,
+      is_legacy_no_struk: grp.is_legacy_no_struk,
+      tanggal: grp.tanggal,
+      waktu: grp.waktu,
+      meja: grp.meja,
+      bayar: grp.bayar,
+      total_sen: grp.total_sen,
+      total: roundSen(grp.total_sen / 100),
+      pajak_sen: grp.pajak_sen,
+      pajak: roundSen(grp.pajak_sen / 100),
+      pajak_label: grp.pajak_label,
+      pajak_persen: grp.pajak_persen,
+      kategori: isIndividual ? 'individual' : 'consolidated',
+      einvoice_minta: grp.einvoice_minta,
+      einvoice_wajib: grp.einvoice_wajib,
+      alasan,
+      pembeli: grp.pembeli,
+      item_count: grp.item_count,
+      order_ids: grp.order_ids,
+      ringkas_item: grp.ringkas_item.join('; ').slice(0, 300),
+    };
+
+    allReceipts.push(row);
+    totalPenjualanSen += row.total_sen;
+    totalPajakSen += row.pajak_sen;
+    if (isIndividual) {
+      individualItems.push(row);
+      indPenjualanSen += row.total_sen;
+      indPajakSen += row.pajak_sen;
+    } else {
+      consolidatedItems.push(row);
+      conPenjualanSen += row.total_sen;
+      conPajakSen += row.pajak_sen;
+    }
+  }
+
+  return {
+    ok: true,
+    status: 200,
+    kedai: cleanKode,
+    bulan,
+    negara: negaraInfo.negara,
+    mata_uang: currency,
+    zona_waktu: tz,
+    pajak_identitas: cfg.pajak_identitas,
+    ambang_wajib_my: MY_EINVOICE_THRESHOLD_SEN / 100,
+    total_penjualan_sen: totalPenjualanSen,
+    total_penjualan: roundSen(totalPenjualanSen / 100),
+    total_pajak_sen: totalPajakSen,
+    total_pajak: roundSen(totalPajakSen / 100),
+    jumlah_struk: allReceipts.length,
+    consolidated: {
+      jumlah_struk: consolidatedItems.length,
+      total_penjualan_sen: conPenjualanSen,
+      total_penjualan: roundSen(conPenjualanSen / 100),
+      total_pajak_sen: conPajakSen,
+      total_pajak: roundSen(conPajakSen / 100),
+      items: consolidatedItems,
+    },
+    individual: {
+      jumlah_struk: individualItems.length,
+      total_penjualan_sen: indPenjualanSen,
+      total_penjualan: roundSen(indPenjualanSen / 100),
+      total_pajak_sen: indPajakSen,
+      total_pajak: roundSen(indPajakSen / 100),
+      items: individualItems,
+    },
+    all_receipts: allReceipts,
+    downloaded_at: logRow ? String(logRow.downloaded_at || '') : '',
+    downloaded_oleh: logRow ? String(logRow.oleh_nama || '') : '',
+  };
+}
+
+function csvCell(raw) {
+  let s = String(raw ?? '');
+  // Neutralize spreadsheet formula injection (=, +, -, @, tab, CR)
+  if (/^[=+\-@\t\r]/.test(s)) {
+    s = "'" + s;
+  }
+  if (/[",\r\n]/.test(s)) {
+    return '"' + s.replace(/"/g, '""') + '"';
+  }
+  return s;
+}
+
+function formatAmountCsv(sen, mataUang) {
+  const decimals = String(mataUang || '').toUpperCase() === 'IDR' ? 0 : 2;
+  return (Math.round(Number(sen) || 0) / 100).toFixed(decimals);
+}
+
+async function handleEinvoiceRekapCsv(env, auth, body = {}) {
+  const rekap = await handleEinvoiceRekap(env, auth, body);
+  if (!rekap.ok) return rekap;
+
+  const isId = rekap.negara === 'ID';
+  const pi = rekap.pajak_identitas || { my: {}, id: {} };
+  const sellerTaxId = isId ? (pi.id.npwp || '') : (pi.my.tin || '');
+  const sellerRegOrPkp = isId ? (pi.id.pkp ? 'PKP' : 'NON-PKP') : (pi.my.ssm_brn || '');
+  const sellerSst = isId ? '' : (pi.my.sst_no || '');
+
+  const headers = [
+    'Bulan',
+    'Kategori_eInvoice',
+    'Alasan',
+    'No_Struk',
+    'Tanggal',
+    'Mata_Uang',
+    'Total',
+    'Pajak_Label',
+    'Pajak_Persen',
+    'Pajak_Nilai',
+    'Metode_Bayar',
+    'Nama_Pembeli',
+    isId ? 'NPWP_Pembeli' : 'TIN_Pembeli',
+    'Alamat_Pembeli',
+    'HP_Pembeli',
+    isId ? 'NPWP_Kedai' : 'TIN_Kedai',
+    isId ? 'Status_PKP_Kedai' : 'SSM_BRN_Kedai',
+    'No_SST_Kedai',
+    'Ringkasan_Item',
+  ];
+
+  const lines = [headers.map(csvCell).join(',')];
+
+  // Separated rows first (individual: requested or mandatory MY > RM 10.000), then consolidated rows
+  const orderedRows = [...rekap.individual.items, ...rekap.consolidated.items];
+  for (const r of orderedRows) {
+    const p = r.pembeli || {};
+    const katLabel = r.kategori === 'individual' ? 'TERPISAH_EINVOICE' : 'GABUNGAN';
+    const alasanStr = r.alasan && r.alasan.length ? r.alasan.join('+').toUpperCase() : 'GABUNGAN';
+    lines.push([
+      rekap.bulan,
+      katLabel,
+      alasanStr,
+      r.no_struk,
+      r.tanggal,
+      rekap.mata_uang,
+      formatAmountCsv(r.total_sen, rekap.mata_uang),
+      r.pajak_label,
+      r.pajak_persen,
+      formatAmountCsv(r.pajak_sen, rekap.mata_uang),
+      r.bayar,
+      p.nama || '',
+      p.tax_id || '',
+      p.alamat || '',
+      p.hp || '',
+      sellerTaxId,
+      sellerRegOrPkp,
+      sellerSst,
+      r.ringkas_item || '',
+    ].map(csvCell).join(','));
+  }
+
+  const csv = '\uFEFF' + lines.join('\r\n') + '\r\n';
+  const now = new Date().toISOString();
+  const actor = getActorFromAuth(auth, 'BOS');
+  const existingLog = await d1First(env, 'einvoice_rekap_log', 'SELECT id FROM einvoice_rekap_log WHERE kedai = ? AND bulan = ? LIMIT 1', [auth.kode, rekap.bulan]).catch(() => null);
+  if (existingLog && existingLog.id) {
+    await d1Run(env, 'UPDATE einvoice_rekap_log SET downloaded_at = ?, oleh_nama = ? WHERE id = ?', [now, actor.oleh_nama, existingLog.id]);
+  } else {
+    await d1Run(
+      env,
+      'INSERT INTO einvoice_rekap_log (id, kedai, bulan, downloaded_at, oleh_nama) VALUES (?, ?, ?, ?, ?)',
+      [makeRowIdSafe(), auth.kode, rekap.bulan, now, actor.oleh_nama]
+    );
+  }
+
+  return {
+    ok: true,
+    status: 200,
+    bulan: rekap.bulan,
+    negara: rekap.negara,
+    filename: `einvoice-${auth.kode.toLowerCase()}-${rekap.bulan}.csv`,
+    csv,
+    downloaded_at: now,
+    jumlah_struk: rekap.jumlah_struk,
+    jumlah_terpisah: rekap.individual.jumlah_struk,
+    jumlah_gabungan: rekap.consolidated.jumlah_struk,
+  };
+}
+
+async function handleEinvoiceReminder(env, auth) {
+  await ensureEinvoiceTables(env);
+  const cleanKode = auth.kode;
+  const [tz, negaraInfo] = await Promise.all([
+    getShopTimezone(env, cleanKode),
+    getShopNegara(env, cleanKode),
+  ]);
+  const todayYmd = formatYmdInTz(new Date(), tz);
+  const bulanLalu = getPreviousBulan(todayYmd.slice(0, 7));
+  const logRow = bulanLalu
+    ? await d1First(env, 'einvoice_rekap_log', 'SELECT downloaded_at FROM einvoice_rekap_log WHERE kedai = ? AND bulan = ? LIMIT 1', [cleanKode, bulanLalu]).catch(() => null)
+    : null;
+  const state = computeEinvoiceReminderState({
+    negara: negaraInfo.negara,
+    todayYmd,
+    lastMonthDownloaded: logRow ? String(logRow.downloaded_at || '') : '',
+  });
+  return { ok: true, status: 200, ...state };
+}
+
+export {
+  MY_EINVOICE_THRESHOLD_SEN,
+  formatNoStruk,
+  isValidBulan,
+  getPreviousBulan,
+  normalizePembeliData,
+  normalizePajakIdentitas,
+  isMalaysiaWajibEinvoice,
+  computeEinvoiceReminderState,
+  ensureEinvoiceTables,
+  getEinvoicePajakConfig,
+  allocateNextNoStruk,
+  applyEinvoiceOnOrderFinish,
+  handleEinvoiceConfigGet,
+  handleEinvoiceConfigSave,
+  handleEinvoiceTandai,
+  handleEinvoiceRekap,
+  handleEinvoiceRekapCsv,
+  handleEinvoiceReminder,
+  csvCell,
+};
