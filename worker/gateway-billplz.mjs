@@ -45,6 +45,8 @@ async function createCharge({
   extra,
   paymentRef,
   amountSen,
+  expiryMinutes = 15,
+  expiresAt,
   description,
   customerName,
   customerEmail,
@@ -54,12 +56,15 @@ async function createCharge({
   const collectionId = String((extra && extra.collection_id) || '').trim();
   if (!apiKey) throw new Error('API key Billplz belum dikonfigurasi.');
   if (!collectionId) throw new Error('collection_id Billplz wajib diisi.');
+  const dueAt = String(expiresAt || '').trim()
+    || new Date(Date.now() + Math.max(1, Math.min(60, Math.floor(Number(expiryMinutes) || 15))) * 60 * 1000).toISOString();
   const authHeader = 'Basic ' + btoa(apiKey + ':');
   const body = {
     collection_id: collectionId,
     email: String(customerEmail || 'pelanggan@kasirmudah.app').trim(),
     name: String(customerName || 'Pelanggan').trim().slice(0, 80),
     amount: Math.round(Number(amountSen) || 0),
+    due_at: dueAt,
     callback_url: String(callbackUrl || ''),
     redirect_url: String(redirectUrl || callbackUrl || ''),
     description: String(description || ('Pesanan ' + paymentRef)).slice(0, 190),

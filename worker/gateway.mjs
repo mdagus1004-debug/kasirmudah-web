@@ -437,6 +437,51 @@ async function createDynamicPayment(env, { kedai, meja, orderIds, mejaToken, ori
     return { ok: false, status: 400, error: 'Total pembayaran tidak valid.' };
   }
 
+  const nowIso = new Date(nowMs).toISOString();
+  const expiresAt = new Date(nowMs + DYNAMIC_PAYMENT_EXPIRY_MS).toISOString();
+  const sortedReqIdsKey = JSON.stringify([...cleanIds].sort());
+
+  // Satu meja satu pembayaran aktif: cek transaksi pending yang belum kedaluwarsa untuk kedai+meja ini
+  const activePendingRows = await d1All(
+    env,
+    'payment_transactions',
+    "SELECT * FROM payment_transactions WHERE kedai = ? AND meja = ? AND status = 'pending' AND expires_at > ? ORDER BY created_at DESC",
+    [cleanKode, targetMeja, nowIso]
+  );
+  const currencyFinal = String(currencyRow || (provider === 'midtrans' ? 'IDR' : 'MYR'));
+  for (const existingTx of activePendingRows) {
+    const existingIdsRaw = parseJsonSafe(existingTx.order_ids_json, []);
+    const existingIdsSorted = Array.isArray(existingIdsRaw)
+      ? JSON.stringify(Array.from(new Set(existingIdsRaw.map((x) => String(x || '').trim()).filter(Boolean))).sort())
+      : '[]';
+    const isSameOrder = existingIdsSorted === sortedReqIdsKey;
+    const isSameAmount = Number(existingTx.amount_sen) === amountSen;
+    const isSameProvider = String(existingTx.provider || '').toLowerCase() === provider;
+    if (isSameOrder && isSameAmount && isSameProvider) {
+      return {
+        ok: true,
+        reused: true,
+        payment_ref: existingTx.payment_ref,
+        provider: existingTx.provider,
+        flow: existingTx.provider === 'billplz' ? 'checkout_url' : 'qris',
+        amount_sen: Number(existingTx.amount_sen) || 0,
+        currency: String(existingTx.currency || currencyFinal),
+        checkout_url: String(existingTx.checkout_url || ''),
+        qr_string: String(existingTx.qr_string || ''),
+        qr_url: String(existingTx.qr_url || ''),
+        status: 'pending',
+        expires_at: existingTx.expires_at,
+      };
+    }
+  }
+  if (activePendingRows.length) {
+    const expireStmts = activePendingRows.map((oldTx) =>
+      env.DB.prepare("UPDATE payment_transactions SET status = 'expired', updated_at = ? WHERE id = ? AND status = 'pending'")
+        .bind(nowIso, oldTx.id)
+    );
+    await env.DB.batch(expireStmts);
+  }
+
   const apiKey = await decryptGatewaySecret(env, gwRow.api_key_enc);
   const extraRaw = gwRow.extra_json_enc ? await decryptGatewaySecret(env, gwRow.extra_json_enc) : '';
   const extra = parseJsonSafe(extraRaw, {});
@@ -454,14 +499,13 @@ async function createDynamicPayment(env, { kedai, meja, orderIds, mejaToken, ori
     paymentRef,
     amountSen,
     expiryMinutes: DYNAMIC_PAYMENT_EXPIRY_MINUTES,
+    expiresAt,
     description: 'Pesanan ' + targetMeja + ' (' + validOrders.length + ' item)',
     customerName: 'Meja ' + targetMeja,
     callbackUrl,
     redirectUrl,
   });
 
-  const nowIso = new Date(nowMs).toISOString();
-  const expiresAt = new Date(nowMs + DYNAMIC_PAYMENT_EXPIRY_MS).toISOString();
   const txId = makeRowIdSafe();
 
   await d1Run(
@@ -476,7 +520,7 @@ async function createDynamicPayment(env, { kedai, meja, orderIds, mejaToken, ori
       provider,
       String(charge.providerTxId || ''),
       amountSen,
-      String(currencyRow || (provider === 'midtrans' ? 'IDR' : 'MYR')),
+      currencyFinal,
       String(charge.qrString || ''),
       String(charge.qrUrl || ''),
       String(charge.checkoutUrl || ''),
@@ -494,7 +538,7 @@ async function createDynamicPayment(env, { kedai, meja, orderIds, mejaToken, ori
     provider,
     flow: charge.flow,
     amount_sen: amountSen,
-    currency: String(currencyRow || (provider === 'midtrans' ? 'IDR' : 'MYR')),
+    currency: currencyFinal,
     checkout_url: String(charge.checkoutUrl || ''),
     qr_string: String(charge.qrString || ''),
     qr_url: String(charge.qrUrl || ''),

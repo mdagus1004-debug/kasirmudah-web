@@ -581,6 +581,60 @@
             <p class="muted" id="pajakInfo" style="margin:6px 0 0" data-i18n="pajak_nonaktif">Pajak: Nonaktif (0%)</p>
           </div>
 
+          <div class="card" style="margin-bottom:0" id="cardGatewayBos">
+            <h2>💳 Pembayaran Online (Gateway / Cara A)</h2>
+            <p class="muted" style="margin:0 0 8px">Terima pembayaran QR dinamis / checkout otomatis lewat akun Billplz atau Midtrans milik toko sendiri. Masa berlaku 15 menit.</p>
+            <label style="display:flex;align-items:center;gap:8px;margin-top:6px;cursor:pointer">
+              <input id="gwAktif" type="checkbox">
+              <span>Aktifkan Cara A (Gateway Otomatis)</span>
+            </label>
+            <div class="row" style="margin-top:8px">
+              <div>
+                <label for="gwProvider">Provider Gateway</label>
+                <select id="gwProvider" onchange="onChangeGatewayProvider()">
+                  <option value="billplz">Billplz (Malaysia)</option>
+                  <option value="midtrans">Midtrans (Indonesia)</option>
+                </select>
+              </div>
+              <div>
+                <label for="gwMode">Mode</label>
+                <select id="gwMode">
+                  <option value="sandbox">Sandbox</option>
+                  <option value="production">Production</option>
+                </select>
+              </div>
+            </div>
+
+            <div style="margin-top:8px">
+              <label for="gwApiKey" id="lblGwApiKey">API Key (Billplz)</label>
+              <input id="gwApiKey" type="password" autocomplete="new-password" placeholder="Masukkan API Key">
+              <small class="muted hidden" id="gwApiKeyHint">sudah tersimpan, isi hanya jika mau ganti</small>
+            </div>
+
+            <div id="gwWebhookSecretWrap" style="margin-top:8px">
+              <label for="gwWebhookSecret">Webhook Secret (x_signature)</label>
+              <input id="gwWebhookSecret" type="password" autocomplete="new-password" placeholder="Masukkan X-Signature Key">
+              <small class="muted hidden" id="gwWebhookSecretHint">sudah tersimpan, isi hanya jika mau ganti</small>
+            </div>
+
+            <div style="margin-top:8px">
+              <label for="gwExtra" id="lblGwExtra">collection_id (wajib)</label>
+              <input id="gwExtra" type="text" autocomplete="off" placeholder="Contoh: coll_xxxxxxxx">
+              <small class="muted hidden" id="gwExtraHint">sudah tersimpan, isi hanya jika mau ganti</small>
+            </div>
+
+            <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line-soft)">
+              <label for="gwWebhookUrl">Alamat Webhook (tempel di dashboard Billplz / Midtrans)</label>
+              <div class="row" style="margin-top:4px;gap:8px">
+                <input id="gwWebhookUrl" type="text" readonly value="https://kasirmudah.app/api/webhook/payment" style="flex:1">
+                <button type="button" class="btn-ghost" id="btnSalinWebhookGw" onclick="salinWebhookGateway()">Salin</button>
+              </div>
+            </div>
+
+            <button class="btn-primary" id="btnSimpanGateway" onclick="simpanGatewayBos(this)" style="width:100%;margin-top:12px">Simpan Pengaturan Gateway</button>
+            <p class="muted" id="gwInfo" style="margin:6px 0 0">-</p>
+          </div>
+
           <div class="card" style="margin-bottom:0">
             <h2>⚡ <span data-i18n="hemat_judul">Mode Hemat / Lite Mode</span></h2>
             <p class="muted" style="margin:0 0 8px" data-i18n="hemat_desc">Kurangi beban database dengan melewati status perantara (Masak / Antar) &amp; log rutin (Lunas / Terima QR).</p>

@@ -1269,7 +1269,7 @@ Object.keys(map).forEach(function(k){ var el=document.getElementById(map[k]); if
 ['sideDashboard','sideRakit','sideStok','sideGrow','sidePengaturan','sideLog','barDashboard','barRakit','barStok','barGrow','barPengaturan','barLog'].forEach(function(id){ var e=document.getElementById(id); if(e) e.classList.remove('active'); });
 var act={dashboard:['sideDashboard','barDashboard'],rakit:['sideRakit','barRakit'],stok:['sideStok','barStok'],grow:['sideGrow','barGrow'],pengaturan:['sidePengaturan','barPengaturan'],log:['sideLog','barLog']};
 (act[t]||[]).forEach(function(id){ var e=document.getElementById(id); if(e) e.classList.add('active'); });
-if(t === 'dashboard') hitungOmset(); if(t === 'rakit') renderRakit(); if(t === 'stok' && typeof window.muatRuangStok === 'function') window.muatRuangStok(); if(t === 'grow' && typeof window.muatRuangGrow === 'function') window.muatRuangGrow(); if(t === 'pengaturan') renderQR(); if(t === 'log') loadLogs();
+if(t === 'dashboard') hitungOmset(); if(t === 'rakit') renderRakit(); if(t === 'stok' && typeof window.muatRuangStok === 'function') window.muatRuangStok(); if(t === 'grow' && typeof window.muatRuangGrow === 'function') window.muatRuangGrow(); if(t === 'pengaturan'){ renderQR(); muatGatewayBos(); } if(t === 'log') loadLogs();
 }
 async function terapkanTanggal(){
 let v = document.getElementById('filterTanggal').value;
@@ -1498,6 +1498,193 @@ try{
 }finally{
   setBtnBusy(btn, false);
 }
+}
+const GW_WEBHOOK_URL_PROD = 'https://kasirmudah.app/api/webhook/payment';
+let _gwConfigState = {
+  loaded: false,
+  provider: 'billplz',
+  mode: 'sandbox',
+  aktif: false,
+  terkonfigurasi: false,
+  has_api_key: false,
+  has_webhook_secret: false,
+  has_extra: false,
+  updated_at: '',
+};
+function _setGwInfo(tipe, pesan){
+  let el = document.getElementById('gwInfo');
+  if(!el) return;
+  el.textContent = pesan || '-';
+  el.className = 'muted' + (tipe === 'success' ? ' text-success' : (tipe === 'error' ? ' text-danger' : ''));
+}
+function onChangeGatewayProvider(){
+  let selProv = document.getElementById('gwProvider');
+  let provider = selProv && selProv.value === 'midtrans' ? 'midtrans' : 'billplz';
+  let isMidtrans = provider === 'midtrans';
+  let lblApi = document.getElementById('lblGwApiKey');
+  let inApi = document.getElementById('gwApiKey');
+  let whWrap = document.getElementById('gwWebhookSecretWrap');
+  let lblExtra = document.getElementById('lblGwExtra');
+  let inExtra = document.getElementById('gwExtra');
+
+  if(lblApi) lblApi.textContent = isMidtrans ? 'Server Key (Midtrans)' : 'API Key (Billplz)';
+  if(inApi) inApi.placeholder = isMidtrans ? 'Masukkan Server Key' : 'Masukkan API Key';
+  if(whWrap) whWrap.classList.toggle('hidden', isMidtrans);
+  if(lblExtra) lblExtra.textContent = isMidtrans ? 'Acquirer (opsional)' : 'collection_id (wajib)';
+  if(inExtra) inExtra.placeholder = isMidtrans ? 'Contoh: gopay (boleh kosong)' : 'Contoh: coll_xxxxxxxx';
+
+  let sameSavedProvider = _gwConfigState.loaded && _gwConfigState.provider === provider;
+  let apiHint = document.getElementById('gwApiKeyHint');
+  let whHint = document.getElementById('gwWebhookSecretHint');
+  let extraHint = document.getElementById('gwExtraHint');
+  let txtSaved = 'sudah tersimpan, isi hanya jika mau ganti';
+
+  if(apiHint){
+    apiHint.textContent = txtSaved;
+    apiHint.classList.toggle('hidden', !(sameSavedProvider && _gwConfigState.has_api_key));
+  }
+  if(whHint){
+    whHint.textContent = txtSaved;
+    whHint.classList.toggle('hidden', !(!isMidtrans && sameSavedProvider && _gwConfigState.has_webhook_secret));
+  }
+  if(extraHint){
+    extraHint.textContent = txtSaved;
+    extraHint.classList.toggle('hidden', !(sameSavedProvider && _gwConfigState.has_extra));
+  }
+}
+function tampilGatewayBos(cfg){
+  if(cfg && typeof cfg === 'object'){
+    _gwConfigState = {
+      loaded: true,
+      provider: cfg.provider === 'midtrans' ? 'midtrans' : 'billplz',
+      mode: cfg.mode === 'production' ? 'production' : 'sandbox',
+      aktif: Boolean(cfg.aktif),
+      terkonfigurasi: Boolean(cfg.terkonfigurasi),
+      has_api_key: Boolean(cfg.has_api_key),
+      has_webhook_secret: Boolean(cfg.has_webhook_secret),
+      has_extra: Boolean(cfg.has_extra),
+      updated_at: String(cfg.updated_at || ''),
+    };
+  }
+  let elProv = document.getElementById('gwProvider');
+  let elMode = document.getElementById('gwMode');
+  let elAktif = document.getElementById('gwAktif');
+  let elApi = document.getElementById('gwApiKey');
+  let elWh = document.getElementById('gwWebhookSecret');
+  let elExtra = document.getElementById('gwExtra');
+  let elUrl = document.getElementById('gwWebhookUrl');
+
+  if(elProv) elProv.value = _gwConfigState.provider;
+  if(elMode) elMode.value = _gwConfigState.mode;
+  if(elAktif) elAktif.checked = _gwConfigState.aktif;
+  // Jangan pernah menampilkan isi secret asli di form
+  if(elApi) elApi.value = '';
+  if(elWh) elWh.value = '';
+  if(elExtra) elExtra.value = '';
+  if(elUrl) elUrl.value = GW_WEBHOOK_URL_PROD;
+
+  onChangeGatewayProvider();
+  if(_gwConfigState.loaded){
+    let statusLbl = _gwConfigState.aktif
+      ? ('Status: AKTIF • ' + _gwConfigState.provider.toUpperCase() + ' (' + _gwConfigState.mode + ')')
+      : ('Status: Nonaktif' + (_gwConfigState.terkonfigurasi ? ' • Kredensial sudah tersimpan' : ' • Belum dikonfigurasi'));
+    _setGwInfo(_gwConfigState.aktif ? 'success' : '', statusLbl);
+  }
+}
+async function muatGatewayBos(){
+  if(!KODE || !getShopToken()) return;
+  try{
+    let res = await apiPost('/api/gateway/config/get', { kode_warung: KODE });
+    if(res && res.config){
+      tampilGatewayBos(res.config);
+    }
+  }catch(e){
+    _setGwInfo('error', 'Gagal memuat konfigurasi gateway: ' + ((e && e.message) || 'Coba lagi'));
+  }
+}
+async function simpanGatewayBos(btnEl){
+  let btn = resolveActionBtn(btnEl, 'btnSimpanGateway');
+  let provider = (document.getElementById('gwProvider') || {}).value === 'midtrans' ? 'midtrans' : 'billplz';
+  let mode = (document.getElementById('gwMode') || {}).value === 'production' ? 'production' : 'sandbox';
+  let aktif = Boolean((document.getElementById('gwAktif') || {}).checked);
+  let apiKey = String((document.getElementById('gwApiKey') || {}).value || '').trim();
+  let webhookSecret = String((document.getElementById('gwWebhookSecret') || {}).value || '').trim();
+  let extraVal = String((document.getElementById('gwExtra') || {}).value || '').trim();
+
+  let sameSaved = _gwConfigState.loaded && _gwConfigState.provider === provider;
+  if(aktif && !apiKey && !(sameSaved && _gwConfigState.has_api_key)){
+    let msg = provider === 'midtrans'
+      ? 'Server Key Midtrans wajib diisi sebelum mengaktifkan Cara A.'
+      : 'API Key Billplz wajib diisi sebelum mengaktifkan Cara A.';
+    _setGwInfo('error', msg);
+    tampilFeedbackBos('error', msg);
+    return;
+  }
+  if(provider === 'billplz' && aktif && !webhookSecret && !(sameSaved && _gwConfigState.has_webhook_secret)){
+    let msg = 'Webhook Secret (x_signature) Billplz wajib diisi.';
+    _setGwInfo('error', msg);
+    tampilFeedbackBos('error', msg);
+    return;
+  }
+  if(provider === 'billplz' && aktif && !extraVal && !(sameSaved && _gwConfigState.has_extra)){
+    let msg = 'collection_id Billplz wajib diisi.';
+    _setGwInfo('error', msg);
+    tampilFeedbackBos('error', msg);
+    return;
+  }
+
+  let payload = { kode_warung: KODE, provider: provider, mode: mode, aktif: aktif };
+  if(apiKey) payload.api_key = apiKey;
+  if(provider === 'billplz' && webhookSecret) payload.webhook_secret = webhookSecret;
+  if(extraVal){
+    payload.extra = provider === 'midtrans'
+      ? { acquirer: extraVal }
+      : { collection_id: extraVal };
+  }
+
+  setBtnBusy(btn, true, 'Menyimpan...');
+  try{
+    if(typeof navigator !== 'undefined' && navigator.onLine === false){
+      throw new Error('Tidak ada koneksi internet. Belum tersimpan, coba lagi.');
+    }
+    let res = await apiPost('/api/gateway/config/save', payload);
+    if(res && res.config){
+      tampilGatewayBos(res.config);
+    }
+    let msg = 'Pengaturan gateway berhasil disimpan (' + (provider === 'midtrans' ? 'Midtrans' : 'Billplz') + ' • ' + mode + (aktif ? ' • AKTIF' : ' • Nonaktif') + ').';
+    _setGwInfo('success', msg);
+    tampilFeedbackBos('success', msg);
+  }catch(e){
+    let errMsg = 'Gagal menyimpan pengaturan gateway: ' + ((e && e.message) || 'Coba lagi');
+    _setGwInfo('error', errMsg);
+    tanganiErrorBos(e, 'Gagal simpan gateway', btn);
+  }finally{
+    setBtnBusy(btn, false);
+  }
+}
+async function salinWebhookGateway(){
+  let elUrl = document.getElementById('gwWebhookUrl');
+  let val = (elUrl && elUrl.value) ? elUrl.value : GW_WEBHOOK_URL_PROD;
+  try{
+    if(typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function'){
+      await navigator.clipboard.writeText(val);
+    }else if(elUrl){
+      elUrl.select();
+      document.execCommand('copy');
+    }
+    let msg = 'Alamat webhook disalin: ' + val;
+    _setGwInfo('success', msg);
+    tampilFeedbackBos('success', msg);
+  }catch(_){
+    try{
+      if(elUrl){ elUrl.select(); document.execCommand('copy'); }
+      let msg = 'Alamat webhook disalin: ' + val;
+      _setGwInfo('success', msg);
+      tampilFeedbackBos('success', msg);
+    }catch(__){
+      _setGwInfo('error', 'Gagal menyalin otomatis. Salin manual: ' + val);
+    }
+  }
 }
 function tampilTimezoneBos(){
 let tz = tzWarung();
@@ -3047,6 +3234,7 @@ await syncRekapBulanan();
 await syncKeuanganHariIni(tanggalJakartaHariIni(0));
 if(typeof window.syncJatahKatalog === 'function') window.syncJatahKatalog();
 if(typeof window.loadPengaturan === 'function') await window.loadPengaturan();
+await muatGatewayBos();
 bukaGateBos();
 await loadAll(() => {
 renderRakit();

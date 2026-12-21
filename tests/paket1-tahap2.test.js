@@ -427,6 +427,9 @@ async function runTests() {
       assert.ok(dynRes.json.payment_ref.includes('KM_MY_01'), 'payment_ref wajib mengandung identitas kedai');
       assert.strictEqual(dynRes.json.checkout_url, 'https://www.billplz-sandbox.com/bills/bill_my_001');
       assert.ok(lastBillplzReq && lastBillplzReq.body.reference_1 === dynRes.json.payment_ref);
+      assert.strictEqual(lastBillplzReq.body.due_at, dynRes.json.expires_at, 'Billplz due_at harus sama dengan expires_at (15 menit)');
+      const dueDiffMs = Date.parse(lastBillplzReq.body.due_at) - Date.now();
+      assert.ok(dueDiffMs > 13 * 60 * 1000 && dueDiffMs <= 16 * 60 * 1000, 'due_at Billplz harus ~15 menit ke depan');
       const paymentRef = dynRes.json.payment_ref;
 
       // Meja 2 mencoba check-dynamic milik Meja 1 -> ditolak 403
@@ -741,6 +744,95 @@ async function runTests() {
     assert.deepStrictEqual(Object.keys(gatewayMod.GATEWAY_ADAPTERS).sort(), ['billplz', 'midtrans']);
     assert.strictEqual(typeof billplzMod.createCharge, 'function');
     assert.strictEqual(typeof midtransMod.createCharge, 'function');
+  });
+
+  // 8. One active pending payment per table (reuse same order/amount, expire mismatched)
+  await test('Satu meja satu pembayaran aktif: duplikat kembalikan ref sama & gateway 1x; beda order/amount expire lama', async () => {
+    const origFetch = global.fetch;
+    let billplzCalls = 0;
+    let lastBillplzBody = null;
+    global.fetch = async (url, init) => {
+      if (String(url).includes('billplz-sandbox.com/api/v3/bills')) {
+        billplzCalls += 1;
+        lastBillplzBody = JSON.parse(init.body);
+        return new Response(JSON.stringify({
+          id: 'bill_dedup_' + billplzCalls,
+          url: 'https://www.billplz-sandbox.com/bills/bill_dedup_' + billplzCalls,
+        }), { status: 200, headers: { 'content-type': 'application/json' } });
+      }
+      return origFetch(url, init);
+    };
+
+    try {
+      const ordA = await callWorker(worker, env, '/api/order/create', {
+        body: {
+          kode_warung: 'KM-MY-01',
+          source: 'katalog',
+          meja: 'Meja 2',
+          menu_id: 'menu-my-1',
+          menu: 'Nasi Lemak',
+          qty: 1,
+          harga: 12,
+        },
+      });
+      assert.strictEqual(ordA.status, 200);
+      const orderAId = ordA.json.row.id;
+      const meja2Tok = ordA.json.meja_session_token;
+
+      // Panggilan pertama -> memanggil gateway
+      const dyn1 = await callWorker(worker, env, '/api/payment/create-dynamic', {
+        headers: { 'x-meja-token': meja2Tok },
+        body: { kode_warung: 'KM-MY-01', source: 'katalog', meja: 'Meja 2', orderIds: [orderAId] },
+      });
+      assert.strictEqual(dyn1.status, 200);
+      assert.strictEqual(billplzCalls, 1);
+      assert.ok(lastBillplzBody && lastBillplzBody.due_at === dyn1.json.expires_at);
+
+      // Panggilan kedua berturut-turut dengan order & amount sama -> ref sama, gateway tetap 1x
+      const dyn2 = await callWorker(worker, env, '/api/payment/create-dynamic', {
+        headers: { 'x-meja-token': meja2Tok },
+        body: { kode_warung: 'KM-MY-01', source: 'katalog', meja: 'Meja 2', orderIds: [orderAId] },
+      });
+      assert.strictEqual(dyn2.status, 200);
+      assert.strictEqual(dyn2.json.payment_ref, dyn1.json.payment_ref);
+      assert.strictEqual(dyn2.json.reused, true);
+      assert.strictEqual(billplzCalls, 1);
+
+      // Tambah order baru di Meja 2 -> beda order/amount -> pending lama expired, buat yang baru
+      const ordB = await callWorker(worker, env, '/api/order/create', {
+        headers: { 'x-meja-token': meja2Tok },
+        body: {
+          kode_warung: 'KM-MY-01',
+          source: 'katalog',
+          meja: 'Meja 2',
+          meja_session_token: meja2Tok,
+          menu_id: 'menu-my-1',
+          menu: 'Nasi Lemak',
+          qty: 1,
+          harga: 12,
+        },
+      });
+      assert.strictEqual(ordB.status, 200);
+      const orderBId = ordB.json.row.id;
+
+      const dyn3 = await callWorker(worker, env, '/api/payment/create-dynamic', {
+        headers: { 'x-meja-token': meja2Tok },
+        body: { kode_warung: 'KM-MY-01', source: 'katalog', meja: 'Meja 2', orderIds: [orderAId, orderBId] },
+      });
+      assert.strictEqual(dyn3.status, 200);
+      assert.notStrictEqual(dyn3.json.payment_ref, dyn1.json.payment_ref);
+      assert.strictEqual(billplzCalls, 2);
+
+      const oldRow = db.prepare('SELECT status FROM payment_transactions WHERE payment_ref = ?').get(dyn1.json.payment_ref);
+      const newRow = db.prepare('SELECT status FROM payment_transactions WHERE payment_ref = ?').get(dyn3.json.payment_ref);
+      const pendingRows = db.prepare("SELECT payment_ref FROM payment_transactions WHERE kedai = 'KM-MY-01' AND meja = 'Meja 2' AND status = 'pending'").all();
+      assert.strictEqual(oldRow.status, 'expired');
+      assert.strictEqual(newRow.status, 'pending');
+      assert.strictEqual(pendingRows.length, 1);
+      assert.strictEqual(pendingRows[0].payment_ref, dyn3.json.payment_ref);
+    } finally {
+      global.fetch = origFetch;
+    }
   });
 
   db.close();
