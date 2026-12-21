@@ -114,7 +114,10 @@
       <div class="card no-print" id="cardCabangBos">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
           <h2 style="margin:0" data-i18n="cabang_judul">Cabang</h2>
-          <button class="btn-primary" style="min-height:34px;padding:6px 12px;font-size:12.5px" onclick="toggleFormCabang()" id="btnToggleCabang" data-i18n="cabang_btn_bikin">Bikin Cabang Baru</button>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button type="button" class="btn-ghost" style="min-height:34px;padding:6px 12px;font-size:12.5px" onclick="bukaModalSinkronMenu()" id="btnSinkronMenuCabang">Samakan menu ke cabang lain</button>
+            <button class="btn-primary" style="min-height:34px;padding:6px 12px;font-size:12.5px" onclick="toggleFormCabang()" id="btnToggleCabang" data-i18n="cabang_btn_bikin">Bikin Cabang Baru</button>
+          </div>
         </div>
         <div id="listCabangBos" style="display:flex;flex-direction:column;gap:6px;margin-top:10px"></div>
         <div id="ringkasanGabunganCabang" class="hidden" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--line-soft)"></div>
@@ -994,6 +997,23 @@
     <p id="komisiModalOk" class="muted text-success" style="margin:6px 0 0"></p>
     <div class="row" style="margin-top:14px;gap:8px">
       <button type="button" class="btn-ghost" onclick="tutupModalKomisi()">Tutup</button>
+    </div>
+  </div>
+</div>
+
+<div id="modalSinkronMenuCabang" class="modal modal-sheet no-print" onclick="if(event.target===this)tutupModalSinkronMenu()">
+  <div class="modal-box" style="max-width:560px;max-height:90vh;overflow-y:auto;text-align:left">
+    <h2 style="margin:0 0 6px;font-size:17px">Samakan Menu ke Cabang Lain</h2>
+    <p class="muted" style="margin:0 0 12px;font-size:12.5px">Stok cabang tujuan tidak diubah. Menu yang hanya ada di cabang tujuan tidak dihapus. Bahan dan resep tidak ikut disalin. Modal manual ikut hanya untuk menu yang dipilih.</p>
+    <label for="sinkronTujuanSelect">Pilih Cabang Tujuan</label>
+    <select id="sinkronTujuanSelect" onchange="muatPreviewSinkronMenu()" style="margin-bottom:10px"></select>
+    <p id="sinkronMenuSummary" class="muted" style="margin:0 0 10px;font-size:12.5px"></p>
+    <div id="sinkronMenuList" style="display:flex;flex-direction:column;gap:8px"></div>
+    <p id="sinkronMenuErr" class="muted text-danger" style="margin:10px 0 0"></p>
+    <p id="sinkronMenuOk" class="muted text-success" style="margin:6px 0 0"></p>
+    <div class="row" style="margin-top:14px;gap:8px">
+      <button type="button" class="btn-ghost" onclick="tutupModalSinkronMenu()">Tutup</button>
+      <button type="button" class="btn-primary" id="btnTerapkanSinkronMenu" onclick="terapkanSinkronMenu(this)">Terapkan Sinkron</button>
     </div>
   </div>
 </div>

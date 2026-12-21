@@ -20,6 +20,7 @@ import { loadGatewayConfigRow, formatGatewayConfigForBos, saveGatewayConfig, get
 import { getLoyaltyConfig, saveLoyaltyConfig, getLoyaltyCustomerByPhone, awardLoyaltyPoints, validateLoyaltyRedeem, claimRedeemPoints, rollbackRedeemPoints, makeRedeemRefKey, allocateSenByWeight } from './worker/loyalty.mjs';
 import { handleAbsenMasuk, handleAbsenPulang, handleAbsenList, handleAbsenKoreksi, handleJadwalList, handleJadwalSave, handleJadwalHariIni } from './worker/absensi.mjs';
 import { normalizeKomisiPersen, stripKomisiFromOrder, resolveOrderOmzetForKomisi, resolveKomisiSnapshotForOrder, handleKomisiList, handleKomisiSave, handleKomisiRekap } from './worker/komisi.mjs';
+import { handleCabangMenuPreview, handleCabangMenuSync } from './worker/sinkron-menu.mjs';
 
 const OTP_TTL_MS = 5 * 60 * 1000;
 const OTP_MAX_ATTEMPTS = 5;
@@ -1921,6 +1922,24 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             pajak: pajakDisalin,
           },
         });
+      }
+      if (path === '/api/cabang/sinkron-menu/preview' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const result = await handleCabangMenuPreview(env, auth, body);
+        return json(result, result.status || (result.ok ? 200 : 400));
+      }
+      if (path === '/api/cabang/sinkron-menu/apply' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const result = await handleCabangMenuSync(env, ctx, auth, body);
+        return json(result, result.status || (result.ok ? 200 : 400));
       }
 
       // PIN UPDATE

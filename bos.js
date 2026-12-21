@@ -6776,6 +6776,197 @@ async function simpanKomisiStaf(stafId, btnEl){
     if(btn) btn.disabled = false;
   }
 }
+let sinkronPreviewBos = null;
+function renderPreviewSinkronMenu(data){
+  let sumEl = document.getElementById('sinkronMenuSummary');
+  let listEl = document.getElementById('sinkronMenuList');
+  let applyBtn = document.getElementById('btnTerapkanSinkronMenu');
+  if(!listEl || !sumEl) return;
+  let baru = Array.isArray(data && data.baru) ? data.baru : [];
+  let hargaBeda = Array.isArray(data && data.harga_beda) ? data.harga_beda : [];
+  let samaCount = Number(data && data.sama_count) || 0;
+  let hanyaTujuanCount = Number(data && data.hanya_tujuan_count) || 0;
+
+  sumEl.innerText =
+    baru.length + ' menu baru • ' +
+    hargaBeda.length + ' perubahan harga • ' +
+    samaCount + ' harga sama • ' +
+    hanyaTujuanCount + ' hanya di cabang tujuan (tidak dihapus)';
+
+  if(!baru.length && !hargaBeda.length){
+    listEl.innerHTML = '<p class="muted" style="margin:4px 0">Tidak ada perbedaan menu atau harga dengan cabang tujuan.</p>';
+    if(applyBtn) applyBtn.disabled = true;
+    return;
+  }
+  if(applyBtn) applyBtn.disabled = false;
+
+  let parts = [];
+  if(baru.length){
+    let baruRows = baru.map(it => {
+      let sid = esc(String(it.source_id || ''));
+      let nama = esc(String(it.nama || '-'));
+      let hargaTxt = esc(FM(Number(it.harga_asal) || 0));
+      let modalTxt = it.ada_modal_manual
+        ? ' • Modal ' + esc(FM(Number(it.modal_asal) || 0))
+        : ' • Resep tidak disalin (modal awal 0)';
+      let katTxt = esc(String(it.kategori || 'Makanan'));
+      return `
+        <label style="display:flex;align-items:flex-start;gap:8px;padding:8px 10px;border:1px solid var(--line-soft);border-radius:10px;cursor:pointer;margin:0">
+          <input type="checkbox" data-sinkron-source-id="${sid}" data-sinkron-jenis="baru" checked style="width:auto;min-height:auto;margin-top:3px">
+          <span style="flex:1;min-width:0">
+            <b>${nama}</b> <span class="tag" style="font-size:11px">Baru</span><br>
+            <small class="muted num">${katTxt} • Harga ${hargaTxt}${modalTxt} • Stok tujuan awal: 0</small>
+          </span>
+        </label>`;
+    }).join('');
+    parts.push(
+      '<div style="display:flex;flex-direction:column;gap:6px">' +
+      '<div style="font-size:13px;font-weight:700">Menu Baru (' + baru.length + ')</div>' +
+      baruRows +
+      '</div>'
+    );
+  }
+
+  if(hargaBeda.length){
+    let bedaRows = hargaBeda.map(it => {
+      let sid = esc(String(it.source_id || ''));
+      let nama = esc(String(it.nama || '-'));
+      let oldHarga = esc(FM(Number(it.harga_tujuan) || 0));
+      let newHarga = esc(FM(Number(it.harga_asal) || 0));
+      let modalTxt = it.ada_modal_manual
+        ? ' • Modal ' + esc(FM(Number(it.modal_tujuan) || 0)) + ' → ' + esc(FM(Number(it.modal_asal) || 0))
+        : ' • Modal tujuan tetap (sumber resep tidak disalin)';
+      return `
+        <label style="display:flex;align-items:flex-start;gap:8px;padding:8px 10px;border:1px solid var(--line-soft);border-radius:10px;cursor:pointer;margin:0">
+          <input type="checkbox" data-sinkron-source-id="${sid}" data-sinkron-jenis="harga_beda" style="width:auto;min-height:auto;margin-top:3px">
+          <span style="flex:1;min-width:0">
+            <b>${nama}</b> <span class="tag" style="font-size:11px;background:var(--warn-bg);color:var(--warn);border:1px solid var(--warn-line)">Harga beda</span><br>
+            <small class="muted num">${oldHarga} → <b>${newHarga}</b>${modalTxt} • Stok tujuan tetap (${esc(String(Number(it.stok_tujuan) || 0))})</small>
+          </span>
+        </label>`;
+    }).join('');
+    parts.push(
+      '<div style="display:flex;flex-direction:column;gap:6px;margin-top:6px">' +
+      '<div style="font-size:13px;font-weight:700">Perubahan Harga (' + hargaBeda.length + ') <small class="muted" style="font-weight:500">— awalnya tidak tercentang</small></div>' +
+      bedaRows +
+      '</div>'
+    );
+  }
+
+  listEl.innerHTML = parts.join('');
+}
+async function muatPreviewSinkronMenu(){
+  let sel = document.getElementById('sinkronTujuanSelect');
+  let sumEl = document.getElementById('sinkronMenuSummary');
+  let listEl = document.getElementById('sinkronMenuList');
+  let errEl = document.getElementById('sinkronMenuErr');
+  let okEl = document.getElementById('sinkronMenuOk');
+  let applyBtn = document.getElementById('btnTerapkanSinkronMenu');
+  if(errEl) errEl.innerText = '';
+  if(okEl) okEl.innerText = '';
+  let kodeTujuan = sel ? String(sel.value || '').trim().toUpperCase() : '';
+  if(!kodeTujuan){
+    sinkronPreviewBos = null;
+    if(sumEl) sumEl.innerText = '';
+    if(listEl) listEl.innerHTML = '<p class="muted" style="margin:4px 0">Pilih cabang tujuan dulu.</p>';
+    if(applyBtn) applyBtn.disabled = true;
+    return;
+  }
+  if(sumEl) sumEl.innerText = 'Membandingkan menu dengan ' + kodeTujuan + '...';
+  if(listEl) listEl.innerHTML = '';
+  if(applyBtn) applyBtn.disabled = true;
+  try{
+    let data = await apiPost('/api/cabang/sinkron-menu/preview', {
+      kode_warung: KODE,
+      kode_tujuan: kodeTujuan
+    });
+    sinkronPreviewBos = data;
+    renderPreviewSinkronMenu(data);
+  }catch(e){
+    sinkronPreviewBos = null;
+    if(sumEl) sumEl.innerText = '';
+    if(errEl) errEl.innerText = (e && e.message) || 'Gagal memuat perbandingan menu.';
+  }
+}
+async function bukaModalSinkronMenu(){
+  let modal = document.getElementById('modalSinkronMenuCabang');
+  let sel = document.getElementById('sinkronTujuanSelect');
+  let sumEl = document.getElementById('sinkronMenuSummary');
+  let listEl = document.getElementById('sinkronMenuList');
+  let errEl = document.getElementById('sinkronMenuErr');
+  let okEl = document.getElementById('sinkronMenuOk');
+  let applyBtn = document.getElementById('btnTerapkanSinkronMenu');
+  if(errEl) errEl.innerText = '';
+  if(okEl) okEl.innerText = '';
+  if(sumEl) sumEl.innerText = '';
+  if(listEl) listEl.innerHTML = '';
+  if(applyBtn) applyBtn.disabled = true;
+  if(modal){ modal.style.display = 'flex'; modal.classList.add('open'); }
+  try{
+    let r = await apiPost('/api/cabang/list', { kode_warung: KODE });
+    cabangRowsBos = (r && Array.isArray(r.rows)) ? r.rows : [];
+    renderCabangBos();
+  }catch(e){
+    if(errEl) errEl.innerText = (e && e.message) || 'Gagal memuat daftar cabang.';
+    return;
+  }
+  let curKode = String(KODE || '').trim().toUpperCase();
+  let targets = cabangRowsBos.filter(c => String(c.kode_warung || '').trim().toUpperCase() !== curKode);
+  if(!sel) return;
+  if(!targets.length){
+    sel.innerHTML = '<option value="">Belum ada cabang lain</option>';
+    sel.disabled = true;
+    if(listEl) listEl.innerHTML = '<p class="muted" style="margin:4px 0">Anda belum memiliki cabang lain untuk disamakan menunya.</p>';
+    return;
+  }
+  sel.disabled = false;
+  sel.innerHTML = targets.map(c => {
+    let kd = String(c.kode_warung || '').trim().toUpperCase();
+    let nm = String(c.nama_warung || kd);
+    return `<option value="${esc(kd)}">${esc(nm)} (${esc(kd)})</option>`;
+  }).join('');
+  await muatPreviewSinkronMenu();
+}
+function tutupModalSinkronMenu(){
+  let modal = document.getElementById('modalSinkronMenuCabang');
+  if(modal){ modal.style.display = 'none'; modal.classList.remove('open'); }
+}
+async function terapkanSinkronMenu(btnEl){
+  let sel = document.getElementById('sinkronTujuanSelect');
+  let errEl = document.getElementById('sinkronMenuErr');
+  let okEl = document.getElementById('sinkronMenuOk');
+  let listEl = document.getElementById('sinkronMenuList');
+  if(errEl) errEl.innerText = '';
+  if(okEl) okEl.innerText = '';
+  let kodeTujuan = sel ? String(sel.value || '').trim().toUpperCase() : '';
+  if(!kodeTujuan){
+    if(errEl) errEl.innerText = 'Pilih cabang tujuan dulu.';
+    return;
+  }
+  let checkedBoxes = listEl ? Array.from(listEl.querySelectorAll('input[data-sinkron-source-id]:checked')) : [];
+  let selectedIds = checkedBoxes.map(cb => String(cb.getAttribute('data-sinkron-source-id') || '').trim()).filter(Boolean);
+  if(!selectedIds.length){
+    if(errEl) errEl.innerText = 'Centang minimal satu menu yang ingin disamakan.';
+    return;
+  }
+  let btn = resolveActionBtn(btnEl, 'btnTerapkanSinkronMenu');
+  setBtnBusy(btn, true, TT('loading','Memuat...'));
+  try{
+    let res = await apiPost('/api/cabang/sinkron-menu/apply', {
+      kode_warung: KODE,
+      kode_tujuan: kodeTujuan,
+      selected_source_ids: selectedIds
+    });
+    let msg = 'Sinkron selesai ke ' + kodeTujuan + ': ' + (res.ditambah || 0) + ' menu ditambah, ' + (res.diperbarui || 0) + ' harga/modal diperbarui. Stok dan resep tujuan tidak diubah.';
+    await muatPreviewSinkronMenu();
+    if(okEl) okEl.innerText = msg;
+    tampilFeedbackBos('success', msg);
+  }catch(e){
+    if(errEl) errEl.innerText = (e && e.message) || 'Gagal menyamakan menu ke cabang tujuan.';
+  }finally{
+    setBtnBusy(btn, false);
+  }
+}
 if(typeof window !== 'undefined'){
   window.muatAbsensiBos = muatAbsensiBos;
   window.bukaKoreksiAbsen = bukaKoreksiAbsen;
@@ -6791,6 +6982,10 @@ if(typeof window !== 'undefined'){
   window.bukaModalKomisi = bukaModalKomisi;
   window.tutupModalKomisi = tutupModalKomisi;
   window.simpanKomisiStaf = simpanKomisiStaf;
+  window.bukaModalSinkronMenu = bukaModalSinkronMenu;
+  window.tutupModalSinkronMenu = tutupModalSinkronMenu;
+  window.muatPreviewSinkronMenu = muatPreviewSinkronMenu;
+  window.terapkanSinkronMenu = terapkanSinkronMenu;
 }
 
 
