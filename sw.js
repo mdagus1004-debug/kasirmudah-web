@@ -1,5 +1,5 @@
 // sw.js - Cache statis Lapis 1 (HTML/JS/CSS/ikon saja; /api/ tidak pernah di-cache)
-const CACHE = 'kasirmudah-v21';
+const CACHE = 'kasirmudah-v22';
 const CORE = [
   './',
   'index.html',
@@ -12,7 +12,6 @@ const CORE = [
   'perpanjang.html',
   'tambahan.html',
   'style.css?v=13.2',
-  'config.js?v=10.0',
   'license.js?v=10.0',
   'offline.js?v=3',
   'bahasa.js?v=13.0',

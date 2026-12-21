@@ -1,5 +1,4 @@
 window.KM_PAGE_ROLE = 'pelayan';
-const CFG = window.WARUNG_CONFIG || {};
 function getShopToken(){
   try{
     if(window.kmGetShopToken) return window.kmGetShopToken(KODE, 'pelayan');

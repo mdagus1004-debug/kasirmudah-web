@@ -1,5 +1,4 @@
 window.KM_PAGE_ROLE = 'bos';
-const CFG = window.WARUNG_CONFIG || {};
 function getShopToken(){
   try{
     if(window.kmGetShopToken) return window.kmGetShopToken(KODE, 'bos');

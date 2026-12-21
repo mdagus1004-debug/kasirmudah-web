@@ -913,23 +913,6 @@ function makeBrowserEnv(overrides = {}) {
     dispatchEvent() {},
     Event: function Event(name) { this.type = name; },
     fetch: overrides.fetch || (async () => ({ ok: true, status: 200, json: async () => ({ ok: true, rows: [] }) })),
-    WARUNG_CONFIG: {
-      APPWRITE_ENDPOINT: 'https://mock.appwrite.test/v1',
-      APPWRITE_PROJECT: 'mock_project',
-      DB_ID: 'mock_db',
-      COL: {
-        dapurs: 'dapurs',
-        menus: 'menus',
-        mejas: 'mejas',
-        stafs: 'stafs',
-        orders: 'orders',
-        logs: 'logs',
-        settings: 'settings',
-        licenses: 'licenses',
-        perpanjang_requests: 'perpanjang_requests',
-        addon_requests: 'addon_requests',
-      },
-    },
   };
   ctx.window = ctx;
   ctx.globalThis = ctx;
@@ -2292,7 +2275,6 @@ async function testLicenseProxyTanpaDirectAppwrite() {
 
   const files = fs.readdirSync(rootDir).filter((f) => /\.(js|html)$/i.test(f));
   for (const f of files) {
-    if (f === 'config.js') continue;
     const src = fs.readFileSync(path.join(rootDir, f), 'utf8');
     assert.ok(!/sgp\.cloud\.appwrite\.io/i.test(src), f + ' must not reference sgp.cloud.appwrite.io');
     assert.ok(!/\/tablesdb\//i.test(src), f + ' must not fetch /tablesdb/ directly');
@@ -4016,7 +3998,7 @@ async function testServerSubscribeKedaiRoomLangkah2() {
 async function testClientSubscribeLangkah4() {
   // 1. Static checks: sw.js, 4 HTML files, and zero old polling timers in 4 role JS files
   const swSrc = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.ok(swSrc.includes("CACHE = 'kasirmudah-v21'"), 'sw.js wajib CACHE kasirmudah-v21');
+  assert.ok(swSrc.includes("CACHE = 'kasirmudah-v22'"), 'sw.js wajib CACHE kasirmudah-v22');
   assert.ok(swSrc.includes("'offline.js?v=3'"), 'sw.js wajib precache offline.js?v=3');
   assert.ok(swSrc.includes("'subscribe.js?v=3'"), 'sw.js wajib precache subscribe.js?v=3');
   for (const jsAsset of ['kasir.js?v=13.2', 'pelayan.js?v=13.2', 'dapur.js?v=13.2', 'bos.js?v=13.4', 'bos-katalog.js?v=13.0']) {
@@ -8267,7 +8249,7 @@ async function testMesinGrowAiPutaran6() {
   assert.ok(bosHtml.includes('style.css?v=13.2') && bosHtml.includes('bahasa.js?v=13.0') && bosHtml.includes('bos.js?v=13.4'), 'bos.html ?v= dinaikkan');
 
   const swJs = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.ok(swJs.includes("kasirmudah-v21") && swJs.includes("'style.css?v=13.2'") && swJs.includes("'bahasa.js?v=13.0'") && swJs.includes("'bos.js?v=13.4'"), 'sw.js CACHE & CORE diperbarui');
+  assert.ok(swJs.includes("kasirmudah-v22") && swJs.includes("'style.css?v=13.2'") && swJs.includes("'bahasa.js?v=13.0'") && swJs.includes("'bos.js?v=13.4'"), 'sw.js CACHE & CORE diperbarui');
 
   const bosWrap = setupApiCtx({ tablesData: {} });
   bosWrap.ctx.localStorage.setItem('bahasa_hp', 'id');
