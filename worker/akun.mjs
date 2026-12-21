@@ -297,6 +297,8 @@ async function buildOrderSaleMutasiStmts(env, {
   totalSen,
   bayar,
   paymentParts = [],
+  saluran = '',
+  isSaluran = false,
   tanggal = '',
   keterangan = '',
   olehNama = '',
@@ -316,12 +318,13 @@ async function buildOrderSaleMutasiStmts(env, {
   const stmts = [];
   const akunCache = new Map();
   const ketBase = keterangan || `Order ${cleanOrderId}`;
+  const forceEwalletSaluran = Boolean(isSaluran) || Boolean(String(saluran || '').trim());
 
   for (const pp of parts) {
     const amtSen = Math.round(Number(pp && pp.amount_sen !== undefined ? pp.amount_sen : (Number(pp && pp.amount) || 0) * 100) || 0);
     if (amtSen <= 0) continue;
     const rawMetode = String((pp && pp.metode) || bayar || 'Tunai').trim();
-    const jenisAkun = metodeKeJenisAkun(rawMetode);
+    const jenisAkun = forceEwalletSaluran ? 'ewallet' : metodeKeJenisAkun(rawMetode);
     if (!akunCache.has(jenisAkun)) {
       akunCache.set(jenisAkun, await resolveDefaultAkunId(env, cleanKode, jenisAkun));
     }

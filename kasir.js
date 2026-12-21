@@ -2266,6 +2266,14 @@ async function kirimOrderKasir(){
           payload.saluran = chActive.kode;
           payload.saluran_order_no = orderNoSaluran;
           if(item.hargaManual) payload.harga_manual = Number(item.harga);
+          if(i === 0){
+            let promoVal = Math.max(0, Number(saluranPromoKasir) || 0);
+            let ongkirVal = Math.max(0, Number(saluranOngkirKasir) || 0);
+            let diskaunVal = Math.max(0, Number(saluranDiskaunKasir) || 0);
+            if(promoVal > 0) payload.promo_platform = promoVal;
+            if(ongkirVal > 0) payload.ongkir_platform = ongkirVal;
+            if(diskaunVal > 0) payload.diskaun_platform = diskaunVal;
+          }
         }
         let noItemsCol = false;
         try{ noItemsCol = sessionStorage.getItem('km_no_items_col_' + KODE) === '1'; }catch(_){}
@@ -2282,7 +2290,7 @@ async function kirimOrderKasir(){
           }
         }
         if(isOffline){
-          db.orders.push({ id: item._rowId, meja: mejaTarget, menu: item.nama, menu_id: menuId, qty: item.qty, status: 'baru', created: new Date().toISOString(), updatedAt: new Date().toISOString(), harga: item.harga, harga_asli: payload.harga_asli, total: totalItem, pelayan: stafKasirDipilih, kasir: payload.kasir, bayar: payload.bayar, diskon: payload.diskon, catatan: item.catatan || '', varian: item.varian || '', tipe: tipSend, grup: item._grupId || batchGrupId, rawItems: payload.items || '', saluran: chActive ? chActive.kode : '', saluran_nama: chActive ? chActive.nama : '', saluran_order_no: orderNoSaluran });
+          db.orders.push({ id: item._rowId, meja: mejaTarget, menu: item.nama, menu_id: menuId, qty: item.qty, status: 'baru', created: new Date().toISOString(), updatedAt: new Date().toISOString(), harga: item.harga, harga_asli: payload.harga_asli, total: totalItem, pelayan: stafKasirDipilih, kasir: payload.kasir, bayar: payload.bayar, diskon: payload.diskon, catatan: item.catatan || '', varian: item.varian || '', tipe: tipSend, grup: item._grupId || batchGrupId, rawItems: payload.items || '', saluran: chActive ? chActive.kode : '', saluran_nama: chActive ? chActive.nama : '', saluran_order_no: orderNoSaluran, promo_platform: chActive && i === 0 ? Math.round((Number(saluranPromoKasir) || 0) * 100) : 0, ongkir_platform: chActive && i === 0 ? Math.round((Number(saluranOngkirKasir) || 0) * 100) : 0, diskaun_platform: chActive && i === 0 ? Math.round((Number(saluranDiskaunKasir) || 0) * 100) : 0 });
         }
       }catch(errItem){
         sisaGagal = snapshot.slice(i);
@@ -2293,8 +2301,17 @@ async function kirimOrderKasir(){
     if(chActive){
       tampilkanStrukDapurSaluranKasir(chActive, orderNoSaluran, snapshot);
       saluranOrderNoKasir = '';
+      saluranPromoKasir = '';
+      saluranOngkirKasir = '';
+      saluranDiskaunKasir = '';
       let ordInp = document.getElementById('kasirSaluranOrderNo');
       if(ordInp) ordInp.value = '';
+      let pInp = document.getElementById('kasirSaluranPromo');
+      if(pInp) pInp.value = '';
+      let oInp = document.getElementById('kasirSaluranOngkir');
+      if(oInp) oInp.value = '';
+      let dInp = document.getElementById('kasirSaluranDiskaun');
+      if(dInp) dInp.value = '';
     }
     if(isOffline){
       setMsgOrderKasir(TT('order_offline','Order disimpan OFFLINE! Akan terkirim pas online.'), false);
@@ -2861,6 +2878,9 @@ if(typeof window !== 'undefined'){
 let _saluranConfigKasir = null;
 let saluranDipilihKasir = '';
 let saluranOrderNoKasir = '';
+let saluranPromoKasir = '';
+let saluranOngkirKasir = '';
+let saluranDiskaunKasir = '';
 
 function getActiveSaluranObjKasir(){
   if(!saluranDipilihKasir || !_saluranConfigKasir || !Array.isArray(_saluranConfigKasir.channels)) return null;
@@ -2920,6 +2940,15 @@ function pilihSaluranKasir(kode){
 function setSaluranOrderNoKasir(val){
   saluranOrderNoKasir = String(val || '').slice(0, 60);
 }
+function setSaluranPromoKasir(val){
+  saluranPromoKasir = String(val || '').trim();
+}
+function setSaluranOngkirKasir(val){
+  saluranOngkirKasir = String(val || '').trim();
+}
+function setSaluranDiskaunKasir(val){
+  saluranDiskaunKasir = String(val || '').trim();
+}
 
 function setHargaManualKasirCartIdx(idx, val){
   let item = keranjangKasir[idx];
@@ -2963,6 +2992,9 @@ if(typeof window !== 'undefined'){
   window.muatSaluranConfigKasir = muatSaluranConfigKasir;
   window.pilihSaluranKasir = pilihSaluranKasir;
   window.setSaluranOrderNoKasir = setSaluranOrderNoKasir;
+  window.setSaluranPromoKasir = setSaluranPromoKasir;
+  window.setSaluranOngkirKasir = setSaluranOngkirKasir;
+  window.setSaluranDiskaunKasir = setSaluranDiskaunKasir;
   window.setHargaManualKasirCartIdx = setHargaManualKasirCartIdx;
   window.tampilkanStrukDapurSaluranKasir = tampilkanStrukDapurSaluranKasir;
 }

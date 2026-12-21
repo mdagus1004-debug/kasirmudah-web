@@ -381,6 +381,104 @@ async function runTests() {
     }
   });
 
+  t('9. Dropdown gateway ikut negara (MY: Billplz+ToyyibPay, ID: Midtrans+Xendit), Segera ditolak & peringatan beda negara', async () => {
+    const { sqlite, env } = createEnv();
+    seedLicense(sqlite, 'GW-MY');
+    seedLicense(sqlite, 'GW-ID');
+    const tokMy = await makeSession(env, 'GW-MY', 'bos');
+    const tokId = await makeSession(env, 'GW-ID', 'bos');
+    const now = new Date().toISOString();
+
+    await reqJson(worker, env, 'POST', '/api/negara/set', { token: tokMy, body: { kode_warung: 'GW-MY', negara: 'MY' } });
+    // Simpan manual negara ID tanpa overwrite gateway agar billplz lama tetap aktif di DB
+    sqlite.prepare('INSERT INTO settings (id, "key", value, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
+      .run('set_neg_gwid', 'negara_GW-ID', JSON.stringify({ negara: 'ID', kode_hp: '62', updated_at: now }), now, now);
+    sqlite.prepare(
+      'INSERT INTO payment_gateway_config (id, kedai, aktif, provider, mode, api_key_enc, webhook_secret_enc, extra_json_enc, updated_at) VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?)'
+    ).run('gw_old_id', 'GW-ID', 'billplz', 'sandbox', 'enc_k', 'enc_s', 'enc_e', now);
+
+    // /api/gateway/config/get menyertakan negara & data lama tidak dihapus
+    const gMy = await reqJson(worker, env, 'POST', '/api/gateway/config/get', { token: tokMy, body: { kode_warung: 'GW-MY' } });
+    assert.strictEqual(gMy.status, 200);
+    assert.strictEqual(gMy.data.negara, 'MY');
+
+    const gId = await reqJson(worker, env, 'POST', '/api/gateway/config/get', { token: tokId, body: { kode_warung: 'GW-ID' } });
+    assert.strictEqual(gId.status, 200);
+    assert.strictEqual(gId.data.negara, 'ID');
+    assert.strictEqual(gId.data.config.provider, 'billplz');
+    assert.strictEqual(gId.data.config.aktif, true);
+
+    // ToyyibPay & Xendit wajib ditolak server
+    for (const p of ['toyyibpay', 'xendit']) {
+      const rBad = await reqJson(worker, env, 'POST', '/api/gateway/config/save', {
+        token: p === 'toyyibpay' ? tokMy : tokId,
+        body: { kode_warung: p === 'toyyibpay' ? 'GW-MY' : 'GW-ID', provider: p, mode: 'sandbox', aktif: true },
+      });
+      assert.strictEqual(rBad.status, 400, p + ' wajib ditolak');
+      assert.ok(/segera/i.test(rBad.data.error || ''), 'Pesan error harus sebut Segera: ' + rBad.data.error);
+    }
+
+    // Verifikasi UI bos.js filter opsi dropdown dan banner peringatan
+    const bosHtml = fs.readFileSync(path.join(ROOT, 'bos.html'), 'utf8');
+    const bosSrc = fs.readFileSync(path.join(ROOT, 'bos.js'), 'utf8');
+    assert.ok(bosHtml.includes('id="gwNegaraWarning"'));
+    assert.ok(bosSrc.includes('GATEWAY_BY_NEGARA_BOS'));
+    assert.ok(bosSrc.includes("value: 'toyyibpay', label: 'ToyyibPay', ready: false"));
+    assert.ok(bosSrc.includes("value: 'xendit', label: 'Xendit', ready: false"));
+    assert.ok(bosSrc.includes('renderGatewayProviderOptionsBos'));
+
+    // Evaluasi fungsi renderGatewayProviderOptionsBos secara terisolasi
+    const fnMatch = bosSrc.match(/const GATEWAY_BY_NEGARA_BOS = [\s\S]*?\nfunction onChangeGatewayProvider\(/);
+    assert.ok(fnMatch, 'Blok fungsi gateway dropdown harus ditemukan di bos.js');
+    const snippet = fnMatch[0].replace(/\nfunction onChangeGatewayProvider\($/, '');
+    const selMock = { innerHTML: '', value: '' };
+    const warnMock = {
+      textContent: '',
+      _hidden: true,
+      classList: {
+        add(c) { if (c === 'hidden') warnMock._hidden = true; },
+        remove(c) { if (c === 'hidden') warnMock._hidden = false; },
+      },
+    };
+    const sandbox = {
+      document: {
+        getElementById(id) {
+          if (id === 'gwProvider') return selMock;
+          if (id === 'gwNegaraWarning') return warnMock;
+          return null;
+        },
+      },
+      _gwConfigState: { loaded: true, negara: 'MY', provider: 'billplz', aktif: false, terkonfigurasi: false, has_api_key: false },
+      negaraAktifBos: { negara: 'MY' },
+      TT: (_k, d) => d,
+      esc: (s) => String(s),
+      escAttr: (s) => String(s),
+    };
+    vm.runInNewContext(snippet, sandbox);
+
+    // MY: hanya Billplz + ToyyibPay (disabled, Segera)
+    sandbox.renderGatewayProviderOptionsBos('MY', 'billplz');
+    assert.ok(selMock.innerHTML.includes('value="billplz"'));
+    assert.ok(selMock.innerHTML.includes('value="toyyibpay" disabled>ToyyibPay (Segera)'));
+    assert.ok(!selMock.innerHTML.includes('midtrans') && !selMock.innerHTML.includes('xendit'));
+    assert.strictEqual(warnMock._hidden, true);
+
+    // ID dengan provider normal: hanya Midtrans + Xendit (disabled, Segera)
+    sandbox._gwConfigState = { loaded: true, negara: 'ID', provider: 'midtrans', aktif: false, terkonfigurasi: false, has_api_key: false };
+    sandbox.renderGatewayProviderOptionsBos('ID', 'midtrans');
+    assert.ok(selMock.innerHTML.includes('value="midtrans"'));
+    assert.ok(selMock.innerHTML.includes('value="xendit" disabled>Xendit (Segera)'));
+    assert.ok(!selMock.innerHTML.includes('billplz') && !selMock.innerHTML.includes('toyyibpay'));
+    assert.strictEqual(warnMock._hidden, true);
+
+    // ID dengan Billplz lama aktif: peringatan tampil tanpa menghapus data
+    sandbox._gwConfigState = { loaded: true, negara: 'ID', provider: 'billplz', aktif: true, terkonfigurasi: true, has_api_key: true };
+    sandbox.renderGatewayProviderOptionsBos('ID', 'billplz');
+    assert.strictEqual(warnMock._hidden, false);
+    assert.ok(warnMock.textContent.includes('Billplz') && warnMock.textContent.includes('Indonesia') && warnMock.textContent.includes('Midtrans'));
+    assert.strictEqual(selMock.value, 'billplz');
+  });
+
   let passed = 0;
   for (const tc of tests) {
     await tc.fn();

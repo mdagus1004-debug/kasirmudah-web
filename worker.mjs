@@ -5491,7 +5491,33 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         let pricing = basePricing;
         let saluranHargaManual = 0;
         let saluranKomisenSen = 0;
+        let promoPlatformSen = 0;
+        let ongkirPlatformSen = 0;
+        let diskaunPlatformSen = 0;
         if (saluranInfo) {
+          const parsePlatformSen = (rawSenVal, rawUnitVal, label) => {
+            if (rawSenVal !== undefined && rawSenVal !== null && String(rawSenVal).trim() !== '') {
+              const n = Number(rawSenVal);
+              if (!Number.isFinite(n) || n < 0) return { ok: false, error: `${label} tidak boleh negatif.` };
+              return { ok: true, sen: Math.round(n) };
+            }
+            if (rawUnitVal !== undefined && rawUnitVal !== null && String(rawUnitVal).trim() !== '') {
+              const n = Number(rawUnitVal);
+              if (!Number.isFinite(n) || n < 0) return { ok: false, error: `${label} tidak boleh negatif.` };
+              return { ok: true, sen: Math.round(n * 100) };
+            }
+            return { ok: true, sen: 0 };
+          };
+          const pPromo = parsePlatformSen(raw?.promo_platform_sen ?? body?.promo_platform_sen, raw?.promo_platform ?? body?.promo_platform, 'Promo platform');
+          if (!pPromo.ok) return json({ ok: false, error: pPromo.error }, 400);
+          const pOngkir = parsePlatformSen(raw?.ongkir_platform_sen ?? body?.ongkir_platform_sen, raw?.ongkir_platform ?? body?.ongkir_platform, 'Ongkir platform');
+          if (!pOngkir.ok) return json({ ok: false, error: pOngkir.error }, 400);
+          const pDiskaun = parsePlatformSen(raw?.diskaun_platform_sen ?? body?.diskaun_platform_sen, raw?.diskaun_platform ?? body?.diskaun_platform, 'Diskaun platform');
+          if (!pDiskaun.ok) return json({ ok: false, error: pDiskaun.error }, 400);
+          promoPlatformSen = pPromo.sen;
+          ongkirPlatformSen = pOngkir.sen;
+          diskaunPlatformSen = pDiskaun.sen;
+
           const salPrice = computeSaluranPriceUnit({
             basePrice: basePricing.basePrice,
             discPersen: basePricing.discPersen,
@@ -5726,6 +5752,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
                 orderId: rid,
                 totalSen: createAmtSen,
                 bayar: String(bayar || 'Tunai'),
+                saluran: saluranInfo ? saluranInfo.channel.kode : '',
                 keterangan: `Penjualan ${meja || ''} ${menu || ''}`.trim(),
                 olehNama: String(kasir || actor.oleh_nama || auth.role || ''),
                 now,
@@ -5792,7 +5819,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             const salTaxSen = Math.round((Number(pricing && pricing.pajakNilai) || 0) * 100);
             await d1Run(
               env,
-              `UPDATE orders SET saluran = ?, saluran_nama = ?, saluran_order_no = ?, saluran_komisen_persen = ?, saluran_komisen_sen = ?, saluran_markup_persen = ?, saluran_harga_manual = ?, pajak_sen = ?, pajak_label = ?, pajak_persen = ?, bayar = ?, updated_at = ? WHERE id = ? AND kedai = ?`,
+              `UPDATE orders SET saluran = ?, saluran_nama = ?, saluran_order_no = ?, saluran_komisen_persen = ?, saluran_komisen_sen = ?, saluran_markup_persen = ?, saluran_harga_manual = ?, promo_platform = ?, ongkir_platform = ?, diskaun_platform = ?, pajak_sen = ?, pajak_label = ?, pajak_persen = ?, bayar = ?, updated_at = ? WHERE id = ? AND kedai = ?`,
               [
                 saluranInfo.channel.kode,
                 saluranInfo.channel.nama,
@@ -5801,6 +5828,9 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
                 saluranKomisenSen,
                 saluranInfo.channel.markup_persen,
                 saluranHargaManual,
+                promoPlatformSen,
+                ongkirPlatformSen,
+                diskaunPlatformSen,
                 salTaxSen,
                 String((pricing && pricing.pajakLabel) || ''),
                 Number(pricing && pricing.pajakPersen) || 0,
@@ -5886,6 +5916,9 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           resp.saluran_nama = created.saluran_nama || saluranInfo.channel.nama;
           resp.saluran_order_no = created.saluran_order_no || saluranInfo.orderNo;
           resp.saluran_komisen_sen = Number(created.saluran_komisen_sen) || saluranKomisenSen;
+          resp.promo_platform = Number(created.promo_platform) || promoPlatformSen;
+          resp.ongkir_platform = Number(created.ongkir_platform) || ongkirPlatformSen;
+          resp.diskaun_platform = Number(created.diskaun_platform) || diskaunPlatformSen;
         }
         if (versiMenuOrder !== null) resp.versi_menu = versiMenuOrder;
         if (priceNotice) resp.priceNotice = priceNotice;
@@ -6524,6 +6557,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
                 orderId: id,
                 totalSen: amtSen,
                 bayar: String(updated.bayar || 'Tunai'),
+                saluran: String(updated.saluran || ''),
                 keterangan: `Penjualan ${updated.meja || ''} ${updated.menu || ''}`.trim(),
                 olehNama: String(updated.kasir || actorOlehStr || auth.role || ''),
                 now,
@@ -8503,8 +8537,11 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
-        const row = await loadGatewayConfigRow(env, auth.kode);
-        return json({ ok: true, config: formatGatewayConfigForBos(row, auth.kode, url.origin) });
+        const [row, negaraInfo] = await Promise.all([
+          loadGatewayConfigRow(env, auth.kode),
+          getShopNegara(env, auth.kode),
+        ]);
+        return json({ ok: true, negara: negaraInfo.negara, config: formatGatewayConfigForBos(row, auth.kode, url.origin) });
       }
       if (path === '/api/gateway/config/save' && method === 'POST') {
         if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);

@@ -1508,9 +1508,79 @@ function _setGwInfo(tipe, pesan){
   el.textContent = pesan || '-';
   el.className = 'muted' + (tipe === 'success' ? ' text-success' : (tipe === 'error' ? ' text-danger' : ''));
 }
+const GATEWAY_BY_NEGARA_BOS = {
+  MY: [
+    { value: 'billplz', label: 'Billplz', ready: true },
+    { value: 'toyyibpay', label: 'ToyyibPay', ready: false },
+  ],
+  ID: [
+    { value: 'midtrans', label: 'Midtrans', ready: true },
+    { value: 'xendit', label: 'Xendit', ready: false },
+  ],
+};
+const GATEWAY_LABEL_MAP_BOS = {
+  billplz: 'Billplz',
+  toyyibpay: 'ToyyibPay',
+  midtrans: 'Midtrans',
+  xendit: 'Xendit',
+};
+function _getNegaraKodeGatewayBos(){
+  let kd = String((_gwConfigState && _gwConfigState.negara) || (negaraAktifBos && negaraAktifBos.negara) || '').trim().toUpperCase();
+  if(kd === 'ID' || kd === 'MY') return kd;
+  let sel = document.getElementById('negaraWarungSelect');
+  if(sel && (sel.value === 'ID' || sel.value === 'MY')) return sel.value;
+  return 'MY';
+}
+function _isGatewayAllowedForNegaraBos(provider, negaraKode){
+  let opts = GATEWAY_BY_NEGARA_BOS[negaraKode] || GATEWAY_BY_NEGARA_BOS.MY;
+  return opts.some(o => o.value === provider);
+}
+function renderGatewayProviderOptionsBos(negaraKode, savedProvider){
+  let selProv = document.getElementById('gwProvider');
+  let warnEl = document.getElementById('gwNegaraWarning');
+  let kd = (negaraKode === 'ID' || negaraKode === 'MY') ? negaraKode : _getNegaraKodeGatewayBos();
+  let opts = GATEWAY_BY_NEGARA_BOS[kd] || GATEWAY_BY_NEGARA_BOS.MY;
+  let segeraLbl = TT('gw_segera', 'Segera');
+  let prov = String(savedProvider || (_gwConfigState && _gwConfigState.provider) || (opts[0] && opts[0].value) || 'billplz').trim().toLowerCase();
+  let mismatch = Boolean(prov && !_isGatewayAllowedForNegaraBos(prov, kd));
+
+  if(selProv){
+    let html = opts.map(o => {
+      let lbl = o.ready ? o.label : (o.label + ' (' + segeraLbl + ')');
+      return '<option value="' + escAttr(o.value) + '"' + (o.ready ? '' : ' disabled') + '>' + esc(lbl) + '</option>';
+    }).join('');
+    if(mismatch && GATEWAY_LABEL_MAP_BOS[prov]){
+      // Jangan hapus pilihan lama yang masih aktif di DB; tampilkan sebagai opsi nonaktif agar status tetap terlihat
+      html += '<option value="' + escAttr(prov) + '" disabled>' + esc(GATEWAY_LABEL_MAP_BOS[prov] + ' (' + TT('gw_tidak_sesuai_negara_tag', 'Beda negara') + ')') + '</option>';
+    }
+    selProv.innerHTML = html;
+    if(mismatch && GATEWAY_LABEL_MAP_BOS[prov]){
+      selProv.value = prov;
+    } else if(opts.some(o => o.value === prov && o.ready)){
+      selProv.value = prov;
+    } else {
+      let firstReady = opts.find(o => o.ready);
+      if(firstReady) selProv.value = firstReady.value;
+    }
+  }
+
+  if(warnEl){
+    if(mismatch && _gwConfigState && _gwConfigState.loaded && (_gwConfigState.aktif || _gwConfigState.terkonfigurasi || _gwConfigState.has_api_key)){
+      let namaNegara = kd === 'ID' ? 'Indonesia' : 'Malaysia';
+      let namaProv = GATEWAY_LABEL_MAP_BOS[prov] || prov.toUpperCase();
+      let saran = kd === 'ID' ? 'Midtrans' : 'Billplz';
+      warnEl.textContent = '⚠️ ' + TT('gw_warn_beda_negara_a', 'Gateway tersimpan (') + namaProv + TT('gw_warn_beda_negara_b', ') tidak sesuai dengan negara kedai (') + namaNegara + TT('gw_warn_beda_negara_c', '). Data lama tidak dihapus; silakan pilih ') + saran + TT('gw_warn_beda_negara_d', ' saat siap mengganti.');
+      warnEl.classList.remove('hidden');
+    } else {
+      warnEl.textContent = '';
+      warnEl.classList.add('hidden');
+    }
+  }
+}
 function onChangeGatewayProvider(){
   let selProv = document.getElementById('gwProvider');
-  let provider = selProv && selProv.value === 'midtrans' ? 'midtrans' : 'billplz';
+  let rawProv = selProv ? String(selProv.value || '').trim().toLowerCase() : '';
+  let provider = rawProv === 'midtrans' ? 'midtrans' : 'billplz';
   let isMidtrans = provider === 'midtrans';
   let lblApi = document.getElementById('lblGwApiKey');
   let inApi = document.getElementById('gwApiKey');
@@ -1543,10 +1613,12 @@ function onChangeGatewayProvider(){
     extraHint.classList.toggle('hidden', !(sameSavedProvider && _gwConfigState.has_extra));
   }
 }
-function tampilGatewayBos(cfg){
+function tampilGatewayBos(cfg, negaraOverride){
   if(cfg && typeof cfg === 'object'){
+    let rawNeg = String(negaraOverride || cfg.negara || (negaraAktifBos && negaraAktifBos.negara) || '').trim().toUpperCase();
     _gwConfigState = {
       loaded: true,
+      negara: (rawNeg === 'ID' || rawNeg === 'MY') ? rawNeg : _getNegaraKodeGatewayBos(),
       provider: cfg.provider === 'midtrans' ? 'midtrans' : 'billplz',
       mode: cfg.mode === 'production' ? 'production' : 'sandbox',
       aktif: Boolean(cfg.aktif),
@@ -1557,7 +1629,6 @@ function tampilGatewayBos(cfg){
       updated_at: String(cfg.updated_at || ''),
     };
   }
-  let elProv = document.getElementById('gwProvider');
   let elMode = document.getElementById('gwMode');
   let elAktif = document.getElementById('gwAktif');
   let elApi = document.getElementById('gwApiKey');
@@ -1565,7 +1636,7 @@ function tampilGatewayBos(cfg){
   let elExtra = document.getElementById('gwExtra');
   let elUrl = document.getElementById('gwWebhookUrl');
 
-  if(elProv) elProv.value = _gwConfigState.provider;
+  renderGatewayProviderOptionsBos(_getNegaraKodeGatewayBos(), _gwConfigState.provider);
   if(elMode) elMode.value = _gwConfigState.mode;
   if(elAktif) elAktif.checked = _gwConfigState.aktif;
   // Jangan pernah menampilkan isi secret asli di form
@@ -1587,7 +1658,7 @@ async function muatGatewayBos(){
   try{
     let res = await apiPost('/api/gateway/config/get', { kode_warung: KODE });
     if(res && res.config){
-      tampilGatewayBos(res.config);
+      tampilGatewayBos(res.config, res.negara);
     }
   }catch(e){
     _setGwInfo('error', TT('gw_gagal_muat','Gagal memuat konfigurasi gateway') + ': ' + ((e && e.message) || ''));
@@ -1595,7 +1666,22 @@ async function muatGatewayBos(){
 }
 async function simpanGatewayBos(btnEl){
   let btn = resolveActionBtn(btnEl, 'btnSimpanGateway');
-  let provider = (document.getElementById('gwProvider') || {}).value === 'midtrans' ? 'midtrans' : 'billplz';
+  let rawProv = String((document.getElementById('gwProvider') || {}).value || '').trim().toLowerCase();
+  if(rawProv === 'toyyibpay' || rawProv === 'xendit'){
+    let msg = TT('gw_tolak_segera', 'Provider ini belum tersedia (Segera) dan belum bisa diaktifkan.');
+    _setGwInfo('error', msg);
+    tampilFeedbackBos('error', msg);
+    return;
+  }
+  let provider = rawProv === 'midtrans' ? 'midtrans' : 'billplz';
+  let negaraKd = _getNegaraKodeGatewayBos();
+  if(!_isGatewayAllowedForNegaraBos(provider, negaraKd)){
+    let saran = negaraKd === 'ID' ? 'Midtrans' : 'Billplz';
+    let msg = TT('gw_tolak_beda_negara', 'Provider tidak sesuai dengan negara kedai. Pilih ') + saran + '.';
+    _setGwInfo('error', msg);
+    tampilFeedbackBos('error', msg);
+    return;
+  }
   let mode = (document.getElementById('gwMode') || {}).value === 'production' ? 'production' : 'sandbox';
   let aktif = Boolean((document.getElementById('gwAktif') || {}).checked);
   let apiKey = String((document.getElementById('gwApiKey') || {}).value || '').trim();
@@ -1640,7 +1726,7 @@ async function simpanGatewayBos(btnEl){
     }
     let res = await apiPost('/api/gateway/config/save', payload);
     if(res && res.config){
-      tampilGatewayBos(res.config);
+      tampilGatewayBos(res.config, _getNegaraKodeGatewayBos());
     }
     let msg = TT('gw_simpan_ok','Pengaturan gateway berhasil disimpan') + ' (' + (provider === 'midtrans' ? 'Midtrans' : 'Billplz') + ' • ' + mode + (aktif ? ' • ' + TT('gw_status_aktif','AKTIF') : ' • ' + TT('gw_status_nonaktif','Nonaktif')) + ').';
     _setGwInfo('success', msg);
@@ -7034,6 +7120,10 @@ function renderInfoNegaraBos(info){
   let kd = (info && info.negara && NEGARA_PRESET_UI_BOS[info.negara]) ? info.negara : 'MY';
   let p = NEGARA_PRESET_UI_BOS[kd];
   if(sel) sel.value = kd;
+  if(typeof renderGatewayProviderOptionsBos === 'function'){
+    if(_gwConfigState && _gwConfigState.loaded) _gwConfigState.negara = kd;
+    renderGatewayProviderOptionsBos(kd, _gwConfigState && _gwConfigState.provider);
+  }
   if(!infoEl) return;
   if(info && info.inferred){
     let asal = info.inferred_from === 'mata_uang' ? TT('negara_asal_mata_uang','mata uang') : TT('negara_asal_default','default');
@@ -8752,27 +8842,36 @@ function renderSaluranConfigBos(channels){
     box.innerHTML = `<p class="muted" style="margin:0">${esc(TT('sal_tidak_ada_aktif', 'Tidak ada saluran aktif saat ini.'))}</p>`;
     return;
   }
-  box.innerHTML = channels.map(ch => `
-    <div style="border:1px solid var(--line-soft);border-radius:10px;padding:10px">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">
-        <b style="font-size:14px">${esc(ch.nama)}</b>
-        <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:12.5px">
-          <input type="checkbox" class="sal-cfg-aktif" data-kode="${escAttr(ch.kode)}" ${ch.aktif ? 'checked' : ''}>
-          <span>${esc(ch.aktif ? TT('sal_aktif', 'Aktif') : TT('sal_nonaktif', 'Dimatikan'))}</span>
-        </label>
-      </div>
-      <div class="row" style="gap:8px">
-        <div>
-          <label style="font-size:12px">${esc(TT('sal_komisen_lbl', 'Komisen (%)'))}</label>
-          <input type="number" class="sal-cfg-komisen" data-kode="${escAttr(ch.kode)}" min="0" max="100" step="0.1" value="${escAttr(String(ch.komisen_persen || 0))}">
+  box.innerHTML = channels.map(ch => {
+    let isCustom = Boolean(ch.is_custom || String(ch.kode || '').startsWith('c_'));
+    let headerLeft = isCustom
+      ? `<div style="flex:1;min-width:140px;display:flex;align-items:center;gap:6px">
+           <input type="text" class="sal-cfg-nama" data-kode="${escAttr(ch.kode)}" maxlength="40" value="${escAttr(ch.nama || '')}" aria-label="${escAttr(TT('sal_custom_nama_lbl', 'Nama Saluran'))}" style="flex:1;padding:6px 8px;font-size:13.5px;font-weight:700">
+           <span class="tag" style="font-size:10.5px">${esc(TT('sal_custom_tag', 'Custom'))}</span>
+         </div>`
+      : `<b style="font-size:14px">${esc(ch.nama)}</b>`;
+    return `
+      <div style="border:1px solid var(--line-soft);border-radius:10px;padding:10px" data-sal-kode="${escAttr(ch.kode)}" data-sal-custom="${isCustom ? '1' : '0'}">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap">
+          ${headerLeft}
+          <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:12.5px">
+            <input type="checkbox" class="sal-cfg-aktif" data-kode="${escAttr(ch.kode)}" ${ch.aktif ? 'checked' : ''}>
+            <span>${esc(ch.aktif ? TT('sal_aktif', 'Aktif') : TT('sal_nonaktif', 'Dimatikan'))}</span>
+          </label>
         </div>
-        <div>
-          <label style="font-size:12px">${esc(TT('sal_markup_lbl', 'Naik Harga (%)'))}</label>
-          <input type="number" class="sal-cfg-markup" data-kode="${escAttr(ch.kode)}" min="0" max="500" step="0.1" value="${escAttr(String(ch.markup_persen || 0))}">
+        <div class="row" style="gap:8px">
+          <div>
+            <label style="font-size:12px">${esc(TT('sal_komisen_lbl', 'Komisen (%)'))}</label>
+            <input type="number" class="sal-cfg-komisen" data-kode="${escAttr(ch.kode)}" min="0" max="100" step="0.1" value="${escAttr(String(ch.komisen_persen || 0))}">
+          </div>
+          <div>
+            <label style="font-size:12px">${esc(TT('sal_markup_lbl', 'Naik Harga (%)'))}</label>
+            <input type="number" class="sal-cfg-markup" data-kode="${escAttr(ch.kode)}" min="0" max="500" step="0.1" value="${escAttr(String(ch.markup_persen || 0))}">
+          </div>
         </div>
       </div>
-    </div>
-  `).join('');
+    `;
+  }).join('');
 }
 
 async function muatSaluranConfigBos(){
@@ -8788,6 +8887,51 @@ async function muatSaluranConfigBos(){
   }
 }
 
+async function tambahSaluranCustomBos(btnEl){
+  let btn = btnEl || document.getElementById('btnTambahSaluranCustom');
+  let info = document.getElementById('saluranConfigInfo');
+  let namaEl = document.getElementById('saluranCustomNama');
+  let komEl = document.getElementById('saluranCustomKomisen');
+  let mkEl = document.getElementById('saluranCustomMarkup');
+  if(!KODE) return;
+  let nama = String((namaEl && namaEl.value) || '').trim();
+  if(!nama){
+    let msg = TT('sal_custom_nama_wajib', 'Nama saluran custom wajib diisi.');
+    if(info) info.textContent = msg;
+    if(typeof tampilFeedbackBos === 'function') tampilFeedbackBos('error', msg);
+    return;
+  }
+  let kom = komEl ? Number(komEl.value || 0) : 0;
+  let mk = mkEl ? Number(mkEl.value || 0) : 0;
+  if(btn) btn.disabled = true;
+  if(info) info.textContent = '';
+  try{
+    let res = await apiPost('/api/saluran/config-save', {
+      kode_warung: KODE,
+      add_custom: { nama, aktif: true, komisen_persen: kom, markup_persen: mk },
+    });
+    if(res && res.ok){
+      saluranConfigBos = res;
+      renderSaluranConfigBos(res.channels || []);
+      if(namaEl) namaEl.value = '';
+      if(komEl) komEl.value = '0';
+      if(mkEl) mkEl.value = '0';
+      let msg = TT('sal_custom_tambah_ok', 'Saluran custom berhasil ditambahkan.');
+      if(info) info.textContent = msg;
+      if(typeof tampilFeedbackBos === 'function') tampilFeedbackBos('success', msg);
+    }else{
+      let msg = (res && res.error) || TT('sal_simpan_gagal', 'Gagal menyimpan pengaturan saluran penjualan.');
+      if(info) info.textContent = msg;
+      if(typeof tampilFeedbackBos === 'function') tampilFeedbackBos('error', msg);
+    }
+  }catch(e){
+    let msg = (e && e.message) || TT('sal_simpan_gagal', 'Gagal menyimpan pengaturan saluran penjualan.');
+    if(info) info.textContent = msg;
+  }finally{
+    if(btn) btn.disabled = false;
+  }
+}
+
 async function simpanSaluranConfigBos(btnEl){
   let btn = btnEl || document.getElementById('btnSimpanSaluranBos');
   let info = document.getElementById('saluranConfigInfo');
@@ -8796,12 +8940,17 @@ async function simpanSaluranConfigBos(btnEl){
     let chk = document.querySelector(`.sal-cfg-aktif[data-kode="${ch.kode}"]`);
     let kom = document.querySelector(`.sal-cfg-komisen[data-kode="${ch.kode}"]`);
     let mk = document.querySelector(`.sal-cfg-markup[data-kode="${ch.kode}"]`);
-    return {
+    let nm = document.querySelector(`.sal-cfg-nama[data-kode="${ch.kode}"]`);
+    let isCustom = Boolean(ch.is_custom || String(ch.kode || '').startsWith('c_'));
+    let item = {
       kode: ch.kode,
+      is_custom: isCustom,
       aktif: chk ? chk.checked : !!ch.aktif,
       komisen_persen: kom ? Number(kom.value || 0) : Number(ch.komisen_persen || 0),
       markup_persen: mk ? Number(mk.value || 0) : Number(ch.markup_persen || 0),
     };
+    if(isCustom) item.nama = nm ? String(nm.value || '').trim() : String(ch.nama || '');
+    return item;
   });
   if(btn) btn.disabled = true;
   if(info) info.textContent = '';
@@ -8847,9 +8996,12 @@ function renderSaluranRekapBos(data){
   let list = Array.isArray(data.saluran) ? data.saluran : [];
   let summary = `
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin-bottom:10px">
-      <div style="padding:8px;border:1px solid var(--line-soft);border-radius:8px"><small class="muted">${esc(TT('sal_rekap_jual', 'Total Penjualan'))}</small><div class="num" style="font-weight:800">${esc(FM(data.total_penjualan || 0))}</div></div>
+      <div style="padding:8px;border:1px solid var(--line-soft);border-radius:8px"><small class="muted">${esc(TT('sal_rekap_kotor', 'Total Kotor'))}</small><div class="num" style="font-weight:800">${esc(FM(data.total_kotor !== undefined ? data.total_kotor : (data.total_penjualan || 0)))}</div></div>
       <div style="padding:8px;border:1px solid var(--line-soft);border-radius:8px"><small class="muted">${esc(TT('sal_rekap_komisen', 'Total Komisen'))}</small><div class="num text-danger" style="font-weight:800">${esc(FM(data.total_komisen || 0))}</div></div>
-      <div style="padding:8px;border:1px solid var(--line-soft);border-radius:8px"><small class="muted">${esc(TT('sal_rekap_bersih', 'Uang Bersih Diterima'))}</small><div class="num text-success" style="font-weight:800">${esc(FM(data.total_uang_bersih || 0))}</div></div>
+      <div style="padding:8px;border:1px solid var(--line-soft);border-radius:8px"><small class="muted">${esc(TT('sal_rekap_promo', 'Promo'))}</small><div class="num text-danger" style="font-weight:800">${esc(FM(data.total_promo || 0))}</div></div>
+      <div style="padding:8px;border:1px solid var(--line-soft);border-radius:8px"><small class="muted">${esc(TT('sal_rekap_ongkir', 'Ongkir'))}</small><div class="num" style="font-weight:800">${esc(FM(data.total_ongkir || 0))}</div></div>
+      <div style="padding:8px;border:1px solid var(--line-soft);border-radius:8px"><small class="muted">${esc(TT('sal_rekap_diskaun', 'Diskaun'))}</small><div class="num text-danger" style="font-weight:800">${esc(FM(data.total_diskaun || 0))}</div></div>
+      <div style="padding:8px;border:1px solid var(--line-soft);border-radius:8px"><small class="muted">${esc(TT('sal_rekap_bersih', 'Bersih Diterima'))}</small><div class="num text-success" style="font-weight:800">${esc(FM(data.total_uang_bersih || 0))}</div></div>
       <div style="padding:8px;border:1px solid var(--line-soft);border-radius:8px"><small class="muted">${esc(TT('sal_rekap_pajak', 'Pajak (Sekali)'))}</small><div class="num" style="font-weight:800">${esc(FM(data.total_pajak || 0))}</div></div>
     </div>
   `;
@@ -8860,9 +9012,12 @@ function renderSaluranRekapBos(data){
         <span class="tag num" style="font-size:11px">${esc(String(ch.jumlah_order || 0))} ${esc(TT('sal_rekap_jml_order', 'Jml Order'))}</span>
       </div>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:6px;font-size:12.5px">
-        <div><span class="muted">${esc(TT('sal_rekap_jual', 'Total Penjualan'))}:</span> <b class="num">${esc(FM(ch.total_penjualan || 0))}</b></div>
+        <div><span class="muted">${esc(TT('sal_rekap_kotor', 'Total Kotor'))}:</span> <b class="num">${esc(FM(ch.total_kotor !== undefined ? ch.total_kotor : (ch.total_penjualan || 0)))}</b></div>
         <div><span class="muted">${esc(TT('sal_rekap_komisen', 'Total Komisen'))}:</span> <b class="num text-danger">${esc(FM(ch.total_komisen || 0))}</b></div>
-        <div><span class="muted">${esc(TT('sal_rekap_bersih', 'Uang Bersih Diterima'))}:</span> <b class="num text-success">${esc(FM(ch.uang_bersih || 0))}</b></div>
+        <div><span class="muted">${esc(TT('sal_rekap_promo', 'Promo'))}:</span> <b class="num text-danger">${esc(FM(ch.total_promo || 0))}</b></div>
+        <div><span class="muted">${esc(TT('sal_rekap_ongkir', 'Ongkir'))}:</span> <b class="num">${esc(FM(ch.total_ongkir || 0))}</b></div>
+        <div><span class="muted">${esc(TT('sal_rekap_diskaun', 'Diskaun'))}:</span> <b class="num text-danger">${esc(FM(ch.total_diskaun || 0))}</b></div>
+        <div><span class="muted">${esc(TT('sal_rekap_bersih', 'Bersih Diterima'))}:</span> <b class="num text-success">${esc(FM(ch.uang_bersih || 0))}</b></div>
         <div><span class="muted">${esc(TT('sal_rekap_pajak', 'Pajak (Sekali)'))}:</span> <b class="num">${esc(FM(ch.total_pajak || 0))}</b></div>
       </div>
     </div>
@@ -8899,6 +9054,7 @@ async function muatSaluranBos(){
 
 if(typeof window !== 'undefined'){
   window.muatSaluranConfigBos = muatSaluranConfigBos;
+  window.tambahSaluranCustomBos = tambahSaluranCustomBos;
   window.simpanSaluranConfigBos = simpanSaluranConfigBos;
   window.gantiModeRekapSaluranBos = gantiModeRekapSaluranBos;
   window.muatSaluranRekapBos = muatSaluranRekapBos;

@@ -43,6 +43,9 @@ CREATE TABLE IF NOT EXISTS orders (
   saluran_komisen_sen INTEGER NOT NULL DEFAULT 0,
   saluran_markup_persen REAL NOT NULL DEFAULT 0,
   saluran_harga_manual INTEGER NOT NULL DEFAULT 0,
+  promo_platform INTEGER NOT NULL DEFAULT 0,
+  ongkir_platform INTEGER NOT NULL DEFAULT 0,
+  diskaun_platform INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );

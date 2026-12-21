@@ -823,6 +823,21 @@
             <h2 data-i18n="sal_judul">Saluran Penjualan (Manual)</h2>
             <p class="muted" style="margin:0 0 10px;font-size:12.5px" data-i18n="sal_sub">Pengaturan saluran pesan-antar &amp; WhatsApp tanpa sambungan API. Komisen dicatat terpisah dari pajak.</p>
             <div id="saluranConfigList" style="display:flex;flex-direction:column;gap:8px"></div>
+            <div id="saluranCustomAddBox" style="margin-top:10px;padding:10px;border:1px dashed var(--line-soft);border-radius:10px">
+              <div style="font-size:12.5px;font-weight:700;margin-bottom:6px" data-i18n="sal_custom_tambah_judul">Tambah Saluran Custom</div>
+              <input id="saluranCustomNama" type="text" maxlength="40" data-i18n-ph="sal_custom_nama_ph" placeholder="Contoh: Kurir Toko / Instagram" style="width:100%;margin-bottom:6px">
+              <div class="row" style="gap:8px">
+                <div>
+                  <label for="saluranCustomKomisen" style="font-size:12px" data-i18n="sal_komisen_lbl">Komisen (%)</label>
+                  <input id="saluranCustomKomisen" type="number" min="0" max="100" step="0.1" value="0">
+                </div>
+                <div>
+                  <label for="saluranCustomMarkup" style="font-size:12px" data-i18n="sal_markup_lbl">Naik Harga (%)</label>
+                  <input id="saluranCustomMarkup" type="number" min="0" max="500" step="0.1" value="0">
+                </div>
+              </div>
+              <button type="button" class="btn-ghost" id="btnTambahSaluranCustom" onclick="tambahSaluranCustomBos(this)" style="width:100%;margin-top:8px" data-i18n="sal_custom_tambah_btn">+ Tambah Saluran Custom</button>
+            </div>
             <button type="button" class="btn-primary" id="btnSimpanSaluranBos" onclick="simpanSaluranConfigBos(this)" style="width:100%;margin-top:10px" data-i18n="sal_simpan_btn">Simpan Saluran</button>
             <p class="muted" id="saluranConfigInfo" style="margin:6px 0 0"></p>
           </div>
@@ -830,6 +845,7 @@
           <div class="card" style="margin-bottom:0" id="cardGatewayBos">
             <h2 data-i18n="gw_judul">💳 Pembayaran Online (Gateway / Cara A)</h2>
             <p class="muted" style="margin:0 0 8px" data-i18n-html="gw_desc_html">Terima pembayaran QR dinamis / checkout otomatis lewat akun Billplz atau Midtrans milik toko sendiri. Masa berlaku 15 menit. <b>Aktif = Cara A</b> (bayar dulu, langsung masuk dapur). <b>Nonaktif = Cara B</b> (pesan dulu, tunggu pelayan sahkan).</p>
+            <div id="gwNegaraWarning" class="hidden" style="margin:0 0 10px;padding:8px 10px;border-radius:8px;border:1px solid #f59e0b;background:rgba(245,158,11,0.12);color:#92400e;font-size:12.5px"></div>
             <label style="display:flex;align-items:center;gap:8px;margin-top:6px;cursor:pointer">
               <input id="gwAktif" type="checkbox">
               <span data-i18n="gw_aktifkan_lbl">Aktifkan Cara A (Nonaktif = Cara B, tunggu pelayan sahkan)</span>
@@ -838,8 +854,8 @@
               <div>
                 <label for="gwProvider" data-i18n="gw_provider_lbl">Provider Gateway</label>
                 <select id="gwProvider" onchange="onChangeGatewayProvider()">
-                  <option value="billplz">Billplz (Malaysia)</option>
-                  <option value="midtrans">Midtrans (Indonesia)</option>
+                  <option value="billplz">Billplz</option>
+                  <option value="toyyibpay" disabled>ToyyibPay (Segera)</option>
                 </select>
               </div>
               <div>

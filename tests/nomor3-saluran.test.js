@@ -548,7 +548,276 @@ async function run() {
     assert.ok(dapurJs.includes('saluran_order_no') && dapurJs.includes('sal_dapur_badge'), 'dapur.js harus menampilkan nama saluran & nomor order besar');
   });
 
-  console.log(`\nSemua tes nomor3-saluran selesai: ${passed}/7 lulus.`);
+  // Test 8: Custom free-name sales channels (MY & ID, full flow, rename/disable, built-in preserved)
+  await test('8. Saluran custom nama bebas (MY & ID): tambah, ubah nama, nonaktif, order wajib no, stok, non-laci & rekap Bos', async () => {
+    // Tambah saluran custom di MY dan ID
+    const addMy = await callWorker(worker, env, '/api/saluran/config-save', {
+      token: bosMy,
+      body: { add_custom: { nama: 'Kurir Kedai', aktif: true, komisen_persen: 10, markup_persen: 10 } },
+    });
+    assert.strictEqual(addMy.status, 200, addMy.text);
+    const customMy = addMy.json.channels.find((c) => c.nama === 'Kurir Kedai');
+    assert.ok(customMy && customMy.is_custom === true && customMy.kode.startsWith('c_'));
+    assert.strictEqual(customMy.komisen_persen, 10);
+    assert.strictEqual(customMy.markup_persen, 10);
+    // Pastikan 4 saluran bawaan MY tetap utuh
+    for (const builtinKode of ['grabfood', 'foodpanda', 'shopeefood', 'whatsapp']) {
+      assert.ok(addMy.json.channels.some((c) => c.kode === builtinKode && c.is_custom === false));
+    }
+
+    // Duplikat nama (termasuk sama dengan bawaan) harus ditolak
+    const dupMy = await callWorker(worker, env, '/api/saluran/config-save', {
+      token: bosMy,
+      body: { add_custom: { nama: 'GrabFood', komisen_persen: 5, markup_persen: 0 } },
+    });
+    assert.strictEqual(dupMy.status, 400);
+
+    // Tambah di ID juga bisa
+    const addId = await callWorker(worker, env, '/api/saluran/config-save', {
+      token: bosId,
+      body: { add_custom: { nama: 'Instagram DM', aktif: true, komisen_persen: 5, markup_persen: 0 } },
+    });
+    assert.strictEqual(addId.status, 200, addId.text);
+    const customId = addId.json.channels.find((c) => c.nama === 'Instagram DM');
+    assert.ok(customId && customId.is_custom === true);
+
+    // Wajib nomor order untuk saluran custom
+    const noNo = await callWorker(worker, env, '/api/order/create', {
+      token: kasirMy,
+      body: { kode_warung: 'KDMY', menu_id: 'm_teh_my', menu: 'Teh Tarik', qty: 1, saluran: customMy.kode, saluran_order_no: '' },
+    });
+    assert.strictEqual(noNo.status, 400);
+
+    // Order saluran custom MY: Teh Tarik 5 -> markup +10% = 5.50 x 2 = 11.00; komisen 10% = 1.10; stok berkurang 2
+    const stokBefore = Number(sqlite.prepare('SELECT stok FROM menus WHERE id = ?').get('m_teh_my').stok);
+    const oCustom = await callWorker(worker, env, '/api/order/create', {
+      token: kasirMy,
+      body: {
+        kode_warung: 'KDMY',
+        menu_id: 'm_teh_my',
+        menu: 'Teh Tarik',
+        qty: 2,
+        status: 'baru',
+        saluran: customMy.kode,
+        saluran_order_no: 'KK-77',
+      },
+    });
+    assert.strictEqual(oCustom.status, 200, oCustom.text);
+    assert.strictEqual(oCustom.json.saluran, customMy.kode);
+    assert.strictEqual(oCustom.json.saluran_nama, 'Kurir Kedai');
+    assert.strictEqual(oCustom.json.row.bayar, 'Kurir Kedai');
+    assert.strictEqual(Number(oCustom.json.row.total), 11);
+    assert.strictEqual(Number(oCustom.json.saluran_komisen_sen), 110);
+    const stokAfter = Number(sqlite.prepare('SELECT stok FROM menus WHERE id = ?').get('m_teh_my').stok);
+    assert.strictEqual(stokAfter, stokBefore - 2, 'Stok wajib terpotong untuk saluran custom');
+
+    // Selesaikan order custom -> masuk akun ewallet (non-laci), bukan kas
+    const finCustom = await callWorker(worker, env, '/api/order/update', {
+      token: kasirMy,
+      body: { kode_warung: 'KDMY', id: oCustom.json.row.id, data: { status: 'selesai' } },
+    });
+    assert.strictEqual(finCustom.status, 200, finCustom.text);
+    const mutRow = sqlite.prepare(
+      `SELECT m.jumlah_sen, a.jenis FROM akun_mutasi m JOIN akun_uang a ON a.id = m.akun_id WHERE m.kedai = ? AND m.ref_id = ?`
+    ).get('KDMY', oCustom.json.row.id);
+    assert.ok(mutRow, 'Mutasi akun penjualan custom harus tercatat');
+    assert.strictEqual(mutRow.jenis, 'ewallet', 'Pembayaran saluran custom wajib masuk ewallet, bukan kas');
+
+    // Ubah nama & nonaktifkan saluran custom
+    const updCustom = await callWorker(worker, env, '/api/saluran/config-save', {
+      token: bosMy,
+      body: {
+        channels: [
+          { kode: customMy.kode, is_custom: true, nama: 'Kurir Express', aktif: false, komisen_persen: 12, markup_persen: 10 },
+        ],
+      },
+    });
+    assert.strictEqual(updCustom.status, 200, updCustom.text);
+    const renamed = updCustom.json.channels.find((c) => c.kode === customMy.kode);
+    assert.strictEqual(renamed.nama, 'Kurir Express');
+    assert.strictEqual(renamed.aktif, false);
+    assert.strictEqual(renamed.komisen_persen, 12);
+
+    // Order baru ke saluran custom nonaktif wajib ditolak
+    const rejectInactive = await callWorker(worker, env, '/api/order/create', {
+      token: kasirMy,
+      body: { kode_warung: 'KDMY', menu_id: 'm_teh_my', menu: 'Teh Tarik', qty: 1, saluran: customMy.kode, saluran_order_no: 'KK-78' },
+    });
+    assert.strictEqual(rejectInactive.status, 400);
+
+    // Order lama tetap masuk rekap Bos per saluran
+    const todayMy = helpersMod.formatYmdInTz(new Date(), 'Asia/Kuala_Lumpur');
+    const rekap = await callWorker(worker, env, '/api/saluran/rekap', {
+      token: bosMy,
+      body: { mode: 'harian', tanggal: todayMy },
+    });
+    const customRekap = rekap.json.saluran.find((s) => s.kode === customMy.kode);
+    assert.ok(customRekap, 'Saluran custom wajib muncul di rekap Bos');
+    assert.strictEqual(customRekap.jumlah_order, 1);
+    assert.strictEqual(customRekap.total_penjualan, 11.66);
+    assert.strictEqual(customRekap.total_komisen, 1.1);
+
+    // UI bos.html & bos.js memiliki form tambah custom
+    const bosHtml = fs.readFileSync(path.join(ROOT, 'bos.html'), 'utf8');
+    const bosSrc = fs.readFileSync(path.join(ROOT, 'bos.js'), 'utf8');
+    assert.ok(bosHtml.includes('id="saluranCustomAddBox"') && bosHtml.includes('id="btnTambahSaluranCustom"'));
+    assert.ok(bosSrc.includes('function tambahSaluranCustomBos'));
+  });
+
+  // Test 9: Promo, ongkir, diskaun saluran (migration 0015, optional inputs, Bos recap separation, non-channel untouched)
+  await test('9. Promo, ongkir, diskaun saluran (migrasi 0015, opsional, validasi, rekap terpisah, order biasa tetap 0)', async () => {
+    // 1. Cek file migrasi 0015 ada & kolom default 0
+    const mig0015Path = path.join(ROOT, 'migrations', '0015_saluran_promo_ongkir.sql');
+    assert.ok(fs.existsSync(mig0015Path), 'migrations/0015_saluran_promo_ongkir.sql wajib ada');
+    const mig0015 = fs.readFileSync(mig0015Path, 'utf8');
+    for (const col of ['promo_platform', 'ongkir_platform', 'diskaun_platform']) {
+      assert.ok(mig0015.includes(col) && /DEFAULT\s+0/i.test(mig0015), `Migrasi 0015 harus tambah kolom ${col} DEFAULT 0`);
+    }
+
+    // 2. Order non-saluran tidak berubah (semua kolom 0 walau dikirim)
+    const oBiasa = await callWorker(worker, env, '/api/order/create', {
+      token: kasirMy,
+      body: {
+        kode_warung: 'KDMY',
+        menu_id: 'm_nasi_my',
+        menu: 'Nasi Lemak',
+        qty: 1,
+        meja: 'Meja 1',
+        status: 'baru',
+        promo_platform: 5,
+        ongkir_platform: 3,
+        diskaun_platform: 2,
+      },
+    });
+    assert.strictEqual(oBiasa.status, 200, oBiasa.text);
+    const rowBiasa = sqlite.prepare(
+      'SELECT promo_platform, ongkir_platform, diskaun_platform FROM orders WHERE id = ?'
+    ).get(oBiasa.json.row.id);
+    assert.strictEqual(Number(rowBiasa.promo_platform), 0);
+    assert.strictEqual(Number(rowBiasa.ongkir_platform), 0);
+    assert.strictEqual(Number(rowBiasa.diskaun_platform), 0);
+
+    // 3. Nilai negatif ditolak HTTP 400
+    for (const field of ['promo_platform', 'ongkir_platform', 'diskaun_platform', 'promo_platform_sen']) {
+      const badNeg = await callWorker(worker, env, '/api/order/create', {
+        token: kasirMy,
+        body: {
+          kode_warung: 'KDMY',
+          menu_id: 'm_nasi_my',
+          menu: 'Nasi Lemak',
+          qty: 1,
+          status: 'baru',
+          saluran: 'grabfood',
+          saluran_order_no: 'GF-NEG-1',
+          [field]: -1,
+        },
+      });
+      assert.strictEqual(badNeg.status, 400, `${field} negatif harus ditolak 400`);
+    }
+
+    // 4. Order saluran dengan input nominal mata uang (GrabFood MY: Nasi Lemak 10 -> markup +20% = 12 x 1 = 12, kom 25% = 3.00)
+    // Promo 2.00 (200 sen), Ongkir 1.50 (150 sen), Diskaun 0.50 (50 sen)
+    // Bersih = 12.00 - 3.00 - 2.00 - 0.50 + 1.50 = 8.00
+    const oPromoGrab = await callWorker(worker, env, '/api/order/create', {
+      token: kasirMy,
+      body: {
+        kode_warung: 'KDMY',
+        menu_id: 'm_nasi_my',
+        menu: 'Nasi Lemak',
+        qty: 1,
+        status: 'baru',
+        saluran: 'grabfood',
+        saluran_order_no: 'GF-PROMO-1',
+        promo_platform: 2,
+        ongkir_platform: 1.5,
+        diskaun_platform: 0.5,
+      },
+    });
+    assert.strictEqual(oPromoGrab.status, 200, oPromoGrab.text);
+    assert.strictEqual(Number(oPromoGrab.json.promo_platform), 200);
+    assert.strictEqual(Number(oPromoGrab.json.ongkir_platform), 150);
+    assert.strictEqual(Number(oPromoGrab.json.diskaun_platform), 50);
+
+    // 5. Order saluran dengan input *_sen (foodpanda MY: Teh Tarik 5 -> markup +10% = 5.50 x 2 = 11.00, kom 30% = 3.30)
+    // Promo 100 sen (1.00), Ongkir 250 sen (2.50), Diskaun 50 sen (0.50)
+    // Bersih = 11.00 - 3.30 - 1.00 - 0.50 + 2.50 = 8.70
+    const oPromoFp = await callWorker(worker, env, '/api/order/create', {
+      token: kasirMy,
+      body: {
+        kode_warung: 'KDMY',
+        menu_id: 'm_teh_my',
+        menu: 'Teh Tarik',
+        qty: 2,
+        status: 'baru',
+        saluran: 'foodpanda',
+        saluran_order_no: 'FP-PROMO-1',
+        promo_platform_sen: 100,
+        ongkir_platform_sen: 250,
+        diskaun_platform_sen: 50,
+      },
+    });
+    assert.strictEqual(oPromoFp.status, 200, oPromoFp.text);
+    assert.strictEqual(Number(oPromoFp.json.promo_platform), 100);
+    assert.strictEqual(Number(oPromoFp.json.ongkir_platform), 250);
+    assert.strictEqual(Number(oPromoFp.json.diskaun_platform), 50);
+
+    // 6. Cek rekap Bos memisahkan kotor / komisen / promo / ongkir / diskaun / bersih
+    const todayMy = helpersMod.formatYmdInTz(new Date(), 'Asia/Kuala_Lumpur');
+    const rekap = await callWorker(worker, env, '/api/saluran/rekap', {
+      token: bosMy,
+      body: { mode: 'harian', tanggal: todayMy },
+    });
+    assert.strictEqual(rekap.status, 200, rekap.text);
+
+    const grab = rekap.json.saluran.find((s) => s.kode === 'grabfood');
+    // Sebelumnya GrabFood: 39.00, kom 9.75, bersih 29.25 + baru: 12.00, kom 3.00, promo 2.00, ongkir 1.50, diskaun 0.50, bersih 8.00
+    assert.strictEqual(grab.total_kotor, 51);
+    assert.strictEqual(grab.total_penjualan, 51);
+    assert.strictEqual(grab.total_komisen, 12.75);
+    assert.strictEqual(grab.total_promo, 2);
+    assert.strictEqual(grab.total_ongkir, 1.5);
+    assert.strictEqual(grab.total_diskaun, 0.5);
+    assert.strictEqual(grab.uang_bersih, 37.25);
+
+    const fp = rekap.json.saluran.find((s) => s.kode === 'foodpanda');
+    // Sebelumnya foodpanda: 23.32, kom 6.60, bersih 16.72 + baru: 11.00, kom 3.30, promo 1.00, ongkir 2.50, diskaun 0.50, bersih 8.70
+    assert.strictEqual(fp.total_kotor, 34.32);
+    assert.strictEqual(fp.total_komisen, 9.9);
+    assert.strictEqual(fp.total_promo, 1);
+    assert.strictEqual(fp.total_ongkir, 2.5);
+    assert.strictEqual(fp.total_diskaun, 0.5);
+    assert.strictEqual(fp.uang_bersih, 25.42);
+
+    // Grand totals: custom Kurir Express (11.66, kom 1.10, bersih 10.56) + grab (51, kom 12.75, p 2, o 1.5, d 0.5, b 37.25) + fp (34.32, kom 9.9, p 1, o 2.5, d 0.5, b 25.42)
+    assert.strictEqual(rekap.json.total_kotor, 96.98);
+    assert.strictEqual(rekap.json.total_komisen, 23.75);
+    assert.strictEqual(rekap.json.total_promo, 3);
+    assert.strictEqual(rekap.json.total_ongkir, 4);
+    assert.strictEqual(rekap.json.total_diskaun, 1);
+    assert.strictEqual(rekap.json.total_uang_bersih, 73.23);
+
+    // Pastikan per-order detail juga membawa nominal terpisah
+    const fpOrderRow = fp.orders.find((o) => o.saluran_order_no === 'FP-PROMO-1');
+    assert.ok(fpOrderRow);
+    assert.strictEqual(fpOrderRow.promo_platform_sen, 100);
+    assert.strictEqual(fpOrderRow.ongkir_platform_sen, 250);
+    assert.strictEqual(fpOrderRow.diskaun_platform_sen, 50);
+    assert.strictEqual(fpOrderRow.uang_bersih, 8.7);
+
+    // 7. Pastikan UI hooks kasir.html, kasir.js, dan bos.js tersedia
+    const kasirHtml = fs.readFileSync(path.join(ROOT, 'kasir.html'), 'utf8');
+    const kasirSrc = fs.readFileSync(path.join(ROOT, 'kasir.js'), 'utf8');
+    const bosJsSrc = fs.readFileSync(path.join(ROOT, 'bos.js'), 'utf8');
+    for (const id of ['kasirSaluranPromo', 'kasirSaluranOngkir', 'kasirSaluranDiskaun']) {
+      assert.ok(kasirHtml.includes(`id="${id}"`), `kasir.html harus punya #${id}`);
+    }
+    assert.ok(kasirSrc.includes('i === 0') && kasirSrc.includes('payload.promo_platform'), 'kasir.js harus kirim promo/ongkir/diskaun hanya di item pertama (i === 0)');
+    for (const key of ['sal_rekap_kotor', 'sal_rekap_promo', 'sal_rekap_ongkir', 'sal_rekap_diskaun']) {
+      assert.ok(bosJsSrc.includes(key), `bos.js harus merender ${key}`);
+    }
+  });
+
+  console.log(`\nSemua tes nomor3-saluran selesai: ${passed}/9 lulus.`);
 }
 
 run().catch((err) => {

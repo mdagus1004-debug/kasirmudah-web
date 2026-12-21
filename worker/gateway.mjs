@@ -154,9 +154,14 @@ function formatGatewayConfigForBos(row, kedai, originUrl = '') {
   };
 }
 
+const COMING_SOON_GATEWAY_PROVIDERS = new Set(['toyyibpay', 'xendit']);
+
 async function saveGatewayConfig(env, kedai, body = {}) {
   const cleanKode = String(kedai || '').trim().toUpperCase();
   const provider = String(body.provider || 'billplz').trim().toLowerCase();
+  if (COMING_SOON_GATEWAY_PROVIDERS.has(provider)) {
+    return { ok: false, status: 400, error: 'Provider "' + provider + '" belum tersedia (Segera).' };
+  }
   if (!SUPPORTED_GATEWAY_PROVIDERS.includes(provider)) {
     return { ok: false, status: 400, error: 'Provider tidak didukung. Pilih: ' + SUPPORTED_GATEWAY_PROVIDERS.join(', ') };
   }
