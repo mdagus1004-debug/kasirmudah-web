@@ -81,21 +81,34 @@ function maskMenuForRole(menuRow, role, info = null, extras = {}) {
       tampil_sisa_katalog: isResep ? 0 : (Number(menuRow.tampil_sisa_katalog) === 1 ? 1 : 0),
     };
     if (isResep) {
+      out.modal_otomatis = true;
       if (hasInfo) {
         out.dari_bahan = Boolean(info.dari_bahan);
         out.cukup_porsi = info.cukup_porsi;
         out.pembatas = Array.isArray(info.pembatas) ? info.pembatas : [];
         out.berbagi = Boolean(info.berbagi);
         out.berbagi_bahan = Array.isArray(info.berbagi_bahan) ? info.berbagi_bahan : [];
+        if (info.modal_lengkap !== undefined) {
+          out.modal_lengkap = Boolean(info.modal_lengkap);
+          out.modal_resep = info.modal_lengkap ? Number(info.modal_resep ?? 0) : null;
+          out.modal_bahan_kurang = Array.isArray(info.modal_bahan_kurang) ? info.modal_bahan_kurang : [];
+          out.modal_belum_ada_resep = Boolean(info.modal_belum_ada_resep);
+          if (info.modal_lengkap) out.modal = Number(info.modal_resep ?? 0);
+        }
       } else if (cukupNum !== null) {
         out.cukup_porsi = cukupNum;
       }
     } else {
+      out.modal_otomatis = false;
       delete out.dari_bahan;
       delete out.cukup_porsi;
       delete out.pembatas;
       delete out.berbagi;
       delete out.berbagi_bahan;
+      delete out.modal_lengkap;
+      delete out.modal_resep;
+      delete out.modal_bahan_kurang;
+      delete out.modal_belum_ada_resep;
     }
     if (versiMenu !== undefined) out.versi_menu = versiMenu;
     return out;

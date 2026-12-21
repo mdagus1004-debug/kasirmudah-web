@@ -8,7 +8,7 @@ import { TIER_QUOTAS, ADDON_PRICES_RM, checkAddonEligibility, checkQuotaLimit, g
 import { PIN_LOGIN_MAX_ATTEMPTS, checkLoginRateLimit, recordLoginFailure, safeEqual, hashPin, verifyPinHash, sanitizeStaf, parseCookies, getClientIp, getShopTokenFromRequest, revokeShopSockets, createShopSession, deleteMatchingShopSessions, verifyShopSession, verifyAdminRequest, handleAdminLogin, generateSixDigitOtp, verifyOtpOwnerSession, getActorFromAuth, verifyShopOrKatalog } from './worker/auth.mjs';
 import { getOtpFromEmail, isResendConfigured, sendTelegramPaymentNotification, answerTelegramCallback, editTelegramMessageText, handleUnhandledErrorSafe, sendBackupAlertEmail, sendBackupAlertTelegram } from './worker/alert.mjs';
 import { PUBLIC_KATALOG_SETTINGS, maskMenuForRole, broadcastMaskedMenuEvent, broadcastMenuUpdates, applyMenuPatchForBos, parseMenuVarianListServer, getShopMenuVersion, bumpShopMenuVersion } from './worker/menu.mjs';
-import { SATUAN_BAHAN_LIST, ALASAN_KURANG_BAHAN_LIST, normalisasiAlasanKurangBahan, normalisasiSatuan, satuanSekeluarga, keBasisSatuan, dariBasisSatuan, decimalToScaledBigInt, scaledBigIntToNumber, preparePergerakanStok, prepareLogStok, formatBahanRow, hitungDetailPorsiDariRincian, hitungPorsiDariRincian, hitungInfoResepMenu, hitungUlangPorsiDariBahan, buildReturOrderStokStmts, buildVerifikasiOrdersPlan, getSemakPagiCandidates } from './worker/stok.mjs';
+import { SATUAN_BAHAN_LIST, ALASAN_KURANG_BAHAN_LIST, normalisasiAlasanKurangBahan, normalisasiSatuan, satuanSekeluarga, keBasisSatuan, dariBasisSatuan, decimalToScaledBigInt, scaledBigIntToNumber, preparePergerakanStok, prepareLogStok, formatBahanRow, hitungDetailPorsiDariRincian, hitungPorsiDariRincian, hitungModalDariRincian, hitungInfoResepMenu, hitungUlangPorsiDariBahan, buildReturOrderStokStmts, buildVerifikasiOrdersPlan, getSemakPagiCandidates } from './worker/stok.mjs';
 import { ORDER_TOTAL_TOLERANCE, isExactSen, parseOrderMetaServer, mergeOrderMetaPreservingPricing, hitungPajakDanServiceServer, computeServerOrderPricing, computeSnapshotOrderPricing, broadcastOrderUpdates, normalizeMixedPaymentParts, allocatePaymentPartsToOrders, attachPaymentPartsToOrders, parseTableGroupRow, listActiveTableGroups, dissolveEmptyTableGroups } from './worker/pesanan.mjs';
 import { BACKUP_TIMEZONE, getShopCurrency, getShopTimezone, DEFAULT_SHOP_TIMEZONE, buildTzAndCurrencyResult, resolveShopTzAndCurrency, GROW_ALLOWED_BAHASA, normalizeGrowBahasa, getShopBahasa, setShopBahasa } from './worker/toko.mjs';
 import { getGrowTimeBounds, GROW_AI_DEFAULT_BASE_URL, GROW_AI_DEFAULT_MODEL_MAX, GROW_AI_DEFAULT_MODEL_FLASH, GROW_AI_MONTHLY_CAP_RM, GROW_SELECT_SESSION_TTL_MS, GROW_SELECT_MAX_DEPTH, GROW_SELECT_ALLOWED_PINTU, GROW_AI_USD_TO_RM, GROW_AI_MODEL_RATES_USD_PER_1M, GROW_NIGHTLY_CRON, GROW_NIGHTLY_BATCH_SIZE, GROW_MIN_SALES_DAYS_FOR_AI, GROW_AI_MAX_SARAN_HARIAN, GROW_AI_DISKON_MIN, GROW_AI_DISKON_MAX, GROW_AI_HARGA_MIN_RATIO, GROW_AI_HARGA_MAX_RATIO, ensureGrowSaranTable, ensureGrowAiTables, validateGrowAksi, parseGrowAksiSafe, formatGrowSaranRow, writeGrowSaranLog, computeGrowRingkasan, buildGrowSaranKandidat, getGrowModelMax, getGrowModelFlash, getGrowAiBaseUrl, getGrowAiApiKey, getGrowNightlyCursor, setGrowNightlyCursor, recordGrowKeputusan, loadGrowKeputusan30Hari, buildRecentRejectedSaranKeys, computeGrowAiCostRm, getGrowAiMonthlyUsage, recordGrowAiUsage, insertGrowSaranCandidates, computeGrowPeriodTotals, computeGrowSalesDayStats, loadGrowCandidateMaps, getGrowThinDataText, computeGrowSaranOutcomes, validateAiGrowSaranItem, callOpenRouterJson, buildGrowFallbackBriefing, buildGrowDemoBriefing, formatGrowBriefingRow, formatGrowMingguanRow, buildGrowDailySystemPrompt, maybeGenerateGrowWeeklyReport } from './worker/grow.mjs';
@@ -2336,7 +2336,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           return json({ ok: false, error: 'cara_stok wajib bernilai porsi atau resep.' }, 400);
         }
         const hargaInt = Math.round(harga);
-        const modalInt = Math.max(0, Math.round(Number(raw?.modal) || 0));
+        const modalInt = caraStok === 'resep' ? 0 : Math.max(0, roundUang(Number(raw?.modal) || 0));
         const dapurStr = String(raw?.dapur || '').trim();
         const kategoriStr = String(raw?.kategori || 'Makanan').trim();
         const rawStok = raw?.stok;
@@ -2418,8 +2418,22 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           getD1RowById(env, 'menus', rid),
           bumpShopMenuVersion(env, auth.kode),
         ]);
-        broadcastMaskedMenuEvent(env, ctx, auth.kode, 'menu_created', created, { versiMenu });
-        return json({ ok: true, row: maskMenuForRole(created, auth.role), versi_menu: versiMenu });
+        const createInfo = caraStok === 'resep'
+          ? {
+              dari_bahan: false,
+              cukup_porsi: null,
+              pembatas: [],
+              berbagi: false,
+              berbagi_bahan: [],
+              modal_otomatis: true,
+              modal_lengkap: false,
+              modal_resep: null,
+              modal_bahan_kurang: [],
+              modal_belum_ada_resep: true,
+            }
+          : null;
+        broadcastMaskedMenuEvent(env, ctx, auth.kode, 'menu_created', created, { info: createInfo, versiMenu });
+        return json({ ok: true, row: maskMenuForRole(created, auth.role, createInfo), versi_menu: versiMenu });
       }
       if (path === '/api/menu/habis' && method === 'POST') {
         if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
@@ -2512,7 +2526,9 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         if (auth.role === 'bos') {
           if (raw.nama !== undefined && String(raw.nama).trim()) patch.nama = String(raw.nama).trim();
           if (raw.harga !== undefined && Number.isFinite(Number(raw.harga)) && Number(raw.harga) > 0) patch.harga = Math.round(Number(raw.harga));
-          if (raw.modal !== undefined && Number.isFinite(Number(raw.modal)) && Number(raw.modal) >= 0) patch.modal = Math.round(Number(raw.modal));
+          if (raw.modal !== undefined && Number.isFinite(Number(raw.modal)) && Number(raw.modal) >= 0 && String(existing.cara_stok || '').trim().toLowerCase() !== 'resep') {
+            patch.modal = roundUang(Number(raw.modal));
+          }
           if (raw.dapur !== undefined) patch.dapur = String(raw.dapur).trim();
           if (raw.kategori !== undefined) patch.kategori = String(raw.kategori).trim();
           if (raw.stok !== undefined && Number.isFinite(Number(raw.stok)) && Number(raw.stok) >= 0) patch.stok = Math.floor(Number(raw.stok));
@@ -2833,11 +2849,19 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
               ).bind(makeRowIdSafe(), auth.kode, menuId, it.bahan_id, it.qty, it.satuan, now, now)
             );
           }
+          const modalDetailSwap = hitungModalDariRincian(cleanItems, bahanMap);
           // Stok porsi lama dibiarkan di kolom menus.stok (tidak diubah/dihapus), saklar tampil_sisa_katalog otomatis dimatikan.
-          stmts.push(
-            env.DB.prepare('UPDATE menus SET cara_stok = ?, tampil_sisa_katalog = ?, updated_at = ? WHERE id = ? AND kedai = ?')
-              .bind('resep', 0, now, menuId, auth.kode)
-          );
+          if (modalDetailSwap.lengkap) {
+            stmts.push(
+              env.DB.prepare('UPDATE menus SET cara_stok = ?, tampil_sisa_katalog = ?, modal = ?, updated_at = ? WHERE id = ? AND kedai = ?')
+                .bind('resep', 0, modalDetailSwap.modal, now, menuId, auth.kode)
+            );
+          } else {
+            stmts.push(
+              env.DB.prepare('UPDATE menus SET cara_stok = ?, tampil_sisa_katalog = ?, updated_at = ? WHERE id = ? AND kedai = ?')
+                .bind('resep', 0, now, menuId, auth.kode)
+            );
+          }
           const logDetail = (menuRow.nama || menuId) + ' • tukar porsi→resep • stok porsi diabaikan=' + stokDiabaikan
             + ' • rincian=' + cleanItems.length + ' bahan • oleh ' + actorNama + ' (' + actorRole + ') • ' + now;
           stmts.push(prepareLogStok(env, {
@@ -2868,6 +2892,11 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             cukup_porsi: info.cukup_porsi,
             pembatas: info.pembatas,
             berbagi: info.berbagi,
+            modal_otomatis: true,
+            modal_lengkap: modalDetailSwap.lengkap,
+            modal_resep: modalDetailSwap.lengkap ? modalDetailSwap.modal : null,
+            modal_bahan_kurang: modalDetailSwap.bahan_tanpa_harga.map((x) => x.nama),
+            modal: modalDetailSwap.lengkap ? modalDetailSwap.modal : Number(updatedRow?.modal || 0),
             versi_menu: versiMenu,
           });
         }
@@ -3588,7 +3617,8 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           olehNama: actor.oleh_nama,
           now,
         });
-        const recalc = await hitungUlangPorsiDariBahan(env, auth.kode, [bahanId], now, new Map([[bahanId, stokSesudah]]));
+        const hargaOverride = hasHargaBeli ? new Map([[bahanId, hb.value]]) : null;
+        const recalc = await hitungUlangPorsiDariBahan(env, auth.kode, [bahanId], now, new Map([[bahanId, stokSesudah]]), null, hargaOverride);
         await env.DB.batch([updStmt, psStmt, ...recalc.stmts]);
         const updated = await getD1RowById(env, 'bahan', bahanId);
         const versiMenu = await broadcastMenuUpdates(env, ctx, auth.kode, recalc.updatedMenus, { preloaded: recalc.preloaded });
@@ -3596,7 +3626,50 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           ok: true,
           stok_baru: roundQty(updated?.stok ?? stokSesudah),
           row: formatBahanRow(updated),
-          menu_diperbarui: recalc.updatedMenus.map((u) => ({ menu_id: u.menu_id, nama: u.nama, stok_sebelum: u.stok_sebelum, stok_sesudah: u.stok_sesudah })),
+          menu_diperbarui: recalc.updatedMenus.map((u) => ({
+            menu_id: u.menu_id,
+            nama: u.nama,
+            stok_sebelum: u.stok_sebelum,
+            stok_sesudah: u.stok_sesudah,
+            modal_sebelum: u.modal_sebelum,
+            modal_sesudah: u.modal_sesudah,
+            modal_lengkap: u.modal_lengkap,
+            modal_bahan_kurang: u.modal_bahan_kurang,
+          })),
+          ...(versiMenu !== null ? { versi_menu: versiMenu } : {}),
+        });
+      }
+      if (path === '/api/bahan/harga' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const bahanId = String(body?.bahan_id || '').trim();
+        if (!bahanId) return json({ ok: false, error: 'bahan_id wajib diisi.' }, 400);
+        const hb = parseOptionalHargaBeli(body?.harga_beli);
+        if (!hb.ok) return json({ ok: false, error: 'harga_beli tidak valid.' }, 400);
+        const existing = await getD1RowById(env, 'bahan', bahanId);
+        if (!existing) return json({ ok: false, error: 'Bahan tidak ditemukan.' }, 404);
+        if (String(existing.kedai || '').trim().toUpperCase() !== auth.kode) return json({ ok: false, error: 'Akses ditolak: beda warung.' }, 403);
+        const now = new Date().toISOString();
+        const updStmt = env.DB.prepare('UPDATE bahan SET harga_beli = ?, updated_at = ? WHERE id = ? AND kedai = ?')
+          .bind(hb.value, now, bahanId, auth.kode);
+        const recalc = await hitungUlangPorsiDariBahan(env, auth.kode, [bahanId], now, null, null, new Map([[bahanId, hb.value]]));
+        await env.DB.batch([updStmt, ...recalc.stmts]);
+        const updated = await getD1RowById(env, 'bahan', bahanId);
+        const versiMenu = await broadcastMenuUpdates(env, ctx, auth.kode, recalc.updatedMenus, { preloaded: recalc.preloaded });
+        return json({
+          ok: true,
+          row: formatBahanRow(updated),
+          menu_diperbarui: recalc.updatedMenus.map((u) => ({
+            menu_id: u.menu_id,
+            nama: u.nama,
+            modal_sebelum: u.modal_sebelum,
+            modal_sesudah: u.modal_sesudah,
+            modal_lengkap: u.modal_lengkap,
+            modal_bahan_kurang: u.modal_bahan_kurang,
+          })),
           ...(versiMenu !== null ? { versi_menu: versiMenu } : {}),
         });
       }
@@ -3851,10 +3924,12 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
               satuan_bahan: satBahan,
               qty: roundQty(r.qty),
               stok_bahan: b ? roundQty(b.stok) : 0,
+              harga_beli: (b && b.harga_beli !== null && b.harga_beli !== undefined && b.harga_beli !== '') ? roundQty(b.harga_beli) : null,
             };
           })
           .sort((a, b) => a.nama_bahan.localeCompare(b.nama_bahan));
         const detail = hitungDetailPorsiDariRincian(rows, bahanMap);
+        const modalDetail = hitungModalDariRincian(rows, bahanMap);
         const infoMap = hitungInfoResepMenu(allMenus, allRincian, bahanRows);
         const info = infoMap.get(menuId);
         return json({
@@ -3865,6 +3940,11 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           pembatas: detail ? detail.pembatas : [],
           berbagi: info ? info.berbagi : false,
           berbagi_bahan: info ? info.berbagi_bahan : [],
+          modal_otomatis: String(menuRow.cara_stok || '').trim().toLowerCase() === 'resep',
+          modal_lengkap: modalDetail.lengkap,
+          modal_resep: modalDetail.lengkap ? modalDetail.modal : null,
+          modal_bahan_kurang: modalDetail.bahan_tanpa_harga.map((x) => x.nama),
+          modal_belum_ada_resep: modalDetail.belum_ada_resep,
           rows,
         });
       }
@@ -4017,6 +4097,16 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           );
         }
 
+        const modalDetailSave = nowBerincian
+          ? hitungModalDariRincian(cleanItems, bahanMap)
+          : { lengkap: false, modal: null, total_diketahui: 0, bahan_tanpa_harga: [], belum_ada_resep: true };
+        if (modalDetailSave.lengkap) {
+          stmts.push(
+            env.DB.prepare('UPDATE menus SET modal = ?, updated_at = ? WHERE id = ? AND kedai = ?')
+              .bind(modalDetailSave.modal, now, menuId, auth.kode)
+          );
+        }
+
         await env.DB.batch(stmts);
         const [updatedMenu, savedRincian, versiMenu, allMenus, allRincian] = await Promise.all([
           getD1RowById(env, 'menus', menuId),
@@ -4029,7 +4119,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const infoMap = hitungInfoResepMenu(allMenus, allRincian, allBahan);
         const info = infoMap.get(menuId);
         broadcastMaskedMenuEvent(env, ctx, auth.kode, 'menu_updated', updatedMenu, {
-          info: nowBerincian ? info : null,
+          info: info || null,
           cukupPorsi: stokBaru,
           versiMenu,
         });
@@ -4048,6 +4138,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
               satuan_bahan: satBahan,
               qty: roundQty(r.qty),
               stok_bahan: b ? roundQty(b.stok) : 0,
+              harga_beli: (b && b.harga_beli !== null && b.harga_beli !== undefined && b.harga_beli !== '') ? roundQty(b.harga_beli) : null,
             };
           })
           .sort((a, b) => a.nama_bahan.localeCompare(b.nama_bahan));
@@ -4059,6 +4150,12 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           pembatas: detailOut ? detailOut.pembatas : [],
           berbagi: info ? info.berbagi : false,
           berbagi_bahan: info ? info.berbagi_bahan : [],
+          modal_otomatis: true,
+          modal_lengkap: modalDetailSave.lengkap,
+          modal_resep: modalDetailSave.lengkap ? modalDetailSave.modal : null,
+          modal_bahan_kurang: modalDetailSave.bahan_tanpa_harga.map((x) => x.nama),
+          modal_belum_ada_resep: modalDetailSave.belum_ada_resep,
+          modal: modalDetailSave.lengkap ? modalDetailSave.modal : Number(updatedMenu?.modal || 0),
           rincian: rincianOut,
           versi_menu: versiMenu,
         });

@@ -314,6 +314,7 @@
           <h2><span>3. <span data-i18n="menu">Menu</span></span> <span class="tag" id="countMenu"></span></h2>
           <input id="inMenuNama" data-i18n-ph="nama_menu" placeholder="Nama Menu">
           <div class="row" style="margin-top:8px"><input id="inMenuHarga" type="number" step="any" data-i18n-ph="harga_jual" placeholder="Harga Jual"><input id="inMenuModal" type="number" step="any" data-i18n-ph="modal" placeholder="Modal"></div>
+          <p id="infoModalResepAuto" class="muted hidden" style="font-size:12px;margin:4px 0 0">Modal menu resep dihitung otomatis dari rincian resep × harga bahan per satuan.</p>
           <div id="wrapCaraStok" style="margin-top:8px;padding:8px 10px;border:1px solid var(--border,#e8e2d9);border-radius:10px">
             <div class="muted" style="font-size:12px;margin-bottom:6px" data-i18n="pilih_cara_stok">Pilih cara hitung stok</div>
             <div class="row" style="gap:16px;align-items:center">
@@ -730,8 +731,8 @@
       </div>
       <input id="inTambahJumlahStok" type="number" min="1" step="1" style="margin-top:8px" placeholder="10">
       <div id="stokSheetHargaBeliWrap" class="hidden">
-        <label data-i18n="harga_beli_opsional">Harga beli (opsional)</label>
-        <input id="inTambahHargaBeli" type="number" min="0" step="any" placeholder="0">
+        <label id="lblTambahHargaBeli" data-i18n="harga_beli_per_satuan">Harga beli per satuan bahan (opsional, contoh: per kilo / per liter)</label>
+        <input id="inTambahHargaBeli" type="number" min="0" step="any" placeholder="0 / satuan">
       </div>
       <label data-i18n="pilih_sebab">Sebab</label>
       <select id="inTambahSebabPilih" onchange="toggleSebabLainStok('tambah')">
@@ -786,8 +787,8 @@
         <input id="inBahanBaruStokAwal" type="number" min="0" step="any" placeholder="0">
       </div>
       <div>
-        <label data-i18n="harga_beli_opsional">Harga beli (opsional)</label>
-        <input id="inBahanBaruHargaBeli" type="number" min="0" step="any" placeholder="0">
+        <label id="lblBahanBaruHargaBeli" data-i18n="harga_beli_per_satuan">Harga beli per satuan (opsional, contoh: per kilo / per liter)</label>
+        <input id="inBahanBaruHargaBeli" type="number" min="0" step="any" placeholder="0 / satuan">
       </div>
     </div>
     <p class="muted text-danger" id="bahanBaruErr" style="margin:8px 0 0"></p>
@@ -808,6 +809,10 @@
     <div class="stok-rincian-preview">
       <span class="muted" style="font-size:12.5px;font-weight:700" data-i18n="rincian_perkiraan_porsi">Perkiraan porsi tersedia</span>
       <b id="rincianPreviewPorsi" class="stok-qty-big">-</b>
+    </div>
+    <div class="stok-rincian-preview" style="margin-top:6px">
+      <span class="muted" style="font-size:12.5px;font-weight:700" data-i18n="rincian_perkiraan_modal">Modal otomatis dari resep</span>
+      <b id="rincianPreviewModal" style="font-size:14px">-</b>
     </div>
     <div id="listRincianRows"></div>
     <button type="button" class="btn-ghost" style="width:100%;margin-top:4px" id="btnTambahBarisRincian" onclick="tambahBarisRincian()" data-i18n="rincian_tambah_baris">+ Tambah Bahan</button>

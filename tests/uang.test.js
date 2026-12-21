@@ -11894,7 +11894,7 @@ async function testMaskingMenuPerPeran() {
   const tcBos = captured.find((b) => b.phase === 'tukar_cara' && b.roles.includes('bos')).data;
   const tcKp = captured.find((b) => b.phase === 'tukar_cara' && b.roles.includes('kasir')).data;
   const tcDap = captured.find((b) => b.phase === 'tukar_cara' && b.roles.includes('dapur')).data;
-  assert.strictEqual(tcBos.modal, 10000);
+  assert.strictEqual(tcBos.modal, 20000);
   assert.strictEqual(tcBos.cara_stok, 'resep');
   assert.strictEqual(tcBos.stok, null);
   assert.strictEqual(tcBos.cukup_porsi, 10);
@@ -11908,7 +11908,7 @@ async function testMaskingMenuPerPeran() {
   const btBos = captured.find((b) => b.phase === 'bahan_tambah' && b.roles.includes('bos')).data;
   const btKp = captured.find((b) => b.phase === 'bahan_tambah' && b.roles.includes('kasir')).data;
   const btDap = captured.find((b) => b.phase === 'bahan_tambah' && b.roles.includes('dapur')).data;
-  assert.strictEqual(btBos.modal, 10000);
+  assert.strictEqual(btBos.modal, 20000);
   assert.strictEqual(btBos.cara_stok, 'resep');
   assert.strictEqual(btBos.stok, null);
   assert.strictEqual(btBos.cukup_porsi, 12);
