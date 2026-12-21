@@ -28,6 +28,7 @@ CREATE TABLE IF NOT EXISTS orders (
   komisi_persen REAL NOT NULL DEFAULT 0,
   komisi_nominal REAL NOT NULL DEFAULT 0,
   lunas_at TEXT NOT NULL DEFAULT '',
+  modal_snapshot REAL,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
@@ -565,6 +566,13 @@ CREATE TABLE IF NOT EXISTS pembelian (
   total_sen INTEGER NOT NULL DEFAULT 0,
   catatan TEXT NOT NULL DEFAULT '',
   status TEXT NOT NULL DEFAULT 'aktif' CHECK (status IN ('aktif', 'batal')),
+  cara_bayar TEXT NOT NULL DEFAULT 'lunas' CHECK (cara_bayar IN ('lunas', 'hutang', 'sebagian')),
+  dibayar_sen INTEGER NOT NULL DEFAULT 0,
+  sisa_sen INTEGER NOT NULL DEFAULT 0,
+  status_bayar TEXT NOT NULL DEFAULT 'lunas' CHECK (status_bayar IN ('lunas', 'hutang', 'sebagian')),
+  jatuh_tempo TEXT NOT NULL DEFAULT '',
+  akun_id TEXT NOT NULL DEFAULT '',
+  metode_bayar TEXT NOT NULL DEFAULT 'tunai',
   alasan_batal TEXT NOT NULL DEFAULT '',
   dibatalkan_oleh TEXT NOT NULL DEFAULT '',
   dibatalkan_at TEXT NOT NULL DEFAULT '',
@@ -574,6 +582,7 @@ CREATE TABLE IF NOT EXISTS pembelian (
 );
 CREATE INDEX IF NOT EXISTS idx_pembelian_kedai_tanggal ON pembelian (kedai, tanggal, created_at);
 CREATE INDEX IF NOT EXISTS idx_pembelian_kedai_supplier ON pembelian (kedai, supplier_id);
+CREATE INDEX IF NOT EXISTS idx_pembelian_kedai_status_bayar ON pembelian (kedai, status, status_bayar, jatuh_tempo);
 
 -- 34. pembelian_item (rincian item nota pembelian bahan & snapshot untuk pembatalan)
 CREATE TABLE IF NOT EXISTS pembelian_item (
@@ -594,3 +603,65 @@ CREATE TABLE IF NOT EXISTS pembelian_item (
 );
 CREATE INDEX IF NOT EXISTS idx_pembelian_item_kedai_nota ON pembelian_item (kedai, pembelian_id);
 CREATE INDEX IF NOT EXISTS idx_pembelian_item_kedai_bahan ON pembelian_item (kedai, bahan_id, created_at);
+
+-- 35. pembelian_bayar (riwayat pembayaran hutang supplier)
+CREATE TABLE IF NOT EXISTS pembelian_bayar (
+  id TEXT PRIMARY KEY,
+  kedai TEXT NOT NULL,
+  pembelian_id TEXT NOT NULL,
+  tanggal TEXT NOT NULL,
+  jumlah_sen INTEGER NOT NULL,
+  metode TEXT NOT NULL DEFAULT 'tunai' CHECK (metode IN ('tunai', 'transfer', 'qr')),
+  akun_id TEXT NOT NULL DEFAULT '',
+  catatan TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'aktif' CHECK (status IN ('aktif', 'batal')),
+  alasan_batal TEXT NOT NULL DEFAULT '',
+  dibatalkan_oleh TEXT NOT NULL DEFAULT '',
+  dibatalkan_at TEXT NOT NULL DEFAULT '',
+  oleh_nama TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE INDEX IF NOT EXISTS idx_pembelian_bayar_kedai_nota ON pembelian_bayar (kedai, pembelian_id, status);
+CREATE INDEX IF NOT EXISTS idx_pembelian_bayar_kedai_tanggal ON pembelian_bayar (kedai, tanggal);
+
+-- 36. akun_uang (akun kas/bank/e-wallet per kedai)
+CREATE TABLE IF NOT EXISTS akun_uang (
+  id TEXT PRIMARY KEY,
+  kedai TEXT NOT NULL,
+  nama TEXT NOT NULL,
+  jenis TEXT NOT NULL CHECK (jenis IN ('kas', 'bank', 'ewallet')),
+  saldo_awal_sen INTEGER NOT NULL DEFAULT 0,
+  is_default INTEGER NOT NULL DEFAULT 0,
+  aktif INTEGER NOT NULL DEFAULT 1,
+  catatan TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE INDEX IF NOT EXISTS idx_akun_uang_kedai_jenis ON akun_uang (kedai, jenis, is_default, aktif);
+
+-- 37. akun_mutasi (mutasi uang per akun; otomatis immutable, batal lewat sumbernya)
+CREATE TABLE IF NOT EXISTS akun_mutasi (
+  id TEXT PRIMARY KEY,
+  kedai TEXT NOT NULL,
+  akun_id TEXT NOT NULL,
+  tanggal TEXT NOT NULL,
+  arah TEXT NOT NULL CHECK (arah IN ('masuk', 'keluar')),
+  jumlah_sen INTEGER NOT NULL CHECK (jumlah_sen > 0),
+  jenis TEXT NOT NULL CHECK (jenis IN ('penjualan', 'pembelian_lunas', 'pembelian_bayar', 'transfer')),
+  ref_jenis TEXT NOT NULL DEFAULT '',
+  ref_id TEXT NOT NULL DEFAULT '',
+  mutasi_key TEXT UNIQUE,
+  transfer_grup_id TEXT NOT NULL DEFAULT '',
+  keterangan TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'aktif' CHECK (status IN ('aktif', 'batal')),
+  alasan_batal TEXT NOT NULL DEFAULT '',
+  dibatalkan_oleh TEXT NOT NULL DEFAULT '',
+  dibatalkan_at TEXT NOT NULL DEFAULT '',
+  oleh_nama TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE INDEX IF NOT EXISTS idx_akun_mutasi_kedai_akun_tgl ON akun_mutasi (kedai, akun_id, tanggal, created_at);
+CREATE INDEX IF NOT EXISTS idx_akun_mutasi_kedai_ref ON akun_mutasi (kedai, ref_jenis, ref_id);
+CREATE INDEX IF NOT EXISTS idx_akun_mutasi_kedai_transfer ON akun_mutasi (kedai, transfer_grup_id);

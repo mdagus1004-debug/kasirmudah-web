@@ -24,6 +24,7 @@ const D1_COLUMN_MIGRATIONS = {
     komisi_persen: 'komisi_persen REAL NOT NULL DEFAULT 0',
     komisi_nominal: 'komisi_nominal REAL NOT NULL DEFAULT 0',
     lunas_at: "lunas_at TEXT NOT NULL DEFAULT ''",
+    modal_snapshot: 'modal_snapshot REAL',
     created_at: "created_at TEXT NOT NULL DEFAULT ''",
     updated_at: "updated_at TEXT NOT NULL DEFAULT ''",
   },

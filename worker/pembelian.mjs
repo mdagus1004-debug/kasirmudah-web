@@ -5,6 +5,7 @@ import {
   parsePosReal,
   parseNonNegReal,
   formatYmdInTz,
+  addDaysYmd,
 } from './helpers.mjs';
 import { d1All, d1First, getD1RowById } from './d1.mjs';
 import { getActorFromAuth } from './auth.mjs';
@@ -20,6 +21,13 @@ import {
   prepareLogStok,
   hitungUlangPorsiDariBahan,
 } from './stok.mjs';
+import {
+  ensureAkunTables,
+  resolveDefaultAkunId,
+  validateAkunForShop,
+  prepareMutasiInsert,
+  prepareMutasiCancelByRef,
+} from './akun.mjs';
 
 const _pembelianTablesReady = new WeakSet();
 
@@ -49,6 +57,11 @@ async function ensureSupplierPembelianTables(env) {
       total_sen INTEGER NOT NULL DEFAULT 0,
       catatan TEXT NOT NULL DEFAULT '',
       status TEXT NOT NULL DEFAULT 'aktif' CHECK (status IN ('aktif', 'batal')),
+      cara_bayar TEXT NOT NULL DEFAULT 'lunas',
+      dibayar_sen INTEGER NOT NULL DEFAULT 0,
+      sisa_sen INTEGER NOT NULL DEFAULT 0,
+      status_bayar TEXT NOT NULL DEFAULT 'lunas',
+      jatuh_tempo TEXT NOT NULL DEFAULT '',
       alasan_batal TEXT NOT NULL DEFAULT '',
       dibatalkan_oleh TEXT NOT NULL DEFAULT '',
       dibatalkan_at TEXT NOT NULL DEFAULT '',
@@ -76,12 +89,56 @@ async function ensureSupplierPembelianTables(env) {
     )`,
     `CREATE INDEX IF NOT EXISTS idx_pembelian_item_kedai_nota ON pembelian_item (kedai, pembelian_id)`,
     `CREATE INDEX IF NOT EXISTS idx_pembelian_item_kedai_bahan ON pembelian_item (kedai, bahan_id, created_at)`,
+    `CREATE TABLE IF NOT EXISTS pembelian_bayar (
+      id TEXT PRIMARY KEY,
+      kedai TEXT NOT NULL,
+      pembelian_id TEXT NOT NULL,
+      tanggal TEXT NOT NULL,
+      jumlah_sen INTEGER NOT NULL,
+      metode TEXT NOT NULL DEFAULT 'tunai' CHECK (metode IN ('tunai', 'transfer', 'qr')),
+      catatan TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'aktif' CHECK (status IN ('aktif', 'batal')),
+      alasan_batal TEXT NOT NULL DEFAULT '',
+      dibatalkan_oleh TEXT NOT NULL DEFAULT '',
+      dibatalkan_at TEXT NOT NULL DEFAULT '',
+      oleh_nama TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+      updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_pembelian_bayar_kedai_nota ON pembelian_bayar (kedai, pembelian_id, status)`,
+    `CREATE INDEX IF NOT EXISTS idx_pembelian_bayar_kedai_tanggal ON pembelian_bayar (kedai, tanggal)`,
   ];
   for (const sql of ddl) {
     await env.DB.prepare(sql).run();
   }
+  // Ensure tahap 2 columns exist on older pembelian tables (from migration 0009)
+  const colRes = await env.DB.prepare('PRAGMA table_info(pembelian)').all();
+  const existingCols = new Set(((colRes && colRes.results) || []).map((c) => String(c.name || '').toLowerCase()));
+  const alterDefs = [
+    ['cara_bayar', "ALTER TABLE pembelian ADD COLUMN cara_bayar TEXT NOT NULL DEFAULT 'lunas'"],
+    ['dibayar_sen', 'ALTER TABLE pembelian ADD COLUMN dibayar_sen INTEGER NOT NULL DEFAULT 0'],
+    ['sisa_sen', 'ALTER TABLE pembelian ADD COLUMN sisa_sen INTEGER NOT NULL DEFAULT 0'],
+    ['status_bayar', "ALTER TABLE pembelian ADD COLUMN status_bayar TEXT NOT NULL DEFAULT 'lunas'"],
+    ['jatuh_tempo', "ALTER TABLE pembelian ADD COLUMN jatuh_tempo TEXT NOT NULL DEFAULT ''"],
+    ['akun_id', "ALTER TABLE pembelian ADD COLUMN akun_id TEXT NOT NULL DEFAULT ''"],
+    ['metode_bayar', "ALTER TABLE pembelian ADD COLUMN metode_bayar TEXT NOT NULL DEFAULT 'tunai'"],
+  ];
+  for (const [col, sql] of alterDefs) {
+    if (!existingCols.has(col)) {
+      try { await env.DB.prepare(sql).run(); } catch (e) {
+        if (!/duplicate column/i.test(String(e && e.message || e))) throw e;
+      }
+    }
+  }
+  await ensureAkunTables(env);
+  try {
+    await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_pembelian_kedai_status_bayar ON pembelian (kedai, status, status_bayar, jatuh_tempo)').run();
+  } catch (_) {}
   _pembelianTablesReady.add(env.DB);
 }
+
+const VALID_CARA_BAYAR = new Set(['lunas', 'hutang', 'sebagian']);
+const VALID_METODE_BAYAR = new Set(['tunai', 'transfer', 'qr']);
 
 function isValidYmd(str) {
   return /^\d{4}-\d{2}-\d{2}$/.test(String(str || '').trim());
@@ -188,10 +245,55 @@ function formatPembelianItemRow(r) {
   };
 }
 
-function formatPembelianRow(r, items = []) {
+function formatPembelianBayarRow(r) {
+  if (!r) return null;
+  const id = String(r.id || r.$id || '');
+  const jumlahSen = Math.round(Number(r.jumlah_sen) || 0);
+  return {
+    id,
+    pembelian_id: String(r.pembelian_id || ''),
+    tanggal: String(r.tanggal || ''),
+    jumlah_sen: jumlahSen,
+    jumlah: jumlahSen / 100,
+    metode: String(r.metode || 'tunai'),
+    akun_id: String(r.akun_id || ''),
+    catatan: String(r.catatan || ''),
+    status: String(r.status || 'aktif') === 'batal' ? 'batal' : 'aktif',
+    alasan_batal: String(r.alasan_batal || ''),
+    dibatalkan_oleh: String(r.dibatalkan_oleh || ''),
+    dibatalkan_at: String(r.dibatalkan_at || ''),
+    oleh_nama: String(r.oleh_nama || ''),
+    created_at: r.created_at || '',
+  };
+}
+
+function computeDueFlags(status, sisaSen, jatuhTempo, todayYmd) {
+  const activeUnpaid = status !== 'batal' && sisaSen > 0 && isValidYmd(jatuhTempo) && isValidYmd(todayYmd);
+  if (!activeUnpaid) return { lewat_jatuh_tempo: false, jatuh_tempo_minggu_ini: false };
+  const mingguAkhir = addDaysYmd(todayYmd, 7);
+  return {
+    lewat_jatuh_tempo: jatuhTempo < todayYmd,
+    jatuh_tempo_minggu_ini: jatuhTempo >= todayYmd && jatuhTempo <= mingguAkhir,
+  };
+}
+
+function formatPembelianRow(r, items = [], pembayaran = [], todayYmd = '') {
   if (!r) return null;
   const id = String(r.id || r.$id || '');
   const totalSen = Math.round(Number(r.total_sen) || 0);
+  const status = String(r.status || 'aktif') === 'batal' ? 'batal' : 'aktif';
+  const caraBayar = VALID_CARA_BAYAR.has(String(r.cara_bayar || '')) ? String(r.cara_bayar) : 'lunas';
+  const dibayarSen = (r.dibayar_sen !== undefined && r.dibayar_sen !== null)
+    ? Math.max(0, Math.round(Number(r.dibayar_sen) || 0))
+    : (caraBayar === 'lunas' ? totalSen : 0);
+  const sisaSen = (r.sisa_sen !== undefined && r.sisa_sen !== null)
+    ? Math.max(0, Math.round(Number(r.sisa_sen) || 0))
+    : Math.max(0, totalSen - dibayarSen);
+  const statusBayar = sisaSen === 0 ? 'lunas' : (dibayarSen > 0 ? 'sebagian' : 'hutang');
+  const jatuhTempo = String(r.jatuh_tempo || '');
+  const flags = computeDueFlags(status, sisaSen, jatuhTempo, todayYmd);
+  const bayarList = Array.isArray(pembayaran) ? pembayaran : [];
+  const activeBayarCount = bayarList.filter((b) => b && b.status === 'aktif').length;
   return {
     id,
     $id: id,
@@ -201,8 +303,19 @@ function formatPembelianRow(r, items = []) {
     tanggal: String(r.tanggal || ''),
     total_sen: totalSen,
     total: totalSen / 100,
+    cara_bayar: caraBayar,
+    dibayar_sen: dibayarSen,
+    dibayar: dibayarSen / 100,
+    sisa_sen: sisaSen,
+    sisa: sisaSen / 100,
+    status_bayar: statusBayar,
+    jatuh_tempo: jatuhTempo,
+    akun_id: String(r.akun_id || ''),
+    metode_bayar: String(r.metode_bayar || 'tunai'),
+    lewat_jatuh_tempo: flags.lewat_jatuh_tempo,
+    jatuh_tempo_minggu_ini: flags.jatuh_tempo_minggu_ini,
     catatan: String(r.catatan || ''),
-    status: String(r.status || 'aktif') === 'batal' ? 'batal' : 'aktif',
+    status,
     alasan_batal: String(r.alasan_batal || ''),
     dibatalkan_oleh: String(r.dibatalkan_oleh || ''),
     dibatalkan_at: String(r.dibatalkan_at || ''),
@@ -210,6 +323,8 @@ function formatPembelianRow(r, items = []) {
     created_at: r.created_at || r.$createdAt || '',
     updated_at: r.updated_at || r.$updatedAt || '',
     items: Array.isArray(items) ? items : [],
+    pembayaran: bayarList,
+    jumlah_bayar_aktif: activeBayarCount,
   };
 }
 
@@ -322,10 +437,46 @@ async function handleSupplierToggle(env, auth, body = {}) {
   return { ok: true, status: 200, row: formatSupplierRow(updated) };
 }
 
+async function loadPembelianDetails(env, kedai, notaIds) {
+  const itemsByNota = new Map();
+  const bayarByNota = new Map();
+  if (!notaIds.length) return { itemsByNota, bayarByNota };
+  for (let i = 0; i < notaIds.length; i += 90) {
+    const chunk = notaIds.slice(i, i + 90);
+    const ph = chunk.map(() => '?').join(', ');
+    const [itemRows, bayarRows] = await Promise.all([
+      d1All(
+        env,
+        'pembelian_item',
+        `SELECT * FROM pembelian_item WHERE kedai = ? AND pembelian_id IN (${ph}) ORDER BY created_at ASC, rowid ASC`,
+        [kedai, ...chunk]
+      ),
+      d1All(
+        env,
+        'pembelian_bayar',
+        `SELECT * FROM pembelian_bayar WHERE kedai = ? AND pembelian_id IN (${ph}) ORDER BY tanggal DESC, created_at DESC, rowid DESC`,
+        [kedai, ...chunk]
+      ),
+    ]);
+    for (const it of itemRows) {
+      const pid = String(it.pembelian_id || '');
+      if (!itemsByNota.has(pid)) itemsByNota.set(pid, []);
+      itemsByNota.get(pid).push(formatPembelianItemRow(it));
+    }
+    for (const by of bayarRows) {
+      const pid = String(by.pembelian_id || '');
+      if (!bayarByNota.has(pid)) bayarByNota.set(pid, []);
+      bayarByNota.get(pid).push(formatPembelianBayarRow(by));
+    }
+  }
+  return { itemsByNota, bayarByNota };
+}
+
 async function handlePembelianList(env, auth, body = {}) {
   await ensureSupplierPembelianTables(env);
   const supplierId = String(body?.supplier_id || '').trim();
   const status = String(body?.status || '').trim().toLowerCase();
+  const statusBayar = String(body?.status_bayar || '').trim().toLowerCase();
   const dari = String(body?.dari || '').trim();
   const sampai = String(body?.sampai || '').trim();
   const rawBatas = Number(body?.batas);
@@ -335,9 +486,13 @@ async function handlePembelianList(env, auth, body = {}) {
   const params = [auth.kode];
   if (supplierId) { where.push('supplier_id = ?'); params.push(supplierId); }
   if (status === 'aktif' || status === 'batal') { where.push('status = ?'); params.push(status); }
+  if (statusBayar === 'belum_lunas') { where.push("status = 'aktif' AND sisa_sen > 0"); }
+  else if (VALID_CARA_BAYAR.has(statusBayar)) { where.push('status_bayar = ?'); params.push(statusBayar); }
   if (dari && isValidYmd(dari)) { where.push('tanggal >= ?'); params.push(dari); }
   if (sampai && isValidYmd(sampai)) { where.push('tanggal <= ?'); params.push(sampai); }
 
+  const tz = await getShopTimezone(env, auth.kode);
+  const todayYmd = formatYmdInTz(new Date(), tz);
   const notas = await d1All(
     env,
     'pembelian',
@@ -345,30 +500,17 @@ async function handlePembelianList(env, auth, body = {}) {
     params
   );
 
-  const itemsByNota = new Map();
-  if (notas.length) {
-    const notaIds = notas.map((n) => String(n.id || n.$id || '')).filter(Boolean);
-    for (let i = 0; i < notaIds.length; i += 90) {
-      const chunk = notaIds.slice(i, i + 90);
-      const ph = chunk.map(() => '?').join(', ');
-      const itemRows = await d1All(
-        env,
-        'pembelian_item',
-        `SELECT * FROM pembelian_item WHERE kedai = ? AND pembelian_id IN (${ph}) ORDER BY created_at ASC, rowid ASC`,
-        [auth.kode, ...chunk]
-      );
-      for (const it of itemRows) {
-        const pid = String(it.pembelian_id || '');
-        if (!itemsByNota.has(pid)) itemsByNota.set(pid, []);
-        itemsByNota.get(pid).push(formatPembelianItemRow(it));
-      }
-    }
-  }
+  const notaIds = notas.map((n) => String(n.id || n.$id || '')).filter(Boolean);
+  const { itemsByNota, bayarByNota } = await loadPembelianDetails(env, auth.kode, notaIds);
 
   return {
     ok: true,
     status: 200,
-    rows: notas.map((n) => formatPembelianRow(n, itemsByNota.get(String(n.id || n.$id || '')) || [])),
+    today: todayYmd,
+    rows: notas.map((n) => {
+      const nid = String(n.id || n.$id || '');
+      return formatPembelianRow(n, itemsByNota.get(nid) || [], bayarByNota.get(nid) || [], todayYmd);
+    }),
   };
 }
 
@@ -451,6 +593,64 @@ async function handlePembelianSimpan(env, ctx, auth, body = {}) {
     });
   }
 
+  const caraBayarRaw = String(body?.cara_bayar || 'lunas').trim().toLowerCase();
+  if (!VALID_CARA_BAYAR.has(caraBayarRaw)) {
+    return { ok: false, status: 400, error: 'Cara bayar tidak valid (pilih lunas, hutang, atau sebagian).' };
+  }
+  const metodeBayarRaw = String(body?.metode_bayar || 'tunai').trim().toLowerCase();
+  const metodeBayar = VALID_METODE_BAYAR.has(metodeBayarRaw) ? metodeBayarRaw : 'tunai';
+  const jatuhTempoRaw = String(body?.jatuh_tempo || '').trim();
+
+  let dibayarSen = totalSen;
+  let sisaSen = 0;
+  let statusBayar = 'lunas';
+  let jatuhTempo = '';
+
+  if (caraBayarRaw === 'hutang') {
+    dibayarSen = 0;
+    sisaSen = totalSen;
+    statusBayar = totalSen === 0 ? 'lunas' : 'hutang';
+    if (sisaSen > 0) {
+      if (!isValidYmd(jatuhTempoRaw)) {
+        return { ok: false, status: 400, error: 'Tanggal jatuh tempo wajib diisi (YYYY-MM-DD) untuk nota belum lunas.' };
+      }
+      jatuhTempo = jatuhTempoRaw;
+    }
+  } else if (caraBayarRaw === 'sebagian') {
+    const rawAwal = Number(body?.bayar_awal);
+    const awalSen = (body?.bayar_awal !== undefined && body?.bayar_awal !== null && String(body.bayar_awal).trim() !== '' && Number.isFinite(rawAwal))
+      ? Math.round(rawAwal * 100)
+      : NaN;
+    if (!Number.isFinite(awalSen) || awalSen <= 0) {
+      return { ok: false, status: 400, error: 'Jumlah bayar awal harus lebih dari 0 untuk bayar sebagian.' };
+    }
+    if (awalSen >= totalSen) {
+      return { ok: false, status: 400, error: 'Jumlah bayar awal harus kurang dari total nota (pilih lunas jika dibayar penuh).' };
+    }
+    if (!isValidYmd(jatuhTempoRaw)) {
+      return { ok: false, status: 400, error: 'Tanggal jatuh tempo wajib diisi (YYYY-MM-DD) untuk nota belum lunas.' };
+    }
+    dibayarSen = awalSen;
+    sisaSen = totalSen - awalSen;
+    statusBayar = 'sebagian';
+    jatuhTempo = jatuhTempoRaw;
+  }
+
+  // Resolve source money account when paying cash/full or initial partial payment
+  let effAkunId = '';
+  const rawAkunId = String(body?.akun_id || '').trim();
+  const needAccountNow = (caraBayarRaw === 'lunas' && totalSen > 0) || (caraBayarRaw === 'sebagian' && dibayarSen > 0);
+  if (needAccountNow) {
+    if (rawAkunId) {
+      const akChk = await validateAkunForShop(env, auth.kode, rawAkunId, { requireAktif: true });
+      if (!akChk.ok) return akChk;
+      effAkunId = String(akChk.row.id);
+    } else {
+      effAkunId = await resolveDefaultAkunId(env, auth.kode, metodeBayar);
+    }
+  }
+
+  const todayYmd = formatYmdInTz(new Date(), tz);
   const notaId = makeRowIdSafe(body?.rowId);
   const nomor = generateNomorPembelian(tanggal);
   const now = new Date().toISOString();
@@ -460,7 +660,7 @@ async function handlePembelianSimpan(env, ctx, auth, body = {}) {
 
   const stmts = [
     env.DB.prepare(
-      'INSERT INTO pembelian (id, kedai, nomor, supplier_id, supplier_nama, tanggal, total_sen, catatan, status, alasan_batal, dibatalkan_oleh, dibatalkan_at, oleh_nama, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+      'INSERT INTO pembelian (id, kedai, nomor, supplier_id, supplier_nama, tanggal, total_sen, catatan, status, cara_bayar, dibayar_sen, sisa_sen, status_bayar, jatuh_tempo, akun_id, metode_bayar, alasan_batal, dibatalkan_oleh, dibatalkan_at, oleh_nama, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
     ).bind(
       notaId,
       auth.kode,
@@ -471,6 +671,13 @@ async function handlePembelianSimpan(env, ctx, auth, body = {}) {
       totalSen,
       catatan,
       'aktif',
+      caraBayarRaw,
+      dibayarSen,
+      sisaSen,
+      statusBayar,
+      jatuhTempo,
+      caraBayarRaw === 'lunas' ? effAkunId : '',
+      metodeBayar,
       '',
       '',
       '',
@@ -479,6 +686,70 @@ async function handlePembelianSimpan(env, ctx, auth, body = {}) {
       now
     ),
   ];
+
+  // Record outgoing money mutation for cash/full purchase
+  if (caraBayarRaw === 'lunas' && totalSen > 0 && effAkunId) {
+    stmts.push(
+      prepareMutasiInsert(env, {
+        kedai: auth.kode,
+        akunId: effAkunId,
+        tanggal,
+        arah: 'keluar',
+        jumlahSen: totalSen,
+        jenis: 'pembelian_lunas',
+        refJenis: 'pembelian',
+        refId: notaId,
+        mutasiKey: `pembelian_lunas:${notaId}`,
+        keterangan: `Pembelian lunas ${nomor} (${supplierNama})`.slice(0, 250),
+        olehNama: actor.oleh_nama,
+        now,
+      })
+    );
+  }
+
+  // Record initial partial payment in pembelian_bayar so payments are the single source of truth
+  if (caraBayarRaw === 'sebagian' && dibayarSen > 0) {
+    const dpBayarId = makeRowIdSafe();
+    stmts.push(
+      env.DB.prepare(
+        'INSERT INTO pembelian_bayar (id, kedai, pembelian_id, tanggal, jumlah_sen, metode, akun_id, catatan, status, alasan_batal, dibatalkan_oleh, dibatalkan_at, oleh_nama, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+      ).bind(
+        dpBayarId,
+        auth.kode,
+        notaId,
+        tanggal,
+        dibayarSen,
+        metodeBayar,
+        effAkunId,
+        catatan ? ('Bayar awal: ' + catatan).slice(0, 200) : 'Bayar awal',
+        'aktif',
+        '',
+        '',
+        '',
+        actor.oleh_nama,
+        now,
+        now
+      )
+    );
+    if (effAkunId) {
+      stmts.push(
+        prepareMutasiInsert(env, {
+          kedai: auth.kode,
+          akunId: effAkunId,
+          tanggal,
+          arah: 'keluar',
+          jumlahSen: dibayarSen,
+          jenis: 'pembelian_bayar',
+          refJenis: 'pembelian_bayar',
+          refId: dpBayarId,
+          mutasiKey: `pembelian_bayar:${dpBayarId}`,
+          keterangan: `Bayar awal ${nomor} (${supplierNama})`.slice(0, 250),
+          olehNama: actor.oleh_nama,
+          now,
+        })
+      );
+    }
+  }
 
   const stokOverrideMap = new Map();
   const hargaOverrideMap = new Map();
@@ -556,17 +827,12 @@ async function handlePembelianSimpan(env, ctx, auth, body = {}) {
   await env.DB.batch(stmts);
   const versiMenu = await broadcastMenuUpdates(env, ctx, auth.kode, recalc.updatedMenus, { preloaded: recalc.preloaded });
   const savedNota = await getD1RowById(env, 'pembelian', notaId);
-  const savedItems = await d1All(
-    env,
-    'pembelian_item',
-    'SELECT * FROM pembelian_item WHERE kedai = ? AND pembelian_id = ? ORDER BY created_at ASC, rowid ASC',
-    [auth.kode, notaId]
-  );
+  const { itemsByNota, bayarByNota } = await loadPembelianDetails(env, auth.kode, [notaId]);
 
   return {
     ok: true,
     status: 200,
-    row: formatPembelianRow(savedNota, savedItems.map(formatPembelianItemRow)),
+    row: formatPembelianRow(savedNota, itemsByNota.get(notaId) || [], bayarByNota.get(notaId) || [], todayYmd),
     menu_diperbarui: recalc.updatedMenus.map((u) => ({
       menu_id: u.menu_id,
       nama: u.nama,
@@ -597,6 +863,19 @@ async function handlePembelianBatal(env, ctx, auth, body = {}) {
     return { ok: false, status: 409, error: 'Nota pembelian ini sudah dibatalkan.' };
   }
 
+  // Requirement 6: Block cancelling a note that still has active payment records
+  const activePayRes = await env.DB.prepare(
+    "SELECT COUNT(*) AS cnt FROM pembelian_bayar WHERE kedai = ? AND pembelian_id = ? AND status = 'aktif'"
+  ).bind(auth.kode, notaId).first();
+  const activePayCount = Math.max(0, Number(activePayRes && activePayRes.cnt) || 0);
+  if (activePayCount > 0) {
+    return {
+      ok: false,
+      status: 409,
+      error: `Nota tidak bisa dibatalkan karena masih ada ${activePayCount} pembayaran aktif. Batalkan pembayarannya terlebih dahulu.`,
+    };
+  }
+
   const notaItems = await d1All(
     env,
     'pembelian_item',
@@ -615,6 +894,14 @@ async function handlePembelianBatal(env, ctx, auth, body = {}) {
     env.DB.prepare(
       'UPDATE pembelian SET status = ?, alasan_batal = ?, dibatalkan_oleh = ?, dibatalkan_at = ?, updated_at = ? WHERE id = ? AND kedai = ?'
     ).bind('batal', alasan, actor.oleh_nama, now, now, notaId, auth.kode),
+    prepareMutasiCancelByRef(env, {
+      kedai: auth.kode,
+      refJenis: 'pembelian',
+      refId: notaId,
+      alasan: `Batal nota ${nomor}: ${alasan}`,
+      oleh: actor.oleh_nama,
+      now,
+    }),
   ];
 
   const touchedBahanIds = [];
@@ -718,18 +1005,15 @@ async function handlePembelianBatal(env, ctx, auth, body = {}) {
 
   await env.DB.batch(stmts);
   const versiMenu = await broadcastMenuUpdates(env, ctx, auth.kode, recalc.updatedMenus, { preloaded: recalc.preloaded });
+  const tz = await getShopTimezone(env, auth.kode);
+  const todayYmd = formatYmdInTz(new Date(), tz);
   const updatedNota = await getD1RowById(env, 'pembelian', notaId);
-  const updatedItems = await d1All(
-    env,
-    'pembelian_item',
-    'SELECT * FROM pembelian_item WHERE kedai = ? AND pembelian_id = ? ORDER BY created_at ASC, rowid ASC',
-    [auth.kode, notaId]
-  );
+  const { itemsByNota, bayarByNota } = await loadPembelianDetails(env, auth.kode, [notaId]);
 
   return {
     ok: true,
     status: 200,
-    row: formatPembelianRow(updatedNota, updatedItems.map(formatPembelianItemRow)),
+    row: formatPembelianRow(updatedNota, itemsByNota.get(notaId) || [], bayarByNota.get(notaId) || [], todayYmd),
     menu_diperbarui: recalc.updatedMenus.map((u) => ({
       menu_id: u.menu_id,
       nama: u.nama,
@@ -744,6 +1028,303 @@ async function handlePembelianBatal(env, ctx, auth, body = {}) {
   };
 }
 
+async function handlePembelianBayar(env, auth, body = {}) {
+  await ensureSupplierPembelianTables(env);
+  const notaId = String(body?.pembelian_id || body?.id || '').trim();
+  if (!notaId) return { ok: false, status: 400, error: 'pembelian_id wajib diisi.' };
+
+  const nota = await getD1RowById(env, 'pembelian', notaId);
+  if (!nota) return { ok: false, status: 404, error: 'Nota pembelian tidak ditemukan.' };
+  if (String(nota.kedai || '').trim().toUpperCase() !== auth.kode) {
+    return { ok: false, status: 403, error: 'Akses ditolak: beda warung.' };
+  }
+  if (String(nota.status || 'aktif') === 'batal') {
+    return { ok: false, status: 400, error: 'Nota pembelian sudah dibatalkan.' };
+  }
+
+  const totalSen = Math.round(Number(nota.total_sen) || 0);
+  const dibayarLamaSen = Math.max(0, Math.round(Number(nota.dibayar_sen) || 0));
+  const sisaLamaSen = Math.max(0, Math.round(Number(nota.sisa_sen) || 0));
+  if (sisaLamaSen <= 0) {
+    return { ok: false, status: 409, error: 'Nota pembelian ini sudah lunas.' };
+  }
+
+  const rawJumlah = Number(body?.jumlah);
+  if (body?.jumlah === undefined || body?.jumlah === null || String(body.jumlah).trim() === '' || !Number.isFinite(rawJumlah) || rawJumlah <= 0) {
+    return { ok: false, status: 400, error: 'Jumlah pembayaran harus lebih dari 0.' };
+  }
+  const jumlahSen = Math.round(rawJumlah * 100);
+  if (jumlahSen <= 0) return { ok: false, status: 400, error: 'Jumlah pembayaran harus lebih dari 0.' };
+  if (jumlahSen > sisaLamaSen) {
+    return { ok: false, status: 400, error: `Jumlah pembayaran melebihi sisa hutang (${(sisaLamaSen / 100).toFixed(2)}).` };
+  }
+
+  const metode = String(body?.metode || '').trim().toLowerCase();
+  if (!VALID_METODE_BAYAR.has(metode)) {
+    return { ok: false, status: 400, error: 'Cara bayar tidak valid (pilih tunai, transfer, atau qr).' };
+  }
+
+  const tz = await getShopTimezone(env, auth.kode);
+  const todayYmd = formatYmdInTz(new Date(), tz);
+  const tanggalRaw = String(body?.tanggal || '').trim();
+  const tanggal = tanggalRaw ? tanggalRaw : todayYmd;
+  if (!isValidYmd(tanggal)) {
+    return { ok: false, status: 400, error: 'Format tanggal tidak valid (gunakan YYYY-MM-DD).' };
+  }
+  const catatan = String(body?.catatan || '').trim().slice(0, 200);
+
+  const newDibayarSen = Math.min(totalSen, dibayarLamaSen + jumlahSen);
+  const newSisaSen = Math.max(0, totalSen - newDibayarSen);
+  const newStatusBayar = newSisaSen === 0 ? 'lunas' : 'sebagian';
+
+  const rawAkunId = String(body?.akun_id || '').trim();
+  let effAkunId = '';
+  if (rawAkunId) {
+    const akChk = await validateAkunForShop(env, auth.kode, rawAkunId, { requireAktif: true });
+    if (!akChk.ok) return akChk;
+    effAkunId = String(akChk.row.id);
+  } else {
+    effAkunId = await resolveDefaultAkunId(env, auth.kode, metode);
+  }
+
+  const bayarId = makeRowIdSafe(body?.rowId);
+  const now = new Date().toISOString();
+  const actor = getActorFromAuth(auth, 'BOS');
+  const nomor = String(nota.nomor || notaId);
+  const supplierNama = String(nota.supplier_nama || '');
+
+  const stmts = [
+    env.DB.prepare(
+      'INSERT INTO pembelian_bayar (id, kedai, pembelian_id, tanggal, jumlah_sen, metode, akun_id, catatan, status, alasan_batal, dibatalkan_oleh, dibatalkan_at, oleh_nama, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    ).bind(
+      bayarId, auth.kode, notaId, tanggal, jumlahSen, metode, effAkunId, catatan,
+      'aktif', '', '', '', actor.oleh_nama, now, now
+    ),
+    env.DB.prepare(
+      'UPDATE pembelian SET dibayar_sen = ?, sisa_sen = ?, status_bayar = ?, updated_at = ? WHERE id = ? AND kedai = ?'
+    ).bind(newDibayarSen, newSisaSen, newStatusBayar, now, notaId, auth.kode),
+    prepareLogStok(env, {
+      kedai: auth.kode,
+      aksi: 'PEMBELIAN_BAYAR',
+      detail: `${nomor} • ${metode} • ${(jumlahSen / 100).toFixed(2)} • sisa ${(newSisaSen / 100).toFixed(2)}`,
+      oleh: actor.oleh_nama,
+      ke: newStatusBayar,
+      now,
+    }),
+  ];
+  if (effAkunId) {
+    stmts.push(
+      prepareMutasiInsert(env, {
+        kedai: auth.kode,
+        akunId: effAkunId,
+        tanggal,
+        arah: 'keluar',
+        jumlahSen,
+        jenis: 'pembelian_bayar',
+        refJenis: 'pembelian_bayar',
+        refId: bayarId,
+        mutasiKey: `pembelian_bayar:${bayarId}`,
+        keterangan: `Bayar hutang ${nomor}${supplierNama ? ' (' + supplierNama + ')' : ''}${catatan ? ' - ' + catatan : ''}`.slice(0, 250),
+        olehNama: actor.oleh_nama,
+        now,
+      })
+    );
+  }
+  await env.DB.batch(stmts);
+
+  const updatedNota = await getD1RowById(env, 'pembelian', notaId);
+  const { itemsByNota, bayarByNota } = await loadPembelianDetails(env, auth.kode, [notaId]);
+  const savedBayar = await getD1RowById(env, 'pembelian_bayar', bayarId);
+
+  return {
+    ok: true,
+    status: 200,
+    bayar: formatPembelianBayarRow(savedBayar),
+    row: formatPembelianRow(updatedNota, itemsByNota.get(notaId) || [], bayarByNota.get(notaId) || [], todayYmd),
+  };
+}
+
+async function handlePembelianBayarBatal(env, auth, body = {}) {
+  await ensureSupplierPembelianTables(env);
+  const bayarId = String(body?.bayar_id || body?.id || '').trim();
+  const alasan = String(body?.alasan || body?.alasan_batal || '').trim().slice(0, 200);
+  if (!bayarId) return { ok: false, status: 400, error: 'bayar_id wajib diisi.' };
+  if (!alasan) return { ok: false, status: 400, error: 'Alasan pembatalan wajib diisi.' };
+
+  const bayar = await getD1RowById(env, 'pembelian_bayar', bayarId);
+  if (!bayar) return { ok: false, status: 404, error: 'Data pembayaran tidak ditemukan.' };
+  if (String(bayar.kedai || '').trim().toUpperCase() !== auth.kode) {
+    return { ok: false, status: 403, error: 'Akses ditolak: beda warung.' };
+  }
+  if (String(bayar.status || 'aktif') === 'batal') {
+    return { ok: false, status: 409, error: 'Pembayaran ini sudah dibatalkan.' };
+  }
+
+  const notaId = String(bayar.pembelian_id || '');
+  const nota = await getD1RowById(env, 'pembelian', notaId);
+  if (!nota) return { ok: false, status: 404, error: 'Nota pembelian tidak ditemukan.' };
+
+  const totalSen = Math.round(Number(nota.total_sen) || 0);
+  const bayarSen = Math.max(0, Math.round(Number(bayar.jumlah_sen) || 0));
+  const dibayarLamaSen = Math.max(0, Math.round(Number(nota.dibayar_sen) || 0));
+  const newDibayarSen = Math.max(0, dibayarLamaSen - bayarSen);
+  const newSisaSen = Math.max(0, totalSen - newDibayarSen);
+  const newStatusBayar = newSisaSen === 0 ? 'lunas' : (newDibayarSen > 0 ? 'sebagian' : 'hutang');
+
+  const tz = await getShopTimezone(env, auth.kode);
+  const todayYmd = formatYmdInTz(new Date(), tz);
+  const now = new Date().toISOString();
+  const actor = getActorFromAuth(auth, 'BOS');
+  const nomor = String(nota.nomor || notaId);
+
+  const stmts = [
+    env.DB.prepare(
+      'UPDATE pembelian_bayar SET status = ?, alasan_batal = ?, dibatalkan_oleh = ?, dibatalkan_at = ?, updated_at = ? WHERE id = ? AND kedai = ?'
+    ).bind('batal', alasan, actor.oleh_nama, now, now, bayarId, auth.kode),
+    env.DB.prepare(
+      'UPDATE pembelian SET dibayar_sen = ?, sisa_sen = ?, status_bayar = ?, updated_at = ? WHERE id = ? AND kedai = ?'
+    ).bind(newDibayarSen, newSisaSen, newStatusBayar, now, notaId, auth.kode),
+    prepareMutasiCancelByRef(env, {
+      kedai: auth.kode,
+      refJenis: 'pembelian_bayar',
+      refId: bayarId,
+      alasan: `Batal bayar ${nomor}: ${alasan}`,
+      oleh: actor.oleh_nama,
+      now,
+    }),
+    prepareLogStok(env, {
+      kedai: auth.kode,
+      aksi: 'PEMBELIAN_BAYAR_BATAL',
+      detail: `${nomor} • ${(bayarSen / 100).toFixed(2)} • ${alasan}`,
+      oleh: actor.oleh_nama,
+      dari: 'aktif',
+      ke: 'batal',
+      now,
+    }),
+  ];
+  await env.DB.batch(stmts);
+
+  const updatedNota = await getD1RowById(env, 'pembelian', notaId);
+  const { itemsByNota, bayarByNota } = await loadPembelianDetails(env, auth.kode, [notaId]);
+  const updatedBayar = await getD1RowById(env, 'pembelian_bayar', bayarId);
+
+  return {
+    ok: true,
+    status: 200,
+    bayar: formatPembelianBayarRow(updatedBayar),
+    row: formatPembelianRow(updatedNota, itemsByNota.get(notaId) || [], bayarByNota.get(notaId) || [], todayYmd),
+  };
+}
+
+async function handleHutangRingkasan(env, auth) {
+  await ensureSupplierPembelianTables(env);
+  const tz = await getShopTimezone(env, auth.kode);
+  const todayYmd = formatYmdInTz(new Date(), tz);
+  const mingguAkhir = addDaysYmd(todayYmd, 7);
+
+  const [notas, suppliers] = await Promise.all([
+    d1All(
+      env,
+      'pembelian',
+      "SELECT * FROM pembelian WHERE kedai = ? AND status = 'aktif' AND sisa_sen > 0 ORDER BY jatuh_tempo ASC, tanggal ASC, created_at ASC",
+      [auth.kode]
+    ),
+    d1All(env, 'suppliers', 'SELECT id, nama, hp FROM suppliers WHERE kedai = ?', [auth.kode]),
+  ]);
+
+  const supInfoMap = new Map(suppliers.map((s) => [String(s.id || s.$id || ''), s]));
+  const notaIds = notas.map((n) => String(n.id || n.$id || '')).filter(Boolean);
+  const { itemsByNota, bayarByNota } = await loadPembelianDetails(env, auth.kode, notaIds);
+
+  let totalHutangSen = 0;
+  let jatuhTempoMingguIniSen = 0;
+  let lewatJatuhTempoSen = 0;
+  let jumlahNotaMingguIni = 0;
+  let jumlahNotaLewat = 0;
+  const bySup = new Map();
+
+  for (const n of notas) {
+    const nid = String(n.id || n.$id || '');
+    const f = formatPembelianRow(n, itemsByNota.get(nid) || [], bayarByNota.get(nid) || [], todayYmd);
+    totalHutangSen += f.sisa_sen;
+    if (f.lewat_jatuh_tempo) {
+      lewatJatuhTempoSen += f.sisa_sen;
+      jumlahNotaLewat += 1;
+    } else if (f.jatuh_tempo_minggu_ini) {
+      jatuhTempoMingguIniSen += f.sisa_sen;
+      jumlahNotaMingguIni += 1;
+    }
+
+    const sid = f.supplier_id;
+    if (!bySup.has(sid)) {
+      const sInfo = supInfoMap.get(sid);
+      bySup.set(sid, {
+        supplier_id: sid,
+        supplier_nama: (sInfo && sInfo.nama) ? String(sInfo.nama) : f.supplier_nama,
+        hp: (sInfo && sInfo.hp) ? String(sInfo.hp) : '',
+        jumlah_nota: 0,
+        total_nota_sen: 0,
+        sudah_dibayar_sen: 0,
+        sisa_sen: 0,
+        jatuh_tempo_terdekat: '',
+        lewat_jatuh_tempo: false,
+        lewat_count: 0,
+        minggu_ini_count: 0,
+        notas: [],
+      });
+    }
+    const g = bySup.get(sid);
+    g.jumlah_nota += 1;
+    g.total_nota_sen += f.total_sen;
+    g.sudah_dibayar_sen += f.dibayar_sen;
+    g.sisa_sen += f.sisa_sen;
+    if (f.jatuh_tempo && (!g.jatuh_tempo_terdekat || f.jatuh_tempo < g.jatuh_tempo_terdekat)) {
+      g.jatuh_tempo_terdekat = f.jatuh_tempo;
+    }
+    if (f.lewat_jatuh_tempo) {
+      g.lewat_jatuh_tempo = true;
+      g.lewat_count += 1;
+    } else if (f.jatuh_tempo_minggu_ini) {
+      g.minggu_ini_count += 1;
+    }
+    g.notas.push(f);
+  }
+
+  const supplierList = Array.from(bySup.values())
+    .map((g) => ({
+      ...g,
+      total_nota: g.total_nota_sen / 100,
+      sudah_dibayar: g.sudah_dibayar_sen / 100,
+      sisa: g.sisa_sen / 100,
+    }))
+    .sort((a, b) => {
+      if (a.lewat_jatuh_tempo !== b.lewat_jatuh_tempo) return a.lewat_jatuh_tempo ? -1 : 1;
+      if (a.jatuh_tempo_terdekat && b.jatuh_tempo_terdekat && a.jatuh_tempo_terdekat !== b.jatuh_tempo_terdekat) {
+        return a.jatuh_tempo_terdekat.localeCompare(b.jatuh_tempo_terdekat);
+      }
+      return b.sisa_sen - a.sisa_sen;
+    });
+
+  return {
+    ok: true,
+    status: 200,
+    summary: {
+      total_hutang_sen: totalHutangSen,
+      total_hutang: totalHutangSen / 100,
+      jatuh_tempo_minggu_ini_sen: jatuhTempoMingguIniSen,
+      jatuh_tempo_minggu_ini: jatuhTempoMingguIniSen / 100,
+      lewat_jatuh_tempo_sen: lewatJatuhTempoSen,
+      lewat_jatuh_tempo: lewatJatuhTempoSen / 100,
+      jumlah_nota_belum_lunas: notas.length,
+      jumlah_nota_minggu_ini: jumlahNotaMingguIni,
+      jumlah_nota_lewat: jumlahNotaLewat,
+      today: todayYmd,
+      minggu_akhir: mingguAkhir,
+    },
+    suppliers: supplierList,
+  };
+}
+
 export {
   ensureSupplierPembelianTables,
   hitungHargaRataTertimbang,
@@ -753,4 +1334,7 @@ export {
   handlePembelianList,
   handlePembelianSimpan,
   handlePembelianBatal,
+  handlePembelianBayar,
+  handlePembelianBayarBatal,
+  handleHutangRingkasan,
 };

@@ -7,6 +7,7 @@ import { buildVerifikasiOrdersPlan } from './stok.mjs';
 import { computeSnapshotOrderPricing, parseOrderMetaServer } from './pesanan.mjs';
 import { getShopCurrency } from './toko.mjs';
 import { awardLoyaltyPoints } from './loyalty.mjs';
+import { buildOrderSaleMutasiStmts } from './akun.mjs';
 import * as billplzAdapter from './gateway-billplz.mjs';
 import * as midtransAdapter from './gateway-midtrans.mjs';
 
@@ -926,6 +927,31 @@ async function processGatewayWebhook(env, ctx, { payload, headers, paymentRef, h
   }
   if (plan && plan.updatedMenus && plan.updatedMenus.length) {
     await broadcastMenuUpdates(env, ctx, tx.kedai, plan.updatedMenus, { preloaded: plan.preloaded });
+  }
+
+  // Mutasi otomatis ke akun E-wallet/QR saat webhook gateway lunas (idempotent per order)
+  try {
+    const promotedSet = new Set(promotedIds);
+    const saleMutStmts = [];
+    for (const row of targetRows) {
+      if (!promotedSet.has(row.id)) continue;
+      let amtSen = Math.round((Number(row.total) || 0) * 100);
+      if (amtSen <= 0 && targetRows.length === 1) amtSen = Math.round(Number(tx.amount_sen) || 0);
+      if (amtSen <= 0) continue;
+      const ms = await buildOrderSaleMutasiStmts(env, {
+        kedai: tx.kedai,
+        orderId: row.id,
+        totalSen: amtSen,
+        bayar: 'QRIS',
+        keterangan: `Gateway ${tx.provider.toUpperCase()} ${row.meja || ''} ${row.menu || ''}`.trim(),
+        olehNama: 'WEBHOOK_' + tx.provider.toUpperCase(),
+        now: nowIso,
+      });
+      saleMutStmts.push(...ms);
+    }
+    if (saleMutStmts.length) await env.DB.batch(saleMutStmts);
+  } catch (mErr) {
+    console.warn('gateway akun_mutasi gagal:', mErr && mErr.message);
   }
 
   // Loyalty earn untuk Cara A saat webhook lunas (idempotent per order via ref_key UNIQUE)

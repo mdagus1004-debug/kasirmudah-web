@@ -21,7 +21,8 @@ import { getLoyaltyConfig, saveLoyaltyConfig, getLoyaltyCustomerByPhone, awardLo
 import { handleAbsenMasuk, handleAbsenPulang, handleAbsenList, handleAbsenKoreksi, handleJadwalList, handleJadwalSave, handleJadwalHariIni } from './worker/absensi.mjs';
 import { normalizeKomisiPersen, stripKomisiFromOrder, resolveOrderOmzetForKomisi, resolveKomisiSnapshotForOrder, handleKomisiList, handleKomisiSave, handleKomisiRekap } from './worker/komisi.mjs';
 import { handleCabangMenuPreview, handleCabangMenuSync } from './worker/sinkron-menu.mjs';
-import { handleSupplierList, handleSupplierSave, handleSupplierToggle, handlePembelianList, handlePembelianSimpan, handlePembelianBatal } from './worker/pembelian.mjs';
+import { handleSupplierList, handleSupplierSave, handleSupplierToggle, handlePembelianList, handlePembelianSimpan, handlePembelianBatal, handlePembelianBayar, handlePembelianBayarBatal, handleHutangRingkasan } from './worker/pembelian.mjs';
+import { ensureAkunTables, buildOrderSaleMutasiStmts, prepareMutasiCancelByRef, handleAkunList, handleAkunSave, handleAkunToggle, handleAkunMutasiList, handleAkunTransfer, handleAkunTransferBatal, handleAkunMutasiEditBlocked } from './worker/akun.mjs';
 
 const OTP_TTL_MS = 5 * 60 * 1000;
 const OTP_MAX_ATTEMPTS = 5;
@@ -5489,9 +5490,11 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const actor = getActorFromAuth(auth, pelayan || kasir || (auth.isKatalog ? 'Katalog' : ''));
         const allowNegative = !auth.isKatalog && (auth.role === 'bos' || auth.role === 'kasir');
         const now = new Date().toISOString();
+        await ensureAkunTables(env).catch(() => {});
+        const modalSnapshotVal = (menuRow && menuRow.modal !== undefined && menuRow.modal !== null && Number.isFinite(Number(menuRow.modal))) ? Number(menuRow.modal) : 0;
         const insertOrderStmt = env.DB.prepare(
-          'INSERT INTO orders (id, kedai, meja, menu, menu_id, qty, status, harga, total, harga_asli, diskon, pelayan, kasir, bayar, items, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-        ).bind(rid, auth.kode, meja, menu, menuId, qty, status, hargaStr, totalStr, hargaAsli, diskon, pelayan, kasir, bayar, items, now, now);
+          'INSERT INTO orders (id, kedai, meja, menu, menu_id, qty, status, harga, total, harga_asli, diskon, pelayan, kasir, bayar, items, modal_snapshot, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        ).bind(rid, auth.kode, meja, menu, menuId, qty, status, hargaStr, totalStr, hargaAsli, diskon, pelayan, kasir, bayar, items, modalSnapshotVal, now, now);
 
         let updatedMenusFromBahan = [];
         let preloadedFromBahan = null;
@@ -5657,6 +5660,25 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
                 now,
               })
             );
+          }
+        }
+        if (status === 'selesai') {
+          try {
+            const createAmtSen = Math.round((Number(totalStr) || 0) * 100);
+            if (createAmtSen > 0 && String(bayar || 'Tunai').toLowerCase() !== 'campur') {
+              const createSaleStmts = await buildOrderSaleMutasiStmts(env, {
+                kedai: auth.kode,
+                orderId: rid,
+                totalSen: createAmtSen,
+                bayar: String(bayar || 'Tunai'),
+                keterangan: `Penjualan ${meja || ''} ${menu || ''}`.trim(),
+                olehNama: String(kasir || actor.oleh_nama || auth.role || ''),
+                now,
+              });
+              if (createSaleStmts.length) batchStmts.push(...createSaleStmts);
+            }
+          } catch (mErr) {
+            console.warn('akun_mutasi order create selesai gagal:', mErr && mErr.message);
           }
         }
         if (priceAdjusted) {
@@ -6096,6 +6118,10 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           patch.komisi_persen = komSnap.komisi_persen;
           patch.komisi_nominal = komSnap.komisi_nominal;
           patch.lunas_at = now;
+          if (existing.modal_snapshot === null || existing.modal_snapshot === undefined) {
+            const mSnapRow = existing.menu_id ? await getD1RowById(env, 'menus', String(existing.menu_id)) : null;
+            patch.modal_snapshot = (mSnapRow && Number.isFinite(Number(mSnapRow.modal))) ? Number(mSnapRow.modal) : 0;
+          }
         }
 
         const cols = Object.keys(patch);
@@ -6351,6 +6377,39 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           }
         }
         const updated = await getD1RowById(env, 'orders', id);
+        if (isFinishing && updated) {
+          try {
+            const amtSen = Math.round((Number(updated.total) || 0) * 100);
+            if (amtSen > 0) {
+              const saleMutStmts = await buildOrderSaleMutasiStmts(env, {
+                kedai: auth.kode,
+                orderId: id,
+                totalSen: amtSen,
+                bayar: String(updated.bayar || 'Tunai'),
+                keterangan: `Penjualan ${updated.meja || ''} ${updated.menu || ''}`.trim(),
+                olehNama: String(updated.kasir || actorOlehStr || auth.role || ''),
+                now,
+              });
+              if (saleMutStmts.length) await env.DB.batch(saleMutStmts);
+            }
+          } catch (mErr) {
+            console.warn('akun_mutasi order selesai gagal:', mErr && mErr.message);
+          }
+        } else if (isCancelling) {
+          try {
+            await ensureAkunTables(env);
+            await prepareMutasiCancelByRef(env, {
+              kedai: auth.kode,
+              refJenis: 'order',
+              refId: id,
+              alasan: String(patch.sebab || 'Order dibatalkan'),
+              oleh: actorOlehStr,
+              now,
+            }).run();
+          } catch (mErr) {
+            console.warn('akun_mutasi order batal gagal:', mErr && mErr.message);
+          }
+        }
         broadcastToKedai(env, ctx, auth.kode, 'order_updated', stripKomisiFromOrder(updated), ALL_SHOP_ROLES);
         if (isFinishing || isCancelling) {
           await dissolveEmptyTableGroups(env, ctx, auth.kode, [String(existing.meja || ''), String((updated && updated.meja) || '')]);
@@ -6934,8 +6993,16 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           kasir: kasirVal,
           omzet: paidTotalAfterRedeem,
         });
+        await ensureAkunTables(env).catch(() => {});
+        let splitModalSnap = (existing.modal_snapshot !== null && existing.modal_snapshot !== undefined && Number.isFinite(Number(existing.modal_snapshot)))
+          ? Number(existing.modal_snapshot)
+          : null;
+        if (splitModalSnap === null && existing.menu_id) {
+          const smRow = await getD1RowById(env, 'menus', String(existing.menu_id));
+          splitModalSnap = (smRow && Number.isFinite(Number(smRow.modal))) ? Number(smRow.modal) : 0;
+        }
         const insSplitStmt = env.DB.prepare(
-          'INSERT INTO orders (id, kedai, meja, menu, menu_id, qty, status, harga, total, harga_asli, diskon, pelayan, kasir, bayar, items, komisi_staf_id, komisi_staf, komisi_persen, komisi_nominal, lunas_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+          'INSERT INTO orders (id, kedai, meja, menu, menu_id, qty, status, harga, total, harga_asli, diskon, pelayan, kasir, bayar, items, komisi_staf_id, komisi_staf, komisi_persen, komisi_nominal, lunas_at, modal_snapshot, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
         ).bind(
           splitRid,
           auth.kode,
@@ -6957,10 +7024,26 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           splitKomSnap.komisi_persen,
           splitKomSnap.komisi_nominal,
           now,
+          splitModalSnap !== null ? splitModalSnap : 0,
           now,
           now
         );
         const splitBatch = [insSplitStmt];
+        try {
+          const splitSaleMutStmts = await buildOrderSaleMutasiStmts(env, {
+            kedai: auth.kode,
+            orderId: splitRid,
+            totalSen: paidTotalAfterRedeemSen,
+            bayar: bayarVal,
+            paymentParts: splitMixedParts,
+            keterangan: `Split ${existing.meja || ''} ${existing.menu || ''}`.trim(),
+            olehNama: kasirVal || auth.role || '',
+            now,
+          });
+          splitBatch.push(...splitSaleMutStmts);
+        } catch (mErr) {
+          console.warn('akun_mutasi split gagal:', mErr && mErr.message);
+        }
         if (splitMixedParts.length) {
           for (let pi = 0; pi < splitMixedParts.length; pi++) {
             const mp = splitMixedParts[pi];
@@ -7332,6 +7415,23 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
                 now
               )
             );
+          }
+          try {
+            const pInfo = prepared.find((x) => x.id === al.order_id);
+            const exRow = pInfo ? pInfo.existing : null;
+            const mixMutStmts = await buildOrderSaleMutasiStmts(env, {
+              kedai: auth.kode,
+              orderId: al.order_id,
+              totalSen: al.total_sen || 0,
+              bayar: 'Campur',
+              paymentParts: al.parts,
+              keterangan: `Penjualan ${exRow ? (exRow.meja || '') + ' ' + (exRow.menu || '') : al.order_id}`.trim(),
+              olehNama: kasirVal || auth.role || '',
+              now,
+            });
+            batchStmts.push(...mixMutStmts);
+          } catch (mErr) {
+            console.warn('akun_mutasi campur gagal:', mErr && mErr.message);
           }
         }
         const discAudits = [];
@@ -8443,6 +8543,26 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
               await broadcastMenuUpdates(env, ctx, kKode, plan.updatedMenus, { preloaded: plan.preloaded });
             }
           }
+          try {
+            const whMutStmts = [];
+            for (const wRow of kRows) {
+              const wAmtSen = Math.round((Number(wRow.total) || 0) * 100);
+              if (wAmtSen <= 0) continue;
+              const ms = await buildOrderSaleMutasiStmts(env, {
+                kedai: kKode,
+                orderId: wRow.id || wRow.$id,
+                totalSen: wAmtSen,
+                bayar: 'QRIS',
+                keterangan: `Webhook QR ${wRow.meja || ''} ${wRow.menu || ''}`.trim(),
+                olehNama: 'WEBHOOK_BAYAR',
+                now,
+              });
+              whMutStmts.push(...ms);
+            }
+            if (whMutStmts.length) await env.DB.batch(whMutStmts);
+          } catch (mErr) {
+            console.warn('webhook akun_mutasi gagal:', mErr && mErr.message);
+          }
         }
         return json({ ok: true, promotedCount: promotedIds.length, orderIds: promotedIds });
       }
@@ -8596,6 +8716,98 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
         const res = await handlePembelianBatal(env, ctx, auth, body);
+        return json(res, res.status || (res.ok ? 200 : 400));
+      }
+      if (path === '/api/pembelian/bayar' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const res = await handlePembelianBayar(env, auth, body);
+        return json(res, res.status || (res.ok ? 200 : 400));
+      }
+      if (path === '/api/pembelian/bayar-batal' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const res = await handlePembelianBayarBatal(env, auth, body);
+        return json(res, res.status || (res.ok ? 200 : 400));
+      }
+      if (path === '/api/hutang/ringkasan' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const res = await handleHutangRingkasan(env, auth);
+        return json(res, res.status || (res.ok ? 200 : 400));
+      }
+
+      // AKUN UANG & MUTASI (Paket 4 nomor 8 tahap 1 — BOS only)
+      if (path === '/api/akun/list' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const res = await handleAkunList(env, auth, body);
+        return json(res, res.status || (res.ok ? 200 : 400));
+      }
+      if (path === '/api/akun/save' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const res = await handleAkunSave(env, auth, body);
+        return json(res, res.status || (res.ok ? 200 : 400));
+      }
+      if (path === '/api/akun/toggle' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const res = await handleAkunToggle(env, auth, body);
+        return json(res, res.status || (res.ok ? 200 : 400));
+      }
+      if (path === '/api/akun/mutasi' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const res = await handleAkunMutasiList(env, auth, body);
+        return json(res, res.status || (res.ok ? 200 : 400));
+      }
+      if (path === '/api/akun/mutasi-edit' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const res = handleAkunMutasiEditBlocked();
+        return json(res, res.status || 403);
+      }
+      if (path === '/api/akun/transfer' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const res = await handleAkunTransfer(env, auth, body);
+        return json(res, res.status || (res.ok ? 200 : 400));
+      }
+      if (path === '/api/akun/transfer-batal' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const res = await handleAkunTransferBatal(env, auth, body);
         return json(res, res.status || (res.ok ? 200 : 400));
       }
 

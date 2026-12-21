@@ -88,6 +88,43 @@
           <small id="ringkasanStokSub" class="bos-ringkasan-sub text-success" data-i18n="ringkasan_stok_aman">Stok aman</small>
         </div>
       </section>
+      <div class="card no-print" id="dashboardHutangCard" style="margin-top:10px;padding:12px 14px">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+          <div style="min-width:0;flex:1">
+            <div style="font-size:13px;font-weight:700" data-i18n="htg_dash_judul">Hutang Supplier</div>
+            <div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:6px;font-size:12.5px">
+              <span><span class="muted" data-i18n="htg_total_lbl">Total Hutang</span>: <b id="dashHtgTotal" class="mono">0</b></span>
+              <span><span class="muted" data-i18n="htg_minggu_ini_lbl">Jatuh Tempo Minggu Ini</span>: <b id="dashHtgMingguIni" class="mono">0</b></span>
+              <span id="dashHtgLewatWrap" class="hidden text-danger"><span data-i18n="htg_lewat_lbl">Lewat Jatuh Tempo</span>: <b id="dashHtgLewat" class="mono">0</b></span>
+            </div>
+          </div>
+          <button type="button" class="btn-ghost" style="min-height:34px;padding:6px 12px;font-size:12.5px" onclick="bukaRuangHutangBos()" data-i18n="htg_lihat_semua">Lihat</button>
+        </div>
+      </div>
+      <div class="card no-print" id="akunUangBosCard" style="margin-top:10px">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+          <h2 style="margin:0" data-i18n="akun_judul">Akun Uang &amp; Mutasi</h2>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button type="button" class="btn-ghost" style="min-height:34px;padding:6px 12px;font-size:12.5px" onclick="bukaModalTransferAkun()" id="btnTransferAkun" data-i18n="akun_transfer_btn">Transfer</button>
+            <button type="button" class="btn-primary" style="min-height:34px;padding:6px 12px;font-size:12.5px" onclick="bukaModalAkunUang()" id="btnTambahAkun" data-i18n="akun_tambah_btn">+ Akun</button>
+          </div>
+        </div>
+        <div class="omset-grid" style="margin:10px 0">
+          <div class="omset-box">
+            <small data-i18n="akun_total_saldo_lbl">Total Saldo</small>
+            <b id="akunTotalSaldo" class="mono">0</b>
+          </div>
+          <div class="omset-box">
+            <small data-i18n="akun_pemasukan_lbl">Pemasukan</small>
+            <b id="akunTotalMasuk" class="mono text-success">0</b>
+          </div>
+          <div class="omset-box">
+            <small data-i18n="akun_pengeluaran_lbl">Pengeluaran</small>
+            <b id="akunTotalKeluar" class="mono text-danger">0</b>
+          </div>
+        </div>
+        <div id="listAkunUangBos"></div>
+      </div>
       <div class="card no-print" id="cardPanduanSetup">
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap">
           <div>
@@ -455,11 +492,43 @@
         </h2>
         <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:8px">
           <select id="filterPmbSupplier" onchange="muatPembelianBos()" style="flex:1;min-width:140px"></select>
+          <select id="filterPmbStatusBayar" onchange="muatPembelianBos()" style="min-width:130px">
+            <option value="" data-i18n="pmb_filter_status_semua">Semua Status</option>
+            <option value="belum_lunas" data-i18n="pmb_filter_status_belum_lunas">Belum Lunas</option>
+            <option value="lunas" data-i18n="pmb_status_bayar_lunas">Lunas</option>
+            <option value="hutang" data-i18n="pmb_status_bayar_hutang">Hutang</option>
+            <option value="sebagian" data-i18n="pmb_status_bayar_sebagian">Sebagian</option>
+          </select>
           <input id="filterPmbDari" type="date" onchange="muatPembelianBos()" style="width:140px" data-i18n-title="pmb_filter_dari" title="Dari">
           <input id="filterPmbSampai" type="date" onchange="muatPembelianBos()" style="width:140px" data-i18n-title="pmb_filter_sampai" title="Sampai">
           <button type="button" class="btn-ghost" style="min-height:36px;padding:6px 10px;font-size:12.5px" onclick="muatPembelianBos()" data-i18n="refresh">Refresh</button>
         </div>
         <div id="listPembelianBos" style="margin-top:10px"></div>
+      </div>
+
+      <div class="card" id="hutangSupplierBosCard">
+        <h2>
+          <span data-i18n="htg_judul">Hutang Supplier</span>
+          <button type="button" class="btn-ghost" style="min-height:36px;padding:6px 12px;font-size:12.5px" onclick="muatHutangRingkasanBos()" data-i18n="refresh">Refresh</button>
+        </h2>
+        <div class="omset-grid" style="margin:8px 0 12px">
+          <div class="omset-box">
+            <small data-i18n="htg_total_lbl">Total Hutang</small>
+            <b id="htgTotalVal" class="mono">0</b>
+            <small id="htgTotalSub" class="muted">0</small>
+          </div>
+          <div class="omset-box">
+            <small data-i18n="htg_minggu_ini_lbl">Jatuh Tempo Minggu Ini</small>
+            <b id="htgMingguVal" class="mono">0</b>
+            <small id="htgMingguSub" class="muted">0</small>
+          </div>
+          <div class="omset-box">
+            <small data-i18n="htg_lewat_lbl">Lewat Jatuh Tempo</small>
+            <b id="htgLewatVal" class="mono text-danger">0</b>
+            <small id="htgLewatSub" class="muted">0</small>
+          </div>
+        </div>
+        <div id="listHutangSupplierBos"></div>
       </div>
 
       <div class="card">
@@ -1105,6 +1174,38 @@
       <span style="font-weight:700" data-i18n="pmb_total_lbl">Total</span>
       <b id="pmbTotalPreview" class="mono" style="font-size:16px">0</b>
     </div>
+    <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px">
+      <div style="flex:1;min-width:150px">
+        <label for="pmbCaraBayarSelect" data-i18n="pmb_cara_bayar_lbl">Cara Bayar</label>
+        <select id="pmbCaraBayarSelect" onchange="onUbahCaraBayarPembelian()">
+          <option value="lunas" data-i18n="pmb_cara_lunas">Lunas</option>
+          <option value="hutang" data-i18n="pmb_cara_hutang">Hutang Penuh</option>
+          <option value="sebagian" data-i18n="pmb_cara_sebagian">Bayar Sebagian</option>
+        </select>
+      </div>
+      <div id="pmbJatuhTempoWrap" class="hidden" style="flex:1;min-width:150px">
+        <label for="pmbJatuhTempoInput" data-i18n="pmb_jatuh_tempo_lbl">Tanggal Jatuh Tempo</label>
+        <input id="pmbJatuhTempoInput" type="date">
+      </div>
+    </div>
+    <div id="pmbBayarWrap" class="row hidden" style="gap:8px;flex-wrap:wrap;margin-top:8px">
+      <div style="flex:1;min-width:150px">
+        <label for="pmbBayarAwalInput" data-i18n="pmb_bayar_awal_lbl">Bayar Awal</label>
+        <input id="pmbBayarAwalInput" type="number" step="any" min="0" placeholder="0">
+      </div>
+      <div style="flex:1;min-width:140px">
+        <label for="pmbMetodeAwalSelect" data-i18n="pmb_metode_lbl">Metode Bayar</label>
+        <select id="pmbMetodeAwalSelect">
+          <option value="tunai" data-i18n="pmb_metode_tunai">Tunai</option>
+          <option value="transfer" data-i18n="pmb_metode_transfer">Transfer</option>
+          <option value="qr" data-i18n="pmb_metode_qr">QR</option>
+        </select>
+      </div>
+    </div>
+    <div id="pmbAkunWrap" style="margin-top:8px">
+      <label for="pmbAkunSelect" data-i18n="akun_pilih_lbl">Akun Sumber Dana</label>
+      <select id="pmbAkunSelect"></select>
+    </div>
     <label for="pmbCatatanInput" style="margin-top:10px;display:block" data-i18n="pmb_catatan_lbl">Catatan</label>
     <input id="pmbCatatanInput" data-i18n-ph="pmb_catatan_ph" placeholder="No. nota / catatan (opsional)">
     <p id="pmbModalErr" class="muted text-danger" style="margin:8px 0 0"></p>
@@ -1128,6 +1229,141 @@
       <button type="button" class="btn-ghost" onclick="tutupModalBatalPembelian()" data-i18n="batal">Batal</button>
       <button type="button" class="btn-danger" id="btnKonfirmBatalPembelian" onclick="konfirmBatalPembelianBos(this)" data-i18n="pmb_batal_konfirm_btn">Konfirmasi Batal</button>
     </div>
+  </div>
+</div>
+
+<div id="modalBayarHutangBos" class="modal modal-sheet no-print" onclick="if(event.target===this)tutupModalBayarHutang()">
+  <div class="modal-box" style="max-width:460px;text-align:left">
+    <h2 style="margin:0 0 6px;font-size:17px" data-i18n="htg_bayar_modal_judul">Catat Pembayaran Hutang</h2>
+    <p id="htgBayarSummary" style="margin:0 0 10px;font-weight:700;font-size:13px"></p>
+    <input type="hidden" id="htgBayarNotaId">
+    <div class="row" style="gap:8px;flex-wrap:wrap">
+      <div style="flex:1;min-width:140px">
+        <label for="htgBayarTanggalInput" data-i18n="htg_bayar_tanggal_lbl">Tanggal Bayar</label>
+        <input id="htgBayarTanggalInput" type="date">
+      </div>
+      <div style="flex:1;min-width:140px">
+        <label for="htgBayarMetodeSelect" data-i18n="pmb_metode_lbl">Metode Bayar</label>
+        <select id="htgBayarMetodeSelect">
+          <option value="tunai" data-i18n="pmb_metode_tunai">Tunai</option>
+          <option value="transfer" data-i18n="pmb_metode_transfer">Transfer</option>
+          <option value="qr" data-i18n="pmb_metode_qr">QR</option>
+        </select>
+      </div>
+    </div>
+    <label for="htgBayarJumlahInput" style="margin-top:8px;display:block" data-i18n="htg_bayar_jumlah_lbl">Jumlah Bayar</label>
+    <input id="htgBayarJumlahInput" type="number" step="any" min="0" placeholder="0">
+    <label for="htgBayarAkunSelect" style="margin-top:8px;display:block" data-i18n="akun_pilih_lbl">Akun Sumber Dana</label>
+    <select id="htgBayarAkunSelect"></select>
+    <label for="htgBayarCatatanInput" style="margin-top:8px;display:block" data-i18n="pmb_catatan_lbl">Catatan</label>
+    <input id="htgBayarCatatanInput" data-i18n-ph="pmb_catatan_ph" placeholder="No. nota / catatan (opsional)">
+    <p id="htgBayarErr" class="muted text-danger" style="margin:8px 0 0"></p>
+    <div class="row" style="margin-top:14px;gap:8px">
+      <button type="button" class="btn-ghost" onclick="tutupModalBayarHutang()" data-i18n="batal">Batal</button>
+      <button type="button" class="btn-primary" id="btnSimpanBayarHutang" onclick="simpanBayarHutangBos(this)" data-i18n="htg_bayar_simpan_btn">Simpan Pembayaran</button>
+    </div>
+  </div>
+</div>
+
+<div id="modalBatalBayarHutangBos" class="modal modal-sheet no-print" onclick="if(event.target===this)tutupModalBatalBayar()">
+  <div class="modal-box" style="max-width:460px;text-align:left">
+    <h2 style="margin:0 0 6px;font-size:17px" data-i18n="htg_batal_bayar_judul">Batalkan Pembayaran Hutang</h2>
+    <p id="htgBatalBayarSummary" style="margin:0 0 6px;font-weight:700;font-size:13.5px"></p>
+    <p class="muted" style="margin:0 0 10px;font-size:12.5px" data-i18n="htg_batal_bayar_info">Sisa hutang nota ini akan dikembalikan seperti sebelum pembayaran.</p>
+    <input type="hidden" id="htgBatalBayarId">
+    <label for="htgBatalBayarAlasanInput" data-i18n="pmb_batal_alasan_lbl">Alasan Pembatalan</label>
+    <input id="htgBatalBayarAlasanInput" data-i18n-ph="pmb_batal_alasan_ph" placeholder="Contoh: Salah input qty / harga">
+    <p id="htgBatalBayarErr" class="muted text-danger" style="margin:8px 0 0"></p>
+    <div class="row" style="margin-top:14px;gap:8px">
+      <button type="button" class="btn-ghost" onclick="tutupModalBatalBayar()" data-i18n="batal">Batal</button>
+      <button type="button" class="btn-danger" id="btnKonfirmBatalBayar" onclick="konfirmBatalBayarBos(this)" data-i18n="htg_batal_bayar_konfirm">Konfirmasi Batal</button>
+    </div>
+  </div>
+</div>
+
+<div id="modalAkunUangBos" class="modal modal-sheet no-print" onclick="if(event.target===this)tutupModalAkunUang()">
+  <div class="modal-box" style="max-width:460px;text-align:left">
+    <h2 id="modalAkunTitle" style="margin:0 0 10px;font-size:17px" data-i18n="akun_modal_tambah_judul">Tambah Akun Uang</h2>
+    <input type="hidden" id="akunEditId">
+    <label for="akunNamaInput" data-i18n="akun_nama_lbl">Nama Akun</label>
+    <input id="akunNamaInput" data-i18n-ph="akun_nama_ph" placeholder="Contoh: BCA Toko / Laci Kasir">
+    <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px">
+      <div style="flex:1;min-width:140px">
+        <label for="akunJenisSelect" data-i18n="akun_jenis_lbl">Jenis Akun</label>
+        <select id="akunJenisSelect">
+          <option value="kas" data-i18n="akun_jenis_kas">Kas Tunai</option>
+          <option value="bank" data-i18n="akun_jenis_bank">Bank</option>
+          <option value="ewallet" data-i18n="akun_jenis_ewallet">E-wallet / QR</option>
+        </select>
+      </div>
+      <div style="flex:1;min-width:140px">
+        <label for="akunSaldoAwalInput" data-i18n="akun_saldo_awal_lbl">Saldo Awal</label>
+        <input id="akunSaldoAwalInput" type="number" step="any" placeholder="0">
+      </div>
+    </div>
+    <label style="display:flex;align-items:center;gap:8px;margin-top:10px;font-size:13px">
+      <input type="checkbox" id="akunDefaultCheck" style="width:auto;min-height:auto">
+      <span data-i18n="akun_set_default_lbl">Jadikan akun utama untuk jenis ini</span>
+    </label>
+    <label for="akunCatatanInput" style="margin-top:8px;display:block" data-i18n="pmb_catatan_lbl">Catatan</label>
+    <input id="akunCatatanInput" data-i18n-ph="pmb_catatan_ph" placeholder="No. nota / catatan (opsional)">
+    <p id="akunModalErr" class="muted text-danger" style="margin:8px 0 0"></p>
+    <div class="row" style="margin-top:14px;gap:8px">
+      <button type="button" class="btn-ghost" onclick="tutupModalAkunUang()" data-i18n="batal">Batal</button>
+      <button type="button" class="btn-primary" id="btnSimpanAkun" onclick="simpanAkunUangBos(this)" data-i18n="simpan">Simpan</button>
+    </div>
+  </div>
+</div>
+
+<div id="modalTransferAkunBos" class="modal modal-sheet no-print" onclick="if(event.target===this)tutupModalTransferAkun()">
+  <div class="modal-box" style="max-width:460px;text-align:left">
+    <h2 style="margin:0 0 6px;font-size:17px" data-i18n="akun_trf_judul">Transfer Antar Akun</h2>
+    <p class="muted" style="margin:0 0 10px;font-size:12px" data-i18n="akun_trf_info">Transfer antar akun tidak dihitung sebagai pemasukan atau pengeluaran.</p>
+    <label for="trfDariSelect" data-i18n="akun_trf_dari_lbl">Dari Akun</label>
+    <select id="trfDariSelect"></select>
+    <label for="trfKeSelect" style="margin-top:8px;display:block" data-i18n="akun_trf_ke_lbl">Ke Akun</label>
+    <select id="trfKeSelect"></select>
+    <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px">
+      <div style="flex:1;min-width:140px">
+        <label for="trfTanggalInput" data-i18n="pmb_tanggal_lbl">Tanggal</label>
+        <input id="trfTanggalInput" type="date">
+      </div>
+      <div style="flex:1;min-width:140px">
+        <label for="trfJumlahInput" data-i18n="akun_trf_jumlah_lbl">Jumlah Transfer</label>
+        <input id="trfJumlahInput" type="number" step="any" min="0" placeholder="0">
+      </div>
+    </div>
+    <label for="trfCatatanInput" style="margin-top:8px;display:block" data-i18n="pmb_catatan_lbl">Catatan</label>
+    <input id="trfCatatanInput" data-i18n-ph="pmb_catatan_ph" placeholder="No. nota / catatan (opsional)">
+    <p id="trfModalErr" class="muted text-danger" style="margin:8px 0 0"></p>
+    <div class="row" style="margin-top:14px;gap:8px">
+      <button type="button" class="btn-ghost" onclick="tutupModalTransferAkun()" data-i18n="batal">Batal</button>
+      <button type="button" class="btn-primary" id="btnSimpanTransfer" onclick="simpanTransferAkunBos(this)" data-i18n="akun_trf_simpan_btn">Simpan Transfer</button>
+    </div>
+  </div>
+</div>
+
+<div id="modalMutasiAkunBos" class="modal modal-sheet no-print" onclick="if(event.target===this)tutupModalMutasiAkun()">
+  <div class="modal-box" style="max-width:680px;max-height:90vh;overflow-y:auto;text-align:left">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+      <h2 id="modalMutasiTitle" style="margin:0;font-size:17px" data-i18n="akun_mutasi_judul">Daftar Mutasi Akun</h2>
+      <button type="button" class="btn-ghost" style="min-height:32px;padding:4px 10px" onclick="tutupModalMutasiAkun()" data-i18n="tutup">Tutup</button>
+    </div>
+    <p class="muted" style="margin:4px 0 10px;font-size:12px" data-i18n="akun_mutasi_info">Mutasi otomatis tidak bisa diedit. Hanya bisa dibatalkan lewat pembatalan transaksi sumbernya.</p>
+    <input type="hidden" id="mutAkunId">
+    <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:8px">
+      <input id="filterMutDari" type="date" onchange="muatMutasiAkunBos()" style="width:140px">
+      <input id="filterMutSampai" type="date" onchange="muatMutasiAkunBos()" style="width:140px">
+      <select id="filterMutJenis" onchange="muatMutasiAkunBos()" style="min-width:140px">
+        <option value="" data-i18n="akun_mutasi_jenis_semua">Semua Jenis</option>
+        <option value="penjualan" data-i18n="akun_mutasi_jenis_penjualan">Penjualan</option>
+        <option value="pembelian_lunas" data-i18n="akun_mutasi_jenis_pembelian_lunas">Pembelian Lunas</option>
+        <option value="pembelian_bayar" data-i18n="akun_mutasi_jenis_pembelian_bayar">Bayar Hutang</option>
+        <option value="transfer" data-i18n="akun_mutasi_jenis_transfer">Transfer</option>
+      </select>
+    </div>
+    <div id="mutSummaryBar" style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:10px;font-size:12.5px"></div>
+    <div id="listMutasiAkunBos"></div>
   </div>
 </div>
 
