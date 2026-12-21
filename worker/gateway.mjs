@@ -19,6 +19,8 @@ const DYNAMIC_PAYMENT_EXPIRY_MINUTES = 15;
 const DYNAMIC_PAYMENT_EXPIRY_MS = DYNAMIC_PAYMENT_EXPIRY_MINUTES * 60 * 1000;
 const MEJA_SESSION_TTL_SEC = 2 * 60 * 60; // 2 jam
 const ALL_SHOP_ROLES = ['bos', 'kasir', 'pelayan', 'dapur'];
+const BOS_KASIR_ROLES = ['bos', 'kasir'];
+const BOS_ONLY_ROLES = ['bos'];
 
 function randomTokenHex(byteLen = 16) {
   const b = new Uint8Array(byteLen);
@@ -168,20 +170,45 @@ async function saveGatewayConfig(env, kedai, body = {}) {
   let webhookSecretEnc = existing ? String(existing.webhook_secret_enc || '') : '';
   let extraJsonEnc = existing ? String(existing.extra_json_enc || '') : '';
 
-  if (rawApiKey) apiKeyEnc = await encryptGatewaySecret(env, rawApiKey);
-  if (rawWebhookSecret) webhookSecretEnc = await encryptGatewaySecret(env, rawWebhookSecret);
+  let nextExtraObj = null;
   if (hasExtraObj) {
+    let baseExtra = {};
+    if (existing && existing.extra_json_enc) {
+      try { baseExtra = parseJsonSafe(await decryptGatewaySecret(env, existing.extra_json_enc), {}) || {}; } catch (_) { baseExtra = {}; }
+    }
     const cleanExtra = {};
-    if (body.extra.collection_id !== undefined) cleanExtra.collection_id = String(body.extra.collection_id || '').trim().slice(0, 80);
-    if (body.extra.acquirer !== undefined) cleanExtra.acquirer = String(body.extra.acquirer || '').trim().slice(0, 40);
+    if (body.extra.collection_id !== undefined) {
+      cleanExtra.collection_id = String(body.extra.collection_id || '').trim().slice(0, 80);
+    } else if (baseExtra.collection_id !== undefined) {
+      cleanExtra.collection_id = String(baseExtra.collection_id || '').trim().slice(0, 80);
+    }
+    if (body.extra.acquirer !== undefined) {
+      cleanExtra.acquirer = String(body.extra.acquirer || '').trim().slice(0, 40);
+    } else if (baseExtra.acquirer !== undefined) {
+      cleanExtra.acquirer = String(baseExtra.acquirer || '').trim().slice(0, 40);
+    }
+    nextExtraObj = cleanExtra;
     extraJsonEnc = await encryptGatewaySecret(env, JSON.stringify(cleanExtra));
   }
+
+  if (rawApiKey) apiKeyEnc = await encryptGatewaySecret(env, rawApiKey);
+  if (rawWebhookSecret) webhookSecretEnc = await encryptGatewaySecret(env, rawWebhookSecret);
 
   if (aktif && !apiKeyEnc) {
     return { ok: false, status: 400, error: 'API key gateway wajib diisi sebelum mengaktifkan Cara A.' };
   }
-  if (aktif && provider === 'billplz' && !webhookSecretEnc) {
-    return { ok: false, status: 400, error: 'X-Signature key (webhook_secret) Billplz wajib diisi.' };
+  if (aktif && provider === 'billplz') {
+    if (!webhookSecretEnc) {
+      return { ok: false, status: 400, error: 'X-Signature key (webhook_secret) Billplz wajib diisi.' };
+    }
+    let resolvedExtra = nextExtraObj;
+    if (!resolvedExtra && extraJsonEnc) {
+      try { resolvedExtra = parseJsonSafe(await decryptGatewaySecret(env, extraJsonEnc), {}); } catch (_) { resolvedExtra = {}; }
+    }
+    const collectionId = String((resolvedExtra && resolvedExtra.collection_id) || '').trim();
+    if (!collectionId) {
+      return { ok: false, status: 400, error: 'collection_id Billplz wajib diisi sebelum mengaktifkan Cara A.' };
+    }
   }
 
   const now = new Date().toISOString();
@@ -457,7 +484,8 @@ async function createDynamicPayment(env, { kedai, meja, orderIds, mejaToken, ori
     const isSameOrder = existingIdsSorted === sortedReqIdsKey;
     const isSameAmount = Number(existingTx.amount_sen) === amountSen;
     const isSameProvider = String(existingTx.provider || '').toLowerCase() === provider;
-    if (isSameOrder && isSameAmount && isSameProvider) {
+    const hasNoIssue = !String(existingTx.issue_status || '').trim();
+    if (isSameOrder && isSameAmount && isSameProvider && hasNoIssue) {
       return {
         ok: true,
         reused: true,
@@ -569,6 +597,9 @@ async function checkDynamicPayment(env, { paymentRef, mejaToken, nowMs = Date.no
     payment_ref: tx.payment_ref,
     provider: tx.provider,
     status: tx.status,
+    issue_status: String(tx.issue_status || ''),
+    issue_note: String(tx.issue_note || ''),
+    received_amount_sen: (tx.received_amount_sen === null || tx.received_amount_sen === undefined) ? null : Number(tx.received_amount_sen),
     amount_sen: Number(tx.amount_sen) || 0,
     currency: tx.currency,
     qr_string: tx.qr_string || '',
@@ -587,17 +618,68 @@ function detectGatewayPayloadRef(payload, headers) {
   return null;
 }
 
-async function processGatewayWebhook(env, ctx, { payload, headers, paymentRef, nowMs = Date.now() }) {
+function prepareWebhookEventInsert(env, { kedai, paymentRef, provider, eventKey, processedAt }) {
+  return env.DB.prepare(
+    'INSERT INTO webhook_events (id, kedai, payment_ref, provider, event_key, processed_at) VALUES (?, ?, ?, ?, ?, ?)'
+  ).bind(
+    makeRowIdSafe(),
+    String(kedai || '').trim().toUpperCase(),
+    String(paymentRef || '').trim(),
+    String(provider || 'unknown').trim().toLowerCase(),
+    String(eventKey || '').trim(),
+    processedAt
+  );
+}
+
+async function processGatewayWebhook(env, ctx, { payload, headers, paymentRef, hintedProvider = '', nowMs = Date.now() }) {
   const cleanRef = String(paymentRef || '').trim();
   const parsedKedai = parseKedaiFromPaymentRef(cleanRef);
   if (!parsedKedai) {
     return { ok: false, status: 400, error: 'Referensi pembayaran tidak valid.' };
   }
+  const nowIso = new Date(nowMs).toISOString();
 
   const tx = await d1First(env, 'payment_transactions', 'SELECT * FROM payment_transactions WHERE payment_ref = ? LIMIT 1', [cleanRef]);
   if (!tx) {
-    return { ok: false, status: 404, error: 'Transaksi pembayaran tidak ditemukan.' };
+    // Referensi KMP-... tidak dikenal: bila config kedai & provider cocok, tetap tolak tanda tangan palsu (401).
+    // Jika tanda tangan valid atau config tidak tersedia, catat di webhook_events (best effort) & balas 200 agar gateway berhenti retry.
+    const safeHint = SUPPORTED_GATEWAY_PROVIDERS.includes(String(hintedProvider || '').toLowerCase())
+      ? String(hintedProvider).toLowerCase()
+      : '';
+    const gwUnknown = await loadGatewayConfigRow(env, parsedKedai);
+    if (gwUnknown && safeHint && String(gwUnknown.provider || '').toLowerCase() === safeHint) {
+      const hintAdapter = GATEWAY_ADAPTERS[safeHint];
+      const apiKey = gwUnknown.api_key_enc ? await decryptGatewaySecret(env, gwUnknown.api_key_enc) : '';
+      const webhookSecret = gwUnknown.webhook_secret_enc ? await decryptGatewaySecret(env, gwUnknown.webhook_secret_enc) : '';
+      const sigCheck = await hintAdapter.verifyWebhook({ payload, headers, apiKey, webhookSecret });
+      if (!sigCheck.ok) {
+        return { ok: false, status: 401, error: sigCheck.error || 'Tanda tangan webhook tidak valid.' };
+      }
+    }
+    const hintAdapter = safeHint ? GATEWAY_ADAPTERS[safeHint] : null;
+    const parsedHint = hintAdapter ? hintAdapter.parseWebhookEvent(payload) : null;
+    const unknownTxId = (parsedHint && parsedHint.providerTxId) || 'na';
+    const unknownEventKey = (safeHint || 'unknown') + ':' + cleanRef + ':' + unknownTxId + ':unknown_ref';
+    let recorded = false;
+    try {
+      await d1Run(
+        env,
+        'INSERT INTO webhook_events (id, kedai, payment_ref, provider, event_key, processed_at) VALUES (?, ?, ?, ?, ?, ?)',
+        [makeRowIdSafe(), parsedKedai, cleanRef, safeHint || 'unknown', unknownEventKey, nowIso]
+      );
+      recorded = true;
+    } catch (err) {
+      if (isDuplicateConstraintError(err)) recorded = true;
+    }
+    return {
+      ok: true,
+      status: 200,
+      unknownRef: true,
+      recorded,
+      payment_ref: cleanRef,
+    };
   }
+
   if (String(tx.kedai || '').toUpperCase() !== parsedKedai) {
     return { ok: false, status: 401, error: 'Referensi pembayaran tidak cocok dengan identitas kedai.' };
   }
@@ -624,94 +706,165 @@ async function processGatewayWebhook(env, ctx, { payload, headers, paymentRef, n
   }
 
   const event = adapter.parseWebhookEvent(payload);
-  const nowIso = new Date(nowMs).toISOString();
 
   // Cek kedaluwarsa sebelum memproses pembayaran
   await expireStaleDynamicPayments(env, { paymentRef: cleanRef, nowMs, ctx });
   const freshTx = await d1First(env, 'payment_transactions', 'SELECT * FROM payment_transactions WHERE id = ? LIMIT 1', [tx.id]);
 
-  // Idempotency guard lintas webhook ganda
-  try {
-    await d1Run(
-      env,
-      'INSERT INTO webhook_events (id, kedai, payment_ref, provider, event_key, processed_at) VALUES (?, ?, ?, ?, ?, ?)',
-      [makeRowIdSafe(), tx.kedai, cleanRef, tx.provider, event.eventKey, nowIso]
-    );
-  } catch (dupErr) {
-    if (isDuplicateConstraintError(dupErr)) {
-      return { ok: true, status: 200, duplicateIgnored: true, payment_ref: cleanRef, tx_status: freshTx ? freshTx.status : tx.status };
+  // Pre-check idempotency read-only (insert webhook_events selalu masuk ke batch atomik bersama perubahan data)
+  const existingEvt = await d1First(env, 'webhook_events', 'SELECT id FROM webhook_events WHERE event_key = ? LIMIT 1', [event.eventKey]);
+  if (existingEvt) {
+    return { ok: true, status: 200, duplicateIgnored: true, payment_ref: cleanRef, tx_status: freshTx ? freshTx.status : tx.status };
+  }
+
+  const webhookEvtStmt = prepareWebhookEventInsert(env, {
+    kedai: tx.kedai,
+    paymentRef: cleanRef,
+    provider: tx.provider,
+    eventKey: event.eventKey,
+    processedAt: nowIso,
+  });
+
+  // Refund / chargeback: catat audit & broadcast ke BOS saja; jangan ubah order/stok otomatis
+  if (event.status === 'refund' || event.status === 'chargeback') {
+    const issueNote = (event.status === 'chargeback' ? 'Chargeback' : 'Refund')
+      + ' dari ' + tx.provider
+      + (event.rawState ? ' (' + event.rawState + ')' : '')
+      + (event.amountSen !== null ? ' nominal ' + event.amountSen + ' sen' : '');
+    try {
+      await env.DB.batch([
+        webhookEvtStmt,
+        env.DB.prepare(
+          'UPDATE payment_transactions SET issue_status = ?, issue_note = ?, received_amount_sen = COALESCE(?, received_amount_sen), webhook_event_id = ?, updated_at = ? WHERE id = ?'
+        ).bind(event.status, issueNote.slice(0, 240), event.amountSen, event.eventKey, nowIso, tx.id),
+      ]);
+    } catch (dupErr) {
+      if (isDuplicateConstraintError(dupErr)) {
+        return { ok: true, status: 200, duplicateIgnored: true, payment_ref: cleanRef, tx_status: freshTx ? freshTx.status : tx.status };
+      }
+      throw dupErr;
     }
-    throw dupErr;
+    broadcastToKedai(env, ctx, tx.kedai, 'payment_issue', {
+      type: event.status,
+      payment_ref: cleanRef,
+      meja: tx.meja,
+      provider: tx.provider,
+      amount_sen: Number(tx.amount_sen) || 0,
+      received_amount_sen: event.amountSen,
+      note: issueNote.slice(0, 240),
+    }, BOS_ONLY_ROLES);
+    return {
+      ok: true,
+      status: 200,
+      payment_ref: cleanRef,
+      issue_status: event.status,
+      tx_status: freshTx ? freshTx.status : tx.status,
+      promotedCount: 0,
+    };
   }
 
-  if (freshTx && freshTx.status === 'expired') {
-    return { ok: true, status: 200, expired: true, promotedCount: 0, payment_ref: cleanRef };
-  }
-  if (freshTx && freshTx.status === 'paid') {
-    return { ok: true, status: 200, duplicateIgnored: true, payment_ref: cleanRef, tx_status: 'paid' };
-  }
-
+  // Status expired / failed dari gateway
   if (event.status === 'expired' || event.status === 'failed') {
-    await d1Run(
-      env,
-      "UPDATE payment_transactions SET status = ?, webhook_event_id = ?, updated_at = ? WHERE id = ? AND status = 'pending'",
-      [event.status, event.eventKey, nowIso, tx.id]
-    );
+    if (freshTx && freshTx.status === 'paid') {
+      return { ok: true, status: 200, duplicateIgnored: true, payment_ref: cleanRef, tx_status: 'paid' };
+    }
     const orderIds = parseJsonSafe(tx.order_ids_json, []);
-    if (Array.isArray(orderIds) && orderIds.length) {
-      const stmts = orderIds.map((oid) =>
-        env.DB.prepare("UPDATE orders SET status = 'batal', updated_at = ? WHERE id = ? AND kedai = ? AND status = 'tunggu'")
-          .bind(nowIso, String(oid), tx.kedai)
+    const cleanIds = Array.isArray(orderIds) ? orderIds.map((oid) => String(oid || '').trim()).filter(Boolean) : [];
+    const batchStmts = [
+      webhookEvtStmt,
+      env.DB.prepare(
+        "UPDATE payment_transactions SET status = ?, webhook_event_id = ?, updated_at = ? WHERE id = ? AND status = 'pending'"
+      ).bind(event.status, event.eventKey, nowIso, tx.id),
+    ];
+    for (const cid of cleanIds) {
+      batchStmts.push(
+        env.DB.prepare(
+          "UPDATE orders SET status = 'batal', updated_at = ? WHERE id = ? AND kedai = ? AND status = 'tunggu' AND EXISTS (SELECT 1 FROM payment_transactions WHERE id = ? AND status = ? AND webhook_event_id = ?)"
+        ).bind(nowIso, cid, tx.kedai, tx.id, event.status, event.eventKey)
       );
-      await env.DB.batch(stmts);
-      for (const oid of orderIds) {
-        broadcastToKedai(env, ctx, tx.kedai, 'order_updated', { id: String(oid), status: 'batal' }, ALL_SHOP_ROLES);
+    }
+    let results;
+    try {
+      results = await env.DB.batch(batchStmts);
+    } catch (dupErr) {
+      if (isDuplicateConstraintError(dupErr)) {
+        return { ok: true, status: 200, duplicateIgnored: true, payment_ref: cleanRef, tx_status: freshTx ? freshTx.status : tx.status };
+      }
+      throw dupErr;
+    }
+    for (let i = 0; i < cleanIds.length; i++) {
+      const r = results[2 + i];
+      if (r && r.meta && r.meta.changes > 0) {
+        broadcastToKedai(env, ctx, tx.kedai, 'order_updated', { id: cleanIds[i], status: 'batal' }, ALL_SHOP_ROLES);
       }
     }
     return { ok: true, status: 200, payment_ref: cleanRef, tx_status: event.status, promotedCount: 0 };
   }
 
+  // Selain paid (mis. pending / Billplz 'due' / challenge) -> abaikan
   if (event.status !== 'paid') {
     return { ok: true, status: 200, ignored: true, payment_ref: cleanRef, tx_status: event.status };
   }
 
-  // Klaim atomik pending -> paid agar webhook paralel tidak pernah melunaskan 2x
-  const claimTx = await d1Run(
-    env,
-    "UPDATE payment_transactions SET status = 'paid', provider_tx_id = COALESCE(NULLIF(?, ''), provider_tx_id), webhook_event_id = ?, paid_at = ?, updated_at = ? WHERE id = ? AND status = 'pending'",
-    [event.providerTxId || '', event.eventKey, nowIso, nowIso, tx.id]
-  );
-  if (claimTx && claimTx.meta && claimTx.meta.changes === 0) {
-    return { ok: true, status: 200, duplicateIgnored: true, payment_ref: cleanRef };
+  const receivedAmountSen = event.amountSen;
+  const expectedAmountSen = Number(tx.amount_sen) || 0;
+
+  // Bayar telat: transaksi sudah expired di server, tapi webhook paid valid
+  if (freshTx && freshTx.status === 'expired') {
+    const lateNote = 'Bayar telat diterima setelah kedaluwarsa (' + tx.provider
+      + (receivedAmountSen !== null ? ', ' + receivedAmountSen + ' sen' : '')
+      + '). Order tetap batal, perlu refund/penanganan manual.';
+    try {
+      await env.DB.batch([
+        webhookEvtStmt,
+        env.DB.prepare(
+          "UPDATE payment_transactions SET provider_tx_id = COALESCE(NULLIF(?, ''), provider_tx_id), webhook_event_id = ?, paid_at = ?, issue_status = 'paid_late', issue_note = ?, received_amount_sen = ?, updated_at = ? WHERE id = ? AND status = 'expired'"
+        ).bind(event.providerTxId || '', event.eventKey, nowIso, lateNote.slice(0, 240), receivedAmountSen, nowIso, tx.id),
+      ]);
+    } catch (dupErr) {
+      if (isDuplicateConstraintError(dupErr)) {
+        return { ok: true, status: 200, duplicateIgnored: true, payment_ref: cleanRef, tx_status: 'expired' };
+      }
+      throw dupErr;
+    }
+    broadcastToKedai(env, ctx, tx.kedai, 'payment_issue', {
+      type: 'paid_late',
+      payment_ref: cleanRef,
+      meja: tx.meja,
+      provider: tx.provider,
+      amount_sen: expectedAmountSen,
+      received_amount_sen: receivedAmountSen,
+      paid_at: nowIso,
+      note: lateNote.slice(0, 240),
+    }, BOS_KASIR_ROLES);
+    return { ok: true, status: 200, expired: true, paid_late: true, promotedCount: 0, payment_ref: cleanRef };
   }
 
+  if (freshTx && freshTx.status === 'paid') {
+    return { ok: true, status: 200, duplicateIgnored: true, payment_ref: cleanRef, tx_status: 'paid' };
+  }
+
+  if (freshTx && freshTx.status !== 'pending') {
+    try {
+      await d1Run(
+        env,
+        'INSERT INTO webhook_events (id, kedai, payment_ref, provider, event_key, processed_at) VALUES (?, ?, ?, ?, ?, ?)',
+        [makeRowIdSafe(), tx.kedai, cleanRef, tx.provider, event.eventKey, nowIso]
+      );
+    } catch (_) {}
+    return { ok: true, status: 200, ignored: true, payment_ref: cleanRef, tx_status: freshTx.status };
+  }
+
+  // Siapkan order & rencana potong stok (read-only) lalu eksekusi SATU batch atomik bersama webhook_events
   const orderIds = parseJsonSafe(tx.order_ids_json, []);
   const cleanIds = Array.isArray(orderIds) ? orderIds.map((x) => String(x || '').trim()).filter(Boolean) : [];
   const foundMap = await getD1RowsByIds(env, 'orders', cleanIds);
   const targetRows = cleanIds.map((oid) => foundMap.get(oid)).filter((r) => r && String(r.status || '').toLowerCase() === 'tunggu');
 
-  const promotedRows = [];
-  const promotedIds = [];
+  let plan = null;
   if (targetRows.length) {
-    const updStmts = targetRows.map((row) =>
-      env.DB.prepare("UPDATE orders SET status = 'baru', bayar = ?, updated_at = ? WHERE id = ? AND kedai = ? AND status = 'tunggu'")
-        .bind('QR_' + tx.provider.toUpperCase(), nowIso, row.id, tx.kedai)
-    );
-    const updResults = await env.DB.batch(updStmts);
-    for (let i = 0; i < targetRows.length; i++) {
-      const res = updResults[i];
-      if (!res || !res.meta || res.meta.changes > 0) {
-        promotedRows.push(targetRows[i]);
-        promotedIds.push(targetRows[i].id);
-        broadcastToKedai(env, ctx, tx.kedai, 'order_updated', { id: targetRows[i].id, status: 'baru', bayar: 'QR_' + tx.provider.toUpperCase() }, ALL_SHOP_ROLES);
-      }
-    }
-  }
-
-  // Potong stok untuk order tunggu yang naik ke baru lewat webhook terverifikasi
-  if (promotedRows.length) {
     const whAuth = { ok: true, kode: tx.kedai, role: 'bos', actorNama: 'WEBHOOK_' + tx.provider.toUpperCase() };
-    const plan = await buildVerifikasiOrdersPlan(env, whAuth, promotedRows, {
+    plan = await buildVerifikasiOrdersPlan(env, whAuth, targetRows, {
       paksa: true,
       allowNegative: true,
       allowSoldOut: true,
@@ -719,23 +872,59 @@ async function processGatewayWebhook(env, ctx, { payload, headers, paymentRef, n
       actorOverride: { oleh_role: 'sistem', oleh_nama: 'WEBHOOK_' + tx.provider.toUpperCase() },
       now: nowIso,
     });
-    if (plan.ok && plan.stmts.length) {
-      for (let attempt = 0; attempt < 2; attempt++) {
-        try {
-          await env.DB.batch(plan.stmts);
-          break;
-        } catch (bErr) {
-          if (attempt === 0 && isCheckConstraintError(bErr)) {
-            const migrated = await ensureMenusAllowNegativeStok(env);
-            if (migrated) continue;
-          }
-          throw bErr;
-        }
+  }
+
+  const bayarLabel = 'QR_' + tx.provider.toUpperCase();
+  const batchStmts = [
+    webhookEvtStmt,
+    env.DB.prepare(
+      "UPDATE payment_transactions SET status = 'paid', provider_tx_id = COALESCE(NULLIF(?, ''), provider_tx_id), webhook_event_id = ?, paid_at = ?, received_amount_sen = ?, updated_at = ? WHERE id = ? AND status = 'pending'"
+    ).bind(event.providerTxId || '', event.eventKey, nowIso, receivedAmountSen, nowIso, tx.id),
+  ];
+  for (const row of targetRows) {
+    batchStmts.push(
+      env.DB.prepare(
+        "UPDATE orders SET status = 'baru', bayar = ?, updated_at = ? WHERE id = ? AND kedai = ? AND status = 'tunggu' AND EXISTS (SELECT 1 FROM payment_transactions WHERE id = ? AND status = 'paid' AND webhook_event_id = ?)"
+      ).bind(bayarLabel, nowIso, row.id, tx.kedai, tx.id, event.eventKey)
+    );
+  }
+  if (plan && plan.ok && plan.stmts.length) {
+    batchStmts.push(...plan.stmts);
+  }
+
+  let batchResults = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      batchResults = await env.DB.batch(batchStmts);
+      break;
+    } catch (bErr) {
+      if (isDuplicateConstraintError(bErr)) {
+        return { ok: true, status: 200, duplicateIgnored: true, payment_ref: cleanRef, tx_status: 'paid' };
       }
-      if (plan.updatedMenus && plan.updatedMenus.length) {
-        await broadcastMenuUpdates(env, ctx, tx.kedai, plan.updatedMenus, { preloaded: plan.preloaded });
+      if (attempt === 0 && isCheckConstraintError(bErr)) {
+        const migrated = await ensureMenusAllowNegativeStok(env);
+        if (migrated) continue;
       }
+      // Batch gagal -> SQLite/D1 rollback penuh termasuk webhook_events sehingga retry gateway tidak terkunci
+      throw bErr;
     }
+  }
+
+  const claimRes = batchResults ? batchResults[1] : null;
+  if (claimRes && claimRes.meta && claimRes.meta.changes === 0) {
+    return { ok: true, status: 200, duplicateIgnored: true, payment_ref: cleanRef };
+  }
+
+  const promotedIds = [];
+  for (let i = 0; i < targetRows.length; i++) {
+    const res = batchResults ? batchResults[2 + i] : null;
+    if (!res || !res.meta || res.meta.changes > 0) {
+      promotedIds.push(targetRows[i].id);
+      broadcastToKedai(env, ctx, tx.kedai, 'order_updated', { id: targetRows[i].id, status: 'baru', bayar: bayarLabel }, ALL_SHOP_ROLES);
+    }
+  }
+  if (plan && plan.updatedMenus && plan.updatedMenus.length) {
+    await broadcastMenuUpdates(env, ctx, tx.kedai, plan.updatedMenus, { preloaded: plan.preloaded });
   }
 
   return {

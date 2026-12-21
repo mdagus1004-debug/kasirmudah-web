@@ -7255,6 +7255,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             payload: body,
             headers: request.headers,
             paymentRef: detected.paymentRef,
+            hintedProvider: detected.hintedProvider,
           });
           return json(gwRes, gwRes.status || (gwRes.ok ? 200 : 400));
         }

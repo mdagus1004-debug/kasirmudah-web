@@ -120,27 +120,42 @@ async function verifyWebhook({ payload, webhookSecret, headers }) {
   return { ok: true };
 }
 
+function parseBillplzAmountToSen(payload) {
+  if (!payload || typeof payload !== 'object') return null;
+  const raw = payload.amount !== undefined && payload.amount !== null ? String(payload.amount).trim() : '';
+  if (!/^\d+$/.test(raw)) return null;
+  const num = Number(raw);
+  if (!Number.isSafeInteger(num) || num < 0) return null;
+  return num;
+}
+
 function parseWebhookEvent(payload) {
   const paymentRef = extractPaymentRef(payload, null);
   const providerTxId = String((payload && payload.id) || '').trim();
   const paidRaw = payload && payload.paid;
   const isPaidFlag = paidRaw === true || String(paidRaw || '').toLowerCase() === 'true';
   const state = String((payload && payload.state) || '').trim().toLowerCase();
+  const amountSen = parseBillplzAmountToSen(payload);
   let status = 'pending';
   if (isPaidFlag || state === 'paid') status = 'paid';
-  else if (state === 'deleted' || state === 'due') status = 'failed';
+  else if (state === 'refund' || state === 'refunded') status = 'refund';
+  else if (state === 'deleted') status = 'failed';
+  // state === 'due' berarti belum dibayar / masih menunggu jatuh tempo -> tetap 'pending' (diabaikan)
   const eventKey = 'billplz:' + paymentRef + ':' + (providerTxId || 'na') + ':' + status;
   return {
     provider: 'billplz',
     paymentRef,
     providerTxId,
     status,
+    amountSen,
+    rawState: state,
     eventKey,
   };
 }
 
 export {
   buildBillplzSignatureSource,
+  parseBillplzAmountToSen,
   createCharge,
   extractPaymentRef,
   verifyWebhook,

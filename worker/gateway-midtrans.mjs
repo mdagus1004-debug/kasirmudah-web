@@ -98,14 +98,36 @@ async function verifyWebhook({ payload, apiKey, webhookSecret }) {
   return { ok: true };
 }
 
+function parseMidtransAmountToSen(payload) {
+  if (!payload || typeof payload !== 'object') return null;
+  const raw = payload.gross_amount !== undefined && payload.gross_amount !== null ? String(payload.gross_amount).trim() : '';
+  const m = raw.match(/^(\d+)(?:\.(\d+))?$/);
+  if (!m) return null;
+  const intPart = m[1];
+  const fracRaw = m[2] || '';
+  if (fracRaw.length > 2) {
+    const extra = fracRaw.slice(2);
+    if (!/^0+$/.test(extra)) return null;
+  }
+  const fracTwo = fracRaw.slice(0, 2).padEnd(2, '0');
+  const senBig = BigInt(intPart) * 100n + BigInt(fracTwo);
+  if (senBig > BigInt(Number.MAX_SAFE_INTEGER)) return null;
+  return Number(senBig);
+}
+
 function parseWebhookEvent(payload) {
   const paymentRef = extractPaymentRef(payload);
   const providerTxId = String((payload && payload.transaction_id) || '').trim();
   const txStatus = String((payload && payload.transaction_status) || '').trim().toLowerCase();
   const fraudStatus = String((payload && payload.fraud_status) || '').trim().toLowerCase();
+  const amountSen = parseMidtransAmountToSen(payload);
   let status = 'pending';
   if (txStatus === 'settlement' || (txStatus === 'capture' && (!fraudStatus || fraudStatus === 'accept'))) {
     status = 'paid';
+  } else if (txStatus === 'refund' || txStatus === 'partial_refund') {
+    status = 'refund';
+  } else if (txStatus === 'chargeback' || txStatus === 'partial_chargeback') {
+    status = 'chargeback';
   } else if (txStatus === 'expire') {
     status = 'expired';
   } else if (txStatus === 'cancel' || txStatus === 'deny' || txStatus === 'failure') {
@@ -117,12 +139,15 @@ function parseWebhookEvent(payload) {
     paymentRef,
     providerTxId,
     status,
+    amountSen,
+    rawState: txStatus,
     eventKey,
   };
 }
 
 export {
   sha512Hex,
+  parseMidtransAmountToSen,
   createCharge,
   extractPaymentRef,
   verifyWebhook,
