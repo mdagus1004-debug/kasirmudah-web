@@ -11,8 +11,12 @@
   --muted:#64748b;
   --line:#e2e8f0;
   --line-soft:#eef2f6;
-  --primary:#0f172a;
-  --primary-hover:#1e293b;
+  --primary:#1d4ed8;
+  --primary-hover:#1e40af;
+  --btn-green:#15803d;
+  --btn-green-hover:#166534;
+  --btn-amber:#d97706;
+  --btn-amber-hover:#b45309;
   --accent:#b45309;
   --accent-soft:#fef3c7;
   --accent-line:#fde68a;
@@ -330,13 +334,32 @@ button{
 }
 button:active:not(:disabled){transform:scale(0.98)}
 button:disabled{opacity:.5;cursor:not-allowed}
-.btn-primary,.btn-green,.btn-blue,.btn-orange{
+.btn-primary,.btn-blue{
   background:var(--primary);
   color:#fff;
   border-color:var(--primary);
 }
-.btn-primary:hover:not(:disabled),.btn-green:hover:not(:disabled),.btn-blue:hover:not(:disabled),.btn-orange:hover:not(:disabled){
+.btn-primary:hover:not(:disabled),.btn-blue:hover:not(:disabled){
   background:var(--primary-hover);
+  border-color:var(--primary-hover);
+}
+.btn-green{
+  background:var(--btn-green);
+  color:#fff;
+  border-color:var(--btn-green);
+}
+.btn-green:hover:not(:disabled){
+  background:var(--btn-green-hover);
+  border-color:var(--btn-green-hover);
+}
+.btn-orange,.btn-amber{
+  background:var(--btn-amber);
+  color:#fff;
+  border-color:var(--btn-amber);
+}
+.btn-orange:hover:not(:disabled),.btn-amber:hover:not(:disabled){
+  background:var(--btn-amber-hover);
+  border-color:var(--btn-amber-hover);
 }
 .btn-ghost{background:var(--surface-muted);color:var(--ink);border-color:var(--line)}
 .btn-ghost:hover:not(:disabled){background:#e2e8f0}
@@ -378,7 +401,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
 .item b{font-size:13.5px;font-weight:700;color:var(--ink)}
 .item small{font-size:12px;color:var(--muted);line-height:1.45}
 .aksi{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;align-items:center;flex-shrink:0}
-.aksi button{min-height:36px;padding:6px 11px;font-size:12.5px;width:auto}
+.aksi button{min-height:38px;padding:6px 11px;font-size:12.5px;width:auto}
 
 /* Subtle Static Status Tags (Crisp square-rounded, NO candy pills) */
 .tag{
@@ -514,18 +537,21 @@ button:disabled{opacity:.5;cursor:not-allowed}
   }
   .kasir-sidebar-col{
     position:sticky;
-    top:74px;
+    top:70px;
+    max-height:calc(100vh - 86px);
+    overflow-y:auto;
+    padding-right:2px;
   }
 }
 .kasir-tables-grid{
   display:grid;
   grid-template-columns:1fr;
-  gap:14px;
+  gap:12px;
 }
 @media(min-width:780px){
   .kasir-tables-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
-@media(min-width:1060px) and (max-width:1360px){
+@media(min-width:1060px) and (max-width:1180px){
   .kasir-tables-grid{grid-template-columns:1fr}
 }
 
@@ -582,11 +608,14 @@ button:disabled{opacity:.5;cursor:not-allowed}
 }
 @media(min-width:1040px){
   .pelayan-workspace{
-    grid-template-columns:minmax(0,1.35fr) 390px;
+    grid-template-columns:minmax(0,1.35fr) 380px;
   }
   .pelayan-ticket-col{
     position:sticky;
-    top:74px;
+    top:70px;
+    max-height:calc(100vh - 86px);
+    overflow-y:auto;
+    padding-right:2px;
   }
 }
 .pelayan-menu-grid{
@@ -631,12 +660,12 @@ button:disabled{opacity:.5;cursor:not-allowed}
 .catatan-inp{margin-top:6px;min-height:36px;padding:6px 10px;font-size:12.5px}
 .qnote-row{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
 .qnote-chip{
-  min-height:28px;
+  min-height:36px;
   border:1px solid var(--line);
   background:var(--surface-subtle);
-  border-radius:6px;
-  padding:3px 8px;
-  font-size:11.5px;
+  border-radius:var(--radius-sm);
+  padding:5px 10px;
+  font-size:12px;
   font-weight:600;
   color:var(--ink-2);
   cursor:pointer;
@@ -833,7 +862,7 @@ body.store-page{padding-bottom:84px}
 .store-status.tutup{background:var(--danger-bg);color:var(--danger);border:1px solid var(--danger-line)}
 .store-lang{display:flex;gap:4px;margin-top:6px;justify-content:flex-end}
 .store-lang button{
-  min-height:30px;padding:4px 9px;font-size:11.5px;border-radius:7px;
+  min-height:34px;padding:4px 9px;font-size:11.5px;border-radius:var(--radius-sm);
   background:var(--surface);border:1px solid var(--line);color:var(--ink-2);
 }
 .store-lang button.on{background:var(--primary);color:#fff;border-color:var(--primary)}
@@ -1153,7 +1182,7 @@ body.store-page{padding-bottom:84px}
     padding:18px 16px calc(18px + env(safe-area-inset-bottom,0px));
     max-height:88vh;
   }
-  .pos-bottom-bar button{padding:4px 2px;font-size:10px;min-width:0}
+  .pos-bottom-bar button{padding:4px 3px;font-size:11px;min-width:0}
   .pos-bottom-bar button span:last-child{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 }
 
@@ -1265,3 +1294,435 @@ body.store-page{padding-bottom:84px}
   .grow-onboard-step{flex-direction:column;align-items:flex-start}
 }
 
+/* =========================================================
+   AUDIT LAYOUT UPGRADES: COMPACT HP, SUB-TABS, ACCORDION,
+   STICKY CTA, PELAYAN FILTERS/TABS, SHARED BILLING 2-COL
+   ========================================================= */
+
+/* Compact HP Chrome (POS + Storefront + Dapur) */
+@media(max-width:720px){
+  .pos-header{height:50px;padding:0 12px}
+  .pos-header-left h1{font-size:15px}
+  .pos-header-btn{min-height:36px;padding:5px 9px;font-size:11.5px}
+  .wrap{padding:10px}
+  .card{padding:12px;margin-bottom:10px;border-radius:var(--radius)}
+  .card h2{margin:0 0 8px;font-size:14px}
+  .status-strip{
+    padding:6px 10px;
+    margin-bottom:10px;
+    gap:6px;
+    flex-wrap:nowrap;
+  }
+  .status-strip-info{
+    font-size:11.5px;
+    gap:4px 8px;
+    flex-wrap:nowrap;
+    overflow:hidden;
+    white-space:nowrap;
+    min-width:0;
+    flex:1;
+  }
+  .status-strip-info #lastUpdate,
+  .status-strip-info #mataUangTampil,
+  .status-strip-info #pajakKasirInfo{display:none}
+  .status-strip-info #statusKonek{
+    overflow:hidden;
+    text-overflow:ellipsis;
+    font-weight:600;
+    color:var(--ink-2);
+  }
+  .status-strip-info #statusRealtime{flex-shrink:0;font-size:10.5px}
+  .status-strip-actions{gap:4px;flex-shrink:0;margin-left:0}
+  .status-strip-actions button{
+    min-height:32px!important;
+    padding:4px 8px!important;
+    font-size:11px!important;
+    white-space:nowrap;
+  }
+  .kds-stations{
+    flex-wrap:nowrap;
+    overflow-x:auto;
+    padding-bottom:2px;
+    margin-bottom:8px;
+    gap:6px;
+    -webkit-overflow-scrolling:touch;
+  }
+  .kds-stations button{white-space:nowrap;flex-shrink:0;min-height:36px;padding:6px 10px;font-size:12px}
+  .kds-summary{margin-bottom:8px;font-size:12px}
+  .kds-ticket{padding:12px;gap:8px}
+  .store-header{padding:8px 12px}
+  .store-top{align-items:flex-start;gap:8px}
+  .store-top h1{font-size:16px;line-height:1.2}
+  .store-lang{margin-top:4px;gap:3px}
+  .store-lang button{min-height:34px;padding:4px 7px;font-size:11px}
+  .store-toolbar{margin-top:10px}
+  .store-filters{margin-top:8px;gap:6px}
+  .store-grid{margin-top:10px;gap:10px}
+  .omset-box{padding:10px 11px}
+  .omset-box b{font-size:16px}
+}
+
+/* Uniform Radius & Touch Helpers */
+.pos-header-btn{min-height:36px;border-radius:var(--radius-sm)}
+.btn-pesan-kartu{min-height:40px;border-radius:var(--radius-sm)}
+.qty-btn,.var-chip{min-height:38px;min-width:38px;border-radius:var(--radius-sm)}
+
+/* Kasir 3 Mode Tabs (fit 1 row on 360px) */
+.kasir-mode-tabs{
+  display:flex;
+  gap:6px;
+  flex-wrap:nowrap;
+}
+.kasir-mode-tabs button{
+  flex:1;
+  min-width:0;
+  padding:8px 6px;
+  font-size:12px;
+  min-height:40px;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  border-radius:var(--radius-sm);
+}
+
+/* masuk.html role grid 2x2 on narrow mobile */
+@media(max-width:400px){
+  .peran-grid{grid-template-columns:repeat(2,1fr)!important}
+}
+
+/* BOS Sub-Tab Bar (Dashboard) */
+.bos-subtabs{
+  display:flex;
+  gap:6px;
+  overflow-x:auto;
+  padding:2px 0 6px;
+  margin-bottom:10px;
+  -webkit-overflow-scrolling:touch;
+}
+.bos-subtabs button{
+  flex-shrink:0;
+  min-height:38px;
+  padding:7px 13px;
+  font-size:12.5px;
+  font-weight:700;
+  border-radius:var(--radius-sm);
+  background:var(--surface);
+  color:var(--ink-2);
+  border:1px solid var(--line);
+  white-space:nowrap;
+}
+.bos-subtabs button.active{
+  background:var(--primary);
+  color:#fff;
+  border-color:var(--primary);
+}
+.bos-dash-date-compact{padding:10px 12px;margin-bottom:10px}
+.bos-dash-date-compact .row{gap:6px;flex-wrap:wrap}
+.bos-dash-date-compact input[type="date"]{min-height:38px;padding:6px 8px;font-size:12.5px}
+.bos-dash-date-compact button{min-height:38px;padding:6px 12px;font-size:12.5px;flex:0 0 auto}
+.bos-setup-details{margin-bottom:10px}
+.bos-setup-details>summary{
+  cursor:pointer;
+  font-weight:700;
+  font-size:14px;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  list-style:none;
+}
+.bos-setup-details>summary::-webkit-details-marker{display:none}
+.bos-setup-details[open]>summary{margin-bottom:10px}
+
+/* BOS Pengaturan: Side Menu on Laptop, Accordion on HP */
+.bos-settings-layout{
+  display:grid;
+  grid-template-columns:1fr;
+  gap:10px;
+}
+.bos-settings-nav{
+  display:none;
+  flex-direction:column;
+  gap:4px;
+  background:var(--surface);
+  border:1px solid var(--line);
+  border-radius:var(--radius);
+  padding:8px;
+  position:sticky;
+  top:70px;
+  align-self:start;
+}
+.bos-settings-nav button{
+  width:100%;
+  min-height:40px;
+  padding:8px 12px;
+  text-align:left;
+  font-size:13px;
+  font-weight:600;
+  border-radius:var(--radius-sm);
+  border:1px solid transparent;
+  background:transparent;
+  color:var(--ink-2);
+  display:flex;
+  align-items:center;
+  gap:8px;
+}
+.bos-settings-nav button:hover{background:var(--surface-muted);color:var(--ink)}
+.bos-settings-nav button.active{background:var(--primary);color:#fff}
+.bos-settings-panels{display:flex;flex-direction:column;gap:8px;min-width:0}
+.bos-settings-group{
+  background:var(--surface);
+  border:1px solid var(--line);
+  border-radius:var(--radius);
+  overflow:hidden;
+}
+.bos-accordion-head{
+  width:100%;
+  min-height:46px;
+  padding:11px 14px;
+  border:0;
+  border-radius:0;
+  background:var(--surface);
+  color:var(--ink);
+  font-size:13.5px;
+  font-weight:700;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  text-align:left;
+}
+.bos-accordion-head .acc-arrow{font-size:12px;color:var(--muted);transition:transform .15s}
+.bos-settings-group.is-open>.bos-accordion-head{
+  background:var(--surface-subtle);
+  border-bottom:1px solid var(--line-soft);
+}
+.bos-settings-group.is-open>.bos-accordion-head .acc-arrow{transform:rotate(180deg)}
+.bos-settings-group-body{display:none;padding:12px}
+.bos-settings-group.is-open>.bos-settings-group-body{display:flex;flex-direction:column;gap:12px}
+.bos-settings-group-body>.card{margin-bottom:0;border:0;box-shadow:none;padding:0;background:transparent}
+.bos-settings-group-body>.card+.card{padding-top:12px;border-top:1px solid var(--line-soft);border-radius:0}
+
+@media(min-width:900px){
+  .bos-settings-layout{grid-template-columns:224px minmax(0,1fr);gap:14px;align-items:start}
+  .bos-settings-nav{display:flex}
+  .bos-accordion-head{display:none}
+  .bos-settings-group{display:none;border:1px solid var(--line);border-radius:var(--radius-lg);padding:16px}
+  .bos-settings-group.is-active-desk{display:block}
+  .bos-settings-group-body{display:flex!important;flex-direction:column;gap:16px;padding:0}
+}
+
+/* BOS More Sheet (Mobile Bottom Bar "Lainnya") */
+.bos-more-list{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.bos-more-list button{
+  width:100%;
+  min-height:46px;
+  display:flex;
+  align-items:center;
+  gap:10px;
+  justify-content:flex-start;
+  padding:10px 14px;
+  font-size:14px;
+  font-weight:700;
+  border-radius:var(--radius);
+}
+.bos-more-list button.active{
+  background:var(--primary);
+  color:#fff;
+  border-color:var(--primary);
+}
+
+/* Sticky Mobile Action Bar (Kasir & Pelayan) sitting above .pos-bottom-bar */
+.sticky-pos-cta{
+  position:fixed;
+  left:0;
+  right:0;
+  bottom:58px;
+  z-index:38;
+  background:var(--ink);
+  color:#fff;
+  padding:8px 12px;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  box-shadow:0 -4px 16px rgba(15,23,42,.18);
+}
+.sticky-pos-cta .cta-info{min-width:0;line-height:1.25}
+.sticky-pos-cta .cta-info b{display:block;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sticky-pos-cta .cta-info small{display:block;font-size:11.5px;color:#cbd5e1;font-variant-numeric:tabular-nums}
+.sticky-pos-cta .cta-actions{display:flex;gap:6px;flex-shrink:0}
+.sticky-pos-cta button{min-height:40px;padding:8px 12px;font-size:12.5px;font-weight:700;border-radius:var(--radius-sm);white-space:nowrap}
+.sticky-pos-cta .cta-ghost{background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.25)}
+
+body.has-sticky-cta{padding-bottom:124px}
+@media(min-width:1040px){
+  body.has-sticky-cta.pelayan-page{padding-bottom:0}
+  .pelayan-sticky-cta{display:none!important}
+}
+@media(min-width:1060px){
+  body.has-sticky-cta.kasir-page{padding-bottom:0}
+  .kasir-sticky-cta{display:none!important}
+}
+
+/* Kasir Mobile Payment Controls Sheet (moves existing card via CSS, NO cloned IDs) */
+.kasir-sheet-head{display:none;align-items:center;justify-content:space-between;gap:8px;padding-bottom:10px;margin-bottom:10px;border-bottom:1px solid var(--line-soft)}
+.kasir-sheet-backdrop{
+  display:none;
+  position:fixed;
+  inset:0;
+  background:rgba(15,23,42,.55);
+  backdrop-filter:blur(2px);
+  z-index:65;
+}
+@media(max-width:1059px){
+  .kasir-sheet-backdrop.open{display:block}
+  #kasirBayarControlsCard.is-mobile-sheet{
+    position:fixed;
+    left:0;
+    right:0;
+    bottom:0;
+    z-index:70;
+    max-height:86vh;
+    overflow-y:auto;
+    margin:0;
+    border-radius:var(--radius-lg) var(--radius-lg) 0 0;
+    padding:16px 14px calc(18px + env(safe-area-inset-bottom,0px));
+    box-shadow:var(--shadow-md);
+  }
+  #kasirBayarControlsCard.is-mobile-sheet .kasir-sheet-head{display:flex}
+}
+
+/* Pelayan Mobile Tabs & Menu Filter Bar */
+.pelayan-mobile-tabs{
+  display:flex;
+  gap:6px;
+  margin-bottom:10px;
+}
+.pelayan-mobile-tabs button{
+  flex:1;
+  min-height:40px;
+  font-size:13px;
+  font-weight:700;
+  border-radius:var(--radius-sm);
+}
+.pelayan-filter-bar{display:flex;flex-direction:column;gap:8px;margin-bottom:10px}
+.pelayan-filter-bar .store-filters{margin-top:0;flex-wrap:nowrap;overflow-x:auto;padding-bottom:2px;-webkit-overflow-scrolling:touch}
+.pelayan-filter-bar .store-chip{flex-shrink:0;white-space:nowrap;min-height:36px;padding:5px 11px;font-size:12px}
+@media(max-width:1039px){
+  .pelayan-m-hidden{display:none!important}
+}
+@media(min-width:1040px){
+  .pelayan-mobile-tabs{display:none!important}
+}
+
+/* Menu.html Collapsible Active Orders Card */
+.pesanan-collapse-toggle{
+  width:100%;
+  min-height:40px;
+  padding:2px 0;
+  border:0;
+  background:transparent;
+  color:var(--ink);
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  text-align:left;
+  cursor:pointer;
+}
+.pesanan-collapse-meta{display:flex;align-items:center;gap:6px;flex-shrink:0;font-size:13px}
+.pesanan-card .pesanan-body{display:none;margin-top:8px;padding-top:8px;border-top:1px solid var(--line-soft)}
+.pesanan-card.is-open .pesanan-body{display:block}
+.pesanan-card.is-open .pesanan-arrow{transform:rotate(180deg)}
+.pesanan-arrow{display:inline-block;transition:transform .15s;color:var(--muted)}
+
+/* =========================================================
+   SHARED BILLING PAGES (perpanjang.html & tambahan.html)
+   ========================================================= */
+body.billing-page{
+  min-height:100vh;
+  padding:16px 12px 32px;
+  background:var(--bg);
+}
+.billing-wrap{
+  width:100%;
+  max-width:960px;
+  margin:0 auto;
+}
+.billing-card{
+  background:var(--surface);
+  border:1px solid var(--line);
+  border-radius:var(--radius-lg);
+  padding:18px 16px;
+  box-shadow:var(--shadow-sm);
+}
+.billing-grid{
+  display:grid;
+  grid-template-columns:1fr;
+  gap:16px;
+  align-items:start;
+}
+@media(min-width:860px){
+  body.billing-page{padding:28px 20px}
+  .billing-card{padding:24px}
+  .billing-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px}
+}
+.billing-card h2{margin:6px 0 0;font-size:22px;font-weight:800}
+.kode-box{margin-top:12px;background:var(--warn-bg);border:1px solid var(--warn-line);border-radius:var(--radius);padding:10px 12px;font-size:11.5px;letter-spacing:.06em;color:var(--warn);text-transform:uppercase;font-weight:700}
+.kode-box b{display:block;font-family:var(--font-mono);font-size:17px;letter-spacing:.04em;color:var(--ink);text-transform:none;margin-top:3px}
+.qr-pay-box{margin:12px 0 10px;padding:14px;border-radius:var(--radius);background:var(--surface-subtle);border:1px solid var(--line);text-align:center}
+.pay-exact{margin:0 0 12px;font-size:18px;font-weight:800;color:var(--ink);line-height:1.3}
+.pay-exact span{font-family:var(--font-mono);color:var(--primary)}
+.qr-pay{margin:0 auto;width:240px;max-width:100%;display:block;border-radius:var(--radius);border:1px solid var(--line);background:#fff}
+.btn-save-qr{margin:10px auto 0;display:inline-flex;align-items:center;justify-content:center;padding:8px 16px;font-size:13px;font-weight:700;border-radius:var(--radius-sm);border:1px solid var(--ink);background:#fff;color:var(--ink);cursor:pointer}
+.btn-save-qr:hover{background:#f3f4f6}
+.qr-scan-hint{margin:10px 0 0;font-size:12.5px;color:var(--ink);line-height:1.45}
+.qr-recipient{margin:8px 0 0;padding:8px 10px;border-radius:var(--radius-sm);background:#fff;border:1px solid var(--line);font-size:13px;color:var(--ink)}
+.qr-recipient b{color:var(--ink)}
+.qr-rules{margin:10px 0 0;padding:9px 11px;border-radius:var(--radius-sm);background:var(--warn-bg);border:1px solid var(--warn-line);color:var(--warn);font-size:12px;font-weight:650;line-height:1.5;text-align:left}
+.proof-divider{border:0;border-top:1px solid var(--line);margin:14px 0}
+.upload-criteria{margin:0 0 8px;padding:9px 11px;border-radius:var(--radius-sm);background:var(--info-bg);border:1px solid var(--info-line);color:#1e3a8a;font-size:12px;font-weight:600;line-height:1.45}
+.upload-hint{margin:3px 0 6px;font-size:11.5px;color:var(--muted)}
+.plan-section-title{margin:16px 0 6px;font-size:12px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--ink)}
+.plan-section-sub{margin:0 0 8px;font-size:12px;color:var(--muted)}
+.plan-stack{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.plan-btn{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;min-height:48px;padding:10px 12px;text-align:left;transition:background .15s}
+.plan-btn:hover{background:var(--surface-muted)}
+.plan-btn-left{display:flex;flex-direction:column;gap:2px}
+.plan-btn-left strong{font-size:14px;color:var(--ink)}
+.plan-btn-left span{font-size:11.5px;color:var(--muted);font-weight:500;line-height:1.35}
+.plan-btn small{font-family:var(--font-mono);color:var(--ink);font-weight:800;white-space:nowrap;font-size:13px}
+.proof-box{display:none;margin-bottom:14px;padding:14px;border:1.5px solid var(--ink);border-radius:var(--radius);background:#fff}
+.proof-box h3{margin:0 0 8px;font-size:15px;color:var(--ink)}
+.field-lbl{display:block;font-size:11.5px;font-weight:700;color:var(--muted);margin:10px 0 4px;text-transform:uppercase;letter-spacing:.04em}
+.ro-row{display:flex;gap:8px;align-items:center}
+.ro-row input{flex:1;font-family:var(--font-mono);font-weight:700;background:#f3f4f6}
+.bukti-preview{display:none;margin-top:8px;max-width:100%;max-height:240px;border-radius:var(--radius);border:1px solid var(--line);object-fit:contain;background:#f9fafb}
+.pay-msg{margin-top:10px;padding:9px 11px;border-radius:var(--radius-sm);font-size:12.5px;font-weight:600;display:none}
+.pay-msg.ok{display:block;background:var(--success-bg);border:1px solid var(--success-line);color:var(--success)}
+.pay-msg.err{display:block;background:var(--danger-bg);border:1px solid var(--danger-line);color:var(--danger)}
+.status-card{padding:14px;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface-subtle)}
+.status-card h3{margin:0 0 8px;font-size:14px;color:var(--ink)}
+.status-item{background:#fff;border:1px solid var(--line);border-radius:var(--radius-sm);padding:10px 12px;margin-top:8px;font-size:12.5px}
+.st-badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700}
+.st-waitpay{background:#fef3c7;color:#92400e}
+.st-verify{background:#dbeafe;color:#1e40af}
+.st-active{background:#dcfce7;color:#166534}
+.st-reject{background:#fee2e2;color:#b91c1c}
+.reject-reason{margin-top:6px;padding:7px 9px;border-radius:var(--radius-sm);background:var(--danger-bg);border:1px solid var(--danger-line);color:#991b1b;font-size:12px;line-height:1.45}
+.wait-note{margin-top:6px;padding:7px 9px;border-radius:var(--radius-sm);background:var(--info-bg);border:1px solid var(--info-line);color:#1e3a8a;font-size:12px;line-height:1.45}
+.wait-note.manual{background:var(--warn-bg);border-color:var(--warn-line);color:#92400e}
+.last-checked{margin-top:4px;font-size:11px;color:var(--muted)}
+.pay-steps{margin:0 0 12px;padding:10px 12px 10px 26px;border-radius:var(--radius-sm);background:#fff;border:1px solid var(--line);text-align:left;font-size:12.5px;color:var(--ink);line-height:1.5}
+.pay-steps li+li{margin-top:3px}
+.contact-box{margin-top:10px;padding:9px 10px;border-radius:var(--radius-sm);background:var(--surface-subtle);border:1px solid var(--line);font-size:12px;color:var(--ink);line-height:1.45}
+.contact-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.contact-btn{display:inline-flex;align-items:center;justify-content:center;padding:6px 10px;min-height:36px;border-radius:var(--radius-sm);border:1px solid var(--line);background:#fff;color:var(--ink);font-size:12px;font-weight:700;text-decoration:none;cursor:pointer}
+.contact-btn:hover{background:#f3f4f6}
+.contact-btn.tg{background:#0088cc;border-color:#0088cc;color:#fff}
+.contact-btn.tg:hover{background:#0077b3}
+.contact-email-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px;font-size:12px}
+.contact-email-row code{font-family:var(--font-mono);background:#fff;border:1px solid var(--line);border-radius:6px;padding:2px 6px}
+.back-dash-link{display:block;text-align:center;margin-top:12px;font-size:13px;font-weight:700;color:var(--ink);text-decoration:none}
+.back-dash-link:hover{text-decoration:underline}

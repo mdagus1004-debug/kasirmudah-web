@@ -3,7 +3,7 @@
 <meta name="theme-color" content="#0f172a">
 <link rel="stylesheet" href="style.css?v=13.2">
 </head>
-<body class="pos-shell">
+<body class="pos-shell pelayan-page has-sticky-cta">
 
 <aside class="pos-sidebar">
   <div class="pos-sidebar-head">
@@ -52,6 +52,11 @@
   </div>
 
   <div id="pelayanContent" class="hidden">
+    <div class="pelayan-mobile-tabs no-print">
+      <button type="button" id="tabPelayanMenu" class="btn-primary" onclick="setModePelayanMobile('menu')">📖 <span data-i18n="menu">Menu</span></button>
+      <button type="button" id="tabPelayanOrder" class="btn-ghost" onclick="setModePelayanMobile('order')">🚀 <span data-i18n="status_order_aktif">Order Aktif</span> (<span id="badgeOrderAktifPelayan">0</span>)</button>
+    </div>
+
     <div id="cardPendingQr" class="card qr-pending-card hidden">
       <h2 id="txtPendingQr">🔔 <span data-i18n="pesanan_qr_tunggu">Pesanan QR Menunggu Persetujuan</span></h2>
       <p class="muted" style="margin:0 0 8px" data-i18n="hint_pending_qr">Cek tamu di meja atau bukti bayar dulu sebelum kirim ke Dapur.</p>
@@ -59,7 +64,7 @@
     </div>
 
     <div class="pelayan-workspace">
-      <div>
+      <div id="colPelayanMenu">
         <div class="card">
           <h2 id="txtPelayanBertugas" data-i18n="pilih_pelayan">Pelayan Bertugas</h2>
           <div id="pilihPelayanArea"></div>
@@ -76,6 +81,10 @@
 
         <div class="card">
           <h2 id="txtMenu" data-i18n="menu">Menu</h2>
+          <div class="pelayan-filter-bar no-print">
+            <input id="cariMenuPelayan" type="search" placeholder="Cari menu..." data-i18n-ph="cari_menu_ph" oninput="renderPelayan()">
+            <div id="katMenuPelayan" class="store-filters"></div>
+          </div>
           <div id="listMenuPelayan" class="pelayan-menu-grid"></div>
         </div>
       </div>
@@ -92,7 +101,7 @@
           <p class="toast-msg" id="pelayanOrderMsg"></p>
         </div>
 
-        <div class="card">
+        <div class="card pelayan-m-hidden" id="cardStatusOrderPelayan">
           <h2 id="txtStatusOrder" data-i18n="status_order_aktif">Status Pesanan Aktif</h2>
           <div id="listOrderPelayan"><p class="muted" data-i18n="belum_ada_order_aktif">Belum ada pesanan aktif.</p></div>
         </div>
@@ -115,11 +124,22 @@
   </div>
 </div>
 
+<div id="pelayanStickyCta" class="sticky-pos-cta pelayan-sticky-cta no-print">
+  <div class="cta-info">
+    <b id="pelayanStickyTitle">0 item</b>
+    <small id="pelayanStickySub">RM 0.00</small>
+  </div>
+  <div class="cta-actions">
+    <button type="button" class="cta-ghost" onclick="setModePelayanMobile('menu');document.getElementById('txtKeranjang').scrollIntoView({behavior:'smooth'})" data-i18n="keranjang">Keranjang</button>
+    <button type="button" id="btnPelayanStickyKirim" class="btn-primary" onclick="kirimOrderStickyPelayan()" data-i18n="kirim_order">Kirim ke Dapur</button>
+  </div>
+</div>
+
 <nav class="pos-bottom-bar no-print">
-  <button class="active" onclick="window.scrollTo({top:0,behavior:'smooth'})"><span class="nav-ico">🍽️</span><span data-i18n="meja">Meja</span></button>
-  <button onclick="document.getElementById('listMenuPelayan').scrollIntoView({behavior:'smooth'})"><span class="nav-ico">📖</span><span data-i18n="menu">Menu</span></button>
-  <button onclick="document.getElementById('txtKeranjang').scrollIntoView({behavior:'smooth'})"><span class="nav-ico">🛒</span><span data-i18n="keranjang">Keranjang</span></button>
-  <button onclick="document.getElementById('txtStatusOrder').scrollIntoView({behavior:'smooth'})"><span class="nav-ico">🚀</span><span data-i18n="status_order_aktif">Pesanan</span></button>
+  <button id="navBotPelayanMenu" class="active" onclick="setModePelayanMobile('menu');window.scrollTo({top:0,behavior:'smooth'})"><span class="nav-ico">📖</span><span data-i18n="menu">Menu</span></button>
+  <button onclick="setModePelayanMobile('menu');document.getElementById('txtKeranjang').scrollIntoView({behavior:'smooth'})"><span class="nav-ico">🛒</span><span data-i18n="keranjang">Keranjang</span></button>
+  <button id="navBotPelayanOrder" onclick="setModePelayanMobile('order');window.scrollTo({top:0,behavior:'smooth'})"><span class="nav-ico">🚀</span><span data-i18n="status_order_aktif">Order Aktif</span></button>
+  <button onclick="logoutPelayan()"><span class="nav-ico">⏻</span><span data-i18n="keluar">Keluar</span></button>
 </nav>
 
 <script src="license.js?v=10.0"></script>

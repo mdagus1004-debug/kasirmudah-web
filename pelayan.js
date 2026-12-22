@@ -789,7 +789,53 @@ function renderKeranjang(){
   document.getElementById('totalKeranjang').innerText = TT('total','Total') + ': ' + FM(total);
   let hematEl = document.getElementById('hematKeranjang');
   if(hematEl) hematEl.innerText = (asli - total) > 0 ? TT('hemat_diskon','Hemat dari diskon menu') + ' ' + FM(asli - total) : '';
+  updatePelayanStickyCta();
 }
+
+let katMenuPelayanAktif = '__ALL__';
+let modePelayanMobile = 'menu';
+function setModePelayanMobile(m){
+  modePelayanMobile = m === 'order' ? 'order' : 'menu';
+  let tMenu = document.getElementById('tabPelayanMenu');
+  let tOrder = document.getElementById('tabPelayanOrder');
+  let bMenu = document.getElementById('navBotPelayanMenu');
+  let bOrder = document.getElementById('navBotPelayanOrder');
+  let colMenu = document.getElementById('colPelayanMenu');
+  let cardOrder = document.getElementById('cardStatusOrderPelayan');
+  let cardQr = document.getElementById('cardPendingQr');
+  if(tMenu) tMenu.className = modePelayanMobile === 'menu' ? 'btn-primary' : 'btn-ghost';
+  if(tOrder) tOrder.className = modePelayanMobile === 'order' ? 'btn-primary' : 'btn-ghost';
+  if(bMenu) bMenu.classList.toggle('active', modePelayanMobile === 'menu');
+  if(bOrder) bOrder.classList.toggle('active', modePelayanMobile === 'order');
+  if(colMenu) colMenu.classList.toggle('pelayan-m-hidden', modePelayanMobile === 'order');
+  if(cardOrder) cardOrder.classList.toggle('pelayan-m-hidden', modePelayanMobile !== 'order');
+  if(cardQr) cardQr.classList.toggle('pelayan-m-hidden', modePelayanMobile !== 'order' && !db.orders.some(o => o.status === 'tunggu'));
+}
+function pilihKatMenuPelayan(kat){
+  katMenuPelayanAktif = kat || '__ALL__';
+  renderPelayan();
+}
+function updatePelayanStickyCta(){
+  let tEl = document.getElementById('pelayanStickyTitle');
+  let sEl = document.getElementById('pelayanStickySub');
+  if(!tEl || !sEl) return;
+  let qty = keranjang.reduce((a, x) => a + (x.qty || 1), 0);
+  let tot = keranjang.reduce((a, x) => a + (Number(x.harga) || 0) * (x.qty || 1), 0);
+  tEl.textContent = qty + ' item' + (mejaPilih ? ' · ' + mejaPilih : '');
+  sEl.textContent = typeof FM === 'function' ? FM(tot) : String(tot);
+}
+function kirimOrderStickyPelayan(){
+  if(!keranjang.length){
+    setModePelayanMobile('menu');
+    let m = document.getElementById('listMenuPelayan');
+    if(m) m.scrollIntoView({ behavior: 'smooth' });
+    return;
+  }
+  kirimOrder();
+}
+window.setModePelayanMobile = setModePelayanMobile;
+window.pilihKatMenuPelayan = pilihKatMenuPelayan;
+window.kirimOrderStickyPelayan = kirimOrderStickyPelayan;
 
 async function tulisLogPelayan(aksi, detail){
   try{ await apiPost('/api/log/create', { kode_warung: KODE, rowId: makeRowId(), data: { aksi: aksi, detail: detail, oleh: 'PELAYAN ' + (stafPelayanDipilih || ''), dari: 'tunggu', ke: aksi === 'APPROVE_QR' ? 'baru' : 'batal' } }); }catch(e){}
@@ -944,7 +990,20 @@ function renderPelayan(){
     }
   }
 
-  document.getElementById('listMenuPelayan').innerHTML = db.menus.map(m => {
+  let katWrap = document.getElementById('katMenuPelayan');
+  let katList = Array.from(new Set(db.menus.map(m => String(m.d || '').trim()).filter(Boolean)));
+  if(katMenuPelayanAktif !== '__ALL__' && !katList.includes(katMenuPelayanAktif)) katMenuPelayanAktif = '__ALL__';
+  if(katWrap){
+    katWrap.innerHTML = `<button type="button" class="store-chip ${katMenuPelayanAktif === '__ALL__' ? 'active' : ''}" onclick="pilihKatMenuPelayan('__ALL__')">${esc(TT('semua','Semua'))}</button>` +
+      katList.map(k => `<button type="button" class="store-chip ${katMenuPelayanAktif === k ? 'active' : ''}" onclick="pilihKatMenuPelayan('${escAttr(k)}')">${esc(k)}</button>`).join('');
+  }
+  let qCari = String((document.getElementById('cariMenuPelayan') && document.getElementById('cariMenuPelayan').value) || '').trim().toLowerCase();
+  let menusTampil = db.menus.filter(m => {
+    if(katMenuPelayanAktif !== '__ALL__' && String(m.d || '').trim() !== katMenuPelayanAktif) return false;
+    if(qCari && !String(m.n || '').toLowerCase().includes(qCari) && !String(m.d || '').toLowerCase().includes(qCari)) return false;
+    return true;
+  });
+  document.getElementById('listMenuPelayan').innerHTML = menusTampil.length ? menusTampil.map(m => {
     let hd = hargaDiskonMenu(m);
     let sisa = stokSisa(m.n);
     let habis = sisa <= 0 || !!m.ditandai_habis;
@@ -958,7 +1017,7 @@ function renderPelayan(){
       ? `${esc(m.d)} · ${esc(TT('cukup_porsi','Cukup'))}: <b class="${sisa <= 5 ? 'text-danger' : 'text-success'}">${sisa}</b>${habis ? ' · ' + TT('stok_habis','Habis') : sisa <= 5 ? ' · ' + TT('stok_mau_habis','MAU HABIS') : ''}${Array.isArray(m.pembatas) && m.pembatas.length ? ' · ' + esc(TT('menu_pembatas_label','Pembatas')) + ': <b>' + esc(m.pembatas.join(', ')) + '</b>' : ''}`
       : `${esc(m.d)} · ${TT('stok','Stok')}: <b class="${sisa <= 5 ? 'text-danger' : 'text-success'}">${sisa}</b>${habis ? ' · ' + TT('stok_habis','Habis') : sisa <= 5 ? ' · ' + TT('stok_mau_habis','MAU HABIS') : ''}`;
     return `<div class="pelayan-menu-card ${habis ? 'is-dim' : ''}"><div class="menu-left"><img class="menu-thumb" src="${esc(imgSrc)}" alt="${esc(m.n)}" onerror="this.onerror=null;this.src='${escAttr(fallbackSrc)}'"><div style="min-width:0"><b style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(m.n)} ${hd.disc > 0 ? '<span class="text-danger">-' + hd.disc + '%</span>' : ''}${habisManualBadge}${berbagiBadge}</b><small class="num" style="display:block">${hd.disc > 0 ? '<s class="muted">' + FM(hd.hAsli) + '</s> ' : ''}<b>${FM(hd.hAkhir)}</b>${vars.length ? ` · <span class="tag varian">${vars.length} opt</span>` : ''}</small><small class="muted">${stokLine}</small></div></div>${habis ? `<button class="btn-danger" style="min-height:38px;padding:6px 10px;font-size:12px" disabled>${TT('stok_habis','Habis')}</button>` : `<button class="btn-primary" style="min-height:38px;padding:6px 12px;font-size:12.5px;flex-shrink:0" onclick="tambahKeranjang('${m.id}')">${vars.length ? TT('pilih','Pilih') : TT('tambah_menu','+ Pesan')}</button>`}</div>`;
-  }).join('');
+  }).join('') : `<p class="muted">${esc(TT('menu_tidak_ketemu','Menu tidak ditemukan.'))}</p>`;
 
   let orderEl = document.getElementById('listOrderPelayan');
   if(orderEl){
@@ -1014,6 +1073,8 @@ function renderPelayan(){
     }).join('');
     let combined = offlineHtml + gagalExtraHtml + serverHtml;
     orderEl.innerHTML = combined || ('<p class="muted">' + TT('belum_ada_order_aktif','Belum ada order aktif.') + '</p>');
+    let badgeOrd = document.getElementById('badgeOrderAktifPelayan');
+    if(badgeOrd) badgeOrd.textContent = String(pendingQr.length + aktif.length);
   }
   renderKeranjang();
 }

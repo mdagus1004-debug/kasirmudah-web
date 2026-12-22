@@ -1277,8 +1277,8 @@ setTimeout(cekKunciPin, 500);
 function gantiTabBos(t){
 var map={dashboard:'bosDashboard',rakit:'bosRakit',stok:'bosStok',grow:'bosGrow',pengaturan:'bosPengaturan',log:'bosLog'};
 Object.keys(map).forEach(function(k){ var el=document.getElementById(map[k]); if(el) el.classList.toggle('hidden', k!==t); });
-['sideDashboard','sideRakit','sideStok','sideGrow','sidePengaturan','sideLog','barDashboard','barRakit','barStok','barGrow','barPengaturan','barLog'].forEach(function(id){ var e=document.getElementById(id); if(e) e.classList.remove('active'); });
-var act={dashboard:['sideDashboard','barDashboard'],rakit:['sideRakit','barRakit'],stok:['sideStok','barStok'],grow:['sideGrow','barGrow'],pengaturan:['sidePengaturan','barPengaturan'],log:['sideLog','barLog']};
+['sideDashboard','sideRakit','sideStok','sideGrow','sidePengaturan','sideLog','barDashboard','barRakit','barStok','barGrow','barPengaturan','barLog','barLainnya'].forEach(function(id){ var e=document.getElementById(id); if(e) e.classList.remove('active'); });
+var act={dashboard:['sideDashboard','barDashboard'],rakit:['sideRakit','barRakit'],stok:['sideStok','barStok'],grow:['sideGrow','barGrow','barLainnya'],pengaturan:['sidePengaturan','barPengaturan'],log:['sideLog','barLog','barLainnya']};
 (act[t]||[]).forEach(function(id){ var e=document.getElementById(id); if(e) e.classList.add('active'); });
 if(t === 'dashboard'){ hitungOmset(); if(typeof muatAbsensiBos === 'function') muatAbsensiBos(); if(typeof muatKomisiBos === 'function') muatKomisiBos(); if(typeof muatHutangRingkasanBos === 'function') muatHutangRingkasanBos().catch(function(){}); if(typeof muatAkunUangBos === 'function') muatAkunUangBos().catch(function(){}); if(typeof muatKeuanganBos === 'function') muatKeuanganBos().catch(function(){}); if(typeof muatEinvoiceBos === 'function') muatEinvoiceBos().catch(function(){}); if(typeof muatSaluranBos === 'function') muatSaluranBos().catch(function(){}); } if(t === 'rakit') renderRakit(); if(t === 'stok' && typeof window.muatRuangStok === 'function') window.muatRuangStok(); if(t === 'grow' && typeof window.muatRuangGrow === 'function') window.muatRuangGrow(); if(t === 'pengaturan'){ renderQR(); muatNegaraBos(); muatGatewayBos(); muatMasalahPembayaranBos(); muatLoyaltyBos(); if(typeof muatEinvoiceConfigBos === 'function') muatEinvoiceConfigBos().catch(function(){}); if(typeof muatSaluranConfigBos === 'function') muatSaluranConfigBos().catch(function(){}); } if(t === 'log') loadLogs();
 }
@@ -9032,14 +9032,14 @@ function renderEinvoiceRekapBos(data){
         <b style="font-size:13px">${esc(TT('einv_rekap_terpisah', 'Permintaan / Wajib e-Invoice (Terpisah)'))}</b>
         <span class="tag num" style="font-size:11px">${esc(String(ind.jumlah_struk || 0))} • ${esc(FM(ind.total_penjualan || 0))}</span>
       </div>
-      <div style="max-height:200px;overflow:auto">${_renderEinvoiceReceiptListHtml(ind.items, TT('einv_rekap_terpisah_kosong', 'Tidak ada permintaan atau transaksi wajib e-Invoice pada bulan ini.'), true)}</div>
+      <div>${_renderEinvoiceReceiptListHtml(ind.items, TT('einv_rekap_terpisah_kosong', 'Tidak ada permintaan atau transaksi wajib e-Invoice pada bulan ini.'), true)}</div>
     </div>
     <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line-soft)">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px">
         <b style="font-size:13px">${esc(TT('einv_rekap_gabungan', 'Rekap Gabungan'))}</b>
         <span class="tag num" style="font-size:11px">${esc(String(con.jumlah_struk || 0))} • ${esc(FM(con.total_penjualan || 0))}</span>
       </div>
-      <div style="max-height:200px;overflow:auto">${_renderEinvoiceReceiptListHtml(con.items, TT('einv_rekap_gabungan_kosong', 'Tidak ada struk gabungan pada bulan ini.'), false)}</div>
+      <div>${_renderEinvoiceReceiptListHtml(con.items, TT('einv_rekap_gabungan_kosong', 'Tidak ada struk gabungan pada bulan ini.'), false)}</div>
     </div>
   `;
 }

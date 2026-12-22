@@ -67,18 +67,28 @@
     <div class="store-filters" id="kategoriRow"></div>
     <div class="store-filters">
       <button class="store-chip" id="btnSembunyi" onclick="toggleSembunyi()" data-i18n="sembunyi_habis_off">Sembunyikan Habis: OFF</button>
+      <button class="store-chip" id="btnQuickQrBayar" onclick="bukaQrBayarCepat()">💳 <span data-i18n="lihat_qr_bayar">QR Bayar</span></button>
       <button class="store-chip" onclick="location.reload()" data-i18n="refresh">Refresh</button>
     </div>
 
     <div id="modePesanQrBanner" class="muted" style="margin:6px 0 8px;font-size:13px;font-weight:600;display:none"></div>
     <div id="pesananBox" class="pesanan-card" style="display:none">
-      <h3 id="judulPesanan" style="margin:0 0 8px;font-size:15px" data-i18n="pesanan_meja_saya">Pesanan Meja Saya</h3>
-      <div id="listPesanan"></div>
-      <div id="pajakEstimasiMeja" class="muted num" style="margin-top:8px"></div>
-      <div class="num" style="display:flex;justify-content:space-between;margin-top:8px;padding-top:8px;border-top:1px solid var(--line-soft);font-weight:800;font-size:15px">
-        <span data-i18n="total">Total</span><span id="totalPesanan">RM 0.00</span>
+      <button type="button" id="btnTogglePesananBox" class="pesanan-collapse-toggle" onclick="togglePesananBox()">
+        <span id="judulPesanan" style="font-weight:800;font-size:14.5px" data-i18n="pesanan_meja_saya">Pesanan Meja Saya</span>
+        <span class="pesanan-collapse-meta num">
+          <span id="statusPesananRingkas" class="muted" style="font-size:11.5px">0 item</span>
+          <b id="totalPesananRingkas">RM 0.00</b>
+          <span class="pesanan-arrow">▾</span>
+        </span>
+      </button>
+      <div class="pesanan-body">
+        <div id="listPesanan"></div>
+        <div id="pajakEstimasiMeja" class="muted num" style="margin-top:8px"></div>
+        <div class="num" style="display:flex;justify-content:space-between;margin-top:8px;padding-top:8px;border-top:1px solid var(--line-soft);font-weight:800;font-size:15px">
+          <span data-i18n="total">Total</span><span id="totalPesanan">RM 0.00</span>
+        </div>
+        <div class="muted" id="infoStatusPesanan" style="margin-top:6px" data-i18n="info_status_tunggu">Pesanan dengan status ⏳ akan masuk dapur setelah dikonfirmasi pelayan.</div>
       </div>
-      <div class="muted" id="infoStatusPesanan" style="margin-top:6px" data-i18n="info_status_tunggu">Pesanan dengan status ⏳ akan masuk dapur setelah dikonfirmasi pelayan.</div>
       <div id="caraAResumeWrap" style="display:none;margin-top:10px">
         <button type="button" class="btn-primary" style="width:100%" id="btnLanjutBayarCaraA" onclick="bukaUlangBayarCaraA()" data-i18n="lanjut_bayar_online">Lanjutkan Pembayaran Online</button>
       </div>
@@ -1080,10 +1090,29 @@ function renderPesanan(){
     taxEl.innerText = pLines.join(' · ');
   }
   document.getElementById('totalPesanan').innerText=FM(tx.totalAkhir);
+  let ringkasEl = document.getElementById('totalPesananRingkas');
+  if(ringkasEl) ringkasEl.innerText = FM(tx.totalAkhir);
+  let stRingkasEl = document.getElementById('statusPesananRingkas');
+  if(stRingkasEl){
+    let totalQty = list.reduce((a, o) => a + (Number(o.qty) || 1), 0);
+    let adaTunggu = list.some(o => o.status === 'tunggu');
+    stRingkasEl.innerText = totalQty + ' item' + (adaTunggu ? ' · ⏳' : '');
+  }
   let resumeWrap = document.getElementById('caraAResumeWrap');
   if(resumeWrap){
     let hasTunggu = list.some(o => o.status === 'tunggu');
     resumeWrap.style.display = (hasTunggu && _caraAStatus && _caraAStatus.cara_a_aktif && bacaMejaSessToken()) ? 'block' : 'none';
+  }
+}
+function togglePesananBox(){
+  let box = document.getElementById('pesananBox');
+  if(box) box.classList.toggle('is-open');
+}
+function bukaQrBayarCepat(){
+  let el = document.getElementById('bayarBox');
+  if(el){
+    el.style.display = 'block';
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
 }
 async function getAll(c){

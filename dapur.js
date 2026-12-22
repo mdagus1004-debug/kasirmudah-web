@@ -612,7 +612,7 @@ function filterDapur(id){
     let deletedNotice = !Object.prototype.hasOwnProperty.call(menuAktifNames, o.menu) ? ' <span class="tag">Menu dihapus</span>' : '';
     let actionHtml = isBatal
       ? `<button class="btn-ghost" onclick="tutupBatalDapur('${o.id}')">Tutup</button>`
-      : `${(!hematMode && o.status === 'baru') ? `<button class="btn-ghost" onclick="mulaiMasakDapur('${o.id}')">${TT('masak','Masak')}</button>` : ''}<button class="btn-primary" onclick="selesaiDapur('${o.id}')">${TT('masak_selesai','Masak Selesai')}</button><button class="btn-danger" style="flex:0 0 auto" onclick="batalDapur('${o.id}')">${TT('batal','Batal')}</button>`;
+      : `${(!hematMode && o.status === 'baru') ? `<button class="btn-orange" onclick="mulaiMasakDapur('${o.id}')">${TT('masak','Masak')}</button>` : ''}<button class="btn-primary" onclick="selesaiDapur('${o.id}')">${TT('masak_selesai','Masak Selesai')}</button><button class="btn-danger" style="flex:0 0 auto" onclick="batalDapur('${o.id}')">${TT('batal','Batal')}</button>`;
     let saluranBannerHtml = o.saluran
       ? `<div style="background:#111827;color:#fff;padding:8px 10px;border-radius:8px;margin-bottom:8px;text-align:center;letter-spacing:.3px"><div style="font-size:10px;font-weight:700;opacity:.85">${esc(TT('sal_dapur_badge', 'ORDER SALURAN'))}</div><div style="font-size:18px;font-weight:900;line-height:1.2">${esc((o.saluran_nama || o.saluran).toUpperCase())}</div>${o.saluran_order_no ? `<div style="font-size:20px;font-weight:900;color:#fde047;margin-top:2px">#${esc(o.saluran_order_no)}</div>` : ''}</div>`
       : '';

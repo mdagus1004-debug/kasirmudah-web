@@ -3,7 +3,7 @@
 <meta name="theme-color" content="#0f172a">
 <link rel="stylesheet" href="style.css?v=13.2">
 </head>
-<body class="pos-shell">
+<body class="pos-shell kasir-page has-sticky-cta">
 
 <aside class="pos-sidebar">
   <div class="pos-sidebar-head">
@@ -56,11 +56,11 @@
   <div id="kasirContent" class="hidden">
     <div class="kasir-workspace">
       <div>
-        <div class="card no-print" style="padding:10px 14px;margin-bottom:14px">
-          <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <button id="tabKasirBayar" class="btn-primary" style="flex:1;min-width:150px" onclick="setModeKasir('bayar')">💰 <span data-i18n="belum_selesai">Bayar Meja</span> (<span id="badgeMejaBelumLunas">0</span>)</button>
-            <button id="tabKasirOrder" class="btn-ghost" style="flex:1;min-width:150px" onclick="setModeKasir('order')">📝 <span data-i18n="buat_order">Buat Pesanan</span> (<span id="badgeKeranjangKasir">0</span>)</button>
-            <button id="btnBukaAbsen" class="btn-ghost" style="min-width:110px" onclick="bukaModalAbsen()">🕒 <span data-i18n="absen">Absen</span></button>
+        <div class="card no-print" style="padding:8px 10px;margin-bottom:10px">
+          <div class="kasir-mode-tabs">
+            <button id="tabKasirBayar" class="btn-primary" onclick="setModeKasir('bayar')">💰 <span data-i18n="belum_selesai">Bayar Meja</span> (<span id="badgeMejaBelumLunas">0</span>)</button>
+            <button id="tabKasirOrder" class="btn-ghost" onclick="setModeKasir('order')">📝 <span data-i18n="buat_order">Buat Pesanan</span> (<span id="badgeKeranjangKasir">0</span>)</button>
+            <button id="btnBukaAbsen" class="btn-ghost" onclick="bukaModalAbsen()">🕒 <span data-i18n="absen">Absen</span></button>
           </div>
         </div>
 
@@ -140,7 +140,11 @@
           <div id="jadwalHariIniList" class="muted" style="font-size:13px" data-i18n="memuat_jadwal">Memuat jadwal...</div>
         </div>
 
-        <div class="card">
+        <div class="card" id="kasirBayarControlsCard">
+          <div class="kasir-sheet-head no-print">
+            <b style="font-size:15px">Opsi Pembayaran</b>
+            <button type="button" class="btn-ghost" style="min-height:36px;padding:5px 12px;font-size:12.5px" onclick="tutupSheetBayarKasir()" data-i18n="tutup">Tutup</button>
+          </div>
           <h2 id="txtKasirBertugas" data-i18n="pilih_kasir">Kasir Bertugas</h2>
           <div id="pilihKasirArea"></div>
           <h2 style="margin-top:16px" id="txtCaraBayar" data-i18n="cara_bayar">Cara Bayar</h2>
@@ -218,13 +222,26 @@
 </div>
 
 <div id="modalStruk" class="modal"><div class="modal-box" style="text-align:left"><div id="strukPrint" class="struk"></div><div class="row no-print" style="margin-top:12px"><button class="btn-primary" onclick="window.print()" id="btnPrintStruk" data-i18n="print">Print</button><button class="btn-ghost" onclick="salinStruk()" id="btnSalinStruk" data-i18n="salin">Salin</button><button class="btn-ghost" onclick="kirimRawBT()">RawBT</button></div><button class="btn-ghost no-print" style="width:100%;margin-top:8px" onclick="tutupStruk()" id="btnTutupStruk" data-i18n="tutup">Tutup</button><p class="muted no-print" id="strukInfo"></p></div></div>
-<div id="modalSplit" class="modal"><div class="modal-box" style="text-align:left"><h3 id="splitTitle" style="margin:0 0 8px" data-i18n="split_bill">Split Bill</h3><div id="splitItemsArea"></div><label data-i18n="diskon_split">Diskon Tambahan Split</label><input id="splitDiskon" type="number" min="0" step="any" placeholder="0" oninput="hitungSplitPreview()"><p id="splitTotalInfo" class="num" style="font-weight:800;margin:8px 0">-</p><div id="splitBayarArea"><label data-i18n="uang_bayar">Uang Bayar</label><input id="splitBayarInp" type="number" min="0" step="any" placeholder="0" oninput="hitungSplitPreview()"><p id="splitKembalianInfo" class="muted num"></p></div><div id="splitCampurArea" class="hidden" style="margin-top:8px"></div><p id="splitCampurSisaInfo" class="muted num" style="margin:6px 0 0"></p><div class="row" style="margin-top:12px"><button class="btn-primary" id="btnProsesSplit" onclick="prosesSplitBill()" data-i18n="bayar_split">Bayar Split</button><button class="btn-ghost" onclick="tutupSplitBill()" data-i18n="batal">Batal</button></div></div></div>
+<div id="modalSplit" class="modal"><div class="modal-box" style="text-align:left"><h3 id="splitTitle" style="margin:0 0 8px" data-i18n="split_bill">Split Bill</h3><div id="splitItemsArea"></div><label data-i18n="diskon_split">Diskon Tambahan Split</label><input id="splitDiskon" type="number" min="0" step="any" placeholder="0" oninput="hitungSplitPreview()"><p id="splitTotalInfo" class="num" style="font-weight:800;margin:8px 0">-</p><div id="splitBayarArea"><label data-i18n="uang_bayar">Uang Bayar</label><input id="splitBayarInp" type="number" min="0" step="any" placeholder="0" oninput="hitungSplitPreview()"><p id="splitKembalianInfo" class="muted num"></p></div><div id="splitCampurArea" class="hidden" style="margin-top:8px"></div><p id="splitCampurSisaInfo" class="muted num" style="margin:6px 0 0"></p><div class="row" style="margin-top:12px"><button class="btn-green" id="btnProsesSplit" onclick="prosesSplitBill()" data-i18n="bayar_split">Bayar Split</button><button class="btn-ghost" onclick="tutupSplitBill()" data-i18n="batal">Batal</button></div></div></div>
 <div id="modalPindah" class="modal"><div class="modal-box" style="text-align:left"><h3 id="pindahTitle" style="margin:0 0 8px" data-i18n="pindah_meja">Pindah Meja</h3><p class="muted" id="pindahSub" data-i18n="pilih_meja_tujuan">Pilih meja tujuan:</p><select id="pindahTujuan"></select><div class="row" style="margin-top:12px"><button class="btn-primary" onclick="konfirmasiPindahMeja()" data-i18n="pindahkan">Pindahkan</button><button class="btn-ghost" onclick="tutupPindahMeja()" data-i18n="batal">Batal</button></div></div></div>
 <div id="modalGabung" class="modal"><div class="modal-box" style="text-align:left"><h3 style="margin:0 0 8px" data-i18n="gabung_meja">Gabung Meja</h3><p class="muted" style="margin:0 0 8px" data-i18n="gabung_min_2">Pilih minimal 2 meja yang ada order aktif:</p><div id="gabungMejaList"></div><label style="margin-top:10px" data-i18n="gabung_nama_opt">Nama Tagihan Gabungan (opsional)</label><input id="gabungNamaInput" type="text" maxlength="80" placeholder="Otomatis: Meja 1 + Meja 2" data-i18n-ph="gabung_nama_ph"><p id="gabungErrorMsg" class="text-danger" style="margin:6px 0 0;font-size:12.5px"></p><div class="row" style="margin-top:12px"><button id="btnKonfirmasiGabung" class="btn-primary" onclick="konfirmasiGabungMeja()" data-i18n="gabungkan">Gabungkan</button><button class="btn-ghost" onclick="tutupGabungMeja()" data-i18n="batal">Batal</button></div></div></div>
 
 <div id="modalVarianKasir" class="modal"><div class="modal-box" style="text-align:left"><h3 id="varianKasirTitle" style="margin:0 0 8px" data-i18n="pilih_varian">Pilih Varian</h3><div id="varianKasirList"></div><button class="btn-ghost" style="width:100%;margin-top:10px" onclick="tutupVarianKasir()" data-i18n="batal">Batal</button></div></div>
 <div id="modalAbsen" class="modal" onclick="if(event.target===this)tutupModalAbsen()"><div class="modal-box" style="text-align:left"><h3 style="margin:0 0 6px">🕒 <span data-i18n="absen_staf">Absen Staf</span></h3><p class="muted" style="margin:0 0 12px" data-i18n="absen_sub">Pilih nama, masukkan PIN 4 angka, lalu tekan Masuk atau Pulang.</p><label for="absenStafSelect" data-i18n="nama_staf">Nama Staf</label><select id="absenStafSelect" style="margin-bottom:10px"></select><label for="absenPinInput" data-i18n="pin_staf_4">PIN Staf (4 angka)</label><input id="absenPinInput" type="password" inputmode="numeric" maxlength="4" placeholder="PIN 4 angka" data-i18n-ph="pin_4_angka" autocomplete="off"><div class="row" style="margin-top:12px;gap:8px"><button id="btnAbsenMasuk" class="btn-primary" style="flex:1" onclick="absenKirim('masuk')" data-i18n="absen_masuk_btn">Masuk</button><button id="btnAbsenPulang" class="btn-ghost" style="flex:1" onclick="absenKirim('pulang')" data-i18n="absen_pulang_btn">Pulang</button></div><p id="absenMsg" class="toast-msg" style="margin:10px 0 0;min-height:18px"></p><button id="btnTutupAbsen" class="btn-ghost" style="width:100%;margin-top:10px" onclick="tutupModalAbsen()" data-i18n="tutup">Tutup</button></div></div>
 <div id="modalQrBayarKasir" class="modal no-print" onclick="if(event.target===this)tutupModalQrBayarKasir()"><div class="modal-box" style="text-align:center;max-width:440px"><h3 style="margin:0 0 8px" data-i18n="kasir_qr_toko_judul">QR Bayar Toko</h3><img id="modalQrBayarKasirImg" alt="QR Bayar Toko" referrerpolicy="no-referrer" style="width:100%;max-width:340px;border-radius:12px;border:1px solid var(--line);background:#fff;padding:10px;display:block;margin:0 auto"><p id="modalQrBayarKasirRek" class="num" style="margin:10px 0 4px;font-weight:700;font-size:13.5px"></p><p class="muted" style="margin:0 0 12px;font-size:12.5px" data-i18n="kasir_qr_scan_hint">Tunjukkan QR ini ke pelanggan untuk scan & bayar.</p><button type="button" class="btn-ghost" style="width:100%" onclick="tutupModalQrBayarKasir()" data-i18n="tutup">Tutup</button></div></div>
+
+<div id="kasirSheetBackdrop" class="kasir-sheet-backdrop no-print" onclick="tutupSheetBayarKasir()"></div>
+<div id="kasirStickyCta" class="sticky-pos-cta kasir-sticky-cta no-print">
+  <div class="cta-info">
+    <b id="kasirStickyTitle">0 meja</b>
+    <small id="kasirStickySub">Total -</small>
+  </div>
+  <div class="cta-actions">
+    <button type="button" id="btnKasirStickyOpsi" class="cta-ghost" onclick="bukaSheetBayarKasir()">Opsi</button>
+    <button type="button" id="btnKasirStickyLunas" class="btn-green" onclick="aksiUtamaStickyKasir()" data-i18n="lunas">Lunas</button>
+    <button type="button" id="btnKasirStickyKirim" class="btn-primary hidden" onclick="kirimOrderKasir()" data-i18n="kirim_order">Kirim ke Dapur</button>
+  </div>
+</div>
 
 <nav class="pos-bottom-bar no-print">
   <button id="navBotKasirBayar" class="active" onclick="setModeKasir('bayar');window.scrollTo({top:0,behavior:'smooth'})"><span class="nav-ico">💰</span><span data-i18n="nav_bayar">Bayar</span></button>

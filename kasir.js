@@ -2033,7 +2033,57 @@ function setModeKasir(m){
   if(bBayar) bBayar.classList.toggle('active', modeKasir === 'bayar');
   if(bOrder) bOrder.classList.toggle('active', modeKasir === 'order');
   if(modeKasir === 'order') renderOrderKasir();
+  updateKasirStickyCta();
 }
+let _kasirStickyMejaCount = 0;
+let _kasirStickyTotalBayar = 0;
+function bukaSheetBayarKasir(){
+  let card = document.getElementById('kasirBayarControlsCard');
+  let bd = document.getElementById('kasirSheetBackdrop');
+  if(card) card.classList.add('is-mobile-sheet');
+  if(bd) bd.classList.add('open');
+}
+function tutupSheetBayarKasir(){
+  let card = document.getElementById('kasirBayarControlsCard');
+  let bd = document.getElementById('kasirSheetBackdrop');
+  if(card) card.classList.remove('is-mobile-sheet');
+  if(bd) bd.classList.remove('open');
+}
+function aksiUtamaStickyKasir(){
+  let firstBtn = document.getElementById('btnLunas_0');
+  if(firstBtn){
+    firstBtn.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    firstBtn.focus({ preventScroll: true });
+    return;
+  }
+  bukaSheetBayarKasir();
+}
+function updateKasirStickyCta(){
+  let titleEl = document.getElementById('kasirStickyTitle');
+  let subEl = document.getElementById('kasirStickySub');
+  let opsiBtn = document.getElementById('btnKasirStickyOpsi');
+  let lunasBtn = document.getElementById('btnKasirStickyLunas');
+  let kirimBtn = document.getElementById('btnKasirStickyKirim');
+  if(!titleEl || !subEl) return;
+  if(modeKasir === 'order'){
+    let qty = keranjangKasir.reduce((a, x) => a + (x.qty || 1), 0);
+    let tot = keranjangKasir.reduce((a, x) => a + (Number(x.harga) || 0) * (x.qty || 1), 0);
+    titleEl.textContent = qty + ' item' + (mejaOrderKasir ? ' · ' + mejaOrderKasir : '');
+    subEl.textContent = (typeof FM === 'function' ? FM(tot) : String(tot));
+    if(opsiBtn) opsiBtn.classList.add('hidden');
+    if(lunasBtn) lunasBtn.classList.add('hidden');
+    if(kirimBtn) kirimBtn.classList.remove('hidden');
+  } else {
+    titleEl.textContent = _kasirStickyMejaCount + ' meja';
+    subEl.textContent = TT('total','Total') + ': ' + (typeof FM === 'function' ? FM(_kasirStickyTotalBayar) : String(_kasirStickyTotalBayar));
+    if(opsiBtn) opsiBtn.classList.remove('hidden');
+    if(lunasBtn) lunasBtn.classList.remove('hidden');
+    if(kirimBtn) kirimBtn.classList.add('hidden');
+  }
+}
+window.bukaSheetBayarKasir = bukaSheetBayarKasir;
+window.tutupSheetBayarKasir = tutupSheetBayarKasir;
+window.aksiUtamaStickyKasir = aksiUtamaStickyKasir;
 function pilihMejaKasir(n){ mejaOrderKasir = n; simpanCartKasirLokal(); setMsgOrderKasir('', false); renderOrderKasir(); }
 function pilihTipeOrderKasir(t){
   tipeOrderKasir = t === 'takeaway' ? 'takeaway' : 'dine';
@@ -2175,6 +2225,7 @@ function renderKeranjangKasir(){
   if(totEl) totEl.innerText = TT('total','Total') + ': ' + FM(total);
   let hematEl = document.getElementById('hematKeranjangKasir');
   if(hematEl) hematEl.innerText = (asli - total) > 0 ? TT('hemat_diskon','Hemat dari diskon menu') + ' ' + FM(asli - total) : '';
+  updateKasirStickyCta();
 }
 function renderOrderKasir(){
   updateBadgeKeranjangKasir();
@@ -2618,7 +2669,7 @@ function renderKasir(){
     let leftActionBtn = isGroupedCard
       ? `<button class="btn-ghost" style="min-height:36px;padding:6px 10px;font-size:12px" onclick="pisahMejaGrup('${escAttr(grpCard.id)}','${escAttr(cardTitle)}')">${TT('pisah_meja','Pisah Meja')}</button>`
       : `<button class="btn-ghost" style="min-height:36px;padding:6px 10px;font-size:12px" onclick="bukaPindahMeja('${escAttr(meja)}')">${TT('pindah_meja','Pindah Meja')}</button>`;
-    return `<div class="meja-kasir"><div class="meja-kasir-head"><div><h3>${esc(cardTitle)}${tipeTag}${groupSubBadge}</h3><span class="muted num">${list.length} item</span></div><div style="display:flex;gap:6px">${leftActionBtn}<button class="btn-ghost" style="min-height:36px;padding:6px 10px;font-size:12px" onclick="bukaSplitBill('${escAttr(meja)}')">${TT('split_bill','Split Bill')}</button></div></div>` + itemsHtml + `<p class="num" style="margin:10px 0 2px"><b>${TT('subtotal','Subtotal')}: ${FM(h.subDiskon)}</b>${h.diskonMenu > 0 ? ` <span class="text-danger">(${TT('hemat_diskon','Hemat dari diskon menu')} ${FM(h.diskonMenu)})</span>` : ''}</p>` + `<p id="mejaRincian_${idx}" class="muted num" style="margin:2px 0">${esc(rincianLines.join(' • '))}</p>` + `<label>${TT('diskon_tambahan','Diskon Tambahan - misal voucher')}</label><input type="number" min="0" step="any" placeholder="0" value="${s.diskon || ''}" oninput="setDiskonMeja('${escAttr(meja)}',this.value,${idx})">` + `<div class="meja-kasir-total-row"><span>${TT('total','TOTAL')}</span><span id="mejaTotal_${idx}">${FM(h.totalAkhir)}</span></div>` + bayarAreaHtml + `<div class="row" style="margin-top:12px"><button id="btnLunas_${idx}" class="btn-primary"${lunasDisabled} onclick="selesaiMeja('${escAttr(meja)}',${idx})">${TT('lunas','Lunas')}</button><button class="btn-ghost" onclick="lihatStruk('${escAttr(meja)}')">${TT('struk','Struk')}</button></div></div>`;
+    return `<div class="meja-kasir"><div class="meja-kasir-head"><div><h3>${esc(cardTitle)}${tipeTag}${groupSubBadge}</h3><span class="muted num">${list.length} item</span></div><div style="display:flex;gap:6px">${leftActionBtn}<button class="btn-ghost" style="min-height:36px;padding:6px 10px;font-size:12px" onclick="bukaSplitBill('${escAttr(meja)}')">${TT('split_bill','Split Bill')}</button></div></div>` + itemsHtml + `<p class="num" style="margin:10px 0 2px"><b>${TT('subtotal','Subtotal')}: ${FM(h.subDiskon)}</b>${h.diskonMenu > 0 ? ` <span class="text-danger">(${TT('hemat_diskon','Hemat dari diskon menu')} ${FM(h.diskonMenu)})</span>` : ''}</p>` + `<p id="mejaRincian_${idx}" class="muted num" style="margin:2px 0">${esc(rincianLines.join(' • '))}</p>` + `<label>${TT('diskon_tambahan','Diskon Tambahan - misal voucher')}</label><input type="number" min="0" step="any" placeholder="0" value="${s.diskon || ''}" oninput="setDiskonMeja('${escAttr(meja)}',this.value,${idx})">` + `<div class="meja-kasir-total-row"><span>${TT('total','TOTAL')}</span><span id="mejaTotal_${idx}">${FM(h.totalAkhir)}</span></div>` + bayarAreaHtml + `<div class="row" style="margin-top:12px"><button id="btnLunas_${idx}" class="btn-green"${lunasDisabled} onclick="selesaiMeja('${escAttr(meja)}',${idx})">${TT('lunas','Lunas')}</button><button class="btn-ghost" onclick="lihatStruk('${escAttr(meja)}')">${TT('struk','Struk')}</button></div></div>`;
   }).join('');
   let offlineHtml = offlineItems.map(it => {
     let isErr = it.delivery === 'gagal';
@@ -2639,7 +2690,14 @@ function renderKasir(){
   document.getElementById('listKasir').innerHTML = combinedKasir || ('<p class="muted">' + TT('belum_ada_order_meja','Belum ada order. Menunggu Pelayan.') + '</p>');
   let boxShift = document.getElementById('boxShiftKasir');
   if(boxShift && !boxShift.classList.contains('hidden')) renderShiftKasir();
+  _kasirStickyMejaCount = entries.length;
+  _kasirStickyTotalBayar = entries.reduce((sum, [meja, list]) => {
+    let sub = list.reduce((a, x) => a + (Number(hargaDiskon(x).total) || 0), 0);
+    let d = Math.max(0, Number(getKasirMeja(meja).diskon) || 0);
+    return sum + Math.max(0, sub - d);
+  }, 0);
   renderOrderKasir();
+  updateKasirStickyCta();
 }
 
 async function syncSettingsKasir(){
