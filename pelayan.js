@@ -312,7 +312,7 @@ async function bacaRowServer(c, id){
   }
 }
 async function updDoc(c, id, d, opts){
-  if(isOrderSelesaiTerkunci(c, id, d)) throw new Error('Order selesai terkunci, tidak bisa diubah statusnya.');
+  if(isOrderSelesaiTerkunci(c, id, d)) throw new Error(TT('order_selesai_terkunci','Order selesai terkunci, tidak bisa diubah statusnya.'));
   let prefix = API_PREFIX[c] || c;
   let body = { kode_warung: KODE, id: id, data: d };
   if(c === 'orders'){
@@ -323,7 +323,7 @@ async function updDoc(c, id, d, opts){
   return r.row || { $id: id };
 }
 async function updDocAman(c, id, d){
-  if(isOrderSelesaiTerkunci(c, id, d)) throw new Error('Order selesai terkunci, tidak bisa diubah statusnya.');
+  if(isOrderSelesaiTerkunci(c, id, d)) throw new Error(TT('order_selesai_terkunci','Order selesai terkunci, tidak bisa diubah statusnya.'));
   let baseUpdatedAt = getBaseUpdatedAt(c, id);
   if(!navigator.onLine){ window.simpanOrderOffline({ _type: 'upd', _col: c, id: id, data: d, baseUpdatedAt: baseUpdatedAt }); return { _offline: true }; }
   try{ return await updDoc(c, id, d); }

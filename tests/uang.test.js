@@ -1425,8 +1425,8 @@ async function testAuditLogHematDanLockSelesaiDanArsip() {
   assert.ok(kasirLogs.includes('SPLIT_BILL'), 'SPLIT_BILL log must be written even when Mode Hemat ON');
   assert.ok(kasirLogs.includes('TUTUP_SHIFT'), 'TUTUP_SHIFT log must be written even when Mode Hemat ON');
 
-  await assert.rejects(() => kasirWrap.ctx.updDoc('orders', 'ord_locked', { status: 'baru' }), /terkunci/i);
-  await assert.rejects(() => kasirWrap.ctx.updDocAman('orders', 'ord_locked', { status: 'batal' }), /terkunci/i);
+  await assert.rejects(() => kasirWrap.ctx.updDoc('orders', 'ord_locked', { status: 'baru' }), /terkunci|dikunci/i);
+  await assert.rejects(() => kasirWrap.ctx.updDocAman('orders', 'ord_locked', { status: 'batal' }), /terkunci|dikunci/i);
   assert.strictEqual(kasirWrap.updatedRows.some((u) => u.rowId === 'ord_locked'), false);
 
   for (const mod of ['pelayan.js', 'dapur.js']) {
