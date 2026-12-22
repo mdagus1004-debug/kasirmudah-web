@@ -3485,11 +3485,14 @@ async function testCacheLapis2DanLapis3DanVersiMenuPerToko() {
   // 1. Verify Lapis 2 static/CDN headers in _headers and server.js
   const headersConf = fs.readFileSync(path.join(ROOT, '_headers'), 'utf8');
   const serverCode = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
-  assert.ok(/\/api\/\*[\s\S]*Cache-Control:\s*no-store/i.test(headersConf), '_headers wajib set no-store untuk /api/*');
-  assert.ok(/\/sw\.js[\s\S]*Cache-Control:.*no-cache/i.test(headersConf), '_headers wajib set no-cache untuk /sw.js');
-  assert.ok(/\/\*\.html[\s\S]*max-age=300/i.test(headersConf), '_headers wajib set max-age=300 untuk HTML');
-  assert.ok(/\/\*\.js[\s\S]*max-age=86400/i.test(headersConf), '_headers wajib set max-age=86400 untuk JS');
-  assert.ok(/\/\*\.css[\s\S]*max-age=86400/i.test(headersConf), '_headers wajib set max-age=86400 untuk CSS');
+  assert.ok(/\/api\/\*[\s\S]*?Cache-Control:\s*no-store/i.test(headersConf), '_headers wajib set no-store untuk /api/*');
+  assert.ok(/\/sw\.js[\s\S]*?Cache-Control:\s*[^\n]*no-cache[^\n]*max-age=0[^\n]*must-revalidate/i.test(headersConf), '_headers wajib set no-cache, max-age=0, must-revalidate untuk /sw.js');
+  assert.ok(/(?:^|\n)\/\r?\n\s*Cache-Control:\s*public,\s*max-age=0,\s*must-revalidate/i.test(headersConf), '_headers wajib set max-age=0, must-revalidate untuk /');
+  assert.ok(/\/\*\.html[\s\S]*?Cache-Control:\s*public,\s*max-age=0,\s*must-revalidate/i.test(headersConf), '_headers wajib set max-age=0, must-revalidate untuk HTML');
+  assert.ok(/\/\*\.js[\s\S]*?Cache-Control:\s*public,\s*max-age=0,\s*must-revalidate/i.test(headersConf), '_headers wajib set max-age=0, must-revalidate untuk JS');
+  assert.ok(/\/\*\.css[\s\S]*?Cache-Control:\s*public,\s*max-age=0,\s*must-revalidate/i.test(headersConf), '_headers wajib set max-age=0, must-revalidate untuk CSS');
+  assert.ok(!/\/\*\.js\r?\n\s*Cache-Control:[^\n]*max-age=86400/i.test(headersConf), '_headers tidak boleh lagi cache JS selama 86400 detik');
+  assert.ok(!/\/\*\.css\r?\n\s*Cache-Control:[^\n]*max-age=86400/i.test(headersConf), '_headers tidak boleh lagi cache CSS selama 86400 detik');
   assert.ok(serverCode.includes("no-store, no-cache, must-revalidate") && serverCode.includes("max-age=86400") && serverCode.includes("max-age=300"));
 
   // 2. Two-shop versi_menu isolation + Lapis 3 memory cache + no-store on /api/
@@ -4024,7 +4027,8 @@ async function testServerSubscribeKedaiRoomLangkah2() {
 async function testClientSubscribeLangkah4() {
   // 1. Static checks: sw.js, 4 HTML files, and zero old polling timers in 4 role JS files
   const swSrc = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.ok(swSrc.includes("CACHE = 'kasirmudah-v23'"), 'sw.js wajib CACHE kasirmudah-v23');
+  assert.ok(swSrc.includes("CACHE = 'kasirmudah-v24'"), 'sw.js wajib CACHE kasirmudah-v24');
+  assert.ok(swSrc.includes("'update.js?v=1'"), 'sw.js wajib precache update.js?v=1');
   assert.ok(swSrc.includes("'offline.js?v=3'"), 'sw.js wajib precache offline.js?v=3');
   assert.ok(swSrc.includes("'subscribe.js?v=3'"), 'sw.js wajib precache subscribe.js?v=3');
   for (const jsAsset of ['kasir.js?v=13.2', 'pelayan.js?v=13.2', 'dapur.js?v=13.2', 'bos.js?v=13.4', 'bos-katalog.js?v=13.0']) {
@@ -8275,7 +8279,7 @@ async function testMesinGrowAiPutaran6() {
   assert.ok(bosHtml.includes('style.css?v=13.2') && bosHtml.includes('bahasa.js?v=13.0') && bosHtml.includes('bos.js?v=13.4'), 'bos.html ?v= dinaikkan');
 
   const swJs = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.ok(swJs.includes("kasirmudah-v23") && swJs.includes("'style.css?v=13.2'") && swJs.includes("'bahasa.js?v=13.0'") && swJs.includes("'bos.js?v=13.4'"), 'sw.js CACHE & CORE diperbarui');
+  assert.ok(swJs.includes("kasirmudah-v24") && swJs.includes("'style.css?v=13.2'") && swJs.includes("'bahasa.js?v=13.0'") && swJs.includes("'bos.js?v=13.4'"), 'sw.js CACHE & CORE diperbarui');
 
   const bosWrap = setupApiCtx({ tablesData: {} });
   bosWrap.ctx.localStorage.setItem('bahasa_hp', 'id');

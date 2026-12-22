@@ -3309,4 +3309,24 @@ if(typeof window !== 'undefined'){
   window.renderQrBayarTokoKasir = renderQrBayarTokoKasir;
   window.bukaModalQrBayarKasir = bukaModalQrBayarKasir;
   window.tutupModalQrBayarKasir = tutupModalQrBayarKasir;
+  window.__kmPageBusy = function(){
+    if(_sedangLunas) return { busy: true, reason: 'sedang_bayar_lunas' };
+    if(_sedangKirimKasir) return { busy: true, reason: 'sedang_kirim_order' };
+    if(_sedangAbsen) return { busy: true, reason: 'sedang_absen' };
+    if(Array.isArray(keranjangKasir) && keranjangKasir.length > 0) return { busy: true, reason: 'keranjang_kasir_berisi' };
+    if(mejaDetailAktifKasir) return { busy: true, reason: 'detail_meja_terbuka' };
+    if(_splitMeja) return { busy: true, reason: 'split_bill_aktif' };
+    if(kasirState && typeof kasirState === 'object'){
+      let ksKeys = Object.keys(kasirState);
+      for(let i = 0; i < ksKeys.length; i++){
+        let st = kasirState[ksKeys[i]];
+        if(!st) continue;
+        if((Number(st.bayar) || 0) > 0 || (Number(st.diskon) || 0) > 0) return { busy: true, reason: 'nominal_bayar_terisi' };
+        if(Array.isArray(st.campurRows) && st.campurRows.some(r => r && (Number(r.nominal) || 0) > 0)){
+          return { busy: true, reason: 'bayar_campur_terisi' };
+        }
+      }
+    }
+    return { busy: false };
+  };
 }

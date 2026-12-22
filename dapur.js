@@ -829,5 +829,10 @@ function logoutDapur(){
   }catch(_){}
   location.href = 'masuk.html';
 }
-if(typeof window !== 'undefined') window.logoutDapur = logoutDapur;
+if(typeof window !== 'undefined'){
+  window.logoutDapur = logoutDapur;
+  window.__kmPageBusy = function(){
+    return { busy: false };
+  };
+}
 

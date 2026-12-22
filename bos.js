@@ -9387,4 +9387,7 @@ if(typeof window !== 'undefined'){
   window.gantiModeRekapSaluranBos = gantiModeRekapSaluranBos;
   window.muatSaluranRekapBos = muatSaluranRekapBos;
   window.muatSaluranBos = muatSaluranBos;
+  window.__kmPageBusy = function(){
+    return { busy: false };
+  };
 }

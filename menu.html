@@ -226,6 +226,7 @@
 
 <script src="license.js?v=10.0"></script>
 <script src="bahasa.js?v=13.0"></script>
+<script src="update.js?v=1"></script>
 <script>
 window.KM_IS_KATALOG_PAGE = true;
 async function apiKatalog(path, body, extraHeaders){
@@ -1356,5 +1357,9 @@ function startPush(){
     }catch(_){}
   }
 })();
+window.__kmPageBusy = function(){
+  if(Array.isArray(qrCart) && qrCart.length > 0) return { busy: true, reason: 'keranjang_menu_berisi' };
+  return { busy: false };
+};
 </script>
 </body></html>

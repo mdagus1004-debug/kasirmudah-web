@@ -1259,5 +1259,12 @@ function logoutPelayan(){
   }catch(_){}
   location.href = 'masuk.html';
 }
-if(typeof window !== 'undefined') window.logoutPelayan = logoutPelayan;
+if(typeof window !== 'undefined'){
+  window.logoutPelayan = logoutPelayan;
+  window.__kmPageBusy = function(){
+    if(_sedangKirim) return { busy: true, reason: 'sedang_kirim_order' };
+    if(Array.isArray(keranjang) && keranjang.length > 0) return { busy: true, reason: 'keranjang_pelayan_berisi' };
+    return { busy: false };
+  };
+}
 

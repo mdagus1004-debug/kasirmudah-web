@@ -88,6 +88,7 @@
 <script src="license.js?v=10.0"></script>
 <script src="otp.js"></script>
 <script src="bahasa.js?v=13.0"></script>
+<script src="update.js?v=1"></script>
 <script>
 var TEKS_MASUK = {
 ms: { eyebrow:'Kasir Restoran', sub:'Percubaan 14 hari percuma.', pilihPeran:'Pilih Peranan:', daftar:'Daftar Baru', masuk:'Masuk Lagi', emailDaftar:'Emel Gmail', namaWarung:'Nama Restoran / Kedai', emailMasuk:'Emel yang pernah didaftar', kirim:'Hantar OTP ke Emel', otp:'Kod OTP 6 angka', verifikasi:'Sahkan & Masuk', perpanjang:'Percubaan tamat? Perpanjang', isiEmail:'Isi emel dahulu', otpDikirim:'OTP dihantar ke ', pin:'Buat PIN Pemilik 4 angka', pinWajib:'Buat PIN Pemilik 4 angka dahulu!', otpHelp:'Belum terima OTP? Semak folder Spam atau klik Hantar OTP lagi selepas 30 saat.' },
@@ -350,5 +351,9 @@ async function verifikasi(){
 pilihPeran(peranDipilih);
 tukarBahasaMasuk(localStorage.getItem('bahasa_hp') || 'ms');
 updateBoxPin();
+window.__kmPageBusy = function(){
+  if(_busy) return { busy: true, reason: 'sedang_masuk_atau_daftar' };
+  return { busy: false };
+};
 </script>
 </body></html>
