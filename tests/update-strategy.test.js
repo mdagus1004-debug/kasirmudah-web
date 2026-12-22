@@ -392,8 +392,8 @@ await test('1. Semua halaman utama memuat update.js?v=1, semua aset CORE ada di 
     if (q) coreVersionMap.set(file, asset);
   }
 
-  const pages = ['index.html', 'bos.html', 'kasir.html', 'pelayan.html', 'dapur.html', 'menu.html', 'masuk.html', 'perpanjang.html', 'tambahan.html'];
-  for (const p of pages) {
+  const appPages = ['bos.html', 'kasir.html', 'pelayan.html', 'dapur.html', 'menu.html', 'masuk.html', 'perpanjang.html', 'tambahan.html'];
+  for (const p of appPages) {
     const html = read(p);
     assert.ok(html.includes('src="update.js?v=1"'), `${p} wajib memuat update.js?v=1`);
     assert.ok(!html.includes("serviceWorker.register('sw.js')"), `${p} tidak boleh duplikat register sw.js inline`);

@@ -60,14 +60,6 @@ img.onerror = ()=>reject(new Error(TK('gagal','Gagal') + ': ' + TK('kat_foto_tid
 img.src = url;
 });
 }
-function getFotoMenu(m, nama){
-try{
-if(m && (m.foto_url || m.foto)) return m.foto_url || m.foto;
-if(typeof getMenuImg === 'function') return getMenuImg(nama || (m && m.n) || '');
-}catch(e){}
-return typeof defaultMenuSvg === 'function' ? defaultMenuSvg(nama || '') : '';
-}
-async function uploadFotoMenu(file, nama){ return await kompresFoto(file); }
 async function loadPengaturan(){
 try{
 syncJatahKatalog();

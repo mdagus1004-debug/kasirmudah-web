@@ -1117,17 +1117,6 @@ if(sampai) localStorage.removeItem(kunciPinKey());
 }catch(e){}
 return false;
 }
-function tambahGagalPin(){
-let g = parseInt(localStorage.getItem(gagalPinKey()) || '0', 10) + 1;
-localStorage.setItem(gagalPinKey(), String(g));
-if(g >= 5){
-localStorage.setItem(kunciPinKey(), String(Date.now() + 60 * 1000));
-localStorage.setItem(gagalPinKey(), '0');
-cekKunciPin();
-return 0;
-}
-return 5 - g;
-}
 function bukaGateBos(){
 localStorage.setItem('bos_pin_ok_' + KODE, '1');
 localStorage.setItem('km_sesi_bos_' + KODE, '1');
@@ -3267,19 +3256,89 @@ items.push({ judul: 'KASIR', sub: 'KASIR • ' + KODE, url: baseUrl() + 'kasir.h
 items.push({ judul: 'PELAYAN', sub: 'PELAYAN • ' + KODE, url: baseUrl() + 'pelayan.html?kode=' + encodeURIComponent(KODE) + '&lock=1' + devParam });
 return items;
 }
+var _qrLibPromiseBos = null;
+function loadQrCodeLibBos(){
+  if(typeof QRCode !== 'undefined') return Promise.resolve(true);
+  if(_qrLibPromiseBos) return _qrLibPromiseBos;
+  _qrLibPromiseBos = new Promise(function(resolve, reject){
+    let s = document.createElement('script');
+    s.src = 'https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js';
+    s.async = true;
+    let done = false;
+    let timer = setTimeout(function(){
+      if(done) return;
+      done = true;
+      _qrLibPromiseBos = null;
+      reject(new Error('QR timeout'));
+    }, 8000);
+    s.onload = function(){
+      if(done) return;
+      done = true;
+      clearTimeout(timer);
+      if(typeof QRCode !== 'undefined') resolve(true);
+      else { _qrLibPromiseBos = null; reject(new Error('QR unavailable')); }
+    };
+    s.onerror = function(){
+      if(done) return;
+      done = true;
+      clearTimeout(timer);
+      _qrLibPromiseBos = null;
+      reject(new Error('QR load failed'));
+    };
+    document.head.appendChild(s);
+  });
+  return _qrLibPromiseBos;
+}
 function renderQR(){
 let el = document.getElementById('qrList'); if(!el) return; let items = qrItems();
-el.innerHTML = items.map((it, i) => `<div class="qr-card" id="qrCard${i}"><h3 style="margin:0">${esc(it.judul)}</h3><p class="muted" style="margin:4px 0">${esc(it.sub)}<br><small>${esc(KODE)}</small></p><div class="qr-box" id="qrBox${i}"></div><p class="muted" style="font-size:11px;word-break:break-all">${esc(it.url)}</p><button class="btn-primary no-print" onclick="printSatuQR(${i})">${TT('print_ini','Print Ini')}</button></div>`).join('');
-items.forEach((it, i) => { let box = document.getElementById('qrBox' + i); if(box){ box.innerHTML = ''; if(typeof QRCode !== 'undefined') new QRCode(box, { text: it.url, width: 160, height: 160, correctLevel: QRCode.CorrectLevel.M }); } });
+el.innerHTML = items.map((it, i) => `<div class="qr-card" id="qrCard${i}"><h3 style="margin:0">${esc(it.judul)}</h3><p class="muted" style="margin:4px 0">${esc(it.sub)}<br><small>${esc(KODE)}</small></p><div class="qr-box" id="qrBox${i}"><span class="muted" style="font-size:11px">${esc(TT('memuat_qr','Memuat QR...'))}</span></div><p class="muted" style="font-size:11px;word-break:break-all">${esc(it.url)}</p><button class="btn-primary no-print" onclick="printSatuQR(${i})">${TT('print_ini','Print Ini')}</button></div>`).join('');
+let drawAll = function(){
+  items.forEach((it, i) => {
+    let box = document.getElementById('qrBox' + i);
+    if(box){
+      box.innerHTML = '';
+      if(typeof QRCode !== 'undefined') new QRCode(box, { text: it.url, width: 160, height: 160, correctLevel: QRCode.CorrectLevel.M });
+    }
+  });
+};
+let showQrErr = function(){
+  items.forEach((_, i) => {
+    let box = document.getElementById('qrBox' + i);
+    if(!box) return;
+    box.innerHTML = '';
+    let wrap = document.createElement('div');
+    wrap.style.cssText = 'font-size:11.5px;color:#b91c1c;line-height:1.35;text-align:center;padding:6px';
+    wrap.textContent = TT('qr_gagal_muat','Gagal memuat pembuat QR. Periksa koneksi internet.');
+    let btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn-ghost no-print';
+    btn.style.cssText = 'margin-top:6px;min-height:30px;padding:4px 10px;font-size:11.5px';
+    btn.textContent = TT('coba_lagi','Coba Lagi');
+    btn.onclick = function(){ renderQR(); };
+    wrap.appendChild(document.createElement('br'));
+    wrap.appendChild(btn);
+    box.appendChild(wrap);
+  });
+};
+if(typeof QRCode !== 'undefined'){
+  drawAll();
+}else{
+  loadQrCodeLibBos().then(drawAll).catch(showQrErr);
+}
 updateCekOtomatis();
 }
 function getQrSrc(i){ let img = document.querySelector('#qrBox' + i + ' img'); if(img && img.src) return img.src; let canvas = document.querySelector('#qrBox' + i + ' canvas'); return canvas ? canvas.toDataURL('image/png') : ''; }
 function printSatuQR(i){
-let it = qrItems()[i]; if(!it) return; let src = getQrSrc(i); let w = window.open('', '_blank'); if(!w) return alert(TT('bos_popup_diblokir','Popup diblokir browser. Izinkan popup untuk mencetak QR.'));
+let it = qrItems()[i]; if(!it) return; let src = getQrSrc(i);
+if(!src) return alert(TT('qr_belum_siap','QR belum siap dimuat. Pastikan koneksi internet aktif lalu tekan Coba Lagi.'));
+let w = window.open('', '_blank'); if(!w) return alert(TT('bos_popup_diblokir','Popup diblokir browser. Izinkan popup untuk mencetak QR.'));
 w.document.write('<html><head><title>' + esc(it.judul) + '</title></head><body style="text-align:center;font-family:sans-serif"><h1>' + esc(it.judul) + '</h1><p>' + esc(it.sub) + ' • ' + esc(KODE) + '</p><img src="' + src + '" style="width:300px;height:300px"><p>Scan untuk buka ' + esc(it.judul) + '</p></body></html>'); w.document.close(); setTimeout(function(){ w.print(); }, 500);
 }
 function printSemuaQR(){
-let items = qrItems(); let html = items.map((it, i) => { let src = getQrSrc(i); return '<div style="display:inline-block;width:45%;border:2px dashed #999;margin:10px;padding:14px;text-align:center"><h2>' + esc(it.judul) + '</h2><p>' + esc(it.sub) + ' • ' + esc(KODE) + '</p><img src="' + src + '" style="width:220px;height:220px"><p>Scan untuk buka ' + esc(it.judul) + '</p></div>'; }).join('');
+let items = qrItems();
+let srcs = items.map((_, i) => getQrSrc(i));
+if(!srcs.some(Boolean)) return alert(TT('qr_belum_siap','QR belum siap dimuat. Pastikan koneksi internet aktif lalu tekan Coba Lagi.'));
+let html = items.map((it, i) => { let src = srcs[i]; if(!src) return ''; return '<div style="display:inline-block;width:45%;border:2px dashed #999;margin:10px;padding:14px;text-align:center"><h2>' + esc(it.judul) + '</h2><p>' + esc(it.sub) + ' • ' + esc(KODE) + '</p><img src="' + src + '" style="width:220px;height:220px"><p>Scan untuk buka ' + esc(it.judul) + '</p></div>'; }).join('');
 let w = window.open('', '_blank'); if(!w) return alert(TT('bos_popup_diblokir','Popup diblokir browser. Izinkan popup untuk mencetak QR.'));
 w.document.write('<html><head><title>QR ' + esc(KODE) + '</title></head><body style="text-align:center;font-family:sans-serif">' + html + '</body></html>'); w.document.close(); setTimeout(function(){ w.print(); }, 500);
 }
@@ -4103,18 +4162,6 @@ function renderDaftarBahan(){
       ${histHtml}
     </div>`;
   }).join('');
-}
-async function muatRiwayatStokSemua(){
-  let el = document.getElementById('listRiwayatStokSemua');
-  if(!KODE || !el) return;
-  try{
-    let r = await apiPost('/api/stok/riwayat', { kode_warung: KODE, batas: 20 });
-    stokRiwayatSemuaRows = Array.isArray(r && r.rows) ? r.rows : [];
-    renderRiwayatStokSemua();
-  }catch(e){
-    if(e && e.status === 401){ tanganiErrorBos(e, '', null); return; }
-    el.innerHTML = '<p class="muted text-danger">' + esc(e && e.message ? e.message : TT('gagal', 'Gagal')) + '</p>';
-  }
 }
 async function muatRuangStok(){
   if(!KODE) return;

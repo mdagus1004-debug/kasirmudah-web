@@ -1,8 +1,11 @@
 <!DOCTYPE html><html lang="ms"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title data-i18n="menu_title_page">Menu Digital</title>
 <meta name="theme-color" content="#0f172a">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" media="print" onload="this.media='all'">
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"></noscript>
 <link rel="stylesheet" href="style.css?v=13.2">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <style>
 .lock-box{max-width:440px;margin:48px auto;background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:26px;text-align:center;box-shadow:var(--shadow-sm)}
 .pesanan-card{margin:14px auto 0;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px;box-shadow:var(--shadow-xs)}
@@ -410,6 +413,39 @@ function tutupModalCaraA(){
   if(m) m.classList.remove('open');
   renderPesanan();
 }
+var _qrLibPromiseMenu = null;
+function loadQrCodeLibMenu(){
+  if(typeof QRCode !== 'undefined') return Promise.resolve(true);
+  if(_qrLibPromiseMenu) return _qrLibPromiseMenu;
+  _qrLibPromiseMenu = new Promise(function(resolve, reject){
+    var s = document.createElement('script');
+    s.src = 'https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js';
+    s.async = true;
+    var done = false;
+    var timer = setTimeout(function(){
+      if(done) return;
+      done = true;
+      _qrLibPromiseMenu = null;
+      reject(new Error('QR timeout'));
+    }, 8000);
+    s.onload = function(){
+      if(done) return;
+      done = true;
+      clearTimeout(timer);
+      if(typeof QRCode !== 'undefined') resolve(true);
+      else { _qrLibPromiseMenu = null; reject(new Error('QR unavailable')); }
+    };
+    s.onerror = function(){
+      if(done) return;
+      done = true;
+      clearTimeout(timer);
+      _qrLibPromiseMenu = null;
+      reject(new Error('QR load failed'));
+    };
+    document.head.appendChild(s);
+  });
+  return _qrLibPromiseMenu;
+}
 function renderQrOrCheckoutCaraA(data){
   _dynFinished = false;
   _dynCurrentRef = String(data.payment_ref || '');
@@ -433,17 +469,51 @@ function renderQrOrCheckoutCaraA(data){
     if(chkWrap) chkWrap.style.display = 'none';
     let qrCanvas = document.getElementById('dynPayQrCanvas');
     let qrFallback = document.getElementById('dynPayQrImgFallback');
+    let myRef = _dynCurrentRef;
     if(qrCanvas){ qrCanvas.innerHTML = ''; qrCanvas.style.display = 'inline-flex'; }
     if(qrFallback) qrFallback.style.display = 'none';
-    if(data.qr_string && typeof QRCode !== 'undefined' && qrCanvas){
-      try{
-        new QRCode(qrCanvas, { text: String(data.qr_string), width: 200, height: 200, correctLevel: QRCode.CorrectLevel.M });
-      }catch(_){
-        if(qrFallback && isSafeHttpUrl(data.qr_url)){
-          qrFallback.src = data.qr_url;
-          qrFallback.style.display = 'block';
-          if(qrCanvas) qrCanvas.style.display = 'none';
+    let showQrFallbackOrError = function(){
+      if(qrFallback && isSafeHttpUrl(data.qr_url)){
+        qrFallback.src = data.qr_url;
+        qrFallback.style.display = 'block';
+        if(qrCanvas) qrCanvas.style.display = 'none';
+        return;
+      }
+      if(!qrCanvas) return;
+      qrCanvas.innerHTML = '';
+      qrCanvas.style.display = 'block';
+      let msg = document.createElement('div');
+      msg.style.cssText = 'padding:10px;font-size:12.5px;line-height:1.45;color:#b91c1c;text-align:center';
+      msg.textContent = TT('qr_gagal_muat','Gagal memuat pembuat QR. Periksa koneksi internet lalu coba lagi.');
+      let btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn-ghost';
+      btn.style.cssText = 'margin-top:8px;min-height:36px;padding:6px 12px;font-size:12.5px';
+      btn.textContent = TT('coba_lagi','Coba Lagi');
+      btn.onclick = function(){ renderQrOrCheckoutCaraA(data); };
+      msg.appendChild(document.createElement('br'));
+      msg.appendChild(btn);
+      qrCanvas.appendChild(msg);
+    };
+    if(data.qr_string && qrCanvas){
+      let drawQr = function(){
+        if(_dynCurrentRef !== myRef) return;
+        try{
+          qrCanvas.innerHTML = '';
+          qrCanvas.style.display = 'inline-flex';
+          new QRCode(qrCanvas, { text: String(data.qr_string), width: 200, height: 200, correctLevel: QRCode.CorrectLevel.M });
+        }catch(_){
+          showQrFallbackOrError();
         }
+      };
+      if(typeof QRCode !== 'undefined'){
+        drawQr();
+      }else{
+        qrCanvas.innerHTML = '<span style="font-size:12px;color:#475569;padding:12px">' + esc(TT('memuat_qr','Memuat QR...')) + '</span>';
+        loadQrCodeLibMenu().then(drawQr).catch(function(){
+          if(_dynCurrentRef !== myRef) return;
+          showQrFallbackOrError();
+        });
       }
     }else if(qrFallback && isSafeHttpUrl(data.qr_url)){
       qrFallback.src = data.qr_url;

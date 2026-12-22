@@ -1,5 +1,4 @@
 /* KasirMudah POS — Unified Hospitality Design System */
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap');
 
 :root{
   --bg:#f5f6f8;
@@ -69,8 +68,6 @@ h1,h2,h3,h4,.pos-brand{font-family:var(--font-display);letter-spacing:-0.02em}
 .muted{color:var(--muted);font-size:12.5px}
 .text-success{color:var(--success)}
 .text-danger{color:var(--danger)}
-.text-warn{color:var(--warn)}
-.text-accent{color:var(--accent)}
 
 /* POS App Shell (BOS, Kasir, Pelayan, Dapur) */
 body.pos-shell{padding-bottom:calc(68px + env(safe-area-inset-bottom,0px))}
@@ -105,7 +102,6 @@ body.pos-shell{padding-bottom:calc(68px + env(safe-area-inset-bottom,0px))}
   flex-shrink:0;
 }
 .pos-header-right{display:flex;align-items:center;gap:8px;flex-shrink:0}
-.pos-header-meta{font-size:12px;color:var(--muted);white-space:nowrap}
 .pos-live-ind{
   display:inline-flex;
   align-items:center;
@@ -334,12 +330,12 @@ button{
 }
 button:active:not(:disabled){transform:scale(0.98)}
 button:disabled{opacity:.5;cursor:not-allowed}
-.btn-primary,.btn-blue{
+.btn-primary{
   background:var(--primary);
   color:#fff;
   border-color:var(--primary);
 }
-.btn-primary:hover:not(:disabled),.btn-blue:hover:not(:disabled){
+.btn-primary:hover:not(:disabled){
   background:var(--primary-hover);
   border-color:var(--primary-hover);
 }
@@ -352,12 +348,12 @@ button:disabled{opacity:.5;cursor:not-allowed}
   background:var(--btn-green-hover);
   border-color:var(--btn-green-hover);
 }
-.btn-orange,.btn-amber{
+.btn-orange{
   background:var(--btn-amber);
   color:#fff;
   border-color:var(--btn-amber);
 }
-.btn-orange:hover:not(:disabled),.btn-amber:hover:not(:disabled){
+.btn-orange:hover:not(:disabled){
   background:var(--btn-amber-hover);
   border-color:var(--btn-amber-hover);
 }
@@ -368,12 +364,12 @@ button:disabled{opacity:.5;cursor:not-allowed}
   color:#fff!important;
   border-color:var(--primary)!important;
 }
-.btn-danger,.btn-batal{
+.btn-danger{
   background:var(--danger-bg);
   color:var(--danger);
   border-color:var(--danger-line);
 }
-.btn-danger:hover:not(:disabled),.btn-batal:hover:not(:disabled){background:#fee2e2}
+.btn-danger:hover:not(:disabled){background:#fee2e2}
 .btn-lock{
   background:var(--warn-bg);
   color:var(--warn);
@@ -458,11 +454,9 @@ button:disabled{opacity:.5;cursor:not-allowed}
 .bos-grid>.card{margin-bottom:0;height:100%;display:flex;flex-direction:column}
 @media(min-width:900px){
   .bos-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .bos-span-2{grid-column:span 2}
 }
 @media(min-width:1240px){
   .bos-grid-3{grid-template-columns:repeat(3,minmax(0,1fr))}
-  .bos-grid-3 .bos-span-3{grid-column:span 3}
 }
 
 .omset-grid{
