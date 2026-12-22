@@ -1117,6 +1117,7 @@ function updateRingkasanMeja(meja, idx){
   if(bayarDipilih === 'Campur'){
     refreshCampurStatusOnly('meja', meja, idx);
   }
+  if(typeof recalcKasirStickyTotal === 'function') recalcKasirStickyTotal();
 }
 function setDiskonMeja(m, v, idx){ getKasirMeja(m).diskon = Math.max(0, toAngka(v)); updateRingkasanMeja(m, idx); }
 function setBayarMeja(m, v, idx){ getKasirMeja(m).bayar = Math.max(0, toAngka(v)); updateRingkasanMeja(m, idx); }
@@ -2037,6 +2038,23 @@ function setModeKasir(m){
 }
 let _kasirStickyMejaCount = 0;
 let _kasirStickyTotalBayar = 0;
+let _kasirStickyMejaNames = [];
+function recalcKasirStickyTotal(){
+  if(!Array.isArray(_kasirStickyMejaNames) || !_kasirStickyMejaNames.length){
+    _kasirStickyMejaCount = 0;
+    _kasirStickyTotalBayar = 0;
+    updateKasirStickyCta();
+    return;
+  }
+  _kasirStickyMejaCount = _kasirStickyMejaNames.length;
+  _kasirStickyTotalBayar = _kasirStickyMejaNames.reduce((sum, meja) => {
+    let list = orderAktifMeja(meja);
+    let s = getKasirMeja(meja);
+    let h = terapkanRedeemKeH(hitungMeja(list, s.diskon));
+    return sum + Math.max(0, Number(h.totalAkhir) || 0);
+  }, 0);
+  updateKasirStickyCta();
+}
 function bukaSheetBayarKasir(){
   let card = document.getElementById('kasirBayarControlsCard');
   let bd = document.getElementById('kasirSheetBackdrop');
@@ -2690,14 +2708,9 @@ function renderKasir(){
   document.getElementById('listKasir').innerHTML = combinedKasir || ('<p class="muted">' + TT('belum_ada_order_meja','Belum ada order. Menunggu Pelayan.') + '</p>');
   let boxShift = document.getElementById('boxShiftKasir');
   if(boxShift && !boxShift.classList.contains('hidden')) renderShiftKasir();
-  _kasirStickyMejaCount = entries.length;
-  _kasirStickyTotalBayar = entries.reduce((sum, [meja, list]) => {
-    let sub = list.reduce((a, x) => a + (Number(hargaDiskon(x).total) || 0), 0);
-    let d = Math.max(0, Number(getKasirMeja(meja).diskon) || 0);
-    return sum + Math.max(0, sub - d);
-  }, 0);
+  _kasirStickyMejaNames = entries.map(([meja]) => meja);
+  recalcKasirStickyTotal();
   renderOrderKasir();
-  updateKasirStickyCta();
 }
 
 async function syncSettingsKasir(){

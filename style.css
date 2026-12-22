@@ -8,15 +8,15 @@
   --surface-muted:#f1f5f9;
   --ink:#0f172a;
   --ink-2:#334155;
-  --muted:#64748b;
+  --muted:#475569;
   --line:#e2e8f0;
   --line-soft:#eef2f6;
   --primary:#1d4ed8;
   --primary-hover:#1e40af;
   --btn-green:#15803d;
   --btn-green-hover:#166534;
-  --btn-amber:#d97706;
-  --btn-amber-hover:#b45309;
+  --btn-amber:#b45309;
+  --btn-amber-hover:#92400e;
   --accent:#b45309;
   --accent-soft:#fef3c7;
   --accent-line:#fde68a;
@@ -73,7 +73,7 @@ h1,h2,h3,h4,.pos-brand{font-family:var(--font-display);letter-spacing:-0.02em}
 .text-accent{color:var(--accent)}
 
 /* POS App Shell (BOS, Kasir, Pelayan, Dapur) */
-body.pos-shell{padding-bottom:68px}
+body.pos-shell{padding-bottom:calc(68px + env(safe-area-inset-bottom,0px))}
 .pos-sidebar{display:none}
 .pos-header{
   position:sticky;
@@ -138,14 +138,14 @@ body.pos-shell{padding-bottom:68px}
   left:0;
   right:0;
   bottom:0;
-  height:58px;
+  height:calc(58px + env(safe-area-inset-bottom,0px));
   z-index:40;
   background:rgba(255,255,255,.95);
   backdrop-filter:blur(12px);
   border-top:1px solid var(--line);
   display:flex;
   align-items:center;
-  padding:4px 8px;
+  padding:4px 8px calc(4px + env(safe-area-inset-bottom,0px));
   gap:4px;
 }
 .pos-bottom-bar button{
@@ -527,42 +527,49 @@ button:disabled{opacity:.5;cursor:not-allowed}
 /* ---------------- KASIR TERMINAL SPLIT LAYOUT ---------------- */
 .kasir-workspace{
   display:grid;
-  grid-template-columns:1fr;
-  gap:16px;
+  grid-template-columns:minmax(0,1fr);
+  gap:14px;
   align-items:start;
 }
+.kasir-workspace>*{min-width:0}
 @media(min-width:1060px){
   .kasir-workspace{
-    grid-template-columns:minmax(0,1fr) 340px;
+    grid-template-columns:minmax(0,1fr) 332px;
   }
   .kasir-sidebar-col{
     position:sticky;
-    top:70px;
-    max-height:calc(100vh - 86px);
+    top:68px;
+    max-height:calc(100vh - 82px);
     overflow-y:auto;
     padding-right:2px;
   }
+  .kasir-sidebar-col .card{padding:12px 14px;margin-bottom:10px}
+  .kasir-sidebar-col .card h2{font-size:14px;margin:0 0 6px}
+  .kasir-sidebar-col #kasirQrBayarBox{margin-top:10px!important;padding:10px!important}
+  .kasir-sidebar-col #kasirLoyaltyBox,.kasir-sidebar-col #kasirEinvoiceBox{margin-top:10px!important;padding-top:10px!important}
 }
 .kasir-tables-grid{
   display:grid;
-  grid-template-columns:1fr;
+  grid-template-columns:minmax(0,1fr);
   gap:12px;
 }
 @media(min-width:780px){
   .kasir-tables-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media(min-width:1060px) and (max-width:1180px){
-  .kasir-tables-grid{grid-template-columns:1fr}
+  .kasir-tables-grid{grid-template-columns:minmax(0,1fr)}
 }
 
 .meja-kasir{
   background:var(--surface);
   border:1px solid var(--line);
   border-radius:var(--radius-lg);
-  padding:16px;
+  padding:13px;
   display:flex;
   flex-direction:column;
   box-shadow:var(--shadow-xs);
+  min-width:0;
+  overflow-wrap:anywhere;
 }
 .meja-kasir-head{
   display:flex;
@@ -602,10 +609,11 @@ button:disabled{opacity:.5;cursor:not-allowed}
 /* ---------------- PELAYAN WAITER POS SPLIT LAYOUT ---------------- */
 .pelayan-workspace{
   display:grid;
-  grid-template-columns:1fr;
+  grid-template-columns:minmax(0,1fr);
   gap:16px;
   align-items:start;
 }
+.pelayan-workspace>*{min-width:0}
 @media(min-width:1040px){
   .pelayan-workspace{
     grid-template-columns:minmax(0,1.35fr) 380px;
@@ -763,7 +771,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
   align-items:center;
   justify-content:center;
   padding:16px;
-  z-index:70;
+  z-index:80;
 }
 .modal.open{display:flex}
 .modal-box{
@@ -1372,17 +1380,27 @@ body.store-page{padding-bottom:84px}
   display:flex;
   gap:6px;
   flex-wrap:nowrap;
+  min-width:0;
 }
 .kasir-mode-tabs button{
-  flex:1;
+  flex:1 1 0;
   min-width:0;
-  padding:8px 6px;
-  font-size:12px;
+  padding:8px 4px;
+  font-size:11.5px;
   min-height:40px;
   white-space:nowrap;
   overflow:hidden;
   text-overflow:ellipsis;
   border-radius:var(--radius-sm);
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:3px;
+}
+.kasir-mode-tabs button>span{
+  overflow:hidden;
+  text-overflow:ellipsis;
+  min-width:0;
 }
 
 /* masuk.html role grid 2x2 on narrow mobile */
@@ -1537,7 +1555,7 @@ body.store-page{padding-bottom:84px}
   position:fixed;
   left:0;
   right:0;
-  bottom:58px;
+  bottom:calc(58px + env(safe-area-inset-bottom,0px));
   z-index:38;
   background:var(--ink);
   color:#fff;
@@ -1550,12 +1568,20 @@ body.store-page{padding-bottom:84px}
 }
 .sticky-pos-cta .cta-info{min-width:0;line-height:1.25}
 .sticky-pos-cta .cta-info b{display:block;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.sticky-pos-cta .cta-info small{display:block;font-size:11.5px;color:#cbd5e1;font-variant-numeric:tabular-nums}
+.sticky-pos-cta .cta-info small{display:block;font-size:11.5px;color:#e2e8f0;font-variant-numeric:tabular-nums}
 .sticky-pos-cta .cta-actions{display:flex;gap:6px;flex-shrink:0}
 .sticky-pos-cta button{min-height:40px;padding:8px 12px;font-size:12.5px;font-weight:700;border-radius:var(--radius-sm);white-space:nowrap}
-.sticky-pos-cta .cta-ghost{background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.25)}
+.sticky-pos-cta .cta-ghost{background:rgba(255,255,255,.16);color:#fff;border:1px solid rgba(255,255,255,.32)}
 
-body.has-sticky-cta{padding-bottom:124px}
+body.has-sticky-cta{padding-bottom:calc(128px + env(safe-area-inset-bottom,0px))}
+@media(min-width:960px){
+  .sticky-pos-cta{
+    left:236px;
+    bottom:0;
+    padding-bottom:calc(8px + env(safe-area-inset-bottom,0px));
+  }
+  body.has-sticky-cta{padding-bottom:calc(74px + env(safe-area-inset-bottom,0px))}
+}
 @media(min-width:1040px){
   body.has-sticky-cta.pelayan-page{padding-bottom:0}
   .pelayan-sticky-cta{display:none!important}
@@ -1582,7 +1608,7 @@ body.has-sticky-cta{padding-bottom:124px}
     left:0;
     right:0;
     bottom:0;
-    z-index:70;
+    z-index:68;
     max-height:86vh;
     overflow-y:auto;
     margin:0;
@@ -1606,8 +1632,8 @@ body.has-sticky-cta{padding-bottom:124px}
   font-weight:700;
   border-radius:var(--radius-sm);
 }
-.pelayan-filter-bar{display:flex;flex-direction:column;gap:8px;margin-bottom:10px}
-.pelayan-filter-bar .store-filters{margin-top:0;flex-wrap:nowrap;overflow-x:auto;padding-bottom:2px;-webkit-overflow-scrolling:touch}
+.pelayan-filter-bar{display:flex;flex-direction:column;gap:8px;margin-bottom:10px;min-width:0;max-width:100%}
+.pelayan-filter-bar .store-filters{margin-top:0;flex-wrap:nowrap;overflow-x:auto;padding-bottom:2px;-webkit-overflow-scrolling:touch;min-width:0;max-width:100%;width:100%}
 .pelayan-filter-bar .store-chip{flex-shrink:0;white-space:nowrap;min-height:36px;padding:5px 11px;font-size:12px}
 @media(max-width:1039px){
   .pelayan-m-hidden{display:none!important}

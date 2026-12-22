@@ -248,4 +248,47 @@ test('perpanjang.html dan tambahan.html memakai layout 2 kolom bersama tanpa CSS
   }
 });
 
+test('bos.js memiliki helper escAttr agar Gateway/MyInvois/Saluran tidak crash ReferenceError', () => {
+  const bosJs = read('bos.js');
+  assert.ok(/function\s+escAttr\s*\(/.test(bosJs), 'bos.js must define function escAttr()');
+});
+
+test('kasir.js menghitung ulang total sticky bar (pajak/service/diskon/redeem) saat ringkasan meja berubah', () => {
+  const kasirJs = read('kasir.js');
+  assert.ok(kasirJs.includes('function recalcKasirStickyTotal()'), 'recalcKasirStickyTotal missing');
+  assert.ok(kasirJs.includes('recalcKasirStickyTotal()'), 'recalcKasirStickyTotal must be invoked');
+  assert.ok(
+    /function updateRingkasanMeja[\s\S]{0,1600}recalcKasirStickyTotal\(\)/.test(kasirJs),
+    'updateRingkasanMeja must call recalcKasirStickyTotal()'
+  );
+});
+
+test('style.css aman overflow HP, sticky CTA tablet 960px, z-index modal > sheet, safe-area, dan kontras WCAG AA', () => {
+  const css = read('style.css');
+  assert.ok(css.includes('.kasir-workspace>*{min-width:0}'), 'kasir-workspace grid children need min-width:0');
+  assert.ok(css.includes('.pelayan-workspace>*{min-width:0}'), 'pelayan-workspace grid children need min-width:0');
+  assert.ok(
+    /\.pelayan-filter-bar\s+\.store-filters\{[^}]*max-width:100%/.test(css),
+    'pelayan chip strip must constrain max-width:100%'
+  );
+  assert.ok(/left:236px;\s*bottom:0/.test(css), 'sticky-pos-cta must anchor left:236px bottom:0 at >=960px');
+  const modalZ = Number((css.match(/\.modal\{[^}]*z-index:(\d+)/) || [])[1]);
+  const sheetZ = Number((css.match(/#kasirBayarControlsCard\.is-mobile-sheet\{[^}]*z-index:(\d+)/) || [])[1]);
+  const backdropZ = Number((css.match(/\.kasir-sheet-backdrop\{[^}]*z-index:(\d+)/) || [])[1]);
+  assert.ok(modalZ > sheetZ && sheetZ > backdropZ, `expected modal(${modalZ}) > sheet(${sheetZ}) > backdrop(${backdropZ})`);
+  assert.ok(css.includes('--btn-amber:#b45309'), 'amber button should use WCAG AA #b45309 for white text');
+  assert.ok(css.includes('--muted:#475569'), 'muted text should use WCAG AA #475569');
+  assert.ok(/\.pos-bottom-bar\{[^}]*env\(safe-area-inset-bottom/.test(css), 'pos-bottom-bar needs safe-area-inset-bottom');
+  assert.ok(/\.sticky-pos-cta\{[^}]*env\(safe-area-inset-bottom/.test(css), 'sticky-pos-cta needs safe-area-inset-bottom');
+});
+
+test('Semua 8 halaman utama memakai viewport-fit=cover dan tombol Bayar online menu.html berwarna hijau', () => {
+  for (const file of HTML_FILES) {
+    assert.ok(read(file).includes('viewport-fit=cover'), `${file} missing viewport-fit=cover`);
+  }
+  const menu = read('menu.html');
+  assert.ok(/class="btn-green"[^>]*id="btnLanjutBayarCaraA"/.test(menu), 'btnLanjutBayarCaraA should be btn-green');
+  assert.ok(/id="dynPayCheckoutBtn"[^>]*class="btn-green"/.test(menu), 'dynPayCheckoutBtn should be btn-green');
+});
+
 console.log(`ALL ${passed}/${passed} layout-audit tests passed`);

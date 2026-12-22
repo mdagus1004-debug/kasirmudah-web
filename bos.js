@@ -468,6 +468,7 @@ window.location.href = 'tambahan.html';
 }
 
 function esc(s){ return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
+function escAttr(s){ return esc(String(s == null ? '' : s).replace(/\\/g, '\\\\').replace(/\r/g, '\\r').replace(/\n/g, '\\n')); }
 function defaultMenuSvg(nama){
 let clean = String(nama || 'M').trim(); let parts = clean.split(/\s+/);
 let init = ((parts[0][0] || 'M') + (parts[1] ? parts[1][0] : (parts[0][1] || ''))).toUpperCase().replace(/[^A-Z0-9]/g, '') || 'MK';
