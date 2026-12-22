@@ -258,7 +258,7 @@ test('kasir.js menghitung ulang total sticky bar (pajak/service/diskon/redeem) s
   assert.ok(kasirJs.includes('function recalcKasirStickyTotal()'), 'recalcKasirStickyTotal missing');
   assert.ok(kasirJs.includes('recalcKasirStickyTotal()'), 'recalcKasirStickyTotal must be invoked');
   assert.ok(
-    /function updateRingkasanMeja[\s\S]{0,1600}recalcKasirStickyTotal\(\)/.test(kasirJs),
+    /function updateRingkasanMeja[\s\S]{0,2600}recalcKasirStickyTotal\(\)/.test(kasirJs),
     'updateRingkasanMeja must call recalcKasirStickyTotal()'
   );
 });
@@ -291,4 +291,87 @@ test('Semua 8 halaman utama memakai viewport-fit=cover dan tombol Bayar online m
   assert.ok(/id="dynPayCheckoutBtn"[^>]*class="btn-green"/.test(menu), 'dynPayCheckoutBtn should be btn-green');
 });
 
+test('Kasir #16 mode ringkas meja, detail drawer/sheet, preservasi fokus polling, dan Shift di atas', () => {
+  const html = read('kasir.html');
+  for (const needle of [
+    'id="btnMenuKasirTop"',
+    'id="kasirSideTabs"',
+    'id="kasirDetailBackdrop"',
+    'id="modalMenuKasir"',
+    'data-ks-panel="kasir"',
+    'data-ks-panel="qr"',
+    'data-ks-panel="loyalty"',
+    'data-ks-panel="einvoice"',
+    'data-ks-panel="jadwal"',
+  ]) {
+    assert.ok(html.includes(needle), `kasir.html missing ${needle}`);
+  }
+  const iModal = html.indexOf('id="modalMenuKasir"');
+  const iShift = html.indexOf('id="txtShiftKasir"');
+  const iLang = html.indexOf('id="pilihBahasaKasir"');
+  assert.ok(iModal > -1 && iShift > iModal && iLang > iModal, 'Shift and Bahasa controls must live inside #modalMenuKasir');
+
+  const js = read('kasir.js');
+  for (const needle of [
+    'function bukaDetailMejaKasir',
+    'function tutupDetailMejaKasir',
+    'function pilihTabSidebarKasir',
+    'function bukaMenuKasir',
+    'function tutupMenuKasir',
+    'meja-compact-head',
+    'meja-detail-body',
+    'mejaCompactTotal_',
+    'mejaCompactStatus_',
+    '_kasirStickyMejaNames.indexOf(meja)',
+  ]) {
+    assert.ok(js.includes(needle), `kasir.js missing ${needle}`);
+  }
+  assert.ok(/meja-kasir\.is-detail-open/.test(js), 'kasir.js must mark active table with is-detail-open');
+});
+
+test('Urutan z-index Kasir #16 lengkap: modal > payment sheet > detail sheet > backdrop', () => {
+  const css = read('style.css');
+  const modalZ = Number((css.match(/\.modal\{[^}]*z-index:(\d+)/) || [])[1]);
+  const sheetZ = Number((css.match(/#kasirBayarControlsCard\.is-mobile-sheet\{[^}]*z-index:(\d+)/) || [])[1]);
+  const sheetBdZ = Number((css.match(/\.kasir-sheet-backdrop\{[^}]*z-index:(\d+)/) || [])[1]);
+  const detailZ = Number((css.match(/\.meja-kasir\.is-detail-open>\.meja-detail-body\{[^}]*z-index:(\d+)/) || [])[1]);
+  const detailBdZ = Number((css.match(/\.kasir-detail-backdrop\{[^}]*z-index:(\d+)/) || [])[1]);
+  assert.ok(
+    modalZ > sheetZ && sheetZ > sheetBdZ && sheetBdZ > detailZ && detailZ > detailBdZ,
+    `expected modal(${modalZ}) > sheet(${sheetZ}) > sheetBd(${sheetBdZ}) > detail(${detailZ}) > detailBd(${detailBdZ})`
+  );
+  assert.ok(css.includes('.status-strip:has(#statusKonek button)'), 'mobile status-strip must wrap when retry button renders');
+});
+
+test('Pelayan desktop mini-tabs, grid 2 kolom HP + badge keranjang, dan Dapur empty state', () => {
+  const pelayanHtml = read('pelayan.html');
+  for (const needle of [
+    'id="pelayanSideTabs"',
+    'id="badgeOrderSidePelayan"',
+    'data-ps-panel="cart"',
+    'data-ps-panel="order"',
+    'data-ps-panel="lang"',
+    'pelayan-d-hidden',
+  ]) {
+    assert.ok(pelayanHtml.includes(needle), `pelayan.html missing ${needle}`);
+  }
+  const pelayanJs = read('pelayan.js');
+  for (const needle of [
+    'function pilihTabSidebarPelayan',
+    'function updatePelayanMenuCartBadges',
+    'data-menu-qty-id',
+    'menu-cart-qty',
+  ]) {
+    assert.ok(pelayanJs.includes(needle), `pelayan.js missing ${needle}`);
+  }
+  const css = read('style.css');
+  assert.ok(/max-width:719px[\s\S]*?\.pelayan-menu-grid\{[^}]*repeat\(2,minmax\(0,1fr\)\)/.test(css), 'pelayan menu grid must be 2 columns on HP');
+  assert.ok(css.includes('.kds-empty-box'), 'style.css missing .kds-empty-box');
+
+  const dapurJs = read('dapur.js');
+  assert.ok(dapurJs.includes('function buildDapurEmptyStationHtml'), 'dapur.js missing buildDapurEmptyStationHtml');
+  assert.ok(dapurJs.includes('kds-empty-box'), 'dapur.js should render .kds-empty-box when no station exists/selected');
+});
+
 console.log(`ALL ${passed}/${passed} layout-audit tests passed`);
+

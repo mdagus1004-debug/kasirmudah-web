@@ -530,14 +530,26 @@ function renderDapur(){
   }).join('') : '<p class="muted">' + TT('belum_ada','Belum ada') + ' ' + TT('dapur','Dapur') + '</p>';
   if(dapurFilter){
     if(db.dapurs.some(d => d.id === dapurFilter || d.nama === dapurFilter)){ filterDapur(dapurFilter); }
-    else { dapurFilter = ''; localStorage.removeItem('km_dapur_filter_' + KODE); document.getElementById('orderDapur').innerHTML = buildDapurOfflineBarHtml(); renderMenuDapur(null); }
+    else {
+      dapurFilter = '';
+      localStorage.removeItem('km_dapur_filter_' + KODE);
+      document.getElementById('orderDapur').innerHTML = buildDapurOfflineBarHtml() + buildDapurEmptyStationHtml();
+      renderMenuDapur(null);
+    }
   }else if(db.dapurs.length === 1){
     filterDapur(db.dapurs[0].id);
   }else{
     let odEl = document.getElementById('orderDapur');
-    if(odEl) odEl.innerHTML = buildDapurOfflineBarHtml();
+    if(odEl) odEl.innerHTML = buildDapurOfflineBarHtml() + buildDapurEmptyStationHtml();
     renderMenuDapur(null);
   }
+}
+
+function buildDapurEmptyStationHtml(){
+  if(!db.dapurs.length){
+    return `<div class="kds-empty-box"><b>${esc(TT('belum_ada','Belum ada'))} ${esc(TT('dapur','stasiun dapur'))}</b><p class="muted" style="margin:4px 0 0">${esc(TT('dapur_kosong_hint','Minta Pemilik menambahkan stasiun dapur di Pengaturan terlebih dahulu.'))}</p></div>`;
+  }
+  return `<div class="kds-empty-box"><b>${esc(TT('pilih_dapurmu','Pilih stasiun dapur'))}</b><p class="muted" style="margin:4px 0 0">${esc(TT('dapur_pilih_hint','Ketuk salah satu stasiun dapur di atas untuk melihat daftar pesanan.'))}</p></div>`;
 }
 
 function buildDapurOfflineBarHtml(){
@@ -577,7 +589,7 @@ function formatKdsElapsed(created){
 function filterDapur(id){
   if(QR_LOCK && QR_DAPUR){ let lockObj = db.dapurs.find(d => d.nama === QR_DAPUR); if(lockObj) id = lockObj.id; else return; }
   let dapurObj = db.dapurs.find(d => d.id === id) || db.dapurs.find(d => d.nama === id);
-  if(!dapurObj){ dapurFilter = ''; localStorage.removeItem('km_dapur_filter_' + KODE); document.getElementById('orderDapur').innerHTML = ''; return; }
+  if(!dapurObj){ dapurFilter = ''; localStorage.removeItem('km_dapur_filter_' + KODE); document.getElementById('orderDapur').innerHTML = buildDapurOfflineBarHtml() + buildDapurEmptyStationHtml(); return; }
   dapurFilter = dapurObj.id;
   localStorage.setItem('km_dapur_filter_' + KODE, dapurFilter);
   if(!QR_LOCK && db.dapurs.length){

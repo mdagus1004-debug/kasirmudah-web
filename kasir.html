@@ -13,8 +13,8 @@
   <button id="navSideKasirBayar" class="pos-nav-btn active" onclick="setModeKasir('bayar');window.scrollTo({top:0,behavior:'smooth'})">💰 <span data-i18n="bayar_meja_tab">Bayar Meja</span></button>
   <button id="navSideKasirOrder" class="pos-nav-btn" onclick="setModeKasir('order');window.scrollTo({top:0,behavior:'smooth'})">📝 <span data-i18n="buat_order">Buat Pesanan</span></button>
   <button class="pos-nav-btn" onclick="bukaModalAbsen()">🕒 <span data-i18n="absen">Absen</span></button>
-  <button class="pos-nav-btn" onclick="document.getElementById('txtShiftKasir').scrollIntoView({behavior:'smooth'})">🧾 <span data-i18n="tutup_shift">Tutup Shift</span></button>
-  <button class="pos-nav-btn" onclick="document.getElementById('pilihBahasaKasir').scrollIntoView({behavior:'smooth'})">🌐 <span data-i18n="bahasa">Bahasa</span></button>
+  <button class="pos-nav-btn" onclick="bukaMenuKasir('shift')">🧾 <span data-i18n="tutup_shift">Tutup Shift</span></button>
+  <button class="pos-nav-btn" onclick="bukaMenuKasir('bahasa')">🌐 <span data-i18n="bahasa">Bahasa</span></button>
   <div class="pos-sidebar-foot">
     <button class="pos-logout-btn" onclick="logoutKasir()">⏻ <span data-i18n="keluar">Keluar</span></button>
   </div>
@@ -27,6 +27,7 @@
   </div>
   <div class="pos-header-right">
     <span class="pos-live-ind"><span class="dot on"></span>POS</span>
+    <button type="button" id="btnMenuKasirTop" class="pos-header-btn no-print" onclick="bukaMenuKasir('shift')">🧾 <span data-i18n="nav_shift">Shift</span></button>
     <button class="pos-header-btn no-print" onclick="logoutKasir()">⏻ <span data-i18n="keluar">Keluar</span></button>
   </div>
 </header>
@@ -131,90 +132,94 @@
       </div>
 
       <div class="kasir-sidebar-col">
-        <div class="card no-print" id="jadwalHariIniCard">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px">
-            <h2 style="margin:0" data-i18n="jadwal_hari_ini">Jadwal Hari Ini</h2>
-            <button type="button" class="btn-ghost" style="min-height:28px;padding:3px 9px;font-size:11.5px" onclick="muatJadwalHariIniKasir()" data-i18n="refresh">Refresh</button>
-          </div>
-          <p id="jadwalHariIniMeta" class="muted" style="margin:0 0 8px;font-size:12px">-</p>
-          <div id="jadwalHariIniList" class="muted" style="font-size:13px" data-i18n="memuat_jadwal">Memuat jadwal...</div>
-        </div>
-
         <div class="card" id="kasirBayarControlsCard">
           <div class="kasir-sheet-head no-print">
             <b style="font-size:15px">Opsi Pembayaran</b>
             <button type="button" class="btn-ghost" style="min-height:36px;padding:5px 12px;font-size:12.5px" onclick="tutupSheetBayarKasir()" data-i18n="tutup">Tutup</button>
           </div>
-          <h2 id="txtKasirBertugas" data-i18n="pilih_kasir">Kasir Bertugas</h2>
-          <div id="pilihKasirArea"></div>
-          <h2 style="margin-top:16px" id="txtCaraBayar" data-i18n="cara_bayar">Cara Bayar</h2>
+          <h2 id="txtCaraBayar" data-i18n="cara_bayar">Cara Bayar</h2>
           <div id="pilihBayarArea"></div>
-          <div id="kasirQrBayarBox" class="no-print" style="margin-top:14px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--surface-subtle,#f8fafc);text-align:center">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">
-              <b style="font-size:13px" data-i18n="kasir_qr_toko_judul">QR Bayar Toko</b>
-              <button type="button" id="btnPerbesarQrKasir" class="btn-ghost hidden" style="min-height:30px;padding:4px 9px;font-size:11.5px" onclick="bukaModalQrBayarKasir()" data-i18n="kasir_qr_perbesar">Perbesar QR</button>
-            </div>
-            <div id="kasirQrBayarImgWrap" class="hidden">
-              <img id="kasirQrBayarImg" alt="QR Bayar Toko" referrerpolicy="no-referrer" style="width:100%;max-width:240px;border-radius:10px;border:1px solid var(--line);background:#fff;padding:6px;display:block;margin:0 auto;cursor:pointer" onclick="bukaModalQrBayarKasir()">
-              <p id="kasirQrBayarRek" class="muted num" style="margin:8px 0 0;font-size:12px;line-height:1.4"></p>
-              <p class="muted" style="margin:4px 0 0;font-size:11.5px" data-i18n="kasir_qr_scan_hint">Tunjukkan QR ini ke pelanggan untuk scan & bayar.</p>
-            </div>
-            <div id="kasirQrBayarEmpty" class="muted" style="padding:10px 6px;font-size:12.5px;line-height:1.5;border:1px dashed var(--line);border-radius:8px;background:var(--surface,#fff)" data-i18n="kasir_qr_belum_diatur">QR bayar toko belum diupload. Pemilik dapat mengisinya di Pengaturan → Katalog & QR Bayar.</div>
+
+          <div class="sidebar-mini-tabs no-print" id="kasirSideTabs">
+            <button type="button" class="active" data-ks-tab="kasir" onclick="pilihTabSidebarKasir('kasir')">Kasir</button>
+            <button type="button" data-ks-tab="qr" onclick="pilihTabSidebarKasir('qr')">QR</button>
+            <button type="button" data-ks-tab="loyalty" onclick="pilihTabSidebarKasir('loyalty')">Poin</button>
+            <button type="button" data-ks-tab="einvoice" onclick="pilihTabSidebarKasir('einvoice')">e-Inv</button>
+            <button type="button" data-ks-tab="jadwal" onclick="pilihTabSidebarKasir('jadwal')">Jadwal</button>
           </div>
-          <div id="kasirLoyaltyBox" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line-soft)">
-            <label for="kasirLoyaltyPhone" style="display:block;font-weight:700;font-size:13px;margin-bottom:4px" data-i18n="hp_loyalty_opt">No. HP Loyalty (opsional)</label>
-            <div style="display:flex;gap:6px;align-items:center">
-              <input id="kasirLoyaltyPhone" type="tel" inputmode="numeric" placeholder="Contoh: 0123456789" data-i18n-ph="hp_contoh_ph" style="flex:1;min-height:36px;padding:6px 10px" onkeydown="if(event.key==='Enter'){event.preventDefault();cekSaldoLoyaltyKasir();}">
-              <button type="button" class="btn-ghost" id="btnCekPoinKasir" style="min-height:36px;padding:6px 10px;font-size:12px;white-space:nowrap" onclick="cekSaldoLoyaltyKasir()" data-i18n="cek_poin">Cek Poin</button>
-            </div>
-            <p class="muted" id="kasirLoyaltyInfo" style="margin:4px 0 0;font-size:12px" data-i18n="loyalty_kosongkan_hint">Kosongkan jika tidak kumpul poin.</p>
-            <div id="kasirLoyaltyRedeemWrap" class="hidden" style="margin-top:8px;padding-top:8px;border-top:1px dashed var(--line-soft)">
-              <label for="kasirRedeemPoin" style="display:block;font-weight:700;font-size:12.5px;margin-bottom:4px" data-i18n="tukar_poin_potongan">Tukar Poin Jadi Potongan</label>
-              <div style="display:flex;gap:6px;align-items:center">
-                <input id="kasirRedeemPoin" type="number" min="0" step="1" placeholder="0" style="flex:1;min-height:36px;padding:6px 10px" oninput="onUbahRedeemPoinKasir(this.value)">
-                <button type="button" class="btn-ghost" style="min-height:36px;padding:6px 8px;font-size:12px;white-space:nowrap" onclick="setRedeemMinKasir()" data-i18n="min_label">Min</button>
-                <button type="button" class="btn-ghost" style="min-height:36px;padding:6px 8px;font-size:12px;white-space:nowrap" onclick="resetRedeemPoinKasir()">0</button>
+
+          <div class="kasir-side-panel" data-ks-panel="kasir">
+            <h2 id="txtKasirBertugas" data-i18n="pilih_kasir" style="margin:0 0 6px;font-size:13px">Kasir Bertugas</h2>
+            <div id="pilihKasirArea"></div>
+          </div>
+
+          <div class="kasir-side-panel hidden" data-ks-panel="qr">
+            <div id="kasirQrBayarBox" class="no-print" style="padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--surface-subtle,#f8fafc);text-align:center">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px">
+                <b style="font-size:13px" data-i18n="kasir_qr_toko_judul">QR Bayar Toko</b>
+                <button type="button" id="btnPerbesarQrKasir" class="btn-ghost hidden" style="min-height:30px;padding:4px 9px;font-size:11.5px" onclick="bukaModalQrBayarKasir()" data-i18n="kasir_qr_perbesar">Perbesar QR</button>
               </div>
-              <p class="muted num" id="kasirRedeemInfo" style="margin:4px 0 0;font-size:12px">-</p>
+              <div id="kasirQrBayarImgWrap" class="hidden">
+                <img id="kasirQrBayarImg" alt="QR Bayar Toko" referrerpolicy="no-referrer" style="width:100%;max-width:210px;border-radius:10px;border:1px solid var(--line);background:#fff;padding:6px;display:block;margin:0 auto;cursor:pointer" onclick="bukaModalQrBayarKasir()">
+                <p id="kasirQrBayarRek" class="muted num" style="margin:6px 0 0;font-size:12px;line-height:1.4"></p>
+                <p class="muted" style="margin:4px 0 0;font-size:11.5px" data-i18n="kasir_qr_scan_hint">Tunjukkan QR ini ke pelanggan untuk scan & bayar.</p>
+              </div>
+              <div id="kasirQrBayarEmpty" class="muted" style="padding:10px 6px;font-size:12px;line-height:1.45;border:1px dashed var(--line);border-radius:8px;background:var(--surface,#fff)" data-i18n="kasir_qr_belum_diatur">QR bayar toko belum diupload. Pemilik dapat mengisinya di Pengaturan → Katalog & QR Bayar.</div>
             </div>
           </div>
-          <div id="kasirEinvoiceBox" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line-soft)">
-            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:700;font-size:13px">
-              <input id="kasirEinvoiceMinta" type="checkbox" onchange="toggleEinvoiceKasir()">
-              <span data-i18n="einv_minta_lbl">Pelanggan minta e-Invoice</span>
-            </label>
-            <div id="kasirEinvoiceFields" class="hidden" style="margin-top:8px;display:none;flex-direction:column;gap:6px">
-              <input id="kasirEinvoiceNama" type="text" maxlength="120" data-i18n-ph="einv_pembeli_nama_ph" placeholder="Nama lengkap / perusahaan">
-              <input id="kasirEinvoiceTaxId" type="text" maxlength="40" data-i18n-ph="einv_pembeli_tax_my" placeholder="TIN Pembeli (opsional)">
-              <input id="kasirEinvoiceAlamat" type="text" maxlength="250" data-i18n-ph="einv_pembeli_alamat_ph" placeholder="Alamat tagihan (opsional)">
-              <input id="kasirEinvoiceHp" type="tel" maxlength="30" data-i18n-ph="einv_pembeli_hp_ph" placeholder="Contoh: 0123456789">
+
+          <div class="kasir-side-panel hidden" data-ks-panel="loyalty">
+            <div id="kasirLoyaltyBox">
+              <label for="kasirLoyaltyPhone" style="display:block;font-weight:700;font-size:13px;margin-bottom:4px" data-i18n="hp_loyalty_opt">No. HP Loyalty (opsional)</label>
+              <div style="display:flex;gap:6px;align-items:center">
+                <input id="kasirLoyaltyPhone" type="tel" inputmode="numeric" placeholder="Contoh: 0123456789" data-i18n-ph="hp_contoh_ph" style="flex:1;min-height:36px;padding:6px 10px" onkeydown="if(event.key==='Enter'){event.preventDefault();cekSaldoLoyaltyKasir();}">
+                <button type="button" class="btn-ghost" id="btnCekPoinKasir" style="min-height:36px;padding:6px 10px;font-size:12px;white-space:nowrap" onclick="cekSaldoLoyaltyKasir()" data-i18n="cek_poin">Cek Poin</button>
+              </div>
+              <p class="muted" id="kasirLoyaltyInfo" style="margin:4px 0 0;font-size:12px" data-i18n="loyalty_kosongkan_hint">Kosongkan jika tidak kumpul poin.</p>
+              <div id="kasirLoyaltyRedeemWrap" class="hidden" style="margin-top:8px;padding-top:8px;border-top:1px dashed var(--line-soft)">
+                <label for="kasirRedeemPoin" style="display:block;font-weight:700;font-size:12.5px;margin-bottom:4px" data-i18n="tukar_poin_potongan">Tukar Poin Jadi Potongan</label>
+                <div style="display:flex;gap:6px;align-items:center">
+                  <input id="kasirRedeemPoin" type="number" min="0" step="1" placeholder="0" style="flex:1;min-height:36px;padding:6px 10px" oninput="onUbahRedeemPoinKasir(this.value)">
+                  <button type="button" class="btn-ghost" style="min-height:36px;padding:6px 8px;font-size:12px;white-space:nowrap" onclick="setRedeemMinKasir()" data-i18n="min_label">Min</button>
+                  <button type="button" class="btn-ghost" style="min-height:36px;padding:6px 8px;font-size:12px;white-space:nowrap" onclick="resetRedeemPoinKasir()">0</button>
+                </div>
+                <p class="muted num" id="kasirRedeemInfo" style="margin:4px 0 0;font-size:12px">-</p>
+              </div>
             </div>
           </div>
+
+          <div class="kasir-side-panel hidden" data-ks-panel="einvoice">
+            <div id="kasirEinvoiceBox">
+              <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:700;font-size:13px">
+                <input id="kasirEinvoiceMinta" type="checkbox" onchange="toggleEinvoiceKasir()">
+                <span data-i18n="einv_minta_lbl">Pelanggan minta e-Invoice</span>
+              </label>
+              <div id="kasirEinvoiceFields" class="hidden" style="margin-top:8px;display:none;flex-direction:column;gap:6px">
+                <input id="kasirEinvoiceNama" type="text" maxlength="120" data-i18n-ph="einv_pembeli_nama_ph" placeholder="Nama lengkap / perusahaan">
+                <input id="kasirEinvoiceTaxId" type="text" maxlength="40" data-i18n-ph="einv_pembeli_tax_my" placeholder="TIN Pembeli (opsional)">
+                <input id="kasirEinvoiceAlamat" type="text" maxlength="250" data-i18n-ph="einv_pembeli_alamat_ph" placeholder="Alamat tagihan (opsional)">
+                <input id="kasirEinvoiceHp" type="tel" maxlength="30" data-i18n-ph="einv_pembeli_hp_ph" placeholder="Contoh: 0123456789">
+              </div>
+            </div>
+          </div>
+
+          <div class="kasir-side-panel hidden" data-ks-panel="jadwal">
+            <div id="jadwalHariIniCard" class="no-print">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px">
+                <b style="font-size:13px" data-i18n="jadwal_hari_ini">Jadwal Hari Ini</b>
+                <button type="button" class="btn-ghost" style="min-height:28px;padding:3px 9px;font-size:11.5px" onclick="muatJadwalHariIniKasir()" data-i18n="refresh">Refresh</button>
+              </div>
+              <p id="jadwalHariIniMeta" class="muted" style="margin:0 0 6px;font-size:12px">-</p>
+              <div id="jadwalHariIniList" class="muted" style="font-size:12.5px" data-i18n="memuat_jadwal">Memuat jadwal...</div>
+            </div>
+          </div>
+
+          <div class="kasir-side-quick-links no-print">
+            <button type="button" class="btn-ghost" onclick="tutupSheetBayarKasir();bukaMenuKasir('shift')">🧾 <span data-i18n="tutup_shift">Tutup Shift</span></button>
+            <button type="button" class="btn-ghost" onclick="tutupSheetBayarKasir();bukaMenuKasir('bahasa')">🌐 <span data-i18n="bahasa">Bahasa</span></button>
+          </div>
+
           <p class="toast-msg" id="kasirMsg"></p>
-        </div>
-
-        <div class="card no-print">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-            <h2 id="txtShiftKasir" style="margin:0" data-i18n="tutup_shift">Tutup Shift Kasir</h2>
-            <button class="btn-ghost" style="min-height:34px;padding:6px 10px;font-size:12px" onclick="toggleShiftCard()" data-i18n="buka_tutup">Buka / Tutup</button>
-          </div>
-          <div id="boxShiftKasir" class="hidden" style="margin-top:12px">
-            <div class="row">
-              <div><label data-i18n="modal_laci">Kas Awal (Modal Laci)</label><input id="shiftKasAwal" type="number" min="0" step="any" placeholder="0"></div>
-              <div><label data-i18n="uang_fisik_laci">Uang Fisik Laci</label><input id="shiftKasFisik" type="number" min="0" step="any" placeholder="0"></div>
-            </div>
-            <div class="row" style="margin-top:8px">
-              <button class="btn-primary" onclick="simpanShiftKasir()" data-i18n="simpan_hitung_shift">Simpan & Hitung Shift</button>
-              <button class="btn-ghost" onclick="salinShiftKasir()" data-i18n="salin_laporan_shift">Salin Laporan Shift</button>
-            </div>
-            <div id="shiftSummary" class="muted num" style="margin-top:10px;line-height:1.6" data-i18n="belum_dihitung">Belum dihitung.</div>
-          </div>
-        </div>
-
-        <div class="card no-print">
-          <h2 id="txtBahasa" data-i18n="bahasa">Bahasa</h2>
-          <div id="pilihBahasa"><select id="pilihBahasaKasir" onchange="setBahasa3(this.value)"><option value="ms">🇲🇾 Bahasa Melayu</option><option value="id">🇮🇩 Bahasa Indonesia</option><option value="en">🇬🇧 English</option></select></div>
-          <p class="muted" id="txtInfoBahasa" style="margin:8px 0 0" data-i18n="info_bahasa_staf">Bahasa ikut perangkat ini. Mata uang ikut toko, Pemilik yang atur di Pengaturan Pemilik.</p>
         </div>
       </div>
     </div>
@@ -230,6 +235,38 @@
 <div id="modalAbsen" class="modal" onclick="if(event.target===this)tutupModalAbsen()"><div class="modal-box" style="text-align:left"><h3 style="margin:0 0 6px">🕒 <span data-i18n="absen_staf">Absen Staf</span></h3><p class="muted" style="margin:0 0 12px" data-i18n="absen_sub">Pilih nama, masukkan PIN 4 angka, lalu tekan Masuk atau Pulang.</p><label for="absenStafSelect" data-i18n="nama_staf">Nama Staf</label><select id="absenStafSelect" style="margin-bottom:10px"></select><label for="absenPinInput" data-i18n="pin_staf_4">PIN Staf (4 angka)</label><input id="absenPinInput" type="password" inputmode="numeric" maxlength="4" placeholder="PIN 4 angka" data-i18n-ph="pin_4_angka" autocomplete="off"><div class="row" style="margin-top:12px;gap:8px"><button id="btnAbsenMasuk" class="btn-primary" style="flex:1" onclick="absenKirim('masuk')" data-i18n="absen_masuk_btn">Masuk</button><button id="btnAbsenPulang" class="btn-ghost" style="flex:1" onclick="absenKirim('pulang')" data-i18n="absen_pulang_btn">Pulang</button></div><p id="absenMsg" class="toast-msg" style="margin:10px 0 0;min-height:18px"></p><button id="btnTutupAbsen" class="btn-ghost" style="width:100%;margin-top:10px" onclick="tutupModalAbsen()" data-i18n="tutup">Tutup</button></div></div>
 <div id="modalQrBayarKasir" class="modal no-print" onclick="if(event.target===this)tutupModalQrBayarKasir()"><div class="modal-box" style="text-align:center;max-width:440px"><h3 style="margin:0 0 8px" data-i18n="kasir_qr_toko_judul">QR Bayar Toko</h3><img id="modalQrBayarKasirImg" alt="QR Bayar Toko" referrerpolicy="no-referrer" style="width:100%;max-width:340px;border-radius:12px;border:1px solid var(--line);background:#fff;padding:10px;display:block;margin:0 auto"><p id="modalQrBayarKasirRek" class="num" style="margin:10px 0 4px;font-weight:700;font-size:13.5px"></p><p class="muted" style="margin:0 0 12px;font-size:12.5px" data-i18n="kasir_qr_scan_hint">Tunjukkan QR ini ke pelanggan untuk scan & bayar.</p><button type="button" class="btn-ghost" style="width:100%" onclick="tutupModalQrBayarKasir()" data-i18n="tutup">Tutup</button></div></div>
 
+<div id="modalMenuKasir" class="modal modal-sheet no-print" onclick="if(event.target===this)tutupMenuKasir()">
+  <div class="modal-box" style="max-width:460px;text-align:left">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px">
+      <h3 style="margin:0;font-size:16px">Shift &amp; Bahasa</h3>
+      <button type="button" class="btn-ghost" style="min-height:36px;padding:5px 12px" onclick="tutupMenuKasir()" data-i18n="tutup">Tutup</button>
+    </div>
+    <div id="kasirShiftSection" style="padding-bottom:12px;border-bottom:1px solid var(--line-soft)">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+        <h2 id="txtShiftKasir" style="margin:0;font-size:15px" data-i18n="tutup_shift">Tutup Shift Kasir</h2>
+        <button class="btn-ghost" style="min-height:34px;padding:6px 10px;font-size:12px" onclick="toggleShiftCard()" data-i18n="buka_tutup">Buka / Tutup</button>
+      </div>
+      <div id="boxShiftKasir" class="hidden" style="margin-top:10px">
+        <div class="row">
+          <div><label data-i18n="modal_laci">Kas Awal (Modal Laci)</label><input id="shiftKasAwal" type="number" min="0" step="any" placeholder="0"></div>
+          <div><label data-i18n="uang_fisik_laci">Uang Fisik Laci</label><input id="shiftKasFisik" type="number" min="0" step="any" placeholder="0"></div>
+        </div>
+        <div class="row" style="margin-top:8px">
+          <button class="btn-primary" onclick="simpanShiftKasir()" data-i18n="simpan_hitung_shift">Simpan &amp; Hitung Shift</button>
+          <button class="btn-ghost" onclick="salinShiftKasir()" data-i18n="salin_laporan_shift">Salin Laporan Shift</button>
+        </div>
+        <div id="shiftSummary" class="muted num" style="margin-top:10px;line-height:1.6" data-i18n="belum_dihitung">Belum dihitung.</div>
+      </div>
+    </div>
+    <div id="kasirBahasaSection" style="padding-top:12px">
+      <h2 id="txtBahasa" style="margin:0 0 6px;font-size:15px" data-i18n="bahasa">Bahasa</h2>
+      <div id="pilihBahasa"><select id="pilihBahasaKasir" onchange="setBahasa3(this.value)"><option value="ms">🇲🇾 Bahasa Melayu</option><option value="id">🇮🇩 Bahasa Indonesia</option><option value="en">🇬🇧 English</option></select></div>
+      <p class="muted" id="txtInfoBahasa" style="margin:8px 0 0" data-i18n="info_bahasa_staf">Bahasa ikut perangkat ini. Mata uang ikut toko, Pemilik yang atur di Pengaturan Pemilik.</p>
+    </div>
+  </div>
+</div>
+
+<div id="kasirDetailBackdrop" class="kasir-detail-backdrop no-print" onclick="tutupDetailMejaKasir()"></div>
 <div id="kasirSheetBackdrop" class="kasir-sheet-backdrop no-print" onclick="tutupSheetBayarKasir()"></div>
 <div id="kasirStickyCta" class="sticky-pos-cta kasir-sticky-cta no-print">
   <div class="cta-info">
@@ -247,7 +284,7 @@
   <button id="navBotKasirBayar" class="active" onclick="setModeKasir('bayar');window.scrollTo({top:0,behavior:'smooth'})"><span class="nav-ico">💰</span><span data-i18n="nav_bayar">Bayar</span></button>
   <button id="navBotKasirOrder" onclick="setModeKasir('order');window.scrollTo({top:0,behavior:'smooth'})"><span class="nav-ico">📝</span><span data-i18n="pesanan">Pesanan</span></button>
   <button onclick="bukaModalAbsen()"><span class="nav-ico">🕒</span><span data-i18n="absen">Absen</span></button>
-  <button onclick="document.getElementById('txtShiftKasir').scrollIntoView({behavior:'smooth'})"><span class="nav-ico">🧾</span><span data-i18n="nav_shift">Shift</span></button>
+  <button onclick="bukaMenuKasir('shift')"><span class="nav-ico">🧾</span><span data-i18n="nav_shift">Shift</span></button>
   <button onclick="logoutKasir()"><span class="nav-ico">⏻</span><span data-i18n="keluar">Keluar</span></button>
 </nav>
 

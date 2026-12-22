@@ -90,7 +90,13 @@
       </div>
 
       <div class="pelayan-ticket-col">
-        <div class="card">
+        <div class="sidebar-mini-tabs pelayan-side-tabs no-print" id="pelayanSideTabs">
+          <button type="button" class="active" data-ps-tab="cart" onclick="pilihTabSidebarPelayan('cart')">🛒 <span data-i18n="keranjang">Keranjang</span></button>
+          <button type="button" data-ps-tab="order" onclick="pilihTabSidebarPelayan('order')">🚀 <span data-i18n="pesanan">Pesanan</span> (<span id="badgeOrderSidePelayan">0</span>)</button>
+          <button type="button" data-ps-tab="lang" onclick="pilihTabSidebarPelayan('lang')">🌐 <span data-i18n="bahasa">Bahasa</span></button>
+        </div>
+
+        <div class="card" id="cardKeranjangPelayan" data-ps-panel="cart">
           <h2 id="txtKeranjang" data-i18n="keranjang">Keranjang</h2>
           <div id="isiKeranjang" data-i18n="keranjang_kosong">Keranjang kosong</div>
           <div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:12px;padding-top:10px;border-top:1px solid var(--line-soft)">
@@ -101,12 +107,12 @@
           <p class="toast-msg" id="pelayanOrderMsg"></p>
         </div>
 
-        <div class="card pelayan-m-hidden" id="cardStatusOrderPelayan">
+        <div class="card pelayan-m-hidden pelayan-d-hidden" id="cardStatusOrderPelayan" data-ps-panel="order">
           <h2 id="txtStatusOrder" data-i18n="status_order_aktif">Status Pesanan Aktif</h2>
           <div id="listOrderPelayan"><p class="muted" data-i18n="belum_ada_order_aktif">Belum ada pesanan aktif.</p></div>
         </div>
 
-        <div class="card no-print">
+        <div class="card no-print pelayan-d-hidden" id="cardBahasaPelayan" data-ps-panel="lang">
           <h2 id="txtBahasa" data-i18n="bahasa">Bahasa</h2>
           <div id="pilihBahasa"><select id="pilihBahasaPelayan" onchange="setBahasa3(this.value)"><option value="ms">🇲🇾 Bahasa Melayu</option><option value="id">🇮🇩 Bahasa Indonesia</option><option value="en">🇬🇧 English</option></select></div>
           <p class="muted" style="margin:8px 0 0" data-i18n="info_bahasa_staf">Bahasa ikut perangkat ini. Mata uang ikut toko, Pemilik yang atur di Pengaturan Pemilik.</p>

@@ -789,6 +789,7 @@ function renderKeranjang(){
   document.getElementById('totalKeranjang').innerText = TT('total','Total') + ': ' + FM(total);
   let hematEl = document.getElementById('hematKeranjang');
   if(hematEl) hematEl.innerText = (asli - total) > 0 ? TT('hemat_diskon','Hemat dari diskon menu') + ' ' + FM(asli - total) : '';
+  updatePelayanMenuCartBadges();
   updatePelayanStickyCta();
 }
 
@@ -824,6 +825,32 @@ function updatePelayanStickyCta(){
   tEl.textContent = qty + ' item' + (mejaPilih ? ' · ' + mejaPilih : '');
   sEl.textContent = typeof FM === 'function' ? FM(tot) : String(tot);
 }
+function pilihTabSidebarPelayan(tab){
+  let aktif = String(tab || 'cart');
+  document.querySelectorAll('[data-ps-tab]').forEach(btn => {
+    btn.classList.toggle('active', btn.getAttribute('data-ps-tab') === aktif);
+  });
+  document.querySelectorAll('[data-ps-panel]').forEach(el => {
+    el.classList.toggle('pelayan-d-hidden', el.getAttribute('data-ps-panel') !== aktif);
+  });
+}
+function getQtyMenuPelayanDiKeranjang(menuId, menuNama){
+  return keranjang.reduce((sum, x) => {
+    if((menuId && x.id === menuId) || (!menuId && x.nama === menuNama) || x.nama === menuNama){
+      return sum + (Number(x.qty) || 1);
+    }
+    return sum;
+  }, 0);
+}
+function updatePelayanMenuCartBadges(){
+  document.querySelectorAll('#listMenuPelayan [data-menu-qty-id]').forEach(el => {
+    let mid = el.getAttribute('data-menu-qty-id') || '';
+    let mn = el.getAttribute('data-menu-qty-nama') || '';
+    let q = getQtyMenuPelayanDiKeranjang(mid, mn);
+    el.textContent = q > 0 ? String(q) : '';
+    el.classList.toggle('hidden', q <= 0);
+  });
+}
 function kirimOrderStickyPelayan(){
   if(!keranjang.length){
     setModePelayanMobile('menu');
@@ -835,6 +862,7 @@ function kirimOrderStickyPelayan(){
 }
 window.setModePelayanMobile = setModePelayanMobile;
 window.pilihKatMenuPelayan = pilihKatMenuPelayan;
+window.pilihTabSidebarPelayan = pilihTabSidebarPelayan;
 window.kirimOrderStickyPelayan = kirimOrderStickyPelayan;
 
 async function tulisLogPelayan(aksi, detail){
@@ -1016,8 +1044,15 @@ function renderPelayan(){
     let stokLine = isResep
       ? `${esc(m.d)} · ${esc(TT('cukup_porsi','Cukup'))}: <b class="${sisa <= 5 ? 'text-danger' : 'text-success'}">${sisa}</b>${habis ? ' · ' + TT('stok_habis','Habis') : sisa <= 5 ? ' · ' + TT('stok_mau_habis','MAU HABIS') : ''}${Array.isArray(m.pembatas) && m.pembatas.length ? ' · ' + esc(TT('menu_pembatas_label','Pembatas')) + ': <b>' + esc(m.pembatas.join(', ')) + '</b>' : ''}`
       : `${esc(m.d)} · ${TT('stok','Stok')}: <b class="${sisa <= 5 ? 'text-danger' : 'text-success'}">${sisa}</b>${habis ? ' · ' + TT('stok_habis','Habis') : sisa <= 5 ? ' · ' + TT('stok_mau_habis','MAU HABIS') : ''}`;
-    return `<div class="pelayan-menu-card ${habis ? 'is-dim' : ''}"><div class="menu-left"><img class="menu-thumb" src="${esc(imgSrc)}" alt="${esc(m.n)}" onerror="this.onerror=null;this.src='${escAttr(fallbackSrc)}'"><div style="min-width:0"><b style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(m.n)} ${hd.disc > 0 ? '<span class="text-danger">-' + hd.disc + '%</span>' : ''}${habisManualBadge}${berbagiBadge}</b><small class="num" style="display:block">${hd.disc > 0 ? '<s class="muted">' + FM(hd.hAsli) + '</s> ' : ''}<b>${FM(hd.hAkhir)}</b>${vars.length ? ` · <span class="tag varian">${vars.length} opt</span>` : ''}</small><small class="muted">${stokLine}</small></div></div>${habis ? `<button class="btn-danger" style="min-height:38px;padding:6px 10px;font-size:12px" disabled>${TT('stok_habis','Habis')}</button>` : `<button class="btn-primary" style="min-height:38px;padding:6px 12px;font-size:12.5px;flex-shrink:0" onclick="tambahKeranjang('${m.id}')">${vars.length ? TT('pilih','Pilih') : TT('tambah_menu','+ Pesan')}</button>`}</div>`;
+    let qCart = getQtyMenuPelayanDiKeranjang(m.id, m.n);
+    return `<div class="pelayan-menu-card ${habis ? 'is-dim' : ''}"><div class="menu-left"><img class="menu-thumb" src="${esc(imgSrc)}" alt="${esc(m.n)}" onerror="this.onerror=null;this.src='${escAttr(fallbackSrc)}'"><div class="menu-info"><b class="menu-name">${esc(m.n)} ${hd.disc > 0 ? '<span class="text-danger">-' + hd.disc + '%</span>' : ''}${habisManualBadge}${berbagiBadge}</b><small class="num menu-price">${hd.disc > 0 ? '<s class="muted">' + FM(hd.hAsli) + '</s> ' : ''}<b>${FM(hd.hAkhir)}</b>${vars.length ? ` · <span class="tag varian">${vars.length} opt</span>` : ''}</small><small class="muted menu-stok-meta">${stokLine}</small></div></div><div class="menu-action-wrap"><span class="menu-cart-qty num${qCart > 0 ? '' : ' hidden'}" data-menu-qty-id="${escAttr(m.id)}" data-menu-qty-nama="${escAttr(m.n)}">${qCart > 0 ? qCart : ''}</span>${habis ? `<button class="btn-danger" disabled>${TT('stok_habis','Habis')}</button>` : `<button class="btn-primary" onclick="tambahKeranjang('${m.id}')">${vars.length ? TT('pilih','Pilih') : TT('tambah_menu','+ Tambah')}</button>`}</div></div>`;
   }).join('') : `<p class="muted">${esc(TT('menu_tidak_ketemu','Menu tidak ditemukan.'))}</p>`;
+  let badgeSide = document.getElementById('badgeOrderSidePelayan');
+  if(badgeSide){
+    let pendingCnt = db.orders.filter(o => o.status === 'tunggu').length;
+    let aktifCnt = db.orders.filter(o => o.status !== 'selesai' && o.status !== 'batal' && o.status !== 'tunggu').length;
+    badgeSide.textContent = String(pendingCnt + aktifCnt);
+  }
 
   let orderEl = document.getElementById('listOrderPelayan');
   if(orderEl){
