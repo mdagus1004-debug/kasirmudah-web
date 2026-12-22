@@ -188,6 +188,7 @@ async function createShopSession(env, payload) {
     peran: String(payload.peran || 'bos').trim().toLowerCase(),
     nama: String(payload.nama || '').trim(),
     dapur: String(payload.dapur || '').trim(),
+    billing_only: Boolean(payload.billing_only),
     createdAt: now,
     expiresAt: now + SHOP_SESSION_TTL_MS,
   };
@@ -226,7 +227,7 @@ async function deleteMatchingShopSessions(env, kodeWarung, peran, nama, ctx = nu
   } while (cursor);
 }
 
-async function verifyShopSession(request, env, expectedKode, allowedRoles = ['bos', 'kasir', 'pelayan', 'dapur']) {
+async function verifyShopSession(request, env, expectedKode, allowedRoles = ['bos', 'kasir', 'pelayan', 'dapur'], opts = {}) {
   if (!env.ADMIN_KV) return { ok: false, status: 503, error: 'ADMIN_KV belum di-bind di environment server.' };
   const token = getShopTokenFromRequest(request);
   if (!token) return { ok: false, status: 401, error: 'Unauthorized: sesi login warung diperlukan.' };
@@ -244,7 +245,17 @@ async function verifyShopSession(request, env, expectedKode, allowedRoles = ['bo
   if (!allowedRoles.includes(role)) {
     return { ok: false, status: 403, error: 'Akses ditolak: peran "' + role + '" tidak diizinkan.' };
   }
-  return { ok: true, session: sess, token, kode: sessKode, role };
+  // Sesi bos hasil login saat lisensi kedaluwarsa hanya boleh mengakses endpoint perpanjang/add-on
+  if (sess.billing_only === true && !(opts && opts.allowBillingOnly)) {
+    return {
+      ok: false,
+      status: 403,
+      expired: true,
+      code: 'LICENSE_EXPIRED_BILLING_ONLY',
+      error: 'Lisensi warung sudah kedaluwarsa. Sesi ini hanya dapat digunakan untuk perpanjang atau tambah paket.',
+    };
+  }
+  return { ok: true, session: sess, token, kode: sessKode, role, billingOnly: sess.billing_only === true };
 }
 
 async function verifyAdminRequest(request, env) {

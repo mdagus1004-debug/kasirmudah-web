@@ -199,12 +199,12 @@ async function bacaRowServer(c, id){
     throw e;
   }
 }
-async function updDoc(c, id, d){
+async function updDoc(c, id, d, opts){
   if(isOrderSelesaiTerkunci(c, id, d)) throw new Error(TT('order_selesai_terkunci','Order selesai terkunci, tidak bisa diubah statusnya.'));
   let prefix = API_PREFIX[c] || c;
   let body = { kode_warung: KODE, id: id, data: d };
   if(c === 'orders'){
-    let baseTs = getBaseUpdatedAt(c, id);
+    let baseTs = (opts && opts.expected_updated_at) || getBaseUpdatedAt(c, id);
     if(baseTs) body.expected_updated_at = baseTs;
   }
   let r = await apiPost('/api/' + prefix + '/update', body);
@@ -248,7 +248,7 @@ async function syncOfflineDapur(ev){
         });
         return true;
       }
-      await updDoc(targetCol, item.id, item.data);
+      await updDoc(targetCol, item.id, item.data, { expected_updated_at: item._baseUpdatedAt || item.baseUpdatedAt || undefined });
       return true;
     }
     else if(item && item._type === 'del'){

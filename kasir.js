@@ -485,12 +485,12 @@ function hitungRincianItemDenganDiskonKasir(itemSub, itemDiscManual, tipeOrder){
     : { servicePersen: 0, serviceNilai: 0, pajakPersen: 0, pajakLabel: 'Pajak Restoran', pajakNilai: 0, termasukPajak: false, totalAkhir: subAfter };
   return { sub, diskonManual: dm, subAfter, ...tx };
 }
-async function updDoc(c, id, d){
+async function updDoc(c, id, d, opts){
   if(isOrderSelesaiTerkunci(c, id, d)) throw new Error('Order selesai terkunci, tidak bisa diubah statusnya.');
   let prefix = API_PREFIX[c] || c;
   let body = { kode_warung: KODE, id: id, data: d };
   if(c === 'orders'){
-    let baseTs = getBaseUpdatedAt(c, id);
+    let baseTs = (opts && opts.expected_updated_at) || getBaseUpdatedAt(c, id);
     if(baseTs) body.expected_updated_at = baseTs;
   }
   let r = await apiPost('/api/' + prefix + '/update', body);
@@ -539,7 +539,7 @@ async function syncOfflineKasir(ev){
         });
         return true;
       }
-      await updDoc(targetCol, item.id, item.data);
+      await updDoc(targetCol, item.id, item.data, { expected_updated_at: item._baseUpdatedAt || item.baseUpdatedAt || undefined });
       return true;
     }
     else if(item && item._type === 'del'){
@@ -1693,7 +1693,7 @@ async function prosesSplitBill(){
             payment_parts: oParts.map(p => ({ metode: p.metode, amount_sen: p.amount_sen })),
             total: String(pl.paidTotal),
             sisaTotal: String(sisaTotal),
-            harga_asli: Math.round(pl.hd.hAsli),
+            harga_asli: Math.round((Number(pl.hd.hAsli) || 0) * 100) / 100,
             diskon: pl.hd.disc,
             items: splitItems,
             checkout_key: splitCheckoutKey
@@ -1769,7 +1769,7 @@ async function prosesSplitBill(){
             bayar: bayarDipilih,
             total: String(expectedPaid),
             sisaTotal: String(sisaTotal),
-            harga_asli: Math.round(hd.hAsli),
+            harga_asli: Math.round((Number(hd.hAsli) || 0) * 100) / 100,
             diskon: hd.disc,
             items: splitItems,
             checkout_key: splitCheckoutKey
@@ -2283,7 +2283,7 @@ async function kirimOrderKasir(){
           status: 'baru',
           harga: String(item.harga),
           total: String(totalItem),
-          harga_asli: Math.round(Number(item.hAsli || item.harga) || 0),
+          harga_asli: Math.round((Number(item.hAsli || item.harga) || 0) * 100) / 100,
           diskon: Math.round(Number(item.diskon) || 0),
           pelayan: stafKasirDipilih,
           kasir: chActive ? stafKasirDipilih : '',
@@ -2388,7 +2388,7 @@ async function terimaQrOrderKasir(id){
   if(!o || o.status !== 'tunggu') return;
   let namaKasir = stafKasirDipilih || 'Kasir';
   try{
-    await apiPost('/api/order/update', { kode_warung: KODE, id: id, data: { status: 'baru', kasir: namaKasir } });
+    await apiPost('/api/order/update', { kode_warung: KODE, id: id, expected_updated_at: o.updatedAt || undefined, data: { status: 'baru', kasir: namaKasir } });
     setMsgKasir('Order QR ' + o.meja + ' (' + o.menu + ') diterima → dikirim ke Dapur!', false);
     await loadAll(renderKasir);
   }catch(e){
@@ -2398,7 +2398,7 @@ async function terimaQrOrderKasir(id){
         return;
       }
       try{
-        await apiPost('/api/order/update', { kode_warung: KODE, id: id, paksa: true, data: { status: 'baru', kasir: namaKasir } });
+        await apiPost('/api/order/update', { kode_warung: KODE, id: id, paksa: true, expected_updated_at: o.updatedAt || undefined, data: { status: 'baru', kasir: namaKasir } });
         setMsgKasir('Order QR ' + o.meja + ' (' + o.menu + ') dipaksa kirim ke Dapur!', false);
         await loadAll(renderKasir);
       }catch(e2){

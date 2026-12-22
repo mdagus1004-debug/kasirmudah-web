@@ -229,7 +229,9 @@ async function masukPakaiPin(){
     if(data.nama && peranDipilih === 'pelayan') localStorage.setItem('staf_pelayan_' + kodeFinal, data.nama);
     if(peranDipilih === 'dapur' && data.dapur) localStorage.setItem('km_dapur_filter_' + kodeFinal, data.dapur);
 
-    var tujuan = { bos:'bos.html', kasir:'kasir.html', pelayan:'pelayan.html', dapur:'dapur.html' }[peranDipilih] || 'bos.html';
+    var tujuan = (peranDipilih === 'bos' && data.billingOnly)
+      ? 'perpanjang.html'
+      : ({ bos:'bos.html', kasir:'kasir.html', pelayan:'pelayan.html', dapur:'dapur.html' }[peranDipilih] || 'bos.html');
     window.location.href = tujuan;
   }catch(e){
     if(e && e.status === 403 && e.data && e.data.lisensi && e.data.lisensi.kode_warung){

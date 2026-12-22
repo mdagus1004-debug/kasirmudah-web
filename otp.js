@@ -88,7 +88,7 @@
         localStorage.setItem('km_sesi_bos_' + kodeFinal, '1');
         localStorage.setItem('bos_pin_ok_' + kodeFinal, '1');
       }
-      return { warung: warung, sudahAda: !!result.sudahAda, targetUrl: 'bos.html', token: result.token || '' };
+      return { warung: warung, sudahAda: !!result.sudahAda, billingOnly: !!result.billingOnly, targetUrl: result.billingOnly ? 'perpanjang.html' : 'bos.html', token: result.token || '' };
     }finally{
       _verifying = false;
     }
@@ -120,7 +120,7 @@
       localStorage.setItem('peran_dipilih', 'bos');
       localStorage.setItem('km_sesi_bos_' + kodeFinal, '1');
       localStorage.setItem('bos_pin_ok_' + kodeFinal, '1');
-      return { warung: warung, sudahAda: true, targetUrl: 'bos.html', token: result.token || '' };
+      return { warung: warung, sudahAda: true, billingOnly: !!result.billingOnly, targetUrl: result.billingOnly ? 'perpanjang.html' : 'bos.html', token: result.token || '' };
     }finally{
       _verifying = false;
     }

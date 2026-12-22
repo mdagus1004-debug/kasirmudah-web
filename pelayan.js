@@ -311,12 +311,12 @@ async function bacaRowServer(c, id){
     throw e;
   }
 }
-async function updDoc(c, id, d){
+async function updDoc(c, id, d, opts){
   if(isOrderSelesaiTerkunci(c, id, d)) throw new Error('Order selesai terkunci, tidak bisa diubah statusnya.');
   let prefix = API_PREFIX[c] || c;
   let body = { kode_warung: KODE, id: id, data: d };
   if(c === 'orders'){
-    let baseTs = getBaseUpdatedAt(c, id);
+    let baseTs = (opts && opts.expected_updated_at) || getBaseUpdatedAt(c, id);
     if(baseTs) body.expected_updated_at = baseTs;
   }
   let r = await apiPost('/api/' + prefix + '/update', body);
@@ -351,7 +351,7 @@ async function syncOfflinePelayan(ev){
         });
         return true;
       }
-      await updDoc(targetCol, item.id, item.data);
+      await updDoc(targetCol, item.id, item.data, { expected_updated_at: item._baseUpdatedAt || item.baseUpdatedAt || undefined });
       return true;
     }
     else if(item && item._type === 'del'){
@@ -1061,7 +1061,7 @@ async function kirimOrder(){
           status: 'baru',
           harga: String(item.harga),
           total: String(totalItem),
-          harga_asli: Math.round(Number(item.hAsli || item.harga) || 0),
+          harga_asli: Math.round((Number(item.hAsli || item.harga) || 0) * 100) / 100,
           diskon: Math.round(Number(item.diskon) || 0),
           pelayan: stafPelayanDipilih,
           kasir: '',

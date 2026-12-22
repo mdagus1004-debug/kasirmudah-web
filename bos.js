@@ -695,7 +695,7 @@ try{
   throw e;
 }
 }
-async function updDoc(c, id, d){
+async function updDoc(c, id, d, opts){
 if(isOrderSelesaiTerkunci(c, id, d)) throw new Error('Order selesai terkunci, tidak bisa diubah statusnya.');
 let prefix = API_PREFIX[c] || c;
 if(typeof navigator !== 'undefined' && navigator.onLine === false){
@@ -703,7 +703,7 @@ if(typeof navigator !== 'undefined' && navigator.onLine === false){
 }
 let body = { kode_warung: KODE, id: id, data: d };
 if(c === 'orders'){
-  let baseTs = getBaseUpdatedAt(c, id);
+  let baseTs = (opts && opts.expected_updated_at) || getBaseUpdatedAt(c, id);
   if(baseTs) body.expected_updated_at = baseTs;
 }
 let r = await apiPost('/api/' + prefix + '/update', body);
@@ -723,10 +723,15 @@ if(item && item._type === 'upd'){
       data: item.data,
       baseUpdatedAt: item._baseUpdatedAt || item.baseUpdatedAt || '',
       getRowFn: bacaRowServer,
-      updateRowFn: async (c, id, d) => {
+      updateRowFn: async (c, id, d, opts) => {
         if(isOrderSelesaiTerkunci(c, id, d)) throw new Error('Order selesai terkunci, tidak bisa diubah statusnya.');
         let p = API_PREFIX[c] || c;
-        let r = await apiPost('/api/' + p + '/update', { kode_warung: KODE, id: id, data: d });
+        let body = { kode_warung: KODE, id: id, data: d };
+        if(c === 'orders'){
+          let baseTs = (opts && opts.expected_updated_at) || item._baseUpdatedAt || item.baseUpdatedAt || getBaseUpdatedAt(c, id);
+          if(baseTs) body.expected_updated_at = baseTs;
+        }
+        let r = await apiPost('/api/' + p + '/update', body);
         return r.row || { $id: id };
       },
       logKonflikFn: async (detail, dari, ke) => {

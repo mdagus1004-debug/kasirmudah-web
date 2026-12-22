@@ -693,12 +693,12 @@ async function ajukan(paket, hari, tier, periode){
   try{
     var res = await fetch('/api/perpanjang/request', {
       method:'POST',
-      headers:{ 'Content-Type':'application/json' },
+      headers: bosAuthHeaders(kode),
       body: JSON.stringify({ kode_warung: kode, email_pembeli: email, paket: paket, tier: tier, periode: periode, tambah_hari: hari })
     });
     var resData = await res.json().catch(function(){ return {}; });
     if(!res.ok || !resData.ok){
-      setMsg(resData.error || TT('byr_gagal_buat_pesanan', 'Gagal membuat pesanan'), true);
+      setMsg(res.status === 401 ? pesanSesiBosHabis() : (resData.error || TT('byr_gagal_buat_pesanan', 'Gagal membuat pesanan')), true);
       return;
     }
     if(resData.mata_uang){ // PERBAIKAN IDR: sinkronkan mata uang dari response server

@@ -4,7 +4,7 @@ import { getMemCacheBucket, invalidateShopTzCache, invalidateShopKatalogCache, i
 import { d1All, d1First, d1Run, getD1RowById, getD1RowsByIds, tryAutoAddMissingColumns, ensureMenusAllowNegativeStok } from './worker/d1.mjs';
 import { broadcastToKedai } from './worker/realtime.mjs';
 export { KedaiRoom } from './worker/realtime.mjs';
-import { ADDON_PRICES_RM, checkAddonEligibility, checkQuotaLimit, getPerpanjangPriceRm, isCabangLicense, getCabangPriceRm, getReminderLevel, computeActiveAddons, normalizeTier, normalizePeriode, inferTierFromPaket, getQuotaForTier, sanitizeLicense, isLicenseActiveServer, isLicenseSetupServer, canSetupLicenseServer, findLicenseByKode, findLicenseByEmail, findLicensesByEmail, getOwnedCabangLicenses } from './worker/lisensi.mjs';
+import { ADDON_PRICES_RM, checkAddonEligibility, checkQuotaLimit, getPerpanjangPriceRm, isCabangLicense, getCabangPriceRm, getReminderLevel, computeActiveAddons, normalizeTier, normalizePeriode, inferTierFromPaket, getQuotaForTier, sanitizeLicense, isLicenseActiveServer, isLicenseSetupServer, canSetupLicenseServer, isLicenseExpiredOnlyServer, findLicenseByKode, findLicenseByEmail, findLicensesByEmail, getOwnedCabangLicenses } from './worker/lisensi.mjs';
 import { PIN_LOGIN_MAX_ATTEMPTS, checkLoginRateLimit, recordLoginFailure, safeEqual, hashPin, verifyPinHash, sanitizeStaf, parseCookies, getClientIp, getShopTokenFromRequest, revokeShopSockets, createShopSession, deleteMatchingShopSessions, verifyShopSession, verifyAdminRequest, handleAdminLogin, generateSixDigitOtp, verifyOtpOwnerSession, getActorFromAuth, verifyShopOrKatalog } from './worker/auth.mjs';
 import { getOtpFromEmail, isResendConfigured, answerTelegramCallback, editTelegramMessageText, handleUnhandledErrorSafe, sendBackupAlertEmail, sendBackupAlertTelegram } from './worker/alert.mjs';
 import { PUBLIC_KATALOG_SETTINGS, maskMenuForRole, broadcastMaskedMenuEvent, broadcastMenuUpdates, applyMenuPatchForBos, getShopMenuVersion, bumpShopMenuVersion } from './worker/menu.mjs';
@@ -1540,7 +1540,8 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         }
         const kodeFinal = String(lis.kode_warung || cleanKode).trim().toUpperCase();
         const tz = await getShopTimezone(env, kodeFinal);
-        if (!canSetupLicenseServer(lis, tz)) {
+        const isExpiredBosPin = cleanPeran === 'bos' && isLicenseExpiredOnlyServer(lis, tz);
+        if (!canSetupLicenseServer(lis, tz) && !isExpiredBosPin) {
           return json({
             ok: false, expired: true,
             lisensi: sanitizeLicense(lis),
@@ -1635,6 +1636,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           peran: cleanPeran,
           nama: namaStaf,
           dapur: dapurStaf,
+          billing_only: isExpiredBosPin,
         });
         return json({
           ok: true,
@@ -1643,6 +1645,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           peran: cleanPeran,
           nama: namaStaf,
           dapur: dapurStaf,
+          ...(isExpiredBosPin ? { billingOnly: true, expired: true } : {}),
           lisensi: sanitizeLicense(lis),
         });
       }
@@ -1696,17 +1699,21 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           }
           await consumeOtp();
           const chosenKode = String(chosen.kode_warung || '').trim().toUpperCase();
+          const tzChosen = await getShopTimezone(env, chosenKode);
+          const billingOnlyOtp = !canSetupLicenseServer(chosen, tzChosen);
           await deleteMatchingShopSessions(env, chosenKode, 'bos', 'BOS', ctx);
           const token = await createShopSession(env, {
             kode_warung: chosenKode,
             peran: 'bos',
             nama: 'BOS',
+            billing_only: billingOnlyOtp,
           });
           return json({
             ok: true,
             sudahAda: true,
             token,
             peran: 'bos',
+            ...(billingOnlyOtp ? { billingOnly: true, expired: true } : {}),
             warung: sanitizeLicense(chosen),
           });
         }
@@ -1722,17 +1729,21 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           await consumeOtp();
           const existing = existingList[0];
           const existingKode = String(existing.kode_warung || '').trim().toUpperCase();
+          const tzExisting = await getShopTimezone(env, existingKode);
+          const billingOnlyOtp = !canSetupLicenseServer(existing, tzExisting);
           await deleteMatchingShopSessions(env, existingKode, 'bos', 'BOS', ctx);
           const token = await createShopSession(env, {
             kode_warung: existingKode,
             peran: 'bos',
             nama: 'BOS',
+            billing_only: billingOnlyOtp,
           });
           return json({
             ok: true,
             sudahAda: true,
             token,
             peran: 'bos',
+            ...(billingOnlyOtp ? { billingOnly: true, expired: true } : {}),
             warung: sanitizeLicense(existing),
           });
         }
@@ -6391,23 +6402,45 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           verifyMeta = { paksa: plan.isPaksa, logAksi: plan.logAksi, logDetail: plan.logDetail };
         } else if (shouldReturnStock) {
           const sebab = patch.sebab || String(raw?.sebab ?? body?.sebab ?? '').trim();
-          for (let attempt = 0; attempt < 2; attempt++) {
+          const ret = await buildReturOrderStokStmts(env, auth, existing, id, null, now, sebab);
+          if (ret.didRetur) {
+            let claimRes = null;
+            for (let attempt = 0; attempt < 2; attempt++) {
+              try {
+                claimRes = await d1Run(
+                  env,
+                  "UPDATE orders SET " + sets.join(', ') + " WHERE id = ? AND kedai = ? AND status = 'baru' AND updated_at = ?",
+                  [...vals, auth.kode, String(existing.updated_at || '')]
+                );
+                break;
+              } catch (bErr) {
+                if (attempt === 0 && await tryAutoAddMissingColumns(env, bErr, 'UPDATE orders SET ' + sets.join(', '), 'orders')) {
+                  continue;
+                }
+                throw bErr;
+              }
+            }
+            if (claimRes && claimRes.meta && Number(claimRes.meta.changes) === 0) {
+              const latestRow = await getD1RowById(env, 'orders', id);
+              return json({
+                ok: false,
+                code: 'ORDER_CONFLICT',
+                error: 'Order sudah diubah oleh pengguna lain. Silakan muat ulang dan coba lagi.',
+                row: latestRow || existing,
+              }, 409);
+            }
             try {
-              const updateOrderStmt = env.DB.prepare('UPDATE orders SET ' + sets.join(', ') + ' WHERE id = ?').bind(...vals);
-              const ret = await buildReturOrderStokStmts(env, auth, existing, id, updateOrderStmt, now, sebab);
-              if (ret.didRetur) {
-                await env.DB.batch([...ret.stmts, ...auditLogStmts]);
-                didReturBatch = true;
-                updatedMenusFromRetur = ret.updatedMenus || [];
-                preloadedFromRetur = ret.preloaded || null;
-              }
-              break;
+              await env.DB.batch([...ret.stmts.slice(1), ...auditLogStmts]);
             } catch (bErr) {
-              if (attempt === 0 && await tryAutoAddMissingColumns(env, bErr, 'UPDATE orders SET ' + sets.join(', '), 'orders')) {
-                continue;
-              }
+              const rollbackCols = cols.filter((c) => Object.prototype.hasOwnProperty.call(existing, c));
+              const rollbackSets = [...rollbackCols.map((c) => c + ' = ?'), 'updated_at = ?'];
+              const rollbackVals = [...rollbackCols.map((c) => existing[c]), String(existing.updated_at || now), id, auth.kode];
+              await d1Run(env, 'UPDATE orders SET ' + rollbackSets.join(', ') + ' WHERE id = ? AND kedai = ?', rollbackVals).catch(() => {});
               throw bErr;
             }
+            didReturBatch = true;
+            updatedMenusFromRetur = ret.updatedMenus || [];
+            preloadedFromRetur = ret.preloaded || null;
           }
         } else if (shouldLogBuang) {
           const sebabRaw = patch.sebab || String(raw?.sebab ?? body?.sebab ?? '').trim();
@@ -6417,37 +6450,14 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             const mRow = await getD1RowById(env, 'menus', mId);
             if (mRow) curStok = Number(mRow.stok) || 0;
           }
+          let claimRes = null;
           for (let attempt = 0; attempt < 2; attempt++) {
             try {
-              const updateOrderStmt = env.DB.prepare('UPDATE orders SET ' + sets.join(', ') + ' WHERE id = ?').bind(...vals);
-              const psStmt = preparePergerakanStok(env, {
-                kedai: auth.kode,
-                menuId: mId,
-                jenis: 'penyesuaian',
-                qty: 0,
-                stokSebelum: curStok,
-                stokSesudah: curStok,
-                sebab: ('Buang: ' + sebabRaw).slice(0, 200),
-                refJenis: 'batal_buang',
-                refId: id,
-                olehRole: actorRole,
-                olehNama: actorNama,
-                now,
-              });
-              const logDetail = (existing.menu || mId || id) + ' x' + (Number(existing.qty) || 0)
-                + ' • batal dari ' + curStatus + ' (buang, stok tidak kembali) • ' + sebabRaw
-                + ' • oleh ' + actorOlehStr + ' • ' + now;
-              const logStmt = prepareLogStok(env, {
-                kedai: auth.kode,
-                aksi: 'BATAL_BUANG',
-                detail: logDetail,
-                oleh: actorOlehStr,
-                dari: curStatus,
-                ke: 'batal',
-                now,
-              });
-              await env.DB.batch([updateOrderStmt, psStmt, logStmt, ...auditLogStmts]);
-              didReturBatch = true;
+              claimRes = await d1Run(
+                env,
+                "UPDATE orders SET " + sets.join(', ') + " WHERE id = ? AND kedai = ? AND status NOT IN ('selesai', 'batal') AND updated_at = ?",
+                [...vals, auth.kode, String(existing.updated_at || '')]
+              );
               break;
             } catch (bErr) {
               if (attempt === 0 && await tryAutoAddMissingColumns(env, bErr, 'UPDATE orders SET ' + sets.join(', '), 'orders')) {
@@ -6456,6 +6466,51 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
               throw bErr;
             }
           }
+          if (claimRes && claimRes.meta && Number(claimRes.meta.changes) === 0) {
+            const latestRow = await getD1RowById(env, 'orders', id);
+            return json({
+              ok: false,
+              code: 'ORDER_CONFLICT',
+              error: 'Order sudah diubah oleh pengguna lain. Silakan muat ulang dan coba lagi.',
+              row: latestRow || existing,
+            }, 409);
+          }
+          const psStmt = preparePergerakanStok(env, {
+            kedai: auth.kode,
+            menuId: mId,
+            jenis: 'penyesuaian',
+            qty: 0,
+            stokSebelum: curStok,
+            stokSesudah: curStok,
+            sebab: ('Buang: ' + sebabRaw).slice(0, 200),
+            refJenis: 'batal_buang',
+            refId: id,
+            olehRole: actorRole,
+            olehNama: actorNama,
+            now,
+          });
+          const logDetail = (existing.menu || mId || id) + ' x' + (Number(existing.qty) || 0)
+            + ' • batal dari ' + curStatus + ' (buang, stok tidak kembali) • ' + sebabRaw
+            + ' • oleh ' + actorOlehStr + ' • ' + now;
+          const logStmt = prepareLogStok(env, {
+            kedai: auth.kode,
+            aksi: 'BATAL_BUANG',
+            detail: logDetail,
+            oleh: actorOlehStr,
+            dari: curStatus,
+            ke: 'batal',
+            now,
+          });
+          try {
+            await env.DB.batch([psStmt, logStmt, ...auditLogStmts]);
+          } catch (bErr) {
+            const rollbackCols = cols.filter((c) => Object.prototype.hasOwnProperty.call(existing, c));
+            const rollbackSets = [...rollbackCols.map((c) => c + ' = ?'), 'updated_at = ?'];
+            const rollbackVals = [...rollbackCols.map((c) => existing[c]), String(existing.updated_at || now), id, auth.kode];
+            await d1Run(env, 'UPDATE orders SET ' + rollbackSets.join(', ') + ' WHERE id = ? AND kedai = ?', rollbackVals).catch(() => {});
+            throw bErr;
+          }
+          didReturBatch = true;
         }
         if (isCancelling && !shouldReturnStock && !shouldLogBuang) {
           auditLogStmts.push(
@@ -6474,11 +6529,11 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         let redeemClaimForUpdate = null;
         if (!didReturBatch) {
           if (updateRedeemPlan && isFinishing) {
-            // Atomic claim order dulu agar poin tidak terpotong bila order sudah lunas/batal
+            // Atomic claim order dulu agar poin tidak terpotong bila order sudah lunas/batal atau berubah
             const guardClaim = await d1Run(
               env,
-              "UPDATE orders SET " + sets.join(', ') + " WHERE id = ? AND kedai = ? AND status NOT IN ('selesai', 'batal')",
-              [...vals, auth.kode]
+              "UPDATE orders SET " + sets.join(', ') + " WHERE id = ? AND kedai = ? AND status NOT IN ('selesai', 'batal') AND updated_at = ?",
+              [...vals, auth.kode, String(existing.updated_at || '')]
             );
             if (!guardClaim || !guardClaim.meta || Number(guardClaim.meta.changes) === 0) {
               return json({
@@ -7593,7 +7648,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             [
               kasirVal,
               String(p.pricing.hargaUnit),
-              Math.round(p.pricing.snapHargaAsli),
+              roundSen(p.pricing.snapHargaAsli),
               p.pricing.discPersen,
               String(p.afterTotal),
               komSnap.komisi_staf_id,
@@ -8222,6 +8277,8 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         if (!kode || !paketRaw || tambahHari <= 0) {
           return json({ ok: false, error: 'kode_warung, paket, dan tambah_hari wajib valid.' }, 400);
         }
+        const auth = await verifyShopSession(request, env, kode, ['bos'], { allowBillingOnly: true });
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
         const lis = await findLicenseByKode(env, kode);
         if (!lis) return json({ ok: false, error: 'Kode warung tidak ditemukan: ' + kode }, 404);
         const isCabang = isCabangLicense(lis);
@@ -8316,7 +8373,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         if (!Object.prototype.hasOwnProperty.call(ADDON_PRICES_RM, jenisAddon)) {
           return json({ ok: false, error: 'Jenis add-on tidak valid: ' + jenisAddon }, 400);
         }
-        const auth = await verifyShopSession(request, env, kode, ['bos']);
+        const auth = await verifyShopSession(request, env, kode, ['bos'], { allowBillingOnly: true });
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
         const lis = await findLicenseByKode(env, kode);
         if (!lis) return json({ ok: false, error: 'Kode warung tidak ditemukan: ' + kode }, 404);
@@ -8406,7 +8463,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         if (!['perpanjang', 'addon'].includes(type) || !reqId || !kode) {
           return json({ ok: false, error: 'type, reqId, dan kode_warung wajib diisi.' }, 400);
         }
-        const auth = await verifyShopSession(request, env, kode, ['bos']);
+        const auth = await verifyShopSession(request, env, kode, ['bos'], { allowBillingOnly: true });
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
         const table = type === 'addon' ? 'addon_requests' : 'perpanjang_requests';
         const reqRow = await getD1RowById(env, table, reqId);
@@ -8476,7 +8533,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         let body = {}; try { body = await request.json(); } catch (_) {}
         const kode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         if (!kode) return json({ ok: false, error: 'kode_warung wajib diisi.' }, 400);
-        const auth = await verifyShopSession(request, env, kode, ['bos']);
+        const auth = await verifyShopSession(request, env, kode, ['bos'], { allowBillingOnly: true });
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
         const lis = await findLicenseByKode(env, kode);
         if (!lis) return json({ ok: false, error: 'Kode warung tidak ditemukan: ' + kode }, 404);

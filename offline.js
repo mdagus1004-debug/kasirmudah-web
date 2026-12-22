@@ -9,7 +9,7 @@
   var IDB_STORE = 'snapshots';
 
   var VALID_ORDER_TRANSITIONS = {
-    tunggu: ['baru', 'masak', 'siap', 'antar', 'selesai', 'batal'],
+    tunggu: ['baru', 'batal'],
     baru: ['masak', 'siap', 'antar', 'selesai', 'batal'],
     masak: ['siap', 'antar', 'selesai', 'batal'],
     siap: ['antar', 'selesai', 'batal'],
@@ -411,7 +411,7 @@
     var serverIsNewer = Boolean(baseMs > 0 && isFinite(baseMs) && serverMs > 0 && isFinite(serverMs) && serverMs > baseMs);
 
     if(!serverIsNewer){
-      await updateRowFn(col, id, data);
+      await updateRowFn(col, id, data, { expected_updated_at: serverTs || baseUpdatedAt || undefined });
       return { ok: true, applied: true };
     }
 
@@ -420,7 +420,7 @@
       var keys = Object.keys(data);
       var statusOnly = keys.length === 1 && keys[0] === 'status';
       if(statusOnly && isValidOrderTransition(serverRow.status, data.status)){
-        await updateRowFn(col, id, { status: data.status });
+        await updateRowFn(col, id, { status: data.status }, { expected_updated_at: serverTs || baseUpdatedAt || undefined });
         return { ok: true, applied: true, mergedStatus: true };
       }
     }

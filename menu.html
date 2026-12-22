@@ -951,7 +951,7 @@ async function kirimQrOrder(){
         status: 'tunggu',
         harga: String(item.harga),
         total: String(totalItem),
-        harga_asli: Math.round(Number(item.hAsli || item.harga) || 0),
+        harga_asli: Math.round((Number(item.hAsli || item.harga) || 0) * 100) / 100,
         diskon: Math.round(Number(item.diskon) || 0),
         pelayan: 'QR: ' + namaPemesan.slice(0, 30),
         kasir: '',

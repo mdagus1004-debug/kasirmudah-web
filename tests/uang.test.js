@@ -1926,7 +1926,7 @@ async function testWorkerProxyDanKeamanan() {
 
   const perpRes = await callWorker(worker, env, '/api/perpanjang/request', 'POST', {
     kode_warung: 'KM-PROXY-1', paket: 'RM 59 Bulanan', tier: 'RM 59', periode: 'bulanan', tambah_hari: 30, email_pembeli: 'owner@test.com',
-  });
+  }, bosHdr);
   assert.strictEqual(perpRes.status, 200);
   assert.ok(perpRes.body.row.$id);
   assert.ok(/^KM-\d{8}-001$/.test(perpRes.body.nomor_pesanan), 'First order must be KM-YYYYMMDD-001');
@@ -1939,7 +1939,8 @@ async function testWorkerProxyDanKeamanan() {
   }, admHdr);
   assert.strictEqual(approvePremature.status, 409);
 
-  // Unauthenticated payment/addon routes MUST return 401 (Audit Item 2)
+  // Unauthenticated payment/addon/perpanjang routes MUST return 401 (Audit Item 2)
+  assert.strictEqual((await callWorker(worker, env, '/api/perpanjang/request', 'POST', { kode_warung: 'KM-PROXY-1', paket: 'RM 59 Bulanan', tambah_hari: 30 })).status, 401);
   assert.strictEqual((await callWorker(worker, env, '/api/payment/status', 'POST', { kode_warung: 'KM-PROXY-1' })).status, 401);
   assert.strictEqual((await callWorker(worker, env, '/api/addon/request', 'POST', { kode_warung: 'KM-PROXY-1', jenis_addon: 'meja', jumlah_lama: 10, jumlah_baru: 15 })).status, 401);
   assert.strictEqual((await callWorker(worker, env, '/api/payment/submit-proof', 'POST', { type: 'perpanjang', reqId: perpRes.body.row.$id, kode_warung: 'KM-PROXY-1', jumlah_dibayar: 59, bukti_bayar: '' })).status, 401);
@@ -2824,10 +2825,19 @@ async function testIdrMasalah6() { // PERBAIKAN IDR: suite pengujian wajib 8 ske
   assert.strictEqual(adminLogin.status, 200);
   const hdr = { Authorization: 'Bearer ' + adminLogin.body.token };
 
+  const { createShopSession: cssIdr } = await getWorkerMod();
+  const bosHdrOf = async (kode) => ({ 'X-Shop-Token': await cssIdr(env, { kode_warung: kode, peran: 'bos', nama: 'BOS' }) });
+  const jktHdr = await bosHdrOf('KM-JKT-01');
+  const klHdr = await bosHdrOf('KM-KL-01');
+  const mksHdr = await bosHdrOf('KM-MKS-01');
+  const jypHdr = await bosHdrOf('KM-JYP-01');
+  const brnHdr = await bosHdrOf('KM-BRN-01');
+  const oldHdr = await bosHdrOf('KM-OLD-01');
+
   // Test 1: Toko Asia/Jakarta -> IDR, Rp 87.000, bayar 87000 diterima & tersimpan IDR
   const reqJkt = await callWorker(worker, env, '/api/perpanjang/request', 'POST', {
     kode_warung: 'KM-JKT-01', email_pembeli: 'jkt@test.com', paket: 'RM 29 Bulanan', tier: 'RM 29', periode: 'bulanan', tambah_hari: 30,
-  });
+  }, jktHdr);
   assert.strictEqual(reqJkt.status, 200);
   assert.strictEqual(reqJkt.body.mata_uang, 'IDR');
   assert.strictEqual(reqJkt.body.harga_paket, 29);
@@ -2839,15 +2849,6 @@ async function testIdrMasalah6() { // PERBAIKAN IDR: suite pengujian wajib 8 ske
   assert.strictEqual(metaJktParsed.mata_uang, 'IDR');
   assert.strictEqual(metaJktParsed.harga_paket_tampilan, 87000);
 
-  const { createShopSession: cssIdr } = await getWorkerMod();
-  const bosHdrOf = async (kode) => ({ 'X-Shop-Token': await cssIdr(env, { kode_warung: kode, peran: 'bos', nama: 'BOS' }) });
-  const jktHdr = await bosHdrOf('KM-JKT-01');
-  const klHdr = await bosHdrOf('KM-KL-01');
-  const mksHdr = await bosHdrOf('KM-MKS-01');
-  const jypHdr = await bosHdrOf('KM-JYP-01');
-  const brnHdr = await bosHdrOf('KM-BRN-01');
-  const oldHdr = await bosHdrOf('KM-OLD-01');
-
   const proofJkt = await callWorker(worker, env, '/api/payment/submit-proof', 'POST', {
     type: 'perpanjang', reqId: jktReqId, kode_warung: 'KM-JKT-01', jumlah_dibayar: 87000, tanggal_bayar: tglHariIni, bukti_bayar: sampleProof,
   }, jktHdr);
@@ -2856,7 +2857,7 @@ async function testIdrMasalah6() { // PERBAIKAN IDR: suite pengujian wajib 8 ske
   // Test 3: Admin approve IDR benar (87000) berhasil; salah (50000) ditolak dengan pesan Rp
   const reqJktWrong = await callWorker(worker, env, '/api/perpanjang/request', 'POST', {
     kode_warung: 'KM-JKT-01', email_pembeli: 'jkt@test.com', paket: 'RM 29 Bulanan', tier: 'RM 29', periode: 'bulanan', tambah_hari: 30,
-  });
+  }, jktHdr);
   assert.strictEqual(reqJktWrong.status, 200);
   const jktWrongId = reqJktWrong.body.row.id;
   await callWorker(worker, env, '/api/payment/submit-proof', 'POST', {
@@ -2876,7 +2877,7 @@ async function testIdrMasalah6() { // PERBAIKAN IDR: suite pengujian wajib 8 ske
   // Test 2 & 4: Toko Asia/Kuala_Lumpur -> MYR, RM 29, bayar 29 diterima, salah ditolak dengan RM
   const reqKl = await callWorker(worker, env, '/api/perpanjang/request', 'POST', {
     kode_warung: 'KM-KL-01', email_pembeli: 'kl@test.com', paket: 'RM 29 Bulanan', tier: 'RM 29', periode: 'bulanan', tambah_hari: 30,
-  });
+  }, klHdr);
   assert.strictEqual(reqKl.status, 200);
   assert.strictEqual(reqKl.body.mata_uang, 'MYR');
   assert.strictEqual(reqKl.body.harga_paket_tampilan, 29);
@@ -2891,7 +2892,7 @@ async function testIdrMasalah6() { // PERBAIKAN IDR: suite pengujian wajib 8 ske
 
   const reqKlWrong = await callWorker(worker, env, '/api/perpanjang/request', 'POST', {
     kode_warung: 'KM-KL-01', email_pembeli: 'kl@test.com', paket: 'RM 29 Bulanan', tier: 'RM 29', periode: 'bulanan', tambah_hari: 30,
-  });
+  }, klHdr);
   const klWrongId = reqKlWrong.body.row.id;
   await callWorker(worker, env, '/api/payment/submit-proof', 'POST', {
     type: 'perpanjang', reqId: klWrongId, kode_warung: 'KM-KL-01', jumlah_dibayar: 15, tanggal_bayar: tglHariIni, bukti_bayar: sampleProof,
@@ -9992,15 +9993,15 @@ async function testAiResitOtomatisDanTelegramWebhook() {
           }),
         }),
       });
+      const { createShopSession: cssAi } = await getWorkerMod();
+      const autoTok = await cssAi(env, { kode_warung: 'KM-AUTO-1', peran: 'bos', nama: 'BOS' });
       const reqOrd = await callWorker(worker, env, '/api/perpanjang/request', 'POST', {
         kode_warung: 'KM-AUTO-1', email_pembeli: 'auto@test.com',
         paket: 'RM 29 Bulanan', tier: 'RM 29', periode: 'bulanan', tambah_hari: 30,
-      });
+      }, { 'X-Shop-Token': autoTok });
       assert.strictEqual(reqOrd.status, 200);
       const reqId = reqOrd.body.row.id;
 
-      const { createShopSession: cssAi } = await getWorkerMod();
-      const autoTok = await cssAi(env, { kode_warung: 'KM-AUTO-1', peran: 'bos', nama: 'BOS' });
       const waitPromises = [];
       const submitRes = await worker.fetch(
         new Request('https://kasirmudah.app/api/payment/submit-proof', {
@@ -10061,14 +10062,14 @@ async function testAiResitOtomatisDanTelegramWebhook() {
           }),
         }),
       });
+      const { createShopSession: cssAi2 } = await getWorkerMod();
+      const autoTok2 = await cssAi2(env, { kode_warung: 'KM-AUTO-1', peran: 'bos', nama: 'BOS' });
       const reqOrd = await callWorker(worker, env, '/api/perpanjang/request', 'POST', {
         kode_warung: 'KM-AUTO-1', email_pembeli: 'auto@test.com',
         paket: 'RM 29 Bulanan', tier: 'RM 29', periode: 'bulanan', tambah_hari: 30,
-      });
+      }, { 'X-Shop-Token': autoTok2 });
       const reqId = reqOrd.body.row.id;
       const waitPromises = [];
-      const { createShopSession: cssAi2 } = await getWorkerMod();
-      const autoTok2 = await cssAi2(env, { kode_warung: 'KM-AUTO-1', peran: 'bos', nama: 'BOS' });
       await worker.fetch(
         new Request('https://kasirmudah.app/api/payment/submit-proof', {
           method: 'POST',
@@ -10109,14 +10110,14 @@ async function testAiResitOtomatisDanTelegramWebhook() {
           }),
         }),
       });
+      const { createShopSession: cssAi3 } = await getWorkerMod();
+      const autoTok3 = await cssAi3(env, { kode_warung: 'KM-AUTO-1', peran: 'bos', nama: 'BOS' });
       const reqOrd = await callWorker(worker, env, '/api/perpanjang/request', 'POST', {
         kode_warung: 'KM-AUTO-1', email_pembeli: 'auto@test.com',
         paket: 'RM 29 Bulanan', tier: 'RM 29', periode: 'bulanan', tambah_hari: 30,
-      });
+      }, { 'X-Shop-Token': autoTok3 });
       const reqId = reqOrd.body.row.id;
       const waitPromises = [];
-      const { createShopSession: cssAi3 } = await getWorkerMod();
-      const autoTok3 = await cssAi3(env, { kode_warung: 'KM-AUTO-1', peran: 'bos', nama: 'BOS' });
       await worker.fetch(
         new Request('https://kasirmudah.app/api/payment/submit-proof', {
           method: 'POST',
@@ -10157,14 +10158,14 @@ async function testAiResitOtomatisDanTelegramWebhook() {
           }),
         }),
       });
+      const { createShopSession: cssAi4 } = await getWorkerMod();
+      const autoTok4 = await cssAi4(env, { kode_warung: 'KM-AUTO-1', peran: 'bos', nama: 'BOS' });
       const reqOrd = await callWorker(worker, env, '/api/perpanjang/request', 'POST', {
         kode_warung: 'KM-AUTO-1', email_pembeli: 'auto@test.com',
         paket: 'RM 29 Bulanan', tier: 'RM 29', periode: 'bulanan', tambah_hari: 30,
-      });
+      }, { 'X-Shop-Token': autoTok4 });
       const reqId = reqOrd.body.row.id;
       const waitPromises = [];
-      const { createShopSession: cssAi4 } = await getWorkerMod();
-      const autoTok4 = await cssAi4(env, { kode_warung: 'KM-AUTO-1', peran: 'bos', nama: 'BOS' });
       await worker.fetch(
         new Request('https://kasirmudah.app/api/payment/submit-proof', {
           method: 'POST',
@@ -10190,14 +10191,14 @@ async function testAiResitOtomatisDanTelegramWebhook() {
       const env = makeTestEnv({
         aiRunImpl: async () => { throw new Error('timeout_ai_simulasi'); },
       });
+      const { createShopSession: cssAi5 } = await getWorkerMod();
+      const autoTok5 = await cssAi5(env, { kode_warung: 'KM-AUTO-1', peran: 'bos', nama: 'BOS' });
       const reqOrd = await callWorker(worker, env, '/api/perpanjang/request', 'POST', {
         kode_warung: 'KM-AUTO-1', email_pembeli: 'auto@test.com',
         paket: 'RM 29 Bulanan', tier: 'RM 29', periode: 'bulanan', tambah_hari: 30,
-      });
+      }, { 'X-Shop-Token': autoTok5 });
       const reqId = reqOrd.body.row.id;
       const waitPromises = [];
-      const { createShopSession: cssAi5 } = await getWorkerMod();
-      const autoTok5 = await cssAi5(env, { kode_warung: 'KM-AUTO-1', peran: 'bos', nama: 'BOS' });
       const submitRes = await worker.fetch(
         new Request('https://kasirmudah.app/api/payment/submit-proof', {
           method: 'POST',
@@ -10234,14 +10235,14 @@ async function testAiResitOtomatisDanTelegramWebhook() {
           }),
         }),
       });
+      const { createShopSession: cssAiTg } = await getWorkerMod();
+      const tgTok = await cssAiTg(env, { kode_warung: 'KM-TG-1', peran: 'bos', nama: 'BOS' });
       const reqOrd = await callWorker(worker, env, '/api/perpanjang/request', 'POST', {
         kode_warung: 'KM-TG-1', email_pembeli: 'tg@test.com',
         paket: 'RM 29 Bulanan', tier: 'RM 29', periode: 'bulanan', tambah_hari: 30,
-      });
+      }, { 'X-Shop-Token': tgTok });
       const reqId = reqOrd.body.row.id;
       const waitPromises = [];
-      const { createShopSession: cssAiTg } = await getWorkerMod();
-      const tgTok = await cssAiTg(env, { kode_warung: 'KM-TG-1', peran: 'bos', nama: 'BOS' });
       await worker.fetch(
         new Request('https://kasirmudah.app/api/payment/submit-proof', {
           method: 'POST',
@@ -10309,7 +10310,7 @@ async function testAiResitOtomatisDanTelegramWebhook() {
       const reqOrd2 = await callWorker(worker, env, '/api/perpanjang/request', 'POST', {
         kode_warung: 'KM-TG-1', email_pembeli: 'tg@test.com',
         paket: 'RM 29 Bulanan', tier: 'RM 29', periode: 'bulanan', tambah_hari: 30,
-      });
+      }, { 'X-Shop-Token': tgTok });
       const reqId2 = reqOrd2.body.row.id;
       const wait2 = [];
       await worker.fetch(
@@ -10574,14 +10575,14 @@ async function testAiResitOtomatisDanTelegramWebhook() {
       const env = makeTestEnv({
         aiRunImpl: async () => ({ response: JSON.stringify(aiResult) }),
       });
+      const { createShopSession: cssStrict } = await getWorkerMod();
+      const strictTok = await cssStrict(env, { kode_warung: 'KM-AUTO-1', peran: 'bos', nama: 'BOS' });
       const reqOrd = await callWorker(worker, env, '/api/perpanjang/request', 'POST', {
         kode_warung: 'KM-AUTO-1', email_pembeli: 'auto@test.com',
         paket: 'RM 29 Bulanan', tier: 'RM 29', periode: 'bulanan', tambah_hari: 30,
-      });
+      }, { 'X-Shop-Token': strictTok });
       const reqId = reqOrd.body.row.id;
       const waitPromises = [];
-      const { createShopSession: cssStrict } = await getWorkerMod();
-      const strictTok = await cssStrict(env, { kode_warung: 'KM-AUTO-1', peran: 'bos', nama: 'BOS' });
       await worker.fetch(
         new Request('https://kasirmudah.app/api/payment/submit-proof', {
           method: 'POST',
@@ -13089,7 +13090,10 @@ async function testKuotaServerCabangDanPro() {
   assert.strictEqual(cb29Res.body.harga_tahunan, 250);
 
   // Tagihan & aktivasi cabang 99 (bahkan tanpa mengirim tier eksplisit) tetap pakai tier RM 99, harga RM 75, kuota RM 99
-  const pay99 = await callWorker(worker, env, '/api/perpanjang/request', 'POST', { kode_warung: cb99.kode_warung, paket: 'Aktivasi Cabang', tambah_hari: 30 });
+  const { createShopSession: cssCab } = await getWorkerMod();
+  const hCb99 = { 'X-Shop-Token': await cssCab(env, { kode_warung: cb99.kode_warung, peran: 'bos', nama: 'BOS' }) };
+  const hCb29 = { 'X-Shop-Token': await cssCab(env, { kode_warung: cb29.kode_warung, peran: 'bos', nama: 'BOS' }) };
+  const pay99 = await callWorker(worker, env, '/api/perpanjang/request', 'POST', { kode_warung: cb99.kode_warung, paket: 'Aktivasi Cabang', tambah_hari: 30 }, hCb99);
   assert.strictEqual(pay99.status, 200);
   assert.strictEqual(pay99.body.tier, 'RM 99');
   assert.strictEqual(pay99.body.harga_paket, 75);
@@ -13110,7 +13114,7 @@ async function testKuotaServerCabangDanPro() {
   assert.strictEqual(cb99After.katalog, 1);
 
   // Tagihan & aktivasi cabang 29 pakai harga RM 25 dan kuota RM 29
-  const pay29 = await callWorker(worker, env, '/api/perpanjang/request', 'POST', { kode_warung: cb29.kode_warung, paket: 'Aktivasi Cabang', tambah_hari: 30 });
+  const pay29 = await callWorker(worker, env, '/api/perpanjang/request', 'POST', { kode_warung: cb29.kode_warung, paket: 'Aktivasi Cabang', tambah_hari: 30 }, hCb29);
   assert.strictEqual(pay29.status, 200);
   assert.strictEqual(pay29.body.tier, 'RM 29');
   assert.strictEqual(pay29.body.harga_paket, 25);

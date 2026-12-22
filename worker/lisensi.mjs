@@ -286,6 +286,15 @@ function isLicenseSetupServer(lis) {
   return String(lis.status || '').trim().toLowerCase() === 'setup';
 }
 
+function isLicenseExpiredOnlyServer(lis, tz = 'Asia/Jakarta') {
+  if (!lis) return false;
+  if (lis.aktif !== true) return false;
+  if (isLicenseSetupServer(lis)) return false;
+  if (!lis.sampai_tanggal) return false;
+  const today = formatYmdInTz(new Date(), tz || 'Asia/Jakarta');
+  return String(lis.sampai_tanggal) < today;
+}
+
 function canSetupLicenseServer(lis, tz = 'Asia/Jakarta') {
   if (!lis) return false;
   return isLicenseSetupServer(lis) || isLicenseActiveServer(lis, tz);
@@ -350,6 +359,7 @@ export {
   sanitizeLicense,
   isKatalogEnabled,
   isLicenseActiveServer,
+  isLicenseExpiredOnlyServer,
   isLicenseSetupServer,
   canSetupLicenseServer,
   findLicenseByKode,
