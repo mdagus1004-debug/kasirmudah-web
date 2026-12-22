@@ -931,6 +931,13 @@ function makeBrowserEnv(overrides = {}) {
 }
 
 function loadScript(ctx, filename) {
+  if (filename === 'bahasa-core.js') {
+    for (const f of ['bahasa-core.js', 'lang-ms.js', 'lang-id.js', 'lang-en.js']) {
+      const c = fs.readFileSync(path.join(ROOT, f), 'utf8');
+      vm.runInNewContext(c, ctx, { filename: f });
+    }
+    return;
+  }
   const code = fs.readFileSync(path.join(ROOT, filename), 'utf8');
   vm.runInNewContext(code, ctx, { filename });
 }
@@ -1076,7 +1083,7 @@ function loadBootedModule(ctx, filename) {
 async function testPajakDanService() {
   const ctx = makeBrowserEnv();
   loadScript(ctx, 'license.js');
-  loadScript(ctx, 'bahasa.js');
+  loadScript(ctx, 'bahasa-core.js');
   ctx.setKodeWarung('KM-TAX-1');
   ctx.pilihMataUangCepat('RM', '2');
 
@@ -1121,7 +1128,7 @@ async function testPajakDanService() {
 async function testHargaDiskonDanSplitProportion() {
   const { ctx } = setupApiCtx();
   loadScript(ctx, 'license.js');
-  loadScript(ctx, 'bahasa.js');
+  loadScript(ctx, 'bahasa-core.js');
   loadBootedModule(ctx, 'kasir.js');
 
   const hd = ctx.hargaDiskon({ menu: 'Ayam Bakar', harga: 0, harga_asli: 15, diskon: 20, qty: 3 });
@@ -1162,7 +1169,7 @@ async function testHargaDiskonDanSplitProportion() {
 async function testUangFormatting() {
   const ctx = makeBrowserEnv();
   loadScript(ctx, 'license.js');
-  loadScript(ctx, 'bahasa.js');
+  loadScript(ctx, 'bahasa-core.js');
   ctx.setKodeWarung('KM-CUR-1');
 
   ctx.pilihMataUangCepat('Rp', '0');
@@ -1292,7 +1299,7 @@ async function testNotaIndukDanSplitMetaG() {
     },
   });
   loadScript(ctx, 'license.js');
-  loadScript(ctx, 'bahasa.js');
+  loadScript(ctx, 'bahasa-core.js');
   loadScript(ctx, 'offline.js');
   ctx.setKodeWarung('KM-NOTA-1');
   seedShopTokens(ctx, 'KM-NOTA-1');
@@ -1340,7 +1347,7 @@ async function testNotaIndukDanSplitMetaG() {
   });
   const kasirWrap = setupApiCtx({ tablesData });
   loadScript(kasirWrap.ctx, 'license.js');
-  loadScript(kasirWrap.ctx, 'bahasa.js');
+  loadScript(kasirWrap.ctx, 'bahasa-core.js');
   loadScript(kasirWrap.ctx, 'offline.js');
   kasirWrap.ctx.setKodeWarung('KM-NOTA-1');
   seedShopTokens(kasirWrap.ctx, 'KM-NOTA-1');
@@ -1397,7 +1404,7 @@ async function testAuditLogHematDanLockSelesaiDanArsip() {
 
   const kasirWrap = setupApiCtx({ tablesData: sharedTables });
   loadScript(kasirWrap.ctx, 'license.js');
-  loadScript(kasirWrap.ctx, 'bahasa.js');
+  loadScript(kasirWrap.ctx, 'bahasa-core.js');
   loadScript(kasirWrap.ctx, 'offline.js');
   kasirWrap.ctx.setKodeWarung('KM-AUD-1');
   seedShopTokens(kasirWrap.ctx, 'KM-AUD-1');
@@ -1432,7 +1439,7 @@ async function testAuditLogHematDanLockSelesaiDanArsip() {
   for (const mod of ['pelayan.js', 'dapur.js']) {
     const w = setupApiCtx({ tablesData: { ...sharedTables } });
     loadScript(w.ctx, 'license.js');
-    loadScript(w.ctx, 'bahasa.js');
+    loadScript(w.ctx, 'bahasa-core.js');
     loadScript(w.ctx, 'offline.js');
     w.ctx.setKodeWarung('KM-AUD-1');
     seedShopTokens(w.ctx, 'KM-AUD-1');
@@ -1445,7 +1452,7 @@ async function testAuditLogHematDanLockSelesaiDanArsip() {
 
   const bosWrap = setupApiCtx({ tablesData: sharedTables });
   loadScript(bosWrap.ctx, 'license.js');
-  loadScript(bosWrap.ctx, 'bahasa.js');
+  loadScript(bosWrap.ctx, 'bahasa-core.js');
   loadScript(bosWrap.ctx, 'offline.js');
   bosWrap.ctx.setKodeWarung('KM-AUD-1');
   seedShopTokens(bosWrap.ctx, 'KM-AUD-1');
@@ -1520,7 +1527,7 @@ async function testCsvExportKonsistensi() {
 
   const { ctx } = setupApiCtx({ tablesData });
   loadScript(ctx, 'license.js');
-  loadScript(ctx, 'bahasa.js');
+  loadScript(ctx, 'bahasa-core.js');
   loadScript(ctx, 'offline.js');
   ctx.setKodeWarung('KM-CSV-1');
   seedShopTokens(ctx, 'KM-CSV-1');
@@ -1581,7 +1588,7 @@ async function testSyncKonflikBackoffDanMutex() {
     },
   });
   loadScript(wrap.ctx, 'license.js');
-  loadScript(wrap.ctx, 'bahasa.js');
+  loadScript(wrap.ctx, 'bahasa-core.js');
   loadScript(wrap.ctx, 'offline.js');
   wrap.ctx.setKodeWarung('KM-SYNC-1');
   seedShopTokens(wrap.ctx, 'KM-SYNC-1');
@@ -2216,7 +2223,7 @@ async function testOtpTokenIdDanResetPinLupa() {
   ctx.alert = (msg) => alerts.push(String(msg));
   ctx.confirm = () => true;
   loadScript(ctx, 'license.js');
-  loadScript(ctx, 'bahasa.js');
+  loadScript(ctx, 'bahasa-core.js');
   loadScript(ctx, 'offline.js');
   loadScript(ctx, 'otp.js');
 
@@ -2350,7 +2357,7 @@ async function testBosDeviceQr() {
     },
   });
   loadScript(ctx, 'license.js');
-  loadScript(ctx, 'bahasa.js');
+  loadScript(ctx, 'bahasa-core.js');
   loadScript(ctx, 'offline.js');
   ctx.setKodeWarung('KM-DEV-1');
   seedShopTokens(ctx, 'KM-DEV-1');
@@ -2425,7 +2432,7 @@ async function testAlurPenuhL6L7L8L9() {
     regCtx.alert = () => {};
     regCtx.confirm = () => true;
     loadScript(regCtx, 'license.js');
-    loadScript(regCtx, 'bahasa.js');
+    loadScript(regCtx, 'bahasa-core.js');
     loadScript(regCtx, 'offline.js');
     loadScript(regCtx, 'otp.js');
 
@@ -2499,7 +2506,7 @@ async function testAlurPenuhL6L7L8L9() {
     pelCtx.alert = () => {};
     pelCtx.confirm = () => true;
     loadScript(pelCtx, 'license.js');
-    loadScript(pelCtx, 'bahasa.js');
+    loadScript(pelCtx, 'bahasa-core.js');
     loadScript(pelCtx, 'offline.js');
     pelCtx.setKodeWarung(KODE);
     pelCtx.kmSetShopToken(KODE, 'pelayan', pelLogin.body.token);
@@ -2519,7 +2526,7 @@ async function testAlurPenuhL6L7L8L9() {
     dapCtx.alert = () => {};
     dapCtx.confirm = () => true;
     loadScript(dapCtx, 'license.js');
-    loadScript(dapCtx, 'bahasa.js');
+    loadScript(dapCtx, 'bahasa-core.js');
     loadScript(dapCtx, 'offline.js');
     dapCtx.setKodeWarung(KODE);
     dapCtx.kmSetShopToken(KODE, 'dapur', dapLogin.body.token);
@@ -2538,7 +2545,7 @@ async function testAlurPenuhL6L7L8L9() {
     kasCtx.alert = () => {};
     kasCtx.confirm = () => true;
     loadScript(kasCtx, 'license.js');
-    loadScript(kasCtx, 'bahasa.js');
+    loadScript(kasCtx, 'bahasa-core.js');
     loadScript(kasCtx, 'offline.js');
     kasCtx.setKodeWarung(KODE);
     kasCtx.kmSetShopToken(KODE, 'kasir', kasLogin.body.token);
@@ -2556,7 +2563,7 @@ async function testAlurPenuhL6L7L8L9() {
     bosCtx.alert = (m) => bosAlerts.push(String(m));
     bosCtx.confirm = () => true;
     loadScript(bosCtx, 'license.js');
-    loadScript(bosCtx, 'bahasa.js');
+    loadScript(bosCtx, 'bahasa-core.js');
     loadScript(bosCtx, 'offline.js');
     loadScript(bosCtx, 'otp.js');
     bosCtx.setKodeWarung(KODE);
@@ -2972,7 +2979,7 @@ async function testIdrMasalah6() { // PERBAIKAN IDR: suite pengujian wajib 8 ske
   ];
   const lblEl = { textContent: '' };
   const perpCtx = {
-    window: { getKodeWarung: () => 'KM-JKT-01' },
+    window: { getKodeWarung: () => 'KM-JKT-01', kmSaatBahasaSiap: (fn) => fn() },
     localStorage: { getItem: (k) => (k === 'km_tz_KM-JKT-01' ? 'Asia/Jakarta' : '') },
     document: {
       getElementById: (id) => (id === 'labelMataUangJumlah' ? lblEl : { textContent: '', value: '', style: {} }),
@@ -3190,7 +3197,7 @@ async function testLicenseOfflineGuardDanDisplayOnly() {
     rCtx.localStorage.setItem('km_kode_warung', KODE);
     rCtx.localStorage.setItem('km_cache_lisensi_' + KODE, ctx.localStorage.getItem('km_cache_lisensi_' + KODE));
     loadScript(rCtx, 'license.js');
-    loadScript(rCtx, 'bahasa.js');
+    loadScript(rCtx, 'bahasa-core.js');
     loadScript(rCtx, 'offline.js');
     loadBootedModule(rCtx, scriptFile);
     await assert.rejects(() => rCtx[checkFnName](), /offline|tampilan/i, scriptFile + ' harus menolak akses mode offline display-only');
@@ -3232,7 +3239,7 @@ async function testDapurNoCachePolling5sBatalDanDeletedMenu() {
   wrap.ctx.document.getElementById = (id) => domEls[id] || null;
 
   loadScript(wrap.ctx, 'license.js');
-  loadScript(wrap.ctx, 'bahasa.js');
+  loadScript(wrap.ctx, 'bahasa-core.js');
   loadScript(wrap.ctx, 'offline.js');
   loadScript(wrap.ctx, 'subscribe.js');
   wrap.ctx.setKodeWarung(KODE);
@@ -3305,7 +3312,7 @@ async function testKasirPelayanVersiMenuStrukDanStatusBadge() {
     Object.defineProperty(ctx.navigator, 'onLine', { get: () => onlineFlag, configurable: true });
     ctx.document.getElementById = (id) => dom[id] || null;
     loadScript(ctx, 'license.js');
-    loadScript(ctx, 'bahasa.js');
+    loadScript(ctx, 'bahasa-core.js');
     loadScript(ctx, 'offline.js');
     ctx.setKodeWarung(KODE);
     ctx.kmSetShopToken(KODE, scriptFile === 'kasir.js' ? 'kasir' : 'pelayan', 'tok_test');
@@ -3435,7 +3442,7 @@ async function testBosOfflineRejectDanRedButtonError() {
   ctx.document.getElementById = (id) => inputs[id] || null;
   ctx.document.querySelector = (sel) => (sel === 'input[name="inMenuCaraStok"]:checked' ? { value: 'porsi' } : null);
   loadScript(ctx, 'license.js');
-  loadScript(ctx, 'bahasa.js');
+  loadScript(ctx, 'bahasa-core.js');
   loadScript(ctx, 'offline.js');
   ctx.setKodeWarung(KODE);
   ctx.kmSetShopToken(KODE, 'bos', 'tok_bos');
@@ -4028,7 +4035,7 @@ async function testServerSubscribeKedaiRoomLangkah2() {
 async function testClientSubscribeLangkah4() {
   // 1. Static checks: sw.js, 4 HTML files, and zero old polling timers in 4 role JS files
   const swSrc = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.ok(swSrc.includes("CACHE = 'kasirmudah-v25'"), 'sw.js wajib CACHE kasirmudah-v25');
+  assert.ok(swSrc.includes("CACHE = 'kasirmudah-v27'"), 'sw.js wajib CACHE kasirmudah-v27');
   assert.ok(swSrc.includes("'update.js?v=1'"), 'sw.js wajib precache update.js?v=1');
   assert.ok(swSrc.includes("'offline.js?v=3'"), 'sw.js wajib precache offline.js?v=3');
   assert.ok(swSrc.includes("'subscribe.js?v=3'"), 'sw.js wajib precache subscribe.js?v=3');
@@ -4038,10 +4045,10 @@ async function testClientSubscribeLangkah4() {
   assert.ok(swSrc.includes("url.pathname.startsWith('/api/')") && swSrc.includes('e.respondWith(fetch(e.request))'), 'sw.js /api/ harus tetap network-only');
 
   for (const [htmlFile, jsFile, bahasaFile] of [
-    ['kasir.html', 'kasir.js?v=13.2', 'bahasa.js?v=13.0'],
-    ['pelayan.html', 'pelayan.js?v=13.2', 'bahasa.js?v=13.0'],
-    ['dapur.html', 'dapur.js?v=13.2', 'bahasa.js?v=13.0'],
-    ['bos.html', 'bos.js?v=13.4', 'bahasa.js?v=13.0'],
+    ['kasir.html', 'kasir.js?v=13.2', 'bahasa-core.js?v=13.0'],
+    ['pelayan.html', 'pelayan.js?v=13.2', 'bahasa-core.js?v=13.0'],
+    ['dapur.html', 'dapur.js?v=13.2', 'bahasa-core.js?v=13.0'],
+    ['bos.html', 'bos.js?v=13.4', 'bahasa-core.js?v=13.0'],
   ]) {
     const html = fs.readFileSync(path.join(ROOT, htmlFile), 'utf8');
     assert.ok(html.includes('id="statusRealtime"'), `${htmlFile} wajib punya #statusRealtime`);
@@ -4425,7 +4432,7 @@ async function testClientSubscribeLangkah4() {
         },
       });
       loadScript(ctx, 'license.js');
-      loadScript(ctx, 'bahasa.js');
+      loadScript(ctx, 'bahasa-core.js');
       loadScript(ctx, 'offline.js');
       loadScript(ctx, 'subscribe.js');
       ctx.setKodeWarung(KODE);
@@ -4774,7 +4781,7 @@ async function testOfflineAntiDobelLangkah5() {
       ctx.playNotifBeep = () => {};
 
       loadScript(ctx, 'license.js');
-      loadScript(ctx, 'bahasa.js');
+      loadScript(ctx, 'bahasa-core.js');
       loadScript(ctx, 'offline.js');
       loadScript(ctx, 'subscribe.js');
       ctx.setKodeWarung(kode);
@@ -6327,7 +6334,7 @@ async function testRuangStokPutaran2() {
   const crossShop = await callWorker(worker, env, '/api/stok/tambah', 'POST', { menu_id: 'mn_s2_shopB', jumlah: 5, sebab: 'Cross' }, hBosA);
   assert.strictEqual(crossShop.status, 403, 'Bos A tidak boleh mengubah menu Warung B');
 
-  // 9. Cek UI bos.html, bahasa.js (3 bahasa), & fungsi Stok di bos.js tanpa merusak +Stok lama
+  // 9. Cek UI bos.html, bahasa-core.js + lang-*.js (3 bahasa), & fungsi Stok di bos.js tanpa merusak +Stok lama
   const bosHtml = fs.readFileSync(path.join(ROOT, 'bos.html'), 'utf8');
   const bosJs = fs.readFileSync(path.join(ROOT, 'bos.js'), 'utf8');
   assert.ok(bosHtml.includes('id="sideStok"') && bosHtml.includes('id="barStok"') && bosHtml.includes('id="bosStok"') && bosHtml.includes('id="modalStokBos"'));
@@ -6336,7 +6343,7 @@ async function testRuangStokPutaran2() {
   const bosWrap = setupApiCtx({ tablesData: {} });
   bosWrap.ctx.localStorage.setItem('bahasa_hp', 'en');
   loadScript(bosWrap.ctx, 'license.js');
-  loadScript(bosWrap.ctx, 'bahasa.js');
+  loadScript(bosWrap.ctx, 'bahasa-core.js');
   loadScript(bosWrap.ctx, 'offline.js');
   bosWrap.ctx.setKodeWarung(KODE_A);
   seedShopTokens(bosWrap.ctx, KODE_A);
@@ -6695,7 +6702,7 @@ async function testBahanDanRincianPutaran3() {
   assert.strictEqual((await callWorker(worker, env, '/api/bahan/tambah', 'POST', { bahan_id: 'bh_ayam', jumlah: 10, sebab: 'Cross' }, hBosB)).status, 403);
   assert.strictEqual((await callWorker(worker, env, '/api/rincian/list', 'POST', { menu_id: 'mn_p3_nasi' }, hBosB)).status, 403);
 
-  // 14. Riwayat bahan di /api/stok/riwayat + UI/helper bos.js & bos.html & bahasa.js
+  // 14. Riwayat bahan di /api/stok/riwayat + UI/helper bos.js & bos.html & bahasa-core.js + lang-*.js
   const riwBahan = await callWorker(worker, env, '/api/stok/riwayat', 'POST', { bahan_id: 'bh_ayam', batas: 10 }, hBosA);
   assert.strictEqual(riwBahan.status, 200);
   assert.ok(riwBahan.body.rows.length > 0 && riwBahan.body.rows.every((r) => r.bahan_id === 'bh_ayam' && r.nama_bahan === 'Ayam' && r.satuan_bahan === 'gram'));
@@ -6720,13 +6727,13 @@ async function testBahanDanRincianPutaran3() {
   assert.strictEqual(splitNasi.status, 200);
   assert.strictEqual(env.DB._tables.bahan.find((b) => b.id === 'bh_ayam').stok, 4200);
 
-  // Cek UI bos.html, bahasa.js (ms/id/en), & fungsi baru bos.js
+  // Cek UI bos.html, bahasa-core.js + lang-*.js (ms/id/en), & fungsi baru bos.js
   const bosHtml = fs.readFileSync(path.join(ROOT, 'bos.html'), 'utf8');
   assert.ok(bosHtml.includes('id="listBahanStok"') && bosHtml.includes('id="modalBahanBaruBos"') && bosHtml.includes('id="modalRincianBos"') && bosHtml.includes('id="rincianPreviewPorsi"'));
   const bosWrap = setupApiCtx({ tablesData: {} });
   bosWrap.ctx.localStorage.setItem('bahasa_hp', 'id');
   loadScript(bosWrap.ctx, 'license.js');
-  loadScript(bosWrap.ctx, 'bahasa.js');
+  loadScript(bosWrap.ctx, 'bahasa-core.js');
   loadScript(bosWrap.ctx, 'offline.js');
   bosWrap.ctx.setKodeWarung(KODE_A);
   seedShopTokens(bosWrap.ctx, KODE_A);
@@ -7028,7 +7035,7 @@ async function testMesinGrowPutaran4() {
     db.close();
   }
 
-  // Cek UI bos.html, bos.js, & 30 kunci baru bahasa.js (ms/id/en)
+  // Cek UI bos.html, bos.js, & 30 kunci baru bahasa-core.js + lang-*.js (ms/id/en)
   const bosHtml = fs.readFileSync(path.join(ROOT, 'bos.html'), 'utf8');
   for (const id of ['sideGrow', 'barGrow', 'bosGrow', 'btnRefreshGrow', 'growJamChart', 'growListTerlaris', 'growListStokHabis', 'growListStokMenipis', 'growListBahanMenipis', 'growListMenuSepi']) {
     assert.ok(bosHtml.includes(`id="${id}"`), 'bos.html missing #' + id);
@@ -7036,7 +7043,7 @@ async function testMesinGrowPutaran4() {
   const bosWrap = setupApiCtx({ tablesData: {} });
   bosWrap.ctx.localStorage.setItem('bahasa_hp', 'id');
   loadScript(bosWrap.ctx, 'license.js');
-  loadScript(bosWrap.ctx, 'bahasa.js');
+  loadScript(bosWrap.ctx, 'bahasa-core.js');
   loadScript(bosWrap.ctx, 'offline.js');
   bosWrap.ctx.setKodeWarung(KODE_A);
   seedShopTokens(bosWrap.ctx, KODE_A);
@@ -7569,7 +7576,7 @@ async function testMesinGrowSaranPutaran5() {
     dbOld.close();
   }
 
-  // 15. Cek UI bos.html, bos.js, & 25 kunci baru bahasa.js (ms/id/en)
+  // 15. Cek UI bos.html, bos.js, & 25 kunci baru bahasa-core.js + lang-*.js (ms/id/en)
   const bosHtml = fs.readFileSync(path.join(ROOT, 'bos.html'), 'utf8');
   const idxSaran = bosHtml.indexOf('id="growSaranCard"');
   const idxSummary = bosHtml.indexOf('id="growSummary"');
@@ -7581,7 +7588,7 @@ async function testMesinGrowSaranPutaran5() {
   const bosWrap = setupApiCtx({ tablesData: {} });
   bosWrap.ctx.localStorage.setItem('bahasa_hp', 'id');
   loadScript(bosWrap.ctx, 'license.js');
-  loadScript(bosWrap.ctx, 'bahasa.js');
+  loadScript(bosWrap.ctx, 'bahasa-core.js');
   loadScript(bosWrap.ctx, 'offline.js');
   bosWrap.ctx.setKodeWarung(KODE_A);
   seedShopTokens(bosWrap.ctx, KODE_A);
@@ -8271,21 +8278,21 @@ async function testMesinGrowAiPutaran6() {
     dbOld.close();
   }
 
-  // 12. Cek UI bos.html, sw.js cache bump, bos.js, & 18 kunci baru bahasa.js (ms/id/en)
+  // 12. Cek UI bos.html, sw.js cache bump, bos.js, & 18 kunci baru bahasa-core.js + lang-*.js (ms/id/en)
   const bosHtml = fs.readFileSync(path.join(ROOT, 'bos.html'), 'utf8');
   const iBrief = bosHtml.indexOf('id="growBriefingCard"');
   const iSaran = bosHtml.indexOf('id="growSaranCard"');
   const iWeek = bosHtml.indexOf('id="growMingguanCard"');
   assert.ok(iBrief > 0 && iSaran > iBrief && iWeek > iSaran, 'urutan growBriefingCard -> growSaranCard -> growMingguanCard');
-  assert.ok(bosHtml.includes('style.css?v=13.2') && bosHtml.includes('bahasa.js?v=13.0') && bosHtml.includes('bos.js?v=13.4'), 'bos.html ?v= dinaikkan');
+  assert.ok(bosHtml.includes('style.css?v=13.2') && bosHtml.includes('bahasa-core.js?v=13.0') && bosHtml.includes('bos.js?v=13.4'), 'bos.html ?v= dinaikkan');
 
   const swJs = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.ok(swJs.includes("kasirmudah-v25") && swJs.includes("'style.css?v=13.2'") && swJs.includes("'bahasa.js?v=13.0'") && swJs.includes("'bos.js?v=13.4'"), 'sw.js CACHE & CORE diperbarui');
+  assert.ok(swJs.includes("kasirmudah-v27") && swJs.includes("'style.css?v=13.2'") && swJs.includes("'bahasa-core.js?v=13.0'") && swJs.includes("'lang-ms.js?v=13.0'") && swJs.includes("'bos.js?v=13.4'"), 'sw.js CACHE & CORE diperbarui');
 
   const bosWrap = setupApiCtx({ tablesData: {} });
   bosWrap.ctx.localStorage.setItem('bahasa_hp', 'id');
   loadScript(bosWrap.ctx, 'license.js');
-  loadScript(bosWrap.ctx, 'bahasa.js');
+  loadScript(bosWrap.ctx, 'bahasa-core.js');
   loadScript(bosWrap.ctx, 'offline.js');
   bosWrap.ctx.setKodeWarung(K_A);
   seedShopTokens(bosWrap.ctx, K_A);
@@ -8682,7 +8689,7 @@ async function testMesinGrowSelectPutaran7() {
   assert.ok(iSel > 0 && iBr > iSel, 'growSelectCard berada di atas growBriefingCard');
 
   const bosWrap = setupApiCtx({ tablesData: {} });
-  loadScript(bosWrap.ctx, 'bahasa.js');
+  loadScript(bosWrap.ctx, 'bahasa-core.js');
   const kamus = bosWrap.ctx.window.KAMUS_KASIRMUDAH;
   const p7Keys = [
     'grow_select_judul', 'grow_select_paling_penting', 'grow_select_masuk', 'grow_select_tingkat',
@@ -8977,7 +8984,7 @@ async function testKunciPaketModeAwalDanDemoGrow() {
   assert.ok(adminHtml.includes('value="grow"'), 'admin_perpanjang.html memuat opsi add-on grow');
 
   const bosWrap = setupApiCtx({ tablesData: {} });
-  loadScript(bosWrap.ctx, 'bahasa.js');
+  loadScript(bosWrap.ctx, 'bahasa-core.js');
   const kamus = bosWrap.ctx.window.KAMUS_KASIRMUDAH;
   const gateKeys = [
     'grow_lock_badge', 'grow_lock_judul', 'grow_lock_desc', 'grow_lock_addon_lbl', 'grow_lock_paket_lbl',
@@ -10799,8 +10806,8 @@ async function testAiResitOtomatisDanTelegramWebhook() {
     assert.ok(/<h3(?:\s+[^>]*)?>1\. Pembayaran &amp; Upload Bukti Transfer<\/h3>/.test(tambahHtml), 'tambahan.html kotak bayar wajib bernomor 1.');
     assert.ok((tambahHtml + '\n' + bayarLisensiSrc).includes("grow: 'Fitur Grow + SELECT'"), 'tambahan.html wajib punya fallback grow');
 
-    const bahasaSrc = fs.readFileSync(path.join(__dirname, '..', 'bahasa.js'), 'utf8');
-    assert.ok(!bahasaSrc.includes("cabang_bayar_sec_tahunan:'2."), 'bahasa.js tidak boleh masih memakai prefix 2. pada judul tahunan cabang');
+    const bahasaSrc = ['bahasa-core.js', 'lang-ms.js', 'lang-id.js', 'lang-en.js'].map((f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8')).join('\n');
+    assert.ok(!bahasaSrc.includes("cabang_bayar_sec_tahunan:'2."), 'bahasa-core.js + lang-*.js tidak boleh masih memakai prefix 2. pada judul tahunan cabang');
 
     const bosHtml = fs.readFileSync(path.join(__dirname, '..', 'bos.html'), 'utf8');
     assert.ok(bosHtml.includes('Perpanjang / Riwayat Bayaran'), 'bos.html wajib punya pautan Perpanjang / Riwayat Bayaran');
@@ -10868,14 +10875,14 @@ async function testTahap2SatuanDanKonversi() {
   for (const u of ['gram', 'kilo', 'ml', 'liter', 'pcs', 'potong', 'biji']) {
     assert.ok(bosHtml.includes(`value="${u}"`), `Option ${u} wajib ada di #inBahanBaruSatuan`);
   }
-  const bahasaSrc = fs.readFileSync(path.join(ROOT, 'bahasa.js'), 'utf8');
-  assert.ok(!bahasaSrc.includes('g, ml, biji, ikat') && !bahasaSrc.includes('g, ml, pcs, bunch'), 'bahasa.js harus bersih dari placeholder lama');
+  const bahasaSrc = ['bahasa-core.js', 'lang-ms.js', 'lang-id.js', 'lang-en.js'].map((f) => fs.readFileSync(path.join(ROOT, f), 'utf8')).join('\n');
+  assert.ok(!bahasaSrc.includes('g, ml, biji, ikat') && !bahasaSrc.includes('g, ml, pcs, bunch'), 'bahasa-core.js + lang-*.js harus bersih dari placeholder lama');
 
   // Uji UI bos.js menolak satuan di luar daftar
   const bosWrap = setupApiCtx({ tablesData: {} });
   bosWrap.ctx.localStorage.setItem('bahasa_hp', 'id');
   loadScript(bosWrap.ctx, 'license.js');
-  loadScript(bosWrap.ctx, 'bahasa.js');
+  loadScript(bosWrap.ctx, 'bahasa-core.js');
   loadScript(bosWrap.ctx, 'offline.js');
   bosWrap.ctx.setKodeWarung(KODE);
   seedShopTokens(bosWrap.ctx, KODE);
@@ -11490,9 +11497,9 @@ async function testTahap3AturanStok() {
   assert.ok(dapurHtml.includes('id="modalKurangBahanDapur"') && dapurJs.includes('/api/bahan/kurang'));
   assert.ok(menuHtml.includes('/api/order/cek-stok') && menuHtml.includes('sesuaikanKeranjangTersediaQr') && menuHtml.includes('tinggal_sisa'));
 
-  // (o) 19 kunci baru bahasa.js ada di ms, id, en
+  // (o) 19 kunci baru bahasa-core.js + lang-*.js ada di ms, id, en
   const langWrap = setupApiCtx({ tablesData: {} });
-  loadScript(langWrap.ctx, 'bahasa.js');
+  loadScript(langWrap.ctx, 'bahasa-core.js');
   const tahap3Keys = [
     'peringatan_stok_kurang_lanjut', 'tombol_kurang_bahan', 'panel_kurang_bahan', 'jumlah_kurang',
     'kurang_bahan_berhasil', 'kurang_bahan_wajib_pos', 'alasan_rusak', 'alasan_tumpah',
@@ -11846,7 +11853,7 @@ async function testTahap4TukarCaraDanSemakPagi() {
   }
 
   const langWrap = setupApiCtx({ tablesData: {} });
-  loadScript(langWrap.ctx, 'bahasa.js');
+  loadScript(langWrap.ctx, 'bahasa-core.js');
   const tahap4Keys = [
     'tukar_cara_stok', 'pengesahan_tukar_ke_resep', 'pengesahan_tukar_ke_porsi',
     'isi_rincian_dulu', 'stok_porsi_awal', 'semak_pagi', 'buka_lagi', 'tetap_habis',
@@ -12380,8 +12387,8 @@ async function testVerifikasiKatalogDanStok() {
   assert.ok(['vk_gp_1', 'vk_gp_2'].every((id) => env.DB._tables.orders.find((o) => o.id === id).status === 'batal'));
   assert.strictEqual(env.DB._tables.bahan.find((b) => b.id === 'b_vk_ayam').stok, 250);
 
-  // (m) bahasa.js memuat istilah baru di ms, id, en sekaligus
-  const bahSrc = fs.readFileSync(path.join(ROOT, 'bahasa.js'), 'utf8');
+  // (m) bahasa-core.js + lang-*.js memuat istilah baru di ms, id, en sekaligus
+  const bahSrc = ['bahasa-core.js', 'lang-ms.js', 'lang-id.js', 'lang-en.js'].map((f) => fs.readFileSync(path.join(ROOT, f), 'utf8')).join('\n');
   for (const key of ['verifikasi_stok_kurang', 'verifikasi_tetap_menunggu', 'verifikasi_paksa_konfirmasi', 'verifikasi_dibatalkan_paksa', 'terima_grup', 'tolak_grup', 'nota_grup_tunggu', 'verifikasi_ditandai_habis']) {
     const count = (bahSrc.match(new RegExp(`\\b${key}\\s*:`, 'g')) || []).length;
     assert.strictEqual(count, 3, `(m) Key ${key} wajib ada di ms, id, dan en`);
@@ -12413,7 +12420,7 @@ async function testVerifikasiKatalogDanStok() {
   let confirmCalls = 0;
   kasWrap.ctx.confirm = () => { confirmCalls++; return true; };
   loadScript(kasWrap.ctx, 'license.js');
-  loadScript(kasWrap.ctx, 'bahasa.js');
+  loadScript(kasWrap.ctx, 'bahasa-core.js');
   loadScript(kasWrap.ctx, 'offline.js');
   kasWrap.ctx.setKodeWarung(KODE);
   seedShopTokens(kasWrap.ctx, KODE);
@@ -12771,7 +12778,7 @@ async function testAturanAddonPerTier() {
     return { ok: true, status: 200, json: async () => ({ ok: true, row: null }) };
   };
   loadScript(bosCtx, 'license.js');
-  loadScript(bosCtx, 'bahasa.js');
+  loadScript(bosCtx, 'bahasa-core.js');
   loadScript(bosCtx, 'offline.js');
   const KODE_BOS = 'KM-BOS-ADD';
   bosCtx.setKodeWarung(KODE_BOS);
@@ -13179,7 +13186,7 @@ async function testKuotaServerCabangDanPro() {
     return { ok: true, status: 200, json: async () => ({ ok: true, rows: [] }) };
   };
   loadScript(uiCtx, 'license.js');
-  loadScript(uiCtx, 'bahasa.js');
+  loadScript(uiCtx, 'bahasa-core.js');
   loadScript(uiCtx, 'offline.js');
   uiCtx.setKodeWarung('KM-Q-29');
   uiCtx.kmSetShopToken('KM-Q-29', 'bos', 'tok');
@@ -13501,7 +13508,7 @@ async function testHargaTotalOtoritatifDanSplit() {
     return { ok: true, status: 200, json: async () => ({ ok: true, rows: [] }) };
   };
   loadScript(kCtx, 'license.js');
-  loadScript(kCtx, 'bahasa.js');
+  loadScript(kCtx, 'bahasa-core.js');
   loadScript(kCtx, 'offline.js');
   kCtx.setKodeWarung(KODE);
   kCtx.kmSetShopToken(KODE, 'kasir', 'tok-ui');

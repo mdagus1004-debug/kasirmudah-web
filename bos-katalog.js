@@ -206,5 +206,9 @@ items.push({ judul: 'KATALOG - ' + mj.nama, sub: 'KATALOG • ' + mj.nama, url: 
 return items;
 };
 })();
-document.addEventListener('DOMContentLoaded', ()=>{ setTimeout(()=>{ syncJatahKatalog(); loadPengaturan(); }, 800); });
+if(typeof document !== 'undefined' && document.readyState === 'loading'){
+  document.addEventListener('DOMContentLoaded', ()=>{ setTimeout(()=>{ syncJatahKatalog(); loadPengaturan(); }, 800); });
+} else {
+  setTimeout(()=>{ syncJatahKatalog(); loadPengaturan(); }, 800);
+}
 setTimeout(()=>{ syncJatahKatalog(); loadPengaturan(); }, 2000);

@@ -151,7 +151,7 @@ function addDays(ymd, delta) {
 }
 
 function loadBahasaKamus() {
-  const code = fs.readFileSync(path.join(ROOT, 'bahasa.js'), 'utf8');
+  const code = ['bahasa-core.js', 'lang-ms.js', 'lang-id.js', 'lang-en.js'].map((f) => fs.readFileSync(path.join(ROOT, f), 'utf8')).join('\n');
   let captured = null;
   const patched = code.replace(
     'function T(kunci){',

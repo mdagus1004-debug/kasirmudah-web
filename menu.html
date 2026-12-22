@@ -228,7 +228,7 @@
 </div>
 
 <script src="license.js?v=10.0"></script>
-<script src="bahasa.js?v=13.0"></script>
+<script src="bahasa-core.js?v=13.0"></script>
 <script src="update.js?v=1"></script>
 <script>
 window.KM_IS_KATALOG_PAGE = true;
@@ -707,7 +707,19 @@ try{
 }catch(e){ qrCart = []; }
 function simpanQrCart(){ try{ localStorage.setItem('km_qrcart_' + KODE, JSON.stringify(qrCart)); }catch(e){} }
 
-function setLang(l){ try{ localStorage.setItem('bahasa_hp', l); localStorage.setItem('bahasa_manual', '1'); }catch(_){} if(window.setBahasa) window.setBahasa(l); document.querySelectorAll('.store-lang button').forEach(b=>b.classList.remove('on')); let b=document.getElementById('btn-'+l); if(b) b.classList.add('on'); renderMenu(); renderPesanan(); }
+async function setLang(l){
+  if(window.setBahasa){
+    try{
+      var res = await window.setBahasa(l);
+      if(!res || res.ok === false) return;
+    }catch(_){ return; }
+  } else {
+    try{ localStorage.setItem('bahasa_hp', l); localStorage.setItem('bahasa_manual', '1'); }catch(_){}
+  }
+  document.querySelectorAll('.store-lang button').forEach(b=>b.classList.remove('on'));
+  let b=document.getElementById('btn-'+l); if(b) b.classList.add('on');
+  renderMenu(); renderPesanan();
+}
 function toggleSembunyi(){ sembunyiHabis=!sembunyiHabis; document.getElementById('btnSembunyi').innerText=sembunyiHabis ? TT('sembunyi_habis_on','Sembunyikan Habis: ON') : TT('sembunyi_habis_off','Sembunyikan Habis: OFF'); renderMenu(); }
 function toggleBayar(){ let el=document.getElementById('bayarBox'); el.style.display=el.style.display==='block'?'none':'block'; }
 function salinRek(){
@@ -1374,13 +1386,11 @@ function startPush(){
     mulaiPollingStatus();
   }
 }
-(function(){
-  let lang = localStorage.getItem('bahasa_hp') || 'ms';
+window.kmSaatBahasaSiap(async function(){
+  let lang = (typeof window.getBahasa === 'function' ? window.getBahasa() : (localStorage.getItem('bahasa_hp') || 'ms'));
   document.querySelectorAll('.store-lang button').forEach(b=>b.classList.remove('on'));
   let b=document.getElementById('btn-'+lang); if(b) b.classList.add('on');
   if(typeof window.terapkanTerjemahanOtomatis === 'function') window.terapkanTerjemahanOtomatis();
-})();
-(async function(){
   if(!KODE){ location.href='masuk.html'; return; }
   document.getElementById('lockKode').innerText=KODE;
   try{ LISENSI=await window.cekLisensi(KODE); }catch(e){ LISENSI=null; }
@@ -1426,7 +1436,7 @@ function startPush(){
       }
     }catch(_){}
   }
-})();
+});
 window.__kmPageBusy = function(){
   if(Array.isArray(qrCart) && qrCart.length > 0) return { busy: true, reason: 'keranjang_menu_berisi' };
   return { busy: false };

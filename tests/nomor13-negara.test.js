@@ -346,7 +346,7 @@ async function runTests() {
   });
 
   t('8. Format tanggal/jam tampilan ikut bahasa yang dipilih & UI negara tersedia di BOS', async () => {
-    const bahasaCode = fs.readFileSync(path.join(ROOT, 'bahasa.js'), 'utf8');
+    const bahasaCode = ['bahasa-core.js', 'lang-ms.js', 'lang-id.js', 'lang-en.js'].map((f) => fs.readFileSync(path.join(ROOT, f), 'utf8')).join('\n');
     const store = { bahasa_hp: 'ms' };
     const ctx = {
       window: {},

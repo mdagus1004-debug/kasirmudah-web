@@ -286,8 +286,8 @@ async function run() {
     assert.strictEqual(txMy.pajakNilai, 6);
     assert.strictEqual(txMy.totalAkhir, 106);
 
-    // bahasa.js getLabelPajak (ID -> Pajak Restoran, MY -> SST)
-    const bahasaSrc = fs.readFileSync(path.join(ROOT, 'bahasa.js'), 'utf8');
+    // bahasa-core.js + lang-*.js getLabelPajak (ID -> Pajak Restoran, MY -> SST)
+    const bahasaSrc = ['bahasa-core.js', 'lang-ms.js', 'lang-id.js', 'lang-en.js'].map((f) => fs.readFileSync(path.join(ROOT, f), 'utf8')).join('\n');
     const storage = new Map();
     const bCtx = {
       window: {},

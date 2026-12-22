@@ -454,8 +454,8 @@ async function main() {
     assert(bosJs.includes('s.keluar_supplier'));
     assert(bosJs.includes('s.keluar_biaya'));
 
-    // Check bahasa.js has all new keys in ms, id, en
-    const bahasaCode = fs.readFileSync(path.join(ROOT, 'bahasa.js'), 'utf8');
+    // Check bahasa-core.js + lang-*.js have all new keys in ms, id, en
+    const bahasaCode = ['bahasa-core.js', 'lang-ms.js', 'lang-id.js', 'lang-en.js'].map((f) => fs.readFileSync(path.join(ROOT, f), 'utf8')).join('\n');
     const sandbox = {
       window: {},
       localStorage: { getItem: () => 'id', setItem: () => {} },

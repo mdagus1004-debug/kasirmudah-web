@@ -351,7 +351,7 @@ function setupEnv({ apply0009 = true } = {}) {
   assert.strictEqual(psBatal.length, 3); // 2 dari nota #1 + 1 dari nota #2
   console.log('PASS: 5. Pembatalan nota berurutan maupun tidak berurutan memulihkan stok, harga beli (termasuk NULL), modal resep, dan riwayat stok');
 
-  // 9. Sanity UI bos.html, bos.js, dan kamus bahasa.js (ms/id/en)
+  // 9. Sanity UI bos.html, bos.js, dan kamus bahasa-core.js + lang-*.js (ms/id/en)
   const bosHtml = fs.readFileSync(path.join(ROOT, 'bos.html'), 'utf8');
   const bosJs = fs.readFileSync(path.join(ROOT, 'bos.js'), 'utf8');
   assert.ok(bosHtml.includes('id="supplierBosCard"') && bosHtml.includes('id="pembelianBosCard"'));
@@ -361,7 +361,7 @@ function setupEnv({ apply0009 = true } = {}) {
   const win = { localStorage: { getItem: () => null, setItem: () => {} }, location: {}, addEventListener: () => {} };
   const ctx = { window: win, localStorage: win.localStorage, document: { readyState: 'loading', addEventListener: () => {}, querySelectorAll: () => [], getElementById: () => null }, fetch: () => Promise.resolve({ ok: false }), console, setTimeout, clearTimeout };
   vm.createContext(ctx);
-  vm.runInContext(fs.readFileSync(path.join(ROOT, 'bahasa.js'), 'utf8'), ctx);
+  for (const f of ['bahasa-core.js', 'lang-ms.js', 'lang-id.js', 'lang-en.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), ctx, { filename: f });
   const K = win.KAMUS_KASIRMUDAH;
   const supPmbKeys = Object.keys(K.id).filter((k) => k.startsWith('sup_') || k.startsWith('pmb_'));
   assert.ok(supPmbKeys.length >= 50, 'Kunci sup_* dan pmb_* lengkap');
@@ -370,7 +370,7 @@ function setupEnv({ apply0009 = true } = {}) {
     assert.ok(K.id[k] && String(K.id[k]).trim(), `id missing ${k}`);
     assert.ok(K.en[k] && String(K.en[k]).trim(), `en missing ${k}`);
   }
-  console.log(`PASS: 6. UI BOS & kamus bahasa.js lengkap (${supPmbKeys.length} kunci sup_*/pmb_* di ms/id/en)`);
+  console.log(`PASS: 6. UI BOS & kamus bahasa-core.js + lang-*.js lengkap (${supPmbKeys.length} kunci sup_*/pmb_* di ms/id/en)`);
 
   console.log('HASIL paket4-supplier-pembelian: 6/6 lulus');
 })().catch((err) => {

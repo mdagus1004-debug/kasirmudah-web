@@ -154,7 +154,7 @@ function setupEnv({ apply0011 = true } = {}) {
 }
 
 function loadBahasaKamus() {
-  const code = fs.readFileSync(path.join(ROOT, 'bahasa.js'), 'utf8');
+  const code = ['bahasa-core.js', 'lang-ms.js', 'lang-id.js', 'lang-en.js'].map((f) => fs.readFileSync(path.join(ROOT, f), 'utf8')).join('\n');
   const patched = code.replace(
     'function T(kunci){',
     'window.__CAPTURE_KAMUS = KAMUS;\n  function T(kunci){'

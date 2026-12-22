@@ -388,7 +388,7 @@ async function runTests() {
 
     // UI sanity checks
     const bosHtml = fs.readFileSync(path.join(ROOT, 'bos.html'), 'utf8');
-    const bahasaJs = fs.readFileSync(path.join(ROOT, 'bahasa.js'), 'utf8');
+    const bahasaJs = ['bahasa-core.js', 'lang-ms.js', 'lang-id.js', 'lang-en.js'].map((f) => fs.readFileSync(path.join(ROOT, f), 'utf8')).join('\n');
     assert.ok(bosHtml.includes('id="laporanBatalCard"'));
     assert.ok(bosHtml.includes('id="batalPerAlasanList"'));
     assert.ok(bosHtml.includes('id="batalPerStafList"'));

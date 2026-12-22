@@ -228,6 +228,7 @@ function createMenuTab(menuScript, { kode, meja, lock, fetchHook, clock }) {
   ctx.window.syncPajakDariServer = async () => {};
   ctx.window.syncMenuVarianDariServer = async () => {};
   ctx.window.terapkanTerjemahanOtomatis = () => {};
+  ctx.window.kmSaatBahasaSiap = (fn) => fn();
   ctx.window.getMenuVarianList = () => [];
   ctx.window.getQuickNotes = () => ['Pedas', 'Tanpa Es'];
   ctx.window.hitungPajakDanService = (sub) => ({ servicePersen: 0, serviceNilai: 0, pajakPersen: 0, pajakLabel: 'Pajak Restoran', pajakNilai: 0, termasukPajak: false, totalAkhir: sub });

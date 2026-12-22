@@ -145,7 +145,7 @@ async function loginRole(worker, env, kode, role, pin) {
 }
 
 function loadKamus() {
-  const src = fs.readFileSync(path.join(ROOT, 'bahasa.js'), 'utf8');
+  const src = ['bahasa-core.js', 'lang-ms.js', 'lang-id.js', 'lang-en.js'].map((f) => fs.readFileSync(path.join(ROOT, f), 'utf8')).join('\n');
   const ctx = {
     window: {},
     localStorage: { getItem: () => 'ms', setItem: () => {} },

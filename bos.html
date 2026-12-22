@@ -1675,7 +1675,7 @@
 <script src="license.js?v=10.0"></script>
 <script src="otp.js"></script>
 <script src="offline.js?v=3"></script>
-<script src="bahasa.js?v=13.0"></script>
+<script src="bahasa-core.js?v=13.0"></script>
 <script src="subscribe.js?v=3"></script>
 <script>
 function pilihDashTabBos(t){
@@ -1730,11 +1730,18 @@ function gantiTabBos(t){
 function pilihMenuBos(t){ gantiTabBos(t); }
 function tutupStart(){}
 async function setBahasa3(b){
-  localStorage.setItem('bahasa_hp', b);
-  if(typeof window.simpanBahasaBosKeServer === 'function'){
-    try{ await window.simpanBahasaBosKeServer(b); }catch(e){}
+  if(window.setBahasa){
+    try{
+      var res = await window.setBahasa(b, { noReload: true });
+      if(!res || res.ok === false) return;
+      if(typeof window.simpanBahasaBosKeServer === 'function'){
+        try{ await window.simpanBahasaBosKeServer(b); }catch(e){}
+      }
+      location.reload();
+      return;
+    }catch(e){}
   }
-  if(window.setBahasa){ try{ window.setBahasa(b); return; }catch(e){} }
+  localStorage.setItem('bahasa_hp', b);
   location.reload();
 }
 function getMataUangBos(){
@@ -1817,8 +1824,6 @@ function logoutBos(){
   }catch(e){}
   window.location.href='masuk.html';
 }
-document.addEventListener('DOMContentLoaded', tampilMataUangBos);
-tampilMataUangBos();
 </script>
 <script>
 function terjemahBos(){
@@ -1826,10 +1831,10 @@ function terjemahBos(){
     if(typeof window.terapkanTerjemahanOtomatis === 'function') window.terapkanTerjemahanOtomatis();
   }catch(e){}
 }
-document.addEventListener('DOMContentLoaded', terjemahBos);
-terjemahBos();
+window.kmMuatSetelahBahasa(['bos.js?v=13.4', 'bos-katalog.js?v=13.0'], function(){
+  tampilMataUangBos();
+  terjemahBos();
+});
 </script>
-<script src="bos.js?v=13.4"></script>
-<script src="bos-katalog.js?v=13.0"></script>
 <script src="update.js?v=1"></script>
 </body></html>

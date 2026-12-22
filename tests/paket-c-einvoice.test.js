@@ -172,7 +172,7 @@ function parseCsvRows(csvText) {
 }
 
 function loadKamus() {
-  const src = fs.readFileSync(path.join(ROOT, 'bahasa.js'), 'utf8');
+  const src = ['bahasa-core.js', 'lang-ms.js', 'lang-id.js', 'lang-en.js'].map((f) => fs.readFileSync(path.join(ROOT, f), 'utf8')).join('\n');
   const ctx = {
     window: {},
     localStorage: { getItem: () => 'ms', setItem: () => {} },
@@ -522,7 +522,7 @@ async function run() {
   }
   console.log('✓ TES 4 lulus: ekspor CSV templat resmi MyInvois (MY) & Coretax (ID)');
 
-  // TES 5: Terjemahan bahasa.js & elemen UI bos.html
+  // TES 5: Terjemahan bahasa-core.js + lang-*.js & elemen UI bos.html
   const kamus = loadKamus();
   const einvKeys = Object.keys(kamus.id).filter((k) => k.startsWith('einv_'));
   for (const k of einvKeys) {
@@ -550,7 +550,7 @@ async function run() {
   ]) {
     assert.ok(bosHtml.includes(`id="${id}"`), `Elemen #${id} wajib ada di bos.html`);
   }
-  console.log('✓ TES 5 lulus: bahasa.js (ms/id/en) & elemen UI bos.html lengkap');
+  console.log('✓ TES 5 lulus: bahasa-core.js + lang-*.js (ms/id/en) & elemen UI bos.html lengkap');
   console.log('=== SEMUA TES PAKET C E-INVOICE LULUS (5/5) ===');
 }
 

@@ -115,7 +115,7 @@
 </div></div></div></div>
 
 <script src="license.js?v=10.0"></script>
-<script src="bahasa.js?v=13.0"></script>
+<script src="bahasa-core.js?v=13.0"></script>
 <script src="update.js?v=1"></script>
 <script src="bayar-lisensi.js?v=1"></script>
 <script>
@@ -349,7 +349,7 @@ async function ajukan(event, jenisDb, jumlah, labelKey, hargaLabel, hargaRmArg){
   }
 }
 
-(async function(){ // PERBAIKAN IDR: ubah IIFE jadi async untuk deteksi mata uang saat load
+window.kmSaatBahasaSiap(async function(){ // PERBAIKAN IDR: tunggu kamus bahasa siap & deteksi mata uang saat load
   var k = window.getKodeWarung();
   document.getElementById('kode').textContent = k || '-';
   if(!k) {
@@ -361,7 +361,7 @@ async function ajukan(event, jenisDb, jumlah, labelKey, hargaLabel, hargaRmArg){
   updateSemuaHargaTampilan(); // PERBAIKAN IDR: perbarui semua harga add-on
   muatTierTambahan();
   await muatStatusPembayaran({ autoOpenPending: true });
-})();
+});
 
 async function cekLagi(event){
   var kode = ambilKodeAktif();

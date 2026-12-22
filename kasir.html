@@ -290,10 +290,10 @@
 
 <script src="license.js?v=10.0"></script>
 <script src="offline.js?v=3"></script>
-<script src="bahasa.js?v=13.0"></script>
+<script src="bahasa-core.js?v=13.0"></script>
 <script src="subscribe.js?v=3"></script>
 <script>
-function setBahasa3(b){ localStorage.setItem('bahasa_hp', b); localStorage.setItem('bahasa_manual', '1'); if(window.setBahasa){ try{ window.setBahasa(b); return; }catch(e){} } location.reload(); }
+function setBahasa3(b){ if(window.setBahasa){ try{ return window.setBahasa(b); }catch(e){} } localStorage.setItem('bahasa_hp', b); localStorage.setItem('bahasa_manual', '1'); location.reload(); }
 function tampilKasir(){
   var sel=document.getElementById('pilihBahasaKasir'); if(sel) sel.value=localStorage.getItem('bahasa_hp')||'ms';
   var s=''; var sen='2';
@@ -326,9 +326,7 @@ function terjemahKasir(){
     if(typeof window.terapkanTerjemahanOtomatis === 'function') window.terapkanTerjemahanOtomatis();
   }catch(e){}
 }
-document.addEventListener('DOMContentLoaded', function(){ tampilKasir(); terjemahKasir(); });
-tampilKasir(); terjemahKasir();
+window.kmMuatSetelahBahasa(['kasir.js?v=13.2'], function(){ tampilKasir(); terjemahKasir(); });
 </script>
-<script src="kasir.js?v=13.2"></script>
 <script src="update.js?v=1"></script>
 </body></html>

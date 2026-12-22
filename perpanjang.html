@@ -107,7 +107,7 @@
 <a href="bos.html" class="back-dash-link" data-i18n="byr_kembali_dash">&larr; Kembali ke Dashboard</a>
 </div></div></div></div>
 <script src="license.js?v=10.0"></script>
-<script src="bahasa.js?v=13.0"></script>
+<script src="bahasa-core.js?v=13.0"></script>
 <script src="update.js?v=1"></script>
 <script src="bayar-lisensi.js?v=1"></script>
 <script>
@@ -319,7 +319,7 @@ async function muatInfoTokoDanModeCabang(k){
   }
 }
 
-(async function(){
+window.kmSaatBahasaSiap(async function(){
   simpanDefaultPlans();
   var k = window.getKodeWarung();
   var kodeEl = document.getElementById('kode');
@@ -333,7 +333,7 @@ async function muatInfoTokoDanModeCabang(k){
   await deteksiMataUangToko(); // PERBAIKAN IDR: deteksi mata uang toko saat load
   updateSemuaHargaTampilan(); // PERBAIKAN IDR: perbarui semua tampilan harga paket
   await muatStatusPembayaran({ autoOpenPending: true });
-})();
+});
 
 async function cekLagi(event){
   var kode = ambilKodeAktif();

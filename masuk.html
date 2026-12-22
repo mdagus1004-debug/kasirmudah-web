@@ -115,8 +115,20 @@ function updateBoxPin(){
   document.getElementById('boxPinBos').style.display = show ? 'block' : 'none';
 }
 
+var _prefetchedBahasaMasuk = {};
+function prefetchBahasaMasuk(b){
+  try{
+    if(b !== 'ms' && b !== 'id' && b !== 'en') b = 'ms';
+    if(_prefetchedBahasaMasuk[b]) return;
+    if(typeof navigator !== 'undefined' && navigator.onLine === false) return;
+    if(typeof fetch !== 'function') return;
+    _prefetchedBahasaMasuk[b] = true;
+    Promise.resolve(fetch('lang-' + b + '.js?v=13.0', { credentials: 'same-origin' })).catch(function(){});
+  }catch(_){}
+}
 function tukarBahasaMasuk(b){
   localStorage.setItem('bahasa_hp', b);
+  prefetchBahasaMasuk(b);
   var t = TEKS_MASUK[b] || TEKS_MASUK.ms;
   var p = PERAN_LABEL[b] || PERAN_LABEL.ms;
   document.getElementById('t-eyebrow').textContent = t.eyebrow;
@@ -349,6 +361,7 @@ async function verifikasi(){
 
 pilihPeran(peranDipilih);
 tukarBahasaMasuk(localStorage.getItem('bahasa_hp') || 'ms');
+prefetchBahasaMasuk(localStorage.getItem('bahasa_hp') || 'ms');
 updateBoxPin();
 window.__kmPageBusy = function(){
   if(_busy) return { busy: true, reason: 'sedang_masuk_atau_daftar' };
