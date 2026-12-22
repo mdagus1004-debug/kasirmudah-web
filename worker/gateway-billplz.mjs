@@ -153,6 +153,21 @@ function parseWebhookEvent(payload) {
   };
 }
 
+async function fetchStatus({ apiKey, mode, providerTxId }) {
+  const billId = String(providerTxId || '').trim();
+  if (!apiKey || !billId) return null;
+  const authHeader = 'Basic ' + btoa(apiKey + ':');
+  const res = await fetch(getBaseUrl(mode) + '/bills/' + encodeURIComponent(billId), {
+    method: 'GET',
+    headers: { Authorization: authHeader, Accept: 'application/json' },
+  });
+  if (!res.ok) return null;
+  let data = null;
+  try { data = await res.json(); } catch (_) { return null; }
+  if (!data || typeof data !== 'object') return null;
+  return parseWebhookEvent(data);
+}
+
 export {
   buildBillplzSignatureSource,
   parseBillplzAmountToSen,
@@ -160,4 +175,5 @@ export {
   extractPaymentRef,
   verifyWebhook,
   parseWebhookEvent,
+  fetchStatus,
 };

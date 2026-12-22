@@ -1620,8 +1620,8 @@ function getMataUangBos(){
   }catch(e){ return {simbol:'',sen:'2'}; }
 }
 function pilihMataUangCepatBos(simbol, sen){
-  document.getElementById('mataUangSimbol').value = simbol;
-  document.getElementById('mataUangSen').value = sen;
+  var elS = document.getElementById('mataUangSimbol'); if(elS) elS.value = simbol;
+  var elSen = document.getElementById('mataUangSen'); if(elSen) elSen.value = sen;
   simpanMataUangSendiri(document.getElementById('btnSimpanMataUang'));
 }
 function TB(k, fb){
@@ -1662,9 +1662,9 @@ function tampilMataUangBos(){
   var m=getMataUangBos();
   var sel=document.getElementById('pilihBahasaBos'); if(sel) sel.value=localStorage.getItem('bahasa_hp')||'ms';
   if(m.simbol){
-    document.getElementById('mataUangSimbol').value=m.simbol;
-    document.getElementById('mataUangSen').value=m.sen;
-    document.getElementById('mataUangInfo').textContent = TB('bos_uang_sekarang', 'Sekarang:') + ' ' + m.simbol + ' - ' + (m.sen==='2' ? TB('bos_uang_ada_sen', 'Ada sen') : TB('bos_uang_tidak_sen', 'Tidak ada sen'));
+    var elS = document.getElementById('mataUangSimbol'); if(elS) elS.value=m.simbol;
+    var elSen = document.getElementById('mataUangSen'); if(elSen) elSen.value=m.sen;
+    var elInfo = document.getElementById('mataUangInfo'); if(elInfo) elInfo.textContent = TB('bos_uang_sekarang', 'Sekarang:') + ' ' + m.simbol + ' - ' + (m.sen==='2' ? TB('bos_uang_ada_sen', 'Ada sen') : TB('bos_uang_tidak_sen', 'Tidak ada sen'));
     var btnRM=document.getElementById('btnRM'); var btnRP=document.getElementById('btnRP');
     if(btnRM) btnRM.classList.toggle('active', m.simbol==='RM');
     if(btnRP) btnRP.classList.toggle('active', m.simbol==='Rp');

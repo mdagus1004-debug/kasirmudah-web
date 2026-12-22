@@ -230,6 +230,41 @@ function parseWebhookEvent(payload) {
   };
 }
 
+async function fetchStatus({ apiKey, mode, providerTxId, paymentRef }) {
+  const billCode = String(providerTxId || '').trim();
+  if (!billCode) return null;
+  const form = new URLSearchParams();
+  form.set('billCode', billCode);
+  if (apiKey) form.set('userSecretKey', String(apiKey).trim());
+  const res = await fetch(getBaseUrl(mode) + '/index.php/api/getBillTransactions', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: form.toString(),
+  });
+  if (!res.ok) return null;
+  let data = null;
+  try { data = await res.json(); } catch (_) { return null; }
+  if (!Array.isArray(data) || !data.length) return null;
+  const paidRow = data.find((r) => String((r && r.billpaymentStatus) || '').trim() === '1');
+  const chosen = paidRow || data[0];
+  if (!chosen || typeof chosen !== 'object') return null;
+  const rawStatus = String(chosen.billpaymentStatus || '').trim();
+  const amountSen = parseToyyibPayAmountToSen({ amount: chosen.billpaymentAmount });
+  const refno = String(chosen.billpaymentInvoiceNo || billCode || '').trim();
+  let status = 'pending';
+  if (rawStatus === '1') status = 'paid';
+  else if (rawStatus === '3') status = 'failed';
+  return {
+    provider: 'toyyibpay',
+    paymentRef: String(paymentRef || chosen.billExternalReferenceNo || '').trim(),
+    providerTxId: refno,
+    status,
+    amountSen,
+    rawState: rawStatus,
+    eventKey: 'toyyibpay:' + String(paymentRef || chosen.billExternalReferenceNo || '').trim() + ':' + (refno || 'na') + ':' + status,
+  };
+}
+
 export {
   md5Hex,
   buildToyyibPayCallbackHash,
@@ -238,4 +273,5 @@ export {
   extractPaymentRef,
   verifyWebhook,
   parseWebhookEvent,
+  fetchStatus,
 };

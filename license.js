@@ -45,15 +45,20 @@
     try{
       return new Date().toLocaleDateString('en-CA', { timeZone: tz });
     }catch(e){
-      return new Date().toISOString().slice(0,10);
+      return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kuala_Lumpur' });
     }
   };
 
   window.hitungSampaiTanggal = function(tambahHari, kodeOverride){
     var baseYmd = window.tanggalLisensiHariIni(kodeOverride);
+    var tz = window.getTimezoneWarung(kodeOverride);
     var d = new Date(baseYmd + 'T12:00:00Z');
     d.setUTCDate(d.getUTCDate() + (Number(tambahHari) || TRIAL_HARI));
-    return d.toISOString().slice(0,10);
+    try{
+      return d.toLocaleDateString('en-CA', { timeZone: tz });
+    }catch(_){
+      return d.toLocaleDateString('en-CA', { timeZone: 'Asia/Kuala_Lumpur' });
+    }
   };
 
   var LICENSE_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -499,7 +504,7 @@
     try{
       todayYmd = serverTime.toLocaleDateString('en-CA', { timeZone: tz });
     }catch(_){
-      todayYmd = serverTime.toISOString().slice(0, 10);
+      todayYmd = serverTime.toLocaleDateString('en-CA', { timeZone: 'Asia/Kuala_Lumpur' });
     }
 
     var targetDate = new Date(String(lis.sampai_tanggal).trim() + 'T00:00:00Z');
@@ -560,10 +565,16 @@
         s = parseInt(map.second, 10) || 0;
       }catch(_){
         var d = new Date(nowMs);
-        curYmd = d.toISOString().slice(0, 10);
-        h = d.getUTCHours();
-        m = d.getUTCMinutes();
-        s = d.getUTCSeconds();
+        try{
+          curYmd = d.toLocaleDateString('en-CA', { timeZone: 'Asia/Kuala_Lumpur' });
+        }catch(__){
+          curYmd = todayYmd;
+        }
+        var msMy = nowMs + 8 * 3600000;
+        var dMy = new Date(msMy);
+        h = dMy.getUTCHours();
+        m = dMy.getUTCMinutes();
+        s = dMy.getUTCSeconds();
       }
       var rem = (curYmd === todayYmd) ? Math.max(0, 86399 - (h * 3600 + m * 60 + s)) : 0;
       var hh = String(Math.floor(rem / 3600)).padStart(2, '0');

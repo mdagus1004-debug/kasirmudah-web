@@ -6,7 +6,7 @@
 <meta name="description" content="Kasir Restoran - POS KasirMudah (Kasir, Pelayan, Dapur, Pemilik)">
 <meta property="og:title" content="KasirMudah">
 <meta property="og:description" content="Kasir Restoran - POS KasirMudah (Kasir, Pelayan, Dapur, Pemilik)">
-<link rel="stylesheet" href="style.css?v=13.0">
+<link rel="stylesheet" href="style.css?v=13.2">
 <style>
 .idx-brand{display:inline-flex;align-items:center;justify-content:center;width:48px;height:48px;border-radius:14px;background:var(--primary);color:#fff;font-family:var(--font-display);font-size:20px;font-weight:800;margin-bottom:10px}
 .idx-stack{display:flex;flex-direction:column;gap:10px;margin-top:20px}
@@ -35,8 +35,8 @@
 <p class="muted" style="margin:14px 0 0" id="txtNote">Pilih peran di halaman Masuk. Staf scan QR dari Pemilik untuk masuk.</p>
 </div></div>
 
-<script src="license.js"></script>
-<script src="bahasa.js"></script>
+<script src="license.js?v=10.0"></script>
+<script src="bahasa.js?v=13.0"></script>
 <script>
 var TEKS_INDEX = {
 ms: { kasirRestoran:'Kasir Restoran', sub:'Juruwang &nbsp;•&nbsp; Pelayan &nbsp;•&nbsp; Dapur &nbsp;•&nbsp; Pemilik', masuk:'Masuk / Daftar Baru', note:'Pilih peranan di halaman Masuk. Staf scan QR dari Pemilik untuk masuk.' },
@@ -58,7 +58,7 @@ tukarBahasaIndex(localStorage.getItem('bahasa_hp') || 'ms');
   var kode = window.getKodeWarung ? window.getKodeWarung() : '';
   var peran = localStorage.getItem('peran_dipilih') || 'bos';
   var map = { bos:'bos.html', kasir:'kasir.html', pelayan:'pelayan.html', dapur:'dapur.html' };
-  var hasSession = kode && (localStorage.getItem('km_sesi_' + peran + '_' + kode) === '1' || localStorage.getItem('km_sesi') === '1');
+  var hasSession = kode && localStorage.getItem('km_sesi_' + peran + '_' + kode) === '1';
   var tujuan = hasSession ? (map[peran] || 'masuk.html') : 'masuk.html';
   setTimeout(function(){ window.location.href = tujuan; }, 800);
 })();

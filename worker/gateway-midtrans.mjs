@@ -145,6 +145,21 @@ function parseWebhookEvent(payload) {
   };
 }
 
+async function fetchStatus({ apiKey, mode, paymentRef }) {
+  const ref = String(paymentRef || '').trim();
+  if (!apiKey || !ref) return null;
+  const authHeader = 'Basic ' + btoa(apiKey + ':');
+  const res = await fetch(getBaseUrl(mode) + '/' + encodeURIComponent(ref) + '/status', {
+    method: 'GET',
+    headers: { Authorization: authHeader, Accept: 'application/json' },
+  });
+  if (!res.ok) return null;
+  let data = null;
+  try { data = await res.json(); } catch (_) { return null; }
+  if (!data || typeof data !== 'object') return null;
+  return parseWebhookEvent(data);
+}
+
 export {
   sha512Hex,
   parseMidtransAmountToSen,
@@ -152,4 +167,5 @@ export {
   extractPaymentRef,
   verifyWebhook,
   parseWebhookEvent,
+  fetchStatus,
 };

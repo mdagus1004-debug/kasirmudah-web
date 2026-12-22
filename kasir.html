@@ -1,7 +1,7 @@
 <!DOCTYPE html><html lang="ms"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title data-i18n="kasir_title_page">Kasir - KasirMudah</title><link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#0f172a">
-<link rel="stylesheet" href="style.css?v=13.0">
+<link rel="stylesheet" href="style.css?v=13.2">
 </head>
 <body class="pos-shell">
 
@@ -218,7 +218,7 @@
 </div>
 
 <div id="modalStruk" class="modal"><div class="modal-box" style="text-align:left"><div id="strukPrint" class="struk"></div><div class="row no-print" style="margin-top:12px"><button class="btn-primary" onclick="window.print()" id="btnPrintStruk" data-i18n="print">Print</button><button class="btn-ghost" onclick="salinStruk()" id="btnSalinStruk" data-i18n="salin">Salin</button><button class="btn-ghost" onclick="kirimRawBT()">RawBT</button></div><button class="btn-ghost no-print" style="width:100%;margin-top:8px" onclick="tutupStruk()" id="btnTutupStruk" data-i18n="tutup">Tutup</button><p class="muted no-print" id="strukInfo"></p></div></div>
-<div id="modalSplit" class="modal"><div class="modal-box" style="text-align:left"><h3 id="splitTitle" style="margin:0 0 8px" data-i18n="split_bill">Split Bill</h3><div id="splitItemsArea"></div><label data-i18n="diskon_split">Diskon Tambahan Split</label><input id="splitDiskon" type="number" min="0" step="any" placeholder="0" oninput="hitungSplitPreview()"><p id="splitTotalInfo" class="num" style="font-weight:800;margin:8px 0">-</p><div id="splitBayarArea"><label data-i18n="uang_bayar">Uang Bayar</label><input id="splitBayarInp" type="number" min="0" step="any" placeholder="0" oninput="hitungSplitPreview()"><p id="splitKembalianInfo" class="muted num"></p></div><div id="splitCampurArea" class="hidden" style="margin-top:8px"></div><div class="row" style="margin-top:12px"><button class="btn-primary" id="btnProsesSplit" onclick="prosesSplitBill()" data-i18n="bayar_split">Bayar Split</button><button class="btn-ghost" onclick="tutupSplitBill()" data-i18n="batal">Batal</button></div></div></div>
+<div id="modalSplit" class="modal"><div class="modal-box" style="text-align:left"><h3 id="splitTitle" style="margin:0 0 8px" data-i18n="split_bill">Split Bill</h3><div id="splitItemsArea"></div><label data-i18n="diskon_split">Diskon Tambahan Split</label><input id="splitDiskon" type="number" min="0" step="any" placeholder="0" oninput="hitungSplitPreview()"><p id="splitTotalInfo" class="num" style="font-weight:800;margin:8px 0">-</p><div id="splitBayarArea"><label data-i18n="uang_bayar">Uang Bayar</label><input id="splitBayarInp" type="number" min="0" step="any" placeholder="0" oninput="hitungSplitPreview()"><p id="splitKembalianInfo" class="muted num"></p></div><div id="splitCampurArea" class="hidden" style="margin-top:8px"></div><p id="splitCampurSisaInfo" class="muted num" style="margin:6px 0 0"></p><div class="row" style="margin-top:12px"><button class="btn-primary" id="btnProsesSplit" onclick="prosesSplitBill()" data-i18n="bayar_split">Bayar Split</button><button class="btn-ghost" onclick="tutupSplitBill()" data-i18n="batal">Batal</button></div></div></div>
 <div id="modalPindah" class="modal"><div class="modal-box" style="text-align:left"><h3 id="pindahTitle" style="margin:0 0 8px" data-i18n="pindah_meja">Pindah Meja</h3><p class="muted" id="pindahSub" data-i18n="pilih_meja_tujuan">Pilih meja tujuan:</p><select id="pindahTujuan"></select><div class="row" style="margin-top:12px"><button class="btn-primary" onclick="konfirmasiPindahMeja()" data-i18n="pindahkan">Pindahkan</button><button class="btn-ghost" onclick="tutupPindahMeja()" data-i18n="batal">Batal</button></div></div></div>
 <div id="modalGabung" class="modal"><div class="modal-box" style="text-align:left"><h3 style="margin:0 0 8px" data-i18n="gabung_meja">Gabung Meja</h3><p class="muted" style="margin:0 0 8px" data-i18n="gabung_min_2">Pilih minimal 2 meja yang ada order aktif:</p><div id="gabungMejaList"></div><label style="margin-top:10px" data-i18n="gabung_nama_opt">Nama Tagihan Gabungan (opsional)</label><input id="gabungNamaInput" type="text" maxlength="80" placeholder="Otomatis: Meja 1 + Meja 2" data-i18n-ph="gabung_nama_ph"><p id="gabungErrorMsg" class="text-danger" style="margin:6px 0 0;font-size:12.5px"></p><div class="row" style="margin-top:12px"><button id="btnKonfirmasiGabung" class="btn-primary" onclick="konfirmasiGabungMeja()" data-i18n="gabungkan">Gabungkan</button><button class="btn-ghost" onclick="tutupGabungMeja()" data-i18n="batal">Batal</button></div></div></div>
 
@@ -236,7 +236,7 @@
 
 <script src="license.js?v=10.0"></script>
 <script src="offline.js?v=3"></script>
-<script src="bahasa.js?v=12.0"></script>
+<script src="bahasa.js?v=13.0"></script>
 <script src="subscribe.js?v=3"></script>
 <script>
 function setBahasa3(b){ localStorage.setItem('bahasa_hp', b); localStorage.setItem('bahasa_manual', '1'); if(window.setBahasa){ try{ window.setBahasa(b); return; }catch(e){} } location.reload(); }

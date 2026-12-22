@@ -1480,7 +1480,22 @@
       einv_myinvois_st_failed:'Gagal',
       einv_myinvois_st_pending:'Diproses',
       einv_myinvois_lihat_validasi:'Pautan Validasi',
-      einv_warn_format_lama:'Amaran format lama'
+      einv_warn_format_lama:'Amaran format lama',
+      tersedia:'tersedia',
+      total_bayar:'Jumlah Bayar',
+      sup_nonaktifkan:'Nyahaktifkan',
+      sup_aktifkan:'Aktifkan',
+      ubah:'Ubah',
+      memuat:'Memuatkan...',
+      alasan_batal_dapur:'Sebab Batal Dapur',
+      gagal_batal_order:'Gagal membatalkan pesanan.',
+      gagal_pindah_meja:'Gagal memindahkan meja.',
+      alasan_tolak_qr:'Sebab Tolak Pesanan QR',
+      alasan_tolak_qr_grup:'Sebab Tolak Kumpulan QR',
+      campur:'Campur',
+      pisah_meja:'Asing Meja',
+      waktu:'Masa',
+      byr_wajib_login_bos:'Sesi Pemilik diperlukan. Sila log masuk sebagai Bos melalui halaman masuk.html terlebih dahulu.'
     },
     id: {
       app_nama:'KasirMudah', masuk:'Masuk', keluar:'Keluar', batal:'Batal', hapus:'Hapus', edit:'Edit', tambah:'Tambah', simpan:'Simpan', cari:'Cari', tampilkan:'Tampilkan', refresh:'Refresh', print:'Print', salin:'Salin', kirim:'Kirim', tutup:'Tutup', lanjut:'Lanjut', kembali:'Kembali', pilih:'Pilih', belum_pilih:'Belum pilih', belum_ada:'Belum ada', loading:'Memuat...', offline:'OFFLINE', gagal:'Gagal', berhasil:'Berhasil', menghubungkan:'Menghubungkan...',
@@ -2810,7 +2825,22 @@
       einv_myinvois_st_failed:'Gagal',
       einv_myinvois_st_pending:'Diproses',
       einv_myinvois_lihat_validasi:'Tautan Validasi',
-      einv_warn_format_lama:'Peringatan format lama'
+      einv_warn_format_lama:'Peringatan format lama',
+      tersedia:'tersedia',
+      total_bayar:'Total Bayar',
+      sup_nonaktifkan:'Nonaktifkan',
+      sup_aktifkan:'Aktifkan',
+      ubah:'Ubah',
+      memuat:'Memuat...',
+      alasan_batal_dapur:'Alasan Batal Dapur',
+      gagal_batal_order:'Gagal membatalkan pesanan.',
+      gagal_pindah_meja:'Gagal memindahkan meja.',
+      alasan_tolak_qr:'Alasan Tolak Order QR',
+      alasan_tolak_qr_grup:'Alasan Tolak Grup QR',
+      campur:'Campur',
+      pisah_meja:'Pisah Meja',
+      waktu:'Waktu',
+      byr_wajib_login_bos:'Sesi Pemilik diperlukan. Silakan masuk sebagai Bos lewat halaman masuk.html terlebih dahulu.'
     },
     en: {
       app_nama:'KasirMudah', masuk:'Login', keluar:'Logout', batal:'Cancel', hapus:'Delete', edit:'Edit', tambah:'Add', simpan:'Save', cari:'Search', tampilkan:'Show', refresh:'Refresh', print:'Print', salin:'Copy', kirim:'Send', tutup:'Close', lanjut:'Continue', kembali:'Back', pilih:'Select', belum_pilih:'Not selected', belum_ada:'No data yet', loading:'Loading...', offline:'OFFLINE', gagal:'Failed', berhasil:'Success', menghubungkan:'Connecting...',
@@ -4140,7 +4170,22 @@
       einv_myinvois_st_failed:'Failed',
       einv_myinvois_st_pending:'Processing',
       einv_myinvois_lihat_validasi:'Validation Link',
-      einv_warn_format_lama:'Legacy format warning'
+      einv_warn_format_lama:'Legacy format warning',
+      tersedia:'available',
+      total_bayar:'Total Payment',
+      sup_nonaktifkan:'Deactivate',
+      sup_aktifkan:'Activate',
+      ubah:'Edit',
+      memuat:'Loading...',
+      alasan_batal_dapur:'Kitchen Cancel Reason',
+      gagal_batal_order:'Failed to cancel order.',
+      gagal_pindah_meja:'Failed to move table.',
+      alasan_tolak_qr:'QR Order Reject Reason',
+      alasan_tolak_qr_grup:'QR Group Reject Reason',
+      campur:'Mixed',
+      pisah_meja:'Split Table',
+      waktu:'Time',
+      byr_wajib_login_bos:'Owner session required. Please log in as Owner via masuk.html first.'
     }
   };
 
@@ -4160,24 +4205,37 @@
         var k = el.getAttribute('data-i18n');
         if(!k) return;
         var val = T(k);
+        if(!val || val === k) return;
         if(el.tagName === 'TITLE') document.title = val;
         else el.textContent = val;
       });
       document.querySelectorAll('[data-i18n-html]').forEach(function(el){
         var k = el.getAttribute('data-i18n-html');
-        if(k) el.innerHTML = T(k);
+        if(!k) return;
+        var val = T(k);
+        if(!val || val === k) return;
+        el.innerHTML = val;
       });
       document.querySelectorAll('[data-i18n-ph]').forEach(function(el){
         var k = el.getAttribute('data-i18n-ph');
-        if(k) el.placeholder = T(k);
+        if(!k) return;
+        var val = T(k);
+        if(!val || val === k) return;
+        el.placeholder = val;
       });
       document.querySelectorAll('[data-i18n-title]').forEach(function(el){
         var k = el.getAttribute('data-i18n-title');
-        if(k) el.title = T(k);
+        if(!k) return;
+        var val = T(k);
+        if(!val || val === k) return;
+        el.title = val;
       });
       document.querySelectorAll('[data-i18n-aria-label]').forEach(function(el){
         var k = el.getAttribute('data-i18n-aria-label');
-        if(k) el.setAttribute('aria-label', T(k));
+        if(!k) return;
+        var val = T(k);
+        if(!val || val === k) return;
+        el.setAttribute('aria-label', val);
       });
     }catch(e){}
   }

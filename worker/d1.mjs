@@ -11,7 +11,7 @@ const D1_COLUMN_MIGRATIONS = {
     status: "status TEXT NOT NULL DEFAULT 'baru'",
     harga: "harga TEXT NOT NULL DEFAULT '0'",
     total: "total TEXT NOT NULL DEFAULT '0'",
-    harga_asli: 'harga_asli INTEGER NOT NULL DEFAULT 0',
+    harga_asli: 'harga_asli REAL NOT NULL DEFAULT 0',
     diskon: 'diskon INTEGER NOT NULL DEFAULT 0',
     pelayan: "pelayan TEXT NOT NULL DEFAULT ''",
     kasir: "kasir TEXT NOT NULL DEFAULT ''",

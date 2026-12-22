@@ -5401,11 +5401,20 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         if ((!meja && !_hasSaluranReq) || !menu) return json({ ok: false, error: 'Meja dan menu order wajib diisi.' }, 400);
         if (!menuId) return json({ ok: false, error: 'menu_id wajib diisi.' }, 400);
         if (!Number.isInteger(qty) || qty < 1) return json({ ok: false, error: 'qty order tidak valid.' }, 400);
+        const VALID_ORDER_STATUSES = ['tunggu', 'baru', 'masak', 'siap', 'antar', 'selesai', 'batal'];
         let status = String(raw?.status || 'baru').trim().toLowerCase();
         if (auth.isKatalog) {
           status = 'tunggu';
-        } else if (auth.role === 'pelayan' && status === 'selesai') {
-          return json({ ok: false, error: 'Pelayan tidak diizinkan membuat order berstatus selesai.' }, 403);
+        } else {
+          if (!VALID_ORDER_STATUSES.includes(status)) {
+            return json({ ok: false, code: 'INVALID_STATUS', error: 'Status awal order tidak valid: ' + status }, 409);
+          }
+          if (auth.role === 'pelayan' && status !== 'baru') {
+            return json({ ok: false, error: 'Pelayan hanya boleh membuat order berstatus baru.' }, status === 'selesai' ? 403 : 409);
+          }
+          if (status !== 'baru' && status !== 'selesai') {
+            return json({ ok: false, code: 'INVALID_INITIAL_STATUS', error: 'Status awal order harus baru atau selesai, bukan "' + status + '".' }, 409);
+          }
         }
         const clientHargaRaw = raw?.harga;
         const clientTotalRaw = raw?.total;
@@ -5549,7 +5558,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         }
         const hargaStr = String(pricing.hargaUnit);
         const totalStr = String(pricing.subtotal);
-        const hargaAsli = Math.round(pricing.hargaAsliUnit);
+        const hargaAsli = roundSen(pricing.hargaAsliUnit);
         const diskon = pricing.discPersen;
 
         const isOfflineOrder = /^OFFLINE-/i.test(rid);
@@ -5999,8 +6008,28 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
 
         if (raw.status !== undefined) {
           const nextStatus = String(raw.status).trim().toLowerCase();
+          const ALLOWED_TRANSITIONS = {
+            tunggu: ['baru', 'batal'],
+            baru: ['masak', 'siap', 'antar', 'selesai', 'batal'],
+            masak: ['siap', 'antar', 'selesai', 'batal'],
+            siap: ['antar', 'selesai', 'batal'],
+            antar: ['selesai', 'batal'],
+            selesai: [],
+            batal: [],
+          };
           if ((auth.role === 'pelayan' || auth.role === 'dapur') && nextStatus === 'selesai') {
             return json({ ok: false, error: 'Peran "' + auth.role + '" tidak diizinkan menyelesaikan order.' }, 403);
+          }
+          if (!Object.prototype.hasOwnProperty.call(ALLOWED_TRANSITIONS, nextStatus)) {
+            return json({ ok: false, code: 'INVALID_STATUS', error: 'Status order tidak dikenal: ' + nextStatus }, 409);
+          }
+          if (nextStatus !== curStatus && !(ALLOWED_TRANSITIONS[curStatus] || []).includes(nextStatus)) {
+            return json({
+              ok: false,
+              code: 'INVALID_STATUS_TRANSITION',
+              error: 'Transisi status dari "' + curStatus + '" ke "' + nextStatus + '" tidak diizinkan.',
+              row: existing,
+            }, 409);
           }
         }
 
@@ -6172,7 +6201,20 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           return json({ ok: false, error: 'Tidak ada data valid untuk diupdate.' }, 400);
         }
 
-        const now = new Date().toISOString();
+        const expectedUpdatedAt = String(body?.expected_updated_at || raw?.expected_updated_at || '').trim();
+        if (expectedUpdatedAt && String(existing.updated_at || '') && expectedUpdatedAt !== String(existing.updated_at || '')) {
+          return json({
+            ok: false,
+            code: 'ORDER_CONFLICT',
+            error: 'Order sudah diubah oleh pengguna lain. Silakan muat ulang dan coba lagi.',
+            row: existing,
+          }, 409);
+        }
+        let now = new Date().toISOString();
+        if (existing.updated_at && now <= String(existing.updated_at)) {
+          const prevMs = Date.parse(String(existing.updated_at));
+          now = new Date((Number.isFinite(prevMs) ? prevMs : Date.now()) + 1).toISOString();
+        }
         const actor = getActorFromAuth(auth, auth.role ? auth.role.toUpperCase() : 'STAF');
         const actorNama = String(actor.oleh_nama || auth.role.toUpperCase()).slice(0, 40);
         const actorRole = String(actor.oleh_role || auth.role).slice(0, 20);
@@ -6462,7 +6504,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
                   String(existing.kasir || ''),
                   String(existing.bayar || ''),
                   String(existing.harga || '0'),
-                  Math.round(Number(existing.harga_asli) || 0),
+                  roundSen(Number(existing.harga_asli) || 0),
                   Math.round(Number(existing.diskon) || 0),
                   String(existing.total || '0'),
                   String(existing.komisi_staf_id || ''),
@@ -6490,7 +6532,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
                     String(existing.kasir || ''),
                     String(existing.bayar || ''),
                     String(existing.harga || '0'),
-                    Math.round(Number(existing.harga_asli) || 0),
+                    roundSen(Number(existing.harga_asli) || 0),
                     Math.round(Number(existing.diskon) || 0),
                     String(existing.total || '0'),
                     String(existing.komisi_staf_id || ''),
@@ -6507,10 +6549,23 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
               }
             }
           } else if (auditLogStmts.length && cols.length) {
+            const lockVals = [...vals, auth.kode, String(existing.updated_at || '')];
             for (let attempt = 0; attempt < 2; attempt++) {
               try {
-                const updStmt = env.DB.prepare('UPDATE orders SET ' + sets.join(', ') + ' WHERE id = ?').bind(...vals);
-                await env.DB.batch([updStmt, ...auditLogStmts]);
+                const updStmt = env.DB.prepare(
+                  "UPDATE orders SET " + sets.join(', ') + " WHERE id = ? AND kedai = ? AND status NOT IN ('selesai', 'batal') AND updated_at = ?"
+                ).bind(...lockVals);
+                const batchRes = await env.DB.batch([updStmt, ...auditLogStmts]);
+                const updMeta = batchRes && batchRes[0] && batchRes[0].meta;
+                if (updMeta && Number(updMeta.changes) === 0) {
+                  const latestRow = await getD1RowById(env, 'orders', id);
+                  return json({
+                    ok: false,
+                    code: 'ORDER_CONFLICT',
+                    error: 'Order sudah diubah oleh pengguna lain. Silakan muat ulang dan coba lagi.',
+                    row: latestRow || existing,
+                  }, 409);
+                }
                 break;
               } catch (bErr) {
                 if (attempt === 0 && await tryAutoAddMissingColumns(env, bErr, 'UPDATE orders SET ' + sets.join(', '), 'orders')) {
@@ -6522,7 +6577,20 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           } else if (auditLogStmts.length) {
             await env.DB.batch(auditLogStmts);
           } else {
-            await d1Run(env, 'UPDATE orders SET ' + sets.join(', ') + ' WHERE id = ?', vals);
+            const lockRes = await d1Run(
+              env,
+              "UPDATE orders SET " + sets.join(', ') + " WHERE id = ? AND kedai = ? AND status NOT IN ('selesai', 'batal') AND updated_at = ?",
+              [...vals, auth.kode, String(existing.updated_at || '')]
+            );
+            if (lockRes && lockRes.meta && Number(lockRes.meta.changes) === 0) {
+              const latestRow = await getD1RowById(env, 'orders', id);
+              return json({
+                ok: false,
+                code: 'ORDER_CONFLICT',
+                error: 'Order sudah diubah oleh pengguna lain. Silakan muat ulang dan coba lagi.',
+                row: latestRow || existing,
+              }, 409);
+            }
           }
         }
         let updated = await getD1RowById(env, 'orders', id);
@@ -7106,7 +7174,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
 
         const sisaTotalStr = String(sisaPricing.subtotal);
         const paidTotalStr = String(paidTotalAfterRedeem);
-        const hargaAsliVal = Math.round(paidPricing.snapHargaAsli);
+        const hargaAsliVal = roundSen(paidPricing.snapHargaAsli);
         const diskonVal = paidPricing.discPersen;
         const kasirVal = body?.kasir !== undefined ? String(body.kasir || '').slice(0, 60) : String(existing.kasir || '').slice(0, 60);
         let bayarVal = body?.bayar !== undefined ? String(body.bayar || '').slice(0, 40) : String(existing.bayar || '').slice(0, 40);
@@ -7548,7 +7616,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
                   String(c.existing.kasir || ''),
                   String(c.existing.bayar || ''),
                   String(c.existing.harga || '0'),
-                  Math.round(Number(c.existing.harga_asli) || 0),
+                  roundSen(Number(c.existing.harga_asli) || 0),
                   Math.round(Number(c.existing.diskon) || 0),
                   String(c.existing.total || '0'),
                   String(c.existing.komisi_staf_id || ''),
@@ -7590,7 +7658,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
                   String(c.existing.kasir || ''),
                   String(c.existing.bayar || ''),
                   String(c.existing.harga || '0'),
-                  Math.round(Number(c.existing.harga_asli) || 0),
+                  roundSen(Number(c.existing.harga_asli) || 0),
                   Math.round(Number(c.existing.diskon) || 0),
                   String(c.existing.total || '0'),
                   String(c.existing.komisi_staf_id || ''),
@@ -7685,7 +7753,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
                 String(c.existing.kasir || ''),
                 String(c.existing.bayar || ''),
                 String(c.existing.harga || '0'),
-                Math.round(Number(c.existing.harga_asli) || 0),
+                roundSen(Number(c.existing.harga_asli) || 0),
                 Math.round(Number(c.existing.diskon) || 0),
                 String(c.existing.total || '0'),
                 String(c.existing.komisi_staf_id || ''),
@@ -8248,6 +8316,8 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         if (!Object.prototype.hasOwnProperty.call(ADDON_PRICES_RM, jenisAddon)) {
           return json({ ok: false, error: 'Jenis add-on tidak valid: ' + jenisAddon }, 400);
         }
+        const auth = await verifyShopSession(request, env, kode, ['bos']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
         const lis = await findLicenseByKode(env, kode);
         if (!lis) return json({ ok: false, error: 'Kode warung tidak ditemukan: ' + kode }, 404);
         let addonSetObj = {};
@@ -8336,6 +8406,8 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         if (!['perpanjang', 'addon'].includes(type) || !reqId || !kode) {
           return json({ ok: false, error: 'type, reqId, dan kode_warung wajib diisi.' }, 400);
         }
+        const auth = await verifyShopSession(request, env, kode, ['bos']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
         const table = type === 'addon' ? 'addon_requests' : 'perpanjang_requests';
         const reqRow = await getD1RowById(env, table, reqId);
         if (!reqRow) return json({ ok: false, error: 'Pesanan pembayaran tidak ditemukan.' }, 404);
@@ -8404,14 +8476,24 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         let body = {}; try { body = await request.json(); } catch (_) {}
         const kode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         if (!kode) return json({ ok: false, error: 'kode_warung wajib diisi.' }, 400);
+        const auth = await verifyShopSession(request, env, kode, ['bos']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
         const lis = await findLicenseByKode(env, kode);
         if (!lis) return json({ ok: false, error: 'Kode warung tidak ditemukan: ' + kode }, 404);
-        const [perpRows, addonRows, metaPerpRows, metaAddonRows, logRows] = await Promise.all([
+        const [perpRows, addonRows, logRows] = await Promise.all([
           d1All(env, 'perpanjang_requests', 'SELECT * FROM perpanjang_requests WHERE kode_warung = ? ORDER BY created_at DESC LIMIT 30', [kode]),
           d1All(env, 'addon_requests', 'SELECT * FROM addon_requests WHERE kode_warung = ? ORDER BY created_at DESC LIMIT 30', [kode]),
-          d1All(env, 'settings', 'SELECT * FROM settings WHERE "key" LIKE ?', ['pay_meta_perpanjang_%']),
-          d1All(env, 'settings', 'SELECT * FROM settings WHERE "key" LIKE ?', ['pay_meta_addon_%']),
           d1All(env, 'logs', 'SELECT * FROM logs WHERE kedai = ? AND aksi LIKE ? ORDER BY created_at DESC LIMIT 50', [kode, 'BAYAR_%']),
+        ]);
+        const perpKeys = perpRows.map((r) => 'pay_meta_perpanjang_' + (r.id || r.$id)).filter(Boolean);
+        const addonKeys = addonRows.map((r) => 'pay_meta_addon_' + (r.id || r.$id)).filter(Boolean);
+        const [metaPerpRows, metaAddonRows] = await Promise.all([
+          perpKeys.length
+            ? d1All(env, 'settings', 'SELECT * FROM settings WHERE "key" IN (' + perpKeys.map(() => '?').join(',') + ')', perpKeys)
+            : Promise.resolve([]),
+          addonKeys.length
+            ? d1All(env, 'settings', 'SELECT * FROM settings WHERE "key" IN (' + addonKeys.map(() => '?').join(',') + ')', addonKeys)
+            : Promise.resolve([]),
         ]);
         const perpMetaMap = {};
         for (const r of metaPerpRows) {

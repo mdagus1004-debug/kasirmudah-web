@@ -202,7 +202,12 @@ async function bacaRowServer(c, id){
 async function updDoc(c, id, d){
   if(isOrderSelesaiTerkunci(c, id, d)) throw new Error(TT('order_selesai_terkunci','Order selesai terkunci, tidak bisa diubah statusnya.'));
   let prefix = API_PREFIX[c] || c;
-  let r = await apiPost('/api/' + prefix + '/update', { kode_warung: KODE, id: id, data: d });
+  let body = { kode_warung: KODE, id: id, data: d };
+  if(c === 'orders'){
+    let baseTs = getBaseUpdatedAt(c, id);
+    if(baseTs) body.expected_updated_at = baseTs;
+  }
+  let r = await apiPost('/api/' + prefix + '/update', body);
   return r.row || { $id: id };
 }
 async function updDocAman(c, id, d){
@@ -717,13 +722,25 @@ async function simpanKurangBahanDapur(btnEl){
 
 async function mulaiMasakDapur(id){
   let o = db.orders.find(x => x.id === id); if(!o || o.status !== 'baru') return;
-  await updDocAman('orders', id, { status: 'masak' });
+  try{
+    await updDocAman('orders', id, { status: 'masak' });
+  }catch(e){
+    alert((e && e.data && e.data.error) || (e && e.message) || TT('gagal','Gagal memperbarui status pesanan.'));
+    if(e && e.status === 409 && navigator.onLine) await loadAll(renderDapur).catch(() => {});
+    return;
+  }
   if(!navigator.onLine){ db.orders = db.orders.map(x => x.id === id ? { ...x, status: 'masak' } : x); renderDapur(); } else { await loadAll(renderDapur); }
 }
 
 async function selesaiDapur(id){
   let o = db.orders.find(x => x.id === id); if(!o || o.status === 'siap' || o.status === 'antar' || o.status === 'selesai' || o.status === 'batal') return;
-  await updDocAman('orders', id, { status: 'siap' });
+  try{
+    await updDocAman('orders', id, { status: 'siap' });
+  }catch(e){
+    alert((e && e.data && e.data.error) || (e && e.message) || TT('gagal','Gagal memperbarui status pesanan.'));
+    if(e && e.status === 409 && navigator.onLine) await loadAll(renderDapur).catch(() => {});
+    return;
+  }
   if(!navigator.onLine){ db.orders = db.orders.map(x => x.id === id ? { ...x, status: 'siap' } : x); renderDapur(); } else { await loadAll(renderDapur); }
 }
 
@@ -733,7 +750,13 @@ async function batalDapur(id){
     ? await window.pilihAlasanBatal({ judul: TT('alasan_batal_dapur', 'Alasan Batal Dapur'), deskripsi: o.meja + ' - ' + o.menu + ' x' + o.qty })
     : '';
   if(!sebab) return;
-  await updDocAman('orders', id, { status: 'batal', sebab: sebab });
+  try{
+    await updDocAman('orders', id, { status: 'batal', sebab: sebab });
+  }catch(e){
+    alert((e && e.data && e.data.error) || (e && e.message) || TT('gagal','Gagal membatalkan pesanan.'));
+    if(e && e.status === 409 && navigator.onLine) await loadAll(renderDapur).catch(() => {});
+    return;
+  }
   if(navigator.onLine) await tulisLogDapur('BATAL_DAPUR', o.meja + ' - ' + o.menu + ' x' + o.qty + ' (' + sebab + ')', o.status, 'batal');
   if(!navigator.onLine){ db.orders = db.orders.map(x => x.id === id ? { ...x, status: 'batal', sebab: sebab } : x); renderDapur(); } else { await loadAll(renderDapur); }
 }

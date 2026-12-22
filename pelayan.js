@@ -314,7 +314,12 @@ async function bacaRowServer(c, id){
 async function updDoc(c, id, d){
   if(isOrderSelesaiTerkunci(c, id, d)) throw new Error('Order selesai terkunci, tidak bisa diubah statusnya.');
   let prefix = API_PREFIX[c] || c;
-  let r = await apiPost('/api/' + prefix + '/update', { kode_warung: KODE, id: id, data: d });
+  let body = { kode_warung: KODE, id: id, data: d };
+  if(c === 'orders'){
+    let baseTs = getBaseUpdatedAt(c, id);
+    if(baseTs) body.expected_updated_at = baseTs;
+  }
+  let r = await apiPost('/api/' + prefix + '/update', body);
   return r.row || { $id: id };
 }
 async function updDocAman(c, id, d){
@@ -808,6 +813,7 @@ async function terimaQrOrder(id){
     await updDocAman('orders', id, { status: 'baru', pelayan: stafPelayanDipilih });
   }catch(e){
     setMsgPelayan(formatMasalahVerifClient(e), true);
+    if(e && e.status === 409 && navigator.onLine) await loadAll(renderPelayan).catch(() => {});
     return;
   }
   let hemat = typeof window.isHematWritesAktif === 'function' ? window.isHematWritesAktif(KODE) : true;
@@ -825,7 +831,8 @@ async function tolakQrOrder(id){
   try{
     await updDocAman('orders', id, { status: 'batal', sebab: sebab });
   }catch(e){
-    setMsgPelayan((e && e.message) || TT('gagal_tolak_order','Gagal menolak pesanan.'), true);
+    setMsgPelayan((e && e.data && e.data.error) || (e && e.message) || TT('gagal_tolak_order','Gagal menolak pesanan.'), true);
+    if(e && e.status === 409 && navigator.onLine) await loadAll(renderPelayan).catch(() => {});
     return;
   }
   if(navigator.onLine) await tulisLogPelayan('TOLAK_QR', o.meja + ' - ' + o.menu + ' x' + o.qty + ' (' + sebab + ')');
@@ -878,7 +885,13 @@ async function tolakQrMeja(meja, grup){
 async function ubahStatusPelayan(id, statusBaru){
   let o = db.orders.find(x => x.id === id);
   if(!o || o.status === 'selesai' || o.status === 'batal') return;
-  await updDocAman('orders', id, { status: statusBaru });
+  try{
+    await updDocAman('orders', id, { status: statusBaru });
+  }catch(e){
+    setMsgPelayan((e && e.data && e.data.error) || (e && e.message) || TT('gagal','Gagal memperbarui status pesanan.'), true);
+    if(e && e.status === 409 && navigator.onLine) await loadAll(renderPelayan).catch(() => {});
+    return;
+  }
   if(!navigator.onLine){
     db.orders = db.orders.map(x => x.id === id ? { ...x, status: statusBaru } : x);
     renderPelayan();

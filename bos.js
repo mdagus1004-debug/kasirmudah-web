@@ -162,6 +162,15 @@ function tanganiErrorBos(err, aksiLabel, btn){
   alert(fullMsg);
   return false;
 }
+function setVal(id, v){
+  let el = typeof document !== 'undefined' && document.getElementById ? document.getElementById(id) : null;
+  if(el) el.value = v;
+  return el;
+}
+function todayYmdTzFallback(){
+  try{ return new Date().toLocaleDateString('en-CA', { timeZone: typeof tzWarung === 'function' ? tzWarung() : 'Asia/Kuala_Lumpur' }); }
+  catch(_){ return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kuala_Lumpur' }); }
+}
 function FM(n){
 try{ if(typeof UANG === 'function') return UANG(n); }catch(e){}
 try{ return new Intl.NumberFormat('en-US', { style:'currency', currency:'MYR', minimumFractionDigits:2, maximumFractionDigits:2 }).format(Number(n)||0); }catch(e){ return 'RM ' + (Number(n)||0).toLocaleString('en-US', { minimumFractionDigits:2 }); }
@@ -310,7 +319,7 @@ if(!LISENSI) return false;
 let t = window.normalizeTierWarung ? window.normalizeTierWarung(LISENSI.tier, KODE) : String(LISENSI.tier || '').trim().toUpperCase();
 if(t !== 'TRIAL') return false;
 if(!LISENSI.sampai_tanggal) return false;
-let today = window.tanggalLisensiHariIni ? window.tanggalLisensiHariIni(LISENSI.kode_warung) : new Date().toISOString().slice(0,10);
+let today = window.tanggalLisensiHariIni ? window.tanggalLisensiHariIni(LISENSI.kode_warung) : todayYmdTzFallback();
 return String(LISENSI.sampai_tanggal) < today;
 }catch(_){ return false; }
 }
@@ -692,7 +701,12 @@ let prefix = API_PREFIX[c] || c;
 if(typeof navigator !== 'undefined' && navigator.onLine === false){
   throw new Error('Tidak ada koneksi internet. Belum tersimpan, coba lagi saat online.');
 }
-let r = await apiPost('/api/' + prefix + '/update', { kode_warung: KODE, id: id, data: d });
+let body = { kode_warung: KODE, id: id, data: d };
+if(c === 'orders'){
+  let baseTs = getBaseUpdatedAt(c, id);
+  if(baseTs) body.expected_updated_at = baseTs;
+}
+let r = await apiPost('/api/' + prefix + '/update', body);
 return r.row || { $id: id };
 }
 async function syncOfflineBos(ev){
@@ -1218,7 +1232,8 @@ function tampilLupaPin(){
 let box = document.getElementById('boxLupaPin');
 box.classList.toggle('hidden');
 let emailSimpan = localStorage.getItem('km_email') || '';
-if(emailSimpan && !document.getElementById('emailLupaPin').value) document.getElementById('emailLupaPin').value = emailSimpan;
+let elEmailLupa = document.getElementById('emailLupaPin');
+if(emailSimpan && elEmailLupa && !elEmailLupa.value) elEmailLupa.value = emailSimpan;
 }
 async function kirimOtpLupaPin(){
 let email = document.getElementById('emailLupaPin').value.trim().toLowerCase();
@@ -1250,7 +1265,7 @@ localStorage.removeItem(kunciPinKey());
 await tulisLog('RESET_PIN_LUPA', 'PIN BOS direset via OTP Email', '', '');
 alert(TT('bos_pin_reset_ok','PIN baru disimpan. Silakan masuk pakai PIN baru.'));
 document.getElementById('boxLupaPin').classList.add('hidden');
-document.getElementById('inputPin').value = '';
+setVal('inputPin', '');
 }catch(e){ alert(e.message); }
 }
 setTimeout(cekKunciPin, 500);
@@ -1296,10 +1311,10 @@ hitungOmset();
 async function resetTanggal(){
 tanggalDipilih = ''; tanggalDari = ''; tanggalSampai = ''; kataCari = '';
 ordersLaporanBos = null; ordersLaporanRangeKey = ''; ordersCariBos = null;
-document.getElementById('filterTanggal').value = '';
-document.getElementById('filterDari').value = '';
-document.getElementById('filterSampai').value = '';
-document.getElementById('inputCari').value = '';
+setVal('filterTanggal', '');
+setVal('filterDari', '');
+setVal('filterSampai', '');
+setVal('inputCari', '');
 let hariIni = tanggalJakartaHariIni(0);
 if(!ringkasanServerBos || ringkasanServerBos.tanggal !== hariIni){
   await loadRingkasanOrderBos(hariIni, dbOrdersCutoffIso);
@@ -1959,11 +1974,21 @@ try{
   tampilTimezoneBos();
   await syncKeuanganHariIni(tanggalJakartaHariIni(0));
   await tulisLog('SET_TIMEZONE', tz, '', '');
-  if(!document.getElementById('bosContent').classList.contains('hidden')) hitungOmset();
   let msg = TT('bos_tz_disimpan','Zona waktu warung disimpan:') + ' ' + tz;
+  try{
+    let bcEl = document.getElementById('bosContent');
+    if(bcEl && !bcEl.classList.contains('hidden')) hitungOmset();
+  }catch(errRefresh){
+    console.error('Refresh hitungOmset gagal setelah simpan timezone:', errRefresh);
+    let warnMsg = msg + ' (tetapi muat ulang ringkasan gagal, silakan refresh halaman)';
+    tampilFeedbackBos('error', warnMsg);
+    alert(warnMsg);
+    return;
+  }
   tampilFeedbackBos('success', msg);
   alert(msg);
 }catch(e){
+  console.error('simpanTimezoneBos gagal:', e);
   tanganiErrorBos(e, TT('bos_tz_gagal','Gagal simpan zona waktu'), btn);
 }finally{
   setBtnBusy(btn, false);
@@ -1981,7 +2006,7 @@ try{
 }
 hitungOmset();
 }
-function resetCari(){ kataCari = ''; ordersCariBos = null; document.getElementById('inputCari').value = ''; hitungOmset(); }
+function resetCari(){ kataCari = ''; ordersCariBos = null; setVal('inputCari', ''); hitungOmset(); }
 function teksLaporan(){
 let l = laporanTerakhir;
 let lr = laporanLabaRugiBos;
@@ -3118,7 +3143,7 @@ if(orphanMenus.length) warnings.push('Menu tanpa dapur valid: ' + orphanMenus.jo
 let orphanStaf = db.stafs.filter(s => s.p === 'Dapur' && !dapurNames.has(s.dapur)).map(s => s.n + ' (' + s.dapur + ')');
 if(orphanStaf.length) warnings.push('Staf Dapur tanpa dapur valid: ' + orphanStaf.join(', '));
 let msg = warnings.length ? warnings.join(' • ') : 'Semua siap dipakai! (' + db.dapurs.length + ' dapur, ' + db.menus.length + ' menu, ' + db.mejas.length + ' meja, ' + db.stafs.length + ' staf)';
-let c1 = document.getElementById('cek'); let c2 = document.getElementById('cek2'); if(c1) c1.innerText = msg; if(c2) c2.innerText = msg;
+let c2 = document.getElementById('cek2'); if(c2) c2.innerText = msg;
 renderPanduanSetup();
 }
 function fmtMaxKuota(n){ return Number(n) >= 999999 ? 'Unlimited' : String(n); }
@@ -3480,11 +3505,11 @@ document.getElementById('mejaRamai').innerText = 'Meja ramai: ' + (mejaTop ? mej
 let diff = omsetHari - omsetKem;
 document.getElementById('bandingHari').innerText = omsetKem === 0 ? 'Banding: Sehari sebelumnya ' + FM(0) : (diff >= 0 ? 'Naik ' + FM(diff) : 'Turun ' + FM(Math.abs(diff)));
 let target = toAngka(localStorage.getItem('target_' + KODE + '_' + (tanggalDipilih || tanggalJakartaHariIni(0))) || '0');
-document.getElementById('inputTarget').value = target || '';
+setVal('inputTarget', target || '');
 let pctT = target > 0 ? Math.min(100, Math.round((omsetHari / target) * 100)) : 0;
-document.getElementById('targetInfo').innerText = target > 0 ? 'Target: ' + FM(target) + ' • ' + pctT + '%' : 'Target: Belum diisi';
-document.getElementById('targetBar').style.width = pctT + '%';
-document.getElementById('targetSisa').innerText = target > 0 ? (omsetHari >= target ? 'Tercapai!' : 'Kurang ' + FM(target - omsetHari)) : 'Isi target dulu.';
+let elTargetInfo = document.getElementById('targetInfo'); if(elTargetInfo) elTargetInfo.innerText = target > 0 ? 'Target: ' + FM(target) + ' • ' + pctT + '%' : 'Target: Belum diisi';
+let elTargetBar = document.getElementById('targetBar'); if(elTargetBar) elTargetBar.style.width = pctT + '%';
+let elTargetSisa = document.getElementById('targetSisa'); if(elTargetSisa) elTargetSisa.innerText = target > 0 ? (omsetHari >= target ? 'Tercapai!' : 'Kurang ' + FM(target - omsetHari)) : 'Isi target dulu.';
 let tglAktif = tanggalDipilih || tanggalJakartaHariIni(0);
 let kKey = 'harian_' + KODE + '_' + tglAktif;
 let kasAwal = toAngka(localStorage.getItem('kasAwal_' + kKey) || '0'); let kasFisikRaw = localStorage.getItem('kasFisik_' + kKey); let kasFisik = kasFisikRaw === null ? '' : toAngka(kasFisikRaw);
@@ -3495,10 +3520,10 @@ if(sh && (sh.kasAwal || sh.kasFisik)){
 shiftText = ' • Shift Kasir (' + (sh.kasir || '-') + '): Awal ' + FM(sh.kasAwal || 0) + ', Fisik ' + FM(sh.kasFisik || 0);
 }
 }catch(e){}
-document.getElementById('inputKasAwal').value = kasAwal || ''; document.getElementById('inputKasFisik').value = kasFisikRaw === null ? '' : kasFisik;
+setVal('inputKasAwal', kasAwal || ''); setVal('inputKasFisik', kasFisikRaw === null ? '' : kasFisik);
 let tunaiHari = hitungBayar['Tunai'] || 0; let harusnya = kasAwal + tunaiHari;
-document.getElementById('kasInfo').innerText = 'Kas Awal ' + FM(kasAwal) + ' • Tunai ' + FM(tunaiHari) + ' • Harusnya ' + FM(harusnya) + ' • Selisih: ' + (kasFisikRaw === null ? '-' : FM(kasFisik - harusnya)) + shiftText;
-let waSaved = localStorage.getItem('wa_bos_' + KODE) || ''; if(waSaved) document.getElementById('inputWaBos').value = waSaved;
+let elKasInfo = document.getElementById('kasInfo'); if(elKasInfo) elKasInfo.innerText = 'Kas Awal ' + FM(kasAwal) + ' • Tunai ' + FM(tunaiHari) + ' • Harusnya ' + FM(harusnya) + ' • Selisih: ' + (kasFisikRaw === null ? '-' : FM(kasFisik - harusnya)) + shiftText;
+let waSaved = localStorage.getItem('wa_bos_' + KODE) || ''; if(waSaved) setVal('inputWaBos', waSaved);
 let bayarEntries = Object.entries(hitungBayar).sort((a, b) => b[1] - a[1]); let maxBayar = bayarEntries.length ? Math.max(bayarEntries[0][1], 1) : 1;
 document.getElementById('bayarList').innerHTML = bayarEntries.length ? bayarEntries.map(([n, v]) => { let p = Math.max(0, Math.min(100, Math.round((v / maxBayar) * 100))); return `<div class="bar-row"><span>${esc(n)}</span><div class="bar-bg"><div class="bar-fill" style="width:${p}%"></div></div><b>${FM(v)}</b></div>`; }).join('') : '<p class="muted">' + TT('belum_ada','Belum ada.') + '</p>';
 let max7 = Math.max(...Object.values(omset7), 1);
@@ -3625,6 +3650,7 @@ tampilFeedbackBos('success', msg);
 alert(msg);
 }catch(e){
 tanganiErrorBos(e, TT('gagal','Gagal'), btn);
+if(e && e.status === 409) await loadAll(hitungOmset).catch(() => {});
 }finally{
 setBtnBusy(btn, false);
 }
@@ -3647,6 +3673,7 @@ tampilFeedbackBos('success', msg);
 alert(msg);
 }catch(e){
 tanganiErrorBos(e, TT('gagal','Gagal'), btn);
+if(e && e.status === 409) await loadAll(hitungOmset).catch(() => {});
 }finally{
 setBtnBusy(btn, false);
 }
@@ -3672,6 +3699,7 @@ tampilFeedbackBos('success', msg);
 alert(msg);
 }catch(e){
 tanganiErrorBos(e, TT('gagal','Gagal'), btn);
+if(e && e.status === 409) await loadAll(hitungOmset).catch(() => {});
 }finally{
 setBtnBusy(btn, false);
 }
@@ -3715,23 +3743,33 @@ setTimeout(syncOfflineBos, 2000);
 }
 if(!KODE){ location.href = 'masuk.html'; }
 else {
-cekLisensiBos().then(async () => {
-if(getShopToken() && (localStorage.getItem('bos_pin_ok_' + KODE) === '1' || localStorage.getItem('km_sesi_bos_' + KODE) === '1')){
-await bootAuthenticatedBos();
-}else{
-localStorage.removeItem('bos_pin_ok_' + KODE);
-localStorage.removeItem('km_sesi_bos_' + KODE);
-tampilTimezoneBos();
-tampilPajakBos();
-tampilHematBos();
-if(typeof window.syncJatahKatalog === 'function') window.syncJatahKatalog();
-cekKunciPin();
-}
-}).catch(e => {
-console.log('Lisensi gagal:', e.message);
-let sk = document.getElementById('statusKonek');
-if(sk) sk.innerHTML = 'Gagal cek lisensi: ' + esc(e.message) + ' <button class="btn-ghost" onclick="location.reload()">' + TT('coba_lagi','Coba Lagi') + '</button>';
-});
+(async () => {
+  try{
+    await cekLisensiBos();
+  }catch(e){
+    console.error('cekLisensiBos gagal:', e);
+    let sk = document.getElementById('statusKonek');
+    if(sk) sk.innerHTML = 'Gagal cek lisensi: ' + esc(e.message) + ' <button class="btn-ghost" onclick="location.reload()">' + TT('coba_lagi','Coba Lagi') + '</button>';
+    return;
+  }
+  if(getShopToken() && (localStorage.getItem('bos_pin_ok_' + KODE) === '1' || localStorage.getItem('km_sesi_bos_' + KODE) === '1')){
+    try{
+      await bootAuthenticatedBos();
+    }catch(eBoot){
+      console.error('bootAuthenticatedBos gagal:', eBoot);
+      let sk = document.getElementById('statusKonek');
+      if(sk) sk.innerHTML = 'Gagal memuat dashboard: ' + esc(eBoot && eBoot.message ? eBoot.message : String(eBoot)) + ' <button class="btn-ghost" onclick="location.reload()">' + TT('coba_lagi','Coba Lagi') + '</button>';
+    }
+  }else{
+    localStorage.removeItem('bos_pin_ok_' + KODE);
+    localStorage.removeItem('km_sesi_bos_' + KODE);
+    tampilTimezoneBos();
+    tampilPajakBos();
+    tampilHematBos();
+    if(typeof window.syncJatahKatalog === 'function') window.syncJatahKatalog();
+    cekKunciPin();
+  }
+})();
 }
 
 // ---------- RUANGAN STOK BOS ----------
@@ -7366,11 +7404,11 @@ function bukaModalSupplier(supplierId){
   let modal = document.getElementById('modalSupplierBos');
   if(!modal) return;
   let s = supplierId ? supplierBosRows.find(x => x.id === supplierId) : null;
-  document.getElementById('supEditId').value = s ? s.id : '';
-  document.getElementById('supNamaInput').value = s ? s.nama : '';
-  document.getElementById('supHpInput').value = s ? s.hp : '';
-  document.getElementById('supAlamatInput').value = s ? s.alamat : '';
-  document.getElementById('supCatatanInput').value = s ? s.catatan : '';
+  setVal('supEditId', s ? s.id : '');
+  setVal('supNamaInput', s ? s.nama : '');
+  setVal('supHpInput', s ? s.hp : '');
+  setVal('supAlamatInput', s ? s.alamat : '');
+  setVal('supCatatanInput', s ? s.catatan : '');
   document.getElementById('supModalErr').innerText = '';
   let titleEl = document.getElementById('modalSupplierTitle');
   if(titleEl) titleEl.innerText = s ? TT('sup_edit_judul', 'Ubah Supplier') : TT('sup_tambah_judul', 'Tambah Supplier');
@@ -7607,7 +7645,7 @@ async function bukaModalPembelian(){
   sel.innerHTML = '<option value="">' + esc(TT('pmb_pilih_supplier', '-- Pilih supplier --')) + '</option>' +
     activeSups.map(s => `<option value="${esc(s.id)}">${esc(s.nama)}</option>`).join('');
   let tglEl = document.getElementById('pmbTanggalInput');
-  if(tglEl) tglEl.value = typeof tanggalJakartaHariIni === 'function' ? tanggalJakartaHariIni(0) : new Date().toISOString().slice(0, 10);
+  if(tglEl) tglEl.value = typeof tanggalJakartaHariIni === 'function' ? tanggalJakartaHariIni(0) : todayYmdTzFallback();
   let caraEl = document.getElementById('pmbCaraBayarSelect');
   if(caraEl) caraEl.value = 'lunas';
   let jtEl = document.getElementById('pmbJatuhTempoInput');
@@ -7620,7 +7658,7 @@ async function bukaModalPembelian(){
   let pmbAkunEl = document.getElementById('pmbAkunSelect');
   if(pmbAkunEl) pmbAkunEl.innerHTML = _buildAkunSelectHtml('', true);
   onUbahCaraBayarPembelian();
-  document.getElementById('pmbCatatanInput').value = '';
+  setVal('pmbCatatanInput', '');
   document.getElementById('pmbModalErr').innerText = '';
   _pmbBarisDraft = [{ bahan_id: '', qty: '', harga_satuan: '' }];
   renderBarisPembelian();
@@ -7700,8 +7738,8 @@ async function simpanPembelianBos(btnEl){
 function bukaModalBatalPembelian(notaId){
   let n = pembelianBosRows.find(x => x.id === notaId);
   if(!n) return;
-  document.getElementById('pmbBatalId').value = n.id;
-  document.getElementById('pmbBatalAlasanInput').value = '';
+  setVal('pmbBatalId', n.id);
+  setVal('pmbBatalAlasanInput', '');
   document.getElementById('pmbBatalErr').innerText = '';
   let tot = typeof FM === 'function' ? FM(n.total) : n.total;
   document.getElementById('pmbBatalSummary').innerText = `${n.nomor || n.id} • ${n.supplier_nama || '-'} • ${tot}`;
@@ -7839,12 +7877,12 @@ function bukaModalBayarHutang(notaId){
   let n = _findNotaById(notaId);
   if(!n) return;
   let fmt = v => typeof FM === 'function' ? FM(v || 0) : (Number(v) || 0).toFixed(2);
-  document.getElementById('htgBayarNotaId').value = n.id;
+  setVal('htgBayarNotaId', n.id);
   document.getElementById('htgBayarSummary').innerText = `${n.nomor || n.id} • ${n.supplier_nama || '-'} • ${TT('pmb_sisa_lbl', 'Sisa')}: ${fmt(n.sisa)}`;
   let tglEl = document.getElementById('htgBayarTanggalInput');
-  if(tglEl) tglEl.value = typeof tanggalJakartaHariIni === 'function' ? tanggalJakartaHariIni(0) : new Date().toISOString().slice(0, 10);
-  document.getElementById('htgBayarJumlahInput').value = String(n.sisa || '');
-  document.getElementById('htgBayarMetodeSelect').value = 'tunai';
+  if(tglEl) tglEl.value = typeof tanggalJakartaHariIni === 'function' ? tanggalJakartaHariIni(0) : todayYmdTzFallback();
+  setVal('htgBayarJumlahInput', String(n.sisa || ''));
+  setVal('htgBayarMetodeSelect', 'tunai');
   let htgAkunEl = document.getElementById('htgBayarAkunSelect');
   if(htgAkunEl){
     htgAkunEl.innerHTML = _buildAkunSelectHtml('', true);
@@ -7855,7 +7893,7 @@ function bukaModalBayarHutang(notaId){
       }).catch(function(){});
     }
   }
-  document.getElementById('htgBayarCatatanInput').value = '';
+  setVal('htgBayarCatatanInput', '');
   document.getElementById('htgBayarErr').innerText = '';
   let modal = document.getElementById('modalBayarHutangBos');
   if(modal){ modal.style.display = 'flex'; modal.classList.add('open'); }
@@ -7904,8 +7942,8 @@ function bukaModalBatalBayar(bayarId, notaId){
   let n = _findNotaById(notaId);
   let bayar = (n && Array.isArray(n.pembayaran)) ? n.pembayaran.find(b => b.id === bayarId) : null;
   let fmt = v => typeof FM === 'function' ? FM(v || 0) : (Number(v) || 0).toFixed(2);
-  document.getElementById('htgBatalBayarId').value = bayarId;
-  document.getElementById('htgBatalBayarAlasanInput').value = '';
+  setVal('htgBatalBayarId', bayarId);
+  setVal('htgBatalBayarAlasanInput', '');
   document.getElementById('htgBatalBayarErr').innerText = '';
   document.getElementById('htgBatalBayarSummary').innerText = bayar
     ? `${n.nomor || notaId} • ${bayar.tanggal || ''} • ${_labelMetodeBayar(bayar.metode)} • ${fmt(bayar.jumlah)}`
@@ -8028,14 +8066,17 @@ function bukaModalAkunUang(akunId){
   document.getElementById('modalAkunTitle').innerText = a
     ? TT('akun_modal_edit_judul', 'Ubah Akun Uang')
     : TT('akun_modal_tambah_judul', 'Tambah Akun Uang');
-  document.getElementById('akunEditId').value = a ? a.id : '';
-  document.getElementById('akunNamaInput').value = a ? a.nama : '';
+  setVal('akunEditId', a ? a.id : '');
+  setVal('akunNamaInput', a ? a.nama : '');
   let jenisEl = document.getElementById('akunJenisSelect');
-  jenisEl.value = a ? a.jenis : 'bank';
-  jenisEl.disabled = !!a;
-  document.getElementById('akunSaldoAwalInput').value = a ? String(a.saldo_awal || 0) : '';
-  document.getElementById('akunDefaultCheck').checked = a ? !!a.is_default : false;
-  document.getElementById('akunCatatanInput').value = a ? (a.catatan || '') : '';
+  if(jenisEl){
+    jenisEl.value = a ? a.jenis : 'bank';
+    jenisEl.disabled = !!a;
+  }
+  setVal('akunSaldoAwalInput', a ? String(a.saldo_awal || 0) : '');
+  let defEl = document.getElementById('akunDefaultCheck');
+  if(defEl) defEl.checked = a ? !!a.is_default : false;
+  setVal('akunCatatanInput', a ? (a.catatan || '') : '');
   document.getElementById('akunModalErr').innerText = '';
   modal.style.display = 'flex';
   modal.classList.add('open');
@@ -8098,9 +8139,9 @@ async function bukaModalTransferAkun(){
     if(active.length > 1) keEl.value = active[1].id;
   }
   let tglEl = document.getElementById('trfTanggalInput');
-  if(tglEl) tglEl.value = typeof tanggalJakartaHariIni === 'function' ? tanggalJakartaHariIni(0) : new Date().toISOString().slice(0, 10);
-  document.getElementById('trfJumlahInput').value = '';
-  document.getElementById('trfCatatanInput').value = '';
+  if(tglEl) tglEl.value = typeof tanggalJakartaHariIni === 'function' ? tanggalJakartaHariIni(0) : todayYmdTzFallback();
+  setVal('trfJumlahInput', '');
+  setVal('trfCatatanInput', '');
   document.getElementById('trfModalErr').innerText = '';
   modal.style.display = 'flex';
   modal.classList.add('open');
@@ -8145,11 +8186,11 @@ function bukaModalMutasiAkun(akunId){
   let modal = document.getElementById('modalMutasiAkunBos');
   if(!modal) return;
   let a = akunUangBosRows.find(x => x.id === akunId);
-  document.getElementById('mutAkunId').value = akunId;
+  setVal('mutAkunId', akunId);
   document.getElementById('modalMutasiTitle').innerText = (a ? a.nama + ' — ' : '') + TT('akun_mutasi_judul', 'Daftar Mutasi Akun');
-  document.getElementById('filterMutDari').value = '';
-  document.getElementById('filterMutSampai').value = '';
-  document.getElementById('filterMutJenis').value = '';
+  setVal('filterMutDari', '');
+  setVal('filterMutSampai', '');
+  setVal('filterMutJenis', '');
   document.getElementById('mutSummaryBar').innerHTML = '';
   document.getElementById('listMutasiAkunBos').innerHTML = '<p class="muted" style="margin:0">' + esc(TT('memuat', 'Memuat...')) + '</p>';
   modal.style.display = 'flex';
@@ -8470,7 +8511,7 @@ async function bukaModalBiaya(){
   }
   let tglEl = document.getElementById('biayaTanggalInput');
   let range = _getActiveKeuRange();
-  if(tglEl) tglEl.value = range.sampai || (typeof tanggalJakartaHariIni === 'function' ? tanggalJakartaHariIni(0) : new Date().toISOString().slice(0, 10));
+  if(tglEl) tglEl.value = range.sampai || (typeof tanggalJakartaHariIni === 'function' ? tanggalJakartaHariIni(0) : todayYmdTzFallback());
   let katEl = document.getElementById('biayaKategoriSelect');
   if(katEl){
     katEl.innerHTML = biayaKategoriBosRows.filter(k => k.aktif).map(k => `<option value="${esc(k.kode)}">${esc(_labelKategoriBiaya(k.kode, k.nama))}</option>`).join('');
@@ -8479,8 +8520,8 @@ async function bukaModalBiaya(){
   if(akEl){
     akEl.innerHTML = _buildAkunSelectHtml('', false);
   }
-  document.getElementById('biayaJumlahInput').value = '';
-  document.getElementById('biayaCatatanInput').value = '';
+  setVal('biayaJumlahInput', '');
+  setVal('biayaCatatanInput', '');
   document.getElementById('biayaModalErr').innerText = '';
   modal.style.display = 'flex';
   modal.classList.add('open');
@@ -8521,7 +8562,7 @@ async function simpanBiayaBos(btnEl){
 function bukaModalKategoriBiaya(){
   let modal = document.getElementById('modalKategoriBiayaBos');
   if(!modal) return;
-  document.getElementById('biayaKatNamaInput').value = '';
+  setVal('biayaKatNamaInput', '');
   document.getElementById('biayaKatModalErr').innerText = '';
   renderKategoriBiayaListBos();
   modal.style.display = 'flex';
@@ -8540,7 +8581,7 @@ async function simpanKategoriBiayaBos(btnEl){
   setBtnBusy(btn, true, TT('bos_menyimpan', 'Menyimpan...'));
   try{
     await apiPost('/api/biaya/kategori-save', { kode_warung: KODE, nama });
-    document.getElementById('biayaKatNamaInput').value = '';
+    setVal('biayaKatNamaInput', '');
     let katRes = await apiPost('/api/biaya/kategori-list', { kode_warung: KODE });
     biayaKategoriBosRows = Array.isArray(katRes && katRes.rows) ? katRes.rows : [];
     renderKategoriBiayaListBos();
@@ -8555,8 +8596,8 @@ async function simpanKategoriBiayaBos(btnEl){
 function bukaModalBatalBiaya(biayaId){
   let modal = document.getElementById('modalBatalBiayaBos');
   if(!modal) return;
-  document.getElementById('batalBiayaId').value = biayaId;
-  document.getElementById('batalBiayaAlasanInput').value = '';
+  setVal('batalBiayaId', biayaId);
+  setVal('batalBiayaAlasanInput', '');
   document.getElementById('batalBiayaErr').innerText = '';
   modal.style.display = 'flex';
   modal.classList.add('open');
@@ -8611,19 +8652,19 @@ let myinvoisSubmissionsBos = [];
 
 function _defaultBulanEinvoice(){
   try{
-    let today = typeof tanggalJakartaHariIni === 'function' ? tanggalJakartaHariIni(0) : new Date().toISOString().slice(0, 10);
+    let today = typeof tanggalJakartaHariIni === 'function' ? tanggalJakartaHariIni(0) : todayYmdTzFallback();
     return today.slice(0, 7);
   }catch(_){
-    return new Date().toISOString().slice(0, 7);
+    return todayYmdTzFallback().slice(0, 7);
   }
 }
 
 function _defaultTanggalEinvoice(){
   try{
-    let today = typeof tanggalJakartaHariIni === 'function' ? tanggalJakartaHariIni(0) : new Date().toISOString().slice(0, 10);
+    let today = typeof tanggalJakartaHariIni === 'function' ? tanggalJakartaHariIni(0) : todayYmdTzFallback();
     return { awal: today.slice(0, 7) + '-01', akhir: today };
   }catch(_){
-    let iso = new Date().toISOString().slice(0, 10);
+    let iso = todayYmdTzFallback();
     return { awal: iso.slice(0, 7) + '-01', akhir: iso };
   }
 }

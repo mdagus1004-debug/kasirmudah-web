@@ -282,7 +282,7 @@ async function run() {
     // Order kedua kedai MY dapat STR-000002
     const o2 = await callWorker(worker, env, '/api/order/create', {
       token: kasirMy,
-      body: { kode_warung: 'KDMY', meja: 'Meja 2', menu_id: 'm_nasi_my', menu: 'Nasi Lemak', qty: 1, total: 100, status: 'aktif' },
+      body: { kode_warung: 'KDMY', meja: 'Meja 2', menu_id: 'm_nasi_my', menu: 'Nasi Lemak', qty: 1, total: 100, status: 'baru' },
     });
     assert.strictEqual(o2.status, 200, o2.text);
     const o2Done = await callWorker(worker, env, '/api/order/update', {

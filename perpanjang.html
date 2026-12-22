@@ -1,5 +1,5 @@
 <!DOCTYPE html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title data-i18n="perpanjang_page_title">Perpanjang - KasirMudah</title>
-<link rel="stylesheet" href="style.css?v=13.0">
+<link rel="stylesheet" href="style.css?v=13.2">
 <style>
 .kode-box{margin-top:16px;background:var(--warn-bg);border:1px solid var(--warn-line);border-radius:12px;padding:12px 14px;font-size:11.5px;letter-spacing:.06em;color:var(--warn);text-transform:uppercase;font-weight:700}
 .kode-box b{display:block;font-family:var(--font-mono);font-size:17px;letter-spacing:.04em;color:var(--ink);text-transform:none;margin-top:3px}
@@ -162,7 +162,7 @@
 <p class="muted" style="text-align:center;margin-top:10px;font-size:12px" data-i18n-html="prp_cek_note">Setelah status menjadi <b>Aktif</b>, tekan Cek Status untuk masuk kembali.</p>
 <a href="bos.html" class="back-dash-link" data-i18n="byr_kembali_dash">&larr; Kembali ke Dashboard</a>
 </div></div>
-<script src="license.js"></script>
+<script src="license.js?v=10.0"></script>
 <script src="bahasa.js?v=13.0"></script>
 <script>
 var TELEGRAM_ADMIN = 'kasirmudah';
@@ -177,6 +177,20 @@ var POLL_MAX_NET_FAILS = 3;
 var MY_TIMEZONE = 'Asia/Kuala_Lumpur';
 function TT(k, fb){ try{ if(typeof T==='function'){ var v=T(k); if(v!==k) return v; } }catch(e){} return fb||k; }
 function esc(s){ return String(s === undefined || s === null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+function bosAuthHeaders(kode){
+  var h = { 'Content-Type': 'application/json' };
+  try{
+    var tok = window.kmGetShopToken ? window.kmGetShopToken(kode, 'bos') : localStorage.getItem('km_token_bos_' + String(kode || '').trim().toUpperCase());
+    if(tok){
+      h['Authorization'] = 'Bearer ' + tok;
+      h['X-Shop-Token'] = tok;
+    }
+  }catch(_){}
+  return h;
+}
+function pesanSesiBosHabis(){
+  return TT('byr_wajib_login_bos', 'Sesi Pemilik diperlukan. Silakan masuk sebagai Bos lewat halaman masuk.html terlebih dahulu.');
+}
 var activeOrder = null;
 var uploadedProofDataUrl = '';
 var _sendingProof = false;
@@ -246,7 +260,7 @@ async function deteksiMataUangToko(){ // PERBAIKAN IDR: deteksi mata uang toko d
   try{ // PERBAIKAN IDR:
     var res = await fetch('/api/payment/status', { // PERBAIKAN IDR:
       method: 'POST', // PERBAIKAN IDR:
-      headers: { 'Content-Type': 'application/json' }, // PERBAIKAN IDR:
+      headers: bosAuthHeaders(kode), // PERBAIKAN IDR:
       body: JSON.stringify({ kode_warung: kode }) // PERBAIKAN IDR:
     }); // PERBAIKAN IDR:
     var d = await res.json().catch(function(){ return {}; }); // PERBAIKAN IDR:
@@ -733,7 +747,7 @@ async function kirimBuktiBayar(){
   try{
     var res = await fetch('/api/payment/submit-proof', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: bosAuthHeaders(kode),
       body: JSON.stringify({
         type: 'perpanjang',
         reqId: activeOrder.id || activeOrder.$id,
@@ -745,7 +759,7 @@ async function kirimBuktiBayar(){
     });
     var data = await res.json().catch(function(){ return {}; });
     if(!res.ok || !data.ok){
-      var failMsg = data.error || TT('byr_gagal_kirim_bukti', 'Gagal mengirim bukti bayar');
+      var failMsg = res.status === 401 ? pesanSesiBosHabis() : (data.error || TT('byr_gagal_kirim_bukti', 'Gagal mengirim bukti bayar'));
       setMsg(failMsg, true);
       setProofMsg(failMsg, true);
       btn.disabled = !(activeOrder && uploadedProofDataUrl);
@@ -839,11 +853,18 @@ async function muatStatusPembayaran(opts){
   try{
     var res = await fetch('/api/payment/status', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: bosAuthHeaders(kode),
       body: JSON.stringify({ kode_warung: kode })
     });
     var data = await res.json().catch(function(){ return {}; });
     if(!res.ok || !data.ok){
+      if(res.status === 401){
+        clearPollTimer();
+        var msg401 = pesanSesiBosHabis();
+        if(box) box.innerHTML = esc(msg401) + ' <a href="masuk.html" style="color:#ffd166;font-weight:700;text-decoration:underline;">masuk.html</a>';
+        setMsg(msg401, true);
+        return;
+      }
       if(pollKind === 'scheduled' || pollKind === 'reserve'){
         _netFailCount++;
         if(_netFailCount >= POLL_MAX_NET_FAILS){

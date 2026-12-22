@@ -385,8 +385,8 @@ async function runTests() {
     assert.strictEqual(okId.status, 200);
   });
 
-  await test('Poin 1: Nominal berbeda tetap lunas bila signature valid, order naik, stok potong, received_amount_sen tercatat (tanpa mismatch)', async () => {
-    // Billplz nominal berbeda (1100 vs 1200) -> tetap lunas
+  await test('Poin 1: Nominal kurang/tidak cocok ditahan (amount_mismatch), order tidak naik, stok utuh, broadcast bos', async () => {
+    // Billplz nominal kurang (1100 vs 1200) -> ditahan amount_mismatch
     const bpz = await createOrderAndTx(worker, env, {
       kode: 'KM-MY-01', meja: 'Meja 1', menuId: 'menu-my-1', menu: 'Nasi Lemak', harga: 12,
       provider: 'billplz', providerTxId: 'bill_diff_1',
@@ -399,18 +399,18 @@ async function runTests() {
       rawBody: new URLSearchParams({ ...bpzBase, x_signature: bpzSig }).toString(),
     });
     assert.strictEqual(bpzRes.status, 200);
-    assert.strictEqual(bpzRes.json.tx_status, 'paid');
-    assert.strictEqual(bpzRes.json.promotedCount, 1);
-    const bpzTx = db.prepare('SELECT status, issue_status, received_amount_sen, paid_at FROM payment_transactions WHERE payment_ref = ?').get(bpz.paymentRef);
-    assert.strictEqual(bpzTx.status, 'paid');
-    assert.strictEqual(bpzTx.issue_status, '');
+    assert.strictEqual(bpzRes.json.tx_status, 'pending');
+    assert.strictEqual(bpzRes.json.issue_status, 'amount_mismatch');
+    assert.strictEqual(bpzRes.json.promotedCount, 0);
+    const bpzTx = db.prepare('SELECT status, issue_status, received_amount_sen FROM payment_transactions WHERE payment_ref = ?').get(bpz.paymentRef);
+    assert.strictEqual(bpzTx.status, 'pending');
+    assert.strictEqual(bpzTx.issue_status, 'amount_mismatch');
     assert.strictEqual(Number(bpzTx.received_amount_sen), 1100);
-    assert.ok(bpzTx.paid_at, 'paid_at harus terisi');
-    assert.strictEqual(db.prepare('SELECT status FROM orders WHERE id = ?').get(bpz.orderId).status, 'baru');
-    assert.strictEqual(Number(db.prepare('SELECT stok FROM menus WHERE id = ?').get('menu-my-1').stok), 9);
-    assert.ok(!capture.events.some((e) => e.type === 'payment_issue'), 'Tidak boleh ada broadcast mismatch');
+    assert.strictEqual(db.prepare('SELECT status FROM orders WHERE id = ?').get(bpz.orderId).status, 'tunggu');
+    assert.strictEqual(Number(db.prepare('SELECT stok FROM menus WHERE id = ?').get('menu-my-1').stok), 10);
+    assert.ok(capture.events.some((e) => e.type === 'payment_issue' && e.data && e.data.type === 'amount_mismatch'), 'Wajib ada broadcast amount_mismatch');
 
-    // Midtrans nominal berbeda (selisih 1 sen: 24999.99 vs 25000.00) -> tetap lunas
+    // Midtrans nominal kurang (selisih 1 sen: 24999.99 vs 25000.00) -> ditahan amount_mismatch
     const mid = await createOrderAndTx(worker, env, {
       kode: 'KM-ID-01', meja: 'Meja 1', menuId: 'menu-id-1', menu: 'Nasi Goreng', harga: 25000,
       provider: 'midtrans', providerTxId: 'mid_diff_1',
@@ -428,16 +428,16 @@ async function runTests() {
       },
     });
     assert.strictEqual(midRes.status, 200);
-    assert.strictEqual(midRes.json.tx_status, 'paid');
-    assert.strictEqual(midRes.json.promotedCount, 1);
-    const midTx = db.prepare('SELECT status, issue_status, received_amount_sen, paid_at FROM payment_transactions WHERE payment_ref = ?').get(mid.paymentRef);
-    assert.strictEqual(midTx.status, 'paid');
-    assert.strictEqual(midTx.issue_status, '');
+    assert.strictEqual(midRes.json.tx_status, 'pending');
+    assert.strictEqual(midRes.json.issue_status, 'amount_mismatch');
+    assert.strictEqual(midRes.json.promotedCount, 0);
+    const midTx = db.prepare('SELECT status, issue_status, received_amount_sen FROM payment_transactions WHERE payment_ref = ?').get(mid.paymentRef);
+    assert.strictEqual(midTx.status, 'pending');
+    assert.strictEqual(midTx.issue_status, 'amount_mismatch');
     assert.strictEqual(Number(midTx.received_amount_sen), 2499999);
-    assert.ok(midTx.paid_at, 'paid_at harus terisi');
-    assert.strictEqual(db.prepare('SELECT status FROM orders WHERE id = ?').get(mid.orderId).status, 'baru');
-    assert.strictEqual(Number(db.prepare('SELECT stok FROM menus WHERE id = ?').get('menu-id-1').stok), 9);
-    assert.ok(!capture.events.some((e) => e.type === 'payment_issue'), 'Tidak boleh ada broadcast mismatch Midtrans');
+    assert.strictEqual(db.prepare('SELECT status FROM orders WHERE id = ?').get(mid.orderId).status, 'tunggu');
+    assert.strictEqual(Number(db.prepare('SELECT stok FROM menus WHERE id = ?').get('menu-id-1').stok), 10);
+    assert.ok(capture.events.some((e) => e.type === 'payment_issue' && e.data && e.data.type === 'amount_mismatch'), 'Wajib ada broadcast amount_mismatch Midtrans');
 
     // Kembalikan stok awal untuk tes berikutnya agar ekspektasi stok bersih
     db.prepare("UPDATE menus SET stok = 10 WHERE id IN ('menu-my-1', 'menu-id-1')").run();

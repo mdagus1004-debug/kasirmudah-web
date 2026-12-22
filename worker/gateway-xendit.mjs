@@ -134,10 +134,32 @@ function parseWebhookEvent(payload) {
   };
 }
 
+async function fetchStatus({ apiKey, providerTxId, paymentRef }) {
+  const secretKey = String(apiKey || '').trim();
+  if (!secretKey) return null;
+  const invId = String(providerTxId || '').trim();
+  const authHeader = 'Basic ' + btoa(secretKey + ':');
+  let url = '';
+  if (invId) url = getBaseUrl() + '/invoices/' + encodeURIComponent(invId);
+  else if (paymentRef) url = getBaseUrl() + '/invoices?external_id=' + encodeURIComponent(String(paymentRef).trim());
+  else return null;
+  const res = await fetch(url, {
+    method: 'GET',
+    headers: { Authorization: authHeader, Accept: 'application/json' },
+  });
+  if (!res.ok) return null;
+  let data = null;
+  try { data = await res.json(); } catch (_) { return null; }
+  const obj = Array.isArray(data) ? data[0] : data;
+  if (!obj || typeof obj !== 'object') return null;
+  return parseWebhookEvent(obj);
+}
+
 export {
   parseXenditAmountToSen,
   createCharge,
   extractPaymentRef,
   verifyWebhook,
   parseWebhookEvent,
+  fetchStatus,
 };

@@ -589,7 +589,11 @@ async function run() {
   assert.equal(orderTab.getState()._pollTimerStatus, true, 'Status timer must start after customer places order');
   assert.ok(log.some((x) => x.path === '/api/order/status-pelanggan'), 'Must check status-pelanggan after submit');
 
-  // Kasir advances status tunggu -> masak
+  // Kasir cannot jump tunggu -> masak directly (409 state machine guard)
+  const badJump = await callWorker(env, '/api/order/update', { kode_warung: kedai, id: createdOrderId, data: { status: 'masak' } }, 'tok_kasir');
+  assert.equal(badJump.status, 409);
+  // Kasir advances status tunggu -> baru -> masak
+  await callWorker(env, '/api/order/update', { kode_warung: kedai, id: createdOrderId, data: { status: 'baru' } }, 'tok_kasir');
   await callWorker(env, '/api/order/update', { kode_warung: kedai, id: createdOrderId, data: { status: 'masak' } }, 'tok_kasir');
   log.length = 0;
   clock.now += 15000;

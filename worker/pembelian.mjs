@@ -199,8 +199,8 @@ function hitungHargaRataTertimbang(stokLama, hargaLama, qtyBaru, hargaBaru) {
   return roundQty(((sOld * hOld) + (qNew * hNew)) / totalQty);
 }
 
-function generateNomorPembelian(tanggalYmd) {
-  const datePart = String(tanggalYmd || '').replace(/-/g, '') || new Date().toISOString().slice(0, 10).replace(/-/g, '');
+function generateNomorPembelian(tanggalYmd, tz) {
+  const datePart = String(tanggalYmd || '').replace(/-/g, '') || formatYmdInTz(new Date(), tz || 'Asia/Kuala_Lumpur').replace(/-/g, '');
   const rand = new Uint8Array(3);
   crypto.getRandomValues(rand);
   const suffix = Array.from(rand).map((b) => b.toString(16).padStart(2, '0')).join('').toUpperCase();
@@ -652,7 +652,7 @@ async function handlePembelianSimpan(env, ctx, auth, body = {}) {
 
   const todayYmd = formatYmdInTz(new Date(), tz);
   const notaId = makeRowIdSafe(body?.rowId);
-  const nomor = generateNomorPembelian(tanggal);
+  const nomor = generateNomorPembelian(tanggal, tz);
   const now = new Date().toISOString();
   const actor = getActorFromAuth(auth, 'BOS');
   const supplierNama = String(supplier.nama || '');

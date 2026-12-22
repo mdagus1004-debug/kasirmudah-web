@@ -386,6 +386,54 @@ async function verifyMejaSession(env, token, expectedKode = '', expectedMeja = '
   };
 }
 
+const RECONCILE_MIN_AGE_MS = 20 * 1000;
+const RECONCILE_COOLDOWN_MS = 15 * 1000;
+const _lastReconcileAt = new Map();
+
+async function reconcilePendingDynamicPayment(env, ctx, tx, { nowMs = Date.now(), force = false } = {}) {
+  if (!tx || String(tx.status || '').toLowerCase() !== 'pending') return { checked: false };
+  const cleanRef = String(tx.payment_ref || '').trim();
+  if (!cleanRef) return { checked: false };
+  const createdMs = Date.parse(String(tx.created_at || ''));
+  if (!force && Number.isFinite(createdMs) && (nowMs - createdMs) < RECONCILE_MIN_AGE_MS) {
+    return { checked: false, reason: 'too_fresh' };
+  }
+  const prevAt = _lastReconcileAt.get(cleanRef) || 0;
+  if (!force && (nowMs - prevAt) < RECONCILE_COOLDOWN_MS) {
+    return { checked: false, reason: 'cooldown' };
+  }
+  const adapter = GATEWAY_ADAPTERS[String(tx.provider || '').toLowerCase()];
+  if (!adapter || typeof adapter.fetchStatus !== 'function') return { checked: false, reason: 'unsupported' };
+  const gwRow = await loadGatewayConfigRow(env, tx.kedai);
+  if (!gwRow || String(gwRow.provider || '').toLowerCase() !== String(tx.provider || '').toLowerCase()) {
+    return { checked: false, reason: 'no_config' };
+  }
+  _lastReconcileAt.set(cleanRef, nowMs);
+  if (_lastReconcileAt.size > 500) {
+    const oldest = _lastReconcileAt.keys().next().value;
+    if (oldest) _lastReconcileAt.delete(oldest);
+  }
+  let apiKey = '';
+  try { apiKey = gwRow.api_key_enc ? await decryptGatewaySecret(env, gwRow.api_key_enc) : ''; } catch (_) { return { checked: false }; }
+  if (!apiKey) return { checked: false };
+  let event = null;
+  try {
+    event = await adapter.fetchStatus({
+      apiKey,
+      mode: gwRow.mode || 'sandbox',
+      providerTxId: tx.provider_tx_id || '',
+      paymentRef: cleanRef,
+    });
+  } catch (_) {
+    return { checked: true, error: 'fetch_failed' };
+  }
+  if (!event || (event.status !== 'paid' && event.status !== 'expired' && event.status !== 'failed')) {
+    return { checked: true, status: event ? event.status : 'pending' };
+  }
+  const res = await applyVerifiedGatewayEvent(env, ctx, tx, event, { nowMs, skipExpireCheck: true });
+  return { checked: true, applied: true, result: res };
+}
+
 // Kedaluwarsa malas (lazy on-demand, tanpa bergantung pada cron Cloudflare Workers):
 // Dipanggil saat check-dynamic, create-dynamic, webhook, dan order/list.
 async function expireStaleDynamicPayments(env, { kedai = '', meja = '', paymentRef = '', nowMs = Date.now(), ctx = null } = {}) {
@@ -422,6 +470,11 @@ async function expireStaleDynamicPayments(env, { kedai = '', meja = '', paymentR
   let expiredCount = 0;
   const cancelledOrderIds = [];
   for (const tx of staleRows) {
+    // Cek ulang status ke API provider sebelum membatalkan agar pembayaran sukses yang webhook-nya telat tidak ikut batal
+    const rec = await reconcilePendingDynamicPayment(env, ctx, tx, { nowMs, force: true });
+    if (rec && rec.applied && rec.result && (rec.result.tx_status === 'paid' || rec.result.issue_status === 'amount_mismatch')) {
+      continue;
+    }
     const claim = await d1Run(
       env,
       "UPDATE payment_transactions SET status = 'expired', updated_at = ? WHERE id = ? AND status = 'pending'",
@@ -697,13 +750,21 @@ async function checkDynamicPayment(env, { paymentRef, mejaToken, nowMs = Date.no
 
   await expireStaleDynamicPayments(env, { paymentRef: cleanRef, nowMs, ctx });
 
-  const tx = await d1First(env, 'payment_transactions', 'SELECT * FROM payment_transactions WHERE payment_ref = ? LIMIT 1', [cleanRef]);
+  let tx = await d1First(env, 'payment_transactions', 'SELECT * FROM payment_transactions WHERE payment_ref = ? LIMIT 1', [cleanRef]);
   if (!tx) return { ok: false, status: 404, error: 'Transaksi pembayaran tidak ditemukan.' };
   if (String(tx.kedai).toUpperCase() !== sess.kedai || String(tx.meja) !== sess.meja) {
     return { ok: false, status: 403, error: 'Tidak boleh memeriksa pembayaran meja lain.' };
   }
   if (!tx.meja_session_hash || tx.meja_session_hash !== sess.tokenHash) {
     return { ok: false, status: 403, error: 'Token sesi meja tidak cocok dengan transaksi ini.' };
+  }
+
+  // Jika masih pending > 20 detik, cek ulang status ke API provider (dibatasi cooldown 15 detik)
+  if (String(tx.status || '').toLowerCase() === 'pending') {
+    const rec = await reconcilePendingDynamicPayment(env, ctx, tx, { nowMs });
+    if (rec && rec.applied) {
+      tx = await d1First(env, 'payment_transactions', 'SELECT * FROM payment_transactions WHERE payment_ref = ? LIMIT 1', [cleanRef]) || tx;
+    }
   }
 
   return {
@@ -820,9 +881,17 @@ async function processGatewayWebhook(env, ctx, { payload, headers, paymentRef, h
   }
 
   const event = adapter.parseWebhookEvent(payload);
+  return await applyVerifiedGatewayEvent(env, ctx, tx, event, { nowMs, skipExpireCheck: false });
+}
+
+async function applyVerifiedGatewayEvent(env, ctx, tx, event, { nowMs = Date.now(), skipExpireCheck = false } = {}) {
+  const cleanRef = String(tx.payment_ref || '').trim();
+  const nowIso = new Date(nowMs).toISOString();
 
   // Cek kedaluwarsa sebelum memproses pembayaran
-  await expireStaleDynamicPayments(env, { paymentRef: cleanRef, nowMs, ctx });
+  if (!skipExpireCheck) {
+    await expireStaleDynamicPayments(env, { paymentRef: cleanRef, nowMs, ctx });
+  }
   const freshTx = await d1First(env, 'payment_transactions', 'SELECT * FROM payment_transactions WHERE id = ? LIMIT 1', [tx.id]);
 
   // Pre-check idempotency read-only (insert webhook_events selalu masuk ke batch atomik bersama perubahan data)
@@ -920,7 +989,7 @@ async function processGatewayWebhook(env, ctx, { payload, headers, paymentRef, h
     return { ok: true, status: 200, ignored: true, payment_ref: cleanRef, tx_status: event.status };
   }
 
-  const receivedAmountSen = event.amountSen;
+  const receivedAmountSen = (event.amountSen === null || event.amountSen === undefined) ? null : Number(event.amountSen);
   const expectedAmountSen = Number(tx.amount_sen) || 0;
 
   // Bayar telat: transaksi sudah expired di server, tapi webhook paid valid
@@ -967,6 +1036,43 @@ async function processGatewayWebhook(env, ctx, { payload, headers, paymentRef, h
       );
     } catch (_) {}
     return { ok: true, status: 200, ignored: true, payment_ref: cleanRef, tx_status: freshTx.status };
+  }
+
+  // Validasi nominal wajib: jangan promosikan order jika nominal tidak ada atau kurang dari tagihan
+  if (receivedAmountSen === null || !Number.isFinite(receivedAmountSen) || receivedAmountSen < expectedAmountSen) {
+    const mismatchNote = 'Nominal pembayaran tidak cocok (' + tx.provider
+      + ': diterima ' + (receivedAmountSen === null ? 'kosong' : receivedAmountSen + ' sen')
+      + ', tagihan ' + expectedAmountSen + ' sen). Order tidak dikirim ke dapur.';
+    try {
+      await env.DB.batch([
+        webhookEvtStmt,
+        env.DB.prepare(
+          "UPDATE payment_transactions SET provider_tx_id = COALESCE(NULLIF(?, ''), provider_tx_id), webhook_event_id = ?, issue_status = 'amount_mismatch', issue_note = ?, received_amount_sen = ?, issue_resolved_at = NULL, issue_resolved_by = '', updated_at = ? WHERE id = ? AND status = 'pending'"
+        ).bind(event.providerTxId || '', event.eventKey, mismatchNote.slice(0, 240), receivedAmountSen, nowIso, tx.id),
+      ]);
+    } catch (dupErr) {
+      if (isDuplicateConstraintError(dupErr)) {
+        return { ok: true, status: 200, duplicateIgnored: true, payment_ref: cleanRef, tx_status: freshTx ? freshTx.status : tx.status };
+      }
+      throw dupErr;
+    }
+    broadcastToKedai(env, ctx, tx.kedai, 'payment_issue', {
+      type: 'amount_mismatch',
+      payment_ref: cleanRef,
+      meja: tx.meja,
+      provider: tx.provider,
+      amount_sen: expectedAmountSen,
+      received_amount_sen: receivedAmountSen,
+      note: mismatchNote.slice(0, 240),
+    }, BOS_ONLY_ROLES);
+    return {
+      ok: true,
+      status: 200,
+      payment_ref: cleanRef,
+      tx_status: freshTx ? freshTx.status : tx.status,
+      issue_status: 'amount_mismatch',
+      promotedCount: 0,
+    };
   }
 
   // Siapkan order & rencana potong stok (read-only) lalu eksekusi SATU batch atomik bersama webhook_events
@@ -1041,7 +1147,7 @@ async function processGatewayWebhook(env, ctx, { payload, headers, paymentRef, h
     await broadcastMenuUpdates(env, ctx, tx.kedai, plan.updatedMenus, { preloaded: plan.preloaded });
   }
 
-  // Mutasi otomatis ke akun E-wallet/QR saat webhook gateway lunas (idempotent per order)
+  // Mutasi otomatis ke akun E-wallet/QR saat webhook gateway lunas (idempotent per order, retry 1x + catat issue bila gagal)
   try {
     const promotedSet = new Set(promotedIds);
     const saleMutStmts = [];
@@ -1061,9 +1167,39 @@ async function processGatewayWebhook(env, ctx, { payload, headers, paymentRef, h
       });
       saleMutStmts.push(...ms);
     }
-    if (saleMutStmts.length) await env.DB.batch(saleMutStmts);
+    if (saleMutStmts.length) {
+      let mutOk = false;
+      let lastMutErr = null;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          await env.DB.batch(saleMutStmts);
+          mutOk = true;
+          break;
+        } catch (retryErr) {
+          lastMutErr = retryErr;
+        }
+      }
+      if (!mutOk) throw lastMutErr;
+    }
   } catch (mErr) {
-    console.warn('gateway akun_mutasi gagal:', mErr && mErr.message);
+    const mutNote = ('Gagal catat mutasi otomatis setelah lunas (' + tx.provider + '): ' + String((mErr && mErr.message) || mErr)).slice(0, 240);
+    console.error('gateway akun_mutasi gagal:', mutNote);
+    try {
+      await d1Run(
+        env,
+        "UPDATE payment_transactions SET issue_status = 'mutasi_gagal', issue_note = ?, issue_resolved_at = NULL, issue_resolved_by = '', updated_at = ? WHERE id = ? AND COALESCE(issue_status, '') = ''",
+        [mutNote, nowIso, tx.id]
+      );
+    } catch (_) {}
+    broadcastToKedai(env, ctx, tx.kedai, 'payment_issue', {
+      type: 'mutasi_gagal',
+      payment_ref: cleanRef,
+      meja: tx.meja,
+      provider: tx.provider,
+      amount_sen: expectedAmountSen,
+      received_amount_sen: receivedAmountSen,
+      note: mutNote,
+    }, BOS_ONLY_ROLES);
   }
 
   // Loyalty earn untuk Cara A saat webhook lunas (idempotent per order via ref_key UNIQUE)

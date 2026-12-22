@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Masuk - KasirMudah</title>
-<link rel="stylesheet" href="style.css?v=13.0">
+<link rel="stylesheet" href="style.css?v=13.2">
 <style>
 .masuk-top{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .masuk-top select{width:auto;min-width:145px;min-height:36px;padding:6px 10px;font-size:12.5px}
@@ -85,9 +85,9 @@
 <p style="text-align:center;margin:14px 0 0"><a href="perpanjang.html" id="t-perpanjang" style="color:var(--ink);font-weight:700;text-decoration:none">Trial habis? Perpanjang</a></p>
 </div></div>
 
-<script src="license.js"></script>
+<script src="license.js?v=10.0"></script>
 <script src="otp.js"></script>
-<script src="bahasa.js"></script>
+<script src="bahasa.js?v=13.0"></script>
 <script>
 var TEKS_MASUK = {
 ms: { eyebrow:'Kasir Restoran', sub:'Percubaan 14 hari percuma.', pilihPeran:'Pilih Peranan:', daftar:'Daftar Baru', masuk:'Masuk Lagi', emailDaftar:'Emel Gmail', namaWarung:'Nama Restoran / Kedai', emailMasuk:'Emel yang pernah didaftar', kirim:'Hantar OTP ke Emel', otp:'Kod OTP 6 angka', verifikasi:'Sahkan & Masuk', perpanjang:'Percubaan tamat? Perpanjang', isiEmail:'Isi emel dahulu', otpDikirim:'OTP dihantar ke ', pin:'Buat PIN Pemilik 4 angka', pinWajib:'Buat PIN Pemilik 4 angka dahulu!', otpHelp:'Belum terima OTP? Semak folder Spam atau klik Hantar OTP lagi selepas 30 saat.' },
@@ -227,7 +227,6 @@ async function masukPakaiPin(){
     if(peranDipilih === 'bos') localStorage.setItem('bos_pin_ok_' + kodeFinal, '1');
     if(data.nama && peranDipilih === 'kasir') localStorage.setItem('staf_kasir_' + kodeFinal, data.nama);
     if(data.nama && peranDipilih === 'pelayan') localStorage.setItem('staf_pelayan_' + kodeFinal, data.nama);
-    if(data.nama && peranDipilih === 'dapur') localStorage.setItem('staf_dapur_' + kodeFinal, data.nama);
     if(peranDipilih === 'dapur' && data.dapur) localStorage.setItem('km_dapur_filter_' + kodeFinal, data.dapur);
 
     var tujuan = { bos:'bos.html', kasir:'kasir.html', pelayan:'pelayan.html', dapur:'dapur.html' }[peranDipilih] || 'bos.html';

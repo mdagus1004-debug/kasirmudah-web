@@ -488,7 +488,12 @@ function hitungRincianItemDenganDiskonKasir(itemSub, itemDiscManual, tipeOrder){
 async function updDoc(c, id, d){
   if(isOrderSelesaiTerkunci(c, id, d)) throw new Error('Order selesai terkunci, tidak bisa diubah statusnya.');
   let prefix = API_PREFIX[c] || c;
-  let r = await apiPost('/api/' + prefix + '/update', { kode_warung: KODE, id: id, data: d });
+  let body = { kode_warung: KODE, id: id, data: d };
+  if(c === 'orders'){
+    let baseTs = getBaseUpdatedAt(c, id);
+    if(baseTs) body.expected_updated_at = baseTs;
+  }
+  let r = await apiPost('/api/' + prefix + '/update', body);
   if(c === 'orders'){
     catatNoticeHargaServerKasir(r, id);
     catatLoyaltyKasir(r);
@@ -1330,7 +1335,7 @@ async function selesaiMeja(meja, idx){
         let { o, hd, itemDiscManual, totalFinal } = itemPlans[i];
         let isRedeemTarget = redeemPoinKasir > 0 && i === largestIdx;
         let expectedSendTotal = isRedeemTarget ? Math.max(0, Math.round((totalFinal - h.redeemPotongan) * 100) / 100) : totalFinal;
-        let updPayload = { status: 'selesai', kasir: stafKasirDipilih, bayar: bayarDipilih, checkout_key: checkoutKeyKasir, total: String(expectedSendTotal), harga_asli: Math.round(hd.hAsli), diskon: hd.disc };
+        let updPayload = { status: 'selesai', kasir: stafKasirDipilih, bayar: bayarDipilih, checkout_key: checkoutKeyKasir, total: String(expectedSendTotal), harga_asli: Math.round(hd.hAsli * 100) / 100, diskon: hd.disc };
         if(einvInfo.minta){ updPayload.einvoice_minta = true; updPayload.einvoice_pembeli = einvInfo.pembeli; }
         if(itemDiscManual > 0) updPayload.diskon_manual = String(itemDiscManual);
         if(custPhoneKasir) updPayload.customer_phone = custPhoneKasir;
@@ -1390,7 +1395,13 @@ async function batalOrder(id){
     ? await window.pilihAlasanBatal({ judul: TT('alasan_batal_order', 'Alasan Batal Order'), deskripsi: o.meja + ' - ' + o.menu + ' x' + o.qty })
     : '';
   if(!sebab) return;
-  await updDocAman('orders', id, { status: 'batal', sebab: sebab });
+  try{
+    await updDocAman('orders', id, { status: 'batal', sebab: sebab });
+  }catch(e){
+    setMsgKasir((e && e.data && e.data.error) || (e && e.message) || TT('gagal_batal_order','Gagal membatalkan pesanan.'), true);
+    if(e && e.status === 409 && navigator.onLine) await loadAll(renderKasir).catch(() => {});
+    return;
+  }
   if(navigator.onLine) await tulisLogKasir('BATAL_ORDER', o.meja + ' - ' + o.menu + ' x' + o.qty + ' (' + sebab + ')');
   if(!navigator.onLine){ db.orders = db.orders.map(x => x.id === id ? { ...x, status: 'batal', sebab: sebab, dibatalkan_oleh: (stafKasirDipilih || 'Kasir') + ' (kasir)' } : x); renderKasir(); } else { await loadAll(renderKasir); }
 }
@@ -1415,8 +1426,15 @@ async function konfirmasiPindahMeja(){
   if(!_mejaPindahAsal || !tujuan) return;
   let list = orderAktifMeja(_mejaPindahAsal);
   if(!list.length){ tutupPindahMeja(); return; }
-  for(let o of list){
-    await updDocAman('orders', o.id, { meja: tujuan });
+  try{
+    for(let o of list){
+      await updDocAman('orders', o.id, { meja: tujuan });
+    }
+  }catch(e){
+    tutupPindahMeja();
+    setMsgKasir((e && e.data && e.data.error) || (e && e.message) || TT('gagal_pindah_meja','Gagal memindahkan meja.'), true);
+    if(e && e.status === 409 && navigator.onLine) await loadAll(renderKasir).catch(() => {});
+    return;
   }
   if(kasirState[_mejaPindahAsal]){ delete kasirState[_mejaPindahAsal]; }
   if(navigator.onLine) await tulisLogKasir('PINDAH_MEJA', _mejaPindahAsal + ' -> ' + tujuan + ' (' + list.length + ' item)');
@@ -1770,7 +1788,7 @@ async function prosesSplitBill(){
           o.qty = spRes && spRes.originalRow ? toAngka(spRes.originalRow.qty) : sisaQty;
           o.total = spRes && spRes.originalRow ? toAngka(spRes.originalRow.total) : sisaTotal;
         } else {
-          let updPayload = { status: 'selesai', kasir: stafKasirDipilih, bayar: bayarDipilih, checkout_key: splitCheckoutKey, total: String(expectedPaid), harga_asli: Math.round(hd.hAsli), diskon: hd.disc };
+          let updPayload = { status: 'selesai', kasir: stafKasirDipilih, bayar: bayarDipilih, checkout_key: splitCheckoutKey, total: String(expectedPaid), harga_asli: Math.round(hd.hAsli * 100) / 100, diskon: hd.disc };
           if(einvSplitInfo.minta){ updPayload.einvoice_minta = true; updPayload.einvoice_pembeli = einvSplitInfo.pembeli; }
           if(itemDiscManual > 0) updPayload.diskon_manual = String(itemDiscManual);
           if(splitPhoneKasir) updPayload.customer_phone = splitPhoneKasir;
@@ -1784,7 +1802,7 @@ async function prosesSplitBill(){
           o.kasir = stafKasirDipilih;
           o.bayar = bayarDipilih;
           o.total = savedTotal;
-          o.harga_asli = Math.round(hd.hAsli);
+          o.harga_asli = Math.round(hd.hAsli * 100) / 100;
           o.diskon = hd.disc;
         }
       }
@@ -2389,6 +2407,7 @@ async function terimaQrOrderKasir(id){
       return;
     }
     setMsgKasir((e && e.data && e.data.error) || (e && e.message) || TT('gagal_verif','Gagal verifikasi.'), true);
+    if(e && e.status === 409 && navigator.onLine) await loadAll(renderKasir).catch(() => {});
   }
 }
 async function tolakQrOrderKasir(id){
@@ -2399,12 +2418,13 @@ async function tolakQrOrderKasir(id){
     : '';
   if(!sebab) return;
   try{
-    await apiPost('/api/order/update', { kode_warung: KODE, id: id, data: { status: 'batal', sebab: sebab } });
+    await apiPost('/api/order/update', { kode_warung: KODE, id: id, expected_updated_at: o.updatedAt || undefined, data: { status: 'batal', sebab: sebab } });
     if(navigator.onLine) await tulisLogKasir('TOLAK_QR', o.meja + ' - ' + o.menu + ' x' + o.qty + ' (' + sebab + ')');
     setMsgKasir('Order QR ' + o.meja + ' ditolak.', false);
     await loadAll(renderKasir);
   }catch(e){
-    setMsgKasir((e && e.message) || TT('gagal_tolak_order','Gagal menolak pesanan.'), true);
+    setMsgKasir((e && e.data && e.data.error) || (e && e.message) || TT('gagal_tolak_order','Gagal menolak pesanan.'), true);
+    if(e && e.status === 409 && navigator.onLine) await loadAll(renderKasir).catch(() => {});
   }
 }
 async function terimaQrGrupKasir(meja, grup){
