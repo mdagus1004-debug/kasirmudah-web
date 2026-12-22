@@ -2960,7 +2960,8 @@ async function testIdrMasalah6() { // PERBAIKAN IDR: suite pengujian wajib 8 ske
   });
   assert.ok(tambahanHtml.includes('id="labelMataUangJumlah"'));
 
-  // Jalankan fungsi JS dari perpanjang.html di VM untuk cek konversi & updateSemuaHargaTampilan
+  // Jalankan fungsi JS dari bayar-lisensi.js + perpanjang.html di VM untuk cek konversi & updateSemuaHargaTampilan
+  const bayarLisensiJs = fs.readFileSync(path.join(rootDir, 'bayar-lisensi.js'), 'utf8');
   const perpScriptMatch = perpanjangHtml.match(/<script>\s*([\s\S]*?)<\/script>\s*<\/body>/);
   assert.ok(perpScriptMatch);
   const perpNodes = [
@@ -2980,7 +2981,7 @@ async function testIdrMasalah6() { // PERBAIKAN IDR: suite pengujian wajib 8 ske
     fetch: async () => ({ ok: true, json: async () => ({ ok: true, mata_uang: 'IDR', orders: [] }) }),
     Number, String, Math, JSON, Date, Promise,
   };
-  vm.runInNewContext(perpScriptMatch[1], perpCtx);
+  vm.runInNewContext(bayarLisensiJs + '\n' + perpScriptMatch[1], perpCtx);
   await perpCtx.deteksiMataUangToko();
   perpCtx.updateSemuaHargaTampilan();
   assert.strictEqual(perpCtx.CURRENCY, 'IDR');
@@ -4027,7 +4028,7 @@ async function testServerSubscribeKedaiRoomLangkah2() {
 async function testClientSubscribeLangkah4() {
   // 1. Static checks: sw.js, 4 HTML files, and zero old polling timers in 4 role JS files
   const swSrc = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.ok(swSrc.includes("CACHE = 'kasirmudah-v24'"), 'sw.js wajib CACHE kasirmudah-v24');
+  assert.ok(swSrc.includes("CACHE = 'kasirmudah-v25'"), 'sw.js wajib CACHE kasirmudah-v25');
   assert.ok(swSrc.includes("'update.js?v=1'"), 'sw.js wajib precache update.js?v=1');
   assert.ok(swSrc.includes("'offline.js?v=3'"), 'sw.js wajib precache offline.js?v=3');
   assert.ok(swSrc.includes("'subscribe.js?v=3'"), 'sw.js wajib precache subscribe.js?v=3');
@@ -8279,7 +8280,7 @@ async function testMesinGrowAiPutaran6() {
   assert.ok(bosHtml.includes('style.css?v=13.2') && bosHtml.includes('bahasa.js?v=13.0') && bosHtml.includes('bos.js?v=13.4'), 'bos.html ?v= dinaikkan');
 
   const swJs = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.ok(swJs.includes("kasirmudah-v24") && swJs.includes("'style.css?v=13.2'") && swJs.includes("'bahasa.js?v=13.0'") && swJs.includes("'bos.js?v=13.4'"), 'sw.js CACHE & CORE diperbarui');
+  assert.ok(swJs.includes("kasirmudah-v25") && swJs.includes("'style.css?v=13.2'") && swJs.includes("'bahasa.js?v=13.0'") && swJs.includes("'bos.js?v=13.4'"), 'sw.js CACHE & CORE diperbarui');
 
   const bosWrap = setupApiCtx({ tablesData: {} });
   bosWrap.ctx.localStorage.setItem('bahasa_hp', 'id');
@@ -10761,27 +10762,31 @@ async function testAiResitOtomatisDanTelegramWebhook() {
       assert.strictEqual(byNo['KM-ST-AW1'].perlu_admin, false);
     }
 
-    // Cek UX polling hemat, kontak admin, langkah bernomor, penomoran, dan validitas sintaks JS di perpanjang.html & tambahan.html
+    // Cek UX polling hemat, kontak admin, langkah bernomor, penomoran, dan validitas sintaks JS di bayar-lisensi.js + perpanjang.html & tambahan.html
     const vmMod = require('vm');
+    const bayarLisensiSrc = fs.readFileSync(path.join(__dirname, '..', 'bayar-lisensi.js'), 'utf8');
+    new vmMod.Script(bayarLisensiSrc, { filename: 'bayar-lisensi.js' });
     for (const pageFile of ['perpanjang.html', 'tambahan.html']) {
       const pageHtml = fs.readFileSync(path.join(__dirname, '..', pageFile), 'utf8');
-      assert.ok(pageHtml.includes('HAFIS MUHAMMAD'), pageFile + ' wajib berisi HAFIS MUHAMMAD');
-      assert.ok(pageHtml.includes('RAJA GABUS NUSANTARA'), pageFile + ' wajib berisi RAJA GABUS NUSANTARA');
-      assert.ok(!pageHtml.includes('ISI_NAMA_TNG'), pageFile + ' tidak boleh masih berisi ISI_NAMA_TNG');
-      assert.ok(!pageHtml.includes('ISI_NAMA_DANA'), pageFile + ' tidak boleh masih berisi ISI_NAMA_DANA');
-      assert.ok(pageHtml.includes("var TELEGRAM_ADMIN = 'kasirmudah';"), pageFile + ' wajib punya konstanta TELEGRAM_ADMIN');
-      assert.ok(pageHtml.includes("var EMAIL_ADMIN = 'admin@kasirmudah.app';"), pageFile + ' wajib punya konstanta EMAIL_ADMIN');
-      assert.ok(pageHtml.includes('POLL_SCHEDULE_SEC = [5, 15, 35, 70, 120]'), pageFile + ' wajib punya jadwal polling 5/15/35/70/120');
-      assert.ok(!pageHtml.includes('setInterval('), pageFile + ' tidak boleh pakai setInterval');
-      assert.ok(pageHtml.includes('sessionStorage'), pageFile + ' wajib simpan anggaran polling di sessionStorage');
-      assert.ok(pageHtml.includes('visibilitychange'), pageFile + ' wajib handle visibilitychange');
-      assert.ok(pageHtml.includes('Terakhir dicek'), pageFile + ' wajib tampilkan Terakhir dicek');
-      assert.ok(pageHtml.includes('Sambungan bermasalah. Tekan Muat Ulang untuk cek lagi.'), pageFile + ' wajib punya teks gagal jaringan');
-      assert.ok(pageHtml.includes('Bukti sedang disemak. Biasanya aktif dalam 1 minit. Halaman ini memperbarui sendiri.'), pageFile + ' wajib punya teks menunggu otomatis');
-      assert.ok(pageHtml.includes('Semakan manual admin sedang berjalan.'), pageFile + ' wajib punya teks semakan manual');
-      assert.ok(pageHtml.includes('Jika uang sudah terkirim, JANGAN transfer lagi. Hubungi admin lewat Telegram atau email di bawah dan sebut nomor pesanan ini.'), pageFile + ' wajib punya pesan ditolak baru');
-      assert.ok(pageHtml.includes('Hubungi Admin (Telegram)'), pageFile + ' wajib punya tombol Telegram');
-      assert.ok(pageHtml.includes('Email Admin'), pageFile + ' wajib punya tombol Email Admin');
+      assert.ok(pageHtml.includes('src="bayar-lisensi.js?v=1"'), pageFile + ' wajib memuat bayar-lisensi.js?v=1');
+      const combinedSrc = pageHtml + '\n' + bayarLisensiSrc;
+      assert.ok(combinedSrc.includes('HAFIS MUHAMMAD'), pageFile + ' wajib berisi HAFIS MUHAMMAD');
+      assert.ok(combinedSrc.includes('RAJA GABUS NUSANTARA'), pageFile + ' wajib berisi RAJA GABUS NUSANTARA');
+      assert.ok(!combinedSrc.includes('ISI_NAMA_TNG'), pageFile + ' tidak boleh masih berisi ISI_NAMA_TNG');
+      assert.ok(!combinedSrc.includes('ISI_NAMA_DANA'), pageFile + ' tidak boleh masih berisi ISI_NAMA_DANA');
+      assert.ok(combinedSrc.includes("var TELEGRAM_ADMIN = 'kasirmudah';"), pageFile + ' wajib punya konstanta TELEGRAM_ADMIN');
+      assert.ok(combinedSrc.includes("var EMAIL_ADMIN = 'admin@kasirmudah.app';"), pageFile + ' wajib punya konstanta EMAIL_ADMIN');
+      assert.ok(combinedSrc.includes('POLL_SCHEDULE_SEC = [5, 15, 35, 70, 120]'), pageFile + ' wajib punya jadwal polling 5/15/35/70/120');
+      assert.ok(!combinedSrc.includes('setInterval('), pageFile + ' tidak boleh pakai setInterval');
+      assert.ok(combinedSrc.includes('sessionStorage'), pageFile + ' wajib simpan anggaran polling di sessionStorage');
+      assert.ok(combinedSrc.includes('visibilitychange'), pageFile + ' wajib handle visibilitychange');
+      assert.ok(combinedSrc.includes('Terakhir dicek'), pageFile + ' wajib tampilkan Terakhir dicek');
+      assert.ok(combinedSrc.includes('Sambungan bermasalah. Tekan Muat Ulang untuk cek lagi.'), pageFile + ' wajib punya teks gagal jaringan');
+      assert.ok(combinedSrc.includes('Bukti sedang disemak. Biasanya aktif dalam 1 minit. Halaman ini memperbarui sendiri.'), pageFile + ' wajib punya teks menunggu otomatis');
+      assert.ok(combinedSrc.includes('Semakan manual admin sedang berjalan.'), pageFile + ' wajib punya teks semakan manual');
+      assert.ok(combinedSrc.includes('Jika uang sudah terkirim, JANGAN transfer lagi. Hubungi admin lewat Telegram atau email di bawah dan sebut nomor pesanan ini.'), pageFile + ' wajib punya pesan ditolak baru');
+      assert.ok(combinedSrc.includes('Hubungi Admin (Telegram)'), pageFile + ' wajib punya tombol Telegram');
+      assert.ok(combinedSrc.includes('Email Admin'), pageFile + ' wajib punya tombol Email Admin');
       assert.ok(pageHtml.includes('id="proofMsg"'), pageFile + ' wajib punya area error upload dekat tombol kirim');
       assert.ok(pageHtml.includes('Kembali ke Dashboard'), pageFile + ' wajib punya pautan Kembali ke Dashboard');
       assert.ok(pageHtml.includes('Scan QR dan transfer jumlah persis di atas.'), pageFile + ' wajib punya langkah 1 sebelum QR');
@@ -10792,7 +10797,7 @@ async function testAiResitOtomatisDanTelegramWebhook() {
     }
     const tambahHtml = fs.readFileSync(path.join(__dirname, '..', 'tambahan.html'), 'utf8');
     assert.ok(/<h3(?:\s+[^>]*)?>1\. Pembayaran &amp; Upload Bukti Transfer<\/h3>/.test(tambahHtml), 'tambahan.html kotak bayar wajib bernomor 1.');
-    assert.ok(tambahHtml.includes("grow: 'Fitur Grow + SELECT'"), 'tambahan.html wajib punya fallback grow');
+    assert.ok((tambahHtml + '\n' + bayarLisensiSrc).includes("grow: 'Fitur Grow + SELECT'"), 'tambahan.html wajib punya fallback grow');
 
     const bahasaSrc = fs.readFileSync(path.join(__dirname, '..', 'bahasa.js'), 'utf8');
     assert.ok(!bahasaSrc.includes("cabang_bayar_sec_tahunan:'2."), 'bahasa.js tidak boleh masih memakai prefix 2. pada judul tahunan cabang');
@@ -12521,6 +12526,7 @@ async function testAturanAddonPerTier() {
   loadScript(ctx, 'license.js');
   ctx.setKodeWarung('KM-ADD-29');
   ctx.localStorage.setItem('km_email', 'bos@test.com');
+  loadScript(ctx, 'bayar-lisensi.js');
   // Jalankan hanya definisi fungsi (hindari IIFE async load awal)
   const cutIdx = inlineJs.indexOf('(async function(){');
   vm.runInContext(inlineJs.slice(0, cutIdx), ctx);

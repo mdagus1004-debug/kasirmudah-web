@@ -102,356 +102,40 @@
   <div id="statusAdminContact"></div>
 </div>
 
-<button class="btn-primary" style="width:100%;margin-top:12px" onclick="cekLagi()" data-i18n="cek_status">Cek Status</button>
+<button class="btn-primary" style="width:100%;margin-top:12px" onclick="cekLagi(event)" data-i18n="cek_status">Cek Status</button>
 <p class="muted" style="text-align:center;margin-top:10px;font-size:12px" data-i18n-html="prp_cek_note">Setelah status menjadi <b>Aktif</b>, tekan Cek Status untuk masuk kembali.</p>
 <a href="bos.html" class="back-dash-link" data-i18n="byr_kembali_dash">&larr; Kembali ke Dashboard</a>
 </div></div></div></div>
 <script src="license.js?v=10.0"></script>
 <script src="bahasa.js?v=13.0"></script>
 <script src="update.js?v=1"></script>
+<script src="bayar-lisensi.js?v=1"></script>
 <script>
-var TELEGRAM_ADMIN = 'kasirmudah';
-var EMAIL_ADMIN = 'admin@kasirmudah.app';
-var NAMA_PENERIMA_TNG = 'HAFIS MUHAMMAD';
-var NAMA_PENERIMA_DANA = 'RAJA GABUS NUSANTARA';
-var POLL_SCHEDULE_SEC = [5, 15, 35, 70, 120];
-var POLL_MAX_SCHEDULED = 5;
-var POLL_MAX_RESERVE = 1;
-var POLL_RESERVE_COOLDOWN_MS = 30000;
-var POLL_MAX_NET_FAILS = 3;
-var MY_TIMEZONE = 'Asia/Kuala_Lumpur';
-function TT(k, fb){ try{ if(typeof T==='function'){ var v=T(k); if(v!==k) return v; } }catch(e){} return fb||k; }
-function esc(s){ return String(s === undefined || s === null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
-function bosAuthHeaders(kode){
-  var h = { 'Content-Type': 'application/json' };
-  try{
-    var tok = window.kmGetShopToken ? window.kmGetShopToken(kode, 'bos') : localStorage.getItem('km_token_bos_' + String(kode || '').trim().toUpperCase());
-    if(tok){
-      h['Authorization'] = 'Bearer ' + tok;
-      h['X-Shop-Token'] = tok;
+window.BAYAR_LISENSI_CONFIG = {
+  orderType: 'perpanjang',
+  emptyOrderMsgKey: 'prp_belum_ada_pesanan',
+  emptyOrderMsgFb: 'Belum ada pesanan perpanjangan.',
+  missingOrderErrKey: 'byr_pilih_paket_dulu',
+  missingOrderErrFb: 'Pilih paket terlebih dahulu.',
+  activeMsgKeyA: 'byr_aktif_msg_a',
+  activeMsgFbA: 'Pembayaran',
+  activeMasaKey: 'byr_aktif_masa_aktif',
+  activeMasaFb: 'Masa aktif sampai',
+  rejectMsgKeyA: 'byr_ditolak_msg_a',
+  rejectMsgFbA: 'Bukti pembayaran',
+  formatPaket: function(order){ return formatPaketDisplayCabang(order.paket, Boolean(order.is_cabang || _isModeCabang)); },
+  onBeforeCodeReload: function(val){
+    if(val && window.setKodeWarung) window.setKodeWarung(val);
+    var kodeEl = document.getElementById('kode');
+    if(kodeEl){
+      kodeEl.textContent = val || '';
+      kodeEl.style.display = val ? '' : 'none';
     }
-  }catch(_){}
-  return h;
-}
-function pesanSesiBosHabis(){
-  return TT('byr_wajib_login_bos', 'Sesi Pemilik diperlukan. Silakan masuk sebagai Bos lewat halaman masuk.html terlebih dahulu.');
-}
-var activeOrder = null;
-var uploadedProofDataUrl = '';
-var _sendingProof = false;
-var _currentQrFile = '';
-var _currentQrDownloadName = '';
-var _statusInFlight = false;
-var _pollTimer = null;
-var _pollTimerStartedAt = 0;
-var _pollTimerDelayMs = 0;
-var _pollPendingRemainingMs = 0;
-var _pollFrozen = false;
-var _pollScheduledStartMs = 0;
-var _lastCheckMs = 0;
-var _lastCheckLabel = '';
-var _netFailCount = 0;
-var _prevOrderStatusMap = null;
-var _trackedPendingKeys = {};
-var IDR_MULTIPLIER = 3000; // PERBAIKAN IDR: patokan konversi MYR ke IDR
-var IDR_TIMEZONES = ['Asia/Jakarta', 'Asia/Makassar', 'Asia/Jayapura']; // PERBAIKAN IDR: timezone Indonesia
-var CURRENCY = 'MYR'; // PERBAIKAN IDR: default mata uang MYR
-var CURRENCY_LABEL = 'RM'; // PERBAIKAN IDR: label default mata uang RM
-
-function hargaTampilan(hargaRm, mataUang){ // PERBAIKAN IDR: hitung harga tampilan sesuai mata uang
-  var cur = String(mataUang || CURRENCY || 'MYR').toUpperCase(); // PERBAIKAN IDR:
-  var rm = Number(hargaRm) || 0; // PERBAIKAN IDR:
-  return cur === 'IDR' ? Math.round(rm * IDR_MULTIPLIER) : rm; // PERBAIKAN IDR:
-} // PERBAIKAN IDR:
-
-function formatHargaDisplay(hargaRm, mataUang, hargaKonversi){ // PERBAIKAN IDR: format tampilan harga RM / Rp
-  var cur = String(mataUang || CURRENCY || 'MYR').toUpperCase(); // PERBAIKAN IDR:
-  var lbl = cur === 'IDR' ? 'Rp' : 'RM'; // PERBAIKAN IDR:
-  var val = (hargaKonversi !== undefined && hargaKonversi !== null && !isNaN(Number(hargaKonversi))) // PERBAIKAN IDR:
-    ? Number(hargaKonversi) // PERBAIKAN IDR:
-    : hargaTampilan(hargaRm, cur); // PERBAIKAN IDR:
-  if(cur === 'IDR') return lbl + ' ' + Math.round(val).toLocaleString('id-ID'); // PERBAIKAN IDR:
-  return lbl + ' ' + val.toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 2 }); // PERBAIKAN IDR:
-} // PERBAIKAN IDR:
-
-function setMataUangAktif(cur){ // PERBAIKAN IDR: set status mata uang aktif
-  CURRENCY = String(cur || 'MYR').toUpperCase() === 'IDR' ? 'IDR' : 'MYR'; // PERBAIKAN IDR:
-  CURRENCY_LABEL = CURRENCY === 'IDR' ? 'Rp' : 'RM'; // PERBAIKAN IDR:
-} // PERBAIKAN IDR:
-
-function updateSemuaHargaTampilan(){ // PERBAIKAN IDR: perbarui semua label harga paket & input jumlah
-  var els = document.querySelectorAll('.harga-display[data-rm]'); // PERBAIKAN IDR:
-  for(var i = 0; i < els.length; i++){ // PERBAIKAN IDR:
-    var rm = Number(els[i].getAttribute('data-rm')) || 0; // PERBAIKAN IDR:
-    els[i].textContent = formatHargaDisplay(rm, CURRENCY); // PERBAIKAN IDR:
-  } // PERBAIKAN IDR:
-  var lblEl = document.getElementById('labelMataUangJumlah'); // PERBAIKAN IDR:
-  if(lblEl){ // PERBAIKAN IDR:
-    var formCurLbl = activeOrder && activeOrder.mata_uang ? (activeOrder.mata_uang === 'IDR' ? 'Rp' : 'RM') : CURRENCY_LABEL; // PERBAIKAN IDR:
-    lblEl.textContent = TT('byr_jumlah_bayar', 'Jumlah yang Harus Dibayar') + ' (' + formCurLbl + ')'; // PERBAIKAN IDR:
-  } // PERBAIKAN IDR:
-} // PERBAIKAN IDR:
-
-async function deteksiMataUangToko(){ // PERBAIKAN IDR: deteksi mata uang toko dari timezone/server
-  var kode = ambilKodeAktif(); // PERBAIKAN IDR:
-  setMataUangAktif('MYR'); // PERBAIKAN IDR:
-  if(!kode) return CURRENCY; // PERBAIKAN IDR:
-  try{ // PERBAIKAN IDR:
-    var tzLocal = localStorage.getItem('km_tz_' + kode) || ''; // PERBAIKAN IDR:
-    if(tzLocal){ // PERBAIKAN IDR:
-      setMataUangAktif(IDR_TIMEZONES.indexOf(tzLocal) !== -1 ? 'IDR' : 'MYR'); // PERBAIKAN IDR:
-    } // PERBAIKAN IDR:
-  }catch(_){} // PERBAIKAN IDR:
-  try{ // PERBAIKAN IDR:
-    var res = await fetch('/api/payment/status', { // PERBAIKAN IDR:
-      method: 'POST', // PERBAIKAN IDR:
-      headers: bosAuthHeaders(kode), // PERBAIKAN IDR:
-      body: JSON.stringify({ kode_warung: kode }) // PERBAIKAN IDR:
-    }); // PERBAIKAN IDR:
-    var d = await res.json().catch(function(){ return {}; }); // PERBAIKAN IDR:
-    if(res.ok && d && d.mata_uang){ // PERBAIKAN IDR:
-      setMataUangAktif(d.mata_uang); // PERBAIKAN IDR:
-    } // PERBAIKAN IDR:
-  }catch(_){} // PERBAIKAN IDR:
-  return CURRENCY; // PERBAIKAN IDR:
-} // PERBAIKAN IDR:
-
-async function onGantiKodeToko(){ // PERBAIKAN IDR: muat ulang mata uang, mode cabang & status saat kode diubah
-  var val = (document.getElementById('kodeInput').value || '').trim().toUpperCase();
-  if(val && window.setKodeWarung) window.setKodeWarung(val);
-  document.getElementById('kode').textContent = val || '-';
-  activeOrder = null;
-  uploadedProofDataUrl = '';
-  clearPollTimer();
-  _prevOrderStatusMap = null;
-  _trackedPendingKeys = {};
-  _pollScheduledStartMs = 0;
-  _netFailCount = 0;
-  _lastCheckMs = 0;
-  _lastCheckLabel = '';
-  setPollNetMsg('', false);
-  setProofMsg('', false);
-  var box = document.getElementById('paymentProofBox');
-  if(box) box.style.display = 'none';
-  await muatInfoTokoDanModeCabang(val);
-  await deteksiMataUangToko(); // PERBAIKAN IDR:
-  updateSemuaHargaTampilan(); // PERBAIKAN IDR:
-  muatStatusPembayaran({ autoOpenPending: true }); // PERBAIKAN IDR:
-} // PERBAIKAN IDR:
-
-function setMsg(txt, isErr){
-  var el = document.getElementById('payMsg');
-  if(!el) return;
-  if(!txt){ el.className = 'pay-msg'; el.textContent = ''; return; }
-  el.textContent = txt;
-  el.className = 'pay-msg ' + (isErr ? 'err' : 'ok');
-}
-function setProofMsg(txt, isErr){
-  var el = document.getElementById('proofMsg');
-  if(!el) return;
-  if(!txt){ el.className = 'pay-msg'; el.textContent = ''; return; }
-  el.textContent = txt;
-  el.className = 'pay-msg ' + (isErr ? 'err' : 'ok');
-}
-function setPollNetMsg(txt, isErr){
-  var el = document.getElementById('pollNetMsg');
-  if(!el) return;
-  if(!txt){ el.className = 'pay-msg'; el.textContent = ''; return; }
-  el.textContent = txt;
-  el.className = 'pay-msg ' + (isErr ? 'err' : 'ok');
-}
-function formatJamMY(dateObj){
-  try{
-    var parts = new Intl.DateTimeFormat('en-GB', {
-      timeZone: MY_TIMEZONE,
-      hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false
-    }).formatToParts(dateObj || new Date());
-    var map = {};
-    for(var i = 0; i < parts.length; i++) map[parts[i].type] = parts[i].value;
-    var hh = map.hour === '24' ? '00' : (map.hour || '00');
-    return hh + ':' + (map.minute || '00') + ':' + (map.second || '00');
-  }catch(_){
-    var d = dateObj || new Date();
-    return String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0') + ':' + String(d.getSeconds()).padStart(2,'0');
+  },
+  onKodeChanged: async function(val){
+    await muatInfoTokoDanModeCabang(val);
   }
-}
-function formatWaktuMY(isoStr){
-  if(!isoStr) return '-';
-  var s = String(isoStr).trim();
-  if(!s) return '-';
-  var dt = new Date(s);
-  if(isNaN(dt.getTime())) return s.slice(0, 16).replace('T', ' ');
-  try{
-    var parts = new Intl.DateTimeFormat('en-CA', {
-      timeZone: MY_TIMEZONE,
-      year: 'numeric', month: '2-digit', day: '2-digit',
-      hour: '2-digit', minute: '2-digit', hour12: false
-    }).formatToParts(dt);
-    var map = {};
-    for(var i = 0; i < parts.length; i++) map[parts[i].type] = parts[i].value;
-    var hh = map.hour === '24' ? '00' : (map.hour || '00');
-    return (map.year || '') + '-' + (map.month || '') + '-' + (map.day || '') + ' ' + hh + ':' + (map.minute || '00') + ' MYT';
-  }catch(_){
-    return s.slice(0, 16).replace('T', ' ');
-  }
-}
-function orderBudgetKey(o){
-  return 'km_poll_budget_' + String((o && (o.nomor_pesanan || o.id || o.$id)) || '').trim();
-}
-function readPollBudget(o){
-  var key = orderBudgetKey(o);
-  try{
-    var raw = sessionStorage.getItem(key);
-    if(raw){
-      var p = JSON.parse(raw);
-      return {
-        scheduledUsed: Math.max(0, Number(p.scheduledUsed) || 0),
-        reserveUsed: Math.max(0, Number(p.reserveUsed) || 0)
-      };
-    }
-  }catch(_){}
-  return { scheduledUsed: 0, reserveUsed: 0 };
-}
-function writePollBudget(o, b){
-  var key = orderBudgetKey(o);
-  try{
-    sessionStorage.setItem(key, JSON.stringify({
-      scheduledUsed: Math.min(POLL_MAX_SCHEDULED, Math.max(0, Number(b.scheduledUsed) || 0)),
-      reserveUsed: Math.min(POLL_MAX_RESERVE, Math.max(0, Number(b.reserveUsed) || 0))
-    }));
-  }catch(_){}
-}
-function buildAdminContactHtml(nomorPesanan, paket, jumlahStr){
-  var nom = String(nomorPesanan || '').trim() || '-';
-  var pkt = String(paket || '').trim() || '-';
-  var jml = String(jumlahStr || '').trim() || '-';
-  var subj = TT('byr_subj_bantuan', 'Bantuan Pembayaran') + ' ' + nom;
-  var bodyTxt = TT('byr_body_nomor', 'Nomor Pesanan:') + ' ' + nom + '\n' + TT('byr_body_paket', 'Paket:') + ' ' + pkt + '\n' + TT('byr_body_jumlah', 'Jumlah:') + ' ' + jml + '\n';
-  var mailtoHref = 'mailto:' + EMAIL_ADMIN + '?subject=' + encodeURIComponent(subj) + '&body=' + encodeURIComponent(bodyTxt);
-  var tgHref = 'https://t.me/' + TELEGRAM_ADMIN;
-  return '<div class="contact-box">' +
-    '<div class="contact-actions">' +
-      '<a class="contact-btn tg" href="' + esc(tgHref) + '" target="_blank" rel="noopener noreferrer">' + esc(TT('byr_hubungi_tg', 'Hubungi Admin (Telegram)')) + '</a>' +
-      '<a class="contact-btn" href="' + esc(mailtoHref) + '">' + esc(TT('byr_email_admin', 'Email Admin')) + '</a>' +
-    '</div>' +
-    '<div class="contact-email-row">' +
-      '<span>Email:</span> <code>' + esc(EMAIL_ADMIN) + '</code>' +
-      '<button type="button" class="contact-btn" style="padding:3px 8px;font-size:11.5px" onclick="salinEmailAdmin()">' + esc(TT('salin', 'Salin')) + '</button>' +
-    '</div>' +
-  '</div>';
-}
-function salinEmailAdmin(){
-  if(navigator.clipboard && navigator.clipboard.writeText){
-    navigator.clipboard.writeText(EMAIL_ADMIN).then(function(){ setMsg(TT('byr_email_disalin', 'Email admin disalin:') + ' ' + EMAIL_ADMIN, false); });
-  } else {
-    var ta = document.createElement('textarea');
-    ta.value = EMAIL_ADMIN;
-    document.body.appendChild(ta);
-    ta.select();
-    document.execCommand('copy');
-    document.body.removeChild(ta);
-    setMsg(TT('byr_email_disalin', 'Email admin disalin:') + ' ' + EMAIL_ADMIN, false);
-  }
-}
-function clearPollTimer(){
-  if(_pollTimer){
-    clearTimeout(_pollTimer);
-    _pollTimer = null;
-  }
-  _pollTimerStartedAt = 0;
-  _pollTimerDelayMs = 0;
-}
-function getActiveAutoPollOrders(){
-  var out = [];
-  for(var i = 0; i < _cachedOrders.length; i++){
-    var o = _cachedOrders[i];
-    if(!o || o.status !== 'Menunggu Verifikasi') continue;
-    if(o.perlu_admin === true) continue;
-    var b = readPollBudget(o);
-    if(b.scheduledUsed < POLL_MAX_SCHEDULED) out.push(o);
-  }
-  return out;
-}
-function getReserveEligibleOrders(){
-  var out = [];
-  for(var i = 0; i < _cachedOrders.length; i++){
-    var o = _cachedOrders[i];
-    if(!o || o.status !== 'Menunggu Verifikasi') continue;
-    var b = readPollBudget(o);
-    if(b.reserveUsed < POLL_MAX_RESERVE) out.push(o);
-  }
-  return out;
-}
-function scheduleNextAutoPoll(overrideDelayMs){
-  clearPollTimer();
-  if(_netFailCount >= POLL_MAX_NET_FAILS) return;
-  var targets = getActiveAutoPollOrders();
-  if(!targets.length) return;
-  if(document.hidden){
-    _pollFrozen = true;
-    if(typeof overrideDelayMs === 'number' && overrideDelayMs > 0){
-      _pollPendingRemainingMs = overrideDelayMs;
-    }
-    return;
-  }
-  _pollFrozen = false;
-  var delayMs;
-  if(typeof overrideDelayMs === 'number' && overrideDelayMs > 0){
-    delayMs = overrideDelayMs;
-  } else {
-    var minStep = POLL_MAX_SCHEDULED;
-    for(var i = 0; i < targets.length; i++){
-      var b = readPollBudget(targets[i]);
-      if(b.scheduledUsed < minStep) minStep = b.scheduledUsed;
-    }
-    if(minStep >= POLL_MAX_SCHEDULED) return;
-    if(!_pollScheduledStartMs) _pollScheduledStartMs = Date.now();
-    var targetOffsetMs = POLL_SCHEDULE_SEC[minStep] * 1000;
-    var elapsedMs = Date.now() - _pollScheduledStartMs;
-    delayMs = Math.max(1000, targetOffsetMs - elapsedMs);
-  }
-  _pollPendingRemainingMs = delayMs;
-  _pollTimerStartedAt = Date.now();
-  _pollTimerDelayMs = delayMs;
-  _pollTimer = setTimeout(function(){
-    _pollTimer = null;
-    _pollTimerStartedAt = 0;
-    _pollTimerDelayMs = 0;
-    _pollPendingRemainingMs = 0;
-    if(document.hidden){
-      _pollFrozen = true;
-      return;
-    }
-    muatStatusPembayaran({ autoOpenPending: false, pollKind: 'scheduled' });
-  }, delayMs);
-}
-if(typeof document !== 'undefined' && typeof document.addEventListener === 'function'){
-  document.addEventListener('visibilitychange', function(){
-    if(document.hidden){
-      if(_pollTimer){
-        var spent = Date.now() - _pollTimerStartedAt;
-        _pollPendingRemainingMs = Math.max(1000, _pollTimerDelayMs - spent);
-        clearPollTimer();
-        _pollFrozen = true;
-      }
-      return;
-    }
-    if(_netFailCount >= POLL_MAX_NET_FAILS) return;
-    var reserveTargets = getReserveEligibleOrders();
-    var now = Date.now();
-    if(reserveTargets.length && !_statusInFlight && _lastCheckMs > 0 && (now - _lastCheckMs) >= POLL_RESERVE_COOLDOWN_MS){
-      clearPollTimer();
-      _pollFrozen = false;
-      _pollPendingRemainingMs = 0;
-      muatStatusPembayaran({ autoOpenPending: false, pollKind: 'reserve' });
-      return;
-    }
-    if(_pollFrozen){
-      _pollFrozen = false;
-      scheduleNextAutoPoll(_pollPendingRemainingMs > 0 ? _pollPendingRemainingMs : undefined);
-    }
-  });
-}
+};
 
 function hitungSisaHari(sampaiTanggal){
   if(!sampaiTanggal) return 0;
@@ -460,166 +144,6 @@ function hitungSisaHari(sampaiTanggal){
   var target = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
   var today = new Date(); today.setHours(0,0,0,0);
   return Math.max(0, Math.ceil((target - today) / 86400000));
-}
-
-function ambilKodeAktif(){
-  var k = window.getKodeWarung();
-  if(!k){
-    k = (document.getElementById('kodeInput').value || '').trim().toUpperCase();
-    if(k && window.setKodeWarung) window.setKodeWarung(k);
-  }
-  return k;
-}
-
-function kompresBukti(file){
-  return new Promise(function(resolve, reject){
-    var img = new Image();
-    var url = URL.createObjectURL(file);
-    img.onload = function(){
-      var w = img.width, h = img.height, maxW = 900;
-      if(w > maxW){ h = Math.round(h * maxW / w); w = maxW; }
-      var canvas = document.createElement('canvas');
-      canvas.width = w; canvas.height = h;
-      canvas.getContext('2d').drawImage(img, 0, 0, w, h);
-      URL.revokeObjectURL(url);
-      var q = 0.82, out = '';
-      for(var i = 0; i < 6; i++){
-        out = canvas.toDataURL('image/jpeg', q);
-        if(out.length < 180000) break;
-        q -= 0.12;
-      }
-      resolve(out);
-    };
-    img.onerror = function(){ URL.revokeObjectURL(url); reject(new Error(TT('byr_gambar_gagal_baca', 'File gambar tidak bisa dibaca'))); };
-    img.src = url;
-  });
-}
-
-function tanggalLokalHariIni(){
-  var d = new Date();
-  var y = d.getFullYear();
-  var m = String(d.getMonth() + 1).padStart(2, '0');
-  var day = String(d.getDate()).padStart(2, '0');
-  return y + '-' + m + '-' + day;
-}
-
-function terapkanQrPembayaran(mataUang){
-  var isIdr = String(mataUang || CURRENCY || 'MYR').toUpperCase() === 'IDR';
-  var qrSrc = isIdr ? 'dana.jpg' : 'tng.jpg';
-  var qrAlt = isIdr ? TT('byr_qr_alt', 'QR Pembayaran') + ' DANA' : TT('byr_qr_alt', 'QR Pembayaran') + " Touch 'n Go";
-  var namaPenerima = isIdr ? NAMA_PENERIMA_DANA : NAMA_PENERIMA_TNG;
-  var scanHint = isIdr
-    ? TT('byr_qr_hint_dana', 'Buka DANA atau aplikasi bank, scan QR ini. Kalau pakai HP yang sama, simpan QR dulu lalu scan dari galeri.')
-    : TT('byr_qr_hint_tng', "Buka Touch 'n Go atau aplikasi bank, scan QR ini. Kalau pakai HP yang sama, simpan QR dulu lalu scan dari galeri.");
-  _currentQrFile = qrSrc;
-  _currentQrDownloadName = isIdr ? 'QR-DANA-KasirMudah.jpg' : 'QR-TouchNGo-KasirMudah.jpg';
-  var img = document.getElementById('qrPayImg');
-  if(img){ img.src = qrSrc; img.alt = qrAlt; }
-  var hint = document.getElementById('qrScanHint');
-  if(hint) hint.textContent = scanHint;
-  var rec = document.getElementById('qrRecipientName');
-  if(rec) rec.textContent = namaPenerima;
-  var stepRec = document.getElementById('qrStepRecipientName');
-  if(stepRec) stepRec.textContent = namaPenerima;
-}
-
-async function simpanQr(){
-  if(!_currentQrFile){ return; }
-  var fname = _currentQrDownloadName || _currentQrFile;
-  try{
-    var res = await fetch(_currentQrFile);
-    if(!res.ok) throw new Error(TT('byr_qr_belum_tersedia', 'File QR belum tersedia'));
-    var blob = await res.blob();
-    var objUrl = URL.createObjectURL(blob);
-    var a = document.createElement('a');
-    a.href = objUrl;
-    a.download = fname;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    setTimeout(function(){ URL.revokeObjectURL(objUrl); }, 1000);
-  }catch(_){
-    var aFallback = document.createElement('a');
-    aFallback.href = _currentQrFile;
-    aFallback.download = fname;
-    document.body.appendChild(aFallback);
-    aFallback.click();
-    document.body.removeChild(aFallback);
-  }
-}
-
-function bukaFormBukti(order, opts){
-  activeOrder = order;
-  uploadedProofDataUrl = '';
-  var ordCur = (order && order.mata_uang) ? String(order.mata_uang).toUpperCase() : CURRENCY; // PERBAIKAN IDR: mata uang pesanan
-  var ordJumlahTampil = (order && order.harga_paket_tampilan !== undefined && order.harga_paket_tampilan !== null) // PERBAIKAN IDR:
-    ? Number(order.harga_paket_tampilan) // PERBAIKAN IDR:
-    : hargaTampilan(order.harga_paket, ordCur); // PERBAIKAN IDR:
-  var nominalTxt = formatHargaDisplay(order.harga_paket, ordCur, ordJumlahTampil);
-  var exactEl = document.getElementById('payExactAmount');
-  if(exactEl) exactEl.textContent = nominalTxt;
-  terapkanQrPembayaran(ordCur);
-  document.getElementById('ordNomor').value = order.nomor_pesanan || '';
-  document.getElementById('ordPaket').value = formatPaketDisplayCabang(order.paket, Boolean(order.is_cabang || _isModeCabang));
-  document.getElementById('ordJumlah').value = ordJumlahTampil || ''; // PERBAIKAN IDR: tampilkan jumlah sesuai mata uang
-  var lblEl = document.getElementById('labelMataUangJumlah'); // PERBAIKAN IDR:
-  if(lblEl) lblEl.textContent = TT('byr_jumlah_bayar', 'Jumlah yang Harus Dibayar') + ' (' + (ordCur === 'IDR' ? 'Rp' : 'RM') + ')'; // PERBAIKAN IDR: update label jumlah
-  document.getElementById('ordTanggal').value = tanggalLokalHariIni();
-  var fEl = document.getElementById('ordBuktiFile');
-  if(fEl) fEl.value = '';
-  var prev = document.getElementById('ordBuktiPreview');
-  if(prev){ prev.src = ''; prev.style.display = 'none'; }
-  var btn = document.getElementById('btnKirimBukti');
-  btn.disabled = true;
-  btn.textContent = TT('byr_kirim_bukti_btn', 'Kirim Bukti Bayar');
-  setProofMsg('', false);
-  var box = document.getElementById('paymentProofBox');
-  box.style.display = 'block';
-  if(!opts || !opts.noScroll){
-    box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  }
-}
-
-function salinNomor(){
-  var val = document.getElementById('ordNomor').value;
-  if(!val) return;
-  if(navigator.clipboard && navigator.clipboard.writeText){
-    navigator.clipboard.writeText(val).then(function(){ setMsg(TT('byr_nomor_disalin', 'Nomor pesanan disalin:') + ' ' + val, false); });
-  } else {
-    document.getElementById('ordNomor').select();
-    document.execCommand('copy');
-    setMsg(TT('byr_nomor_disalin', 'Nomor pesanan disalin:') + ' ' + val, false);
-  }
-}
-
-async function pilihBukti(input){
-  var file = input && input.files && input.files[0];
-  var btn = document.getElementById('btnKirimBukti');
-  var prev = document.getElementById('ordBuktiPreview');
-  uploadedProofDataUrl = '';
-  btn.disabled = true;
-  setProofMsg('', false);
-  if(!file){
-    if(prev){ prev.src = ''; prev.style.display = 'none'; }
-    return;
-  }
-  try{
-    uploadedProofDataUrl = await kompresBukti(file);
-    if(prev){ prev.src = uploadedProofDataUrl; prev.style.display = 'block'; }
-    btn.disabled = !(_sendingProof ? true : Boolean(activeOrder && uploadedProofDataUrl));
-    setMsg('', false);
-  }catch(e){
-    var errTxt = e.message || TT('byr_gagal_proses_bukti', 'Gagal memproses gambar bukti');
-    setMsg(errTxt, true);
-    setProofMsg(errTxt, true);
-  }
-}
-
-function cariPesananMenungguBayaran(){
-  for(var i = 0; i < _cachedOrders.length; i++){
-    if(_cachedOrders[i] && _cachedOrders[i].status === 'Menunggu Bayaran') return _cachedOrders[i];
-  }
-  return null;
 }
 
 async function ajukan(paket, hari, tier, periode){
@@ -665,295 +189,6 @@ async function ajukan(paket, hari, tier, periode){
     muatStatusPembayaran({ autoOpenPending: false });
   }catch(e){
     setMsg(e.message || TT('byr_gagal_server', 'Gagal menghubungi server'), true);
-  }
-}
-
-async function kirimBuktiBayar(){
-  if(_sendingProof) return;
-  var kode = ambilKodeAktif();
-  if(!activeOrder || !kode){
-    var mPak = TT('byr_pilih_paket_dulu', 'Pilih paket terlebih dahulu.');
-    setMsg(mPak, true);
-    setProofMsg(mPak, true);
-    return;
-  }
-  if(!uploadedProofDataUrl){
-    var noImgMsg = TT('byr_wajib_upload_bukti', 'Upload screenshot resit transfer wajib dilakukan sebelum mengirim.');
-    setMsg(noImgMsg, true);
-    setProofMsg(noImgMsg, true);
-    return;
-  }
-  var submittedKey = String(activeOrder.nomor_pesanan || activeOrder.id || activeOrder.$id || '').trim();
-  var btn = document.getElementById('btnKirimBukti');
-  _sendingProof = true;
-  btn.disabled = true;
-  btn.textContent = TT('byr_mengirim', 'Mengirim...');
-  setProofMsg('', false);
-  try{
-    var res = await fetch('/api/payment/submit-proof', {
-      method: 'POST',
-      headers: bosAuthHeaders(kode),
-      body: JSON.stringify({
-        type: 'perpanjang',
-        reqId: activeOrder.id || activeOrder.$id,
-        kode_warung: kode,
-        jumlah_dibayar: Number(document.getElementById('ordJumlah').value),
-        tanggal_bayar: document.getElementById('ordTanggal').value,
-        bukti_bayar: uploadedProofDataUrl
-      })
-    });
-    var data = await res.json().catch(function(){ return {}; });
-    if(!res.ok || !data.ok){
-      var failMsg = res.status === 401 ? pesanSesiBosHabis() : (data.error || TT('byr_gagal_kirim_bukti', 'Gagal mengirim bukti bayar'));
-      setMsg(failMsg, true);
-      setProofMsg(failMsg, true);
-      btn.disabled = !(activeOrder && uploadedProofDataUrl);
-      btn.textContent = TT('byr_kirim_bukti_btn', 'Kirim Bukti Bayar');
-      return;
-    }
-    if(submittedKey){
-      _trackedPendingKeys[submittedKey] = true;
-      if(_prevOrderStatusMap) _prevOrderStatusMap[submittedKey] = 'Menunggu Verifikasi';
-    }
-    _pollScheduledStartMs = Date.now();
-    _netFailCount = 0;
-    setPollNetMsg('', false);
-    document.getElementById('paymentProofBox').style.display = 'none';
-    activeOrder = null;
-    uploadedProofDataUrl = '';
-    btn.disabled = true;
-    btn.textContent = TT('byr_kirim_bukti_btn', 'Kirim Bukti Bayar');
-    setProofMsg('', false);
-    setMsg(TT('byr_bukti_diterima', 'Bukti diterima dan sedang disemak. Biasanya aktif dalam 1 minit. Halaman ini memperbarui sendiri.'), false);
-    muatStatusPembayaran({ autoOpenPending: false, pollKind: 'manual' });
-  }catch(e){
-    var netErr = e.message || TT('byr_gagal_server', 'Gagal menghubungi server');
-    setMsg(netErr, true);
-    setProofMsg(netErr, true);
-    btn.disabled = !(activeOrder && uploadedProofDataUrl);
-    btn.textContent = TT('byr_kirim_bukti_btn', 'Kirim Bukti Bayar');
-  } finally {
-    _sendingProof = false;
-  }
-}
-
-function labelStatusBayar(status){
-  if(status === 'Menunggu Verifikasi') return TT('byr_status_menunggu_verifikasi', 'Menunggu Verifikasi');
-  if(status === 'Aktif') return TT('byr_status_aktif', 'Aktif');
-  if(status === 'Ditolak') return TT('byr_status_ditolak', 'Ditolak');
-  return TT('byr_status_menunggu_bayaran', 'Menunggu Bayaran');
-}
-function badgeClass(status){
-  if(status === 'Menunggu Verifikasi') return 'st-verify';
-  if(status === 'Aktif') return 'st-active';
-  if(status === 'Ditolak') return 'st-reject';
-  return 'st-waitpay';
-}
-
-var _cachedOrders = [];
-function lanjutUploadById(id){
-  var found = _cachedOrders.find(function(o){ return (o.id || o.$id) === id; });
-  if(found && found.type === 'perpanjang') bukaFormBukti(found);
-}
-
-function onMuatUlangManual(){
-  _netFailCount = 0;
-  setPollNetMsg('', false);
-  clearPollTimer();
-  muatStatusPembayaran({ autoOpenPending: false, pollKind: 'manual' });
-}
-
-function renderStatusAdminContact(orders){
-  var el = document.getElementById('statusAdminContact');
-  if(!el) return;
-  var refOrd = null;
-  if(orders && orders.length){
-    for(var i = 0; i < orders.length; i++){
-      if(orders[i].status === 'Menunggu Verifikasi' || orders[i].status === 'Ditolak'){ refOrd = orders[i]; break; }
-    }
-    if(!refOrd) refOrd = orders[0];
-  }
-  var nom = refOrd ? (refOrd.nomor_pesanan || refOrd.id || refOrd.$id || '-') : TT('byr_umum', 'Umum');
-  var pkt = refOrd ? formatPaketDisplayCabang(refOrd.paket, Boolean(refOrd.is_cabang || _isModeCabang)) : '-';
-  var jml = refOrd ? formatHargaDisplay(refOrd.harga_paket, refOrd.mata_uang || 'MYR', refOrd.harga_paket_tampilan) : '-';
-  el.innerHTML = buildAdminContactHtml(nom, pkt, jml);
-}
-
-async function muatStatusPembayaran(opts){
-  var autoOpen = !opts || opts.autoOpenPending !== false;
-  var pollKind = (opts && opts.pollKind) || 'manual';
-  var box = document.getElementById('statusListBox');
-  var kode = ambilKodeAktif();
-  if(!kode){
-    if(box) box.textContent = TT('byr_masukkan_kode_status', 'Masukkan Kode Toko untuk melihat status pembayaran.');
-    renderStatusAdminContact([]);
-    return;
-  }
-  if(_statusInFlight) return;
-  _statusInFlight = true;
-  var scheduledTargets = [];
-  var reserveTargets = [];
-  if(pollKind === 'scheduled') scheduledTargets = getActiveAutoPollOrders();
-  if(pollKind === 'reserve') reserveTargets = getReserveEligibleOrders();
-  try{
-    var res = await fetch('/api/payment/status', {
-      method: 'POST',
-      headers: bosAuthHeaders(kode),
-      body: JSON.stringify({ kode_warung: kode })
-    });
-    var data = await res.json().catch(function(){ return {}; });
-    if(!res.ok || !data.ok){
-      if(res.status === 401){
-        clearPollTimer();
-        var msg401 = pesanSesiBosHabis();
-        if(box) box.innerHTML = esc(msg401) + ' <a href="masuk.html" style="color:#ffd166;font-weight:700;text-decoration:underline;">masuk.html</a>';
-        setMsg(msg401, true);
-        return;
-      }
-      if(pollKind === 'scheduled' || pollKind === 'reserve'){
-        _netFailCount++;
-        if(_netFailCount >= POLL_MAX_NET_FAILS){
-          clearPollTimer();
-          setPollNetMsg(TT('byr_sambungan_bermasalah', 'Sambungan bermasalah. Tekan Muat Ulang untuk cek lagi.'), true);
-          return;
-        }
-        scheduleNextAutoPoll();
-        return;
-      }
-      box.textContent = data.error || TT('byr_gagal_muat_status', 'Gagal memuat status pembayaran.');
-      return;
-    }
-    _netFailCount = 0;
-    setPollNetMsg('', false);
-    _lastCheckMs = Date.now();
-    _lastCheckLabel = formatJamMY(new Date(_lastCheckMs));
-    if(pollKind === 'scheduled'){
-      for(var si = 0; si < scheduledTargets.length; si++){
-        var sb = readPollBudget(scheduledTargets[si]);
-        sb.scheduledUsed += 1;
-        writePollBudget(scheduledTargets[si], sb);
-      }
-    } else if(pollKind === 'reserve'){
-      for(var ri = 0; ri < reserveTargets.length; ri++){
-        var rb = readPollBudget(reserveTargets[ri]);
-        rb.reserveUsed += 1;
-        writePollBudget(reserveTargets[ri], rb);
-      }
-    }
-    if(data.mata_uang){ // PERBAIKAN IDR: perbarui tampilan harga bila server mengembalikan mata_uang
-      setMataUangAktif(data.mata_uang); // PERBAIKAN IDR:
-      updateSemuaHargaTampilan(); // PERBAIKAN IDR:
-    } // PERBAIKAN IDR:
-    var orders = (data.orders || []).filter(function(o){ return o.type === 'perpanjang'; });
-    var isFirstLoad = (_prevOrderStatusMap === null);
-    var nextMap = {};
-    var changedToActive = null;
-    var changedToReject = null;
-    for(var oi = 0; oi < orders.length; oi++){
-      var ordItem = orders[oi];
-      var ordKey = String(ordItem.nomor_pesanan || ordItem.id || ordItem.$id || '').trim();
-      nextMap[ordKey] = ordItem.status;
-      if(!isFirstLoad){
-        var prevSt = _prevOrderStatusMap[ordKey];
-        if((prevSt === 'Menunggu Verifikasi' || _trackedPendingKeys[ordKey]) && ordItem.status !== prevSt){
-          if(ordItem.status === 'Aktif'){
-            changedToActive = ordItem;
-            delete _trackedPendingKeys[ordKey];
-          } else if(ordItem.status === 'Ditolak'){
-            changedToReject = ordItem;
-            delete _trackedPendingKeys[ordKey];
-          }
-        }
-      } else if(ordItem.status === 'Menunggu Verifikasi'){
-        _trackedPendingKeys[ordKey] = true;
-      }
-    }
-    _prevOrderStatusMap = nextMap;
-    _cachedOrders = orders;
-    if(changedToActive){
-      var expDate = (data.lisensi && data.lisensi.sampai_tanggal) ? String(data.lisensi.sampai_tanggal) : '';
-      var activeTxt = TT('byr_aktif_msg_a', 'Pembayaran') + ' ' + (changedToActive.nomor_pesanan || '-') + ' ' + TT('byr_aktif_msg_b', 'sudah Aktif!');
-      if(expDate) activeTxt += ' ' + TT('byr_aktif_masa_aktif', 'Masa aktif sampai') + ' ' + expDate + '.';
-      setMsg(activeTxt, false);
-    } else if(changedToReject){
-      setMsg(TT('byr_ditolak_msg_a', 'Bukti pembayaran') + ' ' + (changedToReject.nomor_pesanan || '-') + ' ' + TT('byr_ditolak_msg_b', 'ditolak:') + ' ' + (changedToReject.alasan_tolak || '-') + '.', true);
-    }
-    if(!orders.length){
-      clearPollTimer();
-      box.textContent = TT('prp_belum_ada_pesanan', 'Belum ada pesanan perpanjangan.');
-      renderStatusAdminContact([]);
-      return;
-    }
-    var hasActiveWait = false;
-    box.innerHTML = orders.map(function(o){
-      var oid = o.id || o.$id;
-      var oNomor = o.nomor_pesanan || oid;
-      var oCur = o.mata_uang || 'MYR'; // PERBAIKAN IDR: mata uang asli transaksi
-      var oPaket = formatPaketDisplayCabang(o.paket, Boolean(o.is_cabang || _isModeCabang));
-      var oHargaStr = formatHargaDisplay(o.harga_paket, oCur, o.harga_paket_tampilan); // PERBAIKAN IDR: format harga per transaksi
-      var bdg = readPollBudget(o);
-      var budgetExhausted = bdg.scheduledUsed >= POLL_MAX_SCHEDULED;
-      var isManualWait = (o.status === 'Menunggu Verifikasi') && (o.perlu_admin === true || budgetExhausted);
-      if(o.status === 'Menunggu Verifikasi' && !isManualWait) hasActiveWait = true;
-      var waitHtml = '';
-      if(o.status === 'Menunggu Verifikasi'){
-        waitHtml = '<div class="wait-note' + (isManualWait ? ' manual' : '') + '">' +
-          (isManualWait
-            ? esc(TT('byr_wait_manual', 'Semakan manual admin sedang berjalan. Biasanya selesai dalam beberapa jam pada waktu kerja. Jika sudah diluluskan, kedai langsung bisa dipakai. Cek dashboard, atau tekan Muat Ulang di sini. Hubungi admin di bawah ini jika perlu.'))
-            : esc(TT('byr_wait_auto', 'Bukti sedang disemak. Biasanya aktif dalam 1 minit. Halaman ini memperbarui sendiri.'))) +
-          '</div>' +
-          (_lastCheckLabel ? '<div class="last-checked">' + esc(TT('byr_terakhir_dicek', 'Terakhir dicek')) + ' ' + esc(_lastCheckLabel) + '</div>' : '');
-      }
-      var rejectHtml = '';
-      if(o.status === 'Ditolak'){
-        rejectHtml = '<div class="reject-reason">' + esc(TT('byr_reject_note_a', 'Bukti ditolak:')) + ' ' + esc(o.alasan_tolak || '-') + esc(TT('byr_reject_note_b', '. Jika uang sudah terkirim, JANGAN transfer lagi. Hubungi admin lewat Telegram atau email di bawah dan sebut nomor pesanan ini.')) + '</div>' +
-          buildAdminContactHtml(oNomor, oPaket, oHargaStr);
-      }
-      return '<div class="status-item">' +
-        '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">' +
-          '<b style="font-family:var(--font-mono)">' + esc(oNomor) + '</b>' +
-          '<span class="st-badge ' + badgeClass(o.status) + '">' + esc(labelStatusBayar(o.status)) + '</span>' +
-        '</div>' +
-        waitHtml +
-        '<div style="margin-top:4px;color:var(--ink)">' + esc(oPaket) + ' &bull; <b>' + esc(oHargaStr) + '</b></div>' + // PERBAIKAN IDR: tampilkan harga sesuai mata uang transaksi
-        '<div style="margin-top:2px;font-size:11.5px;color:var(--muted)">' + esc(TT('byr_diajukan', 'Diajukan:')) + ' ' + esc(formatWaktuMY(o.diajukan_pada)) +
-          (o.diproses_pada ? ' &bull; ' + esc(TT('byr_diproses', 'Diproses:')) + ' ' + esc(formatWaktuMY(o.diproses_pada)) : '') +
-        '</div>' +
-        (o.status === 'Menunggu Bayaran' ? '<div style="margin-top:8px"><button type="button" onclick="lanjutUploadById(\'' + esc(oid) + '\')" style="padding:6px 10px;font-size:12px">' + esc(TT('byr_lanjut_upload_btn', 'Lanjutkan Pembayaran & Upload Bukti')) + '</button></div>' : '') +
-        rejectHtml +
-      '</div>';
-    }).join('');
-    renderStatusAdminContact(orders);
-    if(autoOpen && !activeOrder){
-      var pending = cariPesananMenungguBayaran();
-      if(pending){
-        bukaFormBukti(pending, { noScroll: true });
-        var pCur = pending.mata_uang || CURRENCY;
-        var pNom = formatHargaDisplay(pending.harga_paket, pCur, pending.harga_paket_tampilan);
-        setMsg(TT('byr_pending_ada_a', 'Anda masih punya pesanan Menunggu Bayaran (') + (pending.nomor_pesanan || '-') + ', ' + pNom + TT('byr_pending_ada_b', '). Selesaikan pembayaran dan upload bukti di bawah — jangan transfer dua kali.'), false);
-      }
-    }
-    if(hasActiveWait){
-      if(!_pollScheduledStartMs) _pollScheduledStartMs = Date.now();
-      scheduleNextAutoPoll();
-    } else {
-      clearPollTimer();
-      _pollScheduledStartMs = 0;
-    }
-  }catch(e){
-    if(pollKind === 'scheduled' || pollKind === 'reserve'){
-      _netFailCount++;
-      if(_netFailCount >= POLL_MAX_NET_FAILS){
-        clearPollTimer();
-        setPollNetMsg(TT('byr_sambungan_bermasalah', 'Sambungan bermasalah. Tekan Muat Ulang untuk cek lagi.'), true);
-        return;
-      }
-      scheduleNextAutoPoll();
-      return;
-    }
-    box.textContent = e.message || TT('byr_gagal_muat_status_short', 'Gagal memuat status.');
-  } finally {
-    _statusInFlight = false;
   }
 }
 
@@ -1087,8 +322,12 @@ async function muatInfoTokoDanModeCabang(k){
 (async function(){
   simpanDefaultPlans();
   var k = window.getKodeWarung();
-  document.getElementById('kode').textContent = k || '-';
-  if(!k) document.getElementById('kodeInput').style.display = 'block';
+  var kodeEl = document.getElementById('kode');
+  kodeEl.textContent = k || '-';
+  if(!k){
+    document.getElementById('kodeInput').style.display = 'block';
+    kodeEl.style.display = 'none';
+  }
   if(typeof window.terapkanTerjemahanOtomatis === 'function') window.terapkanTerjemahanOtomatis();
   await muatInfoTokoDanModeCabang(k);
   await deteksiMataUangToko(); // PERBAIKAN IDR: deteksi mata uang toko saat load
@@ -1096,15 +335,31 @@ async function muatInfoTokoDanModeCabang(k){
   await muatStatusPembayaran({ autoOpenPending: true });
 })();
 
-async function cekLagi(){
+async function cekLagi(event){
   var kode = ambilKodeAktif();
   if(!kode){ setMsg(TT('byr_isi_kode_dulu', 'Isi Kode Toko terlebih dahulu.'), true); return; }
-  await muatStatusPembayaran();
-  var lis = await window.cekLisensi(kode);
-  if(window.isLisensiAktif(lis)){
-    window.location.href = 'bos.html';
-  } else {
-    setMsg(TT('prp_lisensi_belum_aktif', 'Lisensi masih belum aktif. Silakan pantau status pesanan di atas.'), true);
+
+  var btn = event && event.target ? (event.target.closest ? event.target.closest('button') : event.target) : null;
+  if(btn){
+    btn.disabled = true;
+    btn.innerText = TT('loading','Memuat...');
+  }
+
+  try {
+    await muatStatusPembayaran();
+    var lis = await window.cekLisensi(kode);
+    if(window.isLisensiAktif(lis)){
+      window.location.href = 'bos.html';
+    } else {
+      setMsg(TT('prp_lisensi_belum_aktif', 'Lisensi masih belum aktif. Silakan pantau status pesanan di atas.'), true);
+    }
+  } catch(e) {
+    setMsg('Error: ' + e.message, true);
+  } finally {
+    if(btn){
+      btn.disabled = false;
+      btn.innerText = TT('cek_status','Cek Status');
+    }
   }
 }
 </script>
