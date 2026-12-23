@@ -7,7 +7,7 @@ import vm from 'node:vm';
 const ROOT = process.cwd();
 
 const LANG_FILES = { ms: 'lang-ms.js', id: 'lang-id.js', en: 'lang-en.js' };
-const EXPECTED_KEY_COUNT = 1718;
+const EXPECTED_KEY_COUNT = 1720;
 const SEVEN_PAGES = ['bos.html', 'kasir.html', 'pelayan.html', 'dapur.html', 'menu.html', 'perpanjang.html', 'tambahan.html'];
 
 function makeMockLocalStorage(initialStorage = {}) {
@@ -58,7 +58,7 @@ function loadBahasaContext(initialStorage = {}, langsToLoad = ['ms', 'id', 'en']
   return { sandbox, store, getReloadCount: () => reloadCount, getAutoTranslateCount: () => autoTranslateCount };
 }
 
-test('KAMUS_KASIRMUDAH lengkap tepat 1.718 kunci di ms, id, dan en tanpa kunci hilang atau kosong', () => {
+test('KAMUS_KASIRMUDAH lengkap tepat 1.720 kunci di ms, id, dan en tanpa kunci hilang atau kosong', () => {
   const { sandbox } = loadBahasaContext();
   const kamus = sandbox.KAMUS_KASIRMUDAH;
   assert.ok(kamus && kamus.ms && kamus.id && kamus.en, 'ms/id/en harus ada');

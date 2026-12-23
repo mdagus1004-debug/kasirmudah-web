@@ -2130,7 +2130,7 @@ async function testWorkerProxyDanKeamanan() {
   });
   assert.strictEqual(otpBad.status, 403);
   const otpOk = await callWorker(worker, env, '/api/license/create-by-otp', 'POST', {
-    email: 'newowner@test.com', namaWarung: 'Warung Baru', pinBos: '4321', otpSession: { otpToken: 'tok_valid_newowner' },
+    email: 'newowner@test.com', namaWarung: 'Warung Baru', pinBos: '4321', negara: 'MY', otpSession: { otpToken: 'tok_valid_newowner' },
   });
   assert.strictEqual(otpOk.status, 200);
   assert.ok(otpOk.body.token);
@@ -2461,7 +2461,7 @@ async function testAlurPenuhL6L7L8L9() {
     // Valid OTP Daftar Baru
     await regCtx.OTP.kirimOTP('bos@warungku.app');
     const validCode = env.DB._tables.otp_codes[0].code;
-    const regRes = await regCtx.OTP.verifikasiOTP(validCode, 'Warung Enak', true, '1234', 'bos');
+    const regRes = await regCtx.OTP.verifikasiOTP(validCode, 'Warung Enak', true, '1234', 'bos', 'MY');
     assert.ok(regRes.warung && regRes.warung.kode_warung);
     assert.ok(regRes.token);
     assert.strictEqual(env.DB._tables.otp_codes.length, 0, 'OTP row must be deleted after use');

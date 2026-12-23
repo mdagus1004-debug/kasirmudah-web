@@ -2634,12 +2634,20 @@ function renderPanduanSetup(){
 }
 let cabangRowsBos = [];
 let emailBosCabangDefault = '';
+function renderCabangNegaraInfoBos(){
+  let el = document.getElementById('cabangNegaraInfo');
+  if(!el) return;
+  let kd = (negaraAktifBos && negaraAktifBos.negara && NEGARA_PRESET_UI_BOS[negaraAktifBos.negara]) ? negaraAktifBos.negara : 'MY';
+  let p = NEGARA_PRESET_UI_BOS[kd];
+  el.textContent = TT('cabang_negara_prefix','Negara:') + ' ' + p.nama + ', ' + TT('cabang_negara_ikut_induk','mengikuti warung induk');
+}
 function toggleFormCabang(){
   let box = document.getElementById('formCabangBaru');
   if(!box || !box.classList) return;
   let willShow = box.classList.contains('hidden');
   box.classList.toggle('hidden', !willShow);
   if(willShow){
+    renderCabangNegaraInfoBos();
     let em = document.getElementById('inCabangEmail');
     if(em && !em.value && emailBosCabangDefault) em.value = emailBosCabangDefault;
     let nm = document.getElementById('inCabangNama');
@@ -2765,6 +2773,7 @@ async function loadCabangBos(){
     cabangRowsBos = (r && Array.isArray(r.rows)) ? r.rows : [];
     emailBosCabangDefault = (r && r.email_bos) ? String(r.email_bos) : ((LISENSI && LISENSI.email_pembeli) || '');
     renderCabangBos();
+    renderCabangNegaraInfoBos();
     if(cabangRowsBos.length > 1){
       await loadRingkasanGabunganCabang();
     }else{
@@ -7267,6 +7276,7 @@ function renderInfoNegaraBos(info){
     if(_gwConfigState && _gwConfigState.loaded) _gwConfigState.negara = kd;
     renderGatewayProviderOptionsBos(kd, _gwConfigState && _gwConfigState.provider);
   }
+  if(typeof renderCabangNegaraInfoBos === 'function') renderCabangNegaraInfoBos();
   if(!infoEl) return;
   if(info && info.inferred){
     let asal = info.inferred_from === 'mata_uang' ? TT('negara_asal_mata_uang','mata uang') : TT('negara_asal_default','default');

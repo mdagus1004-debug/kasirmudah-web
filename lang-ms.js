@@ -224,6 +224,8 @@
       cabang_nama_ph:'Nama cawangan',
       cabang_email_ph:'Emel pemilik cawangan',
       cabang_simpan:'Simpan Cawangan',
+      cabang_negara_prefix:'Negara:',
+      cabang_negara_ikut_induk:'mengikuti kedai induk',
       cabang_aktif:'Aktif',
       cabang_setup:'Setup',
       cabang_setup_banner_judul:'Cawangan ini masih berstatus Setup',

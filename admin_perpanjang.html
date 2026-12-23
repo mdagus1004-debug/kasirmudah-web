@@ -84,6 +84,11 @@ button.small{padding:6px 9px;font-size:12px;border-radius:7px}
       <h3>Buat Lisensi Baru</h3>
       <input id="newKode" placeholder="Kode ex: KM-ABC1-2DEF">
       <input id="newNama" placeholder="Nama Toko (opsional)" style="margin-top:8px">
+      <select id="newNegara" required style="margin-top:8px">
+        <option value="">-- Pilih Negara (Wajib) --</option>
+        <option value="MY">Malaysia (MY)</option>
+        <option value="ID">Indonesia (ID)</option>
+      </select>
       <input id="newTanggal" type="date" style="margin-top:8px">
       <div class="row" style="margin-top:8px">
         <select id="newTier"><option value="RM 29">RM 29</option><option value="RM 59">RM 59</option><option value="RM 99">RM 99</option></select>
@@ -1278,14 +1283,16 @@ async function loadPaymentLogs(){
 async function buatLisensi(){
   var kode = document.getElementById('newKode').value.trim().toUpperCase();
   var nama = (document.getElementById('newNama') || {}).value ? document.getElementById('newNama').value.trim() : '';
+  var negara = (document.getElementById('newNegara') || {}).value ? document.getElementById('newNegara').value.trim().toUpperCase() : '';
   var tgl = document.getElementById('newTanggal').value;
   var tier = (document.getElementById('newTier') || {}).value || 'RM 29';
   var periode = (document.getElementById('newPeriode') || {}).value || 'bulanan';
   if(!kode || !tgl){ setPesan('Isi kode + tanggal'); return; }
+  if(!negara){ setPesan('Pilih negara dulu (Malaysia atau Indonesia)'); return; }
   try{
-    var res = await adminPost('/api/admin/license/create', { kode_warung: kode, nama_warung: nama, sampai_tanggal: tgl, tier: tier, periode: periode, aktif: true });
+    var res = await adminPost('/api/admin/license/create', { kode_warung: kode, nama_warung: nama, negara: negara, sampai_tanggal: tgl, tier: tier, periode: periode, aktif: true });
     if(res.ok && res.data && res.data.ok){
-      setPesan('Lisensi ' + kode + ' (' + tier + ' ' + periode + ') dibuat sampai ' + tgl, true);
+      setPesan('Lisensi ' + kode + ' (' + negara + ', ' + tier + ' ' + periode + ') dibuat sampai ' + tgl, true);
       refreshSemuaAdmin();
     } else {
       setPesan('Gagal buat: ' + ((res.data && res.data.error) || res.status));

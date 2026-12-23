@@ -280,9 +280,9 @@ async function main() {
   {
     const { sqlite, env } = createEnv();
 
-    // 3a. Pendaftaran sendiri OTP tanpa menyebut negara -> default eksplisit MY
+    // 3a. Pendaftaran sendiri OTP: tanpa negara ditolak 400 (Perbaikan 4C2), dengan MY tertulis eksplisit MY
     const otpDef = await mintVerifiedOtp(env, 'self-default@test.local');
-    const selfDef = await reqJson(worker, env, 'POST', '/api/license/create-by-otp', {
+    const selfNoNeg = await reqJson(worker, env, 'POST', '/api/license/create-by-otp', {
       body: {
         email: 'self-default@test.local',
         namaWarung: 'Warung Self Default',
@@ -290,15 +290,33 @@ async function main() {
         otpSession: otpDef,
       },
     });
+    assert.strictEqual(selfNoNeg.status, 400, JSON.stringify(selfNoNeg.data));
+    assert.strictEqual(selfNoNeg.data.code, 'NEGARA_REQUIRED');
+    const selfDef = await reqJson(worker, env, 'POST', '/api/license/create-by-otp', {
+      body: {
+        email: 'self-default@test.local',
+        namaWarung: 'Warung Self Default',
+        pinBos: '1111',
+        negara: 'MY',
+        otpSession: otpDef,
+      },
+    });
     assert.strictEqual(selfDef.status, 200, JSON.stringify(selfDef.data));
     assert.strictEqual(selfDef.data.negara, 'MY');
     assertExplicitShopSettings(sqlite, selfDef.data.warung.kode_warung, tokoMod.NEGARA_PRESETS.MY);
 
-    // 3b. Dibuatkan admin (tanpa negara -> MY eksplisit; dengan negara ID -> ID eksplisit; negara invalid -> 400)
+    // 3b. Dibuatkan admin (tanpa negara -> 400; dengan negara MY -> MY eksplisit; dengan negara ID -> ID eksplisit; negara invalid -> 400)
     const admTok = await loginAdmin(worker, env);
+    const admNoNeg = await reqJson(worker, env, 'POST', '/api/admin/license/create', {
+      adminToken: admTok,
+      body: { kode_warung: 'KM-ADM0-0000', nama_warung: 'Admin Tanpa Negara', sampai_tanggal: '2099-12-31' },
+    });
+    assert.strictEqual(admNoNeg.status, 400, JSON.stringify(admNoNeg.data));
+    assert.strictEqual(admNoNeg.data.code, 'NEGARA_REQUIRED');
+
     const admMy = await reqJson(worker, env, 'POST', '/api/admin/license/create', {
       adminToken: admTok,
-      body: { kode_warung: 'KM-ADM1-0001', nama_warung: 'Admin Default MY', sampai_tanggal: '2099-12-31' },
+      body: { kode_warung: 'KM-ADM1-0001', nama_warung: 'Admin Explicit MY', sampai_tanggal: '2099-12-31', negara: 'MY' },
     });
     assert.strictEqual(admMy.status, 200, JSON.stringify(admMy.data));
     assert.strictEqual(admMy.data.negara, 'MY');

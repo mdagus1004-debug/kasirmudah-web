@@ -1435,10 +1435,13 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const aktif = body?.aktif === undefined ? true : Boolean(body.aktif);
         if (!kode || !/^\d{4}-\d{2}-\d{2}$/.test(tgl)) return json({ ok: false, error: 'kode_warung dan sampai_tanggal (YYYY-MM-DD) wajib valid.' }, 400);
         const rawNegara = String(body?.negara || body?.kode_negara || '').trim();
-        if (rawNegara && !normalizeNegaraKode(rawNegara)) {
-          return json({ ok: false, error: 'Pilihan negara hanya Malaysia (MY) atau Indonesia (ID).' }, 400);
+        if (!rawNegara) {
+          return json({ ok: false, code: 'NEGARA_REQUIRED', error: 'Pilih negara wajib (Malaysia atau Indonesia).' }, 400);
         }
-        const negaraFinal = normalizeNegaraKode(rawNegara) || DEFAULT_SHOP_NEGARA;
+        const negaraFinal = normalizeNegaraKode(rawNegara);
+        if (!negaraFinal) {
+          return json({ ok: false, code: 'NEGARA_INVALID', error: 'Pilihan negara hanya Malaysia (MY) atau Indonesia (ID).' }, 400);
+        }
         let tier = normalizeTier(body?.tier || 'RM 29', kode);
         if (tier === 'TRIAL') tier = 'RM 29';
         const periode = normalizePeriode(body?.periode || 'bulanan');
@@ -1772,10 +1775,13 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           return json({ ok: false, error: 'PIN BOS wajib 4 angka!' }, 400);
         }
         const rawNegara = String(body?.negara || body?.kode_negara || '').trim();
-        if (rawNegara && !normalizeNegaraKode(rawNegara)) {
-          return json({ ok: false, error: 'Pilihan negara hanya Malaysia (MY) atau Indonesia (ID).' }, 400);
+        if (!rawNegara) {
+          return json({ ok: false, code: 'NEGARA_REQUIRED', error: 'Pilih negara wajib (Malaysia atau Indonesia).' }, 400);
         }
-        const negaraFinal = normalizeNegaraKode(rawNegara) || DEFAULT_SHOP_NEGARA;
+        const negaraFinal = normalizeNegaraKode(rawNegara);
+        if (!negaraFinal) {
+          return json({ ok: false, code: 'NEGARA_INVALID', error: 'Pilihan negara hanya Malaysia (MY) atau Indonesia (ID).' }, 400);
+        }
         const presetNegara = getNegaraPreset(negaraFinal);
 
         await consumeOtp();

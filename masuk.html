@@ -48,6 +48,12 @@
 <div id="formDaftar" class="form-stack">
   <input id="emailDaftar" type="email" placeholder="Email Gmail">
   <input id="namaWarung" placeholder="Nama Restoran / Warung">
+  <label id="t-negaraDaftarLabel" for="negaraDaftar" style="margin:2px 0 0;font-size:12.5px">Negara:</label>
+  <select id="negaraDaftar" required>
+    <option value="" id="t-negaraDaftarPh">-- Pilih Negara --</option>
+    <option value="MY">Malaysia (MY)</option>
+    <option value="ID">Indonesia (ID)</option>
+  </select>
   <div id="boxPinBos">
     <input id="pinBosDaftar" placeholder="Buat PIN Pemilik 4 angka" maxlength="4" inputmode="numeric" type="password">
   </div>
@@ -90,9 +96,9 @@
 <script src="update.js?v=1"></script>
 <script>
 var TEKS_MASUK = {
-ms: { eyebrow:'Kasir Restoran', sub:'Percubaan 14 hari percuma.', pilihPeran:'Pilih Peranan:', daftar:'Daftar Baru', masuk:'Masuk Lagi', emailDaftar:'Emel Gmail', namaWarung:'Nama Restoran / Kedai', emailMasuk:'Emel yang pernah didaftar', kirim:'Hantar OTP ke Emel', otp:'Kod OTP 6 angka', verifikasi:'Sahkan & Masuk', perpanjang:'Percubaan tamat? Perpanjang', isiEmail:'Isi emel dahulu', otpDikirim:'OTP dihantar ke ', pin:'Buat PIN Pemilik 4 angka', pinWajib:'Buat PIN Pemilik 4 angka dahulu!', otpHelp:'Belum terima OTP? Semak folder Spam atau klik Hantar OTP lagi selepas 30 saat.' },
-id: { eyebrow:'Kasir Restoran', sub:'Trial 14 hari gratis.', pilihPeran:'Pilih Peran:', daftar:'Daftar Baru', masuk:'Masuk Lagi', emailDaftar:'Email Gmail', namaWarung:'Nama Restoran / Toko', emailMasuk:'Email yang dulu daftar', kirim:'Kirim OTP ke Email', otp:'Kode OTP 6 angka', verifikasi:'Verifikasi & Masuk', perpanjang:'Trial habis? Perpanjang', isiEmail:'Isi email dulu', otpDikirim:'OTP dikirim ke ', pin:'Buat PIN Pemilik 4 angka', pinWajib:'Buat PIN Pemilik 4 angka dulu!', otpHelp:'OTP tidak sampai? Cek folder Spam/Promosi atau klik Kirim OTP lagi.' },
-en: { eyebrow:'Restaurant Cashier', sub:'14 days free trial.', pilihPeran:'Select Role:', daftar:'Sign Up', masuk:'Login', emailDaftar:'Gmail Email', namaWarung:'Restaurant / Shop Name', emailMasuk:'Email you registered', kirim:'Send OTP to Email', otp:'6-digit OTP Code', verifikasi:'Verify & Login', perpanjang:'Trial expired? Renew', isiEmail:'Fill email first', otpDikirim:'OTP sent to ', pin:'Create Owner PIN 4 digits', pinWajib:'Create Owner PIN 4 digits first!', otpHelp:'OTP not received? Check Spam folder or click Send OTP again.' }
+ms: { eyebrow:'Kasir Restoran', sub:'Percubaan 14 hari percuma.', pilihPeran:'Pilih Peranan:', daftar:'Daftar Baru', masuk:'Masuk Lagi', emailDaftar:'Emel Gmail', namaWarung:'Nama Restoran / Kedai', negaraLabel:'Negara:', negaraPh:'-- Pilih Negara --', negaraWajib:'Pilih negara dahulu (Malaysia atau Indonesia)!', emailMasuk:'Emel yang pernah didaftar', kirim:'Hantar OTP ke Emel', otp:'Kod OTP 6 angka', verifikasi:'Sahkan & Masuk', perpanjang:'Percubaan tamat? Perpanjang', isiEmail:'Isi emel dahulu', otpDikirim:'OTP dihantar ke ', pin:'Buat PIN Pemilik 4 angka', pinWajib:'Buat PIN Pemilik 4 angka dahulu!', otpHelp:'Belum terima OTP? Semak folder Spam atau klik Hantar OTP lagi selepas 30 saat.' },
+id: { eyebrow:'Kasir Restoran', sub:'Trial 14 hari gratis.', pilihPeran:'Pilih Peran:', daftar:'Daftar Baru', masuk:'Masuk Lagi', emailDaftar:'Email Gmail', namaWarung:'Nama Restoran / Toko', negaraLabel:'Negara:', negaraPh:'-- Pilih Negara --', negaraWajib:'Pilih negara dulu (Malaysia atau Indonesia)!', emailMasuk:'Email yang dulu daftar', kirim:'Kirim OTP ke Email', otp:'Kode OTP 6 angka', verifikasi:'Verifikasi & Masuk', perpanjang:'Trial habis? Perpanjang', isiEmail:'Isi email dulu', otpDikirim:'OTP dikirim ke ', pin:'Buat PIN Pemilik 4 angka', pinWajib:'Buat PIN Pemilik 4 angka dulu!', otpHelp:'OTP tidak sampai? Cek folder Spam/Promosi atau klik Kirim OTP lagi.' },
+en: { eyebrow:'Restaurant Cashier', sub:'14 days free trial.', pilihPeran:'Select Role:', daftar:'Sign Up', masuk:'Login', emailDaftar:'Gmail Email', namaWarung:'Restaurant / Shop Name', negaraLabel:'Country:', negaraPh:'-- Select Country --', negaraWajib:'Select a country first (Malaysia or Indonesia)!', emailMasuk:'Email you registered', kirim:'Send OTP to Email', otp:'6-digit OTP Code', verifikasi:'Verify & Login', perpanjang:'Trial expired? Renew', isiEmail:'Fill email first', otpDikirim:'OTP sent to ', pin:'Create Owner PIN 4 digits', pinWajib:'Create Owner PIN 4 digits first!', otpHelp:'OTP not received? Check Spam folder or click Send OTP again.' }
 };
 var PERAN_LABEL = {
 ms: { bos:'Pemilik', kasir:'Juruwang', pelayan:'Pelayan', dapur:'Dapur' },
@@ -139,6 +145,10 @@ function tukarBahasaMasuk(b, isManual){
   document.getElementById('tabMasuk').textContent = t.masuk;
   document.getElementById('emailDaftar').placeholder = t.emailDaftar;
   document.getElementById('namaWarung').placeholder = t.namaWarung;
+  var negLbl = document.getElementById('t-negaraDaftarLabel');
+  if(negLbl) negLbl.textContent = t.negaraLabel;
+  var negPh = document.getElementById('t-negaraDaftarPh');
+  if(negPh) negPh.textContent = t.negaraPh;
   document.getElementById('emailMasuk').placeholder = t.emailMasuk;
   document.getElementById('t-kirimDaftar').textContent = t.kirim;
   document.getElementById('t-kirimMasuk').textContent = t.kirim;
@@ -273,6 +283,8 @@ async function kirimOTP(tipe){
   var t = TEKS_MASUK[b] || TEKS_MASUK.ms;
   if(!email){ setPesan(t.isiEmail, true); return; }
   if(tipe==='daftar'){
+    var negAwal = (document.getElementById('negaraDaftar') && document.getElementById('negaraDaftar').value || '').trim().toUpperCase();
+    if(!negAwal){ setPesan(t.negaraWajib, true); return; }
     var pinAwal = document.getElementById('pinBosDaftar').value.trim();
     if(!/^\d{4}$/.test(pinAwal)){ setPesan(t.pinWajib, true); return; }
   }
@@ -332,8 +344,10 @@ async function verifikasi(){
   var otp = mode==='daftar' ? document.getElementById('otp').value.trim() : document.getElementById('otpMasuk').value.trim();
   var nama = document.getElementById('namaWarung').value.trim();
   var pinBos = document.getElementById('pinBosDaftar').value.trim();
+  var negara = mode==='daftar' ? ((document.getElementById('negaraDaftar') && document.getElementById('negaraDaftar').value || '').trim().toUpperCase()) : '';
   var b = localStorage.getItem('bahasa_hp') || 'ms';
   var t = TEKS_MASUK[b] || TEKS_MASUK.ms;
+  if(mode==='daftar' && !negara){ setPesan(t.negaraWajib, true); return; }
   if(mode==='daftar' && !/^\d{4}$/.test(pinBos)){ setPesan(t.pinWajib, true); return; }
   if(!otp){ setPesan('Isi kode OTP 6 angka dulu!', true); return; }
 
@@ -342,7 +356,7 @@ async function verifikasi(){
   if(btn) btn.disabled = true;
   setPesan('Memverifikasi OTP...', false);
   try{
-    var res = await window.OTP.verifikasiOTP(otp, nama, mode==='daftar', pinBos, peranDipilih);
+    var res = await window.OTP.verifikasiOTP(otp, nama, mode==='daftar', pinBos, peranDipilih, negara);
     if(res && res.pilihKedai && Array.isArray(res.kedais)){
       tampilPilihKedai(res.kedais, res.otpSession);
       return;

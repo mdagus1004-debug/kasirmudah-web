@@ -224,6 +224,8 @@
       cabang_nama_ph:'Branch name',
       cabang_email_ph:'Branch owner email',
       cabang_simpan:'Create Branch',
+      cabang_negara_prefix:'Country:',
+      cabang_negara_ikut_induk:'inherits parent shop',
       cabang_aktif:'Active',
       cabang_setup:'Setup',
       cabang_setup_banner_judul:'This branch is in Setup mode',

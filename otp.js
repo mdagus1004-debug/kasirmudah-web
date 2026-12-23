@@ -40,7 +40,7 @@
     };
   }
 
-  async function verifikasiOTP(otp, namaWarung, isDaftar, pinBos, peranTujuan){
+  async function verifikasiOTP(otp, namaWarung, isDaftar, pinBos, peranTujuan, negara){
     if(_verifying) throw new Error('Sedang memverifikasi...');
     var roleReq = String(peranTujuan || 'bos').trim().toLowerCase();
     if(roleReq !== 'bos') throw new Error('OTP hanya untuk pemilik (bos). Staf wajib masuk dengan PIN.');
@@ -58,7 +58,7 @@
       }
 
       var kodeBaru = isDaftar ? buatKodeWarung() : '';
-      var result = await window.kmApiPost('/api/license/create-by-otp', {
+      var payload = {
         otpSession: otpSession,
         email: email,
         namaWarung: namaWarung,
@@ -66,7 +66,11 @@
         pinBos: pinBos,
         isDaftar: !!isDaftar,
         peranTujuan: 'bos'
-      }, { noAuth: true, noClearOn401: true });
+      };
+      if(isDaftar){
+        payload.negara = String(negara || '').trim().toUpperCase();
+      }
+      var result = await window.kmApiPost('/api/license/create-by-otp', payload, { noAuth: true, noClearOn401: true });
 
       if(result && result.pilihKedai && Array.isArray(result.kedais)){
         return { pilihKedai: true, kedais: result.kedais, otpSession: otpSession, email: email };

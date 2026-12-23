@@ -224,6 +224,8 @@
       cabang_nama_ph:'Nama cabang',
       cabang_email_ph:'Email bos cabang',
       cabang_simpan:'Buat Cabang',
+      cabang_negara_prefix:'Negara:',
+      cabang_negara_ikut_induk:'mengikuti warung induk',
       cabang_aktif:'Aktif',
       cabang_setup:'Setup',
       cabang_setup_banner_judul:'Cabang ini masih status Setup',

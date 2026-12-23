@@ -401,7 +401,7 @@
     if(_buatLicenseInFlight[email]) return await _buatLicenseInFlight[email];
 
     var run = (async function(){
-      var data = await window.kmApiPost('/api/license/create-by-otp', {
+      var payload = {
         email: email,
         namaWarung: (namaWarung || '').trim() || 'WarungKu',
         kodeBaru: (kodeBaru || '').trim().toUpperCase(),
@@ -409,7 +409,11 @@
         otpSession: otpSession || null,
         isDaftar: !(opts && opts.isDaftar === false),
         peranTujuan: (opts && opts.peranTujuan) || 'bos'
-      }, { noAuth: true, noClearOn401: true });
+      };
+      if(opts && opts.negara !== undefined){
+        payload.negara = String(opts.negara || '').trim().toUpperCase();
+      }
+      var data = await window.kmApiPost('/api/license/create-by-otp', payload, { noAuth: true, noClearOn401: true });
       var warung = data.warung || {};
       var peran = data.peran || (opts && opts.peranTujuan) || 'bos';
       if(data.token && warung.kode_warung){
