@@ -1985,11 +1985,12 @@ async function testWorkerProxyDanKeamanan() {
   assert.strictEqual(mismatchProof.status, 200);
   assert.strictEqual(mismatchProof.body.status, 'Menunggu Verifikasi');
 
-  // 1-way only: cannot submit proof twice
-  const doubleProof = await callWorker(worker, env, '/api/payment/submit-proof', 'POST', {
-    type: 'perpanjang', reqId: perpRes.body.row.$id, kode_warung: 'KM-PROXY-1', jumlah_dibayar: 59, bukti_bayar: sampleProof,
+  // Under TANPA-TOLAK-OTOMATIS: boss may replace/re-upload proof while Menunggu Verifikasi
+  const reuploadProof = await callWorker(worker, env, '/api/payment/submit-proof', 'POST', {
+    type: 'perpanjang', reqId: perpRes.body.row.$id, kode_warung: 'KM-PROXY-1', jumlah_dibayar: 50, tanggal_bayar: '2026-12-16', bukti_bayar: sampleProof,
   }, bosHdr);
-  assert.strictEqual(doubleProof.status, 409);
+  assert.strictEqual(reuploadProof.status, 200);
+  assert.strictEqual(reuploadProof.body.status, 'Menunggu Verifikasi');
 
   // Admin cannot approve mismatched amount
   const approveMismatch = await callWorker(worker, env, '/api/admin/perpanjang/approve', 'POST', {
@@ -4058,7 +4059,7 @@ async function testServerSubscribeKedaiRoomLangkah2() {
 async function testClientSubscribeLangkah4() {
   // 1. Static checks: sw.js, 4 HTML files, and zero old polling timers in 4 role JS files
   const swSrc = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.ok(swSrc.includes("CACHE = 'kasirmudah-v31'"), 'sw.js wajib CACHE kasirmudah-v31');
+  assert.ok(swSrc.includes("CACHE = 'kasirmudah-v32'"), 'sw.js wajib CACHE kasirmudah-v32');
   assert.ok(swSrc.includes("'update.js?v=1'"), 'sw.js wajib precache update.js?v=1');
   assert.ok(swSrc.includes("'offline.js?v=3'"), 'sw.js wajib precache offline.js?v=3');
   assert.ok(swSrc.includes("'subscribe.js?v=3'"), 'sw.js wajib precache subscribe.js?v=3');
@@ -8314,7 +8315,7 @@ async function testMesinGrowAiPutaran6() {
   assert.ok(bosHtml.includes('style.css?v=13.2') && bosHtml.includes('bahasa-core.js?v=13.3') && bosHtml.includes('bos.js?v=13.5'), 'bos.html ?v= dinaikkan');
 
   const swJs = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.ok(swJs.includes("kasirmudah-v31") && swJs.includes("'style.css?v=13.2'") && swJs.includes("'bahasa-core.js?v=13.3'") && swJs.includes("'lang-ms.js?v=13.3'") && swJs.includes("'bos.js?v=13.5'"), 'sw.js CACHE & CORE diperbarui');
+  assert.ok(swJs.includes("kasirmudah-v32") && swJs.includes("'style.css?v=13.2'") && swJs.includes("'bahasa-core.js?v=13.3'") && swJs.includes("'lang-ms.js?v=13.3'") && swJs.includes("'bos.js?v=13.5'"), 'sw.js CACHE & CORE diperbarui');
 
   const bosWrap = setupApiCtx({ tablesData: {} });
   bosWrap.ctx.localStorage.setItem('bahasa_hp', 'id');
@@ -10713,7 +10714,7 @@ async function testAiResitOtomatisDanTelegramWebhook() {
     assert.ok(!joined.includes(tgWebhookSecret), 'Tidak boleh log TELEGRAM_WEBHOOK_SECRET');
     assert.ok(!joined.includes('fake-resit-bytes'), 'Tidak boleh log gambar resit');
 
-    // 14. /api/payment/status hanya mengirim perlu_admin (boolean), tanpa ai_status / ai_alasan / ai_resit / ai_dibaca_pada
+    // 14. /api/payment/status tidak membocorkan tanda internal (ai_*, perlu_admin, wajib_manual*, bukti_hash, bukti_riwayat, nomor_rujukan, pengingat_manual_*)
     {
       const nowIso = today + 'T08:00:00.000Z';
       const env = makeTestEnv({
@@ -10786,17 +10787,22 @@ async function testAiResitOtomatisDanTelegramWebhook() {
       assert.strictEqual(stRes.status, 200);
       assert.strictEqual(stRes.body.orders.length, 4);
       for (const ord of stRes.body.orders) {
-        assert.strictEqual(Object.prototype.hasOwnProperty.call(ord, 'ai_status'), false, 'Respons status bos tidak boleh mengandung ai_status');
-        assert.strictEqual(Object.prototype.hasOwnProperty.call(ord, 'ai_alasan'), false, 'Respons status bos tidak boleh mengandung ai_alasan');
-        assert.strictEqual(Object.prototype.hasOwnProperty.call(ord, 'ai_resit'), false, 'Respons status bos tidak boleh mengandung ai_resit');
-        assert.strictEqual(Object.prototype.hasOwnProperty.call(ord, 'ai_dibaca_pada'), false, 'Respons status bos tidak boleh mengandung ai_dibaca_pada');
-        assert.strictEqual(typeof ord.perlu_admin, 'boolean', 'perlu_admin wajib boolean');
+        for (const forbidden of [
+          'ai_status', 'ai_alasan', 'ai_resit', 'ai_dibaca_pada',
+          'perlu_admin', 'wajib_manual', 'wajib_manual_alasan', 'wajib_manual_sejak',
+          'wajib_manual_duplikat_id', 'wajib_manual_duplikat_nomor', 'wajib_manual_duplikat_kode',
+          'wajib_manual_diloloskan', 'wajib_manual_alasan_sebelumnya', 'wajib_manual_duplikat_sebelumnya',
+          'bukti_bayar', 'bukti_hash', 'bukti_versi', 'bukti_riwayat',
+          'nomor_rujukan', 'pengingat_manual_dikirim_pada', 'pengingat_manual_sent',
+        ]) {
+          assert.strictEqual(Object.prototype.hasOwnProperty.call(ord, forbidden), false, 'Respons status bos tidak boleh mengandung ' + forbidden);
+        }
       }
       const byNo = Object.fromEntries(stRes.body.orders.map((o) => [o.nomor_pesanan, o]));
-      assert.strictEqual(byNo['KM-ST-M1'].perlu_admin, true);
-      assert.strictEqual(byNo['KM-ST-A1'].perlu_admin, false);
-      assert.strictEqual(byNo['KM-ST-AM1'].perlu_admin, true);
-      assert.strictEqual(byNo['KM-ST-AW1'].perlu_admin, false);
+      assert.strictEqual(byNo['KM-ST-M1'].status, 'Menunggu Verifikasi');
+      assert.strictEqual(byNo['KM-ST-A1'].status, 'Aktif');
+      assert.strictEqual(byNo['KM-ST-AM1'].status, 'Menunggu Verifikasi');
+      assert.strictEqual(byNo['KM-ST-AW1'].status, 'Menunggu Verifikasi');
     }
 
     // Cek UX polling hemat, kontak admin, langkah bernomor, penomoran, dan validitas sintaks JS di bayar-lisensi.js + perpanjang.html & tambahan.html
@@ -10805,7 +10811,7 @@ async function testAiResitOtomatisDanTelegramWebhook() {
     new vmMod.Script(bayarLisensiSrc, { filename: 'bayar-lisensi.js' });
     for (const pageFile of ['perpanjang.html', 'tambahan.html']) {
       const pageHtml = fs.readFileSync(path.join(__dirname, '..', pageFile), 'utf8');
-      assert.ok(pageHtml.includes('src="bayar-lisensi.js?v=3"'), pageFile + ' wajib memuat bayar-lisensi.js?v=3');
+      assert.ok(pageHtml.includes('src="bayar-lisensi.js?v=4"'), pageFile + ' wajib memuat bayar-lisensi.js?v=4');
       const combinedSrc = pageHtml + '\n' + bayarLisensiSrc;
       assert.ok(combinedSrc.includes('HAFIS MUHAMMAD'), pageFile + ' wajib berisi HAFIS MUHAMMAD');
       assert.ok(combinedSrc.includes('RAJA GABUS NUSANTARA'), pageFile + ' wajib berisi RAJA GABUS NUSANTARA');
@@ -10820,7 +10826,8 @@ async function testAiResitOtomatisDanTelegramWebhook() {
       assert.ok(combinedSrc.includes('Terakhir dicek'), pageFile + ' wajib tampilkan Terakhir dicek');
       assert.ok(combinedSrc.includes('Sambungan bermasalah. Tekan Muat Ulang untuk cek lagi.'), pageFile + ' wajib punya teks gagal jaringan');
       assert.ok(combinedSrc.includes('Bukti sedang disemak. Biasanya aktif dalam 1 minit. Halaman ini memperbarui sendiri.'), pageFile + ' wajib punya teks menunggu otomatis');
-      assert.ok(combinedSrc.includes('Semakan manual admin sedang berjalan.'), pageFile + ' wajib punya teks semakan manual');
+      assert.ok(!combinedSrc.includes('Semakan manual admin sedang berjalan.'), pageFile + ' tidak boleh menampilkan teks semakan manual ke bos');
+      assert.ok(combinedSrc.includes('Ganti / Upload Ulang Bukti'), pageFile + ' wajib punya tombol upload ulang bukti');
       assert.ok(combinedSrc.includes('Jika uang sudah terkirim, JANGAN transfer lagi. Hubungi admin lewat Telegram atau email di bawah dan sebut nomor pesanan ini.'), pageFile + ' wajib punya pesan ditolak baru');
       assert.ok(combinedSrc.includes('Hubungi Admin (Telegram)'), pageFile + ' wajib punya tombol Telegram');
       assert.ok(combinedSrc.includes('Email Admin'), pageFile + ' wajib punya tombol Email Admin');

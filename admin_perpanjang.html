@@ -810,6 +810,54 @@ function renderBuktiSection(x){
   }
   return '<div class="meta" style="color:var(--danger)">Belum ada screenshot bukti transfer</div>';
 }
+function isWajibManualOrder(x){
+  return Boolean(x && x.status === 'Menunggu Verifikasi' && (x.wajib_manual === true || x.ai_status === 'perlu_keputusan_admin'));
+}
+function formatDupOrderAdmin(x){
+  if(!x) return '';
+  var ref = x.wajib_manual_duplikat_nomor || x.wajib_manual_duplikat_id || '';
+  if(!ref) return '';
+  var idPart = (x.wajib_manual_duplikat_id && x.wajib_manual_duplikat_nomor && x.wajib_manual_duplikat_id !== x.wajib_manual_duplikat_nomor)
+    ? ' [ID: ' + x.wajib_manual_duplikat_id + ']'
+    : '';
+  var kodePart = x.wajib_manual_duplikat_kode ? ' (' + x.wajib_manual_duplikat_kode + ')' : '';
+  return ref + idPart + kodePart;
+}
+function renderWajibManualInfo(x){
+  var parts = [];
+  if(isWajibManualOrder(x)){
+    var alasan = x.wajib_manual_alasan || x.ai_alasan || 'Perlu verifikasi manual admin';
+    var dupTxt = formatDupOrderAdmin(x);
+    parts.push(
+      '<div style="margin-top:6px;padding:8px 10px;border-radius:8px;background:#fff7ed;border:1px solid #fdba74;color:#9a3412;font-size:12.5px">' +
+        '<b>PERLU VERIFIKASI MANUAL</b> &mdash; ' + esc(alasan) +
+        (dupTxt ? '<div style="margin-top:3px">Pembanding duplikat: <b style="font-family:monospace">' + esc(dupTxt) + '</b></div>' : '') +
+      '</div>'
+    );
+  } else if(x && x.wajib_manual_diloloskan){
+    var prevAlasan = x.wajib_manual_alasan_sebelumnya || '-';
+    var prevDup = x.wajib_manual_duplikat_sebelumnya ? (' | Pembanding: ' + x.wajib_manual_duplikat_sebelumnya) : '';
+    parts.push(
+      '<div class="meta" style="margin-top:4px;color:#9a3412">Diloloskan manual admin (sebelumnya bertanda wajib manual: ' + esc(prevAlasan + prevDup) + ')</div>'
+    );
+  }
+  var riw = Array.isArray(x && x.bukti_riwayat) ? x.bukti_riwayat : [];
+  if(riw.length){
+    parts.push(
+      '<div style="margin-top:6px;font-size:12px;color:var(--muted)">Riwayat bukti lama (' + riw.length + '): ' +
+        riw.map(function(h, idx){
+          var label = 'Bukti #' + (idx + 1) + (h.diganti_pada ? ' (' + fmtWaktu(h.diganti_pada) + ')' : '');
+          var alasanLama = h.wajib_manual_alasan || h.ai_alasan || '';
+          var zoomBtn = h.bukti_bayar
+            ? ' <button type="button" class="small" data-zoom-src="' + esc(h.bukti_bayar) + '">Lihat #' + (idx + 1) + '</button>'
+            : '';
+          return '<div style="margin-top:2px">' + esc(label) + (alasanLama ? ' &mdash; ' + esc(alasanLama) : '') + zoomBtn + '</div>';
+        }).join('') +
+      '</div>'
+    );
+  }
+  return parts.join('');
+}
 
 async function loadAiReviewColumns(){
   var elLulus = document.getElementById('listLulusOtomatis');
@@ -921,20 +969,23 @@ async function loadAiReviewColumns(){
         var curAi = x.ai_resit && x.ai_resit.mata_uang ? x.ai_resit.mata_uang : (mataUang === 'IDR' ? 'Rp' : 'RM');
         var nomAiTxt = nomAiRaw !== null ? fmtHargaAdmin(nomAiRaw, curAi === 'Rp' ? 'IDR' : 'MYR') : 'Tidak terbaca';
         var rujukan = x.nomor_rujukan || (x.ai_resit && x.ai_resit.nomor_rujukan) || '-';
-        var alasanAi = x.ai_alasan || 'Menunggu pembacaan AI / verifikasi manual';
+        var alasanAi = x.wajib_manual_alasan || x.ai_alasan || 'Menunggu pembacaan AI / verifikasi manual';
+        var dupTxt = formatDupOrderAdmin(x);
         var jumlahBayar = Number(x.jumlah_dibayar) || 0;
         var canApprove = Boolean(x.bukti_bayar) && hargaValid > 0 && jumlahBayar === hargaValid;
         var btnZoom = x.bukti_bayar
           ? '<button class="small" data-zoom-src="' + esc(x.bukti_bayar) + '">Lihat Gambar</button>'
           : '';
-        return '<div class="item">' +
+        return '<div class="item" style="border-left:4px solid #ea580c;background:#fff7ed">' +
           '<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">' +
-            '<div><b>' + esc(x.nama_warung || 'Tanpa Nama') + '</b> (' + esc(x.kode_warung) + ') <span class="badge ' + (isAddon ? 'addon' : 'verify') + '">' + esc(isAddon ? 'Add-on' : 'Perpanjang') + '</span></div>' +
+            '<div><b>' + esc(x.nama_warung || 'Tanpa Nama') + '</b> (' + esc(x.kode_warung) + ') <span class="badge ' + (isAddon ? 'addon' : 'verify') + '">' + esc(isAddon ? 'Add-on' : 'Perpanjang') + '</span> <span class="badge" style="background:#ffedd5;color:#9a3412;border:1px solid #fdba74">WAJIB VERIFIKASI MANUAL</span></div>' +
             '<span class="meta">' + esc(x.nomor_pesanan || '-') + '</span>' +
           '</div>' +
           '<div class="meta" style="margin-top:4px">Tagihan: <b>' + esc(fmtHargaAdmin(hargaValid, mataUang)) + '</b> &bull; Terbaca AI: <b>' + esc(nomAiTxt) + '</b></div>' +
           '<div class="meta">Rujukan: <b style="font-family:monospace">' + esc(rujukan) + '</b></div>' +
           '<div class="mismatch-warn" style="margin-top:4px">Alasan: ' + esc(alasanAi) + '</div>' +
+          (dupTxt ? '<div class="meta" style="margin-top:3px;color:#9a3412">Pembanding duplikat: <b style="font-family:monospace">' + esc(dupTxt) + '</b></div>' : '') +
+          (Array.isArray(x.bukti_riwayat) && x.bukti_riwayat.length ? renderWajibManualInfo({ status: 'Aktif', bukti_riwayat: x.bukti_riwayat }) : '') +
           '<div style="margin-top:6px"><input id="alasanAi_' + esc(x.type) + '_' + esc(id) + '" placeholder="Alasan jika tolak (wajib saat menolak)"></div>' +
           '<div class="actions">' +
             btnZoom +
@@ -1009,8 +1060,8 @@ document.getElementById('listLulusOtomatis').addEventListener('click', async fun
 });
 
 document.getElementById('listPerluKeputusan').addEventListener('click', async function(e){
-  var zBtn = e.target && e.target.closest ? e.target.closest('button[data-zoom-src]') : null;
-  if(zBtn){ lihatBukti(zBtn.getAttribute('data-zoom-src')); return; }
+  var zEl = e.target && e.target.closest ? e.target.closest('[data-zoom-src]') : null;
+  if(zEl){ lihatBukti(zEl.getAttribute('data-zoom-src')); return; }
   var btn = e.target && e.target.closest ? e.target.closest('button[data-ai-act]') : null;
   if(!btn || btn.disabled) return;
   var act = btn.getAttribute('data-ai-act');
@@ -1081,9 +1132,13 @@ async function loadList(){
       : '';
     var paketLabel = formatPaketDisplayAdmin(x.paket, isCabang);
 
-    return '<div class="item">' +
+    var isManualFlag = isWajibManualOrder(x);
+    var manualBadge = isManualFlag ? ' <span class="badge" style="background:#ffedd5;color:#9a3412;border:1px solid #fdba74">WAJIB VERIFIKASI MANUAL</span>' : '';
+    var itemStyle = isManualFlag ? ' style="border-left:4px solid #ea580c;background:#fff7ed"' : '';
+
+    return '<div class="item"' + itemStyle + '>' +
       '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">' +
-        '<div><b style="font-family:monospace">' + esc(x.nomor_pesanan || '-') + '</b>' + cabangBadge + ' &bull; <b>' + esc(x.nama_warung || 'Tanpa Nama') + '</b> (' + esc(x.kode_warung) + ')' +
+        '<div><b style="font-family:monospace">' + esc(x.nomor_pesanan || '-') + '</b>' + cabangBadge + manualBadge + ' &bull; <b>' + esc(x.nama_warung || 'Tanpa Nama') + '</b> (' + esc(x.kode_warung) + ')' +
           (x.no_wa ? ' &bull; <span class="meta">HP: ' + esc(x.no_wa) + '</span>' : '') +
         '</div>' +
         badgeStatusPay(x.status) +
@@ -1098,6 +1153,7 @@ async function loadList(){
           (x.diproses_pada ? '<div class="meta">Diproses: ' + esc(x.diproses_oleh || 'Admin') + ' (' + esc(fmtWaktu(x.diproses_pada)) + ')</div>' : '') +
           (x.status === 'Ditolak' ? '<div class="mismatch-warn">Alasan Ditolak: ' + esc(x.alasan_tolak || '-') + (x.pembalikan_detail ? '<br>Pembalikan: ' + esc(x.pembalikan_detail) : '') + '</div>' : '') +
           (x.status === 'Dibatalkan' ? '<div class="meta">Dibatalkan: ' + esc(x.alasan_batal || '-') + '</div>' : '') +
+          renderWajibManualInfo(x) +
           warnHtml +
         '</div>' +
         renderBuktiSection(x) +
@@ -1119,8 +1175,8 @@ async function loadList(){
 }
 
 document.getElementById('list').addEventListener('click', function(e){
-  var img = e.target && e.target.closest ? e.target.closest('img[data-zoom-src]') : null;
-  if(img){ lihatBukti(img.getAttribute('data-zoom-src')); return; }
+  var zEl = e.target && e.target.closest ? e.target.closest('[data-zoom-src]') : null;
+  if(zEl){ lihatBukti(zEl.getAttribute('data-zoom-src')); return; }
   var btn = e.target && e.target.closest ? e.target.closest('button[data-req-act]') : null;
   if(!btn || btn.disabled) return;
   var act = btn.getAttribute('data-req-act');
@@ -1208,9 +1264,13 @@ async function loadAddonRequests(){
       warnHtml = '<div class="mismatch-warn">Jumlah dibayar (' + esc(fmtHargaAdmin(jumlahBayar, mataUang)) + ') tidak sama dengan harga paket (' + esc(fmtHargaAdmin(hargaValid, mataUang)) + ') &mdash; tombol Setuju dinonaktifkan.</div>'; // PERBAIKAN IDR: warning add-on pakai fmtHargaAdmin
     }
 
-    return '<div class="item">' +
+    var isManualFlag = isWajibManualOrder(x);
+    var manualBadge = isManualFlag ? ' <span class="badge" style="background:#ffedd5;color:#9a3412;border:1px solid #fdba74">WAJIB VERIFIKASI MANUAL</span>' : '';
+    var itemStyle = isManualFlag ? ' style="border-left:4px solid #ea580c;background:#fff7ed"' : '';
+
+    return '<div class="item"' + itemStyle + '>' +
       '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">' +
-        '<div><b style="font-family:monospace">' + esc(x.nomor_pesanan || '-') + '</b> &bull; <b>' + esc(x.nama_warung || 'Tanpa Nama') + '</b> (' + esc(x.kode_warung) + ') <span class="badge addon">' + esc(x.jenis_addon) + '</span>' +
+        '<div><b style="font-family:monospace">' + esc(x.nomor_pesanan || '-') + '</b>' + manualBadge + ' &bull; <b>' + esc(x.nama_warung || 'Tanpa Nama') + '</b> (' + esc(x.kode_warung) + ') <span class="badge addon">' + esc(x.jenis_addon) + '</span>' +
           (x.no_wa ? ' &bull; <span class="meta">HP: ' + esc(x.no_wa) + '</span>' : '') +
         '</div>' +
         badgeStatusPay(x.status) +
@@ -1224,6 +1284,7 @@ async function loadAddonRequests(){
           (x.diproses_pada ? '<div class="meta">Diproses: ' + esc(x.diproses_oleh || 'Admin') + ' (' + esc(fmtWaktu(x.diproses_pada)) + ')</div>' : '') +
           (x.status === 'Ditolak' ? '<div class="mismatch-warn">Alasan Ditolak: ' + esc(x.alasan_tolak || '-') + (x.pembalikan_detail ? '<br>Pembalikan: ' + esc(x.pembalikan_detail) : '') + '</div>' : '') +
           (x.status === 'Dibatalkan' ? '<div class="meta">Dibatalkan: ' + esc(x.alasan_batal || '-') + '</div>' : '') +
+          renderWajibManualInfo(x) +
           warnHtml +
         '</div>' +
         renderBuktiSection(x) +
@@ -1245,8 +1306,8 @@ async function loadAddonRequests(){
 }
 
 document.getElementById('listAddon').addEventListener('click', function(e){
-  var img = e.target && e.target.closest ? e.target.closest('img[data-zoom-src]') : null;
-  if(img){ lihatBukti(img.getAttribute('data-zoom-src')); return; }
+  var zEl = e.target && e.target.closest ? e.target.closest('[data-zoom-src]') : null;
+  if(zEl){ lihatBukti(zEl.getAttribute('data-zoom-src')); return; }
   var btn = e.target && e.target.closest ? e.target.closest('button[data-addon-act]') : null;
   if(!btn || btn.disabled) return;
   var act = btn.getAttribute('data-addon-act');

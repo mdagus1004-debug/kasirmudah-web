@@ -19,6 +19,29 @@ const PENERIMA_MIN_PREFIX_LEN = 4;
 const RESIT_TIMEZONE = 'Asia/Kuala_Lumpur';
 const RESIT_MAX_AGE_DAYS = 3;
 const RESIT_MAX_FUTURE_DAYS = 1;
+const WAJIB_MANUAL_REMINDER_MS = 6 * 60 * 60 * 1000; // 6 jam
+const WAJIB_MANUAL_REMINDER_THROTTLE_MS = 15 * 60 * 1000; // 15 menit
+const WAJIB_MANUAL_REMINDER_CHECK_KEY = 'wajib_manual_reminder_last_check';
+
+async function computeProofHash(dataUrl) {
+  const s = String(dataUrl || '').trim();
+  if (!s) return '';
+  let bytes;
+  const m = s.match(/^data:image\/[a-z0-9.+-]+;base64,([A-Za-z0-9+/=]+)$/i);
+  if (m && typeof atob === 'function') {
+    try {
+      const bin = atob(m[1]);
+      bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    } catch (_) {
+      bytes = new TextEncoder().encode(s);
+    }
+  } else {
+    bytes = new TextEncoder().encode(s);
+  }
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, '0')).join('');
+}
 
 
 
@@ -334,6 +357,10 @@ function enrichPaymentRow(reqRow, type, meta, namaWarungFallback = '') {
     tanggal_bayar: m.tanggal_bayar || reqRow.tanggal_bayar || '',
     bukti_bayar: m.bukti_bayar || '',
     has_bukti: Boolean(m.bukti_bayar),
+    bukti_hash: m.bukti_hash || '',
+    bukti_versi: m.bukti_versi || '',
+    upload_ke: Number(m.upload_ke) || (m.bukti_bayar ? 1 : 0),
+    bukti_riwayat: Array.isArray(m.bukti_riwayat) ? m.bukti_riwayat : [],
     status,
     alasan_tolak: m.alasan_tolak || '',
     diajukan_oleh: m.diajukan_oleh || reqRow.email_pembeli || reqRow.kode_warung || '',
@@ -349,6 +376,16 @@ function enrichPaymentRow(reqRow, type, meta, namaWarungFallback = '') {
     ai_alasan: m.ai_alasan || '',
     ai_resit: (m.ai_resit && typeof m.ai_resit === 'object') ? m.ai_resit : null,
     ai_dibaca_pada: m.ai_dibaca_pada || '',
+    wajib_manual: Boolean(m.wajib_manual),
+    wajib_manual_alasan: m.wajib_manual_alasan || '',
+    wajib_manual_sejak: m.wajib_manual_sejak || '',
+    wajib_manual_duplikat_id: m.wajib_manual_duplikat_id || '',
+    wajib_manual_duplikat_nomor: m.wajib_manual_duplikat_nomor || '',
+    wajib_manual_duplikat_kode: m.wajib_manual_duplikat_kode || '',
+    wajib_manual_diloloskan: Boolean(m.wajib_manual_diloloskan),
+    wajib_manual_alasan_sebelumnya: m.wajib_manual_alasan_sebelumnya || '',
+    wajib_manual_duplikat_sebelumnya: m.wajib_manual_duplikat_sebelumnya || '',
+    pengingat_manual_dikirim_pada: m.pengingat_manual_dikirim_pada || '',
     nomor_rujukan: m.nomor_rujukan || (m.ai_resit && m.ai_resit.nomor_rujukan) || '',
     diputuskan_oleh: m.diputuskan_oleh || m.diproses_oleh || '',
     verifikasi_akhir_status: m.verifikasi_akhir_status || (m.ai_status === 'lulus_otomatis' && status === PAYMENT_STATUS.ACTIVE ? 'belum' : ''),
@@ -416,9 +453,39 @@ function isValidCalendarYmd(ymd) {
   return dt.getUTCFullYear() === y && (dt.getUTCMonth() + 1) === m && dt.getUTCDate() === d;
 }
 
+function isDuplicateComparisonStatus(st) {
+  const norm = normalizePaymentStatus(st);
+  return norm === PAYMENT_STATUS.ACTIVE || norm === PAYMENT_STATUS.WAITING_VERIFICATION;
+}
+
+async function resolveDuplicateCandidate(env, entryType, entryId, parsedMeta) {
+  const stMeta = normalizePaymentStatus(parsedMeta && parsedMeta.status);
+  if (!isDuplicateComparisonStatus(stMeta)) return null;
+  const table = entryType === 'addon' ? 'addon_requests' : 'perpanjang_requests';
+  const row = await getD1RowById(env, table, entryId);
+  if (row) {
+    const stSql = normalizePaymentStatus(row.status);
+    if (!isDuplicateComparisonStatus(stSql)) return null;
+    return {
+      matchReqId: entryId,
+      matchType: entryType,
+      matchStatus: stSql,
+      matchNomorPesanan: String((parsedMeta && parsedMeta.nomor_pesanan) || '').trim(),
+      matchKodeWarung: String(row.kode_warung || (parsedMeta && parsedMeta.kode_warung) || '').trim().toUpperCase(),
+    };
+  }
+  return {
+    matchReqId: entryId,
+    matchType: entryType,
+    matchStatus: stMeta,
+    matchNomorPesanan: String((parsedMeta && parsedMeta.nomor_pesanan) || '').trim(),
+    matchKodeWarung: String((parsedMeta && parsedMeta.kode_warung) || '').trim().toUpperCase(),
+  };
+}
+
 async function findDuplicateNomorRujukan(env, nomorRujukan, excludeReqId = '') {
   const normRef = normalizeNomorRujukan(nomorRujukan);
-  if (!normRef) return { duplicate: false, matchReqId: '' };
+  if (!normRef) return { duplicate: false, matchReqId: '', matchNomorPesanan: '', matchKodeWarung: '', matchStatus: '', matchType: '' };
   const exclude = String(excludeReqId || '').trim();
   const [perpMetas, addonMetas] = await Promise.all([
     d1All(env, 'settings', 'SELECT * FROM settings WHERE "key" LIKE ?', ['pay_meta_perpanjang_%']),
@@ -427,23 +494,64 @@ async function findDuplicateNomorRujukan(env, nomorRujukan, excludeReqId = '') {
   const allRows = [...(perpMetas || []), ...(addonMetas || [])];
   for (const row of allRows) {
     const k = String(row.key || '');
-    const idFromKey = k.startsWith('pay_meta_perpanjang_')
+    const isPerp = k.startsWith('pay_meta_perpanjang_');
+    const isAddon = k.startsWith('pay_meta_addon_');
+    if (!isPerp && !isAddon) continue;
+    const entryType = isAddon ? 'addon' : 'perpanjang';
+    const idFromKey = isPerp
       ? k.slice('pay_meta_perpanjang_'.length)
-      : (k.startsWith('pay_meta_addon_') ? k.slice('pay_meta_addon_'.length) : '');
+      : k.slice('pay_meta_addon_'.length);
     let parsed = null;
     try { parsed = JSON.parse(String(row.value || '{}')); } catch (_) {}
     if (!parsed || typeof parsed !== 'object') continue;
     const entryId = String(parsed.reqId || idFromKey || '').trim();
-    if (exclude && entryId === exclude) continue;
-    const st = normalizePaymentStatus(parsed.status);
-    const isApproved = st === PAYMENT_STATUS.ACTIVE || parsed.ai_status === 'lulus_otomatis';
-    if (!isApproved) continue;
+    if (!entryId || (exclude && entryId === exclude)) continue;
     const existingRef = normalizeNomorRujukan(parsed.nomor_rujukan || (parsed.ai_resit && parsed.ai_resit.nomor_rujukan) || '');
-    if (existingRef && existingRef === normRef) {
-      return { duplicate: true, matchReqId: entryId };
-    }
+    if (!existingRef || existingRef !== normRef) continue;
+    const match = await resolveDuplicateCandidate(env, entryType, entryId, parsed);
+    if (match) return { duplicate: true, ...match };
   }
-  return { duplicate: false, matchReqId: '' };
+  return { duplicate: false, matchReqId: '', matchNomorPesanan: '', matchKodeWarung: '', matchStatus: '', matchType: '' };
+}
+
+async function findDuplicateProofHash(env, proofHash, excludeReqId = '') {
+  const cleanHash = String(proofHash || '').trim().toLowerCase();
+  if (!cleanHash) return { duplicate: false, matchReqId: '', matchNomorPesanan: '', matchKodeWarung: '', matchStatus: '', matchType: '' };
+  const exclude = String(excludeReqId || '').trim();
+  const [perpMetas, addonMetas] = await Promise.all([
+    d1All(env, 'settings', 'SELECT * FROM settings WHERE "key" LIKE ?', ['pay_meta_perpanjang_%']),
+    d1All(env, 'settings', 'SELECT * FROM settings WHERE "key" LIKE ?', ['pay_meta_addon_%']),
+  ]);
+  const allRows = [...(perpMetas || []), ...(addonMetas || [])];
+  for (const row of allRows) {
+    const k = String(row.key || '');
+    const isPerp = k.startsWith('pay_meta_perpanjang_');
+    const isAddon = k.startsWith('pay_meta_addon_');
+    if (!isPerp && !isAddon) continue;
+    const entryType = isAddon ? 'addon' : 'perpanjang';
+    const idFromKey = isPerp
+      ? k.slice('pay_meta_perpanjang_'.length)
+      : k.slice('pay_meta_addon_'.length);
+    let parsed = null;
+    try { parsed = JSON.parse(String(row.value || '{}')); } catch (_) {}
+    if (!parsed || typeof parsed !== 'object') continue;
+    const entryId = String(parsed.reqId || idFromKey || '').trim();
+    if (!entryId || (exclude && entryId === exclude)) continue;
+    const existingHash = String(parsed.bukti_hash || '').trim().toLowerCase();
+    if (!existingHash || existingHash !== cleanHash) continue;
+    const match = await resolveDuplicateCandidate(env, entryType, entryId, parsed);
+    if (match) return { duplicate: true, ...match };
+  }
+  return { duplicate: false, matchReqId: '', matchNomorPesanan: '', matchKodeWarung: '', matchStatus: '', matchType: '' };
+}
+
+function formatDupOrderRef(dup) {
+  if (!dup || !dup.duplicate) return '';
+  const no = String(dup.matchNomorPesanan || '').trim();
+  const id = String(dup.matchReqId || '').trim();
+  const kode = String(dup.matchKodeWarung || '').trim();
+  const core = no && id && no !== id ? (no + ' / ' + id) : (no || id);
+  return kode ? (core + ' [' + kode + ']') : core;
 }
 
 async function approvePerpanjangOrder(env, { reqId, kode = '', oleh = 'Admin', metaPatch = null }) {
@@ -588,6 +696,10 @@ async function approvePerpanjangOrder(env, { reqId, kode = '', oleh = 'Admin', m
     },
   };
   const isAuto = oleh === 'AI_OTOMATIS' || Boolean(metaPatch && metaPatch.ai_status === 'lulus_otomatis');
+  const wasFlagged = Boolean(meta.wajib_manual || meta.ai_status === 'perlu_keputusan_admin');
+  const flaggedAlasan = String(meta.wajib_manual_alasan || meta.ai_alasan || '').trim();
+  const flaggedDupId = String(meta.wajib_manual_duplikat_id || '').trim();
+  const flaggedDupNo = String(meta.wajib_manual_duplikat_nomor || '').trim();
   await savePaymentMeta(env, 'perpanjang', reqId, {
     ...meta,
     ...(metaPatch && typeof metaPatch === 'object' ? metaPatch : {}),
@@ -597,6 +709,18 @@ async function approvePerpanjangOrder(env, { reqId, kode = '', oleh = 'Admin', m
     harga_paket_tampilan: hargaValidasi,
     status: PAYMENT_STATUS.ACTIVE,
     efek_diberikan: efekDiberikan,
+    wajib_manual: false,
+    wajib_manual_alasan: '',
+    wajib_manual_sejak: '',
+    wajib_manual_duplikat_id: '',
+    wajib_manual_duplikat_nomor: '',
+    wajib_manual_duplikat_kode: '',
+    ...(wasFlagged && !isAuto ? {
+      wajib_manual_diloloskan: true,
+      wajib_manual_alasan_sebelumnya: flaggedAlasan,
+      wajib_manual_duplikat_sebelumnya: flaggedDupId,
+      wajib_manual_duplikat_nomor_sebelumnya: flaggedDupNo,
+    } : {}),
     verifikasi_akhir_status: isAuto ? 'belum' : 'sudah',
     verifikasi_akhir_oleh: isAuto ? '' : oleh,
     verifikasi_akhir_pada: isAuto ? '' : now,
@@ -604,6 +728,9 @@ async function approvePerpanjangOrder(env, { reqId, kode = '', oleh = 'Admin', m
     diputuskan_oleh: oleh,
     diproses_pada: now,
   });
+  const auditAlasan = (wasFlagged && !isAuto && flaggedAlasan)
+    ? ('Admin meloloskan pesanan bertanda wajib manual: ' + flaggedAlasan + (flaggedDupId ? ' (pembanding: ' + (flaggedDupNo && flaggedDupNo !== flaggedDupId ? flaggedDupNo + ' / ' : '') + flaggedDupId + ')' : ''))
+    : '';
   await writePaymentAuditLog(env, {
     kode_warung: resolvedKode,
     aksi: 'BAYAR_SETUJU',
@@ -615,6 +742,7 @@ async function approvePerpanjangOrder(env, { reqId, kode = '', oleh = 'Admin', m
     harga_paket: hargaPaket,
     jumlah_dibayar: jumlahDibayar,
     mata_uang: mataUang,
+    ...(auditAlasan ? { alasan: auditAlasan } : {}),
     waktu: now,
   });
   invalidateShopLicenseCache(env, resolvedKode);
@@ -825,6 +953,10 @@ async function approveAddonOrder(env, { rowId, oleh = 'Admin', metaPatch = null 
     },
   };
   const isAuto = oleh === 'AI_OTOMATIS' || Boolean(metaPatch && metaPatch.ai_status === 'lulus_otomatis');
+  const wasFlagged = Boolean(meta.wajib_manual || meta.ai_status === 'perlu_keputusan_admin');
+  const flaggedAlasan = String(meta.wajib_manual_alasan || meta.ai_alasan || '').trim();
+  const flaggedDupId = String(meta.wajib_manual_duplikat_id || '').trim();
+  const flaggedDupNo = String(meta.wajib_manual_duplikat_nomor || '').trim();
   await savePaymentMeta(env, 'addon', rowId, {
     ...meta,
     ...(metaPatch && typeof metaPatch === 'object' ? metaPatch : {}),
@@ -832,6 +964,18 @@ async function approveAddonOrder(env, { rowId, oleh = 'Admin', metaPatch = null 
     harga_paket_tampilan: hargaValidasi,
     status: PAYMENT_STATUS.ACTIVE,
     efek_diberikan: efekDiberikan,
+    wajib_manual: false,
+    wajib_manual_alasan: '',
+    wajib_manual_sejak: '',
+    wajib_manual_duplikat_id: '',
+    wajib_manual_duplikat_nomor: '',
+    wajib_manual_duplikat_kode: '',
+    ...(wasFlagged && !isAuto ? {
+      wajib_manual_diloloskan: true,
+      wajib_manual_alasan_sebelumnya: flaggedAlasan,
+      wajib_manual_duplikat_sebelumnya: flaggedDupId,
+      wajib_manual_duplikat_nomor_sebelumnya: flaggedDupNo,
+    } : {}),
     verifikasi_akhir_status: isAuto ? 'belum' : 'sudah',
     verifikasi_akhir_oleh: isAuto ? '' : oleh,
     verifikasi_akhir_pada: isAuto ? '' : now,
@@ -839,6 +983,9 @@ async function approveAddonOrder(env, { rowId, oleh = 'Admin', metaPatch = null 
     diputuskan_oleh: oleh,
     diproses_pada: now,
   });
+  const auditAlasan = (wasFlagged && !isAuto && flaggedAlasan)
+    ? ('Admin meloloskan pesanan bertanda wajib manual: ' + flaggedAlasan + (flaggedDupId ? ' (pembanding: ' + (flaggedDupNo && flaggedDupNo !== flaggedDupId ? flaggedDupNo + ' / ' : '') + flaggedDupId + ')' : ''))
+    : '';
   await writePaymentAuditLog(env, {
     kode_warung: kode,
     aksi: 'BAYAR_SETUJU',
@@ -850,6 +997,7 @@ async function approveAddonOrder(env, { rowId, oleh = 'Admin', metaPatch = null 
     harga_paket: hargaPaket,
     jumlah_dibayar: jumlahDibayar,
     mata_uang: mataUang,
+    ...(auditAlasan ? { alasan: auditAlasan } : {}),
     waktu: now,
   });
   invalidateShopLicenseCache(env, kode);
@@ -1358,7 +1506,26 @@ async function revokeAutoApprovedOrder(env, { type, reqId, alasan, oleh = 'Admin
   };
 }
 
-async function evaluasiResitOtomatis(env, { type, reqId, dataUrlGambar = '' }) {
+function buildWajibManualTelegramText({ reqId, nomorPesanan, warungLabel, paket = '', hargaStr, nominalTerbacaTxt, rujukan, alasan, dupRefLabel, isReminder = false }) {
+  const header = isReminder
+    ? 'PENGINGAT - PERLU VERIFIKASI MANUAL (lebih dari 6 jam belum diputuskan admin)'
+    : 'PERLU VERIFIKASI MANUAL';
+  const lines = [
+    header,
+    'ID Pesanan: ' + String(reqId || '-'),
+    'No Pesanan: ' + String(nomorPesanan || reqId || '-'),
+    'Warung: ' + String(warungLabel || '-'),
+  ];
+  if (paket) lines.push('Jenis/Paket: ' + String(paket));
+  lines.push('Tagihan: ' + String(hargaStr || '-'));
+  if (nominalTerbacaTxt) lines.push('Nominal terbaca: ' + nominalTerbacaTxt);
+  if (rujukan) lines.push('Rujukan: ' + rujukan);
+  lines.push('Alasan: ' + String(alasan || 'wajib verifikasi manual'));
+  if (dupRefLabel) lines.push('Pembanding duplikat: ' + dupRefLabel);
+  return lines.join('\n');
+}
+
+async function evaluasiResitOtomatis(env, { type, reqId, dataUrlGambar = '', buktiHash = '', buktiVersi = '' }) {
   try {
     const cleanType = type === 'addon' ? 'addon' : 'perpanjang';
     const table = cleanType === 'addon' ? 'addon_requests' : 'perpanjang_requests';
@@ -1374,18 +1541,27 @@ async function evaluasiResitOtomatis(env, { type, reqId, dataUrlGambar = '' }) {
     if (statusBeforeSql !== PAYMENT_STATUS.WAITING_VERIFICATION || statusBefore !== PAYMENT_STATUS.WAITING_VERIFICATION || metaBefore.ai_status === 'lulus_otomatis') {
       return { ok: true, skipped: true, reason: 'already_decided' };
     }
+    const expectedVersi = String(buktiVersi || metaBefore.bukti_versi || '').trim();
+    if (buktiVersi && metaBefore.bukti_versi && String(metaBefore.bukti_versi).trim() !== String(buktiVersi).trim()) {
+      return { ok: true, skipped: true, reason: 'stale_bukti' };
+    }
 
     const imgUrl = dataUrlGambar || metaBefore.bukti_bayar || '';
+    const resolvedHash = String(buktiHash || metaBefore.bukti_hash || '').trim().toLowerCase() || (imgUrl ? await computeProofHash(imgUrl) : '');
+    const dupHash = resolvedHash ? await findDuplicateProofHash(env, resolvedHash, cleanId) : { duplicate: false, matchReqId: '', matchNomorPesanan: '', matchKodeWarung: '' };
     const aiOut = await bacaResit(env, imgUrl);
 
     const reqRow = await getD1RowById(env, table, cleanId);
-    const meta = await getPaymentMeta(env, cleanType, cleanId);
+    let meta = await getPaymentMeta(env, cleanType, cleanId);
     if (!reqRow || !meta) return { ok: false, skipped: true, reason: 'pesanan_tidak_ditemukan' };
 
     const curStatusSql = normalizePaymentStatus(reqRow.status);
     const curStatus = normalizePaymentStatus(meta.status || reqRow.status);
     if (curStatusSql !== PAYMENT_STATUS.WAITING_VERIFICATION || curStatus !== PAYMENT_STATUS.WAITING_VERIFICATION || meta.ai_status === 'lulus_otomatis') {
       return { ok: true, skipped: true, reason: 'already_decided' };
+    }
+    if (expectedVersi && meta.bukti_versi && String(meta.bukti_versi).trim() !== expectedVersi) {
+      return { ok: true, skipped: true, reason: 'stale_bukti' };
     }
 
     const nowIso = new Date().toISOString();
@@ -1401,8 +1577,31 @@ async function evaluasiResitOtomatis(env, { type, reqId, dataUrlGambar = '' }) {
       { text: 'Tolak', callback_data: 'bayar:tolak:' + cbJenis + ':' + cleanId },
     ]];
 
+    const buildManualMeta = (aiResitObj, alasanStr, rujukanStr, dupObj) => ({
+      ...meta,
+      status: PAYMENT_STATUS.WAITING_VERIFICATION,
+      bukti_hash: resolvedHash || meta.bukti_hash || '',
+      ai_resit: aiResitObj,
+      ai_status: 'perlu_keputusan_admin',
+      ai_alasan: alasanStr,
+      ai_dibaca_pada: nowIso,
+      nomor_rujukan: rujukanStr,
+      wajib_manual: true,
+      wajib_manual_alasan: alasanStr,
+      wajib_manual_sejak: nowIso,
+      wajib_manual_duplikat_id: (dupObj && dupObj.duplicate) ? dupObj.matchReqId : '',
+      wajib_manual_duplikat_nomor: (dupObj && dupObj.duplicate) ? (dupObj.matchNomorPesanan || '') : '',
+      wajib_manual_duplikat_kode: (dupObj && dupObj.duplicate) ? (dupObj.matchKodeWarung || '') : '',
+      pengingat_manual_dikirim_pada: '',
+      pengingat_manual_sent: false,
+    });
+
     if (!aiOut || !aiOut.ok || !aiOut.hasil) {
-      const alasanGagal = 'AI gagal/timeout: ' + String((aiOut && aiOut.alasan) || 'tidak_diketahui').slice(0, 120);
+      const failReasons = ['resit tidak terbaca (AI gagal/timeout — AI gagal membaca resit: ' + String((aiOut && aiOut.alasan) || 'tidak_diketahui').slice(0, 120) + ')'];
+      if (dupHash.duplicate) {
+        failReasons.push('bukti duplikat: file sama dengan pesanan ' + formatDupOrderRef(dupHash));
+      }
+      const alasanGagal = failReasons.join('; ');
       const aiResitEmpty = {
         nominal: null,
         mata_uang: null,
@@ -1414,26 +1613,30 @@ async function evaluasiResitOtomatis(env, { type, reqId, dataUrlGambar = '' }) {
         yakin: false,
         waktu_dibaca: nowIso,
       };
-      const savedFallback = await saveAiFallbackMetaIfPending(env, cleanType, cleanId, {
-        ...meta,
-        status: PAYMENT_STATUS.WAITING_VERIFICATION,
-        ai_resit: aiResitEmpty,
-        ai_status: 'perlu_keputusan_admin',
-        ai_alasan: alasanGagal,
-        ai_dibaca_pada: nowIso,
-        nomor_rujukan: '',
-      });
+      const savedFallback = await saveAiFallbackMetaIfPending(env, cleanType, cleanId, buildManualMeta(aiResitEmpty, alasanGagal, '', dupHash));
       if (!savedFallback) {
         return { ok: true, skipped: true, reason: 'already_decided' };
       }
-      const tgText =
-        'Peringatan: AI gagal membaca resit, pesanan masuk keputusan manual.\n' +
-        'Warung: ' + warungLabel + '\n' +
-        'Tagihan: ' + formatNominalSingkat(expectedCurrency, hargaValidasi) + '\n' +
-        'Nominal terbaca: tidak terbaca\n' +
-        'Alasan: ' + alasanGagal;
+      const tgText = buildWajibManualTelegramText({
+        reqId: cleanId,
+        nomorPesanan: meta.nomor_pesanan || cleanId,
+        warungLabel,
+        paket: meta.paket || reqRow.paket || cleanType,
+        hargaStr: formatNominalSingkat(expectedCurrency, hargaValidasi),
+        nominalTerbacaTxt: 'tidak terbaca',
+        rujukan: '-',
+        alasan: alasanGagal,
+        dupRefLabel: dupHash.duplicate ? formatDupOrderRef(dupHash) : '',
+      });
       const tgRes = await sendTelegramPaymentNotification(env, tgText, inlineButtons);
-      return { ok: true, keputusan: 'perlu_keputusan_admin', alasan: alasanGagal, telegramSent: Boolean(tgRes && tgRes.sent) };
+      return {
+        ok: true,
+        keputusan: 'perlu_keputusan_admin',
+        wajib_manual: true,
+        alasan: alasanGagal,
+        wajib_manual_duplikat_id: dupHash.duplicate ? dupHash.matchReqId : '',
+        telegramSent: Boolean(tgRes && tgRes.sent),
+      };
     }
 
     const h = aiOut.hasil;
@@ -1450,9 +1653,30 @@ async function evaluasiResitOtomatis(env, { type, reqId, dataUrlGambar = '' }) {
       waktu_dibaca: nowIso,
     };
 
+    // Simpan nomor_rujukan (dan hash bila belum ada) segera setelah AI selesai,
+    // sebelum cek duplikat maupun keputusan lulus/manual, agar pesanan paralel bisa melihatnya.
+    const metaWithAiRef = {
+      ...meta,
+      status: PAYMENT_STATUS.WAITING_VERIFICATION,
+      bukti_hash: resolvedHash || meta.bukti_hash || '',
+      nomor_rujukan: normalizedRujukan,
+      ai_resit: aiResitRecord,
+      ai_dibaca_pada: nowIso,
+    };
+    const savedAiRef = await saveAiFallbackMetaIfPending(env, cleanType, cleanId, metaWithAiRef);
+    if (!savedAiRef) {
+      return { ok: true, skipped: true, reason: 'already_decided' };
+    }
+    meta = metaWithAiRef;
+
     const reasons = [];
+    let dupMatched = null;
+    if (dupHash.duplicate) {
+      dupMatched = dupHash;
+      reasons.push('bukti duplikat: file sama dengan pesanan ' + formatDupOrderRef(dupHash));
+    }
     if (h.nominal === null) {
-      reasons.push('nominal tidak terbaca');
+      reasons.push('resit tidak terbaca: nominal tidak terbaca');
     } else if (!hargaValidasi || h.nominal !== hargaValidasi) {
       reasons.push('nominal tidak cocok: dibayar ' + formatNominalSingkat(h.mata_uang || expectedCurrency, h.nominal) + ', tagihan ' + formatNominalSingkat(expectedCurrency, hargaValidasi));
     }
@@ -1460,36 +1684,100 @@ async function evaluasiResitOtomatis(env, { type, reqId, dataUrlGambar = '' }) {
       reasons.push('mata uang tidak cocok: terbaca ' + (h.mata_uang || '-') + ', tagihan ' + expectedCurrency);
     }
     if (!isPenerimaCocok(h.penerima, mataUangMeta)) {
-      reasons.push('penerima tidak cocok: ' + (h.penerima || '-'));
+      reasons.push('terdeteksi tidak wajar: penerima tidak cocok: ' + (h.penerima || '-'));
     }
     if (h.status_transaksi !== 'berjaya') {
-      reasons.push('status transaksi bukan berjaya: ' + (h.status_transaksi || '-'));
+      reasons.push('terdeteksi tidak wajar: status transaksi bukan berjaya: ' + (h.status_transaksi || '-'));
     }
     const todayMy = formatYmdInTz(new Date(), RESIT_TIMEZONE);
     const tanggalDiff = isValidCalendarYmd(h.tanggal) ? computeDaysDiffYmd(h.tanggal, todayMy) : null;
     if (tanggalDiff === null || tanggalDiff < -RESIT_MAX_AGE_DAYS || tanggalDiff > RESIT_MAX_FUTURE_DAYS) {
-      reasons.push('tanggal resit tidak segar: ' + (h.tanggal || '-'));
+      reasons.push('tanggal resit lama (tanggal resit tidak segar: ' + (h.tanggal || '-') + ')');
     }
     if (h.yakin !== true) {
-      reasons.push('AI tidak yakin');
+      reasons.push('terdeteksi tidak wajar: AI tidak yakin');
     }
     if (!normalizedRujukan) {
-      reasons.push('nomor rujukan tidak terbaca');
+      reasons.push('resit tidak terbaca: nomor rujukan tidak terbaca');
     } else {
-      const dup = await findDuplicateNomorRujukan(env, normalizedRujukan, cleanId);
-      if (dup.duplicate) {
-        reasons.push('rujukan sudah pernah dipakai');
+      const dupRef = await findDuplicateNomorRujukan(env, normalizedRujukan, cleanId);
+      if (dupRef.duplicate) {
+        if (!dupMatched) dupMatched = dupRef;
+        reasons.push('bukti duplikat: rujukan sudah pernah dipakai (pesanan ' + formatDupOrderRef(dupRef) + ')');
       }
     }
 
     if (reasons.length === 0) {
+      // Cek ulang duplikat hash dan nomor_rujukan tepat sebelum auto-approve
+      // untuk menutup race condition dua pesanan paralel.
+      const recheckReasons = [];
+      let recheckDup = null;
+      if (resolvedHash) {
+        const dupHashFinal = await findDuplicateProofHash(env, resolvedHash, cleanId);
+        if (dupHashFinal.duplicate) {
+          recheckDup = dupHashFinal;
+          recheckReasons.push('bukti duplikat: file sama dengan pesanan ' + formatDupOrderRef(dupHashFinal));
+        }
+      }
+      if (normalizedRujukan) {
+        const dupRefFinal = await findDuplicateNomorRujukan(env, normalizedRujukan, cleanId);
+        if (dupRefFinal.duplicate) {
+          if (!recheckDup) recheckDup = dupRefFinal;
+          recheckReasons.push('bukti duplikat: rujukan sudah pernah dipakai (pesanan ' + formatDupOrderRef(dupRefFinal) + ')');
+        }
+      }
+      if (recheckReasons.length > 0) {
+        const recheckAlasan = recheckReasons.join('; ');
+        const savedRecheck = await saveAiFallbackMetaIfPending(
+          env,
+          cleanType,
+          cleanId,
+          buildManualMeta(aiResitRecord, recheckAlasan, normalizedRujukan, recheckDup)
+        );
+        if (!savedRecheck) {
+          return { ok: true, skipped: true, reason: 'already_decided' };
+        }
+        const nominalTerbacaTxt = h.nominal !== null
+          ? formatNominalSingkat(h.mata_uang || expectedCurrency, h.nominal)
+          : 'tidak terbaca';
+        const tgText = buildWajibManualTelegramText({
+          reqId: cleanId,
+          nomorPesanan: meta.nomor_pesanan || cleanId,
+          warungLabel,
+          paket: meta.paket || reqRow.paket || cleanType,
+          hargaStr: formatNominalSingkat(expectedCurrency, hargaValidasi),
+          nominalTerbacaTxt,
+          rujukan: normalizedRujukan || '-',
+          alasan: recheckAlasan,
+          dupRefLabel: recheckDup ? formatDupOrderRef(recheckDup) : '',
+        });
+        const tgRes = await sendTelegramPaymentNotification(env, tgText, inlineButtons);
+        return {
+          ok: true,
+          keputusan: 'perlu_keputusan_admin',
+          wajib_manual: true,
+          alasan: recheckAlasan,
+          wajib_manual_duplikat_id: recheckDup ? recheckDup.matchReqId : '',
+          telegramSent: Boolean(tgRes && tgRes.sent),
+        };
+      }
+
       const aiAlasan = 'nominal cocok, mata uang cocok, penerima cocok, status berjaya, tanggal segar, AI yakin, rujukan baru';
       const metaPatch = {
+        bukti_hash: resolvedHash || meta.bukti_hash || '',
         ai_resit: aiResitRecord,
         ai_status: 'lulus_otomatis',
         ai_alasan: aiAlasan,
         ai_dibaca_pada: nowIso,
         nomor_rujukan: normalizedRujukan,
+        wajib_manual: false,
+        wajib_manual_alasan: '',
+        wajib_manual_sejak: '',
+        wajib_manual_duplikat_id: '',
+        wajib_manual_duplikat_nomor: '',
+        wajib_manual_duplikat_kode: '',
+        pengingat_manual_dikirim_pada: '',
+        pengingat_manual_sent: false,
       };
       const approveRes = cleanType === 'addon'
         ? await approveAddonOrder(env, { rowId: cleanId, oleh: 'AI_OTOMATIS', metaPatch })
@@ -1509,7 +1797,7 @@ async function evaluasiResitOtomatis(env, { type, reqId, dataUrlGambar = '' }) {
           'Rujukan: ' + normalizedRujukan + '\n' +
           'Bukti: cek screenshot di Panel Admin (bagian Belum Verifikasi Akhir). Silakan cocokkan mutasi lalu tekan Sudah Dicek Mutasi atau Matikan (Palsu).';
         const tgRes = await sendTelegramPaymentNotification(env, tgText, tgVerifyButtons);
-        return { ok: true, keputusan: 'lulus_otomatis', verifikasi_akhir_status: 'belum', alasan: aiAlasan, telegramSent: Boolean(tgRes && tgRes.sent) };
+        return { ok: true, keputusan: 'lulus_otomatis', wajib_manual: false, verifikasi_akhir_status: 'belum', alasan: aiAlasan, telegramSent: Boolean(tgRes && tgRes.sent) };
       }
 
       if (approveRes && approveRes.alreadyDecided) {
@@ -1517,60 +1805,195 @@ async function evaluasiResitOtomatis(env, { type, reqId, dataUrlGambar = '' }) {
       }
 
       const fallbackAlasan = String((approveRes && approveRes.error) || 'validasi aktivasi gagal').slice(0, 200);
-      const savedFallback = await saveAiFallbackMetaIfPending(env, cleanType, cleanId, {
-        ...meta,
-        status: PAYMENT_STATUS.WAITING_VERIFICATION,
-        ai_resit: aiResitRecord,
-        ai_status: 'perlu_keputusan_admin',
-        ai_alasan: fallbackAlasan,
-        ai_dibaca_pada: nowIso,
-        nomor_rujukan: normalizedRujukan,
-      });
+      const savedFallback = await saveAiFallbackMetaIfPending(env, cleanType, cleanId, buildManualMeta(aiResitRecord, fallbackAlasan, normalizedRujukan, null));
       if (!savedFallback) {
         return { ok: true, skipped: true, reason: 'already_decided' };
       }
-      const tgText =
-        'Perlu keputusan admin: warung ' + warungLabel + '\n' +
-        'Tagihan: ' + formatNominalSingkat(expectedCurrency, hargaValidasi) + '\n' +
-        'Nominal terbaca: ' + formatNominalSingkat(h.mata_uang || expectedCurrency, h.nominal) + '\n' +
-        'Rujukan: ' + (normalizedRujukan || '-') + '\n' +
-        'Alasan: ' + fallbackAlasan;
+      const tgText = buildWajibManualTelegramText({
+        reqId: cleanId,
+        nomorPesanan: meta.nomor_pesanan || cleanId,
+        warungLabel,
+        paket: meta.paket || reqRow.paket || cleanType,
+        hargaStr: formatNominalSingkat(expectedCurrency, hargaValidasi),
+        nominalTerbacaTxt: formatNominalSingkat(h.mata_uang || expectedCurrency, h.nominal),
+        rujukan: normalizedRujukan || '-',
+        alasan: fallbackAlasan,
+        dupRefLabel: '',
+      });
       const tgRes = await sendTelegramPaymentNotification(env, tgText, inlineButtons);
-      return { ok: true, keputusan: 'perlu_keputusan_admin', alasan: fallbackAlasan, telegramSent: Boolean(tgRes && tgRes.sent) };
+      return { ok: true, keputusan: 'perlu_keputusan_admin', wajib_manual: true, alasan: fallbackAlasan, telegramSent: Boolean(tgRes && tgRes.sent) };
     }
 
     const aiAlasan = reasons.join('; ');
-    const savedFallback = await saveAiFallbackMetaIfPending(env, cleanType, cleanId, {
-      ...meta,
-      status: PAYMENT_STATUS.WAITING_VERIFICATION,
-      ai_resit: aiResitRecord,
-      ai_status: 'perlu_keputusan_admin',
-      ai_alasan: aiAlasan,
-      ai_dibaca_pada: nowIso,
-      nomor_rujukan: normalizedRujukan,
-    });
+    const savedFallback = await saveAiFallbackMetaIfPending(env, cleanType, cleanId, buildManualMeta(aiResitRecord, aiAlasan, normalizedRujukan, dupMatched));
     if (!savedFallback) {
       return { ok: true, skipped: true, reason: 'already_decided' };
     }
     const nominalTerbacaTxt = h.nominal !== null
       ? formatNominalSingkat(h.mata_uang || expectedCurrency, h.nominal)
       : 'tidak terbaca';
-    const tgText =
-      'Perlu keputusan admin: warung ' + warungLabel + '\n' +
-      'Tagihan: ' + formatNominalSingkat(expectedCurrency, hargaValidasi) + '\n' +
-      'Nominal terbaca: ' + nominalTerbacaTxt + '\n' +
-      'Rujukan: ' + (normalizedRujukan || '-') + '\n' +
-      'Alasan: ' + aiAlasan;
+    const tgText = buildWajibManualTelegramText({
+      reqId: cleanId,
+      nomorPesanan: meta.nomor_pesanan || cleanId,
+      warungLabel,
+      paket: meta.paket || reqRow.paket || cleanType,
+      hargaStr: formatNominalSingkat(expectedCurrency, hargaValidasi),
+      nominalTerbacaTxt,
+      rujukan: normalizedRujukan || '-',
+      alasan: aiAlasan,
+      dupRefLabel: dupMatched ? formatDupOrderRef(dupMatched) : '',
+    });
     const tgRes = await sendTelegramPaymentNotification(env, tgText, inlineButtons);
-    return { ok: true, keputusan: 'perlu_keputusan_admin', alasan: aiAlasan, telegramSent: Boolean(tgRes && tgRes.sent) };
+    return {
+      ok: true,
+      keputusan: 'perlu_keputusan_admin',
+      wajib_manual: true,
+      alasan: aiAlasan,
+      wajib_manual_duplikat_id: dupMatched ? dupMatched.matchReqId : '',
+      telegramSent: Boolean(tgRes && tgRes.sent),
+    };
   } catch (err) {
     return { ok: false, alasan: sanitizeErrorMessage(err?.message || 'evaluasi_gagal', getRedactSecretsFromEnv(env)) };
   }
 }
 
+async function checkAndSendWajibManualReminders(env, { nowMs = Date.now(), thresholdMs = WAJIB_MANUAL_REMINDER_MS } = {}) {
+  if (!env || !env.DB) return { ok: false, checked: 0, sent: 0, skipped: 0 };
+  const nowIso = new Date(nowMs).toISOString();
+  let checked = 0;
+  let sent = 0;
+  let skipped = 0;
+
+  for (const cleanType of ['perpanjang', 'addon']) {
+    const table = cleanType === 'addon' ? 'addon_requests' : 'perpanjang_requests';
+    const cbJenis = cleanType === 'addon' ? 'tambahan' : 'perpanjang';
+    const rows = await d1All(env, table, 'SELECT * FROM ' + table + ' WHERE status = ?', [PAYMENT_STATUS.WAITING_VERIFICATION]);
+    for (const reqRow of (rows || [])) {
+      const reqId = String(reqRow.id || reqRow.$id || '').trim();
+      if (!reqId) continue;
+      checked += 1;
+      const meta = await getPaymentMeta(env, cleanType, reqId);
+      if (!meta || !meta.wajib_manual) { skipped += 1; continue; }
+      if (meta.pengingat_manual_dikirim_pada || meta.pengingat_manual_sent === true) { skipped += 1; continue; }
+      const stMeta = normalizePaymentStatus(meta.status || reqRow.status);
+      if (stMeta !== PAYMENT_STATUS.WAITING_VERIFICATION) { skipped += 1; continue; }
+      const sinceIso = meta.wajib_manual_sejak || meta.ai_dibaca_pada || meta.dikirim_bukti_pada || reqRow.updated_at || reqRow.created_at || '';
+      const sinceMs = Date.parse(sinceIso);
+      if (!Number.isFinite(sinceMs) || (nowMs - sinceMs) < thresholdMs) { skipped += 1; continue; }
+
+      const claimedMeta = {
+        ...meta,
+        pengingat_manual_dikirim_pada: nowIso,
+        pengingat_manual_sent: true,
+      };
+      const claimed = await saveAiFallbackMetaIfPending(env, cleanType, reqId, claimedMeta);
+      if (!claimed) { skipped += 1; continue; }
+
+      const kode = String(reqRow.kode_warung || meta.kode_warung || '').trim().toUpperCase();
+      const namaWarung = String(meta.nama_warung || '').trim();
+      const warungLabel = namaWarung ? (kode + ' / ' + namaWarung) : kode;
+      const jenisAddon = cleanType === 'addon' ? String(reqRow.jenis_addon || '').trim().toLowerCase() : '';
+      const { expectedCurrency, hargaValidasi } = getOrderExpectedAmount(meta, cleanType, jenisAddon);
+      const dupRefLabel = meta.wajib_manual_duplikat_id
+        ? formatDupOrderRef({
+            duplicate: true,
+            matchReqId: meta.wajib_manual_duplikat_id,
+            matchNomorPesanan: meta.wajib_manual_duplikat_nomor || '',
+            matchKodeWarung: meta.wajib_manual_duplikat_kode || '',
+          })
+        : '';
+      const tgText = buildWajibManualTelegramText({
+        reqId,
+        nomorPesanan: meta.nomor_pesanan || reqId,
+        warungLabel,
+        paket: meta.paket || reqRow.paket || cleanType,
+        hargaStr: formatNominalSingkat(expectedCurrency, hargaValidasi),
+        nominalTerbacaTxt: '',
+        rujukan: meta.nomor_rujukan || '-',
+        alasan: meta.wajib_manual_alasan || meta.ai_alasan || 'wajib verifikasi manual',
+        dupRefLabel,
+        isReminder: true,
+      });
+      const inlineButtons = [[
+        { text: 'Lulus', callback_data: 'bayar:lulus:' + cbJenis + ':' + reqId },
+        { text: 'Tolak', callback_data: 'bayar:tolak:' + cbJenis + ':' + reqId },
+      ]];
+      const tgRes = await sendTelegramPaymentNotification(env, tgText, inlineButtons);
+      if (tgRes && tgRes.sent) {
+        sent += 1;
+      } else {
+        // Kembalikan flag agar pengingat tidak hilang bila pengiriman Telegram gagal sementara
+        const latestMeta = await getPaymentMeta(env, cleanType, reqId);
+        if (latestMeta && latestMeta.pengingat_manual_dikirim_pada === nowIso) {
+          await saveAiFallbackMetaIfPending(env, cleanType, reqId, {
+            ...latestMeta,
+            pengingat_manual_dikirim_pada: '',
+            pengingat_manual_sent: false,
+          }).catch(() => {});
+        }
+        skipped += 1;
+      }
+    }
+  }
+  return { ok: true, checked, sent, skipped };
+}
+
+async function maybeCheckWajibManualReminders(env, {
+  nowMs = Date.now(),
+  thresholdMs = WAJIB_MANUAL_REMINDER_MS,
+  throttleMs = WAJIB_MANUAL_REMINDER_THROTTLE_MS,
+  force = false,
+} = {}) {
+  if (!env || !env.DB) return { ok: false, throttled: false, checked: 0, sent: 0, skipped: 0 };
+  const safeNowMs = Number.isFinite(Number(nowMs)) ? Number(nowMs) : Date.now();
+  const safeThrottleMs = Number.isFinite(Number(throttleMs)) && Number(throttleMs) >= 0
+    ? Number(throttleMs)
+    : WAJIB_MANUAL_REMINDER_THROTTLE_MS;
+  const nowIso = new Date(safeNowMs).toISOString();
+
+  if (!force && safeThrottleMs > 0) {
+    const existing = await d1First(
+      env,
+      'settings',
+      'SELECT * FROM settings WHERE "key" = ? LIMIT 1',
+      [WAJIB_MANUAL_REMINDER_CHECK_KEY]
+    );
+    if (existing) {
+      const prevRaw = String(existing.value || '');
+      const prevMs = Date.parse(prevRaw);
+      if (Number.isFinite(prevMs) && (safeNowMs - prevMs) >= 0 && (safeNowMs - prevMs) < safeThrottleMs) {
+        return { ok: true, throttled: true, checked: 0, sent: 0, skipped: 0 };
+      }
+      const upd = await d1Run(
+        env,
+        'UPDATE settings SET value = ?, updated_at = ? WHERE id = ? AND value = ?',
+        [nowIso, nowIso, existing.id, prevRaw]
+      );
+      if ((Number(upd && upd.meta && upd.meta.changes) || 0) === 0) {
+        return { ok: true, throttled: true, checked: 0, sent: 0, skipped: 0 };
+      }
+    } else {
+      try {
+        await d1Run(
+          env,
+          'INSERT INTO settings (id, "key", value, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
+          ['set_' + WAJIB_MANUAL_REMINDER_CHECK_KEY, WAJIB_MANUAL_REMINDER_CHECK_KEY, nowIso, nowIso, nowIso]
+        );
+      } catch (_) {
+        return { ok: true, throttled: true, checked: 0, sent: 0, skipped: 0 };
+      }
+    }
+  }
+
+  const res = await checkAndSendWajibManualReminders(env, { nowMs: safeNowMs, thresholdMs });
+  return { ...res, throttled: false };
+}
+
 export {
   PAYMENT_STATUS,
   MODEL_BACA_RESIT,
+  WAJIB_MANUAL_REMINDER_MS,
+  WAJIB_MANUAL_REMINDER_THROTTLE_MS,
   normalizePaymentStatus,
   getOrderExpectedAmount,
   isOrderPendingFinalVerification,
@@ -1579,6 +2002,9 @@ export {
   generatePaymentOrderNumber,
   writePaymentAuditLog,
   validateProofImageDataUrl,
+  computeProofHash,
+  findDuplicateNomorRujukan,
+  findDuplicateProofHash,
   bacaResit,
   enrichPaymentRow,
   approvePerpanjangOrder,
@@ -1589,4 +2015,6 @@ export {
   markPaymentFinalVerified,
   revokeAutoApprovedOrder,
   evaluasiResitOtomatis,
+  checkAndSendWajibManualReminders,
+  maybeCheckWajibManualReminders,
 };

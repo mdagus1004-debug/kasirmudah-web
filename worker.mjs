@@ -15,7 +15,7 @@ import { GROW_SELECT_SESSION_TTL_MS, GROW_SELECT_MAX_DEPTH, GROW_SELECT_ALLOWED_
 import { getGrowSelectDoors, computeGrowSelectMetrics, pickGrowSelectMostImportant, generateGrowSelectOptionsStep, generateGrowSelectActionStep, formatGrowSelectSessionResponse } from './worker/grow-select.mjs';
 import { GROW_DEMO_ALLOWED_EVENTS, getGrowAccessInfo, buildGrowLockedResponse, buildGrowShowcaseDemo, runGrowNightly } from './worker/grow-nightly.mjs';
 import { getDurableBackupStatus, runBackup } from './worker/backup.mjs';
-import { PAYMENT_STATUS, normalizePaymentStatus, getPaymentMeta, savePaymentMeta, generatePaymentOrderNumber, writePaymentAuditLog, validateProofImageDataUrl, bacaResit, enrichPaymentRow, approvePerpanjangOrder, rejectPerpanjangOrder, approveAddonOrder, rejectAddonOrder, cancelPendingPaymentOrder, markPaymentFinalVerified, revokeAutoApprovedOrder, evaluasiResitOtomatis } from './worker/pembayaran.mjs';
+import { PAYMENT_STATUS, normalizePaymentStatus, getPaymentMeta, savePaymentMeta, generatePaymentOrderNumber, writePaymentAuditLog, validateProofImageDataUrl, bacaResit, enrichPaymentRow, approvePerpanjangOrder, rejectPerpanjangOrder, approveAddonOrder, rejectAddonOrder, cancelPendingPaymentOrder, markPaymentFinalVerified, revokeAutoApprovedOrder, evaluasiResitOtomatis, computeProofHash, checkAndSendWajibManualReminders, maybeCheckWajibManualReminders } from './worker/pembayaran.mjs';
 import { loadGatewayConfigRow, formatGatewayConfigForBos, saveGatewayConfig, getGatewayStatusPublic, getMejaTokenFromRequest, attachOrderToMejaSession, expireStaleDynamicPayments, createDynamicPayment, checkDynamicPayment, detectGatewayPayloadRef, processGatewayWebhook, listPaymentIssues, resolvePaymentIssue } from './worker/gateway.mjs';
 import { getLoyaltyConfig, saveLoyaltyConfig, getLoyaltyCustomerByPhone, awardLoyaltyPoints, validateLoyaltyRedeem, claimRedeemPoints, rollbackRedeemPoints, makeRedeemRefKey, allocateSenByWeight } from './worker/loyalty.mjs';
 import { handleAbsenMasuk, handleAbsenPulang, handleAbsenList, handleAbsenKoreksi, handleJadwalList, handleJadwalSave, handleJadwalHariIni } from './worker/absensi.mjs';
@@ -41,6 +41,31 @@ const MEM_TTL_LICENSE_MS = 45 * 1000;
 const MEM_TTL_KATALOG_MS = 5 * 60 * 1000;
 
 // ---------- helper ----------
+function sanitizePaymentOrderForBoss(out) {
+  if (!out || typeof out !== 'object') return out;
+  delete out.bukti_bayar;
+  delete out.bukti_hash;
+  delete out.bukti_versi;
+  delete out.bukti_riwayat;
+  delete out.ai_status;
+  delete out.ai_alasan;
+  delete out.ai_resit;
+  delete out.ai_dibaca_pada;
+  delete out.wajib_manual;
+  delete out.wajib_manual_alasan;
+  delete out.wajib_manual_sejak;
+  delete out.wajib_manual_duplikat_id;
+  delete out.wajib_manual_duplikat_nomor;
+  delete out.wajib_manual_duplikat_kode;
+  delete out.wajib_manual_diloloskan;
+  delete out.wajib_manual_alasan_sebelumnya;
+  delete out.wajib_manual_duplikat_sebelumnya;
+  delete out.pengingat_manual_dikirim_pada;
+  delete out.pengingat_manual_sent;
+  delete out.nomor_rujukan;
+  delete out.perlu_admin;
+  return out;
+}
 
 
 
@@ -949,6 +974,8 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             enriched = enriched.filter((r) => r.status === target);
           }
         }
+        const remTask = maybeCheckWajibManualReminders(env).catch(() => {});
+        if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(remTask);
         return json({ ok: true, rows: enriched.slice(0, 50) });
       }
       if (path === '/api/admin/payment/logs' && method === 'GET') {
@@ -8732,7 +8759,8 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         }
         const meta = await getPaymentMeta(env, type, reqId);
         const curStatus = normalizePaymentStatus((meta && meta.status) || reqRow.status);
-        if (curStatus !== PAYMENT_STATUS.WAITING_PAYMENT) {
+        const isReupload = curStatus === PAYMENT_STATUS.WAITING_VERIFICATION;
+        if (curStatus !== PAYMENT_STATUS.WAITING_PAYMENT && !isReupload) {
           return json({ ok: false, error: 'Status pesanan sudah "' + curStatus + '" dan tidak bisa diubah kembali.' }, 409);
         }
         const imgCheck = validateProofImageDataUrl(body?.bukti_bayar);
@@ -8748,26 +8776,65 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const claimRes = await d1Run(
           env,
           'UPDATE ' + table + ' SET status = ?, tanggal_bayar = ?, updated_at = ? WHERE id = ? AND status = ?',
-          [PAYMENT_STATUS.WAITING_VERIFICATION, tanggalBayar, now, reqId, PAYMENT_STATUS.WAITING_PAYMENT]
+          [PAYMENT_STATUS.WAITING_VERIFICATION, tanggalBayar, now, reqId, curStatus]
         );
         if ((Number(claimRes && claimRes.meta && claimRes.meta.changes) || 0) === 0) {
           return json({ ok: false, error: 'Pesanan sudah berubah status dan bukti tidak dapat dikirim lagi.' }, 409);
         }
+        const buktiHash = await computeProofHash(imgCheck.value);
+        const buktiVersi = now + '_' + makeRowIdSafe().slice(0, 8);
+        const prevRiwayat = Array.isArray(meta && meta.bukti_riwayat) ? meta.bukti_riwayat.slice() : [];
+        if (isReupload && meta && (meta.bukti_bayar || meta.bukti_hash || meta.dikirim_bukti_pada)) {
+          prevRiwayat.push({
+            bukti_bayar: meta.bukti_bayar || '',
+            bukti_hash: meta.bukti_hash || '',
+            jumlah_dibayar: Number(meta.jumlah_dibayar) || 0,
+            tanggal_bayar: meta.tanggal_bayar || '',
+            dikirim_bukti_pada: meta.dikirim_bukti_pada || '',
+            nomor_rujukan: meta.nomor_rujukan || '',
+            ai_status: meta.ai_status || '',
+            ai_alasan: meta.ai_alasan || '',
+            wajib_manual: Boolean(meta.wajib_manual),
+            wajib_manual_alasan: meta.wajib_manual_alasan || '',
+            wajib_manual_duplikat_id: meta.wajib_manual_duplikat_id || '',
+            diganti_pada: now,
+          });
+        }
+        const nextRiwayat = prevRiwayat.slice(-10);
+        const nextUploadKe = (Number(meta && meta.upload_ke) || (isReupload ? 1 : 0)) + 1;
         const nextMeta = {
           ...(meta || { reqId, type, kode_warung: kode, paket: reqRow.paket, harga_paket: 0 }),
           status: PAYMENT_STATUS.WAITING_VERIFICATION,
           jumlah_dibayar: jumlahDibayar,
           tanggal_bayar: tanggalBayar,
           bukti_bayar: imgCheck.value,
+          bukti_hash: buktiHash,
+          bukti_versi: buktiVersi,
+          upload_ke: nextUploadKe,
+          bukti_riwayat: nextRiwayat,
           dikirim_bukti_pada: now,
+          ai_status: '',
+          ai_alasan: '',
+          ai_resit: null,
+          ai_dibaca_pada: '',
+          nomor_rujukan: '',
+          wajib_manual: false,
+          wajib_manual_alasan: '',
+          wajib_manual_sejak: '',
+          wajib_manual_duplikat_id: '',
+          wajib_manual_duplikat_nomor: '',
+          wajib_manual_duplikat_kode: '',
+          pengingat_manual_dikirim_pada: '',
+          pengingat_manual_sent: false,
         };
         await savePaymentMeta(env, type, reqId, nextMeta);
         await writePaymentAuditLog(env, {
           kode_warung: kode,
           aksi: 'BAYAR_KIRIM_BUKTI',
           oleh: nextMeta.diajukan_oleh || kode,
-          dari: PAYMENT_STATUS.WAITING_PAYMENT,
+          dari: curStatus,
           ke: PAYMENT_STATUS.WAITING_VERIFICATION,
+          alasan: isReupload ? 'Upload ulang bukti pembayaran' : '',
           nomor_pesanan: nextMeta.nomor_pesanan || '',
           paket: nextMeta.paket || reqRow.paket || '',
           harga_paket: nextMeta.harga_paket || 0,
@@ -8775,13 +8842,12 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           mata_uang: nextMeta.mata_uang || 'MYR', // PERBAIKAN IDR: catat mata uang di audit log
           waktu: now,
         });
-        const aiTask = evaluasiResitOtomatis(env, { type, reqId, dataUrlGambar: imgCheck.value }).catch(() => {});
+        const aiTask = evaluasiResitOtomatis(env, { type, reqId, dataUrlGambar: imgCheck.value, buktiHash, buktiVersi }).catch(() => {});
         if (ctx && typeof ctx.waitUntil === 'function') {
           ctx.waitUntil(aiTask);
         }
         const updatedRow = await getD1RowById(env, table, reqId);
-        const enriched = enrichPaymentRow(updatedRow, type, nextMeta, nextMeta.nama_warung || '');
-        delete enriched.bukti_bayar;
+        const enriched = sanitizePaymentOrderForBoss(enrichPaymentRow(updatedRow, type, nextMeta, nextMeta.nama_warung || ''));
         return json({
           ok: true,
           status: PAYMENT_STATUS.WAITING_VERIFICATION,
@@ -8828,19 +8894,9 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             try { addonMetaMap[k.slice('pay_meta_addon_'.length)] = JSON.parse(String(r.value || '{}')); } catch (_) {}
           }
         }
-        const sanitizeOrderForUser = (out) => {
-          const perluAdmin = out.ai_status === 'perlu_keputusan_admin';
-          delete out.bukti_bayar;
-          delete out.ai_status;
-          delete out.ai_alasan;
-          delete out.ai_resit;
-          delete out.ai_dibaca_pada;
-          out.perlu_admin = perluAdmin;
-          return out;
-        };
         const orders = [
-          ...perpRows.map((r) => sanitizeOrderForUser(enrichPaymentRow(r, 'perpanjang', perpMetaMap[r.id || r.$id], lis.nama_warung || ''))),
-          ...addonRows.map((r) => sanitizeOrderForUser(enrichPaymentRow(r, 'addon', addonMetaMap[r.id || r.$id], lis.nama_warung || ''))),
+          ...perpRows.map((r) => sanitizePaymentOrderForBoss(enrichPaymentRow(r, 'perpanjang', perpMetaMap[r.id || r.$id], lis.nama_warung || ''))),
+          ...addonRows.map((r) => sanitizePaymentOrderForBoss(enrichPaymentRow(r, 'addon', addonMetaMap[r.id || r.$id], lis.nama_warung || ''))),
         ].sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
         const logs = logRows.map((l) => {
           let detailObj = {};
@@ -9718,6 +9774,7 @@ export default {
   },
   async scheduled(event, env, ctx) {
     const cron = String(event?.cron || '').trim();
+    ctx.waitUntil(checkAndSendWajibManualReminders(env).catch(() => {}));
     if (cron === GROW_NIGHTLY_CRON) {
       ctx.waitUntil(runGrowNightly(env, { source: 'cron', now: event?.scheduledTime }).catch(() => {}));
       return;

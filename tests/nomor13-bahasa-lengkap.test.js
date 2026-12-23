@@ -420,7 +420,7 @@ test('Syarat D: pengguna baru localStorage kosong memuat lang-ms, lalu syncBahas
 test('Syarat E: bahasa-core.js & lang-ms.js di CORE sw.js, lang-id/lang-en runtime cache saja, bahasa.js terhapus & tanpa rujukan tersisa', () => {
   assert.equal(fs.existsSync(path.join(ROOT, 'bahasa.js')), false, 'bahasa.js lama harus sudah dihapus');
   const swSrc = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.ok(swSrc.includes("const CACHE = 'kasirmudah-v31'"), 'Versi cache sw.js wajib naik ke kasirmudah-v31');
+  assert.ok(swSrc.includes("const CACHE = 'kasirmudah-v32'"), 'Versi cache sw.js wajib naik ke kasirmudah-v32');
   const coreMatch = swSrc.match(/const CORE = \[([\s\S]*?)\];/);
   assert.ok(coreMatch, 'CORE harus ada di sw.js');
   const coreAssets = Array.from(coreMatch[1].matchAll(/'([^']+)'/g)).map((m) => m[1]);

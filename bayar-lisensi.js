@@ -478,7 +478,6 @@ function getActiveAutoPollOrders(){
   for(var i = 0; i < _cachedOrders.length; i++){
     var o = _cachedOrders[i];
     if(!o || o.status !== 'Menunggu Verifikasi') continue;
-    if(o.perlu_admin === true) continue;
     var b = readPollBudget(o);
     if(b.scheduledUsed < POLL_MAX_SCHEDULED) out.push(o);
   }
@@ -1040,16 +1039,16 @@ async function muatStatusPembayaran(opts){
       var oHargaStr = formatHargaDisplay(o.harga_paket, oCur, o.harga_paket_tampilan); // PERBAIKAN IDR: format harga per transaksi
       var bdg = readPollBudget(o);
       var budgetExhausted = bdg.scheduledUsed >= POLL_MAX_SCHEDULED;
-      var isManualWait = (o.status === 'Menunggu Verifikasi') && (o.perlu_admin === true || budgetExhausted);
-      if(o.status === 'Menunggu Verifikasi' && !isManualWait) hasActiveWait = true;
+      if(o.status === 'Menunggu Verifikasi' && !budgetExhausted) hasActiveWait = true;
       var waitHtml = '';
       if(o.status === 'Menunggu Verifikasi'){
-        waitHtml = '<div class="wait-note' + (isManualWait ? ' manual' : '') + '">' +
-          (isManualWait
-            ? esc(TT('byr_wait_manual', 'Semakan manual admin sedang berjalan. Biasanya selesai dalam beberapa jam pada waktu kerja. Jika sudah diluluskan, kedai langsung bisa dipakai. Cek dashboard, atau tekan Muat Ulang di sini. Hubungi admin di bawah ini jika perlu.'))
-            : esc(TT('byr_wait_auto', 'Bukti sedang disemak. Biasanya aktif dalam 1 minit. Halaman ini memperbarui sendiri.'))) +
+        waitHtml = '<div class="wait-note">' +
+          esc(TT('byr_wait_auto', 'Bukti sedang disemak. Biasanya aktif dalam 1 minit. Halaman ini memperbarui sendiri.')) +
           '</div>' +
-          (_lastCheckLabel ? '<div class="last-checked">' + esc(TT('byr_terakhir_dicek', 'Terakhir dicek')) + ' ' + esc(_lastCheckLabel) + '</div>' : '');
+          (_lastCheckLabel ? '<div class="last-checked">' + esc(TT('byr_terakhir_dicek', 'Terakhir dicek')) + ' ' + esc(_lastCheckLabel) + '</div>' : '') +
+          '<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">' +
+            '<button type="button" onclick="lanjutUploadById(\'' + esc(oid) + '\')" style="padding:6px 10px;font-size:12px">' + esc(TT('byr_upload_ulang_btn', 'Ganti / Upload Ulang Bukti')) + '</button>' +
+          '</div>';
       }
       var rejectHtml = '';
       if(o.status === 'Ditolak'){

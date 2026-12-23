@@ -35,6 +35,13 @@ import { formatYmdInTz, addDaysYmd, KURS_RM_RP } from '../worker/helpers.mjs';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
 const VALID_TINY_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+const VALID_TINY_PNG_BYTES = Buffer.from(VALID_TINY_PNG.split(',')[1], 'base64');
+let _proofSeq = 0;
+function makeProofPng(tag = '') {
+  _proofSeq += 1;
+  const suffix = Buffer.from(String(tag || ('seq-' + _proofSeq)));
+  return 'data:image/png;base64,' + Buffer.concat([VALID_TINY_PNG_BYTES, suffix]).toString('base64');
+}
 
 function makeSqliteD1(sqlite, hooks = {}) {
   function makeStmt(sql, params = []) {
@@ -364,6 +371,7 @@ async function run() {
       assert.equal(reqAddon.data.row.jumlah_baru, beforeMeja + 15);
 
       // Manipulasi D1 jumlah_baru=9999 lalu jalankan AI auto-approve
+      const addonProof = makeProofPng('addon-meja-1');
       sqlite.prepare('UPDATE addon_requests SET jumlah_baru = 9999 WHERE id = ?').run(addonId);
       await reqJson(env, 'POST', '/api/payment/submit-proof', {
         type: 'addon',
@@ -371,7 +379,7 @@ async function run() {
         kode_warung: 'MY01',
         jumlah_dibayar: 10,
         tanggal_bayar: todayMy,
-        bukti_bayar: VALID_TINY_PNG,
+        bukti_bayar: addonProof,
       }, { 'X-Shop-Token': tokMY01 });
 
       telegramCalls.length = 0;
@@ -385,7 +393,7 @@ async function run() {
         status_transaksi: 'berjaya',
         yakin: true,
       };
-      const evalRes = await evaluasiResitOtomatis(env, { type: 'addon', reqId: addonId, dataUrlGambar: VALID_TINY_PNG });
+      const evalRes = await evaluasiResitOtomatis(env, { type: 'addon', reqId: addonId, dataUrlGambar: addonProof });
       assert.equal(evalRes.ok, true);
       assert.equal(evalRes.keputusan, 'lulus_otomatis');
       const afterMeja = (await getLicenseRow(sqlite, 'MY01')).max_meja;
@@ -461,9 +469,10 @@ async function run() {
       // Uji juga via Telegram callback bayar:verif:
       const reqP = await reqJson(env, 'POST', '/api/perpanjang/request', { kode_warung: 'MY02', paket: 'RM 29 (Bulanan)', tier: 'RM 29', periode: 'bulanan' }, { 'X-Shop-Token': tokMY02 });
       const pid = reqP.data.row.id;
-      await reqJson(env, 'POST', '/api/payment/submit-proof', { type: 'perpanjang', reqId: pid, kode_warung: 'MY02', jumlah_dibayar: 29, tanggal_bayar: todayMy, bukti_bayar: VALID_TINY_PNG }, { 'X-Shop-Token': tokMY02 });
+      const pProofVerif = makeProofPng('tg-verif');
+      await reqJson(env, 'POST', '/api/payment/submit-proof', { type: 'perpanjang', reqId: pid, kode_warung: 'MY02', jumlah_dibayar: 29, tanggal_bayar: todayMy, bukti_bayar: pProofVerif }, { 'X-Shop-Token': tokMY02 });
       aiReceipt = { nominal: 29, mata_uang: 'RM', tanggal: todayMy, penerima: 'HAFIS MUHAMMAD', nomor_rujukan: 'REF-TG-VERIF', pengirim: 'BUDI', status_transaksi: 'berjaya', yakin: true };
-      const ev = await evaluasiResitOtomatis(env, { type: 'perpanjang', reqId: pid, dataUrlGambar: VALID_TINY_PNG });
+      const ev = await evaluasiResitOtomatis(env, { type: 'perpanjang', reqId: pid, dataUrlGambar: pProofVerif });
       assert.equal(ev.keputusan, 'lulus_otomatis');
 
       const tgVerif = await reqJson(env, 'POST', '/api/telegram/webhook', {
@@ -481,9 +490,10 @@ async function run() {
       const expBefore = (await getLicenseRow(sqlite, 'MYEXP')).sampai_tanggal;
       const rExp = await reqJson(env, 'POST', '/api/perpanjang/request', { kode_warung: 'MYEXP', paket: 'RM 29 (Bulanan)', tier: 'RM 29', periode: 'bulanan' }, { 'X-Shop-Token': tokMYEXP });
       const expId = rExp.data.row.id;
-      await reqJson(env, 'POST', '/api/payment/submit-proof', { type: 'perpanjang', reqId: expId, kode_warung: 'MYEXP', jumlah_dibayar: 29, tanggal_bayar: todayMy, bukti_bayar: VALID_TINY_PNG }, { 'X-Shop-Token': tokMYEXP });
+      const pProofExp = makeProofPng('rev-exp');
+      await reqJson(env, 'POST', '/api/payment/submit-proof', { type: 'perpanjang', reqId: expId, kode_warung: 'MYEXP', jumlah_dibayar: 29, tanggal_bayar: todayMy, bukti_bayar: pProofExp }, { 'X-Shop-Token': tokMYEXP });
       aiReceipt = { nominal: 29, mata_uang: 'RM', tanggal: todayMy, penerima: 'HAFIS MUHAMMAD', nomor_rujukan: 'REF-REV-EXP', pengirim: 'X', status_transaksi: 'berjaya', yakin: true };
-      await evaluasiResitOtomatis(env, { type: 'perpanjang', reqId: expId, dataUrlGambar: VALID_TINY_PNG });
+      await evaluasiResitOtomatis(env, { type: 'perpanjang', reqId: expId, dataUrlGambar: pProofExp });
       const expActiveLic = await getLicenseRow(sqlite, 'MYEXP');
       assert.equal(expActiveLic.sampai_tanggal, addDaysYmd(todayMy, 30));
       assert.equal(isLicenseActiveServer({ ...expActiveLic, aktif: Boolean(expActiveLic.aktif) }, 'Asia/Kuala_Lumpur'), true);
@@ -521,9 +531,10 @@ async function run() {
       const dapBefore = await getLicenseRow(sqlite, 'MY02');
       const rDap = await reqJson(env, 'POST', '/api/addon/request', { kode_warung: 'MY02', jenis_addon: 'dapur' }, { 'X-Shop-Token': tokMY02 });
       const dapId = rDap.data.row.id;
-      await reqJson(env, 'POST', '/api/payment/submit-proof', { type: 'addon', reqId: dapId, kode_warung: 'MY02', jumlah_dibayar: 15, tanggal_bayar: todayMy, bukti_bayar: VALID_TINY_PNG }, { 'X-Shop-Token': tokMY02 });
+      const pProofDap = makeProofPng('rev-dap');
+      await reqJson(env, 'POST', '/api/payment/submit-proof', { type: 'addon', reqId: dapId, kode_warung: 'MY02', jumlah_dibayar: 15, tanggal_bayar: todayMy, bukti_bayar: pProofDap }, { 'X-Shop-Token': tokMY02 });
       aiReceipt = { nominal: 15, mata_uang: 'RM', tanggal: todayMy, penerima: 'HAFIS MUHAMMAD', nomor_rujukan: 'REF-REV-DAP', pengirim: 'X', status_transaksi: 'berjaya', yakin: true };
-      await evaluasiResitOtomatis(env, { type: 'addon', reqId: dapId, dataUrlGambar: VALID_TINY_PNG });
+      await evaluasiResitOtomatis(env, { type: 'addon', reqId: dapId, dataUrlGambar: pProofDap });
       const dapMid = await getLicenseRow(sqlite, 'MY02');
       assert.equal(dapMid.max_dapur, dapBefore.max_dapur + 1);
       assert.equal(dapMid.max_staf_dapur, dapBefore.max_staf_dapur + 1);
@@ -541,9 +552,10 @@ async function run() {
       const rKat = await reqJson(env, 'POST', '/api/addon/request', { kode_warung: 'MY59', jenis_addon: 'katalog' }, { 'X-Shop-Token': tokMY59 });
       assert.equal(rKat.status, 200, 'RM 59 wajib boleh beli add-on katalog: ' + rKat.raw);
       const katId = rKat.data.row.id;
-      await reqJson(env, 'POST', '/api/payment/submit-proof', { type: 'addon', reqId: katId, kode_warung: 'MY59', jumlah_dibayar: 25, tanggal_bayar: todayMy, bukti_bayar: VALID_TINY_PNG }, { 'X-Shop-Token': tokMY59 });
+      const pProofKat = makeProofPng('rev-kat');
+      await reqJson(env, 'POST', '/api/payment/submit-proof', { type: 'addon', reqId: katId, kode_warung: 'MY59', jumlah_dibayar: 25, tanggal_bayar: todayMy, bukti_bayar: pProofKat }, { 'X-Shop-Token': tokMY59 });
       aiReceipt = { nominal: 25, mata_uang: 'RM', tanggal: todayMy, penerima: 'HAFIS MUHAMMAD', nomor_rujukan: 'REF-REV-KAT', pengirim: 'X', status_transaksi: 'berjaya', yakin: true };
-      await evaluasiResitOtomatis(env, { type: 'addon', reqId: katId, dataUrlGambar: VALID_TINY_PNG });
+      await evaluasiResitOtomatis(env, { type: 'addon', reqId: katId, dataUrlGambar: pProofKat });
       assert.equal((await getLicenseRow(sqlite, 'MY59')).katalog, 1);
       await reqJson(env, 'POST', '/api/admin/payment/revoke', { type: 'addon', reqId: katId, alasan: 'Tidak ada mutasi' }, adminHdr);
       assert.equal((await getLicenseRow(sqlite, 'MY59')).katalog, 0);
@@ -561,9 +573,10 @@ async function run() {
       // D. Addon grow -> settings addons_MY02.grow menjadi false
       const rGrow = await reqJson(env, 'POST', '/api/addon/request', { kode_warung: 'MY02', jenis_addon: 'grow' }, { 'X-Shop-Token': tokMY02 });
       const growId = rGrow.data.row.id;
-      await reqJson(env, 'POST', '/api/payment/submit-proof', { type: 'addon', reqId: growId, kode_warung: 'MY02', jumlah_dibayar: 15, tanggal_bayar: todayMy, bukti_bayar: VALID_TINY_PNG }, { 'X-Shop-Token': tokMY02 });
+      const pProofGrow = makeProofPng('rev-grow');
+      await reqJson(env, 'POST', '/api/payment/submit-proof', { type: 'addon', reqId: growId, kode_warung: 'MY02', jumlah_dibayar: 15, tanggal_bayar: todayMy, bukti_bayar: pProofGrow }, { 'X-Shop-Token': tokMY02 });
       aiReceipt = { nominal: 15, mata_uang: 'RM', tanggal: todayMy, penerima: 'HAFIS MUHAMMAD', nomor_rujukan: 'REF-REV-GROW', pengirim: 'X', status_transaksi: 'berjaya', yakin: true };
-      await evaluasiResitOtomatis(env, { type: 'addon', reqId: growId, dataUrlGambar: VALID_TINY_PNG });
+      await evaluasiResitOtomatis(env, { type: 'addon', reqId: growId, dataUrlGambar: pProofGrow });
       const setGrowOn = sqlite.prepare('SELECT value FROM settings WHERE "key" = ?').get('addons_MY02');
       assert.equal(JSON.parse(setGrowOn.value).grow, true);
       await reqJson(env, 'POST', '/api/admin/payment/revoke', { type: 'addon', reqId: growId, alasan: 'Bukti tidak valid' }, adminHdr);
@@ -575,9 +588,10 @@ async function run() {
       assert.equal(rSet.status, 200);
       assert.equal(rSet.data.harga_paket, 25, 'Harga cabang RM 29 bulanan wajib RM 25');
       const setId = rSet.data.row.id;
-      await reqJson(env, 'POST', '/api/payment/submit-proof', { type: 'perpanjang', reqId: setId, kode_warung: 'MYSET', jumlah_dibayar: 25, tanggal_bayar: todayMy, bukti_bayar: VALID_TINY_PNG }, { 'X-Shop-Token': tokMYSET });
+      const pProofSet = makeProofPng('rev-set');
+      await reqJson(env, 'POST', '/api/payment/submit-proof', { type: 'perpanjang', reqId: setId, kode_warung: 'MYSET', jumlah_dibayar: 25, tanggal_bayar: todayMy, bukti_bayar: pProofSet }, { 'X-Shop-Token': tokMYSET });
       aiReceipt = { nominal: 25, mata_uang: 'RM', tanggal: todayMy, penerima: 'HAFIS MUHAMMAD', nomor_rujukan: 'REF-REV-SETUP', pengirim: 'X', status_transaksi: 'berjaya', yakin: true };
-      const evSet = await evaluasiResitOtomatis(env, { type: 'perpanjang', reqId: setId, dataUrlGambar: VALID_TINY_PNG });
+      const evSet = await evaluasiResitOtomatis(env, { type: 'perpanjang', reqId: setId, dataUrlGambar: pProofSet });
       assert.equal(evSet.keputusan, 'lulus_otomatis', 'Cabang setup auto-approve gagal: ' + JSON.stringify(evSet));
       const setActive = await getLicenseRow(sqlite, 'MYSET');
       assert.equal(setActive.status, 'aktif');
@@ -594,9 +608,10 @@ async function run() {
       const upBefore = await getLicenseRow(sqlite, 'MY02');
       const rUp = await reqJson(env, 'POST', '/api/perpanjang/request', { kode_warung: 'MY02', paket: 'RM 99 (Bulanan)', tier: 'RM 99', periode: 'bulanan' }, { 'X-Shop-Token': tokMY02 });
       const upId = rUp.data.row.id;
-      await reqJson(env, 'POST', '/api/payment/submit-proof', { type: 'perpanjang', reqId: upId, kode_warung: 'MY02', jumlah_dibayar: 99, tanggal_bayar: todayMy, bukti_bayar: VALID_TINY_PNG }, { 'X-Shop-Token': tokMY02 });
+      const pProofUp = makeProofPng('rev-tier');
+      await reqJson(env, 'POST', '/api/payment/submit-proof', { type: 'perpanjang', reqId: upId, kode_warung: 'MY02', jumlah_dibayar: 99, tanggal_bayar: todayMy, bukti_bayar: pProofUp }, { 'X-Shop-Token': tokMY02 });
       aiReceipt = { nominal: 99, mata_uang: 'RM', tanggal: todayMy, penerima: 'HAFIS MUHAMMAD', nomor_rujukan: 'REF-REV-TIER', pengirim: 'X', status_transaksi: 'berjaya', yakin: true };
-      await evaluasiResitOtomatis(env, { type: 'perpanjang', reqId: upId, dataUrlGambar: VALID_TINY_PNG });
+      await evaluasiResitOtomatis(env, { type: 'perpanjang', reqId: upId, dataUrlGambar: pProofUp });
       const upMid = await getLicenseRow(sqlite, 'MY02');
       assert.equal(upMid.tier, 'RM 99');
       assert.equal(upMid.katalog, 1);
@@ -761,9 +776,10 @@ async function run() {
 
       const rUp = await reqJson(env, 'POST', '/api/perpanjang/request', { kode_warung: 'BA02', paket: 'RM 59 (Bulanan)', tier: 'RM 59', periode: 'bulanan' }, { 'X-Shop-Token': tokBA02 });
       const upId = rUp.data.row.id;
-      await reqJson(env, 'POST', '/api/payment/submit-proof', { type: 'perpanjang', reqId: upId, kode_warung: 'BA02', jumlah_dibayar: 59, tanggal_bayar: todayMy, bukti_bayar: VALID_TINY_PNG }, { 'X-Shop-Token': tokBA02 });
+      const pProofBa02 = makeProofPng('ba02-up');
+      await reqJson(env, 'POST', '/api/payment/submit-proof', { type: 'perpanjang', reqId: upId, kode_warung: 'BA02', jumlah_dibayar: 59, tanggal_bayar: todayMy, bukti_bayar: pProofBa02 }, { 'X-Shop-Token': tokBA02 });
       aiReceipt = { nominal: 59, mata_uang: 'RM', tanggal: todayMy, penerima: 'HAFIS MUHAMMAD', nomor_rujukan: 'REF-BA02-UP', pengirim: 'A', status_transaksi: 'berjaya', yakin: true };
-      const evUp = await evaluasiResitOtomatis(env, { type: 'perpanjang', reqId: upId, dataUrlGambar: VALID_TINY_PNG });
+      const evUp = await evaluasiResitOtomatis(env, { type: 'perpanjang', reqId: upId, dataUrlGambar: pProofBa02 });
       assert.equal(evUp.keputusan, 'lulus_otomatis');
       assert.equal((await getLicenseRow(sqlite, 'BA02')).max_kasir, 2);
 
@@ -830,9 +846,10 @@ async function run() {
       const tokBA04 = await loginBos(env, 'BA04');
       const r = await reqJson(env, 'POST', '/api/perpanjang/request', { kode_warung: 'BA04', paket: 'RM 29 (Bulanan)', tier: 'RM 29', periode: 'bulanan' }, { 'X-Shop-Token': tokBA04 });
       const pid = r.data.row.id;
-      await reqJson(env, 'POST', '/api/payment/submit-proof', { type: 'perpanjang', reqId: pid, kode_warung: 'BA04', jumlah_dibayar: 29, tanggal_bayar: todayMy, bukti_bayar: VALID_TINY_PNG }, { 'X-Shop-Token': tokBA04 });
+      const pProofBa04 = makeProofPng('ba04-race');
+      await reqJson(env, 'POST', '/api/payment/submit-proof', { type: 'perpanjang', reqId: pid, kode_warung: 'BA04', jumlah_dibayar: 29, tanggal_bayar: todayMy, bukti_bayar: pProofBa04 }, { 'X-Shop-Token': tokBA04 });
       aiReceipt = { nominal: 29, mata_uang: 'RM', tanggal: todayMy, penerima: 'HAFIS MUHAMMAD', nomor_rujukan: 'REF-BA04-RACE', pengirim: 'A', status_transaksi: 'berjaya', yakin: true };
-      await evaluasiResitOtomatis(env, { type: 'perpanjang', reqId: pid, dataUrlGambar: VALID_TINY_PNG });
+      await evaluasiResitOtomatis(env, { type: 'perpanjang', reqId: pid, dataUrlGambar: pProofBa04 });
 
       let injected = false;
       dbHooks.afterFirst = async (sql, params) => {
@@ -928,7 +945,7 @@ async function run() {
         new Request('http://local/api/payment/submit-proof', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'X-Shop-Token': tokBA06 },
-          body: JSON.stringify({ type: 'addon', reqId: rAdd.data.row.id, kode_warung: 'BA06', jumlah_dibayar: 10, tanggal_bayar: todayMy, bukti_bayar: VALID_TINY_PNG }),
+          body: JSON.stringify({ type: 'addon', reqId: rAdd.data.row.id, kode_warung: 'BA06', jumlah_dibayar: 10, tanggal_bayar: todayMy, bukti_bayar: makeProofPng('ba06-lbl') }),
         }),
         env,
         { waitUntil: (p) => waitTasks14.push(p) }
