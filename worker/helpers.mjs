@@ -104,7 +104,8 @@ function hexToBytes(hex) {
   }
   return out;
 }
-const IDR_MULTIPLIER = 3000; // PERBAIKAN IDR: patokan kurs tetap 1 RM = Rp 3000
+const KURS_RM_RP = 3000; // PERBAIKAN 4F4: satu sumber rumus harga admin RM -> Rp
+const IDR_MULTIPLIER = KURS_RM_RP; // PERBAIKAN IDR: alias patokan kurs tetap 1 RM = Rp 3000
 const IDR_TIMEZONES = new Set(['Asia/Jakarta', 'Asia/Pontianak', 'Asia/Makassar', 'Asia/Jayapura']); // PERBAIKAN IDR: zona waktu Indonesia (WIB/WITA/WIT) pakai IDR
 function getCurrencyForTimezone(tz) { // PERBAIKAN IDR: tentukan mata uang dari timezone toko
   const clean = normalizeTimezone(tz); // PERBAIKAN IDR: normalisasi timezone
@@ -405,6 +406,7 @@ export {
   groupCabangTotalsByCurrency,
   isBackupSecretSet,
   getIsoWeekKey,
+  KURS_RM_RP,
   IDR_MULTIPLIER,
   DEFAULT_SHOP_NEGARA,
   DEFAULT_SHOP_TIMEZONE,

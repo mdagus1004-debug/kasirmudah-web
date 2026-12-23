@@ -208,6 +208,7 @@ async function cekPinKasir(){
     if(inp) inp.value = '';
     bukaGateKasir();
     await syncSettingsKasir();
+    if(typeof _terapkanLabelPajakPembeliKasir === 'function') _terapkanLabelPajakPembeliKasir();
     if(typeof muatEinvoiceConfigKasir === 'function') muatEinvoiceConfigKasir().catch(() => {});
     if(typeof muatSaluranConfigKasir === 'function') muatSaluranConfigKasir().catch(() => {});
     if(typeof muatPengaturanKasir === 'function') muatPengaturanKasir().catch(() => {});
@@ -504,9 +505,10 @@ function hitungRincianItemDenganDiskonKasir(itemSub, itemDiscManual, tipeOrder){
   let sub = Math.max(0, Math.round((Number(itemSub) || 0) * 100) / 100);
   let dm = Math.max(0, Math.min(sub, Math.round((Number(itemDiscManual) || 0) * 100) / 100));
   let subAfter = Math.max(0, Math.round((sub - dm) * 100) / 100);
+  let _pjkFbK1 = (typeof window.getNegaraConfig === 'function' && window.getNegaraConfig()?.pajak_label) || 'Pajak';
   let tx = typeof window.hitungPajakDanService === 'function'
     ? window.hitungPajakDanService(subAfter, null, tipeOrder)
-    : { servicePersen: 0, serviceNilai: 0, pajakPersen: 0, pajakLabel: 'Pajak Restoran', pajakNilai: 0, termasukPajak: false, totalAkhir: subAfter };
+    : { servicePersen: 0, serviceNilai: 0, pajakPersen: 0, pajakLabel: _pjkFbK1, pajakNilai: 0, termasukPajak: false, totalAkhir: subAfter };
   return { sub, diskonManual: dm, subAfter, ...tx };
 }
 async function updDoc(c, id, d, opts){
@@ -1315,9 +1317,10 @@ function hitungMeja(list, diskonTambahan){
   let subSetelahDiskon = Math.max(0, Math.round((subDiskon - discExtra) * 100) / 100);
   let isTakeaway = list.length > 0 && list.every(o => o.tipe === 'takeaway' || /^(take\s*away|bungkus)$/i.test(String(o.meja || '').trim()));
   let tipeOrder = isTakeaway ? 'takeaway' : 'dine';
+  let _pjkFbK2 = (typeof window.getNegaraConfig === 'function' && window.getNegaraConfig()?.pajak_label) || 'Pajak';
   let tx = typeof window.hitungPajakDanService === 'function'
     ? window.hitungPajakDanService(subSetelahDiskon, null, tipeOrder)
-    : { servicePersen: 0, serviceNilai: 0, pajakPersen: 0, pajakLabel: 'Pajak Restoran', pajakNilai: 0, termasukPajak: false, totalAkhir: subSetelahDiskon };
+    : { servicePersen: 0, serviceNilai: 0, pajakPersen: 0, pajakLabel: _pjkFbK2, pajakNilai: 0, termasukPajak: false, totalAkhir: subSetelahDiskon };
   return { subAsli, subDiskon, diskonMenu, diskonTambahan: discExtra, subSetelahDiskon, tipeOrder, ...tx };
 }
 function lihatStruk(meja){
@@ -3015,6 +3018,7 @@ else {
   cekLisensiKasir().then(async () => {
     if(getShopToken() && localStorage.getItem('km_sesi_kasir_' + KODE) === '1'){
       await syncSettingsKasir();
+      if(typeof _terapkanLabelPajakPembeliKasir === 'function') _terapkanLabelPajakPembeliKasir();
       if(typeof muatEinvoiceConfigKasir === 'function') muatEinvoiceConfigKasir().catch(() => {});
       if(typeof muatSaluranConfigKasir === 'function') muatSaluranConfigKasir().catch(() => {});
       if(typeof muatPengaturanKasir === 'function') muatPengaturanKasir().catch(() => {});
@@ -3188,16 +3192,25 @@ let _einvoiceConfigKasir = null;
 
 function _terapkanLabelPajakPembeliKasir(){
   let taxEl = document.getElementById('kasirEinvoiceTaxId');
-  if(!taxEl) return;
   let neg = (_einvoiceConfigKasir && _einvoiceConfigKasir.negara)
     || (typeof window.negaraWarungAktif === 'function' ? window.negaraWarungAktif(typeof KODE !== 'undefined' ? KODE : '') : '');
   let up = String(neg || '').toUpperCase();
-  if(up === 'ID'){
-    taxEl.placeholder = TT('einv_pembeli_tax_id','NPWP Pembeli (opsional)');
-  }else if(up === 'MY'){
-    taxEl.placeholder = TT('einv_pembeli_tax_my','TIN Pembeli (opsional)');
-  }else{
-    taxEl.placeholder = 'ID Pajak Pembeli (opsional)';
+  if(taxEl){
+    if(up === 'ID'){
+      taxEl.placeholder = TT('einv_pembeli_tax_id','NPWP Pembeli (opsional)');
+    }else if(up === 'MY'){
+      taxEl.placeholder = TT('einv_pembeli_tax_my','TIN Pembeli (opsional)');
+    }else{
+      taxEl.placeholder = 'ID Pajak Pembeli (opsional)';
+    }
+  }
+  let cfg = (typeof window.getNegaraConfig === 'function') ? window.getNegaraConfig(up) : null;
+  if(cfg && cfg.contoh_hp){
+    let ph = TT('contoh_prefix','Contoh:') + ' ' + cfg.contoh_hp;
+    let loyHp = document.getElementById('kasirLoyaltyPhone');
+    if(loyHp) loyHp.placeholder = ph;
+    let einvHp = document.getElementById('kasirEinvoiceHp');
+    if(einvHp) einvHp.placeholder = ph;
   }
 }
 

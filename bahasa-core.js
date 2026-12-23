@@ -622,11 +622,95 @@
       helpUrl: ''
     };
   }
+  // ---------- KURS TUNGGAL HARGA ADMIN (RM -> RP) ----------
+  var KURS_RM_RP = 3000;
+  function hitungHargaIdrDariRm(hargaRm){
+    var rm = Number(hargaRm) || 0;
+    return Math.round(rm * KURS_RM_RP);
+  }
+  function _normalisasiNegaraHargaAdmin(kodeOverride){
+    var raw = String(kodeOverride || '').trim().toUpperCase();
+    if(raw === 'ID' || raw === 'IDR' || raw === 'RP') return 'ID';
+    if(raw === 'MY' || raw === 'MYR' || raw === 'RM') return 'MY';
+    var neg = negaraWarungAktif(kodeOverride);
+    return (neg === 'ID' || neg === 'MY') ? neg : '';
+  }
+  function formatHargaAdmin(hargaRm, kodeOverride){
+    var neg = _normalisasiNegaraHargaAdmin(kodeOverride);
+    var rm = Number(hargaRm) || 0;
+    if(neg === 'ID'){
+      var idr = hitungHargaIdrDariRm(rm);
+      try{
+        return 'Rp ' + new Intl.NumberFormat('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(idr);
+      }catch(_){
+        return 'Rp ' + String(idr);
+      }
+    }
+    if(neg === 'MY'){
+      var minD = Number.isInteger(rm) ? 0 : 2;
+      try{
+        return 'RM ' + new Intl.NumberFormat('en-MY', { minimumFractionDigits: minD, maximumFractionDigits: 2 }).format(rm);
+      }catch(_){
+        return 'RM ' + (minD === 0 ? String(rm) : rm.toFixed(2));
+      }
+    }
+    return '-';
+  }
+  function formatTierLabelAdmin(tier, kodeOverride){
+    var s = String(tier || '').trim().toUpperCase();
+    if(s === 'TRIAL') return 'Trial';
+    var rm = 29;
+    var nama = 'Starter';
+    if(s === 'RM 99' || s === 'PRO'){ rm = 99; nama = 'Pro'; }
+    else if(s === 'RM 59' || s === 'BUSINESS'){ rm = 59; nama = 'Business'; }
+    else if(s === 'RM 29' || s === 'STARTER'){ rm = 29; nama = 'Starter'; }
+    else if(!s){ return '-'; }
+    var neg = _normalisasiNegaraHargaAdmin(kodeOverride);
+    if(!neg) return nama;
+    return nama + ' (' + formatHargaAdmin(rm, neg) + ')';
+  }
+  function formatPaketLabelAdmin(paket, kodeOverride, isCabang){
+    var s = String(paket || '');
+    var neg = _normalisasiNegaraHargaAdmin(kodeOverride);
+    var cabang = Boolean(isCabang || /^cabang\s+rm\s*(29|59|99)\b/i.test(s));
+    if(neg === 'ID'){
+      return s
+        .replace(/\bRM\s*290\b/gi, function(){ return 'Starter (' + formatHargaAdmin(cabang ? 250 : 290, 'ID') + ')'; })
+        .replace(/\bRM\s*590\b/gi, function(){ return 'Business (' + formatHargaAdmin(cabang ? 450 : 590, 'ID') + ')'; })
+        .replace(/\bRM\s*990\b/gi, function(){ return 'Pro (' + formatHargaAdmin(cabang ? 750 : 990, 'ID') + ')'; })
+        .replace(/\bRM\s*250\b/gi, function(){ return formatHargaAdmin(250, 'ID'); })
+        .replace(/\bRM\s*450\b/gi, function(){ return formatHargaAdmin(450, 'ID'); })
+        .replace(/\bRM\s*750\b/gi, function(){ return formatHargaAdmin(750, 'ID'); })
+        .replace(/\bRM\s*29\b/gi, function(){ return 'Starter (' + formatHargaAdmin(cabang ? 25 : 29, 'ID') + ')'; })
+        .replace(/\bRM\s*59\b/gi, function(){ return 'Business (' + formatHargaAdmin(cabang ? 45 : 59, 'ID') + ')'; })
+        .replace(/\bRM\s*99\b/gi, function(){ return 'Pro (' + formatHargaAdmin(cabang ? 75 : 99, 'ID') + ')'; })
+        .replace(/\bRM\s*25\b/gi, function(){ return formatHargaAdmin(25, 'ID'); })
+        .replace(/\bRM\s*45\b/gi, function(){ return formatHargaAdmin(45, 'ID'); })
+        .replace(/\bRM\s*75\b/gi, function(){ return formatHargaAdmin(75, 'ID'); })
+        .replace(/\bRM\s*(\d+(?:\.\d+)?)\b/gi, function(_, n){ return formatHargaAdmin(Number(n), 'ID'); });
+    }
+    if(neg === 'MY'){
+      if(!cabang) return s;
+      return s.replace(/\bRM\s*29\b/gi, 'RM 25').replace(/\bRM\s*59\b/gi, 'RM 45').replace(/\bRM\s*99\b/gi, 'RM 75');
+    }
+    return s
+      .replace(/\bRM\s*290\b/gi, 'Starter')
+      .replace(/\bRM\s*590\b/gi, 'Business')
+      .replace(/\bRM\s*990\b/gi, 'Pro')
+      .replace(/\bRM\s*29\b/gi, 'Starter')
+      .replace(/\bRM\s*59\b/gi, 'Business')
+      .replace(/\bRM\s*99\b/gi, 'Pro');
+  }
   window.NEGARA_CONFIG = NEGARA_CONFIG;
   window.negaraWarungAktif = negaraWarungAktif;
   window.getNegaraConfig = getNegaraConfig;
   window.getMetodeNonTunaiWarung = getMetodeNonTunaiWarung;
   window.getEinvoiceInfoWarung = getEinvoiceInfoWarung;
+  window.KURS_RM_RP = KURS_RM_RP;
+  window.hitungHargaIdrDariRm = hitungHargaIdrDariRm;
+  window.formatHargaAdmin = formatHargaAdmin;
+  window.formatTierLabelAdmin = formatTierLabelAdmin;
+  window.formatPaketLabelAdmin = formatPaketLabelAdmin;
 
   // ---------- LOCALE TANGGAL/JAM: BAHASA UI + WILAYAH NEGARA WARUNG ----------
   function getWilayahNegaraWarung(kodeOverride){
@@ -705,7 +789,7 @@
       + '<button onclick="pilihMataUangCepat(\'RM\',\'2\');location.reload()" style="flex:1;padding:11px;border-radius:8px;border:1px solid #e8e2d9;background:'+aktifRM+';font-weight:700">RM - Malaysia</button>'
       + '<button onclick="pilihMataUangCepat(\'Rp\',\'0\');location.reload()" style="flex:1;padding:11px;border-radius:8px;border:1px solid #e8e2d9;background:'+aktifRp+';font-weight:700">Rp - Indonesia</button></div>'
       + '<input id="mataUangSimbolOld" value="'+(s!=='RM'&&s!=='Rp'?s:'')+'" placeholder="Tulis sendiri: S$ / B$ / dll" style="width:100%;padding:10px;border-radius:8px;border:1px solid #e8e2d9;margin-top:8px">'
-      + '<select id="mataUangSenOld" style="width:100%;padding:10px;border-radius:8px;border:1px solid #e8e2d9;margin-top:8px"><option value="2"'+(sen==='2'?' selected':'')+'>Ada sen - RM 30.00</option><option value="0"'+(sen==='0'?' selected':'')+'>Tidak ada sen - Rp 30000</option></select>'
+      + '<select id="mataUangSenOld" style="width:100%;padding:10px;border-radius:8px;border:1px solid #e8e2d9;margin-top:8px"><option value="2"'+(sen==='2'?' selected':'')+'>Ada sen (2 desimal)</option><option value="0"'+(sen==='0'?' selected':'')+'>Tidak ada sen (0 desimal)</option></select>'
       + '<button onclick="if(confirm(\'Simpan mata uang warung?\')){if(confirm(\'Betul? Tekan OK sekali lagi.\')){setMataUangSendiri(document.getElementById(\'mataUangSimbolOld\').value, document.getElementById(\'mataUangSenOld\').value);location.reload();}}" style="width:100%;padding:10px;border-radius:8px;background:#111;color:#fff;margin-top:8px;font-weight:700">Simpan Mata Uang Warung</button>'
       + '<p style="font-size:12px;color:#6b6b6b">Sekarang: '+s+' - '+(sen==='2'?'Ada sen':'Tidak ada sen')+'</p>';
   }

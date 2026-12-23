@@ -100,7 +100,7 @@
           <h2 id="txtKeranjang" data-i18n="keranjang">Keranjang</h2>
           <div id="isiKeranjang" data-i18n="keranjang_kosong">Keranjang kosong</div>
           <div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:12px;padding-top:10px;border-top:1px solid var(--line-soft)">
-            <p class="num" style="font-weight:800;font-size:17px;margin:0" id="totalKeranjang">RM 0.00</p>
+            <p class="num" style="font-weight:800;font-size:17px;margin:0" id="totalKeranjang">-</p>
             <p class="muted num" style="margin:0" id="hematKeranjang"></p>
           </div>
           <button id="btnKirimOrder" class="btn-primary" style="width:100%;margin-top:12px;min-height:46px" onclick="kirimOrder()" data-i18n="kirim_order">Kirim ke Dapur</button>
@@ -133,7 +133,7 @@
 <div id="pelayanStickyCta" class="sticky-pos-cta pelayan-sticky-cta no-print">
   <div class="cta-info">
     <b id="pelayanStickyTitle">0 item</b>
-    <small id="pelayanStickySub">RM 0.00</small>
+    <small id="pelayanStickySub">-</small>
   </div>
   <div class="cta-actions">
     <button type="button" class="cta-ghost" onclick="setModePelayanMobile('menu');document.getElementById('txtKeranjang').scrollIntoView({behavior:'smooth'})" data-i18n="keranjang">Keranjang</button>

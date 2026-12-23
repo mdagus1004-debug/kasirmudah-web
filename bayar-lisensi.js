@@ -52,7 +52,7 @@ var _lastCheckLabel = '';
 var _netFailCount = 0;
 var _prevOrderStatusMap = null;
 var _trackedPendingKeys = {};
-var IDR_MULTIPLIER = 3000; // PERBAIKAN IDR: patokan konversi MYR ke IDR
+var IDR_MULTIPLIER = (typeof window !== 'undefined' && Number(window.KURS_RM_RP) > 0) ? Number(window.KURS_RM_RP) : 3000; // PERBAIKAN 4F4: baca konstanta pusat KURS_RM_RP
 var IDR_TIMEZONES = ['Asia/Jakarta', 'Asia/Pontianak', 'Asia/Makassar', 'Asia/Jayapura']; // PERBAIKAN IDR: timezone Indonesia
 var NEGARA_LISENSI = ''; // PERBAIKAN 4F3: kosong sampai negara warung diketahui
 var CURRENCY = ''; // PERBAIKAN 4F3: jangan tampilkan RM/Rp sebelum negara warung diketahui
@@ -92,7 +92,13 @@ function setNegaraLisensi(neg){
 function hargaTampilan(hargaRm, mataUang){ // PERBAIKAN IDR: hitung harga tampilan sesuai mata uang
   var cur = String(mataUang || CURRENCY || '').toUpperCase(); // PERBAIKAN 4F3:
   var rm = Number(hargaRm) || 0; // PERBAIKAN IDR:
-  return cur === 'IDR' ? Math.round(rm * IDR_MULTIPLIER) : rm; // PERBAIKAN IDR:
+  if(cur === 'IDR'){
+    if(typeof window !== 'undefined' && typeof window.hitungHargaIdrDariRm === 'function'){
+      return window.hitungHargaIdrDariRm(rm);
+    }
+    return Math.round(rm * IDR_MULTIPLIER);
+  }
+  return rm; // PERBAIKAN IDR:
 } // PERBAIKAN IDR:
 
 function formatHargaDisplay(hargaRm, mataUang, hargaKonversi){ // PERBAIKAN IDR: format tampilan harga RM / Rp

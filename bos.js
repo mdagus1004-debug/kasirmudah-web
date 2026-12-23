@@ -288,20 +288,24 @@ if(tier === 'TRIAL'){
 return { ok: false, msg: 'Paket TRIAL sudah termasuk semua fitur dan kuota.' };
 }
 if(tier === 'RM 99'){
+let _h99Core = typeof window.formatHargaAdmin === 'function' ? window.formatHargaAdmin(99, KODE) : '';
+let _lblProCore = 'Pro' + (_h99Core ? ' (' + _h99Core + ')' : '');
 if(mode === 'nav'){
 if(isQuotaDitawarkanRm99) return { ok: true };
 if(j === 'meja' || j === 'menu'){
-return { ok: false, msg: 'Kuota ' + (j === 'meja' ? 'Meja' : 'Menu') + ' sudah tanpa batas pada paket RM 99.' };
+return { ok: false, msg: 'Kuota ' + (j === 'meja' ? 'Meja' : 'Menu') + ' sudah tanpa batas pada paket ' + _lblProCore + '.' };
 }
-return { ok: false, msg: 'Paket RM 99 sudah termasuk semua fitur.' };
+return { ok: false, msg: 'Paket ' + _lblProCore + ' sudah termasuk semua fitur.' };
 }
 if(!isQuotaAll){
-return { ok: false, msg: 'Paket RM 99 sudah termasuk semua fitur.' };
+return { ok: false, msg: 'Paket ' + _lblProCore + ' sudah termasuk semua fitur.' };
 }
 return { ok: true };
 }
 if(j === 'katalog' && tier !== 'RM 59'){
-return { ok: false, msg: 'Fitur Katalog hanya tersedia sebagai add-on untuk paket RM 59.' };
+let _h59Core = typeof window.formatHargaAdmin === 'function' ? window.formatHargaAdmin(59, KODE) : '';
+let _lblBusCore = 'Business' + (_h59Core ? ' (' + _h59Core + ')' : '');
+return { ok: false, msg: 'Fitur Katalog hanya tersedia sebagai add-on untuk paket ' + _lblBusCore + '.' };
 }
 return { ok: true };
 }
@@ -332,7 +336,9 @@ try{
 let chip = document.querySelector('.pos-role-chip');
 if(chip){
 let t = String(tierAktif || 'RM 29').toUpperCase();
-chip.textContent = t;
+chip.textContent = (typeof window.formatTierLabelAdmin === 'function')
+  ? window.formatTierLabelAdmin(t, KODE)
+  : (t === 'TRIAL' ? 'Trial' : t);
 chip.id = 'bosHeaderTierBadge';
 if(t === 'TRIAL'){
 chip.style.background = '#fef3c7';
@@ -517,8 +523,10 @@ function tzLabelShort(tz){
   if(tz === 'Asia/Kuala_Lumpur') return 'MYT';
   if(tz === 'Asia/Singapore' || tz === 'Asia/Singapura') return 'SGT';
   if(tz === 'Asia/Brunei') return 'BNT';
-  if(tz === 'Asia/Jakarta') return 'WIB';
-  return tz || 'MYT';
+  if(tz === 'Asia/Jakarta' || tz === 'Asia/Pontianak') return 'WIB';
+  if(tz === 'Asia/Makassar') return 'WITA';
+  if(tz === 'Asia/Jayapura') return 'WIT';
+  return tz || '';
 }
 function tanggalJakarta(d){ try{ return new Date(d).toLocaleDateString('en-CA', { timeZone: tzWarung() }); }catch(e){ return new Date(d).toISOString().slice(0, 10); } }
 function tambahHariJakarta(ymd, delta){ let d = new Date(ymd + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + (delta || 0)); return d.toISOString().slice(0, 10); }
@@ -2905,8 +2913,12 @@ async function bikinCabangBaru(btnEl){
     let r = await apiPost('/api/cabang/buat', { kode_warung: KODE, nama_cabang: nama, email_bos: email, tier: tier });
     let cb = r && r.cabang ? r.cabang : {};
     let ds = r && r.disalin ? r.disalin : {};
-    let tierLabel = cb.tier || tier;
-    let hargaInfo = (r && r.harga_bulanan) ? (' • RM ' + r.harga_bulanan + '/bln') : '';
+    let tierLabel = (typeof window.formatTierLabelAdmin === 'function') ? window.formatTierLabelAdmin(cb.tier || tier, KODE) : (cb.tier || tier);
+    let hargaInfo = '';
+    if(r && r.harga_bulanan){
+      let _hCb = (typeof window.formatHargaAdmin === 'function') ? window.formatHargaAdmin(r.harga_bulanan, KODE) : '';
+      if(_hCb && _hCb !== '-') hargaInfo = ' • ' + _hCb + '/bln';
+    }
     let msg = TT('cabang_ok','Cabang berhasil dibuat:') + ' ' + (cb.kode_warung || '') + ' [' + tierLabel + hargaInfo + '] (' + (ds.menus || 0) + ' menu, ' + (ds.dapurs || 0) + ' dapur, ' + (ds.mejas || 0) + ' meja)';
     if(infoEl) infoEl.textContent = msg;
     if(nmEl) nmEl.value = '';
@@ -6459,7 +6471,11 @@ function formatHargaGrowPayload(rm, tampilan, mataUang){
   let cur = String(mataUang || 'MYR').toUpperCase();
   if(cur === 'IDR'){
     let v = Number(tampilan);
-    if(!Number.isFinite(v)) v = Math.round((Number(rm) || 0) * 3000);
+    if(!Number.isFinite(v)){
+      v = (typeof window.hitungHargaIdrDariRm === 'function')
+        ? window.hitungHargaIdrDariRm(rm)
+        : Math.round((Number(rm) || 0) * (Number(window.KURS_RM_RP) || 3000));
+    }
     return 'Rp ' + new Intl.NumberFormat('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(Math.round(v));
   }
   let n = Number(rm) || 0;
@@ -6483,9 +6499,12 @@ function renderGrowLocked(data){
   if(!el || !data) return;
   let pkgName = String(data.paket_pembuka_nama || 'Pro');
   let pkgCode = String(data.paket_pembuka || '');
-  let cur = String(data.mata_uang || 'MYR');
+  let cur = String(data.mata_uang || (typeof window.negaraWarungAktif === 'function' && window.negaraWarungAktif(KODE) === 'ID' ? 'IDR' : 'MYR'));
+  let negGrow = cur.toUpperCase() === 'IDR' ? 'ID' : 'MY';
   let addonPrice = formatHargaGrowPayload(data.addon_harga_rm, data.addon_harga_tampilan, cur);
   let pkgPrice = formatHargaGrowPayload(data.paket_pembuka_harga_rm, data.paket_pembuka_harga_tampilan, cur);
+  let pkgLbl = (typeof window.formatTierLabelAdmin === 'function' && pkgCode) ? window.formatTierLabelAdmin(pkgCode, negGrow) : (pkgName + (pkgCode ? ' (' + pkgCode + ')' : ''));
+  let tierLbl = (typeof window.formatTierLabelAdmin === 'function' && data.tier) ? window.formatTierLabelAdmin(data.tier, negGrow) : String(data.tier || '');
   let perBln = TT('grow_lock_per_bln', '/ bulan');
   el.innerHTML = `<span class="grow-gate-kicker">${esc(TT('grow_lock_badge', 'Fitur Pro / Add-on'))}</span>
     <h2 class="grow-gate-title">${esc(TT('grow_lock_judul', 'Grow + SELECT terkunci untuk kedai ini'))}</h2>
@@ -6494,11 +6513,11 @@ function renderGrowLocked(data){
       <div class="grow-gate-price-box">
         <small>${esc(TT('grow_lock_addon_lbl', 'Add-on Grow'))}</small>
         <b>${esc(addonPrice)} <span style="font-size:12px;font-weight:600;color:var(--muted)">${esc(perBln)}</span></b>
-        <span>${esc(String(data.tier || ''))}</span>
+        <span>${esc(tierLbl)}</span>
       </div>
       <div class="grow-gate-price-box">
         <small>${esc(TT('grow_lock_paket_lbl', 'Termasuk di paket'))}</small>
-        <b>${esc(pkgName)} (${esc(pkgCode)})</b>
+        <b>${esc(pkgLbl)}</b>
         <span>${esc(pkgPrice)} ${esc(perBln)}</span>
       </div>
     </div>
@@ -7394,7 +7413,32 @@ function terapkanDindingNegaraBos(negaraKode){
   if(typeof window !== 'undefined' && typeof window.tampilMataUangBos === 'function'){
     window.tampilMataUangBos();
   }
+  if(typeof renderCabangTierOptionsBos === 'function') renderCabangTierOptionsBos(cfg.kode);
   if(typeof renderCabangNegaraInfoBos === 'function') renderCabangNegaraInfoBos();
+}
+function renderCabangTierOptionsBos(negaraKode){
+  let sel = document.getElementById('inCabangTier');
+  if(!sel || typeof sel.querySelectorAll !== 'function') return;
+  let kd = String(negaraKode || (typeof window.negaraWarungAktif === 'function' ? window.negaraWarungAktif(KODE) : '') || '').toUpperCase();
+  let fmt = typeof window.formatHargaAdmin === 'function' ? function(rm){ return window.formatHargaAdmin(rm, kd); } : function(){ return ''; };
+  let items = [
+    { val: 'RM 29', nama: 'Starter', rm: 29, cb: 25 },
+    { val: 'RM 59', nama: 'Business', rm: 59, cb: 45 },
+    { val: 'RM 99', nama: 'Pro', rm: 99, cb: 75 }
+  ];
+  let curVal = sel.value || 'RM 29';
+  let cbWord = TT('cabang_lbl_pendek', 'Cabang');
+  let blnWord = TT('per_bln_short', 'bln');
+  let optsHtml = items.map(function(it){
+    let hUtama = fmt(it.rm);
+    let hCabang = fmt(it.cb);
+    let lbl = (hUtama && hUtama !== '-')
+      ? (hUtama + ' — ' + it.nama + ' (' + cbWord + ' ' + hCabang + '/' + blnWord + ')')
+      : it.nama;
+    return '<option value="' + escAttr(it.val) + '">' + esc(lbl) + '</option>';
+  }).join('');
+  sel.innerHTML = optsHtml;
+  sel.value = curVal;
 }
 function renderInfoNegaraBos(info){
   let cfg = _getNegaraConfigBos(info && info.negara);

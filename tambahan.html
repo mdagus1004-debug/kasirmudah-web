@@ -145,11 +145,19 @@ var GROW_AKTIF_LOKAL = false;
 
 function _labelTierTanpaBocoran(tier){
   var t = String(tier || '').trim().toUpperCase();
+  if(t === 'TRIAL') return 'TRIAL';
+  if(typeof window.formatTierLabelAdmin === 'function' && CURRENCY){
+    return window.formatTierLabelAdmin(t, CURRENCY);
+  }
   if(CURRENCY === 'MYR') return t || 'RM 29';
+  if(CURRENCY === 'IDR'){
+    if(t === 'RM 29') return 'Starter (' + formatHargaDisplay(29, 'IDR') + ')';
+    if(t === 'RM 59') return 'Business (' + formatHargaDisplay(59, 'IDR') + ')';
+    if(t === 'RM 99') return 'Pro (' + formatHargaDisplay(99, 'IDR') + ')';
+  }
   if(t === 'RM 29') return 'Starter';
   if(t === 'RM 59') return 'Business';
   if(t === 'RM 99') return 'Pro';
-  if(t === 'TRIAL') return 'TRIAL';
   return t || '-';
 }
 
@@ -183,9 +191,9 @@ function terapkanAturanTierTambahan(tier, periode, lisOpt){
   var btnGrow = document.getElementById('btnAddonGrow');
   var katNotice = document.getElementById('katalogNotice');
   if(katNotice){
-    katNotice.textContent = CURRENCY === 'MYR'
-      ? TT('tmb_notice_katalog', 'Katalog hanya tersedia sebagai add-on untuk paket RM 59.')
-      : 'Katalog hanya tersedia sebagai add-on untuk paket Business.';
+    var _h59t = CURRENCY ? formatHargaDisplay(59, CURRENCY) : '';
+    katNotice.textContent = TT('tmb_notice_katalog', 'Katalog hanya tersedia sebagai add-on untuk paket Business.')
+      .replace(/\bBusiness\b/, 'Business' + (_h59t && _h59t !== '-' ? ' (' + _h59t + ')' : ''));
   }
   if(TIER_AKTIF === 'TRIAL'){
     if(wrap) wrap.style.display = 'none';
@@ -211,9 +219,9 @@ function terapkanAturanTierTambahan(tier, periode, lisOpt){
     if(btnKat) btnKat.style.display = 'none';
     if(btnGrow) btnGrow.style.display = 'none';
     if(rm99Notice){
-      rm99Notice.textContent = CURRENCY === 'MYR'
-        ? TT('tmb_notice_rm99', 'Paket RM 99 sudah termasuk semua fitur, meja & menu tanpa batas. Anda tetap bisa tambah kuota pelayan, kasir, dan dapur.')
-        : 'Paket Pro sudah termasuk semua fitur, meja & menu tanpa batas. Anda tetap bisa tambah kuota pelayan, kasir, dan dapur.';
+      var _h99t = CURRENCY ? formatHargaDisplay(99, CURRENCY) : '';
+      rm99Notice.textContent = TT('tmb_notice_rm99', 'Paket Pro sudah termasuk semua fitur, meja & menu tanpa batas. Anda tetap bisa tambah kuota pelayan, kasir, dan dapur.')
+        .replace(/\bPro\b/, 'Pro' + (_h99t && _h99t !== '-' ? ' (' + _h99t + ')' : ''));
       rm99Notice.style.display = 'block';
     }
     if(katNotice) katNotice.style.display = 'none';
@@ -277,12 +285,16 @@ async function ajukan(event, jenisDb, jumlah, labelKey, hargaLabel, hargaRmArg){
     return;
   }
   if(TIER_AKTIF === 'RM 99' && !isQuotaAddon){
-    setMsg(CURRENCY === 'MYR' ? TT('kat_pro_semua_fitur', 'Paket RM 99 sudah termasuk semua fitur.') : 'Paket Pro sudah termasuk semua fitur.', true);
+    var _h99e = CURRENCY ? formatHargaDisplay(99, CURRENCY) : '';
+    setMsg(TT('kat_pro_semua_fitur', 'Paket Pro sudah termasuk semua fitur.')
+      .replace(/\bPro\b/, 'Pro' + (_h99e && _h99e !== '-' ? ' (' + _h99e + ')' : '')), true);
     return;
   }
   if(jenisNorm === 'katalog'){
     if(TIER_AKTIF !== 'RM 59'){
-      setMsg(CURRENCY === 'MYR' ? TT('tmb_katalog_hanya_rm59', 'Fitur Katalog hanya tersedia sebagai add-on untuk paket RM 59.') : 'Fitur Katalog hanya tersedia sebagai add-on untuk paket Business.', true);
+      var _h59e = CURRENCY ? formatHargaDisplay(59, CURRENCY) : '';
+      setMsg(TT('tmb_katalog_hanya_rm59', 'Fitur Katalog hanya tersedia sebagai add-on untuk paket Business.')
+        .replace(/\bBusiness\b/, 'Business' + (_h59e && _h59e !== '-' ? ' (' + _h59e + ')' : '')), true);
       return;
     }
     if(KATALOG_AKTIF_LOKAL){

@@ -172,7 +172,7 @@
             <div id="kasirLoyaltyBox">
               <label for="kasirLoyaltyPhone" style="display:block;font-weight:700;font-size:13px;margin-bottom:4px" data-i18n="hp_loyalty_opt">No. HP Loyalty (opsional)</label>
               <div style="display:flex;gap:6px;align-items:center">
-                <input id="kasirLoyaltyPhone" type="tel" inputmode="numeric" placeholder="Contoh: 0123456789" data-i18n-ph="hp_contoh_ph" style="flex:1;min-height:36px;padding:6px 10px" onkeydown="if(event.key==='Enter'){event.preventDefault();cekSaldoLoyaltyKasir();}">
+                <input id="kasirLoyaltyPhone" type="tel" inputmode="numeric" placeholder="No. HP" style="flex:1;min-height:36px;padding:6px 10px" onkeydown="if(event.key==='Enter'){event.preventDefault();cekSaldoLoyaltyKasir();}">
                 <button type="button" class="btn-ghost" id="btnCekPoinKasir" style="min-height:36px;padding:6px 10px;font-size:12px;white-space:nowrap" onclick="cekSaldoLoyaltyKasir()" data-i18n="cek_poin">Cek Poin</button>
               </div>
               <p class="muted" id="kasirLoyaltyInfo" style="margin:4px 0 0;font-size:12px" data-i18n="loyalty_kosongkan_hint">Kosongkan jika tidak kumpul poin.</p>
@@ -198,7 +198,7 @@
                 <input id="kasirEinvoiceNama" type="text" maxlength="120" data-i18n-ph="einv_pembeli_nama_ph" placeholder="Nama lengkap / perusahaan">
                 <input id="kasirEinvoiceTaxId" type="text" maxlength="40" placeholder="ID Pajak Pembeli (opsional)">
                 <input id="kasirEinvoiceAlamat" type="text" maxlength="250" data-i18n-ph="einv_pembeli_alamat_ph" placeholder="Alamat tagihan (opsional)">
-                <input id="kasirEinvoiceHp" type="tel" maxlength="30" data-i18n-ph="einv_pembeli_hp_ph" placeholder="Contoh: 0123456789">
+                <input id="kasirEinvoiceHp" type="tel" maxlength="30" placeholder="No. HP (opsional)">
               </div>
             </div>
           </div>

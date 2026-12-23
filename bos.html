@@ -92,7 +92,7 @@
         <section class="omset-grid bos-ringkasan-atas" id="bosRingkasanAtas" aria-label="Ringkasan hari ini" data-i18n-aria-label="bos_ringkasan_aria">
           <div class="omset-box">
             <small data-i18n="ringkasan_omzet_hari_ini">Omzet Hari Ini</small>
-            <b id="ringkasanOmzetHariIni" class="mono">RM 0</b>
+            <b id="ringkasanOmzetHariIni" class="mono">-</b>
             <small id="ringkasanOmzetDelta" class="bos-ringkasan-sub muted mono">0%</small>
           </div>
           <div class="omset-box">
@@ -168,9 +168,9 @@
             </div>
             <label for="inCabangTier" style="display:block;margin-top:8px;font-size:12.5px" data-i18n="cabang_paket_label">Paket Cabang</label>
             <select id="inCabangTier" style="margin-top:4px">
-              <option value="RM 29" data-i18n="cabang_opt_starter">RM 29 — Starter (Cabang RM 25/bln)</option>
-              <option value="RM 59" data-i18n="cabang_opt_business">RM 59 — Business (Cabang RM 45/bln)</option>
-              <option value="RM 99" data-i18n="cabang_opt_pro">RM 99 — Pro (Cabang RM 75/bln)</option>
+              <option value="RM 29">Starter</option>
+              <option value="RM 59">Business</option>
+              <option value="RM 99">Pro</option>
             </select>
             <p class="muted" id="cabangNegaraInfo" style="margin:8px 0 0;font-size:12.5px">-</p>
             <button class="btn-primary" style="width:100%;margin-top:8px" onclick="bikinCabangBaru(this)" id="btnSimpanCabang" data-i18n="cabang_simpan">Buat Cabang</button>
@@ -191,15 +191,15 @@
         <div class="card card-dark">
           <h2><span id="txtDashboardBos" data-i18n="dashboard">Dashboard Pemilik</span> <span class="muted" id="txtHanyaSelesai" style="font-weight:500" data-i18n="hanya_selesai">Omzet = pesanan SELESAI saja.</span></h2>
           <div class="omset-grid">
-            <div class="omset-box"><small id="labelOmsetHari" data-i18n="omset_dipilih">Penjualan Terpilih</small><b id="omsetHariIni">RM 0</b><small id="orderHariIni">0 Pesanan</small></div>
-            <div class="omset-box"><small id="txtUntungBersih" data-i18n="untung_bersih">Laba Bersih</small><b id="untungBersihBox">RM 0</b><small id="biayaBox">Biaya RM 0</small></div>
-            <div class="omset-box"><small id="txtUntungKotor" data-i18n="untung_kotor">Laba Kotor</small><b id="untungHariIni">RM 0</b><small id="persenUntung">0%</small></div>
+            <div class="omset-box"><small id="labelOmsetHari" data-i18n="omset_dipilih">Penjualan Terpilih</small><b id="omsetHariIni">-</b><small id="orderHariIni">0 Pesanan</small></div>
+            <div class="omset-box"><small id="txtUntungBersih" data-i18n="untung_bersih">Laba Bersih</small><b id="untungBersihBox">-</b><small id="biayaBox">-</small></div>
+            <div class="omset-box"><small id="txtUntungKotor" data-i18n="untung_kotor">Laba Kotor</small><b id="untungHariIni">-</b><small id="persenUntung">0%</small></div>
             <div class="omset-box"><small id="txtBelumSelesai" data-i18n="belum_selesai">Belum Selesai</small><b id="orderBelum">0</b><small id="mejaRamai">-</small></div>
-            <div class="omset-box"><small id="txtSehariSebelum" data-i18n="sehari_sebelumnya">Sehari Sebelumnya</small><b id="omsetSemalam">RM 0</b><small id="orderSemalam">0 Pesanan</small></div>
-            <div class="omset-box"><small id="txtBulanIni" data-i18n="bulan_ini">Bulan Ini</small><b id="omsetBulanIni">RM 0</b></div>
-            <div class="omset-box"><small id="txtBulanLalu" data-i18n="bulan_lalu">Bulan Lalu</small><b id="omsetBulanLalu">RM 0</b><small id="bandingBulan">-</small></div>
-            <div class="omset-box"><small id="txtModal" data-i18n="modal">Modal</small><b id="modalHariIni">RM 0</b></div>
-            <div class="omset-box"><small id="txtRataOrder" data-i18n="rata_per_order">Rata-rata / Pesanan</small><b id="rataOrder">RM 0</b><small id="totalItemInfo">-</small></div>
+            <div class="omset-box"><small id="txtSehariSebelum" data-i18n="sehari_sebelumnya">Sehari Sebelumnya</small><b id="omsetSemalam">-</b><small id="orderSemalam">0 Pesanan</small></div>
+            <div class="omset-box"><small id="txtBulanIni" data-i18n="bulan_ini">Bulan Ini</small><b id="omsetBulanIni">-</b></div>
+            <div class="omset-box"><small id="txtBulanLalu" data-i18n="bulan_lalu">Bulan Lalu</small><b id="omsetBulanLalu">-</b><small id="bandingBulan">-</small></div>
+            <div class="omset-box"><small id="txtModal" data-i18n="modal">Modal</small><b id="modalHariIni">-</b></div>
+            <div class="omset-box"><small id="txtRataOrder" data-i18n="rata_per_order">Rata-rata / Pesanan</small><b id="rataOrder">-</b><small id="totalItemInfo">-</small></div>
             <div class="omset-box"><small id="txtTotalPorsi" data-i18n="total_porsi">Total Porsi</small><b id="totalPorsi">0</b></div>
           </div>
           <div class="omset-summary-bar">

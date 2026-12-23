@@ -273,6 +273,15 @@ function fmtHargaAdmin(harga, mataUang){ // PERBAIKAN IDR: format harga admin se
   if(cur === 'IDR' || cur === 'RP') return 'Rp ' + Math.round(val).toLocaleString('id-ID'); // PERBAIKAN IDR:
   return 'RM ' + fmtAngkaAdmin(val, 'MYR'); // PERBAIKAN IDR:
 } // PERBAIKAN IDR:
+var KURS_RM_RP = (typeof window !== 'undefined' && Number(window.KURS_RM_RP) > 0) ? Number(window.KURS_RM_RP) : 3000;
+function hargaTampilAdmin(hargaPaket, hargaTampilanField, mataUang){
+  if(hargaTampilanField !== undefined && hargaTampilanField !== null && hargaTampilanField !== '' && !isNaN(Number(hargaTampilanField))){
+    return Number(hargaTampilanField);
+  }
+  var cur = String(mataUang || 'MYR').trim().toUpperCase();
+  var rm = Number(hargaPaket) || 0;
+  return (cur === 'IDR' || cur === 'RP') ? Math.round(rm * KURS_RM_RP) : rm;
+}
 function setPesan(msg, isOk){
   var el = document.getElementById('pesan');
   if(!el) return;
@@ -528,7 +537,7 @@ function renderDetailToko(data){
   var riwayatBayarHtml = bayaran.length
     ? bayaran.map(function(p){
         var pCur = p.mata_uang || 'MYR'; // PERBAIKAN IDR: mata uang riwayat bayar
-        var pHarga = p.harga_paket_tampilan !== undefined ? Number(p.harga_paket_tampilan) : (pCur === 'IDR' ? Math.round((Number(p.harga_paket) || 0) * 3000) : (Number(p.harga_paket) || 0)); // PERBAIKAN IDR:
+        var pHarga = hargaTampilAdmin(p.harga_paket, p.harga_paket_tampilan, pCur); // PERBAIKAN 4F4: satu rumus KURS_RM_RP
         return '<div class="item" style="margin-top:6px;padding:8px">' +
           '<div class="row" style="justify-content:space-between"><div><b style="font-family:monospace">' + esc(p.nomor_pesanan || '-') + '</b>' + (p.is_cabang ? ' <span class="badge" style="background:#fef3c7;color:#92400e;border:1px solid #fcd34d">CABANG</span>' : '') + ' &bull; ' + esc(formatPaketDisplayAdmin(p.paket || p.jenis_addon || '-', Boolean(p.is_cabang))) + '</div>' + badgeStatusPay(p.status) + '</div>' +
           '<div class="meta">Tipe: ' + esc(p.type) + ' &bull; Paket: ' + esc(fmtHargaAdmin(pHarga, pCur)) + ' &bull; Dibayar: ' + esc(fmtHargaAdmin(p.jumlah_dibayar, pCur)) + ' &bull; Tgl: ' + esc(fmtWaktu(p.diproses_pada || p.created_at)) + '</div>' + // PERBAIKAN IDR: format harga riwayat
@@ -812,7 +821,7 @@ async function loadAiReviewColumns(){
       elLulus.innerHTML = lulusRows.map(function(x){
         var mataUang = x.mata_uang || 'MYR';
         var hargaPaket = Number(x.harga_paket) || 0;
-        var hargaValid = x.harga_paket_tampilan !== undefined ? Number(x.harga_paket_tampilan) : (mataUang === 'IDR' ? Math.round(hargaPaket * 3000) : hargaPaket);
+        var hargaValid = hargaTampilAdmin(hargaPaket, x.harga_paket_tampilan, mataUang);
         var nomAi = x.ai_resit && typeof x.ai_resit.nominal === 'number' ? x.ai_resit.nominal : (Number(x.jumlah_dibayar) || hargaValid);
         var rujukan = x.nomor_rujukan || (x.ai_resit && x.ai_resit.nomor_rujukan) || '-';
         var waktu = x.diproses_pada || (x.ai_resit && x.ai_resit.waktu_dibaca) || x.ai_dibaca_pada || '';
@@ -838,7 +847,7 @@ async function loadAiReviewColumns(){
         var isAddon = x.type === 'addon';
         var mataUang = x.mata_uang || 'MYR';
         var hargaPaket = Number(x.harga_paket) || 0;
-        var hargaValid = x.harga_paket_tampilan !== undefined ? Number(x.harga_paket_tampilan) : (mataUang === 'IDR' ? Math.round(hargaPaket * 3000) : hargaPaket);
+        var hargaValid = hargaTampilAdmin(hargaPaket, x.harga_paket_tampilan, mataUang);
         var nomAiRaw = x.ai_resit && typeof x.ai_resit.nominal === 'number' ? x.ai_resit.nominal : null;
         var curAi = x.ai_resit && x.ai_resit.mata_uang ? x.ai_resit.mata_uang : (mataUang === 'IDR' ? 'Rp' : 'RM');
         var nomAiTxt = nomAiRaw !== null ? fmtHargaAdmin(nomAiRaw, curAi === 'Rp' ? 'IDR' : 'MYR') : 'Tidak terbaca';
@@ -931,7 +940,7 @@ async function loadList(){
     var pDef = tebakPeriodePaket(x.paket, x.tambah_hari);
     var hargaPaket = Number(x.harga_paket) || 0;
     var mataUang = x.mata_uang || 'MYR'; // PERBAIKAN IDR: ambil mata uang transaksi
-    var hargaValid = x.harga_paket_tampilan !== undefined ? Number(x.harga_paket_tampilan) : (mataUang === 'IDR' ? Math.round(hargaPaket * 3000) : hargaPaket); // PERBAIKAN IDR: harga validasi sesuai mata uang
+    var hargaValid = hargaTampilAdmin(hargaPaket, x.harga_paket_tampilan, mataUang); // PERBAIKAN 4F4: satu rumus KURS_RM_RP
     var jumlahBayar = Number(x.jumlah_dibayar) || 0;
     var isVerify = x.status === 'Menunggu Verifikasi';
     var hasProof = Boolean(x.bukti_bayar);
@@ -1051,7 +1060,7 @@ async function loadAddonRequests(){
     var id = ambilId(x);
     var hargaPaket = Number(x.harga_paket) || 0;
     var mataUang = x.mata_uang || 'MYR'; // PERBAIKAN IDR: ambil mata uang transaksi add-on
-    var hargaValid = x.harga_paket_tampilan !== undefined ? Number(x.harga_paket_tampilan) : (mataUang === 'IDR' ? Math.round(hargaPaket * 3000) : hargaPaket); // PERBAIKAN IDR: harga validasi add-on
+    var hargaValid = hargaTampilAdmin(hargaPaket, x.harga_paket_tampilan, mataUang); // PERBAIKAN 4F4: satu rumus KURS_RM_RP
     var jumlahBayar = Number(x.jumlah_dibayar) || 0;
     var isVerify = x.status === 'Menunggu Verifikasi';
     var hasProof = Boolean(x.bukti_bayar);
@@ -1285,7 +1294,7 @@ async function loadPaymentLogs(){
       '<div class="meta">Admin/Pelaku: <b>' + esc(adminWho) + '</b> &bull; Toko: <b>' + esc(l.nama_warung || '-') + '</b> (' + esc(l.kode_warung) + ')</div>' +
       '<div class="meta">' +
         (d.paket ? 'Detail: <b>' + esc(formatPaketDisplayAdmin(d.paket, Boolean(d.is_cabang))) + '</b>' : '') +
-        (d.harga_paket ? ' &bull; Harga: ' + esc(fmtHargaAdmin(d.harga_paket_tampilan !== undefined ? d.harga_paket_tampilan : (d.mata_uang === 'IDR' ? Math.round(Number(d.harga_paket) * 3000) : d.harga_paket), d.mata_uang || 'MYR')) : '') + // PERBAIKAN IDR: format harga log
+        (d.harga_paket ? ' &bull; Harga: ' + esc(fmtHargaAdmin(hargaTampilAdmin(d.harga_paket, d.harga_paket_tampilan, d.mata_uang || 'MYR'), d.mata_uang || 'MYR')) : '') + // PERBAIKAN 4F4: satu rumus KURS_RM_RP
         (d.jumlah_dibayar ? ' &bull; Dibayar: ' + esc(fmtHargaAdmin(d.jumlah_dibayar, d.mata_uang || 'MYR')) : '') + // PERBAIKAN IDR: format dibayar log
         (l.dari || l.ke ? ' &bull; Perubahan: ' + esc(l.dari || '-') + ' &rarr; <b>' + esc(l.ke || '-') + '</b>' : '') +
       '</div>' +

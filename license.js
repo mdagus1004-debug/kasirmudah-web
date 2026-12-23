@@ -656,9 +656,12 @@
 
   window.tierLabel = function(tier){
     var norm = window.normalizeTierWarung ? window.normalizeTierWarung(tier) : String(tier || '').trim().toUpperCase();
+    if(typeof window.formatTierLabelAdmin === 'function'){
+      return window.formatTierLabelAdmin(norm);
+    }
     if(norm === 'TRIAL') return 'Trial';
-    if(norm === 'RM 99') return 'Pro (RM 99)';
-    if(norm === 'RM 59') return 'Business (RM 59)';
-    return 'Starter (RM 29)';
+    if(norm === 'RM 99') return 'Pro';
+    if(norm === 'RM 59') return 'Business';
+    return 'Starter';
   };
 })();

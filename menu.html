@@ -80,7 +80,7 @@
         <span id="judulPesanan" style="font-weight:800;font-size:14.5px" data-i18n="pesanan_meja_saya">Pesanan Meja Saya</span>
         <span class="pesanan-collapse-meta num">
           <span id="statusPesananRingkas" class="muted" style="font-size:11.5px">0 item</span>
-          <b id="totalPesananRingkas">RM 0.00</b>
+          <b id="totalPesananRingkas">-</b>
           <span class="pesanan-arrow">▾</span>
         </span>
       </button>
@@ -88,7 +88,7 @@
         <div id="listPesanan"></div>
         <div id="pajakEstimasiMeja" class="muted num" style="margin-top:8px"></div>
         <div class="num" style="display:flex;justify-content:space-between;margin-top:8px;padding-top:8px;border-top:1px solid var(--line-soft);font-weight:800;font-size:15px">
-          <span data-i18n="total">Total</span><span id="totalPesanan">RM 0.00</span>
+          <span data-i18n="total">Total</span><span id="totalPesanan">-</span>
         </div>
         <div class="muted" id="infoStatusPesanan" style="margin-top:6px" data-i18n="info_status_tunggu">Pesanan dengan status ⏳ akan masuk dapur setelah dikonfirmasi pelayan.</div>
       </div>
@@ -124,7 +124,7 @@
 </div>
 
 <div id="qrCartBar" class="cart-bar">
-  <div class="num"><b id="cartBarCount" style="font-size:14px">0 <span data-i18n="item_label">item</span></b><br><small id="cartBarTotal" style="color:#cbd5e1">RM 0.00</small></div>
+  <div class="num"><b id="cartBarCount" style="font-size:14px">0 <span data-i18n="item_label">item</span></b><br><small id="cartBarTotal" style="color:#cbd5e1">-</small></div>
   <button onclick="bukaQrCart()" data-i18n="kirim_pesanan_bar">Kirim Pesanan →</button>
 </div>
 
@@ -158,14 +158,14 @@
     <input id="qrNamaPemesan" placeholder="Misal: Andi / Baju Merah" data-i18n-ph="nama_pemesan_ph">
     <div id="qrPhoneWrap" style="display:none;margin-top:8px">
       <label for="qrNoHp" data-i18n="hp_loyalty_menu_lbl">No. HP (opsional, untuk kumpul poin loyalty)</label>
-      <input id="qrNoHp" type="tel" inputmode="numeric" placeholder="Contoh: 0123456789" data-i18n-ph="hp_contoh_ph">
+      <input id="qrNoHp" type="tel" inputmode="numeric" placeholder="No. HP">
       <small class="muted" id="qrLoyaltyHint" data-i18n="loyalty_kosongkan_hint">Kosongkan jika tidak ingin kumpul poin.</small>
     </div>
     <div id="qrBayarMetodeWrap">
       <label data-i18n="rencana_bayar_lbl">Rencana Pembayaran</label>
       <select id="qrBayarMetode" onchange="toggleQrPaymentBox()">
         <option value="Bayar di Kasir" data-i18n="bayar_di_kasir">Bayar di Kasir (setelah makan)</option>
-        <option id="optKlaimNonTunai" value="Klaim QR/Transfer" data-i18n="klaim_qris">Sudah Scan QR / Transfer (Cek Pelayan)</option>
+        <option id="optKlaimNonTunai" value="Klaim QR/Transfer">Sudah Scan / Transfer (Cek Pelayan)</option>
       </select>
       <div id="qrPayInline" class="bayar-box" style="margin-top:8px">
         <img id="imgQRInline" src="" alt="QR Bayar" referrerpolicy="no-referrer">
@@ -192,7 +192,7 @@
     </div>
 
     <div id="dynPayBody" style="display:none">
-      <div id="dynPayAmount" class="num" style="font-size:30px;font-weight:800;letter-spacing:-0.02em;margin:4px 0">RM 0.00</div>
+      <div id="dynPayAmount" class="num" style="font-size:30px;font-weight:800;letter-spacing:-0.02em;margin:4px 0">-</div>
       <div id="dynPayCountdown" class="num-mono" style="display:inline-block;margin:6px 0 12px;padding:4px 10px;border-radius:8px;background:var(--surface-subtle);border:1px solid var(--line);font-size:14px;font-weight:700">15:00</div>
 
       <div id="dynPayQrisWrap" style="display:none;margin:8px auto">
@@ -636,9 +636,17 @@ function terapkanDindingNegaraMenu(negaraKode){
     infoEl.textContent = TT('bayar_info_menu_dyn_pre','Tunjukkan ke kasir setelah makan, atau scan QR jika bayar via') + ' ' + nt + '/' + TT('transfer','Transfer') + '.';
   }
   let optEl = document.getElementById('optKlaimNonTunai');
-  if(optEl && nt){
-    optEl.value = 'Klaim ' + nt + '/Transfer';
-    optEl.textContent = TT('klaim_qris_dyn_pre','Sudah Scan') + ' ' + nt + ' / ' + TT('transfer','Transfer') + ' (' + TT('cek_pelayan_short','Cek Pelayan') + ')';
+  if(optEl){
+    if(nt){
+      optEl.value = 'Klaim ' + nt + '/Transfer';
+      optEl.textContent = TT('klaim_qris_dyn_pre','Sudah Scan') + ' ' + nt + ' / ' + TT('transfer','Transfer') + ' (' + TT('cek_pelayan_short','Cek Pelayan') + ')';
+    } else {
+      optEl.textContent = TT('klaim_qris','Sudah Scan / Transfer (Cek Pelayan)');
+    }
+  }
+  let hpEl = document.getElementById('qrNoHp');
+  if(hpEl && cfg && cfg.contoh_hp){
+    hpEl.placeholder = TT('contoh_prefix','Contoh:') + ' ' + cfg.contoh_hp;
   }
 }
 async function cekStatusCaraAPublic(){
@@ -737,6 +745,7 @@ async function setLang(l){
   }
   document.querySelectorAll('.store-lang button').forEach(b=>b.classList.remove('on'));
   let b=document.getElementById('btn-'+l); if(b) b.classList.add('on');
+  terapkanDindingNegaraMenu();
   renderMenu(); renderPesanan();
 }
 function toggleSembunyi(){ sembunyiHabis=!sembunyiHabis; document.getElementById('btnSembunyi').innerText=sembunyiHabis ? TT('sembunyi_habis_on','Sembunyikan Habis: ON') : TT('sembunyi_habis_off','Sembunyikan Habis: OFF'); renderMenu(); }
@@ -928,7 +937,8 @@ function renderQrCartModal(){
   listEl.innerHTML = qrCart.map((x, i) => '<div class="cart-item"><div class="cart-top"><div><b>' + esc(x.nama) + (x.varian ? ' <span class="tag varian">' + esc(x.varian) + '</span>' : '') + '</b><br><small class="num">' + FM(x.harga * x.qty) + '</small></div><div style="display:flex;align-items:center;gap:6px"><button class="qty-btn" onclick="ubahQtyQr(' + i + ',-1)">-</button><b class="num">' + x.qty + '</b><button class="qty-btn" onclick="ubahQtyQr(' + i + ',1)">+</button></div></div><input class="catatan-inp" placeholder="' + esc(notePh) + '" value="' + esc(x.catatan || '') + '" oninput="setCatatanQr(' + i + ',this.value)"><div class="qnote-row">' + qNotes.map(qn => '<button type="button" class="qnote-chip" onclick="toggleQuickNoteQr(' + i + ',\'' + escAttr(qn) + '\')">+' + esc(qn) + '</button>').join('') + '</div></div>').join('');
   let sub = qrCart.reduce((a, x) => a + (x.harga * (x.qty || 1)), 0);
   let tipe = (document.getElementById('qrTipeOrder') || {}).value || 'dine';
-  let tx = typeof window.hitungPajakDanService === 'function' ? window.hitungPajakDanService(sub, null, tipe) : { servicePersen:0, serviceNilai:0, pajakPersen:0, pajakLabel:'Pajak Restoran', pajakNilai:0, termasukPajak:false, totalAkhir:sub };
+  let _pjkFbQr = (typeof window.getNegaraConfig === 'function' && window.getNegaraConfig()?.pajak_label) || 'Pajak';
+  let tx = typeof window.hitungPajakDanService === 'function' ? window.hitungPajakDanService(sub, null, tipe) : { servicePersen:0, serviceNilai:0, pajakPersen:0, pajakLabel:_pjkFbQr, pajakNilai:0, termasukPajak:false, totalAkhir:sub };
   let taxParts = [];
   if(tx.serviceNilai > 0) taxParts.push(TT('service_charge','Service') + ' ' + tx.servicePersen + '%: ' + FM(tx.serviceNilai));
   if(tx.pajakNilai > 0) taxParts.push(tx.pajakLabel + ' ' + tx.pajakPersen + '%' + (tx.termasukPajak ? ' (' + TT('ink_label','ink') + ')' : '') + ': ' + FM(tx.pajakNilai));
@@ -1183,7 +1193,8 @@ function renderPesanan(){
     let m=menus.find(x=>x.n===o.menu); let h=o.harga>0?o.harga:(m?hargaAkhir(m):0); let t=h*(o.qty||1); sub+=t;
     return '<div class="item-pesan"><div><b>'+esc(o.menu)+' <span class="num">x'+o.qty+'</span></b>'+(o.varian?' <span class="tag varian">'+esc(o.varian)+'</span>':'')+(o.tipe==='takeaway'?' <span class="tag takeaway">🥡 '+TT('takeaway','Bungkus')+'</span>':'')+(o.catatan?'<br><span class="note-badge">📝 '+esc(o.catatan)+'</span>':'')+'</div><span class="num" style="text-align:right">'+FM(t)+' '+labelStatus(o.status)+'</span></div>';
   }).join('');
-  let tx = typeof window.hitungPajakDanService === 'function' ? window.hitungPajakDanService(sub, null, allTakeaway ? 'takeaway' : 'dine') : { servicePersen:0, serviceNilai:0, pajakPersen:0, pajakLabel:'Pajak Restoran', pajakNilai:0, termasukPajak:false, totalAkhir:sub };
+  let _pjkFbM = (typeof window.getNegaraConfig === 'function' && window.getNegaraConfig()?.pajak_label) || 'Pajak';
+  let tx = typeof window.hitungPajakDanService === 'function' ? window.hitungPajakDanService(sub, null, allTakeaway ? 'takeaway' : 'dine') : { servicePersen:0, serviceNilai:0, pajakPersen:0, pajakLabel:_pjkFbM, pajakNilai:0, termasukPajak:false, totalAkhir:sub };
   let taxEl = document.getElementById('pajakEstimasiMeja');
   if(taxEl){
     let pLines = [];
