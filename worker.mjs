@@ -8748,11 +8748,15 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           try { detailObj = l.detail ? JSON.parse(String(l.detail)) : {}; } catch (_) {}
           return { ...l, detail_obj: detailObj };
         });
-        const shopCurrency = await getShopCurrency(env, kode); // PERBAIKAN IDR: deteksi mata uang toko untuk halaman bayar
+        const [shopCurrency, shopNegaraInfo] = await Promise.all([
+          getShopCurrency(env, kode),
+          getShopNegara(env, kode),
+        ]); // PERBAIKAN IDR & 4F3: deteksi mata uang & negara toko untuk halaman bayar
         return json({
           ok: true,
           kode_warung: kode,
           nama_warung: String(lis.nama_warung || ''),
+          negara: (shopNegaraInfo && shopNegaraInfo.negara) || '', // PERBAIKAN 4F3: kirim negara toko ke halaman perpanjang/tambahan
           mata_uang: shopCurrency, // PERBAIKAN IDR: kirim mata uang toko ke halaman perpanjang/tambahan
           lisensi: sanitizeLicense(lis),
           orders,

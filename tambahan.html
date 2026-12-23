@@ -23,37 +23,39 @@
 
 <div id="payMsg" class="pay-msg"></div>
 
-<div id="rm99Notice" style="display:none;margin-top:12px;padding:10px 12px;border-radius:8px;background:var(--success-bg,#f0fdf4);border:1px solid var(--success-line,#bbf7d0);color:var(--success,#166534);font-size:13px;font-weight:600;text-align:center" data-i18n="tmb_notice_rm99">
-  Paket RM 99 sudah termasuk semua fitur, meja &amp; menu tanpa batas. Anda tetap bisa tambah kuota pelayan, kasir, dan dapur.
+<div id="negaraLisensiNotice" style="display:none;margin-top:10px;padding:10px 12px;border-radius:10px;background:#f8fafc;border:1px solid var(--line);color:var(--muted);font-size:12.5px">Masuk sebagai pemilik atau masukkan Kode Toko terlebih dahulu untuk melihat harga dan instruksi pembayaran sesuai negara warung.</div>
+
+<div id="rm99Notice" style="display:none;margin-top:12px;padding:10px 12px;border-radius:8px;background:var(--success-bg,#f0fdf4);border:1px solid var(--success-line,#bbf7d0);color:var(--success,#166534);font-size:13px;font-weight:600;text-align:center">
+  Paket Pro sudah termasuk semua fitur, meja &amp; menu tanpa batas. Anda tetap bisa tambah kuota pelayan, kasir, dan dapur.
 </div>
 
 <div class="plan-stack" id="addonButtonsWrap">
     <!-- PERBAIKAN IDR: bungkus semua harga add-on dengan span.harga-display -->
     <button class="plan-btn" id="btnAddonPelayan" onclick="ajukan(event, 'pelayan', 1, 'tambah_pelayan', 'RM 10 / bulan', 10)">
-        <span data-i18n="tambah_pelayan">Tambah Kuota Pelayan (+1)</span> <small><span class="harga-display" data-rm="10">RM 10</span> / <span data-i18n="prp_per_bln_short">bln</span></small>
+        <span data-i18n="tambah_pelayan">Tambah Kuota Pelayan (+1)</span> <small><span class="harga-display" data-rm="10">-</span> / <span data-i18n="prp_per_bln_short">bln</span></small>
     </button>
     <button class="plan-btn" id="btnAddonKasir" onclick="ajukan(event, 'kasir', 1, 'tambah_kasir', 'RM 15 / bulan', 15)">
-        <span data-i18n="tambah_kasir">Tambah Kuota Kasir (+1)</span> <small><span class="harga-display" data-rm="15">RM 15</span> / <span data-i18n="prp_per_bln_short">bln</span></small>
+        <span data-i18n="tambah_kasir">Tambah Kuota Kasir (+1)</span> <small><span class="harga-display" data-rm="15">-</span> / <span data-i18n="prp_per_bln_short">bln</span></small>
     </button>
     <button class="plan-btn" id="btnAddonDapur" onclick="ajukan(event, 'dapur', 1, 'tambah_dapur', 'RM 15 / bulan', 15)">
-        <span data-i18n="tambah_dapur">Tambah Kuota Dapur (+1)</span> <small><span class="harga-display" data-rm="15">RM 15</span> / <span data-i18n="prp_per_bln_short">bln</span></small>
+        <span data-i18n="tambah_dapur">Tambah Kuota Dapur (+1)</span> <small><span class="harga-display" data-rm="15">-</span> / <span data-i18n="prp_per_bln_short">bln</span></small>
     </button>
     <button class="plan-btn" id="btnAddonMeja" onclick="ajukan(event, 'meja', 15, 'tambah_meja', 'RM 10 / bulan', 10)">
-        <span data-i18n="tambah_meja">Tambah Kuota Meja (+15)</span> <small><span class="harga-display" data-rm="10">RM 10</span> / <span data-i18n="prp_per_bln_short">bln</span></small>
+        <span data-i18n="tambah_meja">Tambah Kuota Meja (+15)</span> <small><span class="harga-display" data-rm="10">-</span> / <span data-i18n="prp_per_bln_short">bln</span></small>
     </button>
     <button class="plan-btn" id="btnAddonMenu" onclick="ajukan(event, 'menu', 100, 'tmb_btn_menu_100', 'RM 5 / bulan', 5)">
-        <span data-i18n="tmb_btn_menu_100">Tambah Menu (+100)</span> <small><span class="harga-display" data-rm="5">RM 5</span> / <span data-i18n="prp_per_bln_short">bln</span></small>
+        <span data-i18n="tmb_btn_menu_100">Tambah Menu (+100)</span> <small><span class="harga-display" data-rm="5">-</span> / <span data-i18n="prp_per_bln_short">bln</span></small>
     </button>
     <button class="plan-btn" id="btnAddonKatalog" onclick="ajukan(event, 'katalog', 1, 'tmb_btn_aktifkan_katalog', 'RM 25 / bulan', 25)">
-        <span data-i18n="tmb_btn_aktifkan_katalog">Aktifkan Katalog</span> <small><span class="harga-display" data-rm="25">RM 25</span> / <span data-i18n="prp_per_bln_short">bln</span></small>
+        <span data-i18n="tmb_btn_aktifkan_katalog">Aktifkan Katalog</span> <small><span class="harga-display" data-rm="25">-</span> / <span data-i18n="prp_per_bln_short">bln</span></small>
     </button>
     <button class="plan-btn" id="btnAddonGrow" onclick="ajukan(event, 'grow', 1, 'tmb_btn_grow', 'RM 15 / bulan', 15)">
-        <span data-i18n="tmb_btn_grow">Fitur Grow + SELECT</span> <small><span class="harga-display" data-rm="15">RM 15</span> / <span data-i18n="prp_per_bln_short">bln</span></small>
+        <span data-i18n="tmb_btn_grow">Fitur Grow + SELECT</span> <small><span class="harga-display" data-rm="15">-</span> / <span data-i18n="prp_per_bln_short">bln</span></small>
     </button>
 </div>
 
-<p id="katalogNotice" class="muted" style="display:none;text-align:center;margin-top:8px;font-size:12px" data-i18n="tmb_notice_katalog">
-  Katalog hanya tersedia sebagai add-on untuk paket RM 59.
+<p id="katalogNotice" class="muted" style="display:none;text-align:center;margin-top:8px;font-size:12px">
+  Katalog hanya tersedia sebagai add-on untuk paket Business.
 </p>
 </div>
 
@@ -85,7 +87,7 @@
   <label class="field-lbl" for="ordPaket" data-i18n="byr_addon_dipilih">Add-on Dipilih</label>
   <input id="ordPaket" readonly style="background:#f3f4f6">
   <!-- PERBAIKAN IDR: tambah id labelMataUangJumlah -->
-  <label class="field-lbl" id="labelMataUangJumlah" for="ordJumlah">Jumlah yang Harus Dibayar (RM)</label>
+  <label class="field-lbl" id="labelMataUangJumlah" for="ordJumlah">Jumlah yang Harus Dibayar</label>
   <input id="ordJumlah" type="number" readonly style="background:#f3f4f6;font-family:var(--font-mono);font-weight:700">
   <hr class="proof-divider">
   <div class="upload-criteria" data-i18n="byr_upload_criteria">Screenshot resit transfer, pastikan terlihat: nominal, tanggal, nama penerima, dan nomor rujukan.</div>
@@ -141,6 +143,16 @@ var PERIODE_AKTIF = 'bulanan';
 var KATALOG_AKTIF_LOKAL = false;
 var GROW_AKTIF_LOKAL = false;
 
+function _labelTierTanpaBocoran(tier){
+  var t = String(tier || '').trim().toUpperCase();
+  if(CURRENCY === 'MYR') return t || 'RM 29';
+  if(t === 'RM 29') return 'Starter';
+  if(t === 'RM 59') return 'Business';
+  if(t === 'RM 99') return 'Pro';
+  if(t === 'TRIAL') return 'TRIAL';
+  return t || '-';
+}
+
 function terapkanAturanTierTambahan(tier, periode, lisOpt){
   TIER_AKTIF = (window.normalizeTierWarung ? window.normalizeTierWarung(tier) : (tier || 'RM 29'));
   PERIODE_AKTIF = (window.normalizePeriodeWarung ? window.normalizePeriodeWarung(periode) : (periode || 'bulanan'));
@@ -155,7 +167,11 @@ function terapkanAturanTierTambahan(tier, periode, lisOpt){
     GROW_AKTIF_LOKAL = (TIER_AKTIF === 'RM 99' || TIER_AKTIF === 'TRIAL');
   }
   var info = document.getElementById('tierInfoBox');
-  if(info) info.textContent = TT('tmb_paket_aktif_lbl', 'Paket aktif:') + ' ' + TIER_AKTIF + ' (' + (PERIODE_AKTIF === 'tahunan' ? TT('prp_tahunan', 'Tahunan') : TT('prp_bulanan', 'Bulanan')) + ')';
+  if(info){
+    info.textContent = CURRENCY
+      ? (TT('tmb_paket_aktif_lbl', 'Paket aktif:') + ' ' + _labelTierTanpaBocoran(TIER_AKTIF) + ' (' + (PERIODE_AKTIF === 'tahunan' ? TT('prp_tahunan', 'Tahunan') : TT('prp_bulanan', 'Bulanan')) + ')')
+      : TT('tmb_memeriksa_paket', 'Memeriksa paket...');
+  }
   var wrap = document.getElementById('addonButtonsWrap');
   var rm99Notice = document.getElementById('rm99Notice');
   var btnPelayan = document.getElementById('btnAddonPelayan');
@@ -166,6 +182,11 @@ function terapkanAturanTierTambahan(tier, periode, lisOpt){
   var btnKat = document.getElementById('btnAddonKatalog');
   var btnGrow = document.getElementById('btnAddonGrow');
   var katNotice = document.getElementById('katalogNotice');
+  if(katNotice){
+    katNotice.textContent = CURRENCY === 'MYR'
+      ? TT('tmb_notice_katalog', 'Katalog hanya tersedia sebagai add-on untuk paket RM 59.')
+      : 'Katalog hanya tersedia sebagai add-on untuk paket Business.';
+  }
   if(TIER_AKTIF === 'TRIAL'){
     if(wrap) wrap.style.display = 'none';
     if(btnPelayan) btnPelayan.style.display = 'none';
@@ -190,7 +211,9 @@ function terapkanAturanTierTambahan(tier, periode, lisOpt){
     if(btnKat) btnKat.style.display = 'none';
     if(btnGrow) btnGrow.style.display = 'none';
     if(rm99Notice){
-      rm99Notice.textContent = TT('tmb_notice_rm99', 'Paket RM 99 sudah termasuk semua fitur, meja & menu tanpa batas. Anda tetap bisa tambah kuota pelayan, kasir, dan dapur.');
+      rm99Notice.textContent = CURRENCY === 'MYR'
+        ? TT('tmb_notice_rm99', 'Paket RM 99 sudah termasuk semua fitur, meja & menu tanpa batas. Anda tetap bisa tambah kuota pelayan, kasir, dan dapur.')
+        : 'Paket Pro sudah termasuk semua fitur, meja & menu tanpa batas. Anda tetap bisa tambah kuota pelayan, kasir, dan dapur.';
       rm99Notice.style.display = 'block';
     }
     if(katNotice) katNotice.style.display = 'none';
@@ -254,12 +277,12 @@ async function ajukan(event, jenisDb, jumlah, labelKey, hargaLabel, hargaRmArg){
     return;
   }
   if(TIER_AKTIF === 'RM 99' && !isQuotaAddon){
-    setMsg(TT('kat_pro_semua_fitur', 'Paket RM 99 sudah termasuk semua fitur.'), true);
+    setMsg(CURRENCY === 'MYR' ? TT('kat_pro_semua_fitur', 'Paket RM 99 sudah termasuk semua fitur.') : 'Paket Pro sudah termasuk semua fitur.', true);
     return;
   }
   if(jenisNorm === 'katalog'){
     if(TIER_AKTIF !== 'RM 59'){
-      setMsg(TT('tmb_katalog_hanya_rm59', 'Fitur Katalog hanya tersedia sebagai add-on untuk paket RM 59.'), true);
+      setMsg(CURRENCY === 'MYR' ? TT('tmb_katalog_hanya_rm59', 'Fitur Katalog hanya tersedia sebagai add-on untuk paket RM 59.') : 'Fitur Katalog hanya tersedia sebagai add-on untuk paket Business.', true);
       return;
     }
     if(KATALOG_AKTIF_LOKAL){
@@ -269,7 +292,7 @@ async function ajukan(event, jenisDb, jumlah, labelKey, hargaLabel, hargaRmArg){
   }
   if(jenisNorm === 'grow'){
     if(TIER_AKTIF !== 'RM 29' && TIER_AKTIF !== 'RM 59'){
-      setMsg(TT('tmb_grow_termasuk_a', 'Fitur Grow sudah termasuk di paket') + ' ' + TIER_AKTIF + '.', true);
+      setMsg(TT('tmb_grow_termasuk_a', 'Fitur Grow sudah termasuk di paket') + ' ' + _labelTierTanpaBocoran(TIER_AKTIF) + '.', true);
       return;
     }
     if(GROW_AKTIF_LOKAL){

@@ -79,6 +79,14 @@ function getMetodeNonTunaiForNegara(negaraKode) {
   return NEGARA_PRESETS[norm].metode_non_tunai || '';
 }
 
+function isEinvoiceJenisAllowedForNegara(jenis, negaraKode) {
+  const norm = normalizeNegaraKode(negaraKode);
+  if (!norm || !NEGARA_PRESETS[norm]) return false;
+  const j = String(jenis || '').trim().toLowerCase();
+  if (!j) return false;
+  return j === String(NEGARA_PRESETS[norm].einvoice_jenis || '').toLowerCase();
+}
+
 function isPaymentMethodAllowedForNegara(metode, negaraKode) {
   const norm = normalizeNegaraKode(negaraKode);
   if (!norm || !NEGARA_PRESETS[norm]) return false;
@@ -1003,6 +1011,7 @@ export {
   isTimezoneAllowedForNegara,
   isPajakModeAllowedForNegara,
   getMetodeNonTunaiForNegara,
+  isEinvoiceJenisAllowedForNegara,
   isPaymentMethodAllowedForNegara,
   buildNewShopSettingsEntries,
   buildNewShopSettingsInsertStmts,

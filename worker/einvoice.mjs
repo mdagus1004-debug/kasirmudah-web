@@ -4,7 +4,7 @@
 import { makeRowIdSafe, formatYmdInTz, localWallTimeToUtcIso, parseJsonSafe, roundSen } from './helpers.mjs';
 import { d1All, d1First, d1Run } from './d1.mjs';
 import { getActorFromAuth } from './auth.mjs';
-import { getShopNegara, getShopTimezone, getShopCurrency } from './toko.mjs';
+import { getShopNegara, getShopTimezone, getShopCurrency, isEinvoiceJenisAllowedForNegara } from './toko.mjs';
 import { validateMalaysiaTin, validateIndonesiaNpwp, ensureMyInvoisTables } from './einvoice-myinvois.mjs';
 
 const MY_EINVOICE_THRESHOLD_SEN = 1000000; // RM 10.000,00 (di atas RM 10.000 wajib e-Invoice)
@@ -297,42 +297,96 @@ async function handleEinvoiceConfigGet(env, auth) {
 async function handleEinvoiceConfigSave(env, auth, body = {}) {
   const cleanKode = auth.kode;
   const negaraInfo = await getShopNegara(env, cleanKode);
+  const reqJenis = sanitizeText(body?.jenis ?? body?.template ?? body?.einvoice_jenis, 40).toLowerCase();
+  if (reqJenis && !isEinvoiceJenisAllowedForNegara(reqJenis, negaraInfo.negara)) {
+    return {
+      ok: false,
+      status: 400,
+      code: 'EINVOICE_NEGARA_MISMATCH',
+      error: `Jenis e-Invoice "${reqJenis}" tidak diizinkan untuk warung ${negaraInfo.negara}.`,
+    };
+  }
+
+  const incomingMy = (body?.my && typeof body.my === 'object') ? body.my : null;
+  const incomingId = (body?.id && typeof body.id === 'object') ? body.id : null;
+  const hasNonEmptyMyFields = Boolean(
+    (incomingMy && (
+      sanitizeText(incomingMy.tin, 40) ||
+      sanitizeText(incomingMy.ssm_brn ?? incomingMy.ssm ?? incomingMy.brn, 40) ||
+      sanitizeText(incomingMy.sst_no ?? incomingMy.sst, 40) ||
+      sanitizeText(incomingMy.msic_code ?? incomingMy.msic, 20) ||
+      sanitizeText(incomingMy.business_activity_desc ?? incomingMy.business_activity ?? incomingMy.keterangan_usaha, 200) ||
+      sanitizeText(incomingMy.alamat ?? incomingMy.supplier_address ?? incomingMy.address, 250)
+    )) ||
+    sanitizeText(body?.tin, 40) ||
+    sanitizeText(body?.ssm_brn, 40) ||
+    sanitizeText(body?.sst_no, 40) ||
+    sanitizeText(body?.msic_code, 20) ||
+    sanitizeText(body?.business_activity_desc, 200)
+  );
+  const hasNonEmptyIdFields = Boolean(
+    (incomingId && (
+      sanitizeText(incomingId.npwp, 40) ||
+      incomingId.pkp === true || incomingId.pkp === 1 || incomingId.pkp === '1' || incomingId.pkp === 'true'
+    )) ||
+    sanitizeText(body?.npwp, 40) ||
+    body?.pkp === true || body?.pkp === 1 || body?.pkp === '1' || body?.pkp === 'true'
+  );
+
+  if (negaraInfo.negara === 'ID' && hasNonEmptyMyFields) {
+    return {
+      ok: false,
+      status: 400,
+      code: 'EINVOICE_NEGARA_MISMATCH',
+      error: 'Konfigurasi e-Invoice Malaysia (MyInvois) tidak diizinkan untuk warung Indonesia (ID).',
+    };
+  }
+  if (negaraInfo.negara === 'MY' && hasNonEmptyIdFields) {
+    return {
+      ok: false,
+      status: 400,
+      code: 'EINVOICE_NEGARA_MISMATCH',
+      error: 'Konfigurasi e-Invoice Indonesia (Coretax) tidak diizinkan untuk warung Malaysia (MY).',
+    };
+  }
+
   const prevRow = await d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', [EINVOICE_PAJAK_PREFIX + cleanKode]).catch(() => null);
   const prevParsed = prevRow && prevRow.value ? parseJsonSafe(prevRow.value, {}) : {};
   const prevNorm = normalizePajakIdentitas(prevParsed);
 
-  const incomingMy = (body?.my && typeof body.my === 'object') ? body.my : null;
-  const incomingId = (body?.id && typeof body.id === 'object') ? body.id : null;
-
   const nextObj = {
-    my: incomingMy ? {
-      tin: sanitizeText(incomingMy.tin, 40),
-      ssm_brn: sanitizeText(incomingMy.ssm_brn ?? incomingMy.ssm ?? incomingMy.brn, 40),
-      sst_no: sanitizeText(incomingMy.sst_no ?? incomingMy.sst, 40),
-      msic_code: (incomingMy.msic_code !== undefined || incomingMy.msic !== undefined)
-        ? sanitizeText(incomingMy.msic_code ?? incomingMy.msic, 20)
-        : prevNorm.my.msic_code,
-      business_activity_desc: (incomingMy.business_activity_desc !== undefined || incomingMy.business_activity !== undefined || incomingMy.keterangan_usaha !== undefined)
-        ? sanitizeText(incomingMy.business_activity_desc ?? incomingMy.business_activity ?? incomingMy.keterangan_usaha, 200)
-        : prevNorm.my.business_activity_desc,
-      alamat: (incomingMy.alamat !== undefined || incomingMy.supplier_address !== undefined || incomingMy.address !== undefined)
-        ? sanitizeText(incomingMy.alamat ?? incomingMy.supplier_address ?? incomingMy.address, 250)
-        : prevNorm.my.alamat,
-    } : {
-      tin: body?.tin !== undefined ? sanitizeText(body.tin, 40) : prevNorm.my.tin,
-      ssm_brn: body?.ssm_brn !== undefined ? sanitizeText(body.ssm_brn, 40) : prevNorm.my.ssm_brn,
-      sst_no: body?.sst_no !== undefined ? sanitizeText(body.sst_no, 40) : prevNorm.my.sst_no,
-      msic_code: body?.msic_code !== undefined ? sanitizeText(body.msic_code, 20) : prevNorm.my.msic_code,
-      business_activity_desc: body?.business_activity_desc !== undefined ? sanitizeText(body.business_activity_desc, 200) : prevNorm.my.business_activity_desc,
-      alamat: body?.alamat !== undefined ? sanitizeText(body.alamat, 250) : prevNorm.my.alamat,
-    },
-    id: incomingId ? {
-      npwp: sanitizeText(incomingId.npwp, 40),
-      pkp: Boolean(incomingId.pkp === true || incomingId.pkp === 1 || incomingId.pkp === '1' || incomingId.pkp === 'true'),
-    } : {
-      npwp: body?.npwp !== undefined ? sanitizeText(body.npwp, 40) : prevNorm.id.npwp,
-      pkp: body?.pkp !== undefined ? Boolean(body.pkp === true || body.pkp === 1 || body.pkp === '1' || body.pkp === 'true') : prevNorm.id.pkp,
-    },
+    my: negaraInfo.negara === 'MY'
+      ? (incomingMy ? {
+          tin: sanitizeText(incomingMy.tin, 40),
+          ssm_brn: sanitizeText(incomingMy.ssm_brn ?? incomingMy.ssm ?? incomingMy.brn, 40),
+          sst_no: sanitizeText(incomingMy.sst_no ?? incomingMy.sst, 40),
+          msic_code: (incomingMy.msic_code !== undefined || incomingMy.msic !== undefined)
+            ? sanitizeText(incomingMy.msic_code ?? incomingMy.msic, 20)
+            : prevNorm.my.msic_code,
+          business_activity_desc: (incomingMy.business_activity_desc !== undefined || incomingMy.business_activity !== undefined || incomingMy.keterangan_usaha !== undefined)
+            ? sanitizeText(incomingMy.business_activity_desc ?? incomingMy.business_activity ?? incomingMy.keterangan_usaha, 200)
+            : prevNorm.my.business_activity_desc,
+          alamat: (incomingMy.alamat !== undefined || incomingMy.supplier_address !== undefined || incomingMy.address !== undefined)
+            ? sanitizeText(incomingMy.alamat ?? incomingMy.supplier_address ?? incomingMy.address, 250)
+            : prevNorm.my.alamat,
+        } : {
+          tin: body?.tin !== undefined ? sanitizeText(body.tin, 40) : prevNorm.my.tin,
+          ssm_brn: body?.ssm_brn !== undefined ? sanitizeText(body.ssm_brn, 40) : prevNorm.my.ssm_brn,
+          sst_no: body?.sst_no !== undefined ? sanitizeText(body.sst_no, 40) : prevNorm.my.sst_no,
+          msic_code: body?.msic_code !== undefined ? sanitizeText(body.msic_code, 20) : prevNorm.my.msic_code,
+          business_activity_desc: body?.business_activity_desc !== undefined ? sanitizeText(body.business_activity_desc, 200) : prevNorm.my.business_activity_desc,
+          alamat: body?.alamat !== undefined ? sanitizeText(body.alamat, 250) : prevNorm.my.alamat,
+        })
+      : prevNorm.my,
+    id: negaraInfo.negara === 'ID'
+      ? (incomingId ? {
+          npwp: sanitizeText(incomingId.npwp, 40),
+          pkp: Boolean(incomingId.pkp === true || incomingId.pkp === 1 || incomingId.pkp === '1' || incomingId.pkp === 'true'),
+        } : {
+          npwp: body?.npwp !== undefined ? sanitizeText(body.npwp, 40) : prevNorm.id.npwp,
+          pkp: body?.pkp !== undefined ? Boolean(body.pkp === true || body.pkp === 1 || body.pkp === '1' || body.pkp === 'true') : prevNorm.id.pkp,
+        })
+      : prevNorm.id,
     updated_at: new Date().toISOString(),
   };
 
@@ -803,6 +857,16 @@ async function handleEinvoiceExportTemplateCsv(env, auth, body = {}) {
     d1First(env, 'licenses', 'SELECT nama_warung, email_pembeli FROM licenses WHERE kode_warung = ? LIMIT 1', [cleanKode]).catch(() => null),
     d1First(env, 'pengaturan', 'SELECT no_wa FROM pengaturan WHERE kedai = ? LIMIT 1', [cleanKode]).catch(() => null),
   ]);
+
+  const reqTpl = sanitizeText(body?.template ?? body?.jenis ?? body?.einvoice_jenis, 40).toLowerCase();
+  if (reqTpl && !isEinvoiceJenisAllowedForNegara(reqTpl, negaraInfo.negara)) {
+    return {
+      ok: false,
+      status: 400,
+      code: 'EINVOICE_NEGARA_MISMATCH',
+      error: `Templat e-Invoice "${reqTpl}" tidak diizinkan untuk warung ${negaraInfo.negara}.`,
+    };
+  }
 
   const todayYmd = formatYmdInTz(new Date(), tz);
   const monthStart = todayYmd.slice(0, 7) + '-01';

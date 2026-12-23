@@ -12537,6 +12537,7 @@ async function testAturanAddonPerTier() {
   ctx.setKodeWarung('KM-ADD-29');
   ctx.localStorage.setItem('km_email', 'bos@test.com');
   loadScript(ctx, 'bayar-lisensi.js');
+  ctx.setMataUangAktif('MYR');
   // Jalankan hanya definisi fungsi (hindari IIFE async load awal)
   const cutIdx = inlineJs.indexOf('(async function(){');
   vm.runInContext(inlineJs.slice(0, cutIdx), ctx);

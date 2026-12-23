@@ -371,7 +371,7 @@ async function handleMyInvoisConfigSave(env, auth, body = {}) {
   const cleanKode = auth.kode;
   const negaraInfo = await getShopNegara(env, cleanKode);
   if (negaraInfo.negara !== 'MY') {
-    return { ok: false, status: 400, error: 'Konfigurasi API MyInvois hanya untuk toko Malaysia (MY).' };
+    return { ok: false, status: 400, code: 'EINVOICE_NEGARA_MISMATCH', error: 'Konfigurasi API MyInvois hanya untuk toko Malaysia (MY).' };
   }
   await ensureMyInvoisTables(env);
   const existing = await loadMyInvoisConfigRow(env, cleanKode);
@@ -453,7 +453,7 @@ async function handleMyInvoisSend(env, auth, body = {}) {
   const cleanKode = auth.kode;
   const negaraInfo = await getShopNegara(env, cleanKode);
   if (negaraInfo.negara !== 'MY') {
-    return { ok: false, status: 400, error: 'Pengiriman API MyInvois hanya tersedia untuk toko Malaysia (MY).' };
+    return { ok: false, status: 400, code: 'EINVOICE_NEGARA_MISMATCH', error: 'Pengiriman API MyInvois hanya tersedia untuk toko Malaysia (MY).' };
   }
   await ensureMyInvoisTables(env);
 

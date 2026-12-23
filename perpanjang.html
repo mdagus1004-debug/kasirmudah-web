@@ -11,22 +11,23 @@
 
 <div id="payMsg" class="pay-msg"></div>
 
+<div id="negaraLisensiNotice" style="display:none;margin-top:10px;padding:10px 12px;border-radius:10px;background:#f8fafc;border:1px solid var(--line);color:var(--muted);font-size:12.5px">Masuk sebagai pemilik atau masukkan Kode Toko terlebih dahulu untuk melihat harga dan instruksi pembayaran sesuai negara warung.</div>
 <div class="plan-section-title" id="planTitleBulanan" data-i18n="prp_sec_bulanan">1. Pilih Paket Bulanan</div>
 <div class="plan-stack" id="planListBulanan">
   <button class="plan-btn" onclick="ajukan('RM 29 Bulanan',30,'RM 29','bulanan')">
     <!-- PERBAIKAN IDR: bungkus harga paket bulanan 29 dengan span.harga-display -->
-    <div class="plan-btn-left"><strong><span data-i18n="prp_paket_starter">Paket Starter</span> <span class="harga-display" data-rm="29">RM 29</span> / <span data-i18n="prp_per_bulan">bulan</span></strong><span data-i18n="prp_fitur_starter">Kasir 1, Pelayan 1, Dapur 2, Meja 15, Menu 100, Laporan Harian Ringkas</span></div>
-    <small><span class="harga-display" data-rm="29">RM 29</span></small>
+    <div class="plan-btn-left"><strong><span data-i18n="prp_paket_starter">Paket Starter</span> <span class="harga-display" data-rm="29">-</span> / <span data-i18n="prp_per_bulan">bulan</span></strong><span data-i18n="prp_fitur_starter">Kasir 1, Pelayan 1, Dapur 2, Meja 15, Menu 100, Laporan Harian Ringkas</span></div>
+    <small><span class="harga-display" data-rm="29">-</span></small>
   </button>
   <button class="plan-btn" onclick="ajukan('RM 59 Bulanan',30,'RM 59','bulanan')">
     <!-- PERBAIKAN IDR: bungkus harga paket bulanan 59 dengan span.harga-display -->
-    <div class="plan-btn-left"><strong><span data-i18n="prp_paket_business">Paket Business</span> <span class="harga-display" data-rm="59">RM 59</span> / <span data-i18n="prp_per_bulan">bulan</span></strong><span data-i18n="prp_fitur_business">Kasir 2, Pelayan 3, Dapur 3, Meja 30, Menu 300, Laporan Lengkap, Target, Shift, Pajak</span></div>
-    <small><span class="harga-display" data-rm="59">RM 59</span></small>
+    <div class="plan-btn-left"><strong><span data-i18n="prp_paket_business">Paket Business</span> <span class="harga-display" data-rm="59">-</span> / <span data-i18n="prp_per_bulan">bulan</span></strong><span data-i18n="prp_fitur_business">Kasir 2, Pelayan 3, Dapur 3, Meja 30, Menu 300, Laporan Lengkap, Target, Shift, Pajak</span></div>
+    <small><span class="harga-display" data-rm="59">-</span></small>
   </button>
   <button class="plan-btn" onclick="ajukan('RM 99 Bulanan',30,'RM 99','bulanan')">
     <!-- PERBAIKAN IDR: bungkus harga paket bulanan 99 dengan span.harga-display -->
-    <div class="plan-btn-left"><strong><span data-i18n="prp_paket_pro">Paket Pro</span> <span class="harga-display" data-rm="99">RM 99</span> / <span data-i18n="prp_per_bulan">bulan</span></strong><span data-i18n="prp_fitur_pro">Kasir 5, Pelayan 10, Dapur 5, Meja Unlimited, Menu Unlimited, Katalog, Laporan Lengkap, Target, Shift, Pajak, Backup, Offline</span></div>
-    <small><span class="harga-display" data-rm="99">RM 99</span></small>
+    <div class="plan-btn-left"><strong><span data-i18n="prp_paket_pro">Paket Pro</span> <span class="harga-display" data-rm="99">-</span> / <span data-i18n="prp_per_bulan">bulan</span></strong><span data-i18n="prp_fitur_pro">Kasir 5, Pelayan 10, Dapur 5, Meja Unlimited, Menu Unlimited, Katalog, Laporan Lengkap, Target, Shift, Pajak, Backup, Offline</span></div>
+    <small><span class="harga-display" data-rm="99">-</span></small>
   </button>
 </div>
 
@@ -35,18 +36,18 @@
 <div class="plan-stack" id="planListTahunan">
   <button class="plan-btn" onclick="ajukan('RM 290 Tahunan (Bayar 10 Dapat 12)',365,'RM 29','tahunan')">
     <!-- PERBAIKAN IDR: bungkus harga paket tahunan 290 dengan span.harga-display -->
-    <div class="plan-btn-left"><strong><span data-i18n="prp_paket_starter">Paket Starter</span> <span class="harga-display" data-rm="290">RM 290</span> / <span data-i18n="prp_per_tahun">tahun</span></strong><span><span data-i18n="prp_bayar_10_12">Bayar 10 Dapat 12</span> &bull; <span data-i18n="prp_fitur_starter">Kasir 1, Pelayan 1, Dapur 2, Meja 15, Menu 100, Laporan Harian Ringkas</span></span></div>
-    <small><span class="harga-display" data-rm="290">RM 290</span></small>
+    <div class="plan-btn-left"><strong><span data-i18n="prp_paket_starter">Paket Starter</span> <span class="harga-display" data-rm="290">-</span> / <span data-i18n="prp_per_tahun">tahun</span></strong><span><span data-i18n="prp_bayar_10_12">Bayar 10 Dapat 12</span> &bull; <span data-i18n="prp_fitur_starter">Kasir 1, Pelayan 1, Dapur 2, Meja 15, Menu 100, Laporan Harian Ringkas</span></span></div>
+    <small><span class="harga-display" data-rm="290">-</span></small>
   </button>
   <button class="plan-btn" onclick="ajukan('RM 590 Tahunan (Bayar 10 Dapat 12)',365,'RM 59','tahunan')">
     <!-- PERBAIKAN IDR: bungkus harga paket tahunan 590 dengan span.harga-display -->
-    <div class="plan-btn-left"><strong><span data-i18n="prp_paket_business">Paket Business</span> <span class="harga-display" data-rm="590">RM 590</span> / <span data-i18n="prp_per_tahun">tahun</span></strong><span><span data-i18n="prp_bayar_10_12">Bayar 10 Dapat 12</span> &bull; <span data-i18n="prp_fitur_business">Kasir 2, Pelayan 3, Dapur 3, Meja 30, Menu 300, Laporan Lengkap, Target, Shift, Pajak</span></span></div>
-    <small><span class="harga-display" data-rm="590">RM 590</span></small>
+    <div class="plan-btn-left"><strong><span data-i18n="prp_paket_business">Paket Business</span> <span class="harga-display" data-rm="590">-</span> / <span data-i18n="prp_per_tahun">tahun</span></strong><span><span data-i18n="prp_bayar_10_12">Bayar 10 Dapat 12</span> &bull; <span data-i18n="prp_fitur_business">Kasir 2, Pelayan 3, Dapur 3, Meja 30, Menu 300, Laporan Lengkap, Target, Shift, Pajak</span></span></div>
+    <small><span class="harga-display" data-rm="590">-</span></small>
   </button>
   <button class="plan-btn" onclick="ajukan('RM 990 Tahunan (Bayar 10 Dapat 12)',365,'RM 99','tahunan')">
     <!-- PERBAIKAN IDR: bungkus harga paket tahunan 990 dengan span.harga-display -->
-    <div class="plan-btn-left"><strong><span data-i18n="prp_paket_pro">Paket Pro</span> <span class="harga-display" data-rm="990">RM 990</span> / <span data-i18n="prp_per_tahun">tahun</span></strong><span><span data-i18n="prp_bayar_10_12">Bayar 10 Dapat 12</span> &bull; <span data-i18n="prp_fitur_pro">Kasir 5, Pelayan 10, Dapur 5, Meja Unlimited, Menu Unlimited, Katalog, Laporan Lengkap, Target, Shift, Pajak, Backup, Offline</span></span></div>
-    <small><span class="harga-display" data-rm="990">RM 990</span></small>
+    <div class="plan-btn-left"><strong><span data-i18n="prp_paket_pro">Paket Pro</span> <span class="harga-display" data-rm="990">-</span> / <span data-i18n="prp_per_tahun">tahun</span></strong><span><span data-i18n="prp_bayar_10_12">Bayar 10 Dapat 12</span> &bull; <span data-i18n="prp_fitur_pro">Kasir 5, Pelayan 10, Dapur 5, Meja Unlimited, Menu Unlimited, Katalog, Laporan Lengkap, Target, Shift, Pajak, Backup, Offline</span></span></div>
+    <small><span class="harga-display" data-rm="990">-</span></small>
   </button>
 </div></div>
 
@@ -78,7 +79,7 @@
   <label class="field-lbl" for="ordPaket" data-i18n="byr_paket_dipilih">Paket Dipilih</label>
   <input id="ordPaket" readonly style="background:#f3f4f6">
   <!-- PERBAIKAN IDR: tambah id labelMataUangJumlah -->
-  <label class="field-lbl" id="labelMataUangJumlah" for="ordJumlah">Jumlah yang Harus Dibayar (RM)</label>
+  <label class="field-lbl" id="labelMataUangJumlah" for="ordJumlah">Jumlah yang Harus Dibayar</label>
   <input id="ordJumlah" type="number" readonly style="background:#f3f4f6;font-family:var(--font-mono);font-weight:700">
   <hr class="proof-divider">
   <div class="upload-criteria" data-i18n="byr_upload_criteria">Screenshot resit transfer, pastikan terlihat: nominal, tanggal, nama penerima, dan nomor rujukan.</div>
@@ -196,6 +197,15 @@ var _isModeCabang = false;
 var _defaultPlanState = null;
 function formatPaketDisplayCabang(paket, isCabang){
   var s = String(paket || '');
+  if(CURRENCY === 'IDR'){
+    return s
+      .replace(/\bRM\s*290\b/gi, 'Starter')
+      .replace(/\bRM\s*590\b/gi, 'Business')
+      .replace(/\bRM\s*990\b/gi, 'Pro')
+      .replace(/\bRM\s*29\b/gi, 'Starter')
+      .replace(/\bRM\s*59\b/gi, 'Business')
+      .replace(/\bRM\s*99\b/gi, 'Pro');
+  }
   if(!isCabang && !/^cabang\s+rm\s*(29|59|99)\b/i.test(s)) return s;
   return s.replace(/\bRM\s*29\b/gi, 'RM 25').replace(/\bRM\s*59\b/gi, 'RM 45').replace(/\bRM\s*99\b/gi, 'RM 75');
 }
@@ -222,9 +232,10 @@ function deteksiModeCabangDariLisensi(lis){
 
 function renderTombolCabang(items, periodeLabel){
   return items.map(function(it){
+    var hargaTxt = CURRENCY ? formatHargaDisplay(it.rm, CURRENCY) : '-';
     return '<button class="plan-btn" onclick="ajukan(\'' + esc(it.paket) + '\',' + it.hari + ',\'' + esc(it.tier) + '\',\'' + esc(it.periode) + '\')">' +
-      '<div class="plan-btn-left"><strong>' + esc(it.nama) + ' <span class="harga-display" data-rm="' + it.rm + '">RM ' + it.rm + '</span> / ' + esc(periodeLabel) + '</strong><span>' + esc(it.fitur) + '</span></div>' +
-      '<small><span class="harga-display" data-rm="' + it.rm + '">RM ' + it.rm + '</span></small>' +
+      '<div class="plan-btn-left"><strong>' + esc(it.nama) + ' <span class="harga-display" data-rm="' + it.rm + '">' + esc(hargaTxt) + '</span> / ' + esc(periodeLabel) + '</strong><span>' + esc(it.fitur) + '</span></div>' +
+      '<small><span class="harga-display" data-rm="' + it.rm + '">' + esc(hargaTxt) + '</span></small>' +
     '</button>';
   }).join('');
 }
@@ -311,7 +322,10 @@ async function muatInfoTokoDanModeCabang(k){
       }else if(tAktif === 'TRIAL'){
         el.textContent = TT('prp_paket_saat_ini', 'Paket saat ini:') + ' ' + TT('prp_trial_14_sisa', 'TRIAL (14 hari gratis) • Sisa:') + ' ' + hitungSisaHari(lis.sampai_tanggal) + ' ' + TT('prp_hari_unit', 'hari') + (lis.sampai_tanggal ? ' • ' + TT('prp_sd', 's/d') + ' ' + lis.sampai_tanggal : '');
       }else{
-        el.textContent = TT('prp_paket_saat_ini', 'Paket saat ini:') + ' ' + (window.tierLabel ? window.tierLabel(tAktif) : tAktif) + ' (' + (lis.periode === 'tahunan' ? TT('prp_tahunan', 'Tahunan') : TT('prp_bulanan', 'Bulanan')) + ')' + (lis.sampai_tanggal ? ' • ' + TT('prp_sd', 's/d') + ' ' + lis.sampai_tanggal : '');
+        var tDisplay = (CURRENCY === 'IDR')
+          ? ({ 'RM 29': 'Starter', 'RM 59': 'Business', 'RM 99': 'Pro' }[tAktif] || tAktif)
+          : (window.tierLabel ? window.tierLabel(tAktif) : tAktif);
+        el.textContent = TT('prp_paket_saat_ini', 'Paket saat ini:') + ' ' + tDisplay + ' (' + (lis.periode === 'tahunan' ? TT('prp_tahunan', 'Tahunan') : TT('prp_bulanan', 'Bulanan')) + ')' + (lis.sampai_tanggal ? ' • ' + TT('prp_sd', 's/d') + ' ' + lis.sampai_tanggal : '');
       }
     }
   }catch(_){

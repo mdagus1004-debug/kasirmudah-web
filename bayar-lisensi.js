@@ -54,17 +54,50 @@ var _prevOrderStatusMap = null;
 var _trackedPendingKeys = {};
 var IDR_MULTIPLIER = 3000; // PERBAIKAN IDR: patokan konversi MYR ke IDR
 var IDR_TIMEZONES = ['Asia/Jakarta', 'Asia/Pontianak', 'Asia/Makassar', 'Asia/Jayapura']; // PERBAIKAN IDR: timezone Indonesia
-var CURRENCY = 'MYR'; // PERBAIKAN IDR: default mata uang MYR
-var CURRENCY_LABEL = 'RM'; // PERBAIKAN IDR: label default mata uang RM
+var NEGARA_LISENSI = ''; // PERBAIKAN 4F3: kosong sampai negara warung diketahui
+var CURRENCY = ''; // PERBAIKAN 4F3: jangan tampilkan RM/Rp sebelum negara warung diketahui
+var CURRENCY_LABEL = ''; // PERBAIKAN 4F3: label mata uang hanya diisi setelah negara diketahui
+
+function parseNegaraLisensi(val){
+  var s = String(val || '').trim();
+  if(!s) return '';
+  if(s.charAt(0) === '{'){
+    try{
+      var obj = JSON.parse(s);
+      s = String((obj && (obj.negara || obj.kode)) || '').trim();
+    }catch(_){ return ''; }
+  }
+  var up = s.toUpperCase();
+  if(up === 'ID' || up === 'IDR' || up === 'RP') return 'ID';
+  if(up === 'MY' || up === 'MYR' || up === 'RM') return 'MY';
+  return '';
+}
+
+function setNegaraLisensi(neg){
+  var norm = parseNegaraLisensi(neg);
+  NEGARA_LISENSI = norm;
+  if(norm === 'ID'){
+    CURRENCY = 'IDR';
+    CURRENCY_LABEL = 'Rp';
+  } else if(norm === 'MY'){
+    CURRENCY = 'MYR';
+    CURRENCY_LABEL = 'RM';
+  } else {
+    CURRENCY = '';
+    CURRENCY_LABEL = '';
+  }
+  return CURRENCY;
+}
 
 function hargaTampilan(hargaRm, mataUang){ // PERBAIKAN IDR: hitung harga tampilan sesuai mata uang
-  var cur = String(mataUang || CURRENCY || 'MYR').toUpperCase(); // PERBAIKAN IDR:
+  var cur = String(mataUang || CURRENCY || '').toUpperCase(); // PERBAIKAN 4F3:
   var rm = Number(hargaRm) || 0; // PERBAIKAN IDR:
   return cur === 'IDR' ? Math.round(rm * IDR_MULTIPLIER) : rm; // PERBAIKAN IDR:
 } // PERBAIKAN IDR:
 
 function formatHargaDisplay(hargaRm, mataUang, hargaKonversi){ // PERBAIKAN IDR: format tampilan harga RM / Rp
-  var cur = String(mataUang || CURRENCY || 'MYR').toUpperCase(); // PERBAIKAN IDR:
+  var cur = String(mataUang || CURRENCY || '').toUpperCase(); // PERBAIKAN 4F3: netral bila negara belum diketahui
+  if(cur !== 'IDR' && cur !== 'MYR') return '-'; // PERBAIKAN 4F3:
   var lbl = cur === 'IDR' ? 'Rp' : 'RM'; // PERBAIKAN IDR:
   var val = (hargaKonversi !== undefined && hargaKonversi !== null && !isNaN(Number(hargaKonversi))) // PERBAIKAN IDR:
     ? Number(hargaKonversi) // PERBAIKAN IDR:
@@ -74,32 +107,64 @@ function formatHargaDisplay(hargaRm, mataUang, hargaKonversi){ // PERBAIKAN IDR:
 } // PERBAIKAN IDR:
 
 function setMataUangAktif(cur){ // PERBAIKAN IDR: set status mata uang aktif
-  CURRENCY = String(cur || 'MYR').toUpperCase() === 'IDR' ? 'IDR' : 'MYR'; // PERBAIKAN IDR:
-  CURRENCY_LABEL = CURRENCY === 'IDR' ? 'Rp' : 'RM'; // PERBAIKAN IDR:
+  var up = String(cur || '').trim().toUpperCase();
+  if(up === 'IDR' || up === 'RP'){
+    setNegaraLisensi('ID');
+  } else if(up === 'MYR' || up === 'RM'){
+    setNegaraLisensi('MY');
+  } else {
+    setNegaraLisensi('');
+  }
 } // PERBAIKAN IDR:
 
 function updateSemuaHargaTampilan(){ // PERBAIKAN IDR: perbarui semua label harga paket & input jumlah
   var els = document.querySelectorAll('.harga-display[data-rm]'); // PERBAIKAN IDR:
   for(var i = 0; i < els.length; i++){ // PERBAIKAN IDR:
     var rm = Number(els[i].getAttribute('data-rm')) || 0; // PERBAIKAN IDR:
-    els[i].textContent = formatHargaDisplay(rm, CURRENCY); // PERBAIKAN IDR:
+    els[i].textContent = CURRENCY ? formatHargaDisplay(rm, CURRENCY) : '-'; // PERBAIKAN 4F3:
   } // PERBAIKAN IDR:
   var lblEl = document.getElementById('labelMataUangJumlah'); // PERBAIKAN IDR:
   if(lblEl){ // PERBAIKAN IDR:
-    var formCurLbl = activeOrder && activeOrder.mata_uang ? (activeOrder.mata_uang === 'IDR' ? 'Rp' : 'RM') : CURRENCY_LABEL; // PERBAIKAN IDR:
-    lblEl.textContent = TT('byr_jumlah_bayar', 'Jumlah yang Harus Dibayar') + ' (' + formCurLbl + ')'; // PERBAIKAN IDR:
+    var formCur = (activeOrder && activeOrder.mata_uang) ? String(activeOrder.mata_uang).toUpperCase() : CURRENCY; // PERBAIKAN 4F3:
+    var formCurLbl = formCur === 'IDR' ? 'Rp' : (formCur === 'MYR' ? 'RM' : ''); // PERBAIKAN 4F3:
+    var baseLbl = TT('byr_jumlah_bayar', 'Jumlah yang Harus Dibayar');
+    lblEl.textContent = formCurLbl ? (baseLbl + ' (' + formCurLbl + ')') : baseLbl; // PERBAIKAN 4F3:
   } // PERBAIKAN IDR:
+  if(!CURRENCY && !activeOrder){
+    var hintEl = document.getElementById('qrScanHint');
+    if(hintEl) hintEl.textContent = '';
+    var recEl = document.getElementById('qrRecipientName');
+    if(recEl) recEl.textContent = '-';
+    var stepRecEl = document.getElementById('qrStepRecipientName');
+    if(stepRecEl) stepRecEl.textContent = '-';
+    var qrImgEl = document.getElementById('qrPayImg');
+    if(qrImgEl){ qrImgEl.src = ''; qrImgEl.alt = TT('byr_qr_alt', 'QR Pembayaran'); }
+  }
+  var noticeEl = document.getElementById('negaraLisensiNotice');
+  if(noticeEl){
+    noticeEl.style.display = CURRENCY ? 'none' : 'block';
+  }
 } // PERBAIKAN IDR:
 
-async function deteksiMataUangToko(){ // PERBAIKAN IDR: deteksi mata uang toko dari timezone/server
+async function deteksiMataUangToko(){ // PERBAIKAN IDR: deteksi mata uang toko dari negara/timezone/server
   var kode = ambilKodeAktif(); // PERBAIKAN IDR:
-  setMataUangAktif('MYR'); // PERBAIKAN IDR:
-  if(!kode) return CURRENCY; // PERBAIKAN IDR:
-  try{ // PERBAIKAN IDR:
-    var tzLocal = localStorage.getItem('km_tz_' + kode) || ''; // PERBAIKAN IDR:
-    if(tzLocal){ // PERBAIKAN IDR:
-      setMataUangAktif(IDR_TIMEZONES.indexOf(tzLocal) !== -1 ? 'IDR' : 'MYR'); // PERBAIKAN IDR:
-    } // PERBAIKAN IDR:
+  setNegaraLisensi(''); // PERBAIKAN 4F3: mulai dari netral sampai negara terdeteksi
+  if(!kode) return ''; // PERBAIKAN 4F3: tanpa kode toko tetap netral
+  try{
+    if(typeof window !== 'undefined' && typeof window.negaraWarungAktif === 'function'){
+      var negHelper = parseNegaraLisensi(window.negaraWarungAktif(kode));
+      if(negHelper) setNegaraLisensi(negHelper);
+    }
+    if(!NEGARA_LISENSI){
+      var negLocal = parseNegaraLisensi(localStorage.getItem('negara_' + kode));
+      if(negLocal) setNegaraLisensi(negLocal);
+    }
+    if(!NEGARA_LISENSI){
+      var tzLocal = localStorage.getItem('km_tz_' + kode) || ''; // PERBAIKAN IDR:
+      if(tzLocal){ // PERBAIKAN IDR:
+        setNegaraLisensi(IDR_TIMEZONES.indexOf(tzLocal) !== -1 ? 'ID' : 'MY'); // PERBAIKAN IDR:
+      } // PERBAIKAN IDR:
+    }
   }catch(_){} // PERBAIKAN IDR:
   try{ // PERBAIKAN IDR:
     var res = await fetch('/api/payment/status', { // PERBAIKAN IDR:
@@ -108,8 +173,12 @@ async function deteksiMataUangToko(){ // PERBAIKAN IDR: deteksi mata uang toko d
       body: JSON.stringify({ kode_warung: kode }) // PERBAIKAN IDR:
     }); // PERBAIKAN IDR:
     var d = await res.json().catch(function(){ return {}; }); // PERBAIKAN IDR:
-    if(res.ok && d && d.mata_uang){ // PERBAIKAN IDR:
-      setMataUangAktif(d.mata_uang); // PERBAIKAN IDR:
+    if(res.ok && d){ // PERBAIKAN 4F3: prioritaskan d.negara lalu d.mata_uang
+      if(d.negara){
+        setNegaraLisensi(d.negara);
+      } else if(d.mata_uang){
+        setMataUangAktif(d.mata_uang);
+      }
     } // PERBAIKAN IDR:
   }catch(_){} // PERBAIKAN IDR:
   return CURRENCY; // PERBAIKAN IDR:
@@ -160,10 +229,13 @@ function setPollNetMsg(txt, isErr){
   el.textContent = txt;
   el.className = 'pay-msg ' + (isErr ? 'err' : 'ok');
 }
+function _tzAktifLisensi(){
+  return NEGARA_LISENSI === 'ID' ? 'Asia/Jakarta' : MY_TIMEZONE;
+}
 function formatJamMY(dateObj){
   try{
     var parts = new Intl.DateTimeFormat('en-GB', {
-      timeZone: MY_TIMEZONE,
+      timeZone: _tzAktifLisensi(),
       hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false
     }).formatToParts(dateObj || new Date());
     var map = {};
@@ -182,15 +254,17 @@ function formatWaktuMY(isoStr){
   var dt = new Date(s);
   if(isNaN(dt.getTime())) return s.slice(0, 16).replace('T', ' ');
   try{
+    var tz = _tzAktifLisensi();
+    var tzLbl = tz === 'Asia/Jakarta' ? 'WIB' : 'MYT';
     var parts = new Intl.DateTimeFormat('en-CA', {
-      timeZone: MY_TIMEZONE,
+      timeZone: tz,
       year: 'numeric', month: '2-digit', day: '2-digit',
       hour: '2-digit', minute: '2-digit', hour12: false
     }).formatToParts(dt);
     var map = {};
     for(var i = 0; i < parts.length; i++) map[parts[i].type] = parts[i].value;
     var hh = map.hour === '24' ? '00' : (map.hour || '00');
-    return (map.year || '') + '-' + (map.month || '') + '-' + (map.day || '') + ' ' + hh + ':' + (map.minute || '00') + ' MYT';
+    return (map.year || '') + '-' + (map.month || '') + '-' + (map.day || '') + ' ' + hh + ':' + (map.minute || '00') + ' ' + tzLbl;
   }catch(_){
     return s.slice(0, 16).replace('T', ' ');
   }
@@ -395,7 +469,21 @@ function tanggalLokalHariIni(){
 }
 
 function terapkanQrPembayaran(mataUang){
-  var isIdr = String(mataUang || CURRENCY || 'MYR').toUpperCase() === 'IDR';
+  var cur = String(mataUang || CURRENCY || '').toUpperCase();
+  var img = document.getElementById('qrPayImg');
+  var hint = document.getElementById('qrScanHint');
+  var rec = document.getElementById('qrRecipientName');
+  var stepRec = document.getElementById('qrStepRecipientName');
+  if(cur !== 'IDR' && cur !== 'MYR'){
+    _currentQrFile = '';
+    _currentQrDownloadName = '';
+    if(img){ img.src = ''; img.alt = TT('byr_qr_alt', 'QR Pembayaran'); }
+    if(hint) hint.textContent = '';
+    if(rec) rec.textContent = '-';
+    if(stepRec) stepRec.textContent = '-';
+    return;
+  }
+  var isIdr = cur === 'IDR';
   var qrSrc = isIdr ? 'dana.png' : 'tng.png';
   var qrAlt = isIdr ? TT('byr_qr_alt', 'QR Pembayaran') + ' DANA' : TT('byr_qr_alt', 'QR Pembayaran') + " Touch 'n Go";
   var namaPenerima = isIdr ? NAMA_PENERIMA_DANA : NAMA_PENERIMA_TNG;
@@ -404,13 +492,9 @@ function terapkanQrPembayaran(mataUang){
     : TT('byr_qr_hint_tng', "Buka Touch 'n Go atau aplikasi bank, scan QR ini. Kalau pakai HP yang sama, simpan QR dulu lalu scan dari galeri.");
   _currentQrFile = qrSrc;
   _currentQrDownloadName = isIdr ? 'QR-DANA-KasirMudah.png' : 'QR-TouchNGo-KasirMudah.png';
-  var img = document.getElementById('qrPayImg');
   if(img){ img.src = qrSrc; img.alt = qrAlt; }
-  var hint = document.getElementById('qrScanHint');
   if(hint) hint.textContent = scanHint;
-  var rec = document.getElementById('qrRecipientName');
   if(rec) rec.textContent = namaPenerima;
-  var stepRec = document.getElementById('qrStepRecipientName');
   if(stepRec) stepRec.textContent = namaPenerima;
 }
 
@@ -685,7 +769,10 @@ async function muatStatusPembayaran(opts){
         writePollBudget(reserveTargets[ri], rb);
       }
     }
-    if(data.mata_uang){ // PERBAIKAN IDR: perbarui tampilan harga bila server mengembalikan mata_uang
+    if(data.negara){ // PERBAIKAN 4F3: sinkronkan negara & mata uang dari server
+      setNegaraLisensi(data.negara);
+      updateSemuaHargaTampilan();
+    } else if(data.mata_uang){ // PERBAIKAN IDR: perbarui tampilan harga bila server mengembalikan mata_uang
       setMataUangAktif(data.mata_uang); // PERBAIKAN IDR:
       updateSemuaHargaTampilan(); // PERBAIKAN IDR:
     } // PERBAIKAN IDR:
@@ -734,7 +821,7 @@ async function muatStatusPembayaran(opts){
     box.innerHTML = orders.map(function(o){
       var oid = o.id || o.$id;
       var oNomor = o.nomor_pesanan || oid;
-      var oCur = o.mata_uang || 'MYR'; // PERBAIKAN IDR: mata uang asli transaksi
+      var oCur = o.mata_uang || CURRENCY || ''; // PERBAIKAN 4F3: mata uang asli transaksi
       var oPaket = formatPaketOrder(o);
       var oHargaStr = formatHargaDisplay(o.harga_paket, oCur, o.harga_paket_tampilan); // PERBAIKAN IDR: format harga per transaksi
       var bdg = readPollBudget(o);

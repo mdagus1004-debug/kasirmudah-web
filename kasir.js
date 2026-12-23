@@ -1285,14 +1285,22 @@ function buatStruk(meja, list, h, bayar, kem, labelExtra, opts){
     t += '! PERINGATAN OFFLINE:\n';
     t += '  Harga per ' + snapLbl + '\n';
   }
-  let isMyWajibLocal = Boolean((opts && opts.einvoiceWajib) || (_einvoiceConfigKasir && _einvoiceConfigKasir.negara === 'MY' && Number(h.totalAkhir) > 10000));
+  let einvNegaraKasir = (_einvoiceConfigKasir && _einvoiceConfigKasir.negara)
+    || (typeof window.negaraWarungAktif === 'function' ? window.negaraWarungAktif(typeof KODE !== 'undefined' ? KODE : '') : '');
+  let isMyWajibLocal = Boolean((opts && opts.einvoiceWajib) || (einvNegaraKasir === 'MY' && Number(h.totalAkhir) > 10000));
   if(isMyWajibLocal || (opts && opts.einvoiceMinta)){
     t += '----------------------------\n';
     if(isMyWajibLocal) t += '! ' + TT('einv_wajib_badge','WAJIB e-INVOICE (> RM10.000)') + '\n';
     if(opts && opts.einvoiceMinta){
       t += '* ' + TT('einv_minta_badge','Diminta') + ': e-Invoice\n';
       if(opts.einvoicePembeli && opts.einvoicePembeli.nama) t += '  ' + opts.einvoicePembeli.nama + '\n';
-      if(opts.einvoicePembeli && opts.einvoicePembeli.tax_id) t += '  ' + (_einvoiceConfigKasir && _einvoiceConfigKasir.negara === 'ID' ? 'NPWP: ' : 'TIN: ') + opts.einvoicePembeli.tax_id + '\n';
+      if(opts.einvoicePembeli && opts.einvoicePembeli.tax_id){
+        let einvInfoStruk = (typeof window.getEinvoiceInfoWarung === 'function')
+          ? window.getEinvoiceInfoWarung(typeof KODE !== 'undefined' ? KODE : '')
+          : null;
+        let taxLblStruk = einvNegaraKasir === 'ID' ? 'NPWP' : (einvNegaraKasir === 'MY' ? 'TIN' : ((einvInfoStruk && einvInfoStruk.taxLabel) || 'ID Pajak'));
+        t += '  ' + taxLblStruk + ': ' + opts.einvoicePembeli.tax_id + '\n';
+      }
     }
   }
   t += '============================\n'; t += '  ' + TT('terima_kasih','Terima kasih atas kunjungan Anda.') + '\n'; return t;
@@ -3181,8 +3189,16 @@ let _einvoiceConfigKasir = null;
 function _terapkanLabelPajakPembeliKasir(){
   let taxEl = document.getElementById('kasirEinvoiceTaxId');
   if(!taxEl) return;
-  let isId = Boolean(_einvoiceConfigKasir && _einvoiceConfigKasir.negara === 'ID');
-  taxEl.placeholder = isId ? TT('einv_pembeli_tax_id','NPWP Pembeli (opsional)') : TT('einv_pembeli_tax_my','TIN Pembeli (opsional)');
+  let neg = (_einvoiceConfigKasir && _einvoiceConfigKasir.negara)
+    || (typeof window.negaraWarungAktif === 'function' ? window.negaraWarungAktif(typeof KODE !== 'undefined' ? KODE : '') : '');
+  let up = String(neg || '').toUpperCase();
+  if(up === 'ID'){
+    taxEl.placeholder = TT('einv_pembeli_tax_id','NPWP Pembeli (opsional)');
+  }else if(up === 'MY'){
+    taxEl.placeholder = TT('einv_pembeli_tax_my','TIN Pembeli (opsional)');
+  }else{
+    taxEl.placeholder = 'ID Pajak Pembeli (opsional)';
+  }
 }
 
 async function muatEinvoiceConfigKasir(){

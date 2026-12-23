@@ -583,10 +583,50 @@
     var cfg = getNegaraConfig(negaraWarungAktif(kodeOverride));
     return (cfg && cfg.metode_non_tunai) ? cfg.metode_non_tunai : '';
   }
+  function getEinvoiceInfoWarung(kodeOverride){
+    var kd = negaraWarungAktif(kodeOverride);
+    var cfg = getNegaraConfig(kd);
+    var jenis = (cfg && cfg.einvoice_jenis) ? String(cfg.einvoice_jenis).toLowerCase() : '';
+    if(jenis === 'coretax'){
+      return {
+        negara: 'ID',
+        jenis: 'coretax',
+        nama: 'Coretax',
+        taxLabel: 'NPWP',
+        taxPlaceholderKey: 'einv_pembeli_tax_id',
+        taxPlaceholderFb: 'NPWP Pembeli (opsional)',
+        helpTitle: 'Panduan Coretax',
+        helpUrl: 'https://coretaxdjp.pajak.go.id'
+      };
+    }
+    if(jenis === 'myinvois'){
+      return {
+        negara: 'MY',
+        jenis: 'myinvois',
+        nama: 'MyInvois',
+        taxLabel: 'TIN',
+        taxPlaceholderKey: 'einv_pembeli_tax_my',
+        taxPlaceholderFb: 'TIN Pembeli (opsional)',
+        helpTitle: 'Panduan MyInvois',
+        helpUrl: 'https://myinvois.hasil.gov.my'
+      };
+    }
+    return {
+      negara: '',
+      jenis: '',
+      nama: 'e-Invoice',
+      taxLabel: 'ID Pajak',
+      taxPlaceholderKey: '',
+      taxPlaceholderFb: 'ID Pajak Pembeli (opsional)',
+      helpTitle: '',
+      helpUrl: ''
+    };
+  }
   window.NEGARA_CONFIG = NEGARA_CONFIG;
   window.negaraWarungAktif = negaraWarungAktif;
   window.getNegaraConfig = getNegaraConfig;
   window.getMetodeNonTunaiWarung = getMetodeNonTunaiWarung;
+  window.getEinvoiceInfoWarung = getEinvoiceInfoWarung;
 
   // ---------- LOCALE TANGGAL/JAM: BAHASA UI + WILAYAH NEGARA WARUNG ----------
   function getWilayahNegaraWarung(kodeOverride){

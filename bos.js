@@ -8817,23 +8817,115 @@ function _myinvoisStatusByStruk(){
   return map;
 }
 
+function _getEinvoiceNegaraBos(){
+  let raw = (einvoiceConfigBos && einvoiceConfigBos.negara)
+    || (myinvoisConfigBos && myinvoisConfigBos.negara)
+    || (typeof window.negaraWarungAktif === 'function' ? window.negaraWarungAktif(KODE) : '')
+    || (typeof NEGARA !== 'undefined' ? NEGARA : '');
+  let up = String(raw || '').trim().toUpperCase();
+  return (up === 'ID' || up === 'MY') ? up : '';
+}
+
 function _isEinvoiceMalaysia(){
-  let neg = (einvoiceConfigBos && einvoiceConfigBos.negara) || (myinvoisConfigBos && myinvoisConfigBos.negara) || (typeof NEGARA !== 'undefined' ? NEGARA : 'MY');
-  return String(neg || '').toUpperCase() !== 'ID';
+  return _getEinvoiceNegaraBos() === 'MY';
+}
+
+function _setLblPh(lblId, inputId, lblKey, lblFb, phKey, phFb){
+  let lbl = document.getElementById(lblId);
+  if(lbl && lblKey) lbl.textContent = TT(lblKey, lblFb || '');
+  let inp = inputId ? document.getElementById(inputId) : null;
+  if(inp && phKey) inp.placeholder = TT(phKey, phFb || '');
+}
+
+function _removeOrClearEl(el){
+  if(!el) return;
+  if(typeof el.remove === 'function') el.remove();
+  else {
+    el.innerHTML = '';
+    el.classList.add('hidden');
+  }
 }
 
 function toggleEinvoiceFieldsByNegara(negara){
-  let isId = String(negara || '').toUpperCase() === 'ID';
+  let up = String(negara || _getEinvoiceNegaraBos() || '').trim().toUpperCase();
+  let isId = up === 'ID';
+  let isMy = up === 'MY';
   let myEl = document.getElementById('einvoiceFieldsMY');
   let idEl = document.getElementById('einvoiceFieldsID');
   let myApiEl = document.getElementById('einvoiceMyInvoisSection');
   let idOnlyEl = document.getElementById('einvoiceIdCsvOnlyNote');
   let subWrap = document.getElementById('myinvoisSubmissionsWrap');
-  if(myEl) myEl.classList.toggle('hidden', isId);
-  if(idEl) idEl.classList.toggle('hidden', !isId);
-  if(myApiEl) myApiEl.classList.toggle('hidden', isId);
-  if(idOnlyEl) idOnlyEl.classList.toggle('hidden', !isId);
-  if(subWrap) subWrap.classList.toggle('hidden', isId);
+  let rekapHint = document.getElementById('einvoiceRekapHint');
+  let tplInfo = document.getElementById('einvoiceTplInfo');
+  let cardSub = document.getElementById('einvoiceCardSub');
+  let helpWrap = document.getElementById('einvoiceHelpLinkWrap');
+  let info = (typeof window.getEinvoiceInfoWarung === 'function')
+    ? window.getEinvoiceInfoWarung(KODE)
+    : (isId
+      ? { negara: 'ID', jenis: 'coretax', nama: 'Coretax', helpTitle: 'Panduan Coretax', helpUrl: 'https://coretaxdjp.pajak.go.id' }
+      : (isMy ? { negara: 'MY', jenis: 'myinvois', nama: 'MyInvois', helpTitle: 'Panduan MyInvois', helpUrl: 'https://myinvois.hasil.gov.my' } : { negara: '', jenis: '', nama: 'e-Invoice', helpTitle: '', helpUrl: '' }));
+
+  if(isId){
+    _removeOrClearEl(myEl);
+    _removeOrClearEl(myApiEl);
+    _removeOrClearEl(subWrap);
+    if(idEl) idEl.classList.remove('hidden');
+    if(idOnlyEl){
+      idOnlyEl.classList.remove('hidden');
+      idOnlyEl.textContent = TT('einv_id_csv_only', 'Indonesia hanya mendukung ekspor CSV templat Coretax (tidak ada kirim API otomatis).');
+    }
+    _setLblPh('lblEinvIdNpwp', 'einvIdNpwp', 'einv_id_npwp', 'NPWP Kedai', 'einv_id_npwp_ph', 'Contoh: 01.234.567.8-012.000');
+    _setLblPh('lblEinvIdPkp', null, 'einv_id_pkp', 'Status PKP (Pengusaha Kena Pajak)');
+    if(cardSub) cardSub.textContent = 'Siap untuk e-Invoice manual (Coretax).';
+    if(rekapHint) rekapHint.textContent = 'CSV siap diunggah manual ke Coretax atau diberikan ke akuntan.';
+    if(tplInfo) tplInfo.textContent = 'Templat CSV resmi Coretax. Kolom tanpa data dibiarkan kosong.';
+    if(helpWrap && info.helpUrl){
+      helpWrap.classList.remove('hidden');
+      helpWrap.innerHTML = `<a href="${escAttr(info.helpUrl)}" target="_blank" rel="noopener noreferrer" style="text-decoration:underline">${esc(info.helpTitle || ('Panduan ' + info.nama))}</a>`;
+    }
+  } else if(isMy){
+    _removeOrClearEl(idEl);
+    _removeOrClearEl(idOnlyEl);
+    if(myEl) myEl.classList.remove('hidden');
+    if(myApiEl) myApiEl.classList.remove('hidden');
+    if(subWrap) subWrap.classList.remove('hidden');
+    _setLblPh('lblEinvMyTin', 'einvMyTin', 'einv_my_tin', 'TIN Kedai (LHDN)', 'einv_my_tin_ph', 'Contoh: C12345678900');
+    _setLblPh('lblEinvMySsm', 'einvMySsm', 'einv_my_ssm', 'No. SSM / BRN', 'einv_my_ssm_ph', 'Contoh: 202001012345');
+    _setLblPh('lblEinvMySst', 'einvMySst', 'einv_my_sst', 'No. SST', 'einv_my_sst_ph', 'Contoh: W10-2401-32000001 (opsional)');
+    _setLblPh('lblEinvMyMsic', 'einvMyMsic', 'einv_my_msic', 'Kode MSIC', 'einv_my_msic_ph', 'Contoh: 56101 (opsional)');
+    _setLblPh('lblEinvMyBidang', 'einvMyBidang', 'einv_my_bidang', 'Keterangan Usaha', 'einv_my_bidang_ph', 'Contoh: Restoran dan kafe (opsional)');
+    _setLblPh('lblEinvMyAlamat', 'einvMyAlamat', 'einv_my_alamat', 'Alamat Toko', 'einv_my_alamat_ph', 'Alamat lengkap kedai untuk CSV (opsional)');
+    let subTitle = document.getElementById('einvoiceSubmissionsTitle');
+    if(subTitle) subTitle.textContent = TT('einv_myinvois_log_judul', 'Riwayat Pengiriman MyInvois');
+    let apiHeading = document.getElementById('einvoiceApiHeading');
+    if(apiHeading) apiHeading.textContent = TT('einv_myinvois_judul', 'API MyInvois (Malaysia)');
+    let apiSub = document.getElementById('einvoiceApiSub');
+    if(apiSub) apiSub.textContent = TT('einv_myinvois_sub', 'Kredensial disimpan terenkripsi dan tidak pernah ditampilkan kembali secara penuh.');
+    _setLblPh('lblMyinvoisMode', null, 'einv_myinvois_mode', 'Mode Lingkungan');
+    _setLblPh('lblMyinvoisTin', 'myinvoisTin', 'einv_my_tin', 'TIN Kedai (LHDN)', 'einv_my_tin_ph', 'Contoh: C12345678900');
+    _setLblPh('lblMyinvoisClientId', 'myinvoisClientId', 'einv_myinvois_client_id', 'Client ID', 'einv_myinvois_client_id_ph', 'Masukkan Client ID MyInvois');
+    _setLblPh('lblMyinvoisClientSecret', 'myinvoisClientSecret', 'einv_myinvois_client_secret', 'Client Secret', 'einv_myinvois_client_secret_ph', 'Masukkan Client Secret MyInvois');
+    let btnMy = document.getElementById('btnSimpanMyInvois');
+    if(btnMy) btnMy.textContent = TT('einv_myinvois_simpan_btn', 'Simpan Kredensial MyInvois');
+    let sigNote = document.getElementById('myinvoisSigNote');
+    if(sigNote && !sigNote.textContent.trim()){
+      sigNote.textContent = TT('einv_myinvois_sig_note', 'Catatan v1.1: Tanda tangan digital dokumen X.509 (.p12/.pfx dari CA berlisensi Malaysia) belum tersedia di server ini. Pengiriman memakai struktur UBL 2.1 v1.0 tanpa tanda tangan palsu.');
+    }
+    if(cardSub) cardSub.textContent = 'Siap untuk e-Invoice manual (MyInvois).';
+    if(rekapHint) rekapHint.textContent = 'CSV siap diunggah manual ke MyInvois atau diberikan ke akuntan.';
+    if(tplInfo) tplInfo.textContent = 'Templat CSV resmi MyInvois. Kolom tanpa data dibiarkan kosong.';
+    if(helpWrap && info.helpUrl){
+      helpWrap.classList.remove('hidden');
+      helpWrap.innerHTML = `<a href="${escAttr(info.helpUrl)}" target="_blank" rel="noopener noreferrer" style="text-decoration:underline">${esc(info.helpTitle || ('Panduan ' + info.nama))}</a>`;
+    }
+  } else {
+    if(myEl) myEl.classList.add('hidden');
+    if(idEl) idEl.classList.add('hidden');
+    if(myApiEl) myApiEl.classList.add('hidden');
+    if(idOnlyEl) idOnlyEl.classList.add('hidden');
+    if(subWrap) subWrap.classList.add('hidden');
+    if(helpWrap) helpWrap.classList.add('hidden');
+  }
 }
 
 async function muatEinvoiceConfigBos(){
@@ -8887,21 +8979,28 @@ async function muatEinvoiceConfigBos(){
 
 async function simpanEinvoicePajakBos(btnEl){
   let btn = resolveActionBtn(btnEl, 'btnSimpanEinvoicePajak');
-  let my = {
-    tin: ((document.getElementById('einvMyTin') || {}).value || '').trim(),
-    ssm_brn: ((document.getElementById('einvMySsm') || {}).value || '').trim(),
-    sst_no: ((document.getElementById('einvMySst') || {}).value || '').trim(),
-    msic_code: ((document.getElementById('einvMyMsic') || {}).value || '').trim(),
-    business_activity_desc: ((document.getElementById('einvMyBidang') || {}).value || '').trim(),
-    alamat: ((document.getElementById('einvMyAlamat') || {}).value || '').trim(),
-  };
-  let id = {
-    npwp: ((document.getElementById('einvIdNpwp') || {}).value || '').trim(),
-    pkp: ((document.getElementById('einvIdPkp') || {}).value || '0') === '1',
-  };
+  let neg = _getEinvoiceNegaraBos();
+  let payload = { kode_warung: KODE };
+  if(neg === 'ID'){
+    payload.jenis = 'coretax';
+    payload.id = {
+      npwp: ((document.getElementById('einvIdNpwp') || {}).value || '').trim(),
+      pkp: ((document.getElementById('einvIdPkp') || {}).value || '0') === '1',
+    };
+  } else {
+    payload.jenis = 'myinvois';
+    payload.my = {
+      tin: ((document.getElementById('einvMyTin') || {}).value || '').trim(),
+      ssm_brn: ((document.getElementById('einvMySsm') || {}).value || '').trim(),
+      sst_no: ((document.getElementById('einvMySst') || {}).value || '').trim(),
+      msic_code: ((document.getElementById('einvMyMsic') || {}).value || '').trim(),
+      business_activity_desc: ((document.getElementById('einvMyBidang') || {}).value || '').trim(),
+      alamat: ((document.getElementById('einvMyAlamat') || {}).value || '').trim(),
+    };
+  }
   setBtnBusy(btn, true, TT('bos_menyimpan', 'Menyimpan...'));
   try{
-    let res = await apiPost('/api/einvoice/config-save', { kode_warung: KODE, my, id });
+    let res = await apiPost('/api/einvoice/config-save', payload);
     if(!res || !res.ok) throw new Error((res && res.error) || TT('gagal', 'Gagal'));
     await muatEinvoiceConfigBos();
     tampilFeedbackBos('success', TT('einv_simpan_ok', 'Data pajak kedai disimpan.'));
@@ -8913,7 +9012,7 @@ async function simpanEinvoicePajakBos(btnEl){
 }
 
 async function muatMyInvoisConfigBos(){
-  if(!KODE) return null;
+  if(!KODE || !_isEinvoiceMalaysia()) return null;
   try{
     let res = await apiPost('/api/einvoice/myinvois-config-get', { kode_warung: KODE });
     if(res && res.ok){
@@ -9078,7 +9177,7 @@ function _renderEinvoiceReceiptListHtml(items, emptyText, isSeparated){
   return items.map(r => {
     let badges = '';
     if(isSeparated){
-      if(r.einvoice_wajib){
+      if(isMy && r.einvoice_wajib){
         badges += ` <span class="tag" style="font-size:10px;background:#fef2f2;color:#b91c1c">${esc(TT('einv_rekap_alasan_wajib', 'Wajib > RM10.000'))}</span>`;
       }
       if(r.einvoice_minta){
@@ -9258,6 +9357,8 @@ async function muatEinvoiceBos(){
   let inpAkhir = document.getElementById('einvoiceTglAkhir');
   if(inpAwal && !inpAwal.value) inpAwal.value = def.awal;
   if(inpAkhir && !inpAkhir.value) inpAkhir.value = def.akhir;
+  let initialNeg = _getEinvoiceNegaraBos();
+  if(initialNeg) toggleEinvoiceFieldsByNegara(initialNeg);
   await Promise.all([
     muatEinvoiceConfigBos(),
     muatEinvoiceReminderBos(),
@@ -9269,6 +9370,7 @@ async function muatEinvoiceBos(){
 }
 
 if(typeof window !== 'undefined'){
+  window.toggleEinvoiceFieldsByNegara = toggleEinvoiceFieldsByNegara;
   window.muatEinvoiceConfigBos = muatEinvoiceConfigBos;
   window.simpanEinvoicePajakBos = simpanEinvoicePajakBos;
   window.muatMyInvoisConfigBos = muatMyInvoisConfigBos;
