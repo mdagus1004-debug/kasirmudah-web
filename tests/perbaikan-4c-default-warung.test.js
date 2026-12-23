@@ -355,13 +355,12 @@ async function main() {
       0
     );
 
-    // 3d. Jalur demo/contoh (seedDemoShopIfEmpty di server.js -> KM-DEMO-2026)
+    // 3d. Jalur demo/contoh (seedDemoShopIfEmpty di worker/toko.mjs, dipakai server.js -> KM-DEMO-2026)
     const authMod = await import(pathToFileURL(path.join(ROOT, 'worker/auth.mjs')).href);
-    const { seedDemoShopIfEmpty } = require(path.join(ROOT, 'server.js'));
     const sqliteDemo = new DatabaseSync(':memory:');
     sqliteDemo.exec(loadFile('schema.sql'));
     const demoDb = makeSqliteD1(sqliteDemo);
-    await seedDemoShopIfEmpty(demoDb, authMod.hashPin);
+    await tokoMod.seedDemoShopIfEmpty(demoDb, authMod.hashPin);
     assertExplicitShopSettings(sqliteDemo, 'KM-DEMO-2026', tokoMod.NEGARA_PRESETS.MY);
 
     // 3e. Jalur seed E2E (scripts/seed-local-e2e.mjs)

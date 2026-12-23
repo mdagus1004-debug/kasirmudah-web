@@ -688,6 +688,110 @@ async function setShopBahasa(env, kode, bahasa) {
   return safe;
 }
 
+async function seedDemoShopIfEmpty(db, hashPin) {
+  const existing = await db.prepare('SELECT id FROM licenses LIMIT 1').first();
+  if (existing) return;
+
+  const now = new Date().toISOString();
+  const expDate = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
+  const kode = 'KM-DEMO-2026';
+  const pinBosHash = await hashPin('1234');
+  const pinKasirHash = await hashPin('2222');
+  const pinPelayanHash = await hashPin('1111');
+  const pinDapurHash = await hashPin('3333');
+
+  await db
+    .prepare(
+      'INSERT INTO licenses (id, kode_warung, nama_warung, email_pembeli, pin_bos, aktif, sampai_tanggal, tier, periode, paket, max_kasir, max_pelayan, max_dapur, max_staf_dapur, max_meja, max_menu, katalog, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    )
+    .bind(
+      'lic_demo_1',
+      kode,
+      'Restoran Demo KasirMudah',
+      'demo@kasirmudah.app',
+      pinBosHash,
+      1,
+      expDate,
+      'TRIAL',
+      'bulanan',
+      '',
+      5,
+      10,
+      5,
+      5,
+      999999,
+      999999,
+      1,
+      now,
+      now
+    )
+    .run();
+
+  await db
+    .prepare('INSERT INTO dapurs (id, kedai, nama, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
+    .bind('dap_demo_1', kode, 'Dapur Utama', now, now)
+    .run();
+  await db
+    .prepare('INSERT INTO dapurs (id, kedai, nama, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
+    .bind('dap_demo_2', kode, 'Minuman', now, now)
+    .run();
+
+  for (let i = 1; i <= 4; i++) {
+    await db
+      .prepare('INSERT INTO mejas (id, kedai, nama, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
+      .bind('mj_demo_' + i, kode, 'Meja ' + i, now, now)
+      .run();
+  }
+
+  const menus = [
+    ['mn_demo_1', 'Nasi Goreng Spesial', 15, 7, 'Dapur Utama', 'Makanan', 50],
+    ['mn_demo_2', 'Ayam Bakar Madu', 18, 9, 'Dapur Utama', 'Makanan', 50],
+    ['mn_demo_3', 'Es Teh Manis', 4, 1, 'Minuman', 'Minuman', 50],
+    ['mn_demo_4', 'Kopi Susu', 7, 2, 'Minuman', 'Minuman', 50],
+  ];
+  const menuBatch = [];
+  for (let idx = 0; idx < menus.length; idx++) {
+    const [id, nama, harga, modal, dapur, kategori, stokAwal] = menus[idx];
+    menuBatch.push(
+      db.prepare(
+        'INSERT INTO menus (id, kedai, nama, harga, modal, dapur, kategori, stok, diskon, foto_url, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+      ).bind(id, kode, nama, harga, modal, dapur, kategori, stokAwal, 0, '', now, now)
+    );
+    if (stokAwal > 0) {
+      menuBatch.push(
+        db.prepare(
+          'INSERT INTO pergerakan_stok (id, kedai, menu_id, bahan_id, jenis, qty, stok_sebelum, stok_sesudah, sebab, ref_jenis, ref_id, oleh_role, oleh_nama, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        ).bind('ps_demo_' + (idx + 1), kode, id, '', 'awal', stokAwal, 0, stokAwal, 'Seed menu demo', 'seed', id, 'system', 'seed', now)
+      );
+    }
+  }
+  await db.batch(menuBatch);
+
+  const stafs = [
+    ['st_demo_1', 'Ani', 'Kasir', pinKasirHash, ''],
+    ['st_demo_2', 'Budi', 'Pelayan', pinPelayanHash, ''],
+    ['st_demo_3', 'Chef Rina', 'Dapur', pinDapurHash, 'Dapur Utama'],
+  ];
+  for (const [id, nama, peran, pin, dapur] of stafs) {
+    await db
+      .prepare('INSERT INTO stafs (id, kedai, nama, peran, pin, dapur, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(id, kode, nama, peran, pin, dapur, now, now)
+      .run();
+  }
+
+  await db
+    .prepare(
+      'INSERT INTO pengaturan (id, kedai, nama_warung, status_buka, no_wa, qr_bayar_url, katalog_aktif, jam_buka, banner_promo, no_rekening, nama_bank, nama_pemilik, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    )
+    .bind('pg_demo_1', kode, 'Restoran Demo KasirMudah', 'Buka', '', '', 1, '08:00 - 22:00', '', '', '', '', now, now)
+    .run();
+
+  const demoSettingsStmts = buildNewShopSettingsInsertStmts({ DB: db }, kode, DEFAULT_SHOP_NEGARA, {}, now);
+  if (demoSettingsStmts.length) {
+    await db.batch(demoSettingsStmts);
+  }
+}
+
 export {
   BACKUP_TIMEZONE,
   MEM_TTL_TZ_MS,
@@ -718,4 +822,5 @@ export {
   normalizeGrowBahasa,
   getShopBahasa,
   setShopBahasa,
+  seedDemoShopIfEmpty,
 };
