@@ -1646,6 +1646,9 @@ function pilihDashTabBos(t){
   document.querySelectorAll('[data-dash-btn]').forEach(function(btn){
     btn.classList.toggle('active', btn.getAttribute('data-dash-btn') === t);
   });
+  if(t === 'einvoice' && typeof window.muatEinvoiceBos === 'function'){
+    window.muatEinvoiceBos();
+  }
 }
 function pilihSettingBos(sg, fromAcc){
   var groups = document.querySelectorAll('.bos-settings-group');
@@ -1666,6 +1669,11 @@ function pilihSettingBos(sg, fromAcc){
   document.querySelectorAll('[data-sg-nav]').forEach(function(btn){
     btn.classList.toggle('active', btn.getAttribute('data-sg-nav') === sg);
   });
+  if(sg === 'pajak' && typeof window.muatEinvoiceConfigBos === 'function'){
+    Promise.resolve(window.muatEinvoiceConfigBos()).then(function(){
+      if(typeof window.muatMyInvoisConfigBos === 'function') window.muatMyInvoisConfigBos();
+    }).catch(function(){});
+  }
 }
 function bukaLainnyaBos(){
   var m = document.getElementById('modalLainnyaBos');

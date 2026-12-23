@@ -146,9 +146,11 @@ test('bos.html dashboard punya 5 sub-tab tanpa nested scroll dan pengaturan puny
   assert.ok(!/class="bos-settings-group[^"]*\bis-open\b/.test(set), 'no settings accordion should start open on mobile');
 
   const bosJs = read('bos.js');
+  const bosEinvoiceJs = read('bos-einvoice.js');
   assert.ok(
-    !/max-height\s*:\s*200px\s*;\s*overflow\s*:\s*auto/i.test(bosJs),
-    'bos.js should not have nested 200px scroll boxes in e-Invoice list'
+    !/max-height\s*:\s*200px\s*;\s*overflow\s*:\s*auto/i.test(bosJs) &&
+    !/max-height\s*:\s*200px\s*;\s*overflow\s*:\s*auto/i.test(bosEinvoiceJs),
+    'bos.js / bos-einvoice.js should not have nested 200px scroll boxes in e-Invoice list'
   );
 });
 

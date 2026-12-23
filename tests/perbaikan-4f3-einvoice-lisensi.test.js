@@ -142,11 +142,8 @@ function makeFakeElement(id) {
 }
 
 function loadBosEinvoiceHelpers(kode, negara) {
-  const bosJs = loadFile('bos.js');
-  const start = bosJs.indexOf('// KESIAPAN E-INVOICE & ADAPTER MYINVOIS (Paket C)');
-  const end = bosJs.indexOf('// SALURAN PENJUALAN MANUAL', start);
-  assert.ok(start > 0 && end > start, 'Blok e-invoice bos.js harus ditemukan');
-  const snippet = bosJs.slice(start, end);
+  const snippet = loadFile('bos-einvoice.js');
+  assert.ok(snippet.includes('// KESIAPAN E-INVOICE & ADAPTER MYINVOIS (Paket C)'), 'Blok e-invoice bos-einvoice.js harus ditemukan');
 
   const elements = new Map();
   const ids = [

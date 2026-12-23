@@ -24,6 +24,7 @@ const CORE = [
   'pelayan.js?v=13.2',
   'dapur.js?v=13.2',
   'bos.js?v=13.4',
+  'bos-einvoice.js?v=13.4',
   'bos-katalog.js?v=13.0',
   'otp.js',
   'manifest.json',
