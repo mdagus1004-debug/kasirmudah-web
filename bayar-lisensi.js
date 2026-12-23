@@ -70,7 +70,7 @@ function formatHargaDisplay(hargaRm, mataUang, hargaKonversi){ // PERBAIKAN IDR:
     ? Number(hargaKonversi) // PERBAIKAN IDR:
     : hargaTampilan(hargaRm, cur); // PERBAIKAN IDR:
   if(cur === 'IDR') return lbl + ' ' + Math.round(val).toLocaleString('id-ID'); // PERBAIKAN IDR:
-  return lbl + ' ' + val.toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 2 }); // PERBAIKAN IDR:
+  return lbl + ' ' + val.toLocaleString('en-MY', { minimumFractionDigits: 0, maximumFractionDigits: 2 }); // PERBAIKAN IDR:
 } // PERBAIKAN IDR:
 
 function setMataUangAktif(cur){ // PERBAIKAN IDR: set status mata uang aktif

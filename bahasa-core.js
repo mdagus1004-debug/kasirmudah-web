@@ -246,6 +246,12 @@
       if(!r.ok) return { changed: false, manual: false, bahasa: getBahasa() };
       var d = await r.json().catch(function(){ return null; });
       if(!d || !d.ok || !d.negara) return { changed: false, manual: false, bahasa: getBahasa() };
+      try{
+        var negKode = String(d.negara).trim().toUpperCase();
+        if(negKode === 'ID' || negKode === 'MY'){
+          localStorage.setItem('negara_' + kode, JSON.stringify({ negara: negKode }));
+        }
+      }catch(_){}
       var targetNegara = bahasaDariNegara(d.negara);
       if(!isLangLoaded(targetNegara)){
         var loadRes = await muatFileBahasa(targetNegara);
@@ -462,17 +468,61 @@
   }
   window.getLocaleTanggalBahasa = getLocaleTanggalBahasa;
 
+  // ---------- LOCALE NEGARA WARUNG (UNTUK ANGKA & UANG) ----------
+  function parseNegaraWarungRaw(raw){
+    if(!raw) return '';
+    var s = String(raw).trim();
+    if(!s) return '';
+    if(s.charAt(0) === '{'){
+      try{
+        var obj = JSON.parse(s);
+        s = String((obj && (obj.negara || obj.kode)) || '').trim();
+      }catch(_){ return ''; }
+    }
+    var up = s.toUpperCase();
+    if(up === 'ID' || up === 'MY') return up;
+    return '';
+  }
+  function localeNegaraWarung(kodeOverride){
+    try{
+      var kode = String(kodeOverride || getKodeWarungUntukMataUang() || '').trim().toUpperCase();
+      var neg = '';
+      if(kode){
+        neg = parseNegaraWarungRaw(localStorage.getItem('negara_' + kode));
+      }
+      if(neg === 'ID') return 'id-ID';
+      if(neg === 'MY') return 'en-MY';
+      var cur = '';
+      if(kode) cur = localStorage.getItem('mata_uang_simbol_' + kode) || '';
+      if(!cur) cur = localStorage.getItem('mata_uang_simbol') || '';
+      if(!cur) cur = localStorage.getItem('mata_uang_warung') || '';
+      var curUp = String(cur || '').trim().toUpperCase();
+      if(curUp === 'IDR' || curUp === 'RP') return 'id-ID';
+      if(curUp === 'MYR' || curUp === 'RM') return 'en-MY';
+      return 'en-MY';
+    }catch(e){
+      return 'en-MY';
+    }
+  }
+  window.localeNegaraWarung = localeNegaraWarung;
+
   // ---------- FORMAT UANG ----------
   function UANG(nilai){
     var v = Number(nilai) || 0;
     var simbol = getMataUangSimbol();
     var sen = getMataUangSen();
+    var loc = localeNegaraWarung();
+    var des = parseInt(sen, 10);
+    if(!isFinite(des) || des < 0) des = 0;
     try{
-      var des = parseInt(sen) || 0;
-      var txt = v.toFixed(des).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+      var txt = new Intl.NumberFormat(loc, { minimumFractionDigits: des, maximumFractionDigits: des }).format(v);
       return simbol + ' ' + txt;
     }catch(e){
-      return simbol + ' ' + v;
+      try{
+        return simbol + ' ' + v.toLocaleString(loc, { minimumFractionDigits: des, maximumFractionDigits: des });
+      }catch(_){
+        return simbol + ' ' + v;
+      }
     }
   }
   window.UANG = UANG;

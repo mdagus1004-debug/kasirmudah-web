@@ -253,7 +253,7 @@ async function apiKatalog(path, body, extraHeaders){
   return data;
 }
 function TT(k, fallback){ try{ if(typeof T === 'function'){ var v = T(k); if(v !== k) return v; } }catch(e){} return fallback || k; }
-function FM(n){ try{ if(typeof UANG==='function') return UANG(n); }catch(e){} try{ return new Intl.NumberFormat('en-US',{style:'currency',currency:'MYR',minimumFractionDigits:2}).format(Number(n)||0); }catch(e){ return 'RM '+(Number(n)||0).toFixed(2); } }
+function FM(n){ try{ if(typeof UANG==='function') return UANG(n); }catch(e){} var loc=(typeof window!=='undefined'&&typeof window.localeNegaraWarung==='function')?window.localeNegaraWarung(typeof KODE!=='undefined'?KODE:''):'en-MY'; var isId=loc==='id-ID'; var sim=isId?'Rp':'RM'; var des=isId?0:2; try{ return sim+' '+new Intl.NumberFormat(loc,{minimumFractionDigits:des,maximumFractionDigits:des}).format(Number(n)||0); }catch(e){ return sim+' '+(Number(n)||0); } }
 function esc(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 function escAttr(s){ return esc(String(s||'').replace(/\\/g,'\\\\').replace(/'/g,"\\'")); }
 let KODE = window.getKodeWarung ? window.getKodeWarung() : '';
@@ -326,10 +326,10 @@ function formatNominalCaraA(amountSen, currency){
   let val = (Number(amountSen) || 0) / 100;
   let cur = String(currency || '').toUpperCase();
   if(cur === 'IDR'){
-    try{ return 'Rp ' + Math.round(val).toLocaleString('id-ID'); }catch(_){ return 'Rp ' + Math.round(val); }
+    try{ return 'Rp ' + new Intl.NumberFormat('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(Math.round(val)); }catch(_){ return 'Rp ' + Math.round(val); }
   }
   if(cur === 'MYR'){
-    return 'RM ' + val.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    try{ return 'RM ' + new Intl.NumberFormat('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(val); }catch(_){ return 'RM ' + val; }
   }
   return FM(val);
 }

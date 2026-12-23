@@ -1173,7 +1173,7 @@ async function testUangFormatting() {
   ctx.setKodeWarung('KM-CUR-1');
 
   ctx.pilihMataUangCepat('Rp', '0');
-  assert.strictEqual(ctx.UANG(15000), 'Rp 15,000');
+  assert.strictEqual(ctx.UANG(15000), 'Rp 15.000');
 
   ctx.pilihMataUangCepat('RM', '2');
   assert.strictEqual(ctx.UANG(15.5), 'RM 15.50');
@@ -9698,7 +9698,7 @@ async function testPromptCLaporanGabunganBos() {
     assert.ok(!elRing.innerHTML.includes('<script>'), 'Nama toko wajib di-escape');
     assert.ok(elRing.innerHTML.includes('&lt;script&gt;x&lt;/script&gt;'), 'Nama toko ter-escape harus tampil');
     assert.ok(elRing.innerHTML.includes('Total IDR') && elRing.innerHTML.includes('Total MYR'), 'Total IDR dan MYR harus tampil terpisah');
-    assert.ok(elRing.innerHTML.includes('Rp 75,000') && elRing.innerHTML.includes('RM 170.00'), 'Format uang IDR & MYR harus benar');
+    assert.ok(elRing.innerHTML.includes('Rp 75.000') && elRing.innerHTML.includes('RM 170.00'), 'Format uang IDR & MYR harus benar');
     assert.ok(elRing.innerHTML.includes('fallback Asia/Kuala_Lumpur'), 'Catatan fallback zona waktu harus tampil');
   } finally {
     global.Date = RealDate;

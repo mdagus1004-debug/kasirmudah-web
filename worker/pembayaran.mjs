@@ -295,8 +295,10 @@ function enrichPaymentRow(reqRow, type, meta, namaWarungFallback = '') {
 function formatNominalSingkat(curSymbol, val) {
   const num = Number(val);
   if (!Number.isFinite(num)) return '';
-  if (curSymbol === 'Rp') return 'Rp' + Math.round(num).toLocaleString('id-ID');
-  return 'RM' + (Number.isInteger(num) ? String(num) : num.toFixed(2));
+  const symUp = String(curSymbol || '').trim().toUpperCase();
+  if (symUp === 'RP' || symUp === 'IDR') return 'Rp' + new Intl.NumberFormat('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(Math.round(num));
+  const minD = Number.isInteger(num) ? 0 : 2;
+  return 'RM' + new Intl.NumberFormat('en-MY', { minimumFractionDigits: minD, maximumFractionDigits: 2 }).format(num);
 }
 
 function normalizeNomorRujukan(raw) {
@@ -401,7 +403,8 @@ async function approvePerpanjangOrder(env, { reqId, kode = '', hari = 0, tier = 
   const labelUang = formatCurrencyLabel(mataUang); // PERBAIKAN IDR: label mata uang untuk pesan error
   const jumlahDibayar = Number(meta.jumlah_dibayar) || 0;
   if (!hargaValidasi || jumlahDibayar !== hargaValidasi) { // PERBAIKAN IDR: validasi jumlah dibayar terhadap hargaValidasi
-    return { ok: false, status: 400, error: 'Jumlah yang dibayar (' + labelUang + ' ' + jumlahDibayar.toLocaleString('id-ID') + ') tidak sama dengan harga paket (' + labelUang + ' ' + hargaValidasi.toLocaleString('id-ID') + ').' }; // PERBAIKAN IDR: pesan error dengan format mata uang
+    const locUang = String(mataUang || 'MYR').toUpperCase() === 'IDR' ? 'id-ID' : 'en-MY';
+    return { ok: false, status: 400, error: 'Jumlah yang dibayar (' + labelUang + ' ' + jumlahDibayar.toLocaleString(locUang) + ') tidak sama dengan harga paket (' + labelUang + ' ' + hargaValidasi.toLocaleString(locUang) + ').' }; // PERBAIKAN IDR: pesan error dengan format mata uang
   }
 
   const lis = await findLicenseByKode(env, resolvedKode);
@@ -552,7 +555,8 @@ async function approveAddonOrder(env, { rowId, oleh = 'Admin', metaPatch = null 
   const labelUang = formatCurrencyLabel(mataUang); // PERBAIKAN IDR: label mata uang untuk pesan error
   const jumlahDibayar = Number(meta.jumlah_dibayar) || 0;
   if (!hargaValidasi || jumlahDibayar !== hargaValidasi) { // PERBAIKAN IDR: validasi jumlah dibayar terhadap hargaValidasi
-    return { ok: false, status: 400, error: 'Jumlah yang dibayar (' + labelUang + ' ' + jumlahDibayar.toLocaleString('id-ID') + ') tidak sama dengan harga paket (' + labelUang + ' ' + hargaValidasi.toLocaleString('id-ID') + ').' }; // PERBAIKAN IDR: pesan error dengan format mata uang
+    const locUang = String(mataUang || 'MYR').toUpperCase() === 'IDR' ? 'id-ID' : 'en-MY';
+    return { ok: false, status: 400, error: 'Jumlah yang dibayar (' + labelUang + ' ' + jumlahDibayar.toLocaleString(locUang) + ') tidak sama dengan harga paket (' + labelUang + ' ' + hargaValidasi.toLocaleString(locUang) + ').' }; // PERBAIKAN IDR: pesan error dengan format mata uang
   }
 
   const kode = String(reqRow.kode_warung || '').trim().toUpperCase();

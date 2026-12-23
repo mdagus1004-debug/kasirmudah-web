@@ -249,15 +249,17 @@ var currentDetailKode = '';
 function esc(s){ return String(s === undefined || s === null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
 function ambilId(row){ return row.rowId || row.$id || row.id || ''; }
 function fmtWaktu(iso){ return iso ? String(iso).slice(0, 19).replace('T', ' ') : '-'; }
-function fmtAngkaAdmin(n){
+function fmtAngkaAdmin(n, mataUang){
   var val = Number(n) || 0;
-  return val.toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+  var cur = String(mataUang || 'MYR').trim().toUpperCase();
+  var loc = (cur === 'IDR' || cur === 'RP') ? 'id-ID' : 'en-MY';
+  return val.toLocaleString(loc, { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 }
 function fmtHargaAdmin(harga, mataUang){ // PERBAIKAN IDR: format harga admin sesuai mata uang
-  var cur = String(mataUang || 'MYR').toUpperCase(); // PERBAIKAN IDR:
+  var cur = String(mataUang || 'MYR').trim().toUpperCase(); // PERBAIKAN IDR:
   var val = Number(harga) || 0; // PERBAIKAN IDR:
-  if(cur === 'IDR') return 'Rp ' + Math.round(val).toLocaleString('id-ID'); // PERBAIKAN IDR:
-  return 'RM ' + fmtAngkaAdmin(val); // PERBAIKAN IDR:
+  if(cur === 'IDR' || cur === 'RP') return 'Rp ' + Math.round(val).toLocaleString('id-ID'); // PERBAIKAN IDR:
+  return 'RM ' + fmtAngkaAdmin(val, 'MYR'); // PERBAIKAN IDR:
 } // PERBAIKAN IDR:
 function setPesan(msg, isOk){
   var el = document.getElementById('pesan');

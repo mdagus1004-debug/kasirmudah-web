@@ -22,7 +22,11 @@ async function apiPost(path, body, opts){
 }
 function FM(n){
   try{ if(typeof UANG === 'function') return UANG(n); }catch(e){}
-  try{ return new Intl.NumberFormat('en-US', { style:'currency', currency:'MYR', minimumFractionDigits:2, maximumFractionDigits:2 }).format(Number(n)||0); }catch(e){ return 'RM ' + (Number(n)||0).toLocaleString('en-US', { minimumFractionDigits:2 }); }
+  let loc = (typeof window !== 'undefined' && typeof window.localeNegaraWarung === 'function') ? window.localeNegaraWarung(typeof KODE !== 'undefined' ? KODE : '') : 'en-MY';
+  let isId = loc === 'id-ID';
+  let sim = isId ? 'Rp' : 'RM';
+  let des = isId ? 0 : 2;
+  try{ return sim + ' ' + new Intl.NumberFormat(loc, { minimumFractionDigits:des, maximumFractionDigits:des }).format(Number(n)||0); }catch(e){ return sim + ' ' + (Number(n)||0); }
 }
 function TT(k, fallback){ try{ if(typeof T === 'function'){ var v = T(k); if(v !== k) return v; } }catch(e){} return fallback || k; }
 function tzWarung(){ return typeof window.getTimezoneWarung === 'function' ? window.getTimezoneWarung(KODE) : 'Asia/Kuala_Lumpur'; }

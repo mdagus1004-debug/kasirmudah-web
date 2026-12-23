@@ -22,7 +22,11 @@ async function apiPost(path, body, opts){
 }
 function FM(n){
   try{ if(typeof UANG === 'function') return UANG(n); }catch(e){}
-  try{ return new Intl.NumberFormat('en-US', { style:'currency', currency:'MYR', minimumFractionDigits:2, maximumFractionDigits:2 }).format(Number(n)||0); }catch(e){ return 'RM ' + (Number(n)||0).toLocaleString('en-US', { minimumFractionDigits:2 }); }
+  let loc = (typeof window !== 'undefined' && typeof window.localeNegaraWarung === 'function') ? window.localeNegaraWarung(typeof KODE !== 'undefined' ? KODE : '') : 'en-MY';
+  let isId = loc === 'id-ID';
+  let sim = isId ? 'Rp' : 'RM';
+  let des = isId ? 0 : 2;
+  try{ return sim + ' ' + new Intl.NumberFormat(loc, { minimumFractionDigits:des, maximumFractionDigits:des }).format(Number(n)||0); }catch(e){ return sim + ' ' + (Number(n)||0); }
 }
 function formatUangStruk(n, currencyCode){
   let code = String(currencyCode || '').trim().toUpperCase();
@@ -33,8 +37,13 @@ function formatUangStruk(n, currencyCode){
   if(code === 'MYR' || code === 'RM'){ simbol = 'RM'; decimals = 2; }
   else if(code === 'IDR' || code === 'RP'){ simbol = 'Rp'; decimals = 0; }
   else if(code === 'JPY' || code === 'VND' || code === 'KRW'){ decimals = 0; }
+  let loc = (typeof window !== 'undefined' && typeof window.localeNegaraWarung === 'function')
+    ? window.localeNegaraWarung(typeof KODE !== 'undefined' ? KODE : '')
+    : ((code === 'IDR' || code === 'RP') ? 'id-ID' : 'en-MY');
   let abs = Math.abs(num);
-  let fmt = abs.toLocaleString(decimals === 0 ? 'id-ID' : 'en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+  let fmt = '';
+  try{ fmt = new Intl.NumberFormat(loc, { minimumFractionDigits: decimals, maximumFractionDigits: decimals }).format(abs); }
+  catch(_){ fmt = abs.toLocaleString(loc, { minimumFractionDigits: decimals, maximumFractionDigits: decimals }); }
   return (num < 0 ? '-' : '') + simbol + ' ' + fmt;
 }
 function TT(k, fallback){ try{ if(typeof T === 'function'){ var v = T(k); if(v !== k) return v; } }catch(e){} return fallback || k; }

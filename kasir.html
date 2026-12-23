@@ -303,7 +303,7 @@ function tampilKasir(){
     sen=(k && localStorage.getItem('mata_uang_sen_'+k)) || localStorage.getItem('mata_uang_sen') || '2';
   }catch(e){}
   var el=document.getElementById('mataUangTampil'); if(el) el.textContent=(typeof T==='function'?T('mata_uang'):'Mata uang')+': '+(s||'-');
-  if(s){ window.UANG=function(n){ var v=Number(n)||0; return s+' '+v.toFixed(parseInt(sen)||0).replace(/\B(?=(\d{3})+(?!\d))/g,','); }; window.formatUang=window.UANG; }
+  if(s){ var des=parseInt(sen,10); if(!isFinite(des)||des<0) des=0; var kU=window.getKodeWarung ? String(window.getKodeWarung()||'').trim().toUpperCase() : ''; window.UANG=function(n){ var v=Number(n)||0; var loc='en-MY'; try{ if(typeof window.localeNegaraWarung==='function'){ loc=window.localeNegaraWarung(kU); }else{ var nr=(kU&&localStorage.getItem('negara_'+kU))||''; if(nr&&nr.charAt(0)==='{'){ try{ nr=(JSON.parse(nr)||{}).negara||''; }catch(_){ nr=''; } } nr=String(nr||'').trim().toUpperCase(); if(nr==='ID') loc='id-ID'; else if(nr==='MY') loc='en-MY'; else { var cu=String(s||'').trim().toUpperCase(); loc=(cu==='IDR'||cu==='RP')?'id-ID':'en-MY'; } } }catch(_){ var c2=String(s||'').trim().toUpperCase(); loc=(c2==='IDR'||c2==='RP')?'id-ID':'en-MY'; } try{ return s+' '+new Intl.NumberFormat(loc,{minimumFractionDigits:des,maximumFractionDigits:des}).format(v); }catch(_){ return s+' '+v; } }; window.formatUang=window.UANG; }
 }
 function logoutKasir(){
   try{

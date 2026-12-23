@@ -46,8 +46,8 @@ async function getGrowAccessInfo(env, kode) {
 function buildGrowLockedResponse(access) {
   const curLbl = formatCurrencyLabel(access.mata_uang);
   const addonTxt = access.mata_uang === 'IDR'
-    ? `${curLbl} ${Number(access.addon_harga_tampilan || 0).toLocaleString('id-ID')}`
-    : `${curLbl} ${access.addon_harga_rm}`;
+    ? `${curLbl} ${new Intl.NumberFormat('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(Math.round(Number(access.addon_harga_tampilan || 0)))}`
+    : `${curLbl} ${new Intl.NumberFormat('en-MY', { minimumFractionDigits: Number.isInteger(Number(access.addon_harga_rm || 0)) ? 0 : 2, maximumFractionDigits: 2 }).format(Number(access.addon_harga_rm || 0))}`;
   return json({
     ok: false,
     locked: true,
@@ -75,8 +75,8 @@ function buildGrowShowcaseDemo(menuNamaAsli, bahasa, access) {
   const fmt = (rm) => {
     const v = conv(rm);
     return cur === 'IDR'
-      ? `${sym} ${v.toLocaleString('id-ID')}`
-      : `${sym} ${Number.isInteger(v) ? v : v.toFixed(2)}`;
+      ? `${sym} ${new Intl.NumberFormat('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(Math.round(v))}`
+      : `${sym} ${new Intl.NumberFormat('en-MY', { minimumFractionDigits: Number.isInteger(v) ? 0 : 2, maximumFractionDigits: 2 }).format(v)}`;
   };
   const hargaJual = 12;
   const modal = 10;

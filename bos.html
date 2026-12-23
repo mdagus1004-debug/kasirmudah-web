@@ -1809,8 +1809,9 @@ function tampilMataUangBos(){
     if(btnRP) btnRP.classList.toggle('active', m.simbol==='Rp');
   }
   if(m.simbol && window.UANG){
-    var sim=m.simbol, des=parseInt(m.sen||'2');
-    window.UANG=function(n){ var v=Number(n)||0; return sim+' '+v.toFixed(des).replace(/\B(?=(\d{3})+(?!\d))/g,','); };
+    var sim=m.simbol, des=parseInt(m.sen||'2',10); if(!isFinite(des)||des<0) des=0;
+    var kU=window.getKodeWarung ? String(window.getKodeWarung()||'').trim().toUpperCase() : '';
+    window.UANG=function(n){ var v=Number(n)||0; var loc='en-MY'; try{ if(typeof window.localeNegaraWarung==='function'){ loc=window.localeNegaraWarung(kU); }else{ var nr=(kU&&localStorage.getItem('negara_'+kU))||''; if(nr&&nr.charAt(0)==='{'){ try{ nr=(JSON.parse(nr)||{}).negara||''; }catch(_){ nr=''; } } nr=String(nr||'').trim().toUpperCase(); if(nr==='ID') loc='id-ID'; else if(nr==='MY') loc='en-MY'; else { var cu=String(sim||'').trim().toUpperCase(); loc=(cu==='IDR'||cu==='RP')?'id-ID':'en-MY'; } } }catch(_){ var c2=String(sim||'').trim().toUpperCase(); loc=(c2==='IDR'||c2==='RP')?'id-ID':'en-MY'; } try{ return sim+' '+new Intl.NumberFormat(loc,{minimumFractionDigits:des,maximumFractionDigits:des}).format(v); }catch(_){ return sim+' '+v; } };
     window.formatUang=window.UANG;
   }
 }
