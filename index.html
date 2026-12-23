@@ -50,8 +50,11 @@ var TEKS_INDEX = {
   id: { kasirRestoran:'Kasir Restoran', sub:'Kasir &nbsp;•&nbsp; Pelayan &nbsp;•&nbsp; Dapur &nbsp;•&nbsp; Pemilik', masuk:'Masuk / Daftar Baru', note:'Pilih peran di halaman Masuk. Staf scan QR dari Pemilik untuk masuk.' },
   en: { kasirRestoran:'Restaurant Cashier', sub:'Cashier &nbsp;•&nbsp; Waiter &nbsp;•&nbsp; Kitchen &nbsp;•&nbsp; Owner', masuk:'Login / Sign Up', note:'Select role on Login page. Staff scan QR from Owner to login.' }
 };
-function tukarBahasaIndex(b){
-  try{ localStorage.setItem('bahasa_hp', b); }catch(e){}
+function tukarBahasaIndex(b, isManual){
+  try{
+    localStorage.setItem('bahasa_hp', b);
+    if(isManual !== false) localStorage.setItem('bahasa_manual', '1');
+  }catch(e){}
   var t = TEKS_INDEX[b] || TEKS_INDEX.ms;
   document.getElementById('txtKasirRestoran').textContent = t.kasirRestoran;
   document.getElementById('txtSub').innerHTML = t.sub;
@@ -82,7 +85,7 @@ function getKodeWarungIndex(){
 (function(){
   var bahasa = 'ms';
   try{ bahasa = localStorage.getItem('bahasa_hp') || 'ms'; }catch(e){}
-  tukarBahasaIndex(bahasa);
+  tukarBahasaIndex(bahasa, false);
   var kode = getKodeWarungIndex();
   var peran = 'bos';
   var hasSession = false;

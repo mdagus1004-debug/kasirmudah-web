@@ -1009,6 +1009,10 @@ if(!applyMenuPatchListBos(d && (d.id || d.$id) ? [d] : [], d && d.versi_menu)){ 
 } else if(ev.type === 'menu_created' || ev.type === 'menu_deleted'){
 doSync('menus');
 } else if(/^(meja|staf|dapur)_/.test(ev.type) || ev.type === 'setting_changed' || ev.type === 'pengaturan_changed'){
+if(ev.type === 'setting_changed'){
+let kp = d && typeof d.keyPrefix === 'string' ? d.keyPrefix : '';
+if(!kp || kp === 'mata_uang' || kp === 'tz' || kp === 'negara') syncPengaturanLiveBos(renderFn);
+}
 doSync('all');
 } else if(ev.type === 'log_created'){
 if(typeof loadLogs === 'function') loadLogs();
@@ -1022,6 +1026,31 @@ snapshotAtBos = Date.now();
 try{ localStorage.setItem('km_cache_bos_' + KODE, JSON.stringify({ ...db, at: snapshotAtBos, versi_menu: versiMenuBos, cachedAt: snapshotAtBos })); }catch(e){}
 renderCacheStatusBos();
 }
+}
+let _syncSettingBosPromise = null;
+function syncPengaturanLiveBos(renderFn){
+  if(_syncSettingBosPromise) return _syncSettingBosPromise;
+  _syncSettingBosPromise = (async () => {
+    try{
+      let tasks = [];
+      if(typeof window !== 'undefined' && typeof window.syncMataUangDariServer === 'function'){
+        tasks.push(window.syncMataUangDariServer(KODE));
+      }
+      if(typeof window !== 'undefined' && typeof window.syncTimezoneDariServer === 'function'){
+        tasks.push(window.syncTimezoneDariServer(KODE));
+      }
+      if(tasks.length) await Promise.all(tasks);
+      if(typeof window !== 'undefined' && typeof window.tampilMataUangBos === 'function'){
+        window.tampilMataUangBos();
+      }
+      if(typeof tampilTimezoneBos === 'function') tampilTimezoneBos();
+      if(typeof renderFn === 'function') renderFn();
+    }catch(_){}
+    finally{
+      _syncSettingBosPromise = null;
+    }
+  })();
+  return _syncSettingBosPromise;
 }
 function mapMenuRowBos(x){
   let cara = x.cara_stok === 'resep' ? 'resep' : 'porsi';

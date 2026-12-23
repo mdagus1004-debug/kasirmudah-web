@@ -624,6 +624,10 @@ function handlerPelayan(ev, requestSync, meta, onRender){
   } else if(ev.type === 'menu_created' || ev.type === 'menu_deleted'){
     doSync('menus');
   } else if(/^(meja|staf|dapur)_/.test(ev.type) || ev.type === 'setting_changed' || ev.type === 'pengaturan_changed'){
+    if(ev.type === 'setting_changed'){
+      let kp = d && typeof d.keyPrefix === 'string' ? d.keyPrefix : '';
+      if(!kp || kp === 'mata_uang' || kp === 'tz' || kp === 'negara') syncPengaturanLivePelayan(renderFn);
+    }
     doSync('all');
   }
   if((!meta || meta.isLast) && _dirtyOrderRenderPelayan){
@@ -633,6 +637,30 @@ function handlerPelayan(ev, requestSync, meta, onRender){
     snapshotAtPelayan = Date.now();
     try{ localStorage.setItem('km_cache_pelayan_' + KODE, JSON.stringify({ ...db, at: snapshotAtPelayan, versi_menu: versiMenuLokal || 1 })); }catch(e){}
   }
+}
+let _syncSettingPelayanPromise = null;
+function syncPengaturanLivePelayan(renderFn){
+  if(_syncSettingPelayanPromise) return _syncSettingPelayanPromise;
+  _syncSettingPelayanPromise = (async () => {
+    try{
+      let tasks = [];
+      if(typeof window !== 'undefined' && typeof window.syncMataUangDariServer === 'function'){
+        tasks.push(window.syncMataUangDariServer(KODE));
+      }
+      if(typeof window !== 'undefined' && typeof window.syncTimezoneDariServer === 'function'){
+        tasks.push(window.syncTimezoneDariServer(KODE));
+      }
+      if(tasks.length) await Promise.all(tasks);
+      if(typeof window !== 'undefined' && typeof window.tampilPelayan === 'function'){
+        window.tampilPelayan();
+      }
+      if(typeof renderFn === 'function') renderFn();
+    }catch(_){}
+    finally{
+      _syncSettingPelayanPromise = null;
+    }
+  })();
+  return _syncSettingPelayanPromise;
 }
 function mapMenuRowPelayan(x){
   let base = { id: x.$id || x.id, n: x.nama, h: toAngka(x.harga), modal: toAngka(x.modal), d: x.dapur, stok: parseStok(x.stok), diskon: Math.min(100, Math.max(0, toAngka(x.diskon))), foto: x.foto_url || x.foto || '', cara_stok: x.cara_stok === 'resep' ? 'resep' : 'porsi', ditandai_habis: Number(x.ditandai_habis) === 1, ditandai_habis_oleh: x.ditandai_habis_oleh || '', ditandai_habis_pada: x.ditandai_habis_pada || '' };

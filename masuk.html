@@ -126,8 +126,9 @@ function prefetchBahasaMasuk(b){
     Promise.resolve(fetch('lang-' + b + '.js?v=13.0', { credentials: 'same-origin' })).catch(function(){});
   }catch(_){}
 }
-function tukarBahasaMasuk(b){
+function tukarBahasaMasuk(b, isManual){
   localStorage.setItem('bahasa_hp', b);
+  if(isManual !== false) localStorage.setItem('bahasa_manual', '1');
   prefetchBahasaMasuk(b);
   var t = TEKS_MASUK[b] || TEKS_MASUK.ms;
   var p = PERAN_LABEL[b] || PERAN_LABEL.ms;
@@ -172,7 +173,7 @@ function pilihPeran(r){
     gantiTab('masuk');
   }
   syncMetodeMasukByPeran();
-  tukarBahasaMasuk(localStorage.getItem('bahasa_hp') || 'ms');
+  tukarBahasaMasuk(localStorage.getItem('bahasa_hp') || 'ms', false);
   updateBoxPin();
 }
 
@@ -360,7 +361,7 @@ async function verifikasi(){
 }
 
 pilihPeran(peranDipilih);
-tukarBahasaMasuk(localStorage.getItem('bahasa_hp') || 'ms');
+tukarBahasaMasuk(localStorage.getItem('bahasa_hp') || 'ms', false);
 prefetchBahasaMasuk(localStorage.getItem('bahasa_hp') || 'ms');
 updateBoxPin();
 window.__kmPageBusy = function(){

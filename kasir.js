@@ -843,6 +843,10 @@ function handlerKasir(ev, requestSync, meta, onRender){
     }
   } else if(/^(meja|staf|dapur)_/.test(ev.type) || ev.type === 'setting_changed' || ev.type === 'pengaturan_changed'){
     if(ev.type === 'pengaturan_changed' && typeof muatPengaturanKasir === 'function') muatPengaturanKasir().catch(() => {});
+    if(ev.type === 'setting_changed'){
+      let kp = d && typeof d.keyPrefix === 'string' ? d.keyPrefix : '';
+      if(!kp || kp === 'mata_uang' || kp === 'tz' || kp === 'negara') syncPengaturanLiveKasir(renderFn);
+    }
     doSync('all');
   }
   if((!meta || meta.isLast) && _dirtyOrderRenderKasir){
@@ -851,6 +855,30 @@ function handlerKasir(ev, requestSync, meta, onRender){
     snapshotAtKasir = Date.now();
     try{ localStorage.setItem('km_cache_kasir_' + KODE, JSON.stringify({ ...db, at: snapshotAtKasir, versi_menu: versiMenuLokal || 1 })); }catch(e){}
   }
+}
+let _syncSettingKasirPromise = null;
+function syncPengaturanLiveKasir(renderFn){
+  if(_syncSettingKasirPromise) return _syncSettingKasirPromise;
+  _syncSettingKasirPromise = (async () => {
+    try{
+      let tasks = [];
+      if(typeof window !== 'undefined' && typeof window.syncMataUangDariServer === 'function'){
+        tasks.push(window.syncMataUangDariServer(KODE));
+      }
+      if(typeof window !== 'undefined' && typeof window.syncTimezoneDariServer === 'function'){
+        tasks.push(window.syncTimezoneDariServer(KODE));
+      }
+      if(tasks.length) await Promise.all(tasks);
+      if(typeof window !== 'undefined' && typeof window.tampilKasir === 'function'){
+        window.tampilKasir();
+      }
+      if(typeof renderFn === 'function') renderFn();
+    }catch(_){}
+    finally{
+      _syncSettingKasirPromise = null;
+    }
+  })();
+  return _syncSettingKasirPromise;
 }
 function mapMenuRowKasir(x){
   let base = { id: x.$id || x.id, n: x.nama, h: toAngka(x.harga), modal: toAngka(x.modal), d: x.dapur, stok: parseStok(x.stok), diskon: Math.min(100, Math.max(0, toAngka(x.diskon))), foto: x.foto_url || x.foto || '', cara_stok: x.cara_stok === 'resep' ? 'resep' : 'porsi', ditandai_habis: Number(x.ditandai_habis) === 1, ditandai_habis_oleh: x.ditandai_habis_oleh || '', ditandai_habis_pada: x.ditandai_habis_pada || '' };
@@ -3200,7 +3228,7 @@ function tampilkanStrukDapurSaluranKasir(ch, orderNo, items){
   lines.push('  >>> ' + String(ch.nama || '').toUpperCase() + ' <<<');
   lines.push('  ### #' + String(orderNo || '') + ' ###');
   lines.push('================================');
-  lines.push(TT('waktu','Waktu') + ': ' + new Date().toLocaleString());
+  lines.push(TT('waktu','Waktu') + ': ' + new Date().toLocaleString(typeof window.getLocaleTanggalBahasa === 'function' ? window.getLocaleTanggalBahasa() : 'ms-MY', { timeZone: tzWarung() }));
   lines.push(TT('sal_bayar_via','Sudah dibayar lewat') + ': ' + ch.nama);
   lines.push('(' + TT('sal_tidak_masuk_laci','Tidak masuk laci kasir') + ')');
   lines.push('--------------------------------');
