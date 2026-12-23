@@ -6623,12 +6623,16 @@ let absensiKoreksiId = '';
 function formatJamAbsenBos(iso, tzOverride){
   if(!iso) return '-';
   try{
-    return new Date(iso).toLocaleTimeString(localeTanggalBos(), {
+    let locNeg = (typeof window !== 'undefined' && typeof window.localeNegaraWarung === 'function')
+      ? window.localeNegaraWarung(typeof KODE !== 'undefined' ? KODE : '')
+      : '';
+    let opts = {
       timeZone: tzOverride || tzWarung(),
       hour: '2-digit',
-      minute: '2-digit',
-      hour12: false
-    });
+      minute: '2-digit'
+    };
+    if(locNeg === 'id-ID') opts.hour12 = false;
+    return new Date(iso).toLocaleTimeString(localeTanggalBos(), opts);
   }catch(_){
     return String(iso).slice(11, 16) || '-';
   }

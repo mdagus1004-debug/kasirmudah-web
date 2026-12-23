@@ -458,17 +458,7 @@
   window.terapkanTerjemahanOtomatis = terapkanTerjemahanOtomatis;
   saatDomSiap(function(){ kmBahasaReady.then(terapkanTerjemahanOtomatis); });
 
-  // ---------- LOCALE TANGGAL/JAM IKUT BAHASA ----------
-  function getLocaleTanggalBahasa(langOverride){
-    var b = '';
-    try{ b = String(langOverride || getBahasa() || 'ms').trim().toLowerCase(); }catch(_){ b = 'ms'; }
-    if(b === 'id') return 'id-ID';
-    if(b === 'en') return 'en-GB';
-    return 'ms-MY';
-  }
-  window.getLocaleTanggalBahasa = getLocaleTanggalBahasa;
-
-  // ---------- LOCALE NEGARA WARUNG (UNTUK ANGKA & UANG) ----------
+  // ---------- LOCALE TANGGAL/JAM: BAHASA UI + WILAYAH NEGARA WARUNG ----------
   function parseNegaraWarungRaw(raw){
     if(!raw) return '';
     var s = String(raw).trim();
@@ -483,26 +473,44 @@
     if(up === 'ID' || up === 'MY') return up;
     return '';
   }
-  function localeNegaraWarung(kodeOverride){
+  function getWilayahNegaraWarung(kodeOverride){
     try{
       var kode = String(kodeOverride || getKodeWarungUntukMataUang() || '').trim().toUpperCase();
       var neg = '';
       if(kode){
         neg = parseNegaraWarungRaw(localStorage.getItem('negara_' + kode));
       }
-      if(neg === 'ID') return 'id-ID';
-      if(neg === 'MY') return 'en-MY';
+      if(neg === 'ID' || neg === 'MY') return neg;
       var cur = '';
       if(kode) cur = localStorage.getItem('mata_uang_simbol_' + kode) || '';
       if(!cur) cur = localStorage.getItem('mata_uang_simbol') || '';
       if(!cur) cur = localStorage.getItem('mata_uang_warung') || '';
       var curUp = String(cur || '').trim().toUpperCase();
-      if(curUp === 'IDR' || curUp === 'RP') return 'id-ID';
-      if(curUp === 'MYR' || curUp === 'RM') return 'en-MY';
-      return 'en-MY';
+      if(curUp === 'IDR' || curUp === 'RP') return 'ID';
+      if(curUp === 'MYR' || curUp === 'RM') return 'MY';
+      return '';
     }catch(e){
-      return 'en-MY';
+      return '';
     }
+  }
+  function getLocaleTanggalBahasa(langOverride, kodeOverride){
+    var b = '';
+    try{ b = String(langOverride || getBahasa() || 'ms').trim().toLowerCase(); }catch(_){ b = 'ms'; }
+    if(b !== 'id' && b !== 'en' && b !== 'ms') b = 'ms';
+    var wilayah = getWilayahNegaraWarung(kodeOverride);
+    if(!wilayah){
+      wilayah = (b === 'id') ? 'ID' : 'MY';
+    }
+    return b + '-' + wilayah;
+  }
+  window.getLocaleTanggalBahasa = getLocaleTanggalBahasa;
+
+  // ---------- LOCALE NEGARA WARUNG (UNTUK ANGKA & UANG) ----------
+  function localeNegaraWarung(kodeOverride){
+    var wilayah = getWilayahNegaraWarung(kodeOverride);
+    if(wilayah === 'ID') return 'id-ID';
+    if(wilayah === 'MY') return 'en-MY';
+    return 'en-MY';
   }
   window.localeNegaraWarung = localeNegaraWarung;
 

@@ -2972,7 +2972,13 @@ let _sedangAbsen = false;
 function formatJamAbsenKasir(iso){
   if(!iso) return '-';
   try{
-    return new Date(iso).toLocaleTimeString(typeof window.getLocaleTanggalBahasa === 'function' ? window.getLocaleTanggalBahasa() : 'ms-MY', { timeZone: tzWarung(), hour: '2-digit', minute: '2-digit', hour12: false });
+    let loc = typeof window.getLocaleTanggalBahasa === 'function' ? window.getLocaleTanggalBahasa() : 'ms-MY';
+    let locNeg = (typeof window !== 'undefined' && typeof window.localeNegaraWarung === 'function')
+      ? window.localeNegaraWarung(typeof KODE !== 'undefined' ? KODE : '')
+      : '';
+    let opts = { timeZone: tzWarung(), hour: '2-digit', minute: '2-digit' };
+    if(locNeg === 'id-ID') opts.hour12 = false;
+    return new Date(iso).toLocaleTimeString(loc, opts);
   }catch(_){
     return String(iso).slice(11, 16) || '-';
   }

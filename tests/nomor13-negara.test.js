@@ -361,12 +361,12 @@ async function runTests() {
 
     assert.strictEqual(ctx.getLocaleTanggalBahasa('ms'), 'ms-MY');
     assert.strictEqual(ctx.getLocaleTanggalBahasa('id'), 'id-ID');
-    assert.strictEqual(ctx.getLocaleTanggalBahasa('en'), 'en-GB');
+    assert.strictEqual(ctx.getLocaleTanggalBahasa('en'), 'en-MY');
 
     store.bahasa_hp = 'id';
     assert.strictEqual(ctx.getLocaleTanggalBahasa(), 'id-ID');
     store.bahasa_hp = 'en';
-    assert.strictEqual(ctx.getLocaleTanggalBahasa(), 'en-GB');
+    assert.strictEqual(ctx.getLocaleTanggalBahasa(), 'en-MY');
     store.bahasa_hp = 'ms';
     assert.strictEqual(ctx.getLocaleTanggalBahasa(), 'ms-MY');
 
