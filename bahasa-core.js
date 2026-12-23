@@ -579,9 +579,14 @@
     if(NEGARA_CONFIG[kd]) return NEGARA_CONFIG[kd];
     return null;
   }
+  function getMetodeNonTunaiWarung(kodeOverride){
+    var cfg = getNegaraConfig(negaraWarungAktif(kodeOverride));
+    return (cfg && cfg.metode_non_tunai) ? cfg.metode_non_tunai : '';
+  }
   window.NEGARA_CONFIG = NEGARA_CONFIG;
   window.negaraWarungAktif = negaraWarungAktif;
   window.getNegaraConfig = getNegaraConfig;
+  window.getMetodeNonTunaiWarung = getMetodeNonTunaiWarung;
 
   // ---------- LOCALE TANGGAL/JAM: BAHASA UI + WILAYAH NEGARA WARUNG ----------
   function getWilayahNegaraWarung(kodeOverride){

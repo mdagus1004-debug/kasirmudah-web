@@ -3,9 +3,10 @@ import { ALL_SHOP_ROLES, parseJsonSafe, roundSen } from './helpers.mjs';
 import { parseMenuVarianListServer } from './menu.mjs';
 import { d1All, d1First, d1Run } from './d1.mjs';
 import { broadcastToKedai } from './realtime.mjs';
+import { getMetodeNonTunaiForNegara, isPaymentMethodAllowedForNegara } from './toko.mjs';
 
 const ORDER_TOTAL_TOLERANCE = 0.01;
-const MIXED_PAYMENT_METHODS = ['Tunai', 'QRIS', 'Transfer'];
+const MIXED_PAYMENT_METHODS = ['Tunai', 'QRIS', 'DuitNow', 'Transfer'];
 
 function parseOrderMetaServer(rawItems) {
   if (!rawItems) return {};
@@ -235,18 +236,25 @@ function broadcastOrderUpdates(env, ctx, kode, orders, roles = ALL_SHOP_ROLES) {
   return deduped.length;
 }
 
-function normalizePaymentMethodName(raw) {
+function normalizePaymentMethodName(raw, negaraKode = '') {
   const s = String(raw || '').trim().toLowerCase();
   if (s === 'tunai' || s === 'cash') return 'Tunai';
-  if (s === 'qris' || s === 'qr') return 'QRIS';
+  if (s === 'qris') return 'QRIS';
+  if (s === 'duitnow' || s === 'duit now') return 'DuitNow';
+  if (s === 'qr') {
+    const own = negaraKode ? getMetodeNonTunaiForNegara(negaraKode) : '';
+    return own || 'QRIS';
+  }
   if (s === 'transfer' || s === 'bank') return 'Transfer';
   return '';
 }
 
-function normalizeMixedPaymentParts(rawParts) {
+function normalizeMixedPaymentParts(rawParts, opts = {}) {
   if (!Array.isArray(rawParts) || !rawParts.length) {
     return { ok: false, code: 'PAYMENT_PARTS_INVALID', error: 'Rincian pembayaran campur wajib diisi.' };
   }
+  const negaraKode = String((opts && opts.negaraKode) || '').trim().toUpperCase();
+  const nonTunaiNeg = negaraKode ? getMetodeNonTunaiForNegara(negaraKode) : '';
   const mergedMap = new Map();
   const orderKeys = [];
   let totalSen = 0;
@@ -255,9 +263,25 @@ function normalizeMixedPaymentParts(rawParts) {
     if (!row || typeof row !== 'object') {
       return { ok: false, code: 'PAYMENT_PARTS_INVALID', error: 'Format baris pembayaran campur tidak valid.' };
     }
-    const metode = normalizePaymentMethodName(row.metode || row.method || row.bayar);
+    const rawMetode = row.metode || row.method || row.bayar;
+    const metode = normalizePaymentMethodName(rawMetode, negaraKode);
     if (!metode) {
-      return { ok: false, code: 'PAYMENT_PARTS_INVALID', error: 'Metode bayar hanya boleh Tunai, QRIS, atau Transfer.' };
+      if (negaraKode && !isPaymentMethodAllowedForNegara(rawMetode, negaraKode)) {
+        return {
+          ok: false,
+          code: 'METODE_BAYAR_NEGARA_MISMATCH',
+          error: 'Metode bayar tidak tersedia untuk negara warung ini (' + negaraKode + ').',
+        };
+      }
+      const allowedTxt = nonTunaiNeg ? ('Tunai, ' + nonTunaiNeg + ', atau Transfer') : 'Tunai, QRIS, DuitNow, atau Transfer';
+      return { ok: false, code: 'PAYMENT_PARTS_INVALID', error: 'Metode bayar hanya boleh ' + allowedTxt + '.' };
+    }
+    if (negaraKode && !isPaymentMethodAllowedForNegara(metode, negaraKode)) {
+      return {
+        ok: false,
+        code: 'METODE_BAYAR_NEGARA_MISMATCH',
+        error: 'Metode bayar "' + metode + '" tidak tersedia untuk negara warung ini (' + negaraKode + '). Gunakan ' + (nonTunaiNeg || 'metode negara Anda') + '.',
+      };
     }
     let amountSen = 0;
     if (row.amount_sen !== undefined && row.amount_sen !== null && String(row.amount_sen).trim() !== '') {
@@ -375,7 +399,7 @@ async function attachPaymentPartsToOrders(env, kode, rows) {
 }
 
 function computePaymentBreakdownForOrders(orders) {
-  const totalsSen = { Tunai: 0, QRIS: 0, Transfer: 0 };
+  const totalsSen = { Tunai: 0, QRIS: 0, DuitNow: 0, Transfer: 0 };
   const extraSen = {};
   let totalSen = 0;
   for (const o of (Array.isArray(orders) ? orders : [])) {
@@ -404,12 +428,16 @@ function computePaymentBreakdownForOrders(orders) {
     QRIS: roundSen(totalsSen.QRIS / 100),
     Transfer: roundSen(totalsSen.Transfer / 100),
   };
+  if (totalsSen.DuitNow > 0) {
+    byMetode.DuitNow = roundSen(totalsSen.DuitNow / 100);
+  }
   for (const [k, v] of Object.entries(extraSen)) {
     byMetode[k] = roundSen(v / 100);
   }
   return {
     tunai: byMetode.Tunai,
     qris: byMetode.QRIS,
+    duitnow: roundSen(totalsSen.DuitNow / 100),
     transfer: byMetode.Transfer,
     total: roundSen(totalSen / 100),
     byMetode,

@@ -21,7 +21,7 @@ function isValidYmd(str) {
 function metodeKeJenisAkun(metode) {
   const s = String(metode || '').trim().toLowerCase();
   if (s === 'transfer' || s === 'bank') return 'bank';
-  if (s.startsWith('qr') || s === 'ewallet' || s === 'e-wallet') return 'ewallet';
+  if (s.startsWith('qr') || s === 'duitnow' || s === 'duit now' || s === 'ewallet' || s === 'e-wallet') return 'ewallet';
   if (s === 'grabfood' || s === 'foodpanda' || s === 'shopeefood' || s === 'gofood' || s === 'whatsapp') return 'ewallet';
   return 'kas';
 }
@@ -30,7 +30,7 @@ function normalizeAkunJenis(raw) {
   const s = String(raw || '').trim().toLowerCase();
   if (s === 'kas' || s === 'cash' || s === 'tunai') return 'kas';
   if (s === 'bank' || s === 'transfer') return 'bank';
-  if (s === 'ewallet' || s === 'e-wallet' || s === 'qr' || s === 'qris') return 'ewallet';
+  if (s === 'ewallet' || s === 'e-wallet' || s === 'qr' || s === 'qris' || s === 'duitnow' || s === 'duit now') return 'ewallet';
   return '';
 }
 

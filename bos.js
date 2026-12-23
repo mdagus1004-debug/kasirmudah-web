@@ -184,7 +184,7 @@ let KODE = window.getKodeWarung ? window.getKodeWarung() : '';
 let db = { dapurs: [], menus: [], mejas: [], stafs: [], orders: []  };
 let unsubscribe = null;
 let tanggalDipilih = '', tanggalDari = '', tanggalSampai = '', kataCari = '';
-let laporanTerakhir = { omset:0, order:0, modal:0, untung:0, untungBersih:0 , biaya:0, tunai:0, qris:0, transfer:0, top:'-', tanggal:'', batal:0, untungMenuText:'' };
+let laporanTerakhir = { omset:0, order:0, modal:0, untung:0, untungBersih:0 , biaya:0, tunai:0, qris:0, duitnow:0, transfer:0, top:'-', tanggal:'', batal:0, untungMenuText:'' };
 let JATAH = { maxDapur:2, maxPelayan:1, maxKasir:1, maxStafDapur:2, maxMeja:15, maxMenu:9999 };
 let LISENSI = null;
 let loading = false;
@@ -2142,7 +2142,20 @@ if(lr && lr.ok){
   lines.push(TT('lap_batal','Batal') + ': ' + (lr.batal_count !== undefined ? lr.batal_count : l.batal));
   return lines.join('\n');
 }
-return TT('lap_judul','LAPORAN') + ' ' + KODE + '\n' + TT('lap_tanggal','Tanggal') + ': ' + l.tanggal + '\n' + TT('lap_omset','Omzet') + ': ' + FM(l.omset) + '\n' + TT('lap_order','Pesanan') + ': ' + l.order + '\n' + TT('lap_modal','Modal') + ': ' + FM(l.modal) + '\n' + TT('lap_laba_kotor','Laba Kotor') + ': ' + FM(l.untung) + '\n' + TT('lap_biaya','Biaya') + ': ' + FM(l.biaya) + '\n' + TT('lap_laba_bersih','Laba Bersih') + ': ' + FM(l.untungBersih) + '\n' + TT('lap_tunai','Tunai') + ': ' + FM(l.tunai) + '\nQRIS: ' + FM(l.qris) + '\n' + TT('lap_transfer','Transfer') + ': ' + FM(l.transfer) + '\n' + TT('lap_menu_laku','Menu Laku') + ': ' + l.top + '\n' + l.untungMenuText + TT('lap_batal','Batal') + ': ' + l.batal;
+let metodeNt = (typeof window !== 'undefined' && typeof window.getMetodeNonTunaiWarung === 'function') ? window.getMetodeNonTunaiWarung(KODE) : '';
+let nonTunaiLines = [];
+if(metodeNt === 'DuitNow'){
+  nonTunaiLines.push('DuitNow: ' + FM(l.duitnow || 0));
+  if((Number(l.qris) || 0) > 0) nonTunaiLines.push('QRIS: ' + FM(l.qris));
+} else if(metodeNt === 'QRIS'){
+  nonTunaiLines.push('QRIS: ' + FM(l.qris || 0));
+  if((Number(l.duitnow) || 0) > 0) nonTunaiLines.push('DuitNow: ' + FM(l.duitnow));
+} else {
+  if((Number(l.qris) || 0) > 0) nonTunaiLines.push('QRIS: ' + FM(l.qris));
+  if((Number(l.duitnow) || 0) > 0) nonTunaiLines.push('DuitNow: ' + FM(l.duitnow));
+}
+let nonTunaiBlock = nonTunaiLines.length ? (nonTunaiLines.join('\n') + '\n') : '';
+return TT('lap_judul','LAPORAN') + ' ' + KODE + '\n' + TT('lap_tanggal','Tanggal') + ': ' + l.tanggal + '\n' + TT('lap_omset','Omzet') + ': ' + FM(l.omset) + '\n' + TT('lap_order','Pesanan') + ': ' + l.order + '\n' + TT('lap_modal','Modal') + ': ' + FM(l.modal) + '\n' + TT('lap_laba_kotor','Laba Kotor') + ': ' + FM(l.untung) + '\n' + TT('lap_biaya','Biaya') + ': ' + FM(l.biaya) + '\n' + TT('lap_laba_bersih','Laba Bersih') + ': ' + FM(l.untungBersih) + '\n' + TT('lap_tunai','Tunai') + ': ' + FM(l.tunai) + '\n' + nonTunaiBlock + TT('lap_transfer','Transfer') + ': ' + FM(l.transfer) + '\n' + TT('lap_menu_laku','Menu Laku') + ': ' + l.top + '\n' + l.untungMenuText + TT('lap_batal','Batal') + ': ' + l.batal;
 }
 function kirimWaBos(){ let no = document.getElementById('inputWaBos').value.trim().replace(/[^0-9]/g, ''); if(!no) return alert(TT('bos_isi_no_wa','Isi nomor WA!')); localStorage.setItem('wa_bos_' + KODE, no); window.open('https://wa.me/' + no + '?text=' + encodeURIComponent(teksLaporan()), '_blank'); }
 async function salinLaporan(){
@@ -2224,7 +2237,22 @@ if(mode === 'bulanan' && rekapBulananMap && typeof rekapBulananMap === 'object' 
   if(rOmset > 0 || rOrder > 0){
     let rQty = Number(r.porsi) || rOrder || 1;
     totalOmset = Math.round((totalOmset + rOmset) * 100) / 100;
-    let byrNote = 'Tunai:' + (Number(r.tunai) || 0) + ' QRIS:' + (Number(r.qris) || 0) + ' Transfer:' + (Number(r.transfer) || 0);
+    let byrParts = ['Tunai:' + (Number(r.tunai) || 0)];
+    let qrisVal = Number(r.qris) || 0;
+    let dnVal = Number(r.duitnow) || 0;
+    let mNtCsv = (typeof window !== 'undefined' && typeof window.getMetodeNonTunaiWarung === 'function') ? window.getMetodeNonTunaiWarung(KODE) : '';
+    if(mNtCsv === 'DuitNow'){
+      byrParts.push('DuitNow:' + dnVal);
+      if(qrisVal > 0) byrParts.push('QRIS:' + qrisVal);
+    } else if(mNtCsv === 'QRIS'){
+      byrParts.push('QRIS:' + qrisVal);
+      if(dnVal > 0) byrParts.push('DuitNow:' + dnVal);
+    } else {
+      if(qrisVal > 0) byrParts.push('QRIS:' + qrisVal);
+      if(dnVal > 0) byrParts.push('DuitNow:' + dnVal);
+    }
+    byrParts.push('Transfer:' + (Number(r.transfer) || 0));
+    let byrNote = byrParts.join(' ');
     rows.push([
       csvEscapeCell(ymTarget + '-01', false),
       csvEscapeCell('ARSIP', false),
@@ -2319,13 +2347,14 @@ function mergeRekapDelta(baseMap, deltaMap){
 let nextMap = JSON.parse(JSON.stringify(baseMap || {}));
 Object.entries(deltaMap || {}).forEach(([ym, r]) => {
 if(!/^\d{4}-\d{2}$/.test(ym) || !r) return;
-if(!nextMap[ym]) nextMap[ym] = { omset: 0, modal: 0, order: 0, porsi: 0, tunai: 0, qris: 0, transfer: 0 };
+if(!nextMap[ym]) nextMap[ym] = { omset: 0, modal: 0, order: 0, porsi: 0, tunai: 0, qris: 0, duitnow: 0, transfer: 0 };
 nextMap[ym].omset = Math.round((Number(nextMap[ym].omset || 0) + (Number(r.omset) || 0)) * 100) / 100;
 nextMap[ym].modal = Math.round((Number(nextMap[ym].modal || 0) + (Number(r.modal) || 0)) * 100) / 100;
 nextMap[ym].order = (Number(nextMap[ym].order) || 0) + (Number(r.order) || 0);
 nextMap[ym].porsi = (Number(nextMap[ym].porsi) || 0) + (Number(r.porsi) || 0);
 nextMap[ym].tunai = Math.round((Number(nextMap[ym].tunai || 0) + (Number(r.tunai) || 0)) * 100) / 100;
 nextMap[ym].qris = Math.round((Number(nextMap[ym].qris || 0) + (Number(r.qris) || 0)) * 100) / 100;
+nextMap[ym].duitnow = Math.round((Number(nextMap[ym].duitnow || 0) + (Number(r.duitnow) || 0)) * 100) / 100;
 nextMap[ym].transfer = Math.round((Number(nextMap[ym].transfer || 0) + (Number(r.transfer) || 0)) * 100) / 100;
 nextMap[ym].updatedAt = new Date().toISOString();
 });
@@ -2342,7 +2371,7 @@ let total = o.total > 0 ? o.total : (harga[o.menu] || 0) * (o.qty || 1);
 let mdlUnit = (o.modal_snapshot !== null && o.modal_snapshot !== undefined && Number.isFinite(Number(o.modal_snapshot))) ? Number(o.modal_snapshot) : (modal[o.menu] || 0);
 let mdl = mdlUnit * (o.qty || 1);
 totalOmset += total;
-if(!delta[ym]) delta[ym] = { omset: 0, modal: 0, order: 0, porsi: 0, tunai: 0, qris: 0, transfer: 0 };
+if(!delta[ym]) delta[ym] = { omset: 0, modal: 0, order: 0, porsi: 0, tunai: 0, qris: 0, duitnow: 0, transfer: 0 };
 delta[ym].omset = Math.round((delta[ym].omset + total) * 100) / 100;
 delta[ym].modal = Math.round((delta[ym].modal + mdl) * 100) / 100;
 delta[ym].order += 1;
@@ -2354,11 +2383,13 @@ if(String(byr).toLowerCase() === 'campur' && Array.isArray(o.payment_parts) && o
     let pv = Math.round(((pp.amount_sen !== undefined ? Number(pp.amount_sen) / 100 : Number(pp.amount) || 0)) * 100) / 100;
     if(pv <= 0) return;
     if(pm === 'QRIS') delta[ym].qris = Math.round((delta[ym].qris + pv) * 100) / 100;
+    else if(pm === 'DuitNow') delta[ym].duitnow = Math.round((delta[ym].duitnow + pv) * 100) / 100;
     else if(pm === 'Transfer') delta[ym].transfer = Math.round((delta[ym].transfer + pv) * 100) / 100;
     else delta[ym].tunai = Math.round((delta[ym].tunai + pv) * 100) / 100;
   });
 } else {
   if(byr === 'QRIS') delta[ym].qris = Math.round((delta[ym].qris + total) * 100) / 100;
+  else if(byr === 'DuitNow') delta[ym].duitnow = Math.round((delta[ym].duitnow + total) * 100) / 100;
   else if(byr === 'Transfer') delta[ym].transfer = Math.round((delta[ym].transfer + total) * 100) / 100;
   else delta[ym].tunai = Math.round((delta[ym].tunai + total) * 100) / 100;
 }
@@ -3806,7 +3837,7 @@ document.getElementById('hasilCari').innerHTML = '<p><b>"' + esc(kataCari) + '":
   return `<div class="item"><div><b>${esc(o.meja)} - ${esc(o.menu)} x${o.qty}</b>${o.varian ?` <span class="tag">${esc(o.varian)}</span>`: ''}<br><small>${tanggalJakarta(o.created)} • ${esc(o.status)} • ${FM(o.total)}</small></div><span class="tag">${esc(o.status)}</span></div>`;
 }).join('') : '<p class="muted">-</p>');
 }else{ document.getElementById('hasilCari').innerHTML = ''; }
-laporanTerakhir = { omset: omsetHari, order: orderHari, modal: modalHari, untung: untungHari, untungBersih: untungBersih, biaya: totalBiaya, tunai: hitungBayar['Tunai'] || 0, qris: hitungBayar['QRIS'] || 0, transfer: hitungBayar['Transfer'] || 0, top: top.length ? top[0][0] + ' (' + top[0][1] + 'x)' : '-', tanggal: label, batal: batalHari, untungMenuText: untungText };
+laporanTerakhir = { omset: omsetHari, order: orderHari, modal: modalHari, untung: untungHari, untungBersih: untungBersih, biaya: totalBiaya, tunai: hitungBayar['Tunai'] || 0, qris: hitungBayar['QRIS'] || 0, duitnow: hitungBayar['DuitNow'] || 0, transfer: hitungBayar['Transfer'] || 0, top: top.length ? top[0][0] + ' (' + top[0][1] + 'x)' : '-', tanggal: label, batal: batalHari, untungMenuText: untungText };
 }
 async function ubahStatusBos(id, statusBaru, btnEl){
 let btn = resolveActionBtn(btnEl);

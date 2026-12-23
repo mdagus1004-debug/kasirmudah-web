@@ -232,7 +232,7 @@ async function runTests() {
         kasir: 'Kasir',
         customer_phone: '0123456789',
         items: [{ id: 'o_off_3' }],
-        payment_parts: [{ metode: 'Tunai', amount_sen: 1000 }, { metode: 'QRIS', amount_sen: 1000 }],
+        payment_parts: [{ metode: 'Tunai', amount_sen: 1000 }, { metode: 'DuitNow', amount_sen: 1000 }],
       },
       headers: { 'X-Shop-Token': 'tkas' },
     });
@@ -285,7 +285,7 @@ async function runTests() {
         kasir: 'Kasir',
         customer_phone: '012 345 6789',
         items: [{ id: 'o_on_3a' }, { id: 'o_on_3b' }],
-        payment_parts: [{ metode: 'Tunai', amount_sen: 600 }, { metode: 'QRIS', amount_sen: 600 }],
+        payment_parts: [{ metode: 'Tunai', amount_sen: 600 }, { metode: 'DuitNow', amount_sen: 600 }],
       },
       headers: { 'X-Shop-Token': 'tkas' },
     });
@@ -578,7 +578,7 @@ async function runTests() {
         customer_phone: '0123456789',
         redeem_poin: 10,
         items: [{ id: 'o_red_m1' }, { id: 'o_red_m2' }],
-        payment_parts: [{ metode: 'Tunai', amount_sen: 1500 }, { metode: 'QRIS', amount_sen: 1500 }],
+        payment_parts: [{ metode: 'Tunai', amount_sen: 1500 }, { metode: 'DuitNow', amount_sen: 1500 }],
       },
       headers: { 'X-Shop-Token': 'tkas' },
     });
@@ -598,7 +598,7 @@ async function runTests() {
         customer_phone: '0123456789',
         redeem_poin: 10,
         items: [{ id: 'o_red_m1' }, { id: 'o_red_m2' }],
-        payment_parts: [{ metode: 'Tunai', amount_sen: 1000 }, { metode: 'QRIS', amount_sen: 1500 }],
+        payment_parts: [{ metode: 'Tunai', amount_sen: 1000 }, { metode: 'DuitNow', amount_sen: 1500 }],
       },
       headers: { 'X-Shop-Token': 'tkas' },
     });

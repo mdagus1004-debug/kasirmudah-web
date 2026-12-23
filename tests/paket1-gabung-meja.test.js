@@ -129,6 +129,9 @@ function setupDb() {
   sqlite.prepare(
     "INSERT INTO licenses (id, kode_warung, status, paket, tier, sampai_tanggal, created_at, updated_at) VALUES (?, ?, 'aktif', 'basic', 'basic', '2099-12-31', ?, ?)"
   ).run('lic_tg', 'TG1', now, now);
+  sqlite.prepare(
+    "INSERT INTO settings (\"key\", value, updated_at) VALUES ('negara_TG1', '{\"negara\":\"ID\"}', ?)"
+  ).run(now);
   return sqlite;
 }
 

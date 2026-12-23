@@ -3739,6 +3739,9 @@ async function testServerSubscribeKedaiRoomLangkah2() {
         orders: [
           { id: 'ord_wh_1', kedai: 'KM-WS-A', meja: 'Meja 9', menu: 'Teh Tarik', menu_id: 'm_ws_ek', qty: 1, status: 'tunggu', harga: '5000', total: '5000', items: '{"pay":"BELUM"}' },
         ],
+        settings: [
+          { key: 'negara_KM-WS-A', value: '{"negara":"ID"}' },
+        ],
       },
     });
     baseEnv.KEDAI_ROOM = {

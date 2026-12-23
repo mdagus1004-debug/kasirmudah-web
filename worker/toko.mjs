@@ -73,6 +73,51 @@ function isPajakModeAllowedForNegara(mode, negaraKode) {
   return m === NEGARA_PRESETS[norm].pajak_mode;
 }
 
+function getMetodeNonTunaiForNegara(negaraKode) {
+  const norm = normalizeNegaraKode(negaraKode);
+  if (!norm || !NEGARA_PRESETS[norm]) return '';
+  return NEGARA_PRESETS[norm].metode_non_tunai || '';
+}
+
+function isPaymentMethodAllowedForNegara(metode, negaraKode) {
+  const norm = normalizeNegaraKode(negaraKode);
+  if (!norm || !NEGARA_PRESETS[norm]) return false;
+  const raw = String(metode || '').trim();
+  if (!raw) return true;
+  const low = raw.toLowerCase();
+  if (low === 'tunai' || low === 'cash' || low === 'transfer' || low === 'bank' || low === 'campur' || low === 'bayar di kasir' || low === 'bayar online') {
+    return true;
+  }
+  // Cek format QR_<PROVIDER> (mis. QR_BILLPLZ, QR_MIDTRANS)
+  if (low.startsWith('qr_')) {
+    const prov = low.slice(3).trim();
+    if (prov) return isGatewayProviderAllowedForNegara(prov, norm);
+  }
+  // Cek semua metode_non_tunai negara di NEGARA_PRESETS (satu sumber kebenaran)
+  const ownNonTunai = String(NEGARA_PRESETS[norm].metode_non_tunai || '').toLowerCase();
+  for (const [k, p] of Object.entries(NEGARA_PRESETS)) {
+    const m = String(p.metode_non_tunai || '').toLowerCase();
+    if (!m) continue;
+    if (low === m || low.includes(m)) {
+      if (k !== norm) return false;
+      return true;
+    }
+  }
+  // FPX hanya tersedia untuk Malaysia
+  if (low === 'fpx' || low.includes('fpx')) {
+    return norm === 'MY';
+  }
+  // Cek nama provider gateway negara lain yang disebut langsung dalam label metode
+  for (const [k, p] of Object.entries(NEGARA_PRESETS)) {
+    if (k === norm) continue;
+    for (const prov of (p.gateway_providers || [])) {
+      if (prov && low.includes(String(prov).toLowerCase())) return false;
+    }
+  }
+  if (ownNonTunai && (low === 'qr' || low === 'klaim qr/transfer')) return true;
+  return true;
+}
+
 function normalizeNegaraKode(raw) {
   const s = String(raw || '').trim().toUpperCase();
   if (!s) return '';
@@ -957,6 +1002,8 @@ export {
   isGatewayProviderAllowedForNegara,
   isTimezoneAllowedForNegara,
   isPajakModeAllowedForNegara,
+  getMetodeNonTunaiForNegara,
+  isPaymentMethodAllowedForNegara,
   buildNewShopSettingsEntries,
   buildNewShopSettingsInsertStmts,
   normalizeShopCurrencySetting,

@@ -104,7 +104,7 @@
       <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:12px">
         <div style="flex:1;min-width:220px">
           <h3 style="margin:0;font-size:15px" data-i18n="bayar">Bayar</h3>
-          <p class="muted" style="margin:6px 0 10px" data-i18n="bayar_info_menu">Tunjukkan ke kasir setelah makan, atau scan QR jika bayar via QRIS/Transfer.</p>
+          <p class="muted" id="bayarInfoMenu" style="margin:6px 0 10px" data-i18n="bayar_info_menu">Tunjukkan ke kasir setelah makan, atau scan QR jika bayar via Transfer.</p>
           <button class="btn-ghost" onclick="toggleBayar()" data-i18n="lihat_qr_bayar">Lihat QR Bayar</button>
           <div id="bayarBox" class="bayar-box">
             <img id="imgQR" src="" alt="QR Bayar" loading="lazy" referrerpolicy="no-referrer">
@@ -165,7 +165,7 @@
       <label data-i18n="rencana_bayar_lbl">Rencana Pembayaran</label>
       <select id="qrBayarMetode" onchange="toggleQrPaymentBox()">
         <option value="Bayar di Kasir" data-i18n="bayar_di_kasir">Bayar di Kasir (setelah makan)</option>
-        <option value="Klaim QRIS/Transfer" data-i18n="klaim_qris">Sudah Scan QRIS / Transfer (Cek Pelayan)</option>
+        <option id="optKlaimNonTunai" value="Klaim QR/Transfer" data-i18n="klaim_qris">Sudah Scan QR / Transfer (Cek Pelayan)</option>
       </select>
       <div id="qrPayInline" class="bayar-box" style="margin-top:8px">
         <img id="imgQRInline" src="" alt="QR Bayar" referrerpolicy="no-referrer">
@@ -626,10 +626,29 @@ function terapkanModeCaraAMenu(){
       : TT('kirim_ke_pelayan', 'Kirim ke Pelayan');
   }
 }
+function terapkanDindingNegaraMenu(negaraKode){
+  let cfg = (typeof window !== 'undefined' && typeof window.getNegaraConfig === 'function')
+    ? window.getNegaraConfig(negaraKode)
+    : null;
+  let nt = (cfg && cfg.metode_non_tunai) ? cfg.metode_non_tunai : '';
+  let infoEl = document.getElementById('bayarInfoMenu');
+  if(infoEl && nt){
+    infoEl.textContent = TT('bayar_info_menu_dyn_pre','Tunjukkan ke kasir setelah makan, atau scan QR jika bayar via') + ' ' + nt + '/' + TT('transfer','Transfer') + '.';
+  }
+  let optEl = document.getElementById('optKlaimNonTunai');
+  if(optEl && nt){
+    optEl.value = 'Klaim ' + nt + '/Transfer';
+    optEl.textContent = TT('klaim_qris_dyn_pre','Sudah Scan') + ' ' + nt + ' / ' + TT('transfer','Transfer') + ' (' + TT('cek_pelayan_short','Cek Pelayan') + ')';
+  }
+}
 async function cekStatusCaraAPublic(){
   try{
     let res = await apiKatalog('/api/gateway/config/status-public', {});
     _caraAStatus = res || { cara_a_aktif: false };
+    if(res && (res.negara === 'ID' || res.negara === 'MY')){
+      try{ localStorage.setItem('negara_' + KODE, JSON.stringify({ negara: res.negara })); }catch(_){}
+      terapkanDindingNegaraMenu(res.negara);
+    }
     terapkanModeCaraAMenu();
     return Boolean(_caraAStatus && _caraAStatus.cara_a_aktif);
   }catch(_){
@@ -872,9 +891,9 @@ function tutupQrCart(){
   document.getElementById('modalQrCart').classList.remove('open');
 }
 function toggleQrPaymentBox(){
-  let v = (document.getElementById('qrBayarMetode') || {}).value;
+  let v = String((document.getElementById('qrBayarMetode') || {}).value || '');
   let box = document.getElementById('qrPayInline');
-  if(box) box.style.display = v === 'Klaim QRIS/Transfer' ? 'block' : 'none';
+  if(box) box.style.display = v.indexOf('Klaim ') === 0 ? 'block' : 'none';
 }
 function renderQrCartModal(){
   let mejaWrap = document.getElementById('qrCartMejaWrap');
@@ -1414,6 +1433,7 @@ window.kmSaatBahasaSiap(async function(){
   if(typeof window.syncPajakDariServer === 'function') await window.syncPajakDariServer(KODE);
   if(typeof window.syncMenuVarianDariServer === 'function') await window.syncMenuVarianDariServer(KODE);
   if(typeof window.terapkanTerjemahanOtomatis === 'function') window.terapkanTerjemahanOtomatis();
+  terapkanDindingNegaraMenu();
   await loadAll();
   await cekStatusCaraAPublic();
   await cekStatusLoyaltyPublic();

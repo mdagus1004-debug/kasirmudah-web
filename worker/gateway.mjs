@@ -308,17 +308,20 @@ async function saveGatewayConfig(env, kedai, body = {}) {
 
 async function getGatewayStatusPublic(env, kedai) {
   const cleanKode = String(kedai || '').trim().toUpperCase();
-  const [gwRow, pengRow] = await Promise.all([
+  const [gwRow, pengRow, negaraInfo] = await Promise.all([
     loadGatewayConfigRow(env, cleanKode),
     d1First(env, 'pengaturan', 'SELECT qr_bayar_url, no_rekening FROM pengaturan WHERE kedai = ? LIMIT 1', [cleanKode]),
+    getShopNegara(env, cleanKode),
   ]);
   const hasApiKey = Boolean(gwRow && String(gwRow.api_key_enc || '').trim());
   const hasWebhookSecret = Boolean(gwRow && String(gwRow.webhook_secret_enc || '').trim());
   const hasExtra = Boolean(gwRow && String(gwRow.extra_json_enc || '').trim());
   const provider = gwRow && SUPPORTED_GATEWAY_PROVIDERS.includes(gwRow.provider) ? gwRow.provider : '';
+  const providerAllowed = Boolean(provider && isGatewayProviderAllowedForNegara(provider, negaraInfo.negara));
   const caraAAktif = Boolean(
     gwRow &&
     Number(gwRow.aktif) === 1 &&
+    providerAllowed &&
     isGatewayConfigured(provider, { hasApiKey, hasWebhookSecret, hasExtra })
   );
   const qrStatisTersedia = Boolean(
@@ -326,6 +329,7 @@ async function getGatewayStatusPublic(env, kedai) {
   );
   return {
     ok: true,
+    negara: negaraInfo.negara,
     cara_a_aktif: caraAAktif,
     provider: caraAAktif ? provider : '',
     flow: caraAAktif ? getGatewayFlow(provider) : '',
@@ -571,6 +575,15 @@ async function createDynamicPayment(env, { kedai, meja, orderIds, mejaToken, ori
   const adapter = GATEWAY_ADAPTERS[provider];
   if (!adapter) {
     return { ok: false, status: 400, error: 'Provider gateway tidak didukung: ' + provider };
+  }
+  const negaraInfo = await getShopNegara(env, cleanKode);
+  if (!isGatewayProviderAllowedForNegara(provider, negaraInfo.negara)) {
+    return {
+      ok: false,
+      status: 400,
+      code: 'GATEWAY_NEGARA_MISMATCH',
+      error: 'Provider gateway "' + provider + '" tidak tersedia untuk negara warung ini (' + negaraInfo.negara + ').',
+    };
   }
 
   const [pajakSettingRow, currencyRow] = await Promise.all([
@@ -1171,7 +1184,7 @@ async function applyVerifiedGatewayEvent(env, ctx, tx, event, { nowMs = Date.now
         kedai: tx.kedai,
         orderId: row.id,
         totalSen: amtSen,
-        bayar: 'QRIS',
+        bayar: bayarLabel,
         keterangan: `Gateway ${tx.provider.toUpperCase()} ${row.meja || ''} ${row.menu || ''}`.trim(),
         olehNama: 'WEBHOOK_' + tx.provider.toUpperCase(),
         mataUang: String(row.mata_uang || tx.currency || '').trim().toUpperCase(),

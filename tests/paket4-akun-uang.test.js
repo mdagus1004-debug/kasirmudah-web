@@ -325,7 +325,7 @@ async function main() {
         items: [{ id: o4.json.row.$id }],
         payment_parts: [
           { metode: 'Tunai', amount: 20 },
-          { metode: 'QRIS', amount: 15 },
+          { metode: 'DuitNow', amount: 15 },
           { metode: 'Transfer', amount: 15 },
         ],
         kasir: 'Bos Satu',

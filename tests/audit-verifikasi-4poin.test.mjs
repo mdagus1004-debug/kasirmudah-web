@@ -309,7 +309,7 @@ async function run() {
       items: [{ id: 'ord-sen-1' }],
       payment_parts: [
         { metode: 'Tunai', amount_sen: 600 },
-        { metode: 'QRIS', amount_sen: 650 },
+        { metode: 'DuitNow', amount_sen: 650 },
       ],
     }, actToken);
     assert.equal(rMix.status, 200, rMix.raw);

@@ -10,7 +10,7 @@ import { getOtpFromEmail, isResendConfigured, answerTelegramCallback, editTelegr
 import { PUBLIC_KATALOG_SETTINGS, maskMenuForRole, broadcastMaskedMenuEvent, broadcastMenuUpdates, applyMenuPatchForBos, getShopMenuVersion, bumpShopMenuVersion } from './worker/menu.mjs';
 import { SATUAN_BAHAN_LIST, ALASAN_KURANG_BAHAN_LIST, normalisasiAlasanKurangBahan, normalisasiSatuan, satuanSekeluarga, keBasisSatuan, dariBasisSatuan, decimalToScaledBigInt, scaledBigIntToNumber, preparePergerakanStok, prepareLogStok, formatBahanRow, hitungDetailPorsiDariRincian, hitungPorsiDariRincian, hitungModalDariRincian, hitungInfoResepMenu, hitungUlangPorsiDariBahan, buildReturOrderStokStmts, buildVerifikasiOrdersPlan, getSemakPagiCandidates } from './worker/stok.mjs';
 import { ORDER_TOTAL_TOLERANCE, ALASAN_BATAL_LIST, normalisasiAlasanBatal, isExactSen, parseOrderMetaServer, mergeOrderMetaPreservingPricing, hitungPajakDanServiceServer, computeServerOrderPricing, computeSnapshotOrderPricing, broadcastOrderUpdates, normalizeMixedPaymentParts, allocatePaymentPartsToOrders, attachPaymentPartsToOrders, parseTableGroupRow, listActiveTableGroups, dissolveEmptyTableGroups } from './worker/pesanan.mjs';
-import { BACKUP_TIMEZONE, DEFAULT_SHOP_NEGARA, normalizeNegaraKode, getNegaraPreset, isTimezoneAllowedForNegara, isPajakModeAllowedForNegara, buildNewShopSettingsInsertStmts, parseCurrencyFromSettingRow, getShopCurrency, getShopTimezone, DEFAULT_SHOP_TIMEZONE, buildTzAndCurrencyResult, resolveShopTzAndCurrency, GROW_ALLOWED_BAHASA, normalizeGrowBahasa, getShopBahasa, setShopBahasa, getShopNegara, setShopNegara, adminCorrectShopNegara, loadCoreShopSettings, checkCurrencyChangeAllowed, adminUnlockAndChangeCurrency } from './worker/toko.mjs';
+import { BACKUP_TIMEZONE, DEFAULT_SHOP_NEGARA, normalizeNegaraKode, getNegaraPreset, isTimezoneAllowedForNegara, isPajakModeAllowedForNegara, getMetodeNonTunaiForNegara, isPaymentMethodAllowedForNegara, buildNewShopSettingsInsertStmts, parseCurrencyFromSettingRow, getShopCurrency, getShopTimezone, DEFAULT_SHOP_TIMEZONE, buildTzAndCurrencyResult, resolveShopTzAndCurrency, GROW_ALLOWED_BAHASA, normalizeGrowBahasa, getShopBahasa, setShopBahasa, getShopNegara, setShopNegara, adminCorrectShopNegara, loadCoreShopSettings, checkCurrencyChangeAllowed, adminUnlockAndChangeCurrency } from './worker/toko.mjs';
 import { GROW_SELECT_SESSION_TTL_MS, GROW_SELECT_MAX_DEPTH, GROW_SELECT_ALLOWED_PINTU, GROW_NIGHTLY_CRON, GROW_MIN_SALES_DAYS_FOR_AI, GROW_AI_DISKON_MIN, GROW_AI_DISKON_MAX, GROW_AI_HARGA_MIN_RATIO, GROW_AI_HARGA_MAX_RATIO, ensureGrowSaranTable, ensureGrowAiTables, validateGrowAksi, parseGrowAksiSafe, formatGrowSaranRow, writeGrowSaranLog, computeGrowRingkasan, buildGrowSaranKandidat, recordGrowKeputusan, loadGrowKeputusan30Hari, insertGrowSaranCandidates, computeGrowSalesDayStats, buildGrowDemoBriefing, formatGrowBriefingRow, formatGrowMingguanRow } from './worker/grow.mjs';
 import { getGrowSelectDoors, computeGrowSelectMetrics, pickGrowSelectMostImportant, generateGrowSelectOptionsStep, generateGrowSelectActionStep, formatGrowSelectSessionResponse } from './worker/grow-select.mjs';
 import { GROW_DEMO_ALLOWED_EVENTS, getGrowAccessInfo, buildGrowLockedResponse, buildGrowShowcaseDemo, runGrowNightly } from './worker/grow-nightly.mjs';
@@ -5547,6 +5547,16 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           saluranInfo = resolvedSal;
           // Pembayaran tercatat sudah dibayar lewat saluran (tidak masuk laci tunai)
           bayar = resolvedSal.channel.nama;
+        } else if (bayar) {
+          const negCreate = await getShopNegara(env, auth.kode);
+          if (!isPaymentMethodAllowedForNegara(bayar, negCreate.negara)) {
+            const ownMt = getMetodeNonTunaiForNegara(negCreate.negara);
+            return json({
+              ok: false,
+              code: 'METODE_BAYAR_NEGARA_MISMATCH',
+              error: 'Metode bayar "' + bayar + '" tidak tersedia untuk negara warung ini (' + negCreate.negara + '). Gunakan ' + (ownMt || 'metode negara Anda') + '.',
+            }, 400);
+          }
         }
         const mejaFinal = meja || (saluranInfo ? `${saluranInfo.channel.nama} #${saluranInfo.orderNo}` : '');
 
@@ -6175,7 +6185,21 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         if (raw.meja !== undefined && isBosOrKasir) patch.meja = String(raw.meja).trim();
         if (raw.pelayan !== undefined) patch.pelayan = String(raw.pelayan || '').slice(0, 60);
         if (raw.kasir !== undefined && isBosOrKasir) patch.kasir = String(raw.kasir || '').slice(0, 60);
-        if (raw.bayar !== undefined && isBosOrKasir) patch.bayar = String(raw.bayar || '').slice(0, 40);
+        if (raw.bayar !== undefined && isBosOrKasir) {
+          const cleanBayarUpd = String(raw.bayar || '').slice(0, 40);
+          if (cleanBayarUpd) {
+            const negUpd = await getShopNegara(env, auth.kode);
+            if (!isPaymentMethodAllowedForNegara(cleanBayarUpd, negUpd.negara)) {
+              const ownMt = getMetodeNonTunaiForNegara(negUpd.negara);
+              return json({
+                ok: false,
+                code: 'METODE_BAYAR_NEGARA_MISMATCH',
+                error: 'Metode bayar "' + cleanBayarUpd + '" tidak tersedia untuk negara warung ini (' + negUpd.negara + '). Gunakan ' + (ownMt || 'metode negara Anda') + '.',
+              }, 400);
+            }
+          }
+          patch.bayar = cleanBayarUpd;
+        }
         if (raw.items !== undefined && isBosOrKasir) {
           // Pertahankan snapshot varian (v) agar harga tambahan varian tidak bisa dihapus diam-diam
           patch.items = mergeOrderMetaPreservingPricing(existing.items, String(raw.items || '').slice(0, 255));
@@ -7325,8 +7349,9 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const isSplitMixed = bayarVal.trim().toLowerCase() === 'campur' || Array.isArray(body?.payment_parts);
         let splitMixedParts = [];
         let splitPayRef = '';
+        const negSplit = await getShopNegara(env, auth.kode);
         if (isSplitMixed) {
-          const normParts = normalizeMixedPaymentParts(body?.payment_parts);
+          const normParts = normalizeMixedPaymentParts(body?.payment_parts, { negaraKode: negSplit.negara });
           if (!normParts.ok) {
             return json({ ok: false, code: normParts.code, error: normParts.error }, 400);
           }
@@ -7344,6 +7369,13 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           bayarVal = 'Campur';
           splitMixedParts = normParts.parts;
           splitPayRef = String(body?.payment_ref || ('MIX_S_' + splitRid.slice(0, 18))).slice(0, 80);
+        } else if (body?.bayar !== undefined && bayarVal && !isPaymentMethodAllowedForNegara(bayarVal, negSplit.negara)) {
+          const ownMt = getMetodeNonTunaiForNegara(negSplit.negara);
+          return json({
+            ok: false,
+            code: 'METODE_BAYAR_NEGARA_MISMATCH',
+            error: 'Metode bayar "' + bayarVal + '" tidak tersedia untuk negara warung ini (' + negSplit.negara + '). Gunakan ' + (ownMt || 'metode negara Anda') + '.',
+          }, 400);
         }
         const now = new Date().toISOString();
 
@@ -7598,7 +7630,8 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           reqItems.push(it);
         }
 
-        const normParts = normalizeMixedPaymentParts(body?.payment_parts);
+        const negMix = await getShopNegara(env, auth.kode);
+        const normParts = normalizeMixedPaymentParts(body?.payment_parts, { negaraKode: negMix.negara });
         if (!normParts.ok) {
           return json({ ok: false, code: normParts.code, error: normParts.error }, 400);
         }
@@ -8996,18 +9029,30 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const promotedByKode = new Map();
         const validRows = [];
         const updStmts = [];
+        const whMethodByKode = new Map();
+        const getWhNonTunai = async (k) => {
+          const ck = String(k || '').trim().toUpperCase();
+          if (!ck) return 'QRIS';
+          if (whMethodByKode.has(ck)) return whMethodByKode.get(ck);
+          const nInfo = await getShopNegara(env, ck);
+          const m = getMetodeNonTunaiForNegara(nInfo && nInfo.negara) || 'QRIS';
+          whMethodByKode.set(ck, m);
+          return m;
+        };
         for (const row of targetRows) {
           const rowId = row.id || row.$id;
           if (!rowId) continue;
+          const rowKode = String(row.kedai || body.kode_warung || '').trim().toUpperCase();
+          const rowBayar = await getWhNonTunai(rowKode);
           let nextItems = row.items;
           if (typeof row.items === 'string' && row.items.trim().startsWith('{')) {
             try { const meta = JSON.parse(row.items); meta.pay = 'LUNAS:' + paymentRef; nextItems = JSON.stringify(meta); } catch (_) {}
           }
-          validRows.push(row);
+          validRows.push({ ...row, _whBayar: rowBayar });
           updStmts.push(
             (typeof nextItems === 'string' && nextItems.length <= 255)
-              ? env.DB.prepare("UPDATE orders SET status = ?, bayar = ?, items = ?, updated_at = ? WHERE id = ? AND status = 'tunggu'").bind('baru', 'QRIS', nextItems, now, rowId)
-              : env.DB.prepare("UPDATE orders SET status = ?, bayar = ?, updated_at = ? WHERE id = ? AND status = 'tunggu'").bind('baru', 'QRIS', now, rowId)
+              ? env.DB.prepare("UPDATE orders SET status = ?, bayar = ?, items = ?, updated_at = ? WHERE id = ? AND status = 'tunggu'").bind('baru', rowBayar, nextItems, now, rowId)
+              : env.DB.prepare("UPDATE orders SET status = ?, bayar = ?, updated_at = ? WHERE id = ? AND status = 'tunggu'").bind('baru', rowBayar, now, rowId)
           );
         }
         const updResults = updStmts.length ? await env.DB.batch(updStmts) : [];
@@ -9024,7 +9069,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
                 if (!promotedByKode.has(rowKode)) promotedByKode.set(rowKode, []);
                 promotedByKode.get(rowKode).push(row);
               }
-              broadcastToKedai(env, ctx, rowKode, 'order_updated', { id: rowId, status: 'baru', bayar: 'QRIS' }, ALL_SHOP_ROLES);
+              broadcastToKedai(env, ctx, rowKode, 'order_updated', { id: rowId, status: 'baru', bayar: row._whBayar }, ALL_SHOP_ROLES);
             }
           }
         }
@@ -9065,7 +9110,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
                 kedai: kKode,
                 orderId: wRow.id || wRow.$id,
                 totalSen: wAmtSen,
-                bayar: 'QRIS',
+                bayar: wRow._whBayar || await getWhNonTunai(kKode),
                 keterangan: `Webhook QR ${wRow.meja || ''} ${wRow.menu || ''}`.trim(),
                 olehNama: 'WEBHOOK_BAYAR',
                 mataUang: String(wRow.mata_uang || '').trim().toUpperCase(),
