@@ -5,6 +5,7 @@ import { isResendConfigured, sendBackupAlertEmail, sendBackupAlertTelegram } fro
 import { BACKUP_TIMEZONE } from './toko.mjs';
 
 const D1_DATABASE_ID = '2dc94108-66c4-4767-b0a1-23f86d14283c';
+const BACKUP_DAILY_CRON = '0 19 * * *'; // 03:00 Asia/Kuala_Lumpur (UTC+8)
 const BACKUP_MAX_FILE_BYTES = 2 * 1024 * 1024 * 1024; // 2 GB
 const BACKUP_MAX_BUCKET_BYTES = 25 * 1024 * 1024 * 1024; // 25 GB
 const BACKUP_MAX_DURATION_MS = 12 * 60 * 1000; // 12 menit
@@ -865,6 +866,7 @@ async function runBackup(env, options = {}) {
 }
 
 export {
+  BACKUP_DAILY_CRON,
   Sha256Streamer,
   getDurableBackupStatus,
   runBackup,

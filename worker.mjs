@@ -14,7 +14,7 @@ import { BACKUP_TIMEZONE, DEFAULT_SHOP_NEGARA, normalizeNegaraKode, getNegaraPre
 import { GROW_SELECT_SESSION_TTL_MS, GROW_SELECT_MAX_DEPTH, GROW_SELECT_ALLOWED_PINTU, GROW_NIGHTLY_CRON, GROW_MIN_SALES_DAYS_FOR_AI, GROW_AI_DISKON_MIN, GROW_AI_DISKON_MAX, GROW_AI_HARGA_MIN_RATIO, GROW_AI_HARGA_MAX_RATIO, ensureGrowSaranTable, ensureGrowAiTables, validateGrowAksi, parseGrowAksiSafe, formatGrowSaranRow, writeGrowSaranLog, computeGrowRingkasan, buildGrowSaranKandidat, recordGrowKeputusan, loadGrowKeputusan30Hari, insertGrowSaranCandidates, computeGrowSalesDayStats, buildGrowDemoBriefing, formatGrowBriefingRow, formatGrowMingguanRow } from './worker/grow.mjs';
 import { getGrowSelectDoors, computeGrowSelectMetrics, pickGrowSelectMostImportant, generateGrowSelectOptionsStep, generateGrowSelectActionStep, formatGrowSelectSessionResponse } from './worker/grow-select.mjs';
 import { GROW_DEMO_ALLOWED_EVENTS, getGrowAccessInfo, buildGrowLockedResponse, buildGrowShowcaseDemo, runGrowNightly } from './worker/grow-nightly.mjs';
-import { getDurableBackupStatus, runBackup } from './worker/backup.mjs';
+import { BACKUP_DAILY_CRON, getDurableBackupStatus, runBackup } from './worker/backup.mjs';
 import { PAYMENT_STATUS, normalizePaymentStatus, getPaymentMeta, savePaymentMeta, generatePaymentOrderNumber, writePaymentAuditLog, validateProofImageDataUrl, bacaResit, enrichPaymentRow, approvePerpanjangOrder, rejectPerpanjangOrder, approveAddonOrder, rejectAddonOrder, cancelPendingPaymentOrder, markPaymentFinalVerified, revokeAutoApprovedOrder, evaluasiResitOtomatis, computeProofHash, checkAndSendWajibManualReminders, maybeCheckWajibManualReminders } from './worker/pembayaran.mjs';
 import { loadGatewayConfigRow, formatGatewayConfigForBos, saveGatewayConfig, getGatewayStatusPublic, getMejaTokenFromRequest, attachOrderToMejaSession, expireStaleDynamicPayments, createDynamicPayment, checkDynamicPayment, detectGatewayPayloadRef, processGatewayWebhook, listPaymentIssues, resolvePaymentIssue } from './worker/gateway.mjs';
 import { getLoyaltyConfig, saveLoyaltyConfig, getLoyaltyCustomerByPhone, awardLoyaltyPoints, validateLoyaltyRedeem, claimRedeemPoints, rollbackRedeemPoints, makeRedeemRefKey, allocateSenByWeight } from './worker/loyalty.mjs';
@@ -9779,17 +9779,19 @@ export default {
       ctx.waitUntil(runGrowNightly(env, { source: 'cron', now: event?.scheduledTime }).catch(() => {}));
       return;
     }
-    ctx.waitUntil(runBackup(env, { source: 'cron' }).catch(async (err) => {
-      const detailObj = {
-        date: formatYmdInTz(new Date(), BACKUP_TIMEZONE),
-        dailyKey: '',
-        source: 'cron',
-        error: sanitizeErrorMessage(err?.message || String(err || 'Backup cron exception'), getRedactSecretsFromEnv(env)),
-      };
-      await Promise.allSettled([
-        sendBackupAlertEmail(env, detailObj),
-        sendBackupAlertTelegram(env, detailObj),
-      ]);
-    }));
+    if (cron === BACKUP_DAILY_CRON) {
+      ctx.waitUntil(runBackup(env, { source: 'cron' }).catch(async (err) => {
+        const detailObj = {
+          date: formatYmdInTz(new Date(), BACKUP_TIMEZONE),
+          dailyKey: '',
+          source: 'cron',
+          error: sanitizeErrorMessage(err?.message || String(err || 'Backup cron exception'), getRedactSecretsFromEnv(env)),
+        };
+        await Promise.allSettled([
+          sendBackupAlertEmail(env, detailObj),
+          sendBackupAlertTelegram(env, detailObj),
+        ]);
+      }));
+    }
   }
 };
