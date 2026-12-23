@@ -526,6 +526,19 @@ else s = s.replace(/,/g, '');
 let n = parseFloat(s);
 return isNaN(n) ? 0 : n;
 }
+function parseHargaInputBos(raw){
+if(raw === null || raw === undefined) return NaN;
+let s = String(raw).trim();
+if(!s) return NaN;
+if((s.match(/-/g) || []).length > 1) return NaN;
+let norm = s.replace(/^(?:-\s*)?(?:(?:rp\.?|rm)\s*)?(?:-\s*)?/i, function(prefix){
+  let neg = prefix.indexOf('-') > -1 ? '-' : '';
+  return neg;
+});
+if(!/^-?[0-9][0-9.,\s]*$/.test(norm)) return NaN;
+let n = toAngka(s);
+return Number.isFinite(n) ? n : NaN;
+}
 function bulatHargaPerNegara(v){
   let n = Number(v) || 0;
   let neg = (typeof window !== 'undefined' && typeof window.negaraWarungAktif === 'function')
@@ -2671,8 +2684,10 @@ async function simpanLoyaltyBos(btnEl){
   let inpMin = document.getElementById('loyMinTukarPoin');
   let info = document.getElementById('loyInfo');
   let aktif = Boolean(chk && chk.checked);
-  let nominalUnit = Math.floor(Number(inp && inp.value) || 0);
-  let nilaiTukarUnit = Number(inpTukar ? inpTukar.value : 0);
+  let rawNom = String(inp && inp.value !== undefined ? inp.value : '').trim();
+  let nominalUnit = rawNom === '' ? 0 : Math.floor(parseHargaInputBos(rawNom));
+  let rawTukar = String(inpTukar && inpTukar.value !== undefined ? inpTukar.value : '').trim();
+  let nilaiTukarUnit = rawTukar === '' ? 0 : parseHargaInputBos(rawTukar);
   let nilaiTukarSen = Number.isFinite(nilaiTukarUnit) ? Math.round(nilaiTukarUnit * 100) : NaN;
   let minTukarPoin = Math.floor(Number(inpMin ? inpMin.value : 10) || 0);
   if(!Number.isFinite(nominalUnit) || nominalUnit < 1){

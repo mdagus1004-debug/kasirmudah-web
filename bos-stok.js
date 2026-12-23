@@ -625,7 +625,7 @@ async function simpanSheetStok(btnEl){
       }
       let rawHb = (document.getElementById('inTambahHargaBeli')?.value || '').trim();
       if(rawHb !== ''){
-        let hbNum = Number(rawHb);
+        let hbNum = parseHargaInputBos(rawHb);
         if(!Number.isFinite(hbNum) || hbNum < 0){
           if(errEl) errEl.textContent = TT('bahan_harga_tidak_valid', 'Harga beli tidak valid.');
           return;
@@ -744,7 +744,7 @@ async function ubahHargaBahanBos(bahanId, btnEl){
   let trimmed = String(raw).trim();
   let hargaVal = null;
   if(trimmed !== ''){
-    let n = Number(trimmed);
+    let n = parseHargaInputBos(trimmed);
     if(!Number.isFinite(n) || n < 0){
       tampilFeedbackBos('error', TT('bahan_harga_tidak_valid', 'Harga beli tidak valid.'));
       return;
@@ -813,7 +813,7 @@ async function simpanBahanBaru(btnEl){
   let rawHb = (document.getElementById('inBahanBaruHargaBeli')?.value || '').trim();
   let payload = { kode_warung: KODE, nama, satuan, stok_awal: stokAwal };
   if(rawHb !== ''){
-    let hbNum = Number(rawHb);
+    let hbNum = parseHargaInputBos(rawHb);
     if(!Number.isFinite(hbNum) || hbNum < 0){
       if(errEl) errEl.textContent = TT('bahan_harga_tidak_valid', 'Harga beli tidak valid.');
       return;
