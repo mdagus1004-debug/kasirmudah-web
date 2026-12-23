@@ -7051,6 +7051,7 @@ async function testMesinGrowPutaran4() {
   bosWrap.ctx.setKodeWarung(KODE_A);
   seedShopTokens(bosWrap.ctx, KODE_A);
   loadBootedModule(bosWrap.ctx, 'bos.js');
+  loadBootedModule(bosWrap.ctx, 'bos-grow.js');
 
   const chartHtml = bosWrap.ctx.window.renderGrowJamChartHtml(resMockA.body.jam_ramai);
   assert.strictEqual((chartHtml.match(/class="grow-hour-col"/g) || []).length, 24, '24 CSS bars');
@@ -7596,6 +7597,7 @@ async function testMesinGrowSaranPutaran5() {
   bosWrap.ctx.setKodeWarung(KODE_A);
   seedShopTokens(bosWrap.ctx, KODE_A);
   loadBootedModule(bosWrap.ctx, 'bos.js');
+  loadBootedModule(bosWrap.ctx, 'bos-grow.js');
 
   assert.strictEqual(
     bosWrap.ctx.window.formatAkibatSaranGrow({ target_nama: 'Es Teh', aksi_obj: { tipe: 'diskon_menu', menu_id: 'm1', diskon: 20 } }),
@@ -8300,6 +8302,7 @@ async function testMesinGrowAiPutaran6() {
   bosWrap.ctx.setKodeWarung(K_A);
   seedShopTokens(bosWrap.ctx, K_A);
   loadBootedModule(bosWrap.ctx, 'bos.js');
+  loadBootedModule(bosWrap.ctx, 'bos-grow.js');
 
   const calledUrls = [];
   const origFetch = bosWrap.ctx.fetch;
@@ -8684,8 +8687,8 @@ async function testMesinGrowSelectPutaran7() {
   assert.ok(schemaFull.includes('CREATE TABLE IF NOT EXISTS grow_select_sesi'), 'schema.sql memuat grow_select_sesi');
   assert.ok(schemaFull.includes('version INTEGER NOT NULL DEFAULT 1'), 'schema.sql memuat kolom version di grow_select_sesi');
   assert.ok(schemaFull.includes("CHECK (sumber_jenis IN ('saran', 'briefing', 'hasil_7_hari', 'select'))"), 'schema.sql mengizinkan sumber_jenis select');
-  const bosJsSrc = fs.readFileSync(path.join(ROOT, 'bos.js'), 'utf8');
-  assert.ok(bosJsSrc.includes('e.status === 409') && bosJsSrc.includes('handleSelectConflict'), 'bos.js menangani 409 dengan muat ulang sesi tanpa error');
+  const bosGrowSrc = fs.readFileSync(path.join(ROOT, 'bos-grow.js'), 'utf8');
+  assert.ok(bosGrowSrc.includes('e.status === 409') && bosGrowSrc.includes('handleSelectConflict'), 'bos-grow.js menangani 409 dengan muat ulang sesi tanpa error');
   const bosHtml = fs.readFileSync(path.join(ROOT, 'bos.html'), 'utf8');
   const iSel = bosHtml.indexOf('id="growSelectCard"');
   const iBr = bosHtml.indexOf('id="growBriefingCard"');
@@ -8979,8 +8982,8 @@ async function testKunciPaketModeAwalDanDemoGrow() {
   for (const id of ['growLockedBox', 'growOnboardingBox', 'growDemoBox', 'growActiveContent']) {
     assert.ok(bosHtml.includes(`id="${id}"`), `bos.html harus memuat #${id}`);
   }
-  const bosJs = fs.readFileSync(path.join(ROOT, 'bos.js'), 'utf8');
-  assert.ok(bosJs.includes('e.data.locked === true') && bosJs.includes('bukaDemoGrow') && bosJs.includes('tutupDemoGrow'), 'bos.js menangani layar terkunci dan demo');
+  const bosGrow = fs.readFileSync(path.join(ROOT, 'bos-grow.js'), 'utf8');
+  assert.ok(bosGrow.includes('e.data.locked === true') && bosGrow.includes('bukaDemoGrow') && bosGrow.includes('tutupDemoGrow'), 'bos-grow.js menangani layar terkunci dan demo');
   const tambahanHtml = fs.readFileSync(path.join(ROOT, 'tambahan.html'), 'utf8');
   assert.ok(tambahanHtml.includes('id="btnAddonGrow"') && tambahanHtml.includes("data-rm=\"15\""), 'tambahan.html memuat tombol add-on Grow RM 15');
   const adminHtml = fs.readFileSync(path.join(ROOT, 'admin_perpanjang.html'), 'utf8');

@@ -173,10 +173,11 @@ function loadBahasaCoreSandbox(initialStorage = {}) {
     assert.strictEqual(bayarCtx.formatHargaDisplay(1500, 'MYR'), 'RM 1,500');
     assert.strictEqual(bayarCtx.formatHargaDisplay(1500.5, 'MYR'), 'RM 1,500.50');
 
-    // bos.js: formatHargaGrowPayload & fmtUangCabang
+    // bos-grow.js: formatHargaGrowPayload & bos.js: fmtUangCabang
     const bosJs = loadFile('bos.js');
-    const gStart = bosJs.indexOf('function formatHargaGrowPayload(');
-    const gEnd = bosJs.indexOf('function setGrowViewMode(');
+    const bosGrowJs = loadFile('bos-grow.js');
+    const gStart = bosGrowJs.indexOf('function formatHargaGrowPayload(');
+    const gEnd = bosGrowJs.indexOf('function setGrowViewMode(');
     const cStart = bosJs.indexOf('function fmtUangCabang(');
     const cEnd = bosJs.indexOf('function hideRingkasanGabunganCabang(');
     const bosCtx = vm.createContext({
@@ -184,7 +185,7 @@ function loadBahasaCoreSandbox(initialStorage = {}) {
       Number, String, Math, Intl, isFinite,
       window: { localeNegaraWarung: () => 'id-ID' },
     });
-    vm.runInContext(bosJs.slice(gStart, gEnd) + '\n' + bosJs.slice(cStart, cEnd), bosCtx);
+    vm.runInContext(bosGrowJs.slice(gStart, gEnd) + '\n' + bosJs.slice(cStart, cEnd), bosCtx);
     assert.strictEqual(bosCtx.formatHargaGrowPayload(500, 1500000, 'IDR'), 'Rp1.500.000');
     assert.strictEqual(bosCtx.formatHargaGrowPayload(1500, null, 'MYR'), 'RM 1,500');
     assert.strictEqual(bosCtx.formatHargaGrowPayload(1500.5, null, 'MYR'), 'RM 1,500.50');

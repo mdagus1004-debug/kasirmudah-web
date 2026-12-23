@@ -207,10 +207,11 @@ test('4G.4 — Formatter kasir, menu, bos (termasuk formatRmSelect), admin, baya
   assert.equal(myEnv.ctx.formatNominalCaraA(1550, 'MYR'), 'RM 15.50');
   assert.ok(!myEnv.ctx.formatNominalCaraA(1550, 'MYR').includes('Rp'));
 
-  // bos.js: FM, formatRmSelect (tidak lagi hardcoded RM!), formatHargaGrowPayload, _formatNominalMasalahBos, fmtUangCabang
+  // bos.js: FM, _formatNominalMasalahBos, fmtUangCabang; bos-grow.js: formatRmSelect (tidak lagi hardcoded RM!), formatHargaGrowPayload
+  const bosGrowJs = read('bos-grow.js');
   const bosFm = extractBalancedFunc(bosJs, 'FM');
-  const bosRmSel = extractBalancedFunc(bosJs, 'formatRmSelect');
-  const bosGrow = extractBalancedFunc(bosJs, 'formatHargaGrowPayload');
+  const bosRmSel = extractBalancedFunc(bosGrowJs, 'formatRmSelect');
+  const bosGrow = extractBalancedFunc(bosGrowJs, 'formatHargaGrowPayload');
   const bosMasalah = extractBalancedFunc(bosJs, '_formatNominalMasalahBos');
   const bosCabang = extractBalancedFunc(bosJs, 'fmtUangCabang');
   vm.runInNewContext(`${bosFm}\n${bosRmSel}\n${bosGrow}\n${bosMasalah}\n${bosCabang}`, idEnv.ctx);
