@@ -129,6 +129,8 @@ async function cekPinDapur(){
   if(errEl) errEl.innerText = '';
   try{
     let res = await apiPost('/api/auth/login-pin', { kode_warung: KODE, pin: pin, peran: 'dapur' }, { noAuth: true, noClearOn401: true });
+    if(res.settings && window.terapkanCoreSettingsLokal) window.terapkanCoreSettingsLokal(KODE, res.settings);
+    if(typeof window.tampilDapur === 'function') window.tampilDapur();
     if(res.token && window.kmSetShopToken) window.kmSetShopToken(KODE, 'dapur', res.token);
     else if(res.token) localStorage.setItem('km_token_dapur_' + KODE, res.token);
     localStorage.removeItem(gagalPinDapurKey());
@@ -451,7 +453,7 @@ function handlerDapur(ev, requestSync, meta, onRender){
   } else if(/^(meja|staf|dapur)_/.test(ev.type) || ev.type === 'setting_changed' || ev.type === 'pengaturan_changed'){
     if(ev.type === 'setting_changed'){
       let kp = d && typeof d.keyPrefix === 'string' ? d.keyPrefix : '';
-      if(!kp || kp === 'mata_uang' || kp === 'tz' || kp === 'negara') syncPengaturanLiveDapur(renderFn);
+      if(!kp || kp === 'mata_uang' || kp === 'tz' || kp === 'negara' || kp === 'pajak') syncPengaturanLiveDapur(renderFn);
     }
     doSync('all');
   }
@@ -466,16 +468,30 @@ function syncPengaturanLiveDapur(renderFn){
   if(_syncSettingDapurPromise) return _syncSettingDapurPromise;
   _syncSettingDapurPromise = (async () => {
     try{
+      let negRes = null;
       let tasks = [];
+      if(typeof window !== 'undefined' && typeof window.syncNegaraDariServer === 'function'){
+        tasks.push(window.syncNegaraDariServer(KODE).then(r => { negRes = r; return r; }));
+      }
       if(typeof window !== 'undefined' && typeof window.syncMataUangDariServer === 'function'){
         tasks.push(window.syncMataUangDariServer(KODE));
       }
       if(typeof window !== 'undefined' && typeof window.syncTimezoneDariServer === 'function'){
         tasks.push(window.syncTimezoneDariServer(KODE));
       }
+      if(typeof window !== 'undefined' && typeof window.syncPajakDariServer === 'function'){
+        tasks.push(window.syncPajakDariServer(KODE));
+      }
       if(tasks.length) await Promise.all(tasks);
+      let resB = null;
+      if(negRes && negRes.ok && negRes.negara && typeof window !== 'undefined' && typeof window.syncBahasaDariNegara === 'function'){
+        resB = await window.syncBahasaDariNegara(KODE, negRes.negara);
+      }
       if(typeof window !== 'undefined' && typeof window.tampilDapur === 'function'){
         window.tampilDapur();
+      }
+      if(resB && resB.changed && typeof window !== 'undefined' && typeof window.terjemahDapur === 'function'){
+        window.terjemahDapur();
       }
       if(typeof renderFn === 'function') renderFn();
     }catch(_){}
@@ -806,19 +822,26 @@ async function batalDapur(id){
 }
 
 async function syncSettingsDapur(){
+  let negRes = null;
+  if(typeof window.syncNegaraDariServer === 'function'){
+    negRes = await window.syncNegaraDariServer(KODE);
+  }
   if(typeof window.syncBahasaDariNegara === 'function'){
-    const resB = await window.syncBahasaDariNegara(KODE);
+    const resB = await window.syncBahasaDariNegara(KODE, negRes && negRes.ok ? negRes.negara : undefined);
     if(resB && resB.changed){
       if(typeof window.tampilDapur === 'function') window.tampilDapur();
       if(typeof window.terjemahDapur === 'function') window.terjemahDapur();
     }
   }
   if(typeof window.syncMataUangDariServer === 'function'){
-    await window.syncMataUangDariServer();
+    await window.syncMataUangDariServer(KODE);
     if(typeof window.tampilDapur === 'function') window.tampilDapur();
   }
   if(typeof window.syncTimezoneDariServer === 'function'){
     await window.syncTimezoneDariServer(KODE);
+  }
+  if(typeof window.syncPajakDariServer === 'function'){
+    await window.syncPajakDariServer(KODE);
   }
   if(typeof window.syncHematWritesDariServer === 'function'){
     await window.syncHematWritesDariServer(KODE);

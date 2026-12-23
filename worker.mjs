@@ -10,7 +10,7 @@ import { getOtpFromEmail, isResendConfigured, answerTelegramCallback, editTelegr
 import { PUBLIC_KATALOG_SETTINGS, maskMenuForRole, broadcastMaskedMenuEvent, broadcastMenuUpdates, applyMenuPatchForBos, getShopMenuVersion, bumpShopMenuVersion } from './worker/menu.mjs';
 import { SATUAN_BAHAN_LIST, ALASAN_KURANG_BAHAN_LIST, normalisasiAlasanKurangBahan, normalisasiSatuan, satuanSekeluarga, keBasisSatuan, dariBasisSatuan, decimalToScaledBigInt, scaledBigIntToNumber, preparePergerakanStok, prepareLogStok, formatBahanRow, hitungDetailPorsiDariRincian, hitungPorsiDariRincian, hitungModalDariRincian, hitungInfoResepMenu, hitungUlangPorsiDariBahan, buildReturOrderStokStmts, buildVerifikasiOrdersPlan, getSemakPagiCandidates } from './worker/stok.mjs';
 import { ORDER_TOTAL_TOLERANCE, ALASAN_BATAL_LIST, normalisasiAlasanBatal, isExactSen, parseOrderMetaServer, mergeOrderMetaPreservingPricing, hitungPajakDanServiceServer, computeServerOrderPricing, computeSnapshotOrderPricing, broadcastOrderUpdates, normalizeMixedPaymentParts, allocatePaymentPartsToOrders, attachPaymentPartsToOrders, parseTableGroupRow, listActiveTableGroups, dissolveEmptyTableGroups } from './worker/pesanan.mjs';
-import { BACKUP_TIMEZONE, DEFAULT_SHOP_NEGARA, normalizeNegaraKode, getNegaraPreset, buildNewShopSettingsInsertStmts, parseCurrencyFromSettingRow, getShopCurrency, getShopTimezone, DEFAULT_SHOP_TIMEZONE, buildTzAndCurrencyResult, resolveShopTzAndCurrency, GROW_ALLOWED_BAHASA, normalizeGrowBahasa, getShopBahasa, setShopBahasa, getShopNegara, setShopNegara, checkCurrencyChangeAllowed, adminUnlockAndChangeCurrency } from './worker/toko.mjs';
+import { BACKUP_TIMEZONE, DEFAULT_SHOP_NEGARA, normalizeNegaraKode, getNegaraPreset, buildNewShopSettingsInsertStmts, parseCurrencyFromSettingRow, getShopCurrency, getShopTimezone, DEFAULT_SHOP_TIMEZONE, buildTzAndCurrencyResult, resolveShopTzAndCurrency, GROW_ALLOWED_BAHASA, normalizeGrowBahasa, getShopBahasa, setShopBahasa, getShopNegara, setShopNegara, loadCoreShopSettings, checkCurrencyChangeAllowed, adminUnlockAndChangeCurrency } from './worker/toko.mjs';
 import { GROW_SELECT_SESSION_TTL_MS, GROW_SELECT_MAX_DEPTH, GROW_SELECT_ALLOWED_PINTU, GROW_NIGHTLY_CRON, GROW_MIN_SALES_DAYS_FOR_AI, GROW_AI_DISKON_MIN, GROW_AI_DISKON_MAX, GROW_AI_HARGA_MIN_RATIO, GROW_AI_HARGA_MAX_RATIO, ensureGrowSaranTable, ensureGrowAiTables, validateGrowAksi, parseGrowAksiSafe, formatGrowSaranRow, writeGrowSaranLog, computeGrowRingkasan, buildGrowSaranKandidat, recordGrowKeputusan, loadGrowKeputusan30Hari, insertGrowSaranCandidates, computeGrowSalesDayStats, buildGrowDemoBriefing, formatGrowBriefingRow, formatGrowMingguanRow } from './worker/grow.mjs';
 import { getGrowSelectDoors, computeGrowSelectMetrics, pickGrowSelectMostImportant, generateGrowSelectOptionsStep, generateGrowSelectActionStep, formatGrowSelectSessionResponse } from './worker/grow-select.mjs';
 import { GROW_DEMO_ALLOWED_EVENTS, getGrowAccessInfo, buildGrowLockedResponse, buildGrowShowcaseDemo, runGrowNightly } from './worker/grow-nightly.mjs';
@@ -1661,6 +1661,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           dapur: dapurStaf,
           billing_only: isExpiredBosPin,
         });
+        const coreSettings = await loadCoreShopSettings(env, kodeFinal);
         return json({
           ok: true,
           token,
@@ -1669,6 +1670,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           nama: namaStaf,
           dapur: dapurStaf,
           ...(isExpiredBosPin ? { billingOnly: true, expired: true } : {}),
+          settings: coreSettings,
           lisensi: sanitizeLicense(lis),
         });
       }
@@ -1731,12 +1733,14 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             nama: 'BOS',
             billing_only: billingOnlyOtp,
           });
+          const coreSettingsChosen = await loadCoreShopSettings(env, chosenKode);
           return json({
             ok: true,
             sudahAda: true,
             token,
             peran: 'bos',
             ...(billingOnlyOtp ? { billingOnly: true, expired: true } : {}),
+            settings: coreSettingsChosen,
             warung: sanitizeLicense(chosen),
           });
         }
@@ -1761,12 +1765,14 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             nama: 'BOS',
             billing_only: billingOnlyOtp,
           });
+          const coreSettingsExisting = await loadCoreShopSettings(env, existingKode);
           return json({
             ok: true,
             sudahAda: true,
             token,
             peran: 'bos',
             ...(billingOnlyOtp ? { billingOnly: true, expired: true } : {}),
+            settings: coreSettingsExisting,
             warung: sanitizeLicense(existing),
           });
         }
@@ -1805,12 +1811,14 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         invalidateShopTzCache(env, kodeFinal);
         invalidateShopLicenseCache(env, kodeFinal);
         const token = await createShopSession(env, { kode_warung: kodeFinal, peran: 'bos', nama: 'BOS' });
+        const coreSettingsNew = await loadCoreShopSettings(env, kodeFinal);
         return json({
           ok: true,
           sudahAda: false,
           token,
           peran: 'bos',
           negara: negaraFinal,
+          settings: coreSettingsNew,
           warung: sanitizeLicense(created),
         });
       }

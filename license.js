@@ -40,6 +40,57 @@
     return clean;
   };
 
+  window.terapkanCoreSettingsLokal = function(kodeOverride, settings){
+    if(!settings || typeof settings !== 'object') return false;
+    var kode = String(kodeOverride || (window.getKodeWarung ? window.getKodeWarung() : '') || '').trim().toUpperCase();
+    try{
+      if(settings.negara && typeof settings.negara === 'object'){
+        var negRaw = String(settings.negara.negara || settings.negara.kode || '').trim().toUpperCase();
+        if(kode && (negRaw === 'ID' || negRaw === 'MY')){
+          var negObj = { negara: negRaw };
+          if(settings.negara.kode_hp) negObj.kode_hp = String(settings.negara.kode_hp);
+          localStorage.setItem('negara_' + kode, JSON.stringify(negObj));
+        }
+      }else if(typeof settings.negara === 'string'){
+        var negStr = String(settings.negara).trim().toUpperCase();
+        if(kode && (negStr === 'ID' || negStr === 'MY')){
+          localStorage.setItem('negara_' + kode, JSON.stringify({ negara: negStr }));
+        }
+      }
+      if(settings.mata_uang && typeof settings.mata_uang === 'object' && settings.mata_uang.simbol){
+        var sim = String(settings.mata_uang.simbol).trim();
+        var sen = String(settings.mata_uang.sen === '0' || settings.mata_uang.sen === 0 ? '0' : (settings.mata_uang.sen || '2'));
+        if(kode){
+          localStorage.setItem('mata_uang_simbol_' + kode, sim);
+          localStorage.setItem('mata_uang_sen_' + kode, sen);
+        }
+        localStorage.setItem('mata_uang_simbol', sim);
+        localStorage.setItem('mata_uang_sen', sen);
+      }
+      if(settings.tz){
+        var tzVal = typeof settings.tz === 'object' ? settings.tz.tz : settings.tz;
+        if(tzVal) window.setTimezoneWarung(tzVal, kode);
+      }
+      if(settings.pajak && typeof settings.pajak === 'object'){
+        var p = settings.pajak;
+        var cleanPajak = {
+          mode: p.mode || 'auto',
+          pajakPersen: Math.max(0, Math.min(100, Number(p.pajakPersen) || 0)),
+          servicePersen: Math.max(0, Math.min(100, Number(p.servicePersen) || 0)),
+          termasukPajak: !!p.termasukPajak,
+          serviceHanyaDineIn: !!p.serviceHanyaDineIn,
+          labelCustom: String(p.labelCustom || '').trim()
+        };
+        var pajakJson = JSON.stringify(cleanPajak);
+        if(kode) localStorage.setItem('km_pajak_' + kode, pajakJson);
+        localStorage.setItem('km_pajak', pajakJson);
+      }
+      return true;
+    }catch(_){
+      return false;
+    }
+  };
+
   window.tanggalLisensiHariIni = function(kodeOverride){
     var tz = window.getTimezoneWarung(kodeOverride);
     try{

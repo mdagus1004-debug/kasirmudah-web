@@ -237,6 +237,7 @@ async function masukPakaiPin(){
 
     var kodeFinal = data.kode_warung || kode;
     window.setKodeWarung(kodeFinal);
+    if(data.settings && window.terapkanCoreSettingsLokal) window.terapkanCoreSettingsLokal(kodeFinal, data.settings);
     if(data.token && window.kmSetShopToken) window.kmSetShopToken(kodeFinal, peranDipilih, data.token);
     if(data.lisensi){
       if(window.simpanCacheLisensi){

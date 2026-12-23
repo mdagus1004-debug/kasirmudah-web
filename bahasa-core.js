@@ -226,16 +226,13 @@
     }
     return { changed: changed, manual: false, bahasa: target };
   }
-  async function syncBahasaDariNegara(kodeOverride){
+  async function syncNegaraDariServer(kodeOverride){
     try{
-      var manual = '';
-      try{ manual = localStorage.getItem('bahasa_manual') || ''; }catch(e){}
-      if(manual === '1') return { changed: false, manual: true, bahasa: getBahasa() };
       var kode = (kodeOverride || getKodeWarungUntukMataUang() || '').trim().toUpperCase();
-      if(!kode) return { changed: false, manual: false, bahasa: getBahasa() };
+      if(!kode) return { ok: false, negara: '' };
       var isKatalog = !!window.KM_IS_KATALOG_PAGE;
       var tok = (!isKatalog && window.kmGetShopToken) ? window.kmGetShopToken(kode) : '';
-      if(!tok && !isKatalog) return { changed: false, manual: false, bahasa: getBahasa() };
+      if(!tok && !isKatalog) return { ok: false, negara: '' };
       var headers = { 'Content-Type': 'application/json' };
       if(tok){ headers['Authorization'] = 'Bearer ' + tok; headers['X-Shop-Token'] = tok; }
       var r = await fetch('/api/negara/get', {
@@ -243,23 +240,44 @@
         headers: headers,
         body: JSON.stringify({ kode_warung: kode, source: isKatalog ? 'katalog' : '' })
       });
-      if(!r.ok) return { changed: false, manual: false, bahasa: getBahasa() };
+      if(!r.ok) return { ok: false, negara: '' };
       var d = await r.json().catch(function(){ return null; });
-      if(!d || !d.ok || !d.negara) return { changed: false, manual: false, bahasa: getBahasa() };
+      if(!d || !d.ok || !d.negara) return { ok: false, negara: '' };
+      var negKode = String(d.negara).trim().toUpperCase();
       try{
-        var negKode = String(d.negara).trim().toUpperCase();
         if(negKode === 'ID' || negKode === 'MY'){
-          localStorage.setItem('negara_' + kode, JSON.stringify({ negara: negKode }));
+          var objNeg = { negara: negKode };
+          if(d.kode_hp) objNeg.kode_hp = String(d.kode_hp);
+          localStorage.setItem('negara_' + kode, JSON.stringify(objNeg));
         }
       }catch(_){}
-      var targetNegara = bahasaDariNegara(d.negara);
+      return d;
+    }catch(e){
+      return { ok: false, negara: '' };
+    }
+  }
+  async function syncBahasaDariNegara(kodeOverride, negaraOverride){
+    try{
+      var manual = '';
+      try{ manual = localStorage.getItem('bahasa_manual') || ''; }catch(e){}
+      if(manual === '1') return { changed: false, manual: true, bahasa: getBahasa() };
+      var kode = (kodeOverride || getKodeWarungUntukMataUang() || '').trim().toUpperCase();
+      var negKode = String(negaraOverride || '').trim().toUpperCase();
+      if(!negKode){
+        var resNeg = await syncNegaraDariServer(kode);
+        if(!resNeg || !resNeg.ok || !resNeg.negara) return { changed: false, manual: false, bahasa: getBahasa() };
+        negKode = String(resNeg.negara).trim().toUpperCase();
+      } else if(kode && (negKode === 'ID' || negKode === 'MY')){
+        try{ localStorage.setItem('negara_' + kode, JSON.stringify({ negara: negKode })); }catch(_){}
+      }
+      var targetNegara = bahasaDariNegara(negKode);
       if(!isLangLoaded(targetNegara)){
         var loadRes = await muatFileBahasa(targetNegara);
         if(!loadRes || !loadRes.ok){
           return { changed: false, manual: false, bahasa: getBahasa(), loadFailed: true };
         }
       }
-      return terapkanBahasaAwalDariNegara(d.negara);
+      return terapkanBahasaAwalDariNegara(negKode);
     }catch(e){
       return { changed: false, manual: false, bahasa: getBahasa() };
     }
@@ -268,6 +286,7 @@
   window.setBahasa = setBahasa;
   window.bahasaDariNegara = bahasaDariNegara;
   window.terapkanBahasaAwalDariNegara = terapkanBahasaAwalDariNegara;
+  window.syncNegaraDariServer = syncNegaraDariServer;
   window.syncBahasaDariNegara = syncBahasaDariNegara;
   window.registerBahasa = registerBahasa;
   window.muatFileBahasa = muatFileBahasa;

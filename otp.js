@@ -81,6 +81,7 @@
       var peranOk = 'bos';
       if(kodeFinal){
         window.setKodeWarung(kodeFinal);
+        if(result.settings && window.terapkanCoreSettingsLokal) window.terapkanCoreSettingsLokal(kodeFinal, result.settings);
         if(result.token && window.kmSetShopToken) window.kmSetShopToken(kodeFinal, peranOk, result.token);
         if(window.simpanCacheLisensi){
           window.simpanCacheLisensi(kodeFinal, warung);
@@ -114,6 +115,7 @@
       var warung = result.warung || {};
       var kodeFinal = warung.kode_warung || kode;
       window.setKodeWarung(kodeFinal);
+      if(result.settings && window.terapkanCoreSettingsLokal) window.terapkanCoreSettingsLokal(kodeFinal, result.settings);
       if(result.token && window.kmSetShopToken) window.kmSetShopToken(kodeFinal, 'bos', result.token);
       if(window.simpanCacheLisensi){
         window.simpanCacheLisensi(kodeFinal, warung);

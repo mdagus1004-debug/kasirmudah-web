@@ -1015,7 +1015,7 @@ doSync('menus');
 } else if(/^(meja|staf|dapur)_/.test(ev.type) || ev.type === 'setting_changed' || ev.type === 'pengaturan_changed'){
 if(ev.type === 'setting_changed'){
 let kp = d && typeof d.keyPrefix === 'string' ? d.keyPrefix : '';
-if(!kp || kp === 'mata_uang' || kp === 'tz' || kp === 'negara') syncPengaturanLiveBos(renderFn);
+if(!kp || kp === 'mata_uang' || kp === 'tz' || kp === 'negara' || kp === 'pajak') syncPengaturanLiveBos(renderFn);
 }
 doSync('all');
 } else if(ev.type === 'log_created'){
@@ -1036,18 +1036,30 @@ function syncPengaturanLiveBos(renderFn){
   if(_syncSettingBosPromise) return _syncSettingBosPromise;
   _syncSettingBosPromise = (async () => {
     try{
+      let negRes = null;
       let tasks = [];
+      if(typeof window !== 'undefined' && typeof window.syncNegaraDariServer === 'function'){
+        tasks.push(window.syncNegaraDariServer(KODE).then(r => { negRes = r; return r; }));
+      }
       if(typeof window !== 'undefined' && typeof window.syncMataUangDariServer === 'function'){
         tasks.push(window.syncMataUangDariServer(KODE));
       }
       if(typeof window !== 'undefined' && typeof window.syncTimezoneDariServer === 'function'){
         tasks.push(window.syncTimezoneDariServer(KODE));
       }
+      if(typeof window !== 'undefined' && typeof window.syncPajakDariServer === 'function'){
+        tasks.push(window.syncPajakDariServer(KODE));
+      }
       if(tasks.length) await Promise.all(tasks);
+      if(negRes && negRes.ok && negRes.negara){
+        negaraAktifBos = negRes;
+        if(typeof renderInfoNegaraBos === 'function') renderInfoNegaraBos(negRes);
+      }
       if(typeof window !== 'undefined' && typeof window.tampilMataUangBos === 'function'){
         window.tampilMataUangBos();
       }
       if(typeof tampilTimezoneBos === 'function') tampilTimezoneBos();
+      if(typeof tampilPajakBos === 'function') tampilPajakBos();
       if(typeof renderFn === 'function') renderFn();
     }catch(_){}
     finally{
@@ -1184,6 +1196,8 @@ try{
     return;
   }
   let res = await apiPost('/api/auth/login-pin', { kode_warung: KODE, pin: input, peran: 'bos' }, { noAuth: true, noClearOn401: true });
+  if(res.settings && window.terapkanCoreSettingsLokal) window.terapkanCoreSettingsLokal(KODE, res.settings);
+  if(typeof window.tampilMataUangBos === 'function') window.tampilMataUangBos();
   if(res.token && window.kmSetShopToken) window.kmSetShopToken(KODE, 'bos', res.token);
   else if(res.token) localStorage.setItem('km_token_bos_' + KODE, res.token);
   localStorage.removeItem(gagalPinKey());

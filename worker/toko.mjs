@@ -537,6 +537,62 @@ async function getShopNegara(env, kode) {
   };
 }
 
+async function loadCoreShopSettings(env, kode) {
+  const cleanKode = String(kode || '').trim().toUpperCase();
+  const negaraInfo = await getShopNegara(env, cleanKode);
+  const preset = negaraInfo.preset || NEGARA_PRESETS[DEFAULT_SHOP_NEGARA] || NEGARA_PRESETS.MY;
+  let tzRow = null;
+  let muRow = null;
+  let pajakRow = null;
+  if (cleanKode && env && env.DB) {
+    [tzRow, muRow, pajakRow] = await Promise.all([
+      d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', ['tz_' + cleanKode]).catch(() => null),
+      d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', ['mata_uang_' + cleanKode]).catch(() => null),
+      d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', ['pajak_' + cleanKode]).catch(() => null),
+    ]);
+  }
+  const tzCur = buildTzAndCurrencyResult(tzRow, muRow);
+  let pajakObj = {
+    mode: preset.pajak_mode,
+    pajakPersen: 0,
+    servicePersen: 0,
+    termasukPajak: false,
+    serviceHanyaDineIn: false,
+    labelCustom: '',
+  };
+  if (pajakRow && pajakRow.value) {
+    try {
+      const parsedPajak = JSON.parse(String(pajakRow.value));
+      if (parsedPajak && typeof parsedPajak === 'object') {
+        pajakObj = {
+          mode: parsedPajak.mode || preset.pajak_mode,
+          pajakPersen: Math.max(0, Math.min(100, Number(parsedPajak.pajakPersen) || 0)),
+          servicePersen: Math.max(0, Math.min(100, Number(parsedPajak.servicePersen) || 0)),
+          termasukPajak: !!parsedPajak.termasukPajak,
+          serviceHanyaDineIn: !!parsedPajak.serviceHanyaDineIn,
+          labelCustom: String(parsedPajak.labelCustom || '').trim(),
+        };
+      }
+    } catch (_) {}
+  }
+  return {
+    negara: {
+      negara: negaraInfo.negara,
+      kode_hp: negaraInfo.kode_hp || preset.kode_hp || '',
+      inferred: !!negaraInfo.inferred,
+      inferred_from: negaraInfo.inferred_from || '',
+    },
+    mata_uang: {
+      simbol: tzCur.simbol,
+      sen: tzCur.sen,
+    },
+    tz: {
+      tz: tzCur.tz,
+    },
+    pajak: pajakObj,
+  };
+}
+
 async function setShopNegara(env, kode, negaraRaw, { applyPreset = true } = {}) {
   const cleanKode = String(kode || '').trim().toUpperCase();
   const norm = normalizeNegaraKode(negaraRaw);
@@ -813,6 +869,7 @@ export {
   parseCurrencyFromSettingRow,
   getShopNegara,
   setShopNegara,
+  loadCoreShopSettings,
   getShopCurrency,
   getShopTimezone,
   DEFAULT_SHOP_TIMEZONE,

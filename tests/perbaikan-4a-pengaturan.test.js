@@ -389,8 +389,8 @@ for (const cfg of [
     assert.equal(fetchLog.filter((f) => f.url === '/api/setting/set').length, 0, `${cfg.file} tidak boleh menulis balik /api/setting/set`);
     assert.deepEqual(
       fetchLog.filter((f) => f.url === '/api/setting/get').map((f) => f.keyPrefix).sort(),
-      ['mata_uang', 'tz'],
-      `${cfg.file} burst setting_changed harus digabung menjadi 1 fetch mata_uang dan 1 fetch tz (tanpa dobel)`,
+      ['mata_uang', 'pajak', 'tz'],
+      `${cfg.file} burst setting_changed harus digabung menjadi 1 fetch mata_uang, 1 fetch pajak, dan 1 fetch tz (tanpa dobel)`,
     );
     for (const hook of cfg.uiHooks) {
       assert.equal(uiCalls.filter((x) => x === hook).length, 1, `${cfg.file} harus memanggil ${hook} setelah sync selesai`);
