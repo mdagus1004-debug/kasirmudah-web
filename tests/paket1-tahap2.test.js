@@ -171,6 +171,8 @@ function seedShopFixtures(sqlite) {
   `);
   insertSetting.run('set-cur-my', 'currency_KM-MY-01', 'MYR');
   insertSetting.run('set-cur-id', 'currency_KM-ID-01', 'IDR');
+  insertSetting.run('set-neg-my', 'negara_KM-MY-01', JSON.stringify({ negara: 'MY' }));
+  insertSetting.run('set-neg-id', 'negara_KM-ID-01', JSON.stringify({ negara: 'ID' }));
 
   const insertMeja = sqlite.prepare(`
     INSERT INTO mejas (id, kedai, nama) VALUES (?, ?, ?)

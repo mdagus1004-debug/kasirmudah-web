@@ -200,6 +200,8 @@ function seedFixtures(sqlite) {
   `).run();
   sqlite.prepare(`INSERT INTO settings (id, "key", value) VALUES ('set-cur-my', 'currency_KM-MY-01', 'MYR')`).run();
   sqlite.prepare(`INSERT INTO settings (id, "key", value) VALUES ('set-cur-id', 'currency_KM-ID-01', 'IDR')`).run();
+  sqlite.prepare(`INSERT INTO settings (id, "key", value) VALUES ('set-neg-my', 'negara_KM-MY-01', ?)`).run(JSON.stringify({ negara: 'MY' }));
+  sqlite.prepare(`INSERT INTO settings (id, "key", value) VALUES ('set-neg-id', 'negara_KM-ID-01', ?)`).run(JSON.stringify({ negara: 'ID' }));
   sqlite.prepare(`INSERT INTO mejas (id, kedai, nama) VALUES ('mj-my-1', 'KM-MY-01', 'Meja 1')`).run();
   sqlite.prepare(`INSERT INTO mejas (id, kedai, nama) VALUES ('mj-id-1', 'KM-ID-01', 'Meja 1')`).run();
   sqlite.prepare(`

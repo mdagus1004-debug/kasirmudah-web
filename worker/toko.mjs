@@ -13,28 +13,65 @@ const NEGARA_PRESETS = Object.freeze({
     nama: 'Malaysia',
     simbol: 'RM',
     currency: 'MYR',
+    nama_mata_uang: 'Ringgit',
     sen: '2',
     tz: 'Asia/Kuala_Lumpur',
+    timezones: Object.freeze(['Asia/Kuala_Lumpur']),
     pajak_mode: 'ms',
     pajak_label: 'SST',
     gateway_provider: 'billplz',
+    gateway_providers: Object.freeze(['billplz', 'toyyibpay']),
+    metode_non_tunai: 'DuitNow',
+    einvoice_jenis: 'myinvois',
     kode_hp: '60',
     kode_hp_label: '+60',
+    contoh_hp: '0123456789',
+    contoh_bank: 'Maybank',
   }),
   ID: Object.freeze({
     kode: 'ID',
     nama: 'Indonesia',
     simbol: 'Rp',
     currency: 'IDR',
+    nama_mata_uang: 'Rupiah',
     sen: '0',
     tz: 'Asia/Jakarta',
+    timezones: Object.freeze(['Asia/Jakarta', 'Asia/Makassar', 'Asia/Jayapura']),
     pajak_mode: 'id',
     pajak_label: 'Pajak Restoran',
     gateway_provider: 'midtrans',
+    gateway_providers: Object.freeze(['midtrans', 'xendit']),
+    metode_non_tunai: 'QRIS',
+    einvoice_jenis: 'coretax',
     kode_hp: '62',
     kode_hp_label: '+62',
+    contoh_hp: '08123456789',
+    contoh_bank: 'BCA',
   }),
 });
+
+function isGatewayProviderAllowedForNegara(provider, negaraKode) {
+  const norm = normalizeNegaraKode(negaraKode);
+  if (!norm || !NEGARA_PRESETS[norm]) return false;
+  const p = String(provider || '').trim().toLowerCase();
+  return NEGARA_PRESETS[norm].gateway_providers.includes(p);
+}
+
+function isTimezoneAllowedForNegara(tz, negaraKode) {
+  const norm = normalizeNegaraKode(negaraKode);
+  if (!norm || !NEGARA_PRESETS[norm]) return false;
+  const raw = String(tz || '').trim();
+  if (!raw) return false;
+  return NEGARA_PRESETS[norm].timezones.includes(raw);
+}
+
+function isPajakModeAllowedForNegara(mode, negaraKode) {
+  const norm = normalizeNegaraKode(negaraKode);
+  if (!norm || !NEGARA_PRESETS[norm]) return false;
+  const m = String(mode || '').trim().toLowerCase();
+  if (!m || m === 'auto' || m === 'custom') return true;
+  return m === NEGARA_PRESETS[norm].pajak_mode;
+}
 
 function normalizeNegaraKode(raw) {
   const s = String(raw || '').trim().toUpperCase();
@@ -704,6 +741,67 @@ async function setShopNegara(env, kode, negaraRaw, { applyPreset = true } = {}) 
   };
 }
 
+async function adminCorrectShopNegara(env, { kode, negara, alasan, oleh = 'ADMIN' }) {
+  const cleanKode = String(kode || '').trim().toUpperCase();
+  const cleanAlasan = String(alasan || '').trim().slice(0, 500);
+  const cleanOleh = String(oleh || 'ADMIN').trim().slice(0, 80) || 'ADMIN';
+  if (!cleanKode) return { ok: false, status: 400, error: 'Kode warung wajib diisi.' };
+  const rawNeg = String(negara || '').trim();
+  if (!rawNeg) return { ok: false, status: 400, code: 'NEGARA_REQUIRED', error: 'Pilih negara wajib (Malaysia atau Indonesia).' };
+  const norm = normalizeNegaraKode(rawNeg);
+  if (!norm || !NEGARA_PRESETS[norm]) {
+    return { ok: false, status: 400, code: 'NEGARA_INVALID', error: 'Pilihan negara hanya Malaysia (MY) atau Indonesia (ID).' };
+  }
+  if (!cleanAlasan) return { ok: false, status: 400, error: 'Alasan pembetulan negara wajib diisi.' };
+  if (!env || !env.DB) return { ok: false, status: 503, error: 'Database D1 (DB) belum di-bind di environment server.' };
+
+  const lic = await d1First(env, 'licenses', 'SELECT id, kode_warung FROM licenses WHERE kode_warung = ? LIMIT 1', [cleanKode]);
+  if (!lic) return { ok: false, status: 404, error: 'Warung tidak ditemukan: ' + cleanKode };
+
+  const fin = await findShopFinancialData(env, cleanKode);
+  if (fin.hasData) {
+    return {
+      ok: false,
+      status: 409,
+      code: 'NEGARA_LOCKED',
+      error: 'Negara warung tidak dapat diubah karena sudah ada transaksi/data keuangan (' + fin.tables.join(', ') + ').',
+      penanda: fin.tables,
+      jumlah_data: fin.counts,
+    };
+  }
+
+  const prevNegaraInfo = await getShopNegara(env, cleanKode);
+  const res = await setShopNegara(env, cleanKode, norm, { applyPreset: true });
+  if (!res.ok) return res;
+
+  const now = new Date().toISOString();
+  const logId = makeRowIdSafe();
+  const detailObj = {
+    siapa: cleanOleh,
+    kapan: now,
+    warung: cleanKode,
+    negara_lama: prevNegaraInfo.negara,
+    negara_baru: norm,
+    alasan: cleanAlasan,
+    applied: res.applied,
+  };
+  await d1Run(
+    env,
+    'INSERT INTO logs (id, kedai, aksi, detail, oleh, dari, ke, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    [logId, cleanKode, 'ADMIN_KOREKSI_NEGARA', JSON.stringify(detailObj), cleanOleh, prevNegaraInfo.negara || '-', norm, now, now]
+  );
+
+  return {
+    ...res,
+    negara_lama: prevNegaraInfo.negara,
+    negara_baru: norm,
+    oleh: cleanOleh,
+    alasan: cleanAlasan,
+    waktu: now,
+    log_id: logId,
+  };
+}
+
 const GROW_ALLOWED_BAHASA = Object.freeze(['ms', 'id', 'en']);
 
 function normalizeGrowBahasa(raw) {
@@ -856,6 +954,9 @@ export {
   normalizeNegaraKode,
   inferNegaraFromCurrency,
   getNegaraPreset,
+  isGatewayProviderAllowedForNegara,
+  isTimezoneAllowedForNegara,
+  isPajakModeAllowedForNegara,
   buildNewShopSettingsEntries,
   buildNewShopSettingsInsertStmts,
   normalizeShopCurrencySetting,
@@ -869,6 +970,7 @@ export {
   parseCurrencyFromSettingRow,
   getShopNegara,
   setShopNegara,
+  adminCorrectShopNegara,
   loadCoreShopSettings,
   getShopCurrency,
   getShopTimezone,

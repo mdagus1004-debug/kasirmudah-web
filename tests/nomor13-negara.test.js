@@ -126,23 +126,19 @@ async function runTests() {
   const tests = [];
   const t = (name, fn) => tests.push({ name, fn });
 
-  t('1. Pilih Malaysia (MY) mengisi otomatis mata uang, zona waktu, pajak SST, gateway Billplz, kode HP +60', async () => {
+  t('1. Pilih Malaysia (MY) mengisi otomatis mata uang, zona waktu, pajak SST, gateway Billplz, kode HP +60 (via helper server)', async () => {
     const { sqlite, env } = createEnv();
     seedLicense(sqlite, 'MY-01');
-    const tok = await makeSession(env, 'MY-01', 'bos');
     const now = new Date().toISOString();
     // Persen pajak lama 6% harus dipertahankan, hanya mode label berubah ke 'ms' (SST).
     sqlite.prepare('INSERT INTO settings (id, "key", value, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
       .run('s_pjk', 'pajak_MY-01', JSON.stringify({ mode: 'custom', labelCustom: 'GST', pajakPersen: 6, servicePersen: 10, termasukPajak: true, serviceHanyaDineIn: true }), now, now);
 
-    const r = await reqJson(worker, env, 'POST', '/api/negara/set', {
-      token: tok,
-      body: { kode_warung: 'MY-01', negara: 'MY' },
-    });
+    const r = await tokoMod.setShopNegara(env, 'MY-01', 'MY', { applyPreset: true });
     assert.strictEqual(r.status, 200);
-    assert.strictEqual(r.data.negara, 'MY');
-    assert.strictEqual(r.data.kode_hp, '60');
-    assert.strictEqual(r.data.inferred, false);
+    assert.strictEqual(r.negara, 'MY');
+    assert.strictEqual(r.kode_hp, '60');
+    assert.strictEqual(r.inferred, false);
 
     const mu = JSON.parse(sqlite.prepare('SELECT value FROM settings WHERE "key" = ?').get('mata_uang_MY-01').value);
     assert.deepStrictEqual(mu, { simbol: 'RM', sen: '2' });
@@ -161,23 +157,19 @@ async function runTests() {
     assert.strictEqual(gw.aktif, 0);
   });
 
-  t('2. Pilih Indonesia (ID) mengisi preset ID & mereset aktif=0 jika gateway sebelumnya aktif beda provider', async () => {
+  t('2. Pilih Indonesia (ID) mengisi preset ID & mereset aktif=0 jika gateway sebelumnya aktif beda provider (via helper server)', async () => {
     const { sqlite, env } = createEnv();
     seedLicense(sqlite, 'ID-01');
-    const tok = await makeSession(env, 'ID-01', 'bos');
     const now = new Date().toISOString();
     sqlite.prepare(
       'INSERT INTO payment_gateway_config (id, kedai, aktif, provider, mode, api_key_enc, webhook_secret_enc, extra_json_enc, updated_at) VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?)'
     ).run('gw_1', 'ID-01', 'billplz', 'production', 'enc_k', 'enc_s', '', now);
 
-    const r = await reqJson(worker, env, 'POST', '/api/negara/set', {
-      token: tok,
-      body: { kode_warung: 'ID-01', negara: 'ID' },
-    });
+    const r = await tokoMod.setShopNegara(env, 'ID-01', 'ID', { applyPreset: true });
     assert.strictEqual(r.status, 200);
-    assert.strictEqual(r.data.negara, 'ID');
-    assert.strictEqual(r.data.kode_hp, '62');
-    assert.strictEqual(r.data.applied.gateway_reset_aktif, true);
+    assert.strictEqual(r.negara, 'ID');
+    assert.strictEqual(r.kode_hp, '62');
+    assert.strictEqual(r.applied.gateway_reset_aktif, true);
 
     const mu = JSON.parse(sqlite.prepare('SELECT value FROM settings WHERE "key" = ?').get('mata_uang_ID-01').value);
     assert.deepStrictEqual(mu, { simbol: 'Rp', sen: '0' });
@@ -193,37 +185,35 @@ async function runTests() {
     assert.strictEqual(gw.aktif, 0);
   });
 
-  t('3. Pilihan manual setelah pilih negara tidak ditimpa saat /api/negara/get dipanggil', async () => {
+  t('3. Pilihan zona waktu negara sendiri tidak ditimpa saat /api/negara/get dipanggil (4F1: zona negara lain ditolak)', async () => {
     const { sqlite, env } = createEnv();
     seedLicense(sqlite, 'MAN-01');
     const tok = await makeSession(env, 'MAN-01', 'bos');
 
-    await reqJson(worker, env, 'POST', '/api/negara/set', {
+    await tokoMod.setShopNegara(env, 'MAN-01', 'ID', { applyPreset: true });
+    // Bos ubah zona waktu ke Asia/Makassar (WITA - valid untuk ID)
+    const okTz = await reqJson(worker, env, 'POST', '/api/setting/set', {
       token: tok,
-      body: { kode_warung: 'MAN-01', negara: 'MY' },
+      body: { kode_warung: 'MAN-01', keyPrefix: 'tz', data: { tz: 'Asia/Makassar' } },
     });
-    // Bos ubah manual zona waktu ke Singapore dan simbol mata uang ke S$
-    await reqJson(worker, env, 'POST', '/api/setting/set', {
+    assert.strictEqual(okTz.status, 200);
+    // Zona waktu negara lain (Singapore / Kuala_Lumpur) ditolak 400
+    const badTz = await reqJson(worker, env, 'POST', '/api/setting/set', {
       token: tok,
       body: { kode_warung: 'MAN-01', keyPrefix: 'tz', data: { tz: 'Asia/Singapore' } },
     });
-    await reqJson(worker, env, 'POST', '/api/setting/set', {
-      token: tok,
-      body: { kode_warung: 'MAN-01', keyPrefix: 'mata_uang', data: { simbol: 'S$', sen: '2' } },
-    });
+    assert.strictEqual(badTz.status, 400);
 
     const g = await reqJson(worker, env, 'POST', '/api/negara/get', {
       token: tok,
       body: { kode_warung: 'MAN-01' },
     });
     assert.strictEqual(g.status, 200);
-    assert.strictEqual(g.data.negara, 'MY');
+    assert.strictEqual(g.data.negara, 'ID');
     assert.strictEqual(g.data.inferred, false);
 
     const tzAfter = JSON.parse(sqlite.prepare('SELECT value FROM settings WHERE "key" = ?').get('tz_MAN-01').value);
-    const muAfter = JSON.parse(sqlite.prepare('SELECT value FROM settings WHERE "key" = ?').get('mata_uang_MAN-01').value);
-    assert.strictEqual(tzAfter.tz, 'Asia/Singapore');
-    assert.strictEqual(muAfter.simbol, 'S$');
+    assert.strictEqual(tzAfter.tz, 'Asia/Makassar');
   });
 
   t('4. getShopCurrency membaca dari pengaturan mata_uang, bukan dari zona waktu', async () => {
@@ -296,8 +286,8 @@ async function runTests() {
     const tokMy = await makeSession(env, 'LY-MY', 'bos');
     const tokId = await makeSession(env, 'LY-ID', 'bos');
 
-    await reqJson(worker, env, 'POST', '/api/negara/set', { token: tokMy, body: { kode_warung: 'LY-MY', negara: 'MY' } });
-    await reqJson(worker, env, 'POST', '/api/negara/set', { token: tokId, body: { kode_warung: 'LY-ID', negara: 'ID' } });
+    await tokoMod.setShopNegara(env, 'LY-MY', 'MY', { applyPreset: true });
+    await tokoMod.setShopNegara(env, 'LY-ID', 'ID', { applyPreset: true });
     await loyaltyMod.saveLoyaltyConfig(env, 'LY-MY', { aktif: true, nominal_per_unit: 10, poin_per_nominal: 1 });
     await loyaltyMod.saveLoyaltyConfig(env, 'LY-ID', { aktif: true, nominal_per_unit: 10000, poin_per_nominal: 1 });
 
@@ -329,7 +319,7 @@ async function runTests() {
     assert.strictEqual(sqlite.prepare('SELECT COUNT(*) AS c FROM loyalty_customers WHERE kedai = ? AND nama = ?').get('LY-MY', 'Siti Lama').c, 1);
   });
 
-  t('7. Otorisasi & validasi endpoint /api/negara/set', async () => {
+  t('7. Otorisasi & kunci total endpoint /api/negara/set (4F1: bos ditolak 409 NEGARA_LOCKED)', async () => {
     const { sqlite, env } = createEnv();
     seedLicense(sqlite, 'AUTH-N');
     const bosTok = await makeSession(env, 'AUTH-N', 'bos');
@@ -341,8 +331,9 @@ async function runTests() {
       const deny = await reqJson(worker, env, 'POST', '/api/negara/set', { token: tok, body: { kode_warung: 'AUTH-N', negara: 'ID' } });
       assert.strictEqual(deny.status, 403);
     }
-    const bad = await reqJson(worker, env, 'POST', '/api/negara/set', { token: bosTok, body: { kode_warung: 'AUTH-N', negara: 'US' } });
-    assert.strictEqual(bad.status, 400);
+    const locked = await reqJson(worker, env, 'POST', '/api/negara/set', { token: bosTok, body: { kode_warung: 'AUTH-N', negara: 'ID' } });
+    assert.strictEqual(locked.status, 409);
+    assert.strictEqual(locked.data.code, 'NEGARA_LOCKED');
   });
 
   t('8. Format tanggal/jam tampilan ikut bahasa yang dipilih & UI negara tersedia di BOS', async () => {
@@ -371,8 +362,9 @@ async function runTests() {
     assert.strictEqual(ctx.getLocaleTanggalBahasa(), 'ms-MY');
 
     const bosHtml = fs.readFileSync(path.join(ROOT, 'bos.html'), 'utf8');
-    assert.ok(bosHtml.includes('id="negaraWarungSelect"'));
-    assert.ok(bosHtml.includes('id="modalKonfirmasiNegara"'));
+    assert.ok(bosHtml.includes('id="negaraWarungLocked"'), 'Negara di BOS tampil terkunci');
+    assert.ok(!bosHtml.includes('id="negaraWarungSelect"'), 'Dropdown ganti negara harus dihapus di BOS');
+    assert.ok(!bosHtml.includes('id="modalKonfirmasiNegara"'), 'Modal ganti negara harus dihapus di BOS');
 
     // Pastikan tampilan tanggal/jam di file utama tidak lagi hardcode 'id-ID' (format angka Rp tetap boleh 'id-ID')
     for (const f of ['offline.js', 'pelayan.js', 'dapur.js', 'kasir.js', 'bos.js']) {
@@ -381,7 +373,7 @@ async function runTests() {
     }
   });
 
-  t('9. Dropdown gateway ikut negara (MY: Billplz+ToyyibPay, ID: Midtrans+Xendit), Segera ditolak & peringatan beda negara', async () => {
+  t('9. Dropdown gateway ikut negara (MY: Billplz+ToyyibPay, ID: Midtrans+Xendit) tanpa opsi beda negara / banner peringatan (4F1)', async () => {
     const { sqlite, env } = createEnv();
     seedLicense(sqlite, 'GW-MY');
     seedLicense(sqlite, 'GW-ID');
@@ -389,8 +381,8 @@ async function runTests() {
     const tokId = await makeSession(env, 'GW-ID', 'bos');
     const now = new Date().toISOString();
 
-    await reqJson(worker, env, 'POST', '/api/negara/set', { token: tokMy, body: { kode_warung: 'GW-MY', negara: 'MY' } });
-    // Simpan manual negara ID tanpa overwrite gateway agar billplz lama tetap aktif di DB
+    await tokoMod.setShopNegara(env, 'GW-MY', 'MY', { applyPreset: true });
+    // Simpan manual negara ID tanpa overwrite gateway agar billplz lama tetap terlihat di DB
     sqlite.prepare('INSERT INTO settings (id, "key", value, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
       .run('set_neg_gwid', 'negara_GW-ID', JSON.stringify({ negara: 'ID', kode_hp: '62', updated_at: now }), now, now);
     sqlite.prepare(
@@ -408,7 +400,7 @@ async function runTests() {
     assert.strictEqual(gId.data.config.provider, 'billplz');
     assert.strictEqual(gId.data.config.aktif, true);
 
-    // ToyyibPay & Xendit kini tersedia di Paket B, tetapi tetap wajib kredensial lengkap saat diaktifkan
+    // ToyyibPay & Xendit tetap wajib kredensial lengkap saat diaktifkan
     const rToyyibMissing = await reqJson(worker, env, 'POST', '/api/gateway/config/save', {
       token: tokMy,
       body: { kode_warung: 'GW-MY', provider: 'toyyibpay', mode: 'sandbox', aktif: true },
@@ -421,68 +413,64 @@ async function runTests() {
     });
     assert.strictEqual(rXenditMissing.status, 400, 'xendit tanpa api key wajib ditolak');
 
-    // Verifikasi UI bos.js filter opsi dropdown dan banner peringatan
+    // Verifikasi UI bos.html & bos.js menerapkan dinding negara tanpa gwNegaraWarning / Beda negara
     const bosHtml = fs.readFileSync(path.join(ROOT, 'bos.html'), 'utf8');
     const bosSrc = fs.readFileSync(path.join(ROOT, 'bos.js'), 'utf8');
-    assert.ok(bosHtml.includes('id="gwNegaraWarning"'));
-    assert.ok(bosSrc.includes('GATEWAY_BY_NEGARA_BOS'));
-    assert.ok(bosSrc.includes("value: 'toyyibpay', label: 'ToyyibPay', ready: true"));
-    assert.ok(bosSrc.includes("value: 'xendit', label: 'Xendit', ready: true"));
-    assert.ok(!bosHtml.includes('ToyyibPay (Segera)'), 'Label Segera pada ToyyibPay harus dicabut');
+    const bahasaCoreSrc = fs.readFileSync(path.join(ROOT, 'bahasa-core.js'), 'utf8');
+    assert.ok(!bosHtml.includes('id="gwNegaraWarning"'), 'Banner gwNegaraWarning harus dihapus di 4F1');
+    assert.ok(!/billplz|toyyibpay|midtrans|xendit/i.test(bosHtml), 'bos.html awal tidak boleh memuat nama provider mana pun');
     assert.ok(bosSrc.includes('renderGatewayProviderOptionsBos'));
 
-    // Evaluasi fungsi renderGatewayProviderOptionsBos secara terisolasi
-    const fnMatch = bosSrc.match(/const GATEWAY_BY_NEGARA_BOS = [\s\S]*?\nfunction onChangeGatewayProvider\(/);
+    const fnMatch = bosSrc.match(/function _getNegaraKodeGatewayBos\([\s\S]*?\nfunction onChangeGatewayProvider\(/);
     assert.ok(fnMatch, 'Blok fungsi gateway dropdown harus ditemukan di bos.js');
     const snippet = fnMatch[0].replace(/\nfunction onChangeGatewayProvider\($/, '');
     const selMock = { innerHTML: '', value: '' };
-    const warnMock = {
-      textContent: '',
-      _hidden: true,
-      classList: {
-        add(c) { if (c === 'hidden') warnMock._hidden = true; },
-        remove(c) { if (c === 'hidden') warnMock._hidden = false; },
-      },
-    };
+    const descMock = { innerHTML: '' };
+    const whLblMock = { textContent: '' };
     const sandbox = {
+      window: {},
       document: {
         getElementById(id) {
           if (id === 'gwProvider') return selMock;
-          if (id === 'gwNegaraWarning') return warnMock;
+          if (id === 'gwDescText') return descMock;
+          if (id === 'gwWebhookUrlLbl') return whLblMock;
           return null;
         },
+        addEventListener() {},
+        querySelectorAll() { return []; },
       },
+      localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+      navigator: { language: 'ms-MY' },
+      location: { search: '', pathname: '/bos.html' },
       _gwConfigState: { loaded: true, negara: 'MY', provider: 'billplz', aktif: false, terkonfigurasi: false, has_api_key: false },
       negaraAktifBos: { negara: 'MY' },
       TT: (_k, d) => d,
       esc: (s) => String(s),
       escAttr: (s) => String(s),
+      console,
     };
+    sandbox.window = sandbox;
+    vm.runInNewContext(bahasaCoreSrc, sandbox);
     vm.runInNewContext(snippet, sandbox);
 
-    // MY: Billplz + ToyyibPay (keduanya aktif, tanpa Segera)
+    // MY: Billplz + ToyyibPay saja
     sandbox.renderGatewayProviderOptionsBos('MY', 'billplz');
     assert.ok(selMock.innerHTML.includes('value="billplz"'));
     assert.ok(selMock.innerHTML.includes('value="toyyibpay">ToyyibPay</option>'));
-    assert.ok(!/segera/i.test(selMock.innerHTML), 'Opsi MY tidak boleh ada label Segera');
-    assert.ok(!selMock.innerHTML.includes('midtrans') && !selMock.innerHTML.includes('xendit'));
-    assert.strictEqual(warnMock._hidden, true);
+    assert.ok(!/midtrans|xendit|beda negara/i.test(selMock.innerHTML));
 
-    // ID dengan provider normal: Midtrans + Xendit (keduanya aktif, tanpa Segera)
+    // ID: Midtrans + Xendit saja
     sandbox._gwConfigState = { loaded: true, negara: 'ID', provider: 'midtrans', aktif: false, terkonfigurasi: false, has_api_key: false };
     sandbox.renderGatewayProviderOptionsBos('ID', 'midtrans');
     assert.ok(selMock.innerHTML.includes('value="midtrans"'));
     assert.ok(selMock.innerHTML.includes('value="xendit">Xendit</option>'));
-    assert.ok(!/segera/i.test(selMock.innerHTML), 'Opsi ID tidak boleh ada label Segera');
-    assert.ok(!selMock.innerHTML.includes('billplz') && !selMock.innerHTML.includes('toyyibpay'));
-    assert.strictEqual(warnMock._hidden, true);
+    assert.ok(!/billplz|toyyibpay|beda negara/i.test(selMock.innerHTML));
 
-    // ID dengan Billplz lama aktif: peringatan tampil tanpa menghapus data
+    // ID meski ada billplz lama di state: TIDAK menampilkan opsi Billplz (Beda negara)
     sandbox._gwConfigState = { loaded: true, negara: 'ID', provider: 'billplz', aktif: true, terkonfigurasi: true, has_api_key: true };
     sandbox.renderGatewayProviderOptionsBos('ID', 'billplz');
-    assert.strictEqual(warnMock._hidden, false);
-    assert.ok(warnMock.textContent.includes('Billplz') && warnMock.textContent.includes('Indonesia') && warnMock.textContent.includes('Midtrans'));
-    assert.strictEqual(selMock.value, 'billplz');
+    assert.ok(!/billplz|toyyibpay|beda negara/i.test(selMock.innerHTML));
+    assert.strictEqual(selMock.value, 'midtrans');
   });
 
   let passed = 0;

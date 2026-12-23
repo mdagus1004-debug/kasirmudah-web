@@ -97,6 +97,17 @@ button.small{padding:6px 9px;font-size:12px;border-radius:7px}
       <button class="primary" onclick="buatLisensi()" style="width:100%;margin-top:9px">Buat Lisensi</button>
     </div>
 
+    <div id="modalKonfirmasiNegaraAdmin" style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,.55);align-items:center;justify-content:center;padding:16px" onclick="if(event.target===this)tutupKonfirmasiNegaraAdmin()">
+      <div style="background:#fff;color:#0f172a;border-radius:14px;padding:18px;max-width:440px;width:100%;box-shadow:0 20px 50px rgba(0,0,0,.28)">
+        <h3 style="margin:0 0 8px;font-size:16px">Konfirmasi Negara Warung</h3>
+        <p id="konfNegAdminIsi" style="margin:0 0 14px;font-size:13.5px;line-height:1.5"></p>
+        <div class="row" style="justify-content:flex-end;gap:8px">
+          <button type="button" onclick="tutupKonfirmasiNegaraAdmin()">Kembali</button>
+          <button type="button" class="primary" id="btnYaNegAdmin" onclick="konfirmasiBuatLisensiAdmin()">Ya</button>
+        </div>
+      </div>
+    </div>
+
     <div class="card" id="panelMultiWarung" style="display:none;margin-top:12px">
       <div class="row" style="justify-content:space-between">
         <h3 style="margin:0">Omzet Semua Warung</h3>
@@ -1282,7 +1293,27 @@ async function loadPaymentLogs(){
   }).join('');
 }
 
-async function buatLisensi(){
+var _pendingBuatLisensiAdmin = null;
+function tutupKonfirmasiNegaraAdmin(){
+  _pendingBuatLisensiAdmin = null;
+  var modal = document.getElementById('modalKonfirmasiNegaraAdmin');
+  if(modal) modal.style.display = 'none';
+}
+async function konfirmasiBuatLisensiAdmin(){
+  var data = _pendingBuatLisensiAdmin;
+  tutupKonfirmasiNegaraAdmin();
+  if(!data) return;
+  try{
+    var res = await adminPost('/api/admin/license/create', { kode_warung: data.kode, nama_warung: data.nama, negara: data.negara, sampai_tanggal: data.tgl, tier: data.tier, periode: data.periode, aktif: true });
+    if(res.ok && res.data && res.data.ok){
+      setPesan('Lisensi ' + data.kode + ' (' + data.negara + ', ' + data.tier + ' ' + data.periode + ') dibuat sampai ' + data.tgl, true);
+      refreshSemuaAdmin();
+    } else {
+      setPesan('Gagal buat: ' + ((res.data && res.data.error) || res.status));
+    }
+  }catch(e){ setPesan(e.message || 'Koneksi gagal'); }
+}
+async function buatLisensi(sudahKonfirmasi){
   var kode = document.getElementById('newKode').value.trim().toUpperCase();
   var nama = (document.getElementById('newNama') || {}).value ? document.getElementById('newNama').value.trim() : '';
   var negara = (document.getElementById('newNegara') || {}).value ? document.getElementById('newNegara').value.trim().toUpperCase() : '';
@@ -1291,15 +1322,21 @@ async function buatLisensi(){
   var periode = (document.getElementById('newPeriode') || {}).value || 'bulanan';
   if(!kode || !tgl){ setPesan('Isi kode + tanggal'); return; }
   if(!negara){ setPesan('Pilih negara dulu (Malaysia atau Indonesia)'); return; }
-  try{
-    var res = await adminPost('/api/admin/license/create', { kode_warung: kode, nama_warung: nama, negara: negara, sampai_tanggal: tgl, tier: tier, periode: periode, aktif: true });
-    if(res.ok && res.data && res.data.ok){
-      setPesan('Lisensi ' + kode + ' (' + negara + ', ' + tier + ' ' + periode + ') dibuat sampai ' + tgl, true);
-      refreshSemuaAdmin();
-    } else {
-      setPesan('Gagal buat: ' + ((res.data && res.data.error) || res.status));
-    }
-  }catch(e){ setPesan(e.message || 'Koneksi gagal'); }
+  if(!sudahKonfirmasi){
+    var info = negara === 'ID'
+      ? { nama: 'Indonesia', desc: 'Warung ini akan terdaftar sebagai Indonesia: mata uang Rupiah, pajak Pajak Restoran, pembayaran QRIS. Negara tidak dapat diubah setelah warung dibuat.' }
+      : { nama: 'Malaysia', desc: 'Warung ini akan terdaftar sebagai Malaysia: mata uang Ringgit, pajak SST, pembayaran DuitNow. Negara tidak dapat diubah setelah warung dibuat.' };
+    _pendingBuatLisensiAdmin = { kode: kode, nama: nama, negara: negara, tgl: tgl, tier: tier, periode: periode };
+    var isi = document.getElementById('konfNegAdminIsi');
+    var btnYa = document.getElementById('btnYaNegAdmin');
+    if(isi) isi.textContent = info.desc;
+    if(btnYa) btnYa.textContent = 'Ya, ' + info.nama;
+    var modal = document.getElementById('modalKonfirmasiNegaraAdmin');
+    if(modal) modal.style.display = 'flex';
+    return;
+  }
+  _pendingBuatLisensiAdmin = { kode: kode, nama: nama, negara: negara, tgl: tgl, tier: tier, periode: periode };
+  return konfirmasiBuatLisensiAdmin();
 }
 </script>
 </body></html>

@@ -5,7 +5,7 @@ import { broadcastToKedai } from './realtime.mjs';
 import { broadcastMenuUpdates } from './menu.mjs';
 import { buildVerifikasiOrdersPlan } from './stok.mjs';
 import { computeSnapshotOrderPricing, parseOrderMetaServer } from './pesanan.mjs';
-import { getShopCurrency } from './toko.mjs';
+import { getShopCurrency, getShopNegara, getNegaraPreset, isGatewayProviderAllowedForNegara } from './toko.mjs';
 import { awardLoyaltyPoints } from './loyalty.mjs';
 import { buildOrderSaleMutasiStmts } from './akun.mjs';
 import * as billplzAdapter from './gateway-billplz.mjs';
@@ -156,15 +156,16 @@ async function loadGatewayConfigRow(env, kedai) {
 }
 
 // Versi aman untuk dashboard BOS: TIDAK PERNAH mengembalikan api_key atau webhook_secret mentah
-function formatGatewayConfigForBos(row, kedai, originUrl = '') {
+function formatGatewayConfigForBos(row, kedai, originUrl = '', negaraKode = '') {
   const cleanKode = String(kedai || '').trim().toUpperCase();
   const webhookUrl = originUrl ? (String(originUrl).replace(/\/$/, '') + '/api/webhook/payment') : '/api/webhook/payment';
+  const defaultProv = getNegaraPreset(negaraKode).gateway_provider;
   if (!row) {
     return {
       kedai: cleanKode,
       aktif: false,
       terkonfigurasi: false,
-      provider: 'billplz',
+      provider: defaultProv,
       mode: 'sandbox',
       has_api_key: false,
       has_webhook_secret: false,
@@ -179,7 +180,7 @@ function formatGatewayConfigForBos(row, kedai, originUrl = '') {
     kedai: cleanKode,
     aktif: Number(row.aktif) === 1,
     terkonfigurasi: isGatewayConfigured(row.provider, { hasApiKey, hasWebhookSecret, hasExtra }),
-    provider: SUPPORTED_GATEWAY_PROVIDERS.includes(row.provider) ? row.provider : 'billplz',
+    provider: SUPPORTED_GATEWAY_PROVIDERS.includes(row.provider) ? row.provider : defaultProv,
     mode: row.mode === 'production' ? 'production' : 'sandbox',
     has_api_key: hasApiKey,
     has_webhook_secret: hasWebhookSecret,
@@ -193,12 +194,22 @@ const COMING_SOON_GATEWAY_PROVIDERS = new Set();
 
 async function saveGatewayConfig(env, kedai, body = {}) {
   const cleanKode = String(kedai || '').trim().toUpperCase();
-  const provider = String(body.provider || 'billplz').trim().toLowerCase();
+  const negaraInfo = await getShopNegara(env, cleanKode);
+  const preset = getNegaraPreset(negaraInfo.negara);
+  const provider = String(body.provider || preset.gateway_provider).trim().toLowerCase();
   if (COMING_SOON_GATEWAY_PROVIDERS.has(provider)) {
     return { ok: false, status: 400, error: 'Provider "' + provider + '" belum tersedia (Segera).' };
   }
   if (!SUPPORTED_GATEWAY_PROVIDERS.includes(provider)) {
-    return { ok: false, status: 400, error: 'Provider tidak didukung. Pilih: ' + SUPPORTED_GATEWAY_PROVIDERS.join(', ') };
+    return { ok: false, status: 400, error: 'Provider tidak didukung. Pilih: ' + preset.gateway_providers.join(', ') };
+  }
+  if (!isGatewayProviderAllowedForNegara(provider, negaraInfo.negara)) {
+    return {
+      ok: false,
+      status: 400,
+      code: 'GATEWAY_NEGARA_MISMATCH',
+      error: 'Provider "' + provider + '" tidak tersedia untuk negara ' + preset.nama + '. Pilih: ' + preset.gateway_providers.join(', ') + '.',
+    };
   }
   const mode = String(body.mode || 'sandbox').trim().toLowerCase() === 'production' ? 'production' : 'sandbox';
   const aktif = body.aktif === true || Number(body.aktif) === 1 || String(body.aktif || '') === '1';
@@ -292,7 +303,7 @@ async function saveGatewayConfig(env, kedai, body = {}) {
     );
   }
   const saved = await loadGatewayConfigRow(env, cleanKode);
-  return { ok: true, config: formatGatewayConfigForBos(saved, cleanKode) };
+  return { ok: true, negara: negaraInfo.negara, config: formatGatewayConfigForBos(saved, cleanKode, '', negaraInfo.negara) };
 }
 
 async function getGatewayStatusPublic(env, kedai) {

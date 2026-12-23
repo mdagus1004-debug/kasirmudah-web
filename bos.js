@@ -1443,34 +1443,72 @@ try{
   setBtnBusy(btn, false);
 }
 }
-function toggleCustomPajak(){
-let m = (document.getElementById('pajakMode') || {}).value;
-let w = document.getElementById('pajakCustomWrap');
-if(w) w.classList.toggle('hidden', m !== 'custom');
-let lbl = document.getElementById('lblPajakPersen');
-if(lbl){
-if(m === 'id') lbl.textContent = TT('bos_pajak_persen_ppn','% Pajak (Pajak Restoran)');
-else if(m === 'ms') lbl.textContent = TT('bos_pajak_persen_sst','% Pajak (SST)');
-else lbl.textContent = TT('bos_pajak_persen_umum','% Pajak (Pajak Restoran / SST)');
+function _getNegaraConfigBos(negaraOverride){
+  let kd = String(negaraOverride || (negaraAktifBos && negaraAktifBos.negara) || (typeof window !== 'undefined' && typeof window.negaraWarungAktif === 'function' ? window.negaraWarungAktif(typeof KODE !== 'undefined' ? KODE : '') : '') || '').trim().toUpperCase();
+  if(typeof window !== 'undefined' && window.NEGARA_CONFIG && window.NEGARA_CONFIG[kd]){
+    return window.NEGARA_CONFIG[kd];
+  }
+  return null;
 }
+function renderPajakOptionsBos(negaraKode){
+  let cfg = _getNegaraConfigBos(negaraKode);
+  let sel = document.getElementById('pajakMode');
+  let customIn = document.getElementById('pajakLabelCustom');
+  let persenIn = document.getElementById('pajakPersen');
+  let cardTitle = document.getElementById('txtPajakCard');
+  if(!cfg) return;
+  if(sel){
+    let prev = sel.value;
+    let html =
+      '<option value="auto">' + esc(TT('pajak_auto_negara','Otomatis')) + ' (' + esc(cfg.pajak_label) + ')</option>' +
+      '<option value="' + escAttr(cfg.pajak_mode) + '">' + esc(cfg.nama + ' — ' + cfg.pajak_label) + '</option>' +
+      '<option value="custom">' + esc(TT('pajak_custom','Tulis Sendiri')) + '</option>';
+    sel.innerHTML = html;
+    if(prev === 'auto' || prev === cfg.pajak_mode || prev === 'custom') sel.value = prev;
+    else sel.value = cfg.pajak_mode;
+  }
+  if(customIn) customIn.placeholder = cfg.pajak_custom_contoh;
+  if(persenIn) persenIn.placeholder = '0 (' + cfg.pajak_tarif_contoh + ')';
+  if(cardTitle) cardTitle.textContent = TT('pajak_label_short','Pajak') + ' (' + cfg.pajak_label + ') & ' + TT('service_charge','Service Charge');
+}
+function toggleCustomPajak(){
+  let cfg = _getNegaraConfigBos();
+  let m = (document.getElementById('pajakMode') || {}).value;
+  let w = document.getElementById('pajakCustomWrap');
+  if(w) w.classList.toggle('hidden', m !== 'custom');
+  let lbl = document.getElementById('lblPajakPersen');
+  if(lbl){
+    if(cfg) lbl.textContent = TT('pajak_persen_prefix','% Pajak') + ' (' + cfg.pajak_label + ')';
+    else if(m === 'id') lbl.textContent = TT('bos_pajak_persen_ppn','% Pajak (Pajak Restoran)');
+    else if(m === 'ms') lbl.textContent = TT('bos_pajak_persen_sst','% Pajak (SST)');
+    else lbl.textContent = TT('pajak_persen_prefix','% Pajak');
+  }
 }
 function tampilPajakBos(){
-if(typeof window.getPajakConfig !== 'function') return;
-let c = window.getPajakConfig(KODE);
-let mEl = document.getElementById('pajakMode'); if(mEl) mEl.value = c.mode || 'auto';
-let cEl = document.getElementById('pajakLabelCustom'); if(cEl) cEl.value = c.labelCustom || '';
-let pEl = document.getElementById('pajakPersen'); if(pEl) pEl.value = c.pajakPersen || '';
-let sEl = document.getElementById('servicePersen'); if(sEl) sEl.value = c.servicePersen || '';
-let tEl = document.getElementById('pajakTermasuk'); if(tEl) tEl.checked = !!c.termasukPajak;
-let dEl = document.getElementById('pajakServiceDineOnly'); if(dEl) dEl.checked = !!c.serviceHanyaDineIn;
-toggleCustomPajak();
-let lbl = typeof window.getLabelPajak === 'function' ? window.getLabelPajak(c) : 'Pajak';
-let info = document.getElementById('pajakInfo');
-if(info){
-info.textContent = (c.pajakPersen > 0 || c.servicePersen > 0)
-? (lbl + ' ' + c.pajakPersen + '% • ' + TT('service_charge','Service') + ' ' + c.servicePersen + '%' + (c.termasukPajak ? ' (' + TT('bos_pajak_inklusif','inklusif') + ')' : '') + (c.serviceHanyaDineIn ? ' (' + TT('dine_in','Dine-In') + ')' : ''))
-: TT('pajak_nonaktif','Pajak: Nonaktif (0%)');
-}
+  if(typeof window.getPajakConfig !== 'function') return;
+  let cfgNeg = _getNegaraConfigBos();
+  renderPajakOptionsBos(cfgNeg ? cfgNeg.kode : '');
+  let c = window.getPajakConfig(KODE);
+  let mEl = document.getElementById('pajakMode');
+  if(mEl){
+    let allowedMode = (c.mode === 'auto' || c.mode === 'custom' || (cfgNeg && c.mode === cfgNeg.pajak_mode))
+      ? c.mode
+      : (cfgNeg ? cfgNeg.pajak_mode : 'auto');
+    mEl.value = allowedMode;
+  }
+  let cEl = document.getElementById('pajakLabelCustom'); if(cEl) cEl.value = c.labelCustom || '';
+  let pEl = document.getElementById('pajakPersen'); if(pEl) pEl.value = c.pajakPersen || '';
+  let sEl = document.getElementById('servicePersen'); if(sEl) sEl.value = c.servicePersen || '';
+  let tEl = document.getElementById('pajakTermasuk'); if(tEl) tEl.checked = !!c.termasukPajak;
+  let dEl = document.getElementById('pajakServiceDineOnly'); if(dEl) dEl.checked = !!c.serviceHanyaDineIn;
+  toggleCustomPajak();
+  let lbl = typeof window.getLabelPajak === 'function' ? window.getLabelPajak(c) : (cfgNeg ? cfgNeg.pajak_label : 'Pajak');
+  let info = document.getElementById('pajakInfo');
+  if(info){
+    info.textContent = (c.pajakPersen > 0 || c.servicePersen > 0)
+      ? (lbl + ' ' + c.pajakPersen + '% • ' + TT('service_charge','Service') + ' ' + c.servicePersen + '%' + (c.termasukPajak ? ' (' + TT('bos_pajak_inklusif','inklusif') + ')' : '') + (c.serviceHanyaDineIn ? ' (' + TT('dine_in','Dine-In') + ')' : ''))
+      : TT('pajak_nonaktif','Pajak: Nonaktif (0%)');
+  }
 }
 async function simpanPajakBos(btnEl){
 let btn = resolveActionBtn(btnEl, 'btnSimpanPajak');
@@ -1536,7 +1574,7 @@ try{
 const GW_WEBHOOK_URL_PROD = 'https://kasirmudah.app/api/webhook/payment';
 let _gwConfigState = {
   loaded: false,
-  provider: 'billplz',
+  provider: '',
   mode: 'sandbox',
   aktif: false,
   terkonfigurasi: false,
@@ -1551,79 +1589,75 @@ function _setGwInfo(tipe, pesan){
   el.textContent = pesan || '-';
   el.className = 'muted' + (tipe === 'success' ? ' text-success' : (tipe === 'error' ? ' text-danger' : ''));
 }
-const GATEWAY_BY_NEGARA_BOS = {
-  MY: [
-    { value: 'billplz', label: 'Billplz', ready: true },
-    { value: 'toyyibpay', label: 'ToyyibPay', ready: true },
-  ],
-  ID: [
-    { value: 'midtrans', label: 'Midtrans', ready: true },
-    { value: 'xendit', label: 'Xendit', ready: true },
-  ],
-};
-const GATEWAY_LABEL_MAP_BOS = {
-  billplz: 'Billplz',
-  toyyibpay: 'ToyyibPay',
-  midtrans: 'Midtrans',
-  xendit: 'Xendit',
-};
 function _getNegaraKodeGatewayBos(){
   let kd = String((_gwConfigState && _gwConfigState.negara) || (negaraAktifBos && negaraAktifBos.negara) || '').trim().toUpperCase();
   if(kd === 'ID' || kd === 'MY') return kd;
-  let sel = document.getElementById('negaraWarungSelect');
-  if(sel && (sel.value === 'ID' || sel.value === 'MY')) return sel.value;
-  return 'MY';
+  try{
+    if(typeof window !== 'undefined' && typeof window.negaraWarungAktif === 'function'){
+      let w = window.negaraWarungAktif(typeof KODE !== 'undefined' ? KODE : '');
+      if(w === 'ID' || w === 'MY') return w;
+    }
+  }catch(_){}
+  return '';
+}
+function _getGatewayListForNegaraBos(negaraKode){
+  let kd = (negaraKode === 'ID' || negaraKode === 'MY') ? negaraKode : _getNegaraKodeGatewayBos();
+  if(typeof window !== 'undefined' && window.NEGARA_CONFIG && window.NEGARA_CONFIG[kd]){
+    return window.NEGARA_CONFIG[kd].gateway_providers || [];
+  }
+  return [];
+}
+function _getDefaultGatewayForNegaraBos(negaraKode){
+  let kd = (negaraKode === 'ID' || negaraKode === 'MY') ? negaraKode : _getNegaraKodeGatewayBos();
+  if(typeof window !== 'undefined' && window.NEGARA_CONFIG && window.NEGARA_CONFIG[kd]){
+    return window.NEGARA_CONFIG[kd].gateway_default || '';
+  }
+  return '';
 }
 function _isGatewayAllowedForNegaraBos(provider, negaraKode){
-  let opts = GATEWAY_BY_NEGARA_BOS[negaraKode] || GATEWAY_BY_NEGARA_BOS.MY;
+  let opts = _getGatewayListForNegaraBos(negaraKode);
   return opts.some(o => o.value === provider);
 }
 function renderGatewayProviderOptionsBos(negaraKode, savedProvider){
   let selProv = document.getElementById('gwProvider');
-  let warnEl = document.getElementById('gwNegaraWarning');
+  let descEl = document.getElementById('gwDescText');
+  let whUrlLbl = document.getElementById('gwWebhookUrlLbl');
   let kd = (negaraKode === 'ID' || negaraKode === 'MY') ? negaraKode : _getNegaraKodeGatewayBos();
-  let opts = GATEWAY_BY_NEGARA_BOS[kd] || GATEWAY_BY_NEGARA_BOS.MY;
-  let segeraLbl = TT('gw_segera', 'Segera');
-  let prov = String(savedProvider || (_gwConfigState && _gwConfigState.provider) || (opts[0] && opts[0].value) || 'billplz').trim().toLowerCase();
-  let mismatch = Boolean(prov && !_isGatewayAllowedForNegaraBos(prov, kd));
-
-  if(selProv){
-    let html = opts.map(o => {
-      let lbl = o.ready ? o.label : (o.label + ' (' + segeraLbl + ')');
-      return '<option value="' + escAttr(o.value) + '"' + (o.ready ? '' : ' disabled') + '>' + esc(lbl) + '</option>';
-    }).join('');
-    if(mismatch && GATEWAY_LABEL_MAP_BOS[prov]){
-      // Jangan hapus pilihan lama yang masih aktif di DB; tampilkan sebagai opsi nonaktif agar status tetap terlihat
-      html += '<option value="' + escAttr(prov) + '" disabled>' + esc(GATEWAY_LABEL_MAP_BOS[prov] + ' (' + TT('gw_tidak_sesuai_negara_tag', 'Beda negara') + ')') + '</option>';
-    }
-    selProv.innerHTML = html;
-    if(mismatch && GATEWAY_LABEL_MAP_BOS[prov]){
-      selProv.value = prov;
-    } else if(opts.some(o => o.value === prov && o.ready)){
-      selProv.value = prov;
-    } else {
-      let firstReady = opts.find(o => o.ready);
-      if(firstReady) selProv.value = firstReady.value;
-    }
+  let opts = _getGatewayListForNegaraBos(kd);
+  if(!opts.length){
+    if(selProv) selProv.innerHTML = '';
+    return;
   }
-
-  if(warnEl){
-    if(mismatch && _gwConfigState && _gwConfigState.loaded && (_gwConfigState.aktif || _gwConfigState.terkonfigurasi || _gwConfigState.has_api_key)){
-      let namaNegara = kd === 'ID' ? 'Indonesia' : 'Malaysia';
-      let namaProv = GATEWAY_LABEL_MAP_BOS[prov] || prov.toUpperCase();
-      let saran = kd === 'ID' ? 'Midtrans / Xendit' : 'Billplz / ToyyibPay';
-      warnEl.textContent = '⚠️ ' + TT('gw_warn_beda_negara_a', 'Gateway tersimpan (') + namaProv + TT('gw_warn_beda_negara_b', ') tidak sesuai dengan negara kedai (') + namaNegara + TT('gw_warn_beda_negara_c', '). Data lama tidak dihapus; silakan pilih ') + saran + TT('gw_warn_beda_negara_d', ' saat siap mengganti.');
-      warnEl.classList.remove('hidden');
-    } else {
-      warnEl.textContent = '';
-      warnEl.classList.add('hidden');
+  let namaList = opts.map(o => o.label);
+  let namaGabung = namaList.length > 1
+    ? (namaList.slice(0, -1).join(', ') + ' ' + TT('gw_atau','atau') + ' ' + namaList[namaList.length - 1])
+    : (namaList[0] || '');
+  let namaSlash = namaList.join(' / ');
+  if(descEl){
+    descEl.innerHTML = esc(TT('gw_desc_dyn_a','Terima pembayaran QR dinamis / checkout otomatis lewat akun ')) +
+      esc(namaGabung) +
+      esc(TT('gw_desc_dyn_b',' milik toko sendiri. Masa berlaku 15 menit. ')) +
+      '<b>' + esc(TT('gw_desc_dyn_on','Aktif = Cara A')) + '</b> ' + esc(TT('gw_desc_dyn_on_d','(bayar dulu, langsung masuk dapur). ')) +
+      '<b>' + esc(TT('gw_desc_dyn_off','Nonaktif = Cara B')) + '</b> ' + esc(TT('gw_desc_dyn_off_d','(pesan dulu, tunggu pelayan sahkan).'));
+  }
+  if(whUrlLbl){
+    whUrlLbl.textContent = TT('gw_wh_url_dyn_a','Alamat Webhook (tempel di dashboard ') + namaSlash + ')';
+  }
+  let prov = String(savedProvider || (_gwConfigState && _gwConfigState.provider) || (opts[0] && opts[0].value) || '').trim().toLowerCase();
+  if(selProv){
+    selProv.innerHTML = opts.map(o => '<option value="' + escAttr(o.value) + '">' + esc(o.label) + '</option>').join('');
+    if(opts.some(o => o.value === prov)){
+      selProv.value = prov;
+    } else if(opts[0]){
+      selProv.value = opts[0].value;
     }
   }
 }
 function onChangeGatewayProvider(){
   let selProv = document.getElementById('gwProvider');
   let rawProv = selProv ? String(selProv.value || '').trim().toLowerCase() : '';
-  let provider = GATEWAY_LABEL_MAP_BOS[rawProv] ? rawProv : 'billplz';
+  let allowed = _getGatewayListForNegaraBos();
+  let provider = allowed.some(o => o.value === rawProv) ? rawProv : _getDefaultGatewayForNegaraBos();
   let needsWhSecret = provider === 'billplz' || provider === 'xendit';
   let showExtra = provider !== 'xendit';
   let lblApi = document.getElementById('lblGwApiKey');
@@ -1684,10 +1718,13 @@ function tampilGatewayBos(cfg, negaraOverride){
   if(cfg && typeof cfg === 'object'){
     let rawNeg = String(negaraOverride || cfg.negara || (negaraAktifBos && negaraAktifBos.negara) || '').trim().toUpperCase();
     let cfgProv = String(cfg.provider || '').trim().toLowerCase();
+    let resolvedNeg = (rawNeg === 'ID' || rawNeg === 'MY') ? rawNeg : _getNegaraKodeGatewayBos();
+    let allowedProv = _getGatewayListForNegaraBos(resolvedNeg);
+    let defaultProv = _getDefaultGatewayForNegaraBos(resolvedNeg);
     _gwConfigState = {
       loaded: true,
-      negara: (rawNeg === 'ID' || rawNeg === 'MY') ? rawNeg : _getNegaraKodeGatewayBos(),
-      provider: GATEWAY_LABEL_MAP_BOS[cfgProv] ? cfgProv : 'billplz',
+      negara: resolvedNeg,
+      provider: allowedProv.some(o => o.value === cfgProv) ? cfgProv : defaultProv,
       mode: cfg.mode === 'production' ? 'production' : 'sandbox',
       aktif: Boolean(cfg.aktif),
       terkonfigurasi: Boolean(cfg.terkonfigurasi),
@@ -1735,11 +1772,11 @@ async function muatGatewayBos(){
 async function simpanGatewayBos(btnEl){
   let btn = resolveActionBtn(btnEl, 'btnSimpanGateway');
   let rawProv = String((document.getElementById('gwProvider') || {}).value || '').trim().toLowerCase();
-  let provider = GATEWAY_LABEL_MAP_BOS[rawProv] ? rawProv : 'billplz';
   let negaraKd = _getNegaraKodeGatewayBos();
-  if(!_isGatewayAllowedForNegaraBos(provider, negaraKd)){
-    let saran = negaraKd === 'ID' ? 'Midtrans / Xendit' : 'Billplz / ToyyibPay';
-    let msg = TT('gw_tolak_beda_negara', 'Provider tidak sesuai dengan negara kedai. Pilih ') + saran + '.';
+  let allowedList = _getGatewayListForNegaraBos(negaraKd);
+  let provider = allowedList.some(o => o.value === rawProv) ? rawProv : _getDefaultGatewayForNegaraBos(negaraKd);
+  if(!provider || !_isGatewayAllowedForNegaraBos(provider, negaraKd)){
+    let msg = TT('gw_tolak_beda_negara', 'Provider tidak tersedia untuk negara warung ini.');
     _setGwInfo('error', msg);
     tampilFeedbackBos('error', msg);
     return;
@@ -1992,17 +2029,31 @@ async function simpanLoyaltyBos(btnEl){
     setBtnBusy(btn, false);
   }
 }
+function renderTimezoneOptionsBos(negaraKode){
+  let sel = document.getElementById('tzWarungSelect');
+  if(!sel) return;
+  let cfg = _getNegaraConfigBos(negaraKode);
+  if(!cfg || !Array.isArray(cfg.timezones)) return;
+  sel.innerHTML = cfg.timezones.map(z => '<option value="' + escAttr(z.value) + '">' + esc(z.label) + '</option>').join('');
+}
 function tampilTimezoneBos(){
-let tz = tzWarung();
-let sel = document.getElementById('tzWarungSelect');
-if(sel) sel.value = tz;
-let info = document.getElementById('tzWarungInfo');
-if(info) info.textContent = TT('bos_tz_aktif_prefix','Aktif:') + ' ' + tz + ' (' + tzLabelShort(tz) + ') • ' + TT('bos_tz_hari_ini','Hari ini:') + ' ' + tanggalJakartaHariIni(0);
+  let cfg = _getNegaraConfigBos();
+  renderTimezoneOptionsBos(cfg ? cfg.kode : '');
+  let tz = tzWarung();
+  let sel = document.getElementById('tzWarungSelect');
+  if(sel){
+    let hasOpt = Array.from(sel.options || []).some(o => o.value === tz);
+    if(hasOpt) sel.value = tz;
+    else if(cfg && cfg.tz_default) sel.value = cfg.tz_default;
+  }
+  let info = document.getElementById('tzWarungInfo');
+  if(info) info.textContent = TT('bos_tz_aktif_prefix','Aktif:') + ' ' + tz + ' (' + tzLabelShort(tz) + ') • ' + TT('bos_tz_hari_ini','Hari ini:') + ' ' + tanggalJakartaHariIni(0);
 }
 async function simpanTimezoneBos(btnEl){
-let btn = resolveActionBtn(btnEl, 'btnSimpanTimezone');
-let sel = document.getElementById('tzWarungSelect');
-let tz = sel ? sel.value : 'Asia/Kuala_Lumpur';
+  let btn = resolveActionBtn(btnEl, 'btnSimpanTimezone');
+  let sel = document.getElementById('tzWarungSelect');
+  let cfg = _getNegaraConfigBos();
+  let tz = (sel && sel.value) || (cfg && cfg.tz_default) || 'Asia/Kuala_Lumpur';
 setBtnBusy(btn, true, TT('bos_menyimpan','Menyimpan...'));
 try{
   if(typeof navigator !== 'undefined' && navigator.onLine === false){
@@ -2655,9 +2706,9 @@ let emailBosCabangDefault = '';
 function renderCabangNegaraInfoBos(){
   let el = document.getElementById('cabangNegaraInfo');
   if(!el) return;
-  let kd = (negaraAktifBos && negaraAktifBos.negara && NEGARA_PRESET_UI_BOS[negaraAktifBos.negara]) ? negaraAktifBos.negara : 'MY';
-  let p = NEGARA_PRESET_UI_BOS[kd];
-  el.textContent = TT('cabang_negara_prefix','Negara:') + ' ' + p.nama + ', ' + TT('cabang_negara_ikut_induk','mengikuti warung induk');
+  let cfg = _getNegaraConfigBos();
+  let nama = cfg ? cfg.nama : '';
+  el.textContent = TT('cabang_negara_prefix','Negara:') + ' ' + nama + ', ' + TT('cabang_negara_ikut_induk','mengikuti warung induk');
 }
 function toggleFormCabang(){
   let box = document.getElementById('formCabangBaru');
@@ -7287,30 +7338,40 @@ async function terapkanSinkronMenu(btnEl){
     setBtnBusy(btn, false);
   }
 }
-const NEGARA_PRESET_UI_BOS = {
-  MY: { kode: 'MY', nama: 'Malaysia', simbol: 'RM', sen: '2', tz: 'Asia/Kuala_Lumpur', pajak_label: 'SST', pajak_mode: 'ms', gateway: 'Billplz', kode_hp_label: '+60' },
-  ID: { kode: 'ID', nama: 'Indonesia', simbol: 'Rp', sen: '0', tz: 'Asia/Jakarta', pajak_label: 'Pajak Restoran', pajak_mode: 'id', gateway: 'Midtrans', kode_hp_label: '+62' }
-};
 let negaraAktifBos = null;
-let pendingNegaraGantiBos = '';
-function renderInfoNegaraBos(info){
-  let sel = document.getElementById('negaraWarungSelect');
-  let infoEl = document.getElementById('negaraWarungInfo');
-  let kd = (info && info.negara && NEGARA_PRESET_UI_BOS[info.negara]) ? info.negara : 'MY';
-  let p = NEGARA_PRESET_UI_BOS[kd];
-  if(sel) sel.value = kd;
+function terapkanDindingNegaraBos(negaraKode){
+  let cfg = _getNegaraConfigBos(negaraKode);
+  if(!cfg) return;
+  let lockedEl = document.getElementById('negaraWarungLocked');
+  if(lockedEl) lockedEl.textContent = TT('cabang_negara_prefix','Negara:') + ' ' + cfg.nama + ' (' + cfg.kode_hp_label + ')';
+  let inBank = document.getElementById('inBank');
+  if(inBank) inBank.placeholder = cfg.contoh_bank;
+  let inNoWa = document.getElementById('inNoWa');
+  if(inNoWa) inNoWa.placeholder = cfg.contoh_wa;
+  let inWaBos = document.getElementById('inputWaBos');
+  if(inWaBos) inWaBos.placeholder = cfg.contoh_wa;
+  let supHp = document.getElementById('supHpInput');
+  if(supHp) supHp.placeholder = TT('contoh_prefix','Contoh:') + ' ' + cfg.contoh_hp;
+  let akunNama = document.getElementById('akunNamaInput');
+  if(akunNama) akunNama.placeholder = TT('contoh_prefix','Contoh:') + ' ' + cfg.contoh_akun_uang;
+  if(typeof renderTimezoneOptionsBos === 'function') renderTimezoneOptionsBos(cfg.kode);
+  if(typeof renderPajakOptionsBos === 'function') renderPajakOptionsBos(cfg.kode);
   if(typeof renderGatewayProviderOptionsBos === 'function'){
-    if(_gwConfigState && _gwConfigState.loaded) _gwConfigState.negara = kd;
-    renderGatewayProviderOptionsBos(kd, _gwConfigState && _gwConfigState.provider);
+    if(_gwConfigState && _gwConfigState.loaded) _gwConfigState.negara = cfg.kode;
+    renderGatewayProviderOptionsBos(cfg.kode, _gwConfigState && _gwConfigState.provider);
+  }
+  if(typeof window !== 'undefined' && typeof window.tampilMataUangBos === 'function'){
+    window.tampilMataUangBos();
   }
   if(typeof renderCabangNegaraInfoBos === 'function') renderCabangNegaraInfoBos();
+}
+function renderInfoNegaraBos(info){
+  let cfg = _getNegaraConfigBos(info && info.negara);
+  if(!cfg) return;
+  terapkanDindingNegaraBos(cfg.kode);
+  let infoEl = document.getElementById('negaraWarungInfo');
   if(!infoEl) return;
-  if(info && info.inferred){
-    let asal = info.inferred_from === 'mata_uang' ? TT('negara_asal_mata_uang','mata uang') : TT('negara_asal_default','default');
-    infoEl.textContent = TT('negara_info_inferred_a','Terdeteksi dari ') + asal + ': ' + p.nama + ' (' + p.kode_hp_label + ') ' + TT('negara_info_inferred_b','— belum disimpan permanen. Data lain tidak diubah.');
-  }else{
-    infoEl.textContent = TT('bos_tz_aktif_prefix','Aktif:') + ' ' + p.nama + ' (' + p.kode_hp_label + ') ' + TT('negara_info_aktif_suf','• Mata uang, zona waktu, pajak & gateway tetap bisa diubah satu-satu.');
-  }
+  infoEl.textContent = TT('negara_terkunci_info','Negara warung terkunci sejak dibuat dan tidak dapat diubah.');
 }
 async function muatNegaraBos(){
   if(!KODE) return null;
@@ -7327,97 +7388,6 @@ async function muatNegaraBos(){
     if(infoEl) infoEl.textContent = TT('negara_gagal_muat','Gagal memuat negara kedai:') + ' ' + ((e && e.message) || e);
   }
   return null;
-}
-function tutupKonfirmasiNegara(){
-  pendingNegaraGantiBos = '';
-  let modal = document.getElementById('modalKonfirmasiNegara');
-  if(modal){ modal.style.display = 'none'; modal.classList.remove('open'); }
-}
-function bukaKonfirmasiNegara(kodeTujuan){
-  let p = NEGARA_PRESET_UI_BOS[kodeTujuan] || NEGARA_PRESET_UI_BOS.MY;
-  pendingNegaraGantiBos = p.kode;
-  let txt = document.getElementById('konfirmasiNegaraText');
-  let det = document.getElementById('konfirmasiNegaraRincian');
-  if(txt){
-    let dariNama = (negaraAktifBos && negaraAktifBos.nama_negara) ? negaraAktifBos.nama_negara : TT('negara_saat_ini','saat ini');
-    txt.textContent = TT('negara_konfirm_tanya_a','Ganti negara kedai dari ') + dariNama + TT('negara_konfirm_tanya_b',' ke ') + p.nama + TT('negara_konfirm_tanya_c','? Pilihan berikut akan diisi otomatis:');
-  }
-  if(det){
-    det.innerHTML =
-      '<div>• ' + esc(TT('negara_det_uang','Mata uang:')) + ' <b>' + esc(p.simbol) + ' (' + esc(p.sen) + ' ' + esc(TT('negara_det_desimal','desimal')) + ')</b></div>' +
-      '<div>• ' + esc(TT('negara_det_tz','Zona waktu:')) + ' <b>' + esc(p.tz) + '</b></div>' +
-      '<div>• ' + esc(TT('negara_det_pajak','Label pajak:')) + ' <b>' + esc(p.pajak_label) + '</b> ' + esc(TT('negara_det_persen_tetap','(persen lama tetap)')) + '</div>' +
-      '<div>• ' + esc(TT('negara_det_gw','Gateway pembayaran:')) + ' <b>' + esc(p.gateway) + '</b></div>' +
-      '<div>• ' + esc(TT('negara_det_hp','Kode HP loyalty:')) + ' <b>' + esc(p.kode_hp_label) + '</b></div>';
-  }
-  let modal = document.getElementById('modalKonfirmasiNegara');
-  if(modal){ modal.style.display = 'flex'; modal.classList.add('open'); }
-}
-function mintaGantiNegaraBos(){
-  let sel = document.getElementById('negaraWarungSelect');
-  let chosen = sel ? String(sel.value || '').trim().toUpperCase() : '';
-  if(!NEGARA_PRESET_UI_BOS[chosen]){
-    tampilFeedbackBos('error', TT('negara_pilih_valid','Pilih negara Malaysia atau Indonesia.'));
-    return;
-  }
-  // Selalu minta konfirmasi sebelum menimpa pengaturan mata uang, zona waktu, pajak, dan gateway.
-  bukaKonfirmasiNegara(chosen);
-}
-async function terapkanGantiNegaraBos(btnEl){
-  let target = pendingNegaraGantiBos || '';
-  if(!NEGARA_PRESET_UI_BOS[target]){ tutupKonfirmasiNegara(); return; }
-  let btn = resolveActionBtn(btnEl, 'btnKonfirmasiGantiNegara');
-  setBtnBusy(btn, true, TT('bos_menyimpan','Menyimpan...'));
-  try{
-    let res = await apiPost('/api/negara/set', {
-      kode_warung: KODE,
-      negara: target,
-      apply_preset: true
-    });
-    if(!res || !res.ok) throw new Error((res && res.error) || TT('negara_gagal_simpan','Gagal menyimpan negara kedai.'));
-    negaraAktifBos = res;
-    try{ if(res.negara === 'ID' || res.negara === 'MY') localStorage.setItem('negara_' + KODE, JSON.stringify({ negara: res.negara })); }catch(_){}
-    tutupKonfirmasiNegara();
-    renderInfoNegaraBos(res);
-    let app = res.applied || {};
-    if(app.mata_uang && typeof window.setMataUangSendiri === 'function'){
-      window.setMataUangSendiri(app.mata_uang.simbol, app.mata_uang.sen);
-    }
-    if(app.tz && typeof window.setTimezoneWarung === 'function'){
-      window.setTimezoneWarung(app.tz, KODE);
-    }
-    if(app.pajak){
-      try{
-        localStorage.setItem('km_pajak_' + KODE, JSON.stringify(app.pajak));
-        localStorage.setItem('km_pajak', JSON.stringify(app.pajak));
-      }catch(_){}
-    }
-    if(typeof window.tampilMataUangBos === 'function') window.tampilMataUangBos();
-    tampilTimezoneBos();
-    tampilPajakBos();
-    await muatGatewayBos();
-    if(typeof muatEinvoiceBos === 'function') await muatEinvoiceBos().catch(function(){});
-    if(typeof muatSaluranBos === 'function') await muatSaluranBos().catch(function(){});
-    if(!document.getElementById('bosContent').classList.contains('hidden')) hitungOmset();
-    let msg = TT('negara_diatur_ke','Negara kedai diatur ke ') + res.nama_negara + ' (' + res.kode_hp_label + ').';
-    if(app.gateway_reset_aktif){
-      msg += ' ' + TT('negara_gw_reset_a','Gateway otomatis dinonaktifkan karena provider berubah; silakan isi kunci ') + (NEGARA_PRESET_UI_BOS[target].gateway) + TT('negara_gw_reset_b','.');
-    }
-    tampilFeedbackBos('success', msg);
-  }catch(e){
-    let isLocked = !!(e && (e.status === 409 || e.code === 'CURRENCY_LOCKED' || (e.data && e.data.code === 'CURRENCY_LOCKED')));
-    if(isLocked){
-      tutupKonfirmasiNegara();
-      let msgLock = TT('bos_negara_uang_terkunci','Negara tidak boleh diubah ke mata uang berbeda karena sudah ada data keuangan. Tidak ada pengaturan yang berubah. Hubungi dukungan untuk pembukaan kunci manual.');
-      if(btn) setBtnSaveError(btn, TT('bos_belum_tersimpan','Belum tersimpan, coba lagi'));
-      tampilFeedbackBos('error', msgLock);
-      alert(msgLock);
-    }else{
-      tanganiErrorBos(e, TT('negara_gagal_simpan_lbl','Gagal simpan negara'), btn);
-    }
-  }finally{
-    setBtnBusy(btn, false);
-  }
 }
 if(typeof window !== 'undefined'){
   window.muatAbsensiBos = muatAbsensiBos;
@@ -7439,9 +7409,9 @@ if(typeof window !== 'undefined'){
   window.muatPreviewSinkronMenu = muatPreviewSinkronMenu;
   window.terapkanSinkronMenu = terapkanSinkronMenu;
   window.muatNegaraBos = muatNegaraBos;
-  window.mintaGantiNegaraBos = mintaGantiNegaraBos;
-  window.tutupKonfirmasiNegara = tutupKonfirmasiNegara;
-  window.terapkanGantiNegaraBos = terapkanGantiNegaraBos;
+  window.terapkanDindingNegaraBos = terapkanDindingNegaraBos;
+  window.renderPajakOptionsBos = renderPajakOptionsBos;
+  window.renderTimezoneOptionsBos = renderTimezoneOptionsBos;
 }
 
 // ---------- SUPPLIER & PEMBELIAN BAHAN (Paket 4 Nomor 6 Tahap 1) ----------

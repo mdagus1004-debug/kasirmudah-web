@@ -264,7 +264,7 @@
         <div class="bos-grid" style="margin-bottom:14px">
           <div class="card">
             <h2 id="txtLaporan" data-i18n="laporan">Laporan</h2>
-            <input id="inputWaBos" placeholder="6281234567890">
+            <input id="inputWaBos" placeholder="">
             <button class="btn-primary no-print" onclick="kirimWaBos()" style="width:100%;margin-top:8px">WhatsApp</button>
             <div class="row no-print" style="margin-top:8px"><button class="btn-ghost" onclick="window.print()" id="btnPrint" data-i18n="print">Print</button><button class="btn-ghost" onclick="salinLaporan()" id="btnSalin" data-i18n="salin">Salin</button></div>
             <div class="no-print" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--line-soft)">
@@ -782,7 +782,7 @@
                   <label data-i18n="nama_warung">Nama Toko</label><input id="inNamaWarung" placeholder="Warung Budi">
                   <div class="row">
                     <div><label data-i18n="jam_buka">Jam Buka</label><input id="inJamBuka" placeholder="08:00 - 22:00"></div>
-                    <div><label data-i18n="no_wa_warung">No WA Toko</label><input id="inNoWa" placeholder="6281234567890"></div>
+                    <div><label data-i18n="no_wa_warung">No WA Toko</label><input id="inNoWa" placeholder=""></div>
                   </div>
                   <label data-i18n="banner_promo">Banner Promo</label><input id="inBanner" placeholder="Diskon 10% hari ini">
                   <div class="row">
@@ -792,7 +792,7 @@
                   <label data-i18n="qr_bayar_upload">QR Bayar - Upload Gambar QR</label><input type="file" accept="image/*" onchange="uploadQrBayar(this)"><input id="inQrBayar" placeholder="URL QR Bayar" style="margin-top:8px">
                   <div class="row">
                     <div><label data-i18n="no_rekening">No Rekening</label><input id="inNoRek" placeholder="1234567890"></div>
-                    <div><label data-i18n="nama_bank">Nama Bank</label><input id="inBank" placeholder="Maybank / BCA"></div>
+                    <div><label data-i18n="nama_bank">Nama Bank</label><input id="inBank" placeholder=""></div>
                   </div>
                   <label data-i18n="nama_pemilik_rek">Nama Pemilik Rekening</label><input id="inPemilik" placeholder="Budi">
                   <button class="btn-primary" id="btnSimpanKatalog" onclick="simpanPengaturanKatalog(this)" style="width:100%;margin-top:12px" data-i18n="simpan_pengaturan_katalog">Simpan Pengaturan Katalog</button>
@@ -807,37 +807,19 @@
               <div class="card" style="margin-bottom:0">
                 <h2 id="txtBahasaMataUang"><span data-i18n="bahasa">Bahasa</span> & <span data-i18n="mata_uang">Mata Uang</span></h2>
                 <div style="margin-bottom:12px;padding-bottom:12px;border-bottom:1px solid var(--line-soft)">
-                  <label for="negaraWarungSelect" data-i18n="negara_kedai_label">Negara Kedai</label>
-                  <div class="row" style="margin-top:4px;gap:6px">
-                    <select id="negaraWarungSelect" style="flex:1">
-                      <option value="MY" data-i18n="negara_opt_my">Malaysia (RM, MYT, SST, Billplz, +60)</option>
-                      <option value="ID" data-i18n="negara_opt_id">Indonesia (Rp, WIB, Pajak Restoran, Midtrans, +62)</option>
-                    </select>
-                    <button type="button" class="btn-primary" id="btnSimpanNegara" onclick="mintaGantiNegaraBos(this)" style="white-space:nowrap" data-i18n="negara_simpan_btn">Simpan Negara</button>
-                  </div>
-                  <p class="muted" id="negaraWarungInfo" style="margin:6px 0 0">-</p>
+                  <div data-i18n="negara_kedai_label" style="font-size:13px;font-weight:700;color:var(--ink)">Negara Kedai</div>
+                  <div id="negaraWarungLocked" style="margin-top:4px;padding:8px 10px;border-radius:8px;background:var(--surface-subtle,#f8fafc);border:1px solid var(--line-soft);font-size:13.5px;font-weight:700">-</div>
+                  <p class="muted" id="negaraWarungInfo" style="margin:6px 0 0" data-i18n="negara_terkunci_info">Negara warung terkunci sejak dibuat dan tidak dapat diubah.</p>
                 </div>
                 <label data-i18n="bahasa_hp_info">Bahasa - ikut perangkat ini (3 saja)</label>
                 <div id="pilihBahasa"><select id="pilihBahasaBos" onchange="setBahasa3(this.value)" style="width:100%"><option value="ms">🇲🇾 Bahasa Melayu</option><option value="id">🇮🇩 Bahasa Indonesia</option><option value="en">🇬🇧 English</option></select></div>
-                <label data-i18n="mata_uang_warung_info">Mata Uang - ikut toko, semua perangkat sama</label>
-                <div class="row" style="margin-top:6px">
-                  <button class="btn-ghost" id="btnRM" onclick="pilihMataUangCepatBos('RM','2')" data-i18n="bos_uang_btn_rm">RM - Malaysia</button>
-                  <button class="btn-ghost" id="btnRP" onclick="pilihMataUangCepatBos('Rp','0')" data-i18n="bos_uang_btn_rp">Rp - Indonesia</button>
+                <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line-soft)">
+                  <div data-i18n="mata_uang_warung_info" style="font-size:13px;font-weight:700;color:var(--ink)">Mata Uang - ikut negara warung</div>
+                  <div id="mataUangInfo" style="margin-top:4px;padding:8px 10px;border-radius:8px;background:var(--surface-subtle,#f8fafc);border:1px solid var(--line-soft);font-size:13.5px;font-weight:700">-</div>
                 </div>
-                <div class="row" style="margin-top:8px">
-                  <input id="mataUangSimbol" data-i18n-ph="mata_uang_simbol_ph" placeholder="Tulis sendiri: S$ / B$ / dll">
-                  <select id="mataUangSen"><option value="2" data-i18n="ada_sen">Ada sen - RM 30.00</option><option value="0" data-i18n="tidak_sen">Tidak ada sen - Rp 30000</option></select>
-                </div>
-                <button class="btn-primary" id="btnSimpanMataUang" onclick="simpanMataUangSendiri(this)" style="width:100%;margin-top:8px" data-i18n="simpan_mata_uang">Simpan Mata Uang Toko</button>
-                <p class="muted" id="mataUangInfo" style="margin:6px 0 0">-</p>
                 <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line-soft)">
                   <label data-i18n="bos_tz_label">Zona Waktu Warung</label>
-                  <select id="tzWarungSelect" style="width:100%;margin-top:4px">
-                    <option value="Asia/Jakarta">WIB — Asia/Jakarta (+07:00)</option>
-                    <option value="Asia/Kuala_Lumpur">MYT — Asia/Kuala_Lumpur (+08:00)</option>
-                    <option value="Asia/Singapore">SGT — Asia/Singapura (+08:00)</option>
-                    <option value="Asia/Brunei">BNT — Asia/Brunei (+08:00)</option>
-                  </select>
+                  <select id="tzWarungSelect" style="width:100%;margin-top:4px"></select>
                   <button class="btn-primary" id="btnSimpanTimezone" onclick="simpanTimezoneBos(this)" style="width:100%;margin-top:8px" data-i18n="bos_tz_simpan_btn">Simpan Zona Waktu</button>
                   <p class="muted" id="tzWarungInfo" style="margin:6px 0 0">-</p>
                 </div>
@@ -849,17 +831,12 @@
             <button type="button" class="bos-accordion-head" onclick="pilihSettingBos('pajak', true)"><span>🧾 Pajak &amp; e-Invoice</span><span class="acc-arrow">▾</span></button>
             <div class="bos-settings-group-body">
               <div class="card" style="margin-bottom:0">
-                <h2 id="txtPajakCard" data-i18n="pajak_sst_ppn">Pajak (Pajak Restoran) & Service Charge</h2>
-                <label data-i18n="negara_label_pajak">Negara / Label Pajak</label>
-                <select id="pajakMode" onchange="toggleCustomPajak()">
-                  <option value="auto" data-i18n="pajak_auto">Otomatis (Rp = Pajak Restoran, RM = SST)</option>
-                  <option value="id">Indonesia — Pajak Restoran</option>
-                  <option value="ms">Malaysia — SST</option>
-                  <option value="custom" data-i18n="pajak_custom">Tulis Sendiri</option>
-                </select>
-                <div id="pajakCustomWrap" class="hidden"><label data-i18n="label_pajak">Label Pajak</label><input id="pajakLabelCustom" placeholder="Tax / GST / PB1"></div>
+                <h2 id="txtPajakCard" data-i18n="pajak_sst_ppn">Pajak &amp; Service Charge</h2>
+                <label data-i18n="negara_label_pajak">Label Pajak</label>
+                <select id="pajakMode" onchange="toggleCustomPajak()"></select>
+                <div id="pajakCustomWrap" class="hidden"><label data-i18n="label_pajak">Label Pajak</label><input id="pajakLabelCustom" placeholder=""></div>
                 <div class="row" style="margin-top:8px">
-                  <div><label id="lblPajakPersen" data-i18n="persen_pajak">% Pajak (Pajak Restoran)</label><input id="pajakPersen" type="number" min="0" max="100" step="0.5" placeholder="0 (11 / 6)"></div>
+                  <div><label id="lblPajakPersen" data-i18n="persen_pajak">% Pajak</label><input id="pajakPersen" type="number" min="0" max="100" step="0.5" placeholder="0"></div>
                   <div><label data-i18n="persen_service">% Service Charge</label><input id="servicePersen" type="number" min="0" max="100" step="0.5" placeholder="0 (5)"></div>
                 </div>
                 <label style="display:flex;align-items:center;gap:8px;margin-top:10px;cursor:pointer"><input id="pajakTermasuk" type="checkbox"> <span data-i18n="pajak_termasuk">Harga menu sudah termasuk pajak</span></label>
@@ -928,8 +905,7 @@
             <div class="bos-settings-group-body">
               <div class="card" style="margin-bottom:0" id="cardGatewayBos">
                 <h2 data-i18n="gw_judul">💳 Pembayaran Online (Gateway / Cara A)</h2>
-                <p class="muted" style="margin:0 0 8px" data-i18n-html="gw_desc_html">Terima pembayaran QR dinamis / checkout otomatis lewat akun Billplz, ToyyibPay, Midtrans, atau Xendit milik toko sendiri. Masa berlaku 15 menit. <b>Aktif = Cara A</b> (bayar dulu, langsung masuk dapur). <b>Nonaktif = Cara B</b> (pesan dulu, tunggu pelayan sahkan).</p>
-                <div id="gwNegaraWarning" class="hidden" style="margin:0 0 10px;padding:8px 10px;border-radius:8px;border:1px solid #f59e0b;background:rgba(245,158,11,0.12);color:#92400e;font-size:12.5px"></div>
+                <p class="muted" id="gwDescText" style="margin:0 0 8px">Terima pembayaran QR dinamis / checkout otomatis lewat akun gateway pembayaran milik toko sendiri. Masa berlaku 15 menit. <b>Aktif = Cara A</b> (bayar dulu, langsung masuk dapur). <b>Nonaktif = Cara B</b> (pesan dulu, tunggu pelayan sahkan).</p>
                 <label style="display:flex;align-items:center;gap:8px;margin-top:6px;cursor:pointer">
                   <input id="gwAktif" type="checkbox">
                   <span data-i18n="gw_aktifkan_lbl">Aktifkan Cara A (Nonaktif = Cara B, tunggu pelayan sahkan)</span>
@@ -937,10 +913,7 @@
                 <div class="row" style="margin-top:8px">
                   <div>
                     <label for="gwProvider" data-i18n="gw_provider_lbl">Provider Gateway</label>
-                    <select id="gwProvider" onchange="onChangeGatewayProvider()">
-                      <option value="billplz">Billplz</option>
-                      <option value="toyyibpay">ToyyibPay</option>
-                    </select>
+                    <select id="gwProvider" onchange="onChangeGatewayProvider()"></select>
                   </div>
                   <div>
                     <label for="gwMode" data-i18n="gw_mode_lbl">Mode</label>
@@ -952,25 +925,25 @@
                 </div>
 
                 <div style="margin-top:8px">
-                  <label for="gwApiKey" id="lblGwApiKey" data-i18n="gw_apikey_billplz_lbl">API Key (Billplz)</label>
+                  <label for="gwApiKey" id="lblGwApiKey" data-i18n="gw_apikey_lbl_generic">API Key</label>
                   <input id="gwApiKey" type="password" autocomplete="new-password" data-i18n-ph="gw_apikey_ph" placeholder="Masukkan API Key">
                   <small class="muted hidden" id="gwApiKeyHint" data-i18n="gw_saved_hint">sudah tersimpan, isi hanya jika mau ganti</small>
                 </div>
 
                 <div id="gwWebhookSecretWrap" style="margin-top:8px">
-                  <label for="gwWebhookSecret" id="lblGwWebhookSecret" data-i18n="gw_wh_secret_lbl">Webhook Secret (x_signature)</label>
-                  <input id="gwWebhookSecret" type="password" autocomplete="new-password" data-i18n-ph="gw_wh_secret_ph" placeholder="Masukkan X-Signature Key">
+                  <label for="gwWebhookSecret" id="lblGwWebhookSecret" data-i18n="gw_wh_secret_lbl_generic">Webhook Secret</label>
+                  <input id="gwWebhookSecret" type="password" autocomplete="new-password" data-i18n-ph="gw_wh_secret_ph_generic" placeholder="Masukkan Webhook Secret">
                   <small class="muted hidden" id="gwWebhookSecretHint" data-i18n="gw_saved_hint">sudah tersimpan, isi hanya jika mau ganti</small>
                 </div>
 
                 <div id="gwExtraWrap" style="margin-top:8px">
-                  <label for="gwExtra" id="lblGwExtra" data-i18n="gw_extra_billplz_lbl">collection_id (wajib)</label>
-                  <input id="gwExtra" type="text" autocomplete="off" data-i18n-ph="gw_extra_billplz_ph" placeholder="Contoh: coll_xxxxxxxx">
+                  <label for="gwExtra" id="lblGwExtra" data-i18n="gw_extra_lbl_generic">ID Tambahan</label>
+                  <input id="gwExtra" type="text" autocomplete="off" placeholder="">
                   <small class="muted hidden" id="gwExtraHint" data-i18n="gw_saved_hint">sudah tersimpan, isi hanya jika mau ganti</small>
                 </div>
 
                 <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line-soft)">
-                  <label for="gwWebhookUrl" data-i18n="gw_wh_url_lbl">Alamat Webhook (tempel di dashboard Billplz / ToyyibPay / Midtrans / Xendit)</label>
+                  <label for="gwWebhookUrl" id="gwWebhookUrlLbl">Alamat Webhook</label>
                   <div class="row" style="margin-top:4px;gap:8px">
                     <input id="gwWebhookUrl" type="text" readonly value="https://kasirmudah.app/api/webhook/payment" style="flex:1">
                     <button type="button" class="btn-ghost" id="btnSalinWebhookGw" onclick="salinWebhookGateway()" data-i18n="salin">Salin</button>
@@ -1345,19 +1318,6 @@
   </div>
 </div>
 
-<div id="modalKonfirmasiNegara" class="modal modal-sheet no-print" onclick="if(event.target===this)tutupKonfirmasiNegara()">
-  <div class="modal-box" style="max-width:460px;text-align:left">
-    <h2 style="margin:0 0 6px;font-size:17px" data-i18n="negara_konfirm_judul">Konfirmasi Ganti Negara Kedai</h2>
-    <p id="konfirmasiNegaraText" class="muted" style="margin:0 0 10px;font-size:13px">-</p>
-    <div id="konfirmasiNegaraRincian" style="font-size:13px;padding:10px;border:1px solid var(--line-soft);border-radius:10px;margin-bottom:12px"></div>
-    <p class="muted" style="margin:0 0 12px;font-size:12px" data-i18n="negara_konfirm_nota">Sesudahnya, Anda tetap bisa mengubah mata uang, zona waktu, pajak, atau gateway satu per satu secara manual.</p>
-    <div class="row" style="gap:8px">
-      <button type="button" class="btn-ghost" onclick="tutupKonfirmasiNegara()" data-i18n="batal">Batal</button>
-      <button type="button" class="btn-primary" id="btnKonfirmasiGantiNegara" onclick="terapkanGantiNegaraBos(this)" data-i18n="negara_konfirm_ya">Ya, Ganti Negara</button>
-    </div>
-  </div>
-</div>
-
 <div id="modalSupplierBos" class="modal modal-sheet no-print" onclick="if(event.target===this)tutupModalSupplier()">
   <div class="modal-box" style="max-width:460px;text-align:left">
     <h2 id="modalSupplierTitle" style="margin:0 0 10px;font-size:17px" data-i18n="sup_tambah_judul">Tambah Supplier</h2>
@@ -1365,7 +1325,7 @@
     <label for="supNamaInput" data-i18n="sup_nama">Nama Supplier</label>
     <input id="supNamaInput" data-i18n-ph="sup_nama_ph" placeholder="Contoh: Pemasok Ayam Segar" style="margin-bottom:8px">
     <label for="supHpInput" data-i18n="sup_hp">No. HP</label>
-    <input id="supHpInput" data-i18n-ph="sup_hp_ph" placeholder="Contoh: 08123456789" style="margin-bottom:8px">
+    <input id="supHpInput" placeholder="" style="margin-bottom:8px">
     <label for="supAlamatInput" data-i18n="sup_alamat">Alamat</label>
     <input id="supAlamatInput" data-i18n-ph="sup_alamat_ph" placeholder="Alamat supplier (opsional)" style="margin-bottom:8px">
     <label for="supCatatanInput" data-i18n="sup_catatan">Catatan</label>
@@ -1511,7 +1471,7 @@
     <h2 id="modalAkunTitle" style="margin:0 0 10px;font-size:17px" data-i18n="akun_modal_tambah_judul">Tambah Akun Uang</h2>
     <input type="hidden" id="akunEditId">
     <label for="akunNamaInput" data-i18n="akun_nama_lbl">Nama Akun</label>
-    <input id="akunNamaInput" data-i18n-ph="akun_nama_ph" placeholder="Contoh: BCA Toko / Laci Kasir">
+    <input id="akunNamaInput" placeholder="">
     <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px">
       <div style="flex:1;min-width:140px">
         <label for="akunJenisSelect" data-i18n="akun_jenis_lbl">Jenis Akun</label>
@@ -1753,60 +1713,19 @@ function getMataUangBos(){
     return {simbol:s, sen:sen};
   }catch(e){ return {simbol:'',sen:'2'}; }
 }
-function pilihMataUangCepatBos(simbol, sen){
-  var elS = document.getElementById('mataUangSimbol'); if(elS) elS.value = simbol;
-  var elSen = document.getElementById('mataUangSen'); if(elSen) elSen.value = sen;
-  simpanMataUangSendiri(document.getElementById('btnSimpanMataUang'));
-}
 function TB(k, fb){
   try{ if(typeof window.T === 'function'){ var v = window.T(k); if(v && v !== k) return v; } }catch(e){}
   return fb || k;
 }
-async function simpanMataUangSendiri(btnEl){
-  var btn = typeof resolveActionBtn === 'function' ? resolveActionBtn(btnEl, 'btnSimpanMataUang') : btnEl;
-  var s=document.getElementById('mataUangSimbol').value.trim();
-  var sen=document.getElementById('mataUangSen').value;
-  if(!s){ alert(TB('bos_tulis_simbol_dulu', 'Tulis simbol dulu, contoh RM / Rp')); return; }
-  if(!confirm(TB('bos_konfirm_uang_a', 'Simpan mata uang toko jadi "') + s + TB('bos_konfirm_uang_b', '"? Semua perangkat ikut ini.'))) return;
-  if(!confirm(TB('bos_konfirm_uang_lagi', 'Betul? Tekan OK sekali lagi untuk pakem.'))) return;
-  if(typeof navigator !== 'undefined' && navigator.onLine === false){
-    if(window.setBtnSaveError && btn) window.setBtnSaveError(btn, TB('bos_belum_tersimpan', 'Belum tersimpan, coba lagi'));
-    alert(TB('bos_tidak_ada_internet', 'Tidak ada koneksi internet. Belum tersimpan, coba lagi.'));
-    return;
-  }
-  if(typeof setBtnBusy === 'function') setBtnBusy(btn, true, TB('bos_menyimpan', 'Menyimpan...'));
-  try{
-    if(window.simpanMataUangKeServer){
-      var ok = await window.simpanMataUangKeServer(s, sen);
-      if(ok === false) throw new Error(TB('bos_uang_gagal_server', 'Gagal menyimpan mata uang ke server'));
-    }
-    if(window.setMataUangSendiri) window.setMataUangSendiri(s, sen);
-    else { localStorage.setItem('mata_uang_simbol', s); localStorage.setItem('mata_uang_sen', sen); }
-    document.getElementById('mataUangInfo').textContent = TB('bos_uang_sekarang', 'Sekarang:') + ' ' + s + ' - ' + (sen==='2' ? TB('bos_uang_ada_sen', 'Ada sen') : TB('bos_uang_tidak_sen', 'Tidak ada sen'));
-    alert(TB('bos_uang_disimpan', 'Mata uang warung disimpan:') + ' ' + s);
-    location.reload();
-  }catch(e){
-    if(window.setBtnSaveError && btn) window.setBtnSaveError(btn, TB('bos_belum_tersimpan', 'Belum tersimpan, coba lagi'));
-    var isLocked = !!(e && (e.code === 'CURRENCY_LOCKED' || e.status === 409 || (e.data && e.data.code === 'CURRENCY_LOCKED')));
-    if(isLocked){
-      alert(TB('bos_uang_terkunci', 'Mata uang warung tidak boleh diubah karena sudah ada data keuangan. Hubungi dukungan untuk pembukaan kunci manual.'));
-    }else{
-      alert(TB('bos_uang_gagal', 'Gagal simpan mata uang:') + ' ' + (e && e.message ? e.message : e));
-    }
-  }finally{
-    if(typeof setBtnBusy === 'function') setBtnBusy(btn, false);
-  }
-}
 function tampilMataUangBos(){
   var m=getMataUangBos();
   var sel=document.getElementById('pilihBahasaBos'); if(sel) sel.value=localStorage.getItem('bahasa_hp')||'ms';
-  if(m.simbol){
-    var elS = document.getElementById('mataUangSimbol'); if(elS) elS.value=m.simbol;
-    var elSen = document.getElementById('mataUangSen'); if(elSen) elSen.value=m.sen;
-    var elInfo = document.getElementById('mataUangInfo'); if(elInfo) elInfo.textContent = TB('bos_uang_sekarang', 'Sekarang:') + ' ' + m.simbol + ' - ' + (m.sen==='2' ? TB('bos_uang_ada_sen', 'Ada sen') : TB('bos_uang_tidak_sen', 'Tidak ada sen'));
-    var btnRM=document.getElementById('btnRM'); var btnRP=document.getElementById('btnRP');
-    if(btnRM) btnRM.classList.toggle('active', m.simbol==='RM');
-    if(btnRP) btnRP.classList.toggle('active', m.simbol==='Rp');
+  var elInfo = document.getElementById('mataUangInfo');
+  if(elInfo && m.simbol){
+    var cfg = (typeof window.getNegaraConfig === 'function') ? window.getNegaraConfig() : null;
+    var namaUang = (cfg && cfg.nama_mata_uang) ? (cfg.nama_mata_uang + ' (' + m.simbol + ')') : m.simbol;
+    var senTxt = (m.sen === '0') ? TB('bos_uang_tidak_sen', 'Tidak ada sen') : TB('bos_uang_ada_sen', 'Ada sen');
+    elInfo.textContent = namaUang + ' — ' + senTxt + ' (' + TB('negara_terkunci_short', 'terkunci') + ')';
   }
   if(m.simbol && window.UANG){
     var sim=m.simbol, des=parseInt(m.sen||'2',10); if(!isFinite(des)||des<0) des=0;

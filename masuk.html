@@ -49,7 +49,7 @@
   <input id="emailDaftar" type="email" placeholder="Email Gmail">
   <input id="namaWarung" placeholder="Nama Restoran / Warung">
   <label id="t-negaraDaftarLabel" for="negaraDaftar" style="margin:2px 0 0;font-size:12.5px">Negara:</label>
-  <select id="negaraDaftar" required>
+  <select id="negaraDaftar" required onchange="onUbahNegaraDaftar()">
     <option value="" id="t-negaraDaftarPh">-- Pilih Negara --</option>
     <option value="MY">Malaysia (MY)</option>
     <option value="ID">Indonesia (ID)</option>
@@ -91,15 +91,60 @@
 <p style="text-align:center;margin:14px 0 0"><a href="perpanjang.html" id="t-perpanjang" style="color:var(--ink);font-weight:700;text-decoration:none">Trial habis? Perpanjang</a></p>
 </div></div>
 
+<div id="modalKonfirmasiNegaraDaftar" style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,.55);align-items:center;justify-content:center;padding:16px" onclick="if(event.target===this)tutupKonfirmasiNegaraDaftar()">
+  <div style="background:var(--surface,#fff);color:var(--ink,#0f172a);border-radius:14px;padding:18px;max-width:420px;width:100%;box-shadow:0 20px 50px rgba(0,0,0,.28)">
+    <h3 id="konfNegDaftarJudul" style="margin:0 0 8px;font-size:16px">Konfirmasi Negara Warung</h3>
+    <p id="konfNegDaftarIsi" style="margin:0 0 14px;font-size:13.5px;line-height:1.5"></p>
+    <div style="display:flex;gap:8px;justify-content:flex-end">
+      <button type="button" class="btn-ghost" id="btnBatalNegDaftar" onclick="tutupKonfirmasiNegaraDaftar()">Kembali</button>
+      <button type="button" class="btn-primary" id="btnYaNegDaftar" onclick="konfirmasiNegaraDaftarDanKirimOtp()">Ya</button>
+    </div>
+  </div>
+</div>
+
 <script src="license.js?v=10.0"></script>
 <script src="otp.js"></script>
 <script src="update.js?v=1"></script>
 <script>
 var TEKS_MASUK = {
-ms: { eyebrow:'Kasir Restoran', sub:'Percubaan 14 hari percuma.', pilihPeran:'Pilih Peranan:', daftar:'Daftar Baru', masuk:'Masuk Lagi', emailDaftar:'Emel Gmail', namaWarung:'Nama Restoran / Kedai', negaraLabel:'Negara:', negaraPh:'-- Pilih Negara --', negaraWajib:'Pilih negara dahulu (Malaysia atau Indonesia)!', emailMasuk:'Emel yang pernah didaftar', kirim:'Hantar OTP ke Emel', otp:'Kod OTP 6 angka', verifikasi:'Sahkan & Masuk', perpanjang:'Percubaan tamat? Perpanjang', isiEmail:'Isi emel dahulu', otpDikirim:'OTP dihantar ke ', pin:'Buat PIN Pemilik 4 angka', pinWajib:'Buat PIN Pemilik 4 angka dahulu!', otpHelp:'Belum terima OTP? Semak folder Spam atau klik Hantar OTP lagi selepas 30 saat.' },
-id: { eyebrow:'Kasir Restoran', sub:'Trial 14 hari gratis.', pilihPeran:'Pilih Peran:', daftar:'Daftar Baru', masuk:'Masuk Lagi', emailDaftar:'Email Gmail', namaWarung:'Nama Restoran / Toko', negaraLabel:'Negara:', negaraPh:'-- Pilih Negara --', negaraWajib:'Pilih negara dulu (Malaysia atau Indonesia)!', emailMasuk:'Email yang dulu daftar', kirim:'Kirim OTP ke Email', otp:'Kode OTP 6 angka', verifikasi:'Verifikasi & Masuk', perpanjang:'Trial habis? Perpanjang', isiEmail:'Isi email dulu', otpDikirim:'OTP dikirim ke ', pin:'Buat PIN Pemilik 4 angka', pinWajib:'Buat PIN Pemilik 4 angka dulu!', otpHelp:'OTP tidak sampai? Cek folder Spam/Promosi atau klik Kirim OTP lagi.' },
-en: { eyebrow:'Restaurant Cashier', sub:'14 days free trial.', pilihPeran:'Select Role:', daftar:'Sign Up', masuk:'Login', emailDaftar:'Gmail Email', namaWarung:'Restaurant / Shop Name', negaraLabel:'Country:', negaraPh:'-- Select Country --', negaraWajib:'Select a country first (Malaysia or Indonesia)!', emailMasuk:'Email you registered', kirim:'Send OTP to Email', otp:'6-digit OTP Code', verifikasi:'Verify & Login', perpanjang:'Trial expired? Renew', isiEmail:'Fill email first', otpDikirim:'OTP sent to ', pin:'Create Owner PIN 4 digits', pinWajib:'Create Owner PIN 4 digits first!', otpHelp:'OTP not received? Check Spam folder or click Send OTP again.' }
+ms: { eyebrow:'Kasir Restoran', sub:'Percubaan 14 hari percuma.', pilihPeran:'Pilih Peranan:', daftar:'Daftar Baru', masuk:'Masuk Lagi', emailDaftar:'Emel Gmail', namaWarung:'Nama Restoran / Kedai', negaraLabel:'Negara:', negaraPh:'-- Pilih Negara --', negaraWajib:'Pilih negara dahulu (Malaysia atau Indonesia)!', negaraKonfJudul:'Sahkan Negara Kedai', negaraKonfBack:'Kembali', negaraKonfYa:'Ya, ', negaraKonfBody:{ ID:'Kedai ini akan didaftarkan sebagai Indonesia: mata wang Rupiah, cukai Pajak Restoran, pembayaran QRIS. Negara tidak boleh ditukar selepas kedai dibuat.', MY:'Kedai ini akan didaftarkan sebagai Malaysia: mata wang Ringgit, cukai SST, pembayaran DuitNow. Negara tidak boleh ditukar selepas kedai dibuat.' }, emailMasuk:'Emel yang pernah didaftar', kirim:'Hantar OTP ke Emel', otp:'Kod OTP 6 angka', verifikasi:'Sahkan & Masuk', perpanjang:'Percubaan tamat? Perpanjang', isiEmail:'Isi emel dahulu', otpDikirim:'OTP dihantar ke ', pin:'Buat PIN Pemilik 4 angka', pinWajib:'Buat PIN Pemilik 4 angka dahulu!', otpHelp:'Belum terima OTP? Semak folder Spam atau klik Hantar OTP lagi selepas 30 saat.' },
+id: { eyebrow:'Kasir Restoran', sub:'Trial 14 hari gratis.', pilihPeran:'Pilih Peran:', daftar:'Daftar Baru', masuk:'Masuk Lagi', emailDaftar:'Email Gmail', namaWarung:'Nama Restoran / Toko', negaraLabel:'Negara:', negaraPh:'-- Pilih Negara --', negaraWajib:'Pilih negara dulu (Malaysia atau Indonesia)!', negaraKonfJudul:'Konfirmasi Negara Warung', negaraKonfBack:'Kembali', negaraKonfYa:'Ya, ', negaraKonfBody:{ ID:'Warung ini akan terdaftar sebagai Indonesia: mata uang Rupiah, pajak Pajak Restoran, pembayaran QRIS. Negara tidak dapat diubah setelah warung dibuat.', MY:'Warung ini akan terdaftar sebagai Malaysia: mata uang Ringgit, pajak SST, pembayaran DuitNow. Negara tidak dapat diubah setelah warung dibuat.' }, emailMasuk:'Email yang dulu daftar', kirim:'Kirim OTP ke Email', otp:'Kode OTP 6 angka', verifikasi:'Verifikasi & Masuk', perpanjang:'Trial habis? Perpanjang', isiEmail:'Isi email dulu', otpDikirim:'OTP dikirim ke ', pin:'Buat PIN Pemilik 4 angka', pinWajib:'Buat PIN Pemilik 4 angka dulu!', otpHelp:'OTP tidak sampai? Cek folder Spam/Promosi atau klik Kirim OTP lagi.' },
+en: { eyebrow:'Restaurant Cashier', sub:'14 days free trial.', pilihPeran:'Select Role:', daftar:'Sign Up', masuk:'Login', emailDaftar:'Gmail Email', namaWarung:'Restaurant / Shop Name', negaraLabel:'Country:', negaraPh:'-- Select Country --', negaraWajib:'Select a country first (Malaysia or Indonesia)!', negaraKonfJudul:'Confirm Shop Country', negaraKonfBack:'Back', negaraKonfYa:'Yes, ', negaraKonfBody:{ ID:'This shop will be registered as Indonesia: currency Rupiah, tax Pajak Restoran, payment QRIS. Country cannot be changed after the shop is created.', MY:'This shop will be registered as Malaysia: currency Ringgit, tax SST, payment DuitNow. Country cannot be changed after the shop is created.' }, emailMasuk:'Email you registered', kirim:'Send OTP to Email', otp:'6-digit OTP Code', verifikasi:'Verify & Login', perpanjang:'Trial expired? Renew', isiEmail:'Fill email first', otpDikirim:'OTP sent to ', pin:'Create Owner PIN 4 digits', pinWajib:'Create Owner PIN 4 digits first!', otpHelp:'OTP not received? Check Spam folder or click Send OTP again.' }
 };
+var _negaraDaftarTerkonfirmasi = '';
+var _pendingKonfNegaraDaftar = '';
+function onUbahNegaraDaftar(){
+  _negaraDaftarTerkonfirmasi = '';
+  _pendingKonfNegaraDaftar = '';
+}
+function bukaKonfirmasiNegaraDaftar(negaraKode){
+  var b = localStorage.getItem('bahasa_hp') || 'ms';
+  var t = TEKS_MASUK[b] || TEKS_MASUK.ms;
+  var nama = negaraKode === 'ID' ? 'Indonesia' : 'Malaysia';
+  _pendingKonfNegaraDaftar = negaraKode;
+  var j = document.getElementById('konfNegDaftarJudul');
+  var isi = document.getElementById('konfNegDaftarIsi');
+  var bt = document.getElementById('btnBatalNegDaftar');
+  var by = document.getElementById('btnYaNegDaftar');
+  if(j) j.textContent = t.negaraKonfJudul;
+  if(isi) isi.textContent = (t.negaraKonfBody && t.negaraKonfBody[negaraKode]) || '';
+  if(bt) bt.textContent = t.negaraKonfBack;
+  if(by) by.textContent = t.negaraKonfYa + nama;
+  var modal = document.getElementById('modalKonfirmasiNegaraDaftar');
+  if(modal) modal.style.display = 'flex';
+}
+function tutupKonfirmasiNegaraDaftar(){
+  _pendingKonfNegaraDaftar = '';
+  var modal = document.getElementById('modalKonfirmasiNegaraDaftar');
+  if(modal) modal.style.display = 'none';
+}
+function konfirmasiNegaraDaftarDanKirimOtp(){
+  var kd = _pendingKonfNegaraDaftar;
+  if(kd !== 'ID' && kd !== 'MY'){ tutupKonfirmasiNegaraDaftar(); return; }
+  _negaraDaftarTerkonfirmasi = kd;
+  tutupKonfirmasiNegaraDaftar();
+  kirimOTP('daftar', true);
+}
 var PERAN_LABEL = {
 ms: { bos:'Pemilik', kasir:'Juruwang', pelayan:'Pelayan', dapur:'Dapur' },
 id: { bos:'Pemilik', kasir:'Kasir', pelayan:'Pelayan', dapur:'Dapur' },
@@ -275,7 +320,7 @@ async function masukPakaiPin(){
   }
 }
 
-async function kirimOTP(tipe){
+async function kirimOTP(tipe, sudahKonfirmasiNegara){
   if(_busy) return;
   if(peranDipilih !== 'bos'){ setPesan('OTP hanya untuk pemilik (bos). Staf wajib masuk dengan PIN.', true); return; }
   mode = tipe;
@@ -288,6 +333,10 @@ async function kirimOTP(tipe){
     if(!negAwal){ setPesan(t.negaraWajib, true); return; }
     var pinAwal = document.getElementById('pinBosDaftar').value.trim();
     if(!/^\d{4}$/.test(pinAwal)){ setPesan(t.pinWajib, true); return; }
+    if(!sudahKonfirmasiNegara && _negaraDaftarTerkonfirmasi !== negAwal){
+      bukaKonfirmasiNegaraDaftar(negAwal);
+      return;
+    }
   }
   _busy = true;
   var btnId = tipe==='daftar' ? 't-kirimDaftar' : 't-kirimMasuk';

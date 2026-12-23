@@ -477,7 +477,69 @@
   window.terapkanTerjemahanOtomatis = terapkanTerjemahanOtomatis;
   saatDomSiap(function(){ kmBahasaReady.then(terapkanTerjemahanOtomatis); });
 
-  // ---------- LOCALE TANGGAL/JAM: BAHASA UI + WILAYAH NEGARA WARUNG ----------
+  // ---------- KONFIGURASI PUSAT PER NEGARA (DINDING PEMISAH 4F1) ----------
+  var NEGARA_CONFIG = {
+    ID: {
+      kode: 'ID',
+      nama: 'Indonesia',
+      simbol: 'Rp',
+      currency: 'IDR',
+      nama_mata_uang: 'Rupiah',
+      sen: '0',
+      kode_hp: '62',
+      kode_hp_label: '+62',
+      contoh_hp: '08123456789',
+      contoh_wa: '6281234567890',
+      contoh_bank: 'BCA',
+      contoh_akun_uang: 'BCA Toko',
+      gateway_providers: [
+        { value: 'midtrans', label: 'Midtrans', ready: true },
+        { value: 'xendit', label: 'Xendit', ready: true }
+      ],
+      gateway_default: 'midtrans',
+      metode_non_tunai: 'QRIS',
+      pajak_mode: 'id',
+      pajak_label: 'Pajak Restoran',
+      pajak_tarif_contoh: '11',
+      pajak_custom_contoh: 'PB1',
+      einvoice_jenis: 'coretax',
+      tz_default: 'Asia/Jakarta',
+      timezones: [
+        { value: 'Asia/Jakarta', label: 'WIB — Asia/Jakarta (+07:00)' },
+        { value: 'Asia/Makassar', label: 'WITA — Asia/Makassar (+08:00)' },
+        { value: 'Asia/Jayapura', label: 'WIT — Asia/Jayapura (+09:00)' }
+      ]
+    },
+    MY: {
+      kode: 'MY',
+      nama: 'Malaysia',
+      simbol: 'RM',
+      currency: 'MYR',
+      nama_mata_uang: 'Ringgit',
+      sen: '2',
+      kode_hp: '60',
+      kode_hp_label: '+60',
+      contoh_hp: '0123456789',
+      contoh_wa: '60123456789',
+      contoh_bank: 'Maybank',
+      contoh_akun_uang: 'Maybank Kedai',
+      gateway_providers: [
+        { value: 'billplz', label: 'Billplz', ready: true },
+        { value: 'toyyibpay', label: 'ToyyibPay', ready: true }
+      ],
+      gateway_default: 'billplz',
+      metode_non_tunai: 'DuitNow',
+      pajak_mode: 'ms',
+      pajak_label: 'SST',
+      pajak_tarif_contoh: '6',
+      pajak_custom_contoh: 'SST',
+      einvoice_jenis: 'myinvois',
+      tz_default: 'Asia/Kuala_Lumpur',
+      timezones: [
+        { value: 'Asia/Kuala_Lumpur', label: 'MYT — Asia/Kuala_Lumpur (+08:00)' }
+      ]
+    }
+  };
   function parseNegaraWarungRaw(raw){
     if(!raw) return '';
     var s = String(raw).trim();
@@ -492,7 +554,7 @@
     if(up === 'ID' || up === 'MY') return up;
     return '';
   }
-  function getWilayahNegaraWarung(kodeOverride){
+  function negaraWarungAktif(kodeOverride){
     try{
       var kode = String(kodeOverride || getKodeWarungUntukMataUang() || '').trim().toUpperCase();
       var neg = '';
@@ -511,6 +573,19 @@
     }catch(e){
       return '';
     }
+  }
+  function getNegaraConfig(negaraKode){
+    var kd = String(negaraKode || negaraWarungAktif() || '').trim().toUpperCase();
+    if(NEGARA_CONFIG[kd]) return NEGARA_CONFIG[kd];
+    return null;
+  }
+  window.NEGARA_CONFIG = NEGARA_CONFIG;
+  window.negaraWarungAktif = negaraWarungAktif;
+  window.getNegaraConfig = getNegaraConfig;
+
+  // ---------- LOCALE TANGGAL/JAM: BAHASA UI + WILAYAH NEGARA WARUNG ----------
+  function getWilayahNegaraWarung(kodeOverride){
+    return negaraWarungAktif(kodeOverride);
   }
   function getLocaleTanggalBahasa(langOverride, kodeOverride){
     var b = '';

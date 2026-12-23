@@ -251,7 +251,7 @@ async function main() {
       body: { kode_warung: 'NEG1', negara: 'ID', apply_preset: true },
     });
     assert.strictEqual(negRes.status, 409);
-    assert.strictEqual(negRes.data.code, 'CURRENCY_LOCKED');
+    assert.strictEqual(negRes.data.code, 'NEGARA_LOCKED');
 
     assert.strictEqual(getSettingJson(sqlite, 'negara_NEG1').negara, 'MY');
     assert.deepStrictEqual(getSettingJson(sqlite, 'mata_uang_NEG1'), { simbol: 'RM', sen: '2' });
@@ -262,14 +262,15 @@ async function main() {
     assert.strictEqual(gwAfter.provider, 'billplz');
     assert.strictEqual(gwAfter.aktif, 1);
 
-    // Ganti negara bermata uang sama tetap diizinkan
+    // 4F1: jalur bos /api/negara/set selalu ditolak 409 NEGARA_LOCKED (bahkan untuk negara sama)
     const sameNeg = await reqJson(worker, env, 'POST', '/api/negara/set', {
       token: tok,
       body: { kode_warung: 'NEG1', negara: 'MY', apply_preset: true },
     });
-    assert.strictEqual(sameNeg.status, 200);
+    assert.strictEqual(sameNeg.status, 409);
+    assert.strictEqual(sameNeg.data.code, 'NEGARA_LOCKED');
 
-    console.log('PASS TES 3: ganti negara beda mata uang ditolak utuh, negara sama mata uang boleh');
+    console.log('PASS TES 3: ganti negara lewat jalur bos ditolak utuh 409 NEGARA_LOCKED');
   }
 
   // TES 4: Ubah hanya simbol atau hanya sen ditolak 409

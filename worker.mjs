@@ -10,7 +10,7 @@ import { getOtpFromEmail, isResendConfigured, answerTelegramCallback, editTelegr
 import { PUBLIC_KATALOG_SETTINGS, maskMenuForRole, broadcastMaskedMenuEvent, broadcastMenuUpdates, applyMenuPatchForBos, getShopMenuVersion, bumpShopMenuVersion } from './worker/menu.mjs';
 import { SATUAN_BAHAN_LIST, ALASAN_KURANG_BAHAN_LIST, normalisasiAlasanKurangBahan, normalisasiSatuan, satuanSekeluarga, keBasisSatuan, dariBasisSatuan, decimalToScaledBigInt, scaledBigIntToNumber, preparePergerakanStok, prepareLogStok, formatBahanRow, hitungDetailPorsiDariRincian, hitungPorsiDariRincian, hitungModalDariRincian, hitungInfoResepMenu, hitungUlangPorsiDariBahan, buildReturOrderStokStmts, buildVerifikasiOrdersPlan, getSemakPagiCandidates } from './worker/stok.mjs';
 import { ORDER_TOTAL_TOLERANCE, ALASAN_BATAL_LIST, normalisasiAlasanBatal, isExactSen, parseOrderMetaServer, mergeOrderMetaPreservingPricing, hitungPajakDanServiceServer, computeServerOrderPricing, computeSnapshotOrderPricing, broadcastOrderUpdates, normalizeMixedPaymentParts, allocatePaymentPartsToOrders, attachPaymentPartsToOrders, parseTableGroupRow, listActiveTableGroups, dissolveEmptyTableGroups } from './worker/pesanan.mjs';
-import { BACKUP_TIMEZONE, DEFAULT_SHOP_NEGARA, normalizeNegaraKode, getNegaraPreset, buildNewShopSettingsInsertStmts, parseCurrencyFromSettingRow, getShopCurrency, getShopTimezone, DEFAULT_SHOP_TIMEZONE, buildTzAndCurrencyResult, resolveShopTzAndCurrency, GROW_ALLOWED_BAHASA, normalizeGrowBahasa, getShopBahasa, setShopBahasa, getShopNegara, setShopNegara, loadCoreShopSettings, checkCurrencyChangeAllowed, adminUnlockAndChangeCurrency } from './worker/toko.mjs';
+import { BACKUP_TIMEZONE, DEFAULT_SHOP_NEGARA, normalizeNegaraKode, getNegaraPreset, isTimezoneAllowedForNegara, isPajakModeAllowedForNegara, buildNewShopSettingsInsertStmts, parseCurrencyFromSettingRow, getShopCurrency, getShopTimezone, DEFAULT_SHOP_TIMEZONE, buildTzAndCurrencyResult, resolveShopTzAndCurrency, GROW_ALLOWED_BAHASA, normalizeGrowBahasa, getShopBahasa, setShopBahasa, getShopNegara, setShopNegara, adminCorrectShopNegara, loadCoreShopSettings, checkCurrencyChangeAllowed, adminUnlockAndChangeCurrency } from './worker/toko.mjs';
 import { GROW_SELECT_SESSION_TTL_MS, GROW_SELECT_MAX_DEPTH, GROW_SELECT_ALLOWED_PINTU, GROW_NIGHTLY_CRON, GROW_MIN_SALES_DAYS_FOR_AI, GROW_AI_DISKON_MIN, GROW_AI_DISKON_MAX, GROW_AI_HARGA_MIN_RATIO, GROW_AI_HARGA_MAX_RATIO, ensureGrowSaranTable, ensureGrowAiTables, validateGrowAksi, parseGrowAksiSafe, formatGrowSaranRow, writeGrowSaranLog, computeGrowRingkasan, buildGrowSaranKandidat, recordGrowKeputusan, loadGrowKeputusan30Hari, insertGrowSaranCandidates, computeGrowSalesDayStats, buildGrowDemoBriefing, formatGrowBriefingRow, formatGrowMingguanRow } from './worker/grow.mjs';
 import { getGrowSelectDoors, computeGrowSelectMetrics, pickGrowSelectMostImportant, generateGrowSelectOptionsStep, generateGrowSelectActionStep, formatGrowSelectSessionResponse } from './worker/grow-select.mjs';
 import { GROW_DEMO_ALLOWED_EVENTS, getGrowAccessInfo, buildGrowLockedResponse, buildGrowShowcaseDemo, runGrowNightly } from './worker/grow-nightly.mjs';
@@ -1216,6 +1216,20 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const result = await adminUnlockAndChangeCurrency(env, { kode, simbol, sen, alasan, oleh });
         if (!result.ok) return json(result, result.status || 400);
         broadcastToKedai(env, ctx, kode, 'setting_changed', { keyPrefix: 'mata_uang' }, ALL_SHOP_ROLES);
+        return json(result, 200);
+      }
+      if (path === '/api/admin/negara/koreksi' && method === 'POST') {
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const kode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+        const negara = body?.negara ?? body?.kode_negara ?? '';
+        const alasan = String(body?.alasan || '').trim();
+        const oleh = String(body?.oleh || body?.admin || 'Admin').trim().slice(0, 80) || 'Admin';
+        const result = await adminCorrectShopNegara(env, { kode, negara, alasan, oleh });
+        if (!result.ok) return json(result, result.status || 400);
+        broadcastToKedai(env, ctx, kode, 'setting_changed', { keyPrefix: 'negara' }, ALL_SHOP_ROLES);
+        broadcastToKedai(env, ctx, kode, 'setting_changed', { keyPrefix: 'mata_uang' }, ALL_SHOP_ROLES);
+        broadcastToKedai(env, ctx, kode, 'setting_changed', { keyPrefix: 'tz' }, ALL_SHOP_ROLES);
+        broadcastToKedai(env, ctx, kode, 'setting_changed', { keyPrefix: 'pajak' }, ALL_SHOP_ROLES);
         return json(result, 200);
       }
       if (path === '/api/admin/reports/monthly' && method === 'GET') {
@@ -8221,10 +8235,42 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         }
         const key = keyPrefix + '_' + auth.kode;
         let payloadToStore = body?.data === undefined ? null : body.data;
+        if (keyPrefix === 'negara') {
+          return json({
+            ok: false,
+            code: 'NEGARA_LOCKED',
+            error: 'Negara warung terkunci sejak warung dibuat dan tidak dapat diubah.',
+          }, 409);
+        }
         if (keyPrefix === 'mata_uang') {
           const curCheck = await checkCurrencyChangeAllowed(env, auth.kode, payloadToStore);
           if (!curCheck.ok) return json(curCheck, curCheck.status || 409);
           payloadToStore = { simbol: curCheck.next.simbol, sen: curCheck.next.sen };
+        }
+        if (keyPrefix === 'tz') {
+          const negaraInfo = await getShopNegara(env, auth.kode);
+          const tzVal = payloadToStore && typeof payloadToStore === 'object' ? payloadToStore.tz : payloadToStore;
+          if (!isTimezoneAllowedForNegara(tzVal, negaraInfo.negara)) {
+            const preset = getNegaraPreset(negaraInfo.negara);
+            return json({
+              ok: false,
+              code: 'TIMEZONE_NEGARA_MISMATCH',
+              error: 'Zona waktu "' + String(tzVal || '') + '" tidak sesuai dengan negara ' + preset.nama + '. Pilihan: ' + preset.timezones.join(', ') + '.',
+            }, 400);
+          }
+          payloadToStore = { tz: String(tzVal).trim() };
+        }
+        if (keyPrefix === 'pajak') {
+          const negaraInfo = await getShopNegara(env, auth.kode);
+          const modeVal = payloadToStore && typeof payloadToStore === 'object' ? payloadToStore.mode : '';
+          if (modeVal && !isPajakModeAllowedForNegara(modeVal, negaraInfo.negara)) {
+            const preset = getNegaraPreset(negaraInfo.negara);
+            return json({
+              ok: false,
+              code: 'PAJAK_MODE_NEGARA_MISMATCH',
+              error: 'Mode pajak "' + String(modeVal) + '" tidak tersedia untuk negara ' + preset.nama + '.',
+            }, 400);
+          }
         }
         const value = JSON.stringify(payloadToStore);
         const existing = await d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', [key]);
@@ -8261,16 +8307,11 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
-        const applyPreset = body?.apply_preset !== false && body?.applyPreset !== false;
-        const result = await setShopNegara(env, auth.kode, body?.negara || body?.kode_negara || '', { applyPreset });
-        if (!result.ok) return json(result, result.status || 400);
-        broadcastToKedai(env, ctx, auth.kode, 'setting_changed', { keyPrefix: 'negara' }, ALL_SHOP_ROLES);
-        if (applyPreset) {
-          broadcastToKedai(env, ctx, auth.kode, 'setting_changed', { keyPrefix: 'mata_uang' }, ALL_SHOP_ROLES);
-          broadcastToKedai(env, ctx, auth.kode, 'setting_changed', { keyPrefix: 'tz' }, ALL_SHOP_ROLES);
-          broadcastToKedai(env, ctx, auth.kode, 'setting_changed', { keyPrefix: 'pajak' }, ALL_SHOP_ROLES);
-        }
-        return json(result, 200);
+        return json({
+          ok: false,
+          code: 'NEGARA_LOCKED',
+          error: 'Negara warung terkunci sejak warung dibuat dan tidak dapat diubah. Hubungi admin bila terjadi salah pilih sebelum ada transaksi.',
+        }, 409);
       }
 
       // PENGATURAN KATALOG PROXY
@@ -8771,7 +8812,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           loadGatewayConfigRow(env, auth.kode),
           getShopNegara(env, auth.kode),
         ]);
-        return json({ ok: true, negara: negaraInfo.negara, config: formatGatewayConfigForBos(row, auth.kode, url.origin) });
+        return json({ ok: true, negara: negaraInfo.negara, config: formatGatewayConfigForBos(row, auth.kode, url.origin, negaraInfo.negara) });
       }
       if (path === '/api/gateway/config/save' && method === 'POST') {
         if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
@@ -8780,8 +8821,8 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
         const res = await saveGatewayConfig(env, auth.kode, body);
-        if (!res.ok) return json({ ok: false, error: res.error }, res.status || 400);
-        return json({ ok: true, config: { ...res.config, webhook_url: url.origin + '/api/webhook/payment' } });
+        if (!res.ok) return json({ ok: false, code: res.code, error: res.error }, res.status || 400);
+        return json({ ok: true, negara: res.negara, config: { ...res.config, webhook_url: url.origin + '/api/webhook/payment' } });
       }
       if (path === '/api/gateway/issues/list' && method === 'POST') {
         if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);

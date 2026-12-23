@@ -632,7 +632,7 @@ async function main() {
       body: { kode_warung: 'KM-OLD-ID1', negara: 'MY' },
     });
     assert.strictEqual(lockNegId.status, 409);
-    assert.strictEqual(lockNegId.data.code, 'CURRENCY_LOCKED');
+    assert.strictEqual(lockNegId.data.code, 'NEGARA_LOCKED');
 
     const lockEm = await reqJson(worker, env, 'POST', '/api/setting/set', {
       token: tokOldEm,
@@ -646,12 +646,12 @@ async function main() {
       body: { kode_warung: 'KM-OLD-EM1', negara: 'ID' },
     });
     assert.strictEqual(lockNegEm.status, 409);
-    assert.strictEqual(lockNegEm.data.code, 'CURRENCY_LOCKED');
+    assert.strictEqual(lockNegEm.data.code, 'NEGARA_LOCKED');
 
     const afterSettings = sqlite.prepare('SELECT id, "key", value FROM settings ORDER BY "key"').all();
     assert.deepStrictEqual(afterSettings, beforeSettings, 'Settings warung lama tidak boleh ditulis ulang atau dimigrasi oleh 4C');
 
-    console.log('PASS TES 5: warung lama berdata keuangan tetap terkunci mata uangnya (409 CURRENCY_LOCKED) dan datanya tidak diubah oleh 4C');
+    console.log('PASS TES 5: warung lama berdata keuangan tetap terkunci mata uangnya (409 CURRENCY_LOCKED) dan negaranya (409 NEGARA_LOCKED)');
   }
 
   console.log('\nALL 5/5 perbaikan-4c tests passed');
