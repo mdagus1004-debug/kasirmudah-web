@@ -251,7 +251,8 @@ test('4G.5 — Input HTML & kamus bahasa tidak lagi mengunci format angka/RM', (
   assert.ok(bosHtml.includes('id="biayaJumlahInput" type="text" inputmode="decimal"'));
   assert.ok(kasirHtml.includes('id="splitDiskon" type="text" inputmode="decimal"'));
   assert.ok(kasirHtml.includes('id="splitBayarInp" type="text" inputmode="decimal"'));
-  assert.ok(bosJs.includes('let jumlah = toAngka(jumlahRaw);'));
+  const bosBiayaJs = read('bos-biaya.js');
+  assert.ok(bosBiayaJs.includes('let jumlah = toAngka(jumlahRaw);'));
   assert.ok(!bosJs.includes('harga: Math.round(h), modal: Math.round(mo)'));
 
   for (const langFile of ['lang-ms.js', 'lang-id.js', 'lang-en.js']) {

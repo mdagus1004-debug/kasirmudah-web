@@ -657,11 +657,11 @@ async function run() {
     assert.strictEqual(customRekap.total_penjualan, 11.66);
     assert.strictEqual(customRekap.total_komisen, 1.1);
 
-    // UI bos.html & bos.js memiliki form tambah custom
+    // UI bos.html & bos-saluran.js memiliki form tambah custom
     const bosHtml = fs.readFileSync(path.join(ROOT, 'bos.html'), 'utf8');
-    const bosSrc = fs.readFileSync(path.join(ROOT, 'bos.js'), 'utf8');
+    const saluranSrc = fs.readFileSync(path.join(ROOT, 'bos-saluran.js'), 'utf8');
     assert.ok(bosHtml.includes('id="saluranCustomAddBox"') && bosHtml.includes('id="btnTambahSaluranCustom"'));
-    assert.ok(bosSrc.includes('function tambahSaluranCustomBos'));
+    assert.ok(saluranSrc.includes('function tambahSaluranCustomBos'));
   });
 
   // Test 9: Promo, ongkir, diskaun saluran (migration 0015, optional inputs, Bos recap separation, non-channel untouched)
@@ -804,16 +804,16 @@ async function run() {
     assert.strictEqual(fpOrderRow.diskaun_platform_sen, 50);
     assert.strictEqual(fpOrderRow.uang_bersih, 8.7);
 
-    // 7. Pastikan UI hooks kasir.html, kasir.js, dan bos.js tersedia
+    // 7. Pastikan UI hooks kasir.html, kasir.js, dan bos-saluran.js tersedia
     const kasirHtml = fs.readFileSync(path.join(ROOT, 'kasir.html'), 'utf8');
     const kasirSrc = fs.readFileSync(path.join(ROOT, 'kasir.js'), 'utf8');
-    const bosJsSrc = fs.readFileSync(path.join(ROOT, 'bos.js'), 'utf8');
+    const saluranJsSrc = fs.readFileSync(path.join(ROOT, 'bos-saluran.js'), 'utf8');
     for (const id of ['kasirSaluranPromo', 'kasirSaluranOngkir', 'kasirSaluranDiskaun']) {
       assert.ok(kasirHtml.includes(`id="${id}"`), `kasir.html harus punya #${id}`);
     }
     assert.ok(kasirSrc.includes('i === 0') && kasirSrc.includes('payload.promo_platform'), 'kasir.js harus kirim promo/ongkir/diskaun hanya di item pertama (i === 0)');
     for (const key of ['sal_rekap_kotor', 'sal_rekap_promo', 'sal_rekap_ongkir', 'sal_rekap_diskaun']) {
-      assert.ok(bosJsSrc.includes(key), `bos.js harus merender ${key}`);
+      assert.ok(saluranJsSrc.includes(key), `bos-saluran.js harus merender ${key}`);
     }
   });
 

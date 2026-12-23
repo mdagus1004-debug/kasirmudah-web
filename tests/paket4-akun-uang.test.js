@@ -564,6 +564,7 @@ async function main() {
   await runTest('7. BOS UI elements, exports, and ms/id/en akun_* dictionary completeness', async () => {
     const html = fs.readFileSync(path.join(ROOT, 'bos.html'), 'utf8');
     const js = fs.readFileSync(path.join(ROOT, 'bos.js'), 'utf8');
+    const akunJs = fs.readFileSync(path.join(ROOT, 'bos-akun-uang.js'), 'utf8');
     for (const id of [
       'akunUangBosCard', 'akunTotalSaldo', 'akunTotalMasuk', 'akunTotalKeluar', 'listAkunUangBos',
       'pmbAkunWrap', 'pmbAkunSelect', 'htgBayarAkunSelect',
@@ -576,7 +577,8 @@ async function main() {
       'bukaModalTransferAkun', 'simpanTransferAkunBos', 'bukaModalMutasiAkun', 'muatMutasiAkunBos',
       'batalTransferAkunBos',
     ]) {
-      assert(js.includes(`window.${fn} =`), `Missing window.${fn} export in bos.js`);
+      assert(akunJs.includes(`window.${fn} =`), `Missing window.${fn} export in bos-akun-uang.js`);
+      assert(js.includes(`['${fn}',`), `Missing lazy stub for ${fn} in bos.js`);
     }
 
     const kamus = loadBahasaKamus();

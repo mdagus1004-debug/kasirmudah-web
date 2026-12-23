@@ -931,10 +931,11 @@ if(mode === 'all' && typeof window.muatAbsensiBos === 'function' && !window.muat
 if(mode === 'all' && typeof window.muatKomisiBos === 'function' && !window.muatKomisiBos.__kmLazyStub){ window.muatKomisiBos(); }
 if(mode === 'all' && typeof window.muatHutangRingkasanBos === 'function' && !window.muatHutangRingkasanBos.__kmLazyStub){ window.muatHutangRingkasanBos().catch(function(){}); }
 else if(mode === 'all' && typeof _jadwalkanHangatSupplierBos === 'function'){ _jadwalkanHangatSupplierBos(); }
-if(mode === 'all' && typeof muatAkunUangBos === 'function'){ muatAkunUangBos().catch(function(){}); }
-if(mode === 'all' && typeof muatKeuanganBos === 'function'){ muatKeuanganBos().catch(function(){}); }
+if(mode === 'all' && typeof window.muatAkunUangBos === 'function' && !window.muatAkunUangBos.__kmLazyStub){ window.muatAkunUangBos().catch(function(){}); }
+if(mode === 'all' && typeof window.muatKeuanganBos === 'function' && !window.muatKeuanganBos.__kmLazyStub){ window.muatKeuanganBos().catch(function(){}); }
+else if(mode === 'all' && typeof _jadwalkanHangatBiayaBos === 'function'){ _jadwalkanHangatBiayaBos(); }
 if(mode === 'all' && typeof window.muatEinvoiceBos === 'function' && !window.muatEinvoiceBos.__kmLazyStub){ window.muatEinvoiceBos().catch(function(){}); }
-if(mode === 'all' && typeof muatSaluranBos === 'function'){ muatSaluranBos().catch(function(){}); }
+if(mode === 'all' && typeof window.muatSaluranBos === 'function' && !window.muatSaluranBos.__kmLazyStub){ window.muatSaluranBos().catch(function(){}); }
 }catch(e){
 if(e && e.status === 401){
 let bc = document.getElementById('bosContent');
@@ -1394,6 +1395,27 @@ function(){ return typeof window.muatAbsensiBos === 'function' && !window.muatAb
 TT('bos_gagal_muat_absensi','Gagal memuat fitur Absensi, Jadwal & Komisi. Periksa koneksi internet.')
 );
 }
+function ensureBosAkunUangLoaded(){
+return ensureScriptOnceBos(
+'bos-akun-uang.js?v=13.4',
+function(){ return typeof window.muatAkunUangBos === 'function' && !window.muatAkunUangBos.__kmLazyStub; },
+TT('bos_gagal_muat_akun_uang','Gagal memuat fitur Akun Uang & Mutasi. Periksa koneksi internet.')
+);
+}
+function ensureBosBiayaLoaded(){
+return ensureScriptOnceBos(
+'bos-biaya.js?v=13.4',
+function(){ return typeof window.muatKeuanganBos === 'function' && !window.muatKeuanganBos.__kmLazyStub; },
+TT('bos_gagal_muat_biaya','Gagal memuat fitur Biaya & Laporan Keuangan. Periksa koneksi internet.')
+);
+}
+function ensureBosSaluranLoaded(){
+return ensureScriptOnceBos(
+'bos-saluran.js?v=13.4',
+function(){ return typeof window.muatSaluranBos === 'function' && !window.muatSaluranBos.__kmLazyStub; },
+TT('bos_gagal_muat_saluran','Gagal memuat fitur Saluran Penjualan. Periksa koneksi internet.')
+);
+}
 var _supplierWarmScheduled = false;
 function _jadwalkanHangatSupplierBos(){
 if(_supplierWarmScheduled) return;
@@ -1404,6 +1426,25 @@ var run = function(){
 ensureBosSupplierLoaded().then(function(){
 if(typeof window.muatHutangRingkasanBos === 'function' && !window.muatHutangRingkasanBos.__kmLazyStub){
 window.muatHutangRingkasanBos().catch(function(){});
+}
+}).catch(function(){});
+};
+if(typeof window.requestIdleCallback === 'function'){
+window.requestIdleCallback(run, { timeout: 2000 });
+}else{
+setTimeout(run, 1500);
+}
+}
+var _biayaWarmScheduled = false;
+function _jadwalkanHangatBiayaBos(){
+if(_biayaWarmScheduled) return;
+if(typeof window === 'undefined' || typeof document === 'undefined' || !document.createElement) return;
+if(typeof window.muatKeuanganBos === 'function' && !window.muatKeuanganBos.__kmLazyStub) return;
+_biayaWarmScheduled = true;
+var run = function(){
+ensureBosBiayaLoaded().then(function(){
+if(typeof window.muatKeuanganBos === 'function' && !window.muatKeuanganBos.__kmLazyStub){
+window.muatKeuanganBos().catch(function(){});
 }
 }).catch(function(){});
 };
@@ -1513,6 +1554,81 @@ return null;
 stub.__kmLazyStub = true;
 return stub;
 }
+function _setAkunUangStatusText(targetId, text){
+var el = document.getElementById(targetId);
+if(el) el.textContent = text;
+}
+function _makeAkunUangLazyStub(fnName, statusId){
+var stub = async function(){
+var args = Array.prototype.slice.call(arguments);
+var loadingTxt = TT('bos_memuat','Memuat...');
+if(statusId) _setAkunUangStatusText(statusId, loadingTxt);
+try{
+await ensureBosAkunUangLoaded();
+}catch(err){
+var errTxt = (err && err.message) || TT('bos_gagal_muat_akun_uang','Gagal memuat fitur Akun Uang & Mutasi. Periksa koneksi internet.');
+if(statusId) _setAkunUangStatusText(statusId, errTxt);
+return null;
+}
+var real = window[fnName];
+if(typeof real === 'function' && real !== stub && !real.__kmLazyStub){
+return real.apply(window, args);
+}
+return null;
+};
+stub.__kmLazyStub = true;
+return stub;
+}
+function _setBiayaStatusText(targetId, text){
+var el = document.getElementById(targetId);
+if(el) el.textContent = text;
+}
+function _makeBiayaLazyStub(fnName, statusId){
+var stub = async function(){
+var args = Array.prototype.slice.call(arguments);
+var loadingTxt = TT('bos_memuat','Memuat...');
+if(statusId) _setBiayaStatusText(statusId, loadingTxt);
+try{
+await ensureBosBiayaLoaded();
+}catch(err){
+var errTxt = (err && err.message) || TT('bos_gagal_muat_biaya','Gagal memuat fitur Biaya & Laporan Keuangan. Periksa koneksi internet.');
+if(statusId) _setBiayaStatusText(statusId, errTxt);
+return null;
+}
+var real = window[fnName];
+if(typeof real === 'function' && real !== stub && !real.__kmLazyStub){
+return real.apply(window, args);
+}
+return null;
+};
+stub.__kmLazyStub = true;
+return stub;
+}
+function _setSaluranStatusText(targetId, text){
+var el = document.getElementById(targetId);
+if(el) el.textContent = text;
+}
+function _makeSaluranLazyStub(fnName, statusId){
+var stub = async function(){
+var args = Array.prototype.slice.call(arguments);
+var loadingTxt = TT('bos_memuat','Memuat...');
+if(statusId) _setSaluranStatusText(statusId, loadingTxt);
+try{
+await ensureBosSaluranLoaded();
+}catch(err){
+var errTxt = (err && err.message) || TT('bos_gagal_muat_saluran','Gagal memuat fitur Saluran Penjualan. Periksa koneksi internet.');
+if(statusId) _setSaluranStatusText(statusId, errTxt);
+return null;
+}
+var real = window[fnName];
+if(typeof real === 'function' && real !== stub && !real.__kmLazyStub){
+return real.apply(window, args);
+}
+return null;
+};
+stub.__kmLazyStub = true;
+return stub;
+}
 if(typeof window !== 'undefined'){
 window.ensureOtpBos = ensureOtpBos;
 window.ensureBosKatalogLoaded = ensureBosKatalogLoaded;
@@ -1520,6 +1636,9 @@ window.ensureBosEinvoiceLoaded = ensureBosEinvoiceLoaded;
 window.ensureBosGrowLoaded = ensureBosGrowLoaded;
 window.ensureBosSupplierLoaded = ensureBosSupplierLoaded;
 window.ensureBosAbsensiLoaded = ensureBosAbsensiLoaded;
+window.ensureBosAkunUangLoaded = ensureBosAkunUangLoaded;
+window.ensureBosBiayaLoaded = ensureBosBiayaLoaded;
+window.ensureBosSaluranLoaded = ensureBosSaluranLoaded;
 [
 ['toggleEinvoiceFieldsByNegara', 'einvoicePajakInfo'],
 ['muatEinvoiceConfigBos', 'einvoicePajakInfo'],
@@ -1630,6 +1749,54 @@ if(typeof window[pair[0]] !== 'function'){
 window[pair[0]] = _makeAbsensiLazyStub(pair[0], pair[1]);
 }
 });
+[
+['muatAkunUangBos', 'listAkunUangBos'],
+['bukaModalAkunUang', 'listAkunUangBos'],
+['tutupModalAkunUang', null],
+['simpanAkunUangBos', 'akunModalErr'],
+['toggleAkunUangBos', 'listAkunUangBos'],
+['bukaModalTransferAkun', 'listAkunUangBos'],
+['tutupModalTransferAkun', null],
+['simpanTransferAkunBos', 'trfModalErr'],
+['bukaModalMutasiAkun', 'listAkunUangBos'],
+['tutupModalMutasiAkun', null],
+['muatMutasiAkunBos', 'listMutasiAkunBos'],
+['bukaBoxBatalTransfer', 'listMutasiAkunBos'],
+['batalTransferAkunBos', 'listMutasiAkunBos'],
+].forEach(function(pair){
+if(typeof window[pair[0]] !== 'function'){
+window[pair[0]] = _makeAkunUangLazyStub(pair[0], pair[1]);
+}
+});
+[
+['gantiTabLaporanKeu', 'laporanLabaRugiBody'],
+['muatKeuanganBos', 'listBiayaBos'],
+['bukaModalBiaya', 'listBiayaBos'],
+['tutupModalBiaya', null],
+['simpanBiayaBos', 'biayaModalErr'],
+['bukaModalKategoriBiaya', 'listBiayaBos'],
+['tutupModalKategoriBiaya', null],
+['simpanKategoriBiayaBos', 'biayaKatModalErr'],
+['bukaModalBatalBiaya', 'listBiayaBos'],
+['tutupModalBatalBiaya', null],
+['konfirmBatalBiayaBos', 'batalBiayaErr'],
+].forEach(function(pair){
+if(typeof window[pair[0]] !== 'function'){
+window[pair[0]] = _makeBiayaLazyStub(pair[0], pair[1]);
+}
+});
+[
+['muatSaluranConfigBos', 'saluranConfigInfo'],
+['tambahSaluranCustomBos', 'saluranConfigInfo'],
+['simpanSaluranConfigBos', 'saluranConfigInfo'],
+['gantiModeRekapSaluranBos', 'saluranRekapBody'],
+['muatSaluranRekapBos', 'saluranRekapBody'],
+['muatSaluranBos', 'saluranRekapBody'],
+].forEach(function(pair){
+if(typeof window[pair[0]] !== 'function'){
+window[pair[0]] = _makeSaluranLazyStub(pair[0], pair[1]);
+}
+});
 if(typeof window.simpanPengaturanKatalog !== 'function'){
 var _lazySimpanKatalog = async function(btnEl){
 var info = document.getElementById('katalogInfo');
@@ -1716,7 +1883,7 @@ Object.keys(map).forEach(function(k){ var el=document.getElementById(map[k]); if
 ['sideDashboard','sideRakit','sideStok','sideGrow','sidePengaturan','sideLog','barDashboard','barRakit','barStok','barGrow','barPengaturan','barLog','barLainnya'].forEach(function(id){ var e=document.getElementById(id); if(e) e.classList.remove('active'); });
 var act={dashboard:['sideDashboard','barDashboard'],rakit:['sideRakit','barRakit'],stok:['sideStok','barStok'],grow:['sideGrow','barGrow','barLainnya'],pengaturan:['sidePengaturan','barPengaturan'],log:['sideLog','barLog','barLainnya']};
 (act[t]||[]).forEach(function(id){ var e=document.getElementById(id); if(e) e.classList.add('active'); });
-if(t === 'dashboard'){ hitungOmset(); if(typeof window.muatAbsensiBos === 'function' && !window.muatAbsensiBos.__kmLazyStub) window.muatAbsensiBos(); if(typeof window.muatKomisiBos === 'function' && !window.muatKomisiBos.__kmLazyStub) window.muatKomisiBos(); if(typeof window.muatHutangRingkasanBos === 'function' && !window.muatHutangRingkasanBos.__kmLazyStub) window.muatHutangRingkasanBos().catch(function(){}); if(typeof muatAkunUangBos === 'function') muatAkunUangBos().catch(function(){}); if(typeof muatKeuanganBos === 'function') muatKeuanganBos().catch(function(){}); if(typeof window.muatEinvoiceBos === 'function' && !window.muatEinvoiceBos.__kmLazyStub) window.muatEinvoiceBos().catch(function(){}); if(typeof muatSaluranBos === 'function') muatSaluranBos().catch(function(){}); }
+if(t === 'dashboard'){ hitungOmset(); if(typeof window.muatAbsensiBos === 'function' && !window.muatAbsensiBos.__kmLazyStub) window.muatAbsensiBos(); if(typeof window.muatKomisiBos === 'function' && !window.muatKomisiBos.__kmLazyStub) window.muatKomisiBos(); if(typeof window.muatHutangRingkasanBos === 'function' && !window.muatHutangRingkasanBos.__kmLazyStub) window.muatHutangRingkasanBos().catch(function(){}); if(typeof window.muatAkunUangBos === 'function' && !window.muatAkunUangBos.__kmLazyStub) window.muatAkunUangBos().catch(function(){}); if(typeof window.muatKeuanganBos === 'function' && !window.muatKeuanganBos.__kmLazyStub) window.muatKeuanganBos().catch(function(){}); if(typeof window.muatEinvoiceBos === 'function' && !window.muatEinvoiceBos.__kmLazyStub) window.muatEinvoiceBos().catch(function(){}); if(typeof window.muatSaluranBos === 'function' && !window.muatSaluranBos.__kmLazyStub) window.muatSaluranBos().catch(function(){}); }
 if(t === 'rakit'){ renderRakit(); ensureBosKatalogLoaded().catch(function(){}); }
 if(t === 'stok' && typeof window.muatRuangStok === 'function') window.muatRuangStok();
 if(t === 'grow' && typeof window.muatRuangGrow === 'function') window.muatRuangGrow();
@@ -1730,7 +1897,7 @@ if(t === 'pengaturan'){
   }).catch(function(err){
     if(_katInfoEl) _katInfoEl.textContent = (err && err.message) || TT('bos_gagal_muat_katalog','Gagal memuat pengaturan katalog. Periksa koneksi internet.');
   });
-  renderQR(); muatNegaraBos(); muatGatewayBos(); muatMasalahPembayaranBos(); muatLoyaltyBos(); if(typeof window.muatEinvoiceConfigBos === 'function' && !window.muatEinvoiceConfigBos.__kmLazyStub) window.muatEinvoiceConfigBos().catch(function(){}); if(typeof muatSaluranConfigBos === 'function') muatSaluranConfigBos().catch(function(){});
+  renderQR(); muatNegaraBos(); muatGatewayBos(); muatMasalahPembayaranBos(); muatLoyaltyBos(); if(typeof window.muatEinvoiceConfigBos === 'function' && !window.muatEinvoiceConfigBos.__kmLazyStub) window.muatEinvoiceConfigBos().catch(function(){}); if(typeof window.muatSaluranConfigBos === 'function' && !window.muatSaluranConfigBos.__kmLazyStub) window.muatSaluranConfigBos().catch(function(){});
 }
 if(t === 'log') loadLogs();
 }
@@ -1744,7 +1911,7 @@ try{
     loadRingkasanOrderBos(v, dbOrdersCutoffIso),
     (typeof window.muatAbsensiBos === 'function' && !window.muatAbsensiBos.__kmLazyStub ? window.muatAbsensiBos() : Promise.resolve()),
     (typeof window.muatKomisiBos === 'function' && !window.muatKomisiBos.__kmLazyStub ? window.muatKomisiBos() : Promise.resolve()),
-    (typeof muatKeuanganBos === 'function' ? muatKeuanganBos() : Promise.resolve())
+    (typeof window.muatKeuanganBos === 'function' && !window.muatKeuanganBos.__kmLazyStub ? window.muatKeuanganBos() : Promise.resolve())
   ]);
 }catch(e){ alert(TT('gagal','Gagal') + ': ' + e.message); }
 hitungOmset();
@@ -1760,7 +1927,7 @@ try{
     loadRingkasanOrderBos(d, dbOrdersCutoffIso),
     (typeof window.muatAbsensiBos === 'function' && !window.muatAbsensiBos.__kmLazyStub ? window.muatAbsensiBos() : Promise.resolve()),
     (typeof window.muatKomisiBos === 'function' && !window.muatKomisiBos.__kmLazyStub ? window.muatKomisiBos() : Promise.resolve()),
-    (typeof muatKeuanganBos === 'function' ? muatKeuanganBos() : Promise.resolve())
+    (typeof window.muatKeuanganBos === 'function' && !window.muatKeuanganBos.__kmLazyStub ? window.muatKeuanganBos() : Promise.resolve())
   ]);
 }catch(e){ alert(TT('gagal','Gagal') + ': ' + e.message); }
 hitungOmset();
@@ -1778,7 +1945,7 @@ if(!ringkasanServerBos || ringkasanServerBos.tanggal !== hariIni){
 }
 if(typeof window.muatAbsensiBos === 'function' && !window.muatAbsensiBos.__kmLazyStub) window.muatAbsensiBos();
 if(typeof window.muatKomisiBos === 'function' && !window.muatKomisiBos.__kmLazyStub) window.muatKomisiBos();
-if(typeof muatKeuanganBos === 'function') muatKeuanganBos().catch(function(){});
+if(typeof window.muatKeuanganBos === 'function' && !window.muatKeuanganBos.__kmLazyStub) window.muatKeuanganBos().catch(function(){});
 hitungOmset();
 }
 async function simpanKeuanganServer(tgl){
@@ -6114,14 +6281,6 @@ function _labelJenisAkun(jenis){
   if(jenis === 'ewallet') return TT('akun_jenis_ewallet', 'E-wallet / QR');
   return TT('akun_jenis_kas', 'Kas Tunai');
 }
-function _labelJenisMutasi(jenis){
-  if(jenis === 'penjualan') return TT('akun_mutasi_jenis_penjualan', 'Penjualan');
-  if(jenis === 'pembelian_lunas') return TT('akun_mutasi_jenis_pembelian_lunas', 'Pembelian Lunas');
-  if(jenis === 'pembelian_bayar') return TT('akun_mutasi_jenis_pembelian_bayar', 'Bayar Hutang');
-  if(jenis === 'transfer') return TT('akun_mutasi_jenis_transfer', 'Transfer');
-  if(jenis === 'biaya') return TT('akun_mutasi_jenis_biaya', 'Biaya');
-  return String(jenis || '-');
-}
 function _buildAkunSelectHtml(selectedId, includeAuto){
   let active = akunUangBosRows.filter(a => a.aktif);
   let opts = [];
@@ -6135,304 +6294,7 @@ function _buildAkunSelectHtml(selectedId, includeAuto){
   });
   return opts.join('');
 }
-function renderAkunUangBos(){
-  let fmt = v => typeof FM === 'function' ? FM(v || 0) : (Number(v) || 0).toFixed(2);
-  let sum = akunSummaryBos || {};
-  let totEl = document.getElementById('akunTotalSaldo');
-  let mskEl = document.getElementById('akunTotalMasuk');
-  let klrEl = document.getElementById('akunTotalKeluar');
-  if(totEl) totEl.innerText = fmt(sum.total_saldo);
-  if(mskEl) mskEl.innerText = fmt(sum.total_pemasukan);
-  if(klrEl) klrEl.innerText = fmt(sum.total_pengeluaran);
-  let el = document.getElementById('listAkunUangBos');
-  if(!el) return;
-  if(!akunUangBosRows.length){
-    el.innerHTML = '<p class="muted" style="margin:0">' + esc(TT('akun_kosong', 'Belum ada akun uang.')) + '</p>';
-    return;
-  }
-  el.innerHTML = akunUangBosRows.map(a => {
-    let badges = `<span class="tag" style="font-size:10.5px">${esc(_labelJenisAkun(a.jenis))}</span>`;
-    if(a.is_default) badges += ` <span class="tag" style="font-size:10.5px;background:#eef2ff;color:#3730a3">${esc(TT('akun_default_badge', 'Utama'))}</span>`;
-    if(!a.aktif) badges += ` <span class="tag status-badge-err" style="font-size:10.5px">${esc(TT('akun_nonaktif_badge', 'Nonaktif'))}</span>`;
-    let toggleLbl = a.aktif ? TT('sup_nonaktifkan', 'Nonaktifkan') : TT('sup_aktifkan', 'Aktifkan');
-    let nextAktif = a.aktif ? 'false' : 'true';
-    return `<div class="list-item" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap${a.aktif ? '' : ';opacity:0.68'}">
-      <div style="min-width:0;flex:1">
-        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-          <b>${esc(a.nama)}</b> ${badges}
-        </div>
-        <small class="muted">
-          ${esc(TT('akun_saldo_awal_lbl', 'Saldo Awal'))}: ${esc(fmt(a.saldo_awal))} •
-          ${esc(TT('akun_pemasukan_lbl', 'Pemasukan'))}: ${esc(fmt(a.total_masuk))} •
-          ${esc(TT('akun_pengeluaran_lbl', 'Pengeluaran'))}: ${esc(fmt(a.total_keluar))}
-        </small>
-      </div>
-      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-        <b class="mono" style="font-size:15px;margin-right:4px">${esc(fmt(a.saldo))}</b>
-        <button type="button" class="btn-primary" style="min-height:30px;padding:4px 10px;font-size:12px" onclick="bukaModalMutasiAkun('${esc(a.id)}')">${esc(TT('akun_mutasi_btn', 'Mutasi'))}</button>
-        <button type="button" class="btn-ghost" style="min-height:30px;padding:4px 10px;font-size:12px" onclick="bukaModalAkunUang('${esc(a.id)}')">${esc(TT('ubah', 'Ubah'))}</button>
-        <button type="button" class="btn-ghost" style="min-height:30px;padding:4px 10px;font-size:12px" onclick="toggleAkunUangBos('${esc(a.id)}', ${nextAktif}, this)">${esc(toggleLbl)}</button>
-      </div>
-    </div>`;
-  }).join('');
-}
-async function muatAkunUangBos(){
-  if(!KODE) return;
-  try{
-    let r = await apiPost('/api/akun/list', { kode_warung: KODE });
-    akunUangBosRows = Array.isArray(r && r.rows) ? r.rows : [];
-    akunSummaryBos = (r && r.summary) ? r.summary : null;
-    renderAkunUangBos();
-  }catch(e){
-    let el = document.getElementById('listAkunUangBos');
-    if(el) el.innerHTML = '<p class="muted text-danger" style="margin:0">' + esc(e && e.message ? e.message : TT('gagal', 'Gagal')) + '</p>';
-  }
-}
-function bukaModalAkunUang(akunId){
-  let modal = document.getElementById('modalAkunUangBos');
-  if(!modal) return;
-  let a = akunId ? akunUangBosRows.find(x => x.id === akunId) : null;
-  document.getElementById('modalAkunTitle').innerText = a
-    ? TT('akun_modal_edit_judul', 'Ubah Akun Uang')
-    : TT('akun_modal_tambah_judul', 'Tambah Akun Uang');
-  setVal('akunEditId', a ? a.id : '');
-  setVal('akunNamaInput', a ? a.nama : '');
-  let jenisEl = document.getElementById('akunJenisSelect');
-  if(jenisEl){
-    jenisEl.value = a ? a.jenis : 'bank';
-    jenisEl.disabled = !!a;
-  }
-  setVal('akunSaldoAwalInput', a ? String(a.saldo_awal || 0) : '');
-  let defEl = document.getElementById('akunDefaultCheck');
-  if(defEl) defEl.checked = a ? !!a.is_default : false;
-  setVal('akunCatatanInput', a ? (a.catatan || '') : '');
-  document.getElementById('akunModalErr').innerText = '';
-  modal.style.display = 'flex';
-  modal.classList.add('open');
-}
-function tutupModalAkunUang(){
-  let modal = document.getElementById('modalAkunUangBos');
-  if(modal){ modal.style.display = 'none'; modal.classList.remove('open'); }
-}
-async function simpanAkunUangBos(btnEl){
-  let btn = resolveActionBtn(btnEl, 'btnSimpanAkun');
-  let errEl = document.getElementById('akunModalErr');
-  let id = document.getElementById('akunEditId').value.trim();
-  let nama = document.getElementById('akunNamaInput').value.trim();
-  let jenis = document.getElementById('akunJenisSelect').value || 'kas';
-  let saldoAwalRaw = document.getElementById('akunSaldoAwalInput').value;
-  let isDefault = !!document.getElementById('akunDefaultCheck').checked;
-  let catatan = document.getElementById('akunCatatanInput').value.trim();
-  if(!nama){ if(errEl) errEl.innerText = TT('akun_nama_wajib', 'Nama akun wajib diisi.'); return; }
-  let saldoAwal = String(saldoAwalRaw).trim() === '' ? 0 : Number(saldoAwalRaw);
-  if(!Number.isFinite(saldoAwal)){ if(errEl) errEl.innerText = TT('gagal', 'Gagal'); return; }
-  let payload = { kode_warung: KODE, nama, jenis, saldo_awal: saldoAwal, is_default: isDefault, catatan };
-  if(id) payload.id = id;
-  if(errEl) errEl.innerText = '';
-  setBtnBusy(btn, true, TT('bos_menyimpan', 'Menyimpan...'));
-  try{
-    await apiPost('/api/akun/save', payload);
-    tutupModalAkunUang();
-    await muatAkunUangBos();
-    tampilFeedbackBos('success', TT('akun_simpan_ok', 'Akun uang disimpan.'));
-  }catch(e){
-    if(errEl) errEl.innerText = e && e.message ? e.message : TT('gagal', 'Gagal');
-    tanganiErrorBos(e, '', btn);
-  }finally{
-    setBtnBusy(btn, false);
-  }
-}
-async function toggleAkunUangBos(akunId, nextAktif, btnEl){
-  setBtnBusy(btnEl, true, TT('memproses', 'Memproses...'));
-  try{
-    await apiPost('/api/akun/toggle', { kode_warung: KODE, id: akunId, aktif: !!nextAktif });
-    await muatAkunUangBos();
-    tampilFeedbackBos('success', TT('akun_status_ok', 'Status akun diperbarui.'));
-  }catch(e){
-    tanganiErrorBos(e, '', btnEl);
-  }finally{
-    setBtnBusy(btnEl, false);
-  }
-}
-async function bukaModalTransferAkun(){
-  let modal = document.getElementById('modalTransferAkunBos');
-  if(!modal) return;
-  if(!akunUangBosRows.length) await muatAkunUangBos();
-  let active = akunUangBosRows.filter(a => a.aktif);
-  let dariEl = document.getElementById('trfDariSelect');
-  let keEl = document.getElementById('trfKeSelect');
-  let html = _buildAkunSelectHtml('', false);
-  if(dariEl) dariEl.innerHTML = html;
-  if(keEl){
-    keEl.innerHTML = html;
-    if(active.length > 1) keEl.value = active[1].id;
-  }
-  let tglEl = document.getElementById('trfTanggalInput');
-  if(tglEl) tglEl.value = typeof tanggalJakartaHariIni === 'function' ? tanggalJakartaHariIni(0) : todayYmdTzFallback();
-  setVal('trfJumlahInput', '');
-  setVal('trfCatatanInput', '');
-  document.getElementById('trfModalErr').innerText = '';
-  modal.style.display = 'flex';
-  modal.classList.add('open');
-}
-function tutupModalTransferAkun(){
-  let modal = document.getElementById('modalTransferAkunBos');
-  if(modal){ modal.style.display = 'none'; modal.classList.remove('open'); }
-}
-async function simpanTransferAkunBos(btnEl){
-  let btn = resolveActionBtn(btnEl, 'btnSimpanTransfer');
-  let errEl = document.getElementById('trfModalErr');
-  let dari = document.getElementById('trfDariSelect').value;
-  let ke = document.getElementById('trfKeSelect').value;
-  let tanggal = document.getElementById('trfTanggalInput').value;
-  let jumlahRaw = document.getElementById('trfJumlahInput').value;
-  let catatan = document.getElementById('trfCatatanInput').value.trim();
-  let jumlah = Number(jumlahRaw);
-  if(!dari || !ke || dari === ke){
-    if(errEl) errEl.innerText = TT('akun_trf_err_sama', 'Akun asal dan tujuan tidak boleh sama.');
-    return;
-  }
-  if(String(jumlahRaw).trim() === '' || !Number.isFinite(jumlah) || Math.round(jumlah * 100) <= 0){
-    if(errEl) errEl.innerText = TT('akun_trf_err_jumlah', 'Jumlah transfer harus lebih dari 0.');
-    return;
-  }
-  if(errEl) errEl.innerText = '';
-  setBtnBusy(btn, true, TT('bos_menyimpan', 'Menyimpan...'));
-  try{
-    await apiPost('/api/akun/transfer', { kode_warung: KODE, dari_akun_id: dari, ke_akun_id: ke, tanggal, jumlah, catatan });
-    tutupModalTransferAkun();
-    await muatAkunUangBos();
-    if(typeof muatKeuanganBos === 'function') muatKeuanganBos().catch(function(){});
-    tampilFeedbackBos('success', TT('akun_trf_ok', 'Transfer antar akun dicatat.'));
-  }catch(e){
-    if(errEl) errEl.innerText = e && e.message ? e.message : TT('gagal', 'Gagal');
-    tanganiErrorBos(e, '', btn);
-  }finally{
-    setBtnBusy(btn, false);
-  }
-}
-function bukaModalMutasiAkun(akunId){
-  let modal = document.getElementById('modalMutasiAkunBos');
-  if(!modal) return;
-  let a = akunUangBosRows.find(x => x.id === akunId);
-  setVal('mutAkunId', akunId);
-  document.getElementById('modalMutasiTitle').innerText = (a ? a.nama + ' — ' : '') + TT('akun_mutasi_judul', 'Daftar Mutasi Akun');
-  setVal('filterMutDari', '');
-  setVal('filterMutSampai', '');
-  setVal('filterMutJenis', '');
-  document.getElementById('mutSummaryBar').innerHTML = '';
-  document.getElementById('listMutasiAkunBos').innerHTML = '<p class="muted" style="margin:0">' + esc(TT('memuat', 'Memuat...')) + '</p>';
-  modal.style.display = 'flex';
-  modal.classList.add('open');
-  muatMutasiAkunBos();
-}
-function tutupModalMutasiAkun(){
-  let modal = document.getElementById('modalMutasiAkunBos');
-  if(modal){ modal.style.display = 'none'; modal.classList.remove('open'); }
-}
-function bukaBoxBatalTransfer(grupId){
-  let box = document.getElementById('trfBatalBox_' + grupId);
-  if(!box) return;
-  box.style.display = (box.style.display === 'flex') ? 'none' : 'flex';
-}
-async function batalTransferAkunBos(grupId, btnEl){
-  let inp = document.getElementById('trfBatalAlasan_' + grupId);
-  let errEl = document.getElementById('trfBatalErr_' + grupId);
-  let alasan = inp ? inp.value.trim() : '';
-  if(!alasan){
-    if(errEl) errEl.innerText = TT('pmb_batal_alasan_wajib', 'Alasan pembatalan wajib diisi.');
-    return;
-  }
-  if(errEl) errEl.innerText = '';
-  setBtnBusy(btnEl, true, TT('memproses', 'Memproses...'));
-  try{
-    await apiPost('/api/akun/transfer-batal', { kode_warung: KODE, transfer_grup_id: grupId, alasan });
-    await Promise.all([muatAkunUangBos(), muatMutasiAkunBos()]);
-    if(typeof muatKeuanganBos === 'function') muatKeuanganBos().catch(function(){});
-    tampilFeedbackBos('success', TT('akun_trf_batal_ok', 'Transfer dibatalkan.'));
-  }catch(e){
-    if(errEl) errEl.innerText = e && e.message ? e.message : TT('gagal', 'Gagal');
-    tanganiErrorBos(e, '', btnEl);
-  }finally{
-    setBtnBusy(btnEl, false);
-  }
-}
-async function muatMutasiAkunBos(){
-  let akunId = (document.getElementById('mutAkunId') || {}).value || '';
-  if(!KODE || !akunId) return;
-  let dari = (document.getElementById('filterMutDari') || {}).value || '';
-  let sampai = (document.getElementById('filterMutSampai') || {}).value || '';
-  let jenis = (document.getElementById('filterMutJenis') || {}).value || '';
-  let sumEl = document.getElementById('mutSummaryBar');
-  let listEl = document.getElementById('listMutasiAkunBos');
-  let fmt = v => typeof FM === 'function' ? FM(v || 0) : (Number(v) || 0).toFixed(2);
-  try{
-    let r = await apiPost('/api/akun/mutasi', { kode_warung: KODE, akun_id: akunId, dari, sampai, jenis });
-    let s = (r && r.summary) ? r.summary : {};
-    if(sumEl){
-      sumEl.innerHTML = `<span>${esc(TT('akun_mutasi_saldo_awal', 'Saldo Awal'))}: <b class="mono">${esc(fmt(s.saldo_sebelum))}</b></span>`
-        + `<span>${esc(TT('akun_pemasukan_lbl', 'Pemasukan'))}: <b class="mono text-success">${esc(fmt(s.total_masuk))}</b></span>`
-        + `<span>${esc(TT('akun_pengeluaran_lbl', 'Pengeluaran'))}: <b class="mono text-danger">${esc(fmt(s.total_keluar))}</b></span>`
-        + `<span>${esc(TT('akun_mutasi_saldo_berjalan', 'Saldo'))}: <b class="mono">${esc(fmt(s.saldo_akhir))}</b></span>`;
-    }
-    let rows = Array.isArray(r && r.rows) ? r.rows : [];
-    if(!listEl) return;
-    if(!rows.length){
-      listEl.innerHTML = '<p class="muted" style="margin:0">' + esc(TT('akun_mutasi_kosong', 'Belum ada mutasi pada akun ini.')) + '</p>';
-      return;
-    }
-    listEl.innerHTML = rows.map(m => {
-      let isBatal = m.status === 'batal';
-      let isMasuk = m.arah === 'masuk';
-      let sign = isMasuk ? '+' : '-';
-      let amtCls = isBatal ? 'muted' : (isMasuk ? 'text-success' : 'text-danger');
-      let batalBadge = isBatal ? ` <span class="tag status-badge-err" style="font-size:10px">${esc(TT('akun_mutasi_batal_badge', 'Batal'))}</span>` : '';
-      let trfBtn = (!isBatal && m.jenis === 'transfer' && m.transfer_grup_id)
-        ? `<button type="button" class="btn-ghost" style="min-height:26px;padding:2px 8px;font-size:11.5px;margin-top:4px" onclick="bukaBoxBatalTransfer('${esc(m.transfer_grup_id)}')">${esc(TT('akun_trf_batal_btn', 'Batal Transfer'))}</button>
-           <div id="trfBatalBox_${esc(m.transfer_grup_id)}" style="display:none;margin-top:6px;gap:6px;flex-wrap:wrap;align-items:center">
-             <input id="trfBatalAlasan_${esc(m.transfer_grup_id)}" placeholder="${esc(TT('pmb_batal_alasan_ph', 'Tulis alasan pembatalan'))}" style="flex:1;min-width:140px;font-size:12px">
-             <button type="button" class="btn-primary" style="min-height:28px;padding:3px 10px;font-size:11.5px" onclick="batalTransferAkunBos('${esc(m.transfer_grup_id)}', this)">${esc(TT('akun_trf_batal_btn', 'Batal Transfer'))}</button>
-             <small id="trfBatalErr_${esc(m.transfer_grup_id)}" class="text-danger" style="width:100%"></small>
-           </div>`
-        : '';
-      return `<div class="list-item" style="display:block${isBatal ? ';opacity:0.65' : ''}">
-        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap">
-          <div style="min-width:0;flex:1">
-            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-              <b style="font-size:13px">${esc(_labelJenisMutasi(m.jenis))}</b>
-              <span class="tag" style="font-size:10px">${esc(isMasuk ? TT('akun_mutasi_masuk', 'Masuk') : TT('akun_mutasi_keluar', 'Keluar'))}</span>
-              ${batalBadge}
-            </div>
-            <small class="muted">${esc(m.tanggal || '')}${m.keterangan ? ' • ' + esc(m.keterangan) : ''}${isBatal && m.alasan_batal ? ' • ' + esc(m.alasan_batal) : ''}</small>
-          </div>
-          <div style="text-align:right;flex-shrink:0">
-            <b class="mono ${amtCls}" style="${isBatal ? 'text-decoration:line-through' : ''}">${sign}${esc(fmt(m.jumlah))}</b><br>
-            <small class="muted mono">${esc(TT('akun_mutasi_saldo_berjalan', 'Saldo'))}: ${esc(fmt(m.saldo_berjalan))}</small>
-          </div>
-        </div>
-        ${trfBtn}
-      </div>`;
-    }).join('');
-  }catch(e){
-    if(listEl) listEl.innerHTML = '<p class="muted text-danger" style="margin:0">' + esc(e && e.message ? e.message : TT('gagal', 'Gagal')) + '</p>';
-  }
-}
-
-if(typeof window !== 'undefined'){
-  window.muatAkunUangBos = muatAkunUangBos;
-  window.bukaModalAkunUang = bukaModalAkunUang;
-  window.tutupModalAkunUang = tutupModalAkunUang;
-  window.simpanAkunUangBos = simpanAkunUangBos;
-  window.toggleAkunUangBos = toggleAkunUangBos;
-  window.bukaModalTransferAkun = bukaModalTransferAkun;
-  window.tutupModalTransferAkun = tutupModalTransferAkun;
-  window.simpanTransferAkunBos = simpanTransferAkunBos;
-  window.bukaModalMutasiAkun = bukaModalMutasiAkun;
-  window.tutupModalMutasiAkun = tutupModalMutasiAkun;
-  window.muatMutasiAkunBos = muatMutasiAkunBos;
-  window.bukaBoxBatalTransfer = bukaBoxBatalTransfer;
-  window.batalTransferAkunBos = batalTransferAkunBos;
-}
+// Modul Akun Uang & Mutasi dipisah ke bos-akun-uang.js (dimuat lazy lewat ensureBosAkunUangLoaded)
 
 // ============================================================
 // PAKET 4 NOMOR 8 TAHAP 2: BIAYA & LAPORAN KEUANGAN
@@ -6460,524 +6322,13 @@ function _labelKategoriBiaya(kode, fallbackNama){
   if(k === 'lain') return TT('biaya_kat_lain', 'Lain');
   return String(fallbackNama || kode || '-');
 }
-function gantiTabLaporanKeu(tab){
-  let isLr = tab !== 'ak';
-  let pLr = document.getElementById('panelLabaRugi');
-  let pAk = document.getElementById('panelArusKas');
-  let bLr = document.getElementById('tabBtnLabaRugi');
-  let bAk = document.getElementById('tabBtnArusKas');
-  if(pLr) pLr.classList.toggle('hidden', !isLr);
-  if(pAk) pAk.classList.toggle('hidden', isLr);
-  if(bLr) bLr.className = isLr ? 'btn-primary' : 'btn-ghost';
-  if(bAk) bAk.className = isLr ? 'btn-ghost' : 'btn-primary';
-}
-function renderBiayaListBos(){
-  let el = document.getElementById('listBiayaBos');
-  if(!el) return;
-  let fmt = v => typeof FM === 'function' ? FM(v || 0) : (Number(v) || 0).toFixed(2);
-  if(!biayaBosRows.length){
-    el.innerHTML = '<p class="muted" style="margin:0">' + esc(TT('biaya_kosong', 'Belum ada catatan biaya pada periode ini.')) + '</p>';
-    return;
-  }
-  el.innerHTML = biayaBosRows.map(b => {
-    let isBatal = b.status === 'batal';
-    let badgeBatal = isBatal ? ` <span class="tag status-badge-err" style="font-size:10px">${esc(TT('biaya_status_batal', 'Batal'))}</span>` : '';
-    let btnBatal = !isBatal
-      ? `<button type="button" class="btn-ghost no-print" style="min-height:26px;padding:2px 8px;font-size:11.5px" onclick="bukaModalBatalBiaya('${esc(b.id)}')">${esc(TT('biaya_batal_btn', 'Batalkan'))}</button>`
-      : '';
-    return `<div class="list-item" style="justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap${isBatal ? ';opacity:0.65' : ''}">
-      <div style="min-width:0;flex:1">
-        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-          <span class="tag" style="font-size:10.5px">${esc(_labelKategoriBiaya(b.kategori_kode, b.kategori_nama))}</span>
-          <b style="font-size:12.5px">${esc(b.akun_nama || '-')}</b>
-          ${badgeBatal}
-        </div>
-        <small class="muted">${esc(b.tanggal || '')}${b.catatan ? ' • ' + esc(b.catatan) : ''}${isBatal && b.alasan_batal ? ' • ' + esc(b.alasan_batal) : ''}</small>
-      </div>
-      <div style="display:flex;align-items:center;gap:8px;flex-shrink:0">
-        <b class="mono ${isBatal ? 'muted' : 'text-danger'}" style="${isBatal ? 'text-decoration:line-through' : ''}">-${esc(fmt(b.jumlah))}</b>
-        ${btnBatal}
-      </div>
-    </div>`;
-  }).join('');
-}
-function renderLaporanLabaRugiBos(){
-  let el = document.getElementById('laporanLabaRugiBody');
-  if(!el) return;
-  let fmt = v => typeof FM === 'function' ? FM(v || 0) : (Number(v) || 0).toFixed(2);
-  let lr = laporanLabaRugiBos;
-  if(!lr || !lr.ok){
-    el.innerHTML = '<p class="muted" style="margin:0">' + esc(TT('loading', 'Memuat...')) + '</p>';
-    return;
-  }
-  let katList = Array.isArray(lr.biaya_per_kategori) ? lr.biaya_per_kategori : [];
-  let katHtml = katList.length
-    ? katList.map(k => `<div style="display:flex;justify-content:space-between;padding:3px 0 3px 10px;font-size:12.5px"><span>• ${esc(_labelKategoriBiaya(k.kode, k.nama))}</span><span class="mono">${esc(fmt(k.total))}</span></div>`).join('')
-    : `<p class="muted" style="margin:2px 0 4px 10px;font-size:12px">${esc(TT('lap_lr_biaya_kosong', 'Tidak ada biaya pada periode ini.'))}</p>`;
-  let bersihCls = Number(lr.laba_bersih) < 0 ? 'text-danger' : 'text-success';
-  el.innerHTML = `
-    <div style="font-size:13px">
-      <div style="display:flex;justify-content:space-between;padding:4px 0"><span>${esc(TT('lap_lr_penjualan', 'Penjualan'))}</span><b class="mono">${esc(fmt(lr.penjualan))}</b></div>
-      <div style="display:flex;justify-content:space-between;padding:4px 0"><span>${esc(TT('lap_lr_modal', 'Modal (Snapshot)'))}</span><span class="mono">-${esc(fmt(lr.modal))}</span></div>
-      <div style="display:flex;justify-content:space-between;padding:6px 0;border-top:1px solid var(--line-soft);font-weight:700"><span>${esc(TT('lap_lr_laba_kotor', 'Laba Kotor'))}</span><b class="mono">${esc(fmt(lr.laba_kotor))}</b></div>
-      <div style="margin-top:6px;font-weight:700;font-size:12px" class="muted">${esc(TT('lap_lr_biaya_judul', 'Biaya per Kategori'))}</div>
-      ${katHtml}
-      <div style="display:flex;justify-content:space-between;padding:4px 0"><span>${esc(TT('lap_lr_total_biaya', 'Total Biaya'))}</span><span class="mono text-danger">-${esc(fmt(lr.total_biaya))}</span></div>
-      <div style="display:flex;justify-content:space-between;padding:8px 0 2px;border-top:2px solid var(--line-soft);font-size:14.5px"><b>${esc(TT('lap_lr_laba_bersih', 'Laba Bersih'))}</b><b class="mono ${bersihCls}">${esc(fmt(lr.laba_bersih))}</b></div>
-      <p class="muted" style="margin:8px 0 0;font-size:11.5px">${esc(TT('lap_lr_nota_bahan', 'Beli bahan TIDAK masuk biaya di sini karena modal sudah dihitung dari snapshot saat menu terjual.'))}</p>
-    </div>`;
-}
-function renderLaporanArusKasBos(){
-  let el = document.getElementById('laporanArusKasBody');
-  if(!el) return;
-  let fmt = v => typeof FM === 'function' ? FM(v || 0) : (Number(v) || 0).toFixed(2);
-  let ak = laporanArusKasBos;
-  if(!ak || !ak.ok || !ak.summary){
-    el.innerHTML = '<p class="muted" style="margin:0">' + esc(TT('loading', 'Memuat...')) + '</p>';
-    return;
-  }
-  let s = ak.summary;
-  let perAkun = Array.isArray(ak.per_akun) ? ak.per_akun : [];
-  let akunHtml = perAkun.length
-    ? perAkun.map(a => {
-        let trfNote = (a.transfer_masuk > 0 || a.transfer_keluar > 0)
-          ? `<br><small class="muted">${esc(TT('lap_ak_trf_info', 'Transfer periode ini'))}: +${esc(fmt(a.transfer_masuk))} / -${esc(fmt(a.transfer_keluar))}</small>`
-          : '';
-        return `<div class="list-item" style="display:block;padding:8px 10px">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-            <b>${esc(a.nama)}</b>
-            <b class="mono">${esc(fmt(a.saldo_akhir))}</b>
-          </div>
-          <small class="muted">
-            ${esc(TT('lap_ak_saldo_awal', 'Saldo Awal'))}: ${esc(fmt(a.saldo_awal))} •
-            ${esc(TT('lap_ak_masuk', 'Uang Masuk'))}: <span class="text-success">+${esc(fmt(a.uang_masuk))}</span> •
-            ${esc(TT('lap_ak_keluar', 'Uang Keluar'))}: <span class="text-danger">-${esc(fmt(a.uang_keluar))}</span>
-            (${esc(TT('lap_ak_keluar_supplier', 'Bayar Supplier'))}: ${esc(fmt(a.keluar_supplier))}, ${esc(TT('lap_ak_keluar_biaya', 'Biaya'))}: ${esc(fmt(a.keluar_biaya))})
-          </small>${trfNote}
-        </div>`;
-      }).join('')
-    : `<p class="muted" style="margin:0">${esc(TT('lap_ak_kosong', 'Belum ada akun uang.'))}</p>`;
-  el.innerHTML = `
-    <div style="font-size:13px;margin-bottom:8px">
-      <div style="display:flex;justify-content:space-between;padding:3px 0"><span>${esc(TT('lap_ak_saldo_awal', 'Saldo Awal'))}</span><b class="mono">${esc(fmt(s.saldo_awal))}</b></div>
-      <div style="display:flex;justify-content:space-between;padding:3px 0"><span>${esc(TT('lap_ak_masuk', 'Uang Masuk'))}</span><b class="mono text-success">+${esc(fmt(s.uang_masuk))}</b></div>
-      <div style="display:flex;justify-content:space-between;padding:3px 0"><span>${esc(TT('lap_ak_keluar', 'Uang Keluar'))}</span><b class="mono text-danger">-${esc(fmt(s.uang_keluar))}</b></div>
-      <div style="display:flex;justify-content:space-between;padding:2px 0 2px 10px;font-size:12px" class="muted"><span>• ${esc(TT('lap_ak_keluar_supplier', 'Bayar Supplier'))}</span><span class="mono">${esc(fmt(s.keluar_supplier))}</span></div>
-      <div style="display:flex;justify-content:space-between;padding:2px 0 2px 10px;font-size:12px" class="muted"><span>• ${esc(TT('lap_ak_keluar_biaya', 'Biaya'))}</span><span class="mono">${esc(fmt(s.keluar_biaya))}</span></div>
-      <div style="display:flex;justify-content:space-between;padding:6px 0 2px;border-top:2px solid var(--line-soft);font-size:14.5px"><b>${esc(TT('lap_ak_saldo_akhir', 'Saldo Akhir'))}</b><b class="mono">${esc(fmt(s.saldo_akhir))}</b></div>
-    </div>
-    ${akunHtml}
-    <p class="muted" style="margin:8px 0 0;font-size:11.5px">${esc(TT('lap_ak_nota_trf', 'Transfer antar akun TIDAK dihitung dalam uang masuk/keluar.'))}</p>`;
-}
-function renderKategoriBiayaListBos(){
-  let el = document.getElementById('listKategoriBiayaBos');
-  if(!el) return;
-  el.innerHTML = biayaKategoriBosRows.map(k => {
-    let badge = k.is_bawaan
-      ? `<span class="tag" style="font-size:10px">${esc(TT('biaya_kat_bawaan', 'Bawaan'))}</span>`
-      : `<span class="tag" style="font-size:10px;background:#eef2ff;color:#3730a3">${esc(TT('biaya_kat_custom', 'Tambahan'))}</span>`;
-    return `<div class="list-item" style="justify-content:space-between;align-items:center;padding:6px 10px"><span>${esc(_labelKategoriBiaya(k.kode, k.nama))}</span>${badge}</div>`;
-  }).join('');
-}
-async function muatKeuanganBos(){
-  if(!KODE) return;
-  let range = _getActiveKeuRange();
-  try{
-    let [katRes, bRes, lrRes, akRes] = await Promise.all([
-      apiPost('/api/biaya/kategori-list', { kode_warung: KODE }),
-      apiPost('/api/biaya/list', { kode_warung: KODE, dari: range.dari, sampai: range.sampai }),
-      apiPost('/api/laporan/laba-rugi', { kode_warung: KODE, dari: range.dari, sampai: range.sampai }),
-      apiPost('/api/laporan/arus-kas', { kode_warung: KODE, dari: range.dari, sampai: range.sampai }),
-    ]);
-    biayaKategoriBosRows = Array.isArray(katRes && katRes.rows) ? katRes.rows : [];
-    biayaBosRows = Array.isArray(bRes && bRes.rows) ? bRes.rows : [];
-    biayaSummaryBos = (bRes && bRes.summary) ? bRes.summary : null;
-    laporanLabaRugiBos = (lrRes && lrRes.ok) ? lrRes : null;
-    laporanArusKasBos = (akRes && akRes.ok) ? akRes : null;
-    renderBiayaListBos();
-    renderLaporanLabaRugiBos();
-    renderLaporanArusKasBos();
-    renderKategoriBiayaListBos();
-    if(typeof hitungOmset === 'function') hitungOmset();
-  }catch(e){
-    let msg = esc(e && e.message ? e.message : TT('gagal', 'Gagal'));
-    let elB = document.getElementById('listBiayaBos');
-    if(elB) elB.innerHTML = '<p class="muted text-danger" style="margin:0">' + msg + '</p>';
-  }
-}
-async function bukaModalBiaya(){
-  let modal = document.getElementById('modalBiayaBos');
-  if(!modal) return;
-  if(!biayaKategoriBosRows.length || !akunUangBosRows.length){
-    await Promise.all([
-      (!biayaKategoriBosRows.length ? apiPost('/api/biaya/kategori-list', { kode_warung: KODE }).then(r => { biayaKategoriBosRows = Array.isArray(r && r.rows) ? r.rows : []; }).catch(() => {}) : Promise.resolve()),
-      (!akunUangBosRows.length && typeof muatAkunUangBos === 'function' ? muatAkunUangBos().catch(() => {}) : Promise.resolve()),
-    ]);
-  }
-  let tglEl = document.getElementById('biayaTanggalInput');
-  let range = _getActiveKeuRange();
-  if(tglEl) tglEl.value = range.sampai || (typeof tanggalJakartaHariIni === 'function' ? tanggalJakartaHariIni(0) : todayYmdTzFallback());
-  let katEl = document.getElementById('biayaKategoriSelect');
-  if(katEl){
-    katEl.innerHTML = biayaKategoriBosRows.filter(k => k.aktif).map(k => `<option value="${esc(k.kode)}">${esc(_labelKategoriBiaya(k.kode, k.nama))}</option>`).join('');
-  }
-  let akEl = document.getElementById('biayaAkunSelect');
-  if(akEl){
-    akEl.innerHTML = _buildAkunSelectHtml('', false);
-  }
-  setVal('biayaJumlahInput', '');
-  setVal('biayaCatatanInput', '');
-  document.getElementById('biayaModalErr').innerText = '';
-  modal.style.display = 'flex';
-  modal.classList.add('open');
-}
-function tutupModalBiaya(){
-  let modal = document.getElementById('modalBiayaBos');
-  if(modal){ modal.style.display = 'none'; modal.classList.remove('open'); }
-}
-async function simpanBiayaBos(btnEl){
-  let btn = resolveActionBtn(btnEl, 'btnSimpanBiayaTransaksi');
-  let errEl = document.getElementById('biayaModalErr');
-  let tanggal = document.getElementById('biayaTanggalInput').value;
-  let kategori_kode = document.getElementById('biayaKategoriSelect').value;
-  let akun_id = document.getElementById('biayaAkunSelect').value;
-  let jumlahRaw = document.getElementById('biayaJumlahInput').value;
-  let catatan = document.getElementById('biayaCatatanInput').value.trim();
-  let jumlah = toAngka(jumlahRaw);
-  if(!kategori_kode){ if(errEl) errEl.innerText = TT('biaya_err_kat', 'Pilih kategori biaya.'); return; }
-  if(!akun_id){ if(errEl) errEl.innerText = TT('biaya_err_akun', 'Pilih akun sumber.'); return; }
-  if(String(jumlahRaw).trim() === '' || !Number.isFinite(jumlah) || Math.round(jumlah * 100) <= 0){
-    if(errEl) errEl.innerText = TT('biaya_err_jumlah', 'Jumlah biaya harus lebih dari 0.');
-    return;
-  }
-  if(errEl) errEl.innerText = '';
-  setBtnBusy(btn, true, TT('bos_menyimpan', 'Menyimpan...'));
-  try{
-    await apiPost('/api/biaya/simpan', { kode_warung: KODE, tanggal, kategori_kode, akun_id, jumlah, catatan });
-    tutupModalBiaya();
-    await Promise.all([muatKeuanganBos(), muatAkunUangBos()]);
-    tampilFeedbackBos('success', TT('biaya_simpan_ok', 'Biaya disimpan & mutasi keluar tercatat.'));
-  }catch(e){
-    if(errEl) errEl.innerText = e && e.message ? e.message : TT('gagal', 'Gagal');
-    tanganiErrorBos(e, '', btn);
-  }finally{
-    setBtnBusy(btn, false);
-  }
-}
-function bukaModalKategoriBiaya(){
-  let modal = document.getElementById('modalKategoriBiayaBos');
-  if(!modal) return;
-  setVal('biayaKatNamaInput', '');
-  document.getElementById('biayaKatModalErr').innerText = '';
-  renderKategoriBiayaListBos();
-  modal.style.display = 'flex';
-  modal.classList.add('open');
-}
-function tutupModalKategoriBiaya(){
-  let modal = document.getElementById('modalKategoriBiayaBos');
-  if(modal){ modal.style.display = 'none'; modal.classList.remove('open'); }
-}
-async function simpanKategoriBiayaBos(btnEl){
-  let btn = resolveActionBtn(btnEl, 'btnSimpanKategoriBiaya');
-  let errEl = document.getElementById('biayaKatModalErr');
-  let nama = document.getElementById('biayaKatNamaInput').value.trim();
-  if(!nama){ if(errEl) errEl.innerText = TT('biaya_err_kat', 'Pilih kategori biaya.'); return; }
-  if(errEl) errEl.innerText = '';
-  setBtnBusy(btn, true, TT('bos_menyimpan', 'Menyimpan...'));
-  try{
-    await apiPost('/api/biaya/kategori-save', { kode_warung: KODE, nama });
-    setVal('biayaKatNamaInput', '');
-    let katRes = await apiPost('/api/biaya/kategori-list', { kode_warung: KODE });
-    biayaKategoriBosRows = Array.isArray(katRes && katRes.rows) ? katRes.rows : [];
-    renderKategoriBiayaListBos();
-    tampilFeedbackBos('success', TT('biaya_kat_simpan_ok', 'Kategori biaya ditambahkan.'));
-  }catch(e){
-    if(errEl) errEl.innerText = e && e.message ? e.message : TT('gagal', 'Gagal');
-    tanganiErrorBos(e, '', btn);
-  }finally{
-    setBtnBusy(btn, false);
-  }
-}
-function bukaModalBatalBiaya(biayaId){
-  let modal = document.getElementById('modalBatalBiayaBos');
-  if(!modal) return;
-  setVal('batalBiayaId', biayaId);
-  setVal('batalBiayaAlasanInput', '');
-  document.getElementById('batalBiayaErr').innerText = '';
-  modal.style.display = 'flex';
-  modal.classList.add('open');
-}
-function tutupModalBatalBiaya(){
-  let modal = document.getElementById('modalBatalBiayaBos');
-  if(modal){ modal.style.display = 'none'; modal.classList.remove('open'); }
-}
-async function konfirmBatalBiayaBos(btnEl){
-  let btn = resolveActionBtn(btnEl, 'btnKonfirmBatalBiaya');
-  let errEl = document.getElementById('batalBiayaErr');
-  let id = document.getElementById('batalBiayaId').value.trim();
-  let alasan = document.getElementById('batalBiayaAlasanInput').value.trim();
-  if(!alasan){ if(errEl) errEl.innerText = TT('pmb_batal_alasan_wajib', 'Alasan pembatalan wajib diisi.'); return; }
-  if(errEl) errEl.innerText = '';
-  setBtnBusy(btn, true, TT('memproses', 'Memproses...'));
-  try{
-    await apiPost('/api/biaya/batal', { kode_warung: KODE, id, alasan });
-    tutupModalBatalBiaya();
-    await Promise.all([muatKeuanganBos(), muatAkunUangBos()]);
-    tampilFeedbackBos('success', TT('biaya_batal_ok', 'Biaya dan mutasi dibatalkan.'));
-  }catch(e){
-    if(errEl) errEl.innerText = e && e.message ? e.message : TT('gagal', 'Gagal');
-    tanganiErrorBos(e, '', btn);
-  }finally{
-    setBtnBusy(btn, false);
-  }
-}
-
-if(typeof window !== 'undefined'){
-  window.gantiTabLaporanKeu = gantiTabLaporanKeu;
-  window.muatKeuanganBos = muatKeuanganBos;
-  window.bukaModalBiaya = bukaModalBiaya;
-  window.tutupModalBiaya = tutupModalBiaya;
-  window.simpanBiayaBos = simpanBiayaBos;
-  window.bukaModalKategoriBiaya = bukaModalKategoriBiaya;
-  window.tutupModalKategoriBiaya = tutupModalKategoriBiaya;
-  window.simpanKategoriBiayaBos = simpanKategoriBiayaBos;
-  window.bukaModalBatalBiaya = bukaModalBatalBiaya;
-  window.tutupModalBatalBiaya = tutupModalBatalBiaya;
-  window.konfirmBatalBiayaBos = konfirmBatalBiayaBos;
-}
+// Modul Biaya & Laporan Keuangan dipisah ke bos-biaya.js (dimuat lazy lewat ensureBosBiayaLoaded)
 
 // Modul e-Invoice & MyInvois dipisah ke bos-einvoice.js (dimuat lazy lewat ensureBosEinvoiceLoaded)
 
-// =========================================================
-// SALURAN PENJUALAN MANUAL (GrabFood / foodpanda / ShopeeFood / GoFood / WhatsApp)
-// =========================================================
-let saluranConfigBos = null;
-let saluranRekapModeBos = 'harian';
-
-function renderSaluranConfigBos(channels){
-  let box = document.getElementById('saluranConfigList');
-  if(!box) return;
-  if(!Array.isArray(channels) || !channels.length){
-    box.innerHTML = `<p class="muted" style="margin:0">${esc(TT('sal_tidak_ada_aktif', 'Tidak ada saluran aktif saat ini.'))}</p>`;
-    return;
-  }
-  box.innerHTML = channels.map(ch => {
-    let isCustom = Boolean(ch.is_custom || String(ch.kode || '').startsWith('c_'));
-    let headerLeft = isCustom
-      ? `<div style="flex:1;min-width:140px;display:flex;align-items:center;gap:6px">
-           <input type="text" class="sal-cfg-nama" data-kode="${escAttr(ch.kode)}" maxlength="40" value="${escAttr(ch.nama || '')}" aria-label="${escAttr(TT('sal_custom_nama_lbl', 'Nama Saluran'))}" style="flex:1;padding:6px 8px;font-size:13.5px;font-weight:700">
-           <span class="tag" style="font-size:10.5px">${esc(TT('sal_custom_tag', 'Custom'))}</span>
-         </div>`
-      : `<b style="font-size:14px">${esc(ch.nama)}</b>`;
-    return `
-      <div style="border:1px solid var(--line-soft);border-radius:10px;padding:10px" data-sal-kode="${escAttr(ch.kode)}" data-sal-custom="${isCustom ? '1' : '0'}">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap">
-          ${headerLeft}
-          <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:12.5px">
-            <input type="checkbox" class="sal-cfg-aktif" data-kode="${escAttr(ch.kode)}" ${ch.aktif ? 'checked' : ''}>
-            <span>${esc(ch.aktif ? TT('sal_aktif', 'Aktif') : TT('sal_nonaktif', 'Dimatikan'))}</span>
-          </label>
-        </div>
-        <div class="row" style="gap:8px">
-          <div>
-            <label style="font-size:12px">${esc(TT('sal_komisen_lbl', 'Komisen (%)'))}</label>
-            <input type="number" class="sal-cfg-komisen" data-kode="${escAttr(ch.kode)}" min="0" max="100" step="0.1" value="${escAttr(String(ch.komisen_persen || 0))}">
-          </div>
-          <div>
-            <label style="font-size:12px">${esc(TT('sal_markup_lbl', 'Naik Harga (%)'))}</label>
-            <input type="number" class="sal-cfg-markup" data-kode="${escAttr(ch.kode)}" min="0" max="500" step="0.1" value="${escAttr(String(ch.markup_persen || 0))}">
-          </div>
-        </div>
-      </div>
-    `;
-  }).join('');
-}
-
-async function muatSaluranConfigBos(){
-  if(!KODE || typeof apiPost !== 'function') return null;
-  try{
-    let res = await apiPost('/api/saluran/config-get', { kode_warung: KODE });
-    if(!res || !res.ok) return null;
-    saluranConfigBos = res;
-    renderSaluranConfigBos(res.channels || []);
-    return res;
-  }catch(_){
-    return null;
-  }
-}
-
-async function tambahSaluranCustomBos(btnEl){
-  let btn = btnEl || document.getElementById('btnTambahSaluranCustom');
-  let info = document.getElementById('saluranConfigInfo');
-  let namaEl = document.getElementById('saluranCustomNama');
-  let komEl = document.getElementById('saluranCustomKomisen');
-  let mkEl = document.getElementById('saluranCustomMarkup');
-  if(!KODE) return;
-  let nama = String((namaEl && namaEl.value) || '').trim();
-  if(!nama){
-    let msg = TT('sal_custom_nama_wajib', 'Nama saluran custom wajib diisi.');
-    if(info) info.textContent = msg;
-    if(typeof tampilFeedbackBos === 'function') tampilFeedbackBos('error', msg);
-    return;
-  }
-  let kom = komEl ? Number(komEl.value || 0) : 0;
-  let mk = mkEl ? Number(mkEl.value || 0) : 0;
-  if(btn) btn.disabled = true;
-  if(info) info.textContent = '';
-  try{
-    let res = await apiPost('/api/saluran/config-save', {
-      kode_warung: KODE,
-      add_custom: { nama, aktif: true, komisen_persen: kom, markup_persen: mk },
-    });
-    if(res && res.ok){
-      saluranConfigBos = res;
-      renderSaluranConfigBos(res.channels || []);
-      if(namaEl) namaEl.value = '';
-      if(komEl) komEl.value = '0';
-      if(mkEl) mkEl.value = '0';
-      let msg = TT('sal_custom_tambah_ok', 'Saluran custom berhasil ditambahkan.');
-      if(info) info.textContent = msg;
-      if(typeof tampilFeedbackBos === 'function') tampilFeedbackBos('success', msg);
-    }else{
-      let msg = (res && res.error) || TT('sal_simpan_gagal', 'Gagal menyimpan pengaturan saluran penjualan.');
-      if(info) info.textContent = msg;
-      if(typeof tampilFeedbackBos === 'function') tampilFeedbackBos('error', msg);
-    }
-  }catch(e){
-    let msg = (e && e.message) || TT('sal_simpan_gagal', 'Gagal menyimpan pengaturan saluran penjualan.');
-    if(info) info.textContent = msg;
-  }finally{
-    if(btn) btn.disabled = false;
-  }
-}
-
-async function simpanSaluranConfigBos(btnEl){
-  let btn = btnEl || document.getElementById('btnSimpanSaluranBos');
-  let info = document.getElementById('saluranConfigInfo');
-  if(!KODE || !saluranConfigBos) return;
-  let channels = (saluranConfigBos.channels || []).map(ch => {
-    let chk = document.querySelector(`.sal-cfg-aktif[data-kode="${ch.kode}"]`);
-    let kom = document.querySelector(`.sal-cfg-komisen[data-kode="${ch.kode}"]`);
-    let mk = document.querySelector(`.sal-cfg-markup[data-kode="${ch.kode}"]`);
-    let nm = document.querySelector(`.sal-cfg-nama[data-kode="${ch.kode}"]`);
-    let isCustom = Boolean(ch.is_custom || String(ch.kode || '').startsWith('c_'));
-    let item = {
-      kode: ch.kode,
-      is_custom: isCustom,
-      aktif: chk ? chk.checked : !!ch.aktif,
-      komisen_persen: kom ? Number(kom.value || 0) : Number(ch.komisen_persen || 0),
-      markup_persen: mk ? Number(mk.value || 0) : Number(ch.markup_persen || 0),
-    };
-    if(isCustom) item.nama = nm ? String(nm.value || '').trim() : String(ch.nama || '');
-    return item;
-  });
-  if(btn) btn.disabled = true;
-  if(info) info.textContent = '';
-  try{
-    let res = await apiPost('/api/saluran/config-save', { kode_warung: KODE, channels });
-    if(res && res.ok){
-      saluranConfigBos = res;
-      renderSaluranConfigBos(res.channels || []);
-      let msg = TT('sal_simpan_ok', 'Pengaturan saluran penjualan berhasil disimpan.');
-      if(info) info.textContent = msg;
-      if(typeof tampilFeedbackBos === 'function') tampilFeedbackBos('success', msg);
-    }else{
-      let msg = (res && res.error) || TT('sal_simpan_gagal', 'Gagal menyimpan pengaturan saluran penjualan.');
-      if(info) info.textContent = msg;
-    }
-  }catch(e){
-    if(info) info.textContent = (e && e.message) || TT('sal_simpan_gagal', 'Gagal menyimpan pengaturan saluran penjualan.');
-  }finally{
-    if(btn) btn.disabled = false;
-  }
-}
-
-function gantiModeRekapSaluranBos(mode){
-  saluranRekapModeBos = mode === 'bulanan' ? 'bulanan' : 'harian';
-  let btnH = document.getElementById('btnSalModeHarian');
-  let btnB = document.getElementById('btnSalModeBulanan');
-  let inpT = document.getElementById('saluranTanggalInput');
-  let inpB = document.getElementById('saluranBulanInput');
-  if(btnH) btnH.classList.toggle('is-active', saluranRekapModeBos === 'harian');
-  if(btnB) btnB.classList.toggle('is-active', saluranRekapModeBos === 'bulanan');
-  if(inpT) inpT.classList.toggle('hidden', saluranRekapModeBos !== 'harian');
-  if(inpB) inpB.classList.toggle('hidden', saluranRekapModeBos !== 'bulanan');
-  muatSaluranRekapBos();
-}
-
-function renderSaluranRekapBos(data){
-  let body = document.getElementById('saluranRekapBody');
-  if(!body) return;
-  if(!data || !data.ok){
-    body.innerHTML = `<p class="muted" style="margin:0">${esc(TT('sal_rekap_kosong', 'Belum ada order saluran pada periode ini.'))}</p>`;
-    return;
-  }
-  let list = Array.isArray(data.saluran) ? data.saluran : [];
-  let summary = `
-    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin-bottom:10px">
-      <div style="padding:8px;border:1px solid var(--line-soft);border-radius:8px"><small class="muted">${esc(TT('sal_rekap_kotor', 'Total Kotor'))}</small><div class="num" style="font-weight:800">${esc(FM(data.total_kotor !== undefined ? data.total_kotor : (data.total_penjualan || 0)))}</div></div>
-      <div style="padding:8px;border:1px solid var(--line-soft);border-radius:8px"><small class="muted">${esc(TT('sal_rekap_komisen', 'Total Komisen'))}</small><div class="num text-danger" style="font-weight:800">${esc(FM(data.total_komisen || 0))}</div></div>
-      <div style="padding:8px;border:1px solid var(--line-soft);border-radius:8px"><small class="muted">${esc(TT('sal_rekap_promo', 'Promo'))}</small><div class="num text-danger" style="font-weight:800">${esc(FM(data.total_promo || 0))}</div></div>
-      <div style="padding:8px;border:1px solid var(--line-soft);border-radius:8px"><small class="muted">${esc(TT('sal_rekap_ongkir', 'Ongkir'))}</small><div class="num" style="font-weight:800">${esc(FM(data.total_ongkir || 0))}</div></div>
-      <div style="padding:8px;border:1px solid var(--line-soft);border-radius:8px"><small class="muted">${esc(TT('sal_rekap_diskaun', 'Diskaun'))}</small><div class="num text-danger" style="font-weight:800">${esc(FM(data.total_diskaun || 0))}</div></div>
-      <div style="padding:8px;border:1px solid var(--line-soft);border-radius:8px"><small class="muted">${esc(TT('sal_rekap_bersih', 'Bersih Diterima'))}</small><div class="num text-success" style="font-weight:800">${esc(FM(data.total_uang_bersih || 0))}</div></div>
-      <div style="padding:8px;border:1px solid var(--line-soft);border-radius:8px"><small class="muted">${esc(TT('sal_rekap_pajak', 'Pajak (Sekali)'))}</small><div class="num" style="font-weight:800">${esc(FM(data.total_pajak || 0))}</div></div>
-    </div>
-  `;
-  let cards = list.map(ch => `
-    <div style="border:1px solid var(--line-soft);border-radius:10px;padding:10px;margin-bottom:8px">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px">
-        <b style="font-size:14px">${esc(ch.nama)}</b>
-        <span class="tag num" style="font-size:11px">${esc(String(ch.jumlah_order || 0))} ${esc(TT('sal_rekap_jml_order', 'Jml Order'))}</span>
-      </div>
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:6px;font-size:12.5px">
-        <div><span class="muted">${esc(TT('sal_rekap_kotor', 'Total Kotor'))}:</span> <b class="num">${esc(FM(ch.total_kotor !== undefined ? ch.total_kotor : (ch.total_penjualan || 0)))}</b></div>
-        <div><span class="muted">${esc(TT('sal_rekap_komisen', 'Total Komisen'))}:</span> <b class="num text-danger">${esc(FM(ch.total_komisen || 0))}</b></div>
-        <div><span class="muted">${esc(TT('sal_rekap_promo', 'Promo'))}:</span> <b class="num text-danger">${esc(FM(ch.total_promo || 0))}</b></div>
-        <div><span class="muted">${esc(TT('sal_rekap_ongkir', 'Ongkir'))}:</span> <b class="num">${esc(FM(ch.total_ongkir || 0))}</b></div>
-        <div><span class="muted">${esc(TT('sal_rekap_diskaun', 'Diskaun'))}:</span> <b class="num text-danger">${esc(FM(ch.total_diskaun || 0))}</b></div>
-        <div><span class="muted">${esc(TT('sal_rekap_bersih', 'Bersih Diterima'))}:</span> <b class="num text-success">${esc(FM(ch.uang_bersih || 0))}</b></div>
-        <div><span class="muted">${esc(TT('sal_rekap_pajak', 'Pajak (Sekali)'))}:</span> <b class="num">${esc(FM(ch.total_pajak || 0))}</b></div>
-      </div>
-    </div>
-  `).join('');
-  body.innerHTML = summary + (cards || `<p class="muted" style="margin:0">${esc(TT('sal_rekap_kosong', 'Belum ada order saluran pada periode ini.'))}</p>`);
-}
-
-async function muatSaluranRekapBos(){
-  if(!KODE || typeof apiPost !== 'function') return null;
-  let inpT = document.getElementById('saluranTanggalInput');
-  let inpB = document.getElementById('saluranBulanInput');
-  let todayStr = new Date().toLocaleDateString('en-CA', { timeZone: tzWarung() });
-  if(inpT && !inpT.value) inpT.value = todayStr;
-  if(inpB && !inpB.value) inpB.value = todayStr.slice(0, 7);
-  let payload = { kode_warung: KODE, mode: saluranRekapModeBos };
-  if(saluranRekapModeBos === 'bulanan') payload.bulan = inpB ? inpB.value : todayStr.slice(0, 7);
-  else payload.tanggal = inpT ? inpT.value : todayStr;
-  try{
-    let res = await apiPost('/api/saluran/rekap', payload);
-    renderSaluranRekapBos(res);
-    return res;
-  }catch(_){
-    renderSaluranRekapBos(null);
-    return null;
-  }
-}
-
-async function muatSaluranBos(){
-  await Promise.all([
-    muatSaluranConfigBos(),
-    muatSaluranRekapBos(),
-  ]);
-}
+// Modul Saluran Penjualan Manual dipisah ke bos-saluran.js (dimuat lazy lewat ensureBosSaluranLoaded)
 
 if(typeof window !== 'undefined'){
-  window.muatSaluranConfigBos = muatSaluranConfigBos;
-  window.tambahSaluranCustomBos = tambahSaluranCustomBos;
-  window.simpanSaluranConfigBos = simpanSaluranConfigBos;
-  window.gantiModeRekapSaluranBos = gantiModeRekapSaluranBos;
-  window.muatSaluranRekapBos = muatSaluranRekapBos;
-  window.muatSaluranBos = muatSaluranBos;
   window.__kmPageBusy = function(){
     return { busy: false };
   };

@@ -1646,8 +1646,13 @@ function pilihDashTabBos(t){
   document.querySelectorAll('[data-dash-btn]').forEach(function(btn){
     btn.classList.toggle('active', btn.getAttribute('data-dash-btn') === t);
   });
-  if(t === 'einvoice' && typeof window.muatEinvoiceBos === 'function'){
-    window.muatEinvoiceBos();
+  if(t === 'keuangan'){
+    if(typeof window.muatAkunUangBos === 'function') window.muatAkunUangBos();
+    if(typeof window.muatKeuanganBos === 'function') window.muatKeuanganBos();
+  }
+  if(t === 'einvoice'){
+    if(typeof window.muatEinvoiceBos === 'function') window.muatEinvoiceBos();
+    if(typeof window.muatSaluranBos === 'function') window.muatSaluranBos();
   }
   if(t === 'staf'){
     if(typeof window.muatAbsensiBos === 'function') window.muatAbsensiBos();
@@ -1677,6 +1682,9 @@ function pilihSettingBos(sg, fromAcc){
     Promise.resolve(window.muatEinvoiceConfigBos()).then(function(){
       if(typeof window.muatMyInvoisConfigBos === 'function') window.muatMyInvoisConfigBos();
     }).catch(function(){});
+  }
+  if(sg === 'saluran' && typeof window.muatSaluranConfigBos === 'function'){
+    window.muatSaluranConfigBos();
   }
 }
 function bukaLainnyaBos(){
