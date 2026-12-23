@@ -31,6 +31,7 @@ const CORE = [
   'bos-akun-uang.js?v=13.4',
   'bos-biaya.js?v=13.4',
   'bos-saluran.js?v=13.4',
+  'bos-stok.js?v=13.4',
   'bos-katalog.js?v=13.0',
   'otp.js',
   'manifest.json',

@@ -352,7 +352,7 @@ async function runTests() {
 
   await test('5. Sanity UI: label harga per satuan, catatan modal otomatis, dan peringatan belum lengkap ada', async () => {
     const bosHtml = fs.readFileSync(path.join(ROOT, 'bos.html'), 'utf8');
-    const bosJs = fs.readFileSync(path.join(ROOT, 'bos.js'), 'utf8');
+    const bosStokJs = fs.readFileSync(path.join(ROOT, 'bos-stok.js'), 'utf8');
 
     assert.ok(bosHtml.includes('id="infoModalResepAuto"'));
     assert.ok(bosHtml.includes('id="lblTambahHargaBeli"'));
@@ -360,10 +360,10 @@ async function runTests() {
     assert.ok(bosHtml.includes('per kilo / per liter'));
     assert.ok(bosHtml.includes('id="rincianPreviewModal"'));
 
-    assert.ok(bosJs.includes('harga bahan belum lengkap'));
-    assert.ok(bosJs.includes('/api/bahan/harga'));
-    assert.ok(bosJs.includes('updateLabelHargaBahanBaru'));
-    assert.ok(bosJs.includes('hitungModalPreviewLayar'));
+    assert.ok(bosStokJs.includes('harga bahan belum lengkap'));
+    assert.ok(bosStokJs.includes('/api/bahan/harga'));
+    assert.ok(bosStokJs.includes('updateLabelHargaBahanBaru'));
+    assert.ok(bosStokJs.includes('hitungModalPreviewLayar'));
   });
 
   const failed = results.filter((r) => !r.ok);

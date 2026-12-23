@@ -6351,6 +6351,7 @@ async function testRuangStokPutaran2() {
   bosWrap.ctx.setKodeWarung(KODE_A);
   seedShopTokens(bosWrap.ctx, KODE_A);
   loadBootedModule(bosWrap.ctx, 'bos.js');
+  loadScript(bosWrap.ctx, 'bos-stok.js');
   assert.strictEqual(bosWrap.ctx.window.T('ruang_stok'), 'Stock');
   assert.strictEqual(bosWrap.ctx.labelJenisPergerakanStok('penyesuaian'), 'Adjusted');
   assert.strictEqual(bosWrap.ctx.labelJenisPergerakanStok('jual'), 'Sold');
@@ -6741,6 +6742,7 @@ async function testBahanDanRincianPutaran3() {
   bosWrap.ctx.setKodeWarung(KODE_A);
   seedShopTokens(bosWrap.ctx, KODE_A);
   loadBootedModule(bosWrap.ctx, 'bos.js');
+  loadScript(bosWrap.ctx, 'bos-stok.js');
   assert.strictEqual(bosWrap.ctx.hitungPerkiraanPorsiLayar(
     [{ bahan_id: 'a', qty: 150 }, { bahan_id: 'b', qty: 200 }],
     [{ id: 'a', stok: 3000 }, { id: 'b', stok: 5000 }]
@@ -10893,6 +10895,7 @@ async function testTahap2SatuanDanKonversi() {
   bosWrap.ctx.setKodeWarung(KODE);
   seedShopTokens(bosWrap.ctx, KODE);
   loadBootedModule(bosWrap.ctx, 'bos.js');
+  loadScript(bosWrap.ctx, 'bos-stok.js');
   const elMap = {
     inBahanBaruNama: { value: 'Daun Bawang', textContent: '' },
     inBahanBaruSatuan: { value: 'ikat', textContent: '' },
@@ -11127,7 +11130,7 @@ async function testTahap2SatuanDanKonversi() {
   // Cek tampilan bos.js, kasir.js, pelayan.js memiliki markup cukup/pembatas/berbagi hanya untuk resep
   const kasirSrc = fs.readFileSync(path.join(ROOT, 'kasir.js'), 'utf8');
   const pelayanSrc = fs.readFileSync(path.join(ROOT, 'pelayan.js'), 'utf8');
-  const bosSrc = fs.readFileSync(path.join(ROOT, 'bos.js'), 'utf8');
+  const bosSrc = fs.readFileSync(path.join(ROOT, 'bos-stok.js'), 'utf8');
   assert.ok(kasirSrc.includes("TT('cukup_porsi'") && kasirSrc.includes("TT('menu_pembatas_label'") && kasirSrc.includes("TT('berbagi'"));
   assert.ok(pelayanSrc.includes("TT('cukup_porsi'") && pelayanSrc.includes("TT('menu_pembatas_label'") && pelayanSrc.includes("TT('berbagi'"));
   assert.ok(bosSrc.includes("TT('cukup_porsi'") && bosSrc.includes("TT('menu_pembatas_label'") && bosSrc.includes("TT('berbagi'"));
@@ -11495,8 +11498,9 @@ async function testTahap3AturanStok() {
   const dapurHtml = fs.readFileSync(path.join(ROOT, 'dapur.html'), 'utf8');
   const dapurJs = fs.readFileSync(path.join(ROOT, 'dapur.js'), 'utf8');
   const menuHtml = fs.readFileSync(path.join(ROOT, 'menu.html'), 'utf8');
+  const bosStokJs = fs.readFileSync(path.join(ROOT, 'bos-stok.js'), 'utf8');
   assert.ok(bosHtml.includes('id="wrapTampilSisaKatalog"') && bosHtml.includes('id="modalKurangBahanBos"'));
-  assert.ok(bosJs.includes('betulkan_stok') && bosJs.includes('bukaSheetKurangBahan') && bosJs.includes('toggleTampilSisaKatalog'));
+  assert.ok(bosStokJs.includes('betulkan_stok') && bosStokJs.includes('bukaSheetKurangBahan') && bosJs.includes('toggleTampilSisaKatalog'));
   assert.ok(bosJs.includes("val === 'porsi'"), 'Saklar tampil_sisa_katalog di bos.js harus khusus menu kira porsi');
   assert.ok(kasirJs.includes('konfirmasiStokKurangKasirSekali') && kasirJs.includes('_konfirmasiStokKurangKasir'));
   assert.ok(pelayanJs.includes('sisa <= 0') && pelayanJs.includes('item.qty > sisa'));
@@ -11851,9 +11855,10 @@ async function testTahap4TukarCaraDanSemakPagi() {
   const menuHtml = fs.readFileSync(path.join(ROOT, 'menu.html'), 'utf8');
   const dapurHtml = fs.readFileSync(path.join(ROOT, 'dapur.html'), 'utf8');
   const dapurJs = fs.readFileSync(path.join(ROOT, 'dapur.js'), 'utf8');
+  const bosStokJs = fs.readFileSync(path.join(ROOT, 'bos-stok.js'), 'utf8');
   assert.ok(bosHtml.includes('id="modalTukarCaraStok"') && bosHtml.includes('id="modalSemakPagi"'));
-  assert.ok(bosJs.includes('bukaModalTukarCara') && bosJs.includes('simpanTukarCara') && bosJs.includes('cekSemakPagiBos'));
-  assert.ok(bosJs.includes('/api/rincian/list'), 'bukaModalTukarCara harus memuat rincian lama untuk pre-fill form');
+  assert.ok(bosStokJs.includes('bukaModalTukarCara') && bosStokJs.includes('simpanTukarCara') && bosStokJs.includes('cekSemakPagiBos'));
+  assert.ok(bosStokJs.includes('/api/rincian/list'), 'bukaModalTukarCara harus memuat rincian lama untuk pre-fill form');
   for (const [fn, src] of [['kasir.js', kasirJs], ['pelayan.js', pelayanJs], ['menu.html', menuHtml], ['dapur.html', dapurHtml], ['dapur.js', dapurJs]]) {
     assert.strictEqual(src.includes('semak-pagi') || src.includes('modalSemakPagi'), false, fn + ' tidak boleh mengandung semak pagi');
   }
