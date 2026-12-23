@@ -172,12 +172,19 @@ function todayYmdTzFallback(){
   catch(_){ return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kuala_Lumpur' }); }
 }
 function FM(n){
+try{ if(typeof window !== 'undefined' && typeof window.formatUang === 'function') return window.formatUang(n); }catch(e){}
 try{ if(typeof UANG === 'function') return UANG(n); }catch(e){}
 let loc = (typeof window !== 'undefined' && typeof window.localeNegaraWarung === 'function') ? window.localeNegaraWarung(typeof KODE !== 'undefined' ? KODE : '') : 'en-MY';
 let isId = loc === 'id-ID';
+let num = Number(n) || 0;
+let isNeg = num < 0;
+let abs = Math.abs(num);
+let val = isId ? Math.round(abs) : (Math.round(abs * 100) / 100);
 let sim = isId ? 'Rp' : 'RM';
+let sep = isId ? '' : ' ';
 let des = isId ? 0 : 2;
-try{ return sim + ' ' + new Intl.NumberFormat(loc, { minimumFractionDigits:des, maximumFractionDigits:des }).format(Number(n)||0); }catch(e){ return sim + ' ' + (Number(n)||0); }
+let sign = (isNeg && val !== 0) ? '-' : '';
+try{ return sign + sim + sep + new Intl.NumberFormat(loc, { minimumFractionDigits:des, maximumFractionDigits:des }).format(val); }catch(e){ return sign + sim + sep + (des === 0 ? String(val) : val.toFixed(des)); }
 }
 function TT(k, fallback){ try{ if(typeof T === 'function'){ var v = T(k); if(v !== k ) return v; } }catch(e){} return fallback || k; }
 let KODE = window.getKodeWarung ? window.getKodeWarung() : '';
@@ -504,6 +511,9 @@ localStorage.setItem('km_menu_img_' + KODE, JSON.stringify(map));
 }catch(e){}
 }
 function toAngka(v){
+if(typeof window !== 'undefined' && typeof window.parseUangInput === 'function'){
+  return window.parseUangInput(v, typeof KODE !== 'undefined' ? KODE : '');
+}
 if(v === null || v === undefined || v === '') return 0;
 if(typeof v === 'number') return isFinite(v) ? v : 0;
 let s = String(v).trim().replace(/[^0-9.,-]/g, '');
@@ -515,6 +525,13 @@ else s = s.replace(/,/g, '');
 }else{ s = s.replace(/,/g, ''); }
 let n = parseFloat(s);
 return isNaN(n) ? 0 : n;
+}
+function bulatHargaPerNegara(v){
+  let n = Number(v) || 0;
+  let neg = (typeof window !== 'undefined' && typeof window.negaraWarungAktif === 'function')
+    ? window.negaraWarungAktif(typeof KODE !== 'undefined' ? KODE : '')
+    : '';
+  return neg === 'ID' ? Math.round(n) : (Math.round(n * 100) / 100);
 }
 // Sengaja tanpa Math.max(0, ...) di bos: bos perlu membaca & menampilkan stok minus dari server (mis. menu_minus di semak pagi) untuk koreksi; cukup_porsi dijepit Math.max(0, ...) di pemanggilnya.
 function parseStok(v){ if(v === null || v === undefined || v === '') return 0; return Math.floor(toAngka(v)); }
@@ -1894,8 +1911,11 @@ function _formatNominalMasalahBos(row){
   if(!Number.isFinite(rawSen)) return '-';
   let cur = String((row && row.currency) || '').trim().toUpperCase();
   let val = rawSen / 100;
-  if(cur === 'IDR') return 'Rp ' + Math.round(val).toLocaleString('id-ID');
-  if(cur === 'MYR') return 'RM ' + val.toFixed(2);
+  if(typeof window !== 'undefined' && typeof window.formatUang === 'function'){
+    return window.formatUang(val, cur || undefined);
+  }
+  if(cur === 'IDR') return 'Rp' + Math.round(val).toLocaleString('id-ID');
+  if(cur === 'MYR') return 'RM ' + (Math.round(val * 100) / 100).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   if(typeof FM === 'function') return FM(val);
   return (cur ? (cur + ' ') : '') + val.toFixed(2);
 }
@@ -2788,13 +2808,26 @@ function fmtUangCabang(nilai, simbol, sen){
   let sym = String(simbol || 'RM').trim() || 'RM';
   let des = (sen === '0' || sen === 0 || sen === false) ? 0 : 2;
   let symUp = sym.toUpperCase();
+  if(typeof window !== 'undefined' && typeof window.formatUang === 'function'){
+    return window.formatUang(v, sym, { decimals: des });
+  }
+  let isId = (symUp === 'RP' || symUp === 'IDR');
+  let useSim = isId ? 'Rp' : (symUp === 'MYR' ? 'RM' : sym);
+  let sep = isId ? '' : ' ';
+  let useDes = isId ? 0 : (symUp === 'MYR' || symUp === 'RM' ? 2 : des);
   let loc = (typeof window !== 'undefined' && typeof window.localeNegaraWarung === 'function')
     ? window.localeNegaraWarung(typeof KODE !== 'undefined' ? KODE : '')
-    : ((symUp === 'RP' || symUp === 'IDR') ? 'id-ID' : 'en-MY');
+    : (isId ? 'id-ID' : 'en-MY');
+  if(isId) loc = 'id-ID';
+  else if(symUp === 'MYR' || symUp === 'RM') loc = 'en-MY';
+  let isNeg = v < 0;
+  let abs = Math.abs(v);
+  let val = useDes === 0 ? Math.round(abs) : (Math.round(abs * 100) / 100);
+  let sign = (isNeg && val !== 0) ? '-' : '';
   try{
-    return sym + ' ' + new Intl.NumberFormat(loc, { minimumFractionDigits: des, maximumFractionDigits: des }).format(v);
+    return sign + useSim + sep + new Intl.NumberFormat(loc, { minimumFractionDigits: useDes, maximumFractionDigits: useDes }).format(val);
   }catch(_){
-    return sym + ' ' + v;
+    return sign + useSim + sep + val;
   }
 }
 function hideRingkasanGabunganCabang(){
@@ -3052,7 +3085,7 @@ let imgVal = imgEl ? imgEl.value.trim() : '';
 if(imgVal) setMenuImg(n, imgVal);
 let tampilSisaEl = document.getElementById('inMenuTampilSisa');
 let tampilSisa = (caraStok === 'porsi' && tampilSisaEl && tampilSisaEl.checked) ? 1 : 0;
-let menuPayload = { nama: n, harga: Math.round(h), modal: Math.round(mo), dapur: d, kategori: 'Makanan', stok: stok, diskon: disc, cara_stok: caraStok, tampil_sisa_katalog: tampilSisa };
+let menuPayload = { nama: n, harga: bulatHargaPerNegara(h), modal: bulatHargaPerNegara(mo), dapur: d, kategori: 'Makanan', stok: stok, diskon: disc, cara_stok: caraStok, tampil_sisa_katalog: tampilSisa };
 setBtnBusy(btn, true, TT('bos_menyimpan','Menyimpan...'));
 tampilFeedbackBos('loading', TT('bos_menambah_menu','Menambahkan menu') + ' "' + n + '"...');
 try{
@@ -3202,8 +3235,8 @@ setBtnBusy(btn, true, TT('bos_menyimpan','Menyimpan...'));
 tampilFeedbackBos('loading', TT('bos_menyimpan_menu','Menyimpan perubahan menu') + ' "' + newName + '"...');
 try{
 let updPayload = isResepEdit
-  ? { nama: newName, harga: Math.round(h), dapur: d.trim(), diskon: disc }
-  : { nama: newName, harga: Math.round(h), modal: Math.round(mo * 100) / 100, dapur: d.trim(), stok: stok, diskon: disc };
+  ? { nama: newName, harga: bulatHargaPerNegara(h), dapur: d.trim(), diskon: disc }
+  : { nama: newName, harga: bulatHargaPerNegara(h), modal: bulatHargaPerNegara(mo), dapur: d.trim(), stok: stok, diskon: disc };
 await updDoc('menus', id, updPayload);
 if(varRaw !== null && typeof window.parseMenuVarianString === 'function' && typeof window.simpanMenuVarianKeServer === 'function'){
 let vMap = window.getMenuVarianMap ? window.getMenuVarianMap(KODE) : {};
@@ -6223,7 +6256,7 @@ var growSelectSesi = null;
 function formatRmSelect(v){
   let n = Number(v);
   if(!isFinite(n) || n < 0) n = 0;
-  return 'RM ' + (Math.round(n * 100) / 100).toFixed(2);
+  return typeof FM === 'function' ? FM(n) : ((typeof window !== 'undefined' && typeof window.formatUang === 'function') ? window.formatUang(n) : String(n));
 }
 
 function renderSelectGrow(){
@@ -6257,9 +6290,9 @@ function renderSelectGrow(){
           <div class="grow-select-action-title">${esc(td.judul || '')}</div>
           <p class="grow-select-action-body">${esc(td.tindakan || '')}</p>
           <div class="grow-select-metrics">
-            <div class="grow-select-metric"><small>${esc(TT('grow_select_perkiraan', 'Perkiraan hasil (RM)'))}</small><b>${esc(formatRmSelect(td.perkiraan_hasil_rm))}</b></div>
+            <div class="grow-select-metric"><small>${esc(TT('grow_select_perkiraan', 'Perkiraan hasil'))}</small><b>${esc(formatRmSelect(td.perkiraan_hasil_rm))}</b></div>
             <div class="grow-select-metric"><small>${esc(TT('grow_select_usaha', 'Usaha'))}</small><b>${esc(usahaLbl)}</b></div>
-            <div class="grow-select-metric"><small>${esc(TT('grow_select_modal', 'Modal (RM)'))}</small><b>${esc(formatRmSelect(td.modal_rm))}</b></div>
+            <div class="grow-select-metric"><small>${esc(TT('grow_select_modal', 'Modal'))}</small><b>${esc(formatRmSelect(td.modal_rm))}</b></div>
           </div>
           ${dasarHtml}
           <div class="grow-select-risk"><b>${esc(TT('grow_select_risiko', 'Risiko'))}:</b> ${esc(td.risiko || '')}</div>
@@ -6476,9 +6509,15 @@ function formatHargaGrowPayload(rm, tampilan, mataUang){
         ? window.hitungHargaIdrDariRm(rm)
         : Math.round((Number(rm) || 0) * (Number(window.KURS_RM_RP) || 3000));
     }
-    return 'Rp ' + new Intl.NumberFormat('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(Math.round(v));
+    if(typeof window !== 'undefined' && typeof window.formatUang === 'function'){
+      return window.formatUang(v, 'ID', { admin: true });
+    }
+    return 'Rp' + new Intl.NumberFormat('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(Math.round(v));
   }
   let n = Number(rm) || 0;
+  if(typeof window !== 'undefined' && typeof window.formatUang === 'function'){
+    return window.formatUang(n, 'MY', { admin: true });
+  }
   let minD = Number.isInteger(n) ? 0 : 2;
   return 'RM ' + new Intl.NumberFormat('en-MY', { minimumFractionDigits: minD, maximumFractionDigits: 2 }).format(n);
 }
@@ -7743,7 +7782,7 @@ function _hitungTotalDraftPembelian(){
   let total = 0;
   _pmbBarisDraft.forEach((row, idx) => {
     let q = Number(row.qty);
-    let h = Number(row.harga_satuan);
+    let h = toAngka(row.harga_satuan);
     let sub = (Number.isFinite(q) && q > 0 && Number.isFinite(h) && h >= 0) ? (q * h) : 0;
     total += sub;
     let subEl = document.getElementById('pmbSub_' + idx);
@@ -7768,7 +7807,7 @@ function renderBarisPembelian(){
         </div>
         <div style="flex:1;min-width:115px">
           <small class="muted">${esc(TT('pmb_harga_lbl', 'Harga / satuan'))}</small>
-          <input type="number" step="any" min="0" value="${esc(row.harga_satuan)}" oninput="onUbahBarisPembelian(${idx}, 'harga_satuan', this.value)" placeholder="0">
+          <input type="text" inputmode="decimal" value="${esc(row.harga_satuan)}" oninput="onUbahBarisPembelian(${idx}, 'harga_satuan', this.value)" placeholder="0">
         </div>
         <div style="min-width:95px;text-align:right">
           <small class="muted">${esc(TT('pmb_subtotal_lbl', 'Subtotal'))}</small><br>
@@ -7863,7 +7902,7 @@ async function simpanPembelianBos(btnEl){
     if(!row.bahan_id) continue;
     if(seen.has(row.bahan_id)){ if(errEl) errEl.innerText = TT('pmb_err_duplikat', 'Bahan yang sama tidak boleh dipilih dua kali dalam satu nota.'); return; }
     let q = Number(row.qty);
-    let h = Number(row.harga_satuan);
+    let h = toAngka(row.harga_satuan);
     if(!Number.isFinite(q) || q <= 0){ if(errEl) errEl.innerText = TT('pmb_err_qty', 'Qty harus lebih dari 0.'); return; }
     if(String(row.harga_satuan).trim() === '' || !Number.isFinite(h) || h < 0){ if(errEl) errEl.innerText = TT('pmb_err_harga', 'Harga satuan tidak valid.'); return; }
     seen.add(row.bahan_id);
@@ -8714,7 +8753,7 @@ async function simpanBiayaBos(btnEl){
   let akun_id = document.getElementById('biayaAkunSelect').value;
   let jumlahRaw = document.getElementById('biayaJumlahInput').value;
   let catatan = document.getElementById('biayaCatatanInput').value.trim();
-  let jumlah = Number(jumlahRaw);
+  let jumlah = toAngka(jumlahRaw);
   if(!kategori_kode){ if(errEl) errEl.innerText = TT('biaya_err_kat', 'Pilih kategori biaya.'); return; }
   if(!akun_id){ if(errEl) errEl.innerText = TT('biaya_err_akun', 'Pilih akun sumber.'); return; }
   if(String(jumlahRaw).trim() === '' || !Number.isFinite(jumlah) || Math.round(jumlah * 100) <= 0){

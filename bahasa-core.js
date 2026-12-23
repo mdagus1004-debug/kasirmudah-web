@@ -486,6 +486,9 @@
       currency: 'IDR',
       nama_mata_uang: 'Rupiah',
       sen: '0',
+      format_locale: 'id-ID',
+      format_decimals: 0,
+      format_space: false,
       kode_hp: '62',
       kode_hp_label: '+62',
       contoh_hp: '08123456789',
@@ -517,6 +520,9 @@
       currency: 'MYR',
       nama_mata_uang: 'Ringgit',
       sen: '2',
+      format_locale: 'en-MY',
+      format_decimals: 2,
+      format_space: true,
       kode_hp: '60',
       kode_hp_label: '+60',
       contoh_hp: '0123456789',
@@ -639,20 +645,10 @@
     var neg = _normalisasiNegaraHargaAdmin(kodeOverride);
     var rm = Number(hargaRm) || 0;
     if(neg === 'ID'){
-      var idr = hitungHargaIdrDariRm(rm);
-      try{
-        return 'Rp ' + new Intl.NumberFormat('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(idr);
-      }catch(_){
-        return 'Rp ' + String(idr);
-      }
+      return formatUang(hitungHargaIdrDariRm(rm), 'ID', { admin: true });
     }
     if(neg === 'MY'){
-      var minD = Number.isInteger(rm) ? 0 : 2;
-      try{
-        return 'RM ' + new Intl.NumberFormat('en-MY', { minimumFractionDigits: minD, maximumFractionDigits: 2 }).format(rm);
-      }catch(_){
-        return 'RM ' + (minD === 0 ? String(rm) : rm.toFixed(2));
-      }
+      return formatUang(rm, 'MY', { admin: true });
     }
     return '-';
   }
@@ -737,27 +733,149 @@
   }
   window.localeNegaraWarung = localeNegaraWarung;
 
-  // ---------- FORMAT UANG ----------
-  function UANG(nilai){
-    var v = Number(nilai) || 0;
-    var simbol = getMataUangSimbol();
-    var sen = getMataUangSen();
-    var loc = localeNegaraWarung();
-    var des = parseInt(sen, 10);
-    if(!isFinite(des) || des < 0) des = 0;
+  // ---------- FORMAT UANG PUSAT (PERBAIKAN 4G) ----------
+  function _normalisasiTargetUang(override){
+    var raw = String(override === undefined || override === null ? '' : override).trim();
+    if(!raw){
+      var negAktif = negaraWarungAktif();
+      return { negara: negAktif, customSimbol: '' };
+    }
+    var up = raw.toUpperCase();
+    if(up === 'ID' || up === 'IDR' || up === 'RP') return { negara: 'ID', customSimbol: '' };
+    if(up === 'MY' || up === 'MYR' || up === 'RM') return { negara: 'MY', customSimbol: '' };
+    if(up.indexOf('KM-') === 0 || up.indexOf('WARUNG') === 0 || up.indexOf('TOKO') === 0){
+      return { negara: negaraWarungAktif(raw), customSimbol: '' };
+    }
     try{
-      var txt = new Intl.NumberFormat(loc, { minimumFractionDigits: des, maximumFractionDigits: des }).format(v);
-      return simbol + ' ' + txt;
-    }catch(e){
-      try{
-        return simbol + ' ' + v.toLocaleString(loc, { minimumFractionDigits: des, maximumFractionDigits: des });
-      }catch(_){
-        return simbol + ' ' + v;
+      if(localStorage.getItem('negara_' + up) || localStorage.getItem('mata_uang_simbol_' + up)){
+        return { negara: negaraWarungAktif(up), customSimbol: '' };
+      }
+    }catch(_){}
+    var mapSimbol = { SGD:'S$', BND:'B$', THB:'฿', VND:'₫', PHP:'₱', MMK:'K', KHR:'៛', LAK:'₭', JPY:'¥', KRW:'₩' };
+    return { negara: '', customSimbol: mapSimbol[up] || raw };
+  }
+  function formatUang(nominal, negaraOverride, opts){
+    var n = Number(nominal);
+    if(!isFinite(n)) n = 0;
+    var isNeg = n < 0;
+    var abs = Math.abs(n);
+    var isAdmin = !!(opts && opts.admin);
+    var target = _normalisasiTargetUang(negaraOverride);
+    var neg = target.negara;
+    var simbol = '';
+    var loc = 'en-MY';
+    var des = 2;
+    var sep = ' ';
+    var val = abs;
+    if(neg && NEGARA_CONFIG[neg]){
+      var cfg = NEGARA_CONFIG[neg];
+      simbol = cfg.simbol;
+      loc = cfg.format_locale || (neg === 'ID' ? 'id-ID' : 'en-MY');
+      sep = (cfg.format_space === false) ? '' : ' ';
+      if(neg === 'ID'){
+        des = 0;
+        val = Math.round(abs);
+      } else {
+        val = Math.round(abs * 100) / 100;
+        des = isAdmin ? (Number.isInteger(val) ? 0 : 2) : 2;
+      }
+    } else if(target.customSimbol){
+      simbol = target.customSimbol;
+      loc = localeNegaraWarung();
+      var upCustom = String(negaraOverride || '').trim().toUpperCase();
+      if(opts && opts.decimals !== undefined && isFinite(parseInt(opts.decimals, 10))){
+        des = Math.max(0, parseInt(opts.decimals, 10));
+      } else if(upCustom === 'JPY' || upCustom === 'VND' || upCustom === 'KRW' || simbol === '₫' || simbol === '₭' || simbol === '៛' || simbol === 'K'){
+        des = 0;
+      } else {
+        des = isAdmin && Number.isInteger(abs) ? 0 : 2;
+      }
+      val = des === 0 ? Math.round(abs) : (Math.round(abs * 100) / 100);
+    } else {
+      simbol = getMataUangSimbol();
+      loc = localeNegaraWarung();
+      var senFallback = (opts && opts.decimals !== undefined) ? opts.decimals : getMataUangSen();
+      des = parseInt(senFallback, 10);
+      if(!isFinite(des) || des < 0) des = 0;
+      if(simbol === 'Rp'){
+        sep = '';
+        des = 0;
+        loc = 'id-ID';
+        val = Math.round(abs);
+      } else if(simbol === 'RM'){
+        sep = ' ';
+        loc = 'en-MY';
+        val = Math.round(abs * 100) / 100;
+        des = isAdmin ? (Number.isInteger(val) ? 0 : 2) : 2;
+      } else {
+        val = des === 0 ? Math.round(abs) : (Math.round(abs * 100) / 100);
       }
     }
+    var sign = (isNeg && val !== 0) ? '-' : '';
+    var txt = '';
+    try{
+      txt = new Intl.NumberFormat(loc, { minimumFractionDigits: des, maximumFractionDigits: des }).format(val);
+    }catch(e){
+      try{
+        txt = val.toLocaleString(loc, { minimumFractionDigits: des, maximumFractionDigits: des });
+      }catch(_){
+        txt = des === 0 ? String(Math.round(val)) : val.toFixed(des);
+      }
+    }
+    return sign + simbol + sep + txt;
+  }
+  function parseUangInput(raw, negaraOverride){
+    if(raw === null || raw === undefined || raw === '') return 0;
+    if(typeof raw === 'number') return isFinite(raw) ? raw : 0;
+    var s = String(raw).trim().replace(/[^0-9.,-]/g, '');
+    if(!s) return 0;
+    var sign = s.charAt(0) === '-' ? -1 : 1;
+    s = s.replace(/-/g, '');
+    if(!s) return 0;
+    var target = _normalisasiTargetUang(negaraOverride);
+    var neg = target.negara;
+    if(neg === 'ID'){
+      var hasDot = s.indexOf('.') > -1;
+      var hasComma = s.indexOf(',') > -1;
+      if(hasDot && hasComma){
+        if(s.lastIndexOf(',') > s.lastIndexOf('.')){
+          s = s.replace(/\./g, '').replace(',', '.');
+        } else {
+          s = s.replace(/,/g, '');
+        }
+      } else if(hasDot){
+        var dp = s.split('.');
+        if(dp.length > 2){
+          s = dp.join('');
+        } else if(dp.length === 2 && dp[1].length === 3){
+          s = dp[0] + dp[1];
+        }
+      } else if(hasComma){
+        var cp = s.split(',');
+        if(cp.length === 2 && cp[1].length <= 2){
+          s = cp[0] + '.' + cp[1];
+        } else {
+          s = cp.join('');
+        }
+      }
+    } else {
+      if(s.indexOf(',') > -1 && s.indexOf('.') === -1){
+        var p = s.split(',');
+        if(p.length === 2 && p[1].length <= 2) s = p[0] + '.' + p[1];
+        else s = s.replace(/,/g, '');
+      } else {
+        s = s.replace(/,/g, '');
+      }
+    }
+    var n = parseFloat(s);
+    return isNaN(n) ? 0 : (sign * n);
+  }
+  function UANG(nilai){
+    return formatUang(nilai);
   }
   window.UANG = UANG;
-  window.formatUang = UANG;
+  window.formatUang = formatUang;
+  window.parseUangInput = parseUangInput;
 
   // ---------- TOMBOL BAHASA - CUMA 3 ----------
   function renderPilihBahasa(){

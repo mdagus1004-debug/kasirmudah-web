@@ -1173,7 +1173,7 @@ async function testUangFormatting() {
   ctx.setKodeWarung('KM-CUR-1');
 
   ctx.pilihMataUangCepat('Rp', '0');
-  assert.strictEqual(ctx.UANG(15000), 'Rp 15.000');
+  assert.strictEqual(ctx.UANG(15000), 'Rp15.000');
 
   ctx.pilihMataUangCepat('RM', '2');
   assert.strictEqual(ctx.UANG(15.5), 'RM 15.50');
@@ -2992,10 +2992,10 @@ async function testIdrMasalah6() { // PERBAIKAN IDR: suite pengujian wajib 8 ske
   await perpCtx.deteksiMataUangToko();
   perpCtx.updateSemuaHargaTampilan();
   assert.strictEqual(perpCtx.CURRENCY, 'IDR');
-  assert.strictEqual(perpNodes[0].textContent, 'Rp 87.000');
-  assert.strictEqual(perpNodes[1].textContent, 'Rp 177.000');
-  assert.strictEqual(perpNodes[2].textContent, 'Rp 297.000');
-  assert.strictEqual(perpNodes[3].textContent, 'Rp 870.000');
+  assert.strictEqual(perpNodes[0].textContent, 'Rp87.000');
+  assert.strictEqual(perpNodes[1].textContent, 'Rp177.000');
+  assert.strictEqual(perpNodes[2].textContent, 'Rp297.000');
+  assert.strictEqual(perpNodes[3].textContent, 'Rp870.000');
   assert.ok(lblEl.textContent.includes('(Rp)'));
 
   // Jalankan fungsi JS dari admin_perpanjang.html untuk cek fmtHargaAdmin, warning, KPI, dan CSV
@@ -3047,15 +3047,15 @@ async function testIdrMasalah6() { // PERBAIKAN IDR: suite pengujian wajib 8 ske
     Number, String, Math, JSON, Date, Array, encodeURIComponent, setTimeout: () => {},
   };
   vm.runInNewContext(adminScriptMatch[1], adminCtx);
-  assert.strictEqual(adminCtx.fmtHargaAdmin(87000, 'IDR'), 'Rp 87.000');
+  assert.strictEqual(adminCtx.fmtHargaAdmin(87000, 'IDR'), 'Rp87.000');
   assert.strictEqual(adminCtx.fmtHargaAdmin(29, 'MYR'), 'RM 29');
   await adminCtx.loadList();
   assert.ok(listEl.innerHTML.includes('data-id="r1"') && !listEl.innerHTML.includes('disabled data-req-act="approve" data-id="r1"'));
   assert.ok(listEl.innerHTML.includes('disabled data-req-act="approve" data-id="r2"'));
-  assert.ok(listEl.innerHTML.includes('Rp 50.000') && listEl.innerHTML.includes('Rp 87.000'));
+  assert.ok(listEl.innerHTML.includes('Rp50.000') && listEl.innerHTML.includes('Rp87.000'));
   assert.ok(listEl.innerHTML.includes('RM 29'));
   await adminCtx.loadOverview();
-  assert.ok(kpiPemEl.innerHTML.includes('RM 58') && kpiPemEl.innerHTML.includes('Rp 117.000'));
+  assert.ok(kpiPemEl.innerHTML.includes('RM 58') && kpiPemEl.innerHTML.includes('Rp117.000'));
   adminCtx.adminToken = 'tok';
   await adminCtx.unduhLaporanBulanan();
   assert.ok(capturedCsv.includes('"Mata Uang"') && capturedCsv.includes('"IDR"') && capturedCsv.includes('"MYR"'));
@@ -9701,7 +9701,7 @@ async function testPromptCLaporanGabunganBos() {
     assert.ok(!elRing.innerHTML.includes('<script>'), 'Nama toko wajib di-escape');
     assert.ok(elRing.innerHTML.includes('&lt;script&gt;x&lt;/script&gt;'), 'Nama toko ter-escape harus tampil');
     assert.ok(elRing.innerHTML.includes('Total IDR') && elRing.innerHTML.includes('Total MYR'), 'Total IDR dan MYR harus tampil terpisah');
-    assert.ok(elRing.innerHTML.includes('Rp 75.000') && elRing.innerHTML.includes('RM 170.00'), 'Format uang IDR & MYR harus benar');
+    assert.ok(elRing.innerHTML.includes('Rp75.000') && elRing.innerHTML.includes('RM 170.00'), 'Format uang IDR & MYR harus benar');
     assert.ok(elRing.innerHTML.includes('fallback Asia/Kuala_Lumpur'), 'Catatan fallback zona waktu harus tampil');
   } finally {
     global.Date = RealDate;

@@ -456,9 +456,9 @@ async function runTest(name, fn) {
     assert.equal(JSON.parse(store.get(`km_pajak_${kode}`)).pajakPersen, 10);
 
     assert.equal(ctx.localeNegaraWarung(kode), 'id-ID');
-    assert.equal(ctx.UANG(1500000), 'Rp 1.500.000');
+    assert.equal(ctx.UANG(1500000), 'Rp1.500.000');
     assert.equal(renderCalls, 1);
-    assert.deepEqual(renderSnapshots, ['Rp 1.500.000']);
+    assert.deepEqual(renderSnapshots, ['Rp1.500.000']);
     assert.equal(getReloads(), 0);
   });
 
@@ -514,7 +514,7 @@ async function runTest(name, fn) {
   });
 
   // TES 4: Login kasir baru untuk warung ID langsung punya localeNegaraWarung() === 'id-ID' tanpa menunggu sync lanjutan
-  await runTest('4E.4: Perangkat kasir baru login warung ID langsung memakai id-ID dan Rp 1.500.000 sejak layar pertama', async () => {
+  await runTest('4E.4: Perangkat kasir baru login warung ID langsung memakai id-ID dan Rp1.500.000 sejak layar pertama', async () => {
     const { env } = createEnv();
     const email = 'loginbaru4e@test.local';
     const otp = await mintVerifiedOtp(env, email);
@@ -559,14 +559,14 @@ async function runTest(name, fn) {
     assert.equal(JSON.parse(store.get(`km_pajak_${kode}`)).mode, 'id');
     assert.equal(ctx.localeNegaraWarung(kode), 'id-ID');
     assert.equal(ctx.getLocaleTanggalBahasa(), 'ms-ID');
-    assert.equal(ctx.UANG(1500000), 'Rp 1.500.000');
+    assert.equal(ctx.UANG(1500000), 'Rp1.500.000');
 
     // Pastikan fallback inline kasir.html juga langsung format ID
     const kasirHtml = readFile('kasir.html');
     const tampilKasirCode = extractBalancedFunction(kasirHtml, 'function tampilKasir(');
     vm.runInContext(tampilKasirCode + '\nwindow.tampilKasir = tampilKasir;', vmCtx, { filename: 'kasir.html.baru4e.js' });
     ctx.tampilKasir();
-    assert.equal(ctx.UANG(1500000), 'Rp 1.500.000');
+    assert.equal(ctx.UANG(1500000), 'Rp1.500.000');
   });
 
   // TES 5: Semua 4 file peran memproses setting_changed untuk pajak & negara tanpa reload

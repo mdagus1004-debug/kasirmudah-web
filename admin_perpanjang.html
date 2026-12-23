@@ -267,12 +267,16 @@ function fmtAngkaAdmin(n, mataUang){
   var loc = (cur === 'IDR' || cur === 'RP') ? 'id-ID' : 'en-MY';
   return val.toLocaleString(loc, { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 }
-function fmtHargaAdmin(harga, mataUang){ // PERBAIKAN IDR: format harga admin sesuai mata uang
-  var cur = String(mataUang || 'MYR').trim().toUpperCase(); // PERBAIKAN IDR:
-  var val = Number(harga) || 0; // PERBAIKAN IDR:
-  if(cur === 'IDR' || cur === 'RP') return 'Rp ' + Math.round(val).toLocaleString('id-ID'); // PERBAIKAN IDR:
-  return 'RM ' + fmtAngkaAdmin(val, 'MYR'); // PERBAIKAN IDR:
-} // PERBAIKAN IDR:
+function fmtHargaAdmin(harga, mataUang){ // PERBAIKAN 4G: format harga admin lewat formatUang pusat
+  var cur = String(mataUang || 'MYR').trim().toUpperCase();
+  var val = Number(harga) || 0;
+  if(typeof window !== 'undefined' && typeof window.formatUang === 'function'){
+    return window.formatUang(val, cur, { admin: true });
+  }
+  if(cur === 'IDR' || cur === 'RP') return 'Rp' + Math.round(val).toLocaleString('id-ID');
+  var minD = Number.isInteger(val) ? 0 : 2;
+  return 'RM ' + val.toLocaleString('en-MY', { minimumFractionDigits: minD, maximumFractionDigits: 2 });
+}
 var KURS_RM_RP = (typeof window !== 'undefined' && Number(window.KURS_RM_RP) > 0) ? Number(window.KURS_RM_RP) : 3000;
 function hargaTampilAdmin(hargaPaket, hargaTampilanField, mataUang){
   if(hargaTampilanField !== undefined && hargaTampilanField !== null && hargaTampilanField !== '' && !isNaN(Number(hargaTampilanField))){

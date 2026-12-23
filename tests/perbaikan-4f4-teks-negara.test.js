@@ -222,15 +222,15 @@ test('4F4.5 — Harga admin pada warung ID selalu sama dengan harga MY * 3000 (h
   const myEnv = loadBahasaFull({ km_kode_warung: 'KM-MY1', 'negara_KM-MY1': JSON.stringify({ negara: 'MY' }) });
 
   for (const [rm, rpStr, rmStr] of [
-    [29, 'Rp 87.000', 'RM 29'],
-    [59, 'Rp 177.000', 'RM 59'],
-    [99, 'Rp 297.000', 'RM 99'],
-    [25, 'Rp 75.000', 'RM 25'],
-    [45, 'Rp 135.000', 'RM 45'],
-    [75, 'Rp 225.000', 'RM 75'],
-    [290, 'Rp 870.000', 'RM 290'],
-    [590, 'Rp 1.770.000', 'RM 590'],
-    [990, 'Rp 2.970.000', 'RM 990'],
+    [29, 'Rp87.000', 'RM 29'],
+    [59, 'Rp177.000', 'RM 59'],
+    [99, 'Rp297.000', 'RM 99'],
+    [25, 'Rp75.000', 'RM 25'],
+    [45, 'Rp135.000', 'RM 45'],
+    [75, 'Rp225.000', 'RM 75'],
+    [290, 'Rp870.000', 'RM 290'],
+    [590, 'Rp1.770.000', 'RM 590'],
+    [990, 'Rp2.970.000', 'RM 990'],
   ]) {
     assert.equal(idEnv.ctx.formatHargaAdmin(rm, 'ID'), rpStr);
     assert.equal(myEnv.ctx.formatHargaAdmin(rm, 'MY'), rmStr);
@@ -239,9 +239,9 @@ test('4F4.5 — Harga admin pada warung ID selalu sama dengan harga MY * 3000 (h
   // license.js tierLabel
   vm.runInNewContext(read('license.js'), idEnv.ctx, { filename: 'license.js' });
   vm.runInNewContext(read('license.js'), myEnv.ctx, { filename: 'license.js' });
-  assert.equal(idEnv.ctx.tierLabel('RM 29'), 'Starter (Rp 87.000)');
-  assert.equal(idEnv.ctx.tierLabel('RM 59'), 'Business (Rp 177.000)');
-  assert.equal(idEnv.ctx.tierLabel('RM 99'), 'Pro (Rp 297.000)');
+  assert.equal(idEnv.ctx.tierLabel('RM 29'), 'Starter (Rp87.000)');
+  assert.equal(idEnv.ctx.tierLabel('RM 59'), 'Business (Rp177.000)');
+  assert.equal(idEnv.ctx.tierLabel('RM 99'), 'Pro (Rp297.000)');
   assert.equal(myEnv.ctx.tierLabel('RM 29'), 'Starter (RM 29)');
   assert.equal(myEnv.ctx.tierLabel('RM 59'), 'Business (RM 59)');
   assert.equal(myEnv.ctx.tierLabel('RM 99'), 'Pro (RM 99)');
@@ -251,8 +251,8 @@ test('4F4.5 — Harga admin pada warung ID selalu sama dengan harga MY * 3000 (h
   const cabangFn = extractBalancedFunc(bosJs, 'renderCabangTierOptionsBos');
   const tzFn = extractBalancedFunc(bosJs, 'tzLabelShort');
   for (const [env, neg, mustHave, mustNotHave] of [
-    [idEnv, 'ID', ['Rp 87.000', 'Rp 75.000', 'Rp 177.000', 'Rp 135.000', 'Rp 297.000', 'Rp 225.000'], ['RM 29', 'RM 59', 'RM 99', 'RM 25', 'RM 45', 'RM 75']],
-    [myEnv, 'MY', ['RM 29', 'RM 25', 'RM 59', 'RM 45', 'RM 99', 'RM 75'], ['Rp 87.000', 'Rp 177.000', 'Rp 297.000']],
+    [idEnv, 'ID', ['Rp87.000', 'Rp75.000', 'Rp177.000', 'Rp135.000', 'Rp297.000', 'Rp225.000'], ['RM 29', 'RM 59', 'RM 99', 'RM 25', 'RM 45', 'RM 75']],
+    [myEnv, 'MY', ['RM 29', 'RM 25', 'RM 59', 'RM 45', 'RM 99', 'RM 75'], ['Rp87.000', 'Rp177.000', 'Rp297.000']],
   ]) {
     const sel = makeEl('inCabangTier');
     env.elements.set('inCabangTier', sel);
@@ -277,8 +277,8 @@ test('4F4.5 — Harga admin pada warung ID selalu sama dengan harga MY * 3000 (h
   idEnv.ctx.CURRENCY = 'IDR';
   idEnv.ctx.formatHargaDisplay = (rm) => idEnv.ctx.formatHargaAdmin(rm, 'ID');
   vm.runInNewContext(prpFn, idEnv.ctx);
-  assert.ok(idEnv.ctx.formatPaketDisplayCabang('RM 99 Bulanan', false).includes('Rp 297.000'));
-  assert.ok(idEnv.ctx.formatPaketDisplayCabang('Cabang RM 99 (Bulanan)', true).includes('Rp 225.000'));
+  assert.ok(idEnv.ctx.formatPaketDisplayCabang('RM 99 Bulanan', false).includes('Rp297.000'));
+  assert.ok(idEnv.ctx.formatPaketDisplayCabang('Cabang RM 99 (Bulanan)', true).includes('Rp225.000'));
   assert.ok(!idEnv.ctx.formatPaketDisplayCabang('RM 99 Bulanan', false).includes('RM'));
 
   // tambahan.html notices
@@ -293,11 +293,11 @@ test('4F4.5 — Harga admin pada warung ID selalu sama dengan harga MY * 3000 (h
   idEnv.elements.set('tierInfoBox', tierInfoBox);
   idEnv.ctx.TT = (k, fb) => (idEnv.ctx.KAMUS_KASIRMUDAH.id && idEnv.ctx.KAMUS_KASIRMUDAH.id[k]) || fb || k;
   vm.runInNewContext(`${tmbLblFn}\n${tmbFn}\nvar TIER_AKTIF='RM 99', PERIODE_AKTIF='bulanan', KATALOG_AKTIF_LOKAL=true, GROW_AKTIF_LOKAL=true;\nterapkanAturanTierTambahan('RM 99', 'bulanan', { katalog_aktif: true, grow_aktif: true });`, idEnv.ctx);
-  assert.ok(rm99Notice.textContent.includes('Rp 297.000'), `rm99Notice ID harus memuat Rp 297.000, dapat "${rm99Notice.textContent}"`);
+  assert.ok(rm99Notice.textContent.includes('Rp297.000'), `rm99Notice ID harus memuat Rp297.000, dapat "${rm99Notice.textContent}"`);
   assert.ok(!rm99Notice.textContent.includes('RM 99'), 'rm99Notice ID tidak boleh memuat RM 99');
-  assert.ok(katNotice.textContent.includes('Rp 177.000'), `katalogNotice ID harus memuat Rp 177.000, dapat "${katNotice.textContent}"`);
+  assert.ok(katNotice.textContent.includes('Rp177.000'), `katalogNotice ID harus memuat Rp177.000, dapat "${katNotice.textContent}"`);
   assert.ok(!katNotice.textContent.includes('RM 59'), 'katalogNotice ID tidak boleh memuat RM 59');
-  assert.ok(tierInfoBox.textContent.includes('Rp 297.000'), `tierInfoBox ID harus memuat Rp 297.000, dapat "${tierInfoBox.textContent}"`);
+  assert.ok(tierInfoBox.textContent.includes('Rp297.000'), `tierInfoBox ID harus memuat Rp297.000, dapat "${tierInfoBox.textContent}"`);
 });
 
 test('4F4.6 — Render kasir placeholders dan bos/kasir/menu tanpa kebocoran penanda negara sebelah', () => {

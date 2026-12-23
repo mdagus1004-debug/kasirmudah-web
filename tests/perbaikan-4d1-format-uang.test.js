@@ -104,7 +104,7 @@ function loadBahasaCoreSandbox(initialStorage = {}) {
     for (const lang of ['en', 'id', 'ms']) {
       lsId.setItem('bahasa_hp', lang);
       const out = ctxId.UANG(1500000);
-      assert.strictEqual(out, 'Rp 1.500.000', `Warung ID bahasa=${lang} harus tetap Rp 1.500.000, dapat: ${out}`);
+      assert.strictEqual(out, 'Rp1.500.000', `Warung ID bahasa=${lang} harus tetap Rp1.500.000, dapat: ${out}`);
     }
 
     const { ctx: ctxMy, ls: lsMy } = loadBahasaCoreSandbox({
@@ -129,7 +129,7 @@ function loadBahasaCoreSandbox(initialStorage = {}) {
       'mata_uang_sen_KM-OLD-ID1': '0',
     });
     assert.strictEqual(ctxRp.localeNegaraWarung('KM-OLD-ID1'), 'id-ID');
-    assert.strictEqual(ctxRp.UANG(1500000), 'Rp 1.500.000');
+    assert.strictEqual(ctxRp.UANG(1500000), 'Rp1.500.000');
 
     const { ctx: ctxIdr } = loadBahasaCoreSandbox({
       km_kode_warung: 'KM-OLD-ID2',
@@ -137,7 +137,7 @@ function loadBahasaCoreSandbox(initialStorage = {}) {
       'mata_uang_sen_KM-OLD-ID2': '0',
     });
     assert.strictEqual(ctxIdr.localeNegaraWarung('KM-OLD-ID2'), 'id-ID');
-    assert.strictEqual(ctxIdr.UANG(1500000), 'Rp 1.500.000');
+    assert.strictEqual(ctxIdr.UANG(1500000), 'Rp1.500.000');
     console.log('PASS TES 4: Negara kosong + mata uang Rp/IDR tetap memakai format id-ID');
   }
 
@@ -157,9 +157,9 @@ function loadBahasaCoreSandbox(initialStorage = {}) {
     const adminFnEnd = adminHtml.indexOf('function setPesan(');
     const adminCtx = vm.createContext({ Number, String, Math, Intl, console });
     vm.runInContext(adminHtml.slice(adminFnStart, adminFnEnd), adminCtx);
-    assert.strictEqual(adminCtx.fmtHargaAdmin(1500000, 'IDR'), 'Rp 1.500.000');
+    assert.strictEqual(adminCtx.fmtHargaAdmin(1500000, 'IDR'), 'Rp1.500.000');
     assert.strictEqual(adminCtx.fmtHargaAdmin(1500, 'MYR'), 'RM 1,500');
-    assert.strictEqual(adminCtx.fmtHargaAdmin(1500.5, 'MYR'), 'RM 1,500.5');
+    assert.strictEqual(adminCtx.fmtHargaAdmin(1500.5, 'MYR'), 'RM 1,500.50');
     assert.strictEqual(adminCtx.fmtAngkaAdmin(1500000, 'IDR'), '1.500.000');
     assert.strictEqual(adminCtx.fmtAngkaAdmin(1500.25, 'MYR'), '1,500.25');
 
@@ -169,9 +169,9 @@ function loadBahasaCoreSandbox(initialStorage = {}) {
     const bEnd = bayarJs.indexOf('function setMataUangAktif(');
     const bayarCtx = vm.createContext({ CURRENCY: 'MYR', IDR_MULTIPLIER: 3000, Number, String, Math, Intl, isNaN });
     vm.runInContext(bayarJs.slice(bStart, bEnd), bayarCtx);
-    assert.strictEqual(bayarCtx.formatHargaDisplay(500, 'IDR', 1500000), 'Rp 1.500.000');
+    assert.strictEqual(bayarCtx.formatHargaDisplay(500, 'IDR', 1500000), 'Rp1.500.000');
     assert.strictEqual(bayarCtx.formatHargaDisplay(1500, 'MYR'), 'RM 1,500');
-    assert.strictEqual(bayarCtx.formatHargaDisplay(1500.5, 'MYR'), 'RM 1,500.5');
+    assert.strictEqual(bayarCtx.formatHargaDisplay(1500.5, 'MYR'), 'RM 1,500.50');
 
     // bos.js: formatHargaGrowPayload & fmtUangCabang
     const bosJs = loadFile('bos.js');
@@ -185,10 +185,10 @@ function loadBahasaCoreSandbox(initialStorage = {}) {
       window: { localeNegaraWarung: () => 'id-ID' },
     });
     vm.runInContext(bosJs.slice(gStart, gEnd) + '\n' + bosJs.slice(cStart, cEnd), bosCtx);
-    assert.strictEqual(bosCtx.formatHargaGrowPayload(500, 1500000, 'IDR'), 'Rp 1.500.000');
+    assert.strictEqual(bosCtx.formatHargaGrowPayload(500, 1500000, 'IDR'), 'Rp1.500.000');
     assert.strictEqual(bosCtx.formatHargaGrowPayload(1500, null, 'MYR'), 'RM 1,500');
     assert.strictEqual(bosCtx.formatHargaGrowPayload(1500.5, null, 'MYR'), 'RM 1,500.50');
-    assert.strictEqual(bosCtx.fmtUangCabang(1500000, 'Rp', '0'), 'Rp 1.500.000');
+    assert.strictEqual(bosCtx.fmtUangCabang(1500000, 'Rp', '0'), 'Rp1.500.000');
     bosCtx.window.localeNegaraWarung = () => 'en-MY';
     assert.strictEqual(bosCtx.fmtUangCabang(1500, 'RM', '2'), 'RM 1,500.00');
 
@@ -203,7 +203,7 @@ function loadBahasaCoreSandbox(initialStorage = {}) {
       window: { localeNegaraWarung: () => 'id-ID' },
     });
     vm.runInContext(kasirJs.slice(ksStart, ksEnd), kasirCtx);
-    assert.strictEqual(kasirCtx.formatUangStruk(1500000, 'IDR'), 'Rp 1.500.000');
+    assert.strictEqual(kasirCtx.formatUangStruk(1500000, 'IDR'), 'Rp1.500.000');
     kasirCtx.window.localeNegaraWarung = () => 'en-MY';
     assert.strictEqual(kasirCtx.formatUangStruk(1500, 'MYR'), 'RM 1,500.00');
 
@@ -213,7 +213,7 @@ function loadBahasaCoreSandbox(initialStorage = {}) {
     const mEnd = menuHtml.indexOf('function isSafeHttpUrl(');
     const menuCtx = vm.createContext({ Number, String, Math, Intl, FM: (n) => 'FB ' + n });
     vm.runInContext(menuHtml.slice(mStart, mEnd), menuCtx);
-    assert.strictEqual(menuCtx.formatNominalCaraA(150000000, 'IDR'), 'Rp 1.500.000');
+    assert.strictEqual(menuCtx.formatNominalCaraA(150000000, 'IDR'), 'Rp1.500.000');
     assert.strictEqual(menuCtx.formatNominalCaraA(150000, 'MYR'), 'RM 1,500.00');
 
     // worker/pembayaran.mjs: formatNominalSingkat & pesan approve tidak hardcoded id-ID

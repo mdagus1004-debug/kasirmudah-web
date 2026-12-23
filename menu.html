@@ -253,7 +253,7 @@ async function apiKatalog(path, body, extraHeaders){
   return data;
 }
 function TT(k, fallback){ try{ if(typeof T === 'function'){ var v = T(k); if(v !== k) return v; } }catch(e){} return fallback || k; }
-function FM(n){ try{ if(typeof UANG==='function') return UANG(n); }catch(e){} var loc=(typeof window!=='undefined'&&typeof window.localeNegaraWarung==='function')?window.localeNegaraWarung(typeof KODE!=='undefined'?KODE:''):'en-MY'; var isId=loc==='id-ID'; var sim=isId?'Rp':'RM'; var des=isId?0:2; try{ return sim+' '+new Intl.NumberFormat(loc,{minimumFractionDigits:des,maximumFractionDigits:des}).format(Number(n)||0); }catch(e){ return sim+' '+(Number(n)||0); } }
+function FM(n){ try{ if(typeof window!=='undefined'&&typeof window.formatUang==='function') return window.formatUang(n); }catch(e){} try{ if(typeof UANG==='function') return UANG(n); }catch(e){} var loc=(typeof window!=='undefined'&&typeof window.localeNegaraWarung==='function')?window.localeNegaraWarung(typeof KODE!=='undefined'?KODE:''):'en-MY'; var isId=loc==='id-ID'; var num=Number(n)||0; var isNeg=num<0; var abs=Math.abs(num); var val=isId?Math.round(abs):(Math.round(abs*100)/100); var sim=isId?'Rp':'RM'; var sep=isId?'':' '; var des=isId?0:2; var sign=(isNeg&&val!==0)?'-':''; try{ return sign+sim+sep+new Intl.NumberFormat(loc,{minimumFractionDigits:des,maximumFractionDigits:des}).format(val); }catch(e){ return sign+sim+sep+(des===0?String(val):val.toFixed(des)); } }
 function esc(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 function escAttr(s){ return esc(String(s||'').replace(/\\/g,'\\\\').replace(/'/g,"\\'")); }
 let KODE = window.getKodeWarung ? window.getKodeWarung() : '';
@@ -325,11 +325,16 @@ function simpanDynPayRef(ref){
 function formatNominalCaraA(amountSen, currency){
   let val = (Number(amountSen) || 0) / 100;
   let cur = String(currency || '').toUpperCase();
+  if(typeof window !== 'undefined' && typeof window.formatUang === 'function'){
+    return window.formatUang(val, cur || undefined);
+  }
   if(cur === 'IDR'){
-    try{ return 'Rp ' + new Intl.NumberFormat('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(Math.round(val)); }catch(_){ return 'Rp ' + Math.round(val); }
+    let r = Math.round(val);
+    try{ return 'Rp' + new Intl.NumberFormat('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(r); }catch(_){ return 'Rp' + r; }
   }
   if(cur === 'MYR'){
-    try{ return 'RM ' + new Intl.NumberFormat('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(val); }catch(_){ return 'RM ' + val; }
+    let m = Math.round(val * 100) / 100;
+    try{ return 'RM ' + new Intl.NumberFormat('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(m); }catch(_){ return 'RM ' + m.toFixed(2); }
   }
   return FM(val);
 }
@@ -1259,7 +1264,7 @@ function mapStatusOrderKatalog(x){
   return { id:x.$id||x.id, meja:x.meja, menu:x.menu, menu_id:x.menu_id||'', qty:Math.max(1,toAngka(x.qty)||1), status:String(x.status||'').toLowerCase(), harga:toAngka(x.harga), catatan:meta.c||'', varian:meta.v||'', tipe:meta.tip||'dine', grup:meta.g||'' };
 }
 function isMenuHabis(m){ return !!(m && (m.habis || m.tersedia === false || Number(m.ditandai_habis) === 1)); }
-function toAngka(v){ if(v==null||v==='') return 0; let n=parseFloat(String(v).replace(/[^0-9.-]/g,'')); return isNaN(n)?0:n; }
+function toAngka(v){ if(typeof window!=='undefined'&&typeof window.parseUangInput==='function') return window.parseUangInput(v, typeof KODE!=='undefined'?KODE:''); if(v==null||v==='') return 0; let n=parseFloat(String(v).replace(/[^0-9.-]/g,'')); return isNaN(n)?0:n; }
 let _loadedOnceMenu = false;
 async function cekVersiMenuKatalog(){
   if(!KODE) return false;

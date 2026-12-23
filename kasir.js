@@ -21,30 +21,43 @@ async function apiPost(path, body, opts){
   return data;
 }
 function FM(n){
+  try{ if(typeof window !== 'undefined' && typeof window.formatUang === 'function') return window.formatUang(n); }catch(e){}
   try{ if(typeof UANG === 'function') return UANG(n); }catch(e){}
   let loc = (typeof window !== 'undefined' && typeof window.localeNegaraWarung === 'function') ? window.localeNegaraWarung(typeof KODE !== 'undefined' ? KODE : '') : 'en-MY';
   let isId = loc === 'id-ID';
+  let num = Number(n) || 0;
+  let isNeg = num < 0;
+  let abs = Math.abs(num);
+  let val = isId ? Math.round(abs) : (Math.round(abs * 100) / 100);
   let sim = isId ? 'Rp' : 'RM';
+  let sep = isId ? '' : ' ';
   let des = isId ? 0 : 2;
-  try{ return sim + ' ' + new Intl.NumberFormat(loc, { minimumFractionDigits:des, maximumFractionDigits:des }).format(Number(n)||0); }catch(e){ return sim + ' ' + (Number(n)||0); }
+  let sign = (isNeg && val !== 0) ? '-' : '';
+  try{ return sign + sim + sep + new Intl.NumberFormat(loc, { minimumFractionDigits:des, maximumFractionDigits:des }).format(val); }catch(e){ return sign + sim + sep + (des === 0 ? String(val) : val.toFixed(des)); }
 }
 function formatUangStruk(n, currencyCode){
   let code = String(currencyCode || '').trim().toUpperCase();
   if(!code) return FM(n);
+  if(typeof window !== 'undefined' && typeof window.formatUang === 'function'){
+    return window.formatUang(n, code);
+  }
   let num = Number(n) || 0;
+  let isNeg = num < 0;
+  let abs = Math.abs(num);
   let simbol = code;
   let decimals = 2;
-  if(code === 'MYR' || code === 'RM'){ simbol = 'RM'; decimals = 2; }
-  else if(code === 'IDR' || code === 'RP'){ simbol = 'Rp'; decimals = 0; }
-  else if(code === 'JPY' || code === 'VND' || code === 'KRW'){ decimals = 0; }
+  let sep = ' ';
   let loc = (typeof window !== 'undefined' && typeof window.localeNegaraWarung === 'function')
     ? window.localeNegaraWarung(typeof KODE !== 'undefined' ? KODE : '')
     : ((code === 'IDR' || code === 'RP') ? 'id-ID' : 'en-MY');
-  let abs = Math.abs(num);
+  if(code === 'MYR' || code === 'RM'){ simbol = 'RM'; decimals = 2; sep = ' '; loc = 'en-MY'; }
+  else if(code === 'IDR' || code === 'RP'){ simbol = 'Rp'; decimals = 0; sep = ''; loc = 'id-ID'; }
+  else if(code === 'JPY' || code === 'VND' || code === 'KRW'){ decimals = 0; }
+  let val = decimals === 0 ? Math.round(abs) : (Math.round(abs * 100) / 100);
   let fmt = '';
-  try{ fmt = new Intl.NumberFormat(loc, { minimumFractionDigits: decimals, maximumFractionDigits: decimals }).format(abs); }
-  catch(_){ fmt = abs.toLocaleString(loc, { minimumFractionDigits: decimals, maximumFractionDigits: decimals }); }
-  return (num < 0 ? '-' : '') + simbol + ' ' + fmt;
+  try{ fmt = new Intl.NumberFormat(loc, { minimumFractionDigits: decimals, maximumFractionDigits: decimals }).format(val); }
+  catch(_){ fmt = val.toLocaleString(loc, { minimumFractionDigits: decimals, maximumFractionDigits: decimals }); }
+  return ((isNeg && val !== 0) ? '-' : '') + simbol + sep + fmt;
 }
 function TT(k, fallback){ try{ if(typeof T === 'function'){ var v = T(k); if(v !== k) return v; } }catch(e){} return fallback || k; }
 function tzWarung(){ return typeof window.getTimezoneWarung === 'function' ? window.getTimezoneWarung(KODE) : 'Asia/Kuala_Lumpur'; }
@@ -232,6 +245,9 @@ async function cekPinKasir(){
 function esc(s){ return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
 function escAttr(s){ return esc(String(s || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\r/g, '\\r').replace(/\n/g, '\\n')); }
 function toAngka(v){
+  if(typeof window !== 'undefined' && typeof window.parseUangInput === 'function'){
+    return window.parseUangInput(v, typeof KODE !== 'undefined' ? KODE : '');
+  }
   if(v === null || v === undefined || v === '') return 0;
   if(typeof v === 'number') return isFinite(v) ? v : 0;
   let s = String(v).trim().replace(/[^0-9.,-]/g, '');
@@ -2903,7 +2919,7 @@ function renderKasir(){
     let campurStateMeja = bayarDipilih === 'Campur' ? hitungCampurState(s.campurRows, h.totalAkhir) : null;
     let lunasDisabled = (bayarDipilih === 'Campur' && (!campurStateMeja || !campurStateMeja.isPas)) ? ' disabled' : '';
     let bayarAreaHtml = bayarDipilih === 'Tunai'
-      ? `<label>${TT('uang_bayar','Uang Bayar')}</label><input id="mejaBayarInput_${idx}" type="number" min="0" step="any" placeholder="0" value="${s.bayar || ''}" oninput="setBayarMeja('${escAttr(meja)}',this.value,${idx})"><div class="row" style="margin-top:6px"><button class="btn-ghost" onclick="setBayarPas('${escAttr(meja)}',${idx})">${TT('pas','Pas')}</button><button class="btn-ghost" onclick="setBayarCepat('${escAttr(meja)}',${q1},${idx})">${q1Lbl}</button><button class="btn-ghost" onclick="setBayarCepat('${escAttr(meja)}',${q2},${idx})">${q2Lbl}</button></div><p id="mejaBayarInfo_${idx}" class="${kurang > 0 ? 'text-danger' : 'text-success'} num" style="font-weight:800;margin:8px 0 0">${s.bayar > 0 ? (kurang > 0 ? TT('kurang','Kurang') + ' ' + FM(kurang) : TT('kembalian','Kembalian') + ' ' + FM(kem)) : TT('isi_uang_bayar','Isi uang bayar dulu')}</p>`
+      ? `<label>${TT('uang_bayar','Uang Bayar')}</label><input id="mejaBayarInput_${idx}" type="text" inputmode="decimal" placeholder="0" value="${s.bayar || ''}" oninput="setBayarMeja('${escAttr(meja)}',this.value,${idx})"><div class="row" style="margin-top:6px"><button class="btn-ghost" onclick="setBayarPas('${escAttr(meja)}',${idx})">${TT('pas','Pas')}</button><button class="btn-ghost" onclick="setBayarCepat('${escAttr(meja)}',${q1},${idx})">${q1Lbl}</button><button class="btn-ghost" onclick="setBayarCepat('${escAttr(meja)}',${q2},${idx})">${q2Lbl}</button></div><p id="mejaBayarInfo_${idx}" class="${kurang > 0 ? 'text-danger' : 'text-success'} num" style="font-weight:800;margin:8px 0 0">${s.bayar > 0 ? (kurang > 0 ? TT('kurang','Kurang') + ' ' + FM(kurang) : TT('kembalian','Kembalian') + ' ' + FM(kem)) : TT('isi_uang_bayar','Isi uang bayar dulu')}</p>`
       : (bayarDipilih === 'Campur'
         ? renderCampurBlockHtml('meja', meja, s.campurRows, h.totalAkhir, idx)
         : `<p class="muted" style="margin:8px 0 0">${esc(bayarMap[bayarDipilih] || bayarDipilih)} - ${TT('tidak_perlu_kembalian','tidak perlu kembalian.')}</p>`);
@@ -2933,7 +2949,7 @@ function renderKasir(){
         itemsHtml +
         `<p class="num" style="margin:10px 0 2px"><b>${TT('subtotal','Subtotal')}: ${FM(h.subDiskon)}</b>${h.diskonMenu > 0 ? ` <span class="text-danger">(${TT('hemat_diskon','Hemat dari diskon menu')} ${FM(h.diskonMenu)})</span>` : ''}</p>` +
         `<p id="mejaRincian_${idx}" class="muted num" style="margin:2px 0">${esc(rincianLines.join(' • '))}</p>` +
-        `<label>${TT('diskon_tambahan','Diskon Tambahan - misal voucher')}</label><input data-meja-diskon="${escAttr(meja)}" type="number" min="0" step="any" placeholder="0" value="${s.diskon || ''}" oninput="setDiskonMeja('${escAttr(meja)}',this.value,${idx})">` +
+        `<label>${TT('diskon_tambahan','Diskon Tambahan - misal voucher')}</label><input data-meja-diskon="${escAttr(meja)}" type="text" inputmode="decimal" placeholder="0" value="${s.diskon || ''}" oninput="setDiskonMeja('${escAttr(meja)}',this.value,${idx})">` +
         `<div class="meja-kasir-total-row"><span>${TT('total','TOTAL')}</span><span id="mejaTotal_${idx}">${FM(h.totalAkhir)}</span></div>` +
         bayarAreaHtml +
         `<div class="row" style="margin-top:12px"><button id="btnLunas_${idx}" class="btn-green"${lunasDisabled} onclick="selesaiMeja('${escAttr(meja)}',${idx})">${TT('lunas','Lunas')}</button><button class="btn-ghost" onclick="lihatStruk('${escAttr(meja)}')">${TT('struk','Struk')}</button></div>` +

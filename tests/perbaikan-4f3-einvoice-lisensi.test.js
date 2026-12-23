@@ -421,7 +421,7 @@ async function run() {
     // ID
     const id = await runLisensi('KM-ID-LIS', 'ID', 'IDR');
     assert.strictEqual(id.ctx.CURRENCY, 'IDR');
-    assert.strictEqual(id.nodes[0].textContent, 'Rp 87.000');
+    assert.strictEqual(id.nodes[0].textContent, 'Rp87.000');
     assert.ok(id.byId.get('labelMataUangJumlah').textContent.includes('(Rp)'));
     assert.ok(!id.byId.get('labelMataUangJumlah').textContent.includes('RM'));
     assert.strictEqual(id.byId.get('qrPayImg').src, 'dana.png');

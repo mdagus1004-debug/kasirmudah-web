@@ -101,15 +101,18 @@ function hargaTampilan(hargaRm, mataUang){ // PERBAIKAN IDR: hitung harga tampil
   return rm; // PERBAIKAN IDR:
 } // PERBAIKAN IDR:
 
-function formatHargaDisplay(hargaRm, mataUang, hargaKonversi){ // PERBAIKAN IDR: format tampilan harga RM / Rp
+function formatHargaDisplay(hargaRm, mataUang, hargaKonversi){ // PERBAIKAN 4G: format harga lisensi lewat formatUang pusat
   var cur = String(mataUang || CURRENCY || '').toUpperCase(); // PERBAIKAN 4F3: netral bila negara belum diketahui
   if(cur !== 'IDR' && cur !== 'MYR') return '-'; // PERBAIKAN 4F3:
-  var lbl = cur === 'IDR' ? 'Rp' : 'RM'; // PERBAIKAN IDR:
   var val = (hargaKonversi !== undefined && hargaKonversi !== null && !isNaN(Number(hargaKonversi))) // PERBAIKAN IDR:
     ? Number(hargaKonversi) // PERBAIKAN IDR:
     : hargaTampilan(hargaRm, cur); // PERBAIKAN IDR:
-  if(cur === 'IDR') return lbl + ' ' + Math.round(val).toLocaleString('id-ID'); // PERBAIKAN IDR:
-  return lbl + ' ' + val.toLocaleString('en-MY', { minimumFractionDigits: 0, maximumFractionDigits: 2 }); // PERBAIKAN IDR:
+  if(typeof window !== 'undefined' && typeof window.formatUang === 'function'){
+    return window.formatUang(val, cur, { admin: true });
+  }
+  if(cur === 'IDR') return 'Rp' + Math.round(val).toLocaleString('id-ID'); // PERBAIKAN 4G: tanpa spasi setelah Rp
+  var minD = Number.isInteger(val) ? 0 : 2;
+  return 'RM ' + val.toLocaleString('en-MY', { minimumFractionDigits: minD, maximumFractionDigits: 2 }); // PERBAIKAN 4G: bulat tanpa sen
 } // PERBAIKAN IDR:
 
 function setMataUangAktif(cur){ // PERBAIKAN IDR: set status mata uang aktif

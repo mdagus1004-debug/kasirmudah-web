@@ -21,12 +21,19 @@ async function apiPost(path, body, opts){
   return data;
 }
 function FM(n){
+  try{ if(typeof window !== 'undefined' && typeof window.formatUang === 'function') return window.formatUang(n); }catch(e){}
   try{ if(typeof UANG === 'function') return UANG(n); }catch(e){}
   let loc = (typeof window !== 'undefined' && typeof window.localeNegaraWarung === 'function') ? window.localeNegaraWarung(typeof KODE !== 'undefined' ? KODE : '') : 'en-MY';
   let isId = loc === 'id-ID';
+  let num = Number(n) || 0;
+  let isNeg = num < 0;
+  let abs = Math.abs(num);
+  let val = isId ? Math.round(abs) : (Math.round(abs * 100) / 100);
   let sim = isId ? 'Rp' : 'RM';
+  let sep = isId ? '' : ' ';
   let des = isId ? 0 : 2;
-  try{ return sim + ' ' + new Intl.NumberFormat(loc, { minimumFractionDigits:des, maximumFractionDigits:des }).format(Number(n)||0); }catch(e){ return sim + ' ' + (Number(n)||0); }
+  let sign = (isNeg && val !== 0) ? '-' : '';
+  try{ return sign + sim + sep + new Intl.NumberFormat(loc, { minimumFractionDigits:des, maximumFractionDigits:des }).format(val); }catch(e){ return sign + sim + sep + (des === 0 ? String(val) : val.toFixed(des)); }
 }
 function TT(k, fallback){ try{ if(typeof T === 'function'){ var v = T(k); if(v !== k) return v; } }catch(e){} return fallback || k; }
 function tzWarung(){ return typeof window.getTimezoneWarung === 'function' ? window.getTimezoneWarung(KODE) : 'Asia/Kuala_Lumpur'; }
@@ -225,6 +232,9 @@ async function cekPinPelayan(){
 function esc(s){ return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
 function escAttr(s){ return esc(String(s || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\r/g, '\\r').replace(/\n/g, '\\n')); }
 function toAngka(v){
+  if(typeof window !== 'undefined' && typeof window.parseUangInput === 'function'){
+    return window.parseUangInput(v, typeof KODE !== 'undefined' ? KODE : '');
+  }
   if(v === null || v === undefined || v === '') return 0;
   if(typeof v === 'number') return isFinite(v) ? v : 0;
   let s = String(v).trim().replace(/[^0-9.,-]/g, '');

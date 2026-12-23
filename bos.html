@@ -512,7 +512,7 @@
         <div class="card">
           <h2><span>3. <span data-i18n="menu">Menu</span></span> <span class="tag" id="countMenu"></span></h2>
           <input id="inMenuNama" data-i18n-ph="nama_menu" placeholder="Nama Menu">
-          <div class="row" style="margin-top:8px"><input id="inMenuHarga" type="number" step="any" data-i18n-ph="harga_jual" placeholder="Harga Jual"><input id="inMenuModal" type="number" step="any" data-i18n-ph="modal" placeholder="Modal"></div>
+          <div class="row" style="margin-top:8px"><input id="inMenuHarga" type="text" inputmode="decimal" data-i18n-ph="harga_jual" placeholder="Harga Jual"><input id="inMenuModal" type="text" inputmode="decimal" data-i18n-ph="modal" placeholder="Modal"></div>
           <p id="infoModalResepAuto" class="muted hidden" style="font-size:12px;margin:4px 0 0" data-i18n="bos_info_modal_resep_auto">Modal menu resep dihitung otomatis dari rincian resep × harga bahan per satuan.</p>
           <div id="wrapCaraStok" style="margin-top:8px;padding:8px 10px;border:1px solid var(--border,#e8e2d9);border-radius:10px">
             <div class="muted" style="font-size:12px;margin-bottom:6px" data-i18n="pilih_cara_stok">Pilih cara hitung stok</div>
@@ -1564,7 +1564,7 @@
       </div>
       <div style="flex:1;min-width:140px">
         <label for="biayaJumlahInput" data-i18n="biaya_jumlah_lbl">Jumlah</label>
-        <input id="biayaJumlahInput" type="number" step="any" min="0" placeholder="0">
+        <input id="biayaJumlahInput" type="text" inputmode="decimal" placeholder="0">
       </div>
     </div>
     <label for="biayaKategoriSelect" style="margin-top:8px;display:block" data-i18n="biaya_kat_lbl">Kategori</label>
@@ -1731,7 +1731,19 @@ function tampilMataUangBos(){
   if(m.simbol && window.UANG){
     var sim=m.simbol, des=parseInt(m.sen||'2',10); if(!isFinite(des)||des<0) des=0;
     var kU=window.getKodeWarung ? String(window.getKodeWarung()||'').trim().toUpperCase() : '';
-    window.UANG=function(n){ var v=Number(n)||0; var loc='en-MY'; try{ if(typeof window.localeNegaraWarung==='function'){ loc=window.localeNegaraWarung(kU); }else{ var nr=(kU&&localStorage.getItem('negara_'+kU))||''; if(nr&&nr.charAt(0)==='{'){ try{ nr=(JSON.parse(nr)||{}).negara||''; }catch(_){ nr=''; } } nr=String(nr||'').trim().toUpperCase(); if(nr==='ID') loc='id-ID'; else if(nr==='MY') loc='en-MY'; else { var cu=String(sim||'').trim().toUpperCase(); loc=(cu==='IDR'||cu==='RP')?'id-ID':'en-MY'; } } }catch(_){ var c2=String(sim||'').trim().toUpperCase(); loc=(c2==='IDR'||c2==='RP')?'id-ID':'en-MY'; } try{ return sim+' '+new Intl.NumberFormat(loc,{minimumFractionDigits:des,maximumFractionDigits:des}).format(v); }catch(_){ return sim+' '+v; } };
+    var prevFmt = (typeof window.formatUang === 'function') ? window.formatUang : null;
+    window.UANG=function(n, negOv, opts){
+      if(prevFmt && prevFmt !== window.UANG){ return prevFmt(n, negOv !== undefined ? negOv : (kU || sim), opts); }
+      var v=Number(n)||0, isNeg=v<0, abs=Math.abs(v), loc='en-MY';
+      try{ if(typeof window.localeNegaraWarung==='function'){ loc=window.localeNegaraWarung(kU); }else{ var nr=(kU&&localStorage.getItem('negara_'+kU))||''; if(nr&&nr.charAt(0)==='{'){ try{ nr=(JSON.parse(nr)||{}).negara||''; }catch(_){ nr=''; } } nr=String(nr||'').trim().toUpperCase(); if(nr==='ID') loc='id-ID'; else if(nr==='MY') loc='en-MY'; else { var cu=String(sim||'').trim().toUpperCase(); loc=(cu==='IDR'||cu==='RP')?'id-ID':'en-MY'; } } }catch(_){ var c2=String(sim||'').trim().toUpperCase(); loc=(c2==='IDR'||c2==='RP')?'id-ID':'en-MY'; }
+      var isId = (loc === 'id-ID' || String(sim).toUpperCase() === 'RP' || String(sim).toUpperCase() === 'IDR');
+      var useSim = isId ? 'Rp' : (String(sim).toUpperCase() === 'MYR' ? 'RM' : sim);
+      var useDes = isId ? 0 : (String(useSim).toUpperCase() === 'RM' ? 2 : des);
+      var sep = isId ? '' : ' ';
+      var val = isId ? Math.round(abs) : (Math.round(abs * 100) / 100);
+      var sign = (isNeg && val !== 0) ? '-' : '';
+      try{ return sign + useSim + sep + new Intl.NumberFormat(loc,{minimumFractionDigits:useDes,maximumFractionDigits:useDes}).format(val); }catch(_){ return sign + useSim + sep + val; }
+    };
     window.formatUang=window.UANG;
   }
 }
