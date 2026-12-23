@@ -8495,7 +8495,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           ? ('Cabang ' + tierReq + ' (' + (periodeReq === 'tahunan' ? 'Tahunan' : 'Bulanan') + ')')
           : (tierReq + ' (' + (periodeReq === 'tahunan' ? 'Tahunan' : 'Bulanan') + ')');
         const hargaPaket = isCabang ? getCabangPriceRm(tierReq, periodeReq) : getPerpanjangPriceRm(tierReq, periodeReq);
-        const emailPembeli = String(body?.email_pembeli || lis.email_pembeli || '').trim().toLowerCase();
+        const emailPembeli = String(lis.email_pembeli || '').trim().toLowerCase();
         const tz = await getShopTimezone(env, kode);
         const currency = await getShopCurrency(env, kode); // PERBAIKAN IDR: deteksi mata uang toko dari settings tz_KODE (default MYR)
         const hargaTampilan = currency === 'IDR' ? convertPriceToIdr(hargaPaket) : hargaPaket; // PERBAIKAN IDR: hitung harga tampilan IDR/MYR
@@ -8590,13 +8590,27 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         if (!elig.ok) {
           return json({ ok: false, error: elig.error }, elig.status);
         }
-        const emailPembeli = String(body?.email_pembeli || lis.email_pembeli || '').trim().toLowerCase();
+        const emailPembeli = String(lis.email_pembeli || '').trim().toLowerCase();
         const hargaRm = ADDON_PRICES_RM[jenisAddon];
-        const paketRaw = String(body?.paket || '').trim();
-        const paketFinal = paketRaw || ('Tambah ' + jenisAddon + ' (RM ' + hargaRm + '/bln)');
-        // Server menghitung sendiri kuota lama & delta resmi (nilai jumlah_lama/jumlah_baru klien diabaikan).
+        // Server menghitung sendiri kuota lama, delta resmi & label paket (body.paket/email_pembeli/jumlah_* diabaikan).
         const isQuotaAddon = QUOTA_ADDONS.has(jenisAddon);
         const packDelta = isQuotaAddon ? getAddonPackDelta(jenisAddon) : 0;
+        const addonLabelMap = {
+          pelayan: 'Pelayan',
+          kasir: 'Kasir',
+          dapur: 'Dapur',
+          meja: 'Meja',
+          menu: 'Menu',
+          katalog: 'Katalog Online',
+          laporan: 'Laporan Lengkap',
+          backup: 'Backup Cloud',
+          offline: 'Mode Offline',
+          grow: 'Grow',
+        };
+        const addonLabel = addonLabelMap[jenisAddon] || jenisAddon;
+        const paketFinal = isQuotaAddon
+          ? ('Tambah +' + packDelta + ' ' + addonLabel + ' (RM ' + hargaRm + '/bln)')
+          : ('Fitur ' + addonLabel + ' (RM ' + hargaRm + '/bln)');
         const quotaColName = jenisAddon === 'pelayan' ? 'max_pelayan'
           : (jenisAddon === 'kasir' ? 'max_kasir'
             : (jenisAddon === 'dapur' ? 'max_dapur'
@@ -8725,11 +8739,14 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const rawTgl = String(body?.tanggal_bayar || '').trim();
         const tanggalBayar = /^\d{4}-\d{2}-\d{2}$/.test(rawTgl) ? rawTgl : formatYmdInTz(new Date(), await getShopTimezone(env, kode));
         const now = new Date().toISOString();
-        await d1Run(
+        const claimRes = await d1Run(
           env,
-          'UPDATE ' + table + ' SET status = ?, tanggal_bayar = ?, updated_at = ? WHERE id = ?',
-          [PAYMENT_STATUS.WAITING_VERIFICATION, tanggalBayar, now, reqId]
+          'UPDATE ' + table + ' SET status = ?, tanggal_bayar = ?, updated_at = ? WHERE id = ? AND status = ?',
+          [PAYMENT_STATUS.WAITING_VERIFICATION, tanggalBayar, now, reqId, PAYMENT_STATUS.WAITING_PAYMENT]
         );
+        if ((Number(claimRes && claimRes.meta && claimRes.meta.changes) || 0) === 0) {
+          return json({ ok: false, error: 'Pesanan sudah berubah status dan bukti tidak dapat dikirim lagi.' }, 409);
+        }
         const nextMeta = {
           ...(meta || { reqId, type, kode_warung: kode, paket: reqRow.paket, harga_paket: 0 }),
           status: PAYMENT_STATUS.WAITING_VERIFICATION,

@@ -599,6 +599,24 @@ function makeMockD1(initialTables = {}) {
       rows.push(row);
       return { results: [], meta: { changes: 1 } };
     }
+    m = q.match(/^UPDATE\s+settings\s+SET\s+value\s*=\s*\?,\s*updated_at\s*=\s*\?\s+WHERE\s+"?key"?\s*=\s*\?\s+AND\s+EXISTS\s*\(\s*SELECT\s+1\s+FROM\s+([a-zA-Z0-9_]+)\s+WHERE\s+id\s*=\s*\?\s+AND\s+status\s*=\s*\?\s*\)$/i);
+    if (m) {
+      const refRows = tables[m[1]];
+      if (!refRows) throw new Error('no such table: ' + m[1]);
+      const [val, updAt, keyVal, refId, refStatus] = params;
+      const okExists = refRows.some((r) => r.id === refId && r.status === refStatus);
+      let changes = 0;
+      if (okExists) {
+        for (const row of tables.settings) {
+          if (row.key === keyVal) {
+            row.value = val;
+            row.updated_at = updAt;
+            changes++;
+          }
+        }
+      }
+      return { results: [], meta: { changes } };
+    }
     m = q.match(/^UPDATE\s+([a-zA-Z0-9_]+)\s+SET\s+(.+?)\s+WHERE\s+(.+)$/i);
     if (m) {
       const rows = tables[m[1]];

@@ -25,6 +25,9 @@ import {
   getOrderExpectedAmount,
   approvePerpanjangOrder,
   approveAddonOrder,
+  cancelPendingPaymentOrder,
+  markPaymentFinalVerified,
+  revokeAutoApprovedOrder,
   evaluasiResitOtomatis,
 } from '../worker/pembayaran.mjs';
 import { formatYmdInTz, addDaysYmd, KURS_RM_RP } from '../worker/helpers.mjs';
@@ -33,7 +36,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
 const VALID_TINY_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
 
-function makeSqliteD1(sqlite) {
+function makeSqliteD1(sqlite, hooks = {}) {
   function makeStmt(sql, params = []) {
     return {
       _sql: sql,
@@ -49,11 +52,17 @@ function makeSqliteD1(sqlite) {
       async first(colName) {
         const stmt = sqlite.prepare(sql);
         const row = stmt.get(...params);
+        if (hooks && typeof hooks.afterFirst === 'function') {
+          await hooks.afterFirst(sql, params);
+        }
         if (!row) return null;
         if (colName !== undefined) return row[colName];
         return row;
       },
       async run() {
+        if (hooks && typeof hooks.beforeRun === 'function') {
+          await hooks.beforeRun(sql, params);
+        }
         const stmt = sqlite.prepare(sql);
         const info = stmt.run(...params);
         return {
@@ -165,16 +174,17 @@ function createFetchMock({ aiReceiptProvider, telegramCalls }) {
   };
 }
 
-async function setupEnv(getAiReceipt) {
+async function setupEnv(getAiReceipt, hooks = {}) {
   const sqlite = new DatabaseSync(':memory:');
   sqlite.exec(fs.readFileSync(path.join(ROOT, 'schema.sql'), 'utf8'));
   const env = {
-    DB: makeSqliteD1(sqlite),
+    DB: makeSqliteD1(sqlite, hooks),
     ADMIN_KV: makeMockKv(),
     ADMIN_PASSWORD: 'test-admin-password',
     AI: {
       async run() {
         const receipt = typeof getAiReceipt === 'function' ? getAiReceipt() : null;
+        if (receipt && receipt.__throwError) throw new Error(receipt.__throwError);
         return { response: JSON.stringify(receipt) };
       },
     },
@@ -218,7 +228,7 @@ async function seedLicense(sqlite, {
   sqlite.prepare(`
     INSERT INTO settings (id, "key", value, created_at, updated_at)
     VALUES (?, ?, ?, ?, ?)
-  `).run('set_cur_' + kode, 'mata_uang_' + kode, JSON.stringify({ code: mataUang, symbol: sym, terkunci: true }), now, now);
+  `).run('set_cur_' + kode, 'mata_uang_' + kode, JSON.stringify({ simbol: sym, kode: mataUang, sen: mataUang === 'IDR' ? '0' : '2', terkunci: true }), now, now);
   sqlite.prepare(`
     INSERT INTO settings (id, "key", value, created_at, updated_at)
     VALUES (?, ?, ?, ?, ?)
@@ -274,7 +284,8 @@ async function run() {
   globalThis.fetch = createFetchMock({ aiReceiptProvider: () => aiReceipt, telegramCalls });
 
   try {
-    const { sqlite, env } = await setupEnv(() => aiReceipt);
+    const dbHooks = {};
+    const { sqlite, env } = await setupEnv(() => aiReceipt, dbHooks);
     const pinHash = await hashPin('1234');
     const todayMy = formatYmdInTz(new Date(), 'Asia/Kuala_Lumpur');
 
@@ -721,7 +732,242 @@ async function run() {
       assert.ok(adminHtml.includes('BAYAR_BATAL') && adminHtml.includes('BAYAR_VERIFIKASI_AKHIR') && adminHtml.includes('BAYAR_BALIK_OTOMATIS'));
     });
 
-    console.log(`HASIL paket-bayar-aman: ${passed}/8 lulus`);
+    // 9. Beli addon kuota lalu perpanjang tier sama -> kuota addon tetap
+    await test('9. Perpanjang tier sama mempertahankan kuota addon (tidak terhapus)', async () => {
+      await seedLicense(sqlite, { kode: 'BA01', nama: 'Warung BA01', tier: 'RM 29', periode: 'bulanan', sampai: addDaysYmd(todayMy, 10), negara: 'MY', mataUang: 'MYR', pinBosHash: pinHash });
+      const tokBA01 = await loginBos(env, 'BA01');
+      const baseKasir = (await getLicenseRow(sqlite, 'BA01')).max_kasir;
+
+      const rAdd = await reqJson(env, 'POST', '/api/addon/request', { kode_warung: 'BA01', jenis_addon: 'kasir' }, { 'X-Shop-Token': tokBA01 });
+      assert.equal(rAdd.status, 200);
+      await reqJson(env, 'POST', '/api/payment/submit-proof', { type: 'addon', reqId: rAdd.data.row.id, kode_warung: 'BA01', jumlah_dibayar: 15, tanggal_bayar: todayMy, bukti_bayar: VALID_TINY_PNG }, { 'X-Shop-Token': tokBA01 });
+      const appAdd = await reqJson(env, 'POST', '/api/admin/addon/approve', { rowId: rAdd.data.row.id }, adminHdr);
+      assert.equal(appAdd.status, 200);
+      assert.equal((await getLicenseRow(sqlite, 'BA01')).max_kasir, baseKasir + 1);
+
+      const rRen = await reqJson(env, 'POST', '/api/perpanjang/request', { kode_warung: 'BA01', paket: 'RM 29 (Bulanan)', tier: 'RM 29', periode: 'bulanan' }, { 'X-Shop-Token': tokBA01 });
+      assert.equal(rRen.status, 200);
+      await reqJson(env, 'POST', '/api/payment/submit-proof', { type: 'perpanjang', reqId: rRen.data.row.id, kode_warung: 'BA01', jumlah_dibayar: 29, tanggal_bayar: todayMy, bukti_bayar: VALID_TINY_PNG }, { 'X-Shop-Token': tokBA01 });
+      const appRen = await reqJson(env, 'POST', '/api/admin/perpanjang/approve', { reqId: rRen.data.row.id, kode: 'BA01' }, adminHdr);
+      assert.equal(appRen.status, 200);
+      assert.equal((await getLicenseRow(sqlite, 'BA01')).max_kasir, baseKasir + 1, 'Kuota addon kasir wajib tetap sesudah perpanjang RM 29');
+    });
+
+    // 10. Naik tier -> beli addon -> matikan naik tier: addon tetap, tier dan kuota bawaan kembali
+    await test('10. Matikan naik tier mengurangi selisih sehingga addon sesudah naik tier tetap utuh', async () => {
+      await seedLicense(sqlite, { kode: 'BA02', nama: 'Warung BA02', tier: 'RM 29', periode: 'bulanan', sampai: addDaysYmd(todayMy, 10), negara: 'MY', mataUang: 'MYR', pinBosHash: pinHash });
+      const tokBA02 = await loginBos(env, 'BA02');
+      const before = await getLicenseRow(sqlite, 'BA02');
+
+      const rUp = await reqJson(env, 'POST', '/api/perpanjang/request', { kode_warung: 'BA02', paket: 'RM 59 (Bulanan)', tier: 'RM 59', periode: 'bulanan' }, { 'X-Shop-Token': tokBA02 });
+      const upId = rUp.data.row.id;
+      await reqJson(env, 'POST', '/api/payment/submit-proof', { type: 'perpanjang', reqId: upId, kode_warung: 'BA02', jumlah_dibayar: 59, tanggal_bayar: todayMy, bukti_bayar: VALID_TINY_PNG }, { 'X-Shop-Token': tokBA02 });
+      aiReceipt = { nominal: 59, mata_uang: 'RM', tanggal: todayMy, penerima: 'HAFIS MUHAMMAD', nomor_rujukan: 'REF-BA02-UP', pengirim: 'A', status_transaksi: 'berjaya', yakin: true };
+      const evUp = await evaluasiResitOtomatis(env, { type: 'perpanjang', reqId: upId, dataUrlGambar: VALID_TINY_PNG });
+      assert.equal(evUp.keputusan, 'lulus_otomatis');
+      assert.equal((await getLicenseRow(sqlite, 'BA02')).max_kasir, 2);
+
+      // Beli addon kasir (+1 -> 3) & katalog sesudah naik tier ke RM 59
+      const rKas = await reqJson(env, 'POST', '/api/addon/request', { kode_warung: 'BA02', jenis_addon: 'kasir' }, { 'X-Shop-Token': tokBA02 });
+      await reqJson(env, 'POST', '/api/payment/submit-proof', { type: 'addon', reqId: rKas.data.row.id, kode_warung: 'BA02', jumlah_dibayar: 15, tanggal_bayar: todayMy, bukti_bayar: VALID_TINY_PNG }, { 'X-Shop-Token': tokBA02 });
+      assert.equal((await reqJson(env, 'POST', '/api/admin/addon/approve', { rowId: rKas.data.row.id }, adminHdr)).status, 200);
+      const rKat = await reqJson(env, 'POST', '/api/addon/request', { kode_warung: 'BA02', jenis_addon: 'katalog' }, { 'X-Shop-Token': tokBA02 });
+      await reqJson(env, 'POST', '/api/payment/submit-proof', { type: 'addon', reqId: rKat.data.row.id, kode_warung: 'BA02', jumlah_dibayar: 25, tanggal_bayar: todayMy, bukti_bayar: VALID_TINY_PNG }, { 'X-Shop-Token': tokBA02 });
+      assert.equal((await reqJson(env, 'POST', '/api/admin/addon/approve', { rowId: rKat.data.row.id }, adminHdr)).status, 200);
+      assert.equal((await getLicenseRow(sqlite, 'BA02')).max_kasir, 3);
+      assert.equal((await getLicenseRow(sqlite, 'BA02')).katalog, 1);
+
+      // Matikan naik tier -> tier kembali RM 29, max_kasir = 2 (1 bawaan + 1 addon), max_meja = 15, katalog terpisah tetap 1
+      const revUp = await reqJson(env, 'POST', '/api/admin/payment/revoke', { type: 'perpanjang', reqId: upId, alasan: 'Bukti palsu' }, adminHdr);
+      assert.equal(revUp.status, 200);
+      const after = await getLicenseRow(sqlite, 'BA02');
+      assert.equal(after.tier, 'RM 29');
+      assert.equal(after.max_kasir, 2, 'Addon kasir sesudah naik tier wajib tetap utuh');
+      assert.equal(after.max_meja, 15, 'Kuota bawaan meja kembali ke RM 29');
+      assert.equal(after.katalog, 1, 'Katalog yang dibeli terpisah tidak boleh ikut dimatikan');
+      assert.equal(after.sampai_tanggal, before.sampai_tanggal);
+    });
+
+    // 11. Batal lalu submit-proof -> 409, AI tidak jalan; submit-proof lalu batal -> tetap 409
+    await test('11. Balapan batal vs submit-proof aman di kedua arah (409, pesanan batal tidak hidup lagi)', async () => {
+      await seedLicense(sqlite, { kode: 'BA03', nama: 'Warung BA03', tier: 'RM 29', periode: 'bulanan', sampai: addDaysYmd(todayMy, 10), negara: 'MY', mataUang: 'MYR', pinBosHash: pinHash });
+      const tokBA03 = await loginBos(env, 'BA03');
+
+      // A. Batal selesai tepat sebelum UPDATE submit-proof
+      const r1 = await reqJson(env, 'POST', '/api/perpanjang/request', { kode_warung: 'BA03', paket: 'RM 29 (Bulanan)', tier: 'RM 29', periode: 'bulanan' }, { 'X-Shop-Token': tokBA03 });
+      const id1 = r1.data.row.id;
+      let fired = false;
+      telegramCalls.length = 0;
+      dbHooks.beforeRun = async (sql) => {
+        if (!fired && sql.includes('UPDATE perpanjang_requests SET status = ?, tanggal_bayar = ?')) {
+          fired = true;
+          await cancelPendingPaymentOrder(env, { type: 'perpanjang', reqId: id1, kode: 'BA03', oleh: 'bos', isAdmin: false });
+        }
+      };
+      const spRes = await reqJson(env, 'POST', '/api/payment/submit-proof', { type: 'perpanjang', reqId: id1, kode_warung: 'BA03', jumlah_dibayar: 29, tanggal_bayar: todayMy, bukti_bayar: VALID_TINY_PNG }, { 'X-Shop-Token': tokBA03 });
+      dbHooks.beforeRun = null;
+      assert.equal(spRes.status, 409, 'Submit-proof sesudah batal wajib 409');
+      const row1 = sqlite.prepare('SELECT status FROM perpanjang_requests WHERE id = ?').get(id1);
+      const meta1 = await getPaymentMeta(env, 'perpanjang', id1);
+      assert.equal(row1.status, 'Dibatalkan');
+      assert.equal(meta1.status, 'Dibatalkan');
+      assert.equal(Boolean(meta1.bukti_bayar), false);
+      assert.equal(telegramCalls.length, 0, 'Evaluasi AI tidak boleh jalan untuk pesanan batal');
+
+      // B. Submit-proof lalu batal -> tetap 409
+      const r2 = await reqJson(env, 'POST', '/api/perpanjang/request', { kode_warung: 'BA03', paket: 'RM 29 (Bulanan)', tier: 'RM 29', periode: 'bulanan' }, { 'X-Shop-Token': tokBA03 });
+      const id2 = r2.data.row.id;
+      const sp2 = await reqJson(env, 'POST', '/api/payment/submit-proof', { type: 'perpanjang', reqId: id2, kode_warung: 'BA03', jumlah_dibayar: 29, tanggal_bayar: todayMy, bukti_bayar: VALID_TINY_PNG }, { 'X-Shop-Token': tokBA03 });
+      assert.equal(sp2.status, 200);
+      const c2 = await reqJson(env, 'POST', '/api/payment/cancel', { type: 'perpanjang', reqId: id2, kode_warung: 'BA03' }, { 'X-Shop-Token': tokBA03 });
+      assert.equal(c2.status, 409);
+      await reqJson(env, 'POST', '/api/admin/perpanjang/tolak', { reqId: id2, alasan: 'Bersih tes' }, adminHdr);
+    });
+
+    // 12. Verifikasi akhir bersamaan matikan -> status akhir satu, panel dan SQL sama
+    await test('12. Verifikasi akhir bersamaan matikan menjaga SQL dan metadata tetap sama', async () => {
+      await seedLicense(sqlite, { kode: 'BA04', nama: 'Warung BA04', tier: 'RM 29', periode: 'bulanan', sampai: addDaysYmd(todayMy, 10), negara: 'MY', mataUang: 'MYR', pinBosHash: pinHash });
+      const tokBA04 = await loginBos(env, 'BA04');
+      const r = await reqJson(env, 'POST', '/api/perpanjang/request', { kode_warung: 'BA04', paket: 'RM 29 (Bulanan)', tier: 'RM 29', periode: 'bulanan' }, { 'X-Shop-Token': tokBA04 });
+      const pid = r.data.row.id;
+      await reqJson(env, 'POST', '/api/payment/submit-proof', { type: 'perpanjang', reqId: pid, kode_warung: 'BA04', jumlah_dibayar: 29, tanggal_bayar: todayMy, bukti_bayar: VALID_TINY_PNG }, { 'X-Shop-Token': tokBA04 });
+      aiReceipt = { nominal: 29, mata_uang: 'RM', tanggal: todayMy, penerima: 'HAFIS MUHAMMAD', nomor_rujukan: 'REF-BA04-RACE', pengirim: 'A', status_transaksi: 'berjaya', yakin: true };
+      await evaluasiResitOtomatis(env, { type: 'perpanjang', reqId: pid, dataUrlGambar: VALID_TINY_PNG });
+
+      let injected = false;
+      dbHooks.afterFirst = async (sql, params) => {
+        if (!injected && sql.includes('FROM settings') && params && params[0] === 'pay_meta_perpanjang_' + pid) {
+          injected = true;
+          dbHooks.afterFirst = null;
+          await revokeAutoApprovedOrder(env, { type: 'perpanjang', reqId: pid, alasan: 'Palsu saat balapan', oleh: 'Admin (Telegram)' });
+        }
+      };
+      const vfRes = await markPaymentFinalVerified(env, { type: 'perpanjang', reqId: pid, oleh: 'Admin' });
+      dbHooks.afterFirst = null;
+      assert.equal(vfRes.ok, false);
+      assert.equal(vfRes.status, 409);
+
+      const dbRow = sqlite.prepare('SELECT status FROM perpanjang_requests WHERE id = ?').get(pid);
+      const metaAfter = await getPaymentMeta(env, 'perpanjang', pid);
+      assert.equal(dbRow.status, 'Ditolak');
+      assert.equal(metaAfter.status, 'Ditolak');
+      assert.equal(metaAfter.verifikasi_akhir_status, 'dibatalkan');
+      assert.equal(metaAfter.dibatalkan_dari_otomatis, true);
+    });
+
+    // 13. AI gagal sesudah admin approve manual -> pesanan tetap Aktif & tidak ditimpa
+    await test('13. AI gagal sesudah admin approve manual tidak menimpa meta atau status Aktif', async () => {
+      await seedLicense(sqlite, { kode: 'BA05', nama: 'Warung BA05', tier: 'RM 29', periode: 'bulanan', sampai: addDaysYmd(todayMy, 10), negara: 'MY', mataUang: 'MYR', pinBosHash: pinHash });
+      const tokBA05 = await loginBos(env, 'BA05');
+      const r = await reqJson(env, 'POST', '/api/perpanjang/request', { kode_warung: 'BA05', paket: 'RM 29 (Bulanan)', tier: 'RM 29', periode: 'bulanan' }, { 'X-Shop-Token': tokBA05 });
+      const pid = r.data.row.id;
+      const origAiRun = env.AI.run;
+      const waitTasks = [];
+      let adminApproved = false;
+      telegramCalls.length = 0;
+      env.AI.run = async () => {
+        await approvePerpanjangOrder(env, { reqId: pid, kode: 'BA05', oleh: 'Admin' });
+        adminApproved = true;
+        throw new Error('timeout');
+      };
+      const spRes = await worker.fetch(
+        new Request('http://local/api/payment/submit-proof', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Shop-Token': tokBA05 },
+          body: JSON.stringify({ type: 'perpanjang', reqId: pid, kode_warung: 'BA05', jumlah_dibayar: 29, tanggal_bayar: todayMy, bukti_bayar: VALID_TINY_PNG }),
+        }),
+        env,
+        { waitUntil: (p) => waitTasks.push(p) }
+      );
+      assert.equal(spRes.status, 200);
+      await Promise.all(waitTasks);
+      env.AI.run = origAiRun;
+
+      assert.equal(adminApproved, true);
+      const dbRow = sqlite.prepare('SELECT status FROM perpanjang_requests WHERE id = ?').get(pid);
+      const metaAfter = await getPaymentMeta(env, 'perpanjang', pid);
+      assert.equal(dbRow.status, 'Aktif');
+      assert.equal(metaAfter.status, 'Aktif');
+      assert.equal(metaAfter.verifikasi_akhir_status, 'sudah');
+      assert.notEqual(metaAfter.ai_status, 'perlu_keputusan_admin');
+      assert.equal(telegramCalls.length, 0, 'Tidak boleh kirim notif perlu keputusan manual untuk pesanan sudah Aktif');
+    });
+
+    // 14. body.paket dan body.email_pembeli karangan tidak masuk DB, audit log, atau Telegram
+    await test('14. body.paket dan body.email_pembeli karangan diabaikan dari DB, log, dan Telegram', async () => {
+      await seedLicense(sqlite, { kode: 'BA06', nama: 'Warung BA06', email: 'asli@warung.test', tier: 'RM 59', periode: 'bulanan', sampai: addDaysYmd(todayMy, 10), negara: 'MY', mataUang: 'MYR', pinBosHash: pinHash });
+      const tokBA06 = await loginBos(env, 'BA06');
+      const fakePaket = 'RM 99 Tahunan LUNAS PALSU';
+      const fakeEmail = 'hacker@evil.test';
+
+      const rPerp = await reqJson(env, 'POST', '/api/perpanjang/request', {
+        kode_warung: 'BA06',
+        paket: fakePaket,
+        tier: 'RM 29',
+        periode: 'bulanan',
+        email_pembeli: fakeEmail,
+      }, { 'X-Shop-Token': tokBA06 });
+      assert.equal(rPerp.status, 200);
+      assert.equal(rPerp.data.row.email_pembeli, 'asli@warung.test');
+      assert.ok(!String(rPerp.data.row.paket).includes('PALSU'));
+
+      const rAdd = await reqJson(env, 'POST', '/api/addon/request', {
+        kode_warung: 'BA06',
+        jenis_addon: 'meja',
+        paket: fakePaket,
+        email_pembeli: fakeEmail,
+      }, { 'X-Shop-Token': tokBA06 });
+      assert.equal(rAdd.status, 200);
+      assert.equal(rAdd.data.row.email_pembeli, 'asli@warung.test');
+      assert.equal(rAdd.data.row.paket, 'Tambah +15 Meja (RM 10/bln)');
+
+      telegramCalls.length = 0;
+      aiReceipt = { nominal: 10, mata_uang: 'RM', tanggal: todayMy, penerima: 'HAFIS MUHAMMAD', nomor_rujukan: 'REF-BA06-LBL', pengirim: 'A', status_transaksi: 'berjaya', yakin: true };
+      const waitTasks14 = [];
+      const spAdd = await worker.fetch(
+        new Request('http://local/api/payment/submit-proof', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Shop-Token': tokBA06 },
+          body: JSON.stringify({ type: 'addon', reqId: rAdd.data.row.id, kode_warung: 'BA06', jumlah_dibayar: 10, tanggal_bayar: todayMy, bukti_bayar: VALID_TINY_PNG }),
+        }),
+        env,
+        { waitUntil: (p) => waitTasks14.push(p) }
+      );
+      assert.equal(spAdd.status, 200);
+      await Promise.all(waitTasks14);
+
+      const tgTxt = telegramCalls.map((c) => c.body.text || '').join('\n');
+      assert.ok(tgTxt.includes('Tambah +15 Meja (RM 10/bln)'));
+      assert.ok(!tgTxt.includes('PALSU') && !tgTxt.includes(fakeEmail));
+      const logs = await getPaymentLogs(env, 'BA06', adminHdr);
+      const allLogsTxt = JSON.stringify(logs);
+      assert.ok(!allLogsTxt.includes('PALSU') && !allLogsTxt.includes(fakeEmail));
+    });
+
+    // 15. Revoke addon saat kolom di bawah bawaan tier -> hasil tidak di bawah bawaan tier
+    await test('15. Revoke addon kuota membatasi bawah pada kuota bawaan tier (bukan 0)', async () => {
+      await seedLicense(sqlite, { kode: 'BA07', nama: 'Warung BA07', tier: 'RM 29', periode: 'bulanan', sampai: addDaysYmd(todayMy, 10), negara: 'MY', mataUang: 'MYR', pinBosHash: pinHash });
+      const nowIso = new Date().toISOString();
+      // Simulasikan data awal korup max_meja = 10 (< bawaan RM 29 yaitu 15)
+      sqlite.prepare('UPDATE licenses SET max_meja = 10 WHERE kode_warung = ?').run('BA07');
+      sqlite.prepare('INSERT INTO addon_requests (id, kode_warung, jenis_addon, jumlah_lama, jumlah_baru, paket, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run('add_floor_ba07', 'BA07', 'meja', 10, 25, 'Tambah +15 Meja (RM 10/bln)', PAYMENT_STATUS.ACTIVE, nowIso, nowIso);
+      await savePaymentMeta(env, 'addon', 'add_floor_ba07', {
+        reqId: 'add_floor_ba07',
+        type: 'addon',
+        kode_warung: 'BA07',
+        status: PAYMENT_STATUS.ACTIVE,
+        ai_status: 'lulus_otomatis',
+        mata_uang: 'MYR',
+        harga_paket: 10,
+        jumlah_dibayar: 10,
+        efek_diberikan: { type: 'addon', jenis_addon: 'meja', delta: 15 },
+      });
+      const revRes = await reqJson(env, 'POST', '/api/admin/payment/revoke', { type: 'addon', reqId: 'add_floor_ba07', alasan: 'Uji batas bawah' }, adminHdr);
+      assert.equal(revRes.status, 200);
+      assert.equal((await getLicenseRow(sqlite, 'BA07')).max_meja, 15, 'Revoke tidak boleh menulis di bawah bawaan tier RM 29 (15)');
+    });
+
+    console.log(`HASIL paket-bayar-aman: ${passed}/15 lulus`);
   } finally {
     globalThis.fetch = origFetch;
   }

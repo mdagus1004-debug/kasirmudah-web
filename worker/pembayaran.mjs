@@ -111,6 +111,30 @@ async function savePaymentMeta(env, type, reqId, meta) {
   }
 }
 
+async function saveAiFallbackMetaIfPending(env, type, reqId, meta) {
+  const cleanType = type === 'addon' ? 'addon' : 'perpanjang';
+  const table = cleanType === 'addon' ? 'addon_requests' : 'perpanjang_requests';
+  const key = getPaymentMetaKey(cleanType, reqId);
+  const now = new Date().toISOString();
+  const valStr = JSON.stringify(meta || {});
+  const res = await d1Run(
+    env,
+    'UPDATE settings SET value = ?, updated_at = ? WHERE "key" = ? AND EXISTS (SELECT 1 FROM ' + table + ' WHERE id = ? AND status = ?)',
+    [valStr, now, key, reqId, PAYMENT_STATUS.WAITING_VERIFICATION]
+  );
+  return (Number(res && res.meta && res.meta.changes) || 0) > 0;
+}
+
+const QUOTA_COLS_ALL = ['max_kasir', 'max_pelayan', 'max_dapur', 'max_staf_dapur', 'max_meja', 'max_menu'];
+
+function getTierRank(tier) {
+  const t = normalizeTier(tier);
+  if (t === 'RM 99') return 3;
+  if (t === 'RM 59') return 2;
+  if (t === 'RM 29') return 1;
+  return 0;
+}
+
 async function generatePaymentOrderNumber(env, tz = DEFAULT_SHOP_TIMEZONE) {
   const ymd = formatYmdInTz(new Date(), tz || DEFAULT_SHOP_TIMEZONE).replace(/-/g, '');
   const key = 'pay_seq_' + ymd;
@@ -479,9 +503,32 @@ async function approvePerpanjangOrder(env, { reqId, kode = '', oleh = 'Admin', m
   const tQuota = getQuotaForTier(resolvedTier, resolvedKode);
   const now = new Date().toISOString();
   const prevTier = normalizeTier(lis.tier, resolvedKode);
-  const nextKatalog = tQuota.katalog !== undefined
-    ? tQuota.katalog
-    : (prevTier === 'TRIAL' ? 0 : (Number(lis.katalog) || 0));
+  const prevRank = getTierRank(prevTier);
+  const nextRank = getTierRank(resolvedTier);
+  const isDowngrade = prevTier !== 'TRIAL' && nextRank < prevRank;
+  const preserveAddons = !isSetupApprove && prevTier !== 'TRIAL' && !isDowngrade;
+
+  // Perpanjang tier sama & naik tier mempertahankan kuota di atas bawaan tier (addon).
+  // Turun tier dan transisi dari TRIAL reset ke kuota bawaan tier baru agar tidak ada celah kuota tinggi permanen.
+  const nextQuotas = {};
+  const kuotaDitambahkan = {};
+  for (const col of QUOTA_COLS_ALL) {
+    const baseNew = Number(tQuota[col]) || 0;
+    const curCol = Number(lis[col]) || 0;
+    const val = preserveAddons ? Math.max(baseNew, curCol) : baseNew;
+    nextQuotas[col] = val;
+    kuotaDitambahkan[col] = Math.max(0, val - curCol);
+  }
+  const prevKatalog = Number(lis.katalog) ? 1 : 0;
+  let nextKatalog = 0;
+  if (tQuota.katalog !== undefined) {
+    nextKatalog = tQuota.katalog ? 1 : 0;
+  } else if (prevTier === 'TRIAL' || isDowngrade || isSetupApprove) {
+    // RM 59 tidak punya katalog bawaan; dari TRIAL/turun tier (RM 99)/setup dimulai tanpa katalog.
+    nextKatalog = 0;
+  } else {
+    nextKatalog = prevKatalog;
+  }
 
   // Klaim atomik: hanya satu jalur (AI / web admin / Telegram) yang boleh mengubah status.
   const claimRes = await d1Run(
@@ -502,7 +549,7 @@ async function approvePerpanjangOrder(env, { reqId, kode = '', oleh = 'Admin', m
     await d1Run(
       env,
       'UPDATE licenses SET sampai_tanggal = ?, aktif = ?, status = ?, tier = ?, periode = ?, max_kasir = ?, max_pelayan = ?, max_dapur = ?, max_staf_dapur = ?, max_meja = ?, max_menu = ?, katalog = ?, updated_at = ? WHERE id = ?',
-      [sampai, 1, 'aktif', resolvedTier, resolvedPeriode, tQuota.max_kasir, tQuota.max_pelayan, tQuota.max_dapur, tQuota.max_staf_dapur, tQuota.max_meja, tQuota.max_menu, nextKatalog, now, lisId]
+      [sampai, 1, 'aktif', resolvedTier, resolvedPeriode, nextQuotas.max_kasir, nextQuotas.max_pelayan, nextQuotas.max_dapur, nextQuotas.max_staf_dapur, nextQuotas.max_meja, nextQuotas.max_menu, nextKatalog, now, lisId]
     );
   } catch (err) {
     await d1Run(
@@ -518,6 +565,8 @@ async function approvePerpanjangOrder(env, { reqId, kode = '', oleh = 'Admin', m
     hari_ditambahkan: hariFinal,
     is_setup_approve: isSetupApprove,
     naik_tier: prevTier !== resolvedTier,
+    kuota_ditambahkan: kuotaDitambahkan,
+    katalog_diaktifkan: !prevKatalog && nextKatalog === 1,
     sebelum: {
       sampai_tanggal: currentExp,
       aktif: lis.aktif ? 1 : 0,
@@ -530,7 +579,7 @@ async function approvePerpanjangOrder(env, { reqId, kode = '', oleh = 'Admin', m
       max_staf_dapur: Number(lis.max_staf_dapur) || 0,
       max_meja: Number(lis.max_meja) || 0,
       max_menu: Number(lis.max_menu) || 0,
-      katalog: Number(lis.katalog) ? 1 : 0,
+      katalog: prevKatalog,
     },
     sesudah: {
       sampai_tanggal: sampai,
@@ -976,8 +1025,9 @@ async function markPaymentFinalVerified(env, { type, reqId, oleh = 'Admin', cata
   if (!reqRow) return { ok: false, status: 404, error: 'Pesanan tidak ditemukan.' };
   const meta = await getPaymentMeta(env, cleanType, cleanId);
   if (!meta) return { ok: false, status: 404, error: 'Metadata pesanan tidak ditemukan.' };
-  const curStatus = normalizePaymentStatus(meta.status || reqRow.status);
-  if (curStatus !== PAYMENT_STATUS.ACTIVE || meta.ai_status !== 'lulus_otomatis') {
+  const sqlStatus = normalizePaymentStatus(reqRow.status);
+  const metaStatus = normalizePaymentStatus(meta.status || reqRow.status);
+  if (sqlStatus !== PAYMENT_STATUS.ACTIVE || metaStatus !== PAYMENT_STATUS.ACTIVE || meta.ai_status !== 'lulus_otomatis' || meta.dibatalkan_dari_otomatis) {
     return {
       ok: false,
       status: 409,
@@ -1004,13 +1054,46 @@ async function markPaymentFinalVerified(env, { type, reqId, oleh = 'Admin', cata
   const now = new Date().toISOString();
   const cleanCatatan = String(catatan || '').trim().slice(0, 300);
   const kode = String(reqRow.kode_warung || meta.kode_warung || '').trim().toUpperCase();
-  await savePaymentMeta(env, cleanType, cleanId, {
+  const nextMetaVal = JSON.stringify({
     ...meta,
+    status: PAYMENT_STATUS.ACTIVE,
     verifikasi_akhir_status: 'sudah',
     verifikasi_akhir_oleh: oleh,
     verifikasi_akhir_pada: now,
     verifikasi_akhir_catatan: cleanCatatan,
   });
+  const key = getPaymentMetaKey(cleanType, cleanId);
+  const updRes = await d1Run(
+    env,
+    'UPDATE settings SET value = ?, updated_at = ? WHERE "key" = ? AND EXISTS (SELECT 1 FROM ' + table + ' WHERE id = ? AND status = ?) AND COALESCE(json_extract(value, \'$.verifikasi_akhir_status\'), \'\') != \'sudah\' AND COALESCE(json_extract(value, \'$.verifikasi_akhir_status\'), \'\') != \'dibatalkan\' AND COALESCE(json_extract(value, \'$.dibatalkan_dari_otomatis\'), 0) != 1',
+    [nextMetaVal, now, key, cleanId, PAYMENT_STATUS.ACTIVE]
+  );
+  if ((Number(updRes && updRes.meta && updRes.meta.changes) || 0) === 0) {
+    const latestRow = await getD1RowById(env, table, cleanId);
+    const latestMeta = await getPaymentMeta(env, cleanType, cleanId);
+    if (latestRow && normalizePaymentStatus(latestRow.status) === PAYMENT_STATUS.ACTIVE && latestMeta && latestMeta.verifikasi_akhir_status === 'sudah' && !latestMeta.dibatalkan_dari_otomatis) {
+      return {
+        ok: true,
+        status: 200,
+        alreadyVerified: true,
+        data: {
+          ok: true,
+          alreadyVerified: true,
+          type: cleanType,
+          reqId: cleanId,
+          nomor_pesanan: latestMeta.nomor_pesanan || '',
+          verifikasi_akhir_status: 'sudah',
+          verifikasi_akhir_oleh: latestMeta.verifikasi_akhir_oleh || oleh,
+          verifikasi_akhir_pada: latestMeta.verifikasi_akhir_pada || '',
+        },
+      };
+    }
+    return {
+      ok: false,
+      status: 409,
+      error: 'Status pesanan sudah berubah dan tidak bisa ditandai verifikasi akhir.',
+    };
+  }
   await writePaymentAuditLog(env, {
     kode_warung: kode,
     aksi: 'BAYAR_VERIFIKASI_AKHIR',
@@ -1111,26 +1194,56 @@ async function revokeAutoApprovedOrder(env, { type, reqId, alasan, oleh = 'Admin
           : (/^\d{4}-\d{2}-\d{2}$/.test(curExp) ? addDaysYmd(curExp, -hariKurang) : '');
         const shouldRevertTier = Boolean(efek.naik_tier && sebelum);
         if (shouldRevertTier) {
+          const prevTierRev = normalizeTier(sebelum.tier, kode);
+          const newTierRev = normalizeTier((efek.sesudah && efek.sesudah.tier) || lis.tier, kode);
+          const prevBaseQuota = getQuotaForTier(prevTierRev, kode);
+          const newBaseQuota = getQuotaForTier(newTierRev, kode);
+          const savedDelta = (efek.kuota_ditambahkan && typeof efek.kuota_ditambahkan === 'object') ? efek.kuota_ditambahkan : null;
+          const nextRevQuotas = {};
+          for (const col of QUOTA_COLS_ALL) {
+            const curCol = Number(lis[col]) || 0;
+            const floorCol = Number(prevBaseQuota[col]) || 0;
+            const deltaCol = savedDelta && savedDelta[col] !== undefined
+              ? Math.max(0, Number(savedDelta[col]) || 0)
+              : Math.max(0, (Number(newBaseQuota[col]) || 0) - floorCol);
+            nextRevQuotas[col] = Math.max(floorCol, curCol - deltaCol);
+          }
+          let nextKatalogRev = Number(lis.katalog) ? 1 : 0;
+          if (prevBaseQuota.katalog) {
+            nextKatalogRev = 1;
+          } else {
+            const sepKat = await d1First(
+              env,
+              'addon_requests',
+              'SELECT id FROM addon_requests WHERE kode_warung = ? AND jenis_addon = ? AND status = ? LIMIT 1',
+              [kode, 'katalog', PAYMENT_STATUS.ACTIVE]
+            );
+            if (sepKat) {
+              nextKatalogRev = 1;
+            } else if (efek.katalog_diaktifkan === true || (efek.katalog_diaktifkan === undefined && Number(sebelum.katalog) === 0)) {
+              nextKatalogRev = 0;
+            }
+          }
           await d1Run(
             env,
             'UPDATE licenses SET sampai_tanggal = ?, tier = ?, periode = ?, max_kasir = ?, max_pelayan = ?, max_dapur = ?, max_staf_dapur = ?, max_meja = ?, max_menu = ?, katalog = ?, updated_at = ? WHERE id = ?',
             [
               nextExp,
-              normalizeTier(sebelum.tier, kode),
+              prevTierRev,
               normalizePeriode(sebelum.periode),
-              Number(sebelum.max_kasir) || 0,
-              Number(sebelum.max_pelayan) || 0,
-              Number(sebelum.max_dapur) || 0,
-              Number(sebelum.max_staf_dapur) || 0,
-              Number(sebelum.max_meja) || 0,
-              Number(sebelum.max_menu) || 0,
-              Number(sebelum.katalog) ? 1 : 0,
+              nextRevQuotas.max_kasir,
+              nextRevQuotas.max_pelayan,
+              nextRevQuotas.max_dapur,
+              nextRevQuotas.max_staf_dapur,
+              nextRevQuotas.max_meja,
+              nextRevQuotas.max_menu,
+              nextKatalogRev,
               now,
               lisId,
             ]
           );
-          pembalikanDetail = 'Masa aktif dikurangi ' + hariKurang + ' hari (menjadi ' + (nextExp || '-') + ') dan tier dikembalikan ke ' + normalizeTier(sebelum.tier, kode);
-          patchInfo.tier = normalizeTier(sebelum.tier, kode);
+          pembalikanDetail = 'Masa aktif dikurangi ' + hariKurang + ' hari (menjadi ' + (nextExp || '-') + ') dan tier dikembalikan ke ' + prevTierRev;
+          patchInfo.tier = prevTierRev;
         } else {
           await d1Run(
             env,
@@ -1147,19 +1260,24 @@ async function revokeAutoApprovedOrder(env, { type, reqId, alasan, oleh = 'Admin
       const quotaCol = getAddonQuotaColumn(jenis);
       if (quotaCol) {
         const delta = Number(efek.delta) || getAddonPackDelta(jenis);
+        const curTier = normalizeTier(lis.tier, kode);
+        const baseQuota = getQuotaForTier(curTier, kode);
+        const floorVal = Number(baseQuota[quotaCol]) || 0;
         const curVal = Number(lis[quotaCol]) || 0;
-        const nextVal = Math.max(0, curVal - delta);
+        const nextVal = Math.max(floorVal, curVal - delta);
+        const actualReduced = Math.max(0, curVal - nextVal);
         const cols = [quotaCol];
         const vals = [nextVal];
         if (jenis === 'dapur' && efek.dapur_staf_ikut_tambah !== false && lis.max_staf_dapur !== undefined) {
+          const stafFloor = Number(baseQuota.max_staf_dapur) || 0;
           cols.push('max_staf_dapur');
-          vals.push(Math.max(0, (Number(lis.max_staf_dapur) || 0) - delta));
+          vals.push(Math.max(stafFloor, (Number(lis.max_staf_dapur) || 0) - delta));
         }
         vals.push(now, lisId);
         await d1Run(env, 'UPDATE licenses SET ' + cols.map((c) => c + ' = ?').join(', ') + ', updated_at = ? WHERE id = ?', vals);
-        pembalikanDetail = 'Kuota ' + jenis + ' dikurangi ' + delta + ' (menjadi ' + nextVal + ')';
+        pembalikanDetail = 'Kuota ' + jenis + ' dikurangi ' + actualReduced + ' (menjadi ' + nextVal + ')';
         patchInfo.jenis = jenis;
-        patchInfo.delta_dikurangi = delta;
+        patchInfo.delta_dikurangi = actualReduced;
       } else if (jenis === 'katalog') {
         const curTier = normalizeTier(lis.tier, kode);
         if (curTier !== 'RM 99' && curTier !== 'TRIAL') {
@@ -1251,8 +1369,9 @@ async function evaluasiResitOtomatis(env, { type, reqId, dataUrlGambar = '' }) {
     const metaBefore = await getPaymentMeta(env, cleanType, cleanId);
     if (!reqBefore || !metaBefore) return { ok: false, skipped: true, reason: 'pesanan_tidak_ditemukan' };
 
+    const statusBeforeSql = normalizePaymentStatus(reqBefore.status);
     const statusBefore = normalizePaymentStatus(metaBefore.status || reqBefore.status);
-    if (statusBefore !== PAYMENT_STATUS.WAITING_VERIFICATION || metaBefore.ai_status === 'lulus_otomatis') {
+    if (statusBeforeSql !== PAYMENT_STATUS.WAITING_VERIFICATION || statusBefore !== PAYMENT_STATUS.WAITING_VERIFICATION || metaBefore.ai_status === 'lulus_otomatis') {
       return { ok: true, skipped: true, reason: 'already_decided' };
     }
 
@@ -1263,8 +1382,9 @@ async function evaluasiResitOtomatis(env, { type, reqId, dataUrlGambar = '' }) {
     const meta = await getPaymentMeta(env, cleanType, cleanId);
     if (!reqRow || !meta) return { ok: false, skipped: true, reason: 'pesanan_tidak_ditemukan' };
 
+    const curStatusSql = normalizePaymentStatus(reqRow.status);
     const curStatus = normalizePaymentStatus(meta.status || reqRow.status);
-    if (curStatus !== PAYMENT_STATUS.WAITING_VERIFICATION || meta.ai_status === 'lulus_otomatis') {
+    if (curStatusSql !== PAYMENT_STATUS.WAITING_VERIFICATION || curStatus !== PAYMENT_STATUS.WAITING_VERIFICATION || meta.ai_status === 'lulus_otomatis') {
       return { ok: true, skipped: true, reason: 'already_decided' };
     }
 
@@ -1294,14 +1414,18 @@ async function evaluasiResitOtomatis(env, { type, reqId, dataUrlGambar = '' }) {
         yakin: false,
         waktu_dibaca: nowIso,
       };
-      await savePaymentMeta(env, cleanType, cleanId, {
+      const savedFallback = await saveAiFallbackMetaIfPending(env, cleanType, cleanId, {
         ...meta,
+        status: PAYMENT_STATUS.WAITING_VERIFICATION,
         ai_resit: aiResitEmpty,
         ai_status: 'perlu_keputusan_admin',
         ai_alasan: alasanGagal,
         ai_dibaca_pada: nowIso,
         nomor_rujukan: '',
       });
+      if (!savedFallback) {
+        return { ok: true, skipped: true, reason: 'already_decided' };
+      }
       const tgText =
         'Peringatan: AI gagal membaca resit, pesanan masuk keputusan manual.\n' +
         'Warung: ' + warungLabel + '\n' +
@@ -1393,14 +1517,18 @@ async function evaluasiResitOtomatis(env, { type, reqId, dataUrlGambar = '' }) {
       }
 
       const fallbackAlasan = String((approveRes && approveRes.error) || 'validasi aktivasi gagal').slice(0, 200);
-      await savePaymentMeta(env, cleanType, cleanId, {
+      const savedFallback = await saveAiFallbackMetaIfPending(env, cleanType, cleanId, {
         ...meta,
+        status: PAYMENT_STATUS.WAITING_VERIFICATION,
         ai_resit: aiResitRecord,
         ai_status: 'perlu_keputusan_admin',
         ai_alasan: fallbackAlasan,
         ai_dibaca_pada: nowIso,
         nomor_rujukan: normalizedRujukan,
       });
+      if (!savedFallback) {
+        return { ok: true, skipped: true, reason: 'already_decided' };
+      }
       const tgText =
         'Perlu keputusan admin: warung ' + warungLabel + '\n' +
         'Tagihan: ' + formatNominalSingkat(expectedCurrency, hargaValidasi) + '\n' +
@@ -1412,14 +1540,18 @@ async function evaluasiResitOtomatis(env, { type, reqId, dataUrlGambar = '' }) {
     }
 
     const aiAlasan = reasons.join('; ');
-    await savePaymentMeta(env, cleanType, cleanId, {
+    const savedFallback = await saveAiFallbackMetaIfPending(env, cleanType, cleanId, {
       ...meta,
+      status: PAYMENT_STATUS.WAITING_VERIFICATION,
       ai_resit: aiResitRecord,
       ai_status: 'perlu_keputusan_admin',
       ai_alasan: aiAlasan,
       ai_dibaca_pada: nowIso,
       nomor_rujukan: normalizedRujukan,
     });
+    if (!savedFallback) {
+      return { ok: true, skipped: true, reason: 'already_decided' };
+    }
     const nominalTerbacaTxt = h.nominal !== null
       ? formatNominalSingkat(h.mata_uang || expectedCurrency, h.nominal)
       : 'tidak terbaca';
