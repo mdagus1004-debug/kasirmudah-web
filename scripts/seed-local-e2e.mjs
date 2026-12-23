@@ -54,6 +54,17 @@ async function main() {
     throw new Error('hashPin tidak ditemukan di worker/auth.mjs.');
   }
 
+  const tokoPath = path.join(root, 'worker', 'toko.mjs');
+  const tokoMod = await import(pathToFileURL(tokoPath).href);
+  if (typeof tokoMod.buildNewShopSettingsEntries !== 'function') {
+    throw new Error('buildNewShopSettingsEntries tidak ditemukan di worker/toko.mjs.');
+  }
+  const rawNegara = String(process.env.E2E_NEGARA || '').trim();
+  const negaraSeed = (rawNegara ? tokoMod.normalizeNegaraKode(rawNegara) : tokoMod.DEFAULT_SHOP_NEGARA) || '';
+  if (!negaraSeed) {
+    throw new Error('E2E_NEGARA tidak valid (hanya MY atau ID).');
+  }
+
   const runTag = (process.env.E2E_RUN_TAG || crypto.randomBytes(3).toString('hex')).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8) || 'E2E1';
   const kode = (process.env.KODE_WARUNG_TEST || `KM-E2E${randomCode4()[0]}-${randomCode4()}`).trim().toUpperCase();
   const pinBos = (process.env.PIN_BOS_TEST || randomPin4()).trim();
@@ -68,6 +79,17 @@ async function main() {
   const namaWarung = `Warung Uji E2E ${runTag}`;
   const emailUji = `e2e-${runTag.toLowerCase()}@example.invalid`;
   const pinBosHash = await workerMod.hashPin(pinBos);
+  const settingEntries = tokoMod.buildNewShopSettingsEntries(kode, negaraSeed, {}, now);
+  const settingSqlLines = settingEntries.map((entry, idx) => {
+    const sid = `set_e2e_${runTag.toLowerCase()}_${idx + 1}`;
+    return `INSERT INTO settings (id, "key", value, created_at, updated_at) VALUES (${[
+      sqlQuote(sid),
+      sqlQuote(entry.key),
+      sqlQuote(JSON.stringify(entry.value)),
+      sqlQuote(now),
+      sqlQuote(now),
+    ].join(', ')});`;
+  });
 
   const sql = [
     '-- Data seed sementara untuk Playwright E2E lokal (bukan production)',
@@ -110,6 +132,7 @@ async function main() {
       sqlQuote(now),
       sqlQuote(now),
     ].join(', ')});`,
+    ...settingSqlLines,
     '',
   ].join('\n');
 

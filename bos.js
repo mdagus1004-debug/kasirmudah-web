@@ -508,13 +508,13 @@ return isNaN(n) ? 0 : n;
 }
 // Sengaja tanpa Math.max(0, ...) di bos: bos perlu membaca & menampilkan stok minus dari server (mis. menu_minus di semak pagi) untuk koreksi; cukup_porsi dijepit Math.max(0, ...) di pemanggilnya.
 function parseStok(v){ if(v === null || v === undefined || v === '') return 0; return Math.floor(toAngka(v)); }
-function tzWarung(){ return typeof window.getTimezoneWarung === 'function' ? window.getTimezoneWarung(KODE) : 'Asia/Jakarta'; }
+function tzWarung(){ return typeof window.getTimezoneWarung === 'function' ? window.getTimezoneWarung(KODE) : 'Asia/Kuala_Lumpur'; }
 function tzLabelShort(tz){
   if(tz === 'Asia/Kuala_Lumpur') return 'MYT';
   if(tz === 'Asia/Singapore' || tz === 'Asia/Singapura') return 'SGT';
   if(tz === 'Asia/Brunei') return 'BNT';
   if(tz === 'Asia/Jakarta') return 'WIB';
-  return tz || 'WIB';
+  return tz || 'MYT';
 }
 function tanggalJakarta(d){ try{ return new Date(d).toLocaleDateString('en-CA', { timeZone: tzWarung() }); }catch(e){ return new Date(d).toISOString().slice(0, 10); } }
 function tambahHariJakarta(ymd, delta){ let d = new Date(ymd + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + (delta || 0)); return d.toISOString().slice(0, 10); }
@@ -1984,7 +1984,7 @@ if(info) info.textContent = TT('bos_tz_aktif_prefix','Aktif:') + ' ' + tz + ' ('
 async function simpanTimezoneBos(btnEl){
 let btn = resolveActionBtn(btnEl, 'btnSimpanTimezone');
 let sel = document.getElementById('tzWarungSelect');
-let tz = sel ? sel.value : 'Asia/Jakarta';
+let tz = sel ? sel.value : 'Asia/Kuala_Lumpur';
 setBtnBusy(btn, true, TT('bos_menyimpan','Menyimpan...'));
 try{
   if(typeof navigator !== 'undefined' && navigator.onLine === false){
@@ -2692,7 +2692,7 @@ function renderRingkasanGabunganCabang(data){
     return;
   }
   let totals = Array.isArray(data.total_per_mata_uang) ? data.total_per_mata_uang : [];
-  let tzFallbackDefault = String(data.tz_fallback_default || 'Asia/Jakarta');
+  let tzFallbackDefault = String(data.tz_fallback_default || 'Asia/Kuala_Lumpur');
   let curFallbackDefault = String(data.currency_fallback_default || 'MYR');
   let rowsHtml = toko.map(t => {
     let tzBadge = t.tz_fallback

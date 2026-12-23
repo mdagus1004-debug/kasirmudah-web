@@ -1,5 +1,5 @@
 // worker/toko.mjs - Shop timezone, currency, and default timezone settings helpers extracted from worker.mjs
-import { DEFAULT_SHOP_CURRENCY, formatCurrencyLabel, getCurrencyForTimezone, makeRowIdSafe, normalizeCabangCurrencyGroup, normalizeTimezone } from './helpers.mjs';
+import { DEFAULT_SHOP_CURRENCY, DEFAULT_SHOP_NEGARA, DEFAULT_SHOP_TIMEZONE, formatCurrencyLabel, getCurrencyForTimezone, makeRowIdSafe, normalizeCabangCurrencyGroup, normalizeTimezone } from './helpers.mjs';
 import { getMemCacheBucket, invalidateShopTzCache } from './cache.mjs';
 import { d1First, d1Run } from './d1.mjs';
 
@@ -53,8 +53,57 @@ function inferNegaraFromCurrency(simbolOrCode) {
 }
 
 function getNegaraPreset(negaraKode) {
-  const norm = normalizeNegaraKode(negaraKode) || 'MY';
-  return NEGARA_PRESETS[norm] || NEGARA_PRESETS.MY;
+  const norm = normalizeNegaraKode(negaraKode) || DEFAULT_SHOP_NEGARA;
+  return NEGARA_PRESETS[norm] || NEGARA_PRESETS[DEFAULT_SHOP_NEGARA];
+}
+
+function buildNewShopSettingsEntries(kode, negaraRaw = DEFAULT_SHOP_NEGARA, overrides = {}, now = new Date().toISOString()) {
+  const cleanKode = String(kode || '').trim().toUpperCase();
+  const preset = getNegaraPreset(negaraRaw);
+  const ov = (overrides && typeof overrides === 'object') ? overrides : {};
+  const mataUangVal = (ov.mata_uang && typeof ov.mata_uang === 'object')
+    ? ov.mata_uang
+    : { simbol: preset.simbol, sen: preset.sen };
+  const tzVal = (ov.tz && typeof ov.tz === 'object' && ov.tz.tz)
+    ? { tz: normalizeTimezone(ov.tz.tz) }
+    : { tz: preset.tz };
+  const pajakVal = (ov.pajak && typeof ov.pajak === 'object')
+    ? ov.pajak
+    : {
+        mode: preset.pajak_mode,
+        labelCustom: '',
+        pajakPersen: 0,
+        servicePersen: 0,
+        termasukPajak: false,
+        serviceHanyaDineIn: false,
+      };
+  return [
+    {
+      key: 'negara_' + cleanKode,
+      value: { negara: preset.kode, kode_hp: preset.kode_hp, updated_at: now },
+    },
+    {
+      key: 'mata_uang_' + cleanKode,
+      value: mataUangVal,
+    },
+    {
+      key: 'tz_' + cleanKode,
+      value: tzVal,
+    },
+    {
+      key: 'pajak_' + cleanKode,
+      value: pajakVal,
+    },
+  ];
+}
+
+function buildNewShopSettingsInsertStmts(env, kode, negaraRaw = DEFAULT_SHOP_NEGARA, overrides = {}, now = new Date().toISOString()) {
+  if (!env || !env.DB) return [];
+  const entries = buildNewShopSettingsEntries(kode, negaraRaw, overrides, now);
+  return entries.map((e) => (
+    env.DB.prepare('INSERT INTO settings (id, "key", value, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
+      .bind(makeRowIdSafe(), e.key, JSON.stringify(e.value), now, now)
+  ));
 }
 
 function normalizeShopCurrencySetting(raw) {
@@ -280,7 +329,7 @@ async function getShopCurrency(env, kode) {
 
 async function getShopTimezone(env, kode) {
   const cleanKode = String(kode || '').trim().toUpperCase();
-  if (!cleanKode || !env.DB) return 'Asia/Jakarta';
+  if (!cleanKode || !env.DB) return DEFAULT_SHOP_TIMEZONE;
   const bucket = getMemCacheBucket(env);
   const now = Date.now();
   if (bucket && bucket.tz.has(cleanKode)) {
@@ -288,7 +337,7 @@ async function getShopTimezone(env, kode) {
     if (cached && cached.expiresAt > now) return cached.value;
     bucket.tz.delete(cleanKode);
   }
-  let resolved = 'Asia/Jakarta';
+  let resolved = DEFAULT_SHOP_TIMEZONE;
   try {
     const row = await d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', ['tz_' + cleanKode]);
     if (row && row.value) {
@@ -301,8 +350,6 @@ async function getShopTimezone(env, kode) {
   }
   return resolved;
 }
-
-const DEFAULT_SHOP_TIMEZONE = 'Asia/Jakarta';
 
 function buildTzAndCurrencyResult(tzRow, muRow) {
   let tzRaw = '';
@@ -431,7 +478,7 @@ async function getShopNegara(env, kode) {
     }
   } catch (_) {}
 
-  // Kedai lama tanpa pengaturan negara: tebak hanya dari mata_uang, tanpa mengubah data apa pun.
+  // Kedai lama tanpa pengaturan negara: tebak dari mata_uang lalu tz (konsisten dengan getShopCurrency & backfill 4B), tanpa mengubah data apa pun.
   try {
     const muRow = await d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', ['mata_uang_' + cleanKode]);
     const parsedMu = parseCurrencyFromSettingRow(muRow);
@@ -453,7 +500,31 @@ async function getShopNegara(env, kode) {
     }
   } catch (_) {}
 
-  const fallback = NEGARA_PRESETS.MY;
+  try {
+    const tzRow = await d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', ['tz_' + cleanKode]);
+    if (tzRow && tzRow.value) {
+      const parsedTz = JSON.parse(String(tzRow.value));
+      if (parsedTz && parsedTz.tz) {
+        const tzCurrency = getCurrencyForTimezone(parsedTz.tz);
+        const inferredKode = inferNegaraFromCurrency(tzCurrency);
+        if (inferredKode && NEGARA_PRESETS[inferredKode]) {
+          const preset = NEGARA_PRESETS[inferredKode];
+          return {
+            kedai: cleanKode,
+            negara: preset.kode,
+            nama_negara: preset.nama,
+            kode_hp: preset.kode_hp,
+            kode_hp_label: preset.kode_hp_label,
+            preset,
+            inferred: true,
+            inferred_from: 'tz',
+          };
+        }
+      }
+    }
+  } catch (_) {}
+
+  const fallback = NEGARA_PRESETS[DEFAULT_SHOP_NEGARA] || NEGARA_PRESETS.MY;
   return {
     kedai: cleanKode,
     negara: fallback.kode,
@@ -621,9 +692,12 @@ export {
   BACKUP_TIMEZONE,
   MEM_TTL_TZ_MS,
   NEGARA_PRESETS,
+  DEFAULT_SHOP_NEGARA,
   normalizeNegaraKode,
   inferNegaraFromCurrency,
   getNegaraPreset,
+  buildNewShopSettingsEntries,
+  buildNewShopSettingsInsertStmts,
   normalizeShopCurrencySetting,
   currencyInfoFromCode,
   isSameCurrencySetting,

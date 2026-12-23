@@ -601,12 +601,12 @@
     if(typeof window.normalizeTimezoneWarung === 'function') return window.normalizeTimezoneWarung(tz);
     var t = String(tz || '').trim();
     if(t === 'Asia/Singapura') t = 'Asia/Singapore';
-    if(!t) return 'Asia/Jakarta';
+    if(!t) return 'Asia/Kuala_Lumpur';
     try{
       new Intl.DateTimeFormat('en-CA', { timeZone: t }).format(new Date());
       return t;
     }catch(_){
-      return 'Asia/Jakarta';
+      return 'Asia/Kuala_Lumpur';
     }
   }
   async function simpanTimezoneKeServer(tz, kodeOverride){
@@ -636,7 +636,7 @@
       }
       return cleanTz;
     }
-    return (typeof window.getTimezoneWarung === 'function') ? window.getTimezoneWarung(kodeOverride) : 'Asia/Jakarta';
+    return (typeof window.getTimezoneWarung === 'function') ? window.getTimezoneWarung(kodeOverride) : 'Asia/Kuala_Lumpur';
   }
   window.simpanTimezoneKeServer = simpanTimezoneKeServer;
   window.syncTimezoneDariServer = syncTimezoneDariServer;

@@ -324,7 +324,7 @@
     var n = Number(ts) || 0;
     if(!n) return '-';
     try{
-      var zone = (tz || (window.getTimezoneWarung ? window.getTimezoneWarung() : '') || 'Asia/Jakarta');
+      var zone = (tz || (window.getTimezoneWarung ? window.getTimezoneWarung() : '') || 'Asia/Kuala_Lumpur');
       var loc = (typeof window.getLocaleTanggalBahasa === 'function') ? window.getLocaleTanggalBahasa() : 'ms-MY';
       return new Date(n).toLocaleString(loc, {
         timeZone: zone,

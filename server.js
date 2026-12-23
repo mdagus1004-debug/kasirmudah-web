@@ -262,6 +262,12 @@ async function seedDemoShopIfEmpty(db, hashPin) {
     )
     .bind('pg_demo_1', kode, 'Restoran Demo KasirMudah', 'Buka', '', '', 1, '08:00 - 22:00', '', '', '', '', now, now)
     .run();
+
+  const { buildNewShopSettingsInsertStmts, DEFAULT_SHOP_NEGARA } = await import(pathToFileURL(path.join(ROOT, 'worker', 'toko.mjs')).href);
+  const demoSettingsStmts = buildNewShopSettingsInsertStmts({ DB: db }, kode, DEFAULT_SHOP_NEGARA, {}, now);
+  if (demoSettingsStmts.length) {
+    await db.batch(demoSettingsStmts);
+  }
 }
 
 function isSensitivePath(reqPath) {
@@ -446,7 +452,15 @@ async function startServer() {
   });
 }
 
-startServer().catch((err) => {
-  console.error('Failed to start server:', err);
-  process.exit(1);
-});
+module.exports = {
+  createD1Database,
+  seedDemoShopIfEmpty,
+  startServer,
+};
+
+if (require.main === module) {
+  startServer().catch((err) => {
+    console.error('Failed to start server:', err);
+    process.exit(1);
+  });
+}

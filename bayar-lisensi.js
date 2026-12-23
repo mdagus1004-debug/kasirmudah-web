@@ -53,7 +53,7 @@ var _netFailCount = 0;
 var _prevOrderStatusMap = null;
 var _trackedPendingKeys = {};
 var IDR_MULTIPLIER = 3000; // PERBAIKAN IDR: patokan konversi MYR ke IDR
-var IDR_TIMEZONES = ['Asia/Jakarta', 'Asia/Makassar', 'Asia/Jayapura']; // PERBAIKAN IDR: timezone Indonesia
+var IDR_TIMEZONES = ['Asia/Jakarta', 'Asia/Pontianak', 'Asia/Makassar', 'Asia/Jayapura']; // PERBAIKAN IDR: timezone Indonesia
 var CURRENCY = 'MYR'; // PERBAIKAN IDR: default mata uang MYR
 var CURRENCY_LABEL = 'RM'; // PERBAIKAN IDR: label default mata uang RM
 

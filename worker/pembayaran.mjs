@@ -1,5 +1,5 @@
 // worker/pembayaran.mjs - Manajemen pembayaran, verifikasi resit AI & approval
-import { getRedactSecretsFromEnv, sanitizeErrorMessage, convertPriceToIdr, formatCurrencyLabel, computeDaysDiffYmd, makeRowIdSafe, formatYmdInTz, addDaysYmd } from './helpers.mjs';
+import { DEFAULT_SHOP_TIMEZONE, getRedactSecretsFromEnv, sanitizeErrorMessage, convertPriceToIdr, formatCurrencyLabel, computeDaysDiffYmd, makeRowIdSafe, formatYmdInTz, addDaysYmd } from './helpers.mjs';
 import { invalidateShopLicenseCache } from './cache.mjs';
 import { d1All, d1First, d1Run, getD1RowById } from './d1.mjs';
 import { ADDON_PRICES_RM, checkAddonEligibility, getPerpanjangPriceRm, isCabangLicense, normalizeTier, normalizePeriode, inferTierFromPaket, getQuotaForTier, isLicenseSetupServer, findLicenseByKode } from './lisensi.mjs';
@@ -73,8 +73,8 @@ async function savePaymentMeta(env, type, reqId, meta) {
   }
 }
 
-async function generatePaymentOrderNumber(env, tz = 'Asia/Jakarta') {
-  const ymd = formatYmdInTz(new Date(), tz || 'Asia/Jakarta').replace(/-/g, '');
+async function generatePaymentOrderNumber(env, tz = DEFAULT_SHOP_TIMEZONE) {
+  const ymd = formatYmdInTz(new Date(), tz || DEFAULT_SHOP_TIMEZONE).replace(/-/g, '');
   const key = 'pay_seq_' + ymd;
   const now = new Date().toISOString();
   const row = await d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', [key]);

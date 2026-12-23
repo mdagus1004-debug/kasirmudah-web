@@ -10,7 +10,7 @@ import { getOtpFromEmail, isResendConfigured, answerTelegramCallback, editTelegr
 import { PUBLIC_KATALOG_SETTINGS, maskMenuForRole, broadcastMaskedMenuEvent, broadcastMenuUpdates, applyMenuPatchForBos, getShopMenuVersion, bumpShopMenuVersion } from './worker/menu.mjs';
 import { SATUAN_BAHAN_LIST, ALASAN_KURANG_BAHAN_LIST, normalisasiAlasanKurangBahan, normalisasiSatuan, satuanSekeluarga, keBasisSatuan, dariBasisSatuan, decimalToScaledBigInt, scaledBigIntToNumber, preparePergerakanStok, prepareLogStok, formatBahanRow, hitungDetailPorsiDariRincian, hitungPorsiDariRincian, hitungModalDariRincian, hitungInfoResepMenu, hitungUlangPorsiDariBahan, buildReturOrderStokStmts, buildVerifikasiOrdersPlan, getSemakPagiCandidates } from './worker/stok.mjs';
 import { ORDER_TOTAL_TOLERANCE, ALASAN_BATAL_LIST, normalisasiAlasanBatal, isExactSen, parseOrderMetaServer, mergeOrderMetaPreservingPricing, hitungPajakDanServiceServer, computeServerOrderPricing, computeSnapshotOrderPricing, broadcastOrderUpdates, normalizeMixedPaymentParts, allocatePaymentPartsToOrders, attachPaymentPartsToOrders, parseTableGroupRow, listActiveTableGroups, dissolveEmptyTableGroups } from './worker/pesanan.mjs';
-import { BACKUP_TIMEZONE, getShopCurrency, getShopTimezone, DEFAULT_SHOP_TIMEZONE, buildTzAndCurrencyResult, resolveShopTzAndCurrency, GROW_ALLOWED_BAHASA, normalizeGrowBahasa, getShopBahasa, setShopBahasa, getShopNegara, setShopNegara, checkCurrencyChangeAllowed, adminUnlockAndChangeCurrency } from './worker/toko.mjs';
+import { BACKUP_TIMEZONE, DEFAULT_SHOP_NEGARA, normalizeNegaraKode, getNegaraPreset, buildNewShopSettingsInsertStmts, parseCurrencyFromSettingRow, getShopCurrency, getShopTimezone, DEFAULT_SHOP_TIMEZONE, buildTzAndCurrencyResult, resolveShopTzAndCurrency, GROW_ALLOWED_BAHASA, normalizeGrowBahasa, getShopBahasa, setShopBahasa, getShopNegara, setShopNegara, checkCurrencyChangeAllowed, adminUnlockAndChangeCurrency } from './worker/toko.mjs';
 import { GROW_SELECT_SESSION_TTL_MS, GROW_SELECT_MAX_DEPTH, GROW_SELECT_ALLOWED_PINTU, GROW_NIGHTLY_CRON, GROW_MIN_SALES_DAYS_FOR_AI, GROW_AI_DISKON_MIN, GROW_AI_DISKON_MAX, GROW_AI_HARGA_MIN_RATIO, GROW_AI_HARGA_MAX_RATIO, ensureGrowSaranTable, ensureGrowAiTables, validateGrowAksi, parseGrowAksiSafe, formatGrowSaranRow, writeGrowSaranLog, computeGrowRingkasan, buildGrowSaranKandidat, recordGrowKeputusan, loadGrowKeputusan30Hari, insertGrowSaranCandidates, computeGrowSalesDayStats, buildGrowDemoBriefing, formatGrowBriefingRow, formatGrowMingguanRow } from './worker/grow.mjs';
 import { getGrowSelectDoors, computeGrowSelectMetrics, pickGrowSelectMostImportant, generateGrowSelectOptionsStep, generateGrowSelectActionStep, formatGrowSelectSessionResponse } from './worker/grow-select.mjs';
 import { GROW_DEMO_ALLOWED_EVENTS, getGrowAccessInfo, buildGrowLockedResponse, buildGrowShowcaseDemo, runGrowNightly } from './worker/grow-nightly.mjs';
@@ -79,7 +79,7 @@ async function writeAdminAuditLog(env, {
 async function loadAdminDashboardState(env, reqBulan = '') {
   const bulanIni = /^\d{4}-\d{2}$/.test(String(reqBulan || '').trim())
     ? String(reqBulan).trim()
-    : formatYmdInTz(new Date(), 'Asia/Jakarta').slice(0, 7);
+    : formatYmdInTz(new Date(), DEFAULT_SHOP_TIMEZONE).slice(0, 7);
 
   const [licenses, perpRows, addonRows, pengaturanRows, metaPerpRows, metaAddonRows, addonSetRows, tzRows] = await Promise.all([
     d1All(env, 'licenses', 'SELECT * FROM licenses'),
@@ -206,7 +206,7 @@ async function loadAdminDashboardState(env, reqBulan = '') {
     const lis = sanitizeLicense(rawLis);
     const kode = String(lis.kode_warung || '').trim().toUpperCase();
     const pg = pgByKode[kode] || {};
-    const tz = tzByKode[kode] || 'Asia/Jakarta';
+    const tz = tzByKode[kode] || DEFAULT_SHOP_TIMEZONE;
     const todayShop = formatYmdInTz(new Date(), tz);
     const exp = String(lis.sampai_tanggal || '').trim();
     const sisaHariNum = computeDaysDiffYmd(exp, todayShop);
@@ -912,7 +912,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           const k = String(l.kode_warung || '').trim().toUpperCase();
           if (!k) continue;
           namaByKode[k] = String(l.nama_warung || pgNamaByKode[k] || '');
-          const todayShop = formatYmdInTz(new Date(), tzByKode[k] || 'Asia/Jakarta');
+          const todayShop = formatYmdInTz(new Date(), tzByKode[k] || DEFAULT_SHOP_TIMEZONE);
           const diff = computeDaysDiffYmd(l.sampai_tanggal, todayShop);
           if (Boolean(l.aktif) && diff !== null && diff >= 0 && diff <= 7) expiringKodes.add(k);
         }
@@ -1274,7 +1274,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
       // MULTI WARUNG OMSET
       if (path === '/api/admin/multi-warung/omset' && method === 'GET') {
         const reqBulan = String(url.searchParams.get('bulan') || '').trim();
-        const bulanIni = /^\d{4}-\d{2}$/.test(reqBulan) ? reqBulan : formatYmdInTz(new Date(), 'Asia/Jakarta').slice(0, 7);
+        const bulanIni = /^\d{4}-\d{2}$/.test(reqBulan) ? reqBulan : formatYmdInTz(new Date(), DEFAULT_SHOP_TIMEZONE).slice(0, 7);
         let y = parseInt(bulanIni.slice(0, 4), 10);
         let m = parseInt(bulanIni.slice(5, 7), 10) - 1;
         if (m <= 0) { m = 12; y -= 1; }
@@ -1291,7 +1291,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           if (!kode) continue;
           try { const parsed = s.value ? JSON.parse(String(s.value)) : {}; if (parsed && typeof parsed === 'object') rekapByKode[kode] = parsed; } catch (_) {}
         }
-        const todayJkt = formatYmdInTz(new Date(), 'Asia/Jakarta');
+        const todayJkt = formatYmdInTz(new Date(), DEFAULT_SHOP_TIMEZONE);
         const seenKodes = new Set();
         const warungs = [];
         const pushWarung = (kode, licObj) => {
@@ -1434,6 +1434,11 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const tgl = String(body?.sampai_tanggal || '').trim();
         const aktif = body?.aktif === undefined ? true : Boolean(body.aktif);
         if (!kode || !/^\d{4}-\d{2}-\d{2}$/.test(tgl)) return json({ ok: false, error: 'kode_warung dan sampai_tanggal (YYYY-MM-DD) wajib valid.' }, 400);
+        const rawNegara = String(body?.negara || body?.kode_negara || '').trim();
+        if (rawNegara && !normalizeNegaraKode(rawNegara)) {
+          return json({ ok: false, error: 'Pilihan negara hanya Malaysia (MY) atau Indonesia (ID).' }, 400);
+        }
+        const negaraFinal = normalizeNegaraKode(rawNegara) || DEFAULT_SHOP_NEGARA;
         let tier = normalizeTier(body?.tier || 'RM 29', kode);
         if (tier === 'TRIAL') tier = 'RM 29';
         const periode = normalizePeriode(body?.periode || 'bulanan');
@@ -1453,9 +1458,12 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           if (isDuplicateConstraintError(err)) return json({ ok: false, error: 'Kode warung sudah ada: ' + kode }, 409);
           throw err;
         }
+        const initSettingStmts = buildNewShopSettingsInsertStmts(env, kode, negaraFinal, {}, now);
+        if (initSettingStmts.length) await env.DB.batch(initSettingStmts);
+        invalidateShopTzCache(env, kode);
         invalidateShopLicenseCache(env, kode);
         const created = await getD1RowById(env, 'licenses', rid);
-        return json({ ok: true, row: sanitizeLicense(created) });
+        return json({ ok: true, row: sanitizeLicense(created), negara: negaraFinal });
       }
       if (path === '/api/admin/license/delete' && method === 'POST') {
         let body = {}; try { body = await request.json(); } catch (_) {}
@@ -1763,22 +1771,32 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         if (!/^\d{4}$/.test(pinBos)) {
           return json({ ok: false, error: 'PIN BOS wajib 4 angka!' }, 400);
         }
+        const rawNegara = String(body?.negara || body?.kode_negara || '').trim();
+        if (rawNegara && !normalizeNegaraKode(rawNegara)) {
+          return json({ ok: false, error: 'Pilihan negara hanya Malaysia (MY) atau Indonesia (ID).' }, 400);
+        }
+        const negaraFinal = normalizeNegaraKode(rawNegara) || DEFAULT_SHOP_NEGARA;
+        const presetNegara = getNegaraPreset(negaraFinal);
+
         await consumeOtp();
         let kodeFinal = /^KM-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(rawKodeBaru) ? rawKodeBaru : makeKodeWarung();
         const collision = await findLicenseByKode(env, kodeFinal);
         if (collision) kodeFinal = makeKodeWarung();
 
-        const todayYmd = formatYmdInTz(new Date(), 'Asia/Jakarta');
+        const todayYmd = formatYmdInTz(new Date(), presetNegara.tz);
         const sampaiTanggal = addDaysYmd(todayYmd, 14);
         const rid = makeRowIdSafe();
         const now = new Date().toISOString();
         const pinBosHash = await hashPin(pinBos);
-        await d1Run(
-          env,
-          'INSERT INTO licenses (id, kode_warung, nama_warung, email_pembeli, pin_bos, aktif, sampai_tanggal, tier, periode, paket, max_kasir, max_pelayan, max_dapur, max_staf_dapur, max_meja, max_menu, katalog, status, induk_kode, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-          [rid, kodeFinal, namaWarung, email, pinBosHash, 1, sampaiTanggal, 'TRIAL', 'bulanan', '', 5, 10, 5, 5, 999999, 999999, 1, 'aktif', '', now, now]
-        );
+        const stmts = [
+          env.DB.prepare(
+            'INSERT INTO licenses (id, kode_warung, nama_warung, email_pembeli, pin_bos, aktif, sampai_tanggal, tier, periode, paket, max_kasir, max_pelayan, max_dapur, max_staf_dapur, max_meja, max_menu, katalog, status, induk_kode, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+          ).bind(rid, kodeFinal, namaWarung, email, pinBosHash, 1, sampaiTanggal, 'TRIAL', 'bulanan', '', 5, 10, 5, 5, 999999, 999999, 1, 'aktif', '', now, now),
+          ...buildNewShopSettingsInsertStmts(env, kodeFinal, negaraFinal, {}, now),
+        ];
+        await env.DB.batch(stmts);
         const created = await getD1RowById(env, 'licenses', rid);
+        invalidateShopTzCache(env, kodeFinal);
         invalidateShopLicenseCache(env, kodeFinal);
         const token = await createShopSession(env, { kode_warung: kodeFinal, peran: 'bos', nama: 'BOS' });
         return json({
@@ -1786,6 +1804,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           sudahAda: false,
           token,
           peran: 'bos',
+          negara: negaraFinal,
           warung: sanitizeLicense(created),
         });
       }
@@ -1870,6 +1889,12 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         }
         const periodeCabang = body?.periode ? normalizePeriode(body.periode) : 'bulanan';
 
+        const rawNegaraCabang = String(body?.negara || body?.kode_negara || '').trim();
+        if (rawNegaraCabang && !normalizeNegaraKode(rawNegaraCabang)) {
+          return json({ ok: false, error: 'Pilihan negara hanya Malaysia (MY) atau Indonesia (ID).' }, 400);
+        }
+        const explicitNegaraCabang = normalizeNegaraKode(rawNegaraCabang);
+
         let kodeBaru = makeKodeWarung();
         for (let attempt = 0; attempt < 5; attempt++) {
           const hit = await findLicenseByKode(env, kodeBaru);
@@ -1883,11 +1908,37 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const now = new Date().toISOString();
         const licId = makeRowIdSafe();
 
-        const [dapursInduk, menusInduk, pajakInduk] = await Promise.all([
+        const [dapursInduk, menusInduk, pajakInduk, parentNegaraInfo, parentMuRow, parentTzRow] = await Promise.all([
           d1All(env, 'dapurs', 'SELECT * FROM dapurs WHERE kedai = ?', [auth.kode]),
           d1All(env, 'menus', 'SELECT * FROM menus WHERE kedai = ?', [auth.kode]),
           d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', ['pajak_' + auth.kode]),
+          getShopNegara(env, auth.kode),
+          d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', ['mata_uang_' + auth.kode]),
+          d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', ['tz_' + auth.kode]),
         ]);
+
+        const negaraCabang = explicitNegaraCabang || parentNegaraInfo.negara || DEFAULT_SHOP_NEGARA;
+        const cabangOverrides = {};
+        let pajakDisalin = false;
+        if (!explicitNegaraCabang) {
+          const parsedParentMu = parseCurrencyFromSettingRow(parentMuRow);
+          if (parsedParentMu && parsedParentMu.simbol) {
+            cabangOverrides.mata_uang = { simbol: parsedParentMu.simbol, sen: parsedParentMu.sen };
+          }
+          if (parentTzRow && parentTzRow.value) {
+            const parsedParentTz = parseJsonSafe(parentTzRow.value, null);
+            if (parsedParentTz && parsedParentTz.tz) {
+              cabangOverrides.tz = { tz: normalizeTimezone(parsedParentTz.tz) };
+            }
+          }
+          if (pajakInduk && pajakInduk.value) {
+            const parsedParentPajak = parseJsonSafe(pajakInduk.value, null);
+            if (parsedParentPajak) {
+              cabangOverrides.pajak = parsedParentPajak;
+              pajakDisalin = true;
+            }
+          }
+        }
 
         const stmts = [
           env.DB.prepare(
@@ -1927,21 +1978,16 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
               .bind(makeRowIdSafe(), kodeBaru, 'Meja ' + i, now, now)
           );
         }
-        let pajakDisalin = false;
-        if (pajakInduk && pajakInduk.value) {
-          stmts.push(
-            env.DB.prepare('INSERT INTO settings (id, "key", value, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
-              .bind(makeRowIdSafe(), 'pajak_' + kodeBaru, String(pajakInduk.value), now, now)
-          );
-          pajakDisalin = true;
-        }
+        stmts.push(...buildNewShopSettingsInsertStmts(env, kodeBaru, negaraCabang, cabangOverrides, now));
 
         await env.DB.batch(stmts);
+        invalidateShopTzCache(env, kodeBaru);
         invalidateShopLicenseCache(env, kodeBaru);
         const created = await getD1RowById(env, 'licenses', licId);
         return json({
           ok: true,
           cabang: sanitizeLicense(created),
+          negara: negaraCabang,
           harga_bulanan: hargaBulanan,
           harga_tahunan: hargaTahunan,
           disalin: {

@@ -3512,7 +3512,7 @@ async function testCacheLapis2DanLapis3DanVersiMenuPerToko() {
         { id: 'lB', kode_warung: 'KM-TOKO-B', nama_warung: 'Toko B', email_pembeli: 'b@test.com', aktif: 1, tier: 'RM 99', sampai_tanggal: '2099-01-01', pin_bos: await hashPin('5678') },
       ],
       settings: [
-        { id: 'tzA', key: 'tz_KM-TOKO-A', value: 'Asia/Jakarta' },
+        { id: 'tzA', key: 'tz_KM-TOKO-A', value: JSON.stringify({ tz: 'Asia/Jakarta' }) },
       ],
       pengaturan: [
         { id: 'pgA', kedai: 'KM-TOKO-A', nama_warung: 'Toko A', status_buka: 'Buka', katalog_aktif: 1 },
@@ -6894,8 +6894,8 @@ async function testMesinGrowPutaran4() {
     { id: 'sg_dap', kedai: KODE_A, nama: 'Chef', peran: 'Dapur', pin: pinDap, dapur: 'Dapur 1' },
   ];
   const settingsSeed = [
-    { id: 'set_tza', key: 'tz_' + KODE_A, value: tzA },
-    { id: 'set_tzb', key: 'tz_' + KODE_B, value: tzA },
+    { id: 'set_tza', key: 'tz_' + KODE_A, value: JSON.stringify({ tz: tzA }) },
+    { id: 'set_tzb', key: 'tz_' + KODE_B, value: JSON.stringify({ tz: tzA }) },
   ];
 
   const assertGrowContract = (resA, resB, label) => {
@@ -9477,7 +9477,7 @@ async function testPromptCLaporanGabunganBos() {
     { id: 'o_jkt_2', kedai: 'KM-JKT-A', menu_id: '', menu: 'Soto', qty: 1, total: 30000, status: 'selesai', created_at: '2026-12-30T17:10:00.000Z' }, // 2026-12-31 00:10 WIB
     { id: 'o_jkt_yd', kedai: 'KM-JKT-A', menu_id: '', menu: 'Mie', qty: 1, total: 25000, status: 'selesai', created_at: '2026-12-30T16:50:00.000Z' }, // 2026-12-30 23:50 WIB (bulan ini, kemarin)
     { id: 'o_jkt_prev', kedai: 'KM-JKT-A', menu_id: '', menu: 'Es', qty: 1, total: 100000, status: 'selesai', created_at: '2026-11-30T16:50:00.000Z' }, // 2026-11-30 23:50 WIB (bulan lalu)
-    // KM-NOTZ-A (fallback Asia/Jakarta = 2026-12-31, fallback currency MYR)
+    // KM-NOTZ-A (fallback Asia/Kuala_Lumpur = 2027-01-01, fallback currency MYR)
     { id: 'o_notz_1', kedai: 'KM-NOTZ-A', menu_id: '', menu: 'Teh', qty: 1, total: 19.5, status: 'selesai', created_at: '2026-12-31T16:05:00.000Z' },
     // Bos B (tidak boleh pernah muncul ke Bos A)
     { id: 'o_b_1', kedai: 'KM-SOLO-B', menu_id: '', menu: 'Rahasia B', qty: 1, total: 777777, status: 'selesai', created_at: '2026-12-31T16:15:00.000Z' },
@@ -9569,7 +9569,7 @@ async function testPromptCLaporanGabunganBos() {
     assert.strictEqual(ringA.status, 200);
     assert.strictEqual(ringA.body.multi_toko, true);
     assert.strictEqual(ringA.body.jumlah_toko, 3);
-    assert.strictEqual(ringA.body.tz_fallback_default, 'Asia/Jakarta');
+    assert.strictEqual(ringA.body.tz_fallback_default, 'Asia/Kuala_Lumpur');
     assert.strictEqual(ringA.body.ada_tz_fallback, true);
     assert.strictEqual(ringA.body.ada_currency_fallback, true);
     assert.ok(!ringA.body.toko.some((t) => t.kode_warung === 'KM-SOLO-B'), 'Toko Bos B tidak boleh pernah muncul pada hasil Bos A');
@@ -9597,7 +9597,7 @@ async function testPromptCLaporanGabunganBos() {
     assert.strictEqual(jkt.omzet_bulan_ini, 200000);
     assert.strictEqual(jkt.order_bulan_ini, 8);
 
-    assert.strictEqual(notz.zona_waktu, 'Asia/Jakarta');
+    assert.strictEqual(notz.zona_waktu, 'Asia/Kuala_Lumpur');
     assert.strictEqual(notz.tz_fallback, true);
     assert.strictEqual(notz.currency_fallback, true);
     assert.strictEqual(notz.omzet_hari_ini, 19.5);
@@ -9699,7 +9699,7 @@ async function testPromptCLaporanGabunganBos() {
     assert.ok(elRing.innerHTML.includes('&lt;script&gt;x&lt;/script&gt;'), 'Nama toko ter-escape harus tampil');
     assert.ok(elRing.innerHTML.includes('Total IDR') && elRing.innerHTML.includes('Total MYR'), 'Total IDR dan MYR harus tampil terpisah');
     assert.ok(elRing.innerHTML.includes('Rp 75,000') && elRing.innerHTML.includes('RM 170.00'), 'Format uang IDR & MYR harus benar');
-    assert.ok(elRing.innerHTML.includes('fallback Asia/Jakarta'), 'Catatan fallback zona waktu harus tampil');
+    assert.ok(elRing.innerHTML.includes('fallback Asia/Kuala_Lumpur'), 'Catatan fallback zona waktu harus tampil');
   } finally {
     global.Date = RealDate;
   }

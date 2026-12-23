@@ -1,5 +1,5 @@
 // worker/lisensi.mjs - License constants, status/quota helpers, and D1 license queries extracted from worker.mjs
-import { formatYmdInTz } from './helpers.mjs';
+import { DEFAULT_SHOP_TIMEZONE, formatYmdInTz } from './helpers.mjs';
 import { d1All, d1First } from './d1.mjs';
 
 const TIER_QUOTAS = {
@@ -271,11 +271,11 @@ function isKatalogEnabled(lis) {
   return (v === 1 || v === '1' || v === true || v === 'aktif');
 }
 
-function isLicenseActiveServer(lis, tz = 'Asia/Jakarta') {
+function isLicenseActiveServer(lis, tz = DEFAULT_SHOP_TIMEZONE) {
   if (!lis) return false;
   if (lis.aktif !== true) return false;
   if (lis.sampai_tanggal) {
-    const today = formatYmdInTz(new Date(), tz || 'Asia/Jakarta');
+    const today = formatYmdInTz(new Date(), tz || DEFAULT_SHOP_TIMEZONE);
     if (String(lis.sampai_tanggal) < today) return false;
   }
   return true;
@@ -286,16 +286,16 @@ function isLicenseSetupServer(lis) {
   return String(lis.status || '').trim().toLowerCase() === 'setup';
 }
 
-function isLicenseExpiredOnlyServer(lis, tz = 'Asia/Jakarta') {
+function isLicenseExpiredOnlyServer(lis, tz = DEFAULT_SHOP_TIMEZONE) {
   if (!lis) return false;
   if (lis.aktif !== true) return false;
   if (isLicenseSetupServer(lis)) return false;
   if (!lis.sampai_tanggal) return false;
-  const today = formatYmdInTz(new Date(), tz || 'Asia/Jakarta');
+  const today = formatYmdInTz(new Date(), tz || DEFAULT_SHOP_TIMEZONE);
   return String(lis.sampai_tanggal) < today;
 }
 
-function canSetupLicenseServer(lis, tz = 'Asia/Jakarta') {
+function canSetupLicenseServer(lis, tz = DEFAULT_SHOP_TIMEZONE) {
   if (!lis) return false;
   return isLicenseSetupServer(lis) || isLicenseActiveServer(lis, tz);
 }

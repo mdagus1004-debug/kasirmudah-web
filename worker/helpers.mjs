@@ -105,7 +105,7 @@ function hexToBytes(hex) {
   return out;
 }
 const IDR_MULTIPLIER = 3000; // PERBAIKAN IDR: patokan kurs tetap 1 RM = Rp 3000
-const IDR_TIMEZONES = new Set(['Asia/Jakarta', 'Asia/Makassar', 'Asia/Jayapura']); // PERBAIKAN IDR: zona waktu Indonesia pakai IDR
+const IDR_TIMEZONES = new Set(['Asia/Jakarta', 'Asia/Pontianak', 'Asia/Makassar', 'Asia/Jayapura']); // PERBAIKAN IDR: zona waktu Indonesia (WIB/WITA/WIT) pakai IDR
 function getCurrencyForTimezone(tz) { // PERBAIKAN IDR: tentukan mata uang dari timezone toko
   const clean = normalizeTimezone(tz); // PERBAIKAN IDR: normalisasi timezone
   return IDR_TIMEZONES.has(clean) ? 'IDR' : 'MYR'; // PERBAIKAN IDR: WIB/WITA/WIT -> IDR, selain itu MYR
@@ -200,12 +200,14 @@ function parseOptionalHargaBeli(raw) {
   if (!Number.isFinite(n) || n < 0) return { ok: false, value: null };
   return { ok: true, value: roundQty(n) };
 }
+const DEFAULT_SHOP_NEGARA = 'MY';
+const DEFAULT_SHOP_TIMEZONE = 'Asia/Kuala_Lumpur';
 function normalizeTimezone(tz) {
   let t = String(tz || '').trim();
   if (t === 'Asia/Singapura') t = 'Asia/Singapore';
-  if (!t) return 'Asia/Jakarta';
+  if (!t) return DEFAULT_SHOP_TIMEZONE;
   try { new Intl.DateTimeFormat('en-CA', { timeZone: t }).format(new Date()); return t; }
-  catch (_) { return 'Asia/Jakarta'; }
+  catch (_) { return DEFAULT_SHOP_TIMEZONE; }
 }
 function formatYmdInTz(dateObj, tz) {
   const safeTz = normalizeTimezone(tz);
@@ -404,6 +406,8 @@ export {
   isBackupSecretSet,
   getIsoWeekKey,
   IDR_MULTIPLIER,
+  DEFAULT_SHOP_NEGARA,
+  DEFAULT_SHOP_TIMEZONE,
   DEFAULT_SHOP_CURRENCY,
   ALL_SHOP_ROLES,
 };

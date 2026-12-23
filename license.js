@@ -11,12 +11,12 @@
   window.normalizeTimezoneWarung = function(tz){
     var t = String(tz || '').trim();
     if(t === 'Asia/Singapura') t = 'Asia/Singapore';
-    if(!t) return 'Asia/Jakarta';
+    if(!t) return 'Asia/Kuala_Lumpur';
     try{
       new Intl.DateTimeFormat('en-CA', { timeZone: t }).format(new Date());
       return t;
     }catch(_){
-      return 'Asia/Jakarta';
+      return 'Asia/Kuala_Lumpur';
     }
   };
 
@@ -26,7 +26,7 @@
       var raw = (kode && localStorage.getItem('km_tz_' + kode)) || localStorage.getItem('km_tz_warung') || '';
       return window.normalizeTimezoneWarung(raw);
     }catch(_){
-      return 'Asia/Jakarta';
+      return 'Asia/Kuala_Lumpur';
     }
   };
 
@@ -495,8 +495,8 @@
       return Date.now();
     };
 
-    var tzRaw = (lis && lis.timezone) || (window.getTimezoneWarung ? window.getTimezoneWarung(lis && lis.kode_warung) : 'Asia/Jakarta');
-    var tz = window.normalizeTimezoneWarung ? window.normalizeTimezoneWarung(tzRaw) : (tzRaw || 'Asia/Jakarta');
+    var tzRaw = (lis && lis.timezone) || (window.getTimezoneWarung ? window.getTimezoneWarung(lis && lis.kode_warung) : 'Asia/Kuala_Lumpur');
+    var tz = window.normalizeTimezoneWarung ? window.normalizeTimezoneWarung(tzRaw) : (tzRaw || 'Asia/Kuala_Lumpur');
 
     var serverTime = window._serverTimeISO ? new Date(window._serverTimeISO) : new Date(getServerNowMs());
     if(isNaN(serverTime.getTime())) serverTime = new Date();
