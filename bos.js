@@ -1296,22 +1296,117 @@ tanganiErrorBos(e, TT('bos_gagal_ganti_pin','Gagal ganti PIN'), btn);
 setBtnBusy(btn, false);
 }
 }
+var _scriptPromisesBos = {};
+function ensureScriptOnceBos(src, isReadyFn, errLabel){
+if(typeof isReadyFn === 'function' && isReadyFn()) return Promise.resolve(true);
+if(_scriptPromisesBos[src]) return _scriptPromisesBos[src];
+var p = new Promise(function(resolve, reject){
+if(typeof document === 'undefined' || !document.createElement){
+delete _scriptPromisesBos[src];
+reject(new Error(errLabel || ('Gagal memuat ' + src)));
+return;
+}
+var s = document.createElement('script');
+s.src = src;
+s.async = true;
+var done = false;
+var timer = setTimeout(function(){
+if(done) return;
+done = true;
+delete _scriptPromisesBos[src];
+reject(new Error((errLabel || src) + ' timeout'));
+}, 8000);
+s.onload = function(){
+if(done) return;
+done = true;
+clearTimeout(timer);
+if(typeof isReadyFn === 'function' && !isReadyFn()){
+delete _scriptPromisesBos[src];
+reject(new Error((errLabel || src) + ' tidak siap'));
+return;
+}
+resolve(true);
+};
+s.onerror = function(){
+if(done) return;
+done = true;
+clearTimeout(timer);
+try{ if(s.parentNode) s.parentNode.removeChild(s); }catch(_){}
+delete _scriptPromisesBos[src];
+reject(new Error(errLabel || ('Gagal memuat ' + src)));
+};
+(document.head || document.body || document.documentElement).appendChild(s);
+});
+_scriptPromisesBos[src] = p;
+return p;
+}
+function ensureOtpBos(){
+return ensureScriptOnceBos(
+'otp.js',
+function(){ return Boolean(window.OTP && typeof window.OTP.kirimOTP === 'function' && typeof window.OTP.buatSesiOTP === 'function'); },
+TT('bos_modul_otp_belum_siap','Modul OTP belum siap')
+);
+}
+function ensureBosKatalogLoaded(){
+return ensureScriptOnceBos(
+'bos-katalog.js?v=13.0',
+function(){ return typeof window.loadPengaturan === 'function' && typeof window.simpanPengaturanKatalog === 'function' && !window.simpanPengaturanKatalog.__kmLazyStub; },
+TT('bos_gagal_muat_katalog','Gagal memuat pengaturan katalog. Periksa koneksi internet.')
+);
+}
+if(typeof window !== 'undefined'){
+window.ensureOtpBos = ensureOtpBos;
+window.ensureBosKatalogLoaded = ensureBosKatalogLoaded;
+if(typeof window.simpanPengaturanKatalog !== 'function'){
+var _lazySimpanKatalog = async function(btnEl){
+var info = document.getElementById('katalogInfo');
+if(info) info.textContent = TT('bos_memuat','Memuat...');
+await ensureBosKatalogLoaded();
+if(typeof window.simpanPengaturanKatalog === 'function' && window.simpanPengaturanKatalog !== _lazySimpanKatalog){
+return window.simpanPengaturanKatalog(btnEl);
+}
+};
+_lazySimpanKatalog.__kmLazyStub = true;
+window.simpanPengaturanKatalog = _lazySimpanKatalog;
+}
+if(typeof window.uploadQrBayar !== 'function'){
+var _lazyUploadQr = async function(input){
+var info = document.getElementById('katalogInfo');
+if(info) info.textContent = TT('bos_memuat','Memuat...');
+await ensureBosKatalogLoaded();
+if(typeof window.uploadQrBayar === 'function' && window.uploadQrBayar !== _lazyUploadQr){
+return window.uploadQrBayar(input);
+}
+};
+_lazyUploadQr.__kmLazyStub = true;
+window.uploadQrBayar = _lazyUploadQr;
+}
+}
 function tampilLupaPin(){
 let box = document.getElementById('boxLupaPin');
 box.classList.toggle('hidden');
 let emailSimpan = localStorage.getItem('km_email') || '';
 let elEmailLupa = document.getElementById('emailLupaPin');
 if(emailSimpan && elEmailLupa && !elEmailLupa.value) elEmailLupa.value = emailSimpan;
+if(!box.classList.contains('hidden')){
+ensureOtpBos().catch(function(){});
+}
 }
 async function kirimOtpLupaPin(){
 let email = document.getElementById('emailLupaPin').value.trim().toLowerCase();
 if(!email){ alert(TT('bos_isi_email_dulu','Isi Email dulu')); return; }
+let infoEl = document.getElementById('lupaPinInfo');
 try{
 let lis = await window.cekLisensiByEmail(email);
 if(!lis || lis.kode_warung !== KODE){ alert(TT('bos_email_bukan_pemilik','Email ini bukan pemilik warung ini.')); return; }
+if(infoEl) infoEl.innerText = TT('bos_memuat','Memuat...');
+await ensureOtpBos();
 await window.OTP.kirimOTP(email);
-document.getElementById('lupaPinInfo').innerText = TT('bos_otp_dikirim_ke','OTP dikirim ke') + ' ' + email;
-}catch(e){ alert(e.message); }
+if(infoEl) infoEl.innerText = TT('bos_otp_dikirim_ke','OTP dikirim ke') + ' ' + email;
+}catch(e){
+if(infoEl) infoEl.innerText = e.message || '';
+alert(e.message);
+}
 }
 async function resetPinLupa(){
 let otp = document.getElementById('otpLupaPin').value.trim();
@@ -1319,7 +1414,12 @@ let pinBaru = document.getElementById('pinBaruLupa').value.trim();
 let email = document.getElementById('emailLupaPin').value.trim().toLowerCase();
 if(!/^\d{4}$/.test(pinBaru)){ alert(TT('bos_isi_pin_baru_4','PIN Baru 4 angka!')); return; }
 if(!otp){ alert(TT('bos_isi_otp_dulu','Isi OTP dulu')); return; }
+let infoEl = document.getElementById('lupaPinInfo');
 try{
+if(!window.OTP || typeof window.OTP.buatSesiOTP !== 'function'){
+if(infoEl) infoEl.innerText = TT('bos_memuat','Memuat...');
+await ensureOtpBos();
+}
 if(!window.OTP || typeof window.OTP.buatSesiOTP !== 'function') throw new Error(TT('bos_modul_otp_belum_siap','Modul OTP belum siap'));
 let otpSession = await window.OTP.buatSesiOTP(otp);
 let emailCek = email || otpSession.email;
@@ -1343,7 +1443,23 @@ Object.keys(map).forEach(function(k){ var el=document.getElementById(map[k]); if
 ['sideDashboard','sideRakit','sideStok','sideGrow','sidePengaturan','sideLog','barDashboard','barRakit','barStok','barGrow','barPengaturan','barLog','barLainnya'].forEach(function(id){ var e=document.getElementById(id); if(e) e.classList.remove('active'); });
 var act={dashboard:['sideDashboard','barDashboard'],rakit:['sideRakit','barRakit'],stok:['sideStok','barStok'],grow:['sideGrow','barGrow','barLainnya'],pengaturan:['sidePengaturan','barPengaturan'],log:['sideLog','barLog','barLainnya']};
 (act[t]||[]).forEach(function(id){ var e=document.getElementById(id); if(e) e.classList.add('active'); });
-if(t === 'dashboard'){ hitungOmset(); if(typeof muatAbsensiBos === 'function') muatAbsensiBos(); if(typeof muatKomisiBos === 'function') muatKomisiBos(); if(typeof muatHutangRingkasanBos === 'function') muatHutangRingkasanBos().catch(function(){}); if(typeof muatAkunUangBos === 'function') muatAkunUangBos().catch(function(){}); if(typeof muatKeuanganBos === 'function') muatKeuanganBos().catch(function(){}); if(typeof muatEinvoiceBos === 'function') muatEinvoiceBos().catch(function(){}); if(typeof muatSaluranBos === 'function') muatSaluranBos().catch(function(){}); } if(t === 'rakit') renderRakit(); if(t === 'stok' && typeof window.muatRuangStok === 'function') window.muatRuangStok(); if(t === 'grow' && typeof window.muatRuangGrow === 'function') window.muatRuangGrow(); if(t === 'pengaturan'){ renderQR(); muatNegaraBos(); muatGatewayBos(); muatMasalahPembayaranBos(); muatLoyaltyBos(); if(typeof muatEinvoiceConfigBos === 'function') muatEinvoiceConfigBos().catch(function(){}); if(typeof muatSaluranConfigBos === 'function') muatSaluranConfigBos().catch(function(){}); } if(t === 'log') loadLogs();
+if(t === 'dashboard'){ hitungOmset(); if(typeof muatAbsensiBos === 'function') muatAbsensiBos(); if(typeof muatKomisiBos === 'function') muatKomisiBos(); if(typeof muatHutangRingkasanBos === 'function') muatHutangRingkasanBos().catch(function(){}); if(typeof muatAkunUangBos === 'function') muatAkunUangBos().catch(function(){}); if(typeof muatKeuanganBos === 'function') muatKeuanganBos().catch(function(){}); if(typeof muatEinvoiceBos === 'function') muatEinvoiceBos().catch(function(){}); if(typeof muatSaluranBos === 'function') muatSaluranBos().catch(function(){}); }
+if(t === 'rakit'){ renderRakit(); ensureBosKatalogLoaded().catch(function(){}); }
+if(t === 'stok' && typeof window.muatRuangStok === 'function') window.muatRuangStok();
+if(t === 'grow' && typeof window.muatRuangGrow === 'function') window.muatRuangGrow();
+if(t === 'pengaturan'){
+  var _katInfoEl = document.getElementById('katalogInfo');
+  if(typeof window.loadPengaturan !== 'function' && _katInfoEl) _katInfoEl.textContent = TT('bos_memuat','Memuat...');
+  ensureBosKatalogLoaded().then(function(){
+    if(typeof window.syncJatahKatalog === 'function') window.syncJatahKatalog();
+    if(typeof window.loadPengaturan === 'function') window.loadPengaturan();
+    if(typeof renderQR === 'function') renderQR();
+  }).catch(function(err){
+    if(_katInfoEl) _katInfoEl.textContent = (err && err.message) || TT('bos_gagal_muat_katalog','Gagal memuat pengaturan katalog. Periksa koneksi internet.');
+  });
+  renderQR(); muatNegaraBos(); muatGatewayBos(); muatMasalahPembayaranBos(); muatLoyaltyBos(); if(typeof muatEinvoiceConfigBos === 'function') muatEinvoiceConfigBos().catch(function(){}); if(typeof muatSaluranConfigBos === 'function') muatSaluranConfigBos().catch(function(){});
+}
+if(t === 'log') loadLogs();
 }
 async function terapkanTanggal(){
 let v = document.getElementById('filterTanggal').value;

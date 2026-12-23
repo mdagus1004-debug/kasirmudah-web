@@ -1635,7 +1635,6 @@
 </nav>
 
 <script src="license.js?v=10.0"></script>
-<script src="otp.js"></script>
 <script src="offline.js?v=3"></script>
 <script src="bahasa-core.js?v=13.0"></script>
 <script src="subscribe.js?v=3"></script>
@@ -1770,7 +1769,7 @@ function terjemahBos(){
     if(typeof window.terapkanTerjemahanOtomatis === 'function') window.terapkanTerjemahanOtomatis();
   }catch(e){}
 }
-window.kmMuatSetelahBahasa(['bos.js?v=13.4', 'bos-katalog.js?v=13.0'], function(){
+window.kmMuatSetelahBahasa(['bos.js?v=13.4'], function(){
   tampilMataUangBos();
   terjemahBos();
 });

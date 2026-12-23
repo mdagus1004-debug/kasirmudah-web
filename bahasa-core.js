@@ -184,6 +184,8 @@
     }catch(e){}
     if(!noReload){
       try{ location.reload(); }catch(e){}
+    } else if(isLangLoaded(b) && typeof terapkanTerjemahanOtomatis === 'function'){
+      try{ terapkanTerjemahanOtomatis(); }catch(e){}
     }
     return { ok: true, bahasa: b };
   }

@@ -103,7 +103,6 @@
 </div>
 
 <script src="license.js?v=10.0"></script>
-<script src="otp.js"></script>
 <script src="update.js?v=1"></script>
 <script>
 var TEKS_MASUK = {
@@ -177,6 +176,46 @@ function prefetchBahasaMasuk(b){
     Promise.resolve(fetch('lang-' + b + '.js?v=13.0', { credentials: 'same-origin' })).catch(function(){});
   }catch(_){}
 }
+var _otpMasukPromise = null;
+function ensureOtpMasuk(){
+  if(window.OTP && typeof window.OTP.kirimOTP === 'function') return Promise.resolve(true);
+  if(_otpMasukPromise) return _otpMasukPromise;
+  _otpMasukPromise = new Promise(function(resolve, reject){
+    if(typeof document === 'undefined' || !document.createElement){
+      _otpMasukPromise = null;
+      reject(new Error('Modul OTP tidak tersedia'));
+      return;
+    }
+    var s = document.createElement('script');
+    s.src = 'otp.js';
+    s.async = true;
+    var done = false;
+    var timer = setTimeout(function(){
+      if(done) return;
+      done = true;
+      _otpMasukPromise = null;
+      reject(new Error('Waktu muat modul OTP habis. Periksa koneksi internet.'));
+    }, 8000);
+    s.onload = function(){
+      if(done) return;
+      done = true;
+      clearTimeout(timer);
+      if(window.OTP && typeof window.OTP.kirimOTP === 'function') resolve(true);
+      else { _otpMasukPromise = null; reject(new Error('Modul OTP gagal diinisialisasi.')); }
+    };
+    s.onerror = function(){
+      if(done) return;
+      done = true;
+      clearTimeout(timer);
+      try{ if(s.parentNode) s.parentNode.removeChild(s); }catch(_){}
+      _otpMasukPromise = null;
+      reject(new Error('Gagal memuat modul OTP. Periksa koneksi internet.'));
+    };
+    (document.head || document.body || document.documentElement).appendChild(s);
+  });
+  return _otpMasukPromise;
+}
+window.ensureOtpMasuk = ensureOtpMasuk;
 function tukarBahasaMasuk(b, isManual){
   localStorage.setItem('bahasa_hp', b);
   if(isManual !== false) localStorage.setItem('bahasa_manual', '1');
@@ -250,6 +289,8 @@ function gantiTab(m){
   if(m === 'masuk'){
     var kSaved = window.getKodeWarung ? window.getKodeWarung() : '';
     if(kSaved && !document.getElementById('kodeWarungMasuk').value) document.getElementById('kodeWarungMasuk').value = kSaved;
+  } else if(m === 'daftar'){
+    ensureOtpMasuk().catch(function(){});
   }
 }
 
@@ -261,6 +302,9 @@ function gantiMetodeMasuk(met){
   document.getElementById('masukPinBox').style.display = met==='pin' ? 'flex' : 'none';
   document.getElementById('masukOtpBox').style.display = met==='otp' ? 'flex' : 'none';
   setPesan('', false);
+  if(met === 'otp'){
+    ensureOtpMasuk().catch(function(){});
+  }
 }
 
 async function masukPakaiPin(){
@@ -342,8 +386,10 @@ async function kirimOTP(tipe, sudahKonfirmasiNegara){
   var btnId = tipe==='daftar' ? 't-kirimDaftar' : 't-kirimMasuk';
   var btn = document.getElementById(btnId);
   if(btn) btn.disabled = true;
-  setPesan('Mengirim OTP ke ' + email + '...', false);
+  setPesan('Memuat modul OTP...', false);
   try{
+    await ensureOtpMasuk();
+    setPesan('Mengirim OTP ke ' + email + '...', false);
     await window.OTP.kirimOTP(email);
     setPesan(t.otpDikirim + email, false);
     document.getElementById('otpHelp').style.display = 'block';
@@ -377,8 +423,10 @@ function tampilPilihKedai(kedais, otpSession){
 async function pilihKedaiMasuk(kodePilih){
   if(_busy || !_otpSessionPilih) return;
   _busy = true;
-  setPesan('Masuk ke ' + kodePilih + '...', false);
+  setPesan('Memuat modul OTP...', false);
   try{
+    await ensureOtpMasuk();
+    setPesan('Masuk ke ' + kodePilih + '...', false);
     var res = await window.OTP.pilihKedaiOTP(_otpSessionPilih, kodePilih);
     window.location.href = (res && res.targetUrl) || 'bos.html';
   }catch(e){
@@ -404,8 +452,10 @@ async function verifikasi(){
   _busy = true;
   var btn = document.getElementById(mode==='daftar' ? 't-verifikasi' : 't-verifikasiMasuk');
   if(btn) btn.disabled = true;
-  setPesan('Memverifikasi OTP...', false);
+  setPesan('Memuat modul OTP...', false);
   try{
+    await ensureOtpMasuk();
+    setPesan('Memverifikasi OTP...', false);
     var res = await window.OTP.verifikasiOTP(otp, nama, mode==='daftar', pinBos, peranDipilih, negara);
     if(res && res.pilihKedai && Array.isArray(res.kedais)){
       tampilPilihKedai(res.kedais, res.otpSession);
