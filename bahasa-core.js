@@ -376,23 +376,88 @@
 
   // ---------- INISIALISASI MUAT BAHASA TERPILIH ----------
   var _bahasaAwal = getBahasa();
-  var kmBahasaReady = (function(){
-    if(isLangLoaded(_bahasaAwal)) return Promise.resolve({ ok: true, bahasa: _bahasaAwal });
-    return muatFileBahasa(_bahasaAwal).then(function(res){
+  function muatBahasaDenganFallback(target){
+    var b = (DAFTAR_BAHASA.indexOf(target) !== -1) ? target : 'ms';
+    if(isLangLoaded(b)) return Promise.resolve({ ok: true, bahasa: b });
+    return muatFileBahasa(b).then(function(res){
       if(res && res.ok) return res;
-      if(_bahasaAwal !== 'ms'){
+      if(b !== 'ms'){
         return muatFileBahasa('ms').then(function(fb){
           if(fb && fb.ok){
-            tampilkanPesanBahasaFallback(_bahasaAwal);
-            return { ok: true, bahasa: 'ms', fallbackFrom: _bahasaAwal };
+            tampilkanPesanBahasaFallback(b);
+            return { ok: true, bahasa: 'ms', fallbackFrom: b };
           }
-          tampilkanBannerBahasaGagal(_bahasaAwal);
+          tampilkanBannerBahasaGagal(b);
           return fb;
         });
       }
-      tampilkanBannerBahasaGagal(_bahasaAwal);
+      tampilkanBannerBahasaGagal(b);
       return res;
     });
+  }
+  function ambilNegaraBootDenganBatas(kode){
+    if(!kode) return Promise.resolve({ ok: false, negara: '' });
+    if(window._kmNegaraBootPromise && typeof window._kmNegaraBootPromise.then === 'function'){
+      return window._kmNegaraBootPromise;
+    }
+    var p = new Promise(function(resolve){
+      var done = false;
+      var timer = setTimeout(function(){
+        if(done) return;
+        done = true;
+        resolve({ ok: false, negara: '', timeout: true });
+      }, 4000);
+      Promise.resolve(syncNegaraDariServer(kode)).then(function(r){
+        if(done) return;
+        done = true;
+        clearTimeout(timer);
+        resolve(r || { ok: false, negara: '' });
+      }).catch(function(){
+        if(done) return;
+        done = true;
+        clearTimeout(timer);
+        resolve({ ok: false, negara: '' });
+      });
+    });
+    window._kmNegaraBootPromise = p;
+    return p;
+  }
+  var kmBahasaReady = (function(){
+    if(window.KM_DEFER_BAHASA_BOOT){
+      var manualBoot = '';
+      var rawSavedBoot = '';
+      try{
+        manualBoot = localStorage.getItem('bahasa_manual') || '';
+        rawSavedBoot = localStorage.getItem('bahasa_hp') || '';
+      }catch(e){}
+      var hasValidSaved = DAFTAR_BAHASA.indexOf(rawSavedBoot) !== -1;
+      if(manualBoot === '1' && hasValidSaved){
+        return muatBahasaDenganFallback(rawSavedBoot);
+      }
+      var kodeBoot = (getKodeWarungUntukMataUang() || '').trim().toUpperCase();
+      if(!kodeBoot){
+        return muatBahasaDenganFallback(hasValidSaved ? rawSavedBoot : 'ms');
+      }
+      return ambilNegaraBootDenganBatas(kodeBoot).then(function(resNeg){
+        var target = '';
+        if(resNeg && resNeg.ok && resNeg.negara){
+          var negUp = String(resNeg.negara).trim().toUpperCase();
+          if(negUp === 'ID' || negUp === 'MY'){
+            target = bahasaDariNegara(negUp);
+            try{ localStorage.setItem('bahasa_hp', target); }catch(e){}
+          }
+        }
+        if(!target){
+          try{
+            var cachedNeg = parseNegaraWarungRaw(localStorage.getItem('negara_' + kodeBoot));
+            if(cachedNeg === 'ID' || cachedNeg === 'MY') target = bahasaDariNegara(cachedNeg);
+          }catch(e){}
+        }
+        if(!target) target = hasValidSaved ? rawSavedBoot : 'ms';
+        return muatBahasaDenganFallback(target);
+      });
+    }
+    return muatBahasaDenganFallback(_bahasaAwal);
   })();
   function kmSaatBahasaSiap(fn){
     return kmBahasaReady.then(function(res){

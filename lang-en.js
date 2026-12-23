@@ -1343,7 +1343,12 @@
       waktu:'Time',
       byr_wajib_login_bos:'Owner session required. Please log in as Owner via masuk.html first.',
       bos_uang_terkunci:'Store currency cannot be changed because financial records already exist. Contact support for manual unlock.',
-      bos_negara_uang_terkunci:'Country cannot be changed to a different currency because financial records already exist. No settings were changed. Contact support for manual unlock.'
+      bos_negara_uang_terkunci:'Country cannot be changed to a different currency because financial records already exist. No settings were changed. Contact support for manual unlock.',
+      qr_gagal_muat:'Failed to load QR generator. Check your internet connection and try again.',
+      memuat_qr:'Loading QR...',
+      bayar_info_menu_dyn_pre:'Show to the cashier after dining, or scan the QR to pay via',
+      klaim_qris_dyn_pre:'Already Scanned',
+      cek_pelayan_short:'Waiter Check'
   };
   if(typeof window !== "undefined" && typeof window.registerBahasa === "function"){
     window.registerBahasa("en", DATA);

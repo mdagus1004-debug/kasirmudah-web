@@ -395,7 +395,14 @@ await test('1. Semua halaman utama memuat update.js?v=1, semua aset CORE ada di 
   const appPages = ['bos.html', 'kasir.html', 'pelayan.html', 'dapur.html', 'menu.html', 'masuk.html', 'perpanjang.html', 'tambahan.html'];
   for (const p of appPages) {
     const html = read(p);
-    assert.ok(html.includes('src="update.js?v=1"'), `${p} wajib memuat update.js?v=1`);
+    if (p === 'menu.html') {
+      assert.ok(!/<script[^>]+src=["']update\.js\?v=1["']/i.test(html), 'menu.html tidak boleh memuat update.js?v=1 secara statis di boot');
+      assert.ok(html.includes("s.src = 'update.js?v=1'"), 'menu.html wajib memuat update.js?v=1 secara lazy');
+      assert.ok(html.includes('requestIdleCallback') && html.includes('setTimeout'), 'menu.html wajib memuat update.js?v=1 saat idle dengan fallback setTimeout');
+      assert.ok(html.includes('window.__kmPageBusy'), 'menu.html wajib tetap mendefinisikan window.__kmPageBusy');
+    } else {
+      assert.ok(html.includes('src="update.js?v=1"'), `${p} wajib memuat update.js?v=1`);
+    }
     assert.ok(!html.includes("serviceWorker.register('sw.js')"), `${p} tidak boleh duplikat register sw.js inline`);
     for (const m of html.matchAll(/(?:src|href)="([^"?]+\.(?:js|css)\?v=[^"]+)"/g)) {
       const ref = m[1];

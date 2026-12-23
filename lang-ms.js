@@ -1343,7 +1343,12 @@
       waktu:'Masa',
       byr_wajib_login_bos:'Sesi Pemilik diperlukan. Sila log masuk sebagai Bos melalui halaman masuk.html terlebih dahulu.',
       bos_uang_terkunci:'Mata wang kedai tidak boleh ditukar kerana sudah ada rekod kewangan. Hubungi sokongan untuk pembukaan kunci manual.',
-      bos_negara_uang_terkunci:'Negara tidak boleh ditukar ke mata wang berbeza kerana sudah ada rekod kewangan. Tiada tetapan yang diubah. Hubungi sokongan untuk pembukaan kunci manual.'
+      bos_negara_uang_terkunci:'Negara tidak boleh ditukar ke mata wang berbeza kerana sudah ada rekod kewangan. Tiada tetapan yang diubah. Hubungi sokongan untuk pembukaan kunci manual.',
+      qr_gagal_muat:'Gagal memuatkan penjana QR. Semak sambungan internet kemudian cuba lagi.',
+      memuat_qr:'Memuatkan QR...',
+      bayar_info_menu_dyn_pre:'Tunjukkan kepada juruwang selepas makan, atau imbas QR jika bayar melalui',
+      klaim_qris_dyn_pre:'Sudah Imbas',
+      cek_pelayan_short:'Semak Pelayan'
   };
   if(typeof window !== "undefined" && typeof window.registerBahasa === "function"){
     window.registerBahasa("ms", DATA);
