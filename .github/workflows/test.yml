@@ -5,6 +5,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -19,5 +21,9 @@ jobs:
           echo "Ditemukan $JUMLAH perbaikiSyntax"
           if [ "$JUMLAH" -gt 1 ]; then echo "GAGAL: perbaikiSyntax ada lebih dari 1, tabrakan lagi!"; exit 1; fi
           echo "Aman, tidak ada tabrakan"
+      - name: Cek lupa bump versi ?v= / CACHE sw.js
+        env:
+          GITHUB_EVENT_BEFORE: ${{ github.event.before }}
+        run: node scripts/cek-versi-cache.mjs
       - name: Jalankan unit test uang & otorisasi offline
         run: npm test

@@ -378,7 +378,7 @@ function loadUpdateSandbox({ pathname = '/kasir.html', ls = makeMemoryStorage(),
 
 await test('1. Semua halaman utama memuat update.js?v=1, semua aset CORE ada di disk, ?v= konsisten', async () => {
   const swSrc = read('sw.js');
-  assert.ok(swSrc.includes("const CACHE = 'kasirmudah-v27'"), 'CACHE harus kasirmudah-v27');
+  assert.ok(swSrc.includes("const CACHE = 'kasirmudah-v28'"), 'CACHE harus kasirmudah-v28');
   const coreMatch = swSrc.match(/const CORE = \[([\s\S]*?)\];/);
   assert.ok(coreMatch, 'CORE harus ada di sw.js');
   const assets = Array.from(coreMatch[1].matchAll(/'([^']+)'/g)).map((m) => m[1]);
@@ -435,7 +435,7 @@ await test('2. sw.js: /api/ tidak pernah di-cache (network-only)', async () => {
 await test('3. sw.js: HTML/JS/CSS network-first dengan cache:no-store dan batas waktu ~3 dtk', async () => {
   const caches = makeMockCaches();
   let lastFetchOpts = null;
-  const bucket = await caches.open('kasirmudah-v27');
+  const bucket = await caches.open('kasirmudah-v28');
   await bucket.put('https://kasirmudah.app/kasir.js?v=13.2', makeResponse('versi-lama', 200));
 
   // A. Jaringan cepat -> dapat versi baru dan cache diperbarui
@@ -476,7 +476,7 @@ await test('3. sw.js: HTML/JS/CSS network-first dengan cache:no-store dan batas 
 
 await test('4. sw.js: Gambar dan ikon stale-while-revalidate', async () => {
   const caches = makeMockCaches();
-  const bucket = await caches.open('kasirmudah-v27');
+  const bucket = await caches.open('kasirmudah-v28');
   await bucket.put('https://kasirmudah.app/icon-192.png', makeResponse('ikon-lama', 200));
 
   let resolveNet;
@@ -516,9 +516,9 @@ await test('5. sw.js: Aktivasi terkendali & pembersihan cache lama', async () =>
   await sw.runMessage({ type: 'SKIP_WAITING' });
   assert.equal(sw.getSkipWaitingCount(), 1);
 
-  // Saat activate -> hapus cache lama, sisakan kasirmudah-v27, panggil clients.claim
+  // Saat activate -> hapus cache lama, sisakan kasirmudah-v28, panggil clients.claim
   await sw.runActivate();
-  assert.deepEqual(await caches.keys(), ['kasirmudah-v27']);
+  assert.deepEqual(await caches.keys(), ['kasirmudah-v28']);
   assert.equal(sw.getClaimCount(), 1);
 });
 
@@ -685,7 +685,7 @@ await test('8. Antrean order offline & data lokal selamat sesudah update SW + re
   await sw.runInstall();
   await sw.runMessage({ type: 'SKIP_WAITING' });
   await sw.runActivate();
-  assert.deepEqual(await caches.keys(), ['kasirmudah-v27']);
+  assert.deepEqual(await caches.keys(), ['kasirmudah-v28']);
 
   const u = loadUpdateSandbox({ pathname: '/dapur.html', ls: sharedLS, ss: sharedSS });
   u.reg.waiting = u.fakeWorker;
@@ -729,7 +729,7 @@ await test('9. _headers tidak cache lama untuk HTML/JS/CSS/sw.js & ubah kasir.js
 
   // Simulasi deploy ubah isi kasir.js TANPA mengubah ?v=13.2 dan TANPA menaikkan versi cache sw.js
   const caches = makeMockCaches();
-  const bucket = await caches.open('kasirmudah-v27');
+  const bucket = await caches.open('kasirmudah-v28');
   await bucket.put('https://kasirmudah.app/kasir.js?v=13.2', makeResponse('console.log("LAMA");', 200));
 
   let serverBody = 'console.log("BARU-TANPA-NAIK-V");';
@@ -750,4 +750,174 @@ await test('9. _headers tidak cache lama untuk HTML/JS/CSS/sw.js & ubah kasir.js
   assert.equal(await cachedAfter.text(), serverBody, 'Cache lokal harus tertimpa versi baru untuk pemakaian offline berikutnya');
 });
 
-console.log(`HASIL update-strategy: ${passed}/9 lulus`);
+await test('10. sw.js: exact match ?v= diprioritaskan di atas entri lama beda ?v= & fallback offline tetap jalan', async () => {
+  // Mock Cache Storage sesuai spesifikasi browser: saat ignoreSearch:true, kembalikan entri PERTAMA yang cocok pathname
+  const makeSpecOrderCaches = () => {
+    const store = new Map();
+    const keyOf = (req) => new URL(typeof req === 'string' ? req : req.url, 'https://kasirmudah.app/').href;
+    const pathOf = (req) => new URL(typeof req === 'string' ? req : req.url, 'https://kasirmudah.app/').pathname;
+    const makeBucket = (name) => {
+      if (!store.has(name)) store.set(name, new Map());
+      const map = store.get(name);
+      return {
+        async put(req, res) { map.set(keyOf(req), res); },
+        async add(req) { map.set(keyOf(req), makeResponse('cached:' + pathOf(req), 200)); },
+        async match(req, opts = {}) {
+          if (opts && opts.ignoreSearch) {
+            const p = pathOf(req);
+            for (const [ek, ev] of map.entries()) {
+              if (pathOf(ek) === p) return ev;
+            }
+            return undefined;
+          }
+          return map.get(keyOf(req));
+        },
+      };
+    };
+    return {
+      async open(name) { return makeBucket(name); },
+      async keys() { return Array.from(store.keys()); },
+      async delete(name) { return store.delete(name); },
+      async match(req, opts = {}) {
+        for (const name of store.keys()) {
+          const hit = await makeBucket(name).match(req, opts);
+          if (hit) return hit;
+        }
+        return undefined;
+      },
+    };
+  };
+
+  const caches = makeSpecOrderCaches();
+  const bucket = await caches.open('kasirmudah-v28');
+  // Masukkan entri lama terlebih dahulu, lalu entri baru
+  await bucket.put('https://kasirmudah.app/bahasa-core.js?v=13.0', makeResponse('CORE-LAMA-13.0', 200));
+  await bucket.put('https://kasirmudah.app/bahasa-core.js?v=13.1', makeResponse('CORE-BARU-13.1', 200));
+  await bucket.put('https://kasirmudah.app/menu.html', makeResponse('HTML-MENU-OFFLINE', 200));
+  await bucket.put('https://kasirmudah.app/otp.js', makeResponse('OTP-NO-V-OFFLINE', 200));
+
+  // A. Offline exact match: harus kembalikan v=13.1, BUKAN entri pertama v=13.0
+  const swOffline = loadSwSandbox({
+    cachesImpl: caches,
+    fetchImpl: async () => { throw new Error('offline'); },
+  });
+  const resExact = await swOffline.runFetch('https://kasirmudah.app/bahasa-core.js?v=13.1', { destination: 'script' });
+  assert.equal(await resExact.text(), 'CORE-BARU-13.1', 'Exact match ?v=13.1 wajib diprioritaskan di atas ?v=13.0');
+
+  // B. Timeout >3 dtk: tetap kembalikan exact match v=13.1
+  const swSlow = loadSwSandbox({
+    cachesImpl: caches,
+    fetchImpl: () => new Promise((resolve) => setTimeout(() => resolve(makeResponse('lambat', 200)), 10000)),
+  });
+  const resSlowExact = await swSlow.runFetch('https://kasirmudah.app/bahasa-core.js?v=13.1', { destination: 'script' });
+  assert.equal(await resSlowExact.text(), 'CORE-BARU-13.1', 'Timeout 3 dtk wajib memakai exact match ?v=13.1');
+
+  // C. HTTP 500: tetap kembalikan exact match v=13.1
+  const sw500 = loadSwSandbox({
+    cachesImpl: caches,
+    fetchImpl: async () => makeResponse('Server Error', 500),
+  });
+  const res500Exact = await sw500.runFetch('https://kasirmudah.app/bahasa-core.js?v=13.1', { destination: 'script' });
+  assert.equal(await res500Exact.text(), 'CORE-BARU-13.1', 'Fallback 5xx wajib memakai exact match ?v=13.1');
+
+  // D. Jika versi baru belum ada di cache saat offline -> fallback ignoreSearch tetap bekerja
+  const resFallback = await swOffline.runFetch('https://kasirmudah.app/bahasa-core.js?v=13.9', { destination: 'script' });
+  assert.equal(await resFallback.text(), 'CORE-LAMA-13.0', 'Fallback ignoreSearch harus tetap mengembalikan cache tersedia bila exact miss');
+
+  // E. File tanpa ?v= dan HTML offline tetap bekerja seperti semula
+  const resMenu = await swOffline.runFetch('https://kasirmudah.app/menu.html?kode=KM-DEMO-2026', { mode: 'navigate', destination: 'document' });
+  assert.equal(await resMenu.text(), 'HTML-MENU-OFFLINE');
+  const resOtp = await swOffline.runFetch('https://kasirmudah.app/otp.js', { destination: 'script' });
+  assert.equal(await resOtp.text(), 'OTP-NO-V-OFFLINE');
+});
+
+await test('11. update.js: fallback 2 dtk cek ulang busy, tampilkan banner & lanjut watcher; manual reload tetap langsung', async () => {
+  // A. Auto-apply dimulai saat aman -> user mulai sibuk sebelum 2 dtk -> batal reload, muncul banner, lalu auto-reload saat aman lagi
+  let busy = false;
+  const s = loadUpdateSandbox({ pathname: '/kasir.html' });
+  s.win.__kmPageBusy = () => ({ busy, reason: busy ? 'keranjang_kasir_berisi' : '' });
+  s.reg.waiting = s.fakeWorker;
+  s.win.KMUpdate.init();
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(s.postedMessages.length, 1, 'SKIP_WAITING dikirim saat awal masih aman');
+  assert.equal(s.getReloadCalls(), 0, 'Belum reload sebelum controllerchange/fallback');
+
+  // User mulai transaksi di tengah jeda 2 detik
+  busy = true;
+  await new Promise((r) => setTimeout(r, 2150));
+  assert.equal(s.getReloadCalls(), 0, 'Fallback 2 dtk TIDAK boleh reload bila user sudah sibuk');
+  const bar = s.doc.getElementById('kmUpdateBar');
+  assert.ok(bar, 'Banner Versi baru tersedia wajib tampil saat fallback auto-reload dibatalkan');
+
+  // Watcher aman tetap jalan: setelah transaksi selesai, auto-apply/reload berjalan
+  busy = false;
+  await new Promise((r) => setTimeout(r, 3200));
+  assert.equal(s.getReloadCalls(), 0, 'Watcher memanggil applyUpdate lagi dan menunggu controllerchange/fallback 2 dtk');
+  assert.ok(s.postedMessages.length >= 2, 'Watcher aktif memicu applyUpdate ulang setelah aman');
+  s.emitSw('controllerchange');
+  assert.equal(s.getReloadCalls(), 1, 'Reload terjadi tepat sekali begitu controllerchange saat aman');
+
+  // B. Manual reload dari tombol tetap melewati cek busy
+  const sManual = loadUpdateSandbox({ pathname: '/kasir.html' });
+  sManual.win.__kmPageBusy = () => ({ busy: true, reason: 'sedang_bayar' });
+  sManual.reg.waiting = sManual.fakeWorker;
+  sManual.win.KMUpdate.init();
+  await new Promise((r) => setTimeout(r, 30));
+  const barManual = sManual.doc.getElementById('kmUpdateBar');
+  assert.ok(barManual, 'Banner muncul saat sibuk');
+  // Klik tombol "Muat Ulang"
+  barManual.children[0].children[1].click();
+  await new Promise((r) => setTimeout(r, 2150));
+  assert.equal(sManual.getReloadCalls(), 1, 'Manual reload dari tombol wajib tetap reload walau busy');
+});
+
+await test('12. scripts/cek-versi-cache.mjs: gagal bila JS/CSS/kamus berubah tanpa bump ?v= atau CACHE, lulus bila di-bump', async () => {
+  const { cekPerubahanVersi } = await import('../scripts/cek-versi-cache.mjs');
+  const oldSw = "const CACHE = 'kasirmudah-v27';\nconst CORE = [\n  'bahasa-core.js?v=13.0',\n  'lang-ms.js?v=13.0',\n  'style.css?v=13.2',\n];";
+  const oldCore = "var LANG_VERSION = '13.0';";
+
+  // Lupa bump bahasa-core.js / lang-id.js / style.css -> gagal
+  const rFail = cekPerubahanVersi({
+    changedFiles: ['bahasa-core.js', 'lang-id.js', 'style.css'],
+    oldSwSrc: oldSw,
+    newSwSrc: oldSw,
+    oldCoreSrc: oldCore,
+    newCoreSrc: oldCore,
+  });
+  assert.equal(rFail.ok, false);
+  assert.deepEqual(rFail.violations.map((v) => v.file), ['bahasa-core.js', 'lang-id.js', 'style.css']);
+
+  // Naik CACHE sw.js saja -> lulus
+  const rCache = cekPerubahanVersi({
+    changedFiles: ['bahasa-core.js', 'lang-id.js', 'menu.html'],
+    oldSwSrc: oldSw,
+    newSwSrc: oldSw.replace('kasirmudah-v27', 'kasirmudah-v28'),
+    oldCoreSrc: oldCore,
+    newCoreSrc: oldCore,
+  });
+  assert.equal(rCache.ok, true);
+  assert.equal(rCache.bumpedCache, true);
+
+  // Naik ?v= dan LANG_VERSION tanpa naik CACHE -> lulus
+  const rQuery = cekPerubahanVersi({
+    changedFiles: ['bahasa-core.js', 'lang-id.js'],
+    oldSwSrc: oldSw,
+    newSwSrc: oldSw.replace("'bahasa-core.js?v=13.0'", "'bahasa-core.js?v=13.1'"),
+    oldCoreSrc: oldCore,
+    newCoreSrc: "var LANG_VERSION = '13.1';",
+  });
+  assert.equal(rQuery.ok, true);
+
+  // File backend/env impor seperti server.js diabaikan
+  const rIgnore = cekPerubahanVersi({
+    changedFiles: ['server.js', 'worker/toko.mjs', 'README.md'],
+    oldSwSrc: oldSw,
+    newSwSrc: oldSw,
+    oldCoreSrc: oldCore,
+    newCoreSrc: oldCore,
+  });
+  assert.equal(rIgnore.ok, true);
+  assert.equal(rIgnore.skipped, true);
+});
+
+console.log(`HASIL update-strategy: ${passed}/12 lulus`);

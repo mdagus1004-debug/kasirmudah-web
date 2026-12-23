@@ -173,7 +173,7 @@ function prefetchBahasaMasuk(b){
     if(typeof navigator !== 'undefined' && navigator.onLine === false) return;
     if(typeof fetch !== 'function') return;
     _prefetchedBahasaMasuk[b] = true;
-    Promise.resolve(fetch('lang-' + b + '.js?v=13.0', { credentials: 'same-origin' })).catch(function(){});
+    Promise.resolve(fetch('lang-' + b + '.js?v=13.1', { credentials: 'same-origin' })).catch(function(){});
   }catch(_){}
 }
 var _otpMasukPromise = null;

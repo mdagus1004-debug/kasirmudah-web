@@ -252,7 +252,7 @@ await test('1. Warung ID/MY baru dan pilihan manual hanya mengunduh SATU kamus y
     negaraFetchImpl: async () => ({ ok: true, json: async () => ({ ok: true, negara: 'ID' }) }),
   });
   await idBoot.sandbox.kmBahasaReady;
-  assert.deepEqual(idBoot.loadedScripts, ['lang-id.js?v=13.0'], 'Warung ID baru hanya boleh unduh lang-id.js sekali');
+  assert.deepEqual(idBoot.loadedScripts, ['lang-id.js?v=13.1'], 'Warung ID baru hanya boleh unduh lang-id.js sekali');
   assert.equal(idBoot.sandbox.getBahasa(), 'id');
   assert.equal(idBoot.fetchCalls.length, 1);
   assert.equal(idBoot.fetchCalls[0].url, '/api/negara/get');
@@ -264,7 +264,7 @@ await test('1. Warung ID/MY baru dan pilihan manual hanya mengunduh SATU kamus y
     negaraFetchImpl: async () => ({ ok: true, json: async () => ({ ok: true, negara: 'MY' }) }),
   });
   await myBoot.sandbox.kmBahasaReady;
-  assert.deepEqual(myBoot.loadedScripts, ['lang-ms.js?v=13.0'], 'Warung MY baru hanya boleh unduh lang-ms.js sekali');
+  assert.deepEqual(myBoot.loadedScripts, ['lang-ms.js?v=13.1'], 'Warung MY baru hanya boleh unduh lang-ms.js sekali');
   assert.equal(myBoot.sandbox.getBahasa(), 'ms');
 
   // C. Pelanggan dengan pilihan manual EN di warung ID -> hanya lang-en.js tanpa menunggu /api/negara/get
@@ -274,7 +274,7 @@ await test('1. Warung ID/MY baru dan pilihan manual hanya mengunduh SATU kamus y
     negaraFetchImpl: async () => { throw new Error('Tidak boleh memanggil /api/negara/get sebelum muat kamus manual'); },
   });
   await manBoot.sandbox.kmBahasaReady;
-  assert.deepEqual(manBoot.loadedScripts, ['lang-en.js?v=13.0'], 'Pilihan manual EN hanya boleh unduh lang-en.js sekali');
+  assert.deepEqual(manBoot.loadedScripts, ['lang-en.js?v=13.1'], 'Pilihan manual EN hanya boleh unduh lang-en.js sekali');
   assert.equal(manBoot.sandbox.getBahasa(), 'en');
   assert.equal(manBoot.fetchCalls.length, 0);
 
@@ -285,7 +285,7 @@ await test('1. Warung ID/MY baru dan pilihan manual hanya mengunduh SATU kamus y
     negaraFetchImpl: async () => ({ ok: false, status: 500, json: async () => ({ ok: false }) }),
   });
   await failWithCache.sandbox.kmBahasaReady;
-  assert.deepEqual(failWithCache.loadedScripts, ['lang-id.js?v=13.0'], 'Saat /api/negara/get gagal dengan cache ID, pakai lang-id.js');
+  assert.deepEqual(failWithCache.loadedScripts, ['lang-id.js?v=13.1'], 'Saat /api/negara/get gagal dengan cache ID, pakai lang-id.js');
 
   const failNoCache = loadDeferredBahasaBoot({
     kode: 'KM-BARU-99',
@@ -293,7 +293,7 @@ await test('1. Warung ID/MY baru dan pilihan manual hanya mengunduh SATU kamus y
     negaraFetchImpl: async () => { throw new Error('Network down'); },
   });
   await failNoCache.sandbox.kmBahasaReady;
-  assert.deepEqual(failNoCache.loadedScripts, ['lang-ms.js?v=13.0'], 'Saat /api/negara/get gagal tanpa cache, fallback aman ke lang-ms.js');
+  assert.deepEqual(failNoCache.loadedScripts, ['lang-ms.js?v=13.1'], 'Saat /api/negara/get gagal tanpa cache, fallback aman ke lang-ms.js');
 });
 
 await test('2. API boot independen jalan paralel, renderMenu menunggu mata uang/pajak/varian agar harga pertama benar', async () => {

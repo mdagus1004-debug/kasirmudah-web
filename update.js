@@ -475,7 +475,15 @@
     if (!skipReload) {
       // Fallback bila browser tidak memicu event controllerchange tepat waktu
       setTimeout(function () {
-        if (!_reloading) reloadOnce();
+        if (!_reloading) {
+          if (!manual && getBusyStatus().busy) {
+            _applyingUpdate = false;
+            showBanner();
+            ensureSafeWatcher();
+            return;
+          }
+          reloadOnce();
+        }
       }, 2000);
     }
     return true;

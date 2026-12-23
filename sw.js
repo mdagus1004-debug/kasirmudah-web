@@ -1,5 +1,5 @@
 // sw.js - Cache statis Lapis 1 (HTML/JS/CSS: network-first 3 dtk, gambar/ikon: stale-while-revalidate, /api/: network-only)
-const CACHE = 'kasirmudah-v27';
+const CACHE = 'kasirmudah-v28';
 const NETWORK_TIMEOUT_MS = 3000;
 
 const CORE = [
@@ -16,8 +16,8 @@ const CORE = [
   'style.css?v=13.2',
   'license.js?v=10.0',
   'offline.js?v=3',
-  'bahasa-core.js?v=13.0',
-  'lang-ms.js?v=13.0',
+  'bahasa-core.js?v=13.1',
+  'lang-ms.js?v=13.1',
   'subscribe.js?v=3',
   'update.js?v=1',
   'kasir.js?v=13.2',
@@ -73,8 +73,15 @@ function safeCachePut(cacheName, request, response) {
   }
 }
 
+function matchPreferExact(request) {
+  return caches.match(request).then(function (exact) {
+    if (exact) return exact;
+    return caches.match(request, { ignoreSearch: true });
+  });
+}
+
 function matchCached(request, allowIndexFallback, url) {
-  return caches.match(request, { ignoreSearch: true }).then(function (cached) {
+  return matchPreferExact(request).then(function (cached) {
     if (cached) return cached;
     if (allowIndexFallback && isNavigationRequest(url, request)) {
       return caches.match('index.html', { ignoreSearch: true }).then(function (idx) {
@@ -100,7 +107,7 @@ function handleNetworkFirst(request, url) {
     }
     // Jika server error (5xx), coba pakai cache bila tersedia
     if (res && res.status >= 500) {
-      return caches.match(request, { ignoreSearch: true }).then(function (cached) {
+      return matchPreferExact(request).then(function (cached) {
         return cached || res;
       });
     }
@@ -113,7 +120,7 @@ function handleNetworkFirst(request, url) {
   return new Promise(function (resolve) {
     var timer = setTimeout(function () {
       if (settled) return;
-      caches.match(request, { ignoreSearch: true }).then(function (cached) {
+      matchPreferExact(request).then(function (cached) {
         if (settled) return;
         if (cached) {
           settled = true;
@@ -142,7 +149,7 @@ function handleNetworkFirst(request, url) {
 
 // Stale-while-revalidate untuk gambar dan ikon
 function handleStaleWhileRevalidate(request) {
-  return caches.match(request, { ignoreSearch: true }).then(function (cached) {
+  return matchPreferExact(request).then(function (cached) {
     var networkFetch = fetch(request).then(function (res) {
       if (res && res.ok) {
         safeCachePut(CACHE, request, res);
