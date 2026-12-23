@@ -478,7 +478,7 @@ async function main() {
 
   await runTest('5. UI elements and ms/id/en dictionary completeness', async () => {
     const html = fs.readFileSync(path.join(ROOT, 'bos.html'), 'utf8');
-    const js = fs.readFileSync(path.join(ROOT, 'bos.js'), 'utf8');
+    const js = fs.readFileSync(path.join(ROOT, 'bos-supplier.js'), 'utf8');
     for (const id of [
       'dashboardHutangCard', 'dashHtgTotal', 'dashHtgMingguIni',
       'hutangSupplierBosCard', 'listHutangSupplierBos',
@@ -492,7 +492,7 @@ async function main() {
       'muatHutangRingkasanBos', 'bukaModalBayarHutang', 'simpanBayarHutangBos',
       'bukaModalBatalBayar', 'konfirmBatalBayarBos', 'onUbahCaraBayarPembelian',
     ]) {
-      assert(js.includes(`window.${fn} =`), `Missing window.${fn} export in bos.js`);
+      assert(js.includes(`window.${fn} =`), `Missing window.${fn} export in bos-supplier.js`);
     }
 
     const kamus = loadBahasaKamus();

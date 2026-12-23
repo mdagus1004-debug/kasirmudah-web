@@ -30,7 +30,6 @@ const EXPECTED_GROW_GLOBALS = [
   'renderBriefingGrow',
   'renderMingguanGrow',
   'responBriefingGrow',
-  'simpanBahasaBosKeServer',
   'getBahasaAktifGrow',
   'renderSelectGrow',
   'mulaiSelectGrow',
@@ -149,7 +148,8 @@ await test('1. bos.html dan daftar boot awal tidak memuat bos-grow.js; bos.js ti
   assert.ok(!bosJs.includes('function muatRuangGrow('), 'Implementasi muatRuangGrow harus sudah dipindah ke bos-grow.js');
   assert.ok(!bosJs.includes('function renderSelectGrow('), 'Implementasi renderSelectGrow harus sudah dipindah ke bos-grow.js');
   assert.ok(!bosJs.includes('function bukaDemoGrow('), 'Implementasi bukaDemoGrow harus sudah dipindah ke bos-grow.js');
-  assert.ok(!bosJs.includes('function simpanBahasaBosKeServer('), 'Implementasi simpanBahasaBosKeServer harus sudah dipindah ke bos-grow.js');
+  assert.ok(bosJs.includes('function simpanBahasaBosKeServer('), 'simpanBahasaBosKeServer harus berada di bos.js (bukan bos-grow.js)');
+  assert.ok(!read('bos-grow.js').includes('function simpanBahasaBosKeServer('), 'bos-grow.js tidak boleh lagi memuat simpanBahasaBosKeServer');
 
   const growJs = read('bos-grow.js');
   for (const fn of EXPECTED_GROW_GLOBALS) {

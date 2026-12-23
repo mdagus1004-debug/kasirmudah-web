@@ -351,12 +351,12 @@ function setupEnv({ apply0009 = true } = {}) {
   assert.strictEqual(psBatal.length, 3); // 2 dari nota #1 + 1 dari nota #2
   console.log('PASS: 5. Pembatalan nota berurutan maupun tidak berurutan memulihkan stok, harga beli (termasuk NULL), modal resep, dan riwayat stok');
 
-  // 9. Sanity UI bos.html, bos.js, dan kamus bahasa-core.js + lang-*.js (ms/id/en)
+  // 9. Sanity UI bos.html, bos-supplier.js, dan kamus bahasa-core.js + lang-*.js (ms/id/en)
   const bosHtml = fs.readFileSync(path.join(ROOT, 'bos.html'), 'utf8');
-  const bosJs = fs.readFileSync(path.join(ROOT, 'bos.js'), 'utf8');
+  const bosSupplierJs = fs.readFileSync(path.join(ROOT, 'bos-supplier.js'), 'utf8');
   assert.ok(bosHtml.includes('id="supplierBosCard"') && bosHtml.includes('id="pembelianBosCard"'));
   assert.ok(bosHtml.includes('id="modalSupplierBos"') && bosHtml.includes('id="modalPembelianBos"') && bosHtml.includes('id="modalBatalPembelianBos"'));
-  assert.ok(bosJs.includes('/api/supplier/save') && bosJs.includes('/api/pembelian/simpan') && bosJs.includes('/api/pembelian/batal'));
+  assert.ok(bosSupplierJs.includes('/api/supplier/save') && bosSupplierJs.includes('/api/pembelian/simpan') && bosSupplierJs.includes('/api/pembelian/batal'));
 
   const win = { localStorage: { getItem: () => null, setItem: () => {} }, location: {}, addEventListener: () => {} };
   const ctx = { window: win, localStorage: win.localStorage, document: { readyState: 'loading', addEventListener: () => {}, querySelectorAll: () => [], getElementById: () => null }, fetch: () => Promise.resolve({ ok: false }), console, setTimeout, clearTimeout };

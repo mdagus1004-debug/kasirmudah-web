@@ -477,15 +477,6 @@ function getBahasaAktifGrow(){
   }
 }
 
-async function simpanBahasaBosKeServer(b){
-  if(!KODE) return;
-  let safe = String(b || '').trim().toLowerCase();
-  if(safe !== 'ms' && safe !== 'id' && safe !== 'en') return;
-  try{
-    await apiPost('/api/grow/bahasa', { kode_warung: KODE, bahasa: safe });
-  }catch(_){}
-}
-
 function renderBriefingGrow(){
   let bodyEl = document.getElementById('growBriefingBody');
   let metaEl = document.getElementById('growBriefingMeta');
@@ -615,7 +606,6 @@ if(typeof window !== 'undefined'){
   window.renderBriefingGrow = renderBriefingGrow;
   window.renderMingguanGrow = renderMingguanGrow;
   window.responBriefingGrow = responBriefingGrow;
-  window.simpanBahasaBosKeServer = simpanBahasaBosKeServer;
   window.getBahasaAktifGrow = getBahasaAktifGrow;
 }
 

@@ -26,6 +26,7 @@ const CORE = [
   'bos.js?v=13.4',
   'bos-einvoice.js?v=13.4',
   'bos-grow.js?v=13.4',
+  'bos-supplier.js?v=13.4',
   'bos-katalog.js?v=13.0',
   'otp.js',
   'manifest.json',
