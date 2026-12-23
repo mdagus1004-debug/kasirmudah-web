@@ -4,7 +4,7 @@ import { getMemCacheBucket, invalidateShopTzCache, invalidateShopKatalogCache, i
 import { d1All, d1First, d1Run, getD1RowById, getD1RowsByIds, tryAutoAddMissingColumns, ensureMenusAllowNegativeStok } from './worker/d1.mjs';
 import { broadcastToKedai } from './worker/realtime.mjs';
 export { KedaiRoom } from './worker/realtime.mjs';
-import { ADDON_PRICES_RM, checkAddonEligibility, checkQuotaLimit, getPerpanjangPriceRm, isCabangLicense, getCabangPriceRm, getReminderLevel, computeActiveAddons, normalizeTier, normalizePeriode, inferTierFromPaket, getQuotaForTier, sanitizeLicense, isLicenseActiveServer, isLicenseSetupServer, canSetupLicenseServer, isLicenseExpiredOnlyServer, findLicenseByKode, findLicenseByEmail, findLicensesByEmail, getOwnedCabangLicenses } from './worker/lisensi.mjs';
+import { ADDON_PRICES_RM, QUOTA_ADDONS, getAddonPackDelta, getPerpanjangHari, checkAddonEligibility, checkQuotaLimit, getPerpanjangPriceRm, isCabangLicense, getCabangPriceRm, getReminderLevel, computeActiveAddons, normalizeTier, normalizePeriode, inferTierFromPaket, getQuotaForTier, sanitizeLicense, isLicenseActiveServer, isLicenseSetupServer, canSetupLicenseServer, isLicenseExpiredOnlyServer, findLicenseByKode, findLicenseByEmail, findLicensesByEmail, getOwnedCabangLicenses } from './worker/lisensi.mjs';
 import { PIN_LOGIN_MAX_ATTEMPTS, checkLoginRateLimit, recordLoginFailure, safeEqual, hashPin, verifyPinHash, sanitizeStaf, parseCookies, getClientIp, getShopTokenFromRequest, revokeShopSockets, createShopSession, deleteMatchingShopSessions, verifyShopSession, verifyAdminRequest, handleAdminLogin, generateSixDigitOtp, verifyOtpOwnerSession, getActorFromAuth, verifyShopOrKatalog } from './worker/auth.mjs';
 import { getOtpFromEmail, isResendConfigured, answerTelegramCallback, editTelegramMessageText, handleUnhandledErrorSafe, sendBackupAlertEmail, sendBackupAlertTelegram } from './worker/alert.mjs';
 import { PUBLIC_KATALOG_SETTINGS, maskMenuForRole, broadcastMaskedMenuEvent, broadcastMenuUpdates, applyMenuPatchForBos, getShopMenuVersion, bumpShopMenuVersion } from './worker/menu.mjs';
@@ -15,7 +15,7 @@ import { GROW_SELECT_SESSION_TTL_MS, GROW_SELECT_MAX_DEPTH, GROW_SELECT_ALLOWED_
 import { getGrowSelectDoors, computeGrowSelectMetrics, pickGrowSelectMostImportant, generateGrowSelectOptionsStep, generateGrowSelectActionStep, formatGrowSelectSessionResponse } from './worker/grow-select.mjs';
 import { GROW_DEMO_ALLOWED_EVENTS, getGrowAccessInfo, buildGrowLockedResponse, buildGrowShowcaseDemo, runGrowNightly } from './worker/grow-nightly.mjs';
 import { getDurableBackupStatus, runBackup } from './worker/backup.mjs';
-import { PAYMENT_STATUS, normalizePaymentStatus, getPaymentMeta, savePaymentMeta, generatePaymentOrderNumber, writePaymentAuditLog, validateProofImageDataUrl, bacaResit, enrichPaymentRow, approvePerpanjangOrder, rejectPerpanjangOrder, approveAddonOrder, rejectAddonOrder, evaluasiResitOtomatis } from './worker/pembayaran.mjs';
+import { PAYMENT_STATUS, normalizePaymentStatus, getPaymentMeta, savePaymentMeta, generatePaymentOrderNumber, writePaymentAuditLog, validateProofImageDataUrl, bacaResit, enrichPaymentRow, approvePerpanjangOrder, rejectPerpanjangOrder, approveAddonOrder, rejectAddonOrder, cancelPendingPaymentOrder, markPaymentFinalVerified, revokeAutoApprovedOrder, evaluasiResitOtomatis } from './worker/pembayaran.mjs';
 import { loadGatewayConfigRow, formatGatewayConfigForBos, saveGatewayConfig, getGatewayStatusPublic, getMejaTokenFromRequest, attachOrderToMejaSession, expireStaleDynamicPayments, createDynamicPayment, checkDynamicPayment, detectGatewayPayloadRef, processGatewayWebhook, listPaymentIssues, resolvePaymentIssue } from './worker/gateway.mjs';
 import { getLoyaltyConfig, saveLoyaltyConfig, getLoyaltyCustomerByPhone, awardLoyaltyPoints, validateLoyaltyRedeem, claimRedeemPoints, rollbackRedeemPoints, makeRedeemRefKey, allocateSenByWeight } from './worker/loyalty.mjs';
 import { handleAbsenMasuk, handleAbsenPulang, handleAbsenList, handleAbsenKoreksi, handleJadwalList, handleJadwalSave, handleJadwalHariIni } from './worker/absensi.mjs';
@@ -157,6 +157,7 @@ async function loadAdminDashboardState(env, reqBulan = '') {
 
   const paymentsByKode = {};
   let totalMenungguVerifikasi = 0;
+  let totalBelumVerifikasiAkhir = 0;
   let pemasukanBulanIni = 0;
   let pemasukanBulanIniMYR = 0; // PERBAIKAN IDR: total pemasukan bulan ini mata uang MYR
   let pemasukanBulanIniIDR = 0; // PERBAIKAN IDR: total pemasukan bulan ini mata uang IDR
@@ -169,6 +170,7 @@ async function loadAdminDashboardState(env, reqBulan = '') {
       paymentsByKode[k].push(p);
     }
     if (p.status === PAYMENT_STATUS.WAITING_VERIFICATION) totalMenungguVerifikasi++;
+    if (p.belum_verifikasi_akhir) totalBelumVerifikasiAkhir++;
     if (p.status === PAYMENT_STATUS.ACTIVE) {
       const effDate = String(p.diproses_pada || p.tanggal_bayar || p.updated_at || p.created_at || '').slice(0, 7);
       if (effDate === bulanIni) {
@@ -273,6 +275,7 @@ async function loadAdminDashboardState(env, reqBulan = '') {
       totalToko: stores.length,
       totalTokoAktif,
       totalMenungguVerifikasi,
+      totalBelumVerifikasiAkhir,
       totalMauHabis7Hari,
       pemasukanBulanIni,
       pemasukanBulanIniMYR, // PERBAIKAN IDR: ringkasan pemasukan MYR
@@ -937,6 +940,8 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             enriched = enriched.filter((r) => expiringKodes.has(String(r.kode_warung || '').trim().toUpperCase()));
           } else if (sp === 'lulus_otomatis') {
             enriched = enriched.filter((r) => r.ai_status === 'lulus_otomatis');
+          } else if (sp === 'belum_verifikasi_akhir') {
+            enriched = enriched.filter((r) => Boolean(r.belum_verifikasi_akhir));
           } else if (sp === 'perlu_keputusan_admin') {
             enriched = enriched.filter((r) => r.status === PAYMENT_STATUS.WAITING_VERIFICATION && r.ai_status !== 'lulus_otomatis');
           } else {
@@ -1341,14 +1346,11 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         let body = {}; try { body = await request.json(); } catch (_) {}
         const reqId = String(body?.reqId || '').trim();
         const kode = String(body?.kode || '').trim().toUpperCase();
-        const hari = parseInt(body?.hari, 10) || 0;
-        if (!reqId || !kode || !hari || hari <= 0 || hari > 3650) return json({ ok: false, error: 'reqId, kode, dan jumlah hari (> 0) wajib valid.' }, 400);
+        if (!reqId || !kode) return json({ ok: false, error: 'reqId dan kode wajib diisi.' }, 400);
+        // Server menurunkan hari/tier/periode mutlak dari metadata pesanan; nilai dari klien/body diabaikan.
         const res = await approvePerpanjangOrder(env, {
           reqId,
           kode,
-          hari,
-          tier: body?.tier,
-          periode: body?.periode,
           oleh: 'Admin',
         });
         if (!res.ok) return json({ ok: false, error: res.error }, res.status || 400);
@@ -1376,6 +1378,44 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const rowId = String(body?.rowId || '').trim();
         const alasan = String(body?.alasan || '').trim().slice(0, 300);
         const res = await rejectAddonOrder(env, { rowId, alasan, oleh: 'Admin' });
+        if (!res.ok) return json({ ok: false, error: res.error }, res.status || 400);
+        return json(res.data);
+      }
+
+      // VERIFIKASI AKHIR, PEMBALIKAN LULUS OTOMATIS & BATAL PESANAN MENUNGGU BAYARAN (ADMIN)
+      if (path === '/api/admin/payment/verify-final' && method === 'POST') {
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const type = String(body?.type || 'perpanjang').trim().toLowerCase();
+        const reqId = String(body?.reqId || body?.rowId || body?.id || '').trim();
+        const catatan = String(body?.catatan || '').trim().slice(0, 300);
+        if (!['perpanjang', 'addon'].includes(type) || !reqId) {
+          return json({ ok: false, error: 'type dan reqId wajib diisi.' }, 400);
+        }
+        const res = await markPaymentFinalVerified(env, { type, reqId, oleh: 'Admin', catatan });
+        if (!res.ok) return json({ ok: false, error: res.error }, res.status || 400);
+        return json(res.data);
+      }
+      if (path === '/api/admin/payment/revoke' && method === 'POST') {
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const type = String(body?.type || 'perpanjang').trim().toLowerCase();
+        const reqId = String(body?.reqId || body?.rowId || body?.id || '').trim();
+        const alasan = String(body?.alasan || '').trim().slice(0, 300);
+        if (!['perpanjang', 'addon'].includes(type) || !reqId) {
+          return json({ ok: false, error: 'type dan reqId wajib diisi.' }, 400);
+        }
+        const res = await revokeAutoApprovedOrder(env, { type, reqId, alasan, oleh: 'Admin' });
+        if (!res.ok) return json({ ok: false, error: res.error }, res.status || 400);
+        return json(res.data);
+      }
+      if (path === '/api/admin/payment/cancel' && method === 'POST') {
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const type = String(body?.type || 'perpanjang').trim().toLowerCase();
+        const reqId = String(body?.reqId || body?.rowId || body?.id || '').trim();
+        const alasan = String(body?.alasan || '').trim().slice(0, 300);
+        if (!['perpanjang', 'addon'].includes(type) || !reqId) {
+          return json({ ok: false, error: 'type dan reqId wajib diisi.' }, 400);
+        }
+        const res = await cancelPendingPaymentOrder(env, { type, reqId, oleh: 'Admin', alasan, isAdmin: true });
         if (!res.ok) return json({ ok: false, error: res.error }, res.status || 400);
         return json(res.data);
       }
@@ -8436,9 +8476,8 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         let body = {}; try { body = await request.json(); } catch (_) {}
         const kode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const paketRaw = String(body?.paket || '').trim();
-        const tambahHari = parseInt(body?.tambah_hari, 10) || 0;
-        if (!kode || !paketRaw || tambahHari <= 0) {
-          return json({ ok: false, error: 'kode_warung, paket, dan tambah_hari wajib valid.' }, 400);
+        if (!kode || !paketRaw) {
+          return json({ ok: false, error: 'kode_warung dan paket wajib diisi.' }, 400);
         }
         const auth = await verifyShopSession(request, env, kode, ['bos'], { allowBillingOnly: true });
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
@@ -8450,10 +8489,11 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           : (inferTierFromPaket(paketRaw, '') || (isCabang ? normalizeTier(lis.tier, kode) : ''));
         if (!tierReq || tierReq === 'TRIAL') tierReq = 'RM 29';
         const periodeReq = body?.periode ? normalizePeriode(body.periode) : normalizePeriode('', paketRaw);
-        const tambahHariFinal = isCabang ? (periodeReq === 'tahunan' ? 365 : 30) : tambahHari;
+        // Server menurunkan jumlah hari mutlak dari periode (nilai tambah_hari klien diabaikan).
+        const tambahHariFinal = getPerpanjangHari(periodeReq);
         const paketFinal = isCabang
           ? ('Cabang ' + tierReq + ' (' + (periodeReq === 'tahunan' ? 'Tahunan' : 'Bulanan') + ')')
-          : (/RM\s*(29|59|99|290|590|990)/i.test(paketRaw) ? paketRaw : (tierReq + ' (' + (periodeReq === 'tahunan' ? 'Tahunan' : 'Bulanan') + ')'));
+          : (tierReq + ' (' + (periodeReq === 'tahunan' ? 'Tahunan' : 'Bulanan') + ')');
         const hargaPaket = isCabang ? getCabangPriceRm(tierReq, periodeReq) : getPerpanjangPriceRm(tierReq, periodeReq);
         const emailPembeli = String(body?.email_pembeli || lis.email_pembeli || '').trim().toLowerCase();
         const tz = await getShopTimezone(env, kode);
@@ -8514,6 +8554,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           ok: true,
           tier: tierReq,
           periode: periodeReq,
+          tambah_hari: tambahHariFinal,
           nomor_pesanan: nomorPesanan,
           harga_paket: hargaPaket,
           mata_uang: currency, // PERBAIKAN IDR: kirim mata uang ke frontend
@@ -8553,8 +8594,16 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const hargaRm = ADDON_PRICES_RM[jenisAddon];
         const paketRaw = String(body?.paket || '').trim();
         const paketFinal = paketRaw || ('Tambah ' + jenisAddon + ' (RM ' + hargaRm + '/bln)');
-        const jumlahLama = Number(body?.jumlah_lama) || 0;
-        const jumlahBaru = Number(body?.jumlah_baru) || 0;
+        // Server menghitung sendiri kuota lama & delta resmi (nilai jumlah_lama/jumlah_baru klien diabaikan).
+        const isQuotaAddon = QUOTA_ADDONS.has(jenisAddon);
+        const packDelta = isQuotaAddon ? getAddonPackDelta(jenisAddon) : 0;
+        const quotaColName = jenisAddon === 'pelayan' ? 'max_pelayan'
+          : (jenisAddon === 'kasir' ? 'max_kasir'
+            : (jenisAddon === 'dapur' ? 'max_dapur'
+              : (jenisAddon === 'meja' ? 'max_meja'
+                : (jenisAddon === 'menu' ? 'max_menu' : ''))));
+        const jumlahLama = quotaColName ? (Number(lis[quotaColName]) || 0) : 0;
+        const jumlahBaru = isQuotaAddon ? (jumlahLama + packDelta) : 1;
         const tz = await getShopTimezone(env, kode);
         const currency = await getShopCurrency(env, kode); // PERBAIKAN IDR: deteksi mata uang toko dari settings tz_KODE (default MYR)
         const hargaTampilan = currency === 'IDR' ? convertPriceToIdr(hargaRm) : hargaRm; // PERBAIKAN IDR: hitung harga tampilan IDR/MYR
@@ -8577,6 +8626,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           paket: paketFinal,
           jumlah_lama: jumlahLama,
           jumlah_baru: jumlahBaru,
+          delta: packDelta,
           harga_paket: hargaRm,
           mata_uang: currency, // PERBAIKAN IDR: wajib simpan mata uang di payment meta
           harga_paket_tampilan: hargaTampilan, // PERBAIKAN IDR: simpan harga tampilan di payment meta
@@ -8611,10 +8661,36 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           harga_paket: hargaRm,
           mata_uang: currency, // PERBAIKAN IDR: kirim mata uang ke frontend
           harga_paket_tampilan: hargaTampilan, // PERBAIKAN IDR: kirim harga tampilan ke frontend
+          delta: packDelta,
           nomor_pesanan: nomorPesanan,
           status: PAYMENT_STATUS.WAITING_PAYMENT,
           row: enrichPaymentRow(created, 'addon', meta, lis.nama_warung || ''),
         });
+      }
+
+      if (path === '/api/payment/cancel' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const type = String(body?.type || 'perpanjang').trim().toLowerCase();
+        const reqId = String(body?.reqId || body?.rowId || body?.id || '').trim();
+        const kode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
+        const alasan = String(body?.alasan || '').trim().slice(0, 300);
+        if (!['perpanjang', 'addon'].includes(type) || !reqId || !kode) {
+          return json({ ok: false, error: 'type, reqId, dan kode_warung wajib diisi.' }, 400);
+        }
+        const auth = await verifyShopSession(request, env, kode, ['bos'], { allowBillingOnly: true });
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const lis = await findLicenseByKode(env, kode);
+        const res = await cancelPendingPaymentOrder(env, {
+          type,
+          reqId,
+          kode,
+          oleh: (lis && lis.email_pembeli) || kode,
+          alasan,
+          isAdmin: false,
+        });
+        if (!res.ok) return json({ ok: false, error: res.error }, res.status || 400);
+        return json(res.data);
       }
 
       if (path === '/api/payment/submit-proof' && method === 'POST') {
@@ -8785,7 +8861,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           return json({ ok: true, ignored: true });
         }
         const cbData = String(cb.data || '');
-        const match = cbData.match(/^bayar:(lulus|tolak):(perpanjang|tambahan):([A-Za-z0-9_-]{1,80})$/);
+        const match = cbData.match(/^bayar:(lulus|tolak|verif|balik):(perpanjang|tambahan):([A-Za-z0-9_-]{1,80})$/);
         if (!match) {
           await answerTelegramCallback(env, cbId, 'Aksi tidak dikenal');
           return json({ ok: true, ignored: true });
@@ -8801,6 +8877,33 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           return json({ ok: true, found: false });
         }
 
+        if (action === 'verif') {
+          const res = await markPaymentFinalVerified(env, { type: foundType, reqId, oleh: 'Admin (Telegram)' });
+          if (!res.ok) {
+            await answerTelegramCallback(env, cbId, res.error || 'Gagal menandai verifikasi akhir');
+            return json({ ok: false, error: res.error }, 200);
+          }
+          await answerTelegramCallback(env, cbId, 'Sudah ditandai verifikasi akhir oleh admin');
+          await editTelegramMessageText(env, chatId, messageId, 'Sudah dicek mutasi & verifikasi akhir selesai oleh admin');
+          return json({ ok: true, action: 'verif', type: foundType, reqId });
+        }
+
+        if (action === 'balik') {
+          const res = await revokeAutoApprovedOrder(env, {
+            type: foundType,
+            reqId,
+            alasan: 'Bukti palsu / tidak ditemukan di mutasi (via Telegram)',
+            oleh: 'Admin (Telegram)',
+          });
+          if (!res.ok) {
+            await answerTelegramCallback(env, cbId, res.alreadyDecided ? 'Pesanan sudah dibalikkan' : (res.error || 'Gagal membalikkan'));
+            return json({ ok: false, error: res.error }, 200);
+          }
+          await answerTelegramCallback(env, cbId, 'Aktivasi dimatikan & dibalikkan');
+          await editTelegramMessageText(env, chatId, messageId, 'Aktivasi otomatis dimatikan & dibalikkan oleh admin: ' + (res.data.pembalikan_detail || ''));
+          return json({ ok: true, action: 'balik', type: foundType, reqId, pembalikan_detail: res.data.pembalikan_detail });
+        }
+
         const meta = await getPaymentMeta(env, foundType, reqId);
         const curStatus = normalizePaymentStatus((meta && meta.status) || reqRow.status);
         if (curStatus !== PAYMENT_STATUS.WAITING_VERIFICATION || (meta && meta.ai_status === 'lulus_otomatis')) {
@@ -8814,7 +8917,6 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             : await approvePerpanjangOrder(env, {
                 reqId,
                 kode: String(reqRow.kode_warung || '').trim().toUpperCase(),
-                hari: reqRow.tambah_hari,
                 oleh: 'Admin (Telegram)',
               });
           if (!res.ok) {

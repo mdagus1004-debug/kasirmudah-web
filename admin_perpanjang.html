@@ -170,8 +170,10 @@ button.small{padding:6px 9px;font-size:12px;border-radius:7px}
       </div>
       <div class="filter-tabs" id="payFilterTabs">
         <button class="small active" data-st="Menunggu Verifikasi" onclick="pilihFilterStatus(this)">Menunggu Verifikasi</button>
+        <button class="small" data-st="belum_verifikasi_akhir" onclick="pilihFilterStatus(this)">Belum Verifikasi Akhir</button>
         <button class="small" data-st="Aktif" onclick="pilihFilterStatus(this)">Aktif</button>
         <button class="small" data-st="Ditolak" onclick="pilihFilterStatus(this)">Ditolak</button>
+        <button class="small" data-st="Dibatalkan" onclick="pilihFilterStatus(this)">Dibatalkan</button>
         <button class="small" data-st="Mau Habis" onclick="pilihFilterStatus(this)">Mau Habis</button>
         <button class="small" data-st="Menunggu Bayaran" onclick="pilihFilterStatus(this)">Menunggu Bayaran</button>
         <button class="small" data-st="all" onclick="pilihFilterStatus(this)">Semua</button>
@@ -185,6 +187,16 @@ button.small{padding:6px 9px;font-size:12px;border-radius:7px}
         <span class="meta">Prioritas habis &le; 7 hari di atas</span>
       </div>
       <div id="listLisensi" style="margin-top:6px"><span class="meta">Belum login</span></div>
+    </div>
+
+    <!-- 4A. BELUM VERIFIKASI AKHIR ADMIN (LULUS OTOMATIS WAJIB CEK MUTASI) -->
+    <div class="card" id="panelBelumVerifikasiAkhir" style="margin-top:12px;border-color:#fde68a;background:#fffbeb">
+      <div class="row" style="justify-content:space-between;flex-wrap:wrap">
+        <h3 style="margin:0;color:#92400e">Belum Verifikasi Akhir Admin (Cek Mutasi)</h3>
+        <span class="badge waitpay" id="badgeBelumVerifikasiAkhir">0 perlu cek</span>
+      </div>
+      <div class="meta" style="margin-top:4px">Pesanan di bawah sudah aktif otomatis oleh server. Cocokkan mutasi asli lalu tandai <b>Sudah Verifikasi Akhir</b>, atau <b>Matikan &amp; Balikkan</b> jika bukti palsu / tidak ditemukan.</div>
+      <div id="listBelumVerifikasiAkhir" style="margin-top:8px"><span class="meta">Belum login</span></div>
     </div>
 
     <!-- 4B. TINJAUAN OTOMATIS AI (LULUS OTOMATIS & PERLU KEPUTUSAN ADMIN) -->
@@ -789,6 +801,7 @@ function badgeStatusPay(st){
   if(st === 'Menunggu Verifikasi') return '<span class="badge verify">Menunggu Verifikasi</span>';
   if(st === 'Aktif') return '<span class="badge">Aktif</span>';
   if(st === 'Ditolak') return '<span class="badge off">Ditolak</span>';
+  if(st === 'Dibatalkan') return '<span class="badge off">Dibatalkan</span>';
   return '<span class="badge waitpay">Menunggu Bayaran</span>';
 }
 function renderBuktiSection(x){
@@ -801,6 +814,8 @@ function renderBuktiSection(x){
 async function loadAiReviewColumns(){
   var elLulus = document.getElementById('listLulusOtomatis');
   var elPerlu = document.getElementById('listPerluKeputusan');
+  var elBelum = document.getElementById('listBelumVerifikasiAkhir');
+  var elBadgeBelum = document.getElementById('badgeBelumVerifikasiAkhir');
   if(!elLulus || !elPerlu) return;
   try{
     var qEnc = encodeURIComponent(currentSearchQuery || '');
@@ -814,29 +829,79 @@ async function loadAiReviewColumns(){
       .concat((rLulusPerp.ok && rLulusPerp.data && rLulusPerp.data.rows) || [])
       .concat((rLulusAdd.ok && rLulusAdd.data && rLulusAdd.data.rows) || [])
       .sort(function(a, b){ return String(b.diproses_pada || b.updated_at || '').localeCompare(String(a.diproses_pada || a.updated_at || '')); });
+    var belumRows = lulusRows.filter(function(x){ return Boolean(x.belum_verifikasi_akhir); });
     var perluRows = []
       .concat((rPerluPerp.ok && rPerluPerp.data && rPerluPerp.data.rows) || [])
       .concat((rPerluAdd.ok && rPerluAdd.data && rPerluAdd.data.rows) || [])
       .sort(function(a, b){ return String(b.dikirim_bukti_pada || b.updated_at || '').localeCompare(String(a.dikirim_bukti_pada || a.updated_at || '')); });
 
+    if(elBadgeBelum) elBadgeBelum.textContent = belumRows.length + ' perlu cek';
+    if(elBelum){
+      if(!belumRows.length){
+        elBelum.innerHTML = '<span class="meta">Semua pesanan lulus otomatis sudah diverifikasi akhir oleh admin.</span>';
+      } else {
+        elBelum.innerHTML = belumRows.map(function(x){
+          var id = ambilId(x);
+          var mataUang = x.mata_uang || 'MYR';
+          var hargaValid = hargaTampilAdmin(Number(x.harga_paket) || 0, x.harga_paket_tampilan, mataUang);
+          var nomAi = x.ai_resit && typeof x.ai_resit.nominal === 'number' ? x.ai_resit.nominal : (Number(x.jumlah_dibayar) || hargaValid);
+          var rujukan = x.nomor_rujukan || (x.ai_resit && x.ai_resit.nomor_rujukan) || '-';
+          var waktu = x.diproses_pada || x.ai_dibaca_pada || '';
+          var paketLbl = formatPaketDisplayAdmin(x.paket || x.jenis_addon || '-', Boolean(x.is_cabang));
+          return '<div class="item" style="border-left:4px solid #d97706">' +
+            '<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">' +
+              '<div><b style="font-family:monospace">' + esc(x.nomor_pesanan || '-') + '</b> &bull; <b>' + esc(x.nama_warung || 'Tanpa Nama') + '</b> (' + esc(x.kode_warung) + ') <span class="badge waitpay">Belum Verifikasi Akhir</span></div>' +
+              '<span class="meta">' + esc(fmtWaktu(waktu)) + '</span>' +
+            '</div>' +
+            '<div class="pay-detail-grid">' +
+              '<div>' +
+                '<div>' + esc(x.type === 'addon' ? 'Add-on' : 'Perpanjang') + ': <b>' + esc(paketLbl) + '</b></div>' +
+                '<div class="meta">Nominal: <b>' + esc(fmtHargaAdmin(nomAi, mataUang)) + '</b> &bull; Rujukan: <b style="font-family:monospace">' + esc(rujukan) + '</b></div>' +
+                '<div class="meta">Tgl Transfer: <b>' + esc(x.tanggal_bayar || '-') + '</b>' + (x.no_wa ? ' &bull; HP: <b>' + esc(x.no_wa) + '</b>' : '') + '</div>' +
+                '<div style="margin-top:8px"><input id="alasanBalik_' + esc(x.type) + '_' + esc(id) + '" placeholder="Alasan wajib jika matikan (cth: Bukti palsu / tidak masuk mutasi)"></div>' +
+                '<div class="actions">' +
+                  '<button class="ok small" data-final-act="verify" data-type="' + esc(x.type) + '" data-id="' + esc(id) + '">Sudah Verifikasi Akhir</button>' +
+                  '<button class="danger small" data-final-act="revoke" data-type="' + esc(x.type) + '" data-id="' + esc(id) + '">Matikan &amp; Balikkan</button>' +
+                '</div>' +
+              '</div>' +
+              renderBuktiSection(x) +
+            '</div>' +
+          '</div>';
+        }).join('');
+      }
+    }
+
     if(!lulusRows.length){
       elLulus.innerHTML = '<span class="meta">Belum ada pesanan lulus otomatis.</span>';
     } else {
       elLulus.innerHTML = lulusRows.map(function(x){
+        var id = ambilId(x);
         var mataUang = x.mata_uang || 'MYR';
         var hargaPaket = Number(x.harga_paket) || 0;
         var hargaValid = hargaTampilAdmin(hargaPaket, x.harga_paket_tampilan, mataUang);
         var nomAi = x.ai_resit && typeof x.ai_resit.nominal === 'number' ? x.ai_resit.nominal : (Number(x.jumlah_dibayar) || hargaValid);
         var rujukan = x.nomor_rujukan || (x.ai_resit && x.ai_resit.nomor_rujukan) || '-';
         var waktu = x.diproses_pada || (x.ai_resit && x.ai_resit.waktu_dibaca) || x.ai_dibaca_pada || '';
+        var verifBadge = x.dibatalkan_dari_otomatis
+          ? '<span class="badge off">Dibatalkan Admin</span>'
+          : (x.belum_verifikasi_akhir
+              ? '<span class="badge waitpay">Belum Verifikasi Akhir</span>'
+              : '<span class="badge">Sudah Verifikasi Akhir</span>');
+        var canAct = x.status === 'Aktif' && !x.dibatalkan_dari_otomatis;
+        var btnZoom = x.bukti_bayar
+          ? '<button class="small" data-zoom-src="' + esc(x.bukti_bayar) + '">Lihat Bukti</button>'
+          : '';
         return '<div class="item">' +
           '<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">' +
-            '<div><b>' + esc(x.nama_warung || 'Tanpa Nama') + '</b> (' + esc(x.kode_warung) + ') <span class="badge">' + esc(x.type === 'addon' ? 'Add-on' : 'Perpanjang') + '</span></div>' +
+            '<div><b>' + esc(x.nama_warung || 'Tanpa Nama') + '</b> (' + esc(x.kode_warung) + ') <span class="badge">' + esc(x.type === 'addon' ? 'Add-on' : 'Perpanjang') + '</span> ' + verifBadge + '</div>' +
             '<span class="meta">' + esc(fmtWaktu(waktu)) + '</span>' +
           '</div>' +
           '<div class="meta" style="margin-top:4px">Nominal: <b>' + esc(fmtHargaAdmin(nomAi, mataUang)) + '</b> &bull; Rujukan: <b style="font-family:monospace">' + esc(rujukan) + '</b></div>' +
           '<div class="meta" style="margin-top:2px">Alasan: ' + esc(x.ai_alasan || 'nominal cocok, mata uang cocok, AI yakin, rujukan baru') + '</div>' +
+          (x.dibatalkan_dari_otomatis && x.pembalikan_detail ? '<div class="mismatch-warn" style="margin-top:4px">Pembalikan: ' + esc(x.pembalikan_detail) + '</div>' : '') +
           '<div class="actions">' +
+            btnZoom +
+            (canAct && x.belum_verifikasi_akhir ? '<button class="ok small" data-final-act="verify" data-type="' + esc(x.type) + '" data-id="' + esc(id) + '">Sudah Verifikasi Akhir</button>' : '') +
             '<button class="danger small" data-ai-cancel-kode="' + esc(x.kode_warung) + '">Batalkan / Blokir Lisensi</button>' +
           '</div>' +
         '</div>';
@@ -880,12 +945,64 @@ async function loadAiReviewColumns(){
       }).join('');
     }
   }catch(e){
+    if(elBelum) elBelum.innerHTML = '<span class="meta">Gagal memuat daftar verifikasi akhir.</span>';
     elLulus.innerHTML = '<span class="meta">Gagal memuat daftar otomatis.</span>';
     elPerlu.innerHTML = '<span class="meta">Gagal memuat daftar tinjauan.</span>';
   }
 }
 
-document.getElementById('listLulusOtomatis').addEventListener('click', function(e){
+async function tanganiAksiVerifikasiAkhir(act, type, id, alasanInputId){
+  if(act === 'verify'){
+    try{
+      var r = await adminPost('/api/admin/payment/verify-final', { type: type, reqId: id });
+      if(!r.ok || !r.data || !r.data.ok){
+        setPesan((r.data && r.data.error) || 'Gagal menandai verifikasi akhir');
+        return;
+      }
+      setPesan('Pesanan ditandai sudah verifikasi akhir.', true);
+      refreshSemuaAdmin();
+    }catch(err){
+      setPesan(err.message || 'Koneksi gagal');
+    }
+    return;
+  }
+  if(act === 'revoke'){
+    var inp = document.getElementById(alasanInputId || ('alasanBalik_' + type + '_' + id));
+    var alasan = inp ? inp.value.trim() : '';
+    if(!alasan){
+      setPesan('Wajib isi alasan sebelum mematikan & membalikkan pesanan.');
+      if(inp) inp.focus();
+      return;
+    }
+    try{
+      var rr = await adminPost('/api/admin/payment/revoke', { type: type, reqId: id, alasan: alasan });
+      if(!rr.ok || !rr.data || !rr.data.ok){
+        setPesan((rr.data && rr.data.error) || 'Gagal membalikkan pesanan');
+        return;
+      }
+      setPesan('Pesanan dimatikan & dibalikkan: ' + (rr.data.pembalikan_detail || ''), true);
+      refreshSemuaAdmin();
+    }catch(err){
+      setPesan(err.message || 'Koneksi gagal');
+    }
+  }
+}
+
+if(document.getElementById('listBelumVerifikasiAkhir')){
+  document.getElementById('listBelumVerifikasiAkhir').addEventListener('click', async function(e){
+    var img = e.target && e.target.closest ? e.target.closest('img[data-zoom-src]') : null;
+    if(img){ lihatBukti(img.getAttribute('data-zoom-src')); return; }
+    var btn = e.target && e.target.closest ? e.target.closest('button[data-final-act]') : null;
+    if(!btn || btn.disabled) return;
+    await tanganiAksiVerifikasiAkhir(btn.getAttribute('data-final-act'), btn.getAttribute('data-type') || 'perpanjang', btn.getAttribute('data-id') || '');
+  });
+}
+
+document.getElementById('listLulusOtomatis').addEventListener('click', async function(e){
+  var zBtn = e.target && e.target.closest ? e.target.closest('button[data-zoom-src]') : null;
+  if(zBtn){ lihatBukti(zBtn.getAttribute('data-zoom-src')); return; }
+  var fBtn = e.target && e.target.closest ? e.target.closest('button[data-final-act]') : null;
+  if(fBtn){ await tanganiAksiVerifikasiAkhir(fBtn.getAttribute('data-final-act'), fBtn.getAttribute('data-type') || 'perpanjang', fBtn.getAttribute('data-id') || ''); return; }
   var btn = e.target && e.target.closest ? e.target.closest('button[data-ai-cancel-kode]') : null;
   if(!btn) return;
   bukaDetailToko(btn.getAttribute('data-ai-cancel-kode') || '');
@@ -979,22 +1096,24 @@ async function loadList(){
           '<div class="meta">Diajukan: ' + esc(x.diajukan_oleh || x.email_pembeli || '-') + ' (' + esc(fmtWaktu(x.diajukan_pada || x.created_at)) + ')</div>' +
           (x.dikirim_bukti_pada ? '<div class="meta">Bukti dikirim: ' + esc(fmtWaktu(x.dikirim_bukti_pada)) + '</div>' : '') +
           (x.diproses_pada ? '<div class="meta">Diproses: ' + esc(x.diproses_oleh || 'Admin') + ' (' + esc(fmtWaktu(x.diproses_pada)) + ')</div>' : '') +
-          (x.status === 'Ditolak' ? '<div class="mismatch-warn">Alasan Ditolak: ' + esc(x.alasan_tolak || '-') + '</div>' : '') +
+          (x.status === 'Ditolak' ? '<div class="mismatch-warn">Alasan Ditolak: ' + esc(x.alasan_tolak || '-') + (x.pembalikan_detail ? '<br>Pembalikan: ' + esc(x.pembalikan_detail) : '') + '</div>' : '') +
+          (x.status === 'Dibatalkan' ? '<div class="meta">Dibatalkan: ' + esc(x.alasan_batal || '-') + '</div>' : '') +
           warnHtml +
         '</div>' +
         renderBuktiSection(x) +
       '</div>' +
       (isVerify ? (
-        '<div class="row" style="margin-top:8px">' +
-          '<select id="reqTier_' + esc(id) + '" style="padding:6px 8px;font-size:12px"><option value="RM 29"' + (tDef==='RM 29'?' selected':'') + '>' + (isCabang ? 'RM 25 (Starter)' : 'RM 29') + '</option><option value="RM 59"' + (tDef==='RM 59'?' selected':'') + '>' + (isCabang ? 'RM 45 (Pro)' : 'RM 59') + '</option><option value="RM 99"' + (tDef==='RM 99'?' selected':'') + '>' + (isCabang ? 'RM 75 (Paket Atas)' : 'RM 99') + '</option></select>' +
-          '<select id="reqPer_' + esc(id) + '" style="padding:6px 8px;font-size:12px"><option value="bulanan"' + (pDef==='bulanan'?' selected':'') + '>Bulanan</option><option value="tahunan"' + (pDef==='tahunan'?' selected':'') + '>Tahunan</option></select>' +
-        '</div>' +
         '<div style="margin-top:8px"><input id="alasanPerp_' + esc(id) + '" placeholder="Wajib isi alasan jika tolak (cth: Jumlah tidak sama / Bukti tidak jelas)"></div>' +
         '<div class="actions">' +
           '<button class="primary small" ' + (canApprove ? '' : 'disabled ') + 'data-req-act="approve" data-id="' + esc(id) + '" data-kode="' + esc(x.kode_warung) + '" data-hari="' + esc(x.tambah_hari) + '">Setuju</button>' +
           '<button class="danger small" data-req-act="tolak" data-id="' + esc(id) + '">Tolak</button>' +
         '</div>'
-      ) : '') +
+      ) : (x.status === 'Menunggu Bayaran' ? (
+        '<div style="margin-top:8px"><input id="alasanPerp_' + esc(id) + '" placeholder="Alasan pembatalan (opsional)"></div>' +
+        '<div class="actions">' +
+          '<button class="danger small" data-req-act="cancel" data-id="' + esc(id) + '">Tolak / Batalkan Pesanan</button>' +
+        '</div>'
+      ) : '')) +
     '</div>';
   }).join('');
 }
@@ -1007,24 +1126,35 @@ document.getElementById('list').addEventListener('click', function(e){
   var act = btn.getAttribute('data-req-act');
   var id = btn.getAttribute('data-id') || '';
   var kode = btn.getAttribute('data-kode') || '';
-  if(act === 'approve') approve(id, kode, btn.getAttribute('data-hari'));
+  if(act === 'approve') approve(id, kode);
   else if(act === 'tolak') tolak(id);
+  else if(act === 'cancel') batalAdminPesanan('perpanjang', id, 'alasanPerp_' + id);
 });
 
-async function approve(reqId, kode, tambahHari){
-  var hari = parseInt(tambahHari, 10) || 0;
-  if(!hari || hari <= 0){ setPesan('Jumlah hari tidak valid'); return; }
-  var tEl = document.getElementById('reqTier_' + reqId);
-  var pEl = document.getElementById('reqPer_' + reqId);
-  var tier = tEl ? tEl.value : 'RM 29';
-  var periode = pEl ? pEl.value : (hari >= 360 ? 'tahunan' : 'bulanan');
+async function approve(reqId, kode){
   try{
-    var r = await adminPost('/api/admin/perpanjang/approve', { reqId: reqId, kode: kode, hari: hari, tier: tier, periode: periode });
+    var r = await adminPost('/api/admin/perpanjang/approve', { reqId: reqId, kode: kode });
     if(!r.ok || !r.data || !r.data.ok){
       setPesan((r.data && r.data.error) || ('Gagal setujui (' + r.status + ')'));
       return;
     }
     setPesan(kode + ' diaktifkan sampai ' + r.data.sampai_tanggal, true);
+    refreshSemuaAdmin();
+  }catch(e){
+    setPesan(e.message || 'Koneksi gagal');
+  }
+}
+
+async function batalAdminPesanan(type, id, inputId){
+  var el = document.getElementById(inputId);
+  var alasan = el ? el.value.trim() : '';
+  try{
+    var r = await adminPost('/api/admin/payment/cancel', { type: type, reqId: id, alasan: alasan });
+    if(!r.ok || !r.data || !r.data.ok){
+      setPesan((r.data && r.data.error) || 'Gagal membatalkan pesanan');
+      return;
+    }
+    setPesan('Pesanan Menunggu Bayaran ditolak/dibatalkan.', true);
     refreshSemuaAdmin();
   }catch(e){
     setPesan(e.message || 'Koneksi gagal');
@@ -1092,7 +1222,8 @@ async function loadAddonRequests(){
           '<div class="meta">Kuota: ' + esc(x.jumlah_lama) + ' &rarr; ' + esc(x.jumlah_baru) + ' &bull; Diajukan: ' + esc(x.diajukan_oleh || x.email_pembeli || '-') + ' (' + esc(fmtWaktu(x.diajukan_pada || x.created_at)) + ')</div>' +
           (x.dikirim_bukti_pada ? '<div class="meta">Bukti dikirim: ' + esc(fmtWaktu(x.dikirim_bukti_pada)) + '</div>' : '') +
           (x.diproses_pada ? '<div class="meta">Diproses: ' + esc(x.diproses_oleh || 'Admin') + ' (' + esc(fmtWaktu(x.diproses_pada)) + ')</div>' : '') +
-          (x.status === 'Ditolak' ? '<div class="mismatch-warn">Alasan Ditolak: ' + esc(x.alasan_tolak || '-') + '</div>' : '') +
+          (x.status === 'Ditolak' ? '<div class="mismatch-warn">Alasan Ditolak: ' + esc(x.alasan_tolak || '-') + (x.pembalikan_detail ? '<br>Pembalikan: ' + esc(x.pembalikan_detail) : '') + '</div>' : '') +
+          (x.status === 'Dibatalkan' ? '<div class="meta">Dibatalkan: ' + esc(x.alasan_batal || '-') + '</div>' : '') +
           warnHtml +
         '</div>' +
         renderBuktiSection(x) +
@@ -1103,7 +1234,12 @@ async function loadAddonRequests(){
           '<button class="primary small" ' + (canApprove ? '' : 'disabled ') + 'data-addon-act="approve" data-id="' + esc(id) + '" data-kode="' + esc(x.kode_warung) + '" data-jenis="' + esc(x.jenis_addon) + '">Setuju</button>' +
           '<button class="danger small" data-addon-act="tolak" data-id="' + esc(id) + '">Tolak</button>' +
         '</div>'
-      ) : '') +
+      ) : (x.status === 'Menunggu Bayaran' ? (
+        '<div style="margin-top:8px"><input id="alasanAddon_' + esc(id) + '" placeholder="Alasan pembatalan (opsional)"></div>' +
+        '<div class="actions">' +
+          '<button class="danger small" data-addon-act="cancel" data-id="' + esc(id) + '">Tolak / Batalkan Pesanan</button>' +
+        '</div>'
+      ) : '')) +
     '</div>';
   }).join('');
 }
@@ -1117,6 +1253,7 @@ document.getElementById('listAddon').addEventListener('click', function(e){
   var id = btn.getAttribute('data-id') || '';
   if(act === 'approve') approveAddon(id, btn.getAttribute('data-kode') || '', btn.getAttribute('data-jenis') || '');
   else if(act === 'tolak') tolakAddon(id);
+  else if(act === 'cancel') batalAdminPesanan('addon', id, 'alasanAddon_' + id);
 });
 
 async function approveAddon(rowId, kodeWarung, jenisAddon){
@@ -1160,9 +1297,12 @@ async function tolakAddon(rowId){
 function formatAksiLabel(aksi){
   var map = {
     BAYAR_BUAT: 'Buat Pesanan Bayar',
+    BAYAR_BATAL: 'Pesanan Menunggu Bayaran Dibatalkan',
     BAYAR_KIRIM_BUKTI: 'User Kirim Bukti Transfer',
     BAYAR_SETUJU: 'Verifikasi Bayaran Disetujui',
     BAYAR_TOLAK: 'Verifikasi Bayaran Ditolak',
+    BAYAR_VERIFIKASI_AKHIR: 'Verifikasi Akhir Admin (Mutasi Cocok)',
+    BAYAR_BALIK_OTOMATIS: 'Aktivasi Otomatis Dimatikan & Dibalikkan',
     ADMIN_TAMBAH_DURASI: 'Admin Tambah Durasi',
     ADMIN_POTONG_DURASI: 'Admin Potong Durasi',
     ADMIN_TAMBAH_ADDON: 'Admin Tambah Add-on',

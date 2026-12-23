@@ -822,13 +822,66 @@ function labelStatusBayar(status){
   if(status === 'Menunggu Verifikasi') return TT('byr_status_menunggu_verifikasi', 'Menunggu Verifikasi');
   if(status === 'Aktif') return TT('byr_status_aktif', 'Aktif');
   if(status === 'Ditolak') return TT('byr_status_ditolak', 'Ditolak');
+  if(status === 'Dibatalkan') return TT('byr_status_dibatalkan', 'Dibatalkan');
   return TT('byr_status_menunggu_bayaran', 'Menunggu Bayaran');
 }
 function badgeClass(status){
   if(status === 'Menunggu Verifikasi') return 'st-verify';
   if(status === 'Aktif') return 'st-active';
-  if(status === 'Ditolak') return 'st-reject';
+  if(status === 'Ditolak' || status === 'Dibatalkan') return 'st-reject';
   return 'st-waitpay';
+}
+
+var _pendingCancelOrderId = '';
+var _cancellingOrderId = '';
+
+function mintaKonfirmasiBatal(id){
+  _pendingCancelOrderId = String(id || '');
+  muatStatusPembayaran({ autoOpenPending: false, pollKind: 'manual' });
+}
+function batalKonfirmasiBatal(){
+  _pendingCancelOrderId = '';
+  muatStatusPembayaran({ autoOpenPending: false, pollKind: 'manual' });
+}
+async function konfirmasiBatalkanPesanan(id){
+  var cleanId = String(id || '').trim();
+  if(!cleanId || _cancellingOrderId) return;
+  if(isOfflineBayar()){
+    setMsg(TT('byr_offline_aksi', 'Tidak ada koneksi internet. Belum dikirim, aman dicoba lagi setelah online.'), true);
+    return;
+  }
+  var kode = ambilKodeAktif();
+  if(!kode) return;
+  _cancellingOrderId = cleanId;
+  try{
+    var res = await fetchDenganBatasBayar('/api/payment/cancel', {
+      method: 'POST',
+      headers: bosAuthHeaders(kode),
+      body: JSON.stringify({
+        type: getBayarCfg().orderType || 'perpanjang',
+        reqId: cleanId,
+        kode_warung: kode,
+      })
+    });
+    var data = await res.json().catch(function(){ return {}; });
+    if(!res.ok || !data.ok){
+      setMsg(res.status === 401 ? pesanSesiBosHabis() : (data.error || TT('byr_batal_gagal', 'Gagal membatalkan pesanan.')), true);
+      return;
+    }
+    _pendingCancelOrderId = '';
+    if(activeOrder && String(activeOrder.id || activeOrder.$id || '') === cleanId){
+      activeOrder = null;
+      uploadedProofDataUrl = '';
+      var boxProof = document.getElementById('paymentProofBox');
+      if(boxProof) boxProof.style.display = 'none';
+    }
+    setMsg(TT('byr_batal_ok', 'Pesanan dibatalkan. Anda boleh pilih paket baru.'), false);
+    muatStatusPembayaran({ autoOpenPending: false, pollKind: 'manual' });
+  }catch(e){
+    setMsg(TT('byr_batal_gagal', 'Gagal membatalkan pesanan.'), true);
+  }finally{
+    _cancellingOrderId = '';
+  }
 }
 
 function lanjutUploadById(id){
@@ -1000,8 +1053,29 @@ async function muatStatusPembayaran(opts){
       }
       var rejectHtml = '';
       if(o.status === 'Ditolak'){
-        rejectHtml = '<div class="reject-reason">' + esc(TT('byr_reject_note_a', 'Bukti ditolak:')) + ' ' + esc(o.alasan_tolak || '-') + esc(TT('byr_reject_note_b', '. Jika uang sudah terkirim, JANGAN transfer lagi. Hubungi admin lewat Telegram atau email di bawah dan sebut nomor pesanan ini.')) + '</div>' +
+        var rejPrefix = o.dibatalkan_dari_otomatis
+          ? TT('byr_revoked_note_a', 'Aktivasi otomatis dibatalkan admin:')
+          : TT('byr_reject_note_a', 'Bukti ditolak:');
+        var rejSuffix = o.dibatalkan_dari_otomatis
+          ? TT('byr_revoked_note_b', '. Jika Anda merasa sudah transfer, JANGAN transfer lagi. Hubungi admin lewat Telegram atau email di bawah dan sebut nomor pesanan ini.')
+          : TT('byr_reject_note_b', '. Jika uang sudah terkirim, JANGAN transfer lagi. Hubungi admin lewat Telegram atau email di bawah dan sebut nomor pesanan ini.');
+        rejectHtml = '<div class="reject-reason">' + esc(rejPrefix) + ' ' + esc(o.alasan_tolak || '-') + esc(rejSuffix) + '</div>' +
           buildAdminContactHtml(oNomor, oPaket, oHargaStr);
+      }
+      var waitPayActions = '';
+      if(o.status === 'Menunggu Bayaran'){
+        if(_pendingCancelOrderId === String(oid)){
+          waitPayActions = '<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center">' +
+            '<span style="font-size:12px;color:var(--muted)">' + esc(TT('byr_batal_konf', 'Batalkan pesanan yang belum dibayar ini?')) + '</span>' +
+            '<button type="button" onclick="konfirmasiBatalkanPesanan(\'' + esc(oid) + '\')" style="padding:6px 10px;font-size:12px;background:#b91c1c;color:#fff;border-color:#b91c1c">' + esc(TT('byr_batal_ya_btn', 'Ya, Batalkan')) + '</button>' +
+            '<button type="button" onclick="batalKonfirmasiBatal()" style="padding:6px 10px;font-size:12px">' + esc(TT('byr_batal_tidak_btn', 'Tidak')) + '</button>' +
+          '</div>';
+        } else {
+          waitPayActions = '<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">' +
+            '<button type="button" onclick="lanjutUploadById(\'' + esc(oid) + '\')" style="padding:6px 10px;font-size:12px">' + esc(TT('byr_lanjut_upload_btn', 'Lanjutkan Pembayaran & Upload Bukti')) + '</button>' +
+            '<button type="button" onclick="mintaKonfirmasiBatal(\'' + esc(oid) + '\')" style="padding:6px 10px;font-size:12px;background:#fef2f2;color:#b91c1c;border-color:#fecaca">' + esc(TT('byr_batal_btn', 'Batalkan Pesanan')) + '</button>' +
+          '</div>';
+        }
       }
       return '<div class="status-item">' +
         '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">' +
@@ -1013,7 +1087,7 @@ async function muatStatusPembayaran(opts){
         '<div style="margin-top:2px;font-size:11.5px;color:var(--muted)">' + esc(TT('byr_diajukan', 'Diajukan:')) + ' ' + esc(formatWaktuMY(o.diajukan_pada)) +
           (o.diproses_pada ? ' &bull; ' + esc(TT('byr_diproses', 'Diproses:')) + ' ' + esc(formatWaktuMY(o.diproses_pada)) : '') +
         '</div>' +
-        (o.status === 'Menunggu Bayaran' ? '<div style="margin-top:8px"><button type="button" onclick="lanjutUploadById(\'' + esc(oid) + '\')" style="padding:6px 10px;font-size:12px">' + esc(TT('byr_lanjut_upload_btn', 'Lanjutkan Pembayaran & Upload Bukti')) + '</button></div>' : '') +
+        waitPayActions +
         rejectHtml +
       '</div>';
     }).join('');

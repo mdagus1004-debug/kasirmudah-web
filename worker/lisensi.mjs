@@ -25,6 +25,24 @@ const ADDON_PRICES_RM = {
 const INCLUDED_ALL_TIER_ADDONS = new Set(['laporan', 'backup', 'offline']);
 const QUOTA_ADDONS = new Set(['pelayan', 'kasir', 'dapur', 'meja', 'menu']);
 const FEATURE_ADDONS = new Set(['katalog', 'grow']);
+const ADDON_PACK_SIZES = {
+  pelayan: 1,
+  kasir: 1,
+  dapur: 1,
+  meja: 15,
+  menu: 100,
+};
+
+function getAddonPackDelta(jenisAddon) {
+  const jenis = String(jenisAddon || '').trim().toLowerCase();
+  return Object.prototype.hasOwnProperty.call(ADDON_PACK_SIZES, jenis)
+    ? ADDON_PACK_SIZES[jenis]
+    : 0;
+}
+
+function getPerpanjangHari(periode) {
+  return normalizePeriode(periode) === 'tahunan' ? 365 : 30;
+}
 
 function checkAddonEligibility(lis, jenisAddon, addonSettingsObj = {}) {
   const jenis = String(jenisAddon || '').trim().toLowerCase();
@@ -343,6 +361,9 @@ export {
   INCLUDED_ALL_TIER_ADDONS,
   QUOTA_ADDONS,
   FEATURE_ADDONS,
+  ADDON_PACK_SIZES,
+  getAddonPackDelta,
+  getPerpanjangHari,
   checkAddonEligibility,
   getPerpanjangPriceRm,
   CABANG_PRICES_RM,

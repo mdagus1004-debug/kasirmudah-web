@@ -7,7 +7,7 @@ import vm from 'node:vm';
 const ROOT = process.cwd();
 
 const LANG_FILES = { ms: 'lang-ms.js', id: 'lang-id.js', en: 'lang-en.js' };
-const EXPECTED_KEY_COUNT = 1751;
+const EXPECTED_KEY_COUNT = 1760;
 const SEVEN_PAGES = ['bos.html', 'kasir.html', 'pelayan.html', 'dapur.html', 'menu.html', 'perpanjang.html', 'tambahan.html'];
 
 function makeMockLocalStorage(initialStorage = {}) {
@@ -178,15 +178,15 @@ test('syncBahasaDariNegara tidak menimpa saat bahasa_manual=1 dan ikut /api/nega
 
 test('Syarat A: urutan muat terjamin di ketujuh halaman tanpa document.write', async () => {
   const cases = [
-    { label: 'kosong->ms', init: {}, expectedLang: 'lang-ms.js?v=13.2' },
-    { label: 'tidak dikenal->ms', init: { bahasa_hp: 'jp' }, expectedLang: 'lang-ms.js?v=13.2' },
-    { label: 'id->lang-id', init: { bahasa_hp: 'id' }, expectedLang: 'lang-id.js?v=13.2' },
-    { label: 'en->lang-en', init: { bahasa_hp: 'en' }, expectedLang: 'lang-en.js?v=13.2' },
+    { label: 'kosong->ms', init: {}, expectedLang: 'lang-ms.js?v=13.3' },
+    { label: 'tidak dikenal->ms', init: { bahasa_hp: 'jp' }, expectedLang: 'lang-ms.js?v=13.3' },
+    { label: 'id->lang-id', init: { bahasa_hp: 'id' }, expectedLang: 'lang-id.js?v=13.3' },
+    { label: 'en->lang-en', init: { bahasa_hp: 'en' }, expectedLang: 'lang-en.js?v=13.3' },
   ];
 
   for (const page of SEVEN_PAGES) {
     const html = fs.readFileSync(path.join(ROOT, page), 'utf8');
-    assert.ok(html.includes('src="bahasa-core.js?v=13.2"'), `${page} wajib memuat bahasa-core.js?v=13.2`);
+    assert.ok(html.includes('src="bahasa-core.js?v=13.3"'), `${page} wajib memuat bahasa-core.js?v=13.3`);
     assert.ok(!html.includes('document.write'), `${page} tidak boleh memakai document.write`);
     assert.ok(!html.includes('bahasa.js'), `${page} tidak boleh lagi merujuk bahasa.js`);
 
@@ -297,7 +297,7 @@ test('Syarat C: ganti bahasa offline batal ramah bila file belum di-cache, berha
   let reloads = 0;
   const offlineMessages = [];
   const selectEl = { value: 'ms' };
-  const cachedUrls = new Set(['lang-id.js?v=13.2']);
+  const cachedUrls = new Set(['lang-id.js?v=13.3']);
 
   const sandbox = {
     window: null,
@@ -401,7 +401,7 @@ test('Syarat D: pengguna baru localStorage kosong memuat lang-ms, lalu syncBahas
 
   vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'bahasa-core.js'), 'utf8'), sandbox, { filename: 'bahasa-core.js' });
   await sandbox.kmBahasaReady;
-  assert.equal(trace[0], 'fetch:lang-ms.js?v=13.2');
+  assert.equal(trace[0], 'fetch:lang-ms.js?v=13.3');
   assert.equal(sandbox.isLangLoaded('ms'), true);
   assert.equal(sandbox.isLangLoaded('id'), false);
 
@@ -420,12 +420,12 @@ test('Syarat D: pengguna baru localStorage kosong memuat lang-ms, lalu syncBahas
 test('Syarat E: bahasa-core.js & lang-ms.js di CORE sw.js, lang-id/lang-en runtime cache saja, bahasa.js terhapus & tanpa rujukan tersisa', () => {
   assert.equal(fs.existsSync(path.join(ROOT, 'bahasa.js')), false, 'bahasa.js lama harus sudah dihapus');
   const swSrc = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.ok(swSrc.includes("const CACHE = 'kasirmudah-v29'"), 'Versi cache sw.js wajib naik ke kasirmudah-v29');
+  assert.ok(swSrc.includes("const CACHE = 'kasirmudah-v30'"), 'Versi cache sw.js wajib naik ke kasirmudah-v30');
   const coreMatch = swSrc.match(/const CORE = \[([\s\S]*?)\];/);
   assert.ok(coreMatch, 'CORE harus ada di sw.js');
   const coreAssets = Array.from(coreMatch[1].matchAll(/'([^']+)'/g)).map((m) => m[1]);
-  assert.ok(coreAssets.includes('bahasa-core.js?v=13.2'), 'bahasa-core.js?v=13.2 wajib ada di CORE');
-  assert.ok(coreAssets.includes('lang-ms.js?v=13.2'), 'lang-ms.js?v=13.2 (bahasa bawaan/cadangan) wajib ada di CORE');
+  assert.ok(coreAssets.includes('bahasa-core.js?v=13.3'), 'bahasa-core.js?v=13.3 wajib ada di CORE');
+  assert.ok(coreAssets.includes('lang-ms.js?v=13.3'), 'lang-ms.js?v=13.3 (bahasa bawaan/cadangan) wajib ada di CORE');
   assert.equal(coreAssets.some((a) => /^bahasa\.js/.test(a)), false, 'bahasa.js tidak boleh ada di CORE');
   assert.equal(coreAssets.some((a) => /^lang-(?:id|en)\.js/.test(a)), false, 'lang-id.js dan lang-en.js TIDAK boleh ada di CORE (runtime cache saja)');
   assert.equal(fs.readFileSync(path.join(ROOT, 'bahasa-core.js'), 'utf8').includes('document.write'), false);
@@ -707,7 +707,7 @@ test('Audit 2: kunjungan pertama kasir.html saat offline (fallback CORE lang-ms,
     onlineCtx.prefetchBahasaMasuk('ms');
     assert.deepEqual(
       fetched,
-      ['lang-id.js?v=13.2', 'lang-en.js?v=13.2', 'lang-ms.js?v=13.2'],
+      ['lang-id.js?v=13.3', 'lang-en.js?v=13.3', 'lang-ms.js?v=13.3'],
       'masuk.html tidak boleh prefetch bahasa yang sama dua kali dalam satu kunjungan dan fallback tidak dikenal ke ms',
     );
 
@@ -721,7 +721,7 @@ test('Audit 2: kunjungan pertama kasir.html saat offline (fallback CORE lang-ms,
     assert.deepEqual(offlineFetched, [], 'masuk.html tidak boleh prefetch saat offline');
     offlineCtx.navigator.onLine = true;
     offlineCtx.prefetchBahasaMasuk('en');
-    assert.deepEqual(offlineFetched, ['lang-en.js?v=13.2'], 'Saat kembali online, bahasa yang gagal dilewati saat offline masih boleh di-prefetch sekali');
+    assert.deepEqual(offlineFetched, ['lang-en.js?v=13.3'], 'Saat kembali online, bahasa yang gagal dilewati saat offline masih boleh di-prefetch sekali');
 
     // Simulasi boot awal penuh masuk.html (pilihPeran + tukarBahasaMasuk + prefetchBahasaMasuk): hanya 1 fetch
     const scriptMatch = masukHtml.match(/<script>\s*([\s\S]*?)<\/script>\s*<\/body>/);
@@ -746,8 +746,8 @@ test('Audit 2: kunjungan pertama kasir.html saat offline (fallback CORE lang-ms,
       vm.runInNewContext(scriptMatch[1], bootCtx, { filename: 'masuk.html.inline.js' });
       return bootFetched;
     };
-    assert.deepEqual(runMasukBoot({}), ['lang-ms.js?v=13.2'], 'Boot masuk.html dengan localStorage kosong harus prefetch lang-ms.js sekali');
-    assert.deepEqual(runMasukBoot({ bahasa_hp: 'id' }), ['lang-id.js?v=13.2'], 'Boot masuk.html dengan bahasa_hp=id harus prefetch lang-id.js sekali');
+    assert.deepEqual(runMasukBoot({}), ['lang-ms.js?v=13.3'], 'Boot masuk.html dengan localStorage kosong harus prefetch lang-ms.js sekali');
+    assert.deepEqual(runMasukBoot({ bahasa_hp: 'id' }), ['lang-id.js?v=13.3'], 'Boot masuk.html dengan bahasa_hp=id harus prefetch lang-id.js sekali');
   }
 });
 
@@ -807,12 +807,12 @@ test('Audit 3: versi ?v= bahasa-core.js dan lang-*.js konsisten di loader, CORE 
   const allHtmlFiles = fs.readdirSync(ROOT).filter((f) => /\.html$/i.test(f));
   const allHtmlMap = Object.fromEntries(allHtmlFiles.map((p) => [p, fs.readFileSync(path.join(ROOT, p), 'utf8')]));
 
-  assert.equal(assertVersiBahasaKonsisten({ coreSrc, swSrc, pageHtmlMap, allHtmlMap, masukSrc }), '13.2');
+  assert.equal(assertVersiBahasaKonsisten({ coreSrc, swSrc, pageHtmlMap, allHtmlMap, masukSrc }), '13.3');
 
   // Bukti negatif: ketidakcocokan versi di satu tempat wajib membuat tes gagal
   assert.throws(() => assertVersiBahasaKonsisten({
     coreSrc,
-    swSrc: swSrc.replace('lang-ms.js?v=13.2', 'lang-ms.js?v=13.0'),
+    swSrc: swSrc.replace('lang-ms.js?v=13.3', 'lang-ms.js?v=13.0'),
     pageHtmlMap,
     allHtmlMap,
     masukSrc,
@@ -820,7 +820,7 @@ test('Audit 3: versi ?v= bahasa-core.js dan lang-*.js konsisten di loader, CORE 
   assert.throws(() => assertVersiBahasaKonsisten({
     coreSrc,
     swSrc,
-    pageHtmlMap: { ...pageHtmlMap, 'kasir.html': pageHtmlMap['kasir.html'].replace('bahasa-core.js?v=13.2', 'bahasa-core.js?v=13.0') },
+    pageHtmlMap: { ...pageHtmlMap, 'kasir.html': pageHtmlMap['kasir.html'].replace('bahasa-core.js?v=13.3', 'bahasa-core.js?v=13.0') },
     allHtmlMap,
     masukSrc,
   }));
@@ -829,7 +829,7 @@ test('Audit 3: versi ?v= bahasa-core.js dan lang-*.js konsisten di loader, CORE 
     swSrc,
     pageHtmlMap,
     allHtmlMap,
-    masukSrc: masukSrc.replace("'.js?v=13.2'", "'.js?v=13.0'"),
+    masukSrc: masukSrc.replace("'.js?v=13.3'", "'.js?v=13.0'"),
   }));
   assert.throws(() => assertVersiBahasaKonsisten({
     coreSrc,

@@ -1239,8 +1239,10 @@ async function testApproveAddonDelta() {
   assert.strictEqual(env.DB._tables.licenses[0].katalog, 1);
 
   const r4 = await callWorker(worker, env, '/api/admin/addon/approve', 'POST', { rowId: 'bad_delta' }, authHdr);
-  assert.strictEqual(r4.status, 400);
-  assert.strictEqual(env.DB._tables.licenses[0].max_meja, 55);
+  // Paket BAYAR-AMAN: jumlah_lama/jumlah_baru dari klien diabaikan; delta diturunkan mutlak dari ukuran paket resmi (meja = 15)
+  assert.strictEqual(r4.status, 200);
+  assert.strictEqual(r4.body.delta, 15);
+  assert.strictEqual(env.DB._tables.licenses[0].max_meja, 70);
 }
 
 async function testOfflineIdempotency() {
@@ -4038,7 +4040,7 @@ async function testServerSubscribeKedaiRoomLangkah2() {
 async function testClientSubscribeLangkah4() {
   // 1. Static checks: sw.js, 4 HTML files, and zero old polling timers in 4 role JS files
   const swSrc = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.ok(swSrc.includes("CACHE = 'kasirmudah-v29'"), 'sw.js wajib CACHE kasirmudah-v29');
+  assert.ok(swSrc.includes("CACHE = 'kasirmudah-v30'"), 'sw.js wajib CACHE kasirmudah-v30');
   assert.ok(swSrc.includes("'update.js?v=1'"), 'sw.js wajib precache update.js?v=1');
   assert.ok(swSrc.includes("'offline.js?v=3'"), 'sw.js wajib precache offline.js?v=3');
   assert.ok(swSrc.includes("'subscribe.js?v=3'"), 'sw.js wajib precache subscribe.js?v=3');
@@ -4048,10 +4050,10 @@ async function testClientSubscribeLangkah4() {
   assert.ok(swSrc.includes("url.pathname.startsWith('/api/')") && swSrc.includes('e.respondWith(fetch(e.request))'), 'sw.js /api/ harus tetap network-only');
 
   for (const [htmlFile, jsFile, bahasaFile] of [
-    ['kasir.html', 'kasir.js?v=13.2', 'bahasa-core.js?v=13.2'],
-    ['pelayan.html', 'pelayan.js?v=13.2', 'bahasa-core.js?v=13.2'],
-    ['dapur.html', 'dapur.js?v=13.2', 'bahasa-core.js?v=13.2'],
-    ['bos.html', 'bos.js?v=13.4', 'bahasa-core.js?v=13.2'],
+    ['kasir.html', 'kasir.js?v=13.2', 'bahasa-core.js?v=13.3'],
+    ['pelayan.html', 'pelayan.js?v=13.2', 'bahasa-core.js?v=13.3'],
+    ['dapur.html', 'dapur.js?v=13.2', 'bahasa-core.js?v=13.3'],
+    ['bos.html', 'bos.js?v=13.4', 'bahasa-core.js?v=13.3'],
   ]) {
     const html = fs.readFileSync(path.join(ROOT, htmlFile), 'utf8');
     assert.ok(html.includes('id="statusRealtime"'), `${htmlFile} wajib punya #statusRealtime`);
@@ -8291,10 +8293,10 @@ async function testMesinGrowAiPutaran6() {
   const iSaran = bosHtml.indexOf('id="growSaranCard"');
   const iWeek = bosHtml.indexOf('id="growMingguanCard"');
   assert.ok(iBrief > 0 && iSaran > iBrief && iWeek > iSaran, 'urutan growBriefingCard -> growSaranCard -> growMingguanCard');
-  assert.ok(bosHtml.includes('style.css?v=13.2') && bosHtml.includes('bahasa-core.js?v=13.2') && bosHtml.includes('bos.js?v=13.4'), 'bos.html ?v= dinaikkan');
+  assert.ok(bosHtml.includes('style.css?v=13.2') && bosHtml.includes('bahasa-core.js?v=13.3') && bosHtml.includes('bos.js?v=13.4'), 'bos.html ?v= dinaikkan');
 
   const swJs = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.ok(swJs.includes("kasirmudah-v29") && swJs.includes("'style.css?v=13.2'") && swJs.includes("'bahasa-core.js?v=13.2'") && swJs.includes("'lang-ms.js?v=13.2'") && swJs.includes("'bos.js?v=13.4'"), 'sw.js CACHE & CORE diperbarui');
+  assert.ok(swJs.includes("kasirmudah-v30") && swJs.includes("'style.css?v=13.2'") && swJs.includes("'bahasa-core.js?v=13.3'") && swJs.includes("'lang-ms.js?v=13.3'") && swJs.includes("'bos.js?v=13.4'"), 'sw.js CACHE & CORE diperbarui');
 
   const bosWrap = setupApiCtx({ tablesData: {} });
   bosWrap.ctx.localStorage.setItem('bahasa_hp', 'id');
@@ -10057,10 +10059,12 @@ async function testAiResitOtomatisDanTelegramWebhook() {
       assert.strictEqual(tgCalls.length, 1);
       assert.strictEqual(tgCalls[0].method, 'sendMessage');
       assert.strictEqual(tgCalls[0].payload.chat_id, tgChatId);
-      assert.ok(tgCalls[0].payload.text.includes('Lulus otomatis: warung'));
+      assert.ok(tgCalls[0].payload.text.includes('BELUM VERIFIKASI AKHIR ADMIN'));
       assert.ok(tgCalls[0].payload.text.includes('REFAUTO001'));
       assert.ok(!tgCalls[0].payload.text.includes('data:image'), 'Tidak boleh kirim gambar ke Telegram');
-      assert.ok(!tgCalls[0].payload.reply_markup, 'Lulus otomatis tidak perlu tombol inline');
+      assert.ok(tgCalls[0].payload.reply_markup, 'Lulus otomatis wajib punya tombol inline verifikasi akhir / matikan');
+      const tgBtnsStr = JSON.stringify(tgCalls[0].payload.reply_markup);
+      assert.ok(tgBtnsStr.includes('bayar:verif:') && tgBtnsStr.includes('bayar:balik:'));
 
       // Verifikasi filter admin requests/list?status=lulus_otomatis
       const login = await callWorker(worker, env, '/api/admin/session', 'POST', { password: 'pw-admin-ai-flow' });
@@ -10783,7 +10787,7 @@ async function testAiResitOtomatisDanTelegramWebhook() {
     new vmMod.Script(bayarLisensiSrc, { filename: 'bayar-lisensi.js' });
     for (const pageFile of ['perpanjang.html', 'tambahan.html']) {
       const pageHtml = fs.readFileSync(path.join(__dirname, '..', pageFile), 'utf8');
-      assert.ok(pageHtml.includes('src="bayar-lisensi.js?v=2"'), pageFile + ' wajib memuat bayar-lisensi.js?v=2');
+      assert.ok(pageHtml.includes('src="bayar-lisensi.js?v=3"'), pageFile + ' wajib memuat bayar-lisensi.js?v=3');
       const combinedSrc = pageHtml + '\n' + bayarLisensiSrc;
       assert.ok(combinedSrc.includes('HAFIS MUHAMMAD'), pageFile + ' wajib berisi HAFIS MUHAMMAD');
       assert.ok(combinedSrc.includes('RAJA GABUS NUSANTARA'), pageFile + ' wajib berisi RAJA GABUS NUSANTARA');
@@ -13133,6 +13137,8 @@ async function testKuotaServerCabangDanPro() {
   meta99.bukti_bayar = sampleProof;
   meta99.jumlah_dibayar = 75;
   meta99Row.value = JSON.stringify(meta99);
+  const req99Row = env.DB._tables.perpanjang_requests.find((r) => r.id === req99Id);
+  if (req99Row) req99Row.status = 'Menunggu Verifikasi';
   const appr99 = await callWorker(worker, env, '/api/admin/perpanjang/approve', 'POST', { reqId: req99Id, kode: cb99.kode_warung, hari: 30 }, admHdr);
   assert.strictEqual(appr99.status, 200);
   const cb99After = env.DB._tables.licenses.find((l) => l.kode_warung === cb99.kode_warung);
@@ -13154,6 +13160,8 @@ async function testKuotaServerCabangDanPro() {
   meta29.bukti_bayar = sampleProof;
   meta29.jumlah_dibayar = 25;
   meta29Row.value = JSON.stringify(meta29);
+  const req29Row = env.DB._tables.perpanjang_requests.find((r) => r.id === req29Id);
+  if (req29Row) req29Row.status = 'Menunggu Verifikasi';
   const appr29 = await callWorker(worker, env, '/api/admin/perpanjang/approve', 'POST', { reqId: req29Id, kode: cb29.kode_warung, hari: 30 }, admHdr);
   assert.strictEqual(appr29.status, 200);
   const cb29After = env.DB._tables.licenses.find((l) => l.kode_warung === cb29.kode_warung);
