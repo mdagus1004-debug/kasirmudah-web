@@ -614,9 +614,9 @@ async function approvePerpanjangOrder(env, { reqId, kode = '', oleh = 'Admin', m
   const prevRank = getTierRank(prevTier);
   const nextRank = getTierRank(resolvedTier);
   const isDowngrade = prevTier !== 'TRIAL' && nextRank < prevRank;
-  const preserveAddons = !isSetupApprove && prevTier !== 'TRIAL' && !isDowngrade;
+  const preserveAddons = prevTier !== 'TRIAL' && !isDowngrade;
 
-  // Perpanjang tier sama & naik tier mempertahankan kuota di atas bawaan tier (addon).
+  // Perpanjang tier sama & naik tier (termasuk aktivasi setup non-TRIAL) mempertahankan kuota di atas bawaan tier (addon).
   // Turun tier dan transisi dari TRIAL reset ke kuota bawaan tier baru agar tidak ada celah kuota tinggi permanen.
   const nextQuotas = {};
   const kuotaDitambahkan = {};
@@ -631,8 +631,8 @@ async function approvePerpanjangOrder(env, { reqId, kode = '', oleh = 'Admin', m
   let nextKatalog = 0;
   if (tQuota.katalog !== undefined) {
     nextKatalog = tQuota.katalog ? 1 : 0;
-  } else if (prevTier === 'TRIAL' || isDowngrade || isSetupApprove) {
-    // RM 59 tidak punya katalog bawaan; dari TRIAL/turun tier (RM 99)/setup dimulai tanpa katalog.
+  } else if (prevTier === 'TRIAL' || isDowngrade) {
+    // RM 59 tidak punya katalog bawaan; dari TRIAL/turun tier (RM 99) dimulai tanpa katalog.
     nextKatalog = 0;
   } else {
     nextKatalog = prevKatalog;

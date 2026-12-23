@@ -126,15 +126,20 @@ function getReminderLevel(sisaHari, aktifFlag) {
   return '7 hari';
 }
 
-function computeActiveAddons(lis, addonSettingsObj = {}) {
+function computeActiveAddons(lis, addonSettingsObj = {}, tz = DEFAULT_SHOP_TIMEZONE) {
   const tier = normalizeTier(lis && lis.tier, lis && lis.kode_warung);
   const baseQ = getQuotaForTier(tier, lis && lis.kode_warung);
   const aSet = (addonSettingsObj && typeof addonSettingsObj === 'object') ? addonSettingsObj : {};
-  const katalogAktif = Boolean(
+  const today = formatYmdInTz(new Date(), tz || DEFAULT_SHOP_TIMEZONE);
+  const expStr = String((lis && lis.sampai_tanggal) || '').trim();
+  const isTrialInactive = tier === 'TRIAL' && Boolean(
+    isLicenseSetupServer(lis) || (expStr && expStr < today)
+  );
+  const katalogAktif = !isTrialInactive && Boolean(
     isKatalogEnabled(lis) ||
     lis && (lis.katalog === 1 || lis.katalog === '1' || lis.katalog === true)
   );
-  const growAktif = Boolean(tier === 'RM 99' || tier === 'TRIAL' || aSet.grow);
+  const growAktif = Boolean(tier === 'RM 99' || (tier === 'TRIAL' && !isTrialInactive) || aSet.grow);
   const fitur = {
     katalog: katalogAktif,
     laporan: Boolean(aSet.laporan),
