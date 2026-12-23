@@ -984,7 +984,262 @@ async function run() {
       assert.equal((await getLicenseRow(sqlite, 'BA07')).max_meja, 15, 'Revoke tidak boleh menulis di bawah bawaan tier RM 29 (15)');
     });
 
-    console.log(`HASIL paket-bayar-aman: ${passed}/15 lulus`);
+    // 16. Approve paralel khusus pesanan addon: hanya 1 sukses, kuota bertambah sekali
+    await test('16. Approve paralel addon: dua approve bersamaan hanya meluluskan sekali (kuota +15 sekali)', async () => {
+      await seedLicense(sqlite, { kode: 'TA01', nama: 'Warung TA01', tier: 'RM 29', periode: 'bulanan', sampai: addDaysYmd(todayMy, 10), negara: 'MY', mataUang: 'MYR', pinBosHash: pinHash });
+      const tokTA01 = await loginBos(env, 'TA01');
+      const mejaBefore = (await getLicenseRow(sqlite, 'TA01')).max_meja;
+
+      const rAdd = await reqJson(env, 'POST', '/api/addon/request', { kode_warung: 'TA01', jenis_addon: 'meja' }, { 'X-Shop-Token': tokTA01 });
+      assert.equal(rAdd.status, 200, rAdd.raw);
+      const addId = rAdd.data.row.id;
+      const pProof = makeProofPng('ta01-par-addon');
+      const sub = await reqJson(env, 'POST', '/api/payment/submit-proof', { type: 'addon', reqId: addId, kode_warung: 'TA01', jumlah_dibayar: 10, tanggal_bayar: todayMy, bukti_bayar: pProof }, { 'X-Shop-Token': tokTA01 });
+      assert.equal(sub.status, 200, sub.raw);
+
+      const [resA, resB] = await Promise.all([
+        approveAddonOrder(env, { rowId: addId, oleh: 'Admin' }),
+        approveAddonOrder(env, { rowId: addId, oleh: 'AI_OTOMATIS' }),
+      ]);
+      const successes = [resA, resB].filter((x) => x.ok);
+      const dupes = [resA, resB].filter((x) => !x.ok && x.alreadyDecided);
+      assert.equal(successes.length, 1, 'Tepat 1 approve addon harus sukses: ' + JSON.stringify([resA, resB]));
+      assert.equal(dupes.length, 1, 'Approve kedua harus ditolak alreadyDecided');
+      assert.equal((await getLicenseRow(sqlite, 'TA01')).max_meja, mejaBefore + 15, 'Kuota meja hanya boleh bertambah sekali (+15)');
+    });
+
+    // 17. Callback Telegram dari chat bukan admin: diabaikan, pesanan tidak berubah
+    await test('17. Callback Telegram dari chat bukan admin diabaikan tanpa mengubah pesanan', async () => {
+      await seedLicense(sqlite, { kode: 'TA02', nama: 'Warung TA02', tier: 'RM 29', periode: 'bulanan', sampai: addDaysYmd(todayMy, 10), negara: 'MY', mataUang: 'MYR', pinBosHash: pinHash });
+      const tokTA02 = await loginBos(env, 'TA02');
+
+      // A. Pesanan Menunggu Verifikasi -> bayar:lulus: dari chat bukan admin
+      const rWait = await reqJson(env, 'POST', '/api/perpanjang/request', { kode_warung: 'TA02', paket: 'RM 29 (Bulanan)', tier: 'RM 29', periode: 'bulanan' }, { 'X-Shop-Token': tokTA02 });
+      const waitId = rWait.data.row.id;
+      await reqJson(env, 'POST', '/api/payment/submit-proof', { type: 'perpanjang', reqId: waitId, kode_warung: 'TA02', jumlah_dibayar: 29, tanggal_bayar: todayMy, bukti_bayar: makeProofPng('ta02-wait') }, { 'X-Shop-Token': tokTA02 });
+
+      // B. Pesanan lulus otomatis -> bayar:verif: & bayar:balik: dari chat bukan admin
+      const rAuto = await reqJson(env, 'POST', '/api/addon/request', { kode_warung: 'TA02', jenis_addon: 'meja' }, { 'X-Shop-Token': tokTA02 });
+      const autoId = rAuto.data.row.id;
+      const pAuto = makeProofPng('ta02-auto');
+      await reqJson(env, 'POST', '/api/payment/submit-proof', { type: 'addon', reqId: autoId, kode_warung: 'TA02', jumlah_dibayar: 10, tanggal_bayar: todayMy, bukti_bayar: pAuto }, { 'X-Shop-Token': tokTA02 });
+      aiReceipt = { nominal: 10, mata_uang: 'RM', tanggal: todayMy, penerima: 'HAFIS MUHAMMAD', nomor_rujukan: 'REF-TA02-AUTO', pengirim: 'A', status_transaksi: 'berjaya', yakin: true };
+      const evAuto = await evaluasiResitOtomatis(env, { type: 'addon', reqId: autoId, dataUrlGambar: pAuto });
+      assert.equal(evAuto.keputusan, 'lulus_otomatis');
+      const licMid = await getLicenseRow(sqlite, 'TA02');
+
+      telegramCalls.length = 0;
+      const nonAdminCallbacks = [
+        { id: 'cb_na_1', data: 'bayar:lulus:perpanjang:' + waitId, message: { chat: { id: 999999 }, message_id: 201 } },
+        { id: 'cb_na_2', data: 'bayar:verif:tambahan:' + autoId, message: { chat: { id: 999999 }, message_id: 202 } },
+        { id: 'cb_na_3', data: 'bayar:balik:tambahan:' + autoId, message: { chat: { id: 999999 }, message_id: 203 } },
+      ];
+      for (const cb of nonAdminCallbacks) {
+        const resp = await reqJson(env, 'POST', '/api/telegram/webhook', { callback_query: cb }, { 'x-telegram-bot-api-secret-token': env.TELEGRAM_WEBHOOK_SECRET });
+        assert.equal(resp.status, 200);
+        assert.equal(resp.data.ignored, true, 'Callback bukan admin wajib diabaikan: ' + cb.data);
+      }
+
+      assert.equal(telegramCalls.filter((c) => c.url.includes('answerCallbackQuery') || c.url.includes('editMessageText')).length, 0, 'Tidak boleh merespons callback chat bukan admin');
+      assert.equal(sqlite.prepare('SELECT status FROM perpanjang_requests WHERE id = ?').get(waitId).status, PAYMENT_STATUS.WAITING_VERIFICATION);
+      assert.equal(sqlite.prepare('SELECT status FROM addon_requests WHERE id = ?').get(autoId).status, PAYMENT_STATUS.ACTIVE);
+      assert.equal((await getPaymentMeta(env, 'addon', autoId)).verifikasi_akhir_status, 'belum');
+      assert.equal((await getLicenseRow(sqlite, 'TA02')).max_meja, licMid.max_meja);
+      assert.equal((await getLicenseRow(sqlite, 'TA02')).sampai_tanggal, licMid.sampai_tanggal);
+    });
+
+    // 18. Secret Telegram salah: ditolak 403, pesanan tidak berubah
+    await test('18. Secret Telegram salah ditolak 403 dan pesanan tidak berubah', async () => {
+      await seedLicense(sqlite, { kode: 'TA03', nama: 'Warung TA03', tier: 'RM 29', periode: 'bulanan', sampai: addDaysYmd(todayMy, 10), negara: 'MY', mataUang: 'MYR', pinBosHash: pinHash });
+      const tokTA03 = await loginBos(env, 'TA03');
+      const rP = await reqJson(env, 'POST', '/api/perpanjang/request', { kode_warung: 'TA03', paket: 'RM 29 (Bulanan)', tier: 'RM 29', periode: 'bulanan' }, { 'X-Shop-Token': tokTA03 });
+      const pid = rP.data.row.id;
+      const waits18 = [];
+      const sub18 = await worker.fetch(
+        new Request('http://localhost/api/payment/submit-proof', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Shop-Token': tokTA03 },
+          body: JSON.stringify({ type: 'perpanjang', reqId: pid, kode_warung: 'TA03', jumlah_dibayar: 29, tanggal_bayar: todayMy, bukti_bayar: makeProofPng('ta03-sec') }),
+        }),
+        env,
+        { waitUntil: (p) => waits18.push(Promise.resolve(p).catch(() => {})) }
+      );
+      assert.equal(sub18.status, 200);
+      await Promise.all(waits18);
+      // Pastikan pesanan tetap Menunggu Verifikasi (AI sebelumnya gagal nominal -> wajib_manual)
+      assert.equal(sqlite.prepare('SELECT status FROM perpanjang_requests WHERE id = ?').get(pid).status, PAYMENT_STATUS.WAITING_VERIFICATION);
+      const expBefore = (await getLicenseRow(sqlite, 'TA03')).sampai_tanggal;
+
+      telegramCalls.length = 0;
+      const badSecret = await reqJson(env, 'POST', '/api/telegram/webhook', {
+        callback_query: { id: 'cb_sec_1', data: 'bayar:lulus:perpanjang:' + pid, message: { chat: { id: 123456 }, message_id: 301 } },
+      }, { 'x-telegram-bot-api-secret-token': 'secret-palsu-salah' });
+      assert.equal(badSecret.status, 403);
+      assert.equal(badSecret.data.ok, false);
+
+      const noSecret = await reqJson(env, 'POST', '/api/telegram/webhook', {
+        callback_query: { id: 'cb_sec_2', data: 'bayar:lulus:perpanjang:' + pid, message: { chat: { id: 123456 }, message_id: 302 } },
+      });
+      assert.equal(noSecret.status, 403);
+      assert.equal(noSecret.data.ok, false);
+
+      assert.equal(telegramCalls.length, 0);
+      assert.equal(sqlite.prepare('SELECT status FROM perpanjang_requests WHERE id = ?').get(pid).status, PAYMENT_STATUS.WAITING_VERIFICATION);
+      assert.equal((await getLicenseRow(sqlite, 'TA03')).sampai_tanggal, expBefore);
+    });
+
+    // 19. ID pesanan karangan di callback bayar:verif: dan bayar:balik:
+    await test('19. ID pesanan karangan di callback bayar:verif dan bayar:balik tidak error dan tidak mengubah pesanan', async () => {
+      await seedLicense(sqlite, { kode: 'TA04', nama: 'Warung TA04', tier: 'RM 29', periode: 'bulanan', sampai: addDaysYmd(todayMy, 10), negara: 'MY', mataUang: 'MYR', pinBosHash: pinHash });
+      const tokTA04 = await loginBos(env, 'TA04');
+      const rP = await reqJson(env, 'POST', '/api/perpanjang/request', { kode_warung: 'TA04', paket: 'RM 29 (Bulanan)', tier: 'RM 29', periode: 'bulanan' }, { 'X-Shop-Token': tokTA04 });
+      const realId = rP.data.row.id;
+      const pReal = makeProofPng('ta04-real');
+      await reqJson(env, 'POST', '/api/payment/submit-proof', { type: 'perpanjang', reqId: realId, kode_warung: 'TA04', jumlah_dibayar: 29, tanggal_bayar: todayMy, bukti_bayar: pReal }, { 'X-Shop-Token': tokTA04 });
+      aiReceipt = { nominal: 29, mata_uang: 'RM', tanggal: todayMy, penerima: 'HAFIS MUHAMMAD', nomor_rujukan: 'REF-TA04-REAL', pengirim: 'A', status_transaksi: 'berjaya', yakin: true };
+      await evaluasiResitOtomatis(env, { type: 'perpanjang', reqId: realId, dataUrlGambar: pReal });
+      const expAfterAuto = (await getLicenseRow(sqlite, 'TA04')).sampai_tanggal;
+
+      telegramCalls.length = 0;
+      const fakeCallbacks = [
+        'bayar:verif:perpanjang:id_karangan_999',
+        'bayar:verif:tambahan:id_karangan_999',
+        'bayar:balik:perpanjang:id_karangan_999',
+        'bayar:balik:tambahan:id_karangan_999',
+      ];
+      for (let i = 0; i < fakeCallbacks.length; i++) {
+        const res = await reqJson(env, 'POST', '/api/telegram/webhook', {
+          callback_query: { id: 'cb_fake_' + i, data: fakeCallbacks[i], message: { chat: { id: 123456 }, message_id: 400 + i } },
+        }, { 'x-telegram-bot-api-secret-token': env.TELEGRAM_WEBHOOK_SECRET });
+        assert.equal(res.status, 200, fakeCallbacks[i]);
+        assert.equal(res.data.ok, true, fakeCallbacks[i]);
+        assert.equal(res.data.found, false, fakeCallbacks[i]);
+      }
+
+      const answers = telegramCalls.filter((c) => c.url.includes('answerCallbackQuery')).map((c) => c.body.text || '');
+      assert.equal(answers.length, 4);
+      for (const a of answers) {
+        assert.ok(a.includes('tidak ditemukan'), 'Pesan jawaban harus menyebut tidak ditemukan: ' + a);
+      }
+      assert.equal(sqlite.prepare('SELECT status FROM perpanjang_requests WHERE id = ?').get(realId).status, PAYMENT_STATUS.ACTIVE);
+      assert.equal((await getPaymentMeta(env, 'perpanjang', realId)).verifikasi_akhir_status, 'belum');
+      assert.equal((await getLicenseRow(sqlite, 'TA04')).sampai_tanggal, expAfterAuto);
+    });
+
+    // 20. Replay bayar:balik: dua kali (addon & perpanjang) -> kedua ditolak alreadyDecided, efek hanya dibalik sekali
+    await test('20. Replay bayar:balik dua kali: kedua ditolak alreadyDecided, kuota & masa aktif tidak berkurang dua kali', async () => {
+      await seedLicense(sqlite, { kode: 'TA05', nama: 'Warung TA05', tier: 'RM 29', periode: 'bulanan', sampai: addDaysYmd(todayMy, 10), negara: 'MY', mataUang: 'MYR', pinBosHash: pinHash });
+      const tokTA05 = await loginBos(env, 'TA05');
+      const licInit = await getLicenseRow(sqlite, 'TA05');
+
+      // A. Addon meja auto-approve -> bayar:balik: dua kali via Telegram
+      const rAdd = await reqJson(env, 'POST', '/api/addon/request', { kode_warung: 'TA05', jenis_addon: 'meja' }, { 'X-Shop-Token': tokTA05 });
+      const addId = rAdd.data.row.id;
+      const pAdd = makeProofPng('ta05-balik-add');
+      await reqJson(env, 'POST', '/api/payment/submit-proof', { type: 'addon', reqId: addId, kode_warung: 'TA05', jumlah_dibayar: 10, tanggal_bayar: todayMy, bukti_bayar: pAdd }, { 'X-Shop-Token': tokTA05 });
+      aiReceipt = { nominal: 10, mata_uang: 'RM', tanggal: todayMy, penerima: 'HAFIS MUHAMMAD', nomor_rujukan: 'REF-TA05-ADD', pengirim: 'A', status_transaksi: 'berjaya', yakin: true };
+      await evaluasiResitOtomatis(env, { type: 'addon', reqId: addId, dataUrlGambar: pAdd });
+      assert.equal((await getLicenseRow(sqlite, 'TA05')).max_meja, licInit.max_meja + 15);
+
+      const balikAdd1 = await reqJson(env, 'POST', '/api/telegram/webhook', {
+        callback_query: { id: 'cb_ba_1', data: 'bayar:balik:tambahan:' + addId, message: { chat: { id: 123456 }, message_id: 501 } },
+      }, { 'x-telegram-bot-api-secret-token': env.TELEGRAM_WEBHOOK_SECRET });
+      assert.equal(balikAdd1.status, 200);
+      assert.equal(balikAdd1.data.ok, true);
+      assert.equal(balikAdd1.data.action, 'balik');
+      assert.equal((await getLicenseRow(sqlite, 'TA05')).max_meja, licInit.max_meja);
+
+      telegramCalls.length = 0;
+      const balikAdd2 = await reqJson(env, 'POST', '/api/telegram/webhook', {
+        callback_query: { id: 'cb_ba_2', data: 'bayar:balik:tambahan:' + addId, message: { chat: { id: 123456 }, message_id: 501 } },
+      }, { 'x-telegram-bot-api-secret-token': env.TELEGRAM_WEBHOOK_SECRET });
+      assert.equal(balikAdd2.status, 200);
+      assert.equal(balikAdd2.data.ok, false);
+      const ansAdd2 = telegramCalls.find((c) => c.url.includes('answerCallbackQuery'));
+      assert.ok(ansAdd2 && ansAdd2.body.text === 'Pesanan sudah dibalikkan', 'Replay Telegram wajib jawab sudah dibalikkan');
+      const directAdd2 = await revokeAutoApprovedOrder(env, { type: 'addon', reqId: addId, alasan: 'Replay langsung', oleh: 'Admin' });
+      assert.equal(directAdd2.ok, false);
+      assert.equal(directAdd2.alreadyDecided, true);
+      assert.equal((await getLicenseRow(sqlite, 'TA05')).max_meja, licInit.max_meja, 'Kuota meja tidak boleh berkurang dua kali');
+
+      // B. Perpanjang auto-approve -> bayar:balik: dua kali via Telegram
+      const rPerp = await reqJson(env, 'POST', '/api/perpanjang/request', { kode_warung: 'TA05', paket: 'RM 29 (Bulanan)', tier: 'RM 29', periode: 'bulanan' }, { 'X-Shop-Token': tokTA05 });
+      const perpId = rPerp.data.row.id;
+      const pPerp = makeProofPng('ta05-balik-perp');
+      await reqJson(env, 'POST', '/api/payment/submit-proof', { type: 'perpanjang', reqId: perpId, kode_warung: 'TA05', jumlah_dibayar: 29, tanggal_bayar: todayMy, bukti_bayar: pPerp }, { 'X-Shop-Token': tokTA05 });
+      aiReceipt = { nominal: 29, mata_uang: 'RM', tanggal: todayMy, penerima: 'HAFIS MUHAMMAD', nomor_rujukan: 'REF-TA05-PERP', pengirim: 'A', status_transaksi: 'berjaya', yakin: true };
+      await evaluasiResitOtomatis(env, { type: 'perpanjang', reqId: perpId, dataUrlGambar: pPerp });
+      assert.equal((await getLicenseRow(sqlite, 'TA05')).sampai_tanggal, addDaysYmd(licInit.sampai_tanggal, 30));
+
+      const balikPerp1 = await reqJson(env, 'POST', '/api/telegram/webhook', {
+        callback_query: { id: 'cb_bp_1', data: 'bayar:balik:perpanjang:' + perpId, message: { chat: { id: 123456 }, message_id: 502 } },
+      }, { 'x-telegram-bot-api-secret-token': env.TELEGRAM_WEBHOOK_SECRET });
+      assert.equal(balikPerp1.status, 200);
+      assert.equal(balikPerp1.data.ok, true);
+      assert.equal((await getLicenseRow(sqlite, 'TA05')).sampai_tanggal, licInit.sampai_tanggal);
+
+      telegramCalls.length = 0;
+      const balikPerp2 = await reqJson(env, 'POST', '/api/telegram/webhook', {
+        callback_query: { id: 'cb_bp_2', data: 'bayar:balik:perpanjang:' + perpId, message: { chat: { id: 123456 }, message_id: 502 } },
+      }, { 'x-telegram-bot-api-secret-token': env.TELEGRAM_WEBHOOK_SECRET });
+      assert.equal(balikPerp2.status, 200);
+      assert.equal(balikPerp2.data.ok, false);
+      const ansPerp2 = telegramCalls.find((c) => c.url.includes('answerCallbackQuery'));
+      assert.ok(ansPerp2 && ansPerp2.body.text === 'Pesanan sudah dibalikkan');
+      const directPerp2 = await revokeAutoApprovedOrder(env, { type: 'perpanjang', reqId: perpId, alasan: 'Replay langsung', oleh: 'Admin' });
+      assert.equal(directPerp2.ok, false);
+      assert.equal(directPerp2.alreadyDecided, true);
+      assert.equal((await getLicenseRow(sqlite, 'TA05')).sampai_tanggal, licInit.sampai_tanggal, 'Masa aktif tidak boleh berkurang dua kali');
+      assert.equal((await getLicenseRow(sqlite, 'TA05')).max_meja, licInit.max_meja);
+    });
+
+    // 21. Replay bayar:verif: dua kali -> idempoten, tidak mengubah apa pun
+    await test('21. Replay bayar:verif dua kali bersifat idempoten dan tidak mengubah metadata maupun audit log', async () => {
+      await seedLicense(sqlite, { kode: 'TA06', nama: 'Warung TA06', tier: 'RM 29', periode: 'bulanan', sampai: addDaysYmd(todayMy, 10), negara: 'MY', mataUang: 'MYR', pinBosHash: pinHash });
+      const tokTA06 = await loginBos(env, 'TA06');
+      const rP = await reqJson(env, 'POST', '/api/perpanjang/request', { kode_warung: 'TA06', paket: 'RM 29 (Bulanan)', tier: 'RM 29', periode: 'bulanan' }, { 'X-Shop-Token': tokTA06 });
+      const pid = rP.data.row.id;
+      const pVerif = makeProofPng('ta06-verif-replay');
+      await reqJson(env, 'POST', '/api/payment/submit-proof', { type: 'perpanjang', reqId: pid, kode_warung: 'TA06', jumlah_dibayar: 29, tanggal_bayar: todayMy, bukti_bayar: pVerif }, { 'X-Shop-Token': tokTA06 });
+      aiReceipt = { nominal: 29, mata_uang: 'RM', tanggal: todayMy, penerima: 'HAFIS MUHAMMAD', nomor_rujukan: 'REF-TA06-VR', pengirim: 'A', status_transaksi: 'berjaya', yakin: true };
+      await evaluasiResitOtomatis(env, { type: 'perpanjang', reqId: pid, dataUrlGambar: pVerif });
+      const licBefore = await getLicenseRow(sqlite, 'TA06');
+
+      const v1 = await reqJson(env, 'POST', '/api/telegram/webhook', {
+        callback_query: { id: 'cb_vr_1', data: 'bayar:verif:perpanjang:' + pid, message: { chat: { id: 123456 }, message_id: 601 } },
+      }, { 'x-telegram-bot-api-secret-token': env.TELEGRAM_WEBHOOK_SECRET });
+      assert.equal(v1.status, 200);
+      assert.equal(v1.data.ok, true);
+      assert.equal(v1.data.action, 'verif');
+
+      const meta1 = await getPaymentMeta(env, 'perpanjang', pid);
+      assert.equal(meta1.verifikasi_akhir_status, 'sudah');
+      const logs1 = (await getPaymentLogs(env, 'TA06', adminHdr)).filter((l) => l.aksi === 'BAYAR_VERIFIKASI_AKHIR');
+      assert.equal(logs1.length, 1);
+
+      const v2 = await reqJson(env, 'POST', '/api/telegram/webhook', {
+        callback_query: { id: 'cb_vr_2', data: 'bayar:verif:perpanjang:' + pid, message: { chat: { id: 123456 }, message_id: 601 } },
+      }, { 'x-telegram-bot-api-secret-token': env.TELEGRAM_WEBHOOK_SECRET });
+      assert.equal(v2.status, 200);
+      assert.equal(v2.data.ok, true);
+      assert.equal(v2.data.action, 'verif');
+
+      const meta2 = await getPaymentMeta(env, 'perpanjang', pid);
+      assert.equal(meta2.verifikasi_akhir_status, 'sudah');
+      assert.equal(meta2.verifikasi_akhir_pada, meta1.verifikasi_akhir_pada, 'Timestamp verifikasi akhir tidak boleh berubah');
+      assert.equal(meta2.verifikasi_akhir_oleh, meta1.verifikasi_akhir_oleh);
+      const logs2 = (await getPaymentLogs(env, 'TA06', adminHdr)).filter((l) => l.aksi === 'BAYAR_VERIFIKASI_AKHIR');
+      assert.equal(logs2.length, 1, 'Replay verif tidak boleh menambah baris audit log baru');
+      assert.equal(sqlite.prepare('SELECT status FROM perpanjang_requests WHERE id = ?').get(pid).status, PAYMENT_STATUS.ACTIVE);
+      assert.equal((await getLicenseRow(sqlite, 'TA06')).sampai_tanggal, licBefore.sampai_tanggal);
+      assert.equal((await getLicenseRow(sqlite, 'TA06')).max_meja, licBefore.max_meja);
+
+      const directV2 = await markPaymentFinalVerified(env, { type: 'perpanjang', reqId: pid, oleh: 'Admin Lain' });
+      assert.equal(directV2.ok, true);
+      assert.equal(directV2.alreadyVerified, true);
+    });
+
+    console.log(`HASIL paket-bayar-aman: ${passed}/21 lulus`);
   } finally {
     globalThis.fetch = origFetch;
   }
