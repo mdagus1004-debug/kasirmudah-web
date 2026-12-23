@@ -8417,9 +8417,15 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const raw = (body?.data && typeof body.data === 'object') ? body.data : body;
         const wantKatalog = raw?.katalog_aktif === undefined ? true : Boolean(raw.katalog_aktif);
         if (wantKatalog) {
-          const lisKat = await findLicenseByKode(env, auth.kode);
+          const [lisKat, tzKat] = await Promise.all([
+            findLicenseByKode(env, auth.kode),
+            getShopTimezone(env, auth.kode),
+          ]);
           if (lisKat && lisKat.tier && normalizeTier(lisKat.tier, auth.kode) === 'RM 29') {
             return json({ ok: false, error: 'Fitur Katalog hanya untuk paket RM 59 ke atas.' }, 403);
+          }
+          if (!canSetupLicenseServer(lisKat, tzKat)) {
+            return json({ ok: false, error: 'Trial habis atau lisensi tidak aktif. Perpanjang paket untuk mengaktifkan katalog.' }, 403);
           }
         }
 

@@ -108,7 +108,7 @@
 <p class="muted" style="text-align:center;margin-top:10px;font-size:12px" data-i18n-html="prp_cek_note">Setelah status menjadi <b>Aktif</b>, tekan Cek Status untuk masuk kembali.</p>
 <a href="bos.html" class="back-dash-link" data-i18n="byr_kembali_dash">&larr; Kembali ke Dashboard</a>
 </div></div></div></div>
-<script src="license.js?v=10.0"></script>
+<script src="license.js?v=10.1"></script>
 <script src="bahasa-core.js?v=13.3"></script>
 <script src="update.js?v=1"></script>
 <script src="bayar-lisensi.js?v=3"></script>
@@ -141,11 +141,16 @@ window.BAYAR_LISENSI_CONFIG = {
 
 function hitungSisaHari(sampaiTanggal){
   if(!sampaiTanggal) return 0;
-  var p = String(sampaiTanggal).slice(0,10).split('-');
-  if(p.length !== 3) return 0;
-  var target = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
-  var today = new Date(); today.setHours(0,0,0,0);
-  return Math.max(0, Math.ceil((target - today) / 86400000));
+  var expStr = String(sampaiTanggal).slice(0, 10);
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(expStr)) return 0;
+  var kode = (typeof ambilKodeAktif === 'function') ? ambilKodeAktif() : (window.getKodeWarung ? window.getKodeWarung() : '');
+  var todayStr = (typeof window.tanggalLisensiHariIni === 'function')
+    ? window.tanggalLisensiHariIni(kode)
+    : new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kuala_Lumpur' });
+  var target = new Date(expStr + 'T00:00:00Z');
+  var today = new Date(String(todayStr).slice(0, 10) + 'T00:00:00Z');
+  if(isNaN(target.getTime()) || isNaN(today.getTime())) return 0;
+  return Math.max(0, Math.round((target - today) / 86400000));
 }
 
 async function ajukan(paket, hari, tier, periode){

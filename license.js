@@ -93,10 +93,19 @@
 
   window.tanggalLisensiHariIni = function(kodeOverride){
     var tz = window.getTimezoneWarung(kodeOverride);
+    var nowMs = Date.now();
+    if(typeof window._serverTimeOffsetMs === 'number' && isFinite(window._serverTimeOffsetMs)){
+      nowMs = Date.now() + window._serverTimeOffsetMs;
+    }else if(window._serverTimeISO){
+      var parsedSrv = Date.parse(window._serverTimeISO);
+      if(isFinite(parsedSrv)) nowMs = parsedSrv;
+    }
+    var nowDate = new Date(nowMs);
+    if(isNaN(nowDate.getTime())) nowDate = new Date();
     try{
-      return new Date().toLocaleDateString('en-CA', { timeZone: tz });
+      return nowDate.toLocaleDateString('en-CA', { timeZone: tz });
     }catch(e){
-      return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kuala_Lumpur' });
+      return nowDate.toLocaleDateString('en-CA', { timeZone: 'Asia/Kuala_Lumpur' });
     }
   };
 
@@ -236,6 +245,9 @@
 
   window.isKatalogAktif = function(lis){
     if(!lis) return false;
+    if(lis._offlineDisplayOnly === true || lis._displayOnly === true) return false;
+    if(String(lis.status || '').trim().toLowerCase() === 'setup') return false;
+    if(lis.sampai_tanggal && String(lis.sampai_tanggal) < window.tanggalLisensiHariIni(lis.kode_warung)) return false;
     var hasExplicitTier = Boolean(lis.tier && String(lis.tier).trim());
     var tier = window.normalizeTierWarung(lis.tier, lis.kode_warung);
     if(tier === 'RM 99' || tier === 'TRIAL') return true;

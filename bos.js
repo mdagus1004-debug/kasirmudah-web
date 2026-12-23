@@ -379,7 +379,7 @@ let wrap = document.querySelector('.wrap');
 if(wrap) wrap.insertBefore(existing, wrap.firstChild);
 }
 }
-existing.innerHTML = '<div><b>⚠️ Trial habis — Anda masih bisa melihat laporan</b><br><small>Masa trial 14 hari berakhir pada ' + esc(LISENSI.sampai_tanggal || '-') + '. Perpanjang paket untuk lanjut transaksi &amp; tambah data.</small></div><a href="perpanjang.html" class="btn-primary" style="text-decoration:none;white-space:nowrap">Perpanjang</a>';
+existing.innerHTML = '<div><b>' + esc(TT('bos_trial_banner_judul', '⚠️ Trial habis — Anda masih bisa melihat laporan')) + '</b><br><small>' + esc(TT('bos_trial_banner_isi_a', 'Masa trial 14 hari berakhir pada')) + ' ' + esc(LISENSI.sampai_tanggal || '-') + '. ' + esc(TT('bos_trial_banner_isi_b', 'Perpanjang paket untuk lanjut transaksi & tambah data.')) + '</small></div><a href="perpanjang.html?kode=' + encodeURIComponent(KODE || '') + '" class="btn-primary" style="text-decoration:none;white-space:nowrap">' + esc(TT('perpanjang', 'Perpanjang')) + '</a>';
 }catch(_){}
 }
 function isSetupBranch(){
@@ -466,7 +466,11 @@ maxMeja: Math.max(Number(LISENSI.max_meja) || 0, qTier.maxMeja),
 maxMenu: Math.max(Number(LISENSI.max_menu) || 0, qTier.maxMenu),
 };
 }
-if(tierAktif === 'RM 99' || tierAktif === 'TRIAL'){
+if(isSetupBranch() || isTrialExpired()){
+JATAH.katalog = 0;
+let btnKat = document.getElementById('btnBeliKatalog');
+if(btnKat) btnKat.style.display = 'none';
+}else if(tierAktif === 'RM 99' || tierAktif === 'TRIAL'){
 JATAH.katalog = 1;
 let btnKat = document.getElementById('btnBeliKatalog');
 if(btnKat) btnKat.style.display = 'none';
@@ -1376,7 +1380,7 @@ TT('bos_modul_otp_belum_siap','Modul OTP belum siap')
 }
 function ensureBosKatalogLoaded(){
 return ensureScriptOnceBos(
-'bos-katalog.js?v=13.0',
+'bos-katalog.js?v=13.1',
 function(){ return typeof window.loadPengaturan === 'function' && typeof window.simpanPengaturanKatalog === 'function' && !window.simpanPengaturanKatalog.__kmLazyStub; },
 TT('bos_gagal_muat_katalog','Gagal memuat pengaturan katalog. Periksa koneksi internet.')
 );

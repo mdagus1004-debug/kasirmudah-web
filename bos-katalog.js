@@ -14,8 +14,25 @@ let raw = (typeof LISENSI !== 'undefined' && LISENSI && LISENSI.tier) || (window
 return window.normalizeTierWarung ? window.normalizeTierWarung(raw, KODE) : (String(raw || 'RM 29').toUpperCase());
 }catch(e){ return 'RM 29'; }
 }
+function isKatalogBlokirTrialAtauSetup(){
+try{
+if(typeof isSetupBranch === 'function' && isSetupBranch()) return true;
+if(typeof isTrialExpired === 'function' && isTrialExpired()) return true;
+if(typeof LISENSI !== 'undefined' && LISENSI){
+if(String(LISENSI.status || '').trim().toLowerCase() === 'setup') return true;
+if(LISENSI._offlineDisplayOnly === true || LISENSI._displayOnly === true) return true;
+let tier = getTierAktifBos();
+if(tier === 'TRIAL' && LISENSI.sampai_tanggal){
+let today = (typeof window.tanggalLisensiHariIni === 'function') ? window.tanggalLisensiHariIni(LISENSI.kode_warung) : new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kuala_Lumpur' });
+if(String(LISENSI.sampai_tanggal) < today) return true;
+}
+}
+}catch(e){}
+return false;
+}
 function isKatalogAktif(){
 try{
+if(isKatalogBlokirTrialAtauSetup()) return false;
 let tier = getTierAktifBos();
 if(tier === 'RM 29') return false;
 if(tier === 'RM 99' || tier === 'TRIAL') return true;
@@ -32,6 +49,7 @@ function syncJatahKatalog(){
 try{
 let tier = getTierAktifBos();
 if(typeof JATAH !== 'undefined'){
+if(isKatalogBlokirTrialAtauSetup()){ JATAH.katalog = 0; return; }
 if(tier === 'RM 29'){ JATAH.katalog = 0; return; }
 if(tier === 'RM 99' || tier === 'TRIAL'){ JATAH.katalog = 1; return; }
 }
@@ -96,17 +114,24 @@ let _h25 = typeof window.formatHargaAdmin === 'function' ? window.formatHargaAdm
 let _h59 = typeof window.formatHargaAdmin === 'function' ? window.formatHargaAdmin(59) : '';
 let _h99 = typeof window.formatHargaAdmin === 'function' ? window.formatHargaAdmin(99) : '';
 if(tier === 'RM 29') info.textContent = TK('kat_hanya_business_info','Katalog hanya tersedia untuk paket Business ke atas. Upgrade paket di Perpanjang.').replace(/\bBusiness\b/, 'Business' + (_h59 && _h59 !== '-' ? ' (' + _h59 + ')' : ''));
+else if(isKatalogBlokirTrialAtauSetup() && ((typeof isSetupBranch === 'function' && isSetupBranch()) || (typeof LISENSI !== 'undefined' && LISENSI && String(LISENSI.status || '').trim().toLowerCase() === 'setup'))) info.textContent = TK('kat_katalog_status_setup','Katalog: NONAKTIF (Cabang masih status Setup). Aktifkan cabang dulu.');
+else if(isKatalogBlokirTrialAtauSetup() && tier === 'TRIAL') info.textContent = TK('kat_katalog_status_trial_habis','Katalog: NONAKTIF (Masa TRIAL habis). Perpanjang paket untuk mengaktifkan kembali.');
+else if(isKatalogBlokirTrialAtauSetup()) info.textContent = TK('kat_katalog_status_setup','Katalog: NONAKTIF (Cabang masih status Setup). Aktifkan cabang dulu.');
 else if(tier === 'TRIAL') info.textContent = TK('kat_katalog_status_trial','Katalog: AKTIF (Termasuk Paket TRIAL)');
 else if(tier === 'RM 99') info.textContent = TK('kat_katalog_status_pro','Katalog: AKTIF (Termasuk Paket Pro)').replace(/\b(Pro|RM\s*99)\b/, 'Pro' + (_h99 && _h99 !== '-' ? ' (' + _h99 + ')' : ''));
 else info.textContent = aktif ? TK('kat_katalog_status_aktif','Katalog: AKTIF') : (TK('katalog_belum_status','Katalog: BELUM AKTIF - Beli dulu') + (_h25 && _h25 !== '-' ? ' (' + _h25 + '/bulan)' : ''));
 }
 let btn = document.getElementById('btnBeliKatalog');
-if(btn) btn.style.display = (tier === 'RM 29' || tier === 'RM 99' || tier === 'TRIAL' || aktif) ? 'none' : 'block';
+if(btn) btn.style.display = (tier === 'RM 29' || tier === 'RM 99' || tier === 'TRIAL' || aktif || isKatalogBlokirTrialAtauSetup()) ? 'none' : 'block';
 let box = document.getElementById('boxPengaturanKatalog');
 if(box) box.style.display = aktif ? 'block' : 'none';
 }
 async function simpanPengaturanKatalog(btnEl){
 let btn = typeof resolveActionBtn === 'function' ? resolveActionBtn(btnEl, 'btnSimpanKatalog') : (btnEl || null);
+if(isKatalogBlokirTrialAtauSetup()){
+alert(TK('kat_katalog_blokir_nonaktif','Katalog tidak aktif saat TRIAL habis atau cabang masih Setup. Perpanjang atau aktifkan paket terlebih dahulu.'));
+return;
+}
 if(getTierAktifBos() === 'RM 29'){
 let _h59a = typeof window.formatHargaAdmin === 'function' ? window.formatHargaAdmin(59) : '';
 alert(TK('kat_hanya_business_alert','Fitur Katalog hanya untuk paket Business ke atas.').replace(/\bBusiness\b/, 'Business' + (_h59a && _h59a !== '-' ? ' (' + _h59a + ')' : '')));
@@ -206,7 +231,7 @@ let origQr = qrItems;
 qrItems = function(){
 let items = origQr();
 try{
-if(getTierAktifBos() === 'RM 29') return items;
+if(!isKatalogAktif()) return items;
 let base = baseUrl();
 db.mejas.forEach(mj=>{
 items.push({ judul: 'KATALOG - ' + mj.nama, sub: 'KATALOG • ' + mj.nama, url: base + 'menu.html?kode=' + encodeURIComponent(KODE) + '&meja=' + encodeURIComponent(mj.nama) + '&lock=1' });

@@ -1,7 +1,7 @@
 // worker/grow-nightly.mjs - Grow access control, locked/demo showcase, and nightly job runner extracted from worker.mjs
 import { IDR_MULTIPLIER, addDaysYmd, convertPriceToIdr, formatCurrencyLabel, formatYmdInTz, json, localWallTimeToUtcIso, makeRowIdSafe, normalizeTimezone } from './helpers.mjs';
 import { d1All, d1First, d1Run } from './d1.mjs';
-import { ADDON_PRICES_RM, TIER_QUOTAS, computeActiveAddons, findLicenseByKode, normalizeTier } from './lisensi.mjs';
+import { ADDON_PRICES_RM, TIER_QUOTAS, computeActiveAddons, findLicenseByKode, isLicenseActiveServer, normalizeTier } from './lisensi.mjs';
 import { BACKUP_TIMEZONE, getShopBahasa, getShopCurrency, getShopTimezone, normalizeGrowBahasa } from './toko.mjs';
 import { GROW_AI_MAX_SARAN_HARIAN, GROW_AI_MONTHLY_CAP_RM, GROW_MIN_SALES_DAYS_FOR_AI, GROW_NIGHTLY_BATCH_SIZE, buildGrowDailySystemPrompt, buildGrowFallbackBriefing, buildGrowSaranKandidat, buildRecentRejectedSaranKeys, callOpenRouterJson, computeGrowPeriodTotals, computeGrowRingkasan, computeGrowSalesDayStats, computeGrowSaranOutcomes, ensureGrowAiTables, getGrowAiApiKey, getGrowAiMonthlyUsage, getGrowModelMax, getGrowNightlyCursor, insertGrowSaranCandidates, loadGrowCandidateMaps, loadGrowKeputusan30Hari, maybeGenerateGrowWeeklyReport, recordGrowAiUsage, recordGrowKeputusan, setGrowNightlyCursor, validateAiGrowSaranItem } from './grow.mjs';
 const GROW_DEMO_ALLOWED_EVENTS = Object.freeze(['buka', 'selesai', 'beli']);
@@ -24,12 +24,15 @@ async function getGrowAccessInfo(env, kode) {
     } catch (_) {}
   }
   const addons = computeActiveAddons(lis, addonSettingsObj);
-  const open = Boolean(lis) && (tier === GROW_UNLOCK_TIER || tier === 'TRIAL' || Boolean(addons.fitur && addons.fitur.grow));
+  const tz = await getShopTimezone(env, cleanKode);
+  const licenseActive = isLicenseActiveServer(lis, tz);
+  const open = Boolean(lis) && licenseActive && (tier === GROW_UNLOCK_TIER || tier === 'TRIAL' || Boolean(addons.fitur && addons.fitur.grow));
   const currency = await getShopCurrency(env, cleanKode);
   const addonHargaRm = Number(ADDON_PRICES_RM[GROW_ADDON_KEY]) || 0;
   const paketHargaRm = Number(TIER_QUOTAS[GROW_UNLOCK_TIER]?.harga_bulanan) || 0;
   return {
     open,
+    expired: Boolean(lis) && !licenseActive,
     tier,
     paket_pembuka: GROW_UNLOCK_TIER,
     paket_pembuka_nama: GROW_UNLOCK_TIER_NAME,
@@ -44,6 +47,16 @@ async function getGrowAccessInfo(env, kode) {
 }
 
 function buildGrowLockedResponse(access) {
+  if (access && access.expired) {
+    return json({
+      ok: false,
+      locked: true,
+      expired: true,
+      kode_error: 'LISENSI_KEDALUWARSA',
+      error: 'Lisensi sudah kedaluwarsa. Perpanjang paket untuk menggunakan Grow.',
+      tier: access.tier,
+    }, 403);
+  }
   const curLbl = formatCurrencyLabel(access.mata_uang);
   const addonTxt = access.mata_uang === 'IDR'
     ? `${curLbl} ${new Intl.NumberFormat('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(Math.round(Number(access.addon_harga_tampilan || 0)))}`
