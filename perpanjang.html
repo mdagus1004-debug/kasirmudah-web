@@ -10,6 +10,7 @@
 <div id="cabangInfoBox" style="display:none;margin-top:10px;padding:11px 13px;border-radius:12px;background:#fef3c7;border:1px solid #fcd34d;color:#92400e;font-size:12.5px;line-height:1.45"></div>
 
 <div id="payMsg" class="pay-msg"></div>
+<div id="offlinePayBanner" class="pay-msg" role="status" aria-live="polite"></div>
 
 <div id="negaraLisensiNotice" style="display:none;margin-top:10px;padding:10px 12px;border-radius:10px;background:#f8fafc;border:1px solid var(--line);color:var(--muted);font-size:12.5px">Masuk sebagai pemilik atau masukkan Kode Toko terlebih dahulu untuk melihat harga dan instruksi pembayaran sesuai negara warung.</div>
 <div class="plan-section-title" id="planTitleBulanan" data-i18n="prp_sec_bulanan">1. Pilih Paket Bulanan</div>
@@ -108,9 +109,9 @@
 <a href="bos.html" class="back-dash-link" data-i18n="byr_kembali_dash">&larr; Kembali ke Dashboard</a>
 </div></div></div></div>
 <script src="license.js?v=10.0"></script>
-<script src="bahasa-core.js?v=13.1"></script>
+<script src="bahasa-core.js?v=13.2"></script>
 <script src="update.js?v=1"></script>
-<script src="bayar-lisensi.js?v=1"></script>
+<script src="bayar-lisensi.js?v=2"></script>
 <script>
 window.BAYAR_LISENSI_CONFIG = {
   orderType: 'perpanjang',
@@ -148,6 +149,11 @@ function hitungSisaHari(sampaiTanggal){
 }
 
 async function ajukan(paket, hari, tier, periode){
+  if(isOfflineBayar()){
+    setMsg(TT('byr_offline_aksi', 'Tidak ada koneksi internet. Belum dikirim, aman dicoba lagi setelah online.'), true);
+    terapkanStatusKoneksiBayar();
+    return;
+  }
   var kode = ambilKodeAktif();
   var email = localStorage.getItem('km_email') || '';
   if(!kode){ setMsg(TT('byr_isi_kode_dulu', 'Isi Kode Toko terlebih dahulu.'), true); return; }
@@ -161,14 +167,14 @@ async function ajukan(paket, hari, tier, periode){
   }
   setMsg(TT('byr_membuat_nomor', 'Membuat nomor pesanan...'), false);
   try{
-    var res = await fetch('/api/perpanjang/request', {
+    var res = await fetchDenganBatasBayar('/api/perpanjang/request', {
       method:'POST',
       headers: bosAuthHeaders(kode),
       body: JSON.stringify({ kode_warung: kode, email_pembeli: email, paket: paket, tier: tier, periode: periode, tambah_hari: hari })
     });
     var resData = await res.json().catch(function(){ return {}; });
     if(!res.ok || !resData.ok){
-      setMsg(res.status === 401 ? pesanSesiBosHabis() : (resData.error || TT('byr_gagal_buat_pesanan', 'Gagal membuat pesanan')), true);
+      tanganiGagalBuatPesanan(null, resData, res.status);
       return;
     }
     if(resData.mata_uang){ // PERBAIKAN IDR: sinkronkan mata uang dari response server
@@ -189,7 +195,7 @@ async function ajukan(paket, hari, tier, periode){
     setMsg(TT('byr_pesanan_dibuat_a', 'Pesanan') + ' ' + ord.nomor_pesanan + ' ' + TT('byr_pesanan_dibuat_b', 'dibuat. Transfer persis') + ' ' + nominalTxt + ' ' + TT('byr_pesanan_dibuat_c', 'lewat QR di bawah lalu upload screenshot resit.'), false); // PERBAIKAN IDR:
     muatStatusPembayaran({ autoOpenPending: false });
   }catch(e){
-    setMsg(e.message || TT('byr_gagal_server', 'Gagal menghubungi server'), true);
+    tanganiGagalBuatPesanan(e, null, 0);
   }
 }
 
@@ -260,6 +266,7 @@ function terapkanModeTampilanCabang(isCabang, lis){
     document.getElementById('planListTahunan').innerHTML = _defaultPlanState.tList;
     if(infoBox){ infoBox.style.display = 'none'; infoBox.innerHTML = ''; }
     if(typeof window.terapkanTerjemahanOtomatis === 'function') window.terapkanTerjemahanOtomatis();
+    if(typeof terapkanStatusKoneksiBayar === 'function') terapkanStatusKoneksiBayar();
     return;
   }
   var isSetup = String((lis && lis.status) || '').trim().toLowerCase() === 'setup';
@@ -300,6 +307,7 @@ function terapkanModeTampilanCabang(isCabang, lis){
     { nama: nmPro, rm: 450, hari: 365, tier: 'RM 59', periode: 'tahunan', paket: 'Cabang RM 59 (Tahunan)', fitur: ftBusiness },
     { nama: nmAtas, rm: 750, hari: 365, tier: 'RM 99', periode: 'tahunan', paket: 'Cabang RM 99 (Tahunan)', fitur: ftPro },
   ], lblThn);
+  if(typeof terapkanStatusKoneksiBayar === 'function') terapkanStatusKoneksiBayar();
 }
 
 async function muatInfoTokoDanModeCabang(k){
@@ -349,6 +357,7 @@ window.kmSaatBahasaSiap(async function(){
     kodeEl.style.display = 'none';
   }
   if(typeof window.terapkanTerjemahanOtomatis === 'function') window.terapkanTerjemahanOtomatis();
+  terapkanStatusKoneksiBayar();
   await deteksiMataUangToko(); // PERBAIKAN IDR: deteksi mata uang toko saat load sebelum render tierAktifInfo
   await muatInfoTokoDanModeCabang(k);
   updateSemuaHargaTampilan(); // PERBAIKAN IDR: perbarui semua tampilan harga paket
@@ -358,6 +367,11 @@ window.kmSaatBahasaSiap(async function(){
 async function cekLagi(event){
   var kode = ambilKodeAktif();
   if(!kode){ setMsg(TT('byr_isi_kode_dulu', 'Isi Kode Toko terlebih dahulu.'), true); return; }
+  if(isOfflineBayar()){
+    setMsg(TT('byr_status_menunggu_cek_ulang', 'Menunggu konfirmasi status pembayaran. Jangan bayar ulang. Sambungkan ke internet lalu tekan Muat Ulang atau Cek Status.'), true);
+    terapkanStatusKoneksiBayar();
+    return;
+  }
 
   var btn = event && event.target ? (event.target.closest ? event.target.closest('button') : event.target) : null;
   if(btn){
@@ -374,7 +388,7 @@ async function cekLagi(event){
       setMsg(TT('prp_lisensi_belum_aktif', 'Lisensi masih belum aktif. Silakan pantau status pesanan di atas.'), true);
     }
   } catch(e) {
-    setMsg('Error: ' + e.message, true);
+    setMsg(TT('byr_status_menunggu_cek_ulang', 'Menunggu konfirmasi status pembayaran. Jangan bayar ulang. Sambungkan ke internet lalu tekan Muat Ulang atau Cek Status.'), true);
   } finally {
     if(btn){
       btn.disabled = false;

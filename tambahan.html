@@ -22,6 +22,7 @@
 </div>
 
 <div id="payMsg" class="pay-msg"></div>
+<div id="offlinePayBanner" class="pay-msg" role="status" aria-live="polite"></div>
 
 <div id="negaraLisensiNotice" style="display:none;margin-top:10px;padding:10px 12px;border-radius:10px;background:#f8fafc;border:1px solid var(--line);color:var(--muted);font-size:12.5px">Masuk sebagai pemilik atau masukkan Kode Toko terlebih dahulu untuk melihat harga dan instruksi pembayaran sesuai negara warung.</div>
 
@@ -117,9 +118,9 @@
 </div></div></div></div>
 
 <script src="license.js?v=10.0"></script>
-<script src="bahasa-core.js?v=13.1"></script>
+<script src="bahasa-core.js?v=13.2"></script>
 <script src="update.js?v=1"></script>
-<script src="bayar-lisensi.js?v=1"></script>
+<script src="bayar-lisensi.js?v=2"></script>
 <script>
 window.BAYAR_LISENSI_CONFIG = {
   orderType: 'addon',
@@ -263,6 +264,11 @@ async function muatTierTambahan(){
 }
 
 async function ajukan(event, jenisDb, jumlah, labelKey, hargaLabel, hargaRmArg){ // PERBAIKAN IDR: terima hargaRmArg untuk label dinamis
+  if(isOfflineBayar()){
+    setMsg(TT('byr_offline_aksi', 'Tidak ada koneksi internet. Belum dikirim, aman dicoba lagi setelah online.'), true);
+    terapkanStatusKoneksiBayar();
+    return;
+  }
   var kode = ambilKodeAktif();
   var email = localStorage.getItem('km_email') || '';
   if(!kode){ setMsg(TT('byr_isi_kode_dulu', 'Isi Kode Toko terlebih dahulu.'), true); return; }
@@ -345,7 +351,7 @@ async function ajukan(event, jenisDb, jumlah, labelKey, hargaLabel, hargaRmArg){
       jumlah_baru: jumlah
     };
 
-    var res = await fetch('/api/addon/request', {
+    var res = await fetchDenganBatasBayar('/api/addon/request', {
       method:'POST',
       headers: bosAuthHeaders(kode),
       body: JSON.stringify(payload)
@@ -353,7 +359,8 @@ async function ajukan(event, jenisDb, jumlah, labelKey, hargaLabel, hargaRmArg){
 
     var resData = await res.json().catch(function(){ return {}; });
     if(!res.ok || !resData.ok){
-      throw new Error(res.status === 401 ? pesanSesiBosHabis() : (resData.error || resData.message || TT('byr_gagal_server', 'Gagal koneksi server')));
+      tanganiGagalBuatPesanan(null, resData, res.status);
+      return;
     }
 
     if(resData.mata_uang){ // PERBAIKAN IDR: sinkronkan mata uang dari response server
@@ -374,12 +381,13 @@ async function ajukan(event, jenisDb, jumlah, labelKey, hargaLabel, hargaRmArg){
     setMsg(TT('byr_pesanan_dibuat_a', 'Pesanan') + ' ' + ord.nomor_pesanan + ' ' + TT('byr_pesanan_dibuat_b', 'dibuat. Transfer persis') + ' ' + nominalTxt + ' ' + TT('byr_pesanan_dibuat_c', 'lewat QR di bawah lalu upload screenshot resit.'), false); // PERBAIKAN IDR:
     muatStatusPembayaran({ autoOpenPending: false });
   } catch(e) {
-    setMsg(TT('tmb_gagal_prefix', 'Gagal:') + ' ' + e.message, true);
+    tanganiGagalBuatPesanan(e, null, 0);
   } finally {
     if(btn){
       btn.disabled = false;
       btn.innerHTML = originalText;
       updateSemuaHargaTampilan(); // PERBAIKAN IDR: pastikan tampilan harga tombol terbarui setelah reset
+      terapkanStatusKoneksiBayar();
     }
   }
 }
@@ -392,6 +400,7 @@ window.kmSaatBahasaSiap(async function(){ // PERBAIKAN IDR: tunggu kamus bahasa 
     document.getElementById('kode').style.display = 'none';
   }
   if(typeof window.terapkanTerjemahanOtomatis === 'function') window.terapkanTerjemahanOtomatis();
+  terapkanStatusKoneksiBayar();
   await deteksiMataUangToko(); // PERBAIKAN IDR: deteksi mata uang toko saat load
   updateSemuaHargaTampilan(); // PERBAIKAN IDR: perbarui semua harga add-on
   muatTierTambahan();
@@ -401,6 +410,11 @@ window.kmSaatBahasaSiap(async function(){ // PERBAIKAN IDR: tunggu kamus bahasa 
 async function cekLagi(event){
   var kode = ambilKodeAktif();
   if(!kode){ setMsg(TT('byr_isi_kode_dulu', 'Isi Kode Toko terlebih dahulu.'), true); return; }
+  if(isOfflineBayar()){
+    setMsg(TT('byr_status_menunggu_cek_ulang', 'Menunggu konfirmasi status pembayaran. Jangan bayar ulang. Sambungkan ke internet lalu tekan Muat Ulang atau Cek Status.'), true);
+    terapkanStatusKoneksiBayar();
+    return;
+  }
 
   var btn = event && event.target ? (event.target.closest ? event.target.closest('button') : event.target) : null;
   if(btn){
@@ -418,7 +432,7 @@ async function cekLagi(event){
       setMsg(TT('tmb_lisensi_belum_aktif', 'Lisensi belum aktif / belum diperpanjang.'), true);
     }
   } catch(e) {
-    setMsg('Error: ' + e.message, true);
+    setMsg(TT('byr_status_menunggu_cek_ulang', 'Menunggu konfirmasi status pembayaran. Jangan bayar ulang. Sambungkan ke internet lalu tekan Muat Ulang atau Cek Status.'), true);
   } finally {
     if(btn){
       btn.disabled = false;

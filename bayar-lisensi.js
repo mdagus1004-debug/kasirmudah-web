@@ -18,6 +18,7 @@ var POLL_MAX_SCHEDULED = 5;
 var POLL_MAX_RESERVE = 1;
 var POLL_RESERVE_COOLDOWN_MS = 30000;
 var POLL_MAX_NET_FAILS = 3;
+var BAYAR_FETCH_TIMEOUT_MS = 15000;
 var MY_TIMEZONE = 'Asia/Kuala_Lumpur';
 function TT(k, fb){ try{ if(typeof T==='function'){ var v=T(k); if(v!==k) return v; } }catch(e){} return fb||k; }
 function esc(s){ return String(s === undefined || s === null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
@@ -50,6 +51,8 @@ var _pollScheduledStartMs = 0;
 var _lastCheckMs = 0;
 var _lastCheckLabel = '';
 var _netFailCount = 0;
+var _statusTidakPasti = false;
+var _wasOfflineBayar = false;
 var _prevOrderStatusMap = null;
 var _trackedPendingKeys = {};
 var IDR_MULTIPLIER = (typeof window !== 'undefined' && Number(window.KURS_RM_RP) > 0) ? Number(window.KURS_RM_RP) : 3000; // PERBAIKAN 4F4: baca konstanta pusat KURS_RM_RP
@@ -153,6 +156,7 @@ function updateSemuaHargaTampilan(){ // PERBAIKAN IDR: perbarui semua label harg
   if(noticeEl){
     noticeEl.style.display = CURRENCY ? 'none' : 'block';
   }
+  if(typeof terapkanStatusKoneksiBayar === 'function') terapkanStatusKoneksiBayar();
 } // PERBAIKAN IDR:
 
 async function deteksiMataUangToko(){ // PERBAIKAN IDR: deteksi mata uang toko dari negara/timezone/server
@@ -175,8 +179,9 @@ async function deteksiMataUangToko(){ // PERBAIKAN IDR: deteksi mata uang toko d
       } // PERBAIKAN IDR:
     }
   }catch(_){} // PERBAIKAN IDR:
+  if(isOfflineBayar()) return CURRENCY;
   try{ // PERBAIKAN IDR:
-    var res = await fetch('/api/payment/status', { // PERBAIKAN IDR:
+    var res = await fetchDenganBatasBayar('/api/payment/status', { // PERBAIKAN IDR:
       method: 'POST', // PERBAIKAN IDR:
       headers: bosAuthHeaders(kode), // PERBAIKAN IDR:
       body: JSON.stringify({ kode_warung: kode }) // PERBAIKAN IDR:
@@ -237,6 +242,130 @@ function setPollNetMsg(txt, isErr){
   if(!txt){ el.className = 'pay-msg'; el.textContent = ''; return; }
   el.textContent = txt;
   el.className = 'pay-msg ' + (isErr ? 'err' : 'ok');
+}
+function isOfflineBayar(){
+  return Boolean(typeof navigator !== 'undefined' && navigator.onLine === false);
+}
+function fetchDenganBatasBayar(url, options, timeoutMs){
+  var ms = (typeof timeoutMs === 'number' && timeoutMs > 0) ? timeoutMs : BAYAR_FETCH_TIMEOUT_MS;
+  var opts = Object.assign({}, options || {});
+  var controller = (typeof AbortController === 'function') ? new AbortController() : null;
+  var timedOut = false;
+  var timer = null;
+  if(controller){
+    opts.signal = controller.signal;
+    timer = setTimeout(function(){
+      timedOut = true;
+      try{ controller.abort(); }catch(_){}
+    }, ms);
+  }
+  return Promise.resolve().then(function(){
+    return fetch(url, opts);
+  }).catch(function(err){
+    var e = (err && typeof err === 'object') ? err : new Error(String(err || ''));
+    if(timedOut || e.name === 'AbortError'){
+      e.isTimeout = true;
+    } else {
+      e.isNetworkError = true;
+    }
+    throw e;
+  }).finally(function(){
+    if(timer) clearTimeout(timer);
+  });
+}
+function setOfflineBanner(show){
+  var el = (typeof document !== 'undefined' && document.getElementById) ? document.getElementById('offlinePayBanner') : null;
+  if(!el) return;
+  if(!show){
+    el.className = 'pay-msg';
+    el.textContent = '';
+    return;
+  }
+  el.textContent = TT('byr_offline_banner', 'Tidak ada koneksi internet. Tombol pembayaran dinonaktifkan sementara — sambungkan ke internet untuk melanjutkan.');
+  el.className = 'pay-msg err';
+}
+function terapkanStatusKoneksiBayar(){
+  var offline = isOfflineBayar();
+  setOfflineBanner(offline);
+  var titleOffline = TT('byr_btn_offline_title', 'Dinonaktifkan sementara karena tidak ada koneksi internet');
+  if(typeof document !== 'undefined' && typeof document.querySelectorAll === 'function'){
+    var planBtns = document.querySelectorAll('.plan-btn') || [];
+    for(var i = 0; i < planBtns.length; i++){
+      var pb = planBtns[i];
+      if(!pb) continue;
+      if(offline){
+        if(!pb.disabled){
+          if(typeof pb.setAttribute === 'function') pb.setAttribute('data-km-offline-disabled', '1');
+          pb.disabled = true;
+        }
+        if(typeof pb.setAttribute === 'function') pb.setAttribute('title', titleOffline);
+      } else {
+        if(typeof pb.getAttribute === 'function' && pb.getAttribute('data-km-offline-disabled') === '1'){
+          if(typeof pb.removeAttribute === 'function') pb.removeAttribute('data-km-offline-disabled');
+          pb.disabled = false;
+        }
+        if(typeof pb.removeAttribute === 'function') pb.removeAttribute('title');
+      }
+    }
+  }
+  var btnKirim = (typeof document !== 'undefined' && document.getElementById) ? document.getElementById('btnKirimBukti') : null;
+  if(btnKirim){
+    if(offline){
+      btnKirim.disabled = true;
+      if(typeof btnKirim.setAttribute === 'function') btnKirim.setAttribute('title', titleOffline);
+    } else {
+      if(typeof btnKirim.removeAttribute === 'function') btnKirim.removeAttribute('title');
+      btnKirim.disabled = !(!_sendingProof && Boolean(activeOrder && uploadedProofDataUrl));
+    }
+  }
+  return offline;
+}
+function _boxPunyaPesananStatus(box){
+  return Boolean(box && String(box.innerHTML || '').indexOf('status-item') !== -1);
+}
+function tanganiGagalBuatPesanan(err, resData, statusCode){
+  if(!err){
+    if(statusCode === 401){
+      setMsg(pesanSesiBosHabis(), true);
+      return;
+    }
+    var srvErr = (resData && (resData.error || resData.message)) || '';
+    var safeMsg = TT('byr_gagal_buat_aman', 'Pesanan belum terbuat karena gagal terhubung ke server. Aman untuk dicoba lagi.');
+    setMsg(srvErr ? (srvErr + ' — ' + safeMsg) : safeMsg, true);
+    return;
+  }
+  _statusTidakPasti = true;
+  var msgRagu = TT('byr_timeout_buat_ragu', 'Waktu koneksi habis saat membuat pesanan. Pesanan mungkin sudah terbuat — jangan bayar ulang dulu. Tekan Cek Status untuk memastikan.');
+  setMsg(msgRagu, true);
+  setPollNetMsg(msgRagu, true);
+  var box = (typeof document !== 'undefined' && document.getElementById) ? document.getElementById('statusListBox') : null;
+  if(box && !_boxPunyaPesananStatus(box)){
+    box.textContent = TT('byr_status_menunggu_cek_ulang', 'Menunggu konfirmasi status pembayaran. Jangan bayar ulang. Sambungkan ke internet lalu tekan Muat Ulang atau Cek Status.');
+  }
+}
+if(typeof window !== 'undefined' && typeof window.addEventListener === 'function'){
+  window.addEventListener('offline', function(){
+    _wasOfflineBayar = true;
+    terapkanStatusKoneksiBayar();
+  });
+  window.addEventListener('online', function(){
+    var prevOffline = _wasOfflineBayar;
+    _wasOfflineBayar = false;
+    terapkanStatusKoneksiBayar();
+    if(prevOffline && !_statusTidakPasti){
+      setMsg(TT('byr_online_kembali', 'Koneksi internet kembali. Halaman siap dilanjutkan.'), false);
+    }
+    if(!CURRENCY && ambilKodeAktif()){
+      deteksiMataUangToko().then(function(){
+        updateSemuaHargaTampilan();
+        var cfg = getBayarCfg();
+        if(typeof cfg.afterHargaUpdated === 'function') cfg.afterHargaUpdated();
+      }).catch(function(){});
+    }
+    if((_statusTidakPasti || prevOffline) && ambilKodeAktif()){
+      muatStatusPembayaran({ autoOpenPending: false, pollKind: 'manual' });
+    }
+  });
 }
 function _tzAktifLisensi(){
   return NEGARA_LISENSI === 'ID' ? 'Asia/Jakarta' : MY_TIMEZONE;
@@ -559,6 +688,7 @@ function bukaFormBukti(order, opts){
   setProofMsg('', false);
   var box = document.getElementById('paymentProofBox');
   box.style.display = 'block';
+  terapkanStatusKoneksiBayar();
   if(!opts || !opts.noScroll){
     box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
@@ -591,6 +721,7 @@ async function pilihBukti(input){
     uploadedProofDataUrl = await kompresBukti(file);
     if(prev){ prev.src = uploadedProofDataUrl; prev.style.display = 'block'; }
     btn.disabled = !(_sendingProof ? true : Boolean(activeOrder && uploadedProofDataUrl));
+    terapkanStatusKoneksiBayar();
     setMsg('', false);
   }catch(e){
     var errTxt = e.message || TT('byr_gagal_proses_bukti', 'Gagal memproses gambar bukti');
@@ -608,6 +739,13 @@ function cariPesananMenungguBayaran(){
 
 async function kirimBuktiBayar(){
   if(_sendingProof) return;
+  if(isOfflineBayar()){
+    var offMsg = TT('byr_offline_aksi', 'Tidak ada koneksi internet. Belum dikirim, aman dicoba lagi setelah online.');
+    setMsg(offMsg, true);
+    setProofMsg(offMsg, true);
+    terapkanStatusKoneksiBayar();
+    return;
+  }
   var kode = ambilKodeAktif();
   if(!activeOrder || !kode){
     var cfgMiss = getBayarCfg();
@@ -629,7 +767,7 @@ async function kirimBuktiBayar(){
   btn.textContent = TT('byr_mengirim', 'Mengirim...');
   setProofMsg('', false);
   try{
-    var res = await fetch('/api/payment/submit-proof', {
+    var res = await fetchDenganBatasBayar('/api/payment/submit-proof', {
       method: 'POST',
       headers: bosAuthHeaders(kode),
       body: JSON.stringify({
@@ -656,6 +794,7 @@ async function kirimBuktiBayar(){
     }
     _pollScheduledStartMs = Date.now();
     _netFailCount = 0;
+    _statusTidakPasti = false;
     setPollNetMsg('', false);
     document.getElementById('paymentProofBox').style.display = 'none';
     activeOrder = null;
@@ -666,13 +805,16 @@ async function kirimBuktiBayar(){
     setMsg(TT('byr_bukti_diterima', 'Bukti diterima dan sedang disemak. Biasanya aktif dalam 1 minit. Halaman ini memperbarui sendiri.'), false);
     muatStatusPembayaran({ autoOpenPending: false, pollKind: 'manual' });
   }catch(e){
-    var netErr = e.message || TT('byr_gagal_server', 'Gagal menghubungi server');
-    setMsg(netErr, true);
-    setProofMsg(netErr, true);
-    btn.disabled = !(activeOrder && uploadedProofDataUrl);
+    _statusTidakPasti = true;
+    var uncertainMsg = TT('byr_status_tidak_pasti_bukti', 'Status pengiriman bukti belum terkonfirmasi karena koneksi terputus atau lambat. Jangan transfer atau kirim ulang dulu — tekan Muat Ulang / Cek Status untuk memastikan.');
+    setMsg(uncertainMsg, true);
+    setProofMsg(uncertainMsg, true);
+    setPollNetMsg(uncertainMsg, true);
+    btn.disabled = !(activeOrder && uploadedProofDataUrl) || isOfflineBayar();
     btn.textContent = TT('byr_kirim_bukti_btn', 'Kirim Bukti Bayar');
   } finally {
     _sendingProof = false;
+    terapkanStatusKoneksiBayar();
   }
 }
 
@@ -727,6 +869,15 @@ async function muatStatusPembayaran(opts){
     renderStatusAdminContact([]);
     return;
   }
+  if(isOfflineBayar()){
+    if(pollKind === 'manual'){
+      var offWaitTxt = TT('byr_status_menunggu_cek_ulang', 'Menunggu konfirmasi status pembayaran. Jangan bayar ulang. Sambungkan ke internet lalu tekan Muat Ulang atau Cek Status.');
+      setPollNetMsg(offWaitTxt, true);
+      if(box && !_boxPunyaPesananStatus(box)) box.textContent = offWaitTxt;
+    }
+    terapkanStatusKoneksiBayar();
+    return;
+  }
   if(_statusInFlight) return;
   _statusInFlight = true;
   var scheduledTargets = [];
@@ -734,7 +885,7 @@ async function muatStatusPembayaran(opts){
   if(pollKind === 'scheduled') scheduledTargets = getActiveAutoPollOrders();
   if(pollKind === 'reserve') reserveTargets = getReserveEligibleOrders();
   try{
-    var res = await fetch('/api/payment/status', {
+    var res = await fetchDenganBatasBayar('/api/payment/status', {
       method: 'POST',
       headers: bosAuthHeaders(kode),
       body: JSON.stringify({ kode_warung: kode })
@@ -762,6 +913,7 @@ async function muatStatusPembayaran(opts){
       return;
     }
     _netFailCount = 0;
+    _statusTidakPasti = false;
     setPollNetMsg('', false);
     _lastCheckMs = Date.now();
     _lastCheckLabel = formatJamMY(new Date(_lastCheckMs));
@@ -893,7 +1045,11 @@ async function muatStatusPembayaran(opts){
       scheduleNextAutoPoll();
       return;
     }
-    box.textContent = e.message || TT('byr_gagal_muat_status_short', 'Gagal memuat status.');
+    var waitTxt = TT('byr_status_menunggu_cek_ulang', 'Menunggu konfirmasi status pembayaran. Jangan bayar ulang. Sambungkan ke internet lalu tekan Muat Ulang atau Cek Status.');
+    setPollNetMsg(waitTxt, true);
+    if(box && !_boxPunyaPesananStatus(box)){
+      box.textContent = waitTxt;
+    }
   } finally {
     _statusInFlight = false;
   }
