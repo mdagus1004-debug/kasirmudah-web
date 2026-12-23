@@ -1649,6 +1649,10 @@ function pilihDashTabBos(t){
   if(t === 'einvoice' && typeof window.muatEinvoiceBos === 'function'){
     window.muatEinvoiceBos();
   }
+  if(t === 'staf'){
+    if(typeof window.muatAbsensiBos === 'function') window.muatAbsensiBos();
+    if(typeof window.muatKomisiBos === 'function') window.muatKomisiBos();
+  }
 }
 function pilihSettingBos(sg, fromAcc){
   var groups = document.querySelectorAll('.bos-settings-group');

@@ -169,8 +169,9 @@ const FIXED_MY_ISO = '2026-12-23T07:04:00.000Z'; // 15:04 MYT (Asia/Kuala_Lumpur
   // dan hitungOmset tetap memakai hour12: false untuk perhitungan 0-23
   {
     const bosJs = loadFile('bos.js');
-    const bStart = bosJs.indexOf('function formatJamAbsenBos(');
-    const bEnd = bosJs.indexOf('function formatDurasiAbsenBos(');
+    const bosAbsensiJs = loadFile('bos-absensi.js');
+    const bStart = bosAbsensiJs.indexOf('function formatJamAbsenBos(');
+    const bEnd = bosAbsensiJs.indexOf('function formatDurasiAbsenBos(');
     const bosCtx = vm.createContext({
       KODE: 'KM-ABS-ID',
       tzWarung: () => 'Asia/Jakarta',
@@ -181,7 +182,7 @@ const FIXED_MY_ISO = '2026-12-23T07:04:00.000Z'; // 15:04 MYT (Asia/Kuala_Lumpur
       },
       Date, String,
     });
-    vm.runInContext(bosJs.slice(bStart, bEnd), bosCtx);
+    vm.runInContext(bosAbsensiJs.slice(bStart, bEnd), bosCtx);
     const jamBosId = bosCtx.formatJamAbsenBos(FIXED_ID_ISO);
     assert.ok(jamBosId.includes('15') && jamBosId.includes('04') && !/am|pm|ptg/i.test(jamBosId), 'Jam absen BOS ID harus 24 jam, dapat: ' + jamBosId);
 

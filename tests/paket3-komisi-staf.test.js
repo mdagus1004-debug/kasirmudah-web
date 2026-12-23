@@ -482,16 +482,16 @@ async function runTests() {
     assert.ok(ordCols.includes('lunas_at'));
 
     const bosHtml = loadSql('bos.html');
-    const bosJs = loadSql('bos.js');
+    const bosAbsensiJs = loadSql('bos-absensi.js');
     const kasirHtml = loadSql('kasir.html');
     const pelayanHtml = loadSql('pelayan.html');
     const dapurHtml = loadSql('dapur.html');
 
     assert.ok(bosHtml.includes('id="komisiBosCard"'));
     assert.ok(bosHtml.includes('id="modalKomisiStaf"'));
-    assert.ok(bosJs.includes('/api/komisi/list'));
-    assert.ok(bosJs.includes('/api/komisi/save'));
-    assert.ok(bosJs.includes('/api/komisi/rekap'));
+    assert.ok(bosAbsensiJs.includes('/api/komisi/list'));
+    assert.ok(bosAbsensiJs.includes('/api/komisi/save'));
+    assert.ok(bosAbsensiJs.includes('/api/komisi/rekap'));
     assert.ok(!kasirHtml.toLowerCase().includes('komisi'));
     assert.ok(!pelayanHtml.toLowerCase().includes('komisi'));
     assert.ok(!dapurHtml.toLowerCase().includes('komisi'));

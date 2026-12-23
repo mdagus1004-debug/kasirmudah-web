@@ -372,18 +372,18 @@ async function runTests() {
     assert.ok(logRow, 'log audit SINKRON_MENU_CABANG harus tersimpan');
   });
 
-  t('8. UI bos.html dan bos.js memuat tombol, modal, dan default checkbox perubahan harga tidak tercentang', async () => {
+  t('8. UI bos.html dan bos-absensi.js memuat tombol, modal, dan default checkbox perubahan harga tidak tercentang', async () => {
     const bosHtml = fs.readFileSync(path.join(ROOT, 'bos.html'), 'utf8');
-    const bosJs = fs.readFileSync(path.join(ROOT, 'bos.js'), 'utf8');
+    const bosAbsensiJs = fs.readFileSync(path.join(ROOT, 'bos-absensi.js'), 'utf8');
 
     assert.ok(bosHtml.includes('Samakan menu ke cabang lain'), 'tombol di bos.html harus ada');
     assert.ok(bosHtml.includes('id="modalSinkronMenuCabang"'), 'modal sinkron di bos.html harus ada');
-    assert.ok(bosJs.includes('/api/cabang/sinkron-menu/preview'));
-    assert.ok(bosJs.includes('/api/cabang/sinkron-menu/apply'));
+    assert.ok(bosAbsensiJs.includes('/api/cabang/sinkron-menu/preview'));
+    assert.ok(bosAbsensiJs.includes('/api/cabang/sinkron-menu/apply'));
 
-    const idxHargaBeda = bosJs.indexOf('data-sinkron-jenis="harga_beda"');
+    const idxHargaBeda = bosAbsensiJs.indexOf('data-sinkron-jenis="harga_beda"');
     assert.ok(idxHargaBeda > 0);
-    const snippet = bosJs.slice(idxHargaBeda - 20, idxHargaBeda + 90);
+    const snippet = bosAbsensiJs.slice(idxHargaBeda - 20, idxHargaBeda + 90);
     assert.ok(!snippet.includes('checked'), 'checkbox perubahan harga tidak boleh default tercentang');
   });
 

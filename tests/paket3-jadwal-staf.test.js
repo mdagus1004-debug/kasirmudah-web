@@ -465,11 +465,11 @@ async function runTests() {
     assert.ok(jCols.includes('jam_pulang'));
   });
 
-  await test('8. Elemen UI jadwal staf tersedia di kasir.html, kasir.js, bos.html, bos.js', async () => {
+  await test('8. Elemen UI jadwal staf tersedia di kasir.html, kasir.js, bos.html, bos-absensi.js', async () => {
     const kasirHtml = loadSql('kasir.html');
     const kasirJs = loadSql('kasir.js');
     const bosHtml = loadSql('bos.html');
-    const bosJs = loadSql('bos.js');
+    const bosAbsensiJs = loadSql('bos-absensi.js');
 
     assert.ok(kasirHtml.includes('id="jadwalHariIniCard"'));
     assert.ok(kasirHtml.includes('id="jadwalHariIniList"'));
@@ -480,9 +480,9 @@ async function runTests() {
     assert.ok(bosHtml.includes('id="modalJadwalStaf"'));
     assert.ok(bosHtml.includes('id="jadwalStafSelect"'));
     assert.ok(bosHtml.includes('id="jadwalHariRows"'));
-    assert.ok(bosJs.includes('/api/jadwal/list'));
-    assert.ok(bosJs.includes('/api/jadwal/save'));
-    assert.ok(bosJs.includes('Telat '));
+    assert.ok(bosAbsensiJs.includes('/api/jadwal/list'));
+    assert.ok(bosAbsensiJs.includes('/api/jadwal/save'));
+    assert.ok(bosAbsensiJs.includes('Telat '));
   });
 
   const failed = results.filter((r) => !r.ok);

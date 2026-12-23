@@ -389,7 +389,7 @@ async function runTests() {
     const kasirHtml = fs.readFileSync(path.join(ROOT, 'kasir.html'), 'utf8');
     const kasirJs = fs.readFileSync(path.join(ROOT, 'kasir.js'), 'utf8');
     const bosHtml = fs.readFileSync(path.join(ROOT, 'bos.html'), 'utf8');
-    const bosJs = fs.readFileSync(path.join(ROOT, 'bos.js'), 'utf8');
+    const bosAbsensiJs = fs.readFileSync(path.join(ROOT, 'bos-absensi.js'), 'utf8');
     assert.ok(kasirHtml.includes('id="btnBukaAbsen"'));
     assert.ok(kasirHtml.includes('id="modalAbsen"'));
     assert.ok(kasirHtml.includes('id="absenStafSelect"'));
@@ -401,8 +401,8 @@ async function runTests() {
     assert.ok(bosHtml.includes('id="absensiBelumPulangList"'));
     assert.ok(bosHtml.includes('id="absensiRekapList"'));
     assert.ok(bosHtml.includes('id="modalKoreksiAbsen"'));
-    assert.ok(bosJs.includes('function muatAbsensiBos'));
-    assert.ok(bosJs.includes('function simpanKoreksiAbsen'));
+    assert.ok(bosAbsensiJs.includes('function muatAbsensiBos'));
+    assert.ok(bosAbsensiJs.includes('function simpanKoreksiAbsen'));
   });
 
   const failed = results.filter((r) => !r.ok);
