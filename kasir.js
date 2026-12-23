@@ -24,6 +24,19 @@ function FM(n){
   try{ if(typeof UANG === 'function') return UANG(n); }catch(e){}
   try{ return new Intl.NumberFormat('en-US', { style:'currency', currency:'MYR', minimumFractionDigits:2, maximumFractionDigits:2 }).format(Number(n)||0); }catch(e){ return 'RM ' + (Number(n)||0).toLocaleString('en-US', { minimumFractionDigits:2 }); }
 }
+function formatUangStruk(n, currencyCode){
+  let code = String(currencyCode || '').trim().toUpperCase();
+  if(!code) return FM(n);
+  let num = Number(n) || 0;
+  let simbol = code;
+  let decimals = 2;
+  if(code === 'MYR' || code === 'RM'){ simbol = 'RM'; decimals = 2; }
+  else if(code === 'IDR' || code === 'RP'){ simbol = 'Rp'; decimals = 0; }
+  else if(code === 'JPY' || code === 'VND' || code === 'KRW'){ decimals = 0; }
+  let abs = Math.abs(num);
+  let fmt = abs.toLocaleString(decimals === 0 ? 'id-ID' : 'en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+  return (num < 0 ? '-' : '') + simbol + ' ' + fmt;
+}
 function TT(k, fallback){ try{ if(typeof T === 'function'){ var v = T(k); if(v !== k) return v; } }catch(e){} return fallback || k; }
 function tzWarung(){ return typeof window.getTimezoneWarung === 'function' ? window.getTimezoneWarung(KODE) : 'Asia/Jakarta'; }
 let KODE = window.getKodeWarung ? window.getKodeWarung() : '';
@@ -605,7 +618,7 @@ function mapOrderRowKasir(x){
   let id = x.$id || x.id || '';
   let created = x.$createdAt || x.created_at || x.created || '';
   let updatedAt = x.$updatedAt || x.updated_at || created || '';
-  return { id: id, meja: x.meja, menu: x.menu, menu_id: x.menu_id || '', qty: Math.max(1, toAngka(x.qty) || 1), status: x.status, created: created, updatedAt: updatedAt, harga: toAngka(x.harga), harga_asli: toAngka(x.harga_asli), total: toAngka(x.total), pelayan: x.pelayan || '', kasir: x.kasir || '', bayar: x.bayar || '', sebab: x.sebab || '', dibatalkan_oleh: x.dibatalkan_oleh || '', payment_parts: Array.isArray(x.payment_parts) ? x.payment_parts : [], diskon: Math.min(100, Math.max(0, toAngka(x.diskon))), catatan: meta.c || '', varian: meta.v || '', tipe: meta.tip || 'dine', grup: meta.g || '', rawItems: x.items || '', no_struk: x.no_struk || '', einvoice_minta: Number(x.einvoice_minta) === 1 ? 1 : 0, einvoice_wajib: Number(x.einvoice_wajib) === 1 ? 1 : 0, saluran: x.saluran || '', saluran_nama: x.saluran_nama || '', saluran_order_no: x.saluran_order_no || '', saluran_komisen_sen: Number(x.saluran_komisen_sen) || 0 };
+  return { id: id, meja: x.meja, menu: x.menu, menu_id: x.menu_id || '', qty: Math.max(1, toAngka(x.qty) || 1), status: x.status, created: created, updatedAt: updatedAt, harga: toAngka(x.harga), harga_asli: toAngka(x.harga_asli), total: toAngka(x.total), pelayan: x.pelayan || '', kasir: x.kasir || '', bayar: x.bayar || '', sebab: x.sebab || '', dibatalkan_oleh: x.dibatalkan_oleh || '', payment_parts: Array.isArray(x.payment_parts) ? x.payment_parts : [], diskon: Math.min(100, Math.max(0, toAngka(x.diskon))), catatan: meta.c || '', varian: meta.v || '', tipe: meta.tip || 'dine', grup: meta.g || '', rawItems: x.items || '', no_struk: x.no_struk || '', einvoice_minta: Number(x.einvoice_minta) === 1 ? 1 : 0, einvoice_wajib: Number(x.einvoice_wajib) === 1 ? 1 : 0, saluran: x.saluran || '', saluran_nama: x.saluran_nama || '', saluran_order_no: x.saluran_order_no || '', saluran_komisen_sen: Number(x.saluran_komisen_sen) || 0, mata_uang: x.mata_uang || '' };
 }
 function mergePartialOrderKasir(existing, d){
   if(d.meja !== undefined && d.menu !== undefined) return mapOrderRowKasir(d);
@@ -628,6 +641,7 @@ function mergePartialOrderKasir(existing, d){
   if(d.saluran_nama !== undefined) next.saluran_nama = d.saluran_nama || '';
   if(d.saluran_order_no !== undefined) next.saluran_order_no = d.saluran_order_no || '';
   if(d.saluran_komisen_sen !== undefined) next.saluran_komisen_sen = Number(d.saluran_komisen_sen) || 0;
+  if(d.mata_uang !== undefined) next.mata_uang = d.mata_uang || '';
   if(Array.isArray(d.payment_parts)) next.payment_parts = d.payment_parts;
   if(d.$updatedAt !== undefined || d.updated_at !== undefined) next.updatedAt = d.$updatedAt || d.updated_at || next.updatedAt;
   if(d.items !== undefined){
@@ -1167,6 +1181,8 @@ function setBayarCepat(m, v, idx){ let val = Math.max(0, toAngka(v)); getKasirMe
 function setBayarPas(m, idx){ let list = orderAktifMeja(m); let s = getKasirMeja(m); let h = terapkanRedeemKeH(hitungMeja(list, s.diskon)); setBayarCepat(m, h.totalAkhir, idx); }
 
 function buatStruk(meja, list, h, bayar, kem, labelExtra, opts){
+  let strukCurrency = (opts && opts.mataUang) || (Array.isArray(list) && list.find(x => x && x.mata_uang)?.mata_uang) || '';
+  let fmt = function(n){ return strukCurrency ? formatUangStruk(n, strukCurrency) : FM(n); };
   let now = new Date().toLocaleString(typeof window.getLocaleTanggalBahasa === 'function' ? window.getLocaleTanggalBahasa() : 'ms-MY', { timeZone: tzWarung() });
   let tipeLbl = h.tipeOrder === 'takeaway' ? TT('takeaway','Takeaway') : TT('dine_in','Dine-In');
   let uniqGrups = [...new Set(list.map(x => x.grup).filter(Boolean))];
@@ -1177,24 +1193,26 @@ function buatStruk(meja, list, h, bayar, kem, labelExtra, opts){
   t += TT('meja','Meja') + '  : ' + getGroupDisplayName(meja) + ' (' + tipeLbl + ')\n' + (uniqGrups.length === 1 ? TT('nota_grup','Nota') + '  : ' + uniqGrups[0] + '\n' : '') + TT('kasir','Kasir') + ' : ' + (stafKasirDipilih || '-') + '\n' + TT('bayar','Bayar') + ' : ' + bayarDipilih + '\n' + TT('tanggal','Tgl') + '   : ' + now + '\n'; t += '----------------------------\n';
   list.forEach(o => {
     let hd = hargaDiskon(o);
+    let itemFmt = o && o.mata_uang ? function(n){ return formatUangStruk(n, o.mata_uang); } : fmt;
     t += o.menu + (o.varian ? ' [' + o.varian + ']' : '') + ' x' + o.qty + '\n';
     if(o.catatan) t += '  * ' + o.catatan + '\n';
-    if(hd.disc > 0){ t += '  ' + FM(hd.hAsli) + ' -' + hd.disc + '% = ' + FM(hd.hAkhir) + '\n'; }
-    t += '  '.padEnd(18, ' ') + FM(hd.total) + '\n';
+    if(hd.disc > 0){ t += '  ' + itemFmt(hd.hAsli) + ' -' + hd.disc + '% = ' + itemFmt(hd.hAkhir) + '\n'; }
+    t += '  '.padEnd(18, ' ') + itemFmt(hd.total) + '\n';
   });
   t += '----------------------------\n';
-  t += TT('subtotal','Subtotal').padEnd(20, ' ') + FM(h.subDiskon) + '\n';
-  if(h.diskonMenu > 0) t += TT('diskon_menu','Diskon Menu').padEnd(20, ' ') + '-' + FM(h.diskonMenu) + '\n';
-  if(h.diskonTambahan > 0) t += TT('diskon_tambahan','Diskon Tambahan').slice(0,18).padEnd(20, ' ') + '-' + FM(h.diskonTambahan) + '\n';
-  if(h.serviceNilai > 0) t += ('Service (' + h.servicePersen + '%)').padEnd(20, ' ') + FM(h.serviceNilai) + '\n';
-  if(h.pajakNilai > 0) t += (h.pajakLabel + ' (' + h.pajakPersen + '%)').padEnd(20, ' ') + (h.termasukPajak ? '(ink) ' : '') + FM(h.pajakNilai) + '\n';
-  if(h.redeemPotongan > 0) t += ('Tukar Poin (' + h.redeemPoin + 'p)').slice(0,19).padEnd(20, ' ') + '-' + FM(h.redeemPotongan) + '\n';
-  t += TT('total','TOTAL').toUpperCase().padEnd(20, ' ') + FM(h.totalAkhir) + '\n';
-  if(bayarDipilih === 'Tunai'){ t += TT('bayar','Bayar').padEnd(20, ' ') + FM(bayar || 0) + '\n'; t += TT('kembalian','Kembali').padEnd(20, ' ') + FM(kem || 0) + '\n'; }
+  t += TT('subtotal','Subtotal').padEnd(20, ' ') + fmt(h.subDiskon) + '\n';
+  if(h.diskonMenu > 0) t += TT('diskon_menu','Diskon Menu').padEnd(20, ' ') + '-' + fmt(h.diskonMenu) + '\n';
+  if(h.diskonTambahan > 0) t += TT('diskon_tambahan','Diskon Tambahan').slice(0,18).padEnd(20, ' ') + '-' + fmt(h.diskonTambahan) + '\n';
+  if(h.serviceNilai > 0) t += ('Service (' + h.servicePersen + '%)').padEnd(20, ' ') + fmt(h.serviceNilai) + '\n';
+  if(h.pajakNilai > 0) t += (h.pajakLabel + ' (' + h.pajakPersen + '%)').padEnd(20, ' ') + (h.termasukPajak ? '(ink) ' : '') + fmt(h.pajakNilai) + '\n';
+  if(h.redeemPotongan > 0) t += ('Tukar Poin (' + h.redeemPoin + 'p)').slice(0,19).padEnd(20, ' ') + '-' + fmt(h.redeemPotongan) + '\n';
+  t += TT('total','TOTAL').toUpperCase().padEnd(20, ' ') + fmt(h.totalAkhir) + '\n';
+  if(bayarDipilih === 'Tunai'){ t += TT('bayar','Bayar').padEnd(20, ' ') + fmt(bayar || 0) + '\n'; t += TT('kembalian','Kembali').padEnd(20, ' ') + fmt(kem || 0) + '\n'; }
   if(bayarDipilih === 'Campur' && opts && Array.isArray(opts.paymentParts) && opts.paymentParts.length){
     opts.paymentParts.forEach(pp => {
       let pv = pp.amount_sen !== undefined ? (pp.amount_sen / 100) : (Number(pp.amount) || 0);
-      t += ('  - ' + (pp.metode || 'Tunai')).padEnd(20, ' ') + FM(pv) + '\n';
+      let ppFmt = pp && pp.mata_uang ? function(n){ return formatUangStruk(n, pp.mata_uang); } : fmt;
+      t += ('  - ' + (pp.metode || 'Tunai')).padEnd(20, ' ') + ppFmt(pv) + '\n';
     });
   }
   if(opts && opts.loyalty && (opts.loyalty.earned > 0 || opts.loyalty.redeemed > 0)){

@@ -1786,7 +1786,12 @@ async function simpanMataUangSendiri(btnEl){
     location.reload();
   }catch(e){
     if(window.setBtnSaveError && btn) window.setBtnSaveError(btn, TB('bos_belum_tersimpan', 'Belum tersimpan, coba lagi'));
-    alert(TB('bos_uang_gagal', 'Gagal simpan mata uang:') + ' ' + (e && e.message ? e.message : e));
+    var isLocked = !!(e && (e.code === 'CURRENCY_LOCKED' || e.status === 409 || (e.data && e.data.code === 'CURRENCY_LOCKED')));
+    if(isLocked){
+      alert(TB('bos_uang_terkunci', 'Mata uang warung tidak boleh diubah karena sudah ada data keuangan. Hubungi dukungan untuk pembukaan kunci manual.'));
+    }else{
+      alert(TB('bos_uang_gagal', 'Gagal simpan mata uang:') + ' ' + (e && e.message ? e.message : e));
+    }
   }finally{
     if(typeof setBtnBusy === 'function') setBtnBusy(btn, false);
   }

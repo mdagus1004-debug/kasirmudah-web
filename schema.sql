@@ -46,6 +46,7 @@ CREATE TABLE IF NOT EXISTS orders (
   promo_platform INTEGER NOT NULL DEFAULT 0,
   ongkir_platform INTEGER NOT NULL DEFAULT 0,
   diskaun_platform INTEGER NOT NULL DEFAULT 0,
+  mata_uang TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
@@ -464,6 +465,7 @@ CREATE TABLE IF NOT EXISTS payment_parts (
   metode TEXT NOT NULL,
   amount_sen INTEGER NOT NULL CHECK (amount_sen > 0),
   payment_ref TEXT NOT NULL DEFAULT '',
+  mata_uang TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 CREATE INDEX IF NOT EXISTS idx_pp_kedai_order ON payment_parts (kedai, order_id);
@@ -597,6 +599,7 @@ CREATE TABLE IF NOT EXISTS pembelian (
   dibatalkan_oleh TEXT NOT NULL DEFAULT '',
   dibatalkan_at TEXT NOT NULL DEFAULT '',
   oleh_nama TEXT NOT NULL DEFAULT '',
+  mata_uang TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
@@ -639,6 +642,7 @@ CREATE TABLE IF NOT EXISTS pembelian_bayar (
   dibatalkan_oleh TEXT NOT NULL DEFAULT '',
   dibatalkan_at TEXT NOT NULL DEFAULT '',
   oleh_nama TEXT NOT NULL DEFAULT '',
+  mata_uang TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
@@ -679,6 +683,7 @@ CREATE TABLE IF NOT EXISTS akun_mutasi (
   dibatalkan_oleh TEXT NOT NULL DEFAULT '',
   dibatalkan_at TEXT NOT NULL DEFAULT '',
   oleh_nama TEXT NOT NULL DEFAULT '',
+  mata_uang TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
@@ -715,6 +720,7 @@ CREATE TABLE IF NOT EXISTS biaya (
   dibatalkan_oleh TEXT NOT NULL DEFAULT '',
   dibatalkan_at TEXT NOT NULL DEFAULT '',
   oleh_nama TEXT NOT NULL DEFAULT '',
+  mata_uang TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );

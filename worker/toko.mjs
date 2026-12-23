@@ -57,14 +57,204 @@ function getNegaraPreset(negaraKode) {
   return NEGARA_PRESETS[norm] || NEGARA_PRESETS.MY;
 }
 
+function normalizeShopCurrencySetting(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const rawSimbol = raw.simbol || raw.kode || raw.currency || '';
+  if (!String(rawSimbol).trim()) return null;
+  return normalizeCabangCurrencyGroup(rawSimbol, raw.sen);
+}
+
+function currencyInfoFromCode(code) {
+  const c = String(code || '').trim().toUpperCase();
+  if (c === 'IDR' || c === 'RP') return { code: 'IDR', simbol: 'Rp', sen: '0' };
+  if (c === 'MYR' || c === 'RM') return { code: 'MYR', simbol: 'RM', sen: '2' };
+  const norm = normalizeCabangCurrencyGroup(c, undefined);
+  return norm || { code: 'MYR', simbol: 'RM', sen: '2' };
+}
+
+function isSameCurrencySetting(curA, curB) {
+  if (!curA || !curB) return false;
+  return String(curA.code || '').toUpperCase() === String(curB.code || '').toUpperCase()
+    && String(curA.simbol || '') === String(curB.simbol || '')
+    && String(curA.sen) === String(curB.sen);
+}
+
+async function getShopEffectiveCurrencyInfo(env, kode) {
+  const cleanKode = String(kode || '').trim().toUpperCase();
+  if (!cleanKode || !env || !env.DB) {
+    return { ...currencyInfoFromCode(DEFAULT_SHOP_CURRENCY), source: 'default' };
+  }
+  try {
+    const muRow = await d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', ['mata_uang_' + cleanKode]);
+    const parsedMu = parseCurrencyFromSettingRow(muRow);
+    if (parsedMu && parsedMu.code) {
+      return { ...parsedMu, source: 'setting' };
+    }
+  } catch (_) {}
+  try {
+    const tzRow = await d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', ['tz_' + cleanKode]);
+    if (tzRow && tzRow.value) {
+      const parsed = JSON.parse(String(tzRow.value));
+      if (parsed && parsed.tz) {
+        const tzCurrency = getCurrencyForTimezone(parsed.tz);
+        return { ...currencyInfoFromCode(tzCurrency), source: 'tz' };
+      }
+    }
+  } catch (_) {}
+  return { ...currencyInfoFromCode(DEFAULT_SHOP_CURRENCY), source: 'default' };
+}
+
+const FINANCIAL_DATA_TABLES = Object.freeze([
+  'orders',
+  'payment_transactions',
+  'payment_parts',
+  'pembelian',
+  'pembelian_bayar',
+  'akun_mutasi',
+  'biaya',
+]);
+
+async function findShopFinancialData(env, kode) {
+  const cleanKode = String(kode || '').trim().toUpperCase();
+  const counts = {};
+  const tables = [];
+  let totalRows = 0;
+  if (!cleanKode || !env || !env.DB) {
+    return { hasData: false, counts, tables, totalRows };
+  }
+  for (const tbl of FINANCIAL_DATA_TABLES) {
+    try {
+      const row = await env.DB.prepare(`SELECT COUNT(1) AS cnt FROM ${tbl} WHERE kedai = ?`).bind(cleanKode).first();
+      const cnt = Number(row && row.cnt) || 0;
+      counts[tbl] = cnt;
+      if (cnt > 0) {
+        tables.push(tbl);
+        totalRows += cnt;
+      }
+    } catch (e) {
+      const msg = String((e && e.message) || e);
+      if (!/no such table/i.test(msg)) throw e;
+      counts[tbl] = 0;
+    }
+  }
+  try {
+    const rekapRow = await d1First(env, 'settings', 'SELECT value FROM settings WHERE "key" = ? LIMIT 1', ['rekap_bulanan_' + cleanKode]);
+    if (rekapRow && rekapRow.value) {
+      const parsed = JSON.parse(String(rekapRow.value));
+      const hasEntries = (Array.isArray(parsed) && parsed.length > 0)
+        || (parsed && typeof parsed === 'object' && Object.keys(parsed).length > 0);
+      if (hasEntries) {
+        counts.rekap_bulanan = 1;
+        tables.push('rekap_bulanan');
+        totalRows += 1;
+      }
+    }
+  } catch (_) {}
+  return { hasData: tables.length > 0, counts, tables, totalRows };
+}
+
+async function checkCurrencyChangeAllowed(env, kode, nextData) {
+  const cleanKode = String(kode || '').trim().toUpperCase();
+  const next = normalizeShopCurrencySetting(nextData);
+  if (!next || !next.code) {
+    return {
+      ok: false,
+      status: 400,
+      code: 'CURRENCY_INVALID',
+      error: 'Simbol mata uang wajib diisi.',
+    };
+  }
+  const current = await getShopEffectiveCurrencyInfo(env, cleanKode);
+  if (isSameCurrencySetting(current, next)) {
+    return { ok: true, allowed: true, unchanged: true, current, next };
+  }
+  const fin = await findShopFinancialData(env, cleanKode);
+  if (fin.hasData) {
+    return {
+      ok: false,
+      status: 409,
+      code: 'CURRENCY_LOCKED',
+      error: 'Mata uang warung tidak boleh diubah karena sudah ada data keuangan (' + fin.tables.join(', ') + '). Hubungi tim dukungan untuk pembukaan kunci manual.',
+      mata_uang_lama: { code: current.code, simbol: current.simbol, sen: current.sen },
+      mata_uang_baru: { code: next.code, simbol: next.simbol, sen: next.sen },
+      penanda: fin.tables,
+      jumlah_data: fin.counts,
+    };
+  }
+  return { ok: true, allowed: true, unchanged: false, current, next };
+}
+
+async function adminUnlockAndChangeCurrency(env, { kode, simbol, sen, alasan, oleh = 'ADMIN' }) {
+  const cleanKode = String(kode || '').trim().toUpperCase();
+  const cleanAlasan = String(alasan || '').trim().slice(0, 500);
+  const cleanOleh = String(oleh || 'ADMIN').trim().slice(0, 80) || 'ADMIN';
+  if (!cleanKode) return { ok: false, status: 400, error: 'Kode warung wajib diisi.' };
+  if (!cleanAlasan) return { ok: false, status: 400, error: 'Alasan pembukaan kunci mata uang wajib diisi.' };
+  if (!env || !env.DB) return { ok: false, status: 503, error: 'Database D1 (DB) belum di-bind di environment server.' };
+
+  const next = normalizeShopCurrencySetting({ simbol, sen });
+  if (!next || !next.code) {
+    return { ok: false, status: 400, code: 'CURRENCY_INVALID', error: 'Simbol mata uang baru wajib diisi.' };
+  }
+
+  const lic = await d1First(env, 'licenses', 'SELECT id, kode_warung FROM licenses WHERE kode_warung = ? LIMIT 1', [cleanKode]);
+  if (!lic) return { ok: false, status: 404, error: 'Warung tidak ditemukan: ' + cleanKode };
+
+  const current = await getShopEffectiveCurrencyInfo(env, cleanKode);
+  const key = 'mata_uang_' + cleanKode;
+  const existing = await d1First(env, 'settings', 'SELECT id FROM settings WHERE "key" = ? LIMIT 1', [key]);
+  const now = new Date().toISOString();
+  const nextVal = JSON.stringify({ simbol: next.simbol, sen: next.sen });
+  const logId = makeRowIdSafe();
+  const dariLabel = `${current.code} (${current.simbol}, sen=${current.sen})`;
+  const keLabel = `${next.code} (${next.simbol}, sen=${next.sen})`;
+  const detailObj = {
+    siapa: cleanOleh,
+    kapan: now,
+    warung: cleanKode,
+    mata_uang_lama: { code: current.code, simbol: current.simbol, sen: current.sen },
+    mata_uang_baru: { code: next.code, simbol: next.simbol, sen: next.sen },
+    alasan: cleanAlasan,
+  };
+
+  const settingStmt = existing && existing.id
+    ? env.DB.prepare('UPDATE settings SET value = ?, updated_at = ? WHERE id = ?').bind(nextVal, now, existing.id)
+    : env.DB.prepare('INSERT INTO settings (id, "key", value, created_at, updated_at) VALUES (?, ?, ?, ?, ?)').bind(makeRowIdSafe(), key, nextVal, now, now);
+
+  const logStmt = env.DB.prepare(
+    'INSERT INTO logs (id, kedai, aksi, detail, oleh, dari, ke, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+  ).bind(
+    logId,
+    cleanKode,
+    'ADMIN_BUKA_KUNCI_MATA_UANG',
+    JSON.stringify(detailObj),
+    cleanOleh,
+    dariLabel,
+    keLabel,
+    now,
+    now
+  );
+
+  await env.DB.batch([settingStmt, logStmt]);
+
+  return {
+    ok: true,
+    status: 200,
+    kedai: cleanKode,
+    mata_uang_lama: detailObj.mata_uang_lama,
+    mata_uang_baru: detailObj.mata_uang_baru,
+    oleh: cleanOleh,
+    alasan: cleanAlasan,
+    waktu: now,
+    log_id: logId,
+  };
+}
+
 function parseCurrencyFromSettingRow(muRow) {
   if (!muRow || !muRow.value) return null;
   try {
     const parsedMu = JSON.parse(String(muRow.value));
-    if (!parsedMu || typeof parsedMu !== 'object') return null;
-    const raw = parsedMu.simbol || parsedMu.kode || parsedMu.currency || '';
-    if (!String(raw).trim()) return null;
-    return normalizeCabangCurrencyGroup(raw, parsedMu.sen);
+    return normalizeShopCurrencySetting(parsedMu);
   } catch (_) {
     return null;
   }
@@ -286,6 +476,13 @@ async function setShopNegara(env, kode, negaraRaw, { applyPreset = true } = {}) 
     return { ok: false, status: 503, error: 'Database D1 (DB) belum di-bind di environment server.' };
   }
   const preset = NEGARA_PRESETS[norm];
+  // Cek kunci mata uang SEBELUM menulis apa pun agar penolakan bersifat utuh (tidak ada perubahan sebagian).
+  if (applyPreset) {
+    const curCheck = await checkCurrencyChangeAllowed(env, cleanKode, { simbol: preset.simbol, sen: preset.sen });
+    if (!curCheck.ok) {
+      return curCheck;
+    }
+  }
   const now = new Date().toISOString();
 
   await upsertSettingJson(env, 'negara_' + cleanKode, {
@@ -427,6 +624,14 @@ export {
   normalizeNegaraKode,
   inferNegaraFromCurrency,
   getNegaraPreset,
+  normalizeShopCurrencySetting,
+  currencyInfoFromCode,
+  isSameCurrencySetting,
+  getShopEffectiveCurrencyInfo,
+  FINANCIAL_DATA_TABLES,
+  findShopFinancialData,
+  checkCurrencyChangeAllowed,
+  adminUnlockAndChangeCurrency,
   parseCurrencyFromSettingRow,
   getShopNegara,
   setShopNegara,

@@ -9,7 +9,7 @@ import {
 } from './helpers.mjs';
 import { d1All, d1First, getD1RowById } from './d1.mjs';
 import { getActorFromAuth } from './auth.mjs';
-import { getShopTimezone } from './toko.mjs';
+import { getShopTimezone, getShopCurrency } from './toko.mjs';
 import { broadcastMenuUpdates } from './menu.mjs';
 import {
   normalisasiSatuan,
@@ -66,6 +66,7 @@ async function ensureSupplierPembelianTables(env) {
       dibatalkan_oleh TEXT NOT NULL DEFAULT '',
       dibatalkan_at TEXT NOT NULL DEFAULT '',
       oleh_nama TEXT NOT NULL DEFAULT '',
+      mata_uang TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
       updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
     )`,
@@ -102,6 +103,7 @@ async function ensureSupplierPembelianTables(env) {
       dibatalkan_oleh TEXT NOT NULL DEFAULT '',
       dibatalkan_at TEXT NOT NULL DEFAULT '',
       oleh_nama TEXT NOT NULL DEFAULT '',
+      mata_uang TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
       updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
     )`,
@@ -122,6 +124,7 @@ async function ensureSupplierPembelianTables(env) {
     ['jatuh_tempo', "ALTER TABLE pembelian ADD COLUMN jatuh_tempo TEXT NOT NULL DEFAULT ''"],
     ['akun_id', "ALTER TABLE pembelian ADD COLUMN akun_id TEXT NOT NULL DEFAULT ''"],
     ['metode_bayar', "ALTER TABLE pembelian ADD COLUMN metode_bayar TEXT NOT NULL DEFAULT 'tunai'"],
+    ['mata_uang', "ALTER TABLE pembelian ADD COLUMN mata_uang TEXT NOT NULL DEFAULT ''"],
   ];
   for (const [col, sql] of alterDefs) {
     if (!existingCols.has(col)) {
@@ -263,6 +266,7 @@ function formatPembelianBayarRow(r) {
     dibatalkan_oleh: String(r.dibatalkan_oleh || ''),
     dibatalkan_at: String(r.dibatalkan_at || ''),
     oleh_nama: String(r.oleh_nama || ''),
+    mata_uang: String(r.mata_uang || ''),
     created_at: r.created_at || '',
   };
 }
@@ -308,6 +312,7 @@ function formatPembelianRow(r, items = [], pembayaran = [], todayYmd = '') {
     dibayar: dibayarSen / 100,
     sisa_sen: sisaSen,
     sisa: sisaSen / 100,
+    mata_uang: String(r.mata_uang || ''),
     status_bayar: statusBayar,
     jatuh_tempo: jatuhTempo,
     akun_id: String(r.akun_id || ''),
@@ -655,12 +660,13 @@ async function handlePembelianSimpan(env, ctx, auth, body = {}) {
   const nomor = generateNomorPembelian(tanggal, tz);
   const now = new Date().toISOString();
   const actor = getActorFromAuth(auth, 'BOS');
+  const shopCurrency = await getShopCurrency(env, auth.kode);
   const supplierNama = String(supplier.nama || '');
   const sebabText = `Pembelian ${nomor} (${supplierNama})${catatan ? ' - ' + catatan : ''}`.slice(0, 200);
 
   const stmts = [
     env.DB.prepare(
-      'INSERT INTO pembelian (id, kedai, nomor, supplier_id, supplier_nama, tanggal, total_sen, catatan, status, cara_bayar, dibayar_sen, sisa_sen, status_bayar, jatuh_tempo, akun_id, metode_bayar, alasan_batal, dibatalkan_oleh, dibatalkan_at, oleh_nama, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+      'INSERT INTO pembelian (id, kedai, nomor, supplier_id, supplier_nama, tanggal, total_sen, catatan, status, cara_bayar, dibayar_sen, sisa_sen, status_bayar, jatuh_tempo, akun_id, metode_bayar, alasan_batal, dibatalkan_oleh, dibatalkan_at, oleh_nama, mata_uang, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
     ).bind(
       notaId,
       auth.kode,
@@ -682,6 +688,7 @@ async function handlePembelianSimpan(env, ctx, auth, body = {}) {
       '',
       '',
       actor.oleh_nama,
+      shopCurrency,
       now,
       now
     ),
@@ -702,6 +709,7 @@ async function handlePembelianSimpan(env, ctx, auth, body = {}) {
         mutasiKey: `pembelian_lunas:${notaId}`,
         keterangan: `Pembelian lunas ${nomor} (${supplierNama})`.slice(0, 250),
         olehNama: actor.oleh_nama,
+        mataUang: shopCurrency,
         now,
       })
     );
@@ -712,7 +720,7 @@ async function handlePembelianSimpan(env, ctx, auth, body = {}) {
     const dpBayarId = makeRowIdSafe();
     stmts.push(
       env.DB.prepare(
-        'INSERT INTO pembelian_bayar (id, kedai, pembelian_id, tanggal, jumlah_sen, metode, akun_id, catatan, status, alasan_batal, dibatalkan_oleh, dibatalkan_at, oleh_nama, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        'INSERT INTO pembelian_bayar (id, kedai, pembelian_id, tanggal, jumlah_sen, metode, akun_id, catatan, status, alasan_batal, dibatalkan_oleh, dibatalkan_at, oleh_nama, mata_uang, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
       ).bind(
         dpBayarId,
         auth.kode,
@@ -727,6 +735,7 @@ async function handlePembelianSimpan(env, ctx, auth, body = {}) {
         '',
         '',
         actor.oleh_nama,
+        shopCurrency,
         now,
         now
       )
@@ -745,6 +754,7 @@ async function handlePembelianSimpan(env, ctx, auth, body = {}) {
           mutasiKey: `pembelian_bayar:${dpBayarId}`,
           keterangan: `Bayar awal ${nomor} (${supplierNama})`.slice(0, 250),
           olehNama: actor.oleh_nama,
+          mataUang: shopCurrency,
           now,
         })
       );
@@ -1090,15 +1100,16 @@ async function handlePembelianBayar(env, auth, body = {}) {
   const bayarId = makeRowIdSafe(body?.rowId);
   const now = new Date().toISOString();
   const actor = getActorFromAuth(auth, 'BOS');
+  const notaCurrency = String(nota.mata_uang || '').trim().toUpperCase() || await getShopCurrency(env, auth.kode);
   const nomor = String(nota.nomor || notaId);
   const supplierNama = String(nota.supplier_nama || '');
 
   const stmts = [
     env.DB.prepare(
-      'INSERT INTO pembelian_bayar (id, kedai, pembelian_id, tanggal, jumlah_sen, metode, akun_id, catatan, status, alasan_batal, dibatalkan_oleh, dibatalkan_at, oleh_nama, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+      'INSERT INTO pembelian_bayar (id, kedai, pembelian_id, tanggal, jumlah_sen, metode, akun_id, catatan, status, alasan_batal, dibatalkan_oleh, dibatalkan_at, oleh_nama, mata_uang, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
     ).bind(
       bayarId, auth.kode, notaId, tanggal, jumlahSen, metode, effAkunId, catatan,
-      'aktif', '', '', '', actor.oleh_nama, now, now
+      'aktif', '', '', '', actor.oleh_nama, notaCurrency, now, now
     ),
     env.DB.prepare(
       'UPDATE pembelian SET dibayar_sen = ?, sisa_sen = ?, status_bayar = ?, updated_at = ? WHERE id = ? AND kedai = ?'
@@ -1126,6 +1137,7 @@ async function handlePembelianBayar(env, auth, body = {}) {
         mutasiKey: `pembelian_bayar:${bayarId}`,
         keterangan: `Bayar hutang ${nomor}${supplierNama ? ' (' + supplierNama + ')' : ''}${catatan ? ' - ' + catatan : ''}`.slice(0, 250),
         olehNama: actor.oleh_nama,
+        mataUang: notaCurrency,
         now,
       })
     );

@@ -10,7 +10,7 @@ import { getOtpFromEmail, isResendConfigured, answerTelegramCallback, editTelegr
 import { PUBLIC_KATALOG_SETTINGS, maskMenuForRole, broadcastMaskedMenuEvent, broadcastMenuUpdates, applyMenuPatchForBos, getShopMenuVersion, bumpShopMenuVersion } from './worker/menu.mjs';
 import { SATUAN_BAHAN_LIST, ALASAN_KURANG_BAHAN_LIST, normalisasiAlasanKurangBahan, normalisasiSatuan, satuanSekeluarga, keBasisSatuan, dariBasisSatuan, decimalToScaledBigInt, scaledBigIntToNumber, preparePergerakanStok, prepareLogStok, formatBahanRow, hitungDetailPorsiDariRincian, hitungPorsiDariRincian, hitungModalDariRincian, hitungInfoResepMenu, hitungUlangPorsiDariBahan, buildReturOrderStokStmts, buildVerifikasiOrdersPlan, getSemakPagiCandidates } from './worker/stok.mjs';
 import { ORDER_TOTAL_TOLERANCE, ALASAN_BATAL_LIST, normalisasiAlasanBatal, isExactSen, parseOrderMetaServer, mergeOrderMetaPreservingPricing, hitungPajakDanServiceServer, computeServerOrderPricing, computeSnapshotOrderPricing, broadcastOrderUpdates, normalizeMixedPaymentParts, allocatePaymentPartsToOrders, attachPaymentPartsToOrders, parseTableGroupRow, listActiveTableGroups, dissolveEmptyTableGroups } from './worker/pesanan.mjs';
-import { BACKUP_TIMEZONE, getShopCurrency, getShopTimezone, DEFAULT_SHOP_TIMEZONE, buildTzAndCurrencyResult, resolveShopTzAndCurrency, GROW_ALLOWED_BAHASA, normalizeGrowBahasa, getShopBahasa, setShopBahasa, getShopNegara, setShopNegara } from './worker/toko.mjs';
+import { BACKUP_TIMEZONE, getShopCurrency, getShopTimezone, DEFAULT_SHOP_TIMEZONE, buildTzAndCurrencyResult, resolveShopTzAndCurrency, GROW_ALLOWED_BAHASA, normalizeGrowBahasa, getShopBahasa, setShopBahasa, getShopNegara, setShopNegara, checkCurrencyChangeAllowed, adminUnlockAndChangeCurrency } from './worker/toko.mjs';
 import { GROW_SELECT_SESSION_TTL_MS, GROW_SELECT_MAX_DEPTH, GROW_SELECT_ALLOWED_PINTU, GROW_NIGHTLY_CRON, GROW_MIN_SALES_DAYS_FOR_AI, GROW_AI_DISKON_MIN, GROW_AI_DISKON_MAX, GROW_AI_HARGA_MIN_RATIO, GROW_AI_HARGA_MAX_RATIO, ensureGrowSaranTable, ensureGrowAiTables, validateGrowAksi, parseGrowAksiSafe, formatGrowSaranRow, writeGrowSaranLog, computeGrowRingkasan, buildGrowSaranKandidat, recordGrowKeputusan, loadGrowKeputusan30Hari, insertGrowSaranCandidates, computeGrowSalesDayStats, buildGrowDemoBriefing, formatGrowBriefingRow, formatGrowMingguanRow } from './worker/grow.mjs';
 import { getGrowSelectDoors, computeGrowSelectMetrics, pickGrowSelectMostImportant, generateGrowSelectOptionsStep, generateGrowSelectActionStep, formatGrowSelectSessionResponse } from './worker/grow-select.mjs';
 import { GROW_DEMO_ALLOWED_EVENTS, getGrowAccessInfo, buildGrowLockedResponse, buildGrowShowcaseDemo, runGrowNightly } from './worker/grow-nightly.mjs';
@@ -1205,6 +1205,18 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           ringkasan,
           license: sanitizeLicense(updatedLis),
         });
+      }
+      if (path === '/api/admin/currency/unlock' && method === 'POST') {
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const kode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+        const simbol = body?.simbol ?? body?.currency ?? '';
+        const sen = body?.sen;
+        const alasan = String(body?.alasan || '').trim();
+        const oleh = String(body?.oleh || body?.admin || 'Admin').trim().slice(0, 80) || 'Admin';
+        const result = await adminUnlockAndChangeCurrency(env, { kode, simbol, sen, alasan, oleh });
+        if (!result.ok) return json(result, result.status || 400);
+        broadcastToKedai(env, ctx, kode, 'setting_changed', { keyPrefix: 'mata_uang' }, ALL_SHOP_ROLES);
+        return json(result, 200);
       }
       if (path === '/api/admin/reports/monthly' && method === 'GET') {
         const bulanParam = String(url.searchParams.get('bulan') || '').trim();
@@ -5594,9 +5606,10 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const now = new Date().toISOString();
         await ensureAkunTables(env).catch(() => {});
         const modalSnapshotVal = (menuRow && menuRow.modal !== undefined && menuRow.modal !== null && Number.isFinite(Number(menuRow.modal))) ? Number(menuRow.modal) : 0;
+        const orderCurrency = String(currencyRow || DEFAULT_SHOP_CURRENCY).trim().toUpperCase() || DEFAULT_SHOP_CURRENCY;
         const insertOrderStmt = env.DB.prepare(
-          'INSERT INTO orders (id, kedai, meja, menu, menu_id, qty, status, harga, total, harga_asli, diskon, pelayan, kasir, bayar, items, modal_snapshot, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-        ).bind(rid, auth.kode, mejaFinal, menu, menuId, qty, status, hargaStr, totalStr, hargaAsli, diskon, pelayan, kasir, bayar, items, modalSnapshotVal, now, now);
+          'INSERT INTO orders (id, kedai, meja, menu, menu_id, qty, status, harga, total, harga_asli, diskon, pelayan, kasir, bayar, items, modal_snapshot, mata_uang, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        ).bind(rid, auth.kode, mejaFinal, menu, menuId, qty, status, hargaStr, totalStr, hargaAsli, diskon, pelayan, kasir, bayar, items, modalSnapshotVal, orderCurrency, now, now);
 
         let updatedMenusFromBahan = [];
         let preloadedFromBahan = null;
@@ -5776,6 +5789,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
                 saluran: saluranInfo ? saluranInfo.channel.kode : '',
                 keterangan: `Penjualan ${meja || ''} ${menu || ''}`.trim(),
                 olehNama: String(kasir || actor.oleh_nama || auth.role || ''),
+                mataUang: orderCurrency,
                 now,
               });
               if (createSaleStmts.length) batchStmts.push(...createSaleStmts);
@@ -6684,6 +6698,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
                 saluran: String(updated.saluran || ''),
                 keterangan: `Penjualan ${updated.meja || ''} ${updated.menu || ''}`.trim(),
                 olehNama: String(updated.kasir || actorOlehStr || auth.role || ''),
+                mataUang: String(updated.mata_uang || '').trim().toUpperCase() || await getShopCurrency(env, auth.kode),
                 now,
               });
               if (saleMutStmts.length) await env.DB.batch(saleMutStmts);
@@ -7305,8 +7320,9 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           const smRow = await getD1RowById(env, 'menus', String(existing.menu_id));
           splitModalSnap = (smRow && Number.isFinite(Number(smRow.modal))) ? Number(smRow.modal) : 0;
         }
+        const splitCurrency = String(existing.mata_uang || '').trim().toUpperCase() || await getShopCurrency(env, auth.kode);
         const insSplitStmt = env.DB.prepare(
-          'INSERT INTO orders (id, kedai, meja, menu, menu_id, qty, status, harga, total, harga_asli, diskon, pelayan, kasir, bayar, items, komisi_staf_id, komisi_staf, komisi_persen, komisi_nominal, lunas_at, modal_snapshot, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+          'INSERT INTO orders (id, kedai, meja, menu, menu_id, qty, status, harga, total, harga_asli, diskon, pelayan, kasir, bayar, items, komisi_staf_id, komisi_staf, komisi_persen, komisi_nominal, lunas_at, modal_snapshot, mata_uang, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
         ).bind(
           splitRid,
           auth.kode,
@@ -7329,6 +7345,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           splitKomSnap.komisi_nominal,
           now,
           splitModalSnap !== null ? splitModalSnap : 0,
+          splitCurrency,
           now,
           now
         );
@@ -7342,6 +7359,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             paymentParts: splitMixedParts,
             keterangan: `Split ${existing.meja || ''} ${existing.menu || ''}`.trim(),
             olehNama: kasirVal || auth.role || '',
+            mataUang: splitCurrency,
             now,
           });
           splitBatch.push(...splitSaleMutStmts);
@@ -7353,7 +7371,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             const mp = splitMixedParts[pi];
             splitBatch.push(
               env.DB.prepare(
-                'INSERT INTO payment_parts (id, kedai, order_id, metode, amount_sen, payment_ref, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+                'INSERT INTO payment_parts (id, kedai, order_id, metode, amount_sen, payment_ref, mata_uang, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
               ).bind(
                 makeRowIdSafe('pp_' + splitRid.slice(0, 12) + '_' + mp.metode.toLowerCase() + '_' + pi + '_' + Date.now().toString(36)),
                 auth.kode,
@@ -7361,6 +7379,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
                 mp.metode,
                 mp.amount_sen,
                 splitPayRef,
+                splitCurrency,
                 now
               )
             );
@@ -7731,13 +7750,17 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           }
         }
 
+        const fallbackShopCurrency = await getShopCurrency(env, auth.kode);
         const batchStmts = [];
         for (const al of allocRes.allocations) {
+          const pInfo = prepared.find((x) => x.id === al.order_id);
+          const exRow = pInfo ? pInfo.existing : null;
+          const ordCurrency = String((exRow && exRow.mata_uang) || '').trim().toUpperCase() || fallbackShopCurrency;
           for (let pi = 0; pi < al.parts.length; pi++) {
             const mp = al.parts[pi];
             batchStmts.push(
               env.DB.prepare(
-                'INSERT INTO payment_parts (id, kedai, order_id, metode, amount_sen, payment_ref, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+                'INSERT INTO payment_parts (id, kedai, order_id, metode, amount_sen, payment_ref, mata_uang, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
               ).bind(
                 makeRowIdSafe('pp_' + al.order_id.slice(0, 12) + '_' + mp.metode.toLowerCase() + '_' + pi + '_' + Date.now().toString(36)),
                 auth.kode,
@@ -7745,13 +7768,12 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
                 mp.metode,
                 mp.amount_sen,
                 payRef,
+                ordCurrency,
                 now
               )
             );
           }
           try {
-            const pInfo = prepared.find((x) => x.id === al.order_id);
-            const exRow = pInfo ? pInfo.existing : null;
             const mixMutStmts = await buildOrderSaleMutasiStmts(env, {
               kedai: auth.kode,
               orderId: al.order_id,
@@ -7760,6 +7782,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
               paymentParts: al.parts,
               keterangan: `Penjualan ${exRow ? (exRow.meja || '') + ' ' + (exRow.menu || '') : al.order_id}`.trim(),
               olehNama: kasirVal || auth.role || '',
+              mataUang: ordCurrency,
               now,
             });
             batchStmts.push(...mixMutStmts);
@@ -8137,7 +8160,13 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           return json({ ok: false, error: 'Hanya BOS yang boleh mengubah pengaturan "' + keyPrefix + '".' }, 403);
         }
         const key = keyPrefix + '_' + auth.kode;
-        const value = JSON.stringify(body?.data === undefined ? null : body.data);
+        let payloadToStore = body?.data === undefined ? null : body.data;
+        if (keyPrefix === 'mata_uang') {
+          const curCheck = await checkCurrencyChangeAllowed(env, auth.kode, payloadToStore);
+          if (!curCheck.ok) return json(curCheck, curCheck.status || 409);
+          payloadToStore = { simbol: curCheck.next.simbol, sen: curCheck.next.sen };
+        }
+        const value = JSON.stringify(payloadToStore);
         const existing = await d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', [key]);
         const now = new Date().toISOString();
         if (existing) {
@@ -8938,6 +8967,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
                 bayar: 'QRIS',
                 keterangan: `Webhook QR ${wRow.meja || ''} ${wRow.menu || ''}`.trim(),
                 olehNama: 'WEBHOOK_BAYAR',
+                mataUang: String(wRow.mata_uang || '').trim().toUpperCase(),
                 now,
               });
               whMutStmts.push(...ms);

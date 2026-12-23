@@ -2,7 +2,7 @@
 import { makeRowIdSafe, formatYmdInTz, localWallTimeToUtcIso } from './helpers.mjs';
 import { d1All, d1First, getD1RowById } from './d1.mjs';
 import { getActorFromAuth } from './auth.mjs';
-import { getShopTimezone } from './toko.mjs';
+import { getShopTimezone, getShopCurrency } from './toko.mjs';
 import {
   ensureAkunTables,
   ensureDefaultAkunUang,
@@ -69,6 +69,7 @@ async function ensureKeuanganTables(env) {
       dibatalkan_oleh TEXT NOT NULL DEFAULT '',
       dibatalkan_at TEXT NOT NULL DEFAULT '',
       oleh_nama TEXT NOT NULL DEFAULT '',
+      mata_uang TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
       updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
     )`,
@@ -77,6 +78,15 @@ async function ensureKeuanganTables(env) {
   ];
   for (const sql of ddl) {
     await env.DB.prepare(sql).run();
+  }
+  try {
+    const info = await env.DB.prepare('PRAGMA table_info(biaya)').all();
+    const have = new Set(((info && info.results) || []).map((c) => String(c.name || '').toLowerCase()));
+    if (have.size && !have.has('mata_uang')) {
+      await env.DB.prepare("ALTER TABLE biaya ADD COLUMN mata_uang TEXT NOT NULL DEFAULT ''").run();
+    }
+  } catch (e) {
+    if (!/duplicate column/i.test(String((e && e.message) || e))) { /* ignore missing table */ }
   }
   _keuanganTablesReady.add(env.DB);
 }
@@ -138,6 +148,7 @@ function formatBiayaRow(r, akunNameMap = null, katNameMap = null) {
     dibatalkan_oleh: String(r.dibatalkan_oleh || ''),
     dibatalkan_at: String(r.dibatalkan_at || ''),
     oleh_nama: String(r.oleh_nama || ''),
+    mata_uang: String(r.mata_uang || ''),
     created_at: r.created_at || '',
     updated_at: r.updated_at || '',
   };
@@ -342,13 +353,14 @@ async function handleBiayaSimpan(env, auth, body = {}) {
   const biayaId = makeRowIdSafe(body?.rowId);
   const now = new Date().toISOString();
   const actor = getActorFromAuth(auth, 'BOS');
+  const shopCurrency = await getShopCurrency(env, auth.kode);
   const katNama = String(katRow.nama || katKodeRaw);
   const keteranganMut = `Biaya ${katNama}${catatan ? ' - ' + catatan : ''}`.slice(0, 250);
 
   await env.DB.batch([
     env.DB.prepare(
-      `INSERT INTO biaya (id, kedai, tanggal, kategori_kode, kategori_nama, jumlah_sen, akun_id, catatan, status, alasan_batal, dibatalkan_oleh, dibatalkan_at, oleh_nama, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'aktif', '', '', '', ?, ?, ?)`
+      `INSERT INTO biaya (id, kedai, tanggal, kategori_kode, kategori_nama, jumlah_sen, akun_id, catatan, status, alasan_batal, dibatalkan_oleh, dibatalkan_at, oleh_nama, mata_uang, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'aktif', '', '', '', ?, ?, ?, ?)`
     ).bind(
       biayaId,
       auth.kode,
@@ -359,6 +371,7 @@ async function handleBiayaSimpan(env, auth, body = {}) {
       String(akChk.row.id),
       catatan,
       actor.oleh_nama,
+      shopCurrency,
       now,
       now
     ),
@@ -374,6 +387,7 @@ async function handleBiayaSimpan(env, auth, body = {}) {
       mutasiKey: `biaya:${biayaId}`,
       keterangan: keteranganMut,
       olehNama: actor.oleh_nama,
+      mataUang: shopCurrency,
       now,
     }),
   ]);
@@ -447,11 +461,11 @@ async function handleLaporanLabaRugi(env, auth, body = {}) {
   const queryStartIso = new Date(startUtcMs).toISOString();
   const queryEndIso = new Date(endUtcMs).toISOString();
 
-  const [ordersRaw, menusRaw, biayaRaw, katRows] = await Promise.all([
+  const [ordersRaw, menusRaw, biayaRaw, katRows, shopCurrency] = await Promise.all([
     d1All(
       env,
       'orders',
-      `SELECT id, status, menu, menu_id, qty, total, bayar, modal_snapshot, created_at
+      `SELECT id, status, menu, menu_id, qty, total, bayar, modal_snapshot, mata_uang, created_at
        FROM orders
        WHERE kedai = ? AND status IN ('selesai', 'batal') AND created_at >= ? AND created_at <= ?`,
       [auth.kode, queryStartIso, queryEndIso]
@@ -460,12 +474,13 @@ async function handleLaporanLabaRugi(env, auth, body = {}) {
     d1All(
       env,
       'biaya',
-      `SELECT id, tanggal, kategori_kode, kategori_nama, jumlah_sen, status
+      `SELECT id, tanggal, kategori_kode, kategori_nama, jumlah_sen, status, mata_uang
        FROM biaya
        WHERE kedai = ? AND status = 'aktif' AND tanggal >= ? AND tanggal <= ?`,
       [auth.kode, dari, sampai]
     ),
     d1All(env, 'biaya_kategori', 'SELECT kode, nama FROM biaya_kategori WHERE kedai = ?', [auth.kode]),
+    getShopCurrency(env, auth.kode),
   ]);
 
   const menuById = new Map();
@@ -544,12 +559,31 @@ async function handleLaporanLabaRugi(env, auth, body = {}) {
   const labaBersihSen = labaKotorSen - totalBiayaSen;
   const topArr = Array.from(topMenuMap.entries()).sort((a, b) => b[1] - a[1]);
 
+  const currencySet = new Set();
+  for (const o of ordersRaw) {
+    if (!o || !o.created_at) continue;
+    const tgl = formatYmdInTz(o.created_at, tz);
+    if (tgl < dari || tgl > sampai) continue;
+    if (String(o.status || '') !== 'selesai') continue;
+    const cur = String(o.mata_uang || '').trim().toUpperCase() || shopCurrency;
+    currencySet.add(cur);
+  }
+  for (const b of biayaRaw) {
+    if (!b || String(b.status || 'aktif') !== 'aktif') continue;
+    const cur = String(b.mata_uang || '').trim().toUpperCase() || shopCurrency;
+    currencySet.add(cur);
+  }
+  const currencyList = Array.from(currencySet);
+  const reportCurrency = currencyList.length === 1 ? currencyList[0] : (currencyList[0] || shopCurrency);
+
   return {
     ok: true,
     status: 200,
     dari,
     sampai,
     zona_waktu: tz,
+    mata_uang: reportCurrency,
+    mata_uang_list: currencyList.length ? currencyList : [shopCurrency],
     penjualan_sen: penjualanSen,
     penjualan: penjualanSen / 100,
     modal_sen: modalSen,
@@ -576,14 +610,15 @@ async function handleLaporanArusKas(env, auth, body = {}) {
   if (!range.ok) return range;
   const { tz, dari, sampai } = range;
 
-  const [akunRows, mutRows] = await Promise.all([
+  const [akunRows, mutRows, shopCurrency] = await Promise.all([
     d1All(env, 'akun_uang', 'SELECT * FROM akun_uang WHERE kedai = ? ORDER BY aktif DESC, jenis ASC, is_default DESC, LOWER(nama) ASC', [auth.kode]),
     d1All(
       env,
       'akun_mutasi',
-      "SELECT akun_id, tanggal, arah, jumlah_sen, jenis FROM akun_mutasi WHERE kedai = ? AND status = 'aktif' AND tanggal <= ? ORDER BY tanggal ASC, created_at ASC, rowid ASC",
+      "SELECT akun_id, tanggal, arah, jumlah_sen, jenis, mata_uang FROM akun_mutasi WHERE kedai = ? AND status = 'aktif' AND tanggal <= ? ORDER BY tanggal ASC, created_at ASC, rowid ASC",
       [auth.kode, sampai]
     ),
+    getShopCurrency(env, auth.kode),
   ]);
 
   const byAkun = new Map();
@@ -689,12 +724,23 @@ async function handleLaporanArusKas(env, auth, body = {}) {
     };
   });
 
+  const mutCurrencySet = new Set();
+  for (const m of mutRows) {
+    const tgl = String(m.tanggal || '');
+    if (tgl < dari || tgl > sampai) continue;
+    mutCurrencySet.add(String(m.mata_uang || '').trim().toUpperCase() || shopCurrency);
+  }
+  const mutCurrencyList = Array.from(mutCurrencySet);
+  const reportCurrency = mutCurrencyList.length === 1 ? mutCurrencyList[0] : (mutCurrencyList[0] || shopCurrency);
+
   return {
     ok: true,
     status: 200,
     dari,
     sampai,
     zona_waktu: tz,
+    mata_uang: reportCurrency,
+    mata_uang_list: mutCurrencyList.length ? mutCurrencyList : [shopCurrency],
     transfer_dikecualikan: true,
     per_akun: perAkun,
     summary: {

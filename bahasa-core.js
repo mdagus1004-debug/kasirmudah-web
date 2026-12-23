@@ -517,6 +517,7 @@
 
   // ---------- SYNC SETTINGS UMUM LINTAS PERANGKAT ----------
   async function simpanSettingServer(keyPrefix, dataObj, kodeOverride){
+    window._kmLastSettingError = null;
     try{
       var kode = (kodeOverride || getKodeWarungUntukMataUang() || '').trim().toUpperCase();
       if(!kode || !keyPrefix) return false;
@@ -532,8 +533,18 @@
         headers: headers,
         body: JSON.stringify({ kode_warung: kode, keyPrefix: keyPrefix, data: dataObj })
       });
-      return r.ok;
-    }catch(e){ return false; }
+      if(!r.ok){
+        var errData = {};
+        try{ errData = await r.json(); }catch(_){}
+        window._kmLastSettingError = { status: r.status, code: errData && errData.code, error: errData && errData.error, data: errData };
+        return false;
+      }
+      return true;
+    }catch(e){
+      var ed = (e && e.data) || {};
+      window._kmLastSettingError = { status: (e && e.status) || 0, code: ed.code || (e && e.code) || '', error: ed.error || (e && e.message) || '', data: ed };
+      return false;
+    }
   }
   async function bacaSettingServer(keyPrefix, kodeOverride){
     try{
@@ -564,7 +575,15 @@
 
   // ---------- SYNC MATA UANG LINTAS PERANGKAT ----------
   async function simpanMataUangKeServer(simbol, sen){
-    return await simpanSettingServer('mata_uang', { simbol: simbol, sen: sen });
+    var ok = await simpanSettingServer('mata_uang', { simbol: simbol, sen: sen });
+    if(!ok && window._kmLastSettingError && (window._kmLastSettingError.status === 409 || window._kmLastSettingError.code === 'CURRENCY_LOCKED')){
+      var err = new Error(window._kmLastSettingError.error || 'CURRENCY_LOCKED');
+      err.status = window._kmLastSettingError.status;
+      err.code = window._kmLastSettingError.code || 'CURRENCY_LOCKED';
+      err.data = window._kmLastSettingError.data || {};
+      throw err;
+    }
+    return ok;
   }
   async function syncMataUangDariServer(kodeOverride){
     var parsed = await bacaSettingServer('mata_uang', kodeOverride);

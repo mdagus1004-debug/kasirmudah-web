@@ -42,6 +42,7 @@ const D1_COLUMN_MIGRATIONS = {
     promo_platform: 'promo_platform INTEGER NOT NULL DEFAULT 0',
     ongkir_platform: 'ongkir_platform INTEGER NOT NULL DEFAULT 0',
     diskaun_platform: 'diskaun_platform INTEGER NOT NULL DEFAULT 0',
+    mata_uang: "mata_uang TEXT NOT NULL DEFAULT ''",
     created_at: "created_at TEXT NOT NULL DEFAULT ''",
     updated_at: "updated_at TEXT NOT NULL DEFAULT ''",
   },
@@ -196,6 +197,21 @@ const D1_COLUMN_MIGRATIONS = {
     jam_masuk: "jam_masuk TEXT NOT NULL DEFAULT ''",
     jam_pulang: "jam_pulang TEXT NOT NULL DEFAULT ''",
     updated_at: "updated_at TEXT NOT NULL DEFAULT ''",
+  },
+  payment_parts: {
+    mata_uang: "mata_uang TEXT NOT NULL DEFAULT ''",
+  },
+  pembelian: {
+    mata_uang: "mata_uang TEXT NOT NULL DEFAULT ''",
+  },
+  pembelian_bayar: {
+    mata_uang: "mata_uang TEXT NOT NULL DEFAULT ''",
+  },
+  akun_mutasi: {
+    mata_uang: "mata_uang TEXT NOT NULL DEFAULT ''",
+  },
+  biaya: {
+    mata_uang: "mata_uang TEXT NOT NULL DEFAULT ''",
   },
 };
 

@@ -7366,7 +7366,16 @@ async function terapkanGantiNegaraBos(btnEl){
     }
     tampilFeedbackBos('success', msg);
   }catch(e){
-    tanganiErrorBos(e, TT('negara_gagal_simpan_lbl','Gagal simpan negara'), btn);
+    let isLocked = !!(e && (e.status === 409 || e.code === 'CURRENCY_LOCKED' || (e.data && e.data.code === 'CURRENCY_LOCKED')));
+    if(isLocked){
+      tutupKonfirmasiNegara();
+      let msgLock = TT('bos_negara_uang_terkunci','Negara tidak boleh diubah ke mata uang berbeda karena sudah ada data keuangan. Tidak ada pengaturan yang berubah. Hubungi dukungan untuk pembukaan kunci manual.');
+      if(btn) setBtnSaveError(btn, TT('bos_belum_tersimpan','Belum tersimpan, coba lagi'));
+      tampilFeedbackBos('error', msgLock);
+      alert(msgLock);
+    }else{
+      tanganiErrorBos(e, TT('negara_gagal_simpan_lbl','Gagal simpan negara'), btn);
+    }
   }finally{
     setBtnBusy(btn, false);
   }

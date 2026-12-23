@@ -1321,7 +1321,9 @@
       campur:'Mixed',
       pisah_meja:'Split Table',
       waktu:'Time',
-      byr_wajib_login_bos:'Owner session required. Please log in as Owner via masuk.html first.'
+      byr_wajib_login_bos:'Owner session required. Please log in as Owner via masuk.html first.',
+      bos_uang_terkunci:'Store currency cannot be changed because financial records already exist. Contact support for manual unlock.',
+      bos_negara_uang_terkunci:'Country cannot be changed to a different currency because financial records already exist. No settings were changed. Contact support for manual unlock.'
   };
   if(typeof window !== "undefined" && typeof window.registerBahasa === "function"){
     window.registerBahasa("en", DATA);

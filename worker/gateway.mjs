@@ -1163,6 +1163,7 @@ async function applyVerifiedGatewayEvent(env, ctx, tx, event, { nowMs = Date.now
         bayar: 'QRIS',
         keterangan: `Gateway ${tx.provider.toUpperCase()} ${row.meja || ''} ${row.menu || ''}`.trim(),
         olehNama: 'WEBHOOK_' + tx.provider.toUpperCase(),
+        mataUang: String(row.mata_uang || tx.currency || '').trim().toUpperCase(),
         now: nowIso,
       });
       saleMutStmts.push(...ms);

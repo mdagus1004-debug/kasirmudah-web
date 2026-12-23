@@ -2,7 +2,7 @@
 import { makeRowIdSafe, formatYmdInTz } from './helpers.mjs';
 import { d1All, getD1RowById } from './d1.mjs';
 import { getActorFromAuth } from './auth.mjs';
-import { getShopTimezone } from './toko.mjs';
+import { getShopTimezone, getShopCurrency } from './toko.mjs';
 
 const _akunTablesReady = new WeakSet();
 const _defaultAkunSeeded = new WeakMap();
@@ -104,17 +104,18 @@ async function ensureAkunTables(env) {
           dibatalkan_oleh TEXT NOT NULL DEFAULT '',
           dibatalkan_at TEXT NOT NULL DEFAULT '',
           oleh_nama TEXT NOT NULL DEFAULT '',
+          mata_uang TEXT NOT NULL DEFAULT '',
           created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
           updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
         )`),
         env.DB.prepare(`INSERT INTO akun_mutasi_new (
           id, kedai, akun_id, tanggal, arah, jumlah_sen, jenis, ref_jenis, ref_id,
           mutasi_key, transfer_grup_id, keterangan, status, alasan_batal,
-          dibatalkan_oleh, dibatalkan_at, oleh_nama, created_at, updated_at
+          dibatalkan_oleh, dibatalkan_at, oleh_nama, mata_uang, created_at, updated_at
         ) SELECT
           id, kedai, akun_id, tanggal, arah, jumlah_sen, jenis, ref_jenis, ref_id,
           mutasi_key, transfer_grup_id, keterangan, status, alasan_batal,
-          dibatalkan_oleh, dibatalkan_at, oleh_nama, created_at, updated_at
+          dibatalkan_oleh, dibatalkan_at, oleh_nama, '', created_at, updated_at
         FROM akun_mutasi`),
         env.DB.prepare('DROP TABLE akun_mutasi'),
         env.DB.prepare('ALTER TABLE akun_mutasi_new RENAME TO akun_mutasi'),
@@ -143,13 +144,22 @@ async function ensureAkunTables(env) {
 
   await ensureCols('orders', [
     ['modal_snapshot', 'ALTER TABLE orders ADD COLUMN modal_snapshot REAL'],
+    ['mata_uang', "ALTER TABLE orders ADD COLUMN mata_uang TEXT NOT NULL DEFAULT ''"],
   ]);
   await ensureCols('pembelian', [
     ['akun_id', "ALTER TABLE pembelian ADD COLUMN akun_id TEXT NOT NULL DEFAULT ''"],
     ['metode_bayar', "ALTER TABLE pembelian ADD COLUMN metode_bayar TEXT NOT NULL DEFAULT 'tunai'"],
+    ['mata_uang', "ALTER TABLE pembelian ADD COLUMN mata_uang TEXT NOT NULL DEFAULT ''"],
   ]);
   await ensureCols('pembelian_bayar', [
     ['akun_id', "ALTER TABLE pembelian_bayar ADD COLUMN akun_id TEXT NOT NULL DEFAULT ''"],
+    ['mata_uang', "ALTER TABLE pembelian_bayar ADD COLUMN mata_uang TEXT NOT NULL DEFAULT ''"],
+  ]);
+  await ensureCols('akun_mutasi', [
+    ['mata_uang', "ALTER TABLE akun_mutasi ADD COLUMN mata_uang TEXT NOT NULL DEFAULT ''"],
+  ]);
+  await ensureCols('payment_parts', [
+    ['mata_uang', "ALTER TABLE payment_parts ADD COLUMN mata_uang TEXT NOT NULL DEFAULT ''"],
   ]);
 
   _akunTablesReady.add(env.DB);
@@ -239,15 +249,17 @@ function prepareMutasiInsert(env, {
   transferGrupId = '',
   keterangan = '',
   olehNama = '',
+  mataUang = '',
   now = new Date().toISOString(),
 }) {
   const cleanKode = String(kedai || '').trim().toUpperCase();
   const cleanJumlah = Math.round(Number(jumlahSen) || 0);
   const rid = id || makeRowIdSafe();
+  const cleanMataUang = String(mataUang || '').trim().toUpperCase();
   return env.DB.prepare(
     `INSERT OR IGNORE INTO akun_mutasi
-      (id, kedai, akun_id, tanggal, arah, jumlah_sen, jenis, ref_jenis, ref_id, mutasi_key, transfer_grup_id, keterangan, status, alasan_batal, dibatalkan_oleh, dibatalkan_at, oleh_nama, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'aktif', '', '', '', ?, ?, ?)`
+      (id, kedai, akun_id, tanggal, arah, jumlah_sen, jenis, ref_jenis, ref_id, mutasi_key, transfer_grup_id, keterangan, status, alasan_batal, dibatalkan_oleh, dibatalkan_at, oleh_nama, mata_uang, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'aktif', '', '', '', ?, ?, ?, ?)`
   ).bind(
     rid,
     cleanKode,
@@ -262,6 +274,7 @@ function prepareMutasiInsert(env, {
     String(transferGrupId || ''),
     String(keterangan || '').slice(0, 250),
     String(olehNama || '').slice(0, 80),
+    cleanMataUang,
     now,
     now
   );
@@ -302,6 +315,7 @@ async function buildOrderSaleMutasiStmts(env, {
   tanggal = '',
   keterangan = '',
   olehNama = '',
+  mataUang = '',
   now = new Date().toISOString(),
 }) {
   const cleanKode = String(kedai || '').trim().toUpperCase();
@@ -310,6 +324,7 @@ async function buildOrderSaleMutasiStmts(env, {
   await ensureDefaultAkunUang(env, cleanKode);
 
   const tz = await getShopTimezone(env, cleanKode);
+  const effMataUang = String(mataUang || '').trim().toUpperCase() || await getShopCurrency(env, cleanKode);
   const tgl = isValidYmd(tanggal) ? tanggal : formatYmdInTz(new Date(now), tz);
   const parts = Array.isArray(paymentParts) && paymentParts.length
     ? paymentParts
@@ -344,6 +359,7 @@ async function buildOrderSaleMutasiStmts(env, {
         mutasiKey: mutKey,
         keterangan: `${ketBase} (${rawMetode})`.slice(0, 250),
         olehNama,
+        mataUang: effMataUang,
         now,
       })
     );
@@ -403,6 +419,7 @@ function formatMutasiRow(r, akunNameMap = null, saldoBerjalanSen = null) {
     dibatalkan_oleh: String(r.dibatalkan_oleh || ''),
     dibatalkan_at: String(r.dibatalkan_at || ''),
     oleh_nama: String(r.oleh_nama || ''),
+    mata_uang: String(r.mata_uang || ''),
     bisa_edit: false,
     bisa_batal_langsung: jenis === 'transfer' && String(r.status || 'aktif') === 'aktif',
     saldo_berjalan_sen: saldoBerjalanSen,
@@ -682,6 +699,7 @@ async function handleAkunTransfer(env, auth, body = {}) {
   if (jumlahSen <= 0) return { ok: false, status: 400, error: 'Jumlah transfer harus lebih dari 0.' };
 
   const tz = await getShopTimezone(env, auth.kode);
+  const shopCurrency = await getShopCurrency(env, auth.kode);
   const tanggalRaw = String(body?.tanggal || '').trim();
   const tanggal = tanggalRaw ? tanggalRaw : formatYmdInTz(new Date(), tz);
   if (!isValidYmd(tanggal)) {
@@ -711,6 +729,7 @@ async function handleAkunTransfer(env, auth, body = {}) {
       transferGrupId: grupId,
       keterangan: ketOut,
       olehNama: actor.oleh_nama,
+      mataUang: shopCurrency,
       now,
     }),
     prepareMutasiInsert(env, {
@@ -726,6 +745,7 @@ async function handleAkunTransfer(env, auth, body = {}) {
       transferGrupId: grupId,
       keterangan: ketIn,
       olehNama: actor.oleh_nama,
+      mataUang: shopCurrency,
       now,
     }),
   ]);

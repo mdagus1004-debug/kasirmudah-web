@@ -461,7 +461,7 @@ async function handleEinvoiceRekap(env, auth, body = {}) {
       'orders',
       `SELECT id, meja, menu, qty, total, bayar, status, lunas_at, created_at,
               no_struk, pajak_sen, pajak_label, pajak_persen,
-              einvoice_minta, einvoice_wajib, einvoice_pembeli_json
+              einvoice_minta, einvoice_wajib, einvoice_pembeli_json, mata_uang
        FROM orders
        WHERE kedai = ? AND status = 'selesai'
          AND COALESCE(NULLIF(lunas_at, ''), created_at) >= ?
@@ -490,6 +490,7 @@ async function handleEinvoiceRekap(env, auth, body = {}) {
         waktu: ts,
         meja: String(o.meja || ''),
         bayar: String(o.bayar || ''),
+        mata_uang: String(o.mata_uang || '').trim().toUpperCase() || currency,
         total_sen: 0,
         pajak_sen: 0,
         pajak_label: String(o.pajak_label || negaraInfo.preset.pajak_label || ''),
@@ -545,6 +546,7 @@ async function handleEinvoiceRekap(env, auth, body = {}) {
       waktu: grp.waktu,
       meja: grp.meja,
       bayar: grp.bayar,
+      mata_uang: grp.mata_uang || currency,
       total_sen: grp.total_sen,
       total: roundSen(grp.total_sen / 100),
       pajak_sen: grp.pajak_sen,
@@ -669,17 +671,18 @@ async function handleEinvoiceRekapCsv(env, auth, body = {}) {
     const p = r.pembeli || {};
     const katLabel = r.kategori === 'individual' ? 'TERPISAH_EINVOICE' : 'GABUNGAN';
     const alasanStr = r.alasan && r.alasan.length ? r.alasan.join('+').toUpperCase() : 'GABUNGAN';
+    const rowCurrency = r.mata_uang || rekap.mata_uang;
     lines.push([
       rekap.bulan,
       katLabel,
       alasanStr,
       r.no_struk,
       r.tanggal,
-      rekap.mata_uang,
-      formatAmountCsv(r.total_sen, rekap.mata_uang),
+      rowCurrency,
+      formatAmountCsv(r.total_sen, rowCurrency),
       r.pajak_label,
       r.pajak_persen,
-      formatAmountCsv(r.pajak_sen, rekap.mata_uang),
+      formatAmountCsv(r.pajak_sen, rowCurrency),
       r.bayar,
       p.nama || '',
       p.tax_id || '',
@@ -821,7 +824,7 @@ async function handleEinvoiceExportTemplateCsv(env, auth, body = {}) {
       'orders',
       `SELECT id, meja, menu, qty, total, bayar, status, lunas_at, created_at,
               no_struk, pajak_sen, pajak_label, pajak_persen,
-              einvoice_minta, einvoice_wajib, einvoice_pembeli_json
+              einvoice_minta, einvoice_wajib, einvoice_pembeli_json, mata_uang
        FROM orders
        WHERE kedai = ? AND status = 'selesai'
          AND COALESCE(NULLIF(lunas_at, ''), created_at) >= ?
@@ -857,6 +860,7 @@ async function handleEinvoiceExportTemplateCsv(env, auth, body = {}) {
         tanggal: tgl,
         waktu_lokal: formatTimeInTz(ts, tz),
         bayar: String(o.bayar || ''),
+        mata_uang: String(o.mata_uang || '').trim().toUpperCase() || currency,
         total_sen: 0,
         pajak_sen: 0,
         pajak_label: String(o.pajak_label || negaraInfo.preset.pajak_label || ''),
@@ -971,13 +975,13 @@ async function handleEinvoiceExportTemplateCsv(env, auth, body = {}) {
         '', // Kode_Barang_Jasa
         '', // Satuan_Ukur
         grp.item_count,
-        currency || 'IDR',
-        formatAmountCsv(dppSen, 'IDR'),
+        grp.mata_uang || currency || 'IDR',
+        formatAmountCsv(dppSen, grp.mata_uang || currency || 'IDR'),
         '', // DPP_Nilai_Lain
         grp.pajak_persen,
         grp.pajak_label,
-        formatAmountCsv(grp.pajak_sen, 'IDR'),
-        formatAmountCsv(grp.total_sen, 'IDR'),
+        formatAmountCsv(grp.pajak_sen, grp.mata_uang || currency || 'IDR'),
+        formatAmountCsv(grp.total_sen, grp.mata_uang || currency || 'IDR'),
         '', // PPnBM
         grp.bayar,
       ].map(csvCell).join(','));
@@ -1036,7 +1040,7 @@ async function handleEinvoiceExportTemplateCsv(env, auth, body = {}) {
         grp.waktu_lokal,
         '01',
         isIndividual ? 'INDIVIDUAL' : 'CONSOLIDATED',
-        currency || 'MYR',
+        grp.mata_uang || currency || 'MYR',
         supplierName,
         pi.my.tin || '',
         pi.my.ssm_brn || '',
@@ -1057,12 +1061,12 @@ async function handleEinvoiceExportTemplateCsv(env, auth, body = {}) {
         '', // Item_Classification_Code
         grp.ringkas_item.join('; ').slice(0, 300),
         grp.item_count,
-        grp.line_count === 1 ? formatAmountCsv(grp.single_unit_price_sen, 'MYR') : '',
-        formatAmountCsv(exclSen, 'MYR'),
+        grp.line_count === 1 ? formatAmountCsv(grp.single_unit_price_sen, grp.mata_uang || currency || 'MYR') : '',
+        formatAmountCsv(exclSen, grp.mata_uang || currency || 'MYR'),
         grp.pajak_label,
         grp.pajak_persen,
-        formatAmountCsv(grp.pajak_sen, 'MYR'),
-        formatAmountCsv(grp.total_sen, 'MYR'),
+        formatAmountCsv(grp.pajak_sen, grp.mata_uang || currency || 'MYR'),
+        formatAmountCsv(grp.total_sen, grp.mata_uang || currency || 'MYR'),
         grp.bayar,
         sub.uuid || '',
         sub.submission_uid || '',

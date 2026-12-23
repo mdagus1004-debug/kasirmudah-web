@@ -1321,7 +1321,9 @@
       campur:'Campur',
       pisah_meja:'Pisah Meja',
       waktu:'Waktu',
-      byr_wajib_login_bos:'Sesi Pemilik diperlukan. Silakan masuk sebagai Bos lewat halaman masuk.html terlebih dahulu.'
+      byr_wajib_login_bos:'Sesi Pemilik diperlukan. Silakan masuk sebagai Bos lewat halaman masuk.html terlebih dahulu.',
+      bos_uang_terkunci:'Mata uang warung tidak boleh diubah karena sudah ada data keuangan. Hubungi dukungan untuk pembukaan kunci manual.',
+      bos_negara_uang_terkunci:'Negara tidak boleh diubah ke mata uang berbeda karena sudah ada data keuangan. Tidak ada pengaturan yang berubah. Hubungi dukungan untuk pembukaan kunci manual.'
   };
   if(typeof window !== "undefined" && typeof window.registerBahasa === "function"){
     window.registerBahasa("id", DATA);
