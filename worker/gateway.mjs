@@ -1111,6 +1111,7 @@ async function applyVerifiedGatewayEvent(env, ctx, tx, event, { nowMs = Date.now
     plan = await buildVerifikasiOrdersPlan(env, whAuth, targetRows, {
       paksa: true,
       allowNegative: true,
+      isWebhookBayar: true,
       allowSoldOut: true,
       sebabPrefix: 'Webhook ' + tx.provider,
       actorOverride: { oleh_role: 'sistem', oleh_nama: 'WEBHOOK_' + tx.provider.toUpperCase() },

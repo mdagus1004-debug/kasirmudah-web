@@ -4120,7 +4120,7 @@ async function testServerSubscribeKedaiRoomLangkah2() {
 async function testClientSubscribeLangkah4() {
   // 1. Static checks: sw.js, 4 HTML files, and zero old polling timers in 4 role JS files
   const swSrc = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.ok(swSrc.includes("CACHE = 'kasirmudah-v56'"), 'sw.js wajib CACHE kasirmudah-v56');
+  assert.ok(swSrc.includes("CACHE = 'kasirmudah-v57'"), 'sw.js wajib CACHE kasirmudah-v57');
   assert.ok(swSrc.includes("'update.js?v=1'"), 'sw.js wajib precache update.js?v=1');
   assert.ok(swSrc.includes("'offline.js?v=3'"), 'sw.js wajib precache offline.js?v=3');
   assert.ok(swSrc.includes("'subscribe.js?v=3'"), 'sw.js wajib precache subscribe.js?v=3');
@@ -8378,7 +8378,7 @@ async function testMesinGrowAiPutaran6() {
   assert.ok(bosHtml.includes('style.css?v=13.2') && bosHtml.includes('bahasa-core.js?v=13.3') && bosHtml.includes('bos.js?v=13.5'), 'bos.html ?v= dinaikkan');
 
   const swJs = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.ok(swJs.includes("kasirmudah-v56") && swJs.includes("'style.css?v=13.2'") && swJs.includes("'bahasa-core.js?v=13.3'") && swJs.includes("'lang-ms.js?v=13.3'") && swJs.includes("'bos.js?v=13.5'"), 'sw.js CACHE & CORE diperbarui');
+  assert.ok(swJs.includes("kasirmudah-v57") && swJs.includes("'style.css?v=13.2'") && swJs.includes("'bahasa-core.js?v=13.3'") && swJs.includes("'lang-ms.js?v=13.3'") && swJs.includes("'bos.js?v=13.5'"), 'sw.js CACHE & CORE diperbarui');
 
   const bosWrap = setupApiCtx({ tablesData: {} });
   bosWrap.ctx.localStorage.setItem('bahasa_hp', 'id');
@@ -12363,7 +12363,7 @@ async function testVerifikasiKatalogDanStok() {
   const logPaksa = env.DB._tables.logs.find((l) => l.aksi === 'VERIFIKASI_PAKSA' && l.detail.includes('minus') && l.detail.includes('Teh Tarik'));
   assert.ok(logPaksa, '(f) Verifikasi paksa minus wajib tercatat di logs');
 
-  // (g) Menu ditandai habis saat verifikasi: pelayan ditolak, bos boleh paksa
+  // (g) Menu ditandai habis manual saat verifikasi: pelayan, kasir, maupun bos DITOLAK bahkan dengan paksa: true
   env.DB._tables.orders.push({
     id: 'vk_ord_habis', kedai: KODE, meja: 'M1', menu: 'Roti Bakar', menu_id: 'm_vk_habis',
     qty: 1, status: 'tunggu', harga: '8000', total: '8000', items: '{"g":"G-HABIS"}',
@@ -12376,17 +12376,29 @@ async function testVerifikasiKatalogDanStok() {
   assert.strictEqual(pelHabis.body.markedSoldOut, true);
   assert.strictEqual(env.DB._tables.orders.find((o) => o.id === 'vk_ord_habis').status, 'tunggu');
 
+  const kasPaksaHabis = await callWorker(worker, env, '/api/order/update', 'POST', {
+    kode_warung: KODE, id: 'vk_ord_habis', paksa: true, data: { status: 'baru', kasir: 'Kasir Ani' },
+  }, hKas);
+  assert.strictEqual(kasPaksaHabis.status, 400, '(g) Kasir tidak boleh memaksa menu ditandai habis manual');
+  assert.strictEqual(kasPaksaHabis.body.markedSoldOut, true);
+  assert.strictEqual(kasPaksaHabis.body.needConfirm, false);
+  assert.strictEqual(env.DB._tables.orders.find((o) => o.id === 'vk_ord_habis').status, 'tunggu');
+
   const bosWarnHabis = await callWorker(worker, env, '/api/order/update', 'POST', {
     kode_warung: KODE, id: 'vk_ord_habis', data: { status: 'baru' },
   }, hBos);
-  assert.strictEqual(bosWarnHabis.status, 409);
-  assert.strictEqual(bosWarnHabis.body.needConfirm, true);
+  assert.strictEqual(bosWarnHabis.status, 400, '(g) Bos wajib ditolak untuk menu ditandai habis manual');
+  assert.strictEqual(bosWarnHabis.body.markedSoldOut, true);
+  assert.strictEqual(bosWarnHabis.body.needConfirm, false);
   const bosPaksaHabis = await callWorker(worker, env, '/api/order/update', 'POST', {
     kode_warung: KODE, id: 'vk_ord_habis', paksa: true, data: { status: 'baru' },
   }, hBos);
-  assert.strictEqual(bosPaksaHabis.status, 200);
+  assert.strictEqual(bosPaksaHabis.status, 400, '(g) Bos dengan paksa: true tetap tidak boleh memaksa ditandai_habis');
+  assert.strictEqual(bosPaksaHabis.body.markedSoldOut, true);
+  assert.strictEqual(bosPaksaHabis.body.needConfirm, false);
+  assert.strictEqual(env.DB._tables.orders.find((o) => o.id === 'vk_ord_habis').status, 'tunggu');
   const logHabis = env.DB._tables.logs.find((l) => l.aksi === 'VERIFIKASI_PAKSA' && l.detail.includes('ditandai_habis') && l.detail.includes('Roti Bakar'));
-  assert.ok(logHabis, '(g) Paksa menu ditandai habis wajib tercatat di logs');
+  assert.strictEqual(logHabis, undefined, '(g) Tidak boleh ada VERIFIKASI_PAKSA untuk menu ditandai_habis manual');
 
   // (h) Tolak pesanan tunggu -> batal: tidak ada gerakan stok, tidak ada retur
   env.DB._tables.menus.find((m) => m.id === 'm_vk_porsi').stok = 5;

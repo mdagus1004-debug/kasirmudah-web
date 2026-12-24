@@ -4577,12 +4577,24 @@ async function toggleTampilSisaKatalog(menuId, checked, cbEl){
   }
 }
 async function toggleMenuHabisBos(menuId, habis, btnEl){
-  let m = db.menus.find(x => x.id === menuId); if(!m) return;
+  let m = db.menus.find(x => x.id === menuId) || (typeof stokRuangRows !== 'undefined' && Array.isArray(stokRuangRows) ? stokRuangRows.find(x => x.id === menuId) : null);
+  if(!m) return;
+  let namaMenu = m.n || m.nama || '';
   setBtnBusy(btnEl, true, '...');
   try{
-    await apiPost('/api/menu/habis', { kode_warung: KODE, menu_id: menuId, habis: !!habis });
+    let res = await apiPost('/api/menu/habis', { kode_warung: KODE, menu_id: menuId, habis: !!habis });
+    let row = res && res.row ? res.row : null;
+    if(typeof stokRuangRows !== 'undefined' && Array.isArray(stokRuangRows)){
+      let sm = stokRuangRows.find(x => x.id === menuId);
+      if(sm){
+        sm.ditandai_habis = row ? (Number(row.ditandai_habis) === 1 ? 1 : 0) : (habis ? 1 : 0);
+        sm.ditandai_habis_oleh = row ? String(row.ditandai_habis_oleh || '') : sm.ditandai_habis_oleh;
+        sm.ditandai_habis_pada = row ? String(row.ditandai_habis_pada || '') : sm.ditandai_habis_pada;
+      }
+      if(typeof renderRuangStok === 'function') renderRuangStok();
+    }
     if((await loadAll(() => { renderRakit(); hitungOmset(); }, 'menus')) === false) return;
-    tampilFeedbackBos('success', m.n + ' • ' + (habis ? TT('menu_ditandai_habis', 'Ditandai habis') : TT('buka_lagi', 'Buka lagi')));
+    tampilFeedbackBos('success', namaMenu + ' • ' + (habis ? TT('menu_ditandai_habis', 'Ditandai habis') : TT('buka_lagi', 'Buka lagi')));
   }catch(e){ tanganiErrorBos(e, TT('bos_gagal_ubah_habis','Gagal ubah status habis menu'), btnEl); }
   finally{ setBtnBusy(btnEl, false); }
 }

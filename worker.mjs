@@ -2963,7 +2963,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
-        const auth = await verifyShopSession(request, env, cleanKode, ['bos', 'dapur']);
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos', 'kasir', 'dapur']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
         const menuId = String(body?.menu_id || body?.id || '').trim();
         if (!menuId) return json({ ok: false, error: 'menu_id wajib diisi.' }, 400);
@@ -2983,7 +2983,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         }
         const oldHabis = Number(existing.ditandai_habis) === 1 ? 1 : 0;
         const now = new Date().toISOString();
-        const actor = getActorFromAuth(auth, auth.role === 'bos' ? 'BOS' : 'Dapur');
+        const actor = getActorFromAuth(auth, auth.role === 'bos' ? 'BOS' : (auth.role === 'kasir' ? 'Kasir' : 'Dapur'));
         const actorNama = String(actor.oleh_nama || auth.role.toUpperCase()).slice(0, 80);
         const actorRole = String(actor.oleh_role || auth.role).slice(0, 30);
         const aksi = nextHabis === 1 ? 'TANDAI_HABIS' : 'BUKA_HABIS';
@@ -3831,6 +3831,9 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
               aktif: m.aktif !== undefined ? (m.aktif === true || Number(m.aktif) === 1) : true,
               dari_bahan: cara === 'resep' && (rincianCountMap.get(m.id) || 0) > 0,
               jumlah_bahan: cara === 'resep' ? (rincianCountMap.get(m.id) || 0) : 0,
+              ditandai_habis: Number(m.ditandai_habis) === 1 ? 1 : 0,
+              ditandai_habis_oleh: String(m.ditandai_habis_oleh || ''),
+              ditandai_habis_pada: String(m.ditandai_habis_pada || ''),
             };
             if (cara === 'resep') {
               const info = infoMap.get(m.id);
@@ -6037,7 +6040,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         if (!menuRow) {
           return json({ ok: false, error: 'Menu tidak ditemukan di kedai ini: ' + menuId }, 404);
         }
-        if (Number(menuRow.ditandai_habis) === 1 && (auth.isKatalog || auth.role === 'pelayan')) {
+        if (Number(menuRow.ditandai_habis) === 1) {
           return json({
             ok: false,
             markedSoldOut: true,
@@ -6939,7 +6942,8 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           const plan = await buildVerifikasiOrdersPlan(env, auth, [existing], {
             paksa: allowForce && paksaFlag,
             allowNegative: allowForce,
-            allowSoldOut: allowForce,
+            // Penandaan habis manual tidak boleh dipaksa oleh verifikasi bos/kasir; hanya webhook bayar.
+            allowSoldOut: false,
             pelayanName: patch.pelayan,
             kasirName: patch.kasir,
             now,
@@ -7429,7 +7433,8 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const plan = await buildVerifikasiOrdersPlan(env, auth, targetRows, {
           paksa: allowForce && paksaFlag,
           allowNegative: allowForce,
-          allowSoldOut: allowForce,
+          // Penandaan habis manual tidak boleh dipaksa oleh verifikasi bos/kasir; hanya webhook bayar.
+          allowSoldOut: false,
           pelayanName: pelayanVal,
           kasirName: kasirVal,
           grupLabel: grupFilter || String(parseOrderMetaServer(targetRows[0].items).g || '').trim() || '',
@@ -9674,6 +9679,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           const plan = await buildVerifikasiOrdersPlan(env, whAuth, kRows, {
             paksa: true,
             allowNegative: true,
+            isWebhookBayar: true,
             allowSoldOut: true,
             sebabPrefix: 'Webhook bayar',
             actorOverride: { oleh_role: 'sistem', oleh_nama: 'WEBHOOK_BAYAR' },

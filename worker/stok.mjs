@@ -799,7 +799,7 @@ async function buildVerifikasiOrdersPlan(env, auth, orderRows, options = {}) {
 
   const now = options.now || new Date().toISOString();
   const allowNegative = Boolean(options.allowNegative);
-  const allowSoldOut = Boolean(options.allowSoldOut);
+  const allowSoldOut = Boolean(options.isWebhookBayar && options.allowSoldOut);
   const paksa = Boolean(options.paksa);
   const hideBahanInfo = Boolean(options.hideBahanInfo);
   const actor = options.actorOverride || getActorFromAuth(auth, options.pelayanName || options.kasirName || '');

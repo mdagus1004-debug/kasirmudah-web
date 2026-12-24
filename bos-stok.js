@@ -372,6 +372,8 @@ function renderRuangStok(){
         : (s <= 0
           ? `<span class="tag status-badge-err">${esc(TT('stok_habis', 'HABIS'))}</span>`
           : (s <= 5 ? `<span class="tag status-badge-wait">${esc(TT('stok_status_menipis', 'MENIPIS'))}</span>` : '')));
+    let isHabisManual = Number(m.ditandai_habis) === 1 || m.ditandai_habis === true;
+    let badgeHabisManual = isHabisManual ? `<span class="tag batal" style="font-size:10px">${esc(TT('menu_ditandai_habis', 'Ditandai habis'))}</span>` : '';
     let badgeBahan = isResep
       ? `<span class="tag stok-tag-bahan">${esc(TT('label_dari_bahan', 'Dari bahan'))}</span>`
       : (isTidak ? `<span class="tag">${esc(TT('cara_stok_tidak', 'Tidak hitung stok'))}</span>` : '');
@@ -379,6 +381,24 @@ function renderRuangStok(){
     let pembatasArr = isResep && Array.isArray(m.pembatas) ? m.pembatas.filter(Boolean) : [];
     let pembatasText = pembatasArr.length ? `${esc(TT('menu_pembatas_label', 'Pembatas'))}: <b>${esc(pembatasArr.join(', '))}</b>` : '';
     let noteParts = [];
+    if(isHabisManual){
+      let jamHabis = '';
+      if(m.ditandai_habis_pada){
+        try{
+          jamHabis = new Date(m.ditandai_habis_pada).toLocaleTimeString(typeof localeTanggalBos === 'function' ? localeTanggalBos() : 'id-ID', {
+            timeZone: typeof tzWarung === 'function' ? tzWarung() : 'Asia/Kuala_Lumpur',
+            hour: '2-digit',
+            minute: '2-digit',
+          });
+        }catch(_){
+          jamHabis = String(m.ditandai_habis_pada).slice(11, 16);
+        }
+      }
+      let metaHabis = esc(TT('menu_ditandai_habis', 'Ditandai habis'));
+      if(m.ditandai_habis_oleh) metaHabis += ' · ' + esc(TT('stok_oleh_label', 'Oleh')) + ' <b>' + esc(String(m.ditandai_habis_oleh)) + '</b>';
+      if(jamHabis) metaHabis += ' · ' + esc(jamHabis);
+      noteParts.push(metaHabis);
+    }
     if(isTidak) noteParts.push(esc(TT('cara_stok_tidak_desc', 'Selalu bisa dipesan')));
     else if(isResep) {
       noteParts.push(esc(hintText));
@@ -432,6 +452,7 @@ function renderRuangStok(){
         <div class="stok-menu-info">
           <button type="button" class="stok-menu-toggle" onclick="toggleRiwayatMenuStok('${esc(m.id)}')" title="${esc(TT('lihat_riwayat', 'Riwayat'))}">
             <span>${esc(m.nama)}</span>
+            ${badgeHabisManual}
             ${badgeBahan}
             ${badgeBerbagi}
             ${badge}
@@ -442,6 +463,7 @@ function renderRuangStok(){
           ${switchSisaRuang}
         </div>
         <div class="aksi">
+          <button type="button" class="${isHabisManual ? 'btn-primary' : 'btn-danger'}" onclick="toggleMenuHabisBos('${esc(m.id)}',${isHabisManual ? 'false' : 'true'},this)">${esc(isHabisManual ? TT('buka_lagi', 'Buka lagi') : TT('tandai_habis', 'Tandai habis'))}</button>
           <button type="button" class="btn-ghost" onclick="bukaModalTukarCara('${esc(m.id)}')">${esc(TT('tukar_cara_stok', 'Tukar cara'))}</button>
           ${isResep ? `<button type="button" class="btn-ghost" onclick="bukaSheetRincianMenu('${esc(m.id)}')">${esc(TT('tombol_rincian', 'Rincian'))}</button>` : ''}
           <button type="button" class="btn-primary" onclick="bukaSheetTambahStok('${esc(m.id)}')"${disAttr}>${esc(TT('tombol_tambah_stok', 'Tambah'))}</button>

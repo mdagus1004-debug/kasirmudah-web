@@ -269,8 +269,8 @@ await test('4. Pencarian menemukan nama staf, status, tanggal, catatan; filter t
   assert.equal(vm.runInContext('absensiDataBos.rows.length', ctx), 10);
 });
 
-await test('5. sw.js naik ke kasirmudah-v56', () => {
-  assert.ok(read('sw.js').includes("const CACHE = 'kasirmudah-v56';"), 'CACHE sw.js wajib kasirmudah-v56');
+await test('5. sw.js naik ke kasirmudah-v57', () => {
+  assert.ok(read('sw.js').includes("const CACHE = 'kasirmudah-v57';"), 'CACHE sw.js wajib kasirmudah-v57');
 });
 
 console.log(`HASIL ui-semua-3c-riwayat-absensi: ${passed}/5 lulus`);
