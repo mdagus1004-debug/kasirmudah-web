@@ -1255,12 +1255,30 @@
     }
     return getMenuVarianMap(kodeOverride);
   }
-  function getMenuVarianList(menuNama, kodeOverride){
+  function makeVarianId(){
+    return 'v_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
+  }
+  function normalisasiVarianList(raw){
+    if(typeof raw === 'string') return parseMenuVarianString(raw).map(function(v){
+      return { id: makeVarianId(), nama: v.nama, tambah: v.tambah };
+    });
+    if(!Array.isArray(raw)) return [];
+    return raw.map(function(v){
+      if(!v || typeof v !== 'object') return null;
+      var nama = String(v.nama || '').trim().slice(0, 40);
+      if(!nama) return null;
+      var num = Number(v.tambah);
+      var tambah = Number.isFinite(num) ? Math.max(0, Math.round(num * 100) / 100) : 0;
+      var id = String(v.id || '').trim().slice(0, 48) || makeVarianId();
+      return { id: id, nama: nama, tambah: tambah };
+    }).filter(Boolean);
+  }
+  function getMenuVarianList(menuId, kodeOverride){
+    var key = String(menuId || '').trim();
+    if(!key) return [];
     var map = getMenuVarianMap(kodeOverride);
-    var raw = map[menuNama];
-    if(Array.isArray(raw)) return raw;
-    if(typeof raw === 'string') return parseMenuVarianString(raw);
-    return [];
+    if(!Object.prototype.hasOwnProperty.call(map, key)) return [];
+    return normalisasiVarianList(map[key]);
   }
   function getQuickNotes(){
     var b = getBahasa();
@@ -1275,6 +1293,7 @@
   window.simpanMenuVarianKeServer = simpanMenuVarianKeServer;
   window.syncMenuVarianDariServer = syncMenuVarianDariServer;
   window.getMenuVarianList = getMenuVarianList;
+  window.makeVarianId = makeVarianId;
   window.getQuickNotes = getQuickNotes;
 
   // ---------- ORDER METADATA (CATATAN / VARIAN / TIPE / SOURCE / PAYMENT CLAIM / GRUP NOTA) ----------

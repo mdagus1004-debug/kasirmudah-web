@@ -800,14 +800,14 @@ function svgMenu(nama){
   return 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg);
 }
 function fotoMenu(m){ if(m.foto) return m.foto; return svgMenu(m.n); }
-function getVarianForMenu(menuNama){
-  return typeof window.getMenuVarianList === 'function' ? window.getMenuVarianList(menuNama, KODE) : [];
+function getVarianForMenu(menuId){
+  return typeof window.getMenuVarianList === 'function' ? window.getMenuVarianList(menuId, KODE) : [];
 }
 function renderDetailVarian(m){
   let wrap = document.getElementById('dVarianWrap');
   let listEl = document.getElementById('dVarianList');
   if(!wrap || !listEl) return;
-  let vars = getVarianForMenu(m.n);
+  let vars = getVarianForMenu(m.id);
   if(!vars.length){ wrap.style.display = 'none'; listEl.innerHTML = ''; return; }
   if(detailVarianIdx >= vars.length) detailVarianIdx = 0;
   wrap.style.display = 'block';
@@ -817,7 +817,7 @@ function pilihDetailVarian(vi){
   detailVarianIdx = vi;
   if(detailIndex >= 0 && menus[detailIndex]){
     let m = menus[detailIndex];
-    let vars = getVarianForMenu(m.n);
+    let vars = getVarianForMenu(m.id);
     let extra = (vars[vi] && vars[vi].tambah) ? Number(vars[vi].tambah) : 0;
     let h = hargaAkhir(m) + extra;
     document.getElementById('dHarga').innerHTML = FM(h) + (m.diskon > 0 ? ' <span class="coret">' + FM(m.h + extra) + '</span> -' + m.diskon + '%' : '');
@@ -832,7 +832,7 @@ function bukaDetail(i){
   df.src = fotoMenu(m);
   df.onerror = function(){ this.onerror = null; this.src = svgMenu(m.n); };
   document.getElementById('dNama').innerText=m.n;
-  let vars = getVarianForMenu(m.n);
+  let vars = getVarianForMenu(m.id);
   let extra = (vars[0] && vars[0].tambah) ? Number(vars[0].tambah) : 0;
   let h=hargaAkhir(m) + extra;
   document.getElementById('dHarga').innerHTML=FM(h)+(m.diskon>0?' <span class="coret">'+FM(m.h + extra)+'</span> -'+m.diskon+'%':'');
@@ -854,7 +854,7 @@ function tutupDetail(){ document.getElementById('modalDetail').classList.remove(
 function pesanDariDetail(){
   if(detailIndex < 0) return;
   let m = menus[detailIndex];
-  let vars = getVarianForMenu(m.n);
+  let vars = getVarianForMenu(m.id);
   let chosen = vars[detailVarianIdx] || null;
   tambahQrCart(detailIndex, chosen);
   tutupDetail();
@@ -869,7 +869,7 @@ function tambahQrCart(idx, chosenVarian){
   if(!selfOrderAktif) return;
   if((pengaturan.status_buka || 'Buka') !== 'Buka'){ tampilToastMenu('error', TT('status_tutup','Tutup')); return; }
   let m = menus[idx]; if(!m || isMenuHabis(m)){ tampilToastMenu('error', TT('pesan_habis_pelanggan','Maaf, menu ini sedang habis.')); return; }
-  let vars = getVarianForMenu(m.n);
+  let vars = getVarianForMenu(m.id);
   if(vars.length && !chosenVarian){
     bukaDetail(idx);
     return;
@@ -1219,7 +1219,7 @@ function renderMenu(){
   document.getElementById('gridMenu').innerHTML=list.map(m=>{
     let idx=menus.indexOf(m); let h=hargaAkhir(m);
     let habis=isMenuHabis(m);
-    let vars = getVarianForMenu(m.n);
+    let vars = getVarianForMenu(m.id);
     let btnHtml = selfOrderAktif ? `<button class="btn-pesan-kartu" ${(!bolehOrder || habis)?'disabled':''} onclick="event.stopPropagation();tambahQrCart(${idx})">${habis?TT('stok_habis','Habis'):(vars.length ? TT('pilih','Pilih') : TT('tambah_menu','+ Pesan'))}</button>` : '';
     let sisaBadge = (!habis && typeof m.stok === 'number' && m.stok > 0) ? (' · ' + TT('tinggal_sisa','Tinggal') + ' ' + m.stok) : '';
     let metaLine = (habis?TT('stok_habis','Habis'):TT('stok_ada','Ada')) + sisaBadge + (m.d ? ' · ' + esc(m.d) : '') + (vars.length ? ' · ' + vars.length + ' ' + TT('opt_label','opt') : '') + (m.laris ? ' · ⭐ ' + TT('urut_laris','Laris') : '');

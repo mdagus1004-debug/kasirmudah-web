@@ -569,6 +569,11 @@
             </div>
           </div>
 
+          <div id="menuFormModeBanner" class="menu-mode-banner hidden" role="status">
+            <span id="menuFormModeText"></span>
+            <button type="button" class="btn-ghost menu-mode-cancel-btn" id="btnBatalEditMenu" onclick="batalEditMenu()" data-i18n="batal_edit_btn">Batal</button>
+          </div>
+
           <div class="menu-form-layout">
             <div class="menu-preview-col">
               <div class="menu-preview-label" data-i18n="menu_pratinjau_lbl">Pratinjau katalog</div>
@@ -647,6 +652,7 @@
                     </span>
                   </label>
                 </div>
+                <div id="menuCaraStokHint" class="menu-cara-hint hidden" role="status"></div>
               </div>
 
               <div id="wrapStokPorsi" class="menu-row-2">
@@ -695,9 +701,13 @@
                       <input id="inMenuGambar" data-i18n-ph="gambar_url_ph" placeholder="URL Gambar (opsional)">
                     </div>
                   </div>
-                  <div class="menu-field">
-                    <label for="inMenuVarian" data-i18n="varian_label">Varian / Topping (opsional)</label>
-                    <input id="inMenuVarian" data-i18n-ph="varian_placeholder" placeholder="mis: Biasa:0, Pedas:0, Jumbo:+5000">
+                  <div id="wrapMenuVarianBuilder" class="varian-builder">
+                    <div class="resep-builder-head">
+                      <b data-i18n="varian_label">Varian / Topping (opsional)</b>
+                      <button type="button" class="btn-ghost resep-add-btn" id="btnTambahBarisVarian" onclick="tambahBarisVarianMenu()" data-i18n="varian_tambah_btn">+ Tambah Varian</button>
+                    </div>
+                    <div id="varianRowsWrap" class="resep-rows-wrap"></div>
+                    <div id="varianErrorMsg" class="resep-error-msg hidden" role="alert"></div>
                   </div>
                   <div id="wrapTampilSisaKatalog" class="menu-field">
                     <label class="menu-check-row" for="inMenuTampilSisa">

@@ -319,10 +319,12 @@ async function applyMenuPatchForBos(env, ctx, auth, menuId, patch, opts = {}) {
 function parseMenuVarianListServer(raw) {
   if (Array.isArray(raw)) {
     return raw
-      .map((v) => ({
-        nama: String(v && v.nama || '').trim().slice(0, 40),
-        tambah: Math.max(0, roundSen(v && v.tambah)),
-      }))
+      .map((v) => {
+        const nama = String(v && v.nama || '').trim().slice(0, 40);
+        const tambah = Math.max(0, roundSen(v && v.tambah));
+        const idRaw = String(v && v.id || '').trim().slice(0, 48);
+        return idRaw ? { id: idRaw, nama, tambah } : { nama, tambah };
+      })
       .filter((v) => v.nama);
   }
   if (typeof raw !== 'string') return [];

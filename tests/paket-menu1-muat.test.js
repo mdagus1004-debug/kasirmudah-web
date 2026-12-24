@@ -362,7 +362,7 @@ await test('2. API boot independen jalan paralel, renderMenu menunggu mata uang/
   // Sekarang selesaikan mata_uang, pajak, dan menu_opsi
   gates.mata_uang.resolve(okJson({ ok: true, data: { simbol: 'Rp', sen: '0' } }));
   gates.pajak.resolve(okJson({ ok: true, data: { mode: 'id', pajakPersen: 10, servicePersen: 0, termasukPajak: false } }));
-  gates.menu_opsi.resolve(okJson({ ok: true, data: { 'Nasi Goreng': [{ nama: 'Pedas', tambah: 2000 }] } }));
+  gates.menu_opsi.resolve(okJson({ ok: true, data: { m1: [{ id: 'v_pedas', nama: 'Pedas', tambah: 2000 }] } }));
   await env.flush(15);
 
   // Sesudah semua selesai: skeleton hilang, isiMenu tampil, harga pertama sudah format Rupiah Rp25.000 & varian terdeteksi

@@ -1461,7 +1461,24 @@
       bahan_minus_tindak:'NEEDS ACTION',
       menu_bahan_kurang_badge:'LOW INGREDIENTS',
       bahan_kurang_tetap_pesan:'Low ingredients (still orderable)',
-      peringatan_bahan_kurang_lanjut:'Ingredient stock is low, but the recipe order is still accepted. Please update ingredient stock.'
+      peringatan_bahan_kurang_lanjut:'Ingredient stock is low, but the recipe order is still accepted. Please update ingredient stock.',
+      duplikat_btn:'Duplicate',
+      salinan_label:'Copy',
+      menu_mode_edit_lbl:'Editing menu:',
+      menu_mode_duplikat_lbl:'Copying menu — check name and tap Add Menu',
+      batal_edit_btn:'Cancel',
+      simpan_perubahan_btn:'Save Changes',
+      varian_tambah_btn:'+ Add Variant',
+      varian_nama_lbl:'Variant name',
+      varian_nama_ph:'e.g. Regular, Spicy, Jumbo',
+      varian_harga_tambah_lbl:'Extra price',
+      varian_kosong_hint:'No variants yet. Tap + Add Variant to add options or toppings.',
+      varian_nama_wajib:'Variant name is required.',
+      varian_harga_invalid:'Variant extra price cannot be negative.',
+      varian_nama_dobel:'Variant names must be unique.',
+      tukar_cara_akibat_ke_resep:'Old portion stock is not carried over. Fill in the recipe below before saving.',
+      tukar_cara_akibat_ke_porsi:'The old recipe will be deleted after saving. Enter portion stock below.',
+      tukar_cara_akibat_ke_tidak:'Stock and recipe will no longer be used. Menu is always orderable.'
   };
   if(typeof window !== "undefined" && typeof window.registerBahasa === "function"){
     window.registerBahasa("en", DATA);

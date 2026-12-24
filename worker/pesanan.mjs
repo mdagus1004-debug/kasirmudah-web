@@ -80,7 +80,8 @@ function computeServerOrderPricing({ menuRow, qty, itemsStr, meja, pajakCfg, men
   const meta = parseOrderMetaServer(itemsStr);
   let extraHarga = 0;
   if (meta.v && menuOpsiMap && typeof menuOpsiMap === 'object') {
-    const rawList = menuOpsiMap[menuRow && menuRow.nama] ?? menuOpsiMap[menuRow && menuRow.id];
+    const menuKey = menuRow && menuRow.id ? String(menuRow.id) : '';
+    const rawList = menuKey ? menuOpsiMap[menuKey] : undefined;
     const list = parseMenuVarianListServer(rawList);
     const wanted = meta.v.toLowerCase();
     const matched = list.find((item) => item.nama.toLowerCase() === wanted);

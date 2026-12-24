@@ -4120,7 +4120,7 @@ async function testServerSubscribeKedaiRoomLangkah2() {
 async function testClientSubscribeLangkah4() {
   // 1. Static checks: sw.js, 4 HTML files, and zero old polling timers in 4 role JS files
   const swSrc = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.ok(swSrc.includes("CACHE = 'kasirmudah-v57'"), 'sw.js wajib CACHE kasirmudah-v57');
+  assert.ok(swSrc.includes("CACHE = 'kasirmudah-v58'"), 'sw.js wajib CACHE kasirmudah-v58');
   assert.ok(swSrc.includes("'update.js?v=1'"), 'sw.js wajib precache update.js?v=1');
   assert.ok(swSrc.includes("'offline.js?v=3'"), 'sw.js wajib precache offline.js?v=3');
   assert.ok(swSrc.includes("'subscribe.js?v=3'"), 'sw.js wajib precache subscribe.js?v=3');
@@ -8378,7 +8378,7 @@ async function testMesinGrowAiPutaran6() {
   assert.ok(bosHtml.includes('style.css?v=13.2') && bosHtml.includes('bahasa-core.js?v=13.3') && bosHtml.includes('bos.js?v=13.5'), 'bos.html ?v= dinaikkan');
 
   const swJs = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.ok(swJs.includes("kasirmudah-v57") && swJs.includes("'style.css?v=13.2'") && swJs.includes("'bahasa-core.js?v=13.3'") && swJs.includes("'lang-ms.js?v=13.3'") && swJs.includes("'bos.js?v=13.5'"), 'sw.js CACHE & CORE diperbarui');
+  assert.ok(swJs.includes("kasirmudah-v58") && swJs.includes("'style.css?v=13.2'") && swJs.includes("'bahasa-core.js?v=13.3'") && swJs.includes("'lang-ms.js?v=13.3'") && swJs.includes("'bos.js?v=13.5'"), 'sw.js CACHE & CORE diperbarui');
 
   const bosWrap = setupApiCtx({ tablesData: {} });
   bosWrap.ctx.localStorage.setItem('bahasa_hp', 'id');
@@ -9148,7 +9148,7 @@ async function testPaket1PerbaikanListC() {
         {
           id: 'set_p1_opsi',
           key: 'menu_opsi_' + KODE,
-          value: JSON.stringify({ 'Ayam Penyet': [{ nama: 'Jumbo', tambah: 3 }, { nama: 'Biasa', tambah: 0 }] }),
+          value: JSON.stringify({ mn_p1_disc: [{ id: 'v_jumbo', nama: 'Jumbo', tambah: 3 }, { id: 'v_biasa', nama: 'Biasa', tambah: 0 }] }),
           created_at: nowIso,
           updated_at: nowIso,
         },
@@ -9245,7 +9245,7 @@ async function testPaket1PerbaikanListC() {
     itemsStr: JSON.stringify({ v: 'Jumbo', tip: 'takeaway' }),
     meja: 'Take Away',
     pajakCfg: { mode: 'ms', pajakPersen: 6, servicePersen: 10, termasukPajak: false, serviceHanyaDineIn: true },
-    menuOpsiMap: { 'Ayam Penyet': [{ nama: 'Jumbo', tambah: 3 }] },
+    menuOpsiMap: { mn_p1_disc: [{ id: 'v_jumbo', nama: 'Jumbo', tambah: 3 }] },
     currency: 'MYR',
   });
   assert.strictEqual(taPricing.serviceNilai, 0);
@@ -11817,8 +11817,8 @@ async function testTahap4TukarCaraDanSemakPagi() {
   assert.strictEqual(tukarC.status, 200);
   assert.strictEqual(tukarC.body.cara_stok, 'porsi');
   assert.strictEqual(tukarC.body.stok_baru, 20);
-  // Rincian lama Mie Ayam tetap tersimpan di rincian_menu
-  assert.strictEqual(env.DB._tables.rincian_menu.filter((r) => r.menu_id === 'm_t4_resep').length, 1);
+  // PAKET-C: rincian lama Mie Ayam dihapus setelah tukar resep -> porsi
+  assert.strictEqual(env.DB._tables.rincian_menu.filter((r) => r.menu_id === 'm_t4_resep').length, 0);
 
   const ordC = await callWorker(worker, env, '/api/order/create', 'POST', {
     kode_warung: KODE_JKT, rowId: 'ord_t4_c',
@@ -11829,15 +11829,13 @@ async function testTahap4TukarCaraDanSemakPagi() {
   assert.strictEqual(env.DB._tables.bahan.find((b) => b.id === 'b_t4_mie').stok, 1000, 'Bahan tidak boleh berkurang sesudah tukar ke porsi');
   assert.ok(env.DB._tables.logs.some((l) => l.aksi === 'TUKAR_CARA_STOK' && l.dari === 'resep' && l.ke === 'porsi' && l.oleh && l.created_at));
 
-  // (p) Tukar balik resep -> porsi -> resep: rincian lama masih ada & tukar balik berhasil (plus uji UI bos.js)
+  // (p) Tukar balik resep -> porsi -> resep: rincian lama sudah terhapus, tukar balik dengan rincian baru berhasil
   const rOldList = await callWorker(worker, env, '/api/rincian/list', 'POST', { menu_id: 'm_t4_resep' }, hBos);
   assert.strictEqual(rOldList.status, 200);
-  assert.strictEqual(rOldList.body.rows.length, 1);
-  assert.strictEqual(rOldList.body.rows[0].bahan_id, 'b_t4_mie');
-  assert.strictEqual(rOldList.body.rows[0].qty, 100);
+  assert.strictEqual(rOldList.body.rows.length, 0);
   const tukarBalik = await callWorker(worker, env, '/api/menu/tukar-cara', 'POST', {
     menu_id: 'm_t4_resep', cara_stok_baru: 'resep',
-    rincian: rOldList.body.rows.map((r) => ({ bahan_id: r.bahan_id, qty: r.qty, satuan: r.satuan })),
+    rincian: [{ bahan_id: 'b_t4_mie', qty: 100, satuan: 'gram' }],
   }, hBos);
   assert.strictEqual(tukarBalik.status, 200);
   assert.strictEqual(tukarBalik.body.cara_stok, 'resep');

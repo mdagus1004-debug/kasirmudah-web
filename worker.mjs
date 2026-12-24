@@ -3158,6 +3158,18 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           env.DB.prepare('DELETE FROM rincian_menu WHERE kedai = ? AND menu_id = ?').bind(auth.kode, id),
           env.DB.prepare('DELETE FROM menus WHERE id = ?').bind(id),
         ]);
+        try {
+          const opsiKey = 'menu_opsi_' + auth.kode;
+          const opsiRow = await d1First(env, 'settings', 'SELECT id, value FROM settings WHERE "key" = ? LIMIT 1', [opsiKey]);
+          if (opsiRow && opsiRow.value) {
+            const parsedOpsi = JSON.parse(String(opsiRow.value));
+            if (parsedOpsi && typeof parsedOpsi === 'object' && Object.prototype.hasOwnProperty.call(parsedOpsi, id)) {
+              delete parsedOpsi[id];
+              const nowDel = new Date().toISOString();
+              await d1Run(env, 'UPDATE settings SET value = ?, updated_at = ? WHERE "key" = ?', [JSON.stringify(parsedOpsi), nowDel, opsiKey]);
+            }
+          }
+        } catch (_) {}
         const versiMenu = await bumpShopMenuVersion(env, auth.kode);
         broadcastToKedai(env, ctx, auth.kode, 'menu_deleted', { id, versi_menu: versiMenu }, ALL_SHOP_ROLES);
         return json({ ok: true, versi_menu: versiMenu });
@@ -3295,6 +3307,26 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           env.DB.prepare("DELETE FROM rincian_menu WHERE kedai = ? AND menu_id LIKE 'contoh_%'").bind(auth.kode),
           env.DB.prepare("DELETE FROM menus WHERE kedai = ? AND id LIKE 'contoh_%'").bind(auth.kode),
         ]);
+        try {
+          const opsiKey = 'menu_opsi_' + auth.kode;
+          const opsiRow = await d1First(env, 'settings', 'SELECT id, value FROM settings WHERE "key" = ? LIMIT 1', [opsiKey]);
+          if (opsiRow && opsiRow.value) {
+            const parsedOpsi = JSON.parse(String(opsiRow.value));
+            if (parsedOpsi && typeof parsedOpsi === 'object') {
+              let changed = false;
+              for (const rowContoh of existingContoh) {
+                if (rowContoh && rowContoh.id && Object.prototype.hasOwnProperty.call(parsedOpsi, rowContoh.id)) {
+                  delete parsedOpsi[rowContoh.id];
+                  changed = true;
+                }
+              }
+              if (changed) {
+                const nowDel = new Date().toISOString();
+                await d1Run(env, 'UPDATE settings SET value = ?, updated_at = ? WHERE "key" = ?', [JSON.stringify(parsedOpsi), nowDel, opsiKey]);
+              }
+            }
+          }
+        } catch (_) {}
         const versiMenu = await bumpShopMenuVersion(env, auth.kode);
         broadcastToKedai(env, ctx, auth.kode, 'menu_deleted', { contoh: true, deleted: existingContoh.length, versi_menu: versiMenu }, ALL_SHOP_ROLES);
         return json({ ok: true, deleted: existingContoh.length, versi_menu: versiMenu });
@@ -3390,14 +3422,15 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
                 .bind('resep', 0, now, menuId, auth.kode)
             );
           }
-          const logDetail = (menuRow.nama || menuId) + ' • tukar porsi→resep • stok porsi diabaikan=' + stokDiabaikan
+          const logDetail = (menuRow.nama || menuId) + ' • tukar ' + caraLama + '→resep'
+            + (caraLama === 'porsi' ? ' • stok porsi diabaikan=' + stokDiabaikan : '')
             + ' • rincian=' + cleanItems.length + ' bahan • oleh ' + actorNama + ' (' + actorRole + ') • ' + now;
           stmts.push(prepareLogStok(env, {
             kedai: auth.kode,
             aksi: 'TUKAR_CARA_STOK',
             detail: logDetail,
             oleh: olehStr,
-            dari: 'porsi',
+            dari: caraLama,
             ke: 'resep',
             now,
           }));
@@ -3430,7 +3463,11 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         }
 
         if (caraBaru === 'tidak') {
-          const stmts = [
+          const stmts = [];
+          if (caraLama === 'resep') {
+            stmts.push(env.DB.prepare('DELETE FROM rincian_menu WHERE kedai = ? AND menu_id = ?').bind(auth.kode, menuId));
+          }
+          stmts.push(
             env.DB.prepare('UPDATE menus SET cara_stok = ?, tampil_sisa_katalog = ?, updated_at = ? WHERE id = ? AND kedai = ?')
               .bind('tidak', 0, now, menuId, auth.kode),
             prepareLogStok(env, {
@@ -3442,7 +3479,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
               ke: 'tidak',
               now,
             }),
-          ];
+          );
           await env.DB.batch(stmts);
           const [updatedRow, versiMenu] = await Promise.all([
             getD1RowById(env, 'menus', menuId),
@@ -3469,8 +3506,12 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         }
         const stokAwalInt = Math.floor(stokAwalNum);
         const stokSebelum = Number(menuRow.stok) || 0;
-        // Rincian lama di rincian_menu dibiarkan utuh agar tukar balik nanti form terisi.
-        const stmts = [
+        // PAKET-C: saat beralih resep -> porsi, rincian resep lama dihapus setelah bos menyimpan.
+        const stmts = [];
+        if (caraLama === 'resep') {
+          stmts.push(env.DB.prepare('DELETE FROM rincian_menu WHERE kedai = ? AND menu_id = ?').bind(auth.kode, menuId));
+        }
+        stmts.push(
           env.DB.prepare('UPDATE menus SET cara_stok = ?, stok = ?, tampil_sisa_katalog = ?, updated_at = ? WHERE id = ? AND kedai = ?')
             .bind('porsi', stokAwalInt, 0, now, menuId, auth.kode),
           preparePergerakanStok(env, {
@@ -3480,7 +3521,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             qty: stokAwalInt - stokSebelum,
             stokSebelum,
             stokSesudah: stokAwalInt,
-            sebab: 'Tukar cara resep→porsi (stok awal ' + stokAwalInt + ')',
+            sebab: 'Tukar cara ' + caraLama + '→porsi (stok awal ' + stokAwalInt + ')',
             refJenis: 'tukar_cara',
             refId: menuId,
             olehRole: actorRole,
@@ -3490,13 +3531,13 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           prepareLogStok(env, {
             kedai: auth.kode,
             aksi: 'TUKAR_CARA_STOK',
-            detail: (menuRow.nama || menuId) + ' • tukar resep→porsi • stok porsi awal=' + stokAwalInt + ' • oleh ' + actorNama + ' (' + actorRole + ') • ' + now,
+            detail: (menuRow.nama || menuId) + ' • tukar ' + caraLama + '→porsi • stok porsi awal=' + stokAwalInt + (caraLama === 'resep' ? ' • rincian lama dihapus' : '') + ' • oleh ' + actorNama + ' (' + actorRole + ') • ' + now,
             oleh: olehStr,
-            dari: 'resep',
+            dari: caraLama,
             ke: 'porsi',
             now,
           }),
-        ];
+        );
         await env.DB.batch(stmts);
         const [updatedRow, versiMenu] = await Promise.all([
           getD1RowById(env, 'menus', menuId),

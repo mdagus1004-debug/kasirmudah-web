@@ -795,8 +795,8 @@ function pilihTipeOrder(t){
   simpanCartLokal();
   renderPelayan();
 }
-function getVarianForMenuPelayan(nama){
-  return typeof window.getMenuVarianList === 'function' ? window.getMenuVarianList(nama, KODE) : [];
+function getVarianForMenuPelayan(menuId){
+  return typeof window.getMenuVarianList === 'function' ? window.getMenuVarianList(menuId, KODE) : [];
 }
 function bukaVarianPelayan(m, vars){
   let title = document.getElementById('varianModalTitle');
@@ -815,7 +815,7 @@ function tutupVarianPelayan(){
 }
 function tambahVarianPelayan(id, vi){
   let m = db.menus.find(x => x.id === id); if(!m) return;
-  let vars = getVarianForMenuPelayan(m.n);
+  let vars = getVarianForMenuPelayan(m.id);
   let vObj = vars[vi] || { nama: '', tambah: 0 };
   tutupVarianPelayan();
   tambahKeranjang(id, vObj);
@@ -827,7 +827,7 @@ function tambahKeranjang(id, chosenVarian){
   let isResep = m.cara_stok === 'resep';
   let sisaAwal = stokSisa(m.n);
   if(!isResep && sisaAwal <= 0){ setMsgPelayan(m.n + ' ' + TT('stok_habis','HABIS!') + ' 0.', true); return; }
-  let vars = getVarianForMenuPelayan(m.n);
+  let vars = getVarianForMenuPelayan(m.id);
   if(vars.length && !chosenVarian){
     bukaVarianPelayan(m, vars);
     return;
@@ -1148,7 +1148,7 @@ function renderPelayan(){
     let isTidak = m.cara_stok === 'tidak';
     let habis = (!isResep && !isUnlimited && sisa <= 0) || !!m.ditandai_habis;
     let bahanKurang = isResep && !isUnlimited && (Boolean(m.bahan_kurang) || sisa <= 0) && !m.ditandai_habis;
-    let vars = getVarianForMenuPelayan(m.n);
+    let vars = getVarianForMenuPelayan(m.id);
     let imgSrc = getMenuImg(m.n);
     let fallbackSrc = defaultMenuSvg(m.n);
     let habisManualBadge = m.ditandai_habis ? ` <span class="tag batal" style="font-size:10px">${esc(TT('menu_ditandai_habis','Ditandai habis'))}</span>` : '';

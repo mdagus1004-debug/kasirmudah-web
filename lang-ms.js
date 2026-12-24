@@ -1461,7 +1461,24 @@
       bahan_minus_tindak:'PERLU TINDAKAN',
       menu_bahan_kurang_badge:'BAHAN KURANG',
       bahan_kurang_tetap_pesan:'Bahan kurang (tetap boleh dipesan)',
-      peringatan_bahan_kurang_lanjut:'Stok bahan tidak cukup, tetapi pesanan resipi tetap diterima. Sila kemas kini stok bahan.'
+      peringatan_bahan_kurang_lanjut:'Stok bahan tidak cukup, tetapi pesanan resipi tetap diterima. Sila kemas kini stok bahan.',
+      duplikat_btn:'Salin',
+      salinan_label:'Salinan',
+      menu_mode_edit_lbl:'Sedang menyunting menu:',
+      menu_mode_duplikat_lbl:'Menyalin menu — semak nama dan tekan Tambah Menu',
+      batal_edit_btn:'Batal',
+      simpan_perubahan_btn:'Simpan Perubahan',
+      varian_tambah_btn:'+ Tambah Varian',
+      varian_nama_lbl:'Nama varian',
+      varian_nama_ph:'Cth: Biasa, Pedas, Jumbo',
+      varian_harga_tambah_lbl:'Harga tambahan',
+      varian_kosong_hint:'Tiada varian lagi. Tekan + Tambah Varian untuk menambah pilihan atau topping.',
+      varian_nama_wajib:'Nama varian wajib diisi.',
+      varian_harga_invalid:'Harga tambahan varian tidak boleh negatif.',
+      varian_nama_dobel:'Nama varian tidak boleh sama.',
+      tukar_cara_akibat_ke_resep:'Stok hidangan lama tidak dibawa ke mod bahan. Isi resipi di bawah sebelum menyimpan.',
+      tukar_cara_akibat_ke_porsi:'Resipi lama akan dipadam selepas anda menyimpan. Isi stok hidangan di bawah.',
+      tukar_cara_akibat_ke_tidak:'Stok dan resipi tidak lagi digunakan untuk menu ini. Menu sentiasa boleh dipesan.'
   };
   if(typeof window !== "undefined" && typeof window.registerBahasa === "function"){
     window.registerBahasa("ms", DATA);
