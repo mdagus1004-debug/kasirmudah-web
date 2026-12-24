@@ -2489,4 +2489,58 @@ body.auth-page #pesan.err{color:var(--danger);font-weight:600}
   }
 }
 
+/* =========================================================
+   DAPUR MOBILE FIRST SCREEN (<=719px only; tablet & laptop unchanged)
+   ========================================================= */
+@media(max-width:719px){
+  #dapurContent > .card:first-child{
+    padding:9px 10px;
+    margin-bottom:8px;
+  }
+  #txtDapur{
+    display:none;
+  }
+  #listDapurBtn:empty{
+    display:none;
+  }
+  .kds-stations{
+    margin-bottom:6px;
+  }
+  .kds-stations button{
+    min-height:40px;
+    padding:6px 12px;
+  }
+  .kds-summary{
+    margin-bottom:6px;
+  }
+  .kds-grid{
+    gap:8px;
+  }
+  .kds-ticket{
+    padding:10px 11px;
+    gap:8px;
+  }
+  .kds-ticket:not(.is-masak):not(.is-batal){
+    order:0;
+  }
+  .kds-ticket.is-masak{
+    order:1;
+    border-color:var(--warn-line);
+    border-left:4px solid #f59e0b;
+    background:var(--warn-bg);
+  }
+  .kds-ticket.is-batal{
+    order:2;
+  }
+  #panelMenuDapur > summary{
+    min-height:40px;
+    display:flex;
+    align-items:center;
+  }
+  #listMenuDapur button,
+  #btnBukaKurangBahanDapur{
+    min-height:40px!important;
+  }
+}
+
 
