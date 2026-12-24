@@ -36,12 +36,61 @@ const SATUAN_INFO = {
   potong: { keluarga: 'potong', faktor: 1, basis: 'potong' },
   biji: { keluarga: 'biji', faktor: 1, basis: 'biji' },
 };
+const SATUAN_SINONIM = {
+  g: 'gram',
+  gr: 'gram',
+  gram: 'gram',
+  grams: 'gram',
+  kg: 'kilo',
+  kilo: 'kilo',
+  kilogram: 'kilo',
+  kgs: 'kilo',
+  ml: 'ml',
+  mililiter: 'ml',
+  milliliter: 'ml',
+  l: 'liter',
+  ltr: 'liter',
+  liter: 'liter',
+  litre: 'liter',
+  liters: 'liter',
+  pc: 'pcs',
+  pcs: 'pcs',
+  piece: 'pcs',
+  pieces: 'pcs',
+  ptg: 'potong',
+  potong: 'potong',
+  biji: 'biji',
+  butir: 'biji',
+  bj: 'biji',
+};
 const BASIS_SCALE_DIGITS = 6;
 const BASIS_SCALE_BIGINT = 1000000n;
 
-function normalisasiSatuan(raw) {
+function normCaraStok(raw) {
   const s = String(raw ?? '').trim().toLowerCase();
-  return Object.prototype.hasOwnProperty.call(SATUAN_INFO, s) ? s : '';
+  if (s === 'resep' || s === 'tidak') return s;
+  return 'porsi';
+}
+
+function isStokBahanKosong(v) {
+  if (v === null || v === undefined) return true;
+  if (typeof v === 'string' && v.trim() === '') return true;
+  return !Number.isFinite(Number(v));
+}
+
+function parseNullableStokBahan(v) {
+  return isStokBahanKosong(v) ? null : roundQty(v);
+}
+
+function normalisasiSatuan(raw) {
+  const s = String(raw ?? '').trim().toLowerCase().replace(/\s+/g, ' ').slice(0, 30);
+  if (!s) return '';
+  return Object.prototype.hasOwnProperty.call(SATUAN_SINONIM, s) ? SATUAN_SINONIM[s] : s;
+}
+
+function isSatuanKnown(raw) {
+  const s = normalisasiSatuan(raw);
+  return Boolean(s && Object.prototype.hasOwnProperty.call(SATUAN_INFO, s));
 }
 
 function isSatuanValid(raw) {
@@ -50,19 +99,26 @@ function isSatuanValid(raw) {
 
 function getKeluargaSatuan(raw) {
   const s = normalisasiSatuan(raw);
-  return s ? SATUAN_INFO[s].keluarga : '';
+  return (s && Object.prototype.hasOwnProperty.call(SATUAN_INFO, s)) ? SATUAN_INFO[s].keluarga : '';
 }
 
 function getSatuanSekeluarga(raw) {
-  const kel = getKeluargaSatuan(raw);
-  if (!kel) return [];
+  const s = normalisasiSatuan(raw);
+  if (!s) return [];
+  const kel = getKeluargaSatuan(s);
+  if (!kel) return [s];
   return SATUAN_BAHAN_LIST.filter((u) => SATUAN_INFO[u].keluarga === kel);
 }
 
 function satuanSekeluarga(satA, satB) {
-  const kelA = getKeluargaSatuan(satA);
-  const kelB = getKeluargaSatuan(satB);
-  return Boolean(kelA && kelB && kelA === kelB);
+  const a = normalisasiSatuan(satA);
+  const b = normalisasiSatuan(satB);
+  if (!a || !b) return false;
+  const kelA = getKeluargaSatuan(a);
+  const kelB = getKeluargaSatuan(b);
+  if (kelA && kelB) return kelA === kelB;
+  if (!kelA && !kelB) return a === b;
+  return false;
 }
 
 function decimalToScaledBigInt(val) {
@@ -95,7 +151,7 @@ function scaledBigIntToNumber(bi, extraFactor = 1) {
 
 function keBasisSatuan(qty, satuan) {
   const norm = normalisasiSatuan(satuan);
-  if (!norm) return null;
+  if (!norm || !Object.prototype.hasOwnProperty.call(SATUAN_INFO, norm)) return null;
   const scaled = decimalToScaledBigInt(qty);
   if (scaled === null) return null;
   return scaled * BigInt(SATUAN_INFO[norm].faktor);
@@ -103,7 +159,7 @@ function keBasisSatuan(qty, satuan) {
 
 function dariBasisSatuan(basisVal, satuan) {
   const norm = normalisasiSatuan(satuan);
-  if (!norm) return null;
+  if (!norm || !Object.prototype.hasOwnProperty.call(SATUAN_INFO, norm)) return null;
   return scaledBigIntToNumber(BigInt(basisVal), SATUAN_INFO[norm].faktor);
 }
 
@@ -111,6 +167,9 @@ function konversiSatuan(qty, dariSatuan, keSatuan) {
   const d = normalisasiSatuan(dariSatuan);
   const k = normalisasiSatuan(keSatuan);
   if (!d || !k || !satuanSekeluarga(d, k)) return null;
+  if (!Object.prototype.hasOwnProperty.call(SATUAN_INFO, d) || !Object.prototype.hasOwnProperty.call(SATUAN_INFO, k)) {
+    return d === k ? roundQty(qty) : null;
+  }
   const basis = keBasisSatuan(qty, d);
   if (basis === null) return null;
   return dariBasisSatuan(basis, k);
@@ -141,8 +200,8 @@ function preparePergerakanStok(env, {
     bahanId,
     jenis,
     Number(qty),
-    Number(stokSebelum),
-    Number(stokSesudah),
+    (stokSebelum === null || stokSebelum === undefined || stokSebelum === '') ? null : Number(stokSebelum),
+    (stokSesudah === null || stokSesudah === undefined || stokSesudah === '') ? null : Number(stokSesudah),
     String(sebab || '').slice(0, 200),
     String(refJenis || '').slice(0, 40),
     String(refId || '').slice(0, 64),
@@ -160,7 +219,7 @@ function formatBahanRow(b) {
     $id: id,
     nama: String(b.nama || ''),
     satuan: String(b.satuan || ''),
-    stok: roundQty(b.stok),
+    stok: parseNullableStokBahan(b.stok),
     harga_beli: (b.harga_beli === null || b.harga_beli === undefined || b.harga_beli === '') ? null : roundQty(b.harga_beli),
     created_at: b.created_at || b.$createdAt || '',
     updated_at: b.updated_at || b.$updatedAt || '',
@@ -172,9 +231,15 @@ function hitungDetailPorsiDariRincian(rincianRows, bahanById) {
   let minPorsi = Infinity;
   let pembatas = [];
   let pembatasIds = [];
+  let adaTracked = false;
   for (const r of rincianRows) {
     const bId = r.bahan_id;
     const b = bahanById instanceof Map ? bahanById.get(bId) : (bahanById && bahanById[bId]);
+    // Bahan berstok kosong (NULL) hanya untuk modal — tidak mengunci menu & bukan pembatas
+    if (b && isStokBahanKosong(b.stok)) {
+      continue;
+    }
+    adaTracked = true;
     const namaBahan = b ? String(b.nama || bId) : String(bId || '');
     const qtyPerPorsi = Number(r.qty);
     let porsi = 0;
@@ -183,13 +248,13 @@ function hitungDetailPorsiDariRincian(rincianRows, bahanById) {
       if (Number.isFinite(stokNum) && stokNum > 0) {
         const bSat = normalisasiSatuan(b.satuan);
         const rSat = normalisasiSatuan(r.satuan) || bSat;
-        if (bSat && rSat && satuanSekeluarga(bSat, rSat)) {
+        if (bSat && rSat && isSatuanKnown(bSat) && isSatuanKnown(rSat) && satuanSekeluarga(bSat, rSat)) {
           const stokBasis = keBasisSatuan(stokNum, bSat);
           const needBasis = keBasisSatuan(qtyPerPorsi, rSat);
           if (stokBasis !== null && needBasis !== null && needBasis > 0n && stokBasis > 0n) {
             porsi = Number(stokBasis / needBasis);
           }
-        } else if (!bSat && !rSat) {
+        } else if ((!bSat && !rSat) || (bSat && rSat && bSat === rSat)) {
           const stokScaled = decimalToScaledBigInt(stokNum);
           const needScaled = decimalToScaledBigInt(qtyPerPorsi);
           if (stokScaled !== null && needScaled !== null && needScaled > 0n && stokScaled > 0n) {
@@ -208,6 +273,9 @@ function hitungDetailPorsiDariRincian(rincianRows, bahanById) {
         pembatasIds.push(bId);
       }
     }
+  }
+  if (!adaTracked) {
+    return { porsi: null, pembatas: [], pembatasIds: [] };
   }
   const safePorsi = Number.isFinite(minPorsi) ? Math.max(0, minPorsi) : 0;
   pembatas = Array.from(new Set(pembatas.filter(Boolean))).sort((a, b) => a.localeCompare(b));
@@ -339,7 +407,7 @@ function hitungInfoResepMenu(allMenus, allRincian, allBahan) {
     sharedNames.sort((a, b) => a.localeCompare(b));
     infoByMenuId.set(m.id, {
       dari_bahan: true,
-      cukup_porsi: detail ? detail.porsi : 0,
+      cukup_porsi: detail ? detail.porsi : null,
       pembatas: detail ? detail.pembatas : [],
       pembatas_ids: detail ? detail.pembatasIds : [],
       berbagi: sharedNames.length > 0,
@@ -369,9 +437,10 @@ async function prepareHitungUlangPorsiMenu(env, kedai, menuIds, now, stokOverrid
 
   const bahanMap = new Map();
   for (const b of allBahan) {
-    const stokVal = (stokOverrideByBahanId && stokOverrideByBahanId.has(b.id))
-      ? roundQty(stokOverrideByBahanId.get(b.id))
-      : roundQty(b.stok);
+    const rawOverride = (stokOverrideByBahanId && stokOverrideByBahanId.has(b.id))
+      ? stokOverrideByBahanId.get(b.id)
+      : b.stok;
+    const stokVal = parseNullableStokBahan(rawOverride);
     const hasHargaOverride = Boolean(hargaOverrideByBahanId && hargaOverrideByBahanId.has(b.id));
     const hargaVal = hasHargaOverride ? hargaOverrideByBahanId.get(b.id) : b.harga_beli;
     bahanMap.set(b.id, { ...b, stok: stokVal, harga_beli: hargaVal });
@@ -469,7 +538,11 @@ async function buildReturOrderStokStmts(env, auth, existing, orderId, primaryStm
   const actor = getActorFromAuth(auth);
   const rincianRows = await d1All(env, 'rincian_menu', 'SELECT * FROM rincian_menu WHERE kedai = ? AND menu_id = ?', [auth.kode, menuId]);
 
-  const isResepMode = String(menuRow.cara_stok || '').trim().toLowerCase() === 'resep';
+  const caraMenu = normCaraStok(menuRow.cara_stok);
+  if (caraMenu === 'tidak') {
+    return { didRetur: false, isBahan: false, stmts: [primaryStmt], updatedMenus: [] };
+  }
+  const isResepMode = caraMenu === 'resep';
   if (!isResepMode) {
     const stokSebelum = Number(menuRow.stok) || 0;
     const stokSesudah = stokSebelum + orderQty;
@@ -518,12 +591,14 @@ async function buildReturOrderStokStmts(env, auth, existing, orderId, primaryStm
   for (const r of rincianRows) {
     const b = bahanMap.get(r.bahan_id);
     if (!b) continue;
+    // Retur ke bahan berstok kosong (NULL) tidak boleh mengubahnya jadi angka
+    if (!overrideMap.has(b.id) && isStokBahanKosong(b.stok)) continue;
     const before = overrideMap.has(b.id) ? overrideMap.get(b.id) : roundQty(b.stok);
     const bSat = normalisasiSatuan(b.satuan);
     const rSat = normalisasiSatuan(r.satuan) || bSat;
     let retQty = 0;
     let after = before;
-    if (bSat && rSat && satuanSekeluarga(bSat, rSat)) {
+    if (bSat && rSat && isSatuanKnown(bSat) && isSatuanKnown(rSat) && satuanSekeluarga(bSat, rSat)) {
       const needBasis = keBasisSatuan(r.qty, rSat);
       const beforeBasis = keBasisSatuan(before, bSat);
       if (needBasis !== null && beforeBasis !== null && needBasis > 0n) {
@@ -531,7 +606,7 @@ async function buildReturOrderStokStmts(env, auth, existing, orderId, primaryStm
         retQty = dariBasisSatuan(retBasis, bSat);
         after = dariBasisSatuan(beforeBasis + retBasis, bSat);
       }
-    } else {
+    } else if ((!bSat && !rSat) || (bSat && rSat && bSat === rSat)) {
       const rScaled = decimalToScaledBigInt(r.qty);
       const bScaled = decimalToScaledBigInt(before);
       if (rScaled !== null && bScaled !== null && rScaled > 0n) {
@@ -565,27 +640,32 @@ async function buildReturOrderStokStmts(env, auth, existing, orderId, primaryStm
       })
     );
   }
+  if (!touchedBahanIds.length) {
+    return { didRetur: false, isBahan: true, stmts: [primaryStmt], updatedMenus: [] };
+  }
   const recalc = await hitungUlangPorsiDariBahan(env, auth.kode, touchedBahanIds, now, overrideMap, { allBahan });
   stmts.push(...recalc.stmts);
-  const menuStokSebelum = hitungPorsiDariRincian(rincianRows, bahanMap) ?? 0;
+  const menuStokSebelum = hitungPorsiDariRincian(rincianRows, bahanMap);
   const menuStokSesudah = recalc.porsiByMenuId.has(menuId) ? recalc.porsiByMenuId.get(menuId) : menuStokSebelum;
-  stmts.push(
-    preparePergerakanStok(env, {
-      kedai: auth.kode,
-      menuId,
-      bahanId: null,
-      jenis: 'retur',
-      qty: orderQty,
-      stokSebelum: menuStokSebelum,
-      stokSesudah: menuStokSesudah,
-      sebab,
-      refJenis: 'order',
-      refId: orderId,
-      olehRole: actor.oleh_role,
-      olehNama: actor.oleh_nama,
-      now,
-    })
-  );
+  if (menuStokSebelum !== null || menuStokSesudah !== null) {
+    stmts.push(
+      preparePergerakanStok(env, {
+        kedai: auth.kode,
+        menuId,
+        bahanId: null,
+        jenis: 'retur',
+        qty: orderQty,
+        stokSebelum: menuStokSebelum,
+        stokSesudah: menuStokSesudah,
+        sebab,
+        refJenis: 'order',
+        refId: orderId,
+        olehRole: actor.oleh_role,
+        olehNama: actor.oleh_nama,
+        now,
+      })
+    );
+  }
   return { didRetur: true, isBahan: true, stmts, updatedMenus: recalc.updatedMenus, preloaded: recalc.preloaded };
 }
 
@@ -601,7 +681,7 @@ function getSemakPagiCandidates(allMenus, allBahan, todayYmd, tz, formatYmdFn) {
     if (!m) continue;
     const id = m.id || m.$id || '';
     const nama = String(m.nama || id);
-    const cara = String(m.cara_stok || '').trim().toLowerCase() === 'resep' ? 'resep' : 'porsi';
+    const cara = normCaraStok(m.cara_stok);
     const ditandaiHabis = Number(m.ditandai_habis) === 1;
     const stokNum = Number(m.stok) || 0;
     const ditandaiPada = String(m.ditandai_habis_pada || '').trim();
@@ -648,7 +728,7 @@ function getSemakPagiCandidates(allMenus, allBahan, todayYmd, tz, formatYmdFn) {
   }
 
   for (const b of bahan) {
-    if (!b) continue;
+    if (!b || isStokBahanKosong(b.stok)) continue;
     const stokNum = roundQty(b.stok);
     if (stokNum < 0) {
       bahanMinus.push({
@@ -749,13 +829,17 @@ async function buildVerifikasiOrdersPlan(env, auth, orderRows, options = {}) {
   }
   const remBahanTrack = new Map();
   for (const b of allBahan) {
+    if (isStokBahanKosong(b.stok)) {
+      remBahanTrack.set(b.id, { mode: 'kosong', sat: normalisasiSatuan(b.satuan), val: null, curReal: null });
+      continue;
+    }
     const bSat = normalisasiSatuan(b.satuan);
-    if (bSat) {
+    if (bSat && isSatuanKnown(bSat)) {
       const bi = keBasisSatuan(b.stok, bSat);
       remBahanTrack.set(b.id, { mode: 'basis', sat: bSat, val: bi !== null ? bi : 0n, curReal: roundQty(b.stok) });
     } else {
       const sc = decimalToScaledBigInt(b.stok);
-      remBahanTrack.set(b.id, { mode: 'scaled', sat: '', val: sc !== null ? sc : 0n, curReal: roundQty(b.stok) });
+      remBahanTrack.set(b.id, { mode: 'scaled', sat: bSat, val: sc !== null ? sc : 0n, curReal: roundQty(b.stok) });
     }
   }
 
@@ -802,7 +886,11 @@ async function buildVerifikasiOrdersPlan(env, auth, orderRows, options = {}) {
       });
     }
 
-    const isResepMode = String(menuRow.cara_stok || '').trim().toLowerCase() === 'resep';
+    const caraMenu = normCaraStok(menuRow.cara_stok);
+    if (caraMenu === 'tidak') {
+      continue;
+    }
+    const isResepMode = caraMenu === 'resep';
     if (!isResepMode) {
       const stokSebelum = remMenuStok.get(menuId) ?? 0;
       const stokSesudah = stokSebelum - qty;
@@ -862,9 +950,9 @@ async function buildVerifikasiOrdersPlan(env, auth, orderRows, options = {}) {
       const workingBahanMapBefore = new Map();
       for (const b of allBahan) {
         const tr = remBahanTrack.get(b.id);
-        workingBahanMapBefore.set(b.id, { ...b, stok: tr ? tr.curReal : roundQty(b.stok) });
+        workingBahanMapBefore.set(b.id, { ...b, stok: tr ? tr.curReal : parseNullableStokBahan(b.stok) });
       }
-      const menuPorsiSebelum = hitungPorsiDariRincian(rRows, workingBahanMapBefore) ?? 0;
+      const menuPorsiSebelum = hitungPorsiDariRincian(rRows, workingBahanMapBefore);
 
       for (const r of rRows) {
         const b = bahanMap.get(r.bahan_id);
@@ -882,6 +970,10 @@ async function buildVerifikasiOrdersPlan(env, auth, orderRows, options = {}) {
             detail: `bahan "${r.bahan_id}" tidak ditemukan atau qty tidak valid`,
             habis: true,
           });
+          continue;
+        }
+        // Bahan berstok kosong (NULL) hanya untuk modal — tidak dicek & tidak dipotong
+        if (tr.mode === 'kosong') {
           continue;
         }
         const availReal = tr.curReal;
@@ -927,8 +1019,8 @@ async function buildVerifikasiOrdersPlan(env, auth, orderRows, options = {}) {
           tr.val = afterBasis;
           tr.curReal = afterReal;
         } else {
-          const rSat = normalisasiSatuan(r.satuan);
-          if (rSat) {
+          const rSat = normalisasiSatuan(r.satuan) || tr.sat;
+          if ((tr.sat && rSat !== tr.sat) || (!tr.sat && rSat)) {
             hasFatal = true;
             masalah.push({
               order_id: orderId,
@@ -975,11 +1067,11 @@ async function buildVerifikasiOrdersPlan(env, auth, orderRows, options = {}) {
             bahan_nama: String(b.nama || b.id),
             satuan: String(b.satuan || ''),
             diminta: qty,
-            tersedia: menuPorsiSebelum,
+            tersedia: menuPorsiSebelum ?? 0,
             tersedia_bahan: Math.max(0, availReal),
             butuh_bahan: needReal,
             alasan: 'stok_kurang',
-            habis: menuPorsiSebelum <= 0,
+            habis: (menuPorsiSebelum ?? 0) <= 0,
           });
         }
         touchedBahanIds.add(b.id);
@@ -1005,26 +1097,28 @@ async function buildVerifikasiOrdersPlan(env, auth, orderRows, options = {}) {
       const workingBahanMapAfter = new Map();
       for (const b of allBahan) {
         const tr = remBahanTrack.get(b.id);
-        workingBahanMapAfter.set(b.id, { ...b, stok: tr ? tr.curReal : roundQty(b.stok) });
+        workingBahanMapAfter.set(b.id, { ...b, stok: tr ? tr.curReal : parseNullableStokBahan(b.stok) });
       }
-      const menuPorsiSesudah = hitungPorsiDariRincian(rRows, workingBahanMapAfter) ?? 0;
-      stmts.push(
-        preparePergerakanStok(env, {
-          kedai: auth.kode,
-          menuId,
-          bahanId: null,
-          jenis: 'jual',
-          qty: -qty,
-          stokSebelum: menuPorsiSebelum,
-          stokSesudah: menuPorsiSesudah,
-          sebab: `${sebabPrefix} ${meja} (tunggu->baru)`,
-          refJenis: 'order',
-          refId: orderId,
-          olehRole: actorRole,
-          olehNama: actorNama,
-          now,
-        })
-      );
+      const menuPorsiSesudah = hitungPorsiDariRincian(rRows, workingBahanMapAfter);
+      if (menuPorsiSebelum !== null || menuPorsiSesudah !== null) {
+        stmts.push(
+          preparePergerakanStok(env, {
+            kedai: auth.kode,
+            menuId,
+            bahanId: null,
+            jenis: 'jual',
+            qty: -qty,
+            stokSebelum: menuPorsiSebelum,
+            stokSesudah: menuPorsiSesudah,
+            sebab: `${sebabPrefix} ${meja} (tunggu->baru)`,
+            refJenis: 'order',
+            refId: orderId,
+            olehRole: actorRole,
+            olehNama: actorNama,
+            now,
+          })
+        );
+      }
     }
   }
 
@@ -1136,9 +1230,14 @@ async function buildVerifikasiOrdersPlan(env, auth, orderRows, options = {}) {
 export {
   SATUAN_BAHAN_LIST,
   SATUAN_INFO,
+  SATUAN_SINONIM,
   ALASAN_KURANG_BAHAN_LIST,
+  normCaraStok,
+  isStokBahanKosong,
+  parseNullableStokBahan,
   normalisasiAlasanKurangBahan,
   normalisasiSatuan,
+  isSatuanKnown,
   isSatuanValid,
   getKeluargaSatuan,
   getSatuanSekeluarga,

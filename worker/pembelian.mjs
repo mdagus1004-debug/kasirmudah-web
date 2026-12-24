@@ -12,7 +12,10 @@ import { getActorFromAuth } from './auth.mjs';
 import { getShopTimezone, getShopCurrency } from './toko.mjs';
 import { broadcastMenuUpdates } from './menu.mjs';
 import {
+  isStokBahanKosong,
+  parseNullableStokBahan,
   normalisasiSatuan,
+  isSatuanKnown,
   keBasisSatuan,
   dariBasisSatuan,
   decimalToScaledBigInt,
@@ -82,7 +85,7 @@ async function ensureSupplierPembelianTables(env) {
       qty REAL NOT NULL,
       harga_satuan REAL NOT NULL,
       subtotal_sen INTEGER NOT NULL DEFAULT 0,
-      stok_sebelum REAL NOT NULL DEFAULT 0,
+      stok_sebelum REAL,
       stok_sesudah REAL NOT NULL DEFAULT 0,
       harga_beli_sebelum REAL,
       harga_beli_sesudah REAL NOT NULL,
@@ -161,7 +164,7 @@ function addQtyExact(a, b, satuan) {
   const numA = roundQty(a);
   const numB = roundQty(b);
   const sat = normalisasiSatuan(satuan);
-  if (sat) {
+  if (sat && isSatuanKnown(sat)) {
     const ba = keBasisSatuan(numA, sat);
     const bb = keBasisSatuan(numB, sat);
     if (ba !== null && bb !== null) return dariBasisSatuan(ba + bb, sat);
@@ -176,7 +179,7 @@ function subQtyExact(a, b, satuan) {
   const numA = roundQty(a);
   const numB = roundQty(b);
   const sat = normalisasiSatuan(satuan);
-  if (sat) {
+  if (sat && isSatuanKnown(sat)) {
     const ba = keBasisSatuan(numA, sat);
     const bb = keBasisSatuan(numB, sat);
     if (ba !== null && bb !== null) return dariBasisSatuan(ba - bb, sat);
@@ -240,7 +243,7 @@ function formatPembelianItemRow(r) {
     harga_satuan: roundQty(r.harga_satuan),
     subtotal_sen: subtotalSen,
     subtotal: subtotalSen / 100,
-    stok_sebelum: roundQty(r.stok_sebelum),
+    stok_sebelum: parseNullableStokBahan(r.stok_sebelum),
     stok_sesudah: roundQty(r.stok_sesudah),
     harga_beli_sebelum: normalizeNullableHarga(r.harga_beli_sebelum),
     harga_beli_sesudah: roundQty(r.harga_beli_sesudah),
@@ -576,10 +579,11 @@ async function handlePembelianSimpan(env, ctx, auth, body = {}) {
     }
     seenBahan.add(bahanId);
 
-    const stokSebelum = roundQty(bahan.stok);
-    const stokSesudah = addQtyExact(stokSebelum, qty, bahan.satuan);
+    const stokSebelumKosong = isStokBahanKosong(bahan.stok);
+    const stokSebelum = stokSebelumKosong ? null : roundQty(bahan.stok);
+    const stokSesudah = stokSebelumKosong ? qty : addQtyExact(stokSebelum, qty, bahan.satuan);
     const hargaSebelum = normalizeNullableHarga(bahan.harga_beli);
-    const hargaSesudah = hitungHargaRataTertimbang(stokSebelum, hargaSebelum, qty, hargaSatuan);
+    const hargaSesudah = hitungHargaRataTertimbang(stokSebelumKosong ? 0 : stokSebelum, hargaSebelum, qty, hargaSatuan);
     const subtotalSen = Math.round(qty * hargaSatuan * 100);
     totalSen += subtotalSen;
 
@@ -924,8 +928,9 @@ async function handlePembelianBatal(env, ctx, auth, body = {}) {
     if (!bahan) continue;
 
     const qty = roundQty(item.qty);
-    const curStok = roundQty(bahan.stok);
-    const nextStok = subQtyExact(curStok, qty, bahan.satuan);
+    const curStokKosong = isStokBahanKosong(bahan.stok);
+    const curStok = curStokKosong ? null : roundQty(bahan.stok);
+    const wasNullBefore = isStokBahanKosong(item.stok_sebelum);
     const itemHargaSebelum = normalizeNullableHarga(item.harga_beli_sebelum);
 
     // Check if there are any later active purchase items for this ingredient
@@ -946,13 +951,23 @@ async function handlePembelianBatal(env, ctx, auth, body = {}) {
     ).all();
     const laterRows = (laterRes && Array.isArray(laterRes.results)) ? laterRes.results : [];
 
+    const nextStok = (wasNullBefore && laterRows.length === 0)
+      ? null
+      : (curStokKosong ? null : subQtyExact(curStok, qty, bahan.satuan));
+
     let nextHarga = itemHargaSebelum;
     if (laterRows.length > 0) {
       let rollingHarga = itemHargaSebelum;
-      for (const lr of laterRows) {
-        const effStokBeforeRaw = subQtyExact(roundQty(lr.stok_sebelum), qty, bahan.satuan);
-        const effStokBefore = effStokBeforeRaw > 0 ? effStokBeforeRaw : 0;
-        const effStokAfter = addQtyExact(effStokBeforeRaw, roundQty(lr.qty), bahan.satuan);
+      for (let li = 0; li < laterRows.length; li++) {
+        const lr = laterRows[li];
+        const lrWasNull = wasNullBefore && li === 0;
+        const effStokBeforeRaw = lrWasNull
+          ? null
+          : subQtyExact(isStokBahanKosong(lr.stok_sebelum) ? 0 : roundQty(lr.stok_sebelum), qty, bahan.satuan);
+        const effStokBefore = (effStokBeforeRaw !== null && effStokBeforeRaw > 0) ? effStokBeforeRaw : 0;
+        const effStokAfter = lrWasNull
+          ? roundQty(lr.qty)
+          : addQtyExact(effStokBeforeRaw, roundQty(lr.qty), bahan.satuan);
         const newHargaAfter = hitungHargaRataTertimbang(effStokBefore, rollingHarga, roundQty(lr.qty), roundQty(lr.harga_satuan));
         stmts.push(
           env.DB.prepare(

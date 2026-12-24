@@ -1429,7 +1429,7 @@
       margin_rugi_detail:'Loss',
       margin_impas_detail:'Break-even',
       resep_builder_judul:'Recipe per serving',
-      resep_note_stok_opsional:'Leave ingredient stock blank if used for cost only. Enter 0 when out of stock. Note: in the current stock database, new ingredients with blank stock are stored as 0 and may lock waiter/catalog orders until restocked in the Stock tab.',
+      resep_note_stok_opsional:'Leave ingredient stock blank if used for cost only (does not lock the menu). Enter 0 when out of stock to lock the menu.',
       resep_harga_belum_ada:'no price set',
       resep_bahan_terpakai:'Using existing ingredient',
       resep_harga_per:'Price per',
@@ -1451,7 +1451,13 @@
       resep_takaran_lbl:'Qty',
       resep_wajib_isi:'Add at least 1 ingredient in the recipe for Track by ingredients mode.',
       resep_kemasan_invalid:'Pack size must be > 0 and purchase price cannot be negative.',
-      resep_menu_terbuat_gagal_simpan:'Menu was created, but the recipe could not be saved: '
+      resep_menu_terbuat_gagal_simpan:'Menu was created, but the recipe could not be saved: ',
+      bahan_stok_modal_saja:'Cost only',
+      bahan_stok_awal_opsional_ph:'Blank = cost only',
+      bahan_satuan_bebas_ph:'Example: gram, kilo, ml, spoon, pack',
+      bahan_kurang_stok_kosong:'Ingredient stock is blank; cannot deduct.',
+      rincian_tidak_untuk_tidak:'Menus that do not track stock cannot have ingredient recipes.',
+      stok_menu_tidak_hitung:'This menu does not track stock.'
   };
   if(typeof window !== "undefined" && typeof window.registerBahasa === "function"){
     window.registerBahasa("en", DATA);

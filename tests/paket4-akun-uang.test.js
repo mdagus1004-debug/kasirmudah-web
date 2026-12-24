@@ -392,7 +392,7 @@ async function main() {
     })).json.row.id;
     const bahanId = (await callWorker(worker, env, '/api/bahan/buat', {
       token: sessions.bosA,
-      body: { kode_warung: 'AK1', nama: 'Wortel', satuan: 'kilo', stok: 0, harga_beli: 0 },
+      body: { kode_warung: 'AK1', nama: 'Wortel', satuan: 'kilo', stok_awal: 0, harga_beli: 0 },
     })).json.row.id;
 
     // Lunas purchase 100 paid from customBank

@@ -1429,7 +1429,7 @@
       margin_rugi_detail:'Rugi',
       margin_impas_detail:'Pulang modal',
       resep_builder_judul:'Resipi setiap hidangan',
-      resep_note_stok_opsional:'Kosongkan stok bahan jika hanya untuk kira kos. Isi 0 bermaksud bahan habis. Nota: dalam pangkalan data stok semasa, bahan baharu dengan stok kosong disimpan 0 dan boleh dianggap habis untuk pesanan pelayan/katalog sehingga stok diisi di tab Stok.',
+      resep_note_stok_opsional:'Kosongkan stok bahan jika hanya untuk kira kos (tidak mengunci menu). Isi 0 bermaksud bahan habis dan mengunci menu.',
       resep_harga_belum_ada:'harga belum diisi',
       resep_bahan_terpakai:'Guna bahan sedia ada',
       resep_harga_per:'Harga setiap',
@@ -1451,7 +1451,13 @@
       resep_takaran_lbl:'Sukatan',
       resep_wajib_isi:'Isi sekurang-kurangnya 1 bahan dalam resipi untuk mod Kira daripada bahan.',
       resep_kemasan_invalid:'Isi pek mesti > 0 dan harga beli tidak boleh negatif.',
-      resep_menu_terbuat_gagal_simpan:'Menu sudah dibuat, tetapi resipi belum disimpan: '
+      resep_menu_terbuat_gagal_simpan:'Menu sudah dibuat, tetapi resipi belum disimpan: ',
+      bahan_stok_modal_saja:'Kos sahaja',
+      bahan_stok_awal_opsional_ph:'Kosong = kos sahaja',
+      bahan_satuan_bebas_ph:'Contoh: gram, kilo, ml, sudu, bungkus',
+      bahan_kurang_stok_kosong:'Stok bahan belum diisi; tidak boleh dikurangkan.',
+      rincian_tidak_untuk_tidak:'Menu yang tidak mengira stok tidak mempunyai resipi bahan.',
+      stok_menu_tidak_hitung:'Menu ini tidak mengira stok.'
   };
   if(typeof window !== "undefined" && typeof window.registerBahasa === "function"){
     window.registerBahasa("ms", DATA);

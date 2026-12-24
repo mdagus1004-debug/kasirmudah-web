@@ -679,7 +679,7 @@
                 <div id="resepRowsWrap" class="resep-rows-wrap"></div>
                 <div id="resepErrorMsg" class="resep-error-msg hidden" role="alert"></div>
                 <div id="resepRingkasan" class="resep-ringkasan"></div>
-                <p class="resep-note muted" data-i18n="resep_note_stok_opsional">Kosongkan stok bahan bila hanya untuk hitung modal. Isi 0 berarti bahan habis. Catatan: di database stok saat ini, bahan baru dengan stok kosong tersimpan 0 dan bisa dianggap habis pada pesanan pelayan/katalog sampai stok diisi di tab Stok.</p>
+                <p class="resep-note muted" data-i18n="resep_note_stok_opsional">Kosongkan stok bahan bila hanya untuk hitung modal (tidak mengunci menu). Isi 0 berarti bahan habis dan mengunci menu.</p>
               </div>
 
               <details id="menuFormLanjutan" class="menu-lanjutan-details">
@@ -1333,20 +1333,11 @@
     <label data-i18n="nama_bahan">Nama Bahan</label>
     <input id="inBahanBaruNama" data-i18n-ph="nama_bahan_ph" placeholder="Contoh: Ayam, Beras">
     <label data-i18n="satuan_bahan">Satuan</label>
-    <select id="inBahanBaruSatuan">
-      <option value="" data-i18n="satuan_bahan_ph">Pilih satuan</option>
-      <option value="gram" data-i18n="satuan_gram">gram</option>
-      <option value="kilo" data-i18n="satuan_kilo">kilo</option>
-      <option value="ml" data-i18n="satuan_ml">ml</option>
-      <option value="liter" data-i18n="satuan_liter">liter</option>
-      <option value="pcs" data-i18n="satuan_pcs">pcs</option>
-      <option value="potong" data-i18n="satuan_potong">potong</option>
-      <option value="biji" data-i18n="satuan_biji">biji</option>
-    </select>
+    <input id="inBahanBaruSatuan" type="text" list="resepSatuanSuggest" maxlength="30" data-i18n-ph="bahan_satuan_bebas_ph" placeholder="Contoh: gram, kilo, ml, sendok, bungkus">
     <div class="row" style="margin-top:8px">
       <div>
         <label data-i18n="stok_awal_bahan">Stok awal</label>
-        <input id="inBahanBaruStokAwal" type="number" min="0" step="any" placeholder="0">
+        <input id="inBahanBaruStokAwal" type="number" min="0" step="any" data-i18n-ph="bahan_stok_awal_opsional_ph" placeholder="Kosong = modal saja">
       </div>
       <div>
         <label id="lblBahanBaruHargaBeli" data-i18n="harga_beli_per_satuan">Harga beli per satuan (opsional, contoh: per kilo / per liter)</label>

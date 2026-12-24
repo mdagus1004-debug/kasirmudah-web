@@ -366,7 +366,7 @@ await test('5. Field non-uang (jumlah stok, stok awal, takaran resep) tidak beru
   assert.equal(env.calls.length, 1);
   assert.equal(env.calls[0].payload.jumlah, 4);
 
-  // Bahan stok awal kosong -> 0; negatif ditolak
+  // Bahan stok awal kosong -> null (modal saja); negatif ditolak
   env.reset();
   env.getEl('inBahanBaruNama').value = 'Tepung';
   env.getEl('inBahanBaruSatuan').value = 'kilo';
@@ -379,7 +379,7 @@ await test('5. Field non-uang (jumlah stok, stok awal, takaran resep) tidak beru
   env.getEl('inBahanBaruStokAwal').value = '';
   await env.win.simpanBahanBaru();
   assert.equal(env.calls.length, 1);
-  assert.equal(env.calls[0].payload.stok_awal, 0);
+  assert.equal(env.calls[0].payload.stok_awal, null);
 
   // Resep rincian menu tetap membaca qty desimal via Number()
   env.reset();

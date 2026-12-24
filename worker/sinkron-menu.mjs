@@ -69,7 +69,8 @@ function buildMenuSyncPreview(sourceMenus, targetMenus) {
     const manualModal = getManualModalFromSource(src);
     const hasManualModal = manualModal !== null;
     const modalAsal = hasManualModal ? manualModal : Math.max(0, roundUang(Number(src.modal) || 0));
-    const caraAsal = String(src.cara_stok || 'porsi').trim().toLowerCase() === 'resep' ? 'resep' : 'porsi';
+    const rawCaraAsal = String(src.cara_stok || 'porsi').trim().toLowerCase();
+    const caraAsal = (rawCaraAsal === 'resep' || rawCaraAsal === 'tidak') ? rawCaraAsal : 'porsi';
 
     const tgt = tgtByName.get(key);
     if (!tgt) {

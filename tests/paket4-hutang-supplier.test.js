@@ -207,7 +207,7 @@ async function main() {
 
     const bahan = await callWorker(worker, env, '/api/bahan/buat', {
       token: sessions.bosA,
-      body: { kode_warung: 'HT1', nama: 'Beras', satuan: 'kilo', stok: 0, harga_beli: 0 },
+      body: { kode_warung: 'HT1', nama: 'Beras', satuan: 'kilo', stok_awal: 0, harga_beli: 0 },
     });
     assert.strictEqual(bahan.status, 200, bahan.text);
     const bahanId = bahan.json.row.id;
@@ -302,7 +302,7 @@ async function main() {
 
     const s1 = (await callWorker(worker, env, '/api/supplier/save', { token: sessions.bosA, body: { kode_warung: 'HT1', nama: 'Sup Minggu Ini' } })).json.row.id;
     const s2 = (await callWorker(worker, env, '/api/supplier/save', { token: sessions.bosA, body: { kode_warung: 'HT1', nama: 'Sup Lewat' } })).json.row.id;
-    const b = (await callWorker(worker, env, '/api/bahan/buat', { token: sessions.bosA, body: { kode_warung: 'HT1', nama: 'Gula', satuan: 'kilo', stok: 0, harga_beli: 0 } })).json.row.id;
+    const b = (await callWorker(worker, env, '/api/bahan/buat', { token: sessions.bosA, body: { kode_warung: 'HT1', nama: 'Gula', satuan: 'kilo', stok_awal: 0, harga_beli: 0 } })).json.row.id;
 
     // Due this week (in 4 days): 50
     await callWorker(worker, env, '/api/pembelian/simpan', {
@@ -353,7 +353,7 @@ async function main() {
     await seedSessions();
 
     const s = (await callWorker(worker, env, '/api/supplier/save', { token: sessions.bosA, body: { kode_warung: 'HT1', nama: 'Sup Ayam' } })).json.row.id;
-    const b = (await callWorker(worker, env, '/api/bahan/buat', { token: sessions.bosA, body: { kode_warung: 'HT1', nama: 'Ayam', satuan: 'kilo', stok: 0, harga_beli: 0 } })).json.row.id;
+    const b = (await callWorker(worker, env, '/api/bahan/buat', { token: sessions.bosA, body: { kode_warung: 'HT1', nama: 'Ayam', satuan: 'kilo', stok_awal: 0, harga_beli: 0 } })).json.row.id;
 
     const notaRes = await callWorker(worker, env, '/api/pembelian/simpan', {
       token: sessions.bosA,

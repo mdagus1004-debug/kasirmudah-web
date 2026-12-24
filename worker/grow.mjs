@@ -421,6 +421,7 @@ async function computeGrowRingkasan(env, kode, nowInput = null) {
     HAVING SUM(ABS(qty)) > 0
   ) u ON u.bahan_id = b.id
   WHERE b.kedai = ?
+    AND b.stok IS NOT NULL
     AND (MAX(0, b.stok) * 7.0 / u.terpakai_7) <= 3.000000001
   ORDER BY (MAX(0, b.stok) * 7.0 / u.terpakai_7) ASC, b.nama ASC`;
 

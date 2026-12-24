@@ -10906,24 +10906,31 @@ async function testTahap2SatuanDanKonversi() {
   const hPel = { 'X-Shop-Token': pelLogin.body.token };
   const hDap = { 'X-Shop-Token': dapLogin.body.token };
 
-  // (a) Satuan di luar daftar tetap ditolak server & UI bos.html memakai <select> 7 satuan tetap
-  for (const badSat of ['', 'g', 'kg', 'ikat', 'ons', 'tbsp']) {
-    const rBad = await callWorker(worker, env, '/api/bahan/buat', 'POST', { nama: 'Bad ' + badSat, satuan: badSat, stok_awal: 1 }, hBos);
-    assert.strictEqual(rBad.status, 400, `Satuan '${badSat}' harus ditolak server`);
-  }
+  // (a) PAKET-B: Satuan kosong ditolak, sinonim dinormalisasi, satuan bebas disimpan apa adanya
+  const rBadEmpty = await callWorker(worker, env, '/api/bahan/buat', 'POST', { nama: 'Bad Empty', satuan: '', stok_awal: 1 }, hBos);
+  assert.strictEqual(rBadEmpty.status, 400, 'Satuan kosong harus ditolak server');
+  const rSynG = await callWorker(worker, env, '/api/bahan/buat', 'POST', { nama: 'Syn G', satuan: 'g', stok_awal: 1 }, hBos);
+  assert.strictEqual(rSynG.status, 200, 'Sinonim g harus diterima');
+  assert.strictEqual(rSynG.body.row.satuan, 'gram', 'Sinonim g harus dinormalisasi ke gram');
+  const rSynKg = await callWorker(worker, env, '/api/bahan/buat', 'POST', { nama: 'Syn KG', satuan: 'kg', stok_awal: 1 }, hBos);
+  assert.strictEqual(rSynKg.status, 200, 'Sinonim kg harus diterima');
+  assert.strictEqual(rSynKg.body.row.satuan, 'kilo', 'Sinonim kg harus dinormalisasi ke kilo');
+  const rFreeIkat = await callWorker(worker, env, '/api/bahan/buat', 'POST', { nama: 'Daun Bawang Free', satuan: 'ikat', stok_awal: 1 }, hBos);
+  assert.strictEqual(rFreeIkat.status, 200, 'Satuan bebas ikat harus diterima');
+  assert.strictEqual(rFreeIkat.body.row.satuan, 'ikat', 'Satuan bebas ikat harus disimpan apa adanya (bukan pcs)');
   const rNeg = await callWorker(worker, env, '/api/bahan/buat', 'POST', { nama: 'Negatif', satuan: 'gram', stok_awal: -1 }, hBos);
   assert.strictEqual(rNeg.status, 400, 'Stok awal negatif harus ditolak server');
 
   const bosHtml = fs.readFileSync(path.join(ROOT, 'bos.html'), 'utf8');
-  assert.ok(bosHtml.includes('<select id="inBahanBaruSatuan">'), 'bos.html harus memakai select #inBahanBaruSatuan');
+  assert.ok(bosHtml.includes('<input id="inBahanBaruSatuan" type="text" list="resepSatuanSuggest"'), 'bos.html harus memakai input teks bebas #inBahanBaruSatuan dengan datalist saran');
   assert.ok(!bosHtml.includes('g, ml, biji, ikat'), 'bos.html tidak boleh punya placeholder lama g, ml, biji, ikat');
-  for (const u of ['gram', 'kilo', 'ml', 'liter', 'pcs', 'potong', 'biji']) {
-    assert.ok(bosHtml.includes(`value="${u}"`), `Option ${u} wajib ada di #inBahanBaruSatuan`);
+  for (const u of ['butir', 'gram', 'kg', 'ml', 'liter', 'sendok', 'potong', 'bungkus']) {
+    assert.ok(bosHtml.includes(`value="${u}"`), `Saran ${u} wajib ada di #resepSatuanSuggest`);
   }
   const bahasaSrc = ['bahasa-core.js', 'lang-ms.js', 'lang-id.js', 'lang-en.js'].map((f) => fs.readFileSync(path.join(ROOT, f), 'utf8')).join('\n');
   assert.ok(!bahasaSrc.includes('g, ml, biji, ikat') && !bahasaSrc.includes('g, ml, pcs, bunch'), 'bahasa-core.js + lang-*.js harus bersih dari placeholder lama');
 
-  // Uji UI bos.js menolak satuan di luar daftar
+  // Uji UI bos.js menolak satuan kosong (bukan satuan bebas)
   const bosWrap = setupApiCtx({ tablesData: {} });
   bosWrap.ctx.localStorage.setItem('bahasa_hp', 'id');
   loadScript(bosWrap.ctx, 'license.js');
@@ -10935,7 +10942,7 @@ async function testTahap2SatuanDanKonversi() {
   loadScript(bosWrap.ctx, 'bos-stok.js');
   const elMap = {
     inBahanBaruNama: { value: 'Daun Bawang', textContent: '' },
-    inBahanBaruSatuan: { value: 'ikat', textContent: '' },
+    inBahanBaruSatuan: { value: '   ', textContent: '' },
     inBahanBaruStokAwal: { value: '5', textContent: '' },
     inBahanBaruHargaBeli: { value: '', textContent: '' },
     bahanBaruErr: { value: '', textContent: '' },
@@ -10947,7 +10954,7 @@ async function testTahap2SatuanDanKonversi() {
   const origApiPost = bosWrap.ctx.apiPost;
   bosWrap.ctx.apiPost = async (...args) => { calledApi = true; return origApiPost(...args); };
   await bosWrap.ctx.simpanBahanBaru(elMap.btnSimpanBahanBaru);
-  assert.strictEqual(calledApi, false, 'UI bos.js harus menolak satuan di luar daftar tetap sebelum panggil server');
+  assert.strictEqual(calledApi, false, 'UI bos.js harus menolak satuan kosong sebelum panggil server');
   assert.ok(elMap.bahanBaruErr.textContent.length > 0, 'UI bos.js harus menampilkan pesan error satuan wajib');
   bosWrap.ctx.apiPost = origApiPost;
   bosWrap.ctx.document.getElementById = origGetById;

@@ -1429,7 +1429,7 @@
       margin_rugi_detail:'Rugi',
       margin_impas_detail:'Impas',
       resep_builder_judul:'Resep per porsi',
-      resep_note_stok_opsional:'Kosongkan stok bahan bila hanya untuk hitung modal. Isi 0 berarti bahan habis. Catatan: di database stok saat ini, bahan baru dengan stok kosong tersimpan 0 dan bisa dianggap habis pada pesanan pelayan/katalog sampai stok diisi di tab Stok.',
+      resep_note_stok_opsional:'Kosongkan stok bahan bila hanya untuk hitung modal (tidak mengunci menu). Isi 0 berarti bahan habis dan mengunci menu.',
       resep_harga_belum_ada:'harga belum diisi',
       resep_bahan_terpakai:'Pakai bahan lama',
       resep_harga_per:'Harga per',
@@ -1451,7 +1451,13 @@
       resep_takaran_lbl:'Takaran',
       resep_wajib_isi:'Isi minimal 1 bahan di resep untuk mode Hitung dari bahan.',
       resep_kemasan_invalid:'Isi kemasan harus > 0 dan harga beli tidak boleh negatif.',
-      resep_menu_terbuat_gagal_simpan:'Menu sudah dibuat, tetapi resep belum tersimpan: '
+      resep_menu_terbuat_gagal_simpan:'Menu sudah dibuat, tetapi resep belum tersimpan: ',
+      bahan_stok_modal_saja:'Modal saja',
+      bahan_stok_awal_opsional_ph:'Kosong = modal saja',
+      bahan_satuan_bebas_ph:'Contoh: gram, kilo, ml, sendok, bungkus',
+      bahan_kurang_stok_kosong:'Stok bahan belum diisi; tidak bisa dikurangi.',
+      rincian_tidak_untuk_tidak:'Menu yang tidak menghitung stok tidak memiliki rincian bahan.',
+      stok_menu_tidak_hitung:'Menu ini tidak menghitung stok.'
   };
   if(typeof window !== "undefined" && typeof window.registerBahasa === "function"){
     window.registerBahasa("id", DATA);
