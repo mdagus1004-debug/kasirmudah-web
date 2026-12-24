@@ -1891,7 +1891,10 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           if (bucket && bucket.lic.has(kode)) {
             const cached = bucket.lic.get(kode);
             if (cached && cached.expiresAt > now) {
-              return json({ ok: true, lisensi: cached.value, cacheHit: true, waktu_server: new Date().toISOString() });
+              const cachedVal = cached.value;
+              const tzCached = cachedVal && cachedVal.timezone ? cachedVal.timezone : DEFAULT_SHOP_TIMEZONE;
+              const sisaCached = cachedVal ? computeDaysDiffYmd(String(cachedVal.sampai_tanggal || '').trim(), formatYmdInTz(new Date(now), tzCached)) : null;
+              return json({ ok: true, lisensi: cachedVal ? { ...cachedVal, timezone: tzCached, sisa_hari: sisaCached } : null, cacheHit: true, waktu_server: new Date().toISOString() });
             }
             bucket.lic.delete(kode);
           }
@@ -1904,8 +1907,13 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
               if (addonRow && addonRow.value) addonSetObj = JSON.parse(String(addonRow.value)) || {};
             } catch (_) {}
             const addonsInfo = computeActiveAddons(lis, addonSetObj);
+            const tz = await getShopTimezone(env, kode);
+            const todayShop = formatYmdInTz(new Date(now), tz);
+            const sisaHari = computeDaysDiffYmd(String(sanitized.sampai_tanggal || '').trim(), todayShop);
             sanitized = {
               ...sanitized,
+              timezone: tz,
+              sisa_hari: sisaHari,
               katalog_aktif: Boolean(addonsInfo.fitur && addonsInfo.fitur.katalog),
               grow_aktif: Boolean(addonsInfo.fitur && addonsInfo.fitur.grow),
             };
@@ -1916,7 +1924,17 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           return json({ ok: true, lisensi: sanitized, waktu_server: new Date().toISOString() });
         }
         const lis = await findLicenseByEmail(env, email);
-        return json({ ok: true, lisensi: sanitizeLicense(lis), waktu_server: new Date().toISOString() });
+        let sanitizedEmail = sanitizeLicense(lis);
+        if (sanitizedEmail) {
+          const tzEmail = sanitizedEmail.kode_warung ? await getShopTimezone(env, sanitizedEmail.kode_warung) : DEFAULT_SHOP_TIMEZONE;
+          const todayEmail = formatYmdInTz(new Date(), tzEmail);
+          sanitizedEmail = {
+            ...sanitizedEmail,
+            timezone: tzEmail,
+            sisa_hari: computeDaysDiffYmd(String(sanitizedEmail.sampai_tanggal || '').trim(), todayEmail),
+          };
+        }
+        return json({ ok: true, lisensi: sanitizedEmail, waktu_server: new Date().toISOString() });
       }
 
       // LOGIN PIN (SHOP SESSION + RATE LIMIT + QUOTA + SINGLE SESSION PER KODE+PERAN+NAMA)

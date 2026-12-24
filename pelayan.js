@@ -121,8 +121,15 @@ async function cekLisensiPelayan(){
   }
   if(!LISENSI || !window.isLisensiAktif(LISENSI)){
     if(LISENSI && LISENSI.sampai_tanggal && LISENSI.sampai_tanggal < window.tanggalLisensiHariIni(LISENSI.kode_warung)){
-      document.body.innerHTML = lisensiHTML('Trial Habis', 'Trial 14 hari Anda habis. Silakan perpanjang untuk lanjut transaksi.', '<a href="perpanjang.html" style="display:block;width:100%;padding:13px;border-radius:11px;background:#111;color:#fff;text-align:center;text-decoration:none;font-weight:650">Perpanjang</a>');
-      throw new Error('Trial habis');
+      let isTrialExp = (window.normalizeTierWarung ? window.normalizeTierWarung(LISENSI.tier, LISENSI.kode_warung) : String(LISENSI.tier || '').trim().toUpperCase()) === 'TRIAL';
+      let tglExpTxt = window.formatTanggalManusia ? window.formatTanggalManusia(LISENSI.sampai_tanggal) : LISENSI.sampai_tanggal;
+      let judulExp = isTrialExp ? TT('trial_habis_staf_judul', 'Trial Habis') : TT('lisensi_habis_judul', 'Lisensi Berakhir');
+      let isiExp = (isTrialExp
+        ? TT('trial_habis_staf_isi', 'Masa trial 14 hari berakhir pada {tgl}. Hubungi pemilik (bos) untuk memperpanjang.')
+        : TT('lisensi_habis_staf_isi', 'Masa aktif lisensi toko sudah berakhir pada {tgl}. Hubungi pemilik (bos) untuk memperpanjang.')
+      ).replace('{tgl}', esc(tglExpTxt));
+      document.body.innerHTML = lisensiHTML(esc(judulExp), isiExp, '<a href="perpanjang.html' + (KODE ? ('?kode=' + encodeURIComponent(KODE)) : '') + '" style="display:block;width:100%;padding:13px;border-radius:11px;background:#111;color:#fff;text-align:center;text-decoration:none;font-weight:650">' + esc(TT('perpanjang', 'Perpanjang')) + '</a>');
+      throw new Error(isTrialExp ? 'Trial habis' : 'Lisensi berakhir');
     }
     document.body.innerHTML = lisensiHTML(TT('lisensi_tidak_aktif','Lisensi Tidak Aktif'), 'Kode warung tidak ditemukan / tidak aktif.<br>Hubungi developer.', '<button onclick="localStorage.removeItem(\'km_kode_warung\');localStorage.removeItem(\'kode_warung\');location.href=\'index.html\'" style="width:100%;padding:13px;border-radius:11px;background:#111;color:#fff;border:0;font-weight:650">' + TT('ganti_akun','Ganti Akun') + '</button>');
     throw new Error('Lisensi tidak aktif');

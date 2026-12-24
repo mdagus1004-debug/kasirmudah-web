@@ -1018,8 +1018,9 @@ async function muatStatusPembayaran(opts){
     _cachedOrders = orders;
     if(changedToActive){
       var expDate = (data.lisensi && data.lisensi.sampai_tanggal) ? String(data.lisensi.sampai_tanggal) : '';
+      var expDateTxt = (expDate && window.formatTanggalManusia) ? window.formatTanggalManusia(expDate) : expDate;
       var activeTxt = TT(cfgSt.activeMsgKeyA || 'byr_aktif_msg_a', cfgSt.activeMsgFbA || 'Pembayaran') + ' ' + (changedToActive.nomor_pesanan || '-') + ' ' + TT('byr_aktif_msg_b', 'sudah Aktif!');
-      if(expDate) activeTxt += ' ' + TT(cfgSt.activeMasaKey || 'byr_aktif_masa_aktif', cfgSt.activeMasaFb || 'Masa aktif sampai') + ' ' + expDate + '.';
+      if(expDateTxt) activeTxt += ' ' + TT(cfgSt.activeMasaKey || 'byr_aktif_masa_aktif', cfgSt.activeMasaFb || 'Masa aktif sampai') + ' ' + expDateTxt + '.';
       setMsg(activeTxt, false);
     } else if(changedToReject){
       setMsg(TT(cfgSt.rejectMsgKeyA || 'byr_ditolak_msg_a', cfgSt.rejectMsgFbA || 'Bukti pembayaran') + ' ' + (changedToReject.nomor_pesanan || '-') + ' ' + TT('byr_ditolak_msg_b', 'ditolak:') + ' ' + (changedToReject.alasan_tolak || '-') + '.', true);

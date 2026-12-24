@@ -340,9 +340,9 @@ return String(LISENSI.sampai_tanggal) < today;
 }
 function updateBosTierBadge(tierAktif){
 try{
+let t = String(tierAktif || 'RM 29').toUpperCase();
 let chip = document.querySelector('.pos-role-chip');
 if(chip){
-let t = String(tierAktif || 'RM 29').toUpperCase();
 chip.textContent = (typeof window.formatTierLabelAdmin === 'function')
   ? window.formatTierLabelAdmin(t, KODE)
   : (t === 'TRIAL' ? 'Trial' : t);
@@ -355,6 +355,31 @@ chip.style.borderColor = '#fcd34d';
 chip.style.background = '';
 chip.style.color = '';
 chip.style.borderColor = '';
+}
+}
+let masaEl = document.getElementById('bosHeaderMasaAktif');
+if(masaEl){
+let sisa = (typeof window.ambilSisaHariLisensi === 'function') ? window.ambilSisaHariLisensi(LISENSI) : null;
+if(sisa === null || isSetupBranch()){
+masaEl.hidden = true;
+masaEl.textContent = '';
+}else{
+let tLabel = (t === 'TRIAL') ? 'Trial' : t;
+let sisaTxt = sisa < 0
+  ? TT('bos_masa_habis', 'Habis')
+  : TT('bos_masa_sisa_hari', 'Sisa {n} hari').replace('{n}', String(sisa));
+masaEl.textContent = tLabel + ' • ' + sisaTxt;
+masaEl.href = 'perpanjang.html' + (KODE ? ('?kode=' + encodeURIComponent(KODE)) : '');
+if(masaEl.classList){
+masaEl.classList.remove('is-soft-warn', 'is-urgent');
+if(sisa <= 3) masaEl.classList.add('is-urgent');
+else if(sisa <= 7) masaEl.classList.add('is-soft-warn');
+}
+if(LISENSI && LISENSI.sampai_tanggal){
+let tglNice = window.formatTanggalManusia ? window.formatTanggalManusia(LISENSI.sampai_tanggal) : LISENSI.sampai_tanggal;
+masaEl.title = TT('prp_sd', 's/d') + ' ' + tglNice;
+}
+masaEl.hidden = false;
 }
 }
 }catch(_){}
@@ -379,7 +404,8 @@ let wrap = document.querySelector('.wrap');
 if(wrap) wrap.insertBefore(existing, wrap.firstChild);
 }
 }
-existing.innerHTML = '<div><b>' + esc(TT('bos_trial_banner_judul', '⚠️ Trial habis — Anda masih bisa melihat laporan')) + '</b><br><small>' + esc(TT('bos_trial_banner_isi_a', 'Masa trial 14 hari berakhir pada')) + ' ' + esc(LISENSI.sampai_tanggal || '-') + '. ' + esc(TT('bos_trial_banner_isi_b', 'Perpanjang paket untuk lanjut transaksi & tambah data.')) + '</small></div><a href="perpanjang.html?kode=' + encodeURIComponent(KODE || '') + '" class="btn-primary" style="text-decoration:none;white-space:nowrap">' + esc(TT('perpanjang', 'Perpanjang')) + '</a>';
+let tglExpTrial = window.formatTanggalManusia ? window.formatTanggalManusia(LISENSI.sampai_tanggal) : (LISENSI.sampai_tanggal || '-');
+existing.innerHTML = '<div><b>' + esc(TT('bos_trial_banner_judul', '⚠️ Trial habis — Anda masih bisa melihat laporan')) + '</b><br><small>' + esc(TT('bos_trial_banner_isi_a', 'Masa trial 14 hari berakhir pada')) + ' ' + esc(tglExpTrial || '-') + '. ' + esc(TT('bos_trial_banner_isi_b', 'Perpanjang paket untuk lanjut transaksi & tambah data.')) + '</small></div><a href="perpanjang.html?kode=' + encodeURIComponent(KODE || '') + '" class="btn-primary" style="text-decoration:none;white-space:nowrap">' + esc(TT('perpanjang', 'Perpanjang')) + '</a>';
 }catch(_){}
 }
 function isSetupBranch(){
@@ -437,7 +463,8 @@ throw new Error('Lisensi tidak aktif');
 if(LISENSI.sampai_tanggal){
 let today = window.tanggalLisensiHariIni(LISENSI.kode_warung);
 if(LISENSI.sampai_tanggal < today && tierAktif !== 'TRIAL'){
-document.body.innerHTML = lisensiHTML(TT('lisensi_kedaluwarsa','Lisensi Kedaluwarsa'), 'Sampai: ' + esc(LISENSI.sampai_tanggal) + '<br><br><a href="perpanjang.html" style="display:block;width:100%;padding:13px;border-radius:11px;background:#111;color:#fff;text-align:center;text-decoration:none;font-weight:650">Perpanjang</a>', '');
+let tglExpNice = window.formatTanggalManusia ? window.formatTanggalManusia(LISENSI.sampai_tanggal) : LISENSI.sampai_tanggal;
+document.body.innerHTML = lisensiHTML(TT('lisensi_kedaluwarsa','Lisensi Kedaluwarsa'), 'Sampai: ' + esc(tglExpNice) + '<br><br><a href="perpanjang.html' + (KODE ? ('?kode=' + encodeURIComponent(KODE)) : '') + '" style="display:block;width:100%;padding:13px;border-radius:11px;background:#111;color:#fff;text-align:center;text-decoration:none;font-weight:650">' + esc(TT('perpanjang','Perpanjang')) + '</a>', '');
 throw new Error('Kedaluarsa');
 }
 }

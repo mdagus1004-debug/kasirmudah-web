@@ -334,17 +334,23 @@ async function muatInfoTokoDanModeCabang(k){
     terapkanModeTampilanCabang(isCabang, lis);
     var tAktif = window.normalizeTierWarung ? window.normalizeTierWarung(lis.tier, lis.kode_warung) : (lis.tier || 'RM 29');
     if(el){
+      var sisaHariVal = (typeof lis.sisa_hari === 'number' && isFinite(lis.sisa_hari))
+        ? Math.max(0, Math.round(lis.sisa_hari))
+        : hitungSisaHari(lis.sampai_tanggal);
+      var tglManusia = (lis.sampai_tanggal && window.formatTanggalManusia)
+        ? window.formatTanggalManusia(lis.sampai_tanggal)
+        : lis.sampai_tanggal;
       if(isSetup){
         el.textContent = TT('cabang_bayar_status_setup', 'Status: Setup (belum aktif)');
       }else if(tAktif === 'TRIAL'){
-        el.textContent = TT('prp_paket_saat_ini', 'Paket saat ini:') + ' ' + TT('prp_trial_14_sisa', 'TRIAL (14 hari gratis) • Sisa:') + ' ' + hitungSisaHari(lis.sampai_tanggal) + ' ' + TT('prp_hari_unit', 'hari') + (lis.sampai_tanggal ? ' • ' + TT('prp_sd', 's/d') + ' ' + lis.sampai_tanggal : '');
+        el.textContent = TT('prp_paket_saat_ini', 'Paket saat ini:') + ' ' + TT('prp_trial_14_sisa', 'TRIAL (14 hari gratis) • Sisa:') + ' ' + sisaHariVal + ' ' + TT('prp_hari_unit', 'hari') + (tglManusia ? ' • ' + TT('prp_sd', 's/d') + ' ' + tglManusia : '');
       }else{
         var tDisplay = (typeof window.formatTierLabelAdmin === 'function' && CURRENCY)
           ? window.formatTierLabelAdmin(tAktif, CURRENCY)
           : ((CURRENCY === 'IDR')
             ? ({ 'RM 29': 'Starter (' + formatHargaDisplay(29, 'IDR') + ')', 'RM 59': 'Business (' + formatHargaDisplay(59, 'IDR') + ')', 'RM 99': 'Pro (' + formatHargaDisplay(99, 'IDR') + ')' }[tAktif] || tAktif)
             : (window.tierLabel ? window.tierLabel(tAktif) : tAktif));
-        el.textContent = TT('prp_paket_saat_ini', 'Paket saat ini:') + ' ' + tDisplay + ' (' + (lis.periode === 'tahunan' ? TT('prp_tahunan', 'Tahunan') : TT('prp_bulanan', 'Bulanan')) + ')' + (lis.sampai_tanggal ? ' • ' + TT('prp_sd', 's/d') + ' ' + lis.sampai_tanggal : '');
+        el.textContent = TT('prp_paket_saat_ini', 'Paket saat ini:') + ' ' + tDisplay + ' (' + (lis.periode === 'tahunan' ? TT('prp_tahunan', 'Tahunan') : TT('prp_bulanan', 'Bulanan')) + ') • ' + TT('bos_masa_sisa_hari', 'Sisa {n} hari').replace('{n}', String(sisaHariVal)) + (tglManusia ? ' • ' + TT('prp_sd', 's/d') + ' ' + tglManusia : '');
       }
     }
   }catch(_){

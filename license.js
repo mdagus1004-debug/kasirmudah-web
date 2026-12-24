@@ -521,6 +521,62 @@
     return lis;
   };
 
+  window.formatTanggalManusia = function(ymd, langOverride){
+    var raw = String(ymd || '').trim();
+    var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(raw);
+    if(!m) return raw;
+    var y = m[1];
+    var mo = parseInt(m[2], 10);
+    var d = parseInt(m[3], 10);
+    if(mo < 1 || mo > 12 || d < 1 || d > 31) return raw;
+    var lang = '';
+    try{
+      lang = String(langOverride || (window.kmGetBahasa && window.kmGetBahasa()) || (typeof localStorage !== 'undefined' && localStorage.getItem('km_bahasa')) || 'id').trim().toLowerCase();
+    }catch(_){
+      lang = String(langOverride || 'id').trim().toLowerCase();
+    }
+    var monthsMap = {
+      id: ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'],
+      ms: ['Jan','Feb','Mac','Apr','Mei','Jun','Jul','Ogo','Sep','Okt','Nov','Dis'],
+      en: ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']
+    };
+    var months = monthsMap[lang] || monthsMap.id;
+    return d + ' ' + months[mo - 1] + ' ' + y;
+  };
+
+  window.ambilSisaHariLisensi = function(lis){
+    if(!lis) return null;
+    if(typeof lis.sisa_hari === 'number' && isFinite(lis.sisa_hari)){
+      return Math.round(lis.sisa_hari);
+    }
+    var expRaw = String(lis.sampai_tanggal || '').trim();
+    var mExp = /^(\d{4})-(\d{2})-(\d{2})/.exec(expRaw);
+    if(!mExp) return null;
+    var todayYmd = '';
+    try{
+      if(typeof window.tanggalLisensiHariIni === 'function'){
+        todayYmd = String(window.tanggalLisensiHariIni(lis.kode_warung) || '').trim();
+      }
+    }catch(_){}
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(todayYmd)){
+      var nowMs = (typeof window._serverTimeOffsetMs === 'number' && isFinite(window._serverTimeOffsetMs))
+        ? (Date.now() + window._serverTimeOffsetMs)
+        : Date.now();
+      var tzRaw = (lis && lis.timezone) || (window.getTimezoneWarung ? window.getTimezoneWarung(lis && lis.kode_warung) : 'Asia/Kuala_Lumpur');
+      var tz = window.normalizeTimezoneWarung ? window.normalizeTimezoneWarung(tzRaw) : (tzRaw || 'Asia/Kuala_Lumpur');
+      try{
+        todayYmd = new Date(nowMs).toLocaleDateString('en-CA', { timeZone: tz });
+      }catch(_){
+        todayYmd = new Date(nowMs).toLocaleDateString('en-CA', { timeZone: 'Asia/Kuala_Lumpur' });
+      }
+    }
+    var mBase = /^(\d{4})-(\d{2})-(\d{2})$/.exec(todayYmd);
+    if(!mBase) return null;
+    var utcT = Date.UTC(Number(mExp[1]), Number(mExp[2]) - 1, Number(mExp[3]));
+    var utcB = Date.UTC(Number(mBase[1]), Number(mBase[2]) - 1, Number(mBase[3]));
+    return Math.round((utcT - utcB) / 86400000);
+  };
+
   window.renderBannerPaket = function(lis){
     if(window._bannerPaketTimer){
       clearInterval(window._bannerPaketTimer);
@@ -533,6 +589,18 @@
     var hideBanner = function(){
       if(el.style) el.style.display = 'none';
       el.innerHTML = '';
+    };
+
+    var escHtml = function(s){
+      return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    };
+
+    var tr = function(key, fb){
+      try{
+        if(typeof window.kmT === 'function') return window.kmT(key, fb);
+        if(typeof window.TT === 'function') return window.TT(key, fb);
+      }catch(_){}
+      return fb;
     };
 
     var role = '';
@@ -565,7 +633,7 @@
     var tzRaw = (lis && lis.timezone) || (window.getTimezoneWarung ? window.getTimezoneWarung(lis && lis.kode_warung) : 'Asia/Kuala_Lumpur');
     var tz = window.normalizeTimezoneWarung ? window.normalizeTimezoneWarung(tzRaw) : (tzRaw || 'Asia/Kuala_Lumpur');
 
-    var serverTime = window._serverTimeISO ? new Date(window._serverTimeISO) : new Date(getServerNowMs());
+    var serverTime = new Date(getServerNowMs());
     if(isNaN(serverTime.getTime())) serverTime = new Date();
     var todayYmd;
     try{
@@ -574,16 +642,40 @@
       todayYmd = serverTime.toLocaleDateString('en-CA', { timeZone: 'Asia/Kuala_Lumpur' });
     }
 
-    var targetDate = new Date(String(lis.sampai_tanggal).trim() + 'T00:00:00Z');
-    var todayDate = new Date(todayYmd + 'T00:00:00Z');
-    if(isNaN(targetDate.getTime()) || isNaN(todayDate.getTime())){
+    var sisaHari = window.ambilSisaHariLisensi(lis);
+    if(sisaHari === null || sisaHari > 7 || sisaHari < 0){
       hideBanner();
       return;
     }
-    var sisaHari = Math.ceil((targetDate - todayDate) / 86400000);
 
-    if(sisaHari > 3 || sisaHari < 0){
-      hideBanner();
+    var kodeParam = (lis && lis.kode_warung) ? ('?kode=' + encodeURIComponent(String(lis.kode_warung).trim())) : '';
+    var hrefPerpanjang = 'perpanjang.html' + kodeParam;
+    var tglManusia = window.formatTanggalManusia(lis.sampai_tanggal);
+    var closeAria = escHtml(tr('banner_paket_tutup_aria', 'Tutup'));
+    var attachDismiss = function(){
+      var btnTutup = typeof el.querySelector === 'function' ? el.querySelector('.banner-paket-tutup') : null;
+      if(btnTutup){
+        btnTutup.onclick = function(){
+          try{ localStorage.setItem('bannerPaketTutup', todayYmd); }catch(_){}
+          hideBanner();
+        };
+      }
+    };
+
+    if(sisaHari >= 4 && sisaHari <= 7){
+      try{
+        if(localStorage.getItem('bannerPaketTutup') === todayYmd){
+          hideBanner();
+          return;
+        }
+      }catch(_){}
+      var msgLembut = tr('banner_paket_lembut', 'Masa aktif tersisa {n} hari lagi (s/d {tgl}). Perpanjang lebih awal tanpa kehilangan sisa hari.')
+        .replace('{n}', String(sisaHari))
+        .replace('{tgl}', tglManusia);
+      el.className = 'banner-paket banner-paket-lembut no-print';
+      el.innerHTML = escHtml(msgLembut) + ' - <a href="' + hrefPerpanjang + '">' + escHtml(tr('banner_paket_perpanjang', 'Perpanjang')) + ' &gt;</a><button type="button" class="banner-paket-tutup" aria-label="' + closeAria + '">&times;</button>';
+      if(el.style) el.style.display = 'block';
+      attachDismiss();
       return;
     }
 
@@ -594,16 +686,11 @@
           return;
         }
       }catch(_){}
+      var msgSegera = tr('banner_paket_segera', 'Paket habis dalam {n} hari lagi').replace('{n}', String(sisaHari));
       el.className = 'banner-paket banner-paket-kuning no-print';
-      el.innerHTML = 'Paket habis dalam ' + sisaHari + ' hari lagi - <a href="perpanjang.html">Perpanjang &gt;</a><button type="button" class="banner-paket-tutup" aria-label="Tutup">&times;</button>';
+      el.innerHTML = escHtml(msgSegera) + ' - <a href="' + hrefPerpanjang + '">' + escHtml(tr('banner_paket_perpanjang', 'Perpanjang')) + ' &gt;</a><button type="button" class="banner-paket-tutup" aria-label="' + closeAria + '">&times;</button>';
       if(el.style) el.style.display = 'block';
-      var btnTutup = typeof el.querySelector === 'function' ? el.querySelector('.banner-paket-tutup') : null;
-      if(btnTutup){
-        btnTutup.onclick = function(){
-          try{ localStorage.setItem('bannerPaketTutup', todayYmd); }catch(_){}
-          hideBanner();
-        };
-      }
+      attachDismiss();
       return;
     }
 
@@ -650,8 +737,9 @@
       return hh + ':' + mm + ':' + ss;
     };
 
+    var msgHariIni = tr('banner_paket_hari_ini', 'Paket habis dalam');
     el.className = 'banner-paket banner-paket-merah no-print';
-    el.innerHTML = 'Paket habis dalam <span class="banner-paket-hitungan" id="bannerPaketHitungan">' + formatCountdown() + '</span> - <a href="perpanjang.html">Perpanjang Sekarang</a>';
+    el.innerHTML = escHtml(msgHariIni) + ' <span class="banner-paket-hitungan" id="bannerPaketHitungan">' + formatCountdown() + '</span> - <a href="' + hrefPerpanjang + '">' + escHtml(tr('banner_paket_perpanjang_sekarang', 'Perpanjang Sekarang')) + '</a>';
     if(el.style) el.style.display = 'block';
     window._bannerPaketTimer = setInterval(function(){
       var span = document.getElementById('bannerPaketHitungan');

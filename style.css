@@ -1027,6 +1027,9 @@ body.store-page{padding-bottom:84px}
   font-size: 13.5px; font-weight: 600; text-align: center;
   display: none;
 }
+.banner-paket-lembut {
+  background: #eff6ff; color: #1e40af; border: 1px solid #bfdbfe;
+}
 .banner-paket-kuning {
   background: #fef3c7; color: #92400e; border: 1px solid #fcd34d;
 }
@@ -1042,6 +1045,23 @@ body.store-page{padding-bottom:84px}
   float: right; background: none; border: none;
   font-size: 16px; cursor: pointer; color: inherit;
 }
+
+.bos-masa-aktif-link {
+  display: inline-flex; align-items: center;
+  padding: 3px 9px; border-radius: 999px;
+  font-size: 11.5px; font-weight: 600; line-height: 1.2;
+  color: var(--muted, #475569); background: var(--surface, #f8fafc);
+  border: 1px solid var(--line, #e2e8f0);
+  text-decoration: none; white-space: nowrap;
+}
+.bos-masa-aktif-link:hover { filter: brightness(0.97); }
+.bos-masa-aktif-link.is-soft-warn {
+  color: #92400e; background: #fffbeb; border-color: #fde68a;
+}
+.bos-masa-aktif-link.is-urgent {
+  color: #991b1b; background: #fef2f2; border-color: #fecaca; font-weight: 700;
+}
+.bos-masa-aktif-link[hidden] { display: none; }
 
 /* Ruang Stok Bos & Bottom Sheet */
 .stok-summary-grid{
