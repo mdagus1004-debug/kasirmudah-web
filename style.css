@@ -115,6 +115,54 @@ body.pos-shell{padding-bottom:calc(68px + env(safe-area-inset-bottom,0px))}
   padding:3px 8px;
   white-space:nowrap;
 }
+.pos-status-menu{position:relative;display:inline-block}
+.pos-status-trigger{list-style:none;cursor:pointer;user-select:none}
+.pos-status-trigger::-webkit-details-marker{display:none}
+.pos-status-trigger::marker{content:""}
+.pos-status-trigger.is-off{color:var(--warn);background:var(--warn-bg);border-color:var(--warn-line)}
+.pos-status-trigger.is-err{color:var(--danger);background:var(--danger-bg);border-color:var(--danger-line)}
+.pos-status-trigger:not(.is-ok):not(.is-off):not(.is-err){color:var(--muted);background:var(--surface-subtle);border-color:var(--line)}
+.pos-status-lbl{max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.status-strip.status-strip-panel{
+  position:absolute;
+  top:calc(100% + 8px);
+  right:0;
+  z-index:60;
+  width:min(360px,calc(100vw - 24px));
+  margin-bottom:0;
+  padding:12px 14px;
+  flex-direction:column;
+  align-items:stretch;
+  gap:10px;
+  box-shadow:var(--shadow-md);
+}
+.status-strip.status-strip-panel .status-strip-info{
+  flex-direction:column;
+  align-items:flex-start;
+  flex-wrap:wrap;
+  white-space:normal;
+  overflow:visible;
+  gap:4px;
+  font-size:12.5px;
+}
+.status-strip.status-strip-panel .status-strip-info #lastUpdate,
+.status-strip.status-strip-panel .status-strip-info #mataUangTampil,
+.status-strip.status-strip-panel .status-strip-info #pajakKasirInfo{
+  display:block;
+}
+.status-strip.status-strip-panel .status-strip-info #statusKonek{
+  white-space:normal;
+  overflow:visible;
+  word-break:break-word;
+}
+.status-strip.status-strip-panel .status-strip-actions{
+  margin-left:0;
+  flex-wrap:wrap;
+  gap:8px;
+}
+@media(max-width:720px){
+  .pos-status-lbl{max-width:96px}
+}
 .pos-header-btn{
   min-height:34px;
   padding:6px 10px;
@@ -434,6 +482,8 @@ button:disabled{opacity:.5;cursor:not-allowed}
 
 .dot{display:inline-block;width:8px;height:8px;border-radius:999px;background:#94a3b8;vertical-align:middle}
 .dot.on{background:#16a34a}
+.dot.off{background:var(--warn)}
+.dot.err{background:var(--danger)}
 
 .toast-msg{font-size:13px;font-weight:600;margin-top:8px;min-height:18px;color:var(--success)}
 .toast-msg.err{color:var(--danger)}

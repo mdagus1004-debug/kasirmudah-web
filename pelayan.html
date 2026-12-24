@@ -25,24 +25,29 @@
     <span class="pos-role-chip" id="lockInfo" style="display:none"></span>
   </div>
   <div class="pos-header-right">
-    <span class="pos-live-ind"><span class="dot on"></span>POS</span>
+    <details class="pos-status-menu no-print" id="posStatusMenu">
+      <summary class="pos-live-ind pos-status-trigger" id="statusMenuTrigger" title="Info koneksi &amp; data">
+        <span class="dot" id="statusDotHeader"></span>
+        <span class="pos-status-lbl" id="statusHeaderLabel" data-i18n="menghubungkan">Menghubungkan...</span>
+      </summary>
+      <div class="status-strip status-strip-panel no-print">
+        <div class="status-strip-info">
+          <p id="statusKonek" data-i18n="menghubungkan">Menghubungkan...</p>
+          <p id="statusRealtime" class="num-mono">-</p>
+          <p id="lastUpdate" class="num-mono">-</p>
+          <p id="mataUangTampil" class="num">-</p>
+        </div>
+        <div class="status-strip-actions">
+          <button type="button" class="btn-ghost btn-sm" onclick="loadAll(renderPelayan)" data-i18n="refresh">Refresh</button>
+          <button type="button" class="btn-ghost btn-sm" onclick="bersihkanCacheLokal()" data-i18n="bersihkan_cache">Bersihkan Cache</button>
+        </div>
+      </div>
+    </details>
     <button class="pos-header-btn no-print" onclick="logoutPelayan()">⏻ <span data-i18n="keluar">Keluar</span></button>
   </div>
 </header>
 
 <div class="wrap">
-  <div class="status-strip no-print">
-    <div class="status-strip-info">
-      <p id="statusKonek" data-i18n="menghubungkan">Menghubungkan...</p>
-      <p id="statusRealtime" class="num-mono">-</p>
-      <p id="lastUpdate" class="num-mono">-</p>
-      <p id="mataUangTampil" class="num">-</p>
-    </div>
-    <div class="status-strip-actions">
-      <button class="btn-ghost" style="min-height:34px;padding:5px 11px;font-size:12px" onclick="loadAll(renderPelayan)" data-i18n="refresh">Refresh</button>
-      <button class="btn-ghost" style="min-height:34px;padding:5px 11px;font-size:12px" onclick="bersihkanCacheLokal()" data-i18n="bersihkan_cache">Bersihkan Cache</button>
-    </div>
-  </div>
 
   <div id="pinGatePelayan" class="card pin-gate-card">
     <h2 id="txtMasukPelayan" data-i18n="masuk_pelayan">Masuk Pelayan</h2>

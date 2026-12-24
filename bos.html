@@ -32,23 +32,28 @@
     <a href="perpanjang.html" id="bosHeaderMasaAktif" class="bos-masa-aktif-link no-print" hidden></a>
   </div>
   <div class="pos-header-right">
-    <span class="pos-live-ind"><span class="dot on"></span>LIVE</span>
+    <details class="pos-status-menu no-print" id="posStatusMenu">
+      <summary class="pos-live-ind pos-status-trigger" id="statusMenuTrigger" title="Info koneksi &amp; data">
+        <span class="dot" id="statusDotHeader"></span>
+        <span class="pos-status-lbl" id="statusHeaderLabel" data-i18n="menghubungkan">Menghubungkan...</span>
+      </summary>
+      <div class="status-strip status-strip-panel no-print">
+        <div class="status-strip-info">
+          <p id="statusKonek" data-i18n="menghubungkan">Menghubungkan...</p>
+          <p id="statusRealtime" class="num-mono">-</p>
+          <p id="lastUpdate" class="num-mono">-</p>
+        </div>
+        <div class="status-strip-actions">
+          <button class="btn-ghost" style="min-height:36px;padding:6px 12px;font-size:12.5px" onclick="loadAll(()=>{renderRakit();hitungOmset();})" id="btnRefresh" data-i18n="refresh">Refresh</button>
+          <button class="btn-ghost" style="min-height:36px;padding:6px 12px;font-size:12.5px" onclick="bersihkanCacheBos(this)" id="btnBersihkanCacheBos" data-i18n="bos_bersihkan_cache">Bersihkan Cache</button>
+        </div>
+      </div>
+    </details>
     <button class="pos-header-btn no-print" onclick="logoutBos()">⏻ <span data-i18n="keluar">Keluar</span></button>
   </div>
 </header>
 
 <div class="wrap">
-  <div class="status-strip no-print">
-    <div class="status-strip-info">
-      <p id="statusKonek" data-i18n="menghubungkan">Menghubungkan...</p>
-      <p id="statusRealtime" class="num-mono">-</p>
-      <p id="lastUpdate" class="num-mono">-</p>
-    </div>
-    <div class="status-strip-actions">
-      <button class="btn-ghost" style="min-height:36px;padding:6px 12px;font-size:12.5px" onclick="loadAll(()=>{renderRakit();hitungOmset();})" id="btnRefresh" data-i18n="refresh">Refresh</button>
-      <button class="btn-ghost" style="min-height:36px;padding:6px 12px;font-size:12.5px" onclick="bersihkanCacheBos(this)" id="btnBersihkanCacheBos" data-i18n="bos_bersihkan_cache">Bersihkan Cache</button>
-    </div>
-  </div>
 
   <div id="pinGate" class="card pin-gate-card">
     <h2 id="txtMasukBos" data-i18n="masuk_bos">Masuk Pemilik</h2>

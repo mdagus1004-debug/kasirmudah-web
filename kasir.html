@@ -26,26 +26,31 @@
     <span class="pos-role-chip" id="lockInfo" style="display:none"></span>
   </div>
   <div class="pos-header-right">
-    <span class="pos-live-ind"><span class="dot on"></span>POS</span>
+    <details class="pos-status-menu no-print" id="posStatusMenu">
+      <summary class="pos-live-ind pos-status-trigger" id="statusMenuTrigger" title="Info koneksi &amp; data">
+        <span class="dot" id="statusDotHeader"></span>
+        <span class="pos-status-lbl" id="statusHeaderLabel" data-i18n="menghubungkan">Menghubungkan...</span>
+      </summary>
+      <div class="status-strip status-strip-panel no-print">
+        <div class="status-strip-info">
+          <p id="statusKonek" data-i18n="menghubungkan">Menghubungkan...</p>
+          <p id="statusRealtime" class="num-mono">-</p>
+          <p id="lastUpdate" class="num-mono">-</p>
+          <p id="mataUangTampil" class="num">-</p>
+          <p id="pajakKasirInfo" class="num">-</p>
+        </div>
+        <div class="status-strip-actions">
+          <button type="button" class="btn-ghost btn-sm" onclick="loadAll(renderKasir)" data-i18n="refresh">Refresh</button>
+          <button type="button" class="btn-ghost btn-sm" onclick="bersihkanCacheLokal()" data-i18n="bersihkan_cache">Bersihkan Cache</button>
+        </div>
+      </div>
+    </details>
     <button type="button" id="btnMenuKasirTop" class="pos-header-btn no-print" onclick="bukaMenuKasir('shift')">🧾 <span data-i18n="nav_shift">Shift</span></button>
     <button class="pos-header-btn no-print" onclick="logoutKasir()">⏻ <span data-i18n="keluar">Keluar</span></button>
   </div>
 </header>
 
 <div class="wrap">
-  <div class="status-strip no-print">
-    <div class="status-strip-info">
-      <p id="statusKonek" data-i18n="menghubungkan">Menghubungkan...</p>
-      <p id="statusRealtime" class="num-mono">-</p>
-      <p id="lastUpdate" class="num-mono">-</p>
-      <p id="mataUangTampil" class="num">-</p>
-      <p id="pajakKasirInfo" class="num">-</p>
-    </div>
-    <div class="status-strip-actions">
-      <button class="btn-ghost" style="min-height:34px;padding:5px 11px;font-size:12px" onclick="loadAll(renderKasir)" data-i18n="refresh">Refresh</button>
-      <button class="btn-ghost" style="min-height:34px;padding:5px 11px;font-size:12px" onclick="bersihkanCacheLokal()" data-i18n="bersihkan_cache">Bersihkan Cache</button>
-    </div>
-  </div>
 
   <div id="pinGateKasir" class="card pin-gate-card">
     <h2 id="txtMasukKasir" data-i18n="masuk_kasir">Masuk Kasir</h2>
@@ -69,7 +74,7 @@
           <div class="card">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
               <h2 id="txtMejaBelumLunas" style="margin:0" data-i18n="belum_selesai">Meja Belum Lunas</h2>
-              <button id="btnBukaGabungMeja" class="btn-ghost" style="min-height:36px;padding:6px 12px;font-size:12.5px" onclick="bukaGabungMeja()">🔗 <span data-i18n="gabung_meja">Gabung Meja</span></button>
+              <button id="btnBukaGabungMeja" class="btn-ghost btn-sm" onclick="bukaGabungMeja()">🔗 <span data-i18n="gabung_meja">Gabung Meja</span></button>
             </div>
             <div id="listKasir" class="kasir-tables-grid"></div>
           </div>
@@ -135,7 +140,7 @@
         <div class="card" id="kasirBayarControlsCard">
           <div class="kasir-sheet-head no-print">
             <b style="font-size:15px">Opsi Pembayaran</b>
-            <button type="button" class="btn-ghost" style="min-height:36px;padding:5px 12px;font-size:12.5px" onclick="tutupSheetBayarKasir()" data-i18n="tutup">Tutup</button>
+            <button type="button" class="btn-ghost btn-sm" onclick="tutupSheetBayarKasir()" data-i18n="tutup">Tutup</button>
           </div>
           <h2 id="txtCaraBayar" data-i18n="cara_bayar">Cara Bayar</h2>
           <div id="pilihBayarArea"></div>
@@ -157,7 +162,7 @@
             <div id="kasirQrBayarBox" class="no-print" style="padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--surface-subtle,#f8fafc);text-align:center">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px">
                 <b style="font-size:13px" data-i18n="kasir_qr_toko_judul">QR Bayar Toko</b>
-                <button type="button" id="btnPerbesarQrKasir" class="btn-ghost hidden" style="min-height:30px;padding:4px 9px;font-size:11.5px" onclick="bukaModalQrBayarKasir()" data-i18n="kasir_qr_perbesar">Perbesar QR</button>
+                <button type="button" id="btnPerbesarQrKasir" class="btn-ghost btn-sm hidden" onclick="bukaModalQrBayarKasir()" data-i18n="kasir_qr_perbesar">Perbesar QR</button>
               </div>
               <div id="kasirQrBayarImgWrap" class="hidden">
                 <img id="kasirQrBayarImg" alt="QR Bayar Toko" referrerpolicy="no-referrer" style="width:100%;max-width:210px;border-radius:10px;border:1px solid var(--line);background:#fff;padding:6px;display:block;margin:0 auto;cursor:pointer" onclick="bukaModalQrBayarKasir()">
@@ -173,15 +178,15 @@
               <label for="kasirLoyaltyPhone" style="display:block;font-weight:700;font-size:13px;margin-bottom:4px" data-i18n="hp_loyalty_opt">No. HP Loyalty (opsional)</label>
               <div style="display:flex;gap:6px;align-items:center">
                 <input id="kasirLoyaltyPhone" type="tel" inputmode="numeric" placeholder="No. HP" style="flex:1;min-height:36px;padding:6px 10px" onkeydown="if(event.key==='Enter'){event.preventDefault();cekSaldoLoyaltyKasir();}">
-                <button type="button" class="btn-ghost" id="btnCekPoinKasir" style="min-height:36px;padding:6px 10px;font-size:12px;white-space:nowrap" onclick="cekSaldoLoyaltyKasir()" data-i18n="cek_poin">Cek Poin</button>
+                <button type="button" class="btn-ghost btn-sm" id="btnCekPoinKasir" style="white-space:nowrap" onclick="cekSaldoLoyaltyKasir()" data-i18n="cek_poin">Cek Poin</button>
               </div>
               <p class="muted" id="kasirLoyaltyInfo" style="margin:4px 0 0;font-size:12px" data-i18n="loyalty_kosongkan_hint">Kosongkan jika tidak kumpul poin.</p>
               <div id="kasirLoyaltyRedeemWrap" class="hidden" style="margin-top:8px;padding-top:8px;border-top:1px dashed var(--line-soft)">
                 <label for="kasirRedeemPoin" style="display:block;font-weight:700;font-size:12.5px;margin-bottom:4px" data-i18n="tukar_poin_potongan">Tukar Poin Jadi Potongan</label>
                 <div style="display:flex;gap:6px;align-items:center">
                   <input id="kasirRedeemPoin" type="number" min="0" step="1" placeholder="0" style="flex:1;min-height:36px;padding:6px 10px" oninput="onUbahRedeemPoinKasir(this.value)">
-                  <button type="button" class="btn-ghost" style="min-height:36px;padding:6px 8px;font-size:12px;white-space:nowrap" onclick="setRedeemMinKasir()" data-i18n="min_label">Min</button>
-                  <button type="button" class="btn-ghost" style="min-height:36px;padding:6px 8px;font-size:12px;white-space:nowrap" onclick="resetRedeemPoinKasir()">0</button>
+                  <button type="button" class="btn-ghost btn-sm" style="white-space:nowrap" onclick="setRedeemMinKasir()" data-i18n="min_label">Min</button>
+                  <button type="button" class="btn-ghost btn-sm" style="white-space:nowrap" onclick="resetRedeemPoinKasir()">0</button>
                 </div>
                 <p class="muted num" id="kasirRedeemInfo" style="margin:4px 0 0;font-size:12px">-</p>
               </div>
@@ -207,7 +212,7 @@
             <div id="jadwalHariIniCard" class="no-print">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px">
                 <b style="font-size:13px" data-i18n="jadwal_hari_ini">Jadwal Hari Ini</b>
-                <button type="button" class="btn-ghost" style="min-height:28px;padding:3px 9px;font-size:11.5px" onclick="muatJadwalHariIniKasir()" data-i18n="refresh">Refresh</button>
+                <button type="button" class="btn-ghost btn-sm" onclick="muatJadwalHariIniKasir()" data-i18n="refresh">Refresh</button>
               </div>
               <p id="jadwalHariIniMeta" class="muted" style="margin:0 0 6px;font-size:12px">-</p>
               <div id="jadwalHariIniList" class="muted" style="font-size:12.5px" data-i18n="memuat_jadwal">Memuat jadwal...</div>
@@ -239,12 +244,12 @@
   <div class="modal-box" style="max-width:460px;text-align:left">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px">
       <h3 style="margin:0;font-size:16px">Shift &amp; Bahasa</h3>
-      <button type="button" class="btn-ghost" style="min-height:36px;padding:5px 12px" onclick="tutupMenuKasir()" data-i18n="tutup">Tutup</button>
+      <button type="button" class="btn-ghost btn-sm" onclick="tutupMenuKasir()" data-i18n="tutup">Tutup</button>
     </div>
     <div id="kasirShiftSection" style="padding-bottom:12px;border-bottom:1px solid var(--line-soft)">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
         <h2 id="txtShiftKasir" style="margin:0;font-size:15px" data-i18n="tutup_shift">Tutup Shift Kasir</h2>
-        <button class="btn-ghost" style="min-height:34px;padding:6px 10px;font-size:12px" onclick="toggleShiftCard()" data-i18n="buka_tutup">Buka / Tutup</button>
+        <button class="btn-ghost btn-sm" onclick="toggleShiftCard()" data-i18n="buka_tutup">Buka / Tutup</button>
       </div>
       <div id="boxShiftKasir" class="hidden" style="margin-top:10px">
         <div class="row">

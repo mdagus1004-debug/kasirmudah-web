@@ -764,4 +764,73 @@
     if(norm === 'RM 59') return 'Business';
     return 'Starter';
   };
+
+  window.kmSyncHeaderStatus = function(){
+    if(typeof document === 'undefined' || !document.getElementById) return;
+    var sk = document.getElementById('statusKonek');
+    var dot = document.getElementById('statusDotHeader');
+    var lbl = document.getElementById('statusHeaderLabel');
+    var trig = document.getElementById('statusMenuTrigger');
+    var menu = document.getElementById('posStatusMenu');
+    if(!sk || !dot || !lbl || !trig) return;
+    var raw = String(sk.textContent || sk.innerText || '').trim();
+    var html = String(sk.innerHTML || '');
+    var hasBtn = /<button\b/i.test(html);
+    var isErr = hasBtn || /\b(gagal|error|fail)\b/i.test(raw);
+    var isOffline = /\boffline\b/i.test(raw) || (typeof navigator !== 'undefined' && navigator.onLine === false);
+    var isOk = !isErr && !isOffline && (/dot\s+on/i.test(html) || /\b(tersambung|terhubung|connected)\b/i.test(raw));
+    var tr = function(k, fb){
+      try{ if(typeof window.T === 'function'){ var v = window.T(k); if(v && v !== k) return v; } }catch(_){}
+      return fb;
+    };
+    var hasCacheHint = /data per/i.test(raw);
+    dot.className = 'dot' + (isErr ? ' err' : (isOffline ? ' off' : (isOk ? ' on' : '')));
+    trig.className = 'pos-live-ind pos-status-trigger' + (isErr ? ' is-err' : (isOffline ? ' is-off' : (isOk ? ' is-ok' : '')));
+    if(isErr){
+      lbl.textContent = tr('gagal', 'Gagal');
+      if(menu && hasBtn && typeof menu.setAttribute === 'function') menu.setAttribute('open', '');
+    }else if(isOffline){
+      lbl.textContent = hasCacheHint ? 'Offline, data tersimpan' : tr('offline', 'Offline');
+    }else if(isOk){
+      lbl.textContent = tr('tersambung', 'Terhubung');
+    }else{
+      lbl.textContent = raw ? raw.slice(0, 22) : tr('menghubungkan', 'Menghubungkan...');
+    }
+  };
+
+  function _initHeaderStatusObserver(){
+    if(typeof document === 'undefined' || !document.getElementById) return;
+    var sk = document.getElementById('statusKonek');
+    var menu = document.getElementById('posStatusMenu');
+    if(!sk || !document.getElementById('statusDotHeader')) return;
+    window.kmSyncHeaderStatus();
+    if(typeof MutationObserver === 'function'){
+      try{
+        var obs = new MutationObserver(function(){ window.kmSyncHeaderStatus(); });
+        obs.observe(sk, { childList: true, characterData: true, subtree: true });
+      }catch(_){}
+    }
+    if(typeof window.addEventListener === 'function'){
+      window.addEventListener('online', function(){ window.kmSyncHeaderStatus(); });
+      window.addEventListener('offline', function(){ window.kmSyncHeaderStatus(); });
+    }
+    if(menu && typeof document.addEventListener === 'function'){
+      document.addEventListener('click', function(ev){
+        if(!menu.hasAttribute('open')) return;
+        if(menu.contains && menu.contains(ev.target)) return;
+        if(/<button\b/i.test(String(sk.innerHTML || ''))) return;
+        menu.removeAttribute('open');
+      });
+      document.addEventListener('keydown', function(ev){
+        if(ev && ev.key === 'Escape' && menu.hasAttribute('open')){
+          if(/<button\b/i.test(String(sk.innerHTML || ''))) return;
+          menu.removeAttribute('open');
+        }
+      });
+    }
+  }
+  if(typeof document !== 'undefined' && document.addEventListener){
+    if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', _initHeaderStatusObserver);
+    else _initHeaderStatusObserver();
+  }
 })();

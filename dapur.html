@@ -25,24 +25,29 @@
     <span class="pos-role-chip" id="lockInfo" style="display:none"></span>
   </div>
   <div class="pos-header-right">
-    <span class="pos-live-ind"><span class="dot on"></span>KDS</span>
+    <details class="pos-status-menu no-print" id="posStatusMenu">
+      <summary class="pos-live-ind pos-status-trigger" id="statusMenuTrigger" title="Info koneksi &amp; data">
+        <span class="dot" id="statusDotHeader"></span>
+        <span class="pos-status-lbl" id="statusHeaderLabel" data-i18n="menghubungkan">Menghubungkan...</span>
+      </summary>
+      <div class="status-strip status-strip-panel no-print">
+        <div class="status-strip-info">
+          <p id="statusKonek" data-i18n="menghubungkan">Menghubungkan...</p>
+          <p id="statusRealtime" class="num-mono">-</p>
+          <p id="lastUpdate" class="num-mono">-</p>
+          <p id="mataUangTampil" class="num">-</p>
+        </div>
+        <div class="status-strip-actions">
+          <button type="button" class="btn-ghost btn-sm" onclick="loadAll(renderDapur)" data-i18n="refresh">Refresh</button>
+          <button type="button" class="btn-ghost btn-sm" onclick="bersihkanCacheLokal()" data-i18n="bersihkan_cache">Bersihkan Cache</button>
+        </div>
+      </div>
+    </details>
     <button class="pos-header-btn no-print" onclick="logoutDapur()">⏻ <span data-i18n="keluar">Keluar</span></button>
   </div>
 </header>
 
 <div class="wrap">
-  <div class="status-strip no-print">
-    <div class="status-strip-info">
-      <p id="statusKonek" data-i18n="menghubungkan">Menghubungkan...</p>
-      <p id="statusRealtime" class="num-mono">-</p>
-      <p id="lastUpdate" class="num-mono">-</p>
-      <p id="mataUangTampil" class="num">-</p>
-    </div>
-    <div class="status-strip-actions">
-      <button class="btn-ghost" style="min-height:34px;padding:5px 11px;font-size:12px" onclick="loadAll(renderDapur)" data-i18n="refresh">Refresh</button>
-      <button class="btn-ghost" style="min-height:34px;padding:5px 11px;font-size:12px" onclick="bersihkanCacheLokal()" data-i18n="bersihkan_cache">Bersihkan Cache</button>
-    </div>
-  </div>
 
   <div id="pinGateDapur" class="card pin-gate-card">
     <h2 id="txtMasukDapur" data-i18n="masuk_dapur">Masuk Dapur</h2>
@@ -80,7 +85,7 @@
   <div class="modal-box">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
       <h2 style="margin:0;font-size:17px" data-i18n="panel_kurang_bahan">Kurang Bahan</h2>
-      <button type="button" class="btn-ghost" style="min-height:34px;padding:4px 10px" onclick="tutupModalKurangBahanDapur()" data-i18n="tutup">Tutup</button>
+      <button type="button" class="btn-ghost btn-sm" onclick="tutupModalKurangBahanDapur()" data-i18n="tutup">Tutup</button>
     </div>
     <label data-i18n="nama_bahan">Bahan</label>
     <select id="selKurangBahanDapur"></select>
