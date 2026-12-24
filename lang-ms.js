@@ -1405,7 +1405,9 @@
       kosong_keranjang_pelanggan_hint:'Pilih menu untuk mula memesan.',
       err_jaringan_aman:'Gagal disimpan kerana gangguan rangkaian atau pelayan. Data anda selamat, sila cuba lagi.',
       err_jaringan_keranjang_aman:'Gagal menghantar pesanan kerana gangguan rangkaian atau pelayan. Pesanan anda kekal selamat dalam bakul, sila cuba lagi.',
-      err_jaringan_pelanggan:'Maaf, pesanan belum dihantar kerana gangguan rangkaian. Bakul anda kekal selamat, sila cuba lagi.'
+      err_jaringan_pelanggan:'Maaf, pesanan belum dihantar kerana gangguan rangkaian. Bakul anda kekal selamat, sila cuba lagi.',
+      bos_tindakan_menu_tanpa_dapur:'Menu tanpa stesen dapur',
+      err_jaringan_bayar_pelanggan:'Pembayaran dalam talian tidak dapat dihubungi buat masa ini. Pesanan anda selamat, sila cuba lagi atau bayar di juruwang.'
   };
   if(typeof window !== "undefined" && typeof window.registerBahasa === "function"){
     window.registerBahasa("ms", DATA);

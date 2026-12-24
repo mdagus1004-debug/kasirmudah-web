@@ -100,6 +100,12 @@ function formatErrJaringanPelayan(e){
   }
   return TT('gagal', 'Gagal') + ': ' + msg;
 }
+function formatErrJaringanUmumPelayan(e, fallback){
+  let msg = String((e && e.data && e.data.error) || (e && e.message) || '').trim();
+  let isNet = !navigator.onLine || /failed to fetch|networkerror|load failed|timeout|abort|http 5\d\d/i.test(msg) || (e && Number(e.status) >= 500);
+  if(isNet) return TT('err_jaringan_aman', 'Gagal tersimpan karena gangguan jaringan atau server. Data Anda tetap aman, silakan coba lagi.');
+  return msg || fallback || TT('gagal', 'Gagal');
+}
 
 function defaultMenuSvg(nama){
   let clean = String(nama || 'M').trim();
@@ -245,7 +251,7 @@ async function cekPinPelayan(){
       localStorage.setItem(kunciPinPelayanKey(), String(Date.now() + sec * 1000));
       cekKunciPinPelayan();
     }else if(errEl){
-      errEl.innerText = e.message || TT('pin_salah','PIN salah!');
+      errEl.innerText = formatErrJaringanUmumPelayan(e, TT('pin_salah','PIN salah!'));
     }
     if(inp) inp.value = '';
   }finally{
@@ -599,7 +605,7 @@ async function loadAll(cb, scope){
       if(cb) cb();
     }else{
       let skEl = document.getElementById('statusKonek');
-      if(skEl) skEl.innerHTML = TT('gagal','Gagal') + ': ' + esc(e.message);
+      if(skEl) skEl.innerHTML = TT('gagal','Gagal') + ': ' + esc(formatErrJaringanUmumPelayan(e, TT('gagal','Gagal')));
     }
   }finally{
     _loading = false;
@@ -987,7 +993,7 @@ async function tolakQrOrder(id){
   try{
     await updDocAman('orders', id, { status: 'batal', sebab: sebab });
   }catch(e){
-    setMsgPelayan((e && e.data && e.data.error) || (e && e.message) || TT('gagal_tolak_order','Gagal menolak pesanan.'), true);
+    setMsgPelayan(formatErrJaringanUmumPelayan(e, TT('gagal_tolak_order','Gagal menolak pesanan.')), true);
     if(e && e.status === 409 && navigator.onLine) await loadAll(renderPelayan).catch(() => {});
     return;
   }
@@ -1044,7 +1050,7 @@ async function ubahStatusPelayan(id, statusBaru){
   try{
     await updDocAman('orders', id, { status: statusBaru });
   }catch(e){
-    setMsgPelayan((e && e.data && e.data.error) || (e && e.message) || TT('gagal','Gagal memperbarui status pesanan.'), true);
+    setMsgPelayan(formatErrJaringanUmumPelayan(e, TT('gagal','Gagal memperbarui status pesanan.')), true);
     if(e && e.status === 409 && navigator.onLine) await loadAll(renderPelayan).catch(() => {});
     return;
   }
@@ -1330,7 +1336,7 @@ else {
   }).catch(e => {
     console.log('Lisensi gagal:', e.message);
     let sk = document.getElementById('statusKonek');
-    if(sk) sk.innerHTML = 'Gagal cek lisensi: ' + esc(e.message) + ' <button class="btn-ghost" onclick="location.reload()">' + TT('coba_lagi','Coba Lagi') + '</button>';
+    if(sk) sk.innerHTML = esc(formatErrJaringanUmumPelayan(e, TT('gagal_cek_lisensi','Gagal cek lisensi'))) + ' <button class="btn-ghost" onclick="location.reload()">' + TT('coba_lagi','Coba Lagi') + '</button>';
   });
 }
 

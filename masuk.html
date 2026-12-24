@@ -453,7 +453,7 @@ async function pilihKedaiMasuk(kodePilih){
     var res = await window.OTP.pilihKedaiOTP(_otpSessionPilih, kodePilih);
     window.location.href = (res && res.targetUrl) || 'bos.html';
   }catch(e){
-    setPesan(e.message || 'Gagal masuk ke kedai terpilih', true);
+    setPesan(formatErrMasuk(e, 'Gagal masuk ke kedai terpilih'), true);
   }finally{
     _busy = false;
   }
@@ -490,7 +490,7 @@ async function verifikasi(){
     }
     window.location.href = tujuan;
   }catch(e){
-    setPesan(e.message || 'OTP salah / gagal verifikasi', true);
+    setPesan(formatErrMasuk(e, 'OTP salah / gagal verifikasi'), true);
   }finally{
     _busy = false;
     if(btn) btn.disabled = false;

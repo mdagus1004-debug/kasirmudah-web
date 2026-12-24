@@ -718,7 +718,11 @@ async function mulaiBayarCaraA(orderIds){
     }, { 'x-meja-token': tok });
     renderQrOrCheckoutCaraA(res);
   }catch(e){
-    tampilErrorCaraA(TT('bayar_online_bermasalah','Pembayaran online sedang bermasalah') + ': ' + ((e && e.message) || TT('coba_atau_kasir','Coba lagi atau bayar di kasir.')));
+    let rawMsg = String((e && e.data && e.data.error) || (e && e.message) || '').trim();
+    let isNet = (typeof navigator !== 'undefined' && navigator.onLine === false) || /failed to fetch|networkerror|load failed|timeout|abort|http 5\d\d/i.test(rawMsg) || (e && Number(e.status) >= 500);
+    tampilErrorCaraA(isNet || !rawMsg
+      ? TT('err_jaringan_bayar_pelanggan','Pembayaran online sedang tidak dapat dihubungi. Pesanan Anda aman, silakan coba lagi atau bayar di kasir.')
+      : (TT('bayar_online_bermasalah','Pembayaran online sedang bermasalah') + ': ' + rawMsg));
   }finally{
     _createDynLock = false;
     if(btnResume) btnResume.disabled = false;

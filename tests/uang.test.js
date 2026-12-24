@@ -2300,8 +2300,10 @@ async function testOtpTokenIdDanResetPinLupa() {
   assert.strictEqual(bosVerifyCall.body.otp, '112233');
 
   failVerifyWith = null;
+  const bosToasts = [];
+  ctx.tampilFeedbackBos = (tipe, msg) => bosToasts.push({ tipe, msg: String(msg) });
   await ctx.resetPinLupa();
-  assert.strictEqual(alerts.pop(), ctx.T('bos_pin_reset_ok'));
+  assert.deepStrictEqual(bosToasts.pop(), { tipe: 'success', msg: ctx.T('bos_pin_reset_ok') });
 }
 
 async function testLicenseProxyTanpaDirectAppwrite() {
@@ -2623,8 +2625,10 @@ async function testAlurPenuhL6L7L8L9() {
         style: {}, className: '', classList: { add() {}, remove() {}, toggle() {} },
       };
     };
+    const bosToasts = [];
+    bosCtx.tampilFeedbackBos = (tipe, msg) => bosToasts.push({ tipe, msg: String(msg) });
     await bosCtx.resetPinLupa();
-    assert.strictEqual(bosAlerts.pop(), bosCtx.T('bos_pin_reset_ok'));
+    assert.deepStrictEqual(bosToasts.pop(), { tipe: 'success', msg: bosCtx.T('bos_pin_reset_ok') });
     assert.strictEqual(env.DB._tables.otp_codes.length, 0);
     const resetLicRow = env.DB._tables.licenses.find((l) => l.kode_warung === KODE);
     assert.ok(resetLicRow && resetLicRow.pin_bos.startsWith('pbkdf2_sha256$') && resetLicRow.pin_bos !== '5678');
@@ -4063,7 +4067,7 @@ async function testServerSubscribeKedaiRoomLangkah2() {
 async function testClientSubscribeLangkah4() {
   // 1. Static checks: sw.js, 4 HTML files, and zero old polling timers in 4 role JS files
   const swSrc = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.ok(swSrc.includes("CACHE = 'kasirmudah-v51'"), 'sw.js wajib CACHE kasirmudah-v51');
+  assert.ok(swSrc.includes("CACHE = 'kasirmudah-v52'"), 'sw.js wajib CACHE kasirmudah-v52');
   assert.ok(swSrc.includes("'update.js?v=1'"), 'sw.js wajib precache update.js?v=1');
   assert.ok(swSrc.includes("'offline.js?v=3'"), 'sw.js wajib precache offline.js?v=3');
   assert.ok(swSrc.includes("'subscribe.js?v=3'"), 'sw.js wajib precache subscribe.js?v=3');
@@ -8319,7 +8323,7 @@ async function testMesinGrowAiPutaran6() {
   assert.ok(bosHtml.includes('style.css?v=13.2') && bosHtml.includes('bahasa-core.js?v=13.3') && bosHtml.includes('bos.js?v=13.5'), 'bos.html ?v= dinaikkan');
 
   const swJs = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.ok(swJs.includes("kasirmudah-v51") && swJs.includes("'style.css?v=13.2'") && swJs.includes("'bahasa-core.js?v=13.3'") && swJs.includes("'lang-ms.js?v=13.3'") && swJs.includes("'bos.js?v=13.5'"), 'sw.js CACHE & CORE diperbarui');
+  assert.ok(swJs.includes("kasirmudah-v52") && swJs.includes("'style.css?v=13.2'") && swJs.includes("'bahasa-core.js?v=13.3'") && swJs.includes("'lang-ms.js?v=13.3'") && swJs.includes("'bos.js?v=13.5'"), 'sw.js CACHE & CORE diperbarui');
 
   const bosWrap = setupApiCtx({ tablesData: {} });
   bosWrap.ctx.localStorage.setItem('bahasa_hp', 'id');

@@ -837,7 +837,7 @@ else if(item && (item._type === 'create' || (item.meja && !item._type))){
 }
 return false;
 }, { respectBackoff: respectBackoff });
-if(n > 0){ alert(n + ' ' + TT('bos_data_offline_terkirim','data offline terkirim.')); await loadAll(() => { renderRakit(); hitungOmset(); }); }
+if(n > 0){ tampilFeedbackBos('success', n + ' ' + TT('bos_data_offline_terkirim','data offline terkirim.')); await loadAll(() => { renderRakit(); hitungOmset(); }); }
 }
 window.addEventListener('km-sync', syncOfflineBos);
 let _notifiedOfflineFailBos = {};
@@ -1390,7 +1390,6 @@ if(infoEl) infoEl.innerText = TT('bos_pin_baru_disimpan','PIN baru disimpan.');
 if(inp) inp.value = '';
 let okMsg = TT('bos_pin_pemilik_tersimpan','PIN Pemilik baru berhasil disimpan.');
 tampilFeedbackBos('success', okMsg);
-alert(okMsg);
 }catch(e){
 if(infoEl) infoEl.innerText = TT('bos_gagal_ganti_pin','Gagal ganti PIN') + ': ' + ((e && e.message) || 'Error');
 tanganiErrorBos(e, TT('bos_gagal_ganti_pin','Gagal ganti PIN'), btn);
@@ -2072,7 +2071,7 @@ if(LISENSI) LISENSI.has_pin_bos = true;
 localStorage.removeItem(gagalPinKey());
 localStorage.removeItem(kunciPinKey());
 await tulisLog('RESET_PIN_LUPA', 'PIN BOS direset via OTP Email', '', '');
-alert(TT('bos_pin_reset_ok','PIN baru disimpan. Silakan masuk pakai PIN baru.'));
+tampilFeedbackBos('success', TT('bos_pin_reset_ok','PIN baru disimpan. Silakan masuk pakai PIN baru.'));
 document.getElementById('boxLupaPin').classList.add('hidden');
 setVal('inputPin', '');
 }catch(e){ alert(e.message); }
@@ -3360,7 +3359,7 @@ let res = await prosesArsipList(target);
 try{ localStorage.setItem('km_last_auto_arsip_' + KODE, String(Date.now())); }catch(_){}
 await tulisLog('ARSIP_REKAP_45', 'Arsip ' + res.count + ' order >45 hari (Omset direkap: ' + FM(res.omset) + ')', '', '');
 await loadAll(() => { renderRakit(); hitungOmset(); });
-alert(TT('bos_arsip_45_ok_a','Berhasil! ') + res.count + TT('bos_arsip_45_ok_b',' order >45 hari sudah direkap & diarsipkan.'));
+tampilFeedbackBos('success', TT('bos_arsip_45_ok_a','Berhasil! ') + res.count + TT('bos_arsip_45_ok_b',' order >45 hari sudah direkap & diarsipkan.'));
 }catch(e){
 alert(TT('gagal','Gagal') + ': ' + e.message);
 }finally{
@@ -3755,7 +3754,6 @@ if(inp) inp.value = '';
 pesanSukses = TT('dapur','Dapur') + ' "' + v + '" ' + TT('bos_berhasil_ditambah','berhasil ditambahkan.');
 if((await loadAll(() => { renderRakit(); hitungOmset(); })) === false) return;
 tampilFeedbackBos('success', pesanSukses);
-alert(pesanSukses);
 }catch(e){ tanganiErrorBos(e, TT('bos_gagal_tambah_dapur','Gagal tambah dapur'), btn); }
 finally{ setBtnBusy(btn, false); }
 return;
@@ -3775,7 +3773,6 @@ if(inp) inp.value = '';
 pesanSukses = TT('meja','Meja') + ' "' + v + '" ' + TT('bos_berhasil_ditambah','berhasil ditambahkan.');
 if((await loadAll(() => { renderRakit(); hitungOmset(); })) === false) return;
 tampilFeedbackBos('success', pesanSukses);
-alert(pesanSukses);
 }catch(e){ tanganiErrorBos(e, TT('bos_gagal_tambah_meja','Gagal tambah meja'), btn); }
 finally{ setBtnBusy(btn, false); }
 return;
@@ -3803,7 +3800,6 @@ await tulisLog('TAMBAH_STAF', v + ' - ' + p + (dapurStaf ? ' - ' + dapurStaf : '
 pesanSukses = TT('staf','Staf') + ' "' + v + '" ' + TT('bos_berhasil_ditambah','berhasil ditambahkan.');
 if((await loadAll(() => { renderRakit(); hitungOmset(); })) === false) return;
 tampilFeedbackBos('success', pesanSukses);
-alert(pesanSukses);
 }catch(e){ tanganiErrorBos(e, TT('bos_gagal_tambah_staf','Gagal tambah staf'), btn); }
 finally{ setBtnBusy(btn, false); }
 return;
@@ -3873,7 +3869,6 @@ onChangeCaraStokMenu();
 pesanSukses = TT('menu','Menu') + ' "' + n + '" ' + TT('bos_berhasil_ditambah','berhasil ditambahkan.');
 if((await loadAll(() => { renderRakit(); hitungOmset(); })) === false) return;
 tampilFeedbackBos('success', pesanSukses);
-alert(pesanSukses);
 }catch(e){ tanganiErrorBos(e, TT('bos_gagal_tambah_menu','Gagal tambah menu'), btn); }
 finally{ setBtnBusy(btn, false); }
 }
@@ -4072,6 +4067,11 @@ tanganiErrorBos(e, TT('bos_gagal_tambah_staf','Gagal edit staf'), btn);
 setBtnBusy(btn, false);
 }
 }
+function getMenuTanpaDapurValid(){
+if(typeof db === 'undefined' || !db || !Array.isArray(db.menus) || !Array.isArray(db.dapurs)) return [];
+let dapurNames = new Set(db.dapurs.map(d => d.nama));
+return db.menus.filter(m => m && !dapurNames.has(m.d));
+}
 function updateCekOtomatis(){
 let warnings = [];
 if(!db.dapurs.length) warnings.push('Belum ada Dapur.');
@@ -4080,7 +4080,7 @@ if(!db.mejas.length) warnings.push('Belum ada Meja.');
 if(!db.stafs.some(s => s.p === 'Pelayan' || s.p === 'Bos')) warnings.push('Belum ada Pelayan.');
 if(!db.stafs.some(s => s.p === 'Kasir' || s.p === 'Bos')) warnings.push('Belum ada Kasir.');
 let dapurNames = new Set(db.dapurs.map(d => d.nama));
-let orphanMenus = db.menus.filter(m => !dapurNames.has(m.d)).map(m => m.n + ' (' + m.d + ')');
+let orphanMenus = getMenuTanpaDapurValid().map(m => m.n + ' (' + m.d + ')');
 if(orphanMenus.length) warnings.push('Menu tanpa dapur valid: ' + orphanMenus.join(', '));
 let orphanStaf = db.stafs.filter(s => s.p === 'Dapur' && !dapurNames.has(s.dapur)).map(s => s.n + ' (' + s.dapur + ')');
 if(orphanStaf.length) warnings.push('Staf Dapur tanpa dapur valid: ' + orphanStaf.join(', '));
@@ -4401,6 +4401,11 @@ function renderPerluTindakanBos(belumOverride){
   if(!htgHidden && htgText && htgText !== '0'){
     items.push('<button type="button" class="btn-ghost bos-tindakan-btn" onclick="if(typeof bukaRuangHutangBos===\'function\')bukaRuangHutangBos()"><span>Hutang lewat jatuh tempo</span><b class="mono text-danger">' + esc(htgText) + '</b></button>');
   }
+  let orphanMenus = typeof getMenuTanpaDapurValid === 'function' ? getMenuTanpaDapurValid() : [];
+  if(orphanMenus.length > 0){
+    let orphanNames = orphanMenus.map(m => (m.n || '-') + ' (' + (m.d || '-') + ')').join(', ');
+    items.push('<button type="button" class="btn-ghost bos-tindakan-btn" title="' + esc(orphanNames) + '" onclick="gantiTabBos(\'rakit\')"><span>' + esc(TT('bos_tindakan_menu_tanpa_dapur', 'Menu tanpa stasiun dapur')) + '</span><b class="mono text-danger">' + orphanMenus.length + '</b></button>');
+  }
   if(!items.length){
     box.hidden = true;
     list.innerHTML = '';
@@ -4684,7 +4689,7 @@ let o = db.orders.find(x => x.id === id);
 if(!o){ alert(TT('bos_order_tidak_ditemukan','Order tidak ditemukan.')); return; }
 if(o.status === 'selesai'){ alert(TT('bos_order_selesai_kunci','Order sudah SELESAI dan terkunci.')); return; }
 if(o.status === 'batal'){ alert(TT('bos_order_sudah_batal','Order sudah dibatalkan.')); return; }
-if(o.status === statusBaru){ let m = TT('bos_order_status_sudah','Status order sudah') + ' "' + statusBaru + '".'; tampilFeedbackBos('success', m); alert(m); return; }
+if(o.status === statusBaru){ let m = TT('bos_order_status_sudah','Status order sudah') + ' "' + statusBaru + '".'; tampilFeedbackBos('success', m); return; }
 let lama = o.status;
 setBtnBusy(btn, true, TT('bos_menyimpan','Mengubah...'));
 tampilFeedbackBos('loading', o.menu + ' -> ' + statusBaru + '...');

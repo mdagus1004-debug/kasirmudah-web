@@ -1405,7 +1405,9 @@
       kosong_keranjang_pelanggan_hint:'Pilih menu untuk mulai memesan.',
       err_jaringan_aman:'Gagal tersimpan karena gangguan jaringan atau server. Data Anda tetap aman, silakan coba lagi.',
       err_jaringan_keranjang_aman:'Gagal mengirim pesanan karena gangguan jaringan atau server. Pesanan Anda tetap aman di keranjang, silakan coba lagi.',
-      err_jaringan_pelanggan:'Maaf, pesanan belum terkirim karena gangguan jaringan. Keranjang Anda tetap aman, silakan coba lagi.'
+      err_jaringan_pelanggan:'Maaf, pesanan belum terkirim karena gangguan jaringan. Keranjang Anda tetap aman, silakan coba lagi.',
+      bos_tindakan_menu_tanpa_dapur:'Menu tanpa stasiun dapur',
+      err_jaringan_bayar_pelanggan:'Pembayaran online sedang tidak dapat dihubungi. Pesanan Anda aman, silakan coba lagi atau bayar di kasir.'
   };
   if(typeof window !== "undefined" && typeof window.registerBahasa === "function"){
     window.registerBahasa("id", DATA);

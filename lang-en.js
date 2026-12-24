@@ -1405,7 +1405,9 @@
       kosong_keranjang_pelanggan_hint:'Select a menu item to start ordering.',
       err_jaringan_aman:'Could not save due to a network or server issue. Your data is safe, please try again.',
       err_jaringan_keranjang_aman:'Could not send the order due to a network or server issue. Your items are still safe in the cart, please try again.',
-      err_jaringan_pelanggan:'Sorry, your order was not sent due to a connection issue. Your cart is safe, please try again.'
+      err_jaringan_pelanggan:'Sorry, your order was not sent due to a connection issue. Your cart is safe, please try again.',
+      bos_tindakan_menu_tanpa_dapur:'Menus without kitchen station',
+      err_jaringan_bayar_pelanggan:'Online payment cannot be reached right now. Your order is safe, please try again or pay at the cashier.'
   };
   if(typeof window !== "undefined" && typeof window.registerBahasa === "function"){
     window.registerBahasa("en", DATA);

@@ -164,7 +164,7 @@ async function cekPinDapur(){
       localStorage.setItem(kunciPinDapurKey(), String(Date.now() + sec * 1000));
       cekKunciPinDapur();
     }else if(errEl){
-      errEl.innerText = e.message || TT('pin_salah','PIN salah!');
+      errEl.innerText = formatErrJaringanDapur(e, TT('pin_salah','PIN salah!'));
     }
     if(inp) inp.value = '';
   }finally{
@@ -403,7 +403,7 @@ async function loadAll(cb, scope){
     // Dapur dilarang membaca pesanan dari cache saat offline/error
     db.orders = [];
     let skEl = document.getElementById('statusKonek');
-    if(skEl) skEl.innerHTML = '<span class="dot"></span> ' + TT('gagal_muat_server','Offline / Gagal muat pesanan server') + ': ' + esc(e.message || TT('jaringan_putus','Jaringan putus'));
+    if(skEl) skEl.innerHTML = '<span class="dot"></span> ' + esc(formatErrJaringanDapur(e, TT('gagal_muat_server','Offline / Gagal muat pesanan server')));
     if(cb) cb();
   }finally{
     _loading = false;
@@ -743,7 +743,7 @@ function tampilFeedbackDapur(tipe, pesan){
 function formatErrJaringanDapur(e, fallback){
   let msg = String((e && e.data && e.data.error) || (e && e.message) || '').trim();
   let isNet = !navigator.onLine || /failed to fetch|networkerror|load failed|timeout|abort|http 5\d\d/i.test(msg) || (e && Number(e.status) >= 500);
-  if(isNet || !msg){
+  if(isNet || (!msg && !fallback)){
     return TT('err_jaringan_aman', 'Gagal tersimpan karena gangguan jaringan atau server. Data Anda tetap aman, silakan coba lagi.');
   }
   return msg || fallback || TT('gagal', 'Gagal');
@@ -787,7 +787,7 @@ async function bukaModalKurangBahanDapur(){
       }
     }
   }catch(e){
-    if(errEl) errEl.textContent = (e && e.message) ? e.message : TT('gagal','Gagal');
+    if(errEl) errEl.textContent = formatErrJaringanDapur(e, TT('gagal','Gagal'));
     if(sel) sel.innerHTML = '';
   }
 }
@@ -913,7 +913,7 @@ else {
   }).catch(e => {
     console.log('Lisensi gagal:', e.message);
     let sk = document.getElementById('statusKonek');
-    if(sk) sk.innerHTML = TT('gagal_cek_lisensi','Gagal cek lisensi') + ': ' + esc(e.message) + ' <button class="btn-ghost" onclick="location.reload()">' + TT('coba_lagi','Coba Lagi') + '</button>';
+    if(sk) sk.innerHTML = esc(formatErrJaringanDapur(e, TT('gagal_cek_lisensi','Gagal cek lisensi'))) + ' <button class="btn-ghost" onclick="location.reload()">' + TT('coba_lagi','Coba Lagi') + '</button>';
   });
 }
 

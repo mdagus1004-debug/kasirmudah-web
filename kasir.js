@@ -143,6 +143,12 @@ function formatErrJaringanKasir(e){
   }
   return TT('gagal', 'Gagal') + ': ' + msg;
 }
+function formatErrJaringanUmumKasir(e, fallback){
+  let msg = String((e && e.data && e.data.error) || (e && e.message) || '').trim();
+  let isNet = !navigator.onLine || /failed to fetch|networkerror|load failed|timeout|abort|http 5\d\d/i.test(msg) || (e && Number(e.status) >= 500);
+  if(isNet) return TT('err_jaringan_aman', 'Gagal tersimpan karena gangguan jaringan atau server. Data Anda tetap aman, silakan coba lagi.');
+  return msg || fallback || TT('gagal', 'Gagal');
+}
 
 function lisensiHTML(judul, isi, btn){
   return '<div style="margin:0;background:#faf8f5;color:#111;font-family:Inter,system-ui,Arial,sans-serif;padding:16px"><div style="max-width:440px;margin:28px auto;background:#fff;border:1px solid #e8e2d9;border-radius:18px;padding:20px"><div style="font-size:11px;letter-spacing:2px;color:#c9a96a;font-weight:700">KASIR RESTORAN</div><h2 style="margin:8px 0 0">' + judul + '</h2><p style="color:#6b6b6b">' + isi + '</p>' + (btn || '') + '</div></div>';
@@ -267,7 +273,7 @@ async function cekPinKasir(){
       localStorage.setItem(kunciPinKasirKey(), String(Date.now() + sec * 1000));
       cekKunciPinKasir();
     }else if(errEl){
-      errEl.innerText = e.message || TT('pin_salah','PIN salah!');
+      errEl.innerText = formatErrJaringanUmumKasir(e, TT('pin_salah','PIN salah!'));
     }
     if(inp) inp.value = '';
   }finally{
@@ -534,7 +540,7 @@ async function cekSaldoLoyaltyKasir(){
   }catch(e){
     _kasirLoyaltyState = { ..._kasirLoyaltyState, checked: false, found: false, poin_saldo: 0, redeem_poin: 0 };
     refreshRedeemInfoKasir();
-    if(info) info.textContent = (e && e.message) || TT('gagal_cek_poin','Gagal cek saldo poin.');
+    if(info) info.textContent = formatErrJaringanUmumKasir(e, TT('gagal_cek_poin','Gagal cek saldo poin.'));
   }
 }
 function catatNoticeHargaServerKasir(r, label){
@@ -544,7 +550,7 @@ function catatNoticeHargaServerKasir(r, label){
 }
 function formatErrorHargaKasir(e, fallback){
   let data = e && e.data && typeof e.data === 'object' ? e.data : {};
-  let msg = data.error || (e && e.message) || fallback || 'Gagal memproses.';
+  let msg = formatErrJaringanUmumKasir(e, fallback || 'Gagal memproses.');
   let extras = [];
   if(data.serverTotal !== undefined && data.serverTotal !== null) extras.push('Total server: ' + FM(data.serverTotal));
   if(data.serverSisaTotal !== undefined && data.serverSisaTotal !== null) extras.push('Sisa server: ' + FM(data.serverSisaTotal));
@@ -830,7 +836,7 @@ async function loadAll(cb, scope){
       if(cb) cb();
     }else{
       let skEl = document.getElementById('statusKonek');
-      if(skEl) skEl.innerHTML = TT('gagal','Gagal') + ': ' + esc(e.message);
+      if(skEl) skEl.innerHTML = TT('gagal','Gagal') + ': ' + esc(formatErrJaringanUmumKasir(e, TT('gagal','Gagal')));
     }
   }finally{
     _loading = false;
@@ -1577,7 +1583,7 @@ async function batalOrder(id){
   try{
     await updDocAman('orders', id, { status: 'batal', sebab: sebab });
   }catch(e){
-    setMsgKasir((e && e.data && e.data.error) || (e && e.message) || TT('gagal_batal_order','Gagal membatalkan pesanan.'), true);
+    setMsgKasir(formatErrJaringanUmumKasir(e, TT('gagal_batal_order','Gagal membatalkan pesanan.')), true);
     if(e && e.status === 409 && navigator.onLine) await loadAll(renderKasir).catch(() => {});
     return;
   }
@@ -1611,7 +1617,7 @@ async function konfirmasiPindahMeja(){
     }
   }catch(e){
     tutupPindahMeja();
-    setMsgKasir((e && e.data && e.data.error) || (e && e.message) || TT('gagal_pindah_meja','Gagal memindahkan meja.'), true);
+    setMsgKasir(formatErrJaringanUmumKasir(e, TT('gagal_pindah_meja','Gagal memindahkan meja.')), true);
     if(e && e.status === 409 && navigator.onLine) await loadAll(renderKasir).catch(() => {});
     return;
   }
@@ -1684,7 +1690,7 @@ async function konfirmasiGabungMeja(){
     setMsgKasir(TT('gabung_meja','Gabung Meja') + ': ' + (res && res.row ? res.row.nama_grup : selected.join(' + ')), false);
     await loadAll(renderKasir, 'orders');
   }catch(e){
-    let msg = (e && e.message) || TT('gagal_gabung','Gagal menggabung meja.');
+    let msg = formatErrJaringanUmumKasir(e, TT('gagal_gabung','Gagal menggabung meja.'));
     if(errEl) errEl.textContent = msg;
     setMsgKasir(msg, true);
   }finally{
@@ -1699,7 +1705,7 @@ async function pisahMejaGrup(groupId, namaGrup){
     setMsgKasir(TT('gabung_meja','Gabung Meja') + ' "' + (namaGrup || '') + '" — ' + TT('berhasil','berhasil'), false);
     await loadAll(renderKasir, 'orders');
   }catch(e){
-    setMsgKasir((e && e.message) || TT('gagal_pisah','Gagal memisahkan meja.'), true);
+    setMsgKasir(formatErrJaringanUmumKasir(e, TT('gagal_pisah','Gagal memisahkan meja.')), true);
   }
 }
 
@@ -2739,11 +2745,11 @@ async function terimaQrOrderKasir(id){
         setMsgKasir('Order QR ' + o.meja + ' (' + o.menu + ') dipaksa kirim ke Dapur!', false);
         await loadAll(renderKasir);
       }catch(e2){
-        setMsgKasir((e2 && e2.message) || TT('gagal_verif_paksa','Gagal verifikasi paksa.'), true);
+        setMsgKasir(formatErrJaringanUmumKasir(e2, TT('gagal_verif_paksa','Gagal verifikasi paksa.')), true);
       }
       return;
     }
-    setMsgKasir((e && e.data && e.data.error) || (e && e.message) || TT('gagal_verif','Gagal verifikasi.'), true);
+    setMsgKasir(formatErrJaringanUmumKasir(e, TT('gagal_verif','Gagal verifikasi.')), true);
     if(e && e.status === 409 && navigator.onLine) await loadAll(renderKasir).catch(() => {});
   }
 }
@@ -2760,7 +2766,7 @@ async function tolakQrOrderKasir(id){
     setMsgKasir('Order QR ' + o.meja + ' ditolak.', false);
     await loadAll(renderKasir);
   }catch(e){
-    setMsgKasir((e && e.data && e.data.error) || (e && e.message) || TT('gagal_tolak_order','Gagal menolak pesanan.'), true);
+    setMsgKasir(formatErrJaringanUmumKasir(e, TT('gagal_tolak_order','Gagal menolak pesanan.')), true);
     if(e && e.status === 409 && navigator.onLine) await loadAll(renderKasir).catch(() => {});
   }
 }
@@ -2790,11 +2796,11 @@ async function terimaQrGrupKasir(meja, grup){
         setMsgKasir('Semua order QR ' + meja + (grup ? ' (' + grup + ')' : '') + ' dipaksa kirim ke Dapur!', false);
         await loadAll(renderKasir);
       }catch(e2){
-        setMsgKasir((e2 && e2.message) || TT('gagal_verif_paksa_grup','Gagal verifikasi paksa grup.'), true);
+        setMsgKasir(formatErrJaringanUmumKasir(e2, TT('gagal_verif_paksa_grup','Gagal verifikasi paksa grup.')), true);
       }
       return;
     }
-    setMsgKasir((e && e.data && e.data.error) || (e && e.message) || TT('gagal_verif_grup','Gagal verifikasi grup.'), true);
+    setMsgKasir(formatErrJaringanUmumKasir(e, TT('gagal_verif_grup','Gagal verifikasi grup.')), true);
   }
 }
 async function tolakQrGrupKasir(meja, grup){
@@ -2816,7 +2822,7 @@ async function tolakQrGrupKasir(meja, grup){
     setMsgKasir('Pesanan QR ' + meja + (grup ? ' (' + grup + ')' : '') + ' ditolak.', false);
     await loadAll(renderKasir);
   }catch(e){
-    setMsgKasir((e && e.message) || TT('gagal_tolak_grup','Gagal menolak grup pesanan.'), true);
+    setMsgKasir(formatErrJaringanUmumKasir(e, TT('gagal_tolak_grup','Gagal menolak grup pesanan.')), true);
   }
 }
 function renderPendingQrKasir(){
@@ -3087,7 +3093,7 @@ else {
   }).catch(e => {
     console.log('Lisensi gagal:', e.message);
     let sk = document.getElementById('statusKonek');
-    if(sk) sk.innerHTML = TT('gagal_cek_lisensi','Gagal cek lisensi') + ': ' + esc(e.message) + ' <button class="btn-ghost" onclick="location.reload()">' + TT('coba_lagi','Coba Lagi') + '</button>';
+    if(sk) sk.innerHTML = esc(formatErrJaringanUmumKasir(e, TT('gagal_cek_lisensi','Gagal cek lisensi'))) + ' <button class="btn-ghost" onclick="location.reload()">' + TT('coba_lagi','Coba Lagi') + '</button>';
   });
 }
 
@@ -3189,7 +3195,7 @@ async function absenKirim(jenis){
       setAbsenMsg(TT('absen_pulang_ok','Absen pulang tercatat') + ': ' + (row.nama_staf || '') + ' ' + TT('absen_pukul','pukul') + ' ' + formatJamAbsenKasir(row.jam_pulang) + ' (' + formatDurasiAbsenKasir(row.durasi_menit) + ').', false);
     }
   }catch(e){
-    setAbsenMsg((e && e.message) || TT('gagal_absen','Gagal memproses absensi.'), true);
+    setAbsenMsg(formatErrJaringanUmumKasir(e, TT('gagal_absen','Gagal memproses absensi.')), true);
   }finally{
     if(pinEl) pinEl.value = '';
     if(btnM) btnM.disabled = false;

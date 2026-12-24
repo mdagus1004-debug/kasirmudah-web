@@ -2092,7 +2092,7 @@ body.kasir-detail-open{overflow:hidden}
   .pelayan-page .wrap{padding:8px}
   .pelayan-page .wrap>.status-strip{margin-bottom:6px;padding:5px 8px}
   .pelayan-page .pelayan-mobile-tabs{margin-bottom:6px}
-  .pelayan-page .pelayan-mobile-tabs button{min-height:36px;padding:5px 8px;font-size:12.5px}
+  .pelayan-page .pelayan-mobile-tabs button{min-height:40px;padding:5px 8px;font-size:12.5px}
   .pelayan-page .pelayan-workspace{gap:8px}
   #colPelayanMenu>.card{padding:9px 10px;margin-bottom:7px}
   #colPelayanMenu>.card h2{font-size:13px;margin:7px 0 4px!important}
