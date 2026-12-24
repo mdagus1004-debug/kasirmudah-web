@@ -106,7 +106,7 @@ async function loadAdminDashboardState(env, reqBulan = '') {
     ? String(reqBulan).trim()
     : formatYmdInTz(new Date(), DEFAULT_SHOP_TIMEZONE).slice(0, 7);
 
-  const [licenses, perpRows, addonRows, pengaturanRows, metaPerpRows, metaAddonRows, addonSetRows, tzRows] = await Promise.all([
+  const [licenses, perpRows, addonRows, pengaturanRows, metaPerpRows, metaAddonRows, addonSetRows, tzRows, archivedRows, bayarLogsRows] = await Promise.all([
     d1All(env, 'licenses', 'SELECT * FROM licenses'),
     d1All(env, 'perpanjang_requests', 'SELECT * FROM perpanjang_requests ORDER BY created_at DESC'),
     d1All(env, 'addon_requests', 'SELECT * FROM addon_requests ORDER BY created_at DESC'),
@@ -115,6 +115,8 @@ async function loadAdminDashboardState(env, reqBulan = '') {
     d1All(env, 'settings', 'SELECT * FROM settings WHERE "key" LIKE ?', ['pay_meta_addon_%']),
     d1All(env, 'settings', 'SELECT * FROM settings WHERE "key" LIKE ?', ['addons_%']),
     d1All(env, 'settings', 'SELECT * FROM settings WHERE "key" LIKE ?', ['tz_%']),
+    d1All(env, 'settings', 'SELECT * FROM settings WHERE "key" LIKE ?', ['archived_%']).catch(() => []),
+    d1All(env, 'logs', 'SELECT * FROM logs WHERE aksi LIKE ?', ['BAYAR_%']).catch(() => []),
   ]);
 
   const pgByKode = {};
@@ -143,6 +145,27 @@ async function loadAdminDashboardState(env, reqBulan = '') {
       const parsed = JSON.parse(String(r.value || '{}'));
       if (parsed && typeof parsed === 'object') addonSetByKode[kode] = parsed;
     } catch (_) {}
+  }
+
+  const archivedByKode = {};
+  for (const r of archivedRows) {
+    const k = String(r.key || '');
+    if (!k.startsWith('archived_')) continue;
+    const kode = k.slice(9).trim().toUpperCase();
+    if (!kode) continue;
+    try {
+      const parsed = JSON.parse(String(r.value || '{}'));
+      if (parsed && parsed.archived) archivedByKode[kode] = parsed;
+    } catch (_) {}
+  }
+
+  const verifiedKodeFromLogs = new Set();
+  for (const l of bayarLogsRows) {
+    const aksi = String(l.aksi || '').trim().toUpperCase();
+    if (aksi === 'BAYAR_SETUJU' || aksi === 'BAYAR_VERIFIKASI_AKHIR') {
+      const k = String(l.kedai || '').trim().toUpperCase();
+      if (k) verifiedKodeFromLogs.add(k);
+    }
   }
 
   const parseMetaMap = (rows, prefix) => {
@@ -226,8 +249,9 @@ async function loadAdminDashboardState(env, reqBulan = '') {
 
   let totalTokoAktif = 0;
   let totalMauHabis7Hari = 0;
+  let totalTokoTerarsip = 0;
   const reminders = [];
-  const stores = [];
+  const allStores = [];
 
   for (const rawLis of licenses) {
     const lis = sanitizeLicense(rawLis);
@@ -245,23 +269,32 @@ async function loadAdminDashboardState(env, reqBulan = '') {
     const orderNumbers = shopPays.map((p) => p.nomor_pesanan).filter(Boolean);
     const hasPendingVerification = shopPays.some((p) => p.status === PAYMENT_STATUS.WAITING_VERIFICATION);
     const hasRejected = shopPays.some((p) => p.status === PAYMENT_STATUS.REJECTED);
+    const hasVerifiedPayment = verifiedKodeFromLogs.has(kode) || shopPays.some(
+      (p) => p.status === PAYMENT_STATUS.ACTIVE || p.verifikasi_akhir_status === 'sudah'
+    );
+    const archInfo = archivedByKode[kode] || null;
+    const isArchived = Boolean(archInfo && archInfo.archived);
 
-    if (aktifEfektif) totalTokoAktif++;
-    if (reminderLevel) {
-      totalMauHabis7Hari++;
-      reminders.push({
-        kode_warung: kode,
-        nama_warung: String(lis.nama_warung || pg.nama_warung || ''),
-        no_wa: String(pg.no_wa || ''),
-        email_pembeli: String(lis.email_pembeli || ''),
-        sampai_tanggal: exp,
-        sisa_hari: sisaHariNum,
-        reminder_level: reminderLevel,
-        tier: lis.tier,
-      });
+    if (isArchived) {
+      totalTokoTerarsip++;
+    } else {
+      if (aktifEfektif) totalTokoAktif++;
+      if (reminderLevel) {
+        totalMauHabis7Hari++;
+        reminders.push({
+          kode_warung: kode,
+          nama_warung: String(lis.nama_warung || pg.nama_warung || ''),
+          no_wa: String(pg.no_wa || ''),
+          email_pembeli: String(lis.email_pembeli || ''),
+          sampai_tanggal: exp,
+          sisa_hari: sisaHariNum,
+          reminder_level: reminderLevel,
+          tier: lis.tier,
+        });
+      }
     }
 
-    stores.push({
+    allStores.push({
       id: lis.id || lis.$id || '',
       kode_warung: kode,
       nama_warung: String(lis.nama_warung || pg.nama_warung || ''),
@@ -282,23 +315,32 @@ async function loadAdminDashboardState(env, reqBulan = '') {
       has_pending_verification: hasPendingVerification,
       has_rejected: hasRejected,
       jumlah_bayaran: shopPays.length,
+      archived: isArchived,
+      archived_at: (archInfo && archInfo.archived_at) || '',
+      has_verified_payment: hasVerifiedPayment,
+      can_delete_permanently: !hasVerifiedPayment,
     });
   }
 
   reminders.sort((a, b) => (a.sisa_hari - b.sisa_hari) || a.kode_warung.localeCompare(b.kode_warung));
-  stores.sort((a, b) => {
+  const sortStores = (arr) => arr.sort((a, b) => {
     const aUrg = a.reminder_level ? 0 : 1;
     const bUrg = b.reminder_level ? 0 : 1;
     if (aUrg !== bUrg) return aUrg - bUrg;
     if (aUrg === 0) return (a.sisa_hari - b.sisa_hari) || a.kode_warung.localeCompare(b.kode_warung);
     return String(a.sampai_tanggal || '9999-12-31').localeCompare(String(b.sampai_tanggal || '9999-12-31')) || a.kode_warung.localeCompare(b.kode_warung);
   });
+  const stores = sortStores(allStores.filter((s) => !s.archived));
+  const archivedStores = allStores
+    .filter((s) => s.archived)
+    .sort((a, b) => String(b.archived_at || '').localeCompare(String(a.archived_at || '')) || a.kode_warung.localeCompare(b.kode_warung));
 
   return {
     bulanIni,
     summary: {
       totalToko: stores.length,
       totalTokoAktif,
+      totalTokoTerarsip,
       totalMenungguVerifikasi,
       totalBelumVerifikasiAkhir,
       totalMauHabis7Hari,
@@ -308,6 +350,8 @@ async function loadAdminDashboardState(env, reqBulan = '') {
     },
     reminders,
     stores,
+    archivedStores,
+    allStores,
     allPayments,
     paymentsByKode,
     monthlyPayments,
@@ -1003,7 +1047,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           return {
             ...l,
             kode_warung: kode,
-            nama_warung: namaByKode[kode] || '',
+            nama_warung: namaByKode[kode] || parsed.nama_warung || '',
             admin: parsed.admin || l.oleh || '-',
             alasan: parsed.alasan || '',
             waktu: parsed.waktu || l.created_at || '',
@@ -1020,7 +1064,8 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const q = String(url.searchParams.get('q') || '').trim().toLowerCase();
         const statusParam = String(url.searchParams.get('status') || '').trim();
         const state = await loadAdminDashboardState(env, bulanParam);
-        let stores = state.stores;
+        const includeArchived = url.searchParams.get('include_archived') === '1';
+        let stores = includeArchived ? state.allStores : state.stores;
         if (q) {
           stores = stores.filter((s) => {
             const hay = [
@@ -1053,6 +1098,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           summary: state.summary,
           reminders: state.reminders,
           stores,
+          archived_stores: state.archivedStores,
         });
       }
       if (path === '/api/admin/store/detail' && method === 'GET') {
@@ -1061,7 +1107,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const lis = await findLicenseByKode(env, kode);
         if (!lis) return json({ ok: false, error: 'Toko tidak ditemukan: ' + kode }, 404);
         const state = await loadAdminDashboardState(env);
-        const store = state.stores.find((s) => s.kode_warung === kode) || null;
+        const store = state.allStores.find((s) => s.kode_warung === kode) || null;
         const payments = state.paymentsByKode[kode] || [];
         const riwayatBayaran = payments.map((p) => {
           const copy = { ...p };
@@ -1236,6 +1282,267 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           ke: keVal,
           ringkasan,
           license: sanitizeLicense(updatedLis),
+        });
+      }
+      if (path === '/api/admin/store/archive' && method === 'POST') {
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const kode = String(body?.kode || body?.kode_warung || '').trim().toUpperCase();
+        const alasan = String(body?.alasan || '').trim().slice(0, 300) || 'Diarsipkan dari daftar utama admin';
+        if (!kode) return json({ ok: false, error: 'Kode toko wajib diisi.' }, 400);
+        const lis = await findLicenseByKode(env, kode);
+        if (!lis) return json({ ok: false, error: 'Toko tidak ditemukan: ' + kode }, 404);
+        const pg = await d1First(env, 'pengaturan', 'SELECT nama_warung FROM pengaturan WHERE kedai = ? LIMIT 1', [kode]).catch(() => null);
+        const namaWarung = String(lis.nama_warung || (pg && pg.nama_warung) || '').trim();
+        const now = new Date().toISOString();
+        const archKey = 'archived_' + kode;
+        const archVal = JSON.stringify({ archived: true, archived_at: now, archived_by: 'Admin' });
+        const existing = await d1First(env, 'settings', 'SELECT id FROM settings WHERE "key" = ? LIMIT 1', [archKey]);
+        if (existing) {
+          await d1Run(env, 'UPDATE settings SET value = ?, updated_at = ? WHERE id = ?', [archVal, now, existing.id]);
+        } else {
+          await d1Run(env, 'INSERT INTO settings (id, "key", value, created_at, updated_at) VALUES (?, ?, ?, ?, ?)', [makeRowIdSafe(), archKey, archVal, now, now]);
+        }
+        await writeAdminAuditLog(env, {
+          kode_warung: kode,
+          aksi: 'ADMIN_ARSIP_TOKO',
+          admin: 'Admin',
+          dari: 'Daftar Utama',
+          ke: 'Terarsip',
+          alasan,
+          ringkasan: 'Arsipkan toko ' + (namaWarung || kode),
+          extra: { nama_warung: namaWarung },
+          waktu: now,
+        });
+        return json({ ok: true, kode, nama_warung: namaWarung, archived: true, archived_at: now });
+      }
+      if (path === '/api/admin/store/restore' && method === 'POST') {
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const kode = String(body?.kode || body?.kode_warung || '').trim().toUpperCase();
+        const alasan = String(body?.alasan || '').trim().slice(0, 300) || 'Dipulihkan ke daftar utama admin';
+        if (!kode) return json({ ok: false, error: 'Kode toko wajib diisi.' }, 400);
+        const lis = await findLicenseByKode(env, kode);
+        if (!lis) return json({ ok: false, error: 'Toko tidak ditemukan: ' + kode }, 404);
+        const pg = await d1First(env, 'pengaturan', 'SELECT nama_warung FROM pengaturan WHERE kedai = ? LIMIT 1', [kode]).catch(() => null);
+        const namaWarung = String(lis.nama_warung || (pg && pg.nama_warung) || '').trim();
+        const now = new Date().toISOString();
+        await d1Run(env, 'DELETE FROM settings WHERE "key" = ?', ['archived_' + kode]);
+        await writeAdminAuditLog(env, {
+          kode_warung: kode,
+          aksi: 'ADMIN_PULIHKAN_TOKO',
+          admin: 'Admin',
+          dari: 'Terarsip',
+          ke: 'Daftar Utama',
+          alasan,
+          ringkasan: 'Pulihkan toko ' + (namaWarung || kode),
+          extra: { nama_warung: namaWarung },
+          waktu: now,
+        });
+        return json({ ok: true, kode, nama_warung: namaWarung, archived: false, restored_at: now });
+      }
+      if (path === '/api/admin/store/delete' && method === 'POST') {
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const kode = String(body?.kode || body?.kode_warung || '').trim().toUpperCase();
+        const confirmNama = String(body?.confirm_nama || '').trim();
+        const alasan = String(body?.alasan || '').trim().slice(0, 300) || 'Hapus permanen toko dari panel admin';
+        if (!kode) return json({ ok: false, error: 'Kode toko wajib diisi.' }, 400);
+
+        const lis = await findLicenseByKode(env, kode);
+        if (!lis) return json({ ok: false, error: 'Toko tidak ditemukan: ' + kode }, 404);
+        const pg = await d1First(env, 'pengaturan', 'SELECT * FROM pengaturan WHERE kedai = ? LIMIT 1', [kode]).catch(() => null);
+        const displayName = String(lis.nama_warung || (pg && pg.nama_warung) || '').trim() || kode;
+
+        // Pengaman 1: tolak penghapusan bila toko PERNAH punya pembayaran terverifikasi (perpanjang / add-on / log)
+        const [perpRows, addonRows, shopBayarLogs] = await Promise.all([
+          d1All(env, 'perpanjang_requests', 'SELECT * FROM perpanjang_requests WHERE UPPER(kode_warung) = ?', [kode]).catch(() => []),
+          d1All(env, 'addon_requests', 'SELECT * FROM addon_requests WHERE UPPER(kode_warung) = ?', [kode]).catch(() => []),
+          d1All(env, 'logs', 'SELECT * FROM logs WHERE UPPER(kedai) = ? AND aksi LIKE ?', [kode, 'BAYAR_%']).catch(() => []),
+        ]);
+        const perpMetaKeys = perpRows.map((r) => 'pay_meta_perpanjang_' + String(r.id || r.$id || '')).filter((k) => !k.endsWith('_'));
+        const addonMetaKeys = addonRows.map((r) => 'pay_meta_addon_' + String(r.id || r.$id || '')).filter((k) => !k.endsWith('_'));
+        const allPayMetaKeys = [...perpMetaKeys, ...addonMetaKeys];
+        const payMetaRows = [];
+        for (let i = 0; i < allPayMetaKeys.length; i += 80) {
+          const chunk = allPayMetaKeys.slice(i, i + 80);
+          const ph = chunk.map(() => '?').join(', ');
+          const rows = await d1All(env, 'settings', 'SELECT * FROM settings WHERE "key" IN (' + ph + ')', chunk).catch(() => []);
+          payMetaRows.push(...rows);
+        }
+        const metaByKey = {};
+        for (const mr of payMetaRows) {
+          try { metaByKey[String(mr.key || '')] = JSON.parse(String(mr.value || '{}')); } catch (_) {}
+        }
+
+        const isVerifiedStatus = (st) => normalizePaymentStatus(st) === PAYMENT_STATUS.ACTIVE;
+        const hasVerifiedPerp = perpRows.some((r) => {
+          const rid = String(r.id || r.$id || '');
+          const m = metaByKey['pay_meta_perpanjang_' + rid] || {};
+          return isVerifiedStatus(r.status) || isVerifiedStatus(m.status) || m.verifikasi_akhir_status === 'sudah';
+        });
+        const hasVerifiedAddon = addonRows.some((r) => {
+          const rid = String(r.id || r.$id || '');
+          const m = metaByKey['pay_meta_addon_' + rid] || {};
+          return isVerifiedStatus(r.status) || isVerifiedStatus(m.status) || m.verifikasi_akhir_status === 'sudah';
+        });
+        const hasVerifiedLog = shopBayarLogs.some((l) => {
+          const a = String(l.aksi || '').trim().toUpperCase();
+          return a === 'BAYAR_SETUJU' || a === 'BAYAR_VERIFIKASI_AKHIR';
+        });
+        if (hasVerifiedPerp || hasVerifiedAddon || hasVerifiedLog) {
+          return json({
+            ok: false,
+            code: 'HAS_VERIFIED_PAYMENT',
+            error: 'Toko pernah memiliki pembayaran terverifikasi dan tidak dapat dihapus permanen. Gunakan fitur Arsipkan.',
+          }, 409);
+        }
+
+        // Pengaman 2: wajib ketik nama toko persis sama
+        if (confirmNama !== displayName) {
+          return json({
+            ok: false,
+            code: 'CONFIRM_NAME_MISMATCH',
+            error: 'Nama toko konfirmasi tidak sesuai. Ketik persis: ' + displayName,
+          }, 400);
+        }
+
+        // Kumpulkan tabel yang benar-benar ada di D1 agar kompatibel dengan schema minimal maupun penuh
+        let existingTables = null;
+        try {
+          const tblRes = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all();
+          const rows = (tblRes && Array.isArray(tblRes.results)) ? tblRes.results : [];
+          if (rows.length > 0) {
+            existingTables = new Set(rows.map((r) => String(r && r.name || '').trim().toLowerCase()).filter(Boolean));
+          }
+        } catch (_) {
+          existingTables = null;
+        }
+        const hasTable = (tbl) => !existingTables || existingTables.has(tbl.toLowerCase());
+
+        const kedaiTables = [
+          'orders',
+          'menus',
+          'mejas',
+          'stafs',
+          'dapurs',
+          'pengaturan',
+          'bahan',
+          'rincian_menu',
+          'pergerakan_stok',
+          'grow_saran',
+          'grow_briefing',
+          'grow_laporan_mingguan',
+          'grow_ai_usage',
+          'grow_keputusan_riwayat',
+          'grow_select_sesi',
+          'payment_gateway_config',
+          'payment_transactions',
+          'webhook_events',
+          'payment_parts',
+          'table_groups',
+          'loyalty_config',
+          'loyalty_customers',
+          'loyalty_ledger',
+          'absensi_staf',
+          'jadwal_staf',
+          'suppliers',
+          'pembelian',
+          'pembelian_item',
+          'pembelian_bayar',
+          'akun_uang',
+          'akun_mutasi',
+          'biaya_kategori',
+          'biaya',
+          'struk_counter',
+          'einvoice_struk_ref',
+          'einvoice_rekap_log',
+          'einvoice_myinvois_config',
+          'einvoice_submissions',
+        ];
+        const shopSettingPrefixes = [
+          'archived_',
+          'addons_',
+          'bahasa_',
+          'einvoice_pajak_',
+          'mata_uang_',
+          'menu_opsi_',
+          'negara_',
+          'pajak_',
+          'rekap_bulanan_',
+          'saluran_cfg_',
+          'semak_pagi_',
+          'tz_',
+          'versi_menu_',
+        ];
+        const settingKeysToDelete = Array.from(new Set([
+          ...shopSettingPrefixes.map((p) => p + kode),
+          ...allPayMetaKeys,
+        ]));
+
+        const now = new Date().toISOString();
+        const logId = makeRowIdSafe();
+        const logDetail = {
+          admin: 'Admin',
+          aksi: 'ADMIN_HAPUS_TOKO',
+          nama_warung: displayName,
+          kode_warung: kode,
+          alasan,
+          paket: 'Toko ' + displayName + ' (' + kode + ') dihapus permanen oleh admin pada ' + now,
+          unverified_perpanjang_deleted: perpRows.length,
+          unverified_addon_deleted: addonRows.length,
+          waktu: now,
+        };
+
+        // Seluruh penghapusan + pencatatan log dilakukan dalam SATU batch atomik
+        // (logs TIDAK pernah dihapus!)
+        const batchStmts = [];
+        for (const tbl of kedaiTables) {
+          if (hasTable(tbl)) {
+            batchStmts.push(env.DB.prepare('DELETE FROM ' + tbl + ' WHERE UPPER(kedai) = ?').bind(kode));
+          }
+        }
+        if (hasTable('perpanjang_requests')) {
+          batchStmts.push(env.DB.prepare('DELETE FROM perpanjang_requests WHERE UPPER(kode_warung) = ?').bind(kode));
+        }
+        if (hasTable('addon_requests')) {
+          batchStmts.push(env.DB.prepare('DELETE FROM addon_requests WHERE UPPER(kode_warung) = ?').bind(kode));
+        }
+        if (hasTable('settings') && settingKeysToDelete.length) {
+          for (let i = 0; i < settingKeysToDelete.length; i += 80) {
+            const chunk = settingKeysToDelete.slice(i, i + 80);
+            const ph = chunk.map(() => '?').join(', ');
+            batchStmts.push(env.DB.prepare('DELETE FROM settings WHERE "key" IN (' + ph + ')').bind(...chunk));
+          }
+        }
+        if (hasTable('licenses')) {
+          batchStmts.push(env.DB.prepare('DELETE FROM licenses WHERE UPPER(kode_warung) = ?').bind(kode));
+        }
+        if (hasTable('logs')) {
+          batchStmts.push(
+            env.DB.prepare(
+              'INSERT INTO logs (id, kedai, aksi, detail, oleh, dari, ke, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+            ).bind(
+              logId,
+              kode,
+              'ADMIN_HAPUS_TOKO',
+              JSON.stringify(logDetail),
+              'Admin',
+              displayName + ' (' + kode + ')',
+              'Dihapus Permanen',
+              now,
+              now
+            )
+          );
+        }
+
+        await env.DB.batch(batchStmts);
+        invalidateShopLicenseCache(env, kode);
+        invalidateShopTzCache(env, kode);
+
+        return json({
+          ok: true,
+          kode,
+          nama_warung: displayName,
+          deleted_at: now,
+          log_id: logId,
         });
       }
       if (path === '/api/admin/currency/unlock' && method === 'POST') {

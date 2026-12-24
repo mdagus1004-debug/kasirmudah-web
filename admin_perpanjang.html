@@ -688,6 +688,122 @@ details.tech-details summary:hover{color:var(--text-secondary)}
   overflow-y:auto;
   padding-right:2px;
 }
+
+/* Row Action Menu & Archived Panel */
+.store-actions{
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  flex:0 0 auto;
+}
+details.row-menu{
+  position:relative;
+  display:inline-block;
+}
+details.row-menu>summary{
+  list-style:none;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  width:28px;
+  height:28px;
+  border-radius:7px;
+  border:1px solid var(--line);
+  background:var(--surface);
+  color:var(--muted);
+  cursor:pointer;
+  font-size:15px;
+  font-weight:700;
+  line-height:1;
+  user-select:none;
+  transition:border-color .14s,background-color .14s,color .14s;
+}
+details.row-menu>summary::-webkit-details-marker{display:none}
+details.row-menu>summary:hover,
+details.row-menu[open]>summary{
+  background:var(--surface-subtle);
+  border-color:var(--line-strong);
+  color:var(--text);
+}
+.row-menu-pop{
+  position:absolute;
+  right:0;
+  top:calc(100% + 4px);
+  min-width:176px;
+  background:var(--surface);
+  border:1px solid var(--line-strong);
+  border-radius:10px;
+  padding:5px;
+  box-shadow:var(--shadow-md);
+  z-index:25;
+}
+.row-menu-item{
+  width:100%;
+  justify-content:flex-start;
+  border:none;
+  background:transparent;
+  padding:7px 10px;
+  font-size:12.5px;
+  border-radius:7px;
+  color:var(--text-secondary);
+}
+.row-menu-item:hover:not(:disabled){
+  background:var(--surface-subtle);
+  border:none;
+}
+.row-menu-item.danger-item{
+  color:var(--danger);
+  font-weight:600;
+}
+.row-menu-item.danger-item:hover:not(:disabled){
+  background:var(--danger-bg);
+}
+.row-menu-note{
+  padding:6px 9px;
+  font-size:11.5px;
+  color:var(--muted);
+  line-height:1.4;
+}
+details.archived-panel{
+  background:var(--surface);
+  border:1px solid var(--line);
+  border-radius:var(--radius);
+  padding:12px 18px;
+  box-shadow:var(--shadow-xs);
+}
+details.archived-panel>summary{
+  list-style:none;
+  cursor:pointer;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  user-select:none;
+}
+details.archived-panel>summary::-webkit-details-marker{display:none}
+details.archived-panel[open]{
+  padding:16px 20px;
+}
+details.archived-panel[open]>summary{
+  margin-bottom:12px;
+}
+.archived-chevron{
+  font-size:12px;
+  color:var(--muted);
+  font-weight:600;
+}
+details.archived-panel[open] .archived-chevron::before{content:'Tutup '}
+details.archived-panel:not([open]) .archived-chevron::before{content:'Buka '}
+.danger-confirm-box{
+  padding:10px 12px;
+  border-radius:8px;
+  background:var(--danger-bg);
+  border:1px solid var(--danger-line);
+  color:var(--danger);
+  font-size:12.5px;
+  line-height:1.5;
+  margin-bottom:12px;
+}
 .log-controls{
   display:flex;
   gap:8px;
@@ -1006,6 +1122,19 @@ details.tech-details summary:hover{color:var(--text-secondary)}
           <div class="store-list-scroll" id="listLisensi"><span class="meta">Belum login</span></div>
         </section>
 
+        <!-- Toko Terarsip (terlipat secara bawaan) -->
+        <details class="archived-panel" id="panelTokoTerarsip">
+          <summary>
+            <div class="card-head-left">
+              <h3 style="margin:0;font-size:14px;font-weight:700">Toko Terarsip</h3>
+              <span class="count-chip" id="countTokoTerarsip">0</span>
+            </div>
+            <span class="archived-chevron"></span>
+          </summary>
+          <div class="meta" style="margin-bottom:10px">Toko terarsip disembunyikan dari daftar utama dan Total Toko Aktif. Data penjualan, lisensi, dan riwayat pembayaran tetap utuh.</div>
+          <div id="listTokoTerarsip"><span class="meta">Tidak ada toko terarsip.</span></div>
+        </details>
+
         <!-- Omzet Semua Warung -->
         <section class="card" id="panelMultiWarung" style="display:none">
           <div class="card-head">
@@ -1086,6 +1215,26 @@ details.tech-details summary:hover{color:var(--text-secondary)}
   </div>
 </div>
 
+<!-- Modal Konfirmasi Hapus Permanen Toko -->
+<div id="modalHapusTokoAdmin" class="modal-bg" onclick="if(event.target===this)tutupModalHapusToko()">
+  <div class="modal-box" style="max-width:460px" onclick="event.stopPropagation()">
+    <h3 style="margin:0 0 8px;font-size:16px;color:var(--danger)">Hapus Permanen Toko</h3>
+    <div class="danger-confirm-box">
+      Tindakan ini tidak dapat dibatalkan. Seluruh data toko <b id="hapusNamaTarget">-</b> (<span class="mono" id="hapusKodeTarget">-</span>) akan dihapus bersih: akun, menu, meja, staf, pesanan, lisensi, order pembayaran belum terverifikasi, dan add-on.<br>
+      <b>Log aktivitas admin tetap tersimpan permanen.</b>
+    </div>
+    <label class="field-label" for="hapusConfirmNamaInput">Ketik nama toko persis sama untuk mengonfirmasi: <b id="hapusExpectedLabel">-</b></label>
+    <input id="hapusConfirmNamaInput" placeholder="Ketik nama toko di sini" autocomplete="off" oninput="cekNamaKonfirmasiHapus()">
+    <label class="field-label" for="hapusAlasanInput" style="margin-top:10px">Alasan penghapusan (opsional)</label>
+    <input id="hapusAlasanInput" placeholder="Contoh: Toko tes selesai dipakai">
+    <div id="hapusModalMsg"></div>
+    <div class="row" style="justify-content:flex-end;gap:8px;margin-top:14px">
+      <button type="button" style="flex:0 0 auto" onclick="tutupModalHapusToko()">Batal</button>
+      <button type="button" class="danger" style="flex:0 0 auto" id="btnKonfirmasiHapusToko" disabled onclick="konfirmasiHapusToko()">Hapus Permanen</button>
+    </div>
+  </div>
+</div>
+
 <script src="license.js?v=10.1"></script>
 <script>
 var adminToken = '';
@@ -1093,6 +1242,8 @@ var currentPayStatusFilter = 'Menunggu Verifikasi';
 var currentSearchQuery = '';
 var currentDetailKode = '';
 var lastOverviewStores = [];
+var lastArchivedStores = [];
+var _pendingHapusToko = null;
 var allPaymentLogs = [];
 var showAllLogs = false;
 var pesanTimer = null;
@@ -1294,11 +1445,14 @@ async function logout(){
   }catch(_){}
   adminToken = '';
   lastOverviewStores = [];
+  lastArchivedStores = [];
+  _pendingHapusToko = null;
   allPaymentLogs = [];
   showAllLogs = false;
   currentDetailKode = '';
   tutupDetailToko();
   tutupModalBukti();
+  tutupModalHapusToko();
   setAuthState(false);
   var panelOff = document.getElementById('panelMultiWarung');
   if(panelOff) panelOff.style.display = 'none';
@@ -1316,6 +1470,25 @@ function badgeReminder(level, sisa){
   if(level === '3 hari') return '<span class="badge u3">HABIS ' + esc(sisa) + ' HARI LAGI</span>';
   if(level === '7 hari') return '<span class="badge u7">HABIS ' + esc(sisa) + ' HARI LAGI</span>';
   return '';
+}
+
+function renderStoreRowMenu(s){
+  var canDelete = Boolean(s && s.can_delete_permanently === true && !s.has_verified_payment);
+  var displayName = String((s && s.nama_warung) || '').trim() || String((s && s.kode_warung) || '');
+  if(!canDelete){
+    return '<details class="row-menu" data-stop-open="1">' +
+      '<summary title="Aksi lain" aria-label="Aksi lain">&#8942;</summary>' +
+      '<div class="row-menu-pop">' +
+        '<div class="row-menu-note">Pernah ada pembayaran terverifikasi. Toko hanya dapat diarsipkan.</div>' +
+      '</div>' +
+    '</details>';
+  }
+  return '<details class="row-menu" data-stop-open="1">' +
+    '<summary title="Aksi lain" aria-label="Aksi lain">&#8942;</summary>' +
+    '<div class="row-menu-pop">' +
+      '<button type="button" class="row-menu-item danger-item" data-delete-store="' + esc(s.kode_warung) + '" data-delete-nama="' + esc(displayName) + '">Hapus Permanen</button>' +
+    '</div>' +
+  '</details>';
 }
 
 function renderDaftarToko(){
@@ -1358,7 +1531,11 @@ function renderDaftarToko(){
           statusBadge +
           badgeReminder(s.reminder_level, s.sisa_hari) +
         '</div>' +
-        '<button type="button" class="small" style="flex:0 0 auto" data-open-store="' + esc(s.kode_warung) + '">Detail</button>' +
+        '<div class="store-actions" data-stop-open="1">' +
+          '<button type="button" class="small" data-archive-store="' + esc(s.kode_warung) + '">Arsipkan</button>' +
+          '<button type="button" class="small" data-open-store="' + esc(s.kode_warung) + '">Detail</button>' +
+          renderStoreRowMenu(s) +
+        '</div>' +
       '</div>' +
       '<div class="meta" style="margin-top:5px">' +
         esc(s.tier || '-') + ' &bull; ' + esc(s.periode || '-') +
@@ -1368,6 +1545,142 @@ function renderDaftarToko(){
       (addonsHtml ? '<div class="addon-chips">' + addonsHtml + '</div>' : '') +
     '</div>';
   }).join('');
+}
+
+function renderTokoTerarsip(){
+  var listEl = document.getElementById('listTokoTerarsip');
+  var chipEl = document.getElementById('countTokoTerarsip');
+  if(chipEl) chipEl.textContent = String(lastArchivedStores.length);
+  if(!listEl) return;
+  if(!lastArchivedStores.length){
+    listEl.innerHTML = '<span class="meta">Tidak ada toko terarsip.</span>';
+    return;
+  }
+  listEl.innerHTML = lastArchivedStores.map(function(s){
+    var statusBadge = !s.aktif
+      ? '<span class="badge off">DIBLOKIR</span>'
+      : (s.aktif_efektif ? '<span class="badge">AKTIF</span>' : '<span class="badge off">MATI</span>');
+    return '<div class="item" style="background:var(--surface-subtle)">' +
+      '<div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:6px">' +
+        '<div style="flex:1 1 200px;display:flex;align-items:center;gap:6px;flex-wrap:wrap">' +
+          '<span class="item-title">' + esc(s.nama_warung || 'Tanpa Nama') + '</span>' +
+          '<span class="meta mono">' + esc(s.kode_warung) + '</span>' +
+          '<span class="badge neutral">ARSIP</span>' +
+          statusBadge +
+        '</div>' +
+        '<div class="store-actions">' +
+          '<button type="button" class="small" data-restore-store="' + esc(s.kode_warung) + '">Pulihkan</button>' +
+          '<button type="button" class="small" data-open-store="' + esc(s.kode_warung) + '">Detail</button>' +
+          renderStoreRowMenu(s) +
+        '</div>' +
+      '</div>' +
+      '<div class="meta" style="margin-top:4px">' +
+        esc(s.tier || '-') + ' &bull; Sampai: <b>' + esc(s.sampai_tanggal || '-') + '</b>' +
+        (s.archived_at ? ' &bull; Diarsipkan: ' + esc(fmtWaktu(s.archived_at)) : '') +
+      '</div>' +
+    '</div>';
+  }).join('');
+}
+
+async function arsipkanToko(kode){
+  if(!kode) return;
+  try{
+    var r = await adminPost('/api/admin/store/archive', { kode: kode });
+    if(!r.ok || !r.data || !r.data.ok){
+      setPesan((r.data && r.data.error) || 'Gagal mengarsipkan toko.');
+      return;
+    }
+    setPesan('Toko ' + kode + ' diarsipkan.', true);
+    await loadOverview();
+    loadPaymentLogs();
+  }catch(e){
+    setPesan(e.message || 'Koneksi gagal');
+  }
+}
+
+async function pulihkanToko(kode){
+  if(!kode) return;
+  try{
+    var r = await adminPost('/api/admin/store/restore', { kode: kode });
+    if(!r.ok || !r.data || !r.data.ok){
+      setPesan((r.data && r.data.error) || 'Gagal memulihkan toko.');
+      return;
+    }
+    setPesan('Toko ' + kode + ' dipulihkan ke daftar utama.', true);
+    await loadOverview();
+    loadPaymentLogs();
+  }catch(e){
+    setPesan(e.message || 'Koneksi gagal');
+  }
+}
+
+function bukaModalHapusToko(kode, nama){
+  var expected = String(nama || '').trim() || String(kode || '').trim();
+  _pendingHapusToko = { kode: String(kode || '').trim().toUpperCase(), nama: expected };
+  var namaTarget = document.getElementById('hapusNamaTarget');
+  var kodeTarget = document.getElementById('hapusKodeTarget');
+  var expLbl = document.getElementById('hapusExpectedLabel');
+  var inp = document.getElementById('hapusConfirmNamaInput');
+  var alasanInp = document.getElementById('hapusAlasanInput');
+  var msgEl = document.getElementById('hapusModalMsg');
+  var btn = document.getElementById('btnKonfirmasiHapusToko');
+  var modal = document.getElementById('modalHapusTokoAdmin');
+  if(namaTarget) namaTarget.textContent = expected;
+  if(kodeTarget) kodeTarget.textContent = _pendingHapusToko.kode;
+  if(expLbl) expLbl.textContent = expected;
+  if(inp) inp.value = '';
+  if(alasanInp) alasanInp.value = '';
+  if(msgEl) msgEl.innerHTML = '';
+  if(btn) btn.disabled = true;
+  if(modal && modal.style) modal.style.display = 'flex';
+  if(inp && typeof inp.focus === 'function') inp.focus();
+}
+
+function tutupModalHapusToko(){
+  _pendingHapusToko = null;
+  var modal = document.getElementById('modalHapusTokoAdmin');
+  if(modal && modal.style) modal.style.display = 'none';
+}
+
+function cekNamaKonfirmasiHapus(){
+  var inp = document.getElementById('hapusConfirmNamaInput');
+  var btn = document.getElementById('btnKonfirmasiHapusToko');
+  if(!btn) return;
+  var ok = Boolean(_pendingHapusToko && inp && String(inp.value || '').trim() === _pendingHapusToko.nama);
+  btn.disabled = !ok;
+}
+
+async function konfirmasiHapusToko(){
+  if(!_pendingHapusToko) return;
+  var inp = document.getElementById('hapusConfirmNamaInput');
+  var alasanInp = document.getElementById('hapusAlasanInput');
+  var msgEl = document.getElementById('hapusModalMsg');
+  var btn = document.getElementById('btnKonfirmasiHapusToko');
+  var typed = inp ? String(inp.value || '').trim() : '';
+  if(typed !== _pendingHapusToko.nama){
+    if(msgEl) msgEl.innerHTML = '<div class="mismatch-warn">Nama toko belum persis sama.</div>';
+    if(btn) btn.disabled = true;
+    return;
+  }
+  var targetKode = _pendingHapusToko.kode;
+  var targetNama = _pendingHapusToko.nama;
+  var alasan = alasanInp ? String(alasanInp.value || '').trim() : '';
+  if(btn){ btn.disabled = true; btn.textContent = 'Menghapus...'; }
+  try{
+    var r = await adminPost('/api/admin/store/delete', { kode: targetKode, confirm_nama: typed, alasan: alasan });
+    if(!r.ok || !r.data || !r.data.ok){
+      if(msgEl) msgEl.innerHTML = '<div class="mismatch-warn">' + esc((r.data && r.data.error) || 'Gagal menghapus toko.') + '</div>';
+      if(btn){ btn.disabled = false; btn.textContent = 'Hapus Permanen'; }
+      return;
+    }
+    tutupModalHapusToko();
+    if(btn) btn.textContent = 'Hapus Permanen';
+    setPesan('Toko ' + targetNama + ' (' + targetKode + ') dihapus permanen.', true);
+    refreshSemuaAdmin();
+  }catch(e){
+    if(msgEl) msgEl.innerHTML = '<div class="mismatch-warn">' + esc(e.message || 'Koneksi gagal') + '</div>';
+    if(btn){ btn.disabled = false; btn.textContent = 'Hapus Permanen'; }
+  }
 }
 
 async function loadOverview(){
@@ -1433,9 +1746,11 @@ async function loadOverview(){
     }).join('');
   }
 
-  // Simpan daftar toko untuk pencarian instan client-side (urutan server tetap)
+  // Simpan daftar toko & toko terarsip (urutan server tetap)
   lastOverviewStores = Array.isArray(res.data.stores) ? res.data.stores : [];
+  lastArchivedStores = Array.isArray(res.data.archived_stores) ? res.data.archived_stores : [];
   renderDaftarToko();
+  renderTokoTerarsip();
 }
 
 document.getElementById('listReminders').addEventListener('click', function(e){
@@ -1443,9 +1758,28 @@ document.getElementById('listReminders').addEventListener('click', function(e){
   if(el) bukaDetailToko(el.getAttribute('data-open-store'));
 });
 document.getElementById('listLisensi').addEventListener('click', function(e){
-  var el = e.target && e.target.closest ? e.target.closest('[data-open-store]') : null;
+  var target = e.target;
+  var archBtn = target && target.closest ? target.closest('button[data-archive-store]') : null;
+  if(archBtn){ e.stopPropagation(); arsipkanToko(archBtn.getAttribute('data-archive-store')); return; }
+  var delBtn = target && target.closest ? target.closest('button[data-delete-store]') : null;
+  if(delBtn){ e.stopPropagation(); bukaModalHapusToko(delBtn.getAttribute('data-delete-store'), delBtn.getAttribute('data-delete-nama')); return; }
+  if(target && target.closest && target.closest('details.row-menu')){ e.stopPropagation(); return; }
+  var el = target && target.closest ? target.closest('[data-open-store]') : null;
   if(el) bukaDetailToko(el.getAttribute('data-open-store'));
 });
+var _elTokoTerarsip = document.getElementById('listTokoTerarsip');
+if(_elTokoTerarsip && _elTokoTerarsip.addEventListener){
+  _elTokoTerarsip.addEventListener('click', function(e){
+    var target = e.target;
+    var resBtn = target && target.closest ? target.closest('button[data-restore-store]') : null;
+    if(resBtn){ e.stopPropagation(); pulihkanToko(resBtn.getAttribute('data-restore-store')); return; }
+    var delBtn = target && target.closest ? target.closest('button[data-delete-store]') : null;
+    if(delBtn){ e.stopPropagation(); bukaModalHapusToko(delBtn.getAttribute('data-delete-store'), delBtn.getAttribute('data-delete-nama')); return; }
+    if(target && target.closest && target.closest('details.row-menu')){ e.stopPropagation(); return; }
+    var el = target && target.closest ? target.closest('[data-open-store]') : null;
+    if(el) bukaDetailToko(el.getAttribute('data-open-store'));
+  });
+}
 
 async function bukaDetailToko(kode){
   if(!kode) return;
@@ -2327,6 +2661,9 @@ function formatAksiLabel(aksi){
     ADMIN_HAPUS_ADDON: 'Admin Hapus / Nonaktifkan Add-on',
     ADMIN_BLOKIR: 'Admin Blokir Sementara',
     ADMIN_BUKA_BLOKIR: 'Admin Buka Blokir',
+    ADMIN_ARSIP_TOKO: 'Admin Arsipkan Toko',
+    ADMIN_PULIHKAN_TOKO: 'Admin Pulihkan Toko',
+    ADMIN_HAPUS_TOKO: 'Admin Hapus Permanen Toko',
     BACKUP_OK: 'Backup Database Berhasil',
     BACKUP_SKIP: 'Backup Dilewati (Sudah Ada)',
     BACKUP_FAIL: 'Backup Database Gagal'
