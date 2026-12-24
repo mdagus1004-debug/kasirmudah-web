@@ -2409,4 +2409,84 @@ body.auth-page #pesan.err{color:var(--danger);font-weight:600}
   }
 }
 
+/* =========================================================
+   PELAYAN MOBILE FIRST SCREEN (<=719px only; tablet & laptop unchanged)
+   ========================================================= */
+@media(max-width:719px){
+  #pelayanContent:not(.hidden){
+    display:flex;
+    flex-direction:column;
+  }
+  .pelayan-workspace,
+  .pelayan-ticket-col{
+    display:contents;
+  }
+  #cardPendingQr{
+    order:1;
+    padding:9px 10px;
+    margin-bottom:7px;
+  }
+  #cardPendingQr:not(.hidden) h2{
+    font-size:13.5px;
+    margin:0 0 4px;
+  }
+  #cardPendingQr .aksi button{
+    min-height:40px;
+  }
+  #cardStatusOrderPelayan{
+    display:block!important;
+    order:2;
+    padding:9px 10px;
+    margin-bottom:7px;
+  }
+  #cardStatusOrderPelayan h2{
+    font-size:13.5px;
+    margin:0 0 6px;
+  }
+  #cardStatusOrderPelayan.pelayan-m-hidden #listOrderPelayan{
+    max-height:190px;
+    overflow-y:auto;
+    -webkit-overflow-scrolling:touch;
+  }
+  #listOrderPelayan{
+    display:flex;
+    flex-direction:column;
+  }
+  #listOrderPelayan > p.muted{
+    margin:2px 0;
+    font-size:13px;
+    line-height:1.35;
+  }
+  #listOrderPelayan > .item{
+    padding:7px 0;
+  }
+  #listOrderPelayan > .item.is-siap{
+    order:-1;
+    background:var(--success-bg);
+    border:1px solid var(--success-line);
+    border-radius:8px;
+    padding:7px 9px;
+    margin-bottom:5px;
+  }
+  #listOrderPelayan > .item .aksi button{
+    min-height:40px;
+  }
+  .pelayan-page .pelayan-mobile-tabs{
+    order:3;
+    margin-bottom:7px;
+  }
+  .pelayan-page .pelayan-mobile-tabs button{
+    min-height:40px;
+  }
+  #colPelayanMenu{
+    order:4;
+  }
+  #cardKeranjangPelayan{
+    order:5;
+  }
+  #cardBahasaPelayan{
+    order:6;
+  }
+}
+
 
