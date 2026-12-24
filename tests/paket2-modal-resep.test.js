@@ -354,7 +354,9 @@ async function runTests() {
     const bosHtml = fs.readFileSync(path.join(ROOT, 'bos.html'), 'utf8');
     const bosStokJs = fs.readFileSync(path.join(ROOT, 'bos-stok.js'), 'utf8');
 
-    assert.ok(bosHtml.includes('id="infoModalResepAuto"'));
+    assert.ok(!bosHtml.includes('id="infoModalResepAuto"'), 'infoModalResepAuto lama wajib dihapus sesuai UI-SEMUA-6a');
+    assert.ok(bosHtml.includes('id="menuMarginLive"'));
+    assert.ok(bosHtml.includes('id="wrapResepBuilder"'));
     assert.ok(bosHtml.includes('id="lblTambahHargaBeli"'));
     assert.ok(bosHtml.includes('id="lblBahanBaruHargaBeli"'));
     assert.ok(bosHtml.includes('per kilo / per liter'));

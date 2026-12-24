@@ -147,17 +147,17 @@
             <button class="btn-ghost bos-btn-34" style="padding:4px 10px;font-size:12px" onclick="tutupPanduanSetup()" data-i18n="panduan_tutup">Tutup panduan</button>
           </div>
           <div id="listPanduanSetup" style="display:flex;flex-direction:column;gap:8px;margin-top:10px"></div>
-          <div class="row" style="gap:8px;margin-top:12px;flex-wrap:wrap">
-            <button class="btn-primary" id="btnPasangContohDash" onclick="pasangMenuContoh(this)" data-i18n="menu_contoh_pasang">Pasang Menu Contoh</button>
-            <button class="btn-ghost hidden" id="btnHapusContohDash" onclick="hapusMenuContoh(this)" data-i18n="menu_contoh_hapus">Hapus Menu Contoh</button>
+          <div class="row" style="gap:8px;margin-top:12px;flex-wrap:wrap;align-items:center">
+            <button type="button" class="btn-link-subtle" id="btnPasangContohDash" onclick="pasangMenuContoh(this)" data-i18n="menu_contoh_pasang">Pasang Menu Contoh</button>
+            <button type="button" class="btn-link-subtle hidden" id="btnHapusContohDash" onclick="hapusMenuContoh(this)" data-i18n="menu_contoh_hapus">Hapus Menu Contoh</button>
             <button class="btn-ghost" id="btnMejaCepat" onclick="buatMejaCepat(this)" data-i18n="panduan_btn_meja_cepat">Bikin Meja 1-5</button>
           </div>
         </details>
 
         <div class="card no-print hidden" id="boxMenuContohDash" style="padding:10px 14px">
-          <div class="row" style="gap:8px;flex-wrap:wrap">
-            <button class="btn-primary" id="btnPasangContohDashMini" onclick="pasangMenuContoh(this)" data-i18n="menu_contoh_pasang">Pasang Menu Contoh</button>
-            <button class="btn-ghost hidden" id="btnHapusContohDashMini" onclick="hapusMenuContoh(this)" data-i18n="menu_contoh_hapus">Hapus Menu Contoh</button>
+          <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center">
+            <button type="button" class="btn-link-subtle" id="btnPasangContohDashMini" onclick="pasangMenuContoh(this)" data-i18n="menu_contoh_pasang">Pasang Menu Contoh</button>
+            <button type="button" class="btn-link-subtle hidden" id="btnHapusContohDashMini" onclick="hapusMenuContoh(this)" data-i18n="menu_contoh_hapus">Hapus Menu Contoh</button>
           </div>
         </div>
 
@@ -560,43 +560,160 @@
       </div>
 
       <div class="bos-grid" style="margin-bottom:14px">
-        <div class="card">
-          <h2><span>3. <span data-i18n="menu">Menu</span></span> <span class="tag" id="countMenu"></span></h2>
-          <input id="inMenuNama" data-i18n-ph="nama_menu" placeholder="Nama Menu">
-          <div class="row" style="margin-top:8px"><input id="inMenuHarga" type="text" inputmode="decimal" data-i18n-ph="harga_jual" placeholder="Harga Jual"><input id="inMenuModal" type="text" inputmode="decimal" data-i18n-ph="modal" placeholder="Modal"></div>
-          <p id="infoModalResepAuto" class="muted hidden" style="font-size:12px;margin:4px 0 0" data-i18n="bos_info_modal_resep_auto">Modal menu resep dihitung otomatis dari rincian resep × harga bahan per satuan.</p>
-          <div id="wrapCaraStok" style="margin-top:8px;padding:8px 10px;border:1px solid var(--border,#e8e2d9);border-radius:10px">
-            <div class="muted" style="font-size:12px;margin-bottom:6px" data-i18n="pilih_cara_stok">Pilih cara hitung stok</div>
-            <div class="row" style="gap:16px;align-items:center">
-              <label style="display:flex;align-items:center;gap:6px;margin:0;cursor:pointer;font-weight:600">
-                <input type="radio" name="inMenuCaraStok" id="inMenuCaraPorsi" value="porsi" style="width:auto;margin:0" onchange="onChangeCaraStokMenu()">
-                <span data-i18n="kira_porsi">Kira porsi</span>
-              </label>
-              <label style="display:flex;align-items:center;gap:6px;margin:0;cursor:pointer;font-weight:600">
-                <input type="radio" name="inMenuCaraStok" id="inMenuCaraResep" value="resep" style="width:auto;margin:0" onchange="onChangeCaraStokMenu()">
-                <span data-i18n="kira_resep">Kira resep</span>
-              </label>
+        <div class="card menu-card-wide" id="cardMenuRakit">
+          <div class="menu-card-head">
+            <h2><span>3. <span data-i18n="menu">Menu</span></span> <span class="tag" id="countMenu"></span></h2>
+            <div class="menu-contoh-links">
+              <button type="button" class="btn-link-subtle" id="btnPasangContohRakit" onclick="pasangMenuContoh(this)" data-i18n="menu_contoh_pasang">Pasang Menu Contoh</button>
+              <button type="button" class="btn-link-subtle hidden" id="btnHapusContohRakit" onclick="hapusMenuContoh(this)" data-i18n="menu_contoh_hapus">Hapus Menu Contoh</button>
             </div>
           </div>
-          <div class="row" style="margin-top:8px"><input id="inMenuStok" type="number" min="0" data-i18n-ph="stok_awal_ph" placeholder="Stok (default 0)"><input id="inMenuDiskon" type="number" min="0" max="100" data-i18n-ph="diskon_ph" placeholder="Diskon % (0)"></div>
-          <div id="wrapTampilSisaKatalog" class="hidden" style="margin-top:8px">
-            <label style="display:flex;align-items:center;gap:8px;margin:0;cursor:pointer;font-size:12.5px;font-weight:600">
-              <input type="checkbox" id="inMenuTampilSisa" style="width:auto;margin:0">
-              <span data-i18n="tampilkan_sisa_katalog">Tampilkan sisa di katalog pelanggan</span>
-            </label>
+
+          <div class="menu-form-layout">
+            <div class="menu-preview-col">
+              <div class="menu-preview-label" data-i18n="menu_pratinjau_lbl">Pratinjau katalog</div>
+              <div id="menuPreviewCard" class="menu-preview-card-wrap"></div>
+            </div>
+
+            <div class="menu-form-col">
+              <div class="menu-field">
+                <label for="inMenuNama"><span data-i18n="nama_menu">Nama Menu</span> <span class="menu-req">*</span></label>
+                <input id="inMenuNama" data-i18n-ph="nama_menu" placeholder="Nama Menu" autocomplete="off">
+              </div>
+
+              <div class="menu-row-2">
+                <div class="menu-field">
+                  <label for="inMenuHarga"><span data-i18n="harga_jual">Harga Jual</span> <span class="menu-req">*</span></label>
+                  <input id="inMenuHarga" type="text" inputmode="decimal" data-i18n-ph="harga_jual" placeholder="Harga Jual">
+                </div>
+                <div class="menu-field" id="wrapInMenuModal">
+                  <label for="inMenuModal" data-i18n="modal_opsional_lbl">Modal per porsi</label>
+                  <input id="inMenuModal" type="text" inputmode="decimal" data-i18n-ph="modal" placeholder="Modal">
+                </div>
+              </div>
+
+              <div id="menuMarginLive" class="menu-margin-live hidden" aria-live="polite"></div>
+
+              <div class="menu-row-2">
+                <div class="menu-field">
+                  <label for="inMenuKategori" data-i18n="kategori_menu_lbl">Kategori</label>
+                  <input id="inMenuKategori" list="menuKategoriList" data-i18n-ph="kategori_menu_ph" placeholder="Makanan" autocomplete="off">
+                  <datalist id="menuKategoriList">
+                    <option value="Makanan"></option>
+                    <option value="Minuman"></option>
+                    <option value="Snack"></option>
+                    <option value="Dessert"></option>
+                    <option value="Lainnya"></option>
+                  </datalist>
+                </div>
+                <div class="menu-field">
+                  <label for="inMenuDapur" data-i18n="dapur">Dapur</label>
+                  <select id="inMenuDapur"></select>
+                </div>
+              </div>
+
+              <div class="menu-field menu-foto-field">
+                <label data-i18n="foto_menu_lbl">Foto menu</label>
+                <div class="menu-foto-row">
+                  <input type="file" id="inMenuFoto" accept="image/*" class="menu-foto-hidden">
+                  <button type="button" class="btn-ghost btn-foto-trigger" id="btnTambahFotoMenu" onclick="triggerInputFotoMenu()" data-i18n="tambah_foto_btn">Tambah Foto</button>
+                  <span id="menuFotoNama" class="menu-foto-nama muted hidden"></span>
+                  <button type="button" class="btn-link-subtle hidden" id="btnHapusFotoMenu" onclick="hapusFotoTerpilihMenu()" data-i18n="hapus">Hapus</button>
+                </div>
+              </div>
+
+              <div id="wrapCaraStok" class="menu-cara-stok">
+                <div class="menu-field-title" data-i18n="pilih_cara_stok">Cara hitung stok</div>
+                <div class="cara-stok-grid">
+                  <label class="cara-stok-opt" for="inMenuCaraTidak">
+                    <input type="radio" name="inMenuCaraStok" id="inMenuCaraTidak" value="tidak" onchange="onChangeCaraStokMenu()">
+                    <span class="cara-stok-copy">
+                      <b data-i18n="cara_stok_tidak">Tidak hitung stok</b>
+                      <small data-i18n="cara_stok_tidak_desc">Selalu bisa dipesan</small>
+                    </span>
+                  </label>
+                  <label class="cara-stok-opt" for="inMenuCaraPorsi">
+                    <input type="radio" name="inMenuCaraStok" id="inMenuCaraPorsi" value="porsi" checked onchange="onChangeCaraStokMenu()">
+                    <span class="cara-stok-copy">
+                      <b data-i18n="cara_stok_porsi">Hitung porsi siap</b>
+                      <small data-i18n="cara_stok_porsi_desc">Stok berkurang tiap terjual</small>
+                    </span>
+                  </label>
+                  <label class="cara-stok-opt" for="inMenuCaraResep">
+                    <input type="radio" name="inMenuCaraStok" id="inMenuCaraResep" value="resep" onchange="onChangeCaraStokMenu()">
+                    <span class="cara-stok-copy">
+                      <b data-i18n="cara_stok_resep">Hitung dari bahan</b>
+                      <small data-i18n="cara_stok_resep_desc">Stok bahan berkurang sesuai resep</small>
+                    </span>
+                  </label>
+                </div>
+              </div>
+
+              <div id="wrapStokPorsi" class="menu-row-2">
+                <div class="menu-field">
+                  <label for="inMenuStok" data-i18n="stok_awal_ph">Stok awal</label>
+                  <input id="inMenuStok" type="number" min="0" data-i18n-ph="stok_awal_ph" placeholder="Stok awal">
+                </div>
+                <div class="menu-field">
+                  <label for="inMenuStokMin" data-i18n="stok_ambang_lbl">Peringatan stok menipis</label>
+                  <input id="inMenuStokMin" type="number" min="0" value="5" data-i18n-ph="stok_ambang_ph" placeholder="5">
+                </div>
+              </div>
+
+              <div id="wrapResepBuilder" class="resep-builder hidden">
+                <div class="resep-builder-head">
+                  <b data-i18n="resep_builder_judul">Resep per porsi</b>
+                  <button type="button" class="btn-ghost resep-add-btn" id="btnTambahBarisResep" onclick="tambahBarisResepMenu()" data-i18n="rincian_tambah_baris">+ Tambah Bahan</button>
+                </div>
+                <datalist id="resepBahanSuggest"></datalist>
+                <datalist id="resepSatuanSuggest">
+                  <option value="butir"></option>
+                  <option value="gram"></option>
+                  <option value="kg"></option>
+                  <option value="ml"></option>
+                  <option value="liter"></option>
+                  <option value="sendok"></option>
+                  <option value="potong"></option>
+                  <option value="bungkus"></option>
+                </datalist>
+                <div id="resepRowsWrap" class="resep-rows-wrap"></div>
+                <div id="resepErrorMsg" class="resep-error-msg hidden" role="alert"></div>
+                <div id="resepRingkasan" class="resep-ringkasan"></div>
+                <p class="resep-note muted" data-i18n="resep_note_stok_opsional">Kosongkan stok bahan bila hanya untuk hitung modal. Isi 0 berarti bahan habis. Catatan: di database stok saat ini, bahan baru dengan stok kosong tersimpan 0 dan bisa dianggap habis pada pesanan pelayan/katalog sampai stok diisi di tab Stok.</p>
+              </div>
+
+              <details id="menuFormLanjutan" class="menu-lanjutan-details">
+                <summary data-i18n="menu_lanjutan_judul">Lanjutan</summary>
+                <div class="menu-lanjutan-body">
+                  <div class="menu-row-2">
+                    <div class="menu-field">
+                      <label for="inMenuDiskon" data-i18n="diskon_ph">Diskon %</label>
+                      <input id="inMenuDiskon" type="number" min="0" max="100" data-i18n-ph="diskon_ph" placeholder="Diskon %">
+                    </div>
+                    <div class="menu-field">
+                      <label for="inMenuGambar" data-i18n="gambar_url_lbl">URL Gambar</label>
+                      <input id="inMenuGambar" data-i18n-ph="gambar_url_ph" placeholder="URL Gambar (opsional)">
+                    </div>
+                  </div>
+                  <div class="menu-field">
+                    <label for="inMenuVarian" data-i18n="varian_label">Varian / Topping (opsional)</label>
+                    <input id="inMenuVarian" data-i18n-ph="varian_placeholder" placeholder="mis: Biasa:0, Pedas:0, Jumbo:+5000">
+                  </div>
+                  <div id="wrapTampilSisaKatalog" class="menu-field">
+                    <label class="menu-check-row" for="inMenuTampilSisa">
+                      <input type="checkbox" id="inMenuTampilSisa">
+                      <span data-i18n="tampilkan_sisa_katalog">Tampilkan sisa di katalog pelanggan</span>
+                    </label>
+                  </div>
+                </div>
+              </details>
+
+              <button class="btn-primary menu-submit-btn" onclick="tambah('menus')" id="btnTambahMenu" data-i18n="tambah_menu_btn">Tambah Menu</button>
+              <button class="btn-lock" onclick="beliTambah('menu')" data-i18n="bos_btn_beli_menu_100">🔒 Tambah Kuota Menu (+100)</button>
+            </div>
           </div>
-          <input id="inMenuVarian" data-i18n-ph="varian_placeholder" placeholder="Varian/Topping (opsional), mis: Biasa:0, Jumbo:+5000" style="margin-top:8px">
-          <input id="inMenuGambar" data-i18n-ph="gambar_url_ph" placeholder="URL Gambar (opsional)" style="margin-top:8px">
-          <input type="file" id="inMenuFoto" accept="image/*" style="margin-top:8px">
-          <p class="muted" data-i18n="foto_kompres_info" style="margin:6px 0">Foto otomatis dikompres ke 50KB. Kalau kosong, pakai URL di atas / SVG cantik.</p>
-          <select id="inMenuDapur" style="margin-top:4px"></select>
-          <button class="btn-primary" onclick="tambah('menus')" style="width:100%;margin-top:8px" id="btnTambahMenu" data-i18n="tambah_menu_btn">Tambah Menu</button>
-          <div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap">
-            <button class="btn-ghost" id="btnPasangContohRakit" onclick="pasangMenuContoh(this)" data-i18n="menu_contoh_pasang">Pasang Menu Contoh</button>
-            <button class="btn-ghost hidden" id="btnHapusContohRakit" onclick="hapusMenuContoh(this)" data-i18n="menu_contoh_hapus">Hapus Menu Contoh</button>
-          </div>
-          <button class="btn-lock" onclick="beliTambah('menu')" data-i18n="bos_btn_beli_menu_100">🔒 Tambah Kuota Menu (+100)</button>
-          <div id="listMenu" style="margin-top:10px"></div>
+
+          <div id="listMenu" style="margin-top:12px"></div>
         </div>
 
         <div class="card">
