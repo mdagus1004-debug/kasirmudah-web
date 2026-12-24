@@ -151,6 +151,7 @@ function setupPayPageCtx({
   };
   ctx.window = ctx;
   const sandbox = vm.createContext(ctx);
+  vm.runInContext(read('riwayat-lipat.js'), sandbox, { filename: 'riwayat-lipat.js' });
   vm.runInContext(read('bayar-lisensi.js'), sandbox, { filename: 'bayar-lisensi.js' });
   vm.runInContext(inlineMatch[1], sandbox, { filename: `${pageFile}.inline.js` });
 

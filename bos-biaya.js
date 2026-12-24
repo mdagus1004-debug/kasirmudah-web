@@ -11,7 +11,7 @@ function gantiTabLaporanKeu(tab){
   if(bAk) bAk.className = isLr ? 'btn-ghost' : 'btn-primary';
 }
 const BIAYA_LIPAT_LIMIT = 5;
-let _biayaBosExpanded = false;
+let _biayaBosExpanded = 5;
 let _biayaBosQuery = '';
 
 function teksCariBiayaBos(b){
@@ -32,37 +32,27 @@ function renderBiayaListBos(){
   let aksiEl = document.getElementById('aksiLipatBiayaBos');
   let metaEl = document.getElementById('metaBiayaBos');
   let btnEl = document.getElementById('btnToggleBiayaBos');
+  let closeBtnEl = document.getElementById('btnTutupBiayaBos');
+  let lipat = KMRiwayatLipat;
   let fmt = v => typeof FM === 'function' ? FM(v || 0) : (Number(v) || 0).toFixed(2);
   let all = Array.isArray(biayaBosRows) ? biayaBosRows : [];
   let total = all.length;
+  let st = lipat.hitung(total, 0, _biayaBosExpanded, TT);
   if(!total){
     el.innerHTML = '<div class="riwayat-lipat-kosong muted">' + esc(TT('biaya_kosong', 'Belum ada catatan biaya pada periode ini.')) + '</div>';
-    if(barEl) barEl.hidden = true;
-    if(aksiEl) aksiEl.hidden = true;
-    if(metaEl) metaEl.textContent = '';
-    if(btnEl){
-      btnEl.textContent = TT('lihat_semua', 'Lihat semua');
-      if(typeof btnEl.setAttribute === 'function') btnEl.setAttribute('aria-expanded', 'false');
-    }
+    lipat.terapkanKontrol({ barEl, aksiEl, metaEl, btnEl, closeBtnEl }, st);
     return;
   }
   let q = String(_biayaBosQuery || '').trim().toLowerCase();
   let filtered = q ? all.filter(b => teksCariBiayaBos(b).includes(q)) : all;
   let filteredTotal = filtered.length;
-  if(barEl) barEl.hidden = false;
+  st = lipat.hitung(total, filteredTotal, _biayaBosExpanded, TT);
   if(!filteredTotal){
     el.innerHTML = '<div class="riwayat-lipat-kosong muted">' + esc(TT('riwayat_biaya_cari_kosong', 'Tidak ada catatan biaya yang cocok')) + '</div>';
-    if(aksiEl) aksiEl.hidden = true;
-    if(metaEl) metaEl.textContent = '0 dari ' + total;
-    if(btnEl){
-      btnEl.textContent = TT('lihat_semua', 'Lihat semua');
-      if(typeof btnEl.setAttribute === 'function') btnEl.setAttribute('aria-expanded', 'false');
-    }
+    lipat.terapkanKontrol({ barEl, aksiEl, metaEl, btnEl, closeBtnEl }, st);
     return;
   }
-  let perluLipat = filteredTotal > BIAYA_LIPAT_LIMIT;
-  let isExp = Boolean(_biayaBosExpanded);
-  let tampil = (perluLipat && !isExp) ? filtered.slice(0, BIAYA_LIPAT_LIMIT) : filtered;
+  let tampil = filtered.slice(0, st.limit);
   el.innerHTML = tampil.map(b => {
     let isBatal = b.status === 'batal';
     let badgeBatal = isBatal ? ` <span class="tag status-badge-err" style="font-size:10px">${esc(TT('biaya_status_batal', 'Batal'))}</span>` : '';
@@ -84,23 +74,22 @@ function renderBiayaListBos(){
       </div>
     </div>`;
   }).join('');
-  if(aksiEl) aksiEl.hidden = !perluLipat;
-  if(metaEl){
-    metaEl.textContent = (perluLipat && !isExp)
-      ? (tampil.length + ' dari ' + filteredTotal)
-      : (q ? (filteredTotal + ' dari ' + total) : (total + ' biaya'));
-  }
-  if(btnEl){
-    btnEl.textContent = isExp ? TT('tutup', 'Tutup') : TT('lihat_semua', 'Lihat semua');
-    if(typeof btnEl.setAttribute === 'function') btnEl.setAttribute('aria-expanded', isExp ? 'true' : 'false');
-  }
+  lipat.terapkanKontrol({ barEl, aksiEl, metaEl, btnEl, closeBtnEl }, st);
 }
 function cariBiayaBos(val){
-  _biayaBosQuery = String(val || '');
+  let next = String(val || '');
+  if(next.trim().toLowerCase() !== String(_biayaBosQuery || '').trim().toLowerCase()){
+    _biayaBosExpanded = KMRiwayatLipat.tutup();
+  }
+  _biayaBosQuery = next;
   renderBiayaListBos();
 }
 function toggleLipatBiayaBos(){
-  _biayaBosExpanded = !_biayaBosExpanded;
+  _biayaBosExpanded = KMRiwayatLipat.lanjut(_biayaBosExpanded);
+  renderBiayaListBos();
+}
+function tutupLipatBiayaBos(){
+  _biayaBosExpanded = KMRiwayatLipat.tutup();
   renderBiayaListBos();
 }
 function renderLaporanLabaRugiBos(){
@@ -340,6 +329,7 @@ if(typeof window !== 'undefined'){
   window.renderBiayaListBos = renderBiayaListBos;
   window.cariBiayaBos = cariBiayaBos;
   window.toggleLipatBiayaBos = toggleLipatBiayaBos;
+  window.tutupLipatBiayaBos = tutupLipatBiayaBos;
   window.bukaModalBiaya = bukaModalBiaya;
   window.tutupModalBiaya = tutupModalBiaya;
   window.simpanBiayaBos = simpanBiayaBos;

@@ -8,7 +8,7 @@ let einvoiceRekapBos = null;
 let myinvoisConfigBos = null;
 let myinvoisSubmissionsBos = [];
 const EINVOICE_LIPAT_LIMIT = 5;
-let _myinvoisLogExpanded = false;
+let _myinvoisLogExpanded = 5;
 let _myinvoisLogQuery = '';
 
 function _defaultBulanEinvoice(){
@@ -330,38 +330,28 @@ function renderMyInvoisSubmissionsBos(rows){
   let aksiEl = document.getElementById('aksiLipatMyInvoisLog');
   let metaEl = document.getElementById('metaMyInvoisLog');
   let btnEl = document.getElementById('btnToggleMyInvoisLog');
+  let closeBtnEl = document.getElementById('btnTutupMyInvoisLog');
+  let lipat = KMRiwayatLipat;
   let all = Array.isArray(rows) ? rows : myinvoisSubmissionsBos;
   if(!Array.isArray(all)) all = [];
   if(Array.isArray(rows)) myinvoisSubmissionsBos = rows;
   let total = all.length;
+  let st = lipat.hitung(total, 0, _myinvoisLogExpanded, TT);
   if(!total){
     box.innerHTML = `<div class="riwayat-lipat-kosong muted">${esc(TT('einv_myinvois_log_kosong', 'Belum ada pengiriman MyInvois.'))}</div>`;
-    if(barEl) barEl.hidden = true;
-    if(aksiEl) aksiEl.hidden = true;
-    if(metaEl) metaEl.textContent = '';
-    if(btnEl){
-      btnEl.textContent = TT('lihat_semua', 'Lihat semua');
-      if(typeof btnEl.setAttribute === 'function') btnEl.setAttribute('aria-expanded', 'false');
-    }
+    lipat.terapkanKontrol({ barEl, aksiEl, metaEl, btnEl, closeBtnEl }, st);
     return;
   }
   let q = String(_myinvoisLogQuery || '').trim().toLowerCase();
   let filtered = q ? all.filter(s => teksCariMyInvoisSub(s).includes(q)) : all;
   let filteredTotal = filtered.length;
-  if(barEl) barEl.hidden = false;
+  st = lipat.hitung(total, filteredTotal, _myinvoisLogExpanded, TT);
   if(!filteredTotal){
     box.innerHTML = `<div class="riwayat-lipat-kosong muted">${esc(TT('riwayat_einv_cari_kosong', 'Tidak ada pengiriman yang cocok'))}</div>`;
-    if(aksiEl) aksiEl.hidden = true;
-    if(metaEl) metaEl.textContent = '0 dari ' + total;
-    if(btnEl){
-      btnEl.textContent = TT('lihat_semua', 'Lihat semua');
-      if(typeof btnEl.setAttribute === 'function') btnEl.setAttribute('aria-expanded', 'false');
-    }
+    lipat.terapkanKontrol({ barEl, aksiEl, metaEl, btnEl, closeBtnEl }, st);
     return;
   }
-  let perluLipat = filteredTotal > EINVOICE_LIPAT_LIMIT;
-  let isExp = Boolean(_myinvoisLogExpanded);
-  let tampil = (perluLipat && !isExp) ? filtered.slice(0, EINVOICE_LIPAT_LIMIT) : filtered;
+  let tampil = filtered.slice(0, st.limit);
   box.innerHTML = tampil.map(s => {
     let st = String(s.status || '');
     let stLbl = TT('einv_myinvois_st_' + st, st || '-');
@@ -384,23 +374,22 @@ function renderMyInvoisSubmissionsBos(rows){
       <div style="flex-shrink:0">${retryBtn}</div>
     </div>`;
   }).join('');
-  if(aksiEl) aksiEl.hidden = !perluLipat;
-  if(metaEl){
-    metaEl.textContent = (perluLipat && !isExp)
-      ? (tampil.length + ' dari ' + filteredTotal)
-      : (q ? (filteredTotal + ' dari ' + total) : (total + ' kirim'));
-  }
-  if(btnEl){
-    btnEl.textContent = isExp ? TT('tutup', 'Tutup') : TT('lihat_semua', 'Lihat semua');
-    if(typeof btnEl.setAttribute === 'function') btnEl.setAttribute('aria-expanded', isExp ? 'true' : 'false');
-  }
+  lipat.terapkanKontrol({ barEl, aksiEl, metaEl, btnEl, closeBtnEl }, st);
 }
 function cariMyInvoisSubmissionsBos(val){
-  _myinvoisLogQuery = String(val || '');
+  let next = String(val || '');
+  if(next.trim().toLowerCase() !== String(_myinvoisLogQuery || '').trim().toLowerCase()){
+    _myinvoisLogExpanded = KMRiwayatLipat.tutup();
+  }
+  _myinvoisLogQuery = next;
   renderMyInvoisSubmissionsBos(myinvoisSubmissionsBos);
 }
 function toggleLipatMyInvoisSubmissionsBos(){
-  _myinvoisLogExpanded = !_myinvoisLogExpanded;
+  _myinvoisLogExpanded = KMRiwayatLipat.lanjut(_myinvoisLogExpanded);
+  renderMyInvoisSubmissionsBos(myinvoisSubmissionsBos);
+}
+function tutupLipatMyInvoisSubmissionsBos(){
+  _myinvoisLogExpanded = KMRiwayatLipat.tutup();
   renderMyInvoisSubmissionsBos(myinvoisSubmissionsBos);
 }
 
@@ -670,6 +659,7 @@ if(typeof window !== 'undefined'){
   window.renderMyInvoisSubmissionsBos = renderMyInvoisSubmissionsBos;
   window.cariMyInvoisSubmissionsBos = cariMyInvoisSubmissionsBos;
   window.toggleLipatMyInvoisSubmissionsBos = toggleLipatMyInvoisSubmissionsBos;
+  window.tutupLipatMyInvoisSubmissionsBos = tutupLipatMyInvoisSubmissionsBos;
   window.kirimMyInvoisBos = kirimMyInvoisBos;
   window.muatEinvoiceReminderBos = muatEinvoiceReminderBos;
   window.muatEinvoiceRekapBos = muatEinvoiceRekapBos;

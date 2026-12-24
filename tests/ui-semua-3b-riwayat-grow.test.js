@@ -35,6 +35,7 @@ function loadBosGrowSandbox() {
     barCariGrowSaranRiwayat: makeEl(),
     aksiLipatGrowSaranRiwayat: makeEl(),
     btnToggleGrowSaranRiwayat: makeEl(),
+    btnTutupGrowSaranRiwayat: makeEl(),
     metaGrowSaranRiwayat: makeEl(),
     inCariGrowSaranRiwayat: makeEl(),
   };
@@ -66,7 +67,9 @@ function loadBosGrowSandbox() {
     JSON,
     Math,
     Promise,
+    isFinite,
   });
+  vm.runInContext(read('riwayat-lipat.js'), ctx, { filename: 'riwayat-lipat.js' });
   vm.runInContext(src, ctx, { filename: 'bos-grow.js' });
   return { ctx, win, dom };
 }
@@ -120,20 +123,26 @@ await test('3. Riwayat keputusan Grow > 5 baris: tampil 5 terbaru, Lihat semua b
   assert.equal(dom.barCariGrowSaranRiwayat.hidden, false);
   assert.equal(dom.aksiLipatGrowSaranRiwayat.hidden, false);
   assert.equal(dom.btnToggleGrowSaranRiwayat.textContent, 'Lihat semua');
+  assert.equal(dom.btnToggleGrowSaranRiwayat.hidden, false);
+  assert.equal(dom.btnTutupGrowSaranRiwayat.hidden, true);
   assert.equal(dom.btnToggleGrowSaranRiwayat.getAttribute('aria-expanded'), 'false');
-  assert.equal(dom.metaGrowSaranRiwayat.textContent, '5 dari 10');
+  assert.equal(dom.metaGrowSaranRiwayat.textContent, 'Menampilkan 5 dari 10');
 
   win.toggleLipatRiwayatSaranGrow();
   assert.equal((dom.growListSaranRiwayat.innerHTML.match(/riwayat-lipat-item/g) || []).length, 10, 'Setelah Lihat semua, semua 10 baris tampil');
   assert.ok(dom.growListSaranRiwayat.innerHTML.includes('Promo Es Teh Sore'));
   assert.ok(dom.growListSaranRiwayat.innerHTML.includes('Siti Rahayu'));
-  assert.equal(dom.btnToggleGrowSaranRiwayat.textContent, 'Tutup');
+  assert.equal(dom.btnToggleGrowSaranRiwayat.hidden, true);
+  assert.equal(dom.btnTutupGrowSaranRiwayat.hidden, false);
+  assert.equal(dom.btnTutupGrowSaranRiwayat.textContent, 'Tutup');
   assert.equal(dom.btnToggleGrowSaranRiwayat.getAttribute('aria-expanded'), 'true');
-  assert.equal(dom.metaGrowSaranRiwayat.textContent, '10 keputusan');
+  assert.equal(dom.metaGrowSaranRiwayat.textContent, 'Menampilkan 10 dari 10');
 
-  win.toggleLipatRiwayatSaranGrow();
+  win.tutupLipatRiwayatSaranGrow();
   assert.equal((dom.growListSaranRiwayat.innerHTML.match(/riwayat-lipat-item/g) || []).length, 5, 'Setelah Tutup, kembali 5 baris terbaru');
+  assert.equal(dom.btnToggleGrowSaranRiwayat.hidden, false);
   assert.equal(dom.btnToggleGrowSaranRiwayat.textContent, 'Lihat semua');
+  assert.equal(dom.btnTutupGrowSaranRiwayat.hidden, true);
   assert.equal(dom.btnToggleGrowSaranRiwayat.getAttribute('aria-expanded'), 'false');
 });
 
@@ -147,7 +156,7 @@ await test('4. Pencarian sisi klien menemukan judul, nama, status, alasan, dan m
   assert.equal((dom.growListSaranRiwayat.innerHTML.match(/riwayat-lipat-item/g) || []).length, 1);
   assert.ok(dom.growListSaranRiwayat.innerHTML.includes('Siti Rahayu'));
   assert.equal(dom.aksiLipatGrowSaranRiwayat.hidden, true, 'Toggle disembunyikan bila hasil <= 5');
-  assert.equal(dom.metaGrowSaranRiwayat.textContent, '1 dari 10');
+  assert.equal(dom.metaGrowSaranRiwayat.textContent, 'Menampilkan 1 dari 1');
 
   // Cari berdasarkan judul saran
   win.cariRiwayatSaranGrow('es teh sore');
@@ -168,18 +177,18 @@ await test('4. Pencarian sisi klien menemukan judul, nama, status, alasan, dan m
   win.cariRiwayatSaranGrow('tidak-cocok-sama-sekali');
   assert.ok(dom.growListSaranRiwayat.innerHTML.includes('Tidak ada riwayat yang cocok'));
   assert.equal(dom.aksiLipatGrowSaranRiwayat.hidden, true);
-  assert.equal(dom.metaGrowSaranRiwayat.textContent, '0 dari 10');
+  assert.equal(dom.metaGrowSaranRiwayat.textContent, 'Menampilkan 0 dari 10');
 
   // Bersihkan pencarian -> kembali 5 terbaru dan data asli tetap 10 baris
   win.cariRiwayatSaranGrow('');
   assert.equal((dom.growListSaranRiwayat.innerHTML.match(/riwayat-lipat-item/g) || []).length, 5);
   assert.equal(dom.aksiLipatGrowSaranRiwayat.hidden, false);
-  assert.equal(dom.metaGrowSaranRiwayat.textContent, '5 dari 10');
+  assert.equal(dom.metaGrowSaranRiwayat.textContent, 'Menampilkan 5 dari 10');
   assert.equal(vm.runInContext('growSaranRiwayat.length', ctx), 10, 'Data asli growSaranRiwayat tidak boleh berubah');
 });
 
-await test('5. sw.js naik ke kasirmudah-v47', () => {
-  assert.ok(read('sw.js').includes("const CACHE = 'kasirmudah-v47';"), 'CACHE sw.js wajib kasirmudah-v47');
+await test('5. sw.js naik ke kasirmudah-v48', () => {
+  assert.ok(read('sw.js').includes("const CACHE = 'kasirmudah-v48';"), 'CACHE sw.js wajib kasirmudah-v48');
 });
 
 console.log(`HASIL ui-semua-3b-riwayat-grow: ${passed}/5 lulus`);

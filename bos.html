@@ -321,6 +321,7 @@
               <div id="orderTerbaru" class="riwayat-lipat-list"></div>
               <div class="riwayat-lipat-actions" id="aksiLipatOrderTerbaru" hidden>
                 <button type="button" class="btn-ghost riwayat-lipat-toggle" id="btnToggleOrderTerbaru" onclick="toggleLipatOrderTerbaruBos()" aria-expanded="false">Lihat semua</button>
+                <button type="button" class="btn-ghost riwayat-lipat-close" id="btnTutupOrderTerbaru" onclick="tutupLipatOrderTerbaruBos()" hidden>Tutup</button>
               </div>
             </div>
           </div>
@@ -375,6 +376,7 @@
               <div id="listBiayaBos" class="riwayat-lipat-list"></div>
               <div class="riwayat-lipat-actions" id="aksiLipatBiayaBos" hidden>
                 <button type="button" class="btn-ghost riwayat-lipat-toggle" id="btnToggleBiayaBos" onclick="toggleLipatBiayaBos()" aria-expanded="false">Lihat semua</button>
+                <button type="button" class="btn-ghost riwayat-lipat-close" id="btnTutupBiayaBos" onclick="tutupLipatBiayaBos()" hidden>Tutup</button>
               </div>
             </div>
             <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:10px;padding-top:8px;border-top:1px solid var(--line-soft)">
@@ -449,6 +451,7 @@
                 <div id="absensiRiwayatList" class="riwayat-lipat-list"></div>
                 <div class="riwayat-lipat-actions" id="aksiLipatRiwayatAbsen" hidden>
                   <button type="button" class="btn-ghost riwayat-lipat-toggle" id="btnToggleRiwayatAbsen" onclick="toggleLipatRiwayatAbsenBos()" aria-expanded="false">Lihat semua</button>
+                  <button type="button" class="btn-ghost riwayat-lipat-close" id="btnTutupRiwayatAbsen" onclick="tutupLipatRiwayatAbsenBos()" hidden>Tutup</button>
                 </div>
               </div>
             </div>
@@ -506,6 +509,7 @@
                 <div id="myinvoisSubmissionsList" class="riwayat-lipat-list"></div>
                 <div class="riwayat-lipat-actions" id="aksiLipatMyInvoisLog" hidden>
                   <button type="button" class="btn-ghost riwayat-lipat-toggle" id="btnToggleMyInvoisLog" onclick="toggleLipatMyInvoisSubmissionsBos()" aria-expanded="false">Lihat semua</button>
+                  <button type="button" class="btn-ghost riwayat-lipat-close" id="btnTutupMyInvoisLog" onclick="tutupLipatMyInvoisSubmissionsBos()" hidden>Tutup</button>
                 </div>
               </div>
             </div>
@@ -667,6 +671,7 @@
           <div id="listPembelianBos" class="riwayat-lipat-list"></div>
           <div class="riwayat-lipat-actions" id="aksiLipatPembelianBos" hidden>
             <button type="button" class="btn-ghost riwayat-lipat-toggle" id="btnTogglePembelianBos" onclick="toggleLipatPembelianBos()" aria-expanded="false">Lihat semua</button>
+            <button type="button" class="btn-ghost riwayat-lipat-close" id="btnTutupPembelianBos" onclick="tutupLipatPembelianBos()" hidden>Tutup</button>
           </div>
         </div>
       </div>
@@ -706,6 +711,7 @@
           <div id="listRiwayatStokSemua" class="riwayat-lipat-list"></div>
           <div class="riwayat-lipat-actions" id="aksiLipatRiwayatStokSemua" hidden>
             <button type="button" class="btn-ghost riwayat-lipat-toggle" id="btnToggleRiwayatStokSemua" onclick="toggleLipatRiwayatStokSemua()" aria-expanded="false">Lihat semua</button>
+            <button type="button" class="btn-ghost riwayat-lipat-close" id="btnTutupRiwayatStokSemua" onclick="tutupLipatRiwayatStokSemua()" hidden>Tutup</button>
           </div>
         </div>
       </div>
@@ -758,6 +764,7 @@
             <div id="growListSaranRiwayat" class="riwayat-lipat-list"></div>
             <div class="riwayat-lipat-actions" id="aksiLipatGrowSaranRiwayat" hidden>
               <button type="button" class="btn-ghost riwayat-lipat-toggle" id="btnToggleGrowSaranRiwayat" onclick="toggleLipatRiwayatSaranGrow()" aria-expanded="false">Lihat semua</button>
+              <button type="button" class="btn-ghost riwayat-lipat-close" id="btnTutupGrowSaranRiwayat" onclick="tutupLipatRiwayatSaranGrow()" hidden>Tutup</button>
             </div>
           </div>
         </div>
@@ -835,6 +842,7 @@
           <div id="listLog" class="riwayat-lipat-list"></div>
           <div class="riwayat-lipat-actions" id="aksiLipatLog" hidden>
             <button type="button" class="btn-ghost riwayat-lipat-toggle" id="btnToggleLog" onclick="toggleLipatLog()" aria-expanded="false">Lihat semua</button>
+            <button type="button" class="btn-ghost riwayat-lipat-close" id="btnTutupLog" onclick="tutupLipatLog()" hidden>Tutup</button>
           </div>
         </div>
       </div>
@@ -1641,6 +1649,7 @@
       <div id="listMutasiAkunBos" class="riwayat-lipat-list"></div>
       <div class="riwayat-lipat-actions" id="aksiLipatMutasiAkun" hidden>
         <button type="button" class="btn-ghost riwayat-lipat-toggle" id="btnToggleMutasiAkun" onclick="toggleLipatMutasiAkunBos()" aria-expanded="false">Lihat semua</button>
+        <button type="button" class="btn-ghost riwayat-lipat-close" id="btnTutupMutasiAkun" onclick="tutupLipatMutasiAkunBos()" hidden>Tutup</button>
       </div>
     </div>
   </div>
@@ -1730,6 +1739,7 @@
 <script src="offline.js?v=3"></script>
 <script src="bahasa-core.js?v=13.3"></script>
 <script src="subscribe.js?v=3"></script>
+<script src="riwayat-lipat.js?v=1"></script>
 <script>
 function pilihDashTabBos(t){
   document.querySelectorAll('[data-dash-tab]').forEach(function(el){

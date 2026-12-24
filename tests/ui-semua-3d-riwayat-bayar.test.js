@@ -72,13 +72,15 @@ await test('2. #orderTerbaru (bos.js): kosong tersembunyi, tanpa batas keras 10,
     aksiLipatOrderTerbaru: makeEl(),
     metaOrderTerbaru: makeEl(),
     btnToggleOrderTerbaru: makeEl(),
+    btnTutupOrderTerbaru: makeEl(),
   };
   const ctx = vm.createContext({
     document: { getElementById: (id) => dom[id] || null },
     esc: escFn, FM: fmFn, TT: ttFn,
     tanggalJakarta: (v) => String(v || ''),
-    Math, Array, String, Number, Boolean,
+    Math, Array, String, Number, Boolean, isFinite,
   });
+  vm.runInContext(read('riwayat-lipat.js'), ctx, { filename: 'riwayat-lipat.js' });
   vm.runInContext(bosJs.slice(start, end), ctx);
 
   ctx.renderOrderTerbaruBos();
@@ -108,14 +110,18 @@ await test('2. #orderTerbaru (bos.js): kosong tersembunyi, tanpa batas keras 10,
   assert.equal((dom.orderTerbaru.innerHTML.match(/riwayat-lipat-item/g) || []).length, 5);
   assert.equal(dom.barCariOrderTerbaru.hidden, false);
   assert.equal(dom.aksiLipatOrderTerbaru.hidden, false);
-  assert.equal(dom.metaOrderTerbaru.textContent, '5 dari 12');
+  assert.equal(dom.metaOrderTerbaru.textContent, 'Menampilkan 5 dari 12');
 
   ctx.toggleLipatOrderTerbaruBos();
   assert.equal((dom.orderTerbaru.innerHTML.match(/riwayat-lipat-item/g) || []).length, 12, 'Lihat semua wajib menampilkan seluruh 12 baris');
-  assert.equal(dom.btnToggleOrderTerbaru.textContent, 'Tutup');
+  assert.equal(dom.btnToggleOrderTerbaru.hidden, true);
+  assert.equal(dom.btnTutupOrderTerbaru.hidden, false);
+  assert.equal(dom.btnTutupOrderTerbaru.textContent, 'Tutup');
 
-  ctx.toggleLipatOrderTerbaruBos();
+  ctx.tutupLipatOrderTerbaruBos();
   assert.equal((dom.orderTerbaru.innerHTML.match(/riwayat-lipat-item/g) || []).length, 5);
+  assert.equal(dom.btnToggleOrderTerbaru.hidden, false);
+  assert.equal(dom.btnTutupOrderTerbaru.hidden, true);
 
   ctx.cariOrderTerbaruBos('qris');
   assert.equal((dom.orderTerbaru.innerHTML.match(/riwayat-lipat-item/g) || []).length, 1);
@@ -131,7 +137,7 @@ await test('2. #orderTerbaru (bos.js): kosong tersembunyi, tanpa batas keras 10,
   ctx.cariOrderTerbaruBos('tidak-ada-xyz');
   assert.ok(dom.orderTerbaru.innerHTML.includes('riwayat-lipat-kosong'));
   assert.equal(dom.aksiLipatOrderTerbaru.hidden, true);
-  assert.equal(dom.metaOrderTerbaru.textContent, '0 dari 12');
+  assert.equal(dom.metaOrderTerbaru.textContent, 'Menampilkan 0 dari 12');
 });
 
 await test('3. #listPembelianBos (bos-supplier.js): kosong, lipat 5/8, jaga tombol aksi & cari supplier/metode/bahan', () => {
@@ -147,6 +153,7 @@ await test('3. #listPembelianBos (bos-supplier.js): kosong, lipat 5/8, jaga tomb
     aksiLipatPembelianBos: makeEl(),
     metaPembelianBos: makeEl(),
     btnTogglePembelianBos: makeEl(),
+    btnTutupPembelianBos: makeEl(),
   };
   const ctx = vm.createContext({
     document: { getElementById: (id) => dom[id] || null },
@@ -156,10 +163,11 @@ await test('3. #listPembelianBos (bos-supplier.js): kosong, lipat 5/8, jaga tomb
     _labelStatusBayar: (s) => s === 'lunas' ? 'Lunas' : 'Belum Lunas',
     _labelMetodeBayar: (m) => m === 'transfer' ? 'Transfer' : 'Tunai',
     pembelianBosRows: [],
-    _pembelianBosExpanded: false,
+    _pembelianBosExpanded: 5,
     _pembelianBosQuery: '',
-    Array, String, Number, Boolean,
+    Array, String, Number, Boolean, Math, isFinite,
   });
+  vm.runInContext(read('riwayat-lipat.js'), ctx, { filename: 'riwayat-lipat.js' });
   vm.runInContext('const PEMBELIAN_LIPAT_LIMIT = 5;\n' + src.slice(startFn, endFn), ctx);
 
   ctx.renderPembelianBos();
@@ -217,16 +225,18 @@ await test('4. #listMutasiAkunBos (bos-akun-uang.js): kosong, lipat 5/7, cari je
     aksiLipatMutasiAkun: makeEl(),
     metaMutasiAkun: makeEl(),
     btnToggleMutasiAkun: makeEl(),
+    btnTutupMutasiAkun: makeEl(),
   };
   const ctx = vm.createContext({
     document: { getElementById: (id) => dom[id] || null },
     esc: escFn, FM: fmFn, TT: ttFn,
     _labelJenisMutasi: (j) => j === 'transfer' ? 'Transfer' : 'Penjualan',
     _mutasiAkunRows: [],
-    _mutasiAkunExpanded: false,
+    _mutasiAkunExpanded: 5,
     _mutasiAkunQuery: '',
-    Array, String, Number, Boolean,
+    Array, String, Number, Boolean, Math, isFinite,
   });
+  vm.runInContext(read('riwayat-lipat.js'), ctx, { filename: 'riwayat-lipat.js' });
   vm.runInContext('const MUTASI_LIPAT_LIMIT = 5;\n' + src.slice(start, end), ctx);
 
   ctx.renderMutasiAkunBos();
@@ -272,14 +282,16 @@ await test('5. #listBiayaBos (bos-biaya.js): kosong, lipat 5/7, cari kategori/ak
     aksiLipatBiayaBos: makeEl(),
     metaBiayaBos: makeEl(),
     btnToggleBiayaBos: makeEl(),
+    btnTutupBiayaBos: makeEl(),
   };
   const ctx = vm.createContext({
     document: { getElementById: (id) => dom[id] || null },
     esc: escFn, FM: fmFn, TT: ttFn,
     _labelKategoriBiaya: (_k, n) => n || _k,
     biayaBosRows: [],
-    Array, String, Number, Boolean,
+    Array, String, Number, Boolean, Math, isFinite,
   });
+  vm.runInContext(read('riwayat-lipat.js'), ctx, { filename: 'riwayat-lipat.js' });
   vm.runInContext(src.slice(start, end), ctx);
 
   ctx.renderBiayaListBos();
@@ -325,16 +337,18 @@ await test('6. #myinvoisSubmissionsList (bos-einvoice.js): kosong, lipat 5/7, ca
     aksiLipatMyInvoisLog: makeEl(),
     metaMyInvoisLog: makeEl(),
     btnToggleMyInvoisLog: makeEl(),
+    btnTutupMyInvoisLog: makeEl(),
   };
   const ctx = vm.createContext({
     document: { getElementById: (id) => dom[id] || null },
     esc: escFn, escAttr: escFn, TT: ttFn,
     _isSafeHttpUrl: () => false,
     myinvoisSubmissionsBos: [],
-    _myinvoisLogExpanded: false,
+    _myinvoisLogExpanded: 5,
     _myinvoisLogQuery: '',
-    Array, String, Boolean, JSON,
+    Array, String, Number, Boolean, JSON, Math, isFinite,
   });
+  vm.runInContext(read('riwayat-lipat.js'), ctx, { filename: 'riwayat-lipat.js' });
   vm.runInContext('const EINVOICE_LIPAT_LIMIT = 5;\n' + src.slice(start, end), ctx);
 
   ctx.renderMyInvoisSubmissionsBos([]);
@@ -368,7 +382,7 @@ await test('6. #myinvoisSubmissionsList (bos-einvoice.js): kosong, lipat 5/7, ca
 await test('7. #statusListBox (bayar-lisensi.js): kosong, lipat 5/8, jaga .status-item & cari nomor_pesanan/paket/status', () => {
   const src = read('bayar-lisensi.js');
   const start = src.indexOf('function teksCariStatusBayarOrder(o){');
-  const end = src.indexOf('function toggleLipatStatusBayarLisensi(){', start);
+  const end = src.indexOf('function tutupLipatStatusBayarLisensi(){', start);
   const endBlock = src.indexOf('}', end) + 1;
   assert.ok(start > 0 && end > start);
 
@@ -378,6 +392,7 @@ await test('7. #statusListBox (bayar-lisensi.js): kosong, lipat 5/8, jaga .statu
     aksiLipatStatusBayar: makeEl(),
     metaStatusBayar: makeEl(),
     btnToggleStatusBayar: makeEl(),
+    btnTutupStatusBayar: makeEl(),
   };
   const ctx = vm.createContext({
     document: { getElementById: (id) => dom[id] || null },
@@ -391,14 +406,15 @@ await test('7. #statusListBox (bayar-lisensi.js): kosong, lipat 5/8, jaga .statu
     buildAdminContactHtml: () => '',
     CURRENCY: 'RM',
     STATUS_BAYAR_LIPAT_LIMIT: 5,
-    _statusBayarExpanded: false,
+    _statusBayarExpanded: 5,
     _statusBayarQuery: '',
     _statusBayarLastLabel: '',
     _lastCheckLabel: '',
     _pendingCancelOrderId: null,
     _cachedOrders: [],
-    Array, String, Boolean,
+    Array, String, Number, Boolean, Math, isFinite,
   });
+  vm.runInContext(read('riwayat-lipat.js'), ctx, { filename: 'riwayat-lipat.js' });
   vm.runInContext(src.slice(start, endBlock), ctx);
 
   ctx.renderStatusBayarListBox([]);
@@ -434,8 +450,8 @@ await test('7. #statusListBox (bayar-lisensi.js): kosong, lipat 5/8, jaga .statu
   assert.ok(dom.statusListBox.innerHTML.includes('ORD-008'));
 });
 
-await test('8. sw.js naik ke kasirmudah-v47', () => {
-  assert.ok(read('sw.js').includes("const CACHE = 'kasirmudah-v47';"), 'CACHE sw.js wajib kasirmudah-v47');
+await test('8. sw.js naik ke kasirmudah-v48', () => {
+  assert.ok(read('sw.js').includes("const CACHE = 'kasirmudah-v48';"), 'CACHE sw.js wajib kasirmudah-v48');
 });
 
 console.log(`HASIL ui-semua-3d-riwayat-bayar: ${passed}/8 lulus`);

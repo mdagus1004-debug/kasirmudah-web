@@ -45,6 +45,7 @@ function loadBosAbsensiSandbox(apiHandler) {
     barCariRiwayatAbsen: makeEl(),
     aksiLipatRiwayatAbsen: makeEl(),
     btnToggleRiwayatAbsen: makeEl(),
+    btnTutupRiwayatAbsen: makeEl(),
     metaRiwayatAbsen: makeEl(),
     inCariRiwayatAbsen: makeEl(),
   };
@@ -83,7 +84,9 @@ function loadBosAbsensiSandbox(apiHandler) {
     Math,
     JSON,
     Promise,
+    isFinite,
   });
+  vm.runInContext(read('riwayat-lipat.js'), ctx, { filename: 'riwayat-lipat.js' });
   vm.runInContext(src, ctx, { filename: 'bos-absensi.js' });
   return { ctx, win, dom };
 }
@@ -157,20 +160,26 @@ await test('3. Riwayat absensi > 5 baris: tampil 5 terbaru, Lihat semua buka sem
   assert.equal(dom.barCariRiwayatAbsen.hidden, false);
   assert.equal(dom.aksiLipatRiwayatAbsen.hidden, false);
   assert.equal(dom.btnToggleRiwayatAbsen.textContent, 'Lihat semua');
+  assert.equal(dom.btnToggleRiwayatAbsen.hidden, false);
+  assert.equal(dom.btnTutupRiwayatAbsen.hidden, true);
   assert.equal(dom.btnToggleRiwayatAbsen.getAttribute('aria-expanded'), 'false');
-  assert.equal(dom.metaRiwayatAbsen.textContent, '5 dari 10');
+  assert.equal(dom.metaRiwayatAbsen.textContent, 'Menampilkan 5 dari 10');
 
   win.toggleLipatRiwayatAbsenBos();
   assert.equal((dom.absensiRiwayatList.innerHTML.match(/riwayat-lipat-item/g) || []).length, 10);
   assert.ok(dom.absensiRiwayatList.innerHTML.includes('Siti Aminah'));
   assert.ok(dom.absensiRiwayatList.innerHTML.includes('Lembur stok opname'));
-  assert.equal(dom.btnToggleRiwayatAbsen.textContent, 'Tutup');
+  assert.equal(dom.btnToggleRiwayatAbsen.hidden, true);
+  assert.equal(dom.btnTutupRiwayatAbsen.hidden, false);
+  assert.equal(dom.btnTutupRiwayatAbsen.textContent, 'Tutup');
   assert.equal(dom.btnToggleRiwayatAbsen.getAttribute('aria-expanded'), 'true');
-  assert.equal(dom.metaRiwayatAbsen.textContent, '10 absensi');
+  assert.equal(dom.metaRiwayatAbsen.textContent, 'Menampilkan 10 dari 10');
 
-  win.toggleLipatRiwayatAbsenBos();
+  win.tutupLipatRiwayatAbsenBos();
   assert.equal((dom.absensiRiwayatList.innerHTML.match(/riwayat-lipat-item/g) || []).length, 5);
+  assert.equal(dom.btnToggleRiwayatAbsen.hidden, false);
   assert.equal(dom.btnToggleRiwayatAbsen.textContent, 'Lihat semua');
+  assert.equal(dom.btnTutupRiwayatAbsen.hidden, true);
 });
 
 await test('4. Pencarian menemukan nama staf, status, tanggal, catatan; filter tanggal baru tetap bekerja bersama pencarian & lipatan', async () => {
@@ -213,7 +222,7 @@ await test('4. Pencarian menemukan nama staf, status, tanggal, catatan; filter t
   assert.equal((dom.absensiRiwayatList.innerHTML.match(/riwayat-lipat-item/g) || []).length, 1);
   assert.ok(dom.absensiRiwayatList.innerHTML.includes('Siti Aminah'));
   assert.equal(dom.aksiLipatRiwayatAbsen.hidden, true);
-  assert.equal(dom.metaRiwayatAbsen.textContent, '1 dari 10');
+  assert.equal(dom.metaRiwayatAbsen.textContent, 'Menampilkan 1 dari 1');
 
   // Filter tanggal berubah -> pencarian aktif tetap menyaring hasil tanggal baru
   ctx.tanggalDari = '2026-02-01';
@@ -222,7 +231,7 @@ await test('4. Pencarian menemukan nama staf, status, tanggal, catatan; filter t
   await win.muatAbsensiBos();
   assert.equal((dom.absensiRiwayatList.innerHTML.match(/riwayat-lipat-item/g) || []).length, 1);
   assert.ok(dom.absensiRiwayatList.innerHTML.includes('Shift pagi baru'));
-  assert.equal(dom.metaRiwayatAbsen.textContent, '1 dari 2');
+  assert.equal(dom.metaRiwayatAbsen.textContent, 'Menampilkan 1 dari 1');
 
   // Kembalikan rentang awal & cek kata kunci status / catatan
   ctx.tanggalDari = '2026-01-01';
@@ -250,18 +259,18 @@ await test('4. Pencarian menemukan nama staf, status, tanggal, catatan; filter t
   win.cariRiwayatAbsensiBos('tidak-ketemu-zzz');
   assert.ok(dom.absensiRiwayatList.innerHTML.includes('Tidak ada riwayat absensi yang cocok'));
   assert.equal(dom.aksiLipatRiwayatAbsen.hidden, true);
-  assert.equal(dom.metaRiwayatAbsen.textContent, '0 dari 10');
+  assert.equal(dom.metaRiwayatAbsen.textContent, 'Menampilkan 0 dari 10');
 
   // Kosongkan pencarian -> kembali 5 terbaru, data asli tetap 10 baris
   win.cariRiwayatAbsensiBos('');
   assert.equal((dom.absensiRiwayatList.innerHTML.match(/riwayat-lipat-item/g) || []).length, 5);
   assert.equal(dom.aksiLipatRiwayatAbsen.hidden, false);
-  assert.equal(dom.metaRiwayatAbsen.textContent, '5 dari 10');
+  assert.equal(dom.metaRiwayatAbsen.textContent, 'Menampilkan 5 dari 10');
   assert.equal(vm.runInContext('absensiDataBos.rows.length', ctx), 10);
 });
 
-await test('5. sw.js naik ke kasirmudah-v47', () => {
-  assert.ok(read('sw.js').includes("const CACHE = 'kasirmudah-v47';"), 'CACHE sw.js wajib kasirmudah-v47');
+await test('5. sw.js naik ke kasirmudah-v48', () => {
+  assert.ok(read('sw.js').includes("const CACHE = 'kasirmudah-v48';"), 'CACHE sw.js wajib kasirmudah-v48');
 });
 
 console.log(`HASIL ui-semua-3c-riwayat-absensi: ${passed}/5 lulus`);

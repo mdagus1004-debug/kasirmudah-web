@@ -260,7 +260,7 @@ if(typeof window !== 'undefined'){
 let growSaranBaru = [];
 let growSaranRiwayat = [];
 const GROW_RIWAYAT_LIPAT_LIMIT = 5;
-let _growSaranRiwayatExpanded = false;
+let _growSaranRiwayatExpanded = 5;
 let _growSaranRiwayatQuery = '';
 let _growSaranLoaded = false;
 let _growAbaikanOpenId = '';
@@ -373,44 +373,32 @@ function renderRiwayatSaranGrow(){
   let aksiEl = document.getElementById('aksiLipatGrowSaranRiwayat');
   let metaEl = document.getElementById('metaGrowSaranRiwayat');
   let btnEl = document.getElementById('btnToggleGrowSaranRiwayat');
+  let closeBtnEl = document.getElementById('btnTutupGrowSaranRiwayat');
+  let lipat = KMRiwayatLipat;
 
   let all = Array.isArray(growSaranRiwayat) ? growSaranRiwayat : [];
   let total = all.length;
   if(!total){
     riwEl.innerHTML = '<div class="riwayat-lipat-kosong muted">' + esc(TT('grow_saran_riwayat_kosong', 'Belum ada keputusan saran.')) + '</div>';
-    if(barEl) barEl.hidden = true;
-    if(aksiEl) aksiEl.hidden = true;
-    if(metaEl) metaEl.textContent = '';
-    if(btnEl){
-      btnEl.textContent = TT('lihat_semua', 'Lihat semua');
-      if(typeof btnEl.setAttribute === 'function') btnEl.setAttribute('aria-expanded', 'false');
-    }
+    lipat.terapkanKontrol({ barEl, aksiEl, metaEl, btnEl, closeBtnEl }, lipat.hitung(0, 0, _growSaranRiwayatExpanded, TT));
     return;
   }
 
   let q = String(_growSaranRiwayatQuery || '').trim().toLowerCase();
   let filtered = q ? all.filter(s => teksCariRiwayatSaranGrow(s).includes(q)) : all;
-  let filteredTotal = filtered.length;
-  if(barEl) barEl.hidden = false;
+  let st = lipat.hitung(total, filtered.length, _growSaranRiwayatExpanded, TT);
 
-  if(!filteredTotal){
+  if(st.cariKosong){
     riwEl.innerHTML = '<div class="riwayat-lipat-kosong muted">' + esc(TT('riwayat_grow_cari_kosong', 'Tidak ada riwayat yang cocok')) + '</div>';
-    if(aksiEl) aksiEl.hidden = true;
-    if(metaEl) metaEl.textContent = '0 dari ' + total;
-    if(btnEl){
-      btnEl.textContent = TT('lihat_semua', 'Lihat semua');
-      if(typeof btnEl.setAttribute === 'function') btnEl.setAttribute('aria-expanded', 'false');
-    }
+    lipat.terapkanKontrol({ barEl, aksiEl, metaEl, btnEl, closeBtnEl }, st);
     return;
   }
 
-  let perluLipat = filteredTotal > GROW_RIWAYAT_LIPAT_LIMIT;
-  let isExp = Boolean(_growSaranRiwayatExpanded);
-  let tampil = (perluLipat && !isExp) ? filtered.slice(0, GROW_RIWAYAT_LIPAT_LIMIT) : filtered;
+  let tampil = filtered.slice(0, st.limit);
   let lblOleh = TT('stok_oleh_label', 'Oleh');
   let lblAlasan = TT('grow_saran_alasan_label', 'Alasan');
   riwEl.innerHTML = tampil.map(s => {
-    let st = labelStatusSaranGrow(s.status);
+    let stRow = labelStatusSaranGrow(s.status);
     let meta = formatWaktuRiwayatStok(s.diputuskan_pada || s.dibuat_pada);
     if(s.oleh_nama) meta += ' • ' + lblOleh + ': ' + s.oleh_nama;
     let alasanHtml = s.alasan_abaikan
@@ -420,30 +408,29 @@ function renderRiwayatSaranGrow(){
       <div style="min-width:0;flex:1">
         <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
           <b>${esc(s.judul)}</b>
-          <span class="tag ${st.cls}">${esc(st.text)}</span>
+          <span class="tag ${stRow.cls}">${esc(stRow.text)}</span>
         </div>
         <small class="muted">${esc(meta)}</small>${alasanHtml}
       </div>
     </div>`;
   }).join('');
 
-  if(aksiEl) aksiEl.hidden = !perluLipat;
-  if(metaEl){
-    metaEl.textContent = (perluLipat && !isExp)
-      ? (tampil.length + ' dari ' + filteredTotal)
-      : (q ? (filteredTotal + ' dari ' + total) : (total + ' keputusan'));
-  }
-  if(btnEl){
-    btnEl.textContent = isExp ? TT('tutup', 'Tutup') : TT('lihat_semua', 'Lihat semua');
-    if(typeof btnEl.setAttribute === 'function') btnEl.setAttribute('aria-expanded', isExp ? 'true' : 'false');
-  }
+  lipat.terapkanKontrol({ barEl, aksiEl, metaEl, btnEl, closeBtnEl }, st);
 }
 function cariRiwayatSaranGrow(val){
-  _growSaranRiwayatQuery = String(val || '');
+  let nextQ = String(val || '');
+  if(nextQ !== _growSaranRiwayatQuery){
+    _growSaranRiwayatQuery = nextQ;
+    _growSaranRiwayatExpanded = KMRiwayatLipat.tutup();
+  }
   renderRiwayatSaranGrow();
 }
 function toggleLipatRiwayatSaranGrow(){
-  _growSaranRiwayatExpanded = !_growSaranRiwayatExpanded;
+  _growSaranRiwayatExpanded = KMRiwayatLipat.lanjut(_growSaranRiwayatExpanded);
+  renderRiwayatSaranGrow();
+}
+function tutupLipatRiwayatSaranGrow(){
+  _growSaranRiwayatExpanded = KMRiwayatLipat.tutup();
   renderRiwayatSaranGrow();
 }
 async function muatSaranGrow(){
@@ -674,6 +661,7 @@ if(typeof window !== 'undefined'){
   window.renderRiwayatSaranGrow = renderRiwayatSaranGrow;
   window.cariRiwayatSaranGrow = cariRiwayatSaranGrow;
   window.toggleLipatRiwayatSaranGrow = toggleLipatRiwayatSaranGrow;
+  window.tutupLipatRiwayatSaranGrow = tutupLipatRiwayatSaranGrow;
   window.periksaSaranGrow = periksaSaranGrow;
   window.terimaSaranGrow = terimaSaranGrow;
   window.bukaAbaikanSaranGrow = bukaAbaikanSaranGrow;

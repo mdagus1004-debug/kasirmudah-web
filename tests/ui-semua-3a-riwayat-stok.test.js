@@ -36,6 +36,7 @@ function loadBosStokSandbox(apiHandler) {
     barCariRiwayatStokSemua: makeEl(),
     aksiLipatRiwayatStokSemua: makeEl(),
     btnToggleRiwayatStokSemua: makeEl(),
+    btnTutupRiwayatStokSemua: makeEl(),
     metaRiwayatStokSemua: makeEl(),
     stokCountHabis: makeEl(),
     stokCountMenipis: makeEl(),
@@ -83,7 +84,9 @@ function loadBosStokSandbox(apiHandler) {
     Promise,
     Math,
     BigInt,
+    isFinite,
   });
+  vm.runInContext(read('riwayat-lipat.js'), ctx, { filename: 'riwayat-lipat.js' });
   vm.runInContext(src, ctx, { filename: 'bos-stok.js' });
   return { ctx, win, dom, makeEl };
 }
@@ -141,20 +144,26 @@ await test('3. Riwayat stok semua > 5 baris: tampil 5 terbaru, Lihat semua buka 
   assert.equal(dom.barCariRiwayatStokSemua.hidden, false);
   assert.equal(dom.aksiLipatRiwayatStokSemua.hidden, false);
   assert.equal(dom.btnToggleRiwayatStokSemua.textContent, 'Lihat semua');
+  assert.equal(dom.btnToggleRiwayatStokSemua.hidden, false);
+  assert.equal(dom.btnTutupRiwayatStokSemua.hidden, true);
   assert.equal(dom.btnToggleRiwayatStokSemua.getAttribute('aria-expanded'), 'false');
-  assert.equal(dom.metaRiwayatStokSemua.textContent, '5 dari 8');
+  assert.equal(dom.metaRiwayatStokSemua.textContent, 'Menampilkan 5 dari 8');
 
   win.toggleLipatRiwayatStokSemua();
   assert.equal((dom.listRiwayatStokSemua.innerHTML.match(/riwayat-lipat-item/g) || []).length, 8);
   assert.ok(dom.listRiwayatStokSemua.innerHTML.includes('Ayam Kampung'));
   assert.ok(dom.listRiwayatStokSemua.innerHTML.includes('Koreksi fisik pagi'));
-  assert.equal(dom.btnToggleRiwayatStokSemua.textContent, 'Tutup');
+  assert.equal(dom.btnToggleRiwayatStokSemua.hidden, true);
+  assert.equal(dom.btnTutupRiwayatStokSemua.hidden, false);
+  assert.equal(dom.btnTutupRiwayatStokSemua.textContent, 'Tutup');
   assert.equal(dom.btnToggleRiwayatStokSemua.getAttribute('aria-expanded'), 'true');
-  assert.equal(dom.metaRiwayatStokSemua.textContent, '8 riwayat');
+  assert.equal(dom.metaRiwayatStokSemua.textContent, 'Menampilkan 8 dari 8');
 
-  win.toggleLipatRiwayatStokSemua();
+  win.tutupLipatRiwayatStokSemua();
   assert.equal((dom.listRiwayatStokSemua.innerHTML.match(/riwayat-lipat-item/g) || []).length, 5);
+  assert.equal(dom.btnToggleRiwayatStokSemua.hidden, false);
   assert.equal(dom.btnToggleRiwayatStokSemua.textContent, 'Lihat semua');
+  assert.equal(dom.btnTutupRiwayatStokSemua.hidden, true);
 });
 
 await test('4. Pencarian riwayat stok semua menemukan nama menu, nama bahan, kata kunci perubahan, dan reset aman', () => {
@@ -167,7 +176,7 @@ await test('4. Pencarian riwayat stok semua menemukan nama menu, nama bahan, kat
   assert.equal((dom.listRiwayatStokSemua.innerHTML.match(/riwayat-lipat-item/g) || []).length, 1);
   assert.ok(dom.listRiwayatStokSemua.innerHTML.includes('Nasi Lemak Spesial'));
   assert.equal(dom.aksiLipatRiwayatStokSemua.hidden, true);
-  assert.equal(dom.metaRiwayatStokSemua.textContent, '1 dari 8');
+  assert.equal(dom.metaRiwayatStokSemua.textContent, 'Menampilkan 1 dari 1');
 
   // Cari nama bahan
   win.cariRiwayatStokSemua('ayam kampung');
@@ -188,13 +197,13 @@ await test('4. Pencarian riwayat stok semua menemukan nama menu, nama bahan, kat
   win.cariRiwayatStokSemua('xyz-tidak-ada');
   assert.ok(dom.listRiwayatStokSemua.innerHTML.includes('Tidak ada riwayat yang cocok'));
   assert.equal(dom.aksiLipatRiwayatStokSemua.hidden, true);
-  assert.equal(dom.metaRiwayatStokSemua.textContent, '0 dari 8');
+  assert.equal(dom.metaRiwayatStokSemua.textContent, 'Menampilkan 0 dari 8');
 
   // Reset pencarian -> 5 terbaru kembali utuh
   win.cariRiwayatStokSemua('');
   assert.equal((dom.listRiwayatStokSemua.innerHTML.match(/riwayat-lipat-item/g) || []).length, 5);
   assert.equal(dom.aksiLipatRiwayatStokSemua.hidden, false);
-  assert.equal(dom.metaRiwayatStokSemua.textContent, '5 dari 8');
+  assert.equal(dom.metaRiwayatStokSemua.textContent, 'Menampilkan 5 dari 8');
 });
 
 await test('5. Riwayat stok per menu (inline) memakai .riwayat-lipat dan menjaga tombol Tutup .bos-btn-28 (>=40px di HP)', async () => {
@@ -217,10 +226,13 @@ await test('5. Riwayat stok per menu (inline) memakai .riwayat-lipat dan menjaga
   dom.aksiMenuHist_m1 = mk();
   dom.metaMenuHist_m1 = mk();
   dom.btnMenuHist_m1 = mk();
+  dom.btnTutupMenuHist_m1 = mk();
 
   win.toggleLipatRiwayatMenuStok('m1');
   assert.equal((dom.listMenuHist_m1.innerHTML.match(/riwayat-lipat-item/g) || []).length, 7);
-  assert.equal(dom.btnMenuHist_m1.textContent, 'Tutup');
+  assert.equal(dom.btnMenuHist_m1.hidden, true);
+  assert.equal(dom.btnTutupMenuHist_m1.hidden, false);
+  assert.equal(dom.btnTutupMenuHist_m1.textContent, 'Tutup');
   assert.equal(dom.btnMenuHist_m1.getAttribute('aria-expanded'), 'true');
 
   win.cariRiwayatMenuStok('m1', 'nasi lemak spesial');
@@ -259,11 +271,12 @@ await test('6. Riwayat stok per bahan (inline) memakai .riwayat-lipat, kosong ri
   dom.aksiBahanHist_b1 = mk();
   dom.metaBahanHist_b1 = mk();
   dom.btnBahanHist_b1 = mk();
+  dom.btnTutupBahanHist_b1 = mk();
 
   win.cariRiwayatBahanStok('b1', 'kurang bahan');
   assert.equal((dom.listBahanHist_b1.innerHTML.match(/riwayat-lipat-item/g) || []).length, 1);
   assert.ok(dom.listBahanHist_b1.innerHTML.includes('Kurang bahan'));
-  assert.equal(dom.metaBahanHist_b1.textContent, '1 dari 6');
+  assert.equal(dom.metaBahanHist_b1.textContent, 'Menampilkan 1 dari 1');
 });
 
 console.log(`HASIL ui-semua-3a-riwayat-stok: ${passed}/6 lulus`);

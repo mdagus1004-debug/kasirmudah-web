@@ -1,7 +1,7 @@
 // Modul Akun Uang & Mutasi (dipisah dari bos.js, dimuat lazy lewat ensureBosAkunUangLoaded)
 const MUTASI_LIPAT_LIMIT = 5;
 let _mutasiAkunRows = [];
-let _mutasiAkunExpanded = false;
+let _mutasiAkunExpanded = 5;
 let _mutasiAkunQuery = '';
 
 function _labelJenisMutasi(jenis){
@@ -279,37 +279,27 @@ function renderMutasiAkunBos(){
   let aksiEl = document.getElementById('aksiLipatMutasiAkun');
   let metaEl = document.getElementById('metaMutasiAkun');
   let btnEl = document.getElementById('btnToggleMutasiAkun');
+  let closeBtnEl = document.getElementById('btnTutupMutasiAkun');
+  let lipat = KMRiwayatLipat;
   let fmt = v => typeof FM === 'function' ? FM(v || 0) : (Number(v) || 0).toFixed(2);
   let all = Array.isArray(_mutasiAkunRows) ? _mutasiAkunRows : [];
   let total = all.length;
+  let st = lipat.hitung(total, 0, _mutasiAkunExpanded, TT);
   if(!total){
     listEl.innerHTML = '<div class="riwayat-lipat-kosong muted">' + esc(TT('akun_mutasi_kosong', 'Belum ada mutasi pada akun ini.')) + '</div>';
-    if(barEl) barEl.hidden = true;
-    if(aksiEl) aksiEl.hidden = true;
-    if(metaEl) metaEl.textContent = '';
-    if(btnEl){
-      btnEl.textContent = TT('lihat_semua', 'Lihat semua');
-      if(typeof btnEl.setAttribute === 'function') btnEl.setAttribute('aria-expanded', 'false');
-    }
+    lipat.terapkanKontrol({ barEl, aksiEl, metaEl, btnEl, closeBtnEl }, st);
     return;
   }
   let q = String(_mutasiAkunQuery || '').trim().toLowerCase();
   let filtered = q ? all.filter(m => teksCariMutasiAkunBos(m).includes(q)) : all;
   let filteredTotal = filtered.length;
-  if(barEl) barEl.hidden = false;
+  st = lipat.hitung(total, filteredTotal, _mutasiAkunExpanded, TT);
   if(!filteredTotal){
     listEl.innerHTML = '<div class="riwayat-lipat-kosong muted">' + esc(TT('riwayat_mutasi_cari_kosong', 'Tidak ada mutasi yang cocok')) + '</div>';
-    if(aksiEl) aksiEl.hidden = true;
-    if(metaEl) metaEl.textContent = '0 dari ' + total;
-    if(btnEl){
-      btnEl.textContent = TT('lihat_semua', 'Lihat semua');
-      if(typeof btnEl.setAttribute === 'function') btnEl.setAttribute('aria-expanded', 'false');
-    }
+    lipat.terapkanKontrol({ barEl, aksiEl, metaEl, btnEl, closeBtnEl }, st);
     return;
   }
-  let perluLipat = filteredTotal > MUTASI_LIPAT_LIMIT;
-  let isExp = Boolean(_mutasiAkunExpanded);
-  let tampil = (perluLipat && !isExp) ? filtered.slice(0, MUTASI_LIPAT_LIMIT) : filtered;
+  let tampil = filtered.slice(0, st.limit);
   listEl.innerHTML = tampil.map(m => {
     let isBatal = m.status === 'batal';
     let isMasuk = m.arah === 'masuk';
@@ -342,23 +332,22 @@ function renderMutasiAkunBos(){
       ${trfBtn}
     </div>`;
   }).join('');
-  if(aksiEl) aksiEl.hidden = !perluLipat;
-  if(metaEl){
-    metaEl.textContent = (perluLipat && !isExp)
-      ? (tampil.length + ' dari ' + filteredTotal)
-      : (q ? (filteredTotal + ' dari ' + total) : (total + ' mutasi'));
-  }
-  if(btnEl){
-    btnEl.textContent = isExp ? TT('tutup', 'Tutup') : TT('lihat_semua', 'Lihat semua');
-    if(typeof btnEl.setAttribute === 'function') btnEl.setAttribute('aria-expanded', isExp ? 'true' : 'false');
-  }
+  lipat.terapkanKontrol({ barEl, aksiEl, metaEl, btnEl, closeBtnEl }, st);
 }
 function cariMutasiAkunBos(val){
-  _mutasiAkunQuery = String(val || '');
+  let next = String(val || '');
+  if(next.trim().toLowerCase() !== String(_mutasiAkunQuery || '').trim().toLowerCase()){
+    _mutasiAkunExpanded = KMRiwayatLipat.tutup();
+  }
+  _mutasiAkunQuery = next;
   renderMutasiAkunBos();
 }
 function toggleLipatMutasiAkunBos(){
-  _mutasiAkunExpanded = !_mutasiAkunExpanded;
+  _mutasiAkunExpanded = KMRiwayatLipat.lanjut(_mutasiAkunExpanded);
+  renderMutasiAkunBos();
+}
+function tutupLipatMutasiAkunBos(){
+  _mutasiAkunExpanded = KMRiwayatLipat.tutup();
   renderMutasiAkunBos();
 }
 
@@ -377,6 +366,7 @@ if(typeof window !== 'undefined'){
   window.renderMutasiAkunBos = renderMutasiAkunBos;
   window.cariMutasiAkunBos = cariMutasiAkunBos;
   window.toggleLipatMutasiAkunBos = toggleLipatMutasiAkunBos;
+  window.tutupLipatMutasiAkunBos = tutupLipatMutasiAkunBos;
   window.bukaBoxBatalTransfer = bukaBoxBatalTransfer;
   window.batalTransferAkunBos = batalTransferAkunBos;
 }

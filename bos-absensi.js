@@ -4,7 +4,7 @@ let absensiKoreksiId = '';
 const ABSEN_RIWAYAT_LIPAT_LIMIT = 5;
 let _absenRiwayatRows = [];
 let _absenRiwayatTz = '';
-let _absenRiwayatExpanded = false;
+let _absenRiwayatExpanded = 5;
 let _absenRiwayatQuery = '';
 
 function formatJamAbsenBos(iso, tzOverride){
@@ -115,41 +115,29 @@ function renderRiwayatAbsensiBos(){
   let aksiEl = document.getElementById('aksiLipatRiwayatAbsen');
   let metaEl = document.getElementById('metaRiwayatAbsen');
   let btnEl = document.getElementById('btnToggleRiwayatAbsen');
+  let closeBtnEl = document.getElementById('btnTutupRiwayatAbsen');
+  let lipat = KMRiwayatLipat;
 
   let all = Array.isArray(_absenRiwayatRows) ? _absenRiwayatRows : [];
   let tz = _absenRiwayatTz || (absensiDataBos && absensiDataBos.tz) || tzWarung();
   let total = all.length;
   if(!total){
     riwEl.innerHTML = '<div class="riwayat-lipat-kosong muted">' + esc(TT('belum_ada','Belum ada.')) + '</div>';
-    if(barEl) barEl.hidden = true;
-    if(aksiEl) aksiEl.hidden = true;
-    if(metaEl) metaEl.textContent = '';
-    if(btnEl){
-      btnEl.textContent = TT('lihat_semua', 'Lihat semua');
-      if(typeof btnEl.setAttribute === 'function') btnEl.setAttribute('aria-expanded', 'false');
-    }
+    lipat.terapkanKontrol({ barEl, aksiEl, metaEl, btnEl, closeBtnEl }, lipat.hitung(0, 0, _absenRiwayatExpanded, TT));
     return;
   }
 
   let q = String(_absenRiwayatQuery || '').trim().toLowerCase();
   let filtered = q ? all.filter(r => teksCariRiwayatAbsenBos(r, tz).includes(q)) : all;
-  let filteredTotal = filtered.length;
-  if(barEl) barEl.hidden = false;
+  let st = lipat.hitung(total, filtered.length, _absenRiwayatExpanded, TT);
 
-  if(!filteredTotal){
+  if(st.cariKosong){
     riwEl.innerHTML = '<div class="riwayat-lipat-kosong muted">' + esc(TT('riwayat_absen_cari_kosong', 'Tidak ada riwayat absensi yang cocok')) + '</div>';
-    if(aksiEl) aksiEl.hidden = true;
-    if(metaEl) metaEl.textContent = '0 dari ' + total;
-    if(btnEl){
-      btnEl.textContent = TT('lihat_semua', 'Lihat semua');
-      if(typeof btnEl.setAttribute === 'function') btnEl.setAttribute('aria-expanded', 'false');
-    }
+    lipat.terapkanKontrol({ barEl, aksiEl, metaEl, btnEl, closeBtnEl }, st);
     return;
   }
 
-  let perluLipat = filteredTotal > ABSEN_RIWAYAT_LIPAT_LIMIT;
-  let isExp = Boolean(_absenRiwayatExpanded);
-  let tampil = (perluLipat && !isExp) ? filtered.slice(0, ABSEN_RIWAYAT_LIPAT_LIMIT) : filtered;
+  let tampil = filtered.slice(0, st.limit);
   riwEl.innerHTML = tampil.map(r => {
     let badges = [];
     if(r.belum_pulang) badges.push('<span class="tag status-badge-err" style="font-size:10px">' + esc(TT('absen_belum_pulang','Belum Pulang')) + '</span>');
@@ -170,23 +158,22 @@ function renderRiwayatAbsensiBos(){
     `;
   }).join('');
 
-  if(aksiEl) aksiEl.hidden = !perluLipat;
-  if(metaEl){
-    metaEl.textContent = (perluLipat && !isExp)
-      ? (tampil.length + ' dari ' + filteredTotal)
-      : (q ? (filteredTotal + ' dari ' + total) : (total + ' absensi'));
-  }
-  if(btnEl){
-    btnEl.textContent = isExp ? TT('tutup', 'Tutup') : TT('lihat_semua', 'Lihat semua');
-    if(typeof btnEl.setAttribute === 'function') btnEl.setAttribute('aria-expanded', isExp ? 'true' : 'false');
-  }
+  lipat.terapkanKontrol({ barEl, aksiEl, metaEl, btnEl, closeBtnEl }, st);
 }
 function cariRiwayatAbsensiBos(val){
-  _absenRiwayatQuery = String(val || '');
+  let nextQ = String(val || '');
+  if(nextQ !== _absenRiwayatQuery){
+    _absenRiwayatQuery = nextQ;
+    _absenRiwayatExpanded = KMRiwayatLipat.tutup();
+  }
   renderRiwayatAbsensiBos();
 }
 function toggleLipatRiwayatAbsenBos(){
-  _absenRiwayatExpanded = !_absenRiwayatExpanded;
+  _absenRiwayatExpanded = KMRiwayatLipat.lanjut(_absenRiwayatExpanded);
+  renderRiwayatAbsensiBos();
+}
+function tutupLipatRiwayatAbsenBos(){
+  _absenRiwayatExpanded = KMRiwayatLipat.tutup();
   renderRiwayatAbsensiBos();
 }
 async function muatAbsensiBos(){
@@ -749,6 +736,7 @@ if(typeof window !== 'undefined'){
   window.renderRiwayatAbsensiBos = renderRiwayatAbsensiBos;
   window.cariRiwayatAbsensiBos = cariRiwayatAbsensiBos;
   window.toggleLipatRiwayatAbsenBos = toggleLipatRiwayatAbsenBos;
+  window.tutupLipatRiwayatAbsenBos = tutupLipatRiwayatAbsenBos;
   window.bukaKoreksiAbsen = bukaKoreksiAbsen;
   window.tutupKoreksiAbsen = tutupKoreksiAbsen;
   window.simpanKoreksiAbsen = simpanKoreksiAbsen;

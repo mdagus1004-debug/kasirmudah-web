@@ -108,6 +108,7 @@
     <div id="statusListBox" class="riwayat-lipat-list" style="font-size:12.5px;color:var(--muted)" data-i18n="byr_memuat_status">Memuat status...</div>
     <div class="riwayat-lipat-actions" id="aksiLipatStatusBayar" hidden>
       <button type="button" class="btn-ghost riwayat-lipat-toggle" id="btnToggleStatusBayar" onclick="toggleLipatStatusBayarLisensi()" aria-expanded="false">Lihat semua</button>
+      <button type="button" class="btn-ghost riwayat-lipat-close" id="btnTutupStatusBayar" onclick="tutupLipatStatusBayarLisensi()" hidden>Tutup</button>
     </div>
   </div>
   <div id="statusAdminContact"></div>
@@ -120,6 +121,7 @@
 <script src="license.js?v=10.1"></script>
 <script src="bahasa-core.js?v=13.3"></script>
 <script src="update.js?v=1"></script>
+<script src="riwayat-lipat.js?v=1"></script>
 <script src="bayar-lisensi.js?v=4"></script>
 <script>
 window.BAYAR_LISENSI_CONFIG = {

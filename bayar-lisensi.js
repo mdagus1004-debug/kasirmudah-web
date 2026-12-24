@@ -9,7 +9,7 @@ function formatPaketOrder(order){
 }
 var _cachedOrders = [];
 var STATUS_BAYAR_LIPAT_LIMIT = 5;
-var _statusBayarExpanded = false;
+var _statusBayarExpanded = 5;
 var _statusBayarQuery = '';
 var _statusBayarLastLabel = '';
 
@@ -1108,37 +1108,27 @@ function renderStatusBayarListBox(ordersInput){
   var aksiEl = document.getElementById('aksiLipatStatusBayar');
   var metaEl = document.getElementById('metaStatusBayar');
   var btnEl = document.getElementById('btnToggleStatusBayar');
+  var closeBtnEl = document.getElementById('btnTutupStatusBayar');
+  var lipat = KMRiwayatLipat;
   var all = Array.isArray(ordersInput) ? ordersInput : _cachedOrders;
   if(!Array.isArray(all)) all = [];
   var total = all.length;
+  var st = lipat.hitung(total, 0, _statusBayarExpanded, TT);
   if(!total){
     box.innerHTML = '<div class="riwayat-lipat-kosong muted">' + esc(TT(cfgSt.emptyOrderMsgKey || 'prp_belum_ada_pesanan', cfgSt.emptyOrderMsgFb || 'Belum ada pesanan perpanjangan.')) + '</div>';
-    if(barEl) barEl.hidden = true;
-    if(aksiEl) aksiEl.hidden = true;
-    if(metaEl) metaEl.textContent = '';
-    if(btnEl){
-      btnEl.textContent = TT('lihat_semua', 'Lihat semua');
-      if(typeof btnEl.setAttribute === 'function') btnEl.setAttribute('aria-expanded', 'false');
-    }
+    lipat.terapkanKontrol({ barEl: barEl, aksiEl: aksiEl, metaEl: metaEl, btnEl: btnEl, closeBtnEl: closeBtnEl }, st);
     return;
   }
   var q = String(_statusBayarQuery || '').trim().toLowerCase();
   var filtered = q ? all.filter(function(o){ return teksCariStatusBayarOrder(o).indexOf(q) !== -1; }) : all;
   var filteredTotal = filtered.length;
-  if(barEl) barEl.hidden = false;
+  st = lipat.hitung(total, filteredTotal, _statusBayarExpanded, TT);
   if(!filteredTotal){
     box.innerHTML = '<div class="riwayat-lipat-kosong muted">' + esc(TT('riwayat_byr_cari_kosong', 'Tidak ada pesanan yang cocok')) + '</div>';
-    if(aksiEl) aksiEl.hidden = true;
-    if(metaEl) metaEl.textContent = '0 dari ' + total;
-    if(btnEl){
-      btnEl.textContent = TT('lihat_semua', 'Lihat semua');
-      if(typeof btnEl.setAttribute === 'function') btnEl.setAttribute('aria-expanded', 'false');
-    }
+    lipat.terapkanKontrol({ barEl: barEl, aksiEl: aksiEl, metaEl: metaEl, btnEl: btnEl, closeBtnEl: closeBtnEl }, st);
     return;
   }
-  var perluLipat = filteredTotal > STATUS_BAYAR_LIPAT_LIMIT;
-  var isExp = Boolean(_statusBayarExpanded);
-  var tampil = (perluLipat && !isExp) ? filtered.slice(0, STATUS_BAYAR_LIPAT_LIMIT) : filtered;
+  var tampil = filtered.slice(0, st.limit);
   var checkLbl = _statusBayarLastLabel || _lastCheckLabel;
   box.innerHTML = tampil.map(function(o){
     var oid = o.id || o.$id;
@@ -1196,24 +1186,24 @@ function renderStatusBayarListBox(ordersInput){
       rejectHtml +
     '</div>';
   }).join('');
-  if(aksiEl) aksiEl.hidden = !perluLipat;
-  if(metaEl){
-    metaEl.textContent = (perluLipat && !isExp)
-      ? (tampil.length + ' dari ' + filteredTotal)
-      : (q ? (filteredTotal + ' dari ' + total) : (total + ' pesanan'));
-  }
-  if(btnEl){
-    btnEl.textContent = isExp ? TT('tutup', 'Tutup') : TT('lihat_semua', 'Lihat semua');
-    if(typeof btnEl.setAttribute === 'function') btnEl.setAttribute('aria-expanded', isExp ? 'true' : 'false');
-  }
+  lipat.terapkanKontrol({ barEl: barEl, aksiEl: aksiEl, metaEl: metaEl, btnEl: btnEl, closeBtnEl: closeBtnEl }, st);
 }
 
 function cariStatusBayarLisensi(val){
-  _statusBayarQuery = String(val || '');
+  var next = String(val || '');
+  if(next.trim().toLowerCase() !== String(_statusBayarQuery || '').trim().toLowerCase()){
+    _statusBayarExpanded = KMRiwayatLipat.tutup();
+  }
+  _statusBayarQuery = next;
   renderStatusBayarListBox(_cachedOrders);
 }
 
 function toggleLipatStatusBayarLisensi(){
-  _statusBayarExpanded = !_statusBayarExpanded;
+  _statusBayarExpanded = KMRiwayatLipat.lanjut(_statusBayarExpanded);
+  renderStatusBayarListBox(_cachedOrders);
+}
+
+function tutupLipatStatusBayarLisensi(){
+  _statusBayarExpanded = KMRiwayatLipat.tutup();
   renderStatusBayarListBox(_cachedOrders);
 }

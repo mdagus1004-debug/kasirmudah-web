@@ -879,7 +879,7 @@ catch(e){
 }
 const RIWAYAT_LIPAT_LIMIT = 5;
 let _logRowsCache = [];
-let _logExpanded = false;
+let _logExpanded = 5;
 let _logQuery = '';
 function formatWaktuLogBos(createdAt){
   return new Date(createdAt).toLocaleString(localeTanggalBos(), { timeZone: tzWarung() });
@@ -893,45 +893,41 @@ function renderLogAktivitas(){
   let barEl = document.getElementById('barCariLog');
   let aksiEl = document.getElementById('aksiLipatLog');
   let btnEl = document.getElementById('btnToggleLog');
+  let closeBtnEl = document.getElementById('btnTutupLog');
   let metaEl = document.getElementById('metaLogAktivitas');
+  let lipat = KMRiwayatLipat;
   let total = _logRowsCache.length;
   if(!total){
     el.innerHTML = '<div class="riwayat-lipat-kosong muted">Belum ada aktivitas</div>';
-    if(barEl) barEl.hidden = true;
-    if(aksiEl) aksiEl.hidden = true;
-    if(metaEl) metaEl.textContent = '';
+    lipat.terapkanKontrol({ barEl, aksiEl, metaEl, btnEl, closeBtnEl }, lipat.hitung(0, 0, _logExpanded, TT));
     return;
   }
-  if(barEl) barEl.hidden = false;
   let q = String(_logQuery || '').trim().toLowerCase();
   let filtered = q ? _logRowsCache.filter(x => teksCariLogBos(x).includes(q)) : _logRowsCache;
-  let filteredTotal = filtered.length;
-  if(!filteredTotal){
+  let st = lipat.hitung(total, filtered.length, _logExpanded, TT);
+  if(st.cariKosong){
     el.innerHTML = '<div class="riwayat-lipat-kosong muted">Tidak ada aktivitas yang cocok</div>';
-    if(aksiEl) aksiEl.hidden = true;
-    if(metaEl) metaEl.textContent = '0 dari ' + total;
+    lipat.terapkanKontrol({ barEl, aksiEl, metaEl, btnEl, closeBtnEl }, st);
     return;
   }
-  let perluLipat = filteredTotal > RIWAYAT_LIPAT_LIMIT;
-  let tampil = (perluLipat && !_logExpanded) ? filtered.slice(0, RIWAYAT_LIPAT_LIMIT) : filtered;
+  let tampil = filtered.slice(0, st.limit);
   el.innerHTML = tampil.map(x => `<div class="item riwayat-lipat-item"><div><b>${esc(x.aksi)}</b><br><small>${esc(x.detail)}</small><br><small>${formatWaktuLogBos(x.$createdAt)} • ${esc(x.oleh)}</small></div></div>`).join('');
-  if(aksiEl) aksiEl.hidden = !perluLipat;
-  if(btnEl){
-    btnEl.textContent = _logExpanded ? 'Tutup' : 'Lihat semua';
-    if(typeof btnEl.setAttribute === 'function') btnEl.setAttribute('aria-expanded', _logExpanded ? 'true' : 'false');
-  }
-  if(metaEl){
-    metaEl.textContent = (perluLipat && !_logExpanded)
-      ? (tampil.length + ' dari ' + filteredTotal)
-      : (q ? (filteredTotal + ' dari ' + total) : (total + ' aktivitas'));
-  }
+  lipat.terapkanKontrol({ barEl, aksiEl, metaEl, btnEl, closeBtnEl }, st);
 }
 function cariLogAktivitas(val){
-  _logQuery = String(val || '');
+  let nextQ = String(val || '');
+  if(nextQ !== _logQuery){
+    _logQuery = nextQ;
+    _logExpanded = KMRiwayatLipat.tutup();
+  }
   renderLogAktivitas();
 }
 function toggleLipatLog(){
-  _logExpanded = !_logExpanded;
+  _logExpanded = KMRiwayatLipat.lanjut(_logExpanded);
+  renderLogAktivitas();
+}
+function tutupLipatLog(){
+  _logExpanded = KMRiwayatLipat.tutup();
   renderLogAktivitas();
 }
 async function loadLogs(){
@@ -5007,7 +5003,7 @@ function _labelKategoriBiaya(kode, fallbackNama){
 
 const ORDER_TERBARU_LIPAT_LIMIT = 5;
 let _orderTerbaruGroups = [];
-let _orderTerbaruExpanded = false;
+let _orderTerbaruExpanded = 5;
 let _orderTerbaruQuery = '';
 
 function teksCariOrderTerbaruGrp(grp){
@@ -5039,36 +5035,24 @@ function renderOrderTerbaruBos(){
   let aksiEl = document.getElementById('aksiLipatOrderTerbaru');
   let metaEl = document.getElementById('metaOrderTerbaru');
   let btnEl = document.getElementById('btnToggleOrderTerbaru');
+  let closeBtnEl = document.getElementById('btnTutupOrderTerbaru');
+  let lipat = KMRiwayatLipat;
   let all = Array.isArray(_orderTerbaruGroups) ? _orderTerbaruGroups : [];
   let total = all.length;
   if(!total){
     el.innerHTML = '<div class="riwayat-lipat-kosong muted">' + esc(TT('belum_ada','Belum ada.')) + '</div>';
-    if(barEl) barEl.hidden = true;
-    if(aksiEl) aksiEl.hidden = true;
-    if(metaEl) metaEl.textContent = '';
-    if(btnEl){
-      btnEl.textContent = TT('lihat_semua', 'Lihat semua');
-      if(typeof btnEl.setAttribute === 'function') btnEl.setAttribute('aria-expanded', 'false');
-    }
+    lipat.terapkanKontrol({ barEl, aksiEl, metaEl, btnEl, closeBtnEl }, lipat.hitung(0, 0, _orderTerbaruExpanded, TT));
     return;
   }
   let q = String(_orderTerbaruQuery || '').trim().toLowerCase();
   let filtered = q ? all.filter(g => teksCariOrderTerbaruGrp(g).includes(q)) : all;
-  let filteredTotal = filtered.length;
-  if(barEl) barEl.hidden = false;
-  if(!filteredTotal){
+  let st = lipat.hitung(total, filtered.length, _orderTerbaruExpanded, TT);
+  if(st.cariKosong){
     el.innerHTML = '<div class="riwayat-lipat-kosong muted">' + esc(TT('riwayat_order_cari_kosong', 'Tidak ada pesanan yang cocok')) + '</div>';
-    if(aksiEl) aksiEl.hidden = true;
-    if(metaEl) metaEl.textContent = '0 dari ' + total;
-    if(btnEl){
-      btnEl.textContent = TT('lihat_semua', 'Lihat semua');
-      if(typeof btnEl.setAttribute === 'function') btnEl.setAttribute('aria-expanded', 'false');
-    }
+    lipat.terapkanKontrol({ barEl, aksiEl, metaEl, btnEl, closeBtnEl }, st);
     return;
   }
-  let perluLipat = filteredTotal > ORDER_TERBARU_LIPAT_LIMIT;
-  let isExp = Boolean(_orderTerbaruExpanded);
-  let tampil = (perluLipat && !isExp) ? filtered.slice(0, ORDER_TERBARU_LIPAT_LIMIT) : filtered;
+  let tampil = filtered.slice(0, st.limit);
   el.innerHTML = tampil.map(grp => {
     if(grp.grup){
       let first = grp.items[0];
@@ -5078,23 +5062,22 @@ function renderOrderTerbaruBos(){
     let o = grp.items[0];
     return `<div class="item riwayat-lipat-item"><div><b>${esc(o.meja)} - ${esc(o.menu)} x${o.qty}</b>${o.varian ?` <span class="tag">${esc(o.varian)}</span>`: ''}${o.tipe === 'takeaway' ?` <span class="tag">🥡</span>`: ''}<br><small>${esc(o.status)} • ${FM(o.total)} • ${tanggalJakarta(o.created)}${o.bayar ? ' • ' + esc(o.bayar) : ''}${o.catatan ? ' • 📝 ' + esc(o.catatan) : ''}</small></div><span class="tag">${esc(o.status)}</span></div>`;
   }).join('');
-  if(aksiEl) aksiEl.hidden = !perluLipat;
-  if(metaEl){
-    metaEl.textContent = (perluLipat && !isExp)
-      ? (tampil.length + ' dari ' + filteredTotal)
-      : (q ? (filteredTotal + ' dari ' + total) : (total + ' transaksi'));
-  }
-  if(btnEl){
-    btnEl.textContent = isExp ? TT('tutup', 'Tutup') : TT('lihat_semua', 'Lihat semua');
-    if(typeof btnEl.setAttribute === 'function') btnEl.setAttribute('aria-expanded', isExp ? 'true' : 'false');
-  }
+  lipat.terapkanKontrol({ barEl, aksiEl, metaEl, btnEl, closeBtnEl }, st);
 }
 function cariOrderTerbaruBos(val){
-  _orderTerbaruQuery = String(val || '');
+  let nextQ = String(val || '');
+  if(nextQ !== _orderTerbaruQuery){
+    _orderTerbaruQuery = nextQ;
+    _orderTerbaruExpanded = KMRiwayatLipat.tutup();
+  }
   renderOrderTerbaruBos();
 }
 function toggleLipatOrderTerbaruBos(){
-  _orderTerbaruExpanded = !_orderTerbaruExpanded;
+  _orderTerbaruExpanded = KMRiwayatLipat.lanjut(_orderTerbaruExpanded);
+  renderOrderTerbaruBos();
+}
+function tutupLipatOrderTerbaruBos(){
+  _orderTerbaruExpanded = KMRiwayatLipat.tutup();
   renderOrderTerbaruBos();
 }
 
@@ -5102,6 +5085,7 @@ if(typeof window !== 'undefined'){
   window.renderOrderTerbaruBos = renderOrderTerbaruBos;
   window.cariOrderTerbaruBos = cariOrderTerbaruBos;
   window.toggleLipatOrderTerbaruBos = toggleLipatOrderTerbaruBos;
+  window.tutupLipatOrderTerbaruBos = tutupLipatOrderTerbaruBos;
   window.__kmPageBusy = function(){
     return { busy: false };
   };

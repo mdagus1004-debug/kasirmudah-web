@@ -158,8 +158,10 @@ function loadBosVm(apiHandler, tz) {
   };
   ctx.window.KM_API_POST = apiHandler;
   ctx.apiPost = apiHandler;
+  const lipatSrc = fs.readFileSync(new URL('../riwayat-lipat.js', import.meta.url), 'utf8');
   const src = fs.readFileSync(new URL('../bos.js', import.meta.url), 'utf8');
   vm.createContext(ctx);
+  vm.runInContext(lipatSrc, ctx, { filename: 'riwayat-lipat.js' });
   vm.runInContext(src, ctx, { filename: 'bos.js' });
   // Ensure KODE, tz, and apiPost are wired to our mock (bos.js initializes top-level constants/functions)
   vm.runInContext(`

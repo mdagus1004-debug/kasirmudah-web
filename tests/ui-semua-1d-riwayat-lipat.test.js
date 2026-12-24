@@ -38,6 +38,7 @@ function loadBosLogSandbox(initialRows) {
     barCariLog: makeEl(),
     aksiLipatLog: makeEl(),
     btnToggleLog: makeEl(),
+    btnTutupLog: makeEl(),
     metaLogAktivitas: makeEl(),
   };
 
@@ -56,8 +57,12 @@ function loadBosLogSandbox(initialRows) {
     Date,
     String,
     Array,
+    Number,
+    Math,
+    isFinite,
   });
 
+  vm.runInContext(read('riwayat-lipat.js'), ctx, { filename: 'riwayat-lipat.js' });
   vm.runInContext(slice, ctx, { filename: 'bos-log-slice.js' });
   return { ctx, dom };
 }
@@ -138,19 +143,25 @@ await test('4. Log > 5 baris: tampil 5 terbaru, "Lihat semua" membuka semua, "Tu
   assert.equal(dom.barCariLog.hidden, false);
   assert.equal(dom.aksiLipatLog.hidden, false);
   assert.equal(dom.btnToggleLog.textContent, 'Lihat semua');
+  assert.equal(dom.btnToggleLog.hidden, false);
+  assert.equal(dom.btnTutupLog.hidden, true);
   assert.equal(dom.btnToggleLog.getAttribute('aria-expanded'), 'false');
-  assert.equal(dom.metaLogAktivitas.textContent, '5 dari 8');
+  assert.equal(dom.metaLogAktivitas.textContent, 'Menampilkan 5 dari 8');
 
   ctx.toggleLipatLog();
   assert.equal((dom.listLog.innerHTML.match(/riwayat-lipat-item/g) || []).length, 8, 'Setelah "Lihat semua", semua 8 baris harus tampil');
   assert.ok(dom.listLog.innerHTML.includes('Aktivitas ke-8'), 'Baris ke-8 harus tampil saat dibuka');
-  assert.equal(dom.btnToggleLog.textContent, 'Tutup');
+  assert.equal(dom.btnToggleLog.hidden, true, 'Setelah habis, tombol Lihat semua/Tampilkan lagi disembunyikan');
+  assert.equal(dom.btnTutupLog.hidden, false, 'Tombol Tutup tetap tersedia untuk melipat kembali');
+  assert.equal(dom.btnTutupLog.textContent, 'Tutup');
   assert.equal(dom.btnToggleLog.getAttribute('aria-expanded'), 'true');
-  assert.equal(dom.metaLogAktivitas.textContent, '8 aktivitas');
+  assert.equal(dom.metaLogAktivitas.textContent, 'Menampilkan 8 dari 8');
 
-  ctx.toggleLipatLog();
+  ctx.tutupLipatLog();
   assert.equal((dom.listLog.innerHTML.match(/riwayat-lipat-item/g) || []).length, 5, 'Setelah "Tutup", kembali 5 baris terbaru');
+  assert.equal(dom.btnToggleLog.hidden, false);
   assert.equal(dom.btnToggleLog.textContent, 'Lihat semua');
+  assert.equal(dom.btnTutupLog.hidden, true);
   assert.equal(dom.btnToggleLog.getAttribute('aria-expanded'), 'false');
 });
 
@@ -164,7 +175,7 @@ await test('5. Pencarian sisi klien menemukan nama toko, kata kunci aksi, dan me
   assert.equal((dom.listLog.innerHTML.match(/riwayat-lipat-item/g) || []).length, 1);
   assert.ok(dom.listLog.innerHTML.includes('Warung Maju Jaya - Nasi Goreng'));
   assert.equal(dom.aksiLipatLog.hidden, true, 'Toggle disembunyikan bila hasil <= 5');
-  assert.equal(dom.metaLogAktivitas.textContent, '1 dari 8');
+  assert.equal(dom.metaLogAktivitas.textContent, 'Menampilkan 1 dari 1');
 
   // Cari kata kunci aksi
   ctx.cariLogAktivitas('lunas_meja');
@@ -176,17 +187,17 @@ await test('5. Pencarian sisi klien menemukan nama toko, kata kunci aksi, dan me
   ctx.cariLogAktivitas('tidak-akan-ketemu-xyz');
   assert.ok(dom.listLog.innerHTML.includes('Tidak ada aktivitas yang cocok'));
   assert.equal(dom.aksiLipatLog.hidden, true);
-  assert.equal(dom.metaLogAktivitas.textContent, '0 dari 8');
+  assert.equal(dom.metaLogAktivitas.textContent, 'Menampilkan 0 dari 8');
 
   // Bersihkan pencarian -> kembali 5 terbaru + data asli tidak berubah
   ctx.cariLogAktivitas('');
   assert.equal((dom.listLog.innerHTML.match(/riwayat-lipat-item/g) || []).length, 5);
   assert.equal(dom.aksiLipatLog.hidden, false);
-  assert.equal(dom.metaLogAktivitas.textContent, '5 dari 8');
+  assert.equal(dom.metaLogAktivitas.textContent, 'Menampilkan 5 dari 8');
 });
 
-await test('6. sw.js naik ke kasirmudah-v47', () => {
-  assert.ok(read('sw.js').includes("const CACHE = 'kasirmudah-v47';"), 'CACHE sw.js wajib kasirmudah-v47');
+await test('6. sw.js naik ke kasirmudah-v48', () => {
+  assert.ok(read('sw.js').includes("const CACHE = 'kasirmudah-v48';"), 'CACHE sw.js wajib kasirmudah-v48');
 });
 
 console.log(`HASIL ui-semua-1d-riwayat-lipat: ${passed}/6 lulus`);
