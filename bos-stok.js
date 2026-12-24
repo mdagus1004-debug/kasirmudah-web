@@ -1,9 +1,16 @@
 // Modul Ruang Stok, Bahan Baku, Riwayat Stok, Resep, Tukar Cara Stok, & Semak Pagi (dipisah dari bos.js, dimuat lazy lewat ensureBosStokLoaded)
 let stokRiwayatSemuaRows = [];
+const STOK_RIWAYAT_LIPAT_LIMIT = 5;
+let stokRiwayatSemuaExpanded = false;
+let stokRiwayatSemuaQuery = '';
 let stokMenuRiwayatOpenId = '';
 let stokMenuRiwayatCache = {};
+let stokMenuRiwayatExpanded = {};
+let stokMenuRiwayatQuery = {};
 let stokBahanRiwayatOpenId = '';
 let stokBahanRiwayatCache = {};
+let stokBahanRiwayatExpanded = {};
+let stokBahanRiwayatQuery = {};
 let stokSheetState = { target: 'menu', mode: '', id: '', menuId: '' };
 let rincianSheetState = { menuId: '', namaMenu: '', rows: [] };
 let _stokLoading = false;
@@ -84,7 +91,7 @@ function tagClassJenisStok(jenis){
 }
 function renderBarisRiwayatStokHtml(rows, sertakanNamaMenu, sembunyiNamaBahan){
   if(!Array.isArray(rows) || !rows.length){
-    return '<p class="muted" style="margin:4px 0">' + esc(TT('belum_ada_riwayat_stok', 'Belum ada riwayat pergerakan stok.')) + '</p>';
+    return '<div class="riwayat-lipat-kosong muted">' + esc(TT('belum_ada_riwayat_stok', 'Belum ada riwayat pergerakan stok.')) + '</div>';
   }
   return rows.map(r => {
     let q = Number(r.qty) || 0;
@@ -106,7 +113,7 @@ function renderBarisRiwayatStokHtml(rows, sertakanNamaMenu, sembunyiNamaBahan){
       titleHtml = `<b>${esc(r.nama_menu)}</b>`;
     }
     let sisaStr = formatAngkaStok(r.stok_sesudah) + sat;
-    return `<div class="stok-hist-row">
+    return `<div class="stok-hist-row riwayat-lipat-item">
       <div style="min-width:0;flex:1">
         <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
           ${titleHtml}
@@ -121,10 +128,156 @@ function renderBarisRiwayatStokHtml(rows, sertakanNamaMenu, sembunyiNamaBahan){
     </div>`;
   }).join('');
 }
+function teksCariRiwayatStok(r){
+  let waktu = (r && r.created_at) ? formatWaktuRiwayatStok(r.created_at) : '';
+  let labelJenis = labelJenisPergerakanStok(r && r.jenis, r && r.ref_jenis);
+  return [
+    r && r.nama_menu,
+    r && r.nama_bahan,
+    r && r.bahan_id,
+    r && r.satuan_bahan,
+    labelJenis,
+    r && r.jenis,
+    r && r.ref_jenis,
+    r && r.sebab,
+    r && r.oleh_nama,
+    r && r.qty,
+    waktu,
+  ].map(v => String(v || '')).join(' ').toLowerCase();
+}
+function hitungStateRiwayatStokLipat(rows, query, expanded, sertakanNamaMenu, sembunyiNamaBahan){
+  let all = Array.isArray(rows) ? rows : [];
+  let total = all.length;
+  if(!total){
+    return {
+      total: 0,
+      filteredTotal: 0,
+      barHidden: true,
+      aksiHidden: true,
+      meta: '',
+      btnText: TT('lihat_semua', 'Lihat semua'),
+      expanded: false,
+      listHtml: '<div class="riwayat-lipat-kosong muted">' + esc(TT('belum_ada_riwayat_stok', 'Belum ada riwayat pergerakan stok.')) + '</div>',
+    };
+  }
+  let q = String(query || '').trim().toLowerCase();
+  let filtered = q ? all.filter(r => teksCariRiwayatStok(r).includes(q)) : all;
+  let filteredTotal = filtered.length;
+  if(!filteredTotal){
+    return {
+      total,
+      filteredTotal: 0,
+      barHidden: false,
+      aksiHidden: true,
+      meta: '0 dari ' + total,
+      btnText: TT('lihat_semua', 'Lihat semua'),
+      expanded: Boolean(expanded),
+      listHtml: '<div class="riwayat-lipat-kosong muted">' + esc(TT('riwayat_stok_cari_kosong', 'Tidak ada riwayat yang cocok')) + '</div>',
+    };
+  }
+  let perluLipat = filteredTotal > STOK_RIWAYAT_LIPAT_LIMIT;
+  let isExp = Boolean(expanded);
+  let tampil = (perluLipat && !isExp) ? filtered.slice(0, STOK_RIWAYAT_LIPAT_LIMIT) : filtered;
+  let meta = (perluLipat && !isExp)
+    ? (tampil.length + ' dari ' + filteredTotal)
+    : (q ? (filteredTotal + ' dari ' + total) : (total + ' riwayat'));
+  return {
+    total,
+    filteredTotal,
+    barHidden: false,
+    aksiHidden: !perluLipat,
+    meta,
+    btnText: isExp ? TT('tutup', 'Tutup') : TT('lihat_semua', 'Lihat semua'),
+    expanded: isExp,
+    listHtml: renderBarisRiwayatStokHtml(tampil, sertakanNamaMenu, sembunyiNamaBahan),
+  };
+}
+function renderRiwayatStokLipatWrapHtml(cfg){
+  let st = hitungStateRiwayatStokLipat(cfg.rows, cfg.query, cfg.expanded, cfg.sertakanNamaMenu, cfg.sembunyiNamaBahan);
+  let idSafe = esc(cfg.id);
+  return `<div class="riwayat-lipat" id="${esc(cfg.wrapPrefix)}_${idSafe}" data-limit="${STOK_RIWAYAT_LIPAT_LIMIT}">
+    <div class="riwayat-lipat-bar" id="${esc(cfg.barPrefix)}_${idSafe}"${st.barHidden ? ' hidden' : ''}>
+      <input type="search" class="riwayat-lipat-search" id="${esc(cfg.inPrefix)}_${idSafe}" value="${esc(cfg.query || '')}" placeholder="${esc(cfg.placeholder)}" aria-label="${esc(cfg.placeholder)}" oninput="${cfg.onInputFn}('${idSafe}',this.value)">
+      <span class="riwayat-lipat-meta" id="${esc(cfg.metaPrefix)}_${idSafe}">${esc(st.meta)}</span>
+    </div>
+    <div id="${esc(cfg.listPrefix)}_${idSafe}" class="riwayat-lipat-list">${st.listHtml}</div>
+    <div class="riwayat-lipat-actions" id="${esc(cfg.aksiPrefix)}_${idSafe}"${st.aksiHidden ? ' hidden' : ''}>
+      <button type="button" class="btn-ghost riwayat-lipat-toggle" id="${esc(cfg.btnPrefix)}_${idSafe}" onclick="${cfg.onToggleFn}('${idSafe}')" aria-expanded="${st.expanded ? 'true' : 'false'}">${esc(st.btnText)}</button>
+    </div>
+  </div>`;
+}
+function updateRiwayatStokLipatDom(ids, rows, query, expanded, sertakanNamaMenu, sembunyiNamaBahan){
+  let st = hitungStateRiwayatStokLipat(rows, query, expanded, sertakanNamaMenu, sembunyiNamaBahan);
+  let listEl = document.getElementById(ids.listId); if(listEl) listEl.innerHTML = st.listHtml;
+  let barEl = document.getElementById(ids.barId); if(barEl) barEl.hidden = st.barHidden;
+  let aksiEl = document.getElementById(ids.aksiId); if(aksiEl) aksiEl.hidden = st.aksiHidden;
+  let metaEl = document.getElementById(ids.metaId); if(metaEl) metaEl.textContent = st.meta;
+  let btnEl = document.getElementById(ids.btnId);
+  if(btnEl){
+    btnEl.textContent = st.btnText;
+    if(typeof btnEl.setAttribute === 'function') btnEl.setAttribute('aria-expanded', st.expanded ? 'true' : 'false');
+  }
+}
 function renderRiwayatStokSemua(){
-  let el = document.getElementById('listRiwayatStokSemua');
-  if(!el) return;
-  el.innerHTML = renderBarisRiwayatStokHtml(stokRiwayatSemuaRows, true, false);
+  updateRiwayatStokLipatDom({
+    listId: 'listRiwayatStokSemua',
+    barId: 'barCariRiwayatStokSemua',
+    aksiId: 'aksiLipatRiwayatStokSemua',
+    metaId: 'metaRiwayatStokSemua',
+    btnId: 'btnToggleRiwayatStokSemua',
+  }, stokRiwayatSemuaRows, stokRiwayatSemuaQuery, stokRiwayatSemuaExpanded, true, false);
+}
+function cariRiwayatStokSemua(val){
+  stokRiwayatSemuaQuery = String(val || '');
+  renderRiwayatStokSemua();
+}
+function toggleLipatRiwayatStokSemua(){
+  stokRiwayatSemuaExpanded = !stokRiwayatSemuaExpanded;
+  renderRiwayatStokSemua();
+}
+function cariRiwayatMenuStok(menuId, val){
+  if(!menuId) return;
+  stokMenuRiwayatQuery[menuId] = String(val || '');
+  updateRiwayatStokLipatDom({
+    listId: 'listMenuHist_' + menuId,
+    barId: 'barMenuHist_' + menuId,
+    aksiId: 'aksiMenuHist_' + menuId,
+    metaId: 'metaMenuHist_' + menuId,
+    btnId: 'btnMenuHist_' + menuId,
+  }, stokMenuRiwayatCache[menuId], stokMenuRiwayatQuery[menuId], stokMenuRiwayatExpanded[menuId], false, false);
+}
+function toggleLipatRiwayatMenuStok(menuId){
+  if(!menuId) return;
+  stokMenuRiwayatExpanded[menuId] = !stokMenuRiwayatExpanded[menuId];
+  updateRiwayatStokLipatDom({
+    listId: 'listMenuHist_' + menuId,
+    barId: 'barMenuHist_' + menuId,
+    aksiId: 'aksiMenuHist_' + menuId,
+    metaId: 'metaMenuHist_' + menuId,
+    btnId: 'btnMenuHist_' + menuId,
+  }, stokMenuRiwayatCache[menuId], stokMenuRiwayatQuery[menuId], stokMenuRiwayatExpanded[menuId], false, false);
+}
+function cariRiwayatBahanStok(bahanId, val){
+  if(!bahanId) return;
+  stokBahanRiwayatQuery[bahanId] = String(val || '');
+  updateRiwayatStokLipatDom({
+    listId: 'listBahanHist_' + bahanId,
+    barId: 'barBahanHist_' + bahanId,
+    aksiId: 'aksiBahanHist_' + bahanId,
+    metaId: 'metaBahanHist_' + bahanId,
+    btnId: 'btnBahanHist_' + bahanId,
+  }, stokBahanRiwayatCache[bahanId], stokBahanRiwayatQuery[bahanId], stokBahanRiwayatExpanded[bahanId], true, true);
+}
+function toggleLipatRiwayatBahanStok(bahanId){
+  if(!bahanId) return;
+  stokBahanRiwayatExpanded[bahanId] = !stokBahanRiwayatExpanded[bahanId];
+  updateRiwayatStokLipatDom({
+    listId: 'listBahanHist_' + bahanId,
+    barId: 'barBahanHist_' + bahanId,
+    aksiId: 'aksiBahanHist_' + bahanId,
+    metaId: 'metaBahanHist_' + bahanId,
+    btnId: 'btnBahanHist_' + bahanId,
+  }, stokBahanRiwayatCache[bahanId], stokBahanRiwayatQuery[bahanId], stokBahanRiwayatExpanded[bahanId], true, true);
 }
 function hitungRingkasanStok(rows){
   let list = Array.isArray(rows) ? rows : [];
@@ -190,7 +343,24 @@ function renderRuangStok(){
           <small style="font-weight:700">${esc(TT('riwayat_menu_stok', 'Riwayat Menu'))}: ${esc(m.nama)}</small>
           <button type="button" class="btn-ghost bos-btn-28" style="padding:2px 8px;font-size:11.5px" onclick="toggleRiwayatMenuStok('${esc(m.id)}')">${esc(TT('tutup', 'Tutup'))}</button>
         </div>
-        ${cached === undefined ? '<p class="muted" style="margin:4px 0">' + esc(TT('loading', 'Memuat...')) + '</p>' : renderBarisRiwayatStokHtml(cached, false, false)}
+        ${cached === undefined ? '<p class="muted" style="margin:4px 0">' + esc(TT('loading', 'Memuat...')) + '</p>' : renderRiwayatStokLipatWrapHtml({
+          id: m.id,
+          rows: cached,
+          query: stokMenuRiwayatQuery[m.id] || '',
+          expanded: stokMenuRiwayatExpanded[m.id],
+          sertakanNamaMenu: false,
+          sembunyiNamaBahan: false,
+          wrapPrefix: 'wrapMenuHist',
+          barPrefix: 'barMenuHist',
+          inPrefix: 'inMenuHist',
+          metaPrefix: 'metaMenuHist',
+          listPrefix: 'listMenuHist',
+          aksiPrefix: 'aksiMenuHist',
+          btnPrefix: 'btnMenuHist',
+          placeholder: TT('cari_riwayat_menu_stok_ph', 'Cari jenis atau sebab perubahan...'),
+          onInputFn: 'cariRiwayatMenuStok',
+          onToggleFn: 'toggleLipatRiwayatMenuStok',
+        })}
       </div>`;
     }
     return `<div class="stok-menu-row">
@@ -258,7 +428,24 @@ function renderDaftarBahan(){
           <small style="font-weight:700">${esc(TT('riwayat_bahan_stok', 'Riwayat Bahan'))}: ${esc(b.nama)}</small>
           <button type="button" class="btn-ghost bos-btn-28" style="padding:2px 8px;font-size:11.5px" onclick="toggleRiwayatBahanStok('${esc(b.id)}')">${esc(TT('tutup', 'Tutup'))}</button>
         </div>
-        ${cached === undefined ? '<p class="muted" style="margin:4px 0">' + esc(TT('loading', 'Memuat...')) + '</p>' : renderBarisRiwayatStokHtml(cached, true, true)}
+        ${cached === undefined ? '<p class="muted" style="margin:4px 0">' + esc(TT('loading', 'Memuat...')) + '</p>' : renderRiwayatStokLipatWrapHtml({
+          id: b.id,
+          rows: cached,
+          query: stokBahanRiwayatQuery[b.id] || '',
+          expanded: stokBahanRiwayatExpanded[b.id],
+          sertakanNamaMenu: true,
+          sembunyiNamaBahan: true,
+          wrapPrefix: 'wrapBahanHist',
+          barPrefix: 'barBahanHist',
+          inPrefix: 'inBahanHist',
+          metaPrefix: 'metaBahanHist',
+          listPrefix: 'listBahanHist',
+          aksiPrefix: 'aksiBahanHist',
+          btnPrefix: 'btnBahanHist',
+          placeholder: TT('cari_riwayat_bahan_stok_ph', 'Cari menu, jenis, atau sebab...'),
+          onInputFn: 'cariRiwayatBahanStok',
+          onToggleFn: 'toggleLipatRiwayatBahanStok',
+        })}
       </div>`;
     }
     return `<div class="stok-menu-row">
@@ -363,6 +550,8 @@ async function toggleRiwayatMenuStok(menuId){
     return;
   }
   stokMenuRiwayatOpenId = menuId;
+  stokMenuRiwayatExpanded[menuId] = false;
+  stokMenuRiwayatQuery[menuId] = '';
   delete stokMenuRiwayatCache[menuId];
   renderRuangStok();
   try{
@@ -386,6 +575,8 @@ async function toggleRiwayatBahanStok(bahanId){
     return;
   }
   stokBahanRiwayatOpenId = bahanId;
+  stokBahanRiwayatExpanded[bahanId] = false;
+  stokBahanRiwayatQuery[bahanId] = '';
   delete stokBahanRiwayatCache[bahanId];
   renderDaftarBahan();
   try{
@@ -1534,6 +1725,13 @@ if(typeof window !== 'undefined'){
   window.simpanSheetStok = simpanSheetStok;
   window.toggleRiwayatMenuStok = toggleRiwayatMenuStok;
   window.toggleRiwayatBahanStok = toggleRiwayatBahanStok;
+  window.renderRiwayatStokSemua = renderRiwayatStokSemua;
+  window.cariRiwayatStokSemua = cariRiwayatStokSemua;
+  window.toggleLipatRiwayatStokSemua = toggleLipatRiwayatStokSemua;
+  window.cariRiwayatMenuStok = cariRiwayatMenuStok;
+  window.toggleLipatRiwayatMenuStok = toggleLipatRiwayatMenuStok;
+  window.cariRiwayatBahanStok = cariRiwayatBahanStok;
+  window.toggleLipatRiwayatBahanStok = toggleLipatRiwayatBahanStok;
   window.toggleSebabLainStok = toggleSebabLainStok;
   window.setCepatTambahStok = setCepatTambahStok;
   window.bukaSheetBahanBaru = bukaSheetBahanBaru;

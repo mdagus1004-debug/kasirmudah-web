@@ -105,12 +105,13 @@ await test('1. style.css mendefinisikan pola bersama .riwayat-lipat* dengan targ
   );
 });
 
-await test('2. bos.html menerapkan pola .riwayat-lipat hanya ke #listLog dengan tombol .btn-ghost', () => {
+await test('2. bos.html menerapkan pola .riwayat-lipat ke #listLog dan #listRiwayatStokSemua dengan tombol .btn-ghost', () => {
   const html = read('bos.html');
-  assert.equal((html.match(/class="riwayat-lipat"/g) || []).length, 1, 'Pola .riwayat-lipat hanya boleh diterapkan ke #listLog tahap ini');
+  assert.equal((html.match(/class="riwayat-lipat"/g) || []).length, 2, 'Pola .riwayat-lipat diterapkan ke #listLog dan #listRiwayatStokSemua');
   assert.ok(html.includes('id="inCariLog"') && html.includes('class="riwayat-lipat-search"'), 'Input pencarian log harus memakai .riwayat-lipat-search');
   assert.ok(html.includes('id="btnToggleLog"') && html.includes('class="btn-ghost riwayat-lipat-toggle"'), 'Tombol lipat harus memakai .btn-ghost dan .riwayat-lipat-toggle');
   assert.ok(html.includes('id="btnRefreshLog"') && html.includes('onclick="loadLogs()"'), 'Tombol Refresh Log tidak boleh berubah');
+  assert.ok(html.includes('id="inCariRiwayatStokSemua"') && html.includes('id="btnToggleRiwayatStokSemua"'), 'Riwayat stok semua wajib memakai pola .riwayat-lipat');
 });
 
 await test('3. Log kosong tampil satu baris ringkas "Belum ada aktivitas" dan menyembunyikan pencarian & toggle', async () => {
@@ -182,8 +183,8 @@ await test('5. Pencarian sisi klien menemukan nama toko, kata kunci aksi, dan me
   assert.equal(dom.metaLogAktivitas.textContent, '5 dari 8');
 });
 
-await test('6. sw.js naik ke kasirmudah-v43', () => {
-  assert.ok(read('sw.js').includes("const CACHE = 'kasirmudah-v43';"), 'CACHE sw.js wajib kasirmudah-v43');
+await test('6. sw.js naik ke kasirmudah-v44', () => {
+  assert.ok(read('sw.js').includes("const CACHE = 'kasirmudah-v44';"), 'CACHE sw.js wajib kasirmudah-v44');
 });
 
 console.log(`HASIL ui-semua-1d-riwayat-lipat: ${passed}/6 lulus`);

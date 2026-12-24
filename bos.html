@@ -653,7 +653,16 @@
 
       <div class="card">
         <h2 data-i18n="riwayat_terakhir_stok">Riwayat Pergerakan Terakhir</h2>
-        <div id="listRiwayatStokSemua"></div>
+        <div class="riwayat-lipat" id="riwayatStokSemuaWrap" data-limit="5">
+          <div class="riwayat-lipat-bar" id="barCariRiwayatStokSemua" hidden>
+            <input type="search" class="riwayat-lipat-search" id="inCariRiwayatStokSemua" placeholder="Cari menu, bahan, atau jenis perubahan..." aria-label="Cari riwayat stok" oninput="cariRiwayatStokSemua(this.value)">
+            <span class="riwayat-lipat-meta" id="metaRiwayatStokSemua"></span>
+          </div>
+          <div id="listRiwayatStokSemua" class="riwayat-lipat-list"></div>
+          <div class="riwayat-lipat-actions" id="aksiLipatRiwayatStokSemua" hidden>
+            <button type="button" class="btn-ghost riwayat-lipat-toggle" id="btnToggleRiwayatStokSemua" onclick="toggleLipatRiwayatStokSemua()" aria-expanded="false">Lihat semua</button>
+          </div>
+        </div>
       </div>
     </div>
 
