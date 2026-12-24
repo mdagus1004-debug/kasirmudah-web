@@ -41,6 +41,7 @@
     <div class="store-container store-top">
       <div>
         <h1 id="namaWarung" data-i18n="warung_default">Warung</h1>
+        <div id="mejaHeaderChip" class="store-meja-chip"></div>
         <div class="muted" id="infoJam">-</div>
       </div>
       <div style="text-align:right">
@@ -67,7 +68,7 @@
     </div>
 
     <div class="store-filters" id="kategoriRow"></div>
-    <div class="store-filters">
+    <div class="store-filters" id="storeQuickFilters">
       <button class="store-chip" id="btnSembunyi" onclick="toggleSembunyi()" data-i18n="sembunyi_habis_off">Sembunyikan Habis: OFF</button>
       <button class="store-chip" id="btnQuickQrBayar" onclick="bukaQrBayarCepat()">💳 <span data-i18n="lihat_qr_bayar">QR Bayar</span></button>
       <button class="store-chip" onclick="location.reload()" data-i18n="refresh">Refresh</button>
@@ -884,10 +885,20 @@ function toggleQuickNoteQr(i, tag){
   simpanQrCart();
   renderQrCartModal();
 }
+function syncMejaHeaderChip(){
+  let el = document.getElementById('mejaHeaderChip');
+  if(!el) return;
+  let tipe = (document.getElementById('qrTipeOrder') || {}).value || 'dine';
+  let tipeTxt = tipe === 'takeaway' ? TT('takeaway','Bungkus') : TT('dine_in','Makan di Sini');
+  el.textContent = MEJA ? (TT('meja','Meja') + ': ' + MEJA + ' · ' + tipeTxt) : tipeTxt;
+}
 function updateQrCartBar(){
   let bar = document.getElementById('qrCartBar');
+  let adaIsi = Boolean(selfOrderAktif && qrCart.length);
+  if(document.body && document.body.classList) document.body.classList.toggle('has-cart', adaIsi);
+  syncMejaHeaderChip();
   if(!bar) return;
-  if(!selfOrderAktif || !qrCart.length){ bar.classList.remove('show'); return; }
+  if(!adaIsi){ bar.classList.remove('show'); return; }
   let count = qrCart.reduce((a, x) => a + (x.qty || 1), 0);
   let sub = qrCart.reduce((a, x) => a + (x.harga * (x.qty || 1)), 0);
   let tipe = (document.getElementById('qrTipeOrder') || {}).value || 'dine';
@@ -915,10 +926,11 @@ function renderQrCartModal(){
       mejaWrap.innerHTML = '<p style="margin:0 0 6px">' + TT('meja','Meja') + ': <b>' + esc(MEJA) + '</b></p>';
     } else {
       let opts = mejas.length ? mejas.map(mj => '<option value="' + esc(mj.nama) + '"' + (MEJA === mj.nama ? ' selected' : '') + '>' + esc(mj.nama) + '</option>').join('') : '<option value="Meja 1">Meja 1</option>';
-      mejaWrap.innerHTML = '<label>' + TT('pilih_meja','Pilih Meja') + '</label><select id="qrSelectMeja" onchange="MEJA=this.value">' + opts + '</select>';
+      mejaWrap.innerHTML = '<label>' + TT('pilih_meja','Pilih Meja') + '</label><select id="qrSelectMeja" onchange="MEJA=this.value;syncMejaHeaderChip();let mt=document.getElementById(\'mejaTampil\');if(mt)mt.innerText=MEJA||\'-\';">' + opts + '</select>';
       if(!MEJA && mejas.length) MEJA = mejas[0].nama;
     }
   }
+  syncMejaHeaderChip();
   let namaSaved = localStorage.getItem('km_qr_nama_' + KODE) || '';
   let namaInp = document.getElementById('qrNamaPemesan');
   if(namaInp && !namaInp.value && namaSaved) namaInp.value = namaSaved;
@@ -1376,6 +1388,7 @@ function terapkanPengaturanKeDom(){
   document.getElementById('infoWarung2').innerText=(pengaturan.jam_buka||'-')+' · WA: '+(pengaturan.no_wa||'-');
   document.getElementById('kodeTampil').innerText=KODE;
   document.getElementById('mejaTampil').innerText=MEJA||'-';
+  syncMejaHeaderChip();
   if(pengaturan.qr) document.getElementById('imgQR').src=pengaturan.qr;
   if(pengaturan.no_rek) document.getElementById('noRek').innerText=pengaturan.no_rek;
   if(pengaturan.bank) document.getElementById('namaBank').innerText=pengaturan.bank;

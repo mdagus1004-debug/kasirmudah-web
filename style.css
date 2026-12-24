@@ -2543,4 +2543,121 @@ body.auth-page #pesan.err{color:var(--danger);font-weight:600}
   }
 }
 
+/* =========================================================
+   MENU DIGITAL MOBILE FIRST SCREEN (<=719px only; tablet & laptop unchanged)
+   ========================================================= */
+.store-meja-chip{display:none}
+@media(max-width:719px){
+  body.store-page{
+    padding-bottom:16px;
+  }
+  body.store-page.has-cart{
+    padding-bottom:84px;
+  }
+  .store-header{
+    padding:8px 12px;
+  }
+  .store-top > div:first-child{
+    min-width:0;
+    flex:1;
+  }
+  .store-top > div:last-child{
+    flex-shrink:0;
+  }
+  .store-meja-chip{
+    display:inline-flex;
+    align-items:center;
+    margin-top:3px;
+    padding:2px 8px;
+    border-radius:6px;
+    background:var(--surface-muted);
+    border:1px solid var(--line);
+    color:var(--ink);
+    font-size:12px;
+    font-weight:700;
+    line-height:1.3;
+  }
+  .store-header #infoJam{
+    font-size:11.5px;
+    margin-top:2px;
+  }
+  .store-lang button{
+    min-height:40px;
+    padding:4px 8px;
+    font-size:11px;
+  }
+  #isiMenu > main.store-container{
+    display:flex;
+    flex-direction:column;
+    padding:0 10px!important;
+  }
+  .store-toolbar{
+    order:1;
+    margin:8px 0 0;
+  }
+  .store-toolbar input,
+  .store-toolbar select{
+    min-height:40px;
+  }
+  #kategoriRow{
+    order:2;
+    margin:6px 0 0;
+    flex-wrap:nowrap;
+    overflow-x:auto;
+    -webkit-overflow-scrolling:touch;
+    padding-bottom:2px;
+  }
+  #kategoriRow .store-chip{
+    flex-shrink:0;
+    white-space:nowrap;
+    min-height:40px;
+  }
+  #gridMenu{
+    order:3;
+    margin:8px 0 0;
+    gap:8px;
+  }
+  .btn-pesan-kartu{
+    min-height:40px;
+  }
+  #kosong{
+    order:4;
+    margin:0;
+  }
+  #storeQuickFilters{
+    order:5;
+    margin:12px 0 0;
+    flex-wrap:nowrap;
+    overflow-x:auto;
+    -webkit-overflow-scrolling:touch;
+    padding-bottom:2px;
+  }
+  #storeQuickFilters .store-chip{
+    flex-shrink:0;
+    white-space:nowrap;
+    min-height:40px;
+  }
+  #bannerPromo{
+    order:6;
+    margin:10px 0 0;
+    padding:10px 12px;
+  }
+  #modePesanQrBanner{
+    order:7;
+    margin:8px 0 0!important;
+  }
+  #pesananBox{
+    order:8;
+    margin:8px 0 0;
+  }
+  .store-footer-card{
+    order:9;
+    margin:12px 0 0;
+    padding:14px;
+  }
+  #btnGantiMeja{
+    min-height:40px!important;
+  }
+}
+
 
