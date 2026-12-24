@@ -120,7 +120,7 @@
           <div class="card">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">
               <h2 style="margin:0" data-i18n="pilih_menu_title">Pilih Menu</h2>
-              <input id="cariMenuKasir" type="search" placeholder="Cari menu..." data-i18n-ph="cari_menu_ph" oninput="renderOrderKasir()" style="max-width:220px;min-height:36px;padding:6px 10px">
+              <input id="cariMenuKasir" class="bos-btn-36" type="search" placeholder="Cari menu..." data-i18n-ph="cari_menu_ph" oninput="renderOrderKasir()" style="max-width:220px;padding:6px 10px">
             </div>
             <div id="listMenuKasirOrder" class="pelayan-menu-grid"></div>
           </div>
@@ -177,14 +177,14 @@
             <div id="kasirLoyaltyBox">
               <label for="kasirLoyaltyPhone" style="display:block;font-weight:700;font-size:13px;margin-bottom:4px" data-i18n="hp_loyalty_opt">No. HP Loyalty (opsional)</label>
               <div style="display:flex;gap:6px;align-items:center">
-                <input id="kasirLoyaltyPhone" type="tel" inputmode="numeric" placeholder="No. HP" style="flex:1;min-height:36px;padding:6px 10px" onkeydown="if(event.key==='Enter'){event.preventDefault();cekSaldoLoyaltyKasir();}">
+                <input id="kasirLoyaltyPhone" class="bos-btn-36" type="tel" inputmode="numeric" placeholder="No. HP" style="flex:1;padding:6px 10px" onkeydown="if(event.key==='Enter'){event.preventDefault();cekSaldoLoyaltyKasir();}">
                 <button type="button" class="btn-ghost btn-sm" id="btnCekPoinKasir" style="white-space:nowrap" onclick="cekSaldoLoyaltyKasir()" data-i18n="cek_poin">Cek Poin</button>
               </div>
               <p class="muted" id="kasirLoyaltyInfo" style="margin:4px 0 0;font-size:12px" data-i18n="loyalty_kosongkan_hint">Kosongkan jika tidak kumpul poin.</p>
               <div id="kasirLoyaltyRedeemWrap" class="hidden" style="margin-top:8px;padding-top:8px;border-top:1px dashed var(--line-soft)">
                 <label for="kasirRedeemPoin" style="display:block;font-weight:700;font-size:12.5px;margin-bottom:4px" data-i18n="tukar_poin_potongan">Tukar Poin Jadi Potongan</label>
                 <div style="display:flex;gap:6px;align-items:center">
-                  <input id="kasirRedeemPoin" type="number" min="0" step="1" placeholder="0" style="flex:1;min-height:36px;padding:6px 10px" oninput="onUbahRedeemPoinKasir(this.value)">
+                  <input id="kasirRedeemPoin" class="bos-btn-36" type="number" min="0" step="1" placeholder="0" style="flex:1;padding:6px 10px" oninput="onUbahRedeemPoinKasir(this.value)">
                   <button type="button" class="btn-ghost btn-sm" style="white-space:nowrap" onclick="setRedeemMinKasir()" data-i18n="min_label">Min</button>
                   <button type="button" class="btn-ghost btn-sm" style="white-space:nowrap" onclick="resetRedeemPoinKasir()">0</button>
                 </div>

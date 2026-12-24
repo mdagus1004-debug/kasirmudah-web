@@ -86,7 +86,7 @@
       <div class="card no-print bos-dash-date-compact">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px">
           <h2 style="margin:0;font-size:13.5px"><span id="txtTanggal" data-i18n="tanggal">Tanggal</span> <span class="muted" id="labelTanggal" style="font-weight:500">-</span></h2>
-          <button class="btn-ghost" onclick="resetTanggal()" id="btnHariIni" data-i18n="hari_ini" style="min-height:32px;padding:4px 10px;font-size:12px">Hari Ini</button>
+          <button class="btn-ghost bos-btn-32" onclick="resetTanggal()" id="btnHariIni" data-i18n="hari_ini" style="padding:4px 10px;font-size:12px">Hari Ini</button>
         </div>
         <div class="bos-grid" style="gap:8px">
           <div class="row"><input type="date" id="filterTanggal" style="flex:1;min-width:0"><button class="btn-primary" onclick="terapkanTanggal()" id="btnTampilkan" data-i18n="tampilkan">Tampilkan</button></div>
@@ -133,7 +133,7 @@
                 <span id="dashHtgLewatWrap" class="hidden text-danger"><span data-i18n="htg_lewat_lbl">Lewat Jatuh Tempo</span>: <b id="dashHtgLewat" class="mono">0</b></span>
               </div>
             </div>
-            <button type="button" class="btn-ghost" style="min-height:34px;padding:6px 12px;font-size:12.5px" onclick="bukaRuangHutangBos()" data-i18n="htg_lihat_semua">Lihat</button>
+            <button type="button" class="btn-ghost bos-btn-34" style="padding:6px 12px;font-size:12.5px" onclick="bukaRuangHutangBos()" data-i18n="htg_lihat_semua">Lihat</button>
           </div>
         </div>
 
@@ -144,7 +144,7 @@
           </summary>
           <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
             <p class="muted" style="margin:0" data-i18n="panduan_sub">5 langkah menuju order pertama</p>
-            <button class="btn-ghost" style="min-height:34px;padding:4px 10px;font-size:12px" onclick="tutupPanduanSetup()" data-i18n="panduan_tutup">Tutup panduan</button>
+            <button class="btn-ghost bos-btn-34" style="padding:4px 10px;font-size:12px" onclick="tutupPanduanSetup()" data-i18n="panduan_tutup">Tutup panduan</button>
           </div>
           <div id="listPanduanSetup" style="display:flex;flex-direction:column;gap:8px;margin-top:10px"></div>
           <div class="row" style="gap:8px;margin-top:12px;flex-wrap:wrap">
@@ -165,8 +165,8 @@
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
             <h2 style="margin:0" data-i18n="cabang_judul">Cabang</h2>
             <div style="display:flex;gap:6px;flex-wrap:wrap">
-              <button type="button" class="btn-ghost" style="min-height:34px;padding:6px 12px;font-size:12.5px" onclick="bukaModalSinkronMenu()" id="btnSinkronMenuCabang" data-i18n="cabang_btn_sinkron_menu">Samakan menu ke cabang lain</button>
-              <button class="btn-primary" style="min-height:34px;padding:6px 12px;font-size:12.5px" onclick="toggleFormCabang()" id="btnToggleCabang" data-i18n="cabang_btn_bikin">Bikin Cabang Baru</button>
+              <button type="button" class="btn-ghost bos-btn-34" style="padding:6px 12px;font-size:12.5px" onclick="bukaModalSinkronMenu()" id="btnSinkronMenuCabang" data-i18n="cabang_btn_sinkron_menu">Samakan menu ke cabang lain</button>
+              <button class="btn-primary bos-btn-34" style="padding:6px 12px;font-size:12.5px" onclick="toggleFormCabang()" id="btnToggleCabang" data-i18n="cabang_btn_bikin">Bikin Cabang Baru</button>
             </div>
           </div>
           <div id="listCabangBos" style="display:flex;flex-direction:column;gap:6px;margin-top:10px"></div>
@@ -195,7 +195,7 @@
               <b data-i18n="einv_ingat_judul">Pengingat e-Invoice Bulanan</b>
               <p id="bannerEinvoiceReminderText" class="muted" style="margin:4px 0 0;font-size:12.5px">-</p>
             </div>
-            <button type="button" class="btn-primary" id="btnEinvoiceReminderDl" style="min-height:34px;padding:6px 12px;font-size:12.5px;white-space:nowrap" onclick="unduhEinvoiceBulanLaluDariBanner(this)" data-i18n="einv_ingat_btn">Unduh CSV Bulan Lalu</button>
+            <button type="button" class="btn-primary bos-btn-34" id="btnEinvoiceReminderDl" style="padding:6px 12px;font-size:12.5px;white-space:nowrap" onclick="unduhEinvoiceBulanLaluDariBanner(this)" data-i18n="einv_ingat_btn">Unduh CSV Bulan Lalu</button>
           </div>
         </div>
 
@@ -338,8 +338,8 @@
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
             <h2 style="margin:0" data-i18n="akun_judul">Akun Uang &amp; Mutasi</h2>
             <div style="display:flex;gap:6px;flex-wrap:wrap">
-              <button type="button" class="btn-ghost" style="min-height:34px;padding:6px 12px;font-size:12.5px" onclick="bukaModalTransferAkun()" id="btnTransferAkun" data-i18n="akun_transfer_btn">Transfer</button>
-              <button type="button" class="btn-primary" style="min-height:34px;padding:6px 12px;font-size:12.5px" onclick="bukaModalAkunUang()" id="btnTambahAkun" data-i18n="akun_tambah_btn">+ Akun</button>
+              <button type="button" class="btn-ghost bos-btn-34" style="padding:6px 12px;font-size:12.5px" onclick="bukaModalTransferAkun()" id="btnTransferAkun" data-i18n="akun_transfer_btn">Transfer</button>
+              <button type="button" class="btn-primary bos-btn-34" style="padding:6px 12px;font-size:12.5px" onclick="bukaModalAkunUang()" id="btnTambahAkun" data-i18n="akun_tambah_btn">+ Akun</button>
             </div>
           </div>
           <div class="omset-grid" style="margin:10px 0">
@@ -364,8 +364,8 @@
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
               <h2 id="txtBiaya" data-i18n="biaya" style="margin:0">Biaya</h2>
               <div class="row no-print" style="gap:6px;flex-wrap:wrap">
-                <button type="button" class="btn-ghost" style="min-height:32px;padding:4px 10px;font-size:12px" onclick="bukaModalKategoriBiaya()" id="btnTambahKategoriBiaya" data-i18n="biaya_tambah_kat_btn">+ Kategori</button>
-                <button type="button" class="btn-primary" style="min-height:32px;padding:4px 10px;font-size:12px" onclick="bukaModalBiaya()" id="btnTambahBiaya" data-i18n="biaya_tambah_btn">+ Catat Biaya</button>
+                <button type="button" class="btn-ghost bos-btn-32" style="padding:4px 10px;font-size:12px" onclick="bukaModalKategoriBiaya()" id="btnTambahKategoriBiaya" data-i18n="biaya_tambah_kat_btn">+ Kategori</button>
+                <button type="button" class="btn-primary bos-btn-32" style="padding:4px 10px;font-size:12px" onclick="bukaModalBiaya()" id="btnTambahBiaya" data-i18n="biaya_tambah_btn">+ Catat Biaya</button>
               </div>
             </div>
             <div class="riwayat-lipat" id="riwayatBayarBiayaWrap" data-limit="5">
@@ -388,11 +388,11 @@
           <div class="card" id="laporanKeuanganCard">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
               <h2 style="margin:0" data-i18n="lap_keu_judul">Laporan Keuangan</h2>
-              <button type="button" class="btn-ghost no-print" style="min-height:30px;padding:4px 10px;font-size:12px" onclick="muatKeuanganBos()" data-i18n="refresh">Refresh</button>
+              <button type="button" class="btn-ghost no-print bos-btn-30" style="padding:4px 10px;font-size:12px" onclick="muatKeuanganBos()" data-i18n="refresh">Refresh</button>
             </div>
             <div class="row no-print" style="gap:6px;margin-bottom:10px">
-              <button type="button" class="btn-primary" id="tabBtnLabaRugi" style="min-height:32px;padding:4px 12px;font-size:12.5px" onclick="gantiTabLaporanKeu('lr')" data-i18n="lap_lr_tab">Laba Rugi</button>
-              <button type="button" class="btn-ghost" id="tabBtnArusKas" style="min-height:32px;padding:4px 12px;font-size:12.5px" onclick="gantiTabLaporanKeu('ak')" data-i18n="lap_ak_tab">Arus Kas</button>
+              <button type="button" class="btn-primary bos-btn-32" id="tabBtnLabaRugi" style="padding:4px 12px;font-size:12.5px" onclick="gantiTabLaporanKeu('lr')" data-i18n="lap_lr_tab">Laba Rugi</button>
+              <button type="button" class="btn-ghost bos-btn-32" id="tabBtnArusKas" style="padding:4px 12px;font-size:12.5px" onclick="gantiTabLaporanKeu('ak')" data-i18n="lap_ak_tab">Arus Kas</button>
             </div>
             <div id="panelLabaRugi">
               <div id="laporanLabaRugiBody"></div>
@@ -481,8 +481,8 @@
             </div>
             <div class="row no-print" style="gap:6px;flex-wrap:wrap;margin-bottom:8px">
               <input type="month" id="einvoiceBulanInput" style="flex:1;min-width:140px">
-              <button type="button" class="btn-ghost" style="min-height:34px;padding:6px 10px;font-size:12.5px" onclick="muatEinvoiceRekapBos()" data-i18n="einv_rekap_muat">Muat Rekap</button>
-              <button type="button" class="btn-primary" id="btnEinvoiceCsv" style="min-height:34px;padding:6px 12px;font-size:12.5px" onclick="unduhEinvoiceCsvBos(null, this)" data-i18n="einv_rekap_csv_btn">Unduh CSV</button>
+              <button type="button" class="btn-ghost bos-btn-34" style="padding:6px 10px;font-size:12.5px" onclick="muatEinvoiceRekapBos()" data-i18n="einv_rekap_muat">Muat Rekap</button>
+              <button type="button" class="btn-primary bos-btn-34" id="btnEinvoiceCsv" style="padding:6px 12px;font-size:12.5px" onclick="unduhEinvoiceCsvBos(null, this)" data-i18n="einv_rekap_csv_btn">Unduh CSV</button>
             </div>
             <p class="muted" id="einvoiceRekapHint" style="margin:0 0 8px;font-size:12px" data-i18n="einv_rekap_hint">CSV siap diunggah manual atau diberikan ke akuntan.</p>
             <div class="no-print" style="margin:8px 0;padding-top:8px;border-top:1px dashed var(--line-soft)">
@@ -490,7 +490,7 @@
               <div class="row" style="gap:6px;flex-wrap:wrap">
                 <input type="date" id="einvoiceTglAwal" style="flex:1;min-width:130px" aria-label="Tanggal Awal">
                 <input type="date" id="einvoiceTglAkhir" style="flex:1;min-width:130px" aria-label="Tanggal Akhir">
-                <button type="button" class="btn-primary" id="btnEinvoiceTplCsv" style="min-height:34px;padding:6px 12px;font-size:12.5px" onclick="unduhEinvoiceTemplateCsvBos(this)" data-i18n="einv_tpl_csv_btn">Unduh CSV Resmi</button>
+                <button type="button" class="btn-primary bos-btn-34" id="btnEinvoiceTplCsv" style="padding:6px 12px;font-size:12.5px" onclick="unduhEinvoiceTemplateCsvBos(this)" data-i18n="einv_tpl_csv_btn">Unduh CSV Resmi</button>
               </div>
               <p class="muted" id="einvoiceTplInfo" style="margin:4px 0 0;font-size:11.5px" data-i18n="einv_tpl_hint">Kolom tanpa data dibiarkan kosong.</p>
             </div>
@@ -519,15 +519,15 @@
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
               <h2 style="margin:0" data-i18n="sal_rekap_judul">Rekap Saluran Penjualan</h2>
               <div style="display:flex;gap:6px">
-                <button type="button" id="btnSalModeHarian" class="btn-ghost is-active" style="min-height:30px;padding:4px 10px;font-size:12px" onclick="gantiModeRekapSaluranBos('harian')" data-i18n="sal_mode_harian">Harian</button>
-                <button type="button" id="btnSalModeBulanan" class="btn-ghost" style="min-height:30px;padding:4px 10px;font-size:12px" onclick="gantiModeRekapSaluranBos('bulanan')" data-i18n="sal_mode_bulanan">Bulanan</button>
+                <button type="button" id="btnSalModeHarian" class="btn-ghost is-active bos-btn-30" style="padding:4px 10px;font-size:12px" onclick="gantiModeRekapSaluranBos('harian')" data-i18n="sal_mode_harian">Harian</button>
+                <button type="button" id="btnSalModeBulanan" class="btn-ghost bos-btn-30" style="padding:4px 10px;font-size:12px" onclick="gantiModeRekapSaluranBos('bulanan')" data-i18n="sal_mode_bulanan">Bulanan</button>
               </div>
             </div>
             <p class="muted" style="margin:0 0 8px;font-size:12px" data-i18n="sal_rekap_sub">Cocokkan total penjualan, komisen &amp; uang bersih yang harus diterima dari setiap saluran.</p>
             <div class="row no-print" style="gap:6px;flex-wrap:wrap;margin-bottom:8px">
               <input type="date" id="saluranTanggalInput" style="flex:1;min-width:140px">
               <input type="month" id="saluranBulanInput" class="hidden" style="flex:1;min-width:140px">
-              <button type="button" class="btn-primary" style="min-height:34px;padding:6px 12px;font-size:12.5px" onclick="muatSaluranRekapBos()" data-i18n="sal_rekap_muat">Muat Rekap</button>
+              <button type="button" class="btn-primary bos-btn-34" style="padding:6px 12px;font-size:12.5px" onclick="muatSaluranRekapBos()" data-i18n="sal_rekap_muat">Muat Rekap</button>
             </div>
             <div id="saluranRekapBody"></div>
           </div>
@@ -622,7 +622,7 @@
       <div class="card">
         <h2>
           <span data-i18n="daftar_stok_menu">Daftar Stok Menu</span>
-          <button class="btn-ghost" style="min-height:36px;padding:6px 12px;font-size:12.5px" onclick="muatRuangStok()" id="btnRefreshStok" data-i18n="refresh">Refresh</button>
+          <button class="btn-ghost bos-btn-36" style="padding:6px 12px;font-size:12.5px" onclick="muatRuangStok()" id="btnRefreshStok" data-i18n="refresh">Refresh</button>
         </h2>
         <input id="inCariStok" data-i18n-ph="cari_stok_ph" placeholder="Cari nama menu..." oninput="renderRuangStok()">
         <div id="listStokMenu" style="margin-top:10px"></div>
@@ -631,7 +631,7 @@
       <div class="card">
         <h2>
           <span data-i18n="daftar_bahan">Daftar Bahan</span>
-          <button class="btn-primary" style="min-height:36px;padding:6px 12px;font-size:12.5px" onclick="bukaSheetBahanBaru()" id="btnBahanBaru" data-i18n="tombol_bahan_baru">+ Bahan Baru</button>
+          <button class="btn-primary bos-btn-36" style="padding:6px 12px;font-size:12.5px" onclick="bukaSheetBahanBaru()" id="btnBahanBaru" data-i18n="tombol_bahan_baru">+ Bahan Baru</button>
         </h2>
         <input id="inCariBahan" data-i18n-ph="cari_bahan_ph" placeholder="Cari nama bahan..." oninput="renderDaftarBahan()">
         <div id="listBahanStok" style="margin-top:10px"></div>
@@ -640,7 +640,7 @@
       <div class="card" id="supplierBosCard">
         <h2>
           <span data-i18n="sup_judul">Supplier</span>
-          <button type="button" class="btn-primary" style="min-height:36px;padding:6px 12px;font-size:12.5px" onclick="bukaModalSupplier()" id="btnTambahSupplier" data-i18n="sup_tambah_btn">+ Supplier</button>
+          <button type="button" class="btn-primary bos-btn-36" style="padding:6px 12px;font-size:12.5px" onclick="bukaModalSupplier()" id="btnTambahSupplier" data-i18n="sup_tambah_btn">+ Supplier</button>
         </h2>
         <div id="listSupplierBos" style="margin-top:10px"></div>
       </div>
@@ -648,7 +648,7 @@
       <div class="card" id="pembelianBosCard">
         <h2>
           <span data-i18n="pmb_judul">Pembelian Bahan</span>
-          <button type="button" class="btn-primary" style="min-height:36px;padding:6px 12px;font-size:12.5px" onclick="bukaModalPembelian()" id="btnTambahPembelian" data-i18n="pmb_tambah_btn">+ Catat Pembelian</button>
+          <button type="button" class="btn-primary bos-btn-36" style="padding:6px 12px;font-size:12.5px" onclick="bukaModalPembelian()" id="btnTambahPembelian" data-i18n="pmb_tambah_btn">+ Catat Pembelian</button>
         </h2>
         <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:8px">
           <select id="filterPmbSupplier" onchange="muatPembelianBos()" style="flex:1;min-width:140px"></select>
@@ -661,7 +661,7 @@
           </select>
           <input id="filterPmbDari" type="date" onchange="muatPembelianBos()" style="width:140px" data-i18n-title="pmb_filter_dari" title="Dari">
           <input id="filterPmbSampai" type="date" onchange="muatPembelianBos()" style="width:140px" data-i18n-title="pmb_filter_sampai" title="Sampai">
-          <button type="button" class="btn-ghost" style="min-height:36px;padding:6px 10px;font-size:12.5px" onclick="muatPembelianBos()" data-i18n="refresh">Refresh</button>
+          <button type="button" class="btn-ghost bos-btn-36" style="padding:6px 10px;font-size:12.5px" onclick="muatPembelianBos()" data-i18n="refresh">Refresh</button>
         </div>
         <div class="riwayat-lipat" id="riwayatBayarPembelianWrap" data-limit="5" style="margin-top:10px">
           <div class="riwayat-lipat-bar" id="barCariPembelianBos" hidden>
@@ -679,7 +679,7 @@
       <div class="card" id="hutangSupplierBosCard">
         <h2>
           <span data-i18n="htg_judul">Hutang Supplier</span>
-          <button type="button" class="btn-ghost" style="min-height:36px;padding:6px 12px;font-size:12.5px" onclick="muatHutangRingkasanBos()" data-i18n="refresh">Refresh</button>
+          <button type="button" class="btn-ghost bos-btn-36" style="padding:6px 12px;font-size:12.5px" onclick="muatHutangRingkasanBos()" data-i18n="refresh">Refresh</button>
         </h2>
         <div class="omset-grid" style="margin:8px 0 12px">
           <div class="omset-box">
@@ -726,7 +726,7 @@
       <div class="card" style="padding:14px 16px">
         <h2 style="margin-bottom:4px">
           <span data-i18n="grow_judul">Ringkasan Grow</span>
-          <button type="button" class="btn-ghost" style="min-height:36px;padding:6px 12px;font-size:12.5px" onclick="muatRuangGrow()" id="btnRefreshGrow" data-i18n="refresh">Refresh</button>
+          <button type="button" class="btn-ghost bos-btn-36" style="padding:6px 12px;font-size:12.5px" onclick="muatRuangGrow()" id="btnRefreshGrow" data-i18n="refresh">Refresh</button>
         </h2>
         <p class="muted" id="growMetaInfo" style="margin:0;font-size:12px">-</p>
       </div>
@@ -750,7 +750,7 @@
       <div class="card" id="growSaranCard">
         <h2 style="margin-bottom:6px">
           <span data-i18n="grow_saran_judul">Saran Tindakan</span>
-          <button type="button" class="btn-primary" style="min-height:36px;padding:6px 12px;font-size:12.5px" onclick="periksaSaranGrow(this)" id="btnPeriksaSaran" data-i18n="grow_saran_periksa">Periksa Saran</button>
+          <button type="button" class="btn-primary bos-btn-36" style="padding:6px 12px;font-size:12.5px" onclick="periksaSaranGrow(this)" id="btnPeriksaSaran" data-i18n="grow_saran_periksa">Periksa Saran</button>
         </h2>
         <p class="muted" id="growSaranInfo" style="margin:0 0 8px;font-size:12px"></p>
         <div id="growListSaranBaru"></div>
@@ -1163,7 +1163,7 @@
   <div class="modal-box">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
       <h2 id="stokSheetTitle" style="margin:0;font-size:17px" data-i18n="panel_tambah_stok">Tambah Stok</h2>
-      <button type="button" class="btn-ghost" style="min-height:34px;padding:4px 10px" onclick="tutupSheetStok()" data-i18n="tutup">Tutup</button>
+      <button type="button" class="btn-ghost bos-btn-34" style="padding:4px 10px" onclick="tutupSheetStok()" data-i18n="tutup">Tutup</button>
     </div>
     <p class="muted" id="stokSheetSub" style="margin:6px 0 12px"></p>
 
@@ -1211,7 +1211,7 @@
   <div class="modal-box">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
       <h2 style="margin:0;font-size:17px" data-i18n="panel_bahan_baru">Bahan Baru</h2>
-      <button type="button" class="btn-ghost" style="min-height:34px;padding:4px 10px" onclick="tutupSheetBahanBaru()" data-i18n="tutup">Tutup</button>
+      <button type="button" class="btn-ghost bos-btn-34" style="padding:4px 10px" onclick="tutupSheetBahanBaru()" data-i18n="tutup">Tutup</button>
     </div>
     <label data-i18n="nama_bahan">Nama Bahan</label>
     <input id="inBahanBaruNama" data-i18n-ph="nama_bahan_ph" placeholder="Contoh: Ayam, Beras">
@@ -1248,7 +1248,7 @@
   <div class="modal-box">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
       <h2 style="margin:0;font-size:17px" data-i18n="panel_rincian_menu">Rincian Menu</h2>
-      <button type="button" class="btn-ghost" style="min-height:34px;padding:4px 10px" onclick="tutupSheetRincianMenu()" data-i18n="tutup">Tutup</button>
+      <button type="button" class="btn-ghost bos-btn-34" style="padding:4px 10px" onclick="tutupSheetRincianMenu()" data-i18n="tutup">Tutup</button>
     </div>
     <p class="muted" id="rincianSheetSub" style="margin:6px 0 10px"></p>
     <div class="stok-rincian-preview">
@@ -1274,7 +1274,7 @@
   <div class="modal-box">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
       <h2 style="margin:0;font-size:17px" data-i18n="panel_kurang_bahan">Kurang Bahan</h2>
-      <button type="button" class="btn-ghost" style="min-height:34px;padding:4px 10px" onclick="tutupSheetKurangBahan()" data-i18n="tutup">Tutup</button>
+      <button type="button" class="btn-ghost bos-btn-34" style="padding:4px 10px" onclick="tutupSheetKurangBahan()" data-i18n="tutup">Tutup</button>
     </div>
     <p class="muted" id="kurangBahanSub" style="margin:6px 0 12px"></p>
     <label data-i18n="jumlah_kurang">Jumlah dikurangkan</label>
@@ -1300,7 +1300,7 @@
   <div class="modal-box" style="max-width:560px">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
       <h2 style="margin:0;font-size:17px" id="tukarCaraTitle" data-i18n="tukar_cara_stok">Tukar cara stok</h2>
-      <button type="button" class="btn-ghost" style="min-height:34px;padding:4px 10px" onclick="tutupModalTukarCara()" data-i18n="tutup">Tutup</button>
+      <button type="button" class="btn-ghost bos-btn-34" style="padding:4px 10px" onclick="tutupModalTukarCara()" data-i18n="tutup">Tutup</button>
     </div>
     <p class="muted" id="tukarCaraSub" style="margin:6px 0 8px"></p>
     <div id="tukarCaraNotice" style="background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.35);border-radius:10px;padding:10px 12px;font-size:13px;margin:0 0 12px"></div>
@@ -1446,7 +1446,7 @@
     </div>
     <label data-i18n="pmb_daftar_bahan_lbl">Daftar Bahan</label>
     <div id="pmbItemsWrap" style="display:flex;flex-direction:column;gap:8px;margin-top:4px"></div>
-    <button type="button" class="btn-ghost" style="margin-top:8px;min-height:36px;padding:6px 12px;font-size:12.5px" onclick="tambahBarisPembelian()" data-i18n="pmb_tambah_baris">+ Tambah Baris Bahan</button>
+    <button type="button" class="btn-ghost bos-btn-36" style="margin-top:8px;padding:6px 12px;font-size:12.5px" onclick="tambahBarisPembelian()" data-i18n="pmb_tambah_baris">+ Tambah Baris Bahan</button>
     <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;padding:10px;border:1px solid var(--line-soft);border-radius:10px">
       <span style="font-weight:700" data-i18n="pmb_total_lbl">Total</span>
       <b id="pmbTotalPreview" class="mono" style="font-size:16px">0</b>
@@ -1624,7 +1624,7 @@
   <div class="modal-box" style="max-width:680px;max-height:90vh;overflow-y:auto;text-align:left">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
       <h2 id="modalMutasiTitle" style="margin:0;font-size:17px" data-i18n="akun_mutasi_judul">Daftar Mutasi Akun</h2>
-      <button type="button" class="btn-ghost" style="min-height:32px;padding:4px 10px" onclick="tutupModalMutasiAkun()" data-i18n="tutup">Tutup</button>
+      <button type="button" class="btn-ghost bos-btn-32" style="padding:4px 10px" onclick="tutupModalMutasiAkun()" data-i18n="tutup">Tutup</button>
     </div>
     <p class="muted" style="margin:4px 0 10px;font-size:12px" data-i18n="akun_mutasi_info">Mutasi otomatis tidak bisa diedit. Hanya bisa dibatalkan lewat pembatalan transaksi sumbernya.</p>
     <input type="hidden" id="mutAkunId">
@@ -1686,7 +1686,7 @@
   <div class="modal-box" style="max-width:460px;text-align:left">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">
       <h2 style="margin:0;font-size:17px" data-i18n="biaya_kat_modal_judul">Kategori Biaya</h2>
-      <button type="button" class="btn-ghost" style="min-height:30px;padding:4px 10px" onclick="tutupModalKategoriBiaya()" data-i18n="tutup">Tutup</button>
+      <button type="button" class="btn-ghost bos-btn-30" style="padding:4px 10px" onclick="tutupModalKategoriBiaya()" data-i18n="tutup">Tutup</button>
     </div>
     <label for="biayaKatNamaInput" data-i18n="biaya_kat_nama_lbl">Nama Kategori Baru</label>
     <div class="row" style="gap:8px;margin-top:4px">
@@ -1717,7 +1717,7 @@
   <div class="modal-box" style="max-width:420px;text-align:left">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
       <h2 style="margin:0;font-size:17px">Menu Lainnya</h2>
-      <button type="button" class="btn-ghost" style="min-height:36px;padding:6px 12px" onclick="tutupLainnyaBos()" data-i18n="tutup">Tutup</button>
+      <button type="button" class="btn-ghost bos-btn-36" style="padding:6px 12px" onclick="tutupLainnyaBos()" data-i18n="tutup">Tutup</button>
     </div>
     <div class="bos-more-list">
       <button type="button" class="btn-ghost" id="barGrow" onclick="tutupLainnyaBos();gantiTabBos('grow')"><span>📈</span><span data-i18n="ruang_grow">Grow</span></button>

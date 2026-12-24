@@ -160,7 +160,7 @@ body.pos-shell{padding-bottom:calc(68px + env(safe-area-inset-bottom,0px))}
   flex-wrap:wrap;
   gap:8px;
 }
-@media(max-width:720px){
+@media(max-width:719px){
   .pos-status-lbl{max-width:96px}
 }
 .pos-header-btn{
@@ -629,7 +629,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
 @media(min-width:780px){
   .kasir-tables-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
-@media(min-width:1060px) and (max-width:1180px){
+@media(min-width:1060px) and (max-width:1179px){
   .kasir-tables-grid{grid-template-columns:minmax(0,1fr)}
 }
 
@@ -1272,7 +1272,7 @@ body.store-page{padding-bottom:84px}
   white-space:nowrap;
 }
 .modal.modal-sheet{padding:16px}
-@media(max-width:720px){
+@media(max-width:719px){
   .modal.modal-sheet{
     align-items:flex-end;
     padding:0;
@@ -1303,7 +1303,7 @@ body.store-page{padding-bottom:84px}
 .grow-hour-bar.is-peak{background:var(--primary);opacity:1}
 .grow-hour-lbl{font-size:9.5px;font-family:var(--font-mono);color:var(--muted);line-height:1;font-variant-numeric:tabular-nums}
 .grow-hour-lbl.is-peak{color:var(--ink);font-weight:800}
-@media(max-width:720px){
+@media(max-width:719px){
   .grow-grid{grid-template-columns:minmax(0,1fr)}
   .grow-hours-chart{gap:2px;height:112px;padding:10px 4px 4px}
   .grow-hour-lbl{font-size:8px}
@@ -1327,7 +1327,7 @@ body.store-page{padding-bottom:84px}
 .grow-briefing-hasil li{margin-bottom:4px;line-height:1.4}
 .grow-ai-badge{display:inline-flex;align-items:center;padding:1px 6px;border-radius:4px;font-size:10px;font-weight:800;letter-spacing:.03em;background:var(--primary);color:#fff;margin-left:6px;vertical-align:middle}
 .grow-respon-aktif{border-color:var(--primary) !important;background:var(--primary) !important;color:#fff !important}
-@media(max-width:720px){
+@media(max-width:719px){
   .grow-briefing-grid{grid-template-columns:minmax(0,1fr)}
 }
 .grow-select-top{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;text-align:left;border:1.5px solid var(--primary);background:var(--surface-subtle);border-radius:12px;padding:12px 14px;cursor:pointer;margin-bottom:10px;color:var(--ink)}
@@ -1357,7 +1357,7 @@ body.store-page{padding-bottom:84px}
 .grow-select-metric small{display:block;font-size:10.5px;font-weight:700;color:var(--muted);text-transform:uppercase;margin-bottom:2px}
 .grow-select-metric b{font-size:13.5px;color:var(--ink);font-variant-numeric:tabular-nums}
 .grow-select-risk{font-size:12px;color:var(--warn);background:var(--warn-bg);border:1px solid var(--warn-line);border-radius:8px;padding:7px 10px;margin-bottom:10px;line-height:1.4}
-@media(max-width:720px){
+@media(max-width:719px){
   .grow-select-doors,.grow-select-choices,.grow-select-metrics{grid-template-columns:minmax(0,1fr)}
   .grow-select-top{flex-direction:column;align-items:flex-start}
 }
@@ -1390,7 +1390,7 @@ body.store-page{padding-bottom:84px}
 .grow-demo-big-profit{margin:10px 0;padding:12px 14px;border-radius:10px;background:#f0fdf4;border:1px solid #bbf7d0;color:#166534}
 .grow-demo-big-profit small{display:block;font-size:11px;font-weight:700;text-transform:uppercase;margin-bottom:2px}
 .grow-demo-big-profit b{font-size:20px;font-weight:800;font-variant-numeric:tabular-nums}
-@media(max-width:720px){
+@media(max-width:719px){
   .grow-gate-price-grid,.grow-demo-nums{grid-template-columns:minmax(0,1fr)}
   .grow-onboard-step{flex-direction:column;align-items:flex-start}
 }
@@ -1401,7 +1401,7 @@ body.store-page{padding-bottom:84px}
    ========================================================= */
 
 /* Compact HP Chrome (POS + Storefront + Dapur) */
-@media(max-width:720px){
+@media(max-width:719px){
   .pos-header{height:50px;padding:0 12px}
   .pos-header-left h1{font-size:15px}
   .pos-header-btn{min-height:36px;padding:5px 9px;font-size:11.5px}
@@ -1451,7 +1451,7 @@ body.store-page{padding-bottom:84px}
     gap:4px 8px;
   }
   .status-strip-info #statusKonek button{
-    min-height:30px;
+    min-height:40px;
     padding:3px 9px;
     font-size:11.5px;
   }
@@ -2104,7 +2104,7 @@ body.kasir-detail-open{overflow:hidden}
     font-size:11.5px;
   }
   .pelayan-filter-bar{gap:5px;margin-bottom:6px}
-  .pelayan-filter-bar input[type="search"]{min-height:34px;padding:5px 9px;font-size:12.5px}
+  .pelayan-filter-bar input[type="search"]{min-height:40px;padding:5px 9px;font-size:12.5px}
   .pelayan-filter-bar .store-chip{min-height:40px;padding:6px 12px;font-size:11.5px}
   .pelayan-menu-grid{
     grid-template-columns:repeat(2,minmax(0,1fr));
@@ -2151,10 +2151,10 @@ body.kasir-detail-open{overflow:hidden}
   .menu-cart-qty{min-width:19px;height:19px;font-size:10px}
   #cardKeranjangPelayan{padding:9px 10px;margin-bottom:6px}
   #cardKeranjangPelayan h2{font-size:13.5px;margin:0 0 5px}
-  #cardKeranjangPelayan #btnKirimOrder{min-height:38px!important;margin-top:7px!important}
+  #cardKeranjangPelayan #btnKirimOrder{min-height:40px!important;margin-top:7px!important}
   #cardBahasaPelayan{padding:8px 10px;margin-bottom:6px}
   #cardBahasaPelayan h2{font-size:12.5px;margin:0 0 4px}
-  #cardBahasaPelayan select{min-height:34px;padding:4px 8px;font-size:12.5px}
+  #cardBahasaPelayan select{min-height:40px;padding:4px 8px;font-size:12.5px}
   #cardBahasaPelayan p.muted{display:none}
 }
 

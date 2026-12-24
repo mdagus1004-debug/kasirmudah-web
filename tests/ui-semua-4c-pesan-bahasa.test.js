@@ -46,7 +46,7 @@ function extractFunction(src, fnName) {
   throw new Error(`Akhir fungsi ${fnName} tidak ditemukan`);
 }
 
-await test('1. CSS .km-toast aman di mobile (di atas layar, tidak menutupi tombol bawah) & sw.js kasirmudah-v52', () => {
+await test('1. CSS .km-toast aman di mobile (di atas layar, tidak menutupi tombol bawah) & sw.js kasirmudah-v53', () => {
   const css = read('style.css');
   assert.match(css, /\.km-toast\s*\{[^}]*position:\s*fixed/i);
   const start = css.indexOf('\n.km-toast{');
@@ -55,7 +55,7 @@ await test('1. CSS .km-toast aman di mobile (di atas layar, tidak menutupi tombo
   const mediaSlice = css.slice(mediaStart, mediaStart + 320);
   assert.match(mediaSlice, /\.km-toast\s*\{[^}]*top:\s*max\(12px/i, 'Toast HP wajib di atas agar tidak menutupi tombol Bayar/Antar/Masak/Keranjang');
   assert.match(mediaSlice, /bottom:\s*auto/i);
-  assert.ok(read('sw.js').includes("const CACHE = 'kasirmudah-v52';"));
+  assert.ok(read('sw.js').includes("const CACHE = 'kasirmudah-v53';"));
 });
 
 await test('2. Toast non-blokir & pesan error jaringan jujur di dapur.js, pelayan.js, kasir.js, menu.html, masuk.html', () => {

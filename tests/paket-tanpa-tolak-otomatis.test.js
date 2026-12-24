@@ -709,7 +709,7 @@ await test('10. Pengingat Telegram 6 jam: tidak sebelum 6j, sekali sesudah 6j, t
 
 await test('11. Statis & UI: versi cache/JS, admin_perpanjang.html, bayar-lisensi.js, tanpa auto-reject di server', async () => {
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.ok(sw.includes("const CACHE = 'kasirmudah-v52';"), 'sw.js wajib kasirmudah-v52');
+  assert.ok(sw.includes("const CACHE = 'kasirmudah-v53';"), 'sw.js wajib kasirmudah-v53');
 
   for (const f of ['perpanjang.html', 'tambahan.html']) {
     const html = fs.readFileSync(path.join(ROOT, f), 'utf8');

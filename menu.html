@@ -492,8 +492,8 @@ function renderQrOrCheckoutCaraA(data){
       msg.textContent = TT('qr_gagal_muat','Gagal memuat pembuat QR. Periksa koneksi internet lalu coba lagi.');
       let btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'btn-ghost';
-      btn.style.cssText = 'margin-top:8px;min-height:36px;padding:6px 12px;font-size:12.5px';
+      btn.className = 'btn-ghost bos-btn-36';
+      btn.style.cssText = 'margin-top:8px;padding:6px 12px;font-size:12.5px';
       btn.textContent = TT('coba_lagi','Coba Lagi');
       btn.onclick = function(){ renderQrOrCheckoutCaraA(data); };
       msg.appendChild(document.createElement('br'));

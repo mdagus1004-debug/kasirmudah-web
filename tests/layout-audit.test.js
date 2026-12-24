@@ -172,7 +172,7 @@ test('Token warna tombol semantik di style.css lengkap dan berbeda', () => {
 
 test('Aturan layout CSS utama: kasir 2 kolom di 1366px, sticky sidebar, billing 2 kolom, masuk 2x2', () => {
   const css = read('style.css');
-  assert.ok(css.includes('max-width:1180px'), 'Kasir breakpoint should be max-width:1180px');
+  assert.ok(css.includes('max-width:1179px'), 'Kasir breakpoint should be max-width:1179px');
   assert.ok(!css.includes('max-width:1360px'), 'Old 1360px kasir breakpoint should be removed');
   assert.ok(css.includes('max-height:calc(100vh - 86px)'), 'Sticky sidebar max-height missing');
   assert.ok(css.includes('.billing-grid'), 'Shared .billing-grid CSS missing');
