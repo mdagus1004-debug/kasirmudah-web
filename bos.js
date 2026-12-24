@@ -877,12 +877,69 @@ catch(e){
   console.log('Log gagal', e.message);
 }
 }
+const RIWAYAT_LIPAT_LIMIT = 5;
+let _logRowsCache = [];
+let _logExpanded = false;
+let _logQuery = '';
+function formatWaktuLogBos(createdAt){
+  return new Date(createdAt).toLocaleString(localeTanggalBos(), { timeZone: tzWarung() });
+}
+function teksCariLogBos(x){
+  let waktu = (x && x.$createdAt) ? formatWaktuLogBos(x.$createdAt) : '';
+  return [x && x.aksi, x && x.detail, waktu, x && x.oleh].map(v => String(v || '')).join(' ').toLowerCase();
+}
+function renderLogAktivitas(){
+  let el = document.getElementById('listLog'); if(!el) return;
+  let barEl = document.getElementById('barCariLog');
+  let aksiEl = document.getElementById('aksiLipatLog');
+  let btnEl = document.getElementById('btnToggleLog');
+  let metaEl = document.getElementById('metaLogAktivitas');
+  let total = _logRowsCache.length;
+  if(!total){
+    el.innerHTML = '<div class="riwayat-lipat-kosong muted">Belum ada aktivitas</div>';
+    if(barEl) barEl.hidden = true;
+    if(aksiEl) aksiEl.hidden = true;
+    if(metaEl) metaEl.textContent = '';
+    return;
+  }
+  if(barEl) barEl.hidden = false;
+  let q = String(_logQuery || '').trim().toLowerCase();
+  let filtered = q ? _logRowsCache.filter(x => teksCariLogBos(x).includes(q)) : _logRowsCache;
+  let filteredTotal = filtered.length;
+  if(!filteredTotal){
+    el.innerHTML = '<div class="riwayat-lipat-kosong muted">Tidak ada aktivitas yang cocok</div>';
+    if(aksiEl) aksiEl.hidden = true;
+    if(metaEl) metaEl.textContent = '0 dari ' + total;
+    return;
+  }
+  let perluLipat = filteredTotal > RIWAYAT_LIPAT_LIMIT;
+  let tampil = (perluLipat && !_logExpanded) ? filtered.slice(0, RIWAYAT_LIPAT_LIMIT) : filtered;
+  el.innerHTML = tampil.map(x => `<div class="item riwayat-lipat-item"><div><b>${esc(x.aksi)}</b><br><small>${esc(x.detail)}</small><br><small>${formatWaktuLogBos(x.$createdAt)} • ${esc(x.oleh)}</small></div></div>`).join('');
+  if(aksiEl) aksiEl.hidden = !perluLipat;
+  if(btnEl){
+    btnEl.textContent = _logExpanded ? 'Tutup' : 'Lihat semua';
+    if(typeof btnEl.setAttribute === 'function') btnEl.setAttribute('aria-expanded', _logExpanded ? 'true' : 'false');
+  }
+  if(metaEl){
+    metaEl.textContent = (perluLipat && !_logExpanded)
+      ? (tampil.length + ' dari ' + filteredTotal)
+      : (q ? (filteredTotal + ' dari ' + total) : (total + ' aktivitas'));
+  }
+}
+function cariLogAktivitas(val){
+  _logQuery = String(val || '');
+  renderLogAktivitas();
+}
+function toggleLipatLog(){
+  _logExpanded = !_logExpanded;
+  renderLogAktivitas();
+}
 async function loadLogs(){
 let el = document.getElementById('listLog'); if(!el) return; el.innerHTML = TT('loading','Memuat...');
 try{
 let r = await apiPost('/api/log/list', { kode_warung: KODE });
-let d = r.rows || []; if(!d.length){ el.innerHTML = '<p class="muted">'+TT('belum_ada','Belum ada')+' log.</p>'; return; }
-el.innerHTML = d.map(x => `<div class="item"><div><b>${esc(x.aksi)}</b><br><small>${esc(x.detail)}</small><br><small>${new Date(x.$createdAt).toLocaleString(localeTanggalBos(), { timeZone: tzWarung() })} • ${esc(x.oleh)}</small></div></div>`).join('');
+_logRowsCache = Array.isArray(r.rows) ? r.rows : [];
+renderLogAktivitas();
 }catch(e){ el.innerHTML = 'Gagal load log: ' + esc(e.message); }
 }
 function toggleDapurStaf(){

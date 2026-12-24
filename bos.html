@@ -759,7 +759,16 @@
       <div class="card">
         <h2><span id="txtLogAktivitas" data-i18n="log_aktivitas">Log Aktivitas</span> <button class="btn-primary bos-btn-36" style="padding:6px 12px;font-size:12.5px" onclick="loadLogs()" id="btnRefreshLog" data-i18n="refresh">Refresh Log</button></h2>
         <p class="muted" data-i18n="laporan_tidak_hapus" style="margin:0 0 8px">Tidak bisa dihapus.</p>
-        <div id="listLog"></div>
+        <div class="riwayat-lipat" id="riwayatLogWrap" data-limit="5">
+          <div class="riwayat-lipat-bar" id="barCariLog" hidden>
+            <input type="search" class="riwayat-lipat-search" id="inCariLog" placeholder="Cari nama toko atau aksi..." aria-label="Cari log aktivitas" oninput="cariLogAktivitas(this.value)">
+            <span class="riwayat-lipat-meta" id="metaLogAktivitas"></span>
+          </div>
+          <div id="listLog" class="riwayat-lipat-list"></div>
+          <div class="riwayat-lipat-actions" id="aksiLipatLog" hidden>
+            <button type="button" class="btn-ghost riwayat-lipat-toggle" id="btnToggleLog" onclick="toggleLipatLog()" aria-expanded="false">Lihat semua</button>
+          </div>
+        </div>
       </div>
     </div>
 

@@ -2157,4 +2157,87 @@ body.kasir-detail-open{overflow:hidden}
   .bos-btn-36{min-height:40px}
 }
 
+/* Shared reusable collapsible history pattern (default 5 newest, Lihat semua/Tutup, client-side search) */
+.riwayat-lipat{
+  display:flex;
+  flex-direction:column;
+  gap:8px;
+  min-width:0;
+}
+.riwayat-lipat-bar{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  flex-wrap:wrap;
+}
+.riwayat-lipat-bar[hidden],
+.riwayat-lipat-actions[hidden]{
+  display:none!important;
+}
+.riwayat-lipat-search{
+  flex:1 1 200px;
+  width:auto;
+  min-width:0;
+  max-width:340px;
+  min-height:36px;
+  padding:6px 10px;
+  font-size:13px;
+  border-radius:10px;
+  border:1px solid var(--line);
+  background:var(--surface-subtle);
+  color:var(--ink);
+}
+.riwayat-lipat-meta{
+  font-size:12px;
+  color:var(--muted);
+  white-space:nowrap;
+  margin-left:auto;
+}
+.riwayat-lipat-list{
+  display:flex;
+  flex-direction:column;
+  min-width:0;
+}
+.riwayat-lipat-item{
+  min-width:0;
+  word-break:break-word;
+}
+.riwayat-lipat-kosong{
+  font-size:13px;
+  color:var(--muted);
+  padding:8px 0;
+  margin:0;
+  line-height:1.4;
+}
+.riwayat-lipat-actions{
+  display:flex;
+  justify-content:flex-start;
+  padding-top:4px;
+}
+.riwayat-lipat-toggle{
+  width:auto;
+  min-height:36px;
+  padding:6px 14px;
+  font-size:12.5px;
+  font-weight:600;
+}
+@media(max-width:719px){
+  .riwayat-lipat-search{
+    flex:1 1 100%;
+    width:100%;
+    max-width:none;
+    min-height:40px;
+    padding:8px 12px;
+    font-size:13.5px;
+  }
+  .riwayat-lipat-meta{
+    margin-left:0;
+  }
+  .riwayat-lipat-toggle{
+    width:100%;
+    min-height:40px;
+    padding:8px 16px;
+  }
+}
+
 
