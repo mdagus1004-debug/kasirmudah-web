@@ -347,7 +347,7 @@ function renderMyInvoisSubmissionsBos(rows){
   let filteredTotal = filtered.length;
   st = lipat.hitung(total, filteredTotal, _myinvoisLogExpanded, TT);
   if(!filteredTotal){
-    box.innerHTML = `<div class="riwayat-lipat-kosong muted">${esc(TT('riwayat_einv_cari_kosong', 'Tidak ada pengiriman yang cocok'))}</div>`;
+    box.innerHTML = `<div class="riwayat-lipat-kosong muted">${esc(TT('riwayat_einv_cari_kosong', 'Tidak ada pengiriman yang cocok'))}. ${esc(TT('kosong_cari_hint', 'Coba ubah kata kunci pencarian.'))}</div>`;
     lipat.terapkanKontrol({ barEl, aksiEl, metaEl, btnEl, closeBtnEl }, st);
     return;
   }
@@ -450,7 +450,7 @@ async function muatEinvoiceReminderBos(){
 
 function _renderEinvoiceReceiptListHtml(items, emptyText, isSeparated){
   if(!Array.isArray(items) || !items.length){
-    return `<p class="muted" style="margin:4px 0;font-size:12.5px">${esc(emptyText)}</p>`;
+    return `<div class="riwayat-lipat-kosong muted" style="font-size:12.5px">${esc(emptyText)}</div>`;
   }
   let isMy = _isEinvoiceMalaysia();
   let subMap = isMy ? _myinvoisStatusByStruk() : new Map();
@@ -515,7 +515,7 @@ function renderEinvoiceRekapBos(data){
   let stEl = document.getElementById('einvoiceRekapStatus');
   if(!body) return;
   if(!data || !data.ok){
-    body.innerHTML = `<p class="muted" style="margin:0">${esc(TT('einv_rekap_kosong', 'Belum ada struk selesai pada bulan ini.'))}</p>`;
+    body.innerHTML = `<div class="riwayat-lipat-kosong muted">${esc(TT('einv_rekap_kosong', 'Belum ada struk selesai pada bulan ini.'))}</div>`;
     return;
   }
   if(stEl){

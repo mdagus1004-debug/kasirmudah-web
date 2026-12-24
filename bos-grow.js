@@ -12,7 +12,7 @@ function formatAngkaGrow1(v){
 }
 function renderGrowListHtml(items, emptyText, mapFn){
   if(!Array.isArray(items) || !items.length){
-    return '<p class="muted" style="margin:4px 0">' + esc(emptyText) + '</p>';
+    return '<div class="riwayat-lipat-kosong muted">' + esc(emptyText) + '</div>';
   }
   return items.map(mapFn).join('');
 }
@@ -25,7 +25,7 @@ function renderGrowJamChartHtml(jamRamai){
     if(p > maxVal) maxVal = p;
   }
   if(!perJam.length || maxVal <= 0){
-    return '<p class="muted" style="margin:4px 0">' + esc(TT('grow_kosong_jam_ramai', 'Belum ada pesanan selesai dalam 14 hari terakhir untuk menampilkan jam ramai.')) + '</p>';
+    return '<div class="riwayat-lipat-kosong muted">' + esc(TT('grow_kosong_jam_ramai', 'Belum ada pesanan selesai dalam 14 hari terakhir untuk menampilkan jam ramai.')) + '</div>';
   }
   let map = {};
   perJam.forEach(r => {
@@ -306,7 +306,7 @@ function renderSaranGrow(){
   let riwEl = document.getElementById('growListSaranRiwayat');
   if(baruEl){
     if(!growSaranBaru.length){
-      baruEl.innerHTML = '<p class="muted" style="margin:4px 0">' + esc(TT('grow_saran_kosong', 'Belum ada saran baru. Tekan Periksa Saran.')) + '</p>';
+      baruEl.innerHTML = '<div class="riwayat-lipat-kosong muted">' + esc(TT('grow_saran_kosong', 'Belum ada saran baru. Tekan Periksa Saran.')) + '</div>';
     }else{
       let lblTerima = TT('grow_saran_terima', 'Terima');
       let lblAbaikan = TT('grow_saran_abaikan', 'Abaikan');
@@ -389,7 +389,7 @@ function renderRiwayatSaranGrow(){
   let st = lipat.hitung(total, filtered.length, _growSaranRiwayatExpanded, TT);
 
   if(st.cariKosong){
-    riwEl.innerHTML = '<div class="riwayat-lipat-kosong muted">' + esc(TT('riwayat_grow_cari_kosong', 'Tidak ada riwayat yang cocok')) + '</div>';
+    riwEl.innerHTML = '<div class="riwayat-lipat-kosong muted">' + esc(TT('riwayat_grow_cari_kosong', 'Tidak ada riwayat yang cocok')) + '. ' + esc(TT('kosong_cari_hint', 'Coba ubah kata kunci pencarian.')) + '</div>';
     lipat.terapkanKontrol({ barEl, aksiEl, metaEl, btnEl, closeBtnEl }, st);
     return;
   }
@@ -545,7 +545,7 @@ function renderBriefingGrow(){
   let st = growBriefingState;
   if(!st){
     if(metaEl) metaEl.textContent = '';
-    bodyEl.innerHTML = '<p class="muted" style="margin:4px 0;font-size:12.5px">' + esc(TT('grow_briefing_kosong', 'Briefing pagi belum tersedia. Dibuat otomatis sekitar jam 2 pagi bila kedai ada jualan kemarin.')) + '</p>';
+    bodyEl.innerHTML = '<div class="riwayat-lipat-kosong muted" style="font-size:12.5px">' + esc(TT('grow_briefing_kosong', 'Briefing pagi belum tersedia. Dibuat otomatis sekitar jam 2 pagi bila kedai ada jualan kemarin.')) + '</div>';
     return;
   }
   let lblKemarin = TT('grow_briefing_kemarin', 'Keadaan Kemarin');
@@ -571,7 +571,7 @@ function renderBriefingGrow(){
   let b = st.briefing;
   if(!b){
     if(metaEl) metaEl.textContent = '';
-    bodyEl.innerHTML = '<p class="muted" style="margin:4px 0;font-size:12.5px">' + esc(TT('grow_briefing_kosong', 'Briefing pagi belum tersedia. Dibuat otomatis sekitar jam 2 pagi bila kedai ada jualan kemarin.')) + '</p>';
+    bodyEl.innerHTML = '<div class="riwayat-lipat-kosong muted" style="font-size:12.5px">' + esc(TT('grow_briefing_kosong', 'Briefing pagi belum tersedia. Dibuat otomatis sekitar jam 2 pagi bila kedai ada jualan kemarin.')) + '</div>';
     return;
   }
 

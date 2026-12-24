@@ -39,7 +39,7 @@ function renderBiayaListBos(){
   let total = all.length;
   let st = lipat.hitung(total, 0, _biayaBosExpanded, TT);
   if(!total){
-    el.innerHTML = '<div class="riwayat-lipat-kosong muted">' + esc(TT('biaya_kosong', 'Belum ada catatan biaya pada periode ini.')) + '</div>';
+    el.innerHTML = '<div class="riwayat-lipat-kosong muted"><span>' + esc(TT('biaya_kosong', 'Belum ada catatan biaya pada periode ini.')) + '</span><button type="button" class="btn-ghost riwayat-lipat-kosong-btn" onclick="bukaModalBiaya()">+ Catat Biaya</button></div>';
     lipat.terapkanKontrol({ barEl, aksiEl, metaEl, btnEl, closeBtnEl }, st);
     return;
   }
@@ -48,7 +48,7 @@ function renderBiayaListBos(){
   let filteredTotal = filtered.length;
   st = lipat.hitung(total, filteredTotal, _biayaBosExpanded, TT);
   if(!filteredTotal){
-    el.innerHTML = '<div class="riwayat-lipat-kosong muted">' + esc(TT('riwayat_biaya_cari_kosong', 'Tidak ada catatan biaya yang cocok')) + '</div>';
+    el.innerHTML = '<div class="riwayat-lipat-kosong muted">' + esc(TT('riwayat_biaya_cari_kosong', 'Tidak ada catatan biaya yang cocok')) + '. ' + esc(TT('kosong_cari_hint', 'Coba ubah kata kunci pencarian.')) + '</div>';
     lipat.terapkanKontrol({ barEl, aksiEl, metaEl, btnEl, closeBtnEl }, st);
     return;
   }
@@ -104,7 +104,7 @@ function renderLaporanLabaRugiBos(){
   let katList = Array.isArray(lr.biaya_per_kategori) ? lr.biaya_per_kategori : [];
   let katHtml = katList.length
     ? katList.map(k => `<div style="display:flex;justify-content:space-between;padding:3px 0 3px 10px;font-size:12.5px"><span>• ${esc(_labelKategoriBiaya(k.kode, k.nama))}</span><span class="mono">${esc(fmt(k.total))}</span></div>`).join('')
-    : `<p class="muted" style="margin:2px 0 4px 10px;font-size:12px">${esc(TT('lap_lr_biaya_kosong', 'Tidak ada biaya pada periode ini.'))}</p>`;
+    : `<div class="riwayat-lipat-kosong muted" style="padding:2px 0 4px 10px;font-size:12px">${esc(TT('lap_lr_biaya_kosong', 'Tidak ada biaya pada periode ini.'))}</div>`;
   let bersihCls = Number(lr.laba_bersih) < 0 ? 'text-danger' : 'text-success';
   el.innerHTML = `
     <div style="font-size:13px">
@@ -147,7 +147,7 @@ function renderLaporanArusKasBos(){
           </small>${trfNote}
         </div>`;
       }).join('')
-    : `<p class="muted" style="margin:0">${esc(TT('lap_ak_kosong', 'Belum ada akun uang.'))}</p>`;
+    : `<div class="riwayat-lipat-kosong muted"><span>${esc(TT('lap_ak_kosong', 'Belum ada akun uang.'))}</span><button type="button" class="btn-ghost riwayat-lipat-kosong-btn" onclick="bukaModalAkunUang()">+ Akun</button></div>`;
   el.innerHTML = `
     <div style="font-size:13px;margin-bottom:8px">
       <div style="display:flex;justify-content:space-between;padding:3px 0"><span>${esc(TT('lap_ak_saldo_awal', 'Saldo Awal'))}</span><b class="mono">${esc(fmt(s.saldo_awal))}</b></div>

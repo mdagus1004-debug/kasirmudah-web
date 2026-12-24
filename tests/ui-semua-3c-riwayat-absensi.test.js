@@ -128,7 +128,7 @@ await test('2. Riwayat absensi kosong tampil satu baris ringkas dan menyembunyik
   const { win, dom } = loadBosAbsensiSandbox();
   win.renderAbsensiBos({ rows: [], belum_pulang: [], rekap: [], dari: '2026-01-01', sampai: '2026-01-07' });
   assert.ok(dom.absensiRiwayatList.innerHTML.includes('riwayat-lipat-kosong'));
-  assert.ok(dom.absensiRiwayatList.innerHTML.includes('Belum ada.'));
+  assert.ok(dom.absensiRiwayatList.innerHTML.includes('Belum ada riwayat absensi.'));
   assert.equal(dom.barCariRiwayatAbsen.hidden, true);
   assert.equal(dom.aksiLipatRiwayatAbsen.hidden, true);
   assert.equal(dom.metaRiwayatAbsen.textContent, '');
@@ -269,8 +269,8 @@ await test('4. Pencarian menemukan nama staf, status, tanggal, catatan; filter t
   assert.equal(vm.runInContext('absensiDataBos.rows.length', ctx), 10);
 });
 
-await test('5. sw.js naik ke kasirmudah-v48', () => {
-  assert.ok(read('sw.js').includes("const CACHE = 'kasirmudah-v48';"), 'CACHE sw.js wajib kasirmudah-v48');
+await test('5. sw.js naik ke kasirmudah-v49', () => {
+  assert.ok(read('sw.js').includes("const CACHE = 'kasirmudah-v49';"), 'CACHE sw.js wajib kasirmudah-v49');
 });
 
 console.log(`HASIL ui-semua-3c-riwayat-absensi: ${passed}/5 lulus`);

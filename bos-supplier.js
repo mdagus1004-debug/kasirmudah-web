@@ -50,7 +50,7 @@ function renderSupplierBos(){
   if(!el) return;
   renderFilterSupplierPembelian();
   if(!supplierBosRows.length){
-    el.innerHTML = '<p class="muted" style="margin:0">' + esc(TT('sup_kosong', 'Belum ada supplier. Tambah dengan tombol + Supplier.')) + '</p>';
+    el.innerHTML = '<div class="riwayat-lipat-kosong muted"><span>' + esc(TT('sup_kosong', 'Belum ada supplier. Tambah dengan tombol + Supplier.')) + '</span><button type="button" class="btn-ghost riwayat-lipat-kosong-btn" onclick="bukaModalSupplier()">+ Supplier</button></div>';
     return;
   }
   el.innerHTML = supplierBosRows.map(s => {
@@ -183,7 +183,7 @@ function renderPembelianBos(){
   let total = all.length;
   let st = lipat.hitung(total, 0, _pembelianBosExpanded, TT);
   if(!total){
-    el.innerHTML = '<div class="riwayat-lipat-kosong muted">' + esc(TT('pmb_kosong', 'Belum ada nota pembelian.')) + '</div>';
+    el.innerHTML = '<div class="riwayat-lipat-kosong muted"><span>' + esc(TT('pmb_kosong', 'Belum ada nota pembelian.')) + '</span><button type="button" class="btn-ghost riwayat-lipat-kosong-btn" onclick="bukaModalPembelian()">+ Catat Pembelian</button></div>';
     lipat.terapkanKontrol({ barEl, aksiEl, metaEl, btnEl, closeBtnEl }, st);
     return;
   }
@@ -192,7 +192,7 @@ function renderPembelianBos(){
   let filteredTotal = filtered.length;
   st = lipat.hitung(total, filteredTotal, _pembelianBosExpanded, TT);
   if(!filteredTotal){
-    el.innerHTML = '<div class="riwayat-lipat-kosong muted">' + esc(TT('riwayat_pmb_cari_kosong', 'Tidak ada nota pembelian yang cocok')) + '</div>';
+    el.innerHTML = '<div class="riwayat-lipat-kosong muted">' + esc(TT('riwayat_pmb_cari_kosong', 'Tidak ada nota pembelian yang cocok')) + '. ' + esc(TT('kosong_cari_hint', 'Coba ubah kata kunci pencarian.')) + '</div>';
     lipat.terapkanKontrol({ barEl, aksiEl, metaEl, btnEl, closeBtnEl }, st);
     return;
   }
@@ -556,7 +556,7 @@ function renderHutangSupplierBos(){
   let el = document.getElementById('listHutangSupplierBos');
   if(!el) return;
   if(!hutangSuppliersBos.length){
-    el.innerHTML = '<p class="muted" style="margin:0">' + esc(TT('htg_kosong', 'Tidak ada hutang supplier yang belum lunas.')) + '</p>';
+    el.innerHTML = '<div class="riwayat-lipat-kosong muted">' + esc(TT('htg_kosong', 'Tidak ada hutang supplier yang belum lunas.')) + '</div>';
     return;
   }
   el.innerHTML = hutangSuppliersBos.map(g => {

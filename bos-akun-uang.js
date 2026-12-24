@@ -24,7 +24,7 @@ function renderAkunUangBos(){
   let el = document.getElementById('listAkunUangBos');
   if(!el) return;
   if(!akunUangBosRows.length){
-    el.innerHTML = '<p class="muted" style="margin:0">' + esc(TT('akun_kosong', 'Belum ada akun uang.')) + '</p>';
+    el.innerHTML = '<div class="riwayat-lipat-kosong muted"><span>' + esc(TT('akun_kosong', 'Belum ada akun uang.')) + '</span><button type="button" class="btn-ghost riwayat-lipat-kosong-btn" onclick="bukaModalAkunUang()">+ Akun</button></div>';
     return;
   }
   el.innerHTML = akunUangBosRows.map(a => {
@@ -295,7 +295,7 @@ function renderMutasiAkunBos(){
   let filteredTotal = filtered.length;
   st = lipat.hitung(total, filteredTotal, _mutasiAkunExpanded, TT);
   if(!filteredTotal){
-    listEl.innerHTML = '<div class="riwayat-lipat-kosong muted">' + esc(TT('riwayat_mutasi_cari_kosong', 'Tidak ada mutasi yang cocok')) + '</div>';
+    listEl.innerHTML = '<div class="riwayat-lipat-kosong muted">' + esc(TT('riwayat_mutasi_cari_kosong', 'Tidak ada mutasi yang cocok')) + '. ' + esc(TT('kosong_cari_hint', 'Coba ubah kata kunci pencarian.')) + '</div>';
     lipat.terapkanKontrol({ barEl, aksiEl, metaEl, btnEl, closeBtnEl }, st);
     return;
   }

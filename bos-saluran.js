@@ -9,7 +9,7 @@ function renderSaluranConfigBos(channels){
   let box = document.getElementById('saluranConfigList');
   if(!box) return;
   if(!Array.isArray(channels) || !channels.length){
-    box.innerHTML = `<p class="muted" style="margin:0">${esc(TT('sal_tidak_ada_aktif', 'Tidak ada saluran aktif saat ini.'))}</p>`;
+    box.innerHTML = `<div class="riwayat-lipat-kosong muted">${esc(TT('sal_tidak_ada_aktif', 'Tidak ada saluran aktif saat ini.'))}</div>`;
     return;
   }
   box.innerHTML = channels.map(ch => {
@@ -160,7 +160,7 @@ function renderSaluranRekapBos(data){
   let body = document.getElementById('saluranRekapBody');
   if(!body) return;
   if(!data || !data.ok){
-    body.innerHTML = `<p class="muted" style="margin:0">${esc(TT('sal_rekap_kosong', 'Belum ada order saluran pada periode ini.'))}</p>`;
+    body.innerHTML = `<div class="riwayat-lipat-kosong muted">${esc(TT('sal_rekap_kosong', 'Belum ada order saluran pada periode ini.'))}</div>`;
     return;
   }
   let list = Array.isArray(data.saluran) ? data.saluran : [];
@@ -192,7 +192,7 @@ function renderSaluranRekapBos(data){
       </div>
     </div>
   `).join('');
-  body.innerHTML = summary + (cards || `<p class="muted" style="margin:0">${esc(TT('sal_rekap_kosong', 'Belum ada order saluran pada periode ini.'))}</p>`);
+  body.innerHTML = summary + (cards || `<div class="riwayat-lipat-kosong muted">${esc(TT('sal_rekap_kosong', 'Belum ada order saluran pada periode ini.'))}</div>`);
 }
 
 async function muatSaluranRekapBos(){

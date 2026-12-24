@@ -169,7 +169,7 @@ function hitungStateRiwayatStokLipat(rows, query, expanded, sertakanNamaMenu, se
       total,
       filteredTotal: 0,
       btnText: st.toggleText,
-      listHtml: '<div class="riwayat-lipat-kosong muted">' + esc(TT('riwayat_stok_cari_kosong', 'Tidak ada riwayat yang cocok')) + '</div>',
+      listHtml: '<div class="riwayat-lipat-kosong muted">' + esc(TT('riwayat_stok_cari_kosong', 'Tidak ada riwayat yang cocok')) + '. ' + esc(TT('kosong_cari_hint', 'Coba ubah kata kunci pencarian.')) + '</div>',
     };
   }
   let tampil = filtered.slice(0, st.limit);
@@ -335,14 +335,14 @@ function renderRuangStok(){
   let cM = document.getElementById('stokCountMenipis'); if(cM) cM.textContent = String(sum.menipis);
   let cA = document.getElementById('stokCountAman'); if(cA) cA.textContent = String(sum.aman);
   if(!stokRuangRows.length){
-    listEl.innerHTML = '<p class="muted">' + esc(TT('belum_ada_menu_stok', 'Belum ada menu. Tambahkan menu di tab Kelola Menu.')) + '</p>';
+    listEl.innerHTML = '<div class="riwayat-lipat-kosong muted"><span>' + esc(TT('belum_ada_menu_stok', 'Belum ada menu. Tambahkan menu di tab Kelola Menu.')) + '</span><button type="button" class="btn-ghost riwayat-lipat-kosong-btn" onclick="gantiTabBos(\'rakit\')">Kelola Menu</button></div>';
     return;
   }
   let qEl = document.getElementById('inCariStok');
   let q = (qEl ? qEl.value : '').trim().toLowerCase();
   let filtered = q ? stokRuangRows.filter(m => String(m.nama || '').toLowerCase().includes(q)) : stokRuangRows;
   if(!filtered.length){
-    listEl.innerHTML = '<p class="muted">' + esc(TT('stok_cari_kosong', 'Tidak ada menu yang cocok dengan pencarian.')) + '</p>';
+    listEl.innerHTML = '<div class="riwayat-lipat-kosong muted">' + esc(TT('stok_cari_kosong', 'Tidak ada menu yang cocok dengan pencarian.')) + ' ' + esc(TT('kosong_cari_hint', 'Coba ubah kata kunci pencarian.')) + '</div>';
     return;
   }
   let hintText = TT('stok_mengikuti_bahan_hint', 'Stok menu ini mengikuti bahan.');
@@ -431,14 +431,14 @@ function renderDaftarBahan(){
   let listEl = document.getElementById('listBahanStok');
   if(!listEl) return;
   if(!stokBahanRows.length){
-    listEl.innerHTML = '<p class="muted">' + esc(TT('belum_ada_bahan', 'Belum ada bahan. Tambahkan bahan dengan tombol Bahan Baru.')) + '</p>';
+    listEl.innerHTML = '<div class="riwayat-lipat-kosong muted"><span>' + esc(TT('belum_ada_bahan', 'Belum ada bahan. Tambahkan bahan dengan tombol Bahan Baru.')) + '</span><button type="button" class="btn-ghost riwayat-lipat-kosong-btn" onclick="bukaSheetBahanBaru()">+ Bahan Baru</button></div>';
     return;
   }
   let qEl = document.getElementById('inCariBahan');
   let q = (qEl ? qEl.value : '').trim().toLowerCase();
   let filtered = q ? stokBahanRows.filter(b => String(b.nama || '').toLowerCase().includes(q)) : stokBahanRows;
   if(!filtered.length){
-    listEl.innerHTML = '<p class="muted">' + esc(TT('bahan_cari_kosong', 'Tidak ada bahan yang cocok dengan pencarian.')) + '</p>';
+    listEl.innerHTML = '<div class="riwayat-lipat-kosong muted">' + esc(TT('bahan_cari_kosong', 'Tidak ada bahan yang cocok dengan pencarian.')) + ' ' + esc(TT('kosong_cari_hint', 'Coba ubah kata kunci pencarian.')) + '</div>';
     return;
   }
   listEl.innerHTML = filtered.map(b => {
@@ -1218,7 +1218,7 @@ function renderBarisRincian(){
   if(!wrap) return;
   let rows = Array.isArray(rincianSheetState.rows) ? rincianSheetState.rows : [];
   if(!stokBahanRows.length){
-    wrap.innerHTML = '<p class="muted" style="margin:6px 0">' + esc(TT('rincian_belum_ada_bahan', 'Belum ada bahan. Tambahkan bahan dulu di bagian Daftar Bahan.')) + '</p>';
+    wrap.innerHTML = '<div class="riwayat-lipat-kosong muted"><span>' + esc(TT('rincian_belum_ada_bahan', 'Belum ada bahan. Tambahkan bahan dulu di bagian Daftar Bahan.')) + '</span><button type="button" class="btn-ghost riwayat-lipat-kosong-btn" onclick="bukaSheetBahanBaru()">+ Bahan Baru</button></div>';
     updatePreviewRincian();
     return;
   }

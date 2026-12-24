@@ -80,7 +80,7 @@ function renderAbsensiBos(data){
         </div>
         <b class="num">${Number(x.total_jam || 0).toFixed(2)} ${esc(TT('absen_jam_unit','jam'))}<br><small class="muted" style="font-weight:500">${esc(formatDurasiAbsenBos(x.total_menit))}</small></b>
       </div>
-    `).join('') : '<p class="muted" style="margin:0">' + TT('belum_ada','Belum ada.') + '</p>';
+    `).join('') : '<div class="riwayat-lipat-kosong muted">' + esc(TT('kosong_absensi_rekap','Belum ada rekap absensi pada periode ini.')) + '</div>';
   }
 
   _absenRiwayatRows = rows;
@@ -122,7 +122,7 @@ function renderRiwayatAbsensiBos(){
   let tz = _absenRiwayatTz || (absensiDataBos && absensiDataBos.tz) || tzWarung();
   let total = all.length;
   if(!total){
-    riwEl.innerHTML = '<div class="riwayat-lipat-kosong muted">' + esc(TT('belum_ada','Belum ada.')) + '</div>';
+    riwEl.innerHTML = '<div class="riwayat-lipat-kosong muted">' + esc(TT('kosong_absensi_riwayat','Belum ada riwayat absensi.')) + '</div>';
     lipat.terapkanKontrol({ barEl, aksiEl, metaEl, btnEl, closeBtnEl }, lipat.hitung(0, 0, _absenRiwayatExpanded, TT));
     return;
   }
@@ -132,7 +132,7 @@ function renderRiwayatAbsensiBos(){
   let st = lipat.hitung(total, filtered.length, _absenRiwayatExpanded, TT);
 
   if(st.cariKosong){
-    riwEl.innerHTML = '<div class="riwayat-lipat-kosong muted">' + esc(TT('riwayat_absen_cari_kosong', 'Tidak ada riwayat absensi yang cocok')) + '</div>';
+    riwEl.innerHTML = '<div class="riwayat-lipat-kosong muted">' + esc(TT('riwayat_absen_cari_kosong', 'Tidak ada riwayat absensi yang cocok')) + '. ' + esc(TT('kosong_cari_hint', 'Coba ubah kata kunci pencarian.')) + '</div>';
     lipat.terapkanKontrol({ barEl, aksiEl, metaEl, btnEl, closeBtnEl }, st);
     return;
   }
@@ -261,7 +261,7 @@ function renderJadwalFormBos(stafId){
   let stafs = Array.isArray(jadwalDataBos.stafs) ? jadwalDataBos.stafs : [];
   let staf = stafs.find(s => s.staf_id === stafId) || stafs[0];
   if(!staf){
-    rowsEl.innerHTML = '<p class="muted" style="margin:0">' + esc(TT('jadwal_belum_ada_staf','Belum ada data staf.')) + '</p>';
+    rowsEl.innerHTML = '<div class="riwayat-lipat-kosong muted"><span>' + esc(TT('jadwal_belum_ada_staf','Belum ada data staf.')) + '</span><button type="button" class="btn-ghost riwayat-lipat-kosong-btn" onclick="gantiTabBos(\'rakit\');setTimeout(function(){var e=document.getElementById(\'inStaf\');if(e)e.focus();},100)">+ Tambah Staf</button></div>';
     return;
   }
   let mapHari = new Map();
@@ -423,7 +423,7 @@ function renderKomisiBos(data){
   let listEl = document.getElementById('komisiRekapList');
   if(!listEl) return;
   if(!rekap.length){
-    listEl.innerHTML = '<p class="muted" style="margin:0">' + TT('belum_ada','Belum ada.') + '</p>';
+    listEl.innerHTML = '<div class="riwayat-lipat-kosong muted">' + esc(TT('kosong_komisi_rekap','Belum ada rekap komisi pada periode ini.')) + '</div>';
     return;
   }
   listEl.innerHTML = rekap.map(x => {
@@ -466,7 +466,7 @@ function renderKomisiModalRows(){
   let el = document.getElementById('komisiStafRows');
   if(!el) return;
   if(!komisiStafListBos.length){
-    el.innerHTML = '<p class="muted" style="margin:0">' + esc(TT('jadwal_belum_ada_staf','Belum ada data staf.')) + '</p>';
+    el.innerHTML = '<div class="riwayat-lipat-kosong muted"><span>' + esc(TT('jadwal_belum_ada_staf','Belum ada data staf.')) + '</span><button type="button" class="btn-ghost riwayat-lipat-kosong-btn" onclick="gantiTabBos(\'rakit\');setTimeout(function(){var e=document.getElementById(\'inStaf\');if(e)e.focus();},100)">+ Tambah Staf</button></div>';
     return;
   }
   el.innerHTML = komisiStafListBos.map(s => `
@@ -557,7 +557,7 @@ function renderPreviewSinkronMenu(data){
     hanyaTujuanCount + ' ' + TT('sinkron_sum_hanya_tujuan','hanya di cabang tujuan (tidak dihapus)');
 
   if(!baru.length && !hargaBeda.length){
-    listEl.innerHTML = '<p class="muted" style="margin:4px 0">' + esc(TT('sinkron_tidak_ada_beda','Tidak ada perbedaan menu atau harga dengan cabang tujuan.')) + '</p>';
+    listEl.innerHTML = '<div class="riwayat-lipat-kosong muted">' + esc(TT('sinkron_tidak_ada_beda','Tidak ada perbedaan menu atau harga dengan cabang tujuan.')) + '</div>';
     if(applyBtn) applyBtn.disabled = true;
     return;
   }

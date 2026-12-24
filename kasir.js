@@ -2473,7 +2473,7 @@ function renderKeranjangKasir(){
       ? `<div style="display:flex;align-items:center;gap:6px;margin-top:6px"><small class="muted" style="white-space:nowrap">${esc(TT('sal_harga_manual_lbl','Harga manual'))}:</small><input type="number" min="0" step="any" value="${escAttr(String(x.harga))}" style="max-width:120px;min-height:30px;padding:3px 8px;font-size:12.5px" oninput="setHargaManualKasirCartIdx(${idx},this.value)">${x.hargaManual ? `<span class="tag" style="font-size:10px">${esc(TT('sal_harga_manual_tag','Manual'))}</span>` : ''}</div>`
       : '';
     return `<div class="item" style="display:block"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><div><b>${esc(x.nama)} x${x.qty}</b>${x.varian ? ` <span class="tag">${esc(x.varian)}</span>` : ''}<br><small>${FM(x.harga * x.qty)}${x.diskon > 0 ? ' <span class="text-danger">- ' + x.diskon + '%</span> <s class="muted">' + FM((x.hAsli || x.harga) * x.qty) + '</s>' : ''}</small></div><div class="aksi"><button class="btn-ghost" onclick="kurangKasirCartIdx(${idx})">-</button><button class="btn-ghost" onclick="tambahKasirCartIdx(${idx})">+</button><button class="btn-danger" onclick="hapusKasirCartIdx(${idx})">${TT('hapus','Hapus')}</button></div></div>${manualInpHtml}<input class="catatan-inp" placeholder="${esc(ph)}" value="${esc(x.catatan || '')}" oninput="setCatatanKasirCartIdx(${idx},this.value)"><div class="qnote-row">${qNotes.map(qn => `<button type="button" class="qnote-chip" onclick="toggleQuickNoteKasir(${idx},'${escAttr(qn)}')">+${esc(qn)}</button>`).join('')}</div></div>`;
-  }).join('') : TT('keranjang_kosong','Keranjang kosong');
+  }).join('') : '<div class="riwayat-lipat-kosong muted">' + esc(TT('keranjang_kosong','Keranjang kosong')) + '</div>';
   let total = keranjangKasir.reduce((a, x) => a + (Number(x.harga) || 0) * (x.qty || 1), 0);
   let asli = keranjangKasir.reduce((a, x) => a + (Number(x.hAsli || x.harga) || 0) * (x.qty || 1), 0);
   let totEl = document.getElementById('totalKeranjangKasir');
@@ -2498,7 +2498,7 @@ function renderOrderKasir(){
     if(!db.mejas.some(m => m.nama.toLowerCase() === 'takeaway')){
       mejaBtns += `<button class="btn-ghost ${mejaOrderKasir === 'Takeaway' ? 'is-active' : ''}" onclick="pilihMejaKasir('Takeaway');pilihTipeOrderKasir('takeaway')">🥡 ${TT('takeaway','Takeaway')}</button>`;
     }
-    mejaEl.innerHTML = mejaBtns || '<span class="muted">Belum ada meja</span>';
+    mejaEl.innerHTML = mejaBtns || '<div class="riwayat-lipat-kosong muted">Belum ada meja.</div>';
   }
   let mejaLbl = document.getElementById('mejaKasirOrderDipilih');
   if(mejaLbl) mejaLbl.innerText = (mejaOrderKasir || TT('belum_pilih','Belum pilih')) + (tipeOrderKasir === 'takeaway' ? ' (🥡 ' + TT('takeaway','Takeaway') + ')' : '');
@@ -2508,6 +2508,9 @@ function renderOrderKasir(){
     let q = ((document.getElementById('cariMenuKasir') || {}).value || '').trim().toLowerCase();
     let list = q ? db.menus.filter(m => String(m.n || '').toLowerCase().includes(q) || String(m.d || '').toLowerCase().includes(q)) : db.menus;
     let factor = chActive ? (1 + (Number(chActive.markup_persen) || 0) / 100) : 1;
+    let emptyMenuHtml = !db.menus.length
+      ? '<div class="riwayat-lipat-kosong muted">Belum ada menu tersedia. Pemilik dapat menambahkan menu di layar Pemilik.</div>'
+      : '<div class="riwayat-lipat-kosong muted"><span>Menu tidak ditemukan. Coba ubah kata kunci pencarian.</span><button type="button" class="btn-ghost riwayat-lipat-kosong-btn" onclick="var e=document.getElementById(\'cariMenuKasir\');if(e){e.value=\'\';}renderOrderKasir();">Hapus Pencarian</button></div>';
     menuGrid.innerHTML = list.length ? list.map(m => {
       let hd = hargaDiskonMenuKasir(m);
       let hDisp = Math.round(hd.hAkhir * factor * 100) / 100;
@@ -2524,7 +2527,7 @@ function renderOrderKasir(){
         ? `${esc(m.d)} · ${esc(TT('cukup_porsi','Cukup'))}: <b class="${sisa <= 5 ? 'text-danger' : 'text-success'}">${sisa}</b>${habis ? ' · ' + TT('stok_habis','Habis') : sisa <= 5 ? ' · ' + TT('stok_mau_habis','MAU HABIS') : ''}${Array.isArray(m.pembatas) && m.pembatas.length ? ' · ' + esc(TT('menu_pembatas_label','Pembatas')) + ': <b>' + esc(m.pembatas.join(', ')) + '</b>' : ''}`
         : `${esc(m.d)} · ${TT('stok','Stok')}: <b class="${sisa <= 5 ? 'text-danger' : 'text-success'}">${sisa}</b>${habis ? ' · ' + TT('stok_habis','Habis') : sisa <= 5 ? ' · ' + TT('stok_mau_habis','MAU HABIS') : ''}`;
       return `<div class="pelayan-menu-card ${habis || m.ditandai_habis ? 'is-dim' : ''}"><div class="menu-left"><img class="menu-thumb" src="${esc(imgSrc)}" alt="${esc(m.n)}" onerror="this.onerror=null;this.src='${escAttr(fallbackSrc)}'"><div style="min-width:0"><b style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(m.n)} ${hd.disc > 0 ? '<span class="text-danger">-' + hd.disc + '%</span>' : ''}${habisManualBadge}${berbagiBadge}</b><small class="num" style="display:block">${hd.disc > 0 ? '<s class="muted">' + FM(hAsliDisp) + '</s> ' : ''}<b>${FM(hDisp)}</b>${chActive && Number(chActive.markup_persen) > 0 ? ` <span class="tag" style="font-size:10px">+${Number(chActive.markup_persen)}%</span>` : ''}${vars.length ? ` · <span class="tag varian">${vars.length} opt</span>` : ''}</small><small class="muted">${stokLine}</small></div></div>${habis ? `<button class="btn-danger" style="min-height:38px;padding:6px 10px;font-size:12px;flex-shrink:0" onclick="tambahKeranjangKasir('${m.id}')">${TT('stok_habis','Habis')}</button>` : `<button class="btn-primary" style="min-height:38px;padding:6px 12px;font-size:12.5px;flex-shrink:0" onclick="tambahKeranjangKasir('${m.id}')">${vars.length ? TT('pilih','Pilih') : TT('tambah_menu','+ Pesan')}</button>`}</div>`;
-    }).join('') : '<p class="muted">Menu tidak ditemukan.</p>';
+    }).join('') : emptyMenuHtml;
   }
   renderKeranjangKasir();
 }
@@ -2820,7 +2823,7 @@ function renderKasir(){
   renderPendingQrKasir();
   tampilInfoPajakKasir();
   let stafList = db.stafs.filter(s => s.p === 'Kasir' || s.p === 'Bos');
-  document.getElementById('pilihKasirArea').innerHTML = stafList.length ? stafList.map(s => `<button class="btn-ghost ${stafKasirDipilih === s.n ? 'is-active' : ''}" onclick="pilihStafKasir('${escAttr(s.n)}')">${esc(s.n)} ${stafKasirDipilih === s.n ? '•' : ''}</button>`).join('') : '<span class="muted">' + TT('belum_ada','Belum ada') + ' ' + TT('kasir','Kasir') + '</span>';
+  document.getElementById('pilihKasirArea').innerHTML = stafList.length ? stafList.map(s => `<button class="btn-ghost ${stafKasirDipilih === s.n ? 'is-active' : ''}" onclick="pilihStafKasir('${escAttr(s.n)}')">${esc(s.n)} ${stafKasirDipilih === s.n ? '•' : ''}</button>`).join('') : '<div class="riwayat-lipat-kosong muted">' + esc(TT('belum_ada','Belum ada') + ' ' + TT('kasir','Kasir')) + '.</div>';
   let allowedBayar = daftarMetodeBayarKasir();
   if(allowedBayar.indexOf(bayarDipilih) === -1) bayarDipilih = 'Tunai';
   let bayarMap = { Tunai: TT('tunai','Tunai'), QRIS: TT('qris','QRIS'), DuitNow: 'DuitNow', Transfer: TT('transfer','Transfer'), Campur: TT('campur','Campur') };
@@ -2980,7 +2983,7 @@ function renderKasir(){
     return `<div class="meja-kasir"><div class="meja-compact-head"><div class="meja-compact-top"><h3>${esc(info.meja || '-')}</h3>${badge}</div><div class="meja-compact-mid"><span class="muted">${esc(info.menu || ('Order ' + rid))} x${info.qty || 1}</span></div></div></div>`;
   }).join('');
   let combinedKasir = offlineHtml + extraStatusHtml + serverHtml;
-  document.getElementById('listKasir').innerHTML = combinedKasir || ('<p class="muted">' + TT('belum_ada_order_meja','Belum ada order. Menunggu Pelayan.') + '</p>');
+  document.getElementById('listKasir').innerHTML = combinedKasir || ('<div class="riwayat-lipat-kosong muted"><span>' + esc(TT('belum_ada_order_meja','Belum ada order. Menunggu Pelayan.')) + '</span><button type="button" class="btn-ghost riwayat-lipat-kosong-btn" onclick="setModeKasir(\'order\')">+ Buat Pesanan</button></div>');
   let bdDetail = document.getElementById('kasirDetailBackdrop');
   if(bdDetail && bdDetail.classList) bdDetail.classList.toggle('open', Boolean(mejaDetailAktifKasir));
   if(document.body && document.body.classList) document.body.classList.toggle('kasir-detail-open', Boolean(mejaDetailAktifKasir));
@@ -3177,7 +3180,7 @@ function renderJadwalHariIniKasir(data){
     metaEl.textContent = labelHari ? (labelHari + ' • ' + rows.length + ' ' + TT('staf_dijadwalkan','staf dijadwalkan')) : (rows.length + ' ' + TT('staf_dijadwalkan','staf dijadwalkan'));
   }
   if(!rows.length){
-    listEl.innerHTML = '<span class="muted">' + esc(TT('tidak_ada_jadwal','Tidak ada jadwal kerja hari ini.')) + '</span>';
+    listEl.innerHTML = '<div class="riwayat-lipat-kosong muted">' + esc(TT('tidak_ada_jadwal','Tidak ada jadwal kerja hari ini.')) + '</div>';
     return;
   }
   listEl.innerHTML = rows.map(r => `
