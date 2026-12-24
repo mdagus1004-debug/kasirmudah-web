@@ -441,14 +441,14 @@ existing.innerHTML = '<div><b>' + esc(TT('cabang_setup_banner_judul','Cabang ini
 async function cekLisensiBos(){
 LISENSI = await window.cekLisensi(KODE);
 if(!LISENSI){
-document.body.innerHTML = lisensiHTML(TT('lisensi_tidak_aktif','Lisensi Tidak Aktif'), 'Kode warung tidak ditemukan: ' + KODE + '. Daftar pakai Gmail dulu.', '<button id="btnGantiKode" style="width:100%;padding:13px;border-radius:11px;background:#111;color:#fff;border:0;font-weight:650">Ke Daftar</button>');
+document.body.innerHTML = lisensiHTML(TT('lisensi_tidak_aktif','Lisensi Tidak Aktif'), 'Kode warung tidak ditemukan: ' + KODE + '. Daftar pakai Gmail dulu.', '<button id="btnGantiKode" class="btn-primary" style="width:100%;padding:13px;border-radius:11px">Ke Daftar</button>');
 let bGanti = document.getElementById('btnGantiKode');
 if(bGanti) bGanti.onclick = function(){ location.href = 'masuk.html'; };
 throw new Error('Lisensi tidak aktif');
 }
 if(LISENSI._offlineDisplayOnly || LISENSI._displayOnly){
 let infoHtml = 'Mode Offline (Tampilan Saja). Toko: <b>' + esc(LISENSI.nama_warung || LISENSI.kode_warung || KODE) + '</b> • Kode: <b>' + esc(LISENSI.kode_warung || KODE) + '</b> • Paket: <b>' + esc(LISENSI.tier || '-') + '</b>.<br><br>Koneksi internet wajib aktif untuk membuka Pemilik dan mengubah data.';
-document.body.innerHTML = lisensiHTML('Mode Offline (Tampilan Saja)', infoHtml, '<button id="btnCobaOnlineBos" style="width:100%;padding:13px;border-radius:11px;background:#111;color:#fff;border:0;font-weight:650">Coba Lagi</button>');
+document.body.innerHTML = lisensiHTML('Mode Offline (Tampilan Saja)', infoHtml, '<button id="btnCobaOnlineBos" class="btn-primary" style="width:100%;padding:13px;border-radius:11px">Coba Lagi</button>');
 let bCoba = document.getElementById('btnCobaOnlineBos');
 if(bCoba) bCoba.onclick = function(){ location.reload(); };
 throw new Error('Mode offline hanya tampilan');

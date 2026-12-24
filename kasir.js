@@ -126,7 +126,7 @@ async function cekLisensiKasir(){
   LISENSI = await window.cekLisensi(KODE);
   if(LISENSI && (LISENSI._offlineDisplayOnly || LISENSI._displayOnly)){
     let infoToko = esc(LISENSI.nama_warung || LISENSI.kode_warung || KODE) + ' (' + esc(LISENSI.tier || '-') + ')';
-    document.body.innerHTML = lisensiHTML(TT('mode_offline_saja','Mode Offline (Tampilan Saja)'), TT('toko_label','Toko') + ': <b>' + infoToko + '</b><br>' + TT('mode_offline_pelayan_desc','Sambungkan internet untuk verifikasi lisensi sebelum mulai jualan di Kasir.'), '<button onclick="location.reload()" style="width:100%;padding:13px;border-radius:11px;background:#111;color:#fff;border:0;font-weight:650">' + TT('coba_lagi','Coba Lagi') + '</button>');
+    document.body.innerHTML = lisensiHTML(TT('mode_offline_saja','Mode Offline (Tampilan Saja)'), TT('toko_label','Toko') + ': <b>' + infoToko + '</b><br>' + TT('mode_offline_pelayan_desc','Sambungkan internet untuk verifikasi lisensi sebelum mulai jualan di Kasir.'), '<button class="btn-primary" onclick="location.reload()" style="width:100%;padding:13px;border-radius:11px">' + TT('coba_lagi','Coba Lagi') + '</button>');
     throw new Error('Offline display only');
   }
   if(!LISENSI || !window.isLisensiAktif(LISENSI)){
@@ -141,7 +141,7 @@ async function cekLisensiKasir(){
       document.body.innerHTML = lisensiHTML(esc(judulExp), isiExp, '<a href="perpanjang.html' + (KODE ? ('?kode=' + encodeURIComponent(KODE)) : '') + '" style="display:block;width:100%;padding:13px;border-radius:11px;background:#111;color:#fff;text-align:center;text-decoration:none;font-weight:650">' + esc(TT('perpanjang', 'Perpanjang')) + '</a>');
       throw new Error(isTrialExp ? 'Trial habis' : 'Lisensi berakhir');
     }
-    document.body.innerHTML = lisensiHTML(TT('lisensi_tidak_aktif','Lisensi Tidak Aktif'), 'Kode warung tidak ditemukan / tidak aktif.<br>Hubungi developer.', '<button onclick="localStorage.removeItem(\'km_kode_warung\');localStorage.removeItem(\'kode_warung\');location.href=\'index.html\'" style="width:100%;padding:13px;border-radius:11px;background:#111;color:#fff;border:0;font-weight:650">' + TT('ganti_akun','Ganti Akun') + '</button>');
+    document.body.innerHTML = lisensiHTML(TT('lisensi_tidak_aktif','Lisensi Tidak Aktif'), 'Kode warung tidak ditemukan / tidak aktif.<br>Hubungi developer.', '<button class="btn-primary" onclick="localStorage.removeItem(\'km_kode_warung\');localStorage.removeItem(\'kode_warung\');location.href=\'index.html\'" style="width:100%;padding:13px;border-radius:11px">' + TT('ganti_akun','Ganti Akun') + '</button>');
     throw new Error('Lisensi tidak aktif');
   }
   if(LISENSI.kode_warung && LISENSI.kode_warung !== KODE){

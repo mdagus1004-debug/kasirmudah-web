@@ -1048,7 +1048,7 @@ async function muatStatusPembayaran(opts){
           '</div>' +
           (_lastCheckLabel ? '<div class="last-checked">' + esc(TT('byr_terakhir_dicek', 'Terakhir dicek')) + ' ' + esc(_lastCheckLabel) + '</div>' : '') +
           '<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">' +
-            '<button type="button" onclick="lanjutUploadById(\'' + esc(oid) + '\')" style="padding:6px 10px;font-size:12px">' + esc(TT('byr_upload_ulang_btn', 'Ganti / Upload Ulang Bukti')) + '</button>' +
+            '<button type="button" class="btn-ghost" onclick="lanjutUploadById(\'' + esc(oid) + '\')" style="padding:6px 10px;font-size:12px">' + esc(TT('byr_upload_ulang_btn', 'Ganti / Upload Ulang Bukti')) + '</button>' +
           '</div>';
       }
       var rejectHtml = '';
@@ -1067,13 +1067,13 @@ async function muatStatusPembayaran(opts){
         if(_pendingCancelOrderId === String(oid)){
           waitPayActions = '<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center">' +
             '<span style="font-size:12px;color:var(--muted)">' + esc(TT('byr_batal_konf', 'Batalkan pesanan yang belum dibayar ini?')) + '</span>' +
-            '<button type="button" onclick="konfirmasiBatalkanPesanan(\'' + esc(oid) + '\')" style="padding:6px 10px;font-size:12px;background:#b91c1c;color:#fff;border-color:#b91c1c">' + esc(TT('byr_batal_ya_btn', 'Ya, Batalkan')) + '</button>' +
-            '<button type="button" onclick="batalKonfirmasiBatal()" style="padding:6px 10px;font-size:12px">' + esc(TT('byr_batal_tidak_btn', 'Tidak')) + '</button>' +
+            '<button type="button" class="btn-danger" onclick="konfirmasiBatalkanPesanan(\'' + esc(oid) + '\')" style="padding:6px 10px;font-size:12px">' + esc(TT('byr_batal_ya_btn', 'Ya, Batalkan')) + '</button>' +
+            '<button type="button" class="btn-ghost" onclick="batalKonfirmasiBatal()" style="padding:6px 10px;font-size:12px">' + esc(TT('byr_batal_tidak_btn', 'Tidak')) + '</button>' +
           '</div>';
         } else {
           waitPayActions = '<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">' +
-            '<button type="button" onclick="lanjutUploadById(\'' + esc(oid) + '\')" style="padding:6px 10px;font-size:12px">' + esc(TT('byr_lanjut_upload_btn', 'Lanjutkan Pembayaran & Upload Bukti')) + '</button>' +
-            '<button type="button" onclick="mintaKonfirmasiBatal(\'' + esc(oid) + '\')" style="padding:6px 10px;font-size:12px;background:#fef2f2;color:#b91c1c;border-color:#fecaca">' + esc(TT('byr_batal_btn', 'Batalkan Pesanan')) + '</button>' +
+            '<button type="button" class="btn-ghost" onclick="lanjutUploadById(\'' + esc(oid) + '\')" style="padding:6px 10px;font-size:12px">' + esc(TT('byr_lanjut_upload_btn', 'Lanjutkan Pembayaran & Upload Bukti')) + '</button>' +
+            '<button type="button" class="btn-danger" onclick="mintaKonfirmasiBatal(\'' + esc(oid) + '\')" style="padding:6px 10px;font-size:12px">' + esc(TT('byr_batal_btn', 'Batalkan Pesanan')) + '</button>' +
           '</div>';
         }
       }
