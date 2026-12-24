@@ -819,7 +819,6 @@ button.small{padding:4px 8px;font-size:11.5px;height:26px;border-radius:5px}
 }
 .item:first-child{margin-top:0}
 .item.manual-flag{border-color:#f7b27a;background:#fffaf5}
-.item-title{font-size:12.5px;font-weight:700;color:var(--text)}
 .meta{font-size:11.5px;color:var(--muted);line-height:1.4}
 .meta b{color:var(--text-secondary);font-weight:600}
 .actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:7px}
@@ -1131,6 +1130,131 @@ details.row-menu[open]>summary{
   .cell-store{min-width:140px;max-width:190px}
   .data-table thead th,.data-table tbody td{padding:6px 7px}
 }
+
+/* ADMIN-UI-3: Desktop-only (>=1024px) scale up & 2-column companion layout; mobile/tablet untouched */
+@media(min-width:1024px){
+  body{font-size:14px;line-height:1.45}
+  .top{height:52px}
+  .top-inner{max-width:1440px;padding:0 20px}
+  .brand-mark{width:30px;height:30px;font-size:12px}
+  .brand-title{font-size:15px}
+  .session-label{font-size:12.5px}
+  #pesan{font-size:12.5px;max-width:420px}
+  .wrap{max-width:1440px;padding:10px 20px 12px}
+  #adminWorkspace{gap:10px}
+
+  .kpi-grid{gap:12px}
+  button.kpi{padding:12px 15px;border-radius:10px;gap:4px}
+  .kpi-label{font-size:12.5px}
+  .kpi-val{font-size:26px}
+  .kpi-val.revenue{font-size:18px;gap:8px}
+  .kpi-sub-idr{font-size:14px}
+  .kpi-sub{font-size:12px}
+
+  .tab-bar{min-height:42px;gap:12px}
+  button.tab-btn{font-size:13.5px;padding:10px 15px 9px}
+  .tab-badge{font-size:11px;min-width:20px;height:20px}
+  .tab-count{font-size:12px}
+  .tab-bar-tools{gap:8px}
+  .tab-bar-tools input[type=month]{height:32px;font-size:13px;padding:4px 10px}
+
+  .panel-stage{
+    display:grid;
+    grid-template-columns:minmax(0,2.15fr) minmax(320px,1fr);
+    gap:12px;
+    min-height:0;
+    overflow:hidden;
+    align-items:stretch;
+  }
+  .panel-stage>.tab-panel{min-height:0;overflow:hidden}
+  .panel-stage>.tab-panel.active{grid-column:1;grid-row:1;display:flex;min-height:0;overflow:hidden}
+  .panel-stage>.panel-companion{
+    grid-column:2;
+    grid-row:1;
+    display:flex;
+    flex-direction:column;
+    gap:12px;
+    min-height:0;
+    overflow:hidden;
+  }
+
+  .comp-card{
+    flex:1 1 0;
+    min-height:0;
+    display:flex;
+    flex-direction:column;
+    background:var(--surface);
+    border:1px solid var(--line);
+    border-radius:var(--radius);
+    overflow:hidden;
+  }
+  .comp-head{
+    flex:0 0 auto;
+    width:100%;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:8px;
+    padding:9px 12px;
+    border:none;
+    border-bottom:1px solid var(--line);
+    border-radius:0;
+    background:var(--surface-subtle);
+    color:var(--text);
+    font-size:13px;
+    font-weight:700;
+    text-align:left;
+    cursor:pointer;
+  }
+  .comp-head:hover:not(:disabled){background:#eef2f6;border-color:var(--line)}
+  .comp-head-meta{font-size:11.5px;font-weight:600;color:var(--primary);white-space:nowrap}
+  .comp-scroll{
+    flex:1 1 auto;
+    min-height:0;
+    overflow-y:auto;
+    overflow-x:auto;
+  }
+  .comp-table{font-size:12.5px}
+  .comp-table thead th{font-size:11px;padding:7px 10px}
+  .comp-table tbody td{padding:7px 10px;line-height:1.3}
+  .comp-cell-main{min-width:120px;max-width:210px}
+  .comp-main-text{display:block;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .comp-sub-text{display:block;font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .comp-time{text-align:right}
+  .comp-empty{padding:16px 12px;font-size:12.5px;color:var(--muted);text-align:center}
+
+  .panel-toolbar{padding:9px 12px;gap:8px}
+  .toolbar-search{width:230px;height:33px;padding:5px 11px;font-size:13px}
+  .toolbar-search.wide{width:290px}
+  .seg-group button{height:31px;padding:0 10px;font-size:12.5px}
+  button{font-size:13px;padding:7px 13px}
+  button.small{font-size:12.5px;padding:5px 10px;height:31px;border-radius:6px}
+  details.row-menu>summary{width:31px;height:31px;font-size:16px;border-radius:6px}
+
+  .data-table{font-size:14px}
+  .data-table thead th{font-size:12px;padding:9px 10px;letter-spacing:.01em}
+  .data-table tbody td{padding:9px 10px}
+  .data-table tbody tr td.actions-col{white-space:nowrap}
+  .cell-store{min-width:210px;max-width:380px}
+  .store-name{font-size:14px}
+  .store-code{font-size:12px}
+  .store-addons{font-size:11.5px}
+  .badge{font-size:11px;padding:2px 7px}
+  .store-actions{gap:6px}
+  .meta{font-size:12.5px}
+  .table-empty{font-size:13.5px}
+
+  .reminder-strip{font-size:12.5px;padding:6px 12px}
+  .reminder-inline-list{max-height:170px;overflow-y:auto;padding-right:2px}
+  .reminder-inline-row{padding:6px 10px}
+
+  .omzet-strip{font-size:13px;padding:9px 12px}
+  .omzet-stat span{font-size:12px}
+  .omzet-stat b{font-size:14px}
+  .log-footer{font-size:12.5px;padding:8px 12px}
+  .status-item{font-size:13px;padding:9px 12px}
+  .status-item-val{font-size:12.5px}
+}
 </style>
 </head>
 <body>
@@ -1416,6 +1540,24 @@ details.row-menu[open]>summary{
         </div>
       </section>
 
+      <!-- Kolom Pendamping (khusus layar lebar >=1024px, tersembunyi via hidden di HP/tablet) -->
+      <aside class="panel-companion" id="panelCompanion" aria-label="Ringkasan Cepat" hidden>
+        <section class="comp-card" id="compSlot1">
+          <button type="button" class="comp-head" id="compHead1" onclick="bukaTabPendamping(1)">
+            <span id="compTitle1">Log Aktivitas</span>
+            <span class="comp-head-meta" id="compMeta1">Buka tab &rarr;</span>
+          </button>
+          <div class="comp-scroll" id="compBody1"><div class="comp-empty">Belum login</div></div>
+        </section>
+        <section class="comp-card" id="compSlot2">
+          <button type="button" class="comp-head" id="compHead2" onclick="bukaTabPendamping(2)">
+            <span id="compTitle2">Omzet Bulan Ini</span>
+            <span class="comp-head-meta" id="compMeta2">Buka tab &rarr;</span>
+          </button>
+          <div class="comp-scroll" id="compBody2"><div class="comp-empty">Belum login</div></div>
+        </section>
+      </aside>
+
     </div>
   </div>
 </main>
@@ -1546,6 +1688,15 @@ var _defaultTabApplied = false;
 var currentDetailKode = '';
 var lastOverviewStores = [];
 var lastArchivedStores = [];
+var lastOverviewReminders = [];
+var lastMultiWarungOmset = null;
+var lastBackupStatus = null;
+var lastRequestsPerpanjang = [];
+var lastRequestsAddon = [];
+var lastAiLulusRows = [];
+var lastAiBelumRows = [];
+var lastAiPerluRows = [];
+var _companionTargets = { 1: 'log', 2: 'omzet' };
 var _pendingHapusToko = null;
 var allPaymentLogs = [];
 var showAllLogs = false;
@@ -1654,6 +1805,7 @@ function pilihTab(tabName, opts){
   if(kpiPem && kpiPem.classList) kpiPem.classList.toggle('is-active-kpi', next === 'omzet');
   if(kpiBk && kpiBk.classList) kpiBk.classList.toggle('is-active-kpi', next === 'backup');
   closeAllRowMenus();
+  renderCompanionPanel();
 }
 
 function bukaTabDariKpi(target){
@@ -1864,6 +2016,14 @@ async function logout(){
   adminToken = '';
   lastOverviewStores = [];
   lastArchivedStores = [];
+  lastOverviewReminders = [];
+  lastMultiWarungOmset = null;
+  lastBackupStatus = null;
+  lastRequestsPerpanjang = [];
+  lastRequestsAddon = [];
+  lastAiLulusRows = [];
+  lastAiBelumRows = [];
+  lastAiPerluRows = [];
   _pendingHapusToko = null;
   _userPickedTab = false;
   _defaultTabApplied = false;
@@ -1871,6 +2031,7 @@ async function logout(){
   allPaymentLogs = [];
   showAllLogs = false;
   currentDetailKode = '';
+  renderCompanionPanel();
   tutupDetailToko();
   tutupModalBukti();
   tutupModalHapusToko();
@@ -2206,11 +2367,117 @@ async function loadOverview(){
     }
   }
 
-  // Simpan daftar toko & toko terarsip (urutan server tetap)
+  // Simpan daftar toko, toko terarsip, dan pengingat (urutan server tetap)
   lastOverviewStores = Array.isArray(res.data.stores) ? res.data.stores : [];
   lastArchivedStores = Array.isArray(res.data.archived_stores) ? res.data.archived_stores : [];
+  lastOverviewReminders = remRows;
   renderDaftarToko();
   renderTokoTerarsip();
+  renderCompanionPanel();
+}
+
+function bukaTabPendamping(slot){
+  var target = _companionTargets[slot];
+  if(target === 'mau_habis'){
+    bukaTabDariKpi('mau_habis');
+    return;
+  }
+  if(target) pilihTab(target);
+}
+
+function renderCompanionLogsHtml(){
+  if(!adminToken && !allPaymentLogs.length) return '<div class="comp-empty">Belum login</div>';
+  if(!allPaymentLogs.length) return '<div class="comp-empty">Belum ada log aktivitas.</div>';
+  var top8 = allPaymentLogs.slice(0, 8);
+  var rowsHtml = top8.map(function(l){
+    var w = fmtWaktu(l.waktu || (l.detail_obj && l.detail_obj.waktu) || l.created_at);
+    var jam = w && w.length >= 16 ? w.slice(5, 16) : w;
+    var toko = l.nama_warung || l.kode_warung || '-';
+    return '<tr>' +
+      '<td class="comp-cell-main">' +
+        '<span class="comp-main-text">' + esc(formatAksiLabel(l.aksi)) + '</span>' +
+        '<span class="comp-sub-text">' + esc(toko) + (l.kode_warung && l.nama_warung ? ' · ' + esc(l.kode_warung) : '') + '</span>' +
+      '</td>' +
+      '<td class="nowrap mono meta tnum comp-time">' + esc(jam) + '</td>' +
+    '</tr>';
+  }).join('');
+  return '<table class="data-table comp-table">' +
+    '<thead><tr><th>Aksi / Toko</th><th class="num">Waktu</th></tr></thead>' +
+    '<tbody>' + rowsHtml + '</tbody>' +
+  '</table>';
+}
+
+function renderCompanionOmzetHtml(){
+  if(!lastMultiWarungOmset){
+    return '<div class="comp-empty">' + (adminToken ? 'Memuat omzet...' : 'Belum login') + '</div>';
+  }
+  var rows = Array.isArray(lastMultiWarungOmset.warungs) ? lastMultiWarungOmset.warungs : [];
+  if(!rows.length) return '<div class="comp-empty">Belum ada data omzet.</div>';
+  var rowsHtml = rows.map(function(w){
+    return '<tr>' +
+      '<td class="comp-cell-main">' +
+        '<span class="comp-main-text">' + esc(w.nama_warung || 'Tanpa Nama') + '</span>' +
+        '<span class="comp-sub-text mono">' + esc(w.kode_warung || '') + (w.aktif ? '' : ' · MATI') + '</span>' +
+      '</td>' +
+      '<td class="num tnum">' + esc(fmtAngkaAdmin(w.omsetBulanIni)) + '</td>' +
+    '</tr>';
+  }).join('');
+  return '<table class="data-table comp-table">' +
+    '<thead><tr><th>Toko</th><th class="num">Bulan Ini</th></tr></thead>' +
+    '<tbody>' + rowsHtml + '</tbody>' +
+  '</table>';
+}
+
+function renderCompanionMauHabisHtml(){
+  if(!adminToken && !lastOverviewReminders.length) return '<div class="comp-empty">Belum login</div>';
+  if(!lastOverviewReminders.length) return '<div class="comp-empty">Tidak ada toko mau habis (7 hari).</div>';
+  var rowsHtml = lastOverviewReminders.map(function(r){
+    return '<tr class="clickable" data-open-store="' + esc(r.kode_warung) + '">' +
+      '<td class="comp-cell-main">' +
+        '<span class="comp-main-text">' + esc(r.nama_warung || 'Tanpa Nama') + '</span>' +
+        '<span class="comp-sub-text mono">' + esc(r.kode_warung) + '</span>' +
+      '</td>' +
+      '<td class="num nowrap">' + badgeReminder(r.reminder_level, r.sisa_hari) + '</td>' +
+    '</tr>';
+  }).join('');
+  return '<table class="data-table comp-table">' +
+    '<thead><tr><th>Toko</th><th class="num">Sisa</th></tr></thead>' +
+    '<tbody>' + rowsHtml + '</tbody>' +
+  '</table>';
+}
+
+function renderCompanionPanel(){
+  var t1 = document.getElementById('compTitle1');
+  var m1 = document.getElementById('compMeta1');
+  var b1 = document.getElementById('compBody1');
+  var t2 = document.getElementById('compTitle2');
+  var m2 = document.getElementById('compMeta2');
+  var b2 = document.getElementById('compBody2');
+  if(!t1 || !b1 || !t2 || !b2) return;
+
+  var omsetTotalTxt = lastMultiWarungOmset ? fmtAngkaAdmin(lastMultiWarungOmset.totalGabunganBulanIni) : '';
+  var logCountTxt = allPaymentLogs.length ? (Math.min(8, allPaymentLogs.length) + ' / ' + allPaymentLogs.length) : '';
+  var remCountTxt = lastOverviewReminders.length ? (lastOverviewReminders.length + ' toko') : '0';
+
+  var cfg1, cfg2;
+  if(activeTab === 'log'){
+    cfg1 = { target: 'omzet', title: 'Omzet Bulan Ini', meta: (omsetTotalTxt ? omsetTotalTxt + ' · ' : '') + 'Lihat \u2192', html: renderCompanionOmzetHtml() };
+    cfg2 = { target: 'mau_habis', title: 'Toko Mau Habis', meta: remCountTxt + ' · Lihat \u2192', html: renderCompanionMauHabisHtml() };
+  } else if(activeTab === 'omzet'){
+    cfg1 = { target: 'log', title: 'Log Aktivitas (8 terbaru)', meta: (logCountTxt ? logCountTxt + ' · ' : '') + 'Lihat \u2192', html: renderCompanionLogsHtml() };
+    cfg2 = { target: 'mau_habis', title: 'Toko Mau Habis', meta: remCountTxt + ' · Lihat \u2192', html: renderCompanionMauHabisHtml() };
+  } else {
+    cfg1 = { target: 'log', title: 'Log Aktivitas (8 terbaru)', meta: (logCountTxt ? logCountTxt + ' · ' : '') + 'Lihat \u2192', html: renderCompanionLogsHtml() };
+    cfg2 = { target: 'omzet', title: 'Omzet Bulan Ini', meta: (omsetTotalTxt ? omsetTotalTxt + ' · ' : '') + 'Lihat \u2192', html: renderCompanionOmzetHtml() };
+  }
+  _companionTargets[1] = cfg1.target;
+  _companionTargets[2] = cfg2.target;
+  t1.textContent = cfg1.title;
+  if(m1) m1.textContent = cfg1.meta;
+  b1.innerHTML = cfg1.html;
+  t2.textContent = cfg2.title;
+  if(m2) m2.textContent = cfg2.meta;
+  b2.innerHTML = cfg2.html;
 }
 
 /* Global listeners for overflow-safe row menus */
@@ -2238,8 +2505,23 @@ if(typeof document !== 'undefined' && document.addEventListener){
       tutupKonfirmasiNegaraAdmin();
     }
   });
+  document.addEventListener('scroll', function(e){
+    var t = e && e.target;
+    if(t && t.closest && t.closest('details.row-menu')) return;
+    closeAllRowMenus();
+  }, true);
+}
+if(typeof window !== 'undefined' && window.addEventListener){
+  window.addEventListener('resize', function(){ closeAllRowMenus(); });
 }
 
+var _elPanelCompanion = document.getElementById('panelCompanion');
+if(_elPanelCompanion && _elPanelCompanion.addEventListener){
+  _elPanelCompanion.addEventListener('click', function(e){
+    var el = e.target && e.target.closest ? e.target.closest('[data-open-store]') : null;
+    if(el) bukaDetailToko(el.getAttribute('data-open-store'));
+  });
+}
 var _elReminders = document.getElementById('listReminders');
 if(_elReminders && _elReminders.addEventListener){
   _elReminders.addEventListener('click', function(e){
@@ -2522,11 +2804,15 @@ async function loadMultiWarungOmset(){
   try{
     var r = await adminGet('/api/admin/multi-warung/omset');
     if(!r.ok || !r.data || !r.data.ok){
+      lastMultiWarungOmset = null;
       sumEl.innerHTML = '<span class="meta">' + esc((r.data && r.data.error) || ('Gagal memuat (' + r.status + ')')) + '</span>';
       listEl.innerHTML = '';
+      renderCompanionPanel();
       return;
     }
     var d = r.data;
+    lastMultiWarungOmset = d;
+    renderCompanionPanel();
     sumEl.innerHTML =
       '<div class="omzet-stat"><span>Bulan Ini (' + esc(d.bulanIni) + ')</span><b>' + esc(fmtAngkaAdmin(d.totalGabunganBulanIni)) + '</b></div>' +
       '<div class="omzet-stat"><span>Bulan Lalu (' + esc(d.bulanLalu) + ')</span><b>' + esc(fmtAngkaAdmin(d.totalGabunganBulanLalu)) + '</b></div>' +
@@ -2676,6 +2962,10 @@ async function loadAiReviewColumns(){
       .concat((rPerluPerp.ok && rPerluPerp.data && rPerluPerp.data.rows) || [])
       .concat((rPerluAdd.ok && rPerluAdd.data && rPerluAdd.data.rows) || [])
       .sort(function(a, b){ return String(b.dikirim_bukti_pada || b.updated_at || '').localeCompare(String(a.dikirim_bukti_pada || a.updated_at || '')); });
+
+    lastAiLulusRows = lulusRows;
+    lastAiBelumRows = belumRows;
+    lastAiPerluRows = perluRows;
 
     if(elBadgeBelum) elBadgeBelum.textContent = belumRows.length + ' perlu cek';
     if(elCountPerlu) elCountPerlu.textContent = String(perluRows.length);
@@ -2905,6 +3195,7 @@ async function loadList(){
   var countEl = document.getElementById('countVerifPerpanjang');
   if(!res.ok){ document.getElementById('list').innerHTML = 'Gagal load. Status: ' + esc(res.status); setSectionState('panelVerifPerpanjang', 1, 3, 22); return; }
   var rows = res.data.rows || [];
+  lastRequestsPerpanjang = rows;
   if(countEl) countEl.textContent = String(rows.length);
   setSectionState('panelVerifPerpanjang', rows.length, 3, 22);
   if(!rows.length){ document.getElementById('list').innerHTML = '<span class="meta">Tidak ada yang menunggu.</span>'; return; }
@@ -3049,6 +3340,7 @@ async function loadAddonRequests(){
   var res = await adminGet(url);
   if(!res.ok){ el.innerHTML = 'Gagal load. Status: ' + esc(res.status); setSectionState('panelVerifAddon', 1, 4, 23); return; }
   var rows = res.data.rows || [];
+  lastRequestsAddon = rows;
   if(countEl) countEl.textContent = String(rows.length);
   setSectionState('panelVerifAddon', rows.length, 4, 23);
   if(!rows.length){ el.innerHTML = '<span class="meta">Tidak ada yang menunggu.</span>'; return; }
@@ -3231,10 +3523,12 @@ async function loadBackupStatus(){
   try{
     var r = await adminGet('/api/admin/backup/status');
     if(!r.ok || !r.data || !r.data.ok){
+      lastBackupStatus = null;
       updateBackupKpi('BACKUP_FAIL', '');
       bodyEl.innerHTML = '<div class="mismatch-warn">' + esc((r.data && r.data.error) || ('Gagal memuat status backup (' + r.status + ')')) + '</div>';
       return;
     }
+    lastBackupStatus = r.data;
     var lb = r.data.lastBackup || {};
     var sec = r.data.secretsConfigured || {};
     var cnt = lb.counts || {};
@@ -3427,6 +3721,7 @@ async function loadPaymentLogs(){
   if(!res.ok){ el.innerHTML = '<div class="table-empty">Gagal load log. Status: ' + esc(res.status) + '</div>'; return; }
   allPaymentLogs = Array.isArray(res.data.rows) ? res.data.rows : [];
   renderPaymentLogs();
+  renderCompanionPanel();
 }
 
 var _pendingBuatLisensiAdmin = null;
