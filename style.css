@@ -1429,8 +1429,8 @@ body.store-page{padding-bottom:84px}
   .status-strip-info #statusRealtime{flex-shrink:0;font-size:10.5px}
   .status-strip-actions{gap:4px;flex-shrink:0;margin-left:0}
   .status-strip-actions button{
-    min-height:32px!important;
-    padding:4px 8px!important;
+    min-height:40px!important;
+    padding:6px 10px!important;
     font-size:11px!important;
     white-space:nowrap;
   }
@@ -1907,7 +1907,8 @@ body.billing-page{
   .kasir-tables-grid{gap:6px}
   .meja-kasir{padding:8px 10px}
   .meja-compact-head{gap:3px}
-  .meja-compact-pay{min-height:30px;padding:4px 10px;font-size:12px}
+  .meja-compact-pay{min-height:40px;padding:8px 12px;font-size:12px}
+  #pilihBayarArea button,#pilihKasirArea button{min-height:40px}
 }
 .meja-kasir:hover{
   border-color:#cbd5e1;
@@ -2069,13 +2070,13 @@ body.kasir-detail-open{overflow:hidden}
   #colPelayanMenu>.card h2:first-child{margin-top:0!important}
   #pilihPelayanArea,#pilihTipeArea,#listMejaBtn{gap:5px}
   #pilihPelayanArea button,#pilihTipeArea button,#listMejaBtn button{
-    min-height:32px;
-    padding:4px 9px;
+    min-height:40px;
+    padding:6px 11px;
     font-size:11.5px;
   }
   .pelayan-filter-bar{gap:5px;margin-bottom:6px}
   .pelayan-filter-bar input[type="search"]{min-height:34px;padding:5px 9px;font-size:12.5px}
-  .pelayan-filter-bar .store-chip{min-height:30px;padding:3px 9px;font-size:11.5px}
+  .pelayan-filter-bar .store-chip{min-height:40px;padding:6px 12px;font-size:11.5px}
   .pelayan-menu-grid{
     grid-template-columns:repeat(2,minmax(0,1fr));
     gap:6px;
@@ -2114,8 +2115,8 @@ body.kasir-detail-open{overflow:hidden}
   }
   .menu-action-wrap button{
     flex:1;
-    min-height:30px;
-    padding:3px 6px;
+    min-height:40px;
+    padding:6px 8px;
     font-size:11.5px;
   }
   .menu-cart-qty{min-width:19px;height:19px;font-size:10px}
@@ -2137,4 +2138,23 @@ body.kasir-detail-open{overflow:hidden}
   text-align:center;
 }
 .kds-empty-box b{display:block;font-size:14.5px;color:var(--ink)}
+
+/* Bos compact history/action buttons: keep laptop sizes, >=40px touch target on HP */
+.bos-btn-24{min-height:24px}
+.bos-btn-26{min-height:26px}
+.bos-btn-28{min-height:28px}
+.bos-btn-30{min-height:30px}
+.bos-btn-32{min-height:32px}
+.bos-btn-34{min-height:34px}
+.bos-btn-36{min-height:36px}
+@media(max-width:719px){
+  .bos-btn-24,
+  .bos-btn-26,
+  .bos-btn-28,
+  .bos-btn-30,
+  .bos-btn-32,
+  .bos-btn-34,
+  .bos-btn-36{min-height:40px}
+}
+
 

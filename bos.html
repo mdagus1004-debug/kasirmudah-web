@@ -403,8 +403,8 @@
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">
               <h2 style="margin:0" data-i18n="absen_judul">Absensi Staf</h2>
               <div style="display:flex;gap:6px;flex-wrap:wrap">
-                <button type="button" class="btn-primary no-print" style="min-height:30px;padding:4px 10px;font-size:12px" onclick="bukaModalJadwal()" data-i18n="absen_atur_jadwal">Atur Jadwal</button>
-                <button type="button" class="btn-ghost no-print" style="min-height:30px;padding:4px 10px;font-size:12px" onclick="muatAbsensiBos()" data-i18n="refresh">Refresh</button>
+                <button type="button" class="btn-primary no-print bos-btn-30" style="padding:4px 10px;font-size:12px" onclick="bukaModalJadwal()" data-i18n="absen_atur_jadwal">Atur Jadwal</button>
+                <button type="button" class="btn-ghost no-print bos-btn-30" style="padding:4px 10px;font-size:12px" onclick="muatAbsensiBos()" data-i18n="refresh">Refresh</button>
               </div>
             </div>
             <p id="absensiBosSummary" class="muted" style="margin:0 0 8px">-</p>
@@ -426,8 +426,8 @@
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">
               <h2 style="margin:0" data-i18n="komisi_judul">Komisi Staf</h2>
               <div style="display:flex;gap:6px;flex-wrap:wrap">
-                <button type="button" class="btn-primary no-print" style="min-height:30px;padding:4px 10px;font-size:12px" onclick="bukaModalKomisi()" data-i18n="komisi_atur_btn">Atur Komisi</button>
-                <button type="button" class="btn-ghost no-print" style="min-height:30px;padding:4px 10px;font-size:12px" onclick="muatKomisiBos()" data-i18n="refresh">Refresh</button>
+                <button type="button" class="btn-primary no-print bos-btn-30" style="padding:4px 10px;font-size:12px" onclick="bukaModalKomisi()" data-i18n="komisi_atur_btn">Atur Komisi</button>
+                <button type="button" class="btn-ghost no-print bos-btn-30" style="padding:4px 10px;font-size:12px" onclick="muatKomisiBos()" data-i18n="refresh">Refresh</button>
               </div>
             </div>
             <p id="komisiBosSummary" class="muted" style="margin:0 0 8px">-</p>
@@ -464,7 +464,7 @@
             <div id="myinvoisSubmissionsWrap" class="hidden" style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line-soft)">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px">
                 <b id="einvoiceSubmissionsTitle" style="font-size:13px"></b>
-                <button type="button" class="btn-ghost no-print" style="min-height:28px;padding:2px 8px;font-size:11.5px" onclick="muatMyInvoisSubmissionsBos()" data-i18n="refresh">Refresh</button>
+                <button type="button" class="btn-ghost no-print bos-btn-28" style="padding:2px 8px;font-size:11.5px" onclick="muatMyInvoisSubmissionsBos()" data-i18n="refresh">Refresh</button>
               </div>
               <div id="myinvoisSubmissionsList"></div>
             </div>
@@ -757,7 +757,7 @@
 
     <div id="bosLog" class="hidden">
       <div class="card">
-        <h2><span id="txtLogAktivitas" data-i18n="log_aktivitas">Log Aktivitas</span> <button class="btn-primary" style="min-height:36px;padding:6px 12px;font-size:12.5px" onclick="loadLogs()" id="btnRefreshLog" data-i18n="refresh">Refresh Log</button></h2>
+        <h2><span id="txtLogAktivitas" data-i18n="log_aktivitas">Log Aktivitas</span> <button class="btn-primary bos-btn-36" style="padding:6px 12px;font-size:12.5px" onclick="loadLogs()" id="btnRefreshLog" data-i18n="refresh">Refresh Log</button></h2>
         <p class="muted" data-i18n="laporan_tidak_hapus" style="margin:0 0 8px">Tidak bisa dihapus.</p>
         <div id="listLog"></div>
       </div>

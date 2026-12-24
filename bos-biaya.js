@@ -22,7 +22,7 @@ function renderBiayaListBos(){
     let isBatal = b.status === 'batal';
     let badgeBatal = isBatal ? ` <span class="tag status-badge-err" style="font-size:10px">${esc(TT('biaya_status_batal', 'Batal'))}</span>` : '';
     let btnBatal = !isBatal
-      ? `<button type="button" class="btn-ghost no-print" style="min-height:26px;padding:2px 8px;font-size:11.5px" onclick="bukaModalBatalBiaya('${esc(b.id)}')">${esc(TT('biaya_batal_btn', 'Batalkan'))}</button>`
+      ? `<button type="button" class="btn-ghost no-print bos-btn-26" style="padding:2px 8px;font-size:11.5px" onclick="bukaModalBatalBiaya('${esc(b.id)}')">${esc(TT('biaya_batal_btn', 'Batalkan'))}</button>`
       : '';
     return `<div class="list-item" style="justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap${isBatal ? ';opacity:0.65' : ''}">
       <div style="min-width:0;flex:1">

@@ -260,10 +260,10 @@ async function muatMutasiAkunBos(){
       let amtCls = isBatal ? 'muted' : (isMasuk ? 'text-success' : 'text-danger');
       let batalBadge = isBatal ? ` <span class="tag status-badge-err" style="font-size:10px">${esc(TT('akun_mutasi_batal_badge', 'Batal'))}</span>` : '';
       let trfBtn = (!isBatal && m.jenis === 'transfer' && m.transfer_grup_id)
-        ? `<button type="button" class="btn-ghost" style="min-height:26px;padding:2px 8px;font-size:11.5px;margin-top:4px" onclick="bukaBoxBatalTransfer('${esc(m.transfer_grup_id)}')">${esc(TT('akun_trf_batal_btn', 'Batal Transfer'))}</button>
+        ? `<button type="button" class="btn-ghost bos-btn-26" style="padding:2px 8px;font-size:11.5px;margin-top:4px" onclick="bukaBoxBatalTransfer('${esc(m.transfer_grup_id)}')">${esc(TT('akun_trf_batal_btn', 'Batal Transfer'))}</button>
            <div id="trfBatalBox_${esc(m.transfer_grup_id)}" style="display:none;margin-top:6px;gap:6px;flex-wrap:wrap;align-items:center">
              <input id="trfBatalAlasan_${esc(m.transfer_grup_id)}" placeholder="${esc(TT('pmb_batal_alasan_ph', 'Tulis alasan pembatalan'))}" style="flex:1;min-width:140px;font-size:12px">
-             <button type="button" class="btn-primary" style="min-height:28px;padding:3px 10px;font-size:11.5px" onclick="batalTransferAkunBos('${esc(m.transfer_grup_id)}', this)">${esc(TT('akun_trf_batal_btn', 'Batal Transfer'))}</button>
+             <button type="button" class="btn-primary bos-btn-28" style="padding:3px 10px;font-size:11.5px" onclick="batalTransferAkunBos('${esc(m.transfer_grup_id)}', this)">${esc(TT('akun_trf_batal_btn', 'Batal Transfer'))}</button>
              <small id="trfBatalErr_${esc(m.transfer_grup_id)}" class="text-danger" style="width:100%"></small>
            </div>`
         : '';

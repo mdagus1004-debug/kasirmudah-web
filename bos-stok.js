@@ -188,7 +188,7 @@ function renderRuangStok(){
       histHtml = `<div class="stok-riwayat-inline" id="stokMenuHist_${esc(m.id)}">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
           <small style="font-weight:700">${esc(TT('riwayat_menu_stok', 'Riwayat Menu'))}: ${esc(m.nama)}</small>
-          <button type="button" class="btn-ghost" style="min-height:28px;padding:2px 8px;font-size:11.5px" onclick="toggleRiwayatMenuStok('${esc(m.id)}')">${esc(TT('tutup', 'Tutup'))}</button>
+          <button type="button" class="btn-ghost bos-btn-28" style="padding:2px 8px;font-size:11.5px" onclick="toggleRiwayatMenuStok('${esc(m.id)}')">${esc(TT('tutup', 'Tutup'))}</button>
         </div>
         ${cached === undefined ? '<p class="muted" style="margin:4px 0">' + esc(TT('loading', 'Memuat...')) + '</p>' : renderBarisRiwayatStokHtml(cached, false, false)}
       </div>`;
@@ -256,7 +256,7 @@ function renderDaftarBahan(){
       histHtml = `<div class="stok-riwayat-inline" id="stokBahanHist_${esc(b.id)}">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
           <small style="font-weight:700">${esc(TT('riwayat_bahan_stok', 'Riwayat Bahan'))}: ${esc(b.nama)}</small>
-          <button type="button" class="btn-ghost" style="min-height:28px;padding:2px 8px;font-size:11.5px" onclick="toggleRiwayatBahanStok('${esc(b.id)}')">${esc(TT('tutup', 'Tutup'))}</button>
+          <button type="button" class="btn-ghost bos-btn-28" style="padding:2px 8px;font-size:11.5px" onclick="toggleRiwayatBahanStok('${esc(b.id)}')">${esc(TT('tutup', 'Tutup'))}</button>
         </div>
         ${cached === undefined ? '<p class="muted" style="margin:4px 0">' + esc(TT('loading', 'Memuat...')) + '</p>' : renderBarisRiwayatStokHtml(cached, true, true)}
       </div>`;

@@ -56,7 +56,7 @@ function renderAbsensiBos(data){
             <b>${esc(r.nama_staf)}</b> <span class="tag status-badge-err" style="font-size:10px">${esc(TT('absen_belum_pulang','Belum Pulang'))}</span>${Number(r.telat_menit) > 0 ? ' <span class="tag status-badge-err" style="font-size:10px">' + esc(TT('absen_telat_cap','Telat')) + ' ' + Math.round(Number(r.telat_menit)) + ' ' + esc(TT('absen_mnt','mnt')) + '</span>' : ''}<br>
             <small class="muted">${esc(r.tanggal)} • ${esc(TT('absen_masuk_lbl','Masuk'))} ${esc(formatJamAbsenBos(r.jam_masuk, tz))}${r.jadwal_masuk ? ' (' + esc(TT('absen_jadwal_lbl','Jadwal')) + ' ' + esc(r.jadwal_masuk) + (r.jadwal_pulang ? '–' + esc(r.jadwal_pulang) : '') + ')' : ''}</small>
           </div>
-          <button type="button" class="btn-primary no-print" style="min-height:30px;padding:4px 10px;font-size:12px" onclick="bukaKoreksiAbsen('${esc(r.id)}')">${esc(TT('absen_betulkan_btn','Betulkan Jam Pulang'))}</button>
+          <button type="button" class="btn-primary no-print bos-btn-30" style="padding:4px 10px;font-size:12px" onclick="bukaKoreksiAbsen('${esc(r.id)}')">${esc(TT('absen_betulkan_btn','Betulkan Jam Pulang'))}</button>
         </div>
       `).join('');
     }else{
@@ -95,7 +95,7 @@ function renderAbsensiBos(data){
             <small class="muted num">${esc(r.tanggal)} • ${esc(formatJamAbsenBos(r.jam_masuk, tz))} – ${esc(pulangTxt)}${r.belum_pulang ? '' : ' • ' + esc(formatDurasiAbsenBos(r.durasi_menit))}${jadwalTxt}</small>
             ${r.catatan ? '<br><small class="muted">📝 ' + esc(r.catatan) + '</small>' : ''}
           </div>
-          <button type="button" class="btn-ghost no-print" style="min-height:28px;padding:3px 9px;font-size:11.5px" onclick="bukaKoreksiAbsen('${esc(r.id)}')">${esc(TT('absen_edit_pulang','Edit Pulang'))}</button>
+          <button type="button" class="btn-ghost no-print bos-btn-28" style="padding:3px 9px;font-size:11.5px" onclick="bukaKoreksiAbsen('${esc(r.id)}')">${esc(TT('absen_edit_pulang','Edit Pulang'))}</button>
         </div>
       `;
     }).join('') : '<p class="muted" style="margin:0">' + TT('belum_ada','Belum ada.') + '</p>';
@@ -403,7 +403,7 @@ function renderKomisiModalRows(){
       <div style="display:flex;align-items:center;gap:6px">
         <input type="number" min="0" max="100" step="0.01" id="inKomisi_${esc(s.staf_id)}" value="${esc(String(Number(s.komisi_persen) || 0))}" style="width:84px;min-height:34px;padding:4px 8px;margin:0;text-align:right">
         <span class="muted" style="font-weight:700">%</span>
-        <button type="button" class="btn-primary" style="min-height:34px;padding:4px 10px;font-size:12px" onclick="simpanKomisiStaf('${esc(s.staf_id)}', this)">${esc(TT('simpan','Simpan'))}</button>
+        <button type="button" class="btn-primary bos-btn-34" style="padding:4px 10px;font-size:12px" onclick="simpanKomisiStaf('${esc(s.staf_id)}', this)">${esc(TT('simpan','Simpan'))}</button>
       </div>
     </div>
   `).join('');

@@ -187,7 +187,7 @@ function renderPembelianBos(){
             let jTxt = typeof FM === 'function' ? FM(b.jumlah) : b.jumlah;
             return `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;${bBatal ? 'opacity:0.65;text-decoration:line-through;' : ''}">
               <span>${esc(b.tanggal || '')} • ${esc(_labelMetodeBayar(b.metode))} • <b class="mono">${esc(jTxt)}</b>${b.catatan ? ' • ' + esc(b.catatan) : ''}${bBatal ? ' (' + esc(TT('pmb_bayar_status_batal', 'Dibatalkan')) + (b.alasan_batal ? ': ' + esc(b.alasan_batal) : '') + ')' : ''}</span>
-              ${bBatal ? '' : `<button type="button" class="btn-ghost" style="min-height:28px;padding:2px 8px;font-size:11px" onclick="bukaModalBatalBayar('${esc(b.id)}', '${esc(n.id)}')">${esc(TT('pmb_bayar_batal_btn', 'Batal Bayar'))}</button>`}
+              ${bBatal ? '' : `<button type="button" class="btn-ghost bos-btn-28" style="padding:2px 8px;font-size:11px" onclick="bukaModalBatalBayar('${esc(b.id)}', '${esc(n.id)}')">${esc(TT('pmb_bayar_batal_btn', 'Batal Bayar'))}</button>`}
             </div>`;
           }).join('')}</div>
         </div>`
@@ -197,11 +197,11 @@ function renderPembelianBos(){
       : '';
     let hasActivePay = (Number(n.jumlah_bayar_aktif) || 0) > 0;
     let btnBayar = (!isBatal && (Number(n.sisa_sen) || 0) > 0)
-      ? `<button type="button" class="btn-primary" style="min-height:32px;padding:4px 10px;font-size:12px" onclick="bukaModalBayarHutang('${esc(n.id)}')">${esc(TT('htg_bayar_btn', 'Bayar'))}</button>`
+      ? `<button type="button" class="btn-primary bos-btn-32" style="padding:4px 10px;font-size:12px" onclick="bukaModalBayarHutang('${esc(n.id)}')">${esc(TT('htg_bayar_btn', 'Bayar'))}</button>`
       : '';
     let btnBatal = isBatal ? '' : (hasActivePay
-      ? `<button type="button" class="btn-danger" disabled title="${esc(TT('pmb_err_batal_ada_bayar', 'Batalkan semua pembayaran dulu sebelum membatalkan nota ini.'))}" style="min-height:32px;padding:4px 10px;font-size:12px;opacity:0.5;cursor:not-allowed">${esc(TT('pmb_batal_btn', 'Batalkan'))}</button>`
-      : `<button type="button" class="btn-danger" style="min-height:32px;padding:4px 10px;font-size:12px" onclick="bukaModalBatalPembelian('${esc(n.id)}')">${esc(TT('pmb_batal_btn', 'Batalkan'))}</button>`);
+      ? `<button type="button" class="btn-danger bos-btn-32" disabled title="${esc(TT('pmb_err_batal_ada_bayar', 'Batalkan semua pembayaran dulu sebelum membatalkan nota ini.'))}" style="padding:4px 10px;font-size:12px;opacity:0.5;cursor:not-allowed">${esc(TT('pmb_batal_btn', 'Batalkan'))}</button>`
+      : `<button type="button" class="btn-danger bos-btn-32" style="padding:4px 10px;font-size:12px" onclick="bukaModalBatalPembelian('${esc(n.id)}')">${esc(TT('pmb_batal_btn', 'Batalkan'))}</button>`);
     let borderStyle = (!isBatal && n.lewat_jatuh_tempo) ? 'border-left:3px solid var(--danger, #dc2626);' : '';
     return `<div class="list-item" style="display:block;${borderStyle}${isBatal ? 'opacity:0.75;' : ''}">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap">
@@ -515,7 +515,7 @@ function renderHutangSupplierBos(){
             ${n.jatuh_tempo ? ' • ' + esc(TT('htg_jatuh_tempo_terdekat_lbl', 'Jatuh Tempo')) + ': ' + esc(n.jatuh_tempo) : ''}
           </small>
         </div>
-        <button type="button" class="btn-primary" style="min-height:30px;padding:4px 10px;font-size:12px" onclick="bukaModalBayarHutang('${esc(n.id)}')">${esc(TT('htg_bayar_btn', 'Bayar'))}</button>
+        <button type="button" class="btn-primary bos-btn-30" style="padding:4px 10px;font-size:12px" onclick="bukaModalBayarHutang('${esc(n.id)}')">${esc(TT('htg_bayar_btn', 'Bayar'))}</button>
       </div>`;
     }).join('');
     return `<div class="list-item" style="display:block;${overdueStyle}">

@@ -326,7 +326,7 @@ function renderMyInvoisSubmissionsBos(rows){
     let uuidLine = s.uuid ? `<div class="muted num" style="font-size:11px">UUID: ${esc(s.uuid)}${s.submission_uid ? (' • UID: ' + esc(s.submission_uid)) : ''}${linkHtml}</div>` : '';
     let errLine = (st === 'failed' && s.error_message) ? `<div style="font-size:11px;color:#b91c1c;margin-top:2px">${esc(s.error_message)}</div>` : '';
     let retryBtn = st === 'failed'
-      ? `<button type="button" class="btn-ghost no-print" style="min-height:26px;padding:2px 8px;font-size:11px" onclick="kirimMyInvoisBos(${esc(JSON.stringify(String(s.no_struk || '')))}, this)">${esc(TT('einv_myinvois_kirim_ulang_btn', 'Kirim Ulang'))}</button>`
+      ? `<button type="button" class="btn-ghost no-print bos-btn-26" style="padding:2px 8px;font-size:11px" onclick="kirimMyInvoisBos(${esc(JSON.stringify(String(s.no_struk || '')))}, this)">${esc(TT('einv_myinvois_kirim_ulang_btn', 'Kirim Ulang'))}</button>`
       : '';
     return `<div class="list-item" style="justify-content:space-between;align-items:flex-start;padding:6px 8px;gap:8px">
       <div style="min-width:0">
@@ -421,7 +421,7 @@ function _renderEinvoiceReceiptListHtml(items, emptyText, isSeparated){
         badges += ` <span class="tag" style="font-size:10px;background:${bg};color:${fg}">${esc(stLbl)}</span>`;
         if(st === 'failed'){
           let errPart = sub.error_message ? `<span style="color:#b91c1c;font-size:11px"> • ${esc(sub.error_message)}</span>` : '';
-          myinvoisHtml = `<div style="margin-top:3px"><button type="button" class="btn-ghost no-print" style="min-height:24px;padding:1px 8px;font-size:11px" onclick="kirimMyInvoisBos(${esc(JSON.stringify(String(r.no_struk)))}, this)">${esc(TT('einv_myinvois_kirim_ulang_btn', 'Kirim Ulang'))}</button>${errPart}</div>`;
+          myinvoisHtml = `<div style="margin-top:3px"><button type="button" class="btn-ghost no-print bos-btn-24" style="padding:1px 8px;font-size:11px" onclick="kirimMyInvoisBos(${esc(JSON.stringify(String(r.no_struk)))}, this)">${esc(TT('einv_myinvois_kirim_ulang_btn', 'Kirim Ulang'))}</button>${errPart}</div>`;
         }else if(sub.uuid){
           let linkPart = _isSafeHttpUrl(sub.validation_url)
             ? ` • <a href="${escAttr(sub.validation_url)}" target="_blank" rel="noopener noreferrer" style="text-decoration:underline">${esc(TT('einv_myinvois_lihat_validasi', 'Tautan Validasi'))}</a>`
@@ -429,7 +429,7 @@ function _renderEinvoiceReceiptListHtml(items, emptyText, isSeparated){
           myinvoisHtml = `<div class="muted num" style="font-size:10.5px;margin-top:2px">UUID: ${esc(sub.uuid)}${linkPart}</div>`;
         }
       }else{
-        myinvoisHtml = `<div style="margin-top:3px"><button type="button" class="btn-ghost no-print" style="min-height:24px;padding:1px 8px;font-size:11px" onclick="kirimMyInvoisBos(${esc(JSON.stringify(String(r.no_struk)))}, this)">${esc(TT('einv_myinvois_kirim_btn', 'Kirim MyInvois'))}</button></div>`;
+        myinvoisHtml = `<div style="margin-top:3px"><button type="button" class="btn-ghost no-print bos-btn-24" style="padding:1px 8px;font-size:11px" onclick="kirimMyInvoisBos(${esc(JSON.stringify(String(r.no_struk)))}, this)">${esc(TT('einv_myinvois_kirim_btn', 'Kirim MyInvois'))}</button></div>`;
       }
     }
     let pembeliLine = '';
