@@ -4370,7 +4370,49 @@ function renderRingkasanAtasBos(hargaMap){
       ? TT('ringkasan_menu_perlu_isi', 'menu perlu diisi (≤5)')
       : TT('ringkasan_stok_aman', 'Stok aman');
   }
+  renderPerluTindakanBos();
 }
+function bukaPesananMenungguBos(){
+  if(typeof window.pilihDashTabBos === 'function') window.pilihDashTabBos('laporan');
+  let target = document.getElementById('orderBelumList');
+  if(target && typeof target.scrollIntoView === 'function'){
+    target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+}
+function renderPerluTindakanBos(belumOverride){
+  let box = document.getElementById('bosPerluTindakan');
+  let list = document.getElementById('bosPerluTindakanList');
+  if(!box || !list) return;
+  let items = [];
+  let belumEl = document.getElementById('orderBelum');
+  let belumCount = (typeof belumOverride === 'number' && Number.isFinite(belumOverride))
+    ? belumOverride
+    : (Number(String((belumEl && belumEl.innerText) || '0').trim()) || 0);
+  if(belumCount > 0){
+    items.push('<button type="button" class="btn-ghost bos-tindakan-btn" onclick="bukaPesananMenungguBos()"><span>Pesanan menunggu</span><b class="mono text-danger">' + belumCount + '</b></button>');
+  }
+  let stokEl = document.getElementById('ringkasanStokMauHabis');
+  let stokCount = Number(String((stokEl && (stokEl.textContent || stokEl.innerText)) || '0').trim()) || 0;
+  if(stokCount > 0){
+    items.push('<button type="button" class="btn-ghost bos-tindakan-btn" onclick="gantiTabBos(\'stok\')"><span>Stok habis / menipis</span><b class="mono text-danger">' + stokCount + '</b></button>');
+  }
+  let htgWrap = document.getElementById('dashHtgLewatWrap');
+  let htgEl = document.getElementById('dashHtgLewat');
+  let htgHidden = !htgWrap || (htgWrap.classList && htgWrap.classList.contains('hidden'));
+  let htgText = String((htgEl && (htgEl.innerText || htgEl.textContent)) || '').trim();
+  if(!htgHidden && htgText && htgText !== '0'){
+    items.push('<button type="button" class="btn-ghost bos-tindakan-btn" onclick="if(typeof bukaRuangHutangBos===\'function\')bukaRuangHutangBos()"><span>Hutang lewat jatuh tempo</span><b class="mono text-danger">' + esc(htgText) + '</b></button>');
+  }
+  if(!items.length){
+    box.hidden = true;
+    list.innerHTML = '';
+    return;
+  }
+  list.innerHTML = items.join('');
+  box.hidden = false;
+}
+window.renderPerluTindakanBos = renderPerluTindakanBos;
+window.bukaPesananMenungguBos = bukaPesananMenungguBos;
 function hitungLaporanBatalBos(list){
   let perAlasanMap = {};
   let perStafMap = {};
@@ -4504,6 +4546,7 @@ document.getElementById('bandingBulan').innerText = omsetBulanLalu === 0 ? 'Bula
 document.getElementById('omsetTotal').innerText = 'Total semua: ' + FM(omsetTotal);
 document.getElementById('infoBatal').innerText = 'Batal: ' + batalHari;
 document.getElementById('orderBelum').innerText = belum.length;
+renderPerluTindakanBos(belum.length);
 document.getElementById('modalHariIni').innerText = FM(modalHari);
 document.getElementById('untungHariIni').innerText = FM(untungHari);
 document.getElementById('persenUntung').innerText = 'Untung ' + persen + '%';

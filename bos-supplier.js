@@ -469,6 +469,7 @@ function renderDashboardHutangCard(){
   if(mggEl) mggEl.innerText = fmt(sum.jatuh_tempo_minggu_ini);
   if(lwtEl) lwtEl.innerText = fmt(sum.lewat_jatuh_tempo);
   if(lwtWrap) lwtWrap.classList.toggle('hidden', !(Number(sum.lewat_jatuh_tempo_sen) > 0));
+  if(typeof window.renderPerluTindakanBos === 'function') window.renderPerluTindakanBos();
 }
 function renderHutangSupplierBos(){
   renderDashboardHutangCard();
