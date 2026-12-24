@@ -2138,6 +2138,7 @@ body.kasir-detail-open{overflow:hidden}
   text-align:center;
 }
 .kds-empty-box b{display:block;font-size:14.5px;color:var(--ink)}
+.kds-empty-box.riwayat-lipat-kosong{flex-direction:column;justify-content:center;align-items:center;padding:20px 16px;text-align:center;gap:4px}
 
 /* Bos compact history/action buttons: keep laptop sizes, >=40px touch target on HP */
 .bos-btn-24{min-height:24px}

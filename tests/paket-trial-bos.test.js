@@ -561,7 +561,7 @@ await test('5. Server: /api/pengaturan/save & /api/grow/ringkasan tolak TRIAL ha
 
 await test('6. Konsistensi versi cache & ?v= pasca TRIAL-BOS', async () => {
   const sw = read('sw.js');
-  assert.ok(sw.includes("const CACHE = 'kasirmudah-v49';"), 'sw.js wajib CACHE kasirmudah-v49');
+  assert.ok(sw.includes("const CACHE = 'kasirmudah-v50';"), 'sw.js wajib CACHE kasirmudah-v50');
   assert.ok(sw.includes("'license.js?v=10.1'"), 'sw.js CORE wajib license.js?v=10.1');
   assert.ok(sw.includes("'bos.js?v=13.5'"), 'sw.js CORE wajib bos.js?v=13.5');
   assert.ok(sw.includes("'bos-katalog.js?v=13.1'"), 'sw.js CORE wajib bos-katalog.js?v=13.1');

@@ -98,7 +98,7 @@
     </div>
 
     <div id="gridMenu" class="store-grid"></div>
-    <p id="kosong" class="muted" style="text-align:center;display:none;padding:24px 0" data-i18n="menu_tidak_ketemu">Menu tidak ditemukan.</p>
+    <div id="kosong" class="riwayat-lipat-kosong muted" style="justify-content:center;text-align:center;display:none;padding:24px 12px" data-i18n="menu_tidak_ketemu">Menu tidak ditemukan.</div>
 
     <div class="store-footer-card">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:12px">
@@ -943,7 +943,7 @@ function renderQrCartModal(){
 
   let listEl = document.getElementById('qrCartItems');
   if(!qrCart.length){
-    listEl.innerHTML = '<p class="muted">' + TT('keranjang_kosong','Keranjang kosong') + '</p>';
+    listEl.innerHTML = '<div class="riwayat-lipat-kosong muted">' + esc(TT('keranjang_kosong','Keranjang kosong')) + '. Pilih menu untuk mulai memesan.</div>';
     document.getElementById('qrCartPajakInfo').innerText = '';
     document.getElementById('qrCartTotal').innerText = TT('total','Total') + ': ' + FM(0);
     return;
@@ -1166,11 +1166,26 @@ async function kirimQrOrder(){
 function renderMenu(){
   let q=(document.getElementById('inputCari').value||'').toLowerCase();
   let urut=document.getElementById('urutSelect').value;
-  let list=menus.filter(m=>{ if(kategoriAktif!=='__ALL__'&&(m.d||TT('lainnya','Lainnya'))!==kategoriAktif) return false; if(q&&!m.n.toLowerCase().includes(q)) return false; if(sembunyiHabis&&isMenuHabis(m)) return false; return true; });
+  let listBase=menus.filter(m=>{ if(kategoriAktif!=='__ALL__'&&(m.d||TT('lainnya','Lainnya'))!==kategoriAktif) return false; if(q&&!m.n.toLowerCase().includes(q)) return false; return true; });
+  let list=sembunyiHabis?listBase.filter(m=>!isMenuHabis(m)):listBase.slice();
   if(urut==='murah') list.sort((a,b)=>hargaAkhir(a)-hargaAkhir(b));
   else if(urut==='az') list.sort((a,b)=>a.n.localeCompare(b.n));
   else list.sort((a,b)=>(b.laris?1:0)-(a.laris?1:0));
-  document.getElementById('kosong').style.display=list.length?'none':'block';
+  let kosongEl=document.getElementById('kosong');
+  if(kosongEl){
+    if(list.length){
+      kosongEl.style.display='none';
+    }else{
+      kosongEl.style.display='flex';
+      if(!menus.length){
+        kosongEl.textContent='Belum ada menu yang tersedia saat ini. Silakan hubungi staf atau coba lagi nanti.';
+      }else if(sembunyiHabis&&listBase.length>0){
+        kosongEl.textContent='Semua menu pada pilihan ini sedang habis. Matikan "Sembunyikan Habis" untuk melihat semua menu.';
+      }else{
+        kosongEl.textContent=TT('menu_tidak_ketemu','Menu tidak ditemukan.')+' Coba ubah kata kunci pencarian atau pilih kategori Semua.';
+      }
+    }
+  }
   let bolehOrder = selfOrderAktif && (pengaturan.status_buka || 'Buka') === 'Buka';
   document.getElementById('gridMenu').innerHTML=list.map(m=>{
     let idx=menus.indexOf(m); let h=hargaAkhir(m);

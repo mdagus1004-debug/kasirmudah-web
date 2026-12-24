@@ -405,6 +405,12 @@ function tampilPilihKedai(kedais, otpSession){
   var list = document.getElementById('pilihKedaiList');
   if(!box || !list) return;
   list.innerHTML = '';
+  if(!Array.isArray(kedais) || !kedais.length){
+    list.innerHTML = '<div class="riwayat-lipat-kosong muted">Tidak ada kedai yang terhubung dengan email ini.</div>';
+    box.style.display = 'flex';
+    setPesan('Tidak ada kedai yang terhubung dengan email ini.', true);
+    return;
+  }
   kedais.forEach(function(k){
     var b = document.createElement('button');
     b.type = 'button';

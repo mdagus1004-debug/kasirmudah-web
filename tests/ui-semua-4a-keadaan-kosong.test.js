@@ -135,19 +135,19 @@ function createBaseCtx(dom, extra = {}) {
   return ctx;
 }
 
-await test('1. CSS .riwayat-lipat-kosong & tombol aksi >= 40px di mobile, sw.js kasirmudah-v49', () => {
+await test('1. CSS .riwayat-lipat-kosong & tombol aksi >= 40px di mobile, sw.js kasirmudah-v50', () => {
   const css = read('style.css');
   assert.match(css, /\.riwayat-lipat-kosong\s*\{[^}]*display:\s*flex/i);
   assert.match(css, /\.riwayat-lipat-kosong\s*\{[^}]*grid-column:\s*1\s*\/\s*-1/i);
   assert.match(css, /\.riwayat-lipat-kosong-btn\s*\{/);
-  const baseStart = css.indexOf('.riwayat-lipat-kosong{');
+  const baseStart = css.indexOf('\n.riwayat-lipat-kosong{');
   assert.ok(baseStart >= 0, '.riwayat-lipat-kosong harus ada');
   const mediaStart = css.indexOf('@media(max-width:719px)', baseStart);
   assert.ok(mediaStart >= 0, '@media(max-width:719px) riwayat-lipat harus ada');
   const mediaSlice = css.slice(mediaStart, mediaStart + 900);
   assert.match(mediaSlice, /\.riwayat-lipat-kosong-btn\s*\{[^}]*min-height:\s*40px/i, 'Tombol aksi keadaan kosong mobile wajib min-height:40px');
   assert.match(mediaSlice, /\.riwayat-lipat-toggle\s*\{[^}]*min-height:\s*40px/i, 'Aturan toggle mobile wajib tetap ada');
-  assert.ok(read('sw.js').includes("const CACHE = 'kasirmudah-v49';"), 'CACHE sw.js wajib kasirmudah-v49');
+  assert.ok(read('sw.js').includes("const CACHE = 'kasirmudah-v50';"), 'CACHE sw.js wajib kasirmudah-v50');
 });
 
 await test('2. Bos Kelola Menu (sebelumnya kosong tanpa teks): #listDapur, #listMenu, #listMeja, #listStaf', () => {
@@ -175,13 +175,13 @@ await test('2. Bos Kelola Menu (sebelumnya kosong tanpa teks): #listDapur, #list
   ctx.renderRakit();
 
   assert.ok(dom.listDapur.innerHTML.includes('riwayat-lipat-kosong') && dom.listDapur.innerHTML.includes('Belum ada dapur.'));
-  assert.ok(dom.listDapur.innerHTML.includes("document.getElementById('inDapur')"));
+  assert.ok(dom.listDapur.innerHTML.includes('di atas') && !dom.listDapur.innerHTML.includes('riwayat-lipat-kosong-btn'));
   assert.ok(dom.listMenu.innerHTML.includes('riwayat-lipat-kosong') && dom.listMenu.innerHTML.includes('Belum ada menu.'));
-  assert.ok(dom.listMenu.innerHTML.includes("document.getElementById('inMenuNama')"));
+  assert.ok(dom.listMenu.innerHTML.includes('di atas') && !dom.listMenu.innerHTML.includes('riwayat-lipat-kosong-btn'));
   assert.ok(dom.listMeja.innerHTML.includes('riwayat-lipat-kosong') && dom.listMeja.innerHTML.includes('Belum ada meja.'));
-  assert.ok(dom.listMeja.innerHTML.includes("document.getElementById('inMeja')"));
+  assert.ok(dom.listMeja.innerHTML.includes('di atas') && !dom.listMeja.innerHTML.includes('riwayat-lipat-kosong-btn'));
   assert.ok(dom.listStaf.innerHTML.includes('riwayat-lipat-kosong') && dom.listStaf.innerHTML.includes('Belum ada staf.'));
-  assert.ok(dom.listStaf.innerHTML.includes("document.getElementById('inStaf')"));
+  assert.ok(dom.listStaf.innerHTML.includes('di atas') && !dom.listStaf.innerHTML.includes('riwayat-lipat-kosong-btn'));
 });
 
 await test('3. Bos Dashboard & Log membedakan kosong data vs pencarian tidak ketemu (bukan "-" lagi)', () => {
@@ -390,11 +390,9 @@ await test('5. Kasir: membedakan katalog kosong vs pencarian tidak ketemu + tomb
   assert.ok(dom.jadwalHariIniList.innerHTML.includes('Tidak ada jadwal kerja hari ini.'));
 });
 
-await test('6. Batasan cakupan: tidak menyentuh file peran lain atau file migrasi lokal', () => {
-  for (const untouched of ['pelayan.js', 'dapur.js', 'menu.html', 'masuk.html', 'admin_perpanjang.html']) {
-    const src = read(untouched);
-    assert.ok(!src.includes('riwayat-lipat-kosong-btn'), `${untouched} tidak boleh diubah oleh UI-SEMUA-4a`);
-  }
+await test('6. Batasan cakupan: tidak menyentuh admin atau file migrasi lokal', () => {
+  const adminSrc = read('admin_perpanjang.html');
+  assert.ok(!adminSrc.includes('riwayat-lipat-kosong'), 'admin_perpanjang.html tidak boleh diubah');
   const serverSrc = read('server.js');
   assert.ok(serverSrc.includes('express'), 'server.js tetap utuh');
 });

@@ -584,15 +584,15 @@ function renderDapur(){
     li.innerText = TT('terkunci_qr','Terkunci QR') + ' • ' + QR_DAPUR + ' • ' + KODE;
     let found = db.dapurs.find(d => d.nama === QR_DAPUR);
     if(found){ filterDapur(found.id); }
-    else if(_loadedOnce){ document.getElementById('orderDapur').innerHTML = '<p class="muted">Dapur "' + esc(QR_DAPUR) + '" tidak ditemukan. Minta Pemilik cek nama dapur atau cetak ulang QR.</p>'; }
-    else { document.getElementById('orderDapur').innerHTML = '<p class="muted">' + TT('menunggu_data_dapur','Menunggu data dapur...') + '</p>'; }
+    else if(_loadedOnce){ document.getElementById('orderDapur').innerHTML = '<div class="riwayat-lipat-kosong muted">Dapur "' + esc(QR_DAPUR) + '" tidak ditemukan. Minta Pemilik cek nama dapur atau cetak ulang QR.</div>'; }
+    else { document.getElementById('orderDapur').innerHTML = '<div class="riwayat-lipat-kosong muted">' + esc(TT('menunggu_data_dapur','Menunggu data dapur...')) + '</div>'; }
     return;
   }
   document.getElementById('judulDapur').innerText = TT('pilih_dapurmu','Pilih Dapurmu');
   document.getElementById('listDapurBtn').innerHTML = db.dapurs.length ? db.dapurs.map(d => {
     let act = (dapurFilter === d.id || dapurFilter === d.nama);
     return `<button class="btn-ghost ${act ? 'is-active' : ''}" onclick="filterDapur('${d.id}')">${esc(d.nama)}</button>`;
-  }).join('') : '<p class="muted">' + TT('belum_ada','Belum ada') + ' ' + TT('dapur','Dapur') + '</p>';
+  }).join('') : '<div class="riwayat-lipat-kosong muted">' + esc(TT('belum_ada','Belum ada') + ' ' + TT('dapur','stasiun dapur')) + '.</div>';
   if(dapurFilter){
     if(db.dapurs.some(d => d.id === dapurFilter || d.nama === dapurFilter)){ filterDapur(dapurFilter); }
     else {
@@ -612,9 +612,9 @@ function renderDapur(){
 
 function buildDapurEmptyStationHtml(){
   if(!db.dapurs.length){
-    return `<div class="kds-empty-box"><b>${esc(TT('belum_ada','Belum ada'))} ${esc(TT('dapur','stasiun dapur'))}</b><p class="muted" style="margin:4px 0 0">${esc(TT('dapur_kosong_hint','Minta Pemilik menambahkan stasiun dapur di Pengaturan terlebih dahulu.'))}</p></div>`;
+    return `<div class="kds-empty-box riwayat-lipat-kosong"><b>${esc(TT('belum_ada','Belum ada'))} ${esc(TT('dapur','stasiun dapur'))}</b><p class="muted" style="margin:4px 0 0">${esc(TT('dapur_kosong_hint','Minta Pemilik menambahkan stasiun dapur di Pengaturan terlebih dahulu.'))}</p></div>`;
   }
-  return `<div class="kds-empty-box"><b>${esc(TT('pilih_dapurmu','Pilih stasiun dapur'))}</b><p class="muted" style="margin:4px 0 0">${esc(TT('dapur_pilih_hint','Ketuk salah satu stasiun dapur di atas untuk melihat daftar pesanan.'))}</p></div>`;
+  return `<div class="kds-empty-box riwayat-lipat-kosong"><b>${esc(TT('pilih_dapurmu','Pilih stasiun dapur'))}</b><p class="muted" style="margin:4px 0 0">${esc(TT('dapur_pilih_hint','Ketuk salah satu stasiun dapur di atas untuk melihat daftar pesanan.'))}</p></div>`;
 }
 
 function buildDapurOfflineBarHtml(){
@@ -694,7 +694,7 @@ function filterDapur(id){
       ? `<div style="background:#111827;color:#fff;padding:8px 10px;border-radius:8px;margin-bottom:8px;text-align:center;letter-spacing:.3px"><div style="font-size:10px;font-weight:700;opacity:.85">${esc(TT('sal_dapur_badge', 'ORDER SALURAN'))}</div><div style="font-size:18px;font-weight:900;line-height:1.2">${esc((o.saluran_nama || o.saluran).toUpperCase())}</div>${o.saluran_order_no ? `<div style="font-size:20px;font-weight:900;color:#fde047;margin-top:2px">#${esc(o.saluran_order_no)}</div>` : ''}</div>`
       : '';
     return `<div class="kds-ticket ${isBatal ? 'is-batal' : (isMasak ? 'is-masak' : '')}"><div>${saluranBannerHtml}<div class="kds-ticket-head"><div><div class="kds-table">${esc(o.meja)}${o.tipe === 'takeaway' ? ` <span class="tag takeaway">🥡 ${TT('takeaway','Bungkus')}</span>` : ''}</div><small class="muted">${TT('pelayan','Pelayan')}: ${esc(o.pelayan || '-')} · <span class="tag ${isBatal ? 'batal' : (isMasak ? 'masak' : '')}">${isBatal ? 'BATAL' : esc(o.status)}</span>${deletedNotice}</small></div><span class="kds-timer ${elp.urgent && !isBatal ? 'urgent' : ''}">⏱ ${elp.text}</span></div><div style="margin-top:10px"><div class="kds-dish">${esc(o.menu)}<span class="kds-qty">x${o.qty}</span></div>${o.varian ? `<div style="margin-top:6px"><span class="tag varian">${esc(o.varian)}</span></div>` : ''}${o.catatan ? `<div class="note-badge" style="margin-top:8px;display:block;font-size:13px">📝 ${esc(o.catatan)}</div>` : ''}</div></div><div class="kds-actions">${actionHtml}</div></div>`;
-  }).join('') + `</div>` : '<p class="muted">' + TT('belum_ada_order_dapur','Belum ada order buat dapur ini.') + '</p>');
+  }).join('') + `</div>` : '<div class="riwayat-lipat-kosong muted">Semua beres! Tidak ada pesanan yang menunggu dimasak saat ini.</div>');
   renderMenuDapur(dapurObj);
 }
 
@@ -702,12 +702,12 @@ function renderMenuDapur(dapurObj){
   let el = document.getElementById('listMenuDapur');
   if(!el) return;
   if(!dapurObj){
-    el.innerHTML = '<p class="muted">' + esc(TT('pilih_dapurmu','Pilih Dapurmu')) + '</p>';
+    el.innerHTML = '<div class="riwayat-lipat-kosong muted">' + esc(TT('pilih_dapurmu','Pilih stasiun dapur')) + ' di atas untuk melihat daftar menu.</div>';
     return;
   }
   let stationMenus = db.menus.filter(m => m.d === dapurObj.nama);
   if(!stationMenus.length){
-    el.innerHTML = '<p class="muted">' + esc(TT('belum_ada','Belum ada')) + ' ' + esc(TT('menu','Menu')) + '</p>';
+    el.innerHTML = '<div class="riwayat-lipat-kosong muted">' + esc(TT('belum_ada','Belum ada')) + ' ' + esc(TT('menu','menu')) + ' untuk stasiun dapur ini.</div>';
     return;
   }
   el.innerHTML = stationMenus.map(m => {
