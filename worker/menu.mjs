@@ -28,9 +28,9 @@ function maskMenuForRole(menuRow, role, info = null, extras = {}) {
   const versiMenu = extras && extras.versi_menu !== undefined ? extras.versi_menu : undefined;
 
   if (r === 'katalog') {
-    const stokAda = (isTidak || resepSemuaKosong)
+    const stokAda = (isTidak || isResep)
       ? true
-      : ((isResep ? Number(cukupNum || 0) : stokReal) > 0);
+      : (stokReal > 0);
     const stokNum = (isTidak || isResep) ? 0 : stokReal;
     const habis = !stokAda || ditandaiHabis === 1;
     const tampilSisa = cara === 'porsi' && (Number(menuRow.tampil_sisa_katalog) === 1) && ditandaiHabis !== 1 && stokNum > 0;
@@ -87,6 +87,7 @@ function maskMenuForRole(menuRow, role, info = null, extras = {}) {
     };
     if (isResep) {
       out.modal_otomatis = true;
+      out.bahan_kurang = Boolean(!resepSemuaKosong && cukupNum !== null && Number(cukupNum) <= 0);
       if (hasInfo) {
         out.dari_bahan = Boolean(info.dari_bahan);
         out.cukup_porsi = info.cukup_porsi;
@@ -132,6 +133,7 @@ function maskMenuForRole(menuRow, role, info = null, extras = {}) {
   if (isResep) {
     const cukupSafe = resepSemuaKosong ? null : Math.max(0, Number(cukupNum) || 0);
     out.stok = cukupSafe;
+    out.bahan_kurang = Boolean(!resepSemuaKosong && cukupNum !== null && Number(cukupNum) <= 0);
     if (hasInfo) {
       out.dari_bahan = Boolean(info.dari_bahan);
       out.cukup_porsi = cukupSafe;
@@ -143,6 +145,7 @@ function maskMenuForRole(menuRow, role, info = null, extras = {}) {
     }
   } else if (isTidak) {
     out.stok = null;
+    delete out.bahan_kurang;
     delete out.dari_bahan;
     delete out.cukup_porsi;
     delete out.pembatas;
@@ -150,6 +153,7 @@ function maskMenuForRole(menuRow, role, info = null, extras = {}) {
     delete out.berbagi_bahan;
   } else {
     out.stok = Math.max(0, stokReal);
+    delete out.bahan_kurang;
     delete out.dari_bahan;
     delete out.cukup_porsi;
     delete out.pembatas;

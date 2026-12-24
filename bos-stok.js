@@ -358,12 +358,20 @@ function renderRuangStok(){
     let s = isResep
       ? (m.cukup_porsi !== null && m.cukup_porsi !== undefined ? Number(m.cukup_porsi) || 0 : 0)
       : (Number(m.stok) || 0);
-    let cls = (isTidak || resepSemuaKosong) ? '' : (s <= 0 ? 'is-habis' : (s <= 5 ? 'is-menipis' : 'is-aman'));
+    let cls = (isTidak || resepSemuaKosong)
+      ? ''
+      : (isResep
+        ? (s <= 0 ? 'is-menipis' : (s <= 5 ? 'is-menipis' : 'is-aman'))
+        : (s <= 0 ? 'is-habis' : (s <= 5 ? 'is-menipis' : 'is-aman')));
     let badge = (isTidak || resepSemuaKosong)
       ? ''
-      : (s <= 0
-        ? `<span class="tag status-badge-err">${esc(TT('stok_habis', 'HABIS'))}</span>`
-        : (s <= 5 ? `<span class="tag status-badge-wait">${esc(TT('stok_status_menipis', 'MENIPIS'))}</span>` : ''));
+      : (isResep
+        ? (s <= 0
+          ? `<span class="tag status-badge-wait">${esc(TT('menu_bahan_kurang_badge', 'BAHAN KURANG'))}</span>`
+          : (s <= 5 ? `<span class="tag status-badge-wait">${esc(TT('stok_status_menipis', 'MENIPIS'))}</span>` : ''))
+        : (s <= 0
+          ? `<span class="tag status-badge-err">${esc(TT('stok_habis', 'HABIS'))}</span>`
+          : (s <= 5 ? `<span class="tag status-badge-wait">${esc(TT('stok_status_menipis', 'MENIPIS'))}</span>` : '')));
     let badgeBahan = isResep
       ? `<span class="tag stok-tag-bahan">${esc(TT('label_dari_bahan', 'Dari bahan'))}</span>`
       : (isTidak ? `<span class="tag">${esc(TT('cara_stok_tidak', 'Tidak hitung stok'))}</span>` : '');
@@ -372,7 +380,10 @@ function renderRuangStok(){
     let pembatasText = pembatasArr.length ? `${esc(TT('menu_pembatas_label', 'Pembatas'))}: <b>${esc(pembatasArr.join(', '))}</b>` : '';
     let noteParts = [];
     if(isTidak) noteParts.push(esc(TT('cara_stok_tidak_desc', 'Selalu bisa dipesan')));
-    else if(isResep) noteParts.push(esc(hintText));
+    else if(isResep) {
+      noteParts.push(esc(hintText));
+      if(!resepSemuaKosong && s <= 0) noteParts.push(esc(TT('bahan_kurang_tetap_pesan', 'Bahan kurang (tetap boleh dipesan)')));
+    }
     if(pembatasText) noteParts.push(pembatasText);
     let noteBahan = noteParts.length ? `<small class="muted stok-dari-bahan-note">${noteParts.join(' · ')}</small>` : '';
     let qtyLabel = isResep ? TT('cukup_porsi', 'Cukup') : '';
@@ -459,7 +470,11 @@ function renderDaftarBahan(){
     let isKosong = b.stok === null || b.stok === undefined || String(b.stok).trim() === '';
     let s = isKosong ? null : (Number(b.stok) || 0);
     let cls = isKosong ? 'muted' : (s <= 0 ? 'is-habis' : 'is-aman');
-    let badge = (!isKosong && s <= 0) ? `<span class="tag status-badge-err">${esc(TT('stok_habis', 'HABIS'))}</span>` : '';
+    let badge = isKosong
+      ? ''
+      : (s < 0
+        ? `<span class="tag status-badge-err">${esc(TT('bahan_minus_tindak', 'PERLU DITINDAKLANJUTI'))}</span>`
+        : (s === 0 ? `<span class="tag status-badge-err">${esc(TT('stok_habis', 'HABIS'))}</span>` : ''));
     let sat = String(b.satuan || '').trim();
     let hargaHtml = '';
     if(b.harga_beli !== null && b.harga_beli !== undefined && b.harga_beli !== ''){
@@ -766,7 +781,7 @@ function bukaSheetAturBahan(bahanId){
   let wA = document.getElementById('stokSheetAturWrap'); if(wA) wA.classList.remove('hidden');
   let wH = document.getElementById('stokSheetHargaBeliWrap'); if(wH) wH.classList.add('hidden');
   let sInp = document.getElementById('inAturStokBaru');
-  if(sInp){ sInp.step = 'any'; sInp.min = '0'; sInp.value = isKosong ? '' : formatAngkaStok(Math.max(0, curStok)); }
+  if(sInp){ sInp.step = 'any'; sInp.min = '0'; sInp.value = isKosong ? '' : formatAngkaStok(curStok); }
   let sel = document.getElementById('inAturSebabPilih'); if(sel) sel.value = 'koreksi';
   let lain = document.getElementById('inAturSebabLain'); if(lain){ lain.value = ''; lain.classList.add('hidden'); }
   let errEl = document.getElementById('stokSheetErr'); if(errEl) errEl.textContent = '';
@@ -941,7 +956,7 @@ async function simpanSheetStok(btnEl){
       res.menu_diperbarui.forEach(u => {
         let mMenu = db.menus.find(x => x.id === u.menu_id);
         if(mMenu){
-          if(u.stok_sesudah !== undefined) mMenu.stok = Number(u.stok_sesudah) || 0;
+          if(u.stok_sesudah !== undefined) mMenu.stok = u.stok_sesudah === null ? null : (Number(u.stok_sesudah) || 0);
           if(u.modal_lengkap !== undefined){
             mMenu.modal_lengkap = Boolean(u.modal_lengkap);
             mMenu.modal_bahan_kurang = Array.isArray(u.modal_bahan_kurang) ? u.modal_bahan_kurang : [];

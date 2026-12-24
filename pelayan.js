@@ -824,7 +824,9 @@ function tambahVarianPelayan(id, vi){
 function tambahKeranjang(id, chosenVarian){
   let m = db.menus.find(x => x.id === id); if(!m) return;
   if(m.ditandai_habis){ setMsgPelayan(m.n + ' — ' + TT('pesan_habis_pelayan', 'Menu ini sedang ditandai habis dan tidak bisa dipesan.'), true); return; }
-  if(stokSisa(m.n) <= 0){ setMsgPelayan(m.n + ' ' + TT('stok_habis','HABIS!') + ' 0.', true); return; }
+  let isResep = m.cara_stok === 'resep';
+  let sisaAwal = stokSisa(m.n);
+  if(!isResep && sisaAwal <= 0){ setMsgPelayan(m.n + ' ' + TT('stok_habis','HABIS!') + ' 0.', true); return; }
   let vars = getVarianForMenuPelayan(m.n);
   if(vars.length && !chosenVarian){
     bukaVarianPelayan(m, vars);
@@ -838,7 +840,11 @@ function tambahKeranjang(id, chosenVarian){
   let ada = keranjang.find(x => (x.menuId ? x.menuId === m.id : x.nama === m.n) && (x.varian || '') === vNama);
   if(ada){ ada.menuId = m.id; ada.qty++; }
   else keranjang.push({ menuId: m.id, nama: m.n, varian: vNama, extraHarga: extra, harga: hUnit, hAsli: hAsliUnit, diskon: hd.disc, qty: 1, catatan: '' });
-  setMsgPelayan('', false);
+  if(isResep && Number.isFinite(sisaAwal) && sisaAwal <= 0){
+    setMsgPelayan(m.n + ' — ' + TT('peringatan_bahan_kurang_lanjut', 'Stok bahan kurang, namun pesanan resep tetap diterima. Harap perbarui stok bahan.'), true);
+  } else {
+    setMsgPelayan('', false);
+  }
   simpanCartLokal();
   renderKeranjang(); renderPelayan();
 }
@@ -846,8 +852,13 @@ function tambahByIdx(idx){
   let item = keranjang[idx]; if(!item) return;
   let m = db.menus.find(x => (item.menuId ? x.id === item.menuId : x.n === item.nama));
   if(m && m.ditandai_habis){ setMsgPelayan(item.nama + ' — ' + TT('pesan_habis_pelayan', 'Menu ini sedang ditandai habis dan tidak bisa dipesan.'), true); return; }
-  if(stokSisa(item.nama) <= 0){ setMsgPelayan(item.nama + ' ' + TT('stok_habis','HABIS!'), true); return; }
+  let isResep = Boolean(m && m.cara_stok === 'resep');
+  let sisa = stokSisa(item.nama);
+  if(!isResep && sisa <= 0){ setMsgPelayan(item.nama + ' ' + TT('stok_habis','HABIS!'), true); return; }
   item.qty++;
+  if(isResep && Number.isFinite(sisa) && sisa <= 0){
+    setMsgPelayan(item.nama + ' — ' + TT('peringatan_bahan_kurang_lanjut', 'Stok bahan kurang, namun pesanan resep tetap diterima. Harap perbarui stok bahan.'), true);
+  }
   simpanCartLokal();
   renderKeranjang(); renderPelayan();
 }
@@ -1133,23 +1144,25 @@ function renderPelayan(){
     let hd = hargaDiskonMenu(m);
     let sisa = stokSisa(m.n);
     let isUnlimited = !Number.isFinite(sisa);
-    let habis = (!isUnlimited && sisa <= 0) || !!m.ditandai_habis;
+    let isResep = m.cara_stok === 'resep';
+    let isTidak = m.cara_stok === 'tidak';
+    let habis = (!isResep && !isUnlimited && sisa <= 0) || !!m.ditandai_habis;
+    let bahanKurang = isResep && !isUnlimited && (Boolean(m.bahan_kurang) || sisa <= 0) && !m.ditandai_habis;
     let vars = getVarianForMenuPelayan(m.n);
     let imgSrc = getMenuImg(m.n);
     let fallbackSrc = defaultMenuSvg(m.n);
     let habisManualBadge = m.ditandai_habis ? ` <span class="tag batal" style="font-size:10px">${esc(TT('menu_ditandai_habis','Ditandai habis'))}</span>` : '';
-    let isResep = m.cara_stok === 'resep';
-    let isTidak = m.cara_stok === 'tidak';
     let berbagiBadge = isResep && m.berbagi ? ` <span class="tag" style="font-size:10px">${esc(TT('berbagi','Berbagi'))}</span>` : '';
+    let bahanKurangBadge = bahanKurang ? ` <span class="tag status-badge-wait" style="font-size:10px">${esc(TT('menu_bahan_kurang_badge','BAHAN KURANG'))}</span>` : '';
     let stokLine = isTidak
       ? `${esc(m.d)} · ${esc(TT('cara_stok_tidak_desc','Selalu bisa dipesan'))}`
       : (isResep
         ? (isUnlimited
           ? `${esc(m.d)} · ${esc(TT('stok_ada','Ada'))}`
-          : `${esc(m.d)} · ${esc(TT('cukup_porsi','Cukup'))}: <b class="${sisa <= 5 ? 'text-danger' : 'text-success'}">${sisa}</b>${habis ? ' · ' + TT('stok_habis','Habis') : sisa <= 5 ? ' · ' + TT('stok_mau_habis','MAU HABIS') : ''}${Array.isArray(m.pembatas) && m.pembatas.length ? ' · ' + esc(TT('menu_pembatas_label','Pembatas')) + ': <b>' + esc(m.pembatas.join(', ')) + '</b>' : ''}`)
+          : `${esc(m.d)} · ${esc(TT('cukup_porsi','Cukup'))}: <b class="${sisa <= 5 ? 'text-danger' : 'text-success'}">${sisa}</b>${bahanKurang ? ' · ' + esc(TT('bahan_kurang_tetap_pesan','Bahan kurang (tetap bisa dipesan)')) : sisa <= 5 ? ' · ' + TT('stok_mau_habis','MAU HABIS') : ''}${Array.isArray(m.pembatas) && m.pembatas.length ? ' · ' + esc(TT('menu_pembatas_label','Pembatas')) + ': <b>' + esc(m.pembatas.join(', ')) + '</b>' : ''}`)
         : `${esc(m.d)} · ${TT('stok','Stok')}: <b class="${sisa <= 5 ? 'text-danger' : 'text-success'}">${sisa}</b>${habis ? ' · ' + TT('stok_habis','Habis') : sisa <= 5 ? ' · ' + TT('stok_mau_habis','MAU HABIS') : ''}`);
     let qCart = getQtyMenuPelayanDiKeranjang(m.id, m.n);
-    return `<div class="pelayan-menu-card ${habis ? 'is-dim' : ''}"><div class="menu-left"><img class="menu-thumb" src="${esc(imgSrc)}" alt="${esc(m.n)}" onerror="this.onerror=null;this.src='${escAttr(fallbackSrc)}'"><div class="menu-info"><b class="menu-name">${esc(m.n)} ${hd.disc > 0 ? '<span class="text-danger">-' + hd.disc + '%</span>' : ''}${habisManualBadge}${berbagiBadge}</b><small class="num menu-price">${hd.disc > 0 ? '<s class="muted">' + FM(hd.hAsli) + '</s> ' : ''}<b>${FM(hd.hAkhir)}</b>${vars.length ? ` · <span class="tag varian">${vars.length} opt</span>` : ''}</small><small class="muted menu-stok-meta">${stokLine}</small></div></div><div class="menu-action-wrap"><span class="menu-cart-qty num${qCart > 0 ? '' : ' hidden'}" data-menu-qty-id="${escAttr(m.id)}" data-menu-qty-nama="${escAttr(m.n)}">${qCart > 0 ? qCart : ''}</span>${habis ? `<button class="btn-danger" disabled>${TT('stok_habis','Habis')}</button>` : `<button class="btn-primary" onclick="tambahKeranjang('${m.id}')">${vars.length ? TT('pilih','Pilih') : TT('tambah_menu','+ Tambah')}</button>`}</div></div>`;
+    return `<div class="pelayan-menu-card ${habis ? 'is-dim' : ''}"><div class="menu-left"><img class="menu-thumb" src="${esc(imgSrc)}" alt="${esc(m.n)}" onerror="this.onerror=null;this.src='${escAttr(fallbackSrc)}'"><div class="menu-info"><b class="menu-name">${esc(m.n)} ${hd.disc > 0 ? '<span class="text-danger">-' + hd.disc + '%</span>' : ''}${habisManualBadge}${bahanKurangBadge}${berbagiBadge}</b><small class="num menu-price">${hd.disc > 0 ? '<s class="muted">' + FM(hd.hAsli) + '</s> ' : ''}<b>${FM(hd.hAkhir)}</b>${vars.length ? ` · <span class="tag varian">${vars.length} opt</span>` : ''}</small><small class="muted menu-stok-meta">${stokLine}</small></div></div><div class="menu-action-wrap"><span class="menu-cart-qty num${qCart > 0 ? '' : ' hidden'}" data-menu-qty-id="${escAttr(m.id)}" data-menu-qty-nama="${escAttr(m.n)}">${qCart > 0 ? qCart : ''}</span>${habis ? `<button class="btn-danger" disabled>${TT('stok_habis','Habis')}</button>` : `<button class="btn-primary" onclick="tambahKeranjang('${m.id}')">${vars.length ? TT('pilih','Pilih') : TT('tambah_menu','+ Tambah')}</button>`}</div></div>`;
   }).join('') : (!db.menus.length
     ? '<div class="riwayat-lipat-kosong muted">' + esc(TT('kosong_menu_pelayan','Belum ada menu tersedia. Minta Pemilik menambahkan menu terlebih dahulu.')) + '</div>'
     : '<div class="riwayat-lipat-kosong muted"><span>' + esc(TT('menu_tidak_ketemu','Menu tidak ditemukan.')) + ' ' + esc(TT('kosong_menu_cari_pelayan_hint','Coba ubah kata kunci atau pilih kategori Semua.')) + '</span>' + ((qCari || katMenuPelayanAktif !== '__ALL__') ? '<button type="button" class="btn-ghost riwayat-lipat-kosong-btn" onclick="var e=document.getElementById(\'cariMenuPelayan\');if(e){e.value=\'\';}katMenuPelayanAktif=\'__ALL__\';renderPelayan();">' + esc(TT('tampilkan_semua_btn','Tampilkan Semua')) + '</button>' : '') + '</div>');

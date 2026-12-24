@@ -1457,7 +1457,11 @@
       bahan_satuan_bebas_ph:'Example: gram, kilo, ml, spoon, pack',
       bahan_kurang_stok_kosong:'Ingredient stock is blank; cannot deduct.',
       rincian_tidak_untuk_tidak:'Menus that do not track stock cannot have ingredient recipes.',
-      stok_menu_tidak_hitung:'This menu does not track stock.'
+      stok_menu_tidak_hitung:'This menu does not track stock.',
+      bahan_minus_tindak:'NEEDS ACTION',
+      menu_bahan_kurang_badge:'LOW INGREDIENTS',
+      bahan_kurang_tetap_pesan:'Low ingredients (still orderable)',
+      peringatan_bahan_kurang_lanjut:'Ingredient stock is low, but the recipe order is still accepted. Please update ingredient stock.'
   };
   if(typeof window !== "undefined" && typeof window.registerBahasa === "function"){
     window.registerBahasa("en", DATA);

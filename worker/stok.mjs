@@ -768,7 +768,7 @@ function formatMasalahVerifikasi(masalah, opts = {}) {
     }
     if (it.bahan_nama && !hideBahan) {
       const sat = it.satuan ? ' ' + it.satuan : '';
-      return `"${nama}" (bahan "${it.bahan_nama}" sisa ${Math.max(0, roundQty(it.tersedia_bahan))}${sat}, butuh ${roundQty(it.butuh_bahan)}${sat})`;
+      return `"${nama}" (bahan "${it.bahan_nama}" sisa ${roundQty(it.tersedia_bahan)}${sat}, butuh ${roundQty(it.butuh_bahan)}${sat})`;
     }
     return `"${nama}" tidak cukup (sisa ${Math.max(0, Math.floor(Number(it.tersedia) || 0))}, minta ${Math.max(0, Math.floor(Number(it.diminta) || 0))})`;
   }).join('; ');
@@ -845,6 +845,7 @@ async function buildVerifikasiOrdersPlan(env, auth, orderRows, options = {}) {
 
   const masalah = [];
   let hasKurang = false;
+  let hasBahanKurang = false;
   let hasHabis = false;
   let hasFatal = false;
   const stmts = [];
@@ -1058,7 +1059,8 @@ async function buildVerifikasiOrdersPlan(env, auth, orderRows, options = {}) {
           tr.curReal = afterReal;
         }
         if (!cukup) {
-          hasKurang = true;
+          // Kunci lunak kira resep: kekurangan bahan dicatat sebagai peringatan tanpa menolak verifikasi.
+          hasBahanKurang = true;
           masalah.push({
             order_id: orderId,
             menu_id: menuId,
@@ -1068,10 +1070,10 @@ async function buildVerifikasiOrdersPlan(env, auth, orderRows, options = {}) {
             satuan: String(b.satuan || ''),
             diminta: qty,
             tersedia: menuPorsiSebelum ?? 0,
-            tersedia_bahan: Math.max(0, availReal),
+            tersedia_bahan: availReal,
             butuh_bahan: needReal,
-            alasan: 'stok_kurang',
-            habis: (menuPorsiSebelum ?? 0) <= 0,
+            alasan: 'bahan_kurang',
+            habis: false,
           });
         }
         touchedBahanIds.add(b.id);
@@ -1220,6 +1222,8 @@ async function buildVerifikasiOrdersPlan(env, auth, orderRows, options = {}) {
     masalah,
     isPaksa,
     hasKurang,
+    hasBahanKurang,
+    bahanKurangWarning: hasBahanKurang,
     hasHabis,
     logAksi,
     logDetail,

@@ -1457,7 +1457,11 @@
       bahan_satuan_bebas_ph:'Contoh: gram, kilo, ml, sudu, bungkus',
       bahan_kurang_stok_kosong:'Stok bahan belum diisi; tidak boleh dikurangkan.',
       rincian_tidak_untuk_tidak:'Menu yang tidak mengira stok tidak mempunyai resipi bahan.',
-      stok_menu_tidak_hitung:'Menu ini tidak mengira stok.'
+      stok_menu_tidak_hitung:'Menu ini tidak mengira stok.',
+      bahan_minus_tindak:'PERLU TINDAKAN',
+      menu_bahan_kurang_badge:'BAHAN KURANG',
+      bahan_kurang_tetap_pesan:'Bahan kurang (tetap boleh dipesan)',
+      peringatan_bahan_kurang_lanjut:'Stok bahan tidak cukup, tetapi pesanan resipi tetap diterima. Sila kemas kini stok bahan.'
   };
   if(typeof window !== "undefined" && typeof window.registerBahasa === "function"){
     window.registerBahasa("ms", DATA);

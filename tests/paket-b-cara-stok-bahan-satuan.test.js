@@ -127,9 +127,10 @@ function setupEnv({ useMigrations = false } = {}) {
     const expiresAt = Date.now() + 24 * 3600 * 1000;
     await kv.put('shop_sess:tok_bos', JSON.stringify({ kode_warung: 'PB1', peran: 'bos', nama: 'Bos PB', expiresAt }));
     await kv.put('shop_sess:tok_kasir', JSON.stringify({ kode_warung: 'PB1', peran: 'kasir', nama: 'Kasir PB', expiresAt }));
+    await kv.put('shop_sess:tok_pelayan', JSON.stringify({ kode_warung: 'PB1', peran: 'pelayan', nama: 'Pelayan PB', expiresAt }));
   }
 
-  return { sqlite, env, seedSessions, bos: 'tok_bos', kasir: 'tok_kasir' };
+  return { sqlite, env, seedSessions, bos: 'tok_bos', kasir: 'tok_kasir', pelayan: 'tok_pelayan' };
 }
 
 async function runTest(name, fn) {
@@ -247,7 +248,7 @@ async function main() {
     const tehOpen = katItems.find((x) => x.nama === 'Teh Tawar');
     assert.ok(tehOpen, 'Teh Tawar harus ada di katalog');
     assert.strictEqual(tehOpen.habis, false);
-    assert.strictEqual(tehOpen.stokAda, true);
+    assert.strictEqual(tehOpen.tersedia, true);
     assert.strictEqual(tehOpen.stok, undefined, 'Katalog tidak boleh membocorkan angka stok untuk mode tidak');
 
     await callWorker(worker, env, '/api/menu/habis', { token: bos, body: { kode_warung: 'PB1', menu_id: menuId, habis: true } });
@@ -256,7 +257,7 @@ async function main() {
     });
     const tehClosed = (katClosed.json.rows || katClosed.json.menus || []).find((x) => x.nama === 'Teh Tawar');
     assert.strictEqual(tehClosed.habis, true);
-    assert.strictEqual(tehClosed.stokAda, false);
+    assert.strictEqual(tehClosed.tersedia, false);
 
     // Tukar cara to 'tidak' via /api/menu/tukar-cara
     const mPorsi = rows[0].id;
@@ -295,9 +296,10 @@ async function main() {
     assert.strictEqual(rKurangNull.status, 400, 'Mengurangi bahan berstok NULL harus ditolak 400');
 
     // Create recipe menu with ONLY NULL ingredient -> cost-only, NOT locked
-    const mOnlyNull = (await callWorker(worker, env, '/api/menu/create', {
+    const mOnlyNullRes = (await callWorker(worker, env, '/api/menu/create', {
       token: bos, body: { kode_warung: 'PB1', nama: 'Sup Bumbu', harga: 12000, dapur: 'Dapur Utama', cara_stok: 'resep' },
-    })).json.id;
+    })).json;
+    const mOnlyNull = mOnlyNullRes.id || (mOnlyNullRes.row && mOnlyNullRes.row.id);
     const rinc1 = await callWorker(worker, env, '/api/rincian/atur', {
       token: bos, body: { kode_warung: 'PB1', menu_id: mOnlyNull, rincian: [{ bahan_id: bNull.id, qty: 10, satuan: 'gram' }] },
     });
@@ -314,9 +316,10 @@ async function main() {
     assert.strictEqual((cekOnlyNull.json.peringatan || []).length, 0, 'Resep modal saja tidak boleh memblokir/peringatkan habis');
 
     // Mixed (NULL + 0) -> locked by 0 ingredient
-    const mZeroLock = (await callWorker(worker, env, '/api/menu/create', {
+    const mZeroLockRes = (await callWorker(worker, env, '/api/menu/create', {
       token: bos, body: { kode_warung: 'PB1', nama: 'Rendang', harga: 25000, dapur: 'Dapur Utama', cara_stok: 'resep' },
-    })).json.id;
+    })).json;
+    const mZeroLock = mZeroLockRes.id || (mZeroLockRes.row && mZeroLockRes.row.id);
     await callWorker(worker, env, '/api/rincian/atur', {
       token: bos,
       body: { kode_warung: 'PB1', menu_id: mZeroLock, rincian: [{ bahan_id: bNull.id, qty: 10, satuan: 'gram' }, { bahan_id: bZero.id, qty: 100, satuan: 'gram' }] },
@@ -327,9 +330,10 @@ async function main() {
     assert.deepStrictEqual(rowZeroLock.pembatas, ['Daging Sapi'], 'Hanya bahan 0 yang menjadi pembatas');
 
     // Mixed (NULL + positive): order & cancel keeps NULL as NULL!
-    const mMix = (await callWorker(worker, env, '/api/menu/create', {
+    const mMixRes = (await callWorker(worker, env, '/api/menu/create', {
       token: bos, body: { kode_warung: 'PB1', nama: 'Mie Bumbu', harga: 15000, dapur: 'Dapur Utama', cara_stok: 'resep' },
-    })).json.id;
+    })).json;
+    const mMix = mMixRes.id || (mMixRes.row && mMixRes.row.id);
     await callWorker(worker, env, '/api/rincian/atur', {
       token: bos,
       body: { kode_warung: 'PB1', menu_id: mMix, rincian: [{ bahan_id: bNull.id, qty: 5, satuan: 'gram' }, { bahan_id: bPos.id, qty: 1, satuan: 'pcs' }] },
@@ -347,15 +351,17 @@ async function main() {
 
     const ordMixId = ordMix.json.id || (ordMix.json.row && ordMix.json.row.id);
     const cancelMix = await callWorker(worker, env, '/api/order/update', {
-      token: bos, body: { kode_warung: 'PB1', id: ordMixId, data: { status: 'batal', sebab_batal: 'Salah pesan' } },
+      token: bos, body: { kode_warung: 'PB1', id: ordMixId, data: { status: 'batal', sebab: 'Salah pesan' } },
     });
     assert.strictEqual(cancelMix.status, 200, cancelMix.text);
     assert.strictEqual(sqlite.prepare('SELECT stok FROM bahan WHERE id = ?').get(bPos.id).stok, 4);
     assert.strictEqual(sqlite.prepare('SELECT stok FROM bahan WHERE id = ?').get(bNull.id).stok, null, 'Retur batal tidak boleh mengubah NULL jadi angka');
 
     // semak-pagi helper ignores NULL bahan
-    const semak = await stokMod.getSemakPagiCandidates(env, 'PB1', 'Asia/Jakarta');
-    assert.ok(!(semak.bahan_minus || []).some((x) => x.id === bNull.id || x.nama === 'Bumbu Rahasia'), 'Semak pagi tidak boleh memasukkan bahan NULL');
+    const allMenusNow = sqlite.prepare('SELECT * FROM menus WHERE kedai = ?').all('PB1');
+    const allBahanNow = sqlite.prepare('SELECT * FROM bahan WHERE kedai = ?').all('PB1');
+    const semak = stokMod.getSemakPagiCandidates(allMenusNow, allBahanNow, '2026-12-24', 'Asia/Jakarta', (d) => d.toISOString().slice(0, 10));
+    assert.ok(!(semak.bahanMinus || []).some((x) => x.bahan_id === bNull.id || x.nama === 'Bumbu Rahasia'), 'Semak pagi tidak boleh memasukkan bahan NULL');
 
     // Purchase on NULL ingredient transitions NULL -> qty, and canceling restores NULL
     const supId = (await callWorker(worker, env, '/api/supplier/save', {
@@ -368,7 +374,7 @@ async function main() {
     assert.strictEqual(buy.status, 200, buy.text);
     assert.strictEqual(sqlite.prepare('SELECT stok FROM bahan WHERE id = ?').get(bNull.id).stok, 250, 'Pembelian pertama pada NULL -> qty');
     const buyCancel = await callWorker(worker, env, '/api/pembelian/batal', {
-      token: bos, body: { kode_warung: 'PB1', pembelian_id: buy.json.row.id },
+      token: bos, body: { kode_warung: 'PB1', pembelian_id: buy.json.row.id, alasan: 'Batal uji' },
     });
     assert.strictEqual(buyCancel.status, 200, buyCancel.text);
     assert.strictEqual(sqlite.prepare('SELECT stok FROM bahan WHERE id = ?').get(bNull.id).stok, null, 'Batal pembelian pertama wajib memulihkan NULL');
@@ -397,9 +403,10 @@ async function main() {
     })).json.row;
     assert.strictEqual(bBungkus.satuan, 'bungkus');
 
-    const mSambal = (await callWorker(worker, env, '/api/menu/create', {
+    const mSambalRes = (await callWorker(worker, env, '/api/menu/create', {
       token: bos, body: { kode_warung: 'PB1', nama: 'Ayam Sambal', harga: 20000, dapur: 'Dapur Utama', cara_stok: 'resep' },
-    })).json.id;
+    })).json;
+    const mSambal = mSambalRes.id || (mSambalRes.row && mSambalRes.row.id);
 
     // Mismatched custom unit rejected
     const badRinc = await callWorker(worker, env, '/api/rincian/atur', {
@@ -427,7 +434,7 @@ async function main() {
 
     const ordId = ord.json.id || (ord.json.row && ord.json.row.id);
     const cancel = await callWorker(worker, env, '/api/order/update', {
-      token: bos, body: { kode_warung: 'PB1', id: ordId, data: { status: 'batal', sebab_batal: 'Salah pesan' } },
+      token: bos, body: { kode_warung: 'PB1', id: ordId, data: { status: 'batal', sebab: 'Salah pesan' } },
     });
     assert.strictEqual(cancel.status, 200, cancel.text);
     assert.strictEqual(sqlite.prepare('SELECT stok FROM bahan WHERE id = ?').get(bSendok.id).stok, 10);
@@ -448,7 +455,123 @@ async function main() {
     }
   });
 
-  console.log('ALL 5/5 paket-b-cara-stok-bahan-satuan tests passed.');
+  await runTest('6. Kunci lunak kira resep: order saat 0/minus, stok minus, beli dari minus, retur saat minus, porsi tetap terkunci', async () => {
+    const { sqlite, env, seedSessions, bos, kasir, pelayan } = setupEnv();
+    await seedSessions();
+
+    const bDaging = (await callWorker(worker, env, '/api/bahan/buat', {
+      token: bos, body: { kode_warung: 'PB1', nama: 'Daging Rendang', satuan: 'pcs', stok_awal: 0, harga_beli: 10000 },
+    })).json.row;
+    assert.strictEqual(bDaging.stok, 0);
+
+    const mResepRes = (await callWorker(worker, env, '/api/menu/create', {
+      token: bos, body: { kode_warung: 'PB1', nama: 'Nasi Rendang', harga: 30000, dapur: 'Dapur Utama', cara_stok: 'resep' },
+    })).json;
+    const mResep = mResepRes.id || (mResepRes.row && mResepRes.row.id);
+    await callWorker(worker, env, '/api/rincian/atur', {
+      token: bos, body: { kode_warung: 'PB1', menu_id: mResep, rincian: [{ bahan_id: bDaging.id, qty: 1, satuan: 'pcs' }] },
+    });
+
+    const mPorsiRes = (await callWorker(worker, env, '/api/menu/create', {
+      token: bos, body: { kode_warung: 'PB1', nama: 'Puding Habis', harga: 8000, dapur: 'Dapur Utama', cara_stok: 'porsi', stok: 0 },
+    })).json;
+    const mPorsi = mPorsiRes.id || (mPorsiRes.row && mPorsiRes.row.id);
+
+    // Katalog: menu resep TIDAK ditandai habis meski bahan 0; porsi 0 tetap habis
+    const katRes = await callWorker(worker, env, '/api/menu/list', {
+      method: 'POST', body: { kode_warung: 'PB1', source: 'katalog' },
+    });
+    const katRows = katRes.json.rows || [];
+    const katResep = katRows.find((x) => x.id === mResep);
+    const katPorsi = katRows.find((x) => x.id === mPorsi);
+    assert.strictEqual(katResep.habis, false, 'Menu resep tidak boleh ditandai habis karena bahan 0');
+    assert.strictEqual(katResep.tersedia, true);
+    assert.strictEqual('bahan_kurang' in katResep, false, 'Katalog tidak boleh menerima flag bahan_kurang');
+    assert.strictEqual(katPorsi.habis, true, 'Menu porsi 0 tetap habis');
+    assert.strictEqual(katPorsi.tersedia, false);
+
+    // Kasir & pelayan menerima penanda bahan_kurang: true
+    const pelList = await callWorker(worker, env, '/api/menu/list', { token: pelayan, body: { kode_warung: 'PB1' } });
+    assert.strictEqual((pelList.json.rows || []).find((x) => x.id === mResep).bahan_kurang, true);
+
+    // cek-stok: resep lolos (200), porsi tetap ditolak (400)
+    const cekResep = await callWorker(worker, env, '/api/order/cek-stok', {
+      token: pelayan, body: { kode_warung: 'PB1', items: [{ menu_id: mResep, nama: 'Nasi Rendang', qty: 2 }] },
+    });
+    assert.strictEqual(cekResep.status, 200, cekResep.text);
+    assert.ok((cekResep.json.peringatan_bahan || []).length === 1);
+
+    const cekPorsi = await callWorker(worker, env, '/api/order/cek-stok', {
+      token: pelayan, body: { kode_warung: 'PB1', items: [{ menu_id: mPorsi, nama: 'Puding Habis', qty: 1 }] },
+    });
+    assert.strictEqual(cekPorsi.status, 400, 'Porsi habis wajib tetap ditolak di cek-stok');
+
+    // Order resep oleh pelayan saat bahan 0 -> diterima, bahan jadi -2
+    const ordPel = await callWorker(worker, env, '/api/order/create', {
+      token: pelayan,
+      body: { kode_warung: 'PB1', data: { meja: '1', menu: 'Nasi Rendang', menu_id: mResep, qty: 2, harga: 30000, dapur: 'Dapur Utama', status: 'baru', pelayan: 'Pelayan PB' } },
+    });
+    assert.strictEqual(ordPel.status, 200, ordPel.text);
+    assert.strictEqual(ordPel.json.bahanKurangWarning, true);
+    assert.strictEqual(sqlite.prepare('SELECT stok FROM bahan WHERE id = ?').get(bDaging.id).stok, -2);
+
+    // Order resep oleh kasir saat bahan sudah minus (-2) -> diterima, bahan jadi -5
+    const ordKas = await callWorker(worker, env, '/api/order/create', {
+      token: kasir,
+      body: { kode_warung: 'PB1', data: { meja: '2', menu: 'Nasi Rendang', menu_id: mResep, qty: 3, harga: 30000, dapur: 'Dapur Utama', status: 'baru', kasir: 'Kasir PB' } },
+    });
+    assert.strictEqual(ordKas.status, 200, ordKas.text);
+    assert.strictEqual(sqlite.prepare('SELECT stok FROM bahan WHERE id = ?').get(bDaging.id).stok, -5);
+
+    // Order resep oleh katalog (tunggu) saat bahan minus -> diterima, lalu verifikasi (tunggu->baru) -> bahan jadi -7
+    const ordKat = await callWorker(worker, env, '/api/order/create', {
+      method: 'POST',
+      body: { kode_warung: 'PB1', source: 'katalog', data: { meja: '3', menu: 'Nasi Rendang', menu_id: mResep, qty: 2, harga: 30000, dapur: 'Dapur Utama', status: 'tunggu' } },
+    });
+    assert.strictEqual(ordKat.status, 200, ordKat.text);
+    const ordKatId = ordKat.json.id || (ordKat.json.row && ordKat.json.row.id);
+    assert.strictEqual(sqlite.prepare('SELECT stok FROM bahan WHERE id = ?').get(bDaging.id).stok, -5, 'Tunggu belum memotong bahan');
+    const verKat = await callWorker(worker, env, '/api/order/update', {
+      token: pelayan, body: { kode_warung: 'PB1', id: ordKatId, data: { status: 'baru' } },
+    });
+    assert.strictEqual(verKat.status, 200, verKat.text);
+    assert.strictEqual(sqlite.prepare('SELECT stok FROM bahan WHERE id = ?').get(bDaging.id).stok, -7, 'Verifikasi resep saat minus tetap diterima & memotong akurat');
+
+    // Retur batal saat minus mengembalikan persis (-7 + 2 = -5)
+    const btlKat = await callWorker(worker, env, '/api/order/update', {
+      token: bos, body: { kode_warung: 'PB1', id: ordKatId, data: { status: 'batal', sebab: 'Salah pesan' } },
+    });
+    assert.strictEqual(btlKat.status, 200, btlKat.text);
+    assert.strictEqual(sqlite.prepare('SELECT stok FROM bahan WHERE id = ?').get(bDaging.id).stok, -5, 'Retur batal saat minus harus mengembalikan persis');
+
+    // Semak pagi menampilkan bahan minus apa adanya
+    const allMenus = sqlite.prepare('SELECT * FROM menus WHERE kedai = ?').all('PB1');
+    const allBahan = sqlite.prepare('SELECT * FROM bahan WHERE kedai = ?').all('PB1');
+    const semak = stokMod.getSemakPagiCandidates(allMenus, allBahan, '2026-12-24', 'Asia/Jakarta', (d) => d.toISOString().slice(0, 10));
+    const minusItem = (semak.bahanMinus || []).find((x) => x.bahan_id === bDaging.id);
+    assert.ok(minusItem, 'Bahan minus wajib masuk semak pagi');
+    assert.strictEqual(minusItem.stok, -5);
+
+    // Pembelian saat minus menaikkannya dari angka minus (-5 + 10 = 5)
+    const supId = (await callWorker(worker, env, '/api/supplier/save', {
+      token: bos, body: { kode_warung: 'PB1', nama: 'Supplier Daging' },
+    })).json.row.id;
+    const buyMinus = await callWorker(worker, env, '/api/pembelian/simpan', {
+      token: bos,
+      body: { kode_warung: 'PB1', supplier_id: supId, cara_bayar: 'lunas', items: [{ bahan_id: bDaging.id, qty: 10, harga_satuan: 11000 }] },
+    });
+    assert.strictEqual(buyMinus.status, 200, buyMinus.text);
+    assert.strictEqual(sqlite.prepare('SELECT stok FROM bahan WHERE id = ?').get(bDaging.id).stok, 5, 'Pembelian dari -5 + 10 wajib jadi 5');
+
+    // Menu porsi tetap terkunci ketat untuk pelayan & katalog
+    const porsiPel = await callWorker(worker, env, '/api/order/create', {
+      token: pelayan,
+      body: { kode_warung: 'PB1', data: { meja: '4', menu: 'Puding Habis', menu_id: mPorsi, qty: 1, harga: 8000, dapur: 'Dapur Utama', status: 'baru', pelayan: 'Pelayan PB' } },
+    });
+    assert.strictEqual(porsiPel.status, 400, 'Menu porsi habis tetap terkunci untuk pelayan');
+  });
+
+  console.log('ALL 6/6 paket-b-cara-stok-bahan-satuan tests passed.');
 }
 
 main().catch((err) => {

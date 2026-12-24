@@ -5845,6 +5845,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           }
         }
         const kurang = [];
+        const peringatanBahan = [];
         for (const rawIt of rawItems) {
           const mId = String(rawIt?.menu_id || rawIt?.menuId || '').trim();
           const qtyNum = Number(rawIt?.qty);
@@ -5870,7 +5871,6 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           const rRows = rincianByMenu.get(m.id) || [];
           if (caraMenuCek === 'resep') {
             if (!rRows.length) {
-              kurang.push({ menu_id: m.id, nama: namaMenu, diminta: qtyReq, tersedia: 0, habis: true });
               continue;
             }
             let maxPorsi = Infinity;
@@ -5899,18 +5899,15 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
                 reqPerPorsiList.push({ id: b.id, needPer });
               }
             }
-            // Bila semua bahan berstok kosong (NULL), menu tidak terkunci stok
+            // Kunci lunak kira resep: pesanan tetap diterima walau bahan 0 atau minus; hanya catat peringatan non-blocking.
             if (maxPorsi === Infinity) continue;
             const safeMax = Number.isFinite(maxPorsi) ? Math.max(0, maxPorsi) : 0;
-            const reserve = Math.min(qtyReq, safeMax);
-            if (safeMax < qtyReq) {
-              kurang.push({ menu_id: m.id, nama: namaMenu, diminta: qtyReq, tersedia: safeMax, habis: safeMax <= 0 });
+            if (safeMax < qtyReq && !(auth.isKatalog || auth.role === 'dapur')) {
+              peringatanBahan.push({ menu_id: m.id, nama: namaMenu, diminta: qtyReq, tersedia: safeMax });
             }
-            if (reserve > 0) {
-              for (const rq of reqPerPorsiList) {
-                const rv = remBahanVal.get(rq.id);
-                if (rv && rv.val !== null) rv.val = rv.val - (rq.needPer * BigInt(reserve));
-              }
+            for (const rq of reqPerPorsiList) {
+              const rv = remBahanVal.get(rq.id);
+              if (rv && rv.val !== null) rv.val = rv.val - (rq.needPer * BigInt(qtyReq));
             }
           } else {
             const avail = remMenuStok.get(m.id) || 0;
@@ -5930,7 +5927,11 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             kurang,
           }, 400);
         }
-        return json({ ok: true, kurang: [] });
+        const cekResp = { ok: true, kurang: [] };
+        if (peringatanBahan.length > 0 && !(auth.isKatalog || auth.role === 'dapur')) {
+          cekResp.peringatan_bahan = peringatanBahan;
+        }
+        return json(cekResp);
       }
       if (path === '/api/order/create' && method === 'POST') {
         if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
@@ -6162,6 +6163,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const isResepMode = caraMenuOrder === 'resep';
         let shouldBumpPorsiVersi = false;
         let porsiStokSesudah = null;
+        let hasResepBahanKurang = false;
         if (caraMenuOrder === 'tidak') {
           batchStmts = [insertOrderStmt];
         } else if (!isResepMode) {
@@ -6255,7 +6257,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
                 }, 400);
               }
             }
-            if (!b || (!cukup && !allowNegative) || need <= 0) {
+            if (!b || need <= 0) {
               const sat = b && b.satuan ? ' ' + b.satuan : '';
               const detailPorsi = hitungDetailPorsiDariRincian(rincianRows, bahanMap);
               const tersediaPorsi = (b && need > 0 && detailPorsi && detailPorsi.porsi !== null) ? detailPorsi.porsi : 0;
@@ -6265,8 +6267,12 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
                 tersedia: tersediaPorsi,
                 error: hideBahanInfo
                   ? 'Maaf, ketersediaan "' + (menuRow.nama || menu) + '" tidak mencukupi.'
-                  : 'Stok bahan "' + (b ? b.nama : r.bahan_id) + '" tidak cukup untuk "' + (menuRow.nama || menu) + '" (sisa ' + Math.max(0, avail) + sat + ', butuh ' + need + sat + ').',
+                  : 'Stok bahan "' + (b ? b.nama : r.bahan_id) + '" tidak valid untuk "' + (menuRow.nama || menu) + '" (sisa ' + avail + sat + ', butuh ' + need + sat + ').',
               }, 400);
+            }
+            if (!cukup) {
+              // Kunci lunak kira resep: terima pesanan di semua jalur walau bahan 0 atau minus.
+              hasResepBahanKurang = true;
             }
             plan.push({ b, need, avail, after });
           }
@@ -6508,6 +6514,9 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           resp.diskaun_platform = Number(created.diskaun_platform) || diskaunPlatformSen;
         }
         if (versiMenuOrder !== null) resp.versi_menu = versiMenuOrder;
+        if (hasResepBahanKurang && !(auth.isKatalog || auth.role === 'dapur')) {
+          resp.bahanKurangWarning = true;
+        }
         if (priceNotice) resp.priceNotice = priceNotice;
         if (issuedMejaToken) resp.meja_session_token = issuedMejaToken;
         return json(resp);
