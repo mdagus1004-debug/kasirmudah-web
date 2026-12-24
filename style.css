@@ -2376,4 +2376,37 @@ body.auth-page #pesan.err{color:var(--danger);font-weight:600}
   }
 }
 
+/* =========================================================
+   KASIR MOBILE FIRST SCREEN (<=719px only; tablet & laptop unchanged)
+   ========================================================= */
+@media(max-width:719px){
+  .kasir-workspace > div:first-child{
+    display:flex;
+    flex-direction:column;
+  }
+  #panelKasirBayar{
+    order:1;
+  }
+  #panelKasirBayar > .card{
+    padding:10px 12px;
+    margin-bottom:8px;
+  }
+  #btnBukaGabungMeja{
+    min-height:40px;
+    padding:6px 12px;
+  }
+  #listKasir > p.muted{
+    margin:2px 0;
+    font-size:13px;
+    line-height:1.4;
+  }
+  .kasir-mode-card{
+    order:2;
+    margin-bottom:8px!important;
+  }
+  #panelKasirOrder{
+    order:3;
+  }
+}
+
 
