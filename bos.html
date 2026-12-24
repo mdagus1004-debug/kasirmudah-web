@@ -423,7 +423,16 @@
             </div>
             <div>
               <small class="muted" style="display:block;font-weight:700;margin-bottom:4px" data-i18n="absen_riwayat_label">Riwayat Masuk / Pulang</small>
-              <div id="absensiRiwayatList"></div>
+              <div class="riwayat-lipat" id="riwayatAbsenWrap" data-limit="5">
+                <div class="riwayat-lipat-bar" id="barCariRiwayatAbsen" hidden>
+                  <input type="search" class="riwayat-lipat-search" id="inCariRiwayatAbsen" placeholder="Cari nama staf, status, tanggal, atau catatan..." aria-label="Cari riwayat absensi" oninput="cariRiwayatAbsensiBos(this.value)">
+                  <span class="riwayat-lipat-meta" id="metaRiwayatAbsen"></span>
+                </div>
+                <div id="absensiRiwayatList" class="riwayat-lipat-list"></div>
+                <div class="riwayat-lipat-actions" id="aksiLipatRiwayatAbsen" hidden>
+                  <button type="button" class="btn-ghost riwayat-lipat-toggle" id="btnToggleRiwayatAbsen" onclick="toggleLipatRiwayatAbsenBos()" aria-expanded="false">Lihat semua</button>
+                </div>
+              </div>
             </div>
           </div>
 

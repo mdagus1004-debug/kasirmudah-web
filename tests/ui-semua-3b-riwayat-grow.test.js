@@ -88,14 +88,14 @@ function makeRiwayatRows(count) {
 
 await test('1. bos.html menerapkan .riwayat-lipat ke #growListSaranRiwayat dan tidak melipat antrean saran aktif atau kartu snapshot Grow', () => {
   const html = read('bos.html');
-  assert.equal((html.match(/class="riwayat-lipat"/g) || []).length, 3, 'Total 3 blok .riwayat-lipat statis: log, stok semua, dan riwayat saran Grow');
+  assert.equal((html.match(/class="riwayat-lipat"/g) || []).length, 4, 'Total 4 blok .riwayat-lipat statis: log, stok semua, riwayat saran Grow, dan riwayat absensi');
   assert.ok(html.includes('id="riwayatGrowSaranWrap"'), 'Harus ada #riwayatGrowSaranWrap');
   assert.ok(html.includes('id="inCariGrowSaranRiwayat"') && html.includes('class="riwayat-lipat-search"'), 'Input pencarian riwayat Grow harus pakai .riwayat-lipat-search');
   assert.ok(html.includes('id="btnToggleGrowSaranRiwayat"') && html.includes('class="btn-ghost riwayat-lipat-toggle"'), 'Tombol lipat riwayat Grow harus pakai .btn-ghost .riwayat-lipat-toggle');
   assert.ok(html.includes('oninput="cariRiwayatSaranGrow(this.value)"'), 'Input harus memanggil cariRiwayatSaranGrow');
   assert.ok(html.includes('onclick="toggleLipatRiwayatSaranGrow()"'), 'Tombol harus memanggil toggleLipatRiwayatSaranGrow');
   assert.ok(!html.includes('riwayatGrowSaranBaruWrap') && !html.includes('riwayatTerlarisWrap'), 'Antrean saran aktif dan daftar snapshot tidak boleh dilipat');
-  assert.ok(!html.includes('riwayatAbsenWrap') && !html.includes('riwayatBayarWrap'), 'Jangan sentuh absensi/bayar');
+  assert.ok(!html.includes('riwayatBayarWrap'), 'Jangan sentuh riwayat bayar');
 });
 
 await test('2. Riwayat keputusan Grow kosong tampil satu baris ringkas dan menyembunyikan pencarian & toggle', () => {
@@ -178,8 +178,8 @@ await test('4. Pencarian sisi klien menemukan judul, nama, status, alasan, dan m
   assert.equal(vm.runInContext('growSaranRiwayat.length', ctx), 10, 'Data asli growSaranRiwayat tidak boleh berubah');
 });
 
-await test('5. sw.js naik ke kasirmudah-v45', () => {
-  assert.ok(read('sw.js').includes("const CACHE = 'kasirmudah-v45';"), 'CACHE sw.js wajib kasirmudah-v45');
+await test('5. sw.js naik ke kasirmudah-v46', () => {
+  assert.ok(read('sw.js').includes("const CACHE = 'kasirmudah-v46';"), 'CACHE sw.js wajib kasirmudah-v46');
 });
 
 console.log(`HASIL ui-semua-3b-riwayat-grow: ${passed}/5 lulus`);

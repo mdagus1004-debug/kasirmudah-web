@@ -1,6 +1,11 @@
 // bos-absensi.js - Absensi, Jadwal Staf, Komisi, & Sinkron Menu Cabang (dipisah dari bos.js pada Paket CORE-5)
 let absensiDataBos = { rows: [], belum_pulang: [], rekap: [], dari: '', sampai: '' };
 let absensiKoreksiId = '';
+const ABSEN_RIWAYAT_LIPAT_LIMIT = 5;
+let _absenRiwayatRows = [];
+let _absenRiwayatTz = '';
+let _absenRiwayatExpanded = false;
+let _absenRiwayatQuery = '';
 
 function formatJamAbsenBos(iso, tzOverride){
   if(!iso) return '-';
@@ -78,28 +83,111 @@ function renderAbsensiBos(data){
     `).join('') : '<p class="muted" style="margin:0">' + TT('belum_ada','Belum ada.') + '</p>';
   }
 
-  let riwEl = document.getElementById('absensiRiwayatList');
-  if(riwEl){
-    riwEl.innerHTML = rows.length ? rows.map(r => {
-      let badges = [];
-      if(r.belum_pulang) badges.push('<span class="tag status-badge-err" style="font-size:10px">' + esc(TT('absen_belum_pulang','Belum Pulang')) + '</span>');
-      else if(r.dikoreksi_bos) badges.push('<span class="tag" style="font-size:10px">' + esc(TT('absen_dikoreksi_bos','Dikoreksi BOS')) + '</span>');
-      if(Number(r.telat_menit) > 0) badges.push('<span class="tag status-badge-err" style="font-size:10px">' + esc(TT('absen_telat_cap','Telat')) + ' ' + Math.round(Number(r.telat_menit)) + ' ' + esc(TT('absen_mnt','mnt')) + '</span>');
-      let badge = badges.join(' ');
-      let pulangTxt = r.belum_pulang ? TT('absen_belum_pulang','Belum Pulang') : formatJamAbsenBos(r.jam_pulang, tz);
-      let jadwalTxt = r.jadwal_masuk ? (' • ' + esc(TT('absen_jadwal_lbl','Jadwal')) + ' ' + esc(r.jadwal_masuk) + (r.jadwal_pulang ? '–' + esc(r.jadwal_pulang) : '')) : '';
-      return `
-        <div class="item" style="align-items:center;gap:8px;flex-wrap:wrap">
-          <div>
-            <b>${esc(r.nama_staf)}</b> ${badge}<br>
-            <small class="muted num">${esc(r.tanggal)} • ${esc(formatJamAbsenBos(r.jam_masuk, tz))} – ${esc(pulangTxt)}${r.belum_pulang ? '' : ' • ' + esc(formatDurasiAbsenBos(r.durasi_menit))}${jadwalTxt}</small>
-            ${r.catatan ? '<br><small class="muted">📝 ' + esc(r.catatan) + '</small>' : ''}
-          </div>
-          <button type="button" class="btn-ghost no-print bos-btn-28" style="padding:3px 9px;font-size:11.5px" onclick="bukaKoreksiAbsen('${esc(r.id)}')">${esc(TT('absen_edit_pulang','Edit Pulang'))}</button>
-        </div>
-      `;
-    }).join('') : '<p class="muted" style="margin:0">' + TT('belum_ada','Belum ada.') + '</p>';
+  _absenRiwayatRows = rows;
+  _absenRiwayatTz = tz;
+  renderRiwayatAbsensiBos();
+}
+function teksCariRiwayatAbsenBos(r, tz){
+  let parts = [
+    r && r.nama_staf,
+    r && r.tanggal,
+    r && r.catatan,
+    r && r.jadwal_masuk,
+    r && r.jadwal_pulang,
+    formatJamAbsenBos(r && r.jam_masuk, tz),
+  ];
+  if(r && r.belum_pulang){
+    parts.push(TT('absen_belum_pulang', 'Belum Pulang'));
+  }else{
+    parts.push(formatJamAbsenBos(r && r.jam_pulang, tz));
+    parts.push(formatDurasiAbsenBos(r && r.durasi_menit));
+    if(r && r.dikoreksi_bos) parts.push(TT('absen_dikoreksi_bos', 'Dikoreksi BOS'));
   }
+  if(r && Number(r.telat_menit) > 0){
+    parts.push(TT('absen_telat_cap', 'Telat') + ' ' + Math.round(Number(r.telat_menit)) + ' ' + TT('absen_mnt', 'mnt'));
+  }
+  return parts.map(v => String(v || '')).join(' ').toLowerCase();
+}
+function renderRiwayatAbsensiBos(){
+  let riwEl = document.getElementById('absensiRiwayatList');
+  if(!riwEl) return;
+  let barEl = document.getElementById('barCariRiwayatAbsen');
+  let aksiEl = document.getElementById('aksiLipatRiwayatAbsen');
+  let metaEl = document.getElementById('metaRiwayatAbsen');
+  let btnEl = document.getElementById('btnToggleRiwayatAbsen');
+
+  let all = Array.isArray(_absenRiwayatRows) ? _absenRiwayatRows : [];
+  let tz = _absenRiwayatTz || (absensiDataBos && absensiDataBos.tz) || tzWarung();
+  let total = all.length;
+  if(!total){
+    riwEl.innerHTML = '<div class="riwayat-lipat-kosong muted">' + esc(TT('belum_ada','Belum ada.')) + '</div>';
+    if(barEl) barEl.hidden = true;
+    if(aksiEl) aksiEl.hidden = true;
+    if(metaEl) metaEl.textContent = '';
+    if(btnEl){
+      btnEl.textContent = TT('lihat_semua', 'Lihat semua');
+      if(typeof btnEl.setAttribute === 'function') btnEl.setAttribute('aria-expanded', 'false');
+    }
+    return;
+  }
+
+  let q = String(_absenRiwayatQuery || '').trim().toLowerCase();
+  let filtered = q ? all.filter(r => teksCariRiwayatAbsenBos(r, tz).includes(q)) : all;
+  let filteredTotal = filtered.length;
+  if(barEl) barEl.hidden = false;
+
+  if(!filteredTotal){
+    riwEl.innerHTML = '<div class="riwayat-lipat-kosong muted">' + esc(TT('riwayat_absen_cari_kosong', 'Tidak ada riwayat absensi yang cocok')) + '</div>';
+    if(aksiEl) aksiEl.hidden = true;
+    if(metaEl) metaEl.textContent = '0 dari ' + total;
+    if(btnEl){
+      btnEl.textContent = TT('lihat_semua', 'Lihat semua');
+      if(typeof btnEl.setAttribute === 'function') btnEl.setAttribute('aria-expanded', 'false');
+    }
+    return;
+  }
+
+  let perluLipat = filteredTotal > ABSEN_RIWAYAT_LIPAT_LIMIT;
+  let isExp = Boolean(_absenRiwayatExpanded);
+  let tampil = (perluLipat && !isExp) ? filtered.slice(0, ABSEN_RIWAYAT_LIPAT_LIMIT) : filtered;
+  riwEl.innerHTML = tampil.map(r => {
+    let badges = [];
+    if(r.belum_pulang) badges.push('<span class="tag status-badge-err" style="font-size:10px">' + esc(TT('absen_belum_pulang','Belum Pulang')) + '</span>');
+    else if(r.dikoreksi_bos) badges.push('<span class="tag" style="font-size:10px">' + esc(TT('absen_dikoreksi_bos','Dikoreksi BOS')) + '</span>');
+    if(Number(r.telat_menit) > 0) badges.push('<span class="tag status-badge-err" style="font-size:10px">' + esc(TT('absen_telat_cap','Telat')) + ' ' + Math.round(Number(r.telat_menit)) + ' ' + esc(TT('absen_mnt','mnt')) + '</span>');
+    let badge = badges.join(' ');
+    let pulangTxt = r.belum_pulang ? TT('absen_belum_pulang','Belum Pulang') : formatJamAbsenBos(r.jam_pulang, tz);
+    let jadwalTxt = r.jadwal_masuk ? (' • ' + esc(TT('absen_jadwal_lbl','Jadwal')) + ' ' + esc(r.jadwal_masuk) + (r.jadwal_pulang ? '–' + esc(r.jadwal_pulang) : '')) : '';
+    return `
+      <div class="item riwayat-lipat-item" style="align-items:center;gap:8px;flex-wrap:wrap">
+        <div>
+          <b>${esc(r.nama_staf)}</b> ${badge}<br>
+          <small class="muted num">${esc(r.tanggal)} • ${esc(formatJamAbsenBos(r.jam_masuk, tz))} – ${esc(pulangTxt)}${r.belum_pulang ? '' : ' • ' + esc(formatDurasiAbsenBos(r.durasi_menit))}${jadwalTxt}</small>
+          ${r.catatan ? '<br><small class="muted">📝 ' + esc(r.catatan) + '</small>' : ''}
+        </div>
+        <button type="button" class="btn-ghost no-print bos-btn-28" style="padding:3px 9px;font-size:11.5px" onclick="bukaKoreksiAbsen('${esc(r.id)}')">${esc(TT('absen_edit_pulang','Edit Pulang'))}</button>
+      </div>
+    `;
+  }).join('');
+
+  if(aksiEl) aksiEl.hidden = !perluLipat;
+  if(metaEl){
+    metaEl.textContent = (perluLipat && !isExp)
+      ? (tampil.length + ' dari ' + filteredTotal)
+      : (q ? (filteredTotal + ' dari ' + total) : (total + ' absensi'));
+  }
+  if(btnEl){
+    btnEl.textContent = isExp ? TT('tutup', 'Tutup') : TT('lihat_semua', 'Lihat semua');
+    if(typeof btnEl.setAttribute === 'function') btnEl.setAttribute('aria-expanded', isExp ? 'true' : 'false');
+  }
+}
+function cariRiwayatAbsensiBos(val){
+  _absenRiwayatQuery = String(val || '');
+  renderRiwayatAbsensiBos();
+}
+function toggleLipatRiwayatAbsenBos(){
+  _absenRiwayatExpanded = !_absenRiwayatExpanded;
+  renderRiwayatAbsensiBos();
 }
 async function muatAbsensiBos(){
   if(!KODE) return null;
@@ -657,6 +745,10 @@ async function terapkanSinkronMenu(btnEl){
 }
 if(typeof window !== 'undefined'){
   window.muatAbsensiBos = muatAbsensiBos;
+  window.renderAbsensiBos = renderAbsensiBos;
+  window.renderRiwayatAbsensiBos = renderRiwayatAbsensiBos;
+  window.cariRiwayatAbsensiBos = cariRiwayatAbsensiBos;
+  window.toggleLipatRiwayatAbsenBos = toggleLipatRiwayatAbsenBos;
   window.bukaKoreksiAbsen = bukaKoreksiAbsen;
   window.tutupKoreksiAbsen = tutupKoreksiAbsen;
   window.simpanKoreksiAbsen = simpanKoreksiAbsen;
