@@ -88,7 +88,7 @@ function makeRiwayatRows(count) {
 
 await test('1. bos.html menerapkan .riwayat-lipat ke #growListSaranRiwayat dan tidak melipat antrean saran aktif atau kartu snapshot Grow', () => {
   const html = read('bos.html');
-  assert.equal((html.match(/class="riwayat-lipat"/g) || []).length, 4, 'Total 4 blok .riwayat-lipat statis: log, stok semua, riwayat saran Grow, dan riwayat absensi');
+  assert.equal((html.match(/class="riwayat-lipat"/g) || []).length, 9, 'Total 9 blok .riwayat-lipat statis di bos.html');
   assert.ok(html.includes('id="riwayatGrowSaranWrap"'), 'Harus ada #riwayatGrowSaranWrap');
   assert.ok(html.includes('id="inCariGrowSaranRiwayat"') && html.includes('class="riwayat-lipat-search"'), 'Input pencarian riwayat Grow harus pakai .riwayat-lipat-search');
   assert.ok(html.includes('id="btnToggleGrowSaranRiwayat"') && html.includes('class="btn-ghost riwayat-lipat-toggle"'), 'Tombol lipat riwayat Grow harus pakai .btn-ghost .riwayat-lipat-toggle');
@@ -178,8 +178,8 @@ await test('4. Pencarian sisi klien menemukan judul, nama, status, alasan, dan m
   assert.equal(vm.runInContext('growSaranRiwayat.length', ctx), 10, 'Data asli growSaranRiwayat tidak boleh berubah');
 });
 
-await test('5. sw.js naik ke kasirmudah-v46', () => {
-  assert.ok(read('sw.js').includes("const CACHE = 'kasirmudah-v46';"), 'CACHE sw.js wajib kasirmudah-v46');
+await test('5. sw.js naik ke kasirmudah-v47', () => {
+  assert.ok(read('sw.js').includes("const CACHE = 'kasirmudah-v47';"), 'CACHE sw.js wajib kasirmudah-v47');
 });
 
 console.log(`HASIL ui-semua-3b-riwayat-grow: ${passed}/5 lulus`);

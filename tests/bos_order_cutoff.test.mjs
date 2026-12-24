@@ -372,7 +372,10 @@ async function run() {
   await bos.ctx.terapkanTanggal();
   const lap10d = vm.runInContext('laporanTerakhir', bos.ctx);
   assert.equal(lap10d.omset, expected10d, '10-day-ago report omset mismatch');
-  assert.ok(bos.getEl('orderTerbaru').innerHTML.includes('Meja Khusus'), 'Old order must appear in selected date report');
+  assert.equal((bos.getEl('orderTerbaru').innerHTML.match(/riwayat-lipat-item/g) || []).length, 5, 'Default #orderTerbaru shows 5 newest rows');
+  bos.ctx.toggleLipatOrderTerbaruBos();
+  assert.ok(bos.getEl('orderTerbaru').innerHTML.includes('Meja Khusus'), 'Old order must appear in selected date report after Lihat semua');
+  bos.ctx.toggleLipatOrderTerbaruBos();
   // Daily ops db.orders MUST STILL stay short (no leak into db.orders!)
   const dbOrderIdsAfterReport = vm.runInContext('db.orders.map(o => o.id)', bos.ctx);
   assert.ok(!dbOrderIdsAfterReport.includes('ord_old_10d'), 'Report fetch must NOT pollute db.orders');

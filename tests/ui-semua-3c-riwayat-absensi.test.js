@@ -111,7 +111,7 @@ function makeAbsensiRows(count) {
 
 await test('1. bos.html menerapkan .riwayat-lipat ke #absensiRiwayatList dan tidak melipat belum pulang atau rekap per staf', () => {
   const html = read('bos.html');
-  assert.equal((html.match(/class="riwayat-lipat"/g) || []).length, 4, 'Total 4 blok .riwayat-lipat statis');
+  assert.equal((html.match(/class="riwayat-lipat"/g) || []).length, 9, 'Total 9 blok .riwayat-lipat statis');
   assert.ok(html.includes('id="riwayatAbsenWrap"'), 'Harus ada #riwayatAbsenWrap');
   assert.ok(html.includes('id="inCariRiwayatAbsen"') && html.includes('class="riwayat-lipat-search"'));
   assert.ok(html.includes('id="btnToggleRiwayatAbsen"') && html.includes('class="btn-ghost riwayat-lipat-toggle"'));
@@ -260,8 +260,8 @@ await test('4. Pencarian menemukan nama staf, status, tanggal, catatan; filter t
   assert.equal(vm.runInContext('absensiDataBos.rows.length', ctx), 10);
 });
 
-await test('5. sw.js naik ke kasirmudah-v46', () => {
-  assert.ok(read('sw.js').includes("const CACHE = 'kasirmudah-v46';"), 'CACHE sw.js wajib kasirmudah-v46');
+await test('5. sw.js naik ke kasirmudah-v47', () => {
+  assert.ok(read('sw.js').includes("const CACHE = 'kasirmudah-v47';"), 'CACHE sw.js wajib kasirmudah-v47');
 });
 
 console.log(`HASIL ui-semua-3c-riwayat-absensi: ${passed}/5 lulus`);

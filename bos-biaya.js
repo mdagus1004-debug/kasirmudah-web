@@ -10,21 +10,66 @@ function gantiTabLaporanKeu(tab){
   if(bLr) bLr.className = isLr ? 'btn-primary' : 'btn-ghost';
   if(bAk) bAk.className = isLr ? 'btn-ghost' : 'btn-primary';
 }
+const BIAYA_LIPAT_LIMIT = 5;
+let _biayaBosExpanded = false;
+let _biayaBosQuery = '';
+
+function teksCariBiayaBos(b){
+  let isBatal = b && b.status === 'batal';
+  return [
+    b && _labelKategoriBiaya(b.kategori_kode, b.kategori_nama),
+    b && b.akun_nama,
+    b && b.tanggal,
+    b && b.catatan,
+    b && b.alasan_batal,
+    isBatal ? TT('biaya_status_batal', 'Batal') : '',
+  ].map(v => String(v || '')).join(' ').toLowerCase();
+}
 function renderBiayaListBos(){
   let el = document.getElementById('listBiayaBos');
   if(!el) return;
+  let barEl = document.getElementById('barCariBiayaBos');
+  let aksiEl = document.getElementById('aksiLipatBiayaBos');
+  let metaEl = document.getElementById('metaBiayaBos');
+  let btnEl = document.getElementById('btnToggleBiayaBos');
   let fmt = v => typeof FM === 'function' ? FM(v || 0) : (Number(v) || 0).toFixed(2);
-  if(!biayaBosRows.length){
-    el.innerHTML = '<p class="muted" style="margin:0">' + esc(TT('biaya_kosong', 'Belum ada catatan biaya pada periode ini.')) + '</p>';
+  let all = Array.isArray(biayaBosRows) ? biayaBosRows : [];
+  let total = all.length;
+  if(!total){
+    el.innerHTML = '<div class="riwayat-lipat-kosong muted">' + esc(TT('biaya_kosong', 'Belum ada catatan biaya pada periode ini.')) + '</div>';
+    if(barEl) barEl.hidden = true;
+    if(aksiEl) aksiEl.hidden = true;
+    if(metaEl) metaEl.textContent = '';
+    if(btnEl){
+      btnEl.textContent = TT('lihat_semua', 'Lihat semua');
+      if(typeof btnEl.setAttribute === 'function') btnEl.setAttribute('aria-expanded', 'false');
+    }
     return;
   }
-  el.innerHTML = biayaBosRows.map(b => {
+  let q = String(_biayaBosQuery || '').trim().toLowerCase();
+  let filtered = q ? all.filter(b => teksCariBiayaBos(b).includes(q)) : all;
+  let filteredTotal = filtered.length;
+  if(barEl) barEl.hidden = false;
+  if(!filteredTotal){
+    el.innerHTML = '<div class="riwayat-lipat-kosong muted">' + esc(TT('riwayat_biaya_cari_kosong', 'Tidak ada catatan biaya yang cocok')) + '</div>';
+    if(aksiEl) aksiEl.hidden = true;
+    if(metaEl) metaEl.textContent = '0 dari ' + total;
+    if(btnEl){
+      btnEl.textContent = TT('lihat_semua', 'Lihat semua');
+      if(typeof btnEl.setAttribute === 'function') btnEl.setAttribute('aria-expanded', 'false');
+    }
+    return;
+  }
+  let perluLipat = filteredTotal > BIAYA_LIPAT_LIMIT;
+  let isExp = Boolean(_biayaBosExpanded);
+  let tampil = (perluLipat && !isExp) ? filtered.slice(0, BIAYA_LIPAT_LIMIT) : filtered;
+  el.innerHTML = tampil.map(b => {
     let isBatal = b.status === 'batal';
     let badgeBatal = isBatal ? ` <span class="tag status-badge-err" style="font-size:10px">${esc(TT('biaya_status_batal', 'Batal'))}</span>` : '';
     let btnBatal = !isBatal
       ? `<button type="button" class="btn-ghost no-print bos-btn-26" style="padding:2px 8px;font-size:11.5px" onclick="bukaModalBatalBiaya('${esc(b.id)}')">${esc(TT('biaya_batal_btn', 'Batalkan'))}</button>`
       : '';
-    return `<div class="list-item" style="justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap${isBatal ? ';opacity:0.65' : ''}">
+    return `<div class="list-item riwayat-lipat-item" style="justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap${isBatal ? ';opacity:0.65' : ''}">
       <div style="min-width:0;flex:1">
         <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
           <span class="tag" style="font-size:10.5px">${esc(_labelKategoriBiaya(b.kategori_kode, b.kategori_nama))}</span>
@@ -39,6 +84,24 @@ function renderBiayaListBos(){
       </div>
     </div>`;
   }).join('');
+  if(aksiEl) aksiEl.hidden = !perluLipat;
+  if(metaEl){
+    metaEl.textContent = (perluLipat && !isExp)
+      ? (tampil.length + ' dari ' + filteredTotal)
+      : (q ? (filteredTotal + ' dari ' + total) : (total + ' biaya'));
+  }
+  if(btnEl){
+    btnEl.textContent = isExp ? TT('tutup', 'Tutup') : TT('lihat_semua', 'Lihat semua');
+    if(typeof btnEl.setAttribute === 'function') btnEl.setAttribute('aria-expanded', isExp ? 'true' : 'false');
+  }
+}
+function cariBiayaBos(val){
+  _biayaBosQuery = String(val || '');
+  renderBiayaListBos();
+}
+function toggleLipatBiayaBos(){
+  _biayaBosExpanded = !_biayaBosExpanded;
+  renderBiayaListBos();
 }
 function renderLaporanLabaRugiBos(){
   let el = document.getElementById('laporanLabaRugiBody');
@@ -274,6 +337,9 @@ async function konfirmBatalBiayaBos(btnEl){
 if(typeof window !== 'undefined'){
   window.gantiTabLaporanKeu = gantiTabLaporanKeu;
   window.muatKeuanganBos = muatKeuanganBos;
+  window.renderBiayaListBos = renderBiayaListBos;
+  window.cariBiayaBos = cariBiayaBos;
+  window.toggleLipatBiayaBos = toggleLipatBiayaBos;
   window.bukaModalBiaya = bukaModalBiaya;
   window.tutupModalBiaya = tutupModalBiaya;
   window.simpanBiayaBos = simpanBiayaBos;

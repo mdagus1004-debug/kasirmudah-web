@@ -1,4 +1,9 @@
 // Modul Akun Uang & Mutasi (dipisah dari bos.js, dimuat lazy lewat ensureBosAkunUangLoaded)
+const MUTASI_LIPAT_LIMIT = 5;
+let _mutasiAkunRows = [];
+let _mutasiAkunExpanded = false;
+let _mutasiAkunQuery = '';
+
 function _labelJenisMutasi(jenis){
   if(jenis === 'penjualan') return TT('akun_mutasi_jenis_penjualan', 'Penjualan');
   if(jenis === 'pembelian_lunas') return TT('akun_mutasi_jenis_pembelian_lunas', 'Pembelian Lunas');
@@ -248,46 +253,113 @@ async function muatMutasiAkunBos(){
         + `<span>${esc(TT('akun_mutasi_saldo_berjalan', 'Saldo'))}: <b class="mono">${esc(fmt(s.saldo_akhir))}</b></span>`;
     }
     let rows = Array.isArray(r && r.rows) ? r.rows : [];
-    if(!listEl) return;
-    if(!rows.length){
-      listEl.innerHTML = '<p class="muted" style="margin:0">' + esc(TT('akun_mutasi_kosong', 'Belum ada mutasi pada akun ini.')) + '</p>';
-      return;
-    }
-    listEl.innerHTML = rows.map(m => {
-      let isBatal = m.status === 'batal';
-      let isMasuk = m.arah === 'masuk';
-      let sign = isMasuk ? '+' : '-';
-      let amtCls = isBatal ? 'muted' : (isMasuk ? 'text-success' : 'text-danger');
-      let batalBadge = isBatal ? ` <span class="tag status-badge-err" style="font-size:10px">${esc(TT('akun_mutasi_batal_badge', 'Batal'))}</span>` : '';
-      let trfBtn = (!isBatal && m.jenis === 'transfer' && m.transfer_grup_id)
-        ? `<button type="button" class="btn-ghost bos-btn-26" style="padding:2px 8px;font-size:11.5px;margin-top:4px" onclick="bukaBoxBatalTransfer('${esc(m.transfer_grup_id)}')">${esc(TT('akun_trf_batal_btn', 'Batal Transfer'))}</button>
-           <div id="trfBatalBox_${esc(m.transfer_grup_id)}" style="display:none;margin-top:6px;gap:6px;flex-wrap:wrap;align-items:center">
-             <input id="trfBatalAlasan_${esc(m.transfer_grup_id)}" placeholder="${esc(TT('pmb_batal_alasan_ph', 'Tulis alasan pembatalan'))}" style="flex:1;min-width:140px;font-size:12px">
-             <button type="button" class="btn-primary bos-btn-28" style="padding:3px 10px;font-size:11.5px" onclick="batalTransferAkunBos('${esc(m.transfer_grup_id)}', this)">${esc(TT('akun_trf_batal_btn', 'Batal Transfer'))}</button>
-             <small id="trfBatalErr_${esc(m.transfer_grup_id)}" class="text-danger" style="width:100%"></small>
-           </div>`
-        : '';
-      return `<div class="list-item" style="display:block${isBatal ? ';opacity:0.65' : ''}">
-        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap">
-          <div style="min-width:0;flex:1">
-            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-              <b style="font-size:13px">${esc(_labelJenisMutasi(m.jenis))}</b>
-              <span class="tag" style="font-size:10px">${esc(isMasuk ? TT('akun_mutasi_masuk', 'Masuk') : TT('akun_mutasi_keluar', 'Keluar'))}</span>
-              ${batalBadge}
-            </div>
-            <small class="muted">${esc(m.tanggal || '')}${m.keterangan ? ' • ' + esc(m.keterangan) : ''}${isBatal && m.alasan_batal ? ' • ' + esc(m.alasan_batal) : ''}</small>
-          </div>
-          <div style="text-align:right;flex-shrink:0">
-            <b class="mono ${amtCls}" style="${isBatal ? 'text-decoration:line-through' : ''}">${sign}${esc(fmt(m.jumlah))}</b><br>
-            <small class="muted mono">${esc(TT('akun_mutasi_saldo_berjalan', 'Saldo'))}: ${esc(fmt(m.saldo_berjalan))}</small>
-          </div>
-        </div>
-        ${trfBtn}
-      </div>`;
-    }).join('');
+    _mutasiAkunRows = rows;
+    renderMutasiAkunBos();
   }catch(e){
     if(listEl) listEl.innerHTML = '<p class="muted text-danger" style="margin:0">' + esc(e && e.message ? e.message : TT('gagal', 'Gagal')) + '</p>';
   }
+}
+function teksCariMutasiAkunBos(m){
+  let isBatal = m && m.status === 'batal';
+  let isMasuk = m && m.arah === 'masuk';
+  return [
+    m && _labelJenisMutasi(m.jenis),
+    m && m.jenis,
+    isMasuk ? TT('akun_mutasi_masuk', 'Masuk') : TT('akun_mutasi_keluar', 'Keluar'),
+    isBatal ? TT('akun_mutasi_batal_badge', 'Batal') : '',
+    m && m.tanggal,
+    m && m.keterangan,
+    m && m.alasan_batal,
+  ].map(v => String(v || '')).join(' ').toLowerCase();
+}
+function renderMutasiAkunBos(){
+  let listEl = document.getElementById('listMutasiAkunBos');
+  if(!listEl) return;
+  let barEl = document.getElementById('barCariMutasiAkun');
+  let aksiEl = document.getElementById('aksiLipatMutasiAkun');
+  let metaEl = document.getElementById('metaMutasiAkun');
+  let btnEl = document.getElementById('btnToggleMutasiAkun');
+  let fmt = v => typeof FM === 'function' ? FM(v || 0) : (Number(v) || 0).toFixed(2);
+  let all = Array.isArray(_mutasiAkunRows) ? _mutasiAkunRows : [];
+  let total = all.length;
+  if(!total){
+    listEl.innerHTML = '<div class="riwayat-lipat-kosong muted">' + esc(TT('akun_mutasi_kosong', 'Belum ada mutasi pada akun ini.')) + '</div>';
+    if(barEl) barEl.hidden = true;
+    if(aksiEl) aksiEl.hidden = true;
+    if(metaEl) metaEl.textContent = '';
+    if(btnEl){
+      btnEl.textContent = TT('lihat_semua', 'Lihat semua');
+      if(typeof btnEl.setAttribute === 'function') btnEl.setAttribute('aria-expanded', 'false');
+    }
+    return;
+  }
+  let q = String(_mutasiAkunQuery || '').trim().toLowerCase();
+  let filtered = q ? all.filter(m => teksCariMutasiAkunBos(m).includes(q)) : all;
+  let filteredTotal = filtered.length;
+  if(barEl) barEl.hidden = false;
+  if(!filteredTotal){
+    listEl.innerHTML = '<div class="riwayat-lipat-kosong muted">' + esc(TT('riwayat_mutasi_cari_kosong', 'Tidak ada mutasi yang cocok')) + '</div>';
+    if(aksiEl) aksiEl.hidden = true;
+    if(metaEl) metaEl.textContent = '0 dari ' + total;
+    if(btnEl){
+      btnEl.textContent = TT('lihat_semua', 'Lihat semua');
+      if(typeof btnEl.setAttribute === 'function') btnEl.setAttribute('aria-expanded', 'false');
+    }
+    return;
+  }
+  let perluLipat = filteredTotal > MUTASI_LIPAT_LIMIT;
+  let isExp = Boolean(_mutasiAkunExpanded);
+  let tampil = (perluLipat && !isExp) ? filtered.slice(0, MUTASI_LIPAT_LIMIT) : filtered;
+  listEl.innerHTML = tampil.map(m => {
+    let isBatal = m.status === 'batal';
+    let isMasuk = m.arah === 'masuk';
+    let sign = isMasuk ? '+' : '-';
+    let amtCls = isBatal ? 'muted' : (isMasuk ? 'text-success' : 'text-danger');
+    let batalBadge = isBatal ? ` <span class="tag status-badge-err" style="font-size:10px">${esc(TT('akun_mutasi_batal_badge', 'Batal'))}</span>` : '';
+    let trfBtn = (!isBatal && m.jenis === 'transfer' && m.transfer_grup_id)
+      ? `<button type="button" class="btn-ghost bos-btn-26" style="padding:2px 8px;font-size:11.5px;margin-top:4px" onclick="bukaBoxBatalTransfer('${esc(m.transfer_grup_id)}')">${esc(TT('akun_trf_batal_btn', 'Batal Transfer'))}</button>
+         <div id="trfBatalBox_${esc(m.transfer_grup_id)}" style="display:none;margin-top:6px;gap:6px;flex-wrap:wrap;align-items:center">
+           <input id="trfBatalAlasan_${esc(m.transfer_grup_id)}" placeholder="${esc(TT('pmb_batal_alasan_ph', 'Tulis alasan pembatalan'))}" style="flex:1;min-width:140px;font-size:12px">
+           <button type="button" class="btn-primary bos-btn-28" style="padding:3px 10px;font-size:11.5px" onclick="batalTransferAkunBos('${esc(m.transfer_grup_id)}', this)">${esc(TT('akun_trf_batal_btn', 'Batal Transfer'))}</button>
+           <small id="trfBatalErr_${esc(m.transfer_grup_id)}" class="text-danger" style="width:100%"></small>
+         </div>`
+      : '';
+    return `<div class="list-item riwayat-lipat-item" style="display:block${isBatal ? ';opacity:0.65' : ''}">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap">
+        <div style="min-width:0;flex:1">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+            <b style="font-size:13px">${esc(_labelJenisMutasi(m.jenis))}</b>
+            <span class="tag" style="font-size:10px">${esc(isMasuk ? TT('akun_mutasi_masuk', 'Masuk') : TT('akun_mutasi_keluar', 'Keluar'))}</span>
+            ${batalBadge}
+          </div>
+          <small class="muted">${esc(m.tanggal || '')}${m.keterangan ? ' • ' + esc(m.keterangan) : ''}${isBatal && m.alasan_batal ? ' • ' + esc(m.alasan_batal) : ''}</small>
+        </div>
+        <div style="text-align:right;flex-shrink:0">
+          <b class="mono ${amtCls}" style="${isBatal ? 'text-decoration:line-through' : ''}">${sign}${esc(fmt(m.jumlah))}</b><br>
+          <small class="muted mono">${esc(TT('akun_mutasi_saldo_berjalan', 'Saldo'))}: ${esc(fmt(m.saldo_berjalan))}</small>
+        </div>
+      </div>
+      ${trfBtn}
+    </div>`;
+  }).join('');
+  if(aksiEl) aksiEl.hidden = !perluLipat;
+  if(metaEl){
+    metaEl.textContent = (perluLipat && !isExp)
+      ? (tampil.length + ' dari ' + filteredTotal)
+      : (q ? (filteredTotal + ' dari ' + total) : (total + ' mutasi'));
+  }
+  if(btnEl){
+    btnEl.textContent = isExp ? TT('tutup', 'Tutup') : TT('lihat_semua', 'Lihat semua');
+    if(typeof btnEl.setAttribute === 'function') btnEl.setAttribute('aria-expanded', isExp ? 'true' : 'false');
+  }
+}
+function cariMutasiAkunBos(val){
+  _mutasiAkunQuery = String(val || '');
+  renderMutasiAkunBos();
+}
+function toggleLipatMutasiAkunBos(){
+  _mutasiAkunExpanded = !_mutasiAkunExpanded;
+  renderMutasiAkunBos();
 }
 
 if(typeof window !== 'undefined'){
@@ -302,6 +374,9 @@ if(typeof window !== 'undefined'){
   window.bukaModalMutasiAkun = bukaModalMutasiAkun;
   window.tutupModalMutasiAkun = tutupModalMutasiAkun;
   window.muatMutasiAkunBos = muatMutasiAkunBos;
+  window.renderMutasiAkunBos = renderMutasiAkunBos;
+  window.cariMutasiAkunBos = cariMutasiAkunBos;
+  window.toggleLipatMutasiAkunBos = toggleLipatMutasiAkunBos;
   window.bukaBoxBatalTransfer = bukaBoxBatalTransfer;
   window.batalTransferAkunBos = batalTransferAkunBos;
 }

@@ -8,6 +8,10 @@ function formatPaketOrder(order){
   return String((order && order.paket) || '-');
 }
 var _cachedOrders = [];
+var STATUS_BAYAR_LIPAT_LIMIT = 5;
+var _statusBayarExpanded = false;
+var _statusBayarQuery = '';
+var _statusBayarLastLabel = '';
 
 var TELEGRAM_ADMIN = 'kasirmudah';
 var EMAIL_ADMIN = 'admin@kasirmudah.app';
@@ -1027,70 +1031,19 @@ async function muatStatusPembayaran(opts){
     }
     if(!orders.length){
       clearPollTimer();
-      box.textContent = TT(cfgSt.emptyOrderMsgKey || 'prp_belum_ada_pesanan', cfgSt.emptyOrderMsgFb || 'Belum ada pesanan perpanjangan.');
+      _statusBayarLastLabel = _lastCheckLabel;
+      renderStatusBayarListBox([]);
       renderStatusAdminContact([]);
       return;
     }
     var hasActiveWait = false;
-    box.innerHTML = orders.map(function(o){
-      var oid = o.id || o.$id;
-      var oNomor = o.nomor_pesanan || oid;
-      var oCur = o.mata_uang || CURRENCY || ''; // PERBAIKAN 4F3: mata uang asli transaksi
-      var oPaket = formatPaketOrder(o);
-      var oHargaStr = formatHargaDisplay(o.harga_paket, oCur, o.harga_paket_tampilan); // PERBAIKAN IDR: format harga per transaksi
-      var bdg = readPollBudget(o);
-      var budgetExhausted = bdg.scheduledUsed >= POLL_MAX_SCHEDULED;
-      if(o.status === 'Menunggu Verifikasi' && !budgetExhausted) hasActiveWait = true;
-      var waitHtml = '';
-      if(o.status === 'Menunggu Verifikasi'){
-        waitHtml = '<div class="wait-note">' +
-          esc(TT('byr_wait_auto', 'Bukti sedang disemak. Biasanya aktif dalam 1 minit. Halaman ini memperbarui sendiri.')) +
-          '</div>' +
-          (_lastCheckLabel ? '<div class="last-checked">' + esc(TT('byr_terakhir_dicek', 'Terakhir dicek')) + ' ' + esc(_lastCheckLabel) + '</div>' : '') +
-          '<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">' +
-            '<button type="button" class="btn-ghost" onclick="lanjutUploadById(\'' + esc(oid) + '\')" style="padding:6px 10px;font-size:12px">' + esc(TT('byr_upload_ulang_btn', 'Ganti / Upload Ulang Bukti')) + '</button>' +
-          '</div>';
-      }
-      var rejectHtml = '';
-      if(o.status === 'Ditolak'){
-        var rejPrefix = o.dibatalkan_dari_otomatis
-          ? TT('byr_revoked_note_a', 'Aktivasi otomatis dibatalkan admin:')
-          : TT('byr_reject_note_a', 'Bukti ditolak:');
-        var rejSuffix = o.dibatalkan_dari_otomatis
-          ? TT('byr_revoked_note_b', '. Jika Anda merasa sudah transfer, JANGAN transfer lagi. Hubungi admin lewat Telegram atau email di bawah dan sebut nomor pesanan ini.')
-          : TT('byr_reject_note_b', '. Jika uang sudah terkirim, JANGAN transfer lagi. Hubungi admin lewat Telegram atau email di bawah dan sebut nomor pesanan ini.');
-        rejectHtml = '<div class="reject-reason">' + esc(rejPrefix) + ' ' + esc(o.alasan_tolak || '-') + esc(rejSuffix) + '</div>' +
-          buildAdminContactHtml(oNomor, oPaket, oHargaStr);
-      }
-      var waitPayActions = '';
-      if(o.status === 'Menunggu Bayaran'){
-        if(_pendingCancelOrderId === String(oid)){
-          waitPayActions = '<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center">' +
-            '<span style="font-size:12px;color:var(--muted)">' + esc(TT('byr_batal_konf', 'Batalkan pesanan yang belum dibayar ini?')) + '</span>' +
-            '<button type="button" class="btn-danger" onclick="konfirmasiBatalkanPesanan(\'' + esc(oid) + '\')" style="padding:6px 10px;font-size:12px">' + esc(TT('byr_batal_ya_btn', 'Ya, Batalkan')) + '</button>' +
-            '<button type="button" class="btn-ghost" onclick="batalKonfirmasiBatal()" style="padding:6px 10px;font-size:12px">' + esc(TT('byr_batal_tidak_btn', 'Tidak')) + '</button>' +
-          '</div>';
-        } else {
-          waitPayActions = '<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">' +
-            '<button type="button" class="btn-ghost" onclick="lanjutUploadById(\'' + esc(oid) + '\')" style="padding:6px 10px;font-size:12px">' + esc(TT('byr_lanjut_upload_btn', 'Lanjutkan Pembayaran & Upload Bukti')) + '</button>' +
-            '<button type="button" class="btn-danger" onclick="mintaKonfirmasiBatal(\'' + esc(oid) + '\')" style="padding:6px 10px;font-size:12px">' + esc(TT('byr_batal_btn', 'Batalkan Pesanan')) + '</button>' +
-          '</div>';
-        }
-      }
-      return '<div class="status-item">' +
-        '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">' +
-          '<b style="font-family:var(--font-mono)">' + esc(oNomor) + '</b>' +
-          '<span class="st-badge ' + badgeClass(o.status) + '">' + esc(labelStatusBayar(o.status)) + '</span>' +
-        '</div>' +
-        waitHtml +
-        '<div style="margin-top:4px;color:var(--ink)">' + esc(oPaket) + ' &bull; <b>' + esc(oHargaStr) + '</b></div>' + // PERBAIKAN IDR: tampilkan harga sesuai mata uang transaksi
-        '<div style="margin-top:2px;font-size:11.5px;color:var(--muted)">' + esc(TT('byr_diajukan', 'Diajukan:')) + ' ' + esc(formatWaktuMY(o.diajukan_pada)) +
-          (o.diproses_pada ? ' &bull; ' + esc(TT('byr_diproses', 'Diproses:')) + ' ' + esc(formatWaktuMY(o.diproses_pada)) : '') +
-        '</div>' +
-        waitPayActions +
-        rejectHtml +
-      '</div>';
-    }).join('');
+    for(var ai = 0; ai < orders.length; ai++){
+      var ao = orders[ai];
+      var abdg = readPollBudget(ao);
+      if(ao.status === 'Menunggu Verifikasi' && abdg.scheduledUsed < POLL_MAX_SCHEDULED) hasActiveWait = true;
+    }
+    _statusBayarLastLabel = _lastCheckLabel;
+    renderStatusBayarListBox(orders);
     renderStatusAdminContact(orders);
     if(autoOpen && !activeOrder){
       var pending = cariPesananMenungguBayaran();
@@ -1127,4 +1080,140 @@ async function muatStatusPembayaran(opts){
   } finally {
     _statusInFlight = false;
   }
+}
+
+function teksCariStatusBayarOrder(o){
+  var oid = (o && (o.id || o.$id)) || '';
+  var oNomor = (o && o.nomor_pesanan) || oid;
+  var oCur = (o && o.mata_uang) || CURRENCY || '';
+  var oPaket = formatPaketOrder(o);
+  var oHargaStr = formatHargaDisplay(o && o.harga_paket, oCur, o && o.harga_paket_tampilan);
+  return [
+    oNomor,
+    oPaket,
+    oHargaStr,
+    o && o.status,
+    labelStatusBayar(o && o.status),
+    o && o.alasan_tolak,
+    formatWaktuMY(o && o.diajukan_pada),
+    o && o.diproses_pada ? formatWaktuMY(o.diproses_pada) : '',
+  ].map(function(v){ return String(v || ''); }).join(' ').toLowerCase();
+}
+
+function renderStatusBayarListBox(ordersInput){
+  var box = document.getElementById('statusListBox');
+  if(!box) return;
+  var cfgSt = getBayarCfg();
+  var barEl = document.getElementById('barCariStatusBayar');
+  var aksiEl = document.getElementById('aksiLipatStatusBayar');
+  var metaEl = document.getElementById('metaStatusBayar');
+  var btnEl = document.getElementById('btnToggleStatusBayar');
+  var all = Array.isArray(ordersInput) ? ordersInput : _cachedOrders;
+  if(!Array.isArray(all)) all = [];
+  var total = all.length;
+  if(!total){
+    box.innerHTML = '<div class="riwayat-lipat-kosong muted">' + esc(TT(cfgSt.emptyOrderMsgKey || 'prp_belum_ada_pesanan', cfgSt.emptyOrderMsgFb || 'Belum ada pesanan perpanjangan.')) + '</div>';
+    if(barEl) barEl.hidden = true;
+    if(aksiEl) aksiEl.hidden = true;
+    if(metaEl) metaEl.textContent = '';
+    if(btnEl){
+      btnEl.textContent = TT('lihat_semua', 'Lihat semua');
+      if(typeof btnEl.setAttribute === 'function') btnEl.setAttribute('aria-expanded', 'false');
+    }
+    return;
+  }
+  var q = String(_statusBayarQuery || '').trim().toLowerCase();
+  var filtered = q ? all.filter(function(o){ return teksCariStatusBayarOrder(o).indexOf(q) !== -1; }) : all;
+  var filteredTotal = filtered.length;
+  if(barEl) barEl.hidden = false;
+  if(!filteredTotal){
+    box.innerHTML = '<div class="riwayat-lipat-kosong muted">' + esc(TT('riwayat_byr_cari_kosong', 'Tidak ada pesanan yang cocok')) + '</div>';
+    if(aksiEl) aksiEl.hidden = true;
+    if(metaEl) metaEl.textContent = '0 dari ' + total;
+    if(btnEl){
+      btnEl.textContent = TT('lihat_semua', 'Lihat semua');
+      if(typeof btnEl.setAttribute === 'function') btnEl.setAttribute('aria-expanded', 'false');
+    }
+    return;
+  }
+  var perluLipat = filteredTotal > STATUS_BAYAR_LIPAT_LIMIT;
+  var isExp = Boolean(_statusBayarExpanded);
+  var tampil = (perluLipat && !isExp) ? filtered.slice(0, STATUS_BAYAR_LIPAT_LIMIT) : filtered;
+  var checkLbl = _statusBayarLastLabel || _lastCheckLabel;
+  box.innerHTML = tampil.map(function(o){
+    var oid = o.id || o.$id;
+    var oNomor = o.nomor_pesanan || oid;
+    var oCur = o.mata_uang || CURRENCY || '';
+    var oPaket = formatPaketOrder(o);
+    var oHargaStr = formatHargaDisplay(o.harga_paket, oCur, o.harga_paket_tampilan);
+    var waitHtml = '';
+    if(o.status === 'Menunggu Verifikasi'){
+      waitHtml = '<div class="wait-note">' +
+        esc(TT('byr_wait_auto', 'Bukti sedang disemak. Biasanya aktif dalam 1 minit. Halaman ini memperbarui sendiri.')) +
+        '</div>' +
+        (checkLbl ? '<div class="last-checked">' + esc(TT('byr_terakhir_dicek', 'Terakhir dicek')) + ' ' + esc(checkLbl) + '</div>' : '') +
+        '<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">' +
+          '<button type="button" class="btn-ghost" onclick="lanjutUploadById(\'' + esc(oid) + '\')" style="padding:6px 10px;font-size:12px">' + esc(TT('byr_upload_ulang_btn', 'Ganti / Upload Ulang Bukti')) + '</button>' +
+        '</div>';
+    }
+    var rejectHtml = '';
+    if(o.status === 'Ditolak'){
+      var rejPrefix = o.dibatalkan_dari_otomatis
+        ? TT('byr_revoked_note_a', 'Aktivasi otomatis dibatalkan admin:')
+        : TT('byr_reject_note_a', 'Bukti ditolak:');
+      var rejSuffix = o.dibatalkan_dari_otomatis
+        ? TT('byr_revoked_note_b', '. Jika Anda merasa sudah transfer, JANGAN transfer lagi. Hubungi admin lewat Telegram atau email di bawah dan sebut nomor pesanan ini.')
+        : TT('byr_reject_note_b', '. Jika uang sudah terkirim, JANGAN transfer lagi. Hubungi admin lewat Telegram atau email di bawah dan sebut nomor pesanan ini.');
+      rejectHtml = '<div class="reject-reason">' + esc(rejPrefix) + ' ' + esc(o.alasan_tolak || '-') + esc(rejSuffix) + '</div>' +
+        buildAdminContactHtml(oNomor, oPaket, oHargaStr);
+    }
+    var waitPayActions = '';
+    if(o.status === 'Menunggu Bayaran'){
+      if(_pendingCancelOrderId === String(oid)){
+        waitPayActions = '<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center">' +
+          '<span style="font-size:12px;color:var(--muted)">' + esc(TT('byr_batal_konf', 'Batalkan pesanan yang belum dibayar ini?')) + '</span>' +
+          '<button type="button" class="btn-danger" onclick="konfirmasiBatalkanPesanan(\'' + esc(oid) + '\')" style="padding:6px 10px;font-size:12px">' + esc(TT('byr_batal_ya_btn', 'Ya, Batalkan')) + '</button>' +
+          '<button type="button" class="btn-ghost" onclick="batalKonfirmasiBatal()" style="padding:6px 10px;font-size:12px">' + esc(TT('byr_batal_tidak_btn', 'Tidak')) + '</button>' +
+        '</div>';
+      } else {
+        waitPayActions = '<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">' +
+          '<button type="button" class="btn-ghost" onclick="lanjutUploadById(\'' + esc(oid) + '\')" style="padding:6px 10px;font-size:12px">' + esc(TT('byr_lanjut_upload_btn', 'Lanjutkan Pembayaran & Upload Bukti')) + '</button>' +
+          '<button type="button" class="btn-danger" onclick="mintaKonfirmasiBatal(\'' + esc(oid) + '\')" style="padding:6px 10px;font-size:12px">' + esc(TT('byr_batal_btn', 'Batalkan Pesanan')) + '</button>' +
+        '</div>';
+      }
+    }
+    return '<div class="status-item riwayat-lipat-item">' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">' +
+        '<b style="font-family:var(--font-mono)">' + esc(oNomor) + '</b>' +
+        '<span class="st-badge ' + badgeClass(o.status) + '">' + esc(labelStatusBayar(o.status)) + '</span>' +
+      '</div>' +
+      waitHtml +
+      '<div style="margin-top:4px;color:var(--ink)">' + esc(oPaket) + ' &bull; <b>' + esc(oHargaStr) + '</b></div>' +
+      '<div style="margin-top:2px;font-size:11.5px;color:var(--muted)">' + esc(TT('byr_diajukan', 'Diajukan:')) + ' ' + esc(formatWaktuMY(o.diajukan_pada)) +
+        (o.diproses_pada ? ' &bull; ' + esc(TT('byr_diproses', 'Diproses:')) + ' ' + esc(formatWaktuMY(o.diproses_pada)) : '') +
+      '</div>' +
+      waitPayActions +
+      rejectHtml +
+    '</div>';
+  }).join('');
+  if(aksiEl) aksiEl.hidden = !perluLipat;
+  if(metaEl){
+    metaEl.textContent = (perluLipat && !isExp)
+      ? (tampil.length + ' dari ' + filteredTotal)
+      : (q ? (filteredTotal + ' dari ' + total) : (total + ' pesanan'));
+  }
+  if(btnEl){
+    btnEl.textContent = isExp ? TT('tutup', 'Tutup') : TT('lihat_semua', 'Lihat semua');
+    if(typeof btnEl.setAttribute === 'function') btnEl.setAttribute('aria-expanded', isExp ? 'true' : 'false');
+  }
+}
+
+function cariStatusBayarLisensi(val){
+  _statusBayarQuery = String(val || '');
+  renderStatusBayarListBox(_cachedOrders);
+}
+
+function toggleLipatStatusBayarLisensi(){
+  _statusBayarExpanded = !_statusBayarExpanded;
+  renderStatusBayarListBox(_cachedOrders);
 }

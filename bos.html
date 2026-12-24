@@ -313,7 +313,16 @@
 
           <div class="card">
             <h2 id="txtOrderBaru" data-i18n="order_terbaru">Pesanan Terbaru</h2>
-            <div id="orderTerbaru"></div>
+            <div class="riwayat-lipat" id="riwayatBayarOrderWrap" data-limit="5">
+              <div class="riwayat-lipat-bar" id="barCariOrderTerbaru" hidden>
+                <input type="search" class="riwayat-lipat-search" id="inCariOrderTerbaru" placeholder="Cari meja, no. nota, menu, atau metode bayar..." aria-label="Cari pesanan terbaru" oninput="cariOrderTerbaruBos(this.value)">
+                <span class="riwayat-lipat-meta" id="metaOrderTerbaru"></span>
+              </div>
+              <div id="orderTerbaru" class="riwayat-lipat-list"></div>
+              <div class="riwayat-lipat-actions" id="aksiLipatOrderTerbaru" hidden>
+                <button type="button" class="btn-ghost riwayat-lipat-toggle" id="btnToggleOrderTerbaru" onclick="toggleLipatOrderTerbaruBos()" aria-expanded="false">Lihat semua</button>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -358,7 +367,16 @@
                 <button type="button" class="btn-primary" style="min-height:32px;padding:4px 10px;font-size:12px" onclick="bukaModalBiaya()" id="btnTambahBiaya" data-i18n="biaya_tambah_btn">+ Catat Biaya</button>
               </div>
             </div>
-            <div id="listBiayaBos"></div>
+            <div class="riwayat-lipat" id="riwayatBayarBiayaWrap" data-limit="5">
+              <div class="riwayat-lipat-bar" id="barCariBiayaBos" hidden>
+                <input type="search" class="riwayat-lipat-search" id="inCariBiayaBos" placeholder="Cari kategori, akun, tanggal, atau keterangan..." aria-label="Cari riwayat biaya" oninput="cariBiayaBos(this.value)">
+                <span class="riwayat-lipat-meta" id="metaBiayaBos"></span>
+              </div>
+              <div id="listBiayaBos" class="riwayat-lipat-list"></div>
+              <div class="riwayat-lipat-actions" id="aksiLipatBiayaBos" hidden>
+                <button type="button" class="btn-ghost riwayat-lipat-toggle" id="btnToggleBiayaBos" onclick="toggleLipatBiayaBos()" aria-expanded="false">Lihat semua</button>
+              </div>
+            </div>
             <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:10px;padding-top:8px;border-top:1px solid var(--line-soft)">
               <p id="biayaInfo" class="num" style="margin:0;font-weight:700">-</p>
               <p id="untungBersihInfo" class="text-success num" style="margin:0;font-weight:800">-</p>
@@ -480,7 +498,16 @@
                 <b id="einvoiceSubmissionsTitle" style="font-size:13px"></b>
                 <button type="button" class="btn-ghost no-print bos-btn-28" style="padding:2px 8px;font-size:11.5px" onclick="muatMyInvoisSubmissionsBos()" data-i18n="refresh">Refresh</button>
               </div>
-              <div id="myinvoisSubmissionsList"></div>
+              <div class="riwayat-lipat" id="riwayatBayarEinvoiceWrap" data-limit="5">
+                <div class="riwayat-lipat-bar" id="barCariMyInvoisLog" hidden>
+                  <input type="search" class="riwayat-lipat-search" id="inCariMyInvoisLog" placeholder="Cari no. struk, status, UUID, atau pesan..." aria-label="Cari riwayat pengiriman e-Invoice" oninput="cariMyInvoisSubmissionsBos(this.value)">
+                  <span class="riwayat-lipat-meta" id="metaMyInvoisLog"></span>
+                </div>
+                <div id="myinvoisSubmissionsList" class="riwayat-lipat-list"></div>
+                <div class="riwayat-lipat-actions" id="aksiLipatMyInvoisLog" hidden>
+                  <button type="button" class="btn-ghost riwayat-lipat-toggle" id="btnToggleMyInvoisLog" onclick="toggleLipatMyInvoisSubmissionsBos()" aria-expanded="false">Lihat semua</button>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -632,7 +659,16 @@
           <input id="filterPmbSampai" type="date" onchange="muatPembelianBos()" style="width:140px" data-i18n-title="pmb_filter_sampai" title="Sampai">
           <button type="button" class="btn-ghost" style="min-height:36px;padding:6px 10px;font-size:12.5px" onclick="muatPembelianBos()" data-i18n="refresh">Refresh</button>
         </div>
-        <div id="listPembelianBos" style="margin-top:10px"></div>
+        <div class="riwayat-lipat" id="riwayatBayarPembelianWrap" data-limit="5" style="margin-top:10px">
+          <div class="riwayat-lipat-bar" id="barCariPembelianBos" hidden>
+            <input type="search" class="riwayat-lipat-search" id="inCariPembelianBos" placeholder="Cari no. nota, supplier, metode bayar, atau bahan..." aria-label="Cari riwayat pembelian bahan" oninput="cariPembelianBos(this.value)">
+            <span class="riwayat-lipat-meta" id="metaPembelianBos"></span>
+          </div>
+          <div id="listPembelianBos" class="riwayat-lipat-list"></div>
+          <div class="riwayat-lipat-actions" id="aksiLipatPembelianBos" hidden>
+            <button type="button" class="btn-ghost riwayat-lipat-toggle" id="btnTogglePembelianBos" onclick="toggleLipatPembelianBos()" aria-expanded="false">Lihat semua</button>
+          </div>
+        </div>
       </div>
 
       <div class="card" id="hutangSupplierBosCard">
@@ -1597,7 +1633,16 @@
       </select>
     </div>
     <div id="mutSummaryBar" style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:10px;font-size:12.5px"></div>
-    <div id="listMutasiAkunBos"></div>
+    <div class="riwayat-lipat" id="riwayatBayarMutasiWrap" data-limit="5">
+      <div class="riwayat-lipat-bar" id="barCariMutasiAkun" hidden>
+        <input type="search" class="riwayat-lipat-search" id="inCariMutasiAkun" placeholder="Cari jenis, arah, tanggal, atau keterangan..." aria-label="Cari mutasi akun" oninput="cariMutasiAkunBos(this.value)">
+        <span class="riwayat-lipat-meta" id="metaMutasiAkun"></span>
+      </div>
+      <div id="listMutasiAkunBos" class="riwayat-lipat-list"></div>
+      <div class="riwayat-lipat-actions" id="aksiLipatMutasiAkun" hidden>
+        <button type="button" class="btn-ghost riwayat-lipat-toggle" id="btnToggleMutasiAkun" onclick="toggleLipatMutasiAkunBos()" aria-expanded="false">Lihat semua</button>
+      </div>
+    </div>
   </div>
 </div>
 

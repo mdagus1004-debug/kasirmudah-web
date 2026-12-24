@@ -4649,16 +4649,8 @@ function groupOrdersByNota(list){
   return out;
 }
 let hariSorted = [...hariList].sort((a, b) => new Date(b.created) - new Date(a.created));
-let terbaruGrouped = groupOrdersByNota(hariSorted).slice(0, 10);
-document.getElementById('orderTerbaru').innerHTML = terbaruGrouped.length ? terbaruGrouped.map(grp => {
-  if(grp.grup){
-    let first = grp.items[0];
-    let gTot = Math.round(grp.items.reduce((a, x) => a + (Number(x.total) || 0), 0) * 100) / 100;
-    return `<div class="item" style="display:block"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div><b>${esc(first.meja)}</b> <span class="tag">🧾 ${esc(grp.grup)}</span> <small class="muted">${tanggalJakarta(first.created)}${first.bayar ? ' • ' + esc(first.bayar) : ''}</small></div><b class="num">${FM(gTot)}</b></div><div style="margin-top:4px;font-size:12.5px">${grp.items.map(o => `<div>• ${esc(o.menu)} x${o.qty}${o.varian ? ` <span class="tag">${esc(o.varian)}</span>` : ''}${o.tipe === 'takeaway' ? ' 🥡' : ''} — ${FM(o.total)}${o.catatan ? ' • 📝 ' + esc(o.catatan) : ''}</div>`).join('')}</div></div>`;
-  }
-  let o = grp.items[0];
-  return `<div class="item"><div><b>${esc(o.meja)} - ${esc(o.menu)} x${o.qty}</b>${o.varian ?` <span class="tag">${esc(o.varian)}</span>`: ''}${o.tipe === 'takeaway' ?` <span class="tag">🥡</span>`: ''}<br><small>${esc(o.status)} • ${FM(o.total)} • ${tanggalJakarta(o.created)}${o.catatan ? ' • 📝 ' + esc(o.catatan) : ''}</small></div><span class="tag">${esc(o.status)}</span></div>`;
-}).join('') : '<p class="muted">' + TT('belum_ada','Belum ada.') + '</p>';
+_orderTerbaruGroups = groupOrdersByNota(hariSorted);
+renderOrderTerbaruBos();
 let belumGrouped = groupOrdersByNota(belum);
 document.getElementById('orderBelumList').innerHTML = belumGrouped.length ? belumGrouped.map(grp => {
   let renderBelumRow = (o) => {
@@ -5013,7 +5005,103 @@ function _labelKategoriBiaya(kode, fallbackNama){
 
 // Modul Saluran Penjualan Manual dipisah ke bos-saluran.js (dimuat lazy lewat ensureBosSaluranLoaded)
 
+const ORDER_TERBARU_LIPAT_LIMIT = 5;
+let _orderTerbaruGroups = [];
+let _orderTerbaruExpanded = false;
+let _orderTerbaruQuery = '';
+
+function teksCariOrderTerbaruGrp(grp){
+  if(!grp || !Array.isArray(grp.items)) return '';
+  let parts = [grp.grup || ''];
+  grp.items.forEach(o => {
+    if(!o) return;
+    parts.push(
+      o.meja,
+      o.menu,
+      o.varian,
+      o.status,
+      o.bayar,
+      o.pelayan,
+      o.kasir,
+      o.catatan,
+      o.no_struk,
+      o.saluran_nama,
+      o.saluran_order_no,
+      tanggalJakarta(o.created)
+    );
+  });
+  return parts.map(v => String(v || '')).join(' ').toLowerCase();
+}
+function renderOrderTerbaruBos(){
+  let el = document.getElementById('orderTerbaru');
+  if(!el) return;
+  let barEl = document.getElementById('barCariOrderTerbaru');
+  let aksiEl = document.getElementById('aksiLipatOrderTerbaru');
+  let metaEl = document.getElementById('metaOrderTerbaru');
+  let btnEl = document.getElementById('btnToggleOrderTerbaru');
+  let all = Array.isArray(_orderTerbaruGroups) ? _orderTerbaruGroups : [];
+  let total = all.length;
+  if(!total){
+    el.innerHTML = '<div class="riwayat-lipat-kosong muted">' + esc(TT('belum_ada','Belum ada.')) + '</div>';
+    if(barEl) barEl.hidden = true;
+    if(aksiEl) aksiEl.hidden = true;
+    if(metaEl) metaEl.textContent = '';
+    if(btnEl){
+      btnEl.textContent = TT('lihat_semua', 'Lihat semua');
+      if(typeof btnEl.setAttribute === 'function') btnEl.setAttribute('aria-expanded', 'false');
+    }
+    return;
+  }
+  let q = String(_orderTerbaruQuery || '').trim().toLowerCase();
+  let filtered = q ? all.filter(g => teksCariOrderTerbaruGrp(g).includes(q)) : all;
+  let filteredTotal = filtered.length;
+  if(barEl) barEl.hidden = false;
+  if(!filteredTotal){
+    el.innerHTML = '<div class="riwayat-lipat-kosong muted">' + esc(TT('riwayat_order_cari_kosong', 'Tidak ada pesanan yang cocok')) + '</div>';
+    if(aksiEl) aksiEl.hidden = true;
+    if(metaEl) metaEl.textContent = '0 dari ' + total;
+    if(btnEl){
+      btnEl.textContent = TT('lihat_semua', 'Lihat semua');
+      if(typeof btnEl.setAttribute === 'function') btnEl.setAttribute('aria-expanded', 'false');
+    }
+    return;
+  }
+  let perluLipat = filteredTotal > ORDER_TERBARU_LIPAT_LIMIT;
+  let isExp = Boolean(_orderTerbaruExpanded);
+  let tampil = (perluLipat && !isExp) ? filtered.slice(0, ORDER_TERBARU_LIPAT_LIMIT) : filtered;
+  el.innerHTML = tampil.map(grp => {
+    if(grp.grup){
+      let first = grp.items[0];
+      let gTot = Math.round(grp.items.reduce((a, x) => a + (Number(x.total) || 0), 0) * 100) / 100;
+      return `<div class="item riwayat-lipat-item" style="display:block"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div><b>${esc(first.meja)}</b> <span class="tag">🧾 ${esc(grp.grup)}</span> <small class="muted">${tanggalJakarta(first.created)}${first.bayar ? ' • ' + esc(first.bayar) : ''}</small></div><b class="num">${FM(gTot)}</b></div><div style="margin-top:4px;font-size:12.5px">${grp.items.map(o => `<div>• ${esc(o.menu)} x${o.qty}${o.varian ? ` <span class="tag">${esc(o.varian)}</span>` : ''}${o.tipe === 'takeaway' ? ' 🥡' : ''} — ${FM(o.total)}${o.catatan ? ' • 📝 ' + esc(o.catatan) : ''}</div>`).join('')}</div></div>`;
+    }
+    let o = grp.items[0];
+    return `<div class="item riwayat-lipat-item"><div><b>${esc(o.meja)} - ${esc(o.menu)} x${o.qty}</b>${o.varian ?` <span class="tag">${esc(o.varian)}</span>`: ''}${o.tipe === 'takeaway' ?` <span class="tag">🥡</span>`: ''}<br><small>${esc(o.status)} • ${FM(o.total)} • ${tanggalJakarta(o.created)}${o.bayar ? ' • ' + esc(o.bayar) : ''}${o.catatan ? ' • 📝 ' + esc(o.catatan) : ''}</small></div><span class="tag">${esc(o.status)}</span></div>`;
+  }).join('');
+  if(aksiEl) aksiEl.hidden = !perluLipat;
+  if(metaEl){
+    metaEl.textContent = (perluLipat && !isExp)
+      ? (tampil.length + ' dari ' + filteredTotal)
+      : (q ? (filteredTotal + ' dari ' + total) : (total + ' transaksi'));
+  }
+  if(btnEl){
+    btnEl.textContent = isExp ? TT('tutup', 'Tutup') : TT('lihat_semua', 'Lihat semua');
+    if(typeof btnEl.setAttribute === 'function') btnEl.setAttribute('aria-expanded', isExp ? 'true' : 'false');
+  }
+}
+function cariOrderTerbaruBos(val){
+  _orderTerbaruQuery = String(val || '');
+  renderOrderTerbaruBos();
+}
+function toggleLipatOrderTerbaruBos(){
+  _orderTerbaruExpanded = !_orderTerbaruExpanded;
+  renderOrderTerbaruBos();
+}
+
 if(typeof window !== 'undefined'){
+  window.renderOrderTerbaruBos = renderOrderTerbaruBos;
+  window.cariOrderTerbaruBos = cariOrderTerbaruBos;
+  window.toggleLipatOrderTerbaruBos = toggleLipatOrderTerbaruBos;
   window.__kmPageBusy = function(){
     return { busy: false };
   };

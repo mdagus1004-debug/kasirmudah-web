@@ -112,7 +112,7 @@ function makeStokRows(count, opts = {}) {
 
 await test('1. bos.html menerapkan .riwayat-lipat statis ke log, riwayat stok semua, riwayat Grow, dan riwayat absensi (bukan bayar)', () => {
   const html = read('bos.html');
-  assert.equal((html.match(/class="riwayat-lipat"/g) || []).length, 4, 'Hanya #riwayatLogWrap, #riwayatStokSemuaWrap, #riwayatGrowSaranWrap, dan #riwayatAbsenWrap');
+  assert.equal((html.match(/class="riwayat-lipat"/g) || []).length, 9, 'Total 9 blok .riwayat-lipat statis di bos.html');
   assert.ok(html.includes('id="riwayatStokSemuaWrap"'), 'Harus ada #riwayatStokSemuaWrap');
   assert.ok(html.includes('id="inCariRiwayatStokSemua"'), 'Harus ada pencarian riwayat stok semua');
   assert.ok(html.includes('id="btnToggleRiwayatStokSemua"'), 'Harus ada toggle riwayat stok semua');

@@ -5,6 +5,9 @@ var pembelianBosRows = [];
 var hutangSummaryBos = null;
 var hutangSuppliersBos = [];
 var _pmbBarisDraft = [];
+const PEMBELIAN_LIPAT_LIMIT = 5;
+var _pembelianBosExpanded = false;
+var _pembelianBosQuery = '';
 
 function _labelMetodeBayar(m){
   let key = String(m || '').toLowerCase();
@@ -143,14 +146,68 @@ async function toggleSupplierBos(supplierId, nextAktif, btnEl){
   }
 }
 
+function teksCariPembelianBos(n){
+  let isBatal = n && n.status === 'batal';
+  let parts = [
+    n && n.nomor,
+    n && n.id,
+    n && n.supplier_nama,
+    n && n.tanggal,
+    n && n.catatan,
+    n && n.alasan_batal,
+    isBatal ? TT('pmb_status_batal', 'Batal') : TT('pmb_status_aktif', 'Aktif'),
+    _labelStatusBayar(n && n.status_bayar),
+    n && n.lewat_jatuh_tempo ? TT('htg_lewat_badge', 'Lewat Jatuh Tempo') : '',
+  ];
+  if(Array.isArray(n && n.items)){
+    n.items.forEach(it => { if(it && it.bahan_nama) parts.push(it.bahan_nama); });
+  }
+  if(Array.isArray(n && n.pembayaran)){
+    n.pembayaran.forEach(b => {
+      if(!b) return;
+      parts.push(b.tanggal, _labelMetodeBayar(b.metode), b.metode, b.catatan, b.alasan_batal);
+    });
+  }
+  return parts.map(v => String(v || '')).join(' ').toLowerCase();
+}
 function renderPembelianBos(){
   let el = document.getElementById('listPembelianBos');
   if(!el) return;
-  if(!pembelianBosRows.length){
-    el.innerHTML = '<p class="muted" style="margin:0">' + esc(TT('pmb_kosong', 'Belum ada nota pembelian.')) + '</p>';
+  let barEl = document.getElementById('barCariPembelianBos');
+  let aksiEl = document.getElementById('aksiLipatPembelianBos');
+  let metaEl = document.getElementById('metaPembelianBos');
+  let btnEl = document.getElementById('btnTogglePembelianBos');
+  let all = Array.isArray(pembelianBosRows) ? pembelianBosRows : [];
+  let total = all.length;
+  if(!total){
+    el.innerHTML = '<div class="riwayat-lipat-kosong muted">' + esc(TT('pmb_kosong', 'Belum ada nota pembelian.')) + '</div>';
+    if(barEl) barEl.hidden = true;
+    if(aksiEl) aksiEl.hidden = true;
+    if(metaEl) metaEl.textContent = '';
+    if(btnEl){
+      btnEl.textContent = TT('lihat_semua', 'Lihat semua');
+      if(typeof btnEl.setAttribute === 'function') btnEl.setAttribute('aria-expanded', 'false');
+    }
     return;
   }
-  el.innerHTML = pembelianBosRows.map(n => {
+  let q = String(_pembelianBosQuery || '').trim().toLowerCase();
+  let filtered = q ? all.filter(n => teksCariPembelianBos(n).includes(q)) : all;
+  let filteredTotal = filtered.length;
+  if(barEl) barEl.hidden = false;
+  if(!filteredTotal){
+    el.innerHTML = '<div class="riwayat-lipat-kosong muted">' + esc(TT('riwayat_pmb_cari_kosong', 'Tidak ada nota pembelian yang cocok')) + '</div>';
+    if(aksiEl) aksiEl.hidden = true;
+    if(metaEl) metaEl.textContent = '0 dari ' + total;
+    if(btnEl){
+      btnEl.textContent = TT('lihat_semua', 'Lihat semua');
+      if(typeof btnEl.setAttribute === 'function') btnEl.setAttribute('aria-expanded', 'false');
+    }
+    return;
+  }
+  let perluLipat = filteredTotal > PEMBELIAN_LIPAT_LIMIT;
+  let isExp = Boolean(_pembelianBosExpanded);
+  let tampil = (perluLipat && !isExp) ? filtered.slice(0, PEMBELIAN_LIPAT_LIMIT) : filtered;
+  el.innerHTML = tampil.map(n => {
     let isBatal = n.status === 'batal';
     let badge = isBatal
       ? `<span class="tag status-badge-err" style="font-size:10.5px">${esc(TT('pmb_status_batal', 'Batal'))}</span>`
@@ -203,7 +260,7 @@ function renderPembelianBos(){
       ? `<button type="button" class="btn-danger bos-btn-32" disabled title="${esc(TT('pmb_err_batal_ada_bayar', 'Batalkan semua pembayaran dulu sebelum membatalkan nota ini.'))}" style="padding:4px 10px;font-size:12px;opacity:0.5;cursor:not-allowed">${esc(TT('pmb_batal_btn', 'Batalkan'))}</button>`
       : `<button type="button" class="btn-danger bos-btn-32" style="padding:4px 10px;font-size:12px" onclick="bukaModalBatalPembelian('${esc(n.id)}')">${esc(TT('pmb_batal_btn', 'Batalkan'))}</button>`);
     let borderStyle = (!isBatal && n.lewat_jatuh_tempo) ? 'border-left:3px solid var(--danger, #dc2626);' : '';
-    return `<div class="list-item" style="display:block;${borderStyle}${isBatal ? 'opacity:0.75;' : ''}">
+    return `<div class="list-item riwayat-lipat-item" style="display:block;${borderStyle}${isBatal ? 'opacity:0.75;' : ''}">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap">
         <div style="min-width:0;flex:1">
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
@@ -223,6 +280,24 @@ function renderPembelianBos(){
       ${batalHtml}
     </div>`;
   }).join('');
+  if(aksiEl) aksiEl.hidden = !perluLipat;
+  if(metaEl){
+    metaEl.textContent = (perluLipat && !isExp)
+      ? (tampil.length + ' dari ' + filteredTotal)
+      : (q ? (filteredTotal + ' dari ' + total) : (total + ' nota'));
+  }
+  if(btnEl){
+    btnEl.textContent = isExp ? TT('tutup', 'Tutup') : TT('lihat_semua', 'Lihat semua');
+    if(typeof btnEl.setAttribute === 'function') btnEl.setAttribute('aria-expanded', isExp ? 'true' : 'false');
+  }
+}
+function cariPembelianBos(val){
+  _pembelianBosQuery = String(val || '');
+  renderPembelianBos();
+}
+function toggleLipatPembelianBos(){
+  _pembelianBosExpanded = !_pembelianBosExpanded;
+  renderPembelianBos();
 }
 async function muatPembelianBos(){
   if(!KODE) return;
@@ -671,6 +746,9 @@ if(typeof window !== 'undefined'){
   window.simpanSupplierBos = simpanSupplierBos;
   window.toggleSupplierBos = toggleSupplierBos;
   window.muatPembelianBos = muatPembelianBos;
+  window.renderPembelianBos = renderPembelianBos;
+  window.cariPembelianBos = cariPembelianBos;
+  window.toggleLipatPembelianBos = toggleLipatPembelianBos;
   window.bukaModalPembelian = bukaModalPembelian;
   window.tutupModalPembelian = tutupModalPembelian;
   window.onUbahCaraBayarPembelian = onUbahCaraBayarPembelian;

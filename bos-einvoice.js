@@ -7,6 +7,9 @@ let einvoiceReminderBos = null;
 let einvoiceRekapBos = null;
 let myinvoisConfigBos = null;
 let myinvoisSubmissionsBos = [];
+const EINVOICE_LIPAT_LIMIT = 5;
+let _myinvoisLogExpanded = false;
+let _myinvoisLogQuery = '';
 
 function _defaultBulanEinvoice(){
   try{
@@ -308,14 +311,58 @@ async function simpanMyInvoisConfigBos(btnEl){
   }
 }
 
+function teksCariMyInvoisSub(s){
+  let st = String((s && s.status) || '');
+  return [
+    s && s.no_struk,
+    st,
+    TT('einv_myinvois_st_' + st, st || '-'),
+    s && s.mode,
+    s && s.uuid,
+    s && s.submission_uid,
+    s && s.error_message,
+  ].map(v => String(v || '')).join(' ').toLowerCase();
+}
 function renderMyInvoisSubmissionsBos(rows){
   let box = document.getElementById('myinvoisSubmissionsList');
   if(!box) return;
-  if(!Array.isArray(rows) || !rows.length){
-    box.innerHTML = `<p class="muted" style="margin:4px 0;font-size:12px">${esc(TT('einv_myinvois_log_kosong', 'Belum ada pengiriman MyInvois.'))}</p>`;
+  let barEl = document.getElementById('barCariMyInvoisLog');
+  let aksiEl = document.getElementById('aksiLipatMyInvoisLog');
+  let metaEl = document.getElementById('metaMyInvoisLog');
+  let btnEl = document.getElementById('btnToggleMyInvoisLog');
+  let all = Array.isArray(rows) ? rows : myinvoisSubmissionsBos;
+  if(!Array.isArray(all)) all = [];
+  if(Array.isArray(rows)) myinvoisSubmissionsBos = rows;
+  let total = all.length;
+  if(!total){
+    box.innerHTML = `<div class="riwayat-lipat-kosong muted">${esc(TT('einv_myinvois_log_kosong', 'Belum ada pengiriman MyInvois.'))}</div>`;
+    if(barEl) barEl.hidden = true;
+    if(aksiEl) aksiEl.hidden = true;
+    if(metaEl) metaEl.textContent = '';
+    if(btnEl){
+      btnEl.textContent = TT('lihat_semua', 'Lihat semua');
+      if(typeof btnEl.setAttribute === 'function') btnEl.setAttribute('aria-expanded', 'false');
+    }
     return;
   }
-  box.innerHTML = rows.map(s => {
+  let q = String(_myinvoisLogQuery || '').trim().toLowerCase();
+  let filtered = q ? all.filter(s => teksCariMyInvoisSub(s).includes(q)) : all;
+  let filteredTotal = filtered.length;
+  if(barEl) barEl.hidden = false;
+  if(!filteredTotal){
+    box.innerHTML = `<div class="riwayat-lipat-kosong muted">${esc(TT('riwayat_einv_cari_kosong', 'Tidak ada pengiriman yang cocok'))}</div>`;
+    if(aksiEl) aksiEl.hidden = true;
+    if(metaEl) metaEl.textContent = '0 dari ' + total;
+    if(btnEl){
+      btnEl.textContent = TT('lihat_semua', 'Lihat semua');
+      if(typeof btnEl.setAttribute === 'function') btnEl.setAttribute('aria-expanded', 'false');
+    }
+    return;
+  }
+  let perluLipat = filteredTotal > EINVOICE_LIPAT_LIMIT;
+  let isExp = Boolean(_myinvoisLogExpanded);
+  let tampil = (perluLipat && !isExp) ? filtered.slice(0, EINVOICE_LIPAT_LIMIT) : filtered;
+  box.innerHTML = tampil.map(s => {
     let st = String(s.status || '');
     let stLbl = TT('einv_myinvois_st_' + st, st || '-');
     let bg = st === 'valid' ? '#dcfce7' : (st === 'submitted' ? '#e0f2fe' : (st === 'failed' ? '#fee2e2' : '#f1f5f9'));
@@ -328,7 +375,7 @@ function renderMyInvoisSubmissionsBos(rows){
     let retryBtn = st === 'failed'
       ? `<button type="button" class="btn-ghost no-print bos-btn-26" style="padding:2px 8px;font-size:11px" onclick="kirimMyInvoisBos(${esc(JSON.stringify(String(s.no_struk || '')))}, this)">${esc(TT('einv_myinvois_kirim_ulang_btn', 'Kirim Ulang'))}</button>`
       : '';
-    return `<div class="list-item" style="justify-content:space-between;align-items:flex-start;padding:6px 8px;gap:8px">
+    return `<div class="list-item riwayat-lipat-item" style="justify-content:space-between;align-items:flex-start;padding:6px 8px;gap:8px">
       <div style="min-width:0">
         <div><b class="num">${esc(s.no_struk || '-')}</b> <span class="tag" style="font-size:10px;background:${bg};color:${fg}">${esc(stLbl)}</span> <span class="muted" style="font-size:10.5px">${esc(s.mode || 'sandbox')}</span></div>
         ${uuidLine}
@@ -337,6 +384,24 @@ function renderMyInvoisSubmissionsBos(rows){
       <div style="flex-shrink:0">${retryBtn}</div>
     </div>`;
   }).join('');
+  if(aksiEl) aksiEl.hidden = !perluLipat;
+  if(metaEl){
+    metaEl.textContent = (perluLipat && !isExp)
+      ? (tampil.length + ' dari ' + filteredTotal)
+      : (q ? (filteredTotal + ' dari ' + total) : (total + ' kirim'));
+  }
+  if(btnEl){
+    btnEl.textContent = isExp ? TT('tutup', 'Tutup') : TT('lihat_semua', 'Lihat semua');
+    if(typeof btnEl.setAttribute === 'function') btnEl.setAttribute('aria-expanded', isExp ? 'true' : 'false');
+  }
+}
+function cariMyInvoisSubmissionsBos(val){
+  _myinvoisLogQuery = String(val || '');
+  renderMyInvoisSubmissionsBos(myinvoisSubmissionsBos);
+}
+function toggleLipatMyInvoisSubmissionsBos(){
+  _myinvoisLogExpanded = !_myinvoisLogExpanded;
+  renderMyInvoisSubmissionsBos(myinvoisSubmissionsBos);
 }
 
 async function muatMyInvoisSubmissionsBos(){
@@ -602,6 +667,9 @@ if(typeof window !== 'undefined'){
   window.muatMyInvoisConfigBos = muatMyInvoisConfigBos;
   window.simpanMyInvoisConfigBos = simpanMyInvoisConfigBos;
   window.muatMyInvoisSubmissionsBos = muatMyInvoisSubmissionsBos;
+  window.renderMyInvoisSubmissionsBos = renderMyInvoisSubmissionsBos;
+  window.cariMyInvoisSubmissionsBos = cariMyInvoisSubmissionsBos;
+  window.toggleLipatMyInvoisSubmissionsBos = toggleLipatMyInvoisSubmissionsBos;
   window.kirimMyInvoisBos = kirimMyInvoisBos;
   window.muatEinvoiceReminderBos = muatEinvoiceReminderBos;
   window.muatEinvoiceRekapBos = muatEinvoiceRekapBos;
