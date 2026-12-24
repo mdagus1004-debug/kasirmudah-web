@@ -91,7 +91,10 @@ await test('1. style.css mendefinisikan pola bersama .riwayat-lipat* dengan targ
   ]) {
     assert.ok(css.includes(cls), `style.css wajib punya kelas ${cls}`);
   }
-  const mobileBlock = css.slice(css.lastIndexOf('@media(max-width:719px)'));
+  const idxRiwayat = css.indexOf('.riwayat-lipat-toggle{');
+  assert.ok(idxRiwayat > -1, '.riwayat-lipat-toggle harus ada');
+  const mobileStart = css.indexOf('@media(max-width:719px){', idxRiwayat);
+  const mobileBlock = css.slice(mobileStart, css.indexOf('}\n\n/* =', mobileStart) > -1 ? css.indexOf('}\n\n/* =', mobileStart) : css.length);
   assert.ok(
     /\.riwayat-lipat-search\s*\{[^}]*min-height:\s*40px/i.test(mobileBlock),
     '.riwayat-lipat-search wajib min-height:40px di HP'
@@ -179,8 +182,8 @@ await test('5. Pencarian sisi klien menemukan nama toko, kata kunci aksi, dan me
   assert.equal(dom.metaLogAktivitas.textContent, '5 dari 8');
 });
 
-await test('6. sw.js naik ke kasirmudah-v37', () => {
-  assert.ok(read('sw.js').includes("const CACHE = 'kasirmudah-v37';"), 'CACHE sw.js wajib kasirmudah-v37');
+await test('6. sw.js naik ke kasirmudah-v38', () => {
+  assert.ok(read('sw.js').includes("const CACHE = 'kasirmudah-v38';"), 'CACHE sw.js wajib kasirmudah-v38');
 });
 
 console.log(`HASIL ui-semua-1d-riwayat-lipat: ${passed}/6 lulus`);

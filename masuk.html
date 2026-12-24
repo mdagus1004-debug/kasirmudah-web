@@ -4,16 +4,6 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Masuk - KasirMudah</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" media="print" onload="this.media='all'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"></noscript><link rel="stylesheet" href="style.css?v=13.2">
-<style>
-.masuk-top{display:flex;align-items:center;justify-content:space-between;gap:12px}
-.masuk-top select{width:auto;min-width:145px;min-height:36px;padding:6px 10px;font-size:12.5px}
-.peran-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px}
-.peran-grid button{min-height:40px;padding:8px 6px;font-size:12.5px;background:var(--surface-subtle);border:1px solid var(--line)}
-.peran-grid button.active{background:var(--primary);color:#fff;border-color:var(--primary)}
-.form-stack{display:flex;flex-direction:column;gap:8px;margin-top:14px}
-#pesan{color:var(--success);font-size:13px;min-height:18px;margin:12px 0 0}
-#pesan.err{color:var(--danger);font-weight:600}
-</style>
 </head>
 <body class="auth-page">
 <div class="auth-wrap"><div class="auth-card">
@@ -91,8 +81,8 @@
 <p style="text-align:center;margin:14px 0 0"><a href="perpanjang.html" id="t-perpanjang" style="color:var(--ink);font-weight:700;text-decoration:none">Trial habis? Perpanjang</a></p>
 </div></div>
 
-<div id="modalKonfirmasiNegaraDaftar" style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,.55);align-items:center;justify-content:center;padding:16px" onclick="if(event.target===this)tutupKonfirmasiNegaraDaftar()">
-  <div style="background:var(--surface,#fff);color:var(--ink,#0f172a);border-radius:14px;padding:18px;max-width:420px;width:100%;box-shadow:0 20px 50px rgba(0,0,0,.28)">
+<div id="modalKonfirmasiNegaraDaftar" class="modal" role="dialog" aria-modal="true" onclick="if(event.target===this)tutupKonfirmasiNegaraDaftar()">
+  <div class="modal-box modal-box-sm">
     <h3 id="konfNegDaftarJudul" style="margin:0 0 8px;font-size:16px">Konfirmasi Negara Warung</h3>
     <p id="konfNegDaftarIsi" style="margin:0 0 14px;font-size:13.5px;line-height:1.5"></p>
     <div style="display:flex;gap:8px;justify-content:flex-end">
@@ -130,12 +120,18 @@ function bukaKonfirmasiNegaraDaftar(negaraKode){
   if(bt) bt.textContent = t.negaraKonfBack;
   if(by) by.textContent = t.negaraKonfYa + nama;
   var modal = document.getElementById('modalKonfirmasiNegaraDaftar');
-  if(modal) modal.style.display = 'flex';
+  if(modal){
+    if(modal.classList && typeof modal.classList.add === 'function') modal.classList.add('open');
+    modal.style.display = 'flex';
+  }
 }
 function tutupKonfirmasiNegaraDaftar(){
   _pendingKonfNegaraDaftar = '';
   var modal = document.getElementById('modalKonfirmasiNegaraDaftar');
-  if(modal) modal.style.display = 'none';
+  if(modal){
+    if(modal.classList && typeof modal.classList.remove === 'function') modal.classList.remove('open');
+    modal.style.display = 'none';
+  }
 }
 function konfirmasiNegaraDaftarDanKirimOtp(){
   var kd = _pendingKonfNegaraDaftar;
@@ -478,6 +474,16 @@ pilihPeran(peranDipilih);
 tukarBahasaMasuk(localStorage.getItem('bahasa_hp') || 'ms', false);
 prefetchBahasaMasuk(localStorage.getItem('bahasa_hp') || 'ms');
 updateBoxPin();
+if(typeof document !== 'undefined' && typeof document.addEventListener === 'function'){
+  document.addEventListener('keydown', function(e){
+    if(e && e.key === 'Escape'){
+      var m = document.getElementById('modalKonfirmasiNegaraDaftar');
+      if(m && ((m.classList && m.classList.contains('open')) || (m.style && m.style.display === 'flex'))){
+        tutupKonfirmasiNegaraDaftar();
+      }
+    }
+  });
+}
 window.__kmPageBusy = function(){
   if(_busy) return { busy: true, reason: 'sedang_masuk_atau_daftar' };
   return { busy: false };
