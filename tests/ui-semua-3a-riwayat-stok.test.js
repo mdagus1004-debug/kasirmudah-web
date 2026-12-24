@@ -110,13 +110,13 @@ function makeStokRows(count, opts = {}) {
   return out;
 }
 
-await test('1. bos.html hanya menerapkan .riwayat-lipat statis ke log dan riwayat stok semua (bukan Grow/absensi/bayar)', () => {
+await test('1. bos.html menerapkan .riwayat-lipat statis ke log, riwayat stok semua, dan riwayat keputusan Grow (bukan absensi/bayar)', () => {
   const html = read('bos.html');
-  assert.equal((html.match(/class="riwayat-lipat"/g) || []).length, 2, 'Hanya #riwayatLogWrap dan #riwayatStokSemuaWrap');
+  assert.equal((html.match(/class="riwayat-lipat"/g) || []).length, 3, 'Hanya #riwayatLogWrap, #riwayatStokSemuaWrap, dan #riwayatGrowSaranWrap');
   assert.ok(html.includes('id="riwayatStokSemuaWrap"'), 'Harus ada #riwayatStokSemuaWrap');
   assert.ok(html.includes('id="inCariRiwayatStokSemua"'), 'Harus ada pencarian riwayat stok semua');
   assert.ok(html.includes('id="btnToggleRiwayatStokSemua"'), 'Harus ada toggle riwayat stok semua');
-  assert.ok(!html.includes('riwayatGrowWrap') && !html.includes('riwayatAbsenWrap'), 'Jangan sentuh Grow/absensi di tahap ini');
+  assert.ok(!html.includes('riwayatAbsenWrap') && !html.includes('riwayatBayarWrap'), 'Jangan sentuh absensi/bayar');
 });
 
 await test('2. Riwayat stok semua kosong tampil ringkas dan sembunyikan bar pencarian & toggle', () => {

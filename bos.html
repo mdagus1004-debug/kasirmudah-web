@@ -705,7 +705,16 @@
         <div id="growListSaranBaru"></div>
         <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line-soft)">
           <h3 style="margin:0 0 6px;font-size:13px;font-weight:700;color:var(--muted)" data-i18n="grow_saran_riwayat_judul">10 Keputusan Terakhir</h3>
-          <div id="growListSaranRiwayat"></div>
+          <div class="riwayat-lipat" id="riwayatGrowSaranWrap" data-limit="5">
+            <div class="riwayat-lipat-bar" id="barCariGrowSaranRiwayat" hidden>
+              <input type="search" class="riwayat-lipat-search" id="inCariGrowSaranRiwayat" placeholder="Cari judul, nama, status, atau alasan..." aria-label="Cari riwayat keputusan saran Grow" oninput="cariRiwayatSaranGrow(this.value)">
+              <span class="riwayat-lipat-meta" id="metaGrowSaranRiwayat"></span>
+            </div>
+            <div id="growListSaranRiwayat" class="riwayat-lipat-list"></div>
+            <div class="riwayat-lipat-actions" id="aksiLipatGrowSaranRiwayat" hidden>
+              <button type="button" class="btn-ghost riwayat-lipat-toggle" id="btnToggleGrowSaranRiwayat" onclick="toggleLipatRiwayatSaranGrow()" aria-expanded="false">Lihat semua</button>
+            </div>
+          </div>
         </div>
       </div>
 
