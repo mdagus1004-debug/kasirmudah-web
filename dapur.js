@@ -584,7 +584,7 @@ function renderDapur(){
     li.innerText = TT('terkunci_qr','Terkunci QR') + ' • ' + QR_DAPUR + ' • ' + KODE;
     let found = db.dapurs.find(d => d.nama === QR_DAPUR);
     if(found){ filterDapur(found.id); }
-    else if(_loadedOnce){ document.getElementById('orderDapur').innerHTML = '<div class="riwayat-lipat-kosong muted">Dapur "' + esc(QR_DAPUR) + '" tidak ditemukan. Minta Pemilik cek nama dapur atau cetak ulang QR.</div>'; }
+    else if(_loadedOnce){ document.getElementById('orderDapur').innerHTML = '<div class="riwayat-lipat-kosong muted">' + esc(TT('kosong_dapur_qr_tidak_ketemu', 'Dapur "{nama}" tidak ditemukan. Minta Pemilik cek nama dapur atau cetak ulang QR.').replace('{nama}', QR_DAPUR)) + '</div>'; }
     else { document.getElementById('orderDapur').innerHTML = '<div class="riwayat-lipat-kosong muted">' + esc(TT('menunggu_data_dapur','Menunggu data dapur...')) + '</div>'; }
     return;
   }
@@ -694,7 +694,7 @@ function filterDapur(id){
       ? `<div style="background:#111827;color:#fff;padding:8px 10px;border-radius:8px;margin-bottom:8px;text-align:center;letter-spacing:.3px"><div style="font-size:10px;font-weight:700;opacity:.85">${esc(TT('sal_dapur_badge', 'ORDER SALURAN'))}</div><div style="font-size:18px;font-weight:900;line-height:1.2">${esc((o.saluran_nama || o.saluran).toUpperCase())}</div>${o.saluran_order_no ? `<div style="font-size:20px;font-weight:900;color:#fde047;margin-top:2px">#${esc(o.saluran_order_no)}</div>` : ''}</div>`
       : '';
     return `<div class="kds-ticket ${isBatal ? 'is-batal' : (isMasak ? 'is-masak' : '')}"><div>${saluranBannerHtml}<div class="kds-ticket-head"><div><div class="kds-table">${esc(o.meja)}${o.tipe === 'takeaway' ? ` <span class="tag takeaway">🥡 ${TT('takeaway','Bungkus')}</span>` : ''}</div><small class="muted">${TT('pelayan','Pelayan')}: ${esc(o.pelayan || '-')} · <span class="tag ${isBatal ? 'batal' : (isMasak ? 'masak' : '')}">${isBatal ? 'BATAL' : esc(o.status)}</span>${deletedNotice}</small></div><span class="kds-timer ${elp.urgent && !isBatal ? 'urgent' : ''}">⏱ ${elp.text}</span></div><div style="margin-top:10px"><div class="kds-dish">${esc(o.menu)}<span class="kds-qty">x${o.qty}</span></div>${o.varian ? `<div style="margin-top:6px"><span class="tag varian">${esc(o.varian)}</span></div>` : ''}${o.catatan ? `<div class="note-badge" style="margin-top:8px;display:block;font-size:13px">📝 ${esc(o.catatan)}</div>` : ''}</div></div><div class="kds-actions">${actionHtml}</div></div>`;
-  }).join('') + `</div>` : '<div class="riwayat-lipat-kosong muted">Semua beres! Tidak ada pesanan yang menunggu dimasak saat ini.</div>');
+  }).join('') + `</div>` : '<div class="riwayat-lipat-kosong muted">' + esc(TT('kosong_dapur_antrean_tenang', 'Semua beres! Tidak ada pesanan yang menunggu dimasak saat ini.')) + '</div>');
   renderMenuDapur(dapurObj);
 }
 
@@ -702,12 +702,12 @@ function renderMenuDapur(dapurObj){
   let el = document.getElementById('listMenuDapur');
   if(!el) return;
   if(!dapurObj){
-    el.innerHTML = '<div class="riwayat-lipat-kosong muted">' + esc(TT('pilih_dapurmu','Pilih stasiun dapur')) + ' di atas untuk melihat daftar menu.</div>';
+    el.innerHTML = '<div class="riwayat-lipat-kosong muted">' + esc(TT('kosong_menu_dapur_pilih_hint', 'Pilih stasiun dapur di atas untuk melihat daftar menu.')) + '</div>';
     return;
   }
   let stationMenus = db.menus.filter(m => m.d === dapurObj.nama);
   if(!stationMenus.length){
-    el.innerHTML = '<div class="riwayat-lipat-kosong muted">' + esc(TT('belum_ada','Belum ada')) + ' ' + esc(TT('menu','menu')) + ' untuk stasiun dapur ini.</div>';
+    el.innerHTML = '<div class="riwayat-lipat-kosong muted">' + esc(TT('kosong_menu_dapur_stasiun', 'Belum ada menu untuk stasiun dapur ini.')) + '</div>';
     return;
   }
   el.innerHTML = stationMenus.map(m => {
@@ -719,14 +719,44 @@ function renderMenuDapur(dapurObj){
   }).join('');
 }
 
+let _dapurToastTimer = null;
+function tampilFeedbackDapur(tipe, pesan){
+  try{
+    if(typeof document === 'undefined' || typeof document.createElement !== 'function' || !document.body) return;
+    let el = document.getElementById('kmToastDapur');
+    if(!el){
+      el = document.createElement('div');
+      el.id = 'kmToastDapur';
+      el.onclick = function(){ el.style.display = 'none'; };
+      document.body.appendChild(el);
+    }
+    if(_dapurToastTimer){ clearTimeout(_dapurToastTimer); _dapurToastTimer = null; }
+    let ikon = tipe === 'error' ? '❌ ' : (tipe === 'success' ? '✅ ' : 'ℹ️ ');
+    el.className = 'km-toast' + (tipe === 'error' ? ' is-error' : (tipe === 'success' ? ' is-success' : ''));
+    el.setAttribute('role', tipe === 'error' ? 'alert' : 'status');
+    el.setAttribute('aria-live', tipe === 'error' ? 'assertive' : 'polite');
+    el.textContent = ikon + String(pesan || '');
+    el.style.display = 'block';
+    _dapurToastTimer = setTimeout(() => { if(el) el.style.display = 'none'; }, tipe === 'error' ? 6000 : 4000);
+  }catch(_){}
+}
+function formatErrJaringanDapur(e, fallback){
+  let msg = String((e && e.data && e.data.error) || (e && e.message) || '').trim();
+  let isNet = !navigator.onLine || /failed to fetch|networkerror|load failed|timeout|abort|http 5\d\d/i.test(msg) || (e && Number(e.status) >= 500);
+  if(isNet || !msg){
+    return TT('err_jaringan_aman', 'Gagal tersimpan karena gangguan jaringan atau server. Data Anda tetap aman, silakan coba lagi.');
+  }
+  return msg || fallback || TT('gagal', 'Gagal');
+}
 async function toggleMenuHabisDapur(menuId, habis, btnEl){
   if(!menuId) return;
   if(btnEl){ btnEl.disabled = true; }
   try{
     await apiPost('/api/menu/habis', { kode_warung: KODE, menu_id: menuId, habis: !!habis });
     await loadAll(renderDapur, 'menus');
+    tampilFeedbackDapur('success', habis ? TT('menu_ditandai_habis', 'Ditandai habis') : TT('buka_lagi', 'Buka lagi'));
   }catch(e){
-    alert(TT('gagal','Gagal') + ': ' + (e && e.message ? e.message : e));
+    tampilFeedbackDapur('error', formatErrJaringanDapur(e, TT('gagal', 'Gagal')));
   }finally{
     if(btnEl){ btnEl.disabled = false; }
   }
@@ -774,6 +804,8 @@ async function simpanKurangBahanDapur(btnEl){
   let jNum = Number(rawJ);
   if(!rawJ || !Number.isFinite(jNum) || jNum <= 0){
     if(errEl) errEl.textContent = TT('kurang_bahan_wajib_pos','Jumlah kurang bahan harus lebih dari 0.');
+    let jInpEl = document.getElementById('inKurangBahanDapurJumlah');
+    if(jInpEl && typeof jInpEl.focus === 'function') jInpEl.focus();
     return;
   }
   let alasan = (document.getElementById('selKurangBahanDapurAlasan') || {}).value || 'rusak';
@@ -788,10 +820,10 @@ async function simpanKurangBahanDapur(btnEl){
       catatan,
     });
     tutupModalKurangBahanDapur();
-    alert(TT('kurang_bahan_berhasil','Pengurangan bahan berhasil dicatat.'));
+    tampilFeedbackDapur('success', TT('kurang_bahan_berhasil','Pengurangan bahan berhasil dicatat.'));
     await loadAll(renderDapur, 'menus');
   }catch(e){
-    if(errEl) errEl.textContent = (e && e.message) ? e.message : TT('gagal','Gagal');
+    if(errEl) errEl.textContent = formatErrJaringanDapur(e, TT('gagal','Gagal'));
   }finally{
     if(btnEl) btnEl.disabled = false;
   }
@@ -802,7 +834,7 @@ async function mulaiMasakDapur(id){
   try{
     await updDocAman('orders', id, { status: 'masak' });
   }catch(e){
-    alert((e && e.data && e.data.error) || (e && e.message) || TT('gagal','Gagal memperbarui status pesanan.'));
+    tampilFeedbackDapur('error', formatErrJaringanDapur(e, TT('gagal','Gagal memperbarui status pesanan.')));
     if(e && e.status === 409 && navigator.onLine) await loadAll(renderDapur).catch(() => {});
     return;
   }
@@ -814,7 +846,7 @@ async function selesaiDapur(id){
   try{
     await updDocAman('orders', id, { status: 'siap' });
   }catch(e){
-    alert((e && e.data && e.data.error) || (e && e.message) || TT('gagal','Gagal memperbarui status pesanan.'));
+    tampilFeedbackDapur('error', formatErrJaringanDapur(e, TT('gagal','Gagal memperbarui status pesanan.')));
     if(e && e.status === 409 && navigator.onLine) await loadAll(renderDapur).catch(() => {});
     return;
   }
@@ -830,7 +862,7 @@ async function batalDapur(id){
   try{
     await updDocAman('orders', id, { status: 'batal', sebab: sebab });
   }catch(e){
-    alert((e && e.data && e.data.error) || (e && e.message) || TT('gagal','Gagal membatalkan pesanan.'));
+    tampilFeedbackDapur('error', formatErrJaringanDapur(e, TT('gagal','Gagal membatalkan pesanan.')));
     if(e && e.status === 409 && navigator.onLine) await loadAll(renderDapur).catch(() => {});
     return;
   }

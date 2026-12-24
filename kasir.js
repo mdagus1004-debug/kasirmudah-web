@@ -105,17 +105,43 @@ function simpanCartKasirLokal(){
   }catch(e){}
 }
 
+let _kasirMsgTimer = null;
+let _kasirOrderMsgTimer = null;
 function setMsgKasir(txt, isErr){
   let el = document.getElementById('kasirMsg');
   if(!el) return;
+  if(_kasirMsgTimer){ clearTimeout(_kasirMsgTimer); _kasirMsgTimer = null; }
   el.textContent = txt || '';
   el.className = 'toast-msg' + (isErr ? ' err' : '');
+  if(typeof el.setAttribute === 'function'){
+    el.setAttribute('role', isErr ? 'alert' : 'status');
+    el.setAttribute('aria-live', isErr ? 'assertive' : 'polite');
+  }
+  if(txt && !isErr){
+    _kasirMsgTimer = setTimeout(() => { if(el && el.textContent === txt) el.textContent = ''; }, 4000);
+  }
 }
 function setMsgOrderKasir(txt, isErr){
   let el = document.getElementById('kasirOrderMsg');
   if(!el) return;
+  if(_kasirOrderMsgTimer){ clearTimeout(_kasirOrderMsgTimer); _kasirOrderMsgTimer = null; }
   el.textContent = txt || '';
   el.className = 'toast-msg' + (isErr ? ' err' : '');
+  if(typeof el.setAttribute === 'function'){
+    el.setAttribute('role', isErr ? 'alert' : 'status');
+    el.setAttribute('aria-live', isErr ? 'assertive' : 'polite');
+  }
+  if(txt && !isErr){
+    _kasirOrderMsgTimer = setTimeout(() => { if(el && el.textContent === txt) el.textContent = ''; }, 4000);
+  }
+}
+function formatErrJaringanKasir(e){
+  let msg = String((e && e.data && e.data.error) || (e && e.message) || '').trim();
+  let isNet = !navigator.onLine || /failed to fetch|networkerror|load failed|timeout|abort|http 5\d\d/i.test(msg) || (e && Number(e.status) >= 500);
+  if(isNet || !msg){
+    return TT('err_jaringan_keranjang_aman', 'Gagal mengirim pesanan karena gangguan jaringan atau server. Pesanan Anda tetap aman di keranjang, silakan coba lagi.');
+  }
+  return TT('gagal', 'Gagal') + ': ' + msg;
 }
 
 function lisensiHTML(judul, isi, btn){
@@ -2498,7 +2524,7 @@ function renderOrderKasir(){
     if(!db.mejas.some(m => m.nama.toLowerCase() === 'takeaway')){
       mejaBtns += `<button class="btn-ghost ${mejaOrderKasir === 'Takeaway' ? 'is-active' : ''}" onclick="pilihMejaKasir('Takeaway');pilihTipeOrderKasir('takeaway')">🥡 ${TT('takeaway','Takeaway')}</button>`;
     }
-    mejaEl.innerHTML = mejaBtns || '<div class="riwayat-lipat-kosong muted">Belum ada meja.</div>';
+    mejaEl.innerHTML = mejaBtns || '<div class="riwayat-lipat-kosong muted">' + esc(TT('kosong_meja_kasir', 'Belum ada meja.')) + '</div>';
   }
   let mejaLbl = document.getElementById('mejaKasirOrderDipilih');
   if(mejaLbl) mejaLbl.innerText = (mejaOrderKasir || TT('belum_pilih','Belum pilih')) + (tipeOrderKasir === 'takeaway' ? ' (🥡 ' + TT('takeaway','Takeaway') + ')' : '');
@@ -2509,8 +2535,8 @@ function renderOrderKasir(){
     let list = q ? db.menus.filter(m => String(m.n || '').toLowerCase().includes(q) || String(m.d || '').toLowerCase().includes(q)) : db.menus;
     let factor = chActive ? (1 + (Number(chActive.markup_persen) || 0) / 100) : 1;
     let emptyMenuHtml = !db.menus.length
-      ? '<div class="riwayat-lipat-kosong muted">Belum ada menu tersedia. Pemilik dapat menambahkan menu di layar Pemilik.</div>'
-      : '<div class="riwayat-lipat-kosong muted"><span>Menu tidak ditemukan. Coba ubah kata kunci pencarian.</span><button type="button" class="btn-ghost riwayat-lipat-kosong-btn" onclick="var e=document.getElementById(\'cariMenuKasir\');if(e){e.value=\'\';}renderOrderKasir();">Hapus Pencarian</button></div>';
+      ? '<div class="riwayat-lipat-kosong muted">' + esc(TT('kosong_menu_kasir', 'Belum ada menu tersedia. Pemilik dapat menambahkan menu di layar Pemilik.')) + '</div>'
+      : '<div class="riwayat-lipat-kosong muted"><span>' + esc(TT('kosong_menu_cari_kasir', 'Menu tidak ditemukan. Coba ubah kata kunci pencarian.')) + '</span><button type="button" class="btn-ghost riwayat-lipat-kosong-btn" onclick="var e=document.getElementById(\'cariMenuKasir\');if(e){e.value=\'\';}renderOrderKasir();">' + esc(TT('hapus_pencarian_btn', 'Hapus Pencarian')) + '</button></div>';
     menuGrid.innerHTML = list.length ? list.map(m => {
       let hd = hargaDiskonMenuKasir(m);
       let hDisp = Math.round(hd.hAkhir * factor * 100) / 100;
@@ -2546,6 +2572,8 @@ async function kirimOrderKasir(){
   let orderNoSaluran = chActive ? String(saluranOrderNoKasir || '').trim() : '';
   if(chActive && !orderNoSaluran){
     setMsgOrderKasir(TT('sal_order_no_wajib','Nomor order dari aplikasi saluran wajib diisi.'), true);
+    let inpNo = document.getElementById('kasirSaluranOrderNo');
+    if(inpNo && typeof inpNo.focus === 'function') inpNo.focus();
     return;
   }
   let mejaTarget = chActive ? (chActive.nama + ' #' + orderNoSaluran) : mejaOrderKasir;
@@ -2662,7 +2690,7 @@ async function kirimOrderKasir(){
       keranjangKasir = sisaGagal;
       simpanCartKasirLokal();
     }
-    setMsgOrderKasir(TT('gagal','Gagal') + ': ' + e.message, true);
+    setMsgOrderKasir(formatErrJaringanKasir(e), true);
     renderOrderKasir();
   }finally{
     _sedangKirimKasir = false;

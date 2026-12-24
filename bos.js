@@ -28,15 +28,17 @@ function tampilFeedbackBos(tipe, pesan){
     if(!el){
       el = document.createElement('div');
       el.id = 'bosFeedbackToast';
+      el.className = 'km-toast';
       el.setAttribute('role', 'status');
-      el.style.cssText = 'position:fixed;left:50%;bottom:74px;transform:translateX(-50%);z-index:9999;max-width:92vw;padding:10px 16px;border-radius:12px;font-size:13px;font-weight:600;box-shadow:0 8px 24px rgba(0,0,0,.22);color:#fff;text-align:center;cursor:pointer;line-height:1.4';
+      el.setAttribute('aria-live', 'polite');
       el.onclick = function(){ el.style.display = 'none'; };
       document.body.appendChild(el);
     }
     if(_bosToastTimer){ clearTimeout(_bosToastTimer); _bosToastTimer = null; }
-    let bg = tipe === 'error' ? '#b91c1c' : (tipe === 'success' ? '#15803d' : '#1e293b');
     let ikon = tipe === 'error' ? '❌ ' : (tipe === 'success' ? '✅ ' : '⏳ ');
-    el.style.background = bg;
+    el.className = 'km-toast' + (tipe === 'error' ? ' is-error' : (tipe === 'success' ? ' is-success' : ''));
+    el.setAttribute('role', tipe === 'error' ? 'alert' : 'status');
+    el.setAttribute('aria-live', tipe === 'error' ? 'assertive' : 'polite');
     el.textContent = ikon + String(pesan || '');
     el.style.display = 'block';
     if(tipe === 'success' || tipe === 'error'){
@@ -898,7 +900,7 @@ function renderLogAktivitas(){
   let lipat = KMRiwayatLipat;
   let total = _logRowsCache.length;
   if(!total){
-    el.innerHTML = '<div class="riwayat-lipat-kosong muted">Belum ada aktivitas.</div>';
+    el.innerHTML = '<div class="riwayat-lipat-kosong muted">' + esc(TT('kosong_aktivitas_bos', 'Belum ada aktivitas.')) + '</div>';
     lipat.terapkanKontrol({ barEl, aksiEl, metaEl, btnEl, closeBtnEl }, lipat.hitung(0, 0, _logExpanded, TT));
     return;
   }
@@ -906,7 +908,7 @@ function renderLogAktivitas(){
   let filtered = q ? _logRowsCache.filter(x => teksCariLogBos(x).includes(q)) : _logRowsCache;
   let st = lipat.hitung(total, filtered.length, _logExpanded, TT);
   if(st.cariKosong){
-    el.innerHTML = '<div class="riwayat-lipat-kosong muted">Tidak ada aktivitas yang cocok. Coba ubah kata kunci pencarian.</div>';
+    el.innerHTML = '<div class="riwayat-lipat-kosong muted">' + esc(TT('kosong_aktivitas_cari', 'Tidak ada aktivitas yang cocok. Coba ubah kata kunci pencarian.')) + '</div>';
     lipat.terapkanKontrol({ barEl, aksiEl, metaEl, btnEl, closeBtnEl }, st);
     return;
   }
@@ -4134,7 +4136,7 @@ let jD = document.getElementById('infoJatahDapur'); if(jD) jD.innerHTML = 'Kuota
 let jS = document.getElementById('infoJatahStaf');
 if(jS){ let p = db.stafs.filter(s => s.p === 'Pelayan').length, k = db.stafs.filter(s => s.p === 'Kasir').length, d = db.stafs.filter(s => s.p === 'Dapur').length; jS.innerHTML = 'Kuota: Pelayan ' + p + '/' + JATAH.maxPelayan + ' ' + (!isTrial && p >= JATAH.maxPelayan ? '<button class="btn-ghost" onclick="beliTambah(\'pelayan\')">🔒 Tambah Kuota</button>' : '') + ' • Kasir ' + k + '/' + JATAH.maxKasir + ' ' + (!isTrial && k >= JATAH.maxKasir ? '<button class="btn-ghost" onclick="beliTambah(\'kasir\')">🔒 Tambah Kuota</button>' : '') + ' • Dapur ' + d + '/' + JATAH.maxStafDapur; }
 let jM = document.getElementById('infoJatahMeja'); if(jM) jM.innerHTML = 'Kuota: ' + db.mejas.length + '/' + fmtMaxKuota(JATAH.maxMeja) + ' Meja. ' + (!isTrial && !rm99 && db.mejas.length >= JATAH.maxMeja ? '<button class="btn-ghost" onclick="beliTambah(\'meja\')">🔒 Tambah Kuota</button>' : '');
-document.getElementById('listDapur').innerHTML = db.dapurs.length ? db.dapurs.map(x => `<div class="item"><b>${esc(x.nama)}</b><button class="btn-ghost" onclick="hapus('dapurs','${x.id}',this)">${TT('hapus','Hapus')}</button></div>`).join('') : '<div class="riwayat-lipat-kosong muted">Belum ada dapur. Isi nama dapur di atas untuk menambah dapur pertama.</div>';
+document.getElementById('listDapur').innerHTML = db.dapurs.length ? db.dapurs.map(x => `<div class="item"><b>${esc(x.nama)}</b><button class="btn-ghost" onclick="hapus('dapurs','${x.id}',this)">${TT('hapus','Hapus')}</button></div>`).join('') : '<div class="riwayat-lipat-kosong muted">' + esc(TT('kosong_dapur_rakit', 'Belum ada dapur. Isi nama dapur di atas untuk menambah dapur pertama.')) + '</div>';
 document.getElementById('listMenu').innerHTML = db.menus.length ? db.menus.map(x => {
 let vars = typeof window.getMenuVarianList === 'function' ? window.getMenuVarianList(x.n, KODE) : [];
 let varInfo = vars.length ? `<br><small class="muted">🏷️ ${esc(vars.map(v => v.nama + (v.tambah > 0 ? ' (+' + FM(v.tambah) + ')' : '')).join(', '))}</small>` : '';
@@ -4174,9 +4176,9 @@ if(marginInfo && marginInfo.terpercaya){
   marginLineHtml = ` • <span class="${uCls}"${uStyle}>${esc(TT('untung_per_porsi', 'Untung'))} <b>${FM(marginInfo.untung)}</b> (${esc(marginInfo.marginTeks)})</span>`;
 }
 return `<div class="item"><div style="display:flex;align-items:center;gap:10px"><img src="${esc(getMenuImg(x.n))}" alt="${esc(x.n)}" style="width:42px;height:42px;border-radius:8px;object-fit:cover;border:1px solid #e8e2d9" onerror="this.onerror=null;this.src='${esc(defaultMenuSvg(x.n))}'"><div><b>${esc(x.n)} ${isMenuContoh(x) ? '<span class="tag" style="font-size:10px">' + esc(TT('menu_contoh_badge','Contoh')) + '</span> ' : ''}${x.diskon > 0 ? '<span class="text-danger">- ' + x.diskon + '%</span>' : ''}${marginBadge}${habisBadge}${berbagiBadge}</b><br><small>${FM(x.h)} • ${modalInfoHtml}${marginLineHtml} • ${esc(x.d)} • ${esc(caraLbl)} • ${stokInfo}</small>${switchSisa ? '<br>' + switchSisa : ''}${varInfo}</div></div><div class="aksi">${btnHabis}${btnTukar}<button class="btn-primary" onclick="tambahStok('${x.id}',this)">${TT('tambah_stok','+Stok')}</button><button class="btn-ghost" onclick="editMenu('${x.id}',this)">${TT('edit','Edit')}</button><button class="btn-ghost" onclick="hapus('menus','${x.id}',this)">${TT('hapus','Hapus')}</button></div></div>`;
-}).join('') : '<div class="riwayat-lipat-kosong muted">Belum ada menu. Isi nama menu di atas untuk menambah menu pertama.</div>';
-document.getElementById('listMeja').innerHTML = db.mejas.length ? db.mejas.map(x => `<div class="item"><b>${esc(x.nama)}</b><button class="btn-ghost" onclick="hapus('mejas','${x.id}',this)">${TT('hapus','Hapus')}</button></div>`).join('') : '<div class="riwayat-lipat-kosong muted">Belum ada meja. Isi nama meja di atas untuk menambah meja pertama.</div>';
-document.getElementById('listStaf').innerHTML = db.stafs.length ? db.stafs.map(x => `<div class="item"><div><b>${esc(x.n)}</b><br><small>${esc(x.p)} ${x.dapur ? '• ' + esc(x.dapur) : ''} • PIN: <b>${(x.hasPin || x.pin) ? '••••' : '-'}</b>${Number(x.komisiPersen) > 0 ? ' • Komisi: <b>' + esc(Number(x.komisiPersen)) + '%</b>' : ''}</small></div><div class="aksi"><button class="btn-ghost" onclick="editStaf('${x.id}',this)">${TT('edit_pin_dapur','Edit PIN/Dapur')}</button><button class="btn-ghost" onclick="hapus('stafs','${x.id}',this)">${TT('hapus','Hapus')}</button></div></div>`).join('') : '<div class="riwayat-lipat-kosong muted">Belum ada staf. Isi nama staf dan PIN di atas untuk menambah staf pertama.</div>';
+}).join('') : '<div class="riwayat-lipat-kosong muted">' + esc(TT('kosong_menu_rakit', 'Belum ada menu. Isi nama menu di atas untuk menambah menu pertama.')) + '</div>';
+document.getElementById('listMeja').innerHTML = db.mejas.length ? db.mejas.map(x => `<div class="item"><b>${esc(x.nama)}</b><button class="btn-ghost" onclick="hapus('mejas','${x.id}',this)">${TT('hapus','Hapus')}</button></div>`).join('') : '<div class="riwayat-lipat-kosong muted">' + esc(TT('kosong_meja_rakit', 'Belum ada meja. Isi nama meja di atas untuk menambah meja pertama.')) + '</div>';
+document.getElementById('listStaf').innerHTML = db.stafs.length ? db.stafs.map(x => `<div class="item"><div><b>${esc(x.n)}</b><br><small>${esc(x.p)} ${x.dapur ? '• ' + esc(x.dapur) : ''} • PIN: <b>${(x.hasPin || x.pin) ? '••••' : '-'}</b>${Number(x.komisiPersen) > 0 ? ' • Komisi: <b>' + esc(Number(x.komisiPersen)) + '%</b>' : ''}</small></div><div class="aksi"><button class="btn-ghost" onclick="editStaf('${x.id}',this)">${TT('edit_pin_dapur','Edit PIN/Dapur')}</button><button class="btn-ghost" onclick="hapus('stafs','${x.id}',this)">${TT('hapus','Hapus')}</button></div></div>`).join('') : '<div class="riwayat-lipat-kosong muted">' + esc(TT('kosong_staf_rakit', 'Belum ada staf. Isi nama staf dan PIN di atas untuk menambah staf pertama.')) + '</div>';
 document.getElementById('inMenuDapur').innerHTML = db.dapurs.map(d => `<option>${esc(d.nama)}</option>`).join('') || '<option value="">Buat Dapur Dulu</option>';
 toggleDapurStaf(); updateCekOtomatis();
 }

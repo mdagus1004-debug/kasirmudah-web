@@ -403,7 +403,7 @@ function pilihBayarKasirDariCaraA(){
   simpanDynPayRef('');
   tutupModalCaraA();
   cekStatusPesananSaya().then(active => { if(active) mulaiPollingStatus(); });
-  alert(TT('lanjut_bayar_kasir_alert','Silakan lanjutkan pembayaran langsung di kasir. Pesanan Anda sudah tercatat.'));
+  tampilToastMenu('info', TT('lanjut_bayar_kasir_alert','Silakan lanjutkan pembayaran langsung di kasir. Pesanan Anda sudah tercatat.'));
 }
 function bukaModalCaraA(){
   _dynModalOpen = true;
@@ -755,14 +755,35 @@ async function setLang(l){
 }
 function toggleSembunyi(){ sembunyiHabis=!sembunyiHabis; document.getElementById('btnSembunyi').innerText=sembunyiHabis ? TT('sembunyi_habis_on','Sembunyikan Habis: ON') : TT('sembunyi_habis_off','Sembunyikan Habis: OFF'); renderMenu(); }
 function toggleBayar(){ let el=document.getElementById('bayarBox'); el.style.display=el.style.display==='block'?'none':'block'; }
+let _menuToastTimer = null;
+function tampilToastMenu(tipe, pesan){
+  try{
+    if(typeof document === 'undefined' || typeof document.createElement !== 'function' || !document.body) return;
+    let el = document.getElementById('kmToastMenu');
+    if(!el){
+      el = document.createElement('div');
+      el.id = 'kmToastMenu';
+      el.onclick = function(){ el.style.display = 'none'; };
+      document.body.appendChild(el);
+    }
+    if(_menuToastTimer){ clearTimeout(_menuToastTimer); _menuToastTimer = null; }
+    let ikon = tipe === 'error' ? '❌ ' : (tipe === 'success' ? '✅ ' : 'ℹ️ ');
+    el.className = 'km-toast' + (tipe === 'error' ? ' is-error' : (tipe === 'success' ? ' is-success' : ''));
+    el.setAttribute('role', tipe === 'error' ? 'alert' : 'status');
+    el.setAttribute('aria-live', tipe === 'error' ? 'assertive' : 'polite');
+    el.textContent = ikon + String(pesan || '');
+    el.style.display = 'block';
+    _menuToastTimer = setTimeout(() => { if(el) el.style.display = 'none'; }, tipe === 'error' ? 6000 : 4000);
+  }catch(_){}
+}
 function salinRek(){
   let t=document.getElementById('noRek').innerText;
   if(navigator.clipboard && navigator.clipboard.writeText){
-    navigator.clipboard.writeText(t).then(()=>alert(TT('salin','Salin')+': '+t)).catch(()=>fallbackCopy(t));
+    navigator.clipboard.writeText(t).then(()=>tampilToastMenu('success', TT('salin','Salin')+': '+t)).catch(()=>fallbackCopy(t));
   } else { fallbackCopy(t); }
 }
 function fallbackCopy(t){
-  try{ let ta=document.createElement('textarea'); ta.value=t; ta.style.position='fixed'; ta.style.opacity='0'; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta); alert(TT('salin','Salin')+': '+t); }catch(e){ alert(t); }
+  try{ let ta=document.createElement('textarea'); ta.value=t; ta.style.position='fixed'; ta.style.opacity='0'; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta); tampilToastMenu('success', TT('salin','Salin')+': '+t); }catch(e){ tampilToastMenu('info', t); }
 }
 function gantiMeja(){ if(LOCK) return; if(!confirm(TT('ganti_meja','Ganti Meja')+'?')) return; try{ localStorage.removeItem('km_meja_katalog_'+KODE); }catch(e){} location.href='menu.html?kode=' + encodeURIComponent(KODE); }
 function hargaAkhir(m){ let d=Math.min(100,Math.max(0,Number(m.diskon)||0)); return Math.round((Number(m.h)||0)*(100-d)/100*100)/100; }
@@ -842,8 +863,8 @@ function pilihKat(c){ kategoriAktif=c; renderKategori(); renderMenu(); }
 
 function tambahQrCart(idx, chosenVarian){
   if(!selfOrderAktif) return;
-  if((pengaturan.status_buka || 'Buka') !== 'Buka'){ alert(TT('status_tutup','Tutup')); return; }
-  let m = menus[idx]; if(!m || isMenuHabis(m)){ alert(TT('pesan_habis_pelanggan','Maaf, menu ini sedang habis.')); return; }
+  if((pengaturan.status_buka || 'Buka') !== 'Buka'){ tampilToastMenu('error', TT('status_tutup','Tutup')); return; }
+  let m = menus[idx]; if(!m || isMenuHabis(m)){ tampilToastMenu('error', TT('pesan_habis_pelanggan','Maaf, menu ini sedang habis.')); return; }
   let vars = getVarianForMenu(m.n);
   if(vars.length && !chosenVarian){
     bukaDetail(idx);
@@ -943,7 +964,7 @@ function renderQrCartModal(){
 
   let listEl = document.getElementById('qrCartItems');
   if(!qrCart.length){
-    listEl.innerHTML = '<div class="riwayat-lipat-kosong muted">' + esc(TT('keranjang_kosong','Keranjang kosong')) + '. Pilih menu untuk mulai memesan.</div>';
+    listEl.innerHTML = '<div class="riwayat-lipat-kosong muted">' + esc(TT('keranjang_kosong','Keranjang kosong')) + '. ' + esc(TT('kosong_keranjang_pelanggan_hint','Pilih menu untuk mulai memesan.')) + '</div>';
     document.getElementById('qrCartPajakInfo').innerText = '';
     document.getElementById('qrCartTotal').innerText = TT('total','Total') + ': ' + FM(0);
     return;
@@ -1124,7 +1145,7 @@ async function kirimQrOrder(){
     if(caraAAktif && batchOrderIds.length && bacaMejaSessToken()){
       await mulaiBayarCaraA(batchOrderIds);
     }else{
-      alert(TT('pesan_qr_terkirim','Pesanan terkirim! Silakan tunggu pelayan mengonfirmasi pesanan Anda.'));
+      tampilToastMenu('success', TT('pesan_qr_terkirim','Pesanan terkirim! Silakan tunggu pelayan mengonfirmasi pesanan Anda.'));
     }
   }catch(e){
     let perluRefreshMenu = false;
@@ -1152,7 +1173,11 @@ async function kirimQrOrder(){
         ? (TT('maaf_prefix','Maaf,') + ' ' + nm + ' ' + TT('sudah_habis_label','sudah habis') + '. ' + TT('keranjang_tetap_simpan','Keranjang Anda tetap tersimpan.'))
         : (TT('maaf_prefix','Maaf,') + ' ' + TT('stok_label','stok') + ' ' + nm + ' ' + TT('tidak_mencukupi_label','tidak mencukupi') + sisaInfo + '. ' + TT('keranjang_tetap_simpan','Keranjang Anda tetap tersimpan.'));
     }else{
-      if(msgEl) msgEl.innerText = TT('gagal','Gagal') + ': ' + e.message;
+      let rawErr = String((e && e.message) || '');
+      let isNet = (typeof navigator !== 'undefined' && !navigator.onLine) || /failed to fetch|networkerror|load failed|timeout|abort|http 5\d\d/i.test(rawErr) || (e && Number(e.status) >= 500);
+      if(msgEl) msgEl.innerText = isNet || !rawErr
+        ? TT('err_jaringan_pelanggan', 'Maaf, pesanan belum terkirim karena gangguan jaringan. Keranjang Anda tetap aman, silakan coba lagi.')
+        : (TT('gagal','Gagal') + ': ' + rawErr);
     }
     if(perluRefreshMenu){
       try{ await loadAll('menus'); }catch(_){}
@@ -1178,11 +1203,11 @@ function renderMenu(){
     }else{
       kosongEl.style.display='flex';
       if(!menus.length){
-        kosongEl.textContent='Belum ada menu yang tersedia saat ini. Silakan hubungi staf atau coba lagi nanti.';
+        kosongEl.textContent=TT('kosong_menu_pelanggan','Belum ada menu yang tersedia saat ini. Silakan hubungi staf atau coba lagi nanti.');
       }else if(sembunyiHabis&&listBase.length>0){
-        kosongEl.textContent='Semua menu pada pilihan ini sedang habis. Matikan "Sembunyikan Habis" untuk melihat semua menu.';
+        kosongEl.textContent=TT('kosong_menu_pelanggan_habis_filter','Semua menu pada pilihan ini sedang habis. Matikan "Sembunyikan Habis" untuk melihat semua menu.');
       }else{
-        kosongEl.textContent=TT('menu_tidak_ketemu','Menu tidak ditemukan.')+' Coba ubah kata kunci pencarian atau pilih kategori Semua.';
+        kosongEl.textContent=TT('menu_tidak_ketemu','Menu tidak ditemukan.')+' '+TT('kosong_menu_pelanggan_cari_hint','Coba ubah kata kunci pencarian atau pilih kategori Semua.');
       }
     }
   }

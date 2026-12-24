@@ -487,6 +487,35 @@ button:disabled{opacity:.5;cursor:not-allowed}
 
 .toast-msg{font-size:13px;font-weight:600;margin-top:8px;min-height:18px;color:var(--success)}
 .toast-msg.err{color:var(--danger)}
+.km-toast{
+  position:fixed;
+  left:50%;
+  bottom:74px;
+  transform:translateX(-50%);
+  z-index:9999;
+  max-width:92vw;
+  padding:10px 16px;
+  border-radius:12px;
+  font-size:13px;
+  font-weight:600;
+  box-shadow:0 8px 24px rgba(0,0,0,.22);
+  color:#fff;
+  background:#1e293b;
+  text-align:center;
+  cursor:pointer;
+  line-height:1.4;
+}
+.km-toast.is-success{background:#15803d}
+.km-toast.is-error{background:#b91c1c}
+@media(max-width:719px){
+  .km-toast{
+    top:max(12px,env(safe-area-inset-top,12px))!important;
+    bottom:auto!important;
+    max-width:calc(100vw - 24px);
+    font-size:12.5px;
+    padding:9px 14px;
+  }
+}
 
 /* PIN Gate Centered Card */
 .pin-gate-card{
