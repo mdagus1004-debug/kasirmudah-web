@@ -4336,7 +4336,7 @@ function renderBarisResepForm(){
 
 function validasiBarisResepForm(){
   if(!_resepFormRows.length){
-    return { ok: false, error: TT('resep_wajib_isi', 'Isi minimal 1 bahan di resep untuk mode Hitung dari bahan.') };
+    return { ok: false, error: TT('resep_wajib_isi', 'Isi minimal 1 bahan di resep untuk mode Hitung bahan.') };
   }
   let seenNames = new Set();
   let out = [];
@@ -5149,7 +5149,7 @@ let isResep = x.cara_stok === 'resep';
 let isNoTrack = x.cara_stok === 'tidak';
 let resepSemuaKosong = isResep && x.dari_bahan && (x.cukup_porsi === null || x.cukup_porsi === undefined);
 let lowThresh = getMenuLowThresh(x.id);
-let caraLbl = isResep ? TT('cara_stok_resep', 'Hitung dari bahan') : (isNoTrack ? TT('cara_stok_tidak', 'Tidak hitung stok') : TT('cara_stok_porsi', 'Hitung porsi siap'));
+let caraLbl = isResep ? TT('cara_stok_resep', 'Hitung bahan') : (isNoTrack ? TT('cara_stok_tidak', 'Tidak dihitung') : TT('cara_stok_porsi', 'Hitung porsi'));
 let habisBadge = x.ditandai_habis ? ` <span class="tag batal" style="font-size:10px">${esc(TT('menu_ditandai_habis', 'Ditandai habis'))}</span>` : '';
 let berbagiBadge = isResep && x.berbagi ? ` <span class="tag" style="font-size:10px">${esc(TT('berbagi', 'Berbagi'))}</span>` : '';
 let pembatasInfo = isResep && Array.isArray(x.pembatas) && x.pembatas.length ? ` • ${esc(TT('menu_pembatas_label', 'Pembatas'))}: <b>${esc(x.pembatas.join(', '))}</b>` : '';

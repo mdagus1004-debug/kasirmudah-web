@@ -84,8 +84,8 @@
       buang_sisa:'Buang sisa',
       lewati:'Lewati',
       stok_minus_peringatan:'Peringatan stok minus',
-      kira_porsi:'Kira porsi', kira_resep:'Kira resep',
-      pilih_cara_stok:'Pilih cara hitung stok', wajib_pilih_cara_stok:'Pilih Kira porsi atau Kira resep dulu.',
+      kira_porsi:'Hitung porsi', kira_resep:'Hitung bahan',
+      pilih_cara_stok:'Pilih cara hitung stok', wajib_pilih_cara_stok:'Pilih Hitung porsi atau Hitung bahan dulu.',
       tandai_habis:'Tandai habis', buka_lagi:'Buka lagi',
       menu_ditandai_habis:'Ditandai habis', tetap_jual:'Tetap jual?',
       konfirmasi_habis_kasir:'Menu ini sedang ditandai habis. Tetap jual?',
@@ -1415,11 +1415,11 @@
       foto_menu_lbl:'Foto menu',
       tambah_foto_btn:'Tambah Foto',
       foto_dipilih:'Foto dipilih',
-      cara_stok_tidak:'Tidak hitung stok',
+      cara_stok_tidak:'Tidak dihitung',
       cara_stok_tidak_desc:'Selalu bisa dipesan',
-      cara_stok_porsi:'Hitung porsi siap',
+      cara_stok_porsi:'Hitung porsi',
       cara_stok_porsi_desc:'Stok berkurang tiap terjual',
-      cara_stok_resep:'Hitung dari bahan',
+      cara_stok_resep:'Hitung bahan',
       cara_stok_resep_desc:'Stok bahan berkurang sesuai resep',
       stok_ambang_lbl:'Peringatan stok menipis',
       stok_ambang_ph:'5',
@@ -1449,7 +1449,7 @@
       resep_stok_awal_ops_lbl:'Stok awal (opsional)',
       resep_stok_ops_ph:'Kosong = modal saja',
       resep_takaran_lbl:'Takaran',
-      resep_wajib_isi:'Isi minimal 1 bahan di resep untuk mode Hitung dari bahan.',
+      resep_wajib_isi:'Isi minimal 1 bahan di resep untuk mode Hitung bahan.',
       resep_kemasan_invalid:'Isi kemasan harus > 0 dan harga beli tidak boleh negatif.',
       resep_menu_terbuat_gagal_simpan:'Menu sudah dibuat, tetapi resep belum tersimpan: ',
       bahan_stok_modal_saja:'Modal saja',
@@ -1486,7 +1486,7 @@
       stok_tab_bahan:'Bahan',
       stok_tidak_hitung_judul:'Menu Tidak Dihitung',
       stok_tidak_hitung_desc:'Menu ini tidak memakai hitungan stok dan selalu bisa dipesan kecuali ditandai habis manual.',
-      stok_porsi_kosong:'Belum ada menu kira porsi.',
+      stok_porsi_kosong:'Belum ada menu hitung porsi.',
       masak_lagi_btn:'Masak Lagi',
       masak_lagi_panel:'Masak Lagi',
       catat_pembelian_btn:'Catat Pembelian',
@@ -1521,7 +1521,8 @@
       lap_lr_buka_rincian_rugi:'Lihat rincian',
       lap_lr_tutup_rincian_rugi:'Tutup rincian',
       lap_lr_nota_kerugian:'Kerugian stok terbuang mengurangi laba bersih tanpa mengubah Arus Kas.',
-      alasan_buang_pagi:'Buang sisa pagi'
+      alasan_buang_pagi:'Buang sisa pagi',
+      rincian_tidak_untuk_porsi:'Menu hitung porsi tidak boleh memiliki rincian bahan.'
   };
   if(typeof window !== "undefined" && typeof window.registerBahasa === "function"){
     window.registerBahasa("id", DATA);

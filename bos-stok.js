@@ -616,7 +616,7 @@ function renderRuangStok(){
   let filteredTidak = q ? tidakRows.filter(m => String(m.nama || '').toLowerCase().includes(q)) : tidakRows;
 
   if(!porsiRows.length){
-    listEl.innerHTML = '<div class="riwayat-lipat-kosong muted"><span>' + esc(TT('stok_porsi_kosong', 'Belum ada menu kira porsi.')) + '</span></div>';
+    listEl.innerHTML = '<div class="riwayat-lipat-kosong muted"><span>' + esc(TT('stok_porsi_kosong', 'Belum ada menu hitung porsi.')) + '</span></div>';
   }else if(!filteredPorsi.length){
     listEl.innerHTML = '<div class="riwayat-lipat-kosong muted">' + esc(TT('stok_cari_kosong', 'Tidak ada menu yang cocok dengan pencarian.')) + ' ' + esc(TT('kosong_cari_hint', 'Coba ubah kata kunci pencarian.')) + '</div>';
   }else{
@@ -706,7 +706,7 @@ function renderRuangStok(){
               <button type="button" class="stok-menu-toggle" onclick="toggleRiwayatMenuStok('${esc(m.id)}')" title="${esc(TT('lihat_riwayat', 'Riwayat'))}">
                 <span>${esc(m.nama)}</span>
                 ${badgeHabisManual}
-                <span class="tag">${esc(TT('cara_stok_tidak', 'Tidak hitung stok'))}</span>
+                <span class="tag">${esc(TT('cara_stok_tidak', 'Tidak dihitung'))}</span>
                 <small class="muted" style="font-weight:600">${isOpen ? '▴' : '▾'} ${esc(TT('lihat_riwayat', 'Riwayat'))}</small>
               </button>
               <small class="muted stok-dari-bahan-note">${noteText}</small>
@@ -1685,7 +1685,7 @@ async function bukaSheetRincianMenu(menuId){
   if(!m) return;
   if(m.cara_stok !== 'resep'){
     tampilFeedbackBos('error', m.cara_stok === 'porsi'
-      ? 'Menu kira porsi tidak boleh memiliki rincian bahan.'
+      ? TT('rincian_tidak_untuk_porsi', 'Menu hitung porsi tidak boleh memiliki rincian bahan.')
       : TT('rincian_tidak_untuk_tidak', 'Menu yang tidak menghitung stok tidak memiliki rincian bahan.'));
     return;
   }
@@ -1764,7 +1764,7 @@ async function simpanRincianMenu(btnEl){
   let mTargetRincian = stokRuangRows.find(x => x.id === rincianSheetState.menuId) || db.menus.find(x => x.id === rincianSheetState.menuId);
   if(!mTargetRincian || mTargetRincian.cara_stok !== 'resep'){
     let msgCara = (mTargetRincian && mTargetRincian.cara_stok === 'porsi')
-      ? 'Menu kira porsi tidak boleh memiliki rincian bahan.'
+      ? TT('rincian_tidak_untuk_porsi', 'Menu hitung porsi tidak boleh memiliki rincian bahan.')
       : TT('rincian_tidak_untuk_tidak', 'Menu yang tidak menghitung stok tidak memiliki rincian bahan.');
     if(errEl) errEl.textContent = msgCara;
     tampilFeedbackBos('error', msgCara);
@@ -1871,8 +1871,8 @@ async function bukaModalTukarCara(menuId){
   if(errEl) errEl.textContent = '';
   if(titleEl) titleEl.textContent = TT('tukar_cara_stok', 'Tukar cara stok');
   if(subEl){
-    let fromLbl = caraLama === 'resep' ? TT('kira_resep', 'Kira resep') : (caraLama === 'tidak' ? TT('cara_stok_tidak', 'Tidak hitung stok') : TT('kira_porsi', 'Kira porsi'));
-    let toLbl = caraBaru === 'resep' ? TT('kira_resep', 'Kira resep') : TT('kira_porsi', 'Kira porsi');
+    let fromLbl = caraLama === 'resep' ? TT('kira_resep', 'Hitung bahan') : (caraLama === 'tidak' ? TT('cara_stok_tidak', 'Tidak dihitung') : TT('kira_porsi', 'Hitung porsi'));
+    let toLbl = caraBaru === 'resep' ? TT('kira_resep', 'Hitung bahan') : TT('kira_porsi', 'Hitung porsi');
     subEl.textContent = _tukarMenuTarget.nama + ' • ' + fromLbl + ' → ' + toLbl;
   }
   if(noticeEl){
