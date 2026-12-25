@@ -4,7 +4,7 @@ import { getMemCacheBucket, invalidateShopTzCache, invalidateShopKatalogCache, i
 import { d1All, d1First, d1Run, getD1RowById, getD1RowsByIds, tryAutoAddMissingColumns, ensureMenusAllowNegativeStok } from './worker/d1.mjs';
 import { broadcastToKedai } from './worker/realtime.mjs';
 export { KedaiRoom } from './worker/realtime.mjs';
-import { ADDON_PRICES_RM, QUOTA_ADDONS, getAddonPackDelta, getPerpanjangHari, checkAddonEligibility, checkQuotaLimit, getPerpanjangPriceRm, isCabangLicense, getCabangPriceRm, getReminderLevel, computeActiveAddons, normalizeTier, normalizePeriode, inferTierFromPaket, getQuotaForTier, sanitizeLicense, isKatalogEnabled, isLicenseActiveServer, isLicenseSetupServer, canSetupLicenseServer, isLicenseExpiredOnlyServer, findLicenseByKode, findLicenseByEmail, findLicensesByEmail, getOwnedCabangLicenses } from './worker/lisensi.mjs';
+import { ADDON_PRICES_RM, QUOTA_ADDONS, getAddonPackDelta, getPerpanjangHari, checkAddonEligibility, checkQuotaLimit, getPerpanjangPriceRm, isCabangLicense, getCabangPriceRm, getReminderLevel, computeActiveAddons, normalizeTier, normalizePeriode, inferTierFromPaket, getQuotaForTier, sanitizeLicense, isKatalogEnabled, isLicenseActiveServer, isLicenseSetupServer, canSetupLicenseServer, isLicenseExpiredOnlyServer, findLicenseByKode, findLicenseByEmail, findLicensesByEmail, getOwnedCabangLicenses, requireAddonFeature } from './worker/lisensi.mjs';
 import { PIN_LOGIN_MAX_ATTEMPTS, checkLoginRateLimit, recordLoginFailure, safeEqual, hashPin, verifyPinHash, sanitizeStaf, parseCookies, getClientIp, getShopTokenFromRequest, revokeShopSockets, createShopSession, deleteMatchingShopSessions, verifyShopSession, verifyAdminRequest, handleAdminLogin, generateSixDigitOtp, verifyOtpOwnerSession, getActorFromAuth, verifyShopOrKatalog } from './worker/auth.mjs';
 import { getOtpFromEmail, isResendConfigured, answerTelegramCallback, editTelegramMessageText, handleUnhandledErrorSafe, sendBackupAlertEmail, sendBackupAlertTelegram } from './worker/alert.mjs';
 import { PUBLIC_KATALOG_SETTINGS, maskMenuForRole, broadcastMaskedMenuEvent, broadcastMenuUpdates, applyMenuPatchForBos, getShopMenuVersion, bumpShopMenuVersion } from './worker/menu.mjs';
@@ -24,7 +24,7 @@ import { handleCabangMenuPreview, handleCabangMenuSync } from './worker/sinkron-
 import { handleSupplierList, handleSupplierSave, handleSupplierToggle, handlePembelianList, handlePembelianSimpan, handlePembelianBatal, handlePembelianBayar, handlePembelianBayarBatal, handleHutangRingkasan } from './worker/pembelian.mjs';
 import { ensureAkunTables, buildOrderSaleMutasiStmts, prepareMutasiCancelByRef, handleAkunList, handleAkunSave, handleAkunToggle, handleAkunMutasiList, handleAkunTransfer, handleAkunTransferBatal, handleAkunMutasiEditBlocked } from './worker/akun.mjs';
 import { handleBiayaKategoriList, handleBiayaKategoriSave, handleBiayaList, handleBiayaSimpan, handleBiayaBatal, handleLaporanLabaRugi, handleLaporanArusKas } from './worker/keuangan.mjs';
-import { applyEinvoiceOnOrderFinish, handleEinvoiceConfigGet, handleEinvoiceConfigSave, handleEinvoiceTandai, handleEinvoiceRekap, handleEinvoiceRekapCsv, handleEinvoiceExportTemplateCsv, handleEinvoiceReminder } from './worker/einvoice.mjs';
+import { applyEinvoiceOnOrderFinish, handleEinvoiceConfigGet, handleEinvoiceConfigSave, handleEinvoiceTandai, handleEinvoiceRekap, handleEinvoiceRekapCsv, handleEinvoiceExportTemplateCsv, handleEinvoiceExportCoretaxXml, handleEinvoiceReminder } from './worker/einvoice.mjs';
 import { handleMyInvoisConfigGet, handleMyInvoisConfigSave, handleMyInvoisListSubmissions, handleMyInvoisSend } from './worker/einvoice-myinvois.mjs';
 import { handleSaluranConfigGet, handleSaluranConfigSave, handleSaluranRekap, computeSaluranPriceUnit, computeSaluranKomisenSen, resolveChannelForOrder } from './worker/saluran.mjs';
 import { handleLaporanSelisihBahan } from './worker/selisih-bahan.mjs';
@@ -1917,6 +1917,9 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
               sisa_hari: sisaHari,
               katalog_aktif: Boolean(addonsInfo.fitur && addonsInfo.fitur.katalog),
               grow_aktif: Boolean(addonsInfo.fitur && addonsInfo.fitur.grow),
+              laporan_aktif: Boolean(addonsInfo.fitur && addonsInfo.fitur.laporan),
+              myinvois_aktif: Boolean(addonsInfo.fitur && addonsInfo.fitur.myinvois),
+              efaktur_aktif: Boolean(addonsInfo.fitur && addonsInfo.fitur.efaktur),
             };
           }
           if (bucket && sanitized) {
@@ -9583,7 +9586,8 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           const addonRow = await d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', ['addons_' + kode]);
           if (addonRow && addonRow.value) addonSetObj = JSON.parse(String(addonRow.value)) || {};
         } catch (_) {}
-        const elig = checkAddonEligibility(lis, jenisAddon, addonSetObj);
+        const negaraInfoReq = await getShopNegara(env, kode);
+        const elig = checkAddonEligibility(lis, jenisAddon, addonSetObj, negaraInfoReq.negara);
         if (!elig.ok) {
           return json({ ok: false, error: elig.error }, elig.status);
         }
@@ -9599,7 +9603,9 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           meja: 'Meja',
           menu: 'Menu',
           katalog: 'Katalog Online',
-          laporan: 'Laporan Lengkap',
+          laporan: 'Laporan Lanjutan',
+          myinvois: 'MyInvois',
+          efaktur: 'e-Faktur',
           backup: 'Backup Cloud',
           offline: 'Mode Offline',
           grow: 'Grow',
@@ -10572,6 +10578,9 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const tzCheck = await getShopTimezone(env, auth.kode);
+        const gate = await requireAddonFeature(env, auth.kode, 'laporan', 'Laporan Lanjutan', tzCheck);
+        if (!gate.ok) return json(gate, gate.status);
         const res = await handleLaporanLabaRugi(env, auth, body);
         return json(res, res.status || (res.ok ? 200 : 400));
       }
@@ -10581,6 +10590,9 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const tzCheck = await getShopTimezone(env, auth.kode);
+        const gate = await requireAddonFeature(env, auth.kode, 'laporan', 'Laporan Lanjutan', tzCheck);
+        if (!gate.ok) return json(gate, gate.status);
         const res = await handleLaporanArusKas(env, auth, body);
         return json(res, res.status || (res.ok ? 200 : 400));
       }
@@ -10629,6 +10641,9 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const tzCheck = await getShopTimezone(env, auth.kode);
+        const gate = await requireAddonFeature(env, auth.kode, 'laporan', 'Laporan Lanjutan', tzCheck);
+        if (!gate.ok) return json(gate, gate.status);
         const res = await handleEinvoiceRekapCsv(env, auth, body);
         return json(res, res.status || (res.ok ? 200 : 400));
       }
@@ -10647,7 +10662,26 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const [tzCheck, negCheck] = await Promise.all([
+          getShopTimezone(env, auth.kode),
+          getShopNegara(env, auth.kode),
+        ]);
+        const isIdTpl = negCheck.negara === 'ID';
+        const gate = await requireAddonFeature(env, auth.kode, isIdTpl ? 'efaktur' : 'myinvois', isIdTpl ? 'e-Faktur' : 'MyInvois', tzCheck);
+        if (!gate.ok) return json(gate, gate.status);
         const res = await handleEinvoiceExportTemplateCsv(env, auth, body);
+        return json(res, res.status || (res.ok ? 200 : 400));
+      }
+      if (path === '/api/einvoice/export-coretax-xml' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const tzCheck = await getShopTimezone(env, auth.kode);
+        const gate = await requireAddonFeature(env, auth.kode, 'efaktur', 'e-Faktur', tzCheck);
+        if (!gate.ok) return json(gate, gate.status);
+        const res = await handleEinvoiceExportCoretaxXml(env, auth, body);
         return json(res, res.status || (res.ok ? 200 : 400));
       }
       if (path === '/api/einvoice/myinvois-config-get' && method === 'POST') {
@@ -10656,6 +10690,9 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const tzCheck = await getShopTimezone(env, auth.kode);
+        const gate = await requireAddonFeature(env, auth.kode, 'myinvois', 'MyInvois', tzCheck);
+        if (!gate.ok) return json(gate, gate.status);
         const res = await handleMyInvoisConfigGet(env, auth);
         return json(res, res.status || (res.ok ? 200 : 400));
       }
@@ -10665,6 +10702,9 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const tzCheck = await getShopTimezone(env, auth.kode);
+        const gate = await requireAddonFeature(env, auth.kode, 'myinvois', 'MyInvois', tzCheck);
+        if (!gate.ok) return json(gate, gate.status);
         const res = await handleMyInvoisConfigSave(env, auth, body);
         return json(res, res.status || (res.ok ? 200 : 400));
       }
@@ -10674,6 +10714,9 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const tzCheck = await getShopTimezone(env, auth.kode);
+        const gate = await requireAddonFeature(env, auth.kode, 'myinvois', 'MyInvois', tzCheck);
+        if (!gate.ok) return json(gate, gate.status);
         const res = await handleMyInvoisSend(env, auth, body);
         return json(res, res.status || (res.ok ? 200 : 400));
       }
@@ -10683,6 +10726,9 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const tzCheck = await getShopTimezone(env, auth.kode);
+        const gate = await requireAddonFeature(env, auth.kode, 'myinvois', 'MyInvois', tzCheck);
+        if (!gate.ok) return json(gate, gate.status);
         const res = await handleMyInvoisListSubmissions(env, auth, body);
         return json(res, res.status || (res.ok ? 200 : 400));
       }

@@ -1557,6 +1557,7 @@ async function testAuditLogHematDanLockSelesaiDanArsip() {
     (vm.runInContext(`db.orders.filter(o => o.status === 'selesai').reduce((a, o) => a + (Number(o.total) || 0), 0)`, bosWrap.ctx)
       + serverRekap['2025-01'].omset) * 100
   ) / 100;
+  vm.runInContext("LISENSI = { kode_warung: 'KM-AUD-1', tier: 'RM 99', aktif: true, status: 'aktif', sampai_tanggal: '2099-12-31', laporan_aktif: true };", bosWrap.ctx);
   await bosWrap.ctx.arsipRekap45Hari();
   const bosTz = (typeof bosWrap.ctx.getTzWarung === 'function' ? bosWrap.ctx.getTzWarung() : '') || 'Asia/Jakarta';
   const oldYmTz = new Intl.DateTimeFormat('en-CA', { timeZone: bosTz }).format(new Date(oldDateIso)).slice(0, 7);
@@ -12623,8 +12624,10 @@ async function testAturanAddonPerTier() {
   const pathMod = require('path');
   const tambahanHtml = fsMod.readFileSync(pathMod.join(__dirname, '..', 'tambahan.html'), 'utf8');
 
-  // 1) Kartu laporan, backup, offline tidak boleh ada di markup tambahan.html
-  assert.ok(!/btnAddonLaporan|addon_laporan|'laporan'/.test(tambahanHtml.split('<script>')[0]), 'Kartu laporan harus dihapus dari tambahan.html');
+  // 1) Kartu backup & offline tidak boleh ada di markup tambahan.html; laporan, myinvois, efaktur ada (Nomor 3)
+  assert.ok(/id="btnAddonLaporan"/.test(tambahanHtml), 'Kartu laporan tersedia sebagai add-on Laporan Lanjutan (Nomor 3)');
+  assert.ok(/id="btnAddonMyInvois"/.test(tambahanHtml), 'Kartu myinvois tersedia sebagai add-on MyInvois (Nomor 3)');
+  assert.ok(/id="btnAddonEfaktur"/.test(tambahanHtml), 'Kartu efaktur tersedia sebagai add-on e-Faktur (Nomor 3)');
   assert.ok(!/addon_backup|'backup'/.test(tambahanHtml.split('<script>')[0]), 'Kartu backup harus dihapus dari tambahan.html');
   assert.ok(!/addon_offline|'offline'/.test(tambahanHtml.split('<script>')[0]), 'Kartu offline harus dihapus dari tambahan.html');
   assert.ok(/id="btnAddonKatalog"/.test(tambahanHtml), 'Kartu katalog tetap ada untuk RM 59');
@@ -12714,7 +12717,7 @@ async function testAturanAddonPerTier() {
     await vm.runInContext(`ajukan(null, ${JSON.stringify(j)}, 1, 'k', 'RM 10 / bulan', 10)`, ctx);
   }
   vm.runInContext(`terapkanAturanTierTambahan('RM 29', 'bulanan', { tier: 'RM 29', katalog_aktif: false, grow_aktif: false })`, ctx);
-  for (const j of ['laporan', 'backup', 'offline', 'katalog']) {
+  for (const j of ['backup', 'offline', 'katalog']) {
     await vm.runInContext(`ajukan(null, ${JSON.stringify(j)}, 1, 'k', 'RM 10 / bulan', 10)`, ctx);
   }
   vm.runInContext(`terapkanAturanTierTambahan('RM 99', 'bulanan', { tier: 'RM 99', katalog_aktif: true, grow_aktif: true })`, ctx);
@@ -12789,13 +12792,15 @@ async function testAturanAddonPerTier() {
   assert.strictEqual(chk99.body.lisensi.katalog_aktif, true);
   assert.strictEqual(chk99.body.lisensi.grow_aktif, true);
 
-  // laporan, backup, offline ditolak 403 di SEMUA tier
+  // backup, offline ditolak 403 di SEMUA tier; laporan sekarang add-on berbayar RM 29/RM 59 (Nomor 3)
   for (const kode of ['KM-T-TRIAL', 'KM-T-29', 'KM-T-59', 'KM-T-99']) {
-    for (const jenis of ['laporan', 'backup', 'offline']) {
+    for (const jenis of ['backup', 'offline']) {
       const r = await reqAddon(kode, jenis);
       assert.strictEqual(r.status, 403, `${kode} ${jenis} wajib 403`);
     }
   }
+  assert.strictEqual((await reqAddon('KM-T-TRIAL', 'laporan')).status, 403, 'KM-T-TRIAL laporan wajib 403');
+  assert.strictEqual((await reqAddon('KM-T-99', 'laporan')).status, 403, 'KM-T-99 laporan wajib 403');
   // TRIAL ditolak 403 untuk semua add-on
   for (const jenis of ['katalog', 'grow', 'meja', 'kasir', 'pelayan', 'dapur', 'menu']) {
     const r = await reqAddon('KM-T-TRIAL', jenis);
@@ -12827,13 +12832,15 @@ async function testAturanAddonPerTier() {
   assert.strictEqual((await reqAddon('KM-T-29', 'grow')).status, 409, 'RM 29 grow aktif wajib 409');
   assert.strictEqual((await reqAddon('KM-T-59', 'grow')).status, 409, 'RM 59 grow aktif wajib 409');
 
-  // Admin approve juga menolak laporan, backup, offline
+  // Admin approve menolak backup dan offline (403); laporan kini add-on berbayar Nomor 3 (409 karena sudah aktif di settings)
   const admLogin = await callWorker(worker, env, '/api/admin/session', 'POST', { password: 'test-admin-password' });
   const admHdr = { Authorization: 'Bearer ' + admLogin.body.token };
-  for (const rowId of ['old_lap', 'old_bak', 'old_off']) {
+  for (const rowId of ['old_bak', 'old_off']) {
     const ar = await callWorker(worker, env, '/api/admin/addon/approve', 'POST', { rowId }, admHdr);
     assert.strictEqual(ar.status, 403, `Approve ${rowId} wajib 403`);
   }
+  const arLap = await callWorker(worker, env, '/api/admin/addon/approve', 'POST', { rowId: 'old_lap' }, admHdr);
+  assert.strictEqual(arLap.status, 409, 'Approve old_lap wajib 409 karena laporan sudah aktif');
   // Admin approve add-on kasir RM 99 diterima dan menaikkan max_kasir 5 -> 6
   const ar99 = await callWorker(worker, env, '/api/admin/addon/approve', 'POST', { rowId: 'rm99_kasir' }, admHdr);
   assert.strictEqual(ar99.status, 200, 'Approve rm99_kasir wajib 200');
@@ -12994,10 +13001,10 @@ async function testAturanAddonPerTier() {
   for (const j of ['kasir', 'pelayan', 'dapur']) checkBeli('RM 99', j, true);
   for (const j of ['katalog', 'grow', 'meja', 'menu', 'laporan', 'backup', 'offline']) checkBeli('RM 99', j, false);
   for (const j of ['kasir', 'pelayan', 'dapur', 'meja', 'menu', 'katalog', 'grow', 'laporan', 'backup', 'offline']) checkBeli('TRIAL', j, false);
-  for (const j of ['kasir', 'pelayan', 'dapur', 'meja', 'menu', 'grow']) checkBeli('RM 29', j, true);
-  for (const j of ['katalog', 'laporan', 'backup', 'offline']) checkBeli('RM 29', j, false);
-  for (const j of ['kasir', 'pelayan', 'dapur', 'meja', 'menu', 'katalog', 'grow']) checkBeli('RM 59', j, true);
-  for (const j of ['laporan', 'backup', 'offline']) checkBeli('RM 59', j, false);
+  for (const j of ['kasir', 'pelayan', 'dapur', 'meja', 'menu', 'grow', 'laporan']) checkBeli('RM 29', j, true);
+  for (const j of ['katalog', 'backup', 'offline']) checkBeli('RM 29', j, false);
+  for (const j of ['kasir', 'pelayan', 'dapur', 'meja', 'menu', 'katalog', 'grow', 'laporan']) checkBeli('RM 59', j, true);
+  for (const j of ['backup', 'offline']) checkBeli('RM 59', j, false);
 
   // Uji infoJatah* & alur penuh kuota di tambah() untuk RM 99 vs TRIAL
   setBosTier('RM 99', 1);

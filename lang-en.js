@@ -2131,7 +2131,23 @@
       bos_ph_nama_pemilik_rek_contoh:'e.g. John Doe',
       bos_ph_harga_beli_satuan:'0 / unit',
       bos_aria_cari_mutasi:'Search account movements',
-      bos_ph_cari_mutasi:'Search type, direction, date, or note...'
+      bos_ph_cari_mutasi:'Search type, direction, date, or note...',
+      lap_lanjutan_terkunci:'Requires the Advanced Reports add-on (RM 5 / Rp15.000 per month) or Pro plan.',
+      lap_lanjutan_buka_btn:'Open Add-ons Page',
+      einv_addon_terkunci_a:'This feature requires the ',
+      einv_addon_terkunci_b:' add-on (30 days) or Pro plan.',
+      einv_myinvois_terkunci:'MyInvois requires the MyInvois add-on (RM 5/month) or Pro plan.',
+      einv_coretax_xml_ok:'Coretax Stage 1 XML downloaded for portal upload.',
+      einv_coretax_xml_btn:'Download Official XML',
+      einv_coretax_xml_id_btn:'Download Coretax XML',
+      tmb_laporan_termasuk_a:'Advanced Reports is already included in the ',
+      tmb_laporan_sudah_aktif:'The Advanced Reports add-on is still active for this shop.',
+      tmb_myinvois_hanya_my:'The MyInvois add-on is only available for Malaysia (MYR) shops.',
+      tmb_myinvois_termasuk_a:'MyInvois is already included in the ',
+      tmb_myinvois_sudah_aktif:'The MyInvois add-on is still active for this shop.',
+      tmb_efaktur_hanya_id:'The e-Faktur add-on is only available for Indonesia (IDR) shops.',
+      tmb_efaktur_termasuk_a:'e-Faktur is already included in the ',
+      tmb_efaktur_sudah_aktif:'The e-Faktur add-on is still active for this shop.'
   };
   if(typeof window !== "undefined" && typeof window.registerBahasa === "function"){
     window.registerBahasa("en", DATA);

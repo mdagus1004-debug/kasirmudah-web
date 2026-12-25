@@ -176,7 +176,7 @@ beliTambah = function(jenis){
 let tier = getTierAktifBos();
 let j = String(jenis || '').trim().toLowerCase();
 let isQuotaDitawarkanRm99 = (j === 'pelayan' || j === 'kasir' || j === 'dapur');
-if(j === 'laporan' || j === 'backup' || j === 'offline'){
+if(j === 'backup' || j === 'offline'){
 alert(TK('kat_fitur_semua_paket','Fitur ini sudah termasuk di semua paket.'));
 return;
 }

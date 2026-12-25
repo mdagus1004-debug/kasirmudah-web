@@ -434,6 +434,7 @@ async function main() {
     sqlite.prepare('UPDATE settings SET value = ? WHERE "key" = ?').run(JSON.stringify({ simbol: 'Rp', sen: '0' }), 'mata_uang_OLDMY');
     const envMig = { DB: makeSqliteD1(sqlite) };
     const authMy = { kode: 'OLDMY', role: 'bos', nama: 'Bos' };
+    sqlite.exec("ALTER TABLE licenses ADD COLUMN tier TEXT DEFAULT 'RM 99'; ALTER TABLE licenses ADD COLUMN status TEXT DEFAULT 'aktif'; ALTER TABLE licenses ADD COLUMN addon_expires_json TEXT DEFAULT '';");
 
     const lr = await keuanganMod.handleLaporanLabaRugi(envMig, authMy, { dari: '2026-12-10', sampai: '2026-12-10' });
     assert.strictEqual(lr.mata_uang, 'MYR');

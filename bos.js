@@ -289,11 +289,29 @@ if(m) return String(m[1]).trim().toLowerCase();
 if(oc.indexOf('tambahan.html') !== -1) return '_tambahan_page';
 return '';
 }
+function isAddonFeatureAktifBos(jenis){
+let tier = getTierAktifBosCore();
+if(tier === 'RM 99' || tier === 'TRIAL') return true;
+let j = String(jenis || '').trim().toLowerCase();
+let lis = (typeof LISENSI !== 'undefined' && LISENSI && typeof LISENSI === 'object') ? LISENSI : null;
+if(!lis) return false;
+return Boolean(lis[j + '_aktif'] === true || lis[j + '_aktif'] === 1 || lis[j + '_aktif'] === '1');
+}
+function isLaporanAktifBos(){ return isAddonFeatureAktifBos('laporan'); }
+function isMyInvoisAktifBos(){ return isAddonFeatureAktifBos('myinvois'); }
+function isEfakturAktifBos(){ return isAddonFeatureAktifBos('efaktur'); }
+function pesanTerkunciLaporanBos(){
+let msg = 'Fitur Laporan Lanjutan terkunci. Aktifkan add-on Laporan Lanjutan (RM 5 / Rp15.000 per bulan) di Tambah Fitur atau naik ke paket Pro.';
+if(typeof tampilFeedbackBos === 'function') tampilFeedbackBos('error', msg);
+let info = document.getElementById('salinInfo');
+if(info) info.innerText = msg;
+return msg;
+}
 function bolehTampilAddonBtn(jenis, tierOpt){
 let tier = tierOpt || getTierAktifBosCore();
 if(tier === 'TRIAL') return false;
 let j = String(jenis || '').trim().toLowerCase();
-if(j === 'laporan' || j === 'backup' || j === 'offline') return false;
+if(j === 'backup' || j === 'offline') return false;
 if(tier === 'RM 99'){
 return j === 'pelayan' || j === 'kasir' || j === 'dapur' || j === '_tambahan_page';
 }
@@ -304,7 +322,7 @@ let tier = getTierAktifBosCore();
 let j = String(jenis || '').trim().toLowerCase();
 let isQuotaAll = (j === 'pelayan' || j === 'kasir' || j === 'dapur' || j === 'meja' || j === 'menu');
 let isQuotaDitawarkanRm99 = (j === 'pelayan' || j === 'kasir' || j === 'dapur');
-if(j === 'laporan' || j === 'backup' || j === 'offline'){
+if(j === 'backup' || j === 'offline'){
 return { ok: false, msg: 'Fitur ini sudah termasuk di semua paket.' };
 }
 if(tier === 'TRIAL'){
@@ -341,6 +359,24 @@ if(jenis){
 b.style.display = bolehTampilAddonBtn(jenis, tier) ? '' : 'none';
 }else{
 b.style.display = tier === 'TRIAL' ? 'none' : '';
+}
+});
+let lapLocked = !isLaporanAktifBos();
+['btnCsvHarian', 'btnCsvRentang', 'btnCsvBulanan', 'btnArsip45'].forEach(function(id){
+let el = document.getElementById(id);
+if(!el) return;
+if(lapLocked){
+if(typeof el.setAttribute === 'function'){
+el.setAttribute('data-addon-locked', 'laporan');
+el.setAttribute('title', 'Memerlukan add-on Laporan Lanjutan (RM 5 / Rp15.000 per bulan) atau paket Pro.');
+}
+if(el.style) el.style.opacity = '0.65';
+}else{
+if(typeof el.removeAttribute === 'function'){
+el.removeAttribute('data-addon-locked');
+el.removeAttribute('title');
+}
+if(el.style) el.style.opacity = '';
 }
 });
 }
@@ -3090,6 +3126,7 @@ document.body.removeChild(a);
 setTimeout(() => { try{ URL.revokeObjectURL(url); }catch(_){} }, 1000);
 }
 async function exportCsvHarian(){
+if(!isLaporanAktifBos()){ pesanTerkunciLaporanBos(); return; }
 try{
   let tglTarget = String(tanggalDipilih || tanggalJakartaHariIni(0)).trim();
   let resOrders = await fetchOrdersServer({
@@ -3103,6 +3140,7 @@ try{
 }catch(e){ alert(e.message); }
 }
 async function exportCsvRentang(){
+if(!isLaporanAktifBos()){ pesanTerkunciLaporanBos(); return; }
 try{
   let dariEl = document.getElementById('filterDari');
   let sampaiEl = document.getElementById('filterSampai');
@@ -3121,6 +3159,7 @@ try{
 }catch(e){ alert(e.message); }
 }
 async function exportCsvBulanan(bulanArg){
+if(!isLaporanAktifBos()){ pesanTerkunciLaporanBos(); return; }
 try{
   let inp = document.getElementById('csvBulanPilih');
   let bulan = bulanArg || (inp ? inp.value : '') || (tanggalDipilih || tanggalDari || tanggalJakartaHariIni(0)).slice(0, 7);
@@ -3354,6 +3393,7 @@ autoArsipRunning = false;
 }
 }
 async function arsipRekap45Hari(){
+if(!isLaporanAktifBos()){ pesanTerkunciLaporanBos(); return; }
 if(!navigator.onLine) return alert(TT('bos_arsip_harus_online','Harus online untuk menyimpan rekap & mengarsip order.'));
 if(autoArsipRunning) return alert(TT('bos_arsip_auto_berjalan','Auto-arsip sedang berjalan, tunggu beberapa detik lalu coba lagi.'));
 let b = new Date(); b.setDate(b.getDate() - 45);

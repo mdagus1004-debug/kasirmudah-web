@@ -16,15 +16,18 @@ const ADDON_PRICES_RM = {
   meja: 10,
   menu: 5,
   katalog: 25,
-  laporan: 10,
+  laporan: 5,
   backup: 5,
   offline: 10,
   grow: 15,
+  myinvois: 5,
+  efaktur: 5,
 };
 
-const INCLUDED_ALL_TIER_ADDONS = new Set(['laporan', 'backup', 'offline']);
+const INCLUDED_ALL_TIER_ADDONS = new Set(['backup', 'offline']);
 const QUOTA_ADDONS = new Set(['pelayan', 'kasir', 'dapur', 'meja', 'menu']);
-const FEATURE_ADDONS = new Set(['katalog', 'grow']);
+const SETTINGS_FEATURE_ADDONS = new Set(['grow', 'laporan', 'myinvois', 'efaktur']);
+const FEATURE_ADDONS = new Set(['katalog', 'grow', 'laporan', 'myinvois', 'efaktur']);
 const ADDON_PACK_SIZES = {
   pelayan: 1,
   kasir: 1,
@@ -63,13 +66,13 @@ function getPerpanjangHari(periode) {
   return normalizePeriode(periode) === 'tahunan' ? 365 : 30;
 }
 
-function checkAddonEligibility(lis, jenisAddon, addonSettingsObj = {}) {
+function checkAddonEligibility(lis, jenisAddon, addonSettingsObj = {}, negaraOpt = '') {
   const jenis = String(jenisAddon || '').trim().toLowerCase();
   if (!jenis || !Object.prototype.hasOwnProperty.call(ADDON_PRICES_RM, jenis)) {
     return { ok: false, status: 400, reason: 'invalid', error: 'Jenis add-on tidak valid: ' + jenisAddon };
   }
   if (INCLUDED_ALL_TIER_ADDONS.has(jenis)) {
-    const labelMap = { laporan: 'Laporan Lengkap', backup: 'Backup Cloud', offline: 'Mode Offline' };
+    const labelMap = { backup: 'Backup Cloud', offline: 'Mode Offline' };
     return { ok: false, status: 403, reason: 'included_all', error: 'Fitur ' + (labelMap[jenis] || jenis) + ' sudah termasuk di semua paket.' };
   }
   const currentTier = normalizeTier(lis && lis.tier, lis && lis.kode_warung);
@@ -84,6 +87,13 @@ function checkAddonEligibility(lis, jenisAddon, addonSettingsObj = {}) {
   }
   if (FEATURE_ADDONS.has(jenis) && currentTier === 'RM 99') {
     return { ok: false, status: 403, reason: 'tier_all_included', error: 'Paket RM 99 sudah termasuk semua fitur.' };
+  }
+  const normNegara = String(negaraOpt || '').trim().toUpperCase();
+  if (jenis === 'myinvois' && normNegara && normNegara !== 'MY') {
+    return { ok: false, status: 403, reason: 'negara_mismatch', error: 'Add-on MyInvois hanya tersedia untuk toko Malaysia (MY).' };
+  }
+  if (jenis === 'efaktur' && normNegara && normNegara !== 'ID') {
+    return { ok: false, status: 403, reason: 'negara_mismatch', error: 'Add-on e-Faktur hanya tersedia untuk toko Indonesia (ID).' };
   }
   const aSet = (addonSettingsObj && typeof addonSettingsObj === 'object') ? addonSettingsObj : {};
   if (jenis === 'katalog') {
@@ -100,6 +110,12 @@ function checkAddonEligibility(lis, jenisAddon, addonSettingsObj = {}) {
     }
     if (Boolean(aSet.grow)) {
       return { ok: false, status: 409, reason: 'already_active', error: 'Fitur Grow sudah aktif untuk kedai ini.' };
+    }
+  }
+  if (jenis === 'laporan' || jenis === 'myinvois' || jenis === 'efaktur') {
+    const labelMap = { laporan: 'Laporan Lanjutan', myinvois: 'MyInvois', efaktur: 'e-Faktur' };
+    if (Boolean(aSet[jenis])) {
+      return { ok: false, status: 409, reason: 'already_active', error: 'Fitur ' + labelMap[jenis] + ' sudah aktif untuk kedai ini.' };
     }
   }
   return { ok: true, tier: currentTier, jenis };
@@ -161,13 +177,18 @@ function computeActiveAddons(lis, addonSettingsObj = {}, tz = DEFAULT_SHOP_TIMEZ
     isKatalogEnabled(lis) ||
     lis && (lis.katalog === 1 || lis.katalog === '1' || lis.katalog === true)
   );
-  const growAktif = Boolean(tier === 'RM 99' || (tier === 'TRIAL' && !isTrialInactive) || aSet.grow);
+  const growAktif = isFeatureAddonEnabled(lis, aSet, 'grow', tz, tier !== 'RM 99');
+  const laporanAktif = isLaporanEnabled(lis, aSet, tz);
+  const myinvoisAktif = isMyInvoisEnabled(lis, aSet, tz);
+  const efakturAktif = isEfakturEnabled(lis, aSet, tz);
   const fitur = {
     katalog: katalogAktif,
-    laporan: Boolean(aSet.laporan),
+    laporan: laporanAktif,
     backup: Boolean(aSet.backup),
     offline: Boolean(aSet.offline),
     grow: growAktif,
+    myinvois: myinvoisAktif,
+    efaktur: efakturAktif,
   };
   const kuota = {
     max_kasir: Number(lis && lis.max_kasir) || 0,
@@ -185,10 +206,12 @@ function computeActiveAddons(lis, addonSettingsObj = {}, tz = DEFAULT_SHOP_TIMEZ
   };
   const labels = [];
   if (fitur.katalog) labels.push('Katalog Online');
-  if (fitur.laporan) labels.push('Laporan Lengkap');
+  if (fitur.laporan) labels.push('Laporan Lanjutan');
   if (fitur.backup) labels.push('Backup Auto');
   if (fitur.offline) labels.push('Mode Offline');
   if (fitur.grow) labels.push('Grow');
+  if (fitur.myinvois) labels.push('MyInvois');
+  if (fitur.efaktur) labels.push('e-Faktur');
   if (ekstra.kasir > 0) labels.push('+' + ekstra.kasir + ' Kasir');
   if (ekstra.pelayan > 0) labels.push('+' + ekstra.pelayan + ' Pelayan');
   if (ekstra.dapur > 0) labels.push('+' + ekstra.dapur + ' Dapur');
@@ -316,6 +339,84 @@ function isKatalogEnabled(lis) {
   return (v === 1 || v === '1' || v === true || v === 'aktif');
 }
 
+function isFeatureAddonEnabled(lis, addonSettingsObj = {}, jenis = '', tz = DEFAULT_SHOP_TIMEZONE, enforcePackageExpiry = true) {
+  if (!lis) return false;
+  const j = String(jenis || '').trim().toLowerCase();
+  if (!j) return false;
+  const aktifFlag = (lis.aktif === true || lis.aktif === 1 || lis.aktif === '1');
+  if (!aktifFlag || isLicenseSetupServer(lis)) return false;
+  const today = formatYmdInTz(new Date(), tz || DEFAULT_SHOP_TIMEZONE);
+  const expPkg = String(lis.sampai_tanggal || '').trim();
+  if (enforcePackageExpiry && expPkg && /^\d{4}-\d{2}-\d{2}$/.test(expPkg) && expPkg < today) return false;
+  const tier = normalizeTier(lis.tier, lis.kode_warung);
+  if (tier === 'RM 99' || tier === 'TRIAL') return true;
+  const aSet = (addonSettingsObj && typeof addonSettingsObj === 'object') ? addonSettingsObj : {};
+  if (!aSet[j]) return false;
+  const expMap = parseAddonExpiresMap(lis.addon_expires_json);
+  if (expMap[j] && expMap[j] < today) return false;
+  return true;
+}
+
+function isLaporanEnabled(lis, addonSettingsObj = {}, tz = DEFAULT_SHOP_TIMEZONE) {
+  return isFeatureAddonEnabled(lis, addonSettingsObj, 'laporan', tz);
+}
+
+function isMyInvoisEnabled(lis, addonSettingsObj = {}, tz = DEFAULT_SHOP_TIMEZONE) {
+  return isFeatureAddonEnabled(lis, addonSettingsObj, 'myinvois', tz);
+}
+
+function isEfakturEnabled(lis, addonSettingsObj = {}, tz = DEFAULT_SHOP_TIMEZONE) {
+  return isFeatureAddonEnabled(lis, addonSettingsObj, 'efaktur', tz);
+}
+
+async function loadShopAddonSettings(env, kode) {
+  const cleanKode = String(kode || '').trim().toUpperCase();
+  if (!cleanKode || !env || !env.DB) return {};
+  try {
+    const row = await d1First(env, 'settings', 'SELECT value FROM settings WHERE "key" = ? LIMIT 1', ['addons_' + cleanKode]);
+    if (row && row.value) {
+      const parsed = JSON.parse(String(row.value));
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
+    }
+  } catch (_) {}
+  return {};
+}
+
+async function requireAddonFeature(env, kode, jenis, labelOpt = '', tz = DEFAULT_SHOP_TIMEZONE) {
+  const cleanKode = String(kode || '').trim().toUpperCase();
+  const j = String(jenis || '').trim().toLowerCase();
+  const labelMap = {
+    laporan: 'Laporan Lanjutan',
+    myinvois: 'MyInvois',
+    efaktur: 'e-Faktur',
+    grow: 'Grow',
+  };
+  const label = labelOpt || labelMap[j] || j;
+  if (!env || !env.DB || !cleanKode) {
+    return {
+      ok: false,
+      status: 403,
+      code: 'addon_diperlukan',
+      addon: j,
+      error: `Fitur ${label} memerlukan add-on ${label} aktif atau paket Pro.`,
+    };
+  }
+  const [lis, addonSet] = await Promise.all([
+    findLicenseByKode(env, cleanKode),
+    loadShopAddonSettings(env, cleanKode),
+  ]);
+  if (isFeatureAddonEnabled(lis, addonSet, j, tz)) {
+    return { ok: true, status: 200, lis, addonSet };
+  }
+  return {
+    ok: false,
+    status: 403,
+    code: 'addon_diperlukan',
+    addon: j,
+    error: `Fitur ${label} memerlukan add-on ${label} aktif (30 hari) atau paket Pro.`,
+  };
+}
+
 function isLicenseActiveServer(lis, tz = DEFAULT_SHOP_TIMEZONE) {
   if (!lis) return false;
   if (lis.aktif !== true) return false;
@@ -387,6 +488,7 @@ export {
   ADDON_PRICES_RM,
   INCLUDED_ALL_TIER_ADDONS,
   QUOTA_ADDONS,
+  SETTINGS_FEATURE_ADDONS,
   FEATURE_ADDONS,
   ADDON_PACK_SIZES,
   ADDON_DURATION_DAYS,
@@ -408,6 +510,12 @@ export {
   checkQuotaLimit,
   sanitizeLicense,
   isKatalogEnabled,
+  isFeatureAddonEnabled,
+  isLaporanEnabled,
+  isMyInvoisEnabled,
+  isEfakturEnabled,
+  loadShopAddonSettings,
+  requireAddonFeature,
   isLicenseActiveServer,
   isLicenseExpiredOnlyServer,
   isLicenseSetupServer,

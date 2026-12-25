@@ -94,20 +94,25 @@ function toggleEinvoiceFieldsByNegara(negara){
       ? { negara: 'ID', jenis: 'coretax', nama: 'Coretax', helpTitle: 'Panduan Coretax', helpUrl: 'https://coretaxdjp.pajak.go.id' }
       : (isMy ? { negara: 'MY', jenis: 'myinvois', nama: 'MyInvois', helpTitle: 'Panduan MyInvois', helpUrl: 'https://myinvois.hasil.gov.my' } : { negara: '', jenis: '', nama: 'e-Invoice', helpTitle: '', helpUrl: '' }));
 
+  let btnXml = document.getElementById('btnEinvoiceCoretaxXml');
   if(isId){
     _removeOrClearEl(myEl);
     _removeOrClearEl(myApiEl);
     _removeOrClearEl(subWrap);
     if(idEl) idEl.classList.remove('hidden');
+    if(btnXml){
+      btnXml.classList.remove('hidden');
+      btnXml.textContent = TT('einv_coretax_xml_id_btn', 'Unduh XML Coretax');
+    }
     if(idOnlyEl){
       idOnlyEl.classList.remove('hidden');
-      idOnlyEl.textContent = TT('einv_id_csv_only', 'Indonesia hanya mendukung ekspor CSV templat Coretax (tidak ada kirim API otomatis).');
+      idOnlyEl.textContent = TT('einv_id_csv_only', 'Indonesia mendukung ekspor XML Coretax Tahap 1 untuk unggah ke portal (PJAP Host-to-Host: Tahap 2).');
     }
     _setLblPh('lblEinvIdNpwp', 'einvIdNpwp', 'einv_id_npwp', 'NPWP Kedai', 'einv_id_npwp_ph', 'Contoh: 01.234.567.8-012.000');
     _setLblPh('lblEinvIdPkp', null, 'einv_id_pkp', 'Status PKP (Pengusaha Kena Pajak)');
     if(cardSub) cardSub.textContent = TT('einv_manual_coretax_sub', 'Siap untuk e-Invoice manual (Coretax).');
     if(rekapHint) rekapHint.textContent = TT('einv_manual_coretax_csv_hint', 'CSV siap diunggah manual ke Coretax atau diberikan ke akuntan.');
-    if(tplInfo) tplInfo.textContent = TT('einv_manual_coretax_tpl_info', 'Templat CSV resmi Coretax. Kolom tanpa data dibiarkan kosong.');
+    if(tplInfo) tplInfo.textContent = TT('einv_manual_coretax_tpl_info', 'Templat CSV & XML Coretax Tahap 1 (unggah portal).');
     if(helpWrap && info.helpUrl){
       helpWrap.classList.remove('hidden');
       helpWrap.innerHTML = `<a href="${escAttr(info.helpUrl)}" target="_blank" rel="noopener noreferrer" style="text-decoration:underline">${esc(info.helpTitle || (TT('einv_panduan_prefix', 'Panduan ') + info.nama))}</a>`;
@@ -115,6 +120,7 @@ function toggleEinvoiceFieldsByNegara(negara){
   } else if(isMy){
     _removeOrClearEl(idEl);
     _removeOrClearEl(idOnlyEl);
+    if(btnXml) btnXml.classList.add('hidden');
     if(myEl) myEl.classList.remove('hidden');
     if(myApiEl) myApiEl.classList.remove('hidden');
     if(subWrap) subWrap.classList.remove('hidden');
@@ -240,8 +246,27 @@ async function simpanEinvoicePajakBos(btnEl){
   }
 }
 
+function _isLaporanLanjutanAktifEinv(){
+  return (typeof isLaporanAktifBos === 'function') ? Boolean(isLaporanAktifBos()) : true;
+}
+function _isMyInvoisAktifEinv(){
+  return (typeof isMyInvoisAktifBos === 'function') ? Boolean(isMyInvoisAktifBos()) : true;
+}
+function _isEfakturAktifEinv(){
+  return (typeof isEfakturAktifBos === 'function') ? Boolean(isEfakturAktifBos()) : true;
+}
+function _tampilKunciAddonEinv(label){
+  let msg = TT('einv_addon_terkunci_a', 'Fitur ') + label + TT('einv_addon_terkunci_b', ' terkunci. Aktifkan add-on di halaman Tambah Fitur atau naik ke paket Pro.');
+  if(typeof tampilFeedbackBos === 'function') tampilFeedbackBos('error', msg);
+  return msg;
+}
 async function muatMyInvoisConfigBos(){
   if(!KODE || !_isEinvoiceMalaysia()) return null;
+  if(!_isMyInvoisAktifEinv()){
+    let infoEl = document.getElementById('myinvoisConfigInfo');
+    if(infoEl) infoEl.textContent = TT('einv_myinvois_terkunci', 'Add-on MyInvois (RM 5/bln) belum aktif.');
+    return null;
+  }
   try{
     let res = await apiPost('/api/einvoice/myinvois-config-get', { kode_warung: KODE });
     if(res && res.ok){
@@ -291,6 +316,10 @@ async function muatMyInvoisConfigBos(){
 
 async function simpanMyInvoisConfigBos(btnEl){
   let btn = resolveActionBtn(btnEl, 'btnSimpanMyInvois');
+  if(!_isMyInvoisAktifEinv()){
+    _tampilKunciAddonEinv('MyInvois');
+    return;
+  }
   let mode = ((document.getElementById('myinvoisMode') || {}).value || 'sandbox').trim();
   let tin = ((document.getElementById('myinvoisTin') || {}).value || '').trim();
   let clientId = ((document.getElementById('myinvoisClientId') || {}).value || '').trim();
@@ -395,6 +424,14 @@ function tutupLipatMyInvoisSubmissionsBos(){
 
 async function muatMyInvoisSubmissionsBos(){
   if(!KODE || !_isEinvoiceMalaysia()) return [];
+  if(!_isMyInvoisAktifEinv()){
+    let box = document.getElementById('myinvoisSubmissionsList');
+    if(box){
+      let url = 'tambahan.html' + (KODE ? ('?kode=' + encodeURIComponent(KODE)) : '');
+      box.innerHTML = `<div class="riwayat-lipat-kosong muted">${esc(TT('einv_myinvois_terkunci', 'Add-on MyInvois (RM 5/bln) belum aktif.'))} <a href="${escAttr(url)}" style="text-decoration:underline">${esc(TT('lap_lanjutan_buka_btn', 'Aktifkan Add-on'))}</a></div>`;
+    }
+    return [];
+  }
   try{
     let res = await apiPost('/api/einvoice/myinvois-submissions', { kode_warung: KODE, limit: 50 });
     if(res && res.ok && Array.isArray(res.rows)){
@@ -410,6 +447,10 @@ async function muatMyInvoisSubmissionsBos(){
 async function kirimMyInvoisBos(noStruk, btnEl){
   let cleanStruk = String(noStruk || '').trim();
   if(!KODE || !cleanStruk) return;
+  if(!_isMyInvoisAktifEinv()){
+    _tampilKunciAddonEinv('MyInvois');
+    return;
+  }
   if(btnEl) setBtnBusy(btnEl, true, TT('memproses', 'Memproses...'));
   try{
     let res = await apiPost('/api/einvoice/myinvois-send', { kode_warung: KODE, no_struk: cleanStruk });
@@ -569,6 +610,10 @@ async function muatEinvoiceRekapBos(bulanArg){
 
 async function unduhEinvoiceCsvBos(bulanArg, btnEl){
   let btn = resolveActionBtn(btnEl, 'btnEinvoiceCsv');
+  if(!_isLaporanLanjutanAktifEinv()){
+    _tampilKunciAddonEinv('Laporan Lanjutan');
+    return;
+  }
   let inp = document.getElementById('einvoiceBulanInput');
   let bulan = (bulanArg && /^\d{4}-\d{2}$/.test(bulanArg)) ? bulanArg : ((inp && inp.value) || _defaultBulanEinvoice());
   if(btn) setBtnBusy(btn, true, TT('memproses', 'Memproses...'));
@@ -595,6 +640,11 @@ async function unduhEinvoiceCsvBos(bulanArg, btnEl){
 
 async function unduhEinvoiceTemplateCsvBos(btnEl){
   let btn = resolveActionBtn(btnEl, 'btnEinvoiceTplCsv');
+  let isId = _getEinvoiceNegaraBos() === 'ID';
+  if(isId ? !_isEfakturAktifEinv() : !_isMyInvoisAktifEinv()){
+    _tampilKunciAddonEinv(isId ? 'e-Faktur' : 'MyInvois');
+    return;
+  }
   let def = _defaultTanggalEinvoice();
   let inpAwal = document.getElementById('einvoiceTglAwal');
   let inpAkhir = document.getElementById('einvoiceTglAkhir');
@@ -616,6 +666,40 @@ async function unduhEinvoiceTemplateCsvBos(btnEl){
     document.body.removeChild(a);
     setTimeout(function(){ URL.revokeObjectURL(url); }, 1000);
     tampilFeedbackBos('success', TT('einv_tpl_csv_ok', 'CSV templat resmi berhasil diunduh.'));
+  }catch(e){
+    tanganiErrorBos(e, TT('gagal', 'Gagal'), btn);
+  }finally{
+    if(btn) setBtnBusy(btn, false);
+  }
+}
+
+async function unduhEinvoiceCoretaxXmlBos(btnEl){
+  let btn = resolveActionBtn(btnEl, 'btnEinvoiceCoretaxXml');
+  if(!_isEfakturAktifEinv()){
+    _tampilKunciAddonEinv('e-Faktur');
+    return;
+  }
+  let def = _defaultTanggalEinvoice();
+  let inpAwal = document.getElementById('einvoiceTglAwal');
+  let inpAkhir = document.getElementById('einvoiceTglAkhir');
+  let tglAwal = ((inpAwal && inpAwal.value) || def.awal).trim();
+  let tglAkhir = ((inpAkhir && inpAkhir.value) || def.akhir).trim();
+  if(inpAwal && !inpAwal.value) inpAwal.value = tglAwal;
+  if(inpAkhir && !inpAkhir.value) inpAkhir.value = tglAkhir;
+  if(btn) setBtnBusy(btn, true, TT('memproses', 'Memproses...'));
+  try{
+    let res = await apiPost('/api/einvoice/export-coretax-xml', { kode_warung: KODE, tanggal_awal: tglAwal, tanggal_akhir: tglAkhir });
+    if(!res || !res.ok || typeof res.xml !== 'string') throw new Error((res && res.error) || TT('gagal', 'Gagal'));
+    let blob = new Blob([res.xml], { type: 'application/xml;charset=utf-8;' });
+    let url = URL.createObjectURL(blob);
+    let a = document.createElement('a');
+    a.href = url;
+    a.download = res.filename || 'efaktur-coretax.xml';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function(){ URL.revokeObjectURL(url); }, 1000);
+    tampilFeedbackBos('success', TT('einv_coretax_xml_ok', 'XML Coretax Tahap 1 berhasil diunduh.'));
   }catch(e){
     tanganiErrorBos(e, TT('gagal', 'Gagal'), btn);
   }finally{
@@ -665,6 +749,7 @@ if(typeof window !== 'undefined'){
   window.muatEinvoiceRekapBos = muatEinvoiceRekapBos;
   window.unduhEinvoiceCsvBos = unduhEinvoiceCsvBos;
   window.unduhEinvoiceTemplateCsvBos = unduhEinvoiceTemplateCsvBos;
+  window.unduhEinvoiceCoretaxXmlBos = unduhEinvoiceCoretaxXmlBos;
   window.unduhEinvoiceBulanLaluDariBanner = unduhEinvoiceBulanLaluDariBanner;
   window.muatEinvoiceBos = muatEinvoiceBos;
 }

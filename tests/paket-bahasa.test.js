@@ -27,13 +27,13 @@ function findForbidden(dict, words) {
   return hits;
 }
 
-test('1. Paritas jumlah kunci tiga kamus tetap 2131 dan istilah terkunci tetap utuh', () => {
+test('1. Paritas jumlah kunci tiga kamus tetap 2147 dan istilah terkunci tetap utuh', () => {
   const idKeys = Object.keys(id).sort();
   const msKeys = Object.keys(ms).sort();
   const enKeys = Object.keys(en).sort();
-  assert.equal(idKeys.length, 2131);
-  assert.equal(msKeys.length, 2131);
-  assert.equal(enKeys.length, 2131);
+  assert.equal(idKeys.length, 2147);
+  assert.equal(msKeys.length, 2147);
+  assert.equal(enKeys.length, 2147);
   assert.deepEqual(idKeys, msKeys);
   assert.deepEqual(idKeys, enKeys);
 

@@ -394,7 +394,8 @@ async function run() {
   await bos.ctx.cariOrder();
   assert.ok(bos.getEl('hasilCari').innerHTML.includes('Meja Khusus'), 'cariOrder must find old order via full fetch');
 
-  // CHECK 11: Export CSV rentang fetches 30-day range explicitly and totals match
+  // CHECK 11: Export CSV rentang fetches 30-day range explicitly and totals match (requires Laporan Lanjutan / Pro)
+  vm.runInContext("LISENSI = { kode_warung: 'KM-CUT', tier: 'RM 99', aktif: true, status: 'aktif', sampai_tanggal: '2099-12-31', laporan_aktif: true };", bos.ctx);
   await bos.ctx.exportCsvRentang();
   assert.ok(bos.downloads.length >= 1, 'exportCsvRentang should trigger download');
   assert.ok(bos.downloads[0].includes('Meja Khusus'), 'Exported CSV must include old order in selected range');

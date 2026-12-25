@@ -275,10 +275,10 @@ test('B1: approvePerpanjangOrder menghapus kunci grow pada settings addons_<KODE
   const row1 = sqlite.prepare('SELECT value FROM settings WHERE "key" = ?').get('addons_B1-DN59');
   assert.equal(row1, undefined);
 
-  // 2) Downgrade RM 59 -> RM 29 dengan legacy flags + grow: hanya key grow yang dihapus
+  // 2) Downgrade RM 59 -> RM 29 dengan flag laporan + grow: keduanya di-reset (laporan kini add-on berulang Nomor 3), key lain non-fitur tetap aman
   seedLicense(sqlite, { kode: 'B1-DN29', tier: 'RM 59', sampai: addDaysYmd(today, 10), pinHash });
   sqlite.prepare('INSERT INTO settings (id, "key", value, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
-    .run('s_b1_29', 'addons_B1-DN29', JSON.stringify({ laporan: true, grow: true }), now, now);
+    .run('s_b1_29', 'addons_B1-DN29', JSON.stringify({ backup: true, laporan: true, grow: true }), now, now);
   sqlite.prepare('INSERT INTO perpanjang_requests (id, kode_warung, email_pembeli, paket, tambah_hari, status, tanggal_bayar, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
     .run('pp_b1_2', 'B1-DN29', 'b@b2.test', 'RM 29 (Bulanan)', 30, 'Menunggu Verifikasi', today, now, now);
   await savePaymentMeta(env, 'perpanjang', 'pp_b1_2', {
@@ -291,7 +291,8 @@ test('B1: approvePerpanjangOrder menghapus kunci grow pada settings addons_<KODE
   assert.equal(ap2.ok, true);
   const obj2 = JSON.parse(sqlite.prepare('SELECT value FROM settings WHERE "key" = ?').get('addons_B1-DN29').value);
   assert.equal(Object.prototype.hasOwnProperty.call(obj2, 'grow'), false);
-  assert.equal(obj2.laporan, true);
+  assert.equal(Object.prototype.hasOwnProperty.call(obj2, 'laporan'), false);
+  assert.equal(obj2.backup, true);
 
   // 3) Perpanjang tier sama (RM 59 -> RM 59): add-on grow ikut di-reset (tidak dibawa tanpa tagihan ulang)
   seedLicense(sqlite, { kode: 'B1-SAME', tier: 'RM 59', sampai: addDaysYmd(today, 10), pinHash });

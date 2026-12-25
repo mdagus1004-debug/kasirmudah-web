@@ -53,6 +53,15 @@
     <button class="plan-btn" id="btnAddonGrow" onclick="ajukan(event, 'grow', 1, 'tmb_btn_grow', 'RM 15 / bulan', 15)">
         <span data-i18n="tmb_btn_grow">Fitur Grow + SELECT</span> <small><span class="harga-display" data-rm="15">-</span> / <span data-i18n="prp_per_bln_short">bln</span></small>
     </button>
+    <button class="plan-btn" id="btnAddonLaporan" onclick="ajukan(event, 'laporan', 1, 'tmb_btn_laporan', 'RM 5 / bulan', 5)">
+        <span data-i18n="tmb_btn_laporan">Laporan Lanjutan</span> <small><span class="harga-display" data-rm="5">-</span> / <span data-i18n="prp_per_bln_short">bln</span></small>
+    </button>
+    <button class="plan-btn" id="btnAddonMyInvois" style="display:none" onclick="ajukan(event, 'myinvois', 1, 'tmb_btn_myinvois', 'RM 5 / bulan', 5)">
+        <span data-i18n="tmb_btn_myinvois">MyInvois (Malaysia)</span> <small><span class="harga-display" data-rm="5">-</span> / <span data-i18n="prp_per_bln_short">bln</span></small>
+    </button>
+    <button class="plan-btn" id="btnAddonEfaktur" style="display:none" onclick="ajukan(event, 'efaktur', 1, 'tmb_btn_efaktur', 'RM 5 / bulan', 5)">
+        <span data-i18n="tmb_btn_efaktur">e-Faktur / Coretax (Indonesia)</span> <small><span class="harga-display" data-rm="5">-</span> / <span data-i18n="prp_per_bln_short">bln</span></small>
+    </button>
 </div>
 
 <p id="katalogNotice" class="muted" style="display:none;text-align:center;margin-top:8px;font-size:12px">
@@ -154,6 +163,9 @@ var TIER_AKTIF = 'RM 29';
 var PERIODE_AKTIF = 'bulanan';
 var KATALOG_AKTIF_LOKAL = false;
 var GROW_AKTIF_LOKAL = false;
+var LAPORAN_AKTIF_LOKAL = false;
+var MYINVOIS_AKTIF_LOKAL = false;
+var EFAKTUR_AKTIF_LOKAL = false;
 
 function _labelTierTanpaBocoran(tier){
   var t = String(tier || '').trim().toUpperCase();
@@ -182,9 +194,15 @@ function terapkanAturanTierTambahan(tier, periode, lisOpt){
       ? Boolean(lisObj.katalog_aktif)
       : (window.isKatalogAktif ? Boolean(window.isKatalogAktif(lisObj)) : (lisObj.katalog === 1 || lisObj.katalog === '1' || lisObj.katalog === true));
     GROW_AKTIF_LOKAL = (TIER_AKTIF === 'RM 99' || TIER_AKTIF === 'TRIAL' || Boolean(lisObj.grow_aktif));
+    LAPORAN_AKTIF_LOKAL = (TIER_AKTIF === 'RM 99' || TIER_AKTIF === 'TRIAL' || Boolean(lisObj.laporan_aktif));
+    MYINVOIS_AKTIF_LOKAL = (TIER_AKTIF === 'RM 99' || TIER_AKTIF === 'TRIAL' || Boolean(lisObj.myinvois_aktif));
+    EFAKTUR_AKTIF_LOKAL = (TIER_AKTIF === 'RM 99' || TIER_AKTIF === 'TRIAL' || Boolean(lisObj.efaktur_aktif));
   } else {
     KATALOG_AKTIF_LOKAL = (TIER_AKTIF === 'RM 99' || TIER_AKTIF === 'TRIAL');
     GROW_AKTIF_LOKAL = (TIER_AKTIF === 'RM 99' || TIER_AKTIF === 'TRIAL');
+    LAPORAN_AKTIF_LOKAL = (TIER_AKTIF === 'RM 99' || TIER_AKTIF === 'TRIAL');
+    MYINVOIS_AKTIF_LOKAL = (TIER_AKTIF === 'RM 99' || TIER_AKTIF === 'TRIAL');
+    EFAKTUR_AKTIF_LOKAL = (TIER_AKTIF === 'RM 99' || TIER_AKTIF === 'TRIAL');
   }
   var info = document.getElementById('tierInfoBox');
   if(info){
@@ -201,6 +219,9 @@ function terapkanAturanTierTambahan(tier, periode, lisOpt){
   var btnMenu = document.getElementById('btnAddonMenu');
   var btnKat = document.getElementById('btnAddonKatalog');
   var btnGrow = document.getElementById('btnAddonGrow');
+  var btnLaporan = document.getElementById('btnAddonLaporan');
+  var btnMyInvois = document.getElementById('btnAddonMyInvois');
+  var btnEfaktur = document.getElementById('btnAddonEfaktur');
   var katNotice = document.getElementById('katalogNotice');
   if(katNotice){
     var _h59t = CURRENCY ? formatHargaDisplay(59, CURRENCY) : '';
@@ -216,6 +237,9 @@ function terapkanAturanTierTambahan(tier, periode, lisOpt){
     if(btnMenu) btnMenu.style.display = 'none';
     if(btnKat) btnKat.style.display = 'none';
     if(btnGrow) btnGrow.style.display = 'none';
+    if(btnLaporan) btnLaporan.style.display = 'none';
+    if(btnMyInvois) btnMyInvois.style.display = 'none';
+    if(btnEfaktur) btnEfaktur.style.display = 'none';
     if(rm99Notice){
       rm99Notice.textContent = TT('tmb_notice_trial', 'Paket TRIAL sudah termasuk semua fitur & kuota. Tidak perlu tambah add-on.');
       rm99Notice.style.display = 'block';
@@ -230,6 +254,9 @@ function terapkanAturanTierTambahan(tier, periode, lisOpt){
     if(btnMenu) btnMenu.style.display = 'none';
     if(btnKat) btnKat.style.display = 'none';
     if(btnGrow) btnGrow.style.display = 'none';
+    if(btnLaporan) btnLaporan.style.display = 'none';
+    if(btnMyInvois) btnMyInvois.style.display = 'none';
+    if(btnEfaktur) btnEfaktur.style.display = 'none';
     if(rm99Notice){
       var _h99t = CURRENCY ? formatHargaDisplay(99, CURRENCY) : '';
       rm99Notice.textContent = TT('tmb_notice_rm99', 'Paket Pro sudah termasuk semua fitur, meja & menu tanpa batas. Anda tetap bisa tambah kuota pelayan, kasir, dan dapur.')
@@ -255,6 +282,21 @@ function terapkanAturanTierTambahan(tier, periode, lisOpt){
       if(btnGrow) btnGrow.style.display = 'flex';
     } else {
       if(btnGrow) btnGrow.style.display = 'none';
+    }
+    if((TIER_AKTIF === 'RM 29' || TIER_AKTIF === 'RM 59') && !LAPORAN_AKTIF_LOKAL){
+      if(btnLaporan) btnLaporan.style.display = 'flex';
+    } else {
+      if(btnLaporan) btnLaporan.style.display = 'none';
+    }
+    if((TIER_AKTIF === 'RM 29' || TIER_AKTIF === 'RM 59') && NEGARA_LISENSI === 'MY' && !MYINVOIS_AKTIF_LOKAL){
+      if(btnMyInvois) btnMyInvois.style.display = 'flex';
+    } else {
+      if(btnMyInvois) btnMyInvois.style.display = 'none';
+    }
+    if((TIER_AKTIF === 'RM 29' || TIER_AKTIF === 'RM 59') && NEGARA_LISENSI === 'ID' && !EFAKTUR_AKTIF_LOKAL){
+      if(btnEfaktur) btnEfaktur.style.display = 'flex';
+    } else {
+      if(btnEfaktur) btnEfaktur.style.display = 'none';
     }
   }
 }
@@ -293,7 +335,7 @@ async function ajukan(event, jenisDb, jumlah, labelKey, hargaLabel, hargaRmArg){
   }
   var jenisNorm = String(jenisDb || '').trim().toLowerCase();
   var isQuotaAddon = (jenisNorm === 'pelayan' || jenisNorm === 'kasir' || jenisNorm === 'dapur' || jenisNorm === 'meja' || jenisNorm === 'menu');
-  if(jenisNorm === 'laporan' || jenisNorm === 'backup' || jenisNorm === 'offline'){
+  if(jenisNorm === 'backup' || jenisNorm === 'offline'){
     setMsg(TT('kat_fitur_semua_paket', 'Fitur ini sudah termasuk di semua paket.'), true);
     return;
   }
@@ -329,6 +371,44 @@ async function ajukan(event, jenisDb, jumlah, labelKey, hargaLabel, hargaRmArg){
       return;
     }
   }
+  if(jenisNorm === 'laporan'){
+    if(TIER_AKTIF !== 'RM 29' && TIER_AKTIF !== 'RM 59'){
+      setMsg(TT('tmb_laporan_termasuk_a', 'Fitur Laporan Lanjutan sudah termasuk di paket') + ' ' + _labelTierTanpaBocoran(TIER_AKTIF) + '.', true);
+      return;
+    }
+    if(LAPORAN_AKTIF_LOKAL){
+      setMsg(TT('tmb_laporan_sudah_aktif', 'Fitur Laporan Lanjutan sudah aktif untuk kedai ini.'), true);
+      return;
+    }
+  }
+  if(jenisNorm === 'myinvois'){
+    if(NEGARA_LISENSI && NEGARA_LISENSI !== 'MY'){
+      setMsg(TT('tmb_myinvois_hanya_my', 'Add-on MyInvois hanya tersedia untuk warung Malaysia (MY).'), true);
+      return;
+    }
+    if(TIER_AKTIF !== 'RM 29' && TIER_AKTIF !== 'RM 59'){
+      setMsg(TT('tmb_myinvois_termasuk_a', 'Fitur MyInvois sudah termasuk di paket') + ' ' + _labelTierTanpaBocoran(TIER_AKTIF) + '.', true);
+      return;
+    }
+    if(MYINVOIS_AKTIF_LOKAL){
+      setMsg(TT('tmb_myinvois_sudah_aktif', 'Fitur MyInvois sudah aktif untuk kedai ini.'), true);
+      return;
+    }
+  }
+  if(jenisNorm === 'efaktur'){
+    if(NEGARA_LISENSI && NEGARA_LISENSI !== 'ID'){
+      setMsg(TT('tmb_efaktur_hanya_id', 'Add-on e-Faktur hanya tersedia untuk warung Indonesia (ID).'), true);
+      return;
+    }
+    if(TIER_AKTIF !== 'RM 29' && TIER_AKTIF !== 'RM 59'){
+      setMsg(TT('tmb_efaktur_termasuk_a', 'Fitur e-Faktur sudah termasuk di paket') + ' ' + _labelTierTanpaBocoran(TIER_AKTIF) + '.', true);
+      return;
+    }
+    if(EFAKTUR_AKTIF_LOKAL){
+      setMsg(TT('tmb_efaktur_sudah_aktif', 'Fitur e-Faktur sudah aktif untuk kedai ini.'), true);
+      return;
+    }
+  }
 
   var btn = event && event.target ? (event.target.closest ? event.target.closest('button') : event.target) : null;
   var originalText = btn ? btn.innerHTML : '';
@@ -345,7 +425,10 @@ async function ajukan(event, jenisDb, jumlah, labelKey, hargaLabel, hargaRmArg){
       meja: 'Meja (+15)',
       menu: 'Menu (+100)',
       katalog: 'Aktifkan Katalog',
-      grow: 'Fitur Grow + SELECT'
+      grow: 'Fitur Grow + SELECT',
+      laporan: 'Laporan Lanjutan',
+      myinvois: 'MyInvois (Malaysia)',
+      efaktur: 'e-Faktur / Coretax (Indonesia)'
     };
     var namaFitur = TT(labelKey, labelFb[jenisDb] || jenisDb);
     var labelHargaTampil = (CURRENCY === 'IDR' && hargaRmArg) // PERBAIKAN IDR: tampilkan harga IDR pada paketLabel bila IDR

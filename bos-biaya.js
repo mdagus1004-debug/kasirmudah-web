@@ -111,9 +111,23 @@ function toggleRincianKerugianLR(){
   if(btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
   if(btn) btn.textContent = open ? TT('lap_lr_tutup_rincian_rugi', 'Tutup rincian') : TT('lap_lr_buka_rincian_rugi', 'Lihat rincian');
 }
+function _htmlKunciLaporanLanjutan(){
+  let url = 'tambahan.html' + (KODE ? ('?kode=' + encodeURIComponent(KODE)) : '');
+  return `<div style="padding:10px 12px;border:1px solid var(--line-soft);border-radius:8px;background:#f8fafc">
+    <p class="muted" style="margin:0 0 8px;font-size:12.5px">${esc(TT('lap_lanjutan_terkunci', 'Fitur Laporan Lanjutan terkunci. Aktifkan add-on Laporan Lanjutan (RM 5 / Rp15.000 per bulan) atau naik ke paket Pro.'))}</p>
+    <a class="btn-primary" style="display:inline-block;padding:6px 12px;font-size:12px;text-decoration:none" href="${escAttr(url)}">${esc(TT('lap_lanjutan_buka_btn', 'Aktifkan Add-on'))}</a>
+  </div>`;
+}
+function _isLaporanLanjutanAktifClient(){
+  return (typeof isLaporanAktifBos === 'function') ? Boolean(isLaporanAktifBos()) : true;
+}
 function renderLaporanLabaRugiBos(){
   let el = document.getElementById('laporanLabaRugiBody');
   if(!el) return;
+  if(!_isLaporanLanjutanAktifClient()){
+    el.innerHTML = _htmlKunciLaporanLanjutan();
+    return;
+  }
   let fmt = v => typeof FM === 'function' ? FM(v || 0) : (Number(v) || 0).toFixed(2);
   let lr = laporanLabaRugiBos;
   if(!lr || !lr.ok){
@@ -176,6 +190,10 @@ function renderLaporanLabaRugiBos(){
 function renderLaporanArusKasBos(){
   let el = document.getElementById('laporanArusKasBody');
   if(!el) return;
+  if(!_isLaporanLanjutanAktifClient()){
+    el.innerHTML = _htmlKunciLaporanLanjutan();
+    return;
+  }
   let fmt = v => typeof FM === 'function' ? FM(v || 0) : (Number(v) || 0).toFixed(2);
   let ak = laporanArusKasBos;
   if(!ak || !ak.ok || !ak.summary){
@@ -228,12 +246,17 @@ function renderKategoriBiayaListBos(){
 async function muatKeuanganBos(){
   if(!KODE) return;
   let range = _getActiveKeuRange();
+  let laporanAktif = _isLaporanLanjutanAktifClient();
   try{
     let [katRes, bRes, lrRes, akRes] = await Promise.all([
       apiPost('/api/biaya/kategori-list', { kode_warung: KODE }),
       apiPost('/api/biaya/list', { kode_warung: KODE, dari: range.dari, sampai: range.sampai }),
-      apiPost('/api/laporan/laba-rugi', { kode_warung: KODE, dari: range.dari, sampai: range.sampai }),
-      apiPost('/api/laporan/arus-kas', { kode_warung: KODE, dari: range.dari, sampai: range.sampai }),
+      laporanAktif
+        ? apiPost('/api/laporan/laba-rugi', { kode_warung: KODE, dari: range.dari, sampai: range.sampai }).catch(e => ({ ok: false, error: e && e.message, locked: true }))
+        : Promise.resolve(null),
+      laporanAktif
+        ? apiPost('/api/laporan/arus-kas', { kode_warung: KODE, dari: range.dari, sampai: range.sampai }).catch(e => ({ ok: false, error: e && e.message, locked: true }))
+        : Promise.resolve(null),
     ]);
     biayaKategoriBosRows = Array.isArray(katRes && katRes.rows) ? katRes.rows : [];
     biayaBosRows = Array.isArray(bRes && bRes.rows) ? bRes.rows : [];
@@ -241,8 +264,18 @@ async function muatKeuanganBos(){
     laporanLabaRugiBos = (lrRes && lrRes.ok) ? lrRes : null;
     laporanArusKasBos = (akRes && akRes.ok) ? akRes : null;
     renderBiayaListBos();
-    renderLaporanLabaRugiBos();
-    renderLaporanArusKasBos();
+    if(laporanAktif && lrRes && !lrRes.ok && /laporan lanjutan|add-on|addon/i.test(String(lrRes.error || ''))){
+      let elLr = document.getElementById('laporanLabaRugiBody');
+      if(elLr) elLr.innerHTML = _htmlKunciLaporanLanjutan();
+    } else {
+      renderLaporanLabaRugiBos();
+    }
+    if(laporanAktif && akRes && !akRes.ok && /laporan lanjutan|add-on|addon/i.test(String(akRes.error || ''))){
+      let elAk = document.getElementById('laporanArusKasBody');
+      if(elAk) elAk.innerHTML = _htmlKunciLaporanLanjutan();
+    } else {
+      renderLaporanArusKasBos();
+    }
     renderKategoriBiayaListBos();
     if(typeof hitungOmset === 'function') hitungOmset();
   }catch(e){

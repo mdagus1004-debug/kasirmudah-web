@@ -6,6 +6,7 @@ import { bytesToHex, makeRowIdSafe, parseJsonSafe, isDuplicateConstraintError } 
 import { d1All, d1First, d1Run } from './d1.mjs';
 import { encryptGatewaySecret, decryptGatewaySecret } from './gateway.mjs';
 import { getShopNegara, getShopTimezone } from './toko.mjs';
+import { requireAddonFeature } from './lisensi.mjs';
 
 const MYINVOIS_ENDPOINTS = Object.freeze({
   sandbox: {
@@ -357,6 +358,9 @@ async function submitMyInvoisDocument({ accessToken, mode = 'sandbox', noStruk, 
 }
 
 async function handleMyInvoisConfigGet(env, auth) {
+  const tzCheck = await getShopTimezone(env, auth.kode);
+  const access = await requireAddonFeature(env, auth.kode, 'myinvois', 'MyInvois', tzCheck);
+  if (!access.ok) return access;
   const negaraInfo = await getShopNegara(env, auth.kode);
   const row = await loadMyInvoisConfigRow(env, auth.kode);
   return {
@@ -369,6 +373,9 @@ async function handleMyInvoisConfigGet(env, auth) {
 
 async function handleMyInvoisConfigSave(env, auth, body = {}) {
   const cleanKode = auth.kode;
+  const tzCheck = await getShopTimezone(env, cleanKode);
+  const access = await requireAddonFeature(env, cleanKode, 'myinvois', 'MyInvois', tzCheck);
+  if (!access.ok) return access;
   const negaraInfo = await getShopNegara(env, cleanKode);
   if (negaraInfo.negara !== 'MY') {
     return { ok: false, status: 400, code: 'EINVOICE_NEGARA_MISMATCH', error: 'Konfigurasi API MyInvois hanya untuk toko Malaysia (MY).' };
@@ -433,6 +440,9 @@ function formatSubmissionRow(r) {
 }
 
 async function handleMyInvoisListSubmissions(env, auth, body = {}) {
+  const tzCheck = await getShopTimezone(env, auth.kode);
+  const access = await requireAddonFeature(env, auth.kode, 'myinvois', 'MyInvois', tzCheck);
+  if (!access.ok) return access;
   await ensureMyInvoisTables(env);
   const limit = Math.max(1, Math.min(200, Math.floor(Number(body?.limit) || 50)));
   const rows = await d1All(
@@ -451,6 +461,9 @@ async function handleMyInvoisListSubmissions(env, auth, body = {}) {
 
 async function handleMyInvoisSend(env, auth, body = {}) {
   const cleanKode = auth.kode;
+  const tzCheck = await getShopTimezone(env, cleanKode);
+  const access = await requireAddonFeature(env, cleanKode, 'myinvois', 'MyInvois', tzCheck);
+  if (!access.ok) return access;
   const negaraInfo = await getShopNegara(env, cleanKode);
   if (negaraInfo.negara !== 'MY') {
     return { ok: false, status: 400, code: 'EINVOICE_NEGARA_MISMATCH', error: 'Pengiriman API MyInvois hanya tersedia untuk toko Malaysia (MY).' };

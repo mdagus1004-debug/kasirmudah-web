@@ -3,6 +3,7 @@ import { makeRowIdSafe, formatYmdInTz, localWallTimeToUtcIso, roundQty } from '.
 import { d1All, d1First, getD1RowById } from './d1.mjs';
 import { getActorFromAuth } from './auth.mjs';
 import { getShopTimezone, getShopCurrency } from './toko.mjs';
+import { requireAddonFeature } from './lisensi.mjs';
 import { ensurePaketEColumns, normalisasiAlasanKurangBahan, normalisasiAlasanOpnameKurang } from './stok.mjs';
 import {
   ensureAkunTables,
@@ -450,6 +451,10 @@ async function handleBiayaBatal(env, auth, body = {}) {
 }
 
 async function handleLaporanLabaRugi(env, auth, body = {}) {
+  const tzCheck = await getShopTimezone(env, auth.kode);
+  const access = await requireAddonFeature(env, auth.kode, 'laporan', 'Laporan Lanjutan', tzCheck);
+  if (!access.ok) return access;
+
   await ensureDefaultBiayaKategori(env, auth.kode);
   await ensureDefaultAkunUang(env, auth.kode);
   await ensurePaketEColumns(env);
@@ -718,6 +723,10 @@ async function handleLaporanLabaRugi(env, auth, body = {}) {
 }
 
 async function handleLaporanArusKas(env, auth, body = {}) {
+  const tzCheck = await getShopTimezone(env, auth.kode);
+  const access = await requireAddonFeature(env, auth.kode, 'laporan', 'Laporan Lanjutan', tzCheck);
+  if (!access.ok) return access;
+
   await ensureDefaultAkunUang(env, auth.kode);
 
   const range = await resolveDateRange(env, auth.kode, body);

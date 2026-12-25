@@ -1,11 +1,12 @@
 // worker/einvoice.mjs - e-Invoice readiness (no external LHDN/Coretax API calls)
 // Covers: shop tax identity (MY/ID), immutable sequential receipt numbers, buyer e-Invoice flag,
 // Malaysia > RM 10,000 mandatory flag, monthly recap & safe CSV export, and MY day 1-7 reminder.
-import { makeRowIdSafe, formatYmdInTz, localWallTimeToUtcIso, parseJsonSafe, roundSen } from './helpers.mjs';
+import { makeRowIdSafe, formatYmdInTz, addDaysYmd, localWallTimeToUtcIso, parseJsonSafe, roundSen } from './helpers.mjs';
 import { d1All, d1First, d1Run } from './d1.mjs';
 import { getActorFromAuth } from './auth.mjs';
 import { getShopNegara, getShopTimezone, getShopCurrency, isEinvoiceJenisAllowedForNegara } from './toko.mjs';
 import { validateMalaysiaTin, validateIndonesiaNpwp, ensureMyInvoisTables } from './einvoice-myinvois.mjs';
+import { requireAddonFeature } from './lisensi.mjs';
 
 const MY_EINVOICE_THRESHOLD_SEN = 1000000; // RM 10.000,00 (di atas RM 10.000 wajib e-Invoice)
 const EINVOICE_PAJAK_PREFIX = 'einvoice_pajak_';
@@ -504,6 +505,13 @@ async function handleEinvoiceRekap(env, auth, body = {}) {
     return { ok: false, status: 400, error: 'Format bulan tidak valid (gunakan YYYY-MM).' };
   }
 
+  const lastDayBulan = addDaysYmd(getNextBulan(bulan) + '-01', -1);
+  const cutoff45Ymd = addDaysYmd(todayYmd, -45);
+  if (lastDayBulan && cutoff45Ymd && lastDayBulan < cutoff45Ymd) {
+    const gate = await requireAddonFeature(env, cleanKode, 'laporan', 'Laporan Lanjutan', tz);
+    if (!gate.ok) return gate;
+  }
+
   const startYmd = bulan + '-01';
   const nextMonthStartYmd = getNextBulan(bulan) + '-01';
   const startIso = new Date(Date.parse(localWallTimeToUtcIso(startYmd, 0, 0, 0, 0, tz)) - 24 * 3600000).toISOString();
@@ -686,6 +694,9 @@ function formatAmountCsv(sen, mataUang) {
 }
 
 async function handleEinvoiceRekapCsv(env, auth, body = {}) {
+  const tzCheck = await getShopTimezone(env, auth.kode);
+  const gate = await requireAddonFeature(env, auth.kode, 'laporan', 'Laporan Lanjutan', tzCheck);
+  if (!gate.ok) return gate;
   const rekap = await handleEinvoiceRekap(env, auth, body);
   if (!rekap.ok) return rekap;
 
@@ -867,6 +878,16 @@ async function handleEinvoiceExportTemplateCsv(env, auth, body = {}) {
       error: `Templat e-Invoice "${reqTpl}" tidak diizinkan untuk warung ${negaraInfo.negara}.`,
     };
   }
+
+  const isIdEarly = negaraInfo.negara === 'ID';
+  const tplGate = await requireAddonFeature(
+    env,
+    cleanKode,
+    isIdEarly ? 'efaktur' : 'myinvois',
+    isIdEarly ? 'e-Faktur' : 'MyInvois',
+    tz
+  );
+  if (!tplGate.ok) return tplGate;
 
   const todayYmd = formatYmdInTz(new Date(), tz);
   const monthStart = todayYmd.slice(0, 7) + '-01';
@@ -1156,6 +1177,203 @@ async function handleEinvoiceExportTemplateCsv(env, auth, body = {}) {
   };
 }
 
+function escapeXml(raw) {
+  return String(raw ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+function buildCoretaxXmlDocument({ sellerTin = '', invoices = [] } = {}) {
+  const safeSellerTin = escapeXml(String(sellerTin || '').replace(/\D+/g, '') || String(sellerTin || '').trim());
+  const invoiceXmlParts = [];
+
+  for (const inv of Array.isArray(invoices) ? invoices : []) {
+    const p = inv && inv.pembeli && typeof inv.pembeli === 'object' ? inv.pembeli : {};
+    const rawBuyerTin = String(p.tax_id || '').replace(/\D+/g, '');
+    const hasBuyerTin = rawBuyerTin.length >= 15;
+    const buyerTin = hasBuyerTin ? rawBuyerTin : '0000000000000000';
+    const buyerDoc = hasBuyerTin ? 'TIN' : 'National ID';
+    const buyerDocNum = hasBuyerTin ? '' : String(p.tax_id || '-').trim();
+    const buyerName = String(p.nama || 'Pembeli Umum').trim();
+    const buyerAddr = String(p.alamat || '-').trim();
+    const sellerIdTku = safeSellerTin ? `${safeSellerTin}000000` : '';
+    const buyerIdTku = hasBuyerTin ? `${buyerTin}000000` : '000000';
+    const items = Array.isArray(inv.items) ? inv.items : [];
+    const itemXmlParts = [];
+
+    for (const it of items) {
+      const qty = Math.max(1, Number(it.qty) || 1);
+      const totalSen = Math.max(0, Math.round(Number(it.total_sen) || 0));
+      const pajakSen = Math.max(0, Math.round(Number(it.pajak_sen) || 0));
+      const dppSen = Math.max(0, totalSen - pajakSen);
+      const unitPrice = Math.round(dppSen / qty) / 100;
+      const dpp = Math.round(dppSen) / 100;
+      const vatRate = Math.max(0, Number(it.pajak_persen) || 0);
+      const vat = Math.round(pajakSen) / 100;
+      const taxBase = dpp.toFixed(0);
+      itemXmlParts.push(
+        `      <GoodService>\n` +
+        `        <Opt>A</Opt>\n` +
+        `        <Code>000000</Code>\n` +
+        `        <Name>${escapeXml(String(it.nama || 'Item').slice(0, 250))}</Name>\n` +
+        `        <Unit>UM.0018</Unit>\n` +
+        `        <Price>${escapeXml(unitPrice.toFixed(0))}</Price>\n` +
+        `        <Qty>${escapeXml(String(qty))}</Qty>\n` +
+        `        <TotalDiscount>0</TotalDiscount>\n` +
+        `        <TaxBase>${escapeXml(taxBase)}</TaxBase>\n` +
+        `        <OtherTaxBase>${escapeXml(taxBase)}</OtherTaxBase>\n` +
+        `        <VATRate>${escapeXml(String(vatRate))}</VATRate>\n` +
+        `        <VAT>${escapeXml(vat.toFixed(0))}</VAT>\n` +
+        `        <STLGRate>0</STLGRate>\n` +
+        `        <STLG>0</STLG>\n` +
+        `      </GoodService>`
+      );
+    }
+
+    invoiceXmlParts.push(
+      `    <TaxInvoice>\n` +
+      `      <TaxInvoiceDate>${escapeXml(inv.tanggal || '')}</TaxInvoiceDate>\n` +
+      `      <TaxInvoiceOpt>Normal</TaxInvoiceOpt>\n` +
+      `      <TrxCode>04</TrxCode>\n` +
+      `      <AddInfo></AddInfo>\n` +
+      `      <CustomDoc></CustomDoc>\n` +
+      `      <RefDesc>${escapeXml(inv.no_struk || '')}</RefDesc>\n` +
+      `      <FacilityStamp></FacilityStamp>\n` +
+      `      <SellerIDTKU>${sellerIdTku}</SellerIDTKU>\n` +
+      `      <BuyerTin>${escapeXml(buyerTin)}</BuyerTin>\n` +
+      `      <BuyerDocument>${escapeXml(buyerDoc)}</BuyerDocument>\n` +
+      `      <BuyerCountry>IDN</BuyerCountry>\n` +
+      `      <BuyerDocumentNumber>${escapeXml(buyerDocNum)}</BuyerDocumentNumber>\n` +
+      `      <BuyerName>${escapeXml(buyerName)}</BuyerName>\n` +
+      `      <BuyerAdress>${escapeXml(buyerAddr)}</BuyerAdress>\n` +
+      `      <BuyerEmail></BuyerEmail>\n` +
+      `      <BuyerIDTKU>${escapeXml(buyerIdTku)}</BuyerIDTKU>\n` +
+      `      <ListOfGoodService>\n` +
+      itemXmlParts.join('\n') +
+      (itemXmlParts.length ? '\n' : '') +
+      `      </ListOfGoodService>\n` +
+      `    </TaxInvoice>`
+    );
+  }
+
+  return (
+    `<?xml version="1.0" encoding="utf-8"?>\n` +
+    `<TaxInvoiceBulk xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="TaxInvoice.xsd">\n` +
+    `  <TIN>${safeSellerTin}</TIN>\n` +
+    `  <ListOfTaxInvoice>\n` +
+    invoiceXmlParts.join('\n') +
+    (invoiceXmlParts.length ? '\n' : '') +
+    `  </ListOfTaxInvoice>\n` +
+    `</TaxInvoiceBulk>\n`
+  );
+}
+
+async function handleEinvoiceExportCoretaxXml(env, auth, body = {}) {
+  await ensureEinvoiceTables(env);
+  const cleanKode = auth.kode;
+  const [tz, negaraInfo, cfg] = await Promise.all([
+    getShopTimezone(env, cleanKode),
+    getShopNegara(env, cleanKode),
+    getEinvoicePajakConfig(env, cleanKode),
+  ]);
+
+  if (negaraInfo.negara !== 'ID') {
+    return {
+      ok: false,
+      status: 400,
+      code: 'EINVOICE_NEGARA_MISMATCH',
+      error: 'Ekspor XML Coretax (e-Faktur Tahap 1) hanya tersedia untuk warung Indonesia (ID).',
+    };
+  }
+
+  const gate = await requireAddonFeature(env, cleanKode, 'efaktur', 'e-Faktur', tz);
+  if (!gate.ok) return gate;
+
+  const todayYmd = formatYmdInTz(new Date(), tz);
+  const monthStart = todayYmd.slice(0, 7) + '-01';
+  const tglAwal = String(body?.tanggal_awal || body?.start_date || monthStart).trim();
+  const tglAkhir = String(body?.tanggal_akhir || body?.end_date || todayYmd).trim();
+  if (!isValidYmd(tglAwal) || !isValidYmd(tglAkhir)) {
+    return { ok: false, status: 400, error: 'Format tanggal tidak valid (gunakan YYYY-MM-DD).' };
+  }
+  if (tglAwal > tglAkhir) {
+    return { ok: false, status: 400, error: 'Tanggal awal tidak boleh lebih besar dari tanggal akhir.' };
+  }
+
+  const startIso = new Date(Date.parse(localWallTimeToUtcIso(tglAwal, 0, 0, 0, 0, tz)) - 24 * 3600000).toISOString();
+  const endIso = new Date(Date.parse(localWallTimeToUtcIso(tglAkhir, 23, 59, 59, 999, tz)) + 24 * 3600000).toISOString();
+
+  const ordersRaw = await d1All(
+    env,
+    'orders',
+    `SELECT id, menu, qty, total, lunas_at, created_at,
+            no_struk, pajak_sen, pajak_persen,
+            einvoice_minta, einvoice_pembeli_json
+     FROM orders
+     WHERE kedai = ? AND status = 'selesai'
+       AND COALESCE(NULLIF(lunas_at, ''), created_at) >= ?
+       AND COALESCE(NULLIF(lunas_at, ''), created_at) <= ?
+     ORDER BY COALESCE(NULLIF(lunas_at, ''), created_at) ASC, id ASC`,
+    [cleanKode, startIso, endIso]
+  );
+
+  const invoiceMap = new Map();
+  for (const o of ordersRaw) {
+    const ts = String(o.lunas_at || o.created_at || '');
+    if (!ts) continue;
+    const tgl = formatYmdInTz(ts, tz);
+    if (tgl < tglAwal || tgl > tglAkhir) continue;
+    const noStruk = String(o.no_struk || '').trim();
+    const key = noStruk ? ('S:' + noStruk) : ('O:' + String(o.id || ''));
+    let inv = invoiceMap.get(key);
+    if (!inv) {
+      inv = {
+        no_struk: noStruk || ('ORD-' + String(o.id || '').slice(0, 8)),
+        tanggal: tgl,
+        pembeli: null,
+        items: [],
+      };
+      invoiceMap.set(key, inv);
+    }
+    if (!inv.pembeli && o.einvoice_pembeli_json) {
+      const p = normalizePembeliData(o.einvoice_pembeli_json);
+      if (p.nama || p.tax_id || p.alamat || p.hp) inv.pembeli = p;
+    }
+    inv.items.push({
+      nama: String(o.menu || 'Item'),
+      qty: Math.max(1, Number(o.qty) || 1),
+      total_sen: Math.max(0, Math.round((Number(o.total) || 0) * 100)),
+      pajak_sen: Math.max(0, Math.round(Number(o.pajak_sen) || 0)),
+      pajak_persen: Math.max(0, Number(o.pajak_persen) || 0),
+    });
+  }
+
+  const pi = cfg.pajak_identitas || { my: {}, id: {} };
+  const invoices = Array.from(invoiceMap.values());
+  const xml = buildCoretaxXmlDocument({
+    sellerTin: (pi.id && pi.id.npwp) || '',
+    invoices,
+  });
+
+  return {
+    ok: true,
+    status: 200,
+    template: 'coretax_xml',
+    tahap: 1,
+    mode: 'xml_upload_portal',
+    pjap_h2h_status: 'tahap_2_belum_tersedia',
+    negara: 'ID',
+    tanggal_awal: tglAwal,
+    tanggal_akhir: tglAkhir,
+    filename: `efaktur-coretax-${cleanKode.toLowerCase()}-${tglAwal}_${tglAkhir}.xml`,
+    xml,
+    jumlah_faktur: invoices.length,
+  };
+}
+
 export {
   MY_EINVOICE_THRESHOLD_SEN,
   MYINVOIS_CSV_EMPTY_COLUMNS,
@@ -1178,6 +1396,9 @@ export {
   handleEinvoiceRekap,
   handleEinvoiceRekapCsv,
   handleEinvoiceExportTemplateCsv,
+  handleEinvoiceExportCoretaxXml,
   handleEinvoiceReminder,
+  escapeXml,
+  buildCoretaxXmlDocument,
   csvCell,
 };

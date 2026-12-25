@@ -7,7 +7,7 @@ import vm from 'node:vm';
 const ROOT = process.cwd();
 
 const LANG_FILES = { ms: 'lang-ms.js', id: 'lang-id.js', en: 'lang-en.js' };
-const EXPECTED_KEY_COUNT = 2131;
+const EXPECTED_KEY_COUNT = 2147;
 const SEVEN_PAGES = ['bos.html', 'kasir.html', 'pelayan.html', 'dapur.html', 'menu.html', 'perpanjang.html', 'tambahan.html'];
 
 function makeMockLocalStorage(initialStorage = {}) {

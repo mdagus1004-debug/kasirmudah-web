@@ -2,9 +2,9 @@
 import { DEFAULT_SHOP_TIMEZONE, getRedactSecretsFromEnv, sanitizeErrorMessage, convertPriceToIdr, formatCurrencyLabel, computeDaysDiffYmd, makeRowIdSafe, formatYmdInTz, addDaysYmd } from './helpers.mjs';
 import { invalidateShopLicenseCache } from './cache.mjs';
 import { d1All, d1First, d1Run, getD1RowById } from './d1.mjs';
-import { ADDON_PRICES_RM, QUOTA_ADDONS, ADDON_DURATION_DAYS, parseAddonExpiresMap, getAddonPackDelta, getPerpanjangHari, checkAddonEligibility, getPerpanjangPriceRm, isCabangLicense, normalizeTier, normalizePeriode, inferTierFromPaket, getQuotaForTier, isLicenseSetupServer, findLicenseByKode } from './lisensi.mjs';
+import { ADDON_PRICES_RM, QUOTA_ADDONS, SETTINGS_FEATURE_ADDONS, ADDON_DURATION_DAYS, parseAddonExpiresMap, getAddonPackDelta, getPerpanjangHari, checkAddonEligibility, getPerpanjangPriceRm, isCabangLicense, normalizeTier, normalizePeriode, inferTierFromPaket, getQuotaForTier, isLicenseSetupServer, findLicenseByKode } from './lisensi.mjs';
 import { sendTelegramPaymentNotification } from './alert.mjs';
-import { getShopTimezone } from './toko.mjs';
+import { getShopTimezone, getShopNegara } from './toko.mjs';
 
 // Kata kunci wajib nama penerima resit transfer sesuai mata uang pesanan.
 // MYR/RM: Touch 'n Go Malaysia (HAFIS MUHAMMAD)
@@ -659,8 +659,14 @@ async function approvePerpanjangOrder(env, { reqId, kode = '', oleh = 'Admin', m
             }
           } catch (_) {}
         }
-        if (Object.prototype.hasOwnProperty.call(curAddonObj, 'grow')) {
-          delete curAddonObj.grow;
+        let changedAddon = false;
+        for (const kAddon of SETTINGS_FEATURE_ADDONS) {
+          if (Object.prototype.hasOwnProperty.call(curAddonObj, kAddon)) {
+            delete curAddonObj[kAddon];
+            changedAddon = true;
+          }
+        }
+        if (changedAddon) {
           if (Object.keys(curAddonObj).length === 0) {
             await d1Run(env, 'DELETE FROM settings WHERE id = ?', [existingAddonSet.id]);
           } else {
@@ -872,7 +878,7 @@ async function approveAddonOrder(env, { rowId, oleh = 'Admin', metaPatch = null 
   }
 
   const kode = String(reqRow.kode_warung || '').trim().toUpperCase();
-  const featureOnlyAddons = ['katalog', 'laporan', 'backup', 'offline', 'grow'];
+  const featureOnlyAddons = ['katalog', 'laporan', 'backup', 'offline', 'grow', 'myinvois', 'efaktur'];
   const isQuotaAddon = QUOTA_ADDONS.has(jenis);
   const delta = isQuotaAddon ? getAddonPackDelta(jenis) : 0;
   if (isQuotaAddon && delta <= 0) {
@@ -885,10 +891,13 @@ async function approveAddonOrder(env, { rowId, oleh = 'Admin', metaPatch = null 
   const lis = await findLicenseByKode(env, kode);
   if (!lis) return { ok: false, status: 404, error: 'Lisensi tidak ketemu: ' + kode };
   const addonKeyCheck = 'addons_' + kode;
-  const addonSetRowCheck = await d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', [addonKeyCheck]);
+  const [addonSetRowCheck, negaraInfoCheck] = await Promise.all([
+    d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', [addonKeyCheck]),
+    getShopNegara(env, kode),
+  ]);
   let addonSetObjCheck = {};
   if (addonSetRowCheck && addonSetRowCheck.value) { try { addonSetObjCheck = JSON.parse(String(addonSetRowCheck.value)) || {}; } catch (_) {} }
-  const elig = checkAddonEligibility(lis, jenis, addonSetObjCheck);
+  const elig = checkAddonEligibility(lis, jenis, addonSetObjCheck, negaraInfoCheck.negara);
   if (!elig.ok) {
     return { ok: false, status: elig.status, error: elig.error };
   }
@@ -2138,7 +2147,7 @@ async function expireOverdueAddons(env, { now = null } = {}) {
           patchLisensi.katalog = targetKat;
           expiredLabels.push('katalog');
         }
-      } else if (jenis === 'grow') {
+      } else if (SETTINGS_FEATURE_ADDONS.has(jenis)) {
         if (validActive.length === 0) {
           const addonKey = 'addons_' + kode;
           const existingSet = await d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', [addonKey]);
@@ -2150,15 +2159,15 @@ async function expireOverdueAddons(env, { now = null } = {}) {
                 if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) curObj = { ...parsed };
               } catch (_) {}
             }
-            if (Object.prototype.hasOwnProperty.call(curObj, 'grow')) {
-              delete curObj.grow;
+            if (Object.prototype.hasOwnProperty.call(curObj, jenis)) {
+              delete curObj[jenis];
               if (Object.keys(curObj).length === 0) {
                 await d1Run(env, 'DELETE FROM settings WHERE id = ?', [existingSet.id]);
               } else {
                 await d1Run(env, 'UPDATE settings SET value = ?, updated_at = ? WHERE id = ?', [JSON.stringify(curObj), nowIso, existingSet.id]);
               }
               settingsChanged = true;
-              expiredLabels.push('grow');
+              expiredLabels.push(jenis);
             }
           }
         }

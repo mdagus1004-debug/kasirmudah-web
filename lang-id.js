@@ -2131,7 +2131,23 @@
       bos_ph_nama_pemilik_rek_contoh:'Budi',
       bos_ph_harga_beli_satuan:'0 / satuan',
       bos_aria_cari_mutasi:'Cari mutasi akun',
-      bos_ph_cari_mutasi:'Cari jenis, arah, tanggal, atau keterangan...'
+      bos_ph_cari_mutasi:'Cari jenis, arah, tanggal, atau keterangan...',
+      lap_lanjutan_terkunci:'Memerlukan add-on Laporan Lanjutan (RM 5 / Rp15.000 per bulan) atau paket Pro.',
+      lap_lanjutan_buka_btn:'Buka Halaman Add-on',
+      einv_addon_terkunci_a:'Fitur ini memerlukan add-on ',
+      einv_addon_terkunci_b:' (30 hari) atau paket Pro.',
+      einv_myinvois_terkunci:'MyInvois memerlukan add-on MyInvois (RM 5/bulan) atau paket Pro.',
+      einv_coretax_xml_ok:'XML Coretax Tahap 1 berhasil diunduh untuk unggah ke portal.',
+      einv_coretax_xml_btn:'Unduh XML Resmi',
+      einv_coretax_xml_id_btn:'Unduh XML Coretax',
+      tmb_laporan_termasuk_a:'Laporan Lanjutan sudah termasuk dalam paket ',
+      tmb_laporan_sudah_aktif:'Add-on Laporan Lanjutan masih aktif untuk kedai ini.',
+      tmb_myinvois_hanya_my:'Add-on MyInvois hanya tersedia untuk toko Malaysia (MYR).',
+      tmb_myinvois_termasuk_a:'MyInvois sudah termasuk dalam paket ',
+      tmb_myinvois_sudah_aktif:'Add-on MyInvois masih aktif untuk kedai ini.',
+      tmb_efaktur_hanya_id:'Add-on e-Faktur hanya tersedia untuk toko Indonesia (IDR).',
+      tmb_efaktur_termasuk_a:'e-Faktur sudah termasuk dalam paket ',
+      tmb_efaktur_sudah_aktif:'Add-on e-Faktur masih aktif untuk kedai ini.'
   };
   if(typeof window !== "undefined" && typeof window.registerBahasa === "function"){
     window.registerBahasa("id", DATA);
