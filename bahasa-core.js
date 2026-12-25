@@ -971,15 +971,23 @@
     var aktifRM = (s === 'RM') ? '#111;color:#fff' : '#fff';
     var aktifRp = (s === 'Rp') ? '#111;color:#fff' : '#fff';
     el.innerHTML = '<div style="display:flex;gap:8px">'
-      + '<button onclick="pilihMataUangCepat(\'RM\',\'2\');location.reload()" style="flex:1;padding:11px;border-radius:8px;border:1px solid #e8e2d9;background:'+aktifRM+';font-weight:700">RM - Malaysia</button>'
-      + '<button onclick="pilihMataUangCepat(\'Rp\',\'0\');location.reload()" style="flex:1;padding:11px;border-radius:8px;border:1px solid #e8e2d9;background:'+aktifRp+';font-weight:700">Rp - Indonesia</button></div>'
-      + '<input id="mataUangSimbolOld" value="'+(s!=='RM'&&s!=='Rp'?s:'')+'" placeholder="Tulis sendiri: S$ / B$ / dll" style="width:100%;padding:10px;border-radius:8px;border:1px solid #e8e2d9;margin-top:8px">'
-      + '<select id="mataUangSenOld" style="width:100%;padding:10px;border-radius:8px;border:1px solid #e8e2d9;margin-top:8px"><option value="2"'+(sen==='2'?' selected':'')+'>Ada sen (2 desimal)</option><option value="0"'+(sen==='0'?' selected':'')+'>Tidak ada sen (0 desimal)</option></select>'
-      + '<button onclick="if(confirm(\'Simpan mata uang warung?\')){if(confirm(\'Betul? Tekan OK sekali lagi.\')){setMataUangSendiri(document.getElementById(\'mataUangSimbolOld\').value, document.getElementById(\'mataUangSenOld\').value);location.reload();}}" style="width:100%;padding:10px;border-radius:8px;background:#111;color:#fff;margin-top:8px;font-weight:700">Simpan Mata Uang Warung</button>'
-      + '<p style="font-size:12px;color:#6b6b6b">Sekarang: '+s+' - '+(sen==='2'?'Ada sen':'Tidak ada sen')+'</p>';
+      + '<button onclick="pilihMataUangCepat(\'RM\',\'2\');location.reload()" style="flex:1;padding:11px;border-radius:8px;border:1px solid #e8e2d9;background:'+aktifRM+';font-weight:700">'+T('bos_uang_btn_rm','RM - Malaysia')+'</button>'
+      + '<button onclick="pilihMataUangCepat(\'Rp\',\'0\');location.reload()" style="flex:1;padding:11px;border-radius:8px;border:1px solid #e8e2d9;background:'+aktifRp+';font-weight:700">'+T('bos_uang_btn_rp','Rp - Indonesia')+'</button></div>'
+      + '<input id="mataUangSimbolOld" value="'+(s!=='RM'&&s!=='Rp'?s:'')+'" placeholder="'+T('mata_uang_simbol_ph','Tulis sendiri: S$ / B$ / dll')+'" style="width:100%;padding:10px;border-radius:8px;border:1px solid #e8e2d9;margin-top:8px">'
+      + '<select id="mataUangSenOld" style="width:100%;padding:10px;border-radius:8px;border:1px solid #e8e2d9;margin-top:8px"><option value="2"'+(sen==='2'?' selected':'')+'>'+T('ada_sen','Ada sen (2 desimal)')+'</option><option value="0"'+(sen==='0'?' selected':'')+'>'+T('tidak_sen','Tidak ada sen (0 desimal)')+'</option></select>'
+      + '<button onclick="window._kmKonfirmSimpanMataUangOld()" style="width:100%;padding:10px;border-radius:8px;background:#111;color:#fff;margin-top:8px;font-weight:700">'+T('simpan_mata_uang','Simpan Mata Uang Toko')+'</button>'
+      + '<p style="font-size:12px;color:#6b6b6b">'+T('bos_uang_sekarang','Sekarang:')+' '+s+' - '+(sen==='2'?T('bos_uang_ada_sen','Ada sen'):T('bos_uang_tidak_sen','Tidak ada sen'))+'</p>';
   }
+  window._kmKonfirmSimpanMataUangOld = function(){
+    if(confirm(T('mata_uang_konfirm_simpan','Simpan mata uang toko?'))){
+      if(confirm(T('mata_uang_konfirm_ok','Betul? Tekan OK sekali lagi.'))){
+        setMataUangSendiri(document.getElementById('mataUangSimbolOld').value, document.getElementById('mataUangSenOld').value);
+        location.reload();
+      }
+    }
+  };
   window.renderPilihMataUang = renderPilihMataUang;
-  saatDomSiap(renderPilihMataUang);
+  saatDomSiap(function(){ kmBahasaReady.then(renderPilihMataUang); });
 
   // ---------- SYNC SETTINGS UMUM LINTAS PERANGKAT ----------
   async function simpanSettingServer(keyPrefix, dataObj, kodeOverride){

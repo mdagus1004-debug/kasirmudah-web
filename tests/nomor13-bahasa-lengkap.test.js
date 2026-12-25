@@ -7,7 +7,7 @@ import vm from 'node:vm';
 const ROOT = process.cwd();
 
 const LANG_FILES = { ms: 'lang-ms.js', id: 'lang-id.js', en: 'lang-en.js' };
-const EXPECTED_KEY_COUNT = 1984;
+const EXPECTED_KEY_COUNT = 2131;
 const SEVEN_PAGES = ['bos.html', 'kasir.html', 'pelayan.html', 'dapur.html', 'menu.html', 'perpanjang.html', 'tambahan.html'];
 
 function makeMockLocalStorage(initialStorage = {}) {
@@ -420,7 +420,7 @@ test('Syarat D: pengguna baru localStorage kosong memuat lang-ms, lalu syncBahas
 test('Syarat E: bahasa-core.js & lang-ms.js di CORE sw.js, lang-id/lang-en runtime cache saja, bahasa.js terhapus & tanpa rujukan tersisa', () => {
   assert.equal(fs.existsSync(path.join(ROOT, 'bahasa.js')), false, 'bahasa.js lama harus sudah dihapus');
   const swSrc = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.ok(swSrc.includes("const CACHE = 'kasirmudah-v64'"), 'Versi cache sw.js wajib naik ke kasirmudah-v64');
+  assert.ok(swSrc.includes("const CACHE = 'kasirmudah-v65'"), 'Versi cache sw.js wajib naik ke kasirmudah-v65');
   const coreMatch = swSrc.match(/const CORE = \[([\s\S]*?)\];/);
   assert.ok(coreMatch, 'CORE harus ada di sw.js');
   const coreAssets = Array.from(coreMatch[1].matchAll(/'([^']+)'/g)).map((m) => m[1]);
@@ -552,7 +552,7 @@ test('Audit 1: inisialisasi tetap jalan bila skrip peran dan bahasa-core.js dimu
   vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'bahasa-core.js'), 'utf8'), coreCtx, { filename: 'bahasa-core.js' });
   await coreCtx.kmBahasaReady;
   await new Promise((r) => setImmediate(r));
-  mataUangRendered = mockMataUang.innerHTML.includes('Simpan Mata Uang Warung');
+  mataUangRendered = mockMataUang.innerHTML.includes('Simpan Mata Wang Kedai');
   pilihBahasaRendered = mockPilihBahasa.innerHTML.includes('Melayu');
   assert.equal(mataUangRendered, true, 'renderPilihMataUang harus langsung jalan saat readyState=complete');
   assert.equal(pilihBahasaRendered, true, 'renderPilihBahasa harus langsung jalan saat readyState=complete');

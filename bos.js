@@ -449,8 +449,8 @@ if(bGanti) bGanti.onclick = function(){ location.href = 'masuk.html'; };
 throw new Error('Lisensi tidak aktif');
 }
 if(LISENSI._offlineDisplayOnly || LISENSI._displayOnly){
-let infoHtml = 'Mode Offline (Tampilan Saja). Toko: <b>' + esc(LISENSI.nama_warung || LISENSI.kode_warung || KODE) + '</b> • Kode: <b>' + esc(LISENSI.kode_warung || KODE) + '</b> • Paket: <b>' + esc(LISENSI.tier || '-') + '</b>.<br><br>Koneksi internet wajib aktif untuk membuka Pemilik dan mengubah data.';
-document.body.innerHTML = lisensiHTML('Mode Offline (Tampilan Saja)', infoHtml, '<button id="btnCobaOnlineBos" class="btn-primary" style="width:100%;padding:13px;border-radius:11px">Coba Lagi</button>');
+let infoHtml = TT('bos_offline_view_judul','Mode Offline (Tampilan Saja)') + '. ' + TT('bos_offline_view_toko','Toko: ') + '<b>' + esc(LISENSI.nama_warung || LISENSI.kode_warung || KODE) + '</b> • ' + TT('bos_offline_view_kode','Kode: ') + '<b>' + esc(LISENSI.kode_warung || KODE) + '</b> • ' + TT('bos_offline_view_paket','Paket: ') + '<b>' + esc(LISENSI.tier || '-') + '</b>.<br><br>' + TT('bos_offline_view_desc','Koneksi internet wajib aktif untuk membuka Pemilik dan mengubah data.');
+document.body.innerHTML = lisensiHTML(TT('bos_offline_view_judul','Mode Offline (Tampilan Saja)'), infoHtml, '<button id="btnCobaOnlineBos" class="btn-primary" style="width:100%;padding:13px;border-radius:11px">' + esc(TT('coba_lagi','Coba Lagi')) + '</button>');
 let bCoba = document.getElementById('btnCobaOnlineBos');
 if(bCoba) bCoba.onclick = function(){ location.reload(); };
 throw new Error('Mode offline hanya tampilan');
@@ -1015,11 +1015,11 @@ else if(tanggalDipilih) await muatOrdersLaporanBos(tanggalDipilih, tanggalDipili
 }
 loadedOnceBos = true;
 snapshotAtBos = Date.now();
-let tierLbl = (LISENSI && LISENSI.tier) ? (' • <span id="bosTierBadge" style="display:inline-block;padding:1px 7px;border-radius:999px;font-size:11px;font-weight:700;' + (LISENSI.tier === 'TRIAL' ? 'background:#fef3c7;color:#92400e' : 'background:#eef2ff;color:#3730a3') + '">' + esc(LISENSI.tier) + (LISENSI.tier === 'TRIAL' ? '' : ' (' + esc(LISENSI.periode === 'tahunan' ? 'Tahunan' : 'Bulanan') + ')') + '</span>') : '';
+let tierLbl = (LISENSI && LISENSI.tier) ? (' • <span id="bosTierBadge" style="display:inline-block;padding:1px 7px;border-radius:999px;font-size:11px;font-weight:700;' + (LISENSI.tier === 'TRIAL' ? 'background:#fef3c7;color:#92400e' : 'background:#eef2ff;color:#3730a3') + '">' + esc(LISENSI.tier) + (LISENSI.tier === 'TRIAL' ? '' : ' (' + esc(LISENSI.periode === 'tahunan' ? TT('bos_periode_tahunan','Tahunan') : TT('bos_periode_bulanan','Bulanan')) + ')') + '</span>') : '';
 let skEl = document.getElementById('statusKonek');
-if(skEl) skEl.innerHTML = 'Status: <span class="dot on"></span> ' + TT('tersambung','Tersambung') + ' • ' + esc(KODE) + tierLbl + ' • Pesanan (2 hari): ' + db.orders.length + (navigator.onLine ? '' : ' • ' + TT('offline','OFFLINE'));
+if(skEl) skEl.innerHTML = 'Status: <span class="dot on"></span> ' + TT('tersambung','Tersambung') + ' • ' + esc(KODE) + tierLbl + ' • ' + TT('bos_pesanan_2_hari','Pesanan (2 hari): ') + db.orders.length + (navigator.onLine ? '' : ' • ' + TT('offline','OFFLINE'));
 let luEl = document.getElementById('lastUpdate');
-if(luEl) luEl.innerText = 'Data per ' + formatWaktuBos(snapshotAtBos) + ' • Menu v' + versiMenuBos;
+if(luEl) luEl.innerText = TT('bos_data_per','Data per') + ' ' + formatWaktuBos(snapshotAtBos) + ' • ' + TT('menu_v_label','Menu v') + versiMenuBos;
 renderCacheStatusBos();
 if(window.simpanCacheMenu) window.simpanCacheMenu(db.menus, db.mejas, { versi_menu: versiMenuBos, kode: KODE });
 try{ localStorage.setItem('km_cache_bos_' + KODE, JSON.stringify({ ...db, at: snapshotAtBos, versi_menu: versiMenuBos, cachedAt: snapshotAtBos })); }catch(e){}
@@ -1056,9 +1056,9 @@ if(cache && cache.menus){
   db = cache;
   if(cache.versi_menu) versiMenuBos = Number(cache.versi_menu) || versiMenuBos;
   if(cache.at || cache.cachedAt) snapshotAtBos = Number(cache.at || cache.cachedAt) || snapshotAtBos;
-  if(skErr) skErr.innerHTML = 'Status: <span class="dot"></span> ' + TT('offline','OFFLINE') + ' - data per ' + esc(formatWaktuBos(snapshotAtBos)) + ' (baca saja) • ' + esc(KODE);
+  if(skErr) skErr.innerHTML = 'Status: <span class="dot"></span> ' + TT('offline','OFFLINE') + ' - ' + TT('bos_data_per','Data per') + ' ' + esc(formatWaktuBos(snapshotAtBos)) + TT('bos_baca_saja',' (baca saja)') + ' • ' + esc(KODE);
   let luErr = document.getElementById('lastUpdate');
-  if(luErr) luErr.innerText = 'Data per ' + formatWaktuBos(snapshotAtBos) + ' • Menu v' + versiMenuBos;
+  if(luErr) luErr.innerText = TT('bos_data_per','Data per') + ' ' + formatWaktuBos(snapshotAtBos) + ' • ' + TT('menu_v_label','Menu v') + versiMenuBos;
   renderCacheStatusBos();
   updateCekOtomatis();
   if(cb) cb();
@@ -1278,7 +1278,7 @@ if(sampai > Date.now()){
 let sisa = Math.ceil((sampai - Date.now()) / 1000);
 let m = Math.floor(sisa / 60), d = sisa % 60;
 let el = document.getElementById('pinError');
-if(el) el.innerText = 'Terkunci. Coba lagi ' + (m > 0 ? m + ' menit ' : '') + d + ' detik.';
+if(el) el.innerText = TT('bos_pin_terkunci_coba','Terkunci. Coba lagi ') + (m > 0 ? m + ' ' + TT('bos_menit_lbl','menit') + ' ' : '') + d + ' ' + TT('detik','detik') + '.';
 let btn = document.getElementById('btnBukaBos');
 if(btn) btn.disabled = true;
 setTimeout(cekKunciPin, 1000);
@@ -1341,7 +1341,7 @@ try{
       await tulisLog('PIN_BOS_BARU', 'PIN BOS dibuat pertama kali', '', '');
       return;
     }catch(e2){
-      if(errEl) errEl.innerText = 'Gagal simpan PIN: ' + e2.message;
+      if(errEl) errEl.innerText = TT('bos_gagal_simpan_pin','Gagal simpan PIN: ') + e2.message;
       return;
     }
   }
@@ -5590,31 +5590,31 @@ document.getElementById('orderSemalam').innerText = orderKem + ' Order';
 document.getElementById('omsetBulanIni').innerText = FM(omsetBulan);
 document.getElementById('omsetBulanLalu').innerText = FM(omsetBulanLalu);
 let diffB = omsetBulan - omsetBulanLalu;
-document.getElementById('bandingBulan').innerText = omsetBulanLalu === 0 ? 'Bulan lalu ' + FM(0) : (diffB >= 0 ? 'Naik ' + FM(diffB) : 'Turun ' + FM(Math.abs(diffB)));
-document.getElementById('omsetTotal').innerText = 'Total semua: ' + FM(omsetTotal);
-document.getElementById('infoBatal').innerText = 'Batal: ' + batalHari;
+document.getElementById('bandingBulan').innerText = omsetBulanLalu === 0 ? TT('bos_bulan_lalu_lbl','Bulan lalu') + ' ' + FM(0) : (diffB >= 0 ? TT('bos_naik_lbl','Naik') + ' ' + FM(diffB) : TT('bos_turun_lbl','Turun') + ' ' + FM(Math.abs(diffB)));
+document.getElementById('omsetTotal').innerText = TT('bos_total_semua_lbl','Total semua') + ': ' + FM(omsetTotal);
+document.getElementById('infoBatal').innerText = TT('bos_batal_lbl','Batal') + ': ' + batalHari;
 document.getElementById('orderBelum').innerText = belum.length;
 renderPerluTindakanBos(belum.length);
 document.getElementById('modalHariIni').innerText = FM(modalHari);
 document.getElementById('untungHariIni').innerText = FM(untungHari);
-document.getElementById('persenUntung').innerText = 'Untung ' + persen + '%';
+document.getElementById('persenUntung').innerText = TT('bos_untung_pct_lbl','Untung') + ' ' + persen + '%';
 document.getElementById('totalPorsi').innerText = totalPorsi;
 document.getElementById('rataOrder').innerText = FM(rata);
-document.getElementById('totalItemInfo').innerText = totalPorsi + ' porsi / ' + orderHari + ' pesanan';
+document.getElementById('totalItemInfo').innerText = totalPorsi + ' ' + TT('bos_porsi_lbl','porsi') + ' / ' + orderHari + ' ' + TT('bos_pesanan_lbl','pesanan');
 document.getElementById('biayaInfo').innerText = TT('biaya_total_lbl','Total Biaya') + ': ' + FM(totalBiaya);
 document.getElementById('untungBersihInfo').innerText = TT('untung_bersih','Laba Bersih') + ': ' + FM(untungBersih);
 document.getElementById('untungBersihBox').innerText = FM(untungBersih);
 document.getElementById('biayaBox').innerText = TT('biaya','Biaya') + ' ' + FM(totalBiaya);
 let mejaTop = Object.entries(hitungMeja).sort((a, b) => b[1] - a[1])[0];
-document.getElementById('mejaRamai').innerText = 'Meja ramai: ' + (mejaTop ? mejaTop[0] : '-');
+document.getElementById('mejaRamai').innerText = TT('bos_meja_ramai_lbl','Meja ramai') + ': ' + (mejaTop ? mejaTop[0] : '-');
 let diff = omsetHari - omsetKem;
-document.getElementById('bandingHari').innerText = omsetKem === 0 ? 'Banding: Sehari sebelumnya ' + FM(0) : (diff >= 0 ? 'Naik ' + FM(diff) : 'Turun ' + FM(Math.abs(diff)));
+document.getElementById('bandingHari').innerText = omsetKem === 0 ? TT('bos_banding_sehari_lbl','Banding: Sehari sebelumnya') + ' ' + FM(0) : (diff >= 0 ? TT('bos_naik_lbl','Naik') + ' ' + FM(diff) : TT('bos_turun_lbl','Turun') + ' ' + FM(Math.abs(diff)));
 let target = toAngka(localStorage.getItem('target_' + KODE + '_' + (tanggalDipilih || tanggalJakartaHariIni(0))) || '0');
 setVal('inputTarget', target || '');
 let pctT = target > 0 ? Math.min(100, Math.round((omsetHari / target) * 100)) : 0;
-let elTargetInfo = document.getElementById('targetInfo'); if(elTargetInfo) elTargetInfo.innerText = target > 0 ? 'Target: ' + FM(target) + ' • ' + pctT + '%' : 'Target: Belum diisi';
+let elTargetInfo = document.getElementById('targetInfo'); if(elTargetInfo) elTargetInfo.innerText = target > 0 ? TT('bos_target_lbl','Target') + ': ' + FM(target) + ' • ' + pctT + '%' : TT('bos_target_belum_diisi','Target: Belum diisi');
 let elTargetBar = document.getElementById('targetBar'); if(elTargetBar) elTargetBar.style.width = pctT + '%';
-let elTargetSisa = document.getElementById('targetSisa'); if(elTargetSisa) elTargetSisa.innerText = target > 0 ? (omsetHari >= target ? 'Tercapai!' : 'Kurang ' + FM(target - omsetHari)) : 'Isi target dulu.';
+let elTargetSisa = document.getElementById('targetSisa'); if(elTargetSisa) elTargetSisa.innerText = target > 0 ? (omsetHari >= target ? TT('bos_target_tercapai','Tercapai!') : TT('bos_target_kurang','Kurang') + ' ' + FM(target - omsetHari)) : TT('bos_isi_target_dulu','Isi target dulu.');
 let tglAktif = tanggalDipilih || tanggalJakartaHariIni(0);
 let kKey = 'harian_' + KODE + '_' + tglAktif;
 let kasAwal = toAngka(localStorage.getItem('kasAwal_' + kKey) || '0'); let kasFisikRaw = localStorage.getItem('kasFisik_' + kKey); let kasFisik = kasFisikRaw === null ? '' : toAngka(kasFisikRaw);
@@ -5622,12 +5622,12 @@ let shiftText = '';
 try{
 let sh = JSON.parse(localStorage.getItem('km_shift_' + KODE + '_' + tglAktif) || 'null');
 if(sh && (sh.kasAwal || sh.kasFisik)){
-shiftText = ' • Shift Kasir (' + (sh.kasir || '-') + '): Awal ' + FM(sh.kasAwal || 0) + ', Fisik ' + FM(sh.kasFisik || 0);
+shiftText = ' • ' + TT('bos_shift_kasir_lbl','Shift Kasir') + ' (' + (sh.kasir || '-') + '): ' + TT('bos_awal_lbl','Awal') + ' ' + FM(sh.kasAwal || 0) + ', ' + TT('bos_fisik_lbl','Fisik') + ' ' + FM(sh.kasFisik || 0);
 }
 }catch(e){}
 setVal('inputKasAwal', kasAwal || ''); setVal('inputKasFisik', kasFisikRaw === null ? '' : kasFisik);
 let tunaiHari = hitungBayar['Tunai'] || 0; let harusnya = kasAwal + tunaiHari;
-let elKasInfo = document.getElementById('kasInfo'); if(elKasInfo) elKasInfo.innerText = 'Kas Awal ' + FM(kasAwal) + ' • Tunai ' + FM(tunaiHari) + ' • Harusnya ' + FM(harusnya) + ' • Selisih: ' + (kasFisikRaw === null ? '-' : FM(kasFisik - harusnya)) + shiftText;
+let elKasInfo = document.getElementById('kasInfo'); if(elKasInfo) elKasInfo.innerText = TT('bos_kas_awal_lbl','Kas Awal') + ' ' + FM(kasAwal) + ' • ' + TT('bos_tunai_lbl','Tunai') + ' ' + FM(tunaiHari) + ' • ' + TT('bos_harusnya_lbl','Harusnya') + ' ' + FM(harusnya) + ' • ' + TT('bos_selisih_lbl','Selisih') + ': ' + (kasFisikRaw === null ? '-' : FM(kasFisik - harusnya)) + shiftText;
 let waSaved = localStorage.getItem('wa_bos_' + KODE) || ''; if(waSaved) setVal('inputWaBos', waSaved);
 let bayarEntries = Object.entries(hitungBayar).sort((a, b) => b[1] - a[1]); let maxBayar = bayarEntries.length ? Math.max(bayarEntries[0][1], 1) : 1;
 document.getElementById('bayarList').innerHTML = bayarEntries.length ? bayarEntries.map(([n, v]) => { let p = Math.max(0, Math.min(100, Math.round((v / maxBayar) * 100))); return `<div class="bar-row"><span>${esc(n)}</span><div class="bar-bg"><div class="bar-fill" style="width:${p}%"></div></div><b>${FM(v)}</b></div>`; }).join('') : '<div class="riwayat-lipat-kosong muted">' + esc(TT('kosong_bayar_list','Belum ada transaksi bayar pada periode ini.')) + '</div>';

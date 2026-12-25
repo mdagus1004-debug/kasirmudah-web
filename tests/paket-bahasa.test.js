@@ -27,13 +27,13 @@ function findForbidden(dict, words) {
   return hits;
 }
 
-test('1. Paritas jumlah kunci tiga kamus tetap 1984 dan istilah terkunci tetap utuh', () => {
+test('1. Paritas jumlah kunci tiga kamus tetap 2131 dan istilah terkunci tetap utuh', () => {
   const idKeys = Object.keys(id).sort();
   const msKeys = Object.keys(ms).sort();
   const enKeys = Object.keys(en).sort();
-  assert.equal(idKeys.length, 1984);
-  assert.equal(msKeys.length, 1984);
-  assert.equal(enKeys.length, 1984);
+  assert.equal(idKeys.length, 2131);
+  assert.equal(msKeys.length, 2131);
+  assert.equal(enKeys.length, 2131);
   assert.deepEqual(idKeys, msKeys);
   assert.deepEqual(idKeys, enKeys);
 
@@ -49,7 +49,7 @@ test('1. Paritas jumlah kunci tiga kamus tetap 1984 dan istilah terkunci tetap u
 });
 
 test('2. Kamus MY bebas kata Indonesia/asing terlarang dan (Supplier)', () => {
-  const forbidden = ['rincian', 'saran', 'satuan', 'struk', 'kasir', 'paket', 'grafik', 'order', 'supplier', 'hapus', 'perpanjang', 'memperpanjang', 'riwayat', 'dulu', 'cocok', 'penjualan', 'kurir'];
+  const forbidden = ['rincian', 'saran', 'satuan', 'struk', 'kasir', 'paket', 'grafik', 'order', 'supplier', 'hapus', 'perpanjang', 'memperpanjang', 'riwayat', 'dulu', 'cocok', 'penjualan', 'kurir', 'fitur', 'kelola', 'jatuh tempo', 'beda', 'dipakai', 'dinamis', 'minus', 'bakul', 'kakitangan', 'sejarah', 'ditandai'];
   const hits = findForbidden(ms, forbidden);
   assert.deepEqual(hits, [], `Kata terlarang ditemukan di MY:\n${hits.join('\n')}`);
   assert.equal(ms.sup_judul, 'Pembekal');
@@ -60,7 +60,7 @@ test('2. Kamus MY bebas kata Indonesia/asing terlarang dan (Supplier)', () => {
 });
 
 test('3. Kamus ID bebas kata Melayu/tidak baku terlarang dan mempertahankan hutang serta kata terkunci', () => {
-  const forbidden = ['resit', 'komisen', 'diskaun', 'minit', 'supplier', 'order', 'omset', 'bikin', 'dobel', 'nampak', 'pakem', 'semak', 'hidangan', 'fizikal', 'pengesahan', 'sambungan'];
+  const forbidden = ['resit', 'komisen', 'diskaun', 'minit', 'supplier', 'order', 'omset', 'bikin', 'dobel', 'nampak', 'pakem', 'semak', 'hidangan', 'fizikal', 'pengesahan', 'sambungan', 'semakan', 'diluluskan', 'rujukan', 'saya buat', 'terbuat'];
   const hits = findForbidden(id, forbidden);
   assert.deepEqual(hits, [], `Kata terlarang ditemukan di ID:\n${hits.join('\n')}`);
   assert.equal(id.sup_judul, 'Pemasok');
@@ -77,21 +77,24 @@ test('4. Kamus EN memakai ejaan UK (catalogue, licence kata benda, summarise, un
   const catalogHits = [];
   const licenseNounHits = [];
   const usOtherHits = [];
+  const enForbidden = ['recap', 'store'];
   for (const [k, v] of Object.entries(en)) {
     const s = String(v || '');
     if (/\bcatalog\b/i.test(s)) catalogHits.push(`${k}: ${s}`);
     if (/\blicense\b/i.test(s)) licenseNounHits.push(`${k}: ${s}`);
     if (/\b(summarize|summarized|unrecognized|liter)\b/i.test(s)) usOtherHits.push(`${k}: ${s}`);
   }
+  const enWordHits = findForbidden(en, enForbidden);
   assert.deepEqual(catalogHits, [], `EN masih ada catalog tanpa ue:\n${catalogHits.join('\n')}`);
   assert.deepEqual(licenseNounHits, [], `EN masih ada license kata benda:\n${licenseNounHits.join('\n')}`);
   assert.deepEqual(usOtherHits, [], `EN masih ada ejaan US:\n${usOtherHits.join('\n')}`);
+  assert.deepEqual(enWordHits, [], `EN masih ada kata terlarang (recap/store):\n${enWordHits.join('\n')}`);
   assert.equal(en.verifikasi_masuk, 'Verify & Log In');
   assert.equal(en.bos_pin_reset_ok, 'New PIN saved. Please log in with the new PIN.');
   assert.equal(en.masuk_kasir, 'Cashier Login');
 });
 
-test('5. Fallback HTML/JS bersih dari istilah campur negara dan cache sw.js kasirmudah-v64', () => {
+test('5. Fallback HTML/JS bersih dari istilah campur negara dan cache sw.js kasirmudah-v65', () => {
   const kasirHtml = fs.readFileSync('kasir.html', 'utf8');
   const bosHtml = fs.readFileSync('bos.html', 'utf8');
   const perpanjangHtml = fs.readFileSync('perpanjang.html', 'utf8');
@@ -114,7 +117,42 @@ test('5. Fallback HTML/JS bersih dari istilah campur negara dan cache sw.js kasi
   assert.ok(!bayarJs.includes('sedang disemak'));
   assert.ok(!bayarJs.includes('1 minit'));
   assert.ok(!bayarJs.includes('Sambungan bermasalah'));
-  assert.ok(swJs.includes("const CACHE = 'kasirmudah-v64';"));
+  assert.ok(swJs.includes("const CACHE = 'kasirmudah-v65';"));
+});
+
+test('6. Setiap kunci yang dipanggil T/TT/TB/TK di kode ada di ketiga kamus (kecuali prefix dinamis)', () => {
+  const rootFiles = fs.readdirSync('.').filter((f) => /\.(js|html)$/.test(f) && !/^lang-(id|ms|en)\.js$/.test(f) && f !== 'server.js' && f !== 'admin_perpanjang.html');
+  const dynamicPrefixes = ['hari_', 'einv_myinvois_st_', 'satuan_'];
+  const missing = [];
+  const seen = new Set();
+  const re = /(?<![A-Za-z0-9_$])(?:T|TT|TB|TK)\(\s*(['"])([a-z][a-z0-9_]*)\1/g;
+  for (const f of rootFiles) {
+    const src = fs.readFileSync(f, 'utf8');
+    let m;
+    while ((m = re.exec(src)) !== null) {
+      const k = m[2];
+      if (dynamicPrefixes.some((p) => k.startsWith(p))) continue;
+      const tag = `${f}:${k}`;
+      if (seen.has(tag)) continue;
+      seen.add(tag);
+      if (!(k in id) || !(k in ms) || !(k in en)) {
+        missing.push(`${f}: ${k} (id=${k in id}, ms=${k in ms}, en=${k in en})`);
+      }
+    }
+  }
+  assert.deepEqual(missing, [], `Kunci hilang dari kamus:\n${missing.join('\n')}`);
+});
+
+test('7. Placeholder {nama} di semua kunci sama persis di tiga kamus', () => {
+  const phs = (s) => (String(s || '').match(/\{[a-zA-Z0-9_]+\}/g) || []).sort().join(',');
+  const diffs = [];
+  for (const k of Object.keys(id)) {
+    const a = phs(id[k]);
+    const b = phs(ms[k]);
+    const c = phs(en[k]);
+    if (a !== b || a !== c) diffs.push(`${k}: id=[${a}] ms=[${b}] en=[${c}]`);
+  }
+  assert.deepEqual(diffs, [], `Placeholder berbeda:\n${diffs.join('\n')}`);
 });
 
 let failed = 0;

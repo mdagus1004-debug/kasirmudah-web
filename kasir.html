@@ -27,7 +27,7 @@
   </div>
   <div class="pos-header-right">
     <details class="pos-status-menu no-print" id="posStatusMenu">
-      <summary class="pos-live-ind pos-status-trigger" id="statusMenuTrigger" title="Info koneksi &amp; data">
+      <summary class="pos-live-ind pos-status-trigger" id="statusMenuTrigger" title="Info koneksi &amp; data" data-i18n-title="status_info_title">
         <span class="dot" id="statusDotHeader"></span>
         <span class="pos-status-lbl" id="statusHeaderLabel" data-i18n="menghubungkan">Menghubungkan...</span>
       </summary>
@@ -146,11 +146,11 @@
           <div id="pilihBayarArea"></div>
 
           <div class="sidebar-mini-tabs no-print" id="kasirSideTabs">
-            <button type="button" class="active" data-ks-tab="kasir" onclick="pilihTabSidebarKasir('kasir')">Kasir</button>
+            <button type="button" class="active" data-ks-tab="kasir" onclick="pilihTabSidebarKasir('kasir')" data-i18n="kasir">Kasir</button>
             <button type="button" data-ks-tab="qr" onclick="pilihTabSidebarKasir('qr')">QR</button>
-            <button type="button" data-ks-tab="loyalty" onclick="pilihTabSidebarKasir('loyalty')">Poin</button>
-            <button type="button" data-ks-tab="einvoice" onclick="pilihTabSidebarKasir('einvoice')">e-Inv</button>
-            <button type="button" data-ks-tab="jadwal" onclick="pilihTabSidebarKasir('jadwal')">Jadwal</button>
+            <button type="button" data-ks-tab="loyalty" onclick="pilihTabSidebarKasir('loyalty')" data-i18n="kasir_tab_poin">Poin</button>
+            <button type="button" data-ks-tab="einvoice" onclick="pilihTabSidebarKasir('einvoice')" data-i18n="kasir_tab_einv">e-Inv</button>
+            <button type="button" data-ks-tab="jadwal" onclick="pilihTabSidebarKasir('jadwal')" data-i18n="kasir_tab_jadwal">Jadwal</button>
           </div>
 
           <div class="kasir-side-panel" data-ks-panel="kasir">
@@ -201,9 +201,9 @@
               </label>
               <div id="kasirEinvoiceFields" class="hidden" style="margin-top:8px;display:none;flex-direction:column;gap:6px">
                 <input id="kasirEinvoiceNama" type="text" maxlength="120" data-i18n-ph="einv_pembeli_nama_ph" placeholder="Nama lengkap / perusahaan">
-                <input id="kasirEinvoiceTaxId" type="text" maxlength="40" placeholder="ID Pajak Pembeli (opsional)">
+                <input id="kasirEinvoiceTaxId" type="text" maxlength="40" data-i18n-ph="kasir_einv_tax_ph" placeholder="ID Pajak Pembeli (opsional)">
                 <input id="kasirEinvoiceAlamat" type="text" maxlength="250" data-i18n-ph="einv_pembeli_alamat_ph" placeholder="Alamat tagihan (opsional)">
-                <input id="kasirEinvoiceHp" type="tel" maxlength="30" placeholder="No. HP (opsional)">
+                <input id="kasirEinvoiceHp" type="tel" maxlength="30" data-i18n-ph="kasir_einv_hp_ph" placeholder="No. HP (opsional)">
               </div>
             </div>
           </div>
@@ -243,7 +243,7 @@
 <div id="modalMenuKasir" class="modal modal-sheet no-print" onclick="if(event.target===this)tutupMenuKasir()">
   <div class="modal-box" style="max-width:460px;text-align:left">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px">
-      <h3 style="margin:0;font-size:16px">Shift &amp; Bahasa</h3>
+      <h3 style="margin:0;font-size:16px" data-i18n="kasir_shift_bahasa_judul">Shift &amp; Bahasa</h3>
       <button type="button" class="btn-ghost btn-sm" onclick="tutupMenuKasir()" data-i18n="tutup">Tutup</button>
     </div>
     <div id="kasirShiftSection" style="padding-bottom:12px;border-bottom:1px solid var(--line-soft)">

@@ -33,7 +33,7 @@
   </div>
   <div class="pos-header-right">
     <details class="pos-status-menu no-print" id="posStatusMenu">
-      <summary class="pos-live-ind pos-status-trigger" id="statusMenuTrigger" title="Info koneksi &amp; data">
+      <summary class="pos-live-ind pos-status-trigger" id="statusMenuTrigger" title="Info koneksi &amp; data" data-i18n-title="status_info_title">
         <span class="dot" id="statusDotHeader"></span>
         <span class="pos-status-lbl" id="statusHeaderLabel" data-i18n="menghubungkan">Menghubungkan...</span>
       </summary>
@@ -75,7 +75,7 @@
   <div id="bannerPaket" class="banner-paket no-print"></div>
   <div id="bosContent" class="hidden">
     <div id="bosDashboard">
-      <div class="bos-subtabs no-print" role="tablist" aria-label="Sub-tab Dashboard">
+      <div class="bos-subtabs no-print" role="tablist" aria-label="Sub-tab Dashboard" data-i18n-aria-label="bos_aria_subtab_dashboard">
         <button type="button" class="active" id="dashTabBtnRingkasan" data-dash-btn="ringkasan" onclick="pilihDashTabBos('ringkasan')">Ringkasan</button>
         <button type="button" id="dashTabBtnLaporan" data-dash-btn="laporan" onclick="pilihDashTabBos('laporan')">Laporan</button>
         <button type="button" id="dashTabBtnKeuangan" data-dash-btn="keuangan" onclick="pilihDashTabBos('keuangan')">Keuangan</button>
@@ -315,7 +315,7 @@
             <h2 id="txtOrderBaru" data-i18n="order_terbaru">Pesanan Terbaru</h2>
             <div class="riwayat-lipat" id="riwayatBayarOrderWrap" data-limit="5">
               <div class="riwayat-lipat-bar" id="barCariOrderTerbaru" hidden>
-                <input type="search" class="riwayat-lipat-search" id="inCariOrderTerbaru" placeholder="Cari meja, no. nota, menu, atau metode bayar..." aria-label="Cari pesanan terbaru" oninput="cariOrderTerbaruBos(this.value)">
+                <input type="search" class="riwayat-lipat-search" id="inCariOrderTerbaru" placeholder="Cari meja, no. nota, menu, atau metode bayar..." data-i18n-ph="bos_ph_cari_order" aria-label="Cari pesanan terbaru" data-i18n-aria-label="bos_aria_cari_order" oninput="cariOrderTerbaruBos(this.value)">
                 <span class="riwayat-lipat-meta" id="metaOrderTerbaru"></span>
               </div>
               <div id="orderTerbaru" class="riwayat-lipat-list"></div>
@@ -370,7 +370,7 @@
             </div>
             <div class="riwayat-lipat" id="riwayatBayarBiayaWrap" data-limit="5">
               <div class="riwayat-lipat-bar" id="barCariBiayaBos" hidden>
-                <input type="search" class="riwayat-lipat-search" id="inCariBiayaBos" placeholder="Cari kategori, akun, tanggal, atau keterangan..." aria-label="Cari riwayat biaya" oninput="cariBiayaBos(this.value)">
+                <input type="search" class="riwayat-lipat-search" id="inCariBiayaBos" placeholder="Cari kategori, akun, tanggal, atau keterangan..." data-i18n-ph="bos_ph_cari_biaya" aria-label="Cari riwayat biaya" data-i18n-aria-label="bos_aria_cari_biaya" oninput="cariBiayaBos(this.value)">
                 <span class="riwayat-lipat-meta" id="metaBiayaBos"></span>
               </div>
               <div id="listBiayaBos" class="riwayat-lipat-list"></div>
@@ -445,7 +445,7 @@
               <small class="muted" style="display:block;font-weight:700;margin-bottom:4px" data-i18n="absen_riwayat_label">Riwayat Masuk / Pulang</small>
               <div class="riwayat-lipat" id="riwayatAbsenWrap" data-limit="5">
                 <div class="riwayat-lipat-bar" id="barCariRiwayatAbsen" hidden>
-                  <input type="search" class="riwayat-lipat-search" id="inCariRiwayatAbsen" placeholder="Cari nama staf, status, tanggal, atau catatan..." aria-label="Cari riwayat absensi" oninput="cariRiwayatAbsensiBos(this.value)">
+                  <input type="search" class="riwayat-lipat-search" id="inCariRiwayatAbsen" placeholder="Cari nama staf, status, tanggal, atau catatan..." data-i18n-ph="bos_ph_cari_absensi" aria-label="Cari riwayat absensi" data-i18n-aria-label="bos_aria_cari_absensi" oninput="cariRiwayatAbsensiBos(this.value)">
                   <span class="riwayat-lipat-meta" id="metaRiwayatAbsen"></span>
                 </div>
                 <div id="absensiRiwayatList" class="riwayat-lipat-list"></div>
@@ -488,8 +488,8 @@
             <div class="no-print" style="margin:8px 0;padding-top:8px;border-top:1px dashed var(--line-soft)">
               <div style="font-size:12px;font-weight:700;margin-bottom:6px" data-i18n="einv_tpl_judul">Ekspor CSV Templat Resmi (Rentang Tanggal)</div>
               <div class="row" style="gap:6px;flex-wrap:wrap">
-                <input type="date" id="einvoiceTglAwal" style="flex:1;min-width:130px" aria-label="Tanggal Awal">
-                <input type="date" id="einvoiceTglAkhir" style="flex:1;min-width:130px" aria-label="Tanggal Akhir">
+                <input type="date" id="einvoiceTglAwal" style="flex:1;min-width:130px" data-i18n-aria-label="bos_aria_tgl_awal" aria-label="Tanggal Awal">
+                <input type="date" id="einvoiceTglAkhir" style="flex:1;min-width:130px" data-i18n-aria-label="bos_aria_tgl_akhir" aria-label="Tanggal Akhir">
                 <button type="button" class="btn-primary bos-btn-34" id="btnEinvoiceTplCsv" style="padding:6px 12px;font-size:12.5px" onclick="unduhEinvoiceTemplateCsvBos(this)" data-i18n="einv_tpl_csv_btn">Unduh CSV Resmi</button>
               </div>
               <p class="muted" id="einvoiceTplInfo" style="margin:4px 0 0;font-size:11.5px" data-i18n="einv_tpl_hint">Kolom tanpa data dibiarkan kosong.</p>
@@ -503,7 +503,7 @@
               </div>
               <div class="riwayat-lipat" id="riwayatBayarEinvoiceWrap" data-limit="5">
                 <div class="riwayat-lipat-bar" id="barCariMyInvoisLog" hidden>
-                  <input type="search" class="riwayat-lipat-search" id="inCariMyInvoisLog" placeholder="Cari no. struk, status, UUID, atau pesan..." aria-label="Cari riwayat pengiriman e-Invoice" oninput="cariMyInvoisSubmissionsBos(this.value)">
+                  <input type="search" class="riwayat-lipat-search" id="inCariMyInvoisLog" placeholder="Cari no. struk, status, UUID, atau pesan..." data-i18n-ph="bos_ph_cari_einv" aria-label="Cari riwayat pengiriman e-Invoice" data-i18n-aria-label="bos_aria_cari_einv" oninput="cariMyInvoisSubmissionsBos(this.value)">
                   <span class="riwayat-lipat-meta" id="metaMyInvoisLog"></span>
                 </div>
                 <div id="myinvoisSubmissionsList" class="riwayat-lipat-list"></div>
@@ -816,7 +816,7 @@
         </div>
         <div class="riwayat-lipat" id="riwayatBayarPembelianWrap" data-limit="5" style="margin-top:10px">
           <div class="riwayat-lipat-bar" id="barCariPembelianBos" hidden>
-            <input type="search" class="riwayat-lipat-search" id="inCariPembelianBos" placeholder="Cari no. nota, pemasok, metode bayar, atau bahan..." aria-label="Cari riwayat pembelian bahan" oninput="cariPembelianBos(this.value)">
+            <input type="search" class="riwayat-lipat-search" id="inCariPembelianBos" data-i18n-ph="bos_ph_cari_pembelian" data-i18n-aria-label="bos_aria_cari_pembelian" placeholder="Cari no. nota, pemasok, metode bayar, atau bahan..." aria-label="Cari riwayat pembelian bahan" oninput="cariPembelianBos(this.value)">
             <span class="riwayat-lipat-meta" id="metaPembelianBos"></span>
           </div>
           <div id="listPembelianBos" class="riwayat-lipat-list"></div>
@@ -912,7 +912,7 @@
         <div id="movReportRingkasan" class="omset-grid hidden" style="margin:0 0 10px"></div>
         <div class="riwayat-lipat" id="riwayatStokSemuaWrap" data-limit="5">
           <div class="riwayat-lipat-bar" id="barCariRiwayatStokSemua" hidden>
-            <input type="search" class="riwayat-lipat-search" id="inCariRiwayatStokSemua" placeholder="Cari menu, bahan, atau jenis perubahan..." aria-label="Cari riwayat stok" oninput="cariRiwayatStokSemua(this.value)">
+            <input type="search" class="riwayat-lipat-search" id="inCariRiwayatStokSemua" data-i18n-ph="bos_ph_cari_stok" data-i18n-aria-label="bos_aria_cari_stok" placeholder="Cari menu, bahan, atau jenis perubahan..." aria-label="Cari riwayat stok" oninput="cariRiwayatStokSemua(this.value)">
             <span class="riwayat-lipat-meta" id="metaRiwayatStokSemua"></span>
           </div>
           <div id="listRiwayatStokSemua" class="riwayat-lipat-list"></div>
@@ -965,7 +965,7 @@
           <h3 style="margin:0 0 6px;font-size:13px;font-weight:700;color:var(--muted)" data-i18n="grow_saran_riwayat_judul">10 Keputusan Terakhir</h3>
           <div class="riwayat-lipat" id="riwayatGrowSaranWrap" data-limit="5">
             <div class="riwayat-lipat-bar" id="barCariGrowSaranRiwayat" hidden>
-              <input type="search" class="riwayat-lipat-search" id="inCariGrowSaranRiwayat" placeholder="Cari judul, nama, status, atau alasan..." aria-label="Cari riwayat keputusan saran Grow" oninput="cariRiwayatSaranGrow(this.value)">
+              <input type="search" class="riwayat-lipat-search" id="inCariGrowSaranRiwayat" placeholder="Cari judul, nama, status, atau alasan..." data-i18n-ph="bos_ph_cari_grow" aria-label="Cari riwayat keputusan saran Grow" data-i18n-aria-label="bos_aria_cari_grow" oninput="cariRiwayatSaranGrow(this.value)">
               <span class="riwayat-lipat-meta" id="metaGrowSaranRiwayat"></span>
             </div>
             <div id="growListSaranRiwayat" class="riwayat-lipat-list"></div>
@@ -1043,7 +1043,7 @@
         <p class="muted" data-i18n="laporan_tidak_hapus" style="margin:0 0 8px">Tidak bisa dihapus.</p>
         <div class="riwayat-lipat" id="riwayatLogWrap" data-limit="5">
           <div class="riwayat-lipat-bar" id="barCariLog" hidden>
-            <input type="search" class="riwayat-lipat-search" id="inCariLog" placeholder="Cari nama toko atau aksi..." aria-label="Cari log aktivitas" oninput="cariLogAktivitas(this.value)">
+            <input type="search" class="riwayat-lipat-search" id="inCariLog" data-i18n-ph="bos_ph_cari_log" data-i18n-aria-label="bos_aria_cari_log" placeholder="Cari nama toko atau aksi..." aria-label="Cari log aktivitas" oninput="cariLogAktivitas(this.value)">
             <span class="riwayat-lipat-meta" id="metaLogAktivitas"></span>
           </div>
           <div id="listLog" class="riwayat-lipat-list"></div>
@@ -1057,7 +1057,7 @@
 
     <div id="bosPengaturan" class="hidden">
       <div class="bos-settings-layout">
-        <nav class="bos-settings-nav no-print" aria-label="Bagian Pengaturan">
+        <nav class="bos-settings-nav no-print" aria-label="Bagian Pengaturan" data-i18n-aria-label="bos_aria_bagian_pengaturan">
           <button type="button" class="active" data-sg-nav="toko" onclick="pilihSettingBos('toko', false)">📖 <span>Katalog &amp; Toko</span></button>
           <button type="button" data-sg-nav="bahasa" onclick="pilihSettingBos('bahasa', false)">🌐 <span>Bahasa &amp; Mata Uang</span></button>
           <button type="button" data-sg-nav="pajak" onclick="pilihSettingBos('pajak', false)">🧾 <span>Pajak &amp; e-Invoice</span></button>
@@ -1077,22 +1077,22 @@
                 <button class="btn-lock" onclick="window.location.href='tambahan.html'" data-i18n="bos_link_tambah_addon">🔒 Tambah Kuota &amp; Add-on</button>
                 <a href="perpanjang.html" class="btn-ghost" style="display:flex;align-items:center;justify-content:center;width:100%;margin-top:8px;text-decoration:none;font-weight:700" data-i18n="bos_link_perpanjang">Perpanjang / Riwayat Bayaran</a>
                 <div id="boxPengaturanKatalog" style="display:none">
-                  <label data-i18n="nama_warung">Nama Toko</label><input id="inNamaWarung" placeholder="Warung Budi">
+                  <label data-i18n="nama_warung">Nama Toko</label><input id="inNamaWarung" placeholder="Warung Budi" data-i18n-ph="bos_ph_nama_warung_contoh">
                   <div class="row">
                     <div><label data-i18n="jam_buka">Jam Buka</label><input id="inJamBuka" placeholder="08:00 - 22:00"></div>
                     <div><label data-i18n="no_wa_warung">No WA Toko</label><input id="inNoWa" placeholder=""></div>
                   </div>
-                  <label data-i18n="banner_promo">Banner Promo</label><input id="inBanner" placeholder="Diskon 10% hari ini">
+                  <label data-i18n="banner_promo">Banner Promo</label><input id="inBanner" placeholder="Diskon 10% hari ini" data-i18n-ph="bos_ph_banner_promo_contoh">
                   <div class="row">
                     <div><label data-i18n="status_warung">Status Toko</label><select id="inStatusBuka"><option value="Buka" data-i18n="status_buka">Buka</option><option value="Tutup" data-i18n="status_tutup">Tutup</option></select></div>
                     <div><label data-i18n="self_order_label">QR Pesan Mandiri (Persetujuan Pelayan)</label><select id="inSelfOrder"><option value="1" data-i18n="self_order_on">Aktif (Pelanggan pesan via QR → Disetujui Pelayan)</option><option value="0" data-i18n="self_order_off">Nonaktif (Katalog lihat saja)</option></select></div>
                   </div>
-                  <label data-i18n="qr_bayar_upload">QR Bayar - Upload Gambar QR</label><input type="file" accept="image/*" onchange="uploadQrBayar(this)"><input id="inQrBayar" placeholder="URL QR Bayar" style="margin-top:8px">
+                  <label data-i18n="qr_bayar_upload">QR Bayar - Upload Gambar QR</label><input type="file" accept="image/*" onchange="uploadQrBayar(this)"><input id="inQrBayar" placeholder="URL QR Bayar" data-i18n-ph="bos_ph_url_qr_bayar" style="margin-top:8px">
                   <div class="row">
                     <div><label data-i18n="no_rekening">No Rekening</label><input id="inNoRek" placeholder="1234567890"></div>
                     <div><label data-i18n="nama_bank">Nama Bank</label><input id="inBank" placeholder=""></div>
                   </div>
-                  <label data-i18n="nama_pemilik_rek">Nama Pemilik Rekening</label><input id="inPemilik" placeholder="Budi">
+                  <label data-i18n="nama_pemilik_rek">Nama Pemilik Rekening</label><input id="inPemilik" placeholder="Budi" data-i18n-ph="bos_ph_nama_pemilik_rek_contoh">
                   <button class="btn-primary" id="btnSimpanKatalog" onclick="simpanPengaturanKatalog(this)" style="width:100%;margin-top:12px" data-i18n="simpan_pengaturan_katalog">Simpan Pengaturan Katalog</button>
                 </div>
               </div>
@@ -1384,7 +1384,7 @@
       <input id="inTambahJumlahStok" type="number" min="1" step="1" style="margin-top:8px" placeholder="10">
       <div id="stokSheetHargaBeliWrap" class="hidden">
         <label id="lblTambahHargaBeli" data-i18n="harga_beli_per_satuan">Harga beli per satuan bahan (opsional, contoh: per kilo / per liter)</label>
-        <input id="inTambahHargaBeli" type="text" inputmode="decimal" placeholder="0 / satuan">
+        <input id="inTambahHargaBeli" type="text" inputmode="decimal" placeholder="0 / satuan" data-i18n-ph="bos_ph_harga_beli_satuan">
       </div>
       <label data-i18n="pilih_sebab">Sebab</label>
       <select id="inTambahSebabPilih" onchange="toggleSebabLainStok('tambah')">
@@ -1436,7 +1436,7 @@
       </div>
       <div>
         <label id="lblBahanBaruHargaBeli" data-i18n="harga_beli_per_satuan">Harga beli per satuan (opsional, contoh: per kilo / per liter)</label>
-        <input id="inBahanBaruHargaBeli" type="text" inputmode="decimal" placeholder="0 / satuan">
+        <input id="inBahanBaruHargaBeli" type="text" inputmode="decimal" placeholder="0 / satuan" data-i18n-ph="bos_ph_harga_beli_satuan">
       </div>
     </div>
     <div style="margin-top:8px">
@@ -1892,7 +1892,7 @@
     <div id="mutSummaryBar" style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:10px;font-size:12.5px"></div>
     <div class="riwayat-lipat" id="riwayatBayarMutasiWrap" data-limit="5">
       <div class="riwayat-lipat-bar" id="barCariMutasiAkun" hidden>
-        <input type="search" class="riwayat-lipat-search" id="inCariMutasiAkun" placeholder="Cari jenis, arah, tanggal, atau keterangan..." aria-label="Cari mutasi akun" oninput="cariMutasiAkunBos(this.value)">
+        <input type="search" class="riwayat-lipat-search" id="inCariMutasiAkun" data-i18n-ph="bos_ph_cari_mutasi" data-i18n-aria-label="bos_aria_cari_mutasi" placeholder="Cari jenis, arah, tanggal, atau keterangan..." aria-label="Cari mutasi akun" oninput="cariMutasiAkunBos(this.value)">
         <span class="riwayat-lipat-meta" id="metaMutasiAkun"></span>
       </div>
       <div id="listMutasiAkunBos" class="riwayat-lipat-list"></div>

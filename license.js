@@ -504,14 +504,14 @@
       if(lis && lis.sampai_tanggal && lis.sampai_tanggal < window.tanggalLisensiHariIni(lis.kode_warung)){
         var tNorm = window.normalizeTierWarung(lis.tier, lis.kode_warung);
         if(tNorm === 'TRIAL'){
-          alert('Trial 14 hari habis sampai: ' + lis.sampai_tanggal);
+          alert((window.T ? window.T('lic_trial_habis_sampai', 'Trial 14 hari habis sampai: ') : 'Trial 14 hari habis sampai: ') + lis.sampai_tanggal);
         } else {
-          alert('Lisensi habis sampai: ' + lis.sampai_tanggal + '. Silakan perpanjang.');
+          alert((window.T ? window.T('lic_habis_sampai', 'Lisensi habis sampai: ') : 'Lisensi habis sampai: ') + lis.sampai_tanggal + (window.T ? window.T('lic_silakan_perpanjang', '. Silakan perpanjang.') : '. Silakan perpanjang.'));
         }
         location.href = 'perpanjang.html';
         return null;
       }
-      alert('Kode tidak valid / tidak aktif: ' + kode);
+      alert((window.T ? window.T('lic_kode_tidak_valid', 'Kode tidak valid / tidak aktif: ') : 'Kode tidak valid / tidak aktif: ') + kode);
       location.href = 'masuk.html';
       return null;
     }

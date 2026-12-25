@@ -58,7 +58,7 @@ test('1. Label cara stok tiga bahasa persis sesuai keputusan pemilik', () => {
   assert.strictEqual(en.kira_porsi, 'Count servings');
   assert.strictEqual(en.kira_resep, 'Count ingredients');
   assert.strictEqual(en.stok_tab_porsi, 'Ready Servings');
-  assert.strictEqual(en.stok_tidak_hitung_judul, 'Not Counted Menus');
+  assert.strictEqual(en.stok_tidak_hitung_judul, 'Not Counted Menu Items');
 });
 
 test('2. Kamus MY bebas kata porsi & kamus EN bebas kata portion', () => {
@@ -94,14 +94,14 @@ test('4. Paritas jumlah kunci 3 kamus tetap identik (1917 kunci)', () => {
   assert.ok(ms.rincian_tidak_untuk_porsi && id.rincian_tidak_untuk_porsi && en.rincian_tidak_untuk_porsi);
 });
 
-test('5. Nilai internal cara_stok tetap & versi cache sw.js naik ke kasirmudah-v64', () => {
+test('5. Nilai internal cara_stok tetap & versi cache sw.js naik ke kasirmudah-v65', () => {
   const bosHtml = read('bos.html');
   assert.ok(bosHtml.includes('id="inMenuCaraTidak" value="tidak"'), 'nilai internal tidak tetap');
   assert.ok(bosHtml.includes('id="inMenuCaraPorsi" value="porsi"'), 'nilai internal porsi tetap');
   assert.ok(bosHtml.includes('id="inMenuCaraResep" value="resep"'), 'nilai internal resep tetap');
 
   const sw = read('sw.js');
-  assert.ok(sw.includes("const CACHE = 'kasirmudah-v64';"), 'sw.js wajib kasirmudah-v64');
+  assert.ok(sw.includes("const CACHE = 'kasirmudah-v65';"), 'sw.js wajib kasirmudah-v65');
 });
 
 console.log(`\nHASIL paket-f-istilah-cara-stok: ${passed}/${passed + failed} lulus`);

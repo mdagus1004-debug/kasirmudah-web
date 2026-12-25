@@ -383,15 +383,15 @@
 
     var text = doc.createElement('span');
     text.className = 'km-upd-text';
-    text.textContent = 'Versi baru tersedia';
+    text.textContent = (root && typeof root.T === 'function' ? root.T('upd_versi_baru', 'Versi baru tersedia') : 'Versi baru tersedia');
 
     var btnReload = doc.createElement('button');
     btnReload.type = 'button';
     btnReload.className = 'km-upd-btn';
-    btnReload.textContent = 'Muat Ulang';
+    btnReload.textContent = (root && typeof root.T === 'function' ? root.T('upd_muat_ulang', 'Muat Ulang') : 'Muat Ulang');
     btnReload.addEventListener('click', function () {
       btnReload.disabled = true;
-      btnReload.textContent = 'Memuat ulang...';
+      btnReload.textContent = (root && typeof root.T === 'function' ? root.T('upd_memuat_ulang', 'Memuat ulang...') : 'Memuat ulang...');
       applyUpdate({ manual: true });
     });
 

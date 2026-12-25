@@ -1110,12 +1110,12 @@ function renderCampurBlockHtml(scope, key, rows, totalAkhir, idx){
     return `<div style="display:flex;gap:6px;align-items:center;margin-top:6px">`
       + `<select style="width:110px;min-height:36px;padding:4px 6px" onchange="setCampurRowMetode('${scope}','${keyArg}',${ri},this.value,${idxArg})">${mOpts}</select>`
       + `<input type="number" min="0" step="any" placeholder="0" value="${valAttr}" style="flex:1;min-height:36px;padding:4px 8px" oninput="setCampurRowAmount('${scope}','${keyArg}',${ri},this.value,${idxArg})">`
-      + `<button type="button" class="btn-ghost" style="min-height:36px;padding:4px 8px;font-size:11px;white-space:nowrap" onclick="isiSisaCampurRow('${scope}','${keyArg}',${ri},${idxArg})">Sisa</button>`
+      + `<button type="button" class="btn-ghost" style="min-height:36px;padding:4px 8px;font-size:11px;white-space:nowrap" onclick="isiSisaCampurRow('${scope}','${keyArg}',${ri},${idxArg})">${esc(TT('kasir_sisa_btn','Sisa'))}</button>`
       + delBtn
       + `</div>`;
   }).join('');
   return `<div style="margin-top:8px;padding:8px;border:1px solid var(--border,#e5e7eb);border-radius:10px">`
-    + `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px"><label style="margin:0;font-weight:700">Bayar Campur</label><button type="button" class="btn-ghost" style="min-height:30px;padding:3px 8px;font-size:11.5px" onclick="tambahCampurRow('${scope}','${keyArg}',${idxArg})">+ Baris</button></div>`
+    + `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px"><label style="margin:0;font-weight:700">${esc(TT('kasir_bayar_campur_lbl','Bayar Campur'))}</label><button type="button" class="btn-ghost" style="min-height:30px;padding:3px 8px;font-size:11.5px" onclick="tambahCampurRow('${scope}','${keyArg}',${idxArg})">${esc(TT('kasir_tambah_baris_btn','+ Baris'))}</button></div>`
     + rowsHtml
     + `<p id="${infoId}" class="num" style="font-weight:800;margin:8px 0 0">${formatCampurSisaHtml(cs)}</p>`
     + `</div>`;

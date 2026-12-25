@@ -105,12 +105,12 @@ function toggleEinvoiceFieldsByNegara(negara){
     }
     _setLblPh('lblEinvIdNpwp', 'einvIdNpwp', 'einv_id_npwp', 'NPWP Kedai', 'einv_id_npwp_ph', 'Contoh: 01.234.567.8-012.000');
     _setLblPh('lblEinvIdPkp', null, 'einv_id_pkp', 'Status PKP (Pengusaha Kena Pajak)');
-    if(cardSub) cardSub.textContent = 'Siap untuk e-Invoice manual (Coretax).';
-    if(rekapHint) rekapHint.textContent = 'CSV siap diunggah manual ke Coretax atau diberikan ke akuntan.';
-    if(tplInfo) tplInfo.textContent = 'Templat CSV resmi Coretax. Kolom tanpa data dibiarkan kosong.';
+    if(cardSub) cardSub.textContent = TT('einv_manual_coretax_sub', 'Siap untuk e-Invoice manual (Coretax).');
+    if(rekapHint) rekapHint.textContent = TT('einv_manual_coretax_csv_hint', 'CSV siap diunggah manual ke Coretax atau diberikan ke akuntan.');
+    if(tplInfo) tplInfo.textContent = TT('einv_manual_coretax_tpl_info', 'Templat CSV resmi Coretax. Kolom tanpa data dibiarkan kosong.');
     if(helpWrap && info.helpUrl){
       helpWrap.classList.remove('hidden');
-      helpWrap.innerHTML = `<a href="${escAttr(info.helpUrl)}" target="_blank" rel="noopener noreferrer" style="text-decoration:underline">${esc(info.helpTitle || ('Panduan ' + info.nama))}</a>`;
+      helpWrap.innerHTML = `<a href="${escAttr(info.helpUrl)}" target="_blank" rel="noopener noreferrer" style="text-decoration:underline">${esc(info.helpTitle || (TT('einv_panduan_prefix', 'Panduan ') + info.nama))}</a>`;
     }
   } else if(isMy){
     _removeOrClearEl(idEl);
@@ -140,12 +140,12 @@ function toggleEinvoiceFieldsByNegara(negara){
     if(sigNote && !sigNote.textContent.trim()){
       sigNote.textContent = TT('einv_myinvois_sig_note', 'Catatan v1.1: Tanda tangan digital dokumen X.509 (.p12/.pfx dari CA berlisensi Malaysia) belum tersedia di server ini. Pengiriman memakai struktur UBL 2.1 v1.0 tanpa tanda tangan palsu.');
     }
-    if(cardSub) cardSub.textContent = 'Siap untuk e-Invoice manual (MyInvois).';
-    if(rekapHint) rekapHint.textContent = 'CSV siap diunggah manual ke MyInvois atau diberikan ke akuntan.';
-    if(tplInfo) tplInfo.textContent = 'Templat CSV resmi MyInvois. Kolom tanpa data dibiarkan kosong.';
+    if(cardSub) cardSub.textContent = TT('einv_manual_myinvois_sub', 'Siap untuk e-Invoice manual (MyInvois).');
+    if(rekapHint) rekapHint.textContent = TT('einv_manual_myinvois_csv_hint', 'CSV siap diunggah manual ke MyInvois atau diberikan ke akuntan.');
+    if(tplInfo) tplInfo.textContent = TT('einv_manual_myinvois_tpl_info', 'Templat CSV resmi MyInvois. Kolom tanpa data dibiarkan kosong.');
     if(helpWrap && info.helpUrl){
       helpWrap.classList.remove('hidden');
-      helpWrap.innerHTML = `<a href="${escAttr(info.helpUrl)}" target="_blank" rel="noopener noreferrer" style="text-decoration:underline">${esc(info.helpTitle || ('Panduan ' + info.nama))}</a>`;
+      helpWrap.innerHTML = `<a href="${escAttr(info.helpUrl)}" target="_blank" rel="noopener noreferrer" style="text-decoration:underline">${esc(info.helpTitle || (TT('einv_panduan_prefix', 'Panduan ') + info.nama))}</a>`;
     }
   } else {
     if(myEl) myEl.classList.add('hidden');
