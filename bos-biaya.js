@@ -92,6 +92,24 @@ function tutupLipatBiayaBos(){
   _biayaBosExpanded = KMRiwayatLipat.tutup();
   renderBiayaListBos();
 }
+function _labelAlasanKerugianLR(alasan){
+  let a = String(alasan || '').trim().toLowerCase();
+  if(a === 'buang_pagi') return TT('alasan_buang_pagi', 'Buang sisa pagi');
+  if(a === 'basi') return TT('alasan_basi', 'Basi');
+  if(a === 'rusak') return TT('alasan_rusak', 'Rusak');
+  if(a === 'tumpah') return TT('alasan_tumpah', 'Tumpah');
+  if(a === 'makan staf') return TT('alasan_makan_staf', 'Makan staf');
+  return alasan || '-';
+}
+function toggleRincianKerugianLR(){
+  let body = document.getElementById('lrRincianKerugianBody');
+  let btn = document.getElementById('btnToggleRincianKerugianLR');
+  if(!body) return;
+  let open = body.classList.contains('hidden');
+  body.classList.toggle('hidden', !open);
+  if(btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  if(btn) btn.textContent = open ? TT('lap_lr_tutup_rincian_rugi', 'Tutup rincian') : TT('lap_lr_buka_rincian_rugi', 'Lihat rincian');
+}
 function renderLaporanLabaRugiBos(){
   let el = document.getElementById('laporanLabaRugiBody');
   if(!el) return;
@@ -105,6 +123,36 @@ function renderLaporanLabaRugiBos(){
   let katHtml = katList.length
     ? katList.map(k => `<div style="display:flex;justify-content:space-between;padding:3px 0 3px 10px;font-size:12.5px"><span>• ${esc(_labelKategoriBiaya(k.kode, k.nama))}</span><span class="mono">${esc(fmt(k.total))}</span></div>`).join('')
     : `<div class="riwayat-lipat-kosong muted" style="padding:2px 0 4px 10px;font-size:12px">${esc(TT('lap_lr_biaya_kosong', 'Tidak ada biaya pada periode ini.'))}</div>`;
+  let kBuang = Number(lr.kerugian_buang) || 0;
+  let kTumpah = Number(lr.kerugian_tumpah) || 0;
+  let kStaf = Number(lr.kerugian_makan_staf) || 0;
+  let kList = Array.isArray(lr.rincian_kerugian) ? lr.rincian_kerugian : [];
+  let kSectionHtml = '';
+  if(kBuang > 0 || kTumpah > 0 || kStaf > 0 || kList.length){
+    let kRows = [];
+    if(kBuang > 0){
+      kRows.push(`<div style="display:flex;justify-content:space-between;padding:3px 0 3px 10px;font-size:12.5px"><span>• ${esc(TT('lap_lr_kerugian_buang', 'Kerugian buang (basi / rusak)'))}</span><span class="mono text-danger">-${esc(fmt(kBuang))}</span></div>`);
+    }
+    if(kTumpah > 0){
+      kRows.push(`<div style="display:flex;justify-content:space-between;padding:3px 0 3px 10px;font-size:12.5px"><span>• ${esc(TT('lap_lr_kerugian_tumpah', 'Tumpah'))}</span><span class="mono text-danger">-${esc(fmt(kTumpah))}</span></div>`);
+    }
+    if(kStaf > 0){
+      kRows.push(`<div style="display:flex;justify-content:space-between;padding:3px 0 3px 10px;font-size:12.5px"><span>• ${esc(TT('lap_lr_kerugian_makan_staf', 'Makan staf'))}</span><span class="mono text-danger">-${esc(fmt(kStaf))}</span></div>`);
+    }
+    let detailHtml = kList.length ? `<div style="margin-top:4px;padding-left:10px">
+      <button type="button" class="btn-ghost bos-btn-26" id="btnToggleRincianKerugianLR" aria-expanded="false" style="padding:2px 8px;font-size:11.5px" onclick="toggleRincianKerugianLR()">${esc(TT('lap_lr_buka_rincian_rugi', 'Lihat rincian'))}</button>
+      <div id="lrRincianKerugianBody" class="hidden" style="margin-top:6px;border-left:2px solid var(--line-soft);padding-left:8px">
+        ${kList.map(it => {
+          let qtyLbl = (Number(it.jumlah) || 0) + (it.satuan ? ' ' + it.satuan : ' ' + TT('stok_porsi', 'porsi'));
+          return `<div style="display:flex;justify-content:space-between;gap:8px;padding:3px 0;font-size:11.5px;border-bottom:1px dashed var(--line-soft)">
+            <div style="min-width:0"><b>${esc(it.nama || '-')}</b> <span class="muted">(${esc(qtyLbl)})</span><br><small class="muted">${esc(it.tanggal || '')} • ${esc(_labelAlasanKerugianLR(it.alasan))}</small></div>
+            <span class="mono text-danger" style="flex-shrink:0">-${esc(fmt(it.nilai))}</span>
+          </div>`;
+        }).join('')}
+      </div>
+    </div>` : '';
+    kSectionHtml = `<div style="margin-top:6px;font-weight:700;font-size:12px" class="muted">${esc(TT('lap_lr_kerugian_judul', 'Kerugian Stok & Terbuang'))}</div>${kRows.join('')}${detailHtml}`;
+  }
   let bersihCls = Number(lr.laba_bersih) < 0 ? 'text-danger' : 'text-success';
   el.innerHTML = `
     <div style="font-size:13px">
@@ -114,8 +162,10 @@ function renderLaporanLabaRugiBos(){
       <div style="margin-top:6px;font-weight:700;font-size:12px" class="muted">${esc(TT('lap_lr_biaya_judul', 'Biaya per Kategori'))}</div>
       ${katHtml}
       <div style="display:flex;justify-content:space-between;padding:4px 0"><span>${esc(TT('lap_lr_total_biaya', 'Total Biaya'))}</span><span class="mono text-danger">-${esc(fmt(lr.total_biaya))}</span></div>
+      ${kSectionHtml}
       <div style="display:flex;justify-content:space-between;padding:8px 0 2px;border-top:2px solid var(--line-soft);font-size:14.5px"><b>${esc(TT('lap_lr_laba_bersih', 'Laba Bersih'))}</b><b class="mono ${bersihCls}">${esc(fmt(lr.laba_bersih))}</b></div>
       <p class="muted" style="margin:8px 0 0;font-size:11.5px">${esc(TT('lap_lr_nota_bahan', 'Beli bahan TIDAK masuk biaya di sini karena modal sudah dihitung dari snapshot saat menu terjual.'))}</p>
+      <p class="muted" style="margin:4px 0 0;font-size:11.5px">${esc(TT('lap_lr_nota_kerugian', 'Kerugian stok terbuang mengurangi laba bersih tanpa mengubah Arus Kas.'))}</p>
     </div>`;
 }
 function renderLaporanArusKasBos(){
@@ -339,4 +389,5 @@ if(typeof window !== 'undefined'){
   window.bukaModalBatalBiaya = bukaModalBatalBiaya;
   window.tutupModalBatalBiaya = tutupModalBatalBiaya;
   window.konfirmBatalBiayaBos = konfirmBatalBiayaBos;
+  window.toggleRincianKerugianLR = toggleRincianKerugianLR;
 }

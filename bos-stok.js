@@ -116,6 +116,9 @@ function renderBarisRiwayatStokHtml(rows, sertakanNamaMenu, sembunyiNamaBahan){
       titleHtml = `<b>${esc(r.nama_menu)}</b>`;
     }
     let sisaStr = formatAngkaStok(r.stok_sesudah) + sat;
+    let nilaiHtml = (r.nilai_uang_sen !== null && r.nilai_uang_sen !== undefined && Number.isFinite(Number(r.nilai_uang_sen)))
+      ? `<br><small class="muted num-mono">${esc(TT('nilai_rugi_lbl', 'Nilai'))}: ${esc(typeof FM === 'function' ? FM(Number(r.nilai_uang_sen) / 100) : (Number(r.nilai_uang_sen) / 100).toFixed(2))}</small>`
+      : '';
     return `<div class="stok-hist-row riwayat-lipat-item">
       <div style="min-width:0;flex:1">
         <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
@@ -126,7 +129,7 @@ function renderBarisRiwayatStokHtml(rows, sertakanNamaMenu, sembunyiNamaBahan){
       </div>
       <div style="text-align:right;flex-shrink:0">
         <b class="num-mono ${qCls}">${esc(qStr)}</b><br>
-        <small class="muted num-mono">${esc(TT('stok_sisa_label', 'Sisa'))}: ${esc(sisaStr)}</small>
+        <small class="muted num-mono">${esc(TT('stok_sisa_label', 'Sisa'))}: ${esc(sisaStr)}</small>${nilaiHtml}
       </div>
     </div>`;
   }).join('');
@@ -368,6 +371,10 @@ function hitungMasalahStokBos(){
     let s = Number(b.stok) || 0;
     let sat = String(b.satuan || '').trim();
     let resepList = getMenuResepUntukBahan(b);
+    let rawAmb = b.ambang_menipis;
+    let amb = (rawAmb !== null && rawAmb !== undefined && String(rawAmb).trim() !== '' && Number.isFinite(Number(rawAmb)) && Number(rawAmb) > 0)
+      ? Number(rawAmb)
+      : null;
     if(s < 0){
       bahanCount++;
       items.push({
@@ -387,6 +394,18 @@ function hitungMasalahStokBos(){
         id: b.id,
         nama: String(b.nama || ''),
         stok: s,
+        satuan: sat,
+        menuResep: resepList,
+      });
+    }else if(s > 0 && amb !== null && s <= amb){
+      bahanCount++;
+      items.push({
+        tipe: 'bahan_menipis',
+        tab: 'bahan',
+        id: b.id,
+        nama: String(b.nama || ''),
+        stok: s,
+        ambang: amb,
         satuan: sat,
         menuResep: resepList,
       });
@@ -473,6 +492,20 @@ function renderPerluTindakanStok(){
           <div class="stok-action-title">
             <span>${esc(it.nama)}</span>
             <span class="tag status-badge-err">${esc(TT('stok_habis', 'HABIS'))}</span>
+          </div>
+          <small class="stok-action-meta">${meta}</small>
+        </div>
+        <button type="button" class="btn-primary" onclick="bukaSheetTambahBahan('${esc(it.id)}')">${esc(TT('catat_pembelian_btn', 'Catat Pembelian'))}</button>
+      </div>`;
+    }
+    if(it.tipe === 'bahan_menipis'){
+      let satStr = it.satuan ? ' ' + labelSatuanLayar(it.satuan) : '';
+      let meta = esc(TT('stok_sisa_label', 'Sisa')) + ': <b>' + esc(formatAngkaStok(it.stok) + satStr) + '</b> · ' + esc(TT('ambang_menipis_info', 'Batas')) + ': ' + esc(formatAngkaStok(it.ambang) + satStr);
+      return `<div class="stok-action-row" data-tipe="bahan_menipis">
+        <div class="stok-action-info">
+          <div class="stok-action-title">
+            <span>${esc(it.nama)}</span>
+            <span class="tag status-badge-wait">${esc(TT('stok_status_menipis', 'MENIPIS'))}</span>
           </div>
           <small class="stok-action-meta">${meta}</small>
         </div>
@@ -707,13 +740,23 @@ function renderDaftarBahan(){
       listEl.innerHTML = filtered.map(b => {
         let isKosong = b.stok === null || b.stok === undefined || String(b.stok).trim() === '';
         let s = isKosong ? null : (Number(b.stok) || 0);
-        let cls = isKosong ? 'muted' : (s <= 0 ? 'is-habis' : 'is-aman');
+        let rawAmb = b.ambang_menipis;
+        let amb = (rawAmb !== null && rawAmb !== undefined && String(rawAmb).trim() !== '' && Number.isFinite(Number(rawAmb)) && Number(rawAmb) > 0)
+          ? Number(rawAmb)
+          : null;
+        let isMenipis = !isKosong && s > 0 && amb !== null && s <= amb;
+        let cls = isKosong ? 'muted' : (s <= 0 ? 'is-habis' : (isMenipis ? 'is-menipis' : 'is-aman'));
         let badge = isKosong
           ? ''
           : (s < 0
             ? `<span class="tag status-badge-err">${esc(TT('bahan_minus_tindak', 'PERLU DITINDAKLANJUTI'))}</span>`
-            : (s === 0 ? `<span class="tag status-badge-err">${esc(TT('stok_habis', 'HABIS'))}</span>` : ''));
+            : (s === 0
+              ? `<span class="tag status-badge-err">${esc(TT('stok_habis', 'HABIS'))}</span>`
+              : (isMenipis ? `<span class="tag status-badge-wait">${esc(TT('stok_status_menipis', 'MENIPIS'))}</span>` : '')));
         let sat = String(b.satuan || '').trim();
+        let ambHtml = amb !== null
+          ? `<small class="muted">• ${esc(TT('ambang_menipis_info', 'Batas'))}: ${esc(formatAngkaStok(amb))}${sat ? ' ' + esc(sat) : ''}</small>`
+          : '';
         let hargaHtml = '';
         if(b.harga_beli !== null && b.harga_beli !== undefined && b.harga_beli !== ''){
           let hbStr = typeof FM === 'function' ? FM(Number(b.harga_beli) || 0) : formatAngkaStok(b.harga_beli);
@@ -786,6 +829,7 @@ function renderDaftarBahan(){
                   ? `<span class="stok-bahan-kosong-pill">${esc(TT('bahan_stok_modal_saja', 'Modal saja'))}</span>${sat ? ` <small class="muted">(${esc(sat)})</small>` : ''}`
                   : `<b class="stok-qty-big ${cls}">${esc(formatAngkaStok(s))}</b>${sat ? ` <small class="muted">${esc(sat)}</small>` : ''}`}
                 ${hargaHtml}
+                ${ambHtml}
               </div>
               ${resepHtml}
             </div>
@@ -981,6 +1025,7 @@ function bukaSheetTambahStok(menuId){
   let wT = document.getElementById('stokSheetTambahWrap'); if(wT) wT.classList.remove('hidden');
   let wA = document.getElementById('stokSheetAturWrap'); if(wA) wA.classList.add('hidden');
   let wH = document.getElementById('stokSheetHargaBeliWrap'); if(wH) wH.classList.add('hidden');
+  let wAmb = document.getElementById('stokSheetAmbangWrap'); if(wAmb) wAmb.classList.add('hidden');
   setQuickButtonsStok([5, 10, 20]);
   let jInp = document.getElementById('inTambahJumlahStok');
   if(jInp){ jInp.step = '1'; jInp.min = '1'; jInp.value = '10'; jInp.placeholder = '10'; }
@@ -1006,6 +1051,7 @@ function bukaSheetAturStok(menuId){
   let wT = document.getElementById('stokSheetTambahWrap'); if(wT) wT.classList.add('hidden');
   let wA = document.getElementById('stokSheetAturWrap'); if(wA) wA.classList.remove('hidden');
   let wH = document.getElementById('stokSheetHargaBeliWrap'); if(wH) wH.classList.add('hidden');
+  let wAmb = document.getElementById('stokSheetAmbangWrap'); if(wAmb) wAmb.classList.add('hidden');
   let sInp = document.getElementById('inAturStokBaru');
   if(sInp){ sInp.step = '1'; sInp.min = '0'; sInp.value = String(Math.max(0, curStok)); }
   let sel = document.getElementById('inAturSebabPilih'); if(sel) sel.value = 'koreksi';
@@ -1028,6 +1074,9 @@ function bukaSheetTambahBahan(bahanId){
   let wT = document.getElementById('stokSheetTambahWrap'); if(wT) wT.classList.remove('hidden');
   let wA = document.getElementById('stokSheetAturWrap'); if(wA) wA.classList.add('hidden');
   let wH = document.getElementById('stokSheetHargaBeliWrap'); if(wH) wH.classList.remove('hidden');
+  let wAmb = document.getElementById('stokSheetAmbangWrap'); if(wAmb) wAmb.classList.remove('hidden');
+  let ambInp = document.getElementById('inTambahAmbang');
+  if(ambInp) ambInp.value = (b.ambang_menipis !== null && b.ambang_menipis !== undefined && Number(b.ambang_menipis) > 0) ? formatAngkaStok(b.ambang_menipis) : '';
   let lblHb = document.getElementById('lblTambahHargaBeli');
   if(lblHb){
     let satLbl = sat ? labelSatuanLayar(sat) : TT('satuan_umum', 'satuan');
@@ -1061,6 +1110,9 @@ function bukaSheetAturBahan(bahanId){
   let wT = document.getElementById('stokSheetTambahWrap'); if(wT) wT.classList.add('hidden');
   let wA = document.getElementById('stokSheetAturWrap'); if(wA) wA.classList.remove('hidden');
   let wH = document.getElementById('stokSheetHargaBeliWrap'); if(wH) wH.classList.add('hidden');
+  let wAmb = document.getElementById('stokSheetAmbangWrap'); if(wAmb) wAmb.classList.remove('hidden');
+  let ambInp = document.getElementById('inTambahAmbang');
+  if(ambInp) ambInp.value = (b.ambang_menipis !== null && b.ambang_menipis !== undefined && Number(b.ambang_menipis) > 0) ? formatAngkaStok(b.ambang_menipis) : '';
   let sInp = document.getElementById('inAturStokBaru');
   if(sInp){ sInp.step = 'any'; sInp.min = '0'; sInp.value = isKosong ? '' : formatAngkaStok(curStok); }
   let sel = document.getElementById('inAturSebabPilih'); if(sel) sel.value = 'koreksi';
@@ -1178,6 +1230,20 @@ async function simpanSheetStok(btnEl){
         }
         payload.harga_beli = hbNum;
       }
+      let ambElT = document.getElementById('inTambahAmbang');
+      if(ambElT){
+        let rawAmbT = (ambElT.value || '').trim();
+        if(rawAmbT === ''){
+          payload.ambang_menipis = null;
+        }else{
+          let ambNumT = Number(rawAmbT);
+          if(!Number.isFinite(ambNumT) || ambNumT < 0){
+            if(errEl) errEl.textContent = TT('ambang_menipis_tidak_valid', 'Batas menipis harus angka >= 0.');
+            return;
+          }
+          payload.ambang_menipis = ambNumT;
+        }
+      }
     }else if(!rawJ || !Number.isFinite(jNum) || jNum <= 0 || Math.floor(jNum) !== jNum){
       if(errEl) errEl.textContent = TT('stok_jumlah_wajib_pos', 'Jumlah tambah harus lebih dari 0.');
       return;
@@ -1203,6 +1269,20 @@ async function simpanSheetStok(btnEl){
       if(rawS === '' || !Number.isFinite(sNum) || sNum < 0){
         if(errEl) errEl.textContent = TT('bahan_stok_tidak_negatif', 'Stok bahan tidak boleh negatif.');
         return;
+      }
+      let ambElA = document.getElementById('inTambahAmbang');
+      if(ambElA){
+        let rawAmbA = (ambElA.value || '').trim();
+        if(rawAmbA === ''){
+          payload.ambang_menipis = null;
+        }else{
+          let ambNumA = Number(rawAmbA);
+          if(!Number.isFinite(ambNumA) || ambNumA < 0){
+            if(errEl) errEl.textContent = TT('ambang_menipis_tidak_valid', 'Batas menipis harus angka >= 0.');
+            return;
+          }
+          payload.ambang_menipis = ambNumA;
+        }
       }
     }else if(rawS === '' || !Number.isFinite(sNum) || sNum < 0 || Math.floor(sNum) !== sNum){
       if(errEl) errEl.textContent = TT('stok_baru_tidak_negatif', 'Stok baru tidak boleh negatif.');
@@ -1272,18 +1352,18 @@ function updateLabelHargaBahanBaru(){
   let sat = normalisasiSatuanLayar(sInp ? sInp.value : '');
   if(lbl){
     lbl.textContent = sat
-      ? ('Harga beli per ' + labelSatuanLayar(sat) + ' (opsional)')
-      : 'Harga beli per satuan (opsional, contoh: per kilo / per liter)';
+      ? TT('bahan_harga_beli_per_hint', 'Harga beli per {s} (opsional, untuk hitung modal resep)').replace('{s}', labelSatuanLayar(sat))
+      : TT('harga_beli_per_satuan', 'Harga beli per satuan (opsional, contoh: per kilo / per liter)');
   }
   if(hInp){
-    hInp.placeholder = sat ? ('0 / ' + labelSatuanLayar(sat)) : '0 / satuan';
+    hInp.placeholder = sat ? ('0 / ' + labelSatuanLayar(sat)) : ('0 / ' + TT('satuan_umum', 'satuan'));
   }
 }
 async function ubahHargaBahanBos(bahanId, btnEl){
   let b = stokBahanRows.find(x => x.id === bahanId);
   if(!b) return;
   let sat = String(b.satuan || '').trim();
-  let satLbl = sat ? labelSatuanLayar(sat) : 'satuan';
+  let satLbl = sat ? labelSatuanLayar(sat) : TT('satuan_umum', 'satuan');
   let cur = (b.harga_beli !== null && b.harga_beli !== undefined && b.harga_beli !== '') ? formatAngkaStok(b.harga_beli) : '';
   let raw = prompt(TT('bos_prompt_harga_beli_a','Harga beli ') + b.nama + TT('bos_prompt_harga_beli_b',' per ') + satLbl + TT('bos_prompt_harga_beli_c',' (kosongkan untuk hapus harga):'), cur);
   if(raw === null) return;
@@ -1302,9 +1382,9 @@ async function ubahHargaBahanBos(bahanId, btnEl){
     await apiPost('/api/bahan/harga', { kode_warung: KODE, bahan_id: bahanId, harga_beli: hargaVal });
     await muatRuangStok();
     await loadAll(() => { renderRakit(); hitungOmset(); }, 'menus');
-    tampilFeedbackBos('success', 'Harga ' + b.nama + ' per ' + satLbl + ' diperbarui.');
+    tampilFeedbackBos('success', TT('harga_bahan_diperbarui', 'Harga {nama} per {s} diperbarui.').replace('{nama}', b.nama).replace('{s}', satLbl));
   }catch(e){
-    tanganiErrorBos(e, 'Gagal ubah harga bahan', btnEl);
+    tanganiErrorBos(e, TT('gagal_ubah_harga_bahan', 'Gagal ubah harga bahan'), btnEl);
   }finally{
     setBtnBusy(btnEl, false);
   }
@@ -1322,6 +1402,7 @@ function bukaSheetBahanBaru(){
   }
   let aInp = document.getElementById('inBahanBaruStokAwal'); if(aInp) aInp.value = '';
   let hInp = document.getElementById('inBahanBaruHargaBeli'); if(hInp) hInp.value = '';
+  let ambInp = document.getElementById('inBahanBaruAmbang'); if(ambInp) ambInp.value = '';
   let errEl = document.getElementById('bahanBaruErr'); if(errEl) errEl.textContent = '';
   updateLabelHargaBahanBaru();
   let modal = document.getElementById('modalBahanBaruBos'); if(modal) modal.classList.add('open');
@@ -1358,6 +1439,7 @@ async function simpanBahanBaru(btnEl){
     return;
   }
   let rawHb = (document.getElementById('inBahanBaruHargaBeli')?.value || '').trim();
+  let rawAmb = (document.getElementById('inBahanBaruAmbang')?.value ?? '').trim();
   let payload = { kode_warung: KODE, nama, satuan, stok_awal: stokAwal };
   if(rawHb !== ''){
     let hbNum = parseHargaInputBos(rawHb);
@@ -1366,6 +1448,14 @@ async function simpanBahanBaru(btnEl){
       return;
     }
     payload.harga_beli = hbNum;
+  }
+  if(rawAmb !== ''){
+    let ambNum = Number(rawAmb);
+    if(!Number.isFinite(ambNum) || ambNum < 0){
+      if(errEl) errEl.textContent = TT('ambang_menipis_tidak_valid', 'Batas menipis harus angka >= 0.');
+      return;
+    }
+    payload.ambang_menipis = ambNum;
   }
   setBtnBusy(btn, true, TT('memproses', 'Memproses...'));
   try{
@@ -1890,7 +1980,7 @@ async function simpanTukarCara(btnEl){
     let inAwal = document.getElementById('inTukarStokAwal');
     let raw = inAwal ? String(inAwal.value || '').trim() : '';
     if(raw === '' || isNaN(Number(raw)) || Number(raw) < 0 || Math.floor(Number(raw)) !== Number(raw)){
-      if(errEl) errEl.textContent = TT('stok_porsi_awal', 'Stok porsi awal') + ' wajib bilangan bulat >= 0.';
+      if(errEl) errEl.textContent = TT('stok_porsi_awal_bulat_err', 'Stok porsi awal wajib bilangan bulat >= 0.');
       return;
     }
     payload.stok_awal = Math.floor(Number(raw));
@@ -1905,7 +1995,7 @@ async function simpanTukarCara(btnEl){
     tutupModalTukarCara();
     await loadAll(() => { renderRakit(); hitungOmset(); }, 'menus');
     if(typeof muatRuangStok === 'function') await muatRuangStok();
-    tampilFeedbackBos('success', TT('tukar_cara_stok', 'Tukar cara stok') + ' berhasil.');
+    tampilFeedbackBos('success', TT('tukar_cara_berhasil', 'Cara stok berhasil ditukar.'));
   }catch(e){
     if(errEl) errEl.textContent = (e && e.data && e.data.error) || (e && e.message) || TT('gagal', 'Gagal');
   }finally{
@@ -1970,9 +2060,14 @@ function renderModalSemakPagi(data){
       let inputBetul = pil === 'betulkan'
         ? `<div style="margin-top:6px"><input type="number" min="0" step="1" value="${esc(val)}" style="max-width:120px" oninput="ubahStokSemakSisa('${esc(m.menu_id)}',this.value)"></div>`
         : '';
+      let hasRugi = m.nilai_rugi_sen !== null && m.nilai_rugi_sen !== undefined && Number.isFinite(Number(m.nilai_rugi_sen));
+      let rugiValStr = hasRugi ? (typeof FM === 'function' ? FM(Number(m.nilai_rugi_sen) / 100) : (Number(m.nilai_rugi_sen) / 100).toFixed(2)) : '';
+      let rugiPreviewHtml = hasRugi
+        ? `<div class="${pil === 'buang' ? 'text-danger' : 'muted'}" style="font-size:12px;margin-top:4px;font-weight:${pil === 'buang' ? '700' : '400'}">${esc(TT('semak_nilai_rugi_buang', 'Nilai kerugian jika dibuang'))}: <span class="mono">${esc(rugiValStr)}</span></div>`
+        : '';
       return `<div class="stok-menu-row" style="padding:8px 10px">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-          <div><b>${esc(m.nama)}</b> <small class="muted">(${esc(String(m.stok))} ${esc(TT('stok_porsi', 'porsi'))})</small></div>
+          <div><b>${esc(m.nama)}</b> <small class="muted">(${esc(String(m.stok))} ${esc(TT('stok_porsi', 'porsi'))})</small>${rugiPreviewHtml}</div>
           <div style="display:flex;gap:6px;flex-wrap:wrap">
             <button type="button" class="${pil === 'jual' ? 'btn-primary' : 'btn-ghost'}" style="min-height:32px;padding:4px 10px;font-size:12px" onclick="pilihSemakSisa('${esc(m.menu_id)}','jual')">${esc(TT('masih_bisa_jual', 'Masih bisa jual'))}</button>
             <button type="button" class="${pil === 'buang' ? 'btn-danger' : 'btn-ghost'}" style="min-height:32px;padding:4px 10px;font-size:12px" onclick="pilihSemakSisa('${esc(m.menu_id)}','buang')">${esc(TT('buang_sisa', 'Buang sisa'))}</button>
@@ -2049,7 +2144,7 @@ async function selesaiSemakPagi(btnEl){
     if(pil === 'betulkan'){
       let raw = String(_semakSisaAngka[m.menu_id] ?? '').trim();
       if(raw === '' || isNaN(Number(raw)) || Number(raw) < 0 || Math.floor(Number(raw)) !== Number(raw)){
-        if(errEl) errEl.textContent = m.nama + ': angka fizikal harus bilangan bulat >= 0.';
+        if(errEl) errEl.textContent = m.nama + ': ' + TT('semak_angka_fizikal_err', 'angka fisik harus bilangan bulat >= 0.');
         return;
       }
       item.stok_baru = Math.floor(Number(raw));
@@ -2072,7 +2167,7 @@ async function selesaiSemakPagi(btnEl){
     if(modal) modal.classList.remove('open');
     await loadAll(() => { renderRakit(); hitungOmset(); }, 'menus');
     if(typeof muatRuangStok === 'function') await muatRuangStok();
-    tampilFeedbackBos('success', TT('semak_pagi', 'Semak pagi') + ' selesai.');
+    tampilFeedbackBos('success', TT('semak_pagi_selesai', 'Semak pagi selesai.'));
   }catch(e){
     if(errEl) errEl.textContent = (e && e.data && e.data.error) || (e && e.message) || TT('gagal', 'Gagal');
   }finally{

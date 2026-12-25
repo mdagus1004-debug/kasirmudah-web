@@ -1498,7 +1498,30 @@
       stok_resep_tanpa_bahan_lbl:'Recipe menus with no ingredients yet',
       satuan_umum:'unit',
       bahan_harga_beli_per_hint:'Purchase price per {s} (optional, for recipe cost)',
-      tombol_kelola_menu:'Manage Menu'
+      tombol_kelola_menu:'Manage Menu',
+      ambang_menipis_lbl:'Low stock threshold (optional)',
+      ambang_menipis_ph:'Blank = no alert',
+      ambang_menipis_info:'Threshold',
+      ambang_menipis_tidak_valid:'Low stock threshold must be a number >= 0.',
+      nilai_rugi_lbl:'Value',
+      semak_nilai_rugi_buang:'Estimated loss if discarded',
+      semak_angka_fizikal_err:'physical count must be a whole number >= 0.',
+      semak_pagi_selesai:'Morning check complete.',
+      harga_bahan_diperbarui:'Price of {nama} per {s} updated.',
+      gagal_ubah_harga_bahan:'Failed to update ingredient price',
+      stok_porsi_awal_bulat_err:'Initial portion stock must be a whole number >= 0.',
+      tukar_cara_berhasil:'Stock tracking mode updated.',
+      pmb_sup_baru_opt:'+ Create new supplier',
+      pmb_sup_baru_nama_lbl:'New Supplier Name',
+      pmb_bahan_baru_opt:'+ Create new ingredient',
+      lap_lr_kerugian_judul:'Stock & Waste Losses',
+      lap_lr_kerugian_buang:'Waste loss (spoiled / damaged)',
+      lap_lr_kerugian_tumpah:'Spilled',
+      lap_lr_kerugian_makan_staf:'Staff meal',
+      lap_lr_buka_rincian_rugi:'View details',
+      lap_lr_tutup_rincian_rugi:'Hide details',
+      lap_lr_nota_kerugian:'Stock waste losses reduce net profit without changing Cash Flow.',
+      alasan_buang_pagi:'Morning leftover discard'
   };
   if(typeof window !== "undefined" && typeof window.registerBahasa === "function"){
     window.registerBahasa("en", DATA);

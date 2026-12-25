@@ -311,6 +311,7 @@ function _buildBahanOptionHtml(selectedId){
     let sel = (b.id === selectedId) ? ' selected' : '';
     opts += `<option value="${esc(b.id)}"${sel}>${esc(b.nama)} (${esc(satLbl)})</option>`;
   });
+  opts += `<option value="__new__"${selectedId === '__new__' ? ' selected' : ''}>${esc(TT('pmb_bahan_baru_opt', '+ Buat bahan baru'))}</option>`;
   return opts;
 }
 function _hitungTotalDraftPembelian(){
@@ -326,15 +327,36 @@ function _hitungTotalDraftPembelian(){
   let totEl = document.getElementById('pmbTotalPreview');
   if(totEl) totEl.innerText = typeof FM === 'function' ? FM(total) : total.toFixed(2);
 }
+function onUbahSupplierPembelian(){
+  let sel = document.getElementById('pmbSupplierSelect');
+  let wrap = document.getElementById('pmbSupBaruWrap');
+  if(wrap) wrap.classList.toggle('hidden', !sel || sel.value !== '__new__');
+}
 function renderBarisPembelian(){
   let wrap = document.getElementById('pmbItemsWrap');
   if(!wrap) return;
   wrap.innerHTML = _pmbBarisDraft.map((row, idx) => {
+    let isNew = row.bahan_id === '__new__';
+    let newFieldsHtml = isNew ? `<div class="row" style="gap:6px;flex-wrap:wrap;padding:6px;border:1px dashed var(--line-soft);border-radius:8px">
+        <div style="flex:1.4;min-width:130px">
+          <small class="muted">${esc(TT('nama_bahan', 'Nama Bahan'))}</small>
+          <input type="text" value="${esc(row.nama_baru || '')}" oninput="onUbahBarisPembelian(${idx}, 'nama_baru', this.value)" placeholder="${esc(TT('nama_bahan_ph', 'Contoh: Ayam, Beras'))}">
+        </div>
+        <div style="flex:1;min-width:100px">
+          <small class="muted">${esc(TT('satuan_bahan', 'Satuan'))}</small>
+          <input type="text" list="resepSatuanSuggest" value="${esc(row.satuan_baru || '')}" oninput="onUbahBarisPembelian(${idx}, 'satuan_baru', this.value)" placeholder="${esc(TT('satuan_bahan', 'Satuan'))}">
+        </div>
+      </div>` : '';
+    let ambHtml = (isNew || row.bahan_id) ? `<div style="flex:1;min-width:110px">
+          <small class="muted">${esc(TT('ambang_menipis_lbl', 'Batas menipis (opsional)'))}</small>
+          <input type="number" step="any" min="0" value="${esc(row.ambang_menipis !== undefined && row.ambang_menipis !== null ? row.ambang_menipis : '')}" oninput="onUbahBarisPembelian(${idx}, 'ambang_menipis', this.value)" placeholder="${esc(TT('ambang_menipis_ph', 'Kosong = tanpa peringatan'))}">
+        </div>` : '';
     return `<div style="border:1px solid var(--line-soft);border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:6px">
       <div class="row" style="gap:6px;align-items:center">
         <select onchange="onUbahBarisPembelian(${idx}, 'bahan_id', this.value)" style="flex:1">${_buildBahanOptionHtml(row.bahan_id)}</select>
         ${_pmbBarisDraft.length > 1 ? `<button type="button" class="btn-danger" style="min-height:36px;padding:4px 10px" onclick="hapusBarisPembelian(${idx})">×</button>` : ''}
       </div>
+      ${newFieldsHtml}
       <div class="row" style="gap:6px;align-items:center;flex-wrap:wrap">
         <div style="flex:1;min-width:95px">
           <small class="muted">${esc(TT('pmb_qty_lbl', 'Qty'))}</small>
@@ -344,6 +366,7 @@ function renderBarisPembelian(){
           <small class="muted">${esc(TT('pmb_harga_lbl', 'Harga / satuan'))}</small>
           <input type="text" inputmode="decimal" value="${esc(row.harga_satuan)}" oninput="onUbahBarisPembelian(${idx}, 'harga_satuan', this.value)" placeholder="0">
         </div>
+        ${ambHtml}
         <div style="min-width:95px;text-align:right">
           <small class="muted">${esc(TT('pmb_subtotal_lbl', 'Subtotal'))}</small><br>
           <b id="pmbSub_${idx}" class="mono">0</b>
@@ -354,24 +377,36 @@ function renderBarisPembelian(){
   _hitungTotalDraftPembelian();
 }
 function tambahBarisPembelian(){
-  _pmbBarisDraft.push({ bahan_id: '', qty: '', harga_satuan: '' });
+  _pmbBarisDraft.push({ bahan_id: stokBahanRows.length ? '' : '__new__', qty: '', harga_satuan: '', nama_baru: '', satuan_baru: '', ambang_menipis: '', _ambTouched: false });
   renderBarisPembelian();
 }
 function hapusBarisPembelian(idx){
   _pmbBarisDraft.splice(idx, 1);
-  if(!_pmbBarisDraft.length) _pmbBarisDraft.push({ bahan_id: '', qty: '', harga_satuan: '' });
+  if(!_pmbBarisDraft.length) _pmbBarisDraft.push({ bahan_id: stokBahanRows.length ? '' : '__new__', qty: '', harga_satuan: '', nama_baru: '', satuan_baru: '', ambang_menipis: '', _ambTouched: false });
   renderBarisPembelian();
 }
 function onUbahBarisPembelian(idx, field, val){
   if(!_pmbBarisDraft[idx]) return;
   _pmbBarisDraft[idx][field] = val;
-  if(field === 'bahan_id' && val){
-    let b = stokBahanRows.find(x => x.id === val);
-    if(b && b.harga_beli !== null && b.harga_beli !== undefined && _pmbBarisDraft[idx].harga_satuan === ''){
-      _pmbBarisDraft[idx].harga_satuan = String(b.harga_beli);
-      renderBarisPembelian();
-      return;
+  if(field === 'ambang_menipis'){
+    _pmbBarisDraft[idx]._ambTouched = true;
+  }
+  if(field === 'bahan_id'){
+    if(val && val !== '__new__'){
+      let b = stokBahanRows.find(x => x.id === val);
+      if(b){
+        if(b.harga_beli !== null && b.harga_beli !== undefined && _pmbBarisDraft[idx].harga_satuan === ''){
+          _pmbBarisDraft[idx].harga_satuan = String(b.harga_beli);
+        }
+        _pmbBarisDraft[idx].ambang_menipis = (b.ambang_menipis !== null && b.ambang_menipis !== undefined && Number(b.ambang_menipis) > 0) ? String(b.ambang_menipis) : '';
+        _pmbBarisDraft[idx]._ambTouched = false;
+      }
+    }else{
+      _pmbBarisDraft[idx].ambang_menipis = '';
+      _pmbBarisDraft[idx]._ambTouched = false;
     }
+    renderBarisPembelian();
+    return;
   }
   _hitungTotalDraftPembelian();
 }
@@ -388,12 +423,23 @@ async function bukaModalPembelian(){
   let modal = document.getElementById('modalPembelianBos');
   if(!modal) return;
   if(!supplierBosRows.length) await muatSupplierBos();
+  if(!stokBahanRows.length){
+    try{
+      let bRes = await apiPost('/api/bahan/list', { kode_warung: KODE });
+      if(bRes && Array.isArray(bRes.rows)) stokBahanRows = bRes.rows;
+    }catch(_){}
+  }
   let activeSups = supplierBosRows.filter(s => s.aktif);
-  if(!activeSups.length){ alert(TT('pmb_sup_belum_ada', 'Tambah supplier aktif dulu sebelum mencatat pembelian.')); return; }
-  if(!stokBahanRows.length){ alert(TT('pmb_bahan_belum_ada', 'Tambah bahan dulu sebelum mencatat pembelian.')); return; }
   let sel = document.getElementById('pmbSupplierSelect');
   sel.innerHTML = '<option value="">' + esc(TT('pmb_pilih_supplier', '-- Pilih supplier --')) + '</option>' +
-    activeSups.map(s => `<option value="${esc(s.id)}">${esc(s.nama)}</option>`).join('');
+    activeSups.map(s => `<option value="${esc(s.id)}">${esc(s.nama)}</option>`).join('') +
+    '<option value="__new__">' + esc(TT('pmb_sup_baru_opt', '+ Buat supplier baru')) + '</option>';
+  if(!activeSups.length){
+    sel.value = '__new__';
+  }
+  setVal('pmbSupBaruNama', '');
+  setVal('pmbSupBaruHp', '');
+  onUbahSupplierPembelian();
   let tglEl = document.getElementById('pmbTanggalInput');
   if(tglEl) tglEl.value = typeof tanggalJakartaHariIni === 'function' ? tanggalJakartaHariIni(0) : todayYmdTzFallback();
   let caraEl = document.getElementById('pmbCaraBayarSelect');
@@ -410,7 +456,7 @@ async function bukaModalPembelian(){
   onUbahCaraBayarPembelian();
   setVal('pmbCatatanInput', '');
   document.getElementById('pmbModalErr').innerText = '';
-  _pmbBarisDraft = [{ bahan_id: '', qty: '', harga_satuan: '' }];
+  _pmbBarisDraft = [{ bahan_id: stokBahanRows.length ? '' : '__new__', qty: '', harga_satuan: '', nama_baru: '', satuan_baru: '', ambang_menipis: '', _ambTouched: false }];
   renderBarisPembelian();
   modal.style.display = 'flex';
   modal.classList.add('open');
@@ -429,19 +475,61 @@ async function simpanPembelianBos(btnEl){
   let jatuhTempo = (document.getElementById('pmbJatuhTempoInput') || {}).value || '';
   let bayarAwalRaw = (document.getElementById('pmbBayarAwalInput') || {}).value;
   let metodeBayar = (document.getElementById('pmbMetodeAwalSelect') || {}).value || 'tunai';
-  if(!supplierId){ if(errEl) errEl.innerText = TT('pmb_err_supplier', 'Pilih supplier dulu.'); return; }
+  let supplierBaru = null;
+  if(supplierId === '__new__'){
+    let namaSup = ((document.getElementById('pmbSupBaruNama') || {}).value || '').trim();
+    let hpSup = ((document.getElementById('pmbSupBaruHp') || {}).value || '').trim();
+    if(!namaSup){ if(errEl) errEl.innerText = TT('sup_nama_wajib', 'Nama supplier wajib diisi.'); return; }
+    supplierBaru = { nama: namaSup, hp: hpSup };
+  }else if(!supplierId){
+    if(errEl) errEl.innerText = TT('pmb_err_supplier', 'Pilih supplier dulu.');
+    return;
+  }
   let seen = new Set();
+  let seenNewNames = new Set();
   let items = [];
   let totalSen = 0;
   for(let row of _pmbBarisDraft){
     if(!row.bahan_id) continue;
-    if(seen.has(row.bahan_id)){ if(errEl) errEl.innerText = TT('pmb_err_duplikat', 'Bahan yang sama tidak boleh dipilih dua kali dalam satu nota.'); return; }
     let q = Number(row.qty);
     let h = toAngka(row.harga_satuan);
+    if(row.bahan_id === '__new__'){
+      let namaBaru = String(row.nama_baru || '').trim();
+      let satBaru = String(row.satuan_baru || '').trim();
+      if(!namaBaru){ if(errEl) errEl.innerText = TT('bahan_nama_wajib', 'Nama bahan wajib diisi.'); return; }
+      if(!satBaru){ if(errEl) errEl.innerText = TT('bahan_satuan_wajib', 'Satuan bahan wajib diisi.'); return; }
+      let lowN = namaBaru.toLowerCase();
+      if(seenNewNames.has(lowN)){ if(errEl) errEl.innerText = TT('pmb_err_duplikat', 'Bahan yang sama tidak boleh dipilih dua kali dalam satu nota.'); return; }
+      if(!Number.isFinite(q) || q <= 0){ if(errEl) errEl.innerText = TT('pmb_err_qty', 'Qty harus lebih dari 0.'); return; }
+      if(String(row.harga_satuan).trim() === '' || !Number.isFinite(h) || h < 0){ if(errEl) errEl.innerText = TT('pmb_err_harga', 'Harga satuan tidak valid.'); return; }
+      let rawAmbNew = String(row.ambang_menipis !== undefined && row.ambang_menipis !== null ? row.ambang_menipis : '').trim();
+      let ambNew = null;
+      if(rawAmbNew !== ''){
+        let nAmb = Number(rawAmbNew);
+        if(!Number.isFinite(nAmb) || nAmb < 0){ if(errEl) errEl.innerText = TT('ambang_menipis_tidak_valid', 'Batas menipis harus angka >= 0.'); return; }
+        ambNew = nAmb;
+      }
+      seenNewNames.add(lowN);
+      items.push({ bahan_id: '__new__', bahan_baru: { nama: namaBaru, satuan: satBaru, ambang_menipis: ambNew }, qty: q, harga_satuan: h });
+      totalSen += Math.round(q * h * 100);
+      continue;
+    }
+    if(seen.has(row.bahan_id)){ if(errEl) errEl.innerText = TT('pmb_err_duplikat', 'Bahan yang sama tidak boleh dipilih dua kali dalam satu nota.'); return; }
     if(!Number.isFinite(q) || q <= 0){ if(errEl) errEl.innerText = TT('pmb_err_qty', 'Qty harus lebih dari 0.'); return; }
     if(String(row.harga_satuan).trim() === '' || !Number.isFinite(h) || h < 0){ if(errEl) errEl.innerText = TT('pmb_err_harga', 'Harga satuan tidak valid.'); return; }
+    let itemObj = { bahan_id: row.bahan_id, qty: q, harga_satuan: h };
+    if(row._ambTouched){
+      let rawAmbEx = String(row.ambang_menipis !== undefined && row.ambang_menipis !== null ? row.ambang_menipis : '').trim();
+      if(rawAmbEx === ''){
+        itemObj.ambang_menipis = null;
+      }else{
+        let nAmbEx = Number(rawAmbEx);
+        if(!Number.isFinite(nAmbEx) || nAmbEx < 0){ if(errEl) errEl.innerText = TT('ambang_menipis_tidak_valid', 'Batas menipis harus angka >= 0.'); return; }
+        itemObj.ambang_menipis = nAmbEx;
+      }
+    }
     seen.add(row.bahan_id);
-    items.push({ bahan_id: row.bahan_id, qty: q, harga_satuan: h });
+    items.push(itemObj);
     totalSen += Math.round(q * h * 100);
   }
   if(!items.length){ if(errEl) errEl.innerText = TT('pmb_err_item', 'Tambahkan minimal 1 bahan pembelian.'); return; }
@@ -450,6 +538,7 @@ async function simpanPembelianBos(btnEl){
     return;
   }
   let payload = { kode_warung: KODE, supplier_id: supplierId, tanggal, catatan, items, cara_bayar: caraBayar };
+  if(supplierBaru) payload.supplier_baru = supplierBaru;
   if(caraBayar !== 'lunas'){
     payload.jatuh_tempo = jatuhTempo;
   }
@@ -475,6 +564,7 @@ async function simpanPembelianBos(btnEl){
   try{
     await apiPost('/api/pembelian/simpan', payload);
     tutupModalPembelian();
+    await muatSupplierBos();
     await muatRuangStok();
     if(typeof muatAkunUangBos === 'function') muatAkunUangBos().catch(function(){});
     tampilFeedbackBos('success', TT('pmb_simpan_ok', 'Nota pembelian disimpan. Stok & harga beli diperbarui.'));

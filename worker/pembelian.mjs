@@ -14,6 +14,8 @@ import { broadcastMenuUpdates } from './menu.mjs';
 import {
   isStokBahanKosong,
   parseNullableStokBahan,
+  ensurePaketEColumns,
+  parseOptionalAmbangMenipis,
   normalisasiSatuan,
   isSatuanKnown,
   keBasisSatuan,
@@ -137,6 +139,7 @@ async function ensureSupplierPembelianTables(env) {
     }
   }
   await ensureAkunTables(env);
+  await ensurePaketEColumns(env);
   try {
     await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_pembelian_kedai_status_bayar ON pembelian (kedai, status, status_bayar, jatuh_tempo)').run();
   } catch (_) {}
@@ -524,15 +527,42 @@ async function handlePembelianList(env, auth, body = {}) {
 
 async function handlePembelianSimpan(env, ctx, auth, body = {}) {
   await ensureSupplierPembelianTables(env);
-  const supplierId = String(body?.supplier_id || '').trim();
-  if (!supplierId) return { ok: false, status: 400, error: 'Supplier wajib dipilih.' };
-  const supplier = await getD1RowById(env, 'suppliers', supplierId);
-  if (!supplier) return { ok: false, status: 404, error: 'Supplier tidak ditemukan.' };
-  if (String(supplier.kedai || '').trim().toUpperCase() !== auth.kode) {
-    return { ok: false, status: 403, error: 'Akses ditolak: beda warung.' };
-  }
-  if (Number(supplier.aktif) === 0) {
-    return { ok: false, status: 400, error: 'Supplier sudah nonaktif. Aktifkan dulu atau pilih supplier lain.' };
+  const rawSupId = String(body?.supplier_id || '').trim();
+  const supBaruObj = (body?.supplier_baru && typeof body.supplier_baru === 'object') ? body.supplier_baru : null;
+  let supplierId = rawSupId;
+  let supplierNama = '';
+  let newSupplierInsert = null;
+
+  if ((!rawSupId || rawSupId === '__new__') && supBaruObj) {
+    const namaSup = String(supBaruObj.nama || '').trim().slice(0, 120);
+    if (!namaSup) return { ok: false, status: 400, error: 'Nama supplier baru wajib diisi.' };
+    const dupSup = await d1First(
+      env,
+      'suppliers',
+      'SELECT id FROM suppliers WHERE kedai = ? AND LOWER(TRIM(nama)) = ? LIMIT 1',
+      [auth.kode, namaSup.toLowerCase()]
+    );
+    if (dupSup) return { ok: false, status: 409, error: 'Nama supplier "' + namaSup + '" sudah ada di kedai ini.' };
+    supplierId = makeRowIdSafe();
+    supplierNama = namaSup;
+    newSupplierInsert = {
+      id: supplierId,
+      nama: namaSup,
+      hp: String(supBaruObj.hp || '').trim().slice(0, 40),
+      alamat: String(supBaruObj.alamat || '').trim().slice(0, 250),
+      catatan: String(supBaruObj.catatan || '').trim().slice(0, 300),
+    };
+  } else {
+    if (!supplierId || supplierId === '__new__') return { ok: false, status: 400, error: 'Supplier wajib dipilih.' };
+    const supplier = await getD1RowById(env, 'suppliers', supplierId);
+    if (!supplier) return { ok: false, status: 404, error: 'Supplier tidak ditemukan.' };
+    if (String(supplier.kedai || '').trim().toUpperCase() !== auth.kode) {
+      return { ok: false, status: 403, error: 'Akses ditolak: beda warung.' };
+    }
+    if (Number(supplier.aktif) === 0) {
+      return { ok: false, status: 400, error: 'Supplier sudah nonaktif. Aktifkan dulu atau pilih supplier lain.' };
+    }
+    supplierNama = String(supplier.nama || '');
   }
 
   const tz = await getShopTimezone(env, auth.kode);
@@ -553,21 +583,83 @@ async function handlePembelianSimpan(env, ctx, auth, body = {}) {
 
   const allBahan = await d1All(env, 'bahan', 'SELECT * FROM bahan WHERE kedai = ?', [auth.kode]);
   const bahanMap = new Map(allBahan.map((b) => [String(b.id || b.$id || ''), b]));
+  const existingBahanNames = new Set(allBahan.map((b) => String(b.nama || '').trim().toLowerCase()));
 
   const seenBahan = new Set();
+  const seenNewBahanNames = new Set();
   const parsedItems = [];
   let totalSen = 0;
 
   for (let i = 0; i < rawItems.length; i++) {
     const raw = rawItems[i] || {};
-    const bahanId = String(raw.bahan_id || '').trim();
-    if (!bahanId) return { ok: false, status: 400, error: `Item #${i + 1}: bahan wajib dipilih.` };
+    const rawBahanId = String(raw.bahan_id || '').trim();
+    const bahanBaruObj = (raw.bahan_baru && typeof raw.bahan_baru === 'object') ? raw.bahan_baru : null;
+
+    if ((!rawBahanId || rawBahanId === '__new__') && bahanBaruObj) {
+      const namaBaru = String(bahanBaruObj.nama || '').trim().slice(0, 120);
+      if (!namaBaru) return { ok: false, status: 400, error: `Item #${i + 1}: nama bahan baru wajib diisi.` };
+      const satBaru = normalisasiSatuan(bahanBaruObj.satuan);
+      if (!satBaru) return { ok: false, status: 400, error: `Item #${i + 1}: satuan bahan baru wajib diisi.` };
+      const namaLower = namaBaru.toLowerCase();
+      if (existingBahanNames.has(namaLower)) {
+        return { ok: false, status: 409, error: `Item #${i + 1}: nama bahan "${namaBaru}" sudah ada di kedai ini.` };
+      }
+      if (seenNewBahanNames.has(namaLower)) {
+        return { ok: false, status: 400, error: `Item #${i + 1}: bahan baru "${namaBaru}" duplikat dalam satu nota.` };
+      }
+      const ambRaw = Object.prototype.hasOwnProperty.call(bahanBaruObj, 'ambang_menipis')
+        ? bahanBaruObj.ambang_menipis
+        : raw.ambang_menipis;
+      const ambRes = parseOptionalAmbangMenipis(ambRaw);
+      if (!ambRes.ok) {
+        return { ok: false, status: 400, error: `Item "${namaBaru}": ambang menipis harus angka >= 0.` };
+      }
+      const qty = parsePosReal(raw.qty);
+      if (qty === null) {
+        return { ok: false, status: 400, error: `Item "${namaBaru}": qty harus lebih dari 0.` };
+      }
+      const hargaSatuan = parseNonNegReal(raw.harga_satuan);
+      if (hargaSatuan === null) {
+        return { ok: false, status: 400, error: `Item "${namaBaru}": harga satuan tidak valid.` };
+      }
+      const newBahanId = makeRowIdSafe();
+      seenNewBahanNames.add(namaLower);
+      seenBahan.add(newBahanId);
+      const subtotalSen = Math.round(qty * hargaSatuan * 100);
+      totalSen += subtotalSen;
+
+      parsedItems.push({
+        id: makeRowIdSafe(),
+        bahan_id: newBahanId,
+        bahan_nama: namaBaru,
+        satuan: satBaru,
+        qty,
+        harga_satuan: hargaSatuan,
+        subtotal_sen: subtotalSen,
+        stok_sebelum: null,
+        stok_sesudah: qty,
+        harga_beli_sebelum: null,
+        harga_beli_sesudah: roundQty(hargaSatuan),
+        is_new_bahan: true,
+        has_ambang: true,
+        ambang_menipis: ambRes.value,
+      });
+      continue;
+    }
+
+    const bahanId = rawBahanId;
+    if (!bahanId || bahanId === '__new__') return { ok: false, status: 400, error: `Item #${i + 1}: bahan wajib dipilih.` };
     if (seenBahan.has(bahanId)) {
       return { ok: false, status: 400, error: `Item #${i + 1}: bahan tidak boleh duplikat dalam satu nota.` };
     }
     const bahan = bahanMap.get(bahanId);
     if (!bahan) {
       return { ok: false, status: 404, error: `Item #${i + 1}: bahan tidak ditemukan di kedai ini.` };
+    }
+    const hasAmbang = Object.prototype.hasOwnProperty.call(raw, 'ambang_menipis') && raw.ambang_menipis !== undefined;
+    const ambRes = hasAmbang ? parseOptionalAmbangMenipis(raw.ambang_menipis) : { ok: true, value: null };
+    if (!ambRes.ok) {
+      return { ok: false, status: 400, error: `Item "${bahan.nama}": ambang menipis harus angka >= 0.` };
     }
     const qty = parsePosReal(raw.qty);
     if (qty === null) {
@@ -599,6 +691,9 @@ async function handlePembelianSimpan(env, ctx, auth, body = {}) {
       stok_sesudah: stokSesudah,
       harga_beli_sebelum: hargaSebelum,
       harga_beli_sesudah: hargaSesudah,
+      is_new_bahan: false,
+      has_ambang: hasAmbang,
+      ambang_menipis: ambRes.value,
     });
   }
 
@@ -665,10 +760,36 @@ async function handlePembelianSimpan(env, ctx, auth, body = {}) {
   const now = new Date().toISOString();
   const actor = getActorFromAuth(auth, 'BOS');
   const shopCurrency = await getShopCurrency(env, auth.kode);
-  const supplierNama = String(supplier.nama || '');
   const sebabText = `Pembelian ${nomor} (${supplierNama})${catatan ? ' - ' + catatan : ''}`.slice(0, 200);
 
-  const stmts = [
+  const stmts = [];
+  if (newSupplierInsert) {
+    stmts.push(
+      env.DB.prepare(
+        'INSERT INTO suppliers (id, kedai, nama, hp, alamat, catatan, aktif, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)'
+      ).bind(
+        newSupplierInsert.id,
+        auth.kode,
+        newSupplierInsert.nama,
+        newSupplierInsert.hp,
+        newSupplierInsert.alamat,
+        newSupplierInsert.catatan,
+        now,
+        now
+      )
+    );
+    stmts.push(
+      prepareLogStok(env, {
+        kedai: auth.kode,
+        aksi: 'SUPPLIER_TAMBAH',
+        detail: `${newSupplierInsert.nama}${newSupplierInsert.hp ? ' (' + newSupplierInsert.hp + ')' : ''} (inline pembelian)`,
+        oleh: actor.oleh_nama,
+        ke: newSupplierInsert.nama,
+        now,
+      })
+    );
+  }
+  stmts.push(
     env.DB.prepare(
       'INSERT INTO pembelian (id, kedai, nomor, supplier_id, supplier_nama, tanggal, total_sen, catatan, status, cara_bayar, dibayar_sen, sisa_sen, status_bayar, jatuh_tempo, akun_id, metode_bayar, alasan_batal, dibatalkan_oleh, dibatalkan_at, oleh_nama, mata_uang, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
     ).bind(
@@ -695,8 +816,8 @@ async function handlePembelianSimpan(env, ctx, auth, body = {}) {
       shopCurrency,
       now,
       now
-    ),
-  ];
+    )
+  );
 
   // Record outgoing money mutation for cash/full purchase
   if (caraBayarRaw === 'lunas' && totalSen > 0 && effAkunId) {
@@ -794,10 +915,34 @@ async function handlePembelianSimpan(env, ctx, auth, body = {}) {
         now
       )
     );
-    stmts.push(
-      env.DB.prepare('UPDATE bahan SET stok = ?, harga_beli = ?, updated_at = ? WHERE id = ? AND kedai = ?')
-        .bind(it.stok_sesudah, it.harga_beli_sesudah, now, it.bahan_id, auth.kode)
-    );
+    if (it.is_new_bahan) {
+      allBahan.push({
+        id: it.bahan_id,
+        kedai: auth.kode,
+        nama: it.bahan_nama,
+        satuan: it.satuan,
+        stok: it.stok_sesudah,
+        harga_beli: it.harga_beli_sesudah,
+        ambang_menipis: it.ambang_menipis,
+        created_at: now,
+        updated_at: now,
+      });
+      stmts.push(
+        env.DB.prepare(
+          'INSERT INTO bahan (id, kedai, nama, satuan, stok, harga_beli, ambang_menipis, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        ).bind(it.bahan_id, auth.kode, it.bahan_nama, it.satuan, it.stok_sesudah, it.harga_beli_sesudah, it.ambang_menipis, now, now)
+      );
+    } else if (it.has_ambang) {
+      stmts.push(
+        env.DB.prepare('UPDATE bahan SET stok = ?, harga_beli = ?, ambang_menipis = ?, updated_at = ? WHERE id = ? AND kedai = ?')
+          .bind(it.stok_sesudah, it.harga_beli_sesudah, it.ambang_menipis, now, it.bahan_id, auth.kode)
+      );
+    } else {
+      stmts.push(
+        env.DB.prepare('UPDATE bahan SET stok = ?, harga_beli = ?, updated_at = ? WHERE id = ? AND kedai = ?')
+          .bind(it.stok_sesudah, it.harga_beli_sesudah, now, it.bahan_id, auth.kode)
+      );
+    }
     stmts.push(
       preparePergerakanStok(env, {
         kedai: auth.kode,
@@ -857,6 +1002,7 @@ async function handlePembelianSimpan(env, ctx, auth, body = {}) {
       modal_lengkap: u.modal_lengkap,
       modal_bahan_kurang: u.modal_bahan_kurang,
     })),
+    ...(newSupplierInsert ? { supplier_baru_id: newSupplierInsert.id } : {}),
     ...(versiMenu !== null ? { versi_menu: versiMenu } : {}),
   };
 }

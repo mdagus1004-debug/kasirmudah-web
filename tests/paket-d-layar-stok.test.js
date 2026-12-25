@@ -381,7 +381,7 @@ async function runTest(name, fn) {
     assert.strictEqual(els.get('stokSheetTitle').textContent, 'Catat Pembelian');
   });
 
-  await runTest('5. Pemeriksaan statis: HTML alasan basi, tidak ada Tambah Stok di layar Stok, dan cache kasirmudah-v59', async () => {
+  await runTest('5. Pemeriksaan statis: HTML alasan basi, tidak ada Tambah Stok di layar Stok, dan cache kasirmudah-v60', async () => {
     const bosHtml = read('bos.html');
     const stokStart = bosHtml.indexOf('<div id="bosStok"');
     const stokEnd = bosHtml.indexOf('<div id="bosGrow"', stokStart);
@@ -409,7 +409,7 @@ async function runTest(name, fn) {
     assert.ok(!bosStokJs.includes('Tambah Stok'), 'label lama Tambah Stok tidak boleh ada di bos-stok.js');
 
     const swJs = read('sw.js');
-    assert.ok(swJs.includes("const CACHE = 'kasirmudah-v59';"), 'sw.js wajib kasirmudah-v59');
+    assert.ok(swJs.includes("const CACHE = 'kasirmudah-v60';"), 'sw.js wajib kasirmudah-v60');
   });
 
   console.log('\nHASIL paket-d-layar-stok: 5/5 lulus');

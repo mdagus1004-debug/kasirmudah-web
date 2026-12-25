@@ -1,8 +1,9 @@
 // worker/keuangan.mjs - Per-transaction expenses, custom categories, Profit & Loss, and Cash Flow reports
-import { makeRowIdSafe, formatYmdInTz, localWallTimeToUtcIso } from './helpers.mjs';
+import { makeRowIdSafe, formatYmdInTz, localWallTimeToUtcIso, roundQty } from './helpers.mjs';
 import { d1All, d1First, getD1RowById } from './d1.mjs';
 import { getActorFromAuth } from './auth.mjs';
 import { getShopTimezone, getShopCurrency } from './toko.mjs';
+import { ensurePaketEColumns, normalisasiAlasanKurangBahan } from './stok.mjs';
 import {
   ensureAkunTables,
   ensureDefaultAkunUang,
@@ -88,6 +89,7 @@ async function ensureKeuanganTables(env) {
   } catch (e) {
     if (!/duplicate column/i.test(String((e && e.message) || e))) { /* ignore missing table */ }
   }
+  await ensurePaketEColumns(env);
   _keuanganTablesReady.add(env.DB);
 }
 
@@ -450,6 +452,7 @@ async function handleBiayaBatal(env, auth, body = {}) {
 async function handleLaporanLabaRugi(env, auth, body = {}) {
   await ensureDefaultBiayaKategori(env, auth.kode);
   await ensureDefaultAkunUang(env, auth.kode);
+  await ensurePaketEColumns(env);
 
   const range = await resolveDateRange(env, auth.kode, body);
   if (!range.ok) return range;
@@ -461,7 +464,7 @@ async function handleLaporanLabaRugi(env, auth, body = {}) {
   const queryStartIso = new Date(startUtcMs).toISOString();
   const queryEndIso = new Date(endUtcMs).toISOString();
 
-  const [ordersRaw, menusRaw, biayaRaw, katRows, shopCurrency] = await Promise.all([
+  const [ordersRaw, menusRaw, biayaRaw, katRows, bahanRaw, rugiRaw, shopCurrency] = await Promise.all([
     d1All(
       env,
       'orders',
@@ -480,6 +483,17 @@ async function handleLaporanLabaRugi(env, auth, body = {}) {
       [auth.kode, dari, sampai]
     ),
     d1All(env, 'biaya_kategori', 'SELECT kode, nama FROM biaya_kategori WHERE kedai = ?', [auth.kode]),
+    d1All(env, 'bahan', 'SELECT id, nama, satuan FROM bahan WHERE kedai = ?', [auth.kode]).catch(() => []),
+    d1All(
+      env,
+      'pergerakan_stok',
+      `SELECT id, menu_id, bahan_id, qty, sebab, ref_jenis, nilai_uang_sen, created_at
+       FROM pergerakan_stok
+       WHERE kedai = ? AND ref_jenis IN ('buang_pagi', 'kurang_bahan')
+         AND nilai_uang_sen IS NOT NULL AND nilai_uang_sen > 0
+         AND created_at >= ? AND created_at <= ?`,
+      [auth.kode, queryStartIso, queryEndIso]
+    ).catch(() => []),
     getShopCurrency(env, auth.kode),
   ]);
 
@@ -555,8 +569,72 @@ async function handleLaporanLabaRugi(env, auth, body = {}) {
     .sort((a, b) => b.total_sen - a.total_sen || a.nama.localeCompare(b.nama))
     .map((k) => ({ ...k, total: k.total_sen / 100 }));
 
+  const bahanById = new Map(bahanRaw.map((b) => [String(b.id || ''), b]));
+  let kerugianBuangSen = 0;
+  let kerugianTumpahSen = 0;
+  let kerugianMakanStafSen = 0;
+  const rincianKerugian = [];
+
+  for (const p of rugiRaw) {
+    if (!p || !p.created_at) continue;
+    const tgl = formatYmdInTz(p.created_at, tz);
+    if (tgl < dari || tgl > sampai) continue;
+    const nilaiSen = Math.round(Number(p.nilai_uang_sen) || 0);
+    if (nilaiSen <= 0) continue;
+
+    const refJenis = String(p.ref_jenis || '').trim().toLowerCase();
+    let kategori = '';
+    let alasan = '';
+    if (refJenis === 'buang_pagi') {
+      kategori = 'buang';
+      alasan = 'buang_pagi';
+      kerugianBuangSen += nilaiSen;
+    } else if (refJenis === 'kurang_bahan') {
+      const rawAlasan = normalisasiAlasanKurangBahan(String(p.sebab || '').split('•')[0]);
+      if (rawAlasan === 'basi' || rawAlasan === 'rusak') {
+        kategori = 'buang';
+        alasan = rawAlasan;
+        kerugianBuangSen += nilaiSen;
+      } else if (rawAlasan === 'tumpah') {
+        kategori = 'tumpah';
+        alasan = 'tumpah';
+        kerugianTumpahSen += nilaiSen;
+      } else if (rawAlasan === 'makan staf') {
+        kategori = 'makan_staf';
+        alasan = 'makan staf';
+        kerugianMakanStafSen += nilaiSen;
+      } else {
+        continue;
+      }
+    } else {
+      continue;
+    }
+
+    const menuId = String(p.menu_id || '').trim();
+    const bahanId = String(p.bahan_id || '').trim();
+    const mObj = menuId ? menuById.get(menuId) : null;
+    const bObj = bahanId ? bahanById.get(bahanId) : null;
+    rincianKerugian.push({
+      id: String(p.id || ''),
+      tanggal: tgl,
+      created_at: String(p.created_at || ''),
+      menu_id: menuId,
+      bahan_id: bahanId,
+      nama: bObj ? String(bObj.nama || '') : (mObj ? String(mObj.nama || '') : '-'),
+      jumlah: Math.abs(roundQty(p.qty)),
+      satuan: bObj ? String(bObj.satuan || '') : '',
+      nilai_sen: nilaiSen,
+      nilai: nilaiSen / 100,
+      alasan,
+      kategori,
+      sebab: String(p.sebab || ''),
+    });
+  }
+  rincianKerugian.sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
+  const totalKerugianStokSen = kerugianBuangSen + kerugianTumpahSen + kerugianMakanStafSen;
+
   const labaKotorSen = penjualanSen - modalSen;
-  const labaBersihSen = labaKotorSen - totalBiayaSen;
+  const labaBersihSen = labaKotorSen - totalBiayaSen - totalKerugianStokSen;
   const topArr = Array.from(topMenuMap.entries()).sort((a, b) => b[1] - a[1]);
 
   const currencySet = new Set();
@@ -593,6 +671,15 @@ async function handleLaporanLabaRugi(env, auth, body = {}) {
     biaya_per_kategori: biayaPerKategori,
     total_biaya_sen: totalBiayaSen,
     total_biaya: totalBiayaSen / 100,
+    kerugian_buang_sen: kerugianBuangSen,
+    kerugian_buang: kerugianBuangSen / 100,
+    kerugian_tumpah_sen: kerugianTumpahSen,
+    kerugian_tumpah: kerugianTumpahSen / 100,
+    kerugian_makan_staf_sen: kerugianMakanStafSen,
+    kerugian_makan_staf: kerugianMakanStafSen / 100,
+    total_kerugian_stok_sen: totalKerugianStokSen,
+    total_kerugian_stok: totalKerugianStokSen / 100,
+    rincian_kerugian: rincianKerugian,
     laba_bersih_sen: labaBersihSen,
     laba_bersih: labaBersihSen / 100,
     order_count: orderCount,

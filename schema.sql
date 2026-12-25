@@ -244,6 +244,7 @@ CREATE TABLE IF NOT EXISTS bahan (
   satuan TEXT NOT NULL DEFAULT '',
   stok REAL,
   harga_beli REAL,
+  ambang_menipis REAL,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
@@ -279,6 +280,7 @@ CREATE TABLE IF NOT EXISTS pergerakan_stok (
   ref_id TEXT NOT NULL DEFAULT '',
   oleh_role TEXT NOT NULL DEFAULT '',
   oleh_nama TEXT NOT NULL DEFAULT '',
+  nilai_uang_sen INTEGER,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 CREATE INDEX IF NOT EXISTS idx_pergerakan_stok_kedai_created ON pergerakan_stok (kedai, created_at);

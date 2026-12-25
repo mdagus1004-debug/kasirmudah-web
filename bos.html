@@ -1350,6 +1350,11 @@
       <input id="inAturSebabLain" class="hidden" style="margin-top:8px" data-i18n-ph="tulis_sebab_ph" placeholder="Tulis sebab...">
     </div>
 
+    <div id="stokSheetAmbangWrap" class="hidden" style="margin-top:8px">
+      <label for="inTambahAmbang" data-i18n="ambang_menipis_lbl">Batas menipis (opsional)</label>
+      <input id="inTambahAmbang" type="number" min="0" step="any" data-i18n-ph="ambang_menipis_ph" placeholder="Kosong = tanpa peringatan">
+    </div>
+
     <p class="muted text-danger" id="stokSheetErr" style="margin:8px 0 0"></p>
     <div class="row" style="margin-top:14px">
       <button type="button" class="btn-ghost" onclick="tutupSheetStok()" data-i18n="batal">Batal</button>
@@ -1377,6 +1382,10 @@
         <label id="lblBahanBaruHargaBeli" data-i18n="harga_beli_per_satuan">Harga beli per satuan (opsional, contoh: per kilo / per liter)</label>
         <input id="inBahanBaruHargaBeli" type="text" inputmode="decimal" placeholder="0 / satuan">
       </div>
+    </div>
+    <div style="margin-top:8px">
+      <label for="inBahanBaruAmbang" data-i18n="ambang_menipis_lbl">Batas menipis (opsional)</label>
+      <input id="inBahanBaruAmbang" type="number" min="0" step="any" data-i18n-ph="ambang_menipis_ph" placeholder="Kosong = tanpa peringatan">
     </div>
     <p class="muted text-danger" id="bahanBaruErr" style="margin:8px 0 0"></p>
     <div class="row" style="margin-top:14px">
@@ -1580,11 +1589,23 @@
     <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:10px">
       <div style="flex:1;min-width:160px">
         <label for="pmbSupplierSelect" data-i18n="pmb_supplier_lbl">Supplier</label>
-        <select id="pmbSupplierSelect"></select>
+        <select id="pmbSupplierSelect" onchange="onUbahSupplierPembelian()"></select>
       </div>
       <div style="width:160px">
         <label for="pmbTanggalInput" data-i18n="pmb_tanggal_lbl">Tanggal</label>
         <input id="pmbTanggalInput" type="date">
+      </div>
+    </div>
+    <div id="pmbSupBaruWrap" class="hidden" style="border:1px dashed var(--line-soft);border-radius:10px;padding:8px;margin-bottom:10px">
+      <div class="row" style="gap:8px;flex-wrap:wrap">
+        <div style="flex:1;min-width:160px">
+          <small class="muted" data-i18n="pmb_sup_baru_nama_lbl">Nama Supplier Baru</small>
+          <input id="pmbSupBaruNama" data-i18n-ph="sup_nama_ph" placeholder="Contoh: Pemasok Ayam Segar">
+        </div>
+        <div style="flex:1;min-width:140px">
+          <small class="muted" data-i18n="sup_hp">No. HP</small>
+          <input id="pmbSupBaruHp" placeholder="">
+        </div>
       </div>
     </div>
     <label data-i18n="pmb_daftar_bahan_lbl">Daftar Bahan</label>

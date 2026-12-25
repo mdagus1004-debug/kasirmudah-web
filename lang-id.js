@@ -1498,7 +1498,30 @@
       stok_resep_tanpa_bahan_lbl:'Menu resep belum punya bahan',
       satuan_umum:'satuan',
       bahan_harga_beli_per_hint:'Harga beli per {s} (opsional, untuk hitung modal resep)',
-      tombol_kelola_menu:'Kelola Menu'
+      tombol_kelola_menu:'Kelola Menu',
+      ambang_menipis_lbl:'Batas menipis (opsional)',
+      ambang_menipis_ph:'Kosong = tanpa peringatan',
+      ambang_menipis_info:'Batas',
+      ambang_menipis_tidak_valid:'Batas menipis harus angka >= 0.',
+      nilai_rugi_lbl:'Nilai',
+      semak_nilai_rugi_buang:'Nilai kerugian jika dibuang',
+      semak_angka_fizikal_err:'angka fisik harus bilangan bulat >= 0.',
+      semak_pagi_selesai:'Semak pagi selesai.',
+      harga_bahan_diperbarui:'Harga {nama} per {s} diperbarui.',
+      gagal_ubah_harga_bahan:'Gagal ubah harga bahan',
+      stok_porsi_awal_bulat_err:'Stok porsi awal wajib bilangan bulat >= 0.',
+      tukar_cara_berhasil:'Cara stok berhasil ditukar.',
+      pmb_sup_baru_opt:'+ Buat supplier baru',
+      pmb_sup_baru_nama_lbl:'Nama Supplier Baru',
+      pmb_bahan_baru_opt:'+ Buat bahan baru',
+      lap_lr_kerugian_judul:'Kerugian Stok & Terbuang',
+      lap_lr_kerugian_buang:'Kerugian buang (basi / rusak)',
+      lap_lr_kerugian_tumpah:'Tumpah',
+      lap_lr_kerugian_makan_staf:'Makan staf',
+      lap_lr_buka_rincian_rugi:'Lihat rincian',
+      lap_lr_tutup_rincian_rugi:'Tutup rincian',
+      lap_lr_nota_kerugian:'Kerugian stok terbuang mengurangi laba bersih tanpa mengubah Arus Kas.',
+      alasan_buang_pagi:'Buang sisa pagi'
   };
   if(typeof window !== "undefined" && typeof window.registerBahasa === "function"){
     window.registerBahasa("id", DATA);

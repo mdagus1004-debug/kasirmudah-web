@@ -82,6 +82,48 @@ function parseNullableStokBahan(v) {
   return isStokBahanKosong(v) ? null : roundQty(v);
 }
 
+const _paketEColsReady = new WeakSet();
+
+async function ensurePaketEColumns(env) {
+  if (!env || !env.DB) return;
+  if (_paketEColsReady.has(env.DB)) return;
+  try {
+    const bInfo = await env.DB.prepare('PRAGMA table_info(bahan)').all();
+    const bCols = new Set(((bInfo && bInfo.results) || []).map((c) => String(c.name || '').toLowerCase()));
+    if (bCols.size && !bCols.has('ambang_menipis')) {
+      try {
+        await env.DB.prepare('ALTER TABLE bahan ADD COLUMN ambang_menipis REAL').run();
+      } catch (e) {
+        if (!/duplicate column/i.test(String((e && e.message) || e))) throw e;
+      }
+    }
+  } catch (_) {}
+  try {
+    const pInfo = await env.DB.prepare('PRAGMA table_info(pergerakan_stok)').all();
+    const pCols = new Set(((pInfo && pInfo.results) || []).map((c) => String(c.name || '').toLowerCase()));
+    if (pCols.size && !pCols.has('nilai_uang_sen')) {
+      try {
+        await env.DB.prepare('ALTER TABLE pergerakan_stok ADD COLUMN nilai_uang_sen INTEGER').run();
+      } catch (e) {
+        if (!/duplicate column/i.test(String((e && e.message) || e))) throw e;
+      }
+    }
+  } catch (_) {}
+  _paketEColsReady.add(env.DB);
+}
+
+function parseOptionalAmbangMenipis(v) {
+  if (v === undefined || v === null || String(v).trim() === '') {
+    return { ok: true, value: null };
+  }
+  const n = Number(v);
+  if (!Number.isFinite(n) || n < 0) {
+    return { ok: false, value: null };
+  }
+  if (n === 0) return { ok: true, value: null };
+  return { ok: true, value: roundQty(n) };
+}
+
 function normalisasiSatuan(raw) {
   const s = String(raw ?? '').trim().toLowerCase().replace(/\s+/g, ' ').slice(0, 30);
   if (!s) return '';
@@ -188,9 +230,34 @@ function preparePergerakanStok(env, {
   refId = '',
   olehRole = '',
   olehNama = '',
+  nilaiUangSen = null,
   now = new Date().toISOString(),
 }) {
   const rid = makeRowIdSafe();
+  const hasNilai = nilaiUangSen !== null && nilaiUangSen !== undefined && nilaiUangSen !== '' && Number.isFinite(Number(nilaiUangSen));
+  const safeStokSebelum = (stokSebelum === null || stokSebelum === undefined || stokSebelum === '') ? null : Number(stokSebelum);
+  const safeStokSesudah = (stokSesudah === null || stokSesudah === undefined || stokSesudah === '') ? null : Number(stokSesudah);
+  if (hasNilai) {
+    return env.DB.prepare(
+      'INSERT INTO pergerakan_stok (id, kedai, menu_id, bahan_id, jenis, qty, stok_sebelum, stok_sesudah, sebab, ref_jenis, ref_id, oleh_role, oleh_nama, nilai_uang_sen, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    ).bind(
+      rid,
+      kedai,
+      menuId,
+      bahanId,
+      jenis,
+      Number(qty),
+      safeStokSebelum,
+      safeStokSesudah,
+      String(sebab || '').slice(0, 200),
+      String(refJenis || '').slice(0, 40),
+      String(refId || '').slice(0, 64),
+      String(olehRole || '').slice(0, 30),
+      String(olehNama || '').slice(0, 80),
+      Math.round(Number(nilaiUangSen)),
+      now
+    );
+  }
   return env.DB.prepare(
     'INSERT INTO pergerakan_stok (id, kedai, menu_id, bahan_id, jenis, qty, stok_sebelum, stok_sesudah, sebab, ref_jenis, ref_id, oleh_role, oleh_nama, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
   ).bind(
@@ -200,8 +267,8 @@ function preparePergerakanStok(env, {
     bahanId,
     jenis,
     Number(qty),
-    (stokSebelum === null || stokSebelum === undefined || stokSebelum === '') ? null : Number(stokSebelum),
-    (stokSesudah === null || stokSesudah === undefined || stokSesudah === '') ? null : Number(stokSesudah),
+    safeStokSebelum,
+    safeStokSesudah,
     String(sebab || '').slice(0, 200),
     String(refJenis || '').slice(0, 40),
     String(refId || '').slice(0, 64),
@@ -214,6 +281,10 @@ function preparePergerakanStok(env, {
 function formatBahanRow(b) {
   if (!b) return null;
   const id = b.id || b.$id || '';
+  const rawAmb = b.ambang_menipis;
+  const ambVal = (rawAmb === null || rawAmb === undefined || String(rawAmb).trim() === '' || !Number.isFinite(Number(rawAmb)) || Number(rawAmb) <= 0)
+    ? null
+    : roundQty(rawAmb);
   return {
     id,
     $id: id,
@@ -221,6 +292,7 @@ function formatBahanRow(b) {
     satuan: String(b.satuan || ''),
     stok: parseNullableStokBahan(b.stok),
     harga_beli: (b.harga_beli === null || b.harga_beli === undefined || b.harga_beli === '') ? null : roundQty(b.harga_beli),
+    ambang_menipis: ambVal,
     created_at: b.created_at || b.$createdAt || '',
     updated_at: b.updated_at || b.$updatedAt || '',
   };
@@ -710,10 +782,17 @@ function getSemakPagiCandidates(allMenus, allBahan, todayYmd, tz, formatYmdFn) {
       }
     } else if (cara === 'porsi') {
       if (stokNum > 0) {
+        const stokInt = Math.floor(stokNum);
+        const hasModal = m.modal !== null && m.modal !== undefined && String(m.modal).trim() !== '' && Number.isFinite(Number(m.modal)) && Number(m.modal) >= 0;
+        const modalUnit = hasModal ? Number(m.modal) : null;
+        const nilaiRugiSen = hasModal ? Math.round(stokInt * modalUnit * 100) : null;
         sisaPorsi.push({
           menu_id: id,
           nama,
-          stok: Math.floor(stokNum),
+          stok: stokInt,
+          modal: hasModal ? roundUang(modalUnit) : null,
+          nilai_rugi_sen: nilaiRugiSen,
+          nilai_rugi: nilaiRugiSen !== null ? nilaiRugiSen / 100 : null,
         });
       }
     }
@@ -1239,6 +1318,8 @@ export {
   normCaraStok,
   isStokBahanKosong,
   parseNullableStokBahan,
+  ensurePaketEColumns,
+  parseOptionalAmbangMenipis,
   normalisasiAlasanKurangBahan,
   normalisasiSatuan,
   isSatuanKnown,
