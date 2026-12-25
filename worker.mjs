@@ -1,10 +1,10 @@
 // worker.mjs - Cloudflare Worker + Cloudflare D1 (Zero Appwrite)
-import { json, getAllowedCorsOrigin, applyCorsHeaders, getRedactSecretsFromEnv, sanitizeErrorMessage, convertPriceToIdr, computeDaysDiffYmd, makeRowIdSafe, isDuplicateConstraintError, isCheckConstraintError, roundQty, parseNonNegReal, parsePosReal, parseOptionalHargaBeli, normalizeTimezone, formatYmdInTz, addDaysYmd, roundUang, localWallTimeToUtcIso, parseJsonSafe, roundSen, getNextMonthStartYmd, groupCabangTotalsByCurrency, DEFAULT_SHOP_CURRENCY, ALL_SHOP_ROLES } from './worker/helpers.mjs';
+import { json, getAllowedCorsOrigin, applyCorsHeaders, getRedactSecretsFromEnv, sanitizeErrorMessage, computeDaysDiffYmd, makeRowIdSafe, isDuplicateConstraintError, isCheckConstraintError, roundQty, parseNonNegReal, parsePosReal, parseOptionalHargaBeli, normalizeTimezone, formatYmdInTz, addDaysYmd, roundUang, localWallTimeToUtcIso, parseJsonSafe, roundSen, getNextMonthStartYmd, groupCabangTotalsByCurrency, DEFAULT_SHOP_CURRENCY, ALL_SHOP_ROLES } from './worker/helpers.mjs';
 import { getMemCacheBucket, invalidateShopTzCache, invalidateShopKatalogCache, invalidateShopLicenseCache } from './worker/cache.mjs';
 import { d1All, d1First, d1Run, getD1RowById, getD1RowsByIds, tryAutoAddMissingColumns, ensureMenusAllowNegativeStok } from './worker/d1.mjs';
 import { broadcastToKedai } from './worker/realtime.mjs';
 export { KedaiRoom } from './worker/realtime.mjs';
-import { ADDON_PRICES_RM, QUOTA_ADDONS, getAddonPackDelta, getPerpanjangHari, checkAddonEligibility, checkQuotaLimit, getPerpanjangPriceRm, isCabangLicense, getCabangPriceRm, getReminderLevel, computeActiveAddons, normalizeTier, normalizePeriode, inferTierFromPaket, getQuotaForTier, sanitizeLicense, isKatalogEnabled, isLicenseActiveServer, isLicenseSetupServer, canSetupLicenseServer, isLicenseExpiredOnlyServer, findLicenseByKode, findLicenseByEmail, findLicensesByEmail, getOwnedCabangLicenses, requireAddonFeature } from './worker/lisensi.mjs';
+import { ADDON_PRICES_RM, INCLUDED_ALL_TIER_ADDONS, QUOTA_ADDONS, getAddonPackDelta, getAddonPriceIdr, getAddonPriceForCurrency, formatHargaAddonLabel, getPerpanjangHari, checkAddonEligibility, checkQuotaLimit, getPerpanjangPriceRm, getPerpanjangPriceForCurrency, isCabangLicense, getCabangPriceRm, getCabangPriceForCurrency, getReminderLevel, computeActiveAddons, normalizeTier, normalizePeriode, inferTierFromPaket, getQuotaForTier, sanitizeLicense, isKatalogEnabled, isLicenseActiveServer, isLicenseSetupServer, canSetupLicenseServer, isLicenseExpiredOnlyServer, findLicenseByKode, findLicenseByEmail, findLicensesByEmail, getOwnedCabangLicenses, requireAddonFeature } from './worker/lisensi.mjs';
 import { PIN_LOGIN_MAX_ATTEMPTS, checkLoginRateLimit, recordLoginFailure, safeEqual, hashPin, verifyPinHash, sanitizeStaf, parseCookies, getClientIp, getShopTokenFromRequest, revokeShopSockets, createShopSession, deleteMatchingShopSessions, verifyShopSession, verifyAdminRequest, handleAdminLogin, generateSixDigitOtp, verifyOtpOwnerSession, getActorFromAuth, verifyShopOrKatalog } from './worker/auth.mjs';
 import { getOtpFromEmail, isResendConfigured, answerTelegramCallback, editTelegramMessageText, handleUnhandledErrorSafe, sendBackupAlertEmail, sendBackupAlertTelegram } from './worker/alert.mjs';
 import { PUBLIC_KATALOG_SETTINGS, maskMenuForRole, broadcastMaskedMenuEvent, broadcastMenuUpdates, applyMenuPatchForBos, getShopMenuVersion, bumpShopMenuVersion } from './worker/menu.mjs';
@@ -224,7 +224,12 @@ async function loadAdminDashboardState(env, reqBulan = '') {
       const effDate = String(p.diproses_pada || p.tanggal_bayar || p.updated_at || p.created_at || '').slice(0, 7);
       if (effDate === bulanIni) {
         const mataUang = p.mata_uang || 'MYR'; // PERBAIKAN IDR: ambil mata uang transaksi
-        const nom = Number(p.jumlah_dibayar || (mataUang === 'IDR' ? (p.harga_paket_tampilan || convertPriceToIdr(p.harga_paket)) : p.harga_paket)) || 0; // PERBAIKAN IDR: nominal dibayar sesuai mata uang
+        const fallbackIdrSum = p.type === 'addon'
+          ? getAddonPriceIdr(p.jenis_addon || '')
+          : (p.is_cabang
+            ? getCabangPriceForCurrency(p.tier || inferTierFromPaket(p.paket, 'RM 29'), p.periode || normalizePeriode('', p.paket), 'IDR')
+            : getPerpanjangPriceForCurrency(p.tier || inferTierFromPaket(p.paket, 'RM 29'), p.periode || normalizePeriode('', p.paket), 'IDR'));
+        const nom = Number(p.jumlah_dibayar || (mataUang === 'IDR' ? (p.harga_paket_tampilan || fallbackIdrSum) : p.harga_paket)) || 0; // PERBAIKAN IDR: nominal dibayar sesuai tabel IDR/MYR
         if (mataUang === 'IDR') { // PERBAIKAN IDR: pisahkan akumulasi IDR dan MYR
           pemasukanBulanIniIDR = Math.round((pemasukanBulanIniIDR + nom) * 100) / 100; // PERBAIKAN IDR: tambah pemasukan IDR
         } else {
@@ -1840,11 +1845,12 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const emailPembeli = String(body?.email_pembeli || '').trim().toLowerCase();
         const namaWarung = String(body?.nama_warung || '').trim().slice(0, 80);
         const katalogVal = q.katalog !== undefined ? q.katalog : 0;
+        const mataUangAdmin = negaraFinal === 'ID' ? 'IDR' : 'MYR';
         try {
           await d1Run(
             env,
-            'INSERT INTO licenses (id, kode_warung, nama_warung, email_pembeli, pin_bos, aktif, sampai_tanggal, tier, periode, paket, max_kasir, max_pelayan, max_dapur, max_staf_dapur, max_meja, max_menu, katalog, status, induk_kode, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-            [rid, kode, namaWarung, emailPembeli, '', aktif ? 1 : 0, tgl, tier, periode, '', q.max_kasir, q.max_pelayan, q.max_dapur, q.max_staf_dapur, q.max_meja, q.max_menu, katalogVal, 'aktif', '', now, now]
+            'INSERT INTO licenses (id, kode_warung, nama_warung, email_pembeli, pin_bos, aktif, sampai_tanggal, tier, periode, paket, max_kasir, max_pelayan, max_dapur, max_staf_dapur, max_meja, max_menu, katalog, status, induk_kode, negara, mata_uang, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            [rid, kode, namaWarung, emailPembeli, '', aktif ? 1 : 0, tgl, tier, periode, '', q.max_kasir, q.max_pelayan, q.max_dapur, q.max_staf_dapur, q.max_meja, q.max_menu, katalogVal, 'aktif', '', negaraFinal, mataUangAdmin, now, now]
           );
         } catch (err) {
           if (isDuplicateConstraintError(err)) return json({ ok: false, error: 'Kode warung sudah ada: ' + kode }, 409);
@@ -2210,10 +2216,11 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const rid = makeRowIdSafe();
         const now = new Date().toISOString();
         const pinBosHash = await hashPin(pinBos);
+        const mataUangSignup = negaraFinal === 'ID' ? 'IDR' : 'MYR';
         const stmts = [
           env.DB.prepare(
-            'INSERT INTO licenses (id, kode_warung, nama_warung, email_pembeli, pin_bos, aktif, sampai_tanggal, tier, periode, paket, max_kasir, max_pelayan, max_dapur, max_staf_dapur, max_meja, max_menu, katalog, status, induk_kode, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-          ).bind(rid, kodeFinal, namaWarung, email, pinBosHash, 1, sampaiTanggal, 'TRIAL', 'bulanan', '', 5, 10, 5, 5, 999999, 999999, 1, 'aktif', '', now, now),
+            'INSERT INTO licenses (id, kode_warung, nama_warung, email_pembeli, pin_bos, aktif, sampai_tanggal, tier, periode, paket, max_kasir, max_pelayan, max_dapur, max_staf_dapur, max_meja, max_menu, katalog, status, induk_kode, negara, mata_uang, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+          ).bind(rid, kodeFinal, namaWarung, email, pinBosHash, 1, sampaiTanggal, 'TRIAL', 'bulanan', '', 5, 10, 5, 5, 999999, 999999, 1, 'aktif', '', negaraFinal, mataUangSignup, now, now),
           ...buildNewShopSettingsInsertStmts(env, kodeFinal, negaraFinal, {}, now),
         ];
         await env.DB.batch(stmts);
@@ -2364,10 +2371,11 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           }
         }
 
+        const mataUangCabang = negaraCabang === 'ID' ? 'IDR' : 'MYR';
         const stmts = [
           env.DB.prepare(
-            'INSERT INTO licenses (id, kode_warung, nama_warung, email_pembeli, pin_bos, aktif, sampai_tanggal, tier, periode, paket, max_kasir, max_pelayan, max_dapur, max_staf_dapur, max_meja, max_menu, katalog, status, induk_kode, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-          ).bind(licId, kodeBaru, namaCabang, emailCabang, '', 0, '', tierCabang, periodeCabang, '', qCabang.max_kasir, qCabang.max_pelayan, qCabang.max_dapur, qCabang.max_staf_dapur, qCabang.max_meja, qCabang.max_menu, katalogCabang, 'setup', auth.kode, now, now),
+            'INSERT INTO licenses (id, kode_warung, nama_warung, email_pembeli, pin_bos, aktif, sampai_tanggal, tier, periode, paket, max_kasir, max_pelayan, max_dapur, max_staf_dapur, max_meja, max_menu, katalog, status, induk_kode, negara, mata_uang, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+          ).bind(licId, kodeBaru, namaCabang, emailCabang, '', 0, '', tierCabang, periodeCabang, '', qCabang.max_kasir, qCabang.max_pelayan, qCabang.max_dapur, qCabang.max_staf_dapur, qCabang.max_meja, qCabang.max_menu, katalogCabang, 'setup', auth.kode, negaraCabang, mataUangCabang, now, now),
         ];
 
         for (const d of dapursInduk) {
@@ -9497,8 +9505,10 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const hargaPaket = isCabang ? getCabangPriceRm(tierReq, periodeReq) : getPerpanjangPriceRm(tierReq, periodeReq);
         const emailPembeli = String(lis.email_pembeli || '').trim().toLowerCase();
         const tz = await getShopTimezone(env, kode);
-        const currency = await getShopCurrency(env, kode); // PERBAIKAN IDR: deteksi mata uang toko dari settings tz_KODE (default MYR)
-        const hargaTampilan = currency === 'IDR' ? convertPriceToIdr(hargaPaket) : hargaPaket; // PERBAIKAN IDR: hitung harga tampilan IDR/MYR
+        const currency = await getShopCurrency(env, kode);
+        const hargaTampilan = isCabang
+          ? getCabangPriceForCurrency(tierReq, periodeReq, currency)
+          : getPerpanjangPriceForCurrency(tierReq, periodeReq, currency);
         const nomorPesanan = await generatePaymentOrderNumber(env, tz);
         const rid = makeRowIdSafe();
         const now = new Date().toISOString();
@@ -9574,7 +9584,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         if (!kode || !jenisAddon) {
           return json({ ok: false, error: 'kode_warung dan jenis_addon wajib diisi.' }, 400);
         }
-        if (!Object.prototype.hasOwnProperty.call(ADDON_PRICES_RM, jenisAddon)) {
+        if (!INCLUDED_ALL_TIER_ADDONS.has(jenisAddon) && !Object.prototype.hasOwnProperty.call(ADDON_PRICES_RM, jenisAddon)) {
           return json({ ok: false, error: 'Jenis add-on tidak valid: ' + jenisAddon }, 400);
         }
         const auth = await verifyShopSession(request, env, kode, ['bos'], { allowBillingOnly: true });
@@ -9611,9 +9621,13 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           grow: 'Grow',
         };
         const addonLabel = addonLabelMap[jenisAddon] || jenisAddon;
+        const tz = await getShopTimezone(env, kode);
+        const currency = await getShopCurrency(env, kode);
+        const hargaTampilan = getAddonPriceForCurrency(jenisAddon, currency);
+        const hargaLabelFinal = formatHargaAddonLabel(hargaTampilan, currency);
         const paketFinal = isQuotaAddon
-          ? ('Tambah +' + packDelta + ' ' + addonLabel + ' (RM ' + hargaRm + '/bln)')
-          : ('Fitur ' + addonLabel + ' (RM ' + hargaRm + '/bln)');
+          ? ('Tambah +' + packDelta + ' ' + addonLabel + ' (' + hargaLabelFinal + '/bln)')
+          : ('Fitur ' + addonLabel + ' (' + hargaLabelFinal + '/bln)');
         const quotaColName = jenisAddon === 'pelayan' ? 'max_pelayan'
           : (jenisAddon === 'kasir' ? 'max_kasir'
             : (jenisAddon === 'dapur' ? 'max_dapur'
@@ -9621,9 +9635,6 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
                 : (jenisAddon === 'menu' ? 'max_menu' : ''))));
         const jumlahLama = quotaColName ? (Number(lis[quotaColName]) || 0) : 0;
         const jumlahBaru = isQuotaAddon ? (jumlahLama + packDelta) : 1;
-        const tz = await getShopTimezone(env, kode);
-        const currency = await getShopCurrency(env, kode); // PERBAIKAN IDR: deteksi mata uang toko dari settings tz_KODE (default MYR)
-        const hargaTampilan = currency === 'IDR' ? convertPriceToIdr(hargaRm) : hargaRm; // PERBAIKAN IDR: hitung harga tampilan IDR/MYR
         const nomorPesanan = await generatePaymentOrderNumber(env, tz);
         const rid = makeRowIdSafe();
         const now = new Date().toISOString();

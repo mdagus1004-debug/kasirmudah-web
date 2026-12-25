@@ -17,11 +17,23 @@ const ADDON_PRICES_RM = {
   menu: 5,
   katalog: 25,
   laporan: 5,
-  backup: 5,
-  offline: 10,
   grow: 15,
   myinvois: 5,
   efaktur: 5,
+};
+
+// Backup dan Offline termasuk semua paket, tanpa harga (tidak masuk tabel RM maupun IDR).
+// Add-on khusus Malaysia (myinvois) tidak masuk tabel IDR.
+const ADDON_PRICES_IDR = {
+  pelayan: 30000,
+  kasir: 45000,
+  dapur: 45000,
+  meja: 30000,
+  menu: 15000,
+  katalog: 75000,
+  laporan: 15000,
+  grow: 45000,
+  efaktur: 15000,
 };
 
 const INCLUDED_ALL_TIER_ADDONS = new Set(['backup', 'offline']);
@@ -68,12 +80,12 @@ function getPerpanjangHari(periode) {
 
 function checkAddonEligibility(lis, jenisAddon, addonSettingsObj = {}, negaraOpt = '') {
   const jenis = String(jenisAddon || '').trim().toLowerCase();
-  if (!jenis || !Object.prototype.hasOwnProperty.call(ADDON_PRICES_RM, jenis)) {
-    return { ok: false, status: 400, reason: 'invalid', error: 'Jenis add-on tidak valid: ' + jenisAddon };
-  }
   if (INCLUDED_ALL_TIER_ADDONS.has(jenis)) {
     const labelMap = { backup: 'Backup Cloud', offline: 'Mode Offline' };
     return { ok: false, status: 403, reason: 'included_all', error: 'Fitur ' + (labelMap[jenis] || jenis) + ' sudah termasuk di semua paket.' };
+  }
+  if (!jenis || !Object.prototype.hasOwnProperty.call(ADDON_PRICES_RM, jenis)) {
+    return { ok: false, status: 400, reason: 'invalid', error: 'Jenis add-on tidak valid: ' + jenisAddon };
   }
   const currentTier = normalizeTier(lis && lis.tier, lis && lis.kode_warung);
   if (currentTier === 'TRIAL') {
@@ -136,6 +148,28 @@ function getPerpanjangPriceRm(tier, periode) {
   return map[k] || 29;
 }
 
+const HARGA_PAKET_IDR = {
+  'RM 29|bulanan': 87000,
+  'RM 59|bulanan': 177000,
+  'RM 99|bulanan': 297000,
+  'RM 29|tahunan': 870000,
+  'RM 59|tahunan': 1770000,
+  'RM 99|tahunan': 2970000,
+};
+
+function getPerpanjangPriceIdr(tier, periode) {
+  const t = normalizeTier(tier);
+  const p = normalizePeriode(periode);
+  const k = (t === 'TRIAL' ? 'RM 29' : t) + '|' + p;
+  return HARGA_PAKET_IDR[k] || 87000;
+}
+
+function getPerpanjangPriceForCurrency(tier, periode, currency) {
+  return String(currency || '').trim().toUpperCase() === 'IDR'
+    ? getPerpanjangPriceIdr(tier, periode)
+    : getPerpanjangPriceRm(tier, periode);
+}
+
 const CABANG_PRICES_RM = {
   'RM 29|bulanan': 29,
   'RM 59|bulanan': 59,
@@ -143,6 +177,15 @@ const CABANG_PRICES_RM = {
   'RM 29|tahunan': 290,
   'RM 59|tahunan': 590,
   'RM 99|tahunan': 990,
+};
+
+const CABANG_PRICES_IDR = {
+  'RM 29|bulanan': 87000,
+  'RM 59|bulanan': 177000,
+  'RM 99|bulanan': 297000,
+  'RM 29|tahunan': 870000,
+  'RM 59|tahunan': 1770000,
+  'RM 99|tahunan': 2970000,
 };
 
 function isCabangLicense(lis) {
@@ -155,6 +198,41 @@ function getCabangPriceRm(tier, periode) {
   const p = normalizePeriode(periode);
   const k = (t === 'TRIAL' ? 'RM 29' : t) + '|' + p;
   return CABANG_PRICES_RM[k] || 29;
+}
+
+function getCabangPriceIdr(tier, periode) {
+  const t = normalizeTier(tier);
+  const p = normalizePeriode(periode);
+  const k = (t === 'TRIAL' ? 'RM 29' : t) + '|' + p;
+  return CABANG_PRICES_IDR[k] || 87000;
+}
+
+function getCabangPriceForCurrency(tier, periode, currency) {
+  return String(currency || '').trim().toUpperCase() === 'IDR'
+    ? getCabangPriceIdr(tier, periode)
+    : getCabangPriceRm(tier, periode);
+}
+
+function getAddonPriceIdr(jenisAddon) {
+  const j = String(jenisAddon || '').trim().toLowerCase();
+  return Object.prototype.hasOwnProperty.call(ADDON_PRICES_IDR, j) ? ADDON_PRICES_IDR[j] : 0;
+}
+
+function getAddonPriceForCurrency(jenisAddon, currency) {
+  const j = String(jenisAddon || '').trim().toLowerCase();
+  if (String(currency || '').trim().toUpperCase() === 'IDR') {
+    return getAddonPriceIdr(j);
+  }
+  return Object.prototype.hasOwnProperty.call(ADDON_PRICES_RM, j) ? ADDON_PRICES_RM[j] : 0;
+}
+
+function formatHargaAddonLabel(nominal, currency) {
+  const cur = String(currency || '').trim().toUpperCase() === 'IDR' ? 'IDR' : 'MYR';
+  const n = Math.round(Number(nominal) || 0);
+  if (cur === 'IDR') {
+    return 'Rp' + String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  }
+  return 'RM ' + (Number(nominal) || 0);
 }
 
 function getReminderLevel(sisaHari, aktifFlag) {
@@ -486,6 +564,8 @@ async function getOwnedCabangLicenses(env, authKode) {
 export {
   TIER_QUOTAS,
   ADDON_PRICES_RM,
+  ADDON_PRICES_IDR,
+  HARGA_PAKET_IDR,
   INCLUDED_ALL_TIER_ADDONS,
   QUOTA_ADDONS,
   SETTINGS_FEATURE_ADDONS,
@@ -494,12 +574,20 @@ export {
   ADDON_DURATION_DAYS,
   parseAddonExpiresMap,
   getAddonPackDelta,
+  getAddonPriceIdr,
+  getAddonPriceForCurrency,
+  formatHargaAddonLabel,
   getPerpanjangHari,
   checkAddonEligibility,
   getPerpanjangPriceRm,
+  getPerpanjangPriceIdr,
+  getPerpanjangPriceForCurrency,
   CABANG_PRICES_RM,
+  CABANG_PRICES_IDR,
   isCabangLicense,
   getCabangPriceRm,
+  getCabangPriceIdr,
+  getCabangPriceForCurrency,
   getReminderLevel,
   computeActiveAddons,
   normalizeTier,

@@ -1,7 +1,7 @@
 // worker/grow-nightly.mjs - Grow access control, locked/demo showcase, and nightly job runner extracted from worker.mjs
-import { IDR_MULTIPLIER, addDaysYmd, convertPriceToIdr, formatCurrencyLabel, formatYmdInTz, json, localWallTimeToUtcIso, makeRowIdSafe, normalizeTimezone } from './helpers.mjs';
+import { addDaysYmd, formatCurrencyLabel, formatYmdInTz, json, localWallTimeToUtcIso, makeRowIdSafe, normalizeTimezone } from './helpers.mjs';
 import { d1All, d1First, d1Run } from './d1.mjs';
-import { ADDON_PRICES_RM, TIER_QUOTAS, computeActiveAddons, findLicenseByKode, isLicenseActiveServer, normalizeTier } from './lisensi.mjs';
+import { ADDON_PRICES_RM, TIER_QUOTAS, computeActiveAddons, findLicenseByKode, getAddonPriceForCurrency, getPerpanjangPriceForCurrency, isLicenseActiveServer, normalizeTier } from './lisensi.mjs';
 import { BACKUP_TIMEZONE, getShopBahasa, getShopCurrency, getShopTimezone, normalizeGrowBahasa } from './toko.mjs';
 import { GROW_AI_MAX_SARAN_HARIAN, GROW_AI_MONTHLY_CAP_RM, GROW_MIN_SALES_DAYS_FOR_AI, GROW_NIGHTLY_BATCH_SIZE, buildGrowDailySystemPrompt, buildGrowFallbackBriefing, buildGrowSaranKandidat, buildRecentRejectedSaranKeys, callOpenRouterJson, computeGrowPeriodTotals, computeGrowRingkasan, computeGrowSalesDayStats, computeGrowSaranOutcomes, ensureGrowAiTables, getGrowAiApiKey, getGrowAiMonthlyUsage, getGrowModelMax, getGrowNightlyCursor, insertGrowSaranCandidates, loadGrowCandidateMaps, loadGrowKeputusan30Hari, maybeGenerateGrowWeeklyReport, recordGrowAiUsage, recordGrowKeputusan, setGrowNightlyCursor, validateAiGrowSaranItem } from './grow.mjs';
 const GROW_DEMO_ALLOWED_EVENTS = Object.freeze(['buka', 'selesai', 'beli']);
@@ -37,10 +37,10 @@ async function getGrowAccessInfo(env, kode) {
     paket_pembuka: GROW_UNLOCK_TIER,
     paket_pembuka_nama: GROW_UNLOCK_TIER_NAME,
     paket_pembuka_harga_rm: paketHargaRm,
-    paket_pembuka_harga_tampilan: currency === 'IDR' ? convertPriceToIdr(paketHargaRm) : paketHargaRm,
+    paket_pembuka_harga_tampilan: getPerpanjangPriceForCurrency(GROW_UNLOCK_TIER, 'bulanan', currency),
     addon_key: GROW_ADDON_KEY,
     addon_harga_rm: addonHargaRm,
-    addon_harga_tampilan: currency === 'IDR' ? convertPriceToIdr(addonHargaRm) : addonHargaRm,
+    addon_harga_tampilan: getAddonPriceForCurrency(GROW_ADDON_KEY, currency),
     mata_uang: currency,
     addons,
   };
@@ -84,9 +84,9 @@ function buildGrowShowcaseDemo(menuNamaAsli, bahasa, access) {
   const menuNama = pakaiMenuAsli ? String(menuNamaAsli).trim().slice(0, 80) : 'Nasi Lemak Ayam Goreng';
   const cur = String(access?.mata_uang || 'MYR').toUpperCase();
   const sym = cur === 'IDR' ? 'Rp' : 'RM';
-  const conv = (rm) => cur === 'IDR' ? Math.round(rm * IDR_MULTIPLIER) : rm;
+  const DEMO_AMOUNTS_IDR = { 12: 36000, 10: 30000, 2: 6000, 1: 3000, 0.8: 2400, 600: 1800000, 480: 1440000 };
   const fmt = (rm) => {
-    const v = conv(rm);
+    const v = cur === 'IDR' ? (DEMO_AMOUNTS_IDR[rm] ?? Math.round(rm)) : rm;
     return cur === 'IDR'
       ? `${sym} ${new Intl.NumberFormat('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(Math.round(v))}`
       : `${sym} ${new Intl.NumberFormat('en-MY', { minimumFractionDigits: Number.isInteger(v) ? 0 : 2, maximumFractionDigits: 2 }).format(v)}`;

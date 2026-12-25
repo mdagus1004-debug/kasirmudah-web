@@ -936,10 +936,10 @@ function formatHargaGrowPayload(rm, tampilan, mataUang){
   let cur = String(mataUang || 'MYR').toUpperCase();
   if(cur === 'IDR'){
     let v = Number(tampilan);
-    if(!Number.isFinite(v)){
-      v = (typeof window.hitungHargaIdrDariRm === 'function')
-        ? window.hitungHargaIdrDariRm(rm)
-        : Math.round((Number(rm) || 0) * (Number(window.KURS_RM_RP) || 3000));
+    if(!Number.isFinite(v) || v <= 0){
+      let rmNum = Number(rm) || 0;
+      let tbl = (typeof window !== 'undefined' && window.HARGA_IDR_BY_RM) ? window.HARGA_IDR_BY_RM : { 15: 45000, 99: 297000 };
+      v = Object.prototype.hasOwnProperty.call(tbl, rmNum) ? Number(tbl[rmNum]) : 0;
     }
     if(typeof window !== 'undefined' && typeof window.formatUang === 'function'){
       return window.formatUang(v, 'ID', { admin: true });

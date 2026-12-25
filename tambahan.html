@@ -31,36 +31,36 @@
 </div>
 
 <div class="plan-stack" id="addonButtonsWrap">
-    <!-- PERBAIKAN IDR: bungkus semua harga add-on dengan span.harga-display -->
-    <button class="plan-btn" id="btnAddonPelayan" onclick="ajukan(event, 'pelayan', 1, 'tambah_pelayan', 'RM 10 / bulan', 10)">
-        <span data-i18n="tambah_pelayan">Tambah Kuota Pelayan (+1)</span> <small><span class="harga-display" data-rm="10">-</span> / <span data-i18n="prp_per_bln_short">bln</span></small>
+    <!-- PERBAIKAN IDR: harga langsung RM dan IDR (myinvois khusus MY) -->
+    <button class="plan-btn" id="btnAddonPelayan" onclick="ajukan(event, 'pelayan', 1, 'tambah_pelayan', 'RM 10 / bulan', 10, 30000)">
+        <span data-i18n="tambah_pelayan">Tambah Kuota Pelayan (+1)</span> <small><span class="harga-display" data-rm="10" data-idr="30000">-</span> / <span data-i18n="prp_per_bln_short">bln</span></small>
     </button>
-    <button class="plan-btn" id="btnAddonKasir" onclick="ajukan(event, 'kasir', 1, 'tambah_kasir', 'RM 15 / bulan', 15)">
-        <span data-i18n="tambah_kasir">Tambah Kuota Kasir (+1)</span> <small><span class="harga-display" data-rm="15">-</span> / <span data-i18n="prp_per_bln_short">bln</span></small>
+    <button class="plan-btn" id="btnAddonKasir" onclick="ajukan(event, 'kasir', 1, 'tambah_kasir', 'RM 15 / bulan', 15, 45000)">
+        <span data-i18n="tambah_kasir">Tambah Kuota Kasir (+1)</span> <small><span class="harga-display" data-rm="15" data-idr="45000">-</span> / <span data-i18n="prp_per_bln_short">bln</span></small>
     </button>
-    <button class="plan-btn" id="btnAddonDapur" onclick="ajukan(event, 'dapur', 1, 'tambah_dapur', 'RM 15 / bulan', 15)">
-        <span data-i18n="tambah_dapur">Tambah Kuota Dapur (+1)</span> <small><span class="harga-display" data-rm="15">-</span> / <span data-i18n="prp_per_bln_short">bln</span></small>
+    <button class="plan-btn" id="btnAddonDapur" onclick="ajukan(event, 'dapur', 1, 'tambah_dapur', 'RM 15 / bulan', 15, 45000)">
+        <span data-i18n="tambah_dapur">Tambah Kuota Dapur (+1)</span> <small><span class="harga-display" data-rm="15" data-idr="45000">-</span> / <span data-i18n="prp_per_bln_short">bln</span></small>
     </button>
-    <button class="plan-btn" id="btnAddonMeja" onclick="ajukan(event, 'meja', 15, 'tambah_meja', 'RM 10 / bulan', 10)">
-        <span data-i18n="tambah_meja">Tambah Kuota Meja (+15)</span> <small><span class="harga-display" data-rm="10">-</span> / <span data-i18n="prp_per_bln_short">bln</span></small>
+    <button class="plan-btn" id="btnAddonMeja" onclick="ajukan(event, 'meja', 15, 'tambah_meja', 'RM 10 / bulan', 10, 30000)">
+        <span data-i18n="tambah_meja">Tambah Kuota Meja (+15)</span> <small><span class="harga-display" data-rm="10" data-idr="30000">-</span> / <span data-i18n="prp_per_bln_short">bln</span></small>
     </button>
-    <button class="plan-btn" id="btnAddonMenu" onclick="ajukan(event, 'menu', 100, 'tmb_btn_menu_100', 'RM 5 / bulan', 5)">
-        <span data-i18n="tmb_btn_menu_100">Tambah Menu (+100)</span> <small><span class="harga-display" data-rm="5">-</span> / <span data-i18n="prp_per_bln_short">bln</span></small>
+    <button class="plan-btn" id="btnAddonMenu" onclick="ajukan(event, 'menu', 100, 'tmb_btn_menu_100', 'RM 5 / bulan', 5, 15000)">
+        <span data-i18n="tmb_btn_menu_100">Tambah Menu (+100)</span> <small><span class="harga-display" data-rm="5" data-idr="15000">-</span> / <span data-i18n="prp_per_bln_short">bln</span></small>
     </button>
-    <button class="plan-btn" id="btnAddonKatalog" onclick="ajukan(event, 'katalog', 1, 'tmb_btn_aktifkan_katalog', 'RM 25 / bulan', 25)">
-        <span data-i18n="tmb_btn_aktifkan_katalog">Aktifkan Katalog</span> <small><span class="harga-display" data-rm="25">-</span> / <span data-i18n="prp_per_bln_short">bln</span></small>
+    <button class="plan-btn" id="btnAddonKatalog" onclick="ajukan(event, 'katalog', 1, 'tmb_btn_aktifkan_katalog', 'RM 25 / bulan', 25, 75000)">
+        <span data-i18n="tmb_btn_aktifkan_katalog">Aktifkan Katalog</span> <small><span class="harga-display" data-rm="25" data-idr="75000">-</span> / <span data-i18n="prp_per_bln_short">bln</span></small>
     </button>
-    <button class="plan-btn" id="btnAddonGrow" onclick="ajukan(event, 'grow', 1, 'tmb_btn_grow', 'RM 15 / bulan', 15)">
-        <span data-i18n="tmb_btn_grow">Fitur Grow + SELECT</span> <small><span class="harga-display" data-rm="15">-</span> / <span data-i18n="prp_per_bln_short">bln</span></small>
+    <button class="plan-btn" id="btnAddonGrow" onclick="ajukan(event, 'grow', 1, 'tmb_btn_grow', 'RM 15 / bulan', 15, 45000)">
+        <span data-i18n="tmb_btn_grow">Fitur Grow + SELECT</span> <small><span class="harga-display" data-rm="15" data-idr="45000">-</span> / <span data-i18n="prp_per_bln_short">bln</span></small>
     </button>
-    <button class="plan-btn" id="btnAddonLaporan" onclick="ajukan(event, 'laporan', 1, 'tmb_btn_laporan', 'RM 5 / bulan', 5)">
-        <span data-i18n="tmb_btn_laporan">Laporan Lanjutan</span> <small><span class="harga-display" data-rm="5">-</span> / <span data-i18n="prp_per_bln_short">bln</span></small>
+    <button class="plan-btn" id="btnAddonLaporan" onclick="ajukan(event, 'laporan', 1, 'tmb_btn_laporan', 'RM 5 / bulan', 5, 15000)">
+        <span data-i18n="tmb_btn_laporan">Laporan Lanjutan</span> <small><span class="harga-display" data-rm="5" data-idr="15000">-</span> / <span data-i18n="prp_per_bln_short">bln</span></small>
     </button>
     <button class="plan-btn" id="btnAddonMyInvois" style="display:none" onclick="ajukan(event, 'myinvois', 1, 'tmb_btn_myinvois', 'RM 5 / bulan', 5)">
         <span data-i18n="tmb_btn_myinvois">MyInvois (Malaysia)</span> <small><span class="harga-display" data-rm="5">-</span> / <span data-i18n="prp_per_bln_short">bln</span></small>
     </button>
-    <button class="plan-btn" id="btnAddonEfaktur" style="display:none" onclick="ajukan(event, 'efaktur', 1, 'tmb_btn_efaktur', 'RM 5 / bulan', 5)">
-        <span data-i18n="tmb_btn_efaktur">e-Faktur / Coretax (Indonesia)</span> <small><span class="harga-display" data-rm="5">-</span> / <span data-i18n="prp_per_bln_short">bln</span></small>
+    <button class="plan-btn" id="btnAddonEfaktur" style="display:none" onclick="ajukan(event, 'efaktur', 1, 'tmb_btn_efaktur', 'RM 5 / bulan', 5, 15000)">
+        <span data-i18n="tmb_btn_efaktur">e-Faktur / Coretax (Indonesia)</span> <small><span class="harga-display" data-rm="5" data-idr="15000">-</span> / <span data-i18n="prp_per_bln_short">bln</span></small>
     </button>
 </div>
 
@@ -316,7 +316,7 @@ async function muatTierTambahan(){
   }
 }
 
-async function ajukan(event, jenisDb, jumlah, labelKey, hargaLabel, hargaRmArg){ // PERBAIKAN IDR: terima hargaRmArg untuk label dinamis
+async function ajukan(event, jenisDb, jumlah, labelKey, hargaLabel, hargaRmArg, hargaIdrArg){ // PERBAIKAN IDR: terima hargaIdrArg langsung
   if(isOfflineBayar()){
     setMsg(TT('byr_offline_aksi', 'Tidak ada koneksi internet. Belum dikirim, aman dicoba lagi setelah online.'), true);
     terapkanStatusKoneksiBayar();
@@ -431,10 +431,10 @@ async function ajukan(event, jenisDb, jumlah, labelKey, hargaLabel, hargaRmArg){
       efaktur: 'e-Faktur / Coretax (Indonesia)'
     };
     var namaFitur = TT(labelKey, labelFb[jenisDb] || jenisDb);
-    var labelHargaTampil = (CURRENCY === 'IDR' && hargaRmArg) // PERBAIKAN IDR: tampilkan harga IDR pada paketLabel bila IDR
-      ? (formatHargaDisplay(hargaRmArg, 'IDR') + ' / ' + TT('prp_per_bulan', 'bulan')) // PERBAIKAN IDR:
-      : hargaLabel; // PERBAIKAN IDR:
-    var paketLabel = 'Tambah ' + namaFitur + ' (' + labelHargaTampil + ')'; // PERBAIKAN IDR:
+    var labelHargaTampil = (CURRENCY === 'IDR' && (hargaIdrArg || hargaRmArg))
+      ? (formatHargaDisplay(hargaRmArg, 'IDR', hargaIdrArg) + ' / ' + TT('prp_per_bulan', 'bulan'))
+      : hargaLabel;
+    var paketLabel = 'Tambah ' + namaFitur + ' (' + labelHargaTampil + ')';
 
     var payload = {
       kode_warung: kode,

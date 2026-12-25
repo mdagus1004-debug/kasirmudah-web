@@ -695,8 +695,47 @@
       helpUrl: ''
     };
   }
-  // ---------- KURS TUNGGAL HARGA ADMIN (RM -> RP) ----------
+  // ---------- TABEL HARGA IDR LANGSUNG & KURS WARISAN (RM -> RP) ----------
   var KURS_RM_RP = 3000;
+  var HARGA_PAKET_IDR = {
+    'RM 29|bulanan': 87000,
+    'RM 59|bulanan': 177000,
+    'RM 99|bulanan': 297000,
+    'RM 29|tahunan': 870000,
+    'RM 59|tahunan': 1770000,
+    'RM 99|tahunan': 2970000
+  };
+  var CABANG_PRICES_IDR = {
+    'RM 29|bulanan': 87000,
+    'RM 59|bulanan': 177000,
+    'RM 99|bulanan': 297000,
+    'RM 29|tahunan': 870000,
+    'RM 59|tahunan': 1770000,
+    'RM 99|tahunan': 2970000
+  };
+  var ADDON_PRICES_IDR = {
+    pelayan: 30000,
+    kasir: 45000,
+    dapur: 45000,
+    meja: 30000,
+    menu: 15000,
+    katalog: 75000,
+    laporan: 15000,
+    grow: 45000,
+    efaktur: 15000
+  };
+  var HARGA_IDR_BY_RM = {
+    5: 15000,
+    10: 30000,
+    15: 45000,
+    25: 75000,
+    29: 87000,
+    59: 177000,
+    99: 297000,
+    290: 870000,
+    590: 1770000,
+    990: 2970000
+  };
   function hitungHargaIdrDariRm(hargaRm){
     var rm = Number(hargaRm) || 0;
     return Math.round(rm * KURS_RM_RP);
@@ -712,7 +751,8 @@
     var neg = _normalisasiNegaraHargaAdmin(kodeOverride);
     var rm = Number(hargaRm) || 0;
     if(neg === 'ID'){
-      return formatUang(hitungHargaIdrDariRm(rm), 'ID', { admin: true });
+      var idrVal = Object.prototype.hasOwnProperty.call(HARGA_IDR_BY_RM, rm) ? HARGA_IDR_BY_RM[rm] : 0;
+      return formatUang(idrVal, 'ID', { admin: true });
     }
     if(neg === 'MY'){
       return formatUang(rm, 'MY', { admin: true });
@@ -737,19 +777,18 @@
     var neg = _normalisasiNegaraHargaAdmin(kodeOverride);
     if(neg === 'ID'){
       return s
-        .replace(/\bRM\s*290\b/gi, function(){ return 'Starter (' + formatHargaAdmin(290, 'ID') + ')'; })
-        .replace(/\bRM\s*590\b/gi, function(){ return 'Business (' + formatHargaAdmin(590, 'ID') + ')'; })
-        .replace(/\bRM\s*990\b/gi, function(){ return 'Pro (' + formatHargaAdmin(990, 'ID') + ')'; })
-        .replace(/\bRM\s*250\b/gi, function(){ return formatHargaAdmin(250, 'ID'); })
-        .replace(/\bRM\s*450\b/gi, function(){ return formatHargaAdmin(450, 'ID'); })
-        .replace(/\bRM\s*750\b/gi, function(){ return formatHargaAdmin(750, 'ID'); })
-        .replace(/\bRM\s*29\b/gi, function(){ return 'Starter (' + formatHargaAdmin(29, 'ID') + ')'; })
-        .replace(/\bRM\s*59\b/gi, function(){ return 'Business (' + formatHargaAdmin(59, 'ID') + ')'; })
-        .replace(/\bRM\s*99\b/gi, function(){ return 'Pro (' + formatHargaAdmin(99, 'ID') + ')'; })
-        .replace(/\bRM\s*25\b/gi, function(){ return formatHargaAdmin(25, 'ID'); })
-        .replace(/\bRM\s*45\b/gi, function(){ return formatHargaAdmin(45, 'ID'); })
-        .replace(/\bRM\s*75\b/gi, function(){ return formatHargaAdmin(75, 'ID'); })
-        .replace(/\bRM\s*(\d+(?:\.\d+)?)\b/gi, function(_, n){ return formatHargaAdmin(Number(n), 'ID'); });
+        .replace(/\bRM\s*290\b/gi, function(){ return 'Starter (' + formatUang(HARGA_PAKET_IDR['RM 29|tahunan'], 'ID', { admin: true }) + ')'; })
+        .replace(/\bRM\s*590\b/gi, function(){ return 'Business (' + formatUang(HARGA_PAKET_IDR['RM 59|tahunan'], 'ID', { admin: true }) + ')'; })
+        .replace(/\bRM\s*990\b/gi, function(){ return 'Pro (' + formatUang(HARGA_PAKET_IDR['RM 99|tahunan'], 'ID', { admin: true }) + ')'; })
+        .replace(/\bRM\s*29\b/gi, function(){ return 'Starter (' + formatUang(HARGA_PAKET_IDR['RM 29|bulanan'], 'ID', { admin: true }) + ')'; })
+        .replace(/\bRM\s*59\b/gi, function(){ return 'Business (' + formatUang(HARGA_PAKET_IDR['RM 59|bulanan'], 'ID', { admin: true }) + ')'; })
+        .replace(/\bRM\s*99\b/gi, function(){ return 'Pro (' + formatUang(HARGA_PAKET_IDR['RM 99|bulanan'], 'ID', { admin: true }) + ')'; })
+        .replace(/\bRM\s*(\d+(?:\.\d+)?)\b/gi, function(m, n){
+          var k = Number(n);
+          return Object.prototype.hasOwnProperty.call(HARGA_IDR_BY_RM, k)
+            ? formatUang(HARGA_IDR_BY_RM[k], 'ID', { admin: true })
+            : m;
+        });
     }
     if(neg === 'MY'){
       return s;
@@ -767,6 +806,10 @@
   window.getNegaraConfig = getNegaraConfig;
   window.getMetodeNonTunaiWarung = getMetodeNonTunaiWarung;
   window.getEinvoiceInfoWarung = getEinvoiceInfoWarung;
+  window.HARGA_PAKET_IDR = HARGA_PAKET_IDR;
+  window.CABANG_PRICES_IDR = CABANG_PRICES_IDR;
+  window.ADDON_PRICES_IDR = ADDON_PRICES_IDR;
+  window.HARGA_IDR_BY_RM = HARGA_IDR_BY_RM;
   window.KURS_RM_RP = KURS_RM_RP;
   window.hitungHargaIdrDariRm = hitungHargaIdrDariRm;
   window.formatHargaAdmin = formatHargaAdmin;

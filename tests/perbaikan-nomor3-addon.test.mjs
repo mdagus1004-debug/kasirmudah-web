@@ -163,9 +163,9 @@ async function runTests() {
     assert.ok(tambahan.includes('id="btnAddonLaporan"'));
     assert.ok(tambahan.includes('id="btnAddonMyInvois"'));
     assert.ok(tambahan.includes('id="btnAddonEfaktur"'));
-    assert.ok(tambahan.includes("ajukan(event, 'laporan', 1, 'tmb_btn_laporan', 'RM 5 / bulan', 5)"));
+    assert.ok(tambahan.includes("ajukan(event, 'laporan', 1, 'tmb_btn_laporan', 'RM 5 / bulan', 5, 15000)"));
     assert.ok(tambahan.includes("ajukan(event, 'myinvois', 1, 'tmb_btn_myinvois', 'RM 5 / bulan', 5)"));
-    assert.ok(tambahan.includes("ajukan(event, 'efaktur', 1, 'tmb_btn_efaktur', 'RM 5 / bulan', 5)"));
+    assert.ok(tambahan.includes("ajukan(event, 'efaktur', 1, 'tmb_btn_efaktur', 'RM 5 / bulan', 5, 15000)"));
   });
 
   await check('Kunci terkunci untuk paket tanpa add-on dan terbuka untuk RM 99/TRIAL', async () => {

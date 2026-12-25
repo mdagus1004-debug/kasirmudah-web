@@ -59,7 +59,7 @@ var _statusTidakPasti = false;
 var _wasOfflineBayar = false;
 var _prevOrderStatusMap = null;
 var _trackedPendingKeys = {};
-var IDR_MULTIPLIER = (typeof window !== 'undefined' && Number(window.KURS_RM_RP) > 0) ? Number(window.KURS_RM_RP) : 3000; // PERBAIKAN 4F4: baca konstanta pusat KURS_RM_RP
+var HARGA_IDR_MAP = { 5: 15000, 10: 30000, 15: 45000, 25: 75000, 29: 87000, 59: 177000, 99: 297000, 290: 870000, 590: 1770000, 990: 2970000 }; // TABEL HARGA IDR LANGSUNG
 var IDR_TIMEZONES = ['Asia/Jakarta', 'Asia/Pontianak', 'Asia/Makassar', 'Asia/Jayapura']; // PERBAIKAN IDR: timezone Indonesia
 var NEGARA_LISENSI = ''; // PERBAIKAN 4F3: kosong sampai negara warung diketahui
 var CURRENCY = ''; // PERBAIKAN 4F3: jangan tampilkan RM/Rp sebelum negara warung diketahui
@@ -96,17 +96,15 @@ function setNegaraLisensi(neg){
   return CURRENCY;
 }
 
-function hargaTampilan(hargaRm, mataUang){ // PERBAIKAN IDR: hitung harga tampilan sesuai mata uang
-  var cur = String(mataUang || CURRENCY || '').toUpperCase(); // PERBAIKAN 4F3:
-  var rm = Number(hargaRm) || 0; // PERBAIKAN IDR:
+function hargaTampilan(hargaRm, mataUang){ // TABEL HARGA LANGSUNG sesuai mata uang
+  var cur = String(mataUang || CURRENCY || '').toUpperCase();
+  var rm = Number(hargaRm) || 0;
   if(cur === 'IDR'){
-    if(typeof window !== 'undefined' && typeof window.hitungHargaIdrDariRm === 'function'){
-      return window.hitungHargaIdrDariRm(rm);
-    }
-    return Math.round(rm * IDR_MULTIPLIER);
+    var tbl = (typeof window !== 'undefined' && window.HARGA_IDR_BY_RM) ? window.HARGA_IDR_BY_RM : HARGA_IDR_MAP;
+    return Object.prototype.hasOwnProperty.call(tbl, rm) ? Number(tbl[rm]) : 0;
   }
-  return rm; // PERBAIKAN IDR:
-} // PERBAIKAN IDR:
+  return rm;
+}
 
 function formatHargaDisplay(hargaRm, mataUang, hargaKonversi){ // PERBAIKAN 4G: format harga lisensi lewat formatUang pusat
   var cur = String(mataUang || CURRENCY || '').toUpperCase(); // PERBAIKAN 4F3: netral bila negara belum diketahui
@@ -134,11 +132,18 @@ function setMataUangAktif(cur){ // PERBAIKAN IDR: set status mata uang aktif
 } // PERBAIKAN IDR:
 
 function updateSemuaHargaTampilan(){ // PERBAIKAN IDR: perbarui semua label harga paket & input jumlah
-  var els = document.querySelectorAll('.harga-display[data-rm]'); // PERBAIKAN IDR:
-  for(var i = 0; i < els.length; i++){ // PERBAIKAN IDR:
-    var rm = Number(els[i].getAttribute('data-rm')) || 0; // PERBAIKAN IDR:
-    els[i].textContent = CURRENCY ? formatHargaDisplay(rm, CURRENCY) : '-'; // PERBAIKAN 4F3:
-  } // PERBAIKAN IDR:
+  var els = document.querySelectorAll('.harga-display[data-rm]');
+  for(var i = 0; i < els.length; i++){
+    var rm = Number(els[i].getAttribute('data-rm')) || 0;
+    var hasIdr = (typeof els[i].hasAttribute === 'function') ? els[i].hasAttribute('data-idr') : true;
+    var idrAttr = hasIdr ? els[i].getAttribute('data-idr') : null;
+    var idrNum = (idrAttr !== null && idrAttr !== '' && !isNaN(Number(idrAttr))) ? Number(idrAttr) : NaN;
+    if(CURRENCY === 'IDR' && isFinite(idrNum) && idrNum > 0 && idrNum !== rm){
+      els[i].textContent = formatHargaDisplay(rm, 'IDR', idrNum);
+    } else {
+      els[i].textContent = CURRENCY ? formatHargaDisplay(rm, CURRENCY) : '-';
+    }
+  }
   var lblEl = document.getElementById('labelMataUangJumlah'); // PERBAIKAN IDR:
   if(lblEl){ // PERBAIKAN IDR:
     var formCur = (activeOrder && activeOrder.mata_uang) ? String(activeOrder.mata_uang).toUpperCase() : CURRENCY; // PERBAIKAN 4F3:

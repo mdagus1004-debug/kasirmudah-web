@@ -1,8 +1,8 @@
 // worker/pembayaran.mjs - Manajemen pembayaran, verifikasi resit AI & approval
-import { DEFAULT_SHOP_TIMEZONE, getRedactSecretsFromEnv, sanitizeErrorMessage, convertPriceToIdr, formatCurrencyLabel, computeDaysDiffYmd, makeRowIdSafe, formatYmdInTz, addDaysYmd } from './helpers.mjs';
+import { DEFAULT_SHOP_TIMEZONE, getRedactSecretsFromEnv, sanitizeErrorMessage, formatCurrencyLabel, computeDaysDiffYmd, makeRowIdSafe, formatYmdInTz, addDaysYmd } from './helpers.mjs';
 import { invalidateShopLicenseCache } from './cache.mjs';
 import { d1All, d1First, d1Run, getD1RowById } from './d1.mjs';
-import { ADDON_PRICES_RM, QUOTA_ADDONS, SETTINGS_FEATURE_ADDONS, ADDON_DURATION_DAYS, parseAddonExpiresMap, getAddonPackDelta, getPerpanjangHari, checkAddonEligibility, getPerpanjangPriceRm, isCabangLicense, normalizeTier, normalizePeriode, inferTierFromPaket, getQuotaForTier, isLicenseSetupServer, findLicenseByKode } from './lisensi.mjs';
+import { ADDON_PRICES_RM, QUOTA_ADDONS, SETTINGS_FEATURE_ADDONS, ADDON_DURATION_DAYS, parseAddonExpiresMap, getAddonPackDelta, getAddonPriceIdr, getPerpanjangHari, checkAddonEligibility, getPerpanjangPriceRm, getPerpanjangPriceIdr, getCabangPriceIdr, isCabangLicense, normalizeTier, normalizePeriode, inferTierFromPaket, getQuotaForTier, isLicenseSetupServer, findLicenseByKode } from './lisensi.mjs';
 import { sendTelegramPaymentNotification } from './alert.mjs';
 import { getShopTimezone, getShopNegara } from './toko.mjs';
 
@@ -76,9 +76,23 @@ function getOrderExpectedAmount(meta, type = 'perpanjang', jenisAddon = '') {
   const hargaPaketRm = Number(m.harga_paket) || (type === 'addon' ? (ADDON_PRICES_RM[String(jenisAddon || '').toLowerCase()] || 0) : 0);
   const rawSaved = m.harga_paket_tampilan;
   const hasSavedNominal = rawSaved !== undefined && rawSaved !== null && rawSaved !== '' && Number.isFinite(Number(rawSaved)) && Number(rawSaved) > 0;
+  let fallbackIdr = 0;
+  if (!hasSavedNominal && mataUang === 'IDR') {
+    if (type === 'addon') {
+      fallbackIdr = getAddonPriceIdr(jenisAddon || m.jenis_addon || '');
+    } else {
+      const tMeta = m.tier || inferTierFromPaket(m.paket, 'RM 29');
+      const pMeta = m.periode || normalizePeriode('', m.paket);
+      fallbackIdr = m.is_cabang ? getCabangPriceIdr(tMeta, pMeta) : getPerpanjangPriceIdr(tMeta, pMeta);
+    }
+    if (!fallbackIdr) {
+      const rmToIdrPaket = { 29: 87000, 59: 177000, 99: 297000, 290: 870000, 590: 1770000, 990: 2970000, 5: 15000, 10: 30000, 15: 45000, 25: 75000 };
+      fallbackIdr = rmToIdrPaket[hargaPaketRm] || 0;
+    }
+  }
   const hargaValidasi = hasSavedNominal
     ? Number(rawSaved)
-    : (mataUang === 'IDR' ? convertPriceToIdr(hargaPaketRm) : hargaPaketRm);
+    : (mataUang === 'IDR' ? fallbackIdr : hargaPaketRm);
   return {
     mataUang,
     expectedCurrency: mataUang === 'IDR' ? 'Rp' : 'RM',

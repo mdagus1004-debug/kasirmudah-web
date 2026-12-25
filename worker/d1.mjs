@@ -215,6 +215,10 @@ const D1_COLUMN_MIGRATIONS = {
   biaya: {
     mata_uang: "mata_uang TEXT NOT NULL DEFAULT ''",
   },
+  licenses: {
+    negara: "negara TEXT NOT NULL DEFAULT ''",
+    mata_uang: "mata_uang TEXT NOT NULL DEFAULT ''",
+  },
 };
 
 
