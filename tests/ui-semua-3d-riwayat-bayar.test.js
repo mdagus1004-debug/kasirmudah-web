@@ -450,8 +450,8 @@ await test('7. #statusListBox (bayar-lisensi.js): kosong, lipat 5/8, jaga .statu
   assert.ok(dom.statusListBox.innerHTML.includes('ORD-008'));
 });
 
-await test('8. sw.js naik ke kasirmudah-v66', () => {
-  assert.ok(read('sw.js').includes("const CACHE = 'kasirmudah-v66';"), 'CACHE sw.js wajib kasirmudah-v66');
+await test('8. sw.js naik ke kasirmudah-v67', () => {
+  assert.ok(read('sw.js').includes("const CACHE = 'kasirmudah-v67';"), 'CACHE sw.js wajib kasirmudah-v67');
 });
 
 console.log(`HASIL ui-semua-3d-riwayat-bayar: ${passed}/8 lulus`);

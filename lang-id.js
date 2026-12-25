@@ -1363,6 +1363,7 @@
       tmb_notice_trial:'Paket TRIAL sudah termasuk semua fitur & kuota. Tidak perlu tambah add-on.',
       tmb_notice_katalog:'Katalog hanya tersedia sebagai add-on untuk paket Business.',
       tmb_btn_menu_100:'Tambah Menu (+100)',
+      tmb_menu_unlimited_pro:'Menu sudah Unlimited di Pro.',
       tmb_btn_aktifkan_katalog:'Aktifkan Katalog',
       tmb_btn_grow:'Fitur Grow + SELECT',
       tmb_katalog_hanya_rm59:'Fitur Katalog hanya tersedia sebagai add-on untuk paket Business.',

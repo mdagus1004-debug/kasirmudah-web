@@ -1363,6 +1363,7 @@
       tmb_notice_trial:'The TRIAL plan already includes all features & quotas. No add-ons needed.',
       tmb_notice_katalog:'Catalogue is only available as an add-on for the Business plan.',
       tmb_btn_menu_100:'Add Menu Quota (+100)',
+      tmb_menu_unlimited_pro:'Menu items are already unlimited on Pro.',
       tmb_btn_aktifkan_katalog:'Activate Catalogue',
       tmb_btn_grow:'Grow + SELECT Feature',
       tmb_katalog_hanya_rm59:'Catalogue feature is only available as an add-on for the Business plan.',

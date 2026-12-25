@@ -46,13 +46,13 @@ await test('1. Halaman utama tidak memuat otp.js/bos-katalog.js/lang-*.js secara
   }
 
   const bosHtml = read('bos.html');
-  assert.ok(bosHtml.includes("window.kmMuatSetelahBahasa(['bos.js?v=13.5']"), 'bos.html hanya memuat bos.js?v=13.5 saat boot');
-  assert.ok(!bosHtml.includes("window.kmMuatSetelahBahasa(['bos.js?v=13.5', 'bos-katalog.js?v=13.1']"), 'bos-katalog.js tidak boleh dimuat eager saat boot bos.html');
+  assert.ok(bosHtml.includes("window.kmMuatSetelahBahasa(['bos.js?v=13.6']"), 'bos.html hanya memuat bos.js?v=13.6 saat boot');
+  assert.ok(!bosHtml.includes("window.kmMuatSetelahBahasa(['bos.js?v=13.6', 'bos-katalog.js?v=13.1']"), 'bos-katalog.js tidak boleh dimuat eager saat boot bos.html');
 
   const swJs = read('sw.js');
   assert.ok(swJs.includes("'otp.js'"), 'sw.js tetap precache otp.js untuk mode offline');
   assert.ok(swJs.includes("'bos-katalog.js?v=13.1'"), 'sw.js tetap precache bos-katalog.js?v=13.1 untuk mode offline');
-  assert.ok(swJs.includes("'lang-ms.js?v=13.3'"), 'sw.js tetap precache lang-ms.js?v=13.3 sebagai fallback offline');
+  assert.ok(swJs.includes("'lang-ms.js?v=13.4'"), 'sw.js tetap precache lang-ms.js?v=13.4 sebagai fallback offline');
   assert.ok(!swJs.includes("'lang-id.js"), 'sw.js tidak mem-precache semua kamus bahasa sekaligus');
   assert.ok(!swJs.includes("'lang-en.js"), 'sw.js tidak mem-precache semua kamus bahasa sekaligus');
 });
@@ -113,7 +113,7 @@ await test('2. Ganti bahasa ke bahasa yang belum termuat memuat skrip secara laz
   vm.runInContext(read('bahasa-core.js'), sandbox, { filename: 'bahasa-core.js' });
   await sandbox.kmBahasaReady;
 
-  assert.deepEqual(loadedUrls, ['lang-ms.js?v=13.3'], 'Boot awal hanya memuat lang-ms.js');
+  assert.deepEqual(loadedUrls, ['lang-ms.js?v=13.4'], 'Boot awal hanya memuat lang-ms.js');
   assert.equal(sandbox.isLangLoaded('ms'), true);
   assert.equal(sandbox.isLangLoaded('en'), false);
   assert.equal(sandbox.isLangLoaded('id'), false);
@@ -133,7 +133,7 @@ await test('2. Ganti bahasa ke bahasa yang belum termuat memuat skrip secara laz
   const resEn = await sandbox.setBahasa('en', { noReload: true });
   assert.equal(resEn.ok, true);
   assert.equal(resEn.bahasa, 'en');
-  assert.deepEqual(loadedUrls, ['lang-ms.js?v=13.3', 'lang-en.js?v=13.3']);
+  assert.deepEqual(loadedUrls, ['lang-ms.js?v=13.4', 'lang-en.js?v=13.4']);
   assert.equal(doc.documentElement.lang, 'en');
   assert.equal(labelMasuk.textContent, sandbox.KAMUS_KASIRMUDAH.en.keluar);
   assert.notEqual(labelMasuk.textContent, teksMsKeluar, 'Teks DOM harus berubah setelah ganti ke English');
@@ -142,7 +142,7 @@ await test('2. Ganti bahasa ke bahasa yang belum termuat memuat skrip secara laz
   const resId = await sandbox.setBahasa('id', { noReload: true });
   assert.equal(resId.ok, true);
   assert.equal(resId.bahasa, 'id');
-  assert.deepEqual(loadedUrls, ['lang-ms.js?v=13.3', 'lang-en.js?v=13.3', 'lang-id.js?v=13.3']);
+  assert.deepEqual(loadedUrls, ['lang-ms.js?v=13.4', 'lang-en.js?v=13.4', 'lang-id.js?v=13.4']);
   assert.equal(doc.documentElement.lang, 'id');
   assert.equal(labelMasuk.textContent, sandbox.KAMUS_KASIRMUDAH.id.keluar);
 });
