@@ -223,17 +223,15 @@ function formatPaketDisplayCabang(paket, isCabang){
     return window.formatPaketLabelAdmin(s, CURRENCY, isCabang);
   }
   if(CURRENCY === 'IDR'){
-    var cabang = Boolean(isCabang || /^cabang\s+rm\s*(29|59|99)\b/i.test(s));
     return s
-      .replace(/\bRM\s*290\b/gi, 'Starter (' + formatHargaDisplay(cabang ? 250 : 290, 'IDR') + ')')
-      .replace(/\bRM\s*590\b/gi, 'Business (' + formatHargaDisplay(cabang ? 450 : 590, 'IDR') + ')')
-      .replace(/\bRM\s*990\b/gi, 'Pro (' + formatHargaDisplay(cabang ? 750 : 990, 'IDR') + ')')
-      .replace(/\bRM\s*29\b/gi, 'Starter (' + formatHargaDisplay(cabang ? 25 : 29, 'IDR') + ')')
-      .replace(/\bRM\s*59\b/gi, 'Business (' + formatHargaDisplay(cabang ? 45 : 59, 'IDR') + ')')
-      .replace(/\bRM\s*99\b/gi, 'Pro (' + formatHargaDisplay(cabang ? 75 : 99, 'IDR') + ')');
+      .replace(/\bRM\s*290\b/gi, 'Starter (' + formatHargaDisplay(290, 'IDR') + ')')
+      .replace(/\bRM\s*590\b/gi, 'Business (' + formatHargaDisplay(590, 'IDR') + ')')
+      .replace(/\bRM\s*990\b/gi, 'Pro (' + formatHargaDisplay(990, 'IDR') + ')')
+      .replace(/\bRM\s*29\b/gi, 'Starter (' + formatHargaDisplay(29, 'IDR') + ')')
+      .replace(/\bRM\s*59\b/gi, 'Business (' + formatHargaDisplay(59, 'IDR') + ')')
+      .replace(/\bRM\s*99\b/gi, 'Pro (' + formatHargaDisplay(99, 'IDR') + ')');
   }
-  if(!isCabang && !/^cabang\s+rm\s*(29|59|99)\b/i.test(s)) return s;
-  return s.replace(/\bRM\s*29\b/gi, 'RM 25').replace(/\bRM\s*59\b/gi, 'RM 45').replace(/\bRM\s*99\b/gi, 'RM 75');
+  return s;
 }
 
 function simpanDefaultPlans(){
@@ -313,15 +311,15 @@ function terapkanModeTampilanCabang(isCabang, lis){
   var ftPro = TT('prp_fitur_pro', 'Kasir 5, Pelayan 10, Dapur 5, Meja Unlimited, Menu Unlimited, Katalog, Laporan Lengkap, Target, Shift, Pajak, Backup, Offline');
 
   document.getElementById('planListBulanan').innerHTML = renderTombolCabang([
-    { nama: nmStarter, rm: 25, hari: 30, tier: 'RM 29', periode: 'bulanan', paket: 'Cabang RM 29 (Bulanan)', fitur: ftStarter },
-    { nama: nmPro, rm: 45, hari: 30, tier: 'RM 59', periode: 'bulanan', paket: 'Cabang RM 59 (Bulanan)', fitur: ftBusiness },
-    { nama: nmAtas, rm: 75, hari: 30, tier: 'RM 99', periode: 'bulanan', paket: 'Cabang RM 99 (Bulanan)', fitur: ftPro },
+    { nama: nmStarter, rm: 29, hari: 30, tier: 'RM 29', periode: 'bulanan', paket: 'Cabang RM 29 (Bulanan)', fitur: ftStarter },
+    { nama: nmPro, rm: 59, hari: 30, tier: 'RM 59', periode: 'bulanan', paket: 'Cabang RM 59 (Bulanan)', fitur: ftBusiness },
+    { nama: nmAtas, rm: 99, hari: 30, tier: 'RM 99', periode: 'bulanan', paket: 'Cabang RM 99 (Bulanan)', fitur: ftPro },
   ], lblBln);
 
   document.getElementById('planListTahunan').innerHTML = renderTombolCabang([
-    { nama: nmStarter, rm: 250, hari: 365, tier: 'RM 29', periode: 'tahunan', paket: 'Cabang RM 29 (Tahunan)', fitur: ftStarter },
-    { nama: nmPro, rm: 450, hari: 365, tier: 'RM 59', periode: 'tahunan', paket: 'Cabang RM 59 (Tahunan)', fitur: ftBusiness },
-    { nama: nmAtas, rm: 750, hari: 365, tier: 'RM 99', periode: 'tahunan', paket: 'Cabang RM 99 (Tahunan)', fitur: ftPro },
+    { nama: nmStarter, rm: 290, hari: 365, tier: 'RM 29', periode: 'tahunan', paket: 'Cabang RM 29 (Tahunan)', fitur: ftStarter },
+    { nama: nmPro, rm: 590, hari: 365, tier: 'RM 59', periode: 'tahunan', paket: 'Cabang RM 59 (Tahunan)', fitur: ftBusiness },
+    { nama: nmAtas, rm: 990, hari: 365, tier: 'RM 99', periode: 'tahunan', paket: 'Cabang RM 99 (Tahunan)', fitur: ftPro },
   ], lblThn);
   if(typeof terapkanStatusKoneksiBayar === 'function') terapkanStatusKoneksiBayar();
 }

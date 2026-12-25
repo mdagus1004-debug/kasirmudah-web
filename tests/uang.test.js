@@ -12801,12 +12801,12 @@ async function testAturanAddonPerTier() {
     const r = await reqAddon('KM-T-TRIAL', jenis);
     assert.strictEqual(r.status, 403, `KM-T-TRIAL ${jenis} wajib 403`);
   }
-  // RM 99: add-on fitur (katalog, grow) ditolak 403; semua add-on kuota (kasir, pelayan, dapur, meja, menu) diterima 200
-  for (const jenis of ['katalog', 'grow']) {
+  // RM 99: add-on fitur (katalog, grow) serta kuota meja & menu ditolak 403; add-on kuota staf (kasir, pelayan, dapur) diterima 200
+  for (const jenis of ['katalog', 'grow', 'meja', 'menu']) {
     const r = await reqAddon('KM-T-99', jenis);
     assert.strictEqual(r.status, 403, `KM-T-99 ${jenis} wajib 403`);
   }
-  for (const jenis of ['kasir', 'pelayan', 'dapur', 'meja', 'menu']) {
+  for (const jenis of ['kasir', 'pelayan', 'dapur']) {
     const r = await reqAddon('KM-T-99', jenis);
     assert.strictEqual(r.status, 200, `KM-T-99 ${jenis} boleh 200`);
   }
@@ -13231,8 +13231,8 @@ async function testKuotaServerCabangDanPro() {
   assert.strictEqual(cb99.max_meja, 999999);
   assert.strictEqual(cb99.max_menu, 999999);
   assert.strictEqual(cb99.katalog, 1);
-  assert.strictEqual(cb99Res.body.harga_bulanan, 75);
-  assert.strictEqual(cb99Res.body.harga_tahunan, 750);
+  assert.strictEqual(cb99Res.body.harga_bulanan, 99);
+  assert.strictEqual(cb99Res.body.harga_tahunan, 990);
 
   const cb29Res = await callWorker(worker, env, '/api/cabang/buat', 'POST', { kode_warung: 'KM-IND-59', nama_cabang: 'Cabang 29', email_bos: 'induk@test.com', tier: 'RM 29' }, hInd);
   assert.strictEqual(cb29Res.status, 200);
@@ -13245,23 +13245,23 @@ async function testKuotaServerCabangDanPro() {
   assert.strictEqual(cb29.max_meja, 15);
   assert.strictEqual(cb29.max_menu, 100);
   assert.strictEqual(cb29.katalog, 0);
-  assert.strictEqual(cb29Res.body.harga_bulanan, 25);
-  assert.strictEqual(cb29Res.body.harga_tahunan, 250);
+  assert.strictEqual(cb29Res.body.harga_bulanan, 29);
+  assert.strictEqual(cb29Res.body.harga_tahunan, 290);
 
-  // Tagihan & aktivasi cabang 99 (bahkan tanpa mengirim tier eksplisit) tetap pakai tier RM 99, harga RM 75, kuota RM 99
+  // Tagihan & aktivasi cabang 99 (bahkan tanpa mengirim tier eksplisit) tetap pakai tier RM 99, harga RM 99, kuota RM 99
   const { createShopSession: cssCab } = await getWorkerMod();
   const hCb99 = { 'X-Shop-Token': await cssCab(env, { kode_warung: cb99.kode_warung, peran: 'bos', nama: 'BOS' }) };
   const hCb29 = { 'X-Shop-Token': await cssCab(env, { kode_warung: cb29.kode_warung, peran: 'bos', nama: 'BOS' }) };
   const pay99 = await callWorker(worker, env, '/api/perpanjang/request', 'POST', { kode_warung: cb99.kode_warung, paket: 'Aktivasi Cabang', tambah_hari: 30 }, hCb99);
   assert.strictEqual(pay99.status, 200);
   assert.strictEqual(pay99.body.tier, 'RM 99');
-  assert.strictEqual(pay99.body.harga_paket, 75);
+  assert.strictEqual(pay99.body.harga_paket, 99);
   const req99Id = pay99.body.row.id || pay99.body.row.$id;
   const meta99Row = env.DB._tables.settings.find((s) => s.key === 'pay_meta_perpanjang_' + req99Id);
   const meta99 = JSON.parse(meta99Row.value);
   meta99.status = 'Menunggu Verifikasi';
   meta99.bukti_bayar = sampleProof;
-  meta99.jumlah_dibayar = 75;
+  meta99.jumlah_dibayar = 99;
   meta99Row.value = JSON.stringify(meta99);
   const req99Row = env.DB._tables.perpanjang_requests.find((r) => r.id === req99Id);
   if (req99Row) req99Row.status = 'Menunggu Verifikasi';
@@ -13274,17 +13274,17 @@ async function testKuotaServerCabangDanPro() {
   assert.strictEqual(cb99After.max_menu, 999999);
   assert.strictEqual(cb99After.katalog, 1);
 
-  // Tagihan & aktivasi cabang 29 pakai harga RM 25 dan kuota RM 29
+  // Tagihan & aktivasi cabang 29 pakai harga RM 29 dan kuota RM 29
   const pay29 = await callWorker(worker, env, '/api/perpanjang/request', 'POST', { kode_warung: cb29.kode_warung, paket: 'Aktivasi Cabang', tambah_hari: 30 }, hCb29);
   assert.strictEqual(pay29.status, 200);
   assert.strictEqual(pay29.body.tier, 'RM 29');
-  assert.strictEqual(pay29.body.harga_paket, 25);
+  assert.strictEqual(pay29.body.harga_paket, 29);
   const req29Id = pay29.body.row.id || pay29.body.row.$id;
   const meta29Row = env.DB._tables.settings.find((s) => s.key === 'pay_meta_perpanjang_' + req29Id);
   const meta29 = JSON.parse(meta29Row.value);
   meta29.status = 'Menunggu Verifikasi';
   meta29.bukti_bayar = sampleProof;
-  meta29.jumlah_dibayar = 25;
+  meta29.jumlah_dibayar = 29;
   meta29Row.value = JSON.stringify(meta29);
   const req29Row = env.DB._tables.perpanjang_requests.find((r) => r.id === req29Id);
   if (req29Row) req29Row.status = 'Menunggu Verifikasi';
@@ -13327,7 +13327,7 @@ async function testKuotaServerCabangDanPro() {
     const body = opts && opts.body ? JSON.parse(opts.body) : {};
     uiHits.push({ url, body });
     if (url === '/api/cabang/buat') {
-      return { ok: true, status: 200, json: async () => ({ ok: true, cabang: { kode_warung: 'KM-UI-99', nama_warung: 'Cabang UI', tier: 'RM 99' }, harga_bulanan: 75, disalin: { menus: 1, dapurs: 1, mejas: 5 } }) };
+      return { ok: true, status: 200, json: async () => ({ ok: true, cabang: { kode_warung: 'KM-UI-99', nama_warung: 'Cabang UI', tier: 'RM 99' }, harga_bulanan: 99, disalin: { menus: 1, dapurs: 1, mejas: 5 } }) };
     }
     return { ok: true, status: 200, json: async () => ({ ok: true, rows: [] }) };
   };

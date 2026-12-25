@@ -735,26 +735,24 @@
   function formatPaketLabelAdmin(paket, kodeOverride, isCabang){
     var s = String(paket || '');
     var neg = _normalisasiNegaraHargaAdmin(kodeOverride);
-    var cabang = Boolean(isCabang || /^cabang\s+rm\s*(29|59|99)\b/i.test(s));
     if(neg === 'ID'){
       return s
-        .replace(/\bRM\s*290\b/gi, function(){ return 'Starter (' + formatHargaAdmin(cabang ? 250 : 290, 'ID') + ')'; })
-        .replace(/\bRM\s*590\b/gi, function(){ return 'Business (' + formatHargaAdmin(cabang ? 450 : 590, 'ID') + ')'; })
-        .replace(/\bRM\s*990\b/gi, function(){ return 'Pro (' + formatHargaAdmin(cabang ? 750 : 990, 'ID') + ')'; })
+        .replace(/\bRM\s*290\b/gi, function(){ return 'Starter (' + formatHargaAdmin(290, 'ID') + ')'; })
+        .replace(/\bRM\s*590\b/gi, function(){ return 'Business (' + formatHargaAdmin(590, 'ID') + ')'; })
+        .replace(/\bRM\s*990\b/gi, function(){ return 'Pro (' + formatHargaAdmin(990, 'ID') + ')'; })
         .replace(/\bRM\s*250\b/gi, function(){ return formatHargaAdmin(250, 'ID'); })
         .replace(/\bRM\s*450\b/gi, function(){ return formatHargaAdmin(450, 'ID'); })
         .replace(/\bRM\s*750\b/gi, function(){ return formatHargaAdmin(750, 'ID'); })
-        .replace(/\bRM\s*29\b/gi, function(){ return 'Starter (' + formatHargaAdmin(cabang ? 25 : 29, 'ID') + ')'; })
-        .replace(/\bRM\s*59\b/gi, function(){ return 'Business (' + formatHargaAdmin(cabang ? 45 : 59, 'ID') + ')'; })
-        .replace(/\bRM\s*99\b/gi, function(){ return 'Pro (' + formatHargaAdmin(cabang ? 75 : 99, 'ID') + ')'; })
+        .replace(/\bRM\s*29\b/gi, function(){ return 'Starter (' + formatHargaAdmin(29, 'ID') + ')'; })
+        .replace(/\bRM\s*59\b/gi, function(){ return 'Business (' + formatHargaAdmin(59, 'ID') + ')'; })
+        .replace(/\bRM\s*99\b/gi, function(){ return 'Pro (' + formatHargaAdmin(99, 'ID') + ')'; })
         .replace(/\bRM\s*25\b/gi, function(){ return formatHargaAdmin(25, 'ID'); })
         .replace(/\bRM\s*45\b/gi, function(){ return formatHargaAdmin(45, 'ID'); })
         .replace(/\bRM\s*75\b/gi, function(){ return formatHargaAdmin(75, 'ID'); })
         .replace(/\bRM\s*(\d+(?:\.\d+)?)\b/gi, function(_, n){ return formatHargaAdmin(Number(n), 'ID'); });
     }
     if(neg === 'MY'){
-      if(!cabang) return s;
-      return s.replace(/\bRM\s*29\b/gi, 'RM 25').replace(/\bRM\s*59\b/gi, 'RM 45').replace(/\bRM\s*99\b/gi, 'RM 75');
+      return s;
     }
     return s
       .replace(/\bRM\s*290\b/gi, 'Starter')

@@ -58,6 +58,9 @@ function checkAddonEligibility(lis, jenisAddon, addonSettingsObj = {}) {
     return { ok: false, status: 403, reason: 'tier_all_included', error: 'Paket TRIAL sudah termasuk semua fitur dan kuota.' };
   }
   if (QUOTA_ADDONS.has(jenis)) {
+    if (currentTier === 'RM 99' && (jenis === 'meja' || jenis === 'menu')) {
+      return { ok: false, status: 403, reason: 'tier_all_included', error: 'Paket RM 99 sudah termasuk kuota meja dan menu tanpa batas.' };
+    }
     return { ok: true, tier: currentTier, jenis };
   }
   if (FEATURE_ADDONS.has(jenis) && currentTier === 'RM 99') {
@@ -99,12 +102,12 @@ function getPerpanjangPriceRm(tier, periode) {
 }
 
 const CABANG_PRICES_RM = {
-  'RM 29|bulanan': 25,
-  'RM 59|bulanan': 45,
-  'RM 99|bulanan': 75,
-  'RM 29|tahunan': 250,
-  'RM 59|tahunan': 450,
-  'RM 99|tahunan': 750,
+  'RM 29|bulanan': 29,
+  'RM 59|bulanan': 59,
+  'RM 99|bulanan': 99,
+  'RM 29|tahunan': 290,
+  'RM 59|tahunan': 590,
+  'RM 99|tahunan': 990,
 };
 
 function isCabangLicense(lis) {
@@ -116,7 +119,7 @@ function getCabangPriceRm(tier, periode) {
   const t = normalizeTier(tier);
   const p = normalizePeriode(periode);
   const k = (t === 'TRIAL' ? 'RM 29' : t) + '|' + p;
-  return CABANG_PRICES_RM[k] || 25;
+  return CABANG_PRICES_RM[k] || 29;
 }
 
 function getReminderLevel(sisaHari, aktifFlag) {

@@ -5981,9 +5981,9 @@ function renderCabangTierOptionsBos(negaraKode){
   let kd = String(negaraKode || (typeof window.negaraWarungAktif === 'function' ? window.negaraWarungAktif(KODE) : '') || '').toUpperCase();
   let fmt = typeof window.formatHargaAdmin === 'function' ? function(rm){ return window.formatHargaAdmin(rm, kd); } : function(){ return ''; };
   let items = [
-    { val: 'RM 29', nama: 'Starter', rm: 29, cb: 25 },
-    { val: 'RM 59', nama: 'Business', rm: 59, cb: 45 },
-    { val: 'RM 99', nama: 'Pro', rm: 99, cb: 75 }
+    { val: 'RM 29', nama: 'Starter', rm: 29, cb: 29 },
+    { val: 'RM 59', nama: 'Business', rm: 59, cb: 59 },
+    { val: 'RM 99', nama: 'Pro', rm: 99, cb: 99 }
   ];
   let curVal = sel.value || 'RM 29';
   let cbWord = TT('cabang_lbl_pendek', 'Cabang');

@@ -4,7 +4,7 @@ import { getMemCacheBucket, invalidateShopTzCache, invalidateShopKatalogCache, i
 import { d1All, d1First, d1Run, getD1RowById, getD1RowsByIds, tryAutoAddMissingColumns, ensureMenusAllowNegativeStok } from './worker/d1.mjs';
 import { broadcastToKedai } from './worker/realtime.mjs';
 export { KedaiRoom } from './worker/realtime.mjs';
-import { ADDON_PRICES_RM, QUOTA_ADDONS, getAddonPackDelta, getPerpanjangHari, checkAddonEligibility, checkQuotaLimit, getPerpanjangPriceRm, isCabangLicense, getCabangPriceRm, getReminderLevel, computeActiveAddons, normalizeTier, normalizePeriode, inferTierFromPaket, getQuotaForTier, sanitizeLicense, isLicenseActiveServer, isLicenseSetupServer, canSetupLicenseServer, isLicenseExpiredOnlyServer, findLicenseByKode, findLicenseByEmail, findLicensesByEmail, getOwnedCabangLicenses } from './worker/lisensi.mjs';
+import { ADDON_PRICES_RM, QUOTA_ADDONS, getAddonPackDelta, getPerpanjangHari, checkAddonEligibility, checkQuotaLimit, getPerpanjangPriceRm, isCabangLicense, getCabangPriceRm, getReminderLevel, computeActiveAddons, normalizeTier, normalizePeriode, inferTierFromPaket, getQuotaForTier, sanitizeLicense, isKatalogEnabled, isLicenseActiveServer, isLicenseSetupServer, canSetupLicenseServer, isLicenseExpiredOnlyServer, findLicenseByKode, findLicenseByEmail, findLicensesByEmail, getOwnedCabangLicenses } from './worker/lisensi.mjs';
 import { PIN_LOGIN_MAX_ATTEMPTS, checkLoginRateLimit, recordLoginFailure, safeEqual, hashPin, verifyPinHash, sanitizeStaf, parseCookies, getClientIp, getShopTokenFromRequest, revokeShopSockets, createShopSession, deleteMatchingShopSessions, verifyShopSession, verifyAdminRequest, handleAdminLogin, generateSixDigitOtp, verifyOtpOwnerSession, getActorFromAuth, verifyShopOrKatalog } from './worker/auth.mjs';
 import { getOtpFromEmail, isResendConfigured, answerTelegramCallback, editTelegramMessageText, handleUnhandledErrorSafe, sendBackupAlertEmail, sendBackupAlertTelegram } from './worker/alert.mjs';
 import { PUBLIC_KATALOG_SETTINGS, maskMenuForRole, broadcastMaskedMenuEvent, broadcastMenuUpdates, applyMenuPatchForBos, getShopMenuVersion, bumpShopMenuVersion } from './worker/menu.mjs';
@@ -2031,7 +2031,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           } else if (cleanPeran === 'kasir') {
             maxAllowed = Math.max(Number(lis.max_kasir ?? lis.maxkasir) || 0, hasExplicitTier ? tierQuota.max_kasir : 1);
           } else if (cleanPeran === 'dapur') {
-            maxAllowed = Math.max(Number(lis.max_dapur ?? lis.max_staf_dapur ?? lis.max_stafdapur ?? lis.maxstafdapur) || 0, hasExplicitTier ? tierQuota.max_dapur : 2);
+            maxAllowed = Math.max(Number(lis.max_staf_dapur ?? lis.max_stafdapur ?? lis.maxstafdapur) || 0, hasExplicitTier ? tierQuota.max_staf_dapur : 2);
           }
           if (maxAllowed !== null) {
             let activeCount = 0;
@@ -9412,11 +9412,11 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             findLicenseByKode(env, auth.kode),
             getShopTimezone(env, auth.kode),
           ]);
-          if (lisKat && lisKat.tier && normalizeTier(lisKat.tier, auth.kode) === 'RM 29') {
-            return json({ ok: false, error: 'Fitur Katalog hanya untuk paket RM 59 ke atas.' }, 403);
-          }
           if (!canSetupLicenseServer(lisKat, tzKat)) {
             return json({ ok: false, error: 'Trial habis atau lisensi tidak aktif. Perpanjang paket untuk mengaktifkan katalog.' }, 403);
+          }
+          if (!isKatalogEnabled(lisKat)) {
+            return json({ ok: false, error: 'Fitur Katalog belum aktif untuk paket ini.' }, 403);
           }
         }
 

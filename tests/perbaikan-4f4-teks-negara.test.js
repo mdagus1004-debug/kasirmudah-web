@@ -251,8 +251,8 @@ test('4F4.5 — Harga admin pada warung ID selalu sama dengan harga MY * 3000 (h
   const cabangFn = extractBalancedFunc(bosJs, 'renderCabangTierOptionsBos');
   const tzFn = extractBalancedFunc(bosJs, 'tzLabelShort');
   for (const [env, neg, mustHave, mustNotHave] of [
-    [idEnv, 'ID', ['Rp87.000', 'Rp75.000', 'Rp177.000', 'Rp135.000', 'Rp297.000', 'Rp225.000'], ['RM 29', 'RM 59', 'RM 99', 'RM 25', 'RM 45', 'RM 75']],
-    [myEnv, 'MY', ['RM 29', 'RM 25', 'RM 59', 'RM 45', 'RM 99', 'RM 75'], ['Rp87.000', 'Rp177.000', 'Rp297.000']],
+    [idEnv, 'ID', ['Rp87.000', 'Rp177.000', 'Rp297.000'], ['RM 29', 'RM 59', 'RM 99', 'RM 25', 'RM 45', 'RM 75', 'Rp75.000', 'Rp135.000', 'Rp225.000']],
+    [myEnv, 'MY', ['RM 29', 'RM 59', 'RM 99'], ['RM 25', 'RM 45', 'RM 75', 'Rp87.000', 'Rp177.000', 'Rp297.000']],
   ]) {
     const sel = makeEl('inCabangTier');
     env.elements.set('inCabangTier', sel);
@@ -278,7 +278,7 @@ test('4F4.5 — Harga admin pada warung ID selalu sama dengan harga MY * 3000 (h
   idEnv.ctx.formatHargaDisplay = (rm) => idEnv.ctx.formatHargaAdmin(rm, 'ID');
   vm.runInNewContext(prpFn, idEnv.ctx);
   assert.ok(idEnv.ctx.formatPaketDisplayCabang('RM 99 Bulanan', false).includes('Rp297.000'));
-  assert.ok(idEnv.ctx.formatPaketDisplayCabang('Cabang RM 99 (Bulanan)', true).includes('Rp225.000'));
+  assert.ok(idEnv.ctx.formatPaketDisplayCabang('Cabang RM 99 (Bulanan)', true).includes('Rp297.000'));
   assert.ok(!idEnv.ctx.formatPaketDisplayCabang('RM 99 Bulanan', false).includes('RM'));
 
   // tambahan.html notices

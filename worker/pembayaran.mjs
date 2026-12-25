@@ -659,6 +659,29 @@ async function approvePerpanjangOrder(env, { reqId, kode = '', oleh = 'Admin', m
       'UPDATE licenses SET sampai_tanggal = ?, aktif = ?, status = ?, tier = ?, periode = ?, max_kasir = ?, max_pelayan = ?, max_dapur = ?, max_staf_dapur = ?, max_meja = ?, max_menu = ?, katalog = ?, updated_at = ? WHERE id = ?',
       [sampai, 1, 'aktif', resolvedTier, resolvedPeriode, nextQuotas.max_kasir, nextQuotas.max_pelayan, nextQuotas.max_dapur, nextQuotas.max_staf_dapur, nextQuotas.max_meja, nextQuotas.max_menu, nextKatalog, now, lisId]
     );
+    if (isDowngrade && resolvedTier !== 'RM 99' && resolvedTier !== 'TRIAL') {
+      const addonKey = 'addons_' + resolvedKode;
+      const existingAddonSet = await d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', [addonKey]);
+      if (existingAddonSet) {
+        let curAddonObj = {};
+        if (existingAddonSet.value) {
+          try {
+            const parsedAddon = JSON.parse(String(existingAddonSet.value));
+            if (parsedAddon && typeof parsedAddon === 'object' && !Array.isArray(parsedAddon)) {
+              curAddonObj = { ...parsedAddon };
+            }
+          } catch (_) {}
+        }
+        if (Object.prototype.hasOwnProperty.call(curAddonObj, 'grow')) {
+          delete curAddonObj.grow;
+          if (Object.keys(curAddonObj).length === 0) {
+            await d1Run(env, 'DELETE FROM settings WHERE id = ?', [existingAddonSet.id]);
+          } else {
+            await d1Run(env, 'UPDATE settings SET value = ?, updated_at = ? WHERE id = ?', [JSON.stringify(curAddonObj), now, existingAddonSet.id]);
+          }
+        }
+      }
+    }
   } catch (err) {
     await d1Run(
       env,

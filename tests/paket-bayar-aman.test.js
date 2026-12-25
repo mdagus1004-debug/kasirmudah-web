@@ -586,11 +586,11 @@ async function run() {
       // E. Cabang setup -> kembali status='setup', aktif=0, sampai_tanggal=''
       const rSet = await reqJson(env, 'POST', '/api/perpanjang/request', { kode_warung: 'MYSET', paket: 'Cabang RM 29 (Bulanan)', tier: 'RM 29', periode: 'bulanan' }, { 'X-Shop-Token': tokMYSET });
       assert.equal(rSet.status, 200);
-      assert.equal(rSet.data.harga_paket, 25, 'Harga cabang RM 29 bulanan wajib RM 25');
+      assert.equal(rSet.data.harga_paket, 29, 'Harga cabang RM 29 bulanan wajib RM 29');
       const setId = rSet.data.row.id;
       const pProofSet = makeProofPng('rev-set');
-      await reqJson(env, 'POST', '/api/payment/submit-proof', { type: 'perpanjang', reqId: setId, kode_warung: 'MYSET', jumlah_dibayar: 25, tanggal_bayar: todayMy, bukti_bayar: pProofSet }, { 'X-Shop-Token': tokMYSET });
-      aiReceipt = { nominal: 25, mata_uang: 'RM', tanggal: todayMy, penerima: 'HAFIS MUHAMMAD', nomor_rujukan: 'REF-REV-SETUP', pengirim: 'X', status_transaksi: 'berjaya', yakin: true };
+      await reqJson(env, 'POST', '/api/payment/submit-proof', { type: 'perpanjang', reqId: setId, kode_warung: 'MYSET', jumlah_dibayar: 29, tanggal_bayar: todayMy, bukti_bayar: pProofSet }, { 'X-Shop-Token': tokMYSET });
+      aiReceipt = { nominal: 29, mata_uang: 'RM', tanggal: todayMy, penerima: 'HAFIS MUHAMMAD', nomor_rujukan: 'REF-REV-SETUP', pengirim: 'X', status_transaksi: 'berjaya', yakin: true };
       const evSet = await evaluasiResitOtomatis(env, { type: 'perpanjang', reqId: setId, dataUrlGambar: pProofSet });
       assert.equal(evSet.keputusan, 'lulus_otomatis', 'Cabang setup auto-approve gagal: ' + JSON.stringify(evSet));
       const setActive = await getLicenseRow(sqlite, 'MYSET');
