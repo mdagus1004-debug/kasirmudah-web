@@ -194,15 +194,15 @@ function terapkanAturanTierTambahan(tier, periode, lisOpt){
       ? Boolean(lisObj.katalog_aktif)
       : (window.isKatalogAktif ? Boolean(window.isKatalogAktif(lisObj)) : (lisObj.katalog === 1 || lisObj.katalog === '1' || lisObj.katalog === true));
     GROW_AKTIF_LOKAL = (TIER_AKTIF === 'RM 99' || TIER_AKTIF === 'TRIAL' || Boolean(lisObj.grow_aktif));
-    LAPORAN_AKTIF_LOKAL = (TIER_AKTIF === 'RM 99' || TIER_AKTIF === 'TRIAL' || Boolean(lisObj.laporan_aktif));
-    MYINVOIS_AKTIF_LOKAL = (TIER_AKTIF === 'RM 99' || TIER_AKTIF === 'TRIAL' || Boolean(lisObj.myinvois_aktif));
-    EFAKTUR_AKTIF_LOKAL = (TIER_AKTIF === 'RM 99' || TIER_AKTIF === 'TRIAL' || Boolean(lisObj.efaktur_aktif));
+    LAPORAN_AKTIF_LOKAL = (TIER_AKTIF === 'RM 59' || TIER_AKTIF === 'RM 99' || TIER_AKTIF === 'TRIAL' || Boolean(lisObj.laporan_aktif));
+    MYINVOIS_AKTIF_LOKAL = (NEGARA_LISENSI === 'MY') && (TIER_AKTIF === 'RM 59' || TIER_AKTIF === 'RM 99' || TIER_AKTIF === 'TRIAL' || Boolean(lisObj.myinvois_aktif));
+    EFAKTUR_AKTIF_LOKAL = (NEGARA_LISENSI === 'ID') && (TIER_AKTIF === 'RM 59' || TIER_AKTIF === 'RM 99' || TIER_AKTIF === 'TRIAL' || Boolean(lisObj.efaktur_aktif));
   } else {
     KATALOG_AKTIF_LOKAL = (TIER_AKTIF === 'RM 99' || TIER_AKTIF === 'TRIAL');
     GROW_AKTIF_LOKAL = (TIER_AKTIF === 'RM 99' || TIER_AKTIF === 'TRIAL');
-    LAPORAN_AKTIF_LOKAL = (TIER_AKTIF === 'RM 99' || TIER_AKTIF === 'TRIAL');
-    MYINVOIS_AKTIF_LOKAL = (TIER_AKTIF === 'RM 99' || TIER_AKTIF === 'TRIAL');
-    EFAKTUR_AKTIF_LOKAL = (TIER_AKTIF === 'RM 99' || TIER_AKTIF === 'TRIAL');
+    LAPORAN_AKTIF_LOKAL = (TIER_AKTIF === 'RM 59' || TIER_AKTIF === 'RM 99' || TIER_AKTIF === 'TRIAL');
+    MYINVOIS_AKTIF_LOKAL = (NEGARA_LISENSI === 'MY') && (TIER_AKTIF === 'RM 59' || TIER_AKTIF === 'RM 99' || TIER_AKTIF === 'TRIAL');
+    EFAKTUR_AKTIF_LOKAL = (NEGARA_LISENSI === 'ID') && (TIER_AKTIF === 'RM 59' || TIER_AKTIF === 'RM 99' || TIER_AKTIF === 'TRIAL');
   }
   var info = document.getElementById('tierInfoBox');
   if(info){
@@ -250,8 +250,8 @@ function terapkanAturanTierTambahan(tier, periode, lisOpt){
     if(btnPelayan) btnPelayan.style.display = 'flex';
     if(btnKasir) btnKasir.style.display = 'flex';
     if(btnDapur) btnDapur.style.display = 'flex';
-    if(btnMeja) btnMeja.style.display = 'none';
-    if(btnMenu) btnMenu.style.display = 'none';
+    if(btnMeja) btnMeja.style.display = 'flex';
+    if(btnMenu) btnMenu.style.display = 'flex';
     if(btnKat) btnKat.style.display = 'none';
     if(btnGrow) btnGrow.style.display = 'none';
     if(btnLaporan) btnLaporan.style.display = 'none';
@@ -259,7 +259,7 @@ function terapkanAturanTierTambahan(tier, periode, lisOpt){
     if(btnEfaktur) btnEfaktur.style.display = 'none';
     if(rm99Notice){
       var _h99t = CURRENCY ? formatHargaDisplay(99, CURRENCY) : '';
-      rm99Notice.textContent = TT('tmb_notice_rm99', 'Paket Pro sudah termasuk semua fitur, meja & menu tanpa batas. Anda tetap bisa tambah kuota pelayan, kasir, dan dapur.')
+      rm99Notice.textContent = TT('tmb_notice_rm99', 'Paket Pro sudah termasuk semua fitur, meja 60 & menu tanpa batas. Anda tetap bisa tambah kuota pelayan, kasir, dapur, meja, dan menu.')
         .replace(/\bPro\b/, 'Pro' + (_h99t && _h99t !== '-' ? ' (' + _h99t + ')' : ''));
       rm99Notice.style.display = 'block';
     }
@@ -278,22 +278,22 @@ function terapkanAturanTierTambahan(tier, periode, lisOpt){
       if(btnKat) btnKat.style.display = 'none';
     }
     if(katNotice) katNotice.style.display = (TIER_AKTIF === 'RM 29') ? 'block' : 'none';
-    if((TIER_AKTIF === 'RM 29' || TIER_AKTIF === 'RM 59') && !GROW_AKTIF_LOKAL){
+    if(TIER_AKTIF === 'RM 59' && !GROW_AKTIF_LOKAL){
       if(btnGrow) btnGrow.style.display = 'flex';
     } else {
       if(btnGrow) btnGrow.style.display = 'none';
     }
-    if((TIER_AKTIF === 'RM 29' || TIER_AKTIF === 'RM 59') && !LAPORAN_AKTIF_LOKAL){
+    if(TIER_AKTIF === 'RM 29' && !LAPORAN_AKTIF_LOKAL){
       if(btnLaporan) btnLaporan.style.display = 'flex';
     } else {
       if(btnLaporan) btnLaporan.style.display = 'none';
     }
-    if((TIER_AKTIF === 'RM 29' || TIER_AKTIF === 'RM 59') && NEGARA_LISENSI === 'MY' && !MYINVOIS_AKTIF_LOKAL){
+    if(TIER_AKTIF === 'RM 29' && NEGARA_LISENSI === 'MY' && !MYINVOIS_AKTIF_LOKAL){
       if(btnMyInvois) btnMyInvois.style.display = 'flex';
     } else {
       if(btnMyInvois) btnMyInvois.style.display = 'none';
     }
-    if((TIER_AKTIF === 'RM 29' || TIER_AKTIF === 'RM 59') && NEGARA_LISENSI === 'ID' && !EFAKTUR_AKTIF_LOKAL){
+    if(TIER_AKTIF === 'RM 29' && NEGARA_LISENSI === 'ID' && !EFAKTUR_AKTIF_LOKAL){
       if(btnEfaktur) btnEfaktur.style.display = 'flex';
     } else {
       if(btnEfaktur) btnEfaktur.style.display = 'none';
@@ -362,8 +362,10 @@ async function ajukan(event, jenisDb, jumlah, labelKey, hargaLabel, hargaRmArg, 
     }
   }
   if(jenisNorm === 'grow'){
-    if(TIER_AKTIF !== 'RM 29' && TIER_AKTIF !== 'RM 59'){
-      setMsg(TT('tmb_grow_termasuk_a', 'Fitur Grow sudah termasuk di paket') + ' ' + _labelTierTanpaBocoran(TIER_AKTIF) + '.', true);
+    if(TIER_AKTIF !== 'RM 59'){
+      var _h59g = CURRENCY ? formatHargaDisplay(59, CURRENCY) : '';
+      setMsg(TT('tmb_grow_hanya_rm59', 'Fitur Grow hanya tersedia sebagai add-on untuk paket Business.')
+        .replace(/\bBusiness\b/, 'Business' + (_h59g && _h59g !== '-' ? ' (' + _h59g + ')' : '')), true);
       return;
     }
     if(GROW_AKTIF_LOKAL){
@@ -372,7 +374,7 @@ async function ajukan(event, jenisDb, jumlah, labelKey, hargaLabel, hargaRmArg, 
     }
   }
   if(jenisNorm === 'laporan'){
-    if(TIER_AKTIF !== 'RM 29' && TIER_AKTIF !== 'RM 59'){
+    if(TIER_AKTIF !== 'RM 29'){
       setMsg(TT('tmb_laporan_termasuk_a', 'Fitur Laporan Lanjutan sudah termasuk di paket') + ' ' + _labelTierTanpaBocoran(TIER_AKTIF) + '.', true);
       return;
     }
@@ -386,7 +388,7 @@ async function ajukan(event, jenisDb, jumlah, labelKey, hargaLabel, hargaRmArg, 
       setMsg(TT('tmb_myinvois_hanya_my', 'Add-on MyInvois hanya tersedia untuk warung Malaysia (MY).'), true);
       return;
     }
-    if(TIER_AKTIF !== 'RM 29' && TIER_AKTIF !== 'RM 59'){
+    if(TIER_AKTIF !== 'RM 29'){
       setMsg(TT('tmb_myinvois_termasuk_a', 'Fitur MyInvois sudah termasuk di paket') + ' ' + _labelTierTanpaBocoran(TIER_AKTIF) + '.', true);
       return;
     }
@@ -400,7 +402,7 @@ async function ajukan(event, jenisDb, jumlah, labelKey, hargaLabel, hargaRmArg, 
       setMsg(TT('tmb_efaktur_hanya_id', 'Add-on e-Faktur hanya tersedia untuk warung Indonesia (ID).'), true);
       return;
     }
-    if(TIER_AKTIF !== 'RM 29' && TIER_AKTIF !== 'RM 59'){
+    if(TIER_AKTIF !== 'RM 29'){
       setMsg(TT('tmb_efaktur_termasuk_a', 'Fitur e-Faktur sudah termasuk di paket') + ' ' + _labelTierTanpaBocoran(TIER_AKTIF) + '.', true);
       return;
     }

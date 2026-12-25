@@ -191,7 +191,7 @@ async function runTests() {
     const chk99 = await callApi(env, '/api/license/check', { kode_warung: 'KM-MY-99' });
     assert.equal(chk99.data.lisensi.laporan_aktif, true);
     assert.equal(chk99.data.lisensi.myinvois_aktif, true);
-    assert.equal(chk99.data.lisensi.efaktur_aktif, true);
+    assert.equal(chk99.data.lisensi.efaktur_aktif, false, 'MY Pro tidak boleh mengaktifkan e-Faktur ID');
 
     const oldMonth = addDaysYmd(today, -90).slice(0, 7);
     const curMonth = today.slice(0, 7);
@@ -222,9 +222,9 @@ async function runTests() {
       ['/api/einvoice/export-coretax-xml', { kode_warung: 'KM-ID-59', tanggal_awal: today, tanggal_akhir: today }],
     ]) {
       const r = await callApi(env, route, payload, hId59);
-      assert.equal(r.status, 403, `ID RM 59 harus 403 di ${route}, dapat ${r.status}`);
-      assert.equal(r.data.code, 'addon_diperlukan');
+      assert.equal(r.status, 200, `ID RM 59 (Business) gratis fitur di ${route}, dapat ${r.status}`);
     }
+    assert.equal((await callApi(env, '/api/einvoice/myinvois-config-get', { kode_warung: 'KM-ID-59' }, hId59)).status, 403, 'ID RM 59 tidak boleh akses MyInvois MY');
 
     assert.equal((await callApi(env, '/api/laporan/laba-rugi', { kode_warung: 'KM-MY-99', dari: today, sampai: today }, hMy99)).status, 200);
     assert.equal((await callApi(env, '/api/einvoice/myinvois-config-get', { kode_warung: 'KM-MY-99' }, hMy99)).status, 200);
@@ -351,10 +351,12 @@ async function runTests() {
     const oldMonth = addDaysYmd(todayMy, -90).slice(0, 7);
 
     seedLicense(sqlite, { id: 'l_my', kode: 'KM-MY-LAP', tier: 'RM 29', sampai_tanggal: expMy, negara: 'MY', tz: 'Asia/Kuala_Lumpur', mata_uang: 'MYR' });
-    seedLicense(sqlite, { id: 'l_id', kode: 'KM-ID-LAP', tier: 'RM 59', sampai_tanggal: expMy, negara: 'ID', tz: 'Asia/Jakarta', mata_uang: 'IDR' });
+    seedLicense(sqlite, { id: 'l_id', kode: 'KM-ID-LAP', tier: 'RM 29', sampai_tanggal: expMy, negara: 'ID', tz: 'Asia/Jakarta', mata_uang: 'IDR' });
+    seedLicense(sqlite, { id: 'l_id59', kode: 'KM-ID-LAP59', tier: 'RM 59', sampai_tanggal: expMy, negara: 'ID', tz: 'Asia/Jakarta', mata_uang: 'IDR' });
 
     const tokMy = await createShopSession(env, { kode_warung: 'KM-MY-LAP', peran: 'bos', nama: 'Bos' });
     const tokId = await createShopSession(env, { kode_warung: 'KM-ID-LAP', peran: 'bos', nama: 'Bos' });
+    const tokId59 = await createShopSession(env, { kode_warung: 'KM-ID-LAP59', peran: 'bos', nama: 'Bos' });
 
     const rMy = await callApi(env, '/api/addon/request', { kode_warung: 'KM-MY-LAP', jenis_addon: 'laporan' }, { 'X-Shop-Token': tokMy });
     assert.equal(rMy.status, 200);
@@ -366,6 +368,9 @@ async function runTests() {
     assert.equal(rId.data.harga_paket, 5);
     assert.equal(rId.data.mata_uang, 'IDR');
     assert.equal(rId.data.harga_paket_tampilan, 15000);
+
+    const rId59Blocked = await callApi(env, '/api/addon/request', { kode_warung: 'KM-ID-LAP59', jenis_addon: 'laporan' }, { 'X-Shop-Token': tokId59 });
+    assert.equal(rId59Blocked.status, 403, 'Business RM 59 tidak boleh beli add-on laporan karena gratis');
 
     const VALID_TINY_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
     const ridMy = rMy.data.row.id;
@@ -441,8 +446,8 @@ async function runTests() {
     assert.equal(aRowRen, undefined, 'settings addons_KM-ID-REN harus dibersihkan saat perpanjangan paket');
     const licRen = sqlite.prepare('SELECT addon_expires_json FROM licenses WHERE kode_warung = ?').get('KM-ID-REN');
     assert.deepEqual(parseAddonExpiresMap(licRen.addon_expires_json), {});
-    assert.equal((await callApi(env, '/api/laporan/laba-rugi', { kode_warung: 'KM-ID-REN', dari: today, sampai: today }, { 'X-Shop-Token': tokRen })).status, 403);
-    assert.equal((await callApi(env, '/api/einvoice/export-coretax-xml', { kode_warung: 'KM-ID-REN', tanggal_awal: today, tanggal_akhir: today }, { 'X-Shop-Token': tokRen })).status, 403);
+    assert.equal((await callApi(env, '/api/laporan/laba-rugi', { kode_warung: 'KM-ID-REN', dari: today, sampai: today }, { 'X-Shop-Token': tokRen })).status, 200, 'Business RM 59 tetap dapat laporan gratis setelah perpanjangan');
+    assert.equal((await callApi(env, '/api/einvoice/export-coretax-xml', { kode_warung: 'KM-ID-REN', tanggal_awal: today, tanggal_akhir: today }, { 'X-Shop-Token': tokRen })).status, 200, 'Business RM 59 ID tetap dapat e-Faktur gratis setelah perpanjangan');
   });
 
   console.log(`=== SELESAI: ${passed}/6 tes lulus ===`);

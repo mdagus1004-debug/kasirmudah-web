@@ -2,7 +2,7 @@
 import { addDaysYmd, formatCurrencyLabel, formatYmdInTz, json, localWallTimeToUtcIso, makeRowIdSafe, normalizeTimezone } from './helpers.mjs';
 import { d1All, d1First, d1Run } from './d1.mjs';
 import { ADDON_PRICES_RM, TIER_QUOTAS, computeActiveAddons, findLicenseByKode, getAddonPriceForCurrency, getPerpanjangPriceForCurrency, isLicenseActiveServer, normalizeTier } from './lisensi.mjs';
-import { BACKUP_TIMEZONE, getShopBahasa, getShopCurrency, getShopTimezone, normalizeGrowBahasa } from './toko.mjs';
+import { BACKUP_TIMEZONE, getShopBahasa, getShopCurrency, getShopNegara, getShopTimezone, normalizeGrowBahasa } from './toko.mjs';
 import { GROW_AI_MAX_SARAN_HARIAN, GROW_AI_MONTHLY_CAP_RM, GROW_MIN_SALES_DAYS_FOR_AI, GROW_NIGHTLY_BATCH_SIZE, buildGrowDailySystemPrompt, buildGrowFallbackBriefing, buildGrowSaranKandidat, buildRecentRejectedSaranKeys, callOpenRouterJson, computeGrowPeriodTotals, computeGrowRingkasan, computeGrowSalesDayStats, computeGrowSaranOutcomes, ensureGrowAiTables, getGrowAiApiKey, getGrowAiMonthlyUsage, getGrowModelMax, getGrowNightlyCursor, insertGrowSaranCandidates, loadGrowCandidateMaps, loadGrowKeputusan30Hari, maybeGenerateGrowWeeklyReport, recordGrowAiUsage, recordGrowKeputusan, setGrowNightlyCursor, validateAiGrowSaranItem } from './grow.mjs';
 const GROW_DEMO_ALLOWED_EVENTS = Object.freeze(['buka', 'selesai', 'beli']);
 const GROW_UNLOCK_TIER = 'RM 99';
@@ -23,8 +23,12 @@ async function getGrowAccessInfo(env, kode) {
       }
     } catch (_) {}
   }
-  const addons = computeActiveAddons(lis, addonSettingsObj);
-  const tz = await getShopTimezone(env, cleanKode);
+  const [tz, negaraInfo] = await Promise.all([
+    getShopTimezone(env, cleanKode),
+    getShopNegara(env, cleanKode),
+  ]);
+  const negaraKode = String((negaraInfo && negaraInfo.negara) || (lis && lis.negara) || '').trim().toUpperCase();
+  const addons = computeActiveAddons(lis, addonSettingsObj, tz, negaraKode);
   const licenseActive = isLicenseActiveServer(lis, tz);
   const open = Boolean(lis) && licenseActive && (tier === GROW_UNLOCK_TIER || tier === 'TRIAL' || Boolean(addons.fitur && addons.fitur.grow));
   const currency = await getShopCurrency(env, cleanKode);

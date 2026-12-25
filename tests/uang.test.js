@@ -2121,13 +2121,9 @@ async function testWorkerProxyDanKeamanan() {
   assert.ok(payLogs.body.rows.some((l) => l.aksi === 'BAYAR_TOLAK' && l.detail_obj.alasan.includes('Jumlah tidak sama')));
   assert.ok(payLogs.body.rows.some((l) => l.aksi === 'BAYAR_SETUJU' && l.detail_obj.nomor_pesanan === addonRes.body.nomor_pesanan));
 
-  // 7c. /api/staf/create enforces quota (403 when full for RM 59: kasir=2, pelayan=3, dapur=3)
-  const stafKas2 = await callWorker(worker, env, '/api/staf/create', 'POST', {
-    kode_warung: 'KM-PROXY-1', data: { nama: 'Kasir 2', peran: 'Kasir', pin: '3332', dapur: '' },
-  }, bosHdr);
-  assert.strictEqual(stafKas2.status, 200);
+  // 7c. /api/staf/create enforces quota (403 when full for RM 59: kasir=1, pelayan=3, dapur=3)
   const stafKasirFull = await callWorker(worker, env, '/api/staf/create', 'POST', {
-    kode_warung: 'KM-PROXY-1', data: { nama: 'Kasir 3', peran: 'Kasir', pin: '3333', dapur: '' },
+    kode_warung: 'KM-PROXY-1', data: { nama: 'Kasir 2', peran: 'Kasir', pin: '3332', dapur: '' },
   }, bosHdr);
   assert.strictEqual(stafKasirFull.status, 403);
   const stafPel2 = await callWorker(worker, env, '/api/staf/create', 'POST', {
@@ -2219,9 +2215,9 @@ async function testWorkerProxyDanKeamanan() {
   assert.ok(newOwnerRow && newOwnerRow.pin_bos.startsWith('pbkdf2_sha256$'), 'pin_bos in DB must be hashed');
   assert.notStrictEqual(newOwnerRow.pin_bos, '4321');
   const oldOwnerHash = newOwnerRow.pin_bos;
-  const kas2Row = env.DB._tables.stafs.find((r) => r.nama === 'Kasir 2');
-  assert.ok(kas2Row && kas2Row.pin.startsWith('pbkdf2_sha256$'), 'stafs.pin in DB must be hashed');
-  assert.notStrictEqual(kas2Row.pin, '3332');
+  const pel2Row = env.DB._tables.stafs.find((r) => r.nama === 'Pelayan 2');
+  assert.ok(pel2Row && pel2Row.pin.startsWith('pbkdf2_sha256$'), 'stafs.pin in DB must be hashed');
+  assert.notStrictEqual(pel2Row.pin, '4442');
 
   // 9. /api/pin/update validates currentPin against hash and saves hashed pinBaru
   const pinUpdBad = await callWorker(worker, env, '/api/pin/update', 'POST', {
@@ -4008,7 +4004,7 @@ async function testServerSubscribeKedaiRoomLangkah2() {
     const stafRes = await callWithCtx('/api/staf/create', 'POST', {
       kode_warung: 'KM-WS-A',
       rowId: 'stf_ws_new',
-      data: { nama: 'Siti', peran: 'Kasir', pin: '9876' },
+      data: { nama: 'Siti', peran: 'Pelayan', pin: '9876' },
     }, { 'X-Shop-Token': tokBosA });
     assert.strictEqual(stafRes.status, 200);
     const evStaf = JSON.parse(wsBosA.sent[wsBosA.sent.length - 1]);
@@ -8832,7 +8828,7 @@ async function testKunciPaketModeAwalDanDemoGrow() {
     tables: {
       licenses: [
         mkLic('l_st', K_START, 'Kedai Starter Kunci', 'RM 29'),
-        mkLic('l_stad', K_START_AD, 'Kedai Starter Addon', 'RM 29'),
+        mkLic('l_stad', K_START_AD, 'Kedai Business Addon Req', 'RM 59'),
         mkLic('l_bz', K_BIZ, 'Kedai Biz Kunci', 'RM 59'),
         mkLic('l_bzad', K_BIZ_AD, 'Kedai Biz Addon', 'RM 59'),
         mkLic('l_pr', K_PRO, 'Kedai Pro', 'RM 99'),
@@ -8879,6 +8875,16 @@ async function testKunciPaketModeAwalDanDemoGrow() {
   const adminLogin = await callWorker(worker, env, '/api/admin/session', 'POST', { password: 'admin-grow-lock-pw' });
   assert.strictEqual(adminLogin.status, 200);
   const adminHdr = { Authorization: 'Bearer ' + adminLogin.body.token };
+
+  const reqAddonStarter = await callWorker(worker, env, '/api/addon/request', 'POST', {
+    kode_warung: K_START,
+    email_pembeli: `${K_START.toLowerCase()}@test.my`,
+    jenis_addon: 'grow',
+    paket: 'Add-on Grow',
+    jumlah_lama: 0,
+    jumlah_baru: 1,
+  }, { 'X-Shop-Token': tokStartBos });
+  assert.strictEqual(reqAddonStarter.status, 403, 'Starter RM 29 wajib ditolak beli add-on grow');
 
   const reqAddon = await callWorker(worker, env, '/api/addon/request', 'POST', {
     kode_warung: K_START_AD,
@@ -12701,14 +12707,14 @@ async function testAturanAddonPerTier() {
 
   checkUi('TRIAL', { tier: 'TRIAL', katalog: 1, katalog_aktif: true, grow_aktif: true }, 'none', 'block', 'none', 'none', 'none', { pelayan: 'none', kasir: 'none', dapur: 'none', meja: 'none', menu: 'none' });
   assert.ok(els.rm99Notice.textContent.includes('TRIAL'), 'Notice TRIAL menyebut TRIAL');
-  checkUi('RM 29', { tier: 'RM 29', katalog: 0, katalog_aktif: false, grow_aktif: false }, 'flex', 'none', 'none', 'block', 'flex', { pelayan: 'flex', kasir: 'flex', dapur: 'flex', meja: 'flex', menu: 'flex' });
+  checkUi('RM 29', { tier: 'RM 29', katalog: 0, katalog_aktif: false, grow_aktif: false }, 'flex', 'none', 'none', 'block', 'none', { pelayan: 'flex', kasir: 'flex', dapur: 'flex', meja: 'flex', menu: 'flex' });
   checkUi('RM 29', { tier: 'RM 29', katalog: 0, katalog_aktif: false, grow_aktif: true }, 'flex', 'none', 'none', 'block', 'none', { pelayan: 'flex', kasir: 'flex', dapur: 'flex', meja: 'flex', menu: 'flex' });
   checkUi('RM 59', { tier: 'RM 59', katalog: 0, katalog_aktif: false, grow_aktif: false }, 'flex', 'none', 'flex', 'none', 'flex', { pelayan: 'flex', kasir: 'flex', dapur: 'flex', meja: 'flex', menu: 'flex' });
   checkUi('RM 59', { tier: 'RM 59', katalog: 1, katalog_aktif: true, grow_aktif: false }, 'flex', 'none', 'none', 'none', 'flex', { pelayan: 'flex', kasir: 'flex', dapur: 'flex', meja: 'flex', menu: 'flex' });
   checkUi('RM 59', { tier: 'RM 59', katalog: 0, katalog_aktif: false, grow_aktif: true }, 'flex', 'none', 'flex', 'none', 'none', { pelayan: 'flex', kasir: 'flex', dapur: 'flex', meja: 'flex', menu: 'flex' });
-  checkUi('RM 99', { tier: 'RM 99', katalog: 1, katalog_aktif: true, grow_aktif: true }, 'flex', 'block', 'none', 'none', 'none', { pelayan: 'flex', kasir: 'flex', dapur: 'flex', meja: 'none', menu: 'none' });
+  checkUi('RM 99', { tier: 'RM 99', katalog: 1, katalog_aktif: true, grow_aktif: true }, 'flex', 'block', 'none', 'none', 'none', { pelayan: 'flex', kasir: 'flex', dapur: 'flex', meja: 'flex', menu: 'flex' });
   assert.ok(els.rm99Notice.textContent.includes('RM 99'), 'Notice RM 99 menyebut RM 99');
-  assert.ok(els.rm99Notice.textContent.includes('pelayan') && els.rm99Notice.textContent.includes('kasir') && els.rm99Notice.textContent.includes('dapur'), 'Notice RM 99 menyebut kuota staf');
+  assert.ok(els.rm99Notice.textContent.includes('pelayan') && els.rm99Notice.textContent.includes('kasir') && els.rm99Notice.textContent.includes('dapur') && els.rm99Notice.textContent.includes('meja') && els.rm99Notice.textContent.includes('menu'), 'Notice RM 99 menyebut kuota staf, meja, dan menu');
 
   // Guard client ajukan() menolak yang tidak berhak tanpa memanggil fetch
   fetchCalls = [];
@@ -12717,7 +12723,7 @@ async function testAturanAddonPerTier() {
     await vm.runInContext(`ajukan(null, ${JSON.stringify(j)}, 1, 'k', 'RM 10 / bulan', 10)`, ctx);
   }
   vm.runInContext(`terapkanAturanTierTambahan('RM 29', 'bulanan', { tier: 'RM 29', katalog_aktif: false, grow_aktif: false })`, ctx);
-  for (const j of ['backup', 'offline', 'katalog']) {
+  for (const j of ['backup', 'offline', 'katalog', 'grow']) {
     await vm.runInContext(`ajukan(null, ${JSON.stringify(j)}, 1, 'k', 'RM 10 / bulan', 10)`, ctx);
   }
   vm.runInContext(`terapkanAturanTierTambahan('RM 99', 'bulanan', { tier: 'RM 99', katalog_aktif: true, grow_aktif: true })`, ctx);
@@ -12806,33 +12812,32 @@ async function testAturanAddonPerTier() {
     const r = await reqAddon('KM-T-TRIAL', jenis);
     assert.strictEqual(r.status, 403, `KM-T-TRIAL ${jenis} wajib 403`);
   }
-  // RM 99: add-on fitur (katalog, grow) serta kuota meja & menu ditolak 403; add-on kuota staf (kasir, pelayan, dapur) diterima 200
-  for (const jenis of ['katalog', 'grow', 'meja', 'menu']) {
+  // RM 99: add-on fitur (katalog, grow) ditolak 403; semua add-on kuota (kasir, pelayan, dapur, meja, menu) diterima 200
+  for (const jenis of ['katalog', 'grow']) {
     const r = await reqAddon('KM-T-99', jenis);
     assert.strictEqual(r.status, 403, `KM-T-99 ${jenis} wajib 403`);
   }
-  for (const jenis of ['kasir', 'pelayan', 'dapur']) {
+  for (const jenis of ['kasir', 'pelayan', 'dapur', 'meja', 'menu']) {
     const r = await reqAddon('KM-T-99', jenis);
     assert.strictEqual(r.status, 200, `KM-T-99 ${jenis} boleh 200`);
   }
-  // RM 29: katalog 403, grow 200, meja 200
+  // RM 29: katalog 403, grow 403, laporan 200, meja 200
   assert.strictEqual((await reqAddon('KM-T-29', 'katalog')).status, 403, 'RM 29 katalog wajib 403');
-  assert.strictEqual((await reqAddon('KM-T-29', 'grow')).status, 200, 'RM 29 grow boleh 200');
+  assert.strictEqual((await reqAddon('KM-T-29', 'grow')).status, 403, 'RM 29 grow wajib 403');
   assert.strictEqual((await reqAddon('KM-T-29', 'meja')).status, 200, 'RM 29 meja boleh 200');
-  // RM 59: katalog 200, grow 200, meja 200
+  // RM 59: katalog 200, grow 200, laporan 403 (sudah termasuk gratis), meja 200
   assert.strictEqual((await reqAddon('KM-T-59', 'katalog')).status, 200, 'RM 59 katalog boleh 200');
   assert.strictEqual((await reqAddon('KM-T-59', 'grow')).status, 200, 'RM 59 grow boleh 200');
+  assert.strictEqual((await reqAddon('KM-T-59', 'laporan')).status, 403, 'RM 59 laporan wajib 403 karena gratis');
   assert.strictEqual((await reqAddon('KM-T-59', 'meja')).status, 200, 'RM 59 meja boleh 200');
 
   // Sudah aktif -> 409 di server
   env.DB._tables.licenses.find((l) => l.kode_warung === 'KM-T-59').katalog = 1;
-  env.DB._tables.settings.find((s) => s.key === 'addons_KM-T-29').value = JSON.stringify({ ...legacyFlags, grow: true });
   env.DB._tables.settings.find((s) => s.key === 'addons_KM-T-59').value = JSON.stringify({ ...legacyFlags, grow: true });
   assert.strictEqual((await reqAddon('KM-T-59', 'katalog')).status, 409, 'RM 59 katalog aktif wajib 409');
-  assert.strictEqual((await reqAddon('KM-T-29', 'grow')).status, 409, 'RM 29 grow aktif wajib 409');
   assert.strictEqual((await reqAddon('KM-T-59', 'grow')).status, 409, 'RM 59 grow aktif wajib 409');
 
-  // Admin approve menolak backup dan offline (403); laporan kini add-on berbayar Nomor 3 (409 karena sudah aktif di settings)
+  // Admin approve menolak backup dan offline (403); laporan sudah termasuk di RM 59 (403)
   const admLogin = await callWorker(worker, env, '/api/admin/session', 'POST', { password: 'test-admin-password' });
   const admHdr = { Authorization: 'Bearer ' + admLogin.body.token };
   for (const rowId of ['old_bak', 'old_off']) {
@@ -12840,11 +12845,12 @@ async function testAturanAddonPerTier() {
     assert.strictEqual(ar.status, 403, `Approve ${rowId} wajib 403`);
   }
   const arLap = await callWorker(worker, env, '/api/admin/addon/approve', 'POST', { rowId: 'old_lap' }, admHdr);
-  assert.strictEqual(arLap.status, 409, 'Approve old_lap wajib 409 karena laporan sudah aktif');
-  // Admin approve add-on kasir RM 99 diterima dan menaikkan max_kasir 5 -> 6
+  assert.ok(arLap.status === 403 || arLap.status === 409, 'Approve old_lap wajib ditolak (403 atau 409)');
+  // Admin approve add-on kasir RM 99 diterima dan menaikkan max_kasir
+  const prevKasir99 = Number(env.DB._tables.licenses.find((l) => l.kode_warung === 'KM-T-99').max_kasir);
   const ar99 = await callWorker(worker, env, '/api/admin/addon/approve', 'POST', { rowId: 'rm99_kasir' }, admHdr);
   assert.strictEqual(ar99.status, 200, 'Approve rm99_kasir wajib 200');
-  assert.strictEqual(env.DB._tables.licenses.find((l) => l.kode_warung === 'KM-T-99').max_kasir, 6, 'max_kasir RM 99 naik menjadi 6');
+  assert.strictEqual(env.DB._tables.licenses.find((l) => l.kode_warung === 'KM-T-99').max_kasir, prevKasir99 + 1, 'max_kasir RM 99 bertambah +1');
 
   // Flag lama di settings TIDAK dihapus
   const flag29 = JSON.parse(env.DB._tables.settings.find((s) => s.key === 'addons_KM-T-29').value);
@@ -12942,8 +12948,8 @@ async function testAturanAddonPerTier() {
     const qMap = {
       'TRIAL': { maxDapur: 5, maxPelayan: 10, maxKasir: 5, maxStafDapur: 5, maxMeja: 999999, maxMenu: 999999, katalog: 1 },
       'RM 29': { maxDapur: 2, maxPelayan: 1, maxKasir: 1, maxStafDapur: 2, maxMeja: 15, maxMenu: 100, katalog },
-      'RM 59': { maxDapur: 3, maxPelayan: 3, maxKasir: 2, maxStafDapur: 3, maxMeja: 30, maxMenu: 300, katalog },
-      'RM 99': { maxDapur: 5, maxPelayan: 10, maxKasir: 5, maxStafDapur: 5, maxMeja: 999999, maxMenu: 999999, katalog: 1 },
+      'RM 59': { maxDapur: 3, maxPelayan: 3, maxKasir: 1, maxStafDapur: 3, maxMeja: 30, maxMenu: 300, katalog },
+      'RM 99': { maxDapur: 4, maxPelayan: 7, maxKasir: 1, maxStafDapur: 4, maxMeja: 60, maxMenu: 999999, katalog: 1 },
     };
     const q = qMap[tier];
     bosCtx.localStorage.setItem('km_tier_' + KODE_BOS, tier);
@@ -12969,8 +12975,8 @@ async function testAturanAddonPerTier() {
   assert.strictEqual(bosEls.btnPelayanLock.style.display, '', 'RM 99 menampilkan tombol kuota pelayan');
   assert.strictEqual(bosEls.btnKasirLock.style.display, '', 'RM 99 menampilkan tombol kuota kasir');
   assert.strictEqual(bosBtnLocks[6].style.display, '', 'RM 99 menampilkan tombol ke tambahan.html');
-  assert.strictEqual(bosEls.btnMejaLock.style.display, 'none', 'RM 99 menyembunyikan tombol kuota meja');
-  assert.strictEqual(bosEls.btnMenuLock.style.display, 'none', 'RM 99 menyembunyikan tombol kuota menu');
+  assert.strictEqual(bosEls.btnMejaLock.style.display, '', 'RM 99 menampilkan tombol kuota meja');
+  assert.strictEqual(bosEls.btnMenuLock.style.display, '', 'RM 99 menampilkan tombol kuota menu');
   assert.strictEqual(bosEls.btnBeliKatalog.style.display, 'none', 'RM 99 menyembunyikan tombol beli katalog');
 
   // RM 29 & RM 59 tombol tetap tampil seperti semula
@@ -12998,21 +13004,21 @@ async function testAturanAddonPerTier() {
       assert.ok(bosAlerts.length > 0, `${tier} beliTambah('${jenis}') menampilkan alert`);
     }
   };
-  for (const j of ['kasir', 'pelayan', 'dapur']) checkBeli('RM 99', j, true);
-  for (const j of ['katalog', 'grow', 'meja', 'menu', 'laporan', 'backup', 'offline']) checkBeli('RM 99', j, false);
+  for (const j of ['kasir', 'pelayan', 'dapur', 'meja', 'menu']) checkBeli('RM 99', j, true);
+  for (const j of ['katalog', 'grow', 'laporan', 'backup', 'offline']) checkBeli('RM 99', j, false);
   for (const j of ['kasir', 'pelayan', 'dapur', 'meja', 'menu', 'katalog', 'grow', 'laporan', 'backup', 'offline']) checkBeli('TRIAL', j, false);
-  for (const j of ['kasir', 'pelayan', 'dapur', 'meja', 'menu', 'grow', 'laporan']) checkBeli('RM 29', j, true);
-  for (const j of ['katalog', 'backup', 'offline']) checkBeli('RM 29', j, false);
-  for (const j of ['kasir', 'pelayan', 'dapur', 'meja', 'menu', 'katalog', 'grow', 'laporan']) checkBeli('RM 59', j, true);
-  for (const j of ['backup', 'offline']) checkBeli('RM 59', j, false);
+  for (const j of ['kasir', 'pelayan', 'dapur', 'meja', 'menu', 'laporan']) checkBeli('RM 29', j, true);
+  for (const j of ['katalog', 'grow', 'backup', 'offline']) checkBeli('RM 29', j, false);
+  for (const j of ['kasir', 'pelayan', 'dapur', 'meja', 'menu', 'katalog', 'grow']) checkBeli('RM 59', j, true);
+  for (const j of ['laporan', 'backup', 'offline']) checkBeli('RM 59', j, false);
 
   // Uji infoJatah* & alur penuh kuota di tambah() untuk RM 99 vs TRIAL
   setBosTier('RM 99', 1);
   vm.runInContext(`
-    db.dapurs = Array.from({ length: 5 }, (_, i) => ({ id: 'd' + i, nama: 'D' + i }));
+    db.dapurs = Array.from({ length: 4 }, (_, i) => ({ id: 'd' + i, nama: 'D' + i }));
     db.stafs = [
-      ...Array.from({ length: 10 }, (_, i) => ({ id: 'p' + i, n: 'P' + i, p: 'Pelayan' })),
-      ...Array.from({ length: 5 }, (_, i) => ({ id: 'k' + i, n: 'K' + i, p: 'Kasir' })),
+      ...Array.from({ length: 7 }, (_, i) => ({ id: 'p' + i, n: 'P' + i, p: 'Pelayan' })),
+      ...Array.from({ length: 1 }, (_, i) => ({ id: 'k' + i, n: 'K' + i, p: 'Kasir' })),
     ];
     JATAH.maxMeja = 1; JATAH.maxMenu = 1;
     db.mejas = [{ id: 'm1', nama: 'M1' }];
@@ -13022,7 +13028,7 @@ async function testAturanAddonPerTier() {
   assert.ok(bosEls.infoJatahDapur.innerHTML.includes("beliTambah('dapur')"), 'RM 99 infoJatahDapur menawarkan tambah kuota');
   assert.ok(bosEls.infoJatahStaf.innerHTML.includes("beliTambah('pelayan')"), 'RM 99 infoJatahStaf menawarkan tambah pelayan');
   assert.ok(bosEls.infoJatahStaf.innerHTML.includes("beliTambah('kasir')"), 'RM 99 infoJatahStaf menawarkan tambah kasir');
-  assert.ok(!bosEls.infoJatahMeja.innerHTML.includes("beliTambah('meja')"), 'RM 99 infoJatahMeja tidak menawarkan tambah meja');
+  assert.ok(bosEls.infoJatahMeja.innerHTML.includes("beliTambah('meja')"), 'RM 99 infoJatahMeja menawarkan tambah meja');
 
   bosLoc.href = 'bos.html'; bosConfirms.length = 0; bosAlerts.length = 0;
   await vm.runInContext(`tambah('dapurs')`, bosCtx);
@@ -13041,13 +13047,13 @@ async function testAturanAddonPerTier() {
 
   bosLoc.href = 'bos.html'; bosConfirms.length = 0; bosAlerts.length = 0;
   await vm.runInContext(`tambah('mejas')`, bosCtx);
-  assert.strictEqual(bosConfirms.length, 0, 'RM 99 tambah meja penuh tidak menawarkan beli');
-  assert.strictEqual(bosLoc.href, 'bos.html', 'RM 99 tambah meja penuh tidak redirect');
+  assert.strictEqual(bosConfirms.length, 1, 'RM 99 tambah meja penuh memunculkan confirm');
+  assert.strictEqual(bosLoc.href, 'tambahan.html', 'RM 99 tambah meja penuh lolos ke tambahan.html');
 
   bosLoc.href = 'bos.html'; bosConfirms.length = 0; bosAlerts.length = 0;
   await vm.runInContext(`tambah('menus')`, bosCtx);
-  assert.strictEqual(bosConfirms.length, 0, 'RM 99 tambah menu penuh tidak menawarkan beli');
-  assert.strictEqual(bosLoc.href, 'bos.html', 'RM 99 tambah menu penuh tidak redirect');
+  assert.strictEqual(bosConfirms.length, 1, 'RM 99 tambah menu penuh memunculkan confirm');
+  assert.strictEqual(bosLoc.href, 'tambahan.html', 'RM 99 tambah menu penuh lolos ke tambahan.html');
 
   // TRIAL tidak menawarkan beli di infoJatah* maupun tambah()
   setBosTier('TRIAL', 1);
@@ -13111,18 +13117,18 @@ async function testKuotaServerCabangDanPro() {
     tables: {
       licenses: [
         { id: 'lq29', kode_warung: 'KM-Q-29', nama_warung: 'Kedai 29', email_pembeli: 'q29@test.com', pin_bos: pinHash1234, tier: 'RM 29', periode: 'bulanan', status: 'aktif', aktif: 1, sampai_tanggal: '2099-12-31', max_kasir: 1, max_pelayan: 1, max_dapur: 2, max_staf_dapur: 2, max_meja: 15, max_menu: 100, katalog: 0 },
-        { id: 'lq99', kode_warung: 'KM-Q-99', nama_warung: 'Kedai 99', email_pembeli: 'q99@test.com', pin_bos: pinHash1234, tier: 'RM 99', periode: 'bulanan', status: 'aktif', aktif: 1, sampai_tanggal: '2099-12-31', max_kasir: 5, max_pelayan: 10, max_dapur: 5, max_staf_dapur: 5, max_meja: 999999, max_menu: 999999, katalog: 1 },
-        { id: 'linc', kode_warung: 'KM-IND-59', nama_warung: 'Induk 59', email_pembeli: 'induk@test.com', pin_bos: pinHash1234, tier: 'RM 59', periode: 'bulanan', status: 'aktif', aktif: 1, sampai_tanggal: '2099-12-31', max_kasir: 2, max_pelayan: 3, max_dapur: 3, max_staf_dapur: 3, max_meja: 30, max_menu: 300, katalog: 0 },
+        { id: 'lq99', kode_warung: 'KM-Q-99', nama_warung: 'Kedai 99', email_pembeli: 'q99@test.com', pin_bos: pinHash1234, tier: 'RM 99', periode: 'bulanan', status: 'aktif', aktif: 1, sampai_tanggal: '2099-12-31', max_kasir: 1, max_pelayan: 7, max_dapur: 4, max_staf_dapur: 4, max_meja: 60, max_menu: 999999, katalog: 1 },
+        { id: 'linc', kode_warung: 'KM-IND-59', nama_warung: 'Induk 59', email_pembeli: 'induk@test.com', pin_bos: pinHash1234, tier: 'RM 59', periode: 'bulanan', status: 'aktif', aktif: 1, sampai_tanggal: '2099-12-31', max_kasir: 1, max_pelayan: 3, max_dapur: 3, max_staf_dapur: 3, max_meja: 30, max_menu: 300, katalog: 0 },
       ],
       dapurs: [
         { id: 'dq1', kedai: 'KM-Q-29', nama: 'Dapur 1' },
         { id: 'dq2', kedai: 'KM-Q-29', nama: 'Dapur 2' },
         { id: 'di1', kedai: 'KM-IND-59', nama: 'Dapur Induk' },
-        ...Array.from({ length: 5 }, (_, i) => ({ id: 'd99_' + i, kedai: 'KM-Q-99', nama: 'D99-' + i })),
+        ...Array.from({ length: 4 }, (_, i) => ({ id: 'd99_' + i, kedai: 'KM-Q-99', nama: 'D99-' + i })),
       ],
       mejas: [
         ...Array.from({ length: 15 }, (_, i) => ({ id: 'mq_' + i, kedai: 'KM-Q-29', nama: 'Meja ' + (i + 1) })),
-        ...Array.from({ length: 100 }, (_, i) => ({ id: 'm99_' + i, kedai: 'KM-Q-99', nama: 'Meja ' + (i + 1) })),
+        ...Array.from({ length: 60 }, (_, i) => ({ id: 'm99_' + i, kedai: 'KM-Q-99', nama: 'Meja ' + (i + 1) })),
       ],
       menus: [
         ...Array.from({ length: 97 }, (_, i) => ({ id: 'mnq_' + i, kedai: 'KM-Q-29', nama: 'Menu ' + (i + 1), harga: 10, modal: 5, dapur: 'Dapur 1', kategori: 'Makanan', stok: 5, diskon: 0, cara_stok: 'porsi' })),
@@ -13213,12 +13219,14 @@ async function testKuotaServerCabangDanPro() {
   assert.strictEqual(kas2Fail.body.batas, 1);
   assert.strictEqual(kas2Fail.body.terpakai, 1);
 
-  // RM 99: meja & menu tidak pernah ditolak; dapur ke-6 tetap dibatasi
-  const meja99Ok = await callWorker(worker, env, '/api/meja/create', 'POST', { kode_warung: 'KM-Q-99', data: { nama: 'Meja 101' } }, h99);
-  assert.strictEqual(meja99Ok.status, 200, 'RM 99 meja ke-101 lolos');
+  // RM 99: menu tidak pernah ditolak; meja ke-61 dan dapur ke-5 dibatasi
+  const meja99Fail = await callWorker(worker, env, '/api/meja/create', 'POST', { kode_warung: 'KM-Q-99', data: { nama: 'Meja 61' } }, h99);
+  assert.strictEqual(meja99Fail.status, 403, 'RM 99 meja ke-61 ditolak kuota_penuh');
+  assert.strictEqual(meja99Fail.body.kode, 'kuota_penuh');
+  assert.strictEqual(meja99Fail.body.jenis, 'meja');
   const menu99Ok = await callWorker(worker, env, '/api/menu/create', 'POST', { kode_warung: 'KM-Q-99', data: { nama: 'Menu 501', harga: 15, dapur: 'D99-0', cara_stok: 'porsi', stok: 0 } }, h99);
   assert.strictEqual(menu99Ok.status, 200, 'RM 99 menu ke-501 lolos');
-  const dap99Fail = await callWorker(worker, env, '/api/dapur/create', 'POST', { kode_warung: 'KM-Q-99', data: { nama: 'D99-5' } }, h99);
+  const dap99Fail = await callWorker(worker, env, '/api/dapur/create', 'POST', { kode_warung: 'KM-Q-99', data: { nama: 'D99-4' } }, h99);
   assert.strictEqual(dap99Fail.status, 403);
   assert.strictEqual(dap99Fail.body.kode, 'kuota_penuh');
   assert.strictEqual(dap99Fail.body.jenis, 'dapur');
@@ -13231,11 +13239,11 @@ async function testKuotaServerCabangDanPro() {
   assert.strictEqual(cb99Res.status, 200);
   const cb99 = cb99Res.body.cabang;
   assert.strictEqual(cb99.tier, 'RM 99');
-  assert.strictEqual(cb99.max_kasir, 5);
-  assert.strictEqual(cb99.max_pelayan, 10);
-  assert.strictEqual(cb99.max_dapur, 5);
-  assert.strictEqual(cb99.max_staf_dapur, 5);
-  assert.strictEqual(cb99.max_meja, 999999);
+  assert.strictEqual(cb99.max_kasir, 1);
+  assert.strictEqual(cb99.max_pelayan, 7);
+  assert.strictEqual(cb99.max_dapur, 4);
+  assert.strictEqual(cb99.max_staf_dapur, 4);
+  assert.strictEqual(cb99.max_meja, 60);
   assert.strictEqual(cb99.max_menu, 999999);
   assert.strictEqual(cb99.katalog, 1);
   assert.strictEqual(cb99Res.body.harga_bulanan, 99);
@@ -13276,8 +13284,8 @@ async function testKuotaServerCabangDanPro() {
   assert.strictEqual(appr99.status, 200);
   const cb99After = env.DB._tables.licenses.find((l) => l.kode_warung === cb99.kode_warung);
   assert.strictEqual(cb99After.tier, 'RM 99');
-  assert.strictEqual(cb99After.max_kasir, 5);
-  assert.strictEqual(cb99After.max_meja, 999999);
+  assert.strictEqual(cb99After.max_kasir, 1);
+  assert.strictEqual(cb99After.max_meja, 60);
   assert.strictEqual(cb99After.max_menu, 999999);
   assert.strictEqual(cb99After.katalog, 1);
 

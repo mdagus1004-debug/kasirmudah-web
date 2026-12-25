@@ -263,10 +263,10 @@ if(t === 'TRIAL'){
 return { tier: 'TRIAL', maxDapur: 5, maxPelayan: 10, maxKasir: 5, maxStafDapur: 5, maxMeja: 999999, maxMenu: 999999 };
 }
 if(t === 'RM 99' || t.indexOf('99') !== -1){
-return { tier: 'RM 99', maxDapur: 5, maxPelayan: 10, maxKasir: 5, maxStafDapur: 5, maxMeja: 999999, maxMenu: 999999 };
+return { tier: 'RM 99', maxDapur: 4, maxPelayan: 7, maxKasir: 1, maxStafDapur: 4, maxMeja: 60, maxMenu: 999999 };
 }
 if(t === 'RM 59' || t.indexOf('59') !== -1){
-return { tier: 'RM 59', maxDapur: 3, maxPelayan: 3, maxKasir: 2, maxStafDapur: 3, maxMeja: 30, maxMenu: 300 };
+return { tier: 'RM 59', maxDapur: 3, maxPelayan: 3, maxKasir: 1, maxStafDapur: 3, maxMeja: 30, maxMenu: 300 };
 }
 return { tier: 'RM 29', maxDapur: 2, maxPelayan: 1, maxKasir: 1, maxStafDapur: 2, maxMeja: 15, maxMenu: 100 };
 }
@@ -291,9 +291,14 @@ return '';
 }
 function isAddonFeatureAktifBos(jenis){
 let tier = getTierAktifBosCore();
-if(tier === 'RM 99' || tier === 'TRIAL') return true;
 let j = String(jenis || '').trim().toLowerCase();
+if(j === 'backup' || j === 'offline') return true;
 let lis = (typeof LISENSI !== 'undefined' && LISENSI && typeof LISENSI === 'object') ? LISENSI : null;
+let neg = String((lis && lis.negara) || (window.negaraWarungAktif ? window.negaraWarungAktif(KODE) : '') || '').trim().toUpperCase();
+if(j === 'myinvois' && neg && neg !== 'MY') return false;
+if(j === 'efaktur' && neg && neg !== 'ID') return false;
+if(tier === 'RM 99' || tier === 'TRIAL') return true;
+if(tier === 'RM 59' && (j === 'laporan' || j === 'myinvois' || j === 'efaktur')) return true;
 if(!lis) return false;
 return Boolean(lis[j + '_aktif'] === true || lis[j + '_aktif'] === 1 || lis[j + '_aktif'] === '1');
 }
@@ -313,7 +318,15 @@ if(tier === 'TRIAL') return false;
 let j = String(jenis || '').trim().toLowerCase();
 if(j === 'backup' || j === 'offline') return false;
 if(tier === 'RM 99'){
-return j === 'pelayan' || j === 'kasir' || j === 'dapur' || j === '_tambahan_page';
+return j === 'pelayan' || j === 'kasir' || j === 'dapur' || j === 'meja' || j === 'menu' || j === '_tambahan_page';
+}
+if(tier === 'RM 59'){
+if(j === 'laporan' || j === 'myinvois' || j === 'efaktur') return false;
+return true;
+}
+if(tier === 'RM 29'){
+if(j === 'katalog' || j === 'grow') return false;
+return true;
 }
 return true;
 }
@@ -321,7 +334,8 @@ function cekBolehAddonBos(jenis, mode){
 let tier = getTierAktifBosCore();
 let j = String(jenis || '').trim().toLowerCase();
 let isQuotaAll = (j === 'pelayan' || j === 'kasir' || j === 'dapur' || j === 'meja' || j === 'menu');
-let isQuotaDitawarkanRm99 = (j === 'pelayan' || j === 'kasir' || j === 'dapur');
+let lis = (typeof LISENSI !== 'undefined' && LISENSI && typeof LISENSI === 'object') ? LISENSI : null;
+let neg = String((lis && lis.negara) || (window.negaraWarungAktif ? window.negaraWarungAktif(KODE) : '') || '').trim().toUpperCase();
 if(j === 'backup' || j === 'offline'){
 return { ok: false, msg: 'Fitur ini sudah termasuk di semua paket.' };
 }
@@ -331,22 +345,31 @@ return { ok: false, msg: 'Paket TRIAL sudah termasuk semua fitur dan kuota.' };
 if(tier === 'RM 99'){
 let _h99Core = typeof window.formatHargaAdmin === 'function' ? window.formatHargaAdmin(99, KODE) : '';
 let _lblProCore = 'Pro' + (_h99Core ? ' (' + _h99Core + ')' : '');
-if(mode === 'nav'){
-if(isQuotaDitawarkanRm99) return { ok: true };
-if(j === 'meja' || j === 'menu'){
-return { ok: false, msg: 'Kuota ' + (j === 'meja' ? 'Meja' : 'Menu') + ' sudah tanpa batas pada paket ' + _lblProCore + '.' };
-}
-return { ok: false, msg: 'Paket ' + _lblProCore + ' sudah termasuk semua fitur.' };
-}
 if(!isQuotaAll){
 return { ok: false, msg: 'Paket ' + _lblProCore + ' sudah termasuk semua fitur.' };
 }
 return { ok: true };
 }
+if(j === 'myinvois' && neg && neg !== 'MY'){
+return { ok: false, msg: 'Add-on MyInvois hanya tersedia untuk toko Malaysia (MY).' };
+}
+if(j === 'efaktur' && neg && neg !== 'ID'){
+return { ok: false, msg: 'Add-on e-Faktur hanya tersedia untuk toko Indonesia (ID).' };
+}
 if(j === 'katalog' && tier !== 'RM 59'){
 let _h59Core = typeof window.formatHargaAdmin === 'function' ? window.formatHargaAdmin(59, KODE) : '';
 let _lblBusCore = 'Business' + (_h59Core ? ' (' + _h59Core + ')' : '');
 return { ok: false, msg: 'Fitur Katalog hanya tersedia sebagai add-on untuk paket ' + _lblBusCore + '.' };
+}
+if(j === 'grow' && tier !== 'RM 59'){
+let _h59Core = typeof window.formatHargaAdmin === 'function' ? window.formatHargaAdmin(59, KODE) : '';
+let _lblBusCore = 'Business' + (_h59Core ? ' (' + _h59Core + ')' : '');
+return { ok: false, msg: 'Fitur Grow hanya tersedia sebagai add-on untuk paket ' + _lblBusCore + '.' };
+}
+if((j === 'laporan' || j === 'myinvois' || j === 'efaktur') && tier !== 'RM 29'){
+let _h59Core = typeof window.formatHargaAdmin === 'function' ? window.formatHargaAdmin(59, KODE) : '';
+let _lblBusCore = 'Business' + (_h59Core ? ' (' + _h59Core + ')' : '');
+return { ok: false, msg: 'Fitur ini sudah termasuk di paket ' + _lblBusCore + '.' };
 }
 return { ok: true };
 }
@@ -3880,7 +3903,7 @@ finally{ setBtnBusy(btn, false); }
 return;
 }
 if(k === 'mejas'){
-if(db.mejas.length >= JATAH.maxMeja){ if(isTrial || rm99){ alert(TT('bos_kuota_meja_penuh','Kuota Meja penuh.')); } else if(confirm(TT('bos_kuota_meja_habis','Kuota Meja habis') + ' (' + db.mejas.length + '/' + JATAH.maxMeja + '). ' + TT('bos_tanya_tambah_kuota','Tambah kuota?'))){ beliTambah('meja'); } return; }
+if(db.mejas.length >= JATAH.maxMeja){ if(isTrial){ alert(TT('bos_kuota_meja_penuh','Kuota Meja penuh.')); } else if(confirm(TT('bos_kuota_meja_habis','Kuota Meja habis') + ' (' + db.mejas.length + '/' + JATAH.maxMeja + '). ' + TT('bos_tanya_tambah_kuota','Tambah kuota?'))){ beliTambah('meja'); } return; }
 let inp = document.getElementById('inMeja');
 let v = (inp ? inp.value : '').trim();
 if(!v){ let msgM = TT('bos_isi_nama_meja','Isi dulu nama meja!'); tampilFeedbackBos('error', msgM); alert(msgM); if(inp && typeof inp.focus === 'function') inp.focus(); return; }
@@ -3930,7 +3953,7 @@ if(_menuFormMode === 'edit' && _menuEditId){
   await simpanEditMenu(btn);
   return;
 }
-if(db.menus.length >= JATAH.maxMenu){ if(isTrial || rm99){ alert(TT('bos_kuota_menu_penuh','Kuota Menu penuh.')); } else if(confirm(TT('bos_kuota_menu_habis','Kuota Menu habis') + ' (' + db.menus.length + '/' + JATAH.maxMenu + '). ' + TT('bos_tanya_tambah_kuota','Tambah kuota?'))){ beliTambah('menu'); } return; }
+if(db.menus.length >= JATAH.maxMenu){ if(isTrial){ alert(TT('bos_kuota_menu_penuh','Kuota Menu penuh.')); } else if(confirm(TT('bos_kuota_menu_habis','Kuota Menu habis') + ' (' + db.menus.length + '/' + JATAH.maxMenu + '). ' + TT('bos_tanya_tambah_kuota','Tambah kuota?'))){ beliTambah('menu'); } return; }
 let nEl = document.getElementById('inMenuNama');
 let hEl = document.getElementById('inMenuHarga');
 let moEl = document.getElementById('inMenuModal');
@@ -5275,7 +5298,7 @@ document.getElementById('countStaf').innerText = db.stafs.length + ' ' + TT('sta
 let jD = document.getElementById('infoJatahDapur'); if(jD) jD.innerHTML = TT('bos_kuota_lbl', 'Kuota') + ': ' + db.dapurs.length + '/' + JATAH.maxDapur + ' ' + esc(TT('dapur', 'Dapur')) + '. ' + (!isTrial && db.dapurs.length >= JATAH.maxDapur ? '<button class="btn-ghost" onclick="beliTambah(\'dapur\')">🔒 ' + esc(TT('beli_tambah_dapur', 'Tambah Kuota Dapur')) + '</button>' : '');
 let jS = document.getElementById('infoJatahStaf');
 if(jS){ let p = db.stafs.filter(s => s.p === 'Pelayan').length, k = db.stafs.filter(s => s.p === 'Kasir').length, d = db.stafs.filter(s => s.p === 'Dapur').length; jS.innerHTML = TT('bos_kuota_lbl', 'Kuota') + ': ' + esc(TT('pelayan', 'Pelayan')) + ' ' + p + '/' + JATAH.maxPelayan + ' ' + (!isTrial && p >= JATAH.maxPelayan ? '<button class="btn-ghost" onclick="beliTambah(\'pelayan\')">🔒 ' + esc(TT('beli_tambah_pelayan', 'Tambah Kuota Pelayan')) + '</button>' : '') + ' • ' + esc(TT('kasir', 'Kasir')) + ' ' + k + '/' + JATAH.maxKasir + ' ' + (!isTrial && k >= JATAH.maxKasir ? '<button class="btn-ghost" onclick="beliTambah(\'kasir\')">🔒 ' + esc(TT('beli_tambah_kasir', 'Tambah Kuota Kasir')) + '</button>' : '') + ' • ' + esc(TT('dapur', 'Dapur')) + ' ' + d + '/' + JATAH.maxStafDapur; }
-let jM = document.getElementById('infoJatahMeja'); if(jM) jM.innerHTML = TT('bos_kuota_lbl', 'Kuota') + ': ' + db.mejas.length + '/' + fmtMaxKuota(JATAH.maxMeja) + ' ' + esc(TT('meja', 'Meja')) + '. ' + (!isTrial && !rm99 && db.mejas.length >= JATAH.maxMeja ? '<button class="btn-ghost" onclick="beliTambah(\'meja\')">🔒 ' + esc(TT('beli_tambah_meja', 'Tambah Kuota Meja')) + '</button>' : '');
+let jM = document.getElementById('infoJatahMeja'); if(jM) jM.innerHTML = TT('bos_kuota_lbl', 'Kuota') + ': ' + db.mejas.length + '/' + fmtMaxKuota(JATAH.maxMeja) + ' ' + esc(TT('meja', 'Meja')) + '. ' + (!isTrial && db.mejas.length >= JATAH.maxMeja ? '<button class="btn-ghost" onclick="beliTambah(\'meja\')">🔒 ' + esc(TT('beli_tambah_meja', 'Tambah Kuota Meja')) + '</button>' : '');
 document.getElementById('listDapur').innerHTML = db.dapurs.length ? db.dapurs.map(x => `<div class="item"><b>${esc(x.nama)}</b><button class="btn-ghost" onclick="hapus('dapurs','${x.id}',this)">${TT('hapus','Hapus')}</button></div>`).join('') : '<div class="riwayat-lipat-kosong muted">' + esc(TT('kosong_dapur_rakit', 'Belum ada dapur. Isi nama dapur di atas untuk menambah dapur pertama.')) + '</div>';
 document.getElementById('listMenu').innerHTML = db.menus.length ? db.menus.map(x => {
 let vars = typeof window.getMenuVarianList === 'function' ? window.getMenuVarianList(x.id, KODE) : [];

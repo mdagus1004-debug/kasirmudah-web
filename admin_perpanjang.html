@@ -2857,12 +2857,10 @@ function tebakTierPaket(paket){
   if(s.indexOf('590') !== -1 || s.indexOf('59') !== -1) return 'RM 59';
   return 'RM 29';
 }
-var CABANG_TIER_HARGA_MAP = { 'RM 29': 'RM 25', 'RM 59': 'RM 45', 'RM 99': 'RM 75' };
-var CABANG_TIER_NAMA_MAP = { 'RM 29': 'Starter', 'RM 59': 'Pro', 'RM 99': 'Paket Atas' };
+var CABANG_TIER_HARGA_MAP = { 'RM 29': 'RM 29', 'RM 59': 'RM 59', 'RM 99': 'RM 99' };
+var CABANG_TIER_NAMA_MAP = { 'RM 29': 'Starter', 'RM 59': 'Business', 'RM 99': 'Pro' };
 function formatPaketDisplayAdmin(paket, isCabang){
-  var s = String(paket || '-');
-  if(!isCabang && !/^cabang\s+rm\s*(29|59|99)\b/i.test(s)) return s;
-  return s.replace(/\bRM\s*29\b/gi, 'RM 25').replace(/\bRM\s*59\b/gi, 'RM 45').replace(/\bRM\s*99\b/gi, 'RM 75');
+  return String(paket || '-');
 }
 function labelTierCabangAdmin(tier){
   var t = String(tier || 'RM 29');

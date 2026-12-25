@@ -107,7 +107,7 @@ async function loadAdminDashboardState(env, reqBulan = '') {
     ? String(reqBulan).trim()
     : formatYmdInTz(new Date(), DEFAULT_SHOP_TIMEZONE).slice(0, 7);
 
-  const [licenses, perpRows, addonRows, pengaturanRows, metaPerpRows, metaAddonRows, addonSetRows, tzRows, archivedRows, bayarLogsRows] = await Promise.all([
+  const [licenses, perpRows, addonRows, pengaturanRows, metaPerpRows, metaAddonRows, addonSetRows, tzRows, negaraRows, archivedRows, bayarLogsRows] = await Promise.all([
     d1All(env, 'licenses', 'SELECT * FROM licenses'),
     d1All(env, 'perpanjang_requests', 'SELECT * FROM perpanjang_requests ORDER BY created_at DESC'),
     d1All(env, 'addon_requests', 'SELECT * FROM addon_requests ORDER BY created_at DESC'),
@@ -116,6 +116,7 @@ async function loadAdminDashboardState(env, reqBulan = '') {
     d1All(env, 'settings', 'SELECT * FROM settings WHERE "key" LIKE ?', ['pay_meta_addon_%']),
     d1All(env, 'settings', 'SELECT * FROM settings WHERE "key" LIKE ?', ['addons_%']),
     d1All(env, 'settings', 'SELECT * FROM settings WHERE "key" LIKE ?', ['tz_%']),
+    d1All(env, 'settings', 'SELECT * FROM settings WHERE "key" LIKE ?', ['negara_%']).catch(() => []),
     d1All(env, 'settings', 'SELECT * FROM settings WHERE "key" LIKE ?', ['archived_%']).catch(() => []),
     d1All(env, 'logs', 'SELECT * FROM logs WHERE aksi LIKE ?', ['BAYAR_%']).catch(() => []),
   ]);
@@ -135,6 +136,22 @@ async function loadAdminDashboardState(env, reqBulan = '') {
       const parsed = JSON.parse(String(r.value || '{}'));
       if (parsed && parsed.tz) tzByKode[kode] = normalizeTimezone(parsed.tz);
     } catch (_) {}
+  }
+
+  const negaraByKode = {};
+  for (const r of negaraRows) {
+    const k = String(r.key || '');
+    if (!k.startsWith('negara_')) continue;
+    const kode = k.slice(7).trim().toUpperCase();
+    try {
+      const parsed = JSON.parse(String(r.value || '{}'));
+      const nVal = parsed && typeof parsed === 'object' ? parsed.negara : parsed;
+      const norm = normalizeNegaraKode(nVal);
+      if (kode && norm) negaraByKode[kode] = norm;
+    } catch (_) {
+      const norm = normalizeNegaraKode(r.value);
+      if (kode && norm) negaraByKode[kode] = norm;
+    }
   }
 
   const addonSetByKode = {};
@@ -270,7 +287,8 @@ async function loadAdminDashboardState(env, reqBulan = '') {
     const aktifDb = Boolean(lis.aktif);
     const aktifEfektif = aktifDb && (sisaHariNum === null || sisaHariNum >= 0);
     const reminderLevel = getReminderLevel(sisaHariNum, aktifDb);
-    const addonsInfo = computeActiveAddons(lis, addonSetByKode[kode] || {});
+    const negaraKode = normalizeNegaraKode(lis.negara) || negaraByKode[kode] || '';
+    const addonsInfo = computeActiveAddons(lis, addonSetByKode[kode] || {}, tz, negaraKode);
     const shopPays = paymentsByKode[kode] || [];
     const orderNumbers = shopPays.map((p) => p.nomor_pesanan).filter(Boolean);
     const hasPendingVerification = shopPays.some((p) => p.status === PAYMENT_STATUS.WAITING_VERIFICATION);
@@ -1142,7 +1160,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           ok: true,
           store,
           license: sanitizeLicense(lis),
-          addons: store ? store.addons_detail : computeActiveAddons(lis, state.addonSetByKode[kode] || {}),
+          addons: store ? store.addons_detail : computeActiveAddons(lis, state.addonSetByKode[kode] || {}, DEFAULT_SHOP_TIMEZONE, normalizeNegaraKode(lis.negara) || ''),
           riwayat_bayaran: riwayatBayaran,
           riwayat_perpanjang: riwayatPerpanjang,
           logs,
@@ -1914,13 +1932,18 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
               const addonRow = await d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', ['addons_' + kode]);
               if (addonRow && addonRow.value) addonSetObj = JSON.parse(String(addonRow.value)) || {};
             } catch (_) {}
-            const addonsInfo = computeActiveAddons(lis, addonSetObj);
-            const tz = await getShopTimezone(env, kode);
+            const [tz, negaraInfo] = await Promise.all([
+              getShopTimezone(env, kode),
+              getShopNegara(env, kode),
+            ]);
+            const negaraKode = String((negaraInfo && negaraInfo.negara) || lis.negara || '').trim().toUpperCase();
+            const addonsInfo = computeActiveAddons(lis, addonSetObj, tz, negaraKode);
             const todayShop = formatYmdInTz(new Date(now), tz);
             const sisaHari = computeDaysDiffYmd(String(sanitized.sampai_tanggal || '').trim(), todayShop);
             sanitized = {
               ...sanitized,
               timezone: tz,
+              negara: negaraKode || sanitized.negara,
               sisa_hari: sisaHari,
               katalog_aktif: Boolean(addonsInfo.fitur && addonsInfo.fitur.katalog),
               grow_aktif: Boolean(addonsInfo.fitur && addonsInfo.fitur.grow),

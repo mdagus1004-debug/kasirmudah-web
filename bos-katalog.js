@@ -175,7 +175,7 @@ let origBeli = beliTambah;
 beliTambah = function(jenis){
 let tier = getTierAktifBos();
 let j = String(jenis || '').trim().toLowerCase();
-let isQuotaDitawarkanRm99 = (j === 'pelayan' || j === 'kasir' || j === 'dapur');
+let isQuotaDitawarkanRm99 = (j === 'pelayan' || j === 'kasir' || j === 'dapur' || j === 'meja' || j === 'menu');
 if(j === 'backup' || j === 'offline'){
 alert(TK('kat_fitur_semua_paket','Fitur ini sudah termasuk di semua paket.'));
 return;
@@ -187,10 +187,6 @@ return;
 if(tier === 'RM 99'){
 let _h99b = typeof window.formatHargaAdmin === 'function' ? window.formatHargaAdmin(99) : '';
 if(isQuotaDitawarkanRm99) return origBeli(jenis);
-if(j === 'meja' || j === 'menu'){
-alert(TK('kat_kuota_tanpa_batas_a','Kuota ') + (j === 'meja' ? TK('meja','Meja') : TK('menu','Menu')) + ' ' + TK('kat_kuota_tanpa_batas_b','sudah tanpa batas pada paket Pro.').replace(/\bPro\b/, 'Pro' + (_h99b && _h99b !== '-' ? ' (' + _h99b + ')' : '')));
-return;
-}
 alert(TK('kat_pro_semua_fitur','Paket Pro sudah termasuk semua fitur.').replace(/\bPro\b/, 'Pro' + (_h99b && _h99b !== '-' ? ' (' + _h99b + ')' : '')));
 return;
 }

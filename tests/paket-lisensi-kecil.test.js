@@ -264,27 +264,47 @@ await test('5d. computeActiveAddons: TRIAL berstatus setup tidak dianggap katalo
   assert.equal(rSetup.fitur.grow, false, 'TRIAL setup tidak boleh punya grow=true');
 });
 
-await test('5e. computeActiveAddons: addon berbayar & paket berbayar tetap persis seperti sekarang', async () => {
-  const rm99 = computeActiveAddons({ kode_warung: 'KM-99', tier: 'RM 99', aktif: true, status: 'aktif', sampai_tanggal: nextWeek, katalog: 1, max_kasir: 5, max_pelayan: 10, max_dapur: 5, max_meja: 999999, max_menu: 999999 }, {});
-  assert.equal(rm99.fitur.katalog, true);
-  assert.equal(rm99.fitur.grow, true);
+await test('5e. computeActiveAddons: kuota FINAL, backup/offline selalu true, isolasi negara MY/ID', async () => {
+  const rm99My = computeActiveAddons({ kode_warung: 'KM-99-MY', tier: 'RM 99', negara: 'MY', aktif: true, status: 'aktif', sampai_tanggal: nextWeek, katalog: 1, max_kasir: 1, max_pelayan: 7, max_dapur: 4, max_meja: 60, max_menu: 999999 }, {}, undefined, 'MY');
+  assert.equal(rm99My.fitur.katalog, true);
+  assert.equal(rm99My.fitur.grow, true);
+  assert.equal(rm99My.fitur.laporan, true);
+  assert.equal(rm99My.fitur.backup, true);
+  assert.equal(rm99My.fitur.offline, true);
+  assert.equal(rm99My.fitur.myinvois, true);
+  assert.equal(rm99My.fitur.efaktur, false);
 
-  const rm59 = computeActiveAddons({ kode_warung: 'KM-59', tier: 'RM 59', aktif: true, status: 'aktif', sampai_tanggal: nextWeek, katalog: 1, max_kasir: 2, max_pelayan: 3, max_dapur: 3, max_meja: 45, max_menu: 300 }, { grow: true, laporan: true });
+  const rm99Id = computeActiveAddons({ kode_warung: 'KM-99-ID', tier: 'RM 99', negara: 'ID', aktif: true, status: 'aktif', sampai_tanggal: nextWeek, katalog: 1, max_kasir: 1, max_pelayan: 7, max_dapur: 4, max_meja: 60, max_menu: 999999 }, {}, undefined, 'ID');
+  assert.equal(rm99Id.fitur.myinvois, false);
+  assert.equal(rm99Id.fitur.efaktur, true);
+  assert.equal(rm99Id.fitur.backup, true);
+  assert.equal(rm99Id.fitur.offline, true);
+
+  const rm59 = computeActiveAddons({ kode_warung: 'KM-59', tier: 'RM 59', negara: 'MY', aktif: true, status: 'aktif', sampai_tanggal: nextWeek, katalog: 1, max_kasir: 1, max_pelayan: 3, max_dapur: 3, max_meja: 45, max_menu: 300 }, { grow: true }, undefined, 'MY');
   assert.equal(rm59.fitur.katalog, true);
   assert.equal(rm59.fitur.grow, true);
-  assert.equal(rm59.fitur.laporan, true);
+  assert.equal(rm59.fitur.laporan, true, 'Business dapat laporan gratis tanpa flag settings');
+  assert.equal(rm59.fitur.myinvois, true, 'Business MY dapat myinvois gratis');
+  assert.equal(rm59.fitur.efaktur, false, 'Business MY tidak dapat efaktur');
+  assert.equal(rm59.fitur.backup, true);
+  assert.equal(rm59.fitur.offline, true);
   assert.equal(rm59.ekstra.meja, 15);
   assert.ok(rm59.labels.includes('Katalog Online'));
   assert.ok(rm59.labels.includes('Grow'));
   assert.ok(rm59.labels.includes('+15 Meja'));
 
-  const rm29 = computeActiveAddons({ kode_warung: 'KM-29', tier: 'RM 29', aktif: true, status: 'aktif', sampai_tanggal: nextWeek, katalog: 0, max_kasir: 1, max_pelayan: 1, max_dapur: 2, max_meja: 15, max_menu: 100 }, { grow: true });
+  const rm29 = computeActiveAddons({ kode_warung: 'KM-29', tier: 'RM 29', aktif: true, status: 'aktif', sampai_tanggal: nextWeek, katalog: 0, max_kasir: 1, max_pelayan: 1, max_dapur: 2, max_meja: 15, max_menu: 100 }, { laporan: true });
   assert.equal(rm29.fitur.katalog, false);
-  assert.equal(rm29.fitur.grow, true);
+  assert.equal(rm29.fitur.laporan, true);
+  assert.equal(rm29.fitur.backup, true);
+  assert.equal(rm29.fitur.offline, true);
 
   const rm29Empty = computeActiveAddons({ kode_warung: 'KM-29-E', tier: 'RM 29', aktif: true, status: 'aktif', sampai_tanggal: nextWeek, katalog: 0 }, {});
   assert.equal(rm29Empty.fitur.katalog, false);
   assert.equal(rm29Empty.fitur.grow, false);
+  assert.equal(rm29Empty.fitur.laporan, false);
+  assert.equal(rm29Empty.fitur.backup, true);
+  assert.equal(rm29Empty.fitur.offline, true);
 
   const rm99Exp = computeActiveAddons({ kode_warung: 'KM-99-EXP', tier: 'RM 99', aktif: true, status: 'aktif', sampai_tanggal: pastWeek, katalog: 1 }, {});
   assert.equal(rm99Exp.fitur.katalog, true, 'Perilaku RM 99 tidak diubah oleh perbaikan masalah 5');
