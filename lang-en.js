@@ -1359,7 +1359,7 @@
       prp_sisa_lbl:'Remaining:',
       tmb_memeriksa_paket:'Checking plan...',
       tmb_paket_aktif_lbl:'Active plan:',
-      tmb_notice_rm99:'The Pro plan already includes all features, 60 tables & unlimited menu items. You can still add waiter, cashier, kitchen, table, and menu quotas.',
+      tmb_notice_rm99:'The Pro plan already includes all features, 60 tables & unlimited menu items. You can still add waiter, cashier, kitchen, table quotas.',
       tmb_notice_trial:'The TRIAL plan already includes all features & quotas. No add-ons needed.',
       tmb_notice_katalog:'Catalogue is only available as an add-on for the Business plan.',
       tmb_btn_menu_100:'Add Menu Quota (+100)',

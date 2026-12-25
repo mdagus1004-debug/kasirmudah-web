@@ -251,7 +251,7 @@ function terapkanAturanTierTambahan(tier, periode, lisOpt){
     if(btnKasir) btnKasir.style.display = 'flex';
     if(btnDapur) btnDapur.style.display = 'flex';
     if(btnMeja) btnMeja.style.display = 'flex';
-    if(btnMenu) btnMenu.style.display = 'flex';
+    if(btnMenu) btnMenu.style.display = 'none';
     if(btnKat) btnKat.style.display = 'none';
     if(btnGrow) btnGrow.style.display = 'none';
     if(btnLaporan) btnLaporan.style.display = 'none';
@@ -259,7 +259,7 @@ function terapkanAturanTierTambahan(tier, periode, lisOpt){
     if(btnEfaktur) btnEfaktur.style.display = 'none';
     if(rm99Notice){
       var _h99t = CURRENCY ? formatHargaDisplay(99, CURRENCY) : '';
-      rm99Notice.textContent = TT('tmb_notice_rm99', 'Paket Pro sudah termasuk semua fitur, meja 60 & menu tanpa batas. Anda tetap bisa tambah kuota pelayan, kasir, dapur, meja, dan menu.')
+      rm99Notice.textContent = TT('tmb_notice_rm99', 'Paket Pro sudah termasuk semua fitur, meja 60 & menu tanpa batas. Anda tetap bisa tambah kuota pelayan, kasir, dapur, meja.')
         .replace(/\bPro\b/, 'Pro' + (_h99t && _h99t !== '-' ? ' (' + _h99t + ')' : ''));
       rm99Notice.style.display = 'block';
     }
@@ -341,6 +341,10 @@ async function ajukan(event, jenisDb, jumlah, labelKey, hargaLabel, hargaRmArg, 
   }
   if(TIER_AKTIF === 'TRIAL'){
     setMsg(TT('kat_trial_semua_fitur', 'Paket TRIAL sudah termasuk semua fitur dan kuota.'), true);
+    return;
+  }
+  if(TIER_AKTIF === 'RM 99' && jenisNorm === 'menu'){
+    setMsg(TT('tmb_menu_unlimited_pro', 'Menu sudah Unlimited di Pro.'), true);
     return;
   }
   if(TIER_AKTIF === 'RM 99' && !isQuotaAddon){

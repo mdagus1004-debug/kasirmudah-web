@@ -12712,9 +12712,9 @@ async function testAturanAddonPerTier() {
   checkUi('RM 59', { tier: 'RM 59', katalog: 0, katalog_aktif: false, grow_aktif: false }, 'flex', 'none', 'flex', 'none', 'flex', { pelayan: 'flex', kasir: 'flex', dapur: 'flex', meja: 'flex', menu: 'flex' });
   checkUi('RM 59', { tier: 'RM 59', katalog: 1, katalog_aktif: true, grow_aktif: false }, 'flex', 'none', 'none', 'none', 'flex', { pelayan: 'flex', kasir: 'flex', dapur: 'flex', meja: 'flex', menu: 'flex' });
   checkUi('RM 59', { tier: 'RM 59', katalog: 0, katalog_aktif: false, grow_aktif: true }, 'flex', 'none', 'flex', 'none', 'none', { pelayan: 'flex', kasir: 'flex', dapur: 'flex', meja: 'flex', menu: 'flex' });
-  checkUi('RM 99', { tier: 'RM 99', katalog: 1, katalog_aktif: true, grow_aktif: true }, 'flex', 'block', 'none', 'none', 'none', { pelayan: 'flex', kasir: 'flex', dapur: 'flex', meja: 'flex', menu: 'flex' });
+  checkUi('RM 99', { tier: 'RM 99', katalog: 1, katalog_aktif: true, grow_aktif: true }, 'flex', 'block', 'none', 'none', 'none', { pelayan: 'flex', kasir: 'flex', dapur: 'flex', meja: 'flex', menu: 'none' });
   assert.ok(els.rm99Notice.textContent.includes('RM 99'), 'Notice RM 99 menyebut RM 99');
-  assert.ok(els.rm99Notice.textContent.includes('pelayan') && els.rm99Notice.textContent.includes('kasir') && els.rm99Notice.textContent.includes('dapur') && els.rm99Notice.textContent.includes('meja') && els.rm99Notice.textContent.includes('menu'), 'Notice RM 99 menyebut kuota staf, meja, dan menu');
+  assert.ok(els.rm99Notice.textContent.includes('pelayan') && els.rm99Notice.textContent.includes('kasir') && els.rm99Notice.textContent.includes('dapur') && els.rm99Notice.textContent.includes('meja') && !els.rm99Notice.textContent.includes('dan menu'), 'Notice RM 99 menyebut kuota staf dan meja tanpa dan menu');
 
   // Guard client ajukan() menolak yang tidak berhak tanpa memanggil fetch
   fetchCalls = [];
@@ -12727,12 +12727,12 @@ async function testAturanAddonPerTier() {
     await vm.runInContext(`ajukan(null, ${JSON.stringify(j)}, 1, 'k', 'RM 10 / bulan', 10)`, ctx);
   }
   vm.runInContext(`terapkanAturanTierTambahan('RM 99', 'bulanan', { tier: 'RM 99', katalog_aktif: true, grow_aktif: true })`, ctx);
-  for (const j of ['laporan', 'backup', 'offline', 'katalog', 'grow']) {
+  for (const j of ['laporan', 'backup', 'offline', 'katalog', 'grow', 'menu']) {
     await vm.runInContext(`ajukan(null, ${JSON.stringify(j)}, 1, 'k', 'RM 10 / bulan', 10)`, ctx);
   }
   assert.strictEqual(fetchCalls.length, 0, 'Guard client harus menolak semua pengajuan ilegal tanpa hit server');
 
-  // Guard client ajukan() mengizinkan kuota RM 99 (termasuk meja/menu jika dipanggil langsung)
+  // Guard client ajukan() mengizinkan kuota RM 99 selain menu (meja/staf)
   await vm.runInContext(`ajukan(null, 'kasir', 1, 'tambah_kasir', 'RM 15 / bulan', 15)`, ctx);
   await vm.runInContext(`ajukan(null, 'meja', 15, 'tambah_meja', 'RM 10 / bulan', 10)`, ctx);
   const addonHits = fetchCalls.filter((c) => c.url === '/api/addon/request').map((c) => c.body.jenis_addon);
@@ -12812,12 +12812,12 @@ async function testAturanAddonPerTier() {
     const r = await reqAddon('KM-T-TRIAL', jenis);
     assert.strictEqual(r.status, 403, `KM-T-TRIAL ${jenis} wajib 403`);
   }
-  // RM 99: add-on fitur (katalog, grow) ditolak 403; semua add-on kuota (kasir, pelayan, dapur, meja, menu) diterima 200
-  for (const jenis of ['katalog', 'grow']) {
+  // RM 99: add-on fitur (katalog, grow) dan menu (sudah Unlimited) ditolak 403; kuota lain (kasir, pelayan, dapur, meja) diterima 200
+  for (const jenis of ['katalog', 'grow', 'menu']) {
     const r = await reqAddon('KM-T-99', jenis);
     assert.strictEqual(r.status, 403, `KM-T-99 ${jenis} wajib 403`);
   }
-  for (const jenis of ['kasir', 'pelayan', 'dapur', 'meja', 'menu']) {
+  for (const jenis of ['kasir', 'pelayan', 'dapur', 'meja']) {
     const r = await reqAddon('KM-T-99', jenis);
     assert.strictEqual(r.status, 200, `KM-T-99 ${jenis} boleh 200`);
   }
@@ -12976,7 +12976,7 @@ async function testAturanAddonPerTier() {
   assert.strictEqual(bosEls.btnKasirLock.style.display, '', 'RM 99 menampilkan tombol kuota kasir');
   assert.strictEqual(bosBtnLocks[6].style.display, '', 'RM 99 menampilkan tombol ke tambahan.html');
   assert.strictEqual(bosEls.btnMejaLock.style.display, '', 'RM 99 menampilkan tombol kuota meja');
-  assert.strictEqual(bosEls.btnMenuLock.style.display, '', 'RM 99 menampilkan tombol kuota menu');
+  assert.strictEqual(bosEls.btnMenuLock.style.display, 'none', 'RM 99 menyembunyikan tombol kuota menu');
   assert.strictEqual(bosEls.btnBeliKatalog.style.display, 'none', 'RM 99 menyembunyikan tombol beli katalog');
 
   // RM 29 & RM 59 tombol tetap tampil seperti semula
@@ -13004,8 +13004,8 @@ async function testAturanAddonPerTier() {
       assert.ok(bosAlerts.length > 0, `${tier} beliTambah('${jenis}') menampilkan alert`);
     }
   };
-  for (const j of ['kasir', 'pelayan', 'dapur', 'meja', 'menu']) checkBeli('RM 99', j, true);
-  for (const j of ['katalog', 'grow', 'laporan', 'backup', 'offline']) checkBeli('RM 99', j, false);
+  for (const j of ['kasir', 'pelayan', 'dapur', 'meja']) checkBeli('RM 99', j, true);
+  for (const j of ['menu', 'katalog', 'grow', 'laporan', 'backup', 'offline']) checkBeli('RM 99', j, false);
   for (const j of ['kasir', 'pelayan', 'dapur', 'meja', 'menu', 'katalog', 'grow', 'laporan', 'backup', 'offline']) checkBeli('TRIAL', j, false);
   for (const j of ['kasir', 'pelayan', 'dapur', 'meja', 'menu', 'laporan']) checkBeli('RM 29', j, true);
   for (const j of ['katalog', 'grow', 'backup', 'offline']) checkBeli('RM 29', j, false);
@@ -13053,7 +13053,8 @@ async function testAturanAddonPerTier() {
   bosLoc.href = 'bos.html'; bosConfirms.length = 0; bosAlerts.length = 0;
   await vm.runInContext(`tambah('menus')`, bosCtx);
   assert.strictEqual(bosConfirms.length, 1, 'RM 99 tambah menu penuh memunculkan confirm');
-  assert.strictEqual(bosLoc.href, 'tambahan.html', 'RM 99 tambah menu penuh lolos ke tambahan.html');
+  assert.strictEqual(bosLoc.href, 'bos.html', 'RM 99 tambah menu penuh ditolak dan tidak redirect ke tambahan.html');
+  assert.ok(bosAlerts.length > 0, 'RM 99 tambah menu penuh menampilkan pesan penolakan');
 
   // TRIAL tidak menawarkan beli di infoJatah* maupun tambah()
   setBosTier('TRIAL', 1);

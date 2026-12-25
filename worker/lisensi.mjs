@@ -93,6 +93,13 @@ function checkAddonEligibility(lis, jenisAddon, addonSettingsObj = {}, negaraOpt
     return { ok: false, status: 403, reason: 'tier_all_included', error: 'Paket TRIAL sudah termasuk semua fitur dan kuota.' };
   }
   if (QUOTA_ADDONS.has(jenis)) {
+    if (currentTier === 'RM 99' && jenis === 'menu') {
+      const rawMaxMenu = readLicenseQuotaCol(lis, ['max_menu', 'maxmenu']);
+      const effMaxMenu = Math.max(rawMaxMenu === null ? 0 : rawMaxMenu, Number(TIER_QUOTAS['RM 99'].max_menu) || UNLIMITED_QUOTA_THRESHOLD);
+      if (effMaxMenu >= UNLIMITED_QUOTA_THRESHOLD) {
+        return { ok: false, status: 403, reason: 'menu_unlimited', error: 'Menu sudah Unlimited di Pro.' };
+      }
+    }
     return { ok: true, tier: currentTier, jenis };
   }
   if (FEATURE_ADDONS.has(jenis) && currentTier === 'RM 99') {

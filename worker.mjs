@@ -9639,6 +9639,11 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           if (addonRow && addonRow.value) addonSetObj = JSON.parse(String(addonRow.value)) || {};
         } catch (_) {}
         const negaraInfoReq = await getShopNegara(env, kode);
+        const lisTierReq = normalizeTier(lis && lis.tier, lis && lis.kode_warung);
+        const lisMaxMenuReq = Math.max(Number(lis && lis.max_menu) || 0, Number(getQuotaForTier(lisTierReq, kode).max_menu) || 0);
+        if (lisTierReq === 'RM 99' && jenisAddon === 'menu' && lisMaxMenuReq >= 999999) {
+          return json({ ok: false, error: 'Menu sudah Unlimited di Pro.' }, 403);
+        }
         const elig = checkAddonEligibility(lis, jenisAddon, addonSetObj, negaraInfoReq.negara);
         if (!elig.ok) {
           return json({ ok: false, error: elig.error }, elig.status);

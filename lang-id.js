@@ -1359,7 +1359,7 @@
       prp_sisa_lbl:'Sisa:',
       tmb_memeriksa_paket:'Memeriksa paket...',
       tmb_paket_aktif_lbl:'Paket aktif:',
-      tmb_notice_rm99:'Paket Pro sudah termasuk semua fitur, meja 60 & menu tanpa batas. Anda tetap bisa tambah kuota pelayan, kasir, dapur, meja, dan menu.',
+      tmb_notice_rm99:'Paket Pro sudah termasuk semua fitur, meja 60 & menu tanpa batas. Anda tetap bisa tambah kuota pelayan, kasir, dapur, meja.',
       tmb_notice_trial:'Paket TRIAL sudah termasuk semua fitur & kuota. Tidak perlu tambah add-on.',
       tmb_notice_katalog:'Katalog hanya tersedia sebagai add-on untuk paket Business.',
       tmb_btn_menu_100:'Tambah Menu (+100)',

@@ -911,6 +911,11 @@ async function approveAddonOrder(env, { rowId, oleh = 'Admin', metaPatch = null 
   ]);
   let addonSetObjCheck = {};
   if (addonSetRowCheck && addonSetRowCheck.value) { try { addonSetObjCheck = JSON.parse(String(addonSetRowCheck.value)) || {}; } catch (_) {} }
+  const lisTierCheck = normalizeTier(lis && lis.tier, lis && lis.kode_warung);
+  const lisMaxMenuCheck = Math.max(Number(lis && lis.max_menu) || 0, Number(getQuotaForTier(lisTierCheck, kode).max_menu) || 0);
+  if (lisTierCheck === 'RM 99' && jenis === 'menu' && lisMaxMenuCheck >= 999999) {
+    return { ok: false, status: 403, error: 'Menu sudah Unlimited di Pro.' };
+  }
   const elig = checkAddonEligibility(lis, jenis, addonSetObjCheck, negaraInfoCheck.negara);
   if (!elig.ok) {
     return { ok: false, status: elig.status, error: elig.error };

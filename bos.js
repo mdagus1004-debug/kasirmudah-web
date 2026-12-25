@@ -318,7 +318,7 @@ if(tier === 'TRIAL') return false;
 let j = String(jenis || '').trim().toLowerCase();
 if(j === 'backup' || j === 'offline') return false;
 if(tier === 'RM 99'){
-return j === 'pelayan' || j === 'kasir' || j === 'dapur' || j === 'meja' || j === 'menu' || j === '_tambahan_page';
+return j === 'pelayan' || j === 'kasir' || j === 'dapur' || j === 'meja' || j === '_tambahan_page';
 }
 if(tier === 'RM 59'){
 if(j === 'laporan' || j === 'myinvois' || j === 'efaktur') return false;
@@ -343,6 +343,9 @@ if(tier === 'TRIAL'){
 return { ok: false, msg: 'Paket TRIAL sudah termasuk semua fitur dan kuota.' };
 }
 if(tier === 'RM 99'){
+if(j === 'menu'){
+return { ok: false, msg: 'Menu sudah Unlimited di Pro.' };
+}
 let _h99Core = typeof window.formatHargaAdmin === 'function' ? window.formatHargaAdmin(99, KODE) : '';
 let _lblProCore = 'Pro' + (_h99Core ? ' (' + _h99Core + ')' : '');
 if(!isQuotaAll){
