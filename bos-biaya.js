@@ -99,6 +99,7 @@ function _labelAlasanKerugianLR(alasan){
   if(a === 'rusak') return TT('alasan_rusak', 'Rusak');
   if(a === 'tumpah') return TT('alasan_tumpah', 'Tumpah');
   if(a === 'makan staf') return TT('alasan_makan_staf', 'Makan staf');
+  if(a === 'hilang tidak tahu') return TT('alasan_hilang_tidak_tahu', 'Hilang tidak tahu');
   return alasan || '-';
 }
 function toggleRincianKerugianLR(){
@@ -126,9 +127,10 @@ function renderLaporanLabaRugiBos(){
   let kBuang = Number(lr.kerugian_buang) || 0;
   let kTumpah = Number(lr.kerugian_tumpah) || 0;
   let kStaf = Number(lr.kerugian_makan_staf) || 0;
+  let kOpname = Number(lr.kerugian_opname) || 0;
   let kList = Array.isArray(lr.rincian_kerugian) ? lr.rincian_kerugian : [];
   let kSectionHtml = '';
-  if(kBuang > 0 || kTumpah > 0 || kStaf > 0 || kList.length){
+  if(kBuang > 0 || kTumpah > 0 || kStaf > 0 || kOpname > 0 || kList.length){
     let kRows = [];
     if(kBuang > 0){
       kRows.push(`<div style="display:flex;justify-content:space-between;padding:3px 0 3px 10px;font-size:12.5px"><span>• ${esc(TT('lap_lr_kerugian_buang', 'Kerugian buang (basi / rusak)'))}</span><span class="mono text-danger">-${esc(fmt(kBuang))}</span></div>`);
@@ -138,6 +140,9 @@ function renderLaporanLabaRugiBos(){
     }
     if(kStaf > 0){
       kRows.push(`<div style="display:flex;justify-content:space-between;padding:3px 0 3px 10px;font-size:12.5px"><span>• ${esc(TT('lap_lr_kerugian_makan_staf', 'Makan staf'))}</span><span class="mono text-danger">-${esc(fmt(kStaf))}</span></div>`);
+    }
+    if(kOpname > 0){
+      kRows.push(`<div style="display:flex;justify-content:space-between;padding:3px 0 3px 10px;font-size:12.5px"><span>• ${esc(TT('lap_lr_kerugian_opname', 'Selisih opname (hilang)'))}</span><span class="mono text-danger">-${esc(fmt(kOpname))}</span></div>`);
     }
     let detailHtml = kList.length ? `<div style="margin-top:4px;padding-left:10px">
       <button type="button" class="btn-ghost bos-btn-26" id="btnToggleRincianKerugianLR" aria-expanded="false" style="padding:2px 8px;font-size:11.5px" onclick="toggleRincianKerugianLR()">${esc(TT('lap_lr_buka_rincian_rugi', 'Lihat rincian'))}</button>

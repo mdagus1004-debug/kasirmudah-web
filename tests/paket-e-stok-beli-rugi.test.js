@@ -497,7 +497,7 @@ function todayJakarta() {
     assert.deepStrictEqual(akAfter.json, akBefore.json, 'Arus Kas sama persis sebelum dan sesudah pencatatan buang');
   });
 
-  await runTest('5. Tiga bahasa paritas penuh, cache sw.js kasirmudah-v61, dan batasan UI terjaga', async () => {
+  await runTest('5. Tiga bahasa paritas penuh, cache sw.js kasirmudah-v62, dan batasan UI terjaga', async () => {
     const ms = loadDict('lang-ms.js');
     const id = loadDict('lang-id.js');
     const en = loadDict('lang-en.js');
@@ -523,7 +523,7 @@ function todayJakarta() {
     }
 
     const sw = read('sw.js');
-    assert.ok(sw.includes("const CACHE = 'kasirmudah-v61';"), 'sw.js wajib kasirmudah-v61');
+    assert.ok(sw.includes("const CACHE = 'kasirmudah-v62';"), 'sw.js wajib kasirmudah-v62');
     const stokJs = read('bos-stok.js');
     assert.ok(!stokJs.includes('Tambah Stok'), 'bos-stok.js tidak boleh mengandung Tambah Stok');
     const biayaJs = read('bos-biaya.js');

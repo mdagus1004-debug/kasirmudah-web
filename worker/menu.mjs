@@ -84,6 +84,7 @@ function maskMenuForRole(menuRow, role, info = null, extras = {}) {
       ditandai_habis: ditandaiHabis,
       stok: cara === 'porsi' ? stokReal : null,
       tampil_sisa_katalog: cara === 'porsi' ? (Number(menuRow.tampil_sisa_katalog) === 1 ? 1 : 0) : 0,
+      ambang_menipis: (cara === 'porsi' && menuRow.ambang_menipis !== null && menuRow.ambang_menipis !== undefined && String(menuRow.ambang_menipis).trim() !== '' && Number.isFinite(Number(menuRow.ambang_menipis)) && Number(menuRow.ambang_menipis) >= 0) ? Math.floor(Number(menuRow.ambang_menipis)) : null,
     };
     if (isResep) {
       out.modal_otomatis = true;
@@ -130,6 +131,7 @@ function maskMenuForRole(menuRow, role, info = null, extras = {}) {
   };
   delete out.modal;
   delete out.tampil_sisa_katalog;
+  delete out.ambang_menipis;
   if (isResep) {
     const cukupSafe = resepSemuaKosong ? null : Math.max(0, Number(cukupNum) || 0);
     out.stok = cukupSafe;
@@ -287,7 +289,7 @@ async function broadcastMenuUpdates(env, ctx, kedai, updatedMenus, opts = {}) {
 }
 
 // cara_stok dan ditandai_habis* sengaja tidak dimasukkan: tidak boleh diubah lewat patch menu biasa.
-const MENU_PATCH_ALLOWED_COLS = new Set(['nama', 'harga', 'modal', 'dapur', 'kategori', 'stok', 'diskon', 'foto_url']);
+const MENU_PATCH_ALLOWED_COLS = new Set(['nama', 'harga', 'modal', 'dapur', 'kategori', 'stok', 'diskon', 'foto_url', 'ambang_menipis']);
 
 async function applyMenuPatchForBos(env, ctx, auth, menuId, patch, opts = {}) {
   const now = opts.now || new Date().toISOString();

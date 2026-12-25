@@ -662,7 +662,7 @@
                 </div>
                 <div class="menu-field">
                   <label for="inMenuStokMin" data-i18n="stok_ambang_lbl">Peringatan stok menipis</label>
-                  <input id="inMenuStokMin" type="number" min="0" value="5" data-i18n-ph="stok_ambang_ph" placeholder="5">
+                  <input id="inMenuStokMin" type="number" min="0" step="1" value="" data-i18n-ph="stok_ambang_menu_ph" placeholder="Kosong = 5">
                 </div>
               </div>
 
@@ -744,6 +744,7 @@
         <div class="stok-action-head">
           <h2 style="margin:0"><span data-i18n="stok_perlu_tindakan">Perlu Tindakan</span></h2>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn-primary bos-btn-36" style="padding:6px 12px;font-size:12.5px" onclick="bukaModalOpnameBos()" id="btnBukaOpnameBos" data-i18n="opname_btn">Stok Opname</button>
             <button type="button" class="btn-ghost bos-btn-36" style="padding:6px 12px;font-size:12.5px" onclick="cekSemakPagiBos(true)" id="btnSemakPagiStok" data-i18n="semak_pagi">Semak Pagi</button>
             <button type="button" class="btn-ghost bos-btn-36" style="padding:6px 12px;font-size:12.5px" onclick="muatRuangStok()" id="btnRefreshStok" data-i18n="refresh">Refresh</button>
           </div>
@@ -852,8 +853,41 @@
       </div>
       </div>
 
-      <div class="card">
-        <h2 data-i18n="riwayat_terakhir_stok">Riwayat Pergerakan Terakhir</h2>
+      <div class="card" id="stokOpnameHistoryCard">
+        <h2 style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+          <span data-i18n="opname_riwayat_judul">Riwayat Stok Opname</span>
+          <button type="button" class="btn-ghost bos-btn-36" style="padding:6px 12px;font-size:12.5px" onclick="muatRiwayatOpnameBos()" data-i18n="refresh">Refresh</button>
+        </h2>
+        <div id="listRiwayatOpnameBos" style="margin-top:8px"></div>
+      </div>
+
+      <div class="card" id="stokPergerakanReportCard">
+        <h2 data-i18n="riwayat_terakhir_stok">Laporan Pergerakan Stok</h2>
+        <div class="row" style="gap:8px;flex-wrap:wrap;margin:8px 0 10px">
+          <select id="filterMovTipe" onchange="onUbahFilterTipeMov()" style="min-width:120px">
+            <option value="semua" data-i18n="mov_filter_semua_item">Semua Item</option>
+            <option value="bahan" data-i18n="stok_tab_bahan">Bahan</option>
+            <option value="menu" data-i18n="menu">Menu</option>
+          </select>
+          <select id="filterMovBahan" onchange="onUbahFilterBahanMov()" style="flex:1;min-width:140px"></select>
+          <select id="filterMovMenu" onchange="onUbahFilterMenuMov()" style="flex:1;min-width:140px"></select>
+          <select id="filterMovJenis" onchange="muatLaporanPergerakanBos()" style="min-width:140px">
+            <option value="semua" data-i18n="mov_filter_semua_jenis">Semua Kejadian</option>
+            <option value="opname" data-i18n="mov_jenis_opname">Opname</option>
+            <option value="buang" data-i18n="mov_jenis_buang">Buang sisa</option>
+            <option value="kurang_bahan" data-i18n="tombol_kurang_bahan">Kurang bahan</option>
+            <option value="pembelian" data-i18n="pmb_jenis_masuk">Pembelian</option>
+            <option value="penjualan" data-i18n="jenis_stok_jual">Terjual</option>
+            <option value="awal" data-i18n="jenis_stok_awal">Awal</option>
+            <option value="retur" data-i18n="jenis_stok_retur">Kembali</option>
+            <option value="penyesuaian" data-i18n="jenis_stok_penyesuaian">Koreksi</option>
+          </select>
+          <input id="filterMovDari" type="date" onchange="muatLaporanPergerakanBos()" style="width:140px" data-i18n-title="pmb_filter_dari" title="Dari">
+          <input id="filterMovSampai" type="date" onchange="muatLaporanPergerakanBos()" style="width:140px" data-i18n-title="pmb_filter_sampai" title="Sampai">
+          <button type="button" class="btn-primary bos-btn-36" style="padding:6px 12px;font-size:12.5px" onclick="muatLaporanPergerakanBos()" data-i18n="mov_filter_terapkan">Saring</button>
+          <button type="button" class="btn-ghost bos-btn-36" style="padding:6px 10px;font-size:12.5px" onclick="resetFilterPergerakanBos()" data-i18n="mov_filter_reset">Reset</button>
+        </div>
+        <div id="movReportRingkasan" class="omset-grid hidden" style="margin:0 0 10px"></div>
         <div class="riwayat-lipat" id="riwayatStokSemuaWrap" data-limit="5">
           <div class="riwayat-lipat-bar" id="barCariRiwayatStokSemua" hidden>
             <input type="search" class="riwayat-lipat-search" id="inCariRiwayatStokSemua" placeholder="Cari menu, bahan, atau jenis perubahan..." aria-label="Cari riwayat stok" oninput="cariRiwayatStokSemua(this.value)">
@@ -1494,6 +1528,35 @@
     <div class="row" style="margin-top:14px">
       <button type="button" class="btn-ghost" id="btnLewatiSemakPagi" onclick="lewatiSemakPagi(this)" data-i18n="lewati">Lewati</button>
       <button type="button" class="btn-primary" id="btnSelesaiSemakPagi" onclick="selesaiSemakPagi(this)" data-i18n="selesai">Selesai</button>
+    </div>
+  </div>
+</div>
+
+<div id="modalOpnameBos" class="modal modal-sheet no-print" onclick="if(event.target===this)tutupModalOpnameBos()">
+  <div class="modal-box" style="max-width:680px;max-height:92vh;overflow-y:auto;text-align:left">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+      <h2 style="margin:0;font-size:18px" data-i18n="opname_judul">Stok Opname</h2>
+      <button type="button" class="btn-ghost bos-btn-34" style="padding:4px 10px" onclick="tutupModalOpnameBos()" data-i18n="tutup">Tutup</button>
+    </div>
+    <p class="muted" style="margin:4px 0 10px;font-size:12.5px" data-i18n="opname_hint">Baris yang tidak diisi tidak dihitung dan stoknya tidak diubah.</p>
+    <div id="opnameStepInput">
+      <h3 style="margin:10px 0 6px;font-size:14px" data-i18n="stok_tab_bahan">Bahan</h3>
+      <div id="opnameListBahan" style="display:flex;flex-direction:column;gap:8px"></div>
+      <h3 style="margin:16px 0 6px;font-size:14px" data-i18n="stok_tab_porsi">Porsi Siap</h3>
+      <div id="opnameListMenu" style="display:flex;flex-direction:column;gap:8px"></div>
+      <p class="muted text-danger" id="opnameErr" style="margin:10px 0 0"></p>
+      <div class="row" style="margin-top:14px;gap:8px">
+        <button type="button" class="btn-ghost" onclick="tutupModalOpnameBos()" data-i18n="batal">Batal</button>
+        <button type="button" class="btn-primary" id="btnRingkasanOpname" onclick="tampilRingkasanOpname()" data-i18n="opname_lihat_ringkasan">Lihat Ringkasan</button>
+      </div>
+    </div>
+    <div id="opnameStepRingkasan" class="hidden">
+      <div id="opnameRingkasanBody"></div>
+      <p class="muted text-danger" id="opnameSimpanErr" style="margin:10px 0 0"></p>
+      <div class="row" style="margin-top:14px;gap:8px">
+        <button type="button" class="btn-ghost" onclick="kembaliInputOpname()" data-i18n="kembali">Kembali</button>
+        <button type="button" class="btn-primary" id="btnSimpanOpname" onclick="simpanOpnameBos(this)" data-i18n="opname_simpan_btn">Simpan Opname</button>
+      </div>
     </div>
   </div>
 </div>

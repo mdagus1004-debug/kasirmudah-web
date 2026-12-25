@@ -3,7 +3,7 @@ import { makeRowIdSafe, formatYmdInTz, localWallTimeToUtcIso, roundQty } from '.
 import { d1All, d1First, getD1RowById } from './d1.mjs';
 import { getActorFromAuth } from './auth.mjs';
 import { getShopTimezone, getShopCurrency } from './toko.mjs';
-import { ensurePaketEColumns, normalisasiAlasanKurangBahan } from './stok.mjs';
+import { ensurePaketEColumns, normalisasiAlasanKurangBahan, normalisasiAlasanOpnameKurang } from './stok.mjs';
 import {
   ensureAkunTables,
   ensureDefaultAkunUang,
@@ -489,7 +489,7 @@ async function handleLaporanLabaRugi(env, auth, body = {}) {
       'pergerakan_stok',
       `SELECT id, menu_id, bahan_id, qty, sebab, ref_jenis, nilai_uang_sen, created_at
        FROM pergerakan_stok
-       WHERE kedai = ? AND ref_jenis IN ('buang_pagi', 'kurang_bahan')
+       WHERE kedai = ? AND ref_jenis IN ('buang_pagi', 'kurang_bahan', 'opname')
          AND nilai_uang_sen IS NOT NULL AND nilai_uang_sen > 0
          AND created_at >= ? AND created_at <= ?`,
       [auth.kode, queryStartIso, queryEndIso]
@@ -573,6 +573,7 @@ async function handleLaporanLabaRugi(env, auth, body = {}) {
   let kerugianBuangSen = 0;
   let kerugianTumpahSen = 0;
   let kerugianMakanStafSen = 0;
+  let kerugianOpnameSen = 0;
   const rincianKerugian = [];
 
   for (const p of rugiRaw) {
@@ -606,6 +607,30 @@ async function handleLaporanLabaRugi(env, auth, body = {}) {
       } else {
         continue;
       }
+    } else if (refJenis === 'opname') {
+      // Selisih lebih (qty > 0) hanya koreksi stok, tidak pernah menambah laba.
+      if (Number(p.qty) >= 0) continue;
+      const rawAlasan = normalisasiAlasanOpnameKurang(String(p.sebab || '').split('•')[0]);
+      if (rawAlasan === 'basi' || rawAlasan === 'rusak') {
+        kategori = 'buang';
+        alasan = rawAlasan;
+        kerugianBuangSen += nilaiSen;
+      } else if (rawAlasan === 'tumpah') {
+        kategori = 'tumpah';
+        alasan = 'tumpah';
+        kerugianTumpahSen += nilaiSen;
+      } else if (rawAlasan === 'makan staf') {
+        kategori = 'makan_staf';
+        alasan = 'makan staf';
+        kerugianMakanStafSen += nilaiSen;
+      } else if (rawAlasan === 'hilang tidak tahu') {
+        kategori = 'opname_hilang';
+        alasan = 'hilang tidak tahu';
+        kerugianOpnameSen += nilaiSen;
+      } else {
+        // salah catat (dan lainnya): koreksi saja, tidak masuk kerugian.
+        continue;
+      }
     } else {
       continue;
     }
@@ -631,7 +656,7 @@ async function handleLaporanLabaRugi(env, auth, body = {}) {
     });
   }
   rincianKerugian.sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
-  const totalKerugianStokSen = kerugianBuangSen + kerugianTumpahSen + kerugianMakanStafSen;
+  const totalKerugianStokSen = kerugianBuangSen + kerugianTumpahSen + kerugianMakanStafSen + kerugianOpnameSen;
 
   const labaKotorSen = penjualanSen - modalSen;
   const labaBersihSen = labaKotorSen - totalBiayaSen - totalKerugianStokSen;
@@ -677,6 +702,8 @@ async function handleLaporanLabaRugi(env, auth, body = {}) {
     kerugian_tumpah: kerugianTumpahSen / 100,
     kerugian_makan_staf_sen: kerugianMakanStafSen,
     kerugian_makan_staf: kerugianMakanStafSen / 100,
+    kerugian_opname_sen: kerugianOpnameSen,
+    kerugian_opname: kerugianOpnameSen / 100,
     total_kerugian_stok_sen: totalKerugianStokSen,
     total_kerugian_stok: totalKerugianStokSen / 100,
     rincian_kerugian: rincianKerugian,

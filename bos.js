@@ -1197,7 +1197,7 @@ function syncPengaturanLiveBos(renderFn){
 }
 function mapMenuRowBos(x){
   let cara = (x.cara_stok === 'resep' || x.cara_stok === 'tidak') ? x.cara_stok : 'porsi';
-  let base = { id: x.$id || x.id, n: x.nama, h: toAngka(x.harga), modal: toAngka(x.modal), d: x.dapur, stok: cara === 'porsi' ? parseStok(x.stok) : null, diskon: Math.min(100, Math.max(0, toAngka(x.diskon))), foto: x.foto_url || x.foto || '', cara_stok: cara, tampil_sisa_katalog: cara === 'porsi' && Number(x.tampil_sisa_katalog) === 1 ? 1 : 0, ditandai_habis: Number(x.ditandai_habis) === 1, ditandai_habis_oleh: x.ditandai_habis_oleh || '', ditandai_habis_pada: x.ditandai_habis_pada || '' };
+  let base = { id: x.$id || x.id, n: x.nama, h: toAngka(x.harga), modal: toAngka(x.modal), d: x.dapur, stok: cara === 'porsi' ? parseStok(x.stok) : null, diskon: Math.min(100, Math.max(0, toAngka(x.diskon))), foto: x.foto_url || x.foto || '', cara_stok: cara, tampil_sisa_katalog: cara === 'porsi' && Number(x.tampil_sisa_katalog) === 1 ? 1 : 0, ambang_menipis: (cara === 'porsi' && x.ambang_menipis !== null && x.ambang_menipis !== undefined && String(x.ambang_menipis).trim() !== '' && Number.isFinite(Number(x.ambang_menipis)) && Number(x.ambang_menipis) >= 0) ? Math.floor(Number(x.ambang_menipis)) : null, ditandai_habis: Number(x.ditandai_habis) === 1, ditandai_habis_oleh: x.ditandai_habis_oleh || '', ditandai_habis_pada: x.ditandai_habis_pada || '' };
   if(base.cara_stok === 'resep'){
     base.dari_bahan = Boolean(x.dari_bahan);
     base.cukup_porsi = x.cukup_porsi !== undefined ? (x.cukup_porsi === null ? null : Math.max(0, parseStok(x.cukup_porsi))) : null;
@@ -3873,18 +3873,23 @@ if(modeUi === 'porsi'){
   stok = stokEl && stokEl.value !== '' ? parseInt(stokEl.value, 10) : 0;
   if(isNaN(stok) || stok < 0){ let msgSt = TT('bos_stok_awal_invalid','Stok awal tidak valid!'); tampilFeedbackBos('error', msgSt); return alert(msgSt); }
 }
-let stokMin = 5;
-if(modeUi === 'porsi' && stokMinEl && stokMinEl.value !== ''){
-  let smParsed = parseInt(stokMinEl.value, 10);
-  if(!isNaN(smParsed) && smParsed >= 0) stokMin = smParsed;
+let ambMenuVal = null;
+if(modeUi === 'porsi' && stokMinEl && String(stokMinEl.value || '').trim() !== ''){
+  let smParsed = Number(stokMinEl.value);
+  if(!Number.isFinite(smParsed) || smParsed < 0 || Math.floor(smParsed) !== smParsed){
+    let msgAmb = TT('ambang_menu_tidak_valid', 'Batas menipis harus bilangan bulat >= 0.');
+    tampilFeedbackBos('error', msgAmb); return alert(msgAmb);
+  }
+  ambMenuVal = Math.floor(smParsed);
 }
+let stokMin = ambMenuVal !== null ? ambMenuVal : 5;
 let disc = discEl && discEl.value !== '' ? parseInt(discEl.value, 10) : 0;
 if(isNaN(disc) || disc < 0 || disc > 100){ let msgDc = TT('bos_diskon_invalid','Diskon harus 0 - 100%!'); tampilFeedbackBos('error', msgDc); return alert(msgDc); }
 let imgVal = imgEl ? imgEl.value.trim() : '';
 if(imgVal) setMenuImg(n, imgVal);
 let tampilSisaEl = document.getElementById('inMenuTampilSisa');
 let tampilSisa = (modeUi === 'porsi' && tampilSisaEl && tampilSisaEl.checked) ? 1 : 0;
-let menuPayload = { nama: n, harga: bulatHargaPerNegara(h), modal: bulatHargaPerNegara(mo), dapur: d, kategori: kategori, stok: stok, diskon: disc, cara_stok: caraStokServer, tampil_sisa_katalog: tampilSisa };
+let menuPayload = { nama: n, harga: bulatHargaPerNegara(h), modal: bulatHargaPerNegara(mo), dapur: d, kategori: kategori, stok: stok, diskon: disc, cara_stok: caraStokServer, tampil_sisa_katalog: tampilSisa, ambang_menipis: modeUi === 'porsi' ? ambMenuVal : null };
 let prevDapur = d;
 setBtnBusy(btn, true, TT('bos_menyimpan','Menyimpan...'));
 tampilFeedbackBos('loading', TT('bos_menambah_menu','Menambahkan menu') + ' "' + n + '"...');
@@ -3901,7 +3906,7 @@ if(imgVal){
 }
 let newMenuId = createdMenu ? (createdMenu.id || createdMenu.$id || '') : '';
 if(newMenuId && modeUi === 'porsi'){
-  setMenuLowThresh(newMenuId, stokMin);
+  setMenuLowThresh(newMenuId, ambMenuVal);
 }
 if(modeUi === 'resep' && newMenuId && resepPlan.length){
   let simpanResep = await simpanBahanDanRincianBaru(newMenuId, resepPlan);
@@ -3952,6 +3957,11 @@ function getMenuLowThreshMap(){
 }
 function getMenuLowThresh(menuId){
   if(!menuId) return 5;
+  let dm = Array.isArray(db && db.menus) ? db.menus.find(x => x && x.id === menuId) : null;
+  if(dm && dm.ambang_menipis !== null && dm.ambang_menipis !== undefined && String(dm.ambang_menipis).trim() !== ''){
+    let nv = Number(dm.ambang_menipis);
+    if(Number.isFinite(nv) && nv >= 0) return Math.floor(nv);
+  }
   let m = getMenuLowThreshMap();
   let v = Number(m[String(menuId)]);
   return Number.isFinite(v) && v >= 0 ? v : 5;
@@ -3960,9 +3970,13 @@ function setMenuLowThresh(menuId, val){
   if(!menuId) return;
   try{
     let m = getMenuLowThreshMap();
-    let n = Number(val);
-    if(Number.isFinite(n) && n >= 0) m[String(menuId)] = Math.floor(n);
-    else delete m[String(menuId)];
+    if(val === null || val === undefined || String(val).trim() === ''){
+      delete m[String(menuId)];
+    }else{
+      let n = Number(val);
+      if(Number.isFinite(n) && n >= 0) m[String(menuId)] = Math.floor(n);
+      else delete m[String(menuId)];
+    }
     localStorage.setItem('km_menu_low_thresh_' + KODE, JSON.stringify(m));
   }catch(_){}
 }
@@ -4831,7 +4845,7 @@ async function isiFormDariMenu(l, isDuplicate){
   if(radioEl) radioEl.checked = true;
 
   if(stokEl) stokEl.value = (cara === 'porsi' && l.stok !== null && l.stok !== undefined) ? String(l.stok) : '';
-  if(stokMinEl) stokMinEl.value = (cara === 'porsi') ? String(getMenuLowThresh(l.id)) : '5';
+  if(stokMinEl) stokMinEl.value = (cara === 'porsi' && l.ambang_menipis !== null && l.ambang_menipis !== undefined && String(l.ambang_menipis).trim() !== '') ? String(l.ambang_menipis) : '';
 
   let existingVars = (typeof window.getMenuVarianList === 'function') ? window.getMenuVarianList(l.id, KODE) : [];
   _varianFormRows = existingVars.map(function(v){
@@ -4957,10 +4971,14 @@ async function simpanEditMenu(btn){
     stok = stokEl && stokEl.value !== '' ? parseInt(stokEl.value, 10) : 0;
     if(isNaN(stok) || stok < 0){ let msgSt = TT('bos_stok_awal_invalid','Stok awal tidak valid!'); tampilFeedbackBos('error', msgSt); alert(msgSt); return; }
   }
-  let stokMin = 5;
-  if(modeUi === 'porsi' && stokMinEl && stokMinEl.value !== ''){
-    let smParsed = parseInt(stokMinEl.value, 10);
-    if(!isNaN(smParsed) && smParsed >= 0) stokMin = smParsed;
+  let ambMenuVal = null;
+  if(modeUi === 'porsi' && stokMinEl && String(stokMinEl.value || '').trim() !== ''){
+    let smParsed = Number(stokMinEl.value);
+    if(!Number.isFinite(smParsed) || smParsed < 0 || Math.floor(smParsed) !== smParsed){
+      let msgAmb = TT('ambang_menu_tidak_valid', 'Batas menipis harus bilangan bulat >= 0.');
+      tampilFeedbackBos('error', msgAmb); alert(msgAmb); return;
+    }
+    ambMenuVal = Math.floor(smParsed);
   }
   let disc = discEl && discEl.value !== '' ? parseInt(discEl.value, 10) : 0;
   if(isNaN(disc) || disc < 0 || disc > 100){ let msgDc = TT('bos_diskon_invalid','Diskon harus 0 - 100%!'); tampilFeedbackBos('error', msgDc); alert(msgDc); return; }
@@ -4993,11 +5011,12 @@ async function simpanEditMenu(btn){
     if(modeUi !== 'resep') updPayload.modal = bulatHargaPerNegara(mo);
     if(modeUi === 'porsi'){
       updPayload.tampil_sisa_katalog = tampilSisa;
+      updPayload.ambang_menipis = ambMenuVal;
       if(!modeChanged) updPayload.stok = stok;
     }
     await updDoc('menus', menuId, updPayload);
 
-    if(modeUi === 'porsi') setMenuLowThresh(menuId, stokMin);
+    if(modeUi === 'porsi') setMenuLowThresh(menuId, ambMenuVal);
     if(typeof window.simpanMenuVarianKeServer === 'function'){
       let vMap = window.getMenuVarianMap ? window.getMenuVarianMap(KODE) : {};
       if(varianPlan.length) vMap[menuId] = varianPlan;

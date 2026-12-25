@@ -124,6 +124,90 @@ function parseOptionalAmbangMenipis(v) {
   return { ok: true, value: roundQty(n) };
 }
 
+const ALASAN_OPNAME_KURANG_LIST = ['basi', 'rusak', 'tumpah', 'makan staf', 'hilang tidak tahu', 'salah catat'];
+
+function normalisasiAlasanOpnameKurang(raw) {
+  const s = String(raw || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  if (!s) return '';
+  if (s === 'rosak' || s === 'rusak') return 'rusak';
+  if (s === 'basi') return 'basi';
+  if (s === 'tumpah') return 'tumpah';
+  if (s === 'makan staf' || s === 'makan_staf') return 'makan staf';
+  if (s === 'hilang tidak tahu' || s === 'hilang_tidak_tahu' || s === 'hilang') return 'hilang tidak tahu';
+  if (s === 'salah catat' || s === 'salah_catat') return 'salah catat';
+  return '';
+}
+
+function parseOptionalAmbangMenu(v) {
+  if (v === undefined || v === null || String(v).trim() === '') {
+    return { ok: true, value: null };
+  }
+  const n = Number(v);
+  if (!Number.isFinite(n) || n < 0 || Math.floor(n) !== n) {
+    return { ok: false, value: null };
+  }
+  return { ok: true, value: Math.floor(n) };
+}
+
+const _paketGSchemaReady = new WeakSet();
+
+async function ensurePaketGSchema(env) {
+  await ensurePaketEColumns(env);
+  if (!env || !env.DB) return;
+  if (_paketGSchemaReady.has(env.DB)) return;
+  try {
+    const mInfo = await env.DB.prepare('PRAGMA table_info(menus)').all();
+    const mCols = new Set(((mInfo && mInfo.results) || []).map((c) => String(c.name || '').toLowerCase()));
+    if (mCols.size && !mCols.has('ambang_menipis')) {
+      try {
+        await env.DB.prepare('ALTER TABLE menus ADD COLUMN ambang_menipis INTEGER').run();
+      } catch (e) {
+        if (!/duplicate column/i.test(String((e && e.message) || e))) throw e;
+      }
+    }
+  } catch (_) {}
+  try {
+    const tblRow = await env.DB.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'pergerakan_stok'").first();
+    const tblSql = tblRow && tblRow.sql ? String(tblRow.sql) : '';
+    if (tblSql && !/'opname'/i.test(tblSql)) {
+      await env.DB.exec(
+        "PRAGMA foreign_keys = OFF;" +
+        "CREATE TABLE IF NOT EXISTS pergerakan_stok_new (" +
+        "id TEXT PRIMARY KEY, kedai TEXT NOT NULL, menu_id TEXT, bahan_id TEXT, " +
+        "jenis TEXT NOT NULL CHECK (jenis IN ('awal', 'masuk', 'jual', 'retur', 'penyesuaian', 'opname')), " +
+        "qty REAL NOT NULL, stok_sebelum REAL, stok_sesudah REAL, sebab TEXT NOT NULL DEFAULT '', " +
+        "ref_jenis TEXT NOT NULL DEFAULT '', ref_id TEXT NOT NULL DEFAULT '', " +
+        "oleh_role TEXT NOT NULL DEFAULT '', oleh_nama TEXT NOT NULL DEFAULT '', " +
+        "nilai_uang_sen INTEGER, created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')));" +
+        "INSERT INTO pergerakan_stok_new (id, kedai, menu_id, bahan_id, jenis, qty, stok_sebelum, stok_sesudah, sebab, ref_jenis, ref_id, oleh_role, oleh_nama, nilai_uang_sen, created_at) " +
+        "SELECT id, kedai, menu_id, bahan_id, jenis, qty, stok_sebelum, stok_sesudah, sebab, ref_jenis, ref_id, oleh_role, oleh_nama, nilai_uang_sen, created_at FROM pergerakan_stok;" +
+        "DROP TABLE pergerakan_stok;" +
+        "ALTER TABLE pergerakan_stok_new RENAME TO pergerakan_stok;" +
+        "CREATE INDEX IF NOT EXISTS idx_pergerakan_stok_kedai_created ON pergerakan_stok (kedai, created_at);" +
+        "CREATE INDEX IF NOT EXISTS idx_pergerakan_stok_kedai_menu_created ON pergerakan_stok (kedai, menu_id, created_at);" +
+        "CREATE INDEX IF NOT EXISTS idx_pergerakan_stok_kedai_bahan_created ON pergerakan_stok (kedai, bahan_id, created_at);" +
+        "PRAGMA foreign_keys = ON;"
+      );
+    }
+  } catch (_) {}
+  try {
+    await env.DB.prepare(
+      "CREATE TABLE IF NOT EXISTS stok_opname (" +
+      "id TEXT PRIMARY KEY, kedai TEXT NOT NULL, tanggal TEXT NOT NULL, " +
+      "oleh_role TEXT NOT NULL DEFAULT '', oleh_nama TEXT NOT NULL DEFAULT '', " +
+      "jumlah_item INTEGER NOT NULL DEFAULT 0, jumlah_cocok INTEGER NOT NULL DEFAULT 0, " +
+      "jumlah_lebih INTEGER NOT NULL DEFAULT 0, jumlah_kurang INTEGER NOT NULL DEFAULT 0, " +
+      "total_nilai_kurang_sen INTEGER NOT NULL DEFAULT 0, total_nilai_lebih_sen INTEGER NOT NULL DEFAULT 0, " +
+      "rincian_json TEXT NOT NULL DEFAULT '[]', " +
+      "created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')))"
+    ).run();
+    await env.DB.prepare(
+      "CREATE INDEX IF NOT EXISTS idx_stok_opname_kedai_created ON stok_opname (kedai, created_at)"
+    ).run();
+  } catch (_) {}
+  _paketGSchemaReady.add(env.DB);
+}
+
 function normalisasiSatuan(raw) {
   const s = String(raw ?? '').trim().toLowerCase().replace(/\s+/g, ' ').slice(0, 30);
   if (!s) return '';
@@ -1319,7 +1403,11 @@ export {
   isStokBahanKosong,
   parseNullableStokBahan,
   ensurePaketEColumns,
+  ensurePaketGSchema,
   parseOptionalAmbangMenipis,
+  parseOptionalAmbangMenu,
+  ALASAN_OPNAME_KURANG_LIST,
+  normalisasiAlasanOpnameKurang,
   normalisasiAlasanKurangBahan,
   normalisasiSatuan,
   isSatuanKnown,
