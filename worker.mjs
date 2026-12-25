@@ -26,7 +26,8 @@ import { ensureAkunTables, buildOrderSaleMutasiStmts, prepareMutasiCancelByRef, 
 import { handleBiayaKategoriList, handleBiayaKategoriSave, handleBiayaList, handleBiayaSimpan, handleBiayaBatal, handleLaporanLabaRugi, handleLaporanArusKas } from './worker/keuangan.mjs';
 import { applyEinvoiceOnOrderFinish, handleEinvoiceConfigGet, handleEinvoiceConfigSave, handleEinvoiceTandai, handleEinvoiceRekap, handleEinvoiceRekapCsv, handleEinvoiceExportTemplateCsv, handleEinvoiceReminder } from './worker/einvoice.mjs';
 import { handleMyInvoisConfigGet, handleMyInvoisConfigSave, handleMyInvoisListSubmissions, handleMyInvoisSend } from './worker/einvoice-myinvois.mjs';
-import { computeSaluranPriceUnit, computeSaluranKomisenSen, resolveChannelForOrder, handleSaluranConfigGet, handleSaluranConfigSave, handleSaluranRekap } from './worker/saluran.mjs';
+import { handleSaluranConfigGet, handleSaluranConfigSave, handleSaluranRekap, computeSaluranPriceUnit, computeSaluranKomisenSen, resolveChannelForOrder } from './worker/saluran.mjs';
+import { handleLaporanSelisihBahan } from './worker/selisih-bahan.mjs';
 
 const OTP_TTL_MS = 5 * 60 * 1000;
 const OTP_MAX_ATTEMPTS = 5;
@@ -4522,6 +4523,17 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           created_at: r.created_at || '',
         }));
         return json({ ok: true, rows });
+      }
+
+      // LAPORAN SELISIH BAHAN TEORI VS NYATA (/api/stok/laporan-selisih) — khusus bos, hanya baca
+      if (path === '/api/stok/laporan-selisih' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const result = await handleLaporanSelisihBahan(env, auth, body);
+        return json(result, result.status || 200);
       }
 
       // BAHAN BAKU (/api/bahan/*) — bos penuh, dapur daftar minimal & kurang bahan

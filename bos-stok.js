@@ -961,6 +961,7 @@ async function muatRuangStok(){
     renderMovReportRingkasan(movRingkasan);
     renderRiwayatStokSemua();
     if(typeof muatRiwayatOpnameBos === 'function') muatRiwayatOpnameBos().catch(function(){});
+    if(typeof muatLaporanSelisihBahanBos === 'function') muatLaporanSelisihBahanBos().catch(function(){});
     if(typeof muatSupplierBos === 'function') muatSupplierBos().catch(function(){});
     if(typeof muatPembelianBos === 'function') muatPembelianBos().catch(function(){});
     if(typeof muatHutangRingkasanBos === 'function') muatHutangRingkasanBos().catch(function(){});
@@ -2339,7 +2340,7 @@ function resetFilterPergerakanBos(){
   let qInp = document.getElementById('inCariRiwayatStokSemua'); if(qInp) qInp.value = '';
   muatLaporanPergerakanBos();
 }
-async function bukaPergerakanItemBos(tipe, id){
+async function bukaPergerakanItemBos(tipe, id, dariOpt, sampaiOpt){
   if(!id) return;
   isiOpsiFilterPergerakan();
   let tSel = document.getElementById('filterMovTipe');
@@ -2349,8 +2350,8 @@ async function bukaPergerakanItemBos(tipe, id){
   let dInp = document.getElementById('filterMovDari');
   let sInp = document.getElementById('filterMovSampai');
   if(jSel) jSel.value = 'semua';
-  if(dInp) dInp.value = '';
-  if(sInp) sInp.value = '';
+  if(dInp) dInp.value = dariOpt ? String(dariOpt) : '';
+  if(sInp) sInp.value = sampaiOpt ? String(sampaiOpt) : '';
   if(tipe === 'bahan'){
     if(tSel) tSel.value = 'bahan';
     if(bSel) bSel.value = id;
@@ -2784,4 +2785,169 @@ if(typeof window !== 'undefined'){
   window.simpanOpnameBos = simpanOpnameBos;
   window.muatRiwayatOpnameBos = muatRiwayatOpnameBos;
   window.toggleDetailOpnameRow = toggleDetailOpnameRow;
+  window.muatLaporanSelisihBahanBos = muatLaporanSelisihBahanBos;
+  window.ubahAmbangSelisihBahanBos = ubahAmbangSelisihBahanBos;
+  window.renderLaporanSelisihBahanBos = renderLaporanSelisihBahanBos;
+}
+
+// PAKET-H: LAPORAN SELISIH BAHAN TEORI VS NYATA (HANYA BACA)
+let _selisihBahanLastData = null;
+
+function _keyAmbangSelisihLS(){
+  return 'km_selisih_ambang_pct_' + (typeof KODE !== 'undefined' && KODE ? KODE : 'default');
+}
+function _getAmbangSelisihBahanBos(){
+  try{
+    let raw = typeof localStorage !== 'undefined' ? localStorage.getItem(_keyAmbangSelisihLS()) : null;
+    if(raw !== null && raw !== ''){
+      let n = Number(raw);
+      if(Number.isFinite(n) && n >= 0) return n;
+    }
+  }catch(_){}
+  let inp = document.getElementById('inSelisihAmbangPct');
+  if(inp && String(inp.value || '').trim() !== ''){
+    let n = Number(inp.value);
+    if(Number.isFinite(n) && n >= 0) return n;
+  }
+  return 5;
+}
+function ubahAmbangSelisihBahanBos(val){
+  let n = Number(val);
+  if(!Number.isFinite(n) || n < 0) n = 5;
+  try{
+    if(typeof localStorage !== 'undefined') localStorage.setItem(_keyAmbangSelisihLS(), String(n));
+  }catch(_){}
+  let inp = document.getElementById('inSelisihAmbangPct');
+  if(inp) inp.value = String(n);
+  muatLaporanSelisihBahanBos();
+}
+function _ketTidakLengkapSelisih(kode){
+  if(kode === 'belum_opname_awal') return TT('selisih_ket_belum_awal', 'Belum diopname di awal periode');
+  if(kode === 'belum_opname_akhir') return TT('selisih_ket_belum_akhir', 'Belum diopname di akhir periode');
+  return TT('selisih_ket_belum_keduanya', 'Belum diopname di awal & akhir periode');
+}
+function _fmtPersenSelisih(v, signed){
+  if(v === null || v === undefined || !Number.isFinite(Number(v))) return '-';
+  let n = Number(v);
+  let prefix = (signed && n > 0) ? '+' : '';
+  return prefix + n.toFixed(2).replace(/\.00$/, '') + '%';
+}
+function renderLaporanSelisihBahanBos(data){
+  _selisihBahanLastData = data || null;
+  let bodyEl = document.getElementById('selisihBahanBody');
+  let selAwal = document.getElementById('selSelisihOpnameAwal');
+  let selAkhir = document.getElementById('selSelisihOpnameAkhir');
+  let inpAmb = document.getElementById('inSelisihAmbangPct');
+  if(inpAmb && data && data.ambang_persen !== undefined){
+    inpAmb.value = String(data.ambang_persen);
+  }
+  if(!bodyEl) return;
+  if(!data || data.status_periode === 'belum_ada_opname'){
+    if(selAwal) selAwal.innerHTML = `<option value="">-</option>`;
+    if(selAkhir) selAkhir.innerHTML = `<option value="">-</option>`;
+    bodyEl.innerHTML = `<div class="riwayat-lipat-kosong muted" style="flex-direction:column;gap:8px;align-items:flex-start">
+      <span>${esc(TT('selisih_belum_opname_desc', 'Belum ada stok opname bahan. Lakukan stok opname dulu untuk membuka laporan ini.'))}</span>
+      <button type="button" class="btn-primary bos-btn-36" style="padding:6px 12px;font-size:12.5px" onclick="bukaModalOpnameBos()">${esc(TT('opname_btn', 'Stok Opname'))}</button>
+    </div>`;
+    return;
+  }
+  let opList = Array.isArray(data.opname_list) ? data.opname_list : [];
+  let per = data.periode || {};
+  if(selAwal){
+    let curA = per.opname_awal_id || '';
+    selAwal.innerHTML = `<option value="">${esc(TT('selisih_auto_awal_opt', 'Otomatis (periode sebelumnya / stok awal)'))}</option>` +
+      opList.map(op => `<option value="${esc(op.id)}">${esc(op.tanggal)} · ${esc(op.oleh_nama || '-')} (${op.jumlah_bahan})</option>`).join('');
+    selAwal.value = curA;
+  }
+  if(selAkhir){
+    let curB = per.opname_akhir_id || '';
+    selAkhir.innerHTML = opList.map(op => `<option value="${esc(op.id)}">${esc(op.tanggal)} · ${esc(op.oleh_nama || '-')} (${op.jumlah_bahan})</option>`).join('');
+    selAkhir.value = curB;
+  }
+  let r = data.ringkasan || {};
+  let rows = Array.isArray(data.rows) ? data.rows : [];
+  let tidakLengkap = Array.isArray(data.tidak_lengkap) ? data.tidak_lengkap : [];
+  let badgePertama = per.periode_pertama
+    ? ` <span class="tag siap" style="font-size:10.5px">${esc(TT('selisih_periode_pertama_badge', 'Periode pertama (sejak stok awal tercatat)'))}</span>`
+    : '';
+  let periodHtml = `<p class="muted" style="margin:0 0 8px;font-size:12.5px"><b>${esc(TT('selisih_periode_lbl', 'Periode'))}:</b> ${esc(per.tanggal_mulai || '-')} → ${esc(per.tanggal_akhir || '-')}${badgePertama}</p>`;
+  let selNilaiCls = (r.total_selisih_nilai_sen || 0) > 0 ? 'text-danger' : ((r.total_selisih_nilai_sen || 0) < 0 ? 'text-success' : '');
+  let summaryHtml = `<div class="omset-grid" style="margin:0 0 10px">
+    <div class="omset-box"><small>${esc(TT('selisih_total_teori_lbl', 'Total Nilai Teori'))}</small><b class="num-mono">${esc(r.ada_nilai ? _formatUangSenStok(r.total_nilai_teori_sen) : '-')}</b></div>
+    <div class="omset-box"><small>${esc(TT('selisih_total_nyata_lbl', 'Total Nilai Nyata'))}</small><b class="num-mono">${esc(r.ada_nilai ? _formatUangSenStok(r.total_nilai_nyata_sen) : '-')}</b></div>
+    <div class="omset-box"><small>${esc(TT('selisih_total_selisih_lbl', 'Total Selisih'))}</small><b class="num-mono ${selNilaiCls}">${esc(r.ada_nilai ? _formatUangSenStok(r.total_selisih_nilai_sen) : '-')}</b><br><small class="muted num-mono">${esc(_fmtPersenSelisih(r.total_selisih_persen, true))}</small></div>
+    <div class="omset-box"><small>${esc(TT('selisih_food_cost_teori_lbl', '% Biaya Bahan (Teori)'))}</small><b class="num-mono">${esc(_fmtPersenSelisih(r.biaya_bahan_teori_persen, false))}</b></div>
+    <div class="omset-box"><small>${esc(TT('selisih_food_cost_nyata_lbl', '% Biaya Bahan (Nyata)'))}</small><b class="num-mono">${esc(_fmtPersenSelisih(r.biaya_bahan_nyata_persen, false))}</b></div>
+  </div>`;
+  let tableHtml = '';
+  if(!rows.length){
+    tableHtml = `<div class="riwayat-lipat-kosong muted">${esc(TT('selisih_kosong_dihitung', 'Tidak ada bahan lengkap yang dapat dibandingkan pada periode ini.'))}</div>`;
+  }else{
+    let tRows = rows.map(it => {
+      let sQty = Number(it.selisih_qty) || 0;
+      let cls = sQty > 0 ? 'text-danger' : (sQty < 0 ? 'text-success' : 'muted');
+      let flag = it.melebihi_ambang
+        ? ` <span class="tag status-badge-err" style="font-size:10px">${esc(TT('selisih_tanda_besar', 'Besar'))}</span>`
+        : '';
+      let sat = it.satuan ? esc(it.satuan) : '-';
+      let sQtyStr = (sQty > 0 ? '+' : '') + formatAngkaStok(sQty);
+      let sValStr = (it.selisih_nilai_sen !== null && it.selisih_nilai_sen !== undefined)
+        ? ((it.selisih_nilai_sen > 0 ? '+' : '') + _formatUangSenStok(it.selisih_nilai_sen))
+        : '-';
+      let sPctStr = _fmtPersenSelisih(it.selisih_persen, true);
+      let dariArg = esc(per.tanggal_mulai || '');
+      let sampaiArg = esc(per.tanggal_akhir || '');
+      return `<tr>
+        <td><b>${esc(it.nama)}</b>${flag}</td>
+        <td>${sat}</td>
+        <td class="num-mono" style="text-align:right">${esc(formatAngkaStok(it.teori_qty))}</td>
+        <td class="num-mono" style="text-align:right">${esc(formatAngkaStok(it.nyata_qty))}</td>
+        <td class="num-mono ${cls}" style="text-align:right;font-weight:700">${esc(sQtyStr)}</td>
+        <td class="num-mono ${cls}" style="text-align:right">${esc(sValStr)}</td>
+        <td class="num-mono ${cls}" style="text-align:right">${esc(sPctStr)}</td>
+        <td style="text-align:right"><button type="button" class="btn-ghost bos-btn-28" style="padding:2px 8px;font-size:11.5px" onclick="bukaPergerakanItemBos('bahan','${esc(it.bahan_id)}','${dariArg}','${sampaiArg}')">${esc(TT('mov_btn_lihat', 'Pergerakan'))}</button></td>
+      </tr>`;
+    }).join('');
+    tableHtml = `<div style="overflow-x:auto"><table class="table" style="width:100%;border-collapse:collapse;font-size:12.5px">
+      <thead><tr>
+        <th style="text-align:left">${esc(TT('selisih_col_bahan', 'Bahan'))}</th>
+        <th style="text-align:left">${esc(TT('selisih_col_satuan', 'Satuan'))}</th>
+        <th style="text-align:right">${esc(TT('selisih_col_teori', 'Teori'))}</th>
+        <th style="text-align:right">${esc(TT('selisih_col_nyata', 'Nyata'))}</th>
+        <th style="text-align:right">${esc(TT('selisih_col_selisih_qty', 'Selisih'))}</th>
+        <th style="text-align:right">${esc(TT('selisih_col_selisih_nilai', 'Nilai Selisih'))}</th>
+        <th style="text-align:right">${esc(TT('selisih_col_selisih_pct', '% Selisih'))}</th>
+        <th></th>
+      </tr></thead>
+      <tbody>${tRows}</tbody>
+    </table></div>`;
+  }
+  let incHtml = '';
+  if(tidakLengkap.length){
+    incHtml = `<div style="margin-top:10px;padding:8px 10px;border:1px solid var(--border,#e5e7eb);border-radius:8px">
+      <small style="font-weight:700">${esc(TT('selisih_tidak_lengkap_judul', 'Bahan belum lengkap (tidak dihitung)'))} (${tidakLengkap.length})</small>
+      <div style="margin-top:4px;display:flex;flex-direction:column;gap:3px">${tidakLengkap.map(x => `<small class="muted">• <b>${esc(x.nama)}</b>${x.satuan ? ' (' + esc(x.satuan) + ')' : ''} — ${esc(_ketTidakLengkapSelisih(x.keterangan))}</small>`).join('')}</div>
+    </div>`;
+  }
+  let notaHtml = `<p class="muted" style="margin:8px 0 0;font-size:11.5px">${esc(TT('selisih_nota_baca', 'Laporan ini hanya membaca data dan tidak mengubah stok maupun Laba Rugi.'))}</p>`;
+  bodyEl.innerHTML = periodHtml + summaryHtml + tableHtml + incHtml + notaHtml;
+}
+async function muatLaporanSelisihBahanBos(){
+  if(!KODE) return;
+  let bodyEl = document.getElementById('selisihBahanBody');
+  let selAwal = document.getElementById('selSelisihOpnameAwal');
+  let selAkhir = document.getElementById('selSelisihOpnameAkhir');
+  let amb = _getAmbangSelisihBahanBos();
+  let inpAmb = document.getElementById('inSelisihAmbangPct');
+  if(inpAmb) inpAmb.value = String(amb);
+  try{
+    let payload = { kode_warung: KODE, ambang_persen: amb };
+    if(selAwal && selAwal.value) payload.opname_awal_id = selAwal.value;
+    if(selAkhir && selAkhir.value) payload.opname_akhir_id = selAkhir.value;
+    let res = await apiPost('/api/stok/laporan-selisih', payload);
+    renderLaporanSelisihBahanBos(res);
+  }catch(e){
+    if(e && e.status === 401){ tanganiErrorBos(e, '', null); return; }
+    if(bodyEl) bodyEl.innerHTML = '<p class="muted text-danger">' + esc((e && e.message) || TT('gagal', 'Gagal')) + '</p>';
+  }
 }
