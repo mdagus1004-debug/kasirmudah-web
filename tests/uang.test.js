@@ -4120,7 +4120,7 @@ async function testServerSubscribeKedaiRoomLangkah2() {
 async function testClientSubscribeLangkah4() {
   // 1. Static checks: sw.js, 4 HTML files, and zero old polling timers in 4 role JS files
   const swSrc = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.ok(swSrc.includes("CACHE = 'kasirmudah-v58'"), 'sw.js wajib CACHE kasirmudah-v58');
+  assert.ok(swSrc.includes("CACHE = 'kasirmudah-v59'"), 'sw.js wajib CACHE kasirmudah-v59');
   assert.ok(swSrc.includes("'update.js?v=1'"), 'sw.js wajib precache update.js?v=1');
   assert.ok(swSrc.includes("'offline.js?v=3'"), 'sw.js wajib precache offline.js?v=3');
   assert.ok(swSrc.includes("'subscribe.js?v=3'"), 'sw.js wajib precache subscribe.js?v=3');
@@ -8378,7 +8378,7 @@ async function testMesinGrowAiPutaran6() {
   assert.ok(bosHtml.includes('style.css?v=13.2') && bosHtml.includes('bahasa-core.js?v=13.3') && bosHtml.includes('bos.js?v=13.5'), 'bos.html ?v= dinaikkan');
 
   const swJs = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.ok(swJs.includes("kasirmudah-v58") && swJs.includes("'style.css?v=13.2'") && swJs.includes("'bahasa-core.js?v=13.3'") && swJs.includes("'lang-ms.js?v=13.3'") && swJs.includes("'bos.js?v=13.5'"), 'sw.js CACHE & CORE diperbarui');
+  assert.ok(swJs.includes("kasirmudah-v59") && swJs.includes("'style.css?v=13.2'") && swJs.includes("'bahasa-core.js?v=13.3'") && swJs.includes("'lang-ms.js?v=13.3'") && swJs.includes("'bos.js?v=13.5'"), 'sw.js CACHE & CORE diperbarui');
 
   const bosWrap = setupApiCtx({ tablesData: {} });
   bosWrap.ctx.localStorage.setItem('bahasa_hp', 'id');
@@ -11228,13 +11228,13 @@ async function testTahap2SatuanDanKonversi() {
   await callWorker(worker, env, '/api/order/update', 'POST', { kode_warung: KODE, id: 'ord_t2_err_pel', data: { status: 'batal', sebab: 'Salah pesan' } }, hBos);
   assert.strictEqual(env.DB._tables.bahan.find((b) => b.nama === 'Ayam').stok, ayamBeforeT2, 'Batal dari minus wajib mengembalikan stok persis');
 
-  // Cek tampilan bos.js, kasir.js, pelayan.js memiliki markup cukup/pembatas/berbagi hanya untuk resep
+  // Cek tampilan kasir.js, pelayan.js memiliki markup cukup/pembatas/berbagi hanya untuk resep; bos-stok.js (Paket D) menampilkan menu resep lewat bahannya tanpa angka stok
   const kasirSrc = fs.readFileSync(path.join(ROOT, 'kasir.js'), 'utf8');
   const pelayanSrc = fs.readFileSync(path.join(ROOT, 'pelayan.js'), 'utf8');
   const bosSrc = fs.readFileSync(path.join(ROOT, 'bos-stok.js'), 'utf8');
   assert.ok(kasirSrc.includes("TT('cukup_porsi'") && kasirSrc.includes("TT('menu_pembatas_label'") && kasirSrc.includes("TT('berbagi'"));
   assert.ok(pelayanSrc.includes("TT('cukup_porsi'") && pelayanSrc.includes("TT('menu_pembatas_label'") && pelayanSrc.includes("TT('berbagi'"));
-  assert.ok(bosSrc.includes("TT('cukup_porsi'") && bosSrc.includes("TT('menu_pembatas_label'") && bosSrc.includes("TT('berbagi'"));
+  assert.ok(bosSrc.includes("TT('stok_dipakai_resep_lbl'") && bosSrc.includes("TT('stok_resep_terdampak_lbl'") && bosSrc.includes("TT('menu_pembatas_label'"));
 
   // (k) Pasang rincian ke menu kira porsi & menu tanpa cara_stok ditolak server, rincian tidak tersimpan, stok tidak berubah
   const rPorsiRinc = await callWorker(worker, env, '/api/rincian/atur', 'POST', {
@@ -11252,9 +11252,9 @@ async function testTahap2SatuanDanKonversi() {
   assert.strictEqual(env.DB._tables.rincian_menu.filter((r) => r.menu_id === 'm_t2_tanpa_cara').length, 0, 'Rincian tidak boleh tersimpan pada menu tanpa cara_stok');
   assert.strictEqual(env.DB._tables.menus.find((m) => m.id === 'm_t2_tanpa_cara').stok, 7, 'Stok menu tanpa cara_stok tidak boleh berubah');
 
-  // UI bos.js menyembunyikan tombol Rincian & memblokir bukaSheetRincianMenu untuk menu bukan resep
-  assert.ok(bosSrc.includes("${isResep ? `<button type=\"button\" class=\"btn-ghost\" onclick=\"bukaSheetRincianMenu("), 'Tombol Rincian di bos.js harus khusus menu resep');
-  assert.ok(bosSrc.includes("if(m.cara_stok !== 'resep'){"), 'bukaSheetRincianMenu di bos.js harus menolak menu bukan resep');
+  // UI bos-stok.js hanya menyediakan tombol Rincian pada chip menu resep & memblokir bukaSheetRincianMenu untuk menu bukan resep
+  assert.ok(bosSrc.includes('stok-resep-chip-btn" onclick="bukaSheetRincianMenu('), 'Tombol Rincian di bos-stok.js harus khusus chip menu resep');
+  assert.ok(bosSrc.includes("if(m.cara_stok !== 'resep'){"), 'bukaSheetRincianMenu di bos-stok.js harus menolak menu bukan resep');
 
   // (l) Pasang rincian ke menu kira resep tetap bisa seperti biasa
   const rResepOk = await callWorker(worker, env, '/api/rincian/atur', 'POST', {

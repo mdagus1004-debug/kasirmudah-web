@@ -4099,7 +4099,15 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos', 'dapur']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
-        const rawBahan = await d1All(env, 'bahan', 'SELECT * FROM bahan WHERE kedai = ?', [auth.kode]);
+        const [rawBahan, rawRincian, rawMenus] = await Promise.all([
+          d1All(env, 'bahan', 'SELECT * FROM bahan WHERE kedai = ?', [auth.kode]),
+          auth.role === 'dapur'
+            ? Promise.resolve([])
+            : d1All(env, 'rincian_menu', 'SELECT menu_id, bahan_id FROM rincian_menu WHERE kedai = ?', [auth.kode]),
+          auth.role === 'dapur'
+            ? Promise.resolve([])
+            : d1All(env, 'menus', 'SELECT id, nama, cara_stok, ditandai_habis FROM menus WHERE kedai = ?', [auth.kode]),
+        ]);
         if (auth.role === 'dapur') {
           const rows = rawBahan
             .map((b) => {
@@ -4114,8 +4122,33 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             .sort((a, b) => a.nama.localeCompare(b.nama));
           return json({ ok: true, rows });
         }
+        const resepMenuMap = new Map();
+        for (const m of rawMenus) {
+          if (m && normCaraStok(m.cara_stok) === 'resep') {
+            resepMenuMap.set(m.id, {
+              id: m.id,
+              nama: String(m.nama || ''),
+              ditandai_habis: Number(m.ditandai_habis) === 1 ? 1 : 0,
+            });
+          }
+        }
+        const menuResepByBahan = new Map();
+        for (const r of rawRincian) {
+          const bId = r && r.bahan_id;
+          const mInfo = r && resepMenuMap.get(r.menu_id);
+          if (!bId || !mInfo) continue;
+          if (!menuResepByBahan.has(bId)) menuResepByBahan.set(bId, new Map());
+          menuResepByBahan.get(bId).set(mInfo.id, mInfo);
+        }
         const rows = rawBahan
-          .map(formatBahanRow)
+          .map((b) => {
+            const base = formatBahanRow(b);
+            const usedMap = menuResepByBahan.get(base.id);
+            const menuResep = usedMap
+              ? Array.from(usedMap.values()).sort((a, c) => a.nama.localeCompare(c.nama))
+              : [];
+            return { ...base, menu_resep: menuResep };
+          })
           .sort((a, b) => a.nama.localeCompare(b.nama));
         return json({ ok: true, rows });
       }

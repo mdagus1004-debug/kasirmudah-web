@@ -740,29 +740,52 @@
     </div>
 
     <div id="bosStok" class="hidden">
-      <div class="stok-summary-grid" id="stokSummary">
-        <div class="stok-stat-card is-habis"><small data-i18n="stok_ringkasan_habis">Habis</small><b id="stokCountHabis">0</b></div>
-        <div class="stok-stat-card is-menipis"><small data-i18n="stok_ringkasan_menipis">Menipis (1-5)</small><b id="stokCountMenipis">0</b></div>
-        <div class="stok-stat-card is-aman"><small data-i18n="stok_ringkasan_aman">Aman (&gt;5)</small><b id="stokCountAman">0</b></div>
+      <div class="card stok-action-card" id="stokPerluTindakanCard">
+        <div class="stok-action-head">
+          <h2 style="margin:0"><span data-i18n="stok_perlu_tindakan">Perlu Tindakan</span></h2>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn-ghost bos-btn-36" style="padding:6px 12px;font-size:12.5px" onclick="cekSemakPagiBos(true)" id="btnSemakPagiStok" data-i18n="semak_pagi">Semak Pagi</button>
+            <button type="button" class="btn-ghost bos-btn-36" style="padding:6px 12px;font-size:12.5px" onclick="muatRuangStok()" id="btnRefreshStok" data-i18n="refresh">Refresh</button>
+          </div>
+        </div>
+        <div id="stokPerluTindakanList"></div>
       </div>
 
-      <div class="card">
-        <h2>
-          <span data-i18n="daftar_stok_menu">Daftar Stok Menu</span>
-          <button class="btn-ghost bos-btn-36" style="padding:6px 12px;font-size:12.5px" onclick="muatRuangStok()" id="btnRefreshStok" data-i18n="refresh">Refresh</button>
-        </h2>
-        <input id="inCariStok" data-i18n-ph="cari_stok_ph" placeholder="Cari nama menu..." oninput="renderRuangStok()">
-        <div id="listStokMenu" style="margin-top:10px"></div>
+      <div class="stok-subtabs" id="stokSubTabs" role="tablist">
+        <button type="button" class="stok-subtab active" id="btnStokTabPorsi" role="tab" aria-selected="true" aria-controls="stokPanelPorsi" onclick="pilihTabStokBos('porsi')">
+          <span data-i18n="stok_tab_porsi">Porsi Siap</span>
+          <span class="stok-tab-badge hidden" id="badgeStokTabPorsi">0</span>
+        </button>
+        <button type="button" class="stok-subtab" id="btnStokTabBahan" role="tab" aria-selected="false" aria-controls="stokPanelBahan" onclick="pilihTabStokBos('bahan')">
+          <span data-i18n="stok_tab_bahan">Bahan</span>
+          <span class="stok-tab-badge hidden" id="badgeStokTabBahan">0</span>
+        </button>
       </div>
 
-      <div class="card">
-        <h2>
-          <span data-i18n="daftar_bahan">Daftar Bahan</span>
-          <button class="btn-primary bos-btn-36" style="padding:6px 12px;font-size:12.5px" onclick="bukaSheetBahanBaru()" id="btnBahanBaru" data-i18n="tombol_bahan_baru">+ Bahan Baru</button>
-        </h2>
-        <input id="inCariBahan" data-i18n-ph="cari_bahan_ph" placeholder="Cari nama bahan..." oninput="renderDaftarBahan()">
-        <div id="listBahanStok" style="margin-top:10px"></div>
+      <div id="stokPanelPorsi" role="tabpanel" aria-labelledby="btnStokTabPorsi">
+        <div class="card">
+          <h2><span data-i18n="stok_tab_porsi">Porsi Siap</span></h2>
+          <input id="inCariStok" data-i18n-ph="cari_stok_ph" placeholder="Cari nama menu..." oninput="renderRuangStok()">
+          <div id="listStokMenu" style="margin-top:10px"></div>
+        </div>
+
+        <div class="card stok-tidak-section" id="stokTidakHitungSection">
+          <h2 style="font-size:15px"><span data-i18n="stok_tidak_hitung_judul">Menu Tidak Dihitung</span></h2>
+          <p class="muted" style="margin:0 0 8px;font-size:12.5px" data-i18n="stok_tidak_hitung_desc">Menu ini tidak memakai hitungan stok dan selalu bisa dipesan kecuali ditandai habis manual.</p>
+          <div id="listStokTidakHitung"></div>
+        </div>
       </div>
+
+      <div id="stokPanelBahan" class="hidden" role="tabpanel" aria-labelledby="btnStokTabBahan">
+        <div class="card">
+          <h2>
+            <span data-i18n="stok_tab_bahan">Bahan</span>
+            <button type="button" class="btn-primary bos-btn-36" style="padding:6px 12px;font-size:12.5px" onclick="bukaSheetBahanBaru()" id="btnBahanBaru" data-i18n="tombol_bahan_baru">+ Bahan Baru</button>
+          </h2>
+          <input id="inCariBahan" data-i18n-ph="cari_bahan_ph" placeholder="Cari nama bahan..." oninput="renderDaftarBahan()">
+          <div id="listBahanStok" style="margin-top:10px"></div>
+          <div id="listBahanResepTanpaBahan" class="stok-resep-tanpa-bahan hidden"></div>
+        </div>
 
       <div class="card" id="supplierBosCard">
         <h2>
@@ -826,6 +849,7 @@
           </div>
         </div>
         <div id="listHutangSupplierBos"></div>
+      </div>
       </div>
 
       <div class="card">
@@ -1289,7 +1313,7 @@
 <div id="modalStokBos" class="modal modal-sheet no-print" onclick="if(event.target===this)tutupSheetStok()">
   <div class="modal-box">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-      <h2 id="stokSheetTitle" style="margin:0;font-size:17px" data-i18n="panel_tambah_stok">Tambah Stok</h2>
+      <h2 id="stokSheetTitle" style="margin:0;font-size:17px" data-i18n="masak_lagi_panel">Masak Lagi</h2>
       <button type="button" class="btn-ghost bos-btn-34" style="padding:4px 10px" onclick="tutupSheetStok()" data-i18n="tutup">Tutup</button>
     </div>
     <p class="muted" id="stokSheetSub" style="margin:6px 0 12px"></p>
@@ -1402,6 +1426,7 @@
       <option value="rusak" data-i18n="alasan_rusak">Rusak</option>
       <option value="tumpah" data-i18n="alasan_tumpah">Tumpah</option>
       <option value="makan staf" data-i18n="alasan_makan_staf">Makan staf</option>
+      <option value="basi" data-i18n="alasan_basi">Basi</option>
       <option value="lain-lain" data-i18n="alasan_lain_lain">Lain-lain</option>
     </select>
     <label data-i18n="catatan">Catatan (opsional)</label>

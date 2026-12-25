@@ -15,6 +15,7 @@ let stokSheetState = { target: 'menu', mode: '', id: '', menuId: '' };
 let rincianSheetState = { menuId: '', namaMenu: '', rows: [] };
 let _stokLoading = false;
 let _stokNeedReload = false;
+let stokSubTabAktif = 'porsi';
 
 function getSatuanSekeluargaLayar(v){
   let s = normalisasiSatuanLayar(v);
@@ -316,120 +317,300 @@ function tutupLipatRiwayatBahanStok(bahanId){
     closeBtnId: 'btnTutupBahanHist_' + bahanId,
   }, stokBahanRiwayatCache[bahanId], stokBahanRiwayatQuery[bahanId], stokBahanRiwayatExpanded[bahanId], true, true);
 }
+function formatJamHabisStokBos(iso){
+  if(!iso) return '';
+  try{
+    return new Date(iso).toLocaleTimeString(typeof localeTanggalBos === 'function' ? localeTanggalBos() : 'id-ID', {
+      timeZone: typeof tzWarung === 'function' ? tzWarung() : 'Asia/Kuala_Lumpur',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  }catch(_){
+    return String(iso).slice(11, 16);
+  }
+}
+function pilihTabStokBos(tab){
+  let next = tab === 'bahan' ? 'bahan' : 'porsi';
+  stokSubTabAktif = next;
+  let btnP = document.getElementById('btnStokTabPorsi');
+  let btnB = document.getElementById('btnStokTabBahan');
+  let panP = document.getElementById('stokPanelPorsi');
+  let panB = document.getElementById('stokPanelBahan');
+  if(btnP){
+    btnP.classList.toggle('active', next === 'porsi');
+    if(btnP.setAttribute) btnP.setAttribute('aria-selected', next === 'porsi' ? 'true' : 'false');
+  }
+  if(btnB){
+    btnB.classList.toggle('active', next === 'bahan');
+    if(btnB.setAttribute) btnB.setAttribute('aria-selected', next === 'bahan' ? 'true' : 'false');
+  }
+  if(panP) panP.classList.toggle('hidden', next !== 'porsi');
+  if(panB) panB.classList.toggle('hidden', next !== 'bahan');
+}
+function getMenuResepUntukBahan(b){
+  if(!b) return [];
+  if(Array.isArray(b.menu_resep) && b.menu_resep.length){
+    return b.menu_resep.filter(x => x && x.id);
+  }
+  return [];
+}
+function hitungMasalahStokBos(){
+  let items = [];
+  let porsiCount = 0;
+  let bahanCount = 0;
+  let bList = Array.isArray(stokBahanRows) ? stokBahanRows : [];
+  let mList = Array.isArray(stokRuangRows) ? stokRuangRows : [];
+
+  bList.forEach(b => {
+    if(!b) return;
+    let isKosong = b.stok === null || b.stok === undefined || String(b.stok).trim() === '';
+    if(isKosong) return;
+    let s = Number(b.stok) || 0;
+    let sat = String(b.satuan || '').trim();
+    let resepList = getMenuResepUntukBahan(b);
+    if(s < 0){
+      bahanCount++;
+      items.push({
+        tipe: 'bahan_minus',
+        tab: 'bahan',
+        id: b.id,
+        nama: String(b.nama || ''),
+        stok: s,
+        satuan: sat,
+        menuResep: resepList,
+      });
+    }else if(s === 0 && resepList.length > 0){
+      bahanCount++;
+      items.push({
+        tipe: 'bahan_habis_resep',
+        tab: 'bahan',
+        id: b.id,
+        nama: String(b.nama || ''),
+        stok: s,
+        satuan: sat,
+        menuResep: resepList,
+      });
+    }
+  });
+
+  mList.forEach(m => {
+    if(!m) return;
+    let isResep = m.cara_stok === 'resep';
+    let isTidak = m.cara_stok === 'tidak';
+    let isPorsi = !isResep && !isTidak;
+    let isHabisManual = Number(m.ditandai_habis) === 1 || m.ditandai_habis === true;
+    if(isHabisManual){
+      if(isResep) bahanCount++;
+      else porsiCount++;
+      items.push({
+        tipe: 'ditandai_habis',
+        tab: isResep ? 'bahan' : 'porsi',
+        id: m.id,
+        nama: String(m.nama || ''),
+        cara_stok: m.cara_stok || 'porsi',
+        oleh: String(m.ditandai_habis_oleh || ''),
+        pada: String(m.ditandai_habis_pada || ''),
+      });
+    }
+    if(isPorsi){
+      let s = Number(m.stok) || 0;
+      if(s <= 5){
+        porsiCount++;
+        items.push({
+          tipe: s <= 0 ? 'porsi_habis' : 'porsi_menipis',
+          tab: 'porsi',
+          id: m.id,
+          nama: String(m.nama || ''),
+          stok: s,
+        });
+      }
+    }
+  });
+
+  return { items, porsiCount, bahanCount };
+}
+function renderPerluTindakanStok(){
+  let data = hitungMasalahStokBos();
+  let bP = document.getElementById('badgeStokTabPorsi');
+  let bB = document.getElementById('badgeStokTabBahan');
+  if(bP){
+    bP.textContent = String(data.porsiCount);
+    bP.classList.toggle('hidden', data.porsiCount <= 0);
+  }
+  if(bB){
+    bB.textContent = String(data.bahanCount);
+    bB.classList.toggle('hidden', data.bahanCount <= 0);
+  }
+  let listEl = document.getElementById('stokPerluTindakanList');
+  if(!listEl) return;
+  if(!data.items.length){
+    listEl.innerHTML = `<div class="stok-all-clear"><span>✓</span><span>${esc(TT('stok_semua_aman', 'Semua aman — tidak ada stok yang perlu ditindaklanjuti.'))}</span></div>`;
+    return;
+  }
+  listEl.innerHTML = data.items.map(it => {
+    if(it.tipe === 'bahan_minus'){
+      let satStr = it.satuan ? ' ' + labelSatuanLayar(it.satuan) : '';
+      let menuNames = it.menuResep.map(r => r.nama).filter(Boolean).join(', ');
+      let meta = esc(TT('stok_bahan_minus_desc', 'Stok minus')) + ': <b class="text-danger">' + esc(formatAngkaStok(it.stok) + satStr) + '</b>';
+      if(menuNames) meta += ' · ' + esc(TT('stok_resep_terdampak_lbl', 'Dipakai resep')) + ': ' + esc(menuNames);
+      return `<div class="stok-action-row" data-tipe="bahan_minus">
+        <div class="stok-action-info">
+          <div class="stok-action-title">
+            <span>${esc(it.nama)}</span>
+            <span class="tag status-badge-err">${esc(TT('bahan_minus_tindak', 'PERLU DITINDAKLANJUTI'))}</span>
+          </div>
+          <small class="stok-action-meta">${meta}</small>
+        </div>
+        <button type="button" class="btn-primary" onclick="bukaSheetTambahBahan('${esc(it.id)}')">${esc(TT('catat_pembelian_btn', 'Catat Pembelian'))}</button>
+      </div>`;
+    }
+    if(it.tipe === 'bahan_habis_resep'){
+      let satStr = it.satuan ? ' ' + labelSatuanLayar(it.satuan) : '';
+      let menuNames = it.menuResep.map(r => r.nama).filter(Boolean).join(', ');
+      let meta = esc(TT('stok_habis_nol_desc', 'Stok habis')) + ' (0' + esc(satStr) + ') · ' + esc(TT('stok_dipakai_resep_lbl', 'Dipakai resep')) + ': <b>' + esc(menuNames) + '</b>';
+      return `<div class="stok-action-row" data-tipe="bahan_habis_resep">
+        <div class="stok-action-info">
+          <div class="stok-action-title">
+            <span>${esc(it.nama)}</span>
+            <span class="tag status-badge-err">${esc(TT('stok_habis', 'HABIS'))}</span>
+          </div>
+          <small class="stok-action-meta">${meta}</small>
+        </div>
+        <button type="button" class="btn-primary" onclick="bukaSheetTambahBahan('${esc(it.id)}')">${esc(TT('catat_pembelian_btn', 'Catat Pembelian'))}</button>
+      </div>`;
+    }
+    if(it.tipe === 'ditandai_habis'){
+      let jam = formatJamHabisStokBos(it.pada);
+      let metaParts = [esc(TT('menu_ditandai_habis', 'Ditandai habis'))];
+      if(it.oleh) metaParts.push(esc(TT('stok_oleh_label', 'Oleh')) + ' <b>' + esc(it.oleh) + '</b>');
+      if(jam) metaParts.push(esc(jam));
+      return `<div class="stok-action-row" data-tipe="ditandai_habis">
+        <div class="stok-action-info">
+          <div class="stok-action-title">
+            <span>${esc(it.nama)}</span>
+            <span class="tag batal">${esc(TT('menu_ditandai_habis', 'Ditandai habis'))}</span>
+          </div>
+          <small class="stok-action-meta">${metaParts.join(' · ')}</small>
+        </div>
+        <button type="button" class="btn-primary" onclick="toggleMenuHabisBos('${esc(it.id)}',false,this)">${esc(TT('buka_lagi', 'Buka lagi'))}</button>
+      </div>`;
+    }
+    let isHabis = it.tipe === 'porsi_habis';
+    let badgeTxt = isHabis ? TT('stok_habis', 'HABIS') : TT('stok_status_menipis', 'MENIPIS');
+    let badgeCls = isHabis ? 'status-badge-err' : 'status-badge-wait';
+    let meta = esc(TT('stok_sisa_label', 'Sisa')) + ': <b>' + esc(String(it.stok)) + ' ' + esc(TT('stok_porsi', 'porsi')) + '</b>';
+    return `<div class="stok-action-row" data-tipe="${esc(it.tipe)}">
+      <div class="stok-action-info">
+        <div class="stok-action-title">
+          <span>${esc(it.nama)}</span>
+          <span class="tag ${badgeCls}">${esc(badgeTxt)}</span>
+        </div>
+        <small class="stok-action-meta">${meta}</small>
+      </div>
+      <button type="button" class="btn-primary" onclick="bukaSheetTambahStok('${esc(it.id)}')">${esc(TT('masak_lagi_btn', 'Masak Lagi'))}</button>
+    </div>`;
+  }).join('');
+}
 function hitungRingkasanStok(rows){
   let list = Array.isArray(rows) ? rows : [];
   let habis = 0, menipis = 0, aman = 0;
   list.forEach(m => {
-    if(!m || m.cara_stok === 'tidak') return;
-    if(m.cara_stok === 'resep' && m.dari_bahan && (m.cukup_porsi === null || m.cukup_porsi === undefined)) return;
-    let s = (m.cara_stok === 'resep')
-      ? (m.cukup_porsi !== null && m.cukup_porsi !== undefined ? Number(m.cukup_porsi) || 0 : 0)
-      : (Number(m.stok) || 0);
+    if(!m || m.cara_stok === 'tidak' || m.cara_stok === 'resep') return;
+    let s = Number(m.stok) || 0;
     if(s <= 0) habis++;
     else if(s <= 5) menipis++;
     else aman++;
   });
   return { habis, menipis, aman };
 }
+function renderMenuHistInlineHtml(m){
+  let isOpen = stokMenuRiwayatOpenId === m.id;
+  if(!isOpen) return '';
+  let cached = stokMenuRiwayatCache[m.id];
+  return `<div class="stok-riwayat-inline" id="stokMenuHist_${esc(m.id)}">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+      <small style="font-weight:700">${esc(TT('riwayat_menu_stok', 'Riwayat Menu'))}: ${esc(m.nama)}</small>
+      <button type="button" class="btn-ghost bos-btn-28" style="padding:2px 8px;font-size:11.5px" onclick="toggleRiwayatMenuStok('${esc(m.id)}')">${esc(TT('tutup', 'Tutup'))}</button>
+    </div>
+    ${cached === undefined ? '<p class="muted" style="margin:4px 0">' + esc(TT('loading', 'Memuat...')) + '</p>' : renderRiwayatStokLipatWrapHtml({
+      id: m.id,
+      rows: cached,
+      query: stokMenuRiwayatQuery[m.id] || '',
+      expanded: stokMenuRiwayatExpanded[m.id],
+      sertakanNamaMenu: false,
+      sembunyiNamaBahan: false,
+      wrapPrefix: 'wrapMenuHist',
+      barPrefix: 'barMenuHist',
+      inPrefix: 'inMenuHist',
+      metaPrefix: 'metaMenuHist',
+      listPrefix: 'listMenuHist',
+      aksiPrefix: 'aksiMenuHist',
+      btnPrefix: 'btnMenuHist',
+      placeholder: TT('cari_riwayat_menu_stok_ph', 'Cari jenis atau sebab perubahan...'),
+      onInputFn: 'cariRiwayatMenuStok',
+      onToggleFn: 'toggleLipatRiwayatMenuStok',
+    })}
+  </div>`;
+}
+function renderMetaHabisManualHtml(m){
+  let jamHabis = typeof formatJamHabisStokBos === 'function' ? formatJamHabisStokBos(m.ditandai_habis_pada) : String(m.ditandai_habis_pada || '').slice(11, 16);
+  let metaHabis = esc(TT('menu_ditandai_habis', 'Ditandai habis'));
+  if(m.ditandai_habis_oleh) metaHabis += ' · ' + esc(TT('stok_oleh_label', 'Oleh')) + ' <b>' + esc(String(m.ditandai_habis_oleh)) + '</b>';
+  if(jamHabis) metaHabis += ' · ' + esc(jamHabis);
+  return metaHabis;
+}
 function renderRuangStok(){
+  if(typeof renderPerluTindakanStok === 'function') renderPerluTindakanStok();
   let listEl = document.getElementById('listStokMenu');
   if(!listEl) return;
   let sum = hitungRingkasanStok(stokRuangRows);
   let cH = document.getElementById('stokCountHabis'); if(cH) cH.textContent = String(sum.habis);
   let cM = document.getElementById('stokCountMenipis'); if(cM) cM.textContent = String(sum.menipis);
   let cA = document.getElementById('stokCountAman'); if(cA) cA.textContent = String(sum.aman);
+  let tidakEl = document.getElementById('listStokTidakHitung');
+  let tidakWrap = document.getElementById('stokTidakHitungSection');
   if(!stokRuangRows.length){
-    listEl.innerHTML = '<div class="riwayat-lipat-kosong muted"><span>' + esc(TT('belum_ada_menu_stok', 'Belum ada menu. Tambahkan menu di tab Kelola Menu.')) + '</span><button type="button" class="btn-ghost riwayat-lipat-kosong-btn" onclick="gantiTabBos(\'rakit\')">Kelola Menu</button></div>';
+    listEl.innerHTML = '<div class="riwayat-lipat-kosong muted"><span>' + esc(TT('belum_ada_menu_stok', 'Belum ada menu. Tambahkan menu di tab Kelola Menu.')) + '</span><button type="button" class="btn-ghost riwayat-lipat-kosong-btn" onclick="gantiTabBos(\'rakit\')">' + esc(TT('tombol_kelola_menu', 'Kelola Menu')) + '</button></div>';
+    if(tidakEl) tidakEl.innerHTML = '';
+    if(tidakWrap) tidakWrap.classList.add('hidden');
     return;
   }
   let qEl = document.getElementById('inCariStok');
   let q = (qEl ? qEl.value : '').trim().toLowerCase();
-  let filtered = q ? stokRuangRows.filter(m => String(m.nama || '').toLowerCase().includes(q)) : stokRuangRows;
-  if(!filtered.length){
+  let porsiRows = stokRuangRows.filter(m => m && m.cara_stok !== 'resep' && m.cara_stok !== 'tidak');
+  let tidakRows = stokRuangRows.filter(m => m && m.cara_stok === 'tidak');
+  let filteredPorsi = q ? porsiRows.filter(m => String(m.nama || '').toLowerCase().includes(q)) : porsiRows;
+  let filteredTidak = q ? tidakRows.filter(m => String(m.nama || '').toLowerCase().includes(q)) : tidakRows;
+
+  if(!porsiRows.length){
+    listEl.innerHTML = '<div class="riwayat-lipat-kosong muted"><span>' + esc(TT('stok_porsi_kosong', 'Belum ada menu kira porsi.')) + '</span></div>';
+  }else if(!filteredPorsi.length){
     listEl.innerHTML = '<div class="riwayat-lipat-kosong muted">' + esc(TT('stok_cari_kosong', 'Tidak ada menu yang cocok dengan pencarian.')) + ' ' + esc(TT('kosong_cari_hint', 'Coba ubah kata kunci pencarian.')) + '</div>';
-    return;
-  }
-  let hintText = TT('stok_mengikuti_bahan_hint', 'Stok menu ini mengikuti bahan.');
-  let hintTidak = TT('stok_menu_tidak_hitung', 'Menu ini tidak menghitung stok.');
-  listEl.innerHTML = filtered.map(m => {
-    let isResep = m.cara_stok === 'resep';
-    let isTidak = m.cara_stok === 'tidak';
-    let resepSemuaKosong = isResep && m.dari_bahan && (m.cukup_porsi === null || m.cukup_porsi === undefined);
-    let s = isResep
-      ? (m.cukup_porsi !== null && m.cukup_porsi !== undefined ? Number(m.cukup_porsi) || 0 : 0)
-      : (Number(m.stok) || 0);
-    let cls = (isTidak || resepSemuaKosong)
-      ? ''
-      : (isResep
-        ? (s <= 0 ? 'is-menipis' : (s <= 5 ? 'is-menipis' : 'is-aman'))
-        : (s <= 0 ? 'is-habis' : (s <= 5 ? 'is-menipis' : 'is-aman')));
-    let badge = (isTidak || resepSemuaKosong)
-      ? ''
-      : (isResep
-        ? (s <= 0
-          ? `<span class="tag status-badge-wait">${esc(TT('menu_bahan_kurang_badge', 'BAHAN KURANG'))}</span>`
-          : (s <= 5 ? `<span class="tag status-badge-wait">${esc(TT('stok_status_menipis', 'MENIPIS'))}</span>` : ''))
-        : (s <= 0
-          ? `<span class="tag status-badge-err">${esc(TT('stok_habis', 'HABIS'))}</span>`
-          : (s <= 5 ? `<span class="tag status-badge-wait">${esc(TT('stok_status_menipis', 'MENIPIS'))}</span>` : '')));
-    let isHabisManual = Number(m.ditandai_habis) === 1 || m.ditandai_habis === true;
-    let badgeHabisManual = isHabisManual ? `<span class="tag batal" style="font-size:10px">${esc(TT('menu_ditandai_habis', 'Ditandai habis'))}</span>` : '';
-    let badgeBahan = isResep
-      ? `<span class="tag stok-tag-bahan">${esc(TT('label_dari_bahan', 'Dari bahan'))}</span>`
-      : (isTidak ? `<span class="tag">${esc(TT('cara_stok_tidak', 'Tidak hitung stok'))}</span>` : '');
-    let badgeBerbagi = isResep && m.berbagi ? `<span class="tag">${esc(TT('berbagi', 'Berbagi'))}</span>` : '';
-    let pembatasArr = isResep && Array.isArray(m.pembatas) ? m.pembatas.filter(Boolean) : [];
-    let pembatasText = pembatasArr.length ? `${esc(TT('menu_pembatas_label', 'Pembatas'))}: <b>${esc(pembatasArr.join(', '))}</b>` : '';
-    let noteParts = [];
-    if(isHabisManual){
-      let jamHabis = '';
-      if(m.ditandai_habis_pada){
-        try{
-          jamHabis = new Date(m.ditandai_habis_pada).toLocaleTimeString(typeof localeTanggalBos === 'function' ? localeTanggalBos() : 'id-ID', {
-            timeZone: typeof tzWarung === 'function' ? tzWarung() : 'Asia/Kuala_Lumpur',
-            hour: '2-digit',
-            minute: '2-digit',
-          });
-        }catch(_){
-          jamHabis = String(m.ditandai_habis_pada).slice(11, 16);
-        }
+  }else{
+    listEl.innerHTML = filteredPorsi.map(m => {
+      let s = Number(m.stok) || 0;
+      let cls = s <= 0 ? 'is-habis' : (s <= 5 ? 'is-menipis' : 'is-aman');
+      let badge = s <= 0
+        ? `<span class="tag status-badge-err">${esc(TT('stok_habis', 'HABIS'))}</span>`
+        : (s <= 5 ? `<span class="tag status-badge-wait">${esc(TT('stok_status_menipis', 'MENIPIS'))}</span>` : '');
+      let isHabisManual = Number(m.ditandai_habis) === 1 || m.ditandai_habis === true;
+      let badgeHabisManual = isHabisManual ? `<span class="tag batal" style="font-size:10px">${esc(TT('menu_ditandai_habis', 'Ditandai habis'))}</span>` : '';
+      let noteParts = [];
+      if(isHabisManual){
+        noteParts.push(typeof renderMetaHabisManualHtml === 'function' ? renderMetaHabisManualHtml(m) : esc(TT('menu_ditandai_habis', 'Ditandai habis')));
       }
-      let metaHabis = esc(TT('menu_ditandai_habis', 'Ditandai habis'));
-      if(m.ditandai_habis_oleh) metaHabis += ' · ' + esc(TT('stok_oleh_label', 'Oleh')) + ' <b>' + esc(String(m.ditandai_habis_oleh)) + '</b>';
-      if(jamHabis) metaHabis += ' · ' + esc(jamHabis);
-      noteParts.push(metaHabis);
-    }
-    if(isTidak) noteParts.push(esc(TT('cara_stok_tidak_desc', 'Selalu bisa dipesan')));
-    else if(isResep) {
-      noteParts.push(esc(hintText));
-      if(!resepSemuaKosong && s <= 0) noteParts.push(esc(TT('bahan_kurang_tetap_pesan', 'Bahan kurang (tetap boleh dipesan)')));
-    }
-    if(pembatasText) noteParts.push(pembatasText);
-    let noteBahan = noteParts.length ? `<small class="muted stok-dari-bahan-note">${noteParts.join(' · ')}</small>` : '';
-    let qtyLabel = isResep ? TT('cukup_porsi', 'Cukup') : '';
-    let disAttr = isTidak
-      ? ` disabled title="${esc(hintTidak)}"`
-      : (isResep ? ` disabled title="${esc(hintText)}"` : '');
-    let switchSisaRuang = (!isResep && !isTidak)
-      ? `<label style="display:inline-flex;align-items:center;gap:4px;font-size:11.5px;margin:4px 0 0;cursor:pointer"><input type="checkbox" style="width:auto;margin:0"${Number(m.tampil_sisa_katalog) === 1 ? ' checked' : ''} onchange="toggleTampilSisaKatalog('${esc(m.id)}',this.checked,this)"><span>${esc(TT('tampilkan_sisa_katalog','Tampilkan sisa di katalog'))}</span></label>`
-      : '';
-    let qtyWrapHtml = isTidak
-      ? `<div class="stok-qty-wrap"><span class="muted">${esc(TT('cara_stok_tidak', 'Tidak hitung stok'))}</span></div>`
-      : (resepSemuaKosong
-        ? `<div class="stok-qty-wrap"><span class="muted">${esc(TT('resep_stok_kosong_modal', 'Kosong = hitung modal saja'))}</span></div>`
-        : `<div class="stok-qty-wrap">${qtyLabel ? `<small class="muted">${esc(qtyLabel)}</small> ` : ''}<b class="stok-qty-big ${cls}">${s}</b> <small class="muted">${esc(TT('stok_porsi', 'porsi'))}</small></div>`);
-    let isOpen = stokMenuRiwayatOpenId === m.id;
-    let histHtml = '';
-    if(isOpen){
-      let cached = stokMenuRiwayatCache[m.id];
-      histHtml = `<div class="stok-riwayat-inline" id="stokMenuHist_${esc(m.id)}">
+      let noteHtml = noteParts.length ? `<small class="muted stok-dari-bahan-note">${noteParts.join(' · ')}</small>` : '';
+      let switchSisaRuang = `<label style="display:inline-flex;align-items:center;gap:4px;font-size:11.5px;margin:4px 0 0;cursor:pointer"><input type="checkbox" style="width:auto;margin:0"${Number(m.tampil_sisa_katalog) === 1 ? ' checked' : ''} onchange="toggleTampilSisaKatalog('${esc(m.id)}',this.checked,this)"><span>${esc(TT('tampilkan_sisa_katalog','Tampilkan sisa di katalog'))}</span></label>`;
+      let qtyWrapHtml = `<div class="stok-qty-wrap"><b class="stok-qty-big ${cls}">${s}</b> <small class="muted">${esc(TT('stok_porsi', 'porsi'))}</small></div>`;
+      let isOpen = stokMenuRiwayatOpenId === m.id;
+      let histHtml = typeof renderMenuHistInlineHtml === 'function' ? renderMenuHistInlineHtml(m) : (isOpen ? `<div class="stok-riwayat-inline" id="stokMenuHist_${esc(m.id)}">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
           <small style="font-weight:700">${esc(TT('riwayat_menu_stok', 'Riwayat Menu'))}: ${esc(m.nama)}</small>
           <button type="button" class="btn-ghost bos-btn-28" style="padding:2px 8px;font-size:11.5px" onclick="toggleRiwayatMenuStok('${esc(m.id)}')">${esc(TT('tutup', 'Tutup'))}</button>
         </div>
-        ${cached === undefined ? '<p class="muted" style="margin:4px 0">' + esc(TT('loading', 'Memuat...')) + '</p>' : renderRiwayatStokLipatWrapHtml({
+        ${stokMenuRiwayatCache[m.id] === undefined ? '<p class="muted" style="margin:4px 0">' + esc(TT('loading', 'Memuat...')) + '</p>' : renderRiwayatStokLipatWrapHtml({
           id: m.id,
-          rows: cached,
+          rows: stokMenuRiwayatCache[m.id],
           query: stokMenuRiwayatQuery[m.id] || '',
           expanded: stokMenuRiwayatExpanded[m.id],
           sertakanNamaMenu: false,
@@ -445,122 +626,200 @@ function renderRuangStok(){
           onInputFn: 'cariRiwayatMenuStok',
           onToggleFn: 'toggleLipatRiwayatMenuStok',
         })}
-      </div>`;
-    }
-    return `<div class="stok-menu-row">
-      <div class="stok-menu-main">
-        <div class="stok-menu-info">
-          <button type="button" class="stok-menu-toggle" onclick="toggleRiwayatMenuStok('${esc(m.id)}')" title="${esc(TT('lihat_riwayat', 'Riwayat'))}">
-            <span>${esc(m.nama)}</span>
-            ${badgeHabisManual}
-            ${badgeBahan}
-            ${badgeBerbagi}
-            ${badge}
-            <small class="muted" style="font-weight:600">${isOpen ? '▴' : '▾'} ${esc(TT('lihat_riwayat', 'Riwayat'))}</small>
-          </button>
-          ${qtyWrapHtml}
-          ${noteBahan}
-          ${switchSisaRuang}
-        </div>
-        <div class="aksi">
-          <button type="button" class="${isHabisManual ? 'btn-primary' : 'btn-danger'}" onclick="toggleMenuHabisBos('${esc(m.id)}',${isHabisManual ? 'false' : 'true'},this)">${esc(isHabisManual ? TT('buka_lagi', 'Buka lagi') : TT('tandai_habis', 'Tandai habis'))}</button>
-          <button type="button" class="btn-ghost" onclick="bukaModalTukarCara('${esc(m.id)}')">${esc(TT('tukar_cara_stok', 'Tukar cara'))}</button>
-          ${isResep ? `<button type="button" class="btn-ghost" onclick="bukaSheetRincianMenu('${esc(m.id)}')">${esc(TT('tombol_rincian', 'Rincian'))}</button>` : ''}
-          <button type="button" class="btn-primary" onclick="bukaSheetTambahStok('${esc(m.id)}')"${disAttr}>${esc(TT('tombol_tambah_stok', 'Tambah'))}</button>
-          <button type="button" class="btn-ghost" onclick="bukaSheetAturStok('${esc(m.id)}')"${disAttr}>${esc(TT('betulkan_stok', 'Betulkan'))}</button>
-        </div>
-      </div>
-      ${histHtml}
-    </div>`;
-  }).join('');
-}
-function renderDaftarBahan(){
-  let listEl = document.getElementById('listBahanStok');
-  if(!listEl) return;
-  if(!stokBahanRows.length){
-    listEl.innerHTML = '<div class="riwayat-lipat-kosong muted"><span>' + esc(TT('belum_ada_bahan', 'Belum ada bahan. Tambahkan bahan dengan tombol Bahan Baru.')) + '</span><button type="button" class="btn-ghost riwayat-lipat-kosong-btn" onclick="bukaSheetBahanBaru()">+ Bahan Baru</button></div>';
-    return;
-  }
-  let qEl = document.getElementById('inCariBahan');
-  let q = (qEl ? qEl.value : '').trim().toLowerCase();
-  let filtered = q ? stokBahanRows.filter(b => String(b.nama || '').toLowerCase().includes(q)) : stokBahanRows;
-  if(!filtered.length){
-    listEl.innerHTML = '<div class="riwayat-lipat-kosong muted">' + esc(TT('bahan_cari_kosong', 'Tidak ada bahan yang cocok dengan pencarian.')) + ' ' + esc(TT('kosong_cari_hint', 'Coba ubah kata kunci pencarian.')) + '</div>';
-    return;
-  }
-  listEl.innerHTML = filtered.map(b => {
-    let isKosong = b.stok === null || b.stok === undefined || String(b.stok).trim() === '';
-    let s = isKosong ? null : (Number(b.stok) || 0);
-    let cls = isKosong ? 'muted' : (s <= 0 ? 'is-habis' : 'is-aman');
-    let badge = isKosong
-      ? ''
-      : (s < 0
-        ? `<span class="tag status-badge-err">${esc(TT('bahan_minus_tindak', 'PERLU DITINDAKLANJUTI'))}</span>`
-        : (s === 0 ? `<span class="tag status-badge-err">${esc(TT('stok_habis', 'HABIS'))}</span>` : ''));
-    let sat = String(b.satuan || '').trim();
-    let hargaHtml = '';
-    if(b.harga_beli !== null && b.harga_beli !== undefined && b.harga_beli !== ''){
-      let hbStr = typeof FM === 'function' ? FM(Number(b.harga_beli) || 0) : formatAngkaStok(b.harga_beli);
-      let perSat = sat ? ' / ' + labelSatuanLayar(sat) : ' / satuan';
-      hargaHtml = `<small class="muted">• ${esc(hbStr + perSat)}</small>`;
-    } else {
-      hargaHtml = `<small class="text-danger" style="font-weight:700">• ${esc(TT('belum_ada_harga', 'Belum ada harga'))}</small>`;
-    }
-    let isOpen = stokBahanRiwayatOpenId === b.id;
-    let histHtml = '';
-    if(isOpen){
-      let cached = stokBahanRiwayatCache[b.id];
-      histHtml = `<div class="stok-riwayat-inline" id="stokBahanHist_${esc(b.id)}">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
-          <small style="font-weight:700">${esc(TT('riwayat_bahan_stok', 'Riwayat Bahan'))}: ${esc(b.nama)}</small>
-          <button type="button" class="btn-ghost bos-btn-28" style="padding:2px 8px;font-size:11.5px" onclick="toggleRiwayatBahanStok('${esc(b.id)}')">${esc(TT('tutup', 'Tutup'))}</button>
-        </div>
-        ${cached === undefined ? '<p class="muted" style="margin:4px 0">' + esc(TT('loading', 'Memuat...')) + '</p>' : renderRiwayatStokLipatWrapHtml({
-          id: b.id,
-          rows: cached,
-          query: stokBahanRiwayatQuery[b.id] || '',
-          expanded: stokBahanRiwayatExpanded[b.id],
-          sertakanNamaMenu: true,
-          sembunyiNamaBahan: true,
-          wrapPrefix: 'wrapBahanHist',
-          barPrefix: 'barBahanHist',
-          inPrefix: 'inBahanHist',
-          metaPrefix: 'metaBahanHist',
-          listPrefix: 'listBahanHist',
-          aksiPrefix: 'aksiBahanHist',
-          btnPrefix: 'btnBahanHist',
-          placeholder: TT('cari_riwayat_bahan_stok_ph', 'Cari menu, jenis, atau sebab...'),
-          onInputFn: 'cariRiwayatBahanStok',
-          onToggleFn: 'toggleLipatRiwayatBahanStok',
-        })}
-      </div>`;
-    }
-    return `<div class="stok-menu-row">
-      <div class="stok-menu-main">
-        <div class="stok-menu-info">
-          <button type="button" class="stok-menu-toggle" onclick="toggleRiwayatBahanStok('${esc(b.id)}')" title="${esc(TT('lihat_riwayat', 'Riwayat'))}">
-            <span>${esc(b.nama)}</span>
-            ${badge}
-            <small class="muted" style="font-weight:600">${isOpen ? '▴' : '▾'} ${esc(TT('lihat_riwayat', 'Riwayat'))}</small>
-          </button>
-          <div class="stok-qty-wrap">
-            ${isKosong
-              ? `<span class="muted">${esc(TT('bahan_stok_modal_saja', 'Modal saja'))}</span>${sat ? ` <small class="muted">(${esc(sat)})</small>` : ''}`
-              : `<b class="stok-qty-big ${cls}">${esc(formatAngkaStok(s))}</b>${sat ? ` <small class="muted">${esc(sat)}</small>` : ''}`}
-            ${hargaHtml}
+      </div>` : '');
+      return `<div class="stok-menu-row">
+        <div class="stok-menu-main">
+          <div class="stok-menu-info">
+            <button type="button" class="stok-menu-toggle" onclick="toggleRiwayatMenuStok('${esc(m.id)}')" title="${esc(TT('lihat_riwayat', 'Riwayat'))}">
+              <span>${esc(m.nama)}</span>
+              ${badgeHabisManual}
+              ${badge}
+              <small class="muted" style="font-weight:600">${isOpen ? '▴' : '▾'} ${esc(TT('lihat_riwayat', 'Riwayat'))}</small>
+            </button>
+            ${qtyWrapHtml}
+            ${noteHtml}
+            ${switchSisaRuang}
+          </div>
+          <div class="aksi">
+            <button type="button" class="${isHabisManual ? 'btn-primary' : 'btn-danger'}" onclick="toggleMenuHabisBos('${esc(m.id)}',${isHabisManual ? 'false' : 'true'},this)">${esc(isHabisManual ? TT('buka_lagi', 'Buka lagi') : TT('tandai_habis', 'Tandai habis'))}</button>
+            <button type="button" class="btn-primary" onclick="bukaSheetTambahStok('${esc(m.id)}')">${esc(TT('masak_lagi_btn', 'Masak Lagi'))}</button>
+            <button type="button" class="btn-ghost" onclick="bukaSheetAturStok('${esc(m.id)}')">${esc(TT('betulkan_stok', 'Betulkan'))}</button>
+            <button type="button" class="btn-ghost" onclick="bukaModalTukarCara('${esc(m.id)}')">${esc(TT('tukar_cara_stok', 'Tukar cara'))}</button>
           </div>
         </div>
-        <div class="aksi">
-          <button type="button" class="btn-primary" onclick="bukaSheetTambahBahan('${esc(b.id)}')">${esc(TT('tombol_tambah_stok', 'Tambah'))}</button>
-          <button type="button" class="btn-ghost" onclick="ubahHargaBahanBos('${esc(b.id)}', this)">${esc(TT('tombol_harga_bahan', 'Harga'))}</button>
-          <button type="button" class="btn-ghost" onclick="bukaSheetKurangBahan('${esc(b.id)}')"${isKosong ? ` disabled title="${esc(TT('bahan_kurang_stok_kosong', 'Stok bahan belum diisi; tidak bisa dikurangi.'))}"` : ''}>${esc(TT('tombol_kurang_bahan', 'Kurang'))}</button>
-          <button type="button" class="btn-ghost" onclick="bukaSheetAturBahan('${esc(b.id)}')">${esc(TT('betulkan_stok', 'Betulkan'))}</button>
-          <button type="button" class="btn-danger" onclick="hapusBahanStok('${esc(b.id)}', this)">${esc(TT('hapus', 'Hapus'))}</button>
-        </div>
-      </div>
-      ${histHtml}
-    </div>`;
-  }).join('');
+        ${histHtml}
+      </div>`;
+    }).join('');
+  }
+
+  if(tidakWrap){
+    tidakWrap.classList.toggle('hidden', !filteredTidak.length);
+  }
+  if(tidakEl){
+    if(!filteredTidak.length){
+      tidakEl.innerHTML = '';
+    }else{
+      tidakEl.innerHTML = filteredTidak.map(m => {
+        let isHabisManual = Number(m.ditandai_habis) === 1 || m.ditandai_habis === true;
+        let badgeHabisManual = isHabisManual ? `<span class="tag batal" style="font-size:10px">${esc(TT('menu_ditandai_habis', 'Ditandai habis'))}</span>` : '';
+        let noteText = isHabisManual
+          ? (typeof renderMetaHabisManualHtml === 'function' ? renderMetaHabisManualHtml(m) : esc(TT('menu_ditandai_habis', 'Ditandai habis')))
+          : esc(TT('cara_stok_tidak_desc', 'Selalu bisa dipesan'));
+        let isOpen = stokMenuRiwayatOpenId === m.id;
+        let histHtml = typeof renderMenuHistInlineHtml === 'function' ? renderMenuHistInlineHtml(m) : '';
+        return `<div class="stok-menu-row">
+          <div class="stok-menu-main">
+            <div class="stok-menu-info">
+              <button type="button" class="stok-menu-toggle" onclick="toggleRiwayatMenuStok('${esc(m.id)}')" title="${esc(TT('lihat_riwayat', 'Riwayat'))}">
+                <span>${esc(m.nama)}</span>
+                ${badgeHabisManual}
+                <span class="tag">${esc(TT('cara_stok_tidak', 'Tidak hitung stok'))}</span>
+                <small class="muted" style="font-weight:600">${isOpen ? '▴' : '▾'} ${esc(TT('lihat_riwayat', 'Riwayat'))}</small>
+              </button>
+              <small class="muted stok-dari-bahan-note">${noteText}</small>
+            </div>
+            <div class="aksi">
+              <button type="button" class="${isHabisManual ? 'btn-primary' : 'btn-danger'}" onclick="toggleMenuHabisBos('${esc(m.id)}',${isHabisManual ? 'false' : 'true'},this)">${esc(isHabisManual ? TT('buka_lagi', 'Buka lagi') : TT('tandai_habis', 'Tandai habis'))}</button>
+              <button type="button" class="btn-ghost" onclick="bukaModalTukarCara('${esc(m.id)}')">${esc(TT('tukar_cara_stok', 'Tukar cara'))}</button>
+            </div>
+          </div>
+          ${histHtml}
+        </div>`;
+      }).join('');
+    }
+  }
+}
+function renderDaftarBahan(){
+  if(typeof renderPerluTindakanStok === 'function') renderPerluTindakanStok();
+  let listEl = document.getElementById('listBahanStok');
+  let tanpaBahanEl = document.getElementById('listBahanResepTanpaBahan');
+  if(!listEl) return;
+  if(!stokBahanRows.length){
+    listEl.innerHTML = '<div class="riwayat-lipat-kosong muted"><span>' + esc(TT('belum_ada_bahan', 'Belum ada bahan. Tambahkan bahan dengan tombol Bahan Baru.')) + '</span><button type="button" class="btn-ghost riwayat-lipat-kosong-btn" onclick="bukaSheetBahanBaru()">' + esc(TT('tombol_bahan_baru', '+ Bahan Baru')) + '</button></div>';
+  }else{
+    let qEl = document.getElementById('inCariBahan');
+    let q = (qEl ? qEl.value : '').trim().toLowerCase();
+    let filtered = q ? stokBahanRows.filter(b => String(b.nama || '').toLowerCase().includes(q)) : stokBahanRows;
+    if(!filtered.length){
+      listEl.innerHTML = '<div class="riwayat-lipat-kosong muted">' + esc(TT('bahan_cari_kosong', 'Tidak ada bahan yang cocok dengan pencarian.')) + ' ' + esc(TT('kosong_cari_hint', 'Coba ubah kata kunci pencarian.')) + '</div>';
+    }else{
+      let perSatFallback = ' / ' + TT('satuan_umum', 'satuan');
+      listEl.innerHTML = filtered.map(b => {
+        let isKosong = b.stok === null || b.stok === undefined || String(b.stok).trim() === '';
+        let s = isKosong ? null : (Number(b.stok) || 0);
+        let cls = isKosong ? 'muted' : (s <= 0 ? 'is-habis' : 'is-aman');
+        let badge = isKosong
+          ? ''
+          : (s < 0
+            ? `<span class="tag status-badge-err">${esc(TT('bahan_minus_tindak', 'PERLU DITINDAKLANJUTI'))}</span>`
+            : (s === 0 ? `<span class="tag status-badge-err">${esc(TT('stok_habis', 'HABIS'))}</span>` : ''));
+        let sat = String(b.satuan || '').trim();
+        let hargaHtml = '';
+        if(b.harga_beli !== null && b.harga_beli !== undefined && b.harga_beli !== ''){
+          let hbStr = typeof FM === 'function' ? FM(Number(b.harga_beli) || 0) : formatAngkaStok(b.harga_beli);
+          let perSat = sat ? ' / ' + labelSatuanLayar(sat) : perSatFallback;
+          hargaHtml = `<small class="muted">• ${esc(hbStr + perSat)}</small>`;
+        } else {
+          hargaHtml = `<small class="text-danger" style="font-weight:700">• ${esc(TT('belum_ada_harga', 'Belum ada harga'))}</small>`;
+        }
+        let resepList = typeof getMenuResepUntukBahan === 'function' ? getMenuResepUntukBahan(b) : [];
+        let resepHtml = '';
+        if(resepList.length){
+          let isWarn = !isKosong && s <= 0;
+          let lbl = isWarn
+            ? TT('stok_resep_terdampak_lbl', 'Menu resep kurang bahan ini')
+            : TT('stok_dipakai_resep_lbl', 'Dipakai menu resep');
+          let chips = resepList.map(rm => {
+            let rmRow = (Array.isArray(stokRuangRows) ? stokRuangRows.find(x => x.id === rm.id) : null) || rm;
+            let rmHabis = Number(rmRow.ditandai_habis) === 1 || rmRow.ditandai_habis === true;
+            return `<span class="stok-resep-chip${isWarn ? ' is-warn' : ''}">
+              <span><b>${esc(rm.nama)}</b>${rmHabis ? ` <span class="tag batal" style="font-size:10px">${esc(TT('menu_ditandai_habis', 'Ditandai habis'))}</span>` : ''}</span>
+              <button type="button" class="btn-ghost stok-resep-chip-btn" onclick="bukaSheetRincianMenu('${esc(rm.id)}')">${esc(TT('tombol_rincian', 'Rincian'))}</button>
+              <button type="button" class="btn-ghost stok-resep-chip-btn" onclick="bukaModalTukarCara('${esc(rm.id)}')">${esc(TT('tukar_cara_stok', 'Tukar cara'))}</button>
+              <button type="button" class="${rmHabis ? 'btn-primary' : 'btn-danger'} stok-resep-chip-btn" onclick="toggleMenuHabisBos('${esc(rm.id)}',${rmHabis ? 'false' : 'true'},this)">${esc(rmHabis ? TT('buka_lagi', 'Buka lagi') : TT('tandai_habis', 'Tandai habis'))}</button>
+            </span>`;
+          }).join('');
+          resepHtml = `<div class="stok-resep-used">
+            <small class="stok-resep-used-lbl${isWarn ? ' is-warn' : ''}">${esc(lbl)}:</small>
+            <div class="stok-resep-chip-list">${chips}</div>
+          </div>`;
+        }
+        let isOpen = stokBahanRiwayatOpenId === b.id;
+        let histHtml = '';
+        if(isOpen){
+          let cached = stokBahanRiwayatCache[b.id];
+          histHtml = `<div class="stok-riwayat-inline" id="stokBahanHist_${esc(b.id)}">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+              <small style="font-weight:700">${esc(TT('riwayat_bahan_stok', 'Riwayat Bahan'))}: ${esc(b.nama)}</small>
+              <button type="button" class="btn-ghost bos-btn-28" style="padding:2px 8px;font-size:11.5px" onclick="toggleRiwayatBahanStok('${esc(b.id)}')">${esc(TT('tutup', 'Tutup'))}</button>
+            </div>
+            ${cached === undefined ? '<p class="muted" style="margin:4px 0">' + esc(TT('loading', 'Memuat...')) + '</p>' : renderRiwayatStokLipatWrapHtml({
+              id: b.id,
+              rows: cached,
+              query: stokBahanRiwayatQuery[b.id] || '',
+              expanded: stokBahanRiwayatExpanded[b.id],
+              sertakanNamaMenu: true,
+              sembunyiNamaBahan: true,
+              wrapPrefix: 'wrapBahanHist',
+              barPrefix: 'barBahanHist',
+              inPrefix: 'inBahanHist',
+              metaPrefix: 'metaBahanHist',
+              listPrefix: 'listBahanHist',
+              aksiPrefix: 'aksiBahanHist',
+              btnPrefix: 'btnBahanHist',
+              placeholder: TT('cari_riwayat_bahan_stok_ph', 'Cari menu, jenis, atau sebab...'),
+              onInputFn: 'cariRiwayatBahanStok',
+              onToggleFn: 'toggleLipatRiwayatBahanStok',
+            })}
+          </div>`;
+        }
+        return `<div class="stok-menu-row">
+          <div class="stok-menu-main">
+            <div class="stok-menu-info">
+              <button type="button" class="stok-menu-toggle" onclick="toggleRiwayatBahanStok('${esc(b.id)}')" title="${esc(TT('lihat_riwayat', 'Riwayat'))}">
+                <span>${esc(b.nama)}</span>
+                ${badge}
+                <small class="muted" style="font-weight:600">${isOpen ? '▴' : '▾'} ${esc(TT('lihat_riwayat', 'Riwayat'))}</small>
+              </button>
+              <div class="stok-qty-wrap">
+                ${isKosong
+                  ? `<span class="stok-bahan-kosong-pill">${esc(TT('bahan_stok_modal_saja', 'Modal saja'))}</span>${sat ? ` <small class="muted">(${esc(sat)})</small>` : ''}`
+                  : `<b class="stok-qty-big ${cls}">${esc(formatAngkaStok(s))}</b>${sat ? ` <small class="muted">${esc(sat)}</small>` : ''}`}
+                ${hargaHtml}
+              </div>
+              ${resepHtml}
+            </div>
+            <div class="aksi">
+              <button type="button" class="btn-primary" onclick="bukaSheetTambahBahan('${esc(b.id)}')">${esc(TT('catat_pembelian_btn', 'Catat Pembelian'))}</button>
+              <button type="button" class="btn-ghost" onclick="bukaSheetKurangBahan('${esc(b.id)}')"${isKosong ? ` disabled title="${esc(TT('bahan_kurang_stok_kosong', 'Stok bahan belum diisi; tidak bisa dikurangi.'))}"` : ''}>${esc(TT('tombol_kurang_bahan', 'Kurang Bahan'))}</button>
+              <button type="button" class="btn-ghost" onclick="ubahHargaBahanBos('${esc(b.id)}', this)">${esc(TT('tombol_harga_bahan', 'Harga'))}</button>
+              <button type="button" class="btn-ghost" onclick="bukaSheetAturBahan('${esc(b.id)}')">${esc(TT('betulkan_stok', 'Betulkan'))}</button>
+              <button type="button" class="btn-danger" onclick="hapusBahanStok('${esc(b.id)}', this)">${esc(TT('hapus', 'Hapus'))}</button>
+            </div>
+          </div>
+          ${histHtml}
+        </div>`;
+      }).join('');
+    }
+  }
+  if(tanpaBahanEl){
+    let resepTanpa = (Array.isArray(stokRuangRows) ? stokRuangRows : []).filter(m => m && m.cara_stok === 'resep' && !m.dari_bahan);
+    tanpaBahanEl.classList.toggle('hidden', !resepTanpa.length);
+    if(!resepTanpa.length){
+      tanpaBahanEl.innerHTML = '';
+    }else{
+      tanpaBahanEl.innerHTML = `<small class="stok-resep-used-lbl is-warn">${esc(TT('stok_resep_tanpa_bahan_lbl', 'Menu resep belum punya bahan'))}:</small>
+        <div class="stok-resep-chip-list" style="margin-top:6px">${resepTanpa.map(rm => {
+          let rmHabis = Number(rm.ditandai_habis) === 1 || rm.ditandai_habis === true;
+          return `<span class="stok-resep-chip is-warn">
+            <span><b>${esc(rm.nama)}</b>${rmHabis ? ` <span class="tag batal" style="font-size:10px">${esc(TT('menu_ditandai_habis', 'Ditandai habis'))}</span>` : ''}</span>
+            <button type="button" class="btn-ghost stok-resep-chip-btn" onclick="bukaSheetRincianMenu('${esc(rm.id)}')">${esc(TT('tombol_rincian', 'Rincian'))}</button>
+            <button type="button" class="btn-ghost stok-resep-chip-btn" onclick="bukaModalTukarCara('${esc(rm.id)}')">${esc(TT('tukar_cara_stok', 'Tukar cara'))}</button>
+            <button type="button" class="${rmHabis ? 'btn-primary' : 'btn-danger'} stok-resep-chip-btn" onclick="toggleMenuHabisBos('${esc(rm.id)}',${rmHabis ? 'false' : 'true'},this)">${esc(rmHabis ? TT('buka_lagi', 'Buka lagi') : TT('tandai_habis', 'Tandai habis'))}</button>
+          </span>`;
+        }).join('')}</div>`;
+    }
+  }
 }
 async function muatRuangStok(){
   if(!KODE) return;
@@ -716,7 +975,7 @@ function bukaSheetTambahStok(menuId){
   let curStok = Number(m.stok) || 0;
   stokSheetState = { target: 'menu', mode: 'tambah', id: m.id, menuId: m.id };
   let titleEl = document.getElementById('stokSheetTitle');
-  if(titleEl) titleEl.textContent = TT('panel_tambah_stok', 'Tambah Stok');
+  if(titleEl) titleEl.textContent = TT('masak_lagi_panel', 'Masak Lagi');
   let subEl = document.getElementById('stokSheetSub');
   if(subEl) subEl.textContent = nama + ' • ' + TT('stok_sekarang', 'Stok sekarang') + ': ' + curStok + ' ' + TT('stok_porsi', 'porsi');
   let wT = document.getElementById('stokSheetTambahWrap'); if(wT) wT.classList.remove('hidden');
@@ -762,7 +1021,7 @@ function bukaSheetTambahBahan(bahanId){
   let curStok = isKosong ? null : (Number(b.stok) || 0);
   stokSheetState = { target: 'bahan', mode: 'tambah', id: b.id, menuId: '' };
   let titleEl = document.getElementById('stokSheetTitle');
-  if(titleEl) titleEl.textContent = TT('panel_tambah_bahan', 'Tambah Bahan');
+  if(titleEl) titleEl.textContent = TT('catat_pembelian_panel', 'Catat Pembelian');
   let subEl = document.getElementById('stokSheetSub');
   let stokNowLbl = isKosong ? TT('bahan_stok_modal_saja', 'Modal saja') : (formatAngkaStok(curStok) + (sat ? ' ' + sat : ''));
   if(subEl) subEl.textContent = b.nama + ' • ' + TT('stok_sekarang', 'Stok sekarang') + ': ' + stokNowLbl;
@@ -771,13 +1030,13 @@ function bukaSheetTambahBahan(bahanId){
   let wH = document.getElementById('stokSheetHargaBeliWrap'); if(wH) wH.classList.remove('hidden');
   let lblHb = document.getElementById('lblTambahHargaBeli');
   if(lblHb){
-    let satLbl = sat ? labelSatuanLayar(sat) : 'satuan';
-    lblHb.textContent = 'Harga beli per ' + satLbl + ' (opsional, untuk hitung modal resep)';
+    let satLbl = sat ? labelSatuanLayar(sat) : TT('satuan_umum', 'satuan');
+    lblHb.textContent = TT('bahan_harga_beli_per_hint', 'Harga beli per {s} (opsional, untuk hitung modal resep)').replace('{s}', satLbl);
   }
   let hbInp = document.getElementById('inTambahHargaBeli');
   if(hbInp){
     hbInp.value = '';
-    hbInp.placeholder = (b.harga_beli !== null && b.harga_beli !== undefined && b.harga_beli !== '') ? formatAngkaStok(b.harga_beli) + (sat ? ' / ' + labelSatuanLayar(sat) : '') : ('0' + (sat ? ' / ' + labelSatuanLayar(sat) : ' / satuan'));
+    hbInp.placeholder = (b.harga_beli !== null && b.harga_beli !== undefined && b.harga_beli !== '') ? formatAngkaStok(b.harga_beli) + (sat ? ' / ' + labelSatuanLayar(sat) : '') : ('0' + (sat ? ' / ' + labelSatuanLayar(sat) : ' / ' + TT('satuan_umum', 'satuan')));
   }
   setQuickButtonsStok([100, 500, 1000]);
   let jInp = document.getElementById('inTambahJumlahStok');
@@ -1873,6 +2132,9 @@ if(typeof window !== 'undefined'){
   window.pilihSemakSisa = pilihSemakSisa;
   window.ubahStokSemakSisa = ubahStokSemakSisa;
   window.betulkanMinusDariSemak = betulkanMinusDariSemak;
+  window.pilihTabStokBos = pilihTabStokBos;
+  window.hitungMasalahStokBos = hitungMasalahStokBos;
+  window.renderPerluTindakanStok = renderPerluTindakanStok;
   window.lewatiSemakPagi = lewatiSemakPagi;
   window.selesaiSemakPagi = selesaiSemakPagi;
 }

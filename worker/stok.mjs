@@ -4,7 +4,7 @@ import { d1All, d1First } from './d1.mjs';
 import { getActorFromAuth } from './auth.mjs';
 
 const SATUAN_BAHAN_LIST = ['gram', 'kilo', 'ml', 'liter', 'pcs', 'potong', 'biji'];
-const ALASAN_KURANG_BAHAN_LIST = ['rusak', 'tumpah', 'makan staf', 'lain-lain'];
+const ALASAN_KURANG_BAHAN_LIST = ['rusak', 'tumpah', 'makan staf', 'basi', 'lain-lain'];
 function normalisasiAlasanKurangBahan(v) {
   const s = String(v ?? '').trim().toLowerCase();
   if (ALASAN_KURANG_BAHAN_LIST.includes(s)) return s;

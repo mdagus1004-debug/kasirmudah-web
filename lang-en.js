@@ -1478,7 +1478,27 @@
       varian_nama_dobel:'Variant names must be unique.',
       tukar_cara_akibat_ke_resep:'Old portion stock is not carried over. Fill in the recipe below before saving.',
       tukar_cara_akibat_ke_porsi:'The old recipe will be deleted after saving. Enter portion stock below.',
-      tukar_cara_akibat_ke_tidak:'Stock and recipe will no longer be used. Menu is always orderable.'
+      tukar_cara_akibat_ke_tidak:'Stock and recipe will no longer be used. Menu is always orderable.',
+      alasan_basi:'Spoiled',
+      stok_perlu_tindakan:'Needs Action',
+      stok_semua_aman:'All clear — no stock items need attention.',
+      stok_tab_porsi:'Ready Portions',
+      stok_tab_bahan:'Ingredients',
+      stok_tidak_hitung_judul:'Untracked Menus',
+      stok_tidak_hitung_desc:'These menus do not track stock and are always orderable unless manually marked sold out.',
+      stok_porsi_kosong:'No portion-tracked menus yet.',
+      masak_lagi_btn:'Cook More',
+      masak_lagi_panel:'Cook More',
+      catat_pembelian_btn:'Record Purchase',
+      catat_pembelian_panel:'Record Purchase',
+      stok_bahan_minus_desc:'Negative stock',
+      stok_habis_nol_desc:'Out of stock',
+      stok_dipakai_resep_lbl:'Used by recipe menus',
+      stok_resep_terdampak_lbl:'Recipe menus short on this',
+      stok_resep_tanpa_bahan_lbl:'Recipe menus with no ingredients yet',
+      satuan_umum:'unit',
+      bahan_harga_beli_per_hint:'Purchase price per {s} (optional, for recipe cost)',
+      tombol_kelola_menu:'Manage Menu'
   };
   if(typeof window !== "undefined" && typeof window.registerBahasa === "function"){
     window.registerBahasa("en", DATA);

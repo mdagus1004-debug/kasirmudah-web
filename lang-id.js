@@ -1478,7 +1478,27 @@
       varian_nama_dobel:'Nama varian tidak boleh sama.',
       tukar_cara_akibat_ke_resep:'Stok porsi lama tidak dibawa ke mode bahan. Isi resep di bawah sebelum menyimpan.',
       tukar_cara_akibat_ke_porsi:'Rincian resep lama akan dihapus setelah Anda menyimpan. Isi stok porsi di bawah.',
-      tukar_cara_akibat_ke_tidak:'Stok dan resep tidak lagi dipakai untuk menu ini. Menu selalu bisa dipesan.'
+      tukar_cara_akibat_ke_tidak:'Stok dan resep tidak lagi dipakai untuk menu ini. Menu selalu bisa dipesan.',
+      alasan_basi:'Basi',
+      stok_perlu_tindakan:'Perlu Tindakan',
+      stok_semua_aman:'Semua aman — tidak ada stok yang perlu ditindaklanjuti.',
+      stok_tab_porsi:'Porsi Siap',
+      stok_tab_bahan:'Bahan',
+      stok_tidak_hitung_judul:'Menu Tidak Dihitung',
+      stok_tidak_hitung_desc:'Menu ini tidak memakai hitungan stok dan selalu bisa dipesan kecuali ditandai habis manual.',
+      stok_porsi_kosong:'Belum ada menu kira porsi.',
+      masak_lagi_btn:'Masak Lagi',
+      masak_lagi_panel:'Masak Lagi',
+      catat_pembelian_btn:'Catat Pembelian',
+      catat_pembelian_panel:'Catat Pembelian',
+      stok_bahan_minus_desc:'Stok minus',
+      stok_habis_nol_desc:'Stok habis',
+      stok_dipakai_resep_lbl:'Dipakai menu resep',
+      stok_resep_terdampak_lbl:'Menu resep kurang bahan ini',
+      stok_resep_tanpa_bahan_lbl:'Menu resep belum punya bahan',
+      satuan_umum:'satuan',
+      bahan_harga_beli_per_hint:'Harga beli per {s} (opsional, untuk hitung modal resep)',
+      tombol_kelola_menu:'Kelola Menu'
   };
   if(typeof window !== "undefined" && typeof window.registerBahasa === "function"){
     window.registerBahasa("id", DATA);
