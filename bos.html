@@ -183,7 +183,20 @@
               <option value="RM 59">Business</option>
               <option value="RM 99">Pro</option>
             </select>
+            <label for="inCabangNegara" style="display:block;margin-top:8px;font-size:12.5px">Negara Cabang</label>
+            <select id="inCabangNegara" style="margin-top:4px" onchange="renderCabangNegaraInfoBos()">
+              <option value="">Ikut warung induk</option>
+              <option value="MY">Malaysia (MY)</option>
+              <option value="ID">Indonesia (ID)</option>
+            </select>
             <p class="muted" id="cabangNegaraInfo" style="margin:8px 0 0;font-size:12.5px">-</p>
+            <div id="cabangLintasNegaraWarn" class="hidden" style="margin-top:8px;padding:8px 10px;border:1px solid #d97706;border-left:4px solid #d97706;border-radius:6px;background:var(--warning-soft,#fffbeb);font-size:12.5px">
+              <p id="cabangLintasNegaraWarnText" style="margin:0 0 6px;font-weight:600">Peringatan: Negara cabang berbeda dari induk. Harga dan modal menu induk disalin apa adanya dan belum dikonversi mata uang. Cek ulang semua harga sebelum simpan.</p>
+              <label style="display:flex;align-items:flex-start;gap:6px;cursor:pointer;font-weight:400;margin:0">
+                <input type="checkbox" id="chkKonfirmasiLintasNegara" style="width:auto;margin-top:2px">
+                <span>Saya sudah mengerti dan akan mengecek ulang harga serta modal menu cabang.</span>
+              </label>
+            </div>
             <button class="btn-primary" style="width:100%;margin-top:8px" onclick="bikinCabangBaru(this)" id="btnSimpanCabang" data-i18n="cabang_simpan">Buat Cabang</button>
             <p class="muted" id="cabangInfo" style="margin:6px 0 0"></p>
           </div>

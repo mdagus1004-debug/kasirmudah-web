@@ -1571,6 +1571,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const oleh = String(body?.oleh || body?.admin || 'Admin').trim().slice(0, 80) || 'Admin';
         const result = await adminCorrectShopNegara(env, { kode, negara, alasan, oleh });
         if (!result.ok) return json(result, result.status || 400);
+        invalidateShopLicenseCache(env, kode);
         broadcastToKedai(env, ctx, kode, 'setting_changed', { keyPrefix: 'negara' }, ALL_SHOP_ROLES);
         broadcastToKedai(env, ctx, kode, 'setting_changed', { keyPrefix: 'mata_uang' }, ALL_SHOP_ROLES);
         broadcastToKedai(env, ctx, kode, 'setting_changed', { keyPrefix: 'tz' }, ALL_SHOP_ROLES);
@@ -2349,6 +2350,21 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         ]);
 
         const negaraCabang = explicitNegaraCabang || parentNegaraInfo.negara || DEFAULT_SHOP_NEGARA;
+        const negaraInduk = String(parentNegaraInfo.negara || DEFAULT_SHOP_NEGARA).trim().toUpperCase();
+        const lintasNegara = Boolean(negaraCabang !== negaraInduk);
+        const peringatanLintasNegara = 'Negara cabang (' + negaraCabang + ') berbeda dari induk (' + negaraInduk + '). Harga dan modal menu induk disalin apa adanya dan belum dikonversi mata uang — wajib cek ulang semua harga sebelum simpan/dipakai.';
+        const konfirmasiLintasNegara = body?.konfirmasi_lintas_negara === true || body?.konfirmasi_harga_cabang === true;
+        if (lintasNegara && !konfirmasiLintasNegara) {
+          return json({
+            ok: false,
+            code: 'CABANG_LINTAS_NEGARA_PERLU_KONFIRMASI',
+            lintas_negara: true,
+            negara_induk: negaraInduk,
+            negara_cabang: negaraCabang,
+            peringatan: peringatanLintasNegara,
+            error: peringatanLintasNegara,
+          }, 400);
+        }
         const cabangOverrides = {};
         let pajakDisalin = false;
         if (!explicitNegaraCabang) {
@@ -2420,6 +2436,9 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           ok: true,
           cabang: sanitizeLicense(created),
           negara: negaraCabang,
+          negara_induk: negaraInduk,
+          lintas_negara: lintasNegara,
+          ...(lintasNegara ? { peringatan_harga: peringatanLintasNegara } : {}),
           harga_bulanan: hargaBulanan,
           harga_tahunan: hargaTahunan,
           disalin: {

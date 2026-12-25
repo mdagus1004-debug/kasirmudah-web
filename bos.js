@@ -3602,10 +3602,31 @@ let cabangRowsBos = [];
 let emailBosCabangDefault = '';
 function renderCabangNegaraInfoBos(){
   let el = document.getElementById('cabangNegaraInfo');
-  if(!el) return;
+  let sel = document.getElementById('inCabangNegara');
+  let warnBox = document.getElementById('cabangLintasNegaraWarn');
+  let warnText = document.getElementById('cabangLintasNegaraWarnText');
+  let chk = document.getElementById('chkKonfirmasiLintasNegara');
   let cfg = _getNegaraConfigBos();
+  let indukKode = cfg ? String(cfg.kode || '').toUpperCase() : '';
   let nama = cfg ? cfg.nama : '';
-  el.textContent = TT('cabang_negara_prefix','Negara:') + ' ' + nama + ', ' + TT('cabang_negara_ikut_induk','mengikuti warung induk');
+  let pilihKode = sel ? String(sel.value || '').trim().toUpperCase() : '';
+  let lintas = Boolean(pilihKode && indukKode && pilihKode !== indukKode);
+  if(el){
+    if(lintas){
+      el.textContent = TT('cabang_negara_prefix','Negara:') + ' ' + pilihKode + ' (berbeda dari induk ' + indukKode + ')';
+    }else{
+      el.textContent = TT('cabang_negara_prefix','Negara:') + ' ' + nama + ', ' + TT('cabang_negara_ikut_induk','mengikuti warung induk');
+    }
+  }
+  if(warnBox && warnBox.classList){
+    let wasHidden = warnBox.classList.contains('hidden');
+    warnBox.classList.toggle('hidden', !lintas);
+    if(!lintas && chk) chk.checked = false;
+    else if(lintas && wasHidden && chk) chk.checked = false;
+  }
+  if(warnText && lintas){
+    warnText.textContent = 'Peringatan: Negara cabang (' + pilihKode + ') berbeda dari induk (' + indukKode + '). Harga dan modal menu induk disalin apa adanya dan belum dikonversi mata uang. Cek ulang semua harga sebelum simpan.';
+  }
 }
 function toggleFormCabang(){
   let box = document.getElementById('formCabangBaru');
@@ -3773,15 +3794,32 @@ async function bikinCabangBaru(btnEl){
   let nmEl = document.getElementById('inCabangNama');
   let emEl = document.getElementById('inCabangEmail');
   let tierEl = document.getElementById('inCabangTier');
+  let negEl = document.getElementById('inCabangNegara');
+  let chkLintasEl = document.getElementById('chkKonfirmasiLintasNegara');
   let infoEl = document.getElementById('cabangInfo');
   let nama = (nmEl ? nmEl.value : '').trim();
   let email = (emEl ? emEl.value : '').trim().toLowerCase() || emailBosCabangDefault;
   let tier = (tierEl && tierEl.value) ? String(tierEl.value).trim() : 'RM 29';
+  let negaraCabang = (negEl && negEl.value) ? String(negEl.value).trim().toUpperCase() : '';
+  let cfgInduk = _getNegaraConfigBos();
+  let indukKode = cfgInduk ? String(cfgInduk.kode || '').toUpperCase() : '';
+  let lintasNegara = Boolean(negaraCabang && indukKode && negaraCabang !== indukKode);
+  let konfirmasiLintas = Boolean(chkLintasEl && chkLintasEl.checked);
   if(!nama){ alert(TT('cabang_isi_nama_dulu','Isi nama cabang dulu.')); if(nmEl && typeof nmEl.focus === 'function') nmEl.focus(); return; }
   if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){ alert(TT('cabang_email_tidak_valid','Email bos cabang tidak valid.')); if(emEl && typeof emEl.focus === 'function') emEl.focus(); return; }
+  if(lintasNegara && !konfirmasiLintas){
+    let msgWarn = 'Negara cabang (' + negaraCabang + ') berbeda dari induk (' + indukKode + '). Harga dan modal menu induk disalin apa adanya dan belum dikonversi mata uang. Centang konfirmasi dan cek ulang harga sebelum simpan.';
+    if(infoEl) infoEl.textContent = msgWarn;
+    alert(msgWarn);
+    if(chkLintasEl && typeof chkLintasEl.focus === 'function') chkLintasEl.focus();
+    return;
+  }
   setBtnBusy(btn, true, TT('loading','Memuat...'));
   try{
-    let r = await apiPost('/api/cabang/buat', { kode_warung: KODE, nama_cabang: nama, email_bos: email, tier: tier });
+    let payloadCabang = { kode_warung: KODE, nama_cabang: nama, email_bos: email, tier: tier };
+    if(negaraCabang) payloadCabang.negara = negaraCabang;
+    if(lintasNegara) payloadCabang.konfirmasi_lintas_negara = true;
+    let r = await apiPost('/api/cabang/buat', payloadCabang);
     let cb = r && r.cabang ? r.cabang : {};
     let ds = r && r.disalin ? r.disalin : {};
     let tierLabel = (typeof window.formatTierLabelAdmin === 'function') ? window.formatTierLabelAdmin(cb.tier || tier, KODE) : (cb.tier || tier);
@@ -3791,11 +3829,14 @@ async function bikinCabangBaru(btnEl){
       if(_hCb && _hCb !== '-') hargaInfo = ' • ' + _hCb + '/bln';
     }
     let msg = TT('cabang_ok','Cabang berhasil dibuat:') + ' ' + (cb.kode_warung || '') + ' [' + tierLabel + hargaInfo + '] (' + (ds.menus || 0) + ' menu, ' + (ds.dapurs || 0) + ' dapur, ' + (ds.mejas || 0) + ' meja)';
+    if(r && r.peringatan_harga) msg += ' — ' + r.peringatan_harga;
     if(infoEl) infoEl.textContent = msg;
     if(nmEl) nmEl.value = '';
+    if(negEl) negEl.value = '';
+    if(chkLintasEl) chkLintasEl.checked = false;
     await tulisLog('BIKIN_CABANG', (cb.nama_warung || nama) + ' (' + (cb.kode_warung || '') + ') ' + tierLabel + ' -> ' + email, '', '');
     await loadCabangBos();
-    tampilFeedbackBos('success', msg);
+    tampilFeedbackBos(r && r.peringatan_harga ? 'warning' : 'success', msg);
     alert(msg);
   }catch(e){
     tanganiErrorBos(e, TT('cabang_gagal_bikin','Gagal bikin cabang'), btn);

@@ -1348,7 +1348,7 @@ async function processGatewayWebhook(env, ctx, { payload, headers, paymentRef, h
     return { ok: false, status: 401, error: 'Konfigurasi gateway kedai tidak ditemukan.' };
   }
   const txProv = String(tx.provider || '').toLowerCase();
-  const txNegara = String(gwRow.negara || (await getShopNegara(env, tx.kedai)).negara || '').trim().toUpperCase();
+  const txNegara = String(((await getShopNegara(env, tx.kedai)) || {}).negara || '').trim().toUpperCase();
   if (!isGatewayProviderAllowedForNegara(txProv, txNegara)) {
     return { ok: false, status: 401, error: 'Provider webhook tidak sesuai dengan negara kedai.' };
   }

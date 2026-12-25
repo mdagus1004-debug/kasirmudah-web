@@ -548,6 +548,24 @@ async function getShopNegara(env, kode) {
     };
   }
   try {
+    const licRow = await d1First(env, 'licenses', 'SELECT negara FROM licenses WHERE kode_warung = ? LIMIT 1', [cleanKode]);
+    const licNorm = normalizeNegaraKode(licRow && licRow.negara);
+    if (licNorm && NEGARA_PRESETS[licNorm]) {
+      const preset = NEGARA_PRESETS[licNorm];
+      return {
+        kedai: cleanKode,
+        negara: preset.kode,
+        nama_negara: preset.nama,
+        kode_hp: preset.kode_hp,
+        kode_hp_label: preset.kode_hp_label,
+        preset,
+        inferred: false,
+        inferred_from: 'license',
+      };
+    }
+  } catch (_) {}
+
+  try {
     const row = await d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', ['negara_' + cleanKode]);
     if (row && row.value) {
       const parsed = JSON.parse(String(row.value));
@@ -814,7 +832,7 @@ async function adminCorrectShopNegara(env, { kode, negara, alasan, oleh = 'ADMIN
   if (!cleanAlasan) return { ok: false, status: 400, error: 'Alasan pembetulan negara wajib diisi.' };
   if (!env || !env.DB) return { ok: false, status: 503, error: 'Database D1 (DB) belum di-bind di environment server.' };
 
-  const lic = await d1First(env, 'licenses', 'SELECT id, kode_warung FROM licenses WHERE kode_warung = ? LIMIT 1', [cleanKode]);
+  const lic = await d1First(env, 'licenses', 'SELECT id, kode_warung, negara, mata_uang FROM licenses WHERE kode_warung = ? LIMIT 1', [cleanKode]);
   if (!lic) return { ok: false, status: 404, error: 'Warung tidak ditemukan: ' + cleanKode };
 
   const fin = await findShopFinancialData(env, cleanKode);
@@ -834,6 +852,33 @@ async function adminCorrectShopNegara(env, { kode, negara, alasan, oleh = 'ADMIN
   if (!res.ok) return res;
 
   const now = new Date().toISOString();
+  const presetBaru = getNegaraPreset(norm);
+  const mataUangLama = String(lic.mata_uang || '').trim().toUpperCase();
+  const mataUangBaru = presetBaru.currency;
+  await d1Run(
+    env,
+    'UPDATE licenses SET negara = ?, mata_uang = ?, updated_at = ? WHERE id = ?',
+    [norm, mataUangBaru, now, lic.id]
+  );
+
+  // Pastikan payment_gateway_config.negara selalu ikut sinkron (update jika ada, insert default nonaktif jika belum ada).
+  const existingGw = await d1First(env, 'payment_gateway_config', 'SELECT id, negara, provider, aktif FROM payment_gateway_config WHERE kedai = ? LIMIT 1', [cleanKode]);
+  if (existingGw && existingGw.id) {
+    if (String(existingGw.negara || '').trim().toUpperCase() !== norm) {
+      await d1Run(
+        env,
+        'UPDATE payment_gateway_config SET negara = ?, updated_at = ? WHERE id = ?',
+        [norm, now, existingGw.id]
+      );
+    }
+  } else {
+    await d1Run(
+      env,
+      'INSERT INTO payment_gateway_config (id, kedai, negara, aktif, provider, mode, api_key_enc, webhook_secret_enc, extra_json_enc, updated_at) VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?)',
+      [makeRowIdSafe(), cleanKode, norm, presetBaru.gateway_provider, 'sandbox', '', '', '', now]
+    );
+  }
+
   const logId = makeRowIdSafe();
   const detailObj = {
     siapa: cleanOleh,
@@ -841,6 +886,8 @@ async function adminCorrectShopNegara(env, { kode, negara, alasan, oleh = 'ADMIN
     warung: cleanKode,
     negara_lama: prevNegaraInfo.negara,
     negara_baru: norm,
+    mata_uang_lama: mataUangLama,
+    mata_uang_baru: mataUangBaru,
     alasan: cleanAlasan,
     applied: res.applied,
   };
@@ -854,6 +901,8 @@ async function adminCorrectShopNegara(env, { kode, negara, alasan, oleh = 'ADMIN
     ...res,
     negara_lama: prevNegaraInfo.negara,
     negara_baru: norm,
+    mata_uang_lama: mataUangLama,
+    mata_uang_baru: mataUangBaru,
     oleh: cleanOleh,
     alasan: cleanAlasan,
     waktu: now,
