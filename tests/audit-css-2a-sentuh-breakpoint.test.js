@@ -71,8 +71,8 @@ test('3. Breakpoint: tidak ada lagi max-width:720px atau max-width:1180px di sty
   assert.equal(count719, 19, `Harus ada 19 blok @media(max-width:719px) (12 lama + 7 migrasi), aktual ${count719}`);
 });
 
-test('4. Versi cache sw.js naik ke kasirmudah-v63 & batas cakupan terjaga', () => {
-  assert.ok(read('sw.js').includes("const CACHE = 'kasirmudah-v63';"), 'sw.js wajib kasirmudah-v63');
+test('4. Versi cache sw.js naik ke kasirmudah-v64 & batas cakupan terjaga', () => {
+  assert.ok(read('sw.js').includes("const CACHE = 'kasirmudah-v64';"), 'sw.js wajib kasirmudah-v64');
   assert.ok(!read('admin_perpanjang.html').includes('bos-btn-36'), 'admin_perpanjang.html tidak boleh disentuh');
   assert.ok(read('server.js').includes('express'), 'server.js tetap utuh');
 });

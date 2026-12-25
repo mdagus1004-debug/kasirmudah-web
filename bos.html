@@ -126,7 +126,7 @@
         <div class="card no-print" id="dashboardHutangCard" style="margin-top:10px;padding:12px 14px">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
             <div style="min-width:0;flex:1">
-              <div style="font-size:13px;font-weight:700" data-i18n="htg_dash_judul">Hutang Supplier</div>
+              <div style="font-size:13px;font-weight:700" data-i18n="htg_dash_judul">Hutang Pemasok</div>
               <div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:6px;font-size:12.5px">
                 <span><span class="muted" data-i18n="htg_total_lbl">Total Hutang</span>: <b id="dashHtgTotal" class="mono">0</b></span>
                 <span><span class="muted" data-i18n="htg_minggu_ini_lbl">Jatuh Tempo Minggu Ini</span>: <b id="dashHtgMingguIni" class="mono">0</b></span>
@@ -143,14 +143,14 @@
             <span class="muted" style="font-size:12px">▾</span>
           </summary>
           <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
-            <p class="muted" style="margin:0" data-i18n="panduan_sub">5 langkah menuju order pertama</p>
+            <p class="muted" style="margin:0" data-i18n="panduan_sub">5 langkah menuju pesanan pertama</p>
             <button class="btn-ghost bos-btn-34" style="padding:4px 10px;font-size:12px" onclick="tutupPanduanSetup()" data-i18n="panduan_tutup">Tutup panduan</button>
           </div>
           <div id="listPanduanSetup" style="display:flex;flex-direction:column;gap:8px;margin-top:10px"></div>
           <div class="row" style="gap:8px;margin-top:12px;flex-wrap:wrap;align-items:center">
             <button type="button" class="btn-link-subtle" id="btnPasangContohDash" onclick="pasangMenuContoh(this)" data-i18n="menu_contoh_pasang">Pasang Menu Contoh</button>
             <button type="button" class="btn-link-subtle hidden" id="btnHapusContohDash" onclick="hapusMenuContoh(this)" data-i18n="menu_contoh_hapus">Hapus Menu Contoh</button>
-            <button class="btn-ghost" id="btnMejaCepat" onclick="buatMejaCepat(this)" data-i18n="panduan_btn_meja_cepat">Bikin Meja 1-5</button>
+            <button class="btn-ghost" id="btnMejaCepat" onclick="buatMejaCepat(this)" data-i18n="panduan_btn_meja_cepat">Buat Meja 1-5</button>
           </div>
         </details>
 
@@ -166,13 +166,13 @@
             <h2 style="margin:0" data-i18n="cabang_judul">Cabang</h2>
             <div style="display:flex;gap:6px;flex-wrap:wrap">
               <button type="button" class="btn-ghost bos-btn-34" style="padding:6px 12px;font-size:12.5px" onclick="bukaModalSinkronMenu()" id="btnSinkronMenuCabang" data-i18n="cabang_btn_sinkron_menu">Samakan menu ke cabang lain</button>
-              <button class="btn-primary bos-btn-34" style="padding:6px 12px;font-size:12.5px" onclick="toggleFormCabang()" id="btnToggleCabang" data-i18n="cabang_btn_bikin">Bikin Cabang Baru</button>
+              <button class="btn-primary bos-btn-34" style="padding:6px 12px;font-size:12.5px" onclick="toggleFormCabang()" id="btnToggleCabang" data-i18n="cabang_btn_bikin">Buat Cabang Baru</button>
             </div>
           </div>
           <div id="listCabangBos" style="display:flex;flex-direction:column;gap:6px;margin-top:10px"></div>
           <div id="ringkasanGabunganCabang" class="hidden" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--line-soft)"></div>
           <div id="formCabangBaru" class="hidden" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--line-soft)">
-            <p class="muted" style="margin:0 0 8px;font-size:12.5px" data-i18n="cabang_info_salin">Menyalin menu, dapur, pengaturan pajak &amp; Meja 1-5 (tanpa staf, PIN, order, stok).</p>
+            <p class="muted" style="margin:0 0 8px;font-size:12.5px" data-i18n="cabang_info_salin">Menyalin menu, dapur, pengaturan pajak &amp; Meja 1-5 (tanpa staf, PIN, pesanan, stok).</p>
             <div class="bos-grid" style="gap:8px">
               <input id="inCabangNama" data-i18n-ph="cabang_nama_ph" placeholder="Nama cabang">
               <input id="inCabangEmail" type="email" data-i18n-ph="cabang_email_ph" placeholder="Email bos cabang">
@@ -280,12 +280,12 @@
             <div class="row no-print" style="margin-top:8px"><button class="btn-ghost" onclick="window.print()" id="btnPrint" data-i18n="print">Print</button><button class="btn-ghost" onclick="salinLaporan()" id="btnSalin" data-i18n="salin">Salin</button></div>
             <div class="no-print" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--line-soft)">
               <div class="row" style="gap:8px">
-                <button class="btn-ghost" onclick="exportCsvHarian()" id="btnCsvHarian" data-i18n="export_csv_harian">Export CSV Tanggal</button>
-                <button class="btn-ghost" onclick="exportCsvRentang()" id="btnCsvRentang" data-i18n="export_csv_rentang">Export CSV Rentang</button>
+                <button class="btn-ghost" onclick="exportCsvHarian()" id="btnCsvHarian" data-i18n="export_csv_harian">Ekspor CSV Tanggal</button>
+                <button class="btn-ghost" onclick="exportCsvRentang()" id="btnCsvRentang" data-i18n="export_csv_rentang">Ekspor CSV Rentang</button>
               </div>
               <div class="row" style="gap:8px;margin-top:8px">
                 <input type="month" id="csvBulanPilih" style="flex:1">
-                <button class="btn-ghost" onclick="exportCsvBulanan()" id="btnCsvBulanan" data-i18n="export_csv_bulanan">Export CSV Bulanan</button>
+                <button class="btn-ghost" onclick="exportCsvBulanan()" id="btnCsvBulanan" data-i18n="export_csv_bulanan">Ekspor CSV Bulanan</button>
               </div>
             </div>
             <p class="muted" id="salinInfo" style="margin:6px 0 0"></p>
@@ -523,7 +523,7 @@
                 <button type="button" id="btnSalModeBulanan" class="btn-ghost bos-btn-30" style="padding:4px 10px;font-size:12px" onclick="gantiModeRekapSaluranBos('bulanan')" data-i18n="sal_mode_bulanan">Bulanan</button>
               </div>
             </div>
-            <p class="muted" style="margin:0 0 8px;font-size:12px" data-i18n="sal_rekap_sub">Cocokkan total penjualan, komisen &amp; uang bersih yang harus diterima dari setiap saluran.</p>
+            <p class="muted" style="margin:0 0 8px;font-size:12px" data-i18n="sal_rekap_sub">Cocokkan total penjualan, komisi &amp; uang bersih yang harus diterima dari setiap saluran.</p>
             <div class="row no-print" style="gap:6px;flex-wrap:wrap;margin-bottom:8px">
               <input type="date" id="saluranTanggalInput" style="flex:1;min-width:140px">
               <input type="month" id="saluranBulanInput" class="hidden" style="flex:1;min-width:140px">
@@ -745,7 +745,7 @@
           <h2 style="margin:0"><span data-i18n="stok_perlu_tindakan">Perlu Tindakan</span></h2>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             <button type="button" class="btn-primary bos-btn-36" style="padding:6px 12px;font-size:12.5px" onclick="bukaModalOpnameBos()" id="btnBukaOpnameBos" data-i18n="opname_btn">Stok Opname</button>
-            <button type="button" class="btn-ghost bos-btn-36" style="padding:6px 12px;font-size:12.5px" onclick="cekSemakPagiBos(true)" id="btnSemakPagiStok" data-i18n="semak_pagi">Semak Pagi</button>
+            <button type="button" class="btn-ghost bos-btn-36" style="padding:6px 12px;font-size:12.5px" onclick="cekSemakPagiBos(true)" id="btnSemakPagiStok" data-i18n="semak_pagi">Periksa Pagi</button>
             <button type="button" class="btn-ghost bos-btn-36" style="padding:6px 12px;font-size:12.5px" onclick="muatRuangStok()" id="btnRefreshStok" data-i18n="refresh">Refresh</button>
           </div>
         </div>
@@ -790,8 +790,8 @@
 
       <div class="card" id="supplierBosCard">
         <h2>
-          <span data-i18n="sup_judul">Supplier</span>
-          <button type="button" class="btn-primary bos-btn-36" style="padding:6px 12px;font-size:12.5px" onclick="bukaModalSupplier()" id="btnTambahSupplier" data-i18n="sup_tambah_btn">+ Supplier</button>
+          <span data-i18n="sup_judul">Pemasok</span>
+          <button type="button" class="btn-primary bos-btn-36" style="padding:6px 12px;font-size:12.5px" onclick="bukaModalSupplier()" id="btnTambahSupplier" data-i18n="sup_tambah_btn">+ Pemasok</button>
         </h2>
         <div id="listSupplierBos" style="margin-top:10px"></div>
       </div>
@@ -816,7 +816,7 @@
         </div>
         <div class="riwayat-lipat" id="riwayatBayarPembelianWrap" data-limit="5" style="margin-top:10px">
           <div class="riwayat-lipat-bar" id="barCariPembelianBos" hidden>
-            <input type="search" class="riwayat-lipat-search" id="inCariPembelianBos" placeholder="Cari no. nota, supplier, metode bayar, atau bahan..." aria-label="Cari riwayat pembelian bahan" oninput="cariPembelianBos(this.value)">
+            <input type="search" class="riwayat-lipat-search" id="inCariPembelianBos" placeholder="Cari no. nota, pemasok, metode bayar, atau bahan..." aria-label="Cari riwayat pembelian bahan" oninput="cariPembelianBos(this.value)">
             <span class="riwayat-lipat-meta" id="metaPembelianBos"></span>
           </div>
           <div id="listPembelianBos" class="riwayat-lipat-list"></div>
@@ -829,7 +829,7 @@
 
       <div class="card" id="hutangSupplierBosCard">
         <h2>
-          <span data-i18n="htg_judul">Hutang Supplier</span>
+          <span data-i18n="htg_judul">Hutang Pemasok</span>
           <button type="button" class="btn-ghost bos-btn-36" style="padding:6px 12px;font-size:12.5px" onclick="muatHutangRingkasanBos()" data-i18n="refresh">Refresh</button>
         </h2>
         <div class="omset-grid" style="margin:8px 0 12px">
@@ -1204,10 +1204,10 @@
             <div class="bos-settings-group-body">
               <div class="card" style="margin-bottom:0" id="cardGatewayBos">
                 <h2 data-i18n="gw_judul">💳 Pembayaran Online (Gateway / Cara A)</h2>
-                <p class="muted" id="gwDescText" style="margin:0 0 8px">Terima pembayaran QR dinamis / checkout otomatis lewat akun gateway pembayaran milik toko sendiri. Masa berlaku 15 menit. <b>Aktif = Cara A</b> (bayar dulu, langsung masuk dapur). <b>Nonaktif = Cara B</b> (pesan dulu, tunggu pelayan sahkan).</p>
+                <p class="muted" id="gwDescText" style="margin:0 0 8px">Terima pembayaran QR dinamis / checkout otomatis lewat akun gateway pembayaran milik toko sendiri. Masa berlaku 15 menit. <b>Aktif = Cara A</b> (bayar dulu, langsung masuk dapur). <b>Nonaktif = Cara B</b> (pesan dulu, tunggu pelayan setujui).</p>
                 <label style="display:flex;align-items:center;gap:8px;margin-top:6px;cursor:pointer">
                   <input id="gwAktif" type="checkbox">
-                  <span data-i18n="gw_aktifkan_lbl">Aktifkan Cara A (Nonaktif = Cara B, tunggu pelayan sahkan)</span>
+                  <span data-i18n="gw_aktifkan_lbl">Aktifkan Cara A (Nonaktif = Cara B, tunggu pelayan setujui)</span>
                 </label>
                 <div class="row" style="margin-top:8px">
                   <div>
@@ -1271,14 +1271,14 @@
             <div class="bos-settings-group-body">
               <div class="card" style="margin-bottom:0" id="cardSaluranBos">
                 <h2 data-i18n="sal_judul">Saluran Penjualan (Manual)</h2>
-                <p class="muted" style="margin:0 0 10px;font-size:12.5px" data-i18n="sal_sub">Pengaturan saluran pesan-antar &amp; WhatsApp tanpa sambungan API. Komisen dicatat terpisah dari pajak.</p>
+                <p class="muted" style="margin:0 0 10px;font-size:12.5px" data-i18n="sal_sub">Pengaturan saluran pesan-antar &amp; WhatsApp tanpa koneksi API. Komisi dicatat terpisah dari pajak.</p>
                 <div id="saluranConfigList" style="display:flex;flex-direction:column;gap:8px"></div>
                 <div id="saluranCustomAddBox" style="margin-top:10px;padding:10px;border:1px dashed var(--line-soft);border-radius:10px">
                   <div style="font-size:12.5px;font-weight:700;margin-bottom:6px" data-i18n="sal_custom_tambah_judul">Tambah Saluran Custom</div>
                   <input id="saluranCustomNama" type="text" maxlength="40" data-i18n-ph="sal_custom_nama_ph" placeholder="Contoh: Kurir Toko / Instagram" style="width:100%;margin-bottom:6px">
                   <div class="row" style="gap:8px">
                     <div>
-                      <label for="saluranCustomKomisen" style="font-size:12px" data-i18n="sal_komisen_lbl">Komisen (%)</label>
+                      <label for="saluranCustomKomisen" style="font-size:12px" data-i18n="sal_komisen_lbl">Komisi (%)</label>
                       <input id="saluranCustomKomisen" type="number" min="0" max="100" step="0.1" value="0">
                     </div>
                     <div>
@@ -1531,7 +1531,7 @@
 <div id="modalSemakPagi" class="modal modal-sheet no-print">
   <div class="modal-box" style="max-width:600px;max-height:90vh;overflow-y:auto">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-      <h2 style="margin:0;font-size:18px" data-i18n="semak_pagi">Semak pagi</h2>
+      <h2 style="margin:0;font-size:18px" data-i18n="semak_pagi">Periksa pagi</h2>
       <small class="muted" id="semakPagiTanggal"></small>
     </div>
     <div id="wrapSemakHabis" style="display:none;margin-top:12px">
@@ -1649,14 +1649,14 @@
 
 <div id="modalSupplierBos" class="modal modal-sheet no-print" onclick="if(event.target===this)tutupModalSupplier()">
   <div class="modal-box" style="max-width:460px;text-align:left">
-    <h2 id="modalSupplierTitle" style="margin:0 0 10px;font-size:17px" data-i18n="sup_tambah_judul">Tambah Supplier</h2>
+    <h2 id="modalSupplierTitle" style="margin:0 0 10px;font-size:17px" data-i18n="sup_tambah_judul">Tambah Pemasok</h2>
     <input type="hidden" id="supEditId">
-    <label for="supNamaInput" data-i18n="sup_nama">Nama Supplier</label>
+    <label for="supNamaInput" data-i18n="sup_nama">Nama Pemasok</label>
     <input id="supNamaInput" data-i18n-ph="sup_nama_ph" placeholder="Contoh: Pemasok Ayam Segar" style="margin-bottom:8px">
     <label for="supHpInput" data-i18n="sup_hp">No. HP</label>
     <input id="supHpInput" placeholder="" style="margin-bottom:8px">
     <label for="supAlamatInput" data-i18n="sup_alamat">Alamat</label>
-    <input id="supAlamatInput" data-i18n-ph="sup_alamat_ph" placeholder="Alamat supplier (opsional)" style="margin-bottom:8px">
+    <input id="supAlamatInput" data-i18n-ph="sup_alamat_ph" placeholder="Alamat pemasok (opsional)" style="margin-bottom:8px">
     <label for="supCatatanInput" data-i18n="sup_catatan">Catatan</label>
     <input id="supCatatanInput" data-i18n-ph="sup_catatan_ph" placeholder="Catatan tambahan (opsional)">
     <p id="supModalErr" class="muted text-danger" style="margin:8px 0 0"></p>
@@ -1673,7 +1673,7 @@
     <p class="muted" style="margin:0 0 12px;font-size:12px" data-i18n="pmb_rata_hint">Harga beli bahan diperbarui dengan rata-rata tertimbang (stok lama + pembelian baru), dan modal resep dihitung ulang otomatis.</p>
     <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:10px">
       <div style="flex:1;min-width:160px">
-        <label for="pmbSupplierSelect" data-i18n="pmb_supplier_lbl">Supplier</label>
+        <label for="pmbSupplierSelect" data-i18n="pmb_supplier_lbl">Pemasok</label>
         <select id="pmbSupplierSelect" onchange="onUbahSupplierPembelian()"></select>
       </div>
       <div style="width:160px">
@@ -1684,7 +1684,7 @@
     <div id="pmbSupBaruWrap" class="hidden" style="border:1px dashed var(--line-soft);border-radius:10px;padding:8px;margin-bottom:10px">
       <div class="row" style="gap:8px;flex-wrap:wrap">
         <div style="flex:1;min-width:160px">
-          <small class="muted" data-i18n="pmb_sup_baru_nama_lbl">Nama Supplier Baru</small>
+          <small class="muted" data-i18n="pmb_sup_baru_nama_lbl">Nama Pemasok Baru</small>
           <input id="pmbSupBaruNama" data-i18n-ph="sup_nama_ph" placeholder="Contoh: Pemasok Ayam Segar">
         </div>
         <div style="flex:1;min-width:140px">

@@ -59,8 +59,8 @@
     <p class="pay-exact"><span data-i18n="byr_transfer_persis">Transfer persis</span> <span id="payExactAmount">-</span></p>
     <ol class="pay-steps">
       <li data-i18n="byr_step_1">Scan QR dan transfer jumlah persis di atas.</li>
-      <li><span data-i18n="byr_step_2_pre">Pastikan nama penerima sebelum sahkan:</span> <b id="qrStepRecipientName">-</b>.</li>
-      <li data-i18n="byr_step_3">Screenshot resit yang nampak nominal, tanggal, nama penerima, dan nomor rujukan.</li>
+      <li><span data-i18n="byr_step_2_pre">Pastikan nama penerima sebelum konfirmasi:</span> <b id="qrStepRecipientName">-</b>.</li>
+      <li data-i18n="byr_step_3">Screenshot struk yang tampak nominal, tanggal, nama penerima, dan nomor rujukan.</li>
       <li data-i18n="byr_step_4">Upload screenshot itu di bawah ini.</li>
     </ol>
     <img id="qrPayImg" class="qr-pay" src="" alt="QR Pembayaran">
@@ -83,10 +83,10 @@
   <label class="field-lbl" id="labelMataUangJumlah" for="ordJumlah">Jumlah yang Harus Dibayar</label>
   <input id="ordJumlah" type="number" readonly style="background:#f3f4f6;font-family:var(--font-mono);font-weight:700">
   <hr class="proof-divider">
-  <div class="upload-criteria" data-i18n="byr_upload_criteria">Screenshot resit transfer, pastikan terlihat: nominal, tanggal, nama penerima, dan nomor rujukan.</div>
+  <div class="upload-criteria" data-i18n="byr_upload_criteria">Screenshot struk transfer, pastikan terlihat: nominal, tanggal, nama penerima, dan nomor rujukan.</div>
   <label class="field-lbl" for="ordTanggal" data-i18n="byr_tanggal_transfer">Tanggal Transfer</label>
   <input id="ordTanggal" type="date">
-  <label class="field-lbl" for="ordBuktiFile" data-i18n="byr_upload_lbl">Upload Screenshot Resit Transfer (Wajib)</label>
+  <label class="field-lbl" for="ordBuktiFile" data-i18n="byr_upload_lbl">Upload Screenshot Struk Transfer (Wajib)</label>
   <div class="upload-hint" data-i18n="byr_upload_hint">Format gambar JPG/PNG, dari galeri atau screenshot langsung.</div>
   <input id="ordBuktiFile" type="file" accept="image/*" onchange="pilihBukti(this)">
   <img id="ordBuktiPreview" class="bukti-preview" alt="Preview bukti transfer">

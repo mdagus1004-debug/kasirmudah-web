@@ -758,7 +758,7 @@ async function kirimBuktiBayar(){
     return;
   }
   if(!uploadedProofDataUrl){
-    var noImgMsg = TT('byr_wajib_upload_bukti', 'Upload screenshot resit transfer wajib dilakukan sebelum mengirim.');
+    var noImgMsg = TT('byr_wajib_upload_bukti', 'Upload screenshot struk transfer wajib dilakukan sebelum mengirim.');
     setMsg(noImgMsg, true);
     setProofMsg(noImgMsg, true);
     return;
@@ -805,7 +805,7 @@ async function kirimBuktiBayar(){
     btn.disabled = true;
     btn.textContent = TT('byr_kirim_bukti_btn', 'Kirim Bukti Bayar');
     setProofMsg('', false);
-    setMsg(TT('byr_bukti_diterima', 'Bukti diterima dan sedang disemak. Biasanya aktif dalam 1 minit. Halaman ini memperbarui sendiri.'), false);
+    setMsg(TT('byr_bukti_diterima', 'Bukti diterima dan sedang diperiksa. Biasanya aktif dalam 1 menit. Halaman ini memperbarui sendiri.'), false);
     muatStatusPembayaran({ autoOpenPending: false, pollKind: 'manual' });
   }catch(e){
     _statusTidakPasti = true;
@@ -959,7 +959,7 @@ async function muatStatusPembayaran(opts){
         _netFailCount++;
         if(_netFailCount >= POLL_MAX_NET_FAILS){
           clearPollTimer();
-          setPollNetMsg(TT('byr_sambungan_bermasalah', 'Sambungan bermasalah. Tekan Muat Ulang untuk cek lagi.'), true);
+          setPollNetMsg(TT('byr_sambungan_bermasalah', 'Koneksi bermasalah. Tekan Muat Ulang untuk cek lagi.'), true);
           return;
         }
         scheduleNextAutoPoll();
@@ -1066,7 +1066,7 @@ async function muatStatusPembayaran(opts){
       _netFailCount++;
       if(_netFailCount >= POLL_MAX_NET_FAILS){
         clearPollTimer();
-        setPollNetMsg(TT('byr_sambungan_bermasalah', 'Sambungan bermasalah. Tekan Muat Ulang untuk cek lagi.'), true);
+        setPollNetMsg(TT('byr_sambungan_bermasalah', 'Koneksi bermasalah. Tekan Muat Ulang untuk cek lagi.'), true);
         return;
       }
       scheduleNextAutoPoll();
@@ -1139,7 +1139,7 @@ function renderStatusBayarListBox(ordersInput){
     var waitHtml = '';
     if(o.status === 'Menunggu Verifikasi'){
       waitHtml = '<div class="wait-note">' +
-        esc(TT('byr_wait_auto', 'Bukti sedang disemak. Biasanya aktif dalam 1 minit. Halaman ini memperbarui sendiri.')) +
+        esc(TT('byr_wait_auto', 'Bukti sedang diperiksa. Biasanya aktif dalam 1 menit. Halaman ini memperbarui sendiri.')) +
         '</div>' +
         (checkLbl ? '<div class="last-checked">' + esc(TT('byr_terakhir_dicek', 'Terakhir dicek')) + ' ' + esc(checkLbl) + '</div>' : '') +
         '<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">' +
