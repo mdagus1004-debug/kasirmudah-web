@@ -747,8 +747,8 @@ async function run() {
       assert.ok(adminHtml.includes('BAYAR_BATAL') && adminHtml.includes('BAYAR_VERIFIKASI_AKHIR') && adminHtml.includes('BAYAR_BALIK_OTOMATIS'));
     });
 
-    // 9. Beli addon kuota lalu perpanjang tier sama -> kuota addon tetap
-    await test('9. Perpanjang tier sama mempertahankan kuota addon (tidak terhapus)', async () => {
+    // 9. Beli addon kuota lalu perpanjang tier sama tanpa add-on -> kuota addon kembali ke bawaan paket
+    await test('9. Perpanjang tier sama tanpa tagihan ulang add-on mereset kuota addon ke bawaan', async () => {
       await seedLicense(sqlite, { kode: 'BA01', nama: 'Warung BA01', tier: 'RM 29', periode: 'bulanan', sampai: addDaysYmd(todayMy, 10), negara: 'MY', mataUang: 'MYR', pinBosHash: pinHash });
       const tokBA01 = await loginBos(env, 'BA01');
       const baseKasir = (await getLicenseRow(sqlite, 'BA01')).max_kasir;
@@ -765,7 +765,9 @@ async function run() {
       await reqJson(env, 'POST', '/api/payment/submit-proof', { type: 'perpanjang', reqId: rRen.data.row.id, kode_warung: 'BA01', jumlah_dibayar: 29, tanggal_bayar: todayMy, bukti_bayar: VALID_TINY_PNG }, { 'X-Shop-Token': tokBA01 });
       const appRen = await reqJson(env, 'POST', '/api/admin/perpanjang/approve', { reqId: rRen.data.row.id, kode: 'BA01' }, adminHdr);
       assert.equal(appRen.status, 200);
-      assert.equal((await getLicenseRow(sqlite, 'BA01')).max_kasir, baseKasir + 1, 'Kuota addon kasir wajib tetap sesudah perpanjang RM 29');
+      const afterBA01 = await getLicenseRow(sqlite, 'BA01');
+      assert.equal(afterBA01.max_kasir, baseKasir, 'Kuota addon kasir wajib kembali ke bawaan RM 29 sesudah perpanjang tanpa add-on');
+      assert.equal(afterBA01.addon_expires_json, '', 'addon_expires_json wajib kosong sesudah perpanjang tanpa add-on');
     });
 
     // 10. Naik tier -> beli addon -> matikan naik tier: addon tetap, tier dan kuota bawaan kembali

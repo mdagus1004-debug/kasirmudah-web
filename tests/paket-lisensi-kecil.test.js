@@ -407,17 +407,18 @@ await test('6c. Aktivasi cabang berstatus setup (approvePerpanjangOrder): addon 
   const ap = await approvePerpanjangOrder(env, { reqId: 'pp_set_1', kode: 'KM-CB-SET', oleh: 'Admin' });
   assert.equal(ap.ok, true, 'Approve aktivasi cabang setup gagal: ' + JSON.stringify(ap));
 
-  const afterAct = sqlite.prepare('SELECT tier, status, aktif, sampai_tanggal, katalog, max_meja FROM licenses WHERE kode_warung = ?').get('KM-CB-SET');
-  const afterAddon = JSON.parse(sqlite.prepare('SELECT value FROM settings WHERE "key" = ?').get('addons_KM-CB-SET').value);
+  const afterAct = sqlite.prepare('SELECT tier, status, aktif, sampai_tanggal, katalog, max_meja, addon_expires_json FROM licenses WHERE kode_warung = ?').get('KM-CB-SET');
+  const afterAddonRow = sqlite.prepare('SELECT value FROM settings WHERE "key" = ?').get('addons_KM-CB-SET');
   console.log('  [INFO 6c] sebelum:', JSON.stringify(beforeAct), 'addon:', JSON.stringify(beforeAddon));
-  console.log('  [INFO 6c] sesudah:', JSON.stringify(afterAct), 'addon:', JSON.stringify(afterAddon));
+  console.log('  [INFO 6c] sesudah:', JSON.stringify(afterAct), 'addon:', JSON.stringify(afterAddonRow));
 
   assert.equal(afterAct.status, 'aktif');
   assert.equal(afterAct.aktif, 1);
   assert.equal(afterAct.sampai_tanggal, addDaysYmd(today, 30));
-  assert.equal(afterAddon.grow, true, 'Addon grow di settings tidak boleh hilang saat aktivasi setup');
-  assert.equal(afterAct.max_meja, 45, 'Addon meja (45) yang sudah aktif saat setup tidak boleh ter-reset ke 30');
-  assert.equal(afterAct.katalog, 1, 'Addon katalog (1) yang sudah aktif saat setup tidak boleh ter-reset ke 0');
+  assert.equal(afterAct.addon_expires_json, '', 'addon_expires_json di-reset saat perpanjangan/aktivasi paket tanpa tagihan ulang add-on');
+  assert.equal(afterAddonRow, undefined, 'Addon grow di settings ikut berakhir saat perpanjangan/aktivasi paket tanpa tagihan ulang add-on');
+  assert.equal(afterAct.max_meja, 30, 'Addon meja (45) di-reset ke kuota dasar RM 59 (30) tanpa tagihan ulang add-on');
+  assert.equal(afterAct.katalog, 0, 'Addon katalog (1) di-reset ke bawaan RM 59 (0) tanpa tagihan ulang add-on');
   sqlite.close();
 });
 

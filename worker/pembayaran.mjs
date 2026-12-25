@@ -2,7 +2,7 @@
 import { DEFAULT_SHOP_TIMEZONE, getRedactSecretsFromEnv, sanitizeErrorMessage, convertPriceToIdr, formatCurrencyLabel, computeDaysDiffYmd, makeRowIdSafe, formatYmdInTz, addDaysYmd } from './helpers.mjs';
 import { invalidateShopLicenseCache } from './cache.mjs';
 import { d1All, d1First, d1Run, getD1RowById } from './d1.mjs';
-import { ADDON_PRICES_RM, QUOTA_ADDONS, getAddonPackDelta, getPerpanjangHari, checkAddonEligibility, getPerpanjangPriceRm, isCabangLicense, normalizeTier, normalizePeriode, inferTierFromPaket, getQuotaForTier, isLicenseSetupServer, findLicenseByKode } from './lisensi.mjs';
+import { ADDON_PRICES_RM, QUOTA_ADDONS, ADDON_DURATION_DAYS, parseAddonExpiresMap, getAddonPackDelta, getPerpanjangHari, checkAddonEligibility, getPerpanjangPriceRm, isCabangLicense, normalizeTier, normalizePeriode, inferTierFromPaket, getQuotaForTier, isLicenseSetupServer, findLicenseByKode } from './lisensi.mjs';
 import { sendTelegramPaymentNotification } from './alert.mjs';
 import { getShopTimezone } from './toko.mjs';
 
@@ -611,32 +611,19 @@ async function approvePerpanjangOrder(env, { reqId, kode = '', oleh = 'Admin', m
   const tQuota = getQuotaForTier(resolvedTier, resolvedKode);
   const now = new Date().toISOString();
   const prevTier = normalizeTier(lis.tier, resolvedKode);
-  const prevRank = getTierRank(prevTier);
-  const nextRank = getTierRank(resolvedTier);
-  const isDowngrade = prevTier !== 'TRIAL' && nextRank < prevRank;
-  const preserveAddons = prevTier !== 'TRIAL' && !isDowngrade;
+  const prevAddonExpiresJson = String(lis.addon_expires_json || '').trim();
 
-  // Perpanjang tier sama & naik tier (termasuk aktivasi setup non-TRIAL) mempertahankan kuota di atas bawaan tier (addon).
-  // Turun tier dan transisi dari TRIAL reset ke kuota bawaan tier baru agar tidak ada celah kuota tinggi permanen.
+  // Perpanjangan paket tidak membawa add-on tanpa tagihan ulang: kuota, katalog, grow, dan addon_expires_json di-reset ke bawaan tier baru.
   const nextQuotas = {};
   const kuotaDitambahkan = {};
   for (const col of QUOTA_COLS_ALL) {
     const baseNew = Number(tQuota[col]) || 0;
     const curCol = Number(lis[col]) || 0;
-    const val = preserveAddons ? Math.max(baseNew, curCol) : baseNew;
-    nextQuotas[col] = val;
-    kuotaDitambahkan[col] = Math.max(0, val - curCol);
+    nextQuotas[col] = baseNew;
+    kuotaDitambahkan[col] = Math.max(0, baseNew - curCol);
   }
   const prevKatalog = Number(lis.katalog) ? 1 : 0;
-  let nextKatalog = 0;
-  if (tQuota.katalog !== undefined) {
-    nextKatalog = tQuota.katalog ? 1 : 0;
-  } else if (prevTier === 'TRIAL' || isDowngrade) {
-    // RM 59 tidak punya katalog bawaan; dari TRIAL/turun tier (RM 99) dimulai tanpa katalog.
-    nextKatalog = 0;
-  } else {
-    nextKatalog = prevKatalog;
-  }
+  const nextKatalog = tQuota.katalog ? 1 : 0;
 
   // Klaim atomik: hanya satu jalur (AI / web admin / Telegram) yang boleh mengubah status.
   const claimRes = await d1Run(
@@ -656,10 +643,10 @@ async function approvePerpanjangOrder(env, { reqId, kode = '', oleh = 'Admin', m
   try {
     await d1Run(
       env,
-      'UPDATE licenses SET sampai_tanggal = ?, aktif = ?, status = ?, tier = ?, periode = ?, max_kasir = ?, max_pelayan = ?, max_dapur = ?, max_staf_dapur = ?, max_meja = ?, max_menu = ?, katalog = ?, updated_at = ? WHERE id = ?',
-      [sampai, 1, 'aktif', resolvedTier, resolvedPeriode, nextQuotas.max_kasir, nextQuotas.max_pelayan, nextQuotas.max_dapur, nextQuotas.max_staf_dapur, nextQuotas.max_meja, nextQuotas.max_menu, nextKatalog, now, lisId]
+      'UPDATE licenses SET sampai_tanggal = ?, aktif = ?, status = ?, tier = ?, periode = ?, max_kasir = ?, max_pelayan = ?, max_dapur = ?, max_staf_dapur = ?, max_meja = ?, max_menu = ?, katalog = ?, addon_expires_json = ?, updated_at = ? WHERE id = ?',
+      [sampai, 1, 'aktif', resolvedTier, resolvedPeriode, nextQuotas.max_kasir, nextQuotas.max_pelayan, nextQuotas.max_dapur, nextQuotas.max_staf_dapur, nextQuotas.max_meja, nextQuotas.max_menu, nextKatalog, '', now, lisId]
     );
-    if (isDowngrade && resolvedTier !== 'RM 99' && resolvedTier !== 'TRIAL') {
+    if (resolvedTier !== 'RM 99' && resolvedTier !== 'TRIAL') {
       const addonKey = 'addons_' + resolvedKode;
       const existingAddonSet = await d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', [addonKey]);
       if (existingAddonSet) {
@@ -696,6 +683,7 @@ async function approvePerpanjangOrder(env, { reqId, kode = '', oleh = 'Admin', m
     hari_ditambahkan: hariFinal,
     is_setup_approve: isSetupApprove,
     naik_tier: prevTier !== resolvedTier,
+    addon_direset: true,
     kuota_ditambahkan: kuotaDitambahkan,
     katalog_diaktifkan: !prevKatalog && nextKatalog === 1,
     sebelum: {
@@ -711,11 +699,13 @@ async function approvePerpanjangOrder(env, { reqId, kode = '', oleh = 'Admin', m
       max_meja: Number(lis.max_meja) || 0,
       max_menu: Number(lis.max_menu) || 0,
       katalog: prevKatalog,
+      addon_expires_json: prevAddonExpiresJson,
     },
     sesudah: {
       sampai_tanggal: sampai,
       tier: resolvedTier,
       periode: resolvedPeriode,
+      addon_expires_json: '',
     },
   };
   const isAuto = oleh === 'AI_OTOMATIS' || Boolean(metaPatch && metaPatch.ai_status === 'lulus_otomatis');
@@ -903,9 +893,17 @@ async function approveAddonOrder(env, { rowId, oleh = 'Admin', metaPatch = null 
     return { ok: false, status: elig.status, error: elig.error };
   }
   const lisId = lis.id || lis.$id;
-  const patchLisensi = {};
+  const tz = await getShopTimezone(env, kode);
+  const todayStr = formatYmdInTz(new Date(), tz);
+  const addonSampai = addDaysYmd(todayStr, ADDON_DURATION_DAYS);
+  const prevAddonExpiresJson = String(lis.addon_expires_json || '').trim();
+  const nextAddonExpiresMap = { ...parseAddonExpiresMap(lis.addon_expires_json), [jenis]: addonSampai };
+  const nextAddonExpiresJson = JSON.stringify(nextAddonExpiresMap);
+
+  const patchLisensi = { addon_expires_json: nextAddonExpiresJson };
   const quotaCol = getAddonQuotaColumn(jenis);
   const dapurStafIkutTambah = Boolean(jenis === 'dapur' && lis.max_staf_dapur !== undefined);
+  const isSettingsFeature = !quotaCol && jenis !== 'katalog';
   if (quotaCol) {
     patchLisensi[quotaCol] = (Number(lis[quotaCol]) || 0) + delta;
     if (dapurStafIkutTambah) patchLisensi.max_staf_dapur = (Number(lis.max_staf_dapur) || 0) + delta;
@@ -914,11 +912,11 @@ async function approveAddonOrder(env, { rowId, oleh = 'Admin', metaPatch = null 
   }
 
   const now = new Date().toISOString();
-  // Klaim atomik sebelum memodifikasi kuota/fitur lisensi.
+  // Klaim atomik sebelum memodifikasi kuota/fitur lisensi dan menyimpan masa berlaku 30 hari.
   const claimRes = await d1Run(
     env,
-    'UPDATE addon_requests SET status = ?, updated_at = ? WHERE id = ? AND status = ?',
-    [PAYMENT_STATUS.ACTIVE, now, rowId, PAYMENT_STATUS.WAITING_VERIFICATION]
+    'UPDATE addon_requests SET status = ?, sampai_tanggal = ?, updated_at = ? WHERE id = ? AND status = ?',
+    [PAYMENT_STATUS.ACTIVE, addonSampai, now, rowId, PAYMENT_STATUS.WAITING_VERIFICATION]
   );
   if ((Number(claimRes && claimRes.meta && claimRes.meta.changes) || 0) === 0) {
     return {
@@ -930,13 +928,13 @@ async function approveAddonOrder(env, { rowId, oleh = 'Admin', metaPatch = null 
   }
 
   try {
-    if (Object.keys(patchLisensi).length > 0) {
-      const cols = Object.keys(patchLisensi);
-      const sets = cols.map(c => c + ' = ?');
-      sets.push('updated_at = ?');
-      const vals = [...cols.map(c => patchLisensi[c]), now, lisId];
-      await d1Run(env, 'UPDATE licenses SET ' + sets.join(', ') + ' WHERE id = ?', vals);
-    } else {
+    const cols = Object.keys(patchLisensi);
+    const sets = cols.map(c => c + ' = ?');
+    sets.push('updated_at = ?');
+    const vals = [...cols.map(c => patchLisensi[c]), now, lisId];
+    await d1Run(env, 'UPDATE licenses SET ' + sets.join(', ') + ' WHERE id = ?', vals);
+
+    if (isSettingsFeature) {
       const addonKey = 'addons_' + kode;
       const existingSet = await d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', [addonKey]);
       let curObj = {};
@@ -952,8 +950,8 @@ async function approveAddonOrder(env, { rowId, oleh = 'Admin', metaPatch = null 
   } catch (err) {
     await d1Run(
       env,
-      'UPDATE addon_requests SET status = ?, updated_at = ? WHERE id = ? AND status = ?',
-      [PAYMENT_STATUS.WAITING_VERIFICATION, new Date().toISOString(), rowId, PAYMENT_STATUS.ACTIVE]
+      'UPDATE addon_requests SET status = ?, sampai_tanggal = ?, updated_at = ? WHERE id = ? AND status = ?',
+      [PAYMENT_STATUS.WAITING_VERIFICATION, '', new Date().toISOString(), rowId, PAYMENT_STATUS.ACTIVE]
     ).catch(() => {});
     throw err;
   }
@@ -962,9 +960,11 @@ async function approveAddonOrder(env, { rowId, oleh = 'Admin', metaPatch = null 
     type: 'addon',
     jenis_addon: jenis,
     delta,
+    durasi_hari: ADDON_DURATION_DAYS,
+    sampai_tanggal: addonSampai,
     dapur_staf_ikut_tambah: dapurStafIkutTambah,
     katalog_diaktifkan: jenis === 'katalog',
-    fitur_settings_diaktifkan: Object.keys(patchLisensi).length === 0 ? jenis : '',
+    fitur_settings_diaktifkan: isSettingsFeature ? jenis : '',
     sebelum: {
       max_kasir: Number(lis.max_kasir) || 0,
       max_pelayan: Number(lis.max_pelayan) || 0,
@@ -973,6 +973,11 @@ async function approveAddonOrder(env, { rowId, oleh = 'Admin', metaPatch = null 
       max_meja: Number(lis.max_meja) || 0,
       max_menu: Number(lis.max_menu) || 0,
       katalog: Number(lis.katalog) ? 1 : 0,
+      addon_expires_json: prevAddonExpiresJson,
+    },
+    sesudah: {
+      sampai_tanggal: addonSampai,
+      addon_expires_json: nextAddonExpiresJson,
     },
   };
   const isAuto = oleh === 'AI_OTOMATIS' || Boolean(metaPatch && metaPatch.ai_status === 'lulus_otomatis');
@@ -984,6 +989,8 @@ async function approveAddonOrder(env, { rowId, oleh = 'Admin', metaPatch = null 
     ...meta,
     ...(metaPatch && typeof metaPatch === 'object' ? metaPatch : {}),
     delta,
+    durasi_hari: ADDON_DURATION_DAYS,
+    sampai_tanggal: addonSampai,
     harga_paket_tampilan: hargaValidasi,
     status: PAYMENT_STATUS.ACTIVE,
     efek_diberikan: efekDiberikan,
@@ -1034,6 +1041,8 @@ async function approveAddonOrder(env, { rowId, oleh = 'Admin', metaPatch = null 
       nomor_pesanan: meta.nomor_pesanan || '',
       jenis,
       delta,
+      durasi_hari: ADDON_DURATION_DAYS,
+      sampai_tanggal: addonSampai,
       patchLisensi,
       verifikasi_akhir_status: isAuto ? 'belum' : 'sudah',
     },
@@ -2012,6 +2021,194 @@ async function maybeCheckWajibManualReminders(env, {
   return { ...res, throttled: false };
 }
 
+async function expireOverdueAddons(env, { now = null } = {}) {
+  if (!env || !env.DB) return { ok: true, checked: 0, expired: 0, shops: [] };
+  const nowDate = (now instanceof Date)
+    ? now
+    : (now !== null && now !== undefined ? new Date(now) : new Date());
+  const safeNowDate = Number.isFinite(nowDate.getTime()) ? nowDate : new Date();
+  const utcPlusOneYmd = addDaysYmd(formatYmdInTz(safeNowDate, 'UTC'), 1);
+
+  const [expReqRows, licWithExpRows] = await Promise.all([
+    d1All(
+      env,
+      'addon_requests',
+      "SELECT id, kode_warung, jenis_addon, jumlah_lama, jumlah_baru, sampai_tanggal FROM addon_requests WHERE status = ? AND sampai_tanggal != '' AND sampai_tanggal <= ?",
+      [PAYMENT_STATUS.ACTIVE, utcPlusOneYmd]
+    ),
+    d1All(
+      env,
+      'licenses',
+      "SELECT * FROM licenses WHERE addon_expires_json IS NOT NULL AND TRIM(addon_expires_json) NOT IN ('', '{}')"
+    ),
+  ]);
+
+  const candidateKodes = new Set();
+  const licByKode = new Map();
+  for (const l of licWithExpRows) {
+    const k = String(l.kode_warung || '').trim().toUpperCase();
+    if (!k) continue;
+    candidateKodes.add(k);
+    licByKode.set(k, l);
+  }
+  const reqMinExpByKode = new Map();
+  for (const r of expReqRows) {
+    const k = String(r.kode_warung || '').trim().toUpperCase();
+    const j = String(r.jenis_addon || '').trim().toLowerCase();
+    const s = String(r.sampai_tanggal || '').trim();
+    if (!k || !j || !/^\d{4}-\d{2}-\d{2}$/.test(s)) continue;
+    candidateKodes.add(k);
+    if (!reqMinExpByKode.has(k)) reqMinExpByKode.set(k, new Map());
+    const jMap = reqMinExpByKode.get(k);
+    if (!jMap.has(j) || s < jMap.get(j)) jMap.set(j, s);
+  }
+
+  let checked = 0;
+  let expired = 0;
+  const affectedShops = [];
+  const nowIso = safeNowDate.toISOString();
+
+  for (const kode of candidateKodes) {
+    checked++;
+    const lis = licByKode.get(kode) || await findLicenseByKode(env, kode);
+    if (!lis) continue;
+    const tz = await getShopTimezone(env, kode);
+    const todayStr = formatYmdInTz(safeNowDate, tz);
+    const prevExpStr = String(lis.addon_expires_json || '').trim();
+    const curExpMap = parseAddonExpiresMap(prevExpStr);
+    const nextExpMap = { ...curExpMap };
+
+    const expiredJenis = new Set();
+    for (const [j, exp] of Object.entries(curExpMap)) {
+      if (exp < todayStr) expiredJenis.add(j);
+    }
+    const reqMap = reqMinExpByKode.get(kode);
+    if (reqMap) {
+      for (const [j, minExp] of reqMap.entries()) {
+        if (minExp < todayStr && Object.prototype.hasOwnProperty.call(curExpMap, j)) {
+          expiredJenis.add(j);
+        }
+      }
+    }
+    if (expiredJenis.size === 0) continue;
+
+    const curTier = normalizeTier(lis.tier, kode);
+    const baseQuota = getQuotaForTier(curTier, kode);
+    const patchLisensi = {};
+    const expiredLabels = [];
+    let settingsChanged = false;
+
+    for (const jenis of expiredJenis) {
+      const activeRows = await d1All(
+        env,
+        'addon_requests',
+        'SELECT jenis_addon, jumlah_lama, jumlah_baru, sampai_tanggal FROM addon_requests WHERE kode_warung = ? AND jenis_addon = ? AND status = ? AND sampai_tanggal >= ?',
+        [kode, jenis, PAYMENT_STATUS.ACTIVE, todayStr]
+      );
+      const validActive = activeRows.filter((r) => /^\d{4}-\d{2}-\d{2}$/.test(String(r.sampai_tanggal || '').trim()));
+      const maxActiveExp = validActive.reduce((acc, r) => {
+        const s = String(r.sampai_tanggal).trim();
+        return s > acc ? s : acc;
+      }, '');
+
+      const quotaCol = getAddonQuotaColumn(jenis);
+      if (quotaCol) {
+        const activeDelta = validActive.reduce((sum, r) => {
+          const d = (Number(r.jumlah_baru) || 0) - (Number(r.jumlah_lama) || 0);
+          return sum + (d > 0 ? d : getAddonPackDelta(jenis));
+        }, 0);
+        const targetVal = (Number(baseQuota[quotaCol]) || 0) + activeDelta;
+        const curVal = Number(lis[quotaCol]) || 0;
+        if (curVal > targetVal) {
+          patchLisensi[quotaCol] = targetVal;
+          expiredLabels.push(jenis);
+        }
+        if (jenis === 'dapur' && lis.max_staf_dapur !== undefined) {
+          const targetStaf = (Number(baseQuota.max_staf_dapur) || 0) + activeDelta;
+          const curStaf = Number(lis.max_staf_dapur) || 0;
+          if (curStaf > targetStaf) {
+            patchLisensi.max_staf_dapur = targetStaf;
+            if (!expiredLabels.includes(jenis)) expiredLabels.push(jenis);
+          }
+        }
+      } else if (jenis === 'katalog') {
+        const targetKat = (baseQuota.katalog || validActive.length > 0) ? 1 : 0;
+        const curKat = Number(lis.katalog) ? 1 : 0;
+        if (curKat > targetKat) {
+          patchLisensi.katalog = targetKat;
+          expiredLabels.push('katalog');
+        }
+      } else if (jenis === 'grow') {
+        if (validActive.length === 0) {
+          const addonKey = 'addons_' + kode;
+          const existingSet = await d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', [addonKey]);
+          if (existingSet) {
+            let curObj = {};
+            if (existingSet.value) {
+              try {
+                const parsed = JSON.parse(String(existingSet.value));
+                if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) curObj = { ...parsed };
+              } catch (_) {}
+            }
+            if (Object.prototype.hasOwnProperty.call(curObj, 'grow')) {
+              delete curObj.grow;
+              if (Object.keys(curObj).length === 0) {
+                await d1Run(env, 'DELETE FROM settings WHERE id = ?', [existingSet.id]);
+              } else {
+                await d1Run(env, 'UPDATE settings SET value = ?, updated_at = ? WHERE id = ?', [JSON.stringify(curObj), nowIso, existingSet.id]);
+              }
+              settingsChanged = true;
+              expiredLabels.push('grow');
+            }
+          }
+        }
+      }
+
+      if (maxActiveExp && Object.prototype.hasOwnProperty.call(curExpMap, jenis)) {
+        nextExpMap[jenis] = maxActiveExp;
+      } else {
+        delete nextExpMap[jenis];
+      }
+    }
+
+    const nextExpJson = Object.keys(nextExpMap).length > 0 ? JSON.stringify(nextExpMap) : '';
+    if (nextExpJson !== prevExpStr) {
+      patchLisensi.addon_expires_json = nextExpJson;
+    }
+
+    if (Object.keys(patchLisensi).length > 0) {
+      const cols = Object.keys(patchLisensi);
+      const sets = cols.map((c) => c + ' = ?');
+      sets.push('updated_at = ?');
+      const vals = [...cols.map((c) => patchLisensi[c]), nowIso, lis.id || lis.$id];
+      await d1Run(env, 'UPDATE licenses SET ' + sets.join(', ') + ' WHERE id = ?', vals);
+    }
+
+    if (Object.keys(patchLisensi).length > 0 || settingsChanged) {
+      expired++;
+      affectedShops.push({ kode, expired: expiredLabels, addon_expires_json: nextExpJson });
+      invalidateShopLicenseCache(env, kode);
+      await d1Run(
+        env,
+        'INSERT INTO logs (id, kedai, aksi, detail, oleh, dari, ke, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [
+          makeRowIdSafe(),
+          kode,
+          'ADDON_KEDALUWARSA',
+          JSON.stringify({ expired: expiredLabels, tanggal: todayStr }),
+          'CRON',
+          prevExpStr,
+          nextExpJson,
+          nowIso,
+          nowIso,
+        ]
+      ).catch(() => {});
+    }
+  }
+
+  return { ok: true, checked, expired, shops: affectedShops };
+}
+
 export {
   PAYMENT_STATUS,
   MODEL_BACA_RESIT,
@@ -2040,4 +2237,5 @@ export {
   evaluasiResitOtomatis,
   checkAndSendWajibManualReminders,
   maybeCheckWajibManualReminders,
+  expireOverdueAddons,
 };

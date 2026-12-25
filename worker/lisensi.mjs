@@ -40,6 +40,25 @@ function getAddonPackDelta(jenisAddon) {
     : 0;
 }
 
+const ADDON_DURATION_DAYS = 30;
+
+function parseAddonExpiresMap(raw) {
+  if (!raw) return {};
+  try {
+    const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const out = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      const key = String(k || '').trim().toLowerCase();
+      const val = String(v || '').trim();
+      if (key && /^\d{4}-\d{2}-\d{2}$/.test(val)) out[key] = val;
+    }
+    return out;
+  } catch (_) {
+    return {};
+  }
+}
+
 function getPerpanjangHari(periode) {
   return normalizePeriode(periode) === 'tahunan' ? 365 : 30;
 }
@@ -370,6 +389,8 @@ export {
   QUOTA_ADDONS,
   FEATURE_ADDONS,
   ADDON_PACK_SIZES,
+  ADDON_DURATION_DAYS,
+  parseAddonExpiresMap,
   getAddonPackDelta,
   getPerpanjangHari,
   checkAddonEligibility,

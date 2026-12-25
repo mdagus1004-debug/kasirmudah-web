@@ -162,6 +162,7 @@ CREATE TABLE IF NOT EXISTS licenses (
   katalog INTEGER NOT NULL DEFAULT 0,
   status TEXT NOT NULL DEFAULT 'aktif',
   induk_kode TEXT NOT NULL DEFAULT '',
+  addon_expires_json TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
@@ -182,6 +183,7 @@ CREATE TABLE IF NOT EXISTS addon_requests (
   jumlah_baru INTEGER NOT NULL DEFAULT 0,
   status TEXT NOT NULL DEFAULT 'menunggu',
   tanggal_bayar TEXT NOT NULL DEFAULT '',
+  sampai_tanggal TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );

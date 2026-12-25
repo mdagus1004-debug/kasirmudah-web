@@ -293,7 +293,7 @@ test('B1: approvePerpanjangOrder menghapus kunci grow pada settings addons_<KODE
   assert.equal(Object.prototype.hasOwnProperty.call(obj2, 'grow'), false);
   assert.equal(obj2.laporan, true);
 
-  // 3) Perpanjang tier sama (RM 59 -> RM 59): addons_B1-SAME.grow tetap utuh
+  // 3) Perpanjang tier sama (RM 59 -> RM 59): add-on grow ikut di-reset (tidak dibawa tanpa tagihan ulang)
   seedLicense(sqlite, { kode: 'B1-SAME', tier: 'RM 59', sampai: addDaysYmd(today, 10), pinHash });
   sqlite.prepare('INSERT INTO settings (id, "key", value, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
     .run('s_b1_same', 'addons_B1-SAME', JSON.stringify({ grow: true }), now, now);
@@ -307,8 +307,8 @@ test('B1: approvePerpanjangOrder menghapus kunci grow pada settings addons_<KODE
   });
   const ap3 = await approvePerpanjangOrder(env, { reqId: 'pp_b1_3', kode: 'B1-SAME', oleh: 'Admin' });
   assert.equal(ap3.ok, true);
-  const obj3 = JSON.parse(sqlite.prepare('SELECT value FROM settings WHERE "key" = ?').get('addons_B1-SAME').value);
-  assert.equal(obj3.grow, true);
+  const row3 = sqlite.prepare('SELECT value FROM settings WHERE "key" = ?').get('addons_B1-SAME');
+  assert.equal(row3, undefined);
 
   sqlite.close();
 });
