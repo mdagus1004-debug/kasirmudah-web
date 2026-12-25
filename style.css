@@ -319,6 +319,8 @@ body.pos-shell{padding-bottom:calc(68px + env(safe-area-inset-bottom,0px))}
   padding:16px;
   margin-bottom:14px;
   box-shadow:var(--shadow-xs);
+  min-width:0;
+  max-width:100%;
 }
 .card h2{
   margin:0 0 12px;
@@ -328,6 +330,7 @@ body.pos-shell{padding-bottom:calc(68px + env(safe-area-inset-bottom,0px))}
   display:flex;
   align-items:center;
   justify-content:space-between;
+  flex-wrap:wrap;
   gap:8px;
 }
 .card-dark{
@@ -527,7 +530,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
 /* ---------------- BOS ANALYTICS & BACKOFFICE ---------------- */
 .bos-grid{
   display:grid;
-  grid-template-columns:1fr;
+  grid-template-columns:minmax(0,1fr);
   gap:14px;
 }
 .bos-grid>.card{margin-bottom:0;height:100%;display:flex;flex-direction:column}
@@ -591,7 +594,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
 .bar-fill{height:100%;background:var(--primary);border-radius:999px}
 .bar-row b{min-width:74px;text-align:right;font-variant-numeric:tabular-nums;font-size:12.5px}
 
-.qr-grid{display:grid;grid-template-columns:1fr;gap:12px}
+.qr-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
 @media(min-width:720px){.qr-grid{grid-template-columns:repeat(2,1fr)}}
 @media(min-width:1100px){.qr-grid{grid-template-columns:repeat(3,1fr)}}
 .qr-card{border:1px solid var(--line);border-radius:12px;padding:14px;background:var(--surface-subtle);text-align:center}
@@ -708,7 +711,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
 }
 .pelayan-menu-grid{
   display:grid;
-  grid-template-columns:1fr;
+  grid-template-columns:minmax(0,1fr);
   gap:10px;
 }
 @media(min-width:700px){
@@ -779,7 +782,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
 }
 .kds-grid{
   display:grid;
-  grid-template-columns:1fr;
+  grid-template-columns:minmax(0,1fr);
   gap:12px;
 }
 @media(min-width:680px){
@@ -1653,8 +1656,31 @@ body.store-page{padding-bottom:84px}
   .store-toolbar{margin-top:10px}
   .store-filters{margin-top:8px;gap:6px}
   .store-grid{margin-top:10px;gap:10px}
-  .omset-box{padding:10px 11px}
+  .omset-box{padding:10px 11px;min-width:0}
   .omset-box b{font-size:16px}
+  /* PAKET HP: cegah luber mendatar 360-430px tanpa mengubah laptop */
+  html,body{max-width:100%;overflow-x:clip}
+  .wrap,.pos-header,.status-strip,.bos-subtabs,.stok-subtabs,.card,.bos-grid,.omset-grid,.stok-summary-grid,.grow-grid,.kds-ticket,.pelayan-menu-card,.store-card,.qr-pending-group,.menu-card-head,.resep-builder,.varian-builder,.modal-box{max-width:100%;min-width:0}
+  img,svg,canvas,video{max-width:100%}
+  .row{flex-wrap:wrap}
+  .row>*{max-width:100%;min-width:0}
+  .row>button,.row>a.btn-primary,.row>a.btn-ghost{flex:1 1 auto;max-width:100%}
+  .item{flex-wrap:wrap;align-items:flex-start;gap:8px;min-width:0;max-width:100%}
+  .item>div:first-child{flex:1 1 180px;min-width:0;max-width:100%;overflow-wrap:anywhere}
+  .item .aksi{flex:1 1 100%;width:100%;justify-content:flex-start;flex-wrap:wrap}
+  .item .aksi button{flex:0 1 auto;max-width:100%}
+  .card p,.card small,.item b,.item small,.kds-dish,.stok-action-title,.stok-menu-toggle{overflow-wrap:anywhere}
+  .card table{display:block;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+  div:has(> table){max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .stok-action-head,.stok-menu-main,.stok-action-row,.stok-hist-row,.kds-ticket-head,.kds-actions,.pelayan-menu-card{flex-wrap:wrap;min-width:0;max-width:100%}
+  .stok-menu-main .aksi,.stok-action-row .aksi{flex:1 1 100%;width:100%;justify-content:flex-start;flex-wrap:wrap}
+  .stok-summary-grid{gap:6px}
+  .stok-stat-card{padding:9px 8px;min-width:0}
+  .stok-stat-card b{font-size:18px}
+  .stok-rincian-row{grid-template-columns:minmax(0,1fr) minmax(60px,.6fr) auto auto}
+  #bosStok input[type="date"],#bosStok select,#bosDashboard input[type="date"],#bosPengaturan input[type="date"],#bosPengaturan input[type="month"],#bosPengaturan select,#modalMutasiAkunBos input[type="date"],#modalMutasiAkunBos select{width:auto!important;max-width:100%!important;min-width:0!important;flex:1 1 130px}
+  .menu-foto-nama{max-width:100%}
+  .pos-header-left,.pos-header-right{min-width:0}
 }
 
 /* Uniform Radius & Touch Helpers */
@@ -1742,7 +1768,7 @@ body.store-page{padding-bottom:84px}
 /* BOS Pengaturan: Side Menu on Laptop, Accordion on HP */
 .bos-settings-layout{
   display:grid;
-  grid-template-columns:1fr;
+  grid-template-columns:minmax(0,1fr);
   gap:10px;
 }
 .bos-settings-nav{
@@ -1972,7 +1998,7 @@ body.billing-page{
 }
 .billing-grid{
   display:grid;
-  grid-template-columns:1fr;
+  grid-template-columns:minmax(0,1fr);
   gap:16px;
   align-items:start;
 }

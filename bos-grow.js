@@ -208,7 +208,10 @@ async function muatRuangGrow(){
     let [r, sr, sel] = await Promise.all([
       apiPost('/api/grow/ringkasan', { kode_warung: KODE }),
       apiPost('/api/grow/saran/list', { kode_warung: KODE }),
-      apiPost('/api/grow/select/beranda', { kode_warung: KODE, bahasa: bhs }).catch(() => null),
+      apiPost('/api/grow/select/beranda', { kode_warung: KODE, bahasa: bhs }).catch(err => {
+        if(err && err.status === 401) throw err;
+        return null;
+      }),
     ]);
     if(!growDemoData) setGrowViewMode('active');
     if(r && r.ok !== false){
@@ -238,7 +241,12 @@ async function muatRuangGrow(){
       if(!growDemoData) setGrowViewMode('locked');
       return;
     }
-    let msg = (e && e.data && (e.data.error || e.data.message)) || (e && e.message) || TT('gagal', 'Gagal');
+    let isNet = (typeof window !== 'undefined' && typeof window.isNetworkErrorBos === 'function')
+      ? window.isNetworkErrorBos(e)
+      : (!e || !(Number(e.status) > 0)) && ((typeof navigator !== 'undefined' && navigator.onLine === false) || /failed to fetch|networkerror|load failed|network request failed|timeout|offline|jaringan/i.test(String((e && e.message) || e || '')));
+    let msg = isNet
+      ? TT('err_jaringan_aman', 'Gagal tersimpan karena gangguan jaringan atau server. Data Anda tetap aman, silakan coba lagi.')
+      : ((e && e.data && (e.data.error || e.data.message)) || (e && e.message) || TT('gagal', 'Gagal'));
     if(metaEl) metaEl.textContent = TT('gagal', 'Gagal') + ': ' + msg;
     if(!growData && chartEl) chartEl.innerHTML = '<p class="muted text-danger">' + esc(msg) + '</p>';
   }finally{

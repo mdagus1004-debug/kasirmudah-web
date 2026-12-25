@@ -134,10 +134,22 @@ function tanganiKuotaPenuhBos(err, btn){
   }
   return true;
 }
+let _handling401Bos = false;
+function isNetworkErrorBos(err){
+  if(!err) return false;
+  if(Number(err.status) > 0) return false;
+  if(err.data && Number(err.data.status) > 0) return false;
+  if(typeof navigator !== 'undefined' && navigator.onLine === false) return true;
+  let m = String((err && err.message) || err || '');
+  return /failed to fetch|networkerror|load failed|network request failed|err_internet_disconnected|timeout|offline|jaringan/i.test(m);
+}
+window.isNetworkErrorBos = isNetworkErrorBos;
 function tanganiErrorBos(err, aksiLabel, btn){
   if(btn) setBtnSaveError(btn, TT('bos_belum_tersimpan','Belum tersimpan, coba lagi'));
   let is401 = !!(err && (err.status === 401 || (err.data && err.data.status === 401)));
   if(is401){
+    if(_handling401Bos) return true;
+    _handling401Bos = true;
     let pesan401 = TT('bos_sesi_habis','Sesi Pemilik habis, silakan login lagi');
     if(!KODE){
       tampilFeedbackBos('error', pesan401);
@@ -158,7 +170,9 @@ function tanganiErrorBos(err, aksiLabel, btn){
     return true;
   }
   if(tanganiKuotaPenuhBos(err, btn)) return true;
-  let serverMsg = (err && err.data && (err.data.error || err.data.message)) || (err && err.message) || String(err || TT('bos_terjadi_kesalahan','Terjadi kesalahan'));
+  let serverMsg = isNetworkErrorBos(err)
+    ? TT('err_jaringan_aman','Gagal tersimpan karena gangguan jaringan atau server. Data Anda tetap aman, silakan coba lagi.')
+    : ((err && err.data && (err.data.error || err.data.message)) || (err && err.message) || String(err || TT('bos_terjadi_kesalahan','Terjadi kesalahan')));
   let fullMsg = aksiLabel ? (aksiLabel + ': ' + serverMsg) : serverMsg;
   tampilFeedbackBos('error', fullMsg);
   alert(fullMsg);
@@ -1038,6 +1052,8 @@ if(mode === 'all' && typeof window.muatEinvoiceBos === 'function' && !window.mua
 if(mode === 'all' && typeof window.muatSaluranBos === 'function' && !window.muatSaluranBos.__kmLazyStub){ window.muatSaluranBos().catch(function(){}); }
 }catch(e){
 if(e && e.status === 401){
+if(_handling401Bos) return false;
+_handling401Bos = true;
 let bc = document.getElementById('bosContent');
 let wasOpen = !!(bc && bc.classList && !bc.classList.contains('hidden'));
 tutupGateBos();
@@ -1291,6 +1307,7 @@ if(sampai) localStorage.removeItem(kunciPinKey());
 return false;
 }
 function bukaGateBos(){
+_handling401Bos = false;
 localStorage.setItem('bos_pin_ok_' + KODE, '1');
 localStorage.setItem('km_sesi_bos_' + KODE, '1');
 localStorage.setItem('peran_dipilih', 'bos');
@@ -5207,7 +5224,7 @@ if(marginInfo && marginInfo.terpercaya){
   marginLineHtml = ` • <span class="${uCls}"${uStyle}>${esc(TT('untung_per_porsi', 'Untung'))} <b>${FM(marginInfo.untung)}</b> (${esc(marginInfo.marginTeks)})</span>`;
 }
 let btnTambahStokHtml = (!isResep && !isNoTrack) ? `<button class="btn-primary" onclick="tambahStok('${x.id}',this)">${TT('tambah_stok','+Stok')}</button>` : '';
-return `<div class="item"><div style="display:flex;align-items:center;gap:10px"><img src="${esc(getMenuImg(x.n))}" alt="${esc(x.n)}" style="width:42px;height:42px;border-radius:8px;object-fit:cover;border:1px solid #e8e2d9" onerror="this.onerror=null;this.src='${esc(defaultMenuSvg(x.n))}'"><div><b>${esc(x.n)} ${isMenuContoh(x) ? '<span class="tag" style="font-size:10px">' + esc(TT('menu_contoh_badge','Contoh')) + '</span> ' : ''}${x.diskon > 0 ? '<span class="text-danger">- ' + x.diskon + '%</span>' : ''}${marginBadge}${habisBadge}${berbagiBadge}</b><br><small>${FM(x.h)} • ${modalInfoHtml}${marginLineHtml} • ${esc(x.d)} • ${esc(caraLbl)} • ${stokInfo}</small>${switchSisa ? '<br>' + switchSisa : ''}${varInfo}</div></div><div class="aksi">${btnHabis}${btnTukar}${btnTambahStokHtml}<button class="btn-ghost" onclick="editMenu('${x.id}',this)">${TT('edit','Edit')}</button><button class="btn-ghost" onclick="duplikatMenu('${x.id}',this)">${esc(TT('duplikat_btn','Duplikat'))}</button><button class="btn-ghost" onclick="hapus('menus','${x.id}',this)">${TT('hapus','Hapus')}</button></div></div>`;
+return `<div class="item"><div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1 1 200px"><img src="${esc(getMenuImg(x.n))}" alt="${esc(x.n)}" style="width:42px;height:42px;flex-shrink:0;border-radius:8px;object-fit:cover;border:1px solid #e8e2d9" onerror="this.onerror=null;this.src='${esc(defaultMenuSvg(x.n))}'"><div style="min-width:0;flex:1"><b>${esc(x.n)} ${isMenuContoh(x) ? '<span class="tag" style="font-size:10px">' + esc(TT('menu_contoh_badge','Contoh')) + '</span> ' : ''}${x.diskon > 0 ? '<span class="text-danger">- ' + x.diskon + '%</span>' : ''}${marginBadge}${habisBadge}${berbagiBadge}</b><br><small>${FM(x.h)} • ${modalInfoHtml}${marginLineHtml} • ${esc(x.d)} • ${esc(caraLbl)} • ${stokInfo}</small>${switchSisa ? '<br>' + switchSisa : ''}${varInfo}</div></div><div class="aksi">${btnHabis}${btnTukar}${btnTambahStokHtml}<button class="btn-ghost" onclick="editMenu('${x.id}',this)">${TT('edit','Edit')}</button><button class="btn-ghost" onclick="duplikatMenu('${x.id}',this)">${esc(TT('duplikat_btn','Duplikat'))}</button><button class="btn-ghost" onclick="hapus('menus','${x.id}',this)">${TT('hapus','Hapus')}</button></div></div>`;
 }).join('') : '<div class="riwayat-lipat-kosong muted">' + esc(TT('kosong_menu_rakit', 'Belum ada menu. Isi nama menu di atas untuk menambah menu pertama.')) + '</div>';
 document.getElementById('listMeja').innerHTML = db.mejas.length ? db.mejas.map(x => `<div class="item"><b>${esc(x.nama)}</b><button class="btn-ghost" onclick="hapus('mejas','${x.id}',this)">${TT('hapus','Hapus')}</button></div>`).join('') : '<div class="riwayat-lipat-kosong muted">' + esc(TT('kosong_meja_rakit', 'Belum ada meja. Isi nama meja di atas untuk menambah meja pertama.')) + '</div>';
 document.getElementById('listStaf').innerHTML = db.stafs.length ? db.stafs.map(x => `<div class="item"><div><b>${esc(x.n)}</b><br><small>${esc(x.p)} ${x.dapur ? '• ' + esc(x.dapur) : ''} • PIN: <b>${(x.hasPin || x.pin) ? '••••' : '-'}</b>${Number(x.komisiPersen) > 0 ? ' • Komisi: <b>' + esc(Number(x.komisiPersen)) + '%</b>' : ''}</small></div><div class="aksi"><button class="btn-ghost" onclick="editStaf('${x.id}',this)">${TT('edit_pin_dapur','Edit PIN/Dapur')}</button><button class="btn-ghost" onclick="hapus('stafs','${x.id}',this)">${TT('hapus','Hapus')}</button></div></div>`).join('') : '<div class="riwayat-lipat-kosong muted">' + esc(TT('kosong_staf_rakit', 'Belum ada staf. Isi nama staf dan PIN di atas untuk menambah staf pertama.')) + '</div>';

@@ -339,7 +339,7 @@ async function main() {
     assert.strictEqual(sqlite.prepare('SELECT stok FROM menus WHERE id = ?').get(mPorsi).stok, 3, 'Webhook bayar memotong stok 5 -> 3');
   });
 
-  await runTest('4. UI statis & cache: kasir tombol satu ketukan + hapus dialog manual, bos-stok tampil badge/siapa/jam + tombol, cache kasirmudah-v65', async () => {
+  await runTest('4. UI statis & cache: kasir tombol satu ketukan + hapus dialog manual, bos-stok tampil badge/siapa/jam + tombol, cache kasirmudah-v66', async () => {
     const kasirJs = fs.readFileSync(path.join(ROOT, 'kasir.js'), 'utf8');
     assert.ok(kasirJs.includes('function toggleMenuHabisKasir('), 'kasir.js wajib punya toggleMenuHabisKasir');
     assert.ok(!kasirJs.includes('konfirmasiHabisKasirSekali'), 'kasir.js wajib menghapus konfirmasiHabisKasirSekali');
@@ -352,7 +352,7 @@ async function main() {
     assert.ok(bosStokJs.includes('toggleMenuHabisBos('), 'bos-stok.js wajib punya tombol satu ketukan toggleMenuHabisBos');
 
     const swJs = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-    assert.ok(swJs.includes("const CACHE = 'kasirmudah-v65';"), 'sw.js wajib kasirmudah-v65');
+    assert.ok(swJs.includes("const CACHE = 'kasirmudah-v66';"), 'sw.js wajib kasirmudah-v66');
   });
 
   console.log('\nHASIL paket-b3-tanda-habis: 4/4 lulus');

@@ -55,7 +55,7 @@ async function test(nama, fn) {
   }
 }
 
-await test('1. CSS tab pelayan mobile >= 40px hanya di @media(max-width:719px) & sw.js kasirmudah-v65', () => {
+await test('1. CSS tab pelayan mobile >= 40px hanya di @media(max-width:719px) & sw.js kasirmudah-v66', () => {
   const css = read('style.css');
   const ruleIdx = css.indexOf('.pelayan-page .pelayan-mobile-tabs button{');
   assert.ok(ruleIdx >= 0, 'Aturan .pelayan-page .pelayan-mobile-tabs button tidak ditemukan');
@@ -65,7 +65,7 @@ await test('1. CSS tab pelayan mobile >= 40px hanya di @media(max-width:719px) &
   const rule = css.slice(ruleIdx, ruleEnd + 1);
   assert.ok(rule.includes('min-height:40px'), `min-height tombol tab pelayan di <=719px wajib 40px, aktual: ${rule}`);
   assert.ok(!rule.includes('min-height:36px'), 'Tidak boleh ada min-height:36px lagi pada tab pelayan mobile');
-  assert.ok(read('sw.js').includes("const CACHE = 'kasirmudah-v65';"), 'sw.js wajib kasirmudah-v65');
+  assert.ok(read('sw.js').includes("const CACHE = 'kasirmudah-v66';"), 'sw.js wajib kasirmudah-v66');
 });
 
 await test('2. bos.js: 9 alert() sukses dihapus, toast tampilFeedbackBos tetap menerima pesan lengkap', () => {
