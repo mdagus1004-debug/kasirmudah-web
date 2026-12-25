@@ -24,6 +24,32 @@ const SUPPORTED_GATEWAY_PROVIDERS = Object.freeze(Object.keys(GATEWAY_ADAPTERS))
 
 const MIDTRANS_VA_CHANNELS_ALLOWED = Object.freeze(['bca', 'bni', 'bri', 'permata', 'mandiri', 'cimb']);
 
+const VA_BANKS_ID = Object.freeze([
+  { code: 'bca', name: 'BCA' },
+  { code: 'bni', name: 'BNI' },
+  { code: 'bri', name: 'BRI' },
+  { code: 'permata', name: 'Permata' },
+  { code: 'mandiri', name: 'Mandiri' },
+  { code: 'cimb', name: 'CIMB' },
+]);
+
+const FPX_BANKS_MY = Object.freeze([
+  { code: 'maybank', name: 'Maybank' },
+  { code: 'cimb', name: 'CIMB' },
+  { code: 'publicbank', name: 'Public Bank' },
+  { code: 'rhb', name: 'RHB' },
+  { code: 'hongleong', name: 'Hong Leong' },
+  { code: 'ambank', name: 'AmBank' },
+]);
+
+function getBankDisplayName(method, bankCode) {
+  const b = String(bankCode || '').trim().toLowerCase();
+  if (!b) return '';
+  const list = String(method || '').toLowerCase() === 'fpx' ? FPX_BANKS_MY : VA_BANKS_ID;
+  const hit = list.find((x) => x.code === b);
+  return hit ? hit.name : b.toUpperCase();
+}
+
 function normalizeMidtransVaChannels(input) {
   let list = [];
   if (Array.isArray(input)) {
@@ -446,9 +472,14 @@ async function saveGatewayConfig(env, kedai, body = {}) {
 
   // Sinkronkan kolom aktif warisan agar tetap kompatibel dengan pembacaan tunggal
   const apiKeyEnc = nextEntry.api_key ? await encryptGatewaySecret(env, nextEntry.api_key) : '';
-  const webhookSecretEnc = (provider === 'billplz' || provider === 'xendit' || provider === 'midtrans' || provider === 'toyyibpay')
-    ? (nextEntry.webhook_secret ? await encryptGatewaySecret(env, nextEntry.webhook_secret) : '')
-    : '';
+  const existingWebhookEnc = existing && existing.webhook_secret_enc ? String(existing.webhook_secret_enc) : '';
+  const isSameActiveProvider = Boolean(existing && String(existing.provider || '').trim().toLowerCase() === provider);
+  let webhookSecretEnc = existingWebhookEnc;
+  if (!existingWebhookEnc && (provider === 'billplz' || provider === 'xendit') && nextEntry.webhook_secret) {
+    webhookSecretEnc = await encryptGatewaySecret(env, nextEntry.webhook_secret);
+  } else if (isSameActiveProvider && (provider === 'billplz' || provider === 'xendit') && rawWebhookSecret) {
+    webhookSecretEnc = await encryptGatewaySecret(env, rawWebhookSecret);
+  }
   const hasExtraVal = nextEntry.extra && Object.values(nextEntry.extra).some((v) => String(v || '').trim());
   const extraJsonEnc = hasExtraVal ? await encryptGatewaySecret(env, JSON.stringify(nextEntry.extra)) : '';
 
@@ -508,6 +539,59 @@ async function getGatewayStatusPublic(env, kedai) {
   const qrStatisTersedia = Boolean(
     pengRow && (String(pengRow.qr_bayar_url || '').trim() || String(pengRow.no_rekening || '').trim())
   );
+
+  // Ketersediaan VA (ID: Midtrans/Xendit) dan FPX (MY: Billplz/ToyyibPay)
+  let vaAvailable = false;
+  let vaBanks = [];
+  let fpxAvailable = false;
+  let fpxBanks = [];
+  let fpxBypassActive = false;
+  if (gwRow && Number(gwRow.aktif) === 1) {
+    const keysMap = await loadProviderKeysMap(env, gwRow);
+    const ready = (p) => {
+      const e = keysMap[p] || {};
+      const hk = Boolean(String(e.api_key || '').trim());
+      const hw = Boolean(String(e.webhook_secret || '').trim());
+      const he = Boolean(e.extra && Object.values(e.extra).some((v) => String(v || '').trim()));
+      return isGatewayConfigured(p, { hasApiKey: hk, hasWebhookSecret: hw, hasExtra: he });
+    };
+    if (negaraInfo.negara === 'ID') {
+      const midReady = ready('midtrans');
+      const xenReady = ready('xendit');
+      if (midReady || xenReady) {
+        vaAvailable = true;
+        const cfgCh = normalizeMidtransVaChannels(gwRow.midtrans_va_channels);
+        if (xenReady || !cfgCh.length) {
+          vaBanks = VA_BANKS_ID.slice();
+        } else {
+          vaBanks = VA_BANKS_ID.filter((b) => cfgCh.includes(b.code));
+        }
+      }
+    } else if (negaraInfo.negara === 'MY') {
+      const billReady = ready('billplz');
+      const toyReady = ready('toyyibpay');
+      if (billReady || toyReady) {
+        fpxAvailable = true;
+        fpxBanks = FPX_BANKS_MY.slice();
+        if (billReady && GATEWAY_ADAPTERS.billplz && typeof GATEWAY_ADAPTERS.billplz.fetchActiveFpxBanks === 'function') {
+          const billEntry = keysMap.billplz || {};
+          const gwCheck = await GATEWAY_ADAPTERS.billplz.fetchActiveFpxBanks({
+            apiKey: String(billEntry.api_key || '').trim(),
+            mode: gwRow.mode,
+          });
+          if (gwCheck && gwCheck.ok && Array.isArray(gwCheck.activeBanks) && gwCheck.activeBanks.length > 0) {
+            fpxBanks = gwCheck.activeBanks.map((b) => ({ code: b.code, name: b.name }));
+            fpxBypassActive = true;
+          } else {
+            fpxBypassActive = false;
+          }
+        } else {
+          fpxBypassActive = false;
+        }
+      }
+    }
+  }
+
   return {
     ok: true,
     negara: negaraInfo.negara,
@@ -515,6 +599,11 @@ async function getGatewayStatusPublic(env, kedai) {
     provider: caraAAktif ? provider : '',
     flow: caraAAktif ? getGatewayFlow(provider) : '',
     qr_statis_tersedia: qrStatisTersedia,
+    va_available: vaAvailable,
+    va_banks: vaBanks,
+    fpx_available: fpxAvailable,
+    fpx_banks: fpxBanks,
+    fpx_bypass_active: fpxBypassActive,
     expiry_minutes: DYNAMIC_PAYMENT_EXPIRY_MINUTES,
   };
 }
@@ -708,9 +797,14 @@ async function expireStaleDynamicPayments(env, { kedai = '', meja = '', paymentR
   return { expiredCount, cancelledOrderIds };
 }
 
-async function createDynamicPayment(env, { kedai, meja, orderIds, mejaToken, originUrl = '', nowMs = Date.now(), ctx = null }) {
+async function createDynamicPayment(env, { kedai, meja, orderIds, mejaToken, originUrl = '', method = '', bankCode = '', nowMs = Date.now(), ctx = null }) {
   const cleanKode = String(kedai || '').trim().toUpperCase();
   const cleanMeja = String(meja || '').trim();
+  const reqMethodRaw = String(method || '').trim().toLowerCase();
+  const reqMethod = (reqMethodRaw === 'va' || reqMethodRaw === 'fpx' || reqMethodRaw === 'qr' || reqMethodRaw === 'qris')
+    ? (reqMethodRaw === 'qris' ? 'qr' : reqMethodRaw)
+    : '';
+  const reqBank = String(bankCode || '').trim().toLowerCase();
   const sess = await verifyMejaSession(env, mejaToken, cleanKode);
   if (!sess.ok) return sess;
   if (cleanMeja && cleanMeja !== sess.meja) {
@@ -752,23 +846,45 @@ async function createDynamicPayment(env, { kedai, meja, orderIds, mejaToken, ori
   }
 
   const gwRow = await loadGatewayConfigRow(env, cleanKode);
-  if (!gwRow || Number(gwRow.aktif) !== 1 || !String(gwRow.api_key_enc || '').trim()) {
+  if (!gwRow || Number(gwRow.aktif) !== 1) {
     return { ok: false, status: 400, error: 'Pembayaran gateway (Cara A) belum diaktifkan oleh pemilik kedai.' };
   }
-  const provider = String(gwRow.provider || '').toLowerCase();
-  const adapter = GATEWAY_ADAPTERS[provider];
-  if (!adapter) {
-    return { ok: false, status: 400, error: 'Provider gateway tidak didukung: ' + provider };
-  }
   const negaraInfo = await getShopNegara(env, cleanKode);
-  if (!isGatewayProviderAllowedForNegara(provider, negaraInfo.negara)) {
-    return {
-      ok: false,
-      status: 400,
-      code: 'GATEWAY_NEGARA_MISMATCH',
-      error: 'Provider gateway "' + provider + '" tidak tersedia untuk negara warung ini (' + negaraInfo.negara + ').',
-    };
+  if (reqMethod === 'va') {
+    if (negaraInfo.negara !== 'ID') {
+      return { ok: false, status: 400, code: 'METHOD_NEGARA_MISMATCH', error: 'Virtual Account hanya tersedia untuk toko Indonesia (ID).' };
+    }
+    if (!VA_BANKS_ID.some((b) => b.code === reqBank)) {
+      return { ok: false, status: 400, error: 'Pilih bank Virtual Account yang valid: BCA, BNI, BRI, Permata, Mandiri, atau CIMB.' };
+    }
+  } else if (reqMethod === 'fpx') {
+    if (negaraInfo.negara !== 'MY') {
+      return { ok: false, status: 400, code: 'METHOD_NEGARA_MISMATCH', error: 'FPX hanya tersedia untuk toko Malaysia (MY).' };
+    }
+    if (!FPX_BANKS_MY.some((b) => b.code === reqBank)) {
+      return { ok: false, status: 400, error: 'Pilih bank FPX yang valid: Maybank, CIMB, Public Bank, RHB, Hong Leong, atau AmBank.' };
+    }
   }
+  const primaryProvider = String(gwRow.provider || '').toLowerCase();
+  if (!reqMethod) {
+    if (!String(gwRow.api_key_enc || '').trim()) {
+      return { ok: false, status: 400, error: 'Pembayaran gateway (Cara A) belum diaktifkan oleh pemilik kedai.' };
+    }
+    if (!GATEWAY_ADAPTERS[primaryProvider]) {
+      return { ok: false, status: 400, error: 'Provider gateway tidak didukung: ' + primaryProvider };
+    }
+    if (!isGatewayProviderAllowedForNegara(primaryProvider, negaraInfo.negara)) {
+      return {
+        ok: false,
+        status: 400,
+        code: 'GATEWAY_NEGARA_MISMATCH',
+        error: 'Provider gateway "' + primaryProvider + '" tidak tersedia untuk negara warung ini (' + negaraInfo.negara + ').',
+      };
+    }
+  }
+  const provider = reqMethod === 'va'
+    ? (primaryProvider === 'xendit' ? 'xendit' : 'midtrans')
+    : (reqMethod === 'fpx' ? (primaryProvider === 'toyyibpay' ? 'toyyibpay' : 'billplz') : primaryProvider);
 
   const [pajakSettingRow, currencyRow] = await Promise.all([
     d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', ['pajak_' + cleanKode]),
@@ -810,15 +926,29 @@ async function createDynamicPayment(env, { kedai, meja, orderIds, mejaToken, ori
       : '[]';
     const isSameOrder = existingIdsSorted === sortedReqIdsKey;
     const isSameAmount = Number(existingTx.amount_sen) === amountSen;
-    const isSameProvider = String(existingTx.provider || '').toLowerCase() === provider;
+    const existingMethod = String(existingTx.payment_method || '').toLowerCase();
+    const isSameMethod = reqMethod
+      ? (reqMethod === 'qr' ? (!existingMethod || existingMethod === 'qris' || existingMethod === 'checkout') : existingMethod === reqMethod)
+      : true;
+    const isSameBank = (reqMethod === 'va' || reqMethod === 'fpx')
+      ? String(existingTx.bank_code || '').toLowerCase() === reqBank
+      : true;
+    const isSameProvider = (reqMethod === 'va' || reqMethod === 'fpx')
+      ? true
+      : String(existingTx.provider || '').toLowerCase() === provider;
     const hasNoIssue = !String(existingTx.issue_status || '').trim();
-    if (isSameOrder && isSameAmount && isSameProvider && hasNoIssue) {
+    if (isSameOrder && isSameAmount && isSameMethod && isSameBank && isSameProvider && hasNoIssue) {
+      const reusedMethod = String(existingTx.payment_method || getGatewayFlow(existingTx.provider));
       return {
         ok: true,
         reused: true,
         payment_ref: existingTx.payment_ref,
         provider: existingTx.provider,
-        flow: getGatewayFlow(existingTx.provider),
+        flow: reusedMethod === 'va' ? 'va' : (reusedMethod === 'fpx' ? 'fpx' : getGatewayFlow(existingTx.provider)),
+        payment_method: reusedMethod,
+        bank_code: String(existingTx.bank_code || ''),
+        bank_name: getBankDisplayName(reusedMethod, existingTx.bank_code),
+        va_number: String(existingTx.va_number || ''),
         amount_sen: Number(existingTx.amount_sen) || 0,
         currency: String(existingTx.currency || currencyFinal),
         checkout_url: String(existingTx.checkout_url || ''),
@@ -837,7 +967,7 @@ async function createDynamicPayment(env, { kedai, meja, orderIds, mejaToken, ori
     await env.DB.batch(expireStmts);
   }
 
-  const { apiKey, extra } = await resolveProviderSecrets(env, gwRow, provider);
+  const keysMap = await loadProviderKeysMap(env, gwRow);
   const paymentRef = buildGatewayPaymentRef(cleanKode, nowMs);
   const callbackUrl = (String(originUrl || '').replace(/\/$/, '') || 'https://kasirmudah.app') + '/api/webhook/payment';
   const redirectUrl = (String(originUrl || '').replace(/\/$/, '') || 'https://kasirmudah.app')
@@ -847,40 +977,156 @@ async function createDynamicPayment(env, { kedai, meja, orderIds, mejaToken, ori
 
   const txId = makeRowIdSafe();
   let charge = null;
-  try {
-    charge = await adapter.createCharge({
-      apiKey,
-      mode: gwRow.mode,
-      extra,
-      paymentRef,
-      amountSen,
-      expiryMinutes: DYNAMIC_PAYMENT_EXPIRY_MINUTES,
-      expiresAt,
-      description: 'Pesanan ' + targetMeja + ' (' + validOrders.length + ' item)',
-      customerName: 'Meja ' + targetMeja,
-      callbackUrl,
-      redirectUrl,
+  let usedProvider = provider;
+  let usedPaymentMethod = reqMethod === 'va' ? 'va' : (reqMethod === 'fpx' ? 'fpx' : getGatewayFlow(provider));
+  let lastErr = null;
+  let lastSecrets = [];
+
+  if (reqMethod === 'va') {
+    const midChannels = normalizeMidtransVaChannels(gwRow.midtrans_va_channels);
+    const vaCandidates = [];
+    const midEntry = keysMap.midtrans || {};
+    const midAllowed = (!midChannels.length || midChannels.includes(reqBank))
+      && isGatewayConfigured('midtrans', {
+        hasApiKey: Boolean(String(midEntry.api_key || '').trim()),
+        hasWebhookSecret: Boolean(String(midEntry.webhook_secret || '').trim()),
+        hasExtra: true,
+      });
+    const xenEntry = keysMap.xendit || {};
+    const xenAllowed = isGatewayConfigured('xendit', {
+      hasApiKey: Boolean(String(xenEntry.api_key || '').trim()),
+      hasWebhookSecret: Boolean(String(xenEntry.webhook_secret || '').trim()),
+      hasExtra: true,
     });
-  } catch (err) {
-    const safeErr = sanitizeGatewayErrorMessage(err, [apiKey, extra && extra.category_code, extra && extra.collection_id]);
-    const issueNote = 'Gagal membuat tagihan ' + provider.toUpperCase() + ': ' + safeErr;
+    if (midAllowed) vaCandidates.push('midtrans');
+    if (xenAllowed) vaCandidates.push('xendit');
+    if (!vaCandidates.length) {
+      return { ok: false, status: 400, error: 'Belum ada provider Virtual Account (Midtrans/Xendit) yang lengkap untuk bank ini.' };
+    }
+    for (const cand of vaCandidates) {
+      const entry = keysMap[cand] || {};
+      const candAdapter = GATEWAY_ADAPTERS[cand];
+      if (!candAdapter || typeof candAdapter.createVaCharge !== 'function') continue;
+      usedProvider = cand;
+      lastSecrets = [entry.api_key];
+      try {
+        charge = await candAdapter.createVaCharge({
+          apiKey: String(entry.api_key || '').trim(),
+          mode: gwRow.mode,
+          paymentRef,
+          amountSen,
+          bankCode: reqBank,
+          expiryMinutes: DYNAMIC_PAYMENT_EXPIRY_MINUTES,
+          expiresAt,
+          customerName: 'Meja ' + targetMeja,
+        });
+        break;
+      } catch (err) {
+        lastErr = err;
+      }
+    }
+  } else if (reqMethod === 'fpx') {
+    const fpxCandidates = [];
+    const billEntry = keysMap.billplz || {};
+    const billReady = isGatewayConfigured('billplz', {
+      hasApiKey: Boolean(String(billEntry.api_key || '').trim()),
+      hasWebhookSecret: Boolean(String(billEntry.webhook_secret || '').trim()),
+      hasExtra: Boolean(billEntry.extra && String(billEntry.extra.collection_id || '').trim()),
+    });
+    const toyEntry = keysMap.toyyibpay || {};
+    const toyReady = isGatewayConfigured('toyyibpay', {
+      hasApiKey: Boolean(String(toyEntry.api_key || '').trim()),
+      hasWebhookSecret: Boolean(String(toyEntry.webhook_secret || '').trim()),
+      hasExtra: Boolean(toyEntry.extra && String(toyEntry.extra.category_code || '').trim()),
+    });
+    if (billReady) fpxCandidates.push('billplz');
+    if (toyReady) fpxCandidates.push('toyyibpay');
+    if (!fpxCandidates.length) {
+      return { ok: false, status: 400, error: 'Belum ada provider FPX (Billplz/ToyyibPay) yang lengkap.' };
+    }
+    for (const cand of fpxCandidates) {
+      const entry = keysMap[cand] || {};
+      const candAdapter = GATEWAY_ADAPTERS[cand];
+      if (!candAdapter || typeof candAdapter.createFpxCharge !== 'function') continue;
+      usedProvider = cand;
+      lastSecrets = [entry.api_key, entry.extra && entry.extra.category_code, entry.extra && entry.extra.collection_id];
+      try {
+        charge = await candAdapter.createFpxCharge({
+          apiKey: String(entry.api_key || '').trim(),
+          mode: gwRow.mode,
+          extra: entry.extra || {},
+          paymentRef,
+          amountSen,
+          bankCode: reqBank,
+          expiryMinutes: DYNAMIC_PAYMENT_EXPIRY_MINUTES,
+          expiresAt,
+          description: 'Pesanan ' + targetMeja + ' (' + validOrders.length + ' item)',
+          customerName: 'Meja ' + targetMeja,
+          callbackUrl,
+          redirectUrl,
+        });
+        break;
+      } catch (err) {
+        if (err && err.code === 'BILLPLZ_BANK_INACTIVE') {
+          return {
+            ok: false,
+            status: 400,
+            code: 'BILLPLZ_BANK_INACTIVE',
+            error: String(err.message || 'Bank FPX tidak aktif di akun Billplz merchant.'),
+            active_banks: Array.isArray(err.activeBanks) ? err.activeBanks.map((b) => ({ code: b.code, name: b.name })) : [],
+          };
+        }
+        lastErr = err;
+      }
+    }
+  } else {
+    const adapter = GATEWAY_ADAPTERS[provider];
+    const entry = keysMap[provider] || {};
+    const apiKey = String(entry.api_key || '').trim();
+    const extra = entry.extra && typeof entry.extra === 'object' ? entry.extra : {};
+    lastSecrets = [apiKey, extra && extra.category_code, extra && extra.collection_id];
+    try {
+      charge = await adapter.createCharge({
+        apiKey,
+        mode: gwRow.mode,
+        extra,
+        paymentRef,
+        amountSen,
+        expiryMinutes: DYNAMIC_PAYMENT_EXPIRY_MINUTES,
+        expiresAt,
+        description: 'Pesanan ' + targetMeja + ' (' + validOrders.length + ' item)',
+        customerName: 'Meja ' + targetMeja,
+        callbackUrl,
+        redirectUrl,
+      });
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+
+  if (!charge) {
+    const safeErr = sanitizeGatewayErrorMessage(lastErr || 'Gagal membuat tagihan.', lastSecrets);
+    const issueNote = 'Gagal membuat tagihan ' + usedProvider.toUpperCase() + ': ' + safeErr;
     // Pesanan tetap tersimpan di status 'tunggu'; catat transaksi failed agar kasir/bos bisa melihat statusnya
     try {
       await d1Run(
         env,
-        'INSERT INTO payment_transactions (id, payment_ref, kedai, meja, order_ids_json, provider, provider_tx_id, amount_sen, currency, qr_string, qr_url, checkout_url, meja_session_hash, status, issue_status, issue_note, expires_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO payment_transactions (id, payment_ref, kedai, meja, order_ids_json, provider, provider_tx_id, amount_sen, currency, qr_string, qr_url, checkout_url, payment_method, bank_code, va_number, meja_session_hash, status, issue_status, issue_note, expires_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
         [
           txId,
           paymentRef,
           cleanKode,
           targetMeja,
           JSON.stringify(cleanIds),
-          provider,
+          usedProvider,
           '',
           amountSen,
           currencyFinal,
           '',
           '',
+          '',
+          usedPaymentMethod,
+          reqBank,
           '',
           sess.tokenHash,
           'failed',
@@ -896,7 +1142,7 @@ async function createDynamicPayment(env, { kedai, meja, orderIds, mejaToken, ori
       type: 'create_failed',
       payment_ref: paymentRef,
       meja: targetMeja,
-      provider,
+      provider: usedProvider,
       amount_sen: amountSen,
       note: issueNote.slice(0, 240),
     }, BOS_KASIR_ROLES);
@@ -909,22 +1155,29 @@ async function createDynamicPayment(env, { kedai, meja, orderIds, mejaToken, ori
     };
   }
 
+  const savedBankCode = String(charge.bankCode || reqBank || '');
+  const savedVaNumber = String(charge.vaNumber || '');
+  const savedMethod = String(charge.paymentMethod || usedPaymentMethod || '');
+
   await d1Run(
     env,
-    'INSERT INTO payment_transactions (id, payment_ref, kedai, meja, order_ids_json, provider, provider_tx_id, amount_sen, currency, qr_string, qr_url, checkout_url, meja_session_hash, status, expires_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    'INSERT INTO payment_transactions (id, payment_ref, kedai, meja, order_ids_json, provider, provider_tx_id, amount_sen, currency, qr_string, qr_url, checkout_url, payment_method, bank_code, va_number, meja_session_hash, status, expires_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     [
       txId,
       paymentRef,
       cleanKode,
       targetMeja,
       JSON.stringify(cleanIds),
-      provider,
+      usedProvider,
       String(charge.providerTxId || ''),
       amountSen,
       currencyFinal,
       String(charge.qrString || ''),
       String(charge.qrUrl || ''),
       String(charge.checkoutUrl || ''),
+      savedMethod,
+      savedBankCode,
+      savedVaNumber,
       sess.tokenHash,
       'pending',
       expiresAt,
@@ -936,13 +1189,19 @@ async function createDynamicPayment(env, { kedai, meja, orderIds, mejaToken, ori
   return {
     ok: true,
     payment_ref: paymentRef,
-    provider,
+    provider: usedProvider,
     flow: charge.flow,
+    payment_method: savedMethod,
+    bank_code: savedBankCode,
+    bank_name: String(charge.bankName || getBankDisplayName(savedMethod, savedBankCode)),
+    va_number: savedVaNumber,
     amount_sen: amountSen,
     currency: currencyFinal,
     checkout_url: String(charge.checkoutUrl || ''),
     qr_string: String(charge.qrString || ''),
     qr_url: String(charge.qrUrl || ''),
+    bank_selection_on_gateway: Boolean(charge.bankSelectionOnGateway),
+    checkout_note: String(charge.checkoutNote || ''),
     status: 'pending',
     expires_at: expiresAt,
   };
@@ -973,10 +1232,16 @@ async function checkDynamicPayment(env, { paymentRef, mejaToken, nowMs = Date.no
     }
   }
 
+  const txMethod = String(tx.payment_method || getGatewayFlow(tx.provider));
   return {
     ok: true,
     payment_ref: tx.payment_ref,
     provider: tx.provider,
+    flow: txMethod === 'va' ? 'va' : (txMethod === 'fpx' ? 'fpx' : getGatewayFlow(tx.provider)),
+    payment_method: txMethod,
+    bank_code: String(tx.bank_code || ''),
+    bank_name: getBankDisplayName(txMethod, tx.bank_code),
+    va_number: String(tx.va_number || ''),
     status: tx.status,
     issue_status: String(tx.issue_status || ''),
     issue_note: String(tx.issue_note || ''),
@@ -986,6 +1251,15 @@ async function checkDynamicPayment(env, { paymentRef, mejaToken, nowMs = Date.no
     qr_string: tx.qr_string || '',
     qr_url: tx.qr_url || '',
     checkout_url: tx.checkout_url || '',
+    bank_selection_on_gateway: txMethod === 'fpx' && (
+      String(tx.provider || '').toLowerCase() === 'toyyibpay'
+      || (String(tx.provider || '').toLowerCase() === 'billplz' && !String(tx.checkout_url || '').includes('auto_submit=true'))
+    ),
+    checkout_note: (txMethod === 'fpx' && String(tx.provider || '').toLowerCase() === 'toyyibpay')
+      ? ('ToyyibPay tidak mendukung pilih bank langsung dari aplikasi. Silakan pilih bank ' + (getBankDisplayName(txMethod, tx.bank_code) || String(tx.bank_code || '').toUpperCase()) + ' di halaman pembayaran ToyyibPay.')
+      : ((txMethod === 'fpx' && String(tx.provider || '').toLowerCase() === 'billplz' && !String(tx.checkout_url || '').includes('auto_submit=true'))
+        ? ('Fitur pilih bank otomatis tidak aktif di akun Billplz ini. Silakan pilih bank ' + (getBankDisplayName(txMethod, tx.bank_code) || String(tx.bank_code || '').toUpperCase()) + ' di halaman pembayaran Billplz.')
+        : ''),
     expires_at: tx.expires_at,
     paid_at: tx.paid_at || null,
   };
@@ -1073,11 +1347,13 @@ async function processGatewayWebhook(env, ctx, { payload, headers, paymentRef, h
   if (!gwRow) {
     return { ok: false, status: 401, error: 'Konfigurasi gateway kedai tidak ditemukan.' };
   }
-  if (String(gwRow.provider || '').toLowerCase() !== String(tx.provider || '').toLowerCase()) {
-    return { ok: false, status: 401, error: 'Provider webhook tidak cocok dengan konfigurasi kedai.' };
+  const txProv = String(tx.provider || '').toLowerCase();
+  const txNegara = String(gwRow.negara || (await getShopNegara(env, tx.kedai)).negara || '').trim().toUpperCase();
+  if (!isGatewayProviderAllowedForNegara(txProv, txNegara)) {
+    return { ok: false, status: 401, error: 'Provider webhook tidak sesuai dengan negara kedai.' };
   }
 
-  const { webhookSecret } = await resolveProviderSecrets(env, gwRow, tx.provider);
+  const { webhookSecret } = await resolveProviderSecrets(env, gwRow, txProv);
 
   const sigCheck = await adapter.verifyWebhook({ payload, headers, webhookSecret });
   if (!sigCheck.ok) {

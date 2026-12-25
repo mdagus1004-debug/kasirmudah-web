@@ -166,6 +166,94 @@ async function createCharge({
   };
 }
 
+const TOYYIBPAY_FPX_BANKS = Object.freeze({
+  maybank: { code: 'MB2U0227', name: 'Maybank' },
+  cimb: { code: 'BCBB0235', name: 'CIMB' },
+  publicbank: { code: 'PBB0233', name: 'Public Bank' },
+  rhb: { code: 'RHB0218', name: 'RHB' },
+  hongleong: { code: 'HLB0224', name: 'Hong Leong' },
+  ambank: { code: 'AMBB0209', name: 'AmBank' },
+});
+
+async function createFpxCharge({
+  apiKey,
+  mode,
+  extra,
+  paymentRef,
+  amountSen,
+  bankCode,
+  description,
+  customerName,
+  customerEmail,
+  customerPhone,
+  callbackUrl,
+  redirectUrl,
+}) {
+  const bankKey = String(bankCode || '').trim().toLowerCase();
+  const bankInfo = TOYYIBPAY_FPX_BANKS[bankKey];
+  if (!bankInfo) {
+    throw new Error('Bank FPX ToyyibPay tidak didukung: ' + bankKey);
+  }
+  const secretKey = String(apiKey || '').trim();
+  const categoryCode = String((extra && extra.category_code) || '').trim();
+  if (!secretKey) throw new Error('Secret Key ToyyibPay belum dikonfigurasi.');
+  if (!categoryCode) throw new Error('Category Code ToyyibPay wajib diisi.');
+  const roundedSen = Math.round(Number(amountSen) || 0);
+  if (!Number.isSafeInteger(roundedSen) || roundedSen <= 0) {
+    throw new Error('Nominal pembayaran ToyyibPay FPX tidak valid.');
+  }
+
+  const baseUrl = getBaseUrl(mode);
+  const billName = String(description || ('Pesanan ' + paymentRef)).replace(/[^a-zA-Z0-9\s_-]/g, ' ').trim().slice(0, 30) || 'Pesanan';
+  const form = new URLSearchParams();
+  form.set('userSecretKey', secretKey);
+  form.set('categoryCode', categoryCode);
+  form.set('billName', billName);
+  form.set('billDescription', String(description || ('Pesanan ' + paymentRef)).trim().slice(0, 100));
+  form.set('billPriceSetting', '1');
+  form.set('billPayorInfo', '0');
+  form.set('billAmount', String(roundedSen));
+  form.set('billReturnUrl', String(redirectUrl || callbackUrl || ''));
+  form.set('billCallbackUrl', String(callbackUrl || ''));
+  form.set('billExternalReferenceNo', String(paymentRef || '').slice(0, 50));
+  form.set('billTo', String(customerName || 'Pelanggan').trim().slice(0, 60));
+  form.set('billEmail', String(customerEmail || 'pelanggan@kasirmudah.app').trim());
+  form.set('billPhone', String(customerPhone || '0123456789').trim());
+  form.set('billPaymentChannel', '0');
+  form.set('billChargeToCustomer', '0');
+
+  const res = await fetch(baseUrl + '/index.php/api/createBill', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: form.toString(),
+  });
+  const rawText = await res.text();
+  let data = null;
+  try { data = JSON.parse(rawText); } catch (_) { data = null; }
+  const firstItem = Array.isArray(data) ? data[0] : data;
+  const billCode = String((firstItem && firstItem.BillCode) || '').trim();
+  if (!res.ok || !billCode || !/^[A-Za-z0-9_-]{3,80}$/.test(billCode)) {
+    const errMsg = (firstItem && (firstItem.msg || firstItem.message || firstItem.error))
+      || (typeof rawText === 'string' && rawText.trim() && rawText.trim().length <= 160 ? rawText.trim() : '')
+      || ('ToyyibPay FPX HTTP ' + res.status);
+    throw new Error(String(errMsg).slice(0, 240));
+  }
+  return {
+    provider: 'toyyibpay',
+    flow: 'fpx',
+    paymentMethod: 'fpx',
+    bankCode: bankKey,
+    bankName: bankInfo.name,
+    vaNumber: '',
+    providerTxId: billCode,
+    checkoutUrl: baseUrl + '/' + billCode,
+    qrString: '',
+    qrUrl: '',
+    bankSelectionOnGateway: true,
+    checkoutNote: 'ToyyibPay tidak mendukung pilih bank langsung dari aplikasi. Silakan pilih bank ' + bankInfo.name + ' di halaman pembayaran ToyyibPay.',
+  };
+}
+
 function extractPaymentRef(payload, headers) {
   if (!payload || typeof payload !== 'object') return '';
   const fromBody = String(payload.order_id || payload.billExternalReferenceNo || payload.payment_ref || '').trim();
@@ -266,10 +354,12 @@ async function fetchStatus({ apiKey, mode, providerTxId, paymentRef }) {
 }
 
 export {
+  TOYYIBPAY_FPX_BANKS,
   md5Hex,
   buildToyyibPayCallbackHash,
   parseToyyibPayAmountToSen,
   createCharge,
+  createFpxCharge,
   extractPaymentRef,
   verifyWebhook,
   parseWebhookEvent,

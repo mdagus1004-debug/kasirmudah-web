@@ -10123,6 +10123,8 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           orderIds: body?.orderIds || body?.order_ids || [],
           mejaToken,
           originUrl: url.origin,
+          method: body?.method || body?.payment_method || '',
+          bankCode: body?.bank_code || body?.bankCode || '',
           ctx,
         });
         if (!res.ok) return json({ ok: false, error: res.error, payment_ref: res.payment_ref || '', tx_status: res.tx_status || '' }, res.status || 400);

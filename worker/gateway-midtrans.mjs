@@ -76,6 +76,92 @@ async function createCharge({
   };
 }
 
+const MIDTRANS_VA_BANKS = Object.freeze({
+  bca: 'BCA',
+  bni: 'BNI',
+  bri: 'BRI',
+  permata: 'Permata',
+  mandiri: 'Mandiri',
+  cimb: 'CIMB',
+});
+
+async function createVaCharge({
+  apiKey,
+  mode,
+  paymentRef,
+  amountSen,
+  bankCode,
+  expiryMinutes = 15,
+}) {
+  if (!apiKey) throw new Error('Server key Midtrans belum dikonfigurasi.');
+  const bank = String(bankCode || '').trim().toLowerCase();
+  if (!MIDTRANS_VA_BANKS[bank]) {
+    throw new Error('Bank Virtual Account Midtrans tidak didukung: ' + bank);
+  }
+  const grossAmount = Math.round(Number(amountSen) / 100);
+  if (!Number.isFinite(grossAmount) || grossAmount <= 0) {
+    throw new Error('Nominal pembayaran Midtrans VA tidak valid.');
+  }
+  const authHeader = 'Basic ' + btoa(apiKey + ':');
+  const orderId = String(paymentRef || '').slice(0, 50);
+  const body = {
+    transaction_details: {
+      order_id: orderId,
+      gross_amount: grossAmount,
+    },
+    custom_expiry: {
+      expiry_duration: Math.max(1, Math.min(1440, Math.floor(Number(expiryMinutes) || 15))),
+      unit: 'minute',
+    },
+  };
+  if (bank === 'permata') {
+    body.payment_type = 'permata';
+  } else if (bank === 'mandiri') {
+    body.payment_type = 'echannel';
+    body.echannel = { bill_info1: 'Pembayaran', bill_info2: orderId.slice(0, 30) };
+  } else {
+    body.payment_type = 'bank_transfer';
+    body.bank_transfer = { bank };
+  }
+
+  const res = await fetch(getBaseUrl(mode) + '/charge', {
+    method: 'POST',
+    headers: {
+      Authorization: authHeader,
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(body),
+  });
+  let data = {};
+  try { data = await res.json(); } catch (_) {}
+  const statusCode = String((data && data.status_code) || res.status || '');
+  let vaNumber = '';
+  if (Array.isArray(data && data.va_numbers) && data.va_numbers[0] && data.va_numbers[0].va_number) {
+    vaNumber = String(data.va_numbers[0].va_number).trim();
+  } else if (data && data.permata_va_number) {
+    vaNumber = String(data.permata_va_number).trim();
+  } else if (data && data.bill_key) {
+    vaNumber = (data.biller_code ? String(data.biller_code).trim() + '-' : '') + String(data.bill_key).trim();
+  }
+  if (!res.ok || (statusCode && !/^2\d\d$/.test(statusCode)) || !vaNumber) {
+    const errMsg = (data && data.status_message) || ('Midtrans VA HTTP ' + res.status);
+    throw new Error(String(errMsg).slice(0, 240));
+  }
+  return {
+    provider: 'midtrans',
+    flow: 'va',
+    paymentMethod: 'va',
+    bankCode: bank,
+    bankName: MIDTRANS_VA_BANKS[bank],
+    vaNumber,
+    providerTxId: String(data.transaction_id || ''),
+    checkoutUrl: '',
+    qrString: '',
+    qrUrl: '',
+  };
+}
+
 function extractPaymentRef(payload) {
   if (!payload || typeof payload !== 'object') return '';
   return String(payload.order_id || payload.payment_ref || '').trim();
@@ -161,9 +247,11 @@ async function fetchStatus({ apiKey, mode, paymentRef }) {
 }
 
 export {
+  MIDTRANS_VA_BANKS,
   sha512Hex,
   parseMidtransAmountToSen,
   createCharge,
+  createVaCharge,
   extractPaymentRef,
   verifyWebhook,
   parseWebhookEvent,

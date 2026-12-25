@@ -13,6 +13,10 @@ function getBaseUrl(mode) {
     : BILLPLZ_BASE_URL.sandbox;
 }
 
+function getV4BaseUrl(mode) {
+  return getBaseUrl(mode).replace(/\/api\/v3$/, '/api/v4');
+}
+
 async function hmacSha256Hex(secret, message) {
   const enc = new TextEncoder();
   const key = await crypto.subtle.importKey(
@@ -95,9 +99,165 @@ async function createCharge({
   };
 }
 
+const BILLPLZ_FPX_BANKS = Object.freeze({
+  maybank: { code: 'MB2U0227', name: 'Maybank' },
+  cimb: { code: 'BCBB0235', name: 'CIMB' },
+  publicbank: { code: 'PBB0233', name: 'Public Bank' },
+  rhb: { code: 'RHB0218', name: 'RHB' },
+  hongleong: { code: 'HLB0224', name: 'Hong Leong' },
+  ambank: { code: 'AMBB0209', name: 'AmBank' },
+});
+
+async function fetchActiveFpxBanks({ apiKey, mode }) {
+  if (!apiKey) {
+    return { ok: false, bypassSupported: false, activeBanks: [], activeBankCodes: [], error: 'API key Billplz belum dikonfigurasi.' };
+  }
+  const authHeader = 'Basic ' + btoa(apiKey + ':');
+  let res;
+  try {
+    res = await fetch(getV4BaseUrl(mode) + '/payment_gateways', {
+      method: 'GET',
+      headers: {
+        Authorization: authHeader,
+        Accept: 'application/json',
+      },
+    });
+  } catch (err) {
+    return { ok: false, bypassSupported: false, activeBanks: [], activeBankCodes: [], error: String((err && err.message) || err || 'Gagal cek payment_gateways Billplz.') };
+  }
+  let data = {};
+  try { data = await res.json(); } catch (_) {}
+  if (!res.ok || !data || !Array.isArray(data.payment_gateways)) {
+    return {
+      ok: false,
+      bypassSupported: false,
+      activeBanks: [],
+      activeBankCodes: [],
+      error: (data && data.error && (data.error.message || JSON.stringify(data.error))) || ('Billplz payment_gateways HTTP ' + res.status),
+    };
+  }
+  const activeGatewayCodes = new Set();
+  for (const gw of data.payment_gateways) {
+    if (!gw || typeof gw !== 'object') continue;
+    const cat = String(gw.category || '').trim().toLowerCase();
+    const isActive = gw.active === true;
+    const isAvailable = !(gw.extras && gw.extras.available === false);
+    const code = String(gw.code || '').trim().toUpperCase();
+    if (isActive && isAvailable && code && (!cat || cat === 'fpx')) {
+      activeGatewayCodes.add(code);
+    }
+  }
+  const activeBanks = Object.entries(BILLPLZ_FPX_BANKS)
+    .filter(([, info]) => activeGatewayCodes.has(String(info.code || '').toUpperCase()))
+    .map(([key, info]) => ({ code: key, bank_code: info.code, name: info.name }));
+  return {
+    ok: true,
+    bypassSupported: activeBanks.length > 0,
+    activeBanks,
+    activeBankCodes: activeBanks.map((b) => b.code),
+    rawActiveCount: activeGatewayCodes.size,
+  };
+}
+
+async function createFpxCharge({
+  apiKey,
+  mode,
+  extra,
+  paymentRef,
+  amountSen,
+  bankCode,
+  expiryMinutes = 15,
+  expiresAt,
+  description,
+  customerName,
+  customerEmail,
+  callbackUrl,
+  redirectUrl,
+}) {
+  const collectionId = String((extra && extra.collection_id) || '').trim();
+  if (!apiKey) throw new Error('API key Billplz belum dikonfigurasi.');
+  if (!collectionId) throw new Error('collection_id Billplz wajib diisi.');
+  const bankKey = String(bankCode || '').trim().toLowerCase();
+  const bankInfo = BILLPLZ_FPX_BANKS[bankKey];
+  if (!bankInfo) {
+    throw new Error('Bank FPX Billplz tidak didukung: ' + bankKey);
+  }
+  const gwCheck = await fetchActiveFpxBanks({ apiKey, mode });
+  const bypassActive = Boolean(gwCheck.ok && gwCheck.activeBanks.length > 0);
+  if (gwCheck.ok && gwCheck.activeBanks.length > 0 && !gwCheck.activeBankCodes.includes(bankKey)) {
+    const activeNames = gwCheck.activeBanks.map((b) => b.name).join(', ');
+    const err = new Error('Bank FPX ' + bankInfo.name + ' tidak aktif di akun Billplz merchant. Bank aktif: ' + activeNames + '.');
+    err.code = 'BILLPLZ_BANK_INACTIVE';
+    err.status = 400;
+    err.activeBanks = gwCheck.activeBanks;
+    throw err;
+  }
+  const dueAt = String(expiresAt || '').trim()
+    || new Date(Date.now() + Math.max(1, Math.min(60, Math.floor(Number(expiryMinutes) || 15))) * 60 * 1000).toISOString();
+  const authHeader = 'Basic ' + btoa(apiKey + ':');
+  const body = {
+    collection_id: collectionId,
+    email: String(customerEmail || 'pelanggan@kasirmudah.app').trim(),
+    name: String(customerName || 'Pelanggan').trim().slice(0, 80),
+    amount: Math.round(Number(amountSen) || 0),
+    due_at: dueAt,
+    callback_url: String(callbackUrl || ''),
+    redirect_url: String(redirectUrl || callbackUrl || ''),
+    description: String(description || ('Pesanan ' + paymentRef)).slice(0, 190),
+  };
+  if (bypassActive) {
+    body.reference_1_label = 'Bank Code';
+    body.reference_1 = bankInfo.code;
+    body.reference_2_label = 'Ref';
+    body.reference_2 = String(paymentRef || '').slice(0, 120);
+  } else {
+    body.reference_1_label = 'Ref';
+    body.reference_1 = String(paymentRef || '').slice(0, 120);
+  }
+  const res = await fetch(getBaseUrl(mode) + '/bills', {
+    method: 'POST',
+    headers: {
+      Authorization: authHeader,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(body),
+  });
+  let data = {};
+  try { data = await res.json(); } catch (_) {}
+  if (!res.ok || !data || !data.url) {
+    const errMsg = (data && data.error && (data.error.message || JSON.stringify(data.error))) || ('Billplz FPX HTTP ' + res.status);
+    throw new Error(String(errMsg).slice(0, 240));
+  }
+  const fpxUrl = bypassActive
+    ? (String(data.url) + (String(data.url).includes('?') ? '&' : '?') + 'auto_submit=true')
+    : String(data.url);
+  return {
+    provider: 'billplz',
+    flow: 'fpx',
+    paymentMethod: 'fpx',
+    bankCode: bankKey,
+    bankName: bankInfo.name,
+    vaNumber: '',
+    providerTxId: String(data.id || ''),
+    checkoutUrl: fpxUrl,
+    qrString: '',
+    qrUrl: '',
+    bankSelectionOnGateway: !bypassActive,
+    checkoutNote: bypassActive
+      ? ''
+      : ('Fitur pilih bank otomatis tidak aktif di akun Billplz ini. Silakan pilih bank ' + bankInfo.name + ' di halaman pembayaran Billplz.'),
+    activeFpxBanks: bypassActive ? gwCheck.activeBanks : [],
+  };
+}
+
 function extractPaymentRef(payload, headers) {
   if (!payload || typeof payload !== 'object') return '';
-  const fromBody = String(payload.reference_1 || payload.payment_ref || '').trim();
+  const ref1Label = String(payload.reference_1_label || '').trim().toLowerCase();
+  const ref1 = String(payload.reference_1 || '').trim();
+  const ref2 = String(payload.reference_2 || '').trim();
+  const fromBody = (ref1Label === 'bank code' && ref2)
+    ? ref2
+    : String((ref1 && !Object.values(BILLPLZ_FPX_BANKS).some((b) => b.code === ref1)) ? ref1 : (ref2 || payload.payment_ref || '')).trim();
   if (fromBody) return fromBody;
   if (headers && typeof headers.get === 'function') {
     return String(headers.get('x-payment-ref') || '').trim();
@@ -169,9 +329,13 @@ async function fetchStatus({ apiKey, mode, providerTxId }) {
 }
 
 export {
+  BILLPLZ_FPX_BANKS,
+  getV4BaseUrl,
+  fetchActiveFpxBanks,
   buildBillplzSignatureSource,
   parseBillplzAmountToSen,
   createCharge,
+  createFpxCharge,
   extractPaymentRef,
   verifyWebhook,
   parseWebhookEvent,

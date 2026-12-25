@@ -167,6 +167,11 @@
         <option value="Bayar di Kasir" data-i18n="bayar_di_kasir">Bayar di Kasir (setelah makan)</option>
         <option id="optKlaimNonTunai" value="Klaim QR/Transfer">Sudah Scan / Transfer (Cek Pelayan)</option>
       </select>
+      <div id="qrBankWrap" style="display:none;margin-top:8px">
+        <label for="qrBankSelect" id="qrBankLabel">Pilih Bank</label>
+        <select id="qrBankSelect"></select>
+        <small id="qrBankHint" class="muted" style="display:none;margin-top:4px"></small>
+      </div>
       <div id="qrPayInline" class="bayar-box" style="margin-top:8px">
         <img id="imgQRInline" src="" alt="QR Bayar" referrerpolicy="no-referrer">
         <p class="muted num" id="txtRekInline" style="margin:8px 0 0">-</p>
@@ -201,7 +206,16 @@
         <p class="muted" style="margin:8px 0 0;font-size:12.5px" data-i18n="bayar_online_scan_qr">Scan QR di atas dengan aplikasi e-wallet atau mobile banking Anda.</p>
       </div>
 
+      <div id="dynPayVaWrap" style="display:none;margin:10px 0;padding:12px;border-radius:12px;background:var(--surface-subtle);border:1px solid var(--line);text-align:center">
+        <div class="muted" style="font-size:12px">Virtual Account</div>
+        <div id="dynPayVaBank" style="font-size:16px;font-weight:800;margin-top:2px">-</div>
+        <div id="dynPayVaNumber" class="num-mono" style="font-size:20px;font-weight:800;letter-spacing:0.04em;margin:8px 0;word-break:break-all">-</div>
+        <button type="button" class="btn-ghost" style="width:100%;margin-top:4px" id="btnSalinVaCaraA" onclick="salinNomorVaCaraA()">Salin Nomor VA</button>
+        <div id="dynPayVaExpiry" class="muted" style="margin-top:8px;font-size:12px"></div>
+      </div>
+
       <div id="dynPayCheckoutWrap" style="display:none;margin:12px 0">
+        <p id="dynPayFpxBankInfo" style="display:none;margin:0 0 8px;font-weight:700;font-size:14px"></p>
         <a id="dynPayCheckoutBtn" href="#" target="_blank" rel="noopener noreferrer" class="btn-green" style="display:flex;align-items:center;justify-content:center;width:100%;text-decoration:none;font-weight:700" data-i18n="bayar_sekarang">Bayar Sekarang</a>
         <p class="muted" style="margin:8px 0 0;font-size:12.5px" data-i18n="bayar_online_auto_cek">Halaman ini otomatis mengecek status pembayaran setiap 4 detik.</p>
       </div>
@@ -301,6 +315,9 @@ let _dynCountdownTimer = null;
 let _dynCurrentRef = '';
 let _dynCurrentExpiresAt = '';
 let _dynLastOrderIds = [];
+let _dynLastMethod = '';
+let _dynLastBankCode = '';
+let _qrMetodeModeSig = '';
 let _dynModalOpen = false;
 let _dynFinished = false;
 function keyMejaSessToken(){ return 'km_meja_sess_tok_' + KODE + '_' + String(MEJA || '').trim(); }
@@ -467,9 +484,33 @@ function renderQrOrCheckoutCaraA(data){
   if(pollEl) pollEl.innerText = TT('bayar_online_menunggu','Menunggu konfirmasi pembayaran...');
 
   let qrisWrap = document.getElementById('dynPayQrisWrap');
+  let vaWrap = document.getElementById('dynPayVaWrap');
   let chkWrap = document.getElementById('dynPayCheckoutWrap');
-  let isQris = data.flow === 'qris' || Boolean(data.qr_string);
-  if(isQris){
+  let fpxInfo = document.getElementById('dynPayFpxBankInfo');
+  let isVa = data.flow === 'va' || (String(data.payment_method || '').toLowerCase() === 'va' && Boolean(data.va_number));
+  let isFpx = data.flow === 'fpx' || String(data.payment_method || '').toLowerCase() === 'fpx';
+  let isQris = !isVa && !isFpx && (data.flow === 'qris' || Boolean(data.qr_string));
+  if(isVa){
+    if(qrisWrap) qrisWrap.style.display = 'none';
+    if(chkWrap) chkWrap.style.display = 'none';
+    if(fpxInfo) fpxInfo.style.display = 'none';
+    if(vaWrap) vaWrap.style.display = 'block';
+    let vaBankEl = document.getElementById('dynPayVaBank');
+    let vaNumEl = document.getElementById('dynPayVaNumber');
+    let vaExpEl = document.getElementById('dynPayVaExpiry');
+    if(vaBankEl) vaBankEl.textContent = String(data.bank_name || String(data.bank_code || '').toUpperCase() || '-');
+    if(vaNumEl) vaNumEl.textContent = String(data.va_number || '-');
+    if(vaExpEl){
+      let expRaw = String(data.expires_at || '');
+      let expDate = expRaw ? new Date(expRaw) : null;
+      vaExpEl.textContent = (expDate && !isNaN(expDate.getTime()))
+        ? ('Batas bayar: ' + expDate.toLocaleString())
+        : '';
+    }
+    if(pollEl) pollEl.textContent = 'Status: Menunggu pembayaran...';
+  }else if(isQris){
+    if(vaWrap) vaWrap.style.display = 'none';
+    if(fpxInfo) fpxInfo.style.display = 'none';
     if(qrisWrap) qrisWrap.style.display = 'block';
     if(chkWrap) chkWrap.style.display = 'none';
     let qrCanvas = document.getElementById('dynPayQrCanvas');
@@ -529,9 +570,29 @@ function renderQrOrCheckoutCaraA(data){
     }
   }else{
     if(qrisWrap) qrisWrap.style.display = 'none';
+    if(vaWrap) vaWrap.style.display = 'none';
     if(chkWrap) chkWrap.style.display = 'block';
+    if(fpxInfo){
+      if(isFpx){
+        let fpxBankLabel = String(data.bank_name || String(data.bank_code || '').toUpperCase() || '-');
+        let provName = String(data.provider || '').toLowerCase() === 'billplz' ? 'Billplz' : 'ToyyibPay';
+        let selectOnGw = Boolean(data.bank_selection_on_gateway || String(data.provider || '').toLowerCase() === 'toyyibpay');
+        fpxInfo.style.display = 'block';
+        fpxInfo.textContent = selectOnGw
+          ? String(data.checkout_note || ('Pilih bank ' + fpxBankLabel + ' di halaman pembayaran ' + provName + '.'))
+          : ('FPX Bank: ' + fpxBankLabel);
+      }else{
+        fpxInfo.style.display = 'none';
+      }
+    }
+    if(pollEl && isFpx) pollEl.textContent = 'Status: Menunggu pembayaran...';
     let btnChk = document.getElementById('dynPayCheckoutBtn');
     if(btnChk){
+      let provBtnName = String(data.provider || '').toLowerCase() === 'billplz' ? 'Billplz' : 'ToyyibPay';
+      let selectOnGwBtn = isFpx && Boolean(data.bank_selection_on_gateway || String(data.provider || '').toLowerCase() === 'toyyibpay');
+      btnChk.textContent = isFpx
+        ? (selectOnGwBtn ? ('Lanjut ke Halaman ' + provBtnName) : 'Lanjut ke Bank FPX')
+        : TT('bayar_sekarang','Bayar Sekarang');
       if(isSafeHttpUrl(data.checkout_url)){
         btnChk.href = data.checkout_url;
         btnChk.style.pointerEvents = 'auto';
@@ -547,6 +608,15 @@ function renderQrOrCheckoutCaraA(data){
   setCaraASection('body');
   mulaiCountdownCaraA();
   mulaiPollingCaraA();
+}
+function salinNomorVaCaraA(){
+  let vaNum = String((document.getElementById('dynPayVaNumber') || {}).textContent || '').trim();
+  if(!vaNum || vaNum === '-') return;
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(vaNum).then(()=>tampilToastMenu('success', 'VA disalin: ' + vaNum)).catch(()=>fallbackCopy(vaNum));
+  }else{
+    fallbackCopy(vaNum);
+  }
 }
 function updateCountdownCaraATick(){
   let cdEl = document.getElementById('dynPayCountdown');
@@ -578,9 +648,9 @@ async function cekStatusCaraASekali(){
     let st = String(res.status || '').toLowerCase();
     if(st === 'paid' || st === 'lunas'){
       tampilHasilCaraA('paid', TT('pembayaran_diterima_judul','Pembayaran diterima, pesanan masuk dapur'), TT('pembayaran_diterima_desc','Terima kasih! Pesanan Anda sedang diproses.'), TT('lihat_pesanan','Lihat Pesanan'), 'close');
-    }else if(st === 'expired'){
+    }else if(st === 'expired' || st === 'kedaluwarsa'){
       tampilHasilCaraA('expired', TT('waktu_bayar_habis_judul','Waktu bayar habis, pesanan dibatalkan'), TT('waktu_bayar_habis_desc','Silakan buat pesanan baru jika masih ingin memesan.'), TT('pesan_lagi','Pesan Lagi'), 'reorder');
-    }else if(st === 'failed'){
+    }else if(st === 'failed' || st === 'gagal'){
       tampilHasilCaraA('failed', TT('bayar_gagal_judul','Pembayaran gagal'), TT('bayar_gagal_desc','Silakan pesan ulang atau bayar langsung di kasir.'), TT('pesan_lagi','Pesan Lagi'), 'reorder');
     }else{
       if(res.expires_at) _dynCurrentExpiresAt = String(res.expires_at);
@@ -613,8 +683,9 @@ function terapkanModeCaraAMenu(){
       : TT('info_status_tunggu', 'Pesanan dengan status ⏳ akan masuk dapur setelah dikonfirmasi pelayan.');
   }
   if(metodeWrap){
-    metodeWrap.style.display = aktif ? 'none' : '';
+    metodeWrap.style.display = '';
   }
+  sinkronkanPilihanMetodeBayarMenu();
   if(judulModal){
     judulModal.textContent = aktif
       ? TT('modal_qr_judul_online','Pesanan Anda (Bayar Online)')
@@ -622,14 +693,68 @@ function terapkanModeCaraAMenu(){
   }
   if(subModal){
     subModal.textContent = aktif
-      ? TT('modal_qr_sub_online','Bayar dulu, langsung masuk dapur.')
+      ? TT('modal_qr_sub_online','Pilih Cash, QR, atau metode online yang tersedia.')
       : TT('modal_qr_sub', 'Pesanan akan dicek & dikonfirmasi oleh pelayan terlebih dahulu sebelum dimasak di dapur.');
   }
-  if(btnKirim && !_kirimQrLock){
-    btnKirim.textContent = aktif
-      ? TT('lanjut_ke_pembayaran','Lanjut ke Pembayaran')
-      : TT('kirim_ke_pelayan', 'Kirim ke Pelayan');
+  updateTombolKirimQrLabel();
+}
+function updateTombolKirimQrLabel(){
+  let btnKirim = document.getElementById('btnKirimQrOrder');
+  if(!btnKirim || _kirimQrLock) return;
+  let aktif = Boolean(_caraAStatus && _caraAStatus.cara_a_aktif);
+  let sel = document.getElementById('qrBayarMetode');
+  let val = sel ? String(sel.value || '') : '';
+  if(aktif && val !== 'cash'){
+    btnKirim.textContent = TT('lanjut_ke_pembayaran','Lanjut ke Pembayaran');
+  }else{
+    btnKirim.textContent = TT('kirim_ke_pelayan', 'Kirim ke Pelayan');
   }
+}
+function sinkronkanPilihanMetodeBayarMenu(){
+  let sel = document.getElementById('qrBayarMetode');
+  if(!sel) return;
+  let aktif = Boolean(_caraAStatus && _caraAStatus.cara_a_aktif);
+  let negara = String((_caraAStatus && _caraAStatus.negara) || '').toUpperCase();
+  let vaOk = aktif && negara === 'ID' && Boolean(_caraAStatus && _caraAStatus.va_available && Array.isArray(_caraAStatus.va_banks) && _caraAStatus.va_banks.length);
+  let fpxOk = aktif && negara === 'MY' && Boolean(_caraAStatus && _caraAStatus.fpx_available && Array.isArray(_caraAStatus.fpx_banks) && _caraAStatus.fpx_banks.length);
+  let sig = aktif ? ('A|' + negara + '|' + (vaOk ? 'VA' : '') + '|' + (fpxOk ? 'FPX' : '')) : 'B';
+  if(_qrMetodeModeSig !== sig){
+    let prev = String(sel.value || '');
+    sel.innerHTML = '';
+    if(aktif){
+      let opts = [
+        { v: 'cash', t: 'Cash (' + TT('bayar_di_kasir_btn','Bayar di Kasir') + ')' },
+        { v: 'qr', t: 'QR' },
+      ];
+      if(vaOk) opts.push({ v: 'va', t: 'Virtual Account' });
+      if(fpxOk) opts.push({ v: 'fpx', t: 'FPX' });
+      opts.forEach(o => {
+        let el = document.createElement('option');
+        el.value = o.v;
+        el.textContent = o.t;
+        sel.appendChild(el);
+      });
+      if(opts.some(o => o.v === prev)) sel.value = prev;
+      else sel.value = 'qr';
+    }else{
+      let o1 = document.createElement('option');
+      o1.value = 'Bayar di Kasir';
+      o1.setAttribute('data-i18n', 'bayar_di_kasir');
+      o1.textContent = TT('bayar_di_kasir','Bayar di Kasir (setelah makan)');
+      let o2 = document.createElement('option');
+      o2.id = 'optKlaimNonTunai';
+      o2.value = 'Klaim QR/Transfer';
+      o2.textContent = TT('klaim_qris','Sudah Scan / Transfer (Cek Pelayan)');
+      sel.appendChild(o1);
+      sel.appendChild(o2);
+      if(typeof terapkanDindingNegaraMenu === 'function'){
+        terapkanDindingNegaraMenu((_caraAStatus && _caraAStatus.negara) || _bootNegaraKode || undefined);
+      }
+      if(prev === 'Bayar di Kasir' || prev.indexOf('Klaim ') === 0) sel.value = prev;
+    }
+    _qrMetodeModeSig = sig;
+  }
+  toggleQrPaymentBox();
 }
 function terapkanDindingNegaraMenu(negaraKode){
   let cfg = (typeof window !== 'undefined' && typeof window.getNegaraConfig === 'function')
@@ -694,11 +819,15 @@ async function cekStatusLoyaltyPublic(){
   terapkanModeLoyaltyMenu();
   return Boolean(_loyaltyPublicStatus && _loyaltyPublicStatus.aktif);
 }
-async function mulaiBayarCaraA(orderIds){
+async function mulaiBayarCaraA(orderIds, method, bankCode){
   if(_createDynLock) return;
   let cleanIds = Array.from(new Set((Array.isArray(orderIds) ? orderIds : []).map(x => String(x || '').trim()).filter(Boolean)));
+  let cleanMethod = String(method || '').trim().toLowerCase();
+  let cleanBank = String(bankCode || '').trim().toLowerCase();
   let tok = bacaMejaSessToken();
   _dynLastOrderIds = cleanIds;
+  _dynLastMethod = cleanMethod;
+  _dynLastBankCode = cleanBank;
   bukaModalCaraA();
   setCaraASection('loading');
   let subEl = document.getElementById('dynPaySub');
@@ -712,12 +841,19 @@ async function mulaiBayarCaraA(orderIds){
   if(btnResume) btnResume.disabled = true;
   try{
     // Amount TIDAK dikirim dari pelanggan; server yang hitung dari order DB
-    let res = await apiKatalog('/api/payment/create-dynamic', {
+    let payload = {
       meja: MEJA,
       orderIds: cleanIds,
-    }, { 'x-meja-token': tok });
+    };
+    if(cleanMethod && cleanMethod !== 'cash') payload.method = cleanMethod;
+    if(cleanBank) payload.bank_code = cleanBank;
+    let res = await apiKatalog('/api/payment/create-dynamic', payload, { 'x-meja-token': tok });
     renderQrOrCheckoutCaraA(res);
   }catch(e){
+    if(e && e.data && e.data.code === 'BILLPLZ_BANK_INACTIVE' && Array.isArray(e.data.active_banks) && e.data.active_banks.length){
+      if(_caraAStatus) _caraAStatus.fpx_banks = e.data.active_banks;
+      if(typeof toggleQrPaymentBox === 'function') toggleQrPaymentBox();
+    }
     let rawMsg = String((e && e.data && e.data.error) || (e && e.message) || '').trim();
     let isNet = (typeof navigator !== 'undefined' && navigator.onLine === false) || /failed to fetch|networkerror|load failed|timeout|abort|http 5\d\d/i.test(rawMsg) || (e && Number(e.status) >= 500);
     tampilErrorCaraA(isNet || !rawMsg
@@ -729,12 +865,13 @@ async function mulaiBayarCaraA(orderIds){
   }
 }
 function cobaLagiCaraA(){
-  if(_dynLastOrderIds.length) mulaiBayarCaraA(_dynLastOrderIds);
+  if(_dynLastOrderIds.length) mulaiBayarCaraA(_dynLastOrderIds, _dynLastMethod, _dynLastBankCode);
 }
 async function bukaUlangBayarCaraA(){
   let tungguIds = orders.filter(o => o.meja === MEJA && o.status === 'tunggu').map(o => o.id);
   if(!tungguIds.length) return;
-  await mulaiBayarCaraA(tungguIds);
+  let m = (_dynLastMethod && _dynLastMethod !== 'cash') ? _dynLastMethod : 'qr';
+  await mulaiBayarCaraA(tungguIds, m, m === 'va' || m === 'fpx' ? _dynLastBankCode : '');
 }
 
 try{
@@ -943,6 +1080,52 @@ function toggleQrPaymentBox(){
   let v = String((document.getElementById('qrBayarMetode') || {}).value || '');
   let box = document.getElementById('qrPayInline');
   if(box) box.style.display = v.indexOf('Klaim ') === 0 ? 'block' : 'none';
+  let bankWrap = document.getElementById('qrBankWrap');
+  let bankSel = document.getElementById('qrBankSelect');
+  let bankLbl = document.getElementById('qrBankLabel');
+  let bankHint = document.getElementById('qrBankHint');
+  let aktif = Boolean(_caraAStatus && _caraAStatus.cara_a_aktif);
+  let banks = [];
+  if(aktif && v === 'va' && Array.isArray(_caraAStatus.va_banks)){
+    banks = _caraAStatus.va_banks;
+    if(bankLbl) bankLbl.textContent = 'Pilih Bank Virtual Account';
+    if(bankHint){ bankHint.style.display = 'none'; bankHint.textContent = ''; }
+  }else if(aktif && v === 'fpx' && Array.isArray(_caraAStatus.fpx_banks)){
+    banks = _caraAStatus.fpx_banks;
+    if(bankLbl) bankLbl.textContent = 'Pilih Bank FPX';
+    if(bankHint){
+      if(_caraAStatus.fpx_bypass_active === false){
+        bankHint.textContent = 'Jika fitur pilih bank otomatis tidak aktif, bank akhir dipilih di halaman pembayaran Billplz atau ToyyibPay.';
+        bankHint.style.display = 'block';
+      }else{
+        bankHint.style.display = 'none';
+        bankHint.textContent = '';
+      }
+    }
+  }else if(bankHint){
+    bankHint.style.display = 'none';
+    bankHint.textContent = '';
+  }
+  if(bankWrap && bankSel){
+    if(banks.length){
+      let prevBank = String(bankSel.value || '');
+      bankSel.innerHTML = '';
+      banks.forEach(b => {
+        let code = String((b && b.code) || '').trim();
+        let name = String((b && b.name) || code.toUpperCase()).trim();
+        if(!code) return;
+        let opt = document.createElement('option');
+        opt.value = code;
+        opt.textContent = name;
+        bankSel.appendChild(opt);
+      });
+      if(prevBank && banks.some(b => String((b && b.code) || '') === prevBank)) bankSel.value = prevBank;
+      bankWrap.style.display = 'block';
+    }else{
+      bankWrap.style.display = 'none';
+    }
+  }
+  updateTombolKirimQrLabel();
 }
 function renderQrCartModal(){
   let mejaWrap = document.getElementById('qrCartMejaWrap');
@@ -1062,9 +1245,16 @@ async function kirimQrOrder(){
   if(diffSec > 0){ if(msgEl) msgEl.innerText = diffSec + 's...'; return; }
 
   let tipeOrder = (document.getElementById('qrTipeOrder') || {}).value || 'dine';
-  let metodeKlaim = (_caraAStatus && _caraAStatus.cara_a_aktif)
-    ? 'Bayar Online'
-    : ((document.getElementById('qrBayarMetode') || {}).value || 'Bayar di Kasir');
+  let caraAAktifAwal = Boolean(_caraAStatus && _caraAStatus.cara_a_aktif);
+  let selectedPayVal = String((document.getElementById('qrBayarMetode') || {}).value || '');
+  let selectedBankCode = String((document.getElementById('qrBankSelect') || {}).value || '').trim().toLowerCase();
+  if(caraAAktifAwal && (selectedPayVal === 'va' || selectedPayVal === 'fpx') && !selectedBankCode){
+    if(msgEl) msgEl.innerText = 'Pilih bank terlebih dahulu.';
+    return;
+  }
+  let metodeKlaim = caraAAktifAwal
+    ? (selectedPayVal === 'cash' ? 'Bayar di Kasir' : 'Bayar Online')
+    : (selectedPayVal || 'Bayar di Kasir');
   let btn = document.getElementById('btnKirimQrOrder');
   _kirimQrLock = true;
   if(btn){ btn.disabled = true; btn.innerText = TT('mengirim','Mengirim...'); }
@@ -1146,8 +1336,10 @@ async function kirimQrOrder(){
     await cekStatusPesananSaya();
     mulaiPollingStatus();
     let caraAAktif = await cekStatusCaraAPublic();
-    if(caraAAktif && batchOrderIds.length && bacaMejaSessToken()){
-      await mulaiBayarCaraA(batchOrderIds);
+    let wantsOnline = caraAAktif && selectedPayVal !== 'cash';
+    if(wantsOnline && batchOrderIds.length && bacaMejaSessToken()){
+      let payMethod = (selectedPayVal === 'va' || selectedPayVal === 'fpx' || selectedPayVal === 'qr') ? selectedPayVal : 'qr';
+      await mulaiBayarCaraA(batchOrderIds, payMethod, (payMethod === 'va' || payMethod === 'fpx') ? selectedBankCode : '');
     }else{
       tampilToastMenu('success', TT('pesan_qr_terkirim','Pesanan terkirim! Silakan tunggu pelayan mengonfirmasi pesanan Anda.'));
     }
@@ -1635,12 +1827,16 @@ window.kmSaatBahasaSiap(async function(){
       let chk = await apiKatalog('/api/payment/check-dynamic', { payment_ref: savedRef }, { 'x-meja-token': bacaMejaSessToken() });
       if(chk && chk.ok){
         bukaModalCaraA();
-        if(chk.status === 'paid' || chk.status === 'lunas'){
+        let retSt = String(chk.status || '').toLowerCase();
+        if(retSt === 'paid' || retSt === 'lunas'){
           tampilHasilCaraA('paid', TT('pembayaran_diterima_judul','Pembayaran diterima, pesanan masuk dapur'), TT('pembayaran_diterima_desc','Terima kasih! Pesanan Anda sedang diproses.'), TT('lihat_pesanan','Lihat Pesanan'), 'close');
-        }else if(chk.status === 'expired'){
+        }else if(retSt === 'expired' || retSt === 'kedaluwarsa'){
           tampilHasilCaraA('expired', TT('waktu_bayar_habis_judul','Waktu bayar habis, pesanan dibatalkan'), TT('waktu_bayar_habis_desc','Silakan buat pesanan baru jika masih ingin memesan.'), TT('pesan_lagi','Pesan Lagi'), 'reorder');
-        }else if(chk.status === 'pending'){
-          renderQrOrCheckoutCaraA({ ...chk, flow: chk.qr_string ? 'qris' : 'checkout_url' });
+        }else if(retSt === 'failed' || retSt === 'gagal'){
+          tampilHasilCaraA('failed', TT('bayar_gagal_judul','Pembayaran gagal'), TT('bayar_gagal_desc','Silakan pesan ulang atau bayar langsung di kasir.'), TT('pesan_lagi','Pesan Lagi'), 'reorder');
+        }else if(retSt === 'pending' || retSt === 'menunggu'){
+          let retFlow = chk.flow || (chk.va_number ? 'va' : (chk.payment_method === 'fpx' ? 'fpx' : (chk.qr_string ? 'qris' : 'checkout_url')));
+          renderQrOrCheckoutCaraA({ ...chk, flow: retFlow });
         }
       }
     }catch(_){}

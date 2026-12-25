@@ -71,6 +71,81 @@ async function createCharge({
   };
 }
 
+const XENDIT_VA_BANKS = Object.freeze({
+  bca: { code: 'BCA', name: 'BCA' },
+  bni: { code: 'BNI', name: 'BNI' },
+  bri: { code: 'BRI', name: 'BRI' },
+  mandiri: { code: 'MANDIRI', name: 'Mandiri' },
+  permata: { code: 'PERMATA', name: 'Permata' },
+  cimb: { code: 'CIMB', name: 'CIMB' },
+});
+
+async function createVaCharge({
+  apiKey,
+  mode,
+  paymentRef,
+  amountSen,
+  bankCode,
+  expiryMinutes = 15,
+  expiresAt,
+  customerName,
+}) {
+  const secretKey = String(apiKey || '').trim();
+  if (!secretKey) throw new Error('Secret API Key Xendit belum dikonfigurasi.');
+  const isProdMode = String(mode || '').toLowerCase() === 'production';
+  if (isProdMode && /^xnd_development_/i.test(secretKey)) {
+    throw new Error('Mode Production tidak boleh memakai API Key development Xendit.');
+  }
+  const bankKey = String(bankCode || '').trim().toLowerCase();
+  const bankInfo = XENDIT_VA_BANKS[bankKey];
+  if (!bankInfo) {
+    throw new Error('Bank Virtual Account Xendit tidak didukung: ' + bankKey);
+  }
+  const amountIdr = Math.round(Number(amountSen) / 100);
+  if (!Number.isFinite(amountIdr) || amountIdr <= 0) {
+    throw new Error('Nominal pembayaran Xendit VA tidak valid.');
+  }
+  const expIso = String(expiresAt || '').trim()
+    || new Date(Date.now() + Math.max(60, Math.min(86400, Math.floor(Number(expiryMinutes) || 15) * 60)) * 1000).toISOString();
+  const authHeader = 'Basic ' + btoa(secretKey + ':');
+  const body = {
+    external_id: String(paymentRef || '').slice(0, 64),
+    bank_code: bankInfo.code,
+    name: String(customerName || 'Pelanggan').trim().slice(0, 80),
+    expected_amount: amountIdr,
+    is_closed: true,
+    is_single_use: true,
+    expiration_date: expIso,
+  };
+  const res = await fetch('https://api.xendit.co/callback_virtual_accounts', {
+    method: 'POST',
+    headers: {
+      Authorization: authHeader,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(body),
+  });
+  let data = {};
+  try { data = await res.json(); } catch (_) {}
+  const vaNumber = String((data && data.account_number) || '').trim();
+  if (!res.ok || !vaNumber) {
+    const errMsg = (data && (data.message || data.error_code)) || ('Xendit VA HTTP ' + res.status);
+    throw new Error(String(errMsg).slice(0, 240));
+  }
+  return {
+    provider: 'xendit',
+    flow: 'va',
+    paymentMethod: 'va',
+    bankCode: bankKey,
+    bankName: bankInfo.name,
+    vaNumber,
+    providerTxId: String(data.id || ''),
+    checkoutUrl: '',
+    qrString: '',
+    qrUrl: '',
+  };
+}
+
 function extractPaymentRef(payload, headers) {
   if (!payload || typeof payload !== 'object') return '';
   const fromBody = String(payload.external_id || payload.payment_ref || '').trim();
@@ -117,12 +192,16 @@ function parseWebhookEvent(payload) {
   const providerTxId = String((payload && payload.id) || '').trim();
   const rawStatus = String((payload && payload.status) || '').trim().toUpperCase();
   const amountSen = parseXenditAmountToSen(payload);
+  const isVaPaidCallback = Boolean(
+    payload && payload.callback_virtual_account_id && payload.amount !== undefined && payload.payment_id
+  );
   // Status PAID dan SETTLED menandai lunas (eventKey sama agar PAID -> SETTLED idempotent)
+  // Callback pembayaran VA Xendit membawa callback_virtual_account_id + payment_id + amount tanpa field status
   let status = 'pending';
-  if (rawStatus === 'PAID' || rawStatus === 'SETTLED') status = 'paid';
+  if (rawStatus === 'PAID' || rawStatus === 'SETTLED' || (!rawStatus && isVaPaidCallback)) status = 'paid';
   else if (rawStatus === 'EXPIRED') status = 'expired';
   else if (rawStatus === 'FAILED') status = 'failed';
-  const eventKey = 'xendit:' + paymentRef + ':' + (providerTxId || 'na') + ':' + status;
+  const eventKey = 'xendit:' + paymentRef + ':' + (String((payload && payload.payment_id) || providerTxId || 'na').trim()) + ':' + status;
   return {
     provider: 'xendit',
     paymentRef,
@@ -156,8 +235,10 @@ async function fetchStatus({ apiKey, providerTxId, paymentRef }) {
 }
 
 export {
+  XENDIT_VA_BANKS,
   parseXenditAmountToSen,
   createCharge,
+  createVaCharge,
   extractPaymentRef,
   verifyWebhook,
   parseWebhookEvent,
