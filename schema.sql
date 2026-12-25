@@ -430,12 +430,17 @@ CREATE INDEX IF NOT EXISTS idx_grow_select_sesi_kedai_exp ON grow_select_sesi (k
 CREATE TABLE IF NOT EXISTS payment_gateway_config (
   id TEXT PRIMARY KEY,
   kedai TEXT NOT NULL UNIQUE,
+  negara TEXT NOT NULL DEFAULT '',
   aktif INTEGER NOT NULL DEFAULT 0,
   provider TEXT NOT NULL DEFAULT 'billplz' CHECK (provider IN ('billplz', 'midtrans', 'toyyibpay', 'xendit')),
   mode TEXT NOT NULL DEFAULT 'sandbox' CHECK (mode IN ('sandbox', 'production')),
   api_key_enc TEXT NOT NULL DEFAULT '',
   webhook_secret_enc TEXT NOT NULL DEFAULT '',
+  midtrans_webhook_secret_enc TEXT NOT NULL DEFAULT '',
+  toyyibpay_webhook_secret_enc TEXT NOT NULL DEFAULT '',
   extra_json_enc TEXT NOT NULL DEFAULT '',
+  provider_keys_enc TEXT NOT NULL DEFAULT '',
+  midtrans_va_channels TEXT NOT NULL DEFAULT '',
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 CREATE INDEX IF NOT EXISTS idx_pgc_kedai ON payment_gateway_config (kedai);

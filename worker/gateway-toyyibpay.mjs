@@ -176,9 +176,9 @@ function extractPaymentRef(payload, headers) {
   return '';
 }
 
-async function verifyWebhook({ payload, apiKey, webhookSecret }) {
-  const signingKey = String(apiKey || webhookSecret || '').trim();
-  if (!signingKey) return { ok: false, error: 'Secret Key ToyyibPay kedai belum dikonfigurasi.' };
+async function verifyWebhook({ payload, webhookSecret }) {
+  const signingKey = String(webhookSecret || '').trim();
+  if (!signingKey) return { ok: false, error: 'Webhook Secret ToyyibPay kedai belum dikonfigurasi.' };
   const provided = String((payload && payload.hash) || '').trim().toLowerCase();
   if (!provided) return { ok: false, error: 'Hash callback ToyyibPay tidak ditemukan.' };
   const status = String((payload && payload.status) || '').trim();

@@ -745,7 +745,7 @@ async function setShopNegara(env, kode, negaraRaw, { applyPreset = true } = {}) 
     ]);
     invalidateShopTzCache(env, cleanKode);
 
-    // Atur default provider gateway; jika provider berubah dari config aktif sebelumnya, nonaktifkan dulu agar kunci lama tidak salah kirim.
+    // Atur default provider gateway & isi otomatis negara; jika provider berubah dari config aktif sebelumnya, nonaktifkan dulu agar kunci lama tidak salah kirim.
     try {
       const existingGw = await d1First(env, 'payment_gateway_config', 'SELECT * FROM payment_gateway_config WHERE kedai = ? LIMIT 1', [cleanKode]);
       if (existingGw && existingGw.id) {
@@ -755,15 +755,21 @@ async function setShopNegara(env, kode, negaraRaw, { applyPreset = true } = {}) 
           if (wasAktif) gatewayResetAktif = true;
           await d1Run(
             env,
-            'UPDATE payment_gateway_config SET provider = ?, aktif = ?, updated_at = ? WHERE id = ?',
-            [preset.gateway_provider, wasAktif ? 0 : Number(existingGw.aktif || 0), now, existingGw.id]
+            'UPDATE payment_gateway_config SET negara = ?, provider = ?, aktif = ?, updated_at = ? WHERE id = ?',
+            [preset.kode, preset.gateway_provider, wasAktif ? 0 : Number(existingGw.aktif || 0), now, existingGw.id]
+          );
+        } else if (String(existingGw.negara || '').trim().toUpperCase() !== preset.kode) {
+          await d1Run(
+            env,
+            'UPDATE payment_gateway_config SET negara = ?, updated_at = ? WHERE id = ?',
+            [preset.kode, now, existingGw.id]
           );
         }
       } else {
         await d1Run(
           env,
-          'INSERT INTO payment_gateway_config (id, kedai, aktif, provider, mode, api_key_enc, webhook_secret_enc, extra_json_enc, updated_at) VALUES (?, ?, 0, ?, ?, ?, ?, ?, ?)',
-          [makeRowIdSafe(), cleanKode, preset.gateway_provider, 'sandbox', '', '', '', now]
+          'INSERT INTO payment_gateway_config (id, kedai, negara, aktif, provider, mode, api_key_enc, webhook_secret_enc, extra_json_enc, updated_at) VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?)',
+          [makeRowIdSafe(), cleanKode, preset.kode, preset.gateway_provider, 'sandbox', '', '', '', now]
         );
       }
     } catch (_) {}

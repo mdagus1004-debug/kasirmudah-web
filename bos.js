@@ -2492,8 +2492,9 @@ function onChangeGatewayProvider(){
   let rawProv = selProv ? String(selProv.value || '').trim().toLowerCase() : '';
   let allowed = _getGatewayListForNegaraBos();
   let provider = allowed.some(o => o.value === rawProv) ? rawProv : _getDefaultGatewayForNegaraBos();
-  let needsWhSecret = provider === 'billplz' || provider === 'xendit';
+  let needsWhSecret = true;
   let showExtra = provider !== 'xendit';
+  let showMidtransVa = provider === 'midtrans';
   let lblApi = document.getElementById('lblGwApiKey');
   let inApi = document.getElementById('gwApiKey');
   let whWrap = document.getElementById('gwWebhookSecretWrap');
@@ -2502,15 +2503,20 @@ function onChangeGatewayProvider(){
   let extraWrap = document.getElementById('gwExtraWrap');
   let lblExtra = document.getElementById('lblGwExtra');
   let inExtra = document.getElementById('gwExtra');
+  let vaWrap = document.getElementById('gwMidtransVaWrap');
 
   if(provider === 'midtrans'){
     if(lblApi) lblApi.textContent = TT('gw_serverkey_midtrans_lbl','Server Key (Midtrans)');
     if(inApi) inApi.placeholder = TT('gw_serverkey_ph','Masukkan Server Key');
+    if(lblWh) lblWh.textContent = TT('gw_wh_secret_midtrans_lbl','Webhook Secret (Midtrans)');
+    if(inWh) inWh.placeholder = TT('gw_wh_secret_midtrans_ph','Masukkan Webhook Secret Midtrans');
     if(lblExtra) lblExtra.textContent = TT('gw_extra_midtrans_lbl','Acquirer (opsional)');
     if(inExtra) inExtra.placeholder = TT('gw_extra_midtrans_ph','Contoh: gopay (boleh kosong)');
   } else if(provider === 'toyyibpay'){
     if(lblApi) lblApi.textContent = TT('gw_secretkey_toyyibpay_lbl','Secret Key (ToyyibPay)');
     if(inApi) inApi.placeholder = TT('gw_secretkey_toyyibpay_ph','Masukkan User Secret Key');
+    if(lblWh) lblWh.textContent = TT('gw_wh_secret_toyyibpay_lbl','Webhook Secret (ToyyibPay)');
+    if(inWh) inWh.placeholder = TT('gw_wh_secret_toyyibpay_ph','Masukkan Webhook Secret ToyyibPay');
     if(lblExtra) lblExtra.textContent = TT('gw_extra_toyyibpay_lbl','Category Code (wajib)');
     if(inExtra) inExtra.placeholder = TT('gw_extra_toyyibpay_ph','Contoh: j0tz3r4x');
   } else if(provider === 'xendit'){
@@ -2528,8 +2534,10 @@ function onChangeGatewayProvider(){
   }
   if(whWrap) whWrap.classList.toggle('hidden', !needsWhSecret);
   if(extraWrap) extraWrap.classList.toggle('hidden', !showExtra);
+  if(vaWrap) vaWrap.classList.toggle('hidden', !showMidtransVa);
 
-  let sameSavedProvider = _gwConfigState.loaded && _gwConfigState.provider === provider;
+  let provSavedMap = (_gwConfigState.providers_saved && typeof _gwConfigState.providers_saved === 'object') ? _gwConfigState.providers_saved : {};
+  let provFlags = provSavedMap[provider] || (_gwConfigState.loaded && _gwConfigState.provider === provider ? _gwConfigState : {});
   let apiHint = document.getElementById('gwApiKeyHint');
   let whHint = document.getElementById('gwWebhookSecretHint');
   let extraHint = document.getElementById('gwExtraHint');
@@ -2537,15 +2545,15 @@ function onChangeGatewayProvider(){
 
   if(apiHint){
     apiHint.textContent = txtSaved;
-    apiHint.classList.toggle('hidden', !(sameSavedProvider && _gwConfigState.has_api_key));
+    apiHint.classList.toggle('hidden', !provFlags.has_api_key);
   }
   if(whHint){
     whHint.textContent = txtSaved;
-    whHint.classList.toggle('hidden', !(needsWhSecret && sameSavedProvider && _gwConfigState.has_webhook_secret));
+    whHint.classList.toggle('hidden', !(needsWhSecret && provFlags.has_webhook_secret));
   }
   if(extraHint){
     extraHint.textContent = txtSaved;
-    extraHint.classList.toggle('hidden', !(showExtra && sameSavedProvider && _gwConfigState.has_extra));
+    extraHint.classList.toggle('hidden', !(showExtra && provFlags.has_extra));
   }
 }
 function tampilGatewayBos(cfg, negaraOverride){
@@ -2565,6 +2573,8 @@ function tampilGatewayBos(cfg, negaraOverride){
       has_api_key: Boolean(cfg.has_api_key),
       has_webhook_secret: Boolean(cfg.has_webhook_secret),
       has_extra: Boolean(cfg.has_extra),
+      midtrans_va_channels: Array.isArray(cfg.midtrans_va_channels) ? cfg.midtrans_va_channels : [],
+      providers_saved: (cfg.providers_saved && typeof cfg.providers_saved === 'object') ? cfg.providers_saved : {},
       updated_at: String(cfg.updated_at || ''),
     };
   }
@@ -2574,6 +2584,10 @@ function tampilGatewayBos(cfg, negaraOverride){
   let elWh = document.getElementById('gwWebhookSecret');
   let elExtra = document.getElementById('gwExtra');
   let elUrl = document.getElementById('gwWebhookUrl');
+  let vaSet = new Set(Array.isArray(_gwConfigState.midtrans_va_channels) ? _gwConfigState.midtrans_va_channels : []);
+  document.querySelectorAll('.gw-midtrans-va').forEach(cb => {
+    cb.checked = vaSet.has(String(cb.value || '').toLowerCase());
+  });
 
   renderGatewayProviderOptionsBos(_getNegaraKodeGatewayBos(), _gwConfigState.provider);
   if(elMode) elMode.value = _gwConfigState.mode;
@@ -2621,8 +2635,9 @@ async function simpanGatewayBos(btnEl){
   let webhookSecret = String((document.getElementById('gwWebhookSecret') || {}).value || '').trim();
   let extraVal = String((document.getElementById('gwExtra') || {}).value || '').trim();
 
-  let sameSaved = _gwConfigState.loaded && _gwConfigState.provider === provider;
-  if(aktif && !apiKey && !(sameSaved && _gwConfigState.has_api_key)){
+  let provSavedMap = (_gwConfigState.providers_saved && typeof _gwConfigState.providers_saved === 'object') ? _gwConfigState.providers_saved : {};
+  let provFlags = provSavedMap[provider] || (_gwConfigState.loaded && _gwConfigState.provider === provider ? _gwConfigState : {});
+  if(aktif && !apiKey && !provFlags.has_api_key){
     let msg = provider === 'midtrans'
       ? TT('gw_wajib_midtrans_key','Server Key Midtrans wajib diisi sebelum mengaktifkan Cara A.')
       : (provider === 'toyyibpay'
@@ -2634,26 +2649,26 @@ async function simpanGatewayBos(btnEl){
     tampilFeedbackBos('error', msg);
     return;
   }
-  if(provider === 'billplz' && aktif && !webhookSecret && !(sameSaved && _gwConfigState.has_webhook_secret)){
-    let msg = TT('gw_wajib_billplz_wh','Webhook Secret (x_signature) Billplz wajib diisi.');
+  if(aktif && !webhookSecret && !provFlags.has_webhook_secret){
+    let msg = provider === 'midtrans'
+      ? TT('gw_wajib_midtrans_wh','Webhook Secret Midtrans wajib diisi sebelum mengaktifkan Cara A.')
+      : (provider === 'toyyibpay'
+        ? TT('gw_wajib_toyyibpay_wh','Webhook Secret ToyyibPay wajib diisi sebelum mengaktifkan Cara A.')
+        : (provider === 'xendit'
+          ? TT('gw_wajib_xendit_wh','Webhook Verification Token Xendit wajib diisi.')
+          : TT('gw_wajib_billplz_wh','Webhook Secret (x_signature) Billplz wajib diisi.')));
     _setGwInfo('error', msg);
     tampilFeedbackBos('error', msg);
     return;
   }
-  if(provider === 'billplz' && aktif && !extraVal && !(sameSaved && _gwConfigState.has_extra)){
+  if(provider === 'billplz' && aktif && !extraVal && !provFlags.has_extra){
     let msg = TT('gw_wajib_billplz_coll','collection_id Billplz wajib diisi.');
     _setGwInfo('error', msg);
     tampilFeedbackBos('error', msg);
     return;
   }
-  if(provider === 'toyyibpay' && aktif && !extraVal && !(sameSaved && _gwConfigState.has_extra)){
+  if(provider === 'toyyibpay' && aktif && !extraVal && !provFlags.has_extra){
     let msg = TT('gw_wajib_toyyibpay_cat','Category Code ToyyibPay wajib diisi.');
-    _setGwInfo('error', msg);
-    tampilFeedbackBos('error', msg);
-    return;
-  }
-  if(provider === 'xendit' && aktif && !webhookSecret && !(sameSaved && _gwConfigState.has_webhook_secret)){
-    let msg = TT('gw_wajib_xendit_wh','Webhook Verification Token Xendit wajib diisi.');
     _setGwInfo('error', msg);
     tampilFeedbackBos('error', msg);
     return;
@@ -2661,11 +2676,14 @@ async function simpanGatewayBos(btnEl){
 
   let payload = { kode_warung: KODE, provider: provider, mode: mode, aktif: aktif };
   if(apiKey) payload.api_key = apiKey;
-  if((provider === 'billplz' || provider === 'xendit') && webhookSecret) payload.webhook_secret = webhookSecret;
+  if(webhookSecret) payload.webhook_secret = webhookSecret;
   if(extraVal && provider !== 'xendit'){
     payload.extra = provider === 'midtrans'
       ? { acquirer: extraVal }
       : (provider === 'toyyibpay' ? { category_code: extraVal } : { collection_id: extraVal });
+  }
+  if(provider === 'midtrans'){
+    payload.midtrans_va_channels = Array.from(document.querySelectorAll('.gw-midtrans-va:checked')).map(cb => String(cb.value || '').toLowerCase());
   }
 
   setBtnBusy(btn, true, TT('bos_menyimpan','Menyimpan...'));

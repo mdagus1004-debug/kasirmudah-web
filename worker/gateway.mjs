@@ -22,16 +22,47 @@ const GATEWAY_ADAPTERS = Object.freeze({
 
 const SUPPORTED_GATEWAY_PROVIDERS = Object.freeze(Object.keys(GATEWAY_ADAPTERS));
 
+const MIDTRANS_VA_CHANNELS_ALLOWED = Object.freeze(['bca', 'bni', 'bri', 'permata', 'mandiri', 'cimb']);
+
+function normalizeMidtransVaChannels(input) {
+  let list = [];
+  if (Array.isArray(input)) {
+    list = input;
+  } else if (typeof input === 'string') {
+    const trimmed = input.trim();
+    if (!trimmed) return [];
+    if (trimmed.startsWith('[')) {
+      const parsed = parseJsonSafe(trimmed, []);
+      list = Array.isArray(parsed) ? parsed : [];
+    } else {
+      list = trimmed.split(',');
+    }
+  }
+  const seen = new Set();
+  for (const item of list) {
+    const bank = String(item || '').trim().toLowerCase();
+    if (MIDTRANS_VA_CHANNELS_ALLOWED.includes(bank)) seen.add(bank);
+  }
+  return Array.from(seen);
+}
+
 function getGatewayFlow(provider) {
   return String(provider || '').trim().toLowerCase() === 'midtrans' ? 'qris' : 'checkout_url';
 }
 
 function isGatewayConfigured(provider, { hasApiKey, hasWebhookSecret, hasExtra }) {
   const p = String(provider || '').trim().toLowerCase();
-  if (!hasApiKey) return false;
-  if (p === 'midtrans') return true;
-  if (p === 'toyyibpay') return Boolean(hasExtra);
-  return Boolean(hasWebhookSecret);
+  if (!hasApiKey || !hasWebhookSecret) return false;
+  if (p === 'billplz' || p === 'toyyibpay') return Boolean(hasExtra);
+  return true;
+}
+
+function getDedicatedWebhookSecretEnc(row, provider) {
+  if (!row || typeof row !== 'object') return '';
+  const p = String(provider || '').trim().toLowerCase();
+  if (p === 'midtrans') return String(row.midtrans_webhook_secret_enc || '').trim();
+  if (p === 'toyyibpay') return String(row.toyyibpay_webhook_secret_enc || '').trim();
+  return String(row.webhook_secret_enc || '').trim();
 }
 
 function isIdrGatewayProvider(provider) {
@@ -155,39 +186,167 @@ async function loadGatewayConfigRow(env, kedai) {
   return await d1First(env, 'payment_gateway_config', 'SELECT * FROM payment_gateway_config WHERE kedai = ? LIMIT 1', [cleanKode]);
 }
 
+async function loadProviderKeysMap(env, row) {
+  const out = {};
+  if (!row || typeof row !== 'object') return out;
+  const encMap = String(row.provider_keys_enc || '').trim();
+  if (encMap) {
+    try {
+      const parsed = parseJsonSafe(await decryptGatewaySecret(env, encMap), {});
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        for (const p of SUPPORTED_GATEWAY_PROVIDERS) {
+          const entry = parsed[p];
+          if (entry && typeof entry === 'object' && !Array.isArray(entry)) {
+            out[p] = {
+              api_key: typeof entry.api_key === 'string' ? entry.api_key : '',
+              webhook_secret: typeof entry.webhook_secret === 'string' ? entry.webhook_secret : '',
+              extra: entry.extra && typeof entry.extra === 'object' && !Array.isArray(entry.extra) ? { ...entry.extra } : {},
+            };
+          }
+        }
+      }
+    } catch (_) {}
+  }
+
+  // Migrasi baca non-destruktif dari kolom lama (tanpa menimpa kunci multi-provider yang sudah tersimpan)
+  const activeProv = String(row.provider || '').trim().toLowerCase();
+  if (SUPPORTED_GATEWAY_PROVIDERS.includes(activeProv)) {
+    if (!out[activeProv]) out[activeProv] = { api_key: '', webhook_secret: '', extra: {} };
+    if (!out[activeProv].api_key && row.api_key_enc) {
+      try { out[activeProv].api_key = await decryptGatewaySecret(env, row.api_key_enc); } catch (_) {}
+    }
+    if (!out[activeProv].extra || !Object.keys(out[activeProv].extra).length) {
+      if (row.extra_json_enc) {
+        try {
+          const ex = parseJsonSafe(await decryptGatewaySecret(env, row.extra_json_enc), {});
+          if (ex && typeof ex === 'object' && !Array.isArray(ex)) out[activeProv].extra = ex;
+        } catch (_) {}
+      }
+    }
+  }
+
+  // Webhook secret terpisah untuk Midtrans & ToyyibPay (tidak pernah fallback ke api_key_enc)
+  if (row.midtrans_webhook_secret_enc) {
+    if (!out.midtrans) out.midtrans = { api_key: '', webhook_secret: '', extra: {} };
+    if (!out.midtrans.webhook_secret) {
+      try { out.midtrans.webhook_secret = await decryptGatewaySecret(env, row.midtrans_webhook_secret_enc); } catch (_) {}
+    }
+  }
+  if (row.toyyibpay_webhook_secret_enc) {
+    if (!out.toyyibpay) out.toyyibpay = { api_key: '', webhook_secret: '', extra: {} };
+    if (!out.toyyibpay.webhook_secret) {
+      try { out.toyyibpay.webhook_secret = await decryptGatewaySecret(env, row.toyyibpay_webhook_secret_enc); } catch (_) {}
+    }
+  }
+  if ((activeProv === 'billplz' || activeProv === 'xendit') && row.webhook_secret_enc) {
+    if (!out[activeProv]) out[activeProv] = { api_key: '', webhook_secret: '', extra: {} };
+    if (!out[activeProv].webhook_secret) {
+      try { out[activeProv].webhook_secret = await decryptGatewaySecret(env, row.webhook_secret_enc); } catch (_) {}
+    }
+  }
+  return out;
+}
+
+async function resolveProviderSecrets(env, row, provider) {
+  const p = String(provider || '').trim().toLowerCase();
+  const keysMap = await loadProviderKeysMap(env, row);
+  const entry = keysMap[p] || { api_key: '', webhook_secret: '', extra: {} };
+  const apiKey = String(entry.api_key || '').trim();
+  const webhookSecret = String(entry.webhook_secret || '').trim();
+  const extra = entry.extra && typeof entry.extra === 'object' ? entry.extra : {};
+  return { apiKey, webhookSecret, extra, keysMap };
+}
+
+function summarizeProvidersSaved(keysMap, row = null) {
+  const summary = {};
+  const activeProv = row ? String(row.provider || '').trim().toLowerCase() : '';
+  for (const p of SUPPORTED_GATEWAY_PROVIDERS) {
+    const entry = keysMap && keysMap[p] ? keysMap[p] : null;
+    const hasApiKey = Boolean(
+      (entry && String(entry.api_key || '').trim())
+      || (row && activeProv === p && String(row.api_key_enc || '').trim())
+    );
+    const hasWebhookSecret = Boolean(
+      (entry && String(entry.webhook_secret || '').trim())
+      || (row && (p === 'midtrans' || p === 'toyyibpay' ? getDedicatedWebhookSecretEnc(row, p) : (activeProv === p ? row.webhook_secret_enc : '')))
+    );
+    const hasExtra = Boolean(
+      (entry && entry.extra && typeof entry.extra === 'object' && Object.values(entry.extra).some((v) => String(v || '').trim()))
+      || (row && activeProv === p && String(row.extra_json_enc || '').trim())
+    );
+    summary[p] = {
+      has_api_key: hasApiKey,
+      has_webhook_secret: hasWebhookSecret,
+      has_extra: hasExtra,
+      terkonfigurasi: isGatewayConfigured(p, { hasApiKey, hasWebhookSecret, hasExtra }),
+    };
+  }
+  return summary;
+}
+
 // Versi aman untuk dashboard BOS: TIDAK PERNAH mengembalikan api_key atau webhook_secret mentah
-function formatGatewayConfigForBos(row, kedai, originUrl = '', negaraKode = '') {
+function formatGatewayConfigForBos(row, kedai, originUrl = '', negaraKode = '', providersSavedOverride = null) {
   const cleanKode = String(kedai || '').trim().toUpperCase();
   const webhookUrl = originUrl ? (String(originUrl).replace(/\/$/, '') + '/api/webhook/payment') : '/api/webhook/payment';
-  const defaultProv = getNegaraPreset(negaraKode).gateway_provider;
+  const resolvedNegara = String((row && row.negara) || negaraKode || '').trim().toUpperCase() || getNegaraPreset(negaraKode).kode;
+  const defaultProv = getNegaraPreset(resolvedNegara).gateway_provider;
+  const emptySummary = summarizeProvidersSaved({}, null);
   if (!row) {
     return {
       kedai: cleanKode,
+      negara: resolvedNegara,
       aktif: false,
       terkonfigurasi: false,
       provider: defaultProv,
       mode: 'sandbox',
       has_api_key: false,
       has_webhook_secret: false,
+      has_midtrans_webhook_secret: false,
+      has_toyyibpay_webhook_secret: false,
       has_extra: false,
+      midtrans_va_channels: [],
+      providers_saved: providersSavedOverride || emptySummary,
       webhook_url: webhookUrl,
     };
   }
-  const hasApiKey = Boolean(String(row.api_key_enc || '').trim());
-  const hasWebhookSecret = Boolean(String(row.webhook_secret_enc || '').trim());
-  const hasExtra = Boolean(String(row.extra_json_enc || '').trim());
+  const provider = SUPPORTED_GATEWAY_PROVIDERS.includes(row.provider) ? row.provider : defaultProv;
+  const providersSaved = providersSavedOverride || summarizeProvidersSaved({}, row);
+  const activeFlags = providersSaved[provider] || { has_api_key: false, has_webhook_secret: false, has_extra: false };
+  const hasApiKey = Boolean(activeFlags.has_api_key);
+  const hasWebhookSecret = Boolean(activeFlags.has_webhook_secret);
+  const hasExtra = Boolean(activeFlags.has_extra);
+  const hasMidtransWh = Boolean(
+    (providersSaved.midtrans && providersSaved.midtrans.has_webhook_secret)
+    || String(row.midtrans_webhook_secret_enc || '').trim()
+  );
+  const hasToyyibWh = Boolean(
+    (providersSaved.toyyibpay && providersSaved.toyyibpay.has_webhook_secret)
+    || String(row.toyyibpay_webhook_secret_enc || '').trim()
+  );
   return {
     kedai: cleanKode,
+    negara: resolvedNegara,
     aktif: Number(row.aktif) === 1,
-    terkonfigurasi: isGatewayConfigured(row.provider, { hasApiKey, hasWebhookSecret, hasExtra }),
-    provider: SUPPORTED_GATEWAY_PROVIDERS.includes(row.provider) ? row.provider : defaultProv,
+    terkonfigurasi: isGatewayConfigured(provider, { hasApiKey, hasWebhookSecret, hasExtra }),
+    provider,
     mode: row.mode === 'production' ? 'production' : 'sandbox',
     has_api_key: hasApiKey,
     has_webhook_secret: hasWebhookSecret,
+    has_midtrans_webhook_secret: hasMidtransWh,
+    has_toyyibpay_webhook_secret: hasToyyibWh,
     has_extra: hasExtra,
+    midtrans_va_channels: normalizeMidtransVaChannels(row.midtrans_va_channels),
+    providers_saved: providersSaved,
     webhook_url: webhookUrl,
     updated_at: row.updated_at || '',
   };
+}
+
+async function buildGatewayConfigForBos(env, row, kedai, originUrl = '', negaraKode = '') {
+  if (!row) return formatGatewayConfigForBos(null, kedai, originUrl, negaraKode);
+  const keysMap = await loadProviderKeysMap(env, row);
+  const summary = summarizeProvidersSaved(keysMap, row);
+  return formatGatewayConfigForBos(row, kedai, originUrl, negaraKode, summary);
 }
 
 const COMING_SOON_GATEWAY_PROVIDERS = new Set();
@@ -215,72 +374,65 @@ async function saveGatewayConfig(env, kedai, body = {}) {
   const aktif = body.aktif === true || Number(body.aktif) === 1 || String(body.aktif || '') === '1';
 
   const existing = await loadGatewayConfigRow(env, cleanKode);
-  const isSameProvider = Boolean(existing && String(existing.provider || '').trim().toLowerCase() === provider);
+  const keysMap = await loadProviderKeysMap(env, existing);
+  const prevEntry = keysMap[provider] || { api_key: '', webhook_secret: '', extra: {} };
   const rawApiKey = typeof body.api_key === 'string' ? body.api_key.trim() : '';
   const rawWebhookSecret = typeof body.webhook_secret === 'string' ? body.webhook_secret.trim() : '';
   const hasExtraObj = body.extra && typeof body.extra === 'object' && !Array.isArray(body.extra);
 
-  let apiKeyEnc = isSameProvider ? String(existing.api_key_enc || '') : '';
-  let webhookSecretEnc = isSameProvider ? String(existing.webhook_secret_enc || '') : '';
-  let extraJsonEnc = isSameProvider ? String(existing.extra_json_enc || '') : '';
+  const nextEntry = {
+    api_key: rawApiKey || String(prevEntry.api_key || '').trim(),
+    webhook_secret: rawWebhookSecret || String(prevEntry.webhook_secret || '').trim(),
+    extra: prevEntry.extra && typeof prevEntry.extra === 'object' && !Array.isArray(prevEntry.extra) ? { ...prevEntry.extra } : {},
+  };
 
-  let nextExtraObj = null;
   if (hasExtraObj) {
-    let baseExtra = {};
-    if (isSameProvider && existing.extra_json_enc) {
-      try { baseExtra = parseJsonSafe(await decryptGatewaySecret(env, existing.extra_json_enc), {}) || {}; } catch (_) { baseExtra = {}; }
-    }
-    const cleanExtra = {};
+    const cleanExtra = { ...nextEntry.extra };
     if (body.extra.collection_id !== undefined) {
       cleanExtra.collection_id = String(body.extra.collection_id || '').trim().slice(0, 80);
-    } else if (baseExtra.collection_id !== undefined) {
-      cleanExtra.collection_id = String(baseExtra.collection_id || '').trim().slice(0, 80);
     }
     if (body.extra.acquirer !== undefined) {
       cleanExtra.acquirer = String(body.extra.acquirer || '').trim().slice(0, 40);
-    } else if (baseExtra.acquirer !== undefined) {
-      cleanExtra.acquirer = String(baseExtra.acquirer || '').trim().slice(0, 40);
     }
     if (body.extra.category_code !== undefined) {
       cleanExtra.category_code = String(body.extra.category_code || '').trim().slice(0, 80);
-    } else if (baseExtra.category_code !== undefined) {
-      cleanExtra.category_code = String(baseExtra.category_code || '').trim().slice(0, 80);
     }
-    nextExtraObj = cleanExtra;
-    extraJsonEnc = await encryptGatewaySecret(env, JSON.stringify(cleanExtra));
+    nextEntry.extra = cleanExtra;
   }
 
-  if (rawApiKey) apiKeyEnc = await encryptGatewaySecret(env, rawApiKey);
-  if (rawWebhookSecret) webhookSecretEnc = await encryptGatewaySecret(env, rawWebhookSecret);
+  // Konfigurasi kanal Virtual Account Midtrans (Tahap 2) disimpan terpisah dari adapter QRIS
+  const hasVaInput = body.midtrans_va_channels !== undefined || body.va_channels !== undefined;
+  const midtransVaChannels = hasVaInput
+    ? normalizeMidtransVaChannels(body.midtrans_va_channels !== undefined ? body.midtrans_va_channels : body.va_channels)
+    : normalizeMidtransVaChannels(existing && existing.midtrans_va_channels);
+  const midtransVaChannelsJson = JSON.stringify(midtransVaChannels);
 
-  if (aktif && !apiKeyEnc) {
+  if (aktif && !nextEntry.api_key) {
     return { ok: false, status: 400, error: 'API key gateway wajib diisi sebelum mengaktifkan Cara A.' };
   }
-  if (aktif && provider === 'billplz') {
-    if (!webhookSecretEnc) {
-      return { ok: false, status: 400, error: 'X-Signature key (webhook_secret) Billplz wajib diisi.' };
-    }
-    let resolvedExtra = nextExtraObj;
-    if (!resolvedExtra && extraJsonEnc) {
-      try { resolvedExtra = parseJsonSafe(await decryptGatewaySecret(env, extraJsonEnc), {}); } catch (_) { resolvedExtra = {}; }
-    }
-    const collectionId = String((resolvedExtra && resolvedExtra.collection_id) || '').trim();
-    if (!collectionId) {
-      return { ok: false, status: 400, error: 'collection_id Billplz wajib diisi sebelum mengaktifkan Cara A.' };
-    }
+  if (aktif && provider === 'midtrans' && !nextEntry.webhook_secret) {
+    return { ok: false, status: 400, error: 'Webhook Secret Midtrans wajib diisi sebelum mengaktifkan Cara A.' };
   }
   if (aktif && provider === 'toyyibpay') {
-    let resolvedExtra = nextExtraObj;
-    if (!resolvedExtra && extraJsonEnc) {
-      try { resolvedExtra = parseJsonSafe(await decryptGatewaySecret(env, extraJsonEnc), {}); } catch (_) { resolvedExtra = {}; }
+    if (!nextEntry.webhook_secret) {
+      return { ok: false, status: 400, error: 'Webhook Secret ToyyibPay wajib diisi sebelum mengaktifkan Cara A.' };
     }
-    const categoryCode = String((resolvedExtra && resolvedExtra.category_code) || '').trim();
+    const categoryCode = String((nextEntry.extra && nextEntry.extra.category_code) || '').trim();
     if (!categoryCode) {
       return { ok: false, status: 400, error: 'Category Code ToyyibPay wajib diisi sebelum mengaktifkan Cara A.' };
     }
   }
+  if (aktif && provider === 'billplz') {
+    if (!nextEntry.webhook_secret) {
+      return { ok: false, status: 400, error: 'X-Signature key (webhook_secret) Billplz wajib diisi.' };
+    }
+    const collectionId = String((nextEntry.extra && nextEntry.extra.collection_id) || '').trim();
+    if (!collectionId) {
+      return { ok: false, status: 400, error: 'collection_id Billplz wajib diisi sebelum mengaktifkan Cara A.' };
+    }
+  }
   if (aktif && provider === 'xendit') {
-    if (!webhookSecretEnc) {
+    if (!nextEntry.webhook_secret) {
       return { ok: false, status: 400, error: 'Webhook Verification Token Xendit wajib diisi sebelum mengaktifkan Cara A.' };
     }
     if (mode === 'production' && rawApiKey && /^xnd_development_/i.test(rawApiKey)) {
@@ -288,22 +440,51 @@ async function saveGatewayConfig(env, kedai, body = {}) {
     }
   }
 
+  // Simpan multi-kunci per provider tanpa menimpa kunci provider lain
+  keysMap[provider] = nextEntry;
+  const providerKeysEnc = await encryptGatewaySecret(env, JSON.stringify(keysMap));
+
+  // Sinkronkan kolom aktif warisan agar tetap kompatibel dengan pembacaan tunggal
+  const apiKeyEnc = nextEntry.api_key ? await encryptGatewaySecret(env, nextEntry.api_key) : '';
+  const webhookSecretEnc = (provider === 'billplz' || provider === 'xendit' || provider === 'midtrans' || provider === 'toyyibpay')
+    ? (nextEntry.webhook_secret ? await encryptGatewaySecret(env, nextEntry.webhook_secret) : '')
+    : '';
+  const hasExtraVal = nextEntry.extra && Object.values(nextEntry.extra).some((v) => String(v || '').trim());
+  const extraJsonEnc = hasExtraVal ? await encryptGatewaySecret(env, JSON.stringify(nextEntry.extra)) : '';
+
+  // Kolom webhook secret terpisah untuk Midtrans dan ToyyibPay (dipertahankan saat ganti provider)
+  const midtransWebhookSecretEnc = (provider === 'midtrans' && rawWebhookSecret)
+    ? await encryptGatewaySecret(env, rawWebhookSecret)
+    : ((existing && existing.midtrans_webhook_secret_enc)
+      ? String(existing.midtrans_webhook_secret_enc)
+      : (keysMap.midtrans && keysMap.midtrans.webhook_secret ? await encryptGatewaySecret(env, keysMap.midtrans.webhook_secret) : ''));
+  const toyyibpayWebhookSecretEnc = (provider === 'toyyibpay' && rawWebhookSecret)
+    ? await encryptGatewaySecret(env, rawWebhookSecret)
+    : ((existing && existing.toyyibpay_webhook_secret_enc)
+      ? String(existing.toyyibpay_webhook_secret_enc)
+      : (keysMap.toyyibpay && keysMap.toyyibpay.webhook_secret ? await encryptGatewaySecret(env, keysMap.toyyibpay.webhook_secret) : ''));
+
   const now = new Date().toISOString();
+  const autoNegara = preset.kode;
   if (existing) {
     await d1Run(
       env,
-      'UPDATE payment_gateway_config SET aktif = ?, provider = ?, mode = ?, api_key_enc = ?, webhook_secret_enc = ?, extra_json_enc = ?, updated_at = ? WHERE kedai = ?',
-      [aktif ? 1 : 0, provider, mode, apiKeyEnc, webhookSecretEnc, extraJsonEnc, now, cleanKode]
+      'UPDATE payment_gateway_config SET negara = ?, aktif = ?, provider = ?, mode = ?, api_key_enc = ?, webhook_secret_enc = ?, midtrans_webhook_secret_enc = ?, toyyibpay_webhook_secret_enc = ?, extra_json_enc = ?, provider_keys_enc = ?, midtrans_va_channels = ?, updated_at = ? WHERE kedai = ?',
+      [autoNegara, aktif ? 1 : 0, provider, mode, apiKeyEnc, webhookSecretEnc, midtransWebhookSecretEnc, toyyibpayWebhookSecretEnc, extraJsonEnc, providerKeysEnc, midtransVaChannelsJson, now, cleanKode]
     );
   } else {
     await d1Run(
       env,
-      'INSERT INTO payment_gateway_config (id, kedai, aktif, provider, mode, api_key_enc, webhook_secret_enc, extra_json_enc, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      [makeRowIdSafe(), cleanKode, aktif ? 1 : 0, provider, mode, apiKeyEnc, webhookSecretEnc, extraJsonEnc, now]
+      'INSERT INTO payment_gateway_config (id, kedai, negara, aktif, provider, mode, api_key_enc, webhook_secret_enc, midtrans_webhook_secret_enc, toyyibpay_webhook_secret_enc, extra_json_enc, provider_keys_enc, midtrans_va_channels, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [makeRowIdSafe(), cleanKode, autoNegara, aktif ? 1 : 0, provider, mode, apiKeyEnc, webhookSecretEnc, midtransWebhookSecretEnc, toyyibpayWebhookSecretEnc, extraJsonEnc, providerKeysEnc, midtransVaChannelsJson, now]
     );
   }
   const saved = await loadGatewayConfigRow(env, cleanKode);
-  return { ok: true, negara: negaraInfo.negara, config: formatGatewayConfigForBos(saved, cleanKode, '', negaraInfo.negara) };
+  return {
+    ok: true,
+    negara: autoNegara,
+    config: await buildGatewayConfigForBos(env, saved, cleanKode, '', autoNegara),
+  };
 }
 
 async function getGatewayStatusPublic(env, kedai) {
@@ -313,10 +494,10 @@ async function getGatewayStatusPublic(env, kedai) {
     d1First(env, 'pengaturan', 'SELECT qr_bayar_url, no_rekening FROM pengaturan WHERE kedai = ? LIMIT 1', [cleanKode]),
     getShopNegara(env, cleanKode),
   ]);
-  const hasApiKey = Boolean(gwRow && String(gwRow.api_key_enc || '').trim());
-  const hasWebhookSecret = Boolean(gwRow && String(gwRow.webhook_secret_enc || '').trim());
-  const hasExtra = Boolean(gwRow && String(gwRow.extra_json_enc || '').trim());
   const provider = gwRow && SUPPORTED_GATEWAY_PROVIDERS.includes(gwRow.provider) ? gwRow.provider : '';
+  const hasApiKey = Boolean(gwRow && String(gwRow.api_key_enc || '').trim());
+  const hasWebhookSecret = Boolean(gwRow && getDedicatedWebhookSecretEnc(gwRow, provider));
+  const hasExtra = Boolean(gwRow && String(gwRow.extra_json_enc || '').trim());
   const providerAllowed = Boolean(provider && isGatewayProviderAllowedForNegara(provider, negaraInfo.negara));
   const caraAAktif = Boolean(
     gwRow &&
@@ -429,7 +610,10 @@ async function reconcilePendingDynamicPayment(env, ctx, tx, { nowMs = Date.now()
     if (oldest) _lastReconcileAt.delete(oldest);
   }
   let apiKey = '';
-  try { apiKey = gwRow.api_key_enc ? await decryptGatewaySecret(env, gwRow.api_key_enc) : ''; } catch (_) { return { checked: false }; }
+  try {
+    const resolved = await resolveProviderSecrets(env, gwRow, tx.provider);
+    apiKey = resolved.apiKey;
+  } catch (_) { return { checked: false }; }
   if (!apiKey) return { checked: false };
   let event = null;
   try {
@@ -653,9 +837,7 @@ async function createDynamicPayment(env, { kedai, meja, orderIds, mejaToken, ori
     await env.DB.batch(expireStmts);
   }
 
-  const apiKey = await decryptGatewaySecret(env, gwRow.api_key_enc);
-  const extraRaw = gwRow.extra_json_enc ? await decryptGatewaySecret(env, gwRow.extra_json_enc) : '';
-  const extra = parseJsonSafe(extraRaw, {});
+  const { apiKey, extra } = await resolveProviderSecrets(env, gwRow, provider);
   const paymentRef = buildGatewayPaymentRef(cleanKode, nowMs);
   const callbackUrl = (String(originUrl || '').replace(/\/$/, '') || 'https://kasirmudah.app') + '/api/webhook/payment';
   const redirectUrl = (String(originUrl || '').replace(/\/$/, '') || 'https://kasirmudah.app')
@@ -848,9 +1030,8 @@ async function processGatewayWebhook(env, ctx, { payload, headers, paymentRef, h
     const gwUnknown = await loadGatewayConfigRow(env, parsedKedai);
     if (gwUnknown && safeHint && String(gwUnknown.provider || '').toLowerCase() === safeHint) {
       const hintAdapter = GATEWAY_ADAPTERS[safeHint];
-      const apiKey = gwUnknown.api_key_enc ? await decryptGatewaySecret(env, gwUnknown.api_key_enc) : '';
-      const webhookSecret = gwUnknown.webhook_secret_enc ? await decryptGatewaySecret(env, gwUnknown.webhook_secret_enc) : '';
-      const sigCheck = await hintAdapter.verifyWebhook({ payload, headers, apiKey, webhookSecret });
+      const { webhookSecret } = await resolveProviderSecrets(env, gwUnknown, safeHint);
+      const sigCheck = await hintAdapter.verifyWebhook({ payload, headers, webhookSecret });
       if (!sigCheck.ok) {
         return { ok: false, status: 401, error: sigCheck.error || 'Tanda tangan webhook tidak valid.' };
       }
@@ -896,10 +1077,9 @@ async function processGatewayWebhook(env, ctx, { payload, headers, paymentRef, h
     return { ok: false, status: 401, error: 'Provider webhook tidak cocok dengan konfigurasi kedai.' };
   }
 
-  const apiKey = gwRow.api_key_enc ? await decryptGatewaySecret(env, gwRow.api_key_enc) : '';
-  const webhookSecret = gwRow.webhook_secret_enc ? await decryptGatewaySecret(env, gwRow.webhook_secret_enc) : '';
+  const { webhookSecret } = await resolveProviderSecrets(env, gwRow, tx.provider);
 
-  const sigCheck = await adapter.verifyWebhook({ payload, headers, apiKey, webhookSecret });
+  const sigCheck = await adapter.verifyWebhook({ payload, headers, webhookSecret });
   if (!sigCheck.ok) {
     return { ok: false, status: 401, error: sigCheck.error || 'Tanda tangan webhook tidak valid.' };
   }
@@ -1368,6 +1548,9 @@ export {
   isGatewayPaymentRef,
   loadGatewayConfigRow,
   formatGatewayConfigForBos,
+  buildGatewayConfigForBos,
+  normalizeMidtransVaChannels,
+  MIDTRANS_VA_CHANNELS_ALLOWED,
   saveGatewayConfig,
   getGatewayStatusPublic,
   getMejaTokenFromRequest,

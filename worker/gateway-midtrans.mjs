@@ -81,9 +81,9 @@ function extractPaymentRef(payload) {
   return String(payload.order_id || payload.payment_ref || '').trim();
 }
 
-async function verifyWebhook({ payload, apiKey, webhookSecret }) {
-  const signingKey = String(webhookSecret || apiKey || '').trim();
-  if (!signingKey) return { ok: false, error: 'Server key Midtrans kedai belum dikonfigurasi.' };
+async function verifyWebhook({ payload, webhookSecret }) {
+  const signingKey = String(webhookSecret || '').trim();
+  if (!signingKey) return { ok: false, error: 'Webhook Secret Midtrans kedai belum dikonfigurasi.' };
   const provided = String((payload && payload.signature_key) || '').trim().toLowerCase();
   if (!provided) return { ok: false, error: 'signature_key Midtrans tidak ditemukan.' };
   const orderId = String((payload && payload.order_id) || '');
