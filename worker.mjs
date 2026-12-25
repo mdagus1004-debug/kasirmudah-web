@@ -2031,7 +2031,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           } else if (cleanPeran === 'kasir') {
             maxAllowed = Math.max(Number(lis.max_kasir ?? lis.maxkasir) || 0, hasExplicitTier ? tierQuota.max_kasir : 1);
           } else if (cleanPeran === 'dapur') {
-            maxAllowed = Math.max(Number(lis.max_staf_dapur ?? lis.max_stafdapur ?? lis.maxstafdapur) || 0, hasExplicitTier ? tierQuota.max_staf_dapur : 2);
+            maxAllowed = Math.max(Number(lis.max_staf_dapur) || 0, hasExplicitTier ? tierQuota.max_staf_dapur : 2);
           }
           if (maxAllowed !== null) {
             let activeCount = 0;
