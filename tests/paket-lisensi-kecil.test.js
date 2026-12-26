@@ -435,10 +435,11 @@ await test('6c. Aktivasi cabang berstatus setup (approvePerpanjangOrder): addon 
   assert.equal(afterAct.status, 'aktif');
   assert.equal(afterAct.aktif, 1);
   assert.equal(afterAct.sampai_tanggal, addDaysYmd(today, 30));
-  assert.equal(afterAct.addon_expires_json, '', 'addon_expires_json di-reset saat perpanjangan/aktivasi paket tanpa tagihan ulang add-on');
-  assert.equal(afterAddonRow, undefined, 'Addon grow di settings ikut berakhir saat perpanjangan/aktivasi paket tanpa tagihan ulang add-on');
-  assert.equal(afterAct.max_meja, 30, 'Addon meja (45) di-reset ke kuota dasar RM 59 (30) tanpa tagihan ulang add-on');
-  assert.equal(afterAct.katalog, 0, 'Addon katalog (1) di-reset ke bawaan RM 59 (0) tanpa tagihan ulang add-on');
+  const afterExpMap = JSON.parse(afterAct.addon_expires_json || '{}');
+  assert.ok(afterExpMap.meja >= today && afterExpMap.katalog >= today && afterExpMap.grow >= today, 'addon_expires_json add-on yang masih berjalan wajib dipertahankan saat perpanjangan/aktivasi paket');
+  assert.equal(afterAddonRow && JSON.parse(afterAddonRow.value).grow, true, 'Addon grow yang masih berjalan tetap aktif saat perpanjangan/aktivasi paket');
+  assert.equal(afterAct.max_meja, 45, 'Addon meja (30 + 15 = 45) yang masih berjalan wajib dipertahankan saat perpanjangan/aktivasi paket');
+  assert.equal(afterAct.katalog, 1, 'Addon katalog (1) yang masih berjalan wajib dipertahankan saat perpanjangan/aktivasi paket');
   sqlite.close();
 });
 

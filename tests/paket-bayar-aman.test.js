@@ -769,8 +769,9 @@ async function run() {
       const appRen = await reqJson(env, 'POST', '/api/admin/perpanjang/approve', { reqId: rRen.data.row.id, kode: 'BA01' }, adminHdr);
       assert.equal(appRen.status, 200);
       const afterBA01 = await getLicenseRow(sqlite, 'BA01');
-      assert.equal(afterBA01.max_kasir, baseKasir, 'Kuota addon kasir wajib kembali ke bawaan RM 29 sesudah perpanjang tanpa add-on');
-      assert.equal(afterBA01.addon_expires_json, '', 'addon_expires_json wajib kosong sesudah perpanjang tanpa add-on');
+      assert.equal(afterBA01.max_kasir, baseKasir + 1, 'Kuota addon kasir yang masih aktif wajib dipertahankan sesudah perpanjang paket');
+      const expBA01 = JSON.parse(afterBA01.addon_expires_json || '{}');
+      assert.ok(expBA01.kasir && expBA01.kasir >= todayMy, 'addon_expires_json.kasir wajib tetap ada sesudah perpanjang paket');
     });
 
     // 10. Naik tier -> beli addon -> matikan naik tier: addon tetap, tier dan kuota bawaan kembali

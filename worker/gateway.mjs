@@ -10,6 +10,7 @@ import { awardLoyaltyPoints } from './loyalty.mjs';
 import { buildOrderSaleMutasiStmts } from './akun.mjs';
 import { assignNoAntrianForOrders } from './einvoice.mjs';
 import { checkKioskAccess } from './lisensi.mjs';
+import { broadcastLayarQueueUpdate } from './layar.mjs';
 import * as billplzAdapter from './gateway-billplz.mjs';
 import * as midtransAdapter from './gateway-midtrans.mjs';
 import * as toyyibpayAdapter from './gateway-toyyibpay.mjs';
@@ -1662,13 +1663,18 @@ async function applyVerifiedGatewayEvent(env, ctx, tx, event, { nowMs = Date.now
   }
 
   const promotedIds = [];
+  const promotedNoAntrian = [];
   for (let i = 0; i < targetRows.length; i++) {
     const res = batchResults ? batchResults[2 + i] : null;
     if (!res || !res.meta || res.meta.changes > 0) {
       promotedIds.push(targetRows[i].id);
       const outNo = String(targetRows[i].no_antrian || antrianMap.get(String(targetRows[i].id)) || '').trim();
+      if (outNo) promotedNoAntrian.push(outNo);
       broadcastToKedai(env, ctx, tx.kedai, 'order_updated', { id: targetRows[i].id, status: 'baru', bayar: bayarLabel, no_antrian: outNo }, ALL_SHOP_ROLES);
     }
+  }
+  if (promotedNoAntrian.length) {
+    broadcastLayarQueueUpdate(env, ctx, tx.kedai, promotedNoAntrian);
   }
   if (plan && plan.updatedMenus && plan.updatedMenus.length) {
     await broadcastMenuUpdates(env, ctx, tx.kedai, plan.updatedMenus, { preloaded: plan.preloaded });

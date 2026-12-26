@@ -271,15 +271,16 @@ test('Nomor 1 - Perpanjangan paket tanpa add-on tidak membawa add-on & tidak dib
 
   const lisSame = sqlite.prepare('SELECT * FROM licenses WHERE kode_warung = ?').get(kodeSame);
   const base59 = getQuotaForTier('RM 59', kodeSame);
-  assert.equal(lisSame.max_pelayan, base59.max_pelayan);
-  assert.equal(lisSame.max_kasir, base59.max_kasir);
-  assert.equal(lisSame.max_dapur, base59.max_dapur);
-  assert.equal(lisSame.max_staf_dapur, base59.max_staf_dapur);
-  assert.equal(lisSame.max_meja, base59.max_meja);
-  assert.equal(lisSame.max_menu, base59.max_menu);
-  assert.equal(lisSame.katalog, 0);
-  assert.equal(lisSame.addon_expires_json, '');
-  assert.equal(sqlite.prepare('SELECT value FROM settings WHERE "key" = ?').get('addons_' + kodeSame), undefined);
+  assert.equal(lisSame.max_pelayan, base59.max_pelayan + 1);
+  assert.equal(lisSame.max_kasir, base59.max_kasir + 1);
+  assert.equal(lisSame.max_dapur, base59.max_dapur + 1);
+  assert.equal(lisSame.max_staf_dapur, base59.max_staf_dapur + 1);
+  assert.equal(lisSame.max_meja, base59.max_meja + 15);
+  assert.equal(lisSame.max_menu, base59.max_menu + 100);
+  assert.equal(lisSame.katalog, 1);
+  const expSame = parseAddonExpiresMap(lisSame.addon_expires_json);
+  assert.ok(expSame.meja >= today && expSame.katalog >= today && expSame.grow >= today);
+  assert.equal(JSON.parse(sqlite.prepare('SELECT value FROM settings WHERE "key" = ?').get('addons_' + kodeSame).value).grow, true);
 
   // Kasus B: RM 29 -> RM 59 (upgrade)
   const kodeUp = 'N1-UP59';
@@ -301,15 +302,15 @@ test('Nomor 1 - Perpanjangan paket tanpa add-on tidak membawa add-on & tidak dib
   assert.equal(apUp.ok, true);
 
   const lisUp = sqlite.prepare('SELECT * FROM licenses WHERE kode_warung = ?').get(kodeUp);
-  assert.equal(lisUp.max_meja, base59.max_meja);
-  assert.equal(lisUp.max_kasir, base59.max_kasir);
-  assert.equal(lisUp.max_dapur, base59.max_dapur);
-  assert.equal(lisUp.max_staf_dapur, base59.max_staf_dapur);
+  assert.equal(lisUp.max_meja, base59.max_meja + 15);
+  assert.equal(lisUp.max_kasir, base59.max_kasir + 1);
+  assert.equal(lisUp.max_dapur, base59.max_dapur + 1);
+  assert.equal(lisUp.max_staf_dapur, base59.max_staf_dapur + 1);
   assert.equal(lisUp.katalog, 0);
-  assert.equal(lisUp.addon_expires_json, '');
-  assert.equal(sqlite.prepare('SELECT value FROM settings WHERE "key" = ?').get('addons_' + kodeUp), undefined);
+  const expUp = parseAddonExpiresMap(lisUp.addon_expires_json);
+  assert.ok(expUp.meja >= today && expUp.kasir >= today && expUp.dapur >= today);
 
-  // Pastikan cron setelah renewal tidak membangkitkan kembali add-on lama yang masih bertanggal masa depan
+  // Pastikan cron setelah masa berlaku 30 hari tetap mereset add-on ke bawaan tier
   await expireOverdueAddons(env, { now: ymdToCronTimeMs(addDaysYmd(today, 35)) });
   const lisAfterCron = sqlite.prepare('SELECT * FROM licenses WHERE kode_warung = ?').get(kodeSame);
   assert.equal(lisAfterCron.max_meja, base59.max_meja);

@@ -138,11 +138,15 @@ export class KedaiRoom {
         const sockets = (this.state && typeof this.state.getWebSockets === 'function')
           ? this.state.getWebSockets()
           : [];
+        const layarSafeEvents = new Set(['status_antrian_updated', 'status_antrian_removed']);
+        const isLayarSafeEvent = layarSafeEvents.has(type);
         let sent = 0;
         for (const ws of sockets) {
           const ident = this._readWsIdentity(ws);
           if (targetKode && ident.kode && ident.kode !== targetKode) continue;
           if (!allowedSet.has(ident.role)) continue;
+          if (ident.role === 'layar' && !isLayarSafeEvent) continue;
+          if (ident.role !== 'layar' && isLayarSafeEvent) continue;
           try {
             ws.send(payloadStr);
             sent++;

@@ -4,7 +4,8 @@ import { getMemCacheBucket, invalidateShopTzCache, invalidateShopKatalogCache, i
 import { d1All, d1First, d1Run, getD1RowById, getD1RowsByIds, tryAutoAddMissingColumns, ensureMenusAllowNegativeStok } from './worker/d1.mjs';
 import { broadcastToKedai } from './worker/realtime.mjs';
 export { KedaiRoom } from './worker/realtime.mjs';
-import { ADDON_PRICES_RM, INCLUDED_ALL_TIER_ADDONS, QUOTA_ADDONS, MAX_KIOSK_QUOTA, getAddonPackDelta, getAddonPriceIdr, getAddonPriceForCurrency, formatHargaAddonLabel, getPerpanjangHari, getEffectiveKioskQuota, checkAddonEligibility, checkKioskAccess, checkQuotaLimit, getPerpanjangPriceRm, getPerpanjangPriceForCurrency, isCabangLicense, getCabangPriceRm, getCabangPriceForCurrency, getReminderLevel, computeActiveAddons, normalizeTier, normalizePeriode, inferTierFromPaket, getQuotaForTier, sanitizeLicense, isKatalogEnabled, isLicenseActiveServer, isLicenseSetupServer, canSetupLicenseServer, isLicenseExpiredOnlyServer, findLicenseByKode, findLicenseByEmail, findLicensesByEmail, getOwnedCabangLicenses, requireAddonFeature } from './worker/lisensi.mjs';
+import { ADDON_PRICES_RM, INCLUDED_ALL_TIER_ADDONS, QUOTA_ADDONS, MAX_KIOSK_QUOTA, getAddonPackDelta, getAddonPriceIdr, getAddonPriceForCurrency, formatHargaAddonLabel, getPerpanjangHari, getEffectiveKioskQuota, checkAddonEligibility, checkKioskAccess, checkLayarStatusAccess, checkQuotaLimit, getPerpanjangPriceRm, getPerpanjangPriceForCurrency, isCabangLicense, getCabangPriceRm, getCabangPriceForCurrency, getReminderLevel, computeActiveAddons, normalizeTier, normalizePeriode, inferTierFromPaket, getQuotaForTier, sanitizeLicense, isKatalogEnabled, isLicenseActiveServer, isLicenseSetupServer, canSetupLicenseServer, isLicenseExpiredOnlyServer, findLicenseByKode, findLicenseByEmail, findLicensesByEmail, getOwnedCabangLicenses, requireAddonFeature } from './worker/lisensi.mjs';
+import { LAYAR_ROLE, LAYAR_TICKET_PREFIX, issueLayarSubscribeTicket, getLayarSnapshot, broadcastLayarQueueUpdate } from './worker/layar.mjs';
 import { PIN_LOGIN_MAX_ATTEMPTS, checkLoginRateLimit, recordLoginFailure, safeEqual, hashPin, verifyPinHash, sanitizeStaf, parseCookies, getClientIp, getShopTokenFromRequest, revokeShopSockets, createShopSession, deleteMatchingShopSessions, verifyShopSession, verifyAdminRequest, handleAdminLogin, generateSixDigitOtp, verifyOtpOwnerSession, getActorFromAuth, verifyShopOrKatalog } from './worker/auth.mjs';
 import { getOtpFromEmail, isResendConfigured, answerTelegramCallback, editTelegramMessageText, handleUnhandledErrorSafe, sendBackupAlertEmail, sendBackupAlertTelegram } from './worker/alert.mjs';
 import { PUBLIC_KATALOG_SETTINGS, maskMenuForRole, broadcastMaskedMenuEvent, broadcastMenuUpdates, applyMenuPatchForBos, getShopMenuVersion, bumpShopMenuVersion } from './worker/menu.mjs';
@@ -741,6 +742,31 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
       }
     } catch (_) {}
 
+    // LAYAR STATUS SUBSCRIBE TICKET (peran baca-saja 'layar', tanpa token sesi staf)
+    if (path === '/api/layar-subscribe-ticket' && method === 'POST') {
+      let body = {}; try { body = await request.json(); } catch (_) {}
+      const bodyKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
+      const resTicket = await issueLayarSubscribeTicket(env, bodyKode);
+      if (!resTicket.ok) {
+        return json({ ok: false, code: resTicket.code || 'LAYAR_ADDON_TIDAK_AKTIF', error: resTicket.error }, resTicket.status || 403);
+      }
+      return json({ ok: true, ticket: resTicket.ticket, role: resTicket.role });
+    }
+
+    // LAYAR STATUS SNAPSHOT RINGKAS (tanpa token sesi staf, wajib add-on layar_status aktif)
+    if (path === '/api/layar-snapshot' && method === 'GET') {
+      const qKode = String(url.searchParams.get('kode') || url.searchParams.get('kode_warung') || '').trim().toUpperCase();
+      const snap = await getLayarSnapshot(env, qKode);
+      if (!snap.ok) {
+        return json({ ok: false, code: snap.code || 'LAYAR_ADDON_TIDAK_AKTIF', error: snap.error }, snap.status || 403);
+      }
+      return json({
+        ok: true,
+        nama_warung: snap.nama_warung,
+        daftar_antrian: snap.daftar_antrian,
+      });
+    }
+
     // SUBSCRIBE TICKET (one-time short-lived WebSocket ticket)
     if (path === '/api/subscribe-ticket' && method === 'POST') {
       let body = {}; try { body = await request.json(); } catch (_) {}
@@ -774,21 +800,81 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json({ ok: false, error: 'Unauthorized: parameter token ditolak, gunakan ticket.' }, 401);
       }
       const cleanKode = String(url.searchParams.get('kode') || url.searchParams.get('kode_warung') || '').trim().toUpperCase();
+      const requestedRole = String(url.searchParams.get('role') || '').trim().toLowerCase();
       const ticket = String(url.searchParams.get('ticket') || '').trim();
       if (!ticket) {
         return json({ ok: false, error: 'Unauthorized: ticket subscribe diperlukan.' }, 401);
       }
-      const ticketKey = 'sub_ticket:' + ticket;
-      const ticketRec = await env.ADMIN_KV.get(ticketKey, 'json');
+      const layarTicketKey = LAYAR_TICKET_PREFIX + ticket;
+      const staffTicketKey = 'sub_ticket:' + ticket;
+      const wantLayar = requestedRole === LAYAR_ROLE;
+      const wantStaff = Boolean(requestedRole && !wantLayar);
+
+      let layarTicketRec = null;
+      let ticketRec = null;
+      if (wantLayar) {
+        layarTicketRec = await env.ADMIN_KV.get(layarTicketKey, 'json');
+      } else if (wantStaff) {
+        ticketRec = await env.ADMIN_KV.get(staffTicketKey, 'json');
+      } else {
+        ticketRec = await env.ADMIN_KV.get(staffTicketKey, 'json');
+        if (!ticketRec) layarTicketRec = await env.ADMIN_KV.get(layarTicketKey, 'json');
+      }
+
+      if (layarTicketRec) {
+        if (wantStaff || layarTicketRec.kind !== LAYAR_ROLE || String(layarTicketRec.peran || '').trim().toLowerCase() !== LAYAR_ROLE) {
+          return json({ ok: false, error: 'Akses ditolak: tiket layar tidak boleh dipakai untuk peran staf.' }, 403);
+        }
+        if (!layarTicketRec.expiresAt || layarTicketRec.expiresAt <= Date.now()) {
+          await env.ADMIN_KV.delete(layarTicketKey);
+          return json({ ok: false, error: 'Ticket layar tidak valid atau kedaluwarsa.' }, 401);
+        }
+        const ticketKodeLayar = String(layarTicketRec.kode || '').trim().toUpperCase();
+        if (!ticketKodeLayar || (cleanKode && ticketKodeLayar !== cleanKode)) {
+          return json({ ok: false, error: 'Akses ditolak: kode warung tidak sesuai tiket layar.' }, 403);
+        }
+        await env.ADMIN_KV.delete(layarTicketKey);
+        const accessLayar = await checkLayarStatusAccess(env, ticketKodeLayar);
+        if (!accessLayar.ok) {
+          return json({ ok: false, code: accessLayar.code, error: accessLayar.error }, accessLayar.status);
+        }
+        if (String(request.headers.get('upgrade') || '').toLowerCase() !== 'websocket') {
+          return json({ ok: false, error: 'Upgrade: websocket required' }, 426);
+        }
+        if (!env.KEDAI_ROOM) {
+          return json({ ok: false, error: 'KEDAI_ROOM belum di-bind di environment server.' }, 503);
+        }
+        const roomIdLayar = env.KEDAI_ROOM.idFromName(accessLayar.kode);
+        const stubLayar = env.KEDAI_ROOM.get(roomIdLayar);
+        const doHeadersLayar = new Headers(request.headers);
+        doHeadersLayar.set('x-kedai-internal', '1');
+        doHeadersLayar.set('x-shop-kode', accessLayar.kode);
+        doHeadersLayar.set('x-shop-role', LAYAR_ROLE);
+        doHeadersLayar.set('x-shop-nama', 'Layar Status');
+        return stubLayar.fetch('https://kedai-room.internal/__internal/subscribe', {
+          method: 'GET',
+          headers: doHeadersLayar,
+        });
+      }
+
       if (!ticketRec || !ticketRec.expiresAt || ticketRec.expiresAt <= Date.now()) {
-        if (ticketRec) await env.ADMIN_KV.delete(ticketKey);
+        if (ticketRec) await env.ADMIN_KV.delete(staffTicketKey);
+        if (wantLayar) {
+          return json({ ok: false, error: 'Akses ditolak: tiket staf tidak boleh dipakai untuk peran layar.' }, 403);
+        }
+        if (wantStaff && await env.ADMIN_KV.get(layarTicketKey, 'json')) {
+          return json({ ok: false, error: 'Akses ditolak: tiket layar tidak boleh dipakai untuk peran staf.' }, 403);
+        }
         return json({ ok: false, error: 'Ticket subscribe tidak valid atau kedaluwarsa.' }, 401);
+      }
+      if (wantLayar) {
+        return json({ ok: false, error: 'Akses ditolak: tiket staf tidak boleh dipakai untuk peran layar.' }, 403);
       }
       const ticketKode = String(ticketRec.kode || '').trim().toUpperCase();
       if (!ticketKode || (cleanKode && ticketKode !== cleanKode)) {
         return json({ ok: false, error: 'Akses ditolak: kode warung tidak sesuai ticket.' }, 403);
       }
-      await env.ADMIN_KV.delete(ticketKey);
+      await env.ADMIN_KV.delete(staffTicketKey);
       const sessionKey = String(ticketRec.sessionKey || '').trim();
       const sess = sessionKey ? await env.ADMIN_KV.get(sessionKey, 'json') : null;
       if (!sess || !sess.expiresAt || sess.expiresAt <= Date.now()) {
@@ -1979,6 +2065,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
               myinvois_aktif: Boolean(addonsInfo.fitur && addonsInfo.fitur.myinvois),
               efaktur_aktif: Boolean(addonsInfo.fitur && addonsInfo.fitur.efaktur),
               kiosk_aktif: Boolean(addonsInfo.fitur && addonsInfo.fitur.kiosk),
+              layar_status_aktif: Boolean(addonsInfo.fitur && addonsInfo.fitur.layar_status),
               max_kiosk: Number(addonsInfo.kuota && addonsInfo.kuota.max_kiosk) || 0,
               kiosk_kuota_aktif: Number(addonsInfo.kuota && addonsInfo.kuota.kiosk_aktif) || 0,
             };
@@ -2886,6 +2973,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         for (const r of activeRows) {
           broadcastToKedai(env, ctx, auth.kode, 'order_updated', { ...r, $id: r.id, status: 'selesai', updated_at: now, $updatedAt: now }, ALL_SHOP_ROLES);
         }
+        broadcastLayarQueueUpdate(env, ctx, auth.kode, activeRows.map((r) => r.no_antrian));
         return json({ ok: true, meja: mejaReq, closedCount: activeRows.length, orderIds, orderAktif: orderAktifLabels });
       }
       if (path === '/api/meja/create' && method === 'POST') {
@@ -7082,6 +7170,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         for (const snap of createdSnapshots) {
           broadcastToKedai(env, ctx, auth.kode, 'order_created', snap, broadcastRoles);
         }
+        broadcastLayarQueueUpdate(env, ctx, auth.kode, createdSnapshots.map((s) => s && s.no_antrian));
         let issuedMejaToken = '';
         if (auth.isKatalog) {
           const reqMejaToken = getMejaTokenFromRequest(request, body);
@@ -7665,6 +7754,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           }
         }
         broadcastToKedai(env, ctx, auth.kode, 'order_created', created, ALL_SHOP_ROLES);
+        broadcastLayarQueueUpdate(env, ctx, auth.kode, created && created.no_antrian);
         if (priceAdjusted) {
           broadcastToKedai(env, ctx, auth.kode, 'log_created', {
             aksi: isOfflineOrder ? 'SELISIH_HARGA_OFFLINE' : 'SELISIH_TOTAL_ORDER',
@@ -8515,6 +8605,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           }
         }
         broadcastToKedai(env, ctx, auth.kode, 'order_updated', stripKomisiFromOrder(updated), ALL_SHOP_ROLES);
+        broadcastLayarQueueUpdate(env, ctx, auth.kode, (updated && updated.no_antrian) || (existing && existing.no_antrian));
         if (isFinishing || isCancelling) {
           await dissolveEmptyTableGroups(env, ctx, auth.kode, [String(existing.meja || ''), String((updated && updated.meja) || '')]);
         }
@@ -8736,6 +8827,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           if (r) updatedRows.push(r);
         }
         broadcastOrderUpdates(env, ctx, auth.kode, updatedRows, ALL_SHOP_ROLES);
+        broadcastLayarQueueUpdate(env, ctx, auth.kode, updatedRows.map((r) => r && r.no_antrian));
         broadcastToKedai(env, ctx, auth.kode, 'log_created', {
           aksi: plan.logAksi,
           kedai: auth.kode,
@@ -8852,6 +8944,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             broadcastToKedai(env, ctx, auth.kode, 'order_updated', r, ALL_SHOP_ROLES);
           }
         }
+        broadcastLayarQueueUpdate(env, ctx, auth.kode, updatedRows.map((r) => r && r.no_antrian));
         return json({ ok: true, rejectedIds, rows: updatedRows });
       }
       if (path === '/api/order/split' && method === 'POST') {
@@ -9272,6 +9365,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           : createdSplitRaw;
         broadcastToKedai(env, ctx, auth.kode, 'order_updated', stripKomisiFromOrder(originalRow), ALL_SHOP_ROLES);
         broadcastToKedai(env, ctx, auth.kode, 'order_created', stripKomisiFromOrder(createdSplit), ALL_SHOP_ROLES);
+        broadcastLayarQueueUpdate(env, ctx, auth.kode, [originalRow && originalRow.no_antrian, createdSplit && createdSplit.no_antrian]);
         if (hasSplitDiscAudit) {
           broadcastToKedai(env, ctx, auth.kode, 'log_created', {
             aksi: 'DISKON_MANUAL',
@@ -9689,6 +9783,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const freshRows = prepared.map((p) => freshMap.get(p.id)).filter(Boolean);
         const enrichedRows = await attachPaymentPartsToOrders(env, auth.kode, freshRows);
         broadcastOrderUpdates(env, ctx, auth.kode, enrichedRows.map(stripKomisiFromOrder), ALL_SHOP_ROLES);
+        broadcastLayarQueueUpdate(env, ctx, auth.kode, enrichedRows.map((r) => r && r.no_antrian));
         const touchedMejas = Array.from(new Set(enrichedRows.map((r) => String(r.meja || '')).filter(Boolean)));
         await dissolveEmptyTableGroups(env, ctx, auth.kode, touchedMejas);
         for (const da of discAudits) {
@@ -9875,6 +9970,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           await d1Run(env, 'DELETE FROM orders WHERE id = ?', [id]);
         }
         broadcastToKedai(env, ctx, auth.kode, 'order_deleted', { id }, ALL_SHOP_ROLES);
+        broadcastLayarQueueUpdate(env, ctx, auth.kode, existing && existing.no_antrian);
         if (updatedMenusFromRetur.length) {
           await broadcastMenuUpdates(env, ctx, auth.kode, updatedMenusFromRetur, { preloaded: preloadedFromRetur });
         }
@@ -10323,6 +10419,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           backup: 'Backup Cloud',
           offline: 'Mode Offline',
           grow: 'Grow',
+          layar_status: 'Layar Status Pesanan',
         };
         const addonLabel = addonLabelMap[jenisAddon] || jenisAddon;
         const currency = await getShopCurrency(env, kode);
@@ -10956,6 +11053,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
                 promotedByKode.get(rowKode).push(row);
               }
               broadcastToKedai(env, ctx, rowKode, 'order_updated', { id: rowId, status: 'baru', bayar: row._whBayar, no_antrian: row._whNoAntrian || '' }, ALL_SHOP_ROLES);
+              broadcastLayarQueueUpdate(env, ctx, rowKode, row._whNoAntrian || row.no_antrian || '');
             }
           }
         }

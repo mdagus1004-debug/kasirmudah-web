@@ -443,9 +443,9 @@ async function runTests() {
     assert.equal(renRes.ok, true, JSON.stringify(renRes));
 
     const aRowRen = sqlite.prepare('SELECT value FROM settings WHERE "key" = ?').get('addons_KM-ID-REN');
-    assert.equal(aRowRen, undefined, 'settings addons_KM-ID-REN harus dibersihkan saat perpanjangan paket');
+    assert.ok(aRowRen && JSON.parse(aRowRen.value).laporan === true && JSON.parse(aRowRen.value).efaktur === true, 'settings addons_KM-ID-REN yang masih berjalan harus dipertahankan saat perpanjangan paket');
     const licRen = sqlite.prepare('SELECT addon_expires_json FROM licenses WHERE kode_warung = ?').get('KM-ID-REN');
-    assert.deepEqual(parseAddonExpiresMap(licRen.addon_expires_json), {});
+    assert.deepEqual(parseAddonExpiresMap(licRen.addon_expires_json), { laporan: expFuture, efaktur: expFuture });
     assert.equal((await callApi(env, '/api/laporan/laba-rugi', { kode_warung: 'KM-ID-REN', dari: today, sampai: today }, { 'X-Shop-Token': tokRen })).status, 200, 'Business RM 59 tetap dapat laporan gratis setelah perpanjangan');
     assert.equal((await callApi(env, '/api/einvoice/export-coretax-xml', { kode_warung: 'KM-ID-REN', tanggal_awal: today, tanggal_akhir: today }, { 'X-Shop-Token': tokRen })).status, 200, 'Business RM 59 ID tetap dapat e-Faktur gratis setelah perpanjangan');
   });

@@ -2,7 +2,7 @@
 import { DEFAULT_SHOP_TIMEZONE, getRedactSecretsFromEnv, sanitizeErrorMessage, formatCurrencyLabel, computeDaysDiffYmd, makeRowIdSafe, formatYmdInTz, addDaysYmd } from './helpers.mjs';
 import { invalidateShopLicenseCache } from './cache.mjs';
 import { d1All, d1First, d1Run, getD1RowById } from './d1.mjs';
-import { ADDON_PRICES_RM, QUOTA_ADDONS, SETTINGS_FEATURE_ADDONS, ADDON_DURATION_DAYS, MAX_KIOSK_QUOTA, parseAddonExpiresMap, getAddonPackDelta, getAddonPriceIdr, getPerpanjangHari, getEffectiveKioskQuota, checkAddonEligibility, getPerpanjangPriceRm, getPerpanjangPriceIdr, getCabangPriceIdr, isCabangLicense, normalizeTier, normalizePeriode, inferTierFromPaket, getQuotaForTier, isLicenseSetupServer, findLicenseByKode } from './lisensi.mjs';
+import { ADDON_PRICES_RM, QUOTA_ADDONS, PAID_ONLY_FEATURE_ADDONS, SETTINGS_FEATURE_ADDONS, ADDON_DURATION_DAYS, MAX_KIOSK_QUOTA, parseAddonExpiresMap, getAddonPackDelta, getAddonPriceIdr, getPerpanjangHari, getEffectiveKioskQuota, checkAddonEligibility, getPerpanjangPriceRm, getPerpanjangPriceIdr, getCabangPriceIdr, isCabangLicense, normalizeTier, normalizePeriode, inferTierFromPaket, getQuotaForTier, isLicenseSetupServer, findLicenseByKode } from './lisensi.mjs';
 import { sendTelegramPaymentNotification } from './alert.mjs';
 import { getShopTimezone, getShopNegara } from './toko.mjs';
 
@@ -628,17 +628,61 @@ async function approvePerpanjangOrder(env, { reqId, kode = '', oleh = 'Admin', m
   const prevTier = normalizeTier(lis.tier, resolvedKode);
   const prevAddonExpiresJson = String(lis.addon_expires_json || '').trim();
 
-  // Perpanjangan paket tidak membawa add-on tanpa tagihan ulang: kuota, katalog, grow, dan addon_expires_json di-reset ke bawaan tier baru.
+  // Pertahankan masa aktif add-on yang masih berjalan (belum kedaluwarsa) saat perpanjangan paket; add-on kedaluwarsa tetap dibersihkan.
+  const prevExpMap = parseAddonExpiresMap(prevAddonExpiresJson);
+  const keptExpMap = {};
+  for (const [kExp, vExp] of Object.entries(prevExpMap)) {
+    if (vExp && vExp >= todayStr) keptExpMap[kExp] = vExp;
+  }
+  const nextAddonExpiresJson = Object.keys(keptExpMap).length > 0 ? JSON.stringify(keptExpMap) : '';
+
+  const activeAddonRows = await d1All(
+    env,
+    'addon_requests',
+    'SELECT jenis_addon, jumlah_lama, jumlah_baru, sampai_tanggal FROM addon_requests WHERE kode_warung = ? AND status = ? AND sampai_tanggal >= ?',
+    [resolvedKode, PAYMENT_STATUS.ACTIVE, todayStr]
+  ).catch(() => []);
+  const activeDeltaByJenis = new Map();
+  let hasActiveKatalogRow = false;
+  for (const ar of activeAddonRows) {
+    const jAr = String((ar && ar.jenis_addon) || '').trim().toLowerCase();
+    const sAr = String((ar && ar.sampai_tanggal) || '').trim();
+    if (!jAr || !/^\d{4}-\d{2}-\d{2}$/.test(sAr) || sAr < todayStr) continue;
+    if (jAr === 'katalog') {
+      hasActiveKatalogRow = true;
+      continue;
+    }
+    const qCol = getAddonQuotaColumn(jAr);
+    if (!qCol) continue;
+    const dRaw = (Number(ar.jumlah_baru) || 0) - (Number(ar.jumlah_lama) || 0);
+    const d = dRaw > 0 ? dRaw : getAddonPackDelta(jAr);
+    if (d > 0) {
+      activeDeltaByJenis.set(jAr, (activeDeltaByJenis.get(jAr) || 0) + d);
+    }
+  }
+
   const nextQuotas = {};
   const kuotaDitambahkan = {};
   for (const col of QUOTA_COLS_ALL) {
     const baseNew = Number(tQuota[col]) || 0;
     const curCol = Number(lis[col]) || 0;
-    nextQuotas[col] = baseNew;
-    kuotaDitambahkan[col] = Math.max(0, baseNew - curCol);
+    let extraActive = 0;
+    if (col === 'max_pelayan' && keptExpMap.pelayan) extraActive = activeDeltaByJenis.get('pelayan') || 0;
+    else if (col === 'max_kasir' && keptExpMap.kasir) extraActive = activeDeltaByJenis.get('kasir') || 0;
+    else if (col === 'max_dapur' && keptExpMap.dapur) extraActive = activeDeltaByJenis.get('dapur') || 0;
+    else if (col === 'max_staf_dapur' && keptExpMap.dapur) extraActive = activeDeltaByJenis.get('dapur') || 0;
+    else if (col === 'max_meja' && keptExpMap.meja) extraActive = activeDeltaByJenis.get('meja') || 0;
+    else if (col === 'max_menu' && keptExpMap.menu) extraActive = activeDeltaByJenis.get('menu') || 0;
+    else if (col === 'max_kiosk' && keptExpMap.kiosk && resolvedTier === 'RM 99') {
+      extraActive = Math.min(MAX_KIOSK_QUOTA, activeDeltaByJenis.get('kiosk') || 0);
+    }
+    const totalNew = col === 'max_kiosk' ? Math.min(MAX_KIOSK_QUOTA, baseNew + extraActive) : (baseNew + extraActive);
+    nextQuotas[col] = totalNew;
+    kuotaDitambahkan[col] = Math.max(0, totalNew - curCol);
   }
   const prevKatalog = Number(lis.katalog) ? 1 : 0;
-  const nextKatalog = tQuota.katalog ? 1 : 0;
+  const keepKatalogActive = Boolean(keptExpMap.katalog && (hasActiveKatalogRow || prevKatalog === 1));
+  const nextKatalog = (tQuota.katalog || keepKatalogActive) ? 1 : 0;
 
   // Klaim atomik: hanya satu jalur (AI / web admin / Telegram) yang boleh mengubah status.
   const claimRes = await d1Run(
@@ -658,35 +702,37 @@ async function approvePerpanjangOrder(env, { reqId, kode = '', oleh = 'Admin', m
   try {
     await d1Run(
       env,
-      'UPDATE licenses SET sampai_tanggal = ?, aktif = ?, status = ?, tier = ?, periode = ?, max_kasir = ?, max_pelayan = ?, max_dapur = ?, max_staf_dapur = ?, max_meja = ?, max_menu = ?, katalog = ?, addon_expires_json = ?, updated_at = ? WHERE id = ?',
-      [sampai, 1, 'aktif', resolvedTier, resolvedPeriode, nextQuotas.max_kasir, nextQuotas.max_pelayan, nextQuotas.max_dapur, nextQuotas.max_staf_dapur, nextQuotas.max_meja, nextQuotas.max_menu, nextKatalog, '', now, lisId]
+      'UPDATE licenses SET sampai_tanggal = ?, aktif = ?, status = ?, tier = ?, periode = ?, max_kasir = ?, max_pelayan = ?, max_dapur = ?, max_staf_dapur = ?, max_meja = ?, max_menu = ?, max_kiosk = ?, katalog = ?, addon_expires_json = ?, updated_at = ? WHERE id = ?',
+      [sampai, 1, 'aktif', resolvedTier, resolvedPeriode, nextQuotas.max_kasir, nextQuotas.max_pelayan, nextQuotas.max_dapur, nextQuotas.max_staf_dapur, nextQuotas.max_meja, nextQuotas.max_menu, nextQuotas.max_kiosk, nextKatalog, nextAddonExpiresJson, now, lisId]
     );
-    if (resolvedTier !== 'RM 99' && resolvedTier !== 'TRIAL') {
-      const addonKey = 'addons_' + resolvedKode;
-      const existingAddonSet = await d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', [addonKey]);
-      if (existingAddonSet) {
-        let curAddonObj = {};
-        if (existingAddonSet.value) {
-          try {
-            const parsedAddon = JSON.parse(String(existingAddonSet.value));
-            if (parsedAddon && typeof parsedAddon === 'object' && !Array.isArray(parsedAddon)) {
-              curAddonObj = { ...parsedAddon };
-            }
-          } catch (_) {}
-        }
-        let changedAddon = false;
-        for (const kAddon of SETTINGS_FEATURE_ADDONS) {
-          if (Object.prototype.hasOwnProperty.call(curAddonObj, kAddon)) {
-            delete curAddonObj[kAddon];
-            changedAddon = true;
+    const addonKey = 'addons_' + resolvedKode;
+    const existingAddonSet = await d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', [addonKey]);
+    if (existingAddonSet) {
+      let curAddonObj = {};
+      if (existingAddonSet.value) {
+        try {
+          const parsedAddon = JSON.parse(String(existingAddonSet.value));
+          if (parsedAddon && typeof parsedAddon === 'object' && !Array.isArray(parsedAddon)) {
+            curAddonObj = { ...parsedAddon };
           }
+        } catch (_) {}
+      }
+      let changedAddon = false;
+      for (const kAddon of SETTINGS_FEATURE_ADDONS) {
+        if (!Object.prototype.hasOwnProperty.call(curAddonObj, kAddon)) continue;
+        const stillValid = Boolean(keptExpMap[kAddon] && keptExpMap[kAddon] >= todayStr);
+        const isPaidOnly = PAID_ONLY_FEATURE_ADDONS.has(kAddon);
+        const includedByNewTier = !isPaidOnly && (resolvedTier === 'RM 99' || resolvedTier === 'TRIAL');
+        if (!stillValid && !includedByNewTier) {
+          delete curAddonObj[kAddon];
+          changedAddon = true;
         }
-        if (changedAddon) {
-          if (Object.keys(curAddonObj).length === 0) {
-            await d1Run(env, 'DELETE FROM settings WHERE id = ?', [existingAddonSet.id]);
-          } else {
-            await d1Run(env, 'UPDATE settings SET value = ?, updated_at = ? WHERE id = ?', [JSON.stringify(curAddonObj), now, existingAddonSet.id]);
-          }
+      }
+      if (changedAddon) {
+        if (Object.keys(curAddonObj).length === 0) {
+          await d1Run(env, 'DELETE FROM settings WHERE id = ?', [existingAddonSet.id]);
+        } else {
+          await d1Run(env, 'UPDATE settings SET value = ?, updated_at = ? WHERE id = ?', [JSON.stringify(curAddonObj), now, existingAddonSet.id]);
         }
       }
     }
@@ -704,7 +750,8 @@ async function approvePerpanjangOrder(env, { reqId, kode = '', oleh = 'Admin', m
     hari_ditambahkan: hariFinal,
     is_setup_approve: isSetupApprove,
     naik_tier: prevTier !== resolvedTier,
-    addon_direset: true,
+    addon_direset: Object.keys(keptExpMap).length === 0 && Boolean(prevAddonExpiresJson),
+    addon_dipertahankan: Object.keys(keptExpMap),
     kuota_ditambahkan: kuotaDitambahkan,
     katalog_diaktifkan: !prevKatalog && nextKatalog === 1,
     sebelum: {
@@ -719,6 +766,7 @@ async function approvePerpanjangOrder(env, { reqId, kode = '', oleh = 'Admin', m
       max_staf_dapur: Number(lis.max_staf_dapur) || 0,
       max_meja: Number(lis.max_meja) || 0,
       max_menu: Number(lis.max_menu) || 0,
+      max_kiosk: Number(lis.max_kiosk) || 0,
       katalog: prevKatalog,
       addon_expires_json: prevAddonExpiresJson,
     },
@@ -726,7 +774,7 @@ async function approvePerpanjangOrder(env, { reqId, kode = '', oleh = 'Admin', m
       sampai_tanggal: sampai,
       tier: resolvedTier,
       periode: resolvedPeriode,
-      addon_expires_json: '',
+      addon_expires_json: nextAddonExpiresJson,
     },
   };
   const isAuto = oleh === 'AI_OTOMATIS' || Boolean(metaPatch && metaPatch.ai_status === 'lulus_otomatis');
@@ -893,7 +941,7 @@ async function approveAddonOrder(env, { rowId, oleh = 'Admin', metaPatch = null 
   }
 
   const kode = String(reqRow.kode_warung || '').trim().toUpperCase();
-  const featureOnlyAddons = ['katalog', 'laporan', 'backup', 'offline', 'grow', 'myinvois', 'efaktur'];
+  const featureOnlyAddons = ['katalog', 'laporan', 'backup', 'offline', 'grow', 'myinvois', 'efaktur', 'layar_status'];
   const isQuotaAddon = QUOTA_ADDONS.has(jenis);
   let delta = isQuotaAddon ? getAddonPackDelta(jenis) : 0;
   if (jenis === 'kiosk') {
