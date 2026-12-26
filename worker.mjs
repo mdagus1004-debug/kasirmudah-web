@@ -6608,6 +6608,83 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             varian: String(it?.varian || '').trim().slice(0, 50),
           });
         }
+        const rawTopRowId = String(body?.rowId || '').trim();
+        const rawFirstItemRowId = String((rawItems[0] && rawItems[0].rowId) || '').trim();
+        const rawBatchRowId = rawTopRowId || rawFirstItemRowId;
+        const cleanedBatchKey = rawBatchRowId.replace(/[^a-zA-Z0-9._-]/g, '').slice(0, 64);
+        const batchKey = (cleanedBatchKey && /^[a-zA-Z0-9]/.test(cleanedBatchKey)) ? cleanedBatchKey : '';
+        const scopedBatchId = batchKey
+          ? 'b_' + Array.from(
+              new Uint8Array(
+                await crypto.subtle.digest(
+                  'SHA-256',
+                  new TextEncoder().encode(String(auth.kode || '').trim().toUpperCase() + ':' + batchKey)
+                )
+              ),
+              (b) => b.toString(16).padStart(2, '0')
+            ).join('').slice(0, 30)
+          : '';
+
+        const buildDuplicateBatchResponse = async () => {
+          if (!scopedBatchId) return null;
+          const legacyKey = batchKey.slice(0, 36);
+          const existingFirst = await d1First(
+            env,
+            'orders',
+            'SELECT * FROM orders WHERE (id = ? OR id = ?) AND kedai = ? LIMIT 1',
+            [scopedBatchId, legacyKey, auth.kode]
+          );
+          if (!existingFirst) return null;
+          const existingMeta = parseOrderMetaServer(existingFirst.items);
+          const existingGrup = String(existingMeta.g || '').trim();
+          let existingRows = [existingFirst];
+          if (existingGrup) {
+            const escapedGrup = existingGrup.replace(/\\/g, '\\\\').replace(/%/g, '\\%').replace(/_/g, '\\_');
+            const likePattern = '%"g":"' + escapedGrup + '"%';
+            const peers = await d1All(
+              env,
+              'orders',
+              "SELECT * FROM orders WHERE kedai = ? AND items LIKE ? ESCAPE '\\' ORDER BY created_at ASC, id ASC",
+              [auth.kode, likePattern]
+            );
+            const matched = peers.filter((r) => String(parseOrderMetaServer(r.items).g || '').trim() === existingGrup);
+            if (matched.length > 0) {
+              existingRows = [existingFirst, ...matched.filter((r) => r.id !== existingFirst.id)];
+            }
+          }
+          const existingIds = existingRows.map((r) => r.id);
+          let issuedDupToken = '';
+          if (auth.isKatalog) {
+            const reqMejaToken = getMejaTokenFromRequest(request, body);
+            issuedDupToken = await attachOrderToMejaSession(env, {
+              kedai: auth.kode,
+              meja: existingFirst.meja || meja,
+              orderIds: existingIds,
+              token: reqMejaToken,
+            });
+          }
+          const gwStatusDup = await getGatewayStatusPublic(env, auth.kode).catch(() => ({ cara_a_aktif: false }));
+          return {
+            ok: true,
+            duplicateIgnored: true,
+            row: existingFirst,
+            rows: existingRows,
+            orderIds: existingIds,
+            grup: existingGrup,
+            grupId: existingGrup,
+            tip: existingMeta.tip || tipFinal,
+            meja: existingFirst.meja || meja,
+            cara_a_aktif: Boolean(gwStatusDup && gwStatusDup.cara_a_aktif),
+            ...(issuedDupToken ? { meja_session_token: issuedDupToken } : {}),
+          };
+        };
+
+        // Cek duplikat SEBELUM validasi stok agar retry order yang menghabiskan stok tetap aman
+        if (scopedBatchId) {
+          const dupResp = await buildDuplicateBatchResponse();
+          if (dupResp) return json(dupResp);
+        }
+
         const uniqMenuIds = Array.from(new Set(parsedReqItems.map((x) => x.menu_id)));
         const menuMap = await getD1RowsByIds(env, 'menus', uniqMenuIds);
         const [pajakSettingRow, menuOpsiSettingRow, currencyRow, allRincian, allBahan] = await Promise.all([
@@ -6704,7 +6781,8 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const createdSnapshots = [];
         let subtotalServer = 0;
         let totalServer = 0;
-        for (const it of parsedReqItems) {
+        for (let idx = 0; idx < parsedReqItems.length; idx++) {
+          const it = parsedReqItems[idx];
           const mRow = menuMap.get(it.menu_id);
           const metaObj = { g: grupId, tip: tipFinal };
           if (auth.isKiosk) metaObj.src = 'kiosk';
@@ -6722,7 +6800,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           });
           subtotalServer = roundSen(subtotalServer + pricing.subtotal);
           totalServer = roundSen(totalServer + pricing.totalDenganPajak);
-          const rid = makeRowIdSafe();
+          const rid = (idx === 0 && scopedBatchId) ? scopedBatchId : makeRowIdSafe();
           const hargaStr = String(pricing.hargaUnit);
           const totalStr = String(pricing.subtotal);
           const hargaAsli = roundSen(pricing.hargaAsliUnit);
@@ -6759,7 +6837,15 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         }
 
         // Satu batch atomik: semua item berhasil masuk atau seluruh keranjang rollback
-        await env.DB.batch(insertStmts);
+        try {
+          await env.DB.batch(insertStmts);
+        } catch (err) {
+          if (scopedBatchId && isDuplicateConstraintError(err)) {
+            const dupResp = await buildDuplicateBatchResponse();
+            if (dupResp) return json(dupResp);
+          }
+          throw err;
+        }
         for (const snap of createdSnapshots) {
           broadcastToKedai(env, ctx, auth.kode, 'order_created', snap, ['bos', 'kasir', 'pelayan']);
         }
@@ -6777,6 +6863,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json({
           ok: true,
           grup: grupId,
+          grupId,
           tip: tipFinal,
           meja,
           orderIds: createdIds,

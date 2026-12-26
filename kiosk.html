@@ -675,6 +675,12 @@
   var currentPayExpiresAt = '';
   var currentNoAntrian = '';
   var currentPayMode = ''; // 'paid' | 'kasir'
+  var currentBatchRowId = '';
+  var submitNeedsRetry = false;
+
+  function makeBatchRowId(){
+    return ('kmb' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10)).replace(/[^a-zA-Z0-9]/g, '').slice(0, 32);
+  }
 
   var pollStatusTimer = null;
   var pollPayTimer = null;
@@ -952,6 +958,8 @@
       var it = cart[i];
       if (it.menu_id === m.id && it.varian === vName && it.catatan === note) {
         it.qty += 1;
+        currentBatchRowId = '';
+        submitNeedsRetry = false;
         updateCartBar();
         toast('success', 'Ditambahkan: ' + m.n + ' (' + it.qty + ')');
         return;
@@ -966,6 +974,8 @@
       catatan: note,
       qty: 1
     });
+    currentBatchRowId = '';
+    submitNeedsRetry = false;
     updateCartBar();
     toast('success', 'Ditambahkan: ' + m.n);
   }
@@ -1104,9 +1114,11 @@
     var btnKirim = document.getElementById('btnKirimOrder');
     if (btnKirim) {
       btnKirim.disabled = !cart.length || submitLock;
-      btnKirim.textContent = (caraAStatus.cara_a_aktif && metodeBayarDipilih !== 'cash')
-        ? 'Lanjut Bayar Online'
-        : 'Kirim Pesanan';
+      btnKirim.textContent = submitNeedsRetry
+        ? 'Kirim Ulang'
+        : ((caraAStatus.cara_a_aktif && metodeBayarDipilih !== 'cash')
+            ? 'Lanjut Bayar Online'
+            : 'Kirim Pesanan');
     }
   }
 
@@ -1172,6 +1184,8 @@
     if (!cart[idx]) return;
     cart[idx].qty += delta;
     if (cart[idx].qty <= 0) cart.splice(idx, 1);
+    currentBatchRowId = '';
+    submitNeedsRetry = false;
     updateCartBar();
     renderCartModal();
     if (!cart.length) tutupKeranjang();
@@ -1206,11 +1220,15 @@
           catatan: it.catatan || ''
         };
       });
+      if (!currentBatchRowId) currentBatchRowId = makeBatchRowId();
       var res = await apiKiosk('/api/order/create-batch', {
+        rowId: currentBatchRowId,
         tip: tipTerpilih,
         items: payloadItems
       });
 
+      currentBatchRowId = '';
+      submitNeedsRetry = false;
       currentOrderIds = Array.isArray(res.orderIds) ? res.orderIds : [];
       currentGrupId = String(res.grup || '').trim();
       currentMejaToken = String(res.meja_session_token || '').trim();
@@ -1230,6 +1248,7 @@
         tampilkanLayarSelesaiKasir('');
       }
     } catch(e){
+      submitNeedsRetry = true;
       if (errEl) {
         errEl.className = 'kiosk-msg error';
         errEl.textContent = (e && e.message) ? e.message : 'Gagal mengirim pesanan. Silakan coba lagi.';
@@ -1240,9 +1259,11 @@
       submitLock = false;
       if (btn) {
         btn.disabled = !cart.length;
-        btn.textContent = (caraAStatus.cara_a_aktif && metodeBayarDipilih !== 'cash')
-          ? 'Lanjut Bayar Online'
-          : 'Kirim Pesanan';
+        btn.textContent = submitNeedsRetry
+          ? 'Kirim Ulang'
+          : ((caraAStatus.cara_a_aktif && metodeBayarDipilih !== 'cash')
+              ? 'Lanjut Bayar Online'
+              : 'Kirim Pesanan');
       }
     }
   };
@@ -1495,6 +1516,8 @@
     currentPayExpiresAt = '';
     currentNoAntrian = '';
     currentPayMode = '';
+    currentBatchRowId = '';
+    submitNeedsRetry = false;
     payFinished = false;
     submitLock = false;
     metodeBayarDipilih = caraAStatus && caraAStatus.cara_a_aktif ? 'qr' : 'cash';
