@@ -141,6 +141,12 @@ function createMenuTab(menuScript, { kode, meja, lock, fetchHook, clock }) {
     setItem: (k, v) => { ls.set(k, String(v)); },
     removeItem: (k) => { ls.delete(k); },
   };
+  const ss = new Map();
+  const sessionStorage = {
+    getItem: (k) => (ss.has(k) ? ss.get(k) : null),
+    setItem: (k, v) => { ss.set(k, String(v)); },
+    removeItem: (k) => { ss.delete(k); },
+  };
   const listeners = new Map();
   let nextTimerId = 1;
   const intervals = new Map();
@@ -206,7 +212,7 @@ function createMenuTab(menuScript, { kode, meja, lock, fetchHook, clock }) {
     alert: (m) => { alerts.push(String(m)); },
     confirm: () => true,
     localStorage,
-    sessionStorage: localStorage,
+    sessionStorage,
     navigator: { onLine: true },
     location: {
       search: `?kode=${encodeURIComponent(kode)}${meja ? '&meja=' + encodeURIComponent(meja) : ''}${lock ? '&lock=1' : ''}`,
@@ -246,6 +252,7 @@ function createMenuTab(menuScript, { kode, meja, lock, fetchHook, clock }) {
     els,
     getEl,
     localStorage,
+    sessionStorage,
     alerts,
     intervals,
     async waitBoot() {
@@ -509,8 +516,9 @@ async function run() {
   const buyerTab = createMenuTab(menuScript, { kode: kedai, meja: 'Meja 1', lock: true, fetchHook: makeFetchHook(99), clock });
   await buyerTab.waitBoot();
 
-  // Add Menu Andalan 3 to cart
+  // Add Menu Andalan 3 to cart (choose Dine In first)
   vm.runInContext(`
+    pilihTipeOrder('dine');
     let idx3 = menus.findIndex(x => x.id === 'm3');
     tambahQrCart(idx3);
     document.getElementById('qrNamaPemesan').value = 'Budi';
@@ -536,7 +544,7 @@ async function run() {
   assert.ok(log.some((x) => x.path === '/api/menu/list'), 'menu.html must immediately refresh menu after sold-out rejection');
   assert.equal(buyerTab.getState().menus.find((m) => m.id === 'm3').habis, true, 'Menu display must reflect habis=true immediately');
 
-  // Also test race condition branch: cek-stok passes, order/create returns markedSoldOut
+  // Also test race condition branch: cek-stok passes, order/create-batch returns markedSoldOut
   const raceTab = createMenuTab(menuScript, {
     kode: kedai,
     meja: 'Meja 1',
@@ -546,7 +554,7 @@ async function run() {
       if (path === '/api/order/cek-stok') {
         return makeResponse({ status: 200, bytes: 11, text: '{"ok":true}', json: { ok: true } });
       }
-      if (path === '/api/order/create') {
+      if (path === '/api/order/create-batch') {
         const body = { ok: false, error: 'Menu sedang ditandai habis.', markedSoldOut: true };
         const text = JSON.stringify(body);
         return makeResponse({ status: 409, bytes: text.length, text, json: body });
@@ -558,6 +566,7 @@ async function run() {
   });
   await raceTab.waitBoot();
   vm.runInContext(`
+    pilihTipeOrder('dine');
     let idx4 = menus.findIndex(x => x.id === 'm4');
     tambahQrCart(idx4);
     document.getElementById('qrNamaPemesan').value = 'Siti';
@@ -578,6 +587,7 @@ async function run() {
   assert.equal(orderTab.getState()._pollTimerStatus, false, 'No status timer before customer orders');
 
   vm.runInContext(`
+    pilihTipeOrder('dine');
     let idx4 = menus.findIndex(x => x.id === 'm4');
     tambahQrCart(idx4);
     document.getElementById('qrNamaPemesan').value = 'Andi';
@@ -588,7 +598,10 @@ async function run() {
   assert.equal(activeIds.length, 1, 'Active order ID must be tracked after submit');
   const createdOrderId = activeIds[0];
   assert.equal(orderTab.getState()._pollTimerStatus, true, 'Status timer must start after customer places order');
+  assert.ok(log.some((x) => x.path === '/api/order/create-batch'), 'Must submit order via create-batch');
   assert.ok(log.some((x) => x.path === '/api/order/status-pelanggan'), 'Must check status-pelanggan after submit');
+  assert.equal(orderTab.getEl('modalNomorAntrian').classList.contains('open'), true, 'Big queue number modal must open after submit');
+  vm.runInContext('lihatPesananDariModalAntrian();', orderTab.ctx);
 
   // Kasir cannot jump tunggu -> masak directly (409 state machine guard)
   const badJump = await callWorker(env, '/api/order/update', { kode_warung: kedai, id: createdOrderId, data: { status: 'masak' } }, 'tok_kasir');
@@ -633,7 +646,7 @@ async function run() {
   });
   assert.equal(batalOrderRes.status, 200);
   const meja2Tab = createMenuTab(menuScript, { kode: kedai, meja: 'Meja 2', lock: true, fetchHook: makeFetchHook(78), clock });
-  meja2Tab.localStorage.setItem(`km_qr_active_orders_${kedai}_Meja 2`, JSON.stringify(['ord_meja2_batal']));
+  meja2Tab.ctx.simpanPesananAktifIds(['ord_meja2_batal']);
   await meja2Tab.waitBoot();
   assert.equal(meja2Tab.getState()._pollTimerStatus, true);
   await callWorker(env, '/api/order/update', { kode_warung: kedai, id: 'ord_meja2_batal', data: { status: 'batal', sebab: 'Pelanggan batal' } }, 'tok_kasir');

@@ -6,6 +6,36 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" media="print" onload="this.media='all'">
 <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"></noscript>
 <link rel="stylesheet" href="style.css?v=13.3">
+<style>
+  .tipe-picker-card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:18px 16px;margin:10px 0 14px;text-align:center;box-shadow:0 2px 10px rgba(15,23,42,.05)}
+  .tipe-picker-title{margin:0 0 4px;font-family:'Plus Jakarta Sans',system-ui,sans-serif;font-size:19px;font-weight:800;color:var(--ink)}
+  .tipe-picker-sub{margin:0 0 14px;font-size:13px;color:var(--muted)}
+  .tipe-picker-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .tipe-big-btn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:112px;padding:14px 10px;border-radius:14px;border:2px solid var(--line);background:var(--surface);color:var(--ink);font:inherit;cursor:pointer;transition:border-color .15s,background .15s,transform .08s}
+  .tipe-big-btn:active{transform:scale(.98)}
+  .tipe-big-btn.is-dine{border-color:var(--info-line);background:var(--info-bg)}
+  .tipe-big-btn.is-takeaway{border-color:var(--warn-line);background:var(--warn-bg)}
+  .tipe-big-icon{font-size:30px;line-height:1}
+  .tipe-big-label{font-size:15px;font-weight:800;line-height:1.2}
+  .tipe-big-code{display:inline-flex;align-items:center;justify-content:center;min-width:26px;height:22px;padding:0 8px;border-radius:999px;font-family:'JetBrains Mono',monospace;font-size:12px;font-weight:800;background:#fff;border:1px solid var(--line);color:var(--ink)}
+  .tipe-chosen-banner{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;margin:8px 0 10px;border-radius:12px;background:var(--info-bg);border:1px solid var(--info-line);color:var(--ink);font-size:13.5px;font-weight:700}
+  .tipe-chosen-banner.is-takeaway{background:var(--warn-bg);border-color:var(--warn-line)}
+  .tipe-ganti-btn{flex-shrink:0;min-height:32px;padding:4px 10px;border-radius:8px;border:1px solid var(--line);background:#fff;color:var(--ink);font:inherit;font-size:12px;font-weight:700;cursor:pointer}
+  .antrian-modal-box{text-align:center;max-width:420px}
+  .antrian-big-num{font-family:'JetBrains Mono',monospace;font-size:clamp(40px,12vw,58px);font-weight:800;letter-spacing:.02em;line-height:1.1;margin:8px 0 10px;padding:14px 16px;border-radius:16px;background:var(--info-bg);border:2px solid var(--info-line);color:var(--primary)}
+  .antrian-big-num.is-takeaway{background:var(--warn-bg);border-color:var(--warn-line);color:#b45309}
+  .antrian-big-num.is-paid{background:#ecfdf5;border-color:#86efac;color:#15803d}
+  .dyn-pay-iframe{width:100%;height:420px;border:1px solid var(--line);border-radius:12px;background:#fff;margin-top:8px}
+  .session-action-bar{margin:10px 0 12px}
+  .btn-pelanggan-baru{width:100%;min-height:48px;padding:10px 14px;border-radius:12px;border:1.5px solid var(--line);background:var(--surface);color:var(--ink);font:inherit;font-size:14.5px;font-weight:800;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;transition:background .15s,border-color .15s}
+  .btn-pelanggan-baru:active{transform:scale(.99)}
+  .order-group-card{border:1px solid var(--line);border-radius:12px;padding:10px;margin-bottom:8px;background:var(--surface-subtle,#f8fafc)}
+  .order-group-card:last-child{margin-bottom:0}
+  .order-group-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-bottom:6px;margin-bottom:6px;border-bottom:1px dashed var(--line);font-size:13px;font-weight:800}
+  .order-group-num{display:inline-flex;align-items:center;gap:6px;font-family:'JetBrains Mono',monospace;font-size:13.5px;color:var(--primary)}
+  .order-group-num.is-takeaway{color:#b45309}
+  @media (max-width:360px){.tipe-picker-grid{grid-template-columns:1fr}.tipe-big-btn{min-height:84px;flex-direction:row;justify-content:flex-start;padding:12px 14px;text-align:left}.tipe-big-code{margin-left:auto}}
+</style>
 </head>
 <body class="store-page">
 
@@ -58,20 +88,26 @@
   <main class="store-container" style="padding:0 14px">
     <div id="bannerPromo" class="store-banner" style="display:none"></div>
 
-    <div class="store-toolbar">
-      <input id="inputCari" placeholder="Cari menu..." data-i18n-ph="cari_menu_ph" oninput="renderMenu()">
-      <select id="urutSelect" onchange="renderMenu()">
-        <option value="laris" data-i18n="urut_laris">Laris</option>
-        <option value="murah" data-i18n="urut_murah">Termurah</option>
-        <option value="az" data-i18n="urut_az">A-Z</option>
-      </select>
+    <div id="tipeOrderPicker" class="tipe-picker-card">
+      <h2 class="tipe-picker-title">Makan di sini atau bungkus?</h2>
+      <p class="tipe-picker-sub">Pilih dulu sebelum memilih menu.</p>
+      <div class="tipe-picker-grid">
+        <button type="button" id="btnPilihDineIn" class="tipe-big-btn is-dine" onclick="pilihTipeOrder('dine')">
+          <span class="tipe-big-icon">🍽️</span>
+          <span class="tipe-big-label">Makan di Tempat</span>
+          <span class="tipe-big-code">D</span>
+        </button>
+        <button type="button" id="btnPilihTakeAway" class="tipe-big-btn is-takeaway" onclick="pilihTipeOrder('takeaway')">
+          <span class="tipe-big-icon">🥡</span>
+          <span class="tipe-big-label">Bungkus</span>
+          <span class="tipe-big-code">T</span>
+        </button>
+      </div>
     </div>
 
-    <div class="store-filters" id="kategoriRow"></div>
-    <div class="store-filters" id="storeQuickFilters">
-      <button class="store-chip" id="btnSembunyi" onclick="toggleSembunyi()" data-i18n="sembunyi_habis_off">Sembunyikan Habis: OFF</button>
-      <button class="store-chip" id="btnQuickQrBayar" onclick="bukaQrBayarCepat()">💳 <span data-i18n="lihat_qr_bayar">QR Bayar</span></button>
-      <button class="store-chip" onclick="location.reload()" data-i18n="refresh">Refresh</button>
+    <div id="tipeOrderBanner" class="tipe-chosen-banner" style="display:none">
+      <span id="tipeOrderBannerText">Kamu pilih: Makan di Tempat - D</span>
+      <button type="button" id="btnGantiTipeOrder" class="tipe-ganti-btn" onclick="gantiTipeOrder()">Ganti</button>
     </div>
 
     <div id="modePesanQrBanner" class="muted" style="margin:6px 0 8px;font-size:13px;font-weight:600;display:none"></div>
@@ -97,8 +133,30 @@
       </div>
     </div>
 
-    <div id="gridMenu" class="store-grid"></div>
-    <div id="kosong" class="riwayat-lipat-kosong muted" style="justify-content:center;text-align:center;display:none;padding:24px 12px" data-i18n="menu_tidak_ketemu">Menu tidak ditemukan.</div>
+    <div id="menuAreaWrap" style="display:none">
+      <div class="store-toolbar">
+        <input id="inputCari" placeholder="Cari menu..." data-i18n-ph="cari_menu_ph" oninput="renderMenu()">
+        <select id="urutSelect" onchange="renderMenu()">
+          <option value="laris" data-i18n="urut_laris">Laris</option>
+          <option value="murah" data-i18n="urut_murah">Termurah</option>
+          <option value="az" data-i18n="urut_az">A-Z</option>
+        </select>
+      </div>
+
+      <div class="store-filters" id="kategoriRow"></div>
+      <div class="store-filters" id="storeQuickFilters">
+        <button class="store-chip" id="btnSembunyi" onclick="toggleSembunyi()" data-i18n="sembunyi_habis_off">Sembunyikan Habis: OFF</button>
+        <button class="store-chip" id="btnQuickQrBayar" onclick="bukaQrBayarCepat()">💳 <span data-i18n="lihat_qr_bayar">QR Bayar</span></button>
+        <button class="store-chip" onclick="location.reload()" data-i18n="refresh">Refresh</button>
+      </div>
+
+      <div id="gridMenu" class="store-grid"></div>
+      <div id="kosong" class="riwayat-lipat-kosong muted" style="justify-content:center;text-align:center;display:none;padding:24px 12px" data-i18n="menu_tidak_ketemu">Menu tidak ditemukan.</div>
+    </div>
+
+    <div class="session-action-bar">
+      <button type="button" id="btnPelangganBaru" class="btn-pelanggan-baru" onclick="selesaiPelangganBaru()">Selesai / Pelanggan Baru</button>
+    </div>
 
     <div class="store-footer-card">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:12px">
@@ -149,11 +207,11 @@
     <h2 id="modalQrJudul" style="margin:0 0 4px;font-size:17px" data-i18n="modal_qr_judul">Pesanan Anda (Konfirmasi Pelayan)</h2>
     <p id="modalQrSub" class="muted" style="margin:0 0 10px" data-i18n="modal_qr_sub">Pesanan akan dicek & dikonfirmasi oleh pelayan terlebih dahulu sebelum dimasak di dapur.</p>
     <div id="qrCartMejaWrap"></div>
-    <label data-i18n="tipe_order">Tipe Pesanan</label>
-    <select id="qrTipeOrder" onchange="renderQrCartModal()">
-      <option value="dine" data-i18n="dine_in">Makan di Sini</option>
-      <option value="takeaway" data-i18n="takeaway">Bungkus</option>
-    </select>
+    <input type="hidden" id="qrTipeOrder" value="">
+    <div id="qrCartTipeChip" class="tipe-chosen-banner" style="margin:6px 0 8px">
+      <span id="qrCartTipeText">Kamu pilih: Makan di Tempat - D</span>
+      <button type="button" class="tipe-ganti-btn" onclick="tutupQrCart();gantiTipeOrder();">Ganti</button>
+    </div>
     <label data-i18n="nama_pemesan_lbl">Nama Pemesan (agar pelayan mudah cek di meja)</label>
     <input id="qrNamaPemesan" placeholder="Misal: Andi / Baju Merah" data-i18n-ph="nama_pemesan_ph">
     <div id="qrPhoneWrap" style="display:none;margin-top:8px">
@@ -216,7 +274,10 @@
 
       <div id="dynPayCheckoutWrap" style="display:none;margin:12px 0">
         <p id="dynPayFpxBankInfo" style="display:none;margin:0 0 8px;font-weight:700;font-size:14px"></p>
-        <a id="dynPayCheckoutBtn" href="#" target="_blank" rel="noopener noreferrer" class="btn-green" style="display:flex;align-items:center;justify-content:center;width:100%;text-decoration:none;font-weight:700" data-i18n="bayar_sekarang">Bayar Sekarang</a>
+        <button type="button" id="dynPayCheckoutBtn" class="btn-green" style="display:flex;align-items:center;justify-content:center;width:100%;font-weight:700" onclick="bukaIframeBayarCaraA()" data-i18n="bayar_sekarang">Bayar Sekarang</button>
+        <div id="dynPayIframeWrap" style="display:none;margin-top:8px">
+          <iframe id="dynPayIframe" class="dyn-pay-iframe" title="Pembayaran Online" referrerpolicy="no-referrer" sandbox="allow-scripts allow-forms allow-same-origin allow-top-navigation-by-user-activation" src="about:blank"></iframe>
+        </div>
         <p class="muted" style="margin:8px 0 0;font-size:12.5px" data-i18n="bayar_online_auto_cek">Halaman ini otomatis mengecek status pembayaran setiap 4 detik.</p>
       </div>
 
@@ -234,10 +295,45 @@
     <div id="dynPayError" style="display:none;padding:12px 4px">
       <p id="dynPayErrorMsg" style="margin:0 0 12px;color:var(--danger);font-weight:600"></p>
       <button type="button" class="btn-primary" style="width:100%" id="btnFallbackKasir" onclick="pilihBayarKasirDariCaraA()" data-i18n="bayar_di_kasir_btn">Bayar di Kasir</button>
+      <button type="button" class="btn-ghost" style="width:100%;margin-top:8px" id="btnKembaliKeranjangCaraA" onclick="kembaliKeKeranjangDariCaraA()">Kembali ke Keranjang</button>
       <button type="button" class="btn-ghost" style="width:100%;margin-top:8px" id="btnCobaLagiCaraA" onclick="cobaLagiCaraA()" data-i18n="coba_lagi">Coba Lagi</button>
     </div>
 
     <button type="button" class="btn-ghost" style="width:100%;margin-top:10px" id="btnTutupCaraA" onclick="tutupModalCaraA()" data-i18n="tutup">Tutup</button>
+  </div>
+</div>
+
+<div id="modalNomorAntrian" class="modal modal-sheet store-modal-sheet" role="dialog" aria-modal="true">
+  <div class="modal-box antrian-modal-box">
+    <div id="antrianIcon" style="font-size:42px;margin-bottom:4px">🎫</div>
+    <h2 id="antrianJudul" style="margin:0 0 6px;font-size:19px">Pesanan Terkirim</h2>
+    <div id="antrianBigNum" class="antrian-big-num">-</div>
+    <p id="antrianSub" style="margin:0 0 14px;font-size:15px;font-weight:600;line-height:1.45;color:var(--ink)"></p>
+    <p id="antrianMeta" class="muted num-mono" style="margin:0 0 16px;font-size:12.5px"></p>
+    <div style="display:flex;flex-direction:column;gap:8px">
+      <button type="button" class="btn-primary" style="width:100%;min-height:48px;font-size:15px" id="btnAntrianLihatPesanan" onclick="lihatPesananDariModalAntrian()">Lihat Pesanan</button>
+      <button type="button" class="btn-ghost" style="width:100%;min-height:46px;font-size:15px" id="btnAntrianPesanLagi" onclick="pesanLagiDariModalAntrian()">Pesan Lagi</button>
+    </div>
+  </div>
+</div>
+
+<div id="modalGantiMeja" class="modal modal-sheet store-modal-sheet" role="dialog" aria-modal="true" onclick="if(event.target===this) tutupModalGantiMeja()">
+  <div class="modal-box">
+    <h2 style="margin:0 0 4px;font-size:18px">Ganti Meja</h2>
+    <p id="gantiMejaSub" class="muted" style="margin:0 0 12px;font-size:13px">Pilih meja baru, lalu pilih pindah keranjang atau mulai sesi baru.</p>
+    <div id="gantiMejaSelectWrap" style="margin-bottom:10px">
+      <label for="gantiMejaSelect">Pilih Meja Tujuan</label>
+      <select id="gantiMejaSelect" onchange="sinkronTargetGantiMeja()"></select>
+    </div>
+    <div id="gantiMejaInputWrap" style="margin-bottom:12px">
+      <label for="gantiMejaInput">Atau ketik nama/nomor meja</label>
+      <input id="gantiMejaInput" placeholder="Misal: Meja 2" oninput="sinkronTargetGantiMeja()">
+    </div>
+    <div style="display:flex;flex-direction:column;gap:8px">
+      <button type="button" class="btn-primary" style="width:100%;min-height:48px;font-size:14.5px" id="btnPindahKeranjangMeja" onclick="pindahKeranjangKeMeja()">Pindah keranjang ke Meja</button>
+      <button type="button" class="btn-ghost" style="width:100%;min-height:48px;font-size:14.5px;border-color:var(--warn-line);background:var(--warn-bg);color:var(--ink)" id="btnMulaiBaruMeja" onclick="mulaiBaruDiMeja()">Mulai baru di Meja</button>
+      <button type="button" class="btn-ghost" style="width:100%;min-height:42px" onclick="tutupModalGantiMeja()">Batal</button>
+    </div>
   </div>
 </div>
 
@@ -273,22 +369,395 @@ function escAttr(s){ return esc(String(s||'').replace(/\\/g,'\\\\').replace(/'/g
 let KODE = window.getKodeWarung ? window.getKodeWarung() : '';
 const _p = new URLSearchParams(location.search);
 if(_p.get('kode')) KODE = _p.get('kode').trim().toUpperCase();
+const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
+function buatSessionId(){
+  try{
+    if(typeof crypto !== 'undefined' && crypto && typeof crypto.randomUUID === 'function'){
+      return String(crypto.randomUUID()).replace(/[^a-zA-Z0-9-]/g, '');
+    }
+    if(typeof crypto !== 'undefined' && crypto && typeof crypto.getRandomValues === 'function'){
+      let arr = new Uint8Array(16);
+      crypto.getRandomValues(arr);
+      return Array.from(arr, b => b.toString(16).padStart(2, '0')).join('');
+    }
+  }catch(_){}
+  return 's' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12);
+}
+function keySessionIdStore(){ return 'km_qr_session_id_' + KODE; }
+function keySessionTs(sid){ return 'km_qr_sess_ts_' + KODE + '_' + (sid || SESSION_ID); }
+function keySessionMeja(sid){ return 'km_meja_sess_' + KODE + '_' + (sid || SESSION_ID); }
+function keySessionNama(sid){ return 'km_qr_sess_nama_' + KODE + '_' + (sid || SESSION_ID); }
+function keySessionHp(sid){ return 'km_qr_sess_hp_' + KODE + '_' + (sid || SESSION_ID); }
+function keySessionLastSend(sid){ return 'km_qr_last_send_' + KODE + '_' + (sid || SESSION_ID); }
+function hapusStorageSesi(sid){
+  if(!sid) return;
+  let keys = [
+    'km_qrcart_' + KODE + '_' + sid,
+    'km_qr_active_orders_' + KODE + '_' + sid,
+    'km_meja_sess_tok_' + KODE + '_' + sid,
+    'km_dyn_pay_ref_' + KODE + '_' + sid,
+    'km_qr_tipe_' + KODE + '_' + sid,
+    'km_qr_batch_rowid_' + KODE + '_' + sid,
+    'km_qr_batch_grup_' + KODE + '_' + sid,
+    keySessionTs(sid),
+    keySessionMeja(sid),
+    keySessionNama(sid),
+    keySessionHp(sid),
+    keySessionLastSend(sid),
+  ];
+  keys.forEach(k => { try{ sessionStorage.removeItem(k); }catch(_){} });
+}
+function bacaAtauBuatSessionId(){
+  let sid = '';
+  try{
+    sid = String(sessionStorage.getItem(keySessionIdStore()) || '').trim();
+    if(sid){
+      let ts = parseInt(sessionStorage.getItem(keySessionTs(sid)) || '0', 10);
+      if(ts > 0 && (Date.now() - ts) > SESSION_TTL_MS){
+        hapusStorageSesi(sid);
+        sid = '';
+      }
+    }
+    if(!sid){
+      sid = buatSessionId();
+      sessionStorage.setItem(keySessionIdStore(), sid);
+      sessionStorage.setItem(keySessionTs(sid), String(Date.now()));
+    }else if(!sessionStorage.getItem(keySessionTs(sid))){
+      sessionStorage.setItem(keySessionTs(sid), String(Date.now()));
+    }
+  }catch(_){
+    sid = buatSessionId();
+  }
+  return sid;
+}
+let SESSION_ID = bacaAtauBuatSessionId();
 let MEJA = _p.get('meja') || '';
 let LOCK = _p.get('lock') === '1';
-if(LOCK && MEJA) localStorage.setItem('km_meja_katalog_'+KODE, MEJA);
-if(!LOCK && !MEJA) MEJA = localStorage.getItem('km_meja_katalog_'+KODE) || '';
+if(MEJA){
+  try{ sessionStorage.setItem(keySessionMeja(), MEJA); }catch(_){}
+}else{
+  try{ MEJA = String(sessionStorage.getItem(keySessionMeja()) || '').trim(); }catch(_){ MEJA = ''; }
+}
+function simpanSessionMeja(val){
+  let clean = String(val || '').trim();
+  MEJA = clean;
+  try{
+    if(clean) sessionStorage.setItem(keySessionMeja(), clean);
+    else sessionStorage.removeItem(keySessionMeja());
+  }catch(_){}
+}
+function bacaSessionNama(){
+  try{ return String(sessionStorage.getItem(keySessionNama()) || ''); }catch(_){ return ''; }
+}
+function simpanSessionNama(val){
+  let clean = String(val || '').trim();
+  try{
+    if(clean) sessionStorage.setItem(keySessionNama(), clean);
+    else sessionStorage.removeItem(keySessionNama());
+  }catch(_){}
+}
+function bacaSessionHp(){
+  try{ return String(sessionStorage.getItem(keySessionHp()) || ''); }catch(_){ return ''; }
+}
+function simpanSessionHp(val){
+  let clean = String(val || '').replace(/\D+/g, '').slice(0, 16);
+  try{
+    if(clean) sessionStorage.setItem(keySessionHp(), clean);
+    else sessionStorage.removeItem(keySessionHp());
+  }catch(_){}
+}
+function perbaruiUrlMejaLabel(mejaBaru){
+  try{
+    if(typeof history !== 'undefined' && history && typeof history.replaceState === 'function' && typeof URLSearchParams === 'function'){
+      let params = new URLSearchParams(location.search || '');
+      if(KODE) params.set('kode', KODE);
+      if(mejaBaru) params.set('meja', mejaBaru);
+      else params.delete('meja');
+      let basePath = (typeof location !== 'undefined' && location.pathname) ? location.pathname : 'menu.html';
+      history.replaceState(null, '', basePath + '?' + params.toString());
+    }
+  }catch(_){}
+}
 let menus=[], mejas=[], orders=[], kategoriAktif='__ALL__', sembunyiHabis=false, pengaturan={}, LISENSI=null;
 let selfOrderAktif = true;
 let qrCart = [];
 let detailIndex = -1;
 let detailVarianIdx = 0;
 let _kirimQrLock = false;
+let _kirimGagalPerluUlang = false;
+let _tipeOrderDipilih = '';
+let _batchRowId = '';
+let _batchGrupId = '';
+let _lastCartSnapshot = [];
+let _lastOrderGrup = '';
+let _lastOrderTip = 'dine';
+let _lastOrderIdsBatch = [];
+let _antrianModalOpen = false;
+let _antrianModalMode = '';
+let _antrianModalNo = '';
+let _antrianModalGrup = '';
+let _antrianModalTip = 'dine';
+let _antrianPollTimer = null;
+let _dynCurrentCheckoutUrl = '';
 let _versiMenuKatalog = 0;
 let _pesananAktifIds = [];
-function keyPesananAktif(){ return 'km_qr_active_orders_' + KODE + '_' + String(MEJA || '').trim(); }
+function keyQrCart(){ return 'km_qrcart_' + KODE + '_' + SESSION_ID; }
+function keyTipeOrder(){ return 'km_qr_tipe_' + KODE + '_' + SESSION_ID; }
+function keyBatchRowId(){ return 'km_qr_batch_rowid_' + KODE + '_' + SESSION_ID; }
+function keyBatchGrupId(){ return 'km_qr_batch_grup_' + KODE + '_' + SESSION_ID; }
+function bacaTipeOrderTersimpan(){
+  try{
+    let v = String(sessionStorage.getItem(keyTipeOrder()) || '').trim().toLowerCase();
+    return (v === 'dine' || v === 'takeaway') ? v : '';
+  }catch(_){ return ''; }
+}
+function simpanTipeOrder(tip){
+  let clean = (tip === 'dine' || tip === 'takeaway') ? tip : '';
+  _tipeOrderDipilih = clean;
+  try{
+    if(clean) sessionStorage.setItem(keyTipeOrder(), clean);
+    else sessionStorage.removeItem(keyTipeOrder());
+  }catch(_){}
+}
+function resetBatchRetryMeta(){
+  _batchRowId = '';
+  _batchGrupId = '';
+  _kirimGagalPerluUlang = false;
+  try{
+    sessionStorage.removeItem(keyBatchRowId());
+    sessionStorage.removeItem(keyBatchGrupId());
+  }catch(_){}
+}
+function ensureBatchRetryMeta(){
+  let makeId = () => ('kmb' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10)).replace(/[^a-zA-Z0-9]/g, '').slice(0, 32);
+  if(!_batchRowId){
+    try{ _batchRowId = String(sessionStorage.getItem(keyBatchRowId()) || '').trim(); }catch(_){}
+  }
+  if(!_batchRowId){
+    _batchRowId = makeId();
+    try{ sessionStorage.setItem(keyBatchRowId(), _batchRowId); }catch(_){}
+  }
+  if(!_batchGrupId){
+    try{ _batchGrupId = String(sessionStorage.getItem(keyBatchGrupId()) || '').trim(); }catch(_){}
+  }
+  if(!_batchGrupId){
+    _batchGrupId = (typeof window.buatNotaGrupId === 'function' ? window.buatNotaGrupId() : ('N-' + Date.now().toString(36).toUpperCase() + '-' + Math.random().toString(36).slice(2, 6).toUpperCase()));
+    try{ sessionStorage.setItem(keyBatchGrupId(), _batchGrupId); }catch(_){}
+  }
+  return { rowId: _batchRowId, grupId: _batchGrupId };
+}
+function labelTipeOrderBanner(tip){
+  return tip === 'takeaway'
+    ? 'Kamu pilih: Bungkus - T'
+    : 'Kamu pilih: Makan di Tempat - D';
+}
+function syncTipeOrderUI(){
+  let valid = (_tipeOrderDipilih === 'dine' || _tipeOrderDipilih === 'takeaway');
+  let hid = document.getElementById('qrTipeOrder');
+  if(hid) hid.value = valid ? _tipeOrderDipilih : '';
+  let picker = document.getElementById('tipeOrderPicker');
+  let banner = document.getElementById('tipeOrderBanner');
+  let bannerTxt = document.getElementById('tipeOrderBannerText');
+  let menuWrap = document.getElementById('menuAreaWrap');
+  let cartChip = document.getElementById('qrCartTipeChip');
+  let cartChipTxt = document.getElementById('qrCartTipeText');
+  if(picker) picker.style.display = valid ? 'none' : 'block';
+  if(menuWrap) menuWrap.style.display = valid ? 'block' : 'none';
+  if(banner){
+    banner.style.display = valid ? 'flex' : 'none';
+    if(banner.classList) banner.classList.toggle('is-takeaway', _tipeOrderDipilih === 'takeaway');
+  }
+  if(bannerTxt && valid) bannerTxt.textContent = labelTipeOrderBanner(_tipeOrderDipilih);
+  if(cartChip && cartChip.classList) cartChip.classList.toggle('is-takeaway', _tipeOrderDipilih === 'takeaway');
+  if(cartChipTxt && valid) cartChipTxt.textContent = labelTipeOrderBanner(_tipeOrderDipilih);
+  syncMejaHeaderChip();
+}
+function pilihTipeOrder(tip){
+  let clean = tip === 'takeaway' ? 'takeaway' : (tip === 'dine' ? 'dine' : '');
+  if(!clean) return;
+  simpanTipeOrder(clean);
+  syncTipeOrderUI();
+  renderMenu();
+  updateQrCartBar();
+  updateTombolKirimQrLabel();
+}
+function gantiTipeOrder(){
+  let picker = document.getElementById('tipeOrderPicker');
+  let banner = document.getElementById('tipeOrderBanner');
+  let menuWrap = document.getElementById('menuAreaWrap');
+  if(picker) picker.style.display = 'block';
+  if(banner) banner.style.display = 'none';
+  if(menuWrap) menuWrap.style.display = 'none';
+  try{ if(typeof window !== 'undefined' && typeof window.scrollTo === 'function') window.scrollTo({ top: 0, behavior: 'smooth' }); }catch(_){}
+}
+function hentiPollingModalAntrian(){
+  if(_antrianPollTimer){ clearInterval(_antrianPollTimer); _antrianPollTimer = null; }
+}
+function renderModalNomorAntrian(){
+  let icon = document.getElementById('antrianIcon');
+  let judul = document.getElementById('antrianJudul');
+  let big = document.getElementById('antrianBigNum');
+  let sub = document.getElementById('antrianSub');
+  let meta = document.getElementById('antrianMeta');
+  let cleanNo = String(_antrianModalNo || '').trim();
+  let isTake = _antrianModalTip === 'takeaway' || /^T-/i.test(cleanNo);
+  if(_antrianModalMode === 'paid'){
+    if(icon) icon.textContent = '✅';
+    if(judul) judul.textContent = cleanNo ? ('Nomor ' + cleanNo) : 'Pembayaran Diterima';
+    if(big){
+      big.textContent = cleanNo ? ('Nomor ' + cleanNo) : 'LUNAS';
+      big.className = 'antrian-big-num is-paid';
+    }
+    if(sub){
+      sub.textContent = cleanNo
+        ? ('Nomor ' + cleanNo + ', Pembayaran diterima, Pesanan masuk dapur')
+        : 'Pembayaran diterima, Pesanan masuk dapur';
+    }
+  }else{
+    if(icon) icon.textContent = cleanNo ? '🎫' : '🧾';
+    if(judul) judul.textContent = cleanNo ? ('Nomor ' + cleanNo) : 'Pesanan Terkirim';
+    if(big){
+      big.textContent = cleanNo ? ('Nomor ' + cleanNo) : (_antrianModalGrup ? ('#' + _antrianModalGrup) : (MEJA || '-'));
+      big.className = 'antrian-big-num' + (isTake ? ' is-takeaway' : '');
+    }
+    if(sub){
+      sub.textContent = cleanNo
+        ? ('Nomor ' + cleanNo + ', Tunjukkan nomor ini ke Kasir untuk bayar')
+        : 'Tunjukkan nomor ini ke Kasir untuk bayar. Nomor antrean tampil otomatis dari server.';
+    }
+  }
+  if(meta){
+    meta.textContent = (MEJA ? (TT('meja','Meja') + ': ' + MEJA + ' · ') : '') + (isTake ? 'Bungkus (T)' : 'Makan di Tempat (D)');
+  }
+}
+function mulaiPollingModalAntrian(){
+  hentiPollingModalAntrian();
+  if(!_antrianModalOpen || _antrianModalNo || !_lastOrderIdsBatch.length || !MEJA) return;
+  _antrianPollTimer = setInterval(async () => {
+    if(!_antrianModalOpen || _antrianModalNo){ hentiPollingModalAntrian(); return; }
+    try{
+      let r = await apiKatalog('/api/order/status-pelanggan', { meja: MEJA, order_ids: _lastOrderIdsBatch });
+      let rows = (r && Array.isArray(r.rows)) ? r.rows : [];
+      for(let i = 0; i < rows.length; i++){
+        let noA = String((rows[i] && rows[i].no_antrian) || '').trim();
+        if(noA){
+          _antrianModalNo = noA;
+          renderModalNomorAntrian();
+          hentiPollingModalAntrian();
+          break;
+        }
+      }
+    }catch(_){}
+  }, 4000);
+}
+function tampilModalNomorAntrian(mode, noAntrian, grupId, tip){
+  _antrianModalOpen = true;
+  _antrianModalMode = mode === 'paid' ? 'paid' : 'kasir';
+  _antrianModalNo = String(noAntrian || '').trim();
+  _antrianModalGrup = String(grupId || _lastOrderGrup || '').trim();
+  _antrianModalTip = (tip === 'takeaway' || tip === 'dine') ? tip : (_lastOrderTip || _tipeOrderDipilih || 'dine');
+  renderModalNomorAntrian();
+  let m = document.getElementById('modalNomorAntrian');
+  if(m && m.classList) m.classList.add('open');
+  if(!_antrianModalNo) mulaiPollingModalAntrian();
+}
+function tutupModalNomorAntrian(){
+  _antrianModalOpen = false;
+  hentiPollingModalAntrian();
+  let m = document.getElementById('modalNomorAntrian');
+  if(m && m.classList) m.classList.remove('open');
+}
+function lihatPesananDariModalAntrian(){
+  tutupModalNomorAntrian();
+  let box = document.getElementById('pesananBox');
+  if(box){
+    if(box.classList) box.classList.add('is-open');
+    try{ if(typeof box.scrollIntoView === 'function') box.scrollIntoView({ behavior: 'smooth', block: 'start' }); }catch(_){}
+  }
+  cekStatusPesananSaya();
+}
+function pesanLagiDariModalAntrian(){
+  tutupModalNomorAntrian();
+  qrCart = [];
+  _lastCartSnapshot = [];
+  _lastOrderIdsBatch = [];
+  _lastOrderGrup = '';
+  _lastOrderTip = 'dine';
+  resetBatchRetryMeta();
+  try{ sessionStorage.removeItem(keySessionLastSend()); }catch(_){}
+  simpanQrCart(true);
+  simpanTipeOrder('');
+  syncTipeOrderUI();
+  updateQrCartBar();
+  renderPesanan();
+  try{ if(typeof window !== 'undefined' && typeof window.scrollTo === 'function') window.scrollTo({ top: 0, behavior: 'smooth' }); }catch(_){}
+}
+function resetSesiPelangganBaru(opts){
+  let o = opts || {};
+  let oldSid = SESSION_ID;
+  if(typeof hentiPollingStatus === 'function') hentiPollingStatus();
+  if(typeof hentiPollingCaraA === 'function') hentiPollingCaraA();
+  if(typeof hentiCountdownCaraA === 'function') hentiCountdownCaraA();
+  if(typeof bersihkanIframeBayarCaraA === 'function') bersihkanIframeBayarCaraA();
+  if(typeof hentiPollingModalAntrian === 'function') hentiPollingModalAntrian();
+  ['modalNomorAntrian','modalBayarCaraA','modalQrCart','modalDetail','modalGantiMeja'].forEach(mid => {
+    let m = document.getElementById(mid);
+    if(m && m.classList) m.classList.remove('open');
+  });
+  hapusStorageSesi(oldSid);
+  SESSION_ID = buatSessionId();
+  try{
+    sessionStorage.setItem(keySessionIdStore(), SESSION_ID);
+    sessionStorage.setItem(keySessionTs(SESSION_ID), String(Date.now()));
+  }catch(_){}
+  if(Object.prototype.hasOwnProperty.call(o, 'targetMeja')){
+    simpanSessionMeja(o.targetMeja);
+    perbaruiUrlMejaLabel(MEJA);
+  }else if(MEJA){
+    try{ sessionStorage.setItem(keySessionMeja(), MEJA); }catch(_){}
+  }
+  qrCart = [];
+  orders = [];
+  _pesananAktifIds = [];
+  _lastCartSnapshot = [];
+  _lastOrderIdsBatch = [];
+  _lastOrderGrup = '';
+  _lastOrderTip = 'dine';
+  _antrianModalOpen = false;
+  _antrianModalNo = '';
+  _antrianModalGrup = '';
+  _dynModalOpen = false;
+  _dynFinished = false;
+  _dynCurrentRef = '';
+  _dynLastOrderIds = [];
+  _batchRowId = '';
+  _batchGrupId = '';
+  _kirimGagalPerluUlang = false;
+  _tipeOrderDipilih = '';
+  let namaInp = document.getElementById('qrNamaPemesan');
+  if(namaInp) namaInp.value = '';
+  let hpInp = document.getElementById('qrNoHp');
+  if(hpInp) hpInp.value = '';
+  let msgEl = document.getElementById('qrOrderMsg');
+  if(msgEl) msgEl.innerText = '';
+  let mt = document.getElementById('mejaTampil');
+  if(mt) mt.innerText = MEJA || '-';
+  simpanTipeOrder('');
+  if(typeof sembunyiAdjustQr === 'function') sembunyiAdjustQr();
+  if(typeof updateTombolKirimQrLabel === 'function') updateTombolKirimQrLabel();
+  syncTipeOrderUI();
+  updateQrCartBar();
+  renderPesanan();
+  try{ if(typeof window !== 'undefined' && typeof window.scrollTo === 'function') window.scrollTo({ top: 0, behavior: 'smooth' }); }catch(_){}
+}
+function selesaiPelangganBaru(){
+  resetSesiPelangganBaru({});
+  if(typeof tampilToastMenu === 'function') tampilToastMenu('info', 'Sesi baru siap. Silakan pilih Makan di Tempat atau Bungkus.');
+}
+function keyPesananAktif(){ return 'km_qr_active_orders_' + KODE + '_' + SESSION_ID; }
 function bacaPesananAktifIds(){
   try{
-    let raw = JSON.parse(localStorage.getItem(keyPesananAktif()) || '[]');
+    let raw = JSON.parse(sessionStorage.getItem(keyPesananAktif()) || '[]');
     if(!Array.isArray(raw)) return [];
     return Array.from(new Set(raw.map(x => String(x || '').trim()).filter(x => /^[a-zA-Z0-9_-]{3,48}$/.test(x)))).slice(0, 30);
   }catch(_){ return []; }
@@ -296,8 +765,8 @@ function bacaPesananAktifIds(){
 function simpanPesananAktifIds(ids){
   _pesananAktifIds = Array.from(new Set((Array.isArray(ids) ? ids : []).map(x => String(x || '').trim()).filter(x => /^[a-zA-Z0-9_-]{3,48}$/.test(x)))).slice(0, 30);
   try{
-    if(_pesananAktifIds.length) localStorage.setItem(keyPesananAktif(), JSON.stringify(_pesananAktifIds));
-    else localStorage.removeItem(keyPesananAktif());
+    if(_pesananAktifIds.length) sessionStorage.setItem(keyPesananAktif(), JSON.stringify(_pesananAktifIds));
+    else sessionStorage.removeItem(keyPesananAktif());
   }catch(_){}
 }
 function tambahPesananAktifId(id){
@@ -320,23 +789,23 @@ let _dynLastBankCode = '';
 let _qrMetodeModeSig = '';
 let _dynModalOpen = false;
 let _dynFinished = false;
-function keyMejaSessToken(){ return 'km_meja_sess_tok_' + KODE + '_' + String(MEJA || '').trim(); }
-function keyDynPayRef(){ return 'km_dyn_pay_ref_' + KODE + '_' + String(MEJA || '').trim(); }
+function keyMejaSessToken(){ return 'km_meja_sess_tok_' + KODE + '_' + SESSION_ID; }
+function keyDynPayRef(){ return 'km_dyn_pay_ref_' + KODE + '_' + SESSION_ID; }
 function bacaMejaSessToken(){
-  try{ return String(localStorage.getItem(keyMejaSessToken()) || '').trim(); }catch(_){ return ''; }
+  try{ return String(sessionStorage.getItem(keyMejaSessToken()) || '').trim(); }catch(_){ return ''; }
 }
 function simpanMejaSessToken(tok){
   let clean = String(tok || '').trim();
-  if(!clean || !KODE || !MEJA) return;
-  try{ localStorage.setItem(keyMejaSessToken(), clean); }catch(_){}
+  if(!clean || !KODE) return;
+  try{ sessionStorage.setItem(keyMejaSessToken(), clean); }catch(_){}
 }
 function bacaDynPayRef(){
-  try{ return String(localStorage.getItem(keyDynPayRef()) || '').trim(); }catch(_){ return ''; }
+  try{ return String(sessionStorage.getItem(keyDynPayRef()) || '').trim(); }catch(_){ return ''; }
 }
 function simpanDynPayRef(ref){
   try{
-    if(ref && KODE && MEJA) localStorage.setItem(keyDynPayRef(), String(ref).trim());
-    else if(KODE && MEJA) localStorage.removeItem(keyDynPayRef());
+    if(ref && KODE) sessionStorage.setItem(keyDynPayRef(), String(ref).trim());
+    else if(KODE) sessionStorage.removeItem(keyDynPayRef());
   }catch(_){}
 }
 function formatNominalCaraA(amountSen, currency){
@@ -377,11 +846,56 @@ function setCaraASection(section){
   if(sRes) sRes.style.display = section === 'result' ? 'block' : 'none';
   if(sErr) sErr.style.display = section === 'error' ? 'block' : 'none';
 }
-function tampilHasilCaraA(status, title, desc, btnLabel, actionMode){
+function bersihkanIframeBayarCaraA(){
+  _dynCurrentCheckoutUrl = '';
+  let fr = document.getElementById('dynPayIframe');
+  if(fr) fr.src = 'about:blank';
+  let wrap = document.getElementById('dynPayIframeWrap');
+  if(wrap) wrap.style.display = 'none';
+}
+function bukaIframeBayarCaraA(){
+  if(!isSafeHttpUrl(_dynCurrentCheckoutUrl)) return;
+  let wrap = document.getElementById('dynPayIframeWrap');
+  let fr = document.getElementById('dynPayIframe');
+  if(wrap) wrap.style.display = 'block';
+  if(fr) fr.src = _dynCurrentCheckoutUrl;
+}
+function pulihkanKeranjangSetelahBayarGagal(pesan){
+  if((!Array.isArray(qrCart) || !qrCart.length) && Array.isArray(_lastCartSnapshot) && _lastCartSnapshot.length){
+    qrCart = _lastCartSnapshot.map(x => ({ ...x }));
+    simpanQrCart(true);
+    updateQrCartBar();
+  }
+  tutupModalCaraA();
+  bukaQrCart();
+  let msgEl = document.getElementById('qrOrderMsg');
+  if(msgEl) msgEl.innerText = pesan || 'Pembayaran gagal. Keranjang Anda tetap tersimpan, silakan coba lagi.';
+}
+function kembaliKeKeranjangDariCaraA(){
   hentiPollingCaraA();
   hentiCountdownCaraA();
+  bersihkanIframeBayarCaraA();
+  simpanDynPayRef('');
+  pulihkanKeranjangSetelahBayarGagal('Pembayaran dibatalkan atau gagal. Keranjang Anda tetap tersimpan.');
+}
+function tampilHasilCaraA(status, title, desc, btnLabel, actionMode, noAntrian){
+  hentiPollingCaraA();
+  hentiCountdownCaraA();
+  bersihkanIframeBayarCaraA();
   _dynFinished = true;
   simpanDynPayRef('');
+  if(status === 'paid'){
+    _lastCartSnapshot = [];
+    tutupModalCaraA();
+    cekStatusPesananSaya();
+    tampilModalNomorAntrian('paid', noAntrian || '', _lastOrderGrup, _lastOrderTip);
+    return;
+  }
+  if(status === 'failed' || status === 'expired'){
+    pulihkanKeranjangSetelahBayarGagal(desc || title || 'Pembayaran gagal. Keranjang Anda tetap tersimpan.');
+    cekStatusPesananSaya();
+    return;
+  }
   setCaraASection('result');
   let icon = document.getElementById('dynPayResultIcon');
   let tEl = document.getElementById('dynPayResultTitle');
@@ -397,7 +911,7 @@ function tampilHasilCaraA(status, title, desc, btnLabel, actionMode){
     bEl.onclick = function(){
       tutupModalCaraA();
       if(actionMode === 'reorder'){
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        try{ window.scrollTo({ top: 0, behavior: 'smooth' }); }catch(_){}
       }
     };
   }
@@ -406,6 +920,7 @@ function tampilHasilCaraA(status, title, desc, btnLabel, actionMode){
 function tampilErrorCaraA(pesan){
   hentiPollingCaraA();
   hentiCountdownCaraA();
+  bersihkanIframeBayarCaraA();
   setCaraASection('error');
   let subEl = document.getElementById('dynPaySub');
   if(subEl) subEl.style.display = 'none';
@@ -417,10 +932,12 @@ function tampilErrorCaraA(pesan){
 function pilihBayarKasirDariCaraA(){
   hentiPollingCaraA();
   hentiCountdownCaraA();
+  bersihkanIframeBayarCaraA();
   simpanDynPayRef('');
+  _lastCartSnapshot = [];
   tutupModalCaraA();
   cekStatusPesananSaya().then(active => { if(active) mulaiPollingStatus(); });
-  tampilToastMenu('info', TT('lanjut_bayar_kasir_alert','Silakan lanjutkan pembayaran langsung di kasir. Pesanan Anda sudah tercatat.'));
+  tampilModalNomorAntrian('kasir', '', _lastOrderGrup, _lastOrderTip);
 }
 function bukaModalCaraA(){
   _dynModalOpen = true;
@@ -431,6 +948,7 @@ function tutupModalCaraA(){
   _dynModalOpen = false;
   hentiPollingCaraA();
   hentiCountdownCaraA();
+  bersihkanIframeBayarCaraA();
   let m = document.getElementById('modalBayarCaraA');
   if(m) m.classList.remove('open');
   renderPesanan();
@@ -587,19 +1105,23 @@ function renderQrOrCheckoutCaraA(data){
     }
     if(pollEl && isFpx) pollEl.textContent = 'Status: Menunggu pembayaran...';
     let btnChk = document.getElementById('dynPayCheckoutBtn');
-    if(btnChk){
-      let provBtnName = String(data.provider || '').toLowerCase() === 'billplz' ? 'Billplz' : 'ToyyibPay';
-      let selectOnGwBtn = isFpx && Boolean(data.bank_selection_on_gateway || String(data.provider || '').toLowerCase() === 'toyyibpay');
-      btnChk.textContent = isFpx
-        ? (selectOnGwBtn ? ('Lanjut ke Halaman ' + provBtnName) : 'Lanjut ke Bank FPX')
-        : TT('bayar_sekarang','Bayar Sekarang');
-      if(isSafeHttpUrl(data.checkout_url)){
-        btnChk.href = data.checkout_url;
-        btnChk.style.pointerEvents = 'auto';
+    if(isSafeHttpUrl(data.checkout_url)){
+      _dynCurrentCheckoutUrl = String(data.checkout_url);
+      if(btnChk){
+        let provBtnName = String(data.provider || '').toLowerCase() === 'billplz' ? 'Billplz' : 'ToyyibPay';
+        let selectOnGwBtn = isFpx && Boolean(data.bank_selection_on_gateway || String(data.provider || '').toLowerCase() === 'toyyibpay');
+        btnChk.textContent = isFpx
+          ? (selectOnGwBtn ? ('Muat Halaman ' + provBtnName) : 'Muat Halaman Bank FPX')
+          : TT('bayar_sekarang','Bayar Sekarang');
+        btnChk.disabled = false;
         btnChk.style.opacity = '1';
-      }else{
-        btnChk.href = '#';
-        btnChk.style.pointerEvents = 'none';
+      }
+      bukaIframeBayarCaraA();
+    }else{
+      bersihkanIframeBayarCaraA();
+      if(btnChk){
+        btnChk.textContent = TT('bayar_sekarang','Bayar Sekarang');
+        btnChk.disabled = true;
         btnChk.style.opacity = '0.5';
       }
     }
@@ -647,11 +1169,11 @@ async function cekStatusCaraASekali(){
     if(!res || !res.status) return;
     let st = String(res.status || '').toLowerCase();
     if(st === 'paid' || st === 'lunas'){
-      tampilHasilCaraA('paid', TT('pembayaran_diterima_judul','Pembayaran diterima, pesanan masuk dapur'), TT('pembayaran_diterima_desc','Terima kasih! Pesanan Anda sedang diproses.'), TT('lihat_pesanan','Lihat Pesanan'), 'close');
+      tampilHasilCaraA('paid', TT('pembayaran_diterima_judul','Pembayaran diterima, pesanan masuk dapur'), TT('pembayaran_diterima_desc','Terima kasih! Pesanan Anda sedang diproses.'), TT('lihat_pesanan','Lihat Pesanan'), 'close', String(res.no_antrian || '').trim());
     }else if(st === 'expired' || st === 'kedaluwarsa'){
-      tampilHasilCaraA('expired', TT('waktu_bayar_habis_judul','Waktu bayar habis, pesanan dibatalkan'), TT('waktu_bayar_habis_desc','Silakan buat pesanan baru jika masih ingin memesan.'), TT('pesan_lagi','Pesan Lagi'), 'reorder');
+      tampilHasilCaraA('expired', TT('waktu_bayar_habis_judul','Waktu bayar habis, pesanan dibatalkan'), TT('waktu_bayar_habis_desc','Waktu bayar habis. Keranjang Anda tetap tersimpan, silakan kirim ulang.'), TT('pesan_lagi','Pesan Lagi'), 'reorder');
     }else if(st === 'failed' || st === 'gagal'){
-      tampilHasilCaraA('failed', TT('bayar_gagal_judul','Pembayaran gagal'), TT('bayar_gagal_desc','Silakan pesan ulang atau bayar langsung di kasir.'), TT('pesan_lagi','Pesan Lagi'), 'reorder');
+      tampilHasilCaraA('failed', TT('bayar_gagal_judul','Pembayaran gagal'), TT('bayar_gagal_desc','Pembayaran gagal. Keranjang Anda tetap tersimpan, silakan coba lagi atau bayar di kasir.'), TT('pesan_lagi','Pesan Lagi'), 'reorder');
     }else{
       if(res.expires_at) _dynCurrentExpiresAt = String(res.expires_at);
     }
@@ -701,6 +1223,10 @@ function terapkanModeCaraAMenu(){
 function updateTombolKirimQrLabel(){
   let btnKirim = document.getElementById('btnKirimQrOrder');
   if(!btnKirim || _kirimQrLock) return;
+  if(_kirimGagalPerluUlang){
+    btnKirim.textContent = 'Kirim Ulang';
+    return;
+  }
   let aktif = Boolean(_caraAStatus && _caraAStatus.cara_a_aktif);
   let sel = document.getElementById('qrBayarMetode');
   let val = sel ? String(sel.value || '') : '';
@@ -803,7 +1329,7 @@ function terapkanModeLoyaltyMenu(){
   let aktif = Boolean(_loyaltyPublicStatus && _loyaltyPublicStatus.aktif);
   if(wrap) wrap.style.display = aktif ? 'block' : 'none';
   if(aktif && inp && !inp.value){
-    try{ inp.value = localStorage.getItem('km_qr_hp_' + KODE) || ''; }catch(_){}
+    try{ inp.value = bacaSessionHp(); }catch(_){}
   }
   if(hint && aktif){
     hint.textContent = TT('loyalty_belanja','Belanja') + ' ' + (_loyaltyPublicStatus.nominal_per_unit || 10) + ' = ' + (_loyaltyPublicStatus.poin_per_nominal || 1) + ' ' + TT('loyalty_poin','poin') + '. ' + TT('loyalty_kosongkan_hint','Kosongkan jika tidak kumpul poin.');
@@ -868,17 +1394,21 @@ function cobaLagiCaraA(){
   if(_dynLastOrderIds.length) mulaiBayarCaraA(_dynLastOrderIds, _dynLastMethod, _dynLastBankCode);
 }
 async function bukaUlangBayarCaraA(){
-  let tungguIds = orders.filter(o => o.meja === MEJA && o.status === 'tunggu').map(o => o.id);
+  let idSet = new Set(_pesananAktifIds);
+  let tungguIds = orders.filter(o => o.meja === MEJA && o.status === 'tunggu' && idSet.has(o.id)).map(o => o.id);
   if(!tungguIds.length) return;
   let m = (_dynLastMethod && _dynLastMethod !== 'cash') ? _dynLastMethod : 'qr';
   await mulaiBayarCaraA(tungguIds, m, m === 'va' || m === 'fpx' ? _dynLastBankCode : '');
 }
 
 try{
-  qrCart = JSON.parse(localStorage.getItem('km_qrcart_' + KODE) || '[]');
+  qrCart = JSON.parse(sessionStorage.getItem(keyQrCart()) || '[]');
   if(!Array.isArray(qrCart)) qrCart = [];
 }catch(e){ qrCart = []; }
-function simpanQrCart(){ try{ localStorage.setItem('km_qrcart_' + KODE, JSON.stringify(qrCart)); }catch(e){} }
+function simpanQrCart(keepRetryMeta){
+  if(!keepRetryMeta) resetBatchRetryMeta();
+  try{ sessionStorage.setItem(keyQrCart(), JSON.stringify(qrCart)); }catch(e){}
+}
 
 async function setLang(l){
   if(window.setBahasa){
@@ -926,7 +1456,67 @@ function salinRek(){
 function fallbackCopy(t){
   try{ let ta=document.createElement('textarea'); ta.value=t; ta.style.position='fixed'; ta.style.opacity='0'; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta); tampilToastMenu('success', TT('salin','Salin')+': '+t); }catch(e){ tampilToastMenu('info', t); }
 }
-function gantiMeja(){ if(LOCK) return; if(!confirm(TT('ganti_meja','Ganti Meja')+'?')) return; try{ localStorage.removeItem('km_meja_katalog_'+KODE); }catch(e){} location.href='menu.html?kode=' + encodeURIComponent(KODE); }
+function getTargetGantiMeja(){
+  let inp = document.getElementById('gantiMejaInput');
+  let sel = document.getElementById('gantiMejaSelect');
+  let typed = String((inp && inp.value) || '').trim();
+  if(typed) return typed;
+  let picked = String((sel && sel.value) || '').trim();
+  if(picked) return picked;
+  return MEJA === 'Meja 1' ? 'Meja 2' : 'Meja 1';
+}
+function sinkronTargetGantiMeja(){
+  let target = getTargetGantiMeja();
+  let btnPindah = document.getElementById('btnPindahKeranjangMeja');
+  let btnBaru = document.getElementById('btnMulaiBaruMeja');
+  if(btnPindah) btnPindah.textContent = 'Pindah keranjang ke ' + target;
+  if(btnBaru) btnBaru.textContent = 'Mulai baru di ' + target;
+}
+function tutupModalGantiMeja(){
+  let m = document.getElementById('modalGantiMeja');
+  if(m && m.classList) m.classList.remove('open');
+}
+function gantiMeja(){
+  if(LOCK) return;
+  let m = document.getElementById('modalGantiMeja');
+  if(!m){
+    if(!confirm(TT('ganti_meja','Ganti Meja')+'?')) return;
+    resetSesiPelangganBaru({ targetMeja: '' });
+    return;
+  }
+  let sel = document.getElementById('gantiMejaSelect');
+  let inp = document.getElementById('gantiMejaInput');
+  if(inp) inp.value = '';
+  if(sel){
+    let names = (Array.isArray(mejas) && mejas.length)
+      ? mejas.map(mj => String((mj && mj.nama) || '').trim()).filter(Boolean)
+      : ['Meja 1', 'Meja 2', 'Meja 3'];
+    if(MEJA && !names.includes(MEJA)) names.unshift(MEJA);
+    let defaultTarget = names.find(n => n !== MEJA) || names[0] || 'Meja 2';
+    sel.innerHTML = names.map(n => '<option value="' + esc(n) + '"' + (n === defaultTarget ? ' selected' : '') + '>' + esc(n) + '</option>').join('');
+    sel.value = defaultTarget;
+  }
+  sinkronTargetGantiMeja();
+  if(m.classList) m.classList.add('open');
+}
+function pindahKeranjangKeMeja(targetOverride){
+  let target = String(targetOverride || getTargetGantiMeja() || '').trim();
+  if(!target) return;
+  simpanSessionMeja(target);
+  perbaruiUrlMejaLabel(target);
+  let mt = document.getElementById('mejaTampil');
+  if(mt) mt.innerText = target;
+  syncMejaHeaderChip();
+  tutupModalGantiMeja();
+  renderPesanan();
+  if(typeof tampilToastMenu === 'function') tampilToastMenu('info', 'Keranjang dipindahkan ke ' + target + '.');
+}
+function mulaiBaruDiMeja(targetOverride){
+  let target = String(targetOverride || getTargetGantiMeja() || '').trim();
+  if(!target) return;
+  resetSesiPelangganBaru({ targetMeja: target });
+  if(typeof tampilToastMenu === 'function') tampilToastMenu('info', 'Sesi baru dimulai di ' + target + '.');
+}
 function hargaAkhir(m){ let d=Math.min(100,Math.max(0,Number(m.diskon)||0)); return Math.round((Number(m.h)||0)*(100-d)/100*100)/100; }
 function svgMenu(nama){
   let clean=String(nama||'M').trim(); let parts=clean.split(/\s+/);
@@ -1004,6 +1594,11 @@ function pilihKat(c){ kategoriAktif=c; renderKategori(); renderMenu(); }
 
 function tambahQrCart(idx, chosenVarian){
   if(!selfOrderAktif) return;
+  if(!_tipeOrderDipilih){
+    gantiTipeOrder();
+    tampilToastMenu('info', 'Pilih Makan di Tempat atau Bungkus dulu.');
+    return;
+  }
   if((pengaturan.status_buka || 'Buka') !== 'Buka'){ tampilToastMenu('error', TT('status_tutup','Tutup')); return; }
   let m = menus[idx]; if(!m || isMenuHabis(m)){ tampilToastMenu('error', TT('pesan_habis_pelanggan','Maaf, menu ini sedang habis.')); return; }
   let vars = getVarianForMenu(m.id);
@@ -1050,9 +1645,11 @@ function toggleQuickNoteQr(i, tag){
 function syncMejaHeaderChip(){
   let el = document.getElementById('mejaHeaderChip');
   if(!el) return;
-  let tipe = (document.getElementById('qrTipeOrder') || {}).value || 'dine';
-  let tipeTxt = tipe === 'takeaway' ? TT('takeaway','Bungkus') : TT('dine_in','Makan di Sini');
-  el.textContent = MEJA ? (TT('meja','Meja') + ': ' + MEJA + ' · ' + tipeTxt) : tipeTxt;
+  let tipe = _tipeOrderDipilih || (document.getElementById('qrTipeOrder') || {}).value || '';
+  let tipeTxt = tipe === 'takeaway' ? 'Bungkus - T' : (tipe === 'dine' ? 'Makan di Tempat - D' : '');
+  el.textContent = MEJA
+    ? (TT('meja','Meja') + ': ' + MEJA + (tipeTxt ? (' · ' + tipeTxt) : ''))
+    : tipeTxt;
 }
 function updateQrCartBar(){
   let bar = document.getElementById('qrCartBar');
@@ -1134,12 +1731,12 @@ function renderQrCartModal(){
       mejaWrap.innerHTML = '<p style="margin:0 0 6px">' + TT('meja','Meja') + ': <b>' + esc(MEJA) + '</b></p>';
     } else {
       let opts = mejas.length ? mejas.map(mj => '<option value="' + esc(mj.nama) + '"' + (MEJA === mj.nama ? ' selected' : '') + '>' + esc(mj.nama) + '</option>').join('') : '<option value="Meja 1">Meja 1</option>';
-      mejaWrap.innerHTML = '<label>' + TT('pilih_meja','Pilih Meja') + '</label><select id="qrSelectMeja" onchange="MEJA=this.value;syncMejaHeaderChip();let mt=document.getElementById(\'mejaTampil\');if(mt)mt.innerText=MEJA||\'-\';">' + opts + '</select>';
-      if(!MEJA && mejas.length) MEJA = mejas[0].nama;
+      mejaWrap.innerHTML = '<label>' + TT('pilih_meja','Pilih Meja') + '</label><select id="qrSelectMeja" onchange="simpanSessionMeja(this.value);syncMejaHeaderChip();let mt=document.getElementById(\'mejaTampil\');if(mt)mt.innerText=MEJA||\'-\';">' + opts + '</select>';
+      if(!MEJA && mejas.length) simpanSessionMeja(mejas[0].nama);
     }
   }
   syncMejaHeaderChip();
-  let namaSaved = localStorage.getItem('km_qr_nama_' + KODE) || '';
+  let namaSaved = typeof bacaSessionNama === 'function' ? bacaSessionNama() : '';
   let namaInp = document.getElementById('qrNamaPemesan');
   if(namaInp && !namaInp.value && namaSaved) namaInp.value = namaSaved;
   if(pengaturan.qr){
@@ -1234,17 +1831,25 @@ async function kirimQrOrder(){
   if(!selfOrderAktif){ if(msgEl) msgEl.innerText = TT('self_order_off','Self-order off'); return; }
   if((pengaturan.status_buka || 'Buka') !== 'Buka'){ if(msgEl) msgEl.innerText = TT('status_tutup','Tutup'); return; }
   if(!qrCart.length){ if(msgEl) msgEl.innerText = TT('keranjang_kosong','Keranjang kosong'); return; }
+  let tipeOrder = _tipeOrderDipilih || (document.getElementById('qrTipeOrder') || {}).value || '';
+  if(tipeOrder !== 'dine' && tipeOrder !== 'takeaway'){
+    tutupQrCart();
+    gantiTipeOrder();
+    tampilToastMenu('info', 'Pilih Makan di Tempat atau Bungkus dulu.');
+    return;
+  }
   let mejaKirim = MEJA || ((document.getElementById('qrSelectMeja') || {}).value || '');
   if(!mejaKirim){ if(msgEl) msgEl.innerText = TT('pilih_meja_dulu','Pilih meja dulu!'); return; }
-  MEJA = mejaKirim;
+  simpanSessionMeja(mejaKirim);
   let namaPemesan = ((document.getElementById('qrNamaPemesan') || {}).value || '').trim();
   if(!namaPemesan){ if(msgEl) msgEl.innerText = TT('nama_pemesan_lbl','Isi nama pemesan dulu.'); return; }
-  localStorage.setItem('km_qr_nama_' + KODE, namaPemesan);
-  let lastSend = parseInt(localStorage.getItem('km_qr_last_send_' + KODE) || '0', 10);
+  simpanSessionNama(namaPemesan);
+  try{ localStorage.setItem('km_qr_nama_' + KODE, namaPemesan); }catch(_){}
+  let lastSend = 0;
+  try{ lastSend = parseInt(sessionStorage.getItem(keySessionLastSend()) || '0', 10); }catch(_){}
   let diffSec = Math.ceil((15000 - (Date.now() - lastSend)) / 1000);
   if(diffSec > 0){ if(msgEl) msgEl.innerText = diffSec + 's...'; return; }
 
-  let tipeOrder = (document.getElementById('qrTipeOrder') || {}).value || 'dine';
   let caraAAktifAwal = Boolean(_caraAStatus && _caraAStatus.cara_a_aktif);
   let selectedPayVal = String((document.getElementById('qrBayarMetode') || {}).value || '');
   let selectedBankCode = String((document.getElementById('qrBankSelect') || {}).value || '').trim().toLowerCase();
@@ -1260,6 +1865,13 @@ async function kirimQrOrder(){
   if(btn){ btn.disabled = true; btn.innerText = TT('mengirim','Mengirim...'); }
   if(msgEl) msgEl.innerText = '';
   let itemNamaGagal = '';
+  let qrHpRaw = (_loyaltyPublicStatus && _loyaltyPublicStatus.aktif)
+    ? String((document.getElementById('qrNoHp') || {}).value || '').replace(/\D+/g, '').slice(0, 16)
+    : '';
+  if(qrHpRaw.length >= 7){
+    simpanSessionHp(qrHpRaw);
+    try{ localStorage.setItem('km_qr_hp_' + KODE, qrHpRaw); }catch(_){}
+  }
   try{
     let preItems = [];
     for(let item of qrCart){
@@ -1274,113 +1886,130 @@ async function kirimQrOrder(){
     await apiKatalog('/api/order/cek-stok', { items: preItems });
 
     let makeQrRowId = () => ('km' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10)).replace(/[^a-zA-Z0-9]/g, '').slice(0, 32);
-    let batchGrupId = (qrCart.find(it => it._grupId) || {})._grupId || (typeof window.buatNotaGrupId === 'function' ? window.buatNotaGrupId() : ('N-' + Date.now().toString(36).toUpperCase() + '-' + Math.random().toString(36).slice(2, 6).toUpperCase()));
-    qrCart.forEach(it => { if(!it._rowId) it._rowId = makeQrRowId(); if(!it._grupId) it._grupId = batchGrupId; });
-    simpanQrCart();
-    let batchOrderIds = [];
-    let activeMejaToken = bacaMejaSessToken();
-    for(let itemIdx = 0; itemIdx < qrCart.length; itemIdx++){
-      let item = qrCart[itemIdx];
-      itemNamaGagal = item.nama || '';
+    let batchMeta = ensureBatchRetryMeta();
+    let batchGrupId = batchMeta.grupId;
+    qrCart.forEach(it => {
+      if(!it._rowId || !_kirimGagalPerluUlang) it._rowId = makeQrRowId();
+      it._grupId = batchGrupId;
+    });
+    simpanQrCart(true);
+
+    let batchItems = qrCart.map((item) => {
       let m = menus.find(x => item.menuId ? x.id === item.menuId : x.n === item.nama) || menus.find(x => x.n === item.nama);
       let menuId = item.menuId || (m ? m.id : '');
-      if(!menuId){
-        throw new Error(TT('menu_tidak_ditemukan_prefix','Menu') + ' "' + item.nama + '" ' + TT('menu_tidak_ditemukan_suffix','tidak ditemukan. Hapus dari keranjang dan pilih ulang.'));
-      }
-      let totalItem = Math.round(item.harga * item.qty * 100) / 100;
-      let qrHpRaw = (_loyaltyPublicStatus && _loyaltyPublicStatus.aktif)
-        ? String((document.getElementById('qrNoHp') || {}).value || '').replace(/\D+/g, '').slice(0, 16)
-        : '';
-      if(qrHpRaw.length >= 7){ try{ localStorage.setItem('km_qr_hp_' + KODE, qrHpRaw); }catch(_){} }
-      let metaObj = { c: item.catatan || '', v: item.varian || '', tip: tipeOrder, src: 'qr', pay: metodeKlaim, g: item._grupId || batchGrupId };
-      if(qrHpRaw.length >= 7) metaObj.hp = qrHpRaw;
-      let metaStr = typeof window.buildOrderMeta === 'function' ? window.buildOrderMeta(metaObj) : '';
-      let payload = {
-        kedai: KODE,
-        meja: mejaKirim,
-        menu: item.nama,
+      return {
+        rowId: item._rowId,
         menu_id: menuId,
         qty: item.qty,
-        status: 'tunggu',
-        harga: String(item.harga),
-        total: String(totalItem),
-        harga_asli: Math.round((Number(item.hAsli || item.harga) || 0) * 100) / 100,
-        diskon: Math.round(Number(item.diskon) || 0),
-        pelayan: 'QR: ' + namaPemesan.slice(0, 30),
-        kasir: '',
-        bayar: ''
+        varian: item.varian || '',
+        catatan: item.catatan || '',
       };
-      let noItemsCol = false;
-      try{ noItemsCol = sessionStorage.getItem('km_no_items_col_' + KODE) === '1'; }catch(_){}
-      if(metaStr && !noItemsCol) payload.items = metaStr;
-      let reqBody = { rowId: item._rowId, data: payload };
-      let reqHdrs = {};
-      if(activeMejaToken){
-        reqBody.meja_session_token = activeMejaToken;
-        reqHdrs['x-meja-token'] = activeMejaToken;
-      }
-      let createdRes = await apiKatalog('/api/order/create', reqBody, reqHdrs);
-      if(createdRes && createdRes.meja_session_token){
-        activeMejaToken = String(createdRes.meja_session_token).trim();
-        simpanMejaSessToken(activeMejaToken);
-      }
-      let createdId = (createdRes && createdRes.row && (createdRes.row.id || createdRes.row.$id)) || item._rowId;
-      tambahPesananAktifId(createdId);
-      batchOrderIds.push(createdId);
+    });
+    if(batchItems.length === 1) itemNamaGagal = qrCart[0].nama || '';
+
+    let activeMejaToken = bacaMejaSessToken();
+    let reqBody = {
+      rowId: batchMeta.rowId,
+      meja: mejaKirim,
+      tip: tipeOrder,
+      nama_pemesan: namaPemesan,
+      pelayan: 'QR: ' + namaPemesan.slice(0, 30),
+      bayar_label: metodeKlaim,
+      items: batchItems,
+    };
+    if(qrHpRaw.length >= 7) reqBody.hp = qrHpRaw;
+    let reqHdrs = {};
+    if(activeMejaToken){
+      reqBody.meja_session_token = activeMejaToken;
+      reqHdrs['x-meja-token'] = activeMejaToken;
     }
-    localStorage.setItem('km_qr_last_send_' + KODE, String(Date.now()));
+
+    let createdRes = await apiKatalog('/api/order/create-batch', reqBody, reqHdrs);
+    if(createdRes && createdRes.meja_session_token){
+      activeMejaToken = String(createdRes.meja_session_token).trim();
+      simpanMejaSessToken(activeMejaToken);
+    }
+    let createdIds = (createdRes && Array.isArray(createdRes.orderIds) && createdRes.orderIds.length)
+      ? createdRes.orderIds.map(x => String(x || '').trim()).filter(Boolean)
+      : ((createdRes && Array.isArray(createdRes.rows))
+        ? createdRes.rows.map(r => String((r && (r.id || r.$id)) || '').trim()).filter(Boolean)
+        : []);
+    createdIds.forEach(id => tambahPesananAktifId(id));
+    let serverNoAntrian = String((createdRes && createdRes.no_antrian) || '').trim();
+    if(!serverNoAntrian && createdRes && Array.isArray(createdRes.rows)){
+      for(let r of createdRes.rows){
+        let rn = String((r && r.no_antrian) || '').trim();
+        if(rn){ serverNoAntrian = rn; break; }
+      }
+    }
+    let serverGrup = String((createdRes && createdRes.grup) || batchGrupId || '').trim();
+    let serverTip = (createdRes && (createdRes.tip === 'takeaway' || createdRes.tip === 'dine')) ? createdRes.tip : tipeOrder;
+    _lastOrderIdsBatch = createdIds.slice();
+    _lastOrderGrup = serverGrup;
+    _lastOrderTip = serverTip;
+
+    try{ sessionStorage.setItem(keySessionLastSend(), String(Date.now())); }catch(_){}
+    _lastCartSnapshot = qrCart.map(x => ({ ...x }));
+    _kirimGagalPerluUlang = false;
+    resetBatchRetryMeta();
     qrCart = [];
-    simpanQrCart();
+    simpanQrCart(true);
     updateQrCartBar();
     tutupQrCart();
     await cekStatusPesananSaya();
     mulaiPollingStatus();
-    let caraAAktif = await cekStatusCaraAPublic();
+    let caraAAktif = Boolean((createdRes && createdRes.cara_a_aktif) || await cekStatusCaraAPublic());
     let wantsOnline = caraAAktif && selectedPayVal !== 'cash';
-    if(wantsOnline && batchOrderIds.length && bacaMejaSessToken()){
+    if(wantsOnline && createdIds.length && bacaMejaSessToken()){
       let payMethod = (selectedPayVal === 'va' || selectedPayVal === 'fpx' || selectedPayVal === 'qr') ? selectedPayVal : 'qr';
-      await mulaiBayarCaraA(batchOrderIds, payMethod, (payMethod === 'va' || payMethod === 'fpx') ? selectedBankCode : '');
+      await mulaiBayarCaraA(createdIds, payMethod, (payMethod === 'va' || payMethod === 'fpx') ? selectedBankCode : '');
     }else{
-      tampilToastMenu('success', TT('pesan_qr_terkirim','Pesanan terkirim! Silakan tunggu pelayan mengonfirmasi pesanan Anda.'));
+      _lastCartSnapshot = [];
+      tampilModalNomorAntrian('kasir', serverNoAntrian, serverGrup, serverTip);
     }
   }catch(e){
+    _kirimGagalPerluUlang = true;
     let perluRefreshMenu = false;
     if(e && e.insufficientStock && Array.isArray(e.kurang) && e.kurang.length){
       perluRefreshMenu = true;
-      let habisNames = [];
-      let kurangNames = [];
+      let habisParts = [];
+      let kurangParts = [];
       e.kurang.forEach(k => {
         if(!k) return;
         let nm = String(k.nama || k.menu_id || 'Menu');
+        let isHabis = Boolean(k.habis || k.alasan === 'habis' || (typeof k.tersedia === 'number' && k.tersedia <= 0));
         let sisa = Math.max(0, Math.floor(Number(k.tersedia) || 0));
-        if(k.habis || sisa <= 0) habisNames.push(nm);
-        else kurangNames.push(nm + ' (' + TT('tersedia','tersedia') + ' ' + sisa + ')');
+        if(isHabis) habisParts.push(nm + ' stok habis');
+        else if(typeof k.tersedia === 'number') kurangParts.push(nm + ' stok tidak cukup (' + TT('tersedia','tersedia') + ' ' + sisa + ')');
+        else kurangParts.push(nm + ' stok tidak cukup');
       });
-      let parts = [];
-      if(habisNames.length) parts.push(TT('stok_habis_list_prefix','Menu berikut sudah habis') + ': ' + habisNames.join(', '));
-      if(kurangNames.length) parts.push(TT('stok_kurang_list_prefix','Stok tidak mencukupi') + ': ' + kurangNames.join(', '));
-      if(msgEl) msgEl.innerText = TT('maaf_prefix','Maaf,') + ' ' + parts.join('. ') + '. ' + TT('keranjang_tetap_simpan','Keranjang Anda tetap tersimpan.');
+      let allParts = habisParts.concat(kurangParts);
+      if(msgEl) msgEl.innerText = allParts.join(', ') + '. Item lain tetap di keranjang.';
       tampilAdjustQr(e.kurang);
     }else if(e && (e.markedSoldOut || e.insufficientStock)){
       perluRefreshMenu = true;
       let sisaInfo = (e.data && typeof e.data.tersedia === 'number' && e.data.tersedia > 0) ? (' (' + TT('tersedia','tersedia') + ' ' + Math.floor(e.data.tersedia) + ')') : '';
-      let nm = itemNamaGagal ? ('"' + itemNamaGagal + '"') : TT('menu_ini_label','menu ini');
+      let nm = itemNamaGagal || TT('menu_ini_label','Menu ini');
       if(msgEl) msgEl.innerText = e.markedSoldOut
-        ? (TT('maaf_prefix','Maaf,') + ' ' + nm + ' ' + TT('sudah_habis_label','sudah habis') + '. ' + TT('keranjang_tetap_simpan','Keranjang Anda tetap tersimpan.'))
-        : (TT('maaf_prefix','Maaf,') + ' ' + TT('stok_label','stok') + ' ' + nm + ' ' + TT('tidak_mencukupi_label','tidak mencukupi') + sisaInfo + '. ' + TT('keranjang_tetap_simpan','Keranjang Anda tetap tersimpan.'));
+        ? (nm + ' stok habis. Item lain tetap di keranjang.')
+        : (nm + ' stok tidak cukup' + sisaInfo + '. Item lain tetap di keranjang.');
     }else{
       let rawErr = String((e && e.message) || '');
       let isNet = (typeof navigator !== 'undefined' && !navigator.onLine) || /failed to fetch|networkerror|load failed|timeout|abort|http 5\d\d/i.test(rawErr) || (e && Number(e.status) >= 500);
-      if(msgEl) msgEl.innerText = isNet || !rawErr
-        ? TT('err_jaringan_pelanggan', 'Maaf, pesanan belum terkirim karena gangguan jaringan. Keranjang Anda tetap aman, silakan coba lagi.')
-        : (TT('gagal','Gagal') + ': ' + rawErr);
+      let netMsg = TT('err_jaringan_pelanggan', 'Order gagal dikirim, cek WiFi, klik Kirim Ulang');
+      if(msgEl) msgEl.innerText = (isNet || !rawErr)
+        ? (/kirim ulang|wifi/i.test(netMsg) ? netMsg : ('Order gagal dikirim, cek WiFi, klik Kirim Ulang. ' + netMsg))
+        : ('Order gagal dikirim, cek WiFi, klik Kirim Ulang. (' + rawErr + ')');
     }
     if(perluRefreshMenu){
       try{ await loadAll('menus'); }catch(_){}
     }
   }finally{
     _kirimQrLock = false;
-    if(btn){ btn.disabled = false; btn.innerText = TT('kirim_ke_pelayan','Kirim ke Pelayan'); }
+    if(btn){
+      btn.disabled = false;
+      updateTombolKirimQrLabel();
+    }
   }
 }
 
@@ -1432,18 +2061,55 @@ function labelStatus(s){
   if(s==='antar') return '<span class="tag antar">🚀 '+TT('diantar','Diantar')+'</span>';
   return esc(s);
 }
+function grupKeyOrder(o){
+  let g = String((o && o.grup) || '').trim();
+  if(g) return 'G:' + g;
+  let noA = String((o && o.no_antrian) || '').trim();
+  if(noA) return 'N:' + noA;
+  return 'I:' + String((o && o.id) || '');
+}
 function renderPesanan(){
   let box=document.getElementById('pesananBox');
   if(!MEJA){ box.style.display='none'; return; }
-  let list=orders.filter(o=>o.meja===MEJA&&o.status!=='selesai'&&o.status!=='batal');
+  let idSet = new Set(_pesananAktifIds);
+  let list=orders.filter(o=>idSet.has(o.id)&&o.status!=='selesai'&&o.status!=='batal');
   if(!list.length){ box.style.display='none'; return; }
   box.style.display='block';
-  document.getElementById('judulPesanan').innerText=TT('pesanan_meja_saya','Pesanan')+' ('+MEJA+')';
+  let groups = [];
+  let groupMap = new Map();
+  list.forEach(o => {
+    let gk = grupKeyOrder(o);
+    let grp = groupMap.get(gk);
+    if(!grp){
+      grp = { key: gk, grup: String(o.grup || '').trim(), no_antrian: '', tip: o.tipe || 'dine', items: [], subtotal: 0 };
+      groupMap.set(gk, grp);
+      groups.push(grp);
+    }
+    if(!grp.no_antrian && o.no_antrian) grp.no_antrian = String(o.no_antrian).trim();
+    if(o.tipe === 'takeaway') grp.tip = 'takeaway';
+    let m=menus.find(x=>x.n===o.menu);
+    let h=o.harga>0?o.harga:(m?hargaAkhir(m):0);
+    let t=h*(o.qty||1);
+    grp.subtotal += t;
+    grp.items.push({ o, t });
+  });
+  let noList = groups.map(g => g.no_antrian).filter(Boolean);
+  let judulSuffix = groups.length > 1
+    ? (' · ' + groups.length + ' nomor')
+    : (noList.length ? (' · ' + noList[0]) : '');
+  document.getElementById('judulPesanan').innerText=TT('pesanan_meja_saya','Pesanan Saya')+' ('+MEJA+')' + judulSuffix;
   let sub=0;
   let allTakeaway = list.length > 0 && list.every(o => o.tipe === 'takeaway');
-  document.getElementById('listPesanan').innerHTML=list.map(o=>{
-    let m=menus.find(x=>x.n===o.menu); let h=o.harga>0?o.harga:(m?hargaAkhir(m):0); let t=h*(o.qty||1); sub+=t;
-    return '<div class="item-pesan"><div><b>'+esc(o.menu)+' <span class="num">x'+o.qty+'</span></b>'+(o.varian?' <span class="tag varian">'+esc(o.varian)+'</span>':'')+(o.tipe==='takeaway'?' <span class="tag takeaway">🥡 '+TT('takeaway','Bungkus')+'</span>':'')+(o.catatan?'<br><span class="note-badge">📝 '+esc(o.catatan)+'</span>':'')+'</div><span class="num" style="text-align:right">'+FM(t)+' '+labelStatus(o.status)+'</span></div>';
+  document.getElementById('listPesanan').innerHTML = groups.map((grp, gi) => {
+    sub += grp.subtotal;
+    let isTake = grp.tip === 'takeaway' || /^T-/i.test(grp.no_antrian);
+    let headerLabel = grp.no_antrian
+      ? ('Nomor ' + esc(grp.no_antrian))
+      : (grp.grup ? ('Order #' + esc(grp.grup)) : ('Order ' + (gi + 1)));
+    let itemsHtml = grp.items.map(({ o, t }) => (
+      '<div class="item-pesan"><div><b>'+esc(o.menu)+' <span class="num">x'+o.qty+'</span></b>'+(o.varian?' <span class="tag varian">'+esc(o.varian)+'</span>':'')+(o.tipe==='takeaway'?' <span class="tag takeaway">🥡 '+TT('takeaway','Bungkus')+'</span>':'')+(o.catatan?'<br><span class="note-badge">📝 '+esc(o.catatan)+'</span>':'')+'</div><span class="num" style="text-align:right">'+FM(t)+' '+labelStatus(o.status)+'</span></div>'
+    )).join('');
+    return '<div class="order-group-card" data-order-group="'+esc(grp.no_antrian || grp.grup || String(gi + 1))+'"><div class="order-group-head"><span class="order-group-num'+(isTake?' is-takeaway':'')+'">'+headerLabel+'</span><span class="num">'+FM(grp.subtotal)+'</span></div>'+itemsHtml+'</div>';
   }).join('');
   let _pjkFbM = (typeof window.getNegaraConfig === 'function' && window.getNegaraConfig()?.pajak_label) || 'Pajak';
   let tx = typeof window.hitungPajakDanService === 'function' ? window.hitungPajakDanService(sub, null, allTakeaway ? 'takeaway' : 'dine') : { servicePersen:0, serviceNilai:0, pajakPersen:0, pajakLabel:_pjkFbM, pajakNilai:0, termasukPajak:false, totalAkhir:sub };
@@ -1461,7 +2127,7 @@ function renderPesanan(){
   if(stRingkasEl){
     let totalQty = list.reduce((a, o) => a + (Number(o.qty) || 1), 0);
     let adaTunggu = list.some(o => o.status === 'tunggu');
-    stRingkasEl.innerText = totalQty + ' item' + (adaTunggu ? ' · ⏳' : '');
+    stRingkasEl.innerText = (groups.length > 1 ? (groups.length + ' order · ') : '') + totalQty + ' item' + (adaTunggu ? ' · ⏳' : '');
   }
   let resumeWrap = document.getElementById('caraAResumeWrap');
   if(resumeWrap){
@@ -1508,7 +2174,7 @@ async function getAll(c){
 }
 function mapStatusOrderKatalog(x){
   let meta = typeof window.parseOrderMeta === 'function' ? window.parseOrderMeta(x.items) : {};
-  return { id:x.$id||x.id, meja:x.meja, menu:x.menu, menu_id:x.menu_id||'', qty:Math.max(1,toAngka(x.qty)||1), status:String(x.status||'').toLowerCase(), harga:toAngka(x.harga), catatan:meta.c||'', varian:meta.v||'', tipe:meta.tip||'dine', grup:meta.g||'' };
+  return { id:x.$id||x.id, meja:x.meja, menu:x.menu, menu_id:x.menu_id||'', qty:Math.max(1,toAngka(x.qty)||1), status:String(x.status||'').toLowerCase(), no_antrian:String(x.no_antrian||'').trim(), harga:toAngka(x.harga), catatan:meta.c||'', varian:meta.v||'', tipe:meta.tip||'dine', grup:meta.g||'' };
 }
 function isMenuHabis(m){ return !!(m && (m.habis || m.tersedia === false || Number(m.ditandai_habis) === 1)); }
 function toAngka(v){ if(typeof window!=='undefined'&&typeof window.parseUangInput==='function') return window.parseUangInput(v, typeof KODE!=='undefined'?KODE:''); if(v==null||v==='') return 0; let n=parseFloat(String(v).replace(/[^0-9.-]/g,'')); return isNaN(n)?0:n; }
@@ -1554,6 +2220,21 @@ async function cekStatusPesananSaya(){
     if(!r.has_active || !stillActiveIds.length){
       orders = [];
       hentiPollingStatus();
+    }
+    if(_antrianModalOpen && !_antrianModalNo){
+      let targetBatchSet = new Set(_lastOrderIdsBatch || []);
+      let foundNo = '';
+      for(let i = 0; i < mapped.length; i++){
+        if(mapped[i] && mapped[i].no_antrian && (!targetBatchSet.size || targetBatchSet.has(mapped[i].id))){
+          foundNo = mapped[i].no_antrian;
+          break;
+        }
+      }
+      if(foundNo){
+        _antrianModalNo = foundNo;
+        renderModalNomorAntrian();
+        hentiPollingModalAntrian();
+      }
     }
     renderPesanan();
     return stillActiveIds.length > 0;
@@ -1670,6 +2351,7 @@ function stopPush(){
   hentiPollingMenu();
   hentiPollingStatus();
   hentiPollingCaraA();
+  hentiPollingModalAntrian();
 }
 function mulaiPollingMenu(){
   if(_pollTimerMenu || !isTabVisible()) return;
@@ -1699,6 +2381,9 @@ function onVisibilityChangeKatalog(){
   if(_dynModalOpen && _dynCurrentRef && !_dynFinished){
     cekStatusCaraASekali();
     mulaiPollingCaraA();
+  }
+  if(_antrianModalOpen && !_antrianModalNo){
+    mulaiPollingModalAntrian();
   }
 }
 function startPush(){
@@ -1815,6 +2500,12 @@ window.kmSaatBahasaSiap(async function(){
   terapkanModeCaraAMenu();
   terapkanModeLoyaltyMenu();
   terapkanPengaturanKeDom();
+  if(Array.isArray(qrCart) && qrCart.length > 0){
+    _tipeOrderDipilih = bacaTipeOrderTersimpan();
+  }else{
+    _tipeOrderDipilih = '';
+  }
+  syncTipeOrderUI();
   sembunyiSkeletonMenu();
   document.getElementById('isiMenu').style.display='block';
   renderMenu(); renderPesanan();
@@ -1829,11 +2520,11 @@ window.kmSaatBahasaSiap(async function(){
         bukaModalCaraA();
         let retSt = String(chk.status || '').toLowerCase();
         if(retSt === 'paid' || retSt === 'lunas'){
-          tampilHasilCaraA('paid', TT('pembayaran_diterima_judul','Pembayaran diterima, pesanan masuk dapur'), TT('pembayaran_diterima_desc','Terima kasih! Pesanan Anda sedang diproses.'), TT('lihat_pesanan','Lihat Pesanan'), 'close');
+          tampilHasilCaraA('paid', TT('pembayaran_diterima_judul','Pembayaran diterima, pesanan masuk dapur'), TT('pembayaran_diterima_desc','Terima kasih! Pesanan Anda sedang diproses.'), TT('lihat_pesanan','Lihat Pesanan'), 'close', String(chk.no_antrian || '').trim());
         }else if(retSt === 'expired' || retSt === 'kedaluwarsa'){
-          tampilHasilCaraA('expired', TT('waktu_bayar_habis_judul','Waktu bayar habis, pesanan dibatalkan'), TT('waktu_bayar_habis_desc','Silakan buat pesanan baru jika masih ingin memesan.'), TT('pesan_lagi','Pesan Lagi'), 'reorder');
+          tampilHasilCaraA('expired', TT('waktu_bayar_habis_judul','Waktu bayar habis, pesanan dibatalkan'), TT('waktu_bayar_habis_desc','Waktu bayar habis. Keranjang Anda tetap tersimpan, silakan kirim ulang.'), TT('pesan_lagi','Pesan Lagi'), 'reorder');
         }else if(retSt === 'failed' || retSt === 'gagal'){
-          tampilHasilCaraA('failed', TT('bayar_gagal_judul','Pembayaran gagal'), TT('bayar_gagal_desc','Silakan pesan ulang atau bayar langsung di kasir.'), TT('pesan_lagi','Pesan Lagi'), 'reorder');
+          tampilHasilCaraA('failed', TT('bayar_gagal_judul','Pembayaran gagal'), TT('bayar_gagal_desc','Pembayaran gagal. Keranjang Anda tetap tersimpan, silakan coba lagi atau bayar di kasir.'), TT('pesan_lagi','Pesan Lagi'), 'reorder');
         }else if(retSt === 'pending' || retSt === 'menunggu'){
           let retFlow = chk.flow || (chk.va_number ? 'va' : (chk.payment_method === 'fpx' ? 'fpx' : (chk.qr_string ? 'qris' : 'checkout_url')));
           renderQrOrCheckoutCaraA({ ...chk, flow: retFlow });
@@ -1845,6 +2536,10 @@ window.kmSaatBahasaSiap(async function(){
 if(typeof document !== 'undefined' && typeof document.addEventListener === 'function'){
   document.addEventListener('keydown', function(e){
     if(e && e.key === 'Escape'){
+      const mGanti = document.getElementById('modalGantiMeja');
+      if(mGanti && mGanti.classList && mGanti.classList.contains('open')){ tutupModalGantiMeja(); return; }
+      const mAntri = document.getElementById('modalNomorAntrian');
+      if(mAntri && mAntri.classList && mAntri.classList.contains('open')){ return; }
       const mBayar = document.getElementById('modalBayarCaraA');
       if(mBayar && mBayar.classList && mBayar.classList.contains('open')){ tutupModalCaraA(); return; }
       const mCart = document.getElementById('modalQrCart');
@@ -1855,6 +2550,7 @@ if(typeof document !== 'undefined' && typeof document.addEventListener === 'func
   });
 }
 window.__kmPageBusy = function(){
+  if(_antrianModalOpen || _dynModalOpen) return { busy: true, reason: 'modal_bayar_atau_antrian_aktif' };
   if(Array.isArray(qrCart) && qrCart.length > 0) return { busy: true, reason: 'keranjang_menu_berisi' };
   return { busy: false };
 };
