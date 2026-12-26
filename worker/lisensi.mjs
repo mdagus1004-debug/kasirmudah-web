@@ -306,10 +306,7 @@ function computeActiveAddons(lis, addonSettingsObj = {}, tz = DEFAULT_SHOP_TIMEZ
     isLicenseSetupServer(lis) || (expStr && expStr < today)
   );
   const normNegara = String(negaraOpt || (lis && lis.negara) || '').trim().toUpperCase();
-  const katalogAktif = !isTrialInactive && Boolean(
-    isKatalogEnabled(lis) ||
-    lis && (lis.katalog === 1 || lis.katalog === '1' || lis.katalog === true)
-  );
+  const katalogAktif = !isTrialInactive && Boolean(isKatalogEnabled(lis));
   const growAktif = isFeatureAddonEnabled(lis, aSet, 'grow', tz, tier !== 'RM 99', normNegara);
   const laporanAktif = isLaporanEnabled(lis, aSet, tz);
   const myinvoisAktif = isMyInvoisEnabled(lis, aSet, tz, normNegara);
@@ -510,6 +507,7 @@ function isFeatureAddonEnabled(lis, addonSettingsObj = {}, jenis = '', tz = DEFA
   const tier = normalizeTier(lis.tier, lis.kode_warung);
   if (tier === 'RM 99' || tier === 'TRIAL') return true;
   if (tier === 'RM 59' && (j === 'laporan' || j === 'myinvois' || j === 'efaktur')) return true;
+  if (j === 'grow' && tier === 'RM 29') return false;
   const aSet = (addonSettingsObj && typeof addonSettingsObj === 'object') ? addonSettingsObj : {};
   if (!aSet[j]) return false;
   const expMap = parseAddonExpiresMap(lis.addon_expires_json);
@@ -667,13 +665,26 @@ async function requireAddonFeature(env, kode, jenis, labelOpt = '', tz = DEFAULT
     layar_status: 'Layar Status Pesanan',
   };
   const label = labelOpt || labelMap[j] || j;
+  const buildErrMsg = (withDuration) => {
+    const dur = withDuration ? ' (30 hari)' : '';
+    if (PAID_ONLY_FEATURE_ADDONS.has(j)) {
+      return `Fitur ${label} memerlukan add-on ${label} aktif${dur}.`;
+    }
+    if (PRO_PAID_ONLY_ADDONS.has(j)) {
+      return `Fitur ${label} memerlukan paket Pro dengan add-on ${label} aktif${dur}.`;
+    }
+    if (j === 'grow' || j === 'katalog') {
+      return `Fitur ${label} memerlukan paket Pro atau paket Business dengan add-on ${label} aktif${dur}.`;
+    }
+    return `Fitur ${label} memerlukan add-on ${label} aktif${dur} atau paket Pro.`;
+  };
   if (!env || !env.DB || !cleanKode) {
     return {
       ok: false,
       status: 403,
       code: 'addon_diperlukan',
       addon: j,
-      error: `Fitur ${label} memerlukan add-on ${label} aktif atau paket Pro.`,
+      error: buildErrMsg(false),
     };
   }
   const [lis, addonSet, negaraInfo] = await Promise.all([
@@ -690,7 +701,7 @@ async function requireAddonFeature(env, kode, jenis, labelOpt = '', tz = DEFAULT
     status: 403,
     code: 'addon_diperlukan',
     addon: j,
-    error: `Fitur ${label} memerlukan add-on ${label} aktif (30 hari) atau paket Pro.`,
+    error: buildErrMsg(true),
   };
 }
 

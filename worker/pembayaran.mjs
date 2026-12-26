@@ -634,6 +634,14 @@ async function approvePerpanjangOrder(env, { reqId, kode = '', oleh = 'Admin', m
   for (const [kExp, vExp] of Object.entries(prevExpMap)) {
     if (vExp && vExp >= todayStr) keptExpMap[kExp] = vExp;
   }
+  // Bersihkan sisa tanggal kedaluwarsa add-on yang tidak berlaku pada paket tujuan.
+  if (resolvedTier !== 'RM 99') {
+    delete keptExpMap.kiosk;
+  }
+  if (resolvedTier === 'RM 29') {
+    delete keptExpMap.grow;
+    delete keptExpMap.katalog;
+  }
   const nextAddonExpiresJson = Object.keys(keptExpMap).length > 0 ? JSON.stringify(keptExpMap) : '';
 
   const activeAddonRows = await d1All(
@@ -681,7 +689,11 @@ async function approvePerpanjangOrder(env, { reqId, kode = '', oleh = 'Admin', m
     kuotaDitambahkan[col] = Math.max(0, totalNew - curCol);
   }
   const prevKatalog = Number(lis.katalog) ? 1 : 0;
-  const keepKatalogActive = Boolean(keptExpMap.katalog && (hasActiveKatalogRow || prevKatalog === 1));
+  const keepKatalogActive = Boolean(
+    (resolvedTier === 'RM 59' || resolvedTier === 'RM 99') &&
+    keptExpMap.katalog &&
+    (hasActiveKatalogRow || prevKatalog === 1)
+  );
   const nextKatalog = (tQuota.katalog || keepKatalogActive) ? 1 : 0;
 
   // Klaim atomik: hanya satu jalur (AI / web admin / Telegram) yang boleh mengubah status.
@@ -720,8 +732,9 @@ async function approvePerpanjangOrder(env, { reqId, kode = '', oleh = 'Admin', m
       let changedAddon = false;
       for (const kAddon of SETTINGS_FEATURE_ADDONS) {
         if (!Object.prototype.hasOwnProperty.call(curAddonObj, kAddon)) continue;
-        const stillValid = Boolean(keptExpMap[kAddon] && keptExpMap[kAddon] >= todayStr);
         const isPaidOnly = PAID_ONLY_FEATURE_ADDONS.has(kAddon);
+        const blockedByNewTier = (kAddon === 'grow' && resolvedTier === 'RM 29');
+        const stillValid = !blockedByNewTier && Boolean(keptExpMap[kAddon] && keptExpMap[kAddon] >= todayStr);
         const includedByNewTier = !isPaidOnly && (resolvedTier === 'RM 99' || resolvedTier === 'TRIAL');
         if (!stillValid && !includedByNewTier) {
           delete curAddonObj[kAddon];
