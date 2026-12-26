@@ -6,7 +6,7 @@ import { getShopNegara, getShopTimezone } from './toko.mjs';
 const MAX_KIOSK_QUOTA = 10;
 
 const TIER_QUOTAS = {
-  'TRIAL': { tier: 'TRIAL', harga_bulanan: 0, harga_tahunan: 0, max_kasir: 5, max_pelayan: 10, max_dapur: 5, max_staf_dapur: 5, max_meja: 999999, max_menu: 999999, max_kiosk: 0, katalog: 1 },
+  'TRIAL': { tier: 'TRIAL', harga_bulanan: 0, harga_tahunan: 0, max_kasir: 1, max_pelayan: 7, max_dapur: 4, max_staf_dapur: 4, max_meja: 60, max_menu: 999999, max_kiosk: 0, katalog: 1 },
   'RM 29': { tier: 'RM 29', harga_bulanan: 29, harga_tahunan: 290, max_kasir: 1, max_pelayan: 1, max_dapur: 2, max_staf_dapur: 2, max_meja: 15, max_menu: 100, max_kiosk: 0, katalog: 0 },
   'RM 59': { tier: 'RM 59', harga_bulanan: 59, harga_tahunan: 590, max_kasir: 1, max_pelayan: 3, max_dapur: 3, max_staf_dapur: 3, max_meja: 30, max_menu: 300, max_kiosk: 0, katalog: 0 },
   'RM 99': { tier: 'RM 99', harga_bulanan: 99, harga_tahunan: 990, max_kasir: 1, max_pelayan: 7, max_dapur: 4, max_staf_dapur: 4, max_meja: 60, max_menu: 999999, max_kiosk: 0, katalog: 1 },
@@ -306,7 +306,7 @@ function computeActiveAddons(lis, addonSettingsObj = {}, tz = DEFAULT_SHOP_TIMEZ
     isLicenseSetupServer(lis) || (expStr && expStr < today)
   );
   const normNegara = String(negaraOpt || (lis && lis.negara) || '').trim().toUpperCase();
-  const katalogAktif = !isTrialInactive && Boolean(isKatalogEnabled(lis));
+  const katalogAktif = !isTrialInactive && Boolean(isKatalogEnabled(lis, tz));
   const growAktif = isFeatureAddonEnabled(lis, aSet, 'grow', tz, tier !== 'RM 99', normNegara);
   const laporanAktif = isLaporanEnabled(lis, aSet, tz);
   const myinvoisAktif = isMyInvoisEnabled(lis, aSet, tz, normNegara);
@@ -470,11 +470,15 @@ function sanitizeLicense(lis) {
   return copy;
 }
 
-function isKatalogEnabled(lis) {
+function isKatalogEnabled(lis, tz = DEFAULT_SHOP_TIMEZONE) {
   if (!lis) return false;
   const hasExplicitTier = Boolean(lis.tier && String(lis.tier).trim());
   const tier = normalizeTier(lis.tier, lis.kode_warung);
-  if (tier === 'RM 99' || tier === 'TRIAL') return true;
+  if (tier === 'TRIAL') {
+    const normLis = (lis.aktif === 1 || lis.aktif === '1') ? { ...lis, aktif: true } : lis;
+    return isLicenseActiveServer(normLis, tz) && !isLicenseSetupServer(normLis);
+  }
+  if (tier === 'RM 99') return true;
   if (hasExplicitTier && tier === 'RM 29') return false;
   const v = lis.katalog ?? lis.fitur_katalog ?? lis.addon_katalog ?? lis.katalog_aktif;
   return (v === 1 || v === '1' || v === true || v === 'aktif');

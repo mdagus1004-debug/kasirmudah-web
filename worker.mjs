@@ -2362,7 +2362,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const stmts = [
           env.DB.prepare(
             'INSERT INTO licenses (id, kode_warung, nama_warung, email_pembeli, pin_bos, aktif, sampai_tanggal, tier, periode, paket, max_kasir, max_pelayan, max_dapur, max_staf_dapur, max_meja, max_menu, katalog, status, induk_kode, negara, mata_uang, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-          ).bind(rid, kodeFinal, namaWarung, email, pinBosHash, 1, sampaiTanggal, 'TRIAL', 'bulanan', '', 5, 10, 5, 5, 999999, 999999, 1, 'aktif', '', negaraFinal, mataUangSignup, now, now),
+          ).bind(rid, kodeFinal, namaWarung, email, pinBosHash, 1, sampaiTanggal, 'TRIAL', 'bulanan', '', 1, 7, 4, 4, 60, 999999, 1, 'aktif', '', negaraFinal, mataUangSignup, now, now),
           ...buildNewShopSettingsInsertStmts(env, kodeFinal, negaraFinal, {}, now),
         ];
         await env.DB.batch(stmts);
