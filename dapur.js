@@ -324,7 +324,7 @@ function mapOrderRowDapur(x){
   let id = x.$id || x.id || '';
   let created = x.$createdAt || x.created_at || x.created || '';
   let updatedAt = x.$updatedAt || x.updated_at || created || '';
-  return { id: id, meja: x.meja, menu: x.menu, qty: Math.max(1, toAngka(x.qty) || 1), status: x.status, created: created, updatedAt: updatedAt, harga: toAngka(x.harga), total: toAngka(x.total), pelayan: x.pelayan || '', kasir: x.kasir || '', bayar: x.bayar || '', sebab: x.sebab || '', dibatalkan_oleh: x.dibatalkan_oleh || '', catatan: meta.c || '', varian: meta.v || '', tipe: meta.tip || 'dine', grup: meta.g || '', saluran: x.saluran || '', saluran_nama: x.saluran_nama || '', saluran_order_no: x.saluran_order_no || '' };
+  return { id: id, meja: x.meja, menu: x.menu, qty: Math.max(1, toAngka(x.qty) || 1), status: x.status, created: created, updatedAt: updatedAt, harga: toAngka(x.harga), total: toAngka(x.total), pelayan: x.pelayan || '', kasir: x.kasir || '', bayar: x.bayar || '', sebab: x.sebab || '', dibatalkan_oleh: x.dibatalkan_oleh || '', catatan: meta.c || '', varian: meta.v || '', tipe: meta.tip || 'dine', grup: meta.g || '', no_antrian: String(x.no_antrian || '').trim(), saluran: x.saluran || '', saluran_nama: x.saluran_nama || '', saluran_order_no: x.saluran_order_no || '' };
 }
 function mergePartialOrderDapur(existing, d){
   if(d.meja !== undefined && d.menu !== undefined) return mapOrderRowDapur(d);
@@ -343,6 +343,7 @@ function mergePartialOrderDapur(existing, d){
   if(d.saluran !== undefined) next.saluran = d.saluran || '';
   if(d.saluran_nama !== undefined) next.saluran_nama = d.saluran_nama || '';
   if(d.saluran_order_no !== undefined) next.saluran_order_no = d.saluran_order_no || '';
+  if(d.no_antrian !== undefined) next.no_antrian = String(d.no_antrian || '').trim();
   if(d.$updatedAt !== undefined || d.updated_at !== undefined) next.updatedAt = d.$updatedAt || d.updated_at || next.updatedAt;
   if(d.items !== undefined){
     let meta = typeof window.parseOrderMeta === 'function' ? window.parseOrderMeta(d.items) : {};
@@ -693,7 +694,7 @@ function filterDapur(id){
     let saluranBannerHtml = o.saluran
       ? `<div style="background:#111827;color:#fff;padding:8px 10px;border-radius:8px;margin-bottom:8px;text-align:center;letter-spacing:.3px"><div style="font-size:10px;font-weight:700;opacity:.85">${esc(TT('sal_dapur_badge', 'ORDER SALURAN'))}</div><div style="font-size:18px;font-weight:900;line-height:1.2">${esc((o.saluran_nama || o.saluran).toUpperCase())}</div>${o.saluran_order_no ? `<div style="font-size:20px;font-weight:900;color:#fde047;margin-top:2px">#${esc(o.saluran_order_no)}</div>` : ''}</div>`
       : '';
-    return `<div class="kds-ticket ${isBatal ? 'is-batal' : (isMasak ? 'is-masak' : '')}"><div>${saluranBannerHtml}<div class="kds-ticket-head"><div><div class="kds-table">${esc(o.meja)}${o.tipe === 'takeaway' ? ` <span class="tag takeaway">🥡 ${TT('takeaway','Bungkus')}</span>` : ''}</div><small class="muted">${TT('pelayan','Pelayan')}: ${esc(o.pelayan || '-')} · <span class="tag ${isBatal ? 'batal' : (isMasak ? 'masak' : '')}">${isBatal ? 'BATAL' : esc(o.status)}</span>${deletedNotice}</small></div><span class="kds-timer ${elp.urgent && !isBatal ? 'urgent' : ''}">⏱ ${elp.text}</span></div><div style="margin-top:10px"><div class="kds-dish">${esc(o.menu)}<span class="kds-qty">x${o.qty}</span></div>${o.varian ? `<div style="margin-top:6px"><span class="tag varian">${esc(o.varian)}</span></div>` : ''}${o.catatan ? `<div class="note-badge" style="margin-top:8px;display:block;font-size:13px">📝 ${esc(o.catatan)}</div>` : ''}</div></div><div class="kds-actions">${actionHtml}</div></div>`;
+    return `<div class="kds-ticket ${isBatal ? 'is-batal' : (isMasak ? 'is-masak' : '')}"><div>${saluranBannerHtml}<div class="kds-ticket-head"><div><div class="kds-table">${o.no_antrian ? `<span class="tag" style="background:#0f172a;color:#fff;font-family:var(--font-mono);font-weight:800;margin-right:6px">${esc(o.no_antrian)}</span>` : ''}${esc(o.meja)}${o.tipe === 'takeaway' ? ` <span class="tag takeaway">🥡 ${TT('takeaway','Bungkus')}</span>` : ''}</div><small class="muted">${TT('pelayan','Pelayan')}: ${esc(o.pelayan || '-')} · <span class="tag ${isBatal ? 'batal' : (isMasak ? 'masak' : '')}">${isBatal ? 'BATAL' : esc(o.status)}</span>${deletedNotice}</small></div><span class="kds-timer ${elp.urgent && !isBatal ? 'urgent' : ''}">⏱ ${elp.text}</span></div><div style="margin-top:10px"><div class="kds-dish">${esc(o.menu)}<span class="kds-qty">x${o.qty}</span></div>${o.varian ? `<div style="margin-top:6px"><span class="tag varian">${esc(o.varian)}</span></div>` : ''}${o.catatan ? `<div class="note-badge" style="margin-top:8px;display:block;font-size:13px">📝 ${esc(o.catatan)}</div>` : ''}</div></div><div class="kds-actions">${actionHtml}</div></div>`;
   }).join('') + `</div>` : '<div class="riwayat-lipat-kosong muted">' + esc(TT('kosong_dapur_antrean_tenang', 'Semua beres! Tidak ada pesanan yang menunggu dimasak saat ini.')) + '</div>');
   renderMenuDapur(dapurObj);
 }

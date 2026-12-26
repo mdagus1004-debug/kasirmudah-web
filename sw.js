@@ -1,5 +1,5 @@
 // sw.js - Cache statis Lapis 1 (HTML/JS/CSS: network-first 3 dtk, gambar/ikon: stale-while-revalidate, /api/: network-only)
-const CACHE = 'kasirmudah-v70';
+const CACHE = 'kasirmudah-v71';
 const NETWORK_TIMEOUT_MS = 3000;
 
 const CORE = [
@@ -23,7 +23,7 @@ const CORE = [
   'riwayat-lipat.js?v=1',
   'kasir.js?v=13.3',
   'pelayan.js?v=13.2',
-  'dapur.js?v=13.2',
+  'dapur.js?v=13.3',
   'bos.js?v=13.9',
   'bos-einvoice.js?v=13.4',
   'bos-grow.js?v=13.4',

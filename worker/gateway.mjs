@@ -617,11 +617,15 @@ function getMejaTokenFromRequest(request, body) {
   return String((body && (body.meja_session_token || body.mejaToken)) || '').trim();
 }
 
-async function attachOrderToMejaSession(env, { kedai, meja, orderId, token = '' }) {
+async function attachOrderToMejaSession(env, { kedai, meja, orderId = '', orderIds = [], token = '' }) {
   if (!env || !env.ADMIN_KV) return '';
   const cleanKode = String(kedai || '').trim().toUpperCase();
   const cleanMeja = String(meja || '').trim();
-  if (!cleanKode || !cleanMeja || !orderId) return '';
+  const incomingIds = Array.from(new Set([
+    ...(orderId ? [String(orderId).trim()] : []),
+    ...(Array.isArray(orderIds) ? orderIds.map((x) => String(x || '').trim()) : []),
+  ].filter(Boolean)));
+  if (!cleanKode || !cleanMeja || !incomingIds.length) return '';
 
   let useToken = String(token || '').trim();
   let rec = null;
@@ -638,7 +642,7 @@ async function attachOrderToMejaSession(env, { kedai, meja, orderId, token = '' 
     rec = { kedai: cleanKode, meja: cleanMeja, order_ids: [], created_at: new Date().toISOString() };
   }
   const setIds = new Set(Array.isArray(rec.order_ids) ? rec.order_ids : []);
-  setIds.add(String(orderId));
+  for (const oid of incomingIds) setIds.add(oid);
   rec.order_ids = Array.from(setIds).slice(-100);
   rec.updated_at = new Date().toISOString();
   await env.ADMIN_KV.put('meja_sess:' + useToken, JSON.stringify(rec), { expirationTtl: MEJA_SESSION_TTL_SEC });
@@ -1246,6 +1250,28 @@ async function checkDynamicPayment(env, { paymentRef, mejaToken, nowMs = Date.no
   }
 
   const txMethod = String(tx.payment_method || getGatewayFlow(tx.provider));
+  let noAntrian = '';
+  let noAntrianList = [];
+  if (String(tx.status || '').toLowerCase() === 'paid' || String(tx.status || '').toLowerCase() === 'lunas') {
+    try {
+      const txOrderIds = Array.from(new Set(
+        (parseJsonSafe(tx.order_ids_json, []) || [])
+          .map((x) => String(x || '').trim())
+          .filter(Boolean)
+      )).slice(0, 50);
+      if (txOrderIds.length && env && env.DB) {
+        const ph = txOrderIds.map(() => '?').join(', ');
+        const qRows = await d1All(
+          env,
+          'orders',
+          `SELECT id, no_antrian FROM orders WHERE kedai = ? AND id IN (${ph})`,
+          [sess.kedai, ...txOrderIds]
+        );
+        noAntrianList = Array.from(new Set(qRows.map((r) => String(r.no_antrian || '').trim()).filter(Boolean)));
+        noAntrian = noAntrianList[0] || '';
+      }
+    } catch (_) {}
+  }
   return {
     ok: true,
     payment_ref: tx.payment_ref,
@@ -1256,6 +1282,8 @@ async function checkDynamicPayment(env, { paymentRef, mejaToken, nowMs = Date.no
     bank_name: getBankDisplayName(txMethod, tx.bank_code),
     va_number: String(tx.va_number || ''),
     status: tx.status,
+    no_antrian: noAntrian,
+    no_antrian_list: noAntrianList,
     issue_status: String(tx.issue_status || ''),
     issue_note: String(tx.issue_note || ''),
     received_amount_sen: (tx.received_amount_sen === null || tx.received_amount_sen === undefined) ? null : Number(tx.received_amount_sen),

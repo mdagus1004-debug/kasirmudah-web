@@ -4,7 +4,7 @@ import { getMemCacheBucket, invalidateShopTzCache, invalidateShopKatalogCache, i
 import { d1All, d1First, d1Run, getD1RowById, getD1RowsByIds, tryAutoAddMissingColumns, ensureMenusAllowNegativeStok } from './worker/d1.mjs';
 import { broadcastToKedai } from './worker/realtime.mjs';
 export { KedaiRoom } from './worker/realtime.mjs';
-import { ADDON_PRICES_RM, INCLUDED_ALL_TIER_ADDONS, QUOTA_ADDONS, getAddonPackDelta, getAddonPriceIdr, getAddonPriceForCurrency, formatHargaAddonLabel, getPerpanjangHari, getEffectiveKioskQuota, checkAddonEligibility, checkKioskAccess, checkQuotaLimit, getPerpanjangPriceRm, getPerpanjangPriceForCurrency, isCabangLicense, getCabangPriceRm, getCabangPriceForCurrency, getReminderLevel, computeActiveAddons, normalizeTier, normalizePeriode, inferTierFromPaket, getQuotaForTier, sanitizeLicense, isKatalogEnabled, isLicenseActiveServer, isLicenseSetupServer, canSetupLicenseServer, isLicenseExpiredOnlyServer, findLicenseByKode, findLicenseByEmail, findLicensesByEmail, getOwnedCabangLicenses, requireAddonFeature } from './worker/lisensi.mjs';
+import { ADDON_PRICES_RM, INCLUDED_ALL_TIER_ADDONS, QUOTA_ADDONS, MAX_KIOSK_QUOTA, getAddonPackDelta, getAddonPriceIdr, getAddonPriceForCurrency, formatHargaAddonLabel, getPerpanjangHari, getEffectiveKioskQuota, checkAddonEligibility, checkKioskAccess, checkQuotaLimit, getPerpanjangPriceRm, getPerpanjangPriceForCurrency, isCabangLicense, getCabangPriceRm, getCabangPriceForCurrency, getReminderLevel, computeActiveAddons, normalizeTier, normalizePeriode, inferTierFromPaket, getQuotaForTier, sanitizeLicense, isKatalogEnabled, isLicenseActiveServer, isLicenseSetupServer, canSetupLicenseServer, isLicenseExpiredOnlyServer, findLicenseByKode, findLicenseByEmail, findLicensesByEmail, getOwnedCabangLicenses, requireAddonFeature } from './worker/lisensi.mjs';
 import { PIN_LOGIN_MAX_ATTEMPTS, checkLoginRateLimit, recordLoginFailure, safeEqual, hashPin, verifyPinHash, sanitizeStaf, parseCookies, getClientIp, getShopTokenFromRequest, revokeShopSockets, createShopSession, deleteMatchingShopSessions, verifyShopSession, verifyAdminRequest, handleAdminLogin, generateSixDigitOtp, verifyOtpOwnerSession, getActorFromAuth, verifyShopOrKatalog } from './worker/auth.mjs';
 import { getOtpFromEmail, isResendConfigured, answerTelegramCallback, editTelegramMessageText, handleUnhandledErrorSafe, sendBackupAlertEmail, sendBackupAlertTelegram } from './worker/alert.mjs';
 import { PUBLIC_KATALOG_SETTINGS, maskMenuForRole, broadcastMaskedMenuEvent, broadcastMenuUpdates, applyMenuPatchForBos, getShopMenuVersion, bumpShopMenuVersion } from './worker/menu.mjs';
@@ -6400,7 +6400,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const rows = await d1All(
           env,
           'orders',
-          `SELECT id, meja, menu, menu_id, qty, status, harga, total, items, created_at, updated_at FROM orders WHERE kedai = ? AND meja = ? AND id IN (${placeholders})`,
+          `SELECT id, meja, menu, menu_id, qty, status, no_antrian, harga, total, items, created_at, updated_at FROM orders WHERE kedai = ? AND meja = ? AND id IN (${placeholders})`,
           [auth.kode, meja, ...cleanIds]
         );
         const mapped = rows.map((r) => {
@@ -6413,6 +6413,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             menu_id: r.menu_id || '',
             qty: r.qty,
             status: st,
+            no_antrian: String(r.no_antrian || '').trim(),
             harga: r.harga,
             total: r.total,
             items: r.items || '',
@@ -6568,6 +6569,224 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           cekResp.peringatan_bahan = peringatanBahan;
         }
         return json(cekResp);
+      }
+      if (path === '/api/order/create-batch' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const auth = await verifyShopOrKatalog(request, env, body, ['bos', 'kasir', 'pelayan']);
+        if (!auth.ok) return json({ ok: false, ...(auth.code ? { code: auth.code } : {}), error: auth.error }, auth.status);
+        const lis = auth.lisensi || await findLicenseByKode(env, auth.kode);
+        const tzOrder = await getShopTimezone(env, auth.kode);
+        if (!isLicenseActiveServer(lis, tzOrder)) {
+          const msg = isLicenseSetupServer(lis)
+            ? 'Cabang belum aktif (masih status setup), belum bisa menerima order. Aktifkan paket dulu.'
+            : 'Trial habis, tidak bisa buat order baru';
+          return json({ ok: false, error: msg }, 403);
+        }
+        const meja = String(body?.meja || (auth.isKiosk ? auth.kioskSlot : '') || '').trim();
+        if (!meja) return json({ ok: false, error: 'meja wajib diisi.' }, 400);
+        const rawTip = String(body?.tip || '').trim().toLowerCase();
+        if (auth.isKiosk && rawTip !== 'dine' && rawTip !== 'takeaway') {
+          return json({ ok: false, error: 'Pilih Dine In (D) atau Take Away (T) terlebih dahulu.' }, 400);
+        }
+        const tipFinal = rawTip === 'takeaway' ? 'takeaway' : 'dine';
+        const rawItems = Array.isArray(body?.items) ? body.items : [];
+        if (!rawItems.length || rawItems.length > 50) {
+          return json({ ok: false, error: 'Keranjang harus berisi 1 sampai 50 item.' }, 400);
+        }
+        const parsedReqItems = [];
+        for (const it of rawItems) {
+          const mid = String(it?.menu_id || '').trim();
+          const qty = Math.floor(Number(it?.qty));
+          if (!mid || !Number.isInteger(qty) || qty < 1 || qty > 99) {
+            return json({ ok: false, error: 'Item keranjang tidak valid.' }, 400);
+          }
+          parsedReqItems.push({
+            menu_id: mid,
+            qty,
+            catatan: String(it?.catatan || '').trim().slice(0, 120),
+            varian: String(it?.varian || '').trim().slice(0, 50),
+          });
+        }
+        const uniqMenuIds = Array.from(new Set(parsedReqItems.map((x) => x.menu_id)));
+        const menuMap = await getD1RowsByIds(env, 'menus', uniqMenuIds);
+        const [pajakSettingRow, menuOpsiSettingRow, currencyRow, allRincian, allBahan] = await Promise.all([
+          d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', ['pajak_' + auth.kode]),
+          d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', ['menu_opsi_' + auth.kode]),
+          getShopCurrency(env, auth.kode),
+          d1All(env, 'rincian_menu', 'SELECT * FROM rincian_menu WHERE kedai = ?', [auth.kode]),
+          d1All(env, 'bahan', 'SELECT * FROM bahan WHERE kedai = ?', [auth.kode]),
+        ]);
+        const pajakCfg = parseJsonSafe(pajakSettingRow && pajakSettingRow.value, {});
+        const menuOpsiMap = parseJsonSafe(menuOpsiSettingRow && menuOpsiSettingRow.value, {});
+        const orderCurrency = String(currencyRow || DEFAULT_SHOP_CURRENCY).trim().toUpperCase() || DEFAULT_SHOP_CURRENCY;
+        const bahanMap = new Map(allBahan.map((b) => [b.id, b]));
+        const rincianByMenu = new Map();
+        for (const r of allRincian) {
+          if (!rincianByMenu.has(r.menu_id)) rincianByMenu.set(r.menu_id, []);
+          rincianByMenu.get(r.menu_id).push(r);
+        }
+
+        // Validasi keberadaan, status habis, dan stok gabungan seluruh keranjang sebelum menulis ke DB
+        const porsiNeedByMenu = new Map();
+        const bahanNeedBasisMap = new Map();
+        const kurang = [];
+        for (const it of parsedReqItems) {
+          const mRow = menuMap.get(it.menu_id);
+          if (!mRow || String(mRow.kedai || '').trim().toUpperCase() !== auth.kode) {
+            return json({ ok: false, error: 'Menu tidak ditemukan di toko ini: ' + it.menu_id }, 404);
+          }
+          if (Number(mRow.ditandai_habis) === 1) {
+            kurang.push({ menu_id: it.menu_id, nama: mRow.nama || it.menu_id, alasan: 'habis' });
+            continue;
+          }
+          const cara = normCaraStok(mRow.cara_stok);
+          if (cara === 'tidak') continue;
+          if (cara !== 'resep') {
+            porsiNeedByMenu.set(it.menu_id, (porsiNeedByMenu.get(it.menu_id) || 0) + it.qty);
+          } else {
+            const rincianRows = rincianByMenu.get(it.menu_id) || [];
+            for (const r of rincianRows) {
+              const b = bahanMap.get(r.bahan_id);
+              if (!b || isStokBahanKosong(b.stok)) continue;
+              const qtyPer = Number(r.qty) || 0;
+              if (qtyPer <= 0) continue;
+              const bSat = normalisasiSatuan(b.satuan);
+              const rSat = normalisasiSatuan(r.satuan) || bSat;
+              let needVal = null;
+              let isScaled = false;
+              if (bSat && rSat && isSatuanKnown(bSat) && isSatuanKnown(rSat) && satuanSekeluarga(bSat, rSat)) {
+                const needPerBasis = keBasisSatuan(qtyPer, rSat);
+                if (needPerBasis !== null && needPerBasis > 0n) needVal = needPerBasis * BigInt(it.qty);
+              } else if ((!bSat && !rSat) || (bSat && rSat && bSat === rSat)) {
+                const needPerScaled = decimalToScaledBigInt(qtyPer);
+                if (needPerScaled !== null && needPerScaled > 0n) { needVal = needPerScaled * BigInt(it.qty); isScaled = true; }
+              }
+              if (needVal !== null) {
+                const prev = bahanNeedBasisMap.get(b.id) || { total: 0n, isScaled, b, sampleMenu: mRow.nama || it.menu_id, menuId: it.menu_id };
+                prev.total += needVal;
+                bahanNeedBasisMap.set(b.id, prev);
+              }
+            }
+          }
+        }
+        for (const [mid, totalQty] of porsiNeedByMenu.entries()) {
+          const mRow = menuMap.get(mid);
+          const avail = Math.max(0, Math.floor(Number(mRow && mRow.stok) || 0));
+          if (avail < totalQty) {
+            kurang.push({ menu_id: mid, nama: (mRow && mRow.nama) || mid, tersedia: avail, diminta: totalQty });
+          }
+        }
+        for (const entry of bahanNeedBasisMap.values()) {
+          const bSat = normalisasiSatuan(entry.b.satuan);
+          const availVal = entry.isScaled ? decimalToScaledBigInt(entry.b.stok) : keBasisSatuan(entry.b.stok, bSat);
+          if (availVal !== null && availVal < entry.total) {
+            kurang.push({ menu_id: entry.menuId, nama: entry.sampleMenu, alasan: 'stok_kurang' });
+          }
+        }
+        if (kurang.length > 0) {
+          return json({
+            ok: false,
+            insufficientStock: true,
+            kurang,
+            error: 'Maaf, beberapa menu di keranjang sedang habis atau stoknya tidak mencukupi.',
+          }, 400);
+        }
+
+        const grupId = 'K' + makeRowIdSafe().slice(0, 12);
+        const now = new Date().toISOString();
+        const status = auth.isKatalog ? 'tunggu' : 'baru';
+        const bayarLabel = auth.isKiosk ? String(body?.bayar_label || '').trim().slice(0, 40) : '';
+        await ensureAkunTables(env).catch(() => {});
+
+        const insertStmts = [];
+        const createdIds = [];
+        const createdSnapshots = [];
+        let subtotalServer = 0;
+        let totalServer = 0;
+        for (const it of parsedReqItems) {
+          const mRow = menuMap.get(it.menu_id);
+          const metaObj = { g: grupId, tip: tipFinal };
+          if (auth.isKiosk) metaObj.src = 'kiosk';
+          if (it.catatan) metaObj.c = it.catatan;
+          if (it.varian) metaObj.v = it.varian;
+          const itemsStr = JSON.stringify(metaObj).slice(0, 255);
+          const pricing = computeServerOrderPricing({
+            menuRow: mRow,
+            qty: it.qty,
+            itemsStr,
+            meja,
+            pajakCfg,
+            menuOpsiMap,
+            currency: currencyRow,
+          });
+          subtotalServer = roundSen(subtotalServer + pricing.subtotal);
+          totalServer = roundSen(totalServer + pricing.totalDenganPajak);
+          const rid = makeRowIdSafe();
+          const hargaStr = String(pricing.hargaUnit);
+          const totalStr = String(pricing.subtotal);
+          const hargaAsli = roundSen(pricing.hargaAsliUnit);
+          const diskon = pricing.discPersen;
+          const modalSnapshotVal = (mRow && mRow.modal !== undefined && mRow.modal !== null && Number.isFinite(Number(mRow.modal))) ? Number(mRow.modal) : 0;
+          createdIds.push(rid);
+          createdSnapshots.push({
+            id: rid,
+            $id: rid,
+            kedai: auth.kode,
+            meja,
+            menu: mRow.nama || it.menu_id,
+            menu_id: it.menu_id,
+            qty: it.qty,
+            status,
+            no_antrian: '',
+            harga: hargaStr,
+            total: totalStr,
+            harga_asli: hargaAsli,
+            diskon,
+            pelayan: '',
+            kasir: '',
+            bayar: bayarLabel,
+            items: itemsStr,
+            mata_uang: orderCurrency,
+            created_at: now,
+            updated_at: now,
+          });
+          insertStmts.push(
+            env.DB.prepare(
+              'INSERT INTO orders (id, kedai, meja, menu, menu_id, qty, status, harga, total, harga_asli, diskon, pelayan, kasir, bayar, items, modal_snapshot, mata_uang, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+            ).bind(rid, auth.kode, meja, mRow.nama || it.menu_id, it.menu_id, it.qty, status, hargaStr, totalStr, hargaAsli, diskon, '', '', bayarLabel, itemsStr, modalSnapshotVal, orderCurrency, now, now)
+          );
+        }
+
+        // Satu batch atomik: semua item berhasil masuk atau seluruh keranjang rollback
+        await env.DB.batch(insertStmts);
+        for (const snap of createdSnapshots) {
+          broadcastToKedai(env, ctx, auth.kode, 'order_created', snap, ['bos', 'kasir', 'pelayan']);
+        }
+        let issuedMejaToken = '';
+        if (auth.isKatalog) {
+          const reqMejaToken = getMejaTokenFromRequest(request, body);
+          issuedMejaToken = await attachOrderToMejaSession(env, {
+            kedai: auth.kode,
+            meja,
+            orderIds: createdIds,
+            token: reqMejaToken,
+          });
+        }
+        const gwStatus = await getGatewayStatusPublic(env, auth.kode).catch(() => ({ cara_a_aktif: false }));
+        return json({
+          ok: true,
+          grup: grupId,
+          tip: tipFinal,
+          meja,
+          orderIds: createdIds,
+          rows: createdSnapshots,
+          subtotal_server: subtotalServer,
+          total_server: totalServer,
+          mata_uang: orderCurrency,
+          cara_a_aktif: Boolean(gwStatus && gwStatus.cara_a_aktif),
+          ...(issuedMejaToken ? { meja_session_token: issuedMejaToken } : {}),
+        });
       }
       if (path === '/api/order/create' && method === 'POST') {
         if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
@@ -9692,10 +9911,32 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           return json({ ok: false, error: elig.error }, elig.status);
         }
         const emailPembeli = String(lis.email_pembeli || '').trim().toLowerCase();
-        const hargaRm = ADDON_PRICES_RM[jenisAddon];
+        const unitHargaRm = ADDON_PRICES_RM[jenisAddon];
         // Server menghitung sendiri kuota lama, delta resmi & label paket (body.paket/email_pembeli/jumlah_* diabaikan).
         const isQuotaAddon = QUOTA_ADDONS.has(jenisAddon);
-        const packDelta = isQuotaAddon ? getAddonPackDelta(jenisAddon) : 0;
+        const quotaColName = jenisAddon === 'pelayan' ? 'max_pelayan'
+          : (jenisAddon === 'kasir' ? 'max_kasir'
+            : (jenisAddon === 'dapur' ? 'max_dapur'
+              : (jenisAddon === 'meja' ? 'max_meja'
+                : (jenisAddon === 'menu' ? 'max_menu'
+                  : (jenisAddon === 'kiosk' ? 'max_kiosk' : '')))));
+        const jumlahLama = jenisAddon === 'kiosk'
+          ? getEffectiveKioskQuota(lis, tz)
+          : (quotaColName ? (Number(lis[quotaColName]) || 0) : 0);
+        let packDelta = isQuotaAddon ? getAddonPackDelta(jenisAddon) : 0;
+        if (jenisAddon === 'kiosk') {
+          const rawQty = body?.qty ?? body?.jumlah ?? body?.jumlah_beli;
+          const qtyReq = (rawQty === undefined || rawQty === null || rawQty === '') ? 1 : Number(rawQty);
+          if (!Number.isInteger(qtyReq) || qtyReq < 1 || qtyReq > MAX_KIOSK_QUOTA) {
+            return json({ ok: false, error: 'Jumlah Kiosk harus berupa angka 1 sampai ' + MAX_KIOSK_QUOTA + '.' }, 400);
+          }
+          if (jumlahLama + qtyReq > MAX_KIOSK_QUOTA) {
+            const sisaSlot = Math.max(0, MAX_KIOSK_QUOTA - jumlahLama);
+            return json({ ok: false, error: 'Kuota Kiosk maksimal ' + MAX_KIOSK_QUOTA + '. Sisa slot yang bisa ditambah: ' + sisaSlot + '.' }, 400);
+          }
+          packDelta = qtyReq;
+        }
+        const hargaRm = jenisAddon === 'kiosk' ? (unitHargaRm * packDelta) : unitHargaRm;
         const addonLabelMap = {
           pelayan: 'Pelayan',
           kasir: 'Kasir',
@@ -9713,20 +9954,12 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         };
         const addonLabel = addonLabelMap[jenisAddon] || jenisAddon;
         const currency = await getShopCurrency(env, kode);
-        const hargaTampilan = getAddonPriceForCurrency(jenisAddon, currency);
+        const unitHargaTampilan = getAddonPriceForCurrency(jenisAddon, currency);
+        const hargaTampilan = jenisAddon === 'kiosk' ? (unitHargaTampilan * packDelta) : unitHargaTampilan;
         const hargaLabelFinal = formatHargaAddonLabel(hargaTampilan, currency);
         const paketFinal = isQuotaAddon
           ? ('Tambah +' + packDelta + ' ' + addonLabel + ' (' + hargaLabelFinal + '/bln)')
           : ('Fitur ' + addonLabel + ' (' + hargaLabelFinal + '/bln)');
-        const quotaColName = jenisAddon === 'pelayan' ? 'max_pelayan'
-          : (jenisAddon === 'kasir' ? 'max_kasir'
-            : (jenisAddon === 'dapur' ? 'max_dapur'
-              : (jenisAddon === 'meja' ? 'max_meja'
-                : (jenisAddon === 'menu' ? 'max_menu'
-                  : (jenisAddon === 'kiosk' ? 'max_kiosk' : '')))));
-        const jumlahLama = jenisAddon === 'kiosk'
-          ? getEffectiveKioskQuota(lis, tz)
-          : (quotaColName ? (Number(lis[quotaColName]) || 0) : 0);
         const jumlahBaru = isQuotaAddon ? (jumlahLama + packDelta) : 1;
         const nomorPesanan = await generatePaymentOrderNumber(env, tz);
         const rid = makeRowIdSafe();

@@ -895,7 +895,15 @@ async function approveAddonOrder(env, { rowId, oleh = 'Admin', metaPatch = null 
   const kode = String(reqRow.kode_warung || '').trim().toUpperCase();
   const featureOnlyAddons = ['katalog', 'laporan', 'backup', 'offline', 'grow', 'myinvois', 'efaktur'];
   const isQuotaAddon = QUOTA_ADDONS.has(jenis);
-  const delta = isQuotaAddon ? getAddonPackDelta(jenis) : 0;
+  let delta = isQuotaAddon ? getAddonPackDelta(jenis) : 0;
+  if (jenis === 'kiosk') {
+    const reqDelta = Number(meta && meta.delta);
+    const rowDelta = (Number(reqRow.jumlah_baru) || 0) - (Number(reqRow.jumlah_lama) || 0);
+    const chosen = Number.isInteger(reqDelta) && reqDelta > 0
+      ? reqDelta
+      : (Number.isInteger(rowDelta) && rowDelta > 0 ? rowDelta : getAddonPackDelta('kiosk'));
+    delta = Math.max(1, Math.min(MAX_KIOSK_QUOTA, chosen));
+  }
   if (isQuotaAddon && delta <= 0) {
     return { ok: false, status: 400, error: 'Jenis add-on kuota tidak valid: ' + reqRow.jenis_addon };
   }

@@ -4153,11 +4153,11 @@ async function testServerSubscribeKedaiRoomLangkah2() {
 async function testClientSubscribeLangkah4() {
   // 1. Static checks: sw.js, 4 HTML files, and zero old polling timers in 4 role JS files
   const swSrc = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.ok(swSrc.includes("CACHE = 'kasirmudah-v70'"), 'sw.js wajib CACHE kasirmudah-v70');
+  assert.ok(swSrc.includes("CACHE = 'kasirmudah-v71'"), 'sw.js wajib CACHE kasirmudah-v71');
   assert.ok(swSrc.includes("'update.js?v=1'"), 'sw.js wajib precache update.js?v=1');
   assert.ok(swSrc.includes("'offline.js?v=3'"), 'sw.js wajib precache offline.js?v=3');
   assert.ok(swSrc.includes("'subscribe.js?v=3'"), 'sw.js wajib precache subscribe.js?v=3');
-  for (const jsAsset of ['kasir.js?v=13.3', 'pelayan.js?v=13.2', 'dapur.js?v=13.2', 'bos.js?v=13.9', 'bos-katalog.js?v=13.1']) {
+  for (const jsAsset of ['kasir.js?v=13.3', 'pelayan.js?v=13.2', 'dapur.js?v=13.3', 'bos.js?v=13.9', 'bos-katalog.js?v=13.1']) {
     assert.ok(swSrc.includes(`'${jsAsset}'`), `sw.js CORE wajib memuat ${jsAsset}`);
   }
   assert.ok(swSrc.includes("url.pathname.startsWith('/api/')") && swSrc.includes('e.respondWith(fetch(e.request))'), 'sw.js /api/ harus tetap network-only');
@@ -4165,7 +4165,7 @@ async function testClientSubscribeLangkah4() {
   for (const [htmlFile, jsFile, bahasaFile] of [
     ['kasir.html', 'kasir.js?v=13.3', 'bahasa-core.js?v=13.6'],
     ['pelayan.html', 'pelayan.js?v=13.2', 'bahasa-core.js?v=13.6'],
-    ['dapur.html', 'dapur.js?v=13.2', 'bahasa-core.js?v=13.6'],
+    ['dapur.html', 'dapur.js?v=13.3', 'bahasa-core.js?v=13.6'],
     ['bos.html', 'bos.js?v=13.9', 'bahasa-core.js?v=13.6'],
   ]) {
     const html = fs.readFileSync(path.join(ROOT, htmlFile), 'utf8');
@@ -8411,7 +8411,7 @@ async function testMesinGrowAiPutaran6() {
   assert.ok(bosHtml.includes('style.css?v=13.3') && bosHtml.includes('bahasa-core.js?v=13.6') && bosHtml.includes('bos.js?v=13.9'), 'bos.html ?v= dinaikkan');
 
   const swJs = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.ok(swJs.includes("kasirmudah-v70") && swJs.includes("'style.css?v=13.3'") && swJs.includes("'bahasa-core.js?v=13.6'") && swJs.includes("'lang-ms.js?v=13.6'") && swJs.includes("'bos.js?v=13.9'"), 'sw.js CACHE & CORE diperbarui');
+  assert.ok(swJs.includes("kasirmudah-v71") && swJs.includes("'style.css?v=13.3'") && swJs.includes("'bahasa-core.js?v=13.6'") && swJs.includes("'lang-ms.js?v=13.6'") && swJs.includes("'bos.js?v=13.9'"), 'sw.js CACHE & CORE diperbarui');
 
   const bosWrap = setupApiCtx({ tablesData: {} });
   bosWrap.ctx.localStorage.setItem('bahasa_hp', 'id');

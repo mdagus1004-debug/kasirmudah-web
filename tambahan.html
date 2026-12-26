@@ -67,6 +67,22 @@
 <p id="katalogNotice" class="muted" style="display:none;text-align:center;margin-top:8px;font-size:12px">
   Katalog hanya tersedia sebagai add-on untuk paket Business.
 </p>
+
+<div id="kioskAddonCard" style="display:none;margin-top:12px;padding:12px 14px;border-radius:12px;background:#fff;border:1.5px solid var(--line)">
+  <div style="font-weight:800;font-size:14px;color:var(--ink)">Self Order Kiosk (Add-on Pro)</div>
+  <div id="kioskAddonStatusText" class="muted" style="margin-top:4px;font-size:12.5px;line-height:1.45"></div>
+  <div id="kioskAddonBuyWrap" style="display:none;margin-top:10px">
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+      <label for="kioskQtySelect" style="font-size:12.5px;font-weight:700;color:var(--ink)">Jumlah kiosk:</label>
+      <select id="kioskQtySelect" onchange="updateKioskTotalLabel()" style="min-height:36px;padding:4px 10px;border:1px solid var(--line);border-radius:8px;font-size:13px;font-weight:700"></select>
+      <span id="kioskTotalLabel" style="font-size:12.5px;font-weight:700;color:var(--primary)"></span>
+    </div>
+    <button type="button" class="plan-btn" id="btnAddonKiosk" style="width:100%;margin-top:10px" onclick="ajukanKiosk(event)">
+      <span id="btnAddonKioskLabel">Beli Add-on Kiosk</span>
+      <small id="btnAddonKioskPrice">-</small>
+    </button>
+  </div>
+</div>
 </div>
 
 <div class="billing-col-right">
@@ -166,6 +182,77 @@ var GROW_AKTIF_LOKAL = false;
 var LAPORAN_AKTIF_LOKAL = false;
 var MYINVOIS_AKTIF_LOKAL = false;
 var EFAKTUR_AKTIF_LOKAL = false;
+var KIOSK_KUOTA_AKTIF_LOKAL = 0;
+var KIOSK_MAX_KUOTA = 10;
+var KIOSK_HARGA_RM = 25;
+var KIOSK_HARGA_IDR = 75000;
+
+function formatHargaKioskPerSlot(){
+  if(CURRENCY === 'IDR') return formatHargaDisplay(KIOSK_HARGA_RM, 'IDR', KIOSK_HARGA_IDR) + ' / kiosk / bulan';
+  if(CURRENCY === 'MYR') return formatHargaDisplay(KIOSK_HARGA_RM, 'MYR') + ' / kiosk / bulan';
+  return 'RM 25 / kiosk / bulan';
+}
+function updateKioskTotalLabel(){
+  var sel = document.getElementById('kioskQtySelect');
+  var totEl = document.getElementById('kioskTotalLabel');
+  var btnPrice = document.getElementById('btnAddonKioskPrice');
+  var qty = sel ? Math.max(1, parseInt(sel.value, 10) || 1) : 1;
+  var totalTxt = '-';
+  if(CURRENCY === 'IDR') totalTxt = formatHargaDisplay(KIOSK_HARGA_RM * qty, 'IDR', KIOSK_HARGA_IDR * qty) + ' / bln';
+  else if(CURRENCY === 'MYR') totalTxt = formatHargaDisplay(KIOSK_HARGA_RM * qty, 'MYR') + ' / bln';
+  if(totEl) totEl.textContent = totalTxt !== '-' ? ('Total: ' + totalTxt) : '';
+  if(btnPrice) btnPrice.textContent = totalTxt;
+}
+function renderKartuAddonKiosk(){
+  var card = document.getElementById('kioskAddonCard');
+  var statusEl = document.getElementById('kioskAddonStatusText');
+  var buyWrap = document.getElementById('kioskAddonBuyWrap');
+  var sel = document.getElementById('kioskQtySelect');
+  var btn = document.getElementById('btnAddonKiosk');
+  var btnLbl = document.getElementById('btnAddonKioskLabel');
+  if(!card || !statusEl || !buyWrap) return;
+
+  if(TIER_AKTIF === 'TRIAL'){
+    card.style.display = 'none';
+    buyWrap.style.display = 'none';
+    return;
+  }
+  card.style.display = 'block';
+  if(TIER_AKTIF !== 'RM 99'){
+    buyWrap.style.display = 'none';
+    statusEl.textContent = 'Kiosk hanya untuk paket Pro. Upgrade ke Pro untuk beli Kiosk.';
+    return;
+  }
+  var kuota = Math.max(0, Math.min(KIOSK_MAX_KUOTA, Number(KIOSK_KUOTA_AKTIF_LOKAL) || 0));
+  if(kuota >= KIOSK_MAX_KUOTA){
+    buyWrap.style.display = 'none';
+    if(btn) btn.disabled = true;
+    statusEl.textContent = 'Kuota Kiosk kamu: ' + kuota + ' / ' + KIOSK_MAX_KUOTA + '. Sudah maksimal.';
+    return;
+  }
+  var sisa = KIOSK_MAX_KUOTA - kuota;
+  buyWrap.style.display = 'block';
+  if(btn) btn.disabled = false;
+  if(kuota <= 0){
+    statusEl.textContent = 'Beli Add-on Kiosk - ' + formatHargaKioskPerSlot();
+    if(btnLbl) btnLbl.textContent = 'Beli Add-on Kiosk';
+  } else {
+    statusEl.textContent = 'Kuota Kiosk kamu: ' + kuota + ' / ' + KIOSK_MAX_KUOTA + '. Tambah kuota (' + formatHargaKioskPerSlot() + ').';
+    if(btnLbl) btnLbl.textContent = 'Tambah Kuota Kiosk';
+  }
+  if(sel){
+    var prevVal = parseInt(sel.value, 10) || 1;
+    sel.innerHTML = '';
+    for(var i = 1; i <= sisa; i++){
+      var opt = document.createElement('option');
+      opt.value = String(i);
+      opt.textContent = i + ' kiosk';
+      sel.appendChild(opt);
+    }
+    sel.value = String(Math.min(Math.max(1, prevVal), sisa));
+  }
+  updateKioskTotalLabel();
+}
 
 function _labelTierTanpaBocoran(tier){
   var t = String(tier || '').trim().toUpperCase();
@@ -197,12 +284,15 @@ function terapkanAturanTierTambahan(tier, periode, lisOpt){
     LAPORAN_AKTIF_LOKAL = (TIER_AKTIF === 'RM 59' || TIER_AKTIF === 'RM 99' || TIER_AKTIF === 'TRIAL' || Boolean(lisObj.laporan_aktif));
     MYINVOIS_AKTIF_LOKAL = (NEGARA_LISENSI === 'MY') && (TIER_AKTIF === 'RM 59' || TIER_AKTIF === 'RM 99' || TIER_AKTIF === 'TRIAL' || Boolean(lisObj.myinvois_aktif));
     EFAKTUR_AKTIF_LOKAL = (NEGARA_LISENSI === 'ID') && (TIER_AKTIF === 'RM 59' || TIER_AKTIF === 'RM 99' || TIER_AKTIF === 'TRIAL' || Boolean(lisObj.efaktur_aktif));
+    var _maxK = (typeof KIOSK_MAX_KUOTA !== 'undefined') ? KIOSK_MAX_KUOTA : 10;
+    KIOSK_KUOTA_AKTIF_LOKAL = Math.max(0, Math.min(_maxK, Number(lisObj.kiosk_kuota_aktif !== undefined ? lisObj.kiosk_kuota_aktif : 0) || 0));
   } else {
     KATALOG_AKTIF_LOKAL = (TIER_AKTIF === 'RM 99' || TIER_AKTIF === 'TRIAL');
     GROW_AKTIF_LOKAL = (TIER_AKTIF === 'RM 99' || TIER_AKTIF === 'TRIAL');
     LAPORAN_AKTIF_LOKAL = (TIER_AKTIF === 'RM 59' || TIER_AKTIF === 'RM 99' || TIER_AKTIF === 'TRIAL');
     MYINVOIS_AKTIF_LOKAL = (NEGARA_LISENSI === 'MY') && (TIER_AKTIF === 'RM 59' || TIER_AKTIF === 'RM 99' || TIER_AKTIF === 'TRIAL');
     EFAKTUR_AKTIF_LOKAL = (NEGARA_LISENSI === 'ID') && (TIER_AKTIF === 'RM 59' || TIER_AKTIF === 'RM 99' || TIER_AKTIF === 'TRIAL');
+    KIOSK_KUOTA_AKTIF_LOKAL = 0;
   }
   var info = document.getElementById('tierInfoBox');
   if(info){
@@ -299,6 +389,7 @@ function terapkanAturanTierTambahan(tier, periode, lisOpt){
       if(btnEfaktur) btnEfaktur.style.display = 'none';
     }
   }
+  if(typeof renderKartuAddonKiosk === 'function') renderKartuAddonKiosk();
 }
 
 async function muatTierTambahan(){
@@ -334,7 +425,7 @@ async function ajukan(event, jenisDb, jumlah, labelKey, hargaLabel, hargaRmArg, 
     return;
   }
   var jenisNorm = String(jenisDb || '').trim().toLowerCase();
-  var isQuotaAddon = (jenisNorm === 'pelayan' || jenisNorm === 'kasir' || jenisNorm === 'dapur' || jenisNorm === 'meja' || jenisNorm === 'menu');
+  var isQuotaAddon = (jenisNorm === 'pelayan' || jenisNorm === 'kasir' || jenisNorm === 'dapur' || jenisNorm === 'meja' || jenisNorm === 'menu' || jenisNorm === 'kiosk');
   if(jenisNorm === 'backup' || jenisNorm === 'offline'){
     setMsg(TT('kat_fitur_semua_paket', 'Fitur ini sudah termasuk di semua paket.'), true);
     return;
@@ -434,7 +525,8 @@ async function ajukan(event, jenisDb, jumlah, labelKey, hargaLabel, hargaRmArg, 
       grow: 'Fitur Grow + SELECT',
       laporan: 'Laporan Lanjutan',
       myinvois: 'MyInvois (Malaysia)',
-      efaktur: 'e-Faktur / Coretax (Indonesia)'
+      efaktur: 'e-Faktur / Coretax (Indonesia)',
+      kiosk: 'Kiosk'
     };
     var namaFitur = TT(labelKey, labelFb[jenisDb] || jenisDb);
     var labelHargaTampil = (CURRENCY === 'IDR' && (hargaIdrArg || hargaRmArg))
@@ -450,6 +542,9 @@ async function ajukan(event, jenisDb, jumlah, labelKey, hargaLabel, hargaRmArg, 
       jumlah_lama: 0,
       jumlah_baru: jumlah
     };
+    if(jenisNorm === 'kiosk'){
+      payload.qty = jumlah;
+    }
 
     var res = await fetchDenganBatasBayar('/api/addon/request', {
       method:'POST',
@@ -490,6 +585,26 @@ async function ajukan(event, jenisDb, jumlah, labelKey, hargaLabel, hargaRmArg, 
       terapkanStatusKoneksiBayar();
     }
   }
+}
+
+async function ajukanKiosk(event){
+  if(TIER_AKTIF !== 'RM 99'){
+    setMsg('Kiosk hanya untuk paket Pro. Upgrade ke Pro untuk beli Kiosk.', true);
+    return;
+  }
+  var kuota = Math.max(0, Number(KIOSK_KUOTA_AKTIF_LOKAL) || 0);
+  if(kuota >= KIOSK_MAX_KUOTA){
+    setMsg('Kuota Kiosk kamu: ' + KIOSK_MAX_KUOTA + ' / ' + KIOSK_MAX_KUOTA + '. Sudah maksimal.', true);
+    return;
+  }
+  var sel = document.getElementById('kioskQtySelect');
+  var qty = sel ? Math.max(1, parseInt(sel.value, 10) || 1) : 1;
+  var sisa = KIOSK_MAX_KUOTA - kuota;
+  if(qty > sisa){
+    setMsg('Sisa kuota Kiosk yang bisa ditambah: ' + sisa + '.', true);
+    return;
+  }
+  await ajukan(event, 'kiosk', qty, 'tmb_btn_kiosk', 'RM ' + (KIOSK_HARGA_RM * qty) + ' / bulan', KIOSK_HARGA_RM * qty, KIOSK_HARGA_IDR * qty);
 }
 
 window.kmSaatBahasaSiap(async function(){ // PERBAIKAN IDR: tunggu kamus bahasa siap & deteksi mata uang saat load
