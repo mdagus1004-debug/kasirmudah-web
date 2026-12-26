@@ -579,7 +579,7 @@ async function runTests() {
       body: { kode_warung: 'CUR4B', keyPrefix: 'mata_uang', data: { simbol: 'Rp', sen: '0' } },
     });
     assert.strictEqual(res.status, 409);
-    assert.strictEqual(res.data.code, 'CURRENCY_LOCKED');
+    assert.strictEqual(res.data.code, 'MATA_UANG_LOCKED');
     assert.deepStrictEqual(getSettingJson(sqlite, 'mata_uang_CUR4B'), { simbol: 'RM', sen: '2' });
   });
 

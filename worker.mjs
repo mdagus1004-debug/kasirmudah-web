@@ -10075,9 +10075,11 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           }, 409);
         }
         if (keyPrefix === 'mata_uang') {
-          const curCheck = await checkCurrencyChangeAllowed(env, auth.kode, payloadToStore);
-          if (!curCheck.ok) return json(curCheck, curCheck.status || 409);
-          payloadToStore = { simbol: curCheck.next.simbol, sen: curCheck.next.sen };
+          return json({
+            ok: false,
+            code: 'MATA_UANG_LOCKED',
+            error: 'Mata uang warung terkunci mengikuti negara warung dan tidak dapat diubah.',
+          }, 409);
         }
         if (keyPrefix === 'tz') {
           const negaraInfo = await getShopNegara(env, auth.kode);

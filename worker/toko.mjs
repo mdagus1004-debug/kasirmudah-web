@@ -403,6 +403,23 @@ async function getShopCurrency(env, kode) {
   const cleanKode = String(kode || '').trim().toUpperCase();
   if (!cleanKode || !env || !env.DB) return DEFAULT_SHOP_CURRENCY;
   try {
+    const licRow = await d1First(env, 'licenses', 'SELECT negara FROM licenses WHERE kode_warung = ? LIMIT 1', [cleanKode]);
+    const licNegara = normalizeNegaraKode(licRow && licRow.negara);
+    if (licNegara && NEGARA_PRESETS[licNegara] && NEGARA_PRESETS[licNegara].currency) {
+      return NEGARA_PRESETS[licNegara].currency;
+    }
+  } catch (_) {}
+  try {
+    const negRow = await d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', ['negara_' + cleanKode]);
+    if (negRow && negRow.value) {
+      const parsedNeg = JSON.parse(String(negRow.value));
+      const negNorm = normalizeNegaraKode(parsedNeg && (parsedNeg.negara || parsedNeg.kode || parsedNeg));
+      if (negNorm && NEGARA_PRESETS[negNorm] && NEGARA_PRESETS[negNorm].currency) {
+        return NEGARA_PRESETS[negNorm].currency;
+      }
+    }
+  } catch (_) {}
+  try {
     const muRow = await d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', ['mata_uang_' + cleanKode]);
     const parsedMu = parseCurrencyFromSettingRow(muRow);
     if (parsedMu && parsedMu.code) return parsedMu.code;

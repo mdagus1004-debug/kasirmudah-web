@@ -166,24 +166,27 @@ async function main() {
       token: tok,
       body: { kode_warung: 'EMPTY1', keyPrefix: 'mata_uang', data: { simbol: 'RM', sen: '2' } },
     });
-    assert.strictEqual(r1.status, 200);
-    assert.deepStrictEqual(getSettingJson(sqlite, 'mata_uang_EMPTY1'), { simbol: 'RM', sen: '2' });
+    assert.strictEqual(r1.status, 409);
+    assert.strictEqual(r1.data.code, 'MATA_UANG_LOCKED');
+    assert.strictEqual(getSettingJson(sqlite, 'mata_uang_EMPTY1'), null);
 
     const r2 = await reqJson(worker, env, 'POST', '/api/setting/set', {
       token: tok,
       body: { kode_warung: 'EMPTY1', keyPrefix: 'mata_uang', data: { simbol: 'Rp', sen: '0' } },
     });
-    assert.strictEqual(r2.status, 200);
-    assert.deepStrictEqual(getSettingJson(sqlite, 'mata_uang_EMPTY1'), { simbol: 'Rp', sen: '0' });
+    assert.strictEqual(r2.status, 409);
+    assert.strictEqual(r2.data.code, 'MATA_UANG_LOCKED');
+    assert.strictEqual(getSettingJson(sqlite, 'mata_uang_EMPTY1'), null);
 
     const r3 = await reqJson(worker, env, 'POST', '/api/setting/set', {
       token: tok,
       body: { kode_warung: 'EMPTY1', keyPrefix: 'mata_uang', data: { simbol: 'S$', sen: '2' } },
     });
-    assert.strictEqual(r3.status, 200);
-    assert.deepStrictEqual(getSettingJson(sqlite, 'mata_uang_EMPTY1'), { simbol: 'S$', sen: '2' });
+    assert.strictEqual(r3.status, 409);
+    assert.strictEqual(r3.data.code, 'MATA_UANG_LOCKED');
+    assert.strictEqual(getSettingJson(sqlite, 'mata_uang_EMPTY1'), null);
 
-    console.log('PASS TES 1: warung tanpa data keuangan ganti mata uang bebas');
+    console.log('PASS TES 1: warung tanpa data keuangan juga ditolak 409 MATA_UANG_LOCKED saat ubah mata uang');
   }
 
   // TES 2: Warung dengan data keuangan -> 409, settings tidak berubah; simpan ulang mata uang sama persis tetap boleh
@@ -205,24 +208,25 @@ async function main() {
       body: { kode_warung: 'LOCK1', keyPrefix: 'mata_uang', data: { simbol: 'Rp', sen: '0' } },
     });
     assert.strictEqual(blocked.status, 409);
-    assert.strictEqual(blocked.data.code, 'CURRENCY_LOCKED');
-    assert.ok(blocked.data.penanda.includes('orders'));
+    assert.strictEqual(blocked.data.code, 'MATA_UANG_LOCKED');
     assert.deepStrictEqual(getSettingJson(sqlite, 'mata_uang_LOCK1'), { simbol: 'RM', sen: '2' });
 
     const sameExact = await reqJson(worker, env, 'POST', '/api/setting/set', {
       token: tok,
       body: { kode_warung: 'LOCK1', keyPrefix: 'mata_uang', data: { simbol: 'RM', sen: '2' } },
     });
-    assert.strictEqual(sameExact.status, 200);
+    assert.strictEqual(sameExact.status, 409);
+    assert.strictEqual(sameExact.data.code, 'MATA_UANG_LOCKED');
 
     const sameAlias = await reqJson(worker, env, 'POST', '/api/setting/set', {
       token: tok,
       body: { kode_warung: 'LOCK1', keyPrefix: 'mata_uang', data: { simbol: 'MYR', sen: '2' } },
     });
-    assert.strictEqual(sameAlias.status, 200);
+    assert.strictEqual(sameAlias.status, 409);
+    assert.strictEqual(sameAlias.data.code, 'MATA_UANG_LOCKED');
     assert.deepStrictEqual(getSettingJson(sqlite, 'mata_uang_LOCK1'), { simbol: 'RM', sen: '2' });
 
-    console.log('PASS TES 2: warung berdata keuangan (termasuk batal) terkunci 409 & simpan ulang sama tetap boleh');
+    console.log('PASS TES 2: warung berdata keuangan terkunci 409 MATA_UANG_LOCKED');
   }
 
   // TES 3: Ganti negara beda mata uang ditolak UTUH (negara, mata_uang, tz, pajak, payment_gateway_config tidak berubah)
@@ -291,14 +295,14 @@ async function main() {
       body: { kode_warung: 'PART1', keyPrefix: 'mata_uang', data: { simbol: 'S$', sen: '2' } },
     });
     assert.strictEqual(onlySimbol.status, 409);
-    assert.strictEqual(onlySimbol.data.code, 'CURRENCY_LOCKED');
+    assert.strictEqual(onlySimbol.data.code, 'MATA_UANG_LOCKED');
 
     const onlySen = await reqJson(worker, env, 'POST', '/api/setting/set', {
       token: tok,
       body: { kode_warung: 'PART1', keyPrefix: 'mata_uang', data: { simbol: 'RM', sen: '0' } },
     });
     assert.strictEqual(onlySen.status, 409);
-    assert.strictEqual(onlySen.data.code, 'CURRENCY_LOCKED');
+    assert.strictEqual(onlySen.data.code, 'MATA_UANG_LOCKED');
     assert.deepStrictEqual(getSettingJson(sqlite, 'mata_uang_PART1'), { simbol: 'RM', sen: '2' });
 
     console.log('PASS TES 4: ubah hanya simbol atau hanya sen ditolak 409');

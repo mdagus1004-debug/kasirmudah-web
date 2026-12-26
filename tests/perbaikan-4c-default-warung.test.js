@@ -625,7 +625,7 @@ async function main() {
       body: { kode_warung: 'KM-OLD-ID1', keyPrefix: 'mata_uang', data: { simbol: 'RM', sen: '2' } },
     });
     assert.strictEqual(lockId.status, 409);
-    assert.strictEqual(lockId.data.code, 'CURRENCY_LOCKED');
+    assert.strictEqual(lockId.data.code, 'MATA_UANG_LOCKED');
 
     const lockNegId = await reqJson(worker, env, 'POST', '/api/negara/set', {
       token: tokOldId,
@@ -639,7 +639,7 @@ async function main() {
       body: { kode_warung: 'KM-OLD-EM1', keyPrefix: 'mata_uang', data: { simbol: 'Rp', sen: '0' } },
     });
     assert.strictEqual(lockEm.status, 409);
-    assert.strictEqual(lockEm.data.code, 'CURRENCY_LOCKED');
+    assert.strictEqual(lockEm.data.code, 'MATA_UANG_LOCKED');
 
     const lockNegEm = await reqJson(worker, env, 'POST', '/api/negara/set', {
       token: tokOldEm,
