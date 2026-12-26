@@ -224,6 +224,23 @@ async function getShopEffectiveCurrencyInfo(env, kode) {
     return { ...currencyInfoFromCode(DEFAULT_SHOP_CURRENCY), source: 'default' };
   }
   try {
+    const licRow = await d1First(env, 'licenses', 'SELECT negara FROM licenses WHERE kode_warung = ? LIMIT 1', [cleanKode]);
+    const licNegara = licRow && licRow.negara ? normalizeNegaraKode(licRow.negara) : '';
+    if (licNegara) {
+      return { ...currencyInfoFromCode(getNegaraPreset(licNegara).currency), source: 'license' };
+    }
+  } catch (_) {}
+  try {
+    const negRow = await d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', ['negara_' + cleanKode]);
+    if (negRow && negRow.value) {
+      const parsedNeg = JSON.parse(String(negRow.value));
+      const negKode = parsedNeg && parsedNeg.negara ? normalizeNegaraKode(parsedNeg.negara) : '';
+      if (negKode) {
+        return { ...currencyInfoFromCode(getNegaraPreset(negKode).currency), source: 'negara_setting' };
+      }
+    }
+  } catch (_) {}
+  try {
     const muRow = await d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', ['mata_uang_' + cleanKode]);
     const parsedMu = parseCurrencyFromSettingRow(muRow);
     if (parsedMu && parsedMu.code) {
@@ -323,69 +340,12 @@ async function checkCurrencyChangeAllowed(env, kode, nextData) {
   return { ok: true, allowed: true, unchanged: false, current, next };
 }
 
-async function adminUnlockAndChangeCurrency(env, { kode, simbol, sen, alasan, oleh = 'ADMIN' }) {
-  const cleanKode = String(kode || '').trim().toUpperCase();
-  const cleanAlasan = String(alasan || '').trim().slice(0, 500);
-  const cleanOleh = String(oleh || 'ADMIN').trim().slice(0, 80) || 'ADMIN';
-  if (!cleanKode) return { ok: false, status: 400, error: 'Kode warung wajib diisi.' };
-  if (!cleanAlasan) return { ok: false, status: 400, error: 'Alasan pembukaan kunci mata uang wajib diisi.' };
-  if (!env || !env.DB) return { ok: false, status: 503, error: 'Database D1 (DB) belum di-bind di environment server.' };
-
-  const next = normalizeShopCurrencySetting({ simbol, sen });
-  if (!next || !next.code) {
-    return { ok: false, status: 400, code: 'CURRENCY_INVALID', error: 'Simbol mata uang baru wajib diisi.' };
-  }
-
-  const lic = await d1First(env, 'licenses', 'SELECT id, kode_warung FROM licenses WHERE kode_warung = ? LIMIT 1', [cleanKode]);
-  if (!lic) return { ok: false, status: 404, error: 'Warung tidak ditemukan: ' + cleanKode };
-
-  const current = await getShopEffectiveCurrencyInfo(env, cleanKode);
-  const key = 'mata_uang_' + cleanKode;
-  const existing = await d1First(env, 'settings', 'SELECT id FROM settings WHERE "key" = ? LIMIT 1', [key]);
-  const now = new Date().toISOString();
-  const nextVal = JSON.stringify({ simbol: next.simbol, sen: next.sen });
-  const logId = makeRowIdSafe();
-  const dariLabel = `${current.code} (${current.simbol}, sen=${current.sen})`;
-  const keLabel = `${next.code} (${next.simbol}, sen=${next.sen})`;
-  const detailObj = {
-    siapa: cleanOleh,
-    kapan: now,
-    warung: cleanKode,
-    mata_uang_lama: { code: current.code, simbol: current.simbol, sen: current.sen },
-    mata_uang_baru: { code: next.code, simbol: next.simbol, sen: next.sen },
-    alasan: cleanAlasan,
-  };
-
-  const settingStmt = existing && existing.id
-    ? env.DB.prepare('UPDATE settings SET value = ?, updated_at = ? WHERE id = ?').bind(nextVal, now, existing.id)
-    : env.DB.prepare('INSERT INTO settings (id, "key", value, created_at, updated_at) VALUES (?, ?, ?, ?, ?)').bind(makeRowIdSafe(), key, nextVal, now, now);
-
-  const logStmt = env.DB.prepare(
-    'INSERT INTO logs (id, kedai, aksi, detail, oleh, dari, ke, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
-  ).bind(
-    logId,
-    cleanKode,
-    'ADMIN_BUKA_KUNCI_MATA_UANG',
-    JSON.stringify(detailObj),
-    cleanOleh,
-    dariLabel,
-    keLabel,
-    now,
-    now
-  );
-
-  await env.DB.batch([settingStmt, logStmt]);
-
+async function adminUnlockAndChangeCurrency(_env, _params) {
   return {
-    ok: true,
-    status: 200,
-    kedai: cleanKode,
-    mata_uang_lama: detailObj.mata_uang_lama,
-    mata_uang_baru: detailObj.mata_uang_baru,
-    oleh: cleanOleh,
-    alasan: cleanAlasan,
-    waktu: now,
-    log_id: logId,
+    ok: false,
+    status: 409,
+    code: 'MATA_UANG_LOCKED',
+    error: 'Perubahan mata uang terpisah dari negara telah dikunci. Mata uang selalu mengikuti negara di lisensi. Gunakan koreksi negara (/api/admin/negara/koreksi) jika salah pilih negara saat daftar.',
   };
 }
 

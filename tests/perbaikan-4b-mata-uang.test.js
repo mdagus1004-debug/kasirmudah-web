@@ -517,35 +517,25 @@ async function main() {
     assert.strictEqual(unauth.status, 401);
 
     const admTok = await loginAdmin(worker, env);
-    // Tanpa alasan -> 400
+    // Tanpa alasan pun jalur unlock mata uang terpisah sudah dikunci 409 MATA_UANG_LOCKED
     const noReason = await reqJson(worker, env, 'POST', '/api/admin/currency/unlock', {
       adminToken: admTok,
       body: { kode_warung: 'AUD1', simbol: 'Rp', sen: '0', alasan: '' },
     });
-    assert.strictEqual(noReason.status, 400);
+    assert.strictEqual(noReason.status, 409);
+    assert.strictEqual(noReason.data.code, 'MATA_UANG_LOCKED');
 
-    // Dengan alasan valid -> 200 + log audit lengkap
+    // Dengan alasan valid pun tetap ditolak 409 MATA_UANG_LOCKED dan settings/logs tidak berubah
     const unlockRes = await reqJson(worker, env, 'POST', '/api/admin/currency/unlock', {
       adminToken: admTok,
       body: { kode_warung: 'AUD1', simbol: 'Rp', sen: '0', alasan: 'Salah pilih saat onboarding warung', oleh: 'Support Budi' },
     });
-    assert.strictEqual(unlockRes.status, 200, JSON.stringify(unlockRes.data));
-    assert.deepStrictEqual(getSettingJson(sqlite, 'mata_uang_AUD1'), { simbol: 'Rp', sen: '0' });
+    assert.strictEqual(unlockRes.status, 409, JSON.stringify(unlockRes.data));
+    assert.strictEqual(unlockRes.data.code, 'MATA_UANG_LOCKED');
+    assert.deepStrictEqual(getSettingJson(sqlite, 'mata_uang_AUD1'), { simbol: 'RM', sen: '2' });
 
     const logRow = sqlite.prepare("SELECT * FROM logs WHERE kedai = 'AUD1' AND aksi = 'ADMIN_BUKA_KUNCI_MATA_UANG'").get();
-    assert.ok(logRow, 'Log audit pembukaan kunci wajib tertulis di tabel logs');
-    assert.strictEqual(logRow.oleh, 'Support Budi');
-    assert.strictEqual(logRow.kedai, 'AUD1');
-    assert.ok(logRow.created_at);
-    assert.ok(logRow.dari.includes('MYR'));
-    assert.ok(logRow.ke.includes('IDR'));
-    const detail = JSON.parse(logRow.detail);
-    assert.strictEqual(detail.siapa, 'Support Budi');
-    assert.strictEqual(detail.warung, 'AUD1');
-    assert.strictEqual(detail.mata_uang_lama.code, 'MYR');
-    assert.strictEqual(detail.mata_uang_baru.code, 'IDR');
-    assert.strictEqual(detail.alasan, 'Salah pilih saat onboarding warung');
-    assert.ok(detail.kapan);
+    assert.strictEqual(logRow, undefined, 'Tidak boleh ada log ADMIN_BUKA_KUNCI_MATA_UANG saat jalur dikunci');
 
     // Pastikan tidak ada tombol atau pemanggilan unlock mata uang untuk BOS
     const bosHtml = loadFile('bos.html');
@@ -553,7 +543,7 @@ async function main() {
     assert.ok(!/\/api\/admin\/currency\/unlock/i.test(bosHtml), 'bos.html tidak boleh memanggil endpoint unlock admin');
     assert.ok(!/\/api\/admin\/currency\/unlock/i.test(bosJs), 'bos.js tidak boleh memanggil endpoint unlock admin');
 
-    console.log('PASS TES 7: pembukaan kunci support tercatat lengkap di audit logs & tidak ada tombol BOS');
+    console.log('PASS TES 7: jalur unlock mata uang dikunci 409 MATA_UANG_LOCKED & tidak ada tombol BOS');
   }
 
   console.log('\nSEMUA TES PERBAIKAN 4B LULUS!');

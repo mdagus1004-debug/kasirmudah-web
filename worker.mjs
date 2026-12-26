@@ -200,23 +200,27 @@ async function loadAdminDashboardState(env, reqBulan = '') {
   const addonMetaById = parseMetaMap(metaAddonRows, 'pay_meta_addon_');
 
   const namaByKode = {};
+  const licNegaraByKode = {};
   for (const l of licenses) {
     const k = String(l.kode_warung || '').trim().toUpperCase();
-    if (k) namaByKode[k] = String(l.nama_warung || (pgByKode[k] && pgByKode[k].nama_warung) || '');
+    if (k) {
+      namaByKode[k] = String(l.nama_warung || (pgByKode[k] && pgByKode[k].nama_warung) || '');
+      licNegaraByKode[k] = l.negara ? normalizeNegaraKode(l.negara) : '';
+    }
   }
 
   const allPayments = [
     ...perpRows.map((r) => {
       const id = r.id || r.$id;
       const kode = String(r.kode_warung || '').trim().toUpperCase();
-      const row = enrichPaymentRow(r, 'perpanjang', perpMetaById[id], namaByKode[kode] || '');
+      const row = enrichPaymentRow(r, 'perpanjang', perpMetaById[id], namaByKode[kode] || '', licNegaraByKode[kode] || negaraByKode[kode] || '');
       row.no_wa = String((pgByKode[kode] && pgByKode[kode].no_wa) || '');
       return row;
     }),
     ...addonRows.map((r) => {
       const id = r.id || r.$id;
       const kode = String(r.kode_warung || '').trim().toUpperCase();
-      const row = enrichPaymentRow(r, 'addon', addonMetaById[id], namaByKode[kode] || '');
+      const row = enrichPaymentRow(r, 'addon', addonMetaById[id], namaByKode[kode] || '', licNegaraByKode[kode] || negaraByKode[kode] || '');
       row.no_wa = String((pgByKode[kode] && pgByKode[kode].no_wa) || '');
       return row;
     }),
@@ -518,11 +522,18 @@ async function computeShopsOmzetSummaryBatch(env, licRows, nowDate) {
   const kodes = Array.from(new Set(licRows.map((r) => String((r && r.kode_warung) || '').trim().toUpperCase()).filter(Boolean)));
   if (!kodes.length) return [];
 
-  // 1. Batch settings (tz_, mata_uang_, rekap_bulanan_) for all shops
+  // 1. Batch settings (negara_, tz_, mata_uang_, rekap_bulanan_) for all shops
+  const licNegaraMap = new Map();
+  for (const r of licRows) {
+    const k = String((r && r.kode_warung) || '').trim().toUpperCase();
+    if (!k || licNegaraMap.has(k)) continue;
+    const n = r && r.negara ? normalizeNegaraKode(r.negara) : '';
+    if (n) licNegaraMap.set(k, n);
+  }
   const settingMap = new Map();
   const settingKeys = [];
   for (const k of kodes) {
-    settingKeys.push('tz_' + k, 'mata_uang_' + k, 'rekap_bulanan_' + k);
+    settingKeys.push('negara_' + k, 'tz_' + k, 'mata_uang_' + k, 'rekap_bulanan_' + k);
   }
   for (let i = 0; i < settingKeys.length; i += 90) {
     const chunk = settingKeys.slice(i, i + 90);
@@ -533,12 +544,29 @@ async function computeShopsOmzetSummaryBatch(env, licRows, nowDate) {
     }
   }
 
-  // Resolve timezone, currency & monthly window per shop
+  // Resolve timezone, currency (licenses.negara first) & monthly window per shop
   const shopMeta = new Map();
   let minStartIso = '';
   let maxEndIso = '';
   for (const k of kodes) {
     const tzMu = buildTzAndCurrencyResult(settingMap.get('tz_' + k) || null, settingMap.get('mata_uang_' + k) || null);
+    let resolvedNegara = licNegaraMap.get(k) || '';
+    if (!resolvedNegara) {
+      const negRow = settingMap.get('negara_' + k) || null;
+      if (negRow && negRow.value) {
+        try {
+          const parsedNeg = JSON.parse(String(negRow.value));
+          if (parsedNeg && parsedNeg.negara) resolvedNegara = normalizeNegaraKode(parsedNeg.negara);
+        } catch (_) {}
+      }
+    }
+    if (resolvedNegara) {
+      const preset = getNegaraPreset(resolvedNegara);
+      tzMu.currency = preset.currency;
+      tzMu.simbol = preset.simbol;
+      tzMu.sen = preset.sen;
+      tzMu.currencyFallback = false;
+    }
     const todayYmd = formatYmdInTz(nowDate, tzMu.tz);
     const bulanIni = todayYmd.slice(0, 7);
     const monthStartYmd = bulanIni + '-01';
@@ -1117,11 +1145,13 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           } catch (_) {}
         }
         const namaByKode = {};
+        const negaraByKode = {};
         const expiringKodes = new Set();
         for (const l of licenseRows) {
           const k = String(l.kode_warung || '').trim().toUpperCase();
           if (!k) continue;
           namaByKode[k] = String(l.nama_warung || pgNamaByKode[k] || '');
+          negaraByKode[k] = l.negara ? normalizeNegaraKode(l.negara) : '';
           const todayShop = formatYmdInTz(new Date(), tzByKode[k] || DEFAULT_SHOP_TIMEZONE);
           const diff = computeDaysDiffYmd(l.sampai_tanggal, todayShop);
           if (Boolean(l.aktif) && diff !== null && diff >= 0 && diff <= 7) expiringKodes.add(k);
@@ -1129,7 +1159,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         let enriched = allRows.map((r) => {
           const id = r.id || r.$id;
           const kode = String(r.kode_warung || '').trim().toUpperCase();
-          const row = enrichPaymentRow(r, type, metaById[id], namaByKode[kode] || '');
+          const row = enrichPaymentRow(r, type, metaById[id], namaByKode[kode] || '', negaraByKode[kode] || '');
           row.no_wa = noWaByKode[kode] || '';
           return row;
         });
@@ -10345,7 +10375,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           status: PAYMENT_STATUS.WAITING_PAYMENT,
           is_cabang: isCabang,
           kode_cabang: isCabang ? kode : '',
-          row: enrichPaymentRow(created, 'perpanjang', meta, lis.nama_warung || ''),
+          row: enrichPaymentRow(created, 'perpanjang', meta, lis.nama_warung || '', lis.negara || ''),
         });
       }
 
@@ -10357,7 +10387,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         if (!kode || !jenisAddon) {
           return json({ ok: false, error: 'kode_warung dan jenis_addon wajib diisi.' }, 400);
         }
-        if (!INCLUDED_ALL_TIER_ADDONS.has(jenisAddon) && !Object.prototype.hasOwnProperty.call(ADDON_PRICES_RM, jenisAddon)) {
+        if (!INCLUDED_ALL_TIER_ADDONS.has(jenisAddon) && !Object.prototype.hasOwnProperty.call(ADDON_PRICES_RM, jenisAddon) && !(getAddonPriceIdr(jenisAddon) > 0)) {
           return json({ ok: false, error: 'Jenis add-on tidak valid: ' + jenisAddon }, 400);
         }
         const auth = await verifyShopSession(request, env, kode, ['bos'], { allowBillingOnly: true });
@@ -10381,7 +10411,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           return json({ ok: false, error: elig.error }, elig.status);
         }
         const emailPembeli = String(lis.email_pembeli || '').trim().toLowerCase();
-        const unitHargaRm = ADDON_PRICES_RM[jenisAddon];
+        const unitHargaRm = Object.prototype.hasOwnProperty.call(ADDON_PRICES_RM, jenisAddon) ? ADDON_PRICES_RM[jenisAddon] : 0;
         // Server menghitung sendiri kuota lama, delta resmi & label paket (body.paket/email_pembeli/jumlah_* diabaikan).
         const isQuotaAddon = QUOTA_ADDONS.has(jenisAddon);
         const quotaColName = jenisAddon === 'pelayan' ? 'max_pelayan'
@@ -10489,7 +10519,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           delta: packDelta,
           nomor_pesanan: nomorPesanan,
           status: PAYMENT_STATUS.WAITING_PAYMENT,
-          row: enrichPaymentRow(created, 'addon', meta, lis.nama_warung || ''),
+          row: enrichPaymentRow(created, 'addon', meta, lis.nama_warung || '', negaraInfoReq.negara || lis.negara || ''),
         });
       }
 
@@ -10606,6 +10636,8 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           pengingat_manual_sent: false,
         };
         await savePaymentMeta(env, type, reqId, nextMeta);
+        const negInfoProof = await getShopNegara(env, kode).catch(() => null);
+        const mataUangProof = nextMeta.mata_uang || (negInfoProof && negInfoProof.negara === 'ID' ? 'IDR' : 'MYR');
         await writePaymentAuditLog(env, {
           kode_warung: kode,
           aksi: 'BAYAR_KIRIM_BUKTI',
@@ -10617,7 +10649,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           paket: nextMeta.paket || reqRow.paket || '',
           harga_paket: nextMeta.harga_paket || 0,
           jumlah_dibayar: jumlahDibayar,
-          mata_uang: nextMeta.mata_uang || 'MYR', // PERBAIKAN IDR: catat mata uang di audit log
+          mata_uang: mataUangProof,
           waktu: now,
         });
         const aiTask = evaluasiResitOtomatis(env, { type, reqId, dataUrlGambar: imgCheck.value, buktiHash, buktiVersi }).catch(() => {});
@@ -10625,7 +10657,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           ctx.waitUntil(aiTask);
         }
         const updatedRow = await getD1RowById(env, table, reqId);
-        const enriched = sanitizePaymentOrderForBoss(enrichPaymentRow(updatedRow, type, nextMeta, nextMeta.nama_warung || ''));
+        const enriched = sanitizePaymentOrderForBoss(enrichPaymentRow(updatedRow, type, nextMeta, nextMeta.nama_warung || '', negInfoProof && negInfoProof.negara));
         return json({
           ok: true,
           status: PAYMENT_STATUS.WAITING_VERIFICATION,
@@ -10673,8 +10705,8 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           }
         }
         const orders = [
-          ...perpRows.map((r) => sanitizePaymentOrderForBoss(enrichPaymentRow(r, 'perpanjang', perpMetaMap[r.id || r.$id], lis.nama_warung || ''))),
-          ...addonRows.map((r) => sanitizePaymentOrderForBoss(enrichPaymentRow(r, 'addon', addonMetaMap[r.id || r.$id], lis.nama_warung || ''))),
+          ...perpRows.map((r) => sanitizePaymentOrderForBoss(enrichPaymentRow(r, 'perpanjang', perpMetaMap[r.id || r.$id], lis.nama_warung || '', lis.negara || ''))),
+          ...addonRows.map((r) => sanitizePaymentOrderForBoss(enrichPaymentRow(r, 'addon', addonMetaMap[r.id || r.$id], lis.nama_warung || '', lis.negara || ''))),
         ].sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
         const logs = logRows.map((l) => {
           let detailObj = {};

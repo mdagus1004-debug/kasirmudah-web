@@ -15,8 +15,7 @@ const PENERIMA_KATA_KUNCI = {
 };
 // Panjang awalan minimal jika nama penerima di resit terpotong dengan "..." atau "…" (mis. "HAFIS MUHA...").
 const PENERIMA_MIN_PREFIX_LEN = 4;
-// Batas kesegaran tanggal resit (dihitung terhadap hari ini di zona Asia/Kuala_Lumpur).
-const RESIT_TIMEZONE = 'Asia/Kuala_Lumpur';
+// Batas kesegaran tanggal resit (dihitung terhadap hari ini di zona waktu masing-masing toko).
 const RESIT_MAX_AGE_DAYS = 3;
 const RESIT_MAX_FUTURE_DAYS = 1;
 const WAJIB_MANUAL_REMINDER_MS = 6 * 60 * 60 * 1000; // 6 jam
@@ -70,9 +69,34 @@ function normalizePaymentStatus(raw) {
   return PAYMENT_STATUS.WAITING_PAYMENT;
 }
 
-function getOrderExpectedAmount(meta, type = 'perpanjang', jenisAddon = '') {
+function normalizeExplicitCurrency(raw) {
+  const s = String(raw || '').trim().toUpperCase();
+  if (s === 'IDR' || s === 'RP') return 'IDR';
+  if (s === 'MYR' || s === 'RM') return 'MYR';
+  return '';
+}
+
+function currencyFromNegaraKode(negaraRaw) {
+  return String(negaraRaw || '').trim().toUpperCase() === 'ID' ? 'IDR' : 'MYR';
+}
+
+async function resolveOrderCurrency(env, meta, kode = '') {
+  const explicit = normalizeExplicitCurrency(meta && meta.mata_uang);
+  if (explicit) return explicit;
+  const cleanKode = String(kode || (meta && meta.kode_warung) || '').trim().toUpperCase();
+  if (cleanKode) {
+    try {
+      const negInfo = await getShopNegara(env, cleanKode);
+      if (negInfo && negInfo.negara) return currencyFromNegaraKode(negInfo.negara);
+    } catch (_) {}
+  }
+  return 'MYR';
+}
+
+function getOrderExpectedAmount(meta, type = 'perpanjang', jenisAddon = '', negaraOpt = '') {
   const m = (meta && typeof meta === 'object') ? meta : {};
-  const mataUang = String(m.mata_uang || 'MYR').trim().toUpperCase() === 'IDR' ? 'IDR' : 'MYR';
+  const explicitMu = normalizeExplicitCurrency(m.mata_uang);
+  const mataUang = explicitMu || currencyFromNegaraKode(negaraOpt);
   const hargaPaketRm = Number(m.harga_paket) || (type === 'addon' ? (ADDON_PRICES_RM[String(jenisAddon || '').toLowerCase()] || 0) : 0);
   const rawSaved = m.harga_paket_tampilan;
   const hasSavedNominal = rawSaved !== undefined && rawSaved !== null && rawSaved !== '' && Number.isFinite(Number(rawSaved)) && Number(rawSaved) > 0;
@@ -354,9 +378,11 @@ async function bacaResit(env, dataUrlGambar) {
   };
 }
 
-function enrichPaymentRow(reqRow, type, meta, namaWarungFallback = '') {
+function enrichPaymentRow(reqRow, type, meta, namaWarungFallback = '', negaraOpt = '') {
   const m = (meta && typeof meta === 'object') ? meta : {};
   const status = normalizePaymentStatus(m.status || reqRow.status);
+  const explicitMu = normalizeExplicitCurrency(m.mata_uang);
+  const mataUang = explicitMu || currencyFromNegaraKode(negaraOpt);
   const inferHarga = type === 'addon'
     ? (ADDON_PRICES_RM[String(reqRow.jenis_addon || '').toLowerCase()] || 0)
     : getPerpanjangPriceRm(inferTierFromPaket(reqRow.paket, 'RM 29'), normalizePeriode('', reqRow.paket));
@@ -366,7 +392,7 @@ function enrichPaymentRow(reqRow, type, meta, namaWarungFallback = '') {
     nomor_pesanan: m.nomor_pesanan || '',
     nama_warung: m.nama_warung || namaWarungFallback || '',
     harga_paket: m.harga_paket !== undefined ? Number(m.harga_paket) : inferHarga,
-    mata_uang: m.mata_uang || 'MYR', // PERBAIKAN IDR: mata uang transaksi (default MYR untuk transaksi lama)
+    mata_uang: mataUang,
     harga_paket_tampilan: m.harga_paket_tampilan !== undefined ? Number(m.harga_paket_tampilan) : undefined, // PERBAIKAN IDR: harga tampilan sesuai mata uang
     jumlah_dibayar: m.jumlah_dibayar !== undefined ? Number(m.jumlah_dibayar) : 0,
     tanggal_bayar: m.tanggal_bayar || reqRow.tanggal_bayar || '',
@@ -590,7 +616,8 @@ async function approvePerpanjangOrder(env, { reqId, kode = '', oleh = 'Admin', m
   if (!meta || !meta.bukti_bayar) {
     return { ok: false, status: 400, error: 'Bukti transfer wajib ada sebelum menyetujui.' };
   }
-  const { mataUang, hargaPaketRm: hargaPaket, hargaValidasi } = getOrderExpectedAmount(meta, 'perpanjang');
+  const negInfoPerp = await getShopNegara(env, resolvedKode).catch(() => null);
+  const { mataUang, hargaPaketRm: hargaPaket, hargaValidasi } = getOrderExpectedAmount(meta, 'perpanjang', '', negInfoPerp && negInfoPerp.negara);
   const labelUang = formatCurrencyLabel(mataUang);
   const jumlahDibayar = Number(meta.jumlah_dibayar) || 0;
   if (!hargaValidasi || jumlahDibayar !== hargaValidasi) {
@@ -901,7 +928,7 @@ async function rejectPerpanjangOrder(env, { reqId, alasan, oleh = 'Admin' }) {
     };
   }
   const kode = String(reqRow.kode_warung || '').trim().toUpperCase();
-  const mataUang = (meta && meta.mata_uang) || 'MYR';
+  const mataUang = await resolveOrderCurrency(env, meta, kode);
   await savePaymentMeta(env, 'perpanjang', reqId, {
     ...(meta || { reqId, type: 'perpanjang', kode_warung: kode, paket: reqRow.paket }),
     status: PAYMENT_STATUS.REJECTED,
@@ -945,7 +972,9 @@ async function approveAddonOrder(env, { rowId, oleh = 'Admin', metaPatch = null 
     return { ok: false, status: 400, error: 'Bukti transfer wajib ada sebelum menyetujui.' };
   }
   const jenis = String(reqRow.jenis_addon || '').trim().toLowerCase();
-  const { mataUang, hargaPaketRm: hargaPaket, hargaValidasi } = getOrderExpectedAmount(meta, 'addon', jenis);
+  const kode = String(reqRow.kode_warung || '').trim().toUpperCase();
+  const negInfoAddon = await getShopNegara(env, kode).catch(() => null);
+  const { mataUang, hargaPaketRm: hargaPaket, hargaValidasi } = getOrderExpectedAmount(meta, 'addon', jenis, negInfoAddon && negInfoAddon.negara);
   const labelUang = formatCurrencyLabel(mataUang);
   const jumlahDibayar = Number(meta.jumlah_dibayar) || 0;
   if (!hargaValidasi || jumlahDibayar !== hargaValidasi) {
@@ -953,7 +982,6 @@ async function approveAddonOrder(env, { rowId, oleh = 'Admin', metaPatch = null 
     return { ok: false, status: 400, error: 'Jumlah yang dibayar (' + labelUang + ' ' + jumlahDibayar.toLocaleString(locUang) + ') tidak sama dengan harga paket (' + labelUang + ' ' + hargaValidasi.toLocaleString(locUang) + ').' };
   }
 
-  const kode = String(reqRow.kode_warung || '').trim().toUpperCase();
   const featureOnlyAddons = ['katalog', 'laporan', 'backup', 'offline', 'grow', 'myinvois', 'efaktur', 'layar_status'];
   const isQuotaAddon = QUOTA_ADDONS.has(jenis);
   let delta = isQuotaAddon ? getAddonPackDelta(jenis) : 0;
@@ -1192,7 +1220,7 @@ async function rejectAddonOrder(env, { rowId, alasan, oleh = 'Admin' }) {
     };
   }
   const kode = String(reqRow.kode_warung || '').trim().toUpperCase();
-  const mataUang = (meta && meta.mata_uang) || 'MYR';
+  const mataUang = await resolveOrderCurrency(env, meta, kode);
   await savePaymentMeta(env, 'addon', rowId, {
     ...(meta || { reqId: rowId, type: 'addon', kode_warung: kode, paket: reqRow.paket }),
     status: PAYMENT_STATUS.REJECTED,
@@ -1259,7 +1287,7 @@ async function cancelPendingPaymentOrder(env, { type, reqId, kode = '', oleh = '
     };
   }
   const actor = String(oleh || (isAdmin ? 'Admin' : rowKode));
-  const mataUang = (meta && meta.mata_uang) || 'MYR';
+  const mataUang = await resolveOrderCurrency(env, meta, rowKode);
   await savePaymentMeta(env, cleanType, cleanId, {
     ...(meta || { reqId: cleanId, type: cleanType, kode_warung: rowKode, paket: reqRow.paket }),
     status: targetStatus,
@@ -1377,6 +1405,7 @@ async function markPaymentFinalVerified(env, { type, reqId, oleh = 'Admin', cata
       error: 'Status pesanan sudah berubah dan tidak bisa ditandai verifikasi akhir.',
     };
   }
+  const mataUangFinal = await resolveOrderCurrency(env, meta, kode);
   await writePaymentAuditLog(env, {
     kode_warung: kode,
     aksi: 'BAYAR_VERIFIKASI_AKHIR',
@@ -1387,7 +1416,7 @@ async function markPaymentFinalVerified(env, { type, reqId, oleh = 'Admin', cata
     paket: meta.paket || reqRow.paket || '',
     harga_paket: Number(meta.harga_paket) || 0,
     jumlah_dibayar: Number(meta.jumlah_dibayar) || 0,
-    mata_uang: meta.mata_uang || 'MYR',
+    mata_uang: mataUangFinal,
     alasan: cleanCatatan || 'Mutasi sudah dicek admin',
     waktu: now,
   });
@@ -1592,7 +1621,7 @@ async function revokeAutoApprovedOrder(env, { type, reqId, alasan, oleh = 'Admin
     throw err;
   }
 
-  const mataUang = meta.mata_uang || 'MYR';
+  const mataUang = await resolveOrderCurrency(env, meta, kode);
   await savePaymentMeta(env, cleanType, cleanId, {
     ...meta,
     status: PAYMENT_STATUS.REJECTED,
@@ -1705,7 +1734,8 @@ async function evaluasiResitOtomatis(env, { type, reqId, dataUrlGambar = '', buk
     const warungLabel = namaWarung ? (kode + ' / ' + namaWarung) : kode;
 
     const jenisAddon = cleanType === 'addon' ? String(reqRow.jenis_addon || '').trim().toLowerCase() : '';
-    const { mataUang: mataUangMeta, expectedCurrency, hargaValidasi } = getOrderExpectedAmount(meta, cleanType, jenisAddon);
+    const negInfoEval = kode ? await getShopNegara(env, kode).catch(() => null) : null;
+    const { mataUang: mataUangMeta, expectedCurrency, hargaValidasi } = getOrderExpectedAmount(meta, cleanType, jenisAddon, negInfoEval && negInfoEval.negara);
     const cbJenis = cleanType === 'addon' ? 'tambahan' : 'perpanjang';
     const inlineButtons = [[
       { text: 'Lulus', callback_data: 'bayar:lulus:' + cbJenis + ':' + cleanId },
@@ -1824,8 +1854,9 @@ async function evaluasiResitOtomatis(env, { type, reqId, dataUrlGambar = '', buk
     if (h.status_transaksi !== 'berjaya') {
       reasons.push('terdeteksi tidak wajar: status transaksi bukan berjaya: ' + (h.status_transaksi || '-'));
     }
-    const todayMy = formatYmdInTz(new Date(), RESIT_TIMEZONE);
-    const tanggalDiff = isValidCalendarYmd(h.tanggal) ? computeDaysDiffYmd(h.tanggal, todayMy) : null;
+    const shopTz = kode ? await getShopTimezone(env, kode) : DEFAULT_SHOP_TIMEZONE;
+    const todayShop = formatYmdInTz(new Date(), shopTz);
+    const tanggalDiff = isValidCalendarYmd(h.tanggal) ? computeDaysDiffYmd(h.tanggal, todayShop) : null;
     if (tanggalDiff === null || tanggalDiff < -RESIT_MAX_AGE_DAYS || tanggalDiff > RESIT_MAX_FUTURE_DAYS) {
       reasons.push('tanggal resit lama (tanggal resit tidak segar: ' + (h.tanggal || '-') + ')');
     }
@@ -2028,7 +2059,8 @@ async function checkAndSendWajibManualReminders(env, { nowMs = Date.now(), thres
       const namaWarung = String(meta.nama_warung || '').trim();
       const warungLabel = namaWarung ? (kode + ' / ' + namaWarung) : kode;
       const jenisAddon = cleanType === 'addon' ? String(reqRow.jenis_addon || '').trim().toLowerCase() : '';
-      const { expectedCurrency, hargaValidasi } = getOrderExpectedAmount(meta, cleanType, jenisAddon);
+      const negInfoRem = kode ? await getShopNegara(env, kode).catch(() => null) : null;
+      const { expectedCurrency, hargaValidasi } = getOrderExpectedAmount(meta, cleanType, jenisAddon, negInfoRem && negInfoRem.negara);
       const dupRefLabel = meta.wajib_manual_duplikat_id
         ? formatDupOrderRef({
             duplicate: true,

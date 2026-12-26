@@ -22,7 +22,7 @@ const ADDON_PRICES_RM = {
   laporan: 5,
   grow: 15,
   myinvois: 5,
-  efaktur: 5,
+  // Add-on khusus Indonesia (efaktur) tidak masuk tabel RM.
   kiosk: 25,
   layar_status: 15,
 };
@@ -95,7 +95,9 @@ function getEffectiveKioskQuota(lis, tz = DEFAULT_SHOP_TIMEZONE) {
   const today = formatYmdInTz(new Date(), tz || DEFAULT_SHOP_TIMEZONE);
   const expPkg = String(lis.sampai_tanggal || '').trim();
   if (expPkg && /^\d{4}-\d{2}-\d{2}$/.test(expPkg) && expPkg < today) return 0;
-  if (normalizeTier(lis.tier, lis.kode_warung) !== 'RM 99') return 0;
+  const tier = normalizeTier(lis.tier, lis.kode_warung);
+  if (tier === 'TRIAL') return MAX_KIOSK_QUOTA;
+  if (tier !== 'RM 99') return 0;
   const rawMax = readLicenseQuotaCol(lis, ['max_kiosk', 'maxkiosk']);
   const count = rawMax === null ? 0 : Math.min(MAX_KIOSK_QUOTA, Math.max(0, rawMax));
   if (count <= 0) return 0;
@@ -110,7 +112,9 @@ function checkAddonEligibility(lis, jenisAddon, addonSettingsObj = {}, negaraOpt
     const labelMap = { backup: 'Backup Cloud', offline: 'Mode Offline' };
     return { ok: false, status: 403, reason: 'included_all', error: 'Fitur ' + (labelMap[jenis] || jenis) + ' sudah termasuk di semua paket.' };
   }
-  if (!jenis || !Object.prototype.hasOwnProperty.call(ADDON_PRICES_RM, jenis)) {
+  const isKnownAddonPrice = Object.prototype.hasOwnProperty.call(ADDON_PRICES_RM, jenis)
+    || Object.prototype.hasOwnProperty.call(ADDON_PRICES_IDR, jenis);
+  if (!jenis || !isKnownAddonPrice) {
     return { ok: false, status: 400, reason: 'invalid', error: 'Jenis add-on tidak valid: ' + jenisAddon };
   }
   const currentTier = normalizeTier(lis && lis.tier, lis && lis.kode_warung);
@@ -488,7 +492,7 @@ function isFeatureAddonEnabled(lis, addonSettingsObj = {}, jenis = '', tz = DEFA
   if (!lis) return false;
   const j = String(jenis || '').trim().toLowerCase();
   if (!j) return false;
-  // Kiosk tidak pernah gratis untuk TRIAL maupun RM 99; harus punya kuota aktif berbayar.
+  // Kiosk terbuka selama TRIAL aktif; di RM 99 tetap berbayar dan harus punya kuota aktif.
   if (PRO_PAID_ONLY_ADDONS.has(j)) {
     return getEffectiveKioskQuota(lis, tz) > 0;
   }
@@ -501,8 +505,10 @@ function isFeatureAddonEnabled(lis, addonSettingsObj = {}, jenis = '', tz = DEFA
   const today = formatYmdInTz(new Date(), tz || DEFAULT_SHOP_TIMEZONE);
   const expPkg = String(lis.sampai_tanggal || '').trim();
   if (enforcePackageExpiry && expPkg && /^\d{4}-\d{2}-\d{2}$/.test(expPkg) && expPkg < today) return false;
-  // Add-on fitur berbayar wajib (contoh: layar_status) tidak pernah gratis di TRIAL maupun RM 99 dan wajib punya tanggal berlaku aktif.
+  // Add-on fitur berbayar wajib (contoh: layar_status) terbuka selama TRIAL aktif, namun tidak gratis di RM 99 dan wajib punya tanggal berlaku aktif.
   if (PAID_ONLY_FEATURE_ADDONS.has(j)) {
+    const tierPaid = normalizeTier(lis.tier, lis.kode_warung);
+    if (tierPaid === 'TRIAL') return true;
     const aSetPaid = (addonSettingsObj && typeof addonSettingsObj === 'object') ? addonSettingsObj : {};
     if (!aSetPaid[j]) return false;
     const expMapPaid = parseAddonExpiresMap(lis.addon_expires_json);

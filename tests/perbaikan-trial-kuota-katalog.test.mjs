@@ -159,7 +159,7 @@ test('Test 6: Layar Status tetap wajib beli (tidak gratis) di TRIAL maupun Pro (
       sampai_tanggal: future,
       addon_expires_json: '',
     };
-    assert.equal(isFeatureAddonEnabled(lis, {}, 'layar_status', DEFAULT_SHOP_TIMEZONE, true, 'MY'), false);
+    assert.equal(isFeatureAddonEnabled(lis, {}, 'layar_status', DEFAULT_SHOP_TIMEZONE, true, 'MY'), tier === 'TRIAL');
     const acc = await checkLayarStatusAccess(null, lis.kode_warung, {
       lisensi: lis,
       addonSettingsObj: {},

@@ -153,7 +153,7 @@ async function runTests() {
 
   await check('Harga add-on & penghapusan kunci warisan laporan', async () => {
     assert.equal(ADDON_PRICES_RM.myinvois, 5);
-    assert.equal(ADDON_PRICES_RM.efaktur, 5);
+    assert.equal(Object.prototype.hasOwnProperty.call(ADDON_PRICES_RM, 'efaktur'), false);
     assert.equal(ADDON_PRICES_RM.laporan, 5);
     assert.equal(INCLUDED_ALL_TIER_ADDONS.has('laporan'), false);
     assert.equal(INCLUDED_ALL_TIER_ADDONS.has('backup'), true);
@@ -165,7 +165,7 @@ async function runTests() {
     assert.ok(tambahan.includes('id="btnAddonEfaktur"'));
     assert.ok(tambahan.includes("ajukan(event, 'laporan', 1, 'tmb_btn_laporan', 'RM 5 / bulan', 5, 15000)"));
     assert.ok(tambahan.includes("ajukan(event, 'myinvois', 1, 'tmb_btn_myinvois', 'RM 5 / bulan', 5)"));
-    assert.ok(tambahan.includes("ajukan(event, 'efaktur', 1, 'tmb_btn_efaktur', 'RM 5 / bulan', 5, 15000)"));
+    assert.ok(tambahan.includes("ajukan(event, 'efaktur', 1, 'tmb_btn_efaktur', 'Rp 15.000 / bulan', 0, 15000)"));
   });
 
   await check('Kunci terkunci untuk paket tanpa add-on dan terbuka untuk RM 99/TRIAL', async () => {
@@ -308,7 +308,7 @@ async function runTests() {
 
     const rReq = await callApi(env, '/api/addon/request', { kode_warung: 'KM-ID-BUY', jenis_addon: 'efaktur' }, { 'X-Shop-Token': tokId });
     assert.equal(rReq.status, 200);
-    assert.equal(rReq.data.harga_paket, 5);
+    assert.equal(rReq.data.harga_paket, 0);
     assert.equal(rReq.data.mata_uang, 'IDR');
     assert.equal(rReq.data.harga_paket_tampilan, 15000);
 
@@ -317,7 +317,7 @@ async function runTests() {
     sqlite.prepare(`UPDATE addon_requests SET status = 'Menunggu Verifikasi' WHERE id = ?`).run(rid);
     await savePaymentMeta(env, 'addon', rid, {
       reqId: rid, type: 'addon', nomor_pesanan: rReq.data.nomor_pesanan,
-      kode_warung: 'KM-ID-BUY', jenis_addon: 'efaktur', harga_paket: 5,
+      kode_warung: 'KM-ID-BUY', jenis_addon: 'efaktur', harga_paket: 0,
       mata_uang: 'IDR', harga_paket_tampilan: 15000, jumlah_dibayar: 15000,
       bukti_bayar: VALID_TINY_PNG, status: 'Menunggu Verifikasi',
     });

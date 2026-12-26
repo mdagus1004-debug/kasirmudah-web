@@ -132,16 +132,25 @@ function setMataUangAktif(cur){ // PERBAIKAN IDR: set status mata uang aktif
 } // PERBAIKAN IDR:
 
 function updateSemuaHargaTampilan(){ // PERBAIKAN IDR: perbarui semua label harga paket & input jumlah
-  var els = document.querySelectorAll('.harga-display[data-rm]');
+  var rmEls = document.querySelectorAll('.harga-display[data-rm]');
+  var els = [];
+  for(var r = 0; r < rmEls.length; r++) els.push(rmEls[r]);
+  var idrOnlyEls = document.querySelectorAll('.harga-display[data-idr]:not([data-rm])');
+  for(var j = 0; j < idrOnlyEls.length; j++){
+    if(els.indexOf(idrOnlyEls[j]) === -1) els.push(idrOnlyEls[j]);
+  }
   for(var i = 0; i < els.length; i++){
-    var rm = Number(els[i].getAttribute('data-rm')) || 0;
+    var hasRm = (typeof els[i].hasAttribute === 'function') ? els[i].hasAttribute('data-rm') : (els[i].getAttribute('data-rm') !== null);
+    var rm = hasRm ? (Number(els[i].getAttribute('data-rm')) || 0) : 0;
     var hasIdr = (typeof els[i].hasAttribute === 'function') ? els[i].hasAttribute('data-idr') : true;
     var idrAttr = hasIdr ? els[i].getAttribute('data-idr') : null;
     var idrNum = (idrAttr !== null && idrAttr !== '' && !isNaN(Number(idrAttr))) ? Number(idrAttr) : NaN;
     if(CURRENCY === 'IDR' && isFinite(idrNum) && idrNum > 0 && idrNum !== rm){
       els[i].textContent = formatHargaDisplay(rm, 'IDR', idrNum);
-    } else {
+    } else if(hasRm){
       els[i].textContent = CURRENCY ? formatHargaDisplay(rm, CURRENCY) : '-';
+    } else {
+      els[i].textContent = '-';
     }
   }
   var lblEl = document.getElementById('labelMataUangJumlah'); // PERBAIKAN IDR:
