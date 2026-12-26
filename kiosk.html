@@ -1821,9 +1821,9 @@
       apiKiosk('/api/setting/get', { keyPrefix: 'kiosk_config' }).catch(function(){ return null; })
     ]);
     if (resKioskCfg && resKioskCfg.data && typeof resKioskCfg.data === 'object') {
-      kioskMode = String(resKioskCfg.data.kiosk_mode || '').trim().toLowerCase() === 'pelayan' ? 'pelayan' : 'self_service';
+      kioskMode = String(resKioskCfg.data.kiosk_mode || '').trim().toLowerCase() === 'self_service' ? 'self_service' : 'pelayan';
     } else {
-      kioskMode = 'self_service';
+      kioskMode = 'pelayan';
     }
     if (resMenu && resMenu.versi_menu !== undefined) {
       var v = parseInt(resMenu.versi_menu, 10);

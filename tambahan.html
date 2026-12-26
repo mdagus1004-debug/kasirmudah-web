@@ -93,12 +93,46 @@
   </button>
 </div>
 
+<div id="modeRestoranSettingCard" style="display:none;margin-top:12px;padding:12px 14px;border-radius:12px;background:#fff;border:1.5px solid var(--line)">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+    <div id="tmbModeRestoranTitle" style="font-weight:800;font-size:14px;color:var(--ink)">Mode Restoran</div>
+    <span id="tmbModeRestoranBadge" class="mode-restoran-badge">Tidak Layan Diri</span>
+  </div>
+  <div id="tmbModeRestoranSub" class="muted" style="margin-top:4px;font-size:12px;line-height:1.4">Atur 1 mode utama untuk Kios dan Menu Kode QR. Nilai awal toko baru adalah Tidak Layan Diri.</div>
+  <div style="display:flex;flex-direction:column;gap:8px;margin-top:10px">
+    <label id="optTmbModeLayanDiri" class="mode-restoran-opt">
+      <input type="radio" name="tmbModeRestoranRadio" value="layan_diri" onchange="pilihModeRestoranTmbUi('layan_diri')" style="margin-top:3px;width:16px;height:16px;flex-shrink:0">
+      <div>
+        <div id="txtTmbModeLayanDiriTitle" style="font-weight:800;font-size:13px;color:var(--ink)">Layan Diri</div>
+        <div id="txtTmbModeLayanDiriDesc" class="muted" style="font-size:12px;line-height:1.4;margin-top:2px">Kios dan Menu Kode QR sama-sama layan diri.</div>
+      </div>
+    </label>
+    <label id="optTmbModeTidakLayanDiri" class="mode-restoran-opt is-selected">
+      <input type="radio" name="tmbModeRestoranRadio" value="tidak_layan_diri" checked onchange="pilihModeRestoranTmbUi('tidak_layan_diri')" style="margin-top:3px;width:16px;height:16px;flex-shrink:0">
+      <div>
+        <div id="txtTmbModeTidakLayanDiriTitle" style="font-weight:800;font-size:13px;color:var(--ink)">Tidak Layan Diri</div>
+        <div id="txtTmbModeTidakLayanDiriDesc" class="muted" style="font-size:12px;line-height:1.4;margin-top:2px">Kios dan Menu Kode QR sama-sama ada pelayan.</div>
+      </div>
+    </label>
+    <label id="optTmbModeCampuran" class="mode-restoran-opt">
+      <input type="radio" name="tmbModeRestoranRadio" value="campuran" onchange="pilihModeRestoranTmbUi('campuran')" style="margin-top:3px;width:16px;height:16px;flex-shrink:0">
+      <div>
+        <div id="txtTmbModeCampuranTitle" style="font-weight:800;font-size:13px;color:var(--ink)">Campuran</div>
+        <div id="txtTmbModeCampuranDesc" class="muted" style="font-size:12px;line-height:1.4;margin-top:2px">Boleh atur Kios dan Menu Kode QR beda-beda.</div>
+      </div>
+    </label>
+  </div>
+  <div id="tmbModeCampuranWarn" class="mode-restoran-warn" style="display:none">Perhatian: Mode ini Campuran. Pengaturan Kios dan Menu Kode QR di bawah bisa berbeda.</div>
+  <div id="tmbModeRestoranMsg" class="pay-msg" style="margin-top:8px"></div>
+  <button type="button" class="btn-primary" id="btnSimpanModeRestoranTmb" style="width:100%;margin-top:10px" onclick="mintaSimpanModeRestoranTmb()">Simpan Mode Restoran</button>
+</div>
+
 <div id="kioskSettingCard" style="display:none;margin-top:12px;padding:12px 14px;border-radius:12px;background:#fff;border:1.5px solid var(--line)">
   <div style="font-weight:800;font-size:14px;color:var(--ink)">Setting Kiosk</div>
   <div class="muted" style="margin-top:4px;font-size:12px;line-height:1.4">Pilih alur pemesanan di tablet Kiosk toko ini. Setelah disimpan, refresh layar Kiosk agar mengikuti mode terbaru.</div>
   <div style="display:flex;flex-direction:column;gap:8px;margin-top:10px">
     <label id="optKioskSelfService" style="display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border:1.5px solid var(--line);border-radius:10px;cursor:pointer;background:#f8fafc">
-      <input type="radio" name="kioskModeRadio" value="self_service" checked onchange="pilihKioskModeUi('self_service')" style="margin-top:3px;width:16px;height:16px;flex-shrink:0">
+      <input type="radio" name="kioskModeRadio" value="self_service" onchange="pilihKioskModeUi('self_service')" style="margin-top:3px;width:16px;height:16px;flex-shrink:0">
       <div>
         <div style="font-weight:800;font-size:13px;color:var(--ink)">Mode Self-Service (seperti KFC)</div>
         <div class="muted" style="font-size:12px;line-height:1.4;margin-top:2px">Pelanggan pesan, bayar, cari meja sendiri, tunggu dipanggil nomor</div>
@@ -106,7 +140,7 @@
       </div>
     </label>
     <label id="optKioskPelayan" style="display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border:1.5px solid var(--line);border-radius:10px;cursor:pointer;background:#f8fafc">
-      <input type="radio" name="kioskModeRadio" value="pelayan" onchange="pilihKioskModeUi('pelayan')" style="margin-top:3px;width:16px;height:16px;flex-shrink:0">
+      <input type="radio" name="kioskModeRadio" value="pelayan" checked onchange="pilihKioskModeUi('pelayan')" style="margin-top:3px;width:16px;height:16px;flex-shrink:0">
       <div>
         <div style="font-weight:800;font-size:13px;color:var(--ink)">Mode Ada Pelayan (warung mamak / restoran keluarga)</div>
         <div class="muted" style="font-size:12px;line-height:1.4;margin-top:2px">Pelanggan pilih meja dulu, makanan diantar pelayan ke meja</div>
@@ -211,6 +245,18 @@
 <a href="bos.html" class="back-dash-link" data-i18n="byr_kembali_dash">&larr; Kembali ke Dashboard</a>
 </div></div></div></div>
 
+<div id="modalKonfirmModeRestoranTmb" class="modal" onclick="if(event.target===this)tutupModalKonfirmModeRestoranTmb()">
+  <div class="modal-box" style="text-align:left;max-width:440px">
+    <h3 id="tmbKonfirmModeTitle" style="margin:0 0 8px">Konfirmasi Ganti Mode Restoran</h3>
+    <p id="tmbKonfirmModeBody" style="margin:0 0 10px;font-size:13.5px;line-height:1.5">Ganti mode akan mengubah cara Kios dan Menu Kode QR jalan. Pelanggan harus memuat ulang halaman Kios atau Menu Kode QR setelah perubahan disimpan.</p>
+    <div id="tmbKonfirmModeSummary" class="mode-restoran-warn" style="margin-top:0;margin-bottom:12px"></div>
+    <div class="row" style="gap:8px;justify-content:flex-end">
+      <button type="button" class="btn-ghost" id="btnBatalModeRestoranTmb" onclick="tutupModalKonfirmModeRestoranTmb()">Batal</button>
+      <button type="button" class="btn-primary" id="btnSetujuModeRestoranTmb" onclick="konfirmSimpanModeRestoranTmb()">Setuju &amp; Simpan</button>
+    </div>
+  </div>
+</div>
+
 <script src="license.js?v=10.2"></script>
 <script src="bahasa-core.js?v=13.6"></script>
 <script src="update.js?v=1"></script>
@@ -246,10 +292,14 @@ var KIOSK_KUOTA_AKTIF_LOKAL = 0;
 var KIOSK_MAX_KUOTA = 10;
 var KIOSK_HARGA_RM = 25;
 var KIOSK_HARGA_IDR = 75000;
-var KIOSK_MODE_AKTIF = 'self_service';
+var KIOSK_MODE_AKTIF = 'pelayan';
 var _kioskConfigLoadedForKode = '';
 var MENU_QR_MODE_AKTIF = 'pelayan';
 var _menuQrConfigLoadedForKode = '';
+var MODE_RESTORAN_AKTIF = 'tidak_layan_diri';
+var MODE_RESTORAN_DRAFT = 'tidak_layan_diri';
+var _modeRestoranLoadedForKode = '';
+var _pendingModeRestoranTmb = null;
 
 function formatHargaKioskPerSlot(){
   if(CURRENCY === 'IDR') return formatHargaDisplay(KIOSK_HARGA_RM, 'IDR', KIOSK_HARGA_IDR) + ' / kiosk / bulan';
@@ -344,6 +394,241 @@ function renderKartuAddonLayar(){
   if(typeof updateSemuaHargaTampilan === 'function') updateSemuaHargaTampilan();
 }
 
+function _getLangTmbMode(){
+  try{
+    var l = String((typeof window.getBahasa === 'function' ? window.getBahasa() : '') || localStorage.getItem('bahasa_hp') || '').trim().toLowerCase();
+    if(l === 'ms' || l === 'id' || l === 'en') return l;
+    return (typeof NEGARA_LISENSI !== 'undefined' && String(NEGARA_LISENSI).toUpperCase() === 'MY') ? 'ms' : 'id';
+  }catch(_){
+    return 'id';
+  }
+}
+function _copyTmbMode(){
+  var lang = _getLangTmbMode();
+  var map = {
+    id: {
+      title: 'Mode Restoran',
+      sub: 'Atur 1 mode utama untuk Kios dan Menu Kode QR. Nilai awal toko baru adalah Tidak Layan Diri.',
+      layan_diri: 'Layan Diri',
+      tidak_layan_diri: 'Tidak Layan Diri',
+      campuran: 'Campuran',
+      layan_diri_desc: 'Kios dan Menu Kode QR sama-sama layan diri.',
+      tidak_layan_diri_desc: 'Kios dan Menu Kode QR sama-sama ada pelayan.',
+      campuran_desc: 'Boleh atur Kios dan Menu Kode QR beda-beda.',
+      campuran_warn: 'Perhatian: Mode ini Campuran. Pengaturan Kios dan Menu Kode QR di bawah bisa berbeda.',
+      btn_simpan: 'Simpan Mode Restoran',
+      modal_title: 'Konfirmasi Ganti Mode Restoran',
+      modal_body: 'Ganti mode akan mengubah cara Kios dan Menu Kode QR jalan. Pelanggan harus memuat ulang halaman Kios atau Menu Kode QR setelah perubahan disimpan.',
+      modal_batal: 'Batal',
+      modal_setuju: 'Setuju & Simpan',
+      no_change: 'Tidak ada perubahan mode restoran.',
+      saved_ok: 'Mode Restoran disimpan: {mode}. Pelanggan perlu memuat ulang halaman Kios atau Menu Kode QR.',
+      summary_tpl: 'Perubahan: {from} → {to}'
+    },
+    ms: {
+      title: 'Mode Restoran',
+      sub: 'Tetapkan 1 mode utama untuk Kios dan Menu Kod QR. Nilai awal kedai baharu ialah Tidak Layan Diri.',
+      layan_diri: 'Layan Diri',
+      tidak_layan_diri: 'Tidak Layan Diri',
+      campuran: 'Campuran',
+      layan_diri_desc: 'Kios dan Menu Kod QR kedua-duanya layan diri.',
+      tidak_layan_diri_desc: 'Kios dan Menu Kod QR kedua-duanya ada pelayan.',
+      campuran_desc: 'Boleh tetapkan Kios dan Menu Kod QR berbeza.',
+      campuran_warn: 'Perhatian: Mode ini Campuran. Tetapan Kios dan Menu Kod QR di bawah boleh berbeza.',
+      btn_simpan: 'Simpan Mode Restoran',
+      modal_title: 'Sahkan Tukar Mode Restoran',
+      modal_body: 'Tukar mode akan mengubah cara Kios dan Menu Kod QR berjalan. Pelanggan perlu memuat semula halaman Kios atau Menu Kod QR selepas perubahan disimpan.',
+      modal_batal: 'Batal',
+      modal_setuju: 'Setuju & Simpan',
+      no_change: 'Tiada perubahan mode restoran.',
+      saved_ok: 'Mode Restoran disimpan: {mode}. Pelanggan perlu memuat semula halaman Kios atau Menu Kod QR.',
+      summary_tpl: 'Perubahan: {from} → {to}'
+    },
+    en: {
+      title: 'Restaurant Mode',
+      sub: 'Set 1 primary mode for Kiosk and QR Code Menu. Default for new shops is Table Service.',
+      layan_diri: 'Self-Service',
+      tidak_layan_diri: 'Table Service',
+      campuran: 'Mixed',
+      layan_diri_desc: 'Both Kiosk and QR Code Menu use self-service.',
+      tidak_layan_diri_desc: 'Both Kiosk and QR Code Menu use waiter service.',
+      campuran_desc: 'Configure Kiosk and QR Code Menu independently.',
+      campuran_warn: 'Notice: This is Mixed Mode. Kiosk and QR Code Menu settings below may differ.',
+      btn_simpan: 'Save Restaurant Mode',
+      modal_title: 'Confirm Restaurant Mode Change',
+      modal_body: 'Changing the mode alters how Kiosk and QR Code Menu work. Customers must reload the Kiosk or QR Code Menu page after saving.',
+      modal_batal: 'Cancel',
+      modal_setuju: 'Confirm & Save',
+      no_change: 'No restaurant mode changes to save.',
+      saved_ok: 'Restaurant Mode saved: {mode}. Customers must reload Kiosk or QR Code Menu.',
+      summary_tpl: 'Change: {from} → {to}'
+    }
+  };
+  return map[lang] || map.id;
+}
+function _labelTmbMode(m, cOpt){
+  var c = cOpt || _copyTmbMode();
+  if(m === 'layan_diri') return c.layan_diri;
+  if(m === 'campuran') return c.campuran;
+  return c.tidak_layan_diri;
+}
+function setModeRestoranTmbMsg(teks, isErr){
+  var el = document.getElementById('tmbModeRestoranMsg');
+  if(!el) return;
+  if(!teks){ el.className = 'pay-msg'; el.textContent = ''; el.style.display = 'none'; return; }
+  el.style.display = 'block';
+  el.className = 'pay-msg ' + (isErr ? 'err' : 'ok');
+  el.textContent = teks;
+}
+function pilihModeRestoranTmbUi(mode){
+  var m = String(mode || '').trim().toLowerCase();
+  if(m !== 'layan_diri' && m !== 'campuran') m = 'tidak_layan_diri';
+  MODE_RESTORAN_DRAFT = m;
+  var radios = document.getElementsByName('tmbModeRestoranRadio');
+  for(var i = 0; i < radios.length; i++){
+    radios[i].checked = (radios[i].value === m);
+  }
+  var toggleOpt = function(id, on){
+    var el = document.getElementById(id);
+    if(el && el.classList) el.classList.toggle('is-selected', !!on);
+  };
+  toggleOpt('optTmbModeLayanDiri', m === 'layan_diri');
+  toggleOpt('optTmbModeTidakLayanDiri', m === 'tidak_layan_diri');
+  toggleOpt('optTmbModeCampuran', m === 'campuran');
+  var warn = document.getElementById('tmbModeCampuranWarn');
+  if(warn) warn.style.display = (m === 'campuran') ? 'block' : 'none';
+}
+function renderKartuModeRestoran(){
+  var card = document.getElementById('modeRestoranSettingCard');
+  if(!card) return;
+  var kode = ambilKodeAktif();
+  var bolehAtur = !!kode && (KATALOG_AKTIF_LOKAL || TIER_AKTIF === 'RM 99' || TIER_AKTIF === 'TRIAL' || KIOSK_KUOTA_AKTIF_LOKAL > 0);
+  card.style.display = bolehAtur ? 'block' : 'none';
+  if(!bolehAtur) return;
+  var c = _copyTmbMode();
+  var setTxt = function(id, v){ var e = document.getElementById(id); if(e) e.textContent = v; };
+  setTxt('tmbModeRestoranTitle', c.title);
+  setTxt('tmbModeRestoranSub', c.sub);
+  setTxt('txtTmbModeLayanDiriTitle', c.layan_diri);
+  setTxt('txtTmbModeLayanDiriDesc', c.layan_diri_desc);
+  setTxt('txtTmbModeTidakLayanDiriTitle', c.tidak_layan_diri);
+  setTxt('txtTmbModeTidakLayanDiriDesc', c.tidak_layan_diri_desc);
+  setTxt('txtTmbModeCampuranTitle', c.campuran);
+  setTxt('txtTmbModeCampuranDesc', c.campuran_desc);
+  setTxt('tmbModeCampuranWarn', c.campuran_warn);
+  setTxt('btnSimpanModeRestoranTmb', c.btn_simpan);
+  setTxt('tmbKonfirmModeTitle', c.modal_title);
+  setTxt('tmbKonfirmModeBody', c.modal_body);
+  setTxt('btnBatalModeRestoranTmb', c.modal_batal);
+  setTxt('btnSetujuModeRestoranTmb', c.modal_setuju);
+  var badge = document.getElementById('tmbModeRestoranBadge');
+  if(badge){
+    badge.textContent = _labelTmbMode(MODE_RESTORAN_AKTIF, c);
+    badge.className = 'mode-restoran-badge' + (MODE_RESTORAN_AKTIF === 'layan_diri' ? ' is-layan-diri' : (MODE_RESTORAN_AKTIF === 'campuran' ? ' is-campuran' : ''));
+  }
+  pilihModeRestoranTmbUi(MODE_RESTORAN_DRAFT || MODE_RESTORAN_AKTIF);
+  if(_modeRestoranLoadedForKode !== kode){
+    muatModeRestoranTmb(kode);
+  }
+}
+async function muatModeRestoranTmb(kodeArg){
+  var kode = kodeArg || ambilKodeAktif();
+  if(!kode) return;
+  _modeRestoranLoadedForKode = kode;
+  try{
+    var res = await fetchDenganBatasBayar('/api/setting/get', {
+      method: 'POST',
+      headers: bosAuthHeaders(kode),
+      body: JSON.stringify({ kode_warung: kode, keyPrefix: 'mode_restoran' })
+    });
+    var d = await res.json().catch(function(){ return {}; });
+    if(res.ok && d && d.ok && d.data && typeof d.data === 'object'){
+      var m = String(d.data.mode_restoran || '').trim().toLowerCase();
+      if(m !== 'layan_diri' && m !== 'campuran') m = 'tidak_layan_diri';
+      MODE_RESTORAN_AKTIF = m;
+      MODE_RESTORAN_DRAFT = m;
+      if(d.data.kiosk_mode === 'self_service' || d.data.kiosk_mode === 'pelayan'){
+        KIOSK_MODE_AKTIF = d.data.kiosk_mode;
+      }
+      if(d.data.menu_qr_mode === 'self_service' || d.data.menu_qr_mode === 'pelayan'){
+        MENU_QR_MODE_AKTIF = d.data.menu_qr_mode;
+      }
+      renderKartuModeRestoran();
+      renderKartuSettingKiosk();
+      renderKartuSettingMenuQr();
+    }
+  }catch(_){}
+}
+function mintaSimpanModeRestoranTmb(){
+  var c = _copyTmbMode();
+  var target = MODE_RESTORAN_DRAFT || 'tidak_layan_diri';
+  if(target === MODE_RESTORAN_AKTIF){
+    setModeRestoranTmbMsg(c.no_change, false);
+    return false;
+  }
+  _pendingModeRestoranTmb = target;
+  var sum = document.getElementById('tmbKonfirmModeSummary');
+  if(sum){
+    sum.textContent = c.summary_tpl
+      .replace('{from}', _labelTmbMode(MODE_RESTORAN_AKTIF, c))
+      .replace('{to}', _labelTmbMode(target, c));
+  }
+  var modal = document.getElementById('modalKonfirmModeRestoranTmb');
+  if(modal && modal.classList) modal.classList.add('open');
+  return true;
+}
+function tutupModalKonfirmModeRestoranTmb(){
+  var modal = document.getElementById('modalKonfirmModeRestoranTmb');
+  if(modal && modal.classList) modal.classList.remove('open');
+  _pendingModeRestoranTmb = null;
+}
+async function konfirmSimpanModeRestoranTmb(){
+  var kode = ambilKodeAktif();
+  var target = _pendingModeRestoranTmb;
+  tutupModalKonfirmModeRestoranTmb();
+  if(!target) return;
+  if(!kode){ setModeRestoranTmbMsg('Isi Kode Toko terlebih dahulu.', true); return; }
+  var tok = window.kmGetShopToken ? window.kmGetShopToken(kode, 'bos') : localStorage.getItem('km_token_bos_' + String(kode || '').trim().toUpperCase());
+  if(!tok){ setModeRestoranTmbMsg(pesanSesiBosHabis(), true); return; }
+  if(isOfflineBayar()){ setModeRestoranTmbMsg('Tidak ada koneksi internet. Coba lagi setelah online.', true); return; }
+  var c = _copyTmbMode();
+  var btn = document.getElementById('btnSimpanModeRestoranTmb');
+  if(btn){ btn.disabled = true; btn.textContent = 'Menyimpan...'; }
+  try{
+    var bodyData = { mode_restoran: target };
+    if(target === 'campuran'){
+      bodyData.kiosk_mode = KIOSK_MODE_AKTIF;
+      bodyData.menu_qr_mode = MENU_QR_MODE_AKTIF;
+    }
+    var res = await fetchDenganBatasBayar('/api/setting/set', {
+      method: 'POST',
+      headers: bosAuthHeaders(kode),
+      body: JSON.stringify({ kode_warung: kode, keyPrefix: 'mode_restoran', data: bodyData })
+    });
+    var d = await res.json().catch(function(){ return {}; });
+    if(!res.ok || !d.ok){
+      setModeRestoranTmbMsg((d && d.error) || 'Gagal menyimpan Mode Restoran.', true);
+      return;
+    }
+    var saved = (d.data && typeof d.data === 'object') ? d.data : bodyData;
+    var sm = String(saved.mode_restoran || target).trim().toLowerCase();
+    if(sm !== 'layan_diri' && sm !== 'campuran') sm = 'tidak_layan_diri';
+    MODE_RESTORAN_AKTIF = sm;
+    MODE_RESTORAN_DRAFT = sm;
+    KIOSK_MODE_AKTIF = saved.kiosk_mode === 'self_service' ? 'self_service' : 'pelayan';
+    MENU_QR_MODE_AKTIF = saved.menu_qr_mode === 'self_service' ? 'self_service' : 'pelayan';
+    _modeRestoranLoadedForKode = kode;
+    renderKartuModeRestoran();
+    renderKartuSettingKiosk();
+    renderKartuSettingMenuQr();
+    setModeRestoranTmbMsg(c.saved_ok.replace('{mode}', _labelTmbMode(sm, c)), false);
+  }catch(_){
+    setModeRestoranTmbMsg('Gagal terhubung ke server. Coba lagi.', true);
+  }finally{
+    if(btn){ btn.disabled = false; btn.textContent = c.btn_simpan; }
+  }
+}
+
 function setKioskSettingMsg(teks, isErr){
   var el = document.getElementById('kioskSettingMsg');
   if(!el) return;
@@ -353,7 +638,7 @@ function setKioskSettingMsg(teks, isErr){
   el.textContent = teks;
 }
 function pilihKioskModeUi(mode){
-  KIOSK_MODE_AKTIF = (String(mode || '').trim().toLowerCase() === 'pelayan') ? 'pelayan' : 'self_service';
+  KIOSK_MODE_AKTIF = (String(mode || '').trim().toLowerCase() === 'self_service') ? 'self_service' : 'pelayan';
   var radios = document.getElementsByName('kioskModeRadio');
   for(var i = 0; i < radios.length; i++){
     radios[i].checked = (radios[i].value === KIOSK_MODE_AKTIF);
@@ -374,7 +659,8 @@ function renderKartuSettingKiosk(){
   if(!card) return;
   var kode = ambilKodeAktif();
   var bolehAtur = !!kode && (TIER_AKTIF === 'RM 99' || TIER_AKTIF === 'TRIAL' || KIOSK_KUOTA_AKTIF_LOKAL > 0);
-  card.style.display = bolehAtur ? 'block' : 'none';
+  var showCampuran = bolehAtur && MODE_RESTORAN_AKTIF === 'campuran';
+  card.style.display = showCampuran ? 'block' : 'none';
   if(bolehAtur){
     pilihKioskModeUi(KIOSK_MODE_AKTIF);
     if(_kioskConfigLoadedForKode !== kode){
@@ -395,7 +681,7 @@ async function muatKioskConfigSetting(kodeArg){
     var d = await res.json().catch(function(){ return {}; });
     if(res.ok && d && d.ok){
       var m = (d.data && typeof d.data === 'object') ? String(d.data.kiosk_mode || '') : '';
-      pilihKioskModeUi(m === 'pelayan' ? 'pelayan' : 'self_service');
+      pilihKioskModeUi(m === 'self_service' ? 'self_service' : 'pelayan');
       setKioskSettingMsg('', false);
     }
   }catch(_){}
@@ -468,7 +754,8 @@ function renderKartuSettingMenuQr(){
   if(!card) return;
   var kode = ambilKodeAktif();
   var bolehAtur = !!kode && (KATALOG_AKTIF_LOKAL || TIER_AKTIF === 'RM 99' || TIER_AKTIF === 'TRIAL');
-  card.style.display = bolehAtur ? 'block' : 'none';
+  var showCampuran = bolehAtur && MODE_RESTORAN_AKTIF === 'campuran';
+  card.style.display = showCampuran ? 'block' : 'none';
   if(bolehAtur){
     pilihMenuQrModeUi(MENU_QR_MODE_AKTIF);
     if(_menuQrConfigLoadedForKode !== kode){
@@ -671,8 +958,10 @@ function terapkanAturanTierTambahan(tier, periode, lisOpt){
   }
   if(typeof renderKartuAddonKiosk === 'function') renderKartuAddonKiosk();
   if(typeof renderKartuAddonLayar === 'function') renderKartuAddonLayar();
+  if(typeof renderKartuModeRestoran === 'function') renderKartuModeRestoran();
   if(typeof renderKartuSettingKiosk === 'function') renderKartuSettingKiosk();
   if(typeof renderKartuSettingMenuQr === 'function') renderKartuSettingMenuQr();
+  if(typeof sorotAddonDariQuery === 'function') sorotAddonDariQuery();
 }
 
 async function muatTierTambahan(){
@@ -907,6 +1196,37 @@ async function ajukanLayarStatus(event){
   await ajukan(event, 'layar_status', 1, 'tmb_btn_layar_status', 'RM 15 / bulan', 15, 45000);
 }
 
+function sorotAddonDariQuery(){
+  try{
+    if(typeof URLSearchParams !== 'function' || !window.location) return;
+    var p = new URLSearchParams(window.location.search || '');
+    var addon = String(p.get('addon') || '').trim().toLowerCase();
+    if(!addon) return;
+    var idMap = {
+      layar_status: 'layarAddonCard',
+      kiosk: 'kioskAddonCard',
+      grow: 'btnAddonGrow',
+      katalog: 'btnAddonKatalog',
+      laporan: 'btnAddonLaporan',
+      myinvois: 'btnAddonMyInvois',
+      efaktur: 'btnAddonEfaktur',
+      pelayan: 'btnAddonPelayan',
+      kasir: 'btnAddonKasir',
+      dapur: 'btnAddonDapur',
+      meja: 'btnAddonMeja',
+      menu: 'btnAddonMenu'
+    };
+    var targetId = idMap[addon];
+    if(!targetId) return;
+    var el = document.getElementById(targetId);
+    if(!el) return;
+    if(el.style) el.style.boxShadow = '0 0 0 3px #f97316';
+    if(typeof el.scrollIntoView === 'function'){
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }catch(_){}
+}
+
 window.kmSaatBahasaSiap(async function(){ // PERBAIKAN IDR: tunggu kamus bahasa siap & deteksi mata uang saat load
   var k = window.getKodeWarung();
   document.getElementById('kode').textContent = k || '-';
@@ -918,7 +1238,8 @@ window.kmSaatBahasaSiap(async function(){ // PERBAIKAN IDR: tunggu kamus bahasa 
   terapkanStatusKoneksiBayar();
   await deteksiMataUangToko(); // PERBAIKAN IDR: deteksi mata uang toko saat load
   updateSemuaHargaTampilan(); // PERBAIKAN IDR: perbarui semua harga add-on
-  muatTierTambahan();
+  await muatTierTambahan();
+  sorotAddonDariQuery();
   await muatStatusPembayaran({ autoOpenPending: true });
 });
 

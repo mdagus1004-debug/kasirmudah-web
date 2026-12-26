@@ -587,10 +587,280 @@
     return Math.round((utcT - utcB) / 86400000);
   };
 
+  window.hitungPengingatAddon = function(lis, todayYmdOverride){
+    if(!lis || typeof lis !== 'object') return [];
+    var aktifFlag = (lis.aktif === true || lis.aktif === 1 || lis.aktif === '1');
+    var statusNorm = String(lis.status || '').trim().toLowerCase();
+    if(!aktifFlag || statusNorm === 'setup') return [];
+    var tier = window.normalizeTierWarung
+      ? window.normalizeTierWarung(lis.tier, lis.kode_warung)
+      : String(lis.tier || '').trim().toUpperCase();
+    if(tier === 'TRIAL') return [];
+
+    var parseExpMap = function(raw){
+      if(!raw) return {};
+      try{
+        var parsed = (typeof raw === 'string') ? JSON.parse(raw) : raw;
+        if(!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+        var out = {};
+        var ks = Object.keys(parsed);
+        for(var i = 0; i < ks.length; i++){
+          var key = String(ks[i] || '').trim().toLowerCase();
+          var val = String(parsed[ks[i]] || '').trim();
+          if(key && /^\d{4}-\d{2}-\d{2}$/.test(val)) out[key] = val;
+        }
+        return out;
+      }catch(_){
+        return {};
+      }
+    };
+
+    var expMap = parseExpMap(lis.addon_expires_json);
+    var keys = Object.keys(expMap);
+    if(!keys.length) return [];
+
+    var todayYmd = String(todayYmdOverride || '').trim();
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(todayYmd)){
+      try{
+        if(typeof window.tanggalLisensiHariIni === 'function'){
+          todayYmd = String(window.tanggalLisensiHariIni(lis.kode_warung) || '').trim();
+        }
+      }catch(_){}
+    }
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(todayYmd)){
+      var nowMs = (typeof window._serverTimeOffsetMs === 'number' && isFinite(window._serverTimeOffsetMs))
+        ? (Date.now() + window._serverTimeOffsetMs)
+        : Date.now();
+      var tzRaw = (lis && lis.timezone) || (window.getTimezoneWarung ? window.getTimezoneWarung(lis && lis.kode_warung) : 'Asia/Kuala_Lumpur');
+      var tz = window.normalizeTimezoneWarung ? window.normalizeTimezoneWarung(tzRaw) : (tzRaw || 'Asia/Kuala_Lumpur');
+      try{
+        todayYmd = new Date(nowMs).toLocaleDateString('en-CA', { timeZone: tz });
+      }catch(_){
+        todayYmd = new Date(nowMs).toLocaleDateString('en-CA', { timeZone: 'Asia/Kuala_Lumpur' });
+      }
+    }
+    var mBase = /^(\d{4})-(\d{2})-(\d{2})$/.exec(todayYmd);
+    if(!mBase) return [];
+    var utcBase = Date.UTC(Number(mBase[1]), Number(mBase[2]) - 1, Number(mBase[3]));
+
+    var includedAll = { backup: true, offline: true };
+    var proIncluded = { katalog: true, grow: true, laporan: true, myinvois: true, efaktur: true };
+    var businessIncluded = { laporan: true, myinvois: true, efaktur: true };
+    var list = [];
+
+    for(var j = 0; j < keys.length; j++){
+      var addon = String(keys[j] || '').trim().toLowerCase();
+      var expDate = expMap[addon];
+      if(!addon || !/^\d{4}-\d{2}-\d{2}$/.test(expDate)) continue;
+      if(includedAll[addon]) continue;
+      if(tier === 'RM 99' && proIncluded[addon]) continue;
+      if(tier === 'RM 59' && businessIncluded[addon]) continue;
+      var mExp = /^(\d{4})-(\d{2})-(\d{2})$/.exec(expDate);
+      if(!mExp) continue;
+      var utcExp = Date.UTC(Number(mExp[1]), Number(mExp[2]) - 1, Number(mExp[3]));
+      var sisaHari = Math.round((utcExp - utcBase) / 86400000);
+      if(sisaHari < 0 || sisaHari > 7) continue;
+      var level = 'kuning';
+      var urgency = '7 hari';
+      if(sisaHari <= 1){
+        level = 'merah';
+        urgency = (sisaHari === 0) ? '0 hari' : '1 hari';
+      } else if(sisaHari <= 3){
+        level = 'jingga';
+        urgency = '3 hari';
+      }
+      list.push({
+        addon: addon,
+        sampai_tanggal: expDate,
+        sisa_hari: sisaHari,
+        level: level,
+        urgency: urgency
+      });
+    }
+    list.sort(function(a, b){
+      return (a.sisa_hari - b.sisa_hari) || a.addon.localeCompare(b.addon);
+    });
+    return list;
+  };
+
+  window.renderBannerAddonReminder = function(lis){
+    if(typeof document === 'undefined' || typeof document.getElementById !== 'function') return [];
+    var wrap = document.getElementById('bannerAddonReminder');
+    var hideWrap = function(){
+      if(!wrap) return;
+      wrap.innerHTML = '';
+      wrap.hidden = true;
+      if(wrap.style) wrap.style.display = 'none';
+    };
+
+    var role = '';
+    try{
+      role = String(window.KM_PAGE_ROLE || localStorage.getItem('peran_dipilih') || '').trim().toLowerCase();
+    }catch(_){
+      role = String(window.KM_PAGE_ROLE || '').trim().toLowerCase();
+    }
+    if(role !== 'bos'){
+      hideWrap();
+      return [];
+    }
+    if(!lis || typeof lis !== 'object'){
+      hideWrap();
+      return [];
+    }
+    var tier = window.normalizeTierWarung
+      ? window.normalizeTierWarung(lis.tier, lis.kode_warung)
+      : String(lis.tier || '').trim().toUpperCase();
+    var aktifFlag = (lis.aktif === true || lis.aktif === 1 || lis.aktif === '1');
+    var statusNorm = String(lis.status || '').trim().toLowerCase();
+    if(!aktifFlag || statusNorm === 'setup' || tier === 'TRIAL'){
+      hideWrap();
+      return [];
+    }
+
+    var reminders = window.hitungPengingatAddon(lis);
+    if(!reminders.length){
+      hideWrap();
+      return [];
+    }
+    if(!wrap) return reminders;
+
+    var lang = 'id';
+    try{
+      var rawLang = (typeof window.getBahasa === 'function' ? window.getBahasa() : '')
+        || (typeof window.kmGetBahasa === 'function' ? window.kmGetBahasa() : '')
+        || localStorage.getItem('bahasa_hp')
+        || localStorage.getItem('km_bahasa')
+        || '';
+      rawLang = String(rawLang || '').trim().toLowerCase();
+      if(rawLang === 'ms' || rawLang === 'id' || rawLang === 'en'){
+        lang = rawLang;
+      } else {
+        var neg = String((lis && lis.negara) || (window.getNegaraWarung && window.getNegaraWarung(lis && lis.kode_warung)) || '').trim().toUpperCase();
+        lang = (neg === 'MY') ? 'ms' : 'id';
+      }
+    }catch(_){
+      lang = 'id';
+    }
+
+    var namaMap = {
+      id: {
+        layar_status: 'Layar Status Pesanan',
+        kiosk: 'Kios',
+        grow: 'Grow',
+        katalog: 'Katalog',
+        laporan: 'Laporan Lanjutan',
+        myinvois: 'MyInvois',
+        efaktur: 'e-Faktur',
+        pelayan: 'Pelayan',
+        kasir: 'Kasir',
+        dapur: 'Dapur',
+        meja: 'Meja',
+        menu: 'Menu'
+      },
+      ms: {
+        layar_status: 'Layar Status Pesanan',
+        kiosk: 'Kios',
+        grow: 'Grow',
+        katalog: 'Katalog',
+        laporan: 'Laporan Lanjutan',
+        myinvois: 'MyInvois',
+        efaktur: 'e-Faktur',
+        pelayan: 'Pelayan',
+        kasir: 'Juruwang',
+        dapur: 'Dapur',
+        meja: 'Meja',
+        menu: 'Menu'
+      },
+      en: {
+        layar_status: 'Order Status Display',
+        kiosk: 'Kiosk',
+        grow: 'Grow',
+        katalog: 'Catalog',
+        laporan: 'Advanced Reports',
+        myinvois: 'MyInvois',
+        efaktur: 'e-Faktur',
+        pelayan: 'Waiter',
+        kasir: 'Cashier',
+        dapur: 'Kitchen',
+        meja: 'Tables',
+        menu: 'Menu'
+      }
+    };
+
+    var copyMap = {
+      id: {
+        hari_ini: 'Tambahan {nama} habis hari ini ({tgl}). Segera perpanjang agar tidak berhenti saat jam sibuk.',
+        besok: 'Tambahan {nama} habis besok (1 hari lagi, {tgl}). Segera perpanjang agar tidak berhenti saat jam sibuk.',
+        sisa: 'Tambahan {nama} akan habis dalam {n} hari lagi ({tgl}).',
+        btn_perpanjang: 'Perpanjang {nama}',
+        btn_lihat: 'Perpanjang'
+      },
+      ms: {
+        hari_ini: 'Tambahan {nama} tamat hari ini ({tgl}). Segera perbaharui supaya tidak terhenti semasa waktu sibuk.',
+        besok: 'Tambahan {nama} tamat esok (1 hari lagi, {tgl}). Segera perbaharui supaya tidak terhenti semasa waktu sibuk.',
+        sisa: 'Tambahan {nama} akan tamat dalam {n} hari lagi ({tgl}).',
+        btn_perpanjang: 'Perbaharui {nama}',
+        btn_lihat: 'Perbaharui'
+      },
+      en: {
+        hari_ini: 'Add-on {nama} expires today ({tgl}). Renew now so it does not stop during peak hours.',
+        besok: 'Add-on {nama} expires tomorrow (1 day left, {tgl}). Renew now so it does not stop during peak hours.',
+        sisa: 'Add-on {nama} expires in {n} days ({tgl}).',
+        btn_perpanjang: 'Renew {nama}',
+        btn_lihat: 'Renew'
+      }
+    };
+
+    var escHtml = function(s){
+      return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    };
+    var copy = copyMap[lang] || copyMap.id;
+    var labels = namaMap[lang] || namaMap.id;
+    var kodeEnc = (lis && lis.kode_warung) ? encodeURIComponent(String(lis.kode_warung).trim()) : '';
+
+    var html = [];
+    for(var i = 0; i < reminders.length; i++){
+      var item = reminders[i];
+      var nama = labels[item.addon] || item.addon;
+      var tglNice = (typeof window.formatTanggalManusia === 'function')
+        ? window.formatTanggalManusia(item.sampai_tanggal, lang)
+        : item.sampai_tanggal;
+      var msg = '';
+      if(item.sisa_hari === 0){
+        msg = copy.hari_ini.replace('{nama}', nama).replace('{tgl}', tglNice);
+      } else if(item.sisa_hari === 1){
+        msg = copy.besok.replace('{nama}', nama).replace('{tgl}', tglNice);
+      } else {
+        msg = copy.sisa.replace('{nama}', nama).replace('{n}', String(item.sisa_hari)).replace('{tgl}', tglNice);
+      }
+      var cls = 'banner-addon-item banner-addon-' + (item.level === 'merah' ? 'merah' : (item.level === 'jingga' ? 'jingga' : 'kuning'));
+      var btnCls = 'banner-addon-btn' + (item.level === 'merah' ? ' banner-addon-btn-merah' : '');
+      var btnTxt = (item.level === 'merah') ? copy.btn_perpanjang.replace('{nama}', nama) : copy.btn_lihat;
+      var qs = [];
+      if(kodeEnc) qs.push('kode=' + kodeEnc);
+      qs.push('addon=' + encodeURIComponent(item.addon));
+      var href = 'tambahan.html?' + qs.join('&');
+      html.push(
+        '<div class="' + cls + '" data-addon="' + escHtml(item.addon) + '" data-level="' + escHtml(item.level) + '" data-sisa="' + escHtml(String(item.sisa_hari)) + '">' +
+          '<span class="banner-addon-item-text">' + escHtml(msg) + '</span>' +
+          '<a class="' + btnCls + '" href="' + escHtml(href) + '">' + escHtml(btnTxt) + '</a>' +
+        '</div>'
+      );
+    }
+
+    wrap.innerHTML = html.join('');
+    wrap.hidden = false;
+    if(wrap.style) wrap.style.display = 'flex';
+    return reminders;
+  };
+
   window.renderBannerPaket = function(lis){
     if(window._bannerPaketTimer){
       clearInterval(window._bannerPaketTimer);
       window._bannerPaketTimer = null;
+    }
+    if(typeof window.renderBannerAddonReminder === 'function'){
+      window.renderBannerAddonReminder(lis);
     }
     if(typeof document === 'undefined' || typeof document.getElementById !== 'function') return;
     var el = document.getElementById('bannerPaket');

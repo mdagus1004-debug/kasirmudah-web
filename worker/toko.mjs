@@ -147,6 +147,80 @@ function getNegaraPreset(negaraKode) {
   return NEGARA_PRESETS[norm] || NEGARA_PRESETS[DEFAULT_SHOP_NEGARA];
 }
 
+const MODE_RESTORAN_VALUES = Object.freeze(['layan_diri', 'tidak_layan_diri', 'campuran']);
+
+function normalizeModeRestoran(raw) {
+  const s = String(raw || '').trim().toLowerCase();
+  if (s === 'layan_diri' || s === 'self_service') return 'layan_diri';
+  if (s === 'tidak_layan_diri' || s === 'ada_pelayan' || s === 'pelayan') return 'tidak_layan_diri';
+  if (s === 'campuran' || s === 'mixed') return 'campuran';
+  return '';
+}
+
+function _parseSettingJsonObj(raw) {
+  if (!raw) return null;
+  if (typeof raw === 'object' && !Array.isArray(raw)) return raw;
+  try {
+    const parsed = JSON.parse(String(raw));
+    return (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) ? parsed : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function resolveModeRestoran({ modeRestoranRow = null, kioskCfgRow = null, menuQrCfgRow = null } = {}) {
+  const mrObj = _parseSettingJsonObj(modeRestoranRow && modeRestoranRow.value !== undefined ? modeRestoranRow.value : modeRestoranRow);
+  const kObj = _parseSettingJsonObj(kioskCfgRow && kioskCfgRow.value !== undefined ? kioskCfgRow.value : kioskCfgRow);
+  const qObj = _parseSettingJsonObj(menuQrCfgRow && menuQrCfgRow.value !== undefined ? menuQrCfgRow.value : menuQrCfgRow);
+
+  const explicitMr = mrObj ? normalizeModeRestoran(mrObj.mode_restoran || mrObj.mode) : '';
+  const rawK = (kObj && typeof kObj.kiosk_mode === 'string') ? kObj.kiosk_mode.trim().toLowerCase() : '';
+  const hasK = rawK === 'self_service' || rawK === 'pelayan';
+  const rawQ = (qObj && typeof qObj.menu_qr_mode === 'string') ? qObj.menu_qr_mode.trim().toLowerCase() : '';
+  const hasQ = rawQ === 'self_service' || rawQ === 'pelayan';
+
+  if (explicitMr === 'layan_diri') {
+    return { mode_restoran: 'layan_diri', kiosk_mode: 'self_service', menu_qr_mode: 'self_service', source: 'setting' };
+  }
+  if (explicitMr === 'tidak_layan_diri') {
+    return { mode_restoran: 'tidak_layan_diri', kiosk_mode: 'pelayan', menu_qr_mode: 'pelayan', source: 'setting' };
+  }
+  if (explicitMr === 'campuran') {
+    return {
+      mode_restoran: 'campuran',
+      kiosk_mode: hasK ? rawK : 'pelayan',
+      menu_qr_mode: hasQ ? rawQ : 'pelayan',
+      source: 'setting',
+    };
+  }
+
+  // Warung lama tanpa mode_restoran eksplisit: jangan ubah pengaturan lama diam-diam.
+  if (hasK && hasQ) {
+    if (rawK === 'self_service' && rawQ === 'self_service') {
+      return { mode_restoran: 'layan_diri', kiosk_mode: 'self_service', menu_qr_mode: 'self_service', source: 'legacy_inferred' };
+    }
+    if (rawK === 'pelayan' && rawQ === 'pelayan') {
+      return { mode_restoran: 'tidak_layan_diri', kiosk_mode: 'pelayan', menu_qr_mode: 'pelayan', source: 'legacy_inferred' };
+    }
+    return { mode_restoran: 'campuran', kiosk_mode: rawK, menu_qr_mode: rawQ, source: 'legacy_mixed' };
+  }
+  if (hasK && !hasQ) {
+    if (rawK === 'self_service') {
+      return { mode_restoran: 'campuran', kiosk_mode: 'self_service', menu_qr_mode: 'pelayan', source: 'legacy_mixed' };
+    }
+    return { mode_restoran: 'tidak_layan_diri', kiosk_mode: 'pelayan', menu_qr_mode: 'pelayan', source: 'legacy_inferred' };
+  }
+  if (!hasK && hasQ) {
+    if (rawQ === 'self_service') {
+      return { mode_restoran: 'campuran', kiosk_mode: 'pelayan', menu_qr_mode: 'self_service', source: 'legacy_mixed' };
+    }
+    return { mode_restoran: 'tidak_layan_diri', kiosk_mode: 'pelayan', menu_qr_mode: 'pelayan', source: 'legacy_inferred' };
+  }
+
+  // Default warung baru: Tidak Layan Diri untuk Kios maupun Menu Kode QR.
+  return { mode_restoran: 'tidak_layan_diri', kiosk_mode: 'pelayan', menu_qr_mode: 'pelayan', source: 'default' };
+}
+
 function buildNewShopSettingsEntries(kode, negaraRaw = DEFAULT_SHOP_NEGARA, overrides = {}, now = new Date().toISOString()) {
   const cleanKode = String(kode || '').trim().toUpperCase();
   const preset = getNegaraPreset(negaraRaw);
@@ -167,6 +241,14 @@ function buildNewShopSettingsEntries(kode, negaraRaw = DEFAULT_SHOP_NEGARA, over
         termasukPajak: false,
         serviceHanyaDineIn: false,
       };
+  const modeRestoranVal = (ov.mode_restoran && typeof ov.mode_restoran === 'object' && normalizeModeRestoran(ov.mode_restoran.mode_restoran))
+    ? { mode_restoran: normalizeModeRestoran(ov.mode_restoran.mode_restoran), updated_at: now }
+    : { mode_restoran: 'tidak_layan_diri', updated_at: now };
+  const resolvedMode = resolveModeRestoran({
+    modeRestoranRow: modeRestoranVal,
+    kioskCfgRow: ov.kiosk_config || null,
+    menuQrCfgRow: ov.menu_qr_config || null,
+  });
   return [
     {
       key: 'negara_' + cleanKode,
@@ -183,6 +265,18 @@ function buildNewShopSettingsEntries(kode, negaraRaw = DEFAULT_SHOP_NEGARA, over
     {
       key: 'pajak_' + cleanKode,
       value: pajakVal,
+    },
+    {
+      key: 'mode_restoran_' + cleanKode,
+      value: { mode_restoran: resolvedMode.mode_restoran, updated_at: now },
+    },
+    {
+      key: 'kiosk_config_' + cleanKode,
+      value: { kiosk_mode: resolvedMode.kiosk_mode },
+    },
+    {
+      key: 'menu_qr_config_' + cleanKode,
+      value: { menu_qr_mode: resolvedMode.menu_qr_mode },
     },
   ];
 }
@@ -1047,6 +1141,9 @@ export {
   getMetodeNonTunaiForNegara,
   isEinvoiceJenisAllowedForNegara,
   isPaymentMethodAllowedForNegara,
+  MODE_RESTORAN_VALUES,
+  normalizeModeRestoran,
+  resolveModeRestoran,
   buildNewShopSettingsEntries,
   buildNewShopSettingsInsertStmts,
   normalizeShopCurrencySetting,

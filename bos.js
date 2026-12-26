@@ -585,6 +585,7 @@ terapkanVisibilitasBtnLockBos(tierAktif);
 updateBosTierBadge(tierAktif);
 renderBannerTrialExpired();
 renderBannerSetupBranch();
+if(typeof window.renderBannerAddonReminder === 'function') window.renderBannerAddonReminder(LISENSI);
 }
 
 // PERBAIKAN DI SINI: Mengarahkan ke halaman tambahan.html
@@ -1227,6 +1228,7 @@ if(ev.type === 'setting_changed'){
 let kp = d && typeof d.keyPrefix === 'string' ? d.keyPrefix : '';
 if(!kp || kp === 'mata_uang' || kp === 'tz' || kp === 'negara' || kp === 'pajak') syncPengaturanLiveBos(renderFn);
 if(kp === 'printer' && typeof syncPrinterDariServerBos === 'function') syncPrinterDariServerBos().then(() => { if(typeof tampilPrinterBos === 'function') tampilPrinterBos(); });
+if((kp === 'mode_restoran' || kp === 'kiosk_config' || kp === 'menu_qr_config') && typeof muatModeRestoranBos === 'function') muatModeRestoranBos();
 }
 doSync('all');
 } else if(ev.type === 'log_created'){
@@ -2520,6 +2522,341 @@ async function simpanPrinterBos(btnEl){
     tanganiErrorBos(e, 'Gagal simpan pengaturan printer', btn);
   }finally{
     setBtnBusy(btn, false);
+  }
+}
+const MODE_RESTORAN_STATE = {
+  mode_restoran: 'tidak_layan_diri',
+  kiosk_mode: 'pelayan',
+  menu_qr_mode: 'pelayan',
+  draft_mode: 'tidak_layan_diri',
+  draft_kiosk: 'pelayan',
+  draft_menu_qr: 'pelayan',
+  source: 'default',
+  pendingPayload: null,
+};
+function _getLangModeRestoran(){
+  try{
+    let l = String((typeof window !== 'undefined' && typeof window.getBahasa === 'function' ? window.getBahasa() : '') || localStorage.getItem('bahasa_hp') || '').trim().toLowerCase();
+    if(l === 'ms' || l === 'id' || l === 'en') return l;
+    let neg = String((LISENSI && LISENSI.negara) || (typeof window !== 'undefined' && typeof window.getNegaraWarung === 'function' ? window.getNegaraWarung(KODE) : '') || '').trim().toUpperCase();
+    return neg === 'MY' ? 'ms' : 'id';
+  }catch(_){
+    return 'id';
+  }
+}
+function _copyModeRestoran(){
+  let lang = _getLangModeRestoran();
+  let map = {
+    id: {
+      title: 'Mode Restoran',
+      sub: 'Pilih cara pemesanan untuk Kios dan Menu Kode QR di toko ini. Data pesanan, meja, dapur, kasir, paket, kuota, dan harga tidak berubah.',
+      layan_diri: 'Layan Diri',
+      tidak_layan_diri: 'Tidak Layan Diri',
+      campuran: 'Campuran',
+      layan_diri_desc: 'Kios dan Menu Kode QR sama-sama layan diri (pelanggan pesan & bayar sendiri).',
+      tidak_layan_diri_desc: 'Kios dan Menu Kode QR sama-sama ada pelayan (nilai awal untuk toko baru).',
+      campuran_desc: 'Atur Kios dan Menu Kode QR secara terpisah sesuai kebutuhan toko.',
+      campuran_warn: 'Perhatian: Mode ini Campuran. Cara pesan Kios dan Menu Kode QR bisa berbeda — pastikan staf memahami alurnya.',
+      kios: 'Kios',
+      menu_qr: 'Menu Kode QR',
+      opt_pelayan: 'Ada Pelayan',
+      opt_self: 'Layan Diri',
+      btn_ubah: 'Ubah Mode',
+      btn_simpan: 'Simpan Mode Restoran',
+      modal_title: 'Konfirmasi Ganti Mode Restoran',
+      modal_body: 'Ganti mode akan mengubah cara Kios dan Menu Kode QR jalan. Pelanggan harus memuat ulang halaman Kios atau Menu Kode QR setelah perubahan disimpan.',
+      modal_batal: 'Batal',
+      modal_setuju: 'Setuju & Simpan',
+      summary_tpl: 'Perubahan: {from} → {to} ({kios}: {kVal}, {qr}: {qVal})',
+      saved_ok: 'Mode Restoran disimpan: {mode}. Pelanggan perlu memuat ulang halaman Kios atau Menu Kode QR.',
+      save_fail: 'Gagal menyimpan Mode Restoran.',
+      no_change: 'Tidak ada perubahan mode restoran.',
+      saving: 'Menyimpan...',
+      offline_err: 'Tidak ada koneksi internet. Belum tersimpan, coba lagi.'
+    },
+    ms: {
+      title: 'Mode Restoran',
+      sub: 'Pilih cara pesanan untuk Kios dan Menu Kod QR di kedai ini. Data pesanan, meja, dapur, juruwang, pakej, kuota, dan harga tidak berubah.',
+      layan_diri: 'Layan Diri',
+      tidak_layan_diri: 'Tidak Layan Diri',
+      campuran: 'Campuran',
+      layan_diri_desc: 'Kios dan Menu Kod QR kedua-duanya layan diri (pelanggan pesan & bayar sendiri).',
+      tidak_layan_diri_desc: 'Kios dan Menu Kod QR kedua-duanya ada pelayan (nilai awal untuk kedai baharu).',
+      campuran_desc: 'Tetapkan Kios dan Menu Kod QR secara berasingan mengikut keperluan kedai.',
+      campuran_warn: 'Perhatian: Mode ini Campuran. Cara pesan Kios dan Menu Kod QR boleh berbeza — pastikan staf memahami alirannya.',
+      kios: 'Kios',
+      menu_qr: 'Menu Kod QR',
+      opt_pelayan: 'Ada Pelayan',
+      opt_self: 'Layan Diri',
+      btn_ubah: 'Tukar Mode',
+      btn_simpan: 'Simpan Mode Restoran',
+      modal_title: 'Sahkan Tukar Mode Restoran',
+      modal_body: 'Tukar mode akan mengubah cara Kios dan Menu Kod QR berjalan. Pelanggan perlu memuat semula halaman Kios atau Menu Kod QR selepas perubahan disimpan.',
+      modal_batal: 'Batal',
+      modal_setuju: 'Setuju & Simpan',
+      summary_tpl: 'Perubahan: {from} → {to} ({kios}: {kVal}, {qr}: {qVal})',
+      saved_ok: 'Mode Restoran disimpan: {mode}. Pelanggan perlu memuat semula halaman Kios atau Menu Kod QR.',
+      save_fail: 'Gagal menyimpan Mode Restoran.',
+      no_change: 'Tiada perubahan mode restoran.',
+      saving: 'Menyimpan...',
+      offline_err: 'Tiada sambungan internet. Belum disimpan, cuba lagi.'
+    },
+    en: {
+      title: 'Restaurant Mode',
+      sub: 'Choose how ordering works for Kiosk and QR Code Menu. Orders, tables, kitchen, cashier, plan, quotas, and prices are unchanged.',
+      layan_diri: 'Self-Service',
+      tidak_layan_diri: 'Table Service',
+      campuran: 'Mixed',
+      layan_diri_desc: 'Both Kiosk and QR Code Menu use self-service (customers order & pay themselves).',
+      tidak_layan_diri_desc: 'Both Kiosk and QR Code Menu use waiter service (default for new shops).',
+      campuran_desc: 'Configure Kiosk and QR Code Menu independently.',
+      campuran_warn: 'Notice: This is Mixed Mode. Kiosk and QR Code Menu may behave differently — make sure staff know the workflow.',
+      kios: 'Kiosk',
+      menu_qr: 'QR Code Menu',
+      opt_pelayan: 'Waiter Service',
+      opt_self: 'Self-Service',
+      btn_ubah: 'Change Mode',
+      btn_simpan: 'Save Restaurant Mode',
+      modal_title: 'Confirm Restaurant Mode Change',
+      modal_body: 'Changing the mode alters how Kiosk and QR Code Menu work. Customers must reload the Kiosk or QR Code Menu page after saving.',
+      modal_batal: 'Cancel',
+      modal_setuju: 'Confirm & Save',
+      summary_tpl: 'Change: {from} → {to} ({kios}: {kVal}, {qr}: {qVal})',
+      saved_ok: 'Restaurant Mode saved: {mode}. Customers must reload Kiosk or QR Code Menu.',
+      save_fail: 'Failed to save Restaurant Mode.',
+      no_change: 'No restaurant mode changes to save.',
+      saving: 'Saving...',
+      offline_err: 'No internet connection. Not saved, please try again.'
+    }
+  };
+  return map[lang] || map.id;
+}
+function _labelModeRestoran(mode, copyOpt){
+  let c = copyOpt || _copyModeRestoran();
+  let m = String(mode || '').trim().toLowerCase();
+  if(m === 'layan_diri') return c.layan_diri;
+  if(m === 'campuran') return c.campuran;
+  return c.tidak_layan_diri;
+}
+function _labelChannelModeRestoran(ch, copyOpt){
+  let c = copyOpt || _copyModeRestoran();
+  return String(ch || '').trim().toLowerCase() === 'self_service' ? c.opt_self : c.opt_pelayan;
+}
+function _terapkanKelasBadgeMode(el, mode){
+  if(!el) return;
+  el.className = 'mode-restoran-badge' + (mode === 'layan_diri' ? ' is-layan-diri' : (mode === 'campuran' ? ' is-campuran' : ''));
+}
+function renderModeRestoranBos(){
+  let c = _copyModeRestoran();
+  let setTxt = (id, val) => { let el = document.getElementById(id); if(el) el.textContent = val; };
+  setTxt('dashModeRestoranTitle', c.title);
+  setTxt('btnDashUbahModeRestoran', c.btn_ubah);
+  setTxt('lblModeRestoranTitle', c.title);
+  setTxt('lblModeRestoranSub', c.sub);
+  setTxt('txtModeLayanDiriTitle', c.layan_diri);
+  setTxt('txtModeLayanDiriDesc', c.layan_diri_desc);
+  setTxt('txtModeTidakLayanDiriTitle', c.tidak_layan_diri);
+  setTxt('txtModeTidakLayanDiriDesc', c.tidak_layan_diri_desc);
+  setTxt('txtModeCampuranTitle', c.campuran);
+  setTxt('txtModeCampuranDesc', c.campuran_desc);
+  setTxt('modeRestoranCampuranWarn', c.campuran_warn);
+  setTxt('lblModeRestoranKiosk', c.kios);
+  setTxt('lblModeRestoranMenuQr', c.menu_qr);
+  setTxt('btnSimpanModeRestoranBos', c.btn_simpan);
+  setTxt('konfirmModeRestoranTitle', c.modal_title);
+  setTxt('konfirmModeRestoranBody', c.modal_body);
+  setTxt('btnBatalKonfirmModeRestoran', c.modal_batal);
+  setTxt('btnSetujuKonfirmModeRestoran', c.modal_setuju);
+
+  let activeMode = MODE_RESTORAN_STATE.mode_restoran || 'tidak_layan_diri';
+  let activeLabel = _labelModeRestoran(activeMode, c);
+  let dashBadge = document.getElementById('dashModeRestoranBadge');
+  let setBadge = document.getElementById('badgeModeRestoranAktif');
+  if(dashBadge){ dashBadge.textContent = activeLabel; _terapkanKelasBadgeMode(dashBadge, activeMode); }
+  if(setBadge){ setBadge.textContent = activeLabel; _terapkanKelasBadgeMode(setBadge, activeMode); }
+  setTxt(
+    'dashModeRestoranDetail',
+    c.kios + ': ' + _labelChannelModeRestoran(MODE_RESTORAN_STATE.kiosk_mode, c)
+    + ' • ' + c.menu_qr + ': ' + _labelChannelModeRestoran(MODE_RESTORAN_STATE.menu_qr_mode, c)
+  );
+
+  let selK = document.getElementById('selModeRestoranKiosk');
+  let selQ = document.getElementById('selModeRestoranMenuQr');
+  let updateSelLabels = (sel) => {
+    if(!sel || !sel.options) return;
+    for(let i = 0; i < sel.options.length; i++){
+      let o = sel.options[i];
+      if(o.value === 'self_service') o.textContent = c.opt_self;
+      if(o.value === 'pelayan') o.textContent = c.opt_pelayan;
+    }
+  };
+  updateSelLabels(selK);
+  updateSelLabels(selQ);
+  if(selK) selK.value = MODE_RESTORAN_STATE.draft_kiosk === 'self_service' ? 'self_service' : 'pelayan';
+  if(selQ) selQ.value = MODE_RESTORAN_STATE.draft_menu_qr === 'self_service' ? 'self_service' : 'pelayan';
+
+  pilihModeRestoranUi(MODE_RESTORAN_STATE.draft_mode || activeMode);
+}
+function pilihModeRestoranUi(mode){
+  let m = String(mode || '').trim().toLowerCase();
+  if(m !== 'layan_diri' && m !== 'campuran') m = 'tidak_layan_diri';
+  MODE_RESTORAN_STATE.draft_mode = m;
+  let radios = typeof document !== 'undefined' && document.getElementsByName ? document.getElementsByName('bosModeRestoranRadio') : [];
+  for(let i = 0; i < radios.length; i++){
+    radios[i].checked = (radios[i].value === m);
+  }
+  let toggleSel = (id, on) => {
+    let el = document.getElementById(id);
+    if(!el || !el.classList) return;
+    el.classList.toggle('is-selected', !!on);
+  };
+  toggleSel('optBosModeLayanDiri', m === 'layan_diri');
+  toggleSel('optBosModeTidakLayanDiri', m === 'tidak_layan_diri');
+  toggleSel('optBosModeCampuran', m === 'campuran');
+  let wrap = document.getElementById('modeRestoranCampuranWrap');
+  if(wrap && wrap.classList){
+    wrap.classList.toggle('hidden', m !== 'campuran');
+  }
+}
+function bukaPengaturanModeRestoran(){
+  if(typeof gantiTabBos === 'function') gantiTabBos('pengaturan');
+  if(typeof window !== 'undefined' && typeof window.pilihSettingBos === 'function') window.pilihSettingBos('toko', false);
+  muatModeRestoranBos();
+  let card = document.getElementById('cardModeRestoranBos');
+  if(card && typeof card.scrollIntoView === 'function'){
+    card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+}
+async function muatModeRestoranBos(){
+  try{
+    if(!KODE || typeof fetch !== 'function') return MODE_RESTORAN_STATE;
+    let res = await fetch('/api/setting/get', {
+      method: 'POST',
+      headers: typeof bosAuthHeaders === 'function' ? bosAuthHeaders() : { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kode_warung: KODE, keyPrefix: 'mode_restoran' }),
+    });
+    let d = await res.json().catch(() => ({}));
+    if(res.ok && d && d.ok && d.data && typeof d.data === 'object'){
+      let dm = String(d.data.mode_restoran || '').trim().toLowerCase();
+      if(dm !== 'layan_diri' && dm !== 'campuran') dm = 'tidak_layan_diri';
+      let dk = d.data.kiosk_mode === 'self_service' ? 'self_service' : 'pelayan';
+      let dq = d.data.menu_qr_mode === 'self_service' ? 'self_service' : 'pelayan';
+      MODE_RESTORAN_STATE.mode_restoran = dm;
+      MODE_RESTORAN_STATE.kiosk_mode = dk;
+      MODE_RESTORAN_STATE.menu_qr_mode = dq;
+      MODE_RESTORAN_STATE.draft_mode = dm;
+      MODE_RESTORAN_STATE.draft_kiosk = dk;
+      MODE_RESTORAN_STATE.draft_menu_qr = dq;
+      MODE_RESTORAN_STATE.source = String(d.data.source || 'default');
+    }
+  }catch(_){}
+  renderModeRestoranBos();
+  return MODE_RESTORAN_STATE;
+}
+function mintaSimpanModeRestoranBos(){
+  let c = _copyModeRestoran();
+  let msgEl = document.getElementById('modeRestoranMsg');
+  let targetMode = MODE_RESTORAN_STATE.draft_mode || 'tidak_layan_diri';
+  let selK = document.getElementById('selModeRestoranKiosk');
+  let selQ = document.getElementById('selModeRestoranMenuQr');
+  let targetK = targetMode === 'layan_diri'
+    ? 'self_service'
+    : (targetMode === 'tidak_layan_diri' ? 'pelayan' : (selK && selK.value === 'self_service' ? 'self_service' : 'pelayan'));
+  let targetQ = targetMode === 'layan_diri'
+    ? 'self_service'
+    : (targetMode === 'tidak_layan_diri' ? 'pelayan' : (selQ && selQ.value === 'self_service' ? 'self_service' : 'pelayan'));
+  MODE_RESTORAN_STATE.draft_kiosk = targetK;
+  MODE_RESTORAN_STATE.draft_menu_qr = targetQ;
+
+  if(
+    targetMode === MODE_RESTORAN_STATE.mode_restoran
+    && targetK === MODE_RESTORAN_STATE.kiosk_mode
+    && targetQ === MODE_RESTORAN_STATE.menu_qr_mode
+  ){
+    if(msgEl) msgEl.textContent = c.no_change;
+    return false;
+  }
+
+  MODE_RESTORAN_STATE.pendingPayload = {
+    mode_restoran: targetMode,
+    kiosk_mode: targetK,
+    menu_qr_mode: targetQ,
+  };
+  let sumEl = document.getElementById('konfirmModeRestoranSummary');
+  if(sumEl){
+    sumEl.textContent = c.summary_tpl
+      .replace('{from}', _labelModeRestoran(MODE_RESTORAN_STATE.mode_restoran, c))
+      .replace('{to}', _labelModeRestoran(targetMode, c))
+      .replace('{kios}', c.kios)
+      .replace('{kVal}', _labelChannelModeRestoran(targetK, c))
+      .replace('{qr}', c.menu_qr)
+      .replace('{qVal}', _labelChannelModeRestoran(targetQ, c));
+  }
+  let modal = document.getElementById('modalKonfirmModeRestoran');
+  if(modal && modal.classList) modal.classList.add('open');
+  return true;
+}
+function tutupModalKonfirmModeRestoran(){
+  let modal = document.getElementById('modalKonfirmModeRestoran');
+  if(modal && modal.classList) modal.classList.remove('open');
+  MODE_RESTORAN_STATE.pendingPayload = null;
+}
+async function konfirmSimpanModeRestoranBos(){
+  let c = _copyModeRestoran();
+  let payload = MODE_RESTORAN_STATE.pendingPayload;
+  if(!payload){
+    tutupModalKonfirmModeRestoran();
+    return false;
+  }
+  let msgEl = document.getElementById('modeRestoranMsg');
+  let btnOk = document.getElementById('btnSetujuKonfirmModeRestoran');
+  if(btnOk){ btnOk.disabled = true; btnOk.textContent = c.saving; }
+  try{
+    if(typeof navigator !== 'undefined' && navigator.onLine === false){
+      throw new Error(c.offline_err);
+    }
+    let res = await fetch('/api/setting/set', {
+      method: 'POST',
+      headers: typeof bosAuthHeaders === 'function' ? bosAuthHeaders() : { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        kode_warung: KODE,
+        keyPrefix: 'mode_restoran',
+        data: payload,
+      }),
+    });
+    let d = await res.json().catch(() => ({}));
+    if(!res.ok || !d || !d.ok){
+      throw new Error((d && d.error) || c.save_fail);
+    }
+    let saved = (d.data && typeof d.data === 'object') ? d.data : payload;
+    let savedMode = String(saved.mode_restoran || payload.mode_restoran).trim().toLowerCase();
+    if(savedMode !== 'layan_diri' && savedMode !== 'campuran') savedMode = 'tidak_layan_diri';
+    let savedK = saved.kiosk_mode === 'self_service' ? 'self_service' : 'pelayan';
+    let savedQ = saved.menu_qr_mode === 'self_service' ? 'self_service' : 'pelayan';
+    MODE_RESTORAN_STATE.mode_restoran = savedMode;
+    MODE_RESTORAN_STATE.kiosk_mode = savedK;
+    MODE_RESTORAN_STATE.menu_qr_mode = savedQ;
+    MODE_RESTORAN_STATE.draft_mode = savedMode;
+    MODE_RESTORAN_STATE.draft_kiosk = savedK;
+    MODE_RESTORAN_STATE.draft_menu_qr = savedQ;
+    MODE_RESTORAN_STATE.source = 'explicit';
+    tutupModalKonfirmModeRestoran();
+    renderModeRestoranBos();
+    let okMsg = c.saved_ok.replace('{mode}', _labelModeRestoran(savedMode, c));
+    if(msgEl) msgEl.textContent = okMsg;
+    if(typeof tulisLog === 'function'){
+      tulisLog('SET_MODE_RESTORAN', savedMode + ' (kiosk=' + savedK + ', menu_qr=' + savedQ + ')', '', '').catch(() => {});
+    }
+    if(typeof tampilFeedbackBos === 'function') tampilFeedbackBos('success', okMsg);
+    return true;
+  }catch(e){
+    let errTxt = (e && e.message) ? e.message : c.save_fail;
+    if(msgEl) msgEl.textContent = errTxt;
+    if(typeof tampilFeedbackBos === 'function') tampilFeedbackBos('error', errTxt);
+    tutupModalKonfirmModeRestoran();
+    return false;
+  }finally{
+    if(btnOk){ btnOk.disabled = false; btnOk.textContent = c.modal_setuju; }
   }
 }
 function formatUangStrukBos(n, currencyCode){
@@ -6279,6 +6616,7 @@ tampilTimezoneBos();
 tampilPajakBos();
 tampilHematBos();
 if(typeof tampilPrinterBos === 'function') tampilPrinterBos();
+await muatModeRestoranBos();
 await syncRekapBulanan();
 await syncKeuanganHariIni(tanggalJakartaHariIni(0));
 if(typeof window.syncJatahKatalog === 'function') window.syncJatahKatalog();
@@ -6627,6 +6965,13 @@ if(typeof window !== 'undefined'){
   window.salinStrukBos = salinStrukBos;
   window.printStrukBos = printStrukBos;
   window.kirimRawBTBos = kirimRawBTBos;
+  window.muatModeRestoranBos = muatModeRestoranBos;
+  window.renderModeRestoranBos = renderModeRestoranBos;
+  window.pilihModeRestoranUi = pilihModeRestoranUi;
+  window.bukaPengaturanModeRestoran = bukaPengaturanModeRestoran;
+  window.mintaSimpanModeRestoranBos = mintaSimpanModeRestoranBos;
+  window.tutupModalKonfirmModeRestoran = tutupModalKonfirmModeRestoran;
+  window.konfirmSimpanModeRestoranBos = konfirmSimpanModeRestoranBos;
   window.__kmPageBusy = function(){
     return { busy: false };
   };

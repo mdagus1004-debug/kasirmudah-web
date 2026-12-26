@@ -4,14 +4,14 @@ import { getMemCacheBucket, invalidateShopTzCache, invalidateShopKatalogCache, i
 import { d1All, d1First, d1Run, getD1RowById, getD1RowsByIds, tryAutoAddMissingColumns, ensureMenusAllowNegativeStok } from './worker/d1.mjs';
 import { broadcastToKedai } from './worker/realtime.mjs';
 export { KedaiRoom } from './worker/realtime.mjs';
-import { ADDON_PRICES_RM, INCLUDED_ALL_TIER_ADDONS, QUOTA_ADDONS, MAX_KIOSK_QUOTA, getAddonPackDelta, getAddonPriceIdr, getAddonPriceForCurrency, formatHargaAddonLabel, getPerpanjangHari, getEffectiveKioskQuota, checkAddonEligibility, checkKioskAccess, checkLayarStatusAccess, checkQuotaLimit, getPerpanjangPriceRm, getPerpanjangPriceForCurrency, isCabangLicense, getCabangPriceRm, getCabangPriceForCurrency, getReminderLevel, computeActiveAddons, normalizeTier, normalizePeriode, inferTierFromPaket, getQuotaForTier, sanitizeLicense, isKatalogEnabled, isLicenseActiveServer, isLicenseSetupServer, canSetupLicenseServer, isLicenseExpiredOnlyServer, findLicenseByKode, findLicenseByEmail, findLicensesByEmail, getOwnedCabangLicenses, requireAddonFeature } from './worker/lisensi.mjs';
+import { ADDON_PRICES_RM, INCLUDED_ALL_TIER_ADDONS, QUOTA_ADDONS, MAX_KIOSK_QUOTA, parseAddonExpiresMap, getAddonPackDelta, getAddonPriceIdr, getAddonPriceForCurrency, formatHargaAddonLabel, getPerpanjangHari, getEffectiveKioskQuota, checkAddonEligibility, checkKioskAccess, checkLayarStatusAccess, checkQuotaLimit, getPerpanjangPriceRm, getPerpanjangPriceForCurrency, isCabangLicense, getCabangPriceRm, getCabangPriceForCurrency, getReminderLevel, computeAddonExpiryReminders, computeActiveAddons, normalizeTier, normalizePeriode, inferTierFromPaket, getQuotaForTier, sanitizeLicense, isKatalogEnabled, isLicenseActiveServer, isLicenseSetupServer, canSetupLicenseServer, isLicenseExpiredOnlyServer, findLicenseByKode, findLicenseByEmail, findLicensesByEmail, getOwnedCabangLicenses, requireAddonFeature } from './worker/lisensi.mjs';
 import { LAYAR_ROLE, LAYAR_TICKET_PREFIX, issueLayarSubscribeTicket, getLayarSnapshot, broadcastLayarQueueUpdate } from './worker/layar.mjs';
 import { PIN_LOGIN_MAX_ATTEMPTS, checkLoginRateLimit, recordLoginFailure, safeEqual, hashPin, verifyPinHash, sanitizeStaf, parseCookies, getClientIp, getShopTokenFromRequest, revokeShopSockets, createShopSession, deleteMatchingShopSessions, verifyShopSession, verifyAdminRequest, handleAdminLogin, generateSixDigitOtp, verifyOtpOwnerSession, getActorFromAuth, verifyShopOrKatalog } from './worker/auth.mjs';
 import { getOtpFromEmail, isResendConfigured, answerTelegramCallback, editTelegramMessageText, handleUnhandledErrorSafe, sendBackupAlertEmail, sendBackupAlertTelegram } from './worker/alert.mjs';
 import { PUBLIC_KATALOG_SETTINGS, maskMenuForRole, broadcastMaskedMenuEvent, broadcastMenuUpdates, applyMenuPatchForBos, getShopMenuVersion, bumpShopMenuVersion } from './worker/menu.mjs';
 import { SATUAN_BAHAN_LIST, ALASAN_KURANG_BAHAN_LIST, ALASAN_OPNAME_KURANG_LIST, normCaraStok, isStokBahanKosong, parseNullableStokBahan, ensurePaketEColumns, ensurePaketGSchema, parseOptionalAmbangMenipis, parseOptionalAmbangMenu, normalisasiAlasanKurangBahan, normalisasiAlasanOpnameKurang, normalisasiSatuan, isSatuanKnown, satuanSekeluarga, keBasisSatuan, dariBasisSatuan, decimalToScaledBigInt, scaledBigIntToNumber, preparePergerakanStok, prepareLogStok, formatBahanRow, hitungDetailPorsiDariRincian, hitungPorsiDariRincian, hitungModalDariRincian, hitungInfoResepMenu, hitungUlangPorsiDariBahan, buildReturOrderStokStmts, buildVerifikasiOrdersPlan, getSemakPagiCandidates } from './worker/stok.mjs';
 import { ORDER_TOTAL_TOLERANCE, ALASAN_BATAL_LIST, normalisasiAlasanBatal, isExactSen, parseOrderMetaServer, mergeOrderMetaPreservingPricing, hitungPajakDanServiceServer, computeServerOrderPricing, computeSnapshotOrderPricing, broadcastOrderUpdates, normalizeMixedPaymentParts, allocatePaymentPartsToOrders, attachPaymentPartsToOrders, parseTableGroupRow, listActiveTableGroups, dissolveEmptyTableGroups } from './worker/pesanan.mjs';
-import { BACKUP_TIMEZONE, DEFAULT_SHOP_NEGARA, normalizeNegaraKode, getNegaraPreset, isTimezoneAllowedForNegara, isPajakModeAllowedForNegara, getMetodeNonTunaiForNegara, isPaymentMethodAllowedForNegara, buildNewShopSettingsInsertStmts, parseCurrencyFromSettingRow, getShopCurrency, getShopTimezone, DEFAULT_SHOP_TIMEZONE, buildTzAndCurrencyResult, resolveShopTzAndCurrency, GROW_ALLOWED_BAHASA, normalizeGrowBahasa, getShopBahasa, setShopBahasa, getShopNegara, setShopNegara, adminCorrectShopNegara, loadCoreShopSettings, checkCurrencyChangeAllowed, adminUnlockAndChangeCurrency } from './worker/toko.mjs';
+import { BACKUP_TIMEZONE, DEFAULT_SHOP_NEGARA, normalizeNegaraKode, getNegaraPreset, isTimezoneAllowedForNegara, isPajakModeAllowedForNegara, getMetodeNonTunaiForNegara, isPaymentMethodAllowedForNegara, normalizeModeRestoran, resolveModeRestoran, buildNewShopSettingsInsertStmts, parseCurrencyFromSettingRow, getShopCurrency, getShopTimezone, DEFAULT_SHOP_TIMEZONE, buildTzAndCurrencyResult, resolveShopTzAndCurrency, GROW_ALLOWED_BAHASA, normalizeGrowBahasa, getShopBahasa, setShopBahasa, getShopNegara, setShopNegara, adminCorrectShopNegara, loadCoreShopSettings, checkCurrencyChangeAllowed, adminUnlockAndChangeCurrency } from './worker/toko.mjs';
 import { GROW_SELECT_SESSION_TTL_MS, GROW_SELECT_MAX_DEPTH, GROW_SELECT_ALLOWED_PINTU, GROW_NIGHTLY_CRON, GROW_MIN_SALES_DAYS_FOR_AI, GROW_AI_DISKON_MIN, GROW_AI_DISKON_MAX, GROW_AI_HARGA_MIN_RATIO, GROW_AI_HARGA_MAX_RATIO, ensureGrowSaranTable, ensureGrowAiTables, validateGrowAksi, parseGrowAksiSafe, formatGrowSaranRow, writeGrowSaranLog, computeGrowRingkasan, buildGrowSaranKandidat, recordGrowKeputusan, loadGrowKeputusan30Hari, insertGrowSaranCandidates, computeGrowSalesDayStats, buildGrowDemoBriefing, formatGrowBriefingRow, formatGrowMingguanRow } from './worker/grow.mjs';
 import { getGrowSelectDoors, computeGrowSelectMetrics, pickGrowSelectMostImportant, generateGrowSelectOptionsStep, generateGrowSelectActionStep, formatGrowSelectSessionResponse } from './worker/grow-select.mjs';
 import { GROW_DEMO_ALLOWED_EVENTS, getGrowAccessInfo, buildGrowLockedResponse, buildGrowShowcaseDemo, runGrowNightly } from './worker/grow-nightly.mjs';
@@ -2063,8 +2063,10 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             if (cached && cached.expiresAt > now) {
               const cachedVal = cached.value;
               const tzCached = cachedVal && cachedVal.timezone ? cachedVal.timezone : DEFAULT_SHOP_TIMEZONE;
-              const sisaCached = cachedVal ? computeDaysDiffYmd(String(cachedVal.sampai_tanggal || '').trim(), formatYmdInTz(new Date(now), tzCached)) : null;
-              return json({ ok: true, lisensi: cachedVal ? { ...cachedVal, timezone: tzCached, sisa_hari: sisaCached } : null, cacheHit: true, waktu_server: new Date().toISOString() });
+              const todayCached = formatYmdInTz(new Date(now), tzCached);
+              const sisaCached = cachedVal ? computeDaysDiffYmd(String(cachedVal.sampai_tanggal || '').trim(), todayCached) : null;
+              const addonRemCached = cachedVal ? computeAddonExpiryReminders(cachedVal, tzCached, todayCached) : [];
+              return json({ ok: true, lisensi: cachedVal ? { ...cachedVal, timezone: tzCached, sisa_hari: sisaCached, addon_reminders: addonRemCached } : null, cacheHit: true, waktu_server: new Date().toISOString() });
             }
             bucket.lic.delete(kode);
           }
@@ -2084,12 +2086,15 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             const addonsInfo = computeActiveAddons(lis, addonSetObj, tz, negaraKode);
             const todayShop = formatYmdInTz(new Date(now), tz);
             const sisaHari = computeDaysDiffYmd(String(sanitized.sampai_tanggal || '').trim(), todayShop);
+            const expMapLic = parseAddonExpiresMap(lis.addon_expires_json);
+            const katalogExpired = normalizeTier(lis.tier, lis.kode_warung) === 'RM 59' && Boolean(expMapLic.katalog && expMapLic.katalog < todayShop);
+            const addonReminders = computeAddonExpiryReminders(lis, tz, todayShop);
             sanitized = {
               ...sanitized,
               timezone: tz,
               negara: negaraKode || sanitized.negara,
               sisa_hari: sisaHari,
-              katalog_aktif: Boolean(addonsInfo.fitur && addonsInfo.fitur.katalog),
+              katalog_aktif: katalogExpired ? false : Boolean(addonsInfo.fitur && addonsInfo.fitur.katalog),
               grow_aktif: Boolean(addonsInfo.fitur && addonsInfo.fitur.grow),
               laporan_aktif: Boolean(addonsInfo.fitur && addonsInfo.fitur.laporan),
               myinvois_aktif: Boolean(addonsInfo.fitur && addonsInfo.fitur.myinvois),
@@ -2098,6 +2103,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
               layar_status_aktif: Boolean(addonsInfo.fitur && addonsInfo.fitur.layar_status),
               max_kiosk: Number(addonsInfo.kuota && addonsInfo.kuota.max_kiosk) || 0,
               kiosk_kuota_aktif: Number(addonsInfo.kuota && addonsInfo.kuota.kiosk_aktif) || 0,
+              addon_reminders: addonReminders,
             };
           }
           if (bucket && sanitized) {
@@ -6910,9 +6916,13 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         let orderMeja = meja;
         let enforceExclusiveMeja = false;
         if (auth.isKiosk && tipFinal === 'dine') {
-          const kioskCfgRow = await d1First(env, 'settings', 'SELECT value FROM settings WHERE "key" = ? LIMIT 1', ['kiosk_config_' + auth.kode]);
-          const kioskCfg = parseJsonSafe(kioskCfgRow && kioskCfgRow.value, {});
-          const kioskMode = String(kioskCfg && kioskCfg.kiosk_mode || '').trim().toLowerCase() === 'pelayan' ? 'pelayan' : 'self_service';
+          const [modeRestoranRowK, kioskCfgRow, menuQrCfgRowK] = await Promise.all([
+            d1First(env, 'settings', 'SELECT value FROM settings WHERE "key" = ? LIMIT 1', ['mode_restoran_' + auth.kode]),
+            d1First(env, 'settings', 'SELECT value FROM settings WHERE "key" = ? LIMIT 1', ['kiosk_config_' + auth.kode]),
+            d1First(env, 'settings', 'SELECT value FROM settings WHERE "key" = ? LIMIT 1', ['menu_qr_config_' + auth.kode]),
+          ]);
+          const resolvedModeK = resolveModeRestoran({ modeRestoranRow: modeRestoranRowK, kioskCfgRow, menuQrCfgRow: menuQrCfgRowK });
+          const kioskMode = resolvedModeK.kiosk_mode;
           if (kioskMode === 'pelayan') {
             const reqMejaAntar = String(body?.meja_antar || '').trim();
             if (!reqMejaAntar) {
@@ -7038,9 +7048,13 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         let bayarLabel = auth.isKiosk ? String(body?.bayar_label || '').trim().slice(0, 40) : '';
         let shouldAssignMenuAntrian = false;
         if (isMenuQrOrder) {
-          const menuQrCfgRow = await d1First(env, 'settings', 'SELECT value FROM settings WHERE "key" = ? LIMIT 1', ['menu_qr_config_' + auth.kode]);
-          const menuQrCfg = parseJsonSafe(menuQrCfgRow && menuQrCfgRow.value, {});
-          menuQrMode = String(menuQrCfg && menuQrCfg.menu_qr_mode || '').trim().toLowerCase() === 'self_service' ? 'self_service' : 'pelayan';
+          const [modeRestoranRowQ, kioskCfgRowQ, menuQrCfgRow] = await Promise.all([
+            d1First(env, 'settings', 'SELECT value FROM settings WHERE "key" = ? LIMIT 1', ['mode_restoran_' + auth.kode]),
+            d1First(env, 'settings', 'SELECT value FROM settings WHERE "key" = ? LIMIT 1', ['kiosk_config_' + auth.kode]),
+            d1First(env, 'settings', 'SELECT value FROM settings WHERE "key" = ? LIMIT 1', ['menu_qr_config_' + auth.kode]),
+          ]);
+          const resolvedModeQ = resolveModeRestoran({ modeRestoranRow: modeRestoranRowQ, kioskCfgRow: kioskCfgRowQ, menuQrCfgRow });
+          menuQrMode = resolvedModeQ.menu_qr_mode;
           const reqPayModeRaw = String(body?.pay_mode || '').trim().toLowerCase();
           const reqBayarLabelRaw = String(body?.bayar_label || '').trim().slice(0, 40);
           const reqBayarLower = reqBayarLabelRaw.toLowerCase();
@@ -10077,6 +10091,15 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           if (bucket) bucket.katalog.set(memKey, { value: parsed, expiresAt: now + MEM_TTL_KATALOG_MS });
           return json({ ok: true, key, data: parsed });
         }
+        if (keyPrefix === 'mode_restoran') {
+          const [mrRow, kRow, qRow] = await Promise.all([
+            d1First(env, 'settings', 'SELECT value FROM settings WHERE "key" = ? LIMIT 1', ['mode_restoran_' + auth.kode]),
+            d1First(env, 'settings', 'SELECT value FROM settings WHERE "key" = ? LIMIT 1', ['kiosk_config_' + auth.kode]),
+            d1First(env, 'settings', 'SELECT value FROM settings WHERE "key" = ? LIMIT 1', ['menu_qr_config_' + auth.kode]),
+          ]);
+          const resolved = resolveModeRestoran({ modeRestoranRow: mrRow, kioskCfgRow: kRow, menuQrCfgRow: qRow });
+          return json({ ok: true, key, data: resolved });
+        }
         const row = await d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', [key]);
         let parsed = null;
         if (row && row.value !== undefined && row.value !== null && row.value !== '') {
@@ -10136,11 +10159,102 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             }, 400);
           }
         }
+        if (keyPrefix === 'mode_restoran') {
+          const rawMr = (payloadToStore && typeof payloadToStore === 'object')
+            ? (payloadToStore.mode_restoran || payloadToStore.mode || '')
+            : String(payloadToStore || '');
+          const nextMr = normalizeModeRestoran(rawMr);
+          if (!nextMr) {
+            return json({
+              ok: false,
+              code: 'MODE_RESTORAN_INVALID',
+              error: 'Pilihan mode restoran tidak valid. Gunakan layan_diri, tidak_layan_diri, atau campuran.',
+            }, 400);
+          }
+          const nowMr = new Date().toISOString();
+          const [mrExisting, kExisting, qExisting] = await Promise.all([
+            d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', ['mode_restoran_' + auth.kode]),
+            d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', ['kiosk_config_' + auth.kode]),
+            d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', ['menu_qr_config_' + auth.kode]),
+          ]);
+          let nextKioskMode = 'pelayan';
+          let nextMenuQrMode = 'pelayan';
+          if (nextMr === 'layan_diri') {
+            nextKioskMode = 'self_service';
+            nextMenuQrMode = 'self_service';
+          } else if (nextMr === 'tidak_layan_diri') {
+            nextKioskMode = 'pelayan';
+            nextMenuQrMode = 'pelayan';
+          } else {
+            const curResolved = resolveModeRestoran({ modeRestoranRow: null, kioskCfgRow: kExisting, menuQrCfgRow: qExisting });
+            const reqK = (payloadToStore && typeof payloadToStore === 'object' && payloadToStore.kiosk_mode)
+              ? String(payloadToStore.kiosk_mode).trim().toLowerCase()
+              : '';
+            const reqQ = (payloadToStore && typeof payloadToStore === 'object' && payloadToStore.menu_qr_mode)
+              ? String(payloadToStore.menu_qr_mode).trim().toLowerCase()
+              : '';
+            nextKioskMode = (reqK === 'self_service' || reqK === 'pelayan') ? reqK : curResolved.kiosk_mode;
+            nextMenuQrMode = (reqQ === 'self_service' || reqQ === 'pelayan') ? reqQ : curResolved.menu_qr_mode;
+          }
+          const mrValue = JSON.stringify({ mode_restoran: nextMr, updated_at: nowMr });
+          const kValue = JSON.stringify({ kiosk_mode: nextKioskMode });
+          const qValue = JSON.stringify({ menu_qr_mode: nextMenuQrMode });
+          const mrRowId = mrExisting ? mrExisting.id : makeRowIdSafe();
+          const stmtsMr = [
+            mrExisting
+              ? env.DB.prepare('UPDATE settings SET value = ?, updated_at = ? WHERE id = ?').bind(mrValue, nowMr, mrExisting.id)
+              : env.DB.prepare('INSERT INTO settings (id, "key", value, created_at, updated_at) VALUES (?, ?, ?, ?, ?)').bind(mrRowId, 'mode_restoran_' + auth.kode, mrValue, nowMr, nowMr),
+            kExisting
+              ? env.DB.prepare('UPDATE settings SET value = ?, updated_at = ? WHERE id = ?').bind(kValue, nowMr, kExisting.id)
+              : env.DB.prepare('INSERT INTO settings (id, "key", value, created_at, updated_at) VALUES (?, ?, ?, ?, ?)').bind(makeRowIdSafe(), 'kiosk_config_' + auth.kode, kValue, nowMr, nowMr),
+            qExisting
+              ? env.DB.prepare('UPDATE settings SET value = ?, updated_at = ? WHERE id = ?').bind(qValue, nowMr, qExisting.id)
+              : env.DB.prepare('INSERT INTO settings (id, "key", value, created_at, updated_at) VALUES (?, ?, ?, ?, ?)').bind(makeRowIdSafe(), 'menu_qr_config_' + auth.kode, qValue, nowMr, nowMr),
+          ];
+          await env.DB.batch(stmtsMr);
+          const updatedMr = await getD1RowById(env, 'settings', mrRowId);
+          broadcastToKedai(env, ctx, auth.kode, 'setting_changed', {
+            keyPrefix: 'mode_restoran',
+            mode_restoran: nextMr,
+            kiosk_mode: nextKioskMode,
+            menu_qr_mode: nextMenuQrMode,
+          }, ALL_SHOP_ROLES);
+          return json({
+            ok: true,
+            key,
+            row: updatedMr,
+            mode_restoran: nextMr,
+            kiosk_mode: nextKioskMode,
+            menu_qr_mode: nextMenuQrMode,
+            data: {
+              mode_restoran: nextMr,
+              kiosk_mode: nextKioskMode,
+              menu_qr_mode: nextMenuQrMode,
+            },
+          });
+        }
         if (keyPrefix === 'kiosk_config') {
           const rawMode = (payloadToStore && typeof payloadToStore === 'object')
             ? String(payloadToStore.kiosk_mode || '').trim().toLowerCase()
             : String(payloadToStore || '').trim().toLowerCase();
-          const kioskMode = rawMode === 'pelayan' ? 'pelayan' : 'self_service';
+          const kioskMode = rawMode === 'self_service' ? 'self_service' : 'pelayan';
+          const mrCheck = await d1First(env, 'settings', 'SELECT value FROM settings WHERE "key" = ? LIMIT 1', ['mode_restoran_' + auth.kode]);
+          const mrObjCheck = parseJsonSafe(mrCheck && mrCheck.value, null);
+          const explicitMrCheck = mrObjCheck ? normalizeModeRestoran(mrObjCheck.mode_restoran || mrObjCheck.mode) : '';
+          if (explicitMrCheck === 'layan_diri' && kioskMode !== 'self_service') {
+            return json({
+              ok: false,
+              code: 'MODE_RESTORAN_HARUS_CAMPURAN',
+              error: 'Mode restoran sedang Layan Diri. Ubah ke Campuran terlebih dahulu untuk mengatur Kios secara terpisah.',
+            }, 409);
+          }
+          if (explicitMrCheck === 'tidak_layan_diri' && kioskMode !== 'pelayan') {
+            return json({
+              ok: false,
+              code: 'MODE_RESTORAN_HARUS_CAMPURAN',
+              error: 'Mode restoran sedang Tidak Layan Diri. Ubah ke Campuran terlebih dahulu untuk mengatur Kios secara terpisah.',
+            }, 409);
+          }
           payloadToStore = { kiosk_mode: kioskMode };
         }
         if (keyPrefix === 'menu_qr_config') {
@@ -10148,6 +10262,23 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             ? String(payloadToStore.menu_qr_mode || '').trim().toLowerCase()
             : String(payloadToStore || '').trim().toLowerCase();
           const menuQrMode = rawQrMode === 'self_service' ? 'self_service' : 'pelayan';
+          const mrCheckQ = await d1First(env, 'settings', 'SELECT value FROM settings WHERE "key" = ? LIMIT 1', ['mode_restoran_' + auth.kode]);
+          const mrObjCheckQ = parseJsonSafe(mrCheckQ && mrCheckQ.value, null);
+          const explicitMrCheckQ = mrObjCheckQ ? normalizeModeRestoran(mrObjCheckQ.mode_restoran || mrObjCheckQ.mode) : '';
+          if (explicitMrCheckQ === 'layan_diri' && menuQrMode !== 'self_service') {
+            return json({
+              ok: false,
+              code: 'MODE_RESTORAN_HARUS_CAMPURAN',
+              error: 'Mode restoran sedang Layan Diri. Ubah ke Campuran terlebih dahulu untuk mengatur Menu Kode QR secara terpisah.',
+            }, 409);
+          }
+          if (explicitMrCheckQ === 'tidak_layan_diri' && menuQrMode !== 'pelayan') {
+            return json({
+              ok: false,
+              code: 'MODE_RESTORAN_HARUS_CAMPURAN',
+              error: 'Mode restoran sedang Tidak Layan Diri. Ubah ke Campuran terlebih dahulu untuk mengatur Menu Kode QR secara terpisah.',
+            }, 409);
+          }
           payloadToStore = { menu_qr_mode: menuQrMode };
         }
         const value = JSON.stringify(payloadToStore);

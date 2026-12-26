@@ -1,5 +1,5 @@
 // worker/lisensi.mjs - License constants, status/quota helpers, and D1 license queries extracted from worker.mjs
-import { DEFAULT_SHOP_TIMEZONE, formatYmdInTz } from './helpers.mjs';
+import { DEFAULT_SHOP_TIMEZONE, computeDaysDiffYmd, formatYmdInTz } from './helpers.mjs';
 import { d1All, d1First } from './d1.mjs';
 import { getShopNegara, getShopTimezone } from './toko.mjs';
 
@@ -298,6 +298,55 @@ function getReminderLevel(sisaHari, aktifFlag) {
   if (sisaHari <= 1) return '1 hari';
   if (sisaHari <= 3) return '3 hari';
   return '7 hari';
+}
+
+const PRO_INCLUDED_FEATURES = new Set(['katalog', 'grow', 'laporan', 'myinvois', 'efaktur']);
+const BUSINESS_INCLUDED_FEATURES = new Set(['laporan', 'myinvois', 'efaktur']);
+
+function computeAddonExpiryReminders(lis, tz = DEFAULT_SHOP_TIMEZONE, todayYmdOverride = '') {
+  if (!lis || typeof lis !== 'object') return [];
+  const aktifFlag = (lis.aktif === true || lis.aktif === 1 || lis.aktif === '1');
+  if (!aktifFlag || isLicenseSetupServer(lis)) return [];
+  const tier = normalizeTier(lis.tier, lis.kode_warung);
+  // Percobaan aktif 14 hari membuka semua fitur, jangan tampilkan pengingat Tambahan.
+  if (tier === 'TRIAL') return [];
+  const expMap = parseAddonExpiresMap(lis.addon_expires_json);
+  const keys = Object.keys(expMap);
+  if (!keys.length) return [];
+  const todayYmd = /^\d{4}-\d{2}-\d{2}$/.test(String(todayYmdOverride || '').trim())
+    ? String(todayYmdOverride).trim()
+    : formatYmdInTz(new Date(), tz || DEFAULT_SHOP_TIMEZONE);
+  const reminders = [];
+  for (const rawKey of keys) {
+    const addon = String(rawKey || '').trim().toLowerCase();
+    const expDate = expMap[rawKey];
+    if (!addon || !/^\d{4}-\d{2}-\d{2}$/.test(expDate)) continue;
+    if (INCLUDED_ALL_TIER_ADDONS.has(addon)) continue;
+    // Paket Pro sudah termasuk fitur bawaan (hanya Tambahan berbayar seperti layar_status, kiosk, kuota yang diingatkan).
+    if (tier === 'RM 99' && PRO_INCLUDED_FEATURES.has(addon)) continue;
+    if (tier === 'RM 59' && BUSINESS_INCLUDED_FEATURES.has(addon)) continue;
+    const sisaHari = computeDaysDiffYmd(expDate, todayYmd);
+    // Sudah habis (sisa < 0) jangan tampilkan sebagai aktif; > 7 hari belum perlu pengingat.
+    if (sisaHari === null || sisaHari < 0 || sisaHari > 7) continue;
+    let level = 'kuning';
+    let urgency = '7 hari';
+    if (sisaHari <= 1) {
+      level = 'merah';
+      urgency = sisaHari === 0 ? '0 hari' : '1 hari';
+    } else if (sisaHari <= 3) {
+      level = 'jingga';
+      urgency = '3 hari';
+    }
+    reminders.push({
+      addon,
+      sampai_tanggal: expDate,
+      sisa_hari: sisaHari,
+      level,
+      urgency,
+    });
+  }
+  reminders.sort((a, b) => (a.sisa_hari - b.sisa_hari) || a.addon.localeCompare(b.addon));
+  return reminders;
 }
 
 function computeActiveAddons(lis, addonSettingsObj = {}, tz = DEFAULT_SHOP_TIMEZONE, negaraOpt = '') {
@@ -849,6 +898,7 @@ export {
   getCabangPriceIdr,
   getCabangPriceForCurrency,
   getReminderLevel,
+  computeAddonExpiryReminders,
   computeActiveAddons,
   normalizeTier,
   normalizePeriode,

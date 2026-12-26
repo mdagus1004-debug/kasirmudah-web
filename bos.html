@@ -73,6 +73,7 @@
   </div>
 
   <div id="bannerPaket" class="banner-paket no-print"></div>
+  <div id="bannerAddonReminder" class="banner-addon-wrap no-print" hidden></div>
   <div id="bosContent" class="hidden">
     <div id="bosDashboard">
       <div class="bos-subtabs no-print" role="tablist" aria-label="Sub-tab Dashboard" data-i18n-aria-label="bos_aria_subtab_dashboard">
@@ -121,6 +122,19 @@
         <div class="card no-print bos-perlu-tindakan" id="bosPerluTindakan" hidden>
           <div class="bos-perlu-tindakan-head">Perlu Tindakan</div>
           <div class="bos-perlu-tindakan-list" id="bosPerluTindakanList"></div>
+        </div>
+
+        <div class="card no-print" id="cardModeRestoranDash" style="margin-top:10px;padding:12px 14px">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+            <div style="min-width:0;flex:1">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                <span id="dashModeRestoranTitle" style="font-size:13px;font-weight:700">Mode Restoran</span>
+                <span id="dashModeRestoranBadge" class="mode-restoran-badge">Tidak Layan Diri</span>
+              </div>
+              <div id="dashModeRestoranDetail" class="muted" style="margin-top:4px;font-size:12.5px">Kios: Ada Pelayan • Menu Kode QR: Ada Pelayan</div>
+            </div>
+            <button type="button" class="btn-ghost bos-btn-34" id="btnDashUbahModeRestoran" style="padding:6px 12px;font-size:12.5px" onclick="bukaPengaturanModeRestoran()">Ubah Mode</button>
+          </div>
         </div>
 
         <div class="card no-print" id="dashboardHutangCard" style="margin-top:10px;padding:12px 14px">
@@ -1085,6 +1099,57 @@
           <div class="bos-settings-group is-active-desk" data-sg="toko">
             <button type="button" class="bos-accordion-head" onclick="pilihSettingBos('toko', true)"><span>📖 Katalog &amp; Toko</span><span class="acc-arrow">▾</span></button>
             <div class="bos-settings-group-body">
+              <div class="card" id="cardModeRestoranBos">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+                  <h2 id="lblModeRestoranTitle" style="margin:0">Mode Restoran</h2>
+                  <span id="badgeModeRestoranAktif" class="mode-restoran-badge">Tidak Layan Diri</span>
+                </div>
+                <p id="lblModeRestoranSub" class="muted" style="margin:6px 0 10px;font-size:12.5px;line-height:1.45">Pilih cara pemesanan untuk Kios dan Menu Kode QR di toko ini. Data pesanan, meja, dapur, kasir, paket, kuota, dan harga tidak berubah.</p>
+                <div style="display:flex;flex-direction:column;gap:8px">
+                  <label id="optBosModeLayanDiri" class="mode-restoran-opt">
+                    <input type="radio" name="bosModeRestoranRadio" value="layan_diri" onchange="pilihModeRestoranUi('layan_diri')" style="margin-top:3px;width:16px;height:16px;flex-shrink:0">
+                    <div>
+                      <div id="txtModeLayanDiriTitle" style="font-weight:800;font-size:13px;color:var(--ink)">Layan Diri</div>
+                      <div id="txtModeLayanDiriDesc" class="muted" style="font-size:12px;line-height:1.4;margin-top:2px">Kios dan Menu Kode QR sama-sama layan diri (pelanggan pesan &amp; bayar sendiri).</div>
+                    </div>
+                  </label>
+                  <label id="optBosModeTidakLayanDiri" class="mode-restoran-opt is-selected">
+                    <input type="radio" name="bosModeRestoranRadio" value="tidak_layan_diri" checked onchange="pilihModeRestoranUi('tidak_layan_diri')" style="margin-top:3px;width:16px;height:16px;flex-shrink:0">
+                    <div>
+                      <div id="txtModeTidakLayanDiriTitle" style="font-weight:800;font-size:13px;color:var(--ink)">Tidak Layan Diri</div>
+                      <div id="txtModeTidakLayanDiriDesc" class="muted" style="font-size:12px;line-height:1.4;margin-top:2px">Kios dan Menu Kode QR sama-sama ada pelayan (nilai awal untuk toko baru).</div>
+                    </div>
+                  </label>
+                  <label id="optBosModeCampuran" class="mode-restoran-opt">
+                    <input type="radio" name="bosModeRestoranRadio" value="campuran" onchange="pilihModeRestoranUi('campuran')" style="margin-top:3px;width:16px;height:16px;flex-shrink:0">
+                    <div>
+                      <div id="txtModeCampuranTitle" style="font-weight:800;font-size:13px;color:var(--ink)">Campuran</div>
+                      <div id="txtModeCampuranDesc" class="muted" style="font-size:12px;line-height:1.4;margin-top:2px">Atur Kios dan Menu Kode QR secara terpisah sesuai kebutuhan toko.</div>
+                    </div>
+                  </label>
+                </div>
+                <div id="modeRestoranCampuranWrap" class="hidden" style="margin-top:10px">
+                  <div id="modeRestoranCampuranWarn" class="mode-restoran-warn">Perhatian: Mode ini Campuran. Cara pesan Kios dan Menu Kode QR bisa berbeda — pastikan staf memahami alurnya.</div>
+                  <div class="row" style="gap:10px;margin-top:10px;flex-wrap:wrap">
+                    <div style="flex:1;min-width:160px">
+                      <label id="lblModeRestoranKiosk" for="selModeRestoranKiosk">Kios</label>
+                      <select id="selModeRestoranKiosk">
+                        <option value="pelayan">Ada Pelayan</option>
+                        <option value="self_service">Layan Diri</option>
+                      </select>
+                    </div>
+                    <div style="flex:1;min-width:160px">
+                      <label id="lblModeRestoranMenuQr" for="selModeRestoranMenuQr">Menu Kode QR</label>
+                      <select id="selModeRestoranMenuQr">
+                        <option value="pelayan">Ada Pelayan</option>
+                        <option value="self_service">Layan Diri</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+                <p id="modeRestoranMsg" class="muted" style="margin:8px 0 0;font-size:12.5px"></p>
+                <button type="button" class="btn-primary" id="btnSimpanModeRestoranBos" onclick="mintaSimpanModeRestoranBos()" style="width:100%;margin-top:10px">Simpan Mode Restoran</button>
+              </div>
               <div class="card">
                 <h2>📖 <span data-i18n="katalog_addon">Katalog - Add-on</span></h2>
                 <p class="muted" id="katalogInfo">-</p>
@@ -2042,6 +2107,18 @@
   </div>
 </div>
 
+<div id="modalKonfirmModeRestoran" class="modal" onclick="if(event.target===this)tutupModalKonfirmModeRestoran()">
+  <div class="modal-box" style="text-align:left;max-width:440px">
+    <h3 id="konfirmModeRestoranTitle" style="margin:0 0 8px">Konfirmasi Ganti Mode Restoran</h3>
+    <p id="konfirmModeRestoranBody" style="margin:0 0 10px;font-size:13.5px;line-height:1.5">Ganti mode akan mengubah cara Kios dan Menu Kode QR jalan. Pelanggan harus memuat ulang halaman Kios atau Menu Kode QR setelah perubahan disimpan.</p>
+    <div id="konfirmModeRestoranSummary" class="mode-restoran-warn" style="margin-top:0;margin-bottom:12px"></div>
+    <div class="row" style="gap:8px;justify-content:flex-end">
+      <button type="button" class="btn-ghost" id="btnBatalKonfirmModeRestoran" onclick="tutupModalKonfirmModeRestoran()">Batal</button>
+      <button type="button" class="btn-primary" id="btnSetujuKonfirmModeRestoran" onclick="konfirmSimpanModeRestoranBos()">Setuju &amp; Simpan</button>
+    </div>
+  </div>
+</div>
+
 <nav class="pos-bottom-bar no-print">
   <button onclick="gantiTabBos('dashboard')" id="barDashboard" class="active"><span class="nav-ico">📊</span><span data-i18n="dashboard">Dashboard</span></button>
   <button onclick="gantiTabBos('rakit')" id="barRakit"><span class="nav-ico">🍽️</span><span data-i18n="rakit">Menu</span></button>
@@ -2124,6 +2201,7 @@ function gantiTabBos(t){
   (act[t]||[]).forEach(function(id){var e=document.getElementById(id); if(e) e.classList.add('active');});
   if(t==='stok' && typeof window.muatRuangStok==='function'){ window.muatRuangStok(); }
   if(t==='grow' && typeof window.muatRuangGrow==='function'){ window.muatRuangGrow(); }
+  if(t==='pengaturan' && typeof window.muatModeRestoranBos==='function'){ window.muatModeRestoranBos(); }
 }
 function pilihMenuBos(t){ gantiTabBos(t); }
 function tutupStart(){}
