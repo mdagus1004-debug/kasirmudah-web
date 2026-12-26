@@ -1,0 +1,1228 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="robots" content="noindex,nofollow">
+<title>Layar Status Pesanan — KasirMudah</title>
+<style>
+  *, *::before, *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  :root {
+    --bg-root: #000000;
+    --bg-proc: #14161a;
+    --bg-proc-head: #1f232b;
+    --bg-proc-card: #22262e;
+    --bd-proc-card: #343a46;
+    --tx-proc: #facc15;
+    --tx-proc-head: #fde047;
+
+    --bg-ready: #082919;
+    --bg-ready-head: #0d3b25;
+    --bg-ready-card: #124d31;
+    --bd-ready-card: #228454;
+    --tx-ready: #ffffff;
+    --accent-ready: #34d399;
+
+    --tx-muted: #94a3b8;
+    --radius-panel: 20px;
+    --radius-card: 20px;
+    --gap-page: 16px;
+    --gap-card: 14px;
+    --trans-ms: 0.5s;
+  }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg-root);
+    color: #ffffff;
+    font-family: "Inter", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .tv-shell {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    padding: 14px var(--gap-page) 10px;
+    gap: 12px;
+    background: #000000;
+    overflow: hidden;
+  }
+
+  /* ===== HEADER ===== */
+  .tv-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    padding: 10px 22px;
+    background: #0b0d10;
+    border: 1px solid #1f242d;
+    border-radius: 16px;
+    min-height: 68px;
+  }
+
+  .brand-block {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-width: 0;
+  }
+
+  .brand-accent {
+    width: 8px;
+    height: 36px;
+    border-radius: 6px;
+    background: linear-gradient(180deg, #facc15 0%, #22c55e 100%);
+    flex-shrink: 0;
+  }
+
+  .shop-name {
+    font-size: clamp(24px, 2.4vw, 42px);
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    color: #ffffff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .header-right {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-shrink: 0;
+  }
+
+  .conn-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #475569;
+    transition: background-color 0.4s ease, box-shadow 0.4s ease;
+  }
+
+  .conn-dot.is-live {
+    background: #22c55e;
+    box-shadow: 0 0 10px rgba(34, 197, 94, 0.75);
+  }
+
+  .conn-dot.is-retry {
+    background: #facc15;
+    box-shadow: 0 0 10px rgba(250, 204, 21, 0.65);
+  }
+
+  .tv-clock {
+    font-size: clamp(28px, 2.7vw, 46px);
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.03em;
+    color: #f8fafc;
+    line-height: 1;
+  }
+
+  /* Tombol mute kecil di pojok kanan atas */
+  .mute-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    border: 1px solid #334155;
+    border-radius: 12px;
+    background: #11151b;
+    color: #e2e8f0;
+    cursor: pointer;
+    padding: 0;
+    transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .mute-btn:hover {
+    background: #1e293b;
+  }
+
+  .mute-btn.is-muted {
+    border-color: #7f1d1d;
+    background: #1c1010;
+    color: #fca5a5;
+  }
+
+  .mute-btn svg {
+    width: 22px;
+    height: 22px;
+    display: block;
+  }
+
+  /* ===== BOARD 50 / 50 ===== */
+  .tv-board {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--gap-page);
+    min-height: 0;
+    height: 100%;
+    overflow: hidden;
+  }
+
+  .panel {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    border-radius: var(--radius-panel);
+    overflow: hidden;
+    min-height: 0;
+    min-width: 0;
+    box-shadow: 0 18px 42px rgba(0, 0, 0, 0.65);
+  }
+
+  .panel-proc {
+    background: var(--bg-proc);
+    border: 1px solid #262b35;
+  }
+
+  .panel-ready {
+    background: var(--bg-ready);
+    border: 1px solid #145335;
+  }
+
+  .panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 16px 20px;
+    min-height: 76px;
+  }
+
+  .panel-proc .panel-head {
+    background: var(--bg-proc-head);
+    border-bottom: 3px solid rgba(250, 204, 21, 0.55);
+  }
+
+  .panel-ready .panel-head {
+    background: var(--bg-ready-head);
+    border-bottom: 3px solid rgba(52, 211, 153, 0.7);
+  }
+
+  .panel-title {
+    font-size: clamp(24px, 2.35vw, 42px);
+    font-weight: 900;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    line-height: 1.1;
+  }
+
+  .panel-proc .panel-title {
+    color: var(--tx-proc-head);
+  }
+
+  .panel-ready .panel-title {
+    color: var(--tx-ready);
+    text-shadow: 0 2px 12px rgba(16, 185, 129, 0.35);
+  }
+
+  /* Grid 2 kolom x 4 baris = maks 8 kartu per panel */
+  .card-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: repeat(4, minmax(0, 1fr));
+    gap: var(--gap-card);
+    padding: var(--gap-card);
+    min-height: 0;
+    min-width: 0;
+    align-content: stretch;
+    overflow: hidden;
+  }
+
+  /* ===== KARTU NOMOR ANTREAN ===== */
+  .q-card {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--radius-card);
+    padding: 6px 12px;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    pointer-events: none;
+    position: relative;
+    transition: opacity var(--trans-ms) ease, transform var(--trans-ms) ease, box-shadow 0.4s ease, border-color 0.4s ease;
+  }
+
+  .panel-proc .q-card {
+    background: linear-gradient(180deg, #272c36 0%, var(--bg-proc-card) 100%);
+    border: 2px solid var(--bd-proc-card);
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  }
+
+  .panel-ready .q-card {
+    background: linear-gradient(180deg, #16603c 0%, var(--bg-ready-card) 100%);
+    border: 2px solid var(--bd-ready-card);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  }
+
+  .q-num {
+    display: block;
+    font-size: 120px;
+    font-weight: 900;
+    line-height: 1;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    text-align: center;
+  }
+
+  .panel-proc .q-num {
+    color: var(--tx-proc);
+    text-shadow: 0 4px 16px rgba(0, 0, 0, 0.55);
+  }
+
+  .panel-ready .q-num {
+    color: var(--tx-ready);
+    text-shadow: 0 4px 18px rgba(0, 0, 0, 0.45);
+  }
+
+  /* Animasi halus 0.5 detik saat nomor masuk atau pindah kiri -> kanan */
+  .q-card.anim-enter-proc {
+    animation: slideFadeInProc 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .q-card.anim-enter-ready {
+    animation: slideFadeInReady 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .q-card.anim-exit {
+    opacity: 0;
+    transform: translateX(28px) scale(0.95);
+    transition: opacity 0.5s ease, transform 0.5s ease;
+  }
+
+  /* Glow / berkedip halus untuk nomor baru di kolom SUDAH SIAP (10 detik) */
+  .panel-ready .q-card.is-fresh {
+    border-color: #6ee7b7;
+    background: linear-gradient(180deg, #1d8a55 0%, #146a40 100%);
+    animation: slideFadeInReady 0.5s cubic-bezier(0.22, 1, 0.36, 1) both, freshGlow 1.6s ease-in-out 0.5s infinite;
+  }
+
+  .panel-ready .q-card.is-fresh-static {
+    border-color: #6ee7b7;
+    background: linear-gradient(180deg, #1d8a55 0%, #146a40 100%);
+    animation: freshGlow 1.6s ease-in-out infinite;
+  }
+
+  @keyframes slideFadeInProc {
+    from {
+      opacity: 0;
+      transform: translateY(18px) scale(0.94);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+
+  @keyframes slideFadeInReady {
+    from {
+      opacity: 0;
+      transform: translateX(-42px) scale(0.94);
+    }
+    to {
+      opacity: 1;
+      transform: translateX(0) scale(1);
+    }
+  }
+
+  @keyframes freshGlow {
+    0%, 100% {
+      box-shadow: 0 0 18px rgba(52, 211, 153, 0.55), 0 0 38px rgba(16, 185, 129, 0.35), inset 0 0 18px rgba(255, 255, 255, 0.14);
+      border-color: #6ee7b7;
+    }
+    50% {
+      box-shadow: 0 0 34px rgba(110, 231, 183, 0.92), 0 0 64px rgba(52, 211, 153, 0.55), inset 0 0 28px rgba(255, 255, 255, 0.28);
+      border-color: #d1fae5;
+    }
+  }
+
+  /* ===== KEADAAN KOSONG ===== */
+  .empty-overlay {
+    position: absolute;
+    inset: 80px 16px 16px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    z-index: 10;
+    opacity: 0;
+    transition: opacity 0.4s ease;
+  }
+
+  .empty-overlay.is-visible {
+    opacity: 1;
+  }
+
+  .empty-box {
+    background: rgba(8, 10, 14, 0.9);
+    border: 1px solid #2b3342;
+    border-radius: 24px;
+    padding: 36px 56px;
+    text-align: center;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.8);
+  }
+
+  .empty-text {
+    font-size: clamp(28px, 3vw, 56px);
+    font-weight: 800;
+    letter-spacing: -0.01em;
+    color: #f8fafc;
+  }
+
+  /* ===== FOOTER ===== */
+  .tv-footer {
+    text-align: center;
+    font-size: clamp(14px, 1.15vw, 22px);
+    font-weight: 600;
+    color: var(--tx-muted);
+    letter-spacing: 0.02em;
+    padding: 4px 12px 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* ===== LAYAR TERKUNCI (403 LAYAR_ADDON_TIDAK_AKTIF) ===== */
+  .lock-screen {
+    position: fixed;
+    inset: 0;
+    z-index: 999;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 32px;
+    background: #000000;
+  }
+
+  .lock-screen.is-visible {
+    display: flex;
+  }
+
+  .lock-card {
+    max-width: 720px;
+    width: 100%;
+    padding: 52px 44px;
+    text-align: center;
+    background: #0f1217;
+    border: 1px solid #2a313e;
+    border-radius: 24px;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.85);
+  }
+
+  .lock-icon {
+    width: 72px;
+    height: 72px;
+    margin: 0 auto 24px;
+    border-radius: 20px;
+    background: rgba(250, 204, 21, 0.12);
+    border: 1px solid rgba(250, 204, 21, 0.35);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #facc15;
+  }
+
+  .lock-icon svg {
+    width: 36px;
+    height: 36px;
+  }
+
+  .lock-msg {
+    font-size: clamp(24px, 2.5vw, 38px);
+    font-weight: 800;
+    line-height: 1.35;
+    color: #f8fafc;
+  }
+
+  /* ===== RESPONSIVE TV 32 / 43 / 55 INCH & TABLET LANDSCAPE ===== */
+  @media (min-width: 1680px) {
+    .q-num { font-size: 136px; }
+  }
+
+  @media (min-width: 2400px) {
+    .tv-shell { padding: 26px 30px 20px; gap: 22px; }
+    .tv-header { padding: 18px 36px; min-height: 104px; border-radius: 24px; }
+    .panel-head { padding: 26px 32px; min-height: 112px; }
+    .card-grid { gap: 24px; padding: 24px; }
+    .q-card { border-radius: 28px; }
+    .q-num { font-size: 188px; }
+    .tv-footer { font-size: 32px; }
+  }
+
+  /* Layar 1366x768 - 1600x900 (TV 32 inch HD) */
+  @media (max-width: 1460px), (max-height: 820px) {
+    .tv-shell { padding: 10px 12px 8px; gap: 10px; }
+    .tv-header { padding: 8px 18px; min-height: 58px; }
+    .panel-head { padding: 12px 16px; min-height: 60px; }
+    .card-grid { gap: 10px; padding: 10px; }
+    .q-num { font-size: 120px; }
+  }
+
+  /* Tablet landscape agar nomor tetap besar dan tidak terpotong */
+  @media (max-width: 1260px), (max-height: 700px) {
+    .q-num { font-size: clamp(64px, 7.6vw, 120px); }
+    .panel-title { font-size: clamp(19px, 2.2vw, 30px); }
+    .shop-name { font-size: clamp(20px, 2.2vw, 30px); }
+    .tv-clock { font-size: clamp(22px, 2.4vw, 34px); }
+  }
+
+  @media (max-height: 620px) {
+    .q-num { font-size: clamp(48px, 10.5vh, 96px); }
+    .panel-head { min-height: 48px; padding: 8px 12px; }
+    .tv-header { min-height: 50px; padding: 6px 14px; }
+  }
+</style>
+</head>
+<body>
+  <div class="tv-shell" id="tvShell">
+    <header class="tv-header">
+      <div class="brand-block">
+        <div class="brand-accent" aria-hidden="true"></div>
+        <h1 class="shop-name" id="namaWarung">Status Pesanan</h1>
+      </div>
+      <div class="header-right">
+        <span class="conn-dot" id="connDot" aria-hidden="true"></span>
+        <time class="tv-clock" id="tvClock">--:--</time>
+        <button type="button" class="mute-btn" id="btnMute" aria-label="Matikan atau nyalakan bunyi" aria-pressed="false" title="Bunyi notifikasi">
+          <svg id="iconSoundOn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+          </svg>
+          <svg id="iconSoundOff" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="display:none" aria-hidden="true">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <line x1="23" y1="9" x2="17" y2="15"></line>
+            <line x1="17" y1="9" x2="23" y2="15"></line>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="tv-board" id="tvBoard" aria-live="polite">
+      <section class="panel panel-proc" aria-label="Sedang Diproses">
+        <div class="panel-head">
+          <h2 class="panel-title">SEDANG DIPROSES</h2>
+        </div>
+        <div class="card-grid" id="gridProc"></div>
+      </section>
+
+      <section class="panel panel-ready" aria-label="Sudah Siap, Silakan Ambil">
+        <div class="panel-head">
+          <h2 class="panel-title">SUDAH SIAP, SILAKAN AMBIL</h2>
+        </div>
+        <div class="card-grid" id="gridReady"></div>
+      </section>
+
+      <div class="empty-overlay is-visible" id="emptyOverlay">
+        <div class="empty-box">
+          <p class="empty-text">Belum Ada Pesanan - Selamat Datang</p>
+        </div>
+      </div>
+    </main>
+
+    <footer class="tv-footer">
+      Terima kasih. Harap periksa nomor pesanan anda.
+    </footer>
+  </div>
+
+  <div class="lock-screen" id="lockScreen" role="alert">
+    <div class="lock-card">
+      <div class="lock-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+          <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+        </svg>
+      </div>
+      <p class="lock-msg" id="lockMsg">Layar Status Pesanan belum aktif. Hubungi KasirMudah.</p>
+    </div>
+  </div>
+
+<script>
+(function () {
+  'use strict';
+
+  var MAX_PER_COLUMN = 8;
+  var FRESH_MS = 10000;
+  var PING_MS = 30000;
+  var PONG_TIMEOUT_MS = 15000;
+  var EXIT_ANIM_MS = 500;
+  var LOCK_MESSAGE = 'Layar Status Pesanan belum aktif. Hubungi KasirMudah.';
+  var MUTE_STORAGE_KEY = 'km_layar_mute';
+
+  var elShell = document.getElementById('tvShell');
+  var elNamaWarung = document.getElementById('namaWarung');
+  var elClock = document.getElementById('tvClock');
+  var elConnDot = document.getElementById('connDot');
+  var elBtnMute = document.getElementById('btnMute');
+  var elIconOn = document.getElementById('iconSoundOn');
+  var elIconOff = document.getElementById('iconSoundOff');
+  var elGridProc = document.getElementById('gridProc');
+  var elGridReady = document.getElementById('gridReady');
+  var elEmpty = document.getElementById('emptyOverlay');
+  var elLock = document.getElementById('lockScreen');
+  var elLockMsg = document.getElementById('lockMsg');
+
+  var kodeWarung = '';
+  var locked = false;
+  var stopped = false;
+  var ws = null;
+  var connecting = false;
+  var hasOpenedOnce = false;
+  var lastSeq = 0;
+  var reconnectAttempt = 0;
+  var reconnectTimer = null;
+  var pingTimer = null;
+  var pongTimer = null;
+  var clockTimer = null;
+  var snapshotInFlight = false;
+  var audioCtx = null;
+  var isMuted = false;
+
+  // Map key (UPPER) -> { no_antrian, status_layar, ts, tsMs, freshUntil }
+  var queueMap = new Map();
+  // Map key (UPPER) -> DOM element kartu aktif
+  var cardElMap = new Map();
+  // Map key (UPPER) -> timer lepas class glow 10 detik
+  var freshTimers = new Map();
+  // Penanda nomor yang sudah dibunyikan pada transisi terakhir ke SUDAH_SIAP
+  var chimedReadyKeys = new Set();
+
+  function readKodeFromUrl() {
+    try {
+      var params = new URLSearchParams(location.search || '');
+      var raw = params.get('kode') || params.get('kode_warung') || '';
+      return String(raw || '').trim().toUpperCase();
+    } catch (_) {
+      return '';
+    }
+  }
+
+  function loadMutePref() {
+    try {
+      isMuted = localStorage.getItem(MUTE_STORAGE_KEY) === '1';
+    } catch (_) {
+      isMuted = false;
+    }
+    updateMuteUi();
+  }
+
+  function updateMuteUi() {
+    if (!elBtnMute) return;
+    elBtnMute.classList.toggle('is-muted', isMuted);
+    elBtnMute.setAttribute('aria-pressed', isMuted ? 'true' : 'false');
+    if (elIconOn) elIconOn.style.display = isMuted ? 'none' : 'block';
+    if (elIconOff) elIconOff.style.display = isMuted ? 'block' : 'none';
+  }
+
+  function ensureAudioContext() {
+    try {
+      var Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return null;
+      if (!audioCtx) audioCtx = new Ctx();
+      if (audioCtx.state === 'suspended' && typeof audioCtx.resume === 'function') {
+        var r = audioCtx.resume();
+        if (r && typeof r.catch === 'function') r.catch(function () {});
+      }
+      return audioCtx;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function playTingOnce() {
+    if (isMuted || locked) return;
+    var ctx = ensureAudioContext();
+    if (!ctx) return;
+    try {
+      var now = ctx.currentTime;
+      var osc1 = ctx.createOscillator();
+      var osc2 = ctx.createOscillator();
+      var gain = ctx.createGain();
+
+      osc1.type = 'sine';
+      osc1.frequency.setValueAtTime(1046.5, now); // C6 jernih
+
+      osc2.type = 'sine';
+      osc2.frequency.setValueAtTime(1567.98, now); // G6 harmonik
+
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.exponentialRampToValueAtTime(0.28, now + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.9);
+
+      osc1.connect(gain);
+      osc2.connect(gain);
+      gain.connect(ctx.destination);
+
+      osc1.start(now);
+      osc2.start(now);
+      osc1.stop(now + 0.95);
+      osc2.stop(now + 0.95);
+    } catch (_) {}
+  }
+
+  function setConnState(state) {
+    if (!elConnDot) return;
+    elConnDot.classList.remove('is-live', 'is-retry');
+    if (state === 'live') elConnDot.classList.add('is-live');
+    else if (state === 'retry') elConnDot.classList.add('is-retry');
+  }
+
+  function clearHeartbeat() {
+    if (pingTimer) {
+      clearTimeout(pingTimer);
+      pingTimer = null;
+    }
+    if (pongTimer) {
+      clearTimeout(pongTimer);
+      pongTimer = null;
+    }
+  }
+
+  function clearFreshTimer(key) {
+    var t = freshTimers.get(key);
+    if (t) {
+      clearTimeout(t);
+      freshTimers.delete(key);
+    }
+  }
+
+  function showLockScreen() {
+    if (locked) return;
+    locked = true;
+    stopped = true;
+    clearHeartbeat();
+    if (reconnectTimer) {
+      clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+    }
+    if (clockTimer) {
+      clearTimeout(clockTimer);
+      clockTimer = null;
+    }
+    for (var key of Array.from(freshTimers.keys())) {
+      clearFreshTimer(key);
+    }
+    if (ws) {
+      try { ws.close(1000, 'addon-locked'); } catch (_) {}
+      ws = null;
+    }
+    setConnState('off');
+    if (elLockMsg) elLockMsg.textContent = LOCK_MESSAGE;
+    if (elLock) elLock.classList.add('is-visible');
+    if (elShell) elShell.style.visibility = 'hidden';
+  }
+
+  function pad2(n) {
+    return n < 10 ? '0' + n : String(n);
+  }
+
+  function updateClock() {
+    if (locked || !elClock) return;
+    var now = new Date();
+    elClock.textContent = pad2(now.getHours()) + ':' + pad2(now.getMinutes());
+    var msUntilNextMinute = 60000 - (now.getSeconds() * 1000 + now.getMilliseconds());
+    if (msUntilNextMinute < 500) msUntilNextMinute = 60000;
+    clockTimer = setTimeout(updateClock, msUntilNextMinute);
+  }
+
+  function parseTsMs(raw) {
+    if (!raw) return 0;
+    var ms = Date.parse(String(raw));
+    return isFinite(ms) ? ms : 0;
+  }
+
+  function normKey(noAnt) {
+    return String(noAnt || '').trim().toUpperCase();
+  }
+
+  function sanitizeEntry(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    var noAnt = String(raw.no_antrian || '').trim();
+    if (!noAnt) return null;
+    var status = String(raw.status_layar || '').trim().toUpperCase();
+    if (status !== 'SEDANG_DISIAPKAN' && status !== 'SUDAH_SIAP') return null;
+    var ts = String(raw.ts || '').trim();
+    return {
+      no_antrian: noAnt,
+      status_layar: status,
+      ts: ts,
+      tsMs: parseTsMs(ts) || Date.now(),
+      freshUntil: 0,
+    };
+  }
+
+  function scheduleFreshExpiry(key, remainingMs) {
+    clearFreshTimer(key);
+    if (remainingMs <= 0) return;
+    var timer = setTimeout(function () {
+      freshTimers.delete(key);
+      var item = queueMap.get(key);
+      if (item) item.freshUntil = 0;
+      var card = cardElMap.get(key);
+      if (card) {
+        card.classList.remove('is-fresh', 'is-fresh-static');
+      }
+    }, remainingMs);
+    freshTimers.set(key, timer);
+  }
+
+  function createCardElement(item, enterClass, isFreshNow) {
+    var card = document.createElement('div');
+    card.className = 'q-card';
+    card.setAttribute('data-antrian', item.no_antrian);
+    if (enterClass) card.classList.add(enterClass);
+    if (isFreshNow) card.classList.add('is-fresh');
+
+    var span = document.createElement('span');
+    span.className = 'q-num';
+    // Hanya tampilkan no_antrian saja (privasi penuh).
+    span.textContent = item.no_antrian;
+
+    card.appendChild(span);
+    return card;
+  }
+
+  function sortItemsDesc(arr) {
+    arr.sort(function (a, b) {
+      if (a.tsMs !== b.tsMs) return b.tsMs - a.tsMs;
+      return a.no_antrian.localeCompare(b.no_antrian);
+    });
+    return arr;
+  }
+
+  function renderColumn(gridEl, items, targetStatus, enterKeys, movedKeys) {
+    if (!gridEl) return;
+    var nowMs = Date.now();
+    var visible = items.slice(0, MAX_PER_COLUMN);
+    var visibleKeys = new Set();
+
+    for (var i = 0; i < visible.length; i++) {
+      visibleKeys.add(normKey(visible[i].no_antrian));
+    }
+
+    // Hapus kartu lama yang tidak lagi di 8 besar kolom ini
+    var existingChildren = Array.prototype.slice.call(gridEl.children || []);
+    for (var c = 0; c < existingChildren.length; c++) {
+      var child = existingChildren[c];
+      var cKey = normKey(child.getAttribute('data-antrian'));
+      if (!visibleKeys.has(cKey)) {
+        if (child.parentNode === gridEl) gridEl.removeChild(child);
+        if (cardElMap.get(cKey) === child) cardElMap.delete(cKey);
+      }
+    }
+
+    for (var idx = 0; idx < visible.length; idx++) {
+      var it = visible[idx];
+      var key = normKey(it.no_antrian);
+      var isFreshNow = targetStatus === 'SUDAH_SIAP' && it.freshUntil > nowMs;
+      var existingEl = cardElMap.get(key);
+      var needsNewEl = !existingEl || existingEl.parentNode !== gridEl;
+
+      if (needsNewEl) {
+        var enterCls = '';
+        if (movedKeys && movedKeys.has(key) && targetStatus === 'SUDAH_SIAP') {
+          enterCls = 'anim-enter-ready';
+        } else if (enterKeys && enterKeys.has(key)) {
+          enterCls = targetStatus === 'SUDAH_SIAP' ? 'anim-enter-ready' : 'anim-enter-proc';
+        }
+        var newCard = createCardElement(it, enterCls, isFreshNow);
+        cardElMap.set(key, newCard);
+        var refNode = gridEl.children[idx] || null;
+        gridEl.insertBefore(newCard, refNode);
+      } else {
+        var numEl = existingEl.querySelector ? existingEl.querySelector('.q-num') : null;
+        if (numEl && numEl.textContent !== it.no_antrian) {
+          numEl.textContent = it.no_antrian;
+        }
+        if (isFreshNow) {
+          if (!existingEl.classList.contains('is-fresh') && !existingEl.classList.contains('is-fresh-static')) {
+            existingEl.classList.add('is-fresh-static');
+          }
+        } else {
+          existingEl.classList.remove('is-fresh', 'is-fresh-static');
+        }
+        var curRef = gridEl.children[idx] || null;
+        if (curRef !== existingEl) {
+          gridEl.insertBefore(existingEl, curRef);
+        }
+      }
+    }
+  }
+
+  function renderBoard(opts) {
+    if (locked) return;
+    var enterKeys = (opts && opts.enterKeys) || null;
+    var movedKeys = (opts && opts.movedKeys) || null;
+    var proc = [];
+    var ready = [];
+
+    queueMap.forEach(function (item) {
+      if (item.status_layar === 'SUDAH_SIAP') ready.push(item);
+      else if (item.status_layar === 'SEDANG_DISIAPKAN') proc.push(item);
+    });
+
+    sortItemsDesc(proc);
+    sortItemsDesc(ready);
+
+    renderColumn(elGridProc, proc, 'SEDANG_DISIAPKAN', enterKeys, movedKeys);
+    renderColumn(elGridReady, ready, 'SUDAH_SIAP', enterKeys, movedKeys);
+
+    var isEmpty = proc.length === 0 && ready.length === 0;
+    if (elEmpty) elEmpty.classList.toggle('is-visible', isEmpty);
+  }
+
+  function applySnapshotData(data) {
+    if (!data || typeof data !== 'object') return;
+    var nama = String(data.nama_warung || '').trim();
+    if (nama && elNamaWarung) {
+      elNamaWarung.textContent = nama;
+    }
+
+    var nextMap = new Map();
+    var arr = Array.isArray(data.daftar_antrian) ? data.daftar_antrian : [];
+    for (var i = 0; i < arr.length; i++) {
+      var entry = sanitizeEntry(arr[i]);
+      if (!entry) continue;
+      var key = normKey(entry.no_antrian);
+      var prev = queueMap.get(key);
+      // Pertahankan efek glow jika masih dalam jendela 10 detik setelah transisi sebelumnya
+      if (entry.status_layar === 'SUDAH_SIAP' && prev && prev.freshUntil > Date.now()) {
+        entry.freshUntil = prev.freshUntil;
+      }
+      if (entry.status_layar === 'SUDAH_SIAP') {
+        chimedReadyKeys.add(key);
+      } else {
+        chimedReadyKeys.delete(key);
+      }
+      nextMap.set(key, entry);
+    }
+
+    // Bersihkan timer fresh untuk nomor yang sudah keluar
+    for (var oldKey of Array.from(freshTimers.keys())) {
+      var kept = nextMap.get(oldKey);
+      if (!kept || kept.status_layar !== 'SUDAH_SIAP') {
+        clearFreshTimer(oldKey);
+      }
+    }
+
+    queueMap = nextMap;
+    renderBoard(null);
+  }
+
+  async function fetchSnapshot() {
+    if (locked || stopped || !kodeWarung || snapshotInFlight) return false;
+    snapshotInFlight = true;
+    try {
+      var url = '/api/layar-snapshot?kode=' + encodeURIComponent(kodeWarung);
+      var res = await fetch(url, { method: 'GET', cache: 'no-store' });
+      var data = await res.json().catch(function () { return {}; });
+      if (res.status === 403 || (data && data.code === 'LAYAR_ADDON_TIDAK_AKTIF')) {
+        showLockScreen();
+        return false;
+      }
+      if (!res.ok || !data || data.ok === false) {
+        return false;
+      }
+      applySnapshotData(data);
+      return true;
+    } catch (_) {
+      return false;
+    } finally {
+      snapshotInFlight = false;
+    }
+  }
+
+  function handleStatusUpdated(payload) {
+    var entry = sanitizeEntry(payload);
+    if (!entry) return;
+    var key = normKey(entry.no_antrian);
+    var prev = queueMap.get(key);
+    var prevStatus = prev ? prev.status_layar : '';
+    var enterKeys = new Set();
+    var movedKeys = new Set();
+    var shouldChime = false;
+
+    if (entry.status_layar === 'SUDAH_SIAP') {
+      var isNewlyReady = prevStatus !== 'SUDAH_SIAP';
+      if (isNewlyReady) {
+        entry.freshUntil = Date.now() + FRESH_MS;
+        scheduleFreshExpiry(key, FRESH_MS);
+        enterKeys.add(key);
+        if (prevStatus === 'SEDANG_DISIAPKAN') {
+          movedKeys.add(key);
+        }
+        if (!chimedReadyKeys.has(key)) {
+          chimedReadyKeys.add(key);
+          shouldChime = true;
+        }
+      } else {
+        entry.freshUntil = (prev && prev.freshUntil) || 0;
+      }
+    } else {
+      clearFreshTimer(key);
+      chimedReadyKeys.delete(key);
+      if (!prev || prevStatus !== 'SEDANG_DISIAPKAN') {
+        enterKeys.add(key);
+      }
+    }
+
+    queueMap.set(key, entry);
+    renderBoard({ enterKeys: enterKeys, movedKeys: movedKeys });
+
+    if (shouldChime) {
+      playTingOnce();
+    }
+  }
+
+  function handleStatusRemoved(payload) {
+    if (!payload || typeof payload !== 'object') return;
+    var key = normKey(payload.no_antrian);
+    if (!key) return;
+    clearFreshTimer(key);
+    chimedReadyKeys.delete(key);
+
+    if (!queueMap.has(key)) return;
+    queueMap.delete(key);
+
+    var card = cardElMap.get(key);
+    if (card && card.parentNode) {
+      card.classList.remove('is-fresh', 'is-fresh-static', 'anim-enter-proc', 'anim-enter-ready');
+      card.classList.add('anim-exit');
+      setTimeout(function () {
+        if (!queueMap.has(key)) {
+          if (card.parentNode) card.parentNode.removeChild(card);
+          if (cardElMap.get(key) === card) cardElMap.delete(key);
+          renderBoard(null);
+        }
+      }, EXIT_ANIM_MS);
+    } else {
+      cardElMap.delete(key);
+      renderBoard(null);
+    }
+  }
+
+  function buildWsUrl(ticket) {
+    var proto = 'ws://';
+    var host = 'localhost:3000';
+    if (typeof location !== 'undefined') {
+      if (location.protocol === 'https:') proto = 'wss://';
+      if (location.host) host = location.host;
+    }
+    return proto + host
+      + '/api/subscribe?kode=' + encodeURIComponent(kodeWarung)
+      + '&ticket=' + encodeURIComponent(ticket)
+      + '&role=layar';
+  }
+
+  function schedulePing(sock) {
+    if (locked || stopped || ws !== sock) return;
+    if (pingTimer) clearTimeout(pingTimer);
+    pingTimer = setTimeout(function () {
+      pingTimer = null;
+      if (locked || stopped || ws !== sock || sock.readyState !== 1) return;
+      try {
+        sock.send('ping');
+      } catch (_) {
+        return;
+      }
+      if (!pongTimer) {
+        pongTimer = setTimeout(function () {
+          pongTimer = null;
+          if (locked || stopped || ws !== sock) return;
+          clearHeartbeat();
+          try { sock.close(4000, 'pong-timeout'); } catch (_) {}
+        }, PONG_TIMEOUT_MS);
+      }
+      schedulePing(sock);
+    }, PING_MS);
+  }
+
+  function scheduleReconnect() {
+    if (locked || stopped || reconnectTimer) return;
+    setConnState('retry');
+    var delay = Math.min(30000, 2000 * Math.pow(2, reconnectAttempt));
+    reconnectAttempt += 1;
+    reconnectTimer = setTimeout(function () {
+      reconnectTimer = null;
+      connectWebSocket();
+    }, delay);
+  }
+
+  async function connectWebSocket() {
+    if (locked || stopped || connecting || !kodeWarung) return;
+    if (ws && (ws.readyState === 0 || ws.readyState === 1)) return;
+    var WsCtor = typeof WebSocket !== 'undefined' ? WebSocket : null;
+    if (typeof WsCtor !== 'function') {
+      setConnState('off');
+      return;
+    }
+
+    connecting = true;
+    var ticket = '';
+    try {
+      var tRes = await fetch('/api/layar-subscribe-ticket', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kode_warung: kodeWarung }),
+      });
+      var tData = await tRes.json().catch(function () { return {}; });
+      if (tRes.status === 403 || (tData && tData.code === 'LAYAR_ADDON_TIDAK_AKTIF')) {
+        connecting = false;
+        showLockScreen();
+        return;
+      }
+      if (!tRes.ok || !tData || tData.ok === false || !tData.ticket) {
+        connecting = false;
+        scheduleReconnect();
+        return;
+      }
+      ticket = String(tData.ticket);
+    } catch (_) {
+      connecting = false;
+      scheduleReconnect();
+      return;
+    }
+
+    if (locked || stopped) {
+      connecting = false;
+      return;
+    }
+
+    var sock;
+    try {
+      sock = new WsCtor(buildWsUrl(ticket));
+    } catch (_) {
+      connecting = false;
+      scheduleReconnect();
+      return;
+    }
+
+    connecting = false;
+    ws = sock;
+
+    sock.onopen = function () {
+      if (locked || stopped || ws !== sock) return;
+      var isReconnect = hasOpenedOnce;
+      hasOpenedOnce = true;
+      reconnectAttempt = 0;
+      setConnState('live');
+      schedulePing(sock);
+      // Snapshot saat buka sudah dipanggil 1x sebelum WS; panggil lagi hanya saat reconnect.
+      if (isReconnect) {
+        fetchSnapshot();
+      }
+    };
+
+    sock.onmessage = function (evMsg) {
+      if (locked || stopped || ws !== sock) return;
+      var raw = evMsg ? evMsg.data : '';
+      if (raw === 'pong') {
+        if (pongTimer) {
+          clearTimeout(pongTimer);
+          pongTimer = null;
+        }
+        return;
+      }
+
+      var msg = null;
+      try {
+        msg = typeof raw === 'string' ? JSON.parse(raw) : raw;
+      } catch (_) {
+        return;
+      }
+      if (!msg || typeof msg !== 'object' || !msg.type) return;
+
+      if (msg.seq !== undefined && msg.seq !== null) {
+        var seq = Number(msg.seq);
+        if (isFinite(seq) && seq > 0) {
+          if (seq <= lastSeq) return;
+          var hadGap = lastSeq > 0 && seq > lastSeq + 1;
+          lastSeq = seq;
+          if (hadGap) {
+            fetchSnapshot();
+            return;
+          }
+        }
+      }
+
+      if (msg.type === 'status_antrian_updated') {
+        handleStatusUpdated(msg.data);
+      } else if (msg.type === 'status_antrian_removed') {
+        handleStatusRemoved(msg.data);
+      }
+    };
+
+    sock.onerror = function () {
+      if (locked || stopped || ws !== sock) return;
+      if (sock.readyState !== 0 && sock.readyState !== 1) {
+        clearHeartbeat();
+        ws = null;
+        scheduleReconnect();
+      }
+    };
+
+    sock.onclose = function () {
+      if (ws !== sock) return;
+      clearHeartbeat();
+      ws = null;
+      if (!locked && !stopped) {
+        scheduleReconnect();
+      }
+    };
+  }
+
+  function bindEvents() {
+    if (elBtnMute) {
+      elBtnMute.addEventListener('click', function () {
+        isMuted = !isMuted;
+        try { localStorage.setItem(MUTE_STORAGE_KEY, isMuted ? '1' : '0'); } catch (_) {}
+        updateMuteUi();
+        if (!isMuted) ensureAudioContext();
+      });
+    }
+    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+      document.addEventListener('pointerdown', function () {
+        if (!isMuted) ensureAudioContext();
+      }, { passive: true, once: true });
+    }
+  }
+
+  async function init() {
+    loadMutePref();
+    bindEvents();
+    kodeWarung = readKodeFromUrl();
+    if (!kodeWarung) {
+      showLockScreen();
+      return;
+    }
+    updateClock();
+    var ok = await fetchSnapshot();
+    if (!ok || locked || stopped) return;
+    connectWebSocket();
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>
