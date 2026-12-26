@@ -11,10 +11,30 @@ import { requireAddonFeature } from './lisensi.mjs';
 const MY_EINVOICE_THRESHOLD_SEN = 1000000; // RM 10.000,00 (di atas RM 10.000 wajib e-Invoice)
 const EINVOICE_PAJAK_PREFIX = 'einvoice_pajak_';
 const _einvoiceTablesReady = new WeakSet();
+const _antrianTablesReady = new WeakSet();
 
 function formatNoStruk(seq) {
   const n = Math.max(1, Math.floor(Number(seq) || 0));
   return 'STR-' + String(n).padStart(6, '0');
+}
+
+function formatNoAntrian(tipe, seq) {
+  const t = String(tipe || '').trim().toUpperCase() === 'T' ? 'T' : 'D';
+  const n = Math.max(1, Math.floor(Number(seq) || 0));
+  return t + '-' + String(n).padStart(2, '0');
+}
+
+function resolveTipeAntrian(orderRow) {
+  if (!orderRow || typeof orderRow !== 'object') return 'D';
+  const meta = parseJsonSafe(orderRow.items, null);
+  const tipMeta = meta && typeof meta === 'object' ? String(meta.tip || '').trim().toLowerCase() : '';
+  if (tipMeta === 'takeaway') return 'T';
+  if (tipMeta === 'dine') return 'D';
+  const tipCol = String(orderRow.tipe || '').trim().toLowerCase();
+  if (tipCol === 'takeaway') return 'T';
+  if (String(orderRow.saluran || '').trim()) return 'T';
+  if (/^(take\s*away|bungkus)$/i.test(String(orderRow.meja || '').trim())) return 'T';
+  return 'D';
 }
 
 function isValidBulan(str) {
@@ -220,6 +240,151 @@ async function allocateNextNoStruk(env, kedai, checkoutKey = '', now = new Date(
 
   return noStruk;
 }
+
+async function ensureAntrianTables(env) {
+  if (!env || !env.DB) return;
+  if (_antrianTablesReady.has(env.DB)) return;
+  await env.DB.prepare(
+    `CREATE TABLE IF NOT EXISTS antrian_counter (
+      kedai TEXT NOT NULL,
+      tanggal TEXT NOT NULL,
+      tipe TEXT NOT NULL CHECK (tipe IN ('D', 'T')),
+      last_no INTEGER NOT NULL DEFAULT 0,
+      updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+      PRIMARY KEY (kedai, tanggal, tipe)
+    )`
+  ).run();
+  try {
+    const infoRes = await env.DB.prepare('PRAGMA table_info(orders)').all();
+    const cols = new Set(
+      ((infoRes && Array.isArray(infoRes.results)) ? infoRes.results : [])
+        .map((r) => String((r && r.name) || '').trim().toLowerCase())
+        .filter(Boolean)
+    );
+    if (cols.size > 0 && !cols.has('no_antrian')) {
+      try {
+        await env.DB.prepare("ALTER TABLE orders ADD COLUMN no_antrian TEXT NOT NULL DEFAULT ''").run();
+      } catch (alterErr) {
+        if (!/duplicate column/i.test(String((alterErr && alterErr.message) || ''))) throw alterErr;
+      }
+    }
+  } catch (err) {
+    if (!/no such table/i.test(String((err && err.message) || ''))) {
+      console.warn('ensureAntrianTables pragma orders:', err && err.message);
+    }
+  }
+  _antrianTablesReady.add(env.DB);
+}
+
+async function allocateNextNoAntrian(env, kode, tipe = 'D', tanggal = '') {
+  const cleanKode = String(kode || '').trim().toUpperCase();
+  if (!cleanKode || !env?.DB) return '';
+  const cleanTipe = String(tipe || '').trim().toUpperCase() === 'T' ? 'T' : 'D';
+  let cleanTanggal = String(tanggal || '').trim();
+  if (!isValidYmd(cleanTanggal)) {
+    const tz = await getShopTimezone(env, cleanKode);
+    cleanTanggal = formatYmdInTz(new Date(), tz);
+  }
+  await ensureAntrianTables(env);
+  const now = new Date().toISOString();
+
+  // Atomic monotonic increment per (kedai, tanggal, tipe) — meniru pola allocateNextNoStruk
+  const batchRes = await env.DB.batch([
+    env.DB.prepare(
+      'INSERT OR IGNORE INTO antrian_counter (kedai, tanggal, tipe, last_no, updated_at) VALUES (?, ?, ?, 0, ?)'
+    ).bind(cleanKode, cleanTanggal, cleanTipe, now),
+    env.DB.prepare(
+      'UPDATE antrian_counter SET last_no = last_no + 1, updated_at = ? WHERE kedai = ? AND tanggal = ? AND tipe = ?'
+    ).bind(now, cleanKode, cleanTanggal, cleanTipe),
+    env.DB.prepare(
+      'SELECT last_no FROM antrian_counter WHERE kedai = ? AND tanggal = ? AND tipe = ? LIMIT 1'
+    ).bind(cleanKode, cleanTanggal, cleanTipe),
+  ]);
+  const seqRows = batchRes && batchRes[2] && Array.isArray(batchRes[2].results) ? batchRes[2].results : [];
+  let seq = seqRows.length ? Number(seqRows[0].last_no) : 0;
+  if (!Number.isFinite(seq) || seq < 1) {
+    const fb = await d1First(
+      env,
+      'antrian_counter',
+      'SELECT last_no FROM antrian_counter WHERE kedai = ? AND tanggal = ? AND tipe = ? LIMIT 1',
+      [cleanKode, cleanTanggal, cleanTipe]
+    );
+    seq = Number(fb && fb.last_no) || 1;
+  }
+  return formatNoAntrian(cleanTipe, seq);
+}
+
+function escapeSqlLikePattern(raw) {
+  return String(raw || '').replace(/[\\%_]/g, '\\$&');
+}
+
+async function assignNoAntrianForOrders(env, kode, orderRows, opts = {}) {
+  const result = new Map();
+  const cleanKode = String(kode || '').trim().toUpperCase();
+  const rows = Array.isArray(orderRows) ? orderRows.filter((r) => r && (r.id || r.$id)) : [];
+  if (!cleanKode || !rows.length || !env?.DB) return result;
+  await ensureAntrianTables(env);
+
+  let cleanTanggal = String((opts && opts.tanggal) || '').trim();
+  if (!isValidYmd(cleanTanggal)) {
+    const tz = (opts && opts.tz) || await getShopTimezone(env, cleanKode);
+    cleanTanggal = formatYmdInTz(new Date(), tz);
+  }
+
+  const groups = new Map();
+  for (const r of rows) {
+    const oid = String(r.id || r.$id || '').trim();
+    const meta = parseJsonSafe(r.items, null);
+    const grupId = meta && typeof meta === 'object' ? String(meta.g || '').trim().slice(0, 40) : '';
+    const gKey = grupId ? ('g:' + grupId) : ('id:' + oid);
+    if (!groups.has(gKey)) groups.set(gKey, { grupId, items: [] });
+    groups.get(gKey).items.push({ row: r, id: oid });
+  }
+
+  for (const group of groups.values()) {
+    let existingNo = '';
+    for (const entry of group.items) {
+      const cur = String(entry.row.no_antrian || '').trim();
+      if (cur) {
+        existingNo = cur;
+        break;
+      }
+    }
+    if (!existingNo && group.grupId) {
+      try {
+        const likeVal = '%' + escapeSqlLikePattern('"g":"' + group.grupId + '"') + '%';
+        const peerRows = await d1All(
+          env,
+          'orders',
+          "SELECT no_antrian, items FROM orders WHERE kedai = ? AND no_antrian != '' AND items LIKE ? ESCAPE '\\' LIMIT 20",
+          [cleanKode, likeVal]
+        );
+        for (const p of peerRows) {
+          const pMeta = parseJsonSafe(p.items, null);
+          const pGrup = pMeta && typeof pMeta === 'object' ? String(pMeta.g || '').trim() : '';
+          const pNo = String(p.no_antrian || '').trim();
+          if (pGrup === group.grupId && pNo) {
+            existingNo = pNo;
+            break;
+          }
+        }
+      } catch (_) {}
+    }
+
+    let finalNo = existingNo;
+    if (!finalNo) {
+      const tipe = group.items.some((entry) => resolveTipeAntrian(entry.row) === 'T') ? 'T' : 'D';
+      finalNo = await allocateNextNoAntrian(env, cleanKode, tipe, cleanTanggal);
+    }
+    for (const entry of group.items) {
+      const ownNo = String(entry.row.no_antrian || '').trim();
+      result.set(entry.id, ownNo || finalNo);
+    }
+  }
+
+  return result;
+}
+
 
 async function applyEinvoiceOnOrderFinish(env, {
   kedai,
@@ -1379,6 +1544,8 @@ export {
   MYINVOIS_CSV_EMPTY_COLUMNS,
   CORETAX_CSV_EMPTY_COLUMNS,
   formatNoStruk,
+  formatNoAntrian,
+  resolveTipeAntrian,
   isValidBulan,
   isValidYmd,
   getPreviousBulan,
@@ -1387,8 +1554,11 @@ export {
   isMalaysiaWajibEinvoice,
   computeEinvoiceReminderState,
   ensureEinvoiceTables,
+  ensureAntrianTables,
   getEinvoicePajakConfig,
   allocateNextNoStruk,
+  allocateNextNoAntrian,
+  assignNoAntrianForOrders,
   applyEinvoiceOnOrderFinish,
   handleEinvoiceConfigGet,
   handleEinvoiceConfigSave,

@@ -47,6 +47,7 @@ CREATE TABLE IF NOT EXISTS orders (
   ongkir_platform INTEGER NOT NULL DEFAULT 0,
   diskaun_platform INTEGER NOT NULL DEFAULT 0,
   mata_uang TEXT NOT NULL DEFAULT '',
+  no_antrian TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
@@ -56,6 +57,7 @@ CREATE INDEX IF NOT EXISTS idx_orders_kedai_status_created ON orders (kedai, sta
 CREATE INDEX IF NOT EXISTS idx_orders_kedai_created ON orders (kedai, created_at);
 CREATE INDEX IF NOT EXISTS idx_orders_kedai_menu_id ON orders (kedai, menu_id);
 CREATE INDEX IF NOT EXISTS idx_orders_kedai_struk ON orders (kedai, no_struk);
+CREATE INDEX IF NOT EXISTS idx_orders_kedai_antrian ON orders (kedai, no_antrian);
 CREATE INDEX IF NOT EXISTS idx_orders_kedai_einvoice ON orders (kedai, einvoice_minta, einvoice_wajib);
 CREATE INDEX IF NOT EXISTS idx_orders_kedai_saluran ON orders (kedai, saluran, status, created_at);
 
@@ -159,6 +161,7 @@ CREATE TABLE IF NOT EXISTS licenses (
   max_staf_dapur INTEGER NOT NULL DEFAULT 2,
   max_meja INTEGER NOT NULL DEFAULT 15,
   max_menu INTEGER NOT NULL DEFAULT 100,
+  max_kiosk INTEGER NOT NULL DEFAULT 0,
   katalog INTEGER NOT NULL DEFAULT 0,
   status TEXT NOT NULL DEFAULT 'aktif',
   induk_kode TEXT NOT NULL DEFAULT '',
@@ -765,6 +768,16 @@ CREATE TABLE IF NOT EXISTS struk_counter (
   kedai TEXT PRIMARY KEY,
   last_no INTEGER NOT NULL DEFAULT 0,
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+
+-- 40b. antrian_counter (nomor urut antrian harian D / T per kedai & tanggal)
+CREATE TABLE IF NOT EXISTS antrian_counter (
+  kedai TEXT NOT NULL,
+  tanggal TEXT NOT NULL,
+  tipe TEXT NOT NULL CHECK (tipe IN ('D', 'T')),
+  last_no INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  PRIMARY KEY (kedai, tanggal, tipe)
 );
 
 -- 41. einvoice_struk_ref (menjaga beberapa item dalam satu checkout berbagi nomor struk yang sama)

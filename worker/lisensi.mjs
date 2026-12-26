@@ -1,13 +1,15 @@
 // worker/lisensi.mjs - License constants, status/quota helpers, and D1 license queries extracted from worker.mjs
 import { DEFAULT_SHOP_TIMEZONE, formatYmdInTz } from './helpers.mjs';
 import { d1All, d1First } from './d1.mjs';
-import { getShopNegara } from './toko.mjs';
+import { getShopNegara, getShopTimezone } from './toko.mjs';
+
+const MAX_KIOSK_QUOTA = 10;
 
 const TIER_QUOTAS = {
-  'TRIAL': { tier: 'TRIAL', harga_bulanan: 0, harga_tahunan: 0, max_kasir: 5, max_pelayan: 10, max_dapur: 5, max_staf_dapur: 5, max_meja: 999999, max_menu: 999999, katalog: 1 },
-  'RM 29': { tier: 'RM 29', harga_bulanan: 29, harga_tahunan: 290, max_kasir: 1, max_pelayan: 1, max_dapur: 2, max_staf_dapur: 2, max_meja: 15, max_menu: 100, katalog: 0 },
-  'RM 59': { tier: 'RM 59', harga_bulanan: 59, harga_tahunan: 590, max_kasir: 1, max_pelayan: 3, max_dapur: 3, max_staf_dapur: 3, max_meja: 30, max_menu: 300, katalog: 0 },
-  'RM 99': { tier: 'RM 99', harga_bulanan: 99, harga_tahunan: 990, max_kasir: 1, max_pelayan: 7, max_dapur: 4, max_staf_dapur: 4, max_meja: 60, max_menu: 999999, katalog: 1 },
+  'TRIAL': { tier: 'TRIAL', harga_bulanan: 0, harga_tahunan: 0, max_kasir: 5, max_pelayan: 10, max_dapur: 5, max_staf_dapur: 5, max_meja: 999999, max_menu: 999999, max_kiosk: 0, katalog: 1 },
+  'RM 29': { tier: 'RM 29', harga_bulanan: 29, harga_tahunan: 290, max_kasir: 1, max_pelayan: 1, max_dapur: 2, max_staf_dapur: 2, max_meja: 15, max_menu: 100, max_kiosk: 0, katalog: 0 },
+  'RM 59': { tier: 'RM 59', harga_bulanan: 59, harga_tahunan: 590, max_kasir: 1, max_pelayan: 3, max_dapur: 3, max_staf_dapur: 3, max_meja: 30, max_menu: 300, max_kiosk: 0, katalog: 0 },
+  'RM 99': { tier: 'RM 99', harga_bulanan: 99, harga_tahunan: 990, max_kasir: 1, max_pelayan: 7, max_dapur: 4, max_staf_dapur: 4, max_meja: 60, max_menu: 999999, max_kiosk: 0, katalog: 1 },
 };
 
 const ADDON_PRICES_RM = {
@@ -21,6 +23,7 @@ const ADDON_PRICES_RM = {
   grow: 15,
   myinvois: 5,
   efaktur: 5,
+  kiosk: 25,
 };
 
 // Backup dan Offline termasuk semua paket, tanpa harga (tidak masuk tabel RM maupun IDR).
@@ -35,10 +38,12 @@ const ADDON_PRICES_IDR = {
   laporan: 15000,
   grow: 45000,
   efaktur: 15000,
+  kiosk: 75000,
 };
 
 const INCLUDED_ALL_TIER_ADDONS = new Set(['backup', 'offline']);
-const QUOTA_ADDONS = new Set(['pelayan', 'kasir', 'dapur', 'meja', 'menu']);
+const QUOTA_ADDONS = new Set(['pelayan', 'kasir', 'dapur', 'meja', 'menu', 'kiosk']);
+const PRO_PAID_ONLY_ADDONS = new Set(['kiosk']);
 const SETTINGS_FEATURE_ADDONS = new Set(['grow', 'laporan', 'myinvois', 'efaktur']);
 const FEATURE_ADDONS = new Set(['katalog', 'grow', 'laporan', 'myinvois', 'efaktur']);
 const ADDON_PACK_SIZES = {
@@ -47,6 +52,7 @@ const ADDON_PACK_SIZES = {
   dapur: 1,
   meja: 15,
   menu: 100,
+  kiosk: 1,
 };
 
 function getAddonPackDelta(jenisAddon) {
@@ -79,7 +85,23 @@ function getPerpanjangHari(periode) {
   return normalizePeriode(periode) === 'tahunan' ? 365 : 30;
 }
 
-function checkAddonEligibility(lis, jenisAddon, addonSettingsObj = {}, negaraOpt = '') {
+function getEffectiveKioskQuota(lis, tz = DEFAULT_SHOP_TIMEZONE) {
+  if (!lis) return 0;
+  const aktifFlag = (lis.aktif === true || lis.aktif === 1 || lis.aktif === '1');
+  if (!aktifFlag || isLicenseSetupServer(lis)) return 0;
+  const today = formatYmdInTz(new Date(), tz || DEFAULT_SHOP_TIMEZONE);
+  const expPkg = String(lis.sampai_tanggal || '').trim();
+  if (expPkg && /^\d{4}-\d{2}-\d{2}$/.test(expPkg) && expPkg < today) return 0;
+  if (normalizeTier(lis.tier, lis.kode_warung) !== 'RM 99') return 0;
+  const rawMax = readLicenseQuotaCol(lis, ['max_kiosk', 'maxkiosk']);
+  const count = rawMax === null ? 0 : Math.min(MAX_KIOSK_QUOTA, Math.max(0, rawMax));
+  if (count <= 0) return 0;
+  const expMap = parseAddonExpiresMap(lis.addon_expires_json);
+  if (expMap.kiosk && expMap.kiosk < today) return 0;
+  return count;
+}
+
+function checkAddonEligibility(lis, jenisAddon, addonSettingsObj = {}, negaraOpt = '', tzOpt = DEFAULT_SHOP_TIMEZONE) {
   const jenis = String(jenisAddon || '').trim().toLowerCase();
   if (INCLUDED_ALL_TIER_ADDONS.has(jenis)) {
     const labelMap = { backup: 'Backup Cloud', offline: 'Mode Offline' };
@@ -89,6 +111,17 @@ function checkAddonEligibility(lis, jenisAddon, addonSettingsObj = {}, negaraOpt
     return { ok: false, status: 400, reason: 'invalid', error: 'Jenis add-on tidak valid: ' + jenisAddon };
   }
   const currentTier = normalizeTier(lis && lis.tier, lis && lis.kode_warung);
+  // Pengecualian khusus add-on Kiosk: TIDAK gratis di TRIAL maupun RM 99; wajib paket Pro dan berbayar (maks 10 slot).
+  if (PRO_PAID_ONLY_ADDONS.has(jenis)) {
+    if (currentTier !== 'RM 99') {
+      return { ok: false, status: 403, reason: 'kiosk_pro_only', error: 'Add-on Kiosk hanya tersedia untuk paket Pro (RM 99) dan berbayar.' };
+    }
+    const aktifKiosk = getEffectiveKioskQuota(lis, tzOpt || DEFAULT_SHOP_TIMEZONE);
+    if (aktifKiosk >= MAX_KIOSK_QUOTA) {
+      return { ok: false, status: 403, reason: 'kiosk_quota_max', error: 'Kuota Kiosk sudah maksimal (' + MAX_KIOSK_QUOTA + '/' + MAX_KIOSK_QUOTA + ').' };
+    }
+    return { ok: true, tier: currentTier, jenis };
+  }
   if (currentTier === 'TRIAL') {
     return { ok: false, status: 403, reason: 'tier_all_included', error: 'Paket TRIAL sudah termasuk semua fitur dan kuota.' };
   }
@@ -268,6 +301,8 @@ function computeActiveAddons(lis, addonSettingsObj = {}, tz = DEFAULT_SHOP_TIMEZ
   const laporanAktif = isLaporanEnabled(lis, aSet, tz);
   const myinvoisAktif = isMyInvoisEnabled(lis, aSet, tz, normNegara);
   const efakturAktif = isEfakturEnabled(lis, aSet, tz, normNegara);
+  const kioskKuotaAktif = getEffectiveKioskQuota(lis, tz);
+  const kioskAktif = kioskKuotaAktif > 0;
   const fitur = {
     katalog: katalogAktif,
     laporan: laporanAktif,
@@ -276,6 +311,7 @@ function computeActiveAddons(lis, addonSettingsObj = {}, tz = DEFAULT_SHOP_TIMEZ
     grow: growAktif,
     myinvois: myinvoisAktif,
     efaktur: efakturAktif,
+    kiosk: kioskAktif,
   };
   const kuota = {
     max_kasir: Number(lis && lis.max_kasir) || 0,
@@ -283,6 +319,8 @@ function computeActiveAddons(lis, addonSettingsObj = {}, tz = DEFAULT_SHOP_TIMEZ
     max_dapur: Number(lis && lis.max_dapur) || 0,
     max_meja: Number(lis && lis.max_meja) || 0,
     max_menu: Number(lis && lis.max_menu) || 0,
+    max_kiosk: Number(lis && lis.max_kiosk) || 0,
+    kiosk_aktif: kioskKuotaAktif,
   };
   const ekstra = {
     kasir: Math.max(0, kuota.max_kasir - (Number(baseQ.max_kasir) || 0)),
@@ -290,6 +328,7 @@ function computeActiveAddons(lis, addonSettingsObj = {}, tz = DEFAULT_SHOP_TIMEZ
     dapur: Math.max(0, kuota.max_dapur - (Number(baseQ.max_dapur) || 0)),
     meja: Math.max(0, kuota.max_meja - (Number(baseQ.max_meja) || 0)),
     menu: Math.max(0, kuota.max_menu - (Number(baseQ.max_menu) || 0)),
+    kiosk: Math.max(0, kuota.max_kiosk - (Number(baseQ.max_kiosk) || 0)),
   };
   const labels = [];
   if (fitur.katalog) labels.push('Katalog Online');
@@ -299,6 +338,7 @@ function computeActiveAddons(lis, addonSettingsObj = {}, tz = DEFAULT_SHOP_TIMEZ
   if (fitur.grow) labels.push('Grow');
   if (fitur.myinvois) labels.push('MyInvois');
   if (fitur.efaktur) labels.push('e-Faktur');
+  if (kioskKuotaAktif > 0) labels.push('+' + kioskKuotaAktif + ' Kiosk');
   if (ekstra.kasir > 0) labels.push('+' + ekstra.kasir + ' Kasir');
   if (ekstra.pelayan > 0) labels.push('+' + ekstra.pelayan + ' Pelayan');
   if (ekstra.dapur > 0) labels.push('+' + ekstra.dapur + ' Dapur');
@@ -347,13 +387,14 @@ const QUOTA_COLUMN_MAP = {
   dapur: { cols: ['max_dapur', 'maxdapur'], tierKey: 'max_dapur', fallback: 2, label: 'Dapur' },
   meja: { cols: ['max_meja', 'maxmeja'], tierKey: 'max_meja', fallback: 15, label: 'Meja' },
   menu: { cols: ['max_menu', 'maxmenu'], tierKey: 'max_menu', fallback: 100, label: 'Menu' },
+  kiosk: { cols: ['max_kiosk', 'maxkiosk'], tierKey: 'max_kiosk', fallback: 0, label: 'Kiosk' },
 };
 
 function normalizeQuotaJenis(rawJenis) {
   const j = String(rawJenis || '').trim().toLowerCase();
   if (j === 'staf_dapur' || j === 'stafdapur') return 'staf_dapur';
   if (j === 'dapur' || j === 'stasiun_dapur') return 'dapur';
-  if (j === 'kasir' || j === 'pelayan' || j === 'meja' || j === 'menu') return j;
+  if (j === 'kasir' || j === 'pelayan' || j === 'meja' || j === 'menu' || j === 'kiosk') return j;
   return '';
 }
 
@@ -430,6 +471,10 @@ function isFeatureAddonEnabled(lis, addonSettingsObj = {}, jenis = '', tz = DEFA
   if (!lis) return false;
   const j = String(jenis || '').trim().toLowerCase();
   if (!j) return false;
+  // Kiosk tidak pernah gratis untuk TRIAL maupun RM 99; harus punya kuota aktif berbayar.
+  if (PRO_PAID_ONLY_ADDONS.has(j)) {
+    return getEffectiveKioskQuota(lis, tz) > 0;
+  }
   if (INCLUDED_ALL_TIER_ADDONS.has(j)) return true;
   const normNegara = String(negaraOpt || lis.negara || '').trim().toUpperCase();
   if (j === 'myinvois' && normNegara && normNegara !== 'MY') return false;
@@ -447,6 +492,76 @@ function isFeatureAddonEnabled(lis, addonSettingsObj = {}, jenis = '', tz = DEFA
   const expMap = parseAddonExpiresMap(lis.addon_expires_json);
   if (expMap[j] && expMap[j] < today) return false;
   return true;
+}
+
+async function checkKioskAccess(env, kode, mejaRaw, opts = {}) {
+  const cleanKode = String(kode || '').trim().toUpperCase();
+  const cleanMeja = String(mejaRaw || '').trim();
+  if (!cleanKode) {
+    return {
+      ok: false,
+      status: 403,
+      code: 'KIOSK_SHOP_INACTIVE',
+      error: 'Toko tidak ditemukan atau lisensi tidak aktif.',
+    };
+  }
+  const lis = (opts && opts.lisensi) ? opts.lisensi : (env && env.DB ? await findLicenseByKode(env, cleanKode) : null);
+  const tz = (opts && opts.tz) ? opts.tz : (env && env.DB ? await getShopTimezone(env, cleanKode) : DEFAULT_SHOP_TIMEZONE);
+  if (!lis || !isLicenseActiveServer(lis, tz) || isLicenseSetupServer(lis)) {
+    return {
+      ok: false,
+      status: 403,
+      code: 'KIOSK_SHOP_INACTIVE',
+      error: 'Toko tidak ditemukan atau lisensi tidak aktif.',
+    };
+  }
+  const tier = normalizeTier(lis.tier, lis.kode_warung);
+  if (tier !== 'RM 99') {
+    return {
+      ok: false,
+      status: 403,
+      code: 'KIOSK_TIER_FORBIDDEN',
+      error: 'Kiosk hanya untuk paket Pro dengan add-on Kiosk aktif.',
+    };
+  }
+  const kuotaAktif = getEffectiveKioskQuota(lis, tz);
+  if (kuotaAktif <= 0) {
+    return {
+      ok: false,
+      status: 403,
+      code: 'KIOSK_ADDON_REQUIRED',
+      error: 'Add-on Kiosk belum aktif atau sudah berakhir. Beli di Tambah Add-on.',
+    };
+  }
+  const m = cleanMeja.match(/^Kiosk([1-9]|10)$/i);
+  if (!m) {
+    const targetLabel = cleanMeja || 'slot ini';
+    return {
+      ok: false,
+      status: 403,
+      code: 'KIOSK_SLOT_INVALID',
+      error: 'Kuota Kiosk aktif: ' + kuotaAktif + ' (hanya Kiosk1-Kiosk' + kuotaAktif + '). Tambah kuota untuk membuka ' + targetLabel + '.',
+    };
+  }
+  const slotNum = parseInt(m[1], 10);
+  if (slotNum < 1 || slotNum > kuotaAktif) {
+    return {
+      ok: false,
+      status: 403,
+      code: 'KIOSK_QUOTA_EXCEEDED',
+      error: 'Kuota Kiosk aktif: ' + kuotaAktif + ' (hanya Kiosk1-Kiosk' + kuotaAktif + '). Tambah kuota untuk membuka Kiosk' + slotNum + '.',
+    };
+  }
+  return {
+    ok: true,
+    status: 200,
+    kode: cleanKode,
+    meja: 'Kiosk' + slotNum,
+    slot: slotNum,
+    kuota: kuotaAktif,
+    lisensi: lis,
+    tz,
+  };
 }
 
 function isLaporanEnabled(lis, addonSettingsObj = {}, tz = DEFAULT_SHOP_TIMEZONE) {
@@ -578,12 +693,14 @@ async function getOwnedCabangLicenses(env, authKode) {
 }
 
 export {
+  MAX_KIOSK_QUOTA,
   TIER_QUOTAS,
   ADDON_PRICES_RM,
   ADDON_PRICES_IDR,
   HARGA_PAKET_IDR,
   INCLUDED_ALL_TIER_ADDONS,
   QUOTA_ADDONS,
+  PRO_PAID_ONLY_ADDONS,
   SETTINGS_FEATURE_ADDONS,
   FEATURE_ADDONS,
   ADDON_PACK_SIZES,
@@ -594,7 +711,9 @@ export {
   getAddonPriceForCurrency,
   formatHargaAddonLabel,
   getPerpanjangHari,
+  getEffectiveKioskQuota,
   checkAddonEligibility,
+  checkKioskAccess,
   getPerpanjangPriceRm,
   getPerpanjangPriceIdr,
   getPerpanjangPriceForCurrency,

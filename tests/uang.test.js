@@ -320,6 +320,11 @@ function makeMockD1(initialTables = {}) {
         throw new Error('CHECK constraint failed: grow_select_sesi.status_respon');
       }
     }
+    if (tableName === 'antrian_counter') {
+      if (ignoreId === undefined && rows.some((r) => r.kedai === candidateRow.kedai && r.tanggal === candidateRow.tanggal && r.tipe === candidateRow.tipe)) {
+        throw new Error('UNIQUE constraint failed: antrian_counter.kedai, tanggal, tipe');
+      }
+    }
   }
 
   function execSql(sql, params = []) {
@@ -329,6 +334,9 @@ function makeMockD1(initialTables = {}) {
     }
     if (/^PRAGMA\s+table_info\(\s*grow_select_sesi\s*\)/i.test(q)) {
       return { results: [{ name: 'id' }, { name: 'version' }], meta: { changes: 0 } };
+    }
+    if (/^PRAGMA\s+table_info\(\s*orders\s*\)/i.test(q)) {
+      return { results: [{ name: 'id' }, { name: 'no_antrian' }], meta: { changes: 0 } };
     }
     if (/^SELECT\s+sql\s+FROM\s+sqlite_master\b/i.test(q)) {
       return { results: [], meta: { changes: 0 } };
@@ -649,11 +657,39 @@ function makeMockD1(initialTables = {}) {
     if (m) {
       const rows = tables[m[1]];
       if (!rows) throw new Error('no such table: ' + m[1]);
-      const setParts = m[2].split(',').map((s) => s.trim()).filter(Boolean);
+      const setParts = [];
+      let curSet = '';
+      let parenDepth = 0;
+      let inSetStr = false;
+      for (let i = 0; i < m[2].length; i++) {
+        const ch = m[2][i];
+        if (ch === "'" && m[2][i + 1] === "'" && inSetStr) { curSet += "''"; i++; continue; }
+        if (ch === "'") { inSetStr = !inSetStr; curSet += ch; continue; }
+        if (!inSetStr) {
+          if (ch === '(') parenDepth++;
+          else if (ch === ')' && parenDepth > 0) parenDepth--;
+          else if (ch === ',' && parenDepth === 0) {
+            if (curSet.trim()) setParts.push(curSet.trim());
+            curSet = '';
+            continue;
+          }
+        }
+        curSet += ch;
+      }
+      if (curSet.trim()) setParts.push(curSet.trim());
       const updaters = [];
       let pIdx = 0;
       for (const sp of setParts) {
-        let sm = sp.match(/^("?[a-zA-Z0-9_]+"?)\s*=\s*\?$/);
+        let sm = sp.match(/^("?[a-zA-Z0-9_]+"?)\s*=\s*CASE\s+WHEN\s+TRIM\(COALESCE\(([a-zA-Z0-9_]+),\s*''\)\)\s*!=\s*''\s+THEN\s+\2\s+ELSE\s+\?\s+END$/i);
+        if (sm) {
+          const col = cleanIdent(sm[1]);
+          const val = params[pIdx++];
+          updaters.push((row, patch) => {
+            patch[col] = String(row[col] || '').trim() !== '' ? row[col] : val;
+          });
+          continue;
+        }
+        sm = sp.match(/^("?[a-zA-Z0-9_]+"?)\s*=\s*\?$/);
         if (sm) {
           const col = cleanIdent(sm[1]);
           const val = params[pIdx++];
@@ -712,7 +748,7 @@ function makeMockD1(initialTables = {}) {
         if (fn(row)) {
           const patch = {};
           for (const u of updaters) u(row, patch);
-          checkUnique(m[1], { ...row, ...patch }, row.id);
+          checkUnique(m[1], { ...row, ...patch }, row.id !== undefined ? row.id : '__self_update__');
           Object.assign(row, patch);
           changes++;
         }
@@ -4037,7 +4073,7 @@ async function testServerSubscribeKedaiRoomLangkah2() {
     const evWh = dapEvsWh.find((e) => e.type === 'order_updated' && e.data && e.data.id === 'ord_wh_1');
     assert.ok(evWh, 'order_updated wajib diterima dapur saat webhook promosi tunggu -> baru');
     assert.strictEqual(evWh.type, 'order_updated');
-    assert.deepStrictEqual(evWh.data, { id: 'ord_wh_1', status: 'baru', bayar: 'QRIS' });
+    assert.deepStrictEqual(evWh.data, { id: 'ord_wh_1', status: 'baru', bayar: 'QRIS', no_antrian: 'D-01' });
     const evWhMenu = dapEvsWh.slice(-1)[0];
     if (evWhMenu && evWhMenu.type === 'menu_updated') {
       assert.strictEqual(Object.prototype.hasOwnProperty.call(evWhMenu.data, 'stok'), false);

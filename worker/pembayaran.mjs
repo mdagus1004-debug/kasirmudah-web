@@ -2,7 +2,7 @@
 import { DEFAULT_SHOP_TIMEZONE, getRedactSecretsFromEnv, sanitizeErrorMessage, formatCurrencyLabel, computeDaysDiffYmd, makeRowIdSafe, formatYmdInTz, addDaysYmd } from './helpers.mjs';
 import { invalidateShopLicenseCache } from './cache.mjs';
 import { d1All, d1First, d1Run, getD1RowById } from './d1.mjs';
-import { ADDON_PRICES_RM, QUOTA_ADDONS, SETTINGS_FEATURE_ADDONS, ADDON_DURATION_DAYS, parseAddonExpiresMap, getAddonPackDelta, getAddonPriceIdr, getPerpanjangHari, checkAddonEligibility, getPerpanjangPriceRm, getPerpanjangPriceIdr, getCabangPriceIdr, isCabangLicense, normalizeTier, normalizePeriode, inferTierFromPaket, getQuotaForTier, isLicenseSetupServer, findLicenseByKode } from './lisensi.mjs';
+import { ADDON_PRICES_RM, QUOTA_ADDONS, SETTINGS_FEATURE_ADDONS, ADDON_DURATION_DAYS, MAX_KIOSK_QUOTA, parseAddonExpiresMap, getAddonPackDelta, getAddonPriceIdr, getPerpanjangHari, getEffectiveKioskQuota, checkAddonEligibility, getPerpanjangPriceRm, getPerpanjangPriceIdr, getCabangPriceIdr, isCabangLicense, normalizeTier, normalizePeriode, inferTierFromPaket, getQuotaForTier, isLicenseSetupServer, findLicenseByKode } from './lisensi.mjs';
 import { sendTelegramPaymentNotification } from './alert.mjs';
 import { getShopTimezone, getShopNegara } from './toko.mjs';
 
@@ -117,6 +117,7 @@ function getAddonQuotaColumn(jenisAddon) {
   if (j === 'kasir') return 'max_kasir';
   if (j === 'dapur') return 'max_dapur';
   if (j === 'menu') return 'max_menu';
+  if (j === 'kiosk') return 'max_kiosk';
   return '';
 }
 
@@ -162,7 +163,7 @@ async function saveAiFallbackMetaIfPending(env, type, reqId, meta) {
   return (Number(res && res.meta && res.meta.changes) || 0) > 0;
 }
 
-const QUOTA_COLS_ALL = ['max_kasir', 'max_pelayan', 'max_dapur', 'max_staf_dapur', 'max_meja', 'max_menu'];
+const QUOTA_COLS_ALL = ['max_kasir', 'max_pelayan', 'max_dapur', 'max_staf_dapur', 'max_meja', 'max_menu', 'max_kiosk'];
 
 function getTierRank(tier) {
   const t = normalizeTier(tier);
@@ -916,12 +917,12 @@ async function approveAddonOrder(env, { rowId, oleh = 'Admin', metaPatch = null 
   if (lisTierCheck === 'RM 99' && jenis === 'menu' && lisMaxMenuCheck >= 999999) {
     return { ok: false, status: 403, error: 'Menu sudah Unlimited di Pro.' };
   }
-  const elig = checkAddonEligibility(lis, jenis, addonSetObjCheck, negaraInfoCheck.negara);
+  const tz = await getShopTimezone(env, kode);
+  const elig = checkAddonEligibility(lis, jenis, addonSetObjCheck, negaraInfoCheck.negara, tz);
   if (!elig.ok) {
     return { ok: false, status: elig.status, error: elig.error };
   }
   const lisId = lis.id || lis.$id;
-  const tz = await getShopTimezone(env, kode);
   const todayStr = formatYmdInTz(new Date(), tz);
   const addonSampai = addDaysYmd(todayStr, ADDON_DURATION_DAYS);
   const prevAddonExpiresJson = String(lis.addon_expires_json || '').trim();
@@ -933,8 +934,13 @@ async function approveAddonOrder(env, { rowId, oleh = 'Admin', metaPatch = null 
   const dapurStafIkutTambah = Boolean(jenis === 'dapur' && lis.max_staf_dapur !== undefined);
   const isSettingsFeature = !quotaCol && jenis !== 'katalog';
   if (quotaCol) {
-    patchLisensi[quotaCol] = (Number(lis[quotaCol]) || 0) + delta;
-    if (dapurStafIkutTambah) patchLisensi.max_staf_dapur = (Number(lis.max_staf_dapur) || 0) + delta;
+    if (jenis === 'kiosk') {
+      const activeKioskBase = getEffectiveKioskQuota(lis, tz);
+      patchLisensi[quotaCol] = Math.min(MAX_KIOSK_QUOTA, activeKioskBase + delta);
+    } else {
+      patchLisensi[quotaCol] = (Number(lis[quotaCol]) || 0) + delta;
+      if (dapurStafIkutTambah) patchLisensi.max_staf_dapur = (Number(lis.max_staf_dapur) || 0) + delta;
+    }
   } else if (jenis === 'katalog') {
     patchLisensi.katalog = 1;
   }
@@ -2145,7 +2151,8 @@ async function expireOverdueAddons(env, { now = null } = {}) {
           const d = (Number(r.jumlah_baru) || 0) - (Number(r.jumlah_lama) || 0);
           return sum + (d > 0 ? d : getAddonPackDelta(jenis));
         }, 0);
-        const targetVal = (Number(baseQuota[quotaCol]) || 0) + activeDelta;
+        const rawTargetVal = (Number(baseQuota[quotaCol]) || 0) + activeDelta;
+        const targetVal = jenis === 'kiosk' ? Math.min(MAX_KIOSK_QUOTA, rawTargetVal) : rawTargetVal;
         const curVal = Number(lis[quotaCol]) || 0;
         if (curVal > targetVal) {
           patchLisensi[quotaCol] = targetVal;

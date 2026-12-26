@@ -8,6 +8,8 @@ import { computeSnapshotOrderPricing, parseOrderMetaServer } from './pesanan.mjs
 import { getShopCurrency, getShopNegara, getNegaraPreset, isGatewayProviderAllowedForNegara } from './toko.mjs';
 import { awardLoyaltyPoints } from './loyalty.mjs';
 import { buildOrderSaleMutasiStmts } from './akun.mjs';
+import { assignNoAntrianForOrders } from './einvoice.mjs';
+import { checkKioskAccess } from './lisensi.mjs';
 import * as billplzAdapter from './gateway-billplz.mjs';
 import * as midtransAdapter from './gateway-midtrans.mjs';
 import * as toyyibpayAdapter from './gateway-toyyibpay.mjs';
@@ -797,7 +799,7 @@ async function expireStaleDynamicPayments(env, { kedai = '', meja = '', paymentR
   return { expiredCount, cancelledOrderIds };
 }
 
-async function createDynamicPayment(env, { kedai, meja, orderIds, mejaToken, originUrl = '', method = '', bankCode = '', nowMs = Date.now(), ctx = null }) {
+async function createDynamicPayment(env, { kedai, meja, orderIds, mejaToken, originUrl = '', method = '', bankCode = '', isKiosk = false, nowMs = Date.now(), ctx = null }) {
   const cleanKode = String(kedai || '').trim().toUpperCase();
   const cleanMeja = String(meja || '').trim();
   const reqMethodRaw = String(method || '').trim().toLowerCase();
@@ -843,6 +845,17 @@ async function createDynamicPayment(env, { kedai, meja, orderIds, mejaToken, ori
       return { ok: false, status: 409, error: 'Order sudah diproses atau dibatalkan: ' + oid };
     }
     validOrders.push(o);
+  }
+
+  const hasKioskOrder = Boolean(isKiosk) || validOrders.some((o) => {
+    const m = parseOrderMetaServer(o && o.items);
+    return String(m.src || '').toLowerCase() === 'kiosk';
+  });
+  if (hasKioskOrder) {
+    const kioskAccess = await checkKioskAccess(env, cleanKode, targetMeja);
+    if (!kioskAccess.ok) {
+      return { ok: false, status: kioskAccess.status || 403, code: kioskAccess.code, error: kioskAccess.error };
+    }
   }
 
   const gwRow = await loadGatewayConfigRow(env, cleanKode);
@@ -1576,6 +1589,9 @@ async function applyVerifiedGatewayEvent(env, ctx, tx, event, { nowMs = Date.now
   }
 
   const bayarLabel = 'QR_' + tx.provider.toUpperCase();
+  const antrianMap = targetRows.length
+    ? await assignNoAntrianForOrders(env, tx.kedai, targetRows)
+    : new Map();
   const batchStmts = [
     webhookEvtStmt,
     env.DB.prepare(
@@ -1583,10 +1599,11 @@ async function applyVerifiedGatewayEvent(env, ctx, tx, event, { nowMs = Date.now
     ).bind(event.providerTxId || '', event.eventKey, nowIso, receivedAmountSen, nowIso, tx.id),
   ];
   for (const row of targetRows) {
+    const assignedNo = String(antrianMap.get(String(row.id)) || row.no_antrian || '').trim();
     batchStmts.push(
       env.DB.prepare(
-        "UPDATE orders SET status = 'baru', bayar = ?, updated_at = ? WHERE id = ? AND kedai = ? AND status = 'tunggu' AND EXISTS (SELECT 1 FROM payment_transactions WHERE id = ? AND status = 'paid' AND webhook_event_id = ?)"
-      ).bind(bayarLabel, nowIso, row.id, tx.kedai, tx.id, event.eventKey)
+        "UPDATE orders SET status = 'baru', bayar = ?, no_antrian = CASE WHEN TRIM(COALESCE(no_antrian, '')) != '' THEN no_antrian ELSE ? END, updated_at = ? WHERE id = ? AND kedai = ? AND status = 'tunggu' AND EXISTS (SELECT 1 FROM payment_transactions WHERE id = ? AND status = 'paid' AND webhook_event_id = ?)"
+      ).bind(bayarLabel, assignedNo, nowIso, row.id, tx.kedai, tx.id, event.eventKey)
     );
   }
   if (plan && plan.ok && plan.stmts.length) {
@@ -1621,7 +1638,8 @@ async function applyVerifiedGatewayEvent(env, ctx, tx, event, { nowMs = Date.now
     const res = batchResults ? batchResults[2 + i] : null;
     if (!res || !res.meta || res.meta.changes > 0) {
       promotedIds.push(targetRows[i].id);
-      broadcastToKedai(env, ctx, tx.kedai, 'order_updated', { id: targetRows[i].id, status: 'baru', bayar: bayarLabel }, ALL_SHOP_ROLES);
+      const outNo = String(targetRows[i].no_antrian || antrianMap.get(String(targetRows[i].id)) || '').trim();
+      broadcastToKedai(env, ctx, tx.kedai, 'order_updated', { id: targetRows[i].id, status: 'baru', bayar: bayarLabel, no_antrian: outNo }, ALL_SHOP_ROLES);
     }
   }
   if (plan && plan.updatedMenus && plan.updatedMenus.length) {

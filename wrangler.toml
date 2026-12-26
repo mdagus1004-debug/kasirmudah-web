@@ -5,6 +5,7 @@ compatibility_date = "2025-01-01"
 [assets]
 directory = "./"
 binding = "ASSETS"
+run_worker_first = ["/kiosk.html", "/api/*"]
 
 [vars]
 OTP_FROM_EMAIL = "otp@kasirmudah.app"

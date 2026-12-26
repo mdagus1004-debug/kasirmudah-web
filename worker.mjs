@@ -4,7 +4,7 @@ import { getMemCacheBucket, invalidateShopTzCache, invalidateShopKatalogCache, i
 import { d1All, d1First, d1Run, getD1RowById, getD1RowsByIds, tryAutoAddMissingColumns, ensureMenusAllowNegativeStok } from './worker/d1.mjs';
 import { broadcastToKedai } from './worker/realtime.mjs';
 export { KedaiRoom } from './worker/realtime.mjs';
-import { ADDON_PRICES_RM, INCLUDED_ALL_TIER_ADDONS, QUOTA_ADDONS, getAddonPackDelta, getAddonPriceIdr, getAddonPriceForCurrency, formatHargaAddonLabel, getPerpanjangHari, checkAddonEligibility, checkQuotaLimit, getPerpanjangPriceRm, getPerpanjangPriceForCurrency, isCabangLicense, getCabangPriceRm, getCabangPriceForCurrency, getReminderLevel, computeActiveAddons, normalizeTier, normalizePeriode, inferTierFromPaket, getQuotaForTier, sanitizeLicense, isKatalogEnabled, isLicenseActiveServer, isLicenseSetupServer, canSetupLicenseServer, isLicenseExpiredOnlyServer, findLicenseByKode, findLicenseByEmail, findLicensesByEmail, getOwnedCabangLicenses, requireAddonFeature } from './worker/lisensi.mjs';
+import { ADDON_PRICES_RM, INCLUDED_ALL_TIER_ADDONS, QUOTA_ADDONS, getAddonPackDelta, getAddonPriceIdr, getAddonPriceForCurrency, formatHargaAddonLabel, getPerpanjangHari, getEffectiveKioskQuota, checkAddonEligibility, checkKioskAccess, checkQuotaLimit, getPerpanjangPriceRm, getPerpanjangPriceForCurrency, isCabangLicense, getCabangPriceRm, getCabangPriceForCurrency, getReminderLevel, computeActiveAddons, normalizeTier, normalizePeriode, inferTierFromPaket, getQuotaForTier, sanitizeLicense, isKatalogEnabled, isLicenseActiveServer, isLicenseSetupServer, canSetupLicenseServer, isLicenseExpiredOnlyServer, findLicenseByKode, findLicenseByEmail, findLicensesByEmail, getOwnedCabangLicenses, requireAddonFeature } from './worker/lisensi.mjs';
 import { PIN_LOGIN_MAX_ATTEMPTS, checkLoginRateLimit, recordLoginFailure, safeEqual, hashPin, verifyPinHash, sanitizeStaf, parseCookies, getClientIp, getShopTokenFromRequest, revokeShopSockets, createShopSession, deleteMatchingShopSessions, verifyShopSession, verifyAdminRequest, handleAdminLogin, generateSixDigitOtp, verifyOtpOwnerSession, getActorFromAuth, verifyShopOrKatalog } from './worker/auth.mjs';
 import { getOtpFromEmail, isResendConfigured, answerTelegramCallback, editTelegramMessageText, handleUnhandledErrorSafe, sendBackupAlertEmail, sendBackupAlertTelegram } from './worker/alert.mjs';
 import { PUBLIC_KATALOG_SETTINGS, maskMenuForRole, broadcastMaskedMenuEvent, broadcastMenuUpdates, applyMenuPatchForBos, getShopMenuVersion, bumpShopMenuVersion } from './worker/menu.mjs';
@@ -24,7 +24,7 @@ import { handleCabangMenuPreview, handleCabangMenuSync } from './worker/sinkron-
 import { handleSupplierList, handleSupplierSave, handleSupplierToggle, handlePembelianList, handlePembelianSimpan, handlePembelianBatal, handlePembelianBayar, handlePembelianBayarBatal, handleHutangRingkasan } from './worker/pembelian.mjs';
 import { ensureAkunTables, buildOrderSaleMutasiStmts, prepareMutasiCancelByRef, handleAkunList, handleAkunSave, handleAkunToggle, handleAkunMutasiList, handleAkunTransfer, handleAkunTransferBatal, handleAkunMutasiEditBlocked } from './worker/akun.mjs';
 import { handleBiayaKategoriList, handleBiayaKategoriSave, handleBiayaList, handleBiayaSimpan, handleBiayaBatal, handleLaporanLabaRugi, handleLaporanArusKas } from './worker/keuangan.mjs';
-import { applyEinvoiceOnOrderFinish, handleEinvoiceConfigGet, handleEinvoiceConfigSave, handleEinvoiceTandai, handleEinvoiceRekap, handleEinvoiceRekapCsv, handleEinvoiceExportTemplateCsv, handleEinvoiceExportCoretaxXml, handleEinvoiceReminder } from './worker/einvoice.mjs';
+import { applyEinvoiceOnOrderFinish, assignNoAntrianForOrders, handleEinvoiceConfigGet, handleEinvoiceConfigSave, handleEinvoiceTandai, handleEinvoiceRekap, handleEinvoiceRekapCsv, handleEinvoiceExportTemplateCsv, handleEinvoiceExportCoretaxXml, handleEinvoiceReminder } from './worker/einvoice.mjs';
 import { handleMyInvoisConfigGet, handleMyInvoisConfigSave, handleMyInvoisListSubmissions, handleMyInvoisSend } from './worker/einvoice-myinvois.mjs';
 import { handleSaluranConfigGet, handleSaluranConfigSave, handleSaluranRekap, computeSaluranPriceUnit, computeSaluranKomisenSen, resolveChannelForOrder } from './worker/saluran.mjs';
 import { handleLaporanSelisihBahan } from './worker/selisih-bahan.mjs';
@@ -679,6 +679,34 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
     }
     if (path.startsWith('/__internal/') || path.includes('/__internal/')) {
       return json({ ok: false, error: 'Forbidden' }, 403);
+    }
+    if (path === '/kiosk.html') {
+      const escapeHtmlKiosk = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+      const renderKioskBlockedHtml = (msg) =>
+        '<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+        + '<title>Akses Kiosk Ditolak</title></head>'
+        + '<body style="margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#faf8f5;color:#111;font-family:system-ui,-apple-system,Arial,sans-serif;padding:20px">'
+        + '<main style="max-width:460px;width:100%;background:#fff;border:1px solid #e8e2d9;border-radius:16px;padding:24px;text-align:center">'
+        + '<h1 style="margin:0 0 10px;font-size:20px">Akses Kiosk Ditolak</h1>'
+        + '<p style="margin:0;color:#444;line-height:1.5">' + escapeHtmlKiosk(msg) + '</p>'
+        + '</main></body></html>';
+      if (!env.DB) {
+        return new Response(renderKioskBlockedHtml('Database belum tersedia. Coba lagi sebentar.'), {
+          status: 503,
+          headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
+        });
+      }
+      const kodeParam = url.searchParams.get('kode') || url.searchParams.get('kode_warung') || '';
+      const mejaParam = url.searchParams.get('meja') || '';
+      const kioskAccess = await checkKioskAccess(env, kodeParam, mejaParam);
+      if (!kioskAccess.ok) {
+        return new Response(renderKioskBlockedHtml(kioskAccess.error), {
+          status: kioskAccess.status || 403,
+          headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
+        });
+      }
+      if (env.ASSETS) return env.ASSETS.fetch(request);
+      return new Response('Assets belum di-bind', { status: 500 });
     }
     if (!path.startsWith('/api/')) {
       if (env.ASSETS) return env.ASSETS.fetch(request);
@@ -1950,6 +1978,9 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
               laporan_aktif: Boolean(addonsInfo.fitur && addonsInfo.fitur.laporan),
               myinvois_aktif: Boolean(addonsInfo.fitur && addonsInfo.fitur.myinvois),
               efaktur_aktif: Boolean(addonsInfo.fitur && addonsInfo.fitur.efaktur),
+              kiosk_aktif: Boolean(addonsInfo.fitur && addonsInfo.fitur.kiosk),
+              max_kiosk: Number(addonsInfo.kuota && addonsInfo.kuota.max_kiosk) || 0,
+              kiosk_kuota_aktif: Number(addonsInfo.kuota && addonsInfo.kuota.kiosk_aktif) || 0,
             };
           }
           if (bucket && sanitized) {
@@ -6415,7 +6446,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
         const auth = await verifyShopOrKatalog(request, env, body, ['bos', 'kasir', 'pelayan']);
-        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        if (!auth.ok) return json({ ok: false, ...(auth.code ? { code: auth.code } : {}), error: auth.error }, auth.status);
         const rawItems = Array.isArray(body?.items) ? body.items : [];
         if (!rawItems.length) return json({ ok: false, error: 'items wajib berupa daftar menu tidak kosong.' }, 400);
         const [allMenus, allRincian, allBahan] = await Promise.all([
@@ -6542,7 +6573,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
         const auth = await verifyShopOrKatalog(request, env, body, ['bos', 'kasir', 'pelayan']);
-        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        if (!auth.ok) return json({ ok: false, ...(auth.code ? { code: auth.code } : {}), error: auth.error }, auth.status);
         const lis = auth.lisensi || await findLicenseByKode(env, auth.kode);
         const tzOrder = await getShopTimezone(env, auth.kode);
         if (!isLicenseActiveServer(lis, tzOrder)) {
@@ -6594,7 +6625,14 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const pelayan = raw?.pelayan !== undefined ? String(raw.pelayan || '').slice(0, 60) : '';
         const kasir = raw?.kasir !== undefined ? (auth.isKatalog ? '' : String(raw.kasir || '').slice(0, 60)) : '';
         let bayar = raw?.bayar !== undefined ? (auth.isKatalog ? '' : String(raw.bayar || '').slice(0, 40)) : '';
-        const items = raw?.items !== undefined ? String(raw.items || '').slice(0, 255) : '';
+        let items = raw?.items !== undefined ? String(raw.items || '').slice(0, 255) : '';
+        if (auth.isKiosk) {
+          const parsedMeta = parseJsonSafe(items, null);
+          const baseMeta = (parsedMeta && typeof parsedMeta === 'object' && !Array.isArray(parsedMeta))
+            ? { ...parsedMeta, src: 'kiosk' }
+            : (items ? { c: items.slice(0, 120), src: 'kiosk' } : { src: 'kiosk' });
+          items = JSON.stringify(baseMeta).slice(0, 255);
+        }
 
         // Saluran penjualan manual (GrabFood/foodpanda/ShopeeFood/GoFood/WhatsApp)
         const rawSaluran = auth.isKatalog ? '' : String(raw?.saluran ?? body?.saluran ?? '').trim();
@@ -8053,10 +8091,14 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           }, plan.status || 400);
         }
 
+        // Tetapkan nomor antrian harian D/T per grup order secara atomik saat masuk dapur (tunggu -> baru)
+        const antrianMap = await assignNoAntrianForOrders(env, auth.kode, targetRows);
+
         // Klaim semua baris tunggu secara atomik dalam satu batch
         const claimStmts = targetRows.map((ord) => {
-          const setCols = ["status = 'baru'", 'updated_at = ?'];
-          const bindVals = [now];
+          const assignedNo = String(antrianMap.get(String(ord.id)) || ord.no_antrian || '').trim();
+          const setCols = ["status = 'baru'", "no_antrian = CASE WHEN TRIM(COALESCE(no_antrian, '')) != '' THEN no_antrian ELSE ? END", 'updated_at = ?'];
+          const bindVals = [assignedNo, now];
           if (pelayanVal !== undefined && pelayanVal !== '') {
             setCols.push('pelayan = ?');
             bindVals.push(pelayanVal);
@@ -9644,7 +9686,8 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         if (lisTierReq === 'RM 99' && jenisAddon === 'menu' && lisMaxMenuReq >= 999999) {
           return json({ ok: false, error: 'Menu sudah Unlimited di Pro.' }, 403);
         }
-        const elig = checkAddonEligibility(lis, jenisAddon, addonSetObj, negaraInfoReq.negara);
+        const tz = await getShopTimezone(env, kode);
+        const elig = checkAddonEligibility(lis, jenisAddon, addonSetObj, negaraInfoReq.negara, tz);
         if (!elig.ok) {
           return json({ ok: false, error: elig.error }, elig.status);
         }
@@ -9659,6 +9702,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           dapur: 'Dapur',
           meja: 'Meja',
           menu: 'Menu',
+          kiosk: 'Kiosk',
           katalog: 'Katalog Online',
           laporan: 'Laporan Lanjutan',
           myinvois: 'MyInvois',
@@ -9668,7 +9712,6 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           grow: 'Grow',
         };
         const addonLabel = addonLabelMap[jenisAddon] || jenisAddon;
-        const tz = await getShopTimezone(env, kode);
         const currency = await getShopCurrency(env, kode);
         const hargaTampilan = getAddonPriceForCurrency(jenisAddon, currency);
         const hargaLabelFinal = formatHargaAddonLabel(hargaTampilan, currency);
@@ -9679,8 +9722,11 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           : (jenisAddon === 'kasir' ? 'max_kasir'
             : (jenisAddon === 'dapur' ? 'max_dapur'
               : (jenisAddon === 'meja' ? 'max_meja'
-                : (jenisAddon === 'menu' ? 'max_menu' : ''))));
-        const jumlahLama = quotaColName ? (Number(lis[quotaColName]) || 0) : 0;
+                : (jenisAddon === 'menu' ? 'max_menu'
+                  : (jenisAddon === 'kiosk' ? 'max_kiosk' : '')))));
+        const jumlahLama = jenisAddon === 'kiosk'
+          ? getEffectiveKioskQuota(lis, tz)
+          : (quotaColName ? (Number(lis[quotaColName]) || 0) : 0);
         const jumlahBaru = isQuotaAddon ? (jumlahLama + packDelta) : 1;
         const nomorPesanan = await generatePaymentOrderNumber(env, tz);
         const rid = makeRowIdSafe();
@@ -10162,7 +10208,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
         const auth = await verifyShopOrKatalog(request, env, body, ['bos', 'kasir', 'pelayan']);
-        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        if (!auth.ok) return json({ ok: false, ...(auth.code ? { code: auth.code } : {}), error: auth.error }, auth.status);
         const mejaToken = getMejaTokenFromRequest(request, body);
         const res = await createDynamicPayment(env, {
           kedai: auth.kode,
@@ -10172,9 +10218,10 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           originUrl: url.origin,
           method: body?.method || body?.payment_method || '',
           bankCode: body?.bank_code || body?.bankCode || '',
+          isKiosk: Boolean(auth.isKiosk),
           ctx,
         });
-        if (!res.ok) return json({ ok: false, error: res.error, payment_ref: res.payment_ref || '', tx_status: res.tx_status || '' }, res.status || 400);
+        if (!res.ok) return json({ ok: false, ...(res.code ? { code: res.code } : {}), error: res.error, payment_ref: res.payment_ref || '', tx_status: res.tx_status || '' }, res.status || 400);
         return json(res);
       }
       if (path === '/api/payment/check-dynamic' && method === 'POST') {
@@ -10254,20 +10301,39 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           whMethodByKode.set(ck, m);
           return m;
         };
+        const rowsByKodeWh = new Map();
+        for (const row of targetRows) {
+          const rowId = row.id || row.$id;
+          if (!rowId) continue;
+          const rowKode = String(row.kedai || body.kode_warung || '').trim().toUpperCase();
+          if (!rowKode) continue;
+          if (!rowsByKodeWh.has(rowKode)) rowsByKodeWh.set(rowKode, []);
+          rowsByKodeWh.get(rowKode).push(row);
+        }
+        const antrianByOrderIdWh = new Map();
+        for (const [rKode, rList] of rowsByKodeWh.entries()) {
+          const menungguList = rList.filter((r) => String(r.status || '').toLowerCase() === 'tunggu');
+          if (!menungguList.length) continue;
+          const assignedMap = await assignNoAntrianForOrders(env, rKode, menungguList);
+          for (const [oid, noVal] of assignedMap.entries()) {
+            antrianByOrderIdWh.set(oid, noVal);
+          }
+        }
         for (const row of targetRows) {
           const rowId = row.id || row.$id;
           if (!rowId) continue;
           const rowKode = String(row.kedai || body.kode_warung || '').trim().toUpperCase();
           const rowBayar = await getWhNonTunai(rowKode);
+          const assignedNo = String(row.no_antrian || antrianByOrderIdWh.get(String(rowId)) || '').trim();
           let nextItems = row.items;
           if (typeof row.items === 'string' && row.items.trim().startsWith('{')) {
             try { const meta = JSON.parse(row.items); meta.pay = 'LUNAS:' + paymentRef; nextItems = JSON.stringify(meta); } catch (_) {}
           }
-          validRows.push({ ...row, _whBayar: rowBayar });
+          validRows.push({ ...row, _whBayar: rowBayar, _whNoAntrian: assignedNo });
           updStmts.push(
             (typeof nextItems === 'string' && nextItems.length <= 255)
-              ? env.DB.prepare("UPDATE orders SET status = ?, bayar = ?, items = ?, updated_at = ? WHERE id = ? AND status = 'tunggu'").bind('baru', rowBayar, nextItems, now, rowId)
-              : env.DB.prepare("UPDATE orders SET status = ?, bayar = ?, updated_at = ? WHERE id = ? AND status = 'tunggu'").bind('baru', rowBayar, now, rowId)
+              ? env.DB.prepare("UPDATE orders SET status = ?, bayar = ?, items = ?, no_antrian = CASE WHEN TRIM(COALESCE(no_antrian, '')) != '' THEN no_antrian ELSE ? END, updated_at = ? WHERE id = ? AND status = 'tunggu'").bind('baru', rowBayar, nextItems, assignedNo, now, rowId)
+              : env.DB.prepare("UPDATE orders SET status = ?, bayar = ?, no_antrian = CASE WHEN TRIM(COALESCE(no_antrian, '')) != '' THEN no_antrian ELSE ? END, updated_at = ? WHERE id = ? AND status = 'tunggu'").bind('baru', rowBayar, assignedNo, now, rowId)
           );
         }
         const updResults = updStmts.length ? await env.DB.batch(updStmts) : [];
@@ -10284,7 +10350,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
                 if (!promotedByKode.has(rowKode)) promotedByKode.set(rowKode, []);
                 promotedByKode.get(rowKode).push(row);
               }
-              broadcastToKedai(env, ctx, rowKode, 'order_updated', { id: rowId, status: 'baru', bayar: row._whBayar }, ALL_SHOP_ROLES);
+              broadcastToKedai(env, ctx, rowKode, 'order_updated', { id: rowId, status: 'baru', bayar: row._whBayar, no_antrian: row._whNoAntrian || '' }, ALL_SHOP_ROLES);
             }
           }
         }

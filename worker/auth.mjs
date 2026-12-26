@@ -1,7 +1,7 @@
 // worker/auth.mjs - Authentication, session, cookie, PIN hashing, OTP, and login rate-limit helpers extracted from worker.mjs
 import { bytesToHex, hexToBytes, json } from './helpers.mjs';
 import { getMemCacheBucket } from './cache.mjs';
-import { findLicenseByKode, isKatalogEnabled, isLicenseActiveServer, isLicenseSetupServer, sanitizeLicense } from './lisensi.mjs';
+import { findLicenseByKode, isKatalogEnabled, isLicenseActiveServer, isLicenseSetupServer, sanitizeLicense, checkKioskAccess } from './lisensi.mjs';
 import { getShopTimezone } from './toko.mjs';
 
 const ADMIN_SESSION_TTL_MS = 12 * 60 * 60 * 1000;
@@ -361,7 +361,32 @@ async function verifyShopOrKatalog(request, env, body, allowedRoles = ['bos', 'k
   if (token) {
     return await verifyShopSession(request, env, cleanKode, allowedRoles);
   }
-  if (String(body?.source || '').toLowerCase() === 'katalog') {
+  const reqSource = String(body?.source || '').trim().toLowerCase();
+  if (reqSource === 'kiosk') {
+    const bodyMeja = body?.meja !== undefined && body?.meja !== null ? String(body.meja).trim() : '';
+    const dataMeja = (body?.data && typeof body.data === 'object' && body.data.meja !== undefined && body.data.meja !== null)
+      ? String(body.data.meja).trim()
+      : '';
+    if (bodyMeja && dataMeja && bodyMeja.toLowerCase() !== dataMeja.toLowerCase()) {
+      return { ok: false, status: 400, code: 'KIOSK_SLOT_MISMATCH', error: 'Slot kiosk tidak konsisten.' };
+    }
+    const mejaRaw = dataMeja || bodyMeja;
+    const kioskAccess = await checkKioskAccess(env, cleanKode, mejaRaw);
+    if (!kioskAccess.ok) {
+      return { ok: false, status: kioskAccess.status || 403, code: kioskAccess.code, error: kioskAccess.error };
+    }
+    return {
+      ok: true,
+      isKatalog: true,
+      isKiosk: true,
+      kode: cleanKode,
+      role: 'katalog',
+      kioskSlot: kioskAccess.slot,
+      kioskKuota: kioskAccess.kuota,
+      lisensi: kioskAccess.lisensi,
+    };
+  }
+  if (reqSource === 'katalog') {
     let lis = null;
     const useCache = Boolean(opts && opts.cacheLicense);
     const bucket = useCache ? getMemCacheBucket(env) : null;

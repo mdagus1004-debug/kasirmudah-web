@@ -43,6 +43,7 @@ const D1_COLUMN_MIGRATIONS = {
     ongkir_platform: 'ongkir_platform INTEGER NOT NULL DEFAULT 0',
     diskaun_platform: 'diskaun_platform INTEGER NOT NULL DEFAULT 0',
     mata_uang: "mata_uang TEXT NOT NULL DEFAULT ''",
+    no_antrian: "no_antrian TEXT NOT NULL DEFAULT ''",
     created_at: "created_at TEXT NOT NULL DEFAULT ''",
     updated_at: "updated_at TEXT NOT NULL DEFAULT ''",
   },
@@ -218,6 +219,7 @@ const D1_COLUMN_MIGRATIONS = {
   licenses: {
     negara: "negara TEXT NOT NULL DEFAULT ''",
     mata_uang: "mata_uang TEXT NOT NULL DEFAULT ''",
+    max_kiosk: 'max_kiosk INTEGER NOT NULL DEFAULT 0',
   },
 };
 
