@@ -457,7 +457,7 @@ function mapOrderRowPelayan(x){
   let id = x.$id || x.id || '';
   let created = x.$createdAt || x.created_at || x.created || '';
   let updatedAt = x.$updatedAt || x.updated_at || created || '';
-  return { id: id, meja: x.meja, menu: x.menu, menu_id: x.menu_id || '', qty: Math.max(1, toAngka(x.qty) || 1), status: x.status, created: created, updatedAt: updatedAt, harga: toAngka(x.harga), total: toAngka(x.total), pelayan: x.pelayan || '', kasir: x.kasir || '', bayar: x.bayar || '', sebab: x.sebab || '', dibatalkan_oleh: x.dibatalkan_oleh || '', catatan: meta.c || '', varian: meta.v || '', tipe: meta.tip || 'dine', src: meta.src || '', payClaim: meta.pay || '', grup: meta.g || '', no_antrian: String(x.no_antrian || '').trim(), pending_cara_a: Boolean(x.pending_cara_a) };
+  return { id: id, meja: x.meja, menu: x.menu, menu_id: x.menu_id || '', qty: Math.max(1, toAngka(x.qty) || 1), status: x.status, created: created, updatedAt: updatedAt, harga: toAngka(x.harga), total: toAngka(x.total), pelayan: x.pelayan || '', kasir: x.kasir || '', bayar: x.bayar || '', sebab: x.sebab || '', dibatalkan_oleh: x.dibatalkan_oleh || '', catatan: meta.c || '', varian: meta.v || '', tipe: meta.tip || 'dine', src: meta.src || '', payClaim: meta.pay || '', grup: meta.g || '', qr_mode: meta.qrm || '', qr_pay: meta.qrp || '', no_antrian: String(x.no_antrian || '').trim(), pending_cara_a: Boolean(x.pending_cara_a) };
 }
 function mergePartialOrderPelayan(existing, d){
   if(d.meja !== undefined && d.menu !== undefined) return mapOrderRowPelayan(d);
@@ -484,12 +484,17 @@ function mergePartialOrderPelayan(existing, d){
     next.src = meta.src || '';
     next.payClaim = meta.pay || '';
     next.grup = meta.g || '';
+    next.qr_mode = meta.qrm || '';
+    next.qr_pay = meta.qrp || '';
   }
   if(d.pending_cara_a !== undefined) next.pending_cara_a = Boolean(d.pending_cara_a);
   return next;
 }
+function isSelfServiceBayarKasirOrderPelayan(o){
+  return Boolean(o && o.status === 'tunggu' && o.qr_mode === 'self_service' && (o.qr_pay === 'kasir' || o.bayar === 'Bayar di Kasir'));
+}
 function cekBeepPelayan(){
-  let menungguCount = db.orders.filter(x => x.status === 'tunggu').length;
+  let menungguCount = db.orders.filter(x => x.status === 'tunggu' && !isSelfServiceBayarKasirOrderPelayan(x)).length;
   let siapCount = db.orders.filter(x => x.status === 'siap').length;
   if(_pinOk && _prevTungguCount >= 0 && menungguCount > _prevTungguCount && typeof window.playNotifBeep === 'function'){
     window.playNotifBeep(960);
@@ -977,9 +982,9 @@ async function tulisLogPelayan(aksi, detail){
 }
 
 function formatMasalahVerifClient(err){
-  if(!err) return TT('verifikasi_stok_kurang','Stok tidak cukup saat verifikasi') + ' ' + TT('verifikasi_tetap_menunggu','Pesanan tetap menunggu.');
+  if(!err) return 'Stok tidak cukup saat konfirmasi. Pesanan tetap menunggu.';
   if(err.data && err.data.error) return err.data.error;
-  return err.message || (TT('verifikasi_stok_kurang','Stok tidak cukup saat verifikasi') + ' ' + TT('verifikasi_tetap_menunggu','Pesanan tetap menunggu.'));
+  return err.message || 'Stok tidak cukup saat konfirmasi. Pesanan tetap menunggu.';
 }
 
 function getPendingQrGroupRows(meja, grup){
@@ -1155,8 +1160,8 @@ function renderPelayan(){
   document.getElementById('listMejaBtn').innerHTML = mejaBtns;
   document.getElementById('mejaDipilih').innerText = (mejaPilih || TT('belum_pilih','Belum pilih')) + (tipeOrderPelayan === 'takeaway' ? ' (🥡 ' + TT('takeaway','Bungkus') + ')' : '');
 
-  // Render QR Pending Approval Queue
-  let pendingQr = db.orders.filter(o => o.status === 'tunggu');
+  // Render QR Pending Approval Queue (Mode Ada Pelayan saja; Mode Self-Service Bayar di Kasir masuk antrean Kasir)
+  let pendingQr = db.orders.filter(o => o.status === 'tunggu' && !isSelfServiceBayarKasirOrderPelayan(o));
   let cardQr = document.getElementById('cardPendingQr');
   let listQrEl = document.getElementById('listPendingQr');
   if(cardQr && listQrEl){
@@ -1177,7 +1182,7 @@ function renderPelayan(){
         let caraABadge = isCaraAPending ? ' <span class="tag masak">⏳ Menunggu Bayar</span>' : '';
         let grupBadge = grup ? ` <span class="tag">🧾 ${esc(TT('nota_grup_tunggu','Nota Grup'))} ${esc(grup)}</span>` : '';
         let claimBadge = (!isCaraAPending && payClaim) ? ` <span class="tag">${esc(payClaim)}</span>` : '';
-        return `<div class="qr-pending-group"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><div><b>${esc(meja)}</b>${grupBadge}${caraABadge} • <small>${esc(tamu)}</small>${claimBadge}<br><small class="muted num">${TT('estimasi_total','Total')}: <b>${FM(totalMeja)}</b></small></div><div class="aksi"><button class="btn-primary" onclick="terimaQrMeja('${escAttr(meja)}','${escAttr(grup)}')">✅ ${TT('terima_grup','Terima Grup → Dapur')}</button><button class="btn-danger" onclick="tolakQrMeja('${escAttr(meja)}','${escAttr(grup)}')">❌ ${TT('tolak_grup','Tolak Grup')}</button></div></div>` + items.map(o => `<div class="item" style="margin-top:6px;padding:8px 0"><div><b>${esc(o.menu)} <span class="num">x${o.qty}</span></b>${o.varian ? ` <span class="tag varian">${esc(o.varian)}</span>` : ''}${o.tipe === 'takeaway' ? ` <span class="tag takeaway">🥡 ${TT('takeaway','Bungkus')}</span>` : ''} <small class="num">(${FM(o.total || o.harga * o.qty)})</small>${o.catatan ? `<br><span class="note-badge">📝 ${esc(o.catatan)}</span>` : ''}</div><div class="aksi"><button class="btn-ghost" onclick="terimaQrOrder('${o.id}')">✅</button><button class="btn-danger" onclick="tolakQrOrder('${o.id}')">❌</button></div></div>`).join('') + `</div>`;
+        return `<div class="qr-pending-group"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><div><b>${esc(meja)}</b>${grupBadge}${caraABadge} • <small>${esc(tamu)}</small>${claimBadge}<br><small class="muted num">${TT('estimasi_total','Total')}: <b>${FM(totalMeja)}</b></small></div><div class="aksi"><button class="btn-primary" onclick="terimaQrMeja('${escAttr(meja)}','${escAttr(grup)}')">Terima Pesanan</button><button class="btn-danger" onclick="tolakQrMeja('${escAttr(meja)}','${escAttr(grup)}')">${TT('tolak_grup','Tolak Grup')}</button></div></div>` + items.map(o => `<div class="item" style="margin-top:6px;padding:8px 0"><div><b>${esc(o.menu)} <span class="num">x${o.qty}</span></b>${o.varian ? ` <span class="tag varian">${esc(o.varian)}</span>` : ''}${o.tipe === 'takeaway' ? ` <span class="tag takeaway">🥡 ${TT('takeaway','Bungkus')}</span>` : ''} <small class="num">(${FM(o.total || o.harga * o.qty)})</small>${o.catatan ? `<br><span class="note-badge">📝 ${esc(o.catatan)}</span>` : ''}</div><div class="aksi"><button class="btn-ghost" onclick="terimaQrOrder('${o.id}')">Terima Pesanan</button><button class="btn-danger" onclick="tolakQrOrder('${o.id}')">Tolak</button></div></div>`).join('') + `</div>`;
       }).join('');
     } else {
       cardQr.classList.add('hidden');

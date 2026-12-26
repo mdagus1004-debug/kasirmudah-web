@@ -685,7 +685,7 @@ function mapOrderRowKasir(x){
   let id = x.$id || x.id || '';
   let created = x.$createdAt || x.created_at || x.created || '';
   let updatedAt = x.$updatedAt || x.updated_at || created || '';
-  return { id: id, meja: x.meja, menu: x.menu, menu_id: x.menu_id || '', qty: Math.max(1, toAngka(x.qty) || 1), status: x.status, created: created, updatedAt: updatedAt, harga: toAngka(x.harga), harga_asli: toAngka(x.harga_asli), total: toAngka(x.total), pelayan: x.pelayan || '', kasir: x.kasir || '', bayar: x.bayar || '', sebab: x.sebab || '', dibatalkan_oleh: x.dibatalkan_oleh || '', payment_parts: Array.isArray(x.payment_parts) ? x.payment_parts : [], diskon: Math.min(100, Math.max(0, toAngka(x.diskon))), catatan: meta.c || '', varian: meta.v || '', tipe: meta.tip || 'dine', grup: meta.g || '', no_antrian: String(x.no_antrian || '').trim(), rawItems: x.items || '', no_struk: x.no_struk || '', einvoice_minta: Number(x.einvoice_minta) === 1 ? 1 : 0, einvoice_wajib: Number(x.einvoice_wajib) === 1 ? 1 : 0, saluran: x.saluran || '', saluran_nama: x.saluran_nama || '', saluran_order_no: x.saluran_order_no || '', saluran_komisen_sen: Number(x.saluran_komisen_sen) || 0, mata_uang: x.mata_uang || '' };
+  return { id: id, meja: x.meja, menu: x.menu, menu_id: x.menu_id || '', qty: Math.max(1, toAngka(x.qty) || 1), status: x.status, created: created, updatedAt: updatedAt, harga: toAngka(x.harga), harga_asli: toAngka(x.harga_asli), total: toAngka(x.total), pelayan: x.pelayan || '', kasir: x.kasir || '', bayar: x.bayar || '', sebab: x.sebab || '', dibatalkan_oleh: x.dibatalkan_oleh || '', payment_parts: Array.isArray(x.payment_parts) ? x.payment_parts : [], diskon: Math.min(100, Math.max(0, toAngka(x.diskon))), catatan: meta.c || '', varian: meta.v || '', tipe: meta.tip || 'dine', grup: meta.g || '', qr_mode: meta.qrm || '', qr_pay: meta.qrp || '', no_antrian: String(x.no_antrian || '').trim(), rawItems: x.items || '', no_struk: x.no_struk || '', einvoice_minta: Number(x.einvoice_minta) === 1 ? 1 : 0, einvoice_wajib: Number(x.einvoice_wajib) === 1 ? 1 : 0, saluran: x.saluran || '', saluran_nama: x.saluran_nama || '', saluran_order_no: x.saluran_order_no || '', saluran_komisen_sen: Number(x.saluran_komisen_sen) || 0, mata_uang: x.mata_uang || '' };
 }
 function mergePartialOrderKasir(existing, d){
   if(d.meja !== undefined && d.menu !== undefined) return mapOrderRowKasir(d);
@@ -718,6 +718,8 @@ function mergePartialOrderKasir(existing, d){
     next.varian = meta.v || '';
     next.tipe = meta.tip || 'dine';
     next.grup = meta.g || '';
+    next.qr_mode = meta.qrm || '';
+    next.qr_pay = meta.qrp || '';
     next.rawItems = d.items || '';
   }
   return next;
@@ -3095,7 +3097,24 @@ function ensurePendingQrCardKasir(){
   card.id = 'cardPendingQrKasir';
   card.className = 'card hidden';
   card.style.marginBottom = '14px';
-  card.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h2 style="margin:0">⏳ <span id="titlePendingQrKasir">${esc(TT('pesanan_qr_tunggu','Pesanan QR Menunggu Persetujuan'))}</span> (<span id="badgePendingQrKasir">0</span>)</h2></div><p class="muted" style="margin:4px 0 10px">${esc(TT('hint_pending_qr','Cek tamu di meja atau bukti bayar dulu sebelum kirim ke Dapur.'))}</p><div id="listPendingQrKasir"></div>`;
+  card.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h2 style="margin:0">⏳ <span id="titlePendingQrKasir">Konfirmasi Pembayaran</span> (<span id="badgePendingQrKasir">0</span>)</h2></div><p class="muted" style="margin:4px 0 10px">Cek tamu di meja atau bukti pembayaran sebelum dikirim ke Dapur.</p><div id="listPendingQrKasir"></div>`;
+  if(panel.firstChild) panel.insertBefore(card, panel.firstChild);
+  else panel.appendChild(card);
+  return card;
+}
+function isSelfServiceBayarKasirOrder(o){
+  return Boolean(o && o.status === 'tunggu' && o.qr_mode === 'self_service' && (o.qr_pay === 'kasir' || o.bayar === 'Bayar di Kasir'));
+}
+function ensurePendingBayarKasirCard(){
+  let card = document.getElementById('cardPendingBayarKasir');
+  if(card) return card;
+  let panel = document.getElementById('panelKasirBayar');
+  if(!panel || typeof document === 'undefined' || !document.createElement) return null;
+  card = document.createElement('div');
+  card.id = 'cardPendingBayarKasir';
+  card.className = 'card hidden';
+  card.style.marginBottom = '14px';
+  card.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h2 style="margin:0">💳 <span id="titlePendingBayarKasir">Konfirmasi Pembayaran</span> (<span id="badgePendingBayarKasir">0</span>)</h2></div><p class="muted" style="margin:4px 0 10px">Menunggu Pembayaran — Pesanan Self-Service belum masuk dapur sampai diklik Sudah Bayar.</p><div id="listPendingBayarKasir"></div>`;
   if(panel.firstChild) panel.insertBefore(card, panel.firstChild);
   else panel.appendChild(card);
   return card;
@@ -3104,9 +3123,9 @@ function getPendingQrGroupRowsKasir(meja, grup){
   return db.orders.filter(o => o.status === 'tunggu' && o.meja === meja && (grup ? (o.grup || '') === grup : true));
 }
 function formatMasalahVerifKasir(err){
-  if(!err) return TT('verifikasi_paksa_konfirmasi','Peringatan keras: stok tidak cukup atau menu ditandai habis. Paksa verifikasi dan kirim ke Dapur juga?');
+  if(!err) return 'Stok tidak cukup atau menu ditandai habis. Lanjutkan konfirmasi pembayaran dan kirim ke Dapur?';
   let serverMsg = (err.data && err.data.error) || err.message || '';
-  return serverMsg || TT('verifikasi_paksa_konfirmasi','Peringatan keras: stok tidak cukup atau menu ditandai habis. Paksa verifikasi dan kirim ke Dapur juga?');
+  return serverMsg || 'Stok tidak cukup atau menu ditandai habis. Lanjutkan konfirmasi pembayaran dan kirim ke Dapur?';
 }
 async function terimaQrOrderKasir(id){
   let o = db.orders.find(x => x.id === id);
@@ -3124,7 +3143,7 @@ async function terimaQrOrderKasir(id){
   }catch(e){
     if(e && e.status === 409 && e.data && e.data.needConfirm){
       if(!confirm(formatMasalahVerifKasir(e))){
-        setMsgKasir(TT('verifikasi_dibatalkan_paksa','Verifikasi dibatalkan. Pesanan tetap menunggu.'), true);
+        setMsgKasir('Konfirmasi pembayaran dibatalkan. Pesanan tetap menunggu.', true);
         return;
       }
       try{
@@ -3137,11 +3156,11 @@ async function terimaQrOrderKasir(id){
         setMsgKasir('Order QR ' + (noAnt2 ? (noAnt2 + ' - ') : '') + o.meja + ' (' + o.menu + ') dipaksa kirim ke Dapur!', false);
         await loadAll(renderKasir);
       }catch(e2){
-        setMsgKasir(formatErrJaringanUmumKasir(e2, TT('gagal_verif_paksa','Gagal verifikasi paksa.')), true);
+        setMsgKasir(formatErrJaringanUmumKasir(e2, 'Gagal konfirmasi pembayaran paksa.'), true);
       }
       return;
     }
-    setMsgKasir(formatErrJaringanUmumKasir(e, TT('gagal_verif','Gagal verifikasi.')), true);
+    setMsgKasir(formatErrJaringanUmumKasir(e, 'Gagal konfirmasi pembayaran.'), true);
     if(e && e.status === 409 && navigator.onLine) await loadAll(renderKasir).catch(() => {});
   }
 }
@@ -3190,7 +3209,7 @@ async function terimaQrGrupKasir(meja, grup){
   }catch(e){
     if(e && e.status === 409 && e.data && e.data.needConfirm){
       if(!confirm(formatMasalahVerifKasir(e))){
-        setMsgKasir(TT('verifikasi_dibatalkan_paksa','Verifikasi dibatalkan. Pesanan tetap menunggu.'), true);
+        setMsgKasir('Konfirmasi pembayaran dibatalkan. Pesanan tetap menunggu.', true);
         return;
       }
       try{
@@ -3199,11 +3218,11 @@ async function terimaQrGrupKasir(meja, grup){
         setMsgKasir('Semua order QR ' + (noAnt2 ? (noAnt2 + ' - ') : '') + meja + (grup ? ' (' + grup + ')' : '') + ' dipaksa kirim ke Dapur!', false);
         await loadAll(renderKasir);
       }catch(e2){
-        setMsgKasir(formatErrJaringanUmumKasir(e2, TT('gagal_verif_paksa_grup','Gagal verifikasi paksa grup.')), true);
+        setMsgKasir(formatErrJaringanUmumKasir(e2, 'Gagal konfirmasi pembayaran paksa grup.'), true);
       }
       return;
     }
-    setMsgKasir(formatErrJaringanUmumKasir(e, TT('gagal_verif_grup','Gagal verifikasi grup.')), true);
+    setMsgKasir(formatErrJaringanUmumKasir(e, 'Gagal konfirmasi pembayaran grup.'), true);
   }
 }
 async function tolakQrGrupKasir(meja, grup){
@@ -3229,7 +3248,45 @@ async function tolakQrGrupKasir(meja, grup){
   }
 }
 function renderPendingQrKasir(){
-  let pendingQr = db.orders.filter(o => o.status === 'tunggu');
+  let allTunggu = db.orders.filter(o => o.status === 'tunggu');
+  let pendingBayarKasir = allTunggu.filter(o => isSelfServiceBayarKasirOrder(o));
+  let pendingQr = allTunggu.filter(o => !isSelfServiceBayarKasirOrder(o));
+
+  let cardBayar = ensurePendingBayarKasirCard();
+  let listBayarEl = document.getElementById('listPendingBayarKasir');
+  let badgeBayarEl = document.getElementById('badgePendingBayarKasir');
+  if(cardBayar && listBayarEl){
+    if(badgeBayarEl) badgeBayarEl.textContent = String(pendingBayarKasir.length);
+    if(!pendingBayarKasir.length){
+      cardBayar.classList.add('hidden');
+      listBayarEl.innerHTML = '';
+    }else{
+      cardBayar.classList.remove('hidden');
+      let bGroups = new Map();
+      pendingBayarKasir.forEach(o => {
+        let gId = o.grup || '';
+        let key = o.meja + '||' + gId;
+        if(!bGroups.has(key)) bGroups.set(key, { meja: o.meja, grup: gId, items: [] });
+        bGroups.get(key).items.push(o);
+      });
+      listBayarEl.innerHTML = Array.from(bGroups.values()).map(({ meja, grup, items }) => {
+        let totalGrup = items.reduce((a, x) => a + (Number(x.total) || Number(x.harga) * (x.qty || 1) || 0), 0);
+        let tamu = items[0] ? (items[0].pelayan || 'QR') : 'QR';
+        let noAnt = '';
+        for(let it of items){
+          if(it && it.no_antrian){ noAnt = String(it.no_antrian).trim(); break; }
+        }
+        let headerParts = [];
+        if(noAnt) headerParts.push(noAnt);
+        if(meja) headerParts.push(meja);
+        headerParts.push('Silakan Bayar di Kasir');
+        let headerLabel = headerParts.join(' - ');
+        let grupBadge = grup ? ` <span class="tag">🧾 ${esc(TT('nota_grup_tunggu','Nota Grup'))} ${esc(grup)}</span>` : '';
+        return `<div class="qr-pending-group" style="margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid var(--border,#e5e7eb)"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><div><b>${esc(headerLabel)}</b>${grupBadge} • <small>${esc(tamu)}</small><br><small class="muted num">${TT('estimasi_total','Total')}: <b>${FM(totalGrup)}</b></small></div><div class="aksi"><button class="btn-primary" onclick="terimaQrGrupKasir('${escAttr(meja)}','${escAttr(grup)}')">Sudah Bayar</button><button class="btn-danger" onclick="tolakQrGrupKasir('${escAttr(meja)}','${escAttr(grup)}')">${esc(TT('tolak_grup','Tolak Grup'))}</button></div></div>` + items.map(o => `<div class="item" style="margin-top:6px;padding:6px 0"><div><b>${esc(o.menu)} <span class="num">x${o.qty}</span></b>${o.varian ? ` <span class="tag varian">${esc(o.varian)}</span>` : ''}${o.tipe === 'takeaway' ? ` <span class="tag takeaway">🥡 ${TT('takeaway','Bungkus')}</span>` : ''} <small class="num">(${FM(o.total || o.harga * o.qty)})</small>${o.catatan ? `<br><span class="note-badge">📝 ${esc(o.catatan)}</span>` : ''}</div><div class="aksi"><button class="btn-ghost" onclick="terimaQrOrderKasir('${o.id}')">Sudah Bayar</button><button class="btn-danger" onclick="tolakQrOrderKasir('${o.id}')">${esc(TT('tolak','Tolak'))}</button></div></div>`).join('') + `</div>`;
+      }).join('');
+    }
+  }
+
   let card = ensurePendingQrCardKasir();
   let listEl = document.getElementById('listPendingQrKasir');
   let badgeEl = document.getElementById('badgePendingQrKasir');
@@ -3252,7 +3309,7 @@ function renderPendingQrKasir(){
     let totalGrup = items.reduce((a, x) => a + (Number(x.total) || Number(x.harga) * (x.qty || 1) || 0), 0);
     let tamu = items[0] ? (items[0].pelayan || 'QR') : 'QR';
     let grupBadge = grup ? ` <span class="tag">🧾 ${esc(TT('nota_grup_tunggu','Nota Grup'))} ${esc(grup)}</span>` : '';
-    return `<div class="qr-pending-group" style="margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid var(--border,#e5e7eb)"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><div><b>${esc(meja)}</b>${grupBadge} • <small>${esc(tamu)}</small><br><small class="muted num">${TT('estimasi_total','Total')}: <b>${FM(totalGrup)}</b></small></div><div class="aksi"><button class="btn-primary" onclick="terimaQrGrupKasir('${escAttr(meja)}','${escAttr(grup)}')">✅ ${esc(TT('terima_grup','Terima Grup → Dapur'))}</button><button class="btn-danger" onclick="tolakQrGrupKasir('${escAttr(meja)}','${escAttr(grup)}')">❌ ${esc(TT('tolak_grup','Tolak Grup'))}</button></div></div>` + items.map(o => `<div class="item" style="margin-top:6px;padding:6px 0"><div><b>${esc(o.menu)} <span class="num">x${o.qty}</span></b>${o.varian ? ` <span class="tag varian">${esc(o.varian)}</span>` : ''}${o.tipe === 'takeaway' ? ` <span class="tag takeaway">🥡 ${TT('takeaway','Bungkus')}</span>` : ''} <small class="num">(${FM(o.total || o.harga * o.qty)})</small>${o.catatan ? `<br><span class="note-badge">📝 ${esc(o.catatan)}</span>` : ''}</div><div class="aksi"><button class="btn-ghost" onclick="terimaQrOrderKasir('${o.id}')">✅ ${esc(TT('terima_ke_dapur','Terima → Dapur'))}</button><button class="btn-danger" onclick="tolakQrOrderKasir('${o.id}')">❌ ${esc(TT('tolak','Tolak'))}</button></div></div>`).join('') + `</div>`;
+    return `<div class="qr-pending-group" style="margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid var(--border,#e5e7eb)"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><div><b>${esc(meja)}</b>${grupBadge} • <small>${esc(tamu)}</small><br><small class="muted num">${TT('estimasi_total','Total')}: <b>${FM(totalGrup)}</b></small></div><div class="aksi"><button class="btn-primary" onclick="terimaQrGrupKasir('${escAttr(meja)}','${escAttr(grup)}')">Sudah Bayar</button><button class="btn-danger" onclick="tolakQrGrupKasir('${escAttr(meja)}','${escAttr(grup)}')">${esc(TT('tolak_grup','Tolak Grup'))}</button></div></div>` + items.map(o => `<div class="item" style="margin-top:6px;padding:6px 0"><div><b>${esc(o.menu)} <span class="num">x${o.qty}</span></b>${o.varian ? ` <span class="tag varian">${esc(o.varian)}</span>` : ''}${o.tipe === 'takeaway' ? ` <span class="tag takeaway">🥡 ${TT('takeaway','Bungkus')}</span>` : ''} <small class="num">(${FM(o.total || o.harga * o.qty)})</small>${o.catatan ? `<br><span class="note-badge">📝 ${esc(o.catatan)}</span>` : ''}</div><div class="aksi"><button class="btn-ghost" onclick="terimaQrOrderKasir('${o.id}')">Sudah Bayar</button><button class="btn-danger" onclick="tolakQrOrderKasir('${o.id}')">${esc(TT('tolak','Tolak'))}</button></div></div>`).join('') + `</div>`;
   }).join('');
 }
 

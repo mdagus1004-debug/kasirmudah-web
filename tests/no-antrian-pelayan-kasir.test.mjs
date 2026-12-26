@@ -313,9 +313,9 @@ test('UI & cache: pelayan.js, kasir.js, dapur.js read/render no_antrian and ?v= 
 
   // Cache versions bumped only for changed JS files while preserving CACHE = 'kasirmudah-v71'
   assert.ok(swJs.includes("const CACHE = 'kasirmudah-v71';"));
-  assert.ok(swJs.includes("'kasir.js?v=13.5'"));
-  assert.ok(swJs.includes("'pelayan.js?v=13.4'"));
+  assert.ok(swJs.includes("'kasir.js?v=13.6'"));
+  assert.ok(swJs.includes("'pelayan.js?v=13.5'"));
   assert.ok(swJs.includes("'dapur.js?v=13.4'"));
-  assert.ok(kasirHtml.includes("'kasir.js?v=13.5'"));
-  assert.ok(pelayanHtml.includes("'pelayan.js?v=13.4'"));
+  assert.ok(kasirHtml.includes("'kasir.js?v=13.6'"));
+  assert.ok(pelayanHtml.includes("'pelayan.js?v=13.5'"));
 });

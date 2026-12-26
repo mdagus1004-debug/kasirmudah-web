@@ -6914,7 +6914,40 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const grupId = 'K' + makeRowIdSafe().slice(0, 12);
         const now = new Date().toISOString();
         const status = auth.isKatalog ? 'tunggu' : 'baru';
-        const bayarLabel = auth.isKiosk ? String(body?.bayar_label || '').trim().slice(0, 40) : '';
+        const isMenuQrOrder = Boolean(auth.isKatalog && !auth.isKiosk);
+        let menuQrMode = 'pelayan';
+        let qrPayMode = '';
+        let bayarLabel = auth.isKiosk ? String(body?.bayar_label || '').trim().slice(0, 40) : '';
+        let shouldAssignMenuAntrian = false;
+        if (isMenuQrOrder) {
+          const menuQrCfgRow = await d1First(env, 'settings', 'SELECT value FROM settings WHERE "key" = ? LIMIT 1', ['menu_qr_config_' + auth.kode]);
+          const menuQrCfg = parseJsonSafe(menuQrCfgRow && menuQrCfgRow.value, {});
+          menuQrMode = String(menuQrCfg && menuQrCfg.menu_qr_mode || '').trim().toLowerCase() === 'self_service' ? 'self_service' : 'pelayan';
+          const reqPayModeRaw = String(body?.pay_mode || '').trim().toLowerCase();
+          const reqBayarLabelRaw = String(body?.bayar_label || '').trim().slice(0, 40);
+          const reqBayarLower = reqBayarLabelRaw.toLowerCase();
+          const isOnlineReq = reqPayModeRaw === 'online' || reqBayarLower === 'bayar online';
+          if (menuQrMode === 'self_service') {
+            if (isOnlineReq) {
+              qrPayMode = 'online';
+              bayarLabel = 'Bayar Online';
+            } else {
+              qrPayMode = 'kasir';
+              bayarLabel = 'Bayar di Kasir';
+              shouldAssignMenuAntrian = true;
+            }
+          } else {
+            if (isOnlineReq) {
+              qrPayMode = 'online';
+              bayarLabel = 'Bayar Online';
+            } else {
+              qrPayMode = 'nanti';
+              const isExplicitNanti = reqPayModeRaw === 'nanti' || reqBayarLower === 'bayar nanti';
+              bayarLabel = isExplicitNanti ? 'Bayar Nanti' : reqBayarLabelRaw;
+              shouldAssignMenuAntrian = isExplicitNanti;
+            }
+          }
+        }
         await ensureAkunTables(env).catch(() => {});
 
         const insertStmts = [];
@@ -6934,6 +6967,9 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           if (auth.isKiosk) {
             metaObj.src = 'kiosk';
             metaObj.slot = kioskSlotLabel;
+          } else if (isMenuQrOrder) {
+            metaObj.qrm = menuQrMode;
+            metaObj.qrp = qrPayMode;
           }
           if (it.catatan) metaObj.c = it.catatan;
           if (it.varian) metaObj.v = it.varian;
@@ -7017,8 +7053,34 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             error: 'Maaf, ' + orderMeja + ' baru saja dipakai, silakan pilih meja lain',
           }, 409);
         }
+        let assignedNoAntrian = '';
+        if (shouldAssignMenuAntrian && createdSnapshots.length > 0) {
+          try {
+            const antrianMapMenu = await assignNoAntrianForOrders(env, auth.kode, createdSnapshots);
+            const updateNoStmts = [];
+            for (const snap of createdSnapshots) {
+              const noA = antrianMapMenu.get(snap.id) || '';
+              if (noA) {
+                snap.no_antrian = noA;
+                if (!assignedNoAntrian) assignedNoAntrian = noA;
+                updateNoStmts.push(
+                  env.DB.prepare("UPDATE orders SET no_antrian = CASE WHEN TRIM(COALESCE(no_antrian, '')) != '' THEN no_antrian ELSE ? END WHERE id = ? AND kedai = ?")
+                    .bind(noA, snap.id, auth.kode)
+                );
+              }
+            }
+            if (updateNoStmts.length > 0) {
+              await env.DB.batch(updateNoStmts);
+            }
+          } catch (errAnt) {
+            console.error('[ORDER] assignNoAntrianForOrders create-batch menu gagal:', errAnt?.message || errAnt);
+          }
+        }
+        const broadcastRoles = (isMenuQrOrder && menuQrMode === 'self_service' && qrPayMode === 'kasir')
+          ? ['bos', 'kasir']
+          : ['bos', 'kasir', 'pelayan'];
         for (const snap of createdSnapshots) {
-          broadcastToKedai(env, ctx, auth.kode, 'order_created', snap, ['bos', 'kasir', 'pelayan']);
+          broadcastToKedai(env, ctx, auth.kode, 'order_created', snap, broadcastRoles);
         }
         let issuedMejaToken = '';
         if (auth.isKatalog) {
@@ -7037,6 +7099,8 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           grupId,
           tip: tipFinal,
           meja: orderMeja,
+          ...(assignedNoAntrian ? { no_antrian: assignedNoAntrian } : {}),
+          ...(isMenuQrOrder ? { menu_qr_mode: menuQrMode, qr_pay: qrPayMode } : {}),
           ...(auth.isKiosk ? { slot: kioskSlotLabel } : {}),
           orderIds: createdIds,
           rows: createdSnapshots,
@@ -9950,6 +10014,13 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             : String(payloadToStore || '').trim().toLowerCase();
           const kioskMode = rawMode === 'pelayan' ? 'pelayan' : 'self_service';
           payloadToStore = { kiosk_mode: kioskMode };
+        }
+        if (keyPrefix === 'menu_qr_config') {
+          const rawQrMode = (payloadToStore && typeof payloadToStore === 'object')
+            ? String(payloadToStore.menu_qr_mode || '').trim().toLowerCase()
+            : String(payloadToStore || '').trim().toLowerCase();
+          const menuQrMode = rawQrMode === 'self_service' ? 'self_service' : 'pelayan';
+          payloadToStore = { menu_qr_mode: menuQrMode };
         }
         const value = JSON.stringify(payloadToStore);
         const existing = await d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', [key]);

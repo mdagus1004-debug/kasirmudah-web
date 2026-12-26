@@ -250,7 +250,7 @@ assert.ok(!menuHtml.includes("'/api/order/create'"), 'menu.html must no longer l
   // Big modal shown with T-05
   assert.equal(sb.getEl('modalNomorAntrian').classList.contains('open'), true);
   assert.equal(sb.getEl('antrianBigNum').textContent, 'Nomor T-05');
-  assert.ok(sb.getEl('antrianSub').textContent.includes('Tunjukkan nomor ini ke Kasir untuk bayar'));
+  assert.ok(sb.getEl('antrianSub').textContent.includes('T-05 - Silakan Duduk, Pelayan Akan Datang'));
 
   // Pesan Lagi resets tip picker
   vm.runInContext('pesanLagiDariModalAntrian();', sb.ctx);
@@ -385,7 +385,7 @@ assert.ok(!menuHtml.includes("'/api/order/create'"), 'menu.html must no longer l
   assert.equal(sb.getEl('dynPayIframe').src, 'about:blank');
   assert.equal(sb.getEl('modalNomorAntrian').classList.contains('open'), true);
   assert.equal(sb.getEl('antrianBigNum').textContent, 'Nomor D-12');
-  assert.ok(sb.getEl('antrianSub').textContent.includes('Pembayaran diterima, Pesanan masuk dapur'));
+  assert.ok(sb.getEl('antrianSub').textContent.includes('D-12 - Sedang Dimasak'));
 
   // Now simulate payment failure -> returns to cart with items preserved
   payStatus = 'failed';

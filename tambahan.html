@@ -108,6 +108,31 @@
   <div id="kioskSettingMsg" class="pay-msg" style="margin-top:8px"></div>
   <button type="button" class="btn-primary" id="btnSimpanKioskSetting" style="width:100%;margin-top:10px" onclick="simpanKioskModeSetting(event)">Simpan Setting Kiosk</button>
 </div>
+
+<div id="menuQrSettingCard" style="display:none;margin-top:12px;padding:12px 14px;border-radius:12px;background:#fff;border:1.5px solid var(--line)">
+  <div style="font-weight:800;font-size:14px;color:var(--ink)">Setting Menu QR</div>
+  <div class="muted" style="margin-top:4px;font-size:12px;line-height:1.4">Pilih alur pemesanan di halaman Menu QR (menu.html) toko ini. Pengaturan ini terpisah dari Setting Kiosk.</div>
+  <div style="display:flex;flex-direction:column;gap:8px;margin-top:10px">
+    <label id="optMenuQrPelayan" style="display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border:1.5px solid var(--line);border-radius:10px;cursor:pointer;background:#f8fafc">
+      <input type="radio" name="menuQrModeRadio" value="pelayan" checked onchange="pilihMenuQrModeUi('pelayan')" style="margin-top:3px;width:16px;height:16px;flex-shrink:0">
+      <div>
+        <div style="font-weight:800;font-size:13px;color:var(--ink)">Mode Ada Pelayan</div>
+        <div class="muted" style="font-size:12px;line-height:1.4;margin-top:2px">Pelanggan makan dulu, bayar nanti. Pelayan yang konfirmasi pesanan.</div>
+        <div style="font-size:11.5px;color:var(--muted);margin-top:3px">Tombol: <b>Bayar Nanti</b> &bull; Status: <b>Silakan Duduk, Pelayan Akan Datang</b></div>
+      </div>
+    </label>
+    <label id="optMenuQrSelfService" style="display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border:1.5px solid var(--line);border-radius:10px;cursor:pointer;background:#f8fafc">
+      <input type="radio" name="menuQrModeRadio" value="self_service" onchange="pilihMenuQrModeUi('self_service')" style="margin-top:3px;width:16px;height:16px;flex-shrink:0">
+      <div>
+        <div style="font-weight:800;font-size:13px;color:var(--ink)">Mode Self-Service</div>
+        <div class="muted" style="font-size:12px;line-height:1.4;margin-top:2px">Pelanggan bayar dulu baru makan. Pelanggan bayar di kasir.</div>
+        <div style="font-size:11.5px;color:var(--muted);margin-top:3px">Tombol: <b>Bayar di Kasir</b> &bull; Status: <b>Silakan Bayar di Kasir</b></div>
+      </div>
+    </label>
+  </div>
+  <div id="menuQrSettingMsg" class="pay-msg" style="margin-top:8px"></div>
+  <button type="button" class="btn-primary" id="btnSimpanMenuQrSetting" style="width:100%;margin-top:10px" onclick="simpanMenuQrModeSetting(event)">Simpan Setting Menu QR</button>
+</div>
 </div>
 
 <div class="billing-col-right">
@@ -213,6 +238,8 @@ var KIOSK_HARGA_RM = 25;
 var KIOSK_HARGA_IDR = 75000;
 var KIOSK_MODE_AKTIF = 'self_service';
 var _kioskConfigLoadedForKode = '';
+var MENU_QR_MODE_AKTIF = 'pelayan';
+var _menuQrConfigLoadedForKode = '';
 
 function formatHargaKioskPerSlot(){
   if(CURRENCY === 'IDR') return formatHargaDisplay(KIOSK_HARGA_RM, 'IDR', KIOSK_HARGA_IDR) + ' / kiosk / bulan';
@@ -376,6 +403,100 @@ async function simpanKioskModeSetting(event){
   }
 }
 
+function setMenuQrSettingMsg(teks, isErr){
+  var el = document.getElementById('menuQrSettingMsg');
+  if(!el) return;
+  if(!teks){ el.className = 'pay-msg'; el.textContent = ''; el.style.display = 'none'; return; }
+  el.style.display = 'block';
+  el.className = 'pay-msg ' + (isErr ? 'err' : 'ok');
+  el.textContent = teks;
+}
+function pilihMenuQrModeUi(mode){
+  MENU_QR_MODE_AKTIF = (String(mode || '').trim().toLowerCase() === 'self_service') ? 'self_service' : 'pelayan';
+  var radios = document.getElementsByName('menuQrModeRadio');
+  for(var i = 0; i < radios.length; i++){
+    radios[i].checked = (radios[i].value === MENU_QR_MODE_AKTIF);
+  }
+  var optPel = document.getElementById('optMenuQrPelayan');
+  var optSelf = document.getElementById('optMenuQrSelfService');
+  if(optPel){
+    optPel.style.borderColor = MENU_QR_MODE_AKTIF === 'pelayan' ? 'var(--primary,#2563eb)' : 'var(--line)';
+    optPel.style.background = MENU_QR_MODE_AKTIF === 'pelayan' ? '#eff6ff' : '#f8fafc';
+  }
+  if(optSelf){
+    optSelf.style.borderColor = MENU_QR_MODE_AKTIF === 'self_service' ? 'var(--primary,#2563eb)' : 'var(--line)';
+    optSelf.style.background = MENU_QR_MODE_AKTIF === 'self_service' ? '#eff6ff' : '#f8fafc';
+  }
+}
+function renderKartuSettingMenuQr(){
+  var card = document.getElementById('menuQrSettingCard');
+  if(!card) return;
+  var kode = ambilKodeAktif();
+  var bolehAtur = !!kode && (KATALOG_AKTIF_LOKAL || TIER_AKTIF === 'RM 99' || TIER_AKTIF === 'TRIAL');
+  card.style.display = bolehAtur ? 'block' : 'none';
+  if(bolehAtur){
+    pilihMenuQrModeUi(MENU_QR_MODE_AKTIF);
+    if(_menuQrConfigLoadedForKode !== kode){
+      muatMenuQrConfigSetting(kode);
+    }
+  }
+}
+async function muatMenuQrConfigSetting(kodeArg){
+  var kode = kodeArg || ambilKodeAktif();
+  if(!kode) return;
+  _menuQrConfigLoadedForKode = kode;
+  try{
+    var res = await fetchDenganBatasBayar('/api/setting/get', {
+      method: 'POST',
+      headers: bosAuthHeaders(kode),
+      body: JSON.stringify({ kode_warung: kode, keyPrefix: 'menu_qr_config' })
+    });
+    var d = await res.json().catch(function(){ return {}; });
+    if(res.ok && d && d.ok){
+      var m = (d.data && typeof d.data === 'object') ? String(d.data.menu_qr_mode || '') : '';
+      pilihMenuQrModeUi(m === 'self_service' ? 'self_service' : 'pelayan');
+      setMenuQrSettingMsg('', false);
+    }
+  }catch(_){}
+}
+async function simpanMenuQrModeSetting(event){
+  var kode = ambilKodeAktif();
+  if(!kode){ setMenuQrSettingMsg('Isi Kode Toko terlebih dahulu.', true); return; }
+  var tok = window.kmGetShopToken ? window.kmGetShopToken(kode, 'bos') : localStorage.getItem('km_token_bos_' + String(kode || '').trim().toUpperCase());
+  if(!tok){
+    setMenuQrSettingMsg(pesanSesiBosHabis(), true);
+    return;
+  }
+  if(isOfflineBayar()){
+    setMenuQrSettingMsg('Tidak ada koneksi internet. Coba lagi setelah online.', true);
+    return;
+  }
+  var btn = document.getElementById('btnSimpanMenuQrSetting') || (event && event.target);
+  var prevTxt = btn ? btn.textContent : '';
+  if(btn){ btn.disabled = true; btn.textContent = 'Menyimpan...'; }
+  try{
+    var modeSimpan = MENU_QR_MODE_AKTIF === 'self_service' ? 'self_service' : 'pelayan';
+    var res = await fetchDenganBatasBayar('/api/setting/set', {
+      method: 'POST',
+      headers: bosAuthHeaders(kode),
+      body: JSON.stringify({ kode_warung: kode, keyPrefix: 'menu_qr_config', data: { menu_qr_mode: modeSimpan } })
+    });
+    var d = await res.json().catch(function(){ return {}; });
+    if(!res.ok || !d.ok){
+      setMenuQrSettingMsg((d && d.error) || 'Gagal menyimpan Setting Menu QR.', true);
+      return;
+    }
+    var savedMode = (d.row && d.row.value) ? (function(){ try{ return JSON.parse(d.row.value).menu_qr_mode; }catch(_){ return modeSimpan; } })() : modeSimpan;
+    pilihMenuQrModeUi(savedMode);
+    _menuQrConfigLoadedForKode = kode;
+    setMenuQrSettingMsg('Setting Menu QR disimpan: ' + (MENU_QR_MODE_AKTIF === 'self_service' ? 'Mode Self-Service' : 'Mode Ada Pelayan') + '.', false);
+  }catch(e){
+    setMenuQrSettingMsg('Gagal terhubung ke server. Coba lagi.', true);
+  }finally{
+    if(btn){ btn.disabled = false; btn.textContent = prevTxt || 'Simpan Setting Menu QR'; }
+  }
+}
+
 function _labelTierTanpaBocoran(tier){
   var t = String(tier || '').trim().toUpperCase();
   if(t === 'TRIAL') return 'TRIAL';
@@ -513,6 +634,7 @@ function terapkanAturanTierTambahan(tier, periode, lisOpt){
   }
   if(typeof renderKartuAddonKiosk === 'function') renderKartuAddonKiosk();
   if(typeof renderKartuSettingKiosk === 'function') renderKartuSettingKiosk();
+  if(typeof renderKartuSettingMenuQr === 'function') renderKartuSettingMenuQr();
 }
 
 async function muatTierTambahan(){

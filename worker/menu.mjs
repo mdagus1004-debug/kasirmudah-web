@@ -5,7 +5,7 @@ import { broadcastToKedai } from './realtime.mjs';
 import { hitungInfoResepMenu, normCaraStok } from './stok.mjs';
 
 const PUBLIC_KATALOG_SETTINGS = new Set([
-  'negara', 'mata_uang', 'tz', 'pajak', 'menu_opsi', 'katalog_extra', 'hemat_writes', 'kiosk_config'
+  'negara', 'mata_uang', 'tz', 'pajak', 'menu_opsi', 'katalog_extra', 'hemat_writes', 'kiosk_config', 'menu_qr_config'
 ]);
 
 function maskMenuForRole(menuRow, role, info = null, extras = {}) {
