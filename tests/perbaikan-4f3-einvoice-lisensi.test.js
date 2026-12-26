@@ -503,17 +503,27 @@ async function run() {
     assert.strictEqual(r.status, 200);
     assert.strictEqual(r.pajak_identitas.my.tin, 'C12345678900');
 
-    // Dokumen e-invoice lama tetap terbaca apa adanya
+    // Dokumen e-invoice lama tetap tersimpan utuh di DB; akses API MyInvois tetap khusus MY berfitur aktif
     await myInvMod.ensureMyInvoisTables(env);
     const now = new Date().toISOString();
     await env.DB.prepare(
       'INSERT INTO einvoice_submissions (id, kedai, no_struk, mode, status, uuid, submission_uid, long_id, validation_url, error_message, attempts, sent_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
     ).bind('sub_old_1', 'KM-ID-SRV', 'STR-000099', 'sandbox', 'valid', 'UUID-LAMA-123', 'SUID-1', '', 'https://myinvois.hasil.gov.my/uuid', '', 1, now, now, now).run();
-    const subs = await myInvMod.handleMyInvoisListSubmissions(env, authId, { limit: 10 });
+    const rawOld = await env.DB.prepare('SELECT uuid, no_struk FROM einvoice_submissions WHERE id = ?').bind('sub_old_1').first();
+    assert.strictEqual(rawOld.uuid, 'UUID-LAMA-123');
+    assert.strictEqual(rawOld.no_struk, 'STR-000099');
+    const subsIdDenied = await myInvMod.handleMyInvoisListSubmissions(env, authId, { limit: 10 });
+    assert.strictEqual(subsIdDenied.ok, false);
+    assert.strictEqual(subsIdDenied.status, 403);
+
+    await env.DB.prepare(
+      'INSERT INTO einvoice_submissions (id, kedai, no_struk, mode, status, uuid, submission_uid, long_id, validation_url, error_message, attempts, sent_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    ).bind('sub_old_my', 'KM-MY-SRV', 'STR-000100', 'sandbox', 'valid', 'UUID-MY-100', 'SUID-2', '', 'https://myinvois.hasil.gov.my/uuid-my', '', 1, now, now, now).run();
+    const subs = await myInvMod.handleMyInvoisListSubmissions(env, authMy, { limit: 10 });
     assert.strictEqual(subs.ok, true);
     assert.strictEqual(subs.rows.length, 1);
-    assert.strictEqual(subs.rows[0].uuid, 'UUID-LAMA-123');
-    assert.strictEqual(subs.rows[0].no_struk, 'STR-000099');
+    assert.strictEqual(subs.rows[0].uuid, 'UUID-MY-100');
+    assert.strictEqual(subs.rows[0].no_struk, 'STR-000100');
   });
 
   // 7. Admin lisensi tetap boleh melihat kedua negara

@@ -226,6 +226,19 @@ await check('4. POST /api/perpanjang/request dan POST /api/addon/request memakai
   assert.equal(idRen.data.mata_uang, 'IDR');
   assert.equal(idRen.data.harga_paket_tampilan, 297000);
 
+  // RM 59 (Business) sudah termasuk MyInvois & e-Faktur -> 403
+  const myAdd59 = await reqJson('/api/addon/request', {
+    kode_warung: 'KM-MY-T', email_pembeli: 'my@test.com', jenis_addon: 'myinvois',
+  }, tokMy);
+  assert.equal(myAdd59.status, 403, JSON.stringify(myAdd59));
+  const idAdd59 = await reqJson('/api/addon/request', {
+    kode_warung: 'KM-ID-T', email_pembeli: 'id@test.com', jenis_addon: 'efaktur',
+  }, tokId);
+  assert.equal(idAdd59.status, 403, JSON.stringify(idAdd59));
+
+  // Turunkan ke RM 29 (Starter) untuk menguji pembelian add-on berbayar myinvois & efaktur
+  sqlite.prepare("UPDATE licenses SET tier = 'RM 29' WHERE kode_warung IN ('KM-MY-T', 'KM-ID-T')").run();
+
   // MY addon: myinvois -> RM 5/bln
   const myAdd = await reqJson('/api/addon/request', {
     kode_warung: 'KM-MY-T', email_pembeli: 'my@test.com', jenis_addon: 'myinvois',

@@ -373,7 +373,7 @@ async function runTests() {
     });
     assert.strictEqual(keepColl.status, 200);
 
-    // Midtrans aktif tetap tidak butuh collection_id
+    // Midtrans aktif wajib webhook_secret (tidak butuh collection_id)
     const okId = await callWorker(worker, env, '/api/gateway/config/save', {
       headers: { Authorization: 'Bearer tok-bos-id' },
       body: {
@@ -382,6 +382,7 @@ async function runTests() {
         mode: 'sandbox',
         aktif: true,
         api_key: MIDTRANS_SERVER_KEY,
+        webhook_secret: MIDTRANS_SERVER_KEY,
       },
     });
     assert.strictEqual(okId.status, 200);

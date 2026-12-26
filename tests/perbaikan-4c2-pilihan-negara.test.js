@@ -354,7 +354,8 @@ function assertExplicitShopSettings(sqlite, kode, expected) {
     const bosHtml = loadFile('bos.html');
     const formCabangBlock = bosHtml.slice(bosHtml.indexOf('id="formCabangBaru"'), bosHtml.indexOf('id="bannerEinvoiceReminder"'));
     assert.ok(formCabangBlock.includes('id="cabangNegaraInfo"'), '#formCabangBaru harus menampilkan #cabangNegaraInfo');
-    assert.ok(!/negara/i.test(formCabangBlock.replace('id="cabangNegaraInfo"', '').replace(/<option[\s\S]*?<\/option>/g, '')), '#formCabangBaru tidak boleh punya input/select pemilihan negara');
+    assert.ok(formCabangBlock.includes('id="inCabangNegara"'), '#formCabangBaru mendukung pilihan negara opsional #inCabangNegara');
+    assert.ok(formCabangBlock.includes('<option value="">Ikut warung induk</option>'), 'Default #inCabangNegara wajib ikut warung induk');
 
     const bosJs = loadFile('bos.js');
     assert.ok(bosJs.includes('function renderCabangNegaraInfoBos()'), 'bos.js harus punya renderCabangNegaraInfoBos');
@@ -362,7 +363,7 @@ function assertExplicitShopSettings(sqlite, kode, expected) {
     assert.ok(bosJs.includes("TT('cabang_negara_ikut_induk'"), 'bos.js harus pakai i18n cabang_negara_ikut_induk');
     assert.ok(bosJs.includes("renderCabangNegaraInfoBos();"), 'toggleFormCabang/loadCabangBos harus memanggil renderCabangNegaraInfoBos');
     const bikinCabangCall = bosJs.slice(bosJs.indexOf("apiPost('/api/cabang/buat'"), bosJs.indexOf("apiPost('/api/cabang/buat'") + 140);
-    assert.ok(!/negara/i.test(bikinCabangCall), 'bikinCabangBaru di bos.js tidak boleh mengirim negara');
+    assert.ok(bikinCabangCall.includes('payloadCabang') || !/negara/i.test(bikinCabangCall), 'bikinCabangBaru mengirim payloadCabang tervalidasi');
 
     for (const f of ['lang-ms.js', 'lang-id.js', 'lang-en.js']) {
       const src = loadFile(f);

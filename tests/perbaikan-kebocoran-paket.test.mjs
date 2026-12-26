@@ -200,10 +200,9 @@ test('A1: /api/pengaturan/save menolak katalog_aktif = 1 bila isKatalogEnabled(l
   sqlite.close();
 });
 
-test('A2: checkAddonEligibility menolak add-on meja dan menu apabila tier adalah RM 99', () => {
+test('A2: checkAddonEligibility menolak add-on menu (Unlimited) dan mengizinkan meja (batas 60) pada tier RM 99', () => {
   const lis99 = { kode_warung: 'A2-99', tier: 'RM 99' };
-  assert.equal(checkAddonEligibility(lis99, 'meja').ok, false);
-  assert.equal(checkAddonEligibility(lis99, 'meja').status, 403);
+  assert.equal(checkAddonEligibility(lis99, 'meja').ok, true);
   assert.equal(checkAddonEligibility(lis99, 'menu').ok, false);
   assert.equal(checkAddonEligibility(lis99, 'menu').status, 403);
   assert.equal(checkAddonEligibility(lis99, 'kasir').ok, true);

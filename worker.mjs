@@ -10762,6 +10762,10 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const negaraInfo = await getShopNegara(env, auth.kode);
+        if (negaraInfo.negara !== 'MY') {
+          return json({ ok: false, code: 'EINVOICE_NEGARA_MISMATCH', error: 'Konfigurasi API MyInvois hanya untuk toko Malaysia (MY).' }, 400);
+        }
         const tzCheck = await getShopTimezone(env, auth.kode);
         const gate = await requireAddonFeature(env, auth.kode, 'myinvois', 'MyInvois', tzCheck);
         if (!gate.ok) return json(gate, gate.status);
@@ -10774,6 +10778,10 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const negaraInfo = await getShopNegara(env, auth.kode);
+        if (negaraInfo.negara !== 'MY') {
+          return json({ ok: false, code: 'EINVOICE_NEGARA_MISMATCH', error: 'Pengiriman API MyInvois hanya tersedia untuk toko Malaysia (MY).' }, 400);
+        }
         const tzCheck = await getShopTimezone(env, auth.kode);
         const gate = await requireAddonFeature(env, auth.kode, 'myinvois', 'MyInvois', tzCheck);
         if (!gate.ok) return json(gate, gate.status);

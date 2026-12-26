@@ -235,6 +235,7 @@ async function runTests() {
         mode: 'sandbox',
         aktif: true,
         api_key: secretKey,
+        webhook_secret: secretKey,
         extra: { category_code: categoryCode },
       },
     });

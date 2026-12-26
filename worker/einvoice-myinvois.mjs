@@ -373,13 +373,13 @@ async function handleMyInvoisConfigGet(env, auth) {
 
 async function handleMyInvoisConfigSave(env, auth, body = {}) {
   const cleanKode = auth.kode;
-  const tzCheck = await getShopTimezone(env, cleanKode);
-  const access = await requireAddonFeature(env, cleanKode, 'myinvois', 'MyInvois', tzCheck);
-  if (!access.ok) return access;
   const negaraInfo = await getShopNegara(env, cleanKode);
   if (negaraInfo.negara !== 'MY') {
     return { ok: false, status: 400, code: 'EINVOICE_NEGARA_MISMATCH', error: 'Konfigurasi API MyInvois hanya untuk toko Malaysia (MY).' };
   }
+  const tzCheck = await getShopTimezone(env, cleanKode);
+  const access = await requireAddonFeature(env, cleanKode, 'myinvois', 'MyInvois', tzCheck);
+  if (!access.ok) return access;
   await ensureMyInvoisTables(env);
   const existing = await loadMyInvoisConfigRow(env, cleanKode);
   const mode = String(body.mode || (existing && existing.mode) || 'sandbox').trim().toLowerCase() === 'production'
@@ -461,13 +461,13 @@ async function handleMyInvoisListSubmissions(env, auth, body = {}) {
 
 async function handleMyInvoisSend(env, auth, body = {}) {
   const cleanKode = auth.kode;
-  const tzCheck = await getShopTimezone(env, cleanKode);
-  const access = await requireAddonFeature(env, cleanKode, 'myinvois', 'MyInvois', tzCheck);
-  if (!access.ok) return access;
   const negaraInfo = await getShopNegara(env, cleanKode);
   if (negaraInfo.negara !== 'MY') {
     return { ok: false, status: 400, code: 'EINVOICE_NEGARA_MISMATCH', error: 'Pengiriman API MyInvois hanya tersedia untuk toko Malaysia (MY).' };
   }
+  const tzCheck = await getShopTimezone(env, cleanKode);
+  const access = await requireAddonFeature(env, cleanKode, 'myinvois', 'MyInvois', tzCheck);
+  if (!access.ok) return access;
   await ensureMyInvoisTables(env);
 
   const reqNoStruk = String(body?.no_struk || '').trim();

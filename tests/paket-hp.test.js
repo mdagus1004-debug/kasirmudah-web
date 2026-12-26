@@ -249,7 +249,7 @@ test('5. CSS anti-overflow HP (360, 390, 430px) untuk bos, kasir, dapur, pelayan
   const bosJs = read('bos.js');
   const swJs = read('sw.js');
 
-  assert.ok(swJs.includes("const CACHE = 'kasirmudah-v67';"), 'sw.js wajib kasirmudah-v67');
+  assert.ok(swJs.includes("const CACHE = 'kasirmudah-v68';"), 'sw.js wajib kasirmudah-v68');
   assert.equal((css.match(/@media\(max-width:719px\)/g) || []).length, 19, 'Jumlah blok @media(max-width:719px) wajib tetap 19');
   assert.ok(/\.bos-grid\{[^}]*grid-template-columns:minmax\(0,1fr\)/.test(css), '.bos-grid wajib memakai minmax(0,1fr)');
   assert.ok(/\.card\{[^}]*min-width:0;[^}]*max-width:100%/.test(css), '.card wajib min-width:0 dan max-width:100%');

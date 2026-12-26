@@ -2529,7 +2529,7 @@ function onChangeGatewayProvider(){
   let extraWrap = document.getElementById('gwExtraWrap');
   let lblExtra = document.getElementById('lblGwExtra');
   let inExtra = document.getElementById('gwExtra');
-  let vaWrap = document.getElementById('gwMidtransVaWrap');
+  let vaWrap = document.getElementById('gwVaChannelsWrap');
 
   if(provider === 'midtrans'){
     if(lblApi) lblApi.textContent = TT('gw_serverkey_midtrans_lbl','Server Key (Midtrans)');
@@ -2611,7 +2611,7 @@ function tampilGatewayBos(cfg, negaraOverride){
   let elExtra = document.getElementById('gwExtra');
   let elUrl = document.getElementById('gwWebhookUrl');
   let vaSet = new Set(Array.isArray(_gwConfigState.midtrans_va_channels) ? _gwConfigState.midtrans_va_channels : []);
-  document.querySelectorAll('.gw-midtrans-va').forEach(cb => {
+  document.querySelectorAll('.gw-va-channel').forEach(cb => {
     cb.checked = vaSet.has(String(cb.value || '').toLowerCase());
   });
 
@@ -2709,7 +2709,7 @@ async function simpanGatewayBos(btnEl){
       : (provider === 'toyyibpay' ? { category_code: extraVal } : { collection_id: extraVal });
   }
   if(provider === 'midtrans'){
-    payload.midtrans_va_channels = Array.from(document.querySelectorAll('.gw-midtrans-va:checked')).map(cb => String(cb.value || '').toLowerCase());
+    payload.midtrans_va_channels = Array.from(document.querySelectorAll('.gw-va-channel:checked')).map(cb => String(cb.value || '').toLowerCase());
   }
 
   setBtnBusy(btn, true, TT('bos_menyimpan','Menyimpan...'));

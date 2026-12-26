@@ -1255,15 +1255,15 @@
                   <small class="muted hidden" id="gwExtraHint" data-i18n="gw_saved_hint">sudah tersimpan, isi hanya jika mau ganti</small>
                 </div>
 
-                <div id="gwMidtransVaWrap" class="hidden" style="margin-top:8px">
-                  <label data-i18n="gw_midtrans_va_lbl">Kanal Virtual Account Midtrans (Tahap 2)</label>
+                <div id="gwVaChannelsWrap" class="hidden" style="margin-top:8px">
+                  <label data-i18n="gw_va_channels_lbl">Kanal Virtual Account</label>
                   <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:4px">
-                    <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;font-weight:500"><input type="checkbox" class="gw-midtrans-va" value="bca"> BCA</label>
-                    <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;font-weight:500"><input type="checkbox" class="gw-midtrans-va" value="bni"> BNI</label>
-                    <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;font-weight:500"><input type="checkbox" class="gw-midtrans-va" value="bri"> BRI</label>
-                    <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;font-weight:500"><input type="checkbox" class="gw-midtrans-va" value="permata"> Permata</label>
-                    <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;font-weight:500"><input type="checkbox" class="gw-midtrans-va" value="mandiri"> Mandiri</label>
-                    <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;font-weight:500"><input type="checkbox" class="gw-midtrans-va" value="cimb"> CIMB</label>
+                    <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;font-weight:500"><input type="checkbox" class="gw-va-channel" value="bca"> BCA</label>
+                    <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;font-weight:500"><input type="checkbox" class="gw-va-channel" value="bni"> BNI</label>
+                    <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;font-weight:500"><input type="checkbox" class="gw-va-channel" value="bri"> BRI</label>
+                    <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;font-weight:500"><input type="checkbox" class="gw-va-channel" value="permata"> Permata</label>
+                    <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;font-weight:500"><input type="checkbox" class="gw-va-channel" value="mandiri"> Mandiri</label>
+                    <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;font-weight:500"><input type="checkbox" class="gw-va-channel" value="cimb"> CIMB</label>
                   </div>
                 </div>
 
@@ -2012,7 +2012,7 @@
 
 <script src="license.js?v=10.1"></script>
 <script src="offline.js?v=3"></script>
-<script src="bahasa-core.js?v=13.4"></script>
+<script src="bahasa-core.js?v=13.5"></script>
 <script src="subscribe.js?v=3"></script>
 <script src="riwayat-lipat.js?v=1"></script>
 <script>
@@ -2166,7 +2166,7 @@ function terjemahBos(){
     if(typeof window.terapkanTerjemahanOtomatis === 'function') window.terapkanTerjemahanOtomatis();
   }catch(e){}
 }
-window.kmMuatSetelahBahasa(['bos.js?v=13.6'], function(){
+window.kmMuatSetelahBahasa(['bos.js?v=13.7'], function(){
   tampilMataUangBos();
   terjemahBos();
 });

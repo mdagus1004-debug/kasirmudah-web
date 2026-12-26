@@ -570,17 +570,20 @@ async function run() {
       assert.equal(revKat99.status, 200);
       assert.equal((await getLicenseRow(sqlite, 'MY99')).katalog, 1, 'Katalog bawaan RM 99 tidak boleh dimatikan');
 
-      // D. Addon grow -> settings addons_MY02.grow menjadi false
-      const rGrow = await reqJson(env, 'POST', '/api/addon/request', { kode_warung: 'MY02', jenis_addon: 'grow' }, { 'X-Shop-Token': tokMY02 });
+      // D. Addon grow (hanya tersedia di RM 59 Business) -> settings addons_MY59.grow menjadi false; RM 29 ditolak 403
+      const rGrow29 = await reqJson(env, 'POST', '/api/addon/request', { kode_warung: 'MY02', jenis_addon: 'grow' }, { 'X-Shop-Token': tokMY02 });
+      assert.equal(rGrow29.status, 403, 'RM 29 tidak boleh beli add-on grow');
+      const rGrow = await reqJson(env, 'POST', '/api/addon/request', { kode_warung: 'MY59', jenis_addon: 'grow' }, { 'X-Shop-Token': tokMY59 });
+      assert.equal(rGrow.status, 200, 'RM 59 wajib boleh beli add-on grow: ' + rGrow.raw);
       const growId = rGrow.data.row.id;
       const pProofGrow = makeProofPng('rev-grow');
-      await reqJson(env, 'POST', '/api/payment/submit-proof', { type: 'addon', reqId: growId, kode_warung: 'MY02', jumlah_dibayar: 15, tanggal_bayar: todayMy, bukti_bayar: pProofGrow }, { 'X-Shop-Token': tokMY02 });
+      await reqJson(env, 'POST', '/api/payment/submit-proof', { type: 'addon', reqId: growId, kode_warung: 'MY59', jumlah_dibayar: 15, tanggal_bayar: todayMy, bukti_bayar: pProofGrow }, { 'X-Shop-Token': tokMY59 });
       aiReceipt = { nominal: 15, mata_uang: 'RM', tanggal: todayMy, penerima: 'HAFIS MUHAMMAD', nomor_rujukan: 'REF-REV-GROW', pengirim: 'X', status_transaksi: 'berjaya', yakin: true };
       await evaluasiResitOtomatis(env, { type: 'addon', reqId: growId, dataUrlGambar: pProofGrow });
-      const setGrowOn = sqlite.prepare('SELECT value FROM settings WHERE "key" = ?').get('addons_MY02');
+      const setGrowOn = sqlite.prepare('SELECT value FROM settings WHERE "key" = ?').get('addons_MY59');
       assert.equal(JSON.parse(setGrowOn.value).grow, true);
       await reqJson(env, 'POST', '/api/admin/payment/revoke', { type: 'addon', reqId: growId, alasan: 'Bukti tidak valid' }, adminHdr);
-      const setGrowOff = sqlite.prepare('SELECT value FROM settings WHERE "key" = ?').get('addons_MY02');
+      const setGrowOff = sqlite.prepare('SELECT value FROM settings WHERE "key" = ?').get('addons_MY59');
       assert.equal(JSON.parse(setGrowOff.value).grow, false);
 
       // E. Cabang setup -> kembali status='setup', aktif=0, sampai_tanggal=''
@@ -783,16 +786,16 @@ async function run() {
       aiReceipt = { nominal: 59, mata_uang: 'RM', tanggal: todayMy, penerima: 'HAFIS MUHAMMAD', nomor_rujukan: 'REF-BA02-UP', pengirim: 'A', status_transaksi: 'berjaya', yakin: true };
       const evUp = await evaluasiResitOtomatis(env, { type: 'perpanjang', reqId: upId, dataUrlGambar: pProofBa02 });
       assert.equal(evUp.keputusan, 'lulus_otomatis');
-      assert.equal((await getLicenseRow(sqlite, 'BA02')).max_kasir, 2);
+      assert.equal((await getLicenseRow(sqlite, 'BA02')).max_kasir, 1);
 
-      // Beli addon kasir (+1 -> 3) & katalog sesudah naik tier ke RM 59
+      // Beli addon kasir (+1 -> 2) & katalog sesudah naik tier ke RM 59
       const rKas = await reqJson(env, 'POST', '/api/addon/request', { kode_warung: 'BA02', jenis_addon: 'kasir' }, { 'X-Shop-Token': tokBA02 });
       await reqJson(env, 'POST', '/api/payment/submit-proof', { type: 'addon', reqId: rKas.data.row.id, kode_warung: 'BA02', jumlah_dibayar: 15, tanggal_bayar: todayMy, bukti_bayar: VALID_TINY_PNG }, { 'X-Shop-Token': tokBA02 });
       assert.equal((await reqJson(env, 'POST', '/api/admin/addon/approve', { rowId: rKas.data.row.id }, adminHdr)).status, 200);
       const rKat = await reqJson(env, 'POST', '/api/addon/request', { kode_warung: 'BA02', jenis_addon: 'katalog' }, { 'X-Shop-Token': tokBA02 });
       await reqJson(env, 'POST', '/api/payment/submit-proof', { type: 'addon', reqId: rKat.data.row.id, kode_warung: 'BA02', jumlah_dibayar: 25, tanggal_bayar: todayMy, bukti_bayar: VALID_TINY_PNG }, { 'X-Shop-Token': tokBA02 });
       assert.equal((await reqJson(env, 'POST', '/api/admin/addon/approve', { rowId: rKat.data.row.id }, adminHdr)).status, 200);
-      assert.equal((await getLicenseRow(sqlite, 'BA02')).max_kasir, 3);
+      assert.equal((await getLicenseRow(sqlite, 'BA02')).max_kasir, 2);
       assert.equal((await getLicenseRow(sqlite, 'BA02')).katalog, 1);
 
       // Matikan naik tier -> tier kembali RM 29, max_kasir = 2 (1 bawaan + 1 addon), max_meja = 15, katalog terpisah tetap 1

@@ -217,7 +217,7 @@ async function main() {
     const negInfo = await tokoMod.getShopNegara(env, kode);
     assert.strictEqual(negInfo.negara, 'ID');
     assert.strictEqual(negInfo.inferred, false);
-    assert.strictEqual(negInfo.inferred_from, 'setting');
+    assert.strictEqual(negInfo.inferred_from, 'license');
     assert.strictEqual(await tokoMod.getShopCurrency(env, kode), 'IDR');
     assert.strictEqual(await tokoMod.getShopTimezone(env, kode), 'Asia/Jakarta');
 

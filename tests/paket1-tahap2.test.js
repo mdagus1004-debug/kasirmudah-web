@@ -349,6 +349,7 @@ async function runTests() {
         mode: 'sandbox',
         aktif: true,
         api_key: MIDTRANS_SERVER_KEY,
+        webhook_secret: MIDTRANS_SERVER_KEY,
         extra: { acquirer: 'gopay' },
       },
     });

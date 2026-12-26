@@ -290,7 +290,7 @@ test('4F4.5 — Harga admin pada warung ID selalu sama dengan harga MY * 3000 (h
   idEnv.elements.set('rm99Notice', rm99Notice);
   idEnv.elements.set('tierInfoBox', tierInfoBox);
   idEnv.ctx.TT = (k, fb) => (idEnv.ctx.KAMUS_KASIRMUDAH.id && idEnv.ctx.KAMUS_KASIRMUDAH.id[k]) || fb || k;
-  vm.runInNewContext(`${tmbLblFn}\n${tmbFn}\nvar TIER_AKTIF='RM 99', PERIODE_AKTIF='bulanan', KATALOG_AKTIF_LOKAL=true, GROW_AKTIF_LOKAL=true;\nterapkanAturanTierTambahan('RM 99', 'bulanan', { katalog_aktif: true, grow_aktif: true });`, idEnv.ctx);
+  vm.runInNewContext(`${tmbLblFn}\n${tmbFn}\nvar TIER_AKTIF='RM 99', PERIODE_AKTIF='bulanan', NEGARA_LISENSI='ID', KATALOG_AKTIF_LOKAL=true, GROW_AKTIF_LOKAL=true;\nterapkanAturanTierTambahan('RM 99', 'bulanan', { katalog_aktif: true, grow_aktif: true });`, idEnv.ctx);
   assert.ok(rm99Notice.textContent.includes('Rp297.000'), `rm99Notice ID harus memuat Rp297.000, dapat "${rm99Notice.textContent}"`);
   assert.ok(!rm99Notice.textContent.includes('RM 99'), 'rm99Notice ID tidak boleh memuat RM 99');
   assert.ok(katNotice.textContent.includes('Rp177.000'), `katalogNotice ID harus memuat Rp177.000, dapat "${katNotice.textContent}"`);
