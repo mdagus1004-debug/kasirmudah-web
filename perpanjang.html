@@ -118,6 +118,17 @@
 <p class="muted" style="text-align:center;margin-top:10px;font-size:12px" data-i18n-html="prp_cek_note">Setelah status menjadi <b>Aktif</b>, tekan Cek Status untuk masuk kembali.</p>
 <a href="bos.html" class="back-dash-link" data-i18n="byr_kembali_dash">&larr; Kembali ke Dashboard</a>
 </div></div></div></div>
+<div id="modalPengingatGantiPaket" class="modal modal-sheet no-print" onclick="if(event.target===this)tutupPengingatGantiPaket(false)">
+  <div class="modal-box modal-box-sm" style="text-align:left">
+    <h3 id="modalPengingatJudul" style="margin:0 0 8px">Konfirmasi Perubahan Paket</h3>
+    <div id="modalPengingatRingkas" style="font-size:13px;font-weight:700;color:var(--ink);padding:9px 11px;border-radius:10px;background:#f8fafc;border:1px solid var(--line);margin-bottom:10px"></div>
+    <div id="modalPengingatIsi" style="font-size:13px;line-height:1.5;color:var(--ink)"></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-top:16px">
+      <button type="button" id="btnPengingatBatal" class="btn-ghost" onclick="tutupPengingatGantiPaket(false)">Batal, Kembali</button>
+      <button type="button" id="btnPengingatLanjut" class="btn-primary" onclick="tutupPengingatGantiPaket(true)">Ya, Lanjut Ganti Paket</button>
+    </div>
+  </div>
+</div>
 <script src="license.js?v=10.2"></script>
 <script src="bahasa-core.js?v=13.6"></script>
 <script src="update.js?v=1"></script>
@@ -181,6 +192,18 @@ async function ajukan(paket, hari, tier, periode){
     setMsg(TT('byr_pending_ada_a', 'Anda masih punya pesanan Menunggu Bayaran (') + (existingPending.nomor_pesanan || '-') + ', ' + pNom + TT('byr_pending_ada_b', '). Selesaikan pembayaran dan upload bukti di bawah — jangan transfer dua kali.'), true);
     return;
   }
+  var lisAktif = _currentLisensiPerpanjang;
+  if(!lisAktif && typeof window.cekLisensi === 'function'){
+    try{
+      lisAktif = await window.cekLisensi(kode);
+      if(lisAktif) _currentLisensiPerpanjang = lisAktif;
+    }catch(_){}
+  }
+  var infoPengingat = bangunIsiPengingatGantiPaket(lisAktif, tier, periode, kode);
+  if(infoPengingat){
+    var lanjutGanti = await tampilkanPengingatGantiPaket(infoPengingat);
+    if(!lanjutGanti) return;
+  }
   setMsg(TT('byr_membuat_nomor', 'Membuat nomor pesanan...'), false);
   try{
     var res = await fetchDenganBatasBayar('/api/perpanjang/request', {
@@ -217,6 +240,225 @@ async function ajukan(paket, hari, tier, periode){
 
 var _isModeCabang = false;
 var _defaultPlanState = null;
+var _currentLisensiPerpanjang = null;
+var _pengingatResolver = null;
+
+function parseAddonExpiresMapClient(raw){
+  if(!raw) return {};
+  try{
+    var parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    if(!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    var out = {};
+    var keys = Object.keys(parsed);
+    for(var i = 0; i < keys.length; i++){
+      var k = String(keys[i] || '').trim().toLowerCase();
+      var v = String(parsed[keys[i]] || '').trim();
+      if(k && /^\d{4}-\d{2}-\d{2}$/.test(v)) out[k] = v;
+    }
+    return out;
+  }catch(_){
+    return {};
+  }
+}
+
+function tierRankPerpanjang(tier){
+  var t = String(tier || '').trim().toUpperCase();
+  if(t === 'TRIAL') return 0;
+  if(t === 'RM 29') return 1;
+  if(t === 'RM 59') return 2;
+  if(t === 'RM 99') return 3;
+  return 1;
+}
+
+function namaTierPendekPerpanjang(tier){
+  var t = String(tier || '').trim().toUpperCase();
+  if(t === 'TRIAL') return 'TRIAL';
+  if(t === 'RM 29') return 'Starter';
+  if(t === 'RM 59') return 'Business';
+  if(t === 'RM 99') return 'Pro';
+  return t || '-';
+}
+
+function labelPaketRingkasPerpanjang(tier){
+  var t = String(tier || '').trim().toUpperCase();
+  if(t === 'TRIAL') return 'TRIAL';
+  if(CURRENCY === 'IDR'){
+    if(t === 'RM 29') return 'Starter ' + formatHargaDisplay(29, 'IDR');
+    if(t === 'RM 59') return 'Business ' + formatHargaDisplay(59, 'IDR');
+    if(t === 'RM 99') return 'Pro ' + formatHargaDisplay(99, 'IDR');
+  }
+  return namaTierPendekPerpanjang(t) + ' ' + t;
+}
+
+function labelAddonPengingat(key){
+  var map = {
+    layar_status: 'Layar Status Pesanan',
+    kiosk: 'Kiosk',
+    grow: 'Grow',
+    katalog: 'Katalog',
+    laporan: 'Laporan Lanjutan',
+    myinvois: 'MyInvois',
+    efaktur: 'e-Faktur',
+    pelayan: 'Tambah Pelayan',
+    kasir: 'Tambah Kasir',
+    dapur: 'Tambah Dapur',
+    meja: 'Tambah Meja',
+    menu: 'Tambah Menu'
+  };
+  return map[key] || key;
+}
+
+function hitungDaftarAddonAktifUntukPengingat(lis, kode){
+  if(!lis || typeof lis !== 'object') return [];
+  var todayStr = (typeof window.tanggalLisensiHariIni === 'function')
+    ? String(window.tanggalLisensiHariIni(kode)).slice(0, 10)
+    : new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kuala_Lumpur' });
+  var expMap = parseAddonExpiresMapClient(lis.addon_expires_json);
+  var urutan = ['layar_status', 'kiosk', 'grow', 'katalog', 'laporan', 'myinvois', 'efaktur', 'pelayan', 'kasir', 'dapur', 'meja', 'menu'];
+  var out = [];
+  for(var i = 0; i < urutan.length; i++){
+    var k = urutan[i];
+    var exp = expMap[k];
+    if(!exp || exp < todayStr) continue;
+    if(k === 'layar_status' && lis.layar_status_aktif === false) continue;
+    if(k === 'kiosk' && lis.kiosk_aktif === false) continue;
+    if(k === 'grow' && lis.grow_aktif === false) continue;
+    if(k === 'katalog' && lis.katalog_aktif === false) continue;
+    out.push({
+      key: k,
+      label: labelAddonPengingat(k),
+      exp: exp,
+      sisaHari: hitungSisaHari(exp)
+    });
+  }
+  return out;
+}
+
+function bangunIsiPengingatGantiPaket(lis, tierTujuan, periodeTujuan, kode){
+  if(!lis || typeof lis !== 'object') return null;
+  var addonsAktif = hitungDaftarAddonAktifUntukPengingat(lis, kode);
+  if(!addonsAktif.length) return null;
+
+  var curTier = window.normalizeTierWarung ? window.normalizeTierWarung(lis.tier, kode) : String(lis.tier || 'RM 29').trim().toUpperCase();
+  var nextTier = window.normalizeTierWarung ? window.normalizeTierWarung(tierTujuan, kode) : String(tierTujuan || 'RM 29').trim().toUpperCase();
+  var curRank = tierRankPerpanjang(curTier);
+  var nextRank = tierRankPerpanjang(nextTier);
+  var nextNama = namaTierPendekPerpanjang(nextTier);
+  var ringkas = 'Paket sekarang: ' + labelPaketRingkasPerpanjang(curTier) + ' -> Paket tujuan: ' + labelPaketRingkasPerpanjang(nextTier);
+
+  var tetapJalan = [];
+  var jadiGratis = [];
+  var akanMati = [];
+  var mode = 'perpanjang';
+  var judul = 'Pengingat Perpanjang Paket';
+  var pesanRingan = '';
+
+  if(nextTier === curTier){
+    mode = 'perpanjang';
+    judul = 'Pengingat Perpanjang Paket';
+    pesanRingan = 'Perpanjang di tier yang sama, Add-on kamu tetap jalan.';
+    for(var s = 0; s < addonsAktif.length; s++){
+      var itS = addonsAktif[s];
+      tetapJalan.push(itS.key === 'layar_status'
+        ? (itS.label + ' masih aktif ' + itS.sisaHari + ' hari. Layar tetap jalan di semua paket.')
+        : (itS.label + ' masih aktif ' + itS.sisaHari + ' hari. Add-on tetap jalan.'));
+    }
+  } else if(nextRank > curRank){
+    mode = 'naik';
+    judul = 'Pengingat Naik Paket';
+    for(var u = 0; u < addonsAktif.length; u++){
+      var itU = addonsAktif[u];
+      if(itU.key === 'layar_status'){
+        tetapJalan.push('Layar Status Pesanan masih aktif ' + itU.sisaHari + ' hari. Layar tetap jalan di semua paket.');
+      } else if((itU.key === 'grow' || itU.key === 'katalog') && nextTier === 'RM 99'){
+        jadiGratis.push(itU.label + ' kamu masih aktif ' + itU.sisaHari + ' hari. Di paket ' + nextNama + ', ' + itU.label + ' sudah termasuk gratis. Sisa Add-on ' + itU.label + ' tidak dapat dikembalikan. Lanjut naik ke ' + nextNama + '?');
+      } else if((itU.key === 'laporan' || itU.key === 'myinvois' || itU.key === 'efaktur') && (nextTier === 'RM 59' || nextTier === 'RM 99')){
+        jadiGratis.push(itU.label + ' kamu masih aktif ' + itU.sisaHari + ' hari. Di paket ' + nextNama + ', ' + itU.label + ' sudah termasuk gratis. Sisa Add-on ' + itU.label + ' tidak dapat dikembalikan. Lanjut naik ke ' + nextNama + '?');
+      } else {
+        tetapJalan.push(itU.label + ' masih aktif ' + itU.sisaHari + ' hari. Add-on tetap jalan.');
+      }
+    }
+  } else {
+    mode = 'turun';
+    judul = 'Pengingat Turun Paket';
+    for(var d = 0; d < addonsAktif.length; d++){
+      var itD = addonsAktif[d];
+      if(itD.key === 'layar_status'){
+        tetapJalan.push('Layar Status Pesanan masih aktif ' + itD.sisaHari + ' hari. Layar tetap jalan di semua paket.');
+      } else if(itD.key === 'kiosk' && nextTier !== 'RM 99'){
+        akanMati.push('Kiosk kamu masih aktif ' + itD.sisaHari + ' hari. Di paket ' + nextNama + ', Kiosk tidak boleh dipakai. Kalau turun sekarang, Kiosk akan mati dan sisa hari tidak dapat dikembalikan. Lanjut turun ke ' + nextNama + '?');
+      } else if((itD.key === 'grow' || itD.key === 'katalog') && nextTier === 'RM 29'){
+        akanMati.push(itD.label + ' kamu masih aktif ' + itD.sisaHari + ' hari. Di paket ' + nextNama + ', ' + itD.label + ' tidak boleh dipakai. Kalau turun sekarang, ' + itD.label + ' akan mati dan sisa hari tidak dapat dikembalikan. Lanjut turun ke ' + nextNama + '?');
+      } else {
+        tetapJalan.push(itD.label + ' masih aktif ' + itD.sisaHari + ' hari. Add-on tetap jalan.');
+      }
+    }
+  }
+
+  return {
+    mode: mode,
+    judul: judul,
+    ringkas: ringkas,
+    pesanRingan: pesanRingan,
+    tetapJalan: tetapJalan,
+    jadiGratis: jadiGratis,
+    akanMati: akanMati
+  };
+}
+
+function tampilkanPengingatGantiPaket(info){
+  var modal = document.getElementById('modalPengingatGantiPaket');
+  var judulEl = document.getElementById('modalPengingatJudul');
+  var ringkasEl = document.getElementById('modalPengingatRingkas');
+  var isiEl = document.getElementById('modalPengingatIsi');
+  if(!modal || !isiEl) return Promise.resolve(true);
+  if(judulEl) judulEl.textContent = info.judul || 'Konfirmasi Perubahan Paket';
+  if(ringkasEl) ringkasEl.textContent = info.ringkas || '';
+
+  var bagian = [];
+  if(info.pesanRingan){
+    bagian.push('<p style="margin:0 0 10px;color:var(--ink)">' + esc(info.pesanRingan) + '</p>');
+  }
+  function buatBlok(kodeGroup, judulGroup, warnaBg, warnaBatas, warnaJudul, list){
+    if(!list || !list.length) return;
+    bagian.push(
+      '<div data-group="' + esc(kodeGroup) + '" style="margin-top:8px;padding:10px 12px;border-radius:10px;background:' + warnaBg + ';border:1px solid ' + warnaBatas + '">' +
+        '<div style="font-size:11.5px;font-weight:800;letter-spacing:.03em;color:' + warnaJudul + ';margin-bottom:4px">' + esc(judulGroup) + '</div>' +
+        '<ul style="margin:0;padding-left:18px">' +
+          list.map(function(txt){ return '<li style="margin:3px 0">' + esc(txt) + '</li>'; }).join('') +
+        '</ul>' +
+      '</div>'
+    );
+  }
+  buatBlok('AKAN_MATI', 'AKAN MATI', '#fef2f2', '#fecaca', '#991b1b', info.akanMati);
+  buatBlok('JADI_GRATIS', 'JADI GRATIS', '#fefce8', '#fde68a', '#92400e', info.jadiGratis);
+  buatBlok('TETAP_JALAN', 'TETAP JALAN', '#f0fdf4', '#bbf7d0', '#166534', info.tetapJalan);
+
+  isiEl.innerHTML = bagian.join('');
+  modal.classList.add('open');
+  return new Promise(function(resolve){
+    _pengingatResolver = resolve;
+  });
+}
+
+function tutupPengingatGantiPaket(lanjut){
+  var modal = document.getElementById('modalPengingatGantiPaket');
+  if(modal) modal.classList.remove('open');
+  if(typeof _pengingatResolver === 'function'){
+    var fn = _pengingatResolver;
+    _pengingatResolver = null;
+    fn(Boolean(lanjut));
+  }
+}
+
+if(typeof document !== 'undefined' && typeof document.addEventListener === 'function'){
+  document.addEventListener('keydown', function(ev){
+    if(ev && ev.key === 'Escape'){
+      var modal = document.getElementById('modalPengingatGantiPaket');
+      if(modal && modal.classList && modal.classList.contains('open')) tutupPengingatGantiPaket(false);
+    }
+  });
+}
 function formatPaketDisplayCabang(paket, isCabang){
   var s = String(paket || '');
   if(typeof window.formatPaketLabelAdmin === 'function' && CURRENCY){
@@ -300,9 +542,9 @@ function terapkanModeTampilanCabang(isCabang, lis){
   tSubEl.style.display = 'none';
   tSubEl.textContent = '';
 
-  var nmStarter = TT('cabang_paket_starter', 'Paket Starter');
-  var nmPro = TT('cabang_paket_pro', 'Paket Pro');
-  var nmAtas = TT('cabang_paket_atas', 'Paket Atas');
+  var nmStarter = TT('prp_paket_starter', 'Paket Starter');
+  var nmBusiness = TT('prp_paket_business', 'Paket Business');
+  var nmPro = TT('prp_paket_pro', 'Paket Pro');
   var lblBln = TT('cabang_bayar_bulan', 'bulan');
   var lblThn = TT('cabang_bayar_tahun', 'tahun');
 
@@ -312,14 +554,14 @@ function terapkanModeTampilanCabang(isCabang, lis){
 
   document.getElementById('planListBulanan').innerHTML = renderTombolCabang([
     { nama: nmStarter, rm: 29, idr: 87000, hari: 30, tier: 'RM 29', periode: 'bulanan', paket: 'Cabang RM 29 (Bulanan)', fitur: ftStarter },
-    { nama: nmPro, rm: 59, idr: 177000, hari: 30, tier: 'RM 59', periode: 'bulanan', paket: 'Cabang RM 59 (Bulanan)', fitur: ftBusiness },
-    { nama: nmAtas, rm: 99, idr: 297000, hari: 30, tier: 'RM 99', periode: 'bulanan', paket: 'Cabang RM 99 (Bulanan)', fitur: ftPro },
+    { nama: nmBusiness, rm: 59, idr: 177000, hari: 30, tier: 'RM 59', periode: 'bulanan', paket: 'Cabang RM 59 (Bulanan)', fitur: ftBusiness },
+    { nama: nmPro, rm: 99, idr: 297000, hari: 30, tier: 'RM 99', periode: 'bulanan', paket: 'Cabang RM 99 (Bulanan)', fitur: ftPro },
   ], lblBln);
 
   document.getElementById('planListTahunan').innerHTML = renderTombolCabang([
     { nama: nmStarter, rm: 290, idr: 870000, hari: 365, tier: 'RM 29', periode: 'tahunan', paket: 'Cabang RM 29 (Tahunan)', fitur: ftStarter },
-    { nama: nmPro, rm: 590, idr: 1770000, hari: 365, tier: 'RM 59', periode: 'tahunan', paket: 'Cabang RM 59 (Tahunan)', fitur: ftBusiness },
-    { nama: nmAtas, rm: 990, idr: 2970000, hari: 365, tier: 'RM 99', periode: 'tahunan', paket: 'Cabang RM 99 (Tahunan)', fitur: ftPro },
+    { nama: nmBusiness, rm: 590, idr: 1770000, hari: 365, tier: 'RM 59', periode: 'tahunan', paket: 'Cabang RM 59 (Tahunan)', fitur: ftBusiness },
+    { nama: nmPro, rm: 990, idr: 2970000, hari: 365, tier: 'RM 99', periode: 'tahunan', paket: 'Cabang RM 99 (Tahunan)', fitur: ftPro },
   ], lblThn);
   if(typeof terapkanStatusKoneksiBayar === 'function') terapkanStatusKoneksiBayar();
 }
@@ -327,6 +569,7 @@ function terapkanModeTampilanCabang(isCabang, lis){
 async function muatInfoTokoDanModeCabang(k){
   var el = document.getElementById('tierAktifInfo');
   if(!k || typeof window.cekLisensi !== 'function'){
+    _currentLisensiPerpanjang = null;
     terapkanModeTampilanCabang(false, null);
     if(el) el.textContent = '';
     return;
@@ -334,10 +577,12 @@ async function muatInfoTokoDanModeCabang(k){
   try{
     var lis = await window.cekLisensi(k);
     if(!lis){
+      _currentLisensiPerpanjang = null;
       terapkanModeTampilanCabang(false, null);
       if(el) el.textContent = '';
       return;
     }
+    _currentLisensiPerpanjang = lis;
     var isCabang = deteksiModeCabangDariLisensi(lis);
     var isSetup = String(lis.status || '').trim().toLowerCase() === 'setup';
     terapkanModeTampilanCabang(isCabang, lis);
@@ -363,6 +608,7 @@ async function muatInfoTokoDanModeCabang(k){
       }
     }
   }catch(_){
+    _currentLisensiPerpanjang = null;
     terapkanModeTampilanCabang(false, null);
   }
 }
