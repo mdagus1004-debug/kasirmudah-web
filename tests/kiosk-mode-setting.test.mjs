@@ -155,12 +155,12 @@ async function loginBos(env, kode, pin = '1234') {
   return res.data.token;
 }
 
-test('kiosk_config: bos saves mode, kiosk reads publicly, invalid normalizes to self_service', async () => {
+test('kiosk_config: bos saves mode, kiosk reads publicly, invalid normalizes to pelayan', async () => {
   const { env } = createEnv();
   await seedShop(env, 'TOKOKS');
   const bosTok = await loginBos(env, 'TOKOKS');
 
-  // Default unset -> null (client treats as self_service)
+  // Default unset -> null (client treats as pelayan)
   const rGet0 = await apiPost(env, '/api/setting/get', {
     kode_warung: 'TOKOKS', source: 'kiosk', meja: 'Kiosk1', keyPrefix: 'kiosk_config',
   });
@@ -188,12 +188,12 @@ test('kiosk_config: bos saves mode, kiosk reads publicly, invalid normalizes to 
   assert.equal(rGet1.status, 200);
   assert.equal(rGet1.data.data.kiosk_mode, 'pelayan');
 
-  // Invalid mode normalizes to self_service
+  // Invalid mode normalizes to pelayan (default aturan Tahap 2)
   const rSetBad = await apiPost(env, '/api/setting/set', {
     kode_warung: 'TOKOKS', keyPrefix: 'kiosk_config', data: { kiosk_mode: 'ngasal' },
   }, bosTok);
   assert.equal(rSetBad.status, 200);
-  assert.equal(JSON.parse(rSetBad.data.row.value).kiosk_mode, 'self_service');
+  assert.equal(JSON.parse(rSetBad.data.row.value).kiosk_mode, 'pelayan');
 });
 
 test('kiosk create-batch + meja/list occupied respects self_service vs pelayan mode without creating fake tables', async () => {
@@ -204,7 +204,19 @@ test('kiosk create-batch + meja/list occupied respects self_service vs pelayan m
   await seedMeja(env, 'TOKOMD', 'mj5', 'Meja 5');
   const bosTok = await loginBos(env, 'TOKOMD');
 
-  // Mode default (self_service): dine-in order stores meja = Kiosk1 and meta.slot = Kiosk1
+  // Mode default baru (pelayan): dine-in order without meja_antar must be rejected 400
+  const rDefaultNoMeja = await apiPost(env, '/api/order/create-batch', {
+    kode_warung: 'TOKOMD', source: 'kiosk', meja: 'Kiosk1', tip: 'dine', rowId: 'kmdefno001',
+    items: [{ menu_id: 'm1', qty: 1 }],
+  });
+  assert.equal(rDefaultNoMeja.status, 400);
+
+  // Switch bos setting to self_service explicitly to verify self_service dine-in stores meja = Kiosk1
+  const rModeSelf = await apiPost(env, '/api/setting/set', {
+    kode_warung: 'TOKOMD', keyPrefix: 'kiosk_config', data: { kiosk_mode: 'self_service' },
+  }, bosTok);
+  assert.equal(rModeSelf.status, 200);
+
   const rSelf = await apiPost(env, '/api/order/create-batch', {
     kode_warung: 'TOKOMD', source: 'kiosk', meja: 'Kiosk1', tip: 'dine', rowId: 'kmself0001',
     items: [{ menu_id: 'm1', qty: 1 }],
@@ -218,7 +230,7 @@ test('kiosk create-batch + meja/list occupied respects self_service vs pelayan m
   assert.equal(selfMeta.src, 'kiosk');
   assert.equal(selfMeta.slot, 'Kiosk1');
 
-  // Switch bos setting to pelayan
+  // Switch bos setting back to pelayan
   const rMode = await apiPost(env, '/api/setting/set', {
     kode_warung: 'TOKOMD', keyPrefix: 'kiosk_config', data: { kiosk_mode: 'pelayan' },
   }, bosTok);

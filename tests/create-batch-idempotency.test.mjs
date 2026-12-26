@@ -144,6 +144,13 @@ async function seedMenu(env, kode, id, nama, harga, stok = 50, caraStok = 'porsi
   ).bind(id, kode, nama, harga, 'Makanan', stok, caraStok, 0, now, now).run();
 }
 
+async function seedMeja(env, kode, id, nama) {
+  const now = new Date().toISOString();
+  await env.DB.prepare(
+    'INSERT INTO mejas (id, kedai, nama, created_at, updated_at) VALUES (?, ?, ?, ?, ?)'
+  ).bind(id, kode, nama, now, now).run();
+}
+
 async function postBatch(env, body) {
   const req = new Request('http://localhost/api/order/create-batch', {
     method: 'POST',
@@ -160,10 +167,24 @@ test('create-batch idempotency: sequential top-level rowId deduplicates and retu
   await seedShop(env, 'TOKOA');
   await seedMenu(env, 'TOKOA', 'm1', 'Nasi Lemak', 12, 50);
   await seedMenu(env, 'TOKOA', 'm2', 'Teh Tarik', 4, 50);
+  await seedMeja(env, 'TOKOA', 'mj_a1', 'Meja 1');
+  await seedMeja(env, 'TOKOA', 'mj_a2', 'Meja 2');
+
+  // Default Tahap 2 mode is pelayan: dine-in without meja_antar must be rejected 400
+  const rNoMeja = await postBatch(env, {
+    kode: 'TOKOA',
+    meja: 'Kiosk1',
+    source: 'kiosk',
+    tip: 'dine',
+    rowId: 'kmbtestnomj0001',
+    items: [{ menu_id: 'm1', qty: 1 }],
+  });
+  assert.equal(rNoMeja.status, 400);
 
   const payload = {
     kode: 'TOKOA',
     meja: 'Kiosk1',
+    meja_antar: 'Meja 1',
     source: 'kiosk',
     tip: 'dine',
     rowId: 'kmbtestseq00001',
@@ -192,8 +213,8 @@ test('create-batch idempotency: sequential top-level rowId deduplicates and retu
   const count = sqlite.prepare('SELECT COUNT(*) AS cnt FROM orders WHERE kedai = ?').get('TOKOA').cnt;
   assert.equal(count, 2, 'must still have exactly 2 order rows (1 batch), not 4');
 
-  // New rowId creates a brand-new batch
-  const r3 = await postBatch(env, { ...payload, rowId: 'kmbtestseq00002' });
+  // New rowId creates a brand-new batch (pakai Meja 2 yang belum terisi di mode pelayan)
+  const r3 = await postBatch(env, { ...payload, meja_antar: 'Meja 2', rowId: 'kmbtestseq00002' });
   assert.equal(r3.status, 200);
   assert.equal(r3.data.ok, true);
   assert.ok(!r3.data.duplicateIgnored);
@@ -224,16 +245,29 @@ test('create-batch idempotency: falls back to items[0].rowId and allows missing 
   assert.equal(r2.data.grup, r1.data.grup);
   assert.equal(sqlite.prepare('SELECT COUNT(*) AS cnt FROM orders WHERE kedai = ?').get('TOKOB').cnt, 1);
 
-  // No rowId at all -> creates fresh orders without error
-  const noRowPayload = {
+  // Unset shop (default pelayan): dine-in without meja_antar -> 400
+  const noMejaRes = await postBatch(env, {
     kode: 'TOKOB',
     meja: 'Kiosk1',
     source: 'kiosk',
     tip: 'dine',
     items: [{ menu_id: 'm1', qty: 1 }],
+  });
+  assert.equal(noMejaRes.status, 400);
+
+  // No rowId at all (with valid unoccupied meja_antar) -> creates fresh orders without error
+  await seedMeja(env, 'TOKOB', 'mj_b1', 'Meja 1');
+  await seedMeja(env, 'TOKOB', 'mj_b2', 'Meja 2');
+  const noRowPayload = {
+    kode: 'TOKOB',
+    meja: 'Kiosk1',
+    meja_antar: 'Meja 1',
+    source: 'kiosk',
+    tip: 'dine',
+    items: [{ menu_id: 'm1', qty: 1 }],
   };
   const n1 = await postBatch(env, noRowPayload);
-  const n2 = await postBatch(env, noRowPayload);
+  const n2 = await postBatch(env, { ...noRowPayload, meja_antar: 'Meja 2' });
   assert.equal(n1.status, 200);
   assert.equal(n2.status, 200);
   assert.ok(!n1.data.duplicateIgnored);
@@ -248,11 +282,24 @@ test('create-batch idempotency: scoped per kode_warung (no cross-shop collision)
   await seedShop(env, 'SHOPB');
   await seedMenu(env, 'SHOPA', 'ma1', 'Ayam Bakar', 15, 50);
   await seedMenu(env, 'SHOPB', 'mb1', 'Ikan Bakar', 18, 50);
+  await seedMeja(env, 'SHOPA', 'mja1', 'Meja 1');
+  await seedMeja(env, 'SHOPB', 'mjb1', 'Meja 1');
 
   const sharedRowId = 'kmbsharedid12345';
+  const rNoMejaA = await postBatch(env, {
+    kode: 'SHOPA',
+    meja: 'Kiosk1',
+    source: 'kiosk',
+    tip: 'dine',
+    rowId: 'kmbnomjshopa001',
+    items: [{ menu_id: 'ma1', qty: 1 }],
+  });
+  assert.equal(rNoMejaA.status, 400);
+
   const rA = await postBatch(env, {
     kode: 'SHOPA',
     meja: 'Kiosk1',
+    meja_antar: 'Meja 1',
     source: 'kiosk',
     tip: 'dine',
     rowId: sharedRowId,
@@ -261,6 +308,7 @@ test('create-batch idempotency: scoped per kode_warung (no cross-shop collision)
   const rB = await postBatch(env, {
     kode: 'SHOPB',
     meja: 'Kiosk1',
+    meja_antar: 'Meja 1',
     source: 'kiosk',
     tip: 'dine',
     rowId: sharedRowId,
@@ -324,10 +372,22 @@ test('create-batch idempotency: retry returns duplicateIgnored even after stock 
   const { env, sqlite } = createEnv();
   await seedShop(env, 'STOK0');
   await seedMenu(env, 'STOK0', 'ms1', 'Roti Canai', 5, 1, 'porsi');
+  await seedMeja(env, 'STOK0', 'mj_s1', 'Meja 1');
+
+  const rNoMeja = await postBatch(env, {
+    kode: 'STOK0',
+    meja: 'Kiosk1',
+    source: 'kiosk',
+    tip: 'dine',
+    rowId: 'kmbstoknomj0001',
+    items: [{ menu_id: 'ms1', qty: 1 }],
+  });
+  assert.equal(rNoMeja.status, 400);
 
   const payload = {
     kode: 'STOK0',
     meja: 'Kiosk1',
+    meja_antar: 'Meja 1',
     source: 'kiosk',
     tip: 'dine',
     rowId: 'kmbstoknol00001',
@@ -470,10 +530,15 @@ test('kiosk.html: sends RAM-only rowId, reuses it on retry with Kirim Ulang labe
   // Verify no localStorage/sessionStorage used at all
   assert.equal(storageHits.length, 0, 'kiosk.html must keep batch rowId strictly in RAM');
 
-  // Helper to select dine-in and add item
+  // Default mode pelayan: memilih dine-in tanpa pilih meja dulu -> tombol Tambah belum tampil
+  const findTambah = () => createdButtons.find((el) => typeof el.onclick === 'function' && String(el.textContent).includes('Tambah'));
   sandbox.pilihTipe('dine');
+  assert.equal(findTambah(), undefined, 'mode pelayan tanpa pilih meja belum boleh tampilkan tombol Tambah');
+
+  // Lanjut uji rowId RAM-only dengan mode takeaway (tidak butuh pilih meja)
+  sandbox.pilihTipe('takeaway');
   const addItem = () => {
-    const btnAdd = createdButtons.find((el) => typeof el.onclick === 'function' && String(el.textContent).includes('Tambah'));
+    const btnAdd = findTambah();
     assert.ok(btnAdd, 'should find Tambah button');
     btnAdd.onclick();
   };
@@ -516,7 +581,7 @@ test('kiosk.html: sends RAM-only rowId, reuses it on retry with Kirim Ulang labe
   await sandbox.kirimPesananBatch();
   const failedBeforeReset = batchCalls[5].rowId;
   sandbox.resetUntukPelangganBaru();
-  sandbox.pilihTipe('dine');
+  sandbox.pilihTipe('takeaway');
   addItem();
   nextBatchImpl = async () => ({ ok: true, orderIds: ['o4'], grup: 'G4', cara_a_aktif: false });
   await sandbox.kirimPesananBatch();
