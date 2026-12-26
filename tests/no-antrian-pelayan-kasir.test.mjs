@@ -315,7 +315,7 @@ test('UI & cache: pelayan.js, kasir.js, dapur.js read/render no_antrian and ?v= 
   assert.ok(swJs.includes("const CACHE = 'kasirmudah-v71';"));
   assert.ok(swJs.includes("'kasir.js?v=13.4'"));
   assert.ok(swJs.includes("'pelayan.js?v=13.3'"));
-  assert.ok(swJs.includes("'dapur.js?v=13.3'"));
+  assert.ok(swJs.includes("'dapur.js?v=13.4'"));
   assert.ok(kasirHtml.includes("'kasir.js?v=13.4'"));
   assert.ok(pelayanHtml.includes("'pelayan.js?v=13.3'"));
 });

@@ -466,6 +466,67 @@
   }
   .kiosk-toast.is-error { background: var(--danger); }
   .kiosk-toast.is-success { background: var(--success); }
+  .kiosk-meja-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 14px;
+    width: 100%;
+    max-width: 960px;
+    margin: 20px auto 0;
+  }
+  .kiosk-meja-btn {
+    min-height: 112px;
+    border-radius: 20px;
+    border: 3px solid transparent;
+    padding: 16px 12px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    font-size: 24px;
+    font-weight: 800;
+    cursor: pointer;
+    transition: transform 0.1s ease;
+  }
+  .kiosk-meja-btn.is-empty {
+    background: #dcfce7;
+    border-color: #16a34a;
+    color: #14532d;
+  }
+  .kiosk-meja-btn.is-empty:active { transform: scale(0.97); }
+  .kiosk-meja-btn.is-full {
+    background: #fee2e2;
+    border-color: #dc2626;
+    color: #991b1b;
+    cursor: not-allowed;
+    opacity: 0.9;
+  }
+  .kiosk-meja-btn.is-selected {
+    box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.35);
+    border-color: var(--primary);
+  }
+  .kiosk-meja-status {
+    font-size: 14px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+  }
+  .kiosk-selection-banner {
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    background: #eff6ff;
+    border: 2px solid #93c5fd;
+    color: #1e3a8a;
+    padding: 12px 16px;
+    border-radius: 14px;
+    margin-bottom: 14px;
+    font-size: 18px;
+    font-weight: 800;
+  }
 </style>
 </head>
 <body>
@@ -513,7 +574,27 @@
   </div>
 </section>
 
-<!-- LANGKAH 2: PILIH MENU -->
+<!-- LANGKAH 2 (KHUSUS MODE ADA PELAYAN + DINE IN): PILIH MEJA -->
+<section id="screenMeja" class="kiosk-screen">
+  <header class="kiosk-brand-bar">
+    <div>
+      <h1 class="kiosk-brand-title" id="mejaShopName">Self Order Kiosk</h1>
+      <div style="font-size:15px;color:var(--muted);font-weight:600" id="mejaSlotText">-</div>
+    </div>
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+      <button type="button" class="kiosk-secondary-btn" id="btnRefreshMeja" onclick="muatUlangMejaKiosk()">Muat Ulang</button>
+      <button type="button" class="kiosk-secondary-btn" onclick="kembaliPilihTipe()">Ubah D / T</button>
+    </div>
+  </header>
+  <div class="kiosk-center-box" style="max-width:1020px;justify-content:flex-start;padding-top:28px">
+    <h2 class="kiosk-start-title">Pilih Meja Kamu</h2>
+    <p class="kiosk-start-sub" style="margin-bottom:10px">Hijau = meja kosong bisa dipilih. Merah = sedang penuh.</p>
+    <div id="mejaStatusMsg" class="kiosk-msg warn" style="width:100%;max-width:720px"></div>
+    <div id="mejaGrid" class="kiosk-meja-grid"></div>
+  </div>
+</section>
+
+<!-- LANGKAH 2 / 3: PILIH MENU -->
 <section id="screenMenu" class="kiosk-screen">
   <header class="kiosk-brand-bar">
     <div>
@@ -526,6 +607,10 @@
     </div>
   </header>
   <main class="kiosk-main">
+    <div id="menuSelectionBanner" class="kiosk-selection-banner">
+      <span id="menuSelectionText">-</span>
+      <button type="button" class="kiosk-secondary-btn" id="btnGantiMeja" style="min-height:42px;padding:8px 16px;font-size:15px" onclick="gantiMejaKiosk()">Ganti Meja</button>
+    </div>
     <div id="menuNotice" class="kiosk-msg warn"></div>
     <div class="kiosk-toolbar">
       <input type="search" id="inputCariMenu" class="kiosk-search" placeholder="Cari makanan atau minuman..." oninput="renderMenuGrid()">
@@ -658,6 +743,10 @@
 
   // Semua state pelanggan HANYA hidup di RAM halaman ini (TIDAK disimpan di localStorage / sessionStorage).
   var tipTerpilih = ''; // 'dine' | 'takeaway'
+  var kioskMode = 'self_service'; // 'self_service' | 'pelayan'
+  var mejaTerpilih = '';
+  var daftarMeja = [];
+  var mejaPenuhSet = {};
   var cart = []; // [{ menu_id, nama, harga, diskon, varian, extra, catatan, qty }]
   var menus = [];
   var kategoriAktif = '__ALL__';
@@ -820,10 +909,127 @@
     }
   }
 
+  function updateSelectionBanner(){
+    var banner = document.getElementById('menuSelectionBanner');
+    var txt = document.getElementById('menuSelectionText');
+    var slotEl = document.getElementById('menuSlotText');
+    var showMeja = kioskMode === 'pelayan' && tipTerpilih === 'dine' && !!mejaTerpilih;
+    if (banner && txt) {
+      if (showMeja) {
+        txt.textContent = 'Kamu pilih: Makan di Tempat - ' + mejaTerpilih;
+        banner.style.display = 'flex';
+      } else {
+        banner.style.display = 'none';
+      }
+    }
+    if (slotEl) {
+      slotEl.textContent = showMeja ? (KODE + ' · ' + mejaTerpilih + ' · ' + MEJA) : (KODE + ' · ' + MEJA);
+    }
+  }
+
+  function renderMejaGrid(){
+    var grid = document.getElementById('mejaGrid');
+    var msg = document.getElementById('mejaStatusMsg');
+    if (!grid) return;
+    grid.innerHTML = '';
+    if (!daftarMeja.length) {
+      if (msg) {
+        msg.className = 'kiosk-msg warn';
+        msg.textContent = 'Belum ada meja terdaftar di toko ini. Minta pemilik warung menambahkan meja dulu, atau pilih Bungkus.';
+      }
+      return;
+    }
+    if (msg) { msg.className = 'kiosk-msg'; msg.textContent = ''; }
+    for (var i = 0; i < daftarMeja.length; i++) {
+      (function(nama){
+        var isFull = !!mejaPenuhSet[String(nama || '').trim().toLowerCase()];
+        var isSelected = !!mejaTerpilih && mejaTerpilih.toLowerCase() === String(nama || '').trim().toLowerCase();
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'kiosk-meja-btn ' + (isFull ? 'is-full' : 'is-empty') + (isSelected && !isFull ? ' is-selected' : '');
+        btn.disabled = isFull;
+        var titleSpan = document.createElement('span');
+        titleSpan.textContent = nama;
+        var statusSpan = document.createElement('span');
+        statusSpan.className = 'kiosk-meja-status';
+        statusSpan.textContent = isFull ? 'Penuh' : 'Kosong';
+        btn.appendChild(titleSpan);
+        btn.appendChild(statusSpan);
+        if (!isFull) {
+          btn.onclick = function(){ pilihMejaKiosk(nama); };
+        }
+        grid.appendChild(btn);
+      })(daftarMeja[i]);
+    }
+  }
+
+  async function muatDaftarMejaDanStatus(){
+    var msg = document.getElementById('mejaStatusMsg');
+    var grid = document.getElementById('mejaGrid');
+    if (msg) { msg.className = 'kiosk-msg'; msg.textContent = 'Memuat daftar meja...'; }
+    if (grid) grid.innerHTML = '';
+    try {
+      var res = await apiKiosk('/api/meja/list', { include_occupied: true });
+      var rows = (res && Array.isArray(res.rows)) ? res.rows : [];
+      daftarMeja = rows.map(function(r){ return String((r && r.nama) || '').trim(); }).filter(Boolean);
+      var occArr = (res && Array.isArray(res.occupied)) ? res.occupied : [];
+      mejaPenuhSet = {};
+      for (var i = 0; i < occArr.length; i++) {
+        var key = String(occArr[i] || '').trim().toLowerCase();
+        if (key) mejaPenuhSet[key] = true;
+      }
+      if (mejaTerpilih && mejaPenuhSet[mejaTerpilih.toLowerCase()]) {
+        mejaTerpilih = '';
+      }
+      renderMejaGrid();
+    } catch(e){
+      if (msg) {
+        msg.className = 'kiosk-msg error';
+        msg.textContent = (e && e.message) ? e.message : 'Gagal memuat daftar meja. Tekan Muat Ulang.';
+      }
+    }
+  }
+
+  window.muatUlangMejaKiosk = function(){
+    muatDaftarMejaDanStatus();
+  };
+
+  function pilihMejaKiosk(namaMeja){
+    var clean = String(namaMeja || '').trim();
+    if (!clean) return;
+    if (mejaPenuhSet[clean.toLowerCase()]) {
+      toast('error', 'Meja sedang penuh, silakan pilih meja kosong.');
+      return;
+    }
+    mejaTerpilih = clean;
+    applyTipeBadges();
+    updateSelectionBanner();
+    showScreen('screenMenu');
+    renderKategori();
+    renderMenuGrid();
+    updateCartBar();
+  }
+
+  window.gantiMejaKiosk = function(){
+    if (submitLock) return;
+    showScreen('screenMeja');
+    muatDaftarMejaDanStatus();
+  };
+
   window.pilihTipe = function(tip){
     if (tip !== 'dine' && tip !== 'takeaway') return;
     tipTerpilih = tip;
+    if (tip === 'dine' && kioskMode === 'pelayan') {
+      mejaTerpilih = '';
+      applyTipeBadges();
+      updateSelectionBanner();
+      showScreen('screenMeja');
+      muatDaftarMejaDanStatus();
+      return;
+    }
+    mejaTerpilih = '';
     applyTipeBadges();
+    updateSelectionBanner();
     showScreen('screenMenu');
     renderKategori();
     renderMenuGrid();
@@ -1192,6 +1398,12 @@
   }
   window.bukaKeranjang = function(){
     if (!tipTerpilih) { showScreen('screenStart'); return; }
+    if (kioskMode === 'pelayan' && tipTerpilih === 'dine' && !mejaTerpilih) {
+      toast('error', 'Pilih meja terlebih dahulu.');
+      showScreen('screenMeja');
+      muatDaftarMejaDanStatus();
+      return;
+    }
     applyTipeBadges();
     renderCartModal();
     document.getElementById('modalCart').classList.add('open');
@@ -1203,6 +1415,13 @@
   window.kirimPesananBatch = async function(){
     if (submitLock) return; // Kunci klik ganda supaya tidak kirim 2 kali
     if (!tipTerpilih) { showScreen('screenStart'); return; }
+    if (kioskMode === 'pelayan' && tipTerpilih === 'dine' && !mejaTerpilih) {
+      toast('error', 'Pilih meja terlebih dahulu.');
+      tutupKeranjang();
+      showScreen('screenMeja');
+      muatDaftarMejaDanStatus();
+      return;
+    }
     if (!cart.length) return;
 
     submitLock = true;
@@ -1221,11 +1440,15 @@
         };
       });
       if (!currentBatchRowId) currentBatchRowId = makeBatchRowId();
-      var res = await apiKiosk('/api/order/create-batch', {
+      var reqBody = {
         rowId: currentBatchRowId,
         tip: tipTerpilih,
         items: payloadItems
-      });
+      };
+      if (kioskMode === 'pelayan' && tipTerpilih === 'dine' && mejaTerpilih) {
+        reqBody.meja_antar = mejaTerpilih;
+      }
+      var res = await apiKiosk('/api/order/create-batch', reqBody);
 
       currentBatchRowId = '';
       submitNeedsRetry = false;
@@ -1416,28 +1639,51 @@
     var sub = document.getElementById('doneSubtext');
     var meta = document.getElementById('doneSlotMeta');
 
+    var isPelayanDine = !isTake && kioskMode === 'pelayan' && !!mejaTerpilih;
     if (mode === 'paid') {
       icon.textContent = '✅';
-      head.textContent = currentNoAntrian
-        ? ('Nomor ' + currentNoAntrian + ', Silakan Tunggu')
-        : 'Pembayaran diterima, pesanan masuk dapur';
+      if (currentNoAntrian) {
+        head.textContent = isTake
+          ? ('Nomor ' + currentNoAntrian + ', Tunggu Dipanggil Untuk Ambil')
+          : (isPelayanDine
+              ? ('Nomor ' + currentNoAntrian + ' - ' + mejaTerpilih + ', Pesanan Akan Diantar ke ' + mejaTerpilih)
+              : ('Nomor ' + currentNoAntrian + ', Silakan Tunggu, Akan Dipanggil'));
+      } else {
+        head.textContent = 'Pembayaran diterima, pesanan masuk dapur';
+      }
       big.textContent = currentNoAntrian ? ('Nomor ' + currentNoAntrian) : 'LUNAS';
       big.className = 'kiosk-big-queue is-paid';
-      sub.textContent = 'Pembayaran diterima, pesanan masuk dapur.';
+      sub.textContent = isTake
+        ? 'Tunggu dipanggil untuk ambil pesanan.'
+        : (isPelayanDine
+            ? ('Pesanan akan diantar ke ' + mejaTerpilih + '.')
+            : 'Pembayaran diterima, pesanan masuk dapur.');
     } else {
       icon.textContent = currentNoAntrian ? '🎫' : '🧾';
-      head.textContent = currentNoAntrian
-        ? ('Nomor ' + currentNoAntrian + ', Silakan Tunggu')
-        : 'Pesanan Terkirim';
+      if (currentNoAntrian) {
+        head.textContent = isTake
+          ? ('Nomor ' + currentNoAntrian + ', Tunggu Dipanggil Untuk Ambil')
+          : (isPelayanDine
+              ? ('Nomor ' + currentNoAntrian + ' - ' + mejaTerpilih + ', Pesanan Akan Diantar ke ' + mejaTerpilih)
+              : ('Nomor ' + currentNoAntrian + ', Silakan Tunggu, Akan Dipanggil'));
+      } else {
+        head.textContent = 'Pesanan Terkirim';
+      }
       big.textContent = currentNoAntrian
         ? ('Nomor ' + currentNoAntrian)
-        : (currentGrupId ? ('#' + currentGrupId) : MEJA);
+        : (currentGrupId ? ('#' + currentGrupId) : (isPelayanDine ? mejaTerpilih : MEJA));
       big.className = 'kiosk-big-queue' + (isTake ? ' is-takeaway' : '');
       sub.textContent = currentNoAntrian
-        ? 'Tunjukkan nomor ini ke Kasir untuk bayar.'
+        ? (isTake
+            ? 'Tunjukkan nomor ini ke Kasir untuk bayar, lalu tunggu dipanggil untuk ambil.'
+            : (isPelayanDine
+                ? ('Tunjukkan nomor ini ke Kasir untuk bayar. Pesanan akan diantar ke ' + mejaTerpilih + '.')
+                : 'Tunjukkan nomor ini ke Kasir untuk bayar.'))
         : 'Tunjukkan nomor ini ke Kasir untuk bayar. Nomor antrian muncul setelah pesanan masuk dapur.';
     }
-    meta.textContent = MEJA + ' · ' + (isTake ? 'TAKE AWAY (T)' : 'DINE IN (D)');
+    meta.textContent = isPelayanDine
+      ? (mejaTerpilih + ' · ' + MEJA + ' · DINE IN (D)')
+      : (MEJA + ' · ' + (isTake ? 'TAKE AWAY (T)' : 'DINE IN (D)'));
   }
 
   function tampilkanLayarSelesaiOnline(noAntrian){
@@ -1507,6 +1753,8 @@
   window.resetUntukPelangganBaru = function(){
     stopOrderTimers();
     tipTerpilih = '';
+    mejaTerpilih = '';
+    mejaPenuhSet = {};
     cart = [];
     kategoriAktif = '__ALL__';
     currentOrderIds = [];
@@ -1530,16 +1778,23 @@
     if (frame) frame.src = 'about:blank';
     document.getElementById('modalCart').classList.remove('open');
     document.getElementById('modalVarian').classList.remove('open');
+    updateSelectionBanner();
     updateCartBar();
     showScreen('screenStart');
   };
 
   async function muatMenuDanStatus(){
-    var [resMenu, resPeng, resGw] = await Promise.all([
+    var [resMenu, resPeng, resGw, resKioskCfg] = await Promise.all([
       apiKiosk('/api/menu/list', {}),
       apiKiosk('/api/pengaturan/get', {}).catch(function(){ return null; }),
-      apiKiosk('/api/gateway/config/status-public', {}).catch(function(){ return { cara_a_aktif: false }; })
+      apiKiosk('/api/gateway/config/status-public', {}).catch(function(){ return { cara_a_aktif: false }; }),
+      apiKiosk('/api/setting/get', { keyPrefix: 'kiosk_config' }).catch(function(){ return null; })
     ]);
+    if (resKioskCfg && resKioskCfg.data && typeof resKioskCfg.data === 'object') {
+      kioskMode = String(resKioskCfg.data.kiosk_mode || '').trim().toLowerCase() === 'pelayan' ? 'pelayan' : 'self_service';
+    } else {
+      kioskMode = 'self_service';
+    }
     if (resMenu && resMenu.versi_menu !== undefined) {
       var v = parseInt(resMenu.versi_menu, 10);
       if (Number.isFinite(v) && v >= 1) versiMenuKiosk = v;
@@ -1571,9 +1826,13 @@
     metodeBayarDipilih = caraAStatus.cara_a_aktif ? 'qr' : 'cash';
 
     document.getElementById('startShopName').textContent = pengaturan.nama_warung;
+    var mejaShopEl = document.getElementById('mejaShopName');
+    if (mejaShopEl) mejaShopEl.textContent = pengaturan.nama_warung;
+    var mejaSlotEl = document.getElementById('mejaSlotText');
+    if (mejaSlotEl) mejaSlotEl.textContent = KODE + ' · ' + MEJA;
     document.getElementById('menuShopName').textContent = pengaturan.nama_warung;
     document.getElementById('startSlotBadge').textContent = MEJA;
-    document.getElementById('menuSlotText').textContent = KODE + ' · ' + MEJA;
+    updateSelectionBanner();
     document.title = pengaturan.nama_warung + ' - ' + MEJA;
   }
 

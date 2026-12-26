@@ -2782,6 +2782,16 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const auth = await verifyShopOrKatalog(request, env, body, ['bos', 'kasir', 'pelayan', 'dapur']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
         const rows = await d1All(env, 'mejas', 'SELECT * FROM mejas WHERE kedai = ?', [auth.kode]);
+        if (body?.include_occupied) {
+          const occRows = await d1All(
+            env,
+            'orders',
+            "SELECT DISTINCT meja FROM orders WHERE kedai = ? AND status NOT IN ('selesai', 'batal') AND TRIM(COALESCE(meja, '')) != ''",
+            [auth.kode]
+          );
+          const occupied = Array.from(new Set(occRows.map((r) => String(r.meja || '').trim()).filter(Boolean)));
+          return json({ ok: true, rows, occupied });
+        }
         return json({ ok: true, rows });
       }
       if (path === '/api/meja/create' && method === 'POST') {
@@ -6685,6 +6695,27 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           if (dupResp) return json(dupResp);
         }
 
+        let orderMeja = meja;
+        if (auth.isKiosk && tipFinal === 'dine') {
+          const kioskCfgRow = await d1First(env, 'settings', 'SELECT value FROM settings WHERE "key" = ? LIMIT 1', ['kiosk_config_' + auth.kode]);
+          const kioskCfg = parseJsonSafe(kioskCfgRow && kioskCfgRow.value, {});
+          const kioskMode = String(kioskCfg && kioskCfg.kiosk_mode || '').trim().toLowerCase() === 'pelayan' ? 'pelayan' : 'self_service';
+          if (kioskMode === 'pelayan') {
+            const reqMejaAntar = String(body?.meja_antar || '').trim();
+            if (!reqMejaAntar) {
+              return json({ ok: false, error: 'Pilih meja terlebih dahulu.' }, 400);
+            }
+            const existingMejasKiosk = await d1All(env, 'mejas', 'SELECT nama FROM mejas WHERE kedai = ?', [auth.kode]);
+            const matchedMeja = existingMejasKiosk.find(
+              (m) => String(m.nama || '').trim().toLowerCase() === reqMejaAntar.toLowerCase()
+            );
+            if (!matchedMeja) {
+              return json({ ok: false, error: 'Meja tidak ditemukan di toko ini.' }, 400);
+            }
+            orderMeja = String(matchedMeja.nama || reqMejaAntar).trim();
+          }
+        }
+
         const uniqMenuIds = Array.from(new Set(parsedReqItems.map((x) => x.menu_id)));
         const menuMap = await getD1RowsByIds(env, 'menus', uniqMenuIds);
         const [pajakSettingRow, menuOpsiSettingRow, currencyRow, allRincian, allBahan] = await Promise.all([
@@ -6781,11 +6812,19 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const createdSnapshots = [];
         let subtotalServer = 0;
         let totalServer = 0;
+        const kioskSlotLabel = auth.isKiosk
+          ? (Number.isFinite(Number(auth.kioskSlot)) && Number(auth.kioskSlot) > 0
+              ? ('Kiosk' + Number(auth.kioskSlot))
+              : String(meja || '').trim())
+          : '';
         for (let idx = 0; idx < parsedReqItems.length; idx++) {
           const it = parsedReqItems[idx];
           const mRow = menuMap.get(it.menu_id);
           const metaObj = { g: grupId, tip: tipFinal };
-          if (auth.isKiosk) metaObj.src = 'kiosk';
+          if (auth.isKiosk) {
+            metaObj.src = 'kiosk';
+            metaObj.slot = kioskSlotLabel;
+          }
           if (it.catatan) metaObj.c = it.catatan;
           if (it.varian) metaObj.v = it.varian;
           const itemsStr = JSON.stringify(metaObj).slice(0, 255);
@@ -6793,7 +6832,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             menuRow: mRow,
             qty: it.qty,
             itemsStr,
-            meja,
+            meja: orderMeja,
             pajakCfg,
             menuOpsiMap,
             currency: currencyRow,
@@ -6811,7 +6850,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             id: rid,
             $id: rid,
             kedai: auth.kode,
-            meja,
+            meja: orderMeja,
             menu: mRow.nama || it.menu_id,
             menu_id: it.menu_id,
             qty: it.qty,
@@ -6832,7 +6871,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           insertStmts.push(
             env.DB.prepare(
               'INSERT INTO orders (id, kedai, meja, menu, menu_id, qty, status, harga, total, harga_asli, diskon, pelayan, kasir, bayar, items, modal_snapshot, mata_uang, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-            ).bind(rid, auth.kode, meja, mRow.nama || it.menu_id, it.menu_id, it.qty, status, hargaStr, totalStr, hargaAsli, diskon, '', '', bayarLabel, itemsStr, modalSnapshotVal, orderCurrency, now, now)
+            ).bind(rid, auth.kode, orderMeja, mRow.nama || it.menu_id, it.menu_id, it.qty, status, hargaStr, totalStr, hargaAsli, diskon, '', '', bayarLabel, itemsStr, modalSnapshotVal, orderCurrency, now, now)
           );
         }
 
@@ -6854,7 +6893,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           const reqMejaToken = getMejaTokenFromRequest(request, body);
           issuedMejaToken = await attachOrderToMejaSession(env, {
             kedai: auth.kode,
-            meja,
+            meja: orderMeja,
             orderIds: createdIds,
             token: reqMejaToken,
           });
@@ -6865,7 +6904,8 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           grup: grupId,
           grupId,
           tip: tipFinal,
-          meja,
+          meja: orderMeja,
+          ...(auth.isKiosk ? { slot: kioskSlotLabel } : {}),
           orderIds: createdIds,
           rows: createdSnapshots,
           subtotal_server: subtotalServer,
@@ -9771,6 +9811,13 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
               error: 'Mode pajak "' + String(modeVal) + '" tidak tersedia untuk negara ' + preset.nama + '.',
             }, 400);
           }
+        }
+        if (keyPrefix === 'kiosk_config') {
+          const rawMode = (payloadToStore && typeof payloadToStore === 'object')
+            ? String(payloadToStore.kiosk_mode || '').trim().toLowerCase()
+            : String(payloadToStore || '').trim().toLowerCase();
+          const kioskMode = rawMode === 'pelayan' ? 'pelayan' : 'self_service';
+          payloadToStore = { kiosk_mode: kioskMode };
         }
         const value = JSON.stringify(payloadToStore);
         const existing = await d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', [key]);

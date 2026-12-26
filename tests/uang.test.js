@@ -4157,7 +4157,7 @@ async function testClientSubscribeLangkah4() {
   assert.ok(swSrc.includes("'update.js?v=1'"), 'sw.js wajib precache update.js?v=1');
   assert.ok(swSrc.includes("'offline.js?v=3'"), 'sw.js wajib precache offline.js?v=3');
   assert.ok(swSrc.includes("'subscribe.js?v=3'"), 'sw.js wajib precache subscribe.js?v=3');
-  for (const jsAsset of ['kasir.js?v=13.4', 'pelayan.js?v=13.3', 'dapur.js?v=13.3', 'bos.js?v=13.9', 'bos-katalog.js?v=13.1']) {
+  for (const jsAsset of ['kasir.js?v=13.4', 'pelayan.js?v=13.3', 'dapur.js?v=13.4', 'bos.js?v=13.9', 'bos-katalog.js?v=13.1']) {
     assert.ok(swSrc.includes(`'${jsAsset}'`), `sw.js CORE wajib memuat ${jsAsset}`);
   }
   assert.ok(swSrc.includes("url.pathname.startsWith('/api/')") && swSrc.includes('e.respondWith(fetch(e.request))'), 'sw.js /api/ harus tetap network-only');
@@ -4165,7 +4165,7 @@ async function testClientSubscribeLangkah4() {
   for (const [htmlFile, jsFile, bahasaFile] of [
     ['kasir.html', 'kasir.js?v=13.4', 'bahasa-core.js?v=13.6'],
     ['pelayan.html', 'pelayan.js?v=13.3', 'bahasa-core.js?v=13.6'],
-    ['dapur.html', 'dapur.js?v=13.3', 'bahasa-core.js?v=13.6'],
+    ['dapur.html', 'dapur.js?v=13.4', 'bahasa-core.js?v=13.6'],
     ['bos.html', 'bos.js?v=13.9', 'bahasa-core.js?v=13.6'],
   ]) {
     const html = fs.readFileSync(path.join(ROOT, htmlFile), 'utf8');
