@@ -7387,6 +7387,23 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             console.warn('saluran order simpan gagal:', salErr && salErr.message);
           }
         }
+        // Berikan nomor antrian harian D/T untuk order baru dari pelayan/kasir (ikut grup jika meta.g sama, jangan timpa nomor lama)
+        if (status === 'baru' && created && !String(created.no_antrian || '').trim()) {
+          try {
+            const antrianMapCreate = await assignNoAntrianForOrders(env, auth.kode, [created]);
+            const assignedNoCreate = String(antrianMapCreate.get(String(rid)) || created.no_antrian || '').trim();
+            if (assignedNoCreate) {
+              await d1Run(
+                env,
+                "UPDATE orders SET no_antrian = CASE WHEN TRIM(COALESCE(no_antrian, '')) != '' THEN no_antrian ELSE ? END, updated_at = ? WHERE id = ? AND kedai = ?",
+                [assignedNoCreate, now, rid, auth.kode]
+              );
+              created = await getD1RowById(env, 'orders', rid) || { ...created, no_antrian: assignedNoCreate };
+            }
+          } catch (anErr) {
+            console.warn('assign no_antrian order create gagal:', anErr && anErr.message);
+          }
+        }
         if (status === 'selesai' && created) {
           try {
             const createAmtSen = Math.round((Number(created.total) || 0) * 100);
@@ -7451,6 +7468,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           selisihTotal,
           pricing,
         };
+        if (created && String(created.no_antrian || '').trim()) resp.no_antrian = String(created.no_antrian).trim();
         if (created && created.no_struk) resp.no_struk = created.no_struk;
         if (created && Number(created.einvoice_wajib) === 1) resp.einvoice_wajib = 1;
         if (saluranInfo && created) {
@@ -7904,15 +7922,29 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
               error: plan.error,
             }, plan.status || 400);
           }
+          // Tetapkan nomor antrian harian D/T saat verifikasi 1 item (tunggu -> baru), pakai ulang nomor lama/grup jika sudah ada
+          const existingNoAntrian = String(existing.no_antrian || '').trim();
+          let assignedVerifyNo = existingNoAntrian;
+          if (!assignedVerifyNo) {
+            const antrianMapVerify = await assignNoAntrianForOrders(env, auth.kode, [existing]);
+            assignedVerifyNo = String(antrianMapVerify.get(String(id)) || '').trim();
+          }
+          const verifySets = [...sets];
+          const verifyVals = [...vals];
+          if (assignedVerifyNo) {
+            verifySets.unshift("no_antrian = CASE WHEN TRIM(COALESCE(no_antrian, '')) != '' THEN no_antrian ELSE ? END");
+            verifyVals.unshift(assignedVerifyNo);
+          }
           // Atomic claim guard: hanya satu permintaan yang bisa mengubah tunggu -> baru
           const claimRes = await d1Run(
             env,
-            "UPDATE orders SET " + sets.join(', ') + " WHERE id = ? AND kedai = ? AND status = 'tunggu'",
-            [...vals, auth.kode]
+            "UPDATE orders SET " + verifySets.join(', ') + " WHERE id = ? AND kedai = ? AND status = 'tunggu'",
+            [...verifyVals, auth.kode]
           );
           if (claimRes && claimRes.meta && claimRes.meta.changes === 0) {
             const curRow = await getD1RowById(env, 'orders', id);
-            return json({ ok: true, alreadyVerified: true, row: curRow || existing });
+            const curNo = String((curRow && curRow.no_antrian) || existing.no_antrian || '').trim();
+            return json({ ok: true, alreadyVerified: true, row: curRow || existing, ...(curNo ? { no_antrian: curNo } : {}) });
           }
           try {
             for (let attempt = 0; attempt < 2; attempt++) {
@@ -8302,6 +8334,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         }
         const updRowSafe = auth.role === 'bos' ? updated : stripKomisiFromOrder(updated);
         const resp = { ok: true, row: updRowSafe };
+        if (updated && String(updated.no_antrian || '').trim()) resp.no_antrian = String(updated.no_antrian).trim();
         if (einvUpdRes) {
           resp.no_struk = einvUpdRes.no_struk;
           resp.einvoice_wajib = einvUpdRes.einvoice_wajib;
@@ -8475,10 +8508,12 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         if (plan.updatedMenus && plan.updatedMenus.length) {
           await broadcastMenuUpdates(env, ctx, auth.kode, plan.updatedMenus, { preloaded: plan.preloaded });
         }
+        const firstAntrian = updatedRows.map((r) => String((r && r.no_antrian) || '').trim()).find(Boolean) || '';
         return json({
           ok: true,
           updatedIds: wonIds,
           rows: updatedRows,
+          ...(firstAntrian ? { no_antrian: firstAntrian } : {}),
           paksa: plan.isPaksa,
           masalah: plan.masalah || [],
         });

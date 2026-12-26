@@ -685,7 +685,7 @@ function mapOrderRowKasir(x){
   let id = x.$id || x.id || '';
   let created = x.$createdAt || x.created_at || x.created || '';
   let updatedAt = x.$updatedAt || x.updated_at || created || '';
-  return { id: id, meja: x.meja, menu: x.menu, menu_id: x.menu_id || '', qty: Math.max(1, toAngka(x.qty) || 1), status: x.status, created: created, updatedAt: updatedAt, harga: toAngka(x.harga), harga_asli: toAngka(x.harga_asli), total: toAngka(x.total), pelayan: x.pelayan || '', kasir: x.kasir || '', bayar: x.bayar || '', sebab: x.sebab || '', dibatalkan_oleh: x.dibatalkan_oleh || '', payment_parts: Array.isArray(x.payment_parts) ? x.payment_parts : [], diskon: Math.min(100, Math.max(0, toAngka(x.diskon))), catatan: meta.c || '', varian: meta.v || '', tipe: meta.tip || 'dine', grup: meta.g || '', rawItems: x.items || '', no_struk: x.no_struk || '', einvoice_minta: Number(x.einvoice_minta) === 1 ? 1 : 0, einvoice_wajib: Number(x.einvoice_wajib) === 1 ? 1 : 0, saluran: x.saluran || '', saluran_nama: x.saluran_nama || '', saluran_order_no: x.saluran_order_no || '', saluran_komisen_sen: Number(x.saluran_komisen_sen) || 0, mata_uang: x.mata_uang || '' };
+  return { id: id, meja: x.meja, menu: x.menu, menu_id: x.menu_id || '', qty: Math.max(1, toAngka(x.qty) || 1), status: x.status, created: created, updatedAt: updatedAt, harga: toAngka(x.harga), harga_asli: toAngka(x.harga_asli), total: toAngka(x.total), pelayan: x.pelayan || '', kasir: x.kasir || '', bayar: x.bayar || '', sebab: x.sebab || '', dibatalkan_oleh: x.dibatalkan_oleh || '', payment_parts: Array.isArray(x.payment_parts) ? x.payment_parts : [], diskon: Math.min(100, Math.max(0, toAngka(x.diskon))), catatan: meta.c || '', varian: meta.v || '', tipe: meta.tip || 'dine', grup: meta.g || '', no_antrian: String(x.no_antrian || '').trim(), rawItems: x.items || '', no_struk: x.no_struk || '', einvoice_minta: Number(x.einvoice_minta) === 1 ? 1 : 0, einvoice_wajib: Number(x.einvoice_wajib) === 1 ? 1 : 0, saluran: x.saluran || '', saluran_nama: x.saluran_nama || '', saluran_order_no: x.saluran_order_no || '', saluran_komisen_sen: Number(x.saluran_komisen_sen) || 0, mata_uang: x.mata_uang || '' };
 }
 function mergePartialOrderKasir(existing, d){
   if(d.meja !== undefined && d.menu !== undefined) return mapOrderRowKasir(d);
@@ -704,6 +704,7 @@ function mergePartialOrderKasir(existing, d){
   if(d.bayar !== undefined) next.bayar = d.bayar || '';
   if(d.sebab !== undefined) next.sebab = d.sebab || '';
   if(d.dibatalkan_oleh !== undefined) next.dibatalkan_oleh = d.dibatalkan_oleh || '';
+  if(d.no_antrian !== undefined) next.no_antrian = String(d.no_antrian || '').trim();
   if(d.saluran !== undefined) next.saluran = d.saluran || '';
   if(d.saluran_nama !== undefined) next.saluran_nama = d.saluran_nama || '';
   if(d.saluran_order_no !== undefined) next.saluran_order_no = d.saluran_order_no || '';
@@ -3074,8 +3075,13 @@ async function terimaQrOrderKasir(id){
   if(!o || o.status !== 'tunggu') return;
   let namaKasir = stafKasirDipilih || 'Kasir';
   try{
-    await apiPost('/api/order/update', { kode_warung: KODE, id: id, expected_updated_at: o.updatedAt || undefined, data: { status: 'baru', kasir: namaKasir } });
-    setMsgKasir('Order QR ' + o.meja + ' (' + o.menu + ') diterima → dikirim ke Dapur!', false);
+    let res = await apiPost('/api/order/update', { kode_warung: KODE, id: id, expected_updated_at: o.updatedAt || undefined, data: { status: 'baru', kasir: namaKasir } });
+    let noAnt = String((res && (res.no_antrian || (res.row && res.row.no_antrian))) || '').trim();
+    if(res && res.row){
+      db.orders = db.orders.map(x => x.id === id ? mergePartialOrderKasir(x, res.row) : x);
+      renderKasir();
+    }
+    setMsgKasir('Order QR ' + (noAnt ? (noAnt + ' - ') : '') + o.meja + ' (' + o.menu + ') diterima → dikirim ke Dapur!', false);
     await loadAll(renderKasir);
   }catch(e){
     if(e && e.status === 409 && e.data && e.data.needConfirm){
@@ -3084,8 +3090,13 @@ async function terimaQrOrderKasir(id){
         return;
       }
       try{
-        await apiPost('/api/order/update', { kode_warung: KODE, id: id, paksa: true, expected_updated_at: o.updatedAt || undefined, data: { status: 'baru', kasir: namaKasir } });
-        setMsgKasir('Order QR ' + o.meja + ' (' + o.menu + ') dipaksa kirim ke Dapur!', false);
+        let res2 = await apiPost('/api/order/update', { kode_warung: KODE, id: id, paksa: true, expected_updated_at: o.updatedAt || undefined, data: { status: 'baru', kasir: namaKasir } });
+        let noAnt2 = String((res2 && (res2.no_antrian || (res2.row && res2.row.no_antrian))) || '').trim();
+        if(res2 && res2.row){
+          db.orders = db.orders.map(x => x.id === id ? mergePartialOrderKasir(x, res2.row) : x);
+          renderKasir();
+        }
+        setMsgKasir('Order QR ' + (noAnt2 ? (noAnt2 + ' - ') : '') + o.meja + ' (' + o.menu + ') dipaksa kirim ke Dapur!', false);
         await loadAll(renderKasir);
       }catch(e2){
         setMsgKasir(formatErrJaringanUmumKasir(e2, TT('gagal_verif_paksa','Gagal verifikasi paksa.')), true);
@@ -3124,9 +3135,19 @@ async function terimaQrGrupKasir(meja, grup){
     order_ids: list.map(o => o.id),
     kasir: namaKasir
   };
+  let applyGroupRows = (resObj) => {
+    if(resObj && Array.isArray(resObj.rows) && resObj.rows.length){
+      let uMap = new Map();
+      resObj.rows.forEach(r => { if(r && (r.id || r.$id)) uMap.set(r.id || r.$id, r); });
+      db.orders = db.orders.map(x => uMap.has(x.id) ? mergePartialOrderKasir(x, uMap.get(x.id)) : x);
+      renderKasir();
+    }
+    return String((resObj && (resObj.no_antrian || (Array.isArray(resObj.rows) && resObj.rows[0] && resObj.rows[0].no_antrian))) || '').trim();
+  };
   try{
-    await apiPost('/api/order/verifikasi-grup', payload);
-    setMsgKasir('Semua order QR ' + meja + (grup ? ' (' + grup + ')' : '') + ' dikirim ke Dapur!', false);
+    let res = await apiPost('/api/order/verifikasi-grup', payload);
+    let noAnt = applyGroupRows(res);
+    setMsgKasir('Semua order QR ' + (noAnt ? (noAnt + ' - ') : '') + meja + (grup ? ' (' + grup + ')' : '') + ' dikirim ke Dapur!', false);
     await loadAll(renderKasir);
   }catch(e){
     if(e && e.status === 409 && e.data && e.data.needConfirm){
@@ -3135,8 +3156,9 @@ async function terimaQrGrupKasir(meja, grup){
         return;
       }
       try{
-        await apiPost('/api/order/verifikasi-grup', { ...payload, paksa: true });
-        setMsgKasir('Semua order QR ' + meja + (grup ? ' (' + grup + ')' : '') + ' dipaksa kirim ke Dapur!', false);
+        let res2 = await apiPost('/api/order/verifikasi-grup', { ...payload, paksa: true });
+        let noAnt2 = applyGroupRows(res2);
+        setMsgKasir('Semua order QR ' + (noAnt2 ? (noAnt2 + ' - ') : '') + meja + (grup ? ' (' + grup + ')' : '') + ' dipaksa kirim ke Dapur!', false);
         await loadAll(renderKasir);
       }catch(e2){
         setMsgKasir(formatErrJaringanUmumKasir(e2, TT('gagal_verif_paksa_grup','Gagal verifikasi paksa grup.')), true);
@@ -3281,7 +3303,10 @@ function renderKasir(){
       }
       let grpForCard = getActiveGroupByMeja(meja);
       let asalMejaBadge = (grpForCard && grpForCard.meja_utama === meja && o.meja) ? ` <span class="tag">${esc(o.meja)}</span>` : '';
-      return `<div class="item"><div><b>${esc(o.menu)} <span class="num">x${o.qty}</span></b>${asalMejaBadge}${o.varian ? ` <span class="tag varian">${esc(o.varian)}</span>` : ''}${o.tipe === 'takeaway' ? ` <span class="tag takeaway">🥡</span>` : ''}${o.catatan ? `<br><span class="note-badge">📝 ${esc(o.catatan)}</span>` : ''}<br><small>${TT('pelayan','Pelayan')}: ${esc(o.pelayan || '-')} • ${esc(o.status)}${statusBadge}${hd.disc > 0 ? ' • <b class="text-danger">-' + hd.disc + '%</b>' : ''}</small></div><div style="text-align:right;flex-shrink:0"><b class="num">${FM(hd.total)}</b>${hd.disc > 0 ? `<br><small class="num"><s>${FM(hd.hAsli * (o.qty || 1))}</s></small>` : ''}<br><button class="btn-danger" style="min-height:32px;padding:4px 9px;font-size:11.5px;margin-top:4px" onclick="batalOrder('${o.id}')">${TT('batal','Batal')}</button></div></div>`;
+      let itemAntrianBadge = o.no_antrian
+        ? `<span class="tag" style="background:#0f172a;color:#fff;font-family:var(--font-mono);font-weight:800;margin-right:4px">${esc(o.no_antrian)}</span>`
+        : `<span class="muted" style="margin-right:4px">-</span>`;
+      return `<div class="item"><div><b>${itemAntrianBadge}${esc(o.menu)} <span class="num">x${o.qty}</span></b>${asalMejaBadge}${o.varian ? ` <span class="tag varian">${esc(o.varian)}</span>` : ''}${o.tipe === 'takeaway' ? ` <span class="tag takeaway">🥡</span>` : ''}${o.catatan ? `<br><span class="note-badge">📝 ${esc(o.catatan)}</span>` : ''}<br><small>${TT('pelayan','Pelayan')}: ${esc(o.pelayan || '-')} • ${esc(o.status)}${statusBadge}${hd.disc > 0 ? ' • <b class="text-danger">-' + hd.disc + '%</b>' : ''}</small></div><div style="text-align:right;flex-shrink:0"><b class="num">${FM(hd.total)}</b>${hd.disc > 0 ? `<br><small class="num"><s>${FM(hd.hAsli * (o.qty || 1))}</s></small>` : ''}<br><button class="btn-danger" style="min-height:32px;padding:4px 9px;font-size:11.5px;margin-top:4px" onclick="batalOrder('${o.id}')">${TT('batal','Batal')}</button></div></div>`;
     };
     let hasGrup = list.some(o => !!o.grup);
     let itemsHtml = '';
@@ -3296,7 +3321,9 @@ function renderKasir(){
         if(k !== 'NO_GRUP'){
           let gId = k.slice(2);
           let gSub = Math.round(gItems.reduce((a, x) => a + hargaDiskon(x).total, 0) * 100) / 100;
-          itemsHtml += `<div style="display:flex;justify-content:space-between;align-items:center;padding:5px 8px;margin-top:6px;background:var(--surface-subtle,#f8fafc);border-radius:8px;font-size:12px"><span>🧾 <b>${esc(TT('nota_grup','Nota'))} ${esc(gId)}</b> • ${gItems.length} item</span><b class="num">${FM(gSub)}</b></div>`;
+          let gAnt = gItems.map(x => String(x.no_antrian || '').trim()).find(Boolean) || '';
+          let gAntBadge = gAnt ? `<span class="tag" style="background:#0f172a;color:#fff;font-family:var(--font-mono);font-weight:800;margin-right:4px">${esc(gAnt)}</span>` : '';
+          itemsHtml += `<div style="display:flex;justify-content:space-between;align-items:center;padding:5px 8px;margin-top:6px;background:var(--surface-subtle,#f8fafc);border-radius:8px;font-size:12px"><span>${gAntBadge}🧾 <b>${esc(TT('nota_grup','Nota'))} ${esc(gId)}</b> • ${gItems.length} item</span><b class="num">${FM(gSub)}</b></div>`;
         }
         itemsHtml += gItems.map(renderItemRow).join('');
       });
@@ -3313,6 +3340,10 @@ function renderKasir(){
     let grpCard = getActiveGroupByMeja(meja);
     let isGroupedCard = Boolean(grpCard && grpCard.meja_utama === meja);
     let cardTitle = isGroupedCard ? (grpCard.nama_grup || grpCard.meja_list.join(' + ')) : meja;
+    let cardAntrianList = Array.from(new Set(list.map(o => String(o.no_antrian || '').trim()).filter(Boolean)));
+    let cardAntrianHtml = cardAntrianList.length
+      ? `<span class="tag" style="background:#0f172a;color:#fff;font-family:var(--font-mono);font-weight:800;margin-right:4px">${esc(cardAntrianList.join(', '))}</span> - `
+      : `<span class="muted">-</span> - `;
     let groupSubBadge = isGroupedCard ? ` <span class="tag">🔗 ${esc((grpCard.meja_list || []).join(', '))}</span>` : '';
     let leftActionBtn = isGroupedCard
       ? `<button class="btn-ghost" style="min-height:36px;padding:6px 10px;font-size:12px" onclick="pisahMejaGrup('${escAttr(grpCard.id)}','${escAttr(cardTitle)}')">${TT('pisah_meja','Pisah Meja')}</button>`
@@ -3326,13 +3357,13 @@ function renderKasir(){
     let qtyTotal = list.reduce((a, o) => a + (Number(o.qty) || 1), 0);
     return `<div class="meja-kasir${isOpenDetail ? ' is-detail-open' : ''}" data-meja="${escAttr(meja)}">` +
       `<div class="meja-compact-head" onclick="bukaDetailMejaKasir('${escAttr(meja)}')">` +
-        `<div class="meja-compact-top"><h3>${esc(cardTitle)}${tipeTag}${groupSubBadge}</h3><span class="meja-compact-time num">⏱ ${esc(lamaTunggu)}</span></div>` +
+        `<div class="meja-compact-top"><h3>${cardAntrianHtml}${esc(cardTitle)}${tipeTag}${groupSubBadge}</h3><span class="meja-compact-time num">⏱ ${esc(lamaTunggu)}</span></div>` +
         `<div class="meja-compact-mid"><span class="muted num">${qtyTotal} item</span><span id="mejaCompactStatus_${idx}" class="tag ${statusCls}">${esc(statusLbl)}</span></div>` +
         `<div class="meja-compact-bot"><b id="mejaCompactTotal_${idx}" class="num meja-compact-total">${FM(h.totalAkhir)}</b><button type="button" class="btn-green meja-compact-pay" onclick="event.stopPropagation();bukaDetailMejaKasir('${escAttr(meja)}')">${TT('bayar','Bayar')}</button></div>` +
       `</div>` +
       `<div class="meja-detail-body">` +
-        `<div class="meja-detail-topbar no-print"><b>${esc(cardTitle)}${tipeTag}</b><button type="button" class="btn-ghost" style="min-height:36px;padding:5px 12px;font-size:12.5px" onclick="tutupDetailMejaKasir()">← ${TT('tutup','Tutup')}</button></div>` +
-        `<div class="meja-kasir-head"><div><h3>${esc(cardTitle)}${tipeTag}${groupSubBadge}</h3><span class="muted num">${list.length} item · ⏱ ${esc(lamaTunggu)}</span></div><div style="display:flex;gap:6px;flex-wrap:wrap">${leftActionBtn}<button class="btn-ghost" style="min-height:36px;padding:6px 10px;font-size:12px" onclick="bukaSplitBill('${escAttr(meja)}')">${TT('split_bill','Split Bill')}</button></div></div>` +
+        `<div class="meja-detail-topbar no-print"><b>${cardAntrianHtml}${esc(cardTitle)}${tipeTag}</b><button type="button" class="btn-ghost" style="min-height:36px;padding:5px 12px;font-size:12.5px" onclick="tutupDetailMejaKasir()">← ${TT('tutup','Tutup')}</button></div>` +
+        `<div class="meja-kasir-head"><div><h3>${cardAntrianHtml}${esc(cardTitle)}${tipeTag}${groupSubBadge}</h3><span class="muted num">${list.length} item · ⏱ ${esc(lamaTunggu)}</span></div><div style="display:flex;gap:6px;flex-wrap:wrap">${leftActionBtn}<button class="btn-ghost" style="min-height:36px;padding:6px 10px;font-size:12px" onclick="bukaSplitBill('${escAttr(meja)}')">${TT('split_bill','Split Bill')}</button></div></div>` +
         itemsHtml +
         `<p class="num" style="margin:10px 0 2px"><b>${TT('subtotal','Subtotal')}: ${FM(h.subDiskon)}</b>${h.diskonMenu > 0 ? ` <span class="text-danger">(${TT('hemat_diskon','Hemat dari diskon menu')} ${FM(h.diskonMenu)})</span>` : ''}</p>` +
         `<p id="mejaRincian_${idx}" class="muted num" style="margin:2px 0">${esc(rincianLines.join(' • '))}</p>` +

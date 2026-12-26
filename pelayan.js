@@ -457,7 +457,7 @@ function mapOrderRowPelayan(x){
   let id = x.$id || x.id || '';
   let created = x.$createdAt || x.created_at || x.created || '';
   let updatedAt = x.$updatedAt || x.updated_at || created || '';
-  return { id: id, meja: x.meja, menu: x.menu, menu_id: x.menu_id || '', qty: Math.max(1, toAngka(x.qty) || 1), status: x.status, created: created, updatedAt: updatedAt, harga: toAngka(x.harga), total: toAngka(x.total), pelayan: x.pelayan || '', kasir: x.kasir || '', bayar: x.bayar || '', sebab: x.sebab || '', dibatalkan_oleh: x.dibatalkan_oleh || '', catatan: meta.c || '', varian: meta.v || '', tipe: meta.tip || 'dine', src: meta.src || '', payClaim: meta.pay || '', grup: meta.g || '', pending_cara_a: Boolean(x.pending_cara_a) };
+  return { id: id, meja: x.meja, menu: x.menu, menu_id: x.menu_id || '', qty: Math.max(1, toAngka(x.qty) || 1), status: x.status, created: created, updatedAt: updatedAt, harga: toAngka(x.harga), total: toAngka(x.total), pelayan: x.pelayan || '', kasir: x.kasir || '', bayar: x.bayar || '', sebab: x.sebab || '', dibatalkan_oleh: x.dibatalkan_oleh || '', catatan: meta.c || '', varian: meta.v || '', tipe: meta.tip || 'dine', src: meta.src || '', payClaim: meta.pay || '', grup: meta.g || '', no_antrian: String(x.no_antrian || '').trim(), pending_cara_a: Boolean(x.pending_cara_a) };
 }
 function mergePartialOrderPelayan(existing, d){
   if(d.meja !== undefined && d.menu !== undefined) return mapOrderRowPelayan(d);
@@ -474,6 +474,7 @@ function mergePartialOrderPelayan(existing, d){
   if(d.bayar !== undefined) next.bayar = d.bayar || '';
   if(d.sebab !== undefined) next.sebab = d.sebab || '';
   if(d.dibatalkan_oleh !== undefined) next.dibatalkan_oleh = d.dibatalkan_oleh || '';
+  if(d.no_antrian !== undefined) next.no_antrian = String(d.no_antrian || '').trim();
   if(d.$updatedAt !== undefined || d.updated_at !== undefined) next.updatedAt = d.$updatedAt || d.updated_at || next.updatedAt;
   if(d.items !== undefined){
     let meta = typeof window.parseOrderMeta === 'function' ? window.parseOrderMeta(d.items) : {};
@@ -989,16 +990,22 @@ async function terimaQrOrder(id){
   let o = db.orders.find(x => x.id === id);
   if(!o || o.status !== 'tunggu') return;
   if(!stafPelayanDipilih){ setMsgPelayan(TT('pilih_nama_dulu','Pilih nama pelayan dulu!'), true); return; }
+  let updRes = null;
   try{
-    await updDocAman('orders', id, { status: 'baru', pelayan: stafPelayanDipilih });
+    updRes = await updDocAman('orders', id, { status: 'baru', pelayan: stafPelayanDipilih });
   }catch(e){
     setMsgPelayan(formatMasalahVerifClient(e), true);
     if(e && e.status === 409 && navigator.onLine) await loadAll(renderPelayan).catch(() => {});
     return;
   }
+  let noAnt = String((updRes && (updRes.no_antrian || (updRes.row && updRes.row.no_antrian))) || '').trim();
+  if(updRes && !updRes._offline){
+    db.orders = db.orders.map(x => x.id === id ? { ...x, status: 'baru', pelayan: stafPelayanDipilih, no_antrian: noAnt || x.no_antrian || '' } : x);
+    renderPelayan();
+  }
   let hemat = typeof window.isHematWritesAktif === 'function' ? window.isHematWritesAktif(KODE) : true;
   if(navigator.onLine && !hemat) await tulisLogPelayan('APPROVE_QR', o.meja + ' - ' + o.menu + ' x' + o.qty + (o.catatan ? ' (' + o.catatan + ')' : ''));
-  setMsgPelayan('Order QR ' + o.meja + ' diterima → dikirim ke Dapur!', false);
+  setMsgPelayan('Order QR ' + (noAnt ? (noAnt + ' - ') : '') + o.meja + ' diterima → dikirim ke Dapur!', false);
   await loadAll(renderPelayan);
 }
 async function tolakQrOrder(id){
@@ -1023,8 +1030,9 @@ async function terimaQrMeja(meja, grup){
   if(!stafPelayanDipilih){ setMsgPelayan(TT('pilih_nama_dulu','Pilih nama pelayan dulu!'), true); return; }
   let list = getPendingQrGroupRows(meja, grup || '');
   if(!list.length) return;
+  let res = null;
   try{
-    await apiPost('/api/order/verifikasi-grup', {
+    res = await apiPost('/api/order/verifikasi-grup', {
       kode_warung: KODE,
       meja: meja,
       grup: grup || '',
@@ -1035,7 +1043,19 @@ async function terimaQrMeja(meja, grup){
     setMsgPelayan(formatMasalahVerifClient(e), true);
     return;
   }
-  setMsgPelayan('Semua order QR ' + meja + (grup ? ' (' + grup + ')' : '') + ' dikirim ke Dapur!', false);
+  let updatedMap = new Map();
+  if(res && Array.isArray(res.rows)){
+    res.rows.forEach(r => { if(r && (r.id || r.$id)) updatedMap.set(r.id || r.$id, r); });
+  }
+  let noAnt = String((res && (res.no_antrian || (Array.isArray(res.rows) && res.rows[0] && res.rows[0].no_antrian))) || '').trim();
+  if(updatedMap.size){
+    db.orders = db.orders.map(x => {
+      let u = updatedMap.get(x.id);
+      return u ? mergePartialOrderPelayan(x, u) : x;
+    });
+    renderPelayan();
+  }
+  setMsgPelayan('Semua order QR ' + (noAnt ? (noAnt + ' - ') : '') + meja + (grup ? ' (' + grup + ')' : '') + ' dikirim ke Dapur!', false);
   await loadAll(renderPelayan);
 }
 async function tolakQrMeja(meja, grup){
@@ -1208,7 +1228,11 @@ function renderPelayan(){
       }else if(stInfo && stInfo.status === 'gagal'){
         statusBadge = '<span class="tag status-badge-err">Gagal</span>';
       }
-      return `<div class="item${st === 'siap' ? ' is-siap' : ''}"><div><b>${esc(o.meja)} - ${esc(o.menu)} <span class="num">x${o.qty}</span></b>${o.varian ? ` <span class="tag varian">${esc(o.varian)}</span>` : ''}${o.tipe === 'takeaway' ? ` <span class="tag takeaway">🥡 ${TT('takeaway','Bungkus')}</span>` : ''}${o.catatan ? `<br><span class="note-badge">📝 ${esc(o.catatan)}</span>` : ''}<br><small>${TT('pelayan','Pelayan')}: ${esc(o.pelayan || '-')} • <span class="tag ${esc(st)}">${esc(st)}</span> ${statusBadge}</small></div><div class="aksi">${(!hemat && st === 'siap') ? `<button class="btn-primary" onclick="ubahStatusPelayan('${o.id}','antar')">${TT('antar','Antar')}</button>` : ''}</div></div>`;
+      let antrianText = o.no_antrian ? esc(o.no_antrian) : '-';
+      let antrianPrefix = o.no_antrian
+        ? `<span class="tag" style="background:#0f172a;color:#fff;font-family:var(--font-mono);font-weight:800;margin-right:4px">${antrianText}</span> - `
+        : `<span class="muted">-</span> - `;
+      return `<div class="item${st === 'siap' ? ' is-siap' : ''}"><div><b>${antrianPrefix}${esc(o.meja)} - ${esc(o.menu)} <span class="num">x${o.qty}</span></b>${o.varian ? ` <span class="tag varian">${esc(o.varian)}</span>` : ''}${o.tipe === 'takeaway' ? ` <span class="tag takeaway">🥡 ${TT('takeaway','Bungkus')}</span>` : ''}${o.catatan ? `<br><span class="note-badge">📝 ${esc(o.catatan)}</span>` : ''}<br><small>${TT('pelayan','Pelayan')}: ${esc(o.pelayan || '-')} • <span class="tag ${esc(st)}">${esc(st)}</span> ${statusBadge}</small></div><div class="aksi">${(!hemat && st === 'siap') ? `<button class="btn-primary" onclick="ubahStatusPelayan('${o.id}','antar')">${TT('antar','Antar')}</button>` : ''}</div></div>`;
     }).join('');
     let offlineHtml = offlineItems.map(it => {
       let isErr = it.delivery === 'gagal';

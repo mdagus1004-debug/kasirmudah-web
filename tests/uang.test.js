@@ -4073,7 +4073,7 @@ async function testServerSubscribeKedaiRoomLangkah2() {
     const evWh = dapEvsWh.find((e) => e.type === 'order_updated' && e.data && e.data.id === 'ord_wh_1');
     assert.ok(evWh, 'order_updated wajib diterima dapur saat webhook promosi tunggu -> baru');
     assert.strictEqual(evWh.type, 'order_updated');
-    assert.deepStrictEqual(evWh.data, { id: 'ord_wh_1', status: 'baru', bayar: 'QRIS', no_antrian: 'D-01' });
+    assert.deepStrictEqual(evWh.data, { id: 'ord_wh_1', status: 'baru', bayar: 'QRIS', no_antrian: 'D-02' });
     const evWhMenu = dapEvsWh.slice(-1)[0];
     if (evWhMenu && evWhMenu.type === 'menu_updated') {
       assert.strictEqual(Object.prototype.hasOwnProperty.call(evWhMenu.data, 'stok'), false);
@@ -4157,14 +4157,14 @@ async function testClientSubscribeLangkah4() {
   assert.ok(swSrc.includes("'update.js?v=1'"), 'sw.js wajib precache update.js?v=1');
   assert.ok(swSrc.includes("'offline.js?v=3'"), 'sw.js wajib precache offline.js?v=3');
   assert.ok(swSrc.includes("'subscribe.js?v=3'"), 'sw.js wajib precache subscribe.js?v=3');
-  for (const jsAsset of ['kasir.js?v=13.3', 'pelayan.js?v=13.2', 'dapur.js?v=13.3', 'bos.js?v=13.9', 'bos-katalog.js?v=13.1']) {
+  for (const jsAsset of ['kasir.js?v=13.4', 'pelayan.js?v=13.3', 'dapur.js?v=13.3', 'bos.js?v=13.9', 'bos-katalog.js?v=13.1']) {
     assert.ok(swSrc.includes(`'${jsAsset}'`), `sw.js CORE wajib memuat ${jsAsset}`);
   }
   assert.ok(swSrc.includes("url.pathname.startsWith('/api/')") && swSrc.includes('e.respondWith(fetch(e.request))'), 'sw.js /api/ harus tetap network-only');
 
   for (const [htmlFile, jsFile, bahasaFile] of [
-    ['kasir.html', 'kasir.js?v=13.3', 'bahasa-core.js?v=13.6'],
-    ['pelayan.html', 'pelayan.js?v=13.2', 'bahasa-core.js?v=13.6'],
+    ['kasir.html', 'kasir.js?v=13.4', 'bahasa-core.js?v=13.6'],
+    ['pelayan.html', 'pelayan.js?v=13.3', 'bahasa-core.js?v=13.6'],
     ['dapur.html', 'dapur.js?v=13.3', 'bahasa-core.js?v=13.6'],
     ['bos.html', 'bos.js?v=13.9', 'bahasa-core.js?v=13.6'],
   ]) {
