@@ -114,7 +114,10 @@ function checkAddonEligibility(lis, jenisAddon, addonSettingsObj = {}, negaraOpt
     return { ok: false, status: 400, reason: 'invalid', error: 'Jenis add-on tidak valid: ' + jenisAddon };
   }
   const currentTier = normalizeTier(lis && lis.tier, lis && lis.kode_warung);
-  // Pengecualian khusus add-on Kiosk: TIDAK gratis di TRIAL maupun RM 99; wajib paket Pro dan berbayar (maks 10 slot).
+  if (currentTier === 'TRIAL') {
+    return { ok: false, status: 403, reason: 'TRIAL_TIDAK_PERLU_BELI', error: 'Paket TRIAL sudah termasuk semua fitur. Tidak perlu tambah Add-on.' };
+  }
+  // Pengecualian khusus add-on Kiosk: TIDAK gratis di RM 99; wajib paket Pro dan berbayar (maks 10 slot).
   if (PRO_PAID_ONLY_ADDONS.has(jenis)) {
     if (currentTier !== 'RM 99') {
       return { ok: false, status: 403, reason: 'kiosk_pro_only', error: 'Add-on Kiosk hanya tersedia untuk paket Pro (RM 99) dan berbayar.' };
@@ -125,7 +128,7 @@ function checkAddonEligibility(lis, jenisAddon, addonSettingsObj = {}, negaraOpt
     }
     return { ok: true, tier: currentTier, jenis };
   }
-  // Pengecualian khusus add-on Layar Status Pesanan: TIDAK gratis di TRIAL maupun RM 99; berbayar RM 15 / Rp 45.000 per bulan.
+  // Pengecualian khusus add-on Layar Status Pesanan: TIDAK gratis di RM 99; berbayar RM 15 / Rp 45.000 per bulan.
   if (PAID_ONLY_FEATURE_ADDONS.has(jenis)) {
     const aSetPaid = (addonSettingsObj && typeof addonSettingsObj === 'object') ? addonSettingsObj : {};
     const expMapPaid = parseAddonExpiresMap(lis && lis.addon_expires_json);
@@ -134,9 +137,6 @@ function checkAddonEligibility(lis, jenisAddon, addonSettingsObj = {}, negaraOpt
       return { ok: false, status: 409, reason: 'already_active', error: 'Add-on Layar Status Pesanan sudah aktif untuk kedai ini.' };
     }
     return { ok: true, tier: currentTier, jenis };
-  }
-  if (currentTier === 'TRIAL') {
-    return { ok: false, status: 403, reason: 'tier_all_included', error: 'Paket TRIAL sudah termasuk semua fitur dan kuota.' };
   }
   if (QUOTA_ADDONS.has(jenis)) {
     if (currentTier === 'RM 99' && jenis === 'menu') {

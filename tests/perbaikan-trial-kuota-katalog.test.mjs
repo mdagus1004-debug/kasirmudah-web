@@ -60,7 +60,7 @@ test('Test 2: TRIAL tetap max_kiosk 0 dan checkKioskAccess menolak TRIAL', async
   const elig = checkAddonEligibility(lisTrial, 'kiosk', {}, 'MY', DEFAULT_SHOP_TIMEZONE);
   assert.equal(elig.ok, false);
   assert.equal(elig.status, 403);
-  assert.equal(elig.reason, 'kiosk_pro_only');
+  assert.equal(elig.reason, 'TRIAL_TIDAK_PERLU_BELI');
 
   const res = await checkKioskAccess(null, 'KM-TR-KIO', 'Kiosk1', { lisensi: lisTrial, tz: DEFAULT_SHOP_TIMEZONE });
   assert.equal(res.ok, true);
@@ -175,6 +175,12 @@ test('Test 6: Layar Status tetap wajib beli (tidak gratis) di TRIAL maupun Pro (
     }
 
     const elig = checkAddonEligibility(lis, 'layar_status', {}, 'MY', DEFAULT_SHOP_TIMEZONE);
-    assert.equal(elig.ok, true, `Tier ${tier} harus tetap boleh membeli add-on layar_status`);
+    if (tier === 'TRIAL') {
+      assert.equal(elig.ok, false);
+      assert.equal(elig.status, 403);
+      assert.equal(elig.reason, 'TRIAL_TIDAK_PERLU_BELI');
+    } else {
+      assert.equal(elig.ok, true, `Tier ${tier} harus tetap boleh membeli add-on layar_status`);
+    }
   }
 });
