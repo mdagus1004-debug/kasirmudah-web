@@ -775,7 +775,6 @@
   var pollPayTimer = null;
   var payCountdownTimer = null;
   var autoResetTimer = null;
-  var pollMejaTimer = null;
   var mejaStatusReady = false;
   var autoResetLeft = 60;
   var qrLibPromise = null;
@@ -821,22 +820,7 @@
     }
     try { return 'RM ' + new Intl.NumberFormat('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(val); } catch(_){ return 'RM ' + val.toFixed(2); }
   }
-  function stopMejaPollTimer(){
-    if (pollMejaTimer) { clearInterval(pollMejaTimer); pollMejaTimer = null; }
-  }
-  function startMejaPollTimer(){
-    stopMejaPollTimer();
-    pollMejaTimer = setInterval(function(){
-      var scr = document.getElementById('screenMeja');
-      if (!scr || !scr.classList.contains('active')) {
-        stopMejaPollTimer();
-        return;
-      }
-      muatDaftarMejaDanStatus({ silent: true });
-    }, 10000);
-  }
   function showScreen(id){
-    if (id !== 'screenMeja') stopMejaPollTimer();
     var screens = document.querySelectorAll('.kiosk-screen');
     for (var i = 0; i < screens.length; i++) screens[i].classList.remove('active');
     var el = document.getElementById(id);
@@ -865,7 +849,6 @@
     if (pollPayTimer) { clearInterval(pollPayTimer); pollPayTimer = null; }
     if (payCountdownTimer) { clearInterval(payCountdownTimer); payCountdownTimer = null; }
     if (autoResetTimer) { clearInterval(autoResetTimer); autoResetTimer = null; }
-    stopMejaPollTimer();
   }
   function stopAllTimers(){
     stopOrderTimers();
@@ -988,15 +971,12 @@
     }
   }
 
-  async function muatDaftarMejaDanStatus(opts){
-    var silent = Boolean(opts && opts.silent);
+  async function muatDaftarMejaDanStatus(){
     var msg = document.getElementById('mejaStatusMsg');
     var grid = document.getElementById('mejaGrid');
-    if (!silent) {
-      mejaStatusReady = false;
-      if (msg) { msg.className = 'kiosk-msg warn'; msg.textContent = 'Cek status meja...'; }
-      if (grid) grid.innerHTML = '';
-    }
+    mejaStatusReady = false;
+    if (msg) { msg.className = 'kiosk-msg warn'; msg.textContent = 'Cek status meja...'; }
+    if (grid) grid.innerHTML = '';
     try {
       var res = await apiKiosk('/api/meja/status', {});
       var rows = (res && Array.isArray(res.rows)) ? res.rows : [];
@@ -1015,19 +995,17 @@
       mejaStatusReady = true;
       renderMejaGrid();
     } catch(e){
-      if (!silent || !mejaStatusReady) {
-        mejaStatusReady = false;
-        if (grid) grid.innerHTML = '';
-        if (msg) {
-          msg.className = 'kiosk-msg error';
-          msg.textContent = 'Cek status meja... Gagal terhubung ke server. Tekan Muat Ulang.';
-        }
+      mejaStatusReady = false;
+      if (grid) grid.innerHTML = '';
+      if (msg) {
+        msg.className = 'kiosk-msg error';
+        msg.textContent = 'Cek status meja... Gagal terhubung ke server. Tekan Muat Ulang.';
       }
     }
   }
 
   window.muatUlangMejaKiosk = function(){
-    muatDaftarMejaDanStatus({ silent: false });
+    muatDaftarMejaDanStatus();
   };
 
   function pilihMejaKiosk(namaMeja){
@@ -1053,8 +1031,7 @@
   window.gantiMejaKiosk = function(){
     if (submitLock) return;
     showScreen('screenMeja');
-    muatDaftarMejaDanStatus({ silent: false });
-    startMejaPollTimer();
+    muatDaftarMejaDanStatus();
   };
 
   window.pilihTipe = function(tip){
@@ -1065,8 +1042,7 @@
       applyTipeBadges();
       updateSelectionBanner();
       showScreen('screenMeja');
-      muatDaftarMejaDanStatus({ silent: false });
-      startMejaPollTimer();
+      muatDaftarMejaDanStatus();
       return;
     }
     mejaTerpilih = '';
@@ -1522,8 +1498,7 @@
         updateSelectionBanner();
         toast('error', fullMejaMsg);
         showScreen('screenMeja');
-        muatDaftarMejaDanStatus({ silent: false });
-        startMejaPollTimer();
+        muatDaftarMejaDanStatus();
         return;
       }
       submitNeedsRetry = true;
