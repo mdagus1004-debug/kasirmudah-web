@@ -775,6 +775,8 @@
   var pollPayTimer = null;
   var payCountdownTimer = null;
   var autoResetTimer = null;
+  var pollMejaTimer = null;
+  var mejaStatusReady = false;
   var autoResetLeft = 60;
   var qrLibPromise = null;
   var toastTimer = null;
@@ -819,7 +821,22 @@
     }
     try { return 'RM ' + new Intl.NumberFormat('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(val); } catch(_){ return 'RM ' + val.toFixed(2); }
   }
+  function stopMejaPollTimer(){
+    if (pollMejaTimer) { clearInterval(pollMejaTimer); pollMejaTimer = null; }
+  }
+  function startMejaPollTimer(){
+    stopMejaPollTimer();
+    pollMejaTimer = setInterval(function(){
+      var scr = document.getElementById('screenMeja');
+      if (!scr || !scr.classList.contains('active')) {
+        stopMejaPollTimer();
+        return;
+      }
+      muatDaftarMejaDanStatus({ silent: true });
+    }, 10000);
+  }
   function showScreen(id){
+    if (id !== 'screenMeja') stopMejaPollTimer();
     var screens = document.querySelectorAll('.kiosk-screen');
     for (var i = 0; i < screens.length; i++) screens[i].classList.remove('active');
     var el = document.getElementById(id);
@@ -848,6 +865,7 @@
     if (pollPayTimer) { clearInterval(pollPayTimer); pollPayTimer = null; }
     if (payCountdownTimer) { clearInterval(payCountdownTimer); payCountdownTimer = null; }
     if (autoResetTimer) { clearInterval(autoResetTimer); autoResetTimer = null; }
+    stopMejaPollTimer();
   }
   function stopAllTimers(){
     stopOrderTimers();
@@ -932,6 +950,13 @@
     var msg = document.getElementById('mejaStatusMsg');
     if (!grid) return;
     grid.innerHTML = '';
+    if (!mejaStatusReady) {
+      if (msg) {
+        msg.className = 'kiosk-msg warn';
+        msg.textContent = 'Cek status meja...';
+      }
+      return;
+    }
     if (!daftarMeja.length) {
       if (msg) {
         msg.className = 'kiosk-msg warn';
@@ -949,10 +974,10 @@
         btn.className = 'kiosk-meja-btn ' + (isFull ? 'is-full' : 'is-empty') + (isSelected && !isFull ? ' is-selected' : '');
         btn.disabled = isFull;
         var titleSpan = document.createElement('span');
-        titleSpan.textContent = nama;
+        titleSpan.textContent = nama + (isFull ? ' - Penuh' : ' - Kosong');
         var statusSpan = document.createElement('span');
         statusSpan.className = 'kiosk-meja-status';
-        statusSpan.textContent = isFull ? 'Penuh' : 'Kosong';
+        statusSpan.textContent = isFull ? 'Tidak Bisa Dipilih' : 'Bisa Dipilih';
         btn.appendChild(titleSpan);
         btn.appendChild(statusSpan);
         if (!isFull) {
@@ -963,40 +988,55 @@
     }
   }
 
-  async function muatDaftarMejaDanStatus(){
+  async function muatDaftarMejaDanStatus(opts){
+    var silent = Boolean(opts && opts.silent);
     var msg = document.getElementById('mejaStatusMsg');
     var grid = document.getElementById('mejaGrid');
-    if (msg) { msg.className = 'kiosk-msg'; msg.textContent = 'Memuat daftar meja...'; }
-    if (grid) grid.innerHTML = '';
+    if (!silent) {
+      mejaStatusReady = false;
+      if (msg) { msg.className = 'kiosk-msg warn'; msg.textContent = 'Cek status meja...'; }
+      if (grid) grid.innerHTML = '';
+    }
     try {
-      var res = await apiKiosk('/api/meja/list', { include_occupied: true });
+      var res = await apiKiosk('/api/meja/status', {});
       var rows = (res && Array.isArray(res.rows)) ? res.rows : [];
-      daftarMeja = rows.map(function(r){ return String((r && r.nama) || '').trim(); }).filter(Boolean);
-      var occArr = (res && Array.isArray(res.occupied)) ? res.occupied : [];
+      daftarMeja = rows.map(function(r){ return String((r && (r.meja || r.nama)) || '').trim(); }).filter(Boolean);
       mejaPenuhSet = {};
-      for (var i = 0; i < occArr.length; i++) {
-        var key = String(occArr[i] || '').trim().toLowerCase();
-        if (key) mejaPenuhSet[key] = true;
+      for (var i = 0; i < rows.length; i++) {
+        var rItem = rows[i] || {};
+        var key = String(rItem.meja || rItem.nama || '').trim().toLowerCase();
+        if (key && String(rItem.status || '').toLowerCase() === 'penuh') {
+          mejaPenuhSet[key] = true;
+        }
       }
       if (mejaTerpilih && mejaPenuhSet[mejaTerpilih.toLowerCase()]) {
         mejaTerpilih = '';
       }
+      mejaStatusReady = true;
       renderMejaGrid();
     } catch(e){
-      if (msg) {
-        msg.className = 'kiosk-msg error';
-        msg.textContent = (e && e.message) ? e.message : 'Gagal memuat daftar meja. Tekan Muat Ulang.';
+      if (!silent || !mejaStatusReady) {
+        mejaStatusReady = false;
+        if (grid) grid.innerHTML = '';
+        if (msg) {
+          msg.className = 'kiosk-msg error';
+          msg.textContent = 'Cek status meja... Gagal terhubung ke server. Tekan Muat Ulang.';
+        }
       }
     }
   }
 
   window.muatUlangMejaKiosk = function(){
-    muatDaftarMejaDanStatus();
+    muatDaftarMejaDanStatus({ silent: false });
   };
 
   function pilihMejaKiosk(namaMeja){
     var clean = String(namaMeja || '').trim();
     if (!clean) return;
+    if (!mejaStatusReady) {
+      toast('error', 'Cek status meja... Mohon tunggu sebentar.');
+      return;
+    }
     if (mejaPenuhSet[clean.toLowerCase()]) {
       toast('error', 'Meja sedang penuh, silakan pilih meja kosong.');
       return;
@@ -1013,7 +1053,8 @@
   window.gantiMejaKiosk = function(){
     if (submitLock) return;
     showScreen('screenMeja');
-    muatDaftarMejaDanStatus();
+    muatDaftarMejaDanStatus({ silent: false });
+    startMejaPollTimer();
   };
 
   window.pilihTipe = function(tip){
@@ -1024,7 +1065,8 @@
       applyTipeBadges();
       updateSelectionBanner();
       showScreen('screenMeja');
-      muatDaftarMejaDanStatus();
+      muatDaftarMejaDanStatus({ silent: false });
+      startMejaPollTimer();
       return;
     }
     mejaTerpilih = '';
@@ -1471,6 +1513,19 @@
         tampilkanLayarSelesaiKasir('');
       }
     } catch(e){
+      if (e && (e.status === 409 || (e.data && e.data.code === 'MEJA_PENUH'))) {
+        var fullMejaMsg = (e.data && e.data.error) || e.message || ('Maaf, ' + (mejaTerpilih || 'meja') + ' baru saja dipakai, silakan pilih meja lain');
+        mejaTerpilih = '';
+        currentBatchRowId = '';
+        submitNeedsRetry = false;
+        tutupKeranjang();
+        updateSelectionBanner();
+        toast('error', fullMejaMsg);
+        showScreen('screenMeja');
+        muatDaftarMejaDanStatus({ silent: false });
+        startMejaPollTimer();
+        return;
+      }
       submitNeedsRetry = true;
       if (errEl) {
         errEl.className = 'kiosk-msg error';

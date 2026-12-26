@@ -2794,6 +2794,100 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         }
         return json({ ok: true, rows });
       }
+      if (path === '/api/meja/status' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const auth = await verifyShopOrKatalog(request, env, body, ['bos', 'kasir', 'pelayan', 'dapur']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const [mejaRows, activeOrderRows] = await Promise.all([
+          d1All(env, 'mejas', 'SELECT nama FROM mejas WHERE kedai = ? ORDER BY nama ASC', [auth.kode]),
+          d1All(
+            env,
+            'orders',
+            "SELECT meja, status, no_antrian, items FROM orders WHERE kedai = ? AND status NOT IN ('selesai', 'batal') AND TRIM(COALESCE(meja, '')) != ''",
+            [auth.kode]
+          ),
+        ]);
+        const activeByMeja = new Map();
+        for (const r of activeOrderRows) {
+          const mejaKey = String(r.meja || '').trim().toLowerCase();
+          if (!mejaKey) continue;
+          if (!activeByMeja.has(mejaKey)) activeByMeja.set(mejaKey, new Set());
+          const noAnt = String(r.no_antrian || '').trim();
+          if (noAnt) {
+            activeByMeja.get(mejaKey).add(noAnt);
+          } else {
+            const meta = parseOrderMetaServer(r.items);
+            const gLabel = String(meta.g || '').trim();
+            activeByMeja.get(mejaKey).add(gLabel ? ('#' + gLabel.slice(0, 6)) : String(r.status || 'aktif'));
+          }
+        }
+        const rows = mejaRows
+          .map((m) => String(m.nama || '').trim())
+          .filter(Boolean)
+          .map((nama) => {
+            const setAktif = activeByMeja.get(nama.toLowerCase());
+            const orderAktif = setAktif ? Array.from(setAktif) : [];
+            return {
+              meja: nama,
+              status: orderAktif.length > 0 ? 'penuh' : 'kosong',
+              orderAktif,
+            };
+          });
+        return json({ ok: true, rows });
+      }
+      if (path === '/api/meja/kosongkan' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos', 'kasir', 'pelayan']);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+        const mejaReq = String(body?.meja || '').trim();
+        if (!mejaReq) return json({ ok: false, error: 'Nama meja wajib diisi.' }, 400);
+        const activeRows = await d1All(
+          env,
+          'orders',
+          "SELECT * FROM orders WHERE kedai = ? AND LOWER(TRIM(meja)) = LOWER(TRIM(?)) AND status NOT IN ('selesai', 'batal')",
+          [auth.kode, mejaReq]
+        );
+        if (!activeRows.length) {
+          return json({ ok: true, meja: mejaReq, closedCount: 0, orderIds: [], orderAktif: [], message: 'Meja sudah kosong.' });
+        }
+        const getLabel = (r) => {
+          const noAnt = String(r.no_antrian || '').trim();
+          if (noAnt) return noAnt;
+          const meta = parseOrderMetaServer(r.items);
+          const gLabel = String(meta.g || '').trim();
+          if (gLabel) return '#' + gLabel.slice(0, 6);
+          return '#' + String(r.id || '').slice(-4);
+        };
+        const orderAktifLabels = Array.from(new Set(activeRows.map(getLabel).filter(Boolean)));
+        const belumDiantarRows = activeRows.filter((r) => String(r.status || '').trim().toLowerCase() !== 'antar');
+        const belumDiantarLabels = Array.from(new Set(belumDiantarRows.map(getLabel).filter(Boolean)));
+        const konfirmasi = Boolean(body?.konfirmasi);
+        if (!konfirmasi && belumDiantarRows.length > 0) {
+          return json({
+            ok: false,
+            needsConfirm: true,
+            meja: mejaReq,
+            count: activeRows.length,
+            orderAktif: orderAktifLabels,
+            belumDiantar: belumDiantarLabels,
+            message: mejaReq + ' masih ada order ' + belumDiantarLabels.join(', ') + ' yang belum diantar. Yakin kosongkan?',
+          }, 409);
+        }
+        const now = new Date().toISOString();
+        const updStmts = activeRows.map((r) =>
+          env.DB.prepare('UPDATE orders SET status = ?, updated_at = ? WHERE id = ? AND kedai = ?')
+            .bind('selesai', now, r.id, auth.kode)
+        );
+        await env.DB.batch(updStmts);
+        const orderIds = activeRows.map((r) => r.id);
+        for (const r of activeRows) {
+          broadcastToKedai(env, ctx, auth.kode, 'order_updated', { ...r, $id: r.id, status: 'selesai', updated_at: now, $updatedAt: now }, ALL_SHOP_ROLES);
+        }
+        return json({ ok: true, meja: mejaReq, closedCount: activeRows.length, orderIds, orderAktif: orderAktifLabels });
+      }
       if (path === '/api/meja/create' && method === 'POST') {
         if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
@@ -6696,6 +6790,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         }
 
         let orderMeja = meja;
+        let enforceExclusiveMeja = false;
         if (auth.isKiosk && tipFinal === 'dine') {
           const kioskCfgRow = await d1First(env, 'settings', 'SELECT value FROM settings WHERE "key" = ? LIMIT 1', ['kiosk_config_' + auth.kode]);
           const kioskCfg = parseJsonSafe(kioskCfgRow && kioskCfgRow.value, {});
@@ -6713,6 +6808,21 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
               return json({ ok: false, error: 'Meja tidak ditemukan di toko ini.' }, 400);
             }
             orderMeja = String(matchedMeja.nama || reqMejaAntar).trim();
+            enforceExclusiveMeja = true;
+            const activeAtMeja = await d1First(
+              env,
+              'orders',
+              "SELECT id, no_antrian FROM orders WHERE kedai = ? AND LOWER(TRIM(meja)) = LOWER(TRIM(?)) AND status NOT IN ('selesai', 'batal') LIMIT 1",
+              [auth.kode, orderMeja]
+            );
+            if (activeAtMeja) {
+              return json({
+                ok: false,
+                code: 'MEJA_PENUH',
+                meja: orderMeja,
+                error: 'Maaf, ' + orderMeja + ' baru saja dipakai, silakan pilih meja lain',
+              }, 409);
+            }
           }
         }
 
@@ -6868,22 +6978,44 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             created_at: now,
             updated_at: now,
           });
-          insertStmts.push(
-            env.DB.prepare(
-              'INSERT INTO orders (id, kedai, meja, menu, menu_id, qty, status, harga, total, harga_asli, diskon, pelayan, kasir, bayar, items, modal_snapshot, mata_uang, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-            ).bind(rid, auth.kode, orderMeja, mRow.nama || it.menu_id, it.menu_id, it.qty, status, hargaStr, totalStr, hargaAsli, diskon, '', '', bayarLabel, itemsStr, modalSnapshotVal, orderCurrency, now, now)
-          );
+          if (enforceExclusiveMeja) {
+            const escapedOwnGrup = grupId.replace(/\\/g, '\\\\').replace(/%/g, '\\%').replace(/_/g, '\\_');
+            const ownGrupLike = '%"g":"' + escapedOwnGrup + '"%';
+            insertStmts.push(
+              env.DB.prepare(
+                "INSERT INTO orders (id, kedai, meja, menu, menu_id, qty, status, harga, total, harga_asli, diskon, pelayan, kasir, bayar, items, modal_snapshot, mata_uang, created_at, updated_at) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM orders WHERE kedai = ? AND LOWER(TRIM(meja)) = LOWER(TRIM(?)) AND status NOT IN ('selesai', 'batal') AND (items IS NULL OR items NOT LIKE ? ESCAPE '\\'))"
+              ).bind(
+                rid, auth.kode, orderMeja, mRow.nama || it.menu_id, it.menu_id, it.qty, status, hargaStr, totalStr, hargaAsli, diskon, '', '', bayarLabel, itemsStr, modalSnapshotVal, orderCurrency, now, now,
+                auth.kode, orderMeja, ownGrupLike
+              )
+            );
+          } else {
+            insertStmts.push(
+              env.DB.prepare(
+                'INSERT INTO orders (id, kedai, meja, menu, menu_id, qty, status, harga, total, harga_asli, diskon, pelayan, kasir, bayar, items, modal_snapshot, mata_uang, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+              ).bind(rid, auth.kode, orderMeja, mRow.nama || it.menu_id, it.menu_id, it.qty, status, hargaStr, totalStr, hargaAsli, diskon, '', '', bayarLabel, itemsStr, modalSnapshotVal, orderCurrency, now, now)
+            );
+          }
         }
 
         // Satu batch atomik: semua item berhasil masuk atau seluruh keranjang rollback
+        let batchResults;
         try {
-          await env.DB.batch(insertStmts);
+          batchResults = await env.DB.batch(insertStmts);
         } catch (err) {
           if (scopedBatchId && isDuplicateConstraintError(err)) {
             const dupResp = await buildDuplicateBatchResponse();
             if (dupResp) return json(dupResp);
           }
           throw err;
+        }
+        if (enforceExclusiveMeja && (!Array.isArray(batchResults) || !batchResults[0] || Number(batchResults[0]?.meta?.changes || 0) === 0)) {
+          return json({
+            ok: false,
+            code: 'MEJA_PENUH',
+            meja: orderMeja,
+            error: 'Maaf, ' + orderMeja + ' baru saja dipakai, silakan pilih meja lain',
+          }, 409);
         }
         for (const snap of createdSnapshots) {
           broadcastToKedai(env, ctx, auth.kode, 'order_created', snap, ['bos', 'kasir', 'pelayan']);

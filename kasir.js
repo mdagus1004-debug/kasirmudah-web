@@ -1894,6 +1894,35 @@ function bukaPindahMeja(mejaAsal){
 function tutupPindahMeja(){
   let m = document.getElementById('modalPindah'); m.style.display = 'none'; m.classList.remove('open');
 }
+async function kosongkanMejaKasir(meja){
+  let namaMeja = String(meja || '').trim();
+  if(!namaMeja) return;
+  if(!navigator.onLine){ setMsgKasir('Tidak ada koneksi internet untuk mengosongkan meja.', true); return; }
+  try{
+    let res = await apiPost('/api/meja/kosongkan', { kode_warung: KODE, meja: namaMeja, konfirmasi: false });
+    if(res && res.ok){
+      setMsgKasir(namaMeja + ' sudah dikosongkan.', false);
+      await loadAll(renderKasir);
+    }
+  }catch(e){
+    if(e && e.status === 409 && e.data && e.data.needsConfirm){
+      let pesan = e.data.message || (namaMeja + ' masih ada order yang belum diantar. Yakin kosongkan?');
+      if(!confirm(pesan)) return;
+      try{
+        let res2 = await apiPost('/api/meja/kosongkan', { kode_warung: KODE, meja: namaMeja, konfirmasi: true });
+        if(res2 && res2.ok){
+          setMsgKasir(namaMeja + ' berhasil dikosongkan (' + (res2.closedCount || 0) + ' order ditutup).', false);
+          await loadAll(renderKasir);
+        }
+      }catch(e2){
+        setMsgKasir(formatErrJaringanUmumKasir(e2, 'Gagal mengosongkan ' + namaMeja + '.'), true);
+      }
+      return;
+    }
+    setMsgKasir(formatErrJaringanUmumKasir(e, 'Gagal mengosongkan ' + namaMeja + '.'), true);
+  }
+}
+
 async function konfirmasiPindahMeja(){
   let tujuan = (document.getElementById('pindahTujuan') || {}).value;
   if(!_mejaPindahAsal || !tujuan) return;
@@ -2832,7 +2861,16 @@ function renderOrderKasir(){
   if(btnTake) btnTake.classList.toggle('is-active', tipeOrderKasir === 'takeaway');
   let mejaEl = document.getElementById('listMejaKasirOrder');
   if(mejaEl){
-    let mejaBtns = db.mejas.map(m => `<button class="btn-ghost ${mejaOrderKasir === m.nama ? 'is-active' : ''}" onclick="pilihMejaKasir('${escAttr(m.nama)}')">${esc(m.nama)}</button>`).join('');
+    let aktifMejaSetOrder = new Set(
+      db.orders.filter(o => o.status !== 'selesai' && o.status !== 'batal' && o.meja).map(o => String(o.meja).trim().toLowerCase())
+    );
+    let mejaBtns = db.mejas.map(m => {
+      let isPenuh = aktifMejaSetOrder.has(String(m.nama || '').trim().toLowerCase());
+      let clearBtn = isPenuh
+        ? ` <button type="button" class="btn-danger" style="min-height:28px;padding:2px 7px;font-size:11px;margin-left:2px" title="Kosongkan ${escAttr(m.nama)}" onclick="event.stopPropagation();kosongkanMejaKasir('${escAttr(m.nama)}')">Kosongkan</button>`
+        : '';
+      return `<span style="display:inline-flex;align-items:center;gap:2px"><button class="btn-ghost ${mejaOrderKasir === m.nama ? 'is-active' : ''}" onclick="pilihMejaKasir('${escAttr(m.nama)}')">${esc(m.nama)}${isPenuh ? ' <span class="tag batal" style="font-size:10px;margin-left:4px">Penuh</span>' : ''}</button>${clearBtn}</span>`;
+    }).join('');
     if(!db.mejas.some(m => m.nama.toLowerCase() === 'takeaway')){
       mejaBtns += `<button class="btn-ghost ${mejaOrderKasir === 'Takeaway' ? 'is-active' : ''}" onclick="pilihMejaKasir('Takeaway');pilihTipeOrderKasir('takeaway')">🥡 ${TT('takeaway','Takeaway')}</button>`;
     }
@@ -3348,6 +3386,7 @@ function renderKasir(){
     let leftActionBtn = isGroupedCard
       ? `<button class="btn-ghost" style="min-height:36px;padding:6px 10px;font-size:12px" onclick="pisahMejaGrup('${escAttr(grpCard.id)}','${escAttr(cardTitle)}')">${TT('pisah_meja','Pisah Meja')}</button>`
       : `<button class="btn-ghost" style="min-height:36px;padding:6px 10px;font-size:12px" onclick="bukaPindahMeja('${escAttr(meja)}')">${TT('pindah_meja','Pindah Meja')}</button>`;
+    let kosongkanBtnHtml = `<button type="button" class="btn-danger" style="min-height:32px;padding:4px 9px;font-size:11.5px" onclick="event.stopPropagation();kosongkanMejaKasir('${escAttr(meja)}')">Kosongkan</button>`;
     let lamaTunggu = formatLamaTungguKasir(list);
     let isOpenDetail = mejaDetailAktifKasir === meja;
     let statusLbl = bayarDipilih === 'Tunai'
@@ -3359,11 +3398,11 @@ function renderKasir(){
       `<div class="meja-compact-head" onclick="bukaDetailMejaKasir('${escAttr(meja)}')">` +
         `<div class="meja-compact-top"><h3>${cardAntrianHtml}${esc(cardTitle)}${tipeTag}${groupSubBadge}</h3><span class="meja-compact-time num">⏱ ${esc(lamaTunggu)}</span></div>` +
         `<div class="meja-compact-mid"><span class="muted num">${qtyTotal} item</span><span id="mejaCompactStatus_${idx}" class="tag ${statusCls}">${esc(statusLbl)}</span></div>` +
-        `<div class="meja-compact-bot"><b id="mejaCompactTotal_${idx}" class="num meja-compact-total">${FM(h.totalAkhir)}</b><button type="button" class="btn-green meja-compact-pay" onclick="event.stopPropagation();bukaDetailMejaKasir('${escAttr(meja)}')">${TT('bayar','Bayar')}</button></div>` +
+        `<div class="meja-compact-bot"><b id="mejaCompactTotal_${idx}" class="num meja-compact-total">${FM(h.totalAkhir)}</b><div style="display:flex;gap:6px;align-items:center">${kosongkanBtnHtml}<button type="button" class="btn-green meja-compact-pay" onclick="event.stopPropagation();bukaDetailMejaKasir('${escAttr(meja)}')">${TT('bayar','Bayar')}</button></div></div>` +
       `</div>` +
       `<div class="meja-detail-body">` +
         `<div class="meja-detail-topbar no-print"><b>${cardAntrianHtml}${esc(cardTitle)}${tipeTag}</b><button type="button" class="btn-ghost" style="min-height:36px;padding:5px 12px;font-size:12.5px" onclick="tutupDetailMejaKasir()">← ${TT('tutup','Tutup')}</button></div>` +
-        `<div class="meja-kasir-head"><div><h3>${cardAntrianHtml}${esc(cardTitle)}${tipeTag}${groupSubBadge}</h3><span class="muted num">${list.length} item · ⏱ ${esc(lamaTunggu)}</span></div><div style="display:flex;gap:6px;flex-wrap:wrap">${leftActionBtn}<button class="btn-ghost" style="min-height:36px;padding:6px 10px;font-size:12px" onclick="bukaSplitBill('${escAttr(meja)}')">${TT('split_bill','Split Bill')}</button></div></div>` +
+        `<div class="meja-kasir-head"><div><h3>${cardAntrianHtml}${esc(cardTitle)}${tipeTag}${groupSubBadge}</h3><span class="muted num">${list.length} item · ⏱ ${esc(lamaTunggu)}</span></div><div style="display:flex;gap:6px;flex-wrap:wrap">${leftActionBtn}<button class="btn-ghost" style="min-height:36px;padding:6px 10px;font-size:12px" onclick="bukaSplitBill('${escAttr(meja)}')">${TT('split_bill','Split Bill')}</button>${kosongkanBtnHtml}</div></div>` +
         itemsHtml +
         `<p class="num" style="margin:10px 0 2px"><b>${TT('subtotal','Subtotal')}: ${FM(h.subDiskon)}</b>${h.diskonMenu > 0 ? ` <span class="text-danger">(${TT('hemat_diskon','Hemat dari diskon menu')} ${FM(h.diskonMenu)})</span>` : ''}</p>` +
         `<p id="mejaRincian_${idx}" class="muted num" style="margin:2px 0">${esc(rincianLines.join(' • '))}</p>` +

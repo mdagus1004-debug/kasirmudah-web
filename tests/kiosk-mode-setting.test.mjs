@@ -297,7 +297,7 @@ test('UI & dapur display contract for Setting Kiosk, table picker, and dapur lab
 
   // kiosk.html table picker + selection banner + messages + rowId preserved
   assert.ok(kioskHtml.includes('id="screenMeja"'));
-  assert.ok(kioskHtml.includes('include_occupied: true'));
+  assert.ok(kioskHtml.includes('/api/meja/status'));
   assert.ok(kioskHtml.includes('Kamu pilih: Makan di Tempat - '));
   assert.ok(kioskHtml.includes('Ganti Meja'));
   assert.ok(kioskHtml.includes('reqBody.meja_antar = mejaTerpilih;'));

@@ -1100,6 +1100,35 @@ async function ubahStatusPelayan(id, statusBaru){
   }
 }
 
+async function kosongkanMejaPelayan(meja){
+  let namaMeja = String(meja || '').trim();
+  if(!namaMeja) return;
+  if(!navigator.onLine){ setMsgPelayan('Tidak ada koneksi internet untuk mengosongkan meja.', true); return; }
+  try{
+    let res = await apiPost('/api/meja/kosongkan', { kode_warung: KODE, meja: namaMeja, konfirmasi: false });
+    if(res && res.ok){
+      setMsgPelayan(namaMeja + ' sudah dikosongkan.', false);
+      await loadAll(renderPelayan);
+    }
+  }catch(e){
+    if(e && e.status === 409 && e.data && e.data.needsConfirm){
+      let pesan = e.data.message || (namaMeja + ' masih ada order yang belum diantar. Yakin kosongkan?');
+      if(!confirm(pesan)) return;
+      try{
+        let res2 = await apiPost('/api/meja/kosongkan', { kode_warung: KODE, meja: namaMeja, konfirmasi: true });
+        if(res2 && res2.ok){
+          setMsgPelayan(namaMeja + ' berhasil dikosongkan (' + (res2.closedCount || 0) + ' order ditutup).', false);
+          await loadAll(renderPelayan);
+        }
+      }catch(e2){
+        setMsgPelayan(formatErrJaringanUmumPelayan(e2, 'Gagal mengosongkan ' + namaMeja + '.'), true);
+      }
+      return;
+    }
+    setMsgPelayan(formatErrJaringanUmumPelayan(e, 'Gagal mengosongkan ' + namaMeja + '.'), true);
+  }
+}
+
 function renderPelayan(){
   let btnDine = document.getElementById('btnTipeDine');
   let btnTake = document.getElementById('btnTipeTake');
@@ -1107,7 +1136,16 @@ function renderPelayan(){
   if(btnTake) btnTake.classList.toggle('is-active', tipeOrderPelayan === 'takeaway');
   let list = db.stafs.filter(s => s.p === 'Pelayan' || s.p === 'Bos');
   document.getElementById('pilihPelayanArea').innerHTML = list.length ? list.map(s => `<button class="btn-ghost ${stafPelayanDipilih === s.n ? 'is-active' : ''}" onclick="pilihStafPelayan('${escAttr(s.n)}')">${esc(s.n)} ${stafPelayanDipilih === s.n ? '•' : ''}</button>`).join('') : '<div class="riwayat-lipat-kosong muted">' + esc(TT('belum_ada','Belum ada') + ' ' + TT('pelayan','Pelayan')) + '. ' + esc(TT('kosong_pelayan_hint','Minta Pemilik menambahkan staf pelayan di layar Pemilik.')) + '</div>';
-  let mejaBtns = db.mejas.map(m => `<button class="btn-ghost ${mejaPilih === m.nama ? 'is-active' : ''}" onclick="pilihMeja('${escAttr(m.nama)}')">${esc(m.nama)}</button>`).join('');
+  let aktifMejaSetPel = new Set(
+    db.orders.filter(o => o.status !== 'selesai' && o.status !== 'batal' && o.meja).map(o => String(o.meja).trim().toLowerCase())
+  );
+  let mejaBtns = db.mejas.map(m => {
+    let isPenuh = aktifMejaSetPel.has(String(m.nama || '').trim().toLowerCase());
+    let clearBtn = isPenuh
+      ? ` <button type="button" class="btn-danger" style="min-height:28px;padding:2px 7px;font-size:11px;margin-left:2px" title="Kosongkan ${escAttr(m.nama)}" onclick="event.stopPropagation();kosongkanMejaPelayan('${escAttr(m.nama)}')">Kosongkan</button>`
+      : '';
+    return `<span style="display:inline-flex;align-items:center;gap:2px"><button class="btn-ghost ${mejaPilih === m.nama ? 'is-active' : ''}" onclick="pilihMeja('${escAttr(m.nama)}')">${esc(m.nama)}${isPenuh ? ' <span class="tag batal" style="font-size:10px;margin-left:4px">Penuh</span>' : ''}</button>${clearBtn}</span>`;
+  }).join('');
   if(!db.mejas.some(m => m.nama.toLowerCase() === 'takeaway')){
     mejaBtns += `<button class="btn-ghost ${mejaPilih === 'Takeaway' ? 'is-active' : ''}" onclick="pilihMeja('Takeaway');pilihTipeOrder('takeaway')">🥡 ${TT('takeaway','Bungkus')}</button>`;
   }
