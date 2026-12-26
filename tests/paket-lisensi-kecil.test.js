@@ -344,7 +344,7 @@ await test('6a. Proses setup operasional (dapur, meja, menu, staf, pengaturan) t
   assert.equal(afterLic.aktif, 1);
   assert.equal(afterLic.sampai_tanggal, exp, 'Masa aktif TRIAL tidak boleh berubah setelah setup operasional');
   assert.equal(afterLic.katalog, 1, 'katalog TRIAL tidak boleh hilang setelah setup operasional');
-  assert.equal(afterLic.max_meja, 999999, 'max_meja TRIAL tidak boleh berubah setelah setup operasional');
+  assert.equal(afterLic.max_meja, 60, 'max_meja TRIAL tidak boleh berubah setelah setup operasional');
   assert.deepEqual(afterAddonSet, { grow: true, laporan: true }, 'settings addons_ tidak boleh berubah');
   sqlite.close();
 });
@@ -367,7 +367,7 @@ await test('6b. Pembuatan cabang baru (/api/cabang/buat) tidak mengubah addon at
   const indukAddon = JSON.parse(sqlite.prepare('SELECT value FROM settings WHERE "key" = ?').get('addons_KM-INDUK').value);
   assert.equal(indukAfter.sampai_tanggal, exp);
   assert.equal(indukAfter.katalog, 1);
-  assert.equal(indukAfter.max_meja, 999999);
+  assert.equal(indukAfter.max_meja, 60);
   assert.deepEqual(indukAddon, { grow: true });
   sqlite.close();
 });
