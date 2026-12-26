@@ -378,7 +378,7 @@ function loadUpdateSandbox({ pathname = '/kasir.html', ls = makeMemoryStorage(),
 
 await test('1. Semua halaman utama memuat update.js?v=1, semua aset CORE ada di disk, ?v= konsisten', async () => {
   const swSrc = read('sw.js');
-  assert.ok(swSrc.includes("const CACHE = 'kasirmudah-v69'"), 'CACHE harus kasirmudah-v69');
+  assert.ok(swSrc.includes("const CACHE = 'kasirmudah-v70'"), 'CACHE harus kasirmudah-v70');
   const coreMatch = swSrc.match(/const CORE = \[([\s\S]*?)\];/);
   assert.ok(coreMatch, 'CORE harus ada di sw.js');
   const assets = Array.from(coreMatch[1].matchAll(/'([^']+)'/g)).map((m) => m[1]);
@@ -435,8 +435,8 @@ await test('2. sw.js: /api/ tidak pernah di-cache (network-only)', async () => {
 await test('3. sw.js: HTML/JS/CSS network-first dengan cache:no-store dan batas waktu ~3 dtk', async () => {
   const caches = makeMockCaches();
   let lastFetchOpts = null;
-  const bucket = await caches.open('kasirmudah-v69');
-  await bucket.put('https://kasirmudah.app/kasir.js?v=13.2', makeResponse('versi-lama', 200));
+  const bucket = await caches.open('kasirmudah-v70');
+  await bucket.put('https://kasirmudah.app/kasir.js?v=13.3', makeResponse('versi-lama', 200));
 
   // A. Jaringan cepat -> dapat versi baru dan cache diperbarui
   const swFast = loadSwSandbox({
@@ -446,11 +446,11 @@ await test('3. sw.js: HTML/JS/CSS network-first dengan cache:no-store dan batas 
       return makeResponse('versi-baru', 200);
     },
   });
-  const resFast = await swFast.runFetch('https://kasirmudah.app/kasir.js?v=13.2', { destination: 'script' });
+  const resFast = await swFast.runFetch('https://kasirmudah.app/kasir.js?v=13.3', { destination: 'script' });
   assert.equal(await resFast.text(), 'versi-baru');
   assert.equal(lastFetchOpts && lastFetchOpts.cache, 'no-store', 'HTML/JS/CSS wajib bypass HTTP cache browser');
   await new Promise((r) => setTimeout(r, 20));
-  const updatedCached = await caches.match('https://kasirmudah.app/kasir.js?v=13.2');
+  const updatedCached = await caches.match('https://kasirmudah.app/kasir.js?v=13.3');
   assert.equal(await updatedCached.text(), 'versi-baru');
 
   // B. Jaringan lemot (>3 dtk) -> segera jatuh ke cache sekitar 3 dtk, tidak menunggu 10 dtk
@@ -459,7 +459,7 @@ await test('3. sw.js: HTML/JS/CSS network-first dengan cache:no-store dan batas 
     fetchImpl: () => new Promise((resolve) => setTimeout(() => resolve(makeResponse('sangat-lambat', 200)), 10000)),
   });
   const t0 = Date.now();
-  const resSlow = await swSlow.runFetch('https://kasirmudah.app/kasir.js?v=13.2', { destination: 'script' });
+  const resSlow = await swSlow.runFetch('https://kasirmudah.app/kasir.js?v=13.3', { destination: 'script' });
   const elapsed = Date.now() - t0;
   assert.equal(await resSlow.text(), 'versi-baru', 'Harus pakai cache saat jaringan lewat batas waktu');
   assert.ok(elapsed >= 2800 && elapsed < 4500, `Batas waktu harus sekitar 3 dtk, aktual ${elapsed}ms`);
@@ -476,7 +476,7 @@ await test('3. sw.js: HTML/JS/CSS network-first dengan cache:no-store dan batas 
 
 await test('4. sw.js: Gambar dan ikon stale-while-revalidate', async () => {
   const caches = makeMockCaches();
-  const bucket = await caches.open('kasirmudah-v69');
+  const bucket = await caches.open('kasirmudah-v70');
   await bucket.put('https://kasirmudah.app/icon-192.png', makeResponse('ikon-lama', 200));
 
   let resolveNet;
@@ -516,9 +516,9 @@ await test('5. sw.js: Aktivasi terkendali & pembersihan cache lama', async () =>
   await sw.runMessage({ type: 'SKIP_WAITING' });
   assert.equal(sw.getSkipWaitingCount(), 1);
 
-  // Saat activate -> hapus cache lama, sisakan kasirmudah-v69, panggil clients.claim
+  // Saat activate -> hapus cache lama, sisakan kasirmudah-v70, panggil clients.claim
   await sw.runActivate();
-  assert.deepEqual(await caches.keys(), ['kasirmudah-v69']);
+  assert.deepEqual(await caches.keys(), ['kasirmudah-v70']);
   assert.equal(sw.getClaimCount(), 1);
 });
 
@@ -685,7 +685,7 @@ await test('8. Antrean order offline & data lokal selamat sesudah update SW + re
   await sw.runInstall();
   await sw.runMessage({ type: 'SKIP_WAITING' });
   await sw.runActivate();
-  assert.deepEqual(await caches.keys(), ['kasirmudah-v69']);
+  assert.deepEqual(await caches.keys(), ['kasirmudah-v70']);
 
   const u = loadUpdateSandbox({ pathname: '/dapur.html', ls: sharedLS, ss: sharedSS });
   u.reg.waiting = u.fakeWorker;
@@ -729,8 +729,8 @@ await test('9. _headers tidak cache lama untuk HTML/JS/CSS/sw.js & ubah kasir.js
 
   // Simulasi deploy ubah isi kasir.js TANPA mengubah ?v=13.2 dan TANPA menaikkan versi cache sw.js
   const caches = makeMockCaches();
-  const bucket = await caches.open('kasirmudah-v69');
-  await bucket.put('https://kasirmudah.app/kasir.js?v=13.2', makeResponse('console.log("LAMA");', 200));
+  const bucket = await caches.open('kasirmudah-v70');
+  await bucket.put('https://kasirmudah.app/kasir.js?v=13.3', makeResponse('console.log("LAMA");', 200));
 
   let serverBody = 'console.log("BARU-TANPA-NAIK-V");';
   const fetchSeen = [];
@@ -742,11 +742,11 @@ await test('9. _headers tidak cache lama untuk HTML/JS/CSS/sw.js & ubah kasir.js
     },
   });
 
-  const res = await sw.runFetch('https://kasirmudah.app/kasir.js?v=13.2', { destination: 'script' });
+  const res = await sw.runFetch('https://kasirmudah.app/kasir.js?v=13.3', { destination: 'script' });
   assert.equal(await res.text(), serverBody, 'Harus langsung menerima isi kasir.js baru walau ?v= sama');
   assert.equal(fetchSeen[0].cache, 'no-store', 'Harus melewati HTTP cache browser');
   await new Promise((r) => setTimeout(r, 20));
-  const cachedAfter = await caches.match('https://kasirmudah.app/kasir.js?v=13.2');
+  const cachedAfter = await caches.match('https://kasirmudah.app/kasir.js?v=13.3');
   assert.equal(await cachedAfter.text(), serverBody, 'Cache lokal harus tertimpa versi baru untuk pemakaian offline berikutnya');
 });
 
@@ -789,7 +789,7 @@ await test('10. sw.js: exact match ?v= diprioritaskan di atas entri lama beda ?v
   };
 
   const caches = makeSpecOrderCaches();
-  const bucket = await caches.open('kasirmudah-v69');
+  const bucket = await caches.open('kasirmudah-v70');
   // Masukkan entri lama terlebih dahulu, lalu entri baru
   await bucket.put('https://kasirmudah.app/bahasa-core.js?v=13.0', makeResponse('CORE-LAMA-13.0', 200));
   await bucket.put('https://kasirmudah.app/bahasa-core.js?v=13.1', makeResponse('CORE-BARU-13.1', 200));

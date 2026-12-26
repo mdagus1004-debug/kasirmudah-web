@@ -929,6 +929,7 @@ function handlerKasir(ev, requestSync, meta, onRender){
     if(ev.type === 'setting_changed'){
       let kp = d && typeof d.keyPrefix === 'string' ? d.keyPrefix : '';
       if(!kp || kp === 'mata_uang' || kp === 'tz' || kp === 'negara' || kp === 'pajak') syncPengaturanLiveKasir(renderFn);
+      if(kp === 'printer' && typeof syncPrinterDariServerKasir === 'function') syncPrinterDariServerKasir();
     }
     doSync('all');
   }
@@ -1294,53 +1295,165 @@ function setBayarMeja(m, v, idx){ getKasirMeja(m).bayar = Math.max(0, toAngka(v)
 function setBayarCepat(m, v, idx){ let val = Math.max(0, toAngka(v)); getKasirMeja(m).bayar = val; let inp = document.getElementById('mejaBayarInput_' + idx); if(inp) inp.value = val || ''; updateRingkasanMeja(m, idx); }
 function setBayarPas(m, idx){ let list = orderAktifMeja(m); let s = getKasirMeja(m); let h = terapkanRedeemKeH(hitungMeja(list, s.diskon)); setBayarCepat(m, h.totalAkhir, idx); }
 
+const KM_RAWBT_PLAYSTORE_URL = 'https://play.google.com/store/apps/details?id=ru.a402d.rawbtprinter';
+const KM_RAWBT_FALLBACK_MSG = 'Aplikasi RawBT belum terpasang. Install dulu dari Play Store, pairing printer Bluetooth sekali, baru bisa cetak.';
+let _rawbtFallbackTimerKasir = null;
+let _rawbtCleanupKasir = null;
+let _riwayatStrukKasirMap = new Map();
+let _riwayatStrukKasirOpen = false;
+
+function normalizePrinterConfigKasir(raw){
+  return {
+    autoRawBT: Boolean(raw && (raw.autoRawBT === true || raw.autoRawBT === 1 || raw.autoRawBT === '1' || raw.autoRawBT === 'true')),
+    paperWidth: Number(raw && raw.paperWidth) === 80 ? 80 : 58
+  };
+}
+function getPrinterConfigKasir(){
+  try{
+    let kode = String(typeof KODE !== 'undefined' ? KODE : '').trim().toUpperCase();
+    if(!kode) return { autoRawBT: false, paperWidth: 58 };
+    let raw = localStorage.getItem('km_printer_' + kode);
+    if(!raw) return { autoRawBT: false, paperWidth: 58 };
+    return normalizePrinterConfigKasir(JSON.parse(raw));
+  }catch(_){
+    return { autoRawBT: false, paperWidth: 58 };
+  }
+}
+function setPrinterConfigKasir(cfg){
+  let norm = normalizePrinterConfigKasir(cfg);
+  try{
+    let kode = String(typeof KODE !== 'undefined' ? KODE : '').trim().toUpperCase();
+    if(kode) localStorage.setItem('km_printer_' + kode, JSON.stringify(norm));
+  }catch(_){}
+  let m = document.getElementById('modalStruk');
+  if(m) applyPaperWidthModalKasir(m, norm.paperWidth);
+  return norm;
+}
+async function syncPrinterDariServerKasir(){
+  try{
+    let kode = String(typeof KODE !== 'undefined' ? KODE : '').trim().toUpperCase();
+    if(!kode || typeof window === 'undefined' || typeof window.bacaSettingServer !== 'function') return getPrinterConfigKasir();
+    let d = await window.bacaSettingServer('printer', kode);
+    if(d && typeof d === 'object'){
+      return setPrinterConfigKasir(d);
+    }
+  }catch(_){}
+  return getPrinterConfigKasir();
+}
+function applyPaperWidthModalKasir(modalEl, width){
+  if(!modalEl || !modalEl.classList) return;
+  if(Number(width) === 80){
+    if(typeof modalEl.classList.add === 'function') modalEl.classList.add('paper-80');
+  }else{
+    if(typeof modalEl.classList.remove === 'function') modalEl.classList.remove('paper-80');
+  }
+}
+function setRawbtFallbackVisibleKasir(show){
+  let el = document.getElementById('rawbtFallbackKasir');
+  if(!el || !el.classList) return;
+  if(show){
+    if(typeof el.classList.remove === 'function') el.classList.remove('hidden');
+  }else{
+    if(typeof el.classList.add === 'function') el.classList.add('hidden');
+  }
+}
+function clearRawbtWatchKasir(){
+  if(_rawbtFallbackTimerKasir){ clearTimeout(_rawbtFallbackTimerKasir); _rawbtFallbackTimerKasir = null; }
+  if(typeof _rawbtCleanupKasir === 'function'){
+    try{ _rawbtCleanupKasir(); }catch(_){}
+    _rawbtCleanupKasir = null;
+  }
+}
+function formatStrukBaris(kiri, kanan, totalWidth){
+  let sKiri = String(kiri || '');
+  let sKanan = String(kanan || '');
+  let maxKiri = Math.max(1, totalWidth - sKanan.length - 1);
+  if(sKiri.length > maxKiri) sKiri = sKiri.slice(0, maxKiri);
+  return sKiri.padEnd(totalWidth - sKanan.length, ' ') + sKanan;
+}
+function centerStrukTeks(teks, totalWidth){
+  let s = String(teks || '');
+  if(s.length >= totalWidth) return s;
+  let pad = Math.floor((totalWidth - s.length) / 2);
+  return ' '.repeat(pad) + s;
+}
+
 function buatStruk(meja, list, h, bayar, kem, labelExtra, opts){
   let strukCurrency = (opts && opts.mataUang) || (Array.isArray(list) && list.find(x => x && x.mata_uang)?.mata_uang) || '';
   let fmt = function(n){ return strukCurrency ? formatUangStruk(n, strukCurrency) : FM(n); };
-  let now = new Date().toLocaleString(typeof window.getLocaleTanggalBahasa === 'function' ? window.getLocaleTanggalBahasa() : 'ms-MY', { timeZone: tzWarung() });
+  let paperWidth = 58;
+  if(opts && Number(opts.paperWidth) === 80){ paperWidth = 80; }
+  else if(opts && Number(opts.paperWidth) === 58){ paperWidth = 58; }
+  else if(typeof getPrinterConfigKasir === 'function'){ paperWidth = getPrinterConfigKasir().paperWidth; }
+  let is80 = paperWidth === 80;
+  let W = is80 ? 46 : 28;
+  let eqLine = '='.repeat(W) + '\n';
+  let dashLine = '-'.repeat(W) + '\n';
+  let lineKV = function(k, v){
+    if(is80) return formatStrukBaris(k, v, W) + '\n';
+    return String(k || '').padEnd(20, ' ') + String(v || '') + '\n';
+  };
+  let nowDate = (opts && opts.tanggal) ? new Date(opts.tanggal) : new Date();
+  if(isNaN(nowDate.getTime())) nowDate = new Date();
+  let now = nowDate.toLocaleString(typeof window.getLocaleTanggalBahasa === 'function' ? window.getLocaleTanggalBahasa() : 'ms-MY', { timeZone: tzWarung() });
   let tipeLbl = h.tipeOrder === 'takeaway' ? TT('takeaway','Takeaway') : TT('dine_in','Dine-In');
   let uniqGrups = [...new Set(list.map(x => x.grup).filter(Boolean))];
   let offlineWarn = Boolean((opts && opts.offlineWarning) || (typeof navigator !== 'undefined' && navigator.onLine === false));
-  let t = '        KASIRMUDAH\n'; t += '      ' + KODE + (labelExtra ? ' (' + labelExtra + ')' : '') + '\n'; t += '============================\n';
+  let headTitle = is80 ? centerStrukTeks('KASIRMUDAH', W) : '        KASIRMUDAH';
+  let headSubTxt = KODE + (labelExtra ? ' (' + labelExtra + ')' : '');
+  let headSub = is80 ? centerStrukTeks(headSubTxt, W) : ('      ' + headSubTxt);
+  let t = headTitle + '\n'; t += headSub + '\n'; t += eqLine;
   let noStrukVal = (opts && opts.noStruk) ? String(opts.noStruk) : '';
   if(noStrukVal) t += TT('einv_no_struk_lbl','No. Struk') + ' : ' + noStrukVal + '\n';
   let listBayars = Array.isArray(list) ? list.map(x => String((x && x.bayar) || '').trim()).filter(Boolean) : [];
   let uniqListBayars = [...new Set(listBayars)];
   let bayarStruk = (opts && opts.bayar) ? String(opts.bayar).trim() : (uniqListBayars.length === 1 ? uniqListBayars[0] : bayarDipilih);
-  t += TT('meja','Meja') + '  : ' + getGroupDisplayName(meja) + ' (' + tipeLbl + ')\n' + (uniqGrups.length === 1 ? TT('nota_grup','Nota') + '  : ' + uniqGrups[0] + '\n' : '') + TT('kasir','Kasir') + ' : ' + (stafKasirDipilih || '-') + '\n' + TT('bayar','Bayar') + ' : ' + bayarStruk + '\n' + TT('tanggal','Tgl') + '   : ' + now + '\n'; t += '----------------------------\n';
+  let kasirLbl = (opts && opts.kasir !== undefined) ? (opts.kasir || '-') : (stafKasirDipilih || '-');
+  t += TT('meja','Meja') + '  : ' + getGroupDisplayName(meja) + ' (' + tipeLbl + ')\n' + (uniqGrups.length === 1 ? TT('nota_grup','Nota') + '  : ' + uniqGrups[0] + '\n' : '') + TT('kasir','Kasir') + ' : ' + kasirLbl + '\n' + TT('bayar','Bayar') + ' : ' + bayarStruk + '\n' + TT('tanggal','Tgl') + '   : ' + now + '\n'; t += dashLine;
   list.forEach(o => {
     let hd = hargaDiskon(o);
+    let itemTotal = (opts && opts.useHistoricalTotal && o && o.total !== undefined && o.total !== null) ? (Number(o.total) || 0) : hd.total;
     let itemFmt = o && o.mata_uang ? function(n){ return formatUangStruk(n, o.mata_uang); } : fmt;
-    t += o.menu + (o.varian ? ' [' + o.varian + ']' : '') + ' x' + o.qty + '\n';
-    if(o.catatan) t += '  * ' + o.catatan + '\n';
-    if(hd.disc > 0){ t += '  ' + itemFmt(hd.hAsli) + ' -' + hd.disc + '% = ' + itemFmt(hd.hAkhir) + '\n'; }
-    t += '  '.padEnd(18, ' ') + itemFmt(hd.total) + '\n';
+    let itemTitle = o.menu + (o.varian ? ' [' + o.varian + ']' : '') + ' x' + o.qty;
+    if(is80){
+      t += formatStrukBaris(itemTitle, itemFmt(itemTotal), W) + '\n';
+      if(o.catatan) t += '  * ' + o.catatan + '\n';
+      if(!(opts && opts.useHistoricalTotal) && hd.disc > 0){ t += '  ' + itemFmt(hd.hAsli) + ' -' + hd.disc + '% = ' + itemFmt(hd.hAkhir) + '\n'; }
+    }else{
+      t += itemTitle + '\n';
+      if(o.catatan) t += '  * ' + o.catatan + '\n';
+      if(!(opts && opts.useHistoricalTotal) && hd.disc > 0){ t += '  ' + itemFmt(hd.hAsli) + ' -' + hd.disc + '% = ' + itemFmt(hd.hAkhir) + '\n'; }
+      t += '  '.padEnd(18, ' ') + itemFmt(itemTotal) + '\n';
+    }
   });
-  t += '----------------------------\n';
-  t += TT('subtotal','Subtotal').padEnd(20, ' ') + fmt(h.subDiskon) + '\n';
-  if(h.diskonMenu > 0) t += TT('diskon_menu','Diskon Menu').padEnd(20, ' ') + '-' + fmt(h.diskonMenu) + '\n';
-  if(h.diskonTambahan > 0) t += TT('diskon_tambahan','Diskon Tambahan').slice(0,18).padEnd(20, ' ') + '-' + fmt(h.diskonTambahan) + '\n';
-  if(h.serviceNilai > 0) t += ('Service (' + h.servicePersen + '%)').padEnd(20, ' ') + fmt(h.serviceNilai) + '\n';
-  if(h.pajakNilai > 0) t += (h.pajakLabel + ' (' + h.pajakPersen + '%)').padEnd(20, ' ') + (h.termasukPajak ? '(ink) ' : '') + fmt(h.pajakNilai) + '\n';
-  if(h.redeemPotongan > 0) t += ('Tukar Poin (' + h.redeemPoin + 'p)').slice(0,19).padEnd(20, ' ') + '-' + fmt(h.redeemPotongan) + '\n';
-  t += TT('total','TOTAL').toUpperCase().padEnd(20, ' ') + fmt(h.totalAkhir) + '\n';
-  if(bayarStruk === 'Tunai'){ t += TT('bayar','Bayar').padEnd(20, ' ') + fmt(bayar || 0) + '\n'; t += TT('kembalian','Kembali').padEnd(20, ' ') + fmt(kem || 0) + '\n'; }
+  t += dashLine;
+  t += lineKV(TT('subtotal','Subtotal'), fmt(h.subDiskon));
+  if(h.diskonMenu > 0) t += lineKV(TT('diskon_menu','Diskon Menu'), '-' + fmt(h.diskonMenu));
+  if(h.diskonTambahan > 0) t += lineKV(TT('diskon_tambahan','Diskon Tambahan').slice(0, is80 ? 30 : 18), '-' + fmt(h.diskonTambahan));
+  if(h.serviceNilai > 0) t += lineKV('Service (' + h.servicePersen + '%)', fmt(h.serviceNilai));
+  if(h.pajakNilai > 0) t += lineKV(h.pajakLabel + ' (' + h.pajakPersen + '%)', (h.termasukPajak ? '(ink) ' : '') + fmt(h.pajakNilai));
+  if(h.redeemPotongan > 0) t += lineKV(('Tukar Poin (' + h.redeemPoin + 'p)').slice(0, is80 ? 30 : 19), '-' + fmt(h.redeemPotongan));
+  t += lineKV(TT('total','TOTAL').toUpperCase(), fmt(h.totalAkhir));
+  if(bayarStruk === 'Tunai'){
+    t += lineKV(TT('bayar','Bayar'), fmt(bayar || 0));
+    t += lineKV(TT('kembalian','Kembali'), fmt(kem || 0));
+  }
   if(String(bayarStruk).toLowerCase() === 'campur' && opts && Array.isArray(opts.paymentParts) && opts.paymentParts.length){
     opts.paymentParts.forEach(pp => {
       let pv = pp.amount_sen !== undefined ? (pp.amount_sen / 100) : (Number(pp.amount) || 0);
       let ppFmt = pp && pp.mata_uang ? function(n){ return formatUangStruk(n, pp.mata_uang); } : fmt;
-      t += ('  - ' + (pp.metode || 'Tunai')).padEnd(20, ' ') + ppFmt(pv) + '\n';
+      t += lineKV('  - ' + (pp.metode || 'Tunai'), ppFmt(pv));
     });
   }
   if(opts && opts.loyalty && (opts.loyalty.earned > 0 || opts.loyalty.redeemed > 0)){
-    t += '----------------------------\n';
-    if(opts.loyalty.redeemed > 0) t += 'Poin Ditukar'.padEnd(20, ' ') + '-' + opts.loyalty.redeemed + ' poin\n';
-    if(opts.loyalty.earned > 0) t += 'Poin Masuk'.padEnd(20, ' ') + '+' + opts.loyalty.earned + ' poin\n';
-    if(opts.loyalty.saldo !== null && opts.loyalty.saldo !== undefined) t += 'Saldo Poin'.padEnd(20, ' ') + opts.loyalty.saldo + ' poin\n';
+    t += dashLine;
+    if(opts.loyalty.redeemed > 0) t += lineKV('Poin Ditukar', '-' + opts.loyalty.redeemed + ' poin');
+    if(opts.loyalty.earned > 0) t += lineKV('Poin Masuk', '+' + opts.loyalty.earned + ' poin');
+    if(opts.loyalty.saldo !== null && opts.loyalty.saldo !== undefined) t += lineKV('Saldo Poin', opts.loyalty.saldo + ' poin');
   }
   if(offlineWarn){
     let snapLbl = formatWaktuKasir(snapshotAtKasir || Date.now());
-    t += '----------------------------\n';
+    t += dashLine;
     t += '! PERINGATAN OFFLINE:\n';
     t += '  Harga per ' + snapLbl + '\n';
   }
@@ -1348,7 +1461,7 @@ function buatStruk(meja, list, h, bayar, kem, labelExtra, opts){
     || (typeof window.negaraWarungAktif === 'function' ? window.negaraWarungAktif(typeof KODE !== 'undefined' ? KODE : '') : '');
   let isMyWajibLocal = Boolean((opts && opts.einvoiceWajib) || (einvNegaraKasir === 'MY' && Number(h.totalAkhir) > 10000));
   if(isMyWajibLocal || (opts && opts.einvoiceMinta)){
-    t += '----------------------------\n';
+    t += dashLine;
     if(isMyWajibLocal) t += '! ' + TT('einv_wajib_badge','WAJIB e-INVOICE (> RM10.000)') + '\n';
     if(opts && opts.einvoiceMinta){
       t += '* ' + TT('einv_minta_badge','Diminta') + ': e-Invoice\n';
@@ -1362,7 +1475,8 @@ function buatStruk(meja, list, h, bayar, kem, labelExtra, opts){
       }
     }
   }
-  t += '============================\n'; t += '  ' + TT('terima_kasih','Terima kasih atas kunjungan Anda.') + '\n'; return t;
+  let thankTxt = TT('terima_kasih','Terima kasih atas kunjungan Anda.');
+  t += eqLine; t += (is80 ? centerStrukTeks(thankTxt, W) : ('  ' + thankTxt)) + '\n'; return t;
 }
 function hitungMeja(list, diskonTambahan){
   let subAsli = 0, subDiskon = 0;
@@ -1383,13 +1497,19 @@ function hitungMeja(list, diskonTambahan){
 function lihatStruk(meja){
   let list = orderAktifMeja(meja); if(!list.length) return; let s = getKasirMeja(meja); let h = terapkanRedeemKeH(hitungMeja(list, s.diskon)); let kem = bayarDipilih === 'Tunai' ? Math.max(0, Math.round((s.bayar - h.totalAkhir) * 100) / 100) : 0;
   let isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
-  strukTerakhir = buatStruk(meja, list, h, s.bayar, kem, undefined, { offlineWarning: isOffline });
+  let pCfg = getPrinterConfigKasir();
+  strukTerakhir = buatStruk(meja, list, h, s.bayar, kem, undefined, { offlineWarning: isOffline, paperWidth: pCfg.paperWidth });
   document.getElementById('strukPrint').innerText = strukTerakhir;
   document.getElementById('strukInfo').innerText = isOffline ? (TT('struk_offline_warn','Peringatan: Mode offline — harga per') + ' ' + formatWaktuKasir(snapshotAtKasir || Date.now())) : '';
+  setRawbtFallbackVisibleKasir(false);
+  clearRawbtWatchKasir();
   let m = document.getElementById('modalStruk');
+  applyPaperWidthModalKasir(m, pCfg.paperWidth);
   m.style.display = 'flex'; m.classList.add('open');
 }
 function tutupStruk(){
+  clearRawbtWatchKasir();
+  setRawbtFallbackVisibleKasir(false);
   let m = document.getElementById('modalStruk');
   m.style.display = 'none'; m.classList.remove('open');
 }
@@ -1400,15 +1520,174 @@ async function salinStruk(){
     let ta = document.createElement('textarea'); ta.value = strukTerakhir; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select(); let ok = document.execCommand('copy'); document.body.removeChild(ta); info.innerText = ok ? TT('struk_tersalin','Struk tersalin!') : TT('struk_gagal_salin','Gagal menyalin struk.');
   }catch(e){ info.innerText = TT('struk_gagal_salin','Gagal menyalin struk.'); }
 }
-function kirimRawBT(){
+function kirimRawBT(opts){
   if(!strukTerakhir) return;
+  clearRawbtWatchKasir();
+  setRawbtFallbackVisibleKasir(false);
+  let info = document.getElementById('strukInfo');
+  let leftApp = false;
+  let markLeft = function(){
+    leftApp = true;
+    clearRawbtWatchKasir();
+  };
+  let onVis = function(){
+    if(typeof document !== 'undefined' && document.hidden) markLeft();
+  };
   try{
+    if(typeof document !== 'undefined' && typeof document.addEventListener === 'function'){
+      document.addEventListener('visibilitychange', onVis);
+    }
+    if(typeof window !== 'undefined' && typeof window.addEventListener === 'function'){
+      window.addEventListener('pagehide', markLeft);
+      window.addEventListener('blur', markLeft);
+    }
+    _rawbtCleanupKasir = function(){
+      if(typeof document !== 'undefined' && typeof document.removeEventListener === 'function'){
+        document.removeEventListener('visibilitychange', onVis);
+      }
+      if(typeof window !== 'undefined' && typeof window.removeEventListener === 'function'){
+        window.removeEventListener('pagehide', markLeft);
+        window.removeEventListener('blur', markLeft);
+      }
+    };
     let b64 = btoa(unescape(encodeURIComponent(strukTerakhir + '\n\n\n')));
     location.href = 'rawbt:base64,' + b64;
-    let info = document.getElementById('strukInfo');
-    if(info) info.innerText = TT('kirim_rawbt_info','Mengirim ke aplikasi RawBT (Printer Thermal Android). Jika tidak terbuka, pakai tombol Print atau Salin.');
+    if(info){
+      info.innerText = (opts && opts.auto)
+        ? 'Otomatis membuka aplikasi RawBT...'
+        : TT('kirim_rawbt_info','Membuka aplikasi RawBT (Printer Thermal Bluetooth)...');
+    }
+    _rawbtFallbackTimerKasir = setTimeout(function(){
+      _rawbtFallbackTimerKasir = null;
+      if(leftApp){ clearRawbtWatchKasir(); return; }
+      clearRawbtWatchKasir();
+      setRawbtFallbackVisibleKasir(true);
+      if(info) info.innerText = KM_RAWBT_FALLBACK_MSG;
+    }, 1400);
   }catch(e){
-    window.print();
+    clearRawbtWatchKasir();
+    setRawbtFallbackVisibleKasir(true);
+    if(info) info.innerText = KM_RAWBT_FALLBACK_MSG;
+  }
+}
+function toggleRiwayatStrukKasir(){
+  _riwayatStrukKasirOpen = !_riwayatStrukKasirOpen;
+  let box = document.getElementById('boxRiwayatStrukKasir');
+  let btn = document.getElementById('btnToggleRiwayatStrukKasir');
+  if(box && box.classList){
+    if(_riwayatStrukKasirOpen) box.classList.remove('hidden');
+    else box.classList.add('hidden');
+  }
+  if(btn) btn.textContent = _riwayatStrukKasirOpen ? 'Tutup' : 'Tampilkan';
+}
+function renderRiwayatStrukKasir(){
+  let badge = document.getElementById('badgeRiwayatStrukKasir');
+  let listEl = document.getElementById('listRiwayatStrukKasir');
+  let selesai = (db.orders || []).filter(o => o && o.status === 'selesai');
+  let sorted = [...selesai].sort((a, b) => new Date(b.updatedAt || b.created || 0) - new Date(a.updatedAt || a.created || 0));
+  let groups = [];
+  let gMap = new Map();
+  sorted.forEach(o => {
+    let key = '';
+    if(o.grup) key = 'g:' + o.grup;
+    else if(o.no_struk) key = 'ns:' + o.no_struk;
+    else key = 'id:' + (o.id || (o.meja + '_' + (o.created || '')));
+    if(!gMap.has(key)){
+      let g = { key: key, items: [] };
+      gMap.set(key, g);
+      groups.push(g);
+    }
+    gMap.get(key).items.push(o);
+  });
+  if(badge) badge.textContent = String(groups.length);
+  _riwayatStrukKasirMap = new Map();
+  if(!listEl) return;
+  if(!groups.length){
+    listEl.innerHTML = '<p class="muted" style="margin:0">Belum ada transaksi selesai untuk dicetak ulang.</p>';
+    return;
+  }
+  let top = groups.slice(0, 20);
+  listEl.innerHTML = top.map((grp, idx) => {
+    let shortKey = 'rk_' + idx;
+    _riwayatStrukKasirMap.set(shortKey, grp.items);
+    let first = grp.items[0];
+    let tot = Math.round(grp.items.reduce((a, x) => a + (Number(x.total) || 0), 0) * 100) / 100;
+    let cur = grp.items.find(x => x && x.mata_uang)?.mata_uang || '';
+    let totTxt = cur ? formatUangStruk(tot, cur) : FM(tot);
+    let waktu = '';
+    try{
+      let dt = new Date(first.updatedAt || first.created || Date.now());
+      if(!isNaN(dt.getTime())){
+        waktu = dt.toLocaleString(typeof window.getLocaleTanggalBahasa === 'function' ? window.getLocaleTanggalBahasa() : 'ms-MY', { timeZone: tzWarung() });
+      }
+    }catch(_){}
+    let metaParts = [waktu, first.bayar || ''].filter(Boolean);
+    if(first.no_struk) metaParts.unshift(first.no_struk);
+    else if(first.grup) metaParts.unshift('Nota ' + first.grup);
+    let ringkasItem = grp.items.map(x => `${x.menu} x${x.qty}`).join(', ');
+    return `<div class="item" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+      <div style="min-width:0;flex:1">
+        <b>${esc(getGroupDisplayName(first.meja || '-'))}</b> • <b class="num">${esc(totTxt)}</b>
+        <div class="muted" style="font-size:12px;margin-top:2px">${esc(metaParts.join(' • '))}</div>
+        <div class="muted" style="font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(ringkasItem)}</div>
+      </div>
+      <button type="button" class="btn-ghost btn-sm" onclick="cetakUlangStrukKasir('${escAttr(shortKey)}')">Cetak Ulang</button>
+    </div>`;
+  }).join('');
+}
+function cetakUlangStrukKasir(shortKey){
+  let items = _riwayatStrukKasirMap.get(shortKey);
+  if(!items || !items.length) return;
+  let first = items[0];
+  let meja = first.meja || '-';
+  let subDiskon = Math.round(items.reduce((a, x) => a + (Number(x.total) || 0), 0) * 100) / 100;
+  let isTakeaway = items.every(o => o.tipe === 'takeaway' || /^(take\s*away|bungkus)$/i.test(String(o.meja || '').trim()));
+  let h = {
+    subAsli: subDiskon,
+    subDiskon: subDiskon,
+    diskonMenu: 0,
+    diskonTambahan: 0,
+    servicePersen: 0,
+    serviceNilai: 0,
+    pajakPersen: 0,
+    pajakLabel: '',
+    pajakNilai: 0,
+    termasukPajak: false,
+    redeemPotongan: 0,
+    redeemPoin: 0,
+    totalAkhir: subDiskon,
+    tipeOrder: isTakeaway ? 'takeaway' : 'dine'
+  };
+  let cur = items.find(x => x && x.mata_uang)?.mata_uang || '';
+  let noStruk = items.find(x => x && x.no_struk)?.no_struk || '';
+  let uniqBayar = [...new Set(items.map(x => String((x && x.bayar) || '').trim()).filter(Boolean))];
+  let bayarLbl = uniqBayar.length === 1 ? uniqBayar[0] : (first.bayar || bayarDipilih);
+  let allParts = [];
+  items.forEach(x => { if(Array.isArray(x.payment_parts) && x.payment_parts.length) allParts = allParts.concat(x.payment_parts); });
+  let pCfg = getPrinterConfigKasir();
+  strukTerakhir = buatStruk(meja, items, h, subDiskon, 0, 'CETAK ULANG', {
+    mataUang: cur,
+    bayar: bayarLbl,
+    kasir: first.kasir || '-',
+    noStruk: noStruk,
+    paymentParts: allParts,
+    einvoiceMinta: items.some(x => Number(x.einvoice_minta) === 1),
+    einvoiceWajib: items.some(x => Number(x.einvoice_wajib) === 1),
+    tanggal: first.updatedAt || first.created || '',
+    paperWidth: pCfg.paperWidth,
+    useHistoricalTotal: true
+  });
+  let pEl = document.getElementById('strukPrint');
+  if(pEl) pEl.innerText = strukTerakhir;
+  let infoEl = document.getElementById('strukInfo');
+  if(infoEl) infoEl.innerText = 'Cetak ulang struk ' + getGroupDisplayName(meja) + (noStruk ? ' (' + noStruk + ')' : '') + '. Pilih RawBT, Print, atau Salin.';
+  setRawbtFallbackVisibleKasir(false);
+  clearRawbtWatchKasir();
+  let m = document.getElementById('modalStruk');
+  if(m){
+    applyPaperWidthModalKasir(m, pCfg.paperWidth);
+    m.style.display = 'flex';
+    m.classList.add('open');
   }
 }
 
@@ -1549,18 +1828,24 @@ async function selesaiMeja(meja, idx){
       ? ('Campur (' + usedParts.map(p => p.metode + ' ' + FM(p.amount_sen !== undefined ? p.amount_sen / 100 : p.amount)).join(', ') + ')')
       : bayarDipilih;
     await tulisLogKasir('LUNAS_MEJA', meja + ' total ' + FM(h.totalAkhir) + (h.pajakNilai > 0 ? ' (' + h.pajakLabel + ' ' + FM(h.pajakNilai) + ')' : '') + (h.redeemPotongan > 0 ? ' tukar ' + h.redeemPoin + 'p (-' + FM(h.redeemPotongan) + ')' : '') + ' bayar ' + bayarLogLabel);
-    strukTerakhir = buatStruk(meja, list, h, s.bayar, kem, undefined, { paymentParts: usedParts, loyalty: _lastLoyaltyKasir, noStruk: assignedNoStruk, einvoiceMinta: einvInfo.minta, einvoicePembeli: einvInfo.pembeli, einvoiceWajib: assignedEinvoiceWajib });
+    let pCfgLunas = getPrinterConfigKasir();
+    strukTerakhir = buatStruk(meja, list, h, s.bayar, kem, undefined, { paymentParts: usedParts, loyalty: _lastLoyaltyKasir, noStruk: assignedNoStruk, einvoiceMinta: einvInfo.minta, einvoicePembeli: einvInfo.pembeli, einvoiceWajib: assignedEinvoiceWajib, paperWidth: pCfgLunas.paperWidth });
     resetEinvoiceInputKasir();
     delete kasirState[meja];
     if(isOffline){ db.orders = db.orders.map(x => list.some(l => l.id === x.id) ? { ...x, status: 'selesai', total: h.totalAkhir / list.length, bayar: bayarDipilih, kasir: stafKasirDipilih } : x); renderKasir(); }
     else { await loadAll(renderKasir); }
     document.getElementById('strukPrint').innerText = strukTerakhir;
-    let m = document.getElementById('modalStruk'); m.style.display = 'flex'; m.classList.add('open');
+    setRawbtFallbackVisibleKasir(false);
+    clearRawbtWatchKasir();
+    let m = document.getElementById('modalStruk'); applyPaperWidthModalKasir(m, pCfgLunas.paperWidth); m.style.display = 'flex'; m.classList.add('open');
     document.getElementById('strukInfo').innerText = (isOffline ? meja + ' ' + TT('lunas_offline_msg','lunas OFFLINE! Akan terkirim pas online.') : meja + ' ' + TT('lunas','lunas') + '! ' + (bayarDipilih === 'Tunai' ? TT('kembalian','Kembalian') + ' ' + FM(kem) : '(' + bayarLogLabel + ')')) + (loyaltyToast ? ' • ' + loyaltyToast : '') + (noticeStr ? ' • ' + noticeStr : '');
     setMsgKasir((noticeStr ? (meja + ' ' + TT('lunas','lunas') + '. ' + noticeStr) : (meja + ' ' + TT('lunas','lunas') + ' (' + bayarLogLabel + ').')) + (loyaltyToast ? ' ' + loyaltyToast : ''), !!noticeStr);
     if(loyaltyToast){
       let loyInfoEl = document.getElementById('kasirLoyaltyInfo');
       if(loyInfoEl) loyInfoEl.textContent = loyaltyToast;
+    }
+    if(pCfgLunas.autoRawBT){
+      setTimeout(function(){ kirimRawBT({ auto: true }); }, 150);
     }
   }catch(e){
     let errMsg = formatErrorHargaKasir(e, TT('gagal_bayar','Gagal memproses pembayaran.'));
@@ -2007,7 +2292,8 @@ async function prosesSplitBill(){
       ? ('Campur (' + usedSplitParts.map(p => p.metode + ' ' + FM(p.amount_sen / 100)).join(', ') + ')')
       : bayarDipilih;
     await tulisLogKasir('SPLIT_BILL', _splitMeja + ' split total ' + FM(h.totalAkhir) + (h.redeemPotongan > 0 ? ' tukar ' + h.redeemPoin + 'p (-' + FM(h.redeemPotongan) + ')' : '') + ' bayar ' + splitBayarLog);
-    strukTerakhir = buatStruk(_splitMeja, virtualList, h, bayarVal, kem, 'SPLIT', { paymentParts: usedSplitParts, loyalty: _lastLoyaltyKasir, noStruk: splitAssignedNoStruk, einvoiceMinta: einvSplitInfo.minta, einvoicePembeli: einvSplitInfo.pembeli, einvoiceWajib: splitAssignedEinvoiceWajib });
+    let pCfgSplit = getPrinterConfigKasir();
+    strukTerakhir = buatStruk(_splitMeja, virtualList, h, bayarVal, kem, 'SPLIT', { paymentParts: usedSplitParts, loyalty: _lastLoyaltyKasir, noStruk: splitAssignedNoStruk, einvoiceMinta: einvSplitInfo.minta, einvoicePembeli: einvSplitInfo.pembeli, einvoiceWajib: splitAssignedEinvoiceWajib, paperWidth: pCfgSplit.paperWidth });
     resetEinvoiceInputKasir();
     tutupSplitBill();
     if(!navigator.onLine){
@@ -2017,12 +2303,17 @@ async function prosesSplitBill(){
       await loadAll(renderKasir);
     }
     document.getElementById('strukPrint').innerText = strukTerakhir;
-    let m = document.getElementById('modalStruk'); m.style.display = 'flex'; m.classList.add('open');
+    setRawbtFallbackVisibleKasir(false);
+    clearRawbtWatchKasir();
+    let m = document.getElementById('modalStruk'); applyPaperWidthModalKasir(m, pCfgSplit.paperWidth); m.style.display = 'flex'; m.classList.add('open');
     document.getElementById('strukInfo').innerText = 'Split Bill ' + _splitMeja + ' ' + TT('lunas','lunas') + '!' + (loyaltyToast ? ' • ' + loyaltyToast : '') + (noticeStr ? ' • ' + noticeStr : '');
     setMsgKasir((noticeStr ? ('Split Bill ' + _splitMeja + ' berhasil. PERHATIAN: ' + noticeStr) : ('Split Bill ' + _splitMeja + ' ' + TT('berhasil','berhasil') + '.')) + (loyaltyToast ? ' ' + loyaltyToast : ''), !!noticeStr);
     if(loyaltyToast){
       let loyInfoEl = document.getElementById('kasirLoyaltyInfo');
       if(loyInfoEl) loyInfoEl.textContent = loyaltyToast;
+    }
+    if(pCfgSplit.autoRawBT){
+      setTimeout(function(){ kirimRawBT({ auto: true }); }, 150);
     }
   }catch(e){
     let errMsg = formatErrorHargaKasir(e, TT('gagal_split','Gagal memproses Split Bill.'));
@@ -3089,6 +3380,7 @@ function renderKasir(){
   _kasirStickyMejaNames = entries.map(([meja]) => meja);
   recalcKasirStickyTotal();
   renderOrderKasir();
+  if(typeof renderRiwayatStrukKasir === 'function') renderRiwayatStrukKasir();
 }
 
 async function syncSettingsKasir(){
@@ -3118,6 +3410,9 @@ async function syncSettingsKasir(){
   }
   if(typeof window.syncHematWritesDariServer === 'function'){
     await window.syncHematWritesDariServer(KODE);
+  }
+  if(typeof syncPrinterDariServerKasir === 'function'){
+    await syncPrinterDariServerKasir();
   }
   if(typeof window.bacaSettingServer === 'function'){
     let shToday = await window.bacaSettingServer('shift_' + tanggalHariIniJkt(), KODE);
@@ -3491,8 +3786,15 @@ function tampilkanStrukDapurSaluranKasir(ch, orderNo, items){
   if(pEl) pEl.innerText = strukTerakhir;
   let infoEl = document.getElementById('strukInfo');
   if(infoEl) infoEl.innerText = TT('sal_struk_dapur','Struk Dapur Saluran') + ': ' + ch.nama + ' #' + orderNo;
+  if(typeof setRawbtFallbackVisibleKasir === 'function') setRawbtFallbackVisibleKasir(false);
+  if(typeof clearRawbtWatchKasir === 'function') clearRawbtWatchKasir();
   let m = document.getElementById('modalStruk');
-  if(m){ m.style.display = 'flex'; m.classList.add('open'); }
+  if(m){
+    if(typeof applyPaperWidthModalKasir === 'function' && typeof getPrinterConfigKasir === 'function'){
+      applyPaperWidthModalKasir(m, getPrinterConfigKasir().paperWidth);
+    }
+    m.style.display = 'flex'; m.classList.add('open');
+  }
 }
 
 if(typeof window !== 'undefined'){

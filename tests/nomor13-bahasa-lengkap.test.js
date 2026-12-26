@@ -420,7 +420,7 @@ test('Syarat D: pengguna baru localStorage kosong memuat lang-ms, lalu syncBahas
 test('Syarat E: bahasa-core.js & lang-ms.js di CORE sw.js, lang-id/lang-en runtime cache saja, bahasa.js terhapus & tanpa rujukan tersisa', () => {
   assert.equal(fs.existsSync(path.join(ROOT, 'bahasa.js')), false, 'bahasa.js lama harus sudah dihapus');
   const swSrc = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.ok(swSrc.includes("const CACHE = 'kasirmudah-v69'"), 'Versi cache sw.js wajib naik ke kasirmudah-v69');
+  assert.ok(swSrc.includes("const CACHE = 'kasirmudah-v70'"), 'Versi cache sw.js wajib naik ke kasirmudah-v70');
   const coreMatch = swSrc.match(/const CORE = \[([\s\S]*?)\];/);
   assert.ok(coreMatch, 'CORE harus ada di sw.js');
   const coreAssets = Array.from(coreMatch[1].matchAll(/'([^']+)'/g)).map((m) => m[1]);
@@ -618,7 +618,7 @@ test('Audit 2: kunjungan pertama kasir.html saat offline (fallback CORE lang-ms,
     ctx.window = ctx;
     vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'bahasa-core.js'), 'utf8'), ctx, { filename: 'bahasa-core.js' });
     let initRan = false;
-    await ctx.kmMuatSetelahBahasa(['kasir.js?v=13.2'], () => { initRan = true; });
+    await ctx.kmMuatSetelahBahasa(['kasir.js?v=13.3'], () => { initRan = true; });
     assert.equal(initRan, true, 'kasir.html init tetap jalan');
     assert.ok(events.includes('try:lang-id.js'), 'Mencoba memuat lang-id.js dahulu');
     assert.ok(events.includes('try:lang-ms.js'), 'Jatuh ke cadangan CORE lang-ms.js');

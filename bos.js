@@ -1029,7 +1029,7 @@ let meta = typeof window.parseOrderMeta === 'function' ? window.parseOrderMeta(x
 let id = x.$id || x.id || '';
 let created = x.$createdAt || x.created_at || x.created || '';
 let updatedAt = x.$updatedAt || x.updated_at || created || '';
-return { id: id, meja: x.meja, menu: x.menu, menu_id: x.menu_id || '', qty: Math.max(1, toAngka(x.qty) || 1), status: x.status, created: created, updatedAt: updatedAt, harga: toAngka(x.harga), total: toAngka(x.total), modal_snapshot: (x.modal_snapshot !== null && x.modal_snapshot !== undefined && x.modal_snapshot !== '' && Number.isFinite(Number(x.modal_snapshot))) ? Number(x.modal_snapshot) : null, diskon: Math.min(100, Math.max(0, toAngka(x.diskon))), pelayan: x.pelayan || '', kasir: x.kasir || '', bayar: x.bayar || '', sebab: x.sebab || '', dibatalkan_oleh: x.dibatalkan_oleh || '', payment_parts: Array.isArray(x.payment_parts) ? x.payment_parts : [], catatan: meta.c || '', varian: meta.v || '', tipe: meta.tip || 'dine', grup: meta.g || '', meta: meta };
+return { id: id, meja: x.meja, menu: x.menu, menu_id: x.menu_id || '', qty: Math.max(1, toAngka(x.qty) || 1), status: x.status, created: created, updatedAt: updatedAt, harga: toAngka(x.harga), total: toAngka(x.total), modal_snapshot: (x.modal_snapshot !== null && x.modal_snapshot !== undefined && x.modal_snapshot !== '' && Number.isFinite(Number(x.modal_snapshot))) ? Number(x.modal_snapshot) : null, diskon: Math.min(100, Math.max(0, toAngka(x.diskon))), pelayan: x.pelayan || '', kasir: x.kasir || '', bayar: x.bayar || '', sebab: x.sebab || '', dibatalkan_oleh: x.dibatalkan_oleh || '', payment_parts: Array.isArray(x.payment_parts) ? x.payment_parts : [], no_struk: x.no_struk || '', mata_uang: x.mata_uang || '', einvoice_minta: Number(x.einvoice_minta) === 1 ? 1 : 0, einvoice_wajib: Number(x.einvoice_wajib) === 1 ? 1 : 0, catatan: meta.c || '', varian: meta.v || '', tipe: meta.tip || 'dine', grup: meta.g || '', meta: meta };
 }
 function mergePartialOrderBos(existing, d){
 if(d.meja !== undefined && d.menu !== undefined) return mapOrderRowBos(d);
@@ -1049,6 +1049,10 @@ if(d.bayar !== undefined) next.bayar = d.bayar || '';
 if(d.sebab !== undefined) next.sebab = d.sebab || '';
 if(d.dibatalkan_oleh !== undefined) next.dibatalkan_oleh = d.dibatalkan_oleh || '';
 if(Array.isArray(d.payment_parts)) next.payment_parts = d.payment_parts;
+if(d.no_struk !== undefined) next.no_struk = d.no_struk || '';
+if(d.mata_uang !== undefined) next.mata_uang = d.mata_uang || '';
+if(d.einvoice_minta !== undefined) next.einvoice_minta = Number(d.einvoice_minta) === 1 ? 1 : 0;
+if(d.einvoice_wajib !== undefined) next.einvoice_wajib = Number(d.einvoice_wajib) === 1 ? 1 : 0;
 if(d.$updatedAt !== undefined || d.updated_at !== undefined) next.updatedAt = d.$updatedAt || d.updated_at || next.updatedAt;
 if(d.items !== undefined){
 let meta = typeof window.parseOrderMeta === 'function' ? window.parseOrderMeta(d.items) : {};
@@ -1222,6 +1226,7 @@ doSync('menus');
 if(ev.type === 'setting_changed'){
 let kp = d && typeof d.keyPrefix === 'string' ? d.keyPrefix : '';
 if(!kp || kp === 'mata_uang' || kp === 'tz' || kp === 'negara' || kp === 'pajak') syncPengaturanLiveBos(renderFn);
+if(kp === 'printer' && typeof syncPrinterDariServerBos === 'function') syncPrinterDariServerBos().then(() => { if(typeof tampilPrinterBos === 'function') tampilPrinterBos(); });
 }
 doSync('all');
 } else if(ev.type === 'log_created'){
@@ -2431,6 +2436,309 @@ try{
 }finally{
   setBtnBusy(btn, false);
 }
+}
+const KM_RAWBT_PLAYSTORE_URL_BOS = 'https://play.google.com/store/apps/details?id=ru.a402d.rawbtprinter';
+const KM_RAWBT_FALLBACK_MSG_BOS = 'Aplikasi RawBT belum terpasang. Install dulu dari Play Store, pairing printer Bluetooth sekali, baru bisa cetak.';
+let _strukTerakhirBos = '';
+let _rawbtFallbackTimerBos = null;
+let _rawbtCleanupBos = null;
+let _orderTerbaruMapBos = new Map();
+
+function normalizePrinterConfigBos(raw){
+  return {
+    autoRawBT: Boolean(raw && (raw.autoRawBT === true || raw.autoRawBT === 1 || raw.autoRawBT === '1' || raw.autoRawBT === 'true')),
+    paperWidth: Number(raw && raw.paperWidth) === 80 ? 80 : 58
+  };
+}
+function getPrinterConfigBos(){
+  try{
+    let kode = String(typeof KODE !== 'undefined' ? KODE : '').trim().toUpperCase();
+    if(!kode) return { autoRawBT: false, paperWidth: 58 };
+    let raw = localStorage.getItem('km_printer_' + kode);
+    if(!raw) return { autoRawBT: false, paperWidth: 58 };
+    return normalizePrinterConfigBos(JSON.parse(raw));
+  }catch(_){
+    return { autoRawBT: false, paperWidth: 58 };
+  }
+}
+function setPrinterConfigBos(cfg){
+  let norm = normalizePrinterConfigBos(cfg);
+  try{
+    let kode = String(typeof KODE !== 'undefined' ? KODE : '').trim().toUpperCase();
+    if(kode) localStorage.setItem('km_printer_' + kode, JSON.stringify(norm));
+  }catch(_){}
+  let m = document.getElementById('modalStrukBos');
+  if(m && m.classList){
+    if(norm.paperWidth === 80) m.classList.add('paper-80');
+    else m.classList.remove('paper-80');
+  }
+  return norm;
+}
+async function syncPrinterDariServerBos(){
+  try{
+    let kode = String(typeof KODE !== 'undefined' ? KODE : '').trim().toUpperCase();
+    if(!kode || typeof window === 'undefined' || typeof window.bacaSettingServer !== 'function') return getPrinterConfigBos();
+    let d = await window.bacaSettingServer('printer', kode);
+    if(d && typeof d === 'object') return setPrinterConfigBos(d);
+  }catch(_){}
+  return getPrinterConfigBos();
+}
+function tampilPrinterBos(){
+  let cfg = getPrinterConfigBos();
+  let chk = document.getElementById('printerAutoRawBT');
+  if(chk) chk.checked = !!cfg.autoRawBT;
+  let sel = document.getElementById('printerPaperWidth');
+  if(sel) sel.value = String(cfg.paperWidth);
+  let info = document.getElementById('printerInfo');
+  if(info){
+    info.textContent = 'Kode ' + (KODE || '-') + ': Auto RawBT ' + (cfg.autoRawBT ? 'ON' : 'OFF') + ' • Lebar kertas ' + cfg.paperWidth + 'mm';
+  }
+}
+async function simpanPrinterBos(btnEl){
+  let btn = resolveActionBtn(btnEl, 'btnSimpanPrinter');
+  let chk = document.getElementById('printerAutoRawBT');
+  let sel = document.getElementById('printerPaperWidth');
+  let cfg = normalizePrinterConfigBos({
+    autoRawBT: chk ? !!chk.checked : false,
+    paperWidth: sel ? Number(sel.value) : 58
+  });
+  setBtnBusy(btn, true, TT('bos_menyimpan','Menyimpan...'));
+  try{
+    if(typeof navigator !== 'undefined' && navigator.onLine === false){
+      throw new Error(TT('bos_tidak_ada_internet','Tidak ada koneksi internet. Belum tersimpan, coba lagi.'));
+    }
+    if(typeof window.simpanSettingServer === 'function'){
+      let ok = await window.simpanSettingServer('printer', cfg, KODE);
+      if(ok === false) throw new Error('Gagal menyimpan pengaturan printer ke server.');
+    }
+    setPrinterConfigBos(cfg);
+    tampilPrinterBos();
+    await tulisLog('SET_PRINTER', 'Auto RawBT ' + (cfg.autoRawBT ? 'ON' : 'OFF') + ', ' + cfg.paperWidth + 'mm', '', '');
+    let msg = 'Pengaturan printer (' + cfg.paperWidth + 'mm, Auto RawBT ' + (cfg.autoRawBT ? 'ON' : 'OFF') + ') disimpan untuk ' + KODE + '.';
+    tampilFeedbackBos('success', msg);
+  }catch(e){
+    tanganiErrorBos(e, 'Gagal simpan pengaturan printer', btn);
+  }finally{
+    setBtnBusy(btn, false);
+  }
+}
+function formatUangStrukBos(n, currencyCode){
+  let code = String(currencyCode || '').trim().toUpperCase();
+  if(!code) return FM(n);
+  if(typeof window !== 'undefined' && typeof window.formatUang === 'function'){
+    return window.formatUang(n, code);
+  }
+  let num = Number(n) || 0;
+  let isNeg = num < 0;
+  let abs = Math.abs(num);
+  let simbol = code;
+  let decimals = 2;
+  let sep = ' ';
+  let loc = (code === 'IDR' || code === 'RP') ? 'id-ID' : 'en-MY';
+  if(code === 'MYR' || code === 'RM'){ simbol = 'RM'; decimals = 2; sep = ' '; loc = 'en-MY'; }
+  else if(code === 'IDR' || code === 'RP'){ simbol = 'Rp'; decimals = 0; sep = ''; loc = 'id-ID'; }
+  else if(code === 'JPY' || code === 'VND' || code === 'KRW'){ decimals = 0; }
+  let val = decimals === 0 ? Math.round(abs) : (Math.round(abs * 100) / 100);
+  let fmt = '';
+  try{ fmt = new Intl.NumberFormat(loc, { minimumFractionDigits: decimals, maximumFractionDigits: decimals }).format(val); }
+  catch(_){ fmt = val.toLocaleString(loc, { minimumFractionDigits: decimals, maximumFractionDigits: decimals }); }
+  return ((isNeg && val !== 0) ? '-' : '') + simbol + sep + fmt;
+}
+function formatBarisStrukBos(kiri, kanan, totalWidth){
+  let sKiri = String(kiri || '');
+  let sKanan = String(kanan || '');
+  let maxKiri = Math.max(1, totalWidth - sKanan.length - 1);
+  if(sKiri.length > maxKiri) sKiri = sKiri.slice(0, maxKiri);
+  return sKiri.padEnd(totalWidth - sKanan.length, ' ') + sKanan;
+}
+function centerStrukBos(teks, totalWidth){
+  let s = String(teks || '');
+  if(s.length >= totalWidth) return s;
+  return ' '.repeat(Math.floor((totalWidth - s.length) / 2)) + s;
+}
+function buatStrukBos(items, labelExtra){
+  let cfg = getPrinterConfigBos();
+  let is80 = cfg.paperWidth === 80;
+  let W = is80 ? 46 : 28;
+  let eqLine = '='.repeat(W) + '\n';
+  let dashLine = '-'.repeat(W) + '\n';
+  let lineKV = function(k, v){
+    if(is80) return formatBarisStrukBos(k, v, W) + '\n';
+    return String(k || '').padEnd(20, ' ') + String(v || '') + '\n';
+  };
+  let first = items[0] || {};
+  let cur = items.find(x => x && x.mata_uang)?.mata_uang || '';
+  let fmt = function(n){ return cur ? formatUangStrukBos(n, cur) : FM(n); };
+  let total = Math.round(items.reduce((a, x) => a + (Number(x.total) || 0), 0) * 100) / 100;
+  let noStruk = items.find(x => x && x.no_struk)?.no_struk || '';
+  let uniqGrups = [...new Set(items.map(x => x.grup).filter(Boolean))];
+  let uniqBayar = [...new Set(items.map(x => String((x && x.bayar) || '').trim()).filter(Boolean))];
+  let bayarLbl = uniqBayar.length === 1 ? uniqBayar[0] : (first.bayar || 'Tunai');
+  let tz = typeof tzWarung === 'function' ? tzWarung() : 'Asia/Kuala_Lumpur';
+  let dt = new Date(first.updatedAt || first.created || Date.now());
+  if(isNaN(dt.getTime())) dt = new Date();
+  let tgl = dt.toLocaleString(typeof window.getLocaleTanggalBahasa === 'function' ? window.getLocaleTanggalBahasa() : 'ms-MY', { timeZone: tz });
+  let isTakeaway = items.every(o => o.tipe === 'takeaway' || /^(take\s*away|bungkus)$/i.test(String(o.meja || '').trim()));
+  let headSubTxt = KODE + (labelExtra ? ' (' + labelExtra + ')' : '');
+  let t = (is80 ? centerStrukBos('KASIRMUDAH', W) : '        KASIRMUDAH') + '\n';
+  t += (is80 ? centerStrukBos(headSubTxt, W) : ('      ' + headSubTxt)) + '\n';
+  t += eqLine;
+  if(noStruk) t += TT('einv_no_struk_lbl','No. Struk') + ' : ' + noStruk + '\n';
+  t += TT('meja','Meja') + '  : ' + (first.meja || '-') + ' (' + (isTakeaway ? TT('takeaway','Takeaway') : TT('dine_in','Dine-In')) + ')\n';
+  if(uniqGrups.length === 1) t += TT('nota_grup','Nota') + '  : ' + uniqGrups[0] + '\n';
+  t += TT('kasir','Kasir') + ' : ' + (first.kasir || '-') + '\n';
+  t += TT('bayar','Bayar') + ' : ' + bayarLbl + '\n';
+  t += TT('tanggal','Tgl') + '   : ' + tgl + '\n';
+  t += dashLine;
+  items.forEach(o => {
+    let itemFmt = o && o.mata_uang ? function(n){ return formatUangStrukBos(n, o.mata_uang); } : fmt;
+    let title = (o.menu || '-') + (o.varian ? ' [' + o.varian + ']' : '') + ' x' + (o.qty || 1);
+    if(is80){
+      t += formatBarisStrukBos(title, itemFmt(o.total), W) + '\n';
+      if(o.catatan) t += '  * ' + o.catatan + '\n';
+    }else{
+      t += title + '\n';
+      if(o.catatan) t += '  * ' + o.catatan + '\n';
+      t += '  '.padEnd(18, ' ') + itemFmt(o.total) + '\n';
+    }
+  });
+  t += dashLine;
+  t += lineKV(TT('total','TOTAL').toUpperCase(), fmt(total));
+  let allParts = [];
+  items.forEach(x => { if(Array.isArray(x.payment_parts) && x.payment_parts.length) allParts = allParts.concat(x.payment_parts); });
+  if(String(bayarLbl).toLowerCase() === 'campur' && allParts.length){
+    allParts.forEach(pp => {
+      let pv = pp.amount_sen !== undefined ? (pp.amount_sen / 100) : (Number(pp.amount) || 0);
+      let ppFmt = pp && pp.mata_uang ? function(n){ return formatUangStrukBos(n, pp.mata_uang); } : fmt;
+      t += lineKV('  - ' + (pp.metode || 'Tunai'), ppFmt(pv));
+    });
+  }
+  let thankTxt = TT('terima_kasih','Terima kasih atas kunjungan Anda.');
+  t += eqLine;
+  t += (is80 ? centerStrukBos(thankTxt, W) : ('  ' + thankTxt)) + '\n';
+  return t;
+}
+function setRawbtFallbackVisibleBos(show){
+  let el = document.getElementById('rawbtFallbackBos');
+  if(!el || !el.classList) return;
+  if(show) el.classList.remove('hidden');
+  else el.classList.add('hidden');
+}
+function clearRawbtWatchBos(){
+  if(_rawbtFallbackTimerBos){ clearTimeout(_rawbtFallbackTimerBos); _rawbtFallbackTimerBos = null; }
+  if(typeof _rawbtCleanupBos === 'function'){
+    try{ _rawbtCleanupBos(); }catch(_){}
+    _rawbtCleanupBos = null;
+  }
+}
+function cetakUlangStrukBos(shortKey){
+  let items = _orderTerbaruMapBos.get(shortKey);
+  if(!items || !items.length) return;
+  let cfg = getPrinterConfigBos();
+  _strukTerakhirBos = buatStrukBos(items, 'CETAK ULANG');
+  let pEl = document.getElementById('strukPrintBos');
+  if(pEl) pEl.innerText = _strukTerakhirBos;
+  let infoEl = document.getElementById('strukInfoBos');
+  let first = items[0] || {};
+  let noStruk = items.find(x => x && x.no_struk)?.no_struk || '';
+  if(infoEl) infoEl.innerText = 'Cetak ulang struk ' + (first.meja || '-') + (noStruk ? ' (' + noStruk + ')' : '') + ' • ' + cfg.paperWidth + 'mm';
+  setRawbtFallbackVisibleBos(false);
+  clearRawbtWatchBos();
+  let m = document.getElementById('modalStrukBos');
+  if(m){
+    if(cfg.paperWidth === 80) m.classList.add('paper-80');
+    else m.classList.remove('paper-80');
+    m.style.display = 'flex';
+    m.classList.add('open');
+  }
+}
+function tutupStrukBos(){
+  clearRawbtWatchBos();
+  setRawbtFallbackVisibleBos(false);
+  let m = document.getElementById('modalStrukBos');
+  if(m){ m.style.display = 'none'; m.classList.remove('open'); }
+}
+async function salinStrukBos(){
+  let info = document.getElementById('strukInfoBos');
+  try{
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      await navigator.clipboard.writeText(_strukTerakhirBos);
+      if(info) info.innerText = TT('struk_tersalin','Struk tersalin!');
+      return;
+    }
+  }catch(_){}
+  try{
+    let ta = document.createElement('textarea');
+    ta.value = _strukTerakhirBos;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    let ok = document.execCommand('copy');
+    document.body.removeChild(ta);
+    if(info) info.innerText = ok ? TT('struk_tersalin','Struk tersalin!') : TT('struk_gagal_salin','Gagal menyalin struk.');
+  }catch(_){
+    if(info) info.innerText = TT('struk_gagal_salin','Gagal menyalin struk.');
+  }
+}
+function printStrukBos(){
+  if(typeof document !== 'undefined' && document.body && document.body.classList){
+    document.body.classList.add('printing-struk-bos');
+  }
+  let cleanup = function(){
+    if(typeof document !== 'undefined' && document.body && document.body.classList){
+      document.body.classList.remove('printing-struk-bos');
+    }
+    if(typeof window !== 'undefined' && typeof window.removeEventListener === 'function'){
+      window.removeEventListener('afterprint', cleanup);
+    }
+  };
+  if(typeof window !== 'undefined' && typeof window.addEventListener === 'function'){
+    window.addEventListener('afterprint', cleanup);
+  }
+  window.print();
+  setTimeout(cleanup, 1500);
+}
+function kirimRawBTBos(){
+  if(!_strukTerakhirBos) return;
+  clearRawbtWatchBos();
+  setRawbtFallbackVisibleBos(false);
+  let info = document.getElementById('strukInfoBos');
+  let leftApp = false;
+  let markLeft = function(){ leftApp = true; clearRawbtWatchBos(); };
+  let onVis = function(){ if(typeof document !== 'undefined' && document.hidden) markLeft(); };
+  try{
+    if(typeof document !== 'undefined' && typeof document.addEventListener === 'function'){
+      document.addEventListener('visibilitychange', onVis);
+    }
+    if(typeof window !== 'undefined' && typeof window.addEventListener === 'function'){
+      window.addEventListener('pagehide', markLeft);
+      window.addEventListener('blur', markLeft);
+    }
+    _rawbtCleanupBos = function(){
+      if(typeof document !== 'undefined' && typeof document.removeEventListener === 'function'){
+        document.removeEventListener('visibilitychange', onVis);
+      }
+      if(typeof window !== 'undefined' && typeof window.removeEventListener === 'function'){
+        window.removeEventListener('pagehide', markLeft);
+        window.removeEventListener('blur', markLeft);
+      }
+    };
+    let b64 = btoa(unescape(encodeURIComponent(_strukTerakhirBos + '\n\n\n')));
+    location.href = 'rawbt:base64,' + b64;
+    if(info) info.innerText = TT('kirim_rawbt_info','Membuka aplikasi RawBT (Printer Thermal Bluetooth)...');
+    _rawbtFallbackTimerBos = setTimeout(function(){
+      _rawbtFallbackTimerBos = null;
+      if(leftApp){ clearRawbtWatchBos(); return; }
+      clearRawbtWatchBos();
+      setRawbtFallbackVisibleBos(true);
+      if(info) info.innerText = KM_RAWBT_FALLBACK_MSG_BOS;
+    }, 1400);
+  }catch(_){
+    clearRawbtWatchBos();
+    setRawbtFallbackVisibleBos(true);
+    if(info) info.innerText = KM_RAWBT_FALLBACK_MSG_BOS;
+  }
 }
 const GW_WEBHOOK_URL_PROD = 'https://kasirmudah.app/api/webhook/payment';
 let _gwConfigState = {
@@ -5964,9 +6272,13 @@ await window.syncMenuVarianDariServer(KODE);
 if(typeof window.syncHematWritesDariServer === 'function'){
 await window.syncHematWritesDariServer(KODE);
 }
+if(typeof syncPrinterDariServerBos === 'function'){
+await syncPrinterDariServerBos();
+}
 tampilTimezoneBos();
 tampilPajakBos();
 tampilHematBos();
+if(typeof tampilPrinterBos === 'function') tampilPrinterBos();
 await syncRekapBulanan();
 await syncKeuanganHariIni(tanggalJakartaHariIni(0));
 if(typeof window.syncJatahKatalog === 'function') window.syncJatahKatalog();
@@ -6267,14 +6579,22 @@ function renderOrderTerbaruBos(){
     return;
   }
   let tampil = filtered.slice(0, st.limit);
-  el.innerHTML = tampil.map(grp => {
+  _orderTerbaruMapBos = new Map();
+  el.innerHTML = tampil.map((grp, idx) => {
+    let shortKey = 'ob_' + idx;
+    _orderTerbaruMapBos.set(shortKey, grp.items);
+    let canReprint = grp.items.some(x => x && String(x.status || '').toLowerCase() === 'selesai');
+    let safeKey = typeof escAttr === 'function' ? escAttr(shortKey) : esc(shortKey);
+    let btnReprint = canReprint
+      ? ` <button type="button" class="btn-ghost btn-sm no-print" style="min-height:30px;padding:4px 8px;font-size:12px" onclick="cetakUlangStrukBos('${safeKey}')">Cetak Ulang</button>`
+      : '';
     if(grp.grup){
       let first = grp.items[0];
       let gTot = Math.round(grp.items.reduce((a, x) => a + (Number(x.total) || 0), 0) * 100) / 100;
-      return `<div class="item riwayat-lipat-item" style="display:block"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div><b>${esc(first.meja)}</b> <span class="tag">🧾 ${esc(grp.grup)}</span> <small class="muted">${tanggalJakarta(first.created)}${first.bayar ? ' • ' + esc(first.bayar) : ''}</small></div><b class="num">${FM(gTot)}</b></div><div style="margin-top:4px;font-size:12.5px">${grp.items.map(o => `<div>• ${esc(o.menu)} x${o.qty}${o.varian ? ` <span class="tag">${esc(o.varian)}</span>` : ''}${o.tipe === 'takeaway' ? ' 🥡' : ''} — ${FM(o.total)}${o.catatan ? ' • 📝 ' + esc(o.catatan) : ''}</div>`).join('')}</div></div>`;
+      return `<div class="item riwayat-lipat-item" style="display:block"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><div><b>${esc(first.meja)}</b> <span class="tag">🧾 ${esc(grp.grup)}</span> <small class="muted">${tanggalJakarta(first.created)}${first.bayar ? ' • ' + esc(first.bayar) : ''}</small></div><div style="display:flex;align-items:center;gap:6px"><b class="num">${FM(gTot)}</b>${btnReprint}</div></div><div style="margin-top:4px;font-size:12.5px">${grp.items.map(o => `<div>• ${esc(o.menu)} x${o.qty}${o.varian ? ` <span class="tag">${esc(o.varian)}</span>` : ''}${o.tipe === 'takeaway' ? ' 🥡' : ''} — ${FM(o.total)}${o.catatan ? ' • 📝 ' + esc(o.catatan) : ''}</div>`).join('')}</div></div>`;
     }
     let o = grp.items[0];
-    return `<div class="item riwayat-lipat-item"><div><b>${esc(o.meja)} - ${esc(o.menu)} x${o.qty}</b>${o.varian ?` <span class="tag">${esc(o.varian)}</span>`: ''}${o.tipe === 'takeaway' ?` <span class="tag">🥡</span>`: ''}<br><small>${esc(o.status)} • ${FM(o.total)} • ${tanggalJakarta(o.created)}${o.bayar ? ' • ' + esc(o.bayar) : ''}${o.catatan ? ' • 📝 ' + esc(o.catatan) : ''}</small></div><span class="tag">${esc(o.status)}</span></div>`;
+    return `<div class="item riwayat-lipat-item"><div><b>${esc(o.meja)} - ${esc(o.menu)} x${o.qty}</b>${o.varian ?` <span class="tag">${esc(o.varian)}</span>`: ''}${o.tipe === 'takeaway' ?` <span class="tag">🥡</span>`: ''}<br><small>${esc(o.status)} • ${FM(o.total)} • ${tanggalJakarta(o.created)}${o.bayar ? ' • ' + esc(o.bayar) : ''}${o.catatan ? ' • 📝 ' + esc(o.catatan) : ''}</small></div><div style="display:flex;align-items:center;gap:6px"><span class="tag">${esc(o.status)}</span>${btnReprint}</div></div>`;
   }).join('');
   lipat.terapkanKontrol({ barEl, aksiEl, metaEl, btnEl, closeBtnEl }, st);
 }
@@ -6300,6 +6620,13 @@ if(typeof window !== 'undefined'){
   window.cariOrderTerbaruBos = cariOrderTerbaruBos;
   window.toggleLipatOrderTerbaruBos = toggleLipatOrderTerbaruBos;
   window.tutupLipatOrderTerbaruBos = tutupLipatOrderTerbaruBos;
+  window.tampilPrinterBos = tampilPrinterBos;
+  window.simpanPrinterBos = simpanPrinterBos;
+  window.cetakUlangStrukBos = cetakUlangStrukBos;
+  window.tutupStrukBos = tutupStrukBos;
+  window.salinStrukBos = salinStrukBos;
+  window.printStrukBos = printStrukBos;
+  window.kirimRawBTBos = kirimRawBTBos;
   window.__kmPageBusy = function(){
     return { busy: false };
   };

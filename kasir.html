@@ -1,7 +1,7 @@
 <!DOCTYPE html><html lang="ms"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title data-i18n="kasir_title_page">Kasir - KasirMudah</title><link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#0f172a">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" media="print" onload="this.media='all'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"></noscript><link rel="stylesheet" href="style.css?v=13.2">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" media="print" onload="this.media='all'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"></noscript><link rel="stylesheet" href="style.css?v=13.3">
 </head>
 <body class="pos-shell kasir-page has-sticky-cta">
 
@@ -77,6 +77,15 @@
               <button id="btnBukaGabungMeja" class="btn-ghost btn-sm" onclick="bukaGabungMeja()">🔗 <span data-i18n="gabung_meja">Gabung Meja</span></button>
             </div>
             <div id="listKasir" class="kasir-tables-grid"></div>
+          </div>
+          <div class="card no-print" id="cardRiwayatStrukKasir" style="margin-top:10px">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+              <h2 style="margin:0;font-size:15px">🧾 <span>Riwayat Transaksi (Cetak Ulang Struk)</span> (<span id="badgeRiwayatStrukKasir">0</span>)</h2>
+              <button type="button" class="btn-ghost btn-sm" id="btnToggleRiwayatStrukKasir" onclick="toggleRiwayatStrukKasir()">Tampilkan</button>
+            </div>
+            <div id="boxRiwayatStrukKasir" class="hidden" style="margin-top:10px">
+              <div id="listRiwayatStrukKasir"></div>
+            </div>
           </div>
         </div>
 
@@ -231,7 +240,7 @@
   </div>
 </div>
 
-<div id="modalStruk" class="modal"><div class="modal-box" style="text-align:left"><div id="strukPrint" class="struk"></div><div class="row no-print" style="margin-top:12px"><button class="btn-primary" onclick="window.print()" id="btnPrintStruk" data-i18n="print">Print</button><button class="btn-ghost" onclick="salinStruk()" id="btnSalinStruk" data-i18n="salin">Salin</button><button class="btn-ghost" onclick="kirimRawBT()">RawBT</button></div><button class="btn-ghost no-print" style="width:100%;margin-top:8px" onclick="tutupStruk()" id="btnTutupStruk" data-i18n="tutup">Tutup</button><p class="muted no-print" id="strukInfo"></p></div></div>
+<div id="modalStruk" class="modal"><div class="modal-box" style="text-align:left"><div id="strukPrint" class="struk"></div><button type="button" class="btn-primary no-print" style="width:100%;margin-top:12px" onclick="kirimRawBT()" id="btnRawBTStruk">Cetak ke Printer Bluetooth (RawBT)</button><div class="row no-print" style="margin-top:8px"><button type="button" class="btn-ghost" onclick="window.print()" id="btnPrintStruk" data-i18n="print">Print</button><button type="button" class="btn-ghost" onclick="salinStruk()" id="btnSalinStruk" data-i18n="salin">Salin</button></div><button type="button" class="btn-ghost no-print" style="width:100%;margin-top:8px" onclick="tutupStruk()" id="btnTutupStruk" data-i18n="tutup">Tutup</button><p class="muted no-print" id="strukInfo"></p><div id="rawbtFallbackKasir" class="rawbt-fallback no-print hidden"><p style="margin:0 0 8px">Aplikasi RawBT belum terpasang. Install dulu dari Play Store, pairing printer Bluetooth sekali, baru bisa cetak.</p><a href="https://play.google.com/store/apps/details?id=ru.a402d.rawbtprinter" target="_blank" rel="noopener noreferrer" class="btn-primary" style="display:flex;align-items:center;justify-content:center;width:100%;text-decoration:none">Buka RawBT di Play Store</a></div></div></div>
 <div id="modalSplit" class="modal"><div class="modal-box" style="text-align:left"><h3 id="splitTitle" style="margin:0 0 8px" data-i18n="split_bill">Split Bill</h3><div id="splitItemsArea"></div><label data-i18n="diskon_split">Diskon Tambahan Split</label><input id="splitDiskon" type="text" inputmode="decimal" placeholder="0" oninput="hitungSplitPreview()"><p id="splitTotalInfo" class="num" style="font-weight:800;margin:8px 0">-</p><div id="splitBayarArea"><label data-i18n="uang_bayar">Uang Bayar</label><input id="splitBayarInp" type="text" inputmode="decimal" placeholder="0" oninput="hitungSplitPreview()"><p id="splitKembalianInfo" class="muted num"></p></div><div id="splitCampurArea" class="hidden" style="margin-top:8px"></div><p id="splitCampurSisaInfo" class="muted num" style="margin:6px 0 0"></p><div class="row" style="margin-top:12px"><button class="btn-green" id="btnProsesSplit" onclick="prosesSplitBill()" data-i18n="bayar_split">Bayar Split</button><button class="btn-ghost" onclick="tutupSplitBill()" data-i18n="batal">Batal</button></div></div></div>
 <div id="modalPindah" class="modal"><div class="modal-box" style="text-align:left"><h3 id="pindahTitle" style="margin:0 0 8px" data-i18n="pindah_meja">Pindah Meja</h3><p class="muted" id="pindahSub" data-i18n="pilih_meja_tujuan">Pilih meja tujuan:</p><select id="pindahTujuan"></select><div class="row" style="margin-top:12px"><button class="btn-primary" onclick="konfirmasiPindahMeja()" data-i18n="pindahkan">Pindahkan</button><button class="btn-ghost" onclick="tutupPindahMeja()" data-i18n="batal">Batal</button></div></div></div>
 <div id="modalGabung" class="modal"><div class="modal-box" style="text-align:left"><h3 style="margin:0 0 8px" data-i18n="gabung_meja">Gabung Meja</h3><p class="muted" style="margin:0 0 8px" data-i18n="gabung_min_2">Pilih minimal 2 meja yang ada order aktif:</p><div id="gabungMejaList"></div><label style="margin-top:10px" data-i18n="gabung_nama_opt">Nama Tagihan Gabungan (opsional)</label><input id="gabungNamaInput" type="text" maxlength="80" placeholder="Otomatis: Meja 1 + Meja 2" data-i18n-ph="gabung_nama_ph"><p id="gabungErrorMsg" class="text-danger" style="margin:6px 0 0;font-size:12.5px"></p><div class="row" style="margin-top:12px"><button id="btnKonfirmasiGabung" class="btn-primary" onclick="konfirmasiGabungMeja()" data-i18n="gabungkan">Gabungkan</button><button class="btn-ghost" onclick="tutupGabungMeja()" data-i18n="batal">Batal</button></div></div></div>
@@ -331,7 +340,7 @@ function terjemahKasir(){
     if(typeof window.terapkanTerjemahanOtomatis === 'function') window.terapkanTerjemahanOtomatis();
   }catch(e){}
 }
-window.kmMuatSetelahBahasa(['kasir.js?v=13.2'], function(){ tampilKasir(); terjemahKasir(); });
+window.kmMuatSetelahBahasa(['kasir.js?v=13.3'], function(){ tampilKasir(); terjemahKasir(); });
 </script>
 <script src="update.js?v=1"></script>
 </body></html>

@@ -88,7 +88,7 @@ test('3. Luber mendatar 360px: kotak QR menu pelanggan & baris teks berisiko ama
   assert.ok(/\.store-footer-card>?\*\{min-width:0;max-width:100%\}/.test(css), '.store-footer-card>* wajib min-width:0 dan max-width:100%');
 });
 
-test('4. Toast HP geser ke bawah header (~56px), cache sw.js naik ke kasirmudah-v69, blok 719px tetap 19', () => {
+test('4. Toast HP geser ke bawah header (~56px), cache sw.js naik ke kasirmudah-v70, blok 719px tetap 19', () => {
   const css = read('style.css');
   const start = css.indexOf('\n.km-toast{');
   assert.ok(start >= 0);
@@ -99,7 +99,7 @@ test('4. Toast HP geser ke bawah header (~56px), cache sw.js naik ke kasirmudah-
 
   const count719 = (css.match(/@media\(max-width:719px\)/g) || []).length;
   assert.equal(count719, 19, `Jumlah blok @media(max-width:719px) harus tetap 19, aktual ${count719}`);
-  assert.ok(read('sw.js').includes("const CACHE = 'kasirmudah-v69';"), 'sw.js wajib kasirmudah-v69');
+  assert.ok(read('sw.js').includes("const CACHE = 'kasirmudah-v70';"), 'sw.js wajib kasirmudah-v70');
   assert.ok(!read('admin_perpanjang.html').includes('style.css'), 'admin_perpanjang.html tidak boleh memuat style.css');
 });
 

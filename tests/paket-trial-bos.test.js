@@ -8,7 +8,7 @@
 //    blokir simpanPengaturanKatalog, tidak bocor KATALOG - <meja> di qrItems; RM 59 tanpa addon tidak bocor di qrItems
 // 4. perpanjang.html: hitungSisaHari memakai window.tanggalLisensiHariIni (offset server & zona waktu toko)
 // 5. Server: /api/pengaturan/save & /api/grow/ringkasan menolak TRIAL habis (403) dan menerima TRIAL aktif (200)
-// 6. Versi cache & ?v= konsisten (kasirmudah-v32, license.js?v=10.2, bos.js?v=13.8, bos-katalog.js?v=13.1)
+// 6. Versi cache & ?v= konsisten (kasirmudah-v32, license.js?v=10.2, bos.js?v=13.9, bos-katalog.js?v=13.1)
 
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -561,14 +561,14 @@ await test('5. Server: /api/pengaturan/save & /api/grow/ringkasan tolak TRIAL ha
 
 await test('6. Konsistensi versi cache & ?v= pasca TRIAL-BOS', async () => {
   const sw = read('sw.js');
-  assert.ok(sw.includes("const CACHE = 'kasirmudah-v69';"), 'sw.js wajib CACHE kasirmudah-v69');
+  assert.ok(sw.includes("const CACHE = 'kasirmudah-v70';"), 'sw.js wajib CACHE kasirmudah-v70');
   assert.ok(sw.includes("'license.js?v=10.2'"), 'sw.js CORE wajib license.js?v=10.2');
-  assert.ok(sw.includes("'bos.js?v=13.8'"), 'sw.js CORE wajib bos.js?v=13.8');
+  assert.ok(sw.includes("'bos.js?v=13.9'"), 'sw.js CORE wajib bos.js?v=13.9');
   assert.ok(sw.includes("'bos-katalog.js?v=13.1'"), 'sw.js CORE wajib bos-katalog.js?v=13.1');
 
   const bosHtml = read('bos.html');
   assert.ok(bosHtml.includes('license.js?v=10.2'), 'bos.html wajib memuat license.js?v=10.2');
-  assert.ok(bosHtml.includes('bos.js?v=13.8'), 'bos.html wajib memuat bos.js?v=13.8');
+  assert.ok(bosHtml.includes('bos.js?v=13.9'), 'bos.html wajib memuat bos.js?v=13.9');
 
   const bosJs = read('bos.js');
   assert.ok(bosJs.includes("'bos-katalog.js?v=13.1'"), 'bos.js lazy loader wajib memuat bos-katalog.js?v=13.1');

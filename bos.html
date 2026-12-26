@@ -5,7 +5,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" media="print" onload="this.media='all'">
 <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"></noscript>
-<link rel="stylesheet" href="style.css?v=13.2">
+<link rel="stylesheet" href="style.css?v=13.3">
 </head>
 <body class="pos-shell">
 
@@ -1078,6 +1078,7 @@
           <button type="button" data-sg-nav="bayar" onclick="pilihSettingBos('bayar', false)">💳 <span>Gateway &amp; Masalah</span></button>
           <button type="button" data-sg-nav="saluran" onclick="pilihSettingBos('saluran', false)">🛵 <span>Saluran &amp; Loyalty</span></button>
           <button type="button" data-sg-nav="sistem" onclick="pilihSettingBos('sistem', false)">⚙️ <span>Sistem &amp; QR</span></button>
+          <button type="button" data-sg-nav="printer" onclick="pilihSettingBos('printer', false)">🖨️ <span>Printer (RawBT)</span></button>
         </nav>
 
         <div class="bos-settings-panels">
@@ -1383,6 +1384,28 @@
                 <div class="row no-print"><button class="btn-primary" onclick="printSemuaQR()" id="btnPrintSemua" data-i18n="print_semua_qr">Print Semua QR</button><button class="btn-ghost" onclick="renderQR()" id="btnRefreshQr" data-i18n="refresh_qr">Refresh QR</button></div>
                 <div id="qrList" class="qr-grid" style="margin-top:14px"></div>
                 <p class="muted" data-i18n="info_qr_note" style="margin:10px 0 0">Kalau ganti nama dapur, cetak ulang QR. QR Katalog tempel di meja, pembeli tidak bisa ganti toko/meja.</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="bos-settings-group" data-sg="printer">
+            <button type="button" class="bos-accordion-head" onclick="pilihSettingBos('printer', true)"><span>🖨️ Pengaturan Kasir / Printer (RawBT)</span><span class="acc-arrow">▾</span></button>
+            <div class="bos-settings-group-body">
+              <div class="card" id="cardPrinterKasirBos">
+                <h2>🖨️ <span>Pengaturan Printer Bluetooth (RawBT)</span></h2>
+                <p class="muted" style="margin:0 0 10px">Berlaku khusus untuk kode toko ini (tidak bercampur antar cabang). Untuk HP Android + printer thermal Bluetooth dengan aplikasi RawBT.</p>
+                <label style="display:flex;align-items:center;gap:8px;margin-top:6px;cursor:pointer">
+                  <input id="printerAutoRawBT" type="checkbox">
+                  <span><b>Otomatis buka RawBT setelah Lunas</b></span>
+                </label>
+                <p class="muted" style="margin:4px 0 12px;font-size:12px">Default OFF. Jika ON, setelah kasir klik Lunas atau Bayar Split dan transaksi berhasil, aplikasi langsung mengirim struk ke RawBT.</p>
+                <label for="printerPaperWidth">Lebar Kertas Printer</label>
+                <select id="printerPaperWidth">
+                  <option value="58">58mm (Thermal Kecil)</option>
+                  <option value="80">80mm (Thermal Besar)</option>
+                </select>
+                <button type="button" class="btn-primary" id="btnSimpanPrinter" onclick="simpanPrinterBos(this)" style="width:100%;margin-top:12px">Simpan Pengaturan Printer</button>
+                <p class="muted" id="printerInfo" style="margin:6px 0 0">-</p>
               </div>
             </div>
           </div>
@@ -2002,6 +2025,23 @@
   </div>
 </div>
 
+<div id="modalStrukBos" class="modal" onclick="if(event.target===this)tutupStrukBos()">
+  <div class="modal-box" style="text-align:left">
+    <div id="strukPrintBos" class="struk"></div>
+    <button type="button" class="btn-primary no-print" style="width:100%;margin-top:12px" onclick="kirimRawBTBos()" id="btnRawBTStrukBos">Cetak ke Printer Bluetooth (RawBT)</button>
+    <div class="row no-print" style="margin-top:8px">
+      <button type="button" class="btn-ghost" onclick="printStrukBos()" id="btnPrintStrukBos" data-i18n="print">Print</button>
+      <button type="button" class="btn-ghost" onclick="salinStrukBos()" id="btnSalinStrukBos" data-i18n="salin">Salin</button>
+    </div>
+    <button type="button" class="btn-ghost no-print" style="width:100%;margin-top:8px" onclick="tutupStrukBos()" id="btnTutupStrukBos" data-i18n="tutup">Tutup</button>
+    <p class="muted no-print" id="strukInfoBos"></p>
+    <div id="rawbtFallbackBos" class="rawbt-fallback no-print hidden">
+      <p style="margin:0 0 8px">Aplikasi RawBT belum terpasang. Install dulu dari Play Store, pairing printer Bluetooth sekali, baru bisa cetak.</p>
+      <a href="https://play.google.com/store/apps/details?id=ru.a402d.rawbtprinter" target="_blank" rel="noopener noreferrer" class="btn-primary" style="display:flex;align-items:center;justify-content:center;width:100%;text-decoration:none">Buka RawBT di Play Store</a>
+    </div>
+  </div>
+</div>
+
 <nav class="pos-bottom-bar no-print">
   <button onclick="gantiTabBos('dashboard')" id="barDashboard" class="active"><span class="nav-ico">📊</span><span data-i18n="dashboard">Dashboard</span></button>
   <button onclick="gantiTabBos('rakit')" id="barRakit"><span class="nav-ico">🍽️</span><span data-i18n="rakit">Menu</span></button>
@@ -2222,7 +2262,7 @@ function terjemahBos(){
     if(typeof window.terapkanTerjemahanOtomatis === 'function') window.terapkanTerjemahanOtomatis();
   }catch(e){}
 }
-window.kmMuatSetelahBahasa(['bos.js?v=13.8'], function(){
+window.kmMuatSetelahBahasa(['bos.js?v=13.9'], function(){
   tampilMataUangBos();
   terjemahBos();
 });

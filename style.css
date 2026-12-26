@@ -1066,12 +1066,31 @@ body.store-page{padding-bottom:84px}
 }
 
 /* Print Thermal Support */
+.rawbt-fallback{
+  margin-top:10px;
+  padding:10px 12px;
+  border-radius:10px;
+  background:#fffbeb;
+  border:1px solid #f59e0b;
+  color:#92400e;
+  font-size:13px;
+  line-height:1.45;
+}
+#modalStruk.paper-80 .modal-box,
+#modalStrukBos.paper-80 .modal-box{
+  max-width:440px;
+}
 @media print{
   body{padding:0!important;background:#fff!important}
   header,.pos-header,.pos-bottom-bar,.pos-sidebar,.wrap,.no-print{display:none!important}
   #modalStruk{position:static!important;background:none!important;display:block!important;padding:0!important}
   #modalStruk .modal-box{box-shadow:none!important;max-width:58mm!important;width:58mm!important;padding:2mm!important;margin:0!important;border-radius:0!important;max-height:none!important;overflow:visible!important}
+  #modalStruk.paper-80 .modal-box{max-width:80mm!important;width:80mm!important}
   #strukPrint{font-size:11px!important;line-height:1.35!important;border:0!important;padding:0!important;background:#fff!important}
+  body.printing-struk-bos #modalStrukBos{position:static!important;background:none!important;display:block!important;padding:0!important}
+  body.printing-struk-bos #modalStrukBos .modal-box{box-shadow:none!important;max-width:58mm!important;width:58mm!important;padding:2mm!important;margin:0!important;border-radius:0!important;max-height:none!important;overflow:visible!important}
+  body.printing-struk-bos #modalStrukBos.paper-80 .modal-box{max-width:80mm!important;width:80mm!important}
+  body.printing-struk-bos #strukPrintBos{font-size:11px!important;line-height:1.35!important;border:0!important;padding:0!important;background:#fff!important}
 }
 
 /* Lapis 1: KDS Batal Merah, Status Order Pelayan, & Tombol Error Simpan Bos */
