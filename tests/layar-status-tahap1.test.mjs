@@ -261,7 +261,7 @@ await check('1. Harga & registrasi add-on layar_status: MY RM 15, ID Rp 45.000',
   sqlite.close();
 });
 
-await check('2. 403 LAYAR_ADDON_TIDAK_AKTIF saat add-on tidak aktif, expired, lisensi mati, atau RM 99/TRIAL tanpa beli', async () => {
+await check('2. 403 LAYAR_ADDON_TIDAK_AKTIF saat add-on tidak aktif, expired, lisensi mati, atau RM 99 tanpa beli; TRIAL aktif diberi akses', async () => {
   const { sqlite, env } = createEnv();
   const today = formatYmdInTz(new Date(), DEFAULT_SHOP_TIMEZONE);
   const future = addDaysYmd(today, 20);
@@ -274,7 +274,11 @@ await check('2. 403 LAYAR_ADDON_TIDAK_AKTIF saat add-on tidak aktif, expired, li
   seedLicense(sqlite, { kode: 'LS-OFF', tier: 'RM 59', aktif: 0, sampai: future });
   seedLayarAddonActive(sqlite, 'LS-OFF', future);
 
-  for (const kode of ['LS-NO', 'LS-TR', 'LS-EXP', 'LS-OFF']) {
+  const accTr = await checkLayarStatusAccess(env, 'LS-TR');
+  assert.equal(accTr.ok, true, 'LS-TR aktif harus diberi akses');
+  assert.equal(accTr.status, 200);
+
+  for (const kode of ['LS-NO', 'LS-EXP', 'LS-OFF']) {
     const acc = await checkLayarStatusAccess(env, kode);
     assert.equal(acc.ok, false, kode + ' harus ditolak');
     assert.equal(acc.code, 'LAYAR_ADDON_TIDAK_AKTIF');

@@ -300,7 +300,6 @@ test('Fondasi Kiosk 2 - Guard GET /kiosk.html (5 kasus + invalid + XSS escape)',
     ['/kiosk.html?kode=TIDAK-ADA&meja=Kiosk1', 'Toko tidak ditemukan atau lisensi tidak aktif.'],
     ['/kiosk.html?kode=K-START&meja=Kiosk1', 'Kiosk hanya untuk paket Pro dengan add-on Kiosk aktif.'],
     ['/kiosk.html?kode=K-BIZ&meja=Kiosk1', 'Kiosk hanya untuk paket Pro dengan add-on Kiosk aktif.'],
-    ['/kiosk.html?kode=K-TRIAL&meja=Kiosk1', 'Kiosk hanya untuk paket Pro dengan add-on Kiosk aktif.'],
     ['/kiosk.html?kode=K-PRO0&meja=Kiosk1', 'Add-on Kiosk belum aktif atau sudah berakhir. Beli di Tambah Add-on.'],
     ['/kiosk.html?kode=K-PROEXP&meja=Kiosk1', 'Add-on Kiosk belum aktif atau sudah berakhir. Beli di Tambah Add-on.'],
     ['/kiosk.html?kode=K-PRO2&meja=Kiosk3', 'Kuota Kiosk aktif: 2 (hanya Kiosk1-Kiosk2). Tambah kuota untuk membuka Kiosk3.'],
@@ -325,6 +324,10 @@ test('Fondasi Kiosk 2 - Guard GET /kiosk.html (5 kasus + invalid + XSS escape)',
   assert.ok(rXss.text.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));
 
   // Kasus valid
+  const okTrial = await reqGet(env, '/kiosk.html?kode=K-TRIAL&meja=Kiosk1');
+  assert.equal(okTrial.status, 200, '/kiosk.html?kode=K-TRIAL&meja=Kiosk1 harus 200');
+  assert.equal(okTrial.text, 'KIOSK_ASSET_OK');
+
   const ok2 = await reqGet(env, '/kiosk.html?kode=K-PRO2&meja=Kiosk2');
   assert.equal(ok2.status, 200);
   assert.equal(ok2.text, 'KIOSK_ASSET_OK');
@@ -332,7 +335,7 @@ test('Fondasi Kiosk 2 - Guard GET /kiosk.html (5 kasus + invalid + XSS escape)',
   const ok5 = await reqGet(env, '/kiosk.html?kode=K-PRO5&meja=Kiosk5');
   assert.equal(ok5.status, 200);
   assert.equal(ok5.text, 'KIOSK_ASSET_OK');
-  assert.equal(getAssetFetchCount(), 2);
+  assert.equal(getAssetFetchCount(), 3);
 
   sqlite.close();
 });

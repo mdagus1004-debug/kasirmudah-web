@@ -541,6 +541,29 @@ async function checkKioskAccess(env, kode, mejaRaw, opts = {}) {
     };
   }
   const tier = normalizeTier(lis.tier, lis.kode_warung);
+  if (tier === 'TRIAL') {
+    const mTrial = cleanMeja.match(/^Kiosk([1-9]|10)$/i);
+    if (!mTrial) {
+      const targetLabel = cleanMeja || 'slot ini';
+      return {
+        ok: false,
+        status: 403,
+        code: 'KIOSK_SLOT_INVALID',
+        error: 'Slot Kiosk tidak valid (' + targetLabel + '). Hanya Kiosk1-Kiosk' + MAX_KIOSK_QUOTA + '.',
+      };
+    }
+    const slotNumTrial = parseInt(mTrial[1], 10);
+    return {
+      ok: true,
+      status: 200,
+      kode: cleanKode,
+      meja: 'Kiosk' + slotNumTrial,
+      slot: slotNumTrial,
+      kuota: MAX_KIOSK_QUOTA,
+      lisensi: lis,
+      tz,
+    };
+  }
   if (tier !== 'RM 99') {
     return {
       ok: false,
@@ -607,6 +630,17 @@ async function checkLayarStatusAccess(env, kode, opts = {}) {
       status: 403,
       code: 'LAYAR_ADDON_TIDAK_AKTIF',
       error: 'Toko tidak ditemukan atau lisensi tidak aktif.',
+    };
+  }
+  const tier = normalizeTier(lis.tier, lis.kode_warung);
+  if (tier === 'TRIAL') {
+    return {
+      ok: true,
+      status: 200,
+      kode: cleanKode,
+      expiresAt: String(lis.sampai_tanggal || '').trim(),
+      lisensi: lis,
+      tz,
     };
   }
   const addonSet = (opts && opts.addonSettingsObj && typeof opts.addonSettingsObj === 'object')
