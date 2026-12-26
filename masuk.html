@@ -92,7 +92,7 @@
   </div>
 </div>
 
-<script src="license.js?v=10.1"></script>
+<script src="license.js?v=10.2"></script>
 <script src="update.js?v=1"></script>
 <script>
 var TEKS_MASUK = {
@@ -181,7 +181,7 @@ function prefetchBahasaMasuk(b){
     if(typeof navigator !== 'undefined' && navigator.onLine === false) return;
     if(typeof fetch !== 'function') return;
     _prefetchedBahasaMasuk[b] = true;
-    Promise.resolve(fetch('lang-' + b + '.js?v=13.5', { credentials: 'same-origin' })).catch(function(){});
+    Promise.resolve(fetch('lang-' + b + '.js?v=13.6', { credentials: 'same-origin' })).catch(function(){});
   }catch(_){}
 }
 var _otpMasukPromise = null;

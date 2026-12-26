@@ -440,7 +440,7 @@ async function main() {
     assert.strictEqual(sqlite.prepare('SELECT stok FROM bahan WHERE id = ?').get(bSendok.id).stok, 10);
   });
 
-  await runTest('5. Client cleanup: no km_menu_no_track, sw.js kasirmudah-v68, obsolete note removed', async () => {
+  await runTest('5. Client cleanup: no km_menu_no_track, sw.js kasirmudah-v69, obsolete note removed', async () => {
     for (const f of ['bos.js', 'bos-stok.js', 'bos.html', 'kasir.js', 'pelayan.js']) {
       const src = fs.readFileSync(path.join(ROOT, f), 'utf8');
       assert.ok(!src.includes('km_menu_no_track'), `${f} tidak boleh lagi menyimpan km_menu_no_track`);
@@ -448,7 +448,7 @@ async function main() {
     const bosJs = fs.readFileSync(path.join(ROOT, 'bos.js'), 'utf8');
     assert.ok(!bosJs.includes('stok = 9999'), 'bos.js tidak boleh lagi mengirim stok 9999');
     const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-    assert.ok(sw.includes("const CACHE = 'kasirmudah-v68';"), 'sw.js wajib kasirmudah-v68');
+    assert.ok(sw.includes("const CACHE = 'kasirmudah-v69';"), 'sw.js wajib kasirmudah-v69');
     for (const lf of ['lang-ms.js', 'lang-id.js', 'lang-en.js']) {
       const src = fs.readFileSync(path.join(ROOT, lf), 'utf8');
       assert.ok(!src.includes('disimpan 0') && !src.includes('tersimpan 0') && !src.includes('stored as 0'), `${lf} masih memuat peringatan lama stok kosong = 0`);

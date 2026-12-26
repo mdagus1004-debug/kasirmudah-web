@@ -23,7 +23,16 @@
   window.getTimezoneWarung = function(kodeOverride){
     try{
       var kode = (kodeOverride || (window.getKodeWarung ? window.getKodeWarung() : '') || '').trim().toUpperCase();
-      var raw = (kode && localStorage.getItem('km_tz_' + kode)) || localStorage.getItem('km_tz_warung') || '';
+      var raw = kode
+        ? (localStorage.getItem('km_tz_' + kode) || '')
+        : (localStorage.getItem('km_tz_warung') || '');
+      if(!raw && kode){
+        var negRaw = localStorage.getItem('negara_' + kode) || '';
+        if(negRaw && negRaw.charAt(0) === '{'){
+          try{ negRaw = (JSON.parse(negRaw) || {}).negara || ''; }catch(_){ negRaw = ''; }
+        }
+        if(String(negRaw || '').trim().toUpperCase() === 'ID') return 'Asia/Jakarta';
+      }
       return window.normalizeTimezoneWarung(raw);
     }catch(_){
       return 'Asia/Kuala_Lumpur';
@@ -35,7 +44,7 @@
     try{
       var kode = (kodeOverride || (window.getKodeWarung ? window.getKodeWarung() : '') || '').trim().toUpperCase();
       if(kode) localStorage.setItem('km_tz_' + kode, clean);
-      localStorage.setItem('km_tz_warung', clean);
+      else localStorage.setItem('km_tz_warung', clean);
     }catch(_){}
     return clean;
   };
@@ -63,9 +72,10 @@
         if(kode){
           localStorage.setItem('mata_uang_simbol_' + kode, sim);
           localStorage.setItem('mata_uang_sen_' + kode, sen);
+        }else{
+          localStorage.setItem('mata_uang_simbol', sim);
+          localStorage.setItem('mata_uang_sen', sen);
         }
-        localStorage.setItem('mata_uang_simbol', sim);
-        localStorage.setItem('mata_uang_sen', sen);
       }
       if(settings.tz){
         var tzVal = typeof settings.tz === 'object' ? settings.tz.tz : settings.tz;
@@ -83,7 +93,7 @@
         };
         var pajakJson = JSON.stringify(cleanPajak);
         if(kode) localStorage.setItem('km_pajak_' + kode, pajakJson);
-        localStorage.setItem('km_pajak', pajakJson);
+        else localStorage.setItem('km_pajak', pajakJson);
       }
       return true;
     }catch(_){

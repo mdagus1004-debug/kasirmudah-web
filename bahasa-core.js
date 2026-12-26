@@ -6,7 +6,7 @@
 (function(){
   // ---------- BAHASA HP - CUMA 3 ----------
   var DAFTAR_BAHASA = ['ms','id','en'];
-  var LANG_VERSION = '13.5';
+  var LANG_VERSION = '13.6';
   var KAMUS = {};
   var LANG_LOADING = {};
   var PESAN_BAHASA_OFFLINE = {
@@ -302,13 +302,21 @@
       return localStorage.getItem('km_kode_warung') || localStorage.getItem('kode_warung') || '';
     }catch(e){ return ''; }
   }
-  function getMataUangSimbol(){
+  function getMataUangSimbol(kodeOverride){
     try{
-      var kode = getKodeWarungUntukMataUang();
+      var kode = String(kodeOverride || getKodeWarungUntukMataUang() || '').trim().toUpperCase();
       var s = '';
-      if(kode) s = localStorage.getItem('mata_uang_simbol_' + kode) || '';
-      if(!s) s = localStorage.getItem('mata_uang_simbol') || '';
-      if(!s) s = localStorage.getItem('mata_uang_warung') || '';
+      if(kode){
+        s = localStorage.getItem('mata_uang_simbol_' + kode) || '';
+        if(!s){
+          var negKode = parseNegaraWarungRaw(localStorage.getItem('negara_' + kode));
+          if(negKode === 'ID') s = 'Rp';
+          else if(negKode === 'MY') s = 'RM';
+        }
+      }else{
+        s = localStorage.getItem('mata_uang_simbol') || '';
+        if(!s) s = localStorage.getItem('mata_uang_warung') || '';
+      }
       if(s === 'MYR') s = 'RM';
       if(s === 'IDR') s = 'Rp';
       if(s === 'SGD') s = 'S$';
@@ -322,31 +330,32 @@
       return s || 'RM';
     }catch(e){ return 'RM'; }
   }
-  function getMataUangSen(){
+  function getMataUangSen(kodeOverride){
     try{
-      var kode = getKodeWarungUntukMataUang();
+      var kode = String(kodeOverride || getKodeWarungUntukMataUang() || '').trim().toUpperCase();
       var v = '';
       if(kode) v = localStorage.getItem('mata_uang_sen_' + kode) || '';
-      if(!v) v = localStorage.getItem('mata_uang_sen') || '';
+      else v = localStorage.getItem('mata_uang_sen') || '';
       if(v === '0' || v === '2') return v;
-      var s = getMataUangSimbol();
+      var s = getMataUangSimbol(kode);
       if(s === 'Rp' || s === '₫' || s === '₭' || s === '៛' || s === 'K') return '0';
       return '2';
     }catch(e){ return '2'; }
   }
-  function setMataUangSendiri(simbol, sen){
+  function setMataUangSendiri(simbol, sen, kodeOverride){
     simbol = (simbol || '').trim();
     if(!simbol) return false;
     if(sen !== '0' && sen !== '2') sen = '2';
     try{
-      var kode = getKodeWarungUntukMataUang();
+      var kode = String(kodeOverride || getKodeWarungUntukMataUang() || '').trim().toUpperCase();
       if(kode){
         localStorage.setItem('mata_uang_simbol_' + kode, simbol);
         localStorage.setItem('mata_uang_sen_' + kode, sen);
+      }else{
+        localStorage.setItem('mata_uang_simbol', simbol);
+        localStorage.setItem('mata_uang_sen', sen);
+        localStorage.setItem('mata_uang_warung', simbol);
       }
-      localStorage.setItem('mata_uang_simbol', simbol);
-      localStorage.setItem('mata_uang_sen', sen);
-      localStorage.setItem('mata_uang_warung', simbol);
       return true;
     }catch(e){ return false; }
   }
@@ -636,9 +645,12 @@
       }
       if(neg === 'ID' || neg === 'MY') return neg;
       var cur = '';
-      if(kode) cur = localStorage.getItem('mata_uang_simbol_' + kode) || '';
-      if(!cur) cur = localStorage.getItem('mata_uang_simbol') || '';
-      if(!cur) cur = localStorage.getItem('mata_uang_warung') || '';
+      if(kode){
+        cur = localStorage.getItem('mata_uang_simbol_' + kode) || '';
+      }else{
+        cur = localStorage.getItem('mata_uang_simbol') || '';
+        if(!cur) cur = localStorage.getItem('mata_uang_warung') || '';
+      }
       var curUp = String(cur || '').trim().toUpperCase();
       if(curUp === 'IDR' || curUp === 'RP') return 'ID';
       if(curUp === 'MYR' || curUp === 'RM') return 'MY';
@@ -1103,7 +1115,7 @@
   async function syncMataUangDariServer(kodeOverride){
     var parsed = await bacaSettingServer('mata_uang', kodeOverride);
     if(parsed && parsed.simbol){
-      setMataUangSendiri(parsed.simbol, parsed.sen || '2');
+      setMataUangSendiri(parsed.simbol, parsed.sen || '2', kodeOverride);
       return parsed;
     }
     return null;
@@ -1132,7 +1144,7 @@
       try{
         var k = (kodeOverride || getKodeWarungUntukMataUang() || '').trim().toUpperCase();
         if(k) localStorage.setItem('km_tz_' + k, cleanTz);
-        localStorage.setItem('km_tz_warung', cleanTz);
+        else localStorage.setItem('km_tz_warung', cleanTz);
       }catch(_){}
     }
     return await simpanSettingServer('tz', { tz: cleanTz }, kodeOverride);
@@ -1146,12 +1158,20 @@
         try{
           var k = (kodeOverride || getKodeWarungUntukMataUang() || '').trim().toUpperCase();
           if(k) localStorage.setItem('km_tz_' + k, cleanTz);
-          localStorage.setItem('km_tz_warung', cleanTz);
+          else localStorage.setItem('km_tz_warung', cleanTz);
         }catch(_){}
       }
       return cleanTz;
     }
-    return (typeof window.getTimezoneWarung === 'function') ? window.getTimezoneWarung(kodeOverride) : 'Asia/Kuala_Lumpur';
+    if(typeof window.getTimezoneWarung === 'function') return window.getTimezoneWarung(kodeOverride);
+    try{
+      var kf = (kodeOverride || getKodeWarungUntukMataUang() || '').trim().toUpperCase();
+      if(kf){
+        var rawNeg = localStorage.getItem('negara_' + kf);
+        if(parseNegaraWarungRaw(rawNeg) === 'ID') return 'Asia/Jakarta';
+      }
+    }catch(_){}
+    return 'Asia/Kuala_Lumpur';
   }
   window.simpanTimezoneKeServer = simpanTimezoneKeServer;
   window.syncTimezoneDariServer = syncTimezoneDariServer;
@@ -1161,7 +1181,9 @@
     var kode = (kodeOverride || getKodeWarungUntukMataUang() || '').trim().toUpperCase();
     var def = { mode: 'auto', pajakPersen: 0, servicePersen: 0, termasukPajak: false, serviceHanyaDineIn: false, labelCustom: '' };
     try{
-      var raw = (kode && localStorage.getItem('km_pajak_' + kode)) || localStorage.getItem('km_pajak') || '';
+      var raw = kode
+        ? (localStorage.getItem('km_pajak_' + kode) || '')
+        : (localStorage.getItem('km_pajak') || '');
       if(raw){
         var p = JSON.parse(raw);
         return {
@@ -1188,7 +1210,7 @@
     };
     try{
       if(kode) localStorage.setItem('km_pajak_' + kode, JSON.stringify(clean));
-      localStorage.setItem('km_pajak', JSON.stringify(clean));
+      else localStorage.setItem('km_pajak', JSON.stringify(clean));
     }catch(e){}
     return clean;
   }
@@ -1203,12 +1225,15 @@
     }
     return getPajakConfig(kodeOverride);
   }
-  function getLabelPajak(cfg){
-    var c = cfg || getPajakConfig();
+  function getLabelPajak(cfg, kodeOverride){
+    var c = cfg || getPajakConfig(kodeOverride);
     if(c.mode === 'id') return 'Pajak Restoran';
     if(c.mode === 'ms') return 'SST';
     if(c.mode === 'custom' && c.labelCustom) return c.labelCustom;
-    var sim = getMataUangSimbol();
+    var neg = negaraWarungAktif(kodeOverride);
+    if(neg === 'ID') return 'Pajak Restoran';
+    if(neg === 'MY') return 'SST';
+    var sim = getMataUangSimbol(kodeOverride);
     if(sim === 'Rp') return 'Pajak Restoran';
     if(sim === 'RM') return 'SST';
     var b = getBahasa();

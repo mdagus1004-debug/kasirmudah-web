@@ -436,7 +436,7 @@ function loadDict(file) {
     assert.strictEqual(movCall.payload.sampai, '2026-12-10');
   });
 
-  await runTest('5. Tiga bahasa paritas penuh (2156 kunci), tanpa porsi MY / portion EN, dan cache sw.js kasirmudah-v68', async () => {
+  await runTest('5. Tiga bahasa paritas penuh (2156 kunci), tanpa porsi MY / portion EN, dan cache sw.js kasirmudah-v69', async () => {
     const ms = loadDict('lang-ms.js');
     const id = loadDict('lang-id.js');
     const en = loadDict('lang-en.js');
@@ -453,7 +453,7 @@ function loadDict(file) {
       assert.ok(!/\bportion(s)?\b/i.test(String(en[k])), `lang-en.js tidak boleh mengandung portion di ${k}`);
     }
     assert.ok(!read('bos-stok.js').includes('Tambah Stok'), 'bos-stok.js tidak boleh memuat Tambah Stok');
-    assert.ok(read('sw.js').includes("const CACHE = 'kasirmudah-v68';"), 'sw.js wajib kasirmudah-v68');
+    assert.ok(read('sw.js').includes("const CACHE = 'kasirmudah-v69';"), 'sw.js wajib kasirmudah-v69');
   });
 
   console.log(`\nPAKET-H: ${passed} PASS, ${failed} FAIL`);

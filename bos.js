@@ -184,7 +184,8 @@ function setVal(id, v){
   return el;
 }
 function todayYmdTzFallback(){
-  try{ return new Date().toLocaleDateString('en-CA', { timeZone: typeof tzWarung === 'function' ? tzWarung() : 'Asia/Kuala_Lumpur' }); }
+  let tz = typeof tzWarung === 'function' ? tzWarung() : 'Asia/Kuala_Lumpur';
+  try{ return new Date().toLocaleDateString('en-CA', { timeZone: tz }); }
   catch(_){ return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kuala_Lumpur' }); }
 }
 function FM(n){
@@ -5944,14 +5945,16 @@ setBtnBusy(btn, false);
 }
 }
 async function bootAuthenticatedBos(){
-if(typeof window.syncMataUangDariServer === 'function'){
-await window.syncMataUangDariServer();
-if(typeof window.tampilMataUangBos === 'function') window.tampilMataUangBos();
+if(typeof window.syncNegaraDariServer === 'function'){
+await window.syncNegaraDariServer(KODE);
 }
+if(typeof window.syncMataUangDariServer === 'function'){
+await window.syncMataUangDariServer(KODE);
+}
+if(typeof window.tampilMataUangBos === 'function') window.tampilMataUangBos();
 if(typeof window.syncTimezoneDariServer === 'function'){
 await window.syncTimezoneDariServer(KODE);
 }
-tampilTimezoneBos();
 if(typeof window.syncPajakDariServer === 'function'){
 await window.syncPajakDariServer(KODE);
 }
@@ -5961,6 +5964,7 @@ await window.syncMenuVarianDariServer(KODE);
 if(typeof window.syncHematWritesDariServer === 'function'){
 await window.syncHematWritesDariServer(KODE);
 }
+tampilTimezoneBos();
 tampilPajakBos();
 tampilHematBos();
 await syncRekapBulanan();

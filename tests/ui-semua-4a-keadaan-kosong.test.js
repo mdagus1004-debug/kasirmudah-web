@@ -138,7 +138,7 @@ function createBaseCtx(dom, extra = {}) {
   return ctx;
 }
 
-await test('1. CSS .riwayat-lipat-kosong & tombol aksi >= 40px di mobile, sw.js kasirmudah-v68', () => {
+await test('1. CSS .riwayat-lipat-kosong & tombol aksi >= 40px di mobile, sw.js kasirmudah-v69', () => {
   const css = read('style.css');
   assert.match(css, /\.riwayat-lipat-kosong\s*\{[^}]*display:\s*flex/i);
   assert.match(css, /\.riwayat-lipat-kosong\s*\{[^}]*grid-column:\s*1\s*\/\s*-1/i);
@@ -150,7 +150,7 @@ await test('1. CSS .riwayat-lipat-kosong & tombol aksi >= 40px di mobile, sw.js 
   const mediaSlice = css.slice(mediaStart, mediaStart + 900);
   assert.match(mediaSlice, /\.riwayat-lipat-kosong-btn\s*\{[^}]*min-height:\s*40px/i, 'Tombol aksi keadaan kosong mobile wajib min-height:40px');
   assert.match(mediaSlice, /\.riwayat-lipat-toggle\s*\{[^}]*min-height:\s*40px/i, 'Aturan toggle mobile wajib tetap ada');
-  assert.ok(read('sw.js').includes("const CACHE = 'kasirmudah-v68';"), 'CACHE sw.js wajib kasirmudah-v68');
+  assert.ok(read('sw.js').includes("const CACHE = 'kasirmudah-v69';"), 'CACHE sw.js wajib kasirmudah-v69');
 });
 
 await test('2. Bos Kelola Menu (sebelumnya kosong tanpa teks): #listDapur, #listMenu, #listMeja, #listStaf', () => {

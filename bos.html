@@ -2010,9 +2010,9 @@
   <button type="button" onclick="bukaLainnyaBos()" id="barLainnya"><span class="nav-ico">⋯</span><span>Lainnya</span></button>
 </nav>
 
-<script src="license.js?v=10.1"></script>
+<script src="license.js?v=10.2"></script>
 <script src="offline.js?v=3"></script>
-<script src="bahasa-core.js?v=13.5"></script>
+<script src="bahasa-core.js?v=13.6"></script>
 <script src="subscribe.js?v=3"></script>
 <script src="riwayat-lipat.js?v=1"></script>
 <script>
@@ -2104,9 +2104,28 @@ async function setBahasa3(b){
 }
 function getMataUangBos(){
   try{
-    var k = window.getKodeWarung ? (window.getKodeWarung() || '') : '';
-    var s = (k && localStorage.getItem('mata_uang_simbol_'+k)) || localStorage.getItem('mata_uang_simbol') || '';
-    var sen = (k && localStorage.getItem('mata_uang_sen_'+k)) || localStorage.getItem('mata_uang_sen') || '2';
+    var k = window.getKodeWarung ? String(window.getKodeWarung() || '').trim().toUpperCase() : '';
+    var s = '';
+    var sen = '';
+    if(k){
+      s = localStorage.getItem('mata_uang_simbol_' + k) || '';
+      sen = localStorage.getItem('mata_uang_sen_' + k) || '';
+      if(!s){
+        var nr = localStorage.getItem('negara_' + k) || '';
+        if(nr && nr.charAt(0) === '{'){
+          try{ nr = (JSON.parse(nr) || {}).negara || ''; }catch(_){ nr = ''; }
+        }
+        nr = String(nr || '').trim().toUpperCase();
+        if(nr === 'ID'){ s = 'Rp'; if(!sen) sen = '0'; }
+        else if(nr === 'MY'){ s = 'RM'; if(!sen) sen = '2'; }
+      }
+    }else{
+      s = localStorage.getItem('mata_uang_simbol') || '';
+      sen = localStorage.getItem('mata_uang_sen') || '';
+    }
+    if(s === 'MYR') s = 'RM';
+    if(s === 'IDR') s = 'Rp';
+    if(!sen) sen = (s === 'Rp') ? '0' : '2';
     return {simbol:s, sen:sen};
   }catch(e){ return {simbol:'',sen:'2'}; }
 }
@@ -2116,20 +2135,22 @@ function TB(k, fb){
 }
 function tampilMataUangBos(){
   var m=getMataUangBos();
+  var kU=window.getKodeWarung ? String(window.getKodeWarung()||'').trim().toUpperCase() : '';
   var sel=document.getElementById('pilihBahasaBos'); if(sel) sel.value=localStorage.getItem('bahasa_hp')||'ms';
   var elInfo = document.getElementById('mataUangInfo');
   if(elInfo && m.simbol){
-    var cfg = (typeof window.getNegaraConfig === 'function') ? window.getNegaraConfig() : null;
+    var negAktif = (typeof window.negaraWarungAktif === 'function') ? window.negaraWarungAktif(kU) : '';
+    var cfg = (typeof window.getNegaraConfig === 'function') ? window.getNegaraConfig(negAktif) : null;
     var namaUang = (cfg && cfg.nama_mata_uang) ? (cfg.nama_mata_uang + ' (' + m.simbol + ')') : m.simbol;
     var senTxt = (m.sen === '0') ? TB('bos_uang_tidak_sen', 'Tidak ada sen') : TB('bos_uang_ada_sen', 'Ada sen');
     elInfo.textContent = namaUang + ' — ' + senTxt + ' (' + TB('negara_terkunci_short', 'terkunci') + ')';
   }
   if(m.simbol && window.UANG){
     var sim=m.simbol, des=parseInt(m.sen||'2',10); if(!isFinite(des)||des<0) des=0;
-    var kU=window.getKodeWarung ? String(window.getKodeWarung()||'').trim().toUpperCase() : '';
-    var prevFmt = (typeof window.formatUang === 'function') ? window.formatUang : null;
+    var baseFmt = window.__kmBaseFormatUang || ((typeof window.formatUang === 'function') ? window.formatUang : null);
+    if(baseFmt && !window.__kmBaseFormatUang) window.__kmBaseFormatUang = baseFmt;
     window.UANG=function(n, negOv, opts){
-      if(prevFmt && prevFmt !== window.UANG){ return prevFmt(n, negOv !== undefined ? negOv : (kU || sim), opts); }
+      if(baseFmt && baseFmt !== window.UANG){ return baseFmt(n, negOv !== undefined ? negOv : (kU || sim), opts); }
       var v=Number(n)||0, isNeg=v<0, abs=Math.abs(v), loc='en-MY';
       try{ if(typeof window.localeNegaraWarung==='function'){ loc=window.localeNegaraWarung(kU); }else{ var nr=(kU&&localStorage.getItem('negara_'+kU))||''; if(nr&&nr.charAt(0)==='{'){ try{ nr=(JSON.parse(nr)||{}).negara||''; }catch(_){ nr=''; } } nr=String(nr||'').trim().toUpperCase(); if(nr==='ID') loc='id-ID'; else if(nr==='MY') loc='en-MY'; else { var cu=String(sim||'').trim().toUpperCase(); loc=(cu==='IDR'||cu==='RP')?'id-ID':'en-MY'; } } }catch(_){ var c2=String(sim||'').trim().toUpperCase(); loc=(c2==='IDR'||c2==='RP')?'id-ID':'en-MY'; }
       var isId = (loc === 'id-ID' || String(sim).toUpperCase() === 'RP' || String(sim).toUpperCase() === 'IDR');
@@ -2146,9 +2167,44 @@ function tampilMataUangBos(){
 function logoutBos(){
   try{
     if(typeof window.KMSubscribe !== 'undefined' && window.KMSubscribe && typeof window.KMSubscribe.stop === 'function'){ window.KMSubscribe.stop(); }
-    var k = window.getKodeWarung ? window.getKodeWarung() : '';
-    var tok = k ? ((window.kmGetShopToken ? window.kmGetShopToken(k, 'bos') : '') || localStorage.getItem('km_token_bos_' + k) || '') : '';
-    if(tok){ try{ fetch('/api/auth/logout', { method:'POST', headers:{'X-Shop-Token': tok}, keepalive:true }).catch(function(){}); }catch(_){} }
+    var k = window.getKodeWarung ? String(window.getKodeWarung() || '').trim().toUpperCase() : '';
+    var seenTok = {};
+    var tokensToRevoke = [];
+    var keysToRemove = [];
+    var addTok = function(tok){
+      var t = String(tok || '').trim();
+      if(t && !seenTok[t]){
+        seenTok[t] = true;
+        tokensToRevoke.push(t);
+      }
+    };
+    if(k){
+      addTok((window.kmGetShopToken ? window.kmGetShopToken(k, 'bos') : '') || localStorage.getItem('km_token_bos_' + k) || '');
+    }
+    if(typeof localStorage !== 'undefined' && typeof localStorage.length === 'number' && typeof localStorage.key === 'function'){
+      for(var i = 0; i < localStorage.length; i++){
+        var lsKey = localStorage.key(i);
+        if(!lsKey) continue;
+        if(lsKey.indexOf('km_token_bos_') === 0){
+          addTok(localStorage.getItem(lsKey));
+          keysToRemove.push(lsKey);
+        }else if(lsKey.indexOf('bos_pin_ok_') === 0 || lsKey.indexOf('km_sesi_bos_') === 0){
+          keysToRemove.push(lsKey);
+        }
+      }
+    }
+    tokensToRevoke.forEach(function(tok){
+      try{
+        fetch('/api/auth/logout', {
+          method:'POST',
+          headers:{ 'X-Shop-Token': tok, 'Authorization': 'Bearer ' + tok },
+          keepalive:true
+        }).catch(function(){});
+      }catch(_){}
+    });
+    keysToRemove.forEach(function(lsKey){
+      try{ localStorage.removeItem(lsKey); }catch(_){}
+    });
     if(k){
       localStorage.removeItem('bos_pin_ok_' + k);
       localStorage.removeItem('km_sesi_bos_' + k);
@@ -2166,7 +2222,7 @@ function terjemahBos(){
     if(typeof window.terapkanTerjemahanOtomatis === 'function') window.terapkanTerjemahanOtomatis();
   }catch(e){}
 }
-window.kmMuatSetelahBahasa(['bos.js?v=13.7'], function(){
+window.kmMuatSetelahBahasa(['bos.js?v=13.8'], function(){
   tampilMataUangBos();
   terjemahBos();
 });
