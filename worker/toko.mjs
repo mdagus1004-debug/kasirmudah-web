@@ -221,6 +221,40 @@ function resolveModeRestoran({ modeRestoranRow = null, kioskCfgRow = null, menuQ
   return { mode_restoran: 'tidak_layan_diri', kiosk_mode: 'pelayan', menu_qr_mode: 'pelayan', source: 'default' };
 }
 
+function normalizeTampilkanPelayan(raw) {
+  let v = raw;
+  if (v && typeof v === 'object' && !Array.isArray(v)) {
+    if (Object.prototype.hasOwnProperty.call(v, 'tampilkan_pelayan')) v = v.tampilkan_pelayan;
+    else if (Object.prototype.hasOwnProperty.call(v, 'value')) v = v.value;
+    else return null;
+  }
+  if (typeof v === 'boolean') return v;
+  if (typeof v === 'number') {
+    if (v === 1) return true;
+    if (v === 0) return false;
+    return null;
+  }
+  const s = String(v ?? '').trim().toLowerCase();
+  if (s === 'true' || s === '1' || s === 'tampil' || s === 'show' || s === 'ya') return true;
+  if (s === 'false' || s === '0' || s === 'sembunyi' || s === 'hide' || s === 'tidak') return false;
+  return null;
+}
+
+function resolveTampilkanPelayan(row = null) {
+  const rawVal = (row && typeof row === 'object' && row.value !== undefined) ? row.value : row;
+  const parsedObj = _parseSettingJsonObj(rawVal);
+  const norm = parsedObj !== null
+    ? normalizeTampilkanPelayan(parsedObj)
+    : normalizeTampilkanPelayan(rawVal);
+  if (norm === false) {
+    return { tampilkan_pelayan: false, value: 'sembunyi', source: 'setting' };
+  }
+  if (norm === true) {
+    return { tampilkan_pelayan: true, value: 'tampil', source: 'setting' };
+  }
+  return { tampilkan_pelayan: true, value: 'tampil', source: 'default' };
+}
+
 function buildNewShopSettingsEntries(kode, negaraRaw = DEFAULT_SHOP_NEGARA, overrides = {}, now = new Date().toISOString()) {
   const cleanKode = String(kode || '').trim().toUpperCase();
   const preset = getNegaraPreset(negaraRaw);
@@ -249,6 +283,8 @@ function buildNewShopSettingsEntries(kode, negaraRaw = DEFAULT_SHOP_NEGARA, over
     kioskCfgRow: ov.kiosk_config || null,
     menuQrCfgRow: ov.menu_qr_config || null,
   });
+  const ovTampil = ov.tampilkan_pelayan !== undefined ? normalizeTampilkanPelayan(ov.tampilkan_pelayan) : null;
+  const tampilPelayanBool = ovTampil === null ? true : ovTampil;
   return [
     {
       key: 'negara_' + cleanKode,
@@ -277,6 +313,10 @@ function buildNewShopSettingsEntries(kode, negaraRaw = DEFAULT_SHOP_NEGARA, over
     {
       key: 'menu_qr_config_' + cleanKode,
       value: { menu_qr_mode: resolvedMode.menu_qr_mode },
+    },
+    {
+      key: 'tampilkan_pelayan_' + cleanKode,
+      value: { tampilkan_pelayan: tampilPelayanBool, value: tampilPelayanBool ? 'tampil' : 'sembunyi', updated_at: now },
     },
   ];
 }
@@ -1144,6 +1184,8 @@ export {
   MODE_RESTORAN_VALUES,
   normalizeModeRestoran,
   resolveModeRestoran,
+  normalizeTampilkanPelayan,
+  resolveTampilkanPelayan,
   buildNewShopSettingsEntries,
   buildNewShopSettingsInsertStmts,
   normalizeShopCurrencySetting,

@@ -1229,6 +1229,7 @@ let kp = d && typeof d.keyPrefix === 'string' ? d.keyPrefix : '';
 if(!kp || kp === 'mata_uang' || kp === 'tz' || kp === 'negara' || kp === 'pajak') syncPengaturanLiveBos(renderFn);
 if(kp === 'printer' && typeof syncPrinterDariServerBos === 'function') syncPrinterDariServerBos().then(() => { if(typeof tampilPrinterBos === 'function') tampilPrinterBos(); });
 if((kp === 'mode_restoran' || kp === 'kiosk_config' || kp === 'menu_qr_config') && typeof muatModeRestoranBos === 'function') muatModeRestoranBos();
+if(kp === 'tampilkan_pelayan' && typeof muatTampilkanPelayanBos === 'function') muatTampilkanPelayanBos();
 }
 doSync('all');
 } else if(ev.type === 'log_created'){
@@ -2184,7 +2185,7 @@ if(t === 'pengaturan'){
   }).catch(function(err){
     if(_katInfoEl) _katInfoEl.textContent = (err && err.message) || TT('bos_gagal_muat_katalog','Gagal memuat pengaturan katalog. Periksa koneksi internet.');
   });
-  renderQR(); muatNegaraBos(); muatGatewayBos(); muatMasalahPembayaranBos(); muatLoyaltyBos(); if(typeof window.muatEinvoiceConfigBos === 'function' && !window.muatEinvoiceConfigBos.__kmLazyStub) window.muatEinvoiceConfigBos().catch(function(){}); if(typeof window.muatSaluranConfigBos === 'function' && !window.muatSaluranConfigBos.__kmLazyStub) window.muatSaluranConfigBos().catch(function(){});
+  renderQR(); muatModeRestoranBos(); muatTampilkanPelayanBos(); muatNegaraBos(); muatGatewayBos(); muatMasalahPembayaranBos(); muatLoyaltyBos(); if(typeof window.muatEinvoiceConfigBos === 'function' && !window.muatEinvoiceConfigBos.__kmLazyStub) window.muatEinvoiceConfigBos().catch(function(){}); if(typeof window.muatSaluranConfigBos === 'function' && !window.muatSaluranConfigBos.__kmLazyStub) window.muatSaluranConfigBos().catch(function(){});
 }
 if(t === 'log') loadLogs();
 }
@@ -2777,10 +2778,12 @@ function mintaSimpanModeRestoranBos(){
     return false;
   }
 
+  let needsPelayanWarn = (TAMPILKAN_PELAYAN_STATE.tampilkan_pelayan === false) && (targetMode === 'tidak_layan_diri' || targetMode === 'campuran');
   MODE_RESTORAN_STATE.pendingPayload = {
     mode_restoran: targetMode,
     kiosk_mode: targetK,
     menu_qr_mode: targetQ,
+    needsPelayanWarn: needsPelayanWarn,
   };
   let sumEl = document.getElementById('konfirmModeRestoranSummary');
   if(sumEl){
@@ -2792,6 +2795,15 @@ function mintaSimpanModeRestoranBos(){
       .replace('{qr}', c.menu_qr)
       .replace('{qVal}', _labelChannelModeRestoran(targetQ, c));
   }
+  let pWarnWrap = document.getElementById('konfirmModeRestoranPelayanWarnWrap');
+  let pWarnText = document.getElementById('konfirmModeRestoranPelayanWarnText');
+  let pWarnChk = document.getElementById('chkTampilkanPelayanLagi');
+  let pWarnChkTxt = document.getElementById('txtChkTampilkanPelayanLagi');
+  let cp = _copyTampilkanPelayan();
+  if(pWarnText) pWarnText.textContent = cp.warn_mode_butuh_pelayan;
+  if(pWarnChkTxt) pWarnChkTxt.textContent = cp.warn_chk_tampilkan_lagi;
+  if(pWarnChk) pWarnChk.checked = false;
+  if(pWarnWrap && pWarnWrap.classList) pWarnWrap.classList.toggle('hidden', !needsPelayanWarn);
   let modal = document.getElementById('modalKonfirmModeRestoran');
   if(modal && modal.classList) modal.classList.add('open');
   return true;
@@ -2803,11 +2815,19 @@ function tutupModalKonfirmModeRestoran(){
 }
 async function konfirmSimpanModeRestoranBos(){
   let c = _copyModeRestoran();
+  let cp = _copyTampilkanPelayan();
   let payload = MODE_RESTORAN_STATE.pendingPayload;
   if(!payload){
     tutupModalKonfirmModeRestoran();
     return false;
   }
+  let pWarnChk = document.getElementById('chkTampilkanPelayanLagi');
+  let showPelayanLagi = Boolean(payload.needsPelayanWarn && pWarnChk && pWarnChk.checked);
+  let apiPayload = {
+    mode_restoran: payload.mode_restoran,
+    kiosk_mode: payload.kiosk_mode,
+    menu_qr_mode: payload.menu_qr_mode,
+  };
   let msgEl = document.getElementById('modeRestoranMsg');
   let btnOk = document.getElementById('btnSetujuKonfirmModeRestoran');
   if(btnOk){ btnOk.disabled = true; btnOk.textContent = c.saving; }
@@ -2821,15 +2841,15 @@ async function konfirmSimpanModeRestoranBos(){
       body: JSON.stringify({
         kode_warung: KODE,
         keyPrefix: 'mode_restoran',
-        data: payload,
+        data: apiPayload,
       }),
     });
     let d = await res.json().catch(() => ({}));
     if(!res.ok || !d || !d.ok){
       throw new Error((d && d.error) || c.save_fail);
     }
-    let saved = (d.data && typeof d.data === 'object') ? d.data : payload;
-    let savedMode = String(saved.mode_restoran || payload.mode_restoran).trim().toLowerCase();
+    let saved = (d.data && typeof d.data === 'object') ? d.data : apiPayload;
+    let savedMode = String(saved.mode_restoran || apiPayload.mode_restoran).trim().toLowerCase();
     if(savedMode !== 'layan_diri' && savedMode !== 'campuran') savedMode = 'tidak_layan_diri';
     let savedK = saved.kiosk_mode === 'self_service' ? 'self_service' : 'pelayan';
     let savedQ = saved.menu_qr_mode === 'self_service' ? 'self_service' : 'pelayan';
@@ -2840,12 +2860,33 @@ async function konfirmSimpanModeRestoranBos(){
     MODE_RESTORAN_STATE.draft_kiosk = savedK;
     MODE_RESTORAN_STATE.draft_menu_qr = savedQ;
     MODE_RESTORAN_STATE.source = 'explicit';
+    let extraMsg = '';
+    if(showPelayanLagi){
+      let resTp = await fetch('/api/setting/set', {
+        method: 'POST',
+        headers: typeof bosAuthHeaders === 'function' ? bosAuthHeaders() : { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          kode_warung: KODE,
+          keyPrefix: 'tampilkan_pelayan',
+          data: { tampilkan_pelayan: true },
+        }),
+      });
+      let dTp = await resTp.json().catch(() => ({}));
+      if(resTp.ok && dTp && dTp.ok){
+        TAMPILKAN_PELAYAN_STATE.tampilkan_pelayan = true;
+        TAMPILKAN_PELAYAN_STATE.draft_tampil = true;
+        TAMPILKAN_PELAYAN_STATE.source = 'setting';
+        renderTampilkanPelayanBos();
+        if(typeof renderQR === 'function') renderQR();
+        extraMsg = ' ' + cp.saved_tampil;
+      }
+    }
     tutupModalKonfirmModeRestoran();
     renderModeRestoranBos();
-    let okMsg = c.saved_ok.replace('{mode}', _labelModeRestoran(savedMode, c));
+    let okMsg = c.saved_ok.replace('{mode}', _labelModeRestoran(savedMode, c)) + extraMsg;
     if(msgEl) msgEl.textContent = okMsg;
     if(typeof tulisLog === 'function'){
-      tulisLog('SET_MODE_RESTORAN', savedMode + ' (kiosk=' + savedK + ', menu_qr=' + savedQ + ')', '', '').catch(() => {});
+      tulisLog('SET_MODE_RESTORAN', savedMode + ' (kiosk=' + savedK + ', menu_qr=' + savedQ + (showPelayanLagi ? ', tampilkan_pelayan=true' : '') + ')', '', '').catch(() => {});
     }
     if(typeof tampilFeedbackBos === 'function') tampilFeedbackBos('success', okMsg);
     return true;
@@ -2857,6 +2898,181 @@ async function konfirmSimpanModeRestoranBos(){
     return false;
   }finally{
     if(btnOk){ btnOk.disabled = false; btnOk.textContent = c.modal_setuju; }
+  }
+}
+const TAMPILKAN_PELAYAN_STATE = {
+  tampilkan_pelayan: true,
+  draft_tampil: true,
+  source: 'default',
+};
+function _copyTampilkanPelayan(){
+  let lang = _getLangModeRestoran();
+  let map = {
+    id: {
+      title: 'Menu Pelayan',
+      sub: 'Tampilkan atau sembunyikan menu Pelayan di papan pemilik dan daftar layar. Data pelayan, akun pelayan, riwayat pesanan, paket, kuota, dan harga tidak dihapus atau berubah.',
+      tampil: 'Tampil',
+      sembunyi: 'Sembunyi',
+      dash_tampil: 'Pelayan: Tampil',
+      dash_sembunyi: 'Pelayan: Sembunyi',
+      tampil_desc: 'Menu dan tautan layar Pelayan ditampilkan (nilai awal untuk toko baru).',
+      sembunyi_desc: 'Menu Pelayan disembunyikan dari papan pemilik, daftar layar, dan tautan biasa. Bisa ditampilkan lagi kapan saja.',
+      btn_simpan: 'Simpan Pengaturan Pelayan',
+      saving: 'Menyimpan...',
+      no_change: 'Tidak ada perubahan pengaturan Pelayan.',
+      saved_tampil: 'Menu Pelayan ditampilkan kembali.',
+      saved_sembunyi: 'Menu Pelayan disembunyikan. Data dan riwayat pelayan tetap aman.',
+      save_fail: 'Gagal menyimpan pengaturan Pelayan.',
+      offline_err: 'Tidak ada koneksi internet. Belum tersimpan, coba lagi.',
+      warn_mode_butuh_pelayan: 'Mode ini butuh Pelayan, apakah mau tampilkan lagi menu Pelayan?',
+      warn_chk_tampilkan_lagi: 'Ya, tampilkan lagi menu Pelayan'
+    },
+    ms: {
+      title: 'Menu Pelayan',
+      sub: 'Paparkan atau sembunyikan menu Pelayan pada papan pemilik dan senarai skrin. Data pelayan, akaun pelayan, sejarah pesanan, pakej, kuota, dan harga tidak dipadam atau berubah.',
+      tampil: 'Tampil',
+      sembunyi: 'Sembunyi',
+      dash_tampil: 'Pelayan: Tampil',
+      dash_sembunyi: 'Pelayan: Sembunyi',
+      tampil_desc: 'Menu dan pautan skrin Pelayan dipaparkan (nilai awal untuk kedai baharu).',
+      sembunyi_desc: 'Menu Pelayan disembunyikan daripada papan pemilik, senarai skrin, dan pautan biasa. Boleh dipaparkan semula bila-bila masa.',
+      btn_simpan: 'Simpan Tetapan Pelayan',
+      saving: 'Menyimpan...',
+      no_change: 'Tiada perubahan tetapan Pelayan.',
+      saved_tampil: 'Menu Pelayan dipaparkan semula.',
+      saved_sembunyi: 'Menu Pelayan disembunyikan. Data dan sejarah pelayan kekal selamat.',
+      save_fail: 'Gagal menyimpan tetapan Pelayan.',
+      offline_err: 'Tiada sambungan internet. Belum disimpan, cuba lagi.',
+      warn_mode_butuh_pelayan: 'Mode ini perlukan Pelayan, adakah mahu paparkan semula menu Pelayan?',
+      warn_chk_tampilkan_lagi: 'Ya, paparkan semula menu Pelayan'
+    },
+    en: {
+      title: 'Waiter Menu',
+      sub: 'Show or hide the Waiter menu from the owner panel and screen list. Waiter records, accounts, order history, plan, quotas, and prices are never deleted or changed.',
+      tampil: 'Show',
+      sembunyi: 'Hide',
+      dash_tampil: 'Waiter: Show',
+      dash_sembunyi: 'Waiter: Hide',
+      tampil_desc: 'Waiter menu and screen link are visible (default for new shops).',
+      sembunyi_desc: 'Waiter menu is hidden from the owner panel, screen list, and normal links. You can show it again anytime.',
+      btn_simpan: 'Save Waiter Setting',
+      saving: 'Saving...',
+      no_change: 'No waiter visibility changes to save.',
+      saved_tampil: 'Waiter menu is visible again.',
+      saved_sembunyi: 'Waiter menu is hidden. Waiter data and history remain safe.',
+      save_fail: 'Failed to save waiter setting.',
+      offline_err: 'No internet connection. Not saved, please try again.',
+      warn_mode_butuh_pelayan: 'This mode needs a Waiter. Do you want to show the Waiter menu again?',
+      warn_chk_tampilkan_lagi: 'Yes, show the Waiter menu again'
+    }
+  };
+  return map[lang] || map.id;
+}
+function renderTampilkanPelayanBos(){
+  let c = _copyTampilkanPelayan();
+  let setTxt = (id, val) => { let el = document.getElementById(id); if(el) el.textContent = val; };
+  setTxt('lblTampilkanPelayanTitle', c.title);
+  setTxt('lblTampilkanPelayanSub', c.sub);
+  setTxt('txtTampilPelayanYaTitle', c.tampil);
+  setTxt('txtTampilPelayanYaDesc', c.tampil_desc);
+  setTxt('txtTampilPelayanTidakTitle', c.sembunyi);
+  setTxt('txtTampilPelayanTidakDesc', c.sembunyi_desc);
+  setTxt('btnSimpanTampilkanPelayanBos', c.btn_simpan);
+  let aktif = TAMPILKAN_PELAYAN_STATE.tampilkan_pelayan !== false;
+  let badge = document.getElementById('badgeTampilkanPelayanAktif');
+  if(badge){
+    badge.textContent = aktif ? c.tampil : c.sembunyi;
+    badge.className = 'mode-restoran-badge' + (aktif ? ' is-layan-diri' : ' is-campuran');
+  }
+  let dashBadge = document.getElementById('dashTampilkanPelayanBadge');
+  if(dashBadge){
+    dashBadge.textContent = aktif ? c.dash_tampil : c.dash_sembunyi;
+    dashBadge.className = 'mode-restoran-badge' + (aktif ? ' is-layan-diri' : ' is-campuran');
+  }
+  pilihTampilkanPelayanUi(TAMPILKAN_PELAYAN_STATE.draft_tampil !== false);
+}
+function pilihTampilkanPelayanUi(tampil){
+  let on = tampil !== false && tampil !== 'sembunyi' && tampil !== 'false' && tampil !== 0 && tampil !== '0';
+  TAMPILKAN_PELAYAN_STATE.draft_tampil = on;
+  let radios = typeof document !== 'undefined' && document.getElementsByName ? document.getElementsByName('bosTampilkanPelayanRadio') : [];
+  for(let i = 0; i < radios.length; i++){
+    radios[i].checked = (radios[i].value === (on ? 'tampil' : 'sembunyi'));
+  }
+  let yaEl = document.getElementById('optBosTampilPelayanYa');
+  let noEl = document.getElementById('optBosTampilPelayanTidak');
+  if(yaEl && yaEl.classList) yaEl.classList.toggle('is-selected', on);
+  if(noEl && noEl.classList) noEl.classList.toggle('is-selected', !on);
+}
+async function muatTampilkanPelayanBos(){
+  let prevAktif = TAMPILKAN_PELAYAN_STATE.tampilkan_pelayan !== false;
+  try{
+    if(!KODE || typeof fetch !== 'function') return TAMPILKAN_PELAYAN_STATE;
+    let res = await fetch('/api/setting/get', {
+      method: 'POST',
+      headers: typeof bosAuthHeaders === 'function' ? bosAuthHeaders() : { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kode_warung: KODE, keyPrefix: 'tampilkan_pelayan' }),
+    });
+    let d = await res.json().catch(() => ({}));
+    if(res.ok && d && d.ok){
+      let val = d.tampilkan_pelayan !== undefined ? d.tampilkan_pelayan : (d.data && d.data.tampilkan_pelayan);
+      let aktif = val !== false;
+      TAMPILKAN_PELAYAN_STATE.tampilkan_pelayan = aktif;
+      TAMPILKAN_PELAYAN_STATE.draft_tampil = aktif;
+      TAMPILKAN_PELAYAN_STATE.source = String((d.data && d.data.source) || 'default');
+    }
+  }catch(_){}
+  renderTampilkanPelayanBos();
+  let nextAktif = TAMPILKAN_PELAYAN_STATE.tampilkan_pelayan !== false;
+  if(prevAktif !== nextAktif && typeof renderQR === 'function' && document.getElementById('qrList')) renderQR();
+  return TAMPILKAN_PELAYAN_STATE;
+}
+async function simpanTampilkanPelayanBos(){
+  let c = _copyTampilkanPelayan();
+  let nextVal = TAMPILKAN_PELAYAN_STATE.draft_tampil !== false;
+  let msgEl = document.getElementById('tampilkanPelayanMsg');
+  if(nextVal === (TAMPILKAN_PELAYAN_STATE.tampilkan_pelayan !== false)){
+    if(msgEl) msgEl.textContent = c.no_change;
+    return false;
+  }
+  let btn = document.getElementById('btnSimpanTampilkanPelayanBos');
+  if(btn){ btn.disabled = true; btn.textContent = c.saving; }
+  try{
+    if(typeof navigator !== 'undefined' && navigator.onLine === false){
+      throw new Error(c.offline_err);
+    }
+    let res = await fetch('/api/setting/set', {
+      method: 'POST',
+      headers: typeof bosAuthHeaders === 'function' ? bosAuthHeaders() : { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        kode_warung: KODE,
+        keyPrefix: 'tampilkan_pelayan',
+        data: { tampilkan_pelayan: nextVal },
+      }),
+    });
+    let d = await res.json().catch(() => ({}));
+    if(!res.ok || !d || !d.ok){
+      throw new Error((d && d.error) || c.save_fail);
+    }
+    let savedVal = d.tampilkan_pelayan !== undefined ? Boolean(d.tampilkan_pelayan) : nextVal;
+    TAMPILKAN_PELAYAN_STATE.tampilkan_pelayan = savedVal;
+    TAMPILKAN_PELAYAN_STATE.draft_tampil = savedVal;
+    TAMPILKAN_PELAYAN_STATE.source = 'setting';
+    renderTampilkanPelayanBos();
+    if(typeof renderQR === 'function') renderQR();
+    let okMsg = savedVal ? c.saved_tampil : c.saved_sembunyi;
+    if(msgEl) msgEl.textContent = okMsg;
+    if(typeof tulisLog === 'function'){
+      tulisLog('SET_TAMPILKAN_PELAYAN', savedVal ? 'tampil' : 'sembunyi', '', '').catch(() => {});
+    }
+    if(typeof tampilFeedbackBos === 'function') tampilFeedbackBos('success', okMsg);
+    return true;
+  }catch(e){
+    let errTxt = (e && e.message) ? e.message : c.save_fail;
+    if(msgEl) msgEl.textContent = errTxt;
+    if(typeof tampilFeedbackBos === 'function') tampilFeedbackBos('error', errTxt);
+    return false;
+  }finally{
+    if(btn){ btn.disabled = false; btn.textContent = c.btn_simpan; }
   }
 }
 function formatUangStrukBos(n, currencyCode){
@@ -6033,7 +6249,9 @@ let items = [];
 let devParam = '&device=' + encodeURIComponent(getDeviceId());
 db.dapurs.forEach(d => { items.push({ judul: d.nama, sub: 'DAPUR • ' + d.nama, url: baseUrl() + 'dapur.html?kode=' + encodeURIComponent(KODE) + '&dapur=' + encodeURIComponent(d.nama) + '&lock=1' + devParam }); });
 items.push({ judul: 'KASIR', sub: 'KASIR • ' + KODE, url: baseUrl() + 'kasir.html?kode=' + encodeURIComponent(KODE) + '&lock=1' + devParam });
-items.push({ judul: 'PELAYAN', sub: 'PELAYAN • ' + KODE, url: baseUrl() + 'pelayan.html?kode=' + encodeURIComponent(KODE) + '&lock=1' + devParam });
+if(typeof TAMPILKAN_PELAYAN_STATE === 'undefined' || TAMPILKAN_PELAYAN_STATE.tampilkan_pelayan !== false){
+  items.push({ judul: 'PELAYAN', sub: 'PELAYAN • ' + KODE, url: baseUrl() + 'pelayan.html?kode=' + encodeURIComponent(KODE) + '&lock=1' + devParam });
+}
 return items;
 }
 var _qrLibPromiseBos = null;
@@ -6617,6 +6835,7 @@ tampilPajakBos();
 tampilHematBos();
 if(typeof tampilPrinterBos === 'function') tampilPrinterBos();
 await muatModeRestoranBos();
+await muatTampilkanPelayanBos();
 await syncRekapBulanan();
 await syncKeuanganHariIni(tanggalJakartaHariIni(0));
 if(typeof window.syncJatahKatalog === 'function') window.syncJatahKatalog();
@@ -6972,6 +7191,11 @@ if(typeof window !== 'undefined'){
   window.mintaSimpanModeRestoranBos = mintaSimpanModeRestoranBos;
   window.tutupModalKonfirmModeRestoran = tutupModalKonfirmModeRestoran;
   window.konfirmSimpanModeRestoranBos = konfirmSimpanModeRestoranBos;
+  window.muatTampilkanPelayanBos = muatTampilkanPelayanBos;
+  window.renderTampilkanPelayanBos = renderTampilkanPelayanBos;
+  window.pilihTampilkanPelayanUi = pilihTampilkanPelayanUi;
+  window.simpanTampilkanPelayanBos = simpanTampilkanPelayanBos;
+  window.qrItems = qrItems;
   window.__kmPageBusy = function(){
     return { busy: false };
   };

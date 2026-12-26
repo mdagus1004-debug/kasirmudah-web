@@ -130,6 +130,7 @@
               <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
                 <span id="dashModeRestoranTitle" style="font-size:13px;font-weight:700">Mode Restoran</span>
                 <span id="dashModeRestoranBadge" class="mode-restoran-badge">Tidak Layan Diri</span>
+                <span id="dashTampilkanPelayanBadge" class="mode-restoran-badge">Pelayan: Tampil</span>
               </div>
               <div id="dashModeRestoranDetail" class="muted" style="margin-top:4px;font-size:12.5px">Kios: Ada Pelayan • Menu Kode QR: Ada Pelayan</div>
             </div>
@@ -1150,6 +1151,31 @@
                 <p id="modeRestoranMsg" class="muted" style="margin:8px 0 0;font-size:12.5px"></p>
                 <button type="button" class="btn-primary" id="btnSimpanModeRestoranBos" onclick="mintaSimpanModeRestoranBos()" style="width:100%;margin-top:10px">Simpan Mode Restoran</button>
               </div>
+              <div class="card" id="cardTampilkanPelayanBos">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+                  <h2 id="lblTampilkanPelayanTitle" style="margin:0">Menu Pelayan</h2>
+                  <span id="badgeTampilkanPelayanAktif" class="mode-restoran-badge">Tampil</span>
+                </div>
+                <p id="lblTampilkanPelayanSub" class="muted" style="margin:6px 0 10px;font-size:12.5px;line-height:1.45">Tampilkan atau sembunyikan menu Pelayan di papan pemilik dan daftar layar. Data pelayan, akun pelayan, riwayat pesanan, paket, kuota, dan harga tidak dihapus atau berubah.</p>
+                <div style="display:flex;flex-direction:column;gap:8px">
+                  <label id="optBosTampilPelayanYa" class="mode-restoran-opt is-selected">
+                    <input type="radio" name="bosTampilkanPelayanRadio" value="tampil" checked onchange="pilihTampilkanPelayanUi(true)" style="margin-top:3px;width:16px;height:16px;flex-shrink:0">
+                    <div>
+                      <div id="txtTampilPelayanYaTitle" style="font-weight:800;font-size:13px;color:var(--ink)">Tampil</div>
+                      <div id="txtTampilPelayanYaDesc" class="muted" style="font-size:12px;line-height:1.4;margin-top:2px">Menu dan tautan layar Pelayan ditampilkan (nilai awal untuk toko baru).</div>
+                    </div>
+                  </label>
+                  <label id="optBosTampilPelayanTidak" class="mode-restoran-opt">
+                    <input type="radio" name="bosTampilkanPelayanRadio" value="sembunyi" onchange="pilihTampilkanPelayanUi(false)" style="margin-top:3px;width:16px;height:16px;flex-shrink:0">
+                    <div>
+                      <div id="txtTampilPelayanTidakTitle" style="font-weight:800;font-size:13px;color:var(--ink)">Sembunyi</div>
+                      <div id="txtTampilPelayanTidakDesc" class="muted" style="font-size:12px;line-height:1.4;margin-top:2px">Menu Pelayan disembunyikan dari papan pemilik, daftar layar, dan tautan biasa. Bisa ditampilkan lagi kapan saja.</div>
+                    </div>
+                  </label>
+                </div>
+                <p id="tampilkanPelayanMsg" class="muted" style="margin:8px 0 0;font-size:12.5px"></p>
+                <button type="button" class="btn-primary" id="btnSimpanTampilkanPelayanBos" onclick="simpanTampilkanPelayanBos()" style="width:100%;margin-top:10px">Simpan Pengaturan Pelayan</button>
+              </div>
               <div class="card">
                 <h2>📖 <span data-i18n="katalog_addon">Katalog - Add-on</span></h2>
                 <p class="muted" id="katalogInfo">-</p>
@@ -2112,6 +2138,13 @@
     <h3 id="konfirmModeRestoranTitle" style="margin:0 0 8px">Konfirmasi Ganti Mode Restoran</h3>
     <p id="konfirmModeRestoranBody" style="margin:0 0 10px;font-size:13.5px;line-height:1.5">Ganti mode akan mengubah cara Kios dan Menu Kode QR jalan. Pelanggan harus memuat ulang halaman Kios atau Menu Kode QR setelah perubahan disimpan.</p>
     <div id="konfirmModeRestoranSummary" class="mode-restoran-warn" style="margin-top:0;margin-bottom:12px"></div>
+    <div id="konfirmModeRestoranPelayanWarnWrap" class="hidden" style="margin-bottom:12px;padding:10px 12px;border-radius:8px;background:#fef2f2;border:1px solid #fecaca;color:#991b1b;font-size:13px;line-height:1.45">
+      <div id="konfirmModeRestoranPelayanWarnText" style="font-weight:700;margin-bottom:6px">Mode ini butuh Pelayan, apakah mau tampilkan lagi menu Pelayan?</div>
+      <label style="display:flex;align-items:flex-start;gap:8px;cursor:pointer;font-weight:600;margin:0;color:#7f1d1d">
+        <input type="checkbox" id="chkTampilkanPelayanLagi" style="width:16px;height:16px;margin-top:2px;flex-shrink:0">
+        <span id="txtChkTampilkanPelayanLagi">Ya, tampilkan lagi menu Pelayan</span>
+      </label>
+    </div>
     <div class="row" style="gap:8px;justify-content:flex-end">
       <button type="button" class="btn-ghost" id="btnBatalKonfirmModeRestoran" onclick="tutupModalKonfirmModeRestoran()">Batal</button>
       <button type="button" class="btn-primary" id="btnSetujuKonfirmModeRestoran" onclick="konfirmSimpanModeRestoranBos()">Setuju &amp; Simpan</button>

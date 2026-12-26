@@ -11,7 +11,7 @@
     <p class="pos-sidebar-sub"><span data-i18n="kamu_sebagai">Anda sebagai</span>: <b data-i18n="pelayan">Pelayan</b></p>
   </div>
   <button class="pos-nav-btn active" onclick="window.scrollTo({top:0,behavior:'smooth'})">🍽️ <span data-i18n="pelayan">Pelayan</span></button>
-  <button class="pos-nav-btn" onclick="document.getElementById('listMenuPelayan').scrollIntoView({behavior:'smooth'})">📖 <span data-i18n="menu">Menu</span></button>
+  <button class="pos-nav-btn" id="sideBtnPelayanMenu" onclick="document.getElementById('listMenuPelayan').scrollIntoView({behavior:'smooth'})">📖 <span data-i18n="menu">Menu</span></button>
   <button class="pos-nav-btn" onclick="document.getElementById('txtStatusOrder').scrollIntoView({behavior:'smooth'})">🚀 <span data-i18n="status_order_aktif">Status Pesanan</span></button>
   <button class="pos-nav-btn" onclick="document.getElementById('pilihBahasaPelayan').scrollIntoView({behavior:'smooth'})">🌐 <span data-i18n="bahasa">Bahasa</span></button>
   <div class="pos-sidebar-foot">
@@ -49,6 +49,12 @@
 
 <div class="wrap">
 
+  <div id="pelayanDisembunyikanGate" class="card pin-gate-card hidden" style="text-align:center">
+    <h2 id="txtPelayanHiddenTitle" style="margin:0 0 8px">Menu Pelayan Disembunyikan</h2>
+    <p id="txtPelayanHiddenBody" class="muted" style="margin:0 0 14px;font-size:13.5px;line-height:1.5">Menu Pelayan sedang disembunyikan oleh Pemilik. Data dan riwayat pelayan tetap aman. Hubungi Pemilik jika perlu ditampilkan kembali.</p>
+    <a href="masuk.html" class="btn-primary" id="btnPelayanHiddenBack" style="display:inline-flex;align-items:center;justify-content:center;width:100%;text-decoration:none">Kembali ke Halaman Masuk</a>
+  </div>
+
   <div id="pinGatePelayan" class="card pin-gate-card">
     <h2 id="txtMasukPelayan" data-i18n="masuk_pelayan">Masuk Pelayan</h2>
     <input id="inputPinPelayan" placeholder="PIN 4 angka" data-i18n-ph="pin_4_angka" maxlength="4" inputmode="numeric" type="password" onkeydown="if(event.key==='Enter')cekPinPelayan()">
@@ -57,7 +63,17 @@
   </div>
 
   <div id="pelayanContent" class="hidden">
-    <div class="pelayan-mobile-tabs no-print">
+    <div id="bannerModeLayanDiriPelayan" class="card hidden" style="border-left:4px solid #047857;background:#ecfdf5;margin-bottom:12px">
+      <div id="txtBannerLayanDiriTitle" style="font-weight:800;font-size:14px;color:#065f46">Mode Layan Diri aktif, pelanggan pesan sendiri.</div>
+      <div id="txtBannerLayanDiriBody" style="font-size:12.5px;line-height:1.45;color:#047857;margin-top:4px">Tombol ambil pesanan dan daftar meja disembunyikan. Layar ini hanya menampilkan status pesanan yang sedang berjalan dan panggilan pelayan dari pelanggan.</div>
+    </div>
+
+    <div id="cardPanggilPelayan" class="card hidden" style="margin-bottom:12px">
+      <h2 id="txtPanggilPelayanTitle" style="margin:0 0 8px">🔔 Panggilan Pelayan</h2>
+      <div id="listPanggilPelayan"><div class="riwayat-lipat-kosong muted" id="txtPanggilPelayanKosong">Belum ada panggilan pelayan.</div></div>
+    </div>
+
+    <div class="pelayan-mobile-tabs no-print" id="pelayanMobileTabs">
       <button type="button" id="tabPelayanMenu" class="btn-primary" onclick="setModePelayanMobile('menu')">📖 <span data-i18n="menu">Menu</span></button>
       <button type="button" id="tabPelayanOrder" class="btn-ghost" onclick="setModePelayanMobile('order')">🚀 <span data-i18n="status_order_aktif">Order Aktif</span> (<span id="badgeOrderAktifPelayan">0</span>)</button>
     </div>
@@ -148,7 +164,7 @@
 
 <nav class="pos-bottom-bar no-print">
   <button id="navBotPelayanMenu" class="active" onclick="setModePelayanMobile('menu');window.scrollTo({top:0,behavior:'smooth'})"><span class="nav-ico">📖</span><span data-i18n="menu">Menu</span></button>
-  <button onclick="setModePelayanMobile('menu');document.getElementById('txtKeranjang').scrollIntoView({behavior:'smooth'})"><span class="nav-ico">🛒</span><span data-i18n="keranjang">Keranjang</span></button>
+  <button id="navBotPelayanCart" onclick="setModePelayanMobile('menu');document.getElementById('txtKeranjang').scrollIntoView({behavior:'smooth'})"><span class="nav-ico">🛒</span><span data-i18n="keranjang">Keranjang</span></button>
   <button id="navBotPelayanOrder" onclick="setModePelayanMobile('order');window.scrollTo({top:0,behavior:'smooth'})"><span class="nav-ico">🚀</span><span data-i18n="status_order_aktif">Order Aktif</span></button>
   <button onclick="logoutPelayan()"><span class="nav-ico">⏻</span><span data-i18n="keluar">Keluar</span></button>
 </nav>

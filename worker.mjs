@@ -11,7 +11,7 @@ import { getOtpFromEmail, isResendConfigured, answerTelegramCallback, editTelegr
 import { PUBLIC_KATALOG_SETTINGS, maskMenuForRole, broadcastMaskedMenuEvent, broadcastMenuUpdates, applyMenuPatchForBos, getShopMenuVersion, bumpShopMenuVersion } from './worker/menu.mjs';
 import { SATUAN_BAHAN_LIST, ALASAN_KURANG_BAHAN_LIST, ALASAN_OPNAME_KURANG_LIST, normCaraStok, isStokBahanKosong, parseNullableStokBahan, ensurePaketEColumns, ensurePaketGSchema, parseOptionalAmbangMenipis, parseOptionalAmbangMenu, normalisasiAlasanKurangBahan, normalisasiAlasanOpnameKurang, normalisasiSatuan, isSatuanKnown, satuanSekeluarga, keBasisSatuan, dariBasisSatuan, decimalToScaledBigInt, scaledBigIntToNumber, preparePergerakanStok, prepareLogStok, formatBahanRow, hitungDetailPorsiDariRincian, hitungPorsiDariRincian, hitungModalDariRincian, hitungInfoResepMenu, hitungUlangPorsiDariBahan, buildReturOrderStokStmts, buildVerifikasiOrdersPlan, getSemakPagiCandidates } from './worker/stok.mjs';
 import { ORDER_TOTAL_TOLERANCE, ALASAN_BATAL_LIST, normalisasiAlasanBatal, isExactSen, parseOrderMetaServer, mergeOrderMetaPreservingPricing, hitungPajakDanServiceServer, computeServerOrderPricing, computeSnapshotOrderPricing, broadcastOrderUpdates, normalizeMixedPaymentParts, allocatePaymentPartsToOrders, attachPaymentPartsToOrders, parseTableGroupRow, listActiveTableGroups, dissolveEmptyTableGroups } from './worker/pesanan.mjs';
-import { BACKUP_TIMEZONE, DEFAULT_SHOP_NEGARA, normalizeNegaraKode, getNegaraPreset, isTimezoneAllowedForNegara, isPajakModeAllowedForNegara, getMetodeNonTunaiForNegara, isPaymentMethodAllowedForNegara, normalizeModeRestoran, resolveModeRestoran, buildNewShopSettingsInsertStmts, parseCurrencyFromSettingRow, getShopCurrency, getShopTimezone, DEFAULT_SHOP_TIMEZONE, buildTzAndCurrencyResult, resolveShopTzAndCurrency, GROW_ALLOWED_BAHASA, normalizeGrowBahasa, getShopBahasa, setShopBahasa, getShopNegara, setShopNegara, adminCorrectShopNegara, loadCoreShopSettings, checkCurrencyChangeAllowed, adminUnlockAndChangeCurrency } from './worker/toko.mjs';
+import { BACKUP_TIMEZONE, DEFAULT_SHOP_NEGARA, normalizeNegaraKode, getNegaraPreset, isTimezoneAllowedForNegara, isPajakModeAllowedForNegara, getMetodeNonTunaiForNegara, isPaymentMethodAllowedForNegara, normalizeModeRestoran, resolveModeRestoran, normalizeTampilkanPelayan, resolveTampilkanPelayan, buildNewShopSettingsInsertStmts, parseCurrencyFromSettingRow, getShopCurrency, getShopTimezone, DEFAULT_SHOP_TIMEZONE, buildTzAndCurrencyResult, resolveShopTzAndCurrency, GROW_ALLOWED_BAHASA, normalizeGrowBahasa, getShopBahasa, setShopBahasa, getShopNegara, setShopNegara, adminCorrectShopNegara, loadCoreShopSettings, checkCurrencyChangeAllowed, adminUnlockAndChangeCurrency } from './worker/toko.mjs';
 import { GROW_SELECT_SESSION_TTL_MS, GROW_SELECT_MAX_DEPTH, GROW_SELECT_ALLOWED_PINTU, GROW_NIGHTLY_CRON, GROW_MIN_SALES_DAYS_FOR_AI, GROW_AI_DISKON_MIN, GROW_AI_DISKON_MAX, GROW_AI_HARGA_MIN_RATIO, GROW_AI_HARGA_MAX_RATIO, ensureGrowSaranTable, ensureGrowAiTables, validateGrowAksi, parseGrowAksiSafe, formatGrowSaranRow, writeGrowSaranLog, computeGrowRingkasan, buildGrowSaranKandidat, recordGrowKeputusan, loadGrowKeputusan30Hari, insertGrowSaranCandidates, computeGrowSalesDayStats, buildGrowDemoBriefing, formatGrowBriefingRow, formatGrowMingguanRow } from './worker/grow.mjs';
 import { getGrowSelectDoors, computeGrowSelectMetrics, pickGrowSelectMostImportant, generateGrowSelectOptionsStep, generateGrowSelectActionStep, formatGrowSelectSessionResponse } from './worker/grow-select.mjs';
 import { GROW_DEMO_ALLOWED_EVENTS, getGrowAccessInfo, buildGrowLockedResponse, buildGrowShowcaseDemo, runGrowNightly } from './worker/grow-nightly.mjs';
@@ -10100,6 +10100,26 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           const resolved = resolveModeRestoran({ modeRestoranRow: mrRow, kioskCfgRow: kRow, menuQrCfgRow: qRow });
           return json({ ok: true, key, data: resolved });
         }
+        if (keyPrefix === 'tampilkan_pelayan') {
+          const tpRow = await d1First(env, 'settings', 'SELECT value FROM settings WHERE "key" = ? LIMIT 1', ['tampilkan_pelayan_' + auth.kode]);
+          const resolvedTp = resolveTampilkanPelayan(tpRow);
+          return json({
+            ok: true,
+            key,
+            tampilkan_pelayan: resolvedTp.tampilkan_pelayan,
+            value: resolvedTp.value,
+            data: resolvedTp,
+          });
+        }
+        if (keyPrefix === 'panggil_pelayan') {
+          if (auth.isKatalog) {
+            return json({ ok: false, error: 'Akses panggilan pelayan ditolak untuk katalog.' }, 403);
+          }
+          const ppRow = await d1First(env, 'settings', 'SELECT value FROM settings WHERE "key" = ? LIMIT 1', ['panggil_pelayan_' + auth.kode]);
+          const ppObj = ppRow && ppRow.value ? parseJsonSafe(String(ppRow.value), null) : null;
+          const calls = (ppObj && Array.isArray(ppObj.calls)) ? ppObj.calls : [];
+          return json({ ok: true, key, data: { calls } });
+        }
         const row = await d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', [key]);
         let parsed = null;
         if (row && row.value !== undefined && row.value !== null && row.value !== '') {
@@ -10107,15 +10127,51 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         }
         return json({ ok: true, key, data: parsed });
       }
+      if (path === '/api/panggil-pelayan' && method === 'POST') {
+        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
+        if (!cleanKode) return json({ ok: false, error: 'kode_warung wajib diisi.' }, 400);
+        const lis = await findLicenseByKode(env, cleanKode);
+        if (!lis) return json({ ok: false, error: 'Kode warung tidak ditemukan.' }, 404);
+        const tz = await getShopTimezone(env, cleanKode);
+        if (!canSetupLicenseServer(lis, tz)) {
+          return json({ ok: false, error: 'Lisensi warung tidak aktif.' }, 403);
+        }
+        const meja = String(body?.meja || '').trim().slice(0, 40);
+        const catatan = String(body?.catatan || '').trim().slice(0, 120);
+        if (!meja) return json({ ok: false, error: 'Nomor meja wajib diisi.' }, 400);
+        const key = 'panggil_pelayan_' + cleanKode;
+        const existing = await d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', [key]);
+        const curObj = existing && existing.value ? parseJsonSafe(String(existing.value), null) : null;
+        const curCalls = (curObj && Array.isArray(curObj.calls)) ? curObj.calls : [];
+        const nowMs = Date.now();
+        const nowIso = new Date(nowMs).toISOString();
+        const dup = curCalls.find((c) => c && c.status === 'menunggu' && String(c.meja || '').toLowerCase() === meja.toLowerCase() && (nowMs - (Date.parse(c.waktu || '') || 0)) < 30000);
+        if (dup) {
+          return json({ ok: true, call: dup, duplicateIgnored: true });
+        }
+        const newCall = { id: makeRowIdSafe(), meja, catatan, waktu: nowIso, status: 'menunggu' };
+        const nextCalls = [newCall, ...curCalls].slice(0, 30);
+        const val = JSON.stringify({ calls: nextCalls, updated_at: nowIso });
+        if (existing) {
+          await d1Run(env, 'UPDATE settings SET value = ?, updated_at = ? WHERE id = ?', [val, nowIso, existing.id]);
+        } else {
+          await d1Run(env, 'INSERT INTO settings (id, "key", value, created_at, updated_at) VALUES (?, ?, ?, ?, ?)', [makeRowIdSafe(), key, val, nowIso, nowIso]);
+        }
+        broadcastToKedai(env, ctx, cleanKode, 'setting_changed', { keyPrefix: 'panggil_pelayan', call: newCall }, ['bos', 'pelayan', 'kasir']);
+        return json({ ok: true, call: newCall, calls: nextCalls });
+      }
       if (path === '/api/setting/set' && method === 'POST') {
         if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
-        const auth = await verifyShopSession(request, env, cleanKode, ['bos', 'kasir']);
-        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
         const keyPrefix = String(body?.keyPrefix || body?.prefix || body?.key || '').trim();
+        const allowedSetRoles = keyPrefix === 'panggil_pelayan' ? ['bos', 'pelayan'] : ['bos', 'kasir'];
+        const auth = await verifyShopSession(request, env, cleanKode, allowedSetRoles);
+        if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
         if (!keyPrefix) return json({ ok: false, error: 'keyPrefix wajib diisi.' }, 400);
-        if (auth.role !== 'bos' && !keyPrefix.startsWith('shift_')) {
+        if (auth.role !== 'bos' && !keyPrefix.startsWith('shift_') && keyPrefix !== 'panggil_pelayan') {
           return json({ ok: false, error: 'Hanya BOS yang boleh mengubah pengaturan "' + keyPrefix + '".' }, 403);
         }
         const key = keyPrefix + '_' + auth.kode;
@@ -10280,6 +10336,75 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             }, 409);
           }
           payloadToStore = { menu_qr_mode: menuQrMode };
+        }
+        if (keyPrefix === 'tampilkan_pelayan') {
+          const nextTp = normalizeTampilkanPelayan(payloadToStore);
+          if (nextTp === null) {
+            return json({
+              ok: false,
+              code: 'TAMPILKAN_PELAYAN_INVALID',
+              error: 'Pilihan tampilkan_pelayan tidak valid. Gunakan tampil atau sembunyi.',
+            }, 400);
+          }
+          const nowTp = new Date().toISOString();
+          const tpValueStr = nextTp ? 'tampil' : 'sembunyi';
+          const tpPayload = { tampilkan_pelayan: nextTp, value: tpValueStr, updated_at: nowTp };
+          const tpExisting = await d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', [key]);
+          let tpRow = null;
+          if (tpExisting) {
+            await d1Run(env, 'UPDATE settings SET value = ?, updated_at = ? WHERE id = ?', [JSON.stringify(tpPayload), nowTp, tpExisting.id]);
+            tpRow = await getD1RowById(env, 'settings', tpExisting.id);
+          } else {
+            const ridTp = makeRowIdSafe();
+            await d1Run(env, 'INSERT INTO settings (id, "key", value, created_at, updated_at) VALUES (?, ?, ?, ?, ?)', [ridTp, key, JSON.stringify(tpPayload), nowTp, nowTp]);
+            tpRow = await getD1RowById(env, 'settings', ridTp);
+          }
+          broadcastToKedai(env, ctx, auth.kode, 'setting_changed', {
+            keyPrefix: 'tampilkan_pelayan',
+            tampilkan_pelayan: nextTp,
+            value: tpValueStr,
+          }, ALL_SHOP_ROLES);
+          return json({
+            ok: true,
+            key,
+            row: tpRow,
+            tampilkan_pelayan: nextTp,
+            value: tpValueStr,
+            data: tpPayload,
+          });
+        }
+        if (keyPrefix === 'panggil_pelayan') {
+          const nowPp = new Date().toISOString();
+          const ppExisting = await d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', [key]);
+          const curObj = ppExisting && ppExisting.value ? parseJsonSafe(String(ppExisting.value), null) : null;
+          let calls = (curObj && Array.isArray(curObj.calls)) ? curObj.calls.slice() : [];
+          const reqObj = (payloadToStore && typeof payloadToStore === 'object' && !Array.isArray(payloadToStore)) ? payloadToStore : {};
+          if (reqObj.action === 'ack' || reqObj.ack_id) {
+            const ackId = String(reqObj.ack_id || reqObj.id || '').trim();
+            calls = calls.map((c) => (c && c.id === ackId ? { ...c, status: 'selesai', selesai_pada: nowPp } : c));
+          } else if (reqObj.action === 'clear') {
+            calls = calls.filter((c) => c && c.status === 'menunggu');
+          } else if (Array.isArray(reqObj.calls)) {
+            calls = reqObj.calls.slice(0, 30).map((c) => ({
+              id: String((c && c.id) || makeRowIdSafe()).slice(0, 40),
+              meja: String((c && c.meja) || '').trim().slice(0, 40),
+              catatan: String((c && c.catatan) || '').trim().slice(0, 120),
+              waktu: String((c && c.waktu) || nowPp).slice(0, 40),
+              status: (c && c.status === 'selesai') ? 'selesai' : 'menunggu',
+            })).filter((c) => c.meja);
+          }
+          const ppPayload = { calls, updated_at: nowPp };
+          let ppRow = null;
+          if (ppExisting) {
+            await d1Run(env, 'UPDATE settings SET value = ?, updated_at = ? WHERE id = ?', [JSON.stringify(ppPayload), nowPp, ppExisting.id]);
+            ppRow = await getD1RowById(env, 'settings', ppExisting.id);
+          } else {
+            const ridPp = makeRowIdSafe();
+            await d1Run(env, 'INSERT INTO settings (id, "key", value, created_at, updated_at) VALUES (?, ?, ?, ?, ?)', [ridPp, key, JSON.stringify(ppPayload), nowPp, nowPp]);
+            ppRow = await getD1RowById(env, 'settings', ridPp);
+          }
+          broadcastToKedai(env, ctx, auth.kode, 'setting_changed', { keyPrefix: 'panggil_pelayan' }, ['bos', 'pelayan', 'kasir']);
+          return json({ ok: true, key, row: ppRow, data: ppPayload });
         }
         const value = JSON.stringify(payloadToStore);
         const existing = await d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', [key]);

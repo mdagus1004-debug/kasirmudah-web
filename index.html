@@ -95,9 +95,33 @@ function getKodeWarungIndex(){
   }catch(e){}
   var map = { bos:'bos.html', kasir:'kasir.html', pelayan:'pelayan.html', dapur:'dapur.html' };
   var tujuan = hasSession ? (map[peran] || 'masuk.html') : 'masuk.html';
+  var pelHiddenCached = false;
+  try{ pelHiddenCached = Boolean(kode && localStorage.getItem('km_tampil_pelayan_' + kode) === '0'); }catch(e){}
+  if(pelHiddenCached && peran === 'pelayan'){ tujuan = 'masuk.html'; }
   var btn = document.getElementById('btnMasuk');
   if(btn) btn.href = tujuan;
-  setTimeout(function(){ window.location.href = tujuan; }, 800);
+  if(kode && peran === 'pelayan' && hasSession && typeof fetch === 'function'){
+    fetch('/api/setting/get', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kode_warung: kode, source: 'katalog', keyPrefix: 'tampilkan_pelayan' })
+    }).then(function(r){ return r.json().catch(function(){ return {}; }); }).then(function(d){
+      if(d && d.ok){
+        var v = d.tampilkan_pelayan !== undefined ? d.tampilkan_pelayan : (d.data && d.data.tampilkan_pelayan);
+        if(v === false){
+          try{ localStorage.setItem('km_tampil_pelayan_' + kode, '0'); }catch(_){}
+          tujuan = 'masuk.html';
+          if(btn) btn.href = 'masuk.html';
+        }else{
+          try{ localStorage.setItem('km_tampil_pelayan_' + kode, '1'); }catch(_){}
+        }
+      }
+    }).catch(function(){}).finally(function(){
+      setTimeout(function(){ window.location.href = tujuan; }, 250);
+    });
+  }else{
+    setTimeout(function(){ window.location.href = tujuan; }, 800);
+  }
 })();
 </script>
 </body></html>

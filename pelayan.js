@@ -67,6 +67,190 @@ let versiMenuLokal = KODE ? (Number(localStorage.getItem('km_versi_menu_' + KODE
 let snapshotAtPelayan = 0;
 let _lastMenuVersiServer = 0;
 let _menuReloadLock = false;
+let MODE_RESTORAN_PELAYAN = 'tidak_layan_diri';
+let TAMPILKAN_PELAYAN_AKTIF = true;
+let PANGGIL_PELAYAN_LIST = [];
+
+function _getLangPelayanTahap3(){
+  try{
+    let l = String((typeof window !== 'undefined' && typeof window.getBahasa === 'function' ? window.getBahasa() : '') || (typeof localStorage !== 'undefined' && localStorage.getItem('bahasa_hp')) || '').trim().toLowerCase();
+    if(l === 'ms' || l === 'id' || l === 'en') return l;
+    let neg = String((LISENSI && LISENSI.negara) || (typeof window !== 'undefined' && typeof window.getNegaraWarung === 'function' ? window.getNegaraWarung(KODE) : '') || '').trim().toUpperCase();
+    return neg === 'MY' ? 'ms' : 'id';
+  }catch(_){ return 'id'; }
+}
+function _copyPelayanTahap3(){
+  let lang = _getLangPelayanTahap3();
+  let map = {
+    id: {
+      banner_title: 'Mode Layan Diri aktif, pelanggan pesan sendiri.',
+      banner_body: 'Tombol ambil pesanan dan daftar meja disembunyikan. Layar ini hanya menampilkan status pesanan yang sedang berjalan dan panggilan pelayan dari pelanggan.',
+      call_title: '🔔 Panggilan Pelayan',
+      call_empty: 'Belum ada panggilan pelayan.',
+      call_btn_done: 'Sudah Ditangani',
+      call_meja: 'Meja',
+      hidden_title: 'Menu Pelayan Disembunyikan',
+      hidden_body: 'Menu Pelayan sedang disembunyikan oleh Pemilik. Data dan riwayat pelayan tetap aman. Hubungi Pemilik jika perlu ditampilkan kembali.',
+      hidden_back: 'Kembali ke Halaman Masuk'
+    },
+    ms: {
+      banner_title: 'Mode Layan Diri aktif, pelanggan pesan sendiri.',
+      banner_body: 'Butang ambil pesanan dan senarai meja disembunyikan. Skrin ini hanya memaparkan status pesanan yang sedang berjalan dan panggilan pelayan daripada pelanggan.',
+      call_title: '🔔 Panggilan Pelayan',
+      call_empty: 'Tiada panggilan pelayan buat masa ini.',
+      call_btn_done: 'Sudah Diuruskan',
+      call_meja: 'Meja',
+      hidden_title: 'Menu Pelayan Disembunyikan',
+      hidden_body: 'Menu Pelayan sedang disembunyikan oleh Pemilik. Data dan sejarah pelayan kekal selamat. Hubungi Pemilik jika perlu dipaparkan semula.',
+      hidden_back: 'Kembali ke Halaman Masuk'
+    },
+    en: {
+      banner_title: 'Self-Service mode is active, customers order themselves.',
+      banner_body: 'Order-taking buttons and waiting table lists are hidden. This screen only shows active order status and waiter calls from customers.',
+      call_title: '🔔 Waiter Calls',
+      call_empty: 'No waiter calls right now.',
+      call_btn_done: 'Mark Handled',
+      call_meja: 'Table',
+      hidden_title: 'Waiter Menu Hidden',
+      hidden_body: 'The Waiter menu is currently hidden by the Owner. Waiter data and order history remain safe. Contact the Owner to show it again.',
+      hidden_back: 'Back to Login'
+    }
+  };
+  return map[lang] || map.id;
+}
+function _setHiddenEl(id, hide){
+  let el = document.getElementById(id);
+  if(el && el.classList) el.classList.toggle('hidden', !!hide);
+}
+function terapkanVisibilitasPelayan(){
+  let cp = _copyPelayanTahap3();
+  let tEl = document.getElementById('txtPelayanHiddenTitle');
+  let bEl = document.getElementById('txtPelayanHiddenBody');
+  let aEl = document.getElementById('btnPelayanHiddenBack');
+  if(tEl) tEl.textContent = cp.hidden_title;
+  if(bEl) bEl.textContent = cp.hidden_body;
+  if(aEl) aEl.textContent = cp.hidden_back;
+
+  let hidden = (TAMPILKAN_PELAYAN_AKTIF === false);
+  _setHiddenEl('pelayanDisembunyikanGate', !hidden);
+  if(hidden){
+    _setHiddenEl('pinGatePelayan', true);
+    _setHiddenEl('pelayanContent', true);
+    _setHiddenEl('pelayanStickyCta', true);
+    if(unsubscribe){ try{ unsubscribe(); }catch(_){} unsubscribe = null; }
+  }else{
+    _setHiddenEl('pinGatePelayan', !!_pinOk);
+    _setHiddenEl('pelayanContent', !_pinOk);
+  }
+  return !hidden;
+}
+function renderPanggilPelayan(){
+  let cp = _copyPelayanTahap3();
+  let titleEl = document.getElementById('txtPanggilPelayanTitle');
+  if(titleEl) titleEl.textContent = cp.call_title;
+  let listEl = document.getElementById('listPanggilPelayan');
+  if(!listEl) return;
+  let waiting = (Array.isArray(PANGGIL_PELAYAN_LIST) ? PANGGIL_PELAYAN_LIST : []).filter(c => c && c.status !== 'selesai');
+  if(!waiting.length){
+    listEl.innerHTML = '<div class="riwayat-lipat-kosong muted" id="txtPanggilPelayanKosong">' + esc(cp.call_empty) + '</div>';
+    return;
+  }
+  listEl.innerHTML = waiting.map(c => {
+    let jam = '';
+    try{
+      if(c.waktu){
+        let dt = new Date(c.waktu);
+        if(!isNaN(dt.getTime())){
+          jam = dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        }
+      }
+    }catch(_){}
+    return `<div class="item"><div><b>${esc(cp.call_meja)}: ${esc(c.meja || '-')}</b>${jam ? ` <small class="muted">${esc(jam)}</small>` : ''}${c.catatan ? `<br><span class="note-badge">${esc(c.catatan)}</span>` : ''}</div><div class="aksi"><button type="button" class="btn-primary" onclick="tanganiPanggilPelayan('${escAttr(c.id || '')}')">${esc(cp.call_btn_done)}</button></div></div>`;
+  }).join('');
+}
+function terapkanModeLayanDiriPelayan(){
+  let cp = _copyPelayanTahap3();
+  let isSelf = (MODE_RESTORAN_PELAYAN === 'layan_diri');
+  let bt = document.getElementById('txtBannerLayanDiriTitle');
+  let bb = document.getElementById('txtBannerLayanDiriBody');
+  if(bt) bt.textContent = cp.banner_title;
+  if(bb) bb.textContent = cp.banner_body;
+
+  _setHiddenEl('bannerModeLayanDiriPelayan', !isSelf);
+  _setHiddenEl('cardPanggilPelayan', !isSelf);
+  _setHiddenEl('colPelayanMenu', isSelf);
+  _setHiddenEl('cardKeranjangPelayan', isSelf);
+  _setHiddenEl('pelayanStickyCta', isSelf || TAMPILKAN_PELAYAN_AKTIF === false);
+  _setHiddenEl('pelayanMobileTabs', isSelf);
+  _setHiddenEl('pelayanSideTabs', isSelf);
+  _setHiddenEl('sideBtnPelayanMenu', isSelf);
+  _setHiddenEl('navBotPelayanMenu', isSelf);
+  _setHiddenEl('navBotPelayanCart', isSelf);
+  if(isSelf){
+    _setHiddenEl('cardPendingQr', true);
+    let cardOrder = document.getElementById('cardStatusOrderPelayan');
+    if(cardOrder && cardOrder.classList){
+      cardOrder.classList.remove('pelayan-m-hidden');
+      cardOrder.classList.remove('pelayan-d-hidden');
+      cardOrder.classList.remove('hidden');
+    }
+    renderPanggilPelayan();
+  }
+  return isSelf;
+}
+async function tanganiPanggilPelayan(callId){
+  if(!callId) return;
+  try{
+    let res = await apiPost('/api/setting/set', {
+      kode_warung: KODE,
+      keyPrefix: 'panggil_pelayan',
+      data: { action: 'ack', ack_id: callId },
+    });
+    if(res && res.data && Array.isArray(res.data.calls)){
+      PANGGIL_PELAYAN_LIST = res.data.calls;
+    }else{
+      PANGGIL_PELAYAN_LIST = PANGGIL_PELAYAN_LIST.map(c => c && c.id === callId ? { ...c, status: 'selesai' } : c);
+    }
+    renderPanggilPelayan();
+  }catch(e){
+    setMsgPelayan(formatErrJaringanUmumPelayan(e, 'Gagal memperbarui panggilan pelayan.'), true);
+  }
+}
+async function muatPanggilPelayan(){
+  if(!KODE || !getShopToken()) return PANGGIL_PELAYAN_LIST;
+  try{
+    let r = await apiPost('/api/setting/get', { kode_warung: KODE, keyPrefix: 'panggil_pelayan' });
+    if(r && r.ok && r.data && Array.isArray(r.data.calls)){
+      PANGGIL_PELAYAN_LIST = r.data.calls;
+    }
+  }catch(_){}
+  renderPanggilPelayan();
+  return PANGGIL_PELAYAN_LIST;
+}
+async function syncModeDanVisibilitasPelayan(){
+  if(!KODE) return { tampilkan_pelayan: true, mode_restoran: 'tidak_layan_diri' };
+  let tok = getShopToken();
+  let reqOpts = tok ? {} : { noAuth: true, noClearOn401: true };
+  let baseBody = tok ? { kode_warung: KODE } : { kode_warung: KODE, source: 'katalog' };
+  try{
+    let [rTp, rMr] = await Promise.all([
+      apiPost('/api/setting/get', { ...baseBody, keyPrefix: 'tampilkan_pelayan' }, reqOpts).catch(() => null),
+      apiPost('/api/setting/get', { ...baseBody, keyPrefix: 'mode_restoran' }, reqOpts).catch(() => null),
+    ]);
+    if(rTp && rTp.ok){
+      let tpVal = rTp.tampilkan_pelayan !== undefined ? rTp.tampilkan_pelayan : (rTp.data && rTp.data.tampilkan_pelayan);
+      TAMPILKAN_PELAYAN_AKTIF = (tpVal !== false);
+      try{ localStorage.setItem('km_tampil_pelayan_' + KODE, TAMPILKAN_PELAYAN_AKTIF ? '1' : '0'); }catch(_){}
+    }
+    if(rMr && rMr.ok && rMr.data && typeof rMr.data === 'object'){
+      let m = String(rMr.data.mode_restoran || '').trim().toLowerCase();
+      MODE_RESTORAN_PELAYAN = (m === 'layan_diri' || m === 'campuran') ? m : 'tidak_layan_diri';
+    }
+  }catch(_){}
+  terapkanVisibilitasPelayan();
+  terapkanModeLayanDiriPelayan();
+  return { tampilkan_pelayan: TAMPILKAN_PELAYAN_AKTIF, mode_restoran: MODE_RESTORAN_PELAYAN };
+}
 
 function simpanCartLokal(){
   if(!KODE) return;
@@ -175,6 +359,10 @@ async function cekLisensiPelayan(){
 }
 
 function bukaGatePelayan(){
+  if(TAMPILKAN_PELAYAN_AKTIF === false){
+    terapkanVisibilitasPelayan();
+    return;
+  }
   _pinOk = true;
   localStorage.setItem('km_sesi_pelayan_' + KODE, '1');
   localStorage.setItem('peran_dipilih', 'pelayan');
@@ -182,6 +370,7 @@ function bukaGatePelayan(){
   let content = document.getElementById('pelayanContent');
   if(gate) gate.classList.add('hidden');
   if(content) content.classList.remove('hidden');
+  terapkanModeLayanDiriPelayan();
 }
 
 function tutupGatePelayan(){
@@ -685,6 +874,12 @@ function handlerPelayan(ev, requestSync, meta, onRender){
     if(ev.type === 'setting_changed'){
       let kp = d && typeof d.keyPrefix === 'string' ? d.keyPrefix : '';
       if(!kp || kp === 'mata_uang' || kp === 'tz' || kp === 'negara' || kp === 'pajak') syncPengaturanLivePelayan(renderFn);
+      if(!kp || kp === 'mode_restoran' || kp === 'kiosk_config' || kp === 'menu_qr_config' || kp === 'tampilkan_pelayan'){
+        syncModeDanVisibilitasPelayan().then(() => { if(typeof renderFn === 'function' && TAMPILKAN_PELAYAN_AKTIF) renderFn(); });
+      }
+      if(kp === 'panggil_pelayan'){
+        muatPanggilPelayan();
+      }
     }
     doSync('all');
   }
@@ -920,6 +1115,10 @@ function setModePelayanMobile(m){
   if(tOrder) tOrder.className = modePelayanMobile === 'order' ? 'btn-primary' : 'btn-ghost';
   if(bMenu) bMenu.classList.toggle('active', modePelayanMobile === 'menu');
   if(bOrder) bOrder.classList.toggle('active', modePelayanMobile === 'order');
+  if(MODE_RESTORAN_PELAYAN === 'layan_diri'){
+    terapkanModeLayanDiriPelayan();
+    return;
+  }
   if(colMenu) colMenu.classList.toggle('pelayan-m-hidden', modePelayanMobile === 'order');
   if(cardOrder) cardOrder.classList.toggle('pelayan-m-hidden', modePelayanMobile !== 'order');
   if(cardQr) cardQr.classList.toggle('pelayan-m-hidden', modePelayanMobile !== 'order' && !db.orders.some(o => o.status === 'tunggu'));
@@ -1135,6 +1334,10 @@ async function kosongkanMejaPelayan(meja){
 }
 
 function renderPelayan(){
+  let isSelfServiceMode = (typeof terapkanModeLayanDiriPelayan === 'function')
+    ? terapkanModeLayanDiriPelayan()
+    : (typeof MODE_RESTORAN_PELAYAN !== 'undefined' && MODE_RESTORAN_PELAYAN === 'layan_diri');
+  if(!isSelfServiceMode){
   let btnDine = document.getElementById('btnTipeDine');
   let btnTake = document.getElementById('btnTipeTake');
   if(btnDine) btnDine.classList.toggle('is-active', tipeOrderPelayan !== 'takeaway');
@@ -1159,9 +1362,10 @@ function renderPelayan(){
   }
   document.getElementById('listMejaBtn').innerHTML = mejaBtns;
   document.getElementById('mejaDipilih').innerText = (mejaPilih || TT('belum_pilih','Belum pilih')) + (tipeOrderPelayan === 'takeaway' ? ' (🥡 ' + TT('takeaway','Bungkus') + ')' : '');
+  }
 
   // Render QR Pending Approval Queue (Mode Ada Pelayan saja; Mode Self-Service Bayar di Kasir masuk antrean Kasir)
-  let pendingQr = db.orders.filter(o => o.status === 'tunggu' && !isSelfServiceBayarKasirOrderPelayan(o));
+  let pendingQr = isSelfServiceMode ? [] : db.orders.filter(o => o.status === 'tunggu' && !isSelfServiceBayarKasirOrderPelayan(o));
   let cardQr = document.getElementById('cardPendingQr');
   let listQrEl = document.getElementById('listPendingQr');
   if(cardQr && listQrEl){
@@ -1275,7 +1479,7 @@ function renderPelayan(){
       let antrianPrefix = o.no_antrian
         ? `<span class="tag" style="background:#0f172a;color:#fff;font-family:var(--font-mono);font-weight:800;margin-right:4px">${antrianText}</span> - `
         : `<span class="muted">-</span> - `;
-      return `<div class="item${st === 'siap' ? ' is-siap' : ''}"><div><b>${antrianPrefix}${esc(o.meja)} - ${esc(o.menu)} <span class="num">x${o.qty}</span></b>${o.varian ? ` <span class="tag varian">${esc(o.varian)}</span>` : ''}${o.tipe === 'takeaway' ? ` <span class="tag takeaway">🥡 ${TT('takeaway','Bungkus')}</span>` : ''}${o.catatan ? `<br><span class="note-badge">📝 ${esc(o.catatan)}</span>` : ''}<br><small>${TT('pelayan','Pelayan')}: ${esc(o.pelayan || '-')} • <span class="tag ${esc(st)}">${esc(st)}</span> ${statusBadge}</small></div><div class="aksi">${(!hemat && st === 'siap') ? `<button class="btn-primary" onclick="ubahStatusPelayan('${o.id}','antar')">${TT('antar','Antar')}</button>` : ''}</div></div>`;
+      return `<div class="item${st === 'siap' ? ' is-siap' : ''}"><div><b>${antrianPrefix}${esc(o.meja)} - ${esc(o.menu)} <span class="num">x${o.qty}</span></b>${o.varian ? ` <span class="tag varian">${esc(o.varian)}</span>` : ''}${o.tipe === 'takeaway' ? ` <span class="tag takeaway">🥡 ${TT('takeaway','Bungkus')}</span>` : ''}${o.catatan ? `<br><span class="note-badge">📝 ${esc(o.catatan)}</span>` : ''}<br><small>${TT('pelayan','Pelayan')}: ${esc(o.pelayan || '-')} • <span class="tag ${esc(st)}">${esc(st)}</span> ${statusBadge}</small></div><div class="aksi">${(!isSelfServiceMode && !hemat && st === 'siap') ? `<button class="btn-primary" onclick="ubahStatusPelayan('${o.id}','antar')">${TT('antar','Antar')}</button>` : ''}</div></div>`;
     }).join('');
     let offlineHtml = offlineItems.map(it => {
       let isErr = it.delivery === 'gagal';
@@ -1297,7 +1501,11 @@ function renderPelayan(){
     let badgeOrd = document.getElementById('badgeOrderAktifPelayan');
     if(badgeOrd) badgeOrd.textContent = String(pendingQr.length + aktif.length);
   }
-  renderKeranjang();
+  if(isSelfServiceMode){
+    if(typeof renderPanggilPelayan === 'function') renderPanggilPelayan();
+  }else{
+    renderKeranjang();
+  }
 }
 
 async function kirimOrder(){
@@ -1411,13 +1619,26 @@ async function syncSettingsPelayan(){
   if(typeof window.syncHematWritesDariServer === 'function'){
     await window.syncHematWritesDariServer(KODE);
   }
+  await syncModeDanVisibilitasPelayan();
+  if(TAMPILKAN_PELAYAN_AKTIF !== false){
+    await muatPanggilPelayan();
+  }
 }
 
 if(!KODE){ location.href = 'masuk.html'; }
 else {
   cekLisensiPelayan().then(async () => {
+    await syncModeDanVisibilitasPelayan();
+    if(TAMPILKAN_PELAYAN_AKTIF === false){
+      terapkanVisibilitasPelayan();
+      return;
+    }
     if(getShopToken() && localStorage.getItem('km_sesi_pelayan_' + KODE) === '1'){
       await syncSettingsPelayan();
+      if(TAMPILKAN_PELAYAN_AKTIF === false){
+        terapkanVisibilitasPelayan();
+        return;
+      }
       bukaGatePelayan();
       await loadAll(renderPelayan);
       startPush(renderPelayan);
@@ -1451,6 +1672,11 @@ function logoutPelayan(){
 }
 if(typeof window !== 'undefined'){
   window.logoutPelayan = logoutPelayan;
+  window.terapkanVisibilitasPelayan = terapkanVisibilitasPelayan;
+  window.terapkanModeLayanDiriPelayan = terapkanModeLayanDiriPelayan;
+  window.renderPanggilPelayan = renderPanggilPelayan;
+  window.tanganiPanggilPelayan = tanganiPanggilPelayan;
+  window.syncModeDanVisibilitasPelayan = syncModeDanVisibilitasPelayan;
   window.__kmPageBusy = function(){
     if(_sedangKirim) return { busy: true, reason: 'sedang_kirim_order' };
     if(Array.isArray(keranjang) && keranjang.length > 0) return { busy: true, reason: 'keranjang_pelayan_berisi' };
