@@ -748,6 +748,30 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
       return new Response(getFriendlyErrorMessage('service_unavailable', reqLang), { status: 500 });
     }
     if (!path.startsWith('/api/')) {
+      if ((method === 'GET' || method === 'HEAD') && (path === '/' || path === '/index.html')) {
+        const host = url.hostname.toLowerCase();
+        const targetAsset = (host === 'kasirmudah.app' || host === 'www.kasirmudah.app')
+          ? '/landing.html'
+          : (host === 'app.kasirmudah.app' ? '/index.html' : null);
+        if (targetAsset) {
+          if (!env.ASSETS) {
+            try { console.error('[KasirMudah]', path, 'Assets belum di-bind'); } catch (_) {}
+            return new Response(getFriendlyErrorMessage('service_unavailable', reqLang), { status: 500 });
+          }
+          const assetReq = new Request(new URL(targetAsset, url.origin), { method, headers: request.headers });
+          let assetRes = await env.ASSETS.fetch(assetReq);
+          if (assetRes.status >= 300 && assetRes.status < 400) {
+            const loc = assetRes.headers.get('location');
+            if (loc) {
+              const redirectUrl = new URL(loc, url.origin);
+              if (redirectUrl.origin === url.origin) {
+                assetRes = await env.ASSETS.fetch(new Request(redirectUrl, { method, headers: request.headers }));
+              }
+            }
+          }
+          return assetRes;
+        }
+      }
       if (env.ASSETS) return env.ASSETS.fetch(request);
       try { console.error('[KasirMudah]', path, 'Assets belum di-bind'); } catch (_) {}
       return new Response(getFriendlyErrorMessage('service_unavailable', reqLang), { status: 500 });

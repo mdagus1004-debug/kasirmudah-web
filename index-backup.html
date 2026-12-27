@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="ms"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>KasirMudah</title>
+<meta name="description" content="Kasir Restoran - POS KasirMudah (Kasir, Pelayan, Dapur, Pemilik)">
+<meta property="og:title" content="KasirMudah">
+<meta property="og:description" content="Kasir Restoran - POS KasirMudah (Kasir, Pelayan, Dapur, Pemilik)">
+<meta name="theme-color" content="#0f172a">
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;background:#f5f6f8;color:#0f172a;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.idx-wrap{width:100%;max-width:400px}
+.idx-card{background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:28px 24px;text-align:center;box-shadow:0 2px 8px rgba(15,23,42,.06)}
+.idx-brand{display:inline-flex;align-items:center;justify-content:center;width:48px;height:48px;border-radius:14px;background:#1d4ed8;color:#fff;font-size:20px;font-weight:800;margin-bottom:10px}
+.idx-eyebrow{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#1d4ed8}
+h1{margin:6px 0 6px;font-size:24px;font-weight:800;letter-spacing:-0.02em;color:#0f172a}
+.idx-sub{margin:0;font-size:13.5px;color:#475569}
+select{width:100%;min-height:42px;padding:8px 12px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;color:#0f172a;font:inherit;font-size:14px}
+.idx-stack{display:flex;flex-direction:column;gap:10px;margin-top:20px}
+.idx-btn{display:flex;align-items:center;justify-content:center;min-height:46px;padding:12px 16px;text-decoration:none;background:#1d4ed8;color:#fff;border-radius:11px;font-weight:700;font-size:14px}
+.idx-btn:hover{background:#1e40af}
+.idx-muted{margin:14px 0 0;font-size:12.5px;color:#475569;line-height:1.45}
+</style>
+</head>
+<body>
+<div class="idx-wrap"><div class="idx-card">
+<div class="idx-brand">K</div>
+<div class="idx-eyebrow" id="txtKasirRestoran">Kasir Restoran</div>
+<h1>KasirMudah</h1>
+<p class="idx-sub" id="txtSub">Kasir &nbsp;•&nbsp; Pelayan &nbsp;•&nbsp; Dapur &nbsp;•&nbsp; Pemilik</p>
+
+<div id="pilihBahasa" style="margin-top:16px">
+<select id="pilihBahasaSelect" onchange="tukarBahasaIndex(this.value)">
+<option value="ms">🇲🇾 Bahasa Melayu</option>
+<option value="id">🇮🇩 Bahasa Indonesia</option>
+<option value="en">🇬🇧 English</option>
+</select>
+</div>
+
+<div class="idx-stack" id="menu">
+<a class="idx-btn" href="masuk.html" id="btnMasuk">Masuk / Daftar Baru</a>
+</div>
+<p class="idx-muted" id="txtNote">Pilih peran di halaman Masuk. Staf scan QR dari Pemilik untuk masuk.</p>
+</div></div>
+
+<script>
+var TEKS_INDEX = {
+  ms: { kasirRestoran:'Juruwang Restoran', sub:'Juruwang &nbsp;•&nbsp; Pelayan &nbsp;•&nbsp; Dapur &nbsp;•&nbsp; Pemilik', masuk:'Masuk / Daftar Baharu', note:'Pilih peranan di halaman Masuk. Staf imbas QR daripada Pemilik untuk masuk.' },
+  id: { kasirRestoran:'Kasir Restoran', sub:'Kasir &nbsp;•&nbsp; Pelayan &nbsp;•&nbsp; Dapur &nbsp;•&nbsp; Pemilik', masuk:'Masuk / Daftar Baru', note:'Pilih peran di halaman Masuk. Staf scan QR dari Pemilik untuk masuk.' },
+  en: { kasirRestoran:'Restaurant Cashier', sub:'Cashier &nbsp;•&nbsp; Waiter &nbsp;•&nbsp; Kitchen &nbsp;•&nbsp; Owner', masuk:'Login / Sign Up', note:'Select role on Login page. Staff scan QR from Owner to login.' }
+};
+function tukarBahasaIndex(b, isManual){
+  try{
+    localStorage.setItem('bahasa_hp', b);
+    if(isManual !== false) localStorage.setItem('bahasa_manual', '1');
+  }catch(e){}
+  var t = TEKS_INDEX[b] || TEKS_INDEX.ms;
+  document.getElementById('txtKasirRestoran').textContent = t.kasirRestoran;
+  document.getElementById('txtSub').innerHTML = t.sub;
+  document.getElementById('btnMasuk').textContent = t.masuk;
+  document.getElementById('txtNote').textContent = t.note;
+  document.getElementById('pilihBahasaSelect').value = b;
+}
+function getKodeWarungIndex(){
+  try{
+    var u = new URLSearchParams(location.search);
+    var q = u.get('kode') || u.get('code');
+    if(q){
+      q = q.trim().toUpperCase();
+      localStorage.setItem('km_kode_warung', q);
+      localStorage.setItem('kode_warung', q);
+      localStorage.setItem('km_kode', q);
+      return q;
+    }
+    var k = localStorage.getItem('km_kode_warung')
+      || localStorage.getItem('kode_warung')
+      || localStorage.getItem('km_kode')
+      || '';
+    k = k.trim().toUpperCase();
+    if(k && k.indexOf('KM-') !== 0) return '';
+    return k;
+  }catch(e){ return ''; }
+}
+(function(){
+  var bahasa = 'ms';
+  try{ bahasa = localStorage.getItem('bahasa_hp') || 'ms'; }catch(e){}
+  tukarBahasaIndex(bahasa, false);
+  var kode = getKodeWarungIndex();
+  var peran = 'bos';
+  var hasSession = false;
+  try{
+    peran = localStorage.getItem('peran_dipilih') || 'bos';
+    hasSession = Boolean(kode && localStorage.getItem('km_sesi_' + peran + '_' + kode) === '1');
+  }catch(e){}
+  var map = { bos:'bos.html', kasir:'kasir.html', pelayan:'pelayan.html', dapur:'dapur.html' };
+  var tujuan = hasSession ? (map[peran] || 'masuk.html') : 'masuk.html';
+  var pelHiddenCached = false;
+  try{ pelHiddenCached = Boolean(kode && localStorage.getItem('km_tampil_pelayan_' + kode) === '0'); }catch(e){}
+  if(pelHiddenCached && peran === 'pelayan'){ tujuan = 'masuk.html'; }
+  var btn = document.getElementById('btnMasuk');
+  if(btn) btn.href = tujuan;
+  if(kode && peran === 'pelayan' && hasSession && typeof fetch === 'function'){
+    fetch('/api/setting/get', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kode_warung: kode, source: 'katalog', keyPrefix: 'tampilkan_pelayan' })
+    }).then(function(r){ return r.json().catch(function(){ return {}; }); }).then(function(d){
+      if(d && d.ok){
+        var v = d.tampilkan_pelayan !== undefined ? d.tampilkan_pelayan : (d.data && d.data.tampilkan_pelayan);
+        if(v === false){
+          try{ localStorage.setItem('km_tampil_pelayan_' + kode, '0'); }catch(_){}
+          tujuan = 'masuk.html';
+          if(btn) btn.href = 'masuk.html';
+        }else{
+          try{ localStorage.setItem('km_tampil_pelayan_' + kode, '1'); }catch(_){}
+        }
+      }
+    }).catch(function(){}).finally(function(){
+      setTimeout(function(){ window.location.href = tujuan; }, 250);
+    });
+  }else{
+    setTimeout(function(){ window.location.href = tujuan; }, 800);
+  }
+})();
+</script>
+</body></html>
