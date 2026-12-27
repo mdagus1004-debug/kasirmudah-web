@@ -17,7 +17,7 @@ const CD_PAIR_RL_PREFIX = 'cd_pair_rl:';
 const CD_PAIR_TTL_SEC = 60;
 const CD_WS_TICKET_TTL_SEC = 60;
 const CD_DEVICE_TTL_SEC = 18 * 60 * 60; // 18 jam (sampai toko tutup)
-const CD_STATE_TTL_SEC = 30 * 60; // 30 menit (diam = hilang sendiri)
+const CD_STATE_TTL_SEC = 60; // 60 detik (minimum KV, hanya untuk bayar aktif; lunas langsung dihapus)
 const CD_PAIR_RL_WINDOW_SEC = 5 * 60;
 const CD_PAIR_RL_MAX_FAIL = 10;
 
@@ -469,6 +469,18 @@ async function pushCustomerDisplayState(env, ctx, kode, rawPayload) {
       access.kode,
       'customer_display_cleared',
       { channel, nama_warung: cleanPayload.nama_warung, ts: cleanPayload.ts },
+      [CD_ROLE],
+      { channel }
+    );
+  } else if (cleanPayload.status === 'lunas') {
+    // Hapus state KV langsung (tanpa simpan 30 menit). Layar tampil Terima Kasih 5 detik lalu balik ke Selamat Datang secara lokal.
+    await env.ADMIN_KV.delete(stateKey);
+    broadcastToKedai(
+      env,
+      ctx,
+      access.kode,
+      'customer_display_updated',
+      cleanPayload,
       [CD_ROLE],
       { channel }
     );

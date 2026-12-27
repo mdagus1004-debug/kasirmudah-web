@@ -19,6 +19,7 @@ import {
   CD_WS_TICKET_TTL_SEC,
   CD_DEVICE_TTL_SEC,
   CD_STATE_PREFIX,
+  CD_STATE_TTL_SEC,
   CD_WS_TICKET_PREFIX,
   isSafeCustomerQrUrl,
   sanitizeCustomerDisplayPayload,
@@ -293,6 +294,8 @@ await check('4. Prinsip hemat: add-on mati = 0 write KV & 0 broadcast; idle hapu
   assert.equal(kv.puts, 0, 'add-on mati tidak boleh menulis ke KV');
   assert.equal(broadcasts.length, 0, 'add-on mati tidak boleh broadcast');
 
+  assert.equal(CD_STATE_TTL_SEC, 60, 'TTL state bayar tidak boleh 30 menit lagi (cukup 60 detik minimum KV)');
+
   const pushed = await pushCustomerDisplayState(env, null, 'KM-ON', {
     status: 'bayar',
     channel: '1',
@@ -304,6 +307,21 @@ await check('4. Prinsip hemat: add-on mati = 0 write KV & 0 broadcast; idle hapu
   assert.equal(pushed.ok, true);
   assert.ok(await kv.get(CD_STATE_PREFIX + 'KM-ON:1', 'json'));
   assert.equal(broadcasts[broadcasts.length - 1].type, 'customer_display_updated');
+
+  kv.resetCounters();
+  const paid = await pushCustomerDisplayState(env, null, 'KM-ON', {
+    status: 'lunas',
+    channel: '1',
+    items: [{ nama: 'Nasi Lemak', qty: 2, harga: 10 }],
+    total: 20,
+    bayar: 50,
+    kembali: 30,
+  });
+  assert.equal(paid.ok, true);
+  assert.equal(kv.puts, 0, 'status lunas tidak boleh menyimpan ulang state ke KV');
+  assert.equal(await kv.get(CD_STATE_PREFIX + 'KM-ON:1', 'json'), null, 'state KV wajib langsung terhapus saat lunas');
+  assert.equal(broadcasts[broadcasts.length - 1].type, 'customer_display_updated');
+  assert.equal(broadcasts[broadcasts.length - 1].data.status, 'lunas');
 
   const cleared = await pushCustomerDisplayState(env, null, 'KM-ON', { status: 'idle', channel: '1' });
   assert.equal(cleared.ok, true);
