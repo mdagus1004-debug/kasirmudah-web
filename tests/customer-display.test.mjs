@@ -70,7 +70,7 @@ function createMockKv() {
   };
 }
 
-function createMockDb(licensesMap, addonsMap, pengaturanMap = {}) {
+function createMockDb(licensesMap, addonsMap, pengaturanMap = {}, bahasaMap = {}) {
   return {
     prepare(sql) {
       const runQuery = (args) => ({
@@ -84,6 +84,11 @@ function createMockDb(licensesMap, addonsMap, pengaturanMap = {}) {
               const kode = key.slice(7).toUpperCase();
               const obj = addonsMap[kode];
               return obj ? { key, value: JSON.stringify(obj) } : null;
+            }
+            if (key.startsWith('bahasa_')) {
+              const kode = key.slice(7).toUpperCase();
+              const b = bahasaMap[kode];
+              return b ? { key, value: JSON.stringify({ bahasa: b }) } : null;
             }
             if (key.startsWith('tz_')) return null;
             if (key.startsWith('currency_')) return null;
@@ -688,6 +693,60 @@ await check('12. Layar tidak tersambung / offline / gagal jaringan -> kasir teta
   // sw.js wajib tetap kasirmudah-v71
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
   assert.ok(sw.includes("const CACHE = 'kasirmudah-v71';"), 'CACHE sw.js wajib tetap kasirmudah-v71');
+});
+
+await check('13. Bahasa kedai: QR bawa ?lang=, redeem/snapshot/push kirim bahasa, switcher MS|ID|EN, tanpa hardcoded ms & tanpa navigator.language', async () => {
+  const future = isoDateOffset(30);
+  const kv = createMockKv();
+  const { room, broadcasts } = createMockRoomHarness();
+  const db = createMockDb(
+    {
+      'KM-ID': { kode_warung: 'KM-ID', nama_warung: 'Warung Nusantara', aktif: true, tier: 'TRIAL', sampai_tanggal: future, addon_expires_json: '{}' },
+      'KM-EN': { kode_warung: 'KM-EN', nama_warung: 'Bistro Cafe', aktif: true, tier: 'TRIAL', sampai_tanggal: future, addon_expires_json: '{}' },
+    },
+    {},
+    {},
+    { 'KM-ID': 'id', 'KM-EN': 'en' }
+  );
+  const env = { DB: db, ADMIN_KV: kv, KEDAI_ROOM: room };
+
+  const pairId = await startCustomerDisplayPair(env, 'KM-ID', '1');
+  assert.equal(pairId.ok, true);
+  assert.equal(pairId.bahasa, 'id');
+  assert.ok(pairId.pair_path.includes('&lang=id'), 'QR pair_path wajib membawa ?lang=id');
+
+  const redeemId = await redeemCustomerDisplayPair(env, { pair_code: pairId.pair_code }, '3.3.3.3');
+  assert.equal(redeemId.ok, true);
+  assert.equal(redeemId.bahasa, 'id');
+
+  const snapId = await getCustomerDisplaySnapshot(env, redeemId.device_token);
+  assert.equal(snapId.ok, true);
+  assert.equal(snapId.state.bahasa, 'id');
+
+  const pairEn = await startCustomerDisplayPair(env, 'KM-EN', '1');
+  assert.ok(pairEn.pair_path.includes('&lang=en'), 'QR pair_path wajib membawa ?lang=en');
+  const redeemEn = await redeemCustomerDisplayPair(env, { pair_token: pairEn.pair_token }, '3.3.3.4');
+  assert.equal(redeemEn.bahasa, 'en');
+
+  const pushEn = await pushCustomerDisplayState(env, null, 'KM-EN', { status: 'bayar', channel: '1', total: 15 });
+  assert.equal(pushEn.ok, true);
+  assert.equal(pushEn.state.bahasa, 'en');
+  assert.equal(broadcasts[broadcasts.length - 1].data.bahasa, 'en');
+
+  const html = fs.readFileSync(path.join(ROOT, 'customer-display.html'), 'utf8');
+  assert.equal(html.includes('<html lang="ms">'), false, 'HTML awal tidak boleh hardcoded lang="ms"');
+  assert.equal(html.includes('navigator.language'), false, 'deteksi bahasa tidak boleh bergantung pada bahasa browser');
+  assert.equal(html.includes("localStorage.getItem('bahasa_hp')"), false, 'tidak boleh baca bahasa_hp staf');
+  assert.ok(html.includes('id="langSwitch"'));
+  assert.ok(html.includes('data-lang="ms"'));
+  assert.ok(html.includes('data-lang="id"'));
+  assert.ok(html.includes('data-lang="en"'));
+  assert.ok(html.includes("var LANG_STORAGE_KEY = 'km_cd_lang_v1';"));
+  // Pastikan elemen HTML awal sebelum <script> tidak berisi hardcoded teks Melayu
+  const staticMarkup = html.slice(0, html.indexOf('<script>'));
+  for (const hardcodedMs of ['Sambungkan Layar Pelanggan', 'Masukkan kod 6 digit', 'Menyambung...', 'Selamat Datang', 'Jumlah Bayaran', 'Imbas untuk Bayar', 'Diskaun', 'Cukai']) {
+    assert.equal(staticMarkup.includes(hardcodedMs), false, `HTML awal tidak boleh hardcoded '${hardcodedMs}'`);
+  }
 });
 
 console.log(`=== RINGKASAN customer-display: ${passed}/${passed + failed} lulus ===`);

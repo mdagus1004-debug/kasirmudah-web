@@ -2,7 +2,7 @@
 import { getFriendlyErrorMessage, roundUang } from './helpers.mjs';
 import { d1First } from './d1.mjs';
 import { checkCustomerDisplayAccess } from './lisensi.mjs';
-import { getShopCurrency } from './toko.mjs';
+import { getShopCurrency, getShopBahasa } from './toko.mjs';
 import { broadcastToKedai } from './realtime.mjs';
 
 const CD_ROLE = 'customer_display';
@@ -27,6 +27,12 @@ const CD_ALLOWED_STATUSES = new Set(['idle', 'bayar', 'lunas']);
 const CD_MAX_ITEMS = 60;
 const CD_MAX_TEXT = 100;
 const CD_MAX_QR_LEN = 250000;
+const CD_ALLOWED_BAHASA = new Set(['ms', 'id', 'en']);
+
+function normalizeCdBahasa(raw) {
+  const b = String(raw || '').trim().toLowerCase();
+  return CD_ALLOWED_BAHASA.has(b) ? b : 'ms';
+}
 
 function normalizeCdChannel(raw) {
   const s = String(raw || '').trim().replace(/[^A-Za-z0-9_-]/g, '').slice(0, 24);
@@ -127,6 +133,7 @@ function sanitizeCustomerDisplayPayload(rawInput, defaults = {}) {
     mata_uang: mataUang,
     simbol,
     sen,
+    bahasa: normalizeCdBahasa(src.bahasa || defaults.bahasa || 'ms'),
     qr_url: status === 'bayar' ? qrUrl : '',
     nama_bank: status === 'bayar' ? sanitizeText(src.nama_bank || defaults.nama_bank || '', 60) : '',
     no_rekening: status === 'bayar' ? sanitizeText(src.no_rekening || defaults.no_rekening || '', 40) : '',
@@ -172,12 +179,19 @@ async function resolveCdShopMeta(env, kode, lisensi = null) {
       }
     }
   } catch (_) {}
+  let bahasa = 'ms';
+  try {
+    if (cleanKode && env && env.DB) {
+      bahasa = normalizeCdBahasa(await getShopBahasa(env, cleanKode));
+    }
+  } catch (_) {}
   return {
     nama_warung: sanitizeText(namaWarung || cleanKode, 80),
     qr_url: qrUrl,
     nama_bank: namaBank,
     no_rekening: noRekening,
     nama_pemilik: namaPemilik,
+    bahasa,
     ...currencyInfo,
   };
 }
@@ -277,14 +291,22 @@ async function startCustomerDisplayPair(env, kode, channelRaw = '1') {
     }),
   ]);
 
+  let bahasa = 'ms';
+  try {
+    if (env && env.DB) {
+      bahasa = normalizeCdBahasa(await getShopBahasa(env, access.kode));
+    }
+  } catch (_) {}
+
   return {
     ok: true,
     status: 200,
     kode: access.kode,
     channel,
+    bahasa,
     pair_code: pairCode,
     pair_token: pairToken,
-    pair_path: '/customer-display?pair=' + encodeURIComponent(pairToken),
+    pair_path: '/customer-display?pair=' + encodeURIComponent(pairToken) + '&lang=' + encodeURIComponent(bahasa),
     expires_in: CD_PAIR_TTL_SEC,
   };
 }
@@ -400,6 +422,7 @@ async function redeemCustomerDisplayPair(env, { pair_code = '', pair_token = '' 
     kode: access.kode,
     channel,
     nama_warung: shopMeta.nama_warung,
+    bahasa: shopMeta.bahasa,
     mata_uang: shopMeta.currency,
     simbol: shopMeta.simbol,
     sen: shopMeta.sen,

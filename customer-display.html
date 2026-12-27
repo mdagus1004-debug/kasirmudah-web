@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="ms">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Layar Pelanggan — KasirMudah</title>
+<title>Customer Display — KasirMudah</title>
 <meta name="theme-color" content="#064E3B">
 <style>
   :root {
@@ -97,6 +97,35 @@
   .cd-dot.offline {
     background: #F87171;
     box-shadow: 0 0 0 3px rgba(248,113,113,.24);
+  }
+  .cd-lang-switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px;
+    border-radius: 999px;
+    border: 1px solid rgba(255,255,255,.26);
+    background: rgba(255,255,255,.08);
+    pointer-events: auto;
+  }
+  .cd-lang-switch.hidden {
+    display: none;
+  }
+  .cd-lang-btn {
+    border: 0;
+    background: transparent;
+    color: rgba(255,255,255,.86);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    padding: 4px 8px;
+    border-radius: 999px;
+    cursor: pointer;
+    line-height: 1;
+  }
+  .cd-lang-btn.active {
+    background: #fff;
+    color: #064E3B;
   }
 
   /* Area tampilan utama baca-saja */
@@ -475,15 +504,20 @@
     <div class="cd-shop-name" id="topShopName">KasirMudah</div>
   </div>
   <div class="cd-meta">
+    <div class="cd-lang-switch hidden" id="langSwitch" role="group" aria-label="Language">
+      <button type="button" class="cd-lang-btn" data-lang="ms">MS</button>
+      <button type="button" class="cd-lang-btn" data-lang="id">ID</button>
+      <button type="button" class="cd-lang-btn" data-lang="en">EN</button>
+    </div>
     <span id="topClock">00:00</span>
     <span class="cd-dot" id="connDot" aria-hidden="true"></span>
-    <span id="connLabel">Menyambung...</span>
+    <span id="connLabel"></span>
   </div>
 </header>
 
 <main class="cd-stage">
   <!-- 1. Pairing 1x (QR otomatis atau kode 6 digit) -->
-  <section class="cd-view" id="viewPair" aria-label="Sambungkan Layar Pelanggan">
+  <section class="cd-view" id="viewPair" aria-label="Pairing">
     <div class="pair-card">
       <div class="pair-badge" aria-hidden="true">
         <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -492,19 +526,19 @@
           <line x1="12" y1="17" x2="12" y2="21"/>
         </svg>
       </div>
-      <h1 class="pair-title" id="pairTitle">Sambungkan Layar Pelanggan</h1>
-      <p class="pair-desc" id="pairDesc">Masukkan kode 6 digit dari layar Kasir, atau imbas QR pairing dari Kasir.</p>
+      <h1 class="pair-title" id="pairTitle"></h1>
+      <p class="pair-desc" id="pairDesc"></p>
       <form id="pairForm" autocomplete="off">
-        <input id="pairCodeInput" class="pair-input" type="text" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" placeholder="000000" aria-label="Kode 6 digit">
-        <button id="pairSubmitBtn" class="pair-btn" type="submit">Sambungkan</button>
+        <input id="pairCodeInput" class="pair-input" type="text" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" placeholder="000000" aria-label="6-digit code">
+        <button id="pairSubmitBtn" class="pair-btn" type="submit"></button>
       </form>
       <div id="pairError" class="pair-error" role="alert"></div>
-      <p class="pair-hint" id="pairHint">Pairing hanya 1 kali semasa buka kedai. Layar ini baca-saja.</p>
+      <p class="pair-hint" id="pairHint"></p>
     </div>
   </section>
 
-  <!-- 2. Mode Diam / Selamat Datang -->
-  <section class="cd-view cd-readonly" id="viewIdle" aria-label="Selamat Datang">
+  <!-- 2. Mode Diam -->
+  <section class="cd-view cd-readonly" id="viewIdle" aria-label="Welcome">
     <div class="idle-mark" aria-hidden="true">
       <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <path d="M12 2L2 7l10 5 10-5-10-5z"/>
@@ -512,55 +546,55 @@
         <path d="M2 12l10 5 10-5"/>
       </svg>
     </div>
-    <h1 class="idle-welcome" id="idleWelcome">Selamat Datang</h1>
+    <h1 class="idle-welcome" id="idleWelcome"></h1>
     <p class="idle-shop" id="idleShopName">KasirMudah</p>
   </section>
 
   <!-- 3. Mode Bayar -->
-  <section class="cd-view cd-readonly" id="viewPay" aria-label="Ringkasan Bayaran">
+  <section class="cd-view cd-readonly" id="viewPay" aria-label="Payment">
     <div class="pay-items-panel">
-      <div class="pay-items-head" id="lblOrderList">Pesanan Anda</div>
+      <div class="pay-items-head" id="lblOrderList"></div>
       <div class="pay-items-list" id="payItemsList"></div>
       <div class="pay-extra-lines">
-        <div class="pay-extra-row hidden" id="rowDiskon"><span id="lblDiskon">Diskaun</span><span id="valDiskon"></span></div>
-        <div class="pay-extra-row hidden" id="rowPajak"><span id="lblPajak">Cukai</span><span id="valPajak"></span></div>
-        <div class="pay-extra-row hidden" id="rowService"><span id="lblService">Servis</span><span id="valService"></span></div>
+        <div class="pay-extra-row hidden" id="rowDiskon"><span id="lblDiskon"></span><span id="valDiskon"></span></div>
+        <div class="pay-extra-row hidden" id="rowPajak"><span id="lblPajak"></span><span id="valPajak"></span></div>
+        <div class="pay-extra-row hidden" id="rowService"><span id="lblService"></span><span id="valService"></span></div>
       </div>
     </div>
 
     <div class="pay-summary-panel">
       <div class="pay-total-card">
-        <div class="pay-total-label" id="lblTotal">Jumlah Bayaran</div>
-        <div class="pay-total-amount" id="valTotal">RM 0.00</div>
+        <div class="pay-total-label" id="lblTotal"></div>
+        <div class="pay-total-amount" id="valTotal">0.00</div>
         <div class="pay-tender-grid">
           <div>
-            <div class="pay-tender-label" id="lblBayar">Bayar</div>
-            <div class="pay-tender-val" id="valBayar">RM 0.00</div>
+            <div class="pay-tender-label" id="lblBayar"></div>
+            <div class="pay-tender-val" id="valBayar">0.00</div>
           </div>
           <div>
-            <div class="pay-tender-label" id="lblKembali">Baki</div>
-            <div class="pay-tender-val" id="valKembali">RM 0.00</div>
+            <div class="pay-tender-label" id="lblKembali"></div>
+            <div class="pay-tender-val" id="valKembali">0.00</div>
           </div>
         </div>
       </div>
 
       <div class="pay-qr-card hidden" id="qrCard">
-        <div class="pay-qr-title" id="lblQrPay">Imbas untuk Bayar</div>
-        <img id="qrImg" class="pay-qr-img" alt="QR Bayar">
+        <div class="pay-qr-title" id="lblQrPay"></div>
+        <img id="qrImg" class="pay-qr-img" alt="QR">
         <div class="pay-bank" id="qrBankText"></div>
       </div>
     </div>
   </section>
 
-  <!-- 4. Mode Lunas / Terima Kasih (auto balik diam 5 detik) -->
-  <section class="cd-view cd-readonly" id="viewPaid" aria-label="Terima Kasih">
+  <!-- 4. Mode Lunas (auto balik diam 5 detik) -->
+  <section class="cd-view cd-readonly" id="viewPaid" aria-label="Thank You">
     <div class="paid-check" aria-hidden="true">
       <svg width="50" height="50" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
         <polyline points="20 6 9 17 4 12"/>
       </svg>
     </div>
-    <h1 class="paid-title" id="paidTitle">Terima Kasih</h1>
-    <p class="paid-sub" id="paidSub">Pembayaran diterima</p>
+    <h1 class="paid-title" id="paidTitle"></h1>
+    <p class="paid-sub" id="paidSub"></p>
     <div class="paid-amount" id="paidTotal"></div>
     <div class="paid-change" id="paidChange"></div>
   </section>
@@ -571,6 +605,7 @@
   'use strict';
 
   var STORAGE_KEY = 'km_cd_device_v1';
+  var LANG_STORAGE_KEY = 'km_cd_lang_v1';
   var PAID_RESET_MS = 5000;
   var RECONNECT_DELAYS = [2000, 5000, 10000, 30000];
 
@@ -650,19 +685,18 @@
     try {
       var q = new URLSearchParams(location.search).get('lang');
       if (q && I18N[q.toLowerCase()]) return q.toLowerCase();
-      var saved = localStorage.getItem('bahasa_hp');
+      var saved = localStorage.getItem(LANG_STORAGE_KEY);
       if (saved && I18N[saved]) return saved;
     } catch (_) {}
-    var nav = String((navigator && navigator.language) || '').toLowerCase();
-    if (nav.indexOf('id') === 0) return 'id';
-    if (nav.indexOf('en') === 0) return 'en';
-    return 'ms';
+    return 'en';
   }
 
   var LANG = detectLang();
-  var T = I18N[LANG] || I18N.ms;
+  var T = I18N[LANG] || I18N.en;
+  var lastConnMode = 'connecting';
 
   var els = {
+    langSwitch: document.getElementById('langSwitch'),
     topShopName: document.getElementById('topShopName'),
     topClock: document.getElementById('topClock'),
     connDot: document.getElementById('connDot'),
@@ -715,9 +749,23 @@
   var wakeLock = null;
   var destroyed = false;
 
+  function syncLangButtons() {
+    if (!els.langSwitch) return;
+    var btns = els.langSwitch.querySelectorAll('[data-lang]');
+    for (var i = 0; i < btns.length; i++) {
+      var isAct = btns[i].getAttribute('data-lang') === LANG;
+      btns[i].classList.toggle('active', isAct);
+      btns[i].setAttribute('aria-pressed', isAct ? 'true' : 'false');
+    }
+  }
+
   function applyStaticLabels() {
     document.documentElement.lang = LANG;
     document.title = T.pageTitle;
+    els.viewPair.setAttribute('aria-label', T.pairTitle);
+    els.viewIdle.setAttribute('aria-label', T.welcome);
+    els.viewPay.setAttribute('aria-label', T.orderList);
+    els.viewPaid.setAttribute('aria-label', T.thankYou);
     els.pairTitle.textContent = T.pairTitle;
     els.pairDesc.textContent = T.pairDesc;
     els.pairSubmitBtn.textContent = T.pairBtn;
@@ -733,6 +781,19 @@
     els.lblQrPay.textContent = T.qrPay;
     els.paidTitle.textContent = T.thankYou;
     els.paidSub.textContent = T.paidSub;
+    syncLangButtons();
+  }
+
+  function applyLang(code, persist) {
+    var norm = String(code || '').trim().toLowerCase();
+    if (!I18N[norm]) return;
+    LANG = norm;
+    T = I18N[norm];
+    if (persist) {
+      try { localStorage.setItem(LANG_STORAGE_KEY, norm); } catch (_) {}
+    }
+    applyStaticLabels();
+    setConnStatus(lastConnMode);
   }
 
   function updateClock() {
@@ -743,6 +804,7 @@
   }
 
   function setConnStatus(mode) {
+    lastConnMode = mode || 'connecting';
     els.connDot.className = 'cd-dot' + (mode === 'online' ? ' online' : (mode === 'offline' ? ' offline' : ''));
     if (mode === 'online') els.connLabel.textContent = T.connected;
     else if (mode === 'unpaired') els.connLabel.textContent = T.unpaired;
@@ -755,6 +817,9 @@
     els.viewIdle.classList.toggle('active', name === 'idle');
     els.viewPay.classList.toggle('active', name === 'pay');
     els.viewPaid.classList.toggle('active', name === 'paid');
+    if (els.langSwitch) {
+      els.langSwitch.classList.toggle('hidden', name !== 'pair');
+    }
   }
 
   function setShopName(name) {
@@ -794,6 +859,20 @@
       return;
     }
     if (state.nama_warung) setShopName(state.nama_warung);
+    if (state.bahasa && I18N[String(state.bahasa).toLowerCase()]) {
+      var nextLang = String(state.bahasa).toLowerCase();
+      if (nextLang !== LANG) applyLang(nextLang, true);
+      if (deviceInfo && deviceInfo.bahasa !== nextLang) {
+        saveDevice({
+          device_token: deviceInfo.device_token,
+          kode: deviceInfo.kode,
+          channel: deviceInfo.channel,
+          nama_warung: deviceInfo.nama_warung,
+          mata_uang: deviceInfo.mata_uang,
+          bahasa: nextLang
+        });
+      }
+    }
 
     var st = String(state.status || 'idle').toLowerCase();
     if (st === 'bayar') {
@@ -1049,12 +1128,15 @@
         setConnStatus('unpaired');
         return;
       }
+      var shopLang = (res.data.bahasa && I18N[String(res.data.bahasa).toLowerCase()]) ? String(res.data.bahasa).toLowerCase() : LANG;
+      applyLang(shopLang, true);
       saveDevice({
         device_token: res.data.device_token,
         kode: res.data.kode,
         channel: res.data.channel || '1',
         nama_warung: res.data.nama_warung || res.data.kode,
-        mata_uang: res.data.mata_uang || 'MYR'
+        mata_uang: res.data.mata_uang || 'MYR',
+        bahasa: shopLang
       });
       // Bersihkan token pairing dari address bar agar rapi.
       try {
@@ -1100,6 +1182,18 @@
     if (ws) { try { ws.close(); } catch (_) {} }
   });
 
+  if (els.langSwitch) {
+    els.langSwitch.addEventListener('click', function (e) {
+      var btn = e.target && e.target.closest ? e.target.closest('[data-lang]') : null;
+      if (!btn) return;
+      var chosen = btn.getAttribute('data-lang');
+      if (chosen && I18N[chosen]) {
+        applyLang(chosen, true);
+        showPairError('');
+      }
+    });
+  }
+
   applyStaticLabels();
   updateClock();
   setInterval(updateClock, 30000);
@@ -1116,6 +1210,9 @@
 
   var existing = loadDevice();
   if (existing) {
+    if (existing.bahasa && I18N[existing.bahasa]) {
+      applyLang(existing.bahasa, false);
+    }
     deviceInfo = existing;
     connectWithDevice();
   } else {
