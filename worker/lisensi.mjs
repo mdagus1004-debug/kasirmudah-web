@@ -156,10 +156,13 @@ function checkAddonEligibility(lis, jenisAddon, addonSettingsObj = {}, negaraOpt
     return { ok: false, status: 403, reason: 'tier_all_included', error: 'Paket RM 99 sudah termasuk semua fitur.' };
   }
   const normNegara = String(negaraOpt || (lis && lis.negara) || '').trim().toUpperCase();
-  if (jenis === 'myinvois' && normNegara && normNegara !== 'MY') {
+  if ((jenis === 'myinvois' || jenis === 'efaktur') && normNegara !== 'MY' && normNegara !== 'ID') {
+    return { ok: false, status: 400, reason: 'NEGARA_REQUIRED', code: 'NEGARA_REQUIRED', error: 'Negara warung wajib dipilih terlebih dahulu (Indonesia atau Malaysia).' };
+  }
+  if (jenis === 'myinvois' && normNegara !== 'MY') {
     return { ok: false, status: 403, reason: 'negara_mismatch', error: 'Add-on MyInvois hanya tersedia untuk toko Malaysia (MY).' };
   }
-  if (jenis === 'efaktur' && normNegara && normNegara !== 'ID') {
+  if (jenis === 'efaktur' && normNegara !== 'ID') {
     return { ok: false, status: 403, reason: 'negara_mismatch', error: 'Add-on e-Faktur hanya tersedia untuk toko Indonesia (ID).' };
   }
   const aSet = (addonSettingsObj && typeof addonSettingsObj === 'object') ? addonSettingsObj : {};
@@ -278,14 +281,20 @@ function getAddonPriceIdr(jenisAddon) {
 
 function getAddonPriceForCurrency(jenisAddon, currency) {
   const j = String(jenisAddon || '').trim().toLowerCase();
-  if (String(currency || '').trim().toUpperCase() === 'IDR') {
+  const c = String(currency || '').trim().toUpperCase();
+  if (c === 'IDR' || c === 'RP') {
     return getAddonPriceIdr(j);
   }
-  return Object.prototype.hasOwnProperty.call(ADDON_PRICES_RM, j) ? ADDON_PRICES_RM[j] : 0;
+  if (c === 'MYR' || c === 'RM') {
+    return Object.prototype.hasOwnProperty.call(ADDON_PRICES_RM, j) ? ADDON_PRICES_RM[j] : 0;
+  }
+  return 0;
 }
 
 function formatHargaAddonLabel(nominal, currency) {
-  const cur = String(currency || '').trim().toUpperCase() === 'IDR' ? 'IDR' : 'MYR';
+  const raw = String(currency || '').trim().toUpperCase();
+  if (raw !== 'IDR' && raw !== 'RP' && raw !== 'MYR' && raw !== 'RM') return '';
+  const cur = (raw === 'IDR' || raw === 'RP') ? 'IDR' : 'MYR';
   const n = Math.round(Number(nominal) || 0);
   if (cur === 'IDR') {
     return 'Rp' + String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
@@ -418,8 +427,9 @@ function normalizeTier(rawTier, kodeWarung = '') {
   if (!s) return 'RM 29';
   if (s === 'TRIAL') return 'TRIAL';
   if (s.includes('99') || s.includes('VIP') || s.includes('UNLIMITED') || s.includes('ENTERPRISE')) return 'RM 99';
-  if (s.includes('59') || s.includes('STANDARD') || s.includes('STANDAR')) return 'RM 59';
+  if (s.includes('59') || s.includes('BUSINESS') || s.includes('STANDARD') || s.includes('STANDAR')) return 'RM 59';
   if (s.includes('PRO')) return 'RM 99';
+  if (s.includes('STARTER')) return 'RM 29';
   return 'RM 29';
 }
 
@@ -433,8 +443,8 @@ function normalizePeriode(rawPeriode, rawPaket = '') {
 function inferTierFromPaket(rawPaket, fallbackTier = '') {
   const s = String(rawPaket || '').trim().toUpperCase();
   if (s.includes('990') || s.includes('99')) return 'RM 99';
-  if (s.includes('590') || s.includes('59')) return 'RM 59';
-  if (s.includes('290') || s.includes('29')) return 'RM 29';
+  if (s.includes('590') || s.includes('59') || s.includes('BUSINESS')) return 'RM 59';
+  if (s.includes('290') || s.includes('29') || s.includes('STARTER')) return 'RM 29';
   if (s.includes('PRO')) return 'RM 99';
   return fallbackTier ? normalizeTier(fallbackTier) : '';
 }
@@ -547,8 +557,8 @@ function isFeatureAddonEnabled(lis, addonSettingsObj = {}, jenis = '', tz = DEFA
   }
   if (INCLUDED_ALL_TIER_ADDONS.has(j)) return true;
   const normNegara = String(negaraOpt || lis.negara || '').trim().toUpperCase();
-  if (j === 'myinvois' && normNegara && normNegara !== 'MY') return false;
-  if (j === 'efaktur' && normNegara && normNegara !== 'ID') return false;
+  if (j === 'myinvois' && normNegara !== 'MY') return false;
+  if (j === 'efaktur' && normNegara !== 'ID') return false;
   const aktifFlag = (lis.aktif === true || lis.aktif === 1 || lis.aktif === '1');
   if (!aktifFlag || isLicenseSetupServer(lis)) return false;
   const today = formatYmdInTz(new Date(), tz || DEFAULT_SHOP_TIMEZONE);

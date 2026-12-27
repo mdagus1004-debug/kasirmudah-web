@@ -2526,10 +2526,17 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', ['tz_' + auth.kode]),
         ]);
 
-        const negaraCabang = explicitNegaraCabang || parentNegaraInfo.negara || DEFAULT_SHOP_NEGARA;
-        const negaraInduk = String(parentNegaraInfo.negara || DEFAULT_SHOP_NEGARA).trim().toUpperCase();
-        const lintasNegara = Boolean(negaraCabang !== negaraInduk);
-        const peringatanLintasNegara = 'Negara cabang (' + negaraCabang + ') berbeda dari induk (' + negaraInduk + '). Harga dan modal menu induk disalin apa adanya dan belum dikonversi mata uang — wajib cek ulang semua harga sebelum simpan/dipakai.';
+        const negaraInduk = String(parentNegaraInfo.negara || '').trim().toUpperCase();
+        const negaraCabang = String(explicitNegaraCabang || negaraInduk || '').trim().toUpperCase();
+        if (!negaraCabang || (negaraCabang !== 'ID' && negaraCabang !== 'MY')) {
+          return json({
+            ok: false,
+            code: 'NEGARA_REQUIRED',
+            error: 'Negara warung wajib dipilih terlebih dahulu (Indonesia atau Malaysia).',
+          }, 400);
+        }
+        const lintasNegara = Boolean(negaraInduk && negaraCabang !== negaraInduk);
+        const peringatanLintasNegara = 'Negara cabang (' + negaraCabang + ') berbeda dari induk (' + negaraInduk + '). Harga dan modal menu TIDAK disalin mentah antar mata uang (diatur ke 0) — wajib isi ulang semua harga di cabang baru sebelum dijual.';
         const konfirmasiLintasNegara = body?.konfirmasi_lintas_negara === true || body?.konfirmasi_harga_cabang === true;
         if (lintasNegara && !konfirmasiLintasNegara) {
           return json({
@@ -2538,6 +2545,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             lintas_negara: true,
             negara_induk: negaraInduk,
             negara_cabang: negaraCabang,
+            harga_disalin: false,
             peringatan: peringatanLintasNegara,
             error: peringatanLintasNegara,
           }, 400);
@@ -2578,6 +2586,8 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           );
         }
         for (const m of menusInduk) {
+          const hargaCabang = lintasNegara ? 0 : Math.round(Number(m.harga) || 0);
+          const modalCabang = lintasNegara ? 0 : Math.max(0, Math.round(Number(m.modal) || 0));
           stmts.push(
             env.DB.prepare(
               'INSERT INTO menus (id, kedai, nama, harga, modal, dapur, kategori, stok, diskon, foto_url, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
@@ -2585,8 +2595,8 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
               makeRowIdSafe(),
               kodeBaru,
               String(m.nama || '').trim(),
-              Math.round(Number(m.harga) || 0),
-              Math.max(0, Math.round(Number(m.modal) || 0)),
+              hargaCabang,
+              modalCabang,
               String(m.dapur || '').trim(),
               String(m.kategori || 'Makanan').trim(),
               0,
@@ -2615,12 +2625,13 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           negara: negaraCabang,
           negara_induk: negaraInduk,
           lintas_negara: lintasNegara,
-          ...(lintasNegara ? { peringatan_harga: peringatanLintasNegara } : {}),
+          ...(lintasNegara ? { peringatan_harga: peringatanLintasNegara, perlu_isi_harga: true, harga_disalin: false } : { harga_disalin: true }),
           harga_bulanan: hargaBulanan,
           harga_tahunan: hargaTahunan,
           disalin: {
             dapurs: dapursInduk.length,
             menus: menusInduk.length,
+            harga_menu: !lintasNegara,
             mejas: 5,
             pajak: pajakDisalin,
           },
@@ -6965,7 +6976,10 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         ]);
         const pajakCfg = parseJsonSafe(pajakSettingRow && pajakSettingRow.value, {});
         const menuOpsiMap = parseJsonSafe(menuOpsiSettingRow && menuOpsiSettingRow.value, {});
-        const orderCurrency = String(currencyRow || DEFAULT_SHOP_CURRENCY).trim().toUpperCase() || DEFAULT_SHOP_CURRENCY;
+        const orderCurrency = String(currencyRow || '').trim().toUpperCase();
+        if (!orderCurrency) {
+          return json({ ok: false, code: 'NEGARA_REQUIRED', error: 'Negara warung wajib dipilih terlebih dahulu (Indonesia atau Malaysia).' }, 400);
+        }
         const bahanMap = new Map(allBahan.map((b) => [b.id, b]));
         const rincianByMenu = new Map();
         for (const r of allRincian) {
@@ -7468,7 +7482,10 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const now = new Date().toISOString();
         await ensureAkunTables(env).catch(() => {});
         const modalSnapshotVal = (menuRow && menuRow.modal !== undefined && menuRow.modal !== null && Number.isFinite(Number(menuRow.modal))) ? Number(menuRow.modal) : 0;
-        const orderCurrency = String(currencyRow || DEFAULT_SHOP_CURRENCY).trim().toUpperCase() || DEFAULT_SHOP_CURRENCY;
+        const orderCurrency = String(currencyRow || '').trim().toUpperCase();
+        if (!orderCurrency) {
+          return json({ ok: false, code: 'NEGARA_REQUIRED', error: 'Negara warung wajib dipilih terlebih dahulu (Indonesia atau Malaysia).' }, 400);
+        }
         const insertOrderStmt = env.DB.prepare(
           'INSERT INTO orders (id, kedai, meja, menu, menu_id, qty, status, harga, total, harga_asli, diskon, pelayan, kasir, bayar, items, modal_snapshot, mata_uang, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
         ).bind(rid, auth.kode, mejaFinal, menu, menuId, qty, status, hargaStr, totalStr, hargaAsli, diskon, pelayan, kasir, bayar, items, modalSnapshotVal, orderCurrency, now, now);
@@ -10565,6 +10582,9 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const emailPembeli = String(lis.email_pembeli || '').trim().toLowerCase();
         const tz = await getShopTimezone(env, kode);
         const currency = await getShopCurrency(env, kode);
+        if (!currency) {
+          return json({ ok: false, code: 'NEGARA_REQUIRED', error: 'Negara warung wajib dipilih terlebih dahulu (Indonesia atau Malaysia).' }, 400);
+        }
         const hargaTampilan = isCabang
           ? getCabangPriceForCurrency(tierReq, periodeReq, currency)
           : getPerpanjangPriceForCurrency(tierReq, periodeReq, currency);
@@ -10711,6 +10731,9 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         };
         const addonLabel = addonLabelMap[jenisAddon] || jenisAddon;
         const currency = await getShopCurrency(env, kode);
+        if (!currency) {
+          return json({ ok: false, code: 'NEGARA_REQUIRED', error: 'Negara warung wajib dipilih terlebih dahulu (Indonesia atau Malaysia).' }, 400);
+        }
         const unitHargaTampilan = getAddonPriceForCurrency(jenisAddon, currency);
         const hargaTampilan = jenisAddon === 'kiosk' ? (unitHargaTampilan * packDelta) : unitHargaTampilan;
         const hargaLabelFinal = formatHargaAddonLabel(hargaTampilan, currency);

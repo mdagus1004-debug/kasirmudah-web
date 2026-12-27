@@ -801,24 +801,27 @@
       if (typeof window.formatUang === 'function') return window.formatUang(n);
     } catch(_){}
     var negara = String((caraAStatus && caraAStatus.negara) || '').toUpperCase();
-    var isId = negara === 'ID';
     var num = Number(n) || 0;
-    try {
-      return (isId ? 'Rp' : 'RM ') + new Intl.NumberFormat(isId ? 'id-ID' : 'en-MY', {
-        minimumFractionDigits: isId ? 0 : 2,
-        maximumFractionDigits: isId ? 0 : 2
-      }).format(isId ? Math.round(num) : num);
-    } catch(_){
-      return (isId ? 'Rp' : 'RM ') + (isId ? String(Math.round(num)) : num.toFixed(2));
+    if (negara === 'ID') {
+      try { return 'Rp' + new Intl.NumberFormat('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(Math.round(num)); }
+      catch(_){ return 'Rp' + String(Math.round(num)); }
     }
+    if (negara === 'MY') {
+      try { return 'RM ' + new Intl.NumberFormat('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(num); }
+      catch(_){ return 'RM ' + num.toFixed(2); }
+    }
+    return isFinite(num) ? String(num) : '-';
   }
   function formatNominalSen(amountSen, currency){
-    var cur = String(currency || '').toUpperCase();
+    var cur = String(currency || '').trim().toUpperCase();
     var val = (Number(amountSen) || 0) / 100;
-    if (cur === 'IDR') {
+    if (cur === 'IDR' || cur === 'RP') {
       try { return 'Rp' + new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(Math.round(val)); } catch(_){ return 'Rp' + Math.round(val); }
     }
-    try { return 'RM ' + new Intl.NumberFormat('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(val); } catch(_){ return 'RM ' + val.toFixed(2); }
+    if (cur === 'MYR' || cur === 'RM') {
+      try { return 'RM ' + new Intl.NumberFormat('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(val); } catch(_){ return 'RM ' + val.toFixed(2); }
+    }
+    return '-';
   }
   function showScreen(id){
     var screens = document.querySelectorAll('.kiosk-screen');

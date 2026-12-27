@@ -925,7 +925,7 @@ function renderStatusAdminContact(orders){
   }
   var nom = refOrd ? (refOrd.nomor_pesanan || refOrd.id || refOrd.$id || '-') : TT('byr_umum', 'Umum');
   var pkt = refOrd ? formatPaketOrder(refOrd) : '-';
-  var jml = refOrd ? formatHargaDisplay(refOrd.harga_paket, refOrd.mata_uang || 'MYR', refOrd.harga_paket_tampilan) : '-';
+  var jml = refOrd ? formatHargaDisplay(refOrd.harga_paket, refOrd.mata_uang || '', refOrd.harga_paket_tampilan) : '-';
   el.innerHTML = buildAdminContactHtml(nom, pkt, jml);
 }
 

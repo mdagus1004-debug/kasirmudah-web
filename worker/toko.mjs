@@ -3,7 +3,7 @@ import { DEFAULT_SHOP_CURRENCY, DEFAULT_SHOP_NEGARA, DEFAULT_SHOP_TIMEZONE, form
 import { getMemCacheBucket, invalidateShopTzCache } from './cache.mjs';
 import { d1First, d1Run } from './d1.mjs';
 
-const BACKUP_TIMEZONE = 'Asia/Kuala_Lumpur';
+const BACKUP_TIMEZONE = 'UTC';
 
 const MEM_TTL_TZ_MS = 5 * 60 * 1000;
 
@@ -143,8 +143,9 @@ function inferNegaraFromCurrency(simbolOrCode) {
 }
 
 function getNegaraPreset(negaraKode) {
-  const norm = normalizeNegaraKode(negaraKode) || DEFAULT_SHOP_NEGARA;
-  return NEGARA_PRESETS[norm] || NEGARA_PRESETS[DEFAULT_SHOP_NEGARA];
+  const norm = normalizeNegaraKode(negaraKode);
+  if (!norm || !NEGARA_PRESETS[norm]) return null;
+  return NEGARA_PRESETS[norm];
 }
 
 const MODE_RESTORAN_VALUES = Object.freeze(['layan_diri', 'tidak_layan_diri', 'campuran']);
@@ -258,6 +259,12 @@ function resolveTampilkanPelayan(row = null) {
 function buildNewShopSettingsEntries(kode, negaraRaw = DEFAULT_SHOP_NEGARA, overrides = {}, now = new Date().toISOString()) {
   const cleanKode = String(kode || '').trim().toUpperCase();
   const preset = getNegaraPreset(negaraRaw);
+  if (!preset) {
+    const err = new Error('Negara warung wajib dipilih (Indonesia atau Malaysia).');
+    err.code = 'NEGARA_REQUIRED';
+    err.status = 400;
+    throw err;
+  }
   const ov = (overrides && typeof overrides === 'object') ? overrides : {};
   const mataUangVal = (ov.mata_uang && typeof ov.mata_uang === 'object')
     ? ov.mata_uang
@@ -342,7 +349,7 @@ function currencyInfoFromCode(code) {
   if (c === 'IDR' || c === 'RP') return { code: 'IDR', simbol: 'Rp', sen: '0' };
   if (c === 'MYR' || c === 'RM') return { code: 'MYR', simbol: 'RM', sen: '2' };
   const norm = normalizeCabangCurrencyGroup(c, undefined);
-  return norm || { code: 'MYR', simbol: 'RM', sen: '2' };
+  return norm || null;
 }
 
 function isSameCurrencySetting(curA, curB) {
@@ -355,20 +362,26 @@ function isSameCurrencySetting(curA, curB) {
 async function getShopEffectiveCurrencyInfo(env, kode) {
   const cleanKode = String(kode || '').trim().toUpperCase();
   if (!cleanKode || !env || !env.DB) {
-    return { ...currencyInfoFromCode(DEFAULT_SHOP_CURRENCY), source: 'default' };
+    return { code: '', simbol: '', sen: '0', source: 'missing' };
   }
   try {
     const licRow = await d1First(env, 'licenses', 'SELECT negara FROM licenses WHERE kode_warung = ? LIMIT 1', [cleanKode]);
     const licNegara = licRow && licRow.negara ? normalizeNegaraKode(licRow.negara) : '';
-    if (licNegara) {
-      return { ...currencyInfoFromCode(getNegaraPreset(licNegara).currency), source: 'license' };
+    const licPreset = licNegara ? getNegaraPreset(licNegara) : null;
+    if (licPreset && licPreset.currency) {
+      return { ...currencyInfoFromCode(licPreset.currency), source: 'license' };
     }
   } catch (_) {}
   try {
     const negRow = await d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', ['negara_' + cleanKode]);
     if (negRow && negRow.value) {
-      const parsedNeg = JSON.parse(String(negRow.value));
-      const negKode = parsedNeg && parsedNeg.negara ? normalizeNegaraKode(parsedNeg.negara) : '';
+      const rawNeg = String(negRow.value).trim();
+      let negVal = rawNeg;
+      try {
+        const parsedNeg = JSON.parse(rawNeg);
+        negVal = (parsedNeg && typeof parsedNeg === 'object') ? (parsedNeg.negara || parsedNeg.kode || '') : parsedNeg;
+      } catch (_) {}
+      const negKode = normalizeNegaraKode(negVal);
       if (negKode) {
         return { ...currencyInfoFromCode(getNegaraPreset(negKode).currency), source: 'negara_setting' };
       }
@@ -387,11 +400,12 @@ async function getShopEffectiveCurrencyInfo(env, kode) {
       const parsed = JSON.parse(String(tzRow.value));
       if (parsed && parsed.tz) {
         const tzCurrency = getCurrencyForTimezone(parsed.tz);
-        return { ...currencyInfoFromCode(tzCurrency), source: 'tz' };
+        const tzInfo = tzCurrency ? currencyInfoFromCode(tzCurrency) : null;
+        if (tzInfo) return { ...tzInfo, source: 'tz' };
       }
     }
   } catch (_) {}
-  return { ...currencyInfoFromCode(DEFAULT_SHOP_CURRENCY), source: 'default' };
+  return { code: '', simbol: '', sen: '0', source: 'missing' };
 }
 
 const FINANCIAL_DATA_TABLES = Object.freeze([
@@ -506,8 +520,13 @@ async function getShopCurrency(env, kode) {
   try {
     const negRow = await d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', ['negara_' + cleanKode]);
     if (negRow && negRow.value) {
-      const parsedNeg = JSON.parse(String(negRow.value));
-      const negNorm = normalizeNegaraKode(parsedNeg && (parsedNeg.negara || parsedNeg.kode || parsedNeg));
+      const rawNeg = String(negRow.value).trim();
+      let negVal = rawNeg;
+      try {
+        const parsedNeg = JSON.parse(rawNeg);
+        negVal = (parsedNeg && typeof parsedNeg === 'object') ? (parsedNeg.negara || parsedNeg.kode || '') : parsedNeg;
+      } catch (_) {}
+      const negNorm = normalizeNegaraKode(negVal);
       if (negNorm && NEGARA_PRESETS[negNorm] && NEGARA_PRESETS[negNorm].currency) {
         return NEGARA_PRESETS[negNorm].currency;
       }
@@ -522,10 +541,13 @@ async function getShopCurrency(env, kode) {
     const tzRow = await d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', ['tz_' + cleanKode]);
     if (tzRow && tzRow.value) {
       const parsed = JSON.parse(String(tzRow.value));
-      if (parsed && parsed.tz) return getCurrencyForTimezone(parsed.tz);
+      if (parsed && parsed.tz) {
+        const tzCur = getCurrencyForTimezone(parsed.tz);
+        if (tzCur) return tzCur;
+      }
     }
   } catch (_) {}
-  return DEFAULT_SHOP_CURRENCY;
+  return '';
 }
 
 async function getShopTimezone(env, kode) {
@@ -592,16 +614,21 @@ function buildTzAndCurrencyResult(tzRow, muRow) {
   if (!currencyObj) {
     if (hasValidTzSetting) {
       const code = getCurrencyForTimezone(tz);
-      currencyObj = {
-        code,
-        simbol: formatCurrencyLabel(code),
-        sen: code === 'IDR' ? '0' : '2',
-      };
+      if (code) {
+        currencyObj = {
+          code,
+          simbol: formatCurrencyLabel(code),
+          sen: code === 'IDR' ? '0' : '2',
+        };
+      } else {
+        currencyObj = { code: '', simbol: '', sen: '0' };
+        currencyFallback = true;
+      }
     } else {
       currencyObj = {
-        code: DEFAULT_SHOP_CURRENCY,
-        simbol: formatCurrencyLabel(DEFAULT_SHOP_CURRENCY),
-        sen: '2',
+        code: '',
+        simbol: '',
+        sen: '0',
       };
       currencyFallback = true;
     }
@@ -646,16 +673,16 @@ async function upsertSettingJson(env, key, obj, now = new Date().toISOString()) 
 async function getShopNegara(env, kode) {
   const cleanKode = String(kode || '').trim().toUpperCase();
   if (!cleanKode || !env?.DB) {
-    const preset = NEGARA_PRESETS.MY;
     return {
       kedai: cleanKode,
-      negara: preset.kode,
-      nama_negara: preset.nama,
-      kode_hp: preset.kode_hp,
-      kode_hp_label: preset.kode_hp_label,
-      preset,
-      inferred: true,
-      inferred_from: 'default',
+      negara: '',
+      nama_negara: '',
+      kode_hp: '',
+      kode_hp_label: '',
+      preset: null,
+      inferred: false,
+      inferred_from: 'missing',
+      code: 'NEGARA_REQUIRED',
     };
   }
   try {
@@ -679,8 +706,13 @@ async function getShopNegara(env, kode) {
   try {
     const row = await d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', ['negara_' + cleanKode]);
     if (row && row.value) {
-      const parsed = JSON.parse(String(row.value));
-      const norm = normalizeNegaraKode(parsed && (parsed.negara || parsed.kode || parsed));
+      const rawNeg = String(row.value).trim();
+      let negVal = rawNeg;
+      try {
+        const parsed = JSON.parse(rawNeg);
+        negVal = (parsed && typeof parsed === 'object') ? (parsed.negara || parsed.kode || '') : parsed;
+      } catch (_) {}
+      const norm = normalizeNegaraKode(negVal);
       if (norm && NEGARA_PRESETS[norm]) {
         const preset = NEGARA_PRESETS[norm];
         return {
@@ -743,23 +775,23 @@ async function getShopNegara(env, kode) {
     }
   } catch (_) {}
 
-  const fallback = NEGARA_PRESETS[DEFAULT_SHOP_NEGARA] || NEGARA_PRESETS.MY;
   return {
     kedai: cleanKode,
-    negara: fallback.kode,
-    nama_negara: fallback.nama,
-    kode_hp: fallback.kode_hp,
-    kode_hp_label: fallback.kode_hp_label,
-    preset: fallback,
-    inferred: true,
-    inferred_from: 'default',
+    negara: '',
+    nama_negara: '',
+    kode_hp: '',
+    kode_hp_label: '',
+    preset: null,
+    inferred: false,
+    inferred_from: 'missing',
+    code: 'NEGARA_REQUIRED',
   };
 }
 
 async function loadCoreShopSettings(env, kode) {
   const cleanKode = String(kode || '').trim().toUpperCase();
   const negaraInfo = await getShopNegara(env, cleanKode);
-  const preset = negaraInfo.preset || NEGARA_PRESETS[DEFAULT_SHOP_NEGARA] || NEGARA_PRESETS.MY;
+  const preset = negaraInfo.preset || null;
   let tzRow = null;
   let muRow = null;
   let pajakRow = null;
@@ -772,7 +804,7 @@ async function loadCoreShopSettings(env, kode) {
   }
   const tzCur = buildTzAndCurrencyResult(tzRow, muRow);
   let pajakObj = {
-    mode: preset.pajak_mode,
+    mode: preset ? preset.pajak_mode : '',
     pajakPersen: 0,
     servicePersen: 0,
     termasukPajak: false,
@@ -784,7 +816,7 @@ async function loadCoreShopSettings(env, kode) {
       const parsedPajak = JSON.parse(String(pajakRow.value));
       if (parsedPajak && typeof parsedPajak === 'object') {
         pajakObj = {
-          mode: parsedPajak.mode || preset.pajak_mode,
+          mode: parsedPajak.mode || (preset ? preset.pajak_mode : ''),
           pajakPersen: Math.max(0, Math.min(100, Number(parsedPajak.pajakPersen) || 0)),
           servicePersen: Math.max(0, Math.min(100, Number(parsedPajak.servicePersen) || 0)),
           termasukPajak: !!parsedPajak.termasukPajak,
@@ -797,9 +829,10 @@ async function loadCoreShopSettings(env, kode) {
   return {
     negara: {
       negara: negaraInfo.negara,
-      kode_hp: negaraInfo.kode_hp || preset.kode_hp || '',
+      kode_hp: negaraInfo.kode_hp || (preset ? preset.kode_hp : '') || '',
       inferred: !!negaraInfo.inferred,
       inferred_from: negaraInfo.inferred_from || '',
+      ...(negaraInfo.code ? { code: negaraInfo.code } : {}),
     },
     mata_uang: {
       simbol: tzCur.simbol,
@@ -1061,9 +1094,18 @@ async function setShopBahasa(env, kode, bahasa) {
   return safe;
 }
 
-async function seedDemoShopIfEmpty(db, hashPin) {
+async function seedDemoShopIfEmpty(db, hashPin, negaraRaw = '') {
   const existing = await db.prepare('SELECT id FROM licenses LIMIT 1').first();
   if (existing) return;
+
+  const normNeg = normalizeNegaraKode(negaraRaw);
+  const demoPreset = normNeg ? getNegaraPreset(normNeg) : null;
+  if (!demoPreset) {
+    const err = new Error('Negara warung contoh wajib dipilih (Indonesia atau Malaysia).');
+    err.code = 'NEGARA_REQUIRED';
+    err.status = 400;
+    throw err;
+  }
 
   const now = new Date().toISOString();
   const expDate = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
@@ -1095,8 +1137,8 @@ async function seedDemoShopIfEmpty(db, hashPin) {
       999999,
       999999,
       1,
-      'MY',
-      'MYR',
+      demoPreset.kode,
+      demoPreset.currency,
       now,
       now
     )
@@ -1161,7 +1203,7 @@ async function seedDemoShopIfEmpty(db, hashPin) {
     .bind('pg_demo_1', kode, 'Restoran Demo KasirMudah', 'Buka', '', '', 1, '08:00 - 22:00', '', '', '', '', now, now)
     .run();
 
-  const demoSettingsStmts = buildNewShopSettingsInsertStmts({ DB: db }, kode, DEFAULT_SHOP_NEGARA, {}, now);
+  const demoSettingsStmts = buildNewShopSettingsInsertStmts({ DB: db }, kode, demoPreset.kode, {}, now);
   if (demoSettingsStmts.length) {
     await db.batch(demoSettingsStmts);
   }

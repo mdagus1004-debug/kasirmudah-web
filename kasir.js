@@ -60,7 +60,7 @@ function formatUangStruk(n, currencyCode){
   return ((isNeg && val !== 0) ? '-' : '') + simbol + sep + fmt;
 }
 function TT(k, fallback){ try{ if(typeof T === 'function'){ var v = T(k); if(v !== k) return v; } }catch(e){} return fallback || k; }
-function tzWarung(){ return typeof window.getTimezoneWarung === 'function' ? window.getTimezoneWarung(KODE) : 'Asia/Kuala_Lumpur'; }
+function tzWarung(){ return typeof window.getTimezoneWarung === 'function' ? window.getTimezoneWarung(KODE) : 'UTC'; }
 let KODE = window.getKodeWarung ? window.getKodeWarung() : '';
 const _p = new URLSearchParams(location.search);
 const QR_LOCK = _p.get('lock') === '1';

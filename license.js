@@ -199,8 +199,9 @@
     if(!s) return 'RM 29';
     if(s === 'TRIAL') return 'TRIAL';
     if(s.indexOf('99') !== -1 || s.indexOf('VIP') !== -1 || s.indexOf('UNLIMITED') !== -1 || s.indexOf('ENTERPRISE') !== -1) return 'RM 99';
-    if(s.indexOf('59') !== -1 || s.indexOf('STANDARD') !== -1 || s.indexOf('STANDAR') !== -1) return 'RM 59';
+    if(s.indexOf('59') !== -1 || s.indexOf('BUSINESS') !== -1 || s.indexOf('STANDARD') !== -1 || s.indexOf('STANDAR') !== -1) return 'RM 59';
     if(s.indexOf('PRO') !== -1) return 'RM 99';
+    if(s.indexOf('STARTER') !== -1) return 'RM 29';
     return 'RM 29';
   };
 

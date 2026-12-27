@@ -1715,12 +1715,13 @@ function ambilId(row){ return row.rowId || row.$id || row.id || ''; }
 function fmtWaktu(iso){ return iso ? String(iso).slice(0, 19).replace('T', ' ') : '-'; }
 function fmtAngkaAdmin(n, mataUang){
   var val = Number(n) || 0;
-  var cur = String(mataUang || 'MYR').trim().toUpperCase();
-  var loc = (cur === 'IDR' || cur === 'RP') ? 'id-ID' : 'en-MY';
+  var cur = String(mataUang || '').trim().toUpperCase();
+  var loc = (cur === 'IDR' || cur === 'RP') ? 'id-ID' : ((cur === 'MYR' || cur === 'RM') ? 'en-MY' : undefined);
   return val.toLocaleString(loc, { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 }
 function fmtHargaAdmin(harga, mataUang){ // PERBAIKAN 4G: format harga admin lewat formatUang pusat
-  var cur = String(mataUang || 'MYR').trim().toUpperCase();
+  var cur = String(mataUang || '').trim().toUpperCase();
+  if(cur !== 'IDR' && cur !== 'RP' && cur !== 'MYR' && cur !== 'RM') return '-';
   var val = Number(harga) || 0;
   if(typeof window !== 'undefined' && typeof window.formatUang === 'function'){
     return window.formatUang(val, cur, { admin: true });
@@ -1734,7 +1735,8 @@ function hargaTampilAdmin(hargaPaket, hargaTampilanField, mataUang){
   if(hargaTampilanField !== undefined && hargaTampilanField !== null && hargaTampilanField !== '' && !isNaN(Number(hargaTampilanField))){
     return Number(hargaTampilanField);
   }
-  var cur = String(mataUang || 'MYR').trim().toUpperCase();
+  var cur = String(mataUang || '').trim().toUpperCase();
+  if(cur !== 'IDR' && cur !== 'RP' && cur !== 'MYR' && cur !== 'RM') return 0;
   var rm = Number(hargaPaket) || 0;
   return (cur === 'IDR' || cur === 'RP') ? Math.round(rm * KURS_RM_RP) : rm;
 }
@@ -2607,7 +2609,7 @@ function renderDetailToko(data){
 
   var riwayatBayarHtml = bayaran.length
     ? bayaran.map(function(p){
-        var pCur = p.mata_uang || 'MYR'; // PERBAIKAN IDR: mata uang riwayat bayar
+        var pCur = p.mata_uang || ''; // mata uang riwayat bayar (tanpa fallback MYR)
         var pHarga = hargaTampilAdmin(p.harga_paket, p.harga_paket_tampilan, pCur); // PERBAIKAN 4F4: satu rumus KURS_RM_RP
         return '<div class="item" style="margin-top:6px;padding:8px">' +
           '<div class="row" style="justify-content:space-between;flex-wrap:wrap"><div><b class="mono">' + esc(p.nomor_pesanan || '-') + '</b>' + (p.is_cabang ? ' <span class="badge waitpay">CABANG</span>' : '') + ' &bull; ' + esc(formatPaketDisplayAdmin(p.paket || p.jenis_addon || '-', Boolean(p.is_cabang))) + '</div>' + badgeStatusPay(p.status) + '</div>' +
@@ -2768,7 +2770,7 @@ async function unduhLaporanBulanan(){
         it.no_wa || '-',
         it.tipe || '-',
         formatPaketDisplayAdmin(it.paket || '-', Boolean(it.is_cabang)),
-        it.mata_uang || 'MYR', // PERBAIKAN IDR: kolom mata uang per transaksi
+        it.mata_uang || '', // kolom mata uang per transaksi (tanpa fallback MYR)
         Number(it.jumlah_dibayar) || 0
       ].map(csvCell).join(','));
     });
@@ -2979,7 +2981,7 @@ async function loadAiReviewColumns(){
       } else {
         elBelum.innerHTML = belumRows.map(function(x){
           var id = ambilId(x);
-          var mataUang = x.mata_uang || 'MYR';
+          var mataUang = x.mata_uang || '';
           var hargaValid = hargaTampilAdmin(Number(x.harga_paket) || 0, x.harga_paket_tampilan, mataUang);
           var nomAi = x.ai_resit && typeof x.ai_resit.nominal === 'number' ? x.ai_resit.nominal : (Number(x.jumlah_dibayar) || hargaValid);
           var rujukan = x.nomor_rujukan || (x.ai_resit && x.ai_resit.nomor_rujukan) || '-';
@@ -3013,7 +3015,7 @@ async function loadAiReviewColumns(){
     } else {
       elLulus.innerHTML = lulusRows.map(function(x){
         var id = ambilId(x);
-        var mataUang = x.mata_uang || 'MYR';
+        var mataUang = x.mata_uang || '';
         var hargaPaket = Number(x.harga_paket) || 0;
         var hargaValid = hargaTampilAdmin(hargaPaket, x.harga_paket_tampilan, mataUang);
         var nomAi = x.ai_resit && typeof x.ai_resit.nominal === 'number' ? x.ai_resit.nominal : (Number(x.jumlah_dibayar) || hargaValid);
@@ -3051,12 +3053,12 @@ async function loadAiReviewColumns(){
       elPerlu.innerHTML = perluRows.map(function(x){
         var id = ambilId(x);
         var isAddon = x.type === 'addon';
-        var mataUang = x.mata_uang || 'MYR';
+        var mataUang = x.mata_uang || '';
         var hargaPaket = Number(x.harga_paket) || 0;
         var hargaValid = hargaTampilAdmin(hargaPaket, x.harga_paket_tampilan, mataUang);
         var nomAiRaw = x.ai_resit && typeof x.ai_resit.nominal === 'number' ? x.ai_resit.nominal : null;
-        var curAi = x.ai_resit && x.ai_resit.mata_uang ? x.ai_resit.mata_uang : (mataUang === 'IDR' ? 'Rp' : 'RM');
-        var nomAiTxt = nomAiRaw !== null ? fmtHargaAdmin(nomAiRaw, curAi === 'Rp' ? 'IDR' : 'MYR') : 'Tidak terbaca';
+        var curAi = x.ai_resit && x.ai_resit.mata_uang ? x.ai_resit.mata_uang : (mataUang === 'IDR' ? 'Rp' : (mataUang === 'MYR' ? 'RM' : ''));
+        var nomAiTxt = nomAiRaw !== null ? fmtHargaAdmin(nomAiRaw, curAi === 'Rp' ? 'IDR' : (curAi === 'RM' ? 'MYR' : '')) : 'Tidak terbaca';
         var rujukan = x.nomor_rujukan || (x.ai_resit && x.ai_resit.nomor_rujukan) || '-';
         var alasanAi = x.wajib_manual_alasan || x.ai_alasan || 'Menunggu pembacaan AI / verifikasi manual';
         var dupTxt = formatDupOrderAdmin(x);
@@ -3203,7 +3205,7 @@ async function loadList(){
     var tDef = x.tier_pilihan || tebakTierPaket(x.paket);
     var pDef = tebakPeriodePaket(x.paket, x.tambah_hari);
     var hargaPaket = Number(x.harga_paket) || 0;
-    var mataUang = x.mata_uang || 'MYR'; // PERBAIKAN IDR: ambil mata uang transaksi
+    var mataUang = x.mata_uang || ''; // ambil mata uang transaksi (tanpa fallback MYR)
     var hargaValid = hargaTampilAdmin(hargaPaket, x.harga_paket_tampilan, mataUang); // PERBAIKAN 4F4: satu rumus KURS_RM_RP
     var jumlahBayar = Number(x.jumlah_dibayar) || 0;
     var isVerify = x.status === 'Menunggu Verifikasi';
@@ -3345,7 +3347,7 @@ async function loadAddonRequests(){
   el.innerHTML = rows.map(function(x){
     var id = ambilId(x);
     var hargaPaket = Number(x.harga_paket) || 0;
-    var mataUang = x.mata_uang || 'MYR'; // PERBAIKAN IDR: ambil mata uang transaksi add-on
+    var mataUang = x.mata_uang || ''; // ambil mata uang transaksi add-on (tanpa fallback MYR)
     var hargaValid = hargaTampilAdmin(hargaPaket, x.harga_paket_tampilan, mataUang); // PERBAIKAN 4F4: satu rumus KURS_RM_RP
     var jumlahBayar = Number(x.jumlah_dibayar) || 0;
     var isVerify = x.status === 'Menunggu Verifikasi';
@@ -3669,8 +3671,8 @@ function renderPaymentLogs(){
     var alasanTxt = l.alasan || d.alasan || '';
     var detailParts = [];
     if(d.paket) detailParts.push(formatPaketDisplayAdmin(d.paket, Boolean(d.is_cabang)));
-    if(d.jumlah_dibayar) detailParts.push(fmtHargaAdmin(d.jumlah_dibayar, d.mata_uang || 'MYR'));
-    else if(d.harga_paket) detailParts.push(fmtHargaAdmin(hargaTampilAdmin(d.harga_paket, d.harga_paket_tampilan, d.mata_uang || 'MYR'), d.mata_uang || 'MYR'));
+    if(d.jumlah_dibayar) detailParts.push(fmtHargaAdmin(d.jumlah_dibayar, d.mata_uang || ''));
+    else if(d.harga_paket) detailParts.push(fmtHargaAdmin(hargaTampilAdmin(d.harga_paket, d.harga_paket_tampilan, d.mata_uang || ''), d.mata_uang || ''));
     if(l.dari || l.ke) detailParts.push((l.dari || '-') + ' → ' + (l.ke || '-'));
     var nominalTxt = detailParts.join(' · ') || '-';
     return '<tr>' +

@@ -106,17 +106,23 @@ function hexToBytes(hex) {
 }
 const KURS_RM_RP = 3000; // PERBAIKAN 4F4: satu sumber rumus harga admin RM -> Rp
 const IDR_MULTIPLIER = KURS_RM_RP; // PERBAIKAN IDR: alias patokan kurs tetap 1 RM = Rp 3000
-const IDR_TIMEZONES = new Set(['Asia/Jakarta', 'Asia/Pontianak', 'Asia/Makassar', 'Asia/Jayapura']); // PERBAIKAN IDR: zona waktu Indonesia (WIB/WITA/WIT) pakai IDR
-function getCurrencyForTimezone(tz) { // PERBAIKAN IDR: tentukan mata uang dari timezone toko
-  const clean = normalizeTimezone(tz); // PERBAIKAN IDR: normalisasi timezone
-  return IDR_TIMEZONES.has(clean) ? 'IDR' : 'MYR'; // PERBAIKAN IDR: WIB/WITA/WIT -> IDR, selain itu MYR
-} // PERBAIKAN IDR: akhir getCurrencyForTimezone
-function convertPriceToIdr(hargaRm) { // PERBAIKAN IDR: konversi harga RM ke IDR
-  return Math.round(Number(hargaRm) * IDR_MULTIPLIER); // PERBAIKAN IDR: bulatkan hasil kali 3000
-} // PERBAIKAN IDR: akhir convertPriceToIdr
-function formatCurrencyLabel(currency) { // PERBAIKAN IDR: label tampilan mata uang
-  return String(currency || '').toUpperCase() === 'IDR' ? 'Rp' : 'RM'; // PERBAIKAN IDR: Rp untuk IDR, RM untuk MYR
-} // PERBAIKAN IDR: akhir formatCurrencyLabel
+const IDR_TIMEZONES = new Set(['Asia/Jakarta', 'Asia/Pontianak', 'Asia/Makassar', 'Asia/Jayapura']); // Zona waktu Indonesia (WIB/WITA/WIT)
+const MYR_TIMEZONES = new Set(['Asia/Kuala_Lumpur', 'Asia/Kuching']); // Zona waktu Malaysia
+function getCurrencyForTimezone(tz) {
+  const clean = normalizeTimezone(tz);
+  if (IDR_TIMEZONES.has(clean)) return 'IDR';
+  if (MYR_TIMEZONES.has(clean)) return 'MYR';
+  return '';
+}
+function convertPriceToIdr(hargaRm) {
+  return Math.round(Number(hargaRm) * IDR_MULTIPLIER);
+}
+function formatCurrencyLabel(currency) {
+  const c = String(currency || '').trim().toUpperCase();
+  if (c === 'IDR' || c === 'RP') return 'Rp';
+  if (c === 'MYR' || c === 'RM') return 'RM';
+  return '';
+}
 function computeDaysDiffYmd(targetYmd, baseYmd) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(targetYmd || '').trim()) || !/^\d{4}-\d{2}-\d{2}$/.test(String(baseYmd || '').trim())) {
     return null;
@@ -201,8 +207,8 @@ function parseOptionalHargaBeli(raw) {
   if (!Number.isFinite(n) || n < 0) return { ok: false, value: null };
   return { ok: true, value: roundQty(n) };
 }
-const DEFAULT_SHOP_NEGARA = 'MY';
-const DEFAULT_SHOP_TIMEZONE = 'Asia/Kuala_Lumpur';
+const DEFAULT_SHOP_NEGARA = '';
+const DEFAULT_SHOP_TIMEZONE = 'UTC';
 function normalizeTimezone(tz) {
   let t = String(tz || '').trim();
   if (t === 'Asia/Singapura') t = 'Asia/Singapore';
@@ -307,7 +313,7 @@ function parseJsonSafe(str, fallback) {
 function roundSen(n) {
   return Math.round((Number(n) || 0) * 100) / 100;
 }
-const DEFAULT_SHOP_CURRENCY = 'MYR';
+const DEFAULT_SHOP_CURRENCY = '';
 function normalizeCabangCurrencyGroup(rawSimbol, rawSen) {
   const s = String(rawSimbol || '').trim();
   const upper = s.toUpperCase();
@@ -331,7 +337,7 @@ function getNextMonthStartYmd(bulanYmd) {
 function groupCabangTotalsByCurrency(tokoSummaries) {
   const map = new Map();
   for (const t of tokoSummaries) {
-    const key = String(t.mata_uang || DEFAULT_SHOP_CURRENCY).toUpperCase();
+    const key = String(t.mata_uang || '').trim().toUpperCase() || 'UNKNOWN';
     if (!map.has(key)) {
       map.set(key, {
         mata_uang: key,

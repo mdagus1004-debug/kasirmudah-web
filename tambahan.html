@@ -56,7 +56,7 @@
     <button class="plan-btn" id="btnAddonLaporan" onclick="ajukan(event, 'laporan', 1, 'tmb_btn_laporan', 'RM 5 / bulan', 5, 15000)">
         <span data-i18n="tmb_btn_laporan">Laporan Lanjutan</span> <small><span class="harga-display" data-rm="5" data-idr="15000">-</span> / <span data-i18n="prp_per_bln_short">bln</span></small>
     </button>
-    <button class="plan-btn" id="btnAddonMyInvois" style="display:none" onclick="ajukan(event, 'myinvois', 1, 'tmb_btn_myinvois', 'RM 5 / bulan', 5)">
+    <button class="plan-btn" id="btnAddonMyInvois" style="display:none" onclick="ajukan(event, 'myinvois', 1, 'tmb_btn_myinvois', 'MyInvois', 5)">
         <span data-i18n="tmb_btn_myinvois">MyInvois (Malaysia)</span> <small><span class="harga-display" data-rm="5">-</span> / <span data-i18n="prp_per_bln_short">bln</span></small>
     </button>
     <button class="plan-btn" id="btnAddonEfaktur" style="display:none" onclick="ajukan(event, 'efaktur', 1, 'tmb_btn_efaktur', 'Rp 15.000 / bulan', 0, 15000)">
@@ -280,7 +280,7 @@ window.BAYAR_LISENSI_CONFIG = {
   }
 };
 
-var TIER_AKTIF = 'RM 29';
+var TIER_AKTIF = '';
 var PERIODE_AKTIF = 'bulanan';
 var KATALOG_AKTIF_LOKAL = false;
 var GROW_AKTIF_LOKAL = false;
@@ -825,7 +825,12 @@ function _labelTierTanpaBocoran(tier){
   if(typeof window.formatTierLabelAdmin === 'function' && CURRENCY){
     return window.formatTierLabelAdmin(t, CURRENCY);
   }
-  if(CURRENCY === 'MYR') return t || 'RM 29';
+  if(CURRENCY === 'MYR'){
+    if(t === 'RM 29' || t === 'STARTER') return 'Starter (' + formatHargaDisplay(29, 'MYR') + ')';
+    if(t === 'RM 59' || t === 'BUSINESS') return 'Business (' + formatHargaDisplay(59, 'MYR') + ')';
+    if(t === 'RM 99' || t === 'PRO') return 'Pro (' + formatHargaDisplay(99, 'MYR') + ')';
+    return t || '-';
+  }
   if(CURRENCY === 'IDR'){
     if(t === 'RM 29') return 'Starter (' + formatHargaDisplay(29, 'IDR') + ')';
     if(t === 'RM 59') return 'Business (' + formatHargaDisplay(59, 'IDR') + ')';
@@ -1051,8 +1056,8 @@ async function ajukan(event, jenisDb, jumlah, labelKey, hargaLabel, hargaRmArg, 
     }
   }
   if(jenisNorm === 'myinvois'){
-    if(NEGARA_LISENSI && NEGARA_LISENSI !== 'MY'){
-      setMsg(TT('tmb_myinvois_hanya_my', 'Add-on MyInvois hanya tersedia untuk warung Malaysia (MY).'), true);
+    if(NEGARA_LISENSI !== 'MY'){
+      setMsg(NEGARA_LISENSI ? TT('tmb_myinvois_hanya_my', 'Add-on MyInvois hanya tersedia untuk warung Malaysia (MY).') : 'Negara warung wajib dipilih terlebih dahulu (Indonesia atau Malaysia).', true);
       return;
     }
     if(TIER_AKTIF !== 'RM 29'){
@@ -1065,8 +1070,8 @@ async function ajukan(event, jenisDb, jumlah, labelKey, hargaLabel, hargaRmArg, 
     }
   }
   if(jenisNorm === 'efaktur'){
-    if(NEGARA_LISENSI && NEGARA_LISENSI !== 'ID'){
-      setMsg(TT('tmb_efaktur_hanya_id', 'Add-on e-Faktur hanya tersedia untuk warung Indonesia (ID).'), true);
+    if(NEGARA_LISENSI !== 'ID'){
+      setMsg(NEGARA_LISENSI ? TT('tmb_efaktur_hanya_id', 'Add-on e-Faktur hanya tersedia untuk warung Indonesia (ID).') : 'Negara warung wajib dipilih terlebih dahulu (Indonesia atau Malaysia).', true);
       return;
     }
     if(TIER_AKTIF !== 'RM 29'){

@@ -77,7 +77,10 @@ function normalizeExplicitCurrency(raw) {
 }
 
 function currencyFromNegaraKode(negaraRaw) {
-  return String(negaraRaw || '').trim().toUpperCase() === 'ID' ? 'IDR' : 'MYR';
+  const s = String(negaraRaw || '').trim().toUpperCase();
+  if (s === 'ID') return 'IDR';
+  if (s === 'MY') return 'MYR';
+  return '';
 }
 
 async function resolveOrderCurrency(env, meta, kode = '') {
@@ -90,7 +93,7 @@ async function resolveOrderCurrency(env, meta, kode = '') {
       if (negInfo && negInfo.negara) return currencyFromNegaraKode(negInfo.negara);
     } catch (_) {}
   }
-  return 'MYR';
+  return '';
 }
 
 function getOrderExpectedAmount(meta, type = 'perpanjang', jenisAddon = '', negaraOpt = '') {
@@ -2374,4 +2377,6 @@ export {
   checkAndSendWajibManualReminders,
   maybeCheckWajibManualReminders,
   expireOverdueAddons,
+  currencyFromNegaraKode,
+  resolveOrderCurrency,
 };

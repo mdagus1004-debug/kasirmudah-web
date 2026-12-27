@@ -184,9 +184,9 @@ function setVal(id, v){
   return el;
 }
 function todayYmdTzFallback(){
-  let tz = typeof tzWarung === 'function' ? tzWarung() : 'Asia/Kuala_Lumpur';
-  try{ return new Date().toLocaleDateString('en-CA', { timeZone: tz }); }
-  catch(_){ return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kuala_Lumpur' }); }
+  let tz = typeof tzWarung === 'function' ? tzWarung() : 'UTC';
+  try{ return new Date().toLocaleDateString('en-CA', { timeZone: tz || 'UTC' }); }
+  catch(_){ return new Date().toISOString().slice(0, 10); }
 }
 function FM(n){
 try{ if(typeof window !== 'undefined' && typeof window.formatUang === 'function') return window.formatUang(n); }catch(e){}
@@ -296,8 +296,8 @@ let j = String(jenis || '').trim().toLowerCase();
 if(j === 'backup' || j === 'offline') return true;
 let lis = (typeof LISENSI !== 'undefined' && LISENSI && typeof LISENSI === 'object') ? LISENSI : null;
 let neg = String((lis && lis.negara) || (window.negaraWarungAktif ? window.negaraWarungAktif(KODE) : '') || '').trim().toUpperCase();
-if(j === 'myinvois' && neg && neg !== 'MY') return false;
-if(j === 'efaktur' && neg && neg !== 'ID') return false;
+if(j === 'myinvois' && neg !== 'MY') return false;
+if(j === 'efaktur' && neg !== 'ID') return false;
 if(tier === 'RM 99' || tier === 'TRIAL') return true;
 if(tier === 'RM 59' && (j === 'laporan' || j === 'myinvois' || j === 'efaktur')) return true;
 if(!lis) return false;
@@ -307,7 +307,7 @@ function isLaporanAktifBos(){ return isAddonFeatureAktifBos('laporan'); }
 function isMyInvoisAktifBos(){ return isAddonFeatureAktifBos('myinvois'); }
 function isEfakturAktifBos(){ return isAddonFeatureAktifBos('efaktur'); }
 function pesanTerkunciLaporanBos(){
-let msg = 'Fitur Laporan Lanjutan terkunci. Aktifkan add-on Laporan Lanjutan (RM 5 / Rp15.000 per bulan) di Tambah Fitur atau naik ke paket Pro.';
+let msg = 'Fitur Laporan Lanjutan terkunci. Aktifkan add-on Laporan Lanjutan di Tambah Fitur atau naik ke paket Business/Pro.';
 if(typeof tampilFeedbackBos === 'function') tampilFeedbackBos('error', msg);
 let info = document.getElementById('salinInfo');
 if(info) info.innerText = msg;
@@ -354,11 +354,11 @@ return { ok: false, msg: 'Paket ' + _lblProCore + ' sudah termasuk semua fitur.'
 }
 return { ok: true };
 }
-if(j === 'myinvois' && neg && neg !== 'MY'){
-return { ok: false, msg: 'Add-on MyInvois hanya tersedia untuk toko Malaysia (MY).' };
+if(j === 'myinvois' && neg !== 'MY'){
+return { ok: false, msg: neg ? 'Add-on MyInvois hanya tersedia untuk toko Malaysia (MY).' : 'Negara warung wajib dipilih terlebih dahulu (Indonesia atau Malaysia).' };
 }
-if(j === 'efaktur' && neg && neg !== 'ID'){
-return { ok: false, msg: 'Add-on e-Faktur hanya tersedia untuk toko Indonesia (ID).' };
+if(j === 'efaktur' && neg !== 'ID'){
+return { ok: false, msg: neg ? 'Add-on e-Faktur hanya tersedia untuk toko Indonesia (ID).' : 'Negara warung wajib dipilih terlebih dahulu (Indonesia atau Malaysia).' };
 }
 if(j === 'katalog' && tier !== 'RM 59'){
 let _h59Core = typeof window.formatHargaAdmin === 'function' ? window.formatHargaAdmin(59, KODE) : '';
@@ -395,7 +395,7 @@ if(!el) return;
 if(lapLocked){
 if(typeof el.setAttribute === 'function'){
 el.setAttribute('data-addon-locked', 'laporan');
-el.setAttribute('title', 'Memerlukan add-on Laporan Lanjutan (RM 5 / Rp15.000 per bulan) atau paket Pro.');
+el.setAttribute('title', 'Memerlukan add-on Laporan Lanjutan atau paket Business/Pro.');
 }
 if(el.style) el.style.opacity = '0.65';
 }else{
@@ -659,7 +659,7 @@ function bulatHargaPerNegara(v){
 }
 // Sengaja tanpa Math.max(0, ...) di bos: bos perlu membaca & menampilkan stok minus dari server (mis. menu_minus di semak pagi) untuk koreksi; cukup_porsi dijepit Math.max(0, ...) di pemanggilnya.
 function parseStok(v){ if(v === null || v === undefined || v === '') return 0; return Math.floor(toAngka(v)); }
-function tzWarung(){ return typeof window.getTimezoneWarung === 'function' ? window.getTimezoneWarung(KODE) : 'Asia/Kuala_Lumpur'; }
+function tzWarung(){ return typeof window.getTimezoneWarung === 'function' ? window.getTimezoneWarung(KODE) : 'UTC'; }
 function tzLabelShort(tz){
   if(tz === 'Asia/Kuala_Lumpur') return 'MYT';
   if(tz === 'Asia/Singapore' || tz === 'Asia/Singapura') return 'SGT';
@@ -3127,7 +3127,7 @@ function buatStrukBos(items, labelExtra){
   let uniqGrups = [...new Set(items.map(x => x.grup).filter(Boolean))];
   let uniqBayar = [...new Set(items.map(x => String((x && x.bayar) || '').trim()).filter(Boolean))];
   let bayarLbl = uniqBayar.length === 1 ? uniqBayar[0] : (first.bayar || 'Tunai');
-  let tz = typeof tzWarung === 'function' ? tzWarung() : 'Asia/Kuala_Lumpur';
+  let tz = typeof tzWarung === 'function' ? tzWarung() : 'UTC';
   let dt = new Date(first.updatedAt || first.created || Date.now());
   if(isNaN(dt.getTime())) dt = new Date();
   let tgl = dt.toLocaleString(typeof window.getLocaleTanggalBahasa === 'function' ? window.getLocaleTanggalBahasa() : 'ms-MY', { timeZone: tz });

@@ -218,7 +218,9 @@ async function startServer() {
   const worker = workerMod.default;
 
   const db = createD1Database(path.join(ROOT, 'schema.sql'));
-  await seedDemoShopIfEmpty(db, hashPin);
+  if (process.env.DEMO_NEGARA) {
+    await seedDemoShopIfEmpty(db, hashPin, process.env.DEMO_NEGARA);
+  }
 
   const env = {
     DB: db,
