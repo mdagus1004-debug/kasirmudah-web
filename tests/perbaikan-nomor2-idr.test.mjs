@@ -80,6 +80,7 @@ await check('1. Tabel HARGA_PAKET_IDR, CABANG_PRICES_IDR, dan ADDON_PRICES_IDR l
     efaktur: 15000,
     kiosk: 75000,
     layar_status: 45000,
+    customer_display: 30000,
   });
   assert.equal(Object.prototype.hasOwnProperty.call(ADDON_PRICES_IDR, 'myinvois'), false);
   assert.equal(Object.prototype.hasOwnProperty.call(ADDON_PRICES_IDR, 'backup'), false);

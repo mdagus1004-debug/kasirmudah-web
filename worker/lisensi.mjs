@@ -25,6 +25,7 @@ const ADDON_PRICES_RM = {
   // Add-on khusus Indonesia (efaktur) tidak masuk tabel RM.
   kiosk: 25,
   layar_status: 15,
+  customer_display: 10,
 };
 
 // Backup dan Offline termasuk semua paket, tanpa harga (tidak masuk tabel RM maupun IDR).
@@ -41,14 +42,15 @@ const ADDON_PRICES_IDR = {
   efaktur: 15000,
   kiosk: 75000,
   layar_status: 45000,
+  customer_display: 30000,
 };
 
 const INCLUDED_ALL_TIER_ADDONS = new Set(['backup', 'offline']);
 const QUOTA_ADDONS = new Set(['pelayan', 'kasir', 'dapur', 'meja', 'menu', 'kiosk']);
 const PRO_PAID_ONLY_ADDONS = new Set(['kiosk']);
-const PAID_ONLY_FEATURE_ADDONS = new Set(['layar_status']);
-const SETTINGS_FEATURE_ADDONS = new Set(['grow', 'laporan', 'myinvois', 'efaktur', 'layar_status']);
-const FEATURE_ADDONS = new Set(['katalog', 'grow', 'laporan', 'myinvois', 'efaktur', 'layar_status']);
+const PAID_ONLY_FEATURE_ADDONS = new Set(['layar_status', 'customer_display']);
+const SETTINGS_FEATURE_ADDONS = new Set(['grow', 'laporan', 'myinvois', 'efaktur', 'layar_status', 'customer_display']);
+const FEATURE_ADDONS = new Set(['katalog', 'grow', 'laporan', 'myinvois', 'efaktur', 'layar_status', 'customer_display']);
 const ADDON_PACK_SIZES = {
   pelayan: 1,
   kasir: 1,
@@ -132,13 +134,14 @@ function checkAddonEligibility(lis, jenisAddon, addonSettingsObj = {}, negaraOpt
     }
     return { ok: true, tier: currentTier, jenis };
   }
-  // Pengecualian khusus add-on Layar Status Pesanan: TIDAK gratis di RM 99; berbayar RM 15 / Rp 45.000 per bulan.
+  // Pengecualian khusus add-on fitur berbayar wajib (layar_status, customer_display): TIDAK gratis di RM 99.
   if (PAID_ONLY_FEATURE_ADDONS.has(jenis)) {
     const aSetPaid = (addonSettingsObj && typeof addonSettingsObj === 'object') ? addonSettingsObj : {};
     const expMapPaid = parseAddonExpiresMap(lis && lis.addon_expires_json);
     const todayPaid = formatYmdInTz(new Date(), tzOpt || DEFAULT_SHOP_TIMEZONE);
     if (Boolean(aSetPaid[jenis]) && expMapPaid[jenis] && expMapPaid[jenis] >= todayPaid) {
-      return { ok: false, status: 409, reason: 'already_active', error: 'Add-on Layar Status Pesanan sudah aktif untuk kedai ini.' };
+      const paidLabel = jenis === 'customer_display' ? 'Customer Display / Layar Pelanggan' : 'Layar Status Pesanan';
+      return { ok: false, status: 409, reason: 'already_active', error: 'Add-on ' + paidLabel + ' sudah aktif untuk kedai ini.' };
     }
     return { ok: true, tier: currentTier, jenis };
   }
@@ -376,6 +379,7 @@ function computeActiveAddons(lis, addonSettingsObj = {}, tz = DEFAULT_SHOP_TIMEZ
   const kioskKuotaAktif = getEffectiveKioskQuota(lis, tz);
   const kioskAktif = kioskKuotaAktif > 0;
   const layarStatusAktif = isFeatureAddonEnabled(lis, aSet, 'layar_status', tz, true, normNegara);
+  const customerDisplayAktif = isFeatureAddonEnabled(lis, aSet, 'customer_display', tz, true, normNegara);
   const fitur = {
     katalog: katalogAktif,
     laporan: laporanAktif,
@@ -386,6 +390,7 @@ function computeActiveAddons(lis, addonSettingsObj = {}, tz = DEFAULT_SHOP_TIMEZ
     efaktur: efakturAktif,
     kiosk: kioskAktif,
     layar_status: layarStatusAktif,
+    customer_display: customerDisplayAktif,
   };
   const kuota = {
     max_kasir: Number(lis && lis.max_kasir) || 0,
@@ -413,6 +418,7 @@ function computeActiveAddons(lis, addonSettingsObj = {}, tz = DEFAULT_SHOP_TIMEZ
   if (fitur.myinvois) labels.push('MyInvois');
   if (fitur.efaktur) labels.push('e-Faktur');
   if (fitur.layar_status) labels.push('Layar Status Pesanan');
+  if (fitur.customer_display) labels.push('Customer Display / Layar Pelanggan');
   if (kioskKuotaAktif > 0) labels.push('+' + kioskKuotaAktif + ' Kiosk');
   if (ekstra.kasir > 0) labels.push('+' + ekstra.kasir + ' Kasir');
   if (ekstra.pelayan > 0) labels.push('+' + ekstra.pelayan + ' Pelayan');
@@ -732,6 +738,61 @@ async function checkLayarStatusAccess(env, kode, opts = {}) {
   };
 }
 
+async function checkCustomerDisplayAccess(env, kode, opts = {}) {
+  const cleanKode = String(kode || '').trim().toUpperCase();
+  if (!cleanKode) {
+    return {
+      ok: false,
+      status: 403,
+      code: 'CUSTOMER_DISPLAY_ADDON_TIDAK_AKTIF',
+      error: 'Toko tidak ditemukan atau add-on Customer Display belum aktif.',
+    };
+  }
+  const lis = (opts && opts.lisensi) ? opts.lisensi : (env && env.DB ? await findLicenseByKode(env, cleanKode) : null);
+  const tz = (opts && opts.tz) ? opts.tz : (env && env.DB ? await getShopTimezone(env, cleanKode) : DEFAULT_SHOP_TIMEZONE);
+  if (!lis || !isLicenseActiveServer(lis, tz) || isLicenseSetupServer(lis)) {
+    return {
+      ok: false,
+      status: 403,
+      code: 'CUSTOMER_DISPLAY_ADDON_TIDAK_AKTIF',
+      error: 'Toko tidak ditemukan atau lisensi tidak aktif.',
+    };
+  }
+  const tier = normalizeTier(lis.tier, lis.kode_warung);
+  if (tier === 'TRIAL') {
+    return {
+      ok: true,
+      status: 200,
+      kode: cleanKode,
+      expiresAt: String(lis.sampai_tanggal || '').trim(),
+      lisensi: lis,
+      tz,
+    };
+  }
+  const addonSet = (opts && opts.addonSettingsObj && typeof opts.addonSettingsObj === 'object')
+    ? opts.addonSettingsObj
+    : (env && env.DB ? await loadShopAddonSettings(env, cleanKode) : {});
+  const today = formatYmdInTz(new Date(), tz || DEFAULT_SHOP_TIMEZONE);
+  const expMap = parseAddonExpiresMap(lis.addon_expires_json);
+  const expDate = expMap.customer_display || '';
+  if (!addonSet.customer_display || !expDate || expDate < today) {
+    return {
+      ok: false,
+      status: 403,
+      code: 'CUSTOMER_DISPLAY_ADDON_TIDAK_AKTIF',
+      error: 'Add-on Customer Display / Layar Pelanggan belum aktif atau sudah berakhir. Beli di Tambah Add-on.',
+    };
+  }
+  return {
+    ok: true,
+    status: 200,
+    kode: cleanKode,
+    expiresAt: expDate,
+    lisensi: lis,
+    tz,
+  };
+}
+
 function isLaporanEnabled(lis, addonSettingsObj = {}, tz = DEFAULT_SHOP_TIMEZONE) {
   return isFeatureAddonEnabled(lis, addonSettingsObj, 'laporan', tz);
 }
@@ -766,6 +827,7 @@ async function requireAddonFeature(env, kode, jenis, labelOpt = '', tz = DEFAULT
     efaktur: 'e-Faktur',
     grow: 'Grow',
     layar_status: 'Layar Status Pesanan',
+    customer_display: 'Customer Display / Layar Pelanggan',
   };
   const label = labelOpt || labelMap[j] || j;
   const buildErrMsg = (withDuration) => {
@@ -898,6 +960,7 @@ export {
   checkAddonEligibility,
   checkKioskAccess,
   checkLayarStatusAccess,
+  checkCustomerDisplayAccess,
   getPerpanjangPriceRm,
   getPerpanjangPriceIdr,
   getPerpanjangPriceForCurrency,

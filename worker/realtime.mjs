@@ -1,13 +1,14 @@
 // worker/realtime.mjs - Durable Object KedaiRoom and broadcast helper extracted from worker.mjs
 import { ALL_SHOP_ROLES, json } from './helpers.mjs';
 
-function broadcastToKedai(env, ctx, kode, type, data = {}, roles = ALL_SHOP_ROLES) {
+function broadcastToKedai(env, ctx, kode, type, data = {}, roles = ALL_SHOP_ROLES, opts = {}) {
   try {
     const cleanKode = String(kode || '').trim().toUpperCase();
     if (!cleanKode || !env || !env.KEDAI_ROOM) return;
     const targetRoles = (Array.isArray(roles) && roles.length ? roles : ALL_SHOP_ROLES)
       .map((r) => String(r || '').trim().toLowerCase())
       .filter(Boolean);
+    const channel = opts && opts.channel ? String(opts.channel).trim() : '';
     const task = (async () => {
       try {
         const roomId = env.KEDAI_ROOM.idFromName(cleanKode);
@@ -23,6 +24,7 @@ function broadcastToKedai(env, ctx, kode, type, data = {}, roles = ALL_SHOP_ROLE
             type: String(type || ''),
             data: data === undefined ? null : data,
             roles: targetRoles,
+            channel,
           }),
         });
       } catch (_) {}
@@ -138,8 +140,11 @@ export class KedaiRoom {
         const sockets = (this.state && typeof this.state.getWebSockets === 'function')
           ? this.state.getWebSockets()
           : [];
+        const targetChannel = String(body?.channel || '').trim();
         const layarSafeEvents = new Set(['status_antrian_updated', 'status_antrian_removed']);
+        const cdSafeEvents = new Set(['customer_display_updated', 'customer_display_cleared']);
         const isLayarSafeEvent = layarSafeEvents.has(type);
+        const isCdSafeEvent = cdSafeEvents.has(type);
         let sent = 0;
         for (const ws of sockets) {
           const ident = this._readWsIdentity(ws);
@@ -147,6 +152,9 @@ export class KedaiRoom {
           if (!allowedSet.has(ident.role)) continue;
           if (ident.role === 'layar' && !isLayarSafeEvent) continue;
           if (ident.role !== 'layar' && isLayarSafeEvent) continue;
+          if (ident.role === 'customer_display' && !isCdSafeEvent) continue;
+          if (ident.role !== 'customer_display' && isCdSafeEvent) continue;
+          if (ident.role === 'customer_display' && targetChannel && ident.nama && ident.nama !== targetChannel) continue;
           try {
             ws.send(payloadStr);
             sent++;

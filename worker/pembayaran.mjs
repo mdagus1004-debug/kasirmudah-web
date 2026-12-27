@@ -985,7 +985,7 @@ async function approveAddonOrder(env, { rowId, oleh = 'Admin', metaPatch = null 
     return { ok: false, status: 400, error: 'Jumlah yang dibayar (' + labelUang + ' ' + jumlahDibayar.toLocaleString(locUang) + ') tidak sama dengan harga paket (' + labelUang + ' ' + hargaValidasi.toLocaleString(locUang) + ').' };
   }
 
-  const featureOnlyAddons = ['katalog', 'laporan', 'backup', 'offline', 'grow', 'myinvois', 'efaktur', 'layar_status'];
+  const featureOnlyAddons = ['katalog', 'laporan', 'backup', 'offline', 'grow', 'myinvois', 'efaktur', 'layar_status', 'customer_display'];
   const isQuotaAddon = QUOTA_ADDONS.has(jenis);
   let delta = isQuotaAddon ? getAddonPackDelta(jenis) : 0;
   if (jenis === 'kiosk') {

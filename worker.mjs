@@ -6,6 +6,7 @@ import { broadcastToKedai } from './worker/realtime.mjs';
 export { KedaiRoom } from './worker/realtime.mjs';
 import { ADDON_PRICES_RM, INCLUDED_ALL_TIER_ADDONS, QUOTA_ADDONS, MAX_KIOSK_QUOTA, parseAddonExpiresMap, getAddonPackDelta, getAddonPriceIdr, getAddonPriceForCurrency, formatHargaAddonLabel, getPerpanjangHari, getEffectiveKioskQuota, checkAddonEligibility, checkKioskAccess, checkLayarStatusAccess, checkQuotaLimit, getPerpanjangPriceRm, getPerpanjangPriceForCurrency, isCabangLicense, getCabangPriceRm, getCabangPriceForCurrency, getReminderLevel, computeAddonExpiryReminders, computeActiveAddons, normalizeTier, normalizePeriode, inferTierFromPaket, getQuotaForTier, sanitizeLicense, isKatalogEnabled, isLicenseActiveServer, isLicenseSetupServer, canSetupLicenseServer, isLicenseExpiredOnlyServer, findLicenseByKode, findLicenseByEmail, findLicensesByEmail, getOwnedCabangLicenses, requireAddonFeature } from './worker/lisensi.mjs';
 import { LAYAR_ROLE, LAYAR_TICKET_PREFIX, issueLayarSubscribeTicket, getLayarSnapshot, broadcastLayarQueueUpdate } from './worker/layar.mjs';
+import { CD_ROLE, CD_WS_TICKET_PREFIX, verifyCdDeviceToken, startCustomerDisplayPair, redeemCustomerDisplayPair, issueCustomerDisplayWsTicketFromDevice, getCustomerDisplaySnapshot, pushCustomerDisplayState, unpairCustomerDisplay } from './worker/customer-display.mjs';
 import { PIN_LOGIN_MAX_ATTEMPTS, checkLoginRateLimit, recordLoginFailure, safeEqual, hashPin, verifyPinHash, sanitizeStaf, parseCookies, getClientIp, getShopTokenFromRequest, revokeShopSockets, createShopSession, deleteMatchingShopSessions, verifyShopSession, verifyAdminRequest, handleAdminLogin, generateSixDigitOtp, verifyOtpOwnerSession, getActorFromAuth, verifyShopOrKatalog } from './worker/auth.mjs';
 import { getOtpFromEmail, isResendConfigured, answerTelegramCallback, editTelegramMessageText, handleUnhandledErrorSafe, sendBackupAlertEmail, sendBackupAlertTelegram } from './worker/alert.mjs';
 import { PUBLIC_KATALOG_SETTINGS, maskMenuForRole, broadcastMaskedMenuEvent, broadcastMenuUpdates, applyMenuPatchForBos, getShopMenuVersion, bumpShopMenuVersion } from './worker/menu.mjs';
@@ -748,6 +749,24 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
       return new Response(getFriendlyErrorMessage('service_unavailable', reqLang), { status: 500 });
     }
     if (!path.startsWith('/api/')) {
+      if ((method === 'GET' || method === 'HEAD') && (path === '/customer-display' || path === '/customer-display.html')) {
+        if (!env.ASSETS) {
+          try { console.error('[KasirMudah]', path, 'Assets belum di-bind'); } catch (_) {}
+          return new Response(getFriendlyErrorMessage('service_unavailable', reqLang), { status: 500 });
+        }
+        const cdAssetReq = new Request(new URL('/customer-display.html', url.origin), { method, headers: request.headers });
+        let cdAssetRes = await env.ASSETS.fetch(cdAssetReq);
+        if (cdAssetRes.status >= 300 && cdAssetRes.status < 400) {
+          const loc = cdAssetRes.headers.get('location');
+          if (loc) {
+            const redirectUrl = new URL(loc, url.origin);
+            if (redirectUrl.origin === url.origin) {
+              cdAssetRes = await env.ASSETS.fetch(new Request(redirectUrl, { method, headers: request.headers }));
+            }
+          }
+        }
+        return cdAssetRes;
+      }
       if ((method === 'GET' || method === 'HEAD') && (path === '/' || path === '/index.html')) {
         const host = url.hostname.toLowerCase();
         const targetAsset = (host === 'kasirmudah.app' || host === 'www.kasirmudah.app')
@@ -830,6 +849,99 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
       });
     }
 
+    // CUSTOMER DISPLAY / LAYAR PELANGGAN (pairing 1x QR / kode 6 digit, baca-saja, hanya kerja saat bayar)
+    if (path === '/api/customer-display-pair-start' && method === 'POST') {
+      let body = {}; try { body = await request.json(); } catch (_) {}
+      const bodyKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
+      const auth = await verifyShopSession(request, env, bodyKode, ['bos', 'kasir']);
+      if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+      const resPair = await startCustomerDisplayPair(env, auth.kode, body?.channel || '1');
+      if (!resPair.ok) {
+        return json({ ok: false, code: resPair.code || 'CUSTOMER_DISPLAY_ADDON_TIDAK_AKTIF', error: resPair.error }, resPair.status || 403);
+      }
+      return json({
+        ok: true,
+        kode: resPair.kode,
+        channel: resPair.channel,
+        pair_code: resPair.pair_code,
+        pair_token: resPair.pair_token,
+        pair_path: resPair.pair_path,
+        expires_in: resPair.expires_in,
+      });
+    }
+
+    if (path === '/api/customer-display-pair-redeem' && method === 'POST') {
+      let body = {}; try { body = await request.json(); } catch (_) {}
+      const resRedeem = await redeemCustomerDisplayPair(
+        env,
+        { pair_code: body?.pair_code || body?.code || '', pair_token: body?.pair_token || body?.token || '' },
+        getClientIp(request)
+      );
+      if (!resRedeem.ok) {
+        return json({ ok: false, code: resRedeem.code || 'CD_PAIR_INVALID', error: resRedeem.error }, resRedeem.status || 401);
+      }
+      return json({
+        ok: true,
+        device_token: resRedeem.device_token,
+        ws_ticket: resRedeem.ws_ticket,
+        role: resRedeem.role,
+        kode: resRedeem.kode,
+        channel: resRedeem.channel,
+        nama_warung: resRedeem.nama_warung,
+        mata_uang: resRedeem.mata_uang,
+        simbol: resRedeem.simbol,
+        sen: resRedeem.sen,
+      });
+    }
+
+    if (path === '/api/customer-display-ticket' && method === 'POST') {
+      const authHeader = String(request.headers.get('authorization') || '');
+      const deviceToken = authHeader.toLowerCase().startsWith('bearer ') ? authHeader.slice(7).trim() : '';
+      const resTicket = await issueCustomerDisplayWsTicketFromDevice(env, deviceToken);
+      if (!resTicket.ok) {
+        return json({ ok: false, code: resTicket.code || 'CD_DEVICE_INVALID', error: resTicket.error }, resTicket.status || 401);
+      }
+      return json({
+        ok: true,
+        ws_ticket: resTicket.ws_ticket,
+        role: resTicket.role,
+        kode: resTicket.kode,
+        channel: resTicket.channel,
+      });
+    }
+
+    if (path === '/api/customer-display-snapshot' && method === 'GET') {
+      const authHeader = String(request.headers.get('authorization') || '');
+      const deviceToken = authHeader.toLowerCase().startsWith('bearer ') ? authHeader.slice(7).trim() : '';
+      const snap = await getCustomerDisplaySnapshot(env, deviceToken);
+      if (!snap.ok) {
+        return json({ ok: false, code: snap.code || 'CD_DEVICE_INVALID', error: snap.error }, snap.status || 401);
+      }
+      return json({ ok: true, state: snap.state });
+    }
+
+    if (path === '/api/customer-display-push' && method === 'POST') {
+      let body = {}; try { body = await request.json(); } catch (_) {}
+      const bodyKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
+      const auth = await verifyShopSession(request, env, bodyKode, ['bos', 'kasir']);
+      if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+      const resPush = await pushCustomerDisplayState(env, ctx, auth.kode, body);
+      if (!resPush.ok) {
+        return json({ ok: false, code: resPush.code || 'CUSTOMER_DISPLAY_ADDON_TIDAK_AKTIF', error: resPush.error }, resPush.status || 403);
+      }
+      return json({ ok: true, state: resPush.state });
+    }
+
+    if (path === '/api/customer-display-unpair' && method === 'POST') {
+      let body = {}; try { body = await request.json(); } catch (_) {}
+      const bodyKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
+      const auth = await verifyShopSession(request, env, bodyKode, ['bos', 'kasir']);
+      if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+      const resUnpair = await unpairCustomerDisplay(env, ctx, auth.kode, body?.channel || '1');
+      if (!resUnpair.ok) return json({ ok: false, error: resUnpair.error }, resUnpair.status || 400);
+      return json({ ok: true, kode: resUnpair.kode, channel: resUnpair.channel, unpaired: true });
+    }
+
     // SUBSCRIBE TICKET (one-time short-lived WebSocket ticket)
     if (path === '/api/subscribe-ticket' && method === 'POST') {
       let body = {}; try { body = await request.json(); } catch (_) {}
@@ -869,23 +981,65 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json({ ok: false, error: 'Unauthorized: ticket subscribe diperlukan.' }, 401);
       }
       const layarTicketKey = LAYAR_TICKET_PREFIX + ticket;
+      const cdTicketKey = CD_WS_TICKET_PREFIX + ticket;
       const staffTicketKey = 'sub_ticket:' + ticket;
       const wantLayar = requestedRole === LAYAR_ROLE;
-      const wantStaff = Boolean(requestedRole && !wantLayar);
+      const wantCd = requestedRole === CD_ROLE;
+      const wantStaff = Boolean(requestedRole && !wantLayar && !wantCd);
 
       let layarTicketRec = null;
+      let cdTicketRec = null;
       let ticketRec = null;
       if (wantLayar) {
         layarTicketRec = await env.ADMIN_KV.get(layarTicketKey, 'json');
+      } else if (wantCd) {
+        cdTicketRec = await env.ADMIN_KV.get(cdTicketKey, 'json');
       } else if (wantStaff) {
         ticketRec = await env.ADMIN_KV.get(staffTicketKey, 'json');
       } else {
         ticketRec = await env.ADMIN_KV.get(staffTicketKey, 'json');
         if (!ticketRec) layarTicketRec = await env.ADMIN_KV.get(layarTicketKey, 'json');
+        if (!ticketRec && !layarTicketRec) cdTicketRec = await env.ADMIN_KV.get(cdTicketKey, 'json');
+      }
+
+      if (cdTicketRec) {
+        if (wantStaff || wantLayar || cdTicketRec.kind !== CD_ROLE || String(cdTicketRec.peran || '').trim().toLowerCase() !== CD_ROLE) {
+          return json({ ok: false, error: 'Akses ditolak: tiket layar pelanggan tidak boleh dipakai untuk peran lain.' }, 403);
+        }
+        if (!cdTicketRec.expiresAt || cdTicketRec.expiresAt <= Date.now()) {
+          await env.ADMIN_KV.delete(cdTicketKey);
+          return json({ ok: false, error: 'Ticket layar pelanggan tidak valid atau kedaluwarsa.' }, 401);
+        }
+        const ticketKodeCd = String(cdTicketRec.kode || '').trim().toUpperCase();
+        if (!ticketKodeCd || (cleanKode && ticketKodeCd !== cleanKode)) {
+          return json({ ok: false, error: 'Akses ditolak: kode warung tidak sesuai tiket layar pelanggan.' }, 403);
+        }
+        await env.ADMIN_KV.delete(cdTicketKey);
+        const verifiedCd = await verifyCdDeviceToken(env, cdTicketRec.deviceToken);
+        if (!verifiedCd.ok || verifiedCd.kode !== ticketKodeCd) {
+          return json({ ok: false, code: verifiedCd.code || 'CD_DEVICE_INVALID', error: verifiedCd.error || 'Perangkat tidak sah.' }, verifiedCd.status || 401);
+        }
+        if (String(request.headers.get('upgrade') || '').toLowerCase() !== 'websocket') {
+          return json({ ok: false, error: 'Upgrade: websocket required' }, 426);
+        }
+        if (!env.KEDAI_ROOM) {
+          return friendlySvcErr('KEDAI_ROOM belum di-bind di environment server.');
+        }
+        const roomIdCd = env.KEDAI_ROOM.idFromName(verifiedCd.kode);
+        const stubCd = env.KEDAI_ROOM.get(roomIdCd);
+        const doHeadersCd = new Headers(request.headers);
+        doHeadersCd.set('x-kedai-internal', '1');
+        doHeadersCd.set('x-shop-kode', verifiedCd.kode);
+        doHeadersCd.set('x-shop-role', CD_ROLE);
+        doHeadersCd.set('x-shop-nama', verifiedCd.channel);
+        return stubCd.fetch('https://kedai-room.internal/__internal/subscribe', {
+          method: 'GET',
+          headers: doHeadersCd,
+        });
       }
 
       if (layarTicketRec) {
-        if (wantStaff || layarTicketRec.kind !== LAYAR_ROLE || String(layarTicketRec.peran || '').trim().toLowerCase() !== LAYAR_ROLE) {
+        if (wantStaff || wantCd || layarTicketRec.kind !== LAYAR_ROLE || String(layarTicketRec.peran || '').trim().toLowerCase() !== LAYAR_ROLE) {
           return json({ ok: false, error: 'Akses ditolak: tiket layar tidak boleh dipakai untuk peran staf.' }, 403);
         }
         if (!layarTicketRec.expiresAt || layarTicketRec.expiresAt <= Date.now()) {
@@ -922,15 +1076,21 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
 
       if (!ticketRec || !ticketRec.expiresAt || ticketRec.expiresAt <= Date.now()) {
         if (ticketRec) await env.ADMIN_KV.delete(staffTicketKey);
+        if (wantCd) {
+          return json({ ok: false, error: 'Akses ditolak: tiket tidak sah untuk layar pelanggan.' }, 403);
+        }
         if (wantLayar) {
           return json({ ok: false, error: 'Akses ditolak: tiket staf tidak boleh dipakai untuk peran layar.' }, 403);
         }
         if (wantStaff && await env.ADMIN_KV.get(layarTicketKey, 'json')) {
           return json({ ok: false, error: 'Akses ditolak: tiket layar tidak boleh dipakai untuk peran staf.' }, 403);
         }
+        if (wantStaff && await env.ADMIN_KV.get(cdTicketKey, 'json')) {
+          return json({ ok: false, error: 'Akses ditolak: tiket layar pelanggan tidak boleh dipakai untuk peran staf.' }, 403);
+        }
         return json({ ok: false, error: 'Ticket subscribe tidak valid atau kedaluwarsa.' }, 401);
       }
-      if (wantLayar) {
+      if (wantLayar || wantCd) {
         return json({ ok: false, error: 'Akses ditolak: tiket staf tidak boleh dipakai untuk peran layar.' }, 403);
       }
       const ticketKode = String(ticketRec.kode || '').trim().toUpperCase();
