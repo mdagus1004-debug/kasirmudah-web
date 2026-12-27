@@ -1,6 +1,7 @@
 // worker/alert.mjs - Email (Resend), Telegram bot, error alert cooldown, and unhandled error handler extracted from worker.mjs
 import { isBackupSecretSet, sanitizeErrorMessage, getRedactSecretsFromEnv, escapeHtmlSimple, makeRowIdSafe } from './helpers.mjs';
 import { d1Run } from './d1.mjs';
+import { formatTelegramErrorAlert } from './error-messages.mjs';
 
 const OTP_FROM_EMAIL = 'KasirMudah <otp@kasirmudah.app>';
 function getOtpFromEmail(env) {
@@ -151,9 +152,8 @@ async function sendServerErrorAlertTelegram(env, info) {
   if (!cfg.ok || !isBackupSecretSet(cfg.chatId)) {
     return { sent: false, reason: 'TELEGRAM_BOT_TOKEN atau TELEGRAM_CHAT_ID belum diset' };
   }
-  const endpoint = String(info?.endpoint || '-');
   const pesan = sanitizeErrorMessage(info?.error || 'Server error', getRedactSecretsFromEnv(env, [cfg.token]));
-  const text = '[KasirMudah] SERVER_ERROR ' + endpoint + '\n' + formatServerErrorAlertText({ ...info, error: pesan });
+  const text = formatTelegramErrorAlert({ ...info, error: pesan });
   return await callTelegramBotApi(env, 'sendMessage', {
     chat_id: cfg.chatId,
     text,
