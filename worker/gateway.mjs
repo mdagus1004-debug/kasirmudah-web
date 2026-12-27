@@ -1,4 +1,4 @@
-// worker/gateway.mjs - Inti gateway BYO per kedai, transaksi dinamis (15 menit), sesi meja & webhook idempotent
+// worker/gateway.mjs - Inti gateway mandiri per warung, transaksi dinamis (15 menit), sesi meja & webhook idempoten
 import { bytesToHex, getFriendlyErrorMessage, makeRowIdSafe, parseJsonSafe, isDuplicateConstraintError, isCheckConstraintError } from './helpers.mjs';
 import { d1All, d1First, d1Run, getD1RowsByIds, ensureMenusAllowNegativeStok } from './d1.mjs';
 import { broadcastToKedai } from './realtime.mjs';
@@ -189,7 +189,7 @@ async function decryptGatewaySecret(env, stored) {
   return new TextDecoder().decode(pt);
 }
 
-// Format referensi wajib mengandung identitas kedai (lossless: '-' di kode_warung di-encode jadi '_')
+// Format referensi wajib mengandung identitas warung (tanpa hilang data: '-' di kode_warung diubah menjadi '_')
 // Contoh: KMP-KM_WARUNG_1-m5abc123-9f2a1c4e (aman untuk Midtrans <= 50 char & Billplz <= 120 char)
 function buildGatewayPaymentRef(kedai, nowMs = Date.now()) {
   const safeKode = String(kedai || '').trim().toUpperCase().replace(/[^A-Z0-9-]/g, '').replace(/-/g, '_');
@@ -254,7 +254,7 @@ async function loadProviderKeysMap(env, row) {
     }
   }
 
-  // Webhook secret terpisah untuk Midtrans & ToyyibPay (tidak pernah fallback ke api_key_enc)
+  // Kode rahasia webhook terpisah untuk Midtrans & ToyyibPay (tidak pernah memakai cadangan api_key_enc)
   if (row.midtrans_webhook_secret_enc) {
     if (!out.midtrans) out.midtrans = { api_key: '', webhook_secret: '', extra: {} };
     if (!out.midtrans.webhook_secret) {
@@ -633,7 +633,7 @@ async function attachOrderToMejaSession(env, { kedai, meja, orderId = '', orderI
   if (useToken) {
     rec = await env.ADMIN_KV.get('meja_sess:' + useToken, 'json');
     if (rec && (rec.kedai !== cleanKode || rec.meja !== cleanMeja)) {
-      // Token tidak cocok dengan meja/kedai ini -> buat sesi baru agar tidak mencampur antar meja
+      // Token tidak cocok dengan meja/warung ini -> buat sesi baru agar tidak tercampur antar meja
       useToken = '';
       rec = null;
     }
@@ -930,7 +930,7 @@ async function createDynamicPayment(env, { kedai, meja, orderIds, mejaToken, ori
   const expiresAt = new Date(nowMs + DYNAMIC_PAYMENT_EXPIRY_MS).toISOString();
   const sortedReqIdsKey = JSON.stringify([...cleanIds].sort());
 
-  // Satu meja satu pembayaran aktif: cek transaksi pending yang belum kedaluwarsa untuk kedai+meja ini
+  // Satu meja satu pembayaran aktif: cek transaksi menunggu yang belum kedaluwarsa untuk warung+meja ini
   const activePendingRows = await d1All(
     env,
     'payment_transactions',
@@ -1126,7 +1126,7 @@ async function createDynamicPayment(env, { kedai, meja, orderIds, mejaToken, ori
   if (!charge) {
     const safeErr = sanitizeGatewayErrorMessage(lastErr || 'Gagal membuat tagihan.', lastSecrets);
     const issueNote = 'Gagal membuat tagihan ' + usedProvider.toUpperCase() + ': ' + safeErr;
-    // Pesanan tetap tersimpan di status 'tunggu'; catat transaksi failed agar kasir/bos bisa melihat statusnya
+    // Pesanan tetap tersimpan di status 'tunggu'; catat transaksi gagal agar kasir/bos bisa melihat statusnya
     try {
       await d1Run(
         env,
@@ -1243,7 +1243,7 @@ async function checkDynamicPayment(env, { paymentRef, mejaToken, nowMs = Date.no
     return { ok: false, status: 403, error: 'Token sesi meja tidak cocok dengan transaksi ini.' };
   }
 
-  // Jika masih pending > 20 detik, cek ulang status ke API provider (dibatasi cooldown 15 detik)
+  // Jika masih menunggu > 20 detik, cek ulang status ke API penyedia (dibatasi jeda 15 detik)
   if (String(tx.status || '').toLowerCase() === 'pending') {
     const rec = await reconcilePendingDynamicPayment(env, ctx, tx, { nowMs });
     if (rec && rec.applied) {
@@ -1339,8 +1339,8 @@ async function processGatewayWebhook(env, ctx, { payload, headers, paymentRef, h
 
   const tx = await d1First(env, 'payment_transactions', 'SELECT * FROM payment_transactions WHERE payment_ref = ? LIMIT 1', [cleanRef]);
   if (!tx) {
-    // Referensi KMP-... tidak dikenal: bila config kedai & provider cocok, tetap tolak tanda tangan palsu (401).
-    // Jika tanda tangan valid atau config tidak tersedia, catat di webhook_events (best effort) & balas 200 agar gateway berhenti retry.
+    // Referensi KMP-... tidak dikenal: bila konfigurasi warung & penyedia cocok, tetap tolak tanda tangan palsu (401).
+    // Jika tanda tangan valid atau konfigurasi tidak tersedia, catat di webhook_events (upaya terbaik) & balas 200 agar gateway berhenti mencoba ulang.
     const safeHint = SUPPORTED_GATEWAY_PROVIDERS.includes(String(hintedProvider || '').toLowerCase())
       ? String(hintedProvider).toLowerCase()
       : '';
@@ -1417,7 +1417,7 @@ async function applyVerifiedGatewayEvent(env, ctx, tx, event, { nowMs = Date.now
   }
   const freshTx = await d1First(env, 'payment_transactions', 'SELECT * FROM payment_transactions WHERE id = ? LIMIT 1', [tx.id]);
 
-  // Pre-check idempotency read-only (insert webhook_events selalu masuk ke batch atomik bersama perubahan data)
+  // Pra-cek idempoten hanya baca (insert webhook_events selalu masuk ke batch atomik bersama perubahan data)
   const existingEvt = await d1First(env, 'webhook_events', 'SELECT id FROM webhook_events WHERE event_key = ? LIMIT 1', [event.eventKey]);
   if (existingEvt) {
     return { ok: true, status: 200, duplicateIgnored: true, payment_ref: cleanRef, tx_status: freshTx ? freshTx.status : tx.status };
@@ -1469,7 +1469,7 @@ async function applyVerifiedGatewayEvent(env, ctx, tx, event, { nowMs = Date.now
     };
   }
 
-  // Status expired / failed dari gateway
+  // Status kedaluwarsa / gagal dari gateway
   if (event.status === 'expired' || event.status === 'failed') {
     if (freshTx && freshTx.status === 'paid') {
       return { ok: true, status: 200, duplicateIgnored: true, payment_ref: cleanRef, tx_status: 'paid' };
@@ -1515,7 +1515,7 @@ async function applyVerifiedGatewayEvent(env, ctx, tx, event, { nowMs = Date.now
   const receivedAmountSen = (event.amountSen === null || event.amountSen === undefined) ? null : Number(event.amountSen);
   const expectedAmountSen = Number(tx.amount_sen) || 0;
 
-  // Bayar telat: transaksi sudah expired di server, tapi webhook paid valid
+  // Bayar telat: transaksi sudah kedaluwarsa di server, tapi webhook lunas valid
   if (freshTx && freshTx.status === 'expired') {
     const lateNote = 'Bayar telat diterima setelah kedaluwarsa (' + tx.provider
       + (receivedAmountSen !== null ? ', ' + receivedAmountSen + ' sen' : '')
@@ -1598,7 +1598,7 @@ async function applyVerifiedGatewayEvent(env, ctx, tx, event, { nowMs = Date.now
     };
   }
 
-  // Siapkan order & rencana potong stok (read-only) lalu eksekusi SATU batch atomik bersama webhook_events
+  // Siapkan pesanan & rencana potong stok (hanya baca) lalu eksekusi SATU batch atomik bersama webhook_events
   const orderIds = parseJsonSafe(tx.order_ids_json, []);
   const cleanIds = Array.isArray(orderIds) ? orderIds.map((x) => String(x || '').trim()).filter(Boolean) : [];
   const foundMap = await getD1RowsByIds(env, 'orders', cleanIds);
@@ -1653,7 +1653,7 @@ async function applyVerifiedGatewayEvent(env, ctx, tx, event, { nowMs = Date.now
         const migrated = await ensureMenusAllowNegativeStok(env);
         if (migrated) continue;
       }
-      // Batch gagal -> SQLite/D1 rollback penuh termasuk webhook_events sehingga retry gateway tidak terkunci
+      // Batch gagal -> pembatalan penuh SQLite/D1 termasuk webhook_events sehingga coba ulang gateway tidak terkunci
       throw bErr;
     }
   }

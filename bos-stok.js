@@ -1,4 +1,4 @@
-// Modul Ruang Stok, Bahan Baku, Riwayat Stok, Resep, Tukar Cara Stok, & Semak Pagi (dipisah dari bos.js, dimuat lazy lewat ensureBosStokLoaded)
+// Modul Ruang Stok, Bahan Baku, Riwayat Stok, Resep, Tukar Cara Stok, & Periksa Pagi (dipisah dari bos.js, dimuat bertahap lewat ensureBosStokLoaded)
 let stokRiwayatSemuaRows = [];
 const STOK_RIWAYAT_LIPAT_LIMIT = 5;
 let stokRiwayatSemuaExpanded = 5;
@@ -1885,7 +1885,7 @@ async function simpanRincianMenu(btnEl){
     setBtnBusy(btn, false);
   }
 }
-// TAHAP 4: TUKAR CARA STOK & SEMAK PAGI
+// TAHAP 4: TUKAR CARA STOK & PERIKSA PAGI
 let _tukarMenuTarget = null;
 let _tukarCaraTujuan = '';
 let _tukarRincianRows = [];

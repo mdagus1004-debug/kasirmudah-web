@@ -38,7 +38,7 @@ function bosAuthHeaders(kode){
   return h;
 }
 function pesanSesiBosHabis(){
-  return TT('byr_wajib_login_bos', 'Sesi Pemilik diperlukan. Silakan masuk sebagai Bos lewat halaman masuk.html terlebih dahulu.');
+  return TT('byr_wajib_login_bos', 'Sesi Pemilik diperlukan. Silakan masuk sebagai Bos melalui halaman Masuk terlebih dahulu.');
 }
 var activeOrder = null;
 var uploadedProofDataUrl = '';
@@ -965,7 +965,7 @@ async function muatStatusPembayaran(opts){
       if(res.status === 401){
         clearPollTimer();
         var msg401 = pesanSesiBosHabis();
-        if(box) box.innerHTML = esc(msg401) + ' <a href="masuk.html" style="color:#ffd166;font-weight:700;text-decoration:underline;">masuk.html</a>';
+        if(box) box.innerHTML = esc(msg401) + ' <a href="masuk.html" style="color:#ffd166;font-weight:700;text-decoration:underline;">' + esc(TT('masuk', 'Masuk')) + '</a>';
         setMsg(msg401, true);
         return;
       }

@@ -302,7 +302,7 @@ function parseWebhookEvent(payload) {
   const providerTxId = String((payload && (payload.refno || payload.billcode)) || '').trim();
   const rawStatus = String((payload && payload.status) || '').trim();
   const amountSen = parseToyyibPayAmountToSen(payload);
-  // Status ToyyibPay: 1 = berjaya/paid, 2 = pending, 3 = gagal/fail
+  // Status ToyyibPay: 1 = berhasil/lunas, 2 = menunggu, 3 = gagal
   let status = 'pending';
   if (rawStatus === '1') status = 'paid';
   else if (rawStatus === '3') status = 'failed';

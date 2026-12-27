@@ -300,7 +300,7 @@ function parseWebhookEvent(payload) {
   if (isPaidFlag || state === 'paid') status = 'paid';
   else if (state === 'refund' || state === 'refunded') status = 'refund';
   else if (state === 'deleted') status = 'failed';
-  // state === 'due' berarti belum dibayar / masih menunggu jatuh tempo -> tetap 'pending' (diabaikan)
+  // state === 'due' berarti belum dibayar / masih menunggu jatuh tempo -> tetap 'menunggu' (diabaikan)
   const eventKey = 'billplz:' + paymentRef + ':' + (providerTxId || 'na') + ':' + status;
   return {
     provider: 'billplz',

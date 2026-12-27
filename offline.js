@@ -68,7 +68,7 @@
     return out;
   }
 
-  // Format wajib: OFFLINE-{timestamp}-{random12} (34 char, aman untuk D1 & Appwrite <=36 char)
+  // Format wajib: OFFLINE-{timestamp}-{random12} (34 karakter, aman untuk D1 & Appwrite <=36 karakter)
   function buatOfflineOrderId(){
     return 'OFFLINE-' + String(Date.now()) + '-' + randomAlnum(12);
   }

@@ -729,7 +729,7 @@ async function getShopNegara(env, kode) {
     }
   } catch (_) {}
 
-  // Kedai lama tanpa pengaturan negara: tebak dari mata_uang lalu tz (konsisten dengan getShopCurrency & backfill 4B), tanpa mengubah data apa pun.
+  // Warung lama tanpa pengaturan negara: tebak dari mata_uang lalu tz (konsisten dengan getShopCurrency & pengisian ulang 4B), tanpa mengubah data apa pun.
   try {
     const muRow = await d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', ['mata_uang_' + cleanKode]);
     const parsedMu = parseCurrencyFromSettingRow(muRow);
@@ -908,7 +908,7 @@ async function setShopNegara(env, kode, negaraRaw, { applyPreset = true } = {}) 
     ]);
     invalidateShopTzCache(env, cleanKode);
 
-    // Atur default provider gateway & isi otomatis negara; jika provider berubah dari config aktif sebelumnya, nonaktifkan dulu agar kunci lama tidak salah kirim.
+    // Atur penyedia gateway bawaan & isi otomatis negara; jika penyedia berubah dari konfigurasi aktif sebelumnya, nonaktifkan dulu agar kunci lama tidak salah kirim.
     try {
       const existingGw = await d1First(env, 'payment_gateway_config', 'SELECT * FROM payment_gateway_config WHERE kedai = ? LIMIT 1', [cleanKode]);
       if (existingGw && existingGw.id) {
@@ -1009,7 +1009,7 @@ async function adminCorrectShopNegara(env, { kode, negara, alasan, oleh = 'ADMIN
     [norm, mataUangBaru, now, lic.id]
   );
 
-  // Pastikan payment_gateway_config.negara selalu ikut sinkron (update jika ada, insert default nonaktif jika belum ada).
+  // Pastikan payment_gateway_config.negara selalu ikut sinkron (perbarui jika ada, sisipkan bawaan nonaktif jika belum ada).
   const existingGw = await d1First(env, 'payment_gateway_config', 'SELECT id, negara, provider, aktif FROM payment_gateway_config WHERE kedai = ? LIMIT 1', [cleanKode]);
   if (existingGw && existingGw.id) {
     if (String(existingGw.negara || '').trim().toUpperCase() !== norm) {

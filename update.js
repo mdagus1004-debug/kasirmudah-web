@@ -473,7 +473,7 @@
     }
 
     if (!skipReload) {
-      // Fallback bila browser tidak memicu event controllerchange tepat waktu
+      // Cadangan bila browser tidak memicu event controllerchange tepat waktu
       setTimeout(function () {
         if (!_reloading) {
           if (!manual && getBusyStatus().busy) {

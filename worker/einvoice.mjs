@@ -288,7 +288,7 @@ async function allocateNextNoAntrian(env, kode, tipe = 'D', tanggal = '') {
   await ensureAntrianTables(env);
   const now = new Date().toISOString();
 
-  // Atomic monotonic increment per (kedai, tanggal, tipe) — meniru pola allocateNextNoStruk
+  // Penambahan berurutan atomik per (warung, tanggal, tipe) — meniru pola allocateNextNoStruk
   const batchRes = await env.DB.batch([
     env.DB.prepare(
       'INSERT OR IGNORE INTO antrian_counter (kedai, tanggal, tipe, last_no, updated_at) VALUES (?, ?, ?, 0, ?)'

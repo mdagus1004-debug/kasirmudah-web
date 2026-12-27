@@ -410,7 +410,7 @@
       // Offline: hanya kembalikan snapshot untuk TAMPILAN saja (_offlineDisplayOnly: true)
       return window.bacaCacheLisensiDisplayOnly(kode);
     }
-    // Online: WAJIB cek server langsung, JANGAN fallback ke cache
+    // Online: WAJIB cek server langsung, JANGAN beralih ke cache
     try{
       var data = await window.kmApiPost('/api/license/check', { kode_warung: kode }, { noAuth: true, noClearOn401: true });
       if(data && data.waktu_server){

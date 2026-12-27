@@ -34,7 +34,7 @@ const GROW_SARAN_ALLOWED_AKSI = Object.freeze(['diskon_menu', 'harga_menu', 'pen
 const _ensuredGrowSaranDbs = new WeakSet();
 const _ensuredGrowAiDbs = new WeakSet();
 
-// Tetapan mesin AI Grow (Putaran 6 & 7) — satu tempat agar mudah diaudit dan diubah
+// Pengaturan mesin AI Grow (Putaran 6 & 7) — satu tempat agar mudah diaudit dan diubah
 const OPENROUTER_API_URL = 'https://openrouter.ai/api/v1/chat/completions';
 const GROW_AI_DEFAULT_BASE_URL = 'https://openrouter.ai/api/v1';
 const GROW_AI_DEFAULT_MODEL_MAX = 'qwen/qwen4-max';

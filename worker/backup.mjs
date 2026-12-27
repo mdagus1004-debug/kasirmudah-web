@@ -298,7 +298,7 @@ async function streamReadableToR2(bucket, key, readableStream, opts = {}) {
     }
   }
 
-  // Fallback jika mock bucket sangat sederhana tanpa createMultipartUpload
+  // Cadangan jika penyimpanan tiruan sangat sederhana tanpa createMultipartUpload
   const reader = readableStream.getReader();
   const chunks = [];
   let totalBytes = 0;

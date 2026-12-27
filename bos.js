@@ -687,7 +687,7 @@ function bulatHargaPerNegara(v){
     : '';
   return neg === 'ID' ? Math.round(n) : (Math.round(n * 100) / 100);
 }
-// Sengaja tanpa Math.max(0, ...) di bos: bos perlu membaca & menampilkan stok minus dari server (mis. menu_minus di semak pagi) untuk koreksi; cukup_porsi dijepit Math.max(0, ...) di pemanggilnya.
+// Sengaja tanpa Math.max(0, ...) di bos: bos perlu membaca & menampilkan stok minus dari server (mis. menu_minus di periksa pagi) untuk koreksi; cukup_porsi dijepit Math.max(0, ...) di pemanggilnya.
 function parseStok(v){ if(v === null || v === undefined || v === '') return 0; return Math.floor(toAngka(v)); }
 function tzWarung(){ return typeof window.getTimezoneWarung === 'function' ? window.getTimezoneWarung(KODE) : 'UTC'; }
 function tzLabelShort(tz){
@@ -6978,7 +6978,7 @@ function formatWaktuRiwayatStok(iso){
 if(typeof window !== 'undefined'){
   window.toggleTampilSisaKatalog = toggleTampilSisaKatalog;
 }
-// Modul Ruang Stok, Bahan Baku, Riwayat Stok, Resep, Tukar Cara Stok, & Semak Pagi dipisah ke bos-stok.js (dimuat lazy lewat ensureBosStokLoaded)
+// Modul Ruang Stok, Bahan Baku, Riwayat Stok, Resep, Tukar Cara Stok, & Periksa Pagi dipisah ke bos-stok.js (dimuat bertahap lewat ensureBosStokLoaded)
 
 // Modul Grow AI dipisah ke bos-grow.js (dimuat lazy lewat ensureBosGrowLoaded)
 

@@ -148,7 +148,7 @@ function handleNetworkFirst(request, url) {
   });
 }
 
-// Stale-while-revalidate untuk gambar dan ikon
+// Tampilkan salinan lama sambil memperbarui ulang di latar untuk gambar dan ikon
 function handleStaleWhileRevalidate(request) {
   return matchPreferExact(request).then(function (cached) {
     var networkFetch = fetch(request).then(function (res) {
@@ -225,7 +225,7 @@ self.addEventListener('fetch', function (e) {
     e.respondWith(fetch(e.request));
     return;
   }
-  // Gambar dan ikon: stale-while-revalidate
+  // Gambar dan ikon: tampilkan salinan lama sambil perbarui di latar
   if (isImageRequest(url, e.request)) {
     e.respondWith(handleStaleWhileRevalidate(e.request));
     return;

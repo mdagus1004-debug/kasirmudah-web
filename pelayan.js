@@ -768,7 +768,7 @@ async function loadAll(cb, scope){
         versiMenuLokal = _lastMenuVersiServer;
         try{ localStorage.setItem('km_versi_menu_' + KODE, String(versiMenuLokal)); }catch(_){}
         _menuReloadLock = false;
-        setMsgPelayan('Menu diperbarui (v' + oldV + ' -> v' + versiMenuLokal + ').', false);
+        setMsgPelayan('Menu sudah diperbarui.', false);
       }else{
         versiMenuLokal = _lastMenuVersiServer;
         try{ localStorage.setItem('km_versi_menu_' + KODE, String(versiMenuLokal)); }catch(_){}
@@ -783,7 +783,7 @@ async function loadAll(cb, scope){
     let skEl = document.getElementById('statusKonek');
     if(skEl) skEl.innerHTML = 'Status: <span class="dot on"></span> ' + TT('tersambung','Tersambung') + ' • ' + esc(KODE) + (navigator.onLine ? '' : ' • ' + TT('offline','OFFLINE'));
     let luEl = document.getElementById('lastUpdate');
-    if(luEl) luEl.innerText = TT('data_per','Data per') + ' ' + formatWaktuPelayan(snapshotAtPelayan) + (versiMenuLokal ? ' • ' + TT('menu_v_label','Menu v') + versiMenuLokal : '');
+    if(luEl) luEl.innerText = TT('data_per','Data per') + ' ' + formatWaktuPelayan(snapshotAtPelayan);
     if(window.simpanCacheMenu) window.simpanCacheMenu(db.menus, db.mejas, { kode: KODE, versi_menu: versiMenuLokal || 1 });
     try{ localStorage.setItem('km_cache_pelayan_' + KODE, JSON.stringify({ ...db, at: snapshotAtPelayan, versi_menu: versiMenuLokal || 1 })); }catch(e){}
     if(cb) cb();
@@ -1631,7 +1631,7 @@ function renderPelayan(){
   document.getElementById('mejaDipilih').innerText = (mejaPilih || TT('belum_pilih','Belum pilih')) + (tipeOrderPelayan === 'takeaway' ? ' (🥡 ' + TT('takeaway','Bungkus') + ')' : '');
   }
 
-  // Render QR Pending Approval Queue (Mode Ada Pelayan saja; Mode Self-Service Bayar di Kasir masuk antrean Kasir)
+  // Tampilkan antrean persetujuan pesanan QR (hanya Mode Ada Pelayan; Mode Layan Diri Bayar di Kasir masuk antrean Kasir)
   let pendingQr = isSelfServiceMode ? [] : db.orders.filter(o => o.status === 'tunggu' && !isSelfServiceBayarKasirOrderPelayan(o));
   let cardQr = document.getElementById('cardPendingQr');
   let listQrEl = document.getElementById('listPendingQr');

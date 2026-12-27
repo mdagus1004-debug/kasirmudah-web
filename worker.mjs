@@ -1934,7 +1934,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json(res.data);
       }
 
-      // TES BACA RESIT (ADMIN, READ-ONLY, TANPA SIMPAN / UBAH DATA)
+      // UJI BACA STRUK (ADMIN, HANYA BACA, TANPA SIMPAN / UBAH DATA)
       if (path === '/api/admin/resit/tes' && method === 'POST') {
         let body = {}; try { body = await request.json(); } catch (_) {}
         const imgCheck = validateProofImageDataUrl(body?.gambar);
@@ -3909,7 +3909,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         });
       }
 
-      // TAHAP 4: SEMAK PAGI (/api/semak-pagi/*) — khusus bos
+      // TAHAP 4: PERIKSA PAGI (/api/semak-pagi/*) — khusus bos
       if (path === '/api/semak-pagi/cek' && method === 'POST') {
         if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
@@ -6007,8 +6007,8 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json({ ok: true, row: formatGrowBriefingRow(updated) });
       }
 
-      // ETALASE DEMO GROW (/api/grow/demo & /api/grow/demo/event) — boleh untuk kedai terkunci & terbuka (khusus bos)
-      // Server mengambil kedai strictly dari token login; tidak memanggil AI; tidak mengubah data/laporan/ingatan keputusan.
+      // ETALASE DEMO GROW (/api/grow/demo & /api/grow/demo/event) — boleh untuk warung terkunci & terbuka (khusus bos)
+      // Server mengambil warung secara ketat dari token login; tidak memanggil AI; tidak mengubah data/laporan/ingatan keputusan.
       if (path === '/api/grow/demo' && method === 'POST') {
         if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
@@ -7215,7 +7215,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           }
         }
 
-        // Satu batch atomik: semua item berhasil masuk atau seluruh keranjang rollback
+        // Satu batch atomik: semua item berhasil masuk atau seluruh keranjang dibatalkan
         let batchResults;
         try {
           batchResults = await env.DB.batch(insertStmts);
@@ -7472,7 +7472,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           });
           saluranHargaManual = salPrice.isManual ? 1 : 0;
           const salSubtotal = Math.round(salPrice.hargaUnit * qty * 100) / 100;
-          // Pajak dihitung SEKALI ikut aturan kedai (mode takeaway, tanpa pajak ganda). Komisen dihitung terpisah.
+          // Pajak dihitung SEKALI mengikuti aturan warung (mode bungkus, tanpa pajak ganda). Komisi dihitung terpisah.
           const salTax = hitungPajakDanServiceServer(salSubtotal, pajakCfg, 'takeaway', currencyRow);
           saluranKomisenSen = computeSaluranKomisenSen(Math.round(salSubtotal * 100), saluranInfo.channel.komisen_persen);
           pricing = {
@@ -8358,7 +8358,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             verifySets.unshift("no_antrian = CASE WHEN TRIM(COALESCE(no_antrian, '')) != '' THEN no_antrian ELSE ? END");
             verifyVals.unshift(assignedVerifyNo);
           }
-          // Atomic claim guard: hanya satu permintaan yang bisa mengubah tunggu -> baru
+          // Penjaga klaim atomik: hanya satu permintaan yang bisa mengubah tunggu -> baru
           const claimRes = await d1Run(
             env,
             "UPDATE orders SET " + verifySets.join(', ') + " WHERE id = ? AND kedai = ? AND status = 'tunggu'",
@@ -8523,7 +8523,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         let redeemClaimForUpdate = null;
         if (!didReturBatch) {
           if (updateRedeemPlan && isFinishing) {
-            // Atomic claim order dulu agar poin tidak terpotong bila order sudah lunas/batal atau berubah
+            // Klaim atomik pesanan dulu agar poin tidak terpotong bila pesanan sudah lunas/batal atau berubah
             const guardClaim = await d1Run(
               env,
               "UPDATE orders SET " + sets.join(', ') + " WHERE id = ? AND kedai = ? AND status NOT IN ('selesai', 'batal') AND updated_at = ?",
@@ -9279,7 +9279,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         }
         const now = new Date().toISOString();
 
-        // Atomic claim guard: cegah double-pay / balapan qty atau perubahan status yang membuat total bayar > qty asal
+        // Penjaga klaim atomik: cegah bayar ganda / balapan jumlah atau perubahan status yang membuat total bayar > jumlah asal
         const claimRes = await d1Run(
           env,
           'UPDATE orders SET qty = ?, total = ?, updated_at = ? WHERE id = ? AND kedai = ? AND qty = ? AND status = ?',
@@ -11295,7 +11295,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json(res);
       }
 
-      // WEBHOOK PAYMENT (satu alamat untuk semua kedai: BYO gateway KMP-* dan fallback legacy)
+      // WEBHOOK PEMBAYARAN (satu alamat untuk semua warung: gateway sendiri KMP-* dan jalur cadangan lama)
       if (path === '/api/webhook/payment' && method === 'POST') {
         let body = {};
         const ct = String(request.headers.get('content-type') || '').toLowerCase();
@@ -11646,7 +11646,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json(res, res.status || (res.ok ? 200 : 400));
       }
 
-      // AKUN UANG & MUTASI (Paket 4 nomor 8 tahap 1 — BOS only)
+      // AKUN UANG & MUTASI (Paket 4 nomor 8 tahap 1 — khusus BOS)
       if (path === '/api/akun/list' && method === 'POST') {
         if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
@@ -11711,7 +11711,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json(res, res.status || (res.ok ? 200 : 400));
       }
 
-      // BIAYA & LAPORAN KEUANGAN (Paket 4 nomor 8 tahap 2 — BOS only)
+      // BIAYA & LAPORAN KEUANGAN (Paket 4 nomor 8 tahap 2 — khusus BOS)
       if (path === '/api/biaya/kategori-list' && method === 'POST') {
         if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}

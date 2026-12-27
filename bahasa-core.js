@@ -1,7 +1,7 @@
 // bahasa-core.js - KasirMudah V13.3 (inti bahasa tanpa kamus; kamus dimuat dari lang-*.js)
-// Bahasa = ikut HP, cuma 3: ms, id, en
-// Mata uang = ikut warung, pilihan RM / Rp / Tulis Sendiri, pakem
-// Semua tulisan mesti ikut KAMUS ini
+// Bahasa = ikut perangkat, hanya 3: ms, id, en
+// Mata uang = ikut warung, pilihan RM / Rp / Tulis Sendiri, tetap
+// Semua tulisan wajib ikut KAMUS ini
 
 (function(){
   // ---------- BAHASA HP - CUMA 3 ----------

@@ -259,7 +259,7 @@ async function handleLaporanSelisihBahan(env, auth, body = {}) {
       }
 
       // Pemakaian teori: penjualan menu kira bahan (dikurangi retur batal order)
-      // Catatan: menu kira hidangan (porsi) selalu mencatat bahan_id = NULL sehingga otomatis tidak ikut.
+      // Catatan: menu hitung porsi selalu mencatat bahan_id = NULL sehingga otomatis tidak ikut.
       if (j === 'jual' || j === 'retur') {
         jualNet += -q; // jual negatif -> +, retur positif -> -
       }

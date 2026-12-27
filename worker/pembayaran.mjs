@@ -1,4 +1,4 @@
-// worker/pembayaran.mjs - Manajemen pembayaran, verifikasi resit AI & approval
+// worker/pembayaran.mjs - Manajemen pembayaran, verifikasi struk AI & persetujuan
 import { DEFAULT_SHOP_TIMEZONE, getRedactSecretsFromEnv, sanitizeErrorMessage, formatCurrencyLabel, computeDaysDiffYmd, makeRowIdSafe, formatYmdInTz, addDaysYmd } from './helpers.mjs';
 import { invalidateShopLicenseCache } from './cache.mjs';
 import { d1All, d1First, d1Run, getD1RowById } from './d1.mjs';
@@ -6,16 +6,16 @@ import { ADDON_PRICES_RM, QUOTA_ADDONS, PAID_ONLY_FEATURE_ADDONS, SETTINGS_FEATU
 import { sendTelegramPaymentNotification } from './alert.mjs';
 import { getShopTimezone, getShopNegara } from './toko.mjs';
 
-// Kata kunci wajib nama penerima resit transfer sesuai mata uang pesanan.
+// Kata kunci wajib nama penerima struk transfer sesuai mata uang pesanan.
 // MYR/RM: Touch 'n Go Malaysia (HAFIS MUHAMMAD)
 // IDR/Rp: DANA Indonesia (RAJA GABUS NUSANTARA)
 const PENERIMA_KATA_KUNCI = {
   MYR: ['HAFIS', 'MUHAMMAD'],
   IDR: ['RAJA', 'GABUS'],
 };
-// Panjang awalan minimal jika nama penerima di resit terpotong dengan "..." atau "…" (mis. "HAFIS MUHA...").
+// Panjang awalan minimal jika nama penerima di struk terpotong dengan "..." atau "…" (mis. "HAFIS MUHA...").
 const PENERIMA_MIN_PREFIX_LEN = 4;
-// Batas kesegaran tanggal resit (dihitung terhadap hari ini di zona waktu masing-masing toko).
+// Batas kesegaran tanggal struk (dihitung terhadap hari ini di zona waktu masing-masing toko).
 const RESIT_MAX_AGE_DAYS = 3;
 const RESIT_MAX_FUTURE_DAYS = 1;
 const WAJIB_MANUAL_REMINDER_MS = 6 * 60 * 60 * 1000; // 6 jam

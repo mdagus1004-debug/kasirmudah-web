@@ -1,4 +1,4 @@
-// worker/loyalty.mjs - Pengaturan & perolehan poin loyalty pelanggan per kedai (langkah 1: earn + cek saldo)
+// worker/loyalty.mjs - Pengaturan & perolehan poin loyalitas pelanggan per warung (langkah 1: kumpul poin + cek saldo)
 import { isDuplicateConstraintError, makeRowIdSafe } from './helpers.mjs';
 import { d1First, d1Run } from './d1.mjs';
 import { getShopNegara } from './toko.mjs';
@@ -312,7 +312,7 @@ async function claimRedeemPoints(env, kode, { customerId, phoneNorm, poin, refKe
   }
   const now = new Date().toISOString();
 
-  // Atomic guarded deduction: saldo TIDAK PERNAH bisa minus
+  // Pengurangan atomik terjaga: saldo TIDAK PERNAH bisa minus
   const updRes = await d1Run(
     env,
     'UPDATE loyalty_customers SET poin_saldo = poin_saldo - ?, updated_at = ? WHERE id = ? AND kedai = ? AND poin_saldo >= ?',
@@ -523,7 +523,7 @@ async function awardLoyaltyPoints(env, kode, { phone, nama = '', orders = [], so
     const now = new Date().toISOString();
     const cleanNama = String(nama || '').trim().slice(0, 60);
 
-    // Pastikan pelanggan terdaftar (cek format baru dulu, lalu fallback format lokal lama agar tidak terpecah jadi 2 orang)
+    // Pastikan pelanggan terdaftar (cek format baru dulu, lalu pakai format lokal lama agar tidak terpecah jadi 2 orang)
     let cust = await d1First(
       env,
       'loyalty_customers',
