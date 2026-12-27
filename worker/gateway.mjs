@@ -317,8 +317,15 @@ function summarizeProvidersSaved(keysMap, row = null) {
 function formatGatewayConfigForBos(row, kedai, originUrl = '', negaraKode = '', providersSavedOverride = null) {
   const cleanKode = String(kedai || '').trim().toUpperCase();
   const webhookUrl = originUrl ? (String(originUrl).replace(/\/$/, '') + '/api/webhook/payment') : '/api/webhook/payment';
-  const resolvedNegara = String((row && row.negara) || negaraKode || '').trim().toUpperCase() || getNegaraPreset(negaraKode).kode;
-  const defaultProv = getNegaraPreset(resolvedNegara).gateway_provider;
+  const rawNegara = String((row && row.negara) || negaraKode || '').trim().toUpperCase();
+  const presetFromRaw = getNegaraPreset(rawNegara);
+  const presetFromArg = getNegaraPreset(negaraKode);
+  const resolvedPreset = presetFromRaw || presetFromArg;
+  const resolvedNegara = (resolvedPreset && resolvedPreset.kode) || '';
+  if (!resolvedNegara || !resolvedPreset) {
+    return { ok: false, error: 'NEGARA_REQUIRED' };
+  }
+  const defaultProv = resolvedPreset.gateway_provider;
   const emptySummary = summarizeProvidersSaved({}, null);
   if (!row) {
     return {
@@ -384,6 +391,9 @@ async function saveGatewayConfig(env, kedai, body = {}) {
   const cleanKode = String(kedai || '').trim().toUpperCase();
   const negaraInfo = await getShopNegara(env, cleanKode);
   const preset = getNegaraPreset(negaraInfo.negara);
+  if (!negaraInfo.negara || !preset) {
+    return { ok: false, status: 400, error: 'NEGARA_REQUIRED' };
+  }
   const provider = String(body.provider || preset.gateway_provider).trim().toLowerCase();
   if (COMING_SOON_GATEWAY_PROVIDERS.has(provider)) {
     return { ok: false, status: 400, error: 'Provider "' + provider + '" belum tersedia (Segera).' };
@@ -988,8 +998,8 @@ async function createDynamicPayment(env, { kedai, meja, orderIds, mejaToken, ori
 
   const keysMap = await loadProviderKeysMap(env, gwRow);
   const paymentRef = buildGatewayPaymentRef(cleanKode, nowMs);
-  const callbackUrl = (String(originUrl || '').replace(/\/$/, '') || 'https://kasirmudah.app') + '/api/webhook/payment';
-  const redirectUrl = (String(originUrl || '').replace(/\/$/, '') || 'https://kasirmudah.app')
+  const callbackUrl = (String(originUrl || '').replace(/\/$/, '') || 'https://app.kasirmudah.app') + '/api/webhook/payment';
+  const redirectUrl = (String(originUrl || '').replace(/\/$/, '') || 'https://app.kasirmudah.app')
     + '/menu.html?kode=' + encodeURIComponent(cleanKode)
     + '&meja=' + encodeURIComponent(targetMeja)
     + '&ref=' + encodeURIComponent(paymentRef);

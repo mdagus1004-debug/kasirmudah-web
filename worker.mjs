@@ -11347,7 +11347,9 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           loadGatewayConfigRow(env, auth.kode),
           getShopNegara(env, auth.kode),
         ]);
-        return json({ ok: true, negara: negaraInfo.negara, config: await buildGatewayConfigForBos(env, row, auth.kode, url.origin, negaraInfo.negara) });
+        const cfg = await buildGatewayConfigForBos(env, row, auth.kode, url.origin, negaraInfo.negara);
+        if (cfg && cfg.ok === false) return json(cfg, 400);
+        return json({ ok: true, negara: negaraInfo.negara, config: cfg });
       }
       if (path === '/api/gateway/config/save' && method === 'POST') {
         if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');

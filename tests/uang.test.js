@@ -2729,6 +2729,18 @@ async function testAlurPenuhL6L7L8L9() {
 }
 
 async function testAdminMaxMasalah4() {
+  const FIXED_NOW_MS = Date.parse('2026-12-15T06:00:00.000Z');
+  const RealDate = globalThis.Date;
+  class FixedDate extends RealDate {
+    constructor(...args) {
+      super(...(args.length ? args : [FIXED_NOW_MS]));
+    }
+    static now() { return FIXED_NOW_MS; }
+    static parse(s) { return RealDate.parse(s); }
+    static UTC(...args) { return RealDate.UTC(...args); }
+  }
+  globalThis.Date = FixedDate;
+  try {
   const { default: worker, formatYmdInTz } = await getWorkerMod();
   const addDaysStr = (baseYmd, days) => {
     const [y, m, d] = baseYmd.split('-').map(Number);
@@ -2896,6 +2908,9 @@ async function testAdminMaxMasalah4() {
   assert.strictEqual(repRes.status, 200);
   assert.strictEqual(repRes.body.count, 2);
   assert.strictEqual(repRes.body.total_pemasukan, 69);
+  } finally {
+    globalThis.Date = RealDate;
+  }
 }
 
 async function testIdrMasalah6() { // PERBAIKAN IDR: suite pengujian wajib 8 skenario Masalah 6

@@ -6,7 +6,7 @@ on:
       base_url:
         description: URL aplikasi yang dites
         required: false
-        default: https://kasirmudah.app
+        default: https://app.kasirmudah.app
 
 jobs:
   klik-semua:
@@ -25,7 +25,7 @@ jobs:
 
       - name: Jalankan robot Playwright klik semua tombol
         env:
-          BASE_URL: ${{ inputs.base_url || 'https://kasirmudah.app' }}
+          BASE_URL: ${{ inputs.base_url || 'https://app.kasirmudah.app' }}
           KODE_WARUNG: ${{ secrets.KODE_WARUNG_TEST }}
           PIN_BOS: ${{ secrets.PIN_BOS_TEST }}
           PIN_KASIR: ${{ secrets.PIN_KASIR_TEST }}

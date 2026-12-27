@@ -3,6 +3,7 @@
 const ALLOWED_CORS_ORIGINS = new Set([
   'https://kasirmudah.app',
   'https://www.kasirmudah.app',
+  'https://app.kasirmudah.app',
 ]);
 const ALLOWED_LOOPBACK_ORIGINS = new Set([
   'http://127.0.0.1:8787',

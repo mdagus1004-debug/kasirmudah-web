@@ -232,7 +232,20 @@ function todayJakarta() {
   return `${y}-${m}-${d}`;
 }
 
+const FIXED_TEST_NOW_MS = Date.parse('2026-12-15T06:00:00.000Z');
+const RealDate = globalThis.Date;
+class FixedDate extends RealDate {
+  constructor(...args) {
+    super(...(args.length ? args : [FIXED_TEST_NOW_MS]));
+  }
+  static now() { return FIXED_TEST_NOW_MS; }
+  static parse(s) { return RealDate.parse(s); }
+  static UTC(...args) { return RealDate.UTC(...args); }
+}
+
 (async () => {
+  globalThis.Date = FixedDate;
+  try {
   const worker = (await import(pathToFileURL(path.join(ROOT, 'worker.mjs')).href)).default;
   let passed = 0;
   let failed = 0;
@@ -532,4 +545,7 @@ function todayJakarta() {
 
   console.log(`\nHASIL paket-e-stok-beli-rugi: ${passed}/${passed + failed} lulus`);
   if (failed > 0) process.exit(1);
+  } finally {
+    globalThis.Date = RealDate;
+  }
 })();

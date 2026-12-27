@@ -3330,7 +3330,7 @@ function kirimRawBTBos(){
     if(info) info.innerText = KM_RAWBT_FALLBACK_MSG_BOS;
   }
 }
-const GW_WEBHOOK_URL_PROD = 'https://kasirmudah.app/api/webhook/payment';
+const GW_WEBHOOK_URL_PROD = 'https://app.kasirmudah.app/api/webhook/payment';
 let _gwConfigState = {
   loaded: false,
   provider: '',
