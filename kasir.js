@@ -191,6 +191,7 @@ async function cekLisensiKasir(){
     let li = document.getElementById('lockInfo');
     if(li){ li.style.display = 'block'; li.innerText = TT('terkunci_qr','Terkunci QR') + ' • ' + TT('kasir','Kasir') + ' • ' + KODE; }
   }
+  if(typeof syncTombolLayarPelangganKasir === 'function') syncTombolLayarPelangganKasir();
 }
 
 function bukaGateKasir(){
@@ -1295,7 +1296,20 @@ function updateRingkasanMeja(meja, idx){
 }
 function setDiskonMeja(m, v, idx){ getKasirMeja(m).diskon = Math.max(0, toAngka(v)); updateRingkasanMeja(m, idx); }
 function setBayarMeja(m, v, idx){ getKasirMeja(m).bayar = Math.max(0, toAngka(v)); updateRingkasanMeja(m, idx); }
-function setBayarCepat(m, v, idx){ let val = Math.max(0, toAngka(v)); getKasirMeja(m).bayar = val; let inp = document.getElementById('mejaBayarInput_' + idx); if(inp) inp.value = val || ''; updateRingkasanMeja(m, idx); }
+function setBayarCepat(m, v, idx){
+  let val = Math.max(0, toAngka(v));
+  getKasirMeja(m).bayar = val;
+  let inp = document.getElementById('mejaBayarInput_' + idx);
+  if(inp) inp.value = val || '';
+  updateRingkasanMeja(m, idx);
+  if(typeof kirimCustomerDisplayBayarKasir === 'function'){
+    let listCd = orderAktifMeja(m);
+    let sCd = getKasirMeja(m);
+    let hCd = terapkanRedeemKeH(hitungMeja(listCd, sCd.diskon));
+    let kemCd = Math.max(0, Math.round((val - hCd.totalAkhir) * 100) / 100);
+    kirimCustomerDisplayBayarKasir('bayar', listCd, hCd, val, kemCd);
+  }
+}
 function setBayarPas(m, idx){ let list = orderAktifMeja(m); let s = getKasirMeja(m); let h = terapkanRedeemKeH(hitungMeja(list, s.diskon)); setBayarCepat(m, h.totalAkhir, idx); }
 
 const KM_RAWBT_PLAYSTORE_URL = 'https://play.google.com/store/apps/details?id=ru.a402d.rawbtprinter';
@@ -1831,6 +1845,9 @@ async function selesaiMeja(meja, idx){
       ? ('Campur (' + usedParts.map(p => p.metode + ' ' + FM(p.amount_sen !== undefined ? p.amount_sen / 100 : p.amount)).join(', ') + ')')
       : bayarDipilih;
     await tulisLogKasir('LUNAS_MEJA', meja + ' total ' + FM(h.totalAkhir) + (h.pajakNilai > 0 ? ' (' + h.pajakLabel + ' ' + FM(h.pajakNilai) + ')' : '') + (h.redeemPotongan > 0 ? ' tukar ' + h.redeemPoin + 'p (-' + FM(h.redeemPotongan) + ')' : '') + ' bayar ' + bayarLogLabel);
+    if(typeof kirimCustomerDisplayBayarKasir === 'function'){
+      kirimCustomerDisplayBayarKasir('lunas', list, h, bayarDipilih === 'Tunai' ? s.bayar : h.totalAkhir, kem);
+    }
     let pCfgLunas = getPrinterConfigKasir();
     strukTerakhir = buatStruk(meja, list, h, s.bayar, kem, undefined, { paymentParts: usedParts, loyalty: _lastLoyaltyKasir, noStruk: assignedNoStruk, einvoiceMinta: einvInfo.minta, einvoicePembeli: einvInfo.pembeli, einvoiceWajib: assignedEinvoiceWajib, paperWidth: pCfgLunas.paperWidth });
     resetEinvoiceInputKasir();
@@ -2324,6 +2341,9 @@ async function prosesSplitBill(){
       ? ('Campur (' + usedSplitParts.map(p => p.metode + ' ' + FM(p.amount_sen / 100)).join(', ') + ')')
       : bayarDipilih;
     await tulisLogKasir('SPLIT_BILL', _splitMeja + ' split total ' + FM(h.totalAkhir) + (h.redeemPotongan > 0 ? ' tukar ' + h.redeemPoin + 'p (-' + FM(h.redeemPotongan) + ')' : '') + ' bayar ' + splitBayarLog);
+    if(typeof kirimCustomerDisplayBayarKasir === 'function'){
+      kirimCustomerDisplayBayarKasir('lunas', virtualList, h, bayarDipilih === 'Tunai' ? bayarVal : h.totalAkhir, kem);
+    }
     let pCfgSplit = getPrinterConfigKasir();
     strukTerakhir = buatStruk(_splitMeja, virtualList, h, bayarVal, kem, 'SPLIT', { paymentParts: usedSplitParts, loyalty: _lastLoyaltyKasir, noStruk: splitAssignedNoStruk, einvoiceMinta: einvSplitInfo.minta, einvoicePembeli: einvSplitInfo.pembeli, einvoiceWajib: splitAssignedEinvoiceWajib, paperWidth: pCfgSplit.paperWidth });
     resetEinvoiceInputKasir();
@@ -4035,4 +4055,191 @@ if(typeof window !== 'undefined'){
     }
     return { busy: false };
   };
+}
+
+// =========================================================
+// CUSTOMER DISPLAY / LAYAR PELANGGAN (Pairing 1x + Push hanya saat bayar/lunas)
+// =========================================================
+let _cdPairCountdownTimer = null;
+let _cdPairExpireAt = 0;
+
+function isCustomerDisplayAktifKasir(){
+  if(typeof LISENSI === 'undefined' || !LISENSI) return false;
+  return LISENSI.customer_display_aktif === true || LISENSI.customer_display_aktif === 1;
+}
+
+function isCustomerDisplayPairedKasir(){
+  if(!isCustomerDisplayAktifKasir()) return false;
+  try{
+    let k = String(typeof KODE !== 'undefined' ? KODE : '').trim().toUpperCase();
+    return Boolean(k && localStorage.getItem('km_cd_paired_' + k) === '1');
+  }catch(_){ return false; }
+}
+
+function setCustomerDisplayPairedKasir(flag){
+  try{
+    let k = String(typeof KODE !== 'undefined' ? KODE : '').trim().toUpperCase();
+    if(!k) return;
+    if(flag) localStorage.setItem('km_cd_paired_' + k, '1');
+    else localStorage.removeItem('km_cd_paired_' + k);
+  }catch(_){}
+}
+
+function syncTombolLayarPelangganKasir(){
+  let btn = document.getElementById('btnBukaLayarPelanggan');
+  if(!btn || !btn.classList) return;
+  if(isCustomerDisplayAktifKasir()){
+    btn.classList.remove('hidden');
+  }else{
+    btn.classList.add('hidden');
+  }
+}
+
+function muatQrLibKasir(){
+  if(typeof QRCode !== 'undefined') return Promise.resolve(true);
+  if(typeof document === 'undefined') return Promise.resolve(false);
+  return new Promise(function(resolve){
+    let s = document.createElement('script');
+    s.src = 'https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js';
+    s.onload = function(){ resolve(typeof QRCode !== 'undefined'); };
+    s.onerror = function(){ resolve(false); };
+    document.head.appendChild(s);
+  });
+}
+
+function clearCdPairCountdownKasir(){
+  if(_cdPairCountdownTimer){
+    clearInterval(_cdPairCountdownTimer);
+    _cdPairCountdownTimer = null;
+  }
+}
+
+function updateCdPairCountdownKasir(){
+  let el = document.getElementById('cdPairCountdown');
+  if(!el) return;
+  let sisa = Math.max(0, Math.ceil((_cdPairExpireAt - Date.now()) / 1000));
+  if(sisa <= 0){
+    el.textContent = 'Kode sudah habis. Klik Buat Kode Baru.';
+    clearCdPairCountdownKasir();
+  }else{
+    el.textContent = 'Sisa waktu: ' + sisa + ' detik';
+  }
+}
+
+async function buatKodePairingCustomerDisplayKasir(){
+  if(!isCustomerDisplayAktifKasir()) return null;
+  let qrBox = document.getElementById('cdPairQrBox');
+  let codeEl = document.getElementById('cdPairCodeTxt');
+  let msgEl = document.getElementById('cdPairMsg');
+  let btnRef = document.getElementById('btnCdPairRefresh');
+  clearCdPairCountdownKasir();
+  if(msgEl) msgEl.textContent = '';
+  if(codeEl) codeEl.textContent = '------';
+  if(qrBox) qrBox.textContent = 'Memuat...';
+  if(btnRef) btnRef.disabled = true;
+  try{
+    let res = await apiPost('/api/customer-display-pair-start', { kode_warung: KODE, channel: '1' }, { noClearOn401: true });
+    if(!res || !res.ok || !res.pair_code){
+      if(msgEl) msgEl.textContent = (res && res.error) || 'Gagal membuat kode pairing.';
+      if(qrBox) qrBox.textContent = '-';
+      return null;
+    }
+    setCustomerDisplayPairedKasir(true);
+    let pairCode = String(res.pair_code);
+    if(codeEl) codeEl.textContent = pairCode;
+    let pairUrl = (typeof location !== 'undefined' && location.origin ? location.origin : '') + String(res.pair_path || ('/customer-display?pair=' + encodeURIComponent(res.pair_token || '')));
+    let ttlSec = Number(res.expires_in) || 60;
+    _cdPairExpireAt = Date.now() + ttlSec * 1000;
+    updateCdPairCountdownKasir();
+    _cdPairCountdownTimer = setInterval(updateCdPairCountdownKasir, 1000);
+
+    if(qrBox){
+      qrBox.textContent = '';
+      let okLib = await muatQrLibKasir();
+      if(okLib && typeof QRCode !== 'undefined'){
+        new QRCode(qrBox, { text: pairUrl, width: 196, height: 196, correctLevel: QRCode.CorrectLevel.M });
+      }else{
+        qrBox.textContent = pairUrl;
+      }
+    }
+    return res;
+  }catch(e){
+    if(msgEl) msgEl.textContent = formatErrJaringanUmumKasir(e, 'Gagal membuat kode pairing.');
+    if(qrBox) qrBox.textContent = '-';
+    return null;
+  }finally{
+    if(btnRef) btnRef.disabled = false;
+  }
+}
+
+function bukaModalCustomerDisplayKasir(){
+  if(!isCustomerDisplayAktifKasir()) return;
+  let m = document.getElementById('modalCustomerDisplayPair');
+  if(m){ m.style.display = 'flex'; m.classList.add('open'); }
+  buatKodePairingCustomerDisplayKasir();
+}
+
+function tutupModalCustomerDisplayKasir(){
+  clearCdPairCountdownKasir();
+  let m = document.getElementById('modalCustomerDisplayPair');
+  if(m){ m.style.display = 'none'; m.classList.remove('open'); }
+}
+
+function buildCustomerDisplayPayloadKasir(status, list, h, bayarVal, kemVal){
+  let st = String(status || '').toLowerCase() === 'lunas' ? 'lunas' : 'bayar';
+  let rows = Array.isArray(list) ? list : [];
+  let items = rows.map(function(o){
+    let hd = (typeof hargaDiskon === 'function') ? hargaDiskon(o) : { hUnit: Number(o && o.harga) || 0, total: (Number(o && o.harga) || 0) * (Number(o && o.qty) || 1) };
+    return {
+      nama: String((o && (o.menu || o.nama)) || '').slice(0, 80),
+      qty: Number(o && o.qty) || 1,
+      harga: Math.round((Number(hd.hUnit) || 0) * 100) / 100,
+      subtotal: Math.round((Number(hd.total) || 0) * 100) / 100
+    };
+  }).filter(function(it){ return Boolean(it.nama); });
+  let discNominal = Math.round(((Number(h && h.diskonMenu) || 0) + (Number(h && h.diskonTambahan) || 0) + (Number(h && h.redeemPotongan) || 0)) * 100) / 100;
+  let payload = {
+    kode_warung: KODE,
+    channel: '1',
+    status: st,
+    items: items,
+    diskon: discNominal,
+    pajak: Math.round((Number(h && h.pajakNilai) || 0) * 100) / 100,
+    service: Math.round((Number(h && h.serviceNilai) || 0) * 100) / 100,
+    total: Math.round((Number(h && h.totalAkhir) || 0) * 100) / 100,
+    bayar: Math.round((Number(bayarVal) || 0) * 100) / 100,
+    kembali: Math.round((Number(kemVal) || 0) * 100) / 100
+  };
+  if(st === 'bayar' && _pengaturanKasir && _pengaturanKasir.qr_bayar_url && isSafeQrSrcKasir(_pengaturanKasir.qr_bayar_url)){
+    payload.qr_url = String(_pengaturanKasir.qr_bayar_url).trim();
+    if(_pengaturanKasir.nama_bank) payload.nama_bank = String(_pengaturanKasir.nama_bank).trim();
+    if(_pengaturanKasir.no_rekening) payload.no_rekening = String(_pengaturanKasir.no_rekening).trim();
+    if(_pengaturanKasir.nama_pemilik) payload.nama_pemilik = String(_pengaturanKasir.nama_pemilik).trim();
+  }
+  return payload;
+}
+
+function kirimCustomerDisplayBayarKasir(status, list, h, bayarVal, kemVal){
+  // Prinsip hemat: add-on tidak aktif atau layar belum pernah dibuka/dipairing -> nol request.
+  if(!isCustomerDisplayAktifKasir() || !isCustomerDisplayPairedKasir()) return Promise.resolve(false);
+  if(typeof navigator !== 'undefined' && navigator.onLine === false) return Promise.resolve(false);
+  if(typeof apiPost !== 'function' || !KODE) return Promise.resolve(false);
+  try{
+    let payload = buildCustomerDisplayPayloadKasir(status, list, h, bayarVal, kemVal);
+    return apiPost('/api/customer-display-push', payload, { noClearOn401: true })
+      .then(function(){ return true; })
+      .catch(function(){ return false; });
+  }catch(_){
+    return Promise.resolve(false);
+  }
+}
+
+if(typeof window !== 'undefined'){
+  window.isCustomerDisplayAktifKasir = isCustomerDisplayAktifKasir;
+  window.syncTombolLayarPelangganKasir = syncTombolLayarPelangganKasir;
+  window.bukaModalCustomerDisplayKasir = bukaModalCustomerDisplayKasir;
+  window.tutupModalCustomerDisplayKasir = tutupModalCustomerDisplayKasir;
+  window.buatKodePairingCustomerDisplayKasir = buatKodePairingCustomerDisplayKasir;
+  window.buildCustomerDisplayPayloadKasir = buildCustomerDisplayPayloadKasir;
+  window.kirimCustomerDisplayBayarKasir = kirimCustomerDisplayBayarKasir;
 }

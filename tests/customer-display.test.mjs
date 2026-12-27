@@ -454,5 +454,223 @@ await check('7. Audit statis customer-display.html, sw.js tetap kasirmudah-v71, 
   assert.equal(snap.state.status, 'idle');
 });
 
+console.log('=== TEST CUSTOMER DISPLAY LANGKAH 2 (KASIR) ===');
+
+const vm = await import('node:vm');
+
+function loadKasirCdHelpers({ kode = 'KM-CD2', lisensi = null, paired = false, online = true, pengaturan = null, apiPostImpl = null } = {}) {
+  const kasirSrc = fs.readFileSync(path.join(ROOT, 'kasir.js'), 'utf8');
+  const startMarker = '// CUSTOMER DISPLAY / LAYAR PELANGGAN';
+  const startIdx = kasirSrc.indexOf(startMarker);
+  assert.ok(startIdx > 0, 'blok helper Customer Display harus ada di kasir.js');
+  const snippet = kasirSrc.slice(startIdx);
+
+  const storage = new Map();
+  if (paired && kode) storage.set('km_cd_paired_' + kode.toUpperCase(), '1');
+
+  const btnClasses = new Set(['btn-ghost', 'btn-sm', 'hidden']);
+  const elements = {
+    btnBukaLayarPelanggan: {
+      classList: {
+        add(c) { btnClasses.add(c); },
+        remove(c) { btnClasses.delete(c); },
+        contains(c) { return btnClasses.has(c); },
+      },
+    },
+    modalCustomerDisplayPair: {
+      style: { display: 'none' },
+      classList: { _s: new Set(), add(c) { this._s.add(c); }, remove(c) { this._s.delete(c); } },
+    },
+    cdPairQrBox: { textContent: '' },
+    cdPairCodeTxt: { textContent: '------' },
+    cdPairCountdown: { textContent: '' },
+    cdPairMsg: { textContent: '' },
+    btnCdPairRefresh: { disabled: false },
+  };
+
+  const calls = [];
+  const intervals = [];
+  const ctxObj = {
+    KODE: kode,
+    LISENSI: lisensi,
+    _pengaturanKasir: pengaturan,
+    navigator: { onLine: online },
+    location: { origin: 'https://app.kasirmudah.app' },
+    localStorage: {
+      getItem(k) { return storage.has(k) ? storage.get(k) : null; },
+      setItem(k, v) { storage.set(k, String(v)); },
+      removeItem(k) { storage.delete(k); },
+    },
+    document: {
+      getElementById(id) { return elements[id] || null; },
+      createElement() { return { src: '', onload: null, onerror: null }; },
+      head: { appendChild(el) { if (typeof el.onerror === 'function') el.onerror(); } },
+    },
+    window: {},
+    setInterval(fn) { const id = intervals.length + 1; intervals.push(fn); return id; },
+    clearInterval() {},
+    isSafeQrSrcKasir(url) { return /^https:\/\//i.test(String(url || '')); },
+    formatErrJaringanUmumKasir(e, fb) { return (e && e.message) || fb; },
+    apiPost(url, body, opts) {
+      calls.push({ url, body, opts });
+      if (apiPostImpl) return apiPostImpl(url, body, opts);
+      return Promise.resolve({ ok: true });
+    },
+    Math, Date, Number, String, Array, Object, Boolean, JSON, Promise, encodeURIComponent,
+  };
+  vm.createContext(ctxObj);
+  vm.runInContext(snippet, ctxObj);
+  return { ctx: ctxObj, elements, calls, storage };
+}
+
+await check('8. kasir.html: 1 tombol Buka Layar Pelanggan (hidden default, dekat QR Bayar) + modal pairing sesuai spesifikasi', async () => {
+  const kasirHtml = fs.readFileSync(path.join(ROOT, 'kasir.html'), 'utf8');
+  assert.equal((kasirHtml.match(/id="btnBukaLayarPelanggan"/g) || []).length, 1, 'hanya boleh ada 1 tombol Buka Layar Pelanggan');
+  assert.match(kasirHtml, /id="btnBukaLayarPelanggan"[^>]*class="[^"]*\bhidden\b[^"]*"[^>]*>Buka Layar Pelanggan<\/button>/);
+
+  const qrBtnIdx = kasirHtml.indexOf('id="btnPerbesarQrKasir"');
+  const cdBtnIdx = kasirHtml.indexOf('id="btnBukaLayarPelanggan"');
+  assert.ok(qrBtnIdx > 0 && cdBtnIdx > qrBtnIdx && (cdBtnIdx - qrBtnIdx) < 400, 'tombol harus diletakkan dekat tombol QR Bayar');
+
+  assert.ok(kasirHtml.includes('id="modalCustomerDisplayPair"'));
+  assert.ok(kasirHtml.includes('id="cdPairQrBox"'));
+  assert.ok(kasirHtml.includes('id="cdPairCodeTxt"'));
+  assert.ok(kasirHtml.includes('Scan QR ini atau ketik kode di layar pelanggan. Berlaku 60 detik.'));
+  assert.ok(kasirHtml.includes('Buat Kode Baru'));
+});
+
+await check('9. Tombol hanya tampil saat add-on customer_display aktif; add-on mati = nol request', async () => {
+  const workerSrc = fs.readFileSync(path.join(ROOT, 'worker.mjs'), 'utf8');
+  assert.ok(workerSrc.includes('customer_display_aktif: Boolean(addonsInfo.fitur && addonsInfo.fitur.customer_display)'), '/api/license/check harus expose customer_display_aktif');
+
+  const off = loadKasirCdHelpers({ lisensi: { customer_display_aktif: false }, paired: true });
+  off.ctx.syncTombolLayarPelangganKasir();
+  assert.equal(off.elements.btnBukaLayarPelanggan.classList.contains('hidden'), true, 'tombol wajib tersembunyi saat add-on mati');
+  assert.equal(await off.ctx.buatKodePairingCustomerDisplayKasir(), null);
+  assert.equal(await off.ctx.kirimCustomerDisplayBayarKasir('bayar', [{ nama: 'Kopi', qty: 1, harga: 5 }], { totalAkhir: 5 }, 10, 5), false);
+  assert.equal(off.calls.length, 0, 'add-on mati tidak boleh mengirim request apa pun');
+
+  const on = loadKasirCdHelpers({ lisensi: { customer_display_aktif: true }, paired: false });
+  on.ctx.syncTombolLayarPelangganKasir();
+  assert.equal(on.elements.btnBukaLayarPelanggan.classList.contains('hidden'), false, 'tombol wajib tampil saat add-on aktif');
+});
+
+await check('10. Push hanya terjadi waktu klik bayar / lunas, TIDAK waktu tambah atau ubah keranjang', async () => {
+  const kasirSrc = fs.readFileSync(path.join(ROOT, 'kasir.js'), 'utf8');
+  const pushCallSites = kasirSrc.match(/kirimCustomerDisplayBayarKasir\s*\(/g) || [];
+  // 1 di setBayarCepat (setBayarPas delegasi ke setBayarCepat), 1 di LUNAS_MEJA, 1 di SPLIT_BILL, 1 definisi fungsi
+  assert.equal(pushCallSites.length, 4, 'kirimCustomerDisplayBayarKasir hanya boleh dipanggil di setBayarCepat, LUNAS_MEJA, dan SPLIT_BILL');
+
+  const extractFnBody = (name) => {
+    const m = kasirSrc.match(new RegExp(`(?:async\\s+)?function\\s+${name}\\s*\\(`));
+    assert.ok(m, `fungsi ${name} harus ada di kasir.js`);
+    const openIdx = kasirSrc.indexOf('{', m.index);
+    assert.ok(openIdx > m.index, `pembuka '{' fungsi ${name} harus ada`);
+    let depth = 0;
+    for (let i = openIdx; i < kasirSrc.length; i++) {
+      if (kasirSrc[i] === '{') depth++;
+      else if (kasirSrc[i] === '}') {
+        depth--;
+        if (depth === 0) return kasirSrc.slice(m.index, i + 1);
+      }
+    }
+    return kasirSrc.slice(m.index);
+  };
+  for (const cartFn of ['tambahKeranjangKasir', 'ubahQtyKeranjangKasir', 'hapusKeranjangKasir', 'setDiskonMeja', 'setBayarMeja', 'renderKasir']) {
+    if (!kasirSrc.includes(`function ${cartFn}(`)) continue;
+    assert.equal(extractFnBody(cartFn).includes('kirimCustomerDisplayBayarKasir'), false, `${cartFn} tidak boleh memicu push customer display`);
+  }
+
+  const bayarIdx = kasirSrc.indexOf('function setBayarCepat(');
+  const bayarChunk = kasirSrc.slice(bayarIdx, bayarIdx + 700);
+  assert.ok(bayarChunk.includes("kirimCustomerDisplayBayarKasir('bayar'"), 'setBayarCepat harus push status bayar');
+
+  const lunasIdx = kasirSrc.indexOf("tulisLogKasir('LUNAS_MEJA'");
+  const lunasChunk = kasirSrc.slice(lunasIdx, lunasIdx + 600);
+  assert.ok(lunasChunk.includes("kirimCustomerDisplayBayarKasir('lunas'"), 'LUNAS_MEJA sukses harus push status lunas');
+
+  const splitIdx = kasirSrc.indexOf("tulisLogKasir('SPLIT_BILL'");
+  const splitChunk = kasirSrc.slice(splitIdx, splitIdx + 600);
+  assert.ok(splitChunk.includes("kirimCustomerDisplayBayarKasir('lunas'"), 'SPLIT_BILL sukses harus push status lunas');
+});
+
+await check('11. Payload kasir hanya allowlist + modal pairing reuse /api/customer-display-pair-start', async () => {
+  const kasirSrc = fs.readFileSync(path.join(ROOT, 'kasir.js'), 'utf8');
+  assert.ok(kasirSrc.includes("apiPost('/api/customer-display-pair-start'"), 'modal pairing wajib memakai endpoint Langkah 1');
+
+  const h = loadKasirCdHelpers({
+    kode: 'KM-PAY',
+    lisensi: { customer_display_aktif: true },
+    paired: true,
+    pengaturan: { qr_bayar_url: 'https://cdn.example.com/qris.png', nama_bank: 'Maybank', no_rekening: '998877', nama_pemilik: 'Warung Jaya' },
+  });
+
+  const payPayload = h.ctx.buildCustomerDisplayPayloadKasir(
+    'bayar',
+    [{ menu: 'Mee Goreng', qty: 2, harga: 8, modal: 2, hpp: 2, order_id: 'ORD-99', alasan_diskon: 'VIP', nama_staf: 'Budi' }],
+    { diskonMenu: 1, diskonTambahan: 1, redeemPotongan: 0, pajakNilai: 0.84, serviceNilai: 0, totalAkhir: 14.84 },
+    20,
+    5.16
+  );
+  assert.equal(payPayload.status, 'bayar');
+  assert.equal(payPayload.qr_url, 'https://cdn.example.com/qris.png');
+  assert.equal(payPayload.diskon, 2);
+  assert.deepEqual(Object.keys(payPayload.items[0]).sort(), ['harga', 'nama', 'qty', 'subtotal']);
+  for (const forbidden of ['modal', 'hpp', 'alasan_void', 'alasan_diskon', 'nama_staf', 'order_id']) {
+    assert.equal(Object.prototype.hasOwnProperty.call(payPayload, forbidden), false, `payload kasir bocor field '${forbidden}'`);
+    assert.equal(Object.prototype.hasOwnProperty.call(payPayload.items[0], forbidden), false, `item payload bocor field '${forbidden}'`);
+  }
+
+  const paidPayload = h.ctx.buildCustomerDisplayPayloadKasir(
+    'lunas',
+    [{ menu: 'Mee Goreng', qty: 2, harga: 8 }],
+    { totalAkhir: 14.84 },
+    20,
+    5.16
+  );
+  assert.equal(paidPayload.status, 'lunas');
+  assert.equal(Object.prototype.hasOwnProperty.call(paidPayload, 'qr_url'), false, 'status lunas tidak perlu mengirim ulang QR');
+
+  // Pair modal panggil endpoint Langkah 1 dan simpan status paired
+  const pairEnv = loadKasirCdHelpers({
+    kode: 'KM-PAIR',
+    lisensi: { customer_display_aktif: true },
+    paired: false,
+    apiPostImpl: async (url) => {
+      assert.equal(url, '/api/customer-display-pair-start');
+      return { ok: true, pair_code: '482910', pair_token: 'tok123', pair_path: '/customer-display?pair=tok123', expires_in: 60 };
+    },
+  });
+  await pairEnv.ctx.buatKodePairingCustomerDisplayKasir();
+  assert.equal(pairEnv.elements.cdPairCodeTxt.textContent, '482910');
+  assert.equal(pairEnv.storage.get('km_cd_paired_KM-PAIR'), '1');
+});
+
+await check('12. Layar tidak tersambung / offline / gagal jaringan -> kasir tetap jalan normal tanpa error', async () => {
+  // Belum pairing -> 0 request
+  const unpaired = loadKasirCdHelpers({ lisensi: { customer_display_aktif: true }, paired: false });
+  assert.equal(await unpaired.ctx.kirimCustomerDisplayBayarKasir('bayar', [{ menu: 'Teh', qty: 1, harga: 3 }], { totalAkhir: 3 }, 5, 2), false);
+  assert.equal(unpaired.calls.length, 0, 'belum pairing tidak boleh mengirim push');
+
+  // Offline -> 0 request
+  const offline = loadKasirCdHelpers({ lisensi: { customer_display_aktif: true }, paired: true, online: false });
+  assert.equal(await offline.ctx.kirimCustomerDisplayBayarKasir('lunas', [{ menu: 'Teh', qty: 1, harga: 3 }], { totalAkhir: 3 }, 5, 2), false);
+  assert.equal(offline.calls.length, 0, 'offline tidak boleh mengirim push');
+
+  // Jaringan error / server reject -> tetap resolve false tanpa melempar error
+  const broken = loadKasirCdHelpers({
+    lisensi: { customer_display_aktif: true },
+    paired: true,
+    apiPostImpl: () => Promise.reject(new Error('network down')),
+  });
+  const ok = await broken.ctx.kirimCustomerDisplayBayarKasir('bayar', [{ menu: 'Teh', qty: 1, harga: 3 }], { totalAkhir: 3 }, 5, 2);
+  assert.equal(ok, false);
+  assert.equal(broken.calls.length, 1);
+
+  // sw.js wajib tetap kasirmudah-v71
+  const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
+  assert.ok(sw.includes("const CACHE = 'kasirmudah-v71';"), 'CACHE sw.js wajib tetap kasirmudah-v71');
+});
+
 console.log(`=== RINGKASAN customer-display: ${passed}/${passed + failed} lulus ===`);
 if (failed > 0) process.exit(1);

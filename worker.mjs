@@ -2296,6 +2296,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
               efaktur_aktif: Boolean(addonsInfo.fitur && addonsInfo.fitur.efaktur),
               kiosk_aktif: Boolean(addonsInfo.fitur && addonsInfo.fitur.kiosk),
               layar_status_aktif: Boolean(addonsInfo.fitur && addonsInfo.fitur.layar_status),
+              customer_display_aktif: Boolean(addonsInfo.fitur && addonsInfo.fitur.customer_display),
               max_kiosk: Number(addonsInfo.kuota && addonsInfo.kuota.max_kiosk) || 0,
               kiosk_kuota_aktif: Number(addonsInfo.kuota && addonsInfo.kuota.kiosk_aktif) || 0,
               addon_reminders: addonReminders,
