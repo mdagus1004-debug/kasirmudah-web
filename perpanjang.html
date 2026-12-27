@@ -12,7 +12,7 @@
 <div id="payMsg" class="pay-msg"></div>
 <div id="offlinePayBanner" class="pay-msg" role="status" aria-live="polite"></div>
 
-<div id="negaraLisensiNotice" style="display:none;margin-top:10px;padding:10px 12px;border-radius:10px;background:#f8fafc;border:1px solid var(--line);color:var(--muted);font-size:12.5px">Masuk sebagai pemilik atau masukkan Kode Toko terlebih dahulu untuk melihat harga dan instruksi pembayaran sesuai negara warung.</div>
+<div id="negaraLisensiNotice" style="display:none;margin-top:10px;padding:10px 12px;border-radius:10px;background:#f8fafc;border:1px solid var(--line);color:var(--muted);font-size:12.5px" data-i18n="tmb_notice_negara_lisensi">Masuk sebagai pemilik atau masukkan Kode Toko terlebih dahulu untuk melihat harga dan instruksi pembayaran sesuai negara warung.</div>
 <div class="plan-section-title" id="planTitleBulanan" data-i18n="prp_sec_bulanan">1. Pilih Paket Bulanan</div>
 <div class="plan-stack" id="planListBulanan">
   <button class="plan-btn" onclick="ajukan('Starter Bulanan',30,'Starter','bulanan')">
@@ -80,7 +80,7 @@
   <label class="field-lbl" for="ordPaket" data-i18n="byr_paket_dipilih">Paket Dipilih</label>
   <input id="ordPaket" readonly style="background:#f3f4f6">
   <!-- PERBAIKAN IDR: tambah id labelMataUangJumlah -->
-  <label class="field-lbl" id="labelMataUangJumlah" for="ordJumlah">Jumlah yang Harus Dibayar</label>
+  <label class="field-lbl" id="labelMataUangJumlah" for="ordJumlah" data-i18n="byr_jumlah_bayar">Jumlah yang Harus Dibayar</label>
   <input id="ordJumlah" type="number" readonly style="background:#f3f4f6;font-family:var(--font-mono);font-weight:700">
   <hr class="proof-divider">
   <div class="upload-criteria" data-i18n="byr_upload_criteria">Screenshot struk transfer, pastikan terlihat: nominal, tanggal, nama penerima, dan nomor rujukan.</div>
@@ -107,8 +107,8 @@
     </div>
     <div id="statusListBox" class="riwayat-lipat-list" style="font-size:12.5px;color:var(--muted)" data-i18n="byr_memuat_status">Memuat status...</div>
     <div class="riwayat-lipat-actions" id="aksiLipatStatusBayar" hidden>
-      <button type="button" class="btn-ghost riwayat-lipat-toggle" id="btnToggleStatusBayar" onclick="toggleLipatStatusBayarLisensi()" aria-expanded="false">Lihat semua</button>
-      <button type="button" class="btn-ghost riwayat-lipat-close" id="btnTutupStatusBayar" onclick="tutupLipatStatusBayarLisensi()" hidden>Tutup</button>
+      <button type="button" class="btn-ghost riwayat-lipat-toggle" id="btnToggleStatusBayar" onclick="toggleLipatStatusBayarLisensi()" aria-expanded="false" data-i18n="tmb_riwayat_lihat_semua">Lihat semua</button>
+      <button type="button" class="btn-ghost riwayat-lipat-close" id="btnTutupStatusBayar" onclick="tutupLipatStatusBayarLisensi()" hidden data-i18n="tutup">Tutup</button>
     </div>
   </div>
   <div id="statusAdminContact"></div>
@@ -120,12 +120,12 @@
 </div></div></div></div>
 <div id="modalPengingatGantiPaket" class="modal modal-sheet no-print" onclick="if(event.target===this)tutupPengingatGantiPaket(false)">
   <div class="modal-box modal-box-sm" style="text-align:left">
-    <h3 id="modalPengingatJudul" style="margin:0 0 8px">Konfirmasi Perubahan Paket</h3>
+    <h3 id="modalPengingatJudul" style="margin:0 0 8px" data-i18n="prp_konf_ganti_judul">Konfirmasi Perubahan Paket</h3>
     <div id="modalPengingatRingkas" style="font-size:13px;font-weight:700;color:var(--ink);padding:9px 11px;border-radius:10px;background:#f8fafc;border:1px solid var(--line);margin-bottom:10px"></div>
     <div id="modalPengingatIsi" style="font-size:13px;line-height:1.5;color:var(--ink)"></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-top:16px">
-      <button type="button" id="btnPengingatBatal" class="btn-ghost" onclick="tutupPengingatGantiPaket(false)">Batal, Kembali</button>
-      <button type="button" id="btnPengingatLanjut" class="btn-primary" onclick="tutupPengingatGantiPaket(true)">Ya, Lanjut Ganti Paket</button>
+      <button type="button" id="btnPengingatBatal" class="btn-ghost" onclick="tutupPengingatGantiPaket(false)" data-i18n="prp_konf_ganti_batal">Batal, Kembali</button>
+      <button type="button" id="btnPengingatLanjut" class="btn-primary" onclick="tutupPengingatGantiPaket(true)" data-i18n="prp_konf_ganti_lanjut">Ya, Lanjut Ganti Paket</button>
     </div>
   </div>
 </div>

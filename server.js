@@ -317,8 +317,15 @@ async function startServer() {
       const ab = await webRes.arrayBuffer();
       res.send(Buffer.from(ab));
     } catch (err) {
+      console.error('[server] API error:', err && err.stack ? err.stack : err);
+      const acceptLang = String(req.headers['accept-language'] || '').toLowerCase();
+      const friendlyMsg = acceptLang.startsWith('id')
+        ? 'Maaf, terjadi gangguan pada server. Coba lagi sebentar.'
+        : (acceptLang.startsWith('en')
+          ? 'Sorry, something went wrong on the server. Please try again shortly.'
+          : 'Maaf, berlaku ralat pada pelayan. Sila cuba lagi sebentar.');
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
-      res.status(500).json({ ok: false, error: err && err.message ? err.message : 'Server error' });
+      res.status(500).json({ ok: false, error: friendlyMsg });
     }
   });
 

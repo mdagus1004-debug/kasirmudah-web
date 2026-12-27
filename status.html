@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#000000">
 <meta name="robots" content="noindex,nofollow">
-<title>Layar Status Pesanan — KasirMudah</title>
+<title data-i18n="layar_page_title">Layar Status Pesanan — KasirMudah</title>
 <style>
   *, *::before, *::after {
     box-sizing: border-box;
@@ -498,12 +498,12 @@
     <header class="tv-header">
       <div class="brand-block">
         <div class="brand-accent" aria-hidden="true"></div>
-        <h1 class="shop-name" id="namaWarung">Status Pesanan</h1>
+        <h1 class="shop-name" id="namaWarung" data-i18n="layar_judul_default">Status Pesanan</h1>
       </div>
       <div class="header-right">
         <span class="conn-dot" id="connDot" aria-hidden="true"></span>
         <time class="tv-clock" id="tvClock">--:--</time>
-        <button type="button" class="mute-btn" id="btnMute" aria-label="Matikan atau nyalakan bunyi" aria-pressed="false" title="Bunyi notifikasi">
+        <button type="button" class="mute-btn" id="btnMute" aria-label="Matikan atau nyalakan bunyi" data-i18n-aria-label="layar_mute_aria" aria-pressed="false" title="Bunyi notifikasi" data-i18n-title="layar_mute_title">
           <svg id="iconSoundOn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
             <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
@@ -519,28 +519,28 @@
     </header>
 
     <main class="tv-board" id="tvBoard" aria-live="polite">
-      <section class="panel panel-proc" aria-label="Sedang Diproses">
+      <section class="panel panel-proc" id="panelProc" aria-label="Sedang Diproses" data-i18n-aria-label="layar_sedang_diproses">
         <div class="panel-head">
-          <h2 class="panel-title">SEDANG DIPROSES</h2>
+          <h2 class="panel-title" data-i18n="layar_sedang_diproses">SEDANG DIPROSES</h2>
         </div>
         <div class="card-grid" id="gridProc"></div>
       </section>
 
-      <section class="panel panel-ready" aria-label="Sudah Siap, Silakan Ambil">
+      <section class="panel panel-ready" id="panelReady" aria-label="Sudah Siap, Silakan Ambil" data-i18n-aria-label="layar_sudah_siap">
         <div class="panel-head">
-          <h2 class="panel-title">SUDAH SIAP, SILAKAN AMBIL</h2>
+          <h2 class="panel-title" data-i18n="layar_sudah_siap">SUDAH SIAP, SILAKAN AMBIL</h2>
         </div>
         <div class="card-grid" id="gridReady"></div>
       </section>
 
       <div class="empty-overlay is-visible" id="emptyOverlay">
         <div class="empty-box">
-          <p class="empty-text">Belum Ada Pesanan - Selamat Datang</p>
+          <p class="empty-text" data-i18n="layar_kosong">Belum Ada Pesanan - Selamat Datang</p>
         </div>
       </div>
     </main>
 
-    <footer class="tv-footer">
+    <footer class="tv-footer" data-i18n="layar_footer">
       Terima kasih. Harap periksa nomor pesanan anda.
     </footer>
   </div>
@@ -553,9 +553,24 @@
           <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
         </svg>
       </div>
-      <p class="lock-msg" id="lockMsg">Layar Status Pesanan belum aktif. Hubungi KasirMudah.</p>
+      <p class="lock-msg" id="lockMsg" data-i18n="layar_terkunci">Layar Status Pesanan belum aktif. Hubungi KasirMudah.</p>
     </div>
   </div>
+
+<script data-role="boot">
+window.KM_IS_KATALOG_PAGE = true;
+window.KM_IS_LAYAR_PAGE = true;
+window.KM_DEFER_BAHASA_BOOT = true;
+window.getKodeWarung = function () {
+  try {
+    var p = new URLSearchParams((typeof location !== 'undefined' && location.search) ? location.search : '');
+    return String(p.get('kode') || p.get('kode_warung') || '').trim().toUpperCase();
+  } catch (_) {
+    return '';
+  }
+};
+</script>
+<script src="bahasa-core.js?v=13.6"></script>
 
 <script>
 (function () {
@@ -568,6 +583,38 @@
   var EXIT_ANIM_MS = 500;
   var LOCK_MESSAGE = 'Layar Status Pesanan belum aktif. Hubungi KasirMudah.';
   var MUTE_STORAGE_KEY = 'km_layar_mute';
+  var hasLoadedShopName = false;
+
+  function lt(key, fallback) {
+    try {
+      if (typeof window !== 'undefined' && typeof window.T === 'function') {
+        var v = window.T(key);
+        if (v && v !== key) return v;
+      }
+    } catch (_) {}
+    return fallback;
+  }
+
+  function terapkanTerjemahanLayar() {
+    try {
+      if (typeof window !== 'undefined' && typeof window.terapkanTerjemahanOtomatis === 'function') {
+        window.terapkanTerjemahanOtomatis();
+      }
+    } catch (_) {}
+    try {
+      if (typeof window !== 'undefined' && typeof window.getBahasa === 'function' && typeof document !== 'undefined' && document.documentElement) {
+        document.documentElement.lang = window.getBahasa();
+      }
+    } catch (_) {}
+    if (typeof document !== 'undefined') {
+      document.title = lt('layar_page_title', 'Layar Status Pesanan — KasirMudah');
+    }
+    LOCK_MESSAGE = lt('layar_terkunci', 'Layar Status Pesanan belum aktif. Hubungi KasirMudah.');
+    if (elLockMsg && locked) elLockMsg.textContent = LOCK_MESSAGE;
+    if (!hasLoadedShopName && elNamaWarung) {
+      elNamaWarung.textContent = lt('layar_judul_default', 'Status Pesanan');
+    }
+  }
 
   var elShell = document.getElementById('tvShell');
   var elNamaWarung = document.getElementById('namaWarung');
@@ -895,6 +942,7 @@
     if (!data || typeof data !== 'object') return;
     var nama = String(data.nama_warung || '').trim();
     if (nama && elNamaWarung) {
+      hasLoadedShopName = true;
       elNamaWarung.textContent = nama;
     }
 
@@ -1208,6 +1256,7 @@
   }
 
   async function init() {
+    terapkanTerjemahanLayar();
     loadMutePref();
     bindEvents();
     kodeWarung = readKodeFromUrl();
@@ -1221,7 +1270,14 @@
     connectWebSocket();
   }
 
-  init();
+  if (typeof window !== 'undefined' && typeof window.kmSaatBahasaSiap === 'function') {
+    window.kmSaatBahasaSiap(function () {
+      terapkanTerjemahanLayar();
+      init();
+    });
+  } else {
+    init();
+  }
 })();
 </script>
 </body>

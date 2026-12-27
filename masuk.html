@@ -2,14 +2,14 @@
 <html lang="ms"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Masuk - KasirMudah</title>
+<title data-i18n="msk_page_title">Masuk - KasirMudah</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" media="print" onload="this.media='all'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"></noscript><link rel="stylesheet" href="style.css?v=13.3">
 </head>
 <body class="auth-page">
 <div class="auth-wrap"><div class="auth-card">
 <div class="masuk-top">
   <div>
-    <div class="auth-eyebrow" id="t-eyebrow">Kasir Restoran</div>
+    <div class="auth-eyebrow" id="t-eyebrow" data-i18n="kasir_restoran">Kasir Restoran</div>
     <h2>KasirMudah</h2>
   </div>
   <div id="pilihBahasa">
@@ -20,74 +20,74 @@
     </select>
   </div>
 </div>
-<p class="auth-sub" id="t-sub">Trial 14 hari gratis.</p>
+<p class="auth-sub" id="t-sub" data-i18n="trial_14">Trial 14 hari gratis.</p>
 
-<label id="t-pilihPeran" style="margin-top:14px">Pilih Peran:</label>
+<label id="t-pilihPeran" style="margin-top:14px" data-i18n="pilih_peran">Pilih Peran:</label>
 <div class="peran-grid">
-  <button id="peran-bos" class="active" onclick="pilihPeran('bos')">Pemilik</button>
-  <button id="peran-kasir" onclick="pilihPeran('kasir')">Kasir</button>
-  <button id="peran-pelayan" onclick="pilihPeran('pelayan')">Pelayan</button>
-  <button id="peran-dapur" onclick="pilihPeran('dapur')">Dapur</button>
+  <button id="peran-bos" class="active" onclick="pilihPeran('bos')" data-i18n="bos">Pemilik</button>
+  <button id="peran-kasir" onclick="pilihPeran('kasir')" data-i18n="kasir">Kasir</button>
+  <button id="peran-pelayan" onclick="pilihPeran('pelayan')" data-i18n="pelayan">Pelayan</button>
+  <button id="peran-dapur" onclick="pilihPeran('dapur')" data-i18n="dapur">Dapur</button>
 </div>
 
 <div class="auth-seg">
-  <button id="tabDaftar" class="active" onclick="gantiTab('daftar')">Daftar Baru</button>
-  <button id="tabMasuk" onclick="gantiTab('masuk')">Masuk Lagi</button>
+  <button id="tabDaftar" class="active" onclick="gantiTab('daftar')" data-i18n="msk_daftar_baru">Daftar Baru</button>
+  <button id="tabMasuk" onclick="gantiTab('masuk')" data-i18n="masuk_lagi">Masuk Lagi</button>
 </div>
 
 <div id="formDaftar" class="form-stack">
-  <input id="emailDaftar" type="email" placeholder="Email Gmail">
-  <input id="namaWarung" placeholder="Nama Restoran / Warung">
-  <label id="t-negaraDaftarLabel" for="negaraDaftar" style="margin:2px 0 0;font-size:12.5px">Negara:</label>
+  <input id="emailDaftar" type="email" placeholder="Email Gmail" data-i18n-ph="email_gmail">
+  <input id="namaWarung" placeholder="Nama Restoran / Warung" data-i18n-ph="msk_nama_warung_ph">
+  <label id="t-negaraDaftarLabel" for="negaraDaftar" style="margin:2px 0 0;font-size:12.5px" data-i18n="msk_negara_lbl">Negara:</label>
   <select id="negaraDaftar" required onchange="onUbahNegaraDaftar()">
-    <option value="" id="t-negaraDaftarPh">-- Pilih Negara --</option>
+    <option value="" id="t-negaraDaftarPh" data-i18n="msk_negara_ph">-- Pilih Negara --</option>
     <option value="MY">Malaysia (MY)</option>
     <option value="ID">Indonesia (ID)</option>
   </select>
   <div id="boxPinBos">
-    <input id="pinBosDaftar" placeholder="Buat PIN Pemilik 4 angka" maxlength="4" inputmode="numeric" type="password">
+    <input id="pinBosDaftar" placeholder="Buat PIN Pemilik 4 angka" data-i18n-ph="msk_pin_bos_ph" maxlength="4" inputmode="numeric" type="password">
   </div>
-  <button class="btn-ghost" onclick="kirimOTP('daftar')" id="t-kirimDaftar">Kirim OTP ke Email</button>
+  <button class="btn-ghost" onclick="kirimOTP('daftar')" id="t-kirimDaftar" data-i18n="kirim_otp">Kirim OTP ke Email</button>
   <hr class="auth-divider" style="margin:6px 0">
-  <input id="otp" placeholder="Kode OTP 6 angka" maxlength="10" inputmode="numeric">
-  <button class="btn-primary" onclick="verifikasi()" id="t-verifikasi">Verifikasi & Masuk Pemilik</button>
+  <input id="otp" placeholder="Kode OTP 6 angka" data-i18n-ph="kode_otp" maxlength="10" inputmode="numeric">
+  <button class="btn-primary" onclick="verifikasi()" id="t-verifikasi" data-i18n="verifikasi_masuk">Verifikasi & Masuk Pemilik</button>
 </div>
 
 <div id="formMasuk" class="form-stack" style="display:none">
   <div id="metodeMasukSeg" class="auth-seg" style="margin-top:0">
-    <button id="tabLoginPin" class="active" onclick="gantiMetodeMasuk('pin')">Kode + PIN</button>
-    <button id="tabLoginOtp" onclick="gantiMetodeMasuk('otp')">Email + OTP</button>
+    <button id="tabLoginPin" class="active" onclick="gantiMetodeMasuk('pin')" data-i18n="msk_tab_kode_pin">Kode + PIN</button>
+    <button id="tabLoginOtp" onclick="gantiMetodeMasuk('otp')" data-i18n="msk_tab_email_otp">Email + OTP</button>
   </div>
   <div id="masukPinBox" class="form-stack" style="margin-top:6px">
-    <input id="kodeWarungMasuk" placeholder="Kode Toko (contoh: KM-XXXX-XXXX)" onblur="cekVisibilitasPelayanMasuk(this.value)">
-    <input id="pinMasuk" placeholder="PIN 4 angka" maxlength="4" inputmode="numeric" type="password" onkeydown="if(event.key==='Enter')masukPakaiPin()">
-    <button class="btn-primary" onclick="masukPakaiPin()" id="t-masukPinBtn">Masuk dengan PIN</button>
+    <input id="kodeWarungMasuk" placeholder="Kode Toko (contoh: KM-XXXX-XXXX)" data-i18n-ph="msk_kode_toko_ph" onblur="cekVisibilitasPelayanMasuk(this.value)">
+    <input id="pinMasuk" placeholder="PIN 4 angka" data-i18n-ph="pin_4_angka" maxlength="4" inputmode="numeric" type="password" onkeydown="if(event.key==='Enter')masukPakaiPin()">
+    <button class="btn-primary" onclick="masukPakaiPin()" id="t-masukPinBtn" data-i18n="msk_masuk_pin_btn">Masuk dengan PIN</button>
   </div>
   <div id="masukOtpBox" class="form-stack" style="display:none;margin-top:6px">
-    <input id="emailMasuk" type="email" placeholder="Email yang dulu daftar">
-    <button class="btn-ghost" onclick="kirimOTP('masuk')" id="t-kirimMasuk">Kirim OTP ke Email</button>
+    <input id="emailMasuk" type="email" placeholder="Email yang dulu daftar" data-i18n-ph="msk_email_masuk_ph">
+    <button class="btn-ghost" onclick="kirimOTP('masuk')" id="t-kirimMasuk" data-i18n="kirim_otp">Kirim OTP ke Email</button>
     <hr class="auth-divider" style="margin:6px 0">
-    <input id="otpMasuk" placeholder="Kode OTP 6 angka" maxlength="10" inputmode="numeric">
-    <button class="btn-primary" onclick="verifikasi()" id="t-verifikasiMasuk">Verifikasi & Masuk</button>
+    <input id="otpMasuk" placeholder="Kode OTP 6 angka" data-i18n-ph="kode_otp" maxlength="10" inputmode="numeric">
+    <button class="btn-primary" onclick="verifikasi()" id="t-verifikasiMasuk" data-i18n="verifikasi_masuk">Verifikasi & Masuk</button>
   </div>
 </div>
 
 <div id="pilihKedaiBox" class="form-stack" style="display:none;margin-top:12px">
-  <label id="t-pilihKedai" style="margin:0;font-weight:700">Pilih kedai / cabang:</label>
+  <label id="t-pilihKedai" style="margin:0;font-weight:700" data-i18n="msk_pilih_kedai">Pilih kedai / cabang:</label>
   <div id="pilihKedaiList" class="form-stack" style="margin-top:4px"></div>
 </div>
 <p id="pesan"></p>
 <p class="muted" id="otpHelp" style="display:none;margin-top:4px"></p>
-<p style="text-align:center;margin:14px 0 0"><a href="perpanjang.html" id="t-perpanjang" style="color:var(--ink);font-weight:700;text-decoration:none">Trial habis? Perpanjang</a></p>
+<p style="text-align:center;margin:14px 0 0"><a href="perpanjang.html" id="t-perpanjang" style="color:var(--ink);font-weight:700;text-decoration:none" data-i18n="trial_habis_perpanjang">Trial habis? Perpanjang</a></p>
 </div></div>
 
 <div id="modalKonfirmasiNegaraDaftar" class="modal" role="dialog" aria-modal="true" onclick="if(event.target===this)tutupKonfirmasiNegaraDaftar()">
   <div class="modal-box modal-box-sm">
-    <h3 id="konfNegDaftarJudul" style="margin:0 0 8px;font-size:16px">Konfirmasi Negara Warung</h3>
+    <h3 id="konfNegDaftarJudul" style="margin:0 0 8px;font-size:16px" data-i18n="msk_konf_negara_judul">Konfirmasi Negara Warung</h3>
     <p id="konfNegDaftarIsi" style="margin:0 0 14px;font-size:13.5px;line-height:1.5"></p>
     <div style="display:flex;gap:8px;justify-content:flex-end">
-      <button type="button" class="btn-ghost" id="btnBatalNegDaftar" onclick="tutupKonfirmasiNegaraDaftar()">Kembali</button>
-      <button type="button" class="btn-primary" id="btnYaNegDaftar" onclick="konfirmasiNegaraDaftarDanKirimOtp()">Ya</button>
+      <button type="button" class="btn-ghost" id="btnBatalNegDaftar" onclick="tutupKonfirmasiNegaraDaftar()" data-i18n="kembali">Kembali</button>
+      <button type="button" class="btn-primary" id="btnYaNegDaftar" onclick="konfirmasiNegaraDaftarDanKirimOtp()" data-i18n="msk_ya">Ya</button>
     </div>
   </div>
 </div>
@@ -96,9 +96,9 @@
 <script src="update.js?v=1"></script>
 <script>
 var TEKS_MASUK = {
-ms: { eyebrow:'Kasir Restoran', sub:'Percubaan 14 hari percuma.', pilihPeran:'Pilih Peranan:', daftar:'Daftar Baru', masuk:'Masuk Lagi', emailDaftar:'Emel Gmail', namaWarung:'Nama Restoran / Kedai', negaraLabel:'Negara:', negaraPh:'-- Pilih Negara --', negaraWajib:'Pilih negara dahulu (Malaysia atau Indonesia)!', negaraKonfJudul:'Sahkan Negara Kedai', negaraKonfBack:'Kembali', negaraKonfYa:'Ya, ', negaraKonfBody:{ ID:'Kedai ini akan didaftarkan sebagai Indonesia: mata wang Rupiah, cukai Pajak Restoran, pembayaran QRIS. Negara tidak boleh ditukar selepas kedai dibuat.', MY:'Kedai ini akan didaftarkan sebagai Malaysia: mata wang Ringgit, cukai SST, pembayaran DuitNow. Negara tidak boleh ditukar selepas kedai dibuat.' }, emailMasuk:'Emel yang pernah didaftar', kirim:'Hantar OTP ke Emel', otp:'Kod OTP 6 angka', verifikasi:'Sahkan & Masuk', perpanjang:'Percubaan tamat? Perpanjang', isiEmail:'Isi emel dahulu', otpDikirim:'OTP dihantar ke ', pin:'Buat PIN Pemilik 4 angka', pinWajib:'Buat PIN Pemilik 4 angka dahulu!', otpHelp:'Belum terima OTP? Semak folder Spam atau klik Hantar OTP lagi selepas 30 saat.', kosongKedaiOtp:'Tiada kedai yang dipautkan dengan emel ini.', errJaringanAman:'Gagal berhubung dengan pelayan kerana gangguan rangkaian. Data anda selamat, sila cuba lagi.', pelayanDisembunyikan:'Menu Pelayan sedang disembunyikan oleh Pemilik.' },
-id: { eyebrow:'Kasir Restoran', sub:'Trial 14 hari gratis.', pilihPeran:'Pilih Peran:', daftar:'Daftar Baru', masuk:'Masuk Lagi', emailDaftar:'Email Gmail', namaWarung:'Nama Restoran / Toko', negaraLabel:'Negara:', negaraPh:'-- Pilih Negara --', negaraWajib:'Pilih negara dulu (Malaysia atau Indonesia)!', negaraKonfJudul:'Konfirmasi Negara Warung', negaraKonfBack:'Kembali', negaraKonfYa:'Ya, ', negaraKonfBody:{ ID:'Warung ini akan terdaftar sebagai Indonesia: mata uang Rupiah, pajak Pajak Restoran, pembayaran QRIS. Negara tidak dapat diubah setelah warung dibuat.', MY:'Warung ini akan terdaftar sebagai Malaysia: mata uang Ringgit, pajak SST, pembayaran DuitNow. Negara tidak dapat diubah setelah warung dibuat.' }, emailMasuk:'Email yang dulu daftar', kirim:'Kirim OTP ke Email', otp:'Kode OTP 6 angka', verifikasi:'Verifikasi & Masuk', perpanjang:'Trial habis? Perpanjang', isiEmail:'Isi email dulu', otpDikirim:'OTP dikirim ke ', pin:'Buat PIN Pemilik 4 angka', pinWajib:'Buat PIN Pemilik 4 angka dulu!', otpHelp:'OTP tidak sampai? Cek folder Spam/Promosi atau klik Kirim OTP lagi.', kosongKedaiOtp:'Tidak ada kedai yang terhubung dengan email ini.', errJaringanAman:'Gagal terhubung ke server karena gangguan jaringan. Data Anda aman, silakan coba lagi.', pelayanDisembunyikan:'Menu Pelayan sedang disembunyikan oleh Pemilik.' },
-en: { eyebrow:'Restaurant Cashier', sub:'14 days free trial.', pilihPeran:'Select Role:', daftar:'Sign Up', masuk:'Login', emailDaftar:'Gmail Email', namaWarung:'Restaurant / Shop Name', negaraLabel:'Country:', negaraPh:'-- Select Country --', negaraWajib:'Select a country first (Malaysia or Indonesia)!', negaraKonfJudul:'Confirm Shop Country', negaraKonfBack:'Back', negaraKonfYa:'Yes, ', negaraKonfBody:{ ID:'This shop will be registered as Indonesia: currency Rupiah, tax Pajak Restoran, payment QRIS. Country cannot be changed after the shop is created.', MY:'This shop will be registered as Malaysia: currency Ringgit, tax SST, payment DuitNow. Country cannot be changed after the shop is created.' }, emailMasuk:'Email you registered', kirim:'Send OTP to Email', otp:'6-digit OTP Code', verifikasi:'Verify & Login', perpanjang:'Trial expired? Renew', isiEmail:'Fill email first', otpDikirim:'OTP sent to ', pin:'Create Owner PIN 4 digits', pinWajib:'Create Owner PIN 4 digits first!', otpHelp:'OTP not received? Check Spam folder or click Send OTP again.', kosongKedaiOtp:'No shops are linked to this email.', errJaringanAman:'Could not reach the server due to a network issue. Your data is safe, please try again.', pelayanDisembunyikan:'The Waiter menu is currently hidden by the Owner.' }
+ms: { pageTitle:'Log Masuk - KasirMudah', eyebrow:'Kasir Restoran', sub:'Percubaan 14 hari percuma.', pilihPeran:'Pilih Peranan:', daftar:'Daftar Baharu', masuk:'Masuk Lagi', emailDaftar:'Emel Gmail', namaWarung:'Nama Restoran / Kedai', negaraLabel:'Negara:', negaraPh:'-- Pilih Negara --', negaraWajib:'Pilih negara dahulu (Malaysia atau Indonesia)!', negaraKonfJudul:'Sahkan Negara Kedai', negaraKonfBack:'Kembali', negaraKonfYa:'Ya, ', negaraKonfBody:{ ID:'Kedai ini akan didaftarkan sebagai Indonesia: mata wang Rupiah, cukai Pajak Restoran, pembayaran QRIS. Negara tidak boleh ditukar selepas kedai dibuat.', MY:'Kedai ini akan didaftarkan sebagai Malaysia: mata wang Ringgit, cukai SST, pembayaran DuitNow. Negara tidak boleh ditukar selepas kedai dibuat.' }, emailMasuk:'Emel yang pernah didaftar', kirim:'Hantar OTP ke Emel', otp:'Kod OTP 6 angka', verifikasi:'Sahkan & Masuk', perpanjang:'Percubaan tamat? Perpanjang', isiEmail:'Isi emel dahulu', otpDikirim:'OTP dihantar ke ', pin:'Cipta PIN Pemilik 4 angka', pinWajib:'Buat PIN Pemilik 4 angka dahulu!', tabKodePin:'Kod + PIN', tabEmailOtp:'Emel + OTP', kodeTokoPh:'Kod Kedai (contoh: KM-XXXX-XXXX)', pinMasukPh:'PIN 4 angka', masukPinBtn:'Log Masuk dengan PIN', pilihKedai:'Pilih kedai / cawangan:', otpHelp:'Belum terima OTP? Semak folder Spam atau klik Hantar OTP lagi selepas 30 saat.', kosongKedaiOtp:'Tiada kedai yang dipautkan dengan emel ini.', errJaringanAman:'Perkhidmatan sedang mengalami gangguan, sila cuba lagi sebentar.', pelayanDisembunyikan:'Menu Pelayan sedang disembunyikan oleh Pemilik.' },
+id: { pageTitle:'Masuk - KasirMudah', eyebrow:'Kasir Restoran', sub:'Trial 14 hari gratis.', pilihPeran:'Pilih Peran:', daftar:'Daftar Baru', masuk:'Masuk Lagi', emailDaftar:'Email Gmail', namaWarung:'Nama Restoran / Warung', negaraLabel:'Negara:', negaraPh:'-- Pilih Negara --', negaraWajib:'Pilih negara dulu (Malaysia atau Indonesia)!', negaraKonfJudul:'Konfirmasi Negara Warung', negaraKonfBack:'Kembali', negaraKonfYa:'Ya, ', negaraKonfBody:{ ID:'Warung ini akan terdaftar sebagai Indonesia: mata uang Rupiah, pajak Pajak Restoran, pembayaran QRIS. Negara tidak dapat diubah setelah warung dibuat.', MY:'Warung ini akan terdaftar sebagai Malaysia: mata uang Ringgit, pajak SST, pembayaran DuitNow. Negara tidak dapat diubah setelah warung dibuat.' }, emailMasuk:'Email yang dulu daftar', kirim:'Kirim OTP ke Email', otp:'Kode OTP 6 angka', verifikasi:'Verifikasi & Masuk', perpanjang:'Trial habis? Perpanjang', isiEmail:'Isi email dulu', otpDikirim:'OTP dikirim ke ', pin:'Buat PIN Pemilik 4 angka', pinWajib:'Buat PIN Pemilik 4 angka dulu!', tabKodePin:'Kode + PIN', tabEmailOtp:'Email + OTP', kodeTokoPh:'Kode Toko (contoh: KM-XXXX-XXXX)', pinMasukPh:'PIN 4 angka', masukPinBtn:'Masuk dengan PIN', pilihKedai:'Pilih kedai / cabang:', otpHelp:'OTP tidak sampai? Cek folder Spam/Promosi atau klik Kirim OTP lagi.', kosongKedaiOtp:'Tidak ada kedai yang terhubung dengan email ini.', errJaringanAman:'Layanan sedang gangguan, coba lagi sebentar.', pelayanDisembunyikan:'Menu Pelayan sedang disembunyikan oleh Pemilik.' },
+en: { pageTitle:'Login - KasirMudah', eyebrow:'Restaurant Cashier', sub:'14 days free trial.', pilihPeran:'Select Role:', daftar:'Sign Up', masuk:'Login', emailDaftar:'Gmail Email', namaWarung:'Restaurant / Shop Name', negaraLabel:'Country:', negaraPh:'-- Select Country --', negaraWajib:'Select a country first (Malaysia or Indonesia)!', negaraKonfJudul:'Confirm Shop Country', negaraKonfBack:'Back', negaraKonfYa:'Yes, ', negaraKonfBody:{ ID:'This shop will be registered as Indonesia: currency Rupiah, tax Pajak Restoran, payment QRIS. Country cannot be changed after the shop is created.', MY:'This shop will be registered as Malaysia: currency Ringgit, tax SST, payment DuitNow. Country cannot be changed after the shop is created.' }, emailMasuk:'Registered email', kirim:'Send OTP to Email', otp:'6-digit OTP Code', verifikasi:'Verify & Login', perpanjang:'Trial expired? Renew', isiEmail:'Fill email first', otpDikirim:'OTP sent to ', pin:'Create 4-digit Owner PIN', pinWajib:'Create Owner PIN 4 digits first!', tabKodePin:'Code + PIN', tabEmailOtp:'Email + OTP', kodeTokoPh:'Shop Code (example: KM-XXXX-XXXX)', pinMasukPh:'4-digit PIN', masukPinBtn:'Sign In with PIN', pilihKedai:'Select shop / branch:', otpHelp:'OTP not received? Check Spam folder or click Send OTP again.', kosongKedaiOtp:'No shops are linked to this email.', errJaringanAman:'Service is temporarily unavailable, please try again shortly.', pelayanDisembunyikan:'The Waiter menu is currently hidden by the Owner.' }
 };
 var _tampilPelayanMasuk = true;
 function terapkanTampilPelayanMasuk(tampil){
@@ -195,8 +195,10 @@ function formatErrMasuk(e, fallback){
   var b = (typeof localStorage !== 'undefined' && localStorage.getItem('bahasa_hp')) || 'ms';
   var t = TEKS_MASUK[b] || TEKS_MASUK.ms;
   var msg = String((e && e.message) || '').trim();
-  var isNet = (typeof navigator !== 'undefined' && navigator.onLine === false) || /failed to fetch|networkerror|load failed|timeout|abort|http 5\d\d/i.test(msg) || (e && Number(e.status) >= 500);
-  if(isNet) return t.errJaringanAman;
+  var isNetOrTeknis = (typeof navigator !== 'undefined' && navigator.onLine === false)
+    || /(failed to fetch|networkerror|load failed|timeout|abort|http 5\d\d|database|d1\b|sqlite|admin_kv|kedai_room|assets belum|belum di-?bind|resend_api_key|syntaxerror|typeerror|referenceerror|no such table|no such column|ai_gagal|ai_tidak_tersedia|evaluasi_gagal|via resend)/i.test(msg)
+    || (e && Number(e.status) >= 500);
+  if(isNetOrTeknis) return t.errJaringanAman;
   return msg || fallback || t.errJaringanAman;
 }
 
@@ -286,6 +288,19 @@ function tukarBahasaMasuk(b, isManual){
   document.getElementById('peran-pelayan').textContent = p.pelayan;
   document.getElementById('peran-dapur').textContent = p.dapur;
   document.getElementById('pinBosDaftar').placeholder = t.pin;
+  var tLp = document.getElementById('tabLoginPin'); if(tLp) tLp.textContent = t.tabKodePin;
+  var tLo = document.getElementById('tabLoginOtp'); if(tLo) tLo.textContent = t.tabEmailOtp;
+  var kWm = document.getElementById('kodeWarungMasuk'); if(kWm) kWm.placeholder = t.kodeTokoPh;
+  var pMp = document.getElementById('pinMasuk'); if(pMp) pMp.placeholder = t.pinMasukPh;
+  var mPb = document.getElementById('t-masukPinBtn'); if(mPb) mPb.textContent = t.masukPinBtn;
+  var pKb = document.getElementById('t-pilihKedai'); if(pKb) pKb.textContent = t.pilihKedai;
+  var kNj = document.getElementById('konfNegDaftarJudul'); if(kNj) kNj.textContent = t.negaraKonfJudul;
+  var bBn = document.getElementById('btnBatalNegDaftar'); if(bBn) bBn.textContent = t.negaraKonfBack;
+  var bYn = document.getElementById('btnYaNegDaftar'); if(bYn) bYn.textContent = t.negaraKonfYa.replace(/,\s*$/, '');
+  if(typeof document !== 'undefined'){
+    if(document.documentElement) document.documentElement.lang = b;
+    document.title = t.pageTitle || 'KasirMudah';
+  }
   document.getElementById('otpHelp').textContent = t.otpHelp;
   document.getElementById('pilihBahasaSelect').value = b;
 }

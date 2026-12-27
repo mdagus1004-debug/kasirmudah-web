@@ -1,5 +1,5 @@
 // worker/grow-nightly.mjs - Grow access control, locked/demo showcase, and nightly job runner extracted from worker.mjs
-import { addDaysYmd, formatCurrencyLabel, formatYmdInTz, json, localWallTimeToUtcIso, makeRowIdSafe, normalizeTimezone } from './helpers.mjs';
+import { addDaysYmd, formatCurrencyLabel, formatYmdInTz, getFriendlyErrorMessage, json, localWallTimeToUtcIso, makeRowIdSafe, normalizeTimezone } from './helpers.mjs';
 import { d1All, d1First, d1Run } from './d1.mjs';
 import { ADDON_PRICES_RM, TIER_QUOTAS, computeActiveAddons, findLicenseByKode, getAddonPriceForCurrency, getPerpanjangPriceForCurrency, isLicenseActiveServer, normalizeTier } from './lisensi.mjs';
 import { BACKUP_TIMEZONE, getShopBahasa, getShopCurrency, getShopNegara, getShopTimezone, normalizeGrowBahasa } from './toko.mjs';
@@ -452,7 +452,10 @@ async function runGrowNightlyForShop(env, kode, nowDate, opts = {}) {
 }
 
 async function runGrowNightly(env, opts = {}) {
-  if (!env || !env.DB) return { ok: false, error: 'DB tidak tersedia.' };
+  if (!env || !env.DB) {
+    console.error('[config] DB tidak tersedia (runGrowNightly).');
+    return { ok: false, error: getFriendlyErrorMessage('service_unavailable', 'ms') };
+  }
   await ensureGrowAiTables(env);
   const nowDate = opts.now instanceof Date ? opts.now : (opts.now ? new Date(opts.now) : new Date());
   const todayMyt = formatYmdInTz(nowDate, BACKUP_TIMEZONE);

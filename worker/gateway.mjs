@@ -1,5 +1,5 @@
 // worker/gateway.mjs - Inti gateway BYO per kedai, transaksi dinamis (15 menit), sesi meja & webhook idempotent
-import { bytesToHex, makeRowIdSafe, parseJsonSafe, isDuplicateConstraintError, isCheckConstraintError } from './helpers.mjs';
+import { bytesToHex, getFriendlyErrorMessage, makeRowIdSafe, parseJsonSafe, isDuplicateConstraintError, isCheckConstraintError } from './helpers.mjs';
 import { d1All, d1First, d1Run, getD1RowsByIds, ensureMenusAllowNegativeStok } from './d1.mjs';
 import { broadcastToKedai } from './realtime.mjs';
 import { broadcastMenuUpdates } from './menu.mjs';
@@ -652,7 +652,8 @@ async function attachOrderToMejaSession(env, { kedai, meja, orderId = '', orderI
 
 async function verifyMejaSession(env, token, expectedKode = '', expectedMeja = '') {
   if (!env || !env.ADMIN_KV) {
-    return { ok: false, status: 503, error: 'ADMIN_KV belum tersedia untuk verifikasi sesi meja.' };
+    console.error('[config] ADMIN_KV belum tersedia untuk verifikasi sesi meja.');
+    return { ok: false, status: 503, error: getFriendlyErrorMessage('service_unavailable', 'ms') };
   }
   const cleanToken = String(token || '').trim();
   if (!cleanToken) {

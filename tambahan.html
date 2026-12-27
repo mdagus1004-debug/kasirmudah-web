@@ -24,9 +24,9 @@
 <div id="payMsg" class="pay-msg"></div>
 <div id="offlinePayBanner" class="pay-msg" role="status" aria-live="polite"></div>
 
-<div id="negaraLisensiNotice" style="display:none;margin-top:10px;padding:10px 12px;border-radius:10px;background:#f8fafc;border:1px solid var(--line);color:var(--muted);font-size:12.5px">Masuk sebagai pemilik atau masukkan Kode Toko terlebih dahulu untuk melihat harga dan instruksi pembayaran sesuai negara warung.</div>
+<div id="negaraLisensiNotice" style="display:none;margin-top:10px;padding:10px 12px;border-radius:10px;background:#f8fafc;border:1px solid var(--line);color:var(--muted);font-size:12.5px" data-i18n="tmb_notice_negara_lisensi">Masuk sebagai pemilik atau masukkan Kode Toko terlebih dahulu untuk melihat harga dan instruksi pembayaran sesuai negara warung.</div>
 
-<div id="rm99Notice" style="display:none;margin-top:12px;padding:10px 12px;border-radius:8px;background:var(--success-bg,#f0fdf4);border:1px solid var(--success-line,#bbf7d0);color:var(--success,#166534);font-size:13px;font-weight:600;text-align:center">
+<div id="rm99Notice" style="display:none;margin-top:12px;padding:10px 12px;border-radius:8px;background:var(--success-bg,#f0fdf4);border:1px solid var(--success-line,#bbf7d0);color:var(--success,#166534);font-size:13px;font-weight:600;text-align:center" data-i18n="tmb_pro_notice">
   Paket Pro sudah termasuk semua fitur, meja &amp; menu tanpa batas. Anda tetap bisa tambah kuota pelayan, kasir, dan dapur.
 </div>
 
@@ -64,117 +64,117 @@
     </button>
 </div>
 
-<p id="katalogNotice" class="muted" style="display:none;text-align:center;margin-top:8px;font-size:12px">
+<p id="katalogNotice" class="muted" style="display:none;text-align:center;margin-top:8px;font-size:12px" data-i18n="tmb_katalog_notice_bus">
   Katalog hanya tersedia sebagai add-on untuk paket Business.
 </p>
 
 <div id="kioskAddonCard" style="display:none;margin-top:12px;padding:12px 14px;border-radius:12px;background:#fff;border:1.5px solid var(--line)">
-  <div style="font-weight:800;font-size:14px;color:var(--ink)">Self Order Kiosk (Add-on Pro)</div>
+  <div style="font-weight:800;font-size:14px;color:var(--ink)" data-i18n="tmb_kiosk_card_title">Self Order Kiosk (Add-on Pro)</div>
   <div id="kioskAddonStatusText" class="muted" style="margin-top:4px;font-size:12.5px;line-height:1.45"></div>
   <div id="kioskAddonBuyWrap" style="display:none;margin-top:10px">
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-      <label for="kioskQtySelect" style="font-size:12.5px;font-weight:700;color:var(--ink)">Jumlah kiosk:</label>
+      <label for="kioskQtySelect" style="font-size:12.5px;font-weight:700;color:var(--ink)" data-i18n="tmb_kiosk_qty_lbl">Jumlah kiosk:</label>
       <select id="kioskQtySelect" onchange="updateKioskTotalLabel()" style="min-height:36px;padding:4px 10px;border:1px solid var(--line);border-radius:8px;font-size:13px;font-weight:700"></select>
       <span id="kioskTotalLabel" style="font-size:12.5px;font-weight:700;color:var(--primary)"></span>
     </div>
     <button type="button" class="plan-btn" id="btnAddonKiosk" style="width:100%;margin-top:10px" onclick="ajukanKiosk(event)">
-      <span id="btnAddonKioskLabel">Beli Add-on Kiosk</span>
+      <span id="btnAddonKioskLabel" data-i18n="tmb_kiosk_buy_btn">Beli Add-on Kiosk</span>
       <small id="btnAddonKioskPrice">-</small>
     </button>
   </div>
 </div>
 
 <div id="layarAddonCard" style="display:none;margin-top:12px;padding:12px 14px;border-radius:12px;background:#fff;border:1.5px solid var(--line)">
-  <div style="font-weight:800;font-size:14px;color:var(--ink)">Layar Status Pesanan</div>
+  <div style="font-weight:800;font-size:14px;color:var(--ink)" data-i18n="tmb_layar_card_title">Layar Status Pesanan</div>
   <div id="layarAddonStatusText" class="muted" style="margin-top:4px;font-size:12.5px;line-height:1.45"></div>
   <button type="button" class="plan-btn" id="btnAddonLayar" style="width:100%;margin-top:10px;display:none" onclick="ajukanLayarStatus(event)">
-    <span id="btnAddonLayarLabel">Beli Add-on Layar Status</span>
+    <span id="btnAddonLayarLabel" data-i18n="tmb_layar_buy_btn">Beli Add-on Layar Status</span>
     <small><span class="harga-display" data-rm="15" data-idr="45000">-</span> / <span data-i18n="prp_per_bln_short">bln</span></small>
   </button>
 </div>
 
 <div id="modeRestoranSettingCard" style="display:none;margin-top:12px;padding:12px 14px;border-radius:12px;background:#fff;border:1.5px solid var(--line)">
   <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-    <div id="tmbModeRestoranTitle" style="font-weight:800;font-size:14px;color:var(--ink)">Mode Restoran</div>
-    <span id="tmbModeRestoranBadge" class="mode-restoran-badge">Tidak Layan Diri</span>
+    <div id="tmbModeRestoranTitle" style="font-weight:800;font-size:14px;color:var(--ink)" data-i18n="tmb_mode_restoran_title">Mode Restoran</div>
+    <span id="tmbModeRestoranBadge" class="mode-restoran-badge" data-i18n="tmb_mode_tidak_layan_diri">Tidak Layan Diri</span>
   </div>
-  <div id="tmbModeRestoranSub" class="muted" style="margin-top:4px;font-size:12px;line-height:1.4">Atur 1 mode utama untuk Kios dan Menu Kode QR. Nilai awal toko baru adalah Tidak Layan Diri.</div>
+  <div id="tmbModeRestoranSub" class="muted" style="margin-top:4px;font-size:12px;line-height:1.4" data-i18n="tmb_mode_restoran_sub">Atur 1 mode utama untuk Kios dan Menu Kode QR. Nilai awal toko baru adalah Tidak Layan Diri.</div>
   <div style="display:flex;flex-direction:column;gap:8px;margin-top:10px">
     <label id="optTmbModeLayanDiri" class="mode-restoran-opt">
       <input type="radio" name="tmbModeRestoranRadio" value="layan_diri" onchange="pilihModeRestoranTmbUi('layan_diri')" style="margin-top:3px;width:16px;height:16px;flex-shrink:0">
       <div>
-        <div id="txtTmbModeLayanDiriTitle" style="font-weight:800;font-size:13px;color:var(--ink)">Layan Diri</div>
-        <div id="txtTmbModeLayanDiriDesc" class="muted" style="font-size:12px;line-height:1.4;margin-top:2px">Kios dan Menu Kode QR sama-sama layan diri.</div>
+        <div id="txtTmbModeLayanDiriTitle" style="font-weight:800;font-size:13px;color:var(--ink)" data-i18n="tmb_mode_layan_diri">Layan Diri</div>
+        <div id="txtTmbModeLayanDiriDesc" class="muted" style="font-size:12px;line-height:1.4;margin-top:2px" data-i18n="tmb_mode_layan_diri_desc">Kios dan Menu Kode QR sama-sama layan diri.</div>
       </div>
     </label>
     <label id="optTmbModeTidakLayanDiri" class="mode-restoran-opt is-selected">
       <input type="radio" name="tmbModeRestoranRadio" value="tidak_layan_diri" checked onchange="pilihModeRestoranTmbUi('tidak_layan_diri')" style="margin-top:3px;width:16px;height:16px;flex-shrink:0">
       <div>
-        <div id="txtTmbModeTidakLayanDiriTitle" style="font-weight:800;font-size:13px;color:var(--ink)">Tidak Layan Diri</div>
-        <div id="txtTmbModeTidakLayanDiriDesc" class="muted" style="font-size:12px;line-height:1.4;margin-top:2px">Kios dan Menu Kode QR sama-sama ada pelayan.</div>
+        <div id="txtTmbModeTidakLayanDiriTitle" style="font-weight:800;font-size:13px;color:var(--ink)" data-i18n="tmb_mode_tidak_layan_diri">Tidak Layan Diri</div>
+        <div id="txtTmbModeTidakLayanDiriDesc" class="muted" style="font-size:12px;line-height:1.4;margin-top:2px" data-i18n="tmb_mode_tidak_layan_diri_desc">Kios dan Menu Kode QR sama-sama ada pelayan.</div>
       </div>
     </label>
     <label id="optTmbModeCampuran" class="mode-restoran-opt">
       <input type="radio" name="tmbModeRestoranRadio" value="campuran" onchange="pilihModeRestoranTmbUi('campuran')" style="margin-top:3px;width:16px;height:16px;flex-shrink:0">
       <div>
-        <div id="txtTmbModeCampuranTitle" style="font-weight:800;font-size:13px;color:var(--ink)">Campuran</div>
-        <div id="txtTmbModeCampuranDesc" class="muted" style="font-size:12px;line-height:1.4;margin-top:2px">Boleh atur Kios dan Menu Kode QR beda-beda.</div>
+        <div id="txtTmbModeCampuranTitle" style="font-weight:800;font-size:13px;color:var(--ink)" data-i18n="tmb_mode_campuran">Campuran</div>
+        <div id="txtTmbModeCampuranDesc" class="muted" style="font-size:12px;line-height:1.4;margin-top:2px" data-i18n="tmb_mode_campuran_desc">Boleh atur Kios dan Menu Kode QR beda-beda.</div>
       </div>
     </label>
   </div>
-  <div id="tmbModeCampuranWarn" class="mode-restoran-warn" style="display:none">Perhatian: Mode ini Campuran. Pengaturan Kios dan Menu Kode QR di bawah bisa berbeda.</div>
+  <div id="tmbModeCampuranWarn" class="mode-restoran-warn" style="display:none" data-i18n="tmb_mode_campuran_warn">Perhatian: Mode ini Campuran. Pengaturan Kios dan Menu Kode QR di bawah bisa berbeda.</div>
   <div id="tmbModeRestoranMsg" class="pay-msg" style="margin-top:8px"></div>
-  <button type="button" class="btn-primary" id="btnSimpanModeRestoranTmb" style="width:100%;margin-top:10px" onclick="mintaSimpanModeRestoranTmb()">Simpan Mode Restoran</button>
+  <button type="button" class="btn-primary" id="btnSimpanModeRestoranTmb" style="width:100%;margin-top:10px" onclick="mintaSimpanModeRestoranTmb()" data-i18n="tmb_mode_simpan_btn">Simpan Mode Restoran</button>
 </div>
 
 <div id="kioskSettingCard" style="display:none;margin-top:12px;padding:12px 14px;border-radius:12px;background:#fff;border:1.5px solid var(--line)">
-  <div style="font-weight:800;font-size:14px;color:var(--ink)">Setting Kiosk</div>
-  <div class="muted" style="margin-top:4px;font-size:12px;line-height:1.4">Pilih alur pemesanan di tablet Kiosk toko ini. Setelah disimpan, refresh layar Kiosk agar mengikuti mode terbaru.</div>
+  <div style="font-weight:800;font-size:14px;color:var(--ink)" data-i18n="tmb_set_kiosk_title">Setting Kiosk</div>
+  <div class="muted" style="margin-top:4px;font-size:12px;line-height:1.4" data-i18n="tmb_set_kiosk_sub">Pilih alur pemesanan di tablet Kiosk toko ini. Setelah disimpan, refresh layar Kiosk agar mengikuti mode terbaru.</div>
   <div style="display:flex;flex-direction:column;gap:8px;margin-top:10px">
     <label id="optKioskSelfService" style="display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border:1.5px solid var(--line);border-radius:10px;cursor:pointer;background:#f8fafc">
       <input type="radio" name="kioskModeRadio" value="self_service" onchange="pilihKioskModeUi('self_service')" style="margin-top:3px;width:16px;height:16px;flex-shrink:0">
       <div>
-        <div style="font-weight:800;font-size:13px;color:var(--ink)">Mode Self-Service (seperti KFC)</div>
-        <div class="muted" style="font-size:12px;line-height:1.4;margin-top:2px">Pelanggan pesan, bayar, cari meja sendiri, tunggu dipanggil nomor</div>
-        <div style="font-size:11.5px;color:var(--muted);margin-top:3px">Order masuk dapur: <b>D-12 - Kiosk1 - Dine In</b></div>
+        <div style="font-weight:800;font-size:13px;color:var(--ink)" data-i18n="tmb_set_kiosk_self">Mode Self-Service (seperti KFC)</div>
+        <div class="muted" style="font-size:12px;line-height:1.4;margin-top:2px" data-i18n="tmb_set_kiosk_self_desc">Pelanggan pesan, bayar, cari meja sendiri, tunggu dipanggil nomor</div>
+        <div style="font-size:11.5px;color:var(--muted);margin-top:3px"><span data-i18n="tmb_set_kiosk_self_ex">Order masuk dapur:</span> <b>D-12 - Kiosk1 - Dine In</b></div>
       </div>
     </label>
     <label id="optKioskPelayan" style="display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border:1.5px solid var(--line);border-radius:10px;cursor:pointer;background:#f8fafc">
       <input type="radio" name="kioskModeRadio" value="pelayan" checked onchange="pilihKioskModeUi('pelayan')" style="margin-top:3px;width:16px;height:16px;flex-shrink:0">
       <div>
-        <div style="font-weight:800;font-size:13px;color:var(--ink)">Mode Ada Pelayan (warung mamak / restoran keluarga)</div>
-        <div class="muted" style="font-size:12px;line-height:1.4;margin-top:2px">Pelanggan pilih meja dulu, makanan diantar pelayan ke meja</div>
-        <div style="font-size:11.5px;color:var(--muted);margin-top:3px">Order masuk dapur: <b>D-12 - Meja 5 - Kiosk1</b></div>
+        <div style="font-weight:800;font-size:13px;color:var(--ink)" data-i18n="tmb_set_kiosk_pelayan">Mode Ada Pelayan (warung mamak / restoran keluarga)</div>
+        <div class="muted" style="font-size:12px;line-height:1.4;margin-top:2px" data-i18n="tmb_set_kiosk_pelayan_desc">Pelanggan pilih meja dulu, makanan diantar pelayan ke meja</div>
+        <div style="font-size:11.5px;color:var(--muted);margin-top:3px"><span data-i18n="tmb_set_kiosk_self_ex">Order masuk dapur:</span> <b>D-12 - Meja 5 - Kiosk1</b></div>
       </div>
     </label>
   </div>
   <div id="kioskSettingMsg" class="pay-msg" style="margin-top:8px"></div>
-  <button type="button" class="btn-primary" id="btnSimpanKioskSetting" style="width:100%;margin-top:10px" onclick="simpanKioskModeSetting(event)">Simpan Setting Kiosk</button>
+  <button type="button" class="btn-primary" id="btnSimpanKioskSetting" style="width:100%;margin-top:10px" onclick="simpanKioskModeSetting(event)" data-i18n="tmb_set_kiosk_simpan">Simpan Setting Kiosk</button>
 </div>
 
 <div id="menuQrSettingCard" style="display:none;margin-top:12px;padding:12px 14px;border-radius:12px;background:#fff;border:1.5px solid var(--line)">
-  <div style="font-weight:800;font-size:14px;color:var(--ink)">Setting Menu QR</div>
-  <div class="muted" style="margin-top:4px;font-size:12px;line-height:1.4">Pilih alur pemesanan di halaman Menu QR (menu.html) toko ini. Pengaturan ini terpisah dari Setting Kiosk.</div>
+  <div style="font-weight:800;font-size:14px;color:var(--ink)" data-i18n="tmb_set_qr_title">Setting Menu QR</div>
+  <div class="muted" style="margin-top:4px;font-size:12px;line-height:1.4" data-i18n="tmb_set_qr_sub">Pilih alur pemesanan di halaman Menu QR (menu.html) toko ini. Pengaturan ini terpisah dari Setting Kiosk.</div>
   <div style="display:flex;flex-direction:column;gap:8px;margin-top:10px">
     <label id="optMenuQrPelayan" style="display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border:1.5px solid var(--line);border-radius:10px;cursor:pointer;background:#f8fafc">
       <input type="radio" name="menuQrModeRadio" value="pelayan" checked onchange="pilihMenuQrModeUi('pelayan')" style="margin-top:3px;width:16px;height:16px;flex-shrink:0">
       <div>
-        <div style="font-weight:800;font-size:13px;color:var(--ink)">Mode Ada Pelayan</div>
-        <div class="muted" style="font-size:12px;line-height:1.4;margin-top:2px">Pelanggan makan dulu, bayar nanti. Pelayan yang konfirmasi pesanan.</div>
+        <div style="font-weight:800;font-size:13px;color:var(--ink)" data-i18n="tmb_set_qr_pelayan">Mode Ada Pelayan</div>
+        <div class="muted" style="font-size:12px;line-height:1.4;margin-top:2px" data-i18n="tmb_set_qr_pelayan_desc">Pelanggan makan dulu, bayar nanti. Pelayan yang konfirmasi pesanan.</div>
         <div style="font-size:11.5px;color:var(--muted);margin-top:3px">Tombol: <b>Bayar Nanti</b> &bull; Status: <b>Silakan Duduk, Pelayan Akan Datang</b></div>
       </div>
     </label>
     <label id="optMenuQrSelfService" style="display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border:1.5px solid var(--line);border-radius:10px;cursor:pointer;background:#f8fafc">
       <input type="radio" name="menuQrModeRadio" value="self_service" onchange="pilihMenuQrModeUi('self_service')" style="margin-top:3px;width:16px;height:16px;flex-shrink:0">
       <div>
-        <div style="font-weight:800;font-size:13px;color:var(--ink)">Mode Self-Service</div>
-        <div class="muted" style="font-size:12px;line-height:1.4;margin-top:2px">Pelanggan bayar dulu baru makan. Pelanggan bayar di kasir.</div>
+        <div style="font-weight:800;font-size:13px;color:var(--ink)" data-i18n="tmb_set_qr_self">Mode Self-Service</div>
+        <div class="muted" style="font-size:12px;line-height:1.4;margin-top:2px" data-i18n="tmb_set_qr_self_desc">Pelanggan bayar dulu baru makan. Pelanggan bayar di kasir.</div>
         <div style="font-size:11.5px;color:var(--muted);margin-top:3px">Tombol: <b>Bayar di Kasir</b> &bull; Status: <b>Silakan Bayar di Kasir</b></div>
       </div>
     </label>
   </div>
   <div id="menuQrSettingMsg" class="pay-msg" style="margin-top:8px"></div>
-  <button type="button" class="btn-primary" id="btnSimpanMenuQrSetting" style="width:100%;margin-top:10px" onclick="simpanMenuQrModeSetting(event)">Simpan Setting Menu QR</button>
+  <button type="button" class="btn-primary" id="btnSimpanMenuQrSetting" style="width:100%;margin-top:10px" onclick="simpanMenuQrModeSetting(event)" data-i18n="tmb_set_qr_simpan">Simpan Setting Menu QR</button>
 </div>
 </div>
 
@@ -206,7 +206,7 @@
   <label class="field-lbl" for="ordPaket" data-i18n="byr_addon_dipilih">Add-on Dipilih</label>
   <input id="ordPaket" readonly style="background:#f3f4f6">
   <!-- PERBAIKAN IDR: tambah id labelMataUangJumlah -->
-  <label class="field-lbl" id="labelMataUangJumlah" for="ordJumlah">Jumlah yang Harus Dibayar</label>
+  <label class="field-lbl" id="labelMataUangJumlah" for="ordJumlah" data-i18n="byr_jumlah_bayar">Jumlah yang Harus Dibayar</label>
   <input id="ordJumlah" type="number" readonly style="background:#f3f4f6;font-family:var(--font-mono);font-weight:700">
   <hr class="proof-divider">
   <div class="upload-criteria" data-i18n="byr_upload_criteria">Screenshot resit transfer, pastikan terlihat: nominal, tanggal, nama penerima, dan nomor rujukan.</div>
@@ -233,8 +233,8 @@
     </div>
     <div id="statusListBox" class="riwayat-lipat-list" style="font-size:12.5px;color:var(--muted)" data-i18n="byr_memuat_status">Memuat status...</div>
     <div class="riwayat-lipat-actions" id="aksiLipatStatusBayar" hidden>
-      <button type="button" class="btn-ghost riwayat-lipat-toggle" id="btnToggleStatusBayar" onclick="toggleLipatStatusBayarLisensi()" aria-expanded="false">Lihat semua</button>
-      <button type="button" class="btn-ghost riwayat-lipat-close" id="btnTutupStatusBayar" onclick="tutupLipatStatusBayarLisensi()" hidden>Tutup</button>
+      <button type="button" class="btn-ghost riwayat-lipat-toggle" id="btnToggleStatusBayar" onclick="toggleLipatStatusBayarLisensi()" aria-expanded="false" data-i18n="tmb_riwayat_lihat_semua">Lihat semua</button>
+      <button type="button" class="btn-ghost riwayat-lipat-close" id="btnTutupStatusBayar" onclick="tutupLipatStatusBayarLisensi()" hidden data-i18n="tutup">Tutup</button>
     </div>
   </div>
   <div id="statusAdminContact"></div>
@@ -247,12 +247,12 @@
 
 <div id="modalKonfirmModeRestoranTmb" class="modal" onclick="if(event.target===this)tutupModalKonfirmModeRestoranTmb()">
   <div class="modal-box" style="text-align:left;max-width:440px">
-    <h3 id="tmbKonfirmModeTitle" style="margin:0 0 8px">Konfirmasi Ganti Mode Restoran</h3>
-    <p id="tmbKonfirmModeBody" style="margin:0 0 10px;font-size:13.5px;line-height:1.5">Ganti mode akan mengubah cara Kios dan Menu Kode QR jalan. Pelanggan harus memuat ulang halaman Kios atau Menu Kode QR setelah perubahan disimpan.</p>
+    <h3 id="tmbKonfirmModeTitle" style="margin:0 0 8px" data-i18n="tmb_mode_konf_title">Konfirmasi Ganti Mode Restoran</h3>
+    <p id="tmbKonfirmModeBody" style="margin:0 0 10px;font-size:13.5px;line-height:1.5" data-i18n="tmb_mode_konf_body">Ganti mode akan mengubah cara Kios dan Menu Kode QR jalan. Pelanggan harus memuat ulang halaman Kios atau Menu Kode QR setelah perubahan disimpan.</p>
     <div id="tmbKonfirmModeSummary" class="mode-restoran-warn" style="margin-top:0;margin-bottom:12px"></div>
     <div class="row" style="gap:8px;justify-content:flex-end">
-      <button type="button" class="btn-ghost" id="btnBatalModeRestoranTmb" onclick="tutupModalKonfirmModeRestoranTmb()">Batal</button>
-      <button type="button" class="btn-primary" id="btnSetujuModeRestoranTmb" onclick="konfirmSimpanModeRestoranTmb()">Setuju &amp; Simpan</button>
+      <button type="button" class="btn-ghost" id="btnBatalModeRestoranTmb" onclick="tutupModalKonfirmModeRestoranTmb()" data-i18n="batal">Batal</button>
+      <button type="button" class="btn-primary" id="btnSetujuModeRestoranTmb" onclick="konfirmSimpanModeRestoranTmb()" data-i18n="tmb_mode_konf_setuju">Setuju &amp; Simpan</button>
     </div>
   </div>
 </div>

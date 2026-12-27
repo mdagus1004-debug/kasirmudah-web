@@ -1,5 +1,5 @@
 // worker/layar.mjs - Peran baca-saja 'layar', agregasi antrean sisi server, snapshot ringkas, dan siaran aman untuk Layar Status Pesanan
-import { formatYmdInTz, localWallTimeToUtcIso } from './helpers.mjs';
+import { formatYmdInTz, localWallTimeToUtcIso, getFriendlyErrorMessage } from './helpers.mjs';
 import { d1All, d1First } from './d1.mjs';
 import { checkLayarStatusAccess } from './lisensi.mjs';
 import { parseOrderMetaServer } from './pesanan.mjs';
@@ -158,7 +158,8 @@ async function issueLayarSubscribeTicket(env, kode) {
     return { ok: false, status: access.status, code: access.code, error: access.error };
   }
   if (!env || !env.ADMIN_KV) {
-    return { ok: false, status: 503, error: 'ADMIN_KV belum di-bind di environment server.' };
+    console.error('[config] ADMIN_KV belum di-bind di environment server (layar ticket).');
+    return { ok: false, status: 503, error: getFriendlyErrorMessage('service_unavailable', 'ms') };
   }
   const ticketBytes = new Uint8Array(32);
   crypto.getRandomValues(ticketBytes);

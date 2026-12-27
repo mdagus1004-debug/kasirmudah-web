@@ -233,14 +233,24 @@
       var kode = (kodeOverride || getKodeWarungUntukMataUang() || '').trim().toUpperCase();
       if(!kode) return { ok: false, negara: '' };
       var isKatalog = !!window.KM_IS_KATALOG_PAGE;
-      var tok = (!isKatalog && window.kmGetShopToken) ? window.kmGetShopToken(kode) : '';
-      if(!tok && !isKatalog) return { ok: false, negara: '' };
+      var isKiosk = !!window.KM_IS_KIOSK_PAGE;
+      var isLayar = !!window.KM_IS_LAYAR_PAGE;
+      var tok = (!isKatalog && !isKiosk && !isLayar && window.kmGetShopToken) ? window.kmGetShopToken(kode) : '';
+      if(!tok && !isKatalog && !isKiosk && !isLayar) return { ok: false, negara: '' };
       var headers = { 'Content-Type': 'application/json' };
       if(tok){ headers['Authorization'] = 'Bearer ' + tok; headers['X-Shop-Token'] = tok; }
+      var payloadNeg = { kode_warung: kode, source: isKiosk ? 'kiosk' : (isLayar ? 'layar' : (isKatalog ? 'katalog' : '')) };
+      if(isKiosk){
+        try{
+          var spNeg = new URLSearchParams((typeof location !== 'undefined' && location.search) ? location.search : '');
+          var mejaNeg = String(spNeg.get('meja') || '').trim();
+          if(mejaNeg) payloadNeg.meja = mejaNeg;
+        }catch(_){}
+      }
       var r = await fetch('/api/negara/get', {
         method: 'POST',
         headers: headers,
-        body: JSON.stringify({ kode_warung: kode, source: isKatalog ? 'katalog' : '' })
+        body: JSON.stringify(payloadNeg)
       });
       if(!r.ok) return { ok: false, negara: '' };
       var d = await r.json().catch(function(){ return null; });
@@ -1658,4 +1668,22 @@
   window.isHematWritesAktif = isHematWritesAktif;
   window.simpanHematWritesKeServer = simpanHematWritesKeServer;
   window.syncHematWritesDariServer = syncHematWritesDariServer;
+
+  // ---------- PESAN ERROR RAMAH (TUTUP KEBOCORAN TEKNIS) ----------
+  var _KM_ERROR_RAMAH = {
+    ms: 'Perkhidmatan sedang mengalami gangguan, sila cuba lagi sebentar.',
+    id: 'Layanan sedang gangguan, coba lagi sebentar.',
+    en: 'Service is temporarily unavailable, please try again shortly.'
+  };
+  var _KM_ERROR_TEKNIS_RE = /(database|d1\b|sqlite|admin_kv|kedai_room|backup_bucket|assets belum|belum di-?bind|resend_api_key|openrouter|model_flash|model_max|syntaxerror|typeerror|referenceerror|rangeerror|no such table|no such column|ai_gagal|ai_tidak_tersedia|evaluasi_gagal|cannot read propert|undefined is not|not found:\s*\/|via resend|http\s*5\d\d|failed to fetch|networkerror|load failed|unexpected token|json\.parse|econnrefused|etimedout|stack trace)/i;
+  function kmPesanRamahError(rawMsg, fallbackMsg){
+    var b = 'ms';
+    try{ b = getBahasa(); }catch(_){}
+    var defaultFriendly = _KM_ERROR_RAMAH[b] || _KM_ERROR_RAMAH.ms;
+    var s = String(rawMsg || '').trim();
+    if(!s) return fallbackMsg && !_KM_ERROR_TEKNIS_RE.test(String(fallbackMsg)) ? String(fallbackMsg) : defaultFriendly;
+    if(_KM_ERROR_TEKNIS_RE.test(s)) return defaultFriendly;
+    return s;
+  }
+  window.kmPesanRamahError = kmPesanRamahError;
 })();

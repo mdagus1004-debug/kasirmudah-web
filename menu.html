@@ -89,17 +89,17 @@
     <div id="bannerPromo" class="store-banner" style="display:none"></div>
 
     <div id="tipeOrderPicker" class="tipe-picker-card">
-      <h2 class="tipe-picker-title">Makan di sini atau bungkus?</h2>
-      <p class="tipe-picker-sub">Pilih dulu sebelum memilih menu.</p>
+      <h2 class="tipe-picker-title" data-i18n="menu_dt_judul">Makan di sini atau bungkus?</h2>
+      <p class="tipe-picker-sub" data-i18n="menu_dt_sub">Pilih dulu sebelum memilih menu.</p>
       <div class="tipe-picker-grid">
         <button type="button" id="btnPilihDineIn" class="tipe-big-btn is-dine" onclick="pilihTipeOrder('dine')">
           <span class="tipe-big-icon">🍽️</span>
-          <span class="tipe-big-label">Makan di Tempat</span>
+          <span class="tipe-big-label" data-i18n="menu_makan_di_tempat">Makan di Tempat</span>
           <span class="tipe-big-code">D</span>
         </button>
         <button type="button" id="btnPilihTakeAway" class="tipe-big-btn is-takeaway" onclick="pilihTipeOrder('takeaway')">
           <span class="tipe-big-icon">🥡</span>
-          <span class="tipe-big-label">Bungkus</span>
+          <span class="tipe-big-label" data-i18n="takeaway">Bungkus</span>
           <span class="tipe-big-code">T</span>
         </button>
       </div>
@@ -107,7 +107,7 @@
 
     <div id="tipeOrderBanner" class="tipe-chosen-banner" style="display:none">
       <span id="tipeOrderBannerText">Kamu pilih: Makan di Tempat - D</span>
-      <button type="button" id="btnGantiTipeOrder" class="tipe-ganti-btn" onclick="gantiTipeOrder()">Ganti</button>
+      <button type="button" id="btnGantiTipeOrder" class="tipe-ganti-btn" onclick="gantiTipeOrder()" data-i18n="menu_ganti_btn">Ganti</button>
     </div>
 
     <div id="modePesanQrBanner" class="muted" style="margin:6px 0 8px;font-size:13px;font-weight:600;display:none"></div>
@@ -147,7 +147,7 @@
       <div class="store-filters" id="storeQuickFilters">
         <button class="store-chip" id="btnSembunyi" onclick="toggleSembunyi()" data-i18n="sembunyi_habis_off">Sembunyikan Habis: OFF</button>
         <button class="store-chip" id="btnQuickQrBayar" onclick="bukaQrBayarCepat()">💳 <span data-i18n="lihat_qr_bayar">QR Bayar</span></button>
-        <button type="button" class="store-chip" id="btnPanggilPelayan" onclick="bukaModalPanggilPelayan()" style="display:none">🔔 Panggil Pelayan</button>
+        <button type="button" class="store-chip" id="btnPanggilPelayan" onclick="bukaModalPanggilPelayan()" style="display:none" data-i18n="menu_panggil_pelayan">🔔 Panggil Pelayan</button>
         <button class="store-chip" onclick="location.reload()" data-i18n="refresh">Refresh</button>
       </div>
 
@@ -156,7 +156,7 @@
     </div>
 
     <div class="session-action-bar">
-      <button type="button" id="btnPelangganBaru" class="btn-pelanggan-baru" onclick="selesaiPelangganBaru()">Selesai / Pelanggan Baru</button>
+      <button type="button" id="btnPelangganBaru" class="btn-pelanggan-baru" onclick="selesaiPelangganBaru()" data-i18n="menu_selesai_pelanggan_baru">Selesai / Pelanggan Baru</button>
     </div>
 
     <div class="store-footer-card">
@@ -205,13 +205,13 @@
 
 <div id="modalQrCart" class="modal modal-sheet store-modal-sheet" role="dialog" aria-modal="true" onclick="if(event.target===this) tutupQrCart()">
   <div class="modal-box">
-    <h2 id="modalQrJudul" style="margin:0 0 4px;font-size:17px">Pesanan Anda (Konfirmasi Pelayan)</h2>
-    <p id="modalQrSub" class="muted" style="margin:0 0 10px">Pesanan akan dikonfirmasi oleh pelayan sebelum diproses di dapur.</p>
+    <h2 id="modalQrJudul" style="margin:0 0 4px;font-size:17px" data-i18n="menu_modal_qr_judul">Pesanan Anda (Konfirmasi Pelayan)</h2>
+    <p id="modalQrSub" class="muted" style="margin:0 0 10px" data-i18n="menu_modal_qr_sub">Pesanan akan dikonfirmasi oleh pelayan sebelum diproses di dapur.</p>
     <div id="qrCartMejaWrap"></div>
     <input type="hidden" id="qrTipeOrder" value="">
     <div id="qrCartTipeChip" class="tipe-chosen-banner" style="margin:6px 0 8px">
       <span id="qrCartTipeText">Kamu pilih: Makan di Tempat - D</span>
-      <button type="button" class="tipe-ganti-btn" onclick="tutupQrCart();gantiTipeOrder();">Ganti</button>
+      <button type="button" class="tipe-ganti-btn" onclick="tutupQrCart();gantiTipeOrder();" data-i18n="menu_ganti_btn">Ganti</button>
     </div>
     <label data-i18n="nama_pemesan_lbl">Nama Pemesan (agar pelayan mudah cek di meja)</label>
     <input id="qrNamaPemesan" placeholder="Misal: Andi / Baju Merah" data-i18n-ph="nama_pemesan_ph">
@@ -223,11 +223,11 @@
     <div id="qrBayarMetodeWrap">
       <label data-i18n="rencana_bayar_lbl">Rencana Pembayaran</label>
       <select id="qrBayarMetode" onchange="toggleQrPaymentBox()">
-        <option value="Bayar Nanti">Bayar Nanti</option>
-        <option id="optKlaimNonTunai" value="Klaim QR/Transfer">Sudah Scan / Transfer (Cek Pelayan)</option>
+        <option value="Bayar Nanti" data-i18n="kiosk_bayar_nanti">Bayar Nanti</option>
+        <option id="optKlaimNonTunai" value="Klaim QR/Transfer" data-i18n="menu_klaim_non_tunai">Sudah Scan / Transfer (Cek Pelayan)</option>
       </select>
       <div id="qrBankWrap" style="display:none;margin-top:8px">
-        <label for="qrBankSelect" id="qrBankLabel">Pilih Bank</label>
+        <label for="qrBankSelect" id="qrBankLabel" data-i18n="kiosk_pilih_bank">Pilih Bank</label>
         <select id="qrBankSelect"></select>
         <small id="qrBankHint" class="muted" style="display:none;margin-top:4px"></small>
       </div>
@@ -239,7 +239,7 @@
     <div id="qrCartItems" style="margin-top:10px"></div>
     <div id="qrCartPajakInfo" class="muted num" style="margin-top:8px"></div>
     <p class="num" style="font-weight:800;font-size:16px;margin:8px 0" id="qrCartTotal"><span data-i18n="total">Total</span>: -</p>
-    <button class="btn-primary" style="width:100%" id="btnKirimQrOrder" onclick="kirimQrOrder()">Bayar Nanti</button>
+    <button class="btn-primary" style="width:100%" id="btnKirimQrOrder" onclick="kirimQrOrder()" data-i18n="kiosk_bayar_nanti">Bayar Nanti</button>
     <button class="btn-ghost" style="width:100%;margin-top:8px" onclick="tutupQrCart()" data-i18n="tambah_menu_lain">Tambah Menu Lain</button>
     <p id="qrOrderMsg" class="muted" style="margin-top:8px"></p>
     <div id="qrAdjustWrap" style="display:none;margin-top:8px"></div>
@@ -269,7 +269,7 @@
         <div class="muted" style="font-size:12px">Virtual Account</div>
         <div id="dynPayVaBank" style="font-size:16px;font-weight:800;margin-top:2px">-</div>
         <div id="dynPayVaNumber" class="num-mono" style="font-size:20px;font-weight:800;letter-spacing:0.04em;margin:8px 0;word-break:break-all">-</div>
-        <button type="button" class="btn-ghost" style="width:100%;margin-top:4px" id="btnSalinVaCaraA" onclick="salinNomorVaCaraA()">Salin Nomor VA</button>
+        <button type="button" class="btn-ghost" style="width:100%;margin-top:4px" id="btnSalinVaCaraA" onclick="salinNomorVaCaraA()" data-i18n="menu_salin_va">Salin Nomor VA</button>
         <div id="dynPayVaExpiry" class="muted" style="margin-top:8px;font-size:12px"></div>
       </div>
 
@@ -277,7 +277,7 @@
         <p id="dynPayFpxBankInfo" style="display:none;margin:0 0 8px;font-weight:700;font-size:14px"></p>
         <button type="button" id="dynPayCheckoutBtn" class="btn-green" style="display:flex;align-items:center;justify-content:center;width:100%;font-weight:700" onclick="bukaIframeBayarCaraA()" data-i18n="bayar_sekarang">Bayar Sekarang</button>
         <div id="dynPayIframeWrap" style="display:none;margin-top:8px">
-          <iframe id="dynPayIframe" class="dyn-pay-iframe" title="Pembayaran Online" referrerpolicy="no-referrer" sandbox="allow-scripts allow-forms allow-same-origin allow-top-navigation-by-user-activation" src="about:blank"></iframe>
+          <iframe id="dynPayIframe" class="dyn-pay-iframe" title="Pembayaran Online" data-i18n-title="bayar_online" referrerpolicy="no-referrer" sandbox="allow-scripts allow-forms allow-same-origin allow-top-navigation-by-user-activation" src="about:blank"></iframe>
         </div>
         <p class="muted" style="margin:8px 0 0;font-size:12.5px" data-i18n="bayar_online_auto_cek">Halaman ini otomatis mengecek status pembayaran setiap 4 detik.</p>
       </div>
@@ -296,7 +296,7 @@
     <div id="dynPayError" style="display:none;padding:12px 4px">
       <p id="dynPayErrorMsg" style="margin:0 0 12px;color:var(--danger);font-weight:600"></p>
       <button type="button" class="btn-primary" style="width:100%" id="btnFallbackKasir" onclick="pilihBayarKasirDariCaraA()" data-i18n="bayar_di_kasir_btn">Bayar di Kasir</button>
-      <button type="button" class="btn-ghost" style="width:100%;margin-top:8px" id="btnKembaliKeranjangCaraA" onclick="kembaliKeKeranjangDariCaraA()">Kembali ke Keranjang</button>
+      <button type="button" class="btn-ghost" style="width:100%;margin-top:8px" id="btnKembaliKeranjangCaraA" onclick="kembaliKeKeranjangDariCaraA()" data-i18n="menu_kembali_keranjang">Kembali ke Keranjang</button>
       <button type="button" class="btn-ghost" style="width:100%;margin-top:8px" id="btnCobaLagiCaraA" onclick="cobaLagiCaraA()" data-i18n="coba_lagi">Coba Lagi</button>
     </div>
 
@@ -307,45 +307,45 @@
 <div id="modalNomorAntrian" class="modal modal-sheet store-modal-sheet" role="dialog" aria-modal="true">
   <div class="modal-box antrian-modal-box">
     <div id="antrianIcon" style="font-size:42px;margin-bottom:4px">🎫</div>
-    <h2 id="antrianJudul" style="margin:0 0 6px;font-size:19px">Pesanan Terkirim</h2>
+    <h2 id="antrianJudul" style="margin:0 0 6px;font-size:19px" data-i18n="menu_antrian_judul">Pesanan Terkirim</h2>
     <div id="antrianBigNum" class="antrian-big-num">-</div>
     <p id="antrianSub" style="margin:0 0 14px;font-size:15px;font-weight:600;line-height:1.45;color:var(--ink)"></p>
     <p id="antrianMeta" class="muted num-mono" style="margin:0 0 16px;font-size:12.5px"></p>
     <div style="display:flex;flex-direction:column;gap:8px">
-      <button type="button" class="btn-primary" style="width:100%;min-height:48px;font-size:15px" id="btnAntrianLihatPesanan" onclick="lihatPesananDariModalAntrian()">Lihat Pesanan</button>
-      <button type="button" class="btn-ghost" style="width:100%;min-height:46px;font-size:15px" id="btnAntrianPesanLagi" onclick="pesanLagiDariModalAntrian()">Pesan Lagi</button>
+      <button type="button" class="btn-primary" style="width:100%;min-height:48px;font-size:15px" id="btnAntrianLihatPesanan" onclick="lihatPesananDariModalAntrian()" data-i18n="lihat_pesanan">Lihat Pesanan</button>
+      <button type="button" class="btn-ghost" style="width:100%;min-height:46px;font-size:15px" id="btnAntrianPesanLagi" onclick="pesanLagiDariModalAntrian()" data-i18n="pesan_lagi">Pesan Lagi</button>
     </div>
   </div>
 </div>
 
 <div id="modalPanggilPelayan" class="modal modal-sheet store-modal-sheet" role="dialog" aria-modal="true" onclick="if(event.target===this) tutupModalPanggilPelayan()">
   <div class="modal-box">
-    <h2 style="margin:0 0 6px;font-size:18px">🔔 Panggil Pelayan</h2>
+    <h2 style="margin:0 0 6px;font-size:18px" data-i18n="menu_panggil_pelayan">🔔 Panggil Pelayan</h2>
     <p class="muted" id="panggilPelayanMejaInfo" style="margin:0 0 10px">Meja: -</p>
-    <label for="panggilPelayanCatatan">Catatan (opsional)</label>
-    <input id="panggilPelayanCatatan" maxlength="120" placeholder="Contoh: Minta air minum / sendok">
+    <label for="panggilPelayanCatatan" data-i18n="kiosk_catatan_opsional">Catatan (opsional)</label>
+    <input id="panggilPelayanCatatan" maxlength="120" placeholder="Contoh: Minta air minum / sendok" data-i18n-ph="menu_panggil_catatan_ph">
     <p id="panggilPelayanMsg" class="muted" style="margin:8px 0 0"></p>
-    <button type="button" class="btn-primary" style="width:100%;margin-top:12px" id="btnKirimPanggilPelayan" onclick="kirimPanggilPelayanMenu()">Kirim Panggilan</button>
-    <button type="button" class="btn-ghost" style="width:100%;margin-top:8px" onclick="tutupModalPanggilPelayan()">Tutup</button>
+    <button type="button" class="btn-primary" style="width:100%;margin-top:12px" id="btnKirimPanggilPelayan" onclick="kirimPanggilPelayanMenu()" data-i18n="menu_kirim_panggilan">Kirim Panggilan</button>
+    <button type="button" class="btn-ghost" style="width:100%;margin-top:8px" onclick="tutupModalPanggilPelayan()" data-i18n="tutup">Tutup</button>
   </div>
 </div>
 
 <div id="modalGantiMeja" class="modal modal-sheet store-modal-sheet" role="dialog" aria-modal="true" onclick="if(event.target===this) tutupModalGantiMeja()">
   <div class="modal-box">
-    <h2 style="margin:0 0 4px;font-size:18px">Ganti Meja</h2>
-    <p id="gantiMejaSub" class="muted" style="margin:0 0 12px;font-size:13px">Pilih meja baru, lalu pilih pindah keranjang atau mulai sesi baru.</p>
+    <h2 style="margin:0 0 4px;font-size:18px" data-i18n="ganti_meja">Ganti Meja</h2>
+    <p id="gantiMejaSub" class="muted" style="margin:0 0 12px;font-size:13px" data-i18n="menu_ganti_meja_sub">Pilih meja baru, lalu pilih pindah keranjang atau mulai sesi baru.</p>
     <div id="gantiMejaSelectWrap" style="margin-bottom:10px">
-      <label for="gantiMejaSelect">Pilih Meja Tujuan</label>
+      <label for="gantiMejaSelect" data-i18n="menu_pilih_meja_tujuan">Pilih Meja Tujuan</label>
       <select id="gantiMejaSelect" onchange="sinkronTargetGantiMeja()"></select>
     </div>
     <div id="gantiMejaInputWrap" style="margin-bottom:12px">
-      <label for="gantiMejaInput">Atau ketik nama/nomor meja</label>
-      <input id="gantiMejaInput" placeholder="Misal: Meja 2" oninput="sinkronTargetGantiMeja()">
+      <label for="gantiMejaInput" data-i18n="menu_ketik_meja_lbl">Atau ketik nama/nomor meja</label>
+      <input id="gantiMejaInput" placeholder="Misal: Meja 2" data-i18n-ph="menu_ketik_meja_ph" oninput="sinkronTargetGantiMeja()">
     </div>
     <div style="display:flex;flex-direction:column;gap:8px">
-      <button type="button" class="btn-primary" style="width:100%;min-height:48px;font-size:14.5px" id="btnPindahKeranjangMeja" onclick="pindahKeranjangKeMeja()">Pindah keranjang ke Meja</button>
-      <button type="button" class="btn-ghost" style="width:100%;min-height:48px;font-size:14.5px;border-color:var(--warn-line);background:var(--warn-bg);color:var(--ink)" id="btnMulaiBaruMeja" onclick="mulaiBaruDiMeja()">Mulai baru di Meja</button>
-      <button type="button" class="btn-ghost" style="width:100%;min-height:42px" onclick="tutupModalGantiMeja()">Batal</button>
+      <button type="button" class="btn-primary" style="width:100%;min-height:48px;font-size:14.5px" id="btnPindahKeranjangMeja" onclick="pindahKeranjangKeMeja()" data-i18n="menu_pindah_keranjang_meja">Pindah keranjang ke Meja</button>
+      <button type="button" class="btn-ghost" style="width:100%;min-height:48px;font-size:14.5px;border-color:var(--warn-line);background:var(--warn-bg);color:var(--ink)" id="btnMulaiBaruMeja" onclick="mulaiBaruDiMeja()" data-i18n="menu_mulai_baru_meja">Mulai baru di Meja</button>
+      <button type="button" class="btn-ghost" style="width:100%;min-height:42px" onclick="tutupModalGantiMeja()" data-i18n="batal">Batal</button>
     </div>
   </div>
 </div>

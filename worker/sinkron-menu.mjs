@@ -1,5 +1,5 @@
 // worker/sinkron-menu.mjs - Sinkron harga & menu antar cabang milik bos yang sama
-import { makeRowIdSafe, roundUang } from './helpers.mjs';
+import { makeRowIdSafe, roundUang, getFriendlyErrorMessage } from './helpers.mjs';
 import { d1All } from './d1.mjs';
 import { checkQuotaLimit, getOwnedCabangLicenses } from './lisensi.mjs';
 import { bumpShopMenuVersion, broadcastMenuUpdates } from './menu.mjs';
@@ -130,7 +130,8 @@ function buildMenuSyncPreview(sourceMenus, targetMenus) {
 
 async function handleCabangMenuPreview(env, auth, body) {
   if (!env || !env.DB) {
-    return { ok: false, status: 503, error: 'Database D1 (DB) belum di-bind di environment server.' };
+    console.error('[config] Database D1 (DB) belum di-bind (sinkron preview).');
+    return { ok: false, status: 503, error: getFriendlyErrorMessage('service_unavailable', body?.bahasa || body?.lang || 'ms') };
   }
   const targetKodeRaw = body?.kode_tujuan || body?.target_kode || body?.kodeTujuan || '';
   const pair = await verifyOwnedBranchPair(env, auth.kode, targetKodeRaw);
@@ -159,7 +160,8 @@ async function handleCabangMenuPreview(env, auth, body) {
 
 async function handleCabangMenuSync(env, ctx, auth, body) {
   if (!env || !env.DB) {
-    return { ok: false, status: 503, error: 'Database D1 (DB) belum di-bind di environment server.' };
+    console.error('[config] Database D1 (DB) belum di-bind (sinkron sync).');
+    return { ok: false, status: 503, error: getFriendlyErrorMessage('service_unavailable', body?.bahasa || body?.lang || 'ms') };
   }
   const targetKodeRaw = body?.kode_tujuan || body?.target_kode || body?.kodeTujuan || '';
   const pair = await verifyOwnedBranchPair(env, auth.kode, targetKodeRaw);

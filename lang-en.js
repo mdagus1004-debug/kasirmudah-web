@@ -2156,7 +2156,30 @@
       tmb_myinvois_sudah_aktif:'The MyInvois add-on is still active for this shop.',
       tmb_efaktur_hanya_id:'The e-Faktur add-on is only available for Indonesia (IDR) shops.',
       tmb_efaktur_termasuk_a:'e-Faktur is already included in the ',
-      tmb_efaktur_sudah_aktif:'The e-Faktur add-on is still active for this shop.'
+      tmb_efaktur_sudah_aktif:'The e-Faktur add-on is still active for this shop.',
+      menu_dt_judul:'Dine in or takeaway?',
+      menu_dt_sub:'Please choose before selecting menu items.',
+      menu_makan_di_tempat:'Dine In',
+      menu_ganti_btn:'Change',
+      menu_panggil_pelayan:'🔔 Call Waiter',
+      menu_selesai_pelanggan_baru:'Done / New Customer',
+      menu_modal_qr_judul:'Your Order (Waiter Confirmation)',
+      menu_modal_qr_sub:'Your order will be confirmed by a waiter before the kitchen prepares it.',
+      kiosk_bayar_nanti:'Pay Later',
+      menu_klaim_non_tunai:'Already Scanned / Transferred (Waiter Check)',
+      kiosk_pilih_bank:'Select Bank',
+      menu_salin_va:'Copy VA Number',
+      menu_kembali_keranjang:'Back to Cart',
+      menu_antrian_judul:'Order Sent',
+      kiosk_catatan_opsional:'Note (optional)',
+      menu_panggil_catatan_ph:'Example: Request drinking water / spoon',
+      menu_kirim_panggilan:'Send Call',
+      menu_ganti_meja_sub:'Choose a new table, then move your cart or start a new session.',
+      menu_pilih_meja_tujuan:'Select Destination Table',
+      menu_ketik_meja_lbl:'Or type table name/number',
+      menu_ketik_meja_ph:'Example: Table 2',
+      menu_pindah_keranjang_meja:'Move cart to Table',
+      menu_mulai_baru_meja:'Start fresh at Table'
   };
   if(typeof window !== "undefined" && typeof window.registerBahasa === "function"){
     window.registerBahasa("en", DATA);

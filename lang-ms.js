@@ -2156,7 +2156,30 @@
       tmb_myinvois_sudah_aktif:'Add-on MyInvois masih aktif untuk kedai ini.',
       tmb_efaktur_hanya_id:'Add-on e-Faktur hanya tersedia untuk kedai Indonesia (IDR).',
       tmb_efaktur_termasuk_a:'e-Faktur sudah termasuk dalam pakej ',
-      tmb_efaktur_sudah_aktif:'Add-on e-Faktur masih aktif untuk kedai ini.'
+      tmb_efaktur_sudah_aktif:'Add-on e-Faktur masih aktif untuk kedai ini.',
+      menu_dt_judul:'Makan di sini atau bungkus?',
+      menu_dt_sub:'Pilih dahulu sebelum memilih menu.',
+      menu_makan_di_tempat:'Makan di Tempat',
+      menu_ganti_btn:'Tukar',
+      menu_panggil_pelayan:'🔔 Panggil Pelayan',
+      menu_selesai_pelanggan_baru:'Selesai / Pelanggan Baharu',
+      menu_modal_qr_judul:'Pesanan Anda (Pengesahan Pelayan)',
+      menu_modal_qr_sub:'Pesanan akan disahkan oleh pelayan sebelum diproses di dapur.',
+      kiosk_bayar_nanti:'Bayar Nanti',
+      menu_klaim_non_tunai:'Sudah Imbas / Pindahan (Semak Pelayan)',
+      kiosk_pilih_bank:'Pilih Bank',
+      menu_salin_va:'Salin Nombor VA',
+      menu_kembali_keranjang:'Kembali ke Troli',
+      menu_antrian_judul:'Pesanan Dihantar',
+      kiosk_catatan_opsional:'Catatan (pilihan)',
+      menu_panggil_catatan_ph:'Contoh: Minta air minuman / sudu',
+      menu_kirim_panggilan:'Hantar Panggilan',
+      menu_ganti_meja_sub:'Pilih meja baharu, kemudian pilih pindah troli atau mula sesi baharu.',
+      menu_pilih_meja_tujuan:'Pilih Meja Tujuan',
+      menu_ketik_meja_lbl:'Atau taip nama/nombor meja',
+      menu_ketik_meja_ph:'Contoh: Meja 2',
+      menu_pindah_keranjang_meja:'Pindah troli ke Meja',
+      menu_mulai_baru_meja:'Mula baharu di Meja'
   };
   if(typeof window !== "undefined" && typeof window.registerBahasa === "function"){
     window.registerBahasa("ms", DATA);

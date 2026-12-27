@@ -1,5 +1,5 @@
 // worker/toko.mjs - Shop timezone, currency, and default timezone settings helpers extracted from worker.mjs
-import { DEFAULT_SHOP_CURRENCY, DEFAULT_SHOP_NEGARA, DEFAULT_SHOP_TIMEZONE, formatCurrencyLabel, getCurrencyForTimezone, makeRowIdSafe, normalizeCabangCurrencyGroup, normalizeTimezone } from './helpers.mjs';
+import { DEFAULT_SHOP_CURRENCY, DEFAULT_SHOP_NEGARA, DEFAULT_SHOP_TIMEZONE, formatCurrencyLabel, getCurrencyForTimezone, getFriendlyErrorMessage, makeRowIdSafe, normalizeCabangCurrencyGroup, normalizeTimezone } from './helpers.mjs';
 import { getMemCacheBucket, invalidateShopTzCache } from './cache.mjs';
 import { d1First, d1Run } from './d1.mjs';
 
@@ -852,7 +852,8 @@ async function setShopNegara(env, kode, negaraRaw, { applyPreset = true } = {}) 
     return { ok: false, status: 400, error: 'Pilihan negara hanya Malaysia (MY) atau Indonesia (ID).' };
   }
   if (!cleanKode || !env?.DB) {
-    return { ok: false, status: 503, error: 'Database D1 (DB) belum di-bind di environment server.' };
+    console.error('[config] Database D1 (DB) belum di-bind di environment server (setShopNegara).');
+    return { ok: false, status: 503, error: getFriendlyErrorMessage('service_unavailable', 'ms') };
   }
   const preset = NEGARA_PRESETS[norm];
   // Cek kunci mata uang SEBELUM menulis apa pun agar penolakan bersifat utuh (tidak ada perubahan sebagian).
@@ -974,7 +975,10 @@ async function adminCorrectShopNegara(env, { kode, negara, alasan, oleh = 'ADMIN
     return { ok: false, status: 400, code: 'NEGARA_INVALID', error: 'Pilihan negara hanya Malaysia (MY) atau Indonesia (ID).' };
   }
   if (!cleanAlasan) return { ok: false, status: 400, error: 'Alasan pembetulan negara wajib diisi.' };
-  if (!env || !env.DB) return { ok: false, status: 503, error: 'Database D1 (DB) belum di-bind di environment server.' };
+  if (!env || !env.DB) {
+    console.error('[config] Database D1 (DB) belum di-bind di environment server (adminCorrectShopNegara).');
+    return { ok: false, status: 503, error: getFriendlyErrorMessage('service_unavailable', 'ms') };
+  }
 
   const lic = await d1First(env, 'licenses', 'SELECT id, kode_warung, negara, mata_uang FROM licenses WHERE kode_warung = ? LIMIT 1', [cleanKode]);
   if (!lic) return { ok: false, status: 404, error: 'Warung tidak ditemukan: ' + cleanKode };

@@ -375,6 +375,52 @@ function getIsoWeekKey(ymd) {
 
 const ALL_SHOP_ROLES = ['bos', 'kasir', 'pelayan', 'dapur'];
 
+const FRIENDLY_ERROR_MESSAGES = {
+  service_unavailable: {
+    ms: 'Perkhidmatan sedang mengalami gangguan, sila cuba lagi sebentar.',
+    id: 'Layanan sedang gangguan, coba lagi sebentar.',
+    en: 'Service is temporarily unavailable, please try again shortly.',
+  },
+  server_error: {
+    ms: 'Maaf, berlaku ralat pada pelayan. Sila cuba lagi sebentar.',
+    id: 'Maaf, terjadi gangguan pada server. Coba lagi sebentar.',
+    en: 'Sorry, something went wrong on the server. Please try again shortly.',
+  },
+  not_found: {
+    ms: 'Permintaan tidak dijumpai.',
+    id: 'Permintaan tidak ditemukan.',
+    en: 'Request not found.',
+  },
+};
+
+function normalizeLangCode(raw) {
+  const s = String(raw || '').trim().toLowerCase();
+  if (s === 'id' || s.startsWith('id-') || s.startsWith('id_')) return 'id';
+  if (s === 'en' || s.startsWith('en-') || s.startsWith('en_')) return 'en';
+  if (s === 'ms' || s.startsWith('ms-') || s.startsWith('ms_')) return 'ms';
+  return '';
+}
+
+function getFriendlyErrorMessage(kind = 'service_unavailable', lang = 'ms') {
+  const table = FRIENDLY_ERROR_MESSAGES[kind] || FRIENDLY_ERROR_MESSAGES.service_unavailable;
+  const code = normalizeLangCode(lang) || 'ms';
+  return table[code] || table.ms;
+}
+
+function resolveRequestLang(request, body = null, fallback = 'ms') {
+  const fromBody = normalizeLangCode(body && (body.bahasa || body.lang));
+  if (fromBody) return fromBody;
+  try {
+    const accept = String(request?.headers?.get?.('accept-language') || '');
+    if (accept) {
+      const first = accept.split(',')[0].split(';')[0].trim();
+      const fromHdr = normalizeLangCode(first);
+      if (fromHdr) return fromHdr;
+    }
+  } catch (_) {}
+  return normalizeLangCode(fallback) || 'ms';
+}
+
 export {
   json,
   getAllowedCorsOrigin,
@@ -418,4 +464,7 @@ export {
   DEFAULT_SHOP_TIMEZONE,
   DEFAULT_SHOP_CURRENCY,
   ALL_SHOP_ROLES,
+  FRIENDLY_ERROR_MESSAGES,
+  getFriendlyErrorMessage,
+  resolveRequestLang,
 };

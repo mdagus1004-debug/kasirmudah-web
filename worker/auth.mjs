@@ -1,7 +1,7 @@
 // worker/auth.mjs - Authentication, session, cookie, PIN hashing, OTP, and login rate-limit helpers extracted from worker.mjs
-import { bytesToHex, hexToBytes, json } from './helpers.mjs';
+import { bytesToHex, hexToBytes, json, getFriendlyErrorMessage, resolveRequestLang } from './helpers.mjs';
 import { getMemCacheBucket } from './cache.mjs';
-import { findLicenseByKode, isKatalogEnabled, isLicenseActiveServer, isLicenseSetupServer, sanitizeLicense, checkKioskAccess } from './lisensi.mjs';
+import { findLicenseByKode, isKatalogEnabled, isLicenseActiveServer, isLicenseSetupServer, sanitizeLicense, checkKioskAccess, checkLayarStatusAccess } from './lisensi.mjs';
 import { getShopTimezone } from './toko.mjs';
 
 const ADMIN_SESSION_TTL_MS = 12 * 60 * 60 * 1000;
@@ -228,7 +228,10 @@ async function deleteMatchingShopSessions(env, kodeWarung, peran, nama, ctx = nu
 }
 
 async function verifyShopSession(request, env, expectedKode, allowedRoles = ['bos', 'kasir', 'pelayan', 'dapur'], opts = {}) {
-  if (!env.ADMIN_KV) return { ok: false, status: 503, error: 'ADMIN_KV belum di-bind di environment server.' };
+  if (!env.ADMIN_KV) {
+    console.error('[config] ADMIN_KV belum di-bind di environment server.');
+    return { ok: false, status: 503, error: getFriendlyErrorMessage('service_unavailable', resolveRequestLang(request)) };
+  }
   const token = getShopTokenFromRequest(request);
   if (!token) return { ok: false, status: 401, error: 'Unauthorized: sesi login warung diperlukan.' };
   const sess = await env.ADMIN_KV.get('shop_sess:' + token, 'json');
@@ -260,8 +263,14 @@ async function verifyShopSession(request, env, expectedKode, allowedRoles = ['bo
 
 async function verifyAdminRequest(request, env) {
   const configuredPass = env.ADMIN_PASSWORD || '';
-  if (!configuredPass) return { ok: false, status: 503, error: 'ADMIN_PASSWORD belum diset di environment server.' };
-  if (!env.ADMIN_KV) return { ok: false, status: 503, error: 'ADMIN_KV belum di-bind di environment server.' };
+  if (!configuredPass) {
+    console.error('[config] ADMIN_PASSWORD belum diset di environment server.');
+    return { ok: false, status: 503, error: getFriendlyErrorMessage('service_unavailable', resolveRequestLang(request)) };
+  }
+  if (!env.ADMIN_KV) {
+    console.error('[config] ADMIN_KV belum di-bind di environment server.');
+    return { ok: false, status: 503, error: getFriendlyErrorMessage('service_unavailable', resolveRequestLang(request)) };
+  }
   const authHeader = request.headers.get('authorization') || '';
   const bearer = authHeader.replace(/^Bearer\s+/i, '').trim();
   const headerToken = (request.headers.get('x-admin-token') || '').trim();
@@ -289,8 +298,14 @@ async function verifyAdminRequest(request, env) {
 
 async function handleAdminLogin(request, env) {
   const configuredPass = env.ADMIN_PASSWORD || '';
-  if (!configuredPass) return json({ ok: false, configured: false, error: 'ADMIN_PASSWORD belum diset di server.' }, 503);
-  if (!env.ADMIN_KV) return json({ ok: false, configured: true, error: 'ADMIN_KV belum di-bind di server.' }, 503);
+  if (!configuredPass) {
+    console.error('[config] ADMIN_PASSWORD belum diset di server.');
+    return json({ ok: false, configured: false, error: getFriendlyErrorMessage('service_unavailable', resolveRequestLang(request)) }, 503);
+  }
+  if (!env.ADMIN_KV) {
+    console.error('[config] ADMIN_KV belum di-bind di server.');
+    return json({ ok: false, configured: true, error: getFriendlyErrorMessage('service_unavailable', resolveRequestLang(request)) }, 503);
+  }
   const ip = getClientIp(request);
   const rlKey = 'rl:' + ip;
   const now = Date.now();
@@ -384,6 +399,20 @@ async function verifyShopOrKatalog(request, env, body, allowedRoles = ['bos', 'k
       kioskSlot: kioskAccess.slot,
       kioskKuota: kioskAccess.kuota,
       lisensi: kioskAccess.lisensi,
+    };
+  }
+  if (reqSource === 'layar' && opts && opts.allowLayar) {
+    const layarAccess = await checkLayarStatusAccess(env, cleanKode);
+    if (!layarAccess.ok) {
+      return { ok: false, status: layarAccess.status || 403, code: layarAccess.code, error: layarAccess.error };
+    }
+    return {
+      ok: true,
+      isKatalog: true,
+      isLayar: true,
+      kode: cleanKode,
+      role: 'layar',
+      lisensi: layarAccess.lisensi,
     };
   }
   if (reqSource === 'katalog') {

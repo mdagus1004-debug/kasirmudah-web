@@ -1,5 +1,5 @@
 // worker.mjs - Cloudflare Worker + Cloudflare D1 (Zero Appwrite)
-import { json, getAllowedCorsOrigin, applyCorsHeaders, getRedactSecretsFromEnv, sanitizeErrorMessage, computeDaysDiffYmd, makeRowIdSafe, isDuplicateConstraintError, isCheckConstraintError, roundQty, parseNonNegReal, parsePosReal, parseOptionalHargaBeli, normalizeTimezone, formatYmdInTz, addDaysYmd, roundUang, localWallTimeToUtcIso, parseJsonSafe, roundSen, getNextMonthStartYmd, groupCabangTotalsByCurrency, DEFAULT_SHOP_CURRENCY, ALL_SHOP_ROLES } from './worker/helpers.mjs';
+import { json, getAllowedCorsOrigin, applyCorsHeaders, getRedactSecretsFromEnv, sanitizeErrorMessage, computeDaysDiffYmd, makeRowIdSafe, isDuplicateConstraintError, isCheckConstraintError, roundQty, parseNonNegReal, parsePosReal, parseOptionalHargaBeli, normalizeTimezone, formatYmdInTz, addDaysYmd, roundUang, localWallTimeToUtcIso, parseJsonSafe, roundSen, getNextMonthStartYmd, groupCabangTotalsByCurrency, DEFAULT_SHOP_CURRENCY, ALL_SHOP_ROLES, getFriendlyErrorMessage, resolveRequestLang } from './worker/helpers.mjs';
 import { getMemCacheBucket, invalidateShopTzCache, invalidateShopKatalogCache, invalidateShopLicenseCache } from './worker/cache.mjs';
 import { d1All, d1First, d1Run, getD1RowById, getD1RowsByIds, tryAutoAddMissingColumns, ensureMenusAllowNegativeStok } from './worker/d1.mjs';
 import { broadcastToKedai } from './worker/realtime.mjs';
@@ -701,6 +701,15 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
     const url = new URL(request.url);
     const path = url.pathname;
     const method = request.method.toUpperCase();
+    const reqLang = resolveRequestLang(request, null, 'ms');
+    const friendlySvcErr = (techMsg, extra = {}, status = 503) => {
+      try { console.error('[KasirMudah]', path, techMsg); } catch (_) {}
+      return json({ ok: false, error: getFriendlyErrorMessage('service_unavailable', reqLang), ...extra }, status);
+    };
+    const friendlyNotFound = () => {
+      try { console.warn('[KasirMudah] 404:', path); } catch (_) {}
+      return json({ ok: false, error: getFriendlyErrorMessage('not_found', reqLang) }, 404);
+    };
 
     const SENSITIVE = new Set(['/server.js', '/worker.js', '/worker.mjs', '/worker.appwrite.mjs', '/schema.sql', '/fix-d1.sql', '/migration-sync-d1.sql', '/wrangler.toml', '/package.json', '/package-lock.json', '/bun.lock', '/bun.lockb', '/metadata.json', '/.env', '/.env.example', '/RESTORE.md']);
     if (SENSITIVE.has(path) || path.endsWith('.sql') || path.startsWith('/tests/') || path.startsWith('/.github/') || path.startsWith('/private_backups/') || path.startsWith('/docs/') || path.startsWith('/scripts/') || path.startsWith('/worker/')) {
@@ -735,11 +744,13 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         });
       }
       if (env.ASSETS) return env.ASSETS.fetch(request);
-      return new Response('Assets belum di-bind', { status: 500 });
+      try { console.error('[KasirMudah]', path, 'Assets belum di-bind'); } catch (_) {}
+      return new Response(getFriendlyErrorMessage('service_unavailable', reqLang), { status: 500 });
     }
     if (!path.startsWith('/api/')) {
       if (env.ASSETS) return env.ASSETS.fetch(request);
-      return new Response('Assets belum di-bind', { status: 500 });
+      try { console.error('[KasirMudah]', path, 'Assets belum di-bind'); } catch (_) {}
+      return new Response(getFriendlyErrorMessage('service_unavailable', reqLang), { status: 500 });
     }
 
     // CORS preflight & strict origin check
@@ -822,7 +833,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
     // REALTIME SUBSCRIBE (WebSocket Hibernation via KedaiRoom DO)
     if (path === '/api/subscribe' && method === 'GET') {
       if (!env.ADMIN_KV) {
-        return json({ ok: false, error: 'ADMIN_KV belum di-bind di environment server.' }, 503);
+        return friendlySvcErr('ADMIN_KV belum di-bind di environment server.');
       }
       if (url.searchParams.has('token')) {
         return json({ ok: false, error: 'Unauthorized: parameter token ditolak, gunakan ticket.' }, 401);
@@ -870,7 +881,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           return json({ ok: false, error: 'Upgrade: websocket required' }, 426);
         }
         if (!env.KEDAI_ROOM) {
-          return json({ ok: false, error: 'KEDAI_ROOM belum di-bind di environment server.' }, 503);
+          return friendlySvcErr('KEDAI_ROOM belum di-bind di environment server.');
         }
         const roomIdLayar = env.KEDAI_ROOM.idFromName(accessLayar.kode);
         const stubLayar = env.KEDAI_ROOM.get(roomIdLayar);
@@ -918,7 +929,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json({ ok: false, error: 'Upgrade: websocket required' }, 426);
       }
       if (!env.KEDAI_ROOM) {
-        return json({ ok: false, error: 'KEDAI_ROOM belum di-bind di environment server.' }, 503);
+        return friendlySvcErr('KEDAI_ROOM belum di-bind di environment server.');
       }
       const roomId = env.KEDAI_ROOM.idFromName(sessKode);
       const stub = env.KEDAI_ROOM.get(roomId);
@@ -937,7 +948,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
     if (needAdmin) {
       const auth = await verifyAdminRequest(request, env);
       if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
-      if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+      if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
     }
 
     try {
@@ -979,7 +990,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
 
       // OTP SEND / VERIFY (D1 otp_codes + Resend)
       if (path === '/api/otp/send' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const otpPeranSend = String(body?.peranTujuan || body?.peran || 'bos').trim().toLowerCase();
         if (otpPeranSend !== 'bos') {
@@ -1000,7 +1011,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             return json({ ok: false, error: 'Email ini tidak terdaftar sebagai pemilik kedai tersebut.' }, 403);
           }
         }
-        if (!isResendConfigured(env)) return json({ ok: false, error: 'RESEND_API_KEY belum diset di environment server.' }, 503);
+        if (!isResendConfigured(env)) return friendlySvcErr('RESEND_API_KEY belum diset di environment server.');
         const code = generateSixDigitOtp();
         const nowMs = Date.now();
         const nowIso = new Date(nowMs).toISOString();
@@ -1037,8 +1048,8 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
       }
 
       if (path === '/api/otp/verify' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
-        if (!env.ADMIN_KV) return json({ ok: false, error: 'ADMIN_KV belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
+        if (!env.ADMIN_KV) return friendlySvcErr('ADMIN_KV belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const otpPeranVerify = String(body?.peranTujuan || body?.peran || 'bos').trim().toLowerCase();
         if (otpPeranVerify !== 'bos') {
@@ -2050,7 +2061,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
 
       // LICENSE CHECK (Memory Lapis 3 cache hanya untuk metadata tampil kode, TTL 45 detik; otorisasi transaksi tetap baca D1 langsung)
       if (path === '/api/license/check' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.', waktu_server: new Date().toISOString() }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.', { waktu_server: new Date().toISOString() });
         let body = {}; try { body = await request.json(); } catch (_) {}
         const kode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const email = String(body?.email || body?.email_pembeli || '').trim().toLowerCase();
@@ -2127,8 +2138,8 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
 
       // LOGIN PIN (SHOP SESSION + RATE LIMIT + QUOTA + SINGLE SESSION PER KODE+PERAN+NAMA)
       if (path === '/api/auth/login-pin' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
-        if (!env.ADMIN_KV) return json({ ok: false, error: 'ADMIN_KV belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
+        if (!env.ADMIN_KV) return friendlySvcErr('ADMIN_KV belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const pin = String(body?.pin || '').trim();
@@ -2286,7 +2297,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
 
       // CREATE / CHECK LICENSE BY OTP (D1)
       if (path === '/api/license/create-by-otp' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const email = String(body?.email || '').trim().toLowerCase();
         const namaWarung = String(body?.namaWarung || body?.nama_warung || body?.nama_toko || body?.nama || 'WarungKu').trim().slice(0, 80) || 'WarungKu';
@@ -2420,7 +2431,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
 
       // B2: CABANG (/api/cabang/*) — tiap cabang adalah kode_warung sendiri terikat email bos
       if (path === '/api/cabang/list' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -2433,7 +2444,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         });
       }
       if (path === '/api/cabang/ringkasan' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -2470,7 +2481,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         });
       }
       if (path === '/api/cabang/buat' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -2638,7 +2649,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         });
       }
       if (path === '/api/cabang/sinkron-menu/preview' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -2647,7 +2658,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json(result, result.status || (result.ok ? 200 : 400));
       }
       if (path === '/api/cabang/sinkron-menu/apply' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -2658,7 +2669,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
 
       // PIN UPDATE
       if (path === '/api/pin/update' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const kode = String(body?.kode || body?.kode_warung || '').trim().toUpperCase();
         const pinBaru = String(body?.pinBaru || '').trim();
@@ -2693,7 +2704,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
 
       // STAF PROXY (/api/staf/*)
       if (path === '/api/staf/list' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos', 'kasir', 'pelayan', 'dapur']);
@@ -2702,7 +2713,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json({ ok: true, rows: rows.map((r) => sanitizeStaf(r, { includeKomisi: auth.role === 'bos' })) });
       }
       if (path === '/api/staf/create' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -2766,7 +2777,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json({ ok: true, row: safeCreatedForBos });
       }
       if (path === '/api/staf/update' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -2803,7 +2814,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json({ ok: true, row: safeUpdatedForBos });
       }
       if (path === '/api/staf/delete' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -2820,7 +2831,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
 
       // DAPUR PROXY (/api/dapur/*)
       if (path === '/api/dapur/list' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos', 'kasir', 'pelayan', 'dapur']);
@@ -2829,7 +2840,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json({ ok: true, rows });
       }
       if (path === '/api/dapur/create' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -2874,7 +2885,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json({ ok: true, row: created });
       }
       if (path === '/api/dapur/update' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -2894,7 +2905,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json({ ok: true, row: updated });
       }
       if (path === '/api/dapur/delete' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -2911,7 +2922,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
 
       // MEJA PROXY (/api/meja/*)
       if (path === '/api/meja/list' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const auth = await verifyShopOrKatalog(request, env, body, ['bos', 'kasir', 'pelayan', 'dapur']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
@@ -2929,7 +2940,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json({ ok: true, rows });
       }
       if (path === '/api/meja/status' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const auth = await verifyShopOrKatalog(request, env, body, ['bos', 'kasir', 'pelayan', 'dapur']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
@@ -2971,7 +2982,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json({ ok: true, rows });
       }
       if (path === '/api/meja/kosongkan' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos', 'kasir', 'pelayan']);
@@ -3024,7 +3035,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json({ ok: true, meja: mejaReq, closedCount: activeRows.length, orderIds, orderAktif: orderAktifLabels });
       }
       if (path === '/api/meja/create' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -3069,7 +3080,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json({ ok: true, row: created });
       }
       if (path === '/api/meja/update' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -3089,7 +3100,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json({ ok: true, row: updated });
       }
       if (path === '/api/meja/delete' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -3106,7 +3117,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
 
       // MENU PROXY (/api/menu/*)
       if (path === '/api/menu/versi' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const auth = await verifyShopOrKatalog(request, env, body, ['bos', 'kasir', 'pelayan', 'dapur'], { cacheLicense: true });
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
@@ -3118,7 +3129,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json({ ok: true, versi_menu: serverVersi, berubah });
       }
       if (path === '/api/menu/list' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const auth = await verifyShopOrKatalog(request, env, body, ['bos', 'kasir', 'pelayan', 'dapur']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
@@ -3167,7 +3178,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json({ ok: true, rows: enrichedRows, versi_menu: versiMenu });
       }
       if (path === '/api/menu/create' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -3291,7 +3302,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json({ ok: true, row: maskMenuForRole(created, auth.role, createInfo), versi_menu: versiMenu });
       }
       if (path === '/api/menu/habis' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos', 'kasir', 'dapur']);
@@ -3363,7 +3374,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json({ ok: true, row: maskMenuForRole(updated, auth.role, infoHabis), versi_menu: versiMenu });
       }
       if (path === '/api/menu/update' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos', 'kasir', 'pelayan', 'dapur']);
@@ -3488,7 +3499,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json({ ok: true, row: maskMenuForRole(updated, auth.role, infoUpd), versi_menu: versiMenu });
       }
       if (path === '/api/menu/delete' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -3521,7 +3532,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
 
       // E1: MENU CONTOH (/api/menu/contoh/*) — ditandai prefix id "contoh_"
       if (path === '/api/menu/contoh/pasang' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -3637,7 +3648,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json({ ok: true, added: stmts.length, alreadyExists: false, versi_menu: versiMenu });
       }
       if (path === '/api/menu/contoh/hapus' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -3678,7 +3689,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
 
       // TAHAP 4: TUKAR CARA STOK (/api/menu/tukar-cara) — khusus bos
       if (path === '/api/menu/tukar-cara' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -3900,7 +3911,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
 
       // TAHAP 4: SEMAK PAGI (/api/semak-pagi/*) — khusus bos
       if (path === '/api/semak-pagi/cek' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -3970,7 +3981,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
       }
 
       if (path === '/api/semak-pagi/simpan' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -4193,7 +4204,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
 
       // STOK RUANG BOS (/api/stok/*) — khusus role bos
       if (path === '/api/stok/list' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -4254,7 +4265,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json({ ok: true, rows });
       }
       if (path === '/api/stok/tambah' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -4307,7 +4318,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json({ ok: true, stok_baru: Number(updated?.stok ?? stokSesudah), row: maskMenuForRole(updated, auth.role), versi_menu: versiMenu });
       }
       if (path === '/api/stok/atur' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -4389,7 +4400,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json({ ok: true, stok_baru: Number(updated?.stok ?? stokBaruInt), delta, row: maskMenuForRole(updated, auth.role), versi_menu: versiMenu });
       }
       if (path === '/api/stok/riwayat' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -4516,7 +4527,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
 
       // STOK OPNAME (/api/opname/*) — khusus bos
       if (path === '/api/opname/list-kandidat' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -4564,7 +4575,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
       }
 
       if (path === '/api/opname/simpan' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -4815,7 +4826,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
       }
 
       if (path === '/api/opname/riwayat' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -4850,7 +4861,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
 
       // LAPORAN SELISIH BAHAN TEORI VS NYATA (/api/stok/laporan-selisih) — khusus bos, hanya baca
       if (path === '/api/stok/laporan-selisih' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -4861,7 +4872,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
 
       // BAHAN BAKU (/api/bahan/*) — bos penuh, dapur daftar minimal & kurang bahan
       if (path === '/api/bahan/list' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos', 'dapur']);
@@ -4921,7 +4932,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json({ ok: true, rows });
       }
       if (path === '/api/bahan/buat' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -4979,7 +4990,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json({ ok: true, row: formatBahanRow(created) });
       }
       if (path === '/api/bahan/tambah' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -5069,7 +5080,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         });
       }
       if (path === '/api/bahan/harga' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -5103,7 +5114,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         });
       }
       if (path === '/api/bahan/kurang' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos', 'dapur']);
@@ -5205,7 +5216,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         });
       }
       if (path === '/api/bahan/atur' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -5319,7 +5330,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         });
       }
       if (path === '/api/bahan/hapus' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -5347,7 +5358,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
 
       // RINCIAN MENU (/api/rincian/*) — khusus role bos
       if (path === '/api/rincian/list' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -5404,7 +5415,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         });
       }
       if (path === '/api/rincian/atur' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -5618,7 +5629,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
 
       // MESIN GROW (/api/grow/ringkasan) — khusus role bos, hanya membaca
       if (path === '/api/grow/ringkasan' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -5632,7 +5643,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
 
       // MESIN GROW SARAN (/api/grow/saran/*) — khusus role bos, daftar putih ketat
       if (path === '/api/grow/saran/buat' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -5651,7 +5662,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
       }
 
       if (path === '/api/grow/saran/list' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -5675,7 +5686,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
       }
 
       if (path === '/api/grow/saran/terima' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -5816,7 +5827,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
       }
 
       if (path === '/api/grow/saran/abaikan' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -5875,7 +5886,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
 
       // MESIN GROW BRIEFING & BAHASA (/api/grow/briefing*, /api/grow/bahasa) — khusus role bos
       if (path === '/api/grow/bahasa' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -5891,7 +5902,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
       }
 
       if (path === '/api/grow/briefing' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -5946,7 +5957,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
       }
 
       if (path === '/api/grow/briefing/respon' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -5999,7 +6010,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
       // ETALASE DEMO GROW (/api/grow/demo & /api/grow/demo/event) — boleh untuk kedai terkunci & terbuka (khusus bos)
       // Server mengambil kedai strictly dari token login; tidak memanggil AI; tidak mengubah data/laporan/ingatan keputusan.
       if (path === '/api/grow/demo' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -6024,7 +6035,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
       }
 
       if (path === '/api/grow/demo/event' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -6050,7 +6061,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
 
       // MESIN GROW SELECT (/api/grow/select/*) — khusus role bos, kedalaman maks 3, sesi 30 menit
       if (path === '/api/grow/select/beranda' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -6076,7 +6087,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
       }
 
       if (path === '/api/grow/select/mulai' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -6121,7 +6132,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
       }
 
       if (path === '/api/grow/select/pilih' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -6272,7 +6283,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
       }
 
       if (path === '/api/grow/select/kembali' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -6346,7 +6357,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
       }
 
       if (path === '/api/grow/select/respon' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -6438,7 +6449,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
       // ORDER PROXY (/api/order/*)
       const DEFAULT_ORDER_LIST_CUTOFF_DAYS = 2;
       if (path === '/api/order/list' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const auth = await verifyShopOrKatalog(request, env, body, ['bos', 'kasir', 'pelayan', 'dapur']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
@@ -6531,7 +6542,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json(metaResp);
       }
       if (path === '/api/order/ringkasan' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -6618,7 +6629,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         });
       }
       if (path === '/api/order/status-pelanggan' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const auth = await verifyShopOrKatalog(request, env, body, ['bos', 'kasir', 'pelayan', 'dapur']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
@@ -6670,7 +6681,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         });
       }
       if (path === '/api/order/get' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos', 'kasir', 'pelayan', 'dapur']);
@@ -6683,7 +6694,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json({ ok: true, row });
       }
       if (path === '/api/order/cek-stok' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const auth = await verifyShopOrKatalog(request, env, body, ['bos', 'kasir', 'pelayan']);
         if (!auth.ok) return json({ ok: false, ...(auth.code ? { code: auth.code } : {}), error: auth.error }, auth.status);
@@ -6810,7 +6821,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json(cekResp);
       }
       if (path === '/api/order/create-batch' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const auth = await verifyShopOrKatalog(request, env, body, ['bos', 'kasir', 'pelayan']);
         if (!auth.ok) return json({ ok: false, ...(auth.code ? { code: auth.code } : {}), error: auth.error }, auth.status);
@@ -7283,7 +7294,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         });
       }
       if (path === '/api/order/create' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const auth = await verifyShopOrKatalog(request, env, body, ['bos', 'kasir', 'pelayan']);
         if (!auth.ok) return json({ ok: false, ...(auth.code ? { code: auth.code } : {}), error: auth.error }, auth.status);
@@ -7900,7 +7911,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json(resp);
       }
       if (path === '/api/order/update' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos', 'kasir', 'pelayan', 'dapur']);
@@ -8770,7 +8781,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json(resp);
       }
       if (path === '/api/order/verifikasi-grup' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos', 'kasir', 'pelayan']);
@@ -8933,7 +8944,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         });
       }
       if (path === '/api/order/tolak-grup' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos', 'kasir', 'pelayan']);
@@ -9034,7 +9045,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json({ ok: true, rejectedIds, rows: updatedRows });
       }
       if (path === '/api/order/split' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos', 'kasir', 'pelayan']);
@@ -9500,7 +9511,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json(splitResp);
       }
       if (path === '/api/order/pay-mixed' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos', 'kasir']);
@@ -9933,7 +9944,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json(mixedResp);
       }
       if (path === '/api/table-group/list' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos', 'kasir', 'pelayan']);
@@ -9942,7 +9953,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json({ ok: true, rows });
       }
       if (path === '/api/table-group/create' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos', 'kasir', 'pelayan']);
@@ -10004,7 +10015,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json({ ok: true, row: created });
       }
       if (path === '/api/table-group/dissolve' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos', 'kasir', 'pelayan']);
@@ -10029,7 +10040,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json({ ok: true, row: updated });
       }
       if (path === '/api/order/delete' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos', 'kasir', 'pelayan', 'dapur']);
@@ -10072,7 +10083,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
 
       // LOG PROXY (/api/log/*)
       if (path === '/api/log/list' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos', 'kasir']);
@@ -10081,7 +10092,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json({ ok: true, rows });
       }
       if (path === '/api/log/create' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos', 'kasir', 'pelayan', 'dapur']);
@@ -10111,7 +10122,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
 
       // SETTINGS PROXY (key = keyPrefix + '_' + kode, value = JSON.stringify(data))
       if (path === '/api/setting/get' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const auth = await verifyShopOrKatalog(request, env, body, ['bos', 'kasir', 'pelayan', 'dapur']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
@@ -10177,7 +10188,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json({ ok: true, key, data: parsed });
       }
       if (path === '/api/panggil-pelayan' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         if (!cleanKode) return json({ ok: false, error: 'kode_warung wajib diisi.' }, 400);
@@ -10212,7 +10223,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json({ ok: true, call: newCall, calls: nextCalls });
       }
       if (path === '/api/setting/set' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const keyPrefix = String(body?.keyPrefix || body?.prefix || body?.key || '').trim();
@@ -10477,15 +10488,15 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json({ ok: true, key, row: created, ...(versiMenuSet !== null ? { versi_menu: versiMenuSet } : {}) });
       }
       if (path === '/api/negara/get' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
-        const auth = await verifyShopOrKatalog(request, env, body, ['bos', 'kasir', 'pelayan', 'dapur']);
+        const auth = await verifyShopOrKatalog(request, env, body, ['bos', 'kasir', 'pelayan', 'dapur'], { allowLayar: true });
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
         const info = await getShopNegara(env, auth.kode);
         return json({ ok: true, ...info });
       }
       if (path === '/api/negara/set' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -10499,7 +10510,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
 
       // PENGATURAN KATALOG PROXY
       if (path === '/api/pengaturan/get' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const auth = await verifyShopOrKatalog(request, env, body, ['bos', 'kasir', 'pelayan', 'dapur']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
@@ -10519,7 +10530,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json({ ok: true, row });
       }
       if (path === '/api/pengaturan/save' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || body?.data?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -10588,7 +10599,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
 
       // PERPANJANG & ADDON REQUEST + BUKTI BAYAR + STATUS
       if (path === '/api/perpanjang/request' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const kode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const paketRaw = String(body?.paket || '').trim();
@@ -10688,7 +10699,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
       }
 
       if (path === '/api/addon/request' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const kode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const jenisAddon = String(body?.jenis_addon || '').trim().toLowerCase();
@@ -10835,7 +10846,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
       }
 
       if (path === '/api/payment/cancel' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const type = String(body?.type || 'perpanjang').trim().toLowerCase();
         const reqId = String(body?.reqId || body?.rowId || body?.id || '').trim();
@@ -10860,7 +10871,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
       }
 
       if (path === '/api/payment/submit-proof' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const type = String(body?.type || 'perpanjang').trim().toLowerCase();
         const reqId = String(body?.reqId || body?.id || '').trim();
@@ -10978,7 +10989,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
       }
 
       if (path === '/api/payment/status' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const kode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         if (!kode) return json({ ok: false, error: 'kode_warung wajib diisi.' }, 400);
@@ -11142,7 +11153,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
 
       // BYO PAYMENT GATEWAY CONFIG (BOS) & DYNAMIC PAYMENT (CARA A)
       if (path === '/api/gateway/config/get' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -11154,7 +11165,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json({ ok: true, negara: negaraInfo.negara, config: await buildGatewayConfigForBos(env, row, auth.kode, url.origin, negaraInfo.negara) });
       }
       if (path === '/api/gateway/config/save' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -11164,7 +11175,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json({ ok: true, negara: res.negara, config: { ...res.config, webhook_url: url.origin + '/api/webhook/payment' } });
       }
       if (path === '/api/gateway/issues/list' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -11173,7 +11184,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json(res);
       }
       if (path === '/api/gateway/issues/resolve' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -11190,7 +11201,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json(res);
       }
       if (path === '/api/gateway/config/status-public' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const auth = await verifyShopOrKatalog(request, env, body, ['bos', 'kasir', 'pelayan']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
@@ -11199,7 +11210,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
       }
       // LOYALTY PELANGGAN (LANGKAH 1: PENGATURAN, STATUS PUBLIK, CEK SALDO)
       if (path === '/api/loyalty/config/get' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos', 'kasir', 'pelayan']);
@@ -11208,7 +11219,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json({ ok: true, config });
       }
       if (path === '/api/loyalty/config/save' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -11219,7 +11230,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json({ ok: true, config: res.config });
       }
       if (path === '/api/loyalty/status-public' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const auth = await verifyShopOrKatalog(request, env, body, ['bos', 'kasir', 'pelayan']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
@@ -11234,7 +11245,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         });
       }
       if (path === '/api/loyalty/balance' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos', 'kasir']);
@@ -11252,7 +11263,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         });
       }
       if (path === '/api/payment/create-dynamic' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const auth = await verifyShopOrKatalog(request, env, body, ['bos', 'kasir', 'pelayan']);
         if (!auth.ok) return json({ ok: false, ...(auth.code ? { code: auth.code } : {}), error: auth.error }, auth.status);
@@ -11272,7 +11283,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json(res);
       }
       if (path === '/api/payment/check-dynamic' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const mejaToken = getMejaTokenFromRequest(request, body);
         const res = await checkDynamicPayment(env, {
@@ -11311,7 +11322,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         }
 
         const webhookSecret = env.PAYMENT_WEBHOOK_SECRET || '';
-        if (!webhookSecret || !env.DB) return json({ ok: false, error: 'PAYMENT_WEBHOOK_SECRET dan DB belum diset di environment server.' }, 503);
+        if (!webhookSecret || !env.DB) return friendlySvcErr('PAYMENT_WEBHOOK_SECRET dan DB belum diset di environment server.');
         const bearer = (request.headers.get('authorization') || '').replace(/^Bearer\s+/i, '').trim();
         const providedSecret = String(request.headers.get('x-webhook-secret') || request.headers.get('x-callback-token') || bearer || '').trim();
         if (!providedSecret || !(await safeEqual(providedSecret, webhookSecret))) return json({ ok: false, error: 'Unauthorized webhook signature' }, 401);
@@ -11458,7 +11469,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
 
       // ABSENSI STAF (/api/absen/*)
       if (path === '/api/absen/masuk' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos', 'kasir', 'pelayan', 'dapur']);
@@ -11467,7 +11478,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json(res, res.status || (res.ok ? 200 : 400));
       }
       if (path === '/api/absen/pulang' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos', 'kasir', 'pelayan', 'dapur']);
@@ -11476,7 +11487,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json(res, res.status || (res.ok ? 200 : 400));
       }
       if (path === '/api/absen/list' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -11485,7 +11496,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json(res, res.status || (res.ok ? 200 : 400));
       }
       if (path === '/api/absen/koreksi' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -11496,7 +11507,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
 
       // JADWAL STAF (/api/jadwal/*)
       if (path === '/api/jadwal/list' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -11505,7 +11516,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json(res, res.status || (res.ok ? 200 : 400));
       }
       if (path === '/api/jadwal/save' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -11514,7 +11525,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json(res, res.status || (res.ok ? 200 : 400));
       }
       if (path === '/api/jadwal/hari-ini' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos', 'kasir', 'pelayan', 'dapur']);
@@ -11525,7 +11536,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
 
       // KOMISI STAF (/api/komisi/*) - khusus BOS
       if (path === '/api/komisi/list' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -11534,7 +11545,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json(res, res.status || (res.ok ? 200 : 400));
       }
       if (path === '/api/komisi/save' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -11543,7 +11554,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json(res, res.status || (res.ok ? 200 : 400));
       }
       if (path === '/api/komisi/rekap' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -11554,7 +11565,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
 
       // SUPPLIER & PEMBELIAN BAHAN (/api/supplier/*, /api/pembelian/*) - khusus BOS
       if (path === '/api/supplier/list' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -11563,7 +11574,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json(res, res.status || (res.ok ? 200 : 400));
       }
       if (path === '/api/supplier/save' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -11572,7 +11583,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json(res, res.status || (res.ok ? 200 : 400));
       }
       if (path === '/api/supplier/toggle' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -11581,7 +11592,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json(res, res.status || (res.ok ? 200 : 400));
       }
       if (path === '/api/pembelian/list' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -11590,7 +11601,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json(res, res.status || (res.ok ? 200 : 400));
       }
       if (path === '/api/pembelian/simpan' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -11599,7 +11610,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json(res, res.status || (res.ok ? 200 : 400));
       }
       if (path === '/api/pembelian/batal' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -11608,7 +11619,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json(res, res.status || (res.ok ? 200 : 400));
       }
       if (path === '/api/pembelian/bayar' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -11617,7 +11628,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json(res, res.status || (res.ok ? 200 : 400));
       }
       if (path === '/api/pembelian/bayar-batal' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -11626,7 +11637,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json(res, res.status || (res.ok ? 200 : 400));
       }
       if (path === '/api/hutang/ringkasan' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -11637,7 +11648,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
 
       // AKUN UANG & MUTASI (Paket 4 nomor 8 tahap 1 — BOS only)
       if (path === '/api/akun/list' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -11646,7 +11657,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json(res, res.status || (res.ok ? 200 : 400));
       }
       if (path === '/api/akun/save' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -11655,7 +11666,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json(res, res.status || (res.ok ? 200 : 400));
       }
       if (path === '/api/akun/toggle' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -11664,7 +11675,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json(res, res.status || (res.ok ? 200 : 400));
       }
       if (path === '/api/akun/mutasi' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -11673,7 +11684,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json(res, res.status || (res.ok ? 200 : 400));
       }
       if (path === '/api/akun/mutasi-edit' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -11682,7 +11693,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json(res, res.status || 403);
       }
       if (path === '/api/akun/transfer' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -11691,7 +11702,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json(res, res.status || (res.ok ? 200 : 400));
       }
       if (path === '/api/akun/transfer-batal' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -11702,7 +11713,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
 
       // BIAYA & LAPORAN KEUANGAN (Paket 4 nomor 8 tahap 2 — BOS only)
       if (path === '/api/biaya/kategori-list' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -11711,7 +11722,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json(res, res.status || (res.ok ? 200 : 400));
       }
       if (path === '/api/biaya/kategori-save' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -11720,7 +11731,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json(res, res.status || (res.ok ? 200 : 400));
       }
       if (path === '/api/biaya/list' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -11729,7 +11740,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json(res, res.status || (res.ok ? 200 : 400));
       }
       if (path === '/api/biaya/simpan' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -11738,7 +11749,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json(res, res.status || (res.ok ? 200 : 400));
       }
       if (path === '/api/biaya/batal' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -11747,7 +11758,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json(res, res.status || (res.ok ? 200 : 400));
       }
       if (path === '/api/laporan/laba-rugi' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -11759,7 +11770,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json(res, res.status || (res.ok ? 200 : 400));
       }
       if (path === '/api/laporan/arus-kas' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -11773,7 +11784,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
 
       // KESIAPAN E-INVOICE (Nomor 2 — tanpa sambung API LHDN/Coretax dulu)
       if (path === '/api/einvoice/config-get' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ALL_SHOP_ROLES);
@@ -11782,7 +11793,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json(res, res.status || (res.ok ? 200 : 400));
       }
       if (path === '/api/einvoice/config-save' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -11792,7 +11803,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json(res, res.status || (res.ok ? 200 : 400));
       }
       if (path === '/api/einvoice/tandai' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos', 'kasir']);
@@ -11801,7 +11812,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json(res, res.status || (res.ok ? 200 : 400));
       }
       if (path === '/api/einvoice/rekap' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -11810,7 +11821,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json(res, res.status || (res.ok ? 200 : 400));
       }
       if (path === '/api/einvoice/rekap-csv' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -11822,7 +11833,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json(res, res.status || (res.ok ? 200 : 400));
       }
       if (path === '/api/einvoice/reminder' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -11831,7 +11842,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json(res, res.status || (res.ok ? 200 : 400));
       }
       if (path === '/api/einvoice/export-template-csv' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -11847,7 +11858,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json(res, res.status || (res.ok ? 200 : 400));
       }
       if (path === '/api/einvoice/export-coretax-xml' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -11859,7 +11870,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json(res, res.status || (res.ok ? 200 : 400));
       }
       if (path === '/api/einvoice/myinvois-config-get' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -11871,7 +11882,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json(res, res.status || (res.ok ? 200 : 400));
       }
       if (path === '/api/einvoice/myinvois-config-save' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -11887,7 +11898,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json(res, res.status || (res.ok ? 200 : 400));
       }
       if (path === '/api/einvoice/myinvois-send' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -11903,7 +11914,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json(res, res.status || (res.ok ? 200 : 400));
       }
       if (path === '/api/einvoice/myinvois-submissions' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -11915,7 +11926,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json(res, res.status || (res.ok ? 200 : 400));
       }
       if (path === '/api/saluran/config-get' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ALL_SHOP_ROLES);
@@ -11924,7 +11935,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json(res, res.status || (res.ok ? 200 : 400));
       }
       if (path === '/api/saluran/config-save' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -11934,7 +11945,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json(res, res.status || (res.ok ? 200 : 400));
       }
       if (path === '/api/saluran/rekap' && method === 'POST') {
-        if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
+        if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
         const auth = await verifyShopSession(request, env, cleanKode, ['bos']);
@@ -11943,7 +11954,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         return json(res, res.status || (res.ok ? 200 : 400));
       }
 
-      return json({ ok: false, error: 'Not found: ' + path }, 404);
+      return friendlyNotFound();
     } catch (err) {
       const status = Number(err?.status) || 500;
       const safeErrMsg = sanitizeErrorMessage(err?.message || String(err || 'Server error'), getRedactSecretsFromEnv(env));

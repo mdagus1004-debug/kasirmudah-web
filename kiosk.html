@@ -537,16 +537,16 @@
 <section id="screenError" class="kiosk-screen">
   <div class="kiosk-center-box">
     <div style="font-size:68px;margin-bottom:12px">⚠️</div>
-    <h1 class="kiosk-start-title" id="errTitle">Kiosk Tidak Bisa Dibuka</h1>
-    <p class="kiosk-start-sub" id="errDetail">Parameter kode toko dan slot kiosk wajib diisi di URL (contoh: kiosk.html?kode=TOKO&amp;meja=Kiosk1).</p>
+    <h1 class="kiosk-start-title" id="errTitle" data-i18n="kiosk_err_judul">Kiosk Tidak Bisa Dibuka</h1>
+    <p class="kiosk-start-sub" id="errDetail" data-i18n="kiosk_err_detail_url">Parameter kode toko dan slot kiosk wajib diisi di URL (contoh: kiosk.html?kode=TOKO&amp;meja=Kiosk1).</p>
   </div>
 </section>
 
 <!-- LAYAR LOADING -->
 <section id="screenLoading" class="kiosk-screen active">
   <div class="kiosk-center-box">
-    <h1 class="kiosk-start-title">Memuat Kiosk...</h1>
-    <p class="kiosk-start-sub">Mohon tunggu sebentar.</p>
+    <h1 class="kiosk-start-title" data-i18n="kiosk_memuat">Memuat Kiosk...</h1>
+    <p class="kiosk-start-sub" data-i18n="kiosk_mohon_tunggu">Mohon tunggu sebentar.</p>
   </div>
 </section>
 
@@ -557,18 +557,18 @@
     <span class="kiosk-badge" id="startSlotBadge">Kiosk</span>
   </div>
   <div class="kiosk-center-box">
-    <h2 class="kiosk-start-title">Pilih Cara Makan</h2>
-    <p class="kiosk-start-sub">Ketuk salah satu tombol di bawah untuk mulai memilih menu.</p>
+    <h2 class="kiosk-start-title" data-i18n="kiosk_pilih_cara_makan">Pilih Cara Makan</h2>
+    <p class="kiosk-start-sub" data-i18n="kiosk_pilih_cara_makan_sub">Ketuk salah satu tombol di bawah untuk mulai memilih menu.</p>
     <div class="kiosk-choice-grid">
       <button type="button" class="kiosk-choice-btn is-dine" id="btnPickDine" onclick="pilihTipe('dine')">
         <span class="kiosk-choice-icon">🍽️</span>
         <span class="kiosk-choice-code">DINE IN - D</span>
-        <span class="kiosk-choice-desc">Makan di Tempat</span>
+        <span class="kiosk-choice-desc" data-i18n="kiosk_dine_desc">Makan di Tempat</span>
       </button>
       <button type="button" class="kiosk-choice-btn is-takeaway" id="btnPickTakeaway" onclick="pilihTipe('takeaway')">
         <span class="kiosk-choice-icon">🥡</span>
         <span class="kiosk-choice-code">TAKE AWAY - T</span>
-        <span class="kiosk-choice-desc">Bungkus / Bawa Pulang</span>
+        <span class="kiosk-choice-desc" data-i18n="kiosk_takeaway_desc">Bungkus / Bawa Pulang</span>
       </button>
     </div>
   </div>
@@ -582,13 +582,13 @@
       <div style="font-size:15px;color:var(--muted);font-weight:600" id="mejaSlotText">-</div>
     </div>
     <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-      <button type="button" class="kiosk-secondary-btn" id="btnRefreshMeja" onclick="muatUlangMejaKiosk()">Muat Ulang</button>
-      <button type="button" class="kiosk-secondary-btn" onclick="kembaliPilihTipe()">Ubah D / T</button>
+      <button type="button" class="kiosk-secondary-btn" id="btnRefreshMeja" onclick="muatUlangMejaKiosk()" data-i18n="gw_issues_muat_ulang">Muat Ulang</button>
+      <button type="button" class="kiosk-secondary-btn" onclick="kembaliPilihTipe()" data-i18n="kiosk_ubah_dt">Ubah D / T</button>
     </div>
   </header>
   <div class="kiosk-center-box" style="max-width:1020px;justify-content:flex-start;padding-top:28px">
-    <h2 class="kiosk-start-title">Pilih Meja Kamu</h2>
-    <p class="kiosk-start-sub" style="margin-bottom:10px">Hijau = meja kosong bisa dipilih. Merah = sedang penuh.</p>
+    <h2 class="kiosk-start-title" data-i18n="kiosk_pilih_meja_judul">Pilih Meja Kamu</h2>
+    <p class="kiosk-start-sub" style="margin-bottom:10px" data-i18n="kiosk_pilih_meja_sub">Hijau = meja kosong bisa dipilih. Merah = sedang penuh.</p>
     <div id="mejaStatusMsg" class="kiosk-msg warn" style="width:100%;max-width:720px"></div>
     <div id="mejaGrid" class="kiosk-meja-grid"></div>
   </div>
@@ -603,45 +603,45 @@
     </div>
     <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
       <span class="kiosk-badge" id="menuTipeBadge">DINE IN - D</span>
-      <button type="button" class="kiosk-secondary-btn" id="btnUbahTipe" onclick="kembaliPilihTipe()">Ubah D / T</button>
+      <button type="button" class="kiosk-secondary-btn" id="btnUbahTipe" onclick="kembaliPilihTipe()" data-i18n="kiosk_ubah_dt">Ubah D / T</button>
     </div>
   </header>
   <main class="kiosk-main">
     <div id="menuSelectionBanner" class="kiosk-selection-banner">
       <span id="menuSelectionText">-</span>
-      <button type="button" class="kiosk-secondary-btn" id="btnGantiMeja" style="min-height:42px;padding:8px 16px;font-size:15px" onclick="gantiMejaKiosk()">Ganti Meja</button>
+      <button type="button" class="kiosk-secondary-btn" id="btnGantiMeja" style="min-height:42px;padding:8px 16px;font-size:15px" onclick="gantiMejaKiosk()" data-i18n="ganti_meja">Ganti Meja</button>
     </div>
     <div id="menuNotice" class="kiosk-msg warn"></div>
     <div class="kiosk-toolbar">
-      <input type="search" id="inputCariMenu" class="kiosk-search" placeholder="Cari makanan atau minuman..." oninput="renderMenuGrid()">
+      <input type="search" id="inputCariMenu" class="kiosk-search" placeholder="Cari makanan atau minuman..." data-i18n-ph="kiosk_cari_menu_ph" oninput="renderMenuGrid()">
     </div>
     <div id="kategoriBar" class="kiosk-cats"></div>
     <div id="menuGrid" class="kiosk-grid"></div>
-    <div id="menuKosong" style="display:none;text-align:center;padding:48px 16px;font-size:20px;color:var(--muted);font-weight:700">Menu tidak ditemukan.</div>
+    <div id="menuKosong" style="display:none;text-align:center;padding:48px 16px;font-size:20px;color:var(--muted);font-weight:700" data-i18n="menu_tidak_ketemu">Menu tidak ditemukan.</div>
   </main>
   <footer class="kiosk-cart-bar">
     <div>
       <div style="font-size:15px;color:var(--muted);font-weight:700" id="cartCountText">0 item dipilih</div>
       <div class="kiosk-cart-total" id="cartTotalText">-</div>
     </div>
-    <button type="button" class="kiosk-cta-btn" id="btnBukaKeranjang" disabled onclick="bukaKeranjang()">Lihat Keranjang</button>
+    <button type="button" class="kiosk-cta-btn" id="btnBukaKeranjang" disabled onclick="bukaKeranjang()" data-i18n="kiosk_lihat_keranjang">Lihat Keranjang</button>
   </footer>
 </section>
 
 <!-- LANGKAH 3: PEMBAYARAN ONLINE (TETAP DI DALAM kiosk.html, TANPA TAB LUAR) -->
 <section id="screenPayment" class="kiosk-screen">
   <header class="kiosk-brand-bar">
-    <h1 class="kiosk-brand-title">Pembayaran Online</h1>
+    <h1 class="kiosk-brand-title" data-i18n="bayar_online">Pembayaran Online</h1>
     <span class="kiosk-badge" id="paySlotBadge">Kiosk</span>
   </header>
   <div class="kiosk-center-box" style="max-width:760px">
-    <div style="font-size:22px;font-weight:700;color:var(--muted)" id="paySubtitle">Selesaikan pembayaran sebelum waktu habis.</div>
+    <div style="font-size:22px;font-weight:700;color:var(--muted)" id="paySubtitle" data-i18n="bayar_online_sub">Selesaikan pembayaran sebelum waktu habis.</div>
     <div style="font-family:'JetBrains Mono',monospace;font-size:clamp(32px,5vw,46px);font-weight:800;margin:8px 0" id="payAmountText">-</div>
     <div style="font-size:18px;font-weight:700;color:var(--warn)" id="payCountdownText">Sisa waktu: --:--</div>
     <div id="payMsgBox" class="kiosk-msg"></div>
 
     <div id="payQrisWrap" class="kiosk-qr-box" style="display:none">
-      <div style="font-size:18px;font-weight:800" id="payQrLabel">Scan QR di layar ini</div>
+      <div style="font-size:18px;font-weight:800" id="payQrLabel" data-i18n="kiosk_scan_qr_layar">Scan QR di layar ini</div>
       <div id="payQrCanvas" style="background:#fff;padding:14px;border-radius:14px"></div>
       <img id="payQrImg" alt="QR Pembayaran" style="display:none;width:280px;height:280px;object-fit:contain;background:#fff;padding:10px;border-radius:14px">
     </div>
@@ -653,17 +653,17 @@
     </div>
 
     <div id="payEmbedWrap" class="kiosk-qr-box" style="display:none;width:100%">
-      <div style="font-size:18px;font-weight:800" id="payEmbedLabel">Halaman Pembayaran Online</div>
+      <div style="font-size:18px;font-weight:800" id="payEmbedLabel" data-i18n="bayar_online">Halaman Pembayaran Online</div>
       <div class="kiosk-iframe-wrap">
-        <iframe id="payEmbedFrame" title="Pembayaran Online" referrerpolicy="no-referrer" sandbox="allow-forms allow-scripts allow-same-origin allow-popups"></iframe>
+        <iframe id="payEmbedFrame" title="Pembayaran Online" data-i18n-title="bayar_online" referrerpolicy="no-referrer" sandbox="allow-forms allow-scripts allow-same-origin allow-popups"></iframe>
       </div>
-      <div style="font-size:14px;color:var(--muted)">Jika bank tidak dapat dimuat di dalam layar tablet, bayar di Kasir dengan tombol di bawah.</div>
+      <div style="font-size:14px;color:var(--muted)" data-i18n="kiosk_iframe_note">Jika bank tidak dapat dimuat di dalam layar tablet, bayar di Kasir dengan tombol di bawah.</div>
     </div>
 
     <div style="font-size:16px;color:var(--muted);font-weight:600;margin-top:8px" id="payRefText"></div>
     <div style="display:flex;gap:14px;flex-wrap:wrap;justify-content:center;margin-top:20px">
-      <button type="button" class="kiosk-secondary-btn" id="btnCekBayarSekarang" onclick="cekStatusBayarOnlineSekali()">Cek Status Sekarang</button>
-      <button type="button" class="kiosk-secondary-btn" id="btnPindahKeKasir" onclick="alihKeBayarKasir()">Bayar di Kasir Saja</button>
+      <button type="button" class="kiosk-secondary-btn" id="btnCekBayarSekarang" onclick="cekStatusBayarOnlineSekali()" data-i18n="kiosk_cek_status_skrg">Cek Status Sekarang</button>
+      <button type="button" class="kiosk-secondary-btn" id="btnPindahKeKasir" onclick="alihKeBayarKasir()" data-i18n="kiosk_bayar_kasir_saja">Bayar di Kasir Saja</button>
     </div>
   </div>
 </section>
@@ -672,12 +672,12 @@
 <section id="screenDone" class="kiosk-screen">
   <div class="kiosk-center-box">
     <div style="font-size:64px;margin-bottom:8px" id="doneIcon">✅</div>
-    <h1 class="kiosk-start-title" id="doneHeadline">Pesanan Diterima</h1>
+    <h1 class="kiosk-start-title" id="doneHeadline" data-i18n="kiosk_pesanan_diterima">Pesanan Diterima</h1>
     <div class="kiosk-big-queue" id="doneQueueBig">-</div>
     <p class="kiosk-start-sub" id="doneSubtext" style="margin-bottom:10px">-</p>
     <div style="font-size:18px;font-weight:700;color:var(--ink-2)" id="doneSlotMeta"></div>
-    <div class="kiosk-countdown" id="doneCountdown">Layar kembali ke awal dalam 60 detik.</div>
-    <button type="button" class="kiosk-cta-btn" style="min-width:300px;min-height:68px;font-size:22px" id="btnMulaiBaru" onclick="resetUntukPelangganBaru()">Mulai Pesanan Baru</button>
+    <div class="kiosk-countdown" id="doneCountdown" data-i18n="kiosk_kembali_awal_60">Layar kembali ke awal dalam 60 detik.</div>
+    <button type="button" class="kiosk-cta-btn" style="min-width:300px;min-height:68px;font-size:22px" id="btnMulaiBaru" onclick="resetUntukPelangganBaru()" data-i18n="kiosk_mulai_baru">Mulai Pesanan Baru</button>
   </div>
 </section>
 
@@ -687,16 +687,16 @@
     <h2 style="margin:0 0 8px;font-size:26px" id="vMenuName">-</h2>
     <div style="font-family:'JetBrains Mono',monospace;font-size:22px;font-weight:800;color:var(--primary);margin-bottom:16px" id="vMenuPrice">-</div>
     <div id="vOptionsWrap" style="margin-bottom:16px">
-      <div style="font-size:17px;font-weight:700;margin-bottom:8px">Pilih Varian</div>
+      <div style="font-size:17px;font-weight:700;margin-bottom:8px" data-i18n="kiosk_pilih_varian">Pilih Varian</div>
       <div id="vOptionsList" style="display:flex;flex-wrap:wrap;gap:10px"></div>
     </div>
     <div style="margin-bottom:18px">
-      <label for="vCatatan" style="display:block;font-size:17px;font-weight:700;margin-bottom:8px">Catatan (opsional)</label>
-      <input type="text" id="vCatatan" maxlength="120" class="kiosk-search" style="width:100%;box-sizing:border-box" placeholder="Contoh: Tidak pedas, sedikit es">
+      <label for="vCatatan" style="display:block;font-size:17px;font-weight:700;margin-bottom:8px" data-i18n="kiosk_catatan_opsional">Catatan (opsional)</label>
+      <input type="text" id="vCatatan" maxlength="120" class="kiosk-search" style="width:100%;box-sizing:border-box" placeholder="Contoh: Tidak pedas, sedikit es" data-i18n-ph="kiosk_catatan_ph">
     </div>
     <div style="display:flex;gap:12px;justify-content:flex-end;flex-wrap:wrap">
-      <button type="button" class="kiosk-secondary-btn" onclick="tutupModalVarian()">Batal</button>
-      <button type="button" class="kiosk-cta-btn" onclick="konfirmasiTambahVarian()">+ Tambah ke Keranjang</button>
+      <button type="button" class="kiosk-secondary-btn" onclick="tutupModalVarian()" data-i18n="batal">Batal</button>
+      <button type="button" class="kiosk-cta-btn" onclick="konfirmasiTambahVarian()" data-i18n="kiosk_tambah_keranjang_btn">+ Tambah ke Keranjang</button>
     </div>
   </div>
 </div>
@@ -705,33 +705,33 @@
 <div id="modalCart" class="kiosk-modal">
   <div class="kiosk-modal-card">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px">
-      <h2 style="margin:0;font-size:26px">Keranjang Pesanan</h2>
+      <h2 style="margin:0;font-size:26px" data-i18n="kiosk_keranjang_pesanan">Keranjang Pesanan</h2>
       <span class="kiosk-badge" id="cartTipeBadge">DINE IN - D</span>
     </div>
     <div id="cartItemsList"></div>
     <div id="cartErrorMsg" class="kiosk-msg error"></div>
     <div style="display:flex;justify-content:space-between;align-items:center;padding:16px 0;font-size:22px;font-weight:800">
-      <span>Estimasi Total</span>
+      <span data-i18n="estimasi_total">Estimasi Total</span>
       <span style="font-family:'JetBrains Mono',monospace" id="cartModalTotal">-</span>
     </div>
 
     <div id="cartPayMethodWrap">
-      <div style="font-size:18px;font-weight:800;margin-bottom:4px">Pilih Cara Bayar</div>
+      <div style="font-size:18px;font-weight:800;margin-bottom:4px" data-i18n="kiosk_pilih_cara_bayar">Pilih Cara Bayar</div>
       <div class="kiosk-pay-opt" id="cartPayButtons"></div>
       <div id="cartBankWrap" style="display:none;margin-bottom:14px">
-        <label for="cartBankSelect" style="display:block;font-size:16px;font-weight:700;margin-bottom:6px">Pilih Bank</label>
+        <label for="cartBankSelect" style="display:block;font-size:16px;font-weight:700;margin-bottom:6px" data-i18n="kiosk_pilih_bank">Pilih Bank</label>
         <select id="cartBankSelect" class="kiosk-search" style="width:100%;box-sizing:border-box"></select>
       </div>
     </div>
 
     <div style="display:flex;gap:12px;justify-content:space-between;flex-wrap:wrap;margin-top:16px">
-      <button type="button" class="kiosk-secondary-btn" onclick="tutupKeranjang()">Tambah Menu Lagi</button>
-      <button type="button" class="kiosk-cta-btn" id="btnKirimOrder" onclick="kirimPesananBatch()">Kirim Pesanan</button>
+      <button type="button" class="kiosk-secondary-btn" onclick="tutupKeranjang()" data-i18n="kiosk_tambah_menu_lagi">Tambah Menu Lagi</button>
+      <button type="button" class="kiosk-cta-btn" id="btnKirimOrder" onclick="kirimPesananBatch()" data-i18n="kirim_order">Kirim Pesanan</button>
     </div>
   </div>
 </div>
 
-<script>window.KM_IS_KATALOG_PAGE = true; window.KM_IS_KIOSK_PAGE = true; window.KM_DEFER_BAHASA_BOOT = true;</script>
+<script>window.KM_IS_KATALOG_PAGE = true; window.KM_IS_KIOSK_PAGE = true; window.KM_DEFER_BAHASA_BOOT = true; window.getKodeWarung = function(){ try{ var p = new URLSearchParams((typeof location !== 'undefined' && location.search) ? location.search : ''); return String(p.get('kode') || p.get('kode_warung') || '').trim().toUpperCase(); }catch(_){ return ''; } };</script>
 <script src="bahasa-core.js?v=13.6"></script>
 <script>
 (function(){
@@ -782,6 +782,41 @@
   var versiMenuKiosk = 0;
   var pollMenuTimer = null;
   var payFinished = false;
+
+  function kt(key, fallback){
+    try{
+      if (typeof window !== 'undefined' && typeof window.T === 'function') {
+        var v = window.T(key);
+        if (v && v !== key) return v;
+      }
+    }catch(_){}
+    return fallback;
+  }
+  function kioskErrRamah(rawMsg, fallback){
+    try{
+      if (typeof window !== 'undefined' && typeof window.kmPesanRamahError === 'function') {
+        return window.kmPesanRamahError(rawMsg, fallback);
+      }
+    }catch(_){}
+    var s = String(rawMsg || '').trim();
+    if (!s || /(database|d1\b|sqlite|admin_kv|kedai_room|assets belum|belum di-?bind|resend_api_key|syntaxerror|typeerror|referenceerror|http\s*5\d\d|failed to fetch)/i.test(s)) {
+      return fallback || kt('kiosk_err_umum', 'Terjadi kesalahan. Periksa konfigurasi kiosk.');
+    }
+    return s;
+  }
+  function terapkanTerjemahanKiosk(){
+    try{
+      if (typeof window !== 'undefined' && typeof window.terapkanTerjemahanOtomatis === 'function') {
+        window.terapkanTerjemahanOtomatis();
+      }
+    }catch(_){}
+    try{
+      if (typeof window !== 'undefined' && typeof window.getBahasa === 'function' && typeof document !== 'undefined' && document.documentElement) {
+        document.documentElement.lang = window.getBahasa();
+      }
+    }catch(_){}
+    updateCartBar();
+  }
 
   function esc(s){
     return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
@@ -834,8 +869,8 @@
     stopAllTimers();
     var tEl = document.getElementById('errTitle');
     var dEl = document.getElementById('errDetail');
-    if (tEl) tEl.textContent = title || 'Kiosk Tidak Bisa Dibuka';
-    if (dEl) dEl.textContent = msg || 'Terjadi kesalahan. Periksa konfigurasi kiosk.';
+    if (tEl) tEl.textContent = title || kt('kiosk_err_judul', 'Kiosk Tidak Bisa Dibuka');
+    if (dEl) dEl.textContent = kioskErrRamah(msg, kt('kiosk_err_umum', 'Terjadi kesalahan. Periksa konfigurasi kiosk.'));
     showScreen('screenError');
   }
   function toast(tipe, pesan){
@@ -920,7 +955,7 @@
     var showMeja = kioskMode === 'pelayan' && tipTerpilih === 'dine' && !!mejaTerpilih;
     if (banner && txt) {
       if (showMeja) {
-        txt.textContent = 'Kamu pilih: Makan di Tempat - ' + mejaTerpilih;
+        txt.textContent = kt('kiosk_kamu_pilih_dine', 'Kamu pilih: Makan di Tempat - ') + mejaTerpilih;
         banner.style.display = 'flex';
       } else {
         banner.style.display = 'none';
@@ -939,14 +974,14 @@
     if (!mejaStatusReady) {
       if (msg) {
         msg.className = 'kiosk-msg warn';
-        msg.textContent = 'Cek status meja...';
+        msg.textContent = kt('kiosk_meja_cek', 'Cek status meja...');
       }
       return;
     }
     if (!daftarMeja.length) {
       if (msg) {
         msg.className = 'kiosk-msg warn';
-        msg.textContent = 'Belum ada meja terdaftar di toko ini. Minta pemilik warung menambahkan meja dulu, atau pilih Bungkus.';
+        msg.textContent = kt('kiosk_meja_kosong_toko', 'Belum ada meja terdaftar di toko ini. Minta pemilik warung menambahkan meja dulu, atau pilih Bungkus.');
       }
       return;
     }
@@ -960,10 +995,10 @@
         btn.className = 'kiosk-meja-btn ' + (isFull ? 'is-full' : 'is-empty') + (isSelected && !isFull ? ' is-selected' : '');
         btn.disabled = isFull;
         var titleSpan = document.createElement('span');
-        titleSpan.textContent = nama + (isFull ? ' - Penuh' : ' - Kosong');
+        titleSpan.textContent = nama + (isFull ? kt('kiosk_meja_penuh', ' - Penuh') : kt('kiosk_meja_kosong', ' - Kosong'));
         var statusSpan = document.createElement('span');
         statusSpan.className = 'kiosk-meja-status';
-        statusSpan.textContent = isFull ? 'Tidak Bisa Dipilih' : 'Bisa Dipilih';
+        statusSpan.textContent = isFull ? kt('kiosk_meja_tidak_bisa', 'Tidak Bisa Dipilih') : kt('kiosk_meja_bisa', 'Bisa Dipilih');
         btn.appendChild(titleSpan);
         btn.appendChild(statusSpan);
         if (!isFull) {
@@ -978,7 +1013,7 @@
     var msg = document.getElementById('mejaStatusMsg');
     var grid = document.getElementById('mejaGrid');
     mejaStatusReady = false;
-    if (msg) { msg.className = 'kiosk-msg warn'; msg.textContent = 'Cek status meja...'; }
+    if (msg) { msg.className = 'kiosk-msg warn'; msg.textContent = kt('kiosk_meja_cek', 'Cek status meja...'); }
     if (grid) grid.innerHTML = '';
     try {
       var res = await apiKiosk('/api/meja/status', {});
@@ -1002,7 +1037,7 @@
       if (grid) grid.innerHTML = '';
       if (msg) {
         msg.className = 'kiosk-msg error';
-        msg.textContent = 'Cek status meja... Gagal terhubung ke server. Tekan Muat Ulang.';
+        msg.textContent = kt('kiosk_meja_cek', 'Cek status meja...') + ' ' + kt('kiosk_meja_gagal_muat', 'Gagal terhubung ke server. Tekan Muat Ulang.');
       }
     }
   }
@@ -1015,11 +1050,11 @@
     var clean = String(namaMeja || '').trim();
     if (!clean) return;
     if (!mejaStatusReady) {
-      toast('error', 'Cek status meja... Mohon tunggu sebentar.');
+      toast('error', kt('kiosk_meja_cek', 'Cek status meja...') + ' ' + kt('kiosk_mohon_tunggu', 'Mohon tunggu sebentar.'));
       return;
     }
     if (mejaPenuhSet[clean.toLowerCase()]) {
-      toast('error', 'Meja sedang penuh, silakan pilih meja kosong.');
+      toast('error', kt('kiosk_meja_sedang_penuh', 'Meja sedang penuh, silakan pilih meja kosong.'));
       return;
     }
     mejaTerpilih = clean;
@@ -1077,7 +1112,7 @@
         var btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'kiosk-cat-btn' + (kategoriAktif === cat ? ' on' : '');
-        btn.textContent = cat === '__ALL__' ? 'Semua Menu' : cat;
+        btn.textContent = cat === '__ALL__' ? kt('kiosk_semua_menu', 'Semua Menu') : cat;
         btn.onclick = function(){ kategoriAktif = cat; renderKategori(); renderMenuGrid(); };
         bar.appendChild(btn);
       })(cats[j]);
@@ -1093,7 +1128,7 @@
     var tokoBuka = (pengaturan.status_buka || 'Buka') === 'Buka';
     if (notice) {
       if (!tokoBuka) {
-        notice.textContent = 'Toko sedang tutup. Pemesanan sementara dinonaktifkan.';
+        notice.textContent = kt('kiosk_toko_tutup', 'Toko sedang tutup. Pemesanan sementara dinonaktifkan.');
         notice.className = 'kiosk-msg warn';
       } else {
         notice.className = 'kiosk-msg';
@@ -1153,11 +1188,11 @@
         var meta = document.createElement('div');
         meta.className = 'kiosk-card-meta';
         if (habis) {
-          meta.textContent = 'Habis';
+          meta.textContent = kt('kiosk_habis', 'Habis');
         } else if (typeof m.stok === 'number' && m.stok > 0) {
-          meta.textContent = 'Tersisa ' + m.stok;
+          meta.textContent = kt('kiosk_tersisa', 'Tersisa ') + m.stok;
         } else {
-          meta.textContent = 'Tersedia';
+          meta.textContent = kt('kiosk_tersedia', 'Tersedia');
         }
         body.appendChild(meta);
 
@@ -1165,7 +1200,7 @@
         btn.type = 'button';
         btn.className = 'kiosk-add-btn';
         btn.disabled = habis || !tokoBuka;
-        btn.textContent = habis ? 'Habis' : '+ Tambah';
+        btn.textContent = habis ? kt('kiosk_habis', 'Habis') : kt('kiosk_tambah_btn', '+ Tambah');
         btn.onclick = function(){ tambahDariKartu(m); };
         body.appendChild(btn);
 
@@ -1188,7 +1223,7 @@
         currentBatchRowId = '';
         submitNeedsRetry = false;
         updateCartBar();
-        toast('success', 'Ditambahkan: ' + m.n + ' (' + it.qty + ')');
+        toast('success', kt('kiosk_ditambahkan', 'Ditambahkan: ') + m.n + ' (' + it.qty + ')');
         return;
       }
     }
@@ -1204,7 +1239,7 @@
     currentBatchRowId = '';
     submitNeedsRetry = false;
     updateCartBar();
-    toast('success', 'Ditambahkan: ' + m.n);
+    toast('success', kt('kiosk_ditambahkan', 'Ditambahkan: ') + m.n);
   }
 
   function tambahDariKartu(m){
@@ -1271,7 +1306,7 @@
     var cEl = document.getElementById('cartCountText');
     var mEl = document.getElementById('cartTotalText');
     var bEl = document.getElementById('btnBukaKeranjang');
-    if (cEl) cEl.textContent = t.qtyTotal + ' item dipilih';
+    if (cEl) cEl.textContent = t.qtyTotal + ' ' + kt('kiosk_item_dipilih', 'item dipilih');
     if (mEl) mEl.textContent = t.qtyTotal > 0 ? formatUangKiosk(t.moneyTotal) : '-';
     if (bEl) bEl.disabled = t.qtyTotal <= 0;
   }
@@ -1286,7 +1321,7 @@
     if (!cart.length) {
       var empty = document.createElement('div');
       empty.style.cssText = 'padding:24px 0;text-align:center;color:var(--muted);font-size:18px;font-weight:700';
-      empty.textContent = 'Keranjang kosong.';
+      empty.textContent = kt('keranjang_kosong', 'Keranjang kosong') + '.';
       list.appendChild(empty);
     } else {
       for (var i = 0; i < cart.length; i++) {
@@ -1342,10 +1377,10 @@
     if (btnKirim) {
       btnKirim.disabled = !cart.length || submitLock;
       btnKirim.textContent = submitNeedsRetry
-        ? 'Kirim Ulang'
+        ? kt('kiosk_kirim_ulang', 'Kirim Ulang')
         : ((caraAStatus.cara_a_aktif && metodeBayarDipilih !== 'cash')
-            ? 'Lanjut Bayar Online'
-            : 'Kirim Pesanan');
+            ? kt('kiosk_bayar_online_btn', 'Lanjut Bayar Online')
+            : kt('kirim_order', 'Kirim Pesanan'));
     }
   }
 
@@ -1360,17 +1395,17 @@
     var negara = String((caraAStatus && caraAStatus.negara) || '').toUpperCase();
     var opts = [];
     if (aktif) {
-      opts.push({ v: 'qr', t: negara === 'MY' ? 'DuitNow' : (negara === 'ID' ? 'QRIS' : 'QR Pembayaran') });
+      opts.push({ v: 'qr', t: negara === 'MY' ? 'DuitNow' : (negara === 'ID' ? 'QRIS' : 'QR') });
       if (negara === 'ID' && caraAStatus.va_available && Array.isArray(caraAStatus.va_banks) && caraAStatus.va_banks.length) {
         opts.push({ v: 'va', t: 'Virtual Account' });
       }
       if (negara === 'MY' && caraAStatus.fpx_available && Array.isArray(caraAStatus.fpx_banks) && caraAStatus.fpx_banks.length) {
         opts.push({ v: 'fpx', t: 'FPX Online' });
       }
-      opts.push({ v: 'cash', t: 'Bayar di Kasir' });
+      opts.push({ v: 'cash', t: kt('bayar_di_kasir_btn', 'Bayar di Kasir') });
       if (!opts.some(function(o){ return o.v === metodeBayarDipilih; })) metodeBayarDipilih = 'qr';
     } else {
-      opts.push({ v: 'cash', t: 'Bayar di Kasir' });
+      opts.push({ v: 'cash', t: kt('bayar_di_kasir_btn', 'Bayar di Kasir') });
       metodeBayarDipilih = 'cash';
     }
 
@@ -1420,7 +1455,7 @@
   window.bukaKeranjang = function(){
     if (!tipTerpilih) { showScreen('screenStart'); return; }
     if (kioskMode === 'pelayan' && tipTerpilih === 'dine' && !mejaTerpilih) {
-      toast('error', 'Pilih meja terlebih dahulu.');
+      toast('error', kt('kiosk_meja_wajib_pilih', 'Pilih meja terlebih dahulu.'));
       showScreen('screenMeja');
       muatDaftarMejaDanStatus();
       return;
@@ -1437,7 +1472,7 @@
     if (submitLock) return; // Kunci klik ganda supaya tidak kirim 2 kali
     if (!tipTerpilih) { showScreen('screenStart'); return; }
     if (kioskMode === 'pelayan' && tipTerpilih === 'dine' && !mejaTerpilih) {
-      toast('error', 'Pilih meja terlebih dahulu.');
+      toast('error', kt('kiosk_meja_wajib_pilih', 'Pilih meja terlebih dahulu.'));
       tutupKeranjang();
       showScreen('screenMeja');
       muatDaftarMejaDanStatus();
@@ -1449,7 +1484,7 @@
     var btn = document.getElementById('btnKirimOrder');
     var errEl = document.getElementById('cartErrorMsg');
     if (errEl) { errEl.className = 'kiosk-msg'; errEl.textContent = ''; }
-    if (btn) { btn.disabled = true; btn.textContent = 'Mengirim pesanan...'; }
+    if (btn) { btn.disabled = true; btn.textContent = kt('kiosk_mengirim_pesanan', 'Mengirim pesanan...'); }
 
     try {
       var payloadItems = cart.map(function(it){
@@ -1498,7 +1533,8 @@
       }
     } catch(e){
       if (e && (e.status === 409 || (e.data && e.data.code === 'MEJA_PENUH'))) {
-        var fullMejaMsg = (e.data && e.data.error) || e.message || ('Maaf, ' + (mejaTerpilih || 'meja') + ' baru saja dipakai, silakan pilih meja lain');
+        var defFullMsg = kt('kiosk_meja_baru_dipakai', 'Maaf, {meja} baru saja dipakai, silakan pilih meja lain').replace('{meja}', mejaTerpilih || 'meja');
+        var fullMejaMsg = kioskErrRamah((e.data && e.data.error) || e.message, defFullMsg);
         mejaTerpilih = '';
         currentBatchRowId = '';
         submitNeedsRetry = false;
@@ -1510,21 +1546,22 @@
         return;
       }
       submitNeedsRetry = true;
+      var kirimErr = kioskErrRamah(e && e.message, kt('kiosk_gagal_kirim', 'Gagal mengirim pesanan. Silakan coba lagi.'));
       if (errEl) {
         errEl.className = 'kiosk-msg error';
-        errEl.textContent = (e && e.message) ? e.message : 'Gagal mengirim pesanan. Silakan coba lagi.';
+        errEl.textContent = kirimErr;
       } else {
-        toast('error', (e && e.message) || 'Gagal mengirim pesanan.');
+        toast('error', kirimErr);
       }
     } finally {
       submitLock = false;
       if (btn) {
         btn.disabled = !cart.length;
         btn.textContent = submitNeedsRetry
-          ? 'Kirim Ulang'
+          ? kt('kiosk_kirim_ulang', 'Kirim Ulang')
           : ((caraAStatus.cara_a_aktif && metodeBayarDipilih !== 'cash')
-              ? 'Lanjut Bayar Online'
-              : 'Kirim Pesanan');
+              ? kt('kiosk_bayar_online_btn', 'Lanjut Bayar Online')
+              : kt('kirim_order', 'Kirim Pesanan'));
       }
     }
   };
@@ -1551,7 +1588,7 @@
     showScreen('screenPayment');
     document.getElementById('paySlotBadge').textContent = MEJA;
     document.getElementById('payAmountText').textContent = '-';
-    document.getElementById('payCountdownText').textContent = 'Menyiapkan pembayaran...';
+    document.getElementById('payCountdownText').textContent = kt('bayar_online_menyiapkan', 'Menyiapkan pembayaran...');
     document.getElementById('payRefText').textContent = '';
     var pMsg = document.getElementById('payMsgBox');
     pMsg.className = 'kiosk-msg'; pMsg.textContent = '';
@@ -1572,12 +1609,13 @@
       var qrLblEl = document.getElementById('payQrLabel');
       if (qrLblEl) {
         qrLblEl.textContent = negaraPay === 'MY'
-          ? 'Scan DuitNow di layar ini'
-          : (negaraPay === 'ID' ? 'Scan QRIS di layar ini' : 'Scan QR di layar ini');
+          ? kt('kiosk_scan_duitnow_layar', 'Scan DuitNow di layar ini')
+          : (negaraPay === 'ID' ? kt('kiosk_scan_qris_layar', 'Scan QRIS di layar ini') : kt('kiosk_scan_qr_layar', 'Scan QR di layar ini'));
       }
       var embedLblEl = document.getElementById('payEmbedLabel');
       if (embedLblEl) {
-        embedLblEl.textContent = negaraPay === 'MY' ? 'Halaman Pembayaran FPX' : 'Halaman Pembayaran Online';
+        var _embedFallback = negaraPay === 'MY' ? 'Halaman Pembayaran FPX' : 'Halaman Pembayaran Online';
+        embedLblEl.textContent = negaraPay === 'MY' ? kt('kiosk_halaman_bayar_fpx', _embedFallback) : kt('bayar_online', _embedFallback);
       }
       var isVa = res.flow === 'va' || Boolean(res.va_number);
       var isQris = !isVa && (res.flow === 'qris' || Boolean(res.qr_string) || Boolean(res.qr_url));
@@ -1585,7 +1623,7 @@
         document.getElementById('payVaWrap').style.display = 'flex';
         document.getElementById('payVaBank').textContent = String(res.bank_name || res.bank_code || 'Virtual Account');
         document.getElementById('payVaNumber').textContent = String(res.va_number || '-');
-        document.getElementById('payVaExpiry').textContent = currentPayExpiresAt ? ('Batas bayar: ' + new Date(currentPayExpiresAt).toLocaleString()) : '';
+        document.getElementById('payVaExpiry').textContent = currentPayExpiresAt ? (kt('kiosk_batas_bayar', 'Batas bayar: ') + new Date(currentPayExpiresAt).toLocaleString()) : '';
       } else if (isQris) {
         document.getElementById('payQrisWrap').style.display = 'flex';
         var qrCanvas = document.getElementById('payQrCanvas');
@@ -1603,7 +1641,7 @@
               qrImg.src = res.qr_url;
               qrImg.style.display = 'block';
             } else {
-              qrCanvas.textContent = 'QR gagal dimuat. Tekan Cek Status atau Bayar di Kasir.';
+              qrCanvas.textContent = kt('kiosk_qr_gagal', 'QR gagal dimuat. Tekan Cek Status atau Bayar di Kasir.');
             }
           });
         } else if (isSafeHttpUrl(res.qr_url)) {
@@ -1620,7 +1658,7 @@
       pollPayTimer = setInterval(cekStatusBayarOnlineSekali, 3000);
     } catch(e){
       pMsg.className = 'kiosk-msg error';
-      pMsg.textContent = 'Pembayaran online gagal dibuat: ' + ((e && e.message) || 'Coba bayar di Kasir.');
+      pMsg.textContent = kt('kiosk_gagal_buat_bayar', 'Pembayaran online gagal dibuat: ') + kioskErrRamah(e && e.message, kt('kiosk_bayar_kasir_saja', 'Coba bayar di Kasir.'));
       document.getElementById('payCountdownText').textContent = '';
     }
   }
@@ -1632,7 +1670,7 @@
       if (!currentPayExpiresAt) { if (cdEl) cdEl.textContent = ''; return; }
       var ms = Date.parse(currentPayExpiresAt) - Date.now();
       if (!Number.isFinite(ms) || ms <= 0) {
-        if (cdEl) cdEl.textContent = 'Waktu bayar habis.';
+        if (cdEl) cdEl.textContent = kt('kiosk_waktu_habis', 'Waktu bayar habis.');
         if (payCountdownTimer) { clearInterval(payCountdownTimer); payCountdownTimer = null; }
         cekStatusBayarOnlineSekali();
         return;
@@ -1640,7 +1678,7 @@
       var sec = Math.ceil(ms / 1000);
       var mm = String(Math.floor(sec / 60)).padStart(2, '0');
       var ss = String(sec % 60).padStart(2, '0');
-      if (cdEl) cdEl.textContent = 'Sisa waktu: ' + mm + ':' + ss;
+      if (cdEl) cdEl.textContent = kt('kiosk_sisa_waktu', 'Sisa waktu: ') + mm + ':' + ss;
     };
     tick();
     payCountdownTimer = setInterval(tick, 1000);
@@ -1663,8 +1701,8 @@
         var pMsg = document.getElementById('payMsgBox');
         pMsg.className = 'kiosk-msg error';
         pMsg.textContent = st.indexOf('exp') === 0 || st === 'kedaluwarsa'
-          ? 'Waktu bayar habis. Pesanan dibatalkan.'
-          : 'Pembayaran gagal. Anda dapat mulai pesanan baru atau bayar di Kasir.';
+          ? kt('kiosk_waktu_habis_batal', 'Waktu bayar habis. Pesanan dibatalkan.')
+          : kt('kiosk_bayar_gagal', 'Pembayaran gagal. Anda dapat mulai pesanan baru atau bayar di Kasir.');
         mulaiAutoReset60Detik(true);
       }
     } catch(_){}
@@ -1693,44 +1731,44 @@
       icon.textContent = '✅';
       if (currentNoAntrian) {
         head.textContent = isTake
-          ? ('Nomor ' + currentNoAntrian + ', Tunggu Dipanggil Untuk Ambil')
+          ? kt('kiosk_head_takeaway', 'Nomor {no}, Tunggu Dipanggil Untuk Ambil').replace('{no}', currentNoAntrian)
           : (isPelayanDine
-              ? ('Nomor ' + currentNoAntrian + ' - ' + mejaTerpilih + ', Pesanan Akan Diantar ke ' + mejaTerpilih)
-              : ('Nomor ' + currentNoAntrian + ', Silakan Tunggu, Akan Dipanggil'));
+              ? kt('kiosk_head_antar', 'Nomor {no} - {meja}, Pesanan Akan Diantar ke {meja}').replace('{no}', currentNoAntrian).replace(/\{meja\}/g, mejaTerpilih)
+              : kt('kiosk_head_tunggu', 'Nomor {no}, Silakan Tunggu, Akan Dipanggil').replace('{no}', currentNoAntrian));
       } else {
-        head.textContent = 'Pembayaran diterima, pesanan masuk dapur';
+        head.textContent = kt('kiosk_head_diterima_dapur', 'Pembayaran diterima, pesanan masuk dapur');
       }
-      big.textContent = currentNoAntrian ? ('Nomor ' + currentNoAntrian) : 'LUNAS';
+      big.textContent = currentNoAntrian ? (kt('kiosk_nomor_prefix', 'Nomor ') + currentNoAntrian) : kt('kiosk_lunas_big', 'LUNAS');
       big.className = 'kiosk-big-queue is-paid';
       sub.textContent = isTake
-        ? 'Pembayaran terverifikasi, langsung masuk dapur. Tunggu dipanggil untuk ambil pesanan.'
+        ? kt('kiosk_sub_paid_take', 'Pembayaran terverifikasi, langsung masuk dapur. Tunggu dipanggil untuk ambil pesanan.')
         : (isPelayanDine
-            ? ('Pembayaran terverifikasi, langsung masuk dapur. Pesanan akan diantar ke ' + mejaTerpilih + '.')
-            : 'Pembayaran diterima, pesanan masuk dapur. Ambil sendiri saat dipanggil.');
+            ? kt('kiosk_sub_paid_antar', 'Pembayaran terverifikasi, langsung masuk dapur. Pesanan akan diantar ke {meja}.').replace('{meja}', mejaTerpilih)
+            : kt('kiosk_sub_paid_self', 'Pembayaran diterima, pesanan masuk dapur. Ambil sendiri saat dipanggil.'));
     } else {
       icon.textContent = currentNoAntrian ? '🎫' : '🧾';
       if (currentNoAntrian) {
         head.textContent = isTake
-          ? ('Nomor ' + currentNoAntrian + ', Tunggu Dipanggil Untuk Ambil')
+          ? kt('kiosk_head_takeaway', 'Nomor {no}, Tunggu Dipanggil Untuk Ambil').replace('{no}', currentNoAntrian)
           : (isPelayanDine
-              ? ('Nomor ' + currentNoAntrian + ' - ' + mejaTerpilih + ', Pesanan Akan Diantar ke ' + mejaTerpilih)
-              : ('Nomor ' + currentNoAntrian + ', Silakan Tunggu, Akan Dipanggil'));
+              ? kt('kiosk_head_antar', 'Nomor {no} - {meja}, Pesanan Akan Diantar ke {meja}').replace('{no}', currentNoAntrian).replace(/\{meja\}/g, mejaTerpilih)
+              : kt('kiosk_head_tunggu', 'Nomor {no}, Silakan Tunggu, Akan Dipanggil').replace('{no}', currentNoAntrian));
       } else {
-        head.textContent = isPelayanDine ? 'Pesanan Menunggu Konfirmasi Kasir' : 'Pesanan Menunggu Pembayaran di Kasir';
+        head.textContent = isPelayanDine ? kt('kiosk_head_tunggu_konf_kasir', 'Pesanan Menunggu Konfirmasi Kasir') : kt('kiosk_head_tunggu_bayar_kasir', 'Pesanan Menunggu Pembayaran di Kasir');
       }
       big.textContent = currentNoAntrian
-        ? ('Nomor ' + currentNoAntrian)
+        ? (kt('kiosk_nomor_prefix', 'Nomor ') + currentNoAntrian)
         : (currentGrupId ? ('#' + currentGrupId) : (isPelayanDine ? mejaTerpilih : MEJA));
       big.className = 'kiosk-big-queue' + (isTake ? ' is-takeaway' : '');
       sub.textContent = currentNoAntrian
         ? (isTake
-            ? 'Tunjukkan nomor ini ke Kasir untuk bayar dulu, lalu masuk dapur dan ambil sendiri.'
+            ? kt('kiosk_sub_kasir_take', 'Tunjukkan nomor ini ke Kasir untuk bayar dulu, lalu masuk dapur dan ambil sendiri.')
             : (isPelayanDine
-                ? ('Kasir akan verifikasi dan mengirim ke dapur. Pesanan akan diantar ke ' + mejaTerpilih + ', bayar belakangan.')
-                : 'Tunjukkan nomor ini ke Kasir untuk bayar dulu, lalu masuk dapur dan ambil sendiri.'))
+                ? kt('kiosk_sub_kasir_antar', 'Kasir akan verifikasi dan mengirim ke dapur. Pesanan akan diantar ke {meja}, bayar belakangan.').replace('{meja}', mejaTerpilih)
+                : kt('kiosk_sub_kasir_take', 'Tunjukkan nomor ini ke Kasir untuk bayar dulu, lalu masuk dapur dan ambil sendiri.')))
         : (isPelayanDine
-            ? ('Kasir akan memverifikasi lalu tekan Kirim ke Dapur. Pesanan akan diantar ke ' + mejaTerpilih + ', bayar belakangan.')
-            : 'Bayar dulu di Kasir. Setelah dibayar, pesanan masuk dapur dan ambil sendiri saat dipanggil.');
+            ? kt('kiosk_sub_kasir_antar_baru', 'Kasir akan memverifikasi lalu tekan Kirim ke Dapur. Pesanan akan diantar ke {meja}, bayar belakangan.').replace('{meja}', mejaTerpilih)
+            : kt('kiosk_sub_kasir_self_baru', 'Bayar dulu di Kasir. Setelah dibayar, pesanan masuk dapur dan ambil sendiri saat dipanggil.'));
     }
     meta.textContent = isPelayanDine
       ? (mejaTerpilih + ' · ' + MEJA + ' · DINE IN (D)')
@@ -1787,7 +1825,7 @@
     var cdEl = document.getElementById('doneCountdown');
     var updateTxt = function(){
       if (!stayOnPayment && cdEl) {
-        cdEl.textContent = 'Kembali ke layar awal dalam ' + autoResetLeft + ' detik.';
+        cdEl.textContent = kt('kiosk_kembali_awal_n', 'Kembali ke layar awal dalam {n} detik.').replace('{n}', String(autoResetLeft));
       }
     };
     updateTxt();
@@ -1902,17 +1940,18 @@
   }
 
   async function bootKiosk(){
+    terapkanTerjemahanKiosk();
     if (!KODE || !MEJA) {
       showErrorScreen(
-        'Alamat Kiosk Belum Lengkap',
-        'Sertakan kode toko dan slot kiosk di alamat browser, contoh: kiosk.html?kode=TOKO&meja=Kiosk1.'
+        kt('kiosk_err_judul', 'Alamat Kiosk Belum Lengkap'),
+        kt('kiosk_err_detail_url', 'Sertakan kode toko dan slot kiosk di alamat browser, contoh: kiosk.html?kode=TOKO&meja=Kiosk1.')
       );
       return;
     }
     if (!/^Kiosk([1-9]|10)$/i.test(MEJA)) {
       showErrorScreen(
-        'Slot Kiosk Tidak Valid',
-        'Gunakan nama slot Kiosk1 sampai Kiosk10 pada parameter meja di URL.'
+        kt('kiosk_err_slot_judul', 'Slot Kiosk Tidak Valid'),
+        kt('kiosk_err_slot_detail', 'Gunakan nama slot Kiosk1 sampai Kiosk10 pada parameter meja di URL.')
       );
       return;
     }
@@ -1928,8 +1967,8 @@
       pollMenuTimer = setInterval(cekVersiMenu, 20000);
     } catch(e){
       showErrorScreen(
-        'Akses Kiosk Ditolak',
-        (e && e.message) ? e.message : 'Kiosk belum aktif untuk toko atau slot ini.'
+        kt('kiosk_err_akses_ditolak', 'Akses Kiosk Ditolak'),
+        kioskErrRamah(e && e.message, kt('kiosk_err_akses_detail', 'Kiosk belum aktif untuk toko atau slot ini.'))
       );
     }
   }
