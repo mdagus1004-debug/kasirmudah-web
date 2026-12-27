@@ -102,8 +102,8 @@ function setupEnv() {
 
   const now = new Date().toISOString();
   sqlite.prepare(
-    `INSERT INTO licenses (id, kode_warung, nama_warung, email_pembeli, pin_bos, aktif, sampai_tanggal, tier, periode, katalog, created_at, updated_at)
-     VALUES ('lic_b3', 'B3', 'Warung Paket B3', 'b3@test.com', '1234', 1, '2099-12-31', 'RM 99', 'bulanan', 1, ?, ?)`
+    `INSERT INTO licenses (id, kode_warung, nama_warung, email_pembeli, pin_bos, aktif, sampai_tanggal, tier, periode, katalog, negara, mata_uang, created_at, updated_at)
+     VALUES ('lic_b3', 'B3', 'Warung Paket B3', 'b3@test.com', '1234', 1, '2099-12-31', 'RM 99', 'bulanan', 1, 'MY', 'MYR', ?, ?)`
   ).run(now, now);
   sqlite.prepare(
     `INSERT INTO dapurs (id, kedai, nama, created_at, updated_at) VALUES ('dp_1', 'B3', 'Dapur Utama', ?, ?)`

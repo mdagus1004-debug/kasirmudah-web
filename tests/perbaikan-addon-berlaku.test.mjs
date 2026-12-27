@@ -120,11 +120,11 @@ async function reqJson(env, method, urlPath, body, headers = {}) {
   return { status: res.status, data };
 }
 
-function seedLicense(sqlite, { kode, tier = 'RM 59', sampai, pinHash }) {
+function seedLicense(sqlite, { kode, tier = 'RM 59', sampai, pinHash, negara = 'MY', mataUang = 'MYR' }) {
   const q = getQuotaForTier(tier, kode);
   const now = new Date().toISOString();
   sqlite.prepare(
-    'INSERT INTO licenses (id, kode_warung, nama_warung, email_pembeli, pin_bos, aktif, sampai_tanggal, tier, periode, paket, max_kasir, max_pelayan, max_dapur, max_staf_dapur, max_meja, max_menu, katalog, status, induk_kode, addon_expires_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    'INSERT INTO licenses (id, kode_warung, nama_warung, email_pembeli, pin_bos, aktif, sampai_tanggal, tier, periode, paket, max_kasir, max_pelayan, max_dapur, max_staf_dapur, max_meja, max_menu, katalog, status, induk_kode, addon_expires_json, negara, mata_uang, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
   ).run(
     'lic_' + kode,
     kode,
@@ -146,6 +146,8 @@ function seedLicense(sqlite, { kode, tier = 'RM 59', sampai, pinHash }) {
     'aktif',
     '',
     '',
+    negara,
+    mataUang,
     now,
     now
   );

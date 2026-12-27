@@ -353,7 +353,7 @@ async function main() {
     assert.strictEqual(cbgId.data.negara, 'ID');
     assertExplicitShopSettings(sqlite, cbgId.data.cabang.kode_warung, tokoMod.NEGARA_PRESETS.ID);
 
-    // - Induk lama tanpa settings -> cabang baru tertulis eksplisit MY, sedangkan settings induk lama tetap kosong (tidak diubah!)
+    // - Induk lama tanpa settings -> cabang baru ditolak NEGARA_REQUIRED (aturan P1), sedangkan settings induk lama tetap kosong (tidak diubah!)
     const now = new Date().toISOString();
     sqlite.prepare(
       `INSERT INTO licenses (id, kode_warung, nama_warung, email_pembeli, pin_bos, aktif, sampai_tanggal, tier, periode, created_at, updated_at)
@@ -364,9 +364,8 @@ async function main() {
       token: tokOldParent,
       body: { kode_warung: 'KM-OLDP-0001', nama_cabang: 'Cabang Dari Induk Lama', tier: 'RM 29' },
     });
-    assert.strictEqual(cbgOldChild.status, 200, JSON.stringify(cbgOldChild.data));
-    assert.strictEqual(cbgOldChild.data.negara, 'MY');
-    assertExplicitShopSettings(sqlite, cbgOldChild.data.cabang.kode_warung, tokoMod.NEGARA_PRESETS.MY);
+    assert.strictEqual(cbgOldChild.status, 400, JSON.stringify(cbgOldChild.data));
+    assert.strictEqual(cbgOldChild.data.code, 'NEGARA_REQUIRED');
     // Induk lama tetap tidak ditulisi settings apa pun
     assert.strictEqual(
       sqlite.prepare('SELECT COUNT(1) AS c FROM settings WHERE "key" LIKE ?').get('%KM-OLDP-0001').c,
@@ -378,7 +377,7 @@ async function main() {
     const sqliteDemo = new DatabaseSync(':memory:');
     sqliteDemo.exec(loadFile('schema.sql'));
     const demoDb = makeSqliteD1(sqliteDemo);
-    await tokoMod.seedDemoShopIfEmpty(demoDb, authMod.hashPin);
+    await tokoMod.seedDemoShopIfEmpty(demoDb, authMod.hashPin, 'MY');
     assertExplicitShopSettings(sqliteDemo, 'KM-DEMO-2026', tokoMod.NEGARA_PRESETS.MY);
 
     // 3e. Jalur seed E2E (scripts/seed-local-e2e.mjs)
@@ -387,7 +386,7 @@ async function main() {
       const sqlMy = path.join(tmpDir, 'seed-my.sql');
       execFileSync(process.execPath, ['scripts/seed-local-e2e.mjs', '--output-sql', sqlMy], {
         cwd: ROOT,
-        env: { ...process.env, KODE_WARUNG_TEST: 'KM-E2MY-0001', PIN_BOS_TEST: '1234', E2E_NEGARA: '' },
+        env: { ...process.env, KODE_WARUNG_TEST: 'KM-E2MY-0001', PIN_BOS_TEST: '1234', E2E_NEGARA: 'MY' },
         stdio: 'pipe',
       });
       const sqlMyTxt = fs.readFileSync(sqlMy, 'utf8');
@@ -430,18 +429,19 @@ async function main() {
     const srvTz = await tokoMod.getShopTimezone(env, 'KM-EMPTY-01');
     const srvResolved = await tokoMod.resolveShopTzAndCurrency(env, 'KM-EMPTY-01');
 
-    assert.strictEqual(srvNegara.negara, 'MY');
-    assert.strictEqual(srvNegara.inferred, true);
-    assert.strictEqual(srvNegara.inferred_from, 'default');
-    assert.strictEqual(srvCurrency, 'MYR');
-    assert.strictEqual(srvEffCur.code, 'MYR');
-    assert.strictEqual(srvEffCur.simbol, 'RM');
-    assert.strictEqual(srvEffCur.sen, '2');
-    assert.strictEqual(srvTz, 'Asia/Kuala_Lumpur');
-    assert.strictEqual(srvResolved.tz, 'Asia/Kuala_Lumpur');
-    assert.strictEqual(srvResolved.currency, 'MYR');
-    assert.strictEqual(srvResolved.simbol, 'RM');
-    assert.strictEqual(srvResolved.sen, '2');
+    assert.strictEqual(srvNegara.negara, '');
+    assert.strictEqual(srvNegara.inferred, false);
+    assert.strictEqual(srvNegara.inferred_from, 'missing');
+    assert.strictEqual(srvNegara.code, 'NEGARA_REQUIRED');
+    assert.strictEqual(srvCurrency, '');
+    assert.strictEqual(srvEffCur.code, '');
+    assert.strictEqual(srvEffCur.simbol, '');
+    assert.strictEqual(srvEffCur.sen, '0');
+    assert.strictEqual(srvTz, 'UTC');
+    assert.strictEqual(srvResolved.tz, 'UTC');
+    assert.strictEqual(srvResolved.currency, '');
+    assert.strictEqual(srvResolved.simbol, '');
+    assert.strictEqual(srvResolved.sen, '0');
 
     // Client fallbacks: license.js, bahasa-core.js, offline.js, bos.js, kasir.js, pelayan.js, dapur.js
     const lsLicense = makeMockStorage();
@@ -554,7 +554,8 @@ async function main() {
       assert.ok(m, `tzWarung harus ada di ${file}`);
       const c = { KODE: 'KM-EMPTY-01', window: {} };
       vm.runInNewContext(m[0], c, { filename: file });
-      assert.strictEqual(c.tzWarung(), 'Asia/Kuala_Lumpur', `${file} tzWarung fallback harus Asia/Kuala_Lumpur`);
+      const expectedTz = (file === 'bos.js' || file === 'kasir.js') ? 'UTC' : 'Asia/Kuala_Lumpur';
+      assert.strictEqual(c.tzWarung(), expectedTz, `${file} tzWarung fallback harus ${expectedTz}`);
     }
 
     // Konsistensi tebakan tz -> mata_uang 4B (migration 0018, worker/helpers.mjs, bayar-lisensi.js)
@@ -568,7 +569,7 @@ async function main() {
       assert.ok(bayarMatch[1].includes(idTz), `bayar-lisensi.js IDR_TIMEZONES memuat ${idTz}`);
     }
     assert.strictEqual(helpersMod.getCurrencyForTimezone('Asia/Kuala_Lumpur'), 'MYR');
-    assert.strictEqual(helpersMod.getCurrencyForTimezone(''), 'MYR');
+    assert.strictEqual(helpersMod.getCurrencyForTimezone(''), '');
 
     console.log('PASS TES 4: fallback server & klien untuk settings kosong seragam (MY, MYR/RM/2, Asia/Kuala_Lumpur) dan konsisten dengan 4B');
   }

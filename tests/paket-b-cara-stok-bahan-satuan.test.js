@@ -113,6 +113,9 @@ function setupEnv({ useMigrations = false } = {}) {
      VALUES ('lic_pb', 'PB1', 'Warung Paket B', 'pb@test.com', '1234', 1, '2099-12-31', 'RM 99', 'bulanan', 1, ?, ?)`
   ).run(now, now);
   sqlite.prepare(
+    `INSERT INTO settings (id, "key", value, created_at, updated_at) VALUES ('set_neg_pb1', 'negara_PB1', '{"negara":"MY"}', ?, ?)`
+  ).run(now, now);
+  sqlite.prepare(
     `INSERT INTO dapurs (id, kedai, nama, created_at, updated_at) VALUES ('dp_1', 'PB1', 'Dapur Utama', ?, ?)`
   ).run(now, now);
 

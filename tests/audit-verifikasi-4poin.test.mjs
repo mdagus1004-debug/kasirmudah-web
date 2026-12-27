@@ -142,16 +142,16 @@ async function run() {
 
   // Seed 3 shops: expired-only (aktif=1), admin-disabled (aktif=0), and active
   await env.DB.prepare(
-    'INSERT INTO licenses (id, kode_warung, nama_warung, email_pembeli, pin_bos, aktif, sampai_tanggal, tier, periode, paket, max_kasir, max_pelayan, max_dapur, max_staf_dapur, max_meja, max_menu, katalog, status, induk_kode, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-  ).bind('lic-exp', 'KM-EXPI-0001', 'Warung Expired', 'exp@test.local', pinBosHash, 1, '2024-01-01', 'RM 59', 'bulanan', 'RM 59', 2, 2, 2, 2, 30, 200, 1, 'aktif', '', now, now).run();
+    'INSERT INTO licenses (id, kode_warung, nama_warung, email_pembeli, pin_bos, aktif, sampai_tanggal, tier, periode, paket, max_kasir, max_pelayan, max_dapur, max_staf_dapur, max_meja, max_menu, katalog, status, induk_kode, negara, mata_uang, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+  ).bind('lic-exp', 'KM-EXPI-0001', 'Warung Expired', 'exp@test.local', pinBosHash, 1, '2024-01-01', 'RM 59', 'bulanan', 'RM 59', 2, 2, 2, 2, 30, 200, 1, 'aktif', '', 'MY', 'MYR', now, now).run();
 
   await env.DB.prepare(
-    'INSERT INTO licenses (id, kode_warung, nama_warung, email_pembeli, pin_bos, aktif, sampai_tanggal, tier, periode, paket, max_kasir, max_pelayan, max_dapur, max_staf_dapur, max_meja, max_menu, katalog, status, induk_kode, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-  ).bind('lic-off', 'KM-DISB-0002', 'Warung Nonaktif', 'off@test.local', pinBosHash, 0, '2024-01-01', 'RM 59', 'bulanan', 'RM 59', 2, 2, 2, 2, 30, 200, 1, 'aktif', '', now, now).run();
+    'INSERT INTO licenses (id, kode_warung, nama_warung, email_pembeli, pin_bos, aktif, sampai_tanggal, tier, periode, paket, max_kasir, max_pelayan, max_dapur, max_staf_dapur, max_meja, max_menu, katalog, status, induk_kode, negara, mata_uang, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+  ).bind('lic-off', 'KM-DISB-0002', 'Warung Nonaktif', 'off@test.local', pinBosHash, 0, '2024-01-01', 'RM 59', 'bulanan', 'RM 59', 2, 2, 2, 2, 30, 200, 1, 'aktif', '', 'MY', 'MYR', now, now).run();
 
   await env.DB.prepare(
-    'INSERT INTO licenses (id, kode_warung, nama_warung, email_pembeli, pin_bos, aktif, sampai_tanggal, tier, periode, paket, max_kasir, max_pelayan, max_dapur, max_staf_dapur, max_meja, max_menu, katalog, status, induk_kode, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-  ).bind('lic-act', 'KM-ACTV-0003', 'Warung Aktif', 'act@test.local', pinBosHash, 1, '2099-12-31', 'RM 59', 'bulanan', 'RM 59', 2, 2, 2, 2, 30, 200, 1, 'aktif', '', now, now).run();
+    'INSERT INTO licenses (id, kode_warung, nama_warung, email_pembeli, pin_bos, aktif, sampai_tanggal, tier, periode, paket, max_kasir, max_pelayan, max_dapur, max_staf_dapur, max_meja, max_menu, katalog, status, induk_kode, negara, mata_uang, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+  ).bind('lic-act', 'KM-ACTV-0003', 'Warung Aktif', 'act@test.local', pinBosHash, 1, '2099-12-31', 'RM 59', 'bulanan', 'RM 59', 2, 2, 2, 2, 30, 200, 1, 'aktif', '', 'MY', 'MYR', now, now).run();
 
   await env.DB.prepare(
     'INSERT INTO stafs (id, kedai, nama, peran, pin, dapur, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'

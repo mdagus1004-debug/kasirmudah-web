@@ -1816,7 +1816,7 @@ async function testKeamananRateLimitDanBackupWorker() {
   try {
     const bak = await runBackup(env, { now: '2026-12-16T19:00:00.000Z', pollIntervalMs: 0 });
     assert.strictEqual(bak.ok, true);
-    assert.strictEqual(bak.dailyKey, 'daily/2026-12-17.sql.gz');
+    assert.strictEqual(bak.dailyKey, 'daily/2026-12-16.sql.gz');
     assert.strictEqual(bak.counts.orders, 2);
     assert.strictEqual(bak.counts.menus, 1);
     assert.strictEqual(bak.counts.licenses, 1);
@@ -3040,17 +3040,17 @@ async function testIdrMasalah6() { // PERBAIKAN IDR: suite pengujian wajib 8 ske
   const appAddonOk = await callWorker(worker, env, '/api/admin/addon/approve', 'POST', { rowId: addonJktId }, hdr);
   assert.strictEqual(appAddonOk.status, 200);
 
-  // Test 7: Makassar & Jayapura -> IDR, Brunei -> MYR, tidak ketemu -> MYR
+  // Test 7: Makassar & Jayapura -> IDR, Brunei & tanpa negara -> '' (aturan P1 tanpa fallback MYR diam-diam)
   const stMks = await callWorker(worker, env, '/api/payment/status', 'POST', { kode_warung: 'KM-MKS-01' }, mksHdr);
   assert.strictEqual(stMks.body.mata_uang, 'IDR');
   const stJyp = await callWorker(worker, env, '/api/payment/status', 'POST', { kode_warung: 'KM-JYP-01' }, jypHdr);
   assert.strictEqual(stJyp.body.mata_uang, 'IDR');
   const stBrn = await callWorker(worker, env, '/api/payment/status', 'POST', { kode_warung: 'KM-BRN-01' }, brnHdr);
-  assert.strictEqual(stBrn.body.mata_uang, 'MYR');
+  assert.strictEqual(stBrn.body.mata_uang, '');
   const stOld = await callWorker(worker, env, '/api/payment/status', 'POST', { kode_warung: 'KM-OLD-01' }, oldHdr);
-  assert.strictEqual(stOld.body.mata_uang, 'MYR');
-  // Test 8: transaksi lama tetap MYR (harga_paket: 29, mata_uang: 'MYR')
-  assert.strictEqual(stOld.body.orders[0].mata_uang, 'MYR');
+  assert.strictEqual(stOld.body.mata_uang, '');
+  // Test 8: transaksi lama tanpa field mata_uang tidak diam-diam jatuh ke MYR (aturan P1)
+  assert.strictEqual(stOld.body.orders[0].mata_uang, '');
   assert.strictEqual(stOld.body.orders[0].harga_paket, 29);
 
   // Test 6: Overview & Laporan bulanan memisahkan MYR dan IDR + item punya mata_uang
@@ -4737,8 +4737,8 @@ async function testOfflineAntiDobelLangkah5() {
     const env = makeMockWorkerEnv({
       tables: {
         licenses: [
-          { id: 'la', kode_warung: KODE_A, nama_warung: 'Warung L5 A', email_pembeli: 'a@l5.test', aktif: 1, sampai_tanggal: '2099-01-01', tier: 'RM 59', periode: 'bulanan', max_kasir: 3, max_pelayan: 3, max_dapur: 3, max_staf_dapur: 3, max_meja: 30, max_menu: 300, katalog: 1 },
-          { id: 'lb', kode_warung: KODE_B, nama_warung: 'Warung L5 B', email_pembeli: 'b@l5.test', aktif: 1, sampai_tanggal: '2099-01-01', tier: 'RM 59', periode: 'bulanan', max_kasir: 3, max_pelayan: 3, max_dapur: 3, max_staf_dapur: 3, max_meja: 30, max_menu: 300, katalog: 1 },
+          { id: 'la', kode_warung: KODE_A, nama_warung: 'Warung L5 A', email_pembeli: 'a@l5.test', aktif: 1, sampai_tanggal: '2099-01-01', tier: 'RM 59', periode: 'bulanan', max_kasir: 3, max_pelayan: 3, max_dapur: 3, max_staf_dapur: 3, max_meja: 30, max_menu: 300, katalog: 1, negara: 'ID', mata_uang: 'IDR' },
+          { id: 'lb', kode_warung: KODE_B, nama_warung: 'Warung L5 B', email_pembeli: 'b@l5.test', aktif: 1, sampai_tanggal: '2099-01-01', tier: 'RM 59', periode: 'bulanan', max_kasir: 3, max_pelayan: 3, max_dapur: 3, max_staf_dapur: 3, max_meja: 30, max_menu: 300, katalog: 1, negara: 'ID', mata_uang: 'IDR' },
         ],
         dapurs: [
           { id: 'da1', kedai: KODE_A, nama: 'Dapur A' },
@@ -5303,8 +5303,8 @@ async function testAuthScopedSession() {
       ADMIN_KV: trackedKv,
       tables: {
         licenses: [
-          { id: 'la', kode_warung: KODE_A, nama_warung: 'Warung Auth A', email_pembeli: 'a@auth.test', aktif: 1, tier: 'RM 29', sampai_tanggal: '2099-01-01', pin_bos: await hashPin('1234'), max_kasir: 1, max_pelayan: 1, max_dapur: 2, katalog: 1 },
-          { id: 'lb', kode_warung: KODE_B, nama_warung: 'Warung Auth B', email_pembeli: 'b@auth.test', aktif: 1, tier: 'RM 29', sampai_tanggal: '2099-01-01', pin_bos: await hashPin('5678'), max_kasir: 1, max_pelayan: 1, max_dapur: 2, katalog: 1 },
+          { id: 'la', kode_warung: KODE_A, nama_warung: 'Warung Auth A', email_pembeli: 'a@auth.test', aktif: 1, tier: 'RM 29', sampai_tanggal: '2099-01-01', pin_bos: await hashPin('1234'), max_kasir: 1, max_pelayan: 1, max_dapur: 2, katalog: 1, negara: 'ID', mata_uang: 'IDR' },
+          { id: 'lb', kode_warung: KODE_B, nama_warung: 'Warung Auth B', email_pembeli: 'b@auth.test', aktif: 1, tier: 'RM 29', sampai_tanggal: '2099-01-01', pin_bos: await hashPin('5678'), max_kasir: 1, max_pelayan: 1, max_dapur: 2, katalog: 1, negara: 'ID', mata_uang: 'IDR' },
         ],
         stafs: [
           { id: 'sa_kas1', kedai: KODE_A, nama: 'Ani', peran: 'Kasir', pin: await hashPin('2222'), dapur: '' },
@@ -5739,18 +5739,18 @@ async function testBackupMaksimalD1R2() {
       assert.strictEqual(res.ok, true);
       assert.strictEqual(res.status, 'BACKUP_OK');
       assert.strictEqual(exportCalls, 2); // 1 init + 1 poll -> complete
-      assert.strictEqual(res.dailyKey, 'daily/2026-12-17.sql.gz');
+      assert.strictEqual(res.dailyKey, 'daily/2026-12-16.sql.gz');
       assert.strictEqual(res.weeklyKey, null);
       assert.strictEqual(res.monthlyKey, null);
-      assert.strictEqual(res.manifestKey, 'backup-meta/2026-12-17.json');
+      assert.strictEqual(res.manifestKey, 'backup-meta/2026-12-16.json');
       assert.deepStrictEqual(res.counts, { licenses: 2, orders: 3, menus: 1 });
       assert.strictEqual(alertEmails.length, 0);
 
       // Verify gz bytes + sha256 match independently
-      const gzObj = await env.BACKUP_BUCKET.get('daily/2026-12-17.sql.gz');
+      const gzObj = await env.BACKUP_BUCKET.get('daily/2026-12-16.sql.gz');
       const gzBuf = Buffer.from(await gzObj.arrayBuffer());
       const indepSha = nodeCrypto.createHash('sha256').update(gzBuf).digest('hex');
-      const manifest = await (await env.BACKUP_BUCKET.get('backup-meta/2026-12-17.json')).json();
+      const manifest = await (await env.BACKUP_BUCKET.get('backup-meta/2026-12-16.json')).json();
       assert.strictEqual(manifest.sha256, indepSha, 'Hash manifest wajib cocok persis dengan SHA-256 file .sql.gz');
       assert.strictEqual(manifest.gzBytes, gzBuf.byteLength);
       assert.deepStrictEqual(manifest.counts, { licenses: 2, orders: 3, menus: 1 });
@@ -5884,12 +5884,12 @@ async function testBackupMaksimalD1R2() {
         }
       };
 
-      // Senin 2026-12-21 03:00 MYT (= 2026-12-20T19:00:00Z) -> daily + weekly/2026-W52
-      await checkCopyRun('2026-12-20T19:00:00.000Z', 'daily/2026-12-21.sql.gz', 'weekly/2026-W52.sql.gz', null);
-      // Tanggal 1 (Jumat) 2027-01-01 03:00 MYT (= 2026-12-31T19:00:00Z) -> daily + monthly/2027-01
-      await checkCopyRun('2026-12-31T19:00:00.000Z', 'daily/2027-01-01.sql.gz', null, 'monthly/2027-01.sql.gz');
-      // Senin + Tanggal 1 (2026-06-01 03:00 MYT = 2026-05-31T19:00:00Z) -> daily + weekly + monthly, tetap 1x export
-      await checkCopyRun('2026-05-31T19:00:00.000Z', 'daily/2026-06-01.sql.gz', 'weekly/2026-W23.sql.gz', 'monthly/2026-06.sql.gz');
+      // Senin 2026-12-21 UTC -> daily + weekly/2026-W52
+      await checkCopyRun('2026-12-21T03:00:00.000Z', 'daily/2026-12-21.sql.gz', 'weekly/2026-W52.sql.gz', null);
+      // Tanggal 1 (Jumat) 2027-01-01 UTC -> daily + monthly/2027-01
+      await checkCopyRun('2027-01-01T03:00:00.000Z', 'daily/2027-01-01.sql.gz', null, 'monthly/2027-01.sql.gz');
+      // Senin + Tanggal 1 (2026-06-01 UTC) -> daily + weekly + monthly, tetap 1x export
+      await checkCopyRun('2026-06-01T03:00:00.000Z', 'daily/2026-06-01.sql.gz', 'weekly/2026-W23.sql.gz', 'monthly/2026-06.sql.gz');
     }
 
     // 3. Key hari ini sudah ada -> berhenti, tidak menimpa, tidak panggil export
@@ -5900,7 +5900,7 @@ async function testBackupMaksimalD1R2() {
         CF_ACCOUNT_ID: 'acc_skip',
         BACKUP_ALERT_EMAIL: 'alert@kasirmudah.app',
         tables: baseTables,
-        BACKUP_BUCKET: makeMockR2Bucket({ 'daily/2026-12-17.sql.gz': existingBytes }),
+        BACKUP_BUCKET: makeMockR2Bucket({ 'daily/2026-12-16.sql.gz': existingBytes }),
       });
       let fetchCalled = 0;
       global.fetch = async () => { fetchCalled++; throw new Error('Should not call fetch when key exists'); };
@@ -5909,7 +5909,7 @@ async function testBackupMaksimalD1R2() {
       assert.strictEqual(res.skipped, true);
       assert.strictEqual(res.status, 'BACKUP_SKIP');
       assert.strictEqual(fetchCalled, 0);
-      const afterBuf = Buffer.from(await (await env.BACKUP_BUCKET.get('daily/2026-12-17.sql.gz')).arrayBuffer());
+      const afterBuf = Buffer.from(await (await env.BACKUP_BUCKET.get('daily/2026-12-16.sql.gz')).arrayBuffer());
       assert.ok(afterBuf.equals(existingBytes), 'File harian yang sudah ada tidak boleh tertimpa');
       assert.ok(env.DB._tables.logs.some((l) => l.aksi === 'BACKUP_SKIP'));
     }
@@ -5999,7 +5999,7 @@ async function testBackupMaksimalD1R2() {
       assert.strictEqual(resFileBrake.status, 'BACKUP_FAIL');
       assert.ok(resFileBrake.error.includes('Rem ukuran file trip'));
       assert.strictEqual(bucket._stats.abortedCount, 1, 'Multipart upload wajib di-abort saat file melebihi batas');
-      assert.strictEqual(await bucket.get('daily/2026-12-17.sql.gz'), null, 'File yang dibatalkan tidak boleh tersisa di R2');
+      assert.strictEqual(await bucket.get('daily/2026-12-16.sql.gz'), null, 'File yang dibatalkan tidak boleh tersisa di R2');
       assert.strictEqual(sentAlerts.length, 1);
 
       // 6b. Rem total bucket > 25 GB sebelum export -> berhenti tanpa memanggil /export
@@ -6094,8 +6094,8 @@ async function testFondasiStokPutaran1() {
     PAYMENT_WEBHOOK_SECRET: 'wh_stok_test',
     tables: {
       licenses: [
-        { id: 'ls1', kode_warung: KODE, nama_warung: 'Warung Stok 1', email_pembeli: 's1@test.com', aktif: 1, sampai_tanggal: '2099-01-01', tier: 'RM 99', pin_bos: await hashPin('1234'), katalog: 1 },
-        { id: 'ls2', kode_warung: KODE_LAIN, nama_warung: 'Warung Stok 2', email_pembeli: 's2@test.com', aktif: 1, sampai_tanggal: '2099-01-01', tier: 'RM 99', pin_bos: await hashPin('5678'), katalog: 1 },
+        { id: 'ls1', kode_warung: KODE, nama_warung: 'Warung Stok 1', email_pembeli: 's1@test.com', aktif: 1, sampai_tanggal: '2099-01-01', tier: 'RM 99', pin_bos: await hashPin('1234'), katalog: 1, negara: 'MY', mata_uang: 'MYR' },
+        { id: 'ls2', kode_warung: KODE_LAIN, nama_warung: 'Warung Stok 2', email_pembeli: 's2@test.com', aktif: 1, sampai_tanggal: '2099-01-01', tier: 'RM 99', pin_bos: await hashPin('5678'), katalog: 1, negara: 'MY', mata_uang: 'MYR' },
       ],
       stafs: [
         { id: 'st_kas', kedai: KODE, nama: 'Ani', peran: 'Kasir', pin: await hashPin('2222'), dapur: '' },
@@ -6315,8 +6315,8 @@ async function testRuangStokPutaran2() {
   const env = makeMockWorkerEnv({
     tables: {
       licenses: [
-        { id: 'lic_a', kode_warung: KODE_A, email_pembeli: 'bosA@test.com', nama_warung: 'Warung A', tier: 'RM 99', paket: 'Bulanan', aktif: 1, katalog: 0, pin_bos: await hashPin('1234'), sampai_tanggal: '2099-12-31' },
-        { id: 'lic_b', kode_warung: KODE_B, email_pembeli: 'bosB@test.com', nama_warung: 'Warung B', tier: 'RM 99', paket: 'Bulanan', aktif: 1, katalog: 0, pin_bos: await hashPin('9999'), sampai_tanggal: '2099-12-31' },
+        { id: 'lic_a', kode_warung: KODE_A, email_pembeli: 'bosA@test.com', nama_warung: 'Warung A', tier: 'RM 99', paket: 'Bulanan', aktif: 1, katalog: 0, pin_bos: await hashPin('1234'), sampai_tanggal: '2099-12-31', negara: 'MY', mata_uang: 'MYR' },
+        { id: 'lic_b', kode_warung: KODE_B, email_pembeli: 'bosB@test.com', nama_warung: 'Warung B', tier: 'RM 99', paket: 'Bulanan', aktif: 1, katalog: 0, pin_bos: await hashPin('9999'), sampai_tanggal: '2099-12-31', negara: 'MY', mata_uang: 'MYR' },
       ],
       stafs: [
         { id: 'st_kas_a', kedai: KODE_A, nama: 'Ani', peran: 'Kasir', pin: await hashPin('2222'), dapur: '' },
@@ -6490,8 +6490,8 @@ async function testBahanDanRincianPutaran3() {
   const env = makeMockWorkerEnv({
     tables: {
       licenses: [
-        { id: 'lic_p3_a', kode_warung: KODE_A, email_pembeli: 'bosA@p3.test', nama_warung: 'Warung P3 A', tier: 'RM 99', paket: 'Bulanan', aktif: 1, katalog: 1, pin_bos: await hashPin('1234'), sampai_tanggal: '2099-12-31' },
-        { id: 'lic_p3_b', kode_warung: KODE_B, email_pembeli: 'bosB@p3.test', nama_warung: 'Warung P3 B', tier: 'RM 99', paket: 'Bulanan', aktif: 1, katalog: 0, pin_bos: await hashPin('9999'), sampai_tanggal: '2099-12-31' },
+        { id: 'lic_p3_a', kode_warung: KODE_A, email_pembeli: 'bosA@p3.test', nama_warung: 'Warung P3 A', tier: 'RM 99', paket: 'Bulanan', aktif: 1, katalog: 1, pin_bos: await hashPin('1234'), sampai_tanggal: '2099-12-31', negara: 'MY', mata_uang: 'MYR' },
+        { id: 'lic_p3_b', kode_warung: KODE_B, email_pembeli: 'bosB@p3.test', nama_warung: 'Warung P3 B', tier: 'RM 99', paket: 'Bulanan', aktif: 1, katalog: 0, pin_bos: await hashPin('9999'), sampai_tanggal: '2099-12-31', negara: 'MY', mata_uang: 'MYR' },
       ],
       stafs: [
         { id: 'st_p3_kas', kedai: KODE_A, nama: 'Ani', peran: 'Kasir', pin: await hashPin('2222'), dapur: '' },
@@ -8855,6 +8855,7 @@ async function testKunciPaketModeAwalDanDemoGrow() {
     pin_bos: pinBosHash,
     aktif: 1, sampai_tanggal: '2099-12-31', tier, periode: 'bulanan',
     max_kasir: 2, max_pelayan: 2, max_dapur: 2, max_staf_dapur: 2, max_meja: 20, max_menu: 200, katalog: 0,
+    negara: 'MY', mata_uang: 'MYR',
   });
 
   const env = makeMockWorkerEnv({
@@ -9704,7 +9705,7 @@ async function testPromptCLaporanGabunganBos() {
     assert.strictEqual(ringA.status, 200);
     assert.strictEqual(ringA.body.multi_toko, true);
     assert.strictEqual(ringA.body.jumlah_toko, 3);
-    assert.strictEqual(ringA.body.tz_fallback_default, 'Asia/Kuala_Lumpur');
+    assert.strictEqual(ringA.body.tz_fallback_default, 'UTC');
     assert.strictEqual(ringA.body.ada_tz_fallback, true);
     assert.strictEqual(ringA.body.ada_currency_fallback, true);
     assert.ok(!ringA.body.toko.some((t) => t.kode_warung === 'KM-SOLO-B'), 'Toko Bos B tidak boleh pernah muncul pada hasil Bos A');
@@ -9732,23 +9733,28 @@ async function testPromptCLaporanGabunganBos() {
     assert.strictEqual(jkt.omzet_bulan_ini, 200000);
     assert.strictEqual(jkt.order_bulan_ini, 8);
 
-    assert.strictEqual(notz.zona_waktu, 'Asia/Kuala_Lumpur');
+    assert.strictEqual(notz.zona_waktu, 'UTC');
     assert.strictEqual(notz.tz_fallback, true);
     assert.strictEqual(notz.currency_fallback, true);
     assert.strictEqual(notz.omzet_hari_ini, 19.5);
     assert.strictEqual(notz.omzet_bulan_ini, 19.5);
 
-    // Total dipisahkan per mata uang (IDR tidak dicampur dengan MYR)
-    assert.strictEqual(ringA.body.total_per_mata_uang.length, 2);
+    // Total dipisahkan per mata uang (IDR, MYR, dan tanpa mata uang tidak dicampur)
+    assert.strictEqual(ringA.body.total_per_mata_uang.length, 3);
     const totIdr = ringA.body.total_per_mata_uang.find((g) => g.mata_uang === 'IDR');
     const totMyr = ringA.body.total_per_mata_uang.find((g) => g.mata_uang === 'MYR');
+    const totUnk = ringA.body.total_per_mata_uang.find((g) => g.mata_uang === 'UNKNOWN');
     assert.deepStrictEqual(
       { jumlah: totIdr.jumlah_toko, hari: totIdr.omzet_hari_ini, bulan: totIdr.omzet_bulan_ini },
       { jumlah: 1, hari: 75000, bulan: 200000 }
     );
     assert.deepStrictEqual(
       { jumlah: totMyr.jumlah_toko, hari: totMyr.omzet_hari_ini, bulan: totMyr.omzet_bulan_ini },
-      { jumlah: 2, hari: 170, bulan: 220 }
+      { jumlah: 1, hari: 150.5, bulan: 200.5 }
+    );
+    assert.deepStrictEqual(
+      { jumlah: totUnk.jumlah_toko, hari: totUnk.omzet_hari_ini, bulan: totUnk.omzet_bulan_ini },
+      { jumlah: 1, hari: 19.5, bulan: 19.5 }
     );
 
     // 2. Bos B (1 toko): multi_toko = false, array kosong
@@ -9833,8 +9839,8 @@ async function testPromptCLaporanGabunganBos() {
     assert.ok(!elRing.innerHTML.includes('<script>'), 'Nama toko wajib di-escape');
     assert.ok(elRing.innerHTML.includes('&lt;script&gt;x&lt;/script&gt;'), 'Nama toko ter-escape harus tampil');
     assert.ok(elRing.innerHTML.includes('Total IDR') && elRing.innerHTML.includes('Total MYR'), 'Total IDR dan MYR harus tampil terpisah');
-    assert.ok(elRing.innerHTML.includes('Rp75.000') && elRing.innerHTML.includes('RM 170.00'), 'Format uang IDR & MYR harus benar');
-    assert.ok(elRing.innerHTML.includes('fallback Asia/Kuala_Lumpur'), 'Catatan fallback zona waktu harus tampil');
+    assert.ok(elRing.innerHTML.includes('Rp75.000') && elRing.innerHTML.includes('RM 150.50'), 'Format uang IDR & MYR harus benar');
+    assert.ok(elRing.innerHTML.includes('fallback UTC'), 'Catatan fallback zona waktu harus tampil');
   } finally {
     global.Date = RealDate;
   }
@@ -10975,7 +10981,7 @@ async function testTahap2SatuanDanKonversi() {
   const env = makeMockWorkerEnv({
     tables: {
       licenses: [
-        { id: 'lic_t2', kode_warung: KODE, email_pembeli: 'bos@t2.test', nama_warung: 'Warung T2', tier: 'RM 99', paket: 'Bulanan', aktif: 1, katalog: 1, pin_bos: await hashPin('1234'), sampai_tanggal: '2099-12-31' },
+        { id: 'lic_t2', kode_warung: KODE, email_pembeli: 'bos@t2.test', nama_warung: 'Warung T2', tier: 'RM 99', paket: 'Bulanan', aktif: 1, katalog: 1, pin_bos: await hashPin('1234'), sampai_tanggal: '2099-12-31', negara: 'MY', mata_uang: 'MYR' },
       ],
       stafs: [
         { id: 'st_t2_kas', kedai: KODE, nama: 'Kasir T2', peran: 'Kasir', pin: await hashPin('2222'), dapur: '' },
@@ -11316,7 +11322,7 @@ async function testTahap3AturanStok() {
   const env = makeMockWorkerEnv({
     tables: {
       licenses: [
-        { id: 'lic_t3', kode_warung: KODE, email_pembeli: 'bos@t3.test', nama_warung: 'Warung T3', tier: 'RM 99', paket: 'Bulanan', aktif: 1, katalog: 1, pin_bos: await hashPin('1234'), sampai_tanggal: '2099-12-31' },
+        { id: 'lic_t3', kode_warung: KODE, email_pembeli: 'bos@t3.test', nama_warung: 'Warung T3', tier: 'RM 99', paket: 'Bulanan', aktif: 1, katalog: 1, pin_bos: await hashPin('1234'), sampai_tanggal: '2099-12-31', negara: 'MY', mata_uang: 'MYR' },
       ],
       stafs: [
         { id: 'st_t3_kas', kedai: KODE, nama: 'Kasir T3', peran: 'Kasir', pin: await hashPin('2222'), dapur: '' },
@@ -11706,10 +11712,10 @@ async function testTahap4TukarCaraDanSemakPagi() {
   const env = makeMockWorkerEnv({
     tables: {
       licenses: [
-        { id: 'lic_t4_jkt', kode_warung: KODE_JKT, email_pembeli: 'jkt@t4.test', nama_warung: 'Warung T4 JKT', tier: 'RM 99', paket: 'Bulanan', aktif: 1, katalog: 1, pin_bos: await hashPin('1234'), sampai_tanggal: '2099-12-31' },
-        { id: 'lic_t4_ny', kode_warung: KODE_NY, email_pembeli: 'ny@t4.test', nama_warung: 'Warung T4 NY', tier: 'RM 99', paket: 'Bulanan', aktif: 1, katalog: 1, pin_bos: await hashPin('1234'), sampai_tanggal: '2099-12-31' },
-        { id: 'lic_t4_cln', kode_warung: KODE_CLEAN, email_pembeli: 'cln@t4.test', nama_warung: 'Warung T4 Bersih', tier: 'RM 99', paket: 'Bulanan', aktif: 1, katalog: 1, pin_bos: await hashPin('1234'), sampai_tanggal: '2099-12-31' },
-        { id: 'lic_t4_oth', kode_warung: KODE_OTHER, email_pembeli: 'oth@t4.test', nama_warung: 'Warung T4 Lain', tier: 'RM 99', paket: 'Bulanan', aktif: 1, katalog: 1, pin_bos: await hashPin('1234'), sampai_tanggal: '2099-12-31' },
+        { id: 'lic_t4_jkt', kode_warung: KODE_JKT, email_pembeli: 'jkt@t4.test', nama_warung: 'Warung T4 JKT', tier: 'RM 99', paket: 'Bulanan', aktif: 1, katalog: 1, pin_bos: await hashPin('1234'), sampai_tanggal: '2099-12-31', negara: 'ID', mata_uang: 'IDR' },
+        { id: 'lic_t4_ny', kode_warung: KODE_NY, email_pembeli: 'ny@t4.test', nama_warung: 'Warung T4 NY', tier: 'RM 99', paket: 'Bulanan', aktif: 1, katalog: 1, pin_bos: await hashPin('1234'), sampai_tanggal: '2099-12-31', negara: 'MY', mata_uang: 'MYR' },
+        { id: 'lic_t4_cln', kode_warung: KODE_CLEAN, email_pembeli: 'cln@t4.test', nama_warung: 'Warung T4 Bersih', tier: 'RM 99', paket: 'Bulanan', aktif: 1, katalog: 1, pin_bos: await hashPin('1234'), sampai_tanggal: '2099-12-31', negara: 'MY', mata_uang: 'MYR' },
+        { id: 'lic_t4_oth', kode_warung: KODE_OTHER, email_pembeli: 'oth@t4.test', nama_warung: 'Warung T4 Lain', tier: 'RM 99', paket: 'Bulanan', aktif: 1, katalog: 1, pin_bos: await hashPin('1234'), sampai_tanggal: '2099-12-31', negara: 'MY', mata_uang: 'MYR' },
       ],
       settings: [
         { id: 'set_tz_jkt', key: 'tz_' + KODE_JKT, value: JSON.stringify({ tz: 'Asia/Jakarta' }) },
@@ -12031,7 +12037,7 @@ async function testMaskingMenuPerPeran() {
   const env = makeMockWorkerEnv({
     tables: {
       licenses: [
-        { id: 'lic_msk', kode_warung: KODE, email_pembeli: 'm@t.test', nama_warung: 'Warung Masking', tier: 'RM 99', paket: 'Bulanan', aktif: 1, katalog: 1, pin_bos: await hashPin('1234'), sampai_tanggal: '2099-12-31' },
+        { id: 'lic_msk', kode_warung: KODE, email_pembeli: 'm@t.test', nama_warung: 'Warung Masking', tier: 'RM 99', paket: 'Bulanan', aktif: 1, katalog: 1, pin_bos: await hashPin('1234'), sampai_tanggal: '2099-12-31', negara: 'MY', mata_uang: 'MYR' },
       ],
       stafs: [
         { id: 'st_mk', kedai: KODE, nama: 'Kasir M', peran: 'Kasir', pin: await hashPin('2222'), dapur: '' },
@@ -12221,6 +12227,7 @@ async function testVerifikasiKatalogDanStok() {
       licenses: [{
         id: 'lic_vk', kode_warung: KODE, email_pembeli: 'vk@t.test', nama_warung: 'Kedai Verif', aktif: 1,
         sampai_tanggal: '2099-12-31', tier: 'pro', paket: 'Bulanan', status: 'aktif', katalog: 1, pin_bos: pinHash,
+        negara: 'ID', mata_uang: 'IDR',
       }],
       stafs: [
         { id: 'st_vk_kas', kedai: KODE, nama: 'Kasir Ani', peran: 'Kasir', pin: kasHash, dapur: '' },
@@ -12789,10 +12796,10 @@ async function testAturanAddonPerTier() {
   const env = makeMockWorkerEnv({
     tables: {
       licenses: [
-        { id: 'lt', kode_warung: 'KM-T-TRIAL', email_pembeli: 't@test.com', tier: 'TRIAL', katalog: 1, aktif: 1, sampai_tanggal: '2026-12-31' },
-        { id: 'l29', kode_warung: 'KM-T-29', email_pembeli: '29@test.com', tier: 'RM 29', katalog: 0, aktif: 1, sampai_tanggal: '2026-12-31' },
-        { id: 'l59', kode_warung: 'KM-T-59', email_pembeli: '59@test.com', tier: 'RM 59', katalog: 0, aktif: 1, sampai_tanggal: '2026-12-31' },
-        { id: 'l99', kode_warung: 'KM-T-99', email_pembeli: '99@test.com', tier: 'RM 99', katalog: 1, max_kasir: 5, aktif: 1, sampai_tanggal: '2026-12-31' },
+        { id: 'lt', kode_warung: 'KM-T-TRIAL', email_pembeli: 't@test.com', tier: 'TRIAL', katalog: 1, aktif: 1, sampai_tanggal: '2026-12-31', negara: 'MY', mata_uang: 'MYR' },
+        { id: 'l29', kode_warung: 'KM-T-29', email_pembeli: '29@test.com', tier: 'RM 29', katalog: 0, aktif: 1, sampai_tanggal: '2026-12-31', negara: 'MY', mata_uang: 'MYR' },
+        { id: 'l59', kode_warung: 'KM-T-59', email_pembeli: '59@test.com', tier: 'RM 59', katalog: 0, aktif: 1, sampai_tanggal: '2026-12-31', negara: 'MY', mata_uang: 'MYR' },
+        { id: 'l99', kode_warung: 'KM-T-99', email_pembeli: '99@test.com', tier: 'RM 99', katalog: 1, max_kasir: 5, aktif: 1, sampai_tanggal: '2026-12-31', negara: 'MY', mata_uang: 'MYR' },
       ],
       settings: [
         { id: 's_legacy_29', key: 'addons_KM-T-29', value: JSON.stringify(legacyFlags) },
@@ -13153,9 +13160,9 @@ async function testKuotaServerCabangDanPro() {
   const env = makeMockWorkerEnv({
     tables: {
       licenses: [
-        { id: 'lq29', kode_warung: 'KM-Q-29', nama_warung: 'Kedai 29', email_pembeli: 'q29@test.com', pin_bos: pinHash1234, tier: 'RM 29', periode: 'bulanan', status: 'aktif', aktif: 1, sampai_tanggal: '2099-12-31', max_kasir: 1, max_pelayan: 1, max_dapur: 2, max_staf_dapur: 2, max_meja: 15, max_menu: 100, katalog: 0 },
-        { id: 'lq99', kode_warung: 'KM-Q-99', nama_warung: 'Kedai 99', email_pembeli: 'q99@test.com', pin_bos: pinHash1234, tier: 'RM 99', periode: 'bulanan', status: 'aktif', aktif: 1, sampai_tanggal: '2099-12-31', max_kasir: 1, max_pelayan: 7, max_dapur: 4, max_staf_dapur: 4, max_meja: 60, max_menu: 999999, katalog: 1 },
-        { id: 'linc', kode_warung: 'KM-IND-59', nama_warung: 'Induk 59', email_pembeli: 'induk@test.com', pin_bos: pinHash1234, tier: 'RM 59', periode: 'bulanan', status: 'aktif', aktif: 1, sampai_tanggal: '2099-12-31', max_kasir: 1, max_pelayan: 3, max_dapur: 3, max_staf_dapur: 3, max_meja: 30, max_menu: 300, katalog: 0 },
+        { id: 'lq29', kode_warung: 'KM-Q-29', nama_warung: 'Kedai 29', email_pembeli: 'q29@test.com', pin_bos: pinHash1234, tier: 'RM 29', periode: 'bulanan', status: 'aktif', aktif: 1, sampai_tanggal: '2099-12-31', max_kasir: 1, max_pelayan: 1, max_dapur: 2, max_staf_dapur: 2, max_meja: 15, max_menu: 100, katalog: 0, negara: 'MY', mata_uang: 'MYR' },
+        { id: 'lq99', kode_warung: 'KM-Q-99', nama_warung: 'Kedai 99', email_pembeli: 'q99@test.com', pin_bos: pinHash1234, tier: 'RM 99', periode: 'bulanan', status: 'aktif', aktif: 1, sampai_tanggal: '2099-12-31', max_kasir: 1, max_pelayan: 7, max_dapur: 4, max_staf_dapur: 4, max_meja: 60, max_menu: 999999, katalog: 1, negara: 'MY', mata_uang: 'MYR' },
+        { id: 'linc', kode_warung: 'KM-IND-59', nama_warung: 'Induk 59', email_pembeli: 'induk@test.com', pin_bos: pinHash1234, tier: 'RM 59', periode: 'bulanan', status: 'aktif', aktif: 1, sampai_tanggal: '2099-12-31', max_kasir: 1, max_pelayan: 3, max_dapur: 3, max_staf_dapur: 3, max_meja: 30, max_menu: 300, katalog: 0, negara: 'MY', mata_uang: 'MYR' },
       ],
       dapurs: [
         { id: 'dq1', kedai: 'KM-Q-29', nama: 'Dapur 1' },

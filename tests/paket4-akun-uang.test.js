@@ -121,6 +121,11 @@ function setupEnv({ apply0011 = true } = {}) {
   );
   insLic.run('lic_a', 'AK1', 'Kedai Akun Satu', 'a@test.com', now, now);
   insLic.run('lic_b', 'AK2', 'Kedai Akun Dua', 'b@test.com', now, now);
+  const insNeg = sqlite.prepare(
+    `INSERT INTO settings (id, "key", value, created_at, updated_at) VALUES (?, ?, ?, ?, ?)`
+  );
+  insNeg.run('set_neg_ak1', 'negara_AK1', JSON.stringify({ negara: 'MY' }), now, now);
+  insNeg.run('set_neg_ak2', 'negara_AK2', JSON.stringify({ negara: 'MY' }), now, now);
 
   const kv = makeMockKv();
   const env = {

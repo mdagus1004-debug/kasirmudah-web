@@ -149,11 +149,13 @@ function seedLicense(sqlite, {
   status = 'aktif',
   maxKiosk = 0,
   addonExpiresJson = '',
+  negara = 'MY',
+  mataUang = 'MYR',
 }) {
   const q = getQuotaForTier(tier, kode);
   const now = new Date().toISOString();
   sqlite.prepare(
-    'INSERT INTO licenses (id, kode_warung, nama_warung, email_pembeli, pin_bos, aktif, sampai_tanggal, tier, periode, paket, max_kasir, max_pelayan, max_dapur, max_staf_dapur, max_meja, max_menu, max_kiosk, katalog, status, induk_kode, addon_expires_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    'INSERT INTO licenses (id, kode_warung, nama_warung, email_pembeli, pin_bos, aktif, sampai_tanggal, tier, periode, paket, max_kasir, max_pelayan, max_dapur, max_staf_dapur, max_meja, max_menu, max_kiosk, katalog, status, induk_kode, addon_expires_json, negara, mata_uang, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
   ).run(
     'lic_' + kode,
     kode,
@@ -176,6 +178,8 @@ function seedLicense(sqlite, {
     status,
     '',
     addonExpiresJson,
+    negara,
+    mataUang,
     now,
     now
   );

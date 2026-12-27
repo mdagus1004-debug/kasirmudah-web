@@ -106,12 +106,12 @@ async function seedShop(env, kode, { maxKiosk = 2, tier = 'RM 99' } = {}) {
   const activeUntil = addDaysYmd(today, 30);
   const pinHash = await hashPin('1234');
   await env.DB.prepare(
-    'INSERT INTO licenses (id, kode_warung, nama_warung, email_pembeli, pin_bos, aktif, sampai_tanggal, tier, periode, paket, max_kasir, max_pelayan, max_dapur, max_staf_dapur, max_meja, max_menu, max_kiosk, katalog, status, induk_kode, addon_expires_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    'INSERT INTO licenses (id, kode_warung, nama_warung, email_pembeli, pin_bos, aktif, sampai_tanggal, tier, periode, paket, max_kasir, max_pelayan, max_dapur, max_staf_dapur, max_meja, max_menu, max_kiosk, katalog, status, induk_kode, addon_expires_json, negara, mata_uang, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
   ).bind(
     'lic_' + kode, kode, 'Warung ' + kode, kode.toLowerCase() + '@test.local', pinHash,
     1, activeUntil, tier, 'bulanan', tier + ' (Bulanan)',
     q.max_kasir, q.max_pelayan, q.max_dapur, q.max_staf_dapur, q.max_meja, q.max_menu, maxKiosk,
-    1, 'aktif', '', maxKiosk > 0 ? JSON.stringify({ kiosk: activeUntil }) : '', now, now
+    1, 'aktif', '', maxKiosk > 0 ? JSON.stringify({ kiosk: activeUntil }) : '', 'MY', 'MYR', now, now
   ).run();
   await env.DB.prepare(
     'INSERT INTO pengaturan (id, kedai, nama_warung, status_buka, katalog_aktif, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
