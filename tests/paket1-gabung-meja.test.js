@@ -153,7 +153,7 @@ async function runTests() {
     catch (err) { failed++; console.error('FAIL:', name, '-', err.stack || err.message); }
   }
 
-  await test('gabung meja menolak <2 meja, meja tanpa order aktif, dan non-kasir', async () => {
+  await test('gabung meja menolak <2 meja dan meja tanpa order aktif, dan mengizinkan pelayan (P2)', async () => {
     const sqlite = setupDb();
     const env = makeEnv(sqlite, makeBroadcastCapture());
     await seedShopSession(env, { token: 'tok_k', kode: 'TG1', peran: 'kasir', nama: 'Ani' });
@@ -174,11 +174,13 @@ async function runTests() {
     assert.strictEqual(rEmpty.status, 400);
     assert.strictEqual(rEmpty.json.code, 'TABLE_NO_ACTIVE_ORDER');
 
+    insertOrder(sqlite, { id: 'o2', meja: 'Meja 2' });
     const rRole = await callWorker(worker, env, '/api/table-group/create', {
       headers: { 'X-Shop-Token': 'tok_p' },
       body: { kode_warung: 'TG1', meja_list: ['Meja 1', 'Meja 2'] },
     });
-    assert.strictEqual(rRole.status, 403);
+    assert.strictEqual(rRole.status, 200);
+    assert.strictEqual(rRole.json.ok, true);
   });
 
   await test('gabung 2 meja membuat table_groups aktif tanpa mengubah orders.meja dan cegah gabung ganda', async () => {

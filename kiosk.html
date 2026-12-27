@@ -641,7 +641,7 @@
     <div id="payMsgBox" class="kiosk-msg"></div>
 
     <div id="payQrisWrap" class="kiosk-qr-box" style="display:none">
-      <div style="font-size:18px;font-weight:800">Scan QRIS / DuitNow di layar ini</div>
+      <div style="font-size:18px;font-weight:800" id="payQrLabel">Scan QR di layar ini</div>
       <div id="payQrCanvas" style="background:#fff;padding:14px;border-radius:14px"></div>
       <img id="payQrImg" alt="QR Pembayaran" style="display:none;width:280px;height:280px;object-fit:contain;background:#fff;padding:10px;border-radius:14px">
     </div>
@@ -653,7 +653,7 @@
     </div>
 
     <div id="payEmbedWrap" class="kiosk-qr-box" style="display:none;width:100%">
-      <div style="font-size:18px;font-weight:800" id="payEmbedLabel">Halaman Pembayaran FPX</div>
+      <div style="font-size:18px;font-weight:800" id="payEmbedLabel">Halaman Pembayaran Online</div>
       <div class="kiosk-iframe-wrap">
         <iframe id="payEmbedFrame" title="Pembayaran Online" referrerpolicy="no-referrer" sandbox="allow-forms allow-scripts allow-same-origin allow-popups"></iframe>
       </div>
@@ -743,7 +743,7 @@
 
   // Semua state pelanggan HANYA hidup di RAM halaman ini (TIDAK disimpan di localStorage / sessionStorage).
   var tipTerpilih = ''; // 'dine' | 'takeaway'
-  var kioskMode = 'self_service'; // 'self_service' | 'pelayan'
+  var kioskMode = 'pelayan'; // 'self_service' | 'pelayan'
   var mejaTerpilih = '';
   var daftarMeja = [];
   var mejaPenuhSet = {};
@@ -1360,7 +1360,7 @@
     var negara = String((caraAStatus && caraAStatus.negara) || '').toUpperCase();
     var opts = [];
     if (aktif) {
-      opts.push({ v: 'qr', t: negara === 'MY' ? 'DuitNow / QR' : 'QRIS / QR' });
+      opts.push({ v: 'qr', t: negara === 'MY' ? 'DuitNow' : (negara === 'ID' ? 'QRIS' : 'QR Pembayaran') });
       if (negara === 'ID' && caraAStatus.va_available && Array.isArray(caraAStatus.va_banks) && caraAStatus.va_banks.length) {
         opts.push({ v: 'va', t: 'Virtual Account' });
       }
@@ -1461,9 +1461,14 @@
         };
       });
       if (!currentBatchRowId) currentBatchRowId = makeBatchRowId();
+      var isOnlineChoice = Boolean(caraAStatus && caraAStatus.cara_a_aktif) && metodeBayarDipilih !== 'cash';
+      var payModeKirim = isOnlineChoice ? 'online' : (kioskMode === 'self_service' ? 'kasir' : 'nanti');
+      var bayarLabelKirim = isOnlineChoice ? 'Bayar Online' : (kioskMode === 'self_service' ? 'Bayar di Kasir' : 'Bayar Nanti');
       var reqBody = {
         rowId: currentBatchRowId,
         tip: tipTerpilih,
+        pay_mode: payModeKirim,
+        bayar_label: bayarLabelKirim,
         items: payloadItems
       };
       if (kioskMode === 'pelayan' && tipTerpilih === 'dine' && mejaTerpilih) {
@@ -1563,6 +1568,17 @@
       document.getElementById('payAmountText').textContent = formatNominalSen(res.amount_sen, res.currency);
       document.getElementById('payRefText').textContent = currentPaymentRef ? ('Ref: ' + currentPaymentRef) : '';
 
+      var negaraPay = String((caraAStatus && caraAStatus.negara) || '').toUpperCase();
+      var qrLblEl = document.getElementById('payQrLabel');
+      if (qrLblEl) {
+        qrLblEl.textContent = negaraPay === 'MY'
+          ? 'Scan DuitNow di layar ini'
+          : (negaraPay === 'ID' ? 'Scan QRIS di layar ini' : 'Scan QR di layar ini');
+      }
+      var embedLblEl = document.getElementById('payEmbedLabel');
+      if (embedLblEl) {
+        embedLblEl.textContent = negaraPay === 'MY' ? 'Halaman Pembayaran FPX' : 'Halaman Pembayaran Online';
+      }
       var isVa = res.flow === 'va' || Boolean(res.va_number);
       var isQris = !isVa && (res.flow === 'qris' || Boolean(res.qr_string) || Boolean(res.qr_url));
       if (isVa) {
@@ -1687,10 +1703,10 @@
       big.textContent = currentNoAntrian ? ('Nomor ' + currentNoAntrian) : 'LUNAS';
       big.className = 'kiosk-big-queue is-paid';
       sub.textContent = isTake
-        ? 'Tunggu dipanggil untuk ambil pesanan.'
+        ? 'Pembayaran terverifikasi, langsung masuk dapur. Tunggu dipanggil untuk ambil pesanan.'
         : (isPelayanDine
-            ? ('Pesanan akan diantar ke ' + mejaTerpilih + '.')
-            : 'Pembayaran diterima, pesanan masuk dapur.');
+            ? ('Pembayaran terverifikasi, langsung masuk dapur. Pesanan akan diantar ke ' + mejaTerpilih + '.')
+            : 'Pembayaran diterima, pesanan masuk dapur. Ambil sendiri saat dipanggil.');
     } else {
       icon.textContent = currentNoAntrian ? '🎫' : '🧾';
       if (currentNoAntrian) {
@@ -1700,7 +1716,7 @@
               ? ('Nomor ' + currentNoAntrian + ' - ' + mejaTerpilih + ', Pesanan Akan Diantar ke ' + mejaTerpilih)
               : ('Nomor ' + currentNoAntrian + ', Silakan Tunggu, Akan Dipanggil'));
       } else {
-        head.textContent = 'Pesanan Terkirim';
+        head.textContent = isPelayanDine ? 'Pesanan Menunggu Konfirmasi Kasir' : 'Pesanan Menunggu Pembayaran di Kasir';
       }
       big.textContent = currentNoAntrian
         ? ('Nomor ' + currentNoAntrian)
@@ -1708,11 +1724,13 @@
       big.className = 'kiosk-big-queue' + (isTake ? ' is-takeaway' : '');
       sub.textContent = currentNoAntrian
         ? (isTake
-            ? 'Tunjukkan nomor ini ke Kasir untuk bayar, lalu tunggu dipanggil untuk ambil.'
+            ? 'Tunjukkan nomor ini ke Kasir untuk bayar dulu, lalu masuk dapur dan ambil sendiri.'
             : (isPelayanDine
-                ? ('Tunjukkan nomor ini ke Kasir untuk bayar. Pesanan akan diantar ke ' + mejaTerpilih + '.')
-                : 'Tunjukkan nomor ini ke Kasir untuk bayar.'))
-        : 'Tunjukkan nomor ini ke Kasir untuk bayar. Nomor antrian muncul setelah pesanan masuk dapur.';
+                ? ('Kasir akan verifikasi dan mengirim ke dapur. Pesanan akan diantar ke ' + mejaTerpilih + ', bayar belakangan.')
+                : 'Tunjukkan nomor ini ke Kasir untuk bayar dulu, lalu masuk dapur dan ambil sendiri.'))
+        : (isPelayanDine
+            ? ('Kasir akan memverifikasi lalu tekan Kirim ke Dapur. Pesanan akan diantar ke ' + mejaTerpilih + ', bayar belakangan.')
+            : 'Bayar dulu di Kasir. Setelah dibayar, pesanan masuk dapur dan ambil sendiri saat dipanggil.');
     }
     meta.textContent = isPelayanDine
       ? (mejaTerpilih + ' · ' + MEJA + ' · DINE IN (D)')

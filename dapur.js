@@ -55,6 +55,26 @@ let _loadedOnce = false;
 let _prevBaruCount = -1;
 let _dismissedBatalIds = {};
 let _snapshotAtDapur = 0;
+let TAMPILKAN_PELAYAN_DAPUR = true;
+let MODE_RESTORAN_DAPUR = 'tidak_layan_diri';
+
+async function syncVisibilitasPelayanDapur(){
+  if(!KODE) return;
+  try{
+    let [rTp, rMr] = await Promise.all([
+      apiPost('/api/setting/get', { kode_warung: KODE, keyPrefix: 'tampilkan_pelayan' }).catch(() => null),
+      apiPost('/api/setting/get', { kode_warung: KODE, keyPrefix: 'mode_restoran' }).catch(() => null),
+    ]);
+    if(rTp && rTp.ok){
+      let tpVal = rTp.tampilkan_pelayan !== undefined ? rTp.tampilkan_pelayan : (rTp.data && rTp.data.tampilkan_pelayan);
+      TAMPILKAN_PELAYAN_DAPUR = (tpVal !== false);
+    }
+    if(rMr && rMr.ok && rMr.data && typeof rMr.data === 'object'){
+      let m = String(rMr.data.mode_restoran || '').trim().toLowerCase();
+      MODE_RESTORAN_DAPUR = (m === 'layan_diri' || m === 'campuran') ? m : 'tidak_layan_diri';
+    }
+  }catch(_){}
+}
 
 function lisensiHTML(judul, isi, btn){
   return '<div style="margin:0;background:#faf8f5;color:#111;font-family:Inter,system-ui,Arial,sans-serif;padding:16px"><div style="max-width:440px;margin:28px auto;background:#fff;border:1px solid #e8e2d9;border-radius:18px;padding:20px"><div style="font-size:11px;letter-spacing:2px;color:#c9a96a;font-weight:700">KASIR RESTORAN</div><h2 style="margin:8px 0 0">' + judul + '</h2><p style="color:#6b6b6b">' + isi + '</p>' + (btn || '') + '</div></div>';
@@ -473,7 +493,7 @@ function handlerDapur(ev, requestSync, meta, onRender){
   } else if(/^(meja|staf|dapur)_/.test(ev.type) || ev.type === 'setting_changed' || ev.type === 'pengaturan_changed'){
     if(ev.type === 'setting_changed'){
       let kp = d && typeof d.keyPrefix === 'string' ? d.keyPrefix : '';
-      if(!kp || kp === 'mata_uang' || kp === 'tz' || kp === 'negara' || kp === 'pajak') syncPengaturanLiveDapur(renderFn);
+      if(!kp || kp === 'mata_uang' || kp === 'tz' || kp === 'negara' || kp === 'pajak' || kp === 'tampilkan_pelayan' || kp === 'mode_restoran' || kp === 'kiosk_config' || kp === 'menu_qr_config') syncPengaturanLiveDapur(renderFn);
     }
     doSync('all');
   }
@@ -501,6 +521,9 @@ function syncPengaturanLiveDapur(renderFn){
       }
       if(typeof window !== 'undefined' && typeof window.syncPajakDariServer === 'function'){
         tasks.push(window.syncPajakDariServer(KODE));
+      }
+      if(typeof syncVisibilitasPelayanDapur === 'function'){
+        tasks.push(syncVisibilitasPelayanDapur());
       }
       if(tasks.length) await Promise.all(tasks);
       let resB = null;
@@ -701,7 +724,9 @@ function filterDapur(id){
     let tableDisplayText = isKioskOrder
       ? (isKioskWithMeja ? (o.meja + ' - ' + o.slot) : (o.meja + ' - ' + (o.tipe === 'takeaway' ? 'Take Away' : 'Dine In')))
       : o.meja;
-    return `<div class="kds-ticket ${isBatal ? 'is-batal' : (isMasak ? 'is-masak' : '')}"><div>${saluranBannerHtml}<div class="kds-ticket-head"><div><div class="kds-table">${o.no_antrian ? `<span class="tag" style="background:#0f172a;color:#fff;font-family:var(--font-mono);font-weight:800;margin-right:6px">${esc(o.no_antrian)}</span>` : ''}${esc(tableDisplayText)}${o.tipe === 'takeaway' ? ` <span class="tag takeaway">🥡 ${TT('takeaway','Bungkus')}</span>` : ''}</div><small class="muted">${TT('pelayan','Pelayan')}: ${esc(o.pelayan || '-')} · <span class="tag ${isBatal ? 'batal' : (isMasak ? 'masak' : '')}">${isBatal ? 'BATAL' : esc(o.status)}</span>${deletedNotice}</small></div><span class="kds-timer ${elp.urgent && !isBatal ? 'urgent' : ''}">⏱ ${elp.text}</span></div><div style="margin-top:10px"><div class="kds-dish">${esc(o.menu)}<span class="kds-qty">x${o.qty}</span></div>${o.varian ? `<div style="margin-top:6px"><span class="tag varian">${esc(o.varian)}</span></div>` : ''}${o.catatan ? `<div class="note-badge" style="margin-top:8px;display:block;font-size:13px">📝 ${esc(o.catatan)}</div>` : ''}</div></div><div class="kds-actions">${actionHtml}</div></div>`;
+    let sembunyiPelayanTiket = (TAMPILKAN_PELAYAN_DAPUR === false || MODE_RESTORAN_DAPUR === 'layan_diri');
+    let pelayanMetaHtml = sembunyiPelayanTiket ? '' : `${TT('pelayan','Pelayan')}: ${esc(o.pelayan || '-')} · `;
+    return `<div class="kds-ticket ${isBatal ? 'is-batal' : (isMasak ? 'is-masak' : '')}"><div>${saluranBannerHtml}<div class="kds-ticket-head"><div><div class="kds-table">${o.no_antrian ? `<span class="tag" style="background:#0f172a;color:#fff;font-family:var(--font-mono);font-weight:800;margin-right:6px">${esc(o.no_antrian)}</span>` : ''}${esc(tableDisplayText)}${o.tipe === 'takeaway' ? ` <span class="tag takeaway">🥡 ${TT('takeaway','Bungkus')}</span>` : ''}</div><small class="muted">${pelayanMetaHtml}<span class="tag ${isBatal ? 'batal' : (isMasak ? 'masak' : '')}">${isBatal ? 'BATAL' : esc(o.status)}</span>${deletedNotice}</small></div><span class="kds-timer ${elp.urgent && !isBatal ? 'urgent' : ''}">⏱ ${elp.text}</span></div><div style="margin-top:10px"><div class="kds-dish">${esc(o.menu)}<span class="kds-qty">x${o.qty}</span></div>${o.varian ? `<div style="margin-top:6px"><span class="tag varian">${esc(o.varian)}</span></div>` : ''}${o.catatan ? `<div class="note-badge" style="margin-top:8px;display:block;font-size:13px">📝 ${esc(o.catatan)}</div>` : ''}</div></div><div class="kds-actions">${actionHtml}</div></div>`;
   }).join('') + `</div>` : '<div class="riwayat-lipat-kosong muted">' + esc(TT('kosong_dapur_antrean_tenang', 'Semua beres! Tidak ada pesanan yang menunggu dimasak saat ini.')) + '</div>');
   renderMenuDapur(dapurObj);
 }
@@ -903,6 +928,7 @@ async function syncSettingsDapur(){
   if(typeof window.syncHematWritesDariServer === 'function'){
     await window.syncHematWritesDariServer(KODE);
   }
+  await syncVisibilitasPelayanDapur();
 }
 
 if(!KODE){ location.href = 'masuk.html'; }

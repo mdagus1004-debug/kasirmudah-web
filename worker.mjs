@@ -6926,15 +6926,16 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
 
         let orderMeja = meja;
         let enforceExclusiveMeja = false;
-        if (auth.isKiosk && tipFinal === 'dine') {
+        let kioskModeForOrder = 'pelayan';
+        if (auth.isKiosk) {
           const [modeRestoranRowK, kioskCfgRow, menuQrCfgRowK] = await Promise.all([
             d1First(env, 'settings', 'SELECT value FROM settings WHERE "key" = ? LIMIT 1', ['mode_restoran_' + auth.kode]),
             d1First(env, 'settings', 'SELECT value FROM settings WHERE "key" = ? LIMIT 1', ['kiosk_config_' + auth.kode]),
             d1First(env, 'settings', 'SELECT value FROM settings WHERE "key" = ? LIMIT 1', ['menu_qr_config_' + auth.kode]),
           ]);
           const resolvedModeK = resolveModeRestoran({ modeRestoranRow: modeRestoranRowK, kioskCfgRow, menuQrCfgRow: menuQrCfgRowK });
-          const kioskMode = resolvedModeK.kiosk_mode;
-          if (kioskMode === 'pelayan') {
+          kioskModeForOrder = resolvedModeK.kiosk_mode;
+          if (tipFinal === 'dine' && kioskModeForOrder === 'pelayan') {
             const reqMejaAntar = String(body?.meja_antar || '').trim();
             if (!reqMejaAntar) {
               return json({ ok: false, error: 'Pilih meja terlebih dahulu.' }, 400);
@@ -7061,7 +7062,28 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         let qrPayMode = '';
         let bayarLabel = auth.isKiosk ? String(body?.bayar_label || '').trim().slice(0, 40) : '';
         let shouldAssignMenuAntrian = false;
-        if (isMenuQrOrder) {
+        if (auth.isKiosk) {
+          const reqPayModeRawK = String(body?.pay_mode || '').trim().toLowerCase();
+          const reqBayarLowerK = bayarLabel.toLowerCase();
+          const isOnlineReqK = reqPayModeRawK === 'online' || reqBayarLowerK === 'bayar online';
+          if (kioskModeForOrder === 'self_service') {
+            if (isOnlineReqK) {
+              qrPayMode = 'online';
+              bayarLabel = 'Bayar Online';
+            } else {
+              qrPayMode = 'kasir';
+              bayarLabel = 'Bayar di Kasir';
+            }
+          } else {
+            if (isOnlineReqK) {
+              qrPayMode = 'online';
+              bayarLabel = 'Bayar Online';
+            } else {
+              qrPayMode = 'nanti';
+              bayarLabel = 'Bayar Nanti';
+            }
+          }
+        } else if (isMenuQrOrder) {
           const [modeRestoranRowQ, kioskCfgRowQ, menuQrCfgRow] = await Promise.all([
             d1First(env, 'settings', 'SELECT value FROM settings WHERE "key" = ? LIMIT 1', ['mode_restoran_' + auth.kode]),
             d1First(env, 'settings', 'SELECT value FROM settings WHERE "key" = ? LIMIT 1', ['kiosk_config_' + auth.kode]),
@@ -7113,6 +7135,8 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           if (auth.isKiosk) {
             metaObj.src = 'kiosk';
             metaObj.slot = kioskSlotLabel;
+            metaObj.qrm = kioskModeForOrder;
+            metaObj.qrp = qrPayMode;
           } else if (isMenuQrOrder) {
             metaObj.qrm = menuQrMode;
             metaObj.qrp = qrPayMode;
@@ -7222,7 +7246,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             console.error('[ORDER] assignNoAntrianForOrders create-batch menu gagal:', errAnt?.message || errAnt);
           }
         }
-        const broadcastRoles = (isMenuQrOrder && menuQrMode === 'self_service' && qrPayMode === 'kasir')
+        const broadcastRoles = ((isMenuQrOrder && menuQrMode === 'self_service' && qrPayMode === 'kasir') || (auth.isKiosk && kioskModeForOrder === 'self_service' && qrPayMode === 'kasir'))
           ? ['bos', 'kasir']
           : ['bos', 'kasir', 'pelayan'];
         for (const snap of createdSnapshots) {
@@ -7248,7 +7272,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           meja: orderMeja,
           ...(assignedNoAntrian ? { no_antrian: assignedNoAntrian } : {}),
           ...(isMenuQrOrder ? { menu_qr_mode: menuQrMode, qr_pay: qrPayMode } : {}),
-          ...(auth.isKiosk ? { slot: kioskSlotLabel } : {}),
+          ...(auth.isKiosk ? { slot: kioskSlotLabel, kiosk_mode: kioskModeForOrder, qr_pay: qrPayMode } : {}),
           orderIds: createdIds,
           rows: createdSnapshots,
           subtotal_server: subtotalServer,
@@ -7983,7 +8007,8 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const touchesPaymentFields = raw.bayar !== undefined || raw.kasir !== undefined;
         const changesMeja = raw.meja !== undefined && String(raw.meja).trim() !== String(existing.meja || '').trim();
         const changesItems = raw.items !== undefined && String(raw.items || '').slice(0, 255) !== String(existing.items || '');
-        if (!isBosOrKasir && (touchesPriceOrDiscount || touchesPaymentFields || changesMeja || changesItems)) {
+        const allowPelayanMoveMeja = auth.role === 'pelayan' && changesMeja;
+        if (!isBosOrKasir && (touchesPriceOrDiscount || touchesPaymentFields || (changesMeja && !allowPelayanMoveMeja) || changesItems)) {
           return json({
             ok: false,
             code: 'ROLE_FORBIDDEN',
@@ -8013,7 +8038,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
 
         const patch = {};
         if (raw.status !== undefined) patch.status = String(raw.status).trim().toLowerCase();
-        if (raw.meja !== undefined && isBosOrKasir) patch.meja = String(raw.meja).trim();
+        if (raw.meja !== undefined && (isBosOrKasir || allowPelayanMoveMeja)) patch.meja = String(raw.meja).trim();
         if (raw.pelayan !== undefined) patch.pelayan = String(raw.pelayan || '').slice(0, 60);
         if (raw.kasir !== undefined && isBosOrKasir) patch.kasir = String(raw.kasir || '').slice(0, 60);
         if (raw.bayar !== undefined && isBosOrKasir) {
@@ -9012,7 +9037,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
-        const auth = await verifyShopSession(request, env, cleanKode, ['bos', 'kasir']);
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos', 'kasir', 'pelayan']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
         const id = String(body?.id || '').trim();
         if (!id) return json({ ok: false, error: 'id order asal wajib diisi.' }, 400);
@@ -9089,8 +9114,16 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           }
         }
 
-        // Validasi diskon opsional untuk split (hanya bos/kasir, sudah dibatasi auth di atas)
+        // Validasi diskon opsional untuk split (hanya bos/kasir)
         const hasDiskonPersen = body?.diskon !== undefined && body?.diskon !== null && String(body.diskon).trim() !== '';
+        const hasDiskonManual = body?.diskon_manual !== undefined && body?.diskon_manual !== null && String(body.diskon_manual).trim() !== '';
+        if (auth.role === 'pelayan' && (hasDiskonPersen || hasDiskonManual)) {
+          return json({
+            ok: false,
+            code: 'ROLE_FORBIDDEN',
+            error: 'Peran "pelayan" tidak diizinkan memberikan diskon pada pisah bayar.',
+          }, 403);
+        }
         let reqDiskonPersen = undefined;
         if (hasDiskonPersen) {
           const numD = Number(body.diskon);
@@ -9099,7 +9132,6 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           }
           reqDiskonPersen = Math.floor(numD);
         }
-        const hasDiskonManual = body?.diskon_manual !== undefined && body?.diskon_manual !== null && String(body.diskon_manual).trim() !== '';
         let reqDiskonManual = 0;
         if (hasDiskonManual) {
           const numDm = Number(body.diskon_manual);
@@ -9913,7 +9945,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
-        const auth = await verifyShopSession(request, env, cleanKode, ['bos', 'kasir']);
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos', 'kasir', 'pelayan']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
 
         const rawList = Array.isArray(body?.meja_list) ? body.meja_list : [];
@@ -9975,7 +10007,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         if (!env.DB) return json({ ok: false, error: 'Database D1 (DB) belum di-bind di environment server.' }, 503);
         let body = {}; try { body = await request.json(); } catch (_) {}
         const cleanKode = String(body?.kode_warung || body?.kode || body?.kedai || '').trim().toUpperCase();
-        const auth = await verifyShopSession(request, env, cleanKode, ['bos', 'kasir']);
+        const auth = await verifyShopSession(request, env, cleanKode, ['bos', 'kasir', 'pelayan']);
         if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
 
         const grpId = String(body?.id || '').trim();

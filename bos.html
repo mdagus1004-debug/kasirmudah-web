@@ -758,11 +758,11 @@
         <div class="card">
           <h2><span>5. <span data-i18n="staf">Staf</span></span> <span class="tag" id="countStaf"></span></h2>
           <p class="muted" id="infoJatahStaf"></p>
-          <div class="row"><input id="inStaf" data-i18n-ph="nama_staf" placeholder="Nama Staf"><select id="inStafPeran" onchange="toggleDapurStaf()"><option value="Pelayan" data-i18n="pelayan">Pelayan</option><option value="Kasir" data-i18n="kasir">Kasir</option><option value="Dapur" data-i18n="dapur">Dapur</option><option value="Bos" data-i18n="bos">Pemilik</option></select></div>
+          <div class="row"><input id="inStaf" data-i18n-ph="nama_staf" placeholder="Nama Staf"><select id="inStafPeran" onchange="toggleDapurStaf()"><option value="Pelayan" id="optStafPeranPelayan" data-i18n="pelayan">Pelayan</option><option value="Kasir" data-i18n="kasir">Kasir</option><option value="Dapur" data-i18n="dapur">Dapur</option><option value="Bos" data-i18n="bos">Pemilik</option></select></div>
           <div class="row" id="rowDapurStaf" style="display:none;margin-top:8px"><select id="inStafDapur"></select><input id="inStafPinDapur" data-i18n-ph="pin_4_angka" placeholder="PIN 4 angka" maxlength="4" inputmode="numeric" type="password"></div>
           <div class="row" id="rowPinStaf" style="margin-top:8px"><input id="inStafPin" data-i18n-ph="pin_4_angka" placeholder="PIN Staf 4 angka" maxlength="4" inputmode="numeric" type="password"></div>
           <button class="btn-primary" onclick="tambah('stafs')" style="width:100%;margin-top:8px" id="btnTambahStaf" data-i18n="tambah">Tambah Staf</button>
-          <div class="row" style="margin-top:8px"><button class="btn-lock" onclick="beliTambah('pelayan')" data-i18n="beli_tambah_pelayan">🔒 Tambah Kuota Pelayan</button><button class="btn-lock" onclick="beliTambah('kasir')" data-i18n="beli_tambah_kasir">🔒 Tambah Kuota Kasir</button></div>
+          <div class="row" style="margin-top:8px"><button class="btn-lock" id="btnTambahKuotaPelayan" onclick="beliTambah('pelayan')" data-i18n="beli_tambah_pelayan">🔒 Tambah Kuota Pelayan</button><button class="btn-lock" onclick="beliTambah('kasir')" data-i18n="beli_tambah_kasir">🔒 Tambah Kuota Kasir</button></div>
           <div id="listStaf" style="margin-top:10px"></div>
         </div>
       </div>
@@ -1191,7 +1191,7 @@
                   <label data-i18n="banner_promo">Banner Promo</label><input id="inBanner" placeholder="Diskon 10% hari ini" data-i18n-ph="bos_ph_banner_promo_contoh">
                   <div class="row">
                     <div><label data-i18n="status_warung">Status Toko</label><select id="inStatusBuka"><option value="Buka" data-i18n="status_buka">Buka</option><option value="Tutup" data-i18n="status_tutup">Tutup</option></select></div>
-                    <div><label data-i18n="self_order_label">QR Pesan Mandiri (Persetujuan Pelayan)</label><select id="inSelfOrder"><option value="1" data-i18n="self_order_on">Aktif (Pelanggan pesan via QR → Disetujui Pelayan)</option><option value="0" data-i18n="self_order_off">Nonaktif (Katalog lihat saja)</option></select></div>
+                    <div><label id="lblSelfOrderKatalog">QR Pesan Mandiri (Ikut Mode Restoran)</label><select id="inSelfOrder"><option value="1" id="optSelfOrderOn">Aktif (Pelanggan pesan via QR sesuai Mode Restoran)</option><option value="0" data-i18n="self_order_off">Nonaktif (Katalog lihat saja)</option></select></div>
                   </div>
                   <label data-i18n="qr_bayar_upload">QR Bayar - Upload Gambar QR</label><input type="file" accept="image/*" onchange="uploadQrBayar(this)"><input id="inQrBayar" placeholder="URL QR Bayar" data-i18n-ph="bos_ph_url_qr_bayar" style="margin-top:8px">
                   <div class="row">
@@ -1310,10 +1310,10 @@
             <div class="bos-settings-group-body">
               <div class="card" style="margin-bottom:0" id="cardGatewayBos">
                 <h2 data-i18n="gw_judul">💳 Pembayaran Online (Gateway / Cara A)</h2>
-                <p class="muted" id="gwDescText" style="margin:0 0 8px">Terima pembayaran QR dinamis / checkout otomatis lewat akun gateway pembayaran milik toko sendiri. Masa berlaku 15 menit. <b>Aktif = Cara A</b> (bayar dulu, langsung masuk dapur). <b>Nonaktif = Cara B</b> (pesan dulu, tunggu pelayan setujui).</p>
+                <p class="muted" id="gwDescText" style="margin:0 0 8px">Terima pembayaran QR dinamis / checkout otomatis lewat akun gateway pembayaran milik toko sendiri. Masa berlaku 15 menit. <b>Aktif</b> = bayar online dulu, langsung masuk dapur. <b>Nonaktif</b> = konfirmasi manual sesuai Mode Restoran.</p>
                 <label style="display:flex;align-items:center;gap:8px;margin-top:6px;cursor:pointer">
                   <input id="gwAktif" type="checkbox">
-                  <span data-i18n="gw_aktifkan_lbl">Aktifkan Cara A (Nonaktif = Cara B, tunggu pelayan setujui)</span>
+                  <span id="lblGwAktif">Aktifkan Pembayaran Online (Nonaktif = Konfirmasi manual sesuai Mode Restoran)</span>
                 </label>
                 <div class="row" style="margin-top:8px">
                   <div>

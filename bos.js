@@ -377,10 +377,40 @@ return { ok: false, msg: 'Fitur ini sudah termasuk di paket ' + _lblBusCore + '.
 }
 return { ok: true };
 }
+function isPelayanDisembunyikanBos(){
+let tpHide = (typeof TAMPILKAN_PELAYAN_STATE !== 'undefined' && TAMPILKAN_PELAYAN_STATE.tampilkan_pelayan === false);
+let mrSelf = (typeof MODE_RESTORAN_STATE !== 'undefined' && MODE_RESTORAN_STATE.mode_restoran === 'layan_diri');
+return tpHide || mrSelf;
+}
+function terapkanVisibilitasPelayanStafBos(){
+let sembunyi = isPelayanDisembunyikanBos();
+let optPl = document.getElementById('optStafPeranPelayan');
+if(optPl){
+optPl.hidden = sembunyi;
+optPl.disabled = sembunyi;
+if(optPl.style) optPl.style.display = sembunyi ? 'none' : '';
+}
+let selPeran = document.getElementById('inStafPeran');
+if(sembunyi && selPeran && selPeran.value === 'Pelayan'){
+selPeran.value = 'Kasir';
+if(typeof toggleDapurStaf === 'function') toggleDapurStaf();
+}
+let btnKuotaPl = document.getElementById('btnTambahKuotaPelayan');
+if(btnKuotaPl){
+if(btnKuotaPl.classList) btnKuotaPl.classList.toggle('hidden', sembunyi);
+if(btnKuotaPl.style && sembunyi) btnKuotaPl.style.display = 'none';
+}
+return sembunyi;
+}
 function terapkanVisibilitasBtnLockBos(tierOpt){
 let tier = tierOpt || getTierAktifBosCore();
+let sembunyiPelayan = isPelayanDisembunyikanBos();
 document.querySelectorAll('.btn-lock').forEach(function(b){
 if(b.id === 'btnBeliKatalog') return;
+if(b.id === 'btnTambahKuotaPelayan' && sembunyiPelayan){
+b.style.display = 'none';
+return;
+}
 let jenis = getJenisAddonFromBtn(b);
 if(jenis){
 b.style.display = bolehTampilAddonBtn(jenis, tier) ? '' : 'none';
@@ -2697,6 +2727,8 @@ function renderModeRestoranBos(){
   if(selQ) selQ.value = MODE_RESTORAN_STATE.draft_menu_qr === 'self_service' ? 'self_service' : 'pelayan';
 
   pilihModeRestoranUi(MODE_RESTORAN_STATE.draft_mode || activeMode);
+  terapkanVisibilitasPelayanStafBos();
+  if(typeof terapkanVisibilitasBtnLockBos === 'function') terapkanVisibilitasBtnLockBos();
 }
 function pilihModeRestoranUi(mode){
   let m = String(mode || '').trim().toLowerCase();
@@ -2883,6 +2915,8 @@ async function konfirmSimpanModeRestoranBos(){
     }
     tutupModalKonfirmModeRestoran();
     renderModeRestoranBos();
+    terapkanVisibilitasPelayanStafBos();
+    if(typeof renderRakit === 'function' && document.getElementById('countDapur')) renderRakit();
     let okMsg = c.saved_ok.replace('{mode}', _labelModeRestoran(savedMode, c)) + extraMsg;
     if(msgEl) msgEl.textContent = okMsg;
     if(typeof tulisLog === 'function'){
@@ -2990,6 +3024,8 @@ function renderTampilkanPelayanBos(){
     dashBadge.className = 'mode-restoran-badge' + (aktif ? ' is-layan-diri' : ' is-campuran');
   }
   pilihTampilkanPelayanUi(TAMPILKAN_PELAYAN_STATE.draft_tampil !== false);
+  terapkanVisibilitasPelayanStafBos();
+  if(typeof terapkanVisibilitasBtnLockBos === 'function') terapkanVisibilitasBtnLockBos();
 }
 function pilihTampilkanPelayanUi(tampil){
   let on = tampil !== false && tampil !== 'sembunyi' && tampil !== 'false' && tampil !== 0 && tampil !== '0';
@@ -3059,6 +3095,7 @@ async function simpanTampilkanPelayanBos(){
     TAMPILKAN_PELAYAN_STATE.source = 'setting';
     renderTampilkanPelayanBos();
     if(typeof renderQR === 'function') renderQR();
+    if(typeof renderRakit === 'function' && document.getElementById('countDapur')) renderRakit();
     let okMsg = savedVal ? c.saved_tampil : c.saved_sembunyi;
     if(msgEl) msgEl.textContent = okMsg;
     if(typeof tulisLog === 'function'){
@@ -6162,7 +6199,8 @@ document.getElementById('countMeja').innerText = db.mejas.length + ' / ' + fmtMa
 document.getElementById('countStaf').innerText = db.stafs.length + ' ' + TT('staf', 'Staf');
 let jD = document.getElementById('infoJatahDapur'); if(jD) jD.innerHTML = TT('bos_kuota_lbl', 'Kuota') + ': ' + db.dapurs.length + '/' + JATAH.maxDapur + ' ' + esc(TT('dapur', 'Dapur')) + '. ' + (!isTrial && db.dapurs.length >= JATAH.maxDapur ? '<button class="btn-ghost" onclick="beliTambah(\'dapur\')">🔒 ' + esc(TT('beli_tambah_dapur', 'Tambah Kuota Dapur')) + '</button>' : '');
 let jS = document.getElementById('infoJatahStaf');
-if(jS){ let p = db.stafs.filter(s => s.p === 'Pelayan').length, k = db.stafs.filter(s => s.p === 'Kasir').length, d = db.stafs.filter(s => s.p === 'Dapur').length; jS.innerHTML = TT('bos_kuota_lbl', 'Kuota') + ': ' + esc(TT('pelayan', 'Pelayan')) + ' ' + p + '/' + JATAH.maxPelayan + ' ' + (!isTrial && p >= JATAH.maxPelayan ? '<button class="btn-ghost" onclick="beliTambah(\'pelayan\')">🔒 ' + esc(TT('beli_tambah_pelayan', 'Tambah Kuota Pelayan')) + '</button>' : '') + ' • ' + esc(TT('kasir', 'Kasir')) + ' ' + k + '/' + JATAH.maxKasir + ' ' + (!isTrial && k >= JATAH.maxKasir ? '<button class="btn-ghost" onclick="beliTambah(\'kasir\')">🔒 ' + esc(TT('beli_tambah_kasir', 'Tambah Kuota Kasir')) + '</button>' : '') + ' • ' + esc(TT('dapur', 'Dapur')) + ' ' + d + '/' + JATAH.maxStafDapur; }
+let sembunyiPelayanBos = (typeof terapkanVisibilitasPelayanStafBos === 'function') ? terapkanVisibilitasPelayanStafBos() : false;
+if(jS){ let p = db.stafs.filter(s => s.p === 'Pelayan').length, k = db.stafs.filter(s => s.p === 'Kasir').length, d = db.stafs.filter(s => s.p === 'Dapur').length; let parts = []; if(!sembunyiPelayanBos){ parts.push(esc(TT('pelayan', 'Pelayan')) + ' ' + p + '/' + JATAH.maxPelayan + ' ' + (!isTrial && p >= JATAH.maxPelayan ? '<button class="btn-ghost" onclick="beliTambah(\'pelayan\')">🔒 ' + esc(TT('beli_tambah_pelayan', 'Tambah Kuota Pelayan')) + '</button>' : '')); } parts.push(esc(TT('kasir', 'Kasir')) + ' ' + k + '/' + JATAH.maxKasir + ' ' + (!isTrial && k >= JATAH.maxKasir ? '<button class="btn-ghost" onclick="beliTambah(\'kasir\')">🔒 ' + esc(TT('beli_tambah_kasir', 'Tambah Kuota Kasir')) + '</button>' : '')); parts.push(esc(TT('dapur', 'Dapur')) + ' ' + d + '/' + JATAH.maxStafDapur); jS.innerHTML = TT('bos_kuota_lbl', 'Kuota') + ': ' + parts.join(' • '); }
 let jM = document.getElementById('infoJatahMeja'); if(jM) jM.innerHTML = TT('bos_kuota_lbl', 'Kuota') + ': ' + db.mejas.length + '/' + fmtMaxKuota(JATAH.maxMeja) + ' ' + esc(TT('meja', 'Meja')) + '. ' + (!isTrial && db.mejas.length >= JATAH.maxMeja ? '<button class="btn-ghost" onclick="beliTambah(\'meja\')">🔒 ' + esc(TT('beli_tambah_meja', 'Tambah Kuota Meja')) + '</button>' : '');
 document.getElementById('listDapur').innerHTML = db.dapurs.length ? db.dapurs.map(x => `<div class="item"><b>${esc(x.nama)}</b><button class="btn-ghost" onclick="hapus('dapurs','${x.id}',this)">${TT('hapus','Hapus')}</button></div>`).join('') : '<div class="riwayat-lipat-kosong muted">' + esc(TT('kosong_dapur_rakit', 'Belum ada dapur. Isi nama dapur di atas untuk menambah dapur pertama.')) + '</div>';
 document.getElementById('listMenu').innerHTML = db.menus.length ? db.menus.map(x => {

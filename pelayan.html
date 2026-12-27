@@ -151,6 +151,48 @@
   </div>
 </div>
 
+<div id="modalPindahPelayan" class="modal" onclick="if(event.target==this) tutupPindahMejaPelayan()">
+  <div class="modal-box">
+    <h3 id="pindahTitlePelayan" style="margin:0 0 10px">Pindah Meja</h3>
+    <label for="pindahTujuanPelayan">Pilih Meja Tujuan</label>
+    <select id="pindahTujuanPelayan"></select>
+    <button type="button" class="btn-primary" style="width:100%;margin-top:12px" onclick="konfirmasiPindahMejaPelayan()">Pindahkan</button>
+    <button type="button" class="btn-ghost" style="width:100%;margin-top:8px" onclick="tutupPindahMejaPelayan()">Batal</button>
+  </div>
+</div>
+
+<div id="modalGabungPelayan" class="modal" onclick="if(event.target==this) tutupGabungMejaPelayan()">
+  <div class="modal-box">
+    <h3 style="margin:0 0 8px">Gabung Meja</h3>
+    <p class="muted" style="margin:0 0 10px">Pilih minimal 2 meja yang memiliki pesanan aktif untuk digabung.</p>
+    <div id="gabungMejaListPelayan"></div>
+    <label for="gabungNamaInputPelayan" style="margin-top:10px;display:block">Nama Gabungan (opsional)</label>
+    <input id="gabungNamaInputPelayan" placeholder="Contoh: Rombongan Depan" maxlength="60">
+    <p id="gabungErrorMsgPelayan" class="muted text-danger" style="margin:8px 0 0"></p>
+    <button type="button" class="btn-primary" id="btnKonfirmasiGabungPelayan" style="width:100%;margin-top:12px" onclick="konfirmasiGabungMejaPelayan()">Gabungkan</button>
+    <button type="button" class="btn-ghost" style="width:100%;margin-top:8px" onclick="tutupGabungMejaPelayan()">Batal</button>
+  </div>
+</div>
+
+<div id="modalSplitPelayan" class="modal" onclick="if(event.target==this) tutupSplitBillPelayan()">
+  <div class="modal-box">
+    <h3 id="splitTitlePelayan" style="margin:0 0 8px">Pisah Bayar</h3>
+    <p class="muted" style="margin:0 0 8px">Pilih item yang akan dibayar terpisah (diskon manual hanya oleh Kasir/Pemilik).</p>
+    <div id="splitItemsAreaPelayan"></div>
+    <label for="splitBayarMetodePelayan" style="margin-top:10px;display:block">Cara Bayar</label>
+    <select id="splitBayarMetodePelayan" onchange="hitungSplitPreviewPelayan()"></select>
+    <p class="num" id="splitTotalInfoPelayan" style="font-weight:800;margin:10px 0 6px">-</p>
+    <div id="splitBayarAreaPelayan">
+      <label for="splitBayarInpPelayan">Uang Diterima</label>
+      <input id="splitBayarInpPelayan" type="number" min="0" step="any" inputmode="decimal" oninput="hitungSplitPreviewPelayan()" placeholder="0">
+      <p class="muted num" id="splitKembalianInfoPelayan" style="margin:6px 0 0">-</p>
+    </div>
+    <p id="splitMsgPelayan" class="muted text-danger" style="margin:8px 0 0"></p>
+    <button type="button" class="btn-primary" id="btnProsesSplitPelayan" style="width:100%;margin-top:12px" onclick="prosesSplitBillPelayan()">Bayar Item Terpilih</button>
+    <button type="button" class="btn-ghost" style="width:100%;margin-top:8px" onclick="tutupSplitBillPelayan()">Batal</button>
+  </div>
+</div>
+
 <div id="pelayanStickyCta" class="sticky-pos-cta pelayan-sticky-cta no-print">
   <div class="cta-info">
     <b id="pelayanStickyTitle">0 item</b>
