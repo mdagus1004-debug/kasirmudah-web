@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>KasirMudah — Restaurant Cashier</title>
-  <meta name="description" content="A complete cashier for your restaurant, using the phone you already have. Orders go straight to the kitchen. Stock and profit are counted automatically.">
+  <meta name="description" content="Run your restaurant from your phone. No machine. No chaos. Orders go to the kitchen by themselves. Stock counts itself. At night, you just open your phone and see your profit.">
   <meta property="og:title" content="KasirMudah">
-  <meta property="og:description" content="A complete cashier for your restaurant, using the phone you already have.">
+  <meta property="og:description" content="Run your restaurant from your phone. No machine. No chaos.">
   <meta name="theme-color" content="#064E3B">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1411,7 +1411,7 @@
     }
 
     .closing-title {
-      margin: 0 auto 30px;
+      margin: 0 auto 16px;
       max-width: 18ch;
       font-family: var(--font-display);
       font-size: clamp(1.9rem, 3.8vw, 3rem);
@@ -1419,6 +1419,14 @@
       line-height: 1.12;
       letter-spacing: -0.03em;
       text-wrap: balance;
+    }
+
+    .closing-subtitle {
+      margin: 0 auto 30px;
+      max-width: 46ch;
+      font-size: 16.5px;
+      line-height: 1.6;
+      color: rgba(255, 255, 255, 0.86);
     }
 
     @media (max-width: 640px) {
@@ -1534,11 +1542,11 @@
     <section class="hero">
       <div class="container hero-grid">
         <div>
-          <h1 class="hero-title" data-i18n="hero_title">A complete cashier for your restaurant, using the phone you already have.</h1>
-          <p class="hero-subtitle" data-i18n="hero_subtitle">Orders go straight to the kitchen. Stock and profit are counted automatically. From a small restaurant to a full restaurant.</p>
+          <h1 class="hero-title" data-i18n="hero_title">Run your restaurant from your phone. No machine. No chaos.</h1>
+          <p class="hero-subtitle" data-i18n="hero_subtitle">Orders go to the kitchen by themselves. Stock counts itself. At night, you just open your phone and see your profit.</p>
           <div class="hero-cta-group">
             <a href="https://app.kasirmudah.app" class="btn-primary btn-lg" data-i18n="hero_btn">Try Free 14 Days</a>
-            <p class="hero-small" data-i18n="hero_small">No credit card. Try it now on your phone.</p>
+            <p class="hero-small" data-i18n="hero_small">No credit card. Set up in 10 minutes.</p>
           </div>
         </div>
 
@@ -1640,20 +1648,20 @@
     <section class="section section-surface">
       <div class="container">
         <div class="section-head">
-          <h2 class="section-title" data-i18n="problems_title">Is this your restaurant too?</h2>
+          <h2 class="section-title" data-i18n="problems_title">Tired of this every day?</h2>
         </div>
         <div class="problems-list">
           <article class="problem-card">
             <span class="problem-num tabular">01</span>
-            <p class="problem-text" data-i18n="problem_1">Orders written wrong, paper lost, kitchen and cashier shouting when busy.</p>
+            <p class="problem-text" data-i18n="problem_1">Waiter shouts, kitchen is confused, customer is angry. All because one order was written wrong.</p>
           </article>
           <article class="problem-card">
             <span class="problem-num tabular">02</span>
-            <p class="problem-text" data-i18n="problem_2">Stock suddenly runs out, you don't know which menu makes profit and which loses money.</p>
+            <p class="problem-text" data-i18n="problem_2">Stock runs out in the middle of rush hour. You don't even know which menu makes you money.</p>
           </article>
           <article class="problem-card">
             <span class="problem-num tabular">03</span>
-            <p class="problem-text" data-i18n="problem_3">At night you are tired counting cash, worried staff entered it wrong.</p>
+            <p class="problem-text" data-i18n="problem_3">At night you count cash with tired eyes, scared your staff typed it wrong.</p>
           </article>
         </div>
       </div>
@@ -1663,7 +1671,7 @@
     <section class="section" id="features">
       <div class="container">
         <div class="section-head">
-          <h2 class="section-title" data-i18n="solution_title">1 app, 4 screens, everything is clear.</h2>
+          <h2 class="section-title" data-i18n="solution_title">One app. Your whole restaurant is calm.</h2>
         </div>
 
         <div class="tabs-bar" role="tablist" aria-label="4 screens">
@@ -1677,7 +1685,7 @@
         <div class="tab-panel" role="tabpanel" id="panel-cashier" aria-labelledby="tab-cashier">
           <div>
             <h3 class="tab-panel-title" data-i18n="tab_1_label">Cashier</h3>
-            <p class="tab-panel-desc" data-i18n="tab_1_desc">Create orders, join and split tables, accept cash, QR, transfer, or mixed payment, print receipts. Still works when internet is off.</p>
+            <p class="tab-panel-desc" data-i18n="tab_1_desc">Take orders in seconds. Cash, QR, transfer, or mixed. Even when internet is off, it still works.</p>
           </div>
           <div class="tab-visual" aria-hidden="true">
             <div class="vis-cashier-grid">
@@ -1706,7 +1714,7 @@
         <div class="tab-panel" role="tabpanel" id="panel-waiter" aria-labelledby="tab-waiter" hidden>
           <div>
             <h3 class="tab-panel-title" data-i18n="tab_2_label">Waiter</h3>
-            <p class="tab-panel-desc" data-i18n="tab_2_desc">Take orders at the table from phone, answer table calls, mark food as delivered. Can be hidden if your restaurant has no waiter.</p>
+            <p class="tab-panel-desc" data-i18n="tab_2_desc">Waiter takes orders from the table, no more running to the kitchen. No more shouting.</p>
           </div>
           <div class="tab-visual" aria-hidden="true">
             <div class="vis-tables">
@@ -1726,7 +1734,7 @@
         <div class="tab-panel" role="tabpanel" id="panel-kitchen" aria-labelledby="tab-kitchen" hidden>
           <div>
             <h3 class="tab-panel-title" data-i18n="tab_3_label">Kitchen</h3>
-            <p class="tab-panel-desc" data-i18n="tab_3_desc">See orders to cook, mark as ready, mark menu as sold out when ingredients run out.</p>
+            <p class="tab-panel-desc" data-i18n="tab_3_desc">Kitchen sees what to cook, clearly. One tap, ready. One tap, sold out.</p>
           </div>
           <div class="tab-visual" aria-hidden="true">
             <div class="vis-kitchen-cols">
@@ -1759,7 +1767,7 @@
         <div class="tab-panel" role="tabpanel" id="panel-owner" aria-labelledby="tab-owner" hidden>
           <div>
             <h3 class="tab-panel-title" data-i18n="tab_4_label">Owner</h3>
-            <p class="tab-panel-desc" data-i18n="tab_4_desc">See sales and profit from your phone, even when you are not at the restaurant. See stock, staff attendance, and daily reports.</p>
+            <p class="tab-panel-desc" data-i18n="tab_4_desc">You are not in the restaurant, but you know everything. Sales, profit, stock, staff, all in your phone.</p>
           </div>
           <div class="tab-visual" aria-hidden="true">
             <div class="vis-owner-chart">
@@ -1801,8 +1809,8 @@
                   <path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16z"/>
                 </svg>
               </div>
-              <h3 class="highlight-title" data-i18n="box_grow_title">GrowAi - Morning Summary &amp; Business Advice from AI</h3>
-              <p class="highlight-desc" data-i18n="box_grow_desc">Open your phone in the morning, see yesterday's profit and what to fix today.</p>
+              <h3 class="highlight-title" data-i18n="box_grow_title">GrowAi</h3>
+              <p class="highlight-desc" data-i18n="box_grow_desc">Every morning, AI tells you: Yesterday you made this much. Today fix this one thing. No guessing.</p>
             </div>
           </article>
 
@@ -1818,7 +1826,7 @@
                 </svg>
               </div>
               <h3 class="highlight-title" data-i18n="box_qr_title">QR Menu and Queue Screen</h3>
-              <p class="highlight-desc" data-i18n="box_qr_desc">Customers order from their phone, see their queue on TV. QR Menu for Business and Pro. Queue Screen is an Add-on.</p>
+              <p class="highlight-desc" data-i18n="box_qr_desc">Customers order from their own phone. They see their queue on TV. No more waiting and asking, &ldquo;Where is my food?&rdquo;</p>
             </div>
           </article>
         </div>
@@ -1829,23 +1837,23 @@
     <section class="section section-surface">
       <div class="container">
         <div class="section-head">
-          <h2 class="section-title" data-i18n="how_title">Start in 3 steps.</h2>
+          <h2 class="section-title" data-i18n="how_title">Live today. Not next week.</h2>
         </div>
         <div class="steps-grid">
           <article class="step-item">
             <div class="step-number tabular">1</div>
-            <h3 class="step-title" data-i18n="how_1_title">Sign up and add your menu.</h3>
-            <p class="step-desc" data-i18n="how_1_desc">Add food name, price, and photo.</p>
+            <h3 class="step-title" data-i18n="how_1_title">Add your menu.</h3>
+            <p class="step-desc" data-i18n="how_1_desc">Name, price, photo. Done in 10 minutes.</p>
           </article>
           <article class="step-item">
             <div class="step-number tabular">2</div>
-            <h3 class="step-title" data-i18n="how_2_title">Set tables and staff.</h3>
-            <p class="step-desc" data-i18n="how_2_desc">Print table QR, add cashier, waiter, and kitchen.</p>
+            <h3 class="step-title" data-i18n="how_2_title">Add your tables and staff.</h3>
+            <p class="step-desc" data-i18n="how_2_desc">Print table QR. Done.</p>
           </article>
           <article class="step-item">
             <div class="step-number tabular">3</div>
-            <h3 class="step-title" data-i18n="how_3_title">Take orders and see profit.</h3>
-            <p class="step-desc" data-i18n="how_3_desc">Orders come in, kitchen cooks, cashier takes payment, at night see profit on your phone.</p>
+            <h3 class="step-title" data-i18n="how_3_title">Start selling.</h3>
+            <p class="step-desc" data-i18n="how_3_desc">Kitchen cooks, cashier collects, you watch profit from your phone.</p>
           </article>
         </div>
       </div>
@@ -1855,7 +1863,7 @@
     <section class="section" id="pricing">
       <div class="container">
         <div class="pricing-top">
-          <h2 class="section-title" data-i18n="pricing_title">Clear pricing, no hidden cost.</h2>
+          <h2 class="section-title" data-i18n="pricing_title">One price. No surprise cost.</h2>
           <div class="pricing-switch" role="group" aria-label="Billing">
             <button type="button" class="switch-btn is-active" id="billMonthly" data-bill="monthly" aria-pressed="true" data-i18n="switch_monthly">Monthly</button>
             <button type="button" class="switch-btn" id="billYearly" data-bill="yearly" aria-pressed="false" data-i18n="switch_yearly">Yearly Save 2 months</button>
@@ -1867,7 +1875,7 @@
           <!-- Starter -->
           <article class="plan-card">
             <h3 class="plan-name">Starter</h3>
-            <p class="plan-sub" data-i18n="plan_starter_sub">For small restaurant.</p>
+            <p class="plan-sub" data-i18n="plan_starter_sub">For small restaurant just starting.</p>
             <div class="plan-price-wrap">
               <div class="plan-price" data-i18n="price_placeholder">[Price follows location]</div>
               <span class="plan-period" data-period-label> / month</span>
@@ -1879,7 +1887,7 @@
           <!-- Business -->
           <article class="plan-card is-popular">
             <h3 class="plan-name">Business</h3>
-            <p class="plan-sub" data-i18n="plan_business_sub">Most Popular.</p>
+            <p class="plan-sub" data-i18n="plan_business_sub">Most Popular. For growing restaurant.</p>
             <div class="plan-price-wrap">
               <div class="plan-price" data-i18n="price_placeholder">[Price follows location]</div>
               <span class="plan-period" data-period-label> / month</span>
@@ -1891,7 +1899,7 @@
           <!-- Pro -->
           <article class="plan-card">
             <h3 class="plan-name">Pro</h3>
-            <p class="plan-sub" data-i18n="plan_pro_sub">For restaurant to large restaurant.</p>
+            <p class="plan-sub" data-i18n="plan_pro_sub">For medium to large restaurant.</p>
             <div class="plan-price-wrap">
               <div class="plan-price" data-i18n="price_placeholder">[Price follows location]</div>
               <span class="plan-period" data-period-label> / month</span>
@@ -1901,7 +1909,7 @@
           </article>
         </div>
 
-        <p class="pricing-small" data-i18n="pricing_small">Need more tables, waiters, Kiosk, or Queue Screen? You can add anytime inside the app. Kiosk is Pro only. Queue Screen is an Add-on in all plans.</p>
+        <p class="pricing-small" data-i18n="pricing_small">Need more? Add tables, waiters, Kiosk, or Queue Screen anytime inside the app. Kiosk is Pro only. Queue Screen is an Add-on in all plans.</p>
       </div>
     </section>
 
@@ -1915,13 +1923,13 @@
         <div class="faq-list" id="faqList">
           <div class="faq-item">
             <button type="button" class="faq-trigger" aria-expanded="true" aria-controls="faq-a-1">
-              <span data-i18n="faq_1_q">Do I need to buy a cashier machine?</span>
+              <span data-i18n="faq_1_q">Do I need to buy a machine?</span>
               <svg class="faq-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
                 <line x1="12" y1="5" x2="12" y2="19"/>
                 <line x1="5" y1="12" x2="19" y2="12"/>
               </svg>
             </button>
-            <div class="faq-answer" id="faq-a-1" data-i18n="faq_1_a">No. Just use the phone you already have.</div>
+            <div class="faq-answer" id="faq-a-1" data-i18n="faq_1_a">No. Your phone is enough.</div>
           </div>
 
           <div class="faq-item">
@@ -1932,29 +1940,29 @@
                 <line x1="5" y1="12" x2="19" y2="12"/>
               </svg>
             </button>
-            <div class="faq-answer" id="faq-a-2" data-i18n="faq_2_a" hidden>Cashier still works. Data is saved, it will sync again later.</div>
+            <div class="faq-answer" id="faq-a-2" data-i18n="faq_2_a" hidden>Cashier still works. It will sync again later.</div>
           </div>
 
           <div class="faq-item">
             <button type="button" class="faq-trigger" aria-expanded="false" aria-controls="faq-a-3">
-              <span data-i18n="faq_3_q">How do I pay for subscription?</span>
+              <span data-i18n="faq_3_q">How do I pay?</span>
               <svg class="faq-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
                 <line x1="12" y1="5" x2="12" y2="19"/>
                 <line x1="5" y1="12" x2="19" y2="12"/>
               </svg>
             </button>
-            <div class="faq-answer" id="faq-a-3" data-i18n="faq_3_a" hidden>Pay by QRIS / DANA for Indonesia, and Touch 'n Go for Malaysia. Send proof, we activate it.</div>
+            <div class="faq-answer" id="faq-a-3" data-i18n="faq_3_a" hidden>Pay by QRIS / DANA for Indonesia, and Touch 'n Go for Malaysia. Send proof, we activate you.</div>
           </div>
 
           <div class="faq-item">
             <button type="button" class="faq-trigger" aria-expanded="false" aria-controls="faq-a-4">
-              <span data-i18n="faq_4_q">What happens after Try Free 14 Days?</span>
+              <span data-i18n="faq_4_q">What happens after 14 days free?</span>
               <svg class="faq-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
                 <line x1="12" y1="5" x2="12" y2="19"/>
                 <line x1="5" y1="12" x2="19" y2="12"/>
               </svg>
             </button>
-            <div class="faq-answer" id="faq-a-4" data-i18n="faq_4_a" hidden>For 14 days, all features are open. After that, you follow the plan you choose. Kiosk is Pro only, and Queue Screen is still an Add-on.</div>
+            <div class="faq-answer" id="faq-a-4" data-i18n="faq_4_a" hidden>You try everything for 14 days. After that, you choose your plan. No auto charge.</div>
           </div>
 
           <div class="faq-item">
@@ -1965,7 +1973,7 @@
                 <line x1="5" y1="12" x2="19" y2="12"/>
               </svg>
             </button>
-            <div class="faq-answer" id="faq-a-5" data-i18n="faq_5_a" hidden>No. We provide Tax Recap &amp; Export ready to use, for you to upload to the tax system.</div>
+            <div class="faq-answer" id="faq-a-5" data-i18n="faq_5_a" hidden>No. We give you Tax Recap &amp; Export, ready to upload to the tax system.</div>
           </div>
         </div>
       </div>
@@ -1975,7 +1983,8 @@
     <section class="closing-section">
       <div class="container">
         <div class="closing-box">
-          <h2 class="closing-title" data-i18n="closing_title">Restaurant is busy, but you stay calm.</h2>
+          <h2 class="closing-title" data-i18n="closing_title">Your restaurant is busy. You stay calm.</h2>
+          <p class="closing-subtitle" data-i18n="closing_subtitle">Try it tonight. If it doesn't make your life easier, just stop. No risk.</p>
           <a href="https://app.kasirmudah.app" class="btn-white" data-i18n="closing_btn">Try Free 14 Days</a>
         </div>
       </div>
@@ -2020,60 +2029,61 @@
           nav_faq: 'FAQ',
           nav_login: 'Log In',
           nav_cta: 'Try Free 14 Days',
-          hero_title: 'A complete cashier for your restaurant, using the phone you already have.',
-          hero_subtitle: 'Orders go straight to the kitchen. Stock and profit are counted automatically. From a small restaurant to a full restaurant.',
+          hero_title: 'Run your restaurant from your phone. No machine. No chaos.',
+          hero_subtitle: 'Orders go to the kitchen by themselves. Stock counts itself. At night, you just open your phone and see your profit.',
           hero_btn: 'Try Free 14 Days',
-          hero_small: 'No credit card. Try it now on your phone.',
-          problems_title: 'Is this your restaurant too?',
-          problem_1: 'Orders written wrong, paper lost, kitchen and cashier shouting when busy.',
-          problem_2: "Stock suddenly runs out, you don't know which menu makes profit and which loses money.",
-          problem_3: 'At night you are tired counting cash, worried staff entered it wrong.',
-          solution_title: '1 app, 4 screens, everything is clear.',
+          hero_small: 'No credit card. Set up in 10 minutes.',
+          problems_title: 'Tired of this every day?',
+          problem_1: 'Waiter shouts, kitchen is confused, customer is angry. All because one order was written wrong.',
+          problem_2: "Stock runs out in the middle of rush hour. You don't even know which menu makes you money.",
+          problem_3: 'At night you count cash with tired eyes, scared your staff typed it wrong.',
+          solution_title: 'One app. Your whole restaurant is calm.',
           tab_1_label: 'Cashier',
-          tab_1_desc: 'Create orders, join and split tables, accept cash, QR, transfer, or mixed payment, print receipts. Still works when internet is off.',
+          tab_1_desc: 'Take orders in seconds. Cash, QR, transfer, or mixed. Even when internet is off, it still works.',
           tab_2_label: 'Waiter',
-          tab_2_desc: 'Take orders at the table from phone, answer table calls, mark food as delivered. Can be hidden if your restaurant has no waiter.',
+          tab_2_desc: 'Waiter takes orders from the table, no more running to the kitchen. No more shouting.',
           tab_3_label: 'Kitchen',
-          tab_3_desc: 'See orders to cook, mark as ready, mark menu as sold out when ingredients run out.',
+          tab_3_desc: 'Kitchen sees what to cook, clearly. One tap, ready. One tap, sold out.',
           tab_4_label: 'Owner',
-          tab_4_desc: 'See sales and profit from your phone, even when you are not at the restaurant. See stock, staff attendance, and daily reports.',
-          box_grow_title: 'GrowAi - Morning Summary & Business Advice from AI',
-          box_grow_desc: "Open your phone in the morning, see yesterday's profit and what to fix today.",
+          tab_4_desc: 'You are not in the restaurant, but you know everything. Sales, profit, stock, staff, all in your phone.',
+          box_grow_title: 'GrowAi',
+          box_grow_desc: 'Every morning, AI tells you: Yesterday you made this much. Today fix this one thing. No guessing.',
           box_qr_title: 'QR Menu and Queue Screen',
-          box_qr_desc: 'Customers order from their phone, see their queue on TV. QR Menu for Business and Pro. Queue Screen is an Add-on.',
-          how_title: 'Start in 3 steps.',
-          how_1_title: 'Sign up and add your menu.',
-          how_1_desc: 'Add food name, price, and photo.',
-          how_2_title: 'Set tables and staff.',
-          how_2_desc: 'Print table QR, add cashier, waiter, and kitchen.',
-          how_3_title: 'Take orders and see profit.',
-          how_3_desc: 'Orders come in, kitchen cooks, cashier takes payment, at night see profit on your phone.',
-          pricing_title: 'Clear pricing, no hidden cost.',
+          box_qr_desc: 'Customers order from their own phone. They see their queue on TV. No more waiting and asking, "Where is my food?"',
+          how_title: 'Live today. Not next week.',
+          how_1_title: 'Add your menu.',
+          how_1_desc: 'Name, price, photo. Done in 10 minutes.',
+          how_2_title: 'Add your tables and staff.',
+          how_2_desc: 'Print table QR. Done.',
+          how_3_title: 'Start selling.',
+          how_3_desc: 'Kitchen cooks, cashier collects, you watch profit from your phone.',
+          pricing_title: 'One price. No surprise cost.',
           switch_monthly: 'Monthly',
           switch_yearly: 'Yearly Save 2 months',
           pricing_note: 'Price follows your location. Indonesia shows Rp, Malaysia shows RM.',
           price_placeholder: '[Price follows location]',
           period_monthly: '/ month',
           period_yearly: 'Yearly Save 2 months',
-          plan_starter_sub: 'For small restaurant.',
+          plan_starter_sub: 'For small restaurant just starting.',
           plan_starter_feats: ['1 Cashier', '1 Waiter', '2 Kitchen', '15 Tables', '100 Menus'],
-          plan_business_sub: 'Most Popular.',
+          plan_business_sub: 'Most Popular. For growing restaurant.',
           plan_business_feats: ['1 Cashier', '3 Waiters', '3 Kitchen', '30 Tables', '300 Menus', 'QR Menu can be added.', 'GrowAi can be added.'],
-          plan_pro_sub: 'For restaurant to large restaurant.',
+          plan_pro_sub: 'For medium to large restaurant.',
           plan_pro_feats: ['1 Cashier', '7 Waiters', '4 Kitchen', '60 Tables', 'Unlimited Menus', 'QR Menu and GrowAi included.'],
-          pricing_small: 'Need more tables, waiters, Kiosk, or Queue Screen? You can add anytime inside the app. Kiosk is Pro only. Queue Screen is an Add-on in all plans.',
+          pricing_small: 'Need more? Add tables, waiters, Kiosk, or Queue Screen anytime inside the app. Kiosk is Pro only. Queue Screen is an Add-on in all plans.',
           faq_title: 'FAQ',
-          faq_1_q: 'Do I need to buy a cashier machine?',
-          faq_1_a: 'No. Just use the phone you already have.',
+          faq_1_q: 'Do I need to buy a machine?',
+          faq_1_a: 'No. Your phone is enough.',
           faq_2_q: 'What if internet is off?',
-          faq_2_a: 'Cashier still works. Data is saved, it will sync again later.',
-          faq_3_q: 'How do I pay for subscription?',
-          faq_3_a: "Pay by QRIS / DANA for Indonesia, and Touch 'n Go for Malaysia. Send proof, we activate it.",
-          faq_4_q: 'What happens after Try Free 14 Days?',
-          faq_4_a: 'For 14 days, all features are open. After that, you follow the plan you choose. Kiosk is Pro only, and Queue Screen is still an Add-on.',
+          faq_2_a: 'Cashier still works. It will sync again later.',
+          faq_3_q: 'How do I pay?',
+          faq_3_a: "Pay by QRIS / DANA for Indonesia, and Touch 'n Go for Malaysia. Send proof, we activate you.",
+          faq_4_q: 'What happens after 14 days free?',
+          faq_4_a: 'You try everything for 14 days. After that, you choose your plan. No auto charge.',
           faq_5_q: 'Does it report tax automatically?',
-          faq_5_a: 'No. We provide Tax Recap & Export ready to use, for you to upload to the tax system.',
-          closing_title: 'Restaurant is busy, but you stay calm.',
+          faq_5_a: 'No. We give you Tax Recap & Export, ready to upload to the tax system.',
+          closing_title: 'Your restaurant is busy. You stay calm.',
+          closing_subtitle: "Try it tonight. If it doesn't make your life easier, just stop. No risk.",
           closing_btn: 'Try Free 14 Days'
         },
         id: {
@@ -2084,60 +2094,61 @@
           nav_faq: 'FAQ',
           nav_login: 'Masuk',
           nav_cta: 'Coba Gratis 14 Hari',
-          hero_title: 'Kasir lengkap untuk restoranmu, pakai HP yang sudah kamu punya.',
-          hero_subtitle: 'Pesanan langsung masuk ke dapur. Stok dan untung dihitung otomatis. Dari restoran kecil sampai restoran besar.',
+          hero_title: 'Urus restoranmu dari HP. Tanpa mesin. Tanpa ribut.',
+          hero_subtitle: 'Pesanan jalan sendiri ke dapur. Stok hitung sendiri. Malamnya kamu buka HP, lihat untung.',
           hero_btn: 'Coba Gratis 14 Hari',
-          hero_small: 'Tanpa kartu kredit. Coba sekarang di HP-mu.',
-          problems_title: 'Apakah ini restoranmu juga?',
-          problem_1: 'Pesanan salah tulis, kertas hilang, dapur dan kasir teriak-teriakan saat ramai.',
-          problem_2: 'Stok tiba-tiba habis, kamu tidak tahu menu mana yang untung dan mana yang rugi.',
-          problem_3: 'Malamnya kamu capek hitung uang tunai, khawatir staf salah input.',
-          solution_title: '1 aplikasi, 4 layar, semua jelas.',
+          hero_small: 'Tanpa kartu kredit. Siap dalam 10 menit.',
+          problems_title: 'Capek dengan ini setiap hari?',
+          problem_1: 'Pelayan teriak, dapur bingung, pelanggan marah. Semua karena satu pesanan salah tulis.',
+          problem_2: 'Stok habis di tengah jam ramai. Kamu bahkan tidak tahu menu mana yang kasih untung.',
+          problem_3: 'Malamnya kamu hitung uang tunai dengan mata ngantuk, takut staf salah input.',
+          solution_title: 'Satu aplikasi. Restoranmu jadi tenang.',
           tab_1_label: 'Kasir',
-          tab_1_desc: 'Buat pesanan, gabung dan pisah meja, terima tunai, QR, transfer, atau bayar campuran, cetak struk. Tetap jalan saat internet mati.',
+          tab_1_desc: 'Terima pesanan dalam hitungan detik. Tunai, QR, transfer, atau campur. Internet mati pun tetap jalan.',
           tab_2_label: 'Pelayan',
-          tab_2_desc: 'Ambil pesanan di meja dari HP, jawab panggilan meja, tandai makanan sudah diantar. Bisa disembunyikan kalau restoranmu tidak ada pelayan.',
+          tab_2_desc: 'Pelayan ambil pesanan dari meja, tidak perlu lari ke dapur. Tidak perlu teriak lagi.',
           tab_3_label: 'Dapur',
-          tab_3_desc: 'Lihat pesanan yang harus dimasak, tandai sudah siap, tandai menu habis saat bahan habis.',
+          tab_3_desc: 'Dapur lihat apa yang harus dimasak, jelas. Satu klik, siap. Satu klik, habis.',
           tab_4_label: 'Pemilik',
-          tab_4_desc: 'Lihat penjualan dan untung dari HP-mu, walau kamu tidak di restoran. Lihat stok, absensi staf, dan laporan harian.',
-          box_grow_title: 'GrowAi - Ringkasan Pagi & Saran Bisnis dari AI',
-          box_grow_desc: 'Buka HP pagi hari, lihat untung kemarin dan apa yang harus diperbaiki hari ini.',
+          tab_4_desc: 'Kamu tidak di restoran, tapi kamu tahu semua. Penjualan, untung, stok, staf, semua di HP-mu.',
+          box_grow_title: 'GrowAi',
+          box_grow_desc: 'Setiap pagi, AI kasih tahu kamu: Kemarin untungmu segini. Hari ini perbaiki satu hal ini. Tidak perlu tebak-tebak.',
           box_qr_title: 'QR Menu dan Queue Screen',
-          box_qr_desc: 'Pelanggan pesan dari HP-nya, lihat antreannya di TV. QR Menu untuk Business dan Pro. Queue Screen adalah Tambahan.',
-          how_title: 'Mulai dalam 3 langkah.',
-          how_1_title: 'Daftar dan tambahkan menumu.',
-          how_1_desc: 'Tambah nama makanan, harga, dan foto.',
-          how_2_title: 'Atur meja dan staf.',
-          how_2_desc: 'Cetak QR meja, tambah kasir, pelayan, dan dapur.',
-          how_3_title: 'Terima pesanan dan lihat untung.',
-          how_3_desc: 'Pesanan masuk, dapur masak, kasir terima bayaran, malamnya lihat untung di HP-mu.',
-          pricing_title: 'Harga jelas, tanpa biaya tersembunyi.',
+          box_qr_desc: 'Pelanggan pesan dari HP-nya sendiri. Mereka lihat antreannya di TV. Tidak perlu lagi tanya, "Makanan saya mana?"',
+          how_title: 'Hari ini langsung jalan. Bukan minggu depan.',
+          how_1_title: 'Tambah menumu.',
+          how_1_desc: 'Nama, harga, foto. Selesai dalam 10 menit.',
+          how_2_title: 'Tambah meja dan stafmu.',
+          how_2_desc: 'Cetak QR meja. Selesai.',
+          how_3_title: 'Mulai jualan.',
+          how_3_desc: 'Dapur masak, kasir terima bayaran, kamu lihat untung dari HP-mu.',
+          pricing_title: 'Satu harga. Tanpa biaya kaget.',
           switch_monthly: 'Bulanan',
           switch_yearly: 'Tahunan Hemat 2 bulan',
           pricing_note: 'Harga ikut lokasi kamu. Indonesia tampil Rp, Malaysia tampil RM.',
           price_placeholder: '[Harga ikut lokasi]',
           period_monthly: '/ bulan',
           period_yearly: 'Tahunan Hemat 2 bulan',
-          plan_starter_sub: 'Untuk restoran kecil.',
+          plan_starter_sub: 'Untuk restoran kecil yang baru mulai.',
           plan_starter_feats: ['1 Kasir', '1 Pelayan', '2 Dapur', '15 Meja', '100 Menu'],
-          plan_business_sub: 'Paling Populer.',
+          plan_business_sub: 'Paling Populer. Untuk restoran yang sedang naik.',
           plan_business_feats: ['1 Kasir', '3 Pelayan', '3 Dapur', '30 Meja', '300 Menu', 'QR Menu bisa ditambahkan.', 'GrowAi bisa ditambahkan.'],
-          plan_pro_sub: 'Untuk restoran sampai restoran besar.',
+          plan_pro_sub: 'Untuk restoran menengah sampai besar.',
           plan_pro_feats: ['1 Kasir', '7 Pelayan', '4 Dapur', '60 Meja', 'Menu Tanpa Batas', 'QR Menu dan GrowAi termasuk.'],
-          pricing_small: 'Butuh meja, pelayan, Kiosk, atau Queue Screen lebih banyak? Bisa tambah kapan saja di dalam aplikasi. Kiosk hanya untuk Pro. Queue Screen adalah Tambahan di semua paket.',
+          pricing_small: 'Butuh lebih? Tambah meja, pelayan, Kiosk, atau Queue Screen kapan saja di dalam aplikasi. Kiosk hanya untuk Pro. Queue Screen adalah Tambahan di semua paket.',
           faq_title: 'FAQ',
-          faq_1_q: 'Apakah saya harus beli mesin kasir?',
-          faq_1_a: 'Tidak. Cukup pakai HP yang sudah kamu punya.',
+          faq_1_q: 'Apakah saya harus beli mesin?',
+          faq_1_a: 'Tidak. HP-mu cukup.',
           faq_2_q: 'Bagaimana kalau internet mati?',
-          faq_2_a: 'Kasir tetap jalan. Data tersimpan, nanti akan sinkron lagi.',
-          faq_3_q: 'Bagaimana cara bayar langganan?',
+          faq_2_a: 'Kasir tetap jalan. Nanti akan sinkron lagi.',
+          faq_3_q: 'Bagaimana cara bayar?',
           faq_3_a: "Bayar dengan QRIS / DANA untuk Indonesia, dan Touch 'n Go untuk Malaysia. Kirim bukti, kami aktifkan.",
-          faq_4_q: 'Apa yang terjadi setelah Coba Gratis 14 Hari?',
-          faq_4_a: 'Selama 14 hari, semua fitur terbuka. Setelah itu, kamu ikut paket yang kamu pilih. Kiosk hanya untuk Pro, dan Queue Screen tetap Tambahan.',
+          faq_4_q: 'Apa yang terjadi setelah 14 hari gratis?',
+          faq_4_a: 'Kamu coba semuanya selama 14 hari. Setelah itu, kamu pilih paketmu. Tidak ada potong otomatis.',
           faq_5_q: 'Apakah otomatis lapor pajak?',
-          faq_5_a: 'Tidak. Kami sediakan Rekap & Ekspor Pajak siap pakai, untuk kamu unggah ke sistem pajak.',
-          closing_title: 'Restoran ramai, tapi kamu tetap tenang.',
+          faq_5_a: 'Tidak. Kami kasih Rekap & Ekspor Pajak, siap unggah ke sistem pajak.',
+          closing_title: 'Restoranmu ramai. Kamu tetap tenang.',
+          closing_subtitle: 'Coba malam ini. Kalau tidak bikin hidupmu lebih mudah, berhenti saja. Tanpa risiko.',
           closing_btn: 'Coba Gratis 14 Hari'
         },
         ms: {
@@ -2148,60 +2159,61 @@
           nav_faq: 'Soalan Lazim',
           nav_login: 'Log Masuk',
           nav_cta: 'Cuba Percuma 14 Hari',
-          hero_title: 'Juruwang lengkap untuk restoran anda, guna telefon yang anda sudah ada.',
-          hero_subtitle: 'Pesanan terus masuk ke dapur. Stok dan untung dikira automatik. Dari restoran kecil sampai restoran besar.',
+          hero_title: 'Urus restoran anda dari telefon. Tanpa mesin. Tanpa kelam-kabut.',
+          hero_subtitle: 'Pesanan jalan sendiri ke dapur. Stok kira sendiri. Malamnya anda buka telefon, lihat untung.',
           hero_btn: 'Cuba Percuma 14 Hari',
-          hero_small: 'Tanpa kad kredit. Cuba sekarang di telefon anda.',
-          problems_title: 'Adakah ini restoran anda juga?',
-          problem_1: 'Pesanan salah tulis, kertas hilang, dapur dan juruwang menjerit-jerit bila sibuk.',
-          problem_2: 'Stok tiba-tiba habis, anda tidak tahu menu mana yang untung dan mana yang rugi.',
-          problem_3: 'Malamnya anda penat kira wang tunai, risau staf salah masuk.',
-          solution_title: '1 aplikasi, 4 skrin, semua jelas.',
+          hero_small: 'Tanpa kad kredit. Siap dalam 10 minit.',
+          problems_title: 'Penat dengan ini setiap hari?',
+          problem_1: 'Pelayan menjerit, dapur keliru, pelanggan marah. Semua kerana satu pesanan salah tulis.',
+          problem_2: 'Stok habis di tengah waktu sibuk. Anda pun tidak tahu menu mana yang beri untung.',
+          problem_3: 'Malamnya anda kira wang tunai dengan mata mengantuk, risau staf salah masuk.',
+          solution_title: 'Satu aplikasi. Restoran anda jadi tenang.',
           tab_1_label: 'Juruwang',
-          tab_1_desc: 'Buat pesanan, gabung dan pisah meja, terima tunai, QR, transfer, atau bayar campur, cetak resit. Tetap jalan bila internet terputus.',
+          tab_1_desc: 'Terima pesanan dalam beberapa saat. Tunai, QR, transfer, atau campur. Internet terputus pun tetap jalan.',
           tab_2_label: 'Pelayan',
-          tab_2_desc: 'Ambil pesanan di meja dari telefon, jawab panggilan meja, tanda makanan sudah dihantar. Boleh disembunyikan kalau restoran anda tiada pelayan.',
+          tab_2_desc: 'Pelayan ambil pesanan dari meja, tidak perlu lari ke dapur. Tidak perlu menjerit lagi.',
           tab_3_label: 'Dapur',
-          tab_3_desc: 'Lihat pesanan yang perlu dimasak, tanda sudah siap, tanda menu habis bila bahan habis.',
+          tab_3_desc: 'Dapur lihat apa yang perlu dimasak, jelas. Satu klik, siap. Satu klik, habis.',
           tab_4_label: 'Pemilik',
-          tab_4_desc: 'Lihat jualan dan untung dari telefon anda, walaupun anda tiada di restoran. Lihat stok, kehadiran staf, dan laporan harian.',
-          box_grow_title: 'GrowAi - Ringkasan Pagi & Nasihat Bisnes dari AI',
-          box_grow_desc: 'Buka telefon pagi hari, lihat untung semalam dan apa yang perlu dibaiki hari ini.',
+          tab_4_desc: 'Anda tiada di restoran, tetapi anda tahu semua. Jualan, untung, stok, staf, semua di telefon anda.',
+          box_grow_title: 'GrowAi',
+          box_grow_desc: 'Setiap pagi, AI beritahu anda: Semalam untung anda sebanyak ini. Hari ini baiki satu perkara ini. Tidak perlu teka-teka.',
           box_qr_title: 'QR Menu dan Queue Screen',
-          box_qr_desc: 'Pelanggan pesan dari telefon mereka, lihat giliran di TV. QR Menu untuk Business dan Pro. Queue Screen adalah Tambahan.',
-          how_title: 'Mula dalam 3 langkah.',
-          how_1_title: 'Daftar dan tambah menu anda.',
-          how_1_desc: 'Tambah nama makanan, harga, dan foto.',
-          how_2_title: 'Atur meja dan staf.',
-          how_2_desc: 'Cetak QR meja, tambah juruwang, pelayan, dan dapur.',
-          how_3_title: 'Terima pesanan dan lihat untung.',
-          how_3_desc: 'Pesanan masuk, dapur masak, juruwang terima bayaran, malamnya lihat untung di telefon anda.',
-          pricing_title: 'Harga jelas, tanpa kos tersembunyi.',
+          box_qr_desc: 'Pelanggan pesan dari telefon mereka sendiri. Mereka lihat giliran di TV. Tidak perlu lagi tanya, "Makanan saya mana?"',
+          how_title: 'Hari ini terus jalan. Bukan minggu depan.',
+          how_1_title: 'Tambah menu anda.',
+          how_1_desc: 'Nama, harga, foto. Siap dalam 10 minit.',
+          how_2_title: 'Tambah meja dan staf anda.',
+          how_2_desc: 'Cetak QR meja. Siap.',
+          how_3_title: 'Mula menjual.',
+          how_3_desc: 'Dapur masak, juruwang terima bayaran, anda lihat untung dari telefon anda.',
+          pricing_title: 'Satu harga. Tanpa kos terkejut.',
           switch_monthly: 'Bulanan',
           switch_yearly: 'Tahunan Jimat 2 bulan',
           pricing_note: 'Harga ikut lokasi anda. Indonesia papar Rp, Malaysia papar RM.',
           price_placeholder: '[Harga ikut lokasi]',
           period_monthly: '/ bulan',
           period_yearly: 'Tahunan Jimat 2 bulan',
-          plan_starter_sub: 'Untuk restoran kecil.',
+          plan_starter_sub: 'Untuk restoran kecil yang baru mula.',
           plan_starter_feats: ['1 Juruwang', '1 Pelayan', '2 Dapur', '15 Meja', '100 Menu'],
-          plan_business_sub: 'Paling Popular.',
+          plan_business_sub: 'Paling Popular. Untuk restoran yang sedang naik.',
           plan_business_feats: ['1 Juruwang', '3 Pelayan', '3 Dapur', '30 Meja', '300 Menu', 'QR Menu boleh ditambah.', 'GrowAi boleh ditambah.'],
-          plan_pro_sub: 'Untuk restoran sampai restoran besar.',
+          plan_pro_sub: 'Untuk restoran sederhana sampai besar.',
           plan_pro_feats: ['1 Juruwang', '7 Pelayan', '4 Dapur', '60 Meja', 'Menu Tanpa Had', 'QR Menu dan GrowAi termasuk.'],
-          pricing_small: 'Perlu meja, pelayan, Kiosk, atau Queue Screen lebih banyak? Boleh tambah bila-bila di dalam aplikasi. Kiosk hanya untuk Pro. Queue Screen adalah Tambahan di semua pelan.',
+          pricing_small: 'Perlu lebih? Tambah meja, pelayan, Kiosk, atau Queue Screen bila-bila di dalam aplikasi. Kiosk hanya untuk Pro. Queue Screen adalah Tambahan di semua pelan.',
           faq_title: 'Soalan Lazim',
-          faq_1_q: 'Adakah saya perlu beli mesin juruwang?',
-          faq_1_a: 'Tidak. Cukup guna telefon yang anda sudah ada.',
+          faq_1_q: 'Adakah saya perlu beli mesin?',
+          faq_1_a: 'Tidak. Telefon anda cukup.',
           faq_2_q: 'Bagaimana kalau internet terputus?',
-          faq_2_a: 'Juruwang tetap jalan. Data tersimpan, nanti akan segerak semula.',
-          faq_3_q: 'Bagaimana cara bayar langganan?',
+          faq_2_a: 'Juruwang tetap jalan. Nanti akan segerak semula.',
+          faq_3_q: 'Bagaimana cara bayar?',
           faq_3_a: "Bayar dengan QRIS / DANA untuk Indonesia, dan Touch 'n Go untuk Malaysia. Hantar bukti, kami aktifkan.",
-          faq_4_q: 'Apa jadi selepas Cuba Percuma 14 Hari?',
-          faq_4_a: 'Selama 14 hari, semua ciri terbuka. Selepas itu, anda ikut pelan yang anda pilih. Kiosk hanya untuk Pro, dan Queue Screen tetap Tambahan.',
+          faq_4_q: 'Apa jadi selepas 14 hari percuma?',
+          faq_4_a: 'Anda cuba semuanya selama 14 hari. Selepas itu, anda pilih pelan anda. Tiada caj automatik.',
           faq_5_q: 'Adakah lapor cukai automatik?',
-          faq_5_a: 'Tidak. Kami sediakan Rekap & Eksport Cukai siap guna, untuk anda muat naik ke sistem cukai.',
-          closing_title: 'Restoran sibuk, tetapi anda tetap tenang.',
+          faq_5_a: 'Tidak. Kami beri Rekap & Eksport Cukai, siap muat naik ke sistem cukai.',
+          closing_title: 'Restoran anda sibuk. Anda tetap tenang.',
+          closing_subtitle: 'Cuba malam ini. Kalau tidak buat hidup anda lebih mudah, berhenti saja. Tanpa risiko.',
           closing_btn: 'Cuba Percuma 14 Hari'
         }
       };
