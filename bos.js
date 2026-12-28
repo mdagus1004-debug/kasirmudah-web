@@ -5034,8 +5034,8 @@ function mapSatuanUiToServer(raw){
 function getSatuanKeluargaClient(sat){
   let norm = mapSatuanUiToServer(sat).server;
   if(!norm) return '';
-  if(norm === 'gram' || norm === 'kilo') return 'berat';
-  if(norm === 'ml' || norm === 'liter') return 'volume';
+  if(norm === 'kg' || norm === 'g' || norm === 'mg') return 'berat';
+  if(norm === 'l' || norm === 'ml') return 'volume';
   return norm;
 }
 function konversiSatuanClient(qty, fromSat, toSat){
@@ -5044,10 +5044,33 @@ function konversiSatuanClient(qty, fromSat, toSat){
   let q = Number(qty);
   if(!Number.isFinite(q) || !f || !t) return null;
   if(f === t) return q;
-  if(f === 'gram' && t === 'kilo') return q / 1000;
-  if(f === 'kilo' && t === 'gram') return q * 1000;
-  if(f === 'ml' && t === 'liter') return q / 1000;
-  if(f === 'liter' && t === 'ml') return q * 1000;
+  if(typeof SATUAN_BAHAN_INFO !== 'undefined'
+    && Object.prototype.hasOwnProperty.call(SATUAN_BAHAN_INFO, f)
+    && Object.prototype.hasOwnProperty.call(SATUAN_BAHAN_INFO, t)
+    && SATUAN_BAHAN_INFO[f].keluarga === SATUAN_BAHAN_INFO[t].keluarga){
+    let num = SATUAN_BAHAN_INFO[f].faktor;
+    let den = SATUAN_BAHAN_INFO[t].faktor;
+    if(typeof decimalToScaledBigIntLayar === 'function' && typeof BASIS_SCALE_DIGITS_LAYAR !== 'undefined'){
+      let sc = decimalToScaledBigIntLayar(q, BASIS_SCALE_DIGITS_LAYAR);
+      if(sc !== null){
+        let div = (10n ** BigInt(BASIS_SCALE_DIGITS_LAYAR)) * den;
+        let prod = sc * num;
+        let neg = prod < 0n;
+        let abs = neg ? -prod : prod;
+        let whole = abs / div;
+        let rem = abs % div;
+        if(rem === 0n){
+          let out = Number(whole);
+          return neg && out !== 0 ? -out : out;
+        }
+        let digits = String(div).length - 1;
+        let frac = String(rem).padStart(digits, '0').replace(/0+$/, '');
+        let out = Number(whole.toString() + '.' + frac);
+        return neg ? -out : out;
+      }
+    }
+    return (q * Number(num)) / Number(den);
+  }
   return null;
 }
 
@@ -5297,18 +5320,19 @@ function updateMetaBarisResepDOM(row){
   let info = hitungInfoBarisResep(row);
   let parts = [];
   if(info.matched){
-    let stokTxt = info.stockNum !== null ? (info.stockNum + ' ' + info.matched.satuan) : TT('resep_stok_kosong_modal', 'Kosong = hitung modal saja');
-    let hargaTxt = info.unitPrice !== null ? (FM(info.unitPrice) + '/' + info.matched.satuan) : TT('resep_harga_belum_ada', 'harga belum diisi');
+    let satDisp = labelSatuanLayar(info.matched.satuan);
+    let stokTxt = info.stockNum !== null ? (info.stockNum + ' ' + satDisp) : TT('resep_stok_kosong_modal', 'Kosong = hitung modal saja');
+    let hargaTxt = info.unitPrice !== null ? (FM(info.unitPrice) + '/' + satDisp) : TT('resep_harga_belum_ada', 'harga belum diisi');
     parts.push('<span class="resep-chip-match">' + esc(TT('resep_bahan_terpakai', 'Pakai bahan lama')) + '</span>');
     parts.push(esc(hargaTxt) + ' · ' + esc(TT('rincian_stok_label', 'Stok')) + ': <b>' + esc(stokTxt) + '</b>');
     if(info.stockStatus === 'habis') parts.push('<span class="text-danger"><b>' + esc(TT('stok_habis', 'HABIS')) + '</b></span>');
   } else {
     if(info.unitPrice !== null){
-      let satLbl = (row.satuan || info.satMap.server || 'satuan').trim();
+      let satLbl = labelSatuanLayar(info.satMap.server || row.satuan || '') || TT('satuan_umum', 'satuan');
       parts.push(esc(TT('resep_harga_per', 'Harga per')) + ' ' + esc(satLbl) + ': <b>' + FM(info.unitPrice) + '</b>');
     }
     if(info.satMap.mapped && info.satMap.ui){
-      parts.push('<span class="muted">' + esc(TT('resep_satuan_peta', 'Disimpan sebagai')) + ' ' + esc(info.satMap.server) + '</span>');
+      parts.push('<span class="muted">' + esc(TT('resep_satuan_peta', 'Disimpan sebagai')) + ' ' + esc(labelSatuanLayar(info.satMap.server)) + '</span>');
     }
     if(info.stockStatus === 'habis'){
       parts.push('<span class="text-danger"><b>' + esc(TT('resep_stok_nol_habis', 'Stok 0 = Habis (menu terkunci)')) + '</b></span>');
@@ -5378,7 +5402,7 @@ function renderBarisResepForm(){
       + '<div class="menu-field resep-col-qty"><label>' + esc(TT('resep_takaran_lbl', 'Takaran')) + '</label>'
       + '<input type="text" inputmode="decimal" value="' + escAttr(row.qty) + '" placeholder="1" oninput="updateFieldBarisResep(\'' + row.id + '\',\'qty\',this.value)"></div>'
       + '<div class="menu-field resep-col-sat"><label>' + esc(TT('satuan_bahan', 'Satuan')) + '</label>'
-      + '<input type="text" list="resepSatuanSuggest" value="' + escAttr(row.satuan) + '" placeholder="butir" oninput="updateFieldBarisResep(\'' + row.id + '\',\'satuan\',this.value)" autocomplete="off"></div>'
+      + '<input type="text" list="resepSatuanSuggest" value="' + escAttr(row.satuan) + '" placeholder="g" oninput="updateFieldBarisResep(\'' + row.id + '\',\'satuan\',this.value)" autocomplete="off"></div>'
       + '<button type="button" class="btn-ghost resep-del-btn" onclick="hapusBarisResepMenu(\'' + row.id + '\')" title="' + escAttr(TT('hapus', 'Hapus')) + '">×</button>'
       + '</div>'
       + newFields
@@ -6925,24 +6949,28 @@ else {
 // ---------- RUANGAN STOK BOS ----------
 let stokRuangRows = [];
 let stokBahanRows = [];
-const SATUAN_BAHAN_LIST = ['gram', 'kilo', 'ml', 'liter', 'pcs', 'potong', 'biji'];
+const SATUAN_BAHAN_LIST = ['kg', 'g', 'mg', 'l', 'ml', 'pcs', 'butir', 'potong', 'slice'];
 const SATUAN_BAHAN_INFO = {
-  gram: { keluarga: 'berat', faktor: 1n },
-  kilo: { keluarga: 'berat', faktor: 1000n },
+  kg: { keluarga: 'berat', faktor: 1000000n },
+  g: { keluarga: 'berat', faktor: 1000n },
+  mg: { keluarga: 'berat', faktor: 1n },
+  l: { keluarga: 'volume', faktor: 1000n },
   ml: { keluarga: 'volume', faktor: 1n },
-  liter: { keluarga: 'volume', faktor: 1000n },
   pcs: { keluarga: 'pcs', faktor: 1n },
+  butir: { keluarga: 'butir', faktor: 1n },
   potong: { keluarga: 'potong', faktor: 1n },
-  biji: { keluarga: 'biji', faktor: 1n },
+  slice: { keluarga: 'slice', faktor: 1n },
 };
 const SATUAN_SINONIM_LAYAR = {
-  gram: 'gram', g: 'gram', gr: 'gram', grams: 'gram',
-  kilo: 'kilo', kg: 'kilo', kilogram: 'kilo', kgs: 'kilo',
-  ml: 'ml', mililiter: 'ml', milliliter: 'ml',
-  liter: 'liter', l: 'liter', ltr: 'liter', litre: 'liter', liters: 'liter',
+  kg: 'kg', kilo: 'kg', kilogram: 'kg', kgs: 'kg',
+  g: 'g', gr: 'g', gram: 'g', grams: 'g',
+  mg: 'mg', miligram: 'mg', milligram: 'mg', milligrams: 'mg',
+  l: 'l', ltr: 'l', liter: 'l', litre: 'l', liters: 'l', litres: 'l',
+  ml: 'ml', mililiter: 'ml', milliliter: 'ml', milliliters: 'ml',
   pcs: 'pcs', pc: 'pcs', piece: 'pcs', pieces: 'pcs',
+  butir: 'butir', biji: 'butir', bj: 'butir',
   potong: 'potong', ptg: 'potong',
-  biji: 'biji', butir: 'biji', bj: 'biji',
+  slice: 'slice', slices: 'slice',
 };
 const BASIS_SCALE_DIGITS_LAYAR = 6;
 function normalisasiSatuanLayar(v){
@@ -6958,6 +6986,7 @@ function isSatuanKnownLayar(v){
 function labelSatuanLayar(v){
   let s = normalisasiSatuanLayar(v);
   if(!s) return String(v || '').trim();
+  if(s === 'l') return TT('satuan_L', 'L');
   if(Object.prototype.hasOwnProperty.call(SATUAN_BAHAN_INFO, s)) return TT('satuan_' + s, s);
   return s;
 }

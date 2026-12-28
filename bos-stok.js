@@ -109,7 +109,7 @@ function renderBarisRiwayatStokHtml(rows, sertakanNamaMenu, sembunyiNamaBahan){
   return rows.map(r => {
     let q = Number(r.qty) || 0;
     let isBahan = Boolean(r.is_bahan || r.bahan_id || r.nama_bahan);
-    let sat = isBahan && r.satuan_bahan ? (' ' + String(r.satuan_bahan).trim()) : '';
+    let sat = isBahan && r.satuan_bahan ? (' ' + labelSatuanLayar(r.satuan_bahan)) : '';
     let qStr = (q > 0 ? ('+' + formatAngkaStok(q)) : formatAngkaStok(q)) + sat;
     let qCls = q > 0 ? 'text-success' : (q < 0 ? 'text-danger' : 'muted');
     let jCls = tagClassJenisStok(r.jenis);
@@ -1396,7 +1396,7 @@ function updateLabelHargaBahanBaru(){
   if(lbl){
     lbl.textContent = sat
       ? TT('bahan_harga_beli_per_hint', 'Harga beli per {s} (opsional, untuk hitung modal resep)').replace('{s}', labelSatuanLayar(sat))
-      : TT('harga_beli_per_satuan', 'Harga beli per satuan (opsional, contoh: per kilo / per liter)');
+      : TT('harga_beli_per_satuan', 'Harga beli per satuan (opsional, contoh: per kg / per L)');
   }
   if(hInp){
     hInp.placeholder = sat ? ('0 / ' + labelSatuanLayar(sat)) : ('0 / ' + TT('satuan_umum', 'satuan'));
@@ -1646,6 +1646,79 @@ function hitungModalPreviewLayar(rows, bahanList){
     kurang: kurang.sort((a, b) => a.localeCompare(b)),
   };
 }
+function hitungKalkulatorMasakBanyak(rows, bahanList, jumlahPorsi){
+  let porsiNum = Math.floor(Number(jumlahPorsi));
+  if(!Number.isFinite(porsiNum) || porsiNum < 1) porsiNum = 1;
+  let bahanMap = new Map((Array.isArray(bahanList) ? bahanList : []).map(b => [b.id, b]));
+  let items = [];
+  if(Array.isArray(rows)){
+    for(let i = 0; i < rows.length; i++){
+      let r = rows[i];
+      if(!r || !r.bahan_id) continue;
+      let q = Number(r.qty);
+      if(!Number.isFinite(q) || q <= 0) continue;
+      let b = bahanMap.get(r.bahan_id);
+      if(!b) continue;
+      let satNorm = normalisasiSatuanLayar(r.satuan) || normalisasiSatuanLayar(b.satuan);
+      let qScaled = decimalToScaledBigIntLayar(q, BASIS_SCALE_DIGITS_LAYAR);
+      let totalQty = q * porsiNum;
+      if(qScaled !== null){
+        let prod = qScaled * BigInt(porsiNum);
+        let div = 10n ** BigInt(BASIS_SCALE_DIGITS_LAYAR);
+        let whole = prod / div;
+        let rem = prod % div;
+        if(rem === 0n){
+          totalQty = Number(whole);
+        } else {
+          let frac = String(rem).padStart(BASIS_SCALE_DIGITS_LAYAR, '0').replace(/0+$/, '');
+          totalQty = Number(whole.toString() + '.' + frac);
+        }
+      }
+      items.push({
+        bahan_id: b.id,
+        nama: String(b.nama || b.id),
+        qty_per_porsi: q,
+        total_qty: totalQty,
+        satuan: satNorm,
+        satuan_label: labelSatuanLayar(satNorm),
+      });
+    }
+  }
+  let mPrev = hitungModalPreviewLayar(rows, bahanList);
+  let modalPerPorsi = (mPrev && mPrev.lengkap && mPrev.modal !== null) ? mPrev.modal : null;
+  let totalModal = null;
+  if(modalPerPorsi !== null){
+    let mSen = Math.round(modalPerPorsi * 100);
+    totalModal = (mSen * porsiNum) / 100;
+  }
+  return {
+    jumlah_porsi: porsiNum,
+    items,
+    modal_per_porsi: modalPerPorsi,
+    total_modal: totalModal,
+    modal_lengkap: Boolean(mPrev && mPrev.lengkap),
+    kurang: mPrev && Array.isArray(mPrev.kurang) ? mPrev.kurang : [],
+  };
+}
+function renderKalkulatorMasakBanyak(){
+  let resEl = document.getElementById('rincianKalkulatorHasil');
+  if(!resEl) return;
+  let inp = document.getElementById('inKalkMasakPorsi');
+  let kalk = hitungKalkulatorMasakBanyak(rincianSheetState.rows, stokBahanRows, inp ? inp.value : 10);
+  if(!kalk.items.length){
+    resEl.innerHTML = `<span class="muted">${esc(TT('kalk_masak_kosong', 'Tambahkan bahan di atas untuk melihat hitungan.'))}</span>`;
+    return;
+  }
+  let lines = kalk.items.map(it => {
+    let satTxt = it.satuan_label ? (' ' + esc(it.satuan_label)) : '';
+    return `<div>${esc(it.nama)} ${esc(formatAngkaStok(it.qty_per_porsi))}${satTxt} × ${kalk.jumlah_porsi} = <b>${esc(formatAngkaStok(it.total_qty))}${satTxt}</b></div>`;
+  }).join('');
+  let modalHtml = '';
+  if(kalk.total_modal !== null){
+    modalHtml = `<div style="margin-top:6px;padding-top:6px;border-top:1px solid var(--line,#e5e7eb)">${esc(TT('kalk_masak_total_modal', 'Total modal'))} ${esc(FM(kalk.modal_per_porsi))} × ${kalk.jumlah_porsi} = <b>${esc(FM(kalk.total_modal))}</b></div>`;
+  }
+  resEl.innerHTML = lines + modalHtml;
+}
 function updatePreviewRincian(){
   let el = document.getElementById('rincianPreviewPorsi');
   if(!el) return;
@@ -1676,6 +1749,7 @@ function updatePreviewRincian(){
       mEl.classList.add('text-danger');
     }
   }
+  renderKalkulatorMasakBanyak();
 }
 function renderBarisRincian(){
   let wrap = document.getElementById('listRincianRows');
@@ -1971,7 +2045,7 @@ function renderListTukarRincian(){
     return;
   }
   el.innerHTML = _tukarRincianRows.map((row, idx) => {
-    let bOpts = stokBahanRows.map(b => `<option value="${esc(b.id)}"${b.id === row.bahan_id ? ' selected' : ''}>${esc(b.nama)} (${esc(b.satuan)})</option>`).join('');
+    let bOpts = stokBahanRows.map(b => `<option value="${esc(b.id)}"${b.id === row.bahan_id ? ' selected' : ''}>${esc(b.nama)} (${esc(labelSatuanLayar(b.satuan))})</option>`).join('');
     let chosenBahan = stokBahanRows.find(b => b.id === row.bahan_id);
     let satList = chosenBahan ? getSatuanSekeluargaLayar(chosenBahan.satuan) : [];
     let curSat = row.satuan || (chosenBahan ? chosenBahan.satuan : '');
@@ -2452,9 +2526,10 @@ function renderOpnameModalLists(){
       bEl.innerHTML = bList.map(b => {
         let key = 'bahan:' + b.id;
         let st = _opnameInput[key] || { fisik: '', alasan: '' };
-        let sat = b.satuan ? (' ' + String(b.satuan)) : '';
+        let satLbl = b.satuan ? labelSatuanLayar(b.satuan) : '';
+        let sat = satLbl ? (' ' + satLbl) : '';
         let hargaNote = (b.harga_beli !== null && b.harga_beli !== undefined)
-          ? ` · ${_formatUangSenStok(Math.round(Number(b.harga_beli) * 100))}/${esc(b.satuan || TT('satuan_umum', 'satuan'))}`
+          ? ` · ${_formatUangSenStok(Math.round(Number(b.harga_beli) * 100))}/${esc(satLbl || TT('satuan_umum', 'satuan'))}`
           : '';
         return `<div class="stok-menu-row" style="padding:8px 10px">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">

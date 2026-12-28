@@ -344,7 +344,7 @@ function renderBarisPembelian(){
         </div>
         <div style="flex:1;min-width:100px">
           <small class="muted">${esc(TT('satuan_bahan', 'Satuan'))}</small>
-          <input type="text" list="resepSatuanSuggest" value="${esc(row.satuan_baru || '')}" oninput="onUbahBarisPembelian(${idx}, 'satuan_baru', this.value)" placeholder="${esc(TT('satuan_bahan', 'Satuan'))}">
+          <input type="text" list="resepSatuanSuggest" value="${esc(row.satuan_baru || '')}" oninput="onUbahBarisPembelian(${idx}, 'satuan_baru', this.value)" placeholder="kg / g / L / ml / pcs">
         </div>
       </div>` : '';
     let ambHtml = (isNew || row.bahan_id) ? `<div style="flex:1;min-width:110px">

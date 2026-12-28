@@ -6841,7 +6841,7 @@ async function testBahanDanRincianPutaran3() {
   // 14. Riwayat bahan di /api/stok/riwayat + UI/helper bos.js & bos.html & bahasa-core.js + lang-*.js
   const riwBahan = await callWorker(worker, env, '/api/stok/riwayat', 'POST', { bahan_id: 'bh_ayam', batas: 10 }, hBosA);
   assert.strictEqual(riwBahan.status, 200);
-  assert.ok(riwBahan.body.rows.length > 0 && riwBahan.body.rows.every((r) => r.bahan_id === 'bh_ayam' && r.nama_bahan === 'Ayam' && r.satuan_bahan === 'gram'));
+  assert.ok(riwBahan.body.rows.length > 0 && riwBahan.body.rows.every((r) => r.bahan_id === 'bh_ayam' && r.nama_bahan === 'Ayam' && r.satuan_bahan === 'g'));
 
   // 15. QR tunggu TIDAK memotong bahan saat dibuat; baru terpotong saat diverifikasi; split bill tidak menyentuh bahan
   const qrNasi = await callWorker(worker, env, '/api/order/create', 'POST', {
@@ -6883,7 +6883,7 @@ async function testBahanDanRincianPutaran3() {
   const histBahanHtml = bosWrap.ctx.renderBarisRiwayatStokHtml([
     { bahan_id: 'bh_ayam', is_bahan: true, nama_bahan: 'Ayam', satuan_bahan: 'gram', nama_menu: 'Nasi Ayam', jenis: 'jual', qty: -450, stok_sesudah: 2550, sebab: 'Order M5', created_at: '2026-12-18T08:00:00Z' },
   ], true, false);
-  assert.ok(histBahanHtml.includes('Ayam') && histBahanHtml.includes('-450 gram') && histBahanHtml.includes('2550 gram'));
+  assert.ok(histBahanHtml.includes('Ayam') && histBahanHtml.includes('-450 g') && histBahanHtml.includes('2550 g'));
   for (const lang of ['ms', 'id', 'en']) {
     bosWrap.ctx.window.setBahasa(lang);
     assert.ok(bosWrap.ctx.window.T('daftar_bahan') && bosWrap.ctx.window.T('label_dari_bahan') && bosWrap.ctx.window.T('panel_rincian_menu'));
@@ -11030,20 +11030,20 @@ async function testTahap2SatuanDanKonversi() {
   assert.strictEqual(rBadEmpty.status, 400, 'Satuan kosong harus ditolak server');
   const rSynG = await callWorker(worker, env, '/api/bahan/buat', 'POST', { nama: 'Syn G', satuan: 'g', stok_awal: 1 }, hBos);
   assert.strictEqual(rSynG.status, 200, 'Sinonim g harus diterima');
-  assert.strictEqual(rSynG.body.row.satuan, 'gram', 'Sinonim g harus dinormalisasi ke gram');
+  assert.strictEqual(rSynG.body.row.satuan, 'g', 'Sinonim g harus dinormalisasi ke g');
   const rSynKg = await callWorker(worker, env, '/api/bahan/buat', 'POST', { nama: 'Syn KG', satuan: 'kg', stok_awal: 1 }, hBos);
   assert.strictEqual(rSynKg.status, 200, 'Sinonim kg harus diterima');
-  assert.strictEqual(rSynKg.body.row.satuan, 'kilo', 'Sinonim kg harus dinormalisasi ke kilo');
+  assert.strictEqual(rSynKg.body.row.satuan, 'kg', 'Sinonim kg harus dinormalisasi ke kg');
   const rFreeIkat = await callWorker(worker, env, '/api/bahan/buat', 'POST', { nama: 'Daun Bawang Free', satuan: 'ikat', stok_awal: 1 }, hBos);
   assert.strictEqual(rFreeIkat.status, 200, 'Satuan bebas ikat harus diterima');
   assert.strictEqual(rFreeIkat.body.row.satuan, 'ikat', 'Satuan bebas ikat harus disimpan apa adanya (bukan pcs)');
-  const rNeg = await callWorker(worker, env, '/api/bahan/buat', 'POST', { nama: 'Negatif', satuan: 'gram', stok_awal: -1 }, hBos);
+  const rNeg = await callWorker(worker, env, '/api/bahan/buat', 'POST', { nama: 'Negatif', satuan: 'g', stok_awal: -1 }, hBos);
   assert.strictEqual(rNeg.status, 400, 'Stok awal negatif harus ditolak server');
 
   const bosHtml = fs.readFileSync(path.join(ROOT, 'bos.html'), 'utf8');
   assert.ok(bosHtml.includes('<input id="inBahanBaruSatuan" type="text" list="resepSatuanSuggest"'), 'bos.html harus memakai input teks bebas #inBahanBaruSatuan dengan datalist saran');
   assert.ok(!bosHtml.includes('g, ml, biji, ikat'), 'bos.html tidak boleh punya placeholder lama g, ml, biji, ikat');
-  for (const u of ['butir', 'gram', 'kg', 'ml', 'liter', 'sendok', 'potong', 'bungkus']) {
+  for (const u of ['kg', 'g', 'mg', 'L', 'ml', 'pcs', 'butir', 'potong', 'slice']) {
     assert.ok(bosHtml.includes(`value="${u}"`), `Saran ${u} wajib ada di #resepSatuanSuggest`);
   }
   const bahasaSrc = ['bahasa-core.js', 'lang-ms.js', 'lang-id.js', 'lang-en.js'].map((f) => fs.readFileSync(path.join(ROOT, f), 'utf8')).join('\n');
@@ -11097,7 +11097,7 @@ async function testTahap2SatuanDanKonversi() {
   assert.strictEqual(chgTambah.status, 400, '/api/bahan/tambah harus menolak perubahan satuan');
   const chgAtur = await callWorker(worker, env, '/api/bahan/atur', 'POST', { bahan_id: 'b_t2_ayam', stok_baru: 2, sebab: 'Tes', satuan: 'gram' }, hBos);
   assert.strictEqual(chgAtur.status, 400, '/api/bahan/atur harus menolak perubahan satuan');
-  assert.strictEqual(env.DB._tables.bahan.find((b) => b.id === 'b_t2_ayam').satuan, 'kilo');
+  assert.strictEqual(env.DB._tables.bahan.find((b) => b.id === 'b_t2_ayam').satuan, 'kg');
 
   // (f) Rincian tidak sekeluarga & qty <= 0 ditolak server
   const rMismatch = await callWorker(worker, env, '/api/rincian/atur', 'POST', {
@@ -11120,8 +11120,8 @@ async function testTahap2SatuanDanKonversi() {
   assert.strictEqual(setM1.status, 200);
   assert.strictEqual(setM1.body.stok_baru, 13);
   assert.deepStrictEqual(setM1.body.pembatas, ['Ayam']);
-  assert.strictEqual(setM1.body.rincian[0].satuan, 'gram');
-  assert.strictEqual(setM1.body.rincian[0].satuan_bahan, 'kilo');
+  assert.strictEqual(setM1.body.rincian[0].satuan, 'g');
+  assert.strictEqual(setM1.body.rincian[0].satuan_bahan, 'kg');
 
   // Preview bos.js sadar konversi & keluarga satuan
   assert.strictEqual(bosWrap.ctx.hitungPerkiraanPorsiLayar(
@@ -11138,8 +11138,8 @@ async function testTahap2SatuanDanKonversi() {
     [{ bahan_id: 'b_t2_roti', qty: 10, satuan: 'gram' }],
     [{ id: 'b_t2_roti', nama: 'Roti', stok: 10, satuan: 'pcs' }]
   ), null);
-  assert.deepStrictEqual(Array.from(bosWrap.ctx.getSatuanSekeluargaLayar('kilo')), ['gram', 'kilo']);
-  assert.deepStrictEqual(Array.from(bosWrap.ctx.getSatuanSekeluargaLayar('liter')), ['ml', 'liter']);
+  assert.deepStrictEqual(Array.from(bosWrap.ctx.getSatuanSekeluargaLayar('kilo')), ['kg', 'g', 'mg']);
+  assert.deepStrictEqual(Array.from(bosWrap.ctx.getSatuanSekeluargaLayar('liter')), ['l', 'ml']);
   assert.deepStrictEqual(Array.from(bosWrap.ctx.getSatuanSekeluargaLayar('pcs')), ['pcs']);
 
   // (e) Susu 1 liter, seporsi 200 ml -> porsi 5

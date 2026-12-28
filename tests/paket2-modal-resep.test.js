@@ -359,7 +359,7 @@ async function runTests() {
     assert.ok(bosHtml.includes('id="wrapResepBuilder"'));
     assert.ok(bosHtml.includes('id="lblTambahHargaBeli"'));
     assert.ok(bosHtml.includes('id="lblBahanBaruHargaBeli"'));
-    assert.ok(bosHtml.includes('per kilo / per liter'));
+    assert.ok(bosHtml.includes('per kg / per L'));
     assert.ok(bosHtml.includes('id="rincianPreviewModal"'));
 
     assert.ok(bosStokJs.includes('harga bahan belum lengkap'));

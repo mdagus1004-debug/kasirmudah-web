@@ -387,11 +387,14 @@ async function main() {
     const { sqlite, env, seedSessions, bos, kasir } = setupEnv();
     await seedSessions();
 
-    assert.strictEqual(stokMod.normalisasiSatuan('gr'), 'gram');
-    assert.strictEqual(stokMod.normalisasiSatuan('KG'), 'kilo');
-    assert.strictEqual(stokMod.normalisasiSatuan('ltr'), 'liter');
-    assert.strictEqual(stokMod.normalisasiSatuan('Butir'), 'biji');
+    assert.strictEqual(stokMod.normalisasiSatuan('gr'), 'g');
+    assert.strictEqual(stokMod.normalisasiSatuan('KG'), 'kg');
+    assert.strictEqual(stokMod.normalisasiSatuan('ltr'), 'l');
+    assert.strictEqual(stokMod.normalisasiSatuan('Butir'), 'butir');
+    assert.strictEqual(stokMod.normalisasiSatuan('biji'), 'butir');
     assert.strictEqual(stokMod.normalisasiSatuan('ptg'), 'potong');
+    assert.strictEqual(stokMod.normalisasiSatuan('slice'), 'slice');
+    assert.strictEqual(stokMod.normalisasiSatuan('mg'), 'mg');
     assert.strictEqual(stokMod.normalisasiSatuan('sendok'), 'sendok');
     assert.strictEqual(stokMod.normalisasiSatuan('bungkus'), 'bungkus');
     assert.strictEqual(stokMod.normalisasiSatuan('   '), '');

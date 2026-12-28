@@ -3,7 +3,7 @@ import { makeRowIdSafe, roundQty, roundUang } from './helpers.mjs';
 import { d1All, d1First } from './d1.mjs';
 import { getActorFromAuth } from './auth.mjs';
 
-const SATUAN_BAHAN_LIST = ['gram', 'kilo', 'ml', 'liter', 'pcs', 'potong', 'biji'];
+const SATUAN_BAHAN_LIST = ['kg', 'g', 'mg', 'l', 'ml', 'pcs', 'butir', 'potong', 'slice'];
 const ALASAN_KURANG_BAHAN_LIST = ['rusak', 'tumpah', 'makan staf', 'basi', 'lain-lain'];
 function normalisasiAlasanKurangBahan(v) {
   const s = String(v ?? '').trim().toLowerCase();
@@ -28,40 +28,50 @@ function prepareLogStok(env, { kedai, aksi, detail = '', oleh = '', dari = '', k
   );
 }
 const SATUAN_INFO = {
-  gram: { keluarga: 'berat', faktor: 1, basis: 'gram' },
-  kilo: { keluarga: 'berat', faktor: 1000, basis: 'gram' },
+  kg: { keluarga: 'berat', faktor: 1000000, basis: 'mg' },
+  g: { keluarga: 'berat', faktor: 1000, basis: 'mg' },
+  mg: { keluarga: 'berat', faktor: 1, basis: 'mg' },
+  l: { keluarga: 'volume', faktor: 1000, basis: 'ml' },
   ml: { keluarga: 'volume', faktor: 1, basis: 'ml' },
-  liter: { keluarga: 'volume', faktor: 1000, basis: 'ml' },
   pcs: { keluarga: 'pcs', faktor: 1, basis: 'pcs' },
+  butir: { keluarga: 'butir', faktor: 1, basis: 'butir' },
   potong: { keluarga: 'potong', faktor: 1, basis: 'potong' },
-  biji: { keluarga: 'biji', faktor: 1, basis: 'biji' },
+  slice: { keluarga: 'slice', faktor: 1, basis: 'slice' },
 };
 const SATUAN_SINONIM = {
-  g: 'gram',
-  gr: 'gram',
-  gram: 'gram',
-  grams: 'gram',
-  kg: 'kilo',
-  kilo: 'kilo',
-  kilogram: 'kilo',
-  kgs: 'kilo',
+  kg: 'kg',
+  kilo: 'kg',
+  kilogram: 'kg',
+  kgs: 'kg',
+  g: 'g',
+  gr: 'g',
+  gram: 'g',
+  grams: 'g',
+  mg: 'mg',
+  miligram: 'mg',
+  milligram: 'mg',
+  milligrams: 'mg',
+  l: 'l',
+  ltr: 'l',
+  liter: 'l',
+  litre: 'l',
+  liters: 'l',
+  litres: 'l',
   ml: 'ml',
   mililiter: 'ml',
   milliliter: 'ml',
-  l: 'liter',
-  ltr: 'liter',
-  liter: 'liter',
-  litre: 'liter',
-  liters: 'liter',
-  pc: 'pcs',
+  milliliters: 'ml',
   pcs: 'pcs',
+  pc: 'pcs',
   piece: 'pcs',
   pieces: 'pcs',
-  ptg: 'potong',
+  butir: 'butir',
+  biji: 'butir',
+  bj: 'butir',
   potong: 'potong',
-  biji: 'biji',
-  butir: 'biji',
-  bj: 'biji',
+  ptg: 'potong',
+  slice: 'slice',
+  slices: 'slice',
 };
 const BASIS_SCALE_DIGITS = 6;
 const BASIS_SCALE_BIGINT = 1000000n;

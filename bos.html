@@ -702,14 +702,15 @@
                 </div>
                 <datalist id="resepBahanSuggest"></datalist>
                 <datalist id="resepSatuanSuggest">
-                  <option value="butir"></option>
-                  <option value="gram"></option>
                   <option value="kg"></option>
+                  <option value="g"></option>
+                  <option value="mg"></option>
+                  <option value="L"></option>
                   <option value="ml"></option>
-                  <option value="liter"></option>
-                  <option value="sendok"></option>
+                  <option value="pcs"></option>
+                  <option value="butir"></option>
                   <option value="potong"></option>
-                  <option value="bungkus"></option>
+                  <option value="slice"></option>
                 </datalist>
                 <div id="resepRowsWrap" class="resep-rows-wrap"></div>
                 <div id="resepErrorMsg" class="resep-error-msg hidden" role="alert"></div>
@@ -1523,7 +1524,7 @@
       </div>
       <input id="inTambahJumlahStok" type="number" min="1" step="1" style="margin-top:8px" placeholder="10">
       <div id="stokSheetHargaBeliWrap" class="hidden">
-        <label id="lblTambahHargaBeli" data-i18n="harga_beli_per_satuan">Harga beli per satuan bahan (opsional, contoh: per kilo / per liter)</label>
+        <label id="lblTambahHargaBeli" data-i18n="harga_beli_per_satuan">Harga beli per satuan bahan (opsional, contoh: per kg / per L)</label>
         <input id="inTambahHargaBeli" type="text" inputmode="decimal" placeholder="0 / satuan" data-i18n-ph="bos_ph_harga_beli_satuan">
       </div>
       <label data-i18n="pilih_sebab">Sebab</label>
@@ -1568,14 +1569,14 @@
     <label data-i18n="nama_bahan">Nama Bahan</label>
     <input id="inBahanBaruNama" data-i18n-ph="nama_bahan_ph" placeholder="Contoh: Ayam, Beras">
     <label data-i18n="satuan_bahan">Satuan</label>
-    <input id="inBahanBaruSatuan" type="text" list="resepSatuanSuggest" maxlength="30" data-i18n-ph="bahan_satuan_bebas_ph" placeholder="Contoh: gram, kilo, ml, sendok, bungkus">
+    <input id="inBahanBaruSatuan" type="text" list="resepSatuanSuggest" maxlength="30" data-i18n-ph="bahan_satuan_bebas_ph" placeholder="Contoh: kg, g, mg, L, ml, pcs, butir, potong, slice">
     <div class="row" style="margin-top:8px">
       <div>
         <label data-i18n="stok_awal_bahan">Stok awal</label>
         <input id="inBahanBaruStokAwal" type="number" min="0" step="any" data-i18n-ph="bahan_stok_awal_opsional_ph" placeholder="Kosong = modal saja">
       </div>
       <div>
-        <label id="lblBahanBaruHargaBeli" data-i18n="harga_beli_per_satuan">Harga beli per satuan (opsional, contoh: per kilo / per liter)</label>
+        <label id="lblBahanBaruHargaBeli" data-i18n="harga_beli_per_satuan">Harga beli per satuan (opsional, contoh: per kg / per L)</label>
         <input id="inBahanBaruHargaBeli" type="text" inputmode="decimal" placeholder="0 / satuan" data-i18n-ph="bos_ph_harga_beli_satuan">
       </div>
     </div>
@@ -1608,6 +1609,14 @@
     </div>
     <div id="listRincianRows"></div>
     <button type="button" class="btn-ghost" style="width:100%;margin-top:4px" id="btnTambahBarisRincian" onclick="tambahBarisRincian()" data-i18n="rincian_tambah_baris">+ Tambah Bahan</button>
+    <div id="rincianKalkulatorWrap" class="resep-kalk-box" style="margin-top:10px;padding:10px 12px;border:1px solid var(--line,#e5e7eb);border-radius:10px;background:var(--surface-subtle,#fafaf9)">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+        <label for="inKalkMasakPorsi" style="font-size:13px;font-weight:700;margin:0" data-i18n="kalk_masak_tanya">Mau masak berapa porsi?</label>
+        <input id="inKalkMasakPorsi" type="number" min="1" step="1" value="10" style="width:88px;margin:0;text-align:right" oninput="renderKalkulatorMasakBanyak()">
+      </div>
+      <div id="rincianKalkulatorHasil" style="margin-top:8px;font-size:12.5px"></div>
+      <small class="muted" style="display:block;margin-top:6px" data-i18n="kalk_masak_catatan">Alat bantu saja — resep tetap tersimpan sebagai 1 porsi.</small>
+    </div>
     <p class="muted" style="font-size:12px;margin:8px 0 0" data-i18n="rincian_kosong_manual">Daftar kosong berarti stok porsi diisi manual.</p>
     <p class="muted text-danger" id="rincianSheetErr" style="margin:8px 0 0"></p>
     <div class="row" style="margin-top:14px">

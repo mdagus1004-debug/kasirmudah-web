@@ -436,14 +436,14 @@ function loadDict(file) {
     assert.strictEqual(movCall.payload.sampai, '2026-12-10');
   });
 
-  await runTest('5. Tiga bahasa paritas penuh (2179 kunci), tanpa porsi MY / portion EN, dan cache sw.js kasirmudah-v71', async () => {
+  await runTest('5. Tiga bahasa paritas penuh (2185 kunci), tanpa porsi MY / portion EN, dan cache sw.js kasirmudah-v71', async () => {
     const ms = loadDict('lang-ms.js');
     const id = loadDict('lang-id.js');
     const en = loadDict('lang-en.js');
     const msKeys = Object.keys(ms).sort();
     const idKeys = Object.keys(id).sort();
     const enKeys = Object.keys(en).sort();
-    assert.strictEqual(msKeys.length, 2179);
+    assert.strictEqual(msKeys.length, 2185);
     assert.deepStrictEqual(msKeys, idKeys, 'kunci MS dan ID wajib sama');
     assert.deepStrictEqual(enKeys, idKeys, 'kunci EN dan ID wajib sama');
     for (const k of msKeys) {
