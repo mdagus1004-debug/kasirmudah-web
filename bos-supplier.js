@@ -708,7 +708,16 @@ async function muatHutangRingkasanBos(){
   }
 }
 function bukaRuangHutangBos(){
+  let dash = typeof document !== 'undefined' ? document.getElementById('bosDashboard') : null;
+  let fromDash = !!(dash && (!dash.classList || !dash.classList.contains('hidden')));
   if(typeof gantiTabBos === 'function') gantiTabBos('stok');
+  if(typeof window !== 'undefined' && typeof window.pilihTabStokBos === 'function'){
+    window.pilihTabStokBos('bahan');
+  }
+  if(typeof window !== 'undefined' && typeof window.bukaTempatKhususStok === 'function'){
+    window.bukaTempatKhususStok('hutang', { fromDash: fromDash });
+    return;
+  }
   setTimeout(function(){
     let card = document.getElementById('hutangSupplierBosCard');
     if(card && typeof card.scrollIntoView === 'function') card.scrollIntoView({ behavior: 'smooth', block: 'start' });

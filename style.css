@@ -3097,3 +3097,243 @@ body.auth-page #pesan.err{color:var(--danger);font-weight:600}
 .varian-builder{display:flex;flex-direction:column;gap:8px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--surface-subtle,#fafaf9)}
 .varian-row{padding:8px;border:1px solid var(--line);border-radius:9px;background:var(--surface,#fff)}
 .varian-row-main{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) 36px;gap:6px;align-items:end}
+
+/* =========================================================
+   HUB RINGKAS & TEMPAT KHUSUS (DASHBOARD BOS & STOK)
+   Bottom nav (.pos-bottom-bar) tidak diubah.
+   ========================================================= */
+.bos-hub-card{padding:0!important;overflow:hidden}
+.bos-hub-list{display:flex;flex-direction:column}
+.bos-hub-row{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  width:100%;
+  min-height:48px;
+  padding:9px 14px;
+  border:none;
+  border-bottom:1px solid var(--line-soft, var(--line));
+  border-radius:0;
+  background:var(--surface, #fff);
+  color:var(--ink);
+  text-align:left;
+  cursor:pointer;
+  box-shadow:none;
+}
+.bos-hub-row:last-child{border-bottom:none}
+.bos-hub-row:hover,.bos-hub-row:active{background:var(--surface-subtle, #f8fafc)}
+.bos-hub-row-main{
+  display:flex;
+  flex-direction:column;
+  gap:1px;
+  min-width:0;
+  flex:1;
+}
+.bos-hub-title{
+  font-size:13.5px;
+  font-weight:700;
+  color:var(--ink);
+  line-height:1.25;
+}
+.bos-hub-meta{
+  font-size:11.5px;
+  line-height:1.25;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+.bos-hub-btn{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  min-height:32px;
+  padding:4px 10px;
+  border:1px solid var(--line);
+  border-radius:8px;
+  background:var(--surface-subtle, #f8fafc);
+  color:var(--primary, #2563eb);
+  font-size:12px;
+  font-weight:700;
+  white-space:nowrap;
+  flex-shrink:0;
+}
+
+.bos-special-topbar{
+  position:sticky;
+  top:0;
+  z-index:10;
+  display:flex;
+  align-items:center;
+  gap:10px;
+  background:var(--surface, #fff);
+  border-bottom:1px solid var(--line-soft, var(--line));
+  margin:0 -12px 12px;
+  padding:10px 12px;
+}
+.bos-special-back-btn{
+  min-height:44px;
+  padding:8px 14px;
+  font-size:13px;
+  font-weight:700;
+  display:inline-flex;
+  align-items:center;
+  gap:4px;
+  border:1px solid var(--line);
+  border-radius:10px;
+  background:var(--surface-subtle, #f8fafc);
+  color:var(--ink);
+  white-space:nowrap;
+  flex-shrink:0;
+}
+.bos-special-title{
+  margin:0;
+  font-size:15px;
+  font-weight:800;
+  color:var(--ink);
+  min-width:0;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+
+body.bos-special-open{overflow:hidden}
+
+/* Default Dashboard Hub: hanya tampilkan baris judul ringkas + perlu tindakan jika ada */
+#bosDashboard:not(.is-special-open) > .bos-special-topbar,
+#bosDashboard:not(.is-special-open) > .bos-subtabs,
+#bosDashboard:not(.is-special-open) > .bos-dash-date-compact,
+#bosDashboard:not(.is-special-open) > [data-dash-tab="laporan"],
+#bosDashboard:not(.is-special-open) > [data-dash-tab="keuangan"],
+#bosDashboard:not(.is-special-open) > [data-dash-tab="staf"],
+#bosDashboard:not(.is-special-open) > [data-dash-tab="einvoice"]{
+  display:none!important;
+}
+#bosDashboard:not(.is-special-open) > [data-dash-tab="ringkasan"]{
+  display:flex!important;
+  flex-direction:column;
+  gap:8px;
+}
+#bosDashboard:not(.is-special-open) > [data-dash-tab="ringkasan"] > :not(#bosPerluTindakan){
+  display:none!important;
+}
+#bosDashboard:not(.is-special-open) #bosPerluTindakan{
+  margin:0 0 8px;
+}
+#bosDashboard:not(.is-special-open){
+  display:flex;
+  flex-direction:column;
+}
+#bosDashboard:not(.is-special-open) > [data-dash-tab="ringkasan"]{order:1}
+#bosDashboard:not(.is-special-open) > #bosHubDashboard{order:2;margin-bottom:0}
+
+/* Mode Tempat Khusus Dashboard */
+#bosDashboard.is-special-open{
+  position:fixed;
+  top:0;
+  left:0;
+  right:0;
+  bottom:calc(58px + env(safe-area-inset-bottom, 0px));
+  z-index:35;
+  overflow-y:auto;
+  -webkit-overflow-scrolling:touch;
+  background:var(--bg);
+  padding:0 12px 24px;
+  display:flex;
+  flex-direction:column;
+  gap:10px;
+}
+#bosDashboard.is-special-open > #bosHubDashboard,
+#bosDashboard.is-special-open > .bos-subtabs,
+#bosDashboard.is-special-open > .bos-dash-date-compact{
+  display:none!important;
+}
+#bosDashboard.is-special-open[data-special-view="pemilik"] > .bos-dash-date-compact,
+#bosDashboard.is-special-open[data-special-view="laporan"] > .bos-dash-date-compact,
+#bosDashboard.is-special-open[data-special-view="keuangan"] > .bos-dash-date-compact,
+#bosDashboard.is-special-open[data-special-view="staf"] > .bos-dash-date-compact{
+  display:block!important;
+}
+#bosDashboard.is-special-open[data-special-view="ringkasan_kpi"] > [data-dash-tab="ringkasan"] > :not(#bosRingkasanAtas):not(#bannerEinvoiceReminder),
+#bosDashboard.is-special-open[data-special-view="pemilik"] > [data-dash-tab="ringkasan"] > :not(#cardDashboardPemilik),
+#bosDashboard.is-special-open[data-special-view="cabang"] > [data-dash-tab="ringkasan"] > :not(#cardCabangBos),
+#bosDashboard.is-special-open[data-special-view="mode"] > [data-dash-tab="ringkasan"] > :not(#cardModeRestoranDash),
+#bosDashboard.is-special-open[data-special-view="hutang"] > [data-dash-tab="ringkasan"] > :not(#dashboardHutangCard),
+#bosDashboard.is-special-open[data-special-view="panduan"] > [data-dash-tab="ringkasan"] > :not(#cardPanduanSetup):not(#boxMenuContohDash){
+  display:none!important;
+}
+
+/* Default Stok Hub: hanya tampilkan baris judul ringkas */
+#bosStok:not(.is-stok-special-open) > .bos-special-topbar,
+#bosStok:not(.is-stok-special-open) > #stokPerluTindakanCard,
+#bosStok:not(.is-stok-special-open) > #stokSubTabs,
+#bosStok:not(.is-stok-special-open) > #stokPanelPorsi,
+#bosStok:not(.is-stok-special-open) > #stokPanelBahan,
+#bosStok:not(.is-stok-special-open) > #stokOpnameHistoryCard,
+#bosStok:not(.is-stok-special-open) > #stokSelisihBahanCard,
+#bosStok:not(.is-stok-special-open) > #stokPergerakanReportCard{
+  display:none!important;
+}
+
+/* Mode Tempat Khusus Stok */
+#bosStok.is-stok-special-open{
+  position:fixed;
+  top:0;
+  left:0;
+  right:0;
+  bottom:calc(58px + env(safe-area-inset-bottom, 0px));
+  z-index:35;
+  overflow-y:auto;
+  -webkit-overflow-scrolling:touch;
+  background:var(--bg);
+  padding:0 12px 24px;
+  display:flex;
+  flex-direction:column;
+  gap:10px;
+}
+#bosStok.is-stok-special-open > #bosStokHubList,
+#bosStok.is-stok-special-open > #stokSubTabs{
+  display:none!important;
+}
+#bosStok.is-stok-special-open > #stokPerluTindakanCard,
+#bosStok.is-stok-special-open > #stokPanelPorsi,
+#bosStok.is-stok-special-open > #stokPanelBahan,
+#bosStok.is-stok-special-open > #stokOpnameHistoryCard,
+#bosStok.is-stok-special-open > #stokSelisihBahanCard,
+#bosStok.is-stok-special-open > #stokPergerakanReportCard{
+  display:none!important;
+}
+#bosStok.is-stok-special-open[data-stok-special-view="tindakan"] > #stokPerluTindakanCard,
+#bosStok.is-stok-special-open[data-stok-special-view="porsi"] > #stokPanelPorsi,
+#bosStok.is-stok-special-open[data-stok-special-view="bahan"] > #stokPanelBahan,
+#bosStok.is-stok-special-open[data-stok-special-view="pemasok"] > #stokPanelBahan,
+#bosStok.is-stok-special-open[data-stok-special-view="pembelian"] > #stokPanelBahan,
+#bosStok.is-stok-special-open[data-stok-special-view="hutang"] > #stokPanelBahan,
+#bosStok.is-stok-special-open[data-stok-special-view="opname"] > #stokOpnameHistoryCard,
+#bosStok.is-stok-special-open[data-stok-special-view="selisih"] > #stokSelisihBahanCard,
+#bosStok.is-stok-special-open[data-stok-special-view="pergerakan"] > #stokPergerakanReportCard{
+  display:block!important;
+}
+#bosStok.is-stok-special-open[data-stok-special-view="bahan"] > #stokPanelBahan > :not(#bahanStokBosCard),
+#bosStok.is-stok-special-open[data-stok-special-view="pemasok"] > #stokPanelBahan > :not(#supplierBosCard),
+#bosStok.is-stok-special-open[data-stok-special-view="pembelian"] > #stokPanelBahan > :not(#pembelianBosCard),
+#bosStok.is-stok-special-open[data-stok-special-view="hutang"] > #stokPanelBahan > :not(#hutangSupplierBosCard){
+  display:none!important;
+}
+
+@media(min-width:960px){
+  #bosDashboard.is-special-open,
+  #bosStok.is-stok-special-open{
+    left:236px;
+    bottom:0;
+    padding:0 24px 32px;
+  }
+  .bos-special-topbar{
+    margin:0 -24px 14px;
+    padding:12px 24px;
+  }
+  .bos-hub-row{
+    padding:11px 18px;
+  }
+}
+

@@ -2196,6 +2196,8 @@ setVal('inputPin', '');
 }
 setTimeout(cekKunciPin, 500);
 function gantiTabBos(t){
+if(typeof window.tutupTempatKhususBos === 'function') window.tutupTempatKhususBos();
+if(typeof window.tutupTempatKhususStok === 'function') window.tutupTempatKhususStok();
 var map={dashboard:'bosDashboard',rakit:'bosRakit',stok:'bosStok',grow:'bosGrow',pengaturan:'bosPengaturan',log:'bosLog'};
 Object.keys(map).forEach(function(k){ var el=document.getElementById(map[k]); if(el) el.classList.toggle('hidden', k!==t); });
 ['sideDashboard','sideRakit','sideStok','sideGrow','sidePengaturan','sideLog','barDashboard','barRakit','barStok','barGrow','barPengaturan','barLog','barLainnya'].forEach(function(id){ var e=document.getElementById(id); if(e) e.classList.remove('active'); });
@@ -2218,6 +2220,7 @@ if(t === 'pengaturan'){
   renderQR(); muatModeRestoranBos(); muatTampilkanPelayanBos(); muatNegaraBos(); muatGatewayBos(); muatMasalahPembayaranBos(); muatLoyaltyBos(); if(typeof window.muatEinvoiceConfigBos === 'function' && !window.muatEinvoiceConfigBos.__kmLazyStub) window.muatEinvoiceConfigBos().catch(function(){}); if(typeof window.muatSaluranConfigBos === 'function' && !window.muatSaluranConfigBos.__kmLazyStub) window.muatSaluranConfigBos().catch(function(){});
 }
 if(t === 'log') loadLogs();
+if(typeof window.syncHubDashboardBos === 'function') window.syncHubDashboardBos();
 }
 async function terapkanTanggal(){
 let v = document.getElementById('filterTanggal').value;
@@ -4703,6 +4706,7 @@ async function loadCabangBos(){
     emailBosCabangDefault = (r && r.email_bos) ? String(r.email_bos) : ((LISENSI && LISENSI.email_pembeli) || '');
     renderCabangBos();
     renderCabangNegaraInfoBos();
+    if(typeof window.syncHubDashboardBos === 'function') window.syncHubDashboardBos();
     if(cabangRowsBos.length > 1){
       await loadRingkasanGabunganCabang();
     }else{
@@ -6484,7 +6488,8 @@ function renderRingkasanAtasBos(hargaMap){
   renderPerluTindakanBos();
 }
 function bukaPesananMenungguBos(){
-  if(typeof window.pilihDashTabBos === 'function') window.pilihDashTabBos('laporan');
+  if(typeof window.bukaTempatKhususBos === 'function') window.bukaTempatKhususBos('laporan');
+  else if(typeof window.pilihDashTabBos === 'function') window.pilihDashTabBos('laporan');
   let target = document.getElementById('orderBelumList');
   if(target && typeof target.scrollIntoView === 'function'){
     target.scrollIntoView({ behavior: 'smooth', block: 'start' });
