@@ -3099,241 +3099,594 @@ body.auth-page #pesan.err{color:var(--danger);font-weight:600}
 .varian-row-main{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) 36px;gap:6px;align-items:end}
 
 /* =========================================================
-   HUB RINGKAS & TEMPAT KHUSUS (DASHBOARD BOS & STOK)
+   RESPONSIF TERPISAH:
+   - HP (max-width: 719px): Daftar Judul Ringkas + Tempat Khusus layar penuh
+   - Laptop (min-width: 720px): Tampil langsung dalam Grid 2-3 kolom
    Bottom nav (.pos-bottom-bar) tidak diubah.
    ========================================================= */
-.bos-hub-card{padding:0!important;overflow:hidden}
-.bos-hub-list{display:flex;flex-direction:column}
-.bos-hub-row{
-  display:flex;
-  align-items:center;
-  justify-content:space-between;
-  gap:10px;
-  width:100%;
-  min-height:48px;
-  padding:9px 14px;
-  border:none;
-  border-bottom:1px solid var(--line-soft, var(--line));
-  border-radius:0;
-  background:var(--surface, #fff);
-  color:var(--ink);
-  text-align:left;
-  cursor:pointer;
-  box-shadow:none;
-}
-.bos-hub-row:last-child{border-bottom:none}
-.bos-hub-row:hover,.bos-hub-row:active{background:var(--surface-subtle, #f8fafc)}
-.bos-hub-row-main{
-  display:flex;
-  flex-direction:column;
-  gap:1px;
-  min-width:0;
-  flex:1;
-}
-.bos-hub-title{
-  font-size:13.5px;
-  font-weight:700;
-  color:var(--ink);
-  line-height:1.25;
-}
-.bos-hub-meta{
-  font-size:11.5px;
-  line-height:1.25;
-  white-space:nowrap;
-  overflow:hidden;
-  text-overflow:ellipsis;
-}
-.bos-hub-btn{
-  display:inline-flex;
-  align-items:center;
-  justify-content:center;
-  min-height:32px;
-  padding:4px 10px;
-  border:1px solid var(--line);
-  border-radius:8px;
-  background:var(--surface-subtle, #f8fafc);
-  color:var(--primary, #2563eb);
-  font-size:12px;
-  font-weight:700;
-  white-space:nowrap;
-  flex-shrink:0;
-}
 
-.bos-special-topbar{
-  position:sticky;
-  top:0;
-  z-index:10;
-  display:flex;
-  align-items:center;
-  gap:10px;
-  background:var(--surface, #fff);
-  border-bottom:1px solid var(--line-soft, var(--line));
-  margin:0 -12px 12px;
-  padding:10px 12px;
-}
-.bos-special-back-btn{
-  min-height:44px;
-  padding:8px 14px;
-  font-size:13px;
-  font-weight:700;
-  display:inline-flex;
-  align-items:center;
-  gap:4px;
-  border:1px solid var(--line);
-  border-radius:10px;
-  background:var(--surface-subtle, #f8fafc);
-  color:var(--ink);
-  white-space:nowrap;
-  flex-shrink:0;
-}
-.bos-special-title{
-  margin:0;
-  font-size:15px;
-  font-weight:800;
-  color:var(--ink);
-  min-width:0;
-  overflow:hidden;
-  text-overflow:ellipsis;
-  white-space:nowrap;
-}
-
-body.bos-special-open{overflow:hidden}
-
-/* Default Dashboard Hub: hanya tampilkan baris judul ringkas + perlu tindakan jika ada */
-#bosDashboard:not(.is-special-open) > .bos-special-topbar,
-#bosDashboard:not(.is-special-open) > .bos-subtabs,
-#bosDashboard:not(.is-special-open) > .bos-dash-date-compact,
-#bosDashboard:not(.is-special-open) > [data-dash-tab="laporan"],
-#bosDashboard:not(.is-special-open) > [data-dash-tab="keuangan"],
-#bosDashboard:not(.is-special-open) > [data-dash-tab="staf"],
-#bosDashboard:not(.is-special-open) > [data-dash-tab="einvoice"]{
-  display:none!important;
-}
-#bosDashboard:not(.is-special-open) > [data-dash-tab="ringkasan"]{
-  display:flex!important;
-  flex-direction:column;
-  gap:8px;
-}
-#bosDashboard:not(.is-special-open) > [data-dash-tab="ringkasan"] > :not(#bosPerluTindakan){
-  display:none!important;
-}
-#bosDashboard:not(.is-special-open) #bosPerluTindakan{
-  margin:0 0 8px;
-}
-#bosDashboard:not(.is-special-open){
-  display:flex;
-  flex-direction:column;
-}
-#bosDashboard:not(.is-special-open) > [data-dash-tab="ringkasan"]{order:1}
-#bosDashboard:not(.is-special-open) > #bosHubDashboard{order:2;margin-bottom:0}
-
-/* Mode Tempat Khusus Dashboard */
-#bosDashboard.is-special-open{
-  position:fixed;
-  top:0;
-  left:0;
-  right:0;
-  bottom:calc(58px + env(safe-area-inset-bottom, 0px));
-  z-index:35;
-  overflow-y:auto;
-  -webkit-overflow-scrolling:touch;
-  background:var(--bg);
-  padding:0 12px 24px;
-  display:flex;
-  flex-direction:column;
-  gap:10px;
-}
-#bosDashboard.is-special-open > #bosHubDashboard,
-#bosDashboard.is-special-open > .bos-subtabs,
-#bosDashboard.is-special-open > .bos-dash-date-compact{
-  display:none!important;
-}
-#bosDashboard.is-special-open[data-special-view="pemilik"] > .bos-dash-date-compact,
-#bosDashboard.is-special-open[data-special-view="laporan"] > .bos-dash-date-compact,
-#bosDashboard.is-special-open[data-special-view="keuangan"] > .bos-dash-date-compact,
-#bosDashboard.is-special-open[data-special-view="staf"] > .bos-dash-date-compact{
-  display:block!important;
-}
-#bosDashboard.is-special-open[data-special-view="ringkasan_kpi"] > [data-dash-tab="ringkasan"] > :not(#bosRingkasanAtas):not(#bannerEinvoiceReminder),
-#bosDashboard.is-special-open[data-special-view="pemilik"] > [data-dash-tab="ringkasan"] > :not(#cardDashboardPemilik),
-#bosDashboard.is-special-open[data-special-view="cabang"] > [data-dash-tab="ringkasan"] > :not(#cardCabangBos),
-#bosDashboard.is-special-open[data-special-view="mode"] > [data-dash-tab="ringkasan"] > :not(#cardModeRestoranDash),
-#bosDashboard.is-special-open[data-special-view="hutang"] > [data-dash-tab="ringkasan"] > :not(#dashboardHutangCard),
-#bosDashboard.is-special-open[data-special-view="panduan"] > [data-dash-tab="ringkasan"] > :not(#cardPanduanSetup):not(#boxMenuContohDash){
-  display:none!important;
-}
-
-/* Default Stok Hub: hanya tampilkan baris judul ringkas */
-#bosStok:not(.is-stok-special-open) > .bos-special-topbar,
-#bosStok:not(.is-stok-special-open) > #stokPerluTindakanCard,
-#bosStok:not(.is-stok-special-open) > #stokSubTabs,
-#bosStok:not(.is-stok-special-open) > #stokPanelPorsi,
-#bosStok:not(.is-stok-special-open) > #stokPanelBahan,
-#bosStok:not(.is-stok-special-open) > #stokOpnameHistoryCard,
-#bosStok:not(.is-stok-special-open) > #stokSelisihBahanCard,
-#bosStok:not(.is-stok-special-open) > #stokPergerakanReportCard{
-  display:none!important;
-}
-
-/* Mode Tempat Khusus Stok */
-#bosStok.is-stok-special-open{
-  position:fixed;
-  top:0;
-  left:0;
-  right:0;
-  bottom:calc(58px + env(safe-area-inset-bottom, 0px));
-  z-index:35;
-  overflow-y:auto;
-  -webkit-overflow-scrolling:touch;
-  background:var(--bg);
-  padding:0 12px 24px;
-  display:flex;
-  flex-direction:column;
-  gap:10px;
-}
-#bosStok.is-stok-special-open > #bosStokHubList,
-#bosStok.is-stok-special-open > #stokSubTabs{
-  display:none!important;
-}
-#bosStok.is-stok-special-open > #stokPerluTindakanCard,
-#bosStok.is-stok-special-open > #stokPanelPorsi,
-#bosStok.is-stok-special-open > #stokPanelBahan,
-#bosStok.is-stok-special-open > #stokOpnameHistoryCard,
-#bosStok.is-stok-special-open > #stokSelisihBahanCard,
-#bosStok.is-stok-special-open > #stokPergerakanReportCard{
-  display:none!important;
-}
-#bosStok.is-stok-special-open[data-stok-special-view="tindakan"] > #stokPerluTindakanCard,
-#bosStok.is-stok-special-open[data-stok-special-view="porsi"] > #stokPanelPorsi,
-#bosStok.is-stok-special-open[data-stok-special-view="bahan"] > #stokPanelBahan,
-#bosStok.is-stok-special-open[data-stok-special-view="pemasok"] > #stokPanelBahan,
-#bosStok.is-stok-special-open[data-stok-special-view="pembelian"] > #stokPanelBahan,
-#bosStok.is-stok-special-open[data-stok-special-view="hutang"] > #stokPanelBahan,
-#bosStok.is-stok-special-open[data-stok-special-view="opname"] > #stokOpnameHistoryCard,
-#bosStok.is-stok-special-open[data-stok-special-view="selisih"] > #stokSelisihBahanCard,
-#bosStok.is-stok-special-open[data-stok-special-view="pergerakan"] > #stokPergerakanReportCard{
-  display:block!important;
-}
-#bosStok.is-stok-special-open[data-stok-special-view="bahan"] > #stokPanelBahan > :not(#bahanStokBosCard),
-#bosStok.is-stok-special-open[data-stok-special-view="pemasok"] > #stokPanelBahan > :not(#supplierBosCard),
-#bosStok.is-stok-special-open[data-stok-special-view="pembelian"] > #stokPanelBahan > :not(#pembelianBosCard),
-#bosStok.is-stok-special-open[data-stok-special-view="hutang"] > #stokPanelBahan > :not(#hutangSupplierBosCard){
-  display:none!important;
-}
-
-@media(min-width:960px){
-  #bosDashboard.is-special-open,
-  #bosStok.is-stok-special-open{
-    left:236px;
-    bottom:0;
-    padding:0 24px 32px;
-  }
-  .bos-special-topbar{
-    margin:0 -24px 14px;
-    padding:12px 24px;
-  }
+/* ---------- 1. LAYAR HP (<= 719px) ---------- */
+@media (max-width: 719px) {
+  .bos-hub-card{padding:0!important;overflow:hidden}
+  .bos-hub-list{display:flex;flex-direction:column}
   .bos-hub-row{
-    padding:11px 18px;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:10px;
+    width:100%;
+    min-height:48px;
+    padding:9px 14px;
+    border:none;
+    border-bottom:1px solid var(--line-soft, var(--line));
+    border-radius:0;
+    background:var(--surface, #fff);
+    color:var(--ink);
+    text-align:left;
+    cursor:pointer;
+    box-shadow:none;
+  }
+  .bos-hub-row:last-child{border-bottom:none}
+  .bos-hub-row:hover,.bos-hub-row:active{background:var(--surface-subtle, #f8fafc)}
+  .bos-hub-row-main{
+    display:flex;
+    flex-direction:column;
+    gap:1px;
+    min-width:0;
+    flex:1;
+  }
+  .bos-hub-title{
+    font-size:13.5px;
+    font-weight:700;
+    color:var(--ink);
+    line-height:1.25;
+  }
+  .bos-hub-meta{
+    font-size:11.5px;
+    line-height:1.25;
+    white-space:nowrap;
+    overflow:hidden;
+    text-overflow:ellipsis;
+  }
+  .bos-hub-btn{
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    min-height:32px;
+    padding:4px 10px;
+    border:1px solid var(--line);
+    border-radius:8px;
+    background:var(--surface-subtle, #f8fafc);
+    color:var(--primary, #2563eb);
+    font-size:12px;
+    font-weight:700;
+    white-space:nowrap;
+    flex-shrink:0;
+  }
+
+  .bos-special-topbar{
+    position:sticky;
+    top:0;
+    z-index:10;
+    display:flex;
+    align-items:center;
+    gap:10px;
+    background:var(--surface, #fff);
+    border-bottom:1px solid var(--line-soft, var(--line));
+    margin:0 -12px 12px;
+    padding:10px 12px;
+  }
+  .bos-special-back-btn{
+    min-height:44px;
+    padding:8px 14px;
+    font-size:13px;
+    font-weight:700;
+    display:inline-flex;
+    align-items:center;
+    gap:4px;
+    border:1px solid var(--line);
+    border-radius:10px;
+    background:var(--surface-subtle, #f8fafc);
+    color:var(--ink);
+    white-space:nowrap;
+    flex-shrink:0;
+  }
+  .bos-special-title{
+    margin:0;
+    font-size:15px;
+    font-weight:800;
+    color:var(--ink);
+    min-width:0;
+    overflow:hidden;
+    text-overflow:ellipsis;
+    white-space:nowrap;
+  }
+
+  body.bos-special-open{overflow:hidden}
+
+  /* Dashboard Hub (HP) */
+  #bosDashboard:not(.is-special-open) > .bos-special-topbar,
+  #bosDashboard:not(.is-special-open) > .bos-subtabs,
+  #bosDashboard:not(.is-special-open) > .bos-dash-date-compact,
+  #bosDashboard:not(.is-special-open) > [data-dash-tab="laporan"],
+  #bosDashboard:not(.is-special-open) > [data-dash-tab="keuangan"],
+  #bosDashboard:not(.is-special-open) > [data-dash-tab="staf"],
+  #bosDashboard:not(.is-special-open) > [data-dash-tab="einvoice"]{
+    display:none!important;
+  }
+  #bosDashboard:not(.is-special-open) > [data-dash-tab="ringkasan"]{
+    display:flex!important;
+    flex-direction:column;
+    gap:8px;
+  }
+  #bosDashboard:not(.is-special-open) > [data-dash-tab="ringkasan"] > :not(#bosPerluTindakan){
+    display:none!important;
+  }
+  #bosDashboard:not(.is-special-open) #bosPerluTindakan{
+    margin:0 0 8px;
+  }
+  #bosDashboard:not(.is-special-open){
+    display:flex;
+    flex-direction:column;
+  }
+  #bosDashboard:not(.is-special-open) > [data-dash-tab="ringkasan"]{order:1}
+  #bosDashboard:not(.is-special-open) > #bosHubDashboard{order:2;margin-bottom:0}
+
+  #bosDashboard.is-special-open{
+    position:fixed;
+    top:0;
+    left:0;
+    right:0;
+    bottom:calc(58px + env(safe-area-inset-bottom, 0px));
+    z-index:35;
+    overflow-y:auto;
+    -webkit-overflow-scrolling:touch;
+    background:var(--bg);
+    padding:0 12px 24px;
+    display:flex;
+    flex-direction:column;
+    gap:10px;
+  }
+  #bosDashboard.is-special-open > #bosHubDashboard,
+  #bosDashboard.is-special-open > .bos-subtabs,
+  #bosDashboard.is-special-open > .bos-dash-date-compact{
+    display:none!important;
+  }
+  #bosDashboard.is-special-open[data-special-view="pemilik"] > .bos-dash-date-compact,
+  #bosDashboard.is-special-open[data-special-view="laporan"] > .bos-dash-date-compact,
+  #bosDashboard.is-special-open[data-special-view="keuangan"] > .bos-dash-date-compact,
+  #bosDashboard.is-special-open[data-special-view="staf"] > .bos-dash-date-compact{
+    display:block!important;
+  }
+  #bosDashboard.is-special-open[data-special-view="ringkasan_kpi"] > [data-dash-tab="ringkasan"] > :not(#bosRingkasanAtas):not(#bannerEinvoiceReminder),
+  #bosDashboard.is-special-open[data-special-view="pemilik"] > [data-dash-tab="ringkasan"] > :not(#cardDashboardPemilik),
+  #bosDashboard.is-special-open[data-special-view="cabang"] > [data-dash-tab="ringkasan"] > :not(#cardCabangBos),
+  #bosDashboard.is-special-open[data-special-view="mode"] > [data-dash-tab="ringkasan"] > :not(#cardModeRestoranDash),
+  #bosDashboard.is-special-open[data-special-view="hutang"] > [data-dash-tab="ringkasan"] > :not(#dashboardHutangCard),
+  #bosDashboard.is-special-open[data-special-view="panduan"] > [data-dash-tab="ringkasan"] > :not(#cardPanduanSetup):not(#boxMenuContohDash){
+    display:none!important;
+  }
+
+  /* Stok Hub (HP) */
+  #bosStok:not(.is-stok-special-open) > .bos-special-topbar,
+  #bosStok:not(.is-stok-special-open) > #stokPerluTindakanCard,
+  #bosStok:not(.is-stok-special-open) > #stokSubTabs,
+  #bosStok:not(.is-stok-special-open) > #stokPanelPorsi,
+  #bosStok:not(.is-stok-special-open) > #stokPanelBahan,
+  #bosStok:not(.is-stok-special-open) > #stokOpnameHistoryCard,
+  #bosStok:not(.is-stok-special-open) > #stokSelisihBahanCard,
+  #bosStok:not(.is-stok-special-open) > #stokPergerakanReportCard{
+    display:none!important;
+  }
+  #bosStok.is-stok-special-open{
+    position:fixed;
+    top:0;
+    left:0;
+    right:0;
+    bottom:calc(58px + env(safe-area-inset-bottom, 0px));
+    z-index:35;
+    overflow-y:auto;
+    -webkit-overflow-scrolling:touch;
+    background:var(--bg);
+    padding:0 12px 24px;
+    display:flex;
+    flex-direction:column;
+    gap:10px;
+  }
+  #bosStok.is-stok-special-open > #bosStokHubList,
+  #bosStok.is-stok-special-open > #stokSubTabs,
+  #bosStok.is-stok-special-open > #stokPerluTindakanCard,
+  #bosStok.is-stok-special-open > #stokPanelPorsi,
+  #bosStok.is-stok-special-open > #stokPanelBahan,
+  #bosStok.is-stok-special-open > #stokOpnameHistoryCard,
+  #bosStok.is-stok-special-open > #stokSelisihBahanCard,
+  #bosStok.is-stok-special-open > #stokPergerakanReportCard{
+    display:none!important;
+  }
+  #bosStok.is-stok-special-open[data-stok-special-view="tindakan"] > #stokPerluTindakanCard,
+  #bosStok.is-stok-special-open[data-stok-special-view="porsi"] > #stokPanelPorsi,
+  #bosStok.is-stok-special-open[data-stok-special-view="bahan"] > #stokPanelBahan,
+  #bosStok.is-stok-special-open[data-stok-special-view="pemasok"] > #stokPanelBahan,
+  #bosStok.is-stok-special-open[data-stok-special-view="pembelian"] > #stokPanelBahan,
+  #bosStok.is-stok-special-open[data-stok-special-view="hutang"] > #stokPanelBahan,
+  #bosStok.is-stok-special-open[data-stok-special-view="opname"] > #stokOpnameHistoryCard,
+  #bosStok.is-stok-special-open[data-stok-special-view="selisih"] > #stokSelisihBahanCard,
+  #bosStok.is-stok-special-open[data-stok-special-view="pergerakan"] > #stokPergerakanReportCard{
+    display:block!important;
+  }
+  #bosStok.is-stok-special-open[data-stok-special-view="bahan"] > #stokPanelBahan > :not(#bahanStokBosCard),
+  #bosStok.is-stok-special-open[data-stok-special-view="pemasok"] > #stokPanelBahan > :not(#supplierBosCard),
+  #bosStok.is-stok-special-open[data-stok-special-view="pembelian"] > #stokPanelBahan > :not(#pembelianBosCard),
+  #bosStok.is-stok-special-open[data-stok-special-view="hutang"] > #stokPanelBahan > :not(#hutangSupplierBosCard){
+    display:none!important;
+  }
+
+  /* Kelola Menu Hub (HP): pastikan 1. Template, 2. Dapur, 3. Menu, 4. Meja, 5. Staf tertutup semua */
+  #bosRakit:not(.is-rakit-special-open) > .bos-special-topbar,
+  #bosRakit:not(.is-rakit-special-open) > #rakitTemplateCard,
+  #bosRakit:not(.is-rakit-special-open) > #rakitGridTop,
+  #bosRakit:not(.is-rakit-special-open) > #rakitGridBottom,
+  #bosRakit:not(.is-rakit-special-open) #rakitDapurCard,
+  #bosRakit:not(.is-rakit-special-open) #rakitMejaCard,
+  #bosRakit:not(.is-rakit-special-open) #cardMenuRakit,
+  #bosRakit:not(.is-rakit-special-open) #rakitStafCard{
+    display:none!important;
+  }
+  #bosRakit.is-rakit-special-open{
+    position:fixed;
+    top:0;
+    left:0;
+    right:0;
+    bottom:calc(58px + env(safe-area-inset-bottom, 0px));
+    z-index:35;
+    overflow-y:auto;
+    -webkit-overflow-scrolling:touch;
+    background:var(--bg);
+    padding:0 12px 24px;
+    display:flex;
+    flex-direction:column;
+    gap:10px;
+  }
+  #bosRakit.is-rakit-special-open > #bosRakitHubList,
+  #bosRakit.is-rakit-special-open > #rakitTemplateCard,
+  #bosRakit.is-rakit-special-open > #rakitGridTop,
+  #bosRakit.is-rakit-special-open > #rakitGridBottom{
+    display:none!important;
+  }
+  #bosRakit.is-rakit-special-open[data-rakit-special-view="template"] > #rakitTemplateCard{
+    display:block!important;
+  }
+  #bosRakit.is-rakit-special-open[data-rakit-special-view="dapur"] > #rakitGridTop,
+  #bosRakit.is-rakit-special-open[data-rakit-special-view="meja"] > #rakitGridTop,
+  #bosRakit.is-rakit-special-open[data-rakit-special-view="menu"] > #rakitGridBottom,
+  #bosRakit.is-rakit-special-open[data-rakit-special-view="staf"] > #rakitGridBottom{
+    display:block!important;
+    margin-bottom:0!important;
+  }
+  #bosRakit.is-rakit-special-open[data-rakit-special-view="dapur"] #rakitMejaCard,
+  #bosRakit.is-rakit-special-open[data-rakit-special-view="meja"] #rakitDapurCard,
+  #bosRakit.is-rakit-special-open[data-rakit-special-view="menu"] #rakitStafCard,
+  #bosRakit.is-rakit-special-open[data-rakit-special-view="staf"] #cardMenuRakit{
+    display:none!important;
+  }
+
+  /* Grow Hub (HP) */
+  #bosGrow:not(.is-grow-special-open) #bosGrowSpecialTopbar,
+  #bosGrow:not(.is-grow-special-open) #growMetaCard,
+  #bosGrow:not(.is-grow-special-open) #growSelectCard,
+  #bosGrow:not(.is-grow-special-open) #growBriefingCard,
+  #bosGrow:not(.is-grow-special-open) #growSaranCard,
+  #bosGrow:not(.is-grow-special-open) #growMingguanCard,
+  #bosGrow:not(.is-grow-special-open) #growSummary,
+  #bosGrow:not(.is-grow-special-open) #growJamCard,
+  #bosGrow:not(.is-grow-special-open) #growGridCard,
+  #bosGrow:not(.is-grow-special-open) #growMenuSepiCard{
+    display:none!important;
+  }
+  #bosGrow.is-grow-special-open{
+    position:fixed;
+    top:0;
+    left:0;
+    right:0;
+    bottom:calc(58px + env(safe-area-inset-bottom, 0px));
+    z-index:35;
+    overflow-y:auto;
+    -webkit-overflow-scrolling:touch;
+    background:var(--bg);
+    padding:0 12px 24px;
+    display:flex;
+    flex-direction:column;
+    gap:10px;
+  }
+  #bosGrow.is-grow-special-open #bosGrowHubList,
+  #bosGrow.is-grow-special-open #growMetaCard,
+  #bosGrow.is-grow-special-open #growSelectCard,
+  #bosGrow.is-grow-special-open #growBriefingCard,
+  #bosGrow.is-grow-special-open #growSaranCard,
+  #bosGrow.is-grow-special-open #growMingguanCard,
+  #bosGrow.is-grow-special-open #growSummary,
+  #bosGrow.is-grow-special-open #growJamCard,
+  #bosGrow.is-grow-special-open #growGridCard,
+  #bosGrow.is-grow-special-open #growMenuSepiCard{
+    display:none!important;
+  }
+  #bosGrow.is-grow-special-open[data-grow-special-view="summary"] #growMetaCard{display:block!important}
+  #bosGrow.is-grow-special-open[data-grow-special-view="summary"] #growSummary{display:grid!important;margin-top:10px}
+  #bosGrow.is-grow-special-open[data-grow-special-view="select"] #growSelectCard{display:block!important}
+  #bosGrow.is-grow-special-open[data-grow-special-view="briefing"] #growBriefingCard{display:block!important}
+  #bosGrow.is-grow-special-open[data-grow-special-view="saran"] #growSaranCard{display:block!important}
+  #bosGrow.is-grow-special-open[data-grow-special-view="mingguan"] #growMingguanCard{display:block!important}
+  #bosGrow.is-grow-special-open[data-grow-special-view="jam"] #growJamCard{display:block!important}
+  #bosGrow.is-grow-special-open[data-grow-special-view="grid"] #growGridCard{display:grid!important}
+  #bosGrow.is-grow-special-open[data-grow-special-view="sepi"] #growMenuSepiCard{display:block!important;margin-top:0!important}
+
+  /* Pengaturan Hub (HP) */
+  #bosPengaturan:not(.is-pengaturan-special-open) > .bos-special-topbar,
+  #bosPengaturan:not(.is-pengaturan-special-open) > .bos-settings-layout{
+    display:none!important;
+  }
+  #bosPengaturan.is-pengaturan-special-open{
+    position:fixed;
+    top:0;
+    left:0;
+    right:0;
+    bottom:calc(58px + env(safe-area-inset-bottom, 0px));
+    z-index:35;
+    overflow-y:auto;
+    -webkit-overflow-scrolling:touch;
+    background:var(--bg);
+    padding:0 12px 24px;
+    display:flex;
+    flex-direction:column;
+    gap:10px;
+  }
+  #bosPengaturan.is-pengaturan-special-open > #bosPengaturanHubList,
+  #bosPengaturan.is-pengaturan-special-open .bos-settings-nav,
+  #bosPengaturan.is-pengaturan-special-open .bos-accordion-head{
+    display:none!important;
+  }
+  #bosPengaturan.is-pengaturan-special-open .bos-settings-layout{
+    display:block!important;
+  }
+  #bosPengaturan.is-pengaturan-special-open .bos-settings-group{
+    display:none!important;
+    border:none;
+    background:transparent;
+    padding:0;
+  }
+  #bosPengaturan.is-pengaturan-special-open .bos-settings-group.is-open,
+  #bosPengaturan.is-pengaturan-special-open[data-pengaturan-special-view="toko"] .bos-settings-group[data-sg="toko"],
+  #bosPengaturan.is-pengaturan-special-open[data-pengaturan-special-view="bahasa"] .bos-settings-group[data-sg="bahasa"],
+  #bosPengaturan.is-pengaturan-special-open[data-pengaturan-special-view="pajak"] .bos-settings-group[data-sg="pajak"],
+  #bosPengaturan.is-pengaturan-special-open[data-pengaturan-special-view="bayar"] .bos-settings-group[data-sg="bayar"],
+  #bosPengaturan.is-pengaturan-special-open[data-pengaturan-special-view="saluran"] .bos-settings-group[data-sg="saluran"],
+  #bosPengaturan.is-pengaturan-special-open[data-pengaturan-special-view="sistem"] .bos-settings-group[data-sg="sistem"],
+  #bosPengaturan.is-pengaturan-special-open[data-pengaturan-special-view="printer"] .bos-settings-group[data-sg="printer"]{
+    display:block!important;
+  }
+  #bosPengaturan.is-pengaturan-special-open .bos-settings-group-body{
+    display:flex!important;
+    flex-direction:column;
+    gap:12px;
+    padding:0!important;
+  }
+  #bosPengaturan.is-pengaturan-special-open .bos-settings-group-body > .card{
+    background:var(--surface, #fff);
+    border:1px solid var(--line);
+    border-radius:var(--radius-lg, 14px);
+    padding:14px;
+  }
+  #bosPengaturan.is-pengaturan-special-open .bos-settings-group-body > .card + .card{
+    border-top:1px solid var(--line);
+    border-radius:var(--radius-lg, 14px);
+    padding-top:14px;
   }
 }
+
+/* ---------- 2. LAYAR LAPTOP / TABLET LEBAR (>= 720px) ---------- */
+@media (min-width: 720px) {
+  /* Sembunyikan UI khusus HP (Hub daftar judul & tombol Kembali layar penuh) */
+  .bos-hub-card,
+  .bos-special-topbar,
+  #bosHubDashboard,
+  #bosStokHubList,
+  #bosRakitHubList,
+  #bosGrowHubList,
+  #bosPengaturanHubList{
+    display:none!important;
+  }
+
+  /* Jangan pernah mengunci scroll body di laptop */
+  body.bos-special-open{overflow:auto}
+
+  /* Dashboard Laptop: tampil langsung dengan grid 2 kolom / 4-5 kolom KPI */
+  #bosDashboard > [data-dash-tab="ringkasan"]:not(.hidden){
+    display:grid;
+    grid-template-columns:repeat(2, minmax(0, 1fr));
+    gap:12px;
+    align-items:start;
+  }
+  #bosDashboard > [data-dash-tab="ringkasan"] > #bosRingkasanAtas,
+  #bosDashboard > [data-dash-tab="ringkasan"] > #bosPerluTindakan,
+  #bosDashboard > [data-dash-tab="ringkasan"] > #bannerEinvoiceReminder,
+  #bosDashboard > [data-dash-tab="ringkasan"] > #cardDashboardPemilik,
+  #bosDashboard > [data-dash-tab="ringkasan"] > #cardPanduanSetup,
+  #bosDashboard > [data-dash-tab="ringkasan"] > #boxMenuContohDash{
+    grid-column:1 / -1;
+    margin-bottom:0;
+  }
+  #bosDashboard > [data-dash-tab="ringkasan"] > #cardModeRestoranDash,
+  #bosDashboard > [data-dash-tab="ringkasan"] > #dashboardHutangCard{
+    margin-bottom:0;
+    height:100%;
+  }
+  #bosDashboard > [data-dash-tab="ringkasan"] > #cardCabangBos{
+    grid-column:1 / -1;
+    margin-bottom:0;
+  }
+  #bosDashboard > [data-dash-tab="ringkasan"] > #bosRingkasanAtas{
+    grid-template-columns:repeat(4, minmax(0, 1fr));
+    margin-bottom:0;
+  }
+  #cardDashboardPemilik .omset-grid{
+    grid-template-columns:repeat(4, minmax(0, 1fr));
+    gap:10px;
+  }
+
+  /* Kelola Menu Laptop: Grid 2 kolom — kiri Template + Dapur, kanan Meja, bawah Menu & Staf */
+  #bosRakit:not(.hidden){
+    display:grid;
+    grid-template-columns:repeat(2, minmax(0, 1fr));
+    grid-template-rows:auto auto auto auto;
+    gap:14px;
+    align-items:start;
+  }
+  #bosRakit > #rakitGridTop,
+  #bosRakit > #rakitGridBottom{
+    display:contents!important;
+  }
+  #bosRakit #rakitTemplateCard{
+    grid-column:1;
+    grid-row:1;
+    margin-bottom:0;
+  }
+  #bosRakit #rakitDapurCard{
+    grid-column:1;
+    grid-row:2;
+    margin-bottom:0;
+  }
+  #bosRakit #rakitMejaCard{
+    grid-column:2;
+    grid-row:1 / 3;
+    margin-bottom:0;
+    align-self:stretch;
+  }
+  #bosRakit #cardMenuRakit{
+    grid-column:1 / -1;
+    grid-row:3;
+    margin-bottom:0;
+  }
+  #bosRakit #rakitStafCard{
+    grid-column:1 / -1;
+    grid-row:4;
+    margin-bottom:0;
+  }
+
+  /* Stok Laptop: tampil langsung, grid rapi untuk laporan & panel */
+  #bosStok:not(.hidden){
+    display:grid;
+    grid-template-columns:repeat(2, minmax(0, 1fr));
+    gap:14px;
+    align-items:start;
+  }
+  #bosStok > #stokPerluTindakanCard,
+  #bosStok > #stokSubTabs,
+  #bosStok > #stokPanelPorsi,
+  #bosStok > #stokPanelBahan,
+  #bosStok > #stokPergerakanReportCard{
+    grid-column:1 / -1;
+    margin-bottom:0;
+  }
+  #bosStok > #stokOpnameHistoryCard,
+  #bosStok > #stokSelisihBahanCard{
+    margin-bottom:0;
+    height:100%;
+  }
+  #bosStok > #stokPanelPorsi:not(.hidden),
+  #bosStok > #stokPanelBahan:not(.hidden){
+    display:grid;
+    grid-template-columns:repeat(2, minmax(0, 1fr));
+    gap:14px;
+    align-items:start;
+  }
+  #bosStok > #stokPanelPorsi:not(.hidden) > .card,
+  #bosStok > #stokPanelBahan:not(.hidden) > .card{
+    margin-bottom:0;
+    height:100%;
+  }
+
+  /* Grow Laptop: tampil langsung dalam grid 2 kolom */
+  #growActiveContent:not(.hidden){
+    display:grid;
+    grid-template-columns:repeat(2, minmax(0, 1fr));
+    gap:14px;
+    align-items:start;
+  }
+  #growActiveContent > #growMetaCard,
+  #growActiveContent > #growSummary,
+  #growActiveContent > #growSaranCard,
+  #growActiveContent > #growMingguanCard,
+  #growActiveContent > #growJamCard,
+  #growActiveContent > #growGridCard,
+  #growActiveContent > #growMenuSepiCard{
+    grid-column:1 / -1;
+    margin-bottom:0;
+    margin-top:0!important;
+  }
+  #growActiveContent > #growSelectCard,
+  #growActiveContent > #growBriefingCard{
+    margin-bottom:0;
+    height:100%;
+  }
+  #growActiveContent > #growSummary{
+    grid-template-columns:repeat(3, minmax(0, 1fr));
+    gap:12px;
+  }
+  #growActiveContent > #growGridCard{
+    display:grid;
+    grid-template-columns:repeat(2, minmax(0, 1fr));
+    gap:14px;
+  }
+
+  /* Pengaturan Laptop (720px - 899px): tab horizontal + panel aktif langsung */
+  .bos-settings-layout{
+    display:grid;
+    gap:12px;
+  }
+  .bos-settings-nav{
+    display:flex;
+    flex-direction:row;
+    flex-wrap:wrap;
+    position:static;
+  }
+  .bos-settings-nav button{
+    width:auto;
+    flex:0 0 auto;
+    padding:7px 12px;
+  }
+  .bos-accordion-head{display:none}
+  .bos-settings-group{
+    display:none;
+    border:1px solid var(--line);
+    border-radius:var(--radius-lg);
+    padding:16px;
+  }
+  .bos-settings-group.is-active-desk{display:block}
+  .bos-settings-group-body{
+    display:flex!important;
+    flex-direction:column;
+    gap:14px;
+    padding:0;
+  }
+}
+
+@media (min-width: 900px) {
+  .bos-settings-layout{grid-template-columns:224px minmax(0, 1fr);gap:14px;align-items:start}
+  .bos-settings-nav{flex-direction:column;flex-wrap:nowrap;position:sticky;top:70px}
+  .bos-settings-nav button{width:100%}
+}
+
+@media (min-width: 1100px) {
+  #cardDashboardPemilik .omset-grid{
+    grid-template-columns:repeat(5, minmax(0, 1fr));
+  }
+  #bosDashboard > [data-dash-tab="ringkasan"] > #cardCabangBos{
+    grid-column:1 / -1;
+  }
+  #growActiveContent > #growGridCard{
+    grid-template-columns:repeat(4, minmax(0, 1fr));
+  }
+}
+
+
 

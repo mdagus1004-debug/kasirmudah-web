@@ -645,13 +645,58 @@
     </div>
 
     <div id="bosRakit" class="hidden">
-      <div class="card">
+      <div class="bos-special-topbar hidden no-print" id="bosRakitSpecialTopbar">
+        <button type="button" class="btn-ghost bos-special-back-btn" id="btnKembaliRakitBos" onclick="tutupTempatKhususRakit()">‹ Kembali ke Kelola Menu</button>
+        <h2 class="bos-special-title" id="bosRakitSpecialTitle">-</h2>
+      </div>
+
+      <section class="card bos-hub-card no-print" id="bosRakitHubList" aria-label="Menu Kelola Menu">
+        <div class="bos-hub-list">
+          <button type="button" class="bos-hub-row" onclick="bukaTempatKhususRakit('template')">
+            <span class="bos-hub-row-main">
+              <b class="bos-hub-title">1. Template</b>
+              <small class="bos-hub-meta muted">Warung Makan, Kopi, atau Nol</small>
+            </span>
+            <span class="bos-hub-btn">Lihat ›</span>
+          </button>
+          <button type="button" class="bos-hub-row" onclick="bukaTempatKhususRakit('dapur')">
+            <span class="bos-hub-row-main">
+              <b class="bos-hub-title">2. Dapur</b>
+              <small class="bos-hub-meta muted" id="hubMetaRakitDapur">Stasiun dapur &amp; kuota</small>
+            </span>
+            <span class="bos-hub-btn">Lihat ›</span>
+          </button>
+          <button type="button" class="bos-hub-row" onclick="bukaTempatKhususRakit('menu')">
+            <span class="bos-hub-row-main">
+              <b class="bos-hub-title">3. Kategori / Menu</b>
+              <small class="bos-hub-meta muted" id="hubMetaRakitMenu">Tambah, edit &amp; daftar menu</small>
+            </span>
+            <span class="bos-hub-btn">Lihat ›</span>
+          </button>
+          <button type="button" class="bos-hub-row" onclick="bukaTempatKhususRakit('meja')">
+            <span class="bos-hub-row-main">
+              <b class="bos-hub-title">4. Meja</b>
+              <small class="bos-hub-meta muted" id="hubMetaRakitMeja">Daftar meja &amp; kuota</small>
+            </span>
+            <span class="bos-hub-btn">Lihat ›</span>
+          </button>
+          <button type="button" class="bos-hub-row" onclick="bukaTempatKhususRakit('staf')">
+            <span class="bos-hub-row-main">
+              <b class="bos-hub-title">5. Staf</b>
+              <small class="bos-hub-meta muted" id="hubMetaRakitStaf">Daftar staf &amp; PIN</small>
+            </span>
+            <span class="bos-hub-btn">Lihat ›</span>
+          </button>
+        </div>
+      </section>
+
+      <div class="card" id="rakitTemplateCard">
         <h2 data-i18n="bos_template_judul">1. Template</h2>
         <div class="row"><button class="btn-ghost" onclick="loadTemplate('makan')" id="btnTplMakan" data-i18n="tpl_makan">Warung Makan</button><button class="btn-ghost" onclick="loadTemplate('kopi')" id="btnTplKopi" data-i18n="tpl_kopi">Warung Kopi</button><button class="btn-ghost" onclick="loadTemplate('kosong')" id="btnTplNol" data-i18n="tpl_nol">Mulai dari Nol</button></div>
       </div>
 
-      <div class="bos-grid" style="margin-bottom:14px">
-        <div class="card">
+      <div class="bos-grid" id="rakitGridTop" style="margin-bottom:14px">
+        <div class="card" id="rakitDapurCard">
           <h2><span>2. <span data-i18n="dapur">Dapur</span></span> <span class="tag" id="countDapur"></span></h2>
           <p class="muted" id="infoJatahDapur"></p>
           <div class="row"><input id="inDapur" data-i18n-ph="dapur" placeholder="Nama Dapur"><button class="btn-primary" onclick="tambah('dapurs')" id="btnTambahDapur" data-i18n="tambah">Tambah</button></div>
@@ -659,7 +704,7 @@
           <div id="listDapur" style="margin-top:8px"></div>
         </div>
 
-        <div class="card">
+        <div class="card" id="rakitMejaCard">
           <h2><span>4. <span data-i18n="meja">Meja</span></span> <span class="tag" id="countMeja"></span></h2>
           <p class="muted" id="infoJatahMeja"></p>
           <div class="row"><input id="inMeja" data-i18n-ph="nama_meja" placeholder="Nama Meja"><button class="btn-primary" onclick="tambah('mejas')" id="btnTambahMeja" data-i18n="tambah">Tambah</button></div>
@@ -668,7 +713,7 @@
         </div>
       </div>
 
-      <div class="bos-grid" style="margin-bottom:14px">
+      <div class="bos-grid" id="rakitGridBottom" style="margin-bottom:14px">
         <div class="card menu-card-wide" id="cardMenuRakit">
           <div class="menu-card-head">
             <h2><span>3. <span data-i18n="menu">Menu</span></span> <span class="tag" id="countMenu"></span></h2>
@@ -836,7 +881,7 @@
           <div id="listMenu" style="margin-top:12px"></div>
         </div>
 
-        <div class="card">
+        <div class="card" id="rakitStafCard">
           <h2><span>5. <span data-i18n="staf">Staf</span></span> <span class="tag" id="countStaf"></span></h2>
           <p class="muted" id="infoJatahStaf"></p>
           <div class="row"><input id="inStaf" data-i18n-ph="nama_staf" placeholder="Nama Staf"><select id="inStafPeran" onchange="toggleDapurStaf()"><option value="Pelayan" id="optStafPeranPelayan" data-i18n="pelayan">Pelayan</option><option value="Kasir" data-i18n="kasir">Kasir</option><option value="Dapur" data-i18n="dapur">Dapur</option><option value="Bos" data-i18n="bos">Pemilik</option></select></div>
@@ -1113,7 +1158,73 @@
       <div id="growDemoBox" class="card grow-demo-card hidden"></div>
 
       <div id="growActiveContent">
-      <div class="card" style="padding:14px 16px">
+      <div class="bos-special-topbar hidden no-print" id="bosGrowSpecialTopbar">
+        <button type="button" class="btn-ghost bos-special-back-btn" id="btnKembaliGrowBos" onclick="tutupTempatKhususGrow()">‹ Kembali ke Grow</button>
+        <h2 class="bos-special-title" id="bosGrowSpecialTitle">-</h2>
+      </div>
+
+      <section class="card bos-hub-card no-print" id="bosGrowHubList" aria-label="Menu Grow">
+        <div class="bos-hub-list">
+          <button type="button" class="bos-hub-row" onclick="bukaTempatKhususGrow('summary')">
+            <span class="bos-hub-row-main">
+              <b class="bos-hub-title">Ringkasan Grow</b>
+              <small class="bos-hub-meta muted mono" id="hubMetaGrowSummary">Omzet &amp; pesanan hari ini</small>
+            </span>
+            <span class="bos-hub-btn">Lihat ›</span>
+          </button>
+          <button type="button" class="bos-hub-row" onclick="bukaTempatKhususGrow('select')">
+            <span class="bos-hub-row-main">
+              <b class="bos-hub-title">Pilih Masalah (SELECT)</b>
+              <small class="bos-hub-meta muted" id="hubMetaGrowSelect">Fokus perbaikan toko</small>
+            </span>
+            <span class="bos-hub-btn">Lihat ›</span>
+          </button>
+          <button type="button" class="bos-hub-row" onclick="bukaTempatKhususGrow('briefing')">
+            <span class="bos-hub-row-main">
+              <b class="bos-hub-title">Briefing Pagi</b>
+              <small class="bos-hub-meta muted" id="hubMetaGrowBriefing">Ringkasan pagi otomatis</small>
+            </span>
+            <span class="bos-hub-btn">Lihat ›</span>
+          </button>
+          <button type="button" class="bos-hub-row" onclick="bukaTempatKhususGrow('saran')">
+            <span class="bos-hub-row-main">
+              <b class="bos-hub-title">Saran Tindakan</b>
+              <small class="bos-hub-meta muted">Saran &amp; 10 keputusan terakhir</small>
+            </span>
+            <span class="bos-hub-btn">Lihat ›</span>
+          </button>
+          <button type="button" class="bos-hub-row" id="hubRowGrowMingguan" onclick="bukaTempatKhususGrow('mingguan')">
+            <span class="bos-hub-row-main">
+              <b class="bos-hub-title">Laporan Mingguan</b>
+              <small class="bos-hub-meta muted">Evaluasi mingguan</small>
+            </span>
+            <span class="bos-hub-btn">Lihat ›</span>
+          </button>
+          <button type="button" class="bos-hub-row" onclick="bukaTempatKhususGrow('jam')">
+            <span class="bos-hub-row-main">
+              <b class="bos-hub-title">Jam Ramai (14 Hari)</b>
+              <small class="bos-hub-meta muted" id="hubMetaGrowJam">Grafik jam sibuk</small>
+            </span>
+            <span class="bos-hub-btn">Lihat ›</span>
+          </button>
+          <button type="button" class="bos-hub-row" onclick="bukaTempatKhususGrow('grid')">
+            <span class="bos-hub-row-main">
+              <b class="bos-hub-title">Menu Terlaris &amp; Stok</b>
+              <small class="bos-hub-meta muted">Terlaris, habis &amp; menipis</small>
+            </span>
+            <span class="bos-hub-btn">Lihat ›</span>
+          </button>
+          <button type="button" class="bos-hub-row" onclick="bukaTempatKhususGrow('sepi')">
+            <span class="bos-hub-row-main">
+              <b class="bos-hub-title">Menu Sepi (14 Hari)</b>
+              <small class="bos-hub-meta muted">Menu jarang terjual</small>
+            </span>
+            <span class="bos-hub-btn">Lihat ›</span>
+          </button>
+        </div>
+      </section>
+
+      <div class="card" id="growMetaCard" style="padding:14px 16px">
         <h2 style="margin-bottom:4px">
           <span data-i18n="grow_judul">Ringkasan Grow</span>
           <button type="button" class="btn-ghost bos-btn-36" style="padding:6px 12px;font-size:12.5px" onclick="muatRuangGrow()" id="btnRefreshGrow" data-i18n="refresh">Refresh</button>
@@ -1186,7 +1297,7 @@
         </div>
       </div>
 
-      <div class="card">
+      <div class="card" id="growJamCard">
         <h2>
           <span data-i18n="grow_jam_ramai">Jam Ramai (14 Hari)</span>
           <small class="muted" id="growJamPuncak" style="font-size:12px;font-weight:600">-</small>
@@ -1194,7 +1305,7 @@
         <div id="growJamChart"></div>
       </div>
 
-      <div class="grow-grid">
+      <div class="grow-grid" id="growGridCard">
         <div class="card">
           <h2 data-i18n="grow_menu_terlaris">Menu Terlaris (7 Hari)</h2>
           <div id="growListTerlaris"></div>
@@ -1213,7 +1324,7 @@
         </div>
       </div>
 
-      <div class="card" style="margin-top:14px">
+      <div class="card" id="growMenuSepiCard" style="margin-top:14px">
         <h2 data-i18n="grow_menu_sepi">Menu Sepi (14 Hari)</h2>
         <div id="growListMenuSepi"></div>
       </div>
@@ -1239,6 +1350,65 @@
     </div>
 
     <div id="bosPengaturan" class="hidden">
+      <div class="bos-special-topbar hidden no-print" id="bosPengaturanSpecialTopbar">
+        <button type="button" class="btn-ghost bos-special-back-btn" id="btnKembaliPengaturanBos" onclick="tutupTempatKhususPengaturan()">‹ Kembali ke Pengaturan</button>
+        <h2 class="bos-special-title" id="bosPengaturanSpecialTitle">-</h2>
+      </div>
+
+      <section class="card bos-hub-card no-print" id="bosPengaturanHubList" aria-label="Menu Pengaturan">
+        <div class="bos-hub-list">
+          <button type="button" class="bos-hub-row" onclick="bukaTempatKhususPengaturan('toko')">
+            <span class="bos-hub-row-main">
+              <b class="bos-hub-title">Katalog &amp; Toko</b>
+              <small class="bos-hub-meta muted">Mode restoran, pelayan &amp; katalog</small>
+            </span>
+            <span class="bos-hub-btn">Lihat ›</span>
+          </button>
+          <button type="button" class="bos-hub-row" onclick="bukaTempatKhususPengaturan('bahasa')">
+            <span class="bos-hub-row-main">
+              <b class="bos-hub-title">Bahasa &amp; Mata Uang</b>
+              <small class="bos-hub-meta muted">Negara, bahasa &amp; zona waktu</small>
+            </span>
+            <span class="bos-hub-btn">Lihat ›</span>
+          </button>
+          <button type="button" class="bos-hub-row" onclick="bukaTempatKhususPengaturan('pajak')">
+            <span class="bos-hub-row-main">
+              <b class="bos-hub-title">Pajak &amp; e-Invoice</b>
+              <small class="bos-hub-meta muted">Pajak, service &amp; e-Invoice</small>
+            </span>
+            <span class="bos-hub-btn">Lihat ›</span>
+          </button>
+          <button type="button" class="bos-hub-row" onclick="bukaTempatKhususPengaturan('bayar')">
+            <span class="bos-hub-row-main">
+              <b class="bos-hub-title">Gateway &amp; Masalah</b>
+              <small class="bos-hub-meta muted">Pembayaran online &amp; masalah</small>
+            </span>
+            <span class="bos-hub-btn">Lihat ›</span>
+          </button>
+          <button type="button" class="bos-hub-row" onclick="bukaTempatKhususPengaturan('saluran')">
+            <span class="bos-hub-row-main">
+              <b class="bos-hub-title">Saluran &amp; Loyalty</b>
+              <small class="bos-hub-meta muted">Saluran jualan &amp; poin pelanggan</small>
+            </span>
+            <span class="bos-hub-btn">Lihat ›</span>
+          </button>
+          <button type="button" class="bos-hub-row" onclick="bukaTempatKhususPengaturan('sistem')">
+            <span class="bos-hub-row-main">
+              <b class="bos-hub-title">Sistem &amp; QR</b>
+              <small class="bos-hub-meta muted">Mode hemat, PIN, cache &amp; QR</small>
+            </span>
+            <span class="bos-hub-btn">Lihat ›</span>
+          </button>
+          <button type="button" class="bos-hub-row" onclick="bukaTempatKhususPengaturan('printer')">
+            <span class="bos-hub-row-main">
+              <b class="bos-hub-title">Printer (RawBT)</b>
+              <small class="bos-hub-meta muted">Cetak struk thermal Bluetooth</small>
+            </span>
+            <span class="bos-hub-btn">Lihat ›</span>
+          </button>
+        </div>
+      </section>
+
       <div class="bos-settings-layout">
         <nav class="bos-settings-nav no-print" aria-label="Bagian Pengaturan" data-i18n-aria-label="bos_aria_bagian_pengaturan">
           <button type="button" class="active" data-sg-nav="toko" onclick="pilihSettingBos('toko', false)">📖 <span>Katalog &amp; Toko</span></button>
@@ -2407,12 +2577,47 @@ var BOS_STOK_SPECIAL_TITLES = {
   selisih: 'Laporan Selisih Bahan',
   pergerakan: 'Laporan Pergerakan Stok'
 };
+var BOS_RAKIT_SPECIAL_TITLES = {
+  template: '1. Template',
+  dapur: '2. Dapur',
+  menu: '3. Kategori / Menu',
+  meja: '4. Meja',
+  staf: '5. Staf'
+};
+var BOS_GROW_SPECIAL_TITLES = {
+  summary: 'Ringkasan Grow',
+  select: 'Pilih Masalah (SELECT)',
+  briefing: 'Briefing Pagi',
+  saran: 'Saran Tindakan',
+  mingguan: 'Laporan Mingguan',
+  jam: 'Jam Ramai (14 Hari)',
+  grid: 'Menu Terlaris & Stok',
+  sepi: 'Menu Sepi (14 Hari)'
+};
+var BOS_PENGATURAN_SPECIAL_TITLES = {
+  toko: 'Katalog & Toko',
+  bahasa: 'Bahasa & Mata Uang',
+  pajak: 'Pajak & e-Invoice',
+  bayar: 'Gateway & Masalah',
+  saluran: 'Saluran & Loyalty',
+  sistem: 'Sistem & QR',
+  printer: 'Printer (RawBT)'
+};
 var _stokSpecialFromDash = false;
 
 function _syncBodySpecialLock(){
   var dash = document.getElementById('bosDashboard');
   var stok = document.getElementById('bosStok');
-  var active = !!((dash && dash.classList.contains('is-special-open')) || (stok && stok.classList.contains('is-stok-special-open')));
+  var rakit = document.getElementById('bosRakit');
+  var grow = document.getElementById('bosGrow');
+  var set = document.getElementById('bosPengaturan');
+  var active = !!(
+    (dash && dash.classList.contains('is-special-open')) ||
+    (stok && stok.classList.contains('is-stok-special-open')) ||
+    (rakit && rakit.classList.contains('is-rakit-special-open')) ||
+    (grow && grow.classList.contains('is-grow-special-open')) ||
+    (set && set.classList.contains('is-pengaturan-special-open'))
+  );
   if(document.body && document.body.classList) document.body.classList.toggle('bos-special-open', active);
 }
 
@@ -2493,6 +2698,59 @@ function syncHubDashboardBos(){
       mb.textContent = (!bbHidden && bbTxt && bbTxt !== '0') ? (bbTxt + ' perlu perhatian') : 'Daftar bahan baku';
       mb.classList.toggle('text-danger', !bbHidden && bbTxt && bbTxt !== '0');
     }
+    var cd = document.getElementById('countDapur');
+    var md = document.getElementById('hubMetaRakitDapur');
+    if(md && cd){
+      var cdTxt = (cd.textContent || '').trim();
+      md.textContent = cdTxt ? (cdTxt + ' dapur') : 'Stasiun dapur & kuota';
+    }
+    var cm = document.getElementById('countMenu');
+    var mm = document.getElementById('hubMetaRakitMenu');
+    if(mm && cm){
+      var cmTxt = (cm.textContent || '').trim();
+      mm.textContent = cmTxt ? (cmTxt + ' menu') : 'Tambah, edit & daftar menu';
+    }
+    var cj = document.getElementById('countMeja');
+    var mj = document.getElementById('hubMetaRakitMeja');
+    if(mj && cj){
+      var cjTxt = (cj.textContent || '').trim();
+      mj.textContent = cjTxt ? (cjTxt + ' meja') : 'Daftar meja & kuota';
+    }
+    var cs = document.getElementById('countStaf');
+    var ms = document.getElementById('hubMetaRakitStaf');
+    if(ms && cs){
+      var csTxt = (cs.textContent || '').trim();
+      ms.textContent = csTxt ? (csTxt + ' staf') : 'Daftar staf & PIN';
+    }
+    var gm = document.getElementById('growMingguanCard');
+    var rowGm = document.getElementById('hubRowGrowMingguan');
+    if(rowGm && gm){
+      rowGm.classList.toggle('hidden', gm.classList.contains('hidden'));
+    }
+    var go = document.getElementById('growOmzetHariIni');
+    var mGo = document.getElementById('hubMetaGrowSummary');
+    if(mGo && go){
+      var goTxt = (go.textContent || '').trim();
+      mGo.textContent = (goTxt && goTxt !== '-') ? goTxt : 'Omzet & pesanan hari ini';
+    }
+    var gs = document.getElementById('growSelectMeta');
+    var mGs = document.getElementById('hubMetaGrowSelect');
+    if(mGs && gs){
+      var gsTxt = (gs.textContent || '').trim();
+      mGs.textContent = gsTxt || 'Fokus perbaikan toko';
+    }
+    var gb = document.getElementById('growBriefingMeta');
+    var mGb = document.getElementById('hubMetaGrowBriefing');
+    if(mGb && gb){
+      var gbTxt = (gb.textContent || '').trim();
+      mGb.textContent = gbTxt || 'Ringkasan pagi otomatis';
+    }
+    var gj = document.getElementById('growJamPuncak');
+    var mGj = document.getElementById('hubMetaGrowJam');
+    if(mGj && gj){
+      var gjTxt = (gj.textContent || '').trim();
+      mGj.textContent = (gjTxt && gjTxt !== '-') ? gjTxt : 'Grafik jam sibuk';
+    }
   }catch(_){}
 }
 
@@ -2507,6 +2765,14 @@ function tutupTempatKhususBos(){
   if(bar) bar.classList.add('hidden');
   _syncBodySpecialLock();
   syncHubDashboardBos();
+}
+
+function isBosLaptopMode(){
+  try{
+    return !!(typeof window !== 'undefined' && Number(window.innerWidth) >= 720);
+  }catch(_){
+    return false;
+  }
 }
 
 function bukaTempatKhususBos(key){
@@ -2534,6 +2800,10 @@ function bukaTempatKhususBos(key){
   }
   if(key === 'cabang' && typeof window.loadCabangBos === 'function' && !window.loadCabangBos.__kmLazyStub){
     try{ window.loadCabangBos(); }catch(_){}
+  }
+  if(isBosLaptopMode()){
+    tutupTempatKhususBos();
+    return;
   }
   dash.classList.add('is-special-open');
   dash.setAttribute('data-special-view', key);
@@ -2596,11 +2866,127 @@ function bukaTempatKhususStok(key, opts){
   if((key === 'pemasok' || key === 'pembelian') && typeof window.muatRuangStok === 'function'){
     try{ window.muatRuangStok(); }catch(_){}
   }
+  if(isBosLaptopMode()){
+    tutupTempatKhususStok();
+    var targetMap = {
+      tindakan: 'stokPerluTindakanCard',
+      porsi: 'stokPanelPorsi',
+      bahan: 'bahanStokBosCard',
+      pemasok: 'supplierBosCard',
+      pembelian: 'pembelianBosCard',
+      hutang: 'hutangSupplierBosCard',
+      opname: 'stokOpnameHistoryCard',
+      selisih: 'stokSelisihBahanCard',
+      pergerakan: 'stokPergerakanReportCard'
+    };
+    var tgt = document.getElementById(targetMap[key] || '');
+    if(tgt && typeof tgt.scrollIntoView === 'function'){
+      setTimeout(function(){ tgt.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 80);
+    }
+    return;
+  }
   stok.classList.add('is-stok-special-open');
   stok.setAttribute('data-stok-special-view', key);
   if(title) title.textContent = BOS_STOK_SPECIAL_TITLES[key] || 'Stok';
   if(bar) bar.classList.remove('hidden');
   stok.scrollTop = 0;
+  _syncBodySpecialLock();
+  syncHubDashboardBos();
+}
+
+function tutupTempatKhususRakit(){
+  var rakit = document.getElementById('bosRakit');
+  var bar = document.getElementById('bosRakitSpecialTopbar');
+  if(rakit){
+    rakit.classList.remove('is-rakit-special-open');
+    rakit.removeAttribute('data-rakit-special-view');
+    rakit.scrollTop = 0;
+  }
+  if(bar) bar.classList.add('hidden');
+  _syncBodySpecialLock();
+  syncHubDashboardBos();
+}
+
+function bukaTempatKhususRakit(key){
+  var rakit = document.getElementById('bosRakit');
+  var bar = document.getElementById('bosRakitSpecialTopbar');
+  var title = document.getElementById('bosRakitSpecialTitle');
+  if(!rakit) return;
+  if(typeof tutupTempatKhususBos === 'function') tutupTempatKhususBos();
+  if(typeof tutupTempatKhususStok === 'function') tutupTempatKhususStok();
+  if(typeof tutupTempatKhususGrow === 'function') tutupTempatKhususGrow();
+  if(typeof tutupTempatKhususPengaturan === 'function') tutupTempatKhususPengaturan();
+  if(isBosLaptopMode()){ tutupTempatKhususRakit(); return; }
+  rakit.classList.add('is-rakit-special-open');
+  rakit.setAttribute('data-rakit-special-view', key);
+  if(title) title.textContent = BOS_RAKIT_SPECIAL_TITLES[key] || 'Kelola Menu';
+  if(bar) bar.classList.remove('hidden');
+  rakit.scrollTop = 0;
+  _syncBodySpecialLock();
+  syncHubDashboardBos();
+}
+
+function tutupTempatKhususGrow(){
+  var grow = document.getElementById('bosGrow');
+  var bar = document.getElementById('bosGrowSpecialTopbar');
+  if(grow){
+    grow.classList.remove('is-grow-special-open');
+    grow.removeAttribute('data-grow-special-view');
+    grow.scrollTop = 0;
+  }
+  if(bar) bar.classList.add('hidden');
+  _syncBodySpecialLock();
+  syncHubDashboardBos();
+}
+
+function bukaTempatKhususGrow(key){
+  var grow = document.getElementById('bosGrow');
+  var bar = document.getElementById('bosGrowSpecialTopbar');
+  var title = document.getElementById('bosGrowSpecialTitle');
+  if(!grow) return;
+  if(typeof tutupTempatKhususBos === 'function') tutupTempatKhususBos();
+  if(typeof tutupTempatKhususStok === 'function') tutupTempatKhususStok();
+  if(typeof tutupTempatKhususRakit === 'function') tutupTempatKhususRakit();
+  if(typeof tutupTempatKhususPengaturan === 'function') tutupTempatKhususPengaturan();
+  if(isBosLaptopMode()){ tutupTempatKhususGrow(); return; }
+  grow.classList.add('is-grow-special-open');
+  grow.setAttribute('data-grow-special-view', key);
+  if(title) title.textContent = BOS_GROW_SPECIAL_TITLES[key] || 'Grow';
+  if(bar) bar.classList.remove('hidden');
+  grow.scrollTop = 0;
+  _syncBodySpecialLock();
+  syncHubDashboardBos();
+}
+
+function tutupTempatKhususPengaturan(){
+  var set = document.getElementById('bosPengaturan');
+  var bar = document.getElementById('bosPengaturanSpecialTopbar');
+  if(set){
+    set.classList.remove('is-pengaturan-special-open');
+    set.removeAttribute('data-pengaturan-special-view');
+    set.scrollTop = 0;
+  }
+  if(bar) bar.classList.add('hidden');
+  _syncBodySpecialLock();
+  syncHubDashboardBos();
+}
+
+function bukaTempatKhususPengaturan(sg){
+  var set = document.getElementById('bosPengaturan');
+  var bar = document.getElementById('bosPengaturanSpecialTopbar');
+  var title = document.getElementById('bosPengaturanSpecialTitle');
+  if(!set) return;
+  if(typeof tutupTempatKhususBos === 'function') tutupTempatKhususBos();
+  if(typeof tutupTempatKhususStok === 'function') tutupTempatKhususStok();
+  if(typeof tutupTempatKhususRakit === 'function') tutupTempatKhususRakit();
+  if(typeof tutupTempatKhususGrow === 'function') tutupTempatKhususGrow();
+  pilihSettingBos(sg, false);
+  if(isBosLaptopMode()){ tutupTempatKhususPengaturan(); return; }
+  set.classList.add('is-pengaturan-special-open');
+  set.setAttribute('data-pengaturan-special-view', sg);
+  if(title) title.textContent = BOS_PENGATURAN_SPECIAL_TITLES[sg] || 'Pengaturan';
+  if(bar) bar.classList.remove('hidden');
+  set.scrollTop = 0;
   _syncBodySpecialLock();
   syncHubDashboardBos();
 }
@@ -2617,7 +3003,9 @@ function bukaTempatKhususStok(key, opts){
       'ringkasanOmzetHariIni', 'ringkasanTransaksiHariIni', 'omsetHariIni',
       'dashHtgTotal', 'dashHtgLewat', 'dashHtgLewatWrap', 'htgTotalVal',
       'listCabangBos', 'dashModeRestoranBadge', 'cardPanduanSetup', 'panduanProgress',
-      'badgeStokTabPorsi', 'badgeStokTabBahan'
+      'badgeStokTabPorsi', 'badgeStokTabBahan',
+      'countDapur', 'countMenu', 'countMeja', 'countStaf',
+      'growMingguanCard', 'growOmzetHariIni', 'growSelectMeta', 'growBriefingMeta', 'growJamPuncak'
     ];
     ids.forEach(function(id){
       var el = document.getElementById(id);
@@ -2634,8 +3022,23 @@ function bukaTempatKhususStok(key, opts){
     if(document.querySelector('.modal.open')) return;
     var dash = document.getElementById('bosDashboard');
     var stok = document.getElementById('bosStok');
+    var rakit = document.getElementById('bosRakit');
+    var grow = document.getElementById('bosGrow');
+    var set = document.getElementById('bosPengaturan');
     if(dash && dash.classList.contains('is-special-open')) tutupTempatKhususBos();
     else if(stok && stok.classList.contains('is-stok-special-open')) kembaliDariTempatKhususStok();
+    else if(rakit && rakit.classList.contains('is-rakit-special-open')) tutupTempatKhususRakit();
+    else if(grow && grow.classList.contains('is-grow-special-open')) tutupTempatKhususGrow();
+    else if(set && set.classList.contains('is-pengaturan-special-open')) tutupTempatKhususPengaturan();
+  });
+  window.addEventListener('resize', function(){
+    if(isBosLaptopMode()){
+      tutupTempatKhususBos();
+      tutupTempatKhususStok();
+      tutupTempatKhususRakit();
+      tutupTempatKhususGrow();
+      tutupTempatKhususPengaturan();
+    }
   });
   if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', attach);
   else attach();
@@ -2646,6 +3049,12 @@ window.tutupTempatKhususBos = tutupTempatKhususBos;
 window.bukaTempatKhususStok = bukaTempatKhususStok;
 window.tutupTempatKhususStok = tutupTempatKhususStok;
 window.kembaliDariTempatKhususStok = kembaliDariTempatKhususStok;
+window.bukaTempatKhususRakit = bukaTempatKhususRakit;
+window.tutupTempatKhususRakit = tutupTempatKhususRakit;
+window.bukaTempatKhususGrow = bukaTempatKhususGrow;
+window.tutupTempatKhususGrow = tutupTempatKhususGrow;
+window.bukaTempatKhususPengaturan = bukaTempatKhususPengaturan;
+window.tutupTempatKhususPengaturan = tutupTempatKhususPengaturan;
 window.syncHubDashboardBos = syncHubDashboardBos;
 window.pilihDashTabBos = pilihDashTabBos;
 window.pilihSettingBos = pilihSettingBos;
@@ -2654,6 +3063,9 @@ window.tutupLainnyaBos = tutupLainnyaBos;
 function gantiTabBos(t){
   tutupTempatKhususBos();
   tutupTempatKhususStok();
+  tutupTempatKhususRakit();
+  tutupTempatKhususGrow();
+  tutupTempatKhususPengaturan();
   var map={dashboard:'bosDashboard',rakit:'bosRakit',stok:'bosStok',grow:'bosGrow',pengaturan:'bosPengaturan',log:'bosLog'};
   Object.keys(map).forEach(function(k){ var el=document.getElementById(map[k]); if(el) el.classList.toggle('hidden', k!==t); });
   ['sideDashboard','sideRakit','sideStok','sideGrow','sidePengaturan','sideLog','barDashboard','barRakit','barStok','barGrow','barPengaturan','barLog','barLainnya'].forEach(function(id){var e=document.getElementById(id); if(e) e.classList.remove('active');});

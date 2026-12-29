@@ -2198,6 +2198,9 @@ setTimeout(cekKunciPin, 500);
 function gantiTabBos(t){
 if(typeof window.tutupTempatKhususBos === 'function') window.tutupTempatKhususBos();
 if(typeof window.tutupTempatKhususStok === 'function') window.tutupTempatKhususStok();
+if(typeof window.tutupTempatKhususRakit === 'function') window.tutupTempatKhususRakit();
+if(typeof window.tutupTempatKhususGrow === 'function') window.tutupTempatKhususGrow();
+if(typeof window.tutupTempatKhususPengaturan === 'function') window.tutupTempatKhususPengaturan();
 var map={dashboard:'bosDashboard',rakit:'bosRakit',stok:'bosStok',grow:'bosGrow',pengaturan:'bosPengaturan',log:'bosLog'};
 Object.keys(map).forEach(function(k){ var el=document.getElementById(map[k]); if(el) el.classList.toggle('hidden', k!==t); });
 ['sideDashboard','sideRakit','sideStok','sideGrow','sidePengaturan','sideLog','barDashboard','barRakit','barStok','barGrow','barPengaturan','barLog','barLainnya'].forEach(function(id){ var e=document.getElementById(id); if(e) e.classList.remove('active'); });
@@ -2756,7 +2759,11 @@ function pilihModeRestoranUi(mode){
 }
 function bukaPengaturanModeRestoran(){
   if(typeof gantiTabBos === 'function') gantiTabBos('pengaturan');
-  if(typeof window !== 'undefined' && typeof window.pilihSettingBos === 'function') window.pilihSettingBos('toko', false);
+  if(typeof window !== 'undefined' && typeof window.bukaTempatKhususPengaturan === 'function'){
+    window.bukaTempatKhususPengaturan('toko');
+  } else if(typeof window !== 'undefined' && typeof window.pilihSettingBos === 'function'){
+    window.pilihSettingBos('toko', false);
+  }
   muatModeRestoranBos();
   let card = document.getElementById('cardModeRestoranBos');
   if(card && typeof card.scrollIntoView === 'function'){
