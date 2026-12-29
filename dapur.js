@@ -53,7 +53,21 @@ let _loading = false;
 let _pendingCb = null;
 let _loadedOnce = false;
 let _prevBaruCount = -1;
-let _dismissedBatalIds = {};
+function _bacaDismissedBatalDapur(){
+  if(!KODE) return {};
+  try{
+    let raw = sessionStorage.getItem('km_dapur_dismissed_batal_' + KODE) || '';
+    let obj = raw ? JSON.parse(raw) : {};
+    return (obj && typeof obj === 'object' && !Array.isArray(obj)) ? obj : {};
+  }catch(_){ return {}; }
+}
+function _simpanDismissedBatalDapur(){
+  if(!KODE) return;
+  try{
+    sessionStorage.setItem('km_dapur_dismissed_batal_' + KODE, JSON.stringify(_dismissedBatalIds || {}));
+  }catch(_){}
+}
+let _dismissedBatalIds = _bacaDismissedBatalDapur();
 let _snapshotAtDapur = 0;
 let TAMPILKAN_PELAYAN_DAPUR = true;
 let MODE_RESTORAN_DAPUR = 'tidak_layan_diri';
@@ -107,6 +121,7 @@ async function cekLisensiDapur(){
     if(window.setKodeWarung) window.setKodeWarung(KODE);
   }
   dapurFilter = localStorage.getItem('km_dapur_filter_' + KODE) || '';
+  _dismissedBatalIds = _bacaDismissedBatalDapur();
 }
 
 function bukaGateDapur(){
@@ -598,6 +613,7 @@ function startPush(cb){
 function tutupBatalDapur(id){
   if(!id) return;
   _dismissedBatalIds[id] = true;
+  _simpanDismissedBatalDapur();
   renderDapur();
 }
 

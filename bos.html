@@ -3060,7 +3060,15 @@ window.pilihDashTabBos = pilihDashTabBos;
 window.pilihSettingBos = pilihSettingBos;
 window.bukaLainnyaBos = bukaLainnyaBos;
 window.tutupLainnyaBos = tutupLainnyaBos;
-function gantiTabBos(t){
+function gantiTabBos(t, opts){
+  var validTabs = ['dashboard','rakit','stok','grow','pengaturan','log'];
+  if(validTabs.indexOf(t) === -1) t = 'dashboard';
+  if(!(opts && opts.fromHash)){
+    try{
+      var curH = String((typeof location !== 'undefined' && location.hash) || '').replace(/^#/, '').trim().toLowerCase();
+      if(curH !== t && typeof location !== 'undefined') location.hash = '#' + t;
+    }catch(_){}
+  }
   tutupTempatKhususBos();
   tutupTempatKhususStok();
   tutupTempatKhususRakit();

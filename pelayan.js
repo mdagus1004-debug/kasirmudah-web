@@ -357,6 +357,8 @@ async function cekLisensiPelayan(){
   versiMenuLokal = Number(localStorage.getItem('km_versi_menu_' + KODE) || '0') || 0;
   stafPelayanDipilih = localStorage.getItem('staf_pelayan_' + KODE) || '';
   mejaPilih = localStorage.getItem('km_meja_' + KODE) || '';
+  tipeOrderPelayan = localStorage.getItem('km_tipe_' + KODE) || 'dine';
+  modePelayanMobile = _bacaModePelayanSession();
   try{
     let savedCart = JSON.parse(localStorage.getItem('km_keranjang_' + KODE) || '[]');
     if(Array.isArray(savedCart)) keranjang = savedCart;
@@ -380,6 +382,7 @@ function bukaGatePelayan(){
   if(gate) gate.classList.add('hidden');
   if(content) content.classList.remove('hidden');
   terapkanModeLayanDiriPelayan();
+  if(typeof setModePelayanMobile === 'function') setModePelayanMobile(modePelayanMobile);
 }
 
 function tutupGatePelayan(){
@@ -1119,10 +1122,19 @@ function renderKeranjang(){
   updatePelayanStickyCta();
 }
 
+function _bacaModePelayanSession(){
+  if(!KODE) return 'menu';
+  try{ return sessionStorage.getItem('km_pelayan_mode_' + KODE) === 'order' ? 'order' : 'menu'; }catch(_){ return 'menu'; }
+}
+function _simpanModePelayanSession(m){
+  if(!KODE) return;
+  try{ sessionStorage.setItem('km_pelayan_mode_' + KODE, m === 'order' ? 'order' : 'menu'); }catch(_){}
+}
 let katMenuPelayanAktif = '__ALL__';
-let modePelayanMobile = 'menu';
+let modePelayanMobile = _bacaModePelayanSession();
 function setModePelayanMobile(m){
   modePelayanMobile = m === 'order' ? 'order' : 'menu';
+  _simpanModePelayanSession(modePelayanMobile);
   let tMenu = document.getElementById('tabPelayanMenu');
   let tOrder = document.getElementById('tabPelayanOrder');
   let bMenu = document.getElementById('navBotPelayanMenu');

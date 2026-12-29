@@ -2195,7 +2195,21 @@ setVal('inputPin', '');
 }catch(e){ alert(e.message); }
 }
 setTimeout(cekKunciPin, 500);
-function gantiTabBos(t){
+const BOS_HASH_TABS = ['dashboard','rakit','stok','grow','pengaturan','log'];
+function _bacaHashTabBos(){
+  try{
+    var h = String((typeof location !== 'undefined' && location.hash) || '').replace(/^#/, '').trim().toLowerCase();
+    return BOS_HASH_TABS.indexOf(h) !== -1 ? h : '';
+  }catch(_){ return ''; }
+}
+function gantiTabBos(t, opts){
+if(BOS_HASH_TABS.indexOf(t) === -1) t = 'dashboard';
+if(!(opts && opts.fromHash)){
+  try{
+    var curH = String((typeof location !== 'undefined' && location.hash) || '').replace(/^#/, '').trim().toLowerCase();
+    if(curH !== t && typeof location !== 'undefined') location.hash = '#' + t;
+  }catch(_){}
+}
 if(typeof window.tutupTempatKhususBos === 'function') window.tutupTempatKhususBos();
 if(typeof window.tutupTempatKhususStok === 'function') window.tutupTempatKhususStok();
 if(typeof window.tutupTempatKhususRakit === 'function') window.tutupTempatKhususRakit();
@@ -6919,6 +6933,17 @@ await muatGatewayBos();
 await muatMasalahPembayaranBos();
 await muatLoyaltyBos();
 bukaGateBos();
+let _hashTabAwal = _bacaHashTabBos();
+if(_hashTabAwal && _hashTabAwal !== 'dashboard'){
+  gantiTabBos(_hashTabAwal, { fromHash: true });
+}
+if(typeof window !== 'undefined' && typeof window.addEventListener === 'function' && !window._bosHashListenerAttached){
+  window._bosHashListenerAttached = true;
+  window.addEventListener('hashchange', function(){
+    var hTab = _bacaHashTabBos() || 'dashboard';
+    gantiTabBos(hTab, { fromHash: true });
+  });
+}
 await loadAll(() => {
 renderRakit();
 if(!document.getElementById('bosContent').classList.contains('hidden')) hitungOmset();

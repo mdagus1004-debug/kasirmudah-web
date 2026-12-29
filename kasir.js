@@ -80,7 +80,27 @@ let LISENSI = null;
 let _loading = false;
 let _pendingCb = null;
 let _sedangLunas = false;
-let modeKasir = 'bayar';
+function _bacaModeKasirSession(){
+  if(!KODE) return 'bayar';
+  try{ return sessionStorage.getItem('km_kasir_mode_' + KODE) === 'order' ? 'order' : 'bayar'; }catch(_){ return 'bayar'; }
+}
+function _simpanModeKasirSession(m){
+  if(!KODE) return;
+  try{ sessionStorage.setItem('km_kasir_mode_' + KODE, m === 'order' ? 'order' : 'bayar'); }catch(_){}
+}
+function _bacaMejaDetailKasirSession(){
+  if(!KODE) return '';
+  try{ return String(sessionStorage.getItem('km_kasir_detail_meja_' + KODE) || ''); }catch(_){ return ''; }
+}
+function _simpanMejaDetailKasirSession(meja){
+  if(!KODE) return;
+  try{
+    let v = String(meja || '');
+    if(v) sessionStorage.setItem('km_kasir_detail_meja_' + KODE, v);
+    else sessionStorage.removeItem('km_kasir_detail_meja_' + KODE);
+  }catch(_){}
+}
+let modeKasir = _bacaModeKasirSession();
 let mejaOrderKasir = KODE ? (localStorage.getItem('km_kasir_meja_' + KODE) || '') : '';
 let tipeOrderKasir = KODE ? (localStorage.getItem('km_kasir_tipe_' + KODE) || 'dine') : 'dine';
 let keranjangKasir = [];
@@ -183,6 +203,8 @@ async function cekLisensiKasir(){
   stafKasirDipilih = localStorage.getItem('staf_kasir_' + KODE) || '';
   mejaOrderKasir = localStorage.getItem('km_kasir_meja_' + KODE) || '';
   tipeOrderKasir = localStorage.getItem('km_kasir_tipe_' + KODE) || 'dine';
+  modeKasir = _bacaModeKasirSession();
+  mejaDetailAktifKasir = _bacaMejaDetailKasirSession();
   try{
     keranjangKasir = JSON.parse(localStorage.getItem('km_keranjang_kasir_' + KODE) || '[]');
     if(!Array.isArray(keranjangKasir)) keranjangKasir = [];
@@ -201,6 +223,7 @@ function bukaGateKasir(){
   let content = document.getElementById('kasirContent');
   if(gate) gate.classList.add('hidden');
   if(content) content.classList.remove('hidden');
+  if(typeof setModeKasir === 'function') setModeKasir(modeKasir);
 }
 
 function tutupGateKasir(){
@@ -2589,6 +2612,7 @@ function stokSisaKasirTanpaKeranjang(nama){
 }
 function setModeKasir(m){
   modeKasir = (m === 'order') ? 'order' : 'bayar';
+  _simpanModeKasirSession(modeKasir);
   let pBayar = document.getElementById('panelKasirBayar');
   let pOrder = document.getElementById('panelKasirOrder');
   let tBayar = document.getElementById('tabKasirBayar');
@@ -2611,7 +2635,7 @@ function setModeKasir(m){
 let _kasirStickyMejaCount = 0;
 let _kasirStickyTotalBayar = 0;
 let _kasirStickyMejaNames = [];
-let mejaDetailAktifKasir = '';
+let mejaDetailAktifKasir = _bacaMejaDetailKasirSession();
 function formatLamaTungguKasir(list){
   try{
     let minMs = Infinity;
@@ -2628,6 +2652,7 @@ function formatLamaTungguKasir(list){
 }
 function bukaDetailMejaKasir(meja){
   mejaDetailAktifKasir = String(meja || '');
+  _simpanMejaDetailKasirSession(mejaDetailAktifKasir);
   document.querySelectorAll('#listKasir .meja-kasir[data-meja]').forEach(el => {
     el.classList.toggle('is-detail-open', el.getAttribute('data-meja') === mejaDetailAktifKasir);
   });
@@ -2637,6 +2662,7 @@ function bukaDetailMejaKasir(meja){
 }
 function tutupDetailMejaKasir(){
   mejaDetailAktifKasir = '';
+  _simpanMejaDetailKasirSession('');
   document.querySelectorAll('#listKasir .meja-kasir.is-detail-open').forEach(el => el.classList.remove('is-detail-open'));
   let bd = document.getElementById('kasirDetailBackdrop');
   if(bd) bd.classList.remove('open');
@@ -3410,8 +3436,9 @@ function renderKasir(){
   let prevScrollTop = prevOpenBody ? prevOpenBody.scrollTop : 0;
 
   let activeNamesSet = new Set(entries.map(([m]) => m));
-  if(mejaDetailAktifKasir && !activeNamesSet.has(mejaDetailAktifKasir)){
+  if(mejaDetailAktifKasir && _loadedOnceKasir && !activeNamesSet.has(mejaDetailAktifKasir)){
     mejaDetailAktifKasir = '';
+    _simpanMejaDetailKasirSession('');
   }
 
   let serverHtml = entries.map(([meja, list], idx) => {
