@@ -3688,5 +3688,356 @@ body.auth-page #pesan.err{color:var(--danger);font-weight:600}
   }
 }
 
+/* =========================================================
+   RESPONSIVE HP vs LAPTOP: MENU, PELAYAN, KASIR, DAPUR
+   HP <= 719px (Ringkas + Tempat Khusus) | Laptop >= 720px (Grid)
+   ========================================================= */
+body.km-focus-open{overflow:hidden}
+.km-focus-topbar{
+  display:none;
+  align-items:center;
+  gap:10px;
+  position:sticky;
+  top:0;
+  z-index:5;
+  background:var(--surface);
+  padding:10px 0 12px;
+  margin-bottom:10px;
+  border-bottom:1px solid var(--line);
+}
+.km-focus-topbar.dapur-always-topbar{display:flex}
+.km-focus-back{
+  min-height:44px;
+  padding:8px 14px;
+  border-radius:10px;
+  border:1.5px solid var(--line);
+  background:var(--surface-subtle);
+  color:var(--ink);
+  font-size:14.5px;
+  font-weight:800;
+  cursor:pointer;
+  flex-shrink:0;
+}
+.km-hub-row{
+  width:100%;
+  min-height:50px;
+  padding:10px 14px;
+  border:1px solid var(--line);
+  border-radius:12px;
+  background:var(--surface);
+  color:var(--ink);
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  font-size:14px;
+  font-weight:700;
+  cursor:pointer;
+  box-shadow:var(--shadow-xs);
+}
+.km-hub-action{
+  color:var(--primary);
+  font-size:13px;
+  font-weight:800;
+  white-space:nowrap;
+}
 
+/* ---------- 1. MENU PELANGGAN (menu.html) ---------- */
+.store-top-main{min-width:0;flex:1}
+.store-top-meta{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:2px;font-size:12px}
+.store-top-actions{display:flex;align-items:center;gap:6px;flex-shrink:0}
+.store-lang-menu{position:relative}
+.store-lang-trigger{
+  list-style:none;
+  cursor:pointer;
+  min-height:34px;
+  padding:4px 9px;
+  border-radius:8px;
+  border:1px solid var(--line);
+  background:var(--surface);
+  color:var(--ink);
+  font-size:11.5px;
+  font-weight:700;
+  display:inline-flex;
+  align-items:center;
+  white-space:nowrap;
+  user-select:none;
+}
+.store-lang-trigger::-webkit-details-marker{display:none}
+.store-lang-menu .store-lang{
+  position:absolute;
+  right:0;
+  top:calc(100% + 6px);
+  z-index:50;
+  background:var(--surface);
+  border:1px solid var(--line);
+  border-radius:10px;
+  padding:6px;
+  margin-top:0;
+  flex-direction:column;
+  min-width:120px;
+  box-shadow:var(--shadow-md);
+}
+.store-lang-menu .store-lang button{width:100%;text-align:left}
+.store-footer-hub{display:none;flex-direction:column;gap:8px;margin-top:16px}
+.store-footer-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.store-footer-info-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px}
+.btn-pelanggan-baru-link{
+  border:0;
+  background:transparent;
+  color:var(--muted);
+  font-size:12px;
+  font-weight:600;
+  text-decoration:underline;
+  padding:6px 4px;
+  cursor:pointer;
+}
+@media (max-width: 719px) {
+  .store-header{padding:7px 12px}
+  .store-top{flex-wrap:nowrap;align-items:center;gap:8px}
+  .store-top h1{font-size:15.5px;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .store-top-meta{gap:4px;font-size:11px;white-space:nowrap;overflow:hidden}
+  .store-top-meta #infoJam{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .store-status{font-size:11px;padding:3px 7px}
+  .store-lang-trigger{min-height:32px;padding:3px 7px;font-size:11px}
+  .store-toolbar{margin-top:8px;gap:6px}
+  .store-toolbar input,.store-toolbar select{min-height:40px;font-size:13.5px}
+  .store-toolbar select{min-width:104px}
+  .store-filters{
+    flex-wrap:nowrap;
+    overflow-x:auto;
+    -webkit-overflow-scrolling:touch;
+    padding-bottom:3px;
+    margin-top:7px;
+    gap:6px;
+    scrollbar-width:none;
+  }
+  .store-filters::-webkit-scrollbar{display:none}
+  .store-chip{flex-shrink:0;white-space:nowrap;min-height:34px;padding:4px 10px;font-size:12px}
+  .store-grid{gap:8px;margin-top:8px}
+  .store-card{border-radius:11px}
+  .store-card-body{padding:7px 8px}
+  .store-card-title{font-size:13px;min-height:32px;line-height:1.22}
+  .store-card-price{font-size:13.5px;margin-top:2px}
+  .store-card-meta{font-size:11px;margin-top:2px}
+  .btn-pesan-kartu{width:calc(100% - 14px);min-height:34px;margin:0 7px 7px;padding:6px 8px;font-size:12px}
+  .store-footer-hub{display:flex}
+  .store-footer-card{display:contents}
+  .store-footer-grid{display:contents}
+  .store-footer-panel{display:none}
+  .store-footer-desk-title{display:none}
+  .store-footer-panel.is-open-mobile{
+    display:block;
+    position:fixed;
+    inset:0;
+    z-index:76;
+    background:var(--surface);
+    overflow-y:auto;
+    padding:12px 14px calc(28px + env(safe-area-inset-bottom,0px));
+  }
+  .store-footer-panel.is-open-mobile .km-focus-topbar{display:flex}
+}
+@media (min-width: 1360px) {
+  .store-container{max-width:1400px}
+  .store-grid{grid-template-columns:repeat(5,minmax(0,1fr));gap:16px}
+}
 
+/* ---------- 2. PELAYAN (pelayan.html) ---------- */
+.pelayan-setup-summary{
+  display:none;
+  gap:6px;
+  overflow-x:auto;
+  -webkit-overflow-scrolling:touch;
+  scrollbar-width:none;
+}
+.pelayan-setup-summary::-webkit-scrollbar{display:none}
+.pelayan-sum-chip{
+  flex:0 0 auto;
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  min-height:38px;
+  padding:5px 10px;
+  border-radius:10px;
+  border:1px solid var(--line);
+  background:var(--surface-subtle);
+  color:var(--ink);
+  font-size:12.5px;
+  font-weight:600;
+  cursor:pointer;
+  white-space:nowrap;
+}
+.pelayan-sum-edit{
+  font-size:11px;
+  font-weight:800;
+  color:var(--primary);
+  padding-left:4px;
+  border-left:1px solid var(--line);
+}
+.pelayan-sum-tipe{
+  background:var(--info-bg);
+  border-color:var(--info-line);
+  color:var(--primary);
+  font-weight:800;
+}
+.pelayan-hp-only{display:none}
+.pelayan-sheet-head{
+  display:none;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  padding-bottom:10px;
+  margin-bottom:10px;
+  border-bottom:1px solid var(--line-soft);
+}
+.pelayan-sheet-backdrop{
+  display:none;
+  position:fixed;
+  inset:0;
+  background:rgba(15,23,42,.55);
+  backdrop-filter:blur(2px);
+  z-index:74;
+}
+.pelayan-sheet-backdrop.open{display:block}
+@media (max-width: 719px) {
+  .pelayan-hp-only{display:inline-flex;align-items:center;justify-content:center}
+  .pelayan-setup-summary{display:flex}
+  .pelayan-setup-card{padding:7px 8px!important;margin-bottom:6px!important}
+  .pelayan-tipe-desk{display:none}
+  .pelayan-setup-panel{display:none}
+  .pelayan-setup-panel.is-open-mobile{
+    display:block;
+    position:fixed;
+    inset:0;
+    z-index:76;
+    background:var(--surface);
+    overflow-y:auto;
+    padding:12px 14px calc(28px + env(safe-area-inset-bottom,0px));
+  }
+  .pelayan-setup-panel.is-open-mobile .km-focus-topbar{display:flex}
+  .pelayan-setup-panel.is-open-mobile h2{display:none}
+  .pelayan-setup-panel.is-open-mobile #listMejaBtn{
+    display:grid;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:8px;
+  }
+  .pelayan-setup-panel.is-open-mobile #pilihPelayanArea{
+    display:grid;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:8px;
+  }
+  #cardBahasaPelayan.is-open-mobile{
+    display:block!important;
+    position:fixed;
+    inset:0;
+    z-index:76;
+    background:var(--surface);
+    overflow-y:auto;
+    margin:0;
+    border-radius:0;
+    padding:12px 14px calc(28px + env(safe-area-inset-bottom,0px));
+  }
+  #cardBahasaPelayan.is-open-mobile .km-focus-topbar{display:flex}
+  #cardBahasaPelayan.is-open-mobile #txtBahasa{display:none}
+}
+@media (max-width: 1039px) {
+  .pelayan-cart-card{display:none}
+  .pelayan-cart-card.is-mobile-sheet{
+    display:block!important;
+    position:fixed;
+    left:0;
+    right:0;
+    bottom:0;
+    z-index:75;
+    max-height:86vh;
+    overflow-y:auto;
+    margin:0;
+    border-radius:var(--radius-lg) var(--radius-lg) 0 0;
+    padding:14px 14px calc(18px + env(safe-area-inset-bottom,0px));
+    box-shadow:var(--shadow-md);
+  }
+  .pelayan-cart-card.is-mobile-sheet .pelayan-sheet-head{display:flex}
+  .pelayan-cart-card.is-mobile-sheet #txtKeranjang{display:none}
+}
+@media (min-width: 1200px) {
+  .pelayan-menu-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+
+/* ---------- 3. KASIR (kasir.html) ---------- */
+.kasir-dup-btn{display:none!important}
+.kasir-order-summary{
+  display:none;
+  gap:6px;
+  padding:7px 8px!important;
+  margin-bottom:8px!important;
+  overflow-x:auto;
+  -webkit-overflow-scrolling:touch;
+  scrollbar-width:none;
+}
+.kasir-order-summary::-webkit-scrollbar{display:none}
+@media (max-width: 719px) {
+  .kasir-order-summary{display:flex}
+  .kasir-order-panel{display:none!important}
+  .kasir-order-panel.is-open-mobile{
+    display:block!important;
+    position:fixed;
+    inset:0;
+    z-index:76;
+    background:var(--surface);
+    overflow-y:auto;
+    margin:0;
+    border-radius:0;
+    padding:12px 14px calc(28px + env(safe-area-inset-bottom,0px));
+  }
+  .kasir-order-panel.is-open-mobile .km-focus-topbar{display:flex}
+  #boxRiwayatStrukKasir.is-open-mobile{
+    position:fixed;
+    inset:0;
+    z-index:76;
+    background:var(--surface);
+    overflow-y:auto;
+    margin-top:0!important;
+    padding:12px 14px calc(28px + env(safe-area-inset-bottom,0px));
+  }
+  #boxRiwayatStrukKasir.is-open-mobile .km-focus-topbar{display:flex}
+  /* Di HP saat Bayar Meja: tetap tampilkan Cara Bayar ringkas, sembunyikan tab sekunder kecuali dibuka via Opsi bottom sheet */
+  #kasirBayarControlsCard:not(.is-mobile-sheet) #kasirSideTabs,
+  #kasirBayarControlsCard:not(.is-mobile-sheet) .kasir-side-panel{
+    display:none!important;
+  }
+  #kasirBayarControlsCard:not(.is-mobile-sheet){
+    padding:9px 10px;
+    margin-bottom:8px;
+  }
+  #kasirBayarControlsCard:not(.is-mobile-sheet) #txtCaraBayar{
+    font-size:12.5px;
+    margin:0 0 6px;
+  }
+}
+
+/* ---------- 4. DAPUR (dapur.html) ---------- */
+.dapur-dup-title{display:none}
+.dapur-focus-sheet{display:none}
+.dapur-focus-sheet.is-open-sheet{
+  display:block;
+  position:fixed;
+  inset:0;
+  z-index:76;
+  background:var(--surface);
+  overflow-y:auto;
+  margin:0;
+  border-radius:0;
+  max-width:none;
+  padding:12px 14px calc(28px + env(safe-area-inset-bottom,0px));
+}
+.dapur-focus-sheet.is-open-sheet #txtBahasa{display:none}
+@media (max-width: 719px) {
+  .dapur-hdr-lbl{display:none}
+  .dapur-kds-card{padding:9px 10px}
+}
+@media (min-width: 900px) {
+  .kds-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media (min-width: 1360px) {
+  .kds-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+}

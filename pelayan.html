@@ -43,6 +43,7 @@
         </div>
       </div>
     </details>
+    <button type="button" id="btnBahasaPelayanHeader" class="pos-header-btn pelayan-hp-only no-print" onclick="bukaBahasaPelayanSheet()" title="Bahasa" aria-label="Bahasa">🌐</button>
     <button class="pos-header-btn no-print" onclick="logoutPelayan()">⏻ <span data-i18n="keluar">Keluar</span></button>
   </div>
 </header>
@@ -86,18 +87,46 @@
 
     <div class="pelayan-workspace">
       <div id="colPelayanMenu">
-        <div class="card">
-          <h2 id="txtPelayanBertugas" data-i18n="pilih_pelayan">Pelayan Bertugas</h2>
-          <div id="pilihPelayanArea"></div>
-
-          <h2 style="margin-top:16px" data-i18n="tipe_order">Tipe Pesanan</h2>
-          <div id="pilihTipeArea">
-            <button type="button" class="btn-ghost is-active" id="btnTipeDine" onclick="pilihTipeOrder('dine')">🍽️ <span data-i18n="dine_in">Makan di Sini</span></button>
-            <button type="button" class="btn-ghost" id="btnTipeTake" onclick="pilihTipeOrder('takeaway')">🥡 <span data-i18n="takeaway">Bungkus</span></button>
+        <div class="card pelayan-setup-card" id="cardSetupPelayan">
+          <div id="pelayanSetupSummaryBar" class="pelayan-setup-summary no-print">
+            <button type="button" class="pelayan-sum-chip" onclick="bukaSheetSetupPelayan('staf')">
+              <span>👤 <b id="sumPelayanNama">-</b></span>
+              <span class="pelayan-sum-edit">Ganti</span>
+            </button>
+            <button type="button" class="pelayan-sum-chip" onclick="bukaSheetSetupPelayan('meja')">
+              <span>🪑 <b id="sumPelayanMeja">-</b></span>
+              <span class="pelayan-sum-edit">Ganti</span>
+            </button>
+            <button type="button" class="pelayan-sum-chip pelayan-sum-tipe" id="sumPelayanTipeBtn" onclick="pilihTipeOrder(tipeOrderPelayan === 'takeaway' ? 'dine' : 'takeaway')">
+              <span id="sumPelayanTipeTxt">🍽️ Dine-In</span>
+            </button>
           </div>
 
-          <h2 style="margin-top:16px"><span id="txtMeja" data-i18n="meja">Meja</span> <span class="muted" style="font-weight:500"><span id="txtDipilih" data-i18n="pilih">Dipilih</span>: <b id="mejaDipilih" style="color:var(--ink)" data-i18n="belum_pilih">Belum pilih</b></span></h2>
-          <div id="listMejaBtn"></div>
+          <div id="pelayanStafSheet" class="pelayan-setup-panel">
+            <div class="km-focus-topbar">
+              <button type="button" class="km-focus-back" onclick="tutupSheetSetupPelayan()">‹ Kembali</button>
+              <b data-i18n="pilih_pelayan">Pelayan Bertugas</b>
+            </div>
+            <h2 id="txtPelayanBertugas" data-i18n="pilih_pelayan">Pelayan Bertugas</h2>
+            <div id="pilihPelayanArea"></div>
+          </div>
+
+          <div id="pelayanTipeDeskWrap" class="pelayan-tipe-desk">
+            <h2 style="margin-top:14px" data-i18n="tipe_order">Tipe Pesanan</h2>
+            <div id="pilihTipeArea">
+              <button type="button" class="btn-ghost is-active" id="btnTipeDine" onclick="pilihTipeOrder('dine')">🍽️ <span data-i18n="dine_in">Makan di Sini</span></button>
+              <button type="button" class="btn-ghost" id="btnTipeTake" onclick="pilihTipeOrder('takeaway')">🥡 <span data-i18n="takeaway">Bungkus</span></button>
+            </div>
+          </div>
+
+          <div id="pelayanMejaSheet" class="pelayan-setup-panel">
+            <div class="km-focus-topbar">
+              <button type="button" class="km-focus-back" onclick="tutupSheetSetupPelayan()">‹ Kembali</button>
+              <b data-i18n="meja">Meja</b>
+            </div>
+            <h2 style="margin-top:14px"><span id="txtMeja" data-i18n="meja">Meja</span> <span class="muted" style="font-weight:500"><span id="txtDipilih" data-i18n="pilih">Dipilih</span>: <b id="mejaDipilih" style="color:var(--ink)" data-i18n="belum_pilih">Belum pilih</b></span></h2>
+            <div id="listMejaBtn"></div>
+          </div>
         </div>
 
         <div class="card">
@@ -117,7 +146,11 @@
           <button type="button" data-ps-tab="lang" onclick="pilihTabSidebarPelayan('lang')">🌐 <span data-i18n="bahasa">Bahasa</span></button>
         </div>
 
-        <div class="card" id="cardKeranjangPelayan" data-ps-panel="cart">
+        <div class="card pelayan-cart-card" id="cardKeranjangPelayan" data-ps-panel="cart">
+          <div class="pelayan-sheet-head no-print">
+            <b style="font-size:15px" data-i18n="keranjang">Keranjang</b>
+            <button type="button" class="btn-ghost btn-sm" onclick="tutupSheetKeranjangPelayan()" data-i18n="tutup">Tutup</button>
+          </div>
           <h2 id="txtKeranjang" data-i18n="keranjang">Keranjang</h2>
           <div id="isiKeranjang"><div class="riwayat-lipat-kosong muted" data-i18n="keranjang_kosong">Keranjang kosong</div></div>
           <div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:12px;padding-top:10px;border-top:1px solid var(--line-soft)">
@@ -133,7 +166,11 @@
           <div id="listOrderPelayan"><div class="riwayat-lipat-kosong muted" data-i18n="belum_ada_order_aktif">Belum ada pesanan aktif.</div></div>
         </div>
 
-        <div class="card no-print pelayan-d-hidden" id="cardBahasaPelayan" data-ps-panel="lang">
+        <div class="card no-print pelayan-m-hidden pelayan-d-hidden" id="cardBahasaPelayan" data-ps-panel="lang">
+          <div class="km-focus-topbar">
+            <button type="button" class="km-focus-back" onclick="tutupBahasaPelayanSheet()">‹ Kembali</button>
+            <b data-i18n="bahasa">Bahasa</b>
+          </div>
           <h2 id="txtBahasa" data-i18n="bahasa">Bahasa</h2>
           <div id="pilihBahasa"><select id="pilihBahasaPelayan" onchange="setBahasa3(this.value)"><option value="ms">🇲🇾 Bahasa Melayu</option><option value="id">🇮🇩 Bahasa Indonesia</option><option value="en">🇬🇧 English</option></select></div>
           <p class="muted" style="margin:8px 0 0" data-i18n="info_bahasa_staf">Bahasa ikut perangkat ini. Mata uang ikut toko, Pemilik yang atur di Pengaturan Pemilik.</p>
@@ -193,21 +230,22 @@
   </div>
 </div>
 
+<div id="pelayanSheetBackdrop" class="pelayan-sheet-backdrop no-print" onclick="tutupSheetKeranjangPelayan();tutupBahasaPelayanSheet();"></div>
 <div id="pelayanStickyCta" class="sticky-pos-cta pelayan-sticky-cta no-print">
-  <div class="cta-info">
+  <div class="cta-info" onclick="bukaSheetKeranjangPelayan()" style="cursor:pointer">
     <b id="pelayanStickyTitle">0 item</b>
     <small id="pelayanStickySub">-</small>
   </div>
   <div class="cta-actions">
-    <button type="button" class="cta-ghost" onclick="setModePelayanMobile('menu');document.getElementById('txtKeranjang').scrollIntoView({behavior:'smooth'})" data-i18n="keranjang">Keranjang</button>
+    <button type="button" class="cta-ghost" onclick="bukaSheetKeranjangPelayan()" data-i18n="keranjang">Keranjang</button>
     <button type="button" id="btnPelayanStickyKirim" class="btn-primary" onclick="kirimOrderStickyPelayan()" data-i18n="kirim_order">Kirim ke Dapur</button>
   </div>
 </div>
 
 <nav class="pos-bottom-bar no-print">
-  <button id="navBotPelayanMenu" class="active" onclick="setModePelayanMobile('menu');window.scrollTo({top:0,behavior:'smooth'})"><span class="nav-ico">📖</span><span data-i18n="menu">Menu</span></button>
-  <button id="navBotPelayanCart" onclick="setModePelayanMobile('menu');document.getElementById('txtKeranjang').scrollIntoView({behavior:'smooth'})"><span class="nav-ico">🛒</span><span data-i18n="keranjang">Keranjang</span></button>
-  <button id="navBotPelayanOrder" onclick="setModePelayanMobile('order');window.scrollTo({top:0,behavior:'smooth'})"><span class="nav-ico">🚀</span><span data-i18n="status_order_aktif">Order Aktif</span></button>
+  <button id="navBotPelayanMenu" class="active" onclick="tutupSheetKeranjangPelayan();setModePelayanMobile('menu');window.scrollTo({top:0,behavior:'smooth'})"><span class="nav-ico">📖</span><span data-i18n="menu">Menu</span></button>
+  <button id="navBotPelayanCart" onclick="bukaSheetKeranjangPelayan()"><span class="nav-ico">🛒</span><span data-i18n="keranjang">Keranjang</span></button>
+  <button id="navBotPelayanOrder" onclick="tutupSheetKeranjangPelayan();setModePelayanMobile('order');window.scrollTo({top:0,behavior:'smooth'})"><span class="nav-ico">🚀</span><span data-i18n="status_order_aktif">Order Aktif</span></button>
   <button onclick="logoutPelayan()"><span class="nav-ico">⏻</span><span data-i18n="keluar">Keluar</span></button>
 </nav>
 
@@ -248,6 +286,53 @@ function terjemahPelayan(){
   try{
     if(typeof window.terapkanTerjemahanOtomatis === 'function') window.terapkanTerjemahanOtomatis();
   }catch(e){}
+}
+function bukaSheetSetupPelayan(which){
+  var s = document.getElementById('pelayanStafSheet');
+  var m = document.getElementById('pelayanMejaSheet');
+  if(s) s.classList.toggle('is-open-mobile', which === 'staf');
+  if(m) m.classList.toggle('is-open-mobile', which === 'meja');
+  if(document.body && document.body.classList) document.body.classList.add('km-focus-open');
+}
+function tutupSheetSetupPelayan(){
+  var s = document.getElementById('pelayanStafSheet');
+  var m = document.getElementById('pelayanMejaSheet');
+  if(s) s.classList.remove('is-open-mobile');
+  if(m) m.classList.remove('is-open-mobile');
+  if(document.body && document.body.classList) document.body.classList.remove('km-focus-open');
+}
+function bukaSheetKeranjangPelayan(){
+  var c = document.getElementById('cardKeranjangPelayan');
+  var bd = document.getElementById('pelayanSheetBackdrop');
+  if(typeof window !== 'undefined' && Number(window.innerWidth || 0) >= 1040){
+    if(typeof pilihTabSidebarPelayan === 'function') pilihTabSidebarPelayan('cart');
+    if(c && typeof c.scrollIntoView === 'function') c.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    return;
+  }
+  if(c) c.classList.add('is-mobile-sheet');
+  if(bd) bd.classList.add('open');
+}
+function tutupSheetKeranjangPelayan(){
+  var c = document.getElementById('cardKeranjangPelayan');
+  var bd = document.getElementById('pelayanSheetBackdrop');
+  if(c) c.classList.remove('is-mobile-sheet');
+  if(bd) bd.classList.remove('open');
+}
+function bukaBahasaPelayanSheet(){
+  var el = document.getElementById('cardBahasaPelayan');
+  if(!el) return;
+  if(typeof window !== 'undefined' && Number(window.innerWidth || 0) >= 1040){
+    if(typeof pilihTabSidebarPelayan === 'function') pilihTabSidebarPelayan('lang');
+    el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    return;
+  }
+  el.classList.add('is-open-mobile');
+  if(document.body && document.body.classList) document.body.classList.add('km-focus-open');
+}
+function tutupBahasaPelayanSheet(){
+  var el = document.getElementById('cardBahasaPelayan');
+  if(el) el.classList.remove('is-open-mobile');
+  if(document.body && document.body.classList) document.body.classList.remove('km-focus-open');
 }
 window.kmMuatSetelahBahasa(['pelayan.js?v=13.5'], function(){ tampilPelayan(); terjemahPelayan(); });
 </script>

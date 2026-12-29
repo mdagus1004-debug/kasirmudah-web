@@ -527,6 +527,49 @@
     font-size: 18px;
     font-weight: 800;
   }
+  /* Laptop / Tablet Landscape: manfaatkan layar lebar */
+  @media (min-width: 1200px) {
+    .kiosk-main { max-width: 1440px; }
+    .kiosk-grid { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
+  }
+  /* HP (<= 719px): padatkan grid & kartu TANPA menyembunyikan menu jadi daftar judul */
+  @media (max-width: 719px) {
+    .kiosk-brand-bar { padding: 10px 12px; gap: 8px; flex-wrap: wrap; }
+    .kiosk-brand-title { font-size: 18px; }
+    .kiosk-badge { padding: 5px 10px; font-size: 12px; }
+    .kiosk-secondary-btn { min-height: 40px; padding: 0 12px; font-size: 13px; border-radius: 10px; }
+    .kiosk-center-box { padding: 18px 14px; }
+    .kiosk-start-title { font-size: 24px; margin-bottom: 6px; }
+    .kiosk-start-sub { font-size: 14px; margin-bottom: 18px; }
+    .kiosk-choice-grid { grid-template-columns: 1fr; gap: 12px; }
+    .kiosk-choice-btn { min-height: 148px; padding: 20px 16px; gap: 8px; border-radius: 18px; }
+    .kiosk-choice-icon { font-size: 42px; }
+    .kiosk-choice-code { font-size: 22px; }
+    .kiosk-choice-desc { font-size: 15px; }
+    .kiosk-meja-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+    .kiosk-meja-btn { min-height: 78px; padding: 10px 6px; font-size: 15px; border-radius: 14px; border-width: 2px; gap: 4px; }
+    .kiosk-meja-status { font-size: 10.5px; letter-spacing: 0.2px; }
+    .kiosk-main { padding: 10px 10px 102px; }
+    .kiosk-toolbar { margin-bottom: 10px; gap: 8px; }
+    .kiosk-search { min-height: 44px; font-size: 14.5px; padding: 0 12px; border-radius: 10px; }
+    .kiosk-cats { gap: 6px; margin-bottom: 10px; padding-bottom: 4px; }
+    .kiosk-cat-btn { min-height: 38px; padding: 0 14px; font-size: 13px; }
+    .kiosk-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .kiosk-card { border-radius: 12px; }
+    .kiosk-card-body { padding: 8px 9px 10px; gap: 4px; }
+    .kiosk-card-name { font-size: 14px; line-height: 1.25; }
+    .kiosk-card-price { font-size: 14.5px; }
+    .kiosk-card-old { font-size: 11.5px; margin-left: 4px; }
+    .kiosk-card-meta { font-size: 11.5px; }
+    .kiosk-add-btn { min-height: 42px; font-size: 13.5px; border-radius: 9px; }
+    .kiosk-selection-banner { padding: 8px 10px; font-size: 13.5px; margin-bottom: 10px; }
+    .kiosk-cart-bar { padding: 10px 12px; gap: 10px; }
+    .kiosk-cart-total { font-size: 18px; }
+    .kiosk-cta-btn { min-height: 46px; padding: 0 18px; font-size: 15px; border-radius: 12px; }
+    .kiosk-iframe-wrap { height: 55vh; max-height: 55vh; }
+    .kiosk-big-queue { padding: 18px 24px; margin: 12px 0; }
+    .kiosk-countdown { font-size: 15px; margin: 8px 0 14px; }
+  }
 </style>
 </head>
 <body>

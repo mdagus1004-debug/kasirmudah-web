@@ -45,7 +45,7 @@
         </div>
       </div>
     </details>
-    <button type="button" id="btnMenuKasirTop" class="pos-header-btn no-print" onclick="bukaMenuKasir('shift')">🧾 <span data-i18n="nav_shift">Shift</span></button>
+    <button type="button" id="btnMenuKasirTop" class="pos-header-btn kasir-dup-btn no-print" onclick="bukaMenuKasir('shift')">🧾 <span data-i18n="nav_shift">Shift</span></button>
     <button class="pos-header-btn no-print" onclick="logoutKasir()">⏻ <span data-i18n="keluar">Keluar</span></button>
   </div>
 </header>
@@ -66,7 +66,7 @@
           <div class="kasir-mode-tabs">
             <button id="tabKasirBayar" class="btn-primary" onclick="setModeKasir('bayar')">💰 <span data-i18n="belum_selesai">Bayar Meja</span> (<span id="badgeMejaBelumLunas">0</span>)</button>
             <button id="tabKasirOrder" class="btn-ghost" onclick="setModeKasir('order')">📝 <span data-i18n="buat_order">Buat Pesanan</span> (<span id="badgeKeranjangKasir">0</span>)</button>
-            <button id="btnBukaAbsen" class="btn-ghost" onclick="bukaModalAbsen()">🕒 <span data-i18n="absen">Absen</span></button>
+            <button id="btnBukaAbsen" class="btn-ghost kasir-dup-btn" onclick="bukaModalAbsen()">🕒 <span data-i18n="absen">Absen</span></button>
           </div>
         </div>
 
@@ -78,19 +78,41 @@
             </div>
             <div id="listKasir" class="kasir-tables-grid"></div>
           </div>
-          <div class="card no-print" id="cardRiwayatStrukKasir" style="margin-top:10px">
+          <div class="card no-print kasir-riwayat-hub-card" id="cardRiwayatStrukKasir" style="margin-top:10px">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-              <h2 style="margin:0;font-size:15px">🧾 <span>Riwayat Transaksi (Cetak Ulang Struk)</span> (<span id="badgeRiwayatStrukKasir">0</span>)</h2>
-              <button type="button" class="btn-ghost btn-sm" id="btnToggleRiwayatStrukKasir" onclick="toggleRiwayatStrukKasir()">Tampilkan</button>
+              <h2 style="margin:0;font-size:15px">🧾 <span>Riwayat Struk</span> (<span id="badgeRiwayatStrukKasir">0</span>)</h2>
+              <button type="button" class="btn-ghost btn-sm" id="btnToggleRiwayatStrukKasir" onclick="toggleRiwayatStrukKasir()">Lihat ›</button>
             </div>
             <div id="boxRiwayatStrukKasir" class="hidden" style="margin-top:10px">
+              <div class="km-focus-topbar">
+                <button type="button" class="km-focus-back" onclick="tutupRiwayatStrukKasir()">‹ Kembali</button>
+                <b>Riwayat Transaksi</b>
+              </div>
               <div id="listRiwayatStrukKasir"></div>
             </div>
           </div>
         </div>
 
         <div id="panelKasirOrder" class="hidden">
-          <div class="card" id="kasirSaluranBox">
+          <div id="kasirOrderSummaryBar" class="card kasir-order-summary no-print">
+            <button type="button" class="pelayan-sum-chip" onclick="bukaSheetOrderKasir('saluran')">
+              <span>📡 <b id="sumKasirSaluran">Reguler</b></span>
+              <span class="pelayan-sum-edit">Ganti</span>
+            </button>
+            <button type="button" class="pelayan-sum-chip" onclick="bukaSheetOrderKasir('meja')">
+              <span>🪑 <b id="sumKasirMeja">-</b></span>
+              <span class="pelayan-sum-edit">Ganti</span>
+            </button>
+            <button type="button" class="pelayan-sum-chip pelayan-sum-tipe" onclick="pilihTipeOrderKasir(tipeOrderKasir === 'takeaway' ? 'dine' : 'takeaway')">
+              <span id="sumKasirTipeTxt">🍽️ Dine-In</span>
+            </button>
+          </div>
+
+          <div class="card kasir-order-panel" id="kasirSaluranBox">
+            <div class="km-focus-topbar">
+              <button type="button" class="km-focus-back" onclick="tutupSheetOrderKasir()">‹ Kembali</button>
+              <b data-i18n="sal_pilih_lbl">Saluran Penjualan</b>
+            </div>
             <h2 style="margin:0 0 8px" data-i18n="sal_pilih_lbl">Saluran Penjualan</h2>
             <div id="listSaluranKasir" style="display:flex;gap:6px;flex-wrap:wrap"></div>
             <div id="kasirSaluranOrderNoWrap" class="hidden" style="margin-top:10px;padding-top:10px;border-top:1px dashed var(--line-soft)">
@@ -114,7 +136,11 @@
             </div>
           </div>
 
-          <div class="card" id="kasirMejaTipeCard">
+          <div class="card kasir-order-panel" id="kasirMejaTipeCard">
+            <div class="km-focus-topbar">
+              <button type="button" class="km-focus-back" onclick="tutupSheetOrderKasir()">‹ Kembali</button>
+              <b data-i18n="pilih_meja_tipe">Pilih Meja &amp; Tipe</b>
+            </div>
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">
               <h2 style="margin:0">📝 <span data-i18n="pilih_meja_tipe">Pilih Meja &amp; Tipe Pesanan</span></h2>
               <div style="display:flex;gap:6px">
@@ -231,7 +257,7 @@
             </div>
           </div>
 
-          <div class="kasir-side-quick-links no-print">
+          <div class="kasir-side-quick-links kasir-dup-btn no-print">
             <button type="button" class="btn-ghost" onclick="tutupSheetBayarKasir();bukaMenuKasir('shift')">🧾 <span data-i18n="tutup_shift">Tutup Shift</span></button>
             <button type="button" class="btn-ghost" onclick="tutupSheetBayarKasir();bukaMenuKasir('bahasa')">🌐 <span data-i18n="bahasa">Bahasa</span></button>
           </div>
@@ -343,6 +369,20 @@ function terjemahKasir(){
   try{
     if(typeof window.terapkanTerjemahanOtomatis === 'function') window.terapkanTerjemahanOtomatis();
   }catch(e){}
+}
+function bukaSheetOrderKasir(which){
+  var s = document.getElementById('kasirSaluranBox');
+  var m = document.getElementById('kasirMejaTipeCard');
+  if(s) s.classList.toggle('is-open-mobile', which === 'saluran');
+  if(m) m.classList.toggle('is-open-mobile', which === 'meja');
+  if(document.body && document.body.classList) document.body.classList.add('km-focus-open');
+}
+function tutupSheetOrderKasir(){
+  var s = document.getElementById('kasirSaluranBox');
+  var m = document.getElementById('kasirMejaTipeCard');
+  if(s) s.classList.remove('is-open-mobile');
+  if(m) m.classList.remove('is-open-mobile');
+  if(document.body && document.body.classList) document.body.classList.remove('km-focus-open');
 }
 window.kmMuatSetelahBahasa(['kasir.js?v=13.6'], function(){ tampilKasir(); terjemahKasir(); });
 </script>

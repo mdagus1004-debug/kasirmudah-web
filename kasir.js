@@ -1587,16 +1587,35 @@ function kirimRawBT(opts){
     if(info) info.innerText = KM_RAWBT_FALLBACK_MSG;
   }
 }
+function tutupRiwayatStrukKasir(){
+  _riwayatStrukKasirOpen = false;
+  let box = document.getElementById('boxRiwayatStrukKasir');
+  let btn = document.getElementById('btnToggleRiwayatStrukKasir');
+  if(box && box.classList){ box.classList.add('hidden'); box.classList.remove('is-open-mobile'); }
+  if(btn) btn.textContent = 'Lihat ›';
+  if(typeof document !== 'undefined' && document.body && document.body.classList) document.body.classList.remove('km-focus-open');
+}
 function toggleRiwayatStrukKasir(){
   _riwayatStrukKasirOpen = !_riwayatStrukKasirOpen;
   let box = document.getElementById('boxRiwayatStrukKasir');
   let btn = document.getElementById('btnToggleRiwayatStrukKasir');
+  let isHp = typeof window !== 'undefined' && Number(window.innerWidth || 0) > 0 && Number(window.innerWidth) <= 719;
   if(box && box.classList){
-    if(_riwayatStrukKasirOpen) box.classList.remove('hidden');
-    else box.classList.add('hidden');
+    if(_riwayatStrukKasirOpen){
+      box.classList.remove('hidden');
+      if(isHp){
+        box.classList.add('is-open-mobile');
+        if(document.body && document.body.classList) document.body.classList.add('km-focus-open');
+      }
+    } else {
+      box.classList.add('hidden');
+      box.classList.remove('is-open-mobile');
+      if(document.body && document.body.classList) document.body.classList.remove('km-focus-open');
+    }
   }
-  if(btn) btn.textContent = _riwayatStrukKasirOpen ? 'Tutup' : 'Tampilkan';
+  if(btn) btn.textContent = _riwayatStrukKasirOpen ? 'Tutup' : 'Lihat ›';
 }
+if(typeof window !== 'undefined'){ window.tutupRiwayatStrukKasir = tutupRiwayatStrukKasir; }
 function renderRiwayatStrukKasir(){
   let badge = document.getElementById('badgeRiwayatStrukKasir');
   let listEl = document.getElementById('listRiwayatStrukKasir');
@@ -2720,7 +2739,7 @@ window.tutupMenuKasir = tutupMenuKasir;
 window.bukaSheetBayarKasir = bukaSheetBayarKasir;
 window.tutupSheetBayarKasir = tutupSheetBayarKasir;
 window.aksiUtamaStickyKasir = aksiUtamaStickyKasir;
-function pilihMejaKasir(n){ mejaOrderKasir = n; simpanCartKasirLokal(); setMsgOrderKasir('', false); renderOrderKasir(); }
+function pilihMejaKasir(n){ mejaOrderKasir = n; simpanCartKasirLokal(); setMsgOrderKasir('', false); if(typeof tutupSheetOrderKasir === 'function' && typeof window !== 'undefined' && Number(window.innerWidth || 0) <= 719) tutupSheetOrderKasir(); renderOrderKasir(); }
 function pilihTipeOrderKasir(t){
   tipeOrderKasir = t === 'takeaway' ? 'takeaway' : 'dine';
   if(tipeOrderKasir === 'takeaway' && !mejaOrderKasir) mejaOrderKasir = 'Takeaway';
@@ -2900,6 +2919,12 @@ function renderOrderKasir(){
   }
   let mejaLbl = document.getElementById('mejaKasirOrderDipilih');
   if(mejaLbl) mejaLbl.innerText = (mejaOrderKasir || TT('belum_pilih','Belum pilih')) + (tipeOrderKasir === 'takeaway' ? ' (🥡 ' + TT('takeaway','Takeaway') + ')' : '');
+  let sumSal = document.getElementById('sumKasirSaluran');
+  if(sumSal) sumSal.textContent = chActive ? String(chActive.nama || chActive.kode || 'Saluran') : 'Reguler';
+  let sumMejaK = document.getElementById('sumKasirMeja');
+  if(sumMejaK) sumMejaK.textContent = mejaOrderKasir || TT('belum_pilih','Belum pilih');
+  let sumTipeK = document.getElementById('sumKasirTipeTxt');
+  if(sumTipeK) sumTipeK.textContent = tipeOrderKasir === 'takeaway' ? ('🥡 ' + TT('takeaway','Takeaway')) : ('🍽️ ' + TT('dine_in','Dine-In'));
 
   let menuGrid = document.getElementById('listMenuKasirOrder');
   if(menuGrid){

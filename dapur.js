@@ -731,16 +731,22 @@ function filterDapur(id){
   renderMenuDapur(dapurObj);
 }
 
+let _lastDapurObjMenu = null;
+function renderMenuDapurCari(){
+  renderMenuDapur(_lastDapurObjMenu);
+}
 function renderMenuDapur(dapurObj){
+  _lastDapurObjMenu = dapurObj || null;
   let el = document.getElementById('listMenuDapur');
   if(!el) return;
   if(!dapurObj){
     el.innerHTML = '<div class="riwayat-lipat-kosong muted">' + esc(TT('kosong_menu_dapur_pilih_hint', 'Pilih stasiun dapur di atas untuk melihat daftar menu.')) + '</div>';
     return;
   }
-  let stationMenus = db.menus.filter(m => m.d === dapurObj.nama);
+  let q = String((document.getElementById('cariMenuDapur') && document.getElementById('cariMenuDapur').value) || '').trim().toLowerCase();
+  let stationMenus = db.menus.filter(m => m.d === dapurObj.nama && (!q || String(m.n || '').toLowerCase().includes(q)));
   if(!stationMenus.length){
-    el.innerHTML = '<div class="riwayat-lipat-kosong muted">' + esc(TT('kosong_menu_dapur_stasiun', 'Belum ada menu untuk stasiun dapur ini.')) + '</div>';
+    el.innerHTML = '<div class="riwayat-lipat-kosong muted">' + esc(q ? TT('menu_tidak_ketemu', 'Menu tidak ditemukan.') : TT('kosong_menu_dapur_stasiun', 'Belum ada menu untuk stasiun dapur ini.')) + '</div>';
     return;
   }
   el.innerHTML = stationMenus.map(m => {

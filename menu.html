@@ -69,18 +69,23 @@
 <div id="isiMenu" style="display:none">
   <header class="store-header">
     <div class="store-container store-top">
-      <div>
+      <div class="store-top-main">
         <h1 id="namaWarung" data-i18n="warung_default">Warung</h1>
-        <div id="mejaHeaderChip" class="store-meja-chip"></div>
-        <div class="muted" id="infoJam">-</div>
-      </div>
-      <div style="text-align:right">
-        <span id="statusWarung" class="store-status buka" data-i18n="status_buka">Buka</span>
-        <div class="store-lang">
-          <button onclick="setLang('ms')" id="btn-ms">Melayu</button>
-          <button onclick="setLang('id')" id="btn-id">Indonesia</button>
-          <button onclick="setLang('en')" id="btn-en">English</button>
+        <div class="store-top-meta">
+          <div id="mejaHeaderChip" class="store-meja-chip"></div>
+          <div class="muted" id="infoJam">-</div>
         </div>
+      </div>
+      <div class="store-top-actions">
+        <span id="statusWarung" class="store-status buka" data-i18n="status_buka">Buka</span>
+        <details id="storeLangMenu" class="store-lang-menu">
+          <summary id="storeLangTrigger" class="store-lang-trigger" aria-label="Bahasa">🌐 MS/ID/EN</summary>
+          <div class="store-lang">
+            <button type="button" onclick="setLang('ms')" id="btn-ms">Melayu</button>
+            <button type="button" onclick="setLang('id')" id="btn-id">Indonesia</button>
+            <button type="button" onclick="setLang('en')" id="btn-en">English</button>
+          </div>
+        </details>
       </div>
     </div>
   </header>
@@ -155,14 +160,25 @@
       <div id="kosong" class="riwayat-lipat-kosong muted" style="justify-content:center;text-align:center;display:none;padding:24px 12px" data-i18n="menu_tidak_ketemu">Menu tidak ditemukan.</div>
     </div>
 
-    <div class="session-action-bar">
-      <button type="button" id="btnPelangganBaru" class="btn-pelanggan-baru" onclick="selesaiPelangganBaru()" data-i18n="menu_selesai_pelanggan_baru">Selesai / Pelanggan Baru</button>
+    <div class="store-footer-hub" aria-label="Info dan Pembayaran">
+      <button type="button" class="km-hub-row" onclick="bukaPanelFooterMenu('bayar')">
+        <span class="km-hub-title">💳 <span data-i18n="bayar">Bayar / QR Transfer</span></span>
+        <span class="km-hub-action">Lihat ›</span>
+      </button>
+      <button type="button" class="km-hub-row" onclick="bukaPanelFooterMenu('info')">
+        <span class="km-hub-title">ℹ️ <span data-i18n="info_warung">Info Warung</span></span>
+        <span class="km-hub-action">Lihat ›</span>
+      </button>
     </div>
 
     <div class="store-footer-card">
-      <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:12px">
-        <div style="flex:1;min-width:220px">
-          <h3 style="margin:0;font-size:15px" data-i18n="bayar">Bayar</h3>
+      <div class="store-footer-grid">
+        <div id="storeFooterBayarBlock" class="store-footer-panel">
+          <div class="km-focus-topbar">
+            <button type="button" class="km-focus-back" onclick="tutupPanelFooterMenu()">‹ Kembali</button>
+            <b data-i18n="bayar">Bayar</b>
+          </div>
+          <h3 class="store-footer-desk-title" style="margin:0;font-size:15px" data-i18n="bayar">Bayar</h3>
           <p class="muted" id="bayarInfoMenu" style="margin:6px 0 10px" data-i18n="bayar_info_menu">Tunjukkan ke kasir setelah makan, atau scan QR jika bayar via Transfer.</p>
           <button class="btn-ghost" onclick="toggleBayar()" data-i18n="lihat_qr_bayar">Lihat QR Bayar</button>
           <div id="bayarBox" class="bayar-box">
@@ -171,11 +187,18 @@
             <button class="btn-ghost" onclick="salinRek()" data-i18n="salin_no_rek">Salin No Rekening</button>
           </div>
         </div>
-        <div style="flex:1;min-width:220px">
-          <h3 style="margin:0;font-size:15px" data-i18n="info_warung">Info Warung</h3>
+        <div id="storeFooterInfoBlock" class="store-footer-panel">
+          <div class="km-focus-topbar">
+            <button type="button" class="km-focus-back" onclick="tutupPanelFooterMenu()">‹ Kembali</button>
+            <b data-i18n="info_warung">Info Warung</b>
+          </div>
+          <h3 class="store-footer-desk-title" style="margin:0;font-size:15px" data-i18n="info_warung">Info Warung</h3>
           <p class="muted" id="infoWarung2" style="margin:6px 0">-</p>
           <p class="muted num-mono" style="margin:4px 0"><span data-i18n="kode_warung">Kode</span>: <span id="kodeTampil">-</span> · <span data-i18n="meja">Meja</span>: <span id="mejaTampil">-</span></p>
-          <button id="btnGantiMeja" class="btn-ghost" style="margin-top:6px;min-height:36px;padding:6px 12px;font-size:12px" onclick="gantiMeja()" data-i18n="ganti_meja">Ganti Meja</button>
+          <div class="store-footer-info-actions">
+            <button id="btnGantiMeja" class="btn-ghost" style="min-height:36px;padding:6px 12px;font-size:12px" onclick="tutupPanelFooterMenu();gantiMeja()" data-i18n="ganti_meja">Ganti Meja</button>
+            <button type="button" id="btnPelangganBaru" class="btn-pelanggan-baru-link" onclick="tutupPanelFooterMenu();selesaiPelangganBaru()" data-i18n="menu_selesai_pelanggan_baru">Selesai / Pelanggan Baru</button>
+          </div>
         </div>
       </div>
     </div>
@@ -1555,6 +1578,8 @@ async function setLang(l){
   }
   document.querySelectorAll('.store-lang button').forEach(b=>b.classList.remove('on'));
   let b=document.getElementById('btn-'+l); if(b) b.classList.add('on');
+  let trig=document.getElementById('storeLangTrigger'); if(trig) trig.textContent='🌐 '+String(l||'ms').toUpperCase();
+  let langDet=document.getElementById('storeLangMenu'); if(langDet && typeof langDet.removeAttribute==='function') langDet.removeAttribute('open');
   terapkanDindingNegaraMenu();
   renderMenu(); renderPesanan();
 }
@@ -2286,10 +2311,28 @@ function togglePesananBox(){
   let box = document.getElementById('pesananBox');
   if(box) box.classList.toggle('is-open');
 }
+function bukaPanelFooterMenu(which){
+  let bayar = document.getElementById('storeFooterBayarBlock');
+  let info = document.getElementById('storeFooterInfoBlock');
+  if(bayar) bayar.classList.toggle('is-open-mobile', which === 'bayar');
+  if(info) info.classList.toggle('is-open-mobile', which === 'info');
+  if(document.body && document.body.classList) document.body.classList.add('km-focus-open');
+}
+function tutupPanelFooterMenu(){
+  let bayar = document.getElementById('storeFooterBayarBlock');
+  let info = document.getElementById('storeFooterInfoBlock');
+  if(bayar) bayar.classList.remove('is-open-mobile');
+  if(info) info.classList.remove('is-open-mobile');
+  if(document.body && document.body.classList) document.body.classList.remove('km-focus-open');
+}
 function bukaQrBayarCepat(){
   let el = document.getElementById('bayarBox');
-  if(el){
-    el.style.display = 'block';
+  if(el) el.style.display = 'block';
+  if(typeof window !== 'undefined' && Number(window.innerWidth || 0) > 0 && Number(window.innerWidth) <= 719){
+    bukaPanelFooterMenu('bayar');
+    return;
+  }
+  if(el && typeof el.scrollIntoView === 'function'){
     el.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
 }
@@ -2566,6 +2609,7 @@ let _bootNegaraKode = '';
 function _updateTombolBahasaAktif(lang){
   document.querySelectorAll('.store-lang button').forEach(b=>b.classList.remove('on'));
   let b=document.getElementById('btn-'+lang); if(b) b.classList.add('on');
+  let trig=document.getElementById('storeLangTrigger'); if(trig) trig.textContent='🌐 '+String(lang||'ms').toUpperCase();
 }
 async function _ambilDataMenuParalel(){
   _pesananAktifIds = bacaPesananAktifIds();

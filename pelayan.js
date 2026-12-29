@@ -1006,8 +1006,8 @@ function startPush(cb){
   }
 }
 
-function pilihStafPelayan(n){ stafPelayanDipilih = n; localStorage.setItem('staf_pelayan_' + KODE, n); renderPelayan(); }
-function pilihMeja(n){ mejaPilih = n; simpanCartLokal(); renderPelayan(); }
+function pilihStafPelayan(n){ stafPelayanDipilih = n; localStorage.setItem('staf_pelayan_' + KODE, n); if(typeof tutupSheetSetupPelayan === 'function' && typeof window !== 'undefined' && Number(window.innerWidth || 0) <= 719) tutupSheetSetupPelayan(); renderPelayan(); }
+function pilihMeja(n){ mejaPilih = n; simpanCartLokal(); if(typeof tutupSheetSetupPelayan === 'function' && typeof window !== 'undefined' && Number(window.innerWidth || 0) <= 719) tutupSheetSetupPelayan(); renderPelayan(); }
 function pilihTipeOrder(t){
   tipeOrderPelayan = t === 'takeaway' ? 'takeaway' : 'dine';
   if(tipeOrderPelayan === 'takeaway' && !mejaPilih) mejaPilih = 'Takeaway';
@@ -1629,6 +1629,12 @@ function renderPelayan(){
   }
   document.getElementById('listMejaBtn').innerHTML = mejaBtns;
   document.getElementById('mejaDipilih').innerText = (mejaPilih || TT('belum_pilih','Belum pilih')) + (tipeOrderPelayan === 'takeaway' ? ' (🥡 ' + TT('takeaway','Bungkus') + ')' : '');
+  let sumNama = document.getElementById('sumPelayanNama');
+  if(sumNama) sumNama.textContent = stafPelayanDipilih || TT('belum_pilih','Belum pilih');
+  let sumMeja = document.getElementById('sumPelayanMeja');
+  if(sumMeja) sumMeja.textContent = mejaPilih || TT('belum_pilih','Belum pilih');
+  let sumTipe = document.getElementById('sumPelayanTipeTxt');
+  if(sumTipe) sumTipe.textContent = tipeOrderPelayan === 'takeaway' ? ('🥡 ' + TT('takeaway','Bungkus')) : ('🍽️ ' + TT('dine_in','Dine-In'));
   }
 
   // Tampilkan antrean persetujuan pesanan QR (hanya Mode Ada Pelayan; Mode Layan Diri Bayar di Kasir masuk antrean Kasir)
