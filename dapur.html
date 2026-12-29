@@ -170,12 +170,14 @@ function bukaMenuDapurSheet(){
   if(b) b.classList.remove('is-open-sheet');
   if(p) p.classList.add('is-open-sheet');
   if(document.body && document.body.classList) document.body.classList.add('km-focus-open');
+  if(typeof window._tulisDapurView === 'function') window._tulisDapurView({ sheet: 'menu' });
   if(typeof renderMenuDapurCari === 'function') renderMenuDapurCari();
 }
 function tutupMenuDapurSheet(){
   var p = document.getElementById('panelMenuDapur');
   if(p) p.classList.remove('is-open-sheet');
   if(document.body && document.body.classList) document.body.classList.remove('km-focus-open');
+  if(typeof window._tulisDapurView === 'function') window._tulisDapurView({ sheet: '' });
 }
 function bukaBahasaDapurSheet(){
   var p = document.getElementById('panelMenuDapur');
@@ -183,11 +185,13 @@ function bukaBahasaDapurSheet(){
   if(p) p.classList.remove('is-open-sheet');
   if(b) b.classList.add('is-open-sheet');
   if(document.body && document.body.classList) document.body.classList.add('km-focus-open');
+  if(typeof window._tulisDapurView === 'function') window._tulisDapurView({ sheet: 'bahasa' });
 }
 function tutupBahasaDapurSheet(){
   var b = document.getElementById('cardBahasaDapur');
   if(b) b.classList.remove('is-open-sheet');
   if(document.body && document.body.classList) document.body.classList.remove('km-focus-open');
+  if(typeof window._tulisDapurView === 'function') window._tulisDapurView({ sheet: '' });
 }
 function tutupSemuaSheetDapur(){
   tutupMenuDapurSheet();

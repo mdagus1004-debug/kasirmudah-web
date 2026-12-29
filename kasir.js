@@ -100,6 +100,28 @@ function _simpanMejaDetailKasirSession(meja){
     else sessionStorage.removeItem('km_kasir_detail_meja_' + KODE);
   }catch(_){}
 }
+function _kasirViewKey(){ return 'km_kasir_view_' + (KODE || ''); }
+function _bacaKasirView(){
+  if(!KODE) return {};
+  try{
+    let raw = sessionStorage.getItem(_kasirViewKey()) || '';
+    let obj = raw ? JSON.parse(raw) : {};
+    return (obj && typeof obj === 'object' && !Array.isArray(obj)) ? obj : {};
+  }catch(_){ return {}; }
+}
+function _tulisKasirView(patch){
+  if(!KODE || _kasirRestoringView) return;
+  try{
+    let cur = _bacaKasirView();
+    Object.keys(patch || {}).forEach(k => { cur[k] = patch[k]; });
+    sessionStorage.setItem(_kasirViewKey(), JSON.stringify(cur));
+  }catch(_){}
+}
+let _kasirRestoringView = false;
+if(typeof window !== 'undefined'){
+  window._bacaKasirView = _bacaKasirView;
+  window._tulisKasirView = _tulisKasirView;
+}
 let modeKasir = _bacaModeKasirSession();
 let mejaOrderKasir = KODE ? (localStorage.getItem('km_kasir_meja_' + KODE) || '') : '';
 let tipeOrderKasir = KODE ? (localStorage.getItem('km_kasir_tipe_' + KODE) || 'dine') : 'dine';
@@ -1617,9 +1639,10 @@ function tutupRiwayatStrukKasir(){
   if(box && box.classList){ box.classList.add('hidden'); box.classList.remove('is-open-mobile'); }
   if(btn) btn.textContent = 'Lihat ›';
   if(typeof document !== 'undefined' && document.body && document.body.classList) document.body.classList.remove('km-focus-open');
+  _tulisKasirView({ riwayatOpen: false });
 }
-function toggleRiwayatStrukKasir(){
-  _riwayatStrukKasirOpen = !_riwayatStrukKasirOpen;
+function toggleRiwayatStrukKasir(forceState){
+  _riwayatStrukKasirOpen = (typeof forceState === 'boolean') ? forceState : !_riwayatStrukKasirOpen;
   let box = document.getElementById('boxRiwayatStrukKasir');
   let btn = document.getElementById('btnToggleRiwayatStrukKasir');
   let isHp = typeof window !== 'undefined' && Number(window.innerWidth || 0) > 0 && Number(window.innerWidth) <= 719;
@@ -1637,6 +1660,7 @@ function toggleRiwayatStrukKasir(){
     }
   }
   if(btn) btn.textContent = _riwayatStrukKasirOpen ? 'Tutup' : 'Lihat ›';
+  _tulisKasirView({ riwayatOpen: !!_riwayatStrukKasirOpen });
 }
 if(typeof window !== 'undefined'){ window.tutupRiwayatStrukKasir = tutupRiwayatStrukKasir; }
 function renderRiwayatStrukKasir(){
@@ -2676,10 +2700,12 @@ function pilihTabSidebarKasir(tab){
   document.querySelectorAll('[data-ks-panel]').forEach(p => {
     p.classList.toggle('hidden', p.getAttribute('data-ks-panel') !== aktif);
   });
+  _tulisKasirView({ sideTab: aktif });
 }
 function bukaMenuKasir(focus){
   let m = document.getElementById('modalMenuKasir');
   if(m) m.classList.add('open');
+  _tulisKasirView({ sheet: 'menu' });
   if(focus === 'shift'){
     let box = document.getElementById('boxShiftKasir');
     if(box && box.classList.contains('hidden')) toggleShiftCard();
@@ -2689,6 +2715,7 @@ function bukaMenuKasir(focus){
 function tutupMenuKasir(){
   let m = document.getElementById('modalMenuKasir');
   if(m) m.classList.remove('open');
+  _tulisKasirView({ sheet: '' });
 }
 function recalcKasirStickyTotal(){
   if(!Array.isArray(_kasirStickyMejaNames) || !_kasirStickyMejaNames.length){
@@ -2711,12 +2738,14 @@ function bukaSheetBayarKasir(){
   let bd = document.getElementById('kasirSheetBackdrop');
   if(card) card.classList.add('is-mobile-sheet');
   if(bd) bd.classList.add('open');
+  _tulisKasirView({ sheet: 'opsi' });
 }
 function tutupSheetBayarKasir(){
   let card = document.getElementById('kasirBayarControlsCard');
   let bd = document.getElementById('kasirSheetBackdrop');
   if(card) card.classList.remove('is-mobile-sheet');
   if(bd) bd.classList.remove('open');
+  _tulisKasirView({ sheet: '' });
 }
 function aksiUtamaStickyKasir(){
   if(mejaDetailAktifKasir){
@@ -2955,6 +2984,7 @@ function renderOrderKasir(){
   let menuGrid = document.getElementById('listMenuKasirOrder');
   if(menuGrid){
     let q = ((document.getElementById('cariMenuKasir') || {}).value || '').trim().toLowerCase();
+    if(_loadedOnceKasir) _tulisKasirView({ cariMenu: q });
     let list = q ? db.menus.filter(m => String(m.n || '').toLowerCase().includes(q) || String(m.d || '').toLowerCase().includes(q)) : db.menus;
     let factor = chActive ? (1 + (Number(chActive.markup_persen) || 0) / 100) : 1;
     let emptyMenuHtml = !db.menus.length
@@ -3628,8 +3658,19 @@ else {
       if(typeof muatEinvoiceConfigKasir === 'function') muatEinvoiceConfigKasir().catch(() => {});
       if(typeof muatSaluranConfigKasir === 'function') muatSaluranConfigKasir().catch(() => {});
       if(typeof muatPengaturanKasir === 'function') muatPengaturanKasir().catch(() => {});
+      let _kv = _bacaKasirView();
+      _kasirRestoringView = true;
+      let _cariKasirEl = document.getElementById('cariMenuKasir');
+      if(_cariKasirEl && _kv.cariMenu) _cariKasirEl.value = String(_kv.cariMenu);
       bukaGateKasir();
       await loadAll(renderKasir);
+      if(_kv.sideTab) pilihTabSidebarKasir(String(_kv.sideTab));
+      if(_kv.riwayatOpen) toggleRiwayatStrukKasir(true);
+      if(_kv.sheet === 'saluran' && typeof window.bukaSheetOrderKasir === 'function') window.bukaSheetOrderKasir('saluran');
+      else if(_kv.sheet === 'meja' && typeof window.bukaSheetOrderKasir === 'function') window.bukaSheetOrderKasir('meja');
+      else if(_kv.sheet === 'opsi') bukaSheetBayarKasir();
+      else if(_kv.sheet === 'menu') bukaMenuKasir();
+      _kasirRestoringView = false;
       startPush(renderKasir);
       setTimeout(syncOfflineKasir, 2000);
     }else{

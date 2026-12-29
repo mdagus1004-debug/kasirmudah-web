@@ -293,6 +293,7 @@ function bukaSheetSetupPelayan(which){
   if(s) s.classList.toggle('is-open-mobile', which === 'staf');
   if(m) m.classList.toggle('is-open-mobile', which === 'meja');
   if(document.body && document.body.classList) document.body.classList.add('km-focus-open');
+  if(typeof window._tulisPelayanView === 'function') window._tulisPelayanView({ sheet: (which === 'staf' || which === 'meja') ? which : '' });
 }
 function tutupSheetSetupPelayan(){
   var s = document.getElementById('pelayanStafSheet');
@@ -300,6 +301,7 @@ function tutupSheetSetupPelayan(){
   if(s) s.classList.remove('is-open-mobile');
   if(m) m.classList.remove('is-open-mobile');
   if(document.body && document.body.classList) document.body.classList.remove('km-focus-open');
+  if(typeof window._tulisPelayanView === 'function') window._tulisPelayanView({ sheet: '' });
 }
 function bukaSheetKeranjangPelayan(){
   var c = document.getElementById('cardKeranjangPelayan');
@@ -311,12 +313,14 @@ function bukaSheetKeranjangPelayan(){
   }
   if(c) c.classList.add('is-mobile-sheet');
   if(bd) bd.classList.add('open');
+  if(typeof window._tulisPelayanView === 'function') window._tulisPelayanView({ sheet: 'cart' });
 }
 function tutupSheetKeranjangPelayan(){
   var c = document.getElementById('cardKeranjangPelayan');
   var bd = document.getElementById('pelayanSheetBackdrop');
   if(c) c.classList.remove('is-mobile-sheet');
   if(bd) bd.classList.remove('open');
+  if(typeof window._tulisPelayanView === 'function') window._tulisPelayanView({ sheet: '' });
 }
 function bukaBahasaPelayanSheet(){
   var el = document.getElementById('cardBahasaPelayan');
@@ -328,11 +332,13 @@ function bukaBahasaPelayanSheet(){
   }
   el.classList.add('is-open-mobile');
   if(document.body && document.body.classList) document.body.classList.add('km-focus-open');
+  if(typeof window._tulisPelayanView === 'function') window._tulisPelayanView({ sheet: 'lang' });
 }
 function tutupBahasaPelayanSheet(){
   var el = document.getElementById('cardBahasaPelayan');
   if(el) el.classList.remove('is-open-mobile');
   if(document.body && document.body.classList) document.body.classList.remove('km-focus-open');
+  if(typeof window._tulisPelayanView === 'function') window._tulisPelayanView({ sheet: '' });
 }
 window.kmMuatSetelahBahasa(['pelayan.js?v=13.5'], function(){ tampilPelayan(); terjemahPelayan(); });
 </script>

@@ -68,6 +68,34 @@ function _simpanDismissedBatalDapur(){
   }catch(_){}
 }
 let _dismissedBatalIds = _bacaDismissedBatalDapur();
+function _dapurViewKey(){ return 'km_dapur_view_' + (KODE || ''); }
+function _bacaDapurView(){
+  if(!KODE) return {};
+  try{
+    let raw = sessionStorage.getItem(_dapurViewKey()) || '';
+    let obj = raw ? JSON.parse(raw) : {};
+    return (obj && typeof obj === 'object' && !Array.isArray(obj)) ? obj : {};
+  }catch(_){ return {}; }
+}
+function _tulisDapurView(patch){
+  if(!KODE || _dapurRestoringView) return;
+  try{
+    let cur = _bacaDapurView();
+    Object.keys(patch || {}).forEach(k => { cur[k] = patch[k]; });
+    sessionStorage.setItem(_dapurViewKey(), JSON.stringify(cur));
+  }catch(_){}
+}
+let _dapurRestoringView = false;
+let _sembunyiBatalDapur = !!_bacaDapurView().hideBatal;
+if(typeof window !== 'undefined'){
+  window._bacaDapurView = _bacaDapurView;
+  window._tulisDapurView = _tulisDapurView;
+  window.setSembunyiBatalDapur = function(v){
+    _sembunyiBatalDapur = !!v;
+    _tulisDapurView({ hideBatal: _sembunyiBatalDapur });
+    if(typeof renderDapur === 'function') renderDapur();
+  };
+}
 let _snapshotAtDapur = 0;
 let TAMPILKAN_PELAYAN_DAPUR = true;
 let MODE_RESTORAN_DAPUR = 'tidak_layan_diri';
@@ -122,6 +150,7 @@ async function cekLisensiDapur(){
   }
   dapurFilter = localStorage.getItem('km_dapur_filter_' + KODE) || '';
   _dismissedBatalIds = _bacaDismissedBatalDapur();
+  _sembunyiBatalDapur = !!_bacaDapurView().hideBatal;
 }
 
 function bukaGateDapur(){
@@ -717,6 +746,7 @@ function filterDapur(id){
   let cutoffBatalMs = Date.now() - 12 * 3600 * 1000;
   let activeOrders = db.orders.filter(o => belongsToStation(o.menu) && (o.status === 'baru' || o.status === 'masak')).sort((a, b) => new Date(a.created) - new Date(b.created));
   let batalOrders = db.orders.filter(o => {
+    if(_sembunyiBatalDapur) return false;
     if(o.status !== 'batal' || _dismissedBatalIds[o.id]) return false;
     if(!belongsToStation(o.menu)) return false;
     let ts = Date.parse(o.updatedAt || o.created || '');
@@ -760,6 +790,7 @@ function renderMenuDapur(dapurObj){
     return;
   }
   let q = String((document.getElementById('cariMenuDapur') && document.getElementById('cariMenuDapur').value) || '').trim().toLowerCase();
+  _tulisDapurView({ cariMenu: q });
   let stationMenus = db.menus.filter(m => m.d === dapurObj.nama && (!q || String(m.n || '').toLowerCase().includes(q)));
   if(!stationMenus.length){
     el.innerHTML = '<div class="riwayat-lipat-kosong muted">' + esc(q ? TT('menu_tidak_ketemu', 'Menu tidak ditemukan.') : TT('kosong_menu_dapur_stasiun', 'Belum ada menu untuk stasiun dapur ini.')) + '</div>';
@@ -959,7 +990,15 @@ else {
     if(getShopToken() && localStorage.getItem('km_sesi_dapur_' + KODE) === '1'){
       await syncSettingsDapur();
       bukaGateDapur();
+      let _dv = _bacaDapurView();
+      _dapurRestoringView = true;
+      let _cariDapurEl = document.getElementById('cariMenuDapur');
+      if(_cariDapurEl && _dv.cariMenu) _cariDapurEl.value = String(_dv.cariMenu);
+      _sembunyiBatalDapur = !!_dv.hideBatal;
       await loadAll(renderDapur);
+      if(_dv.sheet === 'menu' && typeof window.bukaMenuDapurSheet === 'function') window.bukaMenuDapurSheet();
+      else if(_dv.sheet === 'bahasa' && typeof window.bukaBahasaDapurSheet === 'function') window.bukaBahasaDapurSheet();
+      _dapurRestoringView = false;
       startPush(renderDapur);
       setTimeout(syncOfflineDapur, 2000);
     }else{

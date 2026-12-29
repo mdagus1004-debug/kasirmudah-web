@@ -1122,6 +1122,28 @@ function renderKeranjang(){
   updatePelayanStickyCta();
 }
 
+function _pelayanViewKey(){ return 'km_pelayan_view_' + (KODE || ''); }
+function _bacaPelayanView(){
+  if(!KODE) return {};
+  try{
+    let raw = sessionStorage.getItem(_pelayanViewKey()) || '';
+    let obj = raw ? JSON.parse(raw) : {};
+    return (obj && typeof obj === 'object' && !Array.isArray(obj)) ? obj : {};
+  }catch(_){ return {}; }
+}
+function _tulisPelayanView(patch){
+  if(!KODE || _pelayanRestoringView) return;
+  try{
+    let cur = _bacaPelayanView();
+    Object.keys(patch || {}).forEach(k => { cur[k] = patch[k]; });
+    sessionStorage.setItem(_pelayanViewKey(), JSON.stringify(cur));
+  }catch(_){}
+}
+let _pelayanRestoringView = false;
+if(typeof window !== 'undefined'){
+  window._bacaPelayanView = _bacaPelayanView;
+  window._tulisPelayanView = _tulisPelayanView;
+}
 function _bacaModePelayanSession(){
   if(!KODE) return 'menu';
   try{ return sessionStorage.getItem('km_pelayan_mode_' + KODE) === 'order' ? 'order' : 'menu'; }catch(_){ return 'menu'; }
@@ -1130,11 +1152,12 @@ function _simpanModePelayanSession(m){
   if(!KODE) return;
   try{ sessionStorage.setItem('km_pelayan_mode_' + KODE, m === 'order' ? 'order' : 'menu'); }catch(_){}
 }
-let katMenuPelayanAktif = '__ALL__';
+let katMenuPelayanAktif = String(_bacaPelayanView().katMenu || '__ALL__');
 let modePelayanMobile = _bacaModePelayanSession();
 function setModePelayanMobile(m){
   modePelayanMobile = m === 'order' ? 'order' : 'menu';
   _simpanModePelayanSession(modePelayanMobile);
+  _tulisPelayanView({ mode: modePelayanMobile });
   let tMenu = document.getElementById('tabPelayanMenu');
   let tOrder = document.getElementById('tabPelayanOrder');
   let bMenu = document.getElementById('navBotPelayanMenu');
@@ -1156,6 +1179,7 @@ function setModePelayanMobile(m){
 }
 function pilihKatMenuPelayan(kat){
   katMenuPelayanAktif = kat || '__ALL__';
+  _tulisPelayanView({ katMenu: katMenuPelayanAktif });
   renderPelayan();
 }
 function updatePelayanStickyCta(){
@@ -1687,6 +1711,7 @@ function renderPelayan(){
       katList.map(k => `<button type="button" class="store-chip ${katMenuPelayanAktif === k ? 'active' : ''}" onclick="pilihKatMenuPelayan('${escAttr(k)}')">${esc(k)}</button>`).join('');
   }
   let qCari = String((document.getElementById('cariMenuPelayan') && document.getElementById('cariMenuPelayan').value) || '').trim().toLowerCase();
+  if(_loadedOncePelayan) _tulisPelayanView({ cari: qCari, katMenu: katMenuPelayanAktif });
   let menusTampil = db.menus.filter(m => {
     if(katMenuPelayanAktif !== '__ALL__' && String(m.d || '').trim() !== katMenuPelayanAktif) return false;
     if(qCari && !String(m.n || '').toLowerCase().includes(qCari) && !String(m.d || '').toLowerCase().includes(qCari)) return false;
@@ -1932,7 +1957,17 @@ else {
         return;
       }
       bukaGatePelayan();
+      let _pv = _bacaPelayanView();
+      _pelayanRestoringView = true;
+      if(_pv.katMenu) katMenuPelayanAktif = String(_pv.katMenu);
+      let _cariPelEl = document.getElementById('cariMenuPelayan');
+      if(_cariPelEl && _pv.cari) _cariPelEl.value = String(_pv.cari);
       await loadAll(renderPelayan);
+      if(_pv.sheet === 'staf' && typeof window.bukaSheetSetupPelayan === 'function') window.bukaSheetSetupPelayan('staf');
+      else if(_pv.sheet === 'meja' && typeof window.bukaSheetSetupPelayan === 'function') window.bukaSheetSetupPelayan('meja');
+      else if(_pv.sheet === 'cart' && typeof window.bukaSheetKeranjangPelayan === 'function') window.bukaSheetKeranjangPelayan();
+      else if(_pv.sheet === 'lang' && typeof window.bukaBahasaPelayanSheet === 'function') window.bukaBahasaPelayanSheet();
+      _pelayanRestoringView = false;
       startPush(renderPelayan);
       setTimeout(syncOfflinePelayan, 2000);
     }else{

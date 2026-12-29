@@ -2243,6 +2243,7 @@ async function terapkanTanggal(){
 let v = document.getElementById('filterTanggal').value;
 if(!v) return alert(TT('bos_pilih_tanggal','Pilih tanggal!'));
 tanggalDipilih = v; tanggalDari = ''; tanggalSampai = '';
+if(typeof window._tulisBosView === 'function') window._tulisBosView({ tanggalDipilih: v, tanggalDari: '', tanggalSampai: '' });
 try{
   await Promise.all([
     muatOrdersLaporanBos(v, v),
@@ -2259,6 +2260,7 @@ let d = document.getElementById('filterDari').value, s = document.getElementById
 if(!d || !s) return alert(TT('bos_isi_dari_sampai','Isi Dari & Sampai!'));
 if(d > s) return alert(TT('bos_dari_lebih_sampai','Tanggal Dari tidak boleh lebih besar dari Sampai!'));
 tanggalDari = d; tanggalSampai = s; tanggalDipilih = '';
+if(typeof window._tulisBosView === 'function') window._tulisBosView({ tanggalDipilih: '', tanggalDari: d, tanggalSampai: s });
 try{
   await Promise.all([
     muatOrdersLaporanBos(d, s),
@@ -2277,6 +2279,7 @@ setVal('filterTanggal', '');
 setVal('filterDari', '');
 setVal('filterSampai', '');
 setVal('inputCari', '');
+if(typeof window._tulisBosView === 'function') window._tulisBosView({ tanggalDipilih: '', tanggalDari: '', tanggalSampai: '', kataCari: '' });
 let hariIni = tanggalJakartaHariIni(0);
 if(!ringkasanServerBos || ringkasanServerBos.tanggal !== hariIni){
   await loadRingkasanOrderBos(hariIni, dbOrdersCutoffIso);
@@ -3896,6 +3899,7 @@ try{
 }
 async function cariOrder(){
 kataCari = document.getElementById('inputCari').value.trim().toLowerCase();
+if(typeof window._tulisBosView === 'function') window._tulisBosView({ kataCari: kataCari });
 if(!kataCari){ ordersCariBos = null; hitungOmset(); return; }
 try{
   let res = await fetchOrdersServer({ full: true });
@@ -3906,7 +3910,7 @@ try{
 }
 hitungOmset();
 }
-function resetCari(){ kataCari = ''; ordersCariBos = null; setVal('inputCari', ''); hitungOmset(); }
+function resetCari(){ kataCari = ''; ordersCariBos = null; setVal('inputCari', ''); if(typeof window._tulisBosView === 'function') window._tulisBosView({ kataCari: '' }); hitungOmset(); }
 function teksLaporan(){
 let l = laporanTerakhir;
 let lr = laporanLabaRugiBos;
@@ -6932,22 +6936,82 @@ await muatNegaraBos();
 await muatGatewayBos();
 await muatMasalahPembayaranBos();
 await muatLoyaltyBos();
+let _savedBosView = (typeof window._bacaBosView === 'function') ? window._bacaBosView() : {};
+window._bosRestoringView = true;
 bukaGateBos();
 let _hashTabAwal = _bacaHashTabBos();
 if(_hashTabAwal && _hashTabAwal !== 'dashboard'){
   gantiTabBos(_hashTabAwal, { fromHash: true });
 }
+if(_savedBosView.dashTab && typeof window.pilihDashTabBos === 'function'){
+  window.pilihDashTabBos(_savedBosView.dashTab);
+}
+if(_savedBosView.special && _savedBosView.special.scope && _savedBosView.special.key){
+  var sp = _savedBosView.special;
+  if(sp.scope === 'dash' && typeof window.bukaTempatKhususBos === 'function') window.bukaTempatKhususBos(sp.key);
+  else if(sp.scope === 'stok' && typeof window.bukaTempatKhususStok === 'function') window.bukaTempatKhususStok(sp.key, { fromDash: !!sp.fromDash });
+  else if(sp.scope === 'rakit' && typeof window.bukaTempatKhususRakit === 'function') window.bukaTempatKhususRakit(sp.key);
+  else if(sp.scope === 'grow' && typeof window.bukaTempatKhususGrow === 'function') window.bukaTempatKhususGrow(sp.key);
+  else if(sp.scope === 'pengaturan' && typeof window.bukaTempatKhususPengaturan === 'function') window.bukaTempatKhususPengaturan(sp.key);
+}
+if(_savedBosView.tanggalDipilih){
+  tanggalDipilih = String(_savedBosView.tanggalDipilih);
+  tanggalDari = ''; tanggalSampai = '';
+  setVal('filterTanggal', tanggalDipilih);
+} else if(_savedBosView.tanggalDari && _savedBosView.tanggalSampai){
+  tanggalDari = String(_savedBosView.tanggalDari);
+  tanggalSampai = String(_savedBosView.tanggalSampai);
+  tanggalDipilih = '';
+  setVal('filterDari', tanggalDari);
+  setVal('filterSampai', tanggalSampai);
+}
+if(_savedBosView.kataCari){
+  kataCari = String(_savedBosView.kataCari).trim().toLowerCase();
+  setVal('inputCari', kataCari);
+}
+window._bosRestoringView = false;
 if(typeof window !== 'undefined' && typeof window.addEventListener === 'function' && !window._bosHashListenerAttached){
   window._bosHashListenerAttached = true;
   window.addEventListener('hashchange', function(){
     var hTab = _bacaHashTabBos() || 'dashboard';
     gantiTabBos(hTab, { fromHash: true });
   });
+  var _bosScrollTimer = null;
+  window.addEventListener('scroll', function(){
+    if(window._bosRestoringView) return;
+    if(_bosScrollTimer) clearTimeout(_bosScrollTimer);
+    _bosScrollTimer = setTimeout(function(){
+      if(typeof window._tulisBosView === 'function') window._tulisBosView({ scrollY: Math.max(0, Math.round(window.scrollY || 0)) });
+    }, 150);
+  }, { passive: true });
 }
 await loadAll(() => {
 renderRakit();
 if(!document.getElementById('bosContent').classList.contains('hidden')) hitungOmset();
 });
+if(tanggalDipilih){
+  await Promise.all([
+    muatOrdersLaporanBos(tanggalDipilih, tanggalDipilih).catch(function(){}),
+    loadRingkasanOrderBos(tanggalDipilih, dbOrdersCutoffIso).catch(function(){}),
+  ]);
+  hitungOmset();
+} else if(tanggalDari && tanggalSampai){
+  await Promise.all([
+    muatOrdersLaporanBos(tanggalDari, tanggalSampai).catch(function(){}),
+    loadRingkasanOrderBos(tanggalDari, dbOrdersCutoffIso).catch(function(){}),
+  ]);
+  hitungOmset();
+}
+if(kataCari){
+  try{
+    let resCari = await fetchOrdersServer({ full: true });
+    ordersCariBos = resCari.rows;
+  }catch(_){ ordersCariBos = null; }
+  hitungOmset();
+}
+if(_savedBosView.scrollY && Number(_savedBosView.scrollY) > 0 && typeof window.scrollTo === 'function'){
+  setTimeout(function(){ try{ window.scrollTo(0, Number(_savedBosView.scrollY)); }catch(_){} }, 80);
+}
 loadCabangBos();
 startPush(() => { renderRakit(); if(!document.getElementById('bosContent').classList.contains('hidden')) hitungOmset(); });
 setTimeout(syncOfflineBos, 2000);

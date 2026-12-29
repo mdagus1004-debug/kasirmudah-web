@@ -2498,6 +2498,29 @@
 <script src="subscribe.js?v=3"></script>
 <script src="riwayat-lipat.js?v=1"></script>
 <script>
+function _bosViewKey(){
+  var k = '';
+  try{ k = (typeof window.getKodeWarung === 'function' ? window.getKodeWarung() : '') || (new URLSearchParams(location.search).get('kode') || ''); }catch(_){}
+  return 'km_bos_view_' + String(k || '').trim().toUpperCase();
+}
+function _bacaBosView(){
+  try{
+    var raw = sessionStorage.getItem(_bosViewKey()) || '';
+    var obj = raw ? JSON.parse(raw) : {};
+    return (obj && typeof obj === 'object' && !Array.isArray(obj)) ? obj : {};
+  }catch(_){ return {}; }
+}
+function _tulisBosView(patch){
+  if(window._bosRestoringView) return;
+  try{
+    var cur = _bacaBosView();
+    Object.keys(patch || {}).forEach(function(k){ cur[k] = patch[k]; });
+    sessionStorage.setItem(_bosViewKey(), JSON.stringify(cur));
+  }catch(_){}
+}
+window._bacaBosView = _bacaBosView;
+window._tulisBosView = _tulisBosView;
+
 function pilihDashTabBos(t){
   document.querySelectorAll('[data-dash-tab]').forEach(function(el){
     el.classList.toggle('hidden', el.getAttribute('data-dash-tab') !== t);
@@ -2505,6 +2528,7 @@ function pilihDashTabBos(t){
   document.querySelectorAll('[data-dash-btn]').forEach(function(btn){
     btn.classList.toggle('active', btn.getAttribute('data-dash-btn') === t);
   });
+  _tulisBosView({ dashTab: String(t || 'ringkasan') });
   if(t === 'keuangan'){
     if(typeof window.muatAkunUangBos === 'function') window.muatAkunUangBos();
     if(typeof window.muatKeuanganBos === 'function') window.muatKeuanganBos();
@@ -2765,6 +2789,7 @@ function tutupTempatKhususBos(){
   if(bar) bar.classList.add('hidden');
   _syncBodySpecialLock();
   syncHubDashboardBos();
+  _tulisBosView({ special: null });
 }
 
 function isBosLaptopMode(){
@@ -2812,6 +2837,7 @@ function bukaTempatKhususBos(key){
   dash.scrollTop = 0;
   _syncBodySpecialLock();
   syncHubDashboardBos();
+  _tulisBosView({ special: { scope: 'dash', key: String(key || '') } });
 }
 
 function tutupTempatKhususStok(){
@@ -2828,6 +2854,7 @@ function tutupTempatKhususStok(){
   _stokSpecialFromDash = false;
   _syncBodySpecialLock();
   syncHubDashboardBos();
+  _tulisBosView({ special: null });
 }
 
 function kembaliDariTempatKhususStok(){
@@ -2892,6 +2919,7 @@ function bukaTempatKhususStok(key, opts){
   stok.scrollTop = 0;
   _syncBodySpecialLock();
   syncHubDashboardBos();
+  _tulisBosView({ special: { scope: 'stok', key: String(key || ''), fromDash: _stokSpecialFromDash } });
 }
 
 function tutupTempatKhususRakit(){
@@ -2905,6 +2933,7 @@ function tutupTempatKhususRakit(){
   if(bar) bar.classList.add('hidden');
   _syncBodySpecialLock();
   syncHubDashboardBos();
+  _tulisBosView({ special: null });
 }
 
 function bukaTempatKhususRakit(key){
@@ -2924,6 +2953,7 @@ function bukaTempatKhususRakit(key){
   rakit.scrollTop = 0;
   _syncBodySpecialLock();
   syncHubDashboardBos();
+  _tulisBosView({ special: { scope: 'rakit', key: String(key || '') } });
 }
 
 function tutupTempatKhususGrow(){
@@ -2937,6 +2967,7 @@ function tutupTempatKhususGrow(){
   if(bar) bar.classList.add('hidden');
   _syncBodySpecialLock();
   syncHubDashboardBos();
+  _tulisBosView({ special: null });
 }
 
 function bukaTempatKhususGrow(key){
@@ -2956,6 +2987,7 @@ function bukaTempatKhususGrow(key){
   grow.scrollTop = 0;
   _syncBodySpecialLock();
   syncHubDashboardBos();
+  _tulisBosView({ special: { scope: 'grow', key: String(key || '') } });
 }
 
 function tutupTempatKhususPengaturan(){
@@ -2969,6 +3001,7 @@ function tutupTempatKhususPengaturan(){
   if(bar) bar.classList.add('hidden');
   _syncBodySpecialLock();
   syncHubDashboardBos();
+  _tulisBosView({ special: null });
 }
 
 function bukaTempatKhususPengaturan(sg){
@@ -2989,6 +3022,7 @@ function bukaTempatKhususPengaturan(sg){
   set.scrollTop = 0;
   _syncBodySpecialLock();
   syncHubDashboardBos();
+  _tulisBosView({ special: { scope: 'pengaturan', key: String(sg || '') } });
 }
 
 (function initBosHubObserver(){
@@ -3060,6 +3094,11 @@ window.pilihDashTabBos = pilihDashTabBos;
 window.pilihSettingBos = pilihSettingBos;
 window.bukaLainnyaBos = bukaLainnyaBos;
 window.tutupLainnyaBos = tutupLainnyaBos;
+window.bukaTempatKhususBos = bukaTempatKhususBos;
+window.bukaTempatKhususStok = bukaTempatKhususStok;
+window.bukaTempatKhususRakit = bukaTempatKhususRakit;
+window.bukaTempatKhususGrow = bukaTempatKhususGrow;
+window.bukaTempatKhususPengaturan = bukaTempatKhususPengaturan;
 function gantiTabBos(t, opts){
   var validTabs = ['dashboard','rakit','stok','grow','pengaturan','log'];
   if(validTabs.indexOf(t) === -1) t = 'dashboard';

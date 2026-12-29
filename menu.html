@@ -515,6 +515,24 @@ function perbaruiUrlMejaLabel(mejaBaru){
   }catch(_){}
 }
 let menus=[], mejas=[], orders=[], kategoriAktif='__ALL__', sembunyiHabis=false, pengaturan={}, LISENSI=null;
+let _menuViewRestoring = false;
+function _menuViewKey(){ return 'km_menu_view_' + (KODE || ''); }
+function _bacaMenuView(){
+  if(!KODE) return {};
+  try{
+    let raw = sessionStorage.getItem(_menuViewKey()) || '';
+    let obj = raw ? JSON.parse(raw) : {};
+    return (obj && typeof obj === 'object' && !Array.isArray(obj)) ? obj : {};
+  }catch(_){ return {}; }
+}
+function _tulisMenuView(patch){
+  if(!KODE || _menuViewRestoring) return;
+  try{
+    let cur = _bacaMenuView();
+    Object.keys(patch || {}).forEach(k => { cur[k] = patch[k]; });
+    sessionStorage.setItem(_menuViewKey(), JSON.stringify(cur));
+  }catch(_){}
+}
 let selfOrderAktif = true;
 let qrCart = [];
 let detailIndex = -1;
@@ -997,6 +1015,7 @@ function bukaModalCaraA(){
   _dynModalOpen = true;
   let m = document.getElementById('modalBayarCaraA');
   if(m) m.classList.add('open');
+  _tulisMenuView({ modal: 'bayar', detailIdx: -1 });
 }
 function tutupModalCaraA(){
   _dynModalOpen = false;
@@ -1005,6 +1024,7 @@ function tutupModalCaraA(){
   bersihkanIframeBayarCaraA();
   let m = document.getElementById('modalBayarCaraA');
   if(m) m.classList.remove('open');
+  _tulisMenuView({ modal: '', detailIdx: -1 });
   renderPesanan();
 }
 var _qrLibPromiseMenu = null;
@@ -1583,7 +1603,7 @@ async function setLang(l){
   terapkanDindingNegaraMenu();
   renderMenu(); renderPesanan();
 }
-function toggleSembunyi(){ sembunyiHabis=!sembunyiHabis; document.getElementById('btnSembunyi').innerText=sembunyiHabis ? TT('sembunyi_habis_on','Sembunyikan Habis: ON') : TT('sembunyi_habis_off','Sembunyikan Habis: OFF'); renderMenu(); }
+function toggleSembunyi(){ sembunyiHabis=!sembunyiHabis; document.getElementById('btnSembunyi').innerText=sembunyiHabis ? TT('sembunyi_habis_on','Sembunyikan Habis: ON') : TT('sembunyi_habis_off','Sembunyikan Habis: OFF'); _tulisMenuView({ sembunyiHabis: !!sembunyiHabis }); renderMenu(); }
 function toggleBayar(){ let el=document.getElementById('bayarBox'); el.style.display=el.style.display==='block'?'none':'block'; }
 let _menuToastTimer = null;
 function tampilToastMenu(tipe, pesan){
@@ -1735,8 +1755,9 @@ function bukaDetail(i){
     btnD.innerText = habis ? TT('stok_habis','Habis') : TT('tambah_ke_pesanan','+ Tambah ke Pesanan');
   }
   document.getElementById('modalDetail').classList.add('open');
+  _tulisMenuView({ modal: 'detail', detailIdx: i });
 }
-function tutupDetail(){ document.getElementById('modalDetail').classList.remove('open'); }
+function tutupDetail(){ document.getElementById('modalDetail').classList.remove('open'); _tulisMenuView({ modal: '', detailIdx: -1 }); }
 function pesanDariDetail(){
   if(detailIndex < 0) return;
   let m = menus[detailIndex];
@@ -1749,7 +1770,7 @@ function renderKategori(){
   let cats=['__ALL__',...new Set(menus.map(m=>m.d||TT('lainnya','Lainnya')))];
   document.getElementById('kategoriRow').innerHTML=cats.map(c=>'<button class="store-chip '+(kategoriAktif===c?'on':'')+'" onclick="pilihKat(\''+escAttr(c)+'\')">'+(c==='__ALL__'?TT('semua','Semua'):esc(c))+'</button>').join('');
 }
-function pilihKat(c){ kategoriAktif=c; renderKategori(); renderMenu(); }
+function pilihKat(c){ kategoriAktif=c; _tulisMenuView({ kategori: c }); renderKategori(); renderMenu(); }
 
 function tambahQrCart(idx, chosenVarian){
   if(!selfOrderAktif) return;
@@ -1828,9 +1849,11 @@ function updateQrCartBar(){
 function bukaQrCart(){
   renderQrCartModal();
   document.getElementById('modalQrCart').classList.add('open');
+  _tulisMenuView({ modal: 'cart', detailIdx: -1 });
 }
 function tutupQrCart(){
   document.getElementById('modalQrCart').classList.remove('open');
+  _tulisMenuView({ modal: '', detailIdx: -1 });
 }
 function toggleQrPaymentBox(){
   let v = String((document.getElementById('qrBayarMetode') || {}).value || '');
@@ -2187,6 +2210,7 @@ async function kirimQrOrder(){
 function renderMenu(){
   let q=(document.getElementById('inputCari').value||'').toLowerCase();
   let urut=document.getElementById('urutSelect').value;
+  _tulisMenuView({ cari: q, urut: urut, kategori: kategoriAktif, sembunyiHabis: !!sembunyiHabis });
   let listBase=menus.filter(m=>{ if(kategoriAktif!=='__ALL__'&&(m.d||TT('lainnya','Lainnya'))!==kategoriAktif) return false; if(q&&!m.n.toLowerCase().includes(q)) return false; return true; });
   let list=sembunyiHabis?listBase.filter(m=>!isMenuHabis(m)):listBase.slice();
   if(urut==='murah') list.sort((a,b)=>hargaAkhir(a)-hargaAkhir(b));
@@ -2317,6 +2341,7 @@ function bukaPanelFooterMenu(which){
   if(bayar) bayar.classList.toggle('is-open-mobile', which === 'bayar');
   if(info) info.classList.toggle('is-open-mobile', which === 'info');
   if(document.body && document.body.classList) document.body.classList.add('km-focus-open');
+  _tulisMenuView({ modal: which === 'info' ? 'footer_info' : 'footer_bayar', detailIdx: -1 });
 }
 function tutupPanelFooterMenu(){
   let bayar = document.getElementById('storeFooterBayarBlock');
@@ -2324,6 +2349,7 @@ function tutupPanelFooterMenu(){
   if(bayar) bayar.classList.remove('is-open-mobile');
   if(info) info.classList.remove('is-open-mobile');
   if(document.body && document.body.classList) document.body.classList.remove('km-focus-open');
+  _tulisMenuView({ modal: '', detailIdx: -1 });
 }
 function bukaQrBayarCepat(){
   let el = document.getElementById('bayarBox');
@@ -2728,7 +2754,26 @@ window.kmSaatBahasaSiap(async function(){
   syncTipeOrderUI();
   sembunyiSkeletonMenu();
   document.getElementById('isiMenu').style.display='block';
+  let _mv = _bacaMenuView();
+  _menuViewRestoring = true;
+  if(_mv.kategori) kategoriAktif = String(_mv.kategori);
+  if(typeof _mv.sembunyiHabis === 'boolean'){
+    sembunyiHabis = _mv.sembunyiHabis;
+    let btnSH = document.getElementById('btnSembunyi');
+    if(btnSH) btnSH.innerText = sembunyiHabis ? TT('sembunyi_habis_on','Sembunyikan Habis: ON') : TT('sembunyi_habis_off','Sembunyikan Habis: OFF');
+  }
+  let _mcEl = document.getElementById('inputCari');
+  if(_mcEl && _mv.cari) _mcEl.value = String(_mv.cari);
+  let _muEl = document.getElementById('urutSelect');
+  if(_muEl && _mv.urut) _muEl.value = String(_mv.urut);
+  renderKategori();
   renderMenu(); renderPesanan();
+  if(_mv.modal === 'cart') bukaQrCart();
+  else if(_mv.modal === 'detail' && Number(_mv.detailIdx) >= 0 && menus[Number(_mv.detailIdx)]) bukaDetail(Number(_mv.detailIdx));
+  else if(_mv.modal === 'bayar') bukaModalCaraA();
+  else if(_mv.modal === 'footer_bayar') bukaPanelFooterMenu('bayar');
+  else if(_mv.modal === 'footer_info') bukaPanelFooterMenu('info');
+  _menuViewRestoring = false;
   startPush();
   muatUpdateJsSaatSantai();
   let refFromUrl = String(_p.get('ref') || '').trim();
