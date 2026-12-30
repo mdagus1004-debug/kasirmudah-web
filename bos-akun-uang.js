@@ -86,10 +86,12 @@ function bukaModalAkunUang(akunId){
   document.getElementById('akunModalErr').innerText = '';
   modal.style.display = 'flex';
   modal.classList.add('open');
+  if(typeof window._tulisBosView === 'function') window._tulisBosView({ modal: { type: 'akun', akunId: a ? a.id : '' } });
 }
 function tutupModalAkunUang(){
   let modal = document.getElementById('modalAkunUangBos');
   if(modal){ modal.style.display = 'none'; modal.classList.remove('open'); }
+  if(typeof window._tulisBosView === 'function') window._tulisBosView({ modal: null });
 }
 async function simpanAkunUangBos(btnEl){
   let btn = resolveActionBtn(btnEl, 'btnSimpanAkun');

@@ -1568,12 +1568,14 @@ function lihatStruk(meja){
   let m = document.getElementById('modalStruk');
   applyPaperWidthModalKasir(m, pCfg.paperWidth);
   m.style.display = 'flex'; m.classList.add('open');
+  _tulisKasirView({ modal: { type: 'struk', text: String(strukTerakhir || '') } });
 }
 function tutupStruk(){
   clearRawbtWatchKasir();
   setRawbtFallbackVisibleKasir(false);
   let m = document.getElementById('modalStruk');
   m.style.display = 'none'; m.classList.remove('open');
+  _tulisKasirView({ modal: null });
 }
 async function salinStruk(){
   let info = document.getElementById('strukInfo');
@@ -2454,7 +2456,9 @@ function toggleShiftCard(){
   let box = document.getElementById('boxShiftKasir');
   if(!box) return;
   box.classList.toggle('hidden');
-  if(!box.classList.contains('hidden')) renderShiftKasir();
+  let isOpen = !box.classList.contains('hidden');
+  if(isOpen) renderShiftKasir();
+  _tulisKasirView({ shiftOpen: isOpen });
 }
 function tanggalHariIniJkt(){ try{ return new Date().toLocaleDateString('en-CA', { timeZone: tzWarung() }); }catch(e){ return new Date().toISOString().slice(0, 10); } }
 function hitungShiftHariIni(){
@@ -3670,6 +3674,29 @@ else {
       else if(_kv.sheet === 'meja' && typeof window.bukaSheetOrderKasir === 'function') window.bukaSheetOrderKasir('meja');
       else if(_kv.sheet === 'opsi') bukaSheetBayarKasir();
       else if(_kv.sheet === 'menu') bukaMenuKasir();
+      if(_kv.shiftOpen){
+        let boxSh = document.getElementById('boxShiftKasir');
+        if(boxSh && boxSh.classList.contains('hidden')){
+          boxSh.classList.remove('hidden');
+          renderShiftKasir();
+        }
+      }
+      if(_kv.modal && _kv.modal.type){
+        try{
+          if(_kv.modal.type === 'absen'){
+            bukaModalAbsen();
+          } else if(_kv.modal.type === 'qrBayar'){
+            if(typeof muatPengaturanKasir === 'function') await muatPengaturanKasir().catch(() => {});
+            bukaModalQrBayarKasir();
+          } else if(_kv.modal.type === 'struk' && _kv.modal.text){
+            strukTerakhir = String(_kv.modal.text);
+            let sp = document.getElementById('strukPrint');
+            if(sp) sp.innerText = strukTerakhir;
+            let ms = document.getElementById('modalStruk');
+            if(ms){ ms.style.display = 'flex'; ms.classList.add('open'); }
+          }
+        }catch(_){}
+      }
       _kasirRestoringView = false;
       startPush(renderKasir);
       setTimeout(syncOfflineKasir, 2000);
@@ -3746,12 +3773,14 @@ function bukaModalAbsen(){
   setAbsenMsg('', false);
   let modal = document.getElementById('modalAbsen');
   if(modal){ modal.style.display = 'flex'; modal.classList.add('open'); }
+  _tulisKasirView({ modal: { type: 'absen' } });
 }
 function tutupModalAbsen(){
   let pinEl = document.getElementById('absenPinInput');
   if(pinEl) pinEl.value = '';
   let modal = document.getElementById('modalAbsen');
   if(modal){ modal.style.display = 'none'; modal.classList.remove('open'); }
+  _tulisKasirView({ modal: null });
 }
 async function absenKirim(jenis){
   if(_sedangAbsen) return;
@@ -4115,11 +4144,13 @@ function bukaModalQrBayarKasir(){
   if(!isSafeQrSrcKasir(qrUrl)) return;
   let m = document.getElementById('modalQrBayarKasir');
   if(m){ m.style.display = 'flex'; m.classList.add('open'); }
+  _tulisKasirView({ modal: { type: 'qrBayar' } });
 }
 
 function tutupModalQrBayarKasir(){
   let m = document.getElementById('modalQrBayarKasir');
   if(m){ m.style.display = 'none'; m.classList.remove('open'); }
+  _tulisKasirView({ modal: null });
 }
 
 if(typeof window !== 'undefined'){

@@ -103,10 +103,12 @@ function bukaModalSupplier(supplierId){
   if(titleEl) titleEl.innerText = s ? TT('sup_edit_judul', 'Ubah Supplier') : TT('sup_tambah_judul', 'Tambah Supplier');
   modal.style.display = 'flex';
   modal.classList.add('open');
+  if(typeof window._tulisBosView === 'function') window._tulisBosView({ modal: { type: 'supplier', supplierId: s ? s.id : '' } });
 }
 function tutupModalSupplier(){
   let modal = document.getElementById('modalSupplierBos');
   if(modal){ modal.style.display = 'none'; modal.classList.remove('open'); }
+  if(typeof window._tulisBosView === 'function') window._tulisBosView({ modal: null });
 }
 async function simpanSupplierBos(btnEl){
   let btn = resolveActionBtn(btnEl, 'btnSimpanSupplier');
@@ -460,10 +462,12 @@ async function bukaModalPembelian(){
   renderBarisPembelian();
   modal.style.display = 'flex';
   modal.classList.add('open');
+  if(typeof window._tulisBosView === 'function') window._tulisBosView({ modal: { type: 'pembelian' } });
 }
 function tutupModalPembelian(){
   let modal = document.getElementById('modalPembelianBos');
   if(modal){ modal.style.display = 'none'; modal.classList.remove('open'); }
+  if(typeof window._tulisBosView === 'function') window._tulisBosView({ modal: null });
 }
 async function simpanPembelianBos(btnEl){
   let btn = resolveActionBtn(btnEl, 'btnSimpanPembelian');

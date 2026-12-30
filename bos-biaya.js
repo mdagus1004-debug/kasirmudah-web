@@ -309,10 +309,12 @@ async function bukaModalBiaya(){
   document.getElementById('biayaModalErr').innerText = '';
   modal.style.display = 'flex';
   modal.classList.add('open');
+  if(typeof window._tulisBosView === 'function') window._tulisBosView({ modal: { type: 'biaya' } });
 }
 function tutupModalBiaya(){
   let modal = document.getElementById('modalBiayaBos');
   if(modal){ modal.style.display = 'none'; modal.classList.remove('open'); }
+  if(typeof window._tulisBosView === 'function') window._tulisBosView({ modal: null });
 }
 async function simpanBiayaBos(btnEl){
   let btn = resolveActionBtn(btnEl, 'btnSimpanBiayaTransaksi');

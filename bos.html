@@ -384,7 +384,10 @@
           <div class="card">
             <h2 id="txtLaporan" data-i18n="laporan">Laporan</h2>
             <input id="inputWaBos" placeholder="">
-            <button class="btn-primary no-print" onclick="kirimWaBos()" style="width:100%;margin-top:8px">WhatsApp</button>
+            <div class="row no-print" style="margin-top:8px;gap:8px">
+              <button type="button" class="btn-ghost" id="btnSimpanWaBos" onclick="simpanWaBos(this)" style="flex:1">Simpan Nomor WA</button>
+              <button type="button" class="btn-primary" onclick="kirimWaBos()" style="flex:1">WhatsApp</button>
+            </div>
             <div class="row no-print" style="margin-top:8px"><button class="btn-ghost" onclick="window.print()" id="btnPrint" data-i18n="print">Print</button><button class="btn-ghost" onclick="salinLaporan()" id="btnSalin" data-i18n="salin">Salin</button></div>
             <div class="no-print" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--line-soft)">
               <div class="row" style="gap:8px">
@@ -873,7 +876,13 @@
                 </div>
               </details>
 
-              <button class="btn-primary menu-submit-btn" onclick="tambah('menus')" id="btnTambahMenu" data-i18n="tambah_menu_btn">Tambah Menu</button>
+              <div class="menu-sticky-submit-bar" id="menuStickySubmitBar">
+                <div class="menu-sticky-meta">
+                  <span id="menuDraftBadge" class="menu-draft-badge hidden">Draft belum disimpan</span>
+                  <small class="menu-sticky-note" id="menuStickySaveNote">Perubahan resep &amp; varian baru tersimpan setelah klik Tambah Menu / Simpan Perubahan</small>
+                </div>
+                <button class="btn-primary menu-submit-btn" onclick="tambah('menus')" id="btnTambahMenu" data-i18n="tambah_menu_btn">Tambah Menu</button>
+              </div>
               <button class="btn-lock" onclick="beliTambah('menu')" data-i18n="bos_btn_beli_menu_100">🔒 Tambah Kuota Menu (+100)</button>
             </div>
           </div>
@@ -2434,6 +2443,25 @@
   </div>
 </div>
 
+<div id="modalHargaBahanBos" class="modal modal-sheet no-print" onclick="if(event.target===this)tutupModalHargaBahanBos()">
+  <div class="modal-box" style="max-width:420px;text-align:left">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px">
+      <h2 style="margin:0;font-size:17px" id="hargaBahanTitle">Ubah Harga Beli Bahan</h2>
+      <button type="button" class="btn-ghost bos-btn-34" style="padding:4px 10px" onclick="tutupModalHargaBahanBos()" data-i18n="tutup">Tutup</button>
+    </div>
+    <p class="muted" id="hargaBahanSub" style="margin:0 0 12px;font-size:12.5px">-</p>
+    <div class="menu-field">
+      <label for="inHargaBahanVal" id="lblHargaBahanInput">Harga beli (kosongkan untuk hapus harga)</label>
+      <input id="inHargaBahanVal" type="number" min="0" step="any" inputmode="decimal" placeholder="0" onkeydown="if(event.key==='Enter'){event.preventDefault();simpanHargaBahanModalBos(document.getElementById('btnSimpanHargaBahan'));}">
+    </div>
+    <p id="hargaBahanErr" class="muted text-danger" style="margin:8px 0 0"></p>
+    <div class="row" style="margin-top:14px;gap:8px">
+      <button type="button" class="btn-ghost" onclick="tutupModalHargaBahanBos()" data-i18n="batal">Batal</button>
+      <button type="button" class="btn-primary" id="btnSimpanHargaBahan" onclick="simpanHargaBahanModalBos(this)">Simpan Harga</button>
+    </div>
+  </div>
+</div>
+
 <div id="modalLainnyaBos" class="modal modal-sheet no-print" onclick="if(event.target===this)tutupLainnyaBos()">
   <div class="modal-box" style="max-width:420px;text-align:left">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
@@ -2569,6 +2597,7 @@ function pilihSettingBos(sg, fromAcc){
   if(sg === 'saluran' && typeof window.muatSaluranConfigBos === 'function'){
     window.muatSaluranConfigBos();
   }
+  _tulisBosView({ settingGroup: String(sg || 'profil') });
 }
 function bukaLainnyaBos(){
   var m = document.getElementById('modalLainnyaBos');
@@ -2778,7 +2807,7 @@ function syncHubDashboardBos(){
   }catch(_){}
 }
 
-function tutupTempatKhususBos(){
+function tutupTempatKhususBos(opts){
   var dash = document.getElementById('bosDashboard');
   var bar = document.getElementById('bosSpecialTopbar');
   if(dash){
@@ -2789,7 +2818,7 @@ function tutupTempatKhususBos(){
   if(bar) bar.classList.add('hidden');
   _syncBodySpecialLock();
   syncHubDashboardBos();
-  _tulisBosView({ special: null });
+  if(!(opts && opts.keepSpecial)) _tulisBosView({ special: null });
 }
 
 function isBosLaptopMode(){
@@ -2813,7 +2842,7 @@ function bukaTempatKhususBos(key){
       return;
     }
   }
-  if(typeof tutupTempatKhususStok === 'function') tutupTempatKhususStok();
+  if(typeof tutupTempatKhususStok === 'function') tutupTempatKhususStok({ keepSpecial: true });
   if(key === 'ringkasan_kpi' || key === 'pemilik' || key === 'cabang' || key === 'mode' || key === 'panduan' || key === 'hutang'){
     pilihDashTabBos('ringkasan');
   } else {
@@ -2827,7 +2856,7 @@ function bukaTempatKhususBos(key){
     try{ window.loadCabangBos(); }catch(_){}
   }
   if(isBosLaptopMode()){
-    tutupTempatKhususBos();
+    tutupTempatKhususBos({ keepSpecial: true });
     return;
   }
   dash.classList.add('is-special-open');
@@ -2840,7 +2869,7 @@ function bukaTempatKhususBos(key){
   _tulisBosView({ special: { scope: 'dash', key: String(key || '') } });
 }
 
-function tutupTempatKhususStok(){
+function tutupTempatKhususStok(opts){
   var stok = document.getElementById('bosStok');
   var bar = document.getElementById('bosStokSpecialTopbar');
   var btn = document.getElementById('btnKembaliStokBos');
@@ -2854,7 +2883,7 @@ function tutupTempatKhususStok(){
   _stokSpecialFromDash = false;
   _syncBodySpecialLock();
   syncHubDashboardBos();
-  _tulisBosView({ special: null });
+  if(!(opts && opts.keepSpecial)) _tulisBosView({ special: null });
 }
 
 function kembaliDariTempatKhususStok(){
@@ -2894,7 +2923,7 @@ function bukaTempatKhususStok(key, opts){
     try{ window.muatRuangStok(); }catch(_){}
   }
   if(isBosLaptopMode()){
-    tutupTempatKhususStok();
+    tutupTempatKhususStok({ keepSpecial: true });
     var targetMap = {
       tindakan: 'stokPerluTindakanCard',
       porsi: 'stokPanelPorsi',
@@ -2922,7 +2951,7 @@ function bukaTempatKhususStok(key, opts){
   _tulisBosView({ special: { scope: 'stok', key: String(key || ''), fromDash: _stokSpecialFromDash } });
 }
 
-function tutupTempatKhususRakit(){
+function tutupTempatKhususRakit(opts){
   var rakit = document.getElementById('bosRakit');
   var bar = document.getElementById('bosRakitSpecialTopbar');
   if(rakit){
@@ -2933,7 +2962,7 @@ function tutupTempatKhususRakit(){
   if(bar) bar.classList.add('hidden');
   _syncBodySpecialLock();
   syncHubDashboardBos();
-  _tulisBosView({ special: null });
+  if(!(opts && opts.keepSpecial)) _tulisBosView({ special: null });
 }
 
 function bukaTempatKhususRakit(key){
@@ -2941,11 +2970,11 @@ function bukaTempatKhususRakit(key){
   var bar = document.getElementById('bosRakitSpecialTopbar');
   var title = document.getElementById('bosRakitSpecialTitle');
   if(!rakit) return;
-  if(typeof tutupTempatKhususBos === 'function') tutupTempatKhususBos();
-  if(typeof tutupTempatKhususStok === 'function') tutupTempatKhususStok();
-  if(typeof tutupTempatKhususGrow === 'function') tutupTempatKhususGrow();
-  if(typeof tutupTempatKhususPengaturan === 'function') tutupTempatKhususPengaturan();
-  if(isBosLaptopMode()){ tutupTempatKhususRakit(); return; }
+  if(typeof tutupTempatKhususBos === 'function') tutupTempatKhususBos({ keepSpecial: true });
+  if(typeof tutupTempatKhususStok === 'function') tutupTempatKhususStok({ keepSpecial: true });
+  if(typeof tutupTempatKhususGrow === 'function') tutupTempatKhususGrow({ keepSpecial: true });
+  if(typeof tutupTempatKhususPengaturan === 'function') tutupTempatKhususPengaturan({ keepSpecial: true });
+  if(isBosLaptopMode()){ tutupTempatKhususRakit({ keepSpecial: true }); return; }
   rakit.classList.add('is-rakit-special-open');
   rakit.setAttribute('data-rakit-special-view', key);
   if(title) title.textContent = BOS_RAKIT_SPECIAL_TITLES[key] || 'Kelola Menu';
@@ -2956,7 +2985,7 @@ function bukaTempatKhususRakit(key){
   _tulisBosView({ special: { scope: 'rakit', key: String(key || '') } });
 }
 
-function tutupTempatKhususGrow(){
+function tutupTempatKhususGrow(opts){
   var grow = document.getElementById('bosGrow');
   var bar = document.getElementById('bosGrowSpecialTopbar');
   if(grow){
@@ -2967,7 +2996,7 @@ function tutupTempatKhususGrow(){
   if(bar) bar.classList.add('hidden');
   _syncBodySpecialLock();
   syncHubDashboardBos();
-  _tulisBosView({ special: null });
+  if(!(opts && opts.keepSpecial)) _tulisBosView({ special: null });
 }
 
 function bukaTempatKhususGrow(key){
@@ -2975,11 +3004,11 @@ function bukaTempatKhususGrow(key){
   var bar = document.getElementById('bosGrowSpecialTopbar');
   var title = document.getElementById('bosGrowSpecialTitle');
   if(!grow) return;
-  if(typeof tutupTempatKhususBos === 'function') tutupTempatKhususBos();
-  if(typeof tutupTempatKhususStok === 'function') tutupTempatKhususStok();
-  if(typeof tutupTempatKhususRakit === 'function') tutupTempatKhususRakit();
-  if(typeof tutupTempatKhususPengaturan === 'function') tutupTempatKhususPengaturan();
-  if(isBosLaptopMode()){ tutupTempatKhususGrow(); return; }
+  if(typeof tutupTempatKhususBos === 'function') tutupTempatKhususBos({ keepSpecial: true });
+  if(typeof tutupTempatKhususStok === 'function') tutupTempatKhususStok({ keepSpecial: true });
+  if(typeof tutupTempatKhususRakit === 'function') tutupTempatKhususRakit({ keepSpecial: true });
+  if(typeof tutupTempatKhususPengaturan === 'function') tutupTempatKhususPengaturan({ keepSpecial: true });
+  if(isBosLaptopMode()){ tutupTempatKhususGrow({ keepSpecial: true }); return; }
   grow.classList.add('is-grow-special-open');
   grow.setAttribute('data-grow-special-view', key);
   if(title) title.textContent = BOS_GROW_SPECIAL_TITLES[key] || 'Grow';
@@ -2990,7 +3019,7 @@ function bukaTempatKhususGrow(key){
   _tulisBosView({ special: { scope: 'grow', key: String(key || '') } });
 }
 
-function tutupTempatKhususPengaturan(){
+function tutupTempatKhususPengaturan(opts){
   var set = document.getElementById('bosPengaturan');
   var bar = document.getElementById('bosPengaturanSpecialTopbar');
   if(set){
@@ -3001,7 +3030,7 @@ function tutupTempatKhususPengaturan(){
   if(bar) bar.classList.add('hidden');
   _syncBodySpecialLock();
   syncHubDashboardBos();
-  _tulisBosView({ special: null });
+  if(!(opts && opts.keepSpecial)) _tulisBosView({ special: null });
 }
 
 function bukaTempatKhususPengaturan(sg){
@@ -3009,12 +3038,12 @@ function bukaTempatKhususPengaturan(sg){
   var bar = document.getElementById('bosPengaturanSpecialTopbar');
   var title = document.getElementById('bosPengaturanSpecialTitle');
   if(!set) return;
-  if(typeof tutupTempatKhususBos === 'function') tutupTempatKhususBos();
-  if(typeof tutupTempatKhususStok === 'function') tutupTempatKhususStok();
-  if(typeof tutupTempatKhususRakit === 'function') tutupTempatKhususRakit();
-  if(typeof tutupTempatKhususGrow === 'function') tutupTempatKhususGrow();
+  if(typeof tutupTempatKhususBos === 'function') tutupTempatKhususBos({ keepSpecial: true });
+  if(typeof tutupTempatKhususStok === 'function') tutupTempatKhususStok({ keepSpecial: true });
+  if(typeof tutupTempatKhususRakit === 'function') tutupTempatKhususRakit({ keepSpecial: true });
+  if(typeof tutupTempatKhususGrow === 'function') tutupTempatKhususGrow({ keepSpecial: true });
   pilihSettingBos(sg, false);
-  if(isBosLaptopMode()){ tutupTempatKhususPengaturan(); return; }
+  if(isBosLaptopMode()){ tutupTempatKhususPengaturan({ keepSpecial: true }); return; }
   set.classList.add('is-pengaturan-special-open');
   set.setAttribute('data-pengaturan-special-view', sg);
   if(title) title.textContent = BOS_PENGATURAN_SPECIAL_TITLES[sg] || 'Pengaturan';
@@ -3067,11 +3096,11 @@ function bukaTempatKhususPengaturan(sg){
   });
   window.addEventListener('resize', function(){
     if(isBosLaptopMode()){
-      tutupTempatKhususBos();
-      tutupTempatKhususStok();
-      tutupTempatKhususRakit();
-      tutupTempatKhususGrow();
-      tutupTempatKhususPengaturan();
+      tutupTempatKhususBos({ keepSpecial: true });
+      tutupTempatKhususStok({ keepSpecial: true });
+      tutupTempatKhususRakit({ keepSpecial: true });
+      tutupTempatKhususGrow({ keepSpecial: true });
+      tutupTempatKhususPengaturan({ keepSpecial: true });
     }
   });
   if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', attach);

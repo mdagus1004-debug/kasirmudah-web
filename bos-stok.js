@@ -359,6 +359,7 @@ function pilihTabStokBos(tab){
   }
   if(panP) panP.classList.toggle('hidden', next !== 'porsi');
   if(panB) panB.classList.toggle('hidden', next !== 'bahan');
+  if(typeof window._tulisBosView === 'function') window._tulisBosView({ stokTab: next });
 }
 function getMenuResepUntukBahan(b){
   if(!b) return [];
@@ -961,6 +962,16 @@ async function muatRuangStok(){
     renderMovReportRingkasan(movRingkasan);
     renderRiwayatStokSemua();
     if(typeof muatRiwayatOpnameBos === 'function') muatRiwayatOpnameBos().catch(function(){});
+    if(typeof window.bacaSettingServer === 'function'){
+      window.bacaSettingServer('ambang_selisih_bahan', KODE).then(function(d){
+        let p = d && d.persen !== undefined ? Number(d.persen) : NaN;
+        if(Number.isFinite(p) && p >= 0){
+          try{ if(typeof localStorage !== 'undefined') localStorage.setItem(_keyAmbangSelisihLS(), String(p)); }catch(_){}
+          let inpAmb = document.getElementById('inSelisihAmbangPct');
+          if(inpAmb) inpAmb.value = String(p);
+        }
+      }).catch(function(){});
+    }
     if(typeof muatLaporanSelisihBahanBos === 'function') muatLaporanSelisihBahanBos().catch(function(){});
     if(typeof muatSupplierBos === 'function') muatSupplierBos().catch(function(){});
     if(typeof muatPembelianBos === 'function') muatPembelianBos().catch(function(){});
@@ -1076,6 +1087,7 @@ function bukaSheetTambahStok(menuId){
   let lain = document.getElementById('inTambahSebabLain'); if(lain){ lain.value = ''; lain.classList.add('hidden'); }
   let errEl = document.getElementById('stokSheetErr'); if(errEl) errEl.textContent = '';
   let modal = document.getElementById('modalStokBos'); if(modal) modal.classList.add('open');
+  if(typeof window._tulisBosView === 'function') window._tulisBosView({ modal: { type: 'stokSheet', target: 'menu', mode: 'tambah', id: m.id } });
 }
 function bukaSheetAturStok(menuId){
   let m = stokRuangRows.find(x => x.id === menuId) || db.menus.find(x => x.id === menuId);
@@ -1101,6 +1113,7 @@ function bukaSheetAturStok(menuId){
   let lain = document.getElementById('inAturSebabLain'); if(lain){ lain.value = ''; lain.classList.add('hidden'); }
   let errEl = document.getElementById('stokSheetErr'); if(errEl) errEl.textContent = '';
   let modal = document.getElementById('modalStokBos'); if(modal) modal.classList.add('open');
+  if(typeof window._tulisBosView === 'function') window._tulisBosView({ modal: { type: 'stokSheet', target: 'menu', mode: 'atur', id: m.id } });
 }
 function bukaSheetTambahBahan(bahanId){
   let b = stokBahanRows.find(x => x.id === bahanId);
@@ -1137,6 +1150,7 @@ function bukaSheetTambahBahan(bahanId){
   let lain = document.getElementById('inTambahSebabLain'); if(lain){ lain.value = ''; lain.classList.add('hidden'); }
   let errEl = document.getElementById('stokSheetErr'); if(errEl) errEl.textContent = '';
   let modal = document.getElementById('modalStokBos'); if(modal) modal.classList.add('open');
+  if(typeof window._tulisBosView === 'function') window._tulisBosView({ modal: { type: 'stokSheet', target: 'bahan', mode: 'tambah', id: b.id } });
 }
 function bukaSheetAturBahan(bahanId){
   let b = stokBahanRows.find(x => x.id === bahanId);
@@ -1162,6 +1176,7 @@ function bukaSheetAturBahan(bahanId){
   let lain = document.getElementById('inAturSebabLain'); if(lain){ lain.value = ''; lain.classList.add('hidden'); }
   let errEl = document.getElementById('stokSheetErr'); if(errEl) errEl.textContent = '';
   let modal = document.getElementById('modalStokBos'); if(modal) modal.classList.add('open');
+  if(typeof window._tulisBosView === 'function') window._tulisBosView({ modal: { type: 'stokSheet', target: 'bahan', mode: 'atur', id: b.id } });
 }
 let kurangBahanSheetId = '';
 function bukaSheetKurangBahan(bahanId){
@@ -1186,11 +1201,13 @@ function bukaSheetKurangBahan(bahanId){
   if(errEl) errEl.textContent = '';
   let modal = document.getElementById('modalKurangBahanBos');
   if(modal) modal.classList.add('open');
+  if(typeof window._tulisBosView === 'function') window._tulisBosView({ modal: { type: 'stokSheet', target: 'bahan', mode: 'kurang', id: b.id } });
 }
 function tutupSheetKurangBahan(){
   let modal = document.getElementById('modalKurangBahanBos');
   if(modal) modal.classList.remove('open');
   kurangBahanSheetId = '';
+  if(typeof window._tulisBosView === 'function') window._tulisBosView({ modal: null });
 }
 async function simpanKurangBahan(btnEl){
   let btn = resolveActionBtn(btnEl, 'btnSimpanKurangBahan');
@@ -1237,6 +1254,7 @@ function tutupSheetStok(){
   let modal = document.getElementById('modalStokBos');
   if(modal) modal.classList.remove('open');
   stokSheetState = { target: 'menu', mode: '', id: '', menuId: '' };
+  if(typeof window._tulisBosView === 'function') window._tulisBosView({ modal: null });
 }
 async function simpanSheetStok(btnEl){
   let btn = resolveActionBtn(btnEl, 'btnSimpanStokSheet');
@@ -1402,31 +1420,62 @@ function updateLabelHargaBahanBaru(){
     hInp.placeholder = sat ? ('0 / ' + labelSatuanLayar(sat)) : ('0 / ' + TT('satuan_umum', 'satuan'));
   }
 }
-async function ubahHargaBahanBos(bahanId, btnEl){
+let _hargaBahanModalState = { bahanId: '', nama: '', satLbl: '' };
+function ubahHargaBahanBos(bahanId){
   let b = stokBahanRows.find(x => x.id === bahanId);
   if(!b) return;
   let sat = String(b.satuan || '').trim();
   let satLbl = sat ? labelSatuanLayar(sat) : TT('satuan_umum', 'satuan');
-  let cur = (b.harga_beli !== null && b.harga_beli !== undefined && b.harga_beli !== '') ? formatAngkaStok(b.harga_beli) : '';
-  let raw = prompt(TT('bos_prompt_harga_beli_a','Harga beli ') + b.nama + TT('bos_prompt_harga_beli_b',' per ') + satLbl + TT('bos_prompt_harga_beli_c',' (kosongkan untuk hapus harga):'), cur);
-  if(raw === null) return;
-  let trimmed = String(raw).trim();
+  let cur = (b.harga_beli !== null && b.harga_beli !== undefined && b.harga_beli !== '') ? String(b.harga_beli) : '';
+  _hargaBahanModalState = { bahanId: bahanId, nama: b.nama, satLbl: satLbl };
+  let modal = document.getElementById('modalHargaBahanBos');
+  if(!modal) return;
+  let sub = document.getElementById('hargaBahanSub');
+  if(sub) sub.textContent = b.nama + ' • per ' + satLbl;
+  let inp = document.getElementById('inHargaBahanVal');
+  if(inp){
+    inp.value = cur;
+    inp.placeholder = '0 / ' + satLbl;
+  }
+  let errEl = document.getElementById('hargaBahanErr');
+  if(errEl) errEl.textContent = '';
+  modal.classList.add('open');
+  if(typeof window._tulisBosView === 'function') window._tulisBosView({ modal: { type: 'hargaBahan', bahanId: bahanId } });
+  if(inp && typeof inp.focus === 'function'){ setTimeout(function(){ try{ inp.focus(); }catch(_){} }, 40); }
+}
+function tutupModalHargaBahanBos(){
+  let modal = document.getElementById('modalHargaBahanBos');
+  if(modal) modal.classList.remove('open');
+  _hargaBahanModalState = { bahanId: '', nama: '', satLbl: '' };
+  if(typeof window._tulisBosView === 'function') window._tulisBosView({ modal: null });
+}
+async function simpanHargaBahanModalBos(btnEl){
+  let st = _hargaBahanModalState || {};
+  if(!st.bahanId) return;
+  let errEl = document.getElementById('hargaBahanErr');
+  if(errEl) errEl.textContent = '';
+  let inp = document.getElementById('inHargaBahanVal');
+  let trimmed = String((inp ? inp.value : '') || '').trim();
   let hargaVal = null;
   if(trimmed !== ''){
     let n = parseHargaInputBos(trimmed);
     if(!Number.isFinite(n) || n < 0){
-      tampilFeedbackBos('error', TT('bahan_harga_tidak_valid', 'Harga beli tidak valid.'));
+      let msgInv = TT('bahan_harga_tidak_valid', 'Harga beli tidak valid.');
+      if(errEl) errEl.textContent = msgInv;
+      tampilFeedbackBos('error', msgInv);
       return;
     }
     hargaVal = n;
   }
   setBtnBusy(btnEl, true, '...');
   try{
-    await apiPost('/api/bahan/harga', { kode_warung: KODE, bahan_id: bahanId, harga_beli: hargaVal });
+    await apiPost('/api/bahan/harga', { kode_warung: KODE, bahan_id: st.bahanId, harga_beli: hargaVal });
+    tutupModalHargaBahanBos();
     await muatRuangStok();
     await loadAll(() => { renderRakit(); hitungOmset(); }, 'menus');
-    tampilFeedbackBos('success', TT('harga_bahan_diperbarui', 'Harga {nama} per {s} diperbarui.').replace('{nama}', b.nama).replace('{s}', satLbl));
+    tampilFeedbackBos('success', TT('harga_bahan_diperbarui', 'Harga {nama} per {s} diperbarui.').replace('{nama}', st.nama).replace('{s}', st.satLbl));
   }catch(e){
+    if(errEl) errEl.textContent = (e && e.data && e.data.error) || (e && e.message) || TT('gagal_ubah_harga_bahan', 'Gagal ubah harga bahan');
     tanganiErrorBos(e, TT('gagal_ubah_harga_bahan', 'Gagal ubah harga bahan'), btnEl);
   }finally{
     setBtnBusy(btnEl, false);
@@ -1449,10 +1498,12 @@ function bukaSheetBahanBaru(){
   let errEl = document.getElementById('bahanBaruErr'); if(errEl) errEl.textContent = '';
   updateLabelHargaBahanBaru();
   let modal = document.getElementById('modalBahanBaruBos'); if(modal) modal.classList.add('open');
+  if(typeof window._tulisBosView === 'function') window._tulisBosView({ modal: { type: 'bahanBaru' } });
 }
 function tutupSheetBahanBaru(){
   let modal = document.getElementById('modalBahanBaruBos');
   if(modal) modal.classList.remove('open');
+  if(typeof window._tulisBosView === 'function') window._tulisBosView({ modal: null });
 }
 async function simpanBahanBaru(btnEl){
   let btn = resolveActionBtn(btnEl, 'btnSimpanBahanBaru');
@@ -1818,6 +1869,7 @@ async function bukaSheetRincianMenu(menuId){
   if(prevEl){ prevEl.textContent = '-'; prevEl.classList.remove('is-habis', 'is-menipis', 'is-aman'); }
   let modal = document.getElementById('modalRincianBos');
   if(modal) modal.classList.add('open');
+  if(typeof window._tulisBosView === 'function') window._tulisBosView({ modal: { type: 'rincian', menuId: m.id } });
   try{
     let reqs = [apiPost('/api/rincian/list', { kode_warung: KODE, menu_id: m.id })];
     if(!stokBahanRows.length){
@@ -1846,6 +1898,7 @@ function tutupSheetRincianMenu(){
   let modal = document.getElementById('modalRincianBos');
   if(modal) modal.classList.remove('open');
   rincianSheetState = { menuId: '', namaMenu: '', rows: [] };
+  if(typeof window._tulisBosView === 'function') window._tulisBosView({ modal: null });
 }
 function tambahBarisRincian(){
   let errEl = document.getElementById('rincianSheetErr');
@@ -2596,6 +2649,7 @@ async function bukaModalOpnameBos(){
   let mEl = document.getElementById('opnameListMenu'); if(mEl) mEl.innerHTML = '<p class="muted">' + esc(TT('loading', 'Memuat...')) + '</p>';
   _opnameInput = {};
   modal.classList.add('open');
+  if(typeof window._tulisBosView === 'function') window._tulisBosView({ modal: { type: 'opname' } });
   try{
     let res = await apiPost('/api/opname/list-kandidat', { kode_warung: KODE });
     _opnameKandidat = {
@@ -2615,6 +2669,7 @@ async function bukaModalOpnameBos(){
 function tutupModalOpnameBos(){
   let modal = document.getElementById('modalOpnameBos');
   if(modal) modal.classList.remove('open');
+  if(typeof window._tulisBosView === 'function') window._tulisBosView({ modal: null });
 }
 function onInputOpnameFisik(tipe, id, val){
   let key = tipe + ':' + id;
@@ -2863,6 +2918,8 @@ if(typeof window !== 'undefined'){
   window.muatLaporanSelisihBahanBos = muatLaporanSelisihBahanBos;
   window.ubahAmbangSelisihBahanBos = ubahAmbangSelisihBahanBos;
   window.renderLaporanSelisihBahanBos = renderLaporanSelisihBahanBos;
+  window.tutupModalHargaBahanBos = tutupModalHargaBahanBos;
+  window.simpanHargaBahanModalBos = simpanHargaBahanModalBos;
 }
 
 // PAKET-H: LAPORAN SELISIH BAHAN TEORI VS NYATA (HANYA BACA)
@@ -2886,7 +2943,7 @@ function _getAmbangSelisihBahanBos(){
   }
   return 5;
 }
-function ubahAmbangSelisihBahanBos(val){
+async function ubahAmbangSelisihBahanBos(val){
   let n = Number(val);
   if(!Number.isFinite(n) || n < 0) n = 5;
   try{
@@ -2894,6 +2951,14 @@ function ubahAmbangSelisihBahanBos(val){
   }catch(_){}
   let inp = document.getElementById('inSelisihAmbangPct');
   if(inp) inp.value = String(n);
+  if(typeof window.simpanSettingServer === 'function'){
+    try{
+      await window.simpanSettingServer('ambang_selisih_bahan', { persen: n }, KODE);
+    }catch(_){}
+  }
+  if(typeof tampilFeedbackBos === 'function'){
+    tampilFeedbackBos('success', TT('tersimpan', 'Tersimpan'));
+  }
   muatLaporanSelisihBahanBos();
 }
 function _ketTidakLengkapSelisih(kode){

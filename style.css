@@ -4041,3 +4041,49 @@ body.km-focus-open{overflow:hidden}
 @media (min-width: 1360px) {
   .kds-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
 }
+
+/* Sticky submit bar form Menu Bos + badge draft belum disimpan */
+.menu-sticky-submit-bar{
+  position:sticky;
+  bottom:0;
+  z-index:12;
+  background:var(--surface);
+  border-top:1px solid var(--line-soft);
+  padding:10px 0 8px;
+  margin-top:10px;
+  display:flex;
+  flex-direction:column;
+  gap:6px;
+}
+.menu-sticky-meta{
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:6px;
+}
+.menu-sticky-note{
+  font-size:11.5px;
+  line-height:1.35;
+  color:var(--warn, #b45309);
+  font-weight:600;
+}
+.menu-draft-badge{
+  display:inline-flex;
+  align-items:center;
+  padding:2px 8px;
+  border-radius:999px;
+  font-size:11px;
+  font-weight:700;
+  background:#fef3c7;
+  color:#92400e;
+  border:1px solid #fcd34d;
+  white-space:nowrap;
+}
+.menu-draft-badge.hidden{display:none!important}
+@media (max-width: 719px) {
+  .menu-sticky-submit-bar{
+    bottom:calc(62px + env(safe-area-inset-bottom, 0px));
+    padding:8px 0;
+  }
+}
+

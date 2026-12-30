@@ -862,6 +862,7 @@ async function bukaModalKurangBahanDapur(){
   if(aSel) aSel.value = 'rusak';
   if(sel) sel.innerHTML = '<option value="">' + esc(TT('loading','Memuat...')) + '</option>';
   if(modal) modal.classList.add('open');
+  _tulisDapurView({ modal: 'kurangBahan' });
   try{
     let r = await apiPost('/api/bahan/list', { kode_warung: KODE });
     _bahanDapurList = Array.isArray(r && r.rows) ? r.rows : [];
@@ -880,6 +881,7 @@ async function bukaModalKurangBahanDapur(){
 function tutupModalKurangBahanDapur(){
   let modal = document.getElementById('modalKurangBahanDapur');
   if(modal) modal.classList.remove('open');
+  _tulisDapurView({ modal: '' });
 }
 async function simpanKurangBahanDapur(btnEl){
   let errEl = document.getElementById('kurangBahanDapurErr');
@@ -998,7 +1000,22 @@ else {
       await loadAll(renderDapur);
       if(_dv.sheet === 'menu' && typeof window.bukaMenuDapurSheet === 'function') window.bukaMenuDapurSheet();
       else if(_dv.sheet === 'bahasa' && typeof window.bukaBahasaDapurSheet === 'function') window.bukaBahasaDapurSheet();
+      if(_dv.modal === 'kurangBahan') await bukaModalKurangBahanDapur().catch(() => {});
       _dapurRestoringView = false;
+      if(typeof window !== 'undefined' && typeof window.addEventListener === 'function' && !window._dapurScrollListenerAttached){
+        window._dapurScrollListenerAttached = true;
+        let _dapurScrollTimer = null;
+        window.addEventListener('scroll', function(){
+          if(_dapurRestoringView) return;
+          if(_dapurScrollTimer) clearTimeout(_dapurScrollTimer);
+          _dapurScrollTimer = setTimeout(function(){
+            _tulisDapurView({ scrollY: Math.max(0, Math.round(window.scrollY || 0)) });
+          }, 150);
+        }, { passive: true });
+      }
+      if(_dv.scrollY && Number(_dv.scrollY) > 0 && typeof window.scrollTo === 'function'){
+        setTimeout(function(){ try{ window.scrollTo(0, Number(_dv.scrollY)); }catch(_){} }, 80);
+      }
       startPush(renderDapur);
       setTimeout(syncOfflineDapur, 2000);
     }else{

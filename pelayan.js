@@ -1031,10 +1031,12 @@ function bukaVarianPelayan(m, vars){
   }
   let mod = document.getElementById('modalVarianPelayan');
   if(mod) mod.classList.add('open');
+  _tulisPelayanView({ modal: { type: 'varian', menuId: m.id } });
 }
 function tutupVarianPelayan(){
   let mod = document.getElementById('modalVarianPelayan');
   if(mod) mod.classList.remove('open');
+  _tulisPelayanView({ modal: null });
 }
 function tambahVarianPelayan(id, vi){
   let m = db.menus.find(x => x.id === id); if(!m) return;
@@ -1199,6 +1201,7 @@ function pilihTabSidebarPelayan(tab){
   document.querySelectorAll('[data-ps-panel]').forEach(el => {
     el.classList.toggle('pelayan-d-hidden', el.getAttribute('data-ps-panel') !== aktif);
   });
+  _tulisPelayanView({ sideTab: aktif });
 }
 function getQtyMenuPelayanDiKeranjang(menuId, menuNama){
   return keranjang.reduce((sum, x) => {
@@ -1416,10 +1419,12 @@ function bukaPindahMejaPelayan(mejaAsal){
   }
   let m = document.getElementById('modalPindahPelayan');
   if(m){ m.style.display = 'flex'; m.classList.add('open'); }
+  _tulisPelayanView({ modal: { type: 'pindah', meja: _mejaPindahAsalPelayan } });
 }
 function tutupPindahMejaPelayan(){
   let m = document.getElementById('modalPindahPelayan');
   if(m){ m.style.display = 'none'; m.classList.remove('open'); }
+  _tulisPelayanView({ modal: null });
 }
 async function konfirmasiPindahMejaPelayan(){
   let tujuan = String((document.getElementById('pindahTujuanPelayan') || {}).value || '').trim();
@@ -1470,10 +1475,12 @@ function bukaGabungMejaPelayan(){
   if(btn) btn.disabled = mejaTersedia.length < 2;
   let m = document.getElementById('modalGabungPelayan');
   if(m){ m.style.display = 'flex'; m.classList.add('open'); }
+  _tulisPelayanView({ modal: { type: 'gabung' } });
 }
 function tutupGabungMejaPelayan(){
   let m = document.getElementById('modalGabungPelayan');
   if(m){ m.style.display = 'none'; m.classList.remove('open'); }
+  _tulisPelayanView({ modal: null });
 }
 async function konfirmasiGabungMejaPelayan(){
   let errEl = document.getElementById('gabungErrorMsgPelayan');
@@ -1545,10 +1552,12 @@ function bukaSplitBillPelayan(meja){
   hitungSplitPreviewPelayan();
   let m = document.getElementById('modalSplitPelayan');
   if(m){ m.style.display = 'flex'; m.classList.add('open'); }
+  _tulisPelayanView({ modal: { type: 'split', meja: _splitMejaPelayan } });
 }
 function tutupSplitBillPelayan(){
   let m = document.getElementById('modalSplitPelayan');
   if(m){ m.style.display = 'none'; m.classList.remove('open'); }
+  _tulisPelayanView({ modal: null });
 }
 function ambilPilihanSplitPelayan(){
   let list = orderAktifMejaPelayan(_splitMejaPelayan);
@@ -1967,6 +1976,22 @@ else {
       else if(_pv.sheet === 'meja' && typeof window.bukaSheetSetupPelayan === 'function') window.bukaSheetSetupPelayan('meja');
       else if(_pv.sheet === 'cart' && typeof window.bukaSheetKeranjangPelayan === 'function') window.bukaSheetKeranjangPelayan();
       else if(_pv.sheet === 'lang' && typeof window.bukaBahasaPelayanSheet === 'function') window.bukaBahasaPelayanSheet();
+      if(_pv.sideTab) pilihTabSidebarPelayan(String(_pv.sideTab));
+      if(_pv.modal && _pv.modal.type){
+        try{
+          if(_pv.modal.type === 'varian' && _pv.modal.menuId){
+            let vm = db.menus.find(x => x.id === _pv.modal.menuId);
+            let vv = vm ? getVarianForMenuPelayan(vm.id) : [];
+            if(vm && vv.length) bukaVarianPelayan(vm, vv);
+          } else if(_pv.modal.type === 'pindah' && _pv.modal.meja){
+            bukaPindahMejaPelayan(_pv.modal.meja);
+          } else if(_pv.modal.type === 'gabung'){
+            bukaGabungMejaPelayan();
+          } else if(_pv.modal.type === 'split' && _pv.modal.meja){
+            bukaSplitBillPelayan(_pv.modal.meja);
+          }
+        }catch(_){}
+      }
       _pelayanRestoringView = false;
       startPush(renderPelayan);
       setTimeout(syncOfflinePelayan, 2000);

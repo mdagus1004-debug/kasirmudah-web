@@ -1300,10 +1300,12 @@ function bukaModalPanggilPelayan(){
   if(msg){ msg.textContent = ''; msg.className = 'muted'; }
   let m = document.getElementById('modalPanggilPelayan');
   if(m && m.classList) m.classList.add('open');
+  _tulisMenuView({ modal: 'panggilPelayan', detailIdx: -1 });
 }
 function tutupModalPanggilPelayan(){
   let m = document.getElementById('modalPanggilPelayan');
   if(m && m.classList) m.classList.remove('open');
+  _tulisMenuView({ modal: '', detailIdx: -1 });
 }
 async function kirimPanggilPelayanMenu(){
   if(!_tampilkanPelayan || _menuQrMode === 'self_service') return;
@@ -1604,7 +1606,7 @@ async function setLang(l){
   renderMenu(); renderPesanan();
 }
 function toggleSembunyi(){ sembunyiHabis=!sembunyiHabis; document.getElementById('btnSembunyi').innerText=sembunyiHabis ? TT('sembunyi_habis_on','Sembunyikan Habis: ON') : TT('sembunyi_habis_off','Sembunyikan Habis: OFF'); _tulisMenuView({ sembunyiHabis: !!sembunyiHabis }); renderMenu(); }
-function toggleBayar(){ let el=document.getElementById('bayarBox'); el.style.display=el.style.display==='block'?'none':'block'; }
+function toggleBayar(){ let el=document.getElementById('bayarBox'); let next=el.style.display==='block'?'none':'block'; el.style.display=next; _tulisMenuView({ bayarOpen: next==='block' }); }
 let _menuToastTimer = null;
 function tampilToastMenu(tipe, pesan){
   try{
@@ -1654,6 +1656,7 @@ function sinkronTargetGantiMeja(){
 function tutupModalGantiMeja(){
   let m = document.getElementById('modalGantiMeja');
   if(m && m.classList) m.classList.remove('open');
+  _tulisMenuView({ modal: '', detailIdx: -1 });
 }
 function gantiMeja(){
   if(LOCK) return;
@@ -1677,6 +1680,7 @@ function gantiMeja(){
   }
   sinkronTargetGantiMeja();
   if(m.classList) m.classList.add('open');
+  _tulisMenuView({ modal: 'gantiMeja', detailIdx: -1 });
 }
 function pindahKeranjangKeMeja(targetOverride){
   let target = String(targetOverride || getTargetGantiMeja() || '').trim();
@@ -2333,7 +2337,10 @@ function renderPesanan(){
 }
 function togglePesananBox(){
   let box = document.getElementById('pesananBox');
-  if(box) box.classList.toggle('is-open');
+  if(box){
+    box.classList.toggle('is-open');
+    _tulisMenuView({ pesananOpen: box.classList.contains('is-open') });
+  }
 }
 function bukaPanelFooterMenu(which){
   let bayar = document.getElementById('storeFooterBayarBlock');
@@ -2768,11 +2775,21 @@ window.kmSaatBahasaSiap(async function(){
   if(_muEl && _mv.urut) _muEl.value = String(_mv.urut);
   renderKategori();
   renderMenu(); renderPesanan();
+  if(_mv.pesananOpen){
+    let _pBox = document.getElementById('pesananBox');
+    if(_pBox && _pBox.classList) _pBox.classList.add('is-open');
+  }
+  if(_mv.bayarOpen){
+    let _bBox = document.getElementById('bayarBox');
+    if(_bBox) _bBox.style.display = 'block';
+  }
   if(_mv.modal === 'cart') bukaQrCart();
   else if(_mv.modal === 'detail' && Number(_mv.detailIdx) >= 0 && menus[Number(_mv.detailIdx)]) bukaDetail(Number(_mv.detailIdx));
   else if(_mv.modal === 'bayar') bukaModalCaraA();
   else if(_mv.modal === 'footer_bayar') bukaPanelFooterMenu('bayar');
   else if(_mv.modal === 'footer_info') bukaPanelFooterMenu('info');
+  else if(_mv.modal === 'gantiMeja' && typeof gantiMeja === 'function') gantiMeja();
+  else if(_mv.modal === 'panggilPelayan' && typeof bukaModalPanggilPelayan === 'function') bukaModalPanggilPelayan();
   _menuViewRestoring = false;
   startPush();
   muatUpdateJsSaatSantai();
