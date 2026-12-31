@@ -731,12 +731,20 @@
             <button type="button" class="btn-ghost menu-mode-cancel-btn" id="btnBatalEditMenu" onclick="batalEditMenu()" data-i18n="batal_edit_btn">Batal</button>
           </div>
 
-          <div class="menu-form-layout">
-            <div class="menu-preview-col">
-              <div class="menu-preview-label" data-i18n="menu_pratinjau_lbl">Pratinjau katalog</div>
-              <div id="menuPreviewCard" class="menu-preview-card-wrap"></div>
-            </div>
+          <div class="menu-form-topbar">
+            <span class="menu-form-topbar-title" id="menuFormTopbarTitle" data-i18n="tambah_menu_btn">Tambah Menu</span>
+            <button type="button" class="btn-ghost menu-preview-toggle-btn" id="btnTogglePratinjauMenu" onclick="togglePratinjauMenuBos()">Lihat Pratinjau</button>
+          </div>
 
+          <div id="menuPreviewPanel" class="menu-preview-panel hidden">
+            <div class="menu-preview-panel-head">
+              <div class="menu-preview-label" data-i18n="menu_pratinjau_lbl">Pratinjau katalog</div>
+              <button type="button" class="btn-ghost menu-preview-toggle-btn" id="btnSembunyiPratinjauMenu" onclick="togglePratinjauMenuBos(false)">Sembunyikan Pratinjau</button>
+            </div>
+            <div id="menuPreviewCard" class="menu-preview-card-wrap"></div>
+          </div>
+
+          <div class="menu-form-layout">
             <div class="menu-form-col">
               <div class="menu-field">
                 <label for="inMenuNama"><span data-i18n="nama_menu">Nama Menu</span> <span class="menu-req">*</span></label>

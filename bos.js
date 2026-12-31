@@ -2110,6 +2110,8 @@ window[pair[0]] = _makeSaluranLazyStub(pair[0], pair[1]);
 ['betulkanMinusDariSemak', 'semakPagiErr'],
 ['lewatiSemakPagi', 'semakPagiErr'],
 ['selesaiSemakPagi', 'semakPagiErr'],
+['bukaModalOpnameBos', 'stokOpnameHistoryCard'],
+['ubahHargaBahanBos', 'listBahanStok'],
 ].forEach(function(pair){
 if(typeof window[pair[0]] !== 'function'){
 window[pair[0]] = _makeStokLazyStub(pair[0], pair[1]);
@@ -5728,6 +5730,32 @@ async function simpanBahanDanRincianBaru(menuId, planRows){
   }
 }
 
+var _menuPreviewOpen = false;
+function syncPratinjauMenuUI(){
+  if(typeof document === 'undefined' || !document.getElementById) return;
+  let panel = document.getElementById('menuPreviewPanel');
+  let btnToggle = document.getElementById('btnTogglePratinjauMenu');
+  if(panel) panel.classList.toggle('hidden', !_menuPreviewOpen);
+  if(btnToggle){
+    btnToggle.textContent = _menuPreviewOpen
+      ? TT('sembunyikan_pratinjau_btn', 'Sembunyikan Pratinjau')
+      : TT('lihat_pratinjau_btn', 'Lihat Pratinjau');
+    btnToggle.setAttribute('aria-expanded', _menuPreviewOpen ? 'true' : 'false');
+  }
+  if(_menuPreviewOpen) updateMenuFormPreview();
+}
+function togglePratinjauMenuBos(forceState){
+  _menuPreviewOpen = (typeof forceState === 'boolean') ? forceState : !_menuPreviewOpen;
+  syncPratinjauMenuUI();
+  if(typeof window !== 'undefined' && typeof window._tulisBosView === 'function'){
+    window._tulisBosView({ menuPreviewOpen: !!_menuPreviewOpen });
+  }
+}
+if(typeof window !== 'undefined'){
+  window.togglePratinjauMenuBos = togglePratinjauMenuBos;
+  window.syncPratinjauMenuUI = syncPratinjauMenuUI;
+}
+
 function updateMenuFormPreview(){
   let cardWrap = document.getElementById('menuPreviewCard');
   let marginEl = document.getElementById('menuMarginLive');
@@ -6031,6 +6059,12 @@ function syncMenuFormModeUI(){
     submitBtn.textContent = isEdit
       ? TT('simpan_perubahan_btn', 'Simpan Perubahan')
       : TT('tambah_menu_btn', 'Tambah Menu');
+  }
+  let topbarTitle = document.getElementById('menuFormTopbarTitle');
+  if(topbarTitle){
+    topbarTitle.textContent = isEdit
+      ? TT('edit_menu_btn', 'Edit Menu')
+      : (isDup ? TT('duplikat_menu_btn', 'Duplikat Menu') : TT('tambah_menu_btn', 'Tambah Menu'));
   }
   if(hintEl){
     let caraEl = document.querySelector('input[name="inMenuCaraStok"]:checked');
@@ -7163,6 +7197,8 @@ if(_savedBosView.special && _savedBosView.special.scope && _savedBosView.special
   else if(sp.scope === 'grow' && typeof window.bukaTempatKhususGrow === 'function') window.bukaTempatKhususGrow(sp.key);
   else if(sp.scope === 'pengaturan' && typeof window.bukaTempatKhususPengaturan === 'function') window.bukaTempatKhususPengaturan(sp.key);
 }
+_menuPreviewOpen = Boolean(_savedBosView.menuPreviewOpen);
+syncPratinjauMenuUI();
 if(_savedBosView.tanggalDipilih){
   tanggalDipilih = String(_savedBosView.tanggalDipilih);
   tanggalDari = ''; tanggalSampai = '';
@@ -7239,6 +7275,15 @@ if(kataCari){
 if(_savedBosView.modal && _savedBosView.modal.type){
   var _rm = _savedBosView.modal;
   try{
+    if(_rm.type === 'opname' || _rm.type === 'bahanBaru' || _rm.type === 'rincian' || _rm.type === 'stokSheet' || _rm.type === 'hargaBahan'){
+      if(typeof window.ensureBosStokLoaded === 'function') await window.ensureBosStokLoaded().catch(function(){});
+    } else if(_rm.type === 'supplier' || _rm.type === 'pembelian'){
+      if(typeof window.ensureBosSupplierLoaded === 'function') await window.ensureBosSupplierLoaded().catch(function(){});
+    } else if(_rm.type === 'akun'){
+      if(typeof window.ensureBosAkunUangLoaded === 'function') await window.ensureBosAkunUangLoaded().catch(function(){});
+    } else if(_rm.type === 'biaya'){
+      if(typeof window.ensureBosBiayaLoaded === 'function') await window.ensureBosBiayaLoaded().catch(function(){});
+    }
     if(_rm.type === 'opname' && typeof window.bukaModalOpnameBos === 'function'){
       if(typeof window.muatRuangStok === 'function') await window.muatRuangStok().catch(function(){});
       await window.bukaModalOpnameBos();

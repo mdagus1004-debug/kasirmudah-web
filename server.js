@@ -165,9 +165,9 @@ function createR2Bucket() {
   };
 }
 
-async function seedDemoShopIfEmpty(db, hashPin) {
+async function seedDemoShopIfEmpty(db, hashPin, negaraRaw = '') {
   const { seedDemoShopIfEmpty: seedDemo } = await import(pathToFileURL(path.join(ROOT, 'worker', 'toko.mjs')).href);
-  return seedDemo(db, hashPin);
+  return seedDemo(db, hashPin, negaraRaw);
 }
 
 function isSensitivePath(reqPath) {
@@ -327,6 +327,11 @@ async function startServer() {
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
       res.status(500).json({ ok: false, error: friendlyMsg });
     }
+  });
+
+  app.get('/customer-display', (req, res) => {
+    res.setHeader('Cache-Control', 'public, max-age=300, must-revalidate');
+    res.sendFile(path.join(ROOT, 'customer-display.html'));
   });
 
   app.use(express.static(ROOT, {
