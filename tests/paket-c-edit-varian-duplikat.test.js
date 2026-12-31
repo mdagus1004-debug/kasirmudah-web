@@ -458,7 +458,7 @@ async function runTest(name, fn) {
     assert.strictEqual(getEl('btnTambahMenu').textContent, 'Tambah Menu');
   });
 
-  await runTest('5. Pemeriksaan statis: tidak ada prompt di editMenu, semua lookup varian pakai .id, sw.js kasirmudah-v72', async () => {
+  await runTest('5. Pemeriksaan statis: tidak ada prompt di editMenu, semua lookup varian pakai .id, sw.js kasirmudah-v73', async () => {
     const bosJs = fs.readFileSync(path.join(ROOT, 'bos.js'), 'utf8');
     const kasirJs = fs.readFileSync(path.join(ROOT, 'kasir.js'), 'utf8');
     const pelayanJs = fs.readFileSync(path.join(ROOT, 'pelayan.js'), 'utf8');
@@ -476,7 +476,7 @@ async function runTest(name, fn) {
     assert.strictEqual(/getVarianForMenu\(\s*[a-zA-Z_$][\w$]*\.n\b/.test(menuHtml), false, 'menu.html tidak boleh lookup varian dengan .n');
 
     assert.ok(bosJs.includes('duplikatMenu('), 'bos.js harus merender tombol Duplikat');
-    assert.ok(swJs.includes("const CACHE = 'kasirmudah-v72';"), 'sw.js wajib kasirmudah-v72');
+    assert.ok(swJs.includes("const CACHE = 'kasirmudah-v73';"), 'sw.js wajib kasirmudah-v73');
   });
 
   await runTest('6. Pratinjau Pilihan B: default tersembunyi, klik Lihat Pratinjau tampil full lebar rata kiri, simpan km_bos_view_', async () => {
@@ -538,6 +538,21 @@ async function runTest(name, fn) {
     assert.strictEqual(panel.classList.contains('hidden'), true, 'Setelah klik Sembunyikan Pratinjau panel harus tersembunyi lagi');
     assert.strictEqual(btnToggle.textContent, 'Lihat Pratinjau');
     assert.strictEqual(savedViews.at(-1).menuPreviewOpen, false);
+
+    // Pastikan hanya 1 tombol #btnTambahMenu, tidak sticky/fixed, di paling bawah form + tombol Batal kecil di bawahnya
+    assert.strictEqual((bosHtml.match(/id="btnTambahMenu"/g) || []).length, 1, 'Harus ada tepat 1 tombol #btnTambahMenu');
+    assert.ok(bosHtml.includes('id="btnBatalFormMenu"'), 'Tombol Batal kecil di bawah tombol simpan harus ada');
+    const idxVarian = bosHtml.indexOf('id="menuFormLanjutan"');
+    const idxNote = bosHtml.indexOf('id="menuStickySaveNote"');
+    const idxDraft = bosHtml.indexOf('id="menuDraftBadge"');
+    const idxSubmit = bosHtml.indexOf('id="btnTambahMenu"');
+    const idxBatal = bosHtml.indexOf('id="btnBatalFormMenu"');
+    assert.ok(idxVarian > 0 && idxDraft > idxVarian && idxNote > idxVarian && idxSubmit > idxNote && idxBatal > idxSubmit, 'Urutan wajib: Varian -> Draft/Peringatan -> Tambah Menu -> Batal');
+    const submitCssMatch = styleCss.match(/\.menu-sticky-submit-bar\s*\{([^}]*)\}/);
+    assert.ok(submitCssMatch, '.menu-sticky-submit-bar rule harus ada');
+    assert.ok(/position\s*:\s*static/.test(submitCssMatch[1]), '.menu-sticky-submit-bar wajib position:static');
+    assert.ok(!/position\s*:\s*(?:sticky|fixed)/.test(submitCssMatch[1]), '.menu-sticky-submit-bar tidak boleh sticky/fixed');
+    assert.ok(!/@media\s*\(max-width:\s*719px\)\s*\{[^@]*\.menu-sticky-submit-bar/.test(styleCss), 'Tidak boleh ada override bottom/sticky mobile untuk .menu-sticky-submit-bar');
   });
 
   console.log('SEMUA TES PAKET-C LULUS');

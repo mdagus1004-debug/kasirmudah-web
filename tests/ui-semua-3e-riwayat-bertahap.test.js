@@ -138,7 +138,7 @@ await test('2. Semua daftar memakai pola bersama KMRiwayatLipat (tidak ada logik
     assert.equal((h.match(/class="btn-ghost riwayat-lipat-close"/g) || []).length, 1, `${f} wajib memiliki 1 tombol Tutup .riwayat-lipat-close`);
   }
   const sw = read('sw.js');
-  assert.ok(sw.includes("const CACHE = 'kasirmudah-v72';"), 'sw.js wajib kasirmudah-v72');
+  assert.ok(sw.includes("const CACHE = 'kasirmudah-v73';"), 'sw.js wajib kasirmudah-v73');
   assert.ok(sw.includes("'riwayat-lipat.js?v=1'"), 'sw.js wajib mem-precache riwayat-lipat.js?v=1');
 });
 

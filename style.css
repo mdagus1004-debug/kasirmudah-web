@@ -3032,11 +3032,10 @@ body.auth-page #pesan.err{color:var(--danger);font-weight:600}
 .menu-preview-card .store-card-body{text-align:left}
 .menu-preview-card .store-card-media{aspect-ratio:16/9;max-height:180px}
 .menu-preview-card .btn-pesan-kartu{min-height:36px;font-size:12px;opacity:.92}
-.menu-form-col{display:flex;flex-direction:column;gap:10px;min-width:0;width:100%;padding-bottom:24px}
-.menu-field{display:flex;flex-direction:column;gap:4px;min-width:0;scroll-margin-bottom:190px}
+.menu-form-col{display:flex;flex-direction:column;gap:10px;min-width:0;width:100%;padding-bottom:0}
+.menu-field{display:flex;flex-direction:column;gap:4px;min-width:0}
 .menu-field label,.menu-field-title{font-size:12px;font-weight:700;color:var(--ink-2);line-height:1.3;margin:0}
 .menu-field input,.menu-field select{width:100%;min-width:0;margin:0}
-.resep-row,.varian-row,#menuFormLanjutan{scroll-margin-bottom:190px}
 .menu-req{color:#dc2626;font-weight:800}
 .menu-row-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:end}
 .menu-margin-live{min-height:22px}
@@ -3081,7 +3080,8 @@ body.auth-page #pesan.err{color:var(--danger);font-weight:600}
 .menu-lanjutan-body{display:flex;flex-direction:column;gap:10px;padding:0 12px 12px}
 .menu-check-row{display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600}
 .menu-check-row input{width:auto;margin:0}
-.menu-submit-btn{width:100%;min-height:44px;font-size:14px;font-weight:800}
+.menu-submit-btn{width:100%;min-height:44px;font-size:14px;font-weight:800;margin:0}
+.menu-cancel-bottom-btn{width:auto;align-self:flex-start;min-height:34px;padding:6px 14px;font-size:12.5px;font-weight:600;margin:0}
 @media(min-width:900px){
   .menu-card-wide{grid-column:1 / -1}
   .menu-form-layout{grid-template-columns:minmax(0,1fr);align-items:start;gap:14px;width:100%}
@@ -3348,9 +3348,8 @@ body.auth-page #pesan.err{color:var(--danger);font-weight:600}
     z-index:35;
     overflow-y:auto;
     -webkit-overflow-scrolling:touch;
-    scroll-padding-bottom:190px;
     background:var(--bg);
-    padding:0 12px calc(150px + env(safe-area-inset-bottom, 0px));
+    padding:0 12px 24px;
     display:flex;
     flex-direction:column;
     gap:10px;
@@ -4050,19 +4049,22 @@ body.km-focus-open{overflow:hidden}
   .kds-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
 }
 
-/* Sticky submit bar form Menu Bos + badge draft belum disimpan */
+/* Submit bar form Menu Bos: statis di paling bawah form (tanpa sticky/fixed) + badge draft belum disimpan */
 .menu-sticky-submit-bar{
-  position:sticky;
-  bottom:0;
-  z-index:12;
-  background:var(--surface);
+  position:static;
+  bottom:auto;
+  z-index:auto;
+  background:transparent;
   border-top:1px solid var(--line-soft);
-  box-shadow:0 -6px 16px rgba(15,23,42,.06);
-  padding:10px 0 10px;
-  margin-top:18px;
+  box-shadow:none;
+  padding:12px 0 0;
+  margin-top:12px;
   display:flex;
   flex-direction:column;
-  gap:6px;
+  align-items:stretch;
+  text-align:left;
+  gap:8px;
+  width:100%;
 }
 .menu-sticky-meta{
   display:flex;
@@ -4089,14 +4091,4 @@ body.km-focus-open{overflow:hidden}
   white-space:nowrap;
 }
 .menu-draft-badge.hidden{display:none!important}
-@media (max-width: 719px) {
-  .menu-sticky-submit-bar{
-    bottom:calc(62px + env(safe-area-inset-bottom, 0px));
-    padding:10px 0 10px;
-    margin-top:20px;
-  }
-  #cardMenuRakit{
-    padding-bottom:calc(140px + env(safe-area-inset-bottom, 0px))!important;
-  }
-}
 

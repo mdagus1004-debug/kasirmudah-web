@@ -5,7 +5,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" media="print" onload="this.media='all'">
 <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"></noscript>
-<link rel="stylesheet" href="style.css?v=13.4">
+<link rel="stylesheet" href="style.css?v=13.5">
 </head>
 <body class="pos-shell">
 
@@ -890,6 +890,7 @@
                   <small class="menu-sticky-note" id="menuStickySaveNote">Perubahan resep &amp; varian baru tersimpan setelah klik Tambah Menu / Simpan Perubahan</small>
                 </div>
                 <button class="btn-primary menu-submit-btn" onclick="tambah('menus')" id="btnTambahMenu" data-i18n="tambah_menu_btn">Tambah Menu</button>
+                <button type="button" class="btn-ghost menu-cancel-bottom-btn" id="btnBatalFormMenu" onclick="batalEditMenu()" data-i18n="batal_edit_btn">Batal</button>
               </div>
               <button class="btn-lock" onclick="beliTambah('menu')" data-i18n="bos_btn_beli_menu_100">🔒 Tambah Kuota Menu (+100)</button>
             </div>
