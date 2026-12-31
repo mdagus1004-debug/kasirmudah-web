@@ -323,7 +323,7 @@ await check('1. Audit statis status.html: tanpa subscribe.js lama, tanpa setInte
   assert.ok(STATUS_HTML.includes('@keyframes freshGlow'));
   assert.ok(STATUS_HTML.includes('id="btnMute"'));
 
-  assert.ok(SW_SRC.includes("const CACHE = 'kasirmudah-v79';"), 'CACHE sw.js harus tetap kasirmudah-v79');
+  assert.ok(SW_SRC.includes("const CACHE = 'kasirmudah-v80';"), 'CACHE sw.js harus tetap kasirmudah-v80');
 });
 
 await check('2. Snapshot hanya dipanggil 1 kali saat buka (tidak diulang saat WS open awal), maks 8 kartu per kolom, tanpa data sensitif', async () => {

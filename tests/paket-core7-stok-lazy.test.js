@@ -174,9 +174,9 @@ await test('1. bos.html dan boot awal tidak memuat bos-stok.js; helper/state ber
   }
 });
 
-await test('2. sw.js mem-precache bos-stok.js?v=13.6 dan menjaga CACHE = kasirmudah-v79', async () => {
+await test('2. sw.js mem-precache bos-stok.js?v=13.6 dan menjaga CACHE = kasirmudah-v80', async () => {
   const swJs = read('sw.js');
-  assert.ok(swJs.includes("const CACHE = 'kasirmudah-v79';"), 'CACHE sw.js harus tetap kasirmudah-v79');
+  assert.ok(swJs.includes("const CACHE = 'kasirmudah-v80';"), 'CACHE sw.js harus tetap kasirmudah-v80');
   const coreMatch = swJs.match(/const CORE = \[([\s\S]*?)\];/);
   assert.ok(coreMatch, 'CORE harus ada di sw.js');
   assert.ok(coreMatch[1].includes("'bos-stok.js?v=13.6'"), 'sw.js CORE wajib memuat bos-stok.js?v=13.6');
