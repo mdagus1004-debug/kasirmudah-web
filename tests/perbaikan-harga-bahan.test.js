@@ -221,10 +221,12 @@ await test('2. simpanSheetStok, ubahHargaBahanBos, simpanBahanBaru membaca harga
     assert.equal(env.calls[0].endpoint, '/api/bahan/tambah');
     assert.equal(env.calls[0].payload.harga_beli, c.expected);
 
-    // ubahHargaBahanBos
+    // ubahHargaBahanBos (via modal harga bahan, bukan prompt())
     env.reset();
-    env.setPrompt(c.input);
-    await env.ctx.ubahHargaBahanBos('b1');
+    env.ctx.ubahHargaBahanBos('b1');
+    assert.equal(env.getEl('modalHargaBahanBos').classList.contains('open'), true, 'Modal harga bahan harus terbuka');
+    env.getEl('inHargaBahanVal').value = c.input;
+    await env.ctx.simpanHargaBahanModalBos();
     assert.equal(env.calls.length, 1, `${c.negara} ${c.input}: ubahHargaBahanBos harus memanggil API`);
     assert.equal(env.calls[0].endpoint, '/api/bahan/harga');
     assert.equal(env.calls[0].payload.harga_beli, c.expected);
@@ -256,11 +258,15 @@ await test('3. Input harga invalid ditolak dengan pesan lama; input kosong tetap
     assert.equal(env.calls.length, 0, `simpanSheetStok tidak boleh call API untuk ${bad}`);
     assert.equal(env.getEl('stokSheetErr').textContent, 'Harga beli tidak valid.');
 
-    // ubahHargaBahanBos
+    // ubahHargaBahanBos (via modal harga bahan, bukan prompt())
     env.reset();
-    env.setPrompt(bad);
-    await env.ctx.ubahHargaBahanBos('b1');
+    env.ctx.ubahHargaBahanBos('b1');
+    assert.equal(env.getEl('modalHargaBahanBos').classList.contains('open'), true, 'Modal harga bahan harus terbuka');
+    env.getEl('inHargaBahanVal').value = bad;
+    env.getEl('hargaBahanErr').textContent = '';
+    await env.ctx.simpanHargaBahanModalBos();
     assert.equal(env.calls.length, 0, `ubahHargaBahanBos tidak boleh call API untuk ${bad}`);
+    assert.equal(env.getEl('hargaBahanErr').textContent, 'Harga beli tidak valid.');
     assert.equal(env.feedbacks.at(-1)?.msg, 'Harga beli tidak valid.');
 
     // simpanBahanBaru
@@ -295,8 +301,9 @@ await test('3. Input harga invalid ditolak dengan pesan lama; input kosong tetap
 
   // Kosong pada ubahHargaBahanBos berarti hapus harga (null)
   env.reset();
-  env.setPrompt('   ');
-  await env.ctx.ubahHargaBahanBos('b1');
+  env.ctx.ubahHargaBahanBos('b1');
+  env.getEl('inHargaBahanVal').value = '   ';
+  await env.ctx.simpanHargaBahanModalBos();
   assert.equal(env.calls.length, 1);
   assert.equal(env.calls[0].payload.harga_beli, null);
 });

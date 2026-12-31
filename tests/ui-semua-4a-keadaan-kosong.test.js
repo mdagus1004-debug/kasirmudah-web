@@ -360,6 +360,8 @@ await test('5. Kasir: membedakan katalog kosong vs pencarian tidak ketemu + tomb
     stafKasirDipilih: '',
     bayarDipilih: 'Tunai',
     mejaDetailAktifKasir: '',
+    _loadedOnceKasir: false,
+    _tulisKasirView: () => {},
     recalcKasirStickyTotal: () => {},
     db: { mejas: [], menus: [], stafs: [], orders: [] },
   });

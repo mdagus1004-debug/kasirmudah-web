@@ -423,6 +423,8 @@ async function runTest(name, fn) {
       onChangeCaraStokMenu: () => {},
       updateMenuFormPreview: () => {},
       tampilFeedbackBos: () => {},
+      _simpanDraftMenuBos: () => {},
+      _hapusDraftMenuBos: () => {},
       apiPost: async (p) => {
         if (p === '/api/rincian/list') {
           return { rows: [{ bahan_id: 'bh_1', bahan_nama: 'Beras', qty: 150, satuan: 'gram' }] };
@@ -475,6 +477,67 @@ async function runTest(name, fn) {
 
     assert.ok(bosJs.includes('duplikatMenu('), 'bos.js harus merender tombol Duplikat');
     assert.ok(swJs.includes("const CACHE = 'kasirmudah-v71';"), 'sw.js wajib kasirmudah-v71');
+  });
+
+  await runTest('6. Pratinjau Pilihan B: default tersembunyi, klik Lihat Pratinjau tampil full lebar rata kiri, simpan km_bos_view_', async () => {
+    const bosHtml = fs.readFileSync(path.join(ROOT, 'bos.html'), 'utf8');
+    const styleCss = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
+    const bosJs = fs.readFileSync(path.join(ROOT, 'bos.js'), 'utf8');
+
+    assert.ok(bosHtml.includes('id="btnTogglePratinjauMenu"'), 'Tombol Lihat Pratinjau wajib ada');
+    assert.ok(bosHtml.includes('id="menuPreviewPanel" class="menu-preview-panel hidden"'), 'Panel #menuPreviewPanel wajib hidden secara default');
+    assert.ok(bosHtml.includes('id="btnSembunyiPratinjauMenu"'), 'Tombol Sembunyikan Pratinjau wajib ada di dalam panel');
+    assert.ok(styleCss.includes('.menu-preview-card-wrap{width:100%;max-width:none;margin:0;text-align:left}'), 'Pratinjau wajib full lebar dan rata kiri');
+    assert.ok(!styleCss.includes('grid-template-columns:220px minmax(0,1fr)'), 'Grid lama 220px tidak boleh ada lagi');
+
+    const savedViews = [];
+    let previewRendered = 0;
+    const mkEl = (id, initClasses = []) => {
+      const set = new Set(initClasses);
+      return {
+        id, textContent: '', attrs: {},
+        classList: {
+          add: (c) => set.add(c),
+          remove: (c) => set.delete(c),
+          toggle: (c, f) => (f === undefined ? (set.has(c) ? set.delete(c) : set.add(c)) : (f ? set.add(c) : set.delete(c))),
+          contains: (c) => set.has(c),
+        },
+        setAttribute(k, v) { this.attrs[k] = String(v); },
+        getAttribute(k) { return this.attrs[k] || ''; },
+      };
+    };
+    const panel = mkEl('menuPreviewPanel', ['menu-preview-panel', 'hidden']);
+    const btnToggle = mkEl('btnTogglePratinjauMenu');
+    const pCtx = {
+      window: { _tulisBosView: (patch) => savedViews.push(patch) },
+      document: { getElementById: (id) => (id === 'menuPreviewPanel' ? panel : id === 'btnTogglePratinjauMenu' ? btnToggle : null) },
+      TT: (_k, fb) => fb,
+      updateMenuFormPreview: () => { previewRendered += 1; },
+    };
+    const pStart = bosJs.indexOf('var _menuPreviewOpen = false;');
+    const pEnd = bosJs.indexOf('function updateMenuFormPreview()');
+    assert.ok(pStart > 0 && pEnd > pStart, 'Blok togglePratinjauMenuBos harus ditemukan di bos.js');
+    vm.runInNewContext(bosJs.slice(pStart, pEnd), pCtx, { filename: 'bos.pratinjau.slice.js' });
+
+    // Default tanpa klik: tersembunyi
+    pCtx.syncPratinjauMenuUI();
+    assert.strictEqual(panel.classList.contains('hidden'), true, 'Default tanpa klik harus tersembunyi');
+    assert.strictEqual(btnToggle.textContent, 'Lihat Pratinjau');
+    assert.strictEqual(btnToggle.getAttribute('aria-expanded'), 'false');
+
+    // Klik Lihat Pratinjau: tampil & tersimpan ke km_bos_view_
+    pCtx.togglePratinjauMenuBos();
+    assert.strictEqual(panel.classList.contains('hidden'), false, 'Setelah klik Lihat Pratinjau panel harus tampil');
+    assert.strictEqual(btnToggle.textContent, 'Sembunyikan Pratinjau');
+    assert.strictEqual(btnToggle.getAttribute('aria-expanded'), 'true');
+    assert.ok(previewRendered >= 1, 'updateMenuFormPreview harus dipanggil saat pratinjau dibuka');
+    assert.strictEqual(savedViews.at(-1).menuPreviewOpen, true);
+
+    // Klik Sembunyikan Pratinjau: tutup lagi & tersimpan
+    pCtx.togglePratinjauMenuBos(false);
+    assert.strictEqual(panel.classList.contains('hidden'), true, 'Setelah klik Sembunyikan Pratinjau panel harus tersembunyi lagi');
+    assert.strictEqual(btnToggle.textContent, 'Lihat Pratinjau');
+    assert.strictEqual(savedViews.at(-1).menuPreviewOpen, false);
   });
 
   console.log('SEMUA TES PAKET-C LULUS');
