@@ -458,7 +458,7 @@ async function runTest(name, fn) {
     assert.strictEqual(getEl('btnTambahMenu').textContent, 'Tambah Menu');
   });
 
-  await runTest('5. Pemeriksaan statis: tidak ada prompt di editMenu, semua lookup varian pakai .id, sw.js kasirmudah-v78', async () => {
+  await runTest('5. Pemeriksaan statis: tidak ada prompt di editMenu, semua lookup varian pakai .id, sw.js kasirmudah-v79', async () => {
     const bosJs = fs.readFileSync(path.join(ROOT, 'bos.js'), 'utf8');
     const kasirJs = fs.readFileSync(path.join(ROOT, 'kasir.js'), 'utf8');
     const pelayanJs = fs.readFileSync(path.join(ROOT, 'pelayan.js'), 'utf8');
@@ -476,7 +476,7 @@ async function runTest(name, fn) {
     assert.strictEqual(/getVarianForMenu\(\s*[a-zA-Z_$][\w$]*\.n\b/.test(menuHtml), false, 'menu.html tidak boleh lookup varian dengan .n');
 
     assert.ok(bosJs.includes('duplikatMenu('), 'bos.js harus merender tombol Duplikat');
-    assert.ok(swJs.includes("const CACHE = 'kasirmudah-v78';"), 'sw.js wajib kasirmudah-v78');
+    assert.ok(swJs.includes("const CACHE = 'kasirmudah-v79';"), 'sw.js wajib kasirmudah-v79');
   });
 
   await runTest('6. Pratinjau Pilihan B: default tersembunyi, klik Lihat Pratinjau tampil full lebar rata kiri, simpan km_bos_view_', async () => {
