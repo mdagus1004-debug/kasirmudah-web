@@ -206,9 +206,9 @@ await test('1. bos.html dan boot awal tidak memuat ketiga modul; bos.js bersih t
   }
 });
 
-await test('2. sw.js mem-precache bos-akun-uang.js, bos-biaya.js, bos-saluran.js dan menjaga CACHE = kasirmudah-v80', async () => {
+await test('2. sw.js mem-precache bos-akun-uang.js, bos-biaya.js, bos-saluran.js dan menjaga CACHE = kasirmudah-v81', async () => {
   const swJs = read('sw.js');
-  assert.ok(swJs.includes("const CACHE = 'kasirmudah-v80';"), 'CACHE sw.js harus tetap kasirmudah-v80');
+  assert.ok(swJs.includes("const CACHE = 'kasirmudah-v81';"), 'CACHE sw.js harus tetap kasirmudah-v81');
   const coreMatch = swJs.match(/const CORE = \[([\s\S]*?)\];/);
   assert.ok(coreMatch, 'CORE harus ada di sw.js');
   for (const mod of MODULES) {

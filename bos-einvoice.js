@@ -256,7 +256,7 @@ function _isEfakturAktifEinv(){
   return (typeof isEfakturAktifBos === 'function') ? Boolean(isEfakturAktifBos()) : true;
 }
 function _tampilKunciAddonEinv(label){
-  let msg = TT('einv_addon_terkunci_a', 'Fitur ') + label + TT('einv_addon_terkunci_b', ' terkunci. Aktifkan add-on di halaman Tambah Fitur atau naik ke paket Pro.');
+  let msg = TT('einv_addon_terkunci_a', 'Fitur ') + label + TT('einv_addon_terkunci_b', ' terkunci. Aktifkan di halaman Tambah Fitur atau naik ke paket Pro.');
   if(typeof tampilFeedbackBos === 'function') tampilFeedbackBos('error', msg);
   return msg;
 }
@@ -264,7 +264,7 @@ async function muatMyInvoisConfigBos(){
   if(!KODE || !_isEinvoiceMalaysia()) return null;
   if(!_isMyInvoisAktifEinv()){
     let infoEl = document.getElementById('myinvoisConfigInfo');
-    if(infoEl) infoEl.textContent = TT('einv_myinvois_terkunci', 'Add-on MyInvois (RM 5/bln) belum aktif.');
+    if(infoEl) infoEl.textContent = TT('einv_myinvois_terkunci', 'MyInvois (RM 5/bln) belum aktif.');
     return null;
   }
   try{
@@ -428,7 +428,7 @@ async function muatMyInvoisSubmissionsBos(){
     let box = document.getElementById('myinvoisSubmissionsList');
     if(box){
       let url = 'tambahan.html' + (KODE ? ('?kode=' + encodeURIComponent(KODE)) : '');
-      box.innerHTML = `<div class="riwayat-lipat-kosong muted">${esc(TT('einv_myinvois_terkunci', 'Add-on MyInvois (RM 5/bln) belum aktif.'))} <a href="${escAttr(url)}" style="text-decoration:underline">${esc(TT('lap_lanjutan_buka_btn', 'Aktifkan Add-on'))}</a></div>`;
+      box.innerHTML = `<div class="riwayat-lipat-kosong muted">${esc(TT('einv_myinvois_terkunci', 'MyInvois (RM 5/bln) belum aktif.'))} <a href="${escAttr(url)}" style="text-decoration:underline">${esc(TT('lap_lanjutan_buka_btn', 'Buka Halaman Tambah Fitur'))}</a></div>`;
     }
     return [];
   }

@@ -27,7 +27,7 @@
   </button>
   <button class="plan-btn" onclick="ajukan('Pro Bulanan',30,'Pro','bulanan')">
     <!-- PERBAIKAN IDR: harga langsung RM dan IDR -->
-    <div class="plan-btn-left"><strong><span data-i18n="prp_paket_pro">Paket Pro</span> <span class="harga-display" data-rm="99" data-idr="297000">-</span> / <span data-i18n="prp_per_bulan">bulan</span></strong><span data-i18n="prp_fitur_pro">Kasir 1, Pelayan 7, Dapur 4, Meja 60, Menu Unlimited, Katalog, Grow, Laporan Lengkap, e-Invoice, Target, Shift, Pajak, Backup, Offline</span></div>
+    <div class="plan-btn-left"><strong><span data-i18n="prp_paket_pro">Paket Pro</span> <span class="harga-display" data-rm="99" data-idr="297000">-</span> / <span data-i18n="prp_per_bulan">bulan</span></strong><span data-i18n="prp_fitur_pro">Kasir 1, Pelayan 7, Dapur 4, Meja 60, Menu Unlimited, Menu Digital, Grow, Laporan Lengkap, e-Invoice, Target, Shift, Pajak, Backup, Offline</span></div>
     <small><span class="harga-display" data-rm="99" data-idr="297000">-</span></small>
   </button>
 </div>
@@ -47,7 +47,7 @@
   </button>
   <button class="plan-btn" onclick="ajukan('Pro Tahunan (Bayar 10 Dapat 12)',365,'Pro','tahunan')">
     <!-- PERBAIKAN IDR: harga langsung RM dan IDR -->
-    <div class="plan-btn-left"><strong><span data-i18n="prp_paket_pro">Paket Pro</span> <span class="harga-display" data-rm="990" data-idr="2970000">-</span> / <span data-i18n="prp_per_tahun">tahun</span></strong><span><span data-i18n="prp_bayar_10_12">Bayar 10 Dapat 12</span> &bull; <span data-i18n="prp_fitur_pro">Kasir 1, Pelayan 7, Dapur 4, Meja 60, Menu Unlimited, Katalog, Grow, Laporan Lengkap, e-Invoice, Target, Shift, Pajak, Backup, Offline</span></span></div>
+    <div class="plan-btn-left"><strong><span data-i18n="prp_paket_pro">Paket Pro</span> <span class="harga-display" data-rm="990" data-idr="2970000">-</span> / <span data-i18n="prp_per_tahun">tahun</span></strong><span><span data-i18n="prp_bayar_10_12">Bayar 10 Dapat 12</span> &bull; <span data-i18n="prp_fitur_pro">Kasir 1, Pelayan 7, Dapur 4, Meja 60, Menu Unlimited, Menu Digital, Grow, Laporan Lengkap, e-Invoice, Target, Shift, Pajak, Backup, Offline</span></span></div>
     <small><span class="harga-display" data-rm="990" data-idr="2970000">-</span></small>
   </button>
 </div></div>
@@ -130,7 +130,7 @@
   </div>
 </div>
 <script src="license.js?v=10.2"></script>
-<script src="bahasa-core.js?v=13.8"></script>
+<script src="bahasa-core.js?v=13.9"></script>
 <script src="update.js?v=1"></script>
 <script src="riwayat-lipat.js?v=1"></script>
 <script src="bayar-lisensi.js?v=4"></script>
@@ -295,7 +295,7 @@ function labelAddonPengingat(key){
     layar_status: 'Layar Status Pesanan',
     kiosk: 'Kiosk',
     grow: 'Grow',
-    katalog: 'Katalog',
+    katalog: 'Menu Digital',
     laporan: 'Laporan Lanjutan',
     myinvois: 'MyInvois',
     efaktur: 'e-Faktur',
@@ -356,12 +356,12 @@ function bangunIsiPengingatGantiPaket(lis, tierTujuan, periodeTujuan, kode){
   if(nextTier === curTier){
     mode = 'perpanjang';
     judul = 'Pengingat Perpanjang Paket';
-    pesanRingan = 'Perpanjang di tier yang sama, Add-on kamu tetap jalan.';
+    pesanRingan = 'Perpanjang di tier yang sama, fitur yang aktif tetap jalan.';
     for(var s = 0; s < addonsAktif.length; s++){
       var itS = addonsAktif[s];
       tetapJalan.push(itS.key === 'layar_status'
         ? (itS.label + ' masih aktif ' + itS.sisaHari + ' hari. Layar tetap jalan di semua paket.')
-        : (itS.label + ' masih aktif ' + itS.sisaHari + ' hari. Add-on tetap jalan.'));
+        : (itS.label + ' masih aktif ' + itS.sisaHari + ' hari. Fitur tetap jalan.'));
     }
   } else if(nextRank > curRank){
     mode = 'naik';
@@ -371,11 +371,11 @@ function bangunIsiPengingatGantiPaket(lis, tierTujuan, periodeTujuan, kode){
       if(itU.key === 'layar_status'){
         tetapJalan.push('Layar Status Pesanan masih aktif ' + itU.sisaHari + ' hari. Layar tetap jalan di semua paket.');
       } else if((itU.key === 'grow' || itU.key === 'katalog') && nextTier === 'RM 99'){
-        jadiGratis.push(itU.label + ' kamu masih aktif ' + itU.sisaHari + ' hari. Di paket ' + nextNama + ', ' + itU.label + ' sudah termasuk gratis. Sisa Add-on ' + itU.label + ' tidak dapat dikembalikan. Lanjut naik ke ' + nextNama + '?');
+        jadiGratis.push(itU.label + ' kamu masih aktif ' + itU.sisaHari + ' hari. Di paket ' + nextNama + ', ' + itU.label + ' sudah termasuk gratis. Sisa masa aktif ' + itU.label + ' tidak dapat dikembalikan. Lanjut naik ke ' + nextNama + '?');
       } else if((itU.key === 'laporan' || itU.key === 'myinvois' || itU.key === 'efaktur') && (nextTier === 'RM 59' || nextTier === 'RM 99')){
-        jadiGratis.push(itU.label + ' kamu masih aktif ' + itU.sisaHari + ' hari. Di paket ' + nextNama + ', ' + itU.label + ' sudah termasuk gratis. Sisa Add-on ' + itU.label + ' tidak dapat dikembalikan. Lanjut naik ke ' + nextNama + '?');
+        jadiGratis.push(itU.label + ' kamu masih aktif ' + itU.sisaHari + ' hari. Di paket ' + nextNama + ', ' + itU.label + ' sudah termasuk gratis. Sisa masa aktif ' + itU.label + ' tidak dapat dikembalikan. Lanjut naik ke ' + nextNama + '?');
       } else {
-        tetapJalan.push(itU.label + ' masih aktif ' + itU.sisaHari + ' hari. Add-on tetap jalan.');
+        tetapJalan.push(itU.label + ' masih aktif ' + itU.sisaHari + ' hari. Fitur tetap jalan.');
       }
     }
   } else {
@@ -390,7 +390,7 @@ function bangunIsiPengingatGantiPaket(lis, tierTujuan, periodeTujuan, kode){
       } else if((itD.key === 'grow' || itD.key === 'katalog') && nextTier === 'RM 29'){
         akanMati.push(itD.label + ' kamu masih aktif ' + itD.sisaHari + ' hari. Di paket ' + nextNama + ', ' + itD.label + ' tidak boleh dipakai. Kalau turun sekarang, ' + itD.label + ' akan mati dan sisa hari tidak dapat dikembalikan. Lanjut turun ke ' + nextNama + '?');
       } else {
-        tetapJalan.push(itD.label + ' masih aktif ' + itD.sisaHari + ' hari. Add-on tetap jalan.');
+        tetapJalan.push(itD.label + ' masih aktif ' + itD.sisaHari + ' hari. Fitur tetap jalan.');
       }
     }
   }
@@ -550,7 +550,7 @@ function terapkanModeTampilanCabang(isCabang, lis){
 
   var ftStarter = TT('prp_fitur_starter', 'Kasir 1, Pelayan 1, Dapur 2, Meja 15, Menu 100, Laporan Harian Ringkas, Backup, Offline');
   var ftBusiness = TT('prp_fitur_business', 'Kasir 1, Pelayan 3, Dapur 3, Meja 30, Menu 300, Laporan Lengkap, e-Invoice, Target, Shift, Pajak, Backup, Offline');
-  var ftPro = TT('prp_fitur_pro', 'Kasir 1, Pelayan 7, Dapur 4, Meja 60, Menu Unlimited, Katalog, Grow, Laporan Lengkap, e-Invoice, Target, Shift, Pajak, Backup, Offline');
+  var ftPro = TT('prp_fitur_pro', 'Kasir 1, Pelayan 7, Dapur 4, Meja 60, Menu Unlimited, Menu Digital, Grow, Laporan Lengkap, e-Invoice, Target, Shift, Pajak, Backup, Offline');
 
   document.getElementById('planListBulanan').innerHTML = renderTombolCabang([
     { nama: nmStarter, rm: 29, idr: 87000, hari: 30, tier: 'RM 29', periode: 'bulanan', paket: 'Cabang RM 29 (Bulanan)', fitur: ftStarter },

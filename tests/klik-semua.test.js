@@ -398,7 +398,7 @@ test('Klik semua tombol BOS, Pelayan, Dapur, Kasir dengan data dummy TEST', asyn
 
     const katalogVisible = await page.locator('#boxPengaturanKatalog').isVisible();
     if (katalogVisible) {
-      await runStep('Simpan Pengaturan Katalog', 'bos.html (Pengaturan)', async () => {
+      await runStep('Simpan Pengaturan Menu Digital', 'bos.html (Pengaturan)', async () => {
         await page.locator('button[onclick*="simpanPengaturanKatalog"]').click();
       }, { waitMs: 700 });
     }

@@ -738,7 +738,7 @@
 
           <div id="menuPreviewPanel" class="menu-preview-panel hidden">
             <div class="menu-preview-panel-head">
-              <div class="menu-preview-label" data-i18n="menu_pratinjau_lbl">Pratinjau katalog</div>
+              <div class="menu-preview-label" data-i18n="menu_pratinjau_lbl">Pratinjau Menu Digital</div>
               <button type="button" class="btn-ghost menu-preview-toggle-btn" id="btnSembunyiPratinjauMenu" onclick="togglePratinjauMenuBos(false)">Sembunyikan Pratinjau</button>
             </div>
             <div id="menuPreviewCard" class="menu-preview-card-wrap"></div>
@@ -880,7 +880,7 @@
                   <div id="wrapTampilSisaKatalog" class="menu-field">
                     <label class="menu-check-row" for="inMenuTampilSisa">
                       <input type="checkbox" id="inMenuTampilSisa">
-                      <span data-i18n="tampilkan_sisa_katalog">Tampilkan sisa di katalog pelanggan</span>
+                      <span data-i18n="tampilkan_sisa_katalog">Tampilkan sisa di Menu Digital pelanggan</span>
                     </label>
                   </div>
                 </div>
@@ -1379,8 +1379,8 @@
         <div class="bos-hub-list">
           <button type="button" class="bos-hub-row" onclick="bukaTempatKhususPengaturan('toko')">
             <span class="bos-hub-row-main">
-              <b class="bos-hub-title">Katalog &amp; Toko</b>
-              <small class="bos-hub-meta muted">Mode restoran, pelayan &amp; katalog</small>
+              <b class="bos-hub-title">Menu Digital &amp; Toko</b>
+              <small class="bos-hub-meta muted">Mode restoran, pelayan &amp; Menu Digital</small>
             </span>
             <span class="bos-hub-btn">Lihat ›</span>
           </button>
@@ -1431,7 +1431,7 @@
 
       <div class="bos-settings-layout">
         <nav class="bos-settings-nav no-print" aria-label="Bagian Pengaturan" data-i18n-aria-label="bos_aria_bagian_pengaturan">
-          <button type="button" class="active" data-sg-nav="toko" onclick="pilihSettingBos('toko', false)">📖 <span>Katalog &amp; Toko</span></button>
+          <button type="button" class="active" data-sg-nav="toko" onclick="pilihSettingBos('toko', false)">📖 <span>Menu Digital &amp; Toko</span></button>
           <button type="button" data-sg-nav="bahasa" onclick="pilihSettingBos('bahasa', false)">🌐 <span>Bahasa &amp; Mata Uang</span></button>
           <button type="button" data-sg-nav="pajak" onclick="pilihSettingBos('pajak', false)">🧾 <span>Pajak &amp; e-Invoice</span></button>
           <button type="button" data-sg-nav="bayar" onclick="pilihSettingBos('bayar', false)">💳 <span>Gateway &amp; Masalah</span></button>
@@ -1442,7 +1442,7 @@
 
         <div class="bos-settings-panels">
           <div class="bos-settings-group is-active-desk" data-sg="toko">
-            <button type="button" class="bos-accordion-head" onclick="pilihSettingBos('toko', true)"><span>📖 Katalog &amp; Toko</span><span class="acc-arrow">▾</span></button>
+            <button type="button" class="bos-accordion-head" onclick="pilihSettingBos('toko', true)"><span>📖 Menu Digital &amp; Toko</span><span class="acc-arrow">▾</span></button>
             <div class="bos-settings-group-body">
               <div class="card" id="cardModeRestoranBos">
                 <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
@@ -1584,10 +1584,10 @@
                 <button type="button" class="btn-primary" id="btnSimpanTampilkanPelayanBos" onclick="simpanTampilkanPelayanBos()" style="width:100%;margin-top:10px">Simpan Pengaturan Pelayan</button>
               </div>
               <div class="card">
-                <h2>📖 <span data-i18n="katalog_addon">Katalog - Add-on</span></h2>
+                <h2>📖 <span data-i18n="katalog_addon">Menu Digital</span></h2>
                 <p class="muted" id="katalogInfo">-</p>
-                <button class="btn-lock" id="btnBeliKatalog" onclick="beliTambah('katalog')" data-i18n="beli_katalog">🔒 Beli Katalog - Aktifkan</button>
-                <button class="btn-lock" onclick="window.location.href='tambahan.html'" data-i18n="bos_link_tambah_addon">🔒 Tambah Kuota &amp; Add-on</button>
+                <button class="btn-lock" id="btnBeliKatalog" onclick="beliTambah('katalog')" data-i18n="beli_katalog">🔒 Beli Menu Digital - Aktifkan</button>
+                <button class="btn-lock" onclick="window.location.href='tambahan.html'" data-i18n="bos_link_tambah_addon">🔒 Tambah Kuota &amp; Fitur</button>
                 <a href="perpanjang.html" class="btn-ghost" style="display:flex;align-items:center;justify-content:center;width:100%;margin-top:8px;text-decoration:none;font-weight:700" data-i18n="bos_link_perpanjang">Perpanjang / Riwayat Bayaran</a>
                 <div id="boxPengaturanKatalog" style="display:none">
                   <label data-i18n="nama_warung">Nama Toko</label><input id="inNamaWarung" placeholder="Warung Budi" data-i18n-ph="bos_ph_nama_warung_contoh">
@@ -1598,7 +1598,7 @@
                   <label data-i18n="banner_promo">Banner Promo</label><input id="inBanner" placeholder="Diskon 10% hari ini" data-i18n-ph="bos_ph_banner_promo_contoh">
                   <div class="row">
                     <div><label data-i18n="status_warung">Status Toko</label><select id="inStatusBuka"><option value="Buka" data-i18n="status_buka">Buka</option><option value="Tutup" data-i18n="status_tutup">Tutup</option></select></div>
-                    <div><label id="lblSelfOrderKatalog">QR Pesan Mandiri (Ikut Mode Restoran)</label><select id="inSelfOrder"><option value="1" id="optSelfOrderOn">Aktif (Pelanggan pesan via QR sesuai Mode Restoran)</option><option value="0" data-i18n="self_order_off">Nonaktif (Katalog lihat saja)</option></select></div>
+                    <div><label id="lblSelfOrderKatalog">QR Pesan Mandiri (Ikut Mode Restoran)</label><select id="inSelfOrder"><option value="1" id="optSelfOrderOn">Aktif (Pelanggan pesan via QR sesuai Mode Restoran)</option><option value="0" data-i18n="self_order_off">Nonaktif (Menu Digital lihat saja)</option></select></div>
                   </div>
                   <label data-i18n="qr_bayar_upload">QR Bayar - Upload Gambar QR</label><input type="file" accept="image/*" onchange="uploadQrBayar(this)"><input id="inQrBayar" placeholder="URL QR Bayar" data-i18n-ph="bos_ph_url_qr_bayar" style="margin-top:8px">
                   <div class="row">
@@ -1606,7 +1606,7 @@
                     <div><label data-i18n="nama_bank">Nama Bank</label><input id="inBank" placeholder=""></div>
                   </div>
                   <label data-i18n="nama_pemilik_rek">Nama Pemilik Rekening</label><input id="inPemilik" placeholder="Budi" data-i18n-ph="bos_ph_nama_pemilik_rek_contoh">
-                  <button class="btn-primary" id="btnSimpanKatalog" onclick="simpanPengaturanKatalog(this)" style="width:100%;margin-top:12px" data-i18n="simpan_pengaturan_katalog">Simpan Pengaturan Katalog</button>
+                  <button class="btn-primary" id="btnSimpanKatalog" onclick="simpanPengaturanKatalog(this)" style="width:100%;margin-top:12px" data-i18n="simpan_pengaturan_katalog">Simpan Pengaturan Menu Digital</button>
                 </div>
               </div>
             </div>
@@ -1878,10 +1878,10 @@
               </div>
 
               <div class="card">
-                <h2><span id="txtCetakQr" data-i18n="cetak_qr">Cetak QR - Peran + Katalog Per Meja</span></h2>
+                <h2><span id="txtCetakQr" data-i18n="cetak_qr">Cetak QR - Peran + Menu Digital Per Meja</span></h2>
                 <div class="row no-print"><button class="btn-primary" onclick="printSemuaQR()" id="btnPrintSemua" data-i18n="print_semua_qr">Print Semua QR</button><button class="btn-ghost" onclick="renderQR()" id="btnRefreshQr" data-i18n="refresh_qr">Refresh QR</button></div>
                 <div id="qrList" class="qr-grid" style="margin-top:14px"></div>
-                <p class="muted" data-i18n="info_qr_note" style="margin:10px 0 0">Kalau ganti nama dapur, cetak ulang QR. QR Katalog tempel di meja, pembeli tidak bisa ganti toko/meja.</p>
+                <p class="muted" data-i18n="info_qr_note" style="margin:10px 0 0">Kalau ganti nama dapur, cetak ulang QR. QR Menu Digital tempel di meja, pembeli tidak bisa ganti toko/meja.</p>
               </div>
             </div>
           </div>
@@ -2607,7 +2607,7 @@
 
 <script src="license.js?v=10.2"></script>
 <script src="offline.js?v=3"></script>
-<script src="bahasa-core.js?v=13.8"></script>
+<script src="bahasa-core.js?v=13.9"></script>
 <script src="subscribe.js?v=3"></script>
 <script src="riwayat-lipat.js?v=1"></script>
 <script>
@@ -2733,7 +2733,7 @@ var BOS_GROW_SPECIAL_TITLES = {
   sepi: 'Menu Sepi (14 Hari)'
 };
 var BOS_PENGATURAN_SPECIAL_TITLES = {
-  toko: 'Katalog & Toko',
+  toko: 'Menu Digital & Toko',
   bahasa: 'Bahasa & Mata Uang',
   pajak: 'Pajak & e-Invoice',
   bayar: 'Gateway & Masalah',

@@ -187,8 +187,8 @@ await test('4. Pencarian sisi klien menemukan judul, nama, status, alasan, dan m
   assert.equal(vm.runInContext('growSaranRiwayat.length', ctx), 10, 'Data asli growSaranRiwayat tidak boleh berubah');
 });
 
-await test('5. sw.js naik ke kasirmudah-v80', () => {
-  assert.ok(read('sw.js').includes("const CACHE = 'kasirmudah-v80';"), 'CACHE sw.js wajib kasirmudah-v80');
+await test('5. sw.js naik ke kasirmudah-v81', () => {
+  assert.ok(read('sw.js').includes("const CACHE = 'kasirmudah-v81';"), 'CACHE sw.js wajib kasirmudah-v81');
 });
 
 console.log(`HASIL ui-semua-3b-riwayat-grow: ${passed}/5 lulus`);

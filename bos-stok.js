@@ -665,7 +665,7 @@ function renderRuangStok(){
         noteParts.push(esc(TT('ambang_menipis_info', 'Batas')) + ': ' + esc(String(amb)));
       }
       let noteHtml = noteParts.length ? `<small class="muted stok-dari-bahan-note">${noteParts.join(' · ')}</small>` : '';
-      let switchSisaRuang = `<label style="display:inline-flex;align-items:center;gap:4px;font-size:11.5px;margin:4px 0 0;cursor:pointer"><input type="checkbox" style="width:auto;margin:0"${Number(m.tampil_sisa_katalog) === 1 ? ' checked' : ''} onchange="toggleTampilSisaKatalog('${esc(m.id)}',this.checked,this)"><span>${esc(TT('tampilkan_sisa_katalog','Tampilkan sisa di katalog'))}</span></label>`;
+      let switchSisaRuang = `<label style="display:inline-flex;align-items:center;gap:4px;font-size:11.5px;margin:4px 0 0;cursor:pointer"><input type="checkbox" style="width:auto;margin:0"${Number(m.tampil_sisa_katalog) === 1 ? ' checked' : ''} onchange="toggleTampilSisaKatalog('${esc(m.id)}',this.checked,this)"><span>${esc(TT('tampilkan_sisa_katalog','Tampilkan sisa di Menu Digital'))}</span></label>`;
       let qtyWrapHtml = `<div class="stok-qty-wrap"><b class="stok-qty-big ${cls}">${s}</b> <small class="muted">${esc(TT('stok_porsi', 'porsi'))}</small></div>`;
       let isOpen = stokMenuRiwayatOpenId === m.id;
       let histHtml = typeof renderMenuHistInlineHtml === 'function' ? renderMenuHistInlineHtml(m) : (isOpen ? `<div class="stok-riwayat-inline" id="stokMenuHist_${esc(m.id)}">

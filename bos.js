@@ -307,7 +307,7 @@ function isLaporanAktifBos(){ return isAddonFeatureAktifBos('laporan'); }
 function isMyInvoisAktifBos(){ return isAddonFeatureAktifBos('myinvois'); }
 function isEfakturAktifBos(){ return isAddonFeatureAktifBos('efaktur'); }
 function pesanTerkunciLaporanBos(){
-let msg = 'Fitur Laporan Lanjutan terkunci. Aktifkan add-on Laporan Lanjutan di Tambah Fitur atau naik ke paket Business/Pro.';
+let msg = 'Fitur Laporan Lanjutan terkunci. Aktifkan Laporan Lanjutan di Tambah Fitur atau naik ke paket Business/Pro.';
 if(typeof tampilFeedbackBos === 'function') tampilFeedbackBos('error', msg);
 let info = document.getElementById('salinInfo');
 if(info) info.innerText = msg;
@@ -355,20 +355,20 @@ return { ok: false, msg: 'Paket ' + _lblProCore + ' sudah termasuk semua fitur.'
 return { ok: true };
 }
 if(j === 'myinvois' && neg !== 'MY'){
-return { ok: false, msg: neg ? 'Add-on MyInvois hanya tersedia untuk toko Malaysia (MY).' : 'Negara warung wajib dipilih terlebih dahulu (Indonesia atau Malaysia).' };
+return { ok: false, msg: neg ? 'MyInvois hanya tersedia untuk toko Malaysia (MY).' : 'Negara warung wajib dipilih terlebih dahulu (Indonesia atau Malaysia).' };
 }
 if(j === 'efaktur' && neg !== 'ID'){
-return { ok: false, msg: neg ? 'Add-on e-Faktur hanya tersedia untuk toko Indonesia (ID).' : 'Negara warung wajib dipilih terlebih dahulu (Indonesia atau Malaysia).' };
+return { ok: false, msg: neg ? 'e-Faktur hanya tersedia untuk toko Indonesia (ID).' : 'Negara warung wajib dipilih terlebih dahulu (Indonesia atau Malaysia).' };
 }
 if(j === 'katalog' && tier !== 'RM 59'){
 let _h59Core = typeof window.formatHargaAdmin === 'function' ? window.formatHargaAdmin(59, KODE) : '';
 let _lblBusCore = 'Business' + (_h59Core ? ' (' + _h59Core + ')' : '');
-return { ok: false, msg: 'Fitur Katalog hanya tersedia sebagai add-on untuk paket ' + _lblBusCore + '.' };
+return { ok: false, msg: 'Fitur Menu Digital hanya tersedia untuk paket ' + _lblBusCore + '.' };
 }
 if(j === 'grow' && tier !== 'RM 59'){
 let _h59Core = typeof window.formatHargaAdmin === 'function' ? window.formatHargaAdmin(59, KODE) : '';
 let _lblBusCore = 'Business' + (_h59Core ? ' (' + _h59Core + ')' : '');
-return { ok: false, msg: 'Fitur Grow hanya tersedia sebagai add-on untuk paket ' + _lblBusCore + '.' };
+return { ok: false, msg: 'Fitur Grow hanya tersedia untuk paket ' + _lblBusCore + '.' };
 }
 if((j === 'laporan' || j === 'myinvois' || j === 'efaktur') && tier !== 'RM 29'){
 let _h59Core = typeof window.formatHargaAdmin === 'function' ? window.formatHargaAdmin(59, KODE) : '';
@@ -425,7 +425,7 @@ if(!el) return;
 if(lapLocked){
 if(typeof el.setAttribute === 'function'){
 el.setAttribute('data-addon-locked', 'laporan');
-el.setAttribute('title', 'Memerlukan add-on Laporan Lanjutan atau paket Business/Pro.');
+el.setAttribute('title', 'Memerlukan Laporan Lanjutan atau paket Business/Pro.');
 }
 if(el.style) el.style.opacity = '0.65';
 }else{
@@ -544,7 +544,7 @@ let wrap = document.querySelector('.wrap');
 if(wrap) wrap.insertBefore(existing, wrap.firstChild);
 }
 }
-existing.innerHTML = '<div><b>' + esc(TT('cabang_setup_banner_judul','Cabang ini masih status Setup')) + '</b><br><small>' + esc(TT('cabang_setup_banner_isi','Kamu bisa atur menu, meja, dapur & staf. Order dan katalog publik belum bisa diterima sampai paket diaktifkan.')) + '</small></div><a href="perpanjang.html?kode=' + encodeURIComponent(KODE || '') + '" class="btn-primary" style="text-decoration:none;white-space:nowrap">' + esc(TT('cabang_setup_banner_btn','Aktifkan Cabang')) + '</a>';
+existing.innerHTML = '<div><b>' + esc(TT('cabang_setup_banner_judul','Cabang ini masih status Setup')) + '</b><br><small>' + esc(TT('cabang_setup_banner_isi','Kamu bisa atur menu, meja, dapur & staf. Order dan Menu Digital publik belum bisa diterima sampai paket diaktifkan.')) + '</small></div><a href="perpanjang.html?kode=' + encodeURIComponent(KODE || '') + '" class="btn-primary" style="text-decoration:none;white-space:nowrap">' + esc(TT('cabang_setup_banner_btn','Aktifkan Cabang')) + '</a>';
 }catch(_){}
 }
 async function cekLisensiBos(){
@@ -1581,7 +1581,7 @@ function ensureBosKatalogLoaded(){
 return ensureScriptOnceBos(
 'bos-katalog.js?v=13.1',
 function(){ return typeof window.loadPengaturan === 'function' && typeof window.simpanPengaturanKatalog === 'function' && !window.simpanPengaturanKatalog.__kmLazyStub; },
-TT('bos_gagal_muat_katalog','Gagal memuat pengaturan katalog. Periksa koneksi internet.')
+TT('bos_gagal_muat_katalog','Gagal memuat pengaturan Menu Digital. Periksa koneksi internet.')
 );
 }
 function ensureBosEinvoiceLoaded(){
@@ -2234,7 +2234,7 @@ if(t === 'pengaturan'){
     if(typeof window.loadPengaturan === 'function') window.loadPengaturan();
     if(typeof renderQR === 'function') renderQR();
   }).catch(function(err){
-    if(_katInfoEl) _katInfoEl.textContent = (err && err.message) || TT('bos_gagal_muat_katalog','Gagal memuat pengaturan katalog. Periksa koneksi internet.');
+    if(_katInfoEl) _katInfoEl.textContent = (err && err.message) || TT('bos_gagal_muat_katalog','Gagal memuat pengaturan Menu Digital. Periksa koneksi internet.');
   });
   renderQR(); muatModeRestoranBos(); muatTampilkanPelayanBos(); muatNegaraBos(); muatGatewayBos(); muatMasalahPembayaranBos(); muatLoyaltyBos(); if(typeof window.muatEinvoiceConfigBos === 'function' && !window.muatEinvoiceConfigBos.__kmLazyStub) window.muatEinvoiceConfigBos().catch(function(){}); if(typeof window.muatSaluranConfigBos === 'function' && !window.muatSaluranConfigBos.__kmLazyStub) window.muatSaluranConfigBos().catch(function(){});
 }
@@ -6074,10 +6074,10 @@ async function toggleTampilSisaKatalog(menuId, checked, cbEl){
     await apiPost('/api/menu/update', { kode_warung: KODE, id: menuId, data: { tampil_sisa_katalog: nextVal } });
     let dm = db.menus.find(x => x.id === menuId); if(dm) dm.tampil_sisa_katalog = nextVal;
     let sm = stokRuangRows.find(x => x.id === menuId); if(sm) sm.tampil_sisa_katalog = nextVal;
-    tampilFeedbackBos('success', (m.n || m.nama || '') + ' • ' + TT('tampilkan_sisa_katalog', 'Tampilkan sisa di katalog'));
+    tampilFeedbackBos('success', (m.n || m.nama || '') + ' • ' + TT('tampilkan_sisa_katalog', 'Tampilkan sisa di Menu Digital'));
   }catch(e){
     if(cbEl) cbEl.checked = !checked;
-    tanganiErrorBos(e, TT('bos_gagal_ubah_sisa','Gagal ubah saklar sisa katalog'), null);
+    tanganiErrorBos(e, TT('bos_gagal_ubah_sisa','Gagal ubah saklar sisa Menu Digital'), null);
   }
 }
 async function toggleMenuHabisBos(menuId, habis, btnEl){
@@ -6685,7 +6685,7 @@ let stokInfo = isNoTrack
       : `${esc(TT('cukup_porsi', 'Cukup'))}: <b class="${stokQtyTampil <= 5 ? 'text-danger' : 'text-success'}">${stokQtyTampil}</b>${stokQtyTampil <= 0 ? ' ' + TT('stok_habis','HABIS') : stokQtyTampil <= 5 ? ' ' + TT('stok_mau_habis','MAU HABIS') : ''}${pembatasInfo}`)
     : `${TT('stok','Stok')}: <b class="${x.stok <= lowThresh ? 'text-danger' : 'text-success'}">${x.stok}</b>${x.stok <= 0 ? ' ' + TT('stok_habis','HABIS') : x.stok <= lowThresh ? ' ' + TT('stok_mau_habis','MAU HABIS') : ''}`);
 let switchSisa = (!isResep && !isNoTrack)
-  ? `<label style="display:inline-flex;align-items:center;gap:4px;font-size:11.5px;margin:4px 0 0;cursor:pointer"><input type="checkbox" style="width:auto;margin:0"${Number(x.tampil_sisa_katalog) === 1 ? ' checked' : ''} onchange="toggleTampilSisaKatalog('${esc(x.id)}',this.checked,this)"><span>${esc(TT('tampilkan_sisa_katalog','Tampilkan sisa di katalog'))}</span></label>`
+  ? `<label style="display:inline-flex;align-items:center;gap:4px;font-size:11.5px;margin:4px 0 0;cursor:pointer"><input type="checkbox" style="width:auto;margin:0"${Number(x.tampil_sisa_katalog) === 1 ? ' checked' : ''} onchange="toggleTampilSisaKatalog('${esc(x.id)}',this.checked,this)"><span>${esc(TT('tampilkan_sisa_katalog','Tampilkan sisa di Menu Digital'))}</span></label>`
   : '';
 let btnHabis = `<button class="${x.ditandai_habis ? 'btn-primary' : 'btn-danger'}" onclick="toggleMenuHabisBos('${x.id}',${x.ditandai_habis ? 'false' : 'true'},this)">${esc(x.ditandai_habis ? TT('buka_lagi', 'Buka lagi') : TT('tandai_habis', 'Tandai habis'))}</button>`;
 let btnTukar = `<button class="btn-ghost" onclick="bukaModalTukarCara('${esc(x.id)}')">${esc(TT('tukar_cara_stok', 'Tukar cara'))}</button>`;

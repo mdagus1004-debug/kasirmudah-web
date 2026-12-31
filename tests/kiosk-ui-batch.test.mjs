@@ -455,7 +455,7 @@ test('Static checks: kiosk.html, tambahan.html, dapur.js, dapur.html, sw.js meet
   // tambahan.html Kiosk add-on copy & rules
   assert.ok(tambahanHtml.includes('kioskAddonCard'));
   assert.ok(tambahanHtml.includes('Kiosk hanya untuk paket Pro. Upgrade ke Pro untuk beli Kiosk.'));
-  assert.ok(tambahanHtml.includes('Beli Add-on Kiosk'));
+  assert.ok(tambahanHtml.includes('Beli Kiosk'));
   assert.ok(tambahanHtml.includes('Kuota Kiosk kamu:'));
   assert.ok(tambahanHtml.includes('Sudah maksimal.'));
   assert.ok(tambahanHtml.includes("jenis_addon: 'kiosk'") || tambahanHtml.includes("ajukanAddon('kiosk'") || tambahanHtml.includes("'kiosk'"));
@@ -470,7 +470,7 @@ test('Static checks: kiosk.html, tambahan.html, dapur.js, dapur.html, sw.js meet
   assert.ok(dapurHtml.includes('dapur.js?v=13.5'));
 
   // sw.js bumped & kiosk.html NOT in CORE
-  assert.ok(swJs.includes("const CACHE = 'kasirmudah-v80';"));
+  assert.ok(swJs.includes("const CACHE = 'kasirmudah-v81';"));
   assert.ok(swJs.includes("'dapur.js?v=13.5'"));
   const coreBlock = swJs.match(/const CORE = \[([\s\S]*?)\];/);
   assert.ok(coreBlock && !coreBlock[1].includes('kiosk.html'), 'kiosk.html tidak boleh masuk CORE precache sw.js');

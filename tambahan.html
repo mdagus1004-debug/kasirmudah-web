@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title data-i18n="tambahan_page_title">Tambah Kuota & Add-on - KasirMudah</title>
+<title data-i18n="tambahan_page_title">Tambah Kuota & Fitur - KasirMudah</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" media="print" onload="this.media='all'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"></noscript><link rel="stylesheet" href="style.css?v=14.1">
 </head>
 <body class="billing-page">
 <div class="billing-wrap"><div class="billing-card"><div class="billing-grid"><div class="billing-col-left">
 <div class="auth-eyebrow" data-i18n="kasir_restoran">Kasir Restoran</div>
-<h2 data-i18n="tambah_fitur">Tambah Kuota & Add-on</h2>
+<h2 data-i18n="tambah_fitur">Tambah Kuota & Fitur</h2>
 <p class="muted" style="margin-bottom:10px" data-i18n="tambah_fitur_desc">Tambah meja atau staf jika kuota habis.</p>
 
 <div id="pilihBahasa" style="margin-top:10px"></div>
@@ -48,7 +48,7 @@
         <span data-i18n="tmb_btn_menu_100">Tambah Menu (+100)</span> <small><span class="harga-display" data-rm="5" data-idr="15000">-</span> / <span data-i18n="prp_per_bln_short">bln</span></small>
     </button>
     <button class="plan-btn" id="btnAddonKatalog" onclick="ajukan(event, 'katalog', 1, 'tmb_btn_aktifkan_katalog', 'RM 25 / bulan', 25, 75000)">
-        <span data-i18n="tmb_btn_aktifkan_katalog">Aktifkan Katalog</span> <small><span class="harga-display" data-rm="25" data-idr="75000">-</span> / <span data-i18n="prp_per_bln_short">bln</span></small>
+        <span data-i18n="tmb_btn_aktifkan_katalog">Aktifkan Menu Digital</span> <small><span class="harga-display" data-rm="25" data-idr="75000">-</span> / <span data-i18n="prp_per_bln_short">bln</span></small>
     </button>
     <button class="plan-btn" id="btnAddonGrow" onclick="ajukan(event, 'grow', 1, 'tmb_btn_grow', 'RM 15 / bulan', 15, 45000)">
         <span data-i18n="tmb_btn_grow">Fitur Grow + SELECT</span> <small><span class="harga-display" data-rm="15" data-idr="45000">-</span> / <span data-i18n="prp_per_bln_short">bln</span></small>
@@ -65,11 +65,11 @@
 </div>
 
 <p id="katalogNotice" class="muted" style="display:none;text-align:center;margin-top:8px;font-size:12px" data-i18n="tmb_katalog_notice_bus">
-  Katalog hanya tersedia sebagai add-on untuk paket Business.
+  Menu Digital hanya tersedia untuk paket Business.
 </p>
 
 <div id="kioskAddonCard" style="display:none;margin-top:12px;padding:12px 14px;border-radius:12px;background:#fff;border:1.5px solid var(--line)">
-  <div style="font-weight:800;font-size:14px;color:var(--ink)" data-i18n="tmb_kiosk_card_title">Self Order Kiosk (Add-on Pro)</div>
+  <div style="font-weight:800;font-size:14px;color:var(--ink)" data-i18n="tmb_kiosk_card_title">Self Order Kiosk (Paket Pro)</div>
   <div id="kioskAddonStatusText" class="muted" style="margin-top:4px;font-size:12.5px;line-height:1.45"></div>
   <div id="kioskAddonBuyWrap" style="display:none;margin-top:10px">
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
@@ -78,7 +78,7 @@
       <span id="kioskTotalLabel" style="font-size:12.5px;font-weight:700;color:var(--primary)"></span>
     </div>
     <button type="button" class="plan-btn" id="btnAddonKiosk" style="width:100%;margin-top:10px" onclick="ajukanKiosk(event)">
-      <span id="btnAddonKioskLabel" data-i18n="tmb_kiosk_buy_btn">Beli Add-on Kiosk</span>
+      <span id="btnAddonKioskLabel" data-i18n="tmb_kiosk_buy_btn">Beli Kiosk</span>
       <small id="btnAddonKioskPrice">-</small>
     </button>
   </div>
@@ -88,7 +88,7 @@
   <div style="font-weight:800;font-size:14px;color:var(--ink)" data-i18n="tmb_layar_card_title">Layar Status Pesanan</div>
   <div id="layarAddonStatusText" class="muted" style="margin-top:4px;font-size:12.5px;line-height:1.45"></div>
   <button type="button" class="plan-btn" id="btnAddonLayar" style="width:100%;margin-top:10px;display:none" onclick="ajukanLayarStatus(event)">
-    <span id="btnAddonLayarLabel" data-i18n="tmb_layar_buy_btn">Beli Add-on Layar Status</span>
+    <span id="btnAddonLayarLabel" data-i18n="tmb_layar_buy_btn">Beli Layar Status</span>
     <small><span class="harga-display" data-rm="15" data-idr="45000">-</span> / <span data-i18n="prp_per_bln_short">bln</span></small>
   </button>
 </div>
@@ -203,7 +203,7 @@
     <input id="ordNomor" readonly>
     <button type="button" class="btn-ghost" onclick="salinNomor()" style="white-space:nowrap" data-i18n="salin">Salin</button>
   </div>
-  <label class="field-lbl" for="ordPaket" data-i18n="byr_addon_dipilih">Add-on Dipilih</label>
+  <label class="field-lbl" for="ordPaket" data-i18n="byr_addon_dipilih">Fitur Dipilih</label>
   <input id="ordPaket" readonly style="background:#f3f4f6">
   <!-- PERBAIKAN IDR: tambah id labelMataUangJumlah -->
   <label class="field-lbl" id="labelMataUangJumlah" for="ordJumlah" data-i18n="byr_jumlah_bayar">Jumlah yang Harus Dibayar</label>
@@ -222,7 +222,7 @@
 
 <div class="status-card">
   <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-    <h3 style="margin:0" data-i18n="tmb_status_judul">Status Add-on Saya</h3>
+    <h3 style="margin:0" data-i18n="tmb_status_judul">Status Fitur Saya</h3>
     <button type="button" class="btn-ghost" onclick="onMuatUlangManual()" style="padding:5px 10px;font-size:12px" data-i18n="gw_issues_muat_ulang">Muat Ulang</button>
   </div>
   <div id="pollNetMsg" class="pay-msg" style="margin-top:8px"></div>
@@ -258,7 +258,7 @@
 </div>
 
 <script src="license.js?v=10.2"></script>
-<script src="bahasa-core.js?v=13.8"></script>
+<script src="bahasa-core.js?v=13.9"></script>
 <script src="update.js?v=1"></script>
 <script src="riwayat-lipat.js?v=1"></script>
 <script src="bayar-lisensi.js?v=4"></script>
@@ -266,15 +266,15 @@
 window.BAYAR_LISENSI_CONFIG = {
   orderType: 'addon',
   emptyOrderMsgKey: 'tmb_belum_ada_pesanan',
-  emptyOrderMsgFb: 'Belum ada pesanan add-on.',
+  emptyOrderMsgFb: 'Belum ada pesanan.',
   missingOrderErrKey: 'byr_pilih_addon_dulu',
-  missingOrderErrFb: 'Pilih add-on terlebih dahulu.',
+  missingOrderErrFb: 'Pilih fitur terlebih dahulu.',
   activeMsgKeyA: 'byr_addon_aktif_msg_a',
-  activeMsgFbA: 'Add-on',
+  activeMsgFbA: 'Fitur',
   activeMasaKey: 'byr_addon_aktif_masa',
   activeMasaFb: 'Masa aktif toko sampai',
   rejectMsgKeyA: 'byr_ditolak_addon_msg_a',
-  rejectMsgFbA: 'Bukti add-on',
+  rejectMsgFbA: 'Bukti pembayaran',
   afterHargaUpdated: function(){
     muatTierTambahan();
   }
@@ -348,8 +348,8 @@ function renderKartuAddonKiosk(){
   buyWrap.style.display = 'block';
   if(btn) btn.disabled = false;
   if(kuota <= 0){
-    statusEl.textContent = 'Beli Add-on Kiosk - ' + formatHargaKioskPerSlot();
-    if(btnLbl) btnLbl.textContent = 'Beli Add-on Kiosk';
+    statusEl.textContent = 'Beli Kiosk - ' + formatHargaKioskPerSlot();
+    if(btnLbl) btnLbl.textContent = 'Beli Kiosk';
   } else {
     statusEl.textContent = 'Kuota Kiosk kamu: ' + kuota + ' / ' + KIOSK_MAX_KUOTA + '. Tambah kuota (' + formatHargaKioskPerSlot() + ').';
     if(btnLbl) btnLbl.textContent = 'Tambah Kuota Kiosk';
@@ -384,12 +384,12 @@ function renderKartuAddonLayar(){
   if(LAYAR_AKTIF_LOKAL){
     btn.style.display = 'none';
     btn.disabled = true;
-    statusEl.textContent = 'Add-on Layar Status Pesanan sudah aktif untuk kedai ini.';
+    statusEl.textContent = 'Layar Status Pesanan sudah aktif untuk kedai ini.';
     return;
   }
   btn.style.display = 'flex';
   btn.disabled = false;
-  if(btnLbl) btnLbl.textContent = 'Beli Add-on Layar Status';
+  if(btnLbl) btnLbl.textContent = 'Beli Layar Status';
   statusEl.textContent = 'Tampilkan nomor antrian pesanan di layar TV / monitor (opsional, berbayar untuk semua paket).';
   if(typeof updateSemuaHargaTampilan === 'function') updateSemuaHargaTampilan();
 }
@@ -887,7 +887,7 @@ function terapkanAturanTierTambahan(tier, periode, lisOpt){
   var katNotice = document.getElementById('katalogNotice');
   if(katNotice){
     var _h59t = CURRENCY ? formatHargaDisplay(59, CURRENCY) : '';
-    katNotice.textContent = TT('tmb_notice_katalog', 'Katalog hanya tersedia sebagai add-on untuk paket Business.')
+    katNotice.textContent = TT('tmb_notice_katalog', 'Menu Digital hanya tersedia untuk paket Business.')
       .replace(/\bBusiness\b/, 'Business' + (_h59t && _h59t !== '-' ? ' (' + _h59t + ')' : ''));
   }
   if(TIER_AKTIF === 'TRIAL'){
@@ -903,7 +903,7 @@ function terapkanAturanTierTambahan(tier, periode, lisOpt){
     if(btnMyInvois) btnMyInvois.style.display = 'none';
     if(btnEfaktur) btnEfaktur.style.display = 'none';
     if(rm99Notice){
-      rm99Notice.textContent = TT('tmb_notice_trial', 'Paket TRIAL sudah termasuk semua fitur & kuota. Tidak perlu tambah add-on.');
+      rm99Notice.textContent = TT('tmb_notice_trial', 'Paket TRIAL sudah termasuk semua fitur & kuota. Tidak perlu tambah fitur lagi.');
       rm99Notice.style.display = 'block';
     }
     if(katNotice) katNotice.style.display = 'none';
@@ -1024,19 +1024,19 @@ async function ajukan(event, jenisDb, jumlah, labelKey, hargaLabel, hargaRmArg, 
   if(jenisNorm === 'katalog'){
     if(TIER_AKTIF !== 'RM 59'){
       var _h59e = CURRENCY ? formatHargaDisplay(59, CURRENCY) : '';
-      setMsg(TT('tmb_katalog_hanya_rm59', 'Fitur Katalog hanya tersedia sebagai add-on untuk paket Business.')
+      setMsg(TT('tmb_katalog_hanya_rm59', 'Fitur Menu Digital hanya tersedia untuk paket Business.')
         .replace(/\bBusiness\b/, 'Business' + (_h59e && _h59e !== '-' ? ' (' + _h59e + ')' : '')), true);
       return;
     }
     if(KATALOG_AKTIF_LOKAL){
-      setMsg(TT('tmb_katalog_sudah_aktif', 'Fitur Katalog sudah aktif untuk kedai ini.'), true);
+      setMsg(TT('tmb_katalog_sudah_aktif', 'Fitur Menu Digital sudah aktif untuk kedai ini.'), true);
       return;
     }
   }
   if(jenisNorm === 'grow'){
     if(TIER_AKTIF !== 'RM 59'){
       var _h59g = CURRENCY ? formatHargaDisplay(59, CURRENCY) : '';
-      setMsg(TT('tmb_grow_hanya_rm59', 'Fitur Grow hanya tersedia sebagai add-on untuk paket Business.')
+      setMsg(TT('tmb_grow_hanya_rm59', 'Fitur Grow hanya tersedia untuk paket Business.')
         .replace(/\bBusiness\b/, 'Business' + (_h59g && _h59g !== '-' ? ' (' + _h59g + ')' : '')), true);
       return;
     }
@@ -1057,7 +1057,7 @@ async function ajukan(event, jenisDb, jumlah, labelKey, hargaLabel, hargaRmArg, 
   }
   if(jenisNorm === 'myinvois'){
     if(NEGARA_LISENSI !== 'MY'){
-      setMsg(NEGARA_LISENSI ? TT('tmb_myinvois_hanya_my', 'Add-on MyInvois hanya tersedia untuk warung Malaysia (MY).') : 'Negara warung wajib dipilih terlebih dahulu (Indonesia atau Malaysia).', true);
+      setMsg(NEGARA_LISENSI ? TT('tmb_myinvois_hanya_my', 'MyInvois hanya tersedia untuk warung Malaysia (MY).') : 'Negara warung wajib dipilih terlebih dahulu (Indonesia atau Malaysia).', true);
       return;
     }
     if(TIER_AKTIF !== 'RM 29'){
@@ -1071,7 +1071,7 @@ async function ajukan(event, jenisDb, jumlah, labelKey, hargaLabel, hargaRmArg, 
   }
   if(jenisNorm === 'efaktur'){
     if(NEGARA_LISENSI !== 'ID'){
-      setMsg(NEGARA_LISENSI ? TT('tmb_efaktur_hanya_id', 'Add-on e-Faktur hanya tersedia untuk warung Indonesia (ID).') : 'Negara warung wajib dipilih terlebih dahulu (Indonesia atau Malaysia).', true);
+      setMsg(NEGARA_LISENSI ? TT('tmb_efaktur_hanya_id', 'e-Faktur hanya tersedia untuk warung Indonesia (ID).') : 'Negara warung wajib dipilih terlebih dahulu (Indonesia atau Malaysia).', true);
       return;
     }
     if(TIER_AKTIF !== 'RM 29'){
@@ -1084,7 +1084,7 @@ async function ajukan(event, jenisDb, jumlah, labelKey, hargaLabel, hargaRmArg, 
     }
   }
   if(jenisNorm === 'layar_status' && LAYAR_AKTIF_LOKAL){
-    setMsg('Add-on Layar Status Pesanan sudah aktif untuk kedai ini.', true);
+    setMsg('Layar Status Pesanan sudah aktif untuk kedai ini.', true);
     return;
   }
 
@@ -1102,7 +1102,7 @@ async function ajukan(event, jenisDb, jumlah, labelKey, hargaLabel, hargaRmArg, 
       dapur: 'Dapur (+1)',
       meja: 'Meja (+15)',
       menu: 'Menu (+100)',
-      katalog: 'Aktifkan Katalog',
+      katalog: 'Aktifkan Menu Digital',
       grow: 'Fitur Grow + SELECT',
       laporan: 'Laporan Lanjutan',
       myinvois: 'MyInvois (Malaysia)',
@@ -1195,7 +1195,7 @@ async function ajukanLayarStatus(event){
     return;
   }
   if(LAYAR_AKTIF_LOKAL){
-    setMsg('Add-on Layar Status Pesanan sudah aktif untuk kedai ini.', true);
+    setMsg('Layar Status Pesanan sudah aktif untuk kedai ini.', true);
     return;
   }
   await ajukan(event, 'layar_status', 1, 'tmb_btn_layar_status', 'RM 15 / bulan', 15, 45000);

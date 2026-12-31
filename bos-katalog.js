@@ -113,13 +113,13 @@ if(info){
 let _h25 = typeof window.formatHargaAdmin === 'function' ? window.formatHargaAdmin(25) : '';
 let _h59 = typeof window.formatHargaAdmin === 'function' ? window.formatHargaAdmin(59) : '';
 let _h99 = typeof window.formatHargaAdmin === 'function' ? window.formatHargaAdmin(99) : '';
-if(tier === 'RM 29') info.textContent = TK('kat_hanya_business_info','Katalog hanya tersedia untuk paket Business ke atas. Upgrade paket di Perpanjang.').replace(/\bBusiness\b/, 'Business' + (_h59 && _h59 !== '-' ? ' (' + _h59 + ')' : ''));
-else if(isKatalogBlokirTrialAtauSetup() && ((typeof isSetupBranch === 'function' && isSetupBranch()) || (typeof LISENSI !== 'undefined' && LISENSI && String(LISENSI.status || '').trim().toLowerCase() === 'setup'))) info.textContent = TK('kat_katalog_status_setup','Katalog: NONAKTIF (Cabang masih status Setup). Aktifkan cabang dulu.');
-else if(isKatalogBlokirTrialAtauSetup() && tier === 'TRIAL') info.textContent = TK('kat_katalog_status_trial_habis','Katalog: NONAKTIF (Masa TRIAL habis). Perpanjang paket untuk mengaktifkan kembali.');
-else if(isKatalogBlokirTrialAtauSetup()) info.textContent = TK('kat_katalog_status_setup','Katalog: NONAKTIF (Cabang masih status Setup). Aktifkan cabang dulu.');
-else if(tier === 'TRIAL') info.textContent = TK('kat_katalog_status_trial','Katalog: AKTIF (Termasuk Paket TRIAL)');
-else if(tier === 'RM 99') info.textContent = TK('kat_katalog_status_pro','Katalog: AKTIF (Termasuk Paket Pro)').replace(/\b(Pro|RM\s*99)\b/, 'Pro' + (_h99 && _h99 !== '-' ? ' (' + _h99 + ')' : ''));
-else info.textContent = aktif ? TK('kat_katalog_status_aktif','Katalog: AKTIF') : (TK('katalog_belum_status','Katalog: BELUM AKTIF - Beli dulu') + (_h25 && _h25 !== '-' ? ' (' + _h25 + '/bulan)' : ''));
+if(tier === 'RM 29') info.textContent = TK('kat_hanya_business_info','Menu Digital hanya tersedia untuk paket Business ke atas. Upgrade paket di Perpanjang.').replace(/\bBusiness\b/, 'Business' + (_h59 && _h59 !== '-' ? ' (' + _h59 + ')' : ''));
+else if(isKatalogBlokirTrialAtauSetup() && ((typeof isSetupBranch === 'function' && isSetupBranch()) || (typeof LISENSI !== 'undefined' && LISENSI && String(LISENSI.status || '').trim().toLowerCase() === 'setup'))) info.textContent = TK('kat_katalog_status_setup','Menu Digital: NONAKTIF (Cabang masih status Setup). Aktifkan cabang dulu.');
+else if(isKatalogBlokirTrialAtauSetup() && tier === 'TRIAL') info.textContent = TK('kat_katalog_status_trial_habis','Menu Digital: NONAKTIF (Masa TRIAL habis). Perpanjang paket untuk mengaktifkan kembali.');
+else if(isKatalogBlokirTrialAtauSetup()) info.textContent = TK('kat_katalog_status_setup','Menu Digital: NONAKTIF (Cabang masih status Setup). Aktifkan cabang dulu.');
+else if(tier === 'TRIAL') info.textContent = TK('kat_katalog_status_trial','Menu Digital: AKTIF (Termasuk Paket TRIAL)');
+else if(tier === 'RM 99') info.textContent = TK('kat_katalog_status_pro','Menu Digital: AKTIF (Termasuk Paket Pro)').replace(/\b(Pro|RM\s*99)\b/, 'Pro' + (_h99 && _h99 !== '-' ? ' (' + _h99 + ')' : ''));
+else info.textContent = aktif ? TK('kat_katalog_status_aktif','Menu Digital: AKTIF') : (TK('katalog_belum_status','Menu Digital: BELUM AKTIF - Beli dulu') + (_h25 && _h25 !== '-' ? ' (' + _h25 + '/bulan)' : ''));
 }
 let btn = document.getElementById('btnBeliKatalog');
 if(btn) btn.style.display = (tier === 'RM 29' || tier === 'RM 99' || tier === 'TRIAL' || aktif || isKatalogBlokirTrialAtauSetup()) ? 'none' : 'block';
@@ -129,15 +129,15 @@ if(box) box.style.display = aktif ? 'block' : 'none';
 async function simpanPengaturanKatalog(btnEl){
 let btn = typeof resolveActionBtn === 'function' ? resolveActionBtn(btnEl, 'btnSimpanKatalog') : (btnEl || null);
 if(isKatalogBlokirTrialAtauSetup()){
-alert(TK('kat_katalog_blokir_nonaktif','Katalog tidak aktif saat TRIAL habis atau cabang masih Setup. Perpanjang atau aktifkan paket terlebih dahulu.'));
+alert(TK('kat_katalog_blokir_nonaktif','Menu Digital tidak aktif saat TRIAL habis atau cabang masih Setup. Perpanjang atau aktifkan paket terlebih dahulu.'));
 return;
 }
 if(getTierAktifBos() === 'RM 29'){
 let _h59a = typeof window.formatHargaAdmin === 'function' ? window.formatHargaAdmin(59) : '';
-alert(TK('kat_hanya_business_alert','Fitur Katalog hanya untuk paket Business ke atas.').replace(/\bBusiness\b/, 'Business' + (_h59a && _h59a !== '-' ? ' (' + _h59a + ')' : '')));
+alert(TK('kat_hanya_business_alert','Fitur Menu Digital hanya untuk paket Business ke atas.').replace(/\bBusiness\b/, 'Business' + (_h59a && _h59a !== '-' ? ' (' + _h59a + ')' : '')));
 return;
 }
-if(!isKatalogAktif()){ alert(TK('katalog_belum_status','Katalog belum aktif. Beli dulu.')); return; }
+if(!isKatalogAktif()){ alert(TK('katalog_belum_status','Menu Digital belum aktif. Beli dulu.')); return; }
 let soVal = (document.getElementById('inSelfOrder')||{}).value !== '0';
 let data = { kedai: KODE, nama_warung: (document.getElementById('inNamaWarung')||{}).value || '', jam_buka: (document.getElementById('inJamBuka')||{}).value || '', no_wa: (document.getElementById('inNoWa')||{}).value || '', banner_promo: (document.getElementById('inBanner')||{}).value || '', status_buka: (document.getElementById('inStatusBuka')||{}).value || 'Buka', qr_bayar_url: (document.getElementById('inQrBayar')||{}).value || '', no_rekening: (document.getElementById('inNoRek')||{}).value || '', nama_bank: (document.getElementById('inBank')||{}).value || '', nama_pemilik: (document.getElementById('inPemilik')||{}).value || '', katalog_aktif: true };
 if(typeof setBtnBusy === 'function') setBtnBusy(btn, true, TK('bos_menyimpan','Menyimpan...'));
@@ -153,8 +153,8 @@ if(ok === false) throw new Error(TK('kat_gagal_simpan_self_order','Gagal menyimp
 }
 try{ localStorage.setItem('km_self_order_' + KODE, soVal ? '1' : '0'); }catch(_){}
 pengaturan = { ...pengaturan, ...data, selfOrder: soVal };
-if(typeof tampilFeedbackBos === 'function') tampilFeedbackBos('success', TK('katalog_simpan_ok','Pengaturan Katalog disimpan'));
-alert(TK('katalog_simpan_ok','Pengaturan Katalog disimpan'));
+if(typeof tampilFeedbackBos === 'function') tampilFeedbackBos('success', TK('katalog_simpan_ok','Pengaturan Menu Digital disimpan'));
+alert(TK('katalog_simpan_ok','Pengaturan Menu Digital disimpan'));
 }catch(e){
 if(typeof window.setBtnSaveError === 'function' && btn) window.setBtnSaveError(btn, TK('bos_belum_tersimpan','Belum tersimpan, coba lagi'));
 if(typeof tampilFeedbackBos === 'function') tampilFeedbackBos('error', TK('gagal','Gagal') + ': ' + e.message);
@@ -168,7 +168,7 @@ async function uploadQrBayar(input){
 let f = input.files && input.files[0]; if(!f) return;
 let dataUrl = await kompresFoto(f);
 let el = document.getElementById('inQrBayar'); if(el) el.value = dataUrl;
-alert(TK('katalog_qr_dimuat','QR Bayar dimuat, klik Simpan Pengaturan Katalog'));
+alert(TK('katalog_qr_dimuat','QR Bayar dimuat, klik Simpan Pengaturan Menu Digital'));
 }
 (function(){
 let origBeli = beliTambah;
@@ -193,7 +193,7 @@ return;
 if(j === 'katalog'){
 if(tier === 'RM 29'){
 let _h59c = typeof window.formatHargaAdmin === 'function' ? window.formatHargaAdmin(59) : '';
-alert(TK('kat_hanya_business_alert','Fitur Katalog hanya untuk paket Business ke atas.').replace(/\bBusiness\b/, 'Business' + (_h59c && _h59c !== '-' ? ' (' + _h59c + ')' : '')));
+alert(TK('kat_hanya_business_alert','Fitur Menu Digital hanya untuk paket Business ke atas.').replace(/\bBusiness\b/, 'Business' + (_h59c && _h59c !== '-' ? ' (' + _h59c + ')' : '')));
 return;
 }
 window.location.href = 'tambahan.html';
@@ -230,7 +230,7 @@ try{
 if(!isKatalogAktif()) return items;
 let base = baseUrl();
 db.mejas.forEach(mj=>{
-items.push({ judul: 'KATALOG - ' + mj.nama, sub: 'KATALOG • ' + mj.nama, url: base + 'menu.html?kode=' + encodeURIComponent(KODE) + '&meja=' + encodeURIComponent(mj.nama) + '&lock=1' });
+items.push({ judul: 'MENU DIGITAL - ' + mj.nama, sub: 'MENU DIGITAL • ' + mj.nama, url: base + 'menu.html?kode=' + encodeURIComponent(KODE) + '&meja=' + encodeURIComponent(mj.nama) + '&lock=1' });
 });
 }catch(e){}
 return items;

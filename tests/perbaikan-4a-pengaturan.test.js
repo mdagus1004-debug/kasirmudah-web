@@ -68,9 +68,9 @@ function loadBahasaCoreCtx({ localStorage, fetch, kode = 'KM-TEST-01', token = '
   const langIdSrc = readFile('lang-id.js');
   const langEnSrc = readFile('lang-en.js');
   const langMap = {
-    'lang-ms.js?v=13.8': langMsSrc,
-    'lang-id.js?v=13.8': langIdSrc,
-    'lang-en.js?v=13.8': langEnSrc,
+    'lang-ms.js?v=13.9': langMsSrc,
+    'lang-id.js?v=13.9': langIdSrc,
+    'lang-en.js?v=13.9': langEnSrc,
   };
   let reloadCount = 0;
   const ctx = {

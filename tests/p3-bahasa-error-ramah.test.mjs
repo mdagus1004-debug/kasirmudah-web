@@ -29,7 +29,7 @@ test('P3: kamus ms/id/en paritas kunci penuh tanpa nilai kosong', () => {
 test('P3.14: kiosk.html dan status.html terhubung ke bahasa-core.js dan kamus 3 bahasa', () => {
   for (const file of ['kiosk.html', 'status.html']) {
     const html = fs.readFileSync(file, 'utf8');
-    assert.match(html, /bahasa-core\.js\?v=13\.8/, `${file} harus memuat bahasa-core.js?v=13.8`);
+    assert.match(html, /bahasa-core\.js\?v=13\.9/, `${file} harus memuat bahasa-core.js?v=13.9`);
     assert.match(html, /window\.getKodeWarung/, `${file} harus mendefinisikan window.getKodeWarung`);
     assert.match(html, /data-i18n="/, `${file} harus memiliki atribut data-i18n`);
   }

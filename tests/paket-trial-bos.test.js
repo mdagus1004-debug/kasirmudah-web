@@ -407,7 +407,7 @@ await test('3. bos-katalog.js: aktif/expired TRIAL, setup, dan RM 59 tanpa/denga
   assert.equal(vm.runInContext('JATAH.katalog', ctxOk), 1);
   assert.ok(ctxOk._byId.get('katalogInfo').textContent.includes('AKTIF (Termasuk Paket TRIAL)'));
   assert.equal(ctxOk._byId.get('boxPengaturanKatalog').style.display, 'block');
-  assert.ok(vm.runInContext('qrItems()', ctxOk).some((it) => it.judul === 'KATALOG - Meja 1'));
+  assert.ok(vm.runInContext('qrItems()', ctxOk).some((it) => it.judul === 'MENU DIGITAL - Meja 1'));
 
   // B. TRIAL kedaluwarsa -> nonaktif, kotak tersembunyi, simpan diblokir, QR tidak bocor
   const ctxExp = makeBrowserCtx({ search: '?kode=KM-KAT-EXP', fetchMock: fetchSpy });
@@ -468,7 +468,7 @@ await test('3. bos-katalog.js: aktif/expired TRIAL, setup, dan RM 59 tanpa/denga
   await vm.runInContext('cekLisensiBos()', ctx59Yes);
   vm.runInContext("db.mejas = [{ id: 'm1', nama: 'Meja 1' }]; syncJatahKatalog();", ctx59Yes);
   assert.equal(vm.runInContext('isKatalogAktif()', ctx59Yes), true);
-  assert.ok(vm.runInContext('qrItems()', ctx59Yes).some((it) => it.judul === 'KATALOG - Meja 1'));
+  assert.ok(vm.runInContext('qrItems()', ctx59Yes).some((it) => it.judul === 'MENU DIGITAL - Meja 1'));
 });
 
 await test('4. perpanjang.html: hitungSisaHari memakai window.tanggalLisensiHariIni (offset waktu server)', async () => {
@@ -561,7 +561,7 @@ await test('5. Server: /api/pengaturan/save & /api/grow/ringkasan tolak TRIAL ha
 
 await test('6. Konsistensi versi cache & ?v= pasca TRIAL-BOS', async () => {
   const sw = read('sw.js');
-  assert.ok(sw.includes("const CACHE = 'kasirmudah-v80';"), 'sw.js wajib CACHE kasirmudah-v80');
+  assert.ok(sw.includes("const CACHE = 'kasirmudah-v81';"), 'sw.js wajib CACHE kasirmudah-v81');
   assert.ok(sw.includes("'license.js?v=10.2'"), 'sw.js CORE wajib license.js?v=10.2');
   assert.ok(sw.includes("'bos.js?v=14.3'"), 'sw.js CORE wajib bos.js?v=14.3');
   assert.ok(sw.includes("'bos-katalog.js?v=13.1'"), 'sw.js CORE wajib bos-katalog.js?v=13.1');

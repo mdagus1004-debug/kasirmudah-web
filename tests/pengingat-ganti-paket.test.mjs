@@ -242,7 +242,7 @@ test('Test 3: Business + Grow/Katalog + Layar aktif, tekan Starter -> AKAN_MATI 
   const blokMati = isi.slice(idxMati, idxTetap);
   const blokTetap = isi.slice(idxTetap);
   assert.match(blokMati, /Grow kamu masih aktif 10 hari/);
-  assert.match(blokMati, /Katalog kamu masih aktif 12 hari/);
+  assert.match(blokMati, /Menu Digital kamu masih aktif 12 hari/);
   assert.match(blokTetap, /Layar Status Pesanan masih aktif 21 hari\. Layar tetap jalan di semua paket\./);
   assert.equal(/Layar/.test(blokMati), false, 'Layar tidak boleh masuk AKAN_MATI');
 
@@ -322,11 +322,11 @@ test('Test 6: Label cabang sudah betul (RM 29 = Starter, RM 59 = Business, RM 99
   assert.match(thnHtml, /ajukan\('Cabang RM 99 \(Tahunan\)',365,'RM 99','tahunan'\)[\s\S]*?Paket Pro/);
   assert.equal(/Paket Atas/.test(thnHtml), false);
 
-  // Pastikan pola modal standar, tidak memanggil /api/pengaturan/get, dan CACHE tetap kasirmudah-v80
+  // Pastikan pola modal standar, tidak memanggil /api/pengaturan/get, dan CACHE tetap kasirmudah-v81
   assert.match(HTML, /id="modalPengingatGantiPaket"\s+class="modal modal-sheet no-print"/);
   assert.match(HTML, /class="modal-box modal-box-sm"/);
   assert.match(HTML, /Batal, Kembali/);
   assert.match(HTML, /Ya, Lanjut Ganti Paket/);
   assert.equal(/\/api\/pengaturan\/get/.test(HTML), false);
-  assert.ok(SW_SRC.includes("const CACHE = 'kasirmudah-v80';"));
+  assert.ok(SW_SRC.includes("const CACHE = 'kasirmudah-v81';"));
 });
