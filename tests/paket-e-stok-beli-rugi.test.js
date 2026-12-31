@@ -510,7 +510,7 @@ class FixedDate extends RealDate {
     assert.deepStrictEqual(akAfter.json, akBefore.json, 'Arus Kas sama persis sebelum dan sesudah pencatatan buang');
   });
 
-  await runTest('5. Tiga bahasa paritas penuh, cache sw.js kasirmudah-v74, dan batasan UI terjaga', async () => {
+  await runTest('5. Tiga bahasa paritas penuh, cache sw.js kasirmudah-v75, dan batasan UI terjaga', async () => {
     const ms = loadDict('lang-ms.js');
     const id = loadDict('lang-id.js');
     const en = loadDict('lang-en.js');
@@ -536,7 +536,7 @@ class FixedDate extends RealDate {
     }
 
     const sw = read('sw.js');
-    assert.ok(sw.includes("const CACHE = 'kasirmudah-v74';"), 'sw.js wajib kasirmudah-v74');
+    assert.ok(sw.includes("const CACHE = 'kasirmudah-v75';"), 'sw.js wajib kasirmudah-v75');
     const stokJs = read('bos-stok.js');
     assert.ok(!stokJs.includes('Tambah Stok'), 'bos-stok.js tidak boleh mengandung Tambah Stok');
     const biayaJs = read('bos-biaya.js');

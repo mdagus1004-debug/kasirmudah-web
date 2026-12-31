@@ -2185,7 +2185,14 @@
       menu_ketik_meja_lbl:'Atau taip nama/nombor meja',
       menu_ketik_meja_ph:'Contoh: Meja 2',
       menu_pindah_keranjang_meja:'Pindah troli ke Meja',
-      menu_mulai_baru_meja:'Mula baharu di Meja'
+      menu_mulai_baru_meja:'Mula baharu di Meja',
+      tersimpan:'Disimpan',
+      bos_wa_tersimpan:'Nombor WA Bos disimpan.',
+      bos_template_ok:'Templat berjaya digunakan & disimpan.',
+      sembunyikan_pratinjau_btn:'Sembunyikan Pratonton',
+      lihat_pratinjau_btn:'Lihat Pratonton',
+      edit_menu_btn:'Sunting Menu',
+      duplikat_menu_btn:'Salin Menu'
   };
   if(typeof window !== "undefined" && typeof window.registerBahasa === "function"){
     window.registerBahasa("ms", DATA);

@@ -2185,7 +2185,14 @@
       menu_ketik_meja_lbl:'Or type table name/number',
       menu_ketik_meja_ph:'Example: Table 2',
       menu_pindah_keranjang_meja:'Move cart to Table',
-      menu_mulai_baru_meja:'Start fresh at Table'
+      menu_mulai_baru_meja:'Start fresh at Table',
+      tersimpan:'Saved',
+      bos_wa_tersimpan:'Owner WhatsApp number saved.',
+      bos_template_ok:'Template applied & saved.',
+      sembunyikan_pratinjau_btn:'Hide Preview',
+      lihat_pratinjau_btn:'View Preview',
+      edit_menu_btn:'Edit Menu',
+      duplikat_menu_btn:'Duplicate Menu'
   };
   if(typeof window !== "undefined" && typeof window.registerBahasa === "function"){
     window.registerBahasa("en", DATA);

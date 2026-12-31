@@ -27,13 +27,13 @@ function findForbidden(dict, words) {
   return hits;
 }
 
-test('1. Paritas jumlah kunci tiga kamus tetap 2185 dan istilah terkunci tetap utuh', () => {
+test('1. Paritas jumlah kunci tiga kamus tetap 2192 dan istilah terkunci tetap utuh', () => {
   const idKeys = Object.keys(id).sort();
   const msKeys = Object.keys(ms).sort();
   const enKeys = Object.keys(en).sort();
-  assert.equal(idKeys.length, 2185);
-  assert.equal(msKeys.length, 2185);
-  assert.equal(enKeys.length, 2185);
+  assert.equal(idKeys.length, 2192);
+  assert.equal(msKeys.length, 2192);
+  assert.equal(enKeys.length, 2192);
   assert.deepEqual(idKeys, msKeys);
   assert.deepEqual(idKeys, enKeys);
 
@@ -94,7 +94,7 @@ test('4. Kamus EN memakai ejaan UK (catalogue, licence kata benda, summarise, un
   assert.equal(en.masuk_kasir, 'Cashier Login');
 });
 
-test('5. Fallback HTML/JS bersih dari istilah campur negara dan cache sw.js kasirmudah-v74', () => {
+test('5. Fallback HTML/JS bersih dari istilah campur negara dan cache sw.js kasirmudah-v75', () => {
   const kasirHtml = fs.readFileSync('kasir.html', 'utf8');
   const bosHtml = fs.readFileSync('bos.html', 'utf8');
   const perpanjangHtml = fs.readFileSync('perpanjang.html', 'utf8');
@@ -117,7 +117,7 @@ test('5. Fallback HTML/JS bersih dari istilah campur negara dan cache sw.js kasi
   assert.ok(!bayarJs.includes('sedang disemak'));
   assert.ok(!bayarJs.includes('1 minit'));
   assert.ok(!bayarJs.includes('Sambungan bermasalah'));
-  assert.ok(swJs.includes("const CACHE = 'kasirmudah-v74';"));
+  assert.ok(swJs.includes("const CACHE = 'kasirmudah-v75';"));
 });
 
 test('6. Setiap kunci yang dipanggil T/TT/TB/TK di kode ada di ketiga kamus (kecuali prefix dinamis)', () => {

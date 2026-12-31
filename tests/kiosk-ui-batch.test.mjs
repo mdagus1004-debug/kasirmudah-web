@@ -470,7 +470,7 @@ test('Static checks: kiosk.html, tambahan.html, dapur.js, dapur.html, sw.js meet
   assert.ok(dapurHtml.includes('dapur.js?v=13.5'));
 
   // sw.js bumped & kiosk.html NOT in CORE
-  assert.ok(swJs.includes("const CACHE = 'kasirmudah-v74';"));
+  assert.ok(swJs.includes("const CACHE = 'kasirmudah-v75';"));
   assert.ok(swJs.includes("'dapur.js?v=13.5'"));
   const coreBlock = swJs.match(/const CORE = \[([\s\S]*?)\];/);
   assert.ok(coreBlock && !coreBlock[1].includes('kiosk.html'), 'kiosk.html tidak boleh masuk CORE precache sw.js');
