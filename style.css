@@ -360,8 +360,37 @@ input[type="checkbox"],input[type="radio"]{width:auto;min-height:auto;padding:0;
 input[type="file"]{padding:8px 10px}
 input:focus,select:focus,textarea:focus{
   border-color:var(--ink);
-  background:var(--surface);
+  background-color:var(--surface);
   box-shadow:0 0 0 3px rgba(15,23,42,.08);
+}
+select,input[list]{
+  appearance:none;
+  -webkit-appearance:none;
+  -moz-appearance:none;
+  background-color:var(--surface-subtle);
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23475569' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;
+  background-position:right 11px center;
+  background-size:12px 12px;
+  padding-right:34px!important;
+  cursor:pointer;
+}
+select::-ms-expand{display:none}
+input[list]{cursor:text}
+input[list]::-webkit-calendar-picker-indicator{
+  opacity:0;
+  cursor:pointer;
+}
+select:disabled,input[list]:disabled{
+  opacity:.6;
+  cursor:not-allowed;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+}
+select:focus,select:focus-visible,input[list]:focus,input[list]:focus-visible{
+  border-color:var(--primary);
+  background-color:var(--surface);
+  outline:none;
+  box-shadow:none;
 }
 label{font-size:12.5px;font-weight:600;color:var(--ink-2);display:block;margin:10px 0 4px}
 
@@ -975,7 +1004,7 @@ body.store-page{padding-bottom:84px}
   gap:8px;
 }
 .store-toolbar input{flex:1;background:var(--surface)}
-.store-toolbar select{width:auto;min-width:130px;background:var(--surface)}
+.store-toolbar select{width:auto;min-width:130px;background-color:var(--surface)}
 .store-filters{
   margin:10px auto 0;
   display:flex;
@@ -2427,7 +2456,7 @@ body.kasir-detail-open{overflow:hidden}
   #cardKeranjangPelayan #btnKirimOrder{min-height:40px!important;margin-top:7px!important}
   #cardBahasaPelayan{padding:8px 10px;margin-bottom:6px}
   #cardBahasaPelayan h2{font-size:12.5px;margin:0 0 4px}
-  #cardBahasaPelayan select{min-height:40px;padding:4px 8px;font-size:12.5px}
+  #cardBahasaPelayan select{min-height:40px;padding:4px 32px 4px 10px;font-size:12.5px}
   #cardBahasaPelayan p.muted{display:none}
 }
 
@@ -2582,7 +2611,7 @@ body.kasir-detail-open{overflow:hidden}
    MASUK PAGE (moved from masuk.html local <style>)
    ========================================================= */
 .masuk-top{display:flex;align-items:center;justify-content:space-between;gap:12px}
-.masuk-top select{width:auto;min-width:145px;min-height:36px;padding:6px 10px;font-size:12.5px}
+.masuk-top select{width:auto;min-width:145px;min-height:36px;padding:6px 32px 6px 10px;font-size:12.5px}
 .peran-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px}
 .peran-grid button{min-height:40px;padding:8px 6px;font-size:12.5px;background:var(--surface-subtle);border:1px solid var(--line)}
 .peran-grid button.active{background:var(--primary);color:#fff;border-color:var(--primary)}

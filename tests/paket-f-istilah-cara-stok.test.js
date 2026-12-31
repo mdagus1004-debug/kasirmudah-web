@@ -94,14 +94,14 @@ test('4. Paritas jumlah kunci 3 kamus tetap identik (1917 kunci)', () => {
   assert.ok(ms.rincian_tidak_untuk_porsi && id.rincian_tidak_untuk_porsi && en.rincian_tidak_untuk_porsi);
 });
 
-test('5. Nilai internal cara_stok tetap & versi cache sw.js naik ke kasirmudah-v73', () => {
+test('5. Nilai internal cara_stok tetap & versi cache sw.js naik ke kasirmudah-v74', () => {
   const bosHtml = read('bos.html');
   assert.ok(bosHtml.includes('id="inMenuCaraTidak" value="tidak"'), 'nilai internal tidak tetap');
   assert.ok(bosHtml.includes('id="inMenuCaraPorsi" value="porsi"'), 'nilai internal porsi tetap');
   assert.ok(bosHtml.includes('id="inMenuCaraResep" value="resep"'), 'nilai internal resep tetap');
 
   const sw = read('sw.js');
-  assert.ok(sw.includes("const CACHE = 'kasirmudah-v73';"), 'sw.js wajib kasirmudah-v73');
+  assert.ok(sw.includes("const CACHE = 'kasirmudah-v74';"), 'sw.js wajib kasirmudah-v74');
 });
 
 console.log(`\nHASIL paket-f-istilah-cara-stok: ${passed}/${passed + failed} lulus`);
