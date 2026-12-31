@@ -161,9 +161,13 @@ body.pos-shell{padding-bottom:calc(68px + env(safe-area-inset-bottom,0px))}
   gap:8px;
 }
 @media(max-width:719px){
-  .pos-status-lbl{max-width:96px}
+  .pos-status-lbl{max-width:none;overflow:visible;text-overflow:clip}
 }
 .pos-header-btn{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:5px;
   min-height:34px;
   padding:6px 10px;
   font-size:12px;
@@ -176,6 +180,8 @@ body.pos-shell{padding-bottom:calc(68px + env(safe-area-inset-bottom,0px))}
   white-space:nowrap;
 }
 .pos-header-btn:hover{background:var(--surface-muted)}
+.pos-ico-logout{flex:none;display:block}
+.pos-logout-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px}
 
 .pos-bottom-bar{
   position:fixed;
@@ -1680,7 +1686,11 @@ body.store-page{padding-bottom:84px}
 
 /* Compact HP Chrome (POS + Storefront + Dapur) */
 @media(max-width:719px){
-  .pos-header{height:50px;padding:0 12px}
+  .pos-header{height:auto;min-height:50px;padding:7px 12px;flex-wrap:wrap;align-items:center;gap:6px 8px}
+  .pos-header-left{flex:1 1 100%;min-width:0;flex-wrap:wrap;gap:6px 8px}
+  .pos-header-right{flex:1 1 100%;min-width:0;justify-content:space-between;flex-wrap:wrap;gap:6px 8px}
+  .bos-masa-aktif-link{max-width:100%;white-space:normal}
+  .status-strip.status-strip-panel{left:0;right:auto}
   .pos-header-left h1{font-size:15px}
   .pos-header-btn{min-height:36px;padding:5px 9px;font-size:11.5px}
   .wrap{padding:10px}

@@ -1,7 +1,7 @@
 <!DOCTYPE html><html lang="ms"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title data-i18n="kasir_title_page">Kasir - KasirMudah</title><link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#0f172a">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" media="print" onload="this.media='all'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"></noscript><link rel="stylesheet" href="style.css?v=13.8">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" media="print" onload="this.media='all'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"></noscript><link rel="stylesheet" href="style.css?v=13.9">
 </head>
 <body class="pos-shell kasir-page has-sticky-cta">
 
@@ -16,7 +16,7 @@
   <button class="pos-nav-btn" onclick="bukaMenuKasir('shift')">🧾 <span data-i18n="tutup_shift">Tutup Shift</span></button>
   <button class="pos-nav-btn" onclick="bukaMenuKasir('bahasa')">🌐 <span data-i18n="bahasa">Bahasa</span></button>
   <div class="pos-sidebar-foot">
-    <button class="pos-logout-btn" onclick="logoutKasir()">⏻ <span data-i18n="keluar">Keluar</span></button>
+    <button class="pos-logout-btn" onclick="logoutKasir()"><svg class="pos-ico-logout" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg><span data-i18n="keluar">Keluar</span></button>
   </div>
 </aside>
 
@@ -46,7 +46,7 @@
       </div>
     </details>
     <button type="button" id="btnMenuKasirTop" class="pos-header-btn kasir-dup-btn no-print" onclick="bukaMenuKasir('shift')">🧾 <span data-i18n="nav_shift">Shift</span></button>
-    <button class="pos-header-btn no-print" onclick="logoutKasir()">⏻ <span data-i18n="keluar">Keluar</span></button>
+    <button class="pos-header-btn no-print" onclick="logoutKasir()"><svg class="pos-ico-logout" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg><span data-i18n="keluar">Keluar</span></button>
   </div>
 </header>
 
@@ -329,7 +329,7 @@
   <button id="navBotKasirOrder" onclick="setModeKasir('order');window.scrollTo({top:0,behavior:'smooth'})"><span class="nav-ico">📝</span><span data-i18n="pesanan">Pesanan</span></button>
   <button onclick="bukaModalAbsen()"><span class="nav-ico">🕒</span><span data-i18n="absen">Absen</span></button>
   <button onclick="bukaMenuKasir('shift')"><span class="nav-ico">🧾</span><span data-i18n="nav_shift">Shift</span></button>
-  <button onclick="logoutKasir()"><span class="nav-ico">⏻</span><span data-i18n="keluar">Keluar</span></button>
+  <button onclick="logoutKasir()"><span class="nav-ico" style="display:inline-flex;align-items:center;justify-content:center"><svg class="pos-ico-logout" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg></span><span data-i18n="keluar">Keluar</span></button>
 </nav>
 
 <script src="license.js?v=10.2"></script>

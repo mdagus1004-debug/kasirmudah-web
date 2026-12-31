@@ -4168,7 +4168,7 @@ async function testServerSubscribeKedaiRoomLangkah2() {
 async function testClientSubscribeLangkah4() {
   // 1. Static checks: sw.js, 4 HTML files, and zero old polling timers in 4 role JS files
   const swSrc = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.ok(swSrc.includes("CACHE = 'kasirmudah-v77'"), 'sw.js wajib CACHE kasirmudah-v77');
+  assert.ok(swSrc.includes("CACHE = 'kasirmudah-v78'"), 'sw.js wajib CACHE kasirmudah-v78');
   assert.ok(swSrc.includes("'update.js?v=1'"), 'sw.js wajib precache update.js?v=1');
   assert.ok(swSrc.includes("'offline.js?v=3'"), 'sw.js wajib precache offline.js?v=3');
   assert.ok(swSrc.includes("'subscribe.js?v=3'"), 'sw.js wajib precache subscribe.js?v=3');
@@ -8423,10 +8423,10 @@ async function testMesinGrowAiPutaran6() {
   const iSaran = bosHtml.indexOf('id="growSaranCard"');
   const iWeek = bosHtml.indexOf('id="growMingguanCard"');
   assert.ok(iBrief > 0 && iSaran > iBrief && iWeek > iSaran, 'urutan growBriefingCard -> growSaranCard -> growMingguanCard');
-  assert.ok(bosHtml.includes('style.css?v=13.8') && bosHtml.includes('bahasa-core.js?v=13.7') && bosHtml.includes('bos.js?v=14.2'), 'bos.html ?v= dinaikkan');
+  assert.ok(bosHtml.includes('style.css?v=13.9') && bosHtml.includes('bahasa-core.js?v=13.7') && bosHtml.includes('bos.js?v=14.2'), 'bos.html ?v= dinaikkan');
 
   const swJs = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.ok(swJs.includes("kasirmudah-v77") && swJs.includes("'style.css?v=13.8'") && swJs.includes("'bahasa-core.js?v=13.7'") && swJs.includes("'lang-ms.js?v=13.7'") && swJs.includes("'bos.js?v=14.2'"), 'sw.js CACHE & CORE diperbarui');
+  assert.ok(swJs.includes("kasirmudah-v78") && swJs.includes("'style.css?v=13.9'") && swJs.includes("'bahasa-core.js?v=13.7'") && swJs.includes("'lang-ms.js?v=13.7'") && swJs.includes("'bos.js?v=14.2'"), 'sw.js CACHE & CORE diperbarui');
 
   const bosWrap = setupApiCtx({ tablesData: {} });
   bosWrap.ctx.localStorage.setItem('bahasa_hp', 'id');
