@@ -1495,6 +1495,69 @@
                 <p id="modeRestoranMsg" class="muted" style="margin:8px 0 0;font-size:12.5px"></p>
                 <button type="button" class="btn-primary" id="btnSimpanModeRestoranBos" onclick="mintaSimpanModeRestoranBos()" style="width:100%;margin-top:10px">Simpan Mode Restoran</button>
               </div>
+              <div class="card" id="cardAktifkanKioskBos">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+                  <h2 id="lblAktifkanKioskTitle" style="margin:0">Aktifkan Kiosk - 1 Restoran</h2>
+                  <span id="badgeKioskSetupKode" class="mode-restoran-badge">-</span>
+                </div>
+                <p class="muted" style="margin:6px 0 12px;font-size:12.5px;line-height:1.45">Pilih 1 dari 3 cara mudah untuk mengubah tablet menjadi Kiosk:</p>
+                <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">
+                  <button type="button" id="btnKioskCaraQr" class="mode-restoran-opt is-selected" onclick="pilihKioskSetupCara('qr')" style="flex-direction:column;align-items:center;text-align:center;gap:4px;padding:12px 8px;width:100%">
+                    <span style="font-size:20px;line-height:1">📷</span>
+                    <span style="font-weight:800;font-size:12.5px;color:var(--ink)">1. Pindai QR</span>
+                    <span class="muted" style="font-size:11px">Ada kamera</span>
+                  </button>
+                  <button type="button" id="btnKioskCaraLink" class="mode-restoran-opt" onclick="pilihKioskSetupCara('link')" style="flex-direction:column;align-items:center;text-align:center;gap:4px;padding:12px 8px;width:100%">
+                    <span style="font-size:20px;line-height:1">💬</span>
+                    <span style="font-weight:800;font-size:12.5px;color:var(--ink)">2. Salin Tautan</span>
+                    <span class="muted" style="font-size:11px">Lewat WhatsApp</span>
+                  </button>
+                  <button type="button" id="btnKioskCaraCode" class="mode-restoran-opt" onclick="pilihKioskSetupCara('code')" style="flex-direction:column;align-items:center;text-align:center;gap:4px;padding:12px 8px;width:100%">
+                    <span style="font-size:20px;line-height:1">🔢</span>
+                    <span style="font-weight:800;font-size:12.5px;color:var(--ink)">3. Kode Pendek</span>
+                    <span class="muted" style="font-size:11px">4 angka</span>
+                  </button>
+                </div>
+
+                <div id="panelKioskCaraQr" style="margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:10px;background:#fff">
+                  <p style="margin:0 0 12px;font-size:13px;font-weight:600;color:var(--ink)">Ada kamera? Pindai QR ini pakai tablet, langsung jadi Kiosk.</p>
+                  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px">
+                    <div style="border:1px solid var(--line);border-radius:10px;padding:12px;text-align:center;background:#f8fafc">
+                      <div style="font-weight:800;font-size:14px;margin-bottom:8px;color:var(--ink)">Kiosk1</div>
+                      <div id="kioskSetupQrBox1" style="display:flex;align-items:center;justify-content:center;min-height:220px;background:#fff;border-radius:8px;padding:8px"></div>
+                    </div>
+                    <div style="border:1px solid var(--line);border-radius:10px;padding:12px;text-align:center;background:#f8fafc">
+                      <div style="font-weight:800;font-size:14px;margin-bottom:8px;color:var(--ink)">Kiosk2</div>
+                      <div id="kioskSetupQrBox2" style="display:flex;align-items:center;justify-content:center;min-height:220px;background:#fff;border-radius:8px;padding:8px"></div>
+                    </div>
+                  </div>
+                </div>
+
+                <div id="panelKioskCaraLink" class="hidden" style="margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:10px;background:#fff">
+                  <p style="margin:0 0 12px;font-size:13px;font-weight:600;color:var(--ink)">Tidak ada kamera? Klik Salin Tautan, kirim ke tablet.</p>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap">
+                    <button type="button" class="btn-primary" id="btnSalinKiosk1" onclick="salinTautanKioskBos('Kiosk1')" style="flex:1;min-width:160px">Salin Tautan Kiosk1</button>
+                    <button type="button" class="btn-primary" id="btnSalinKiosk2" onclick="salinTautanKioskBos('Kiosk2')" style="flex:1;min-width:160px">Salin Tautan Kiosk2</button>
+                  </div>
+                  <p id="kioskSalinFeedback" style="margin:8px 0 0;font-size:12.5px;font-weight:700;color:#047857;min-height:18px"></p>
+                </div>
+
+                <div id="panelKioskCaraCode" class="hidden" style="margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:10px;background:#fff">
+                  <p style="margin:0 0 12px;font-size:13px;font-weight:600;color:var(--ink)">Ketik 2 kode ini di tablet: Kode Restoran + Kode Kiosk</p>
+                  <div style="border:1.5px solid var(--line);border-radius:10px;padding:14px 12px;background:#f8fafc;display:flex;flex-direction:column;gap:8px;font-size:14px;color:var(--ink)">
+                    <div>Kode Restoran: <strong id="kioskShortRestoKode" style="font-family:'JetBrains Mono',monospace;font-size:16px;letter-spacing:1px">-</strong></div>
+                    <div>Kode Kiosk1: <strong id="kioskShortCode1" style="font-family:'JetBrains Mono',monospace;font-size:18px;letter-spacing:2px">----</strong> , Kode Kiosk2: <strong id="kioskShortCode2" style="font-family:'JetBrains Mono',monospace;font-size:18px;letter-spacing:2px">----</strong></div>
+                  </div>
+                </div>
+
+                <details style="margin-top:12px;font-size:11px;color:var(--muted)">
+                  <summary style="cursor:pointer;font-size:11px;color:var(--muted)">Cara Darurat</summary>
+                  <div style="margin-top:6px;display:flex;flex-direction:column;gap:4px;word-break:break-all;font-family:'JetBrains Mono',monospace;font-size:10.5px">
+                    <div>Kiosk1: <span id="kioskEmergencyUrl1">-</span></div>
+                    <div>Kiosk2: <span id="kioskEmergencyUrl2">-</span></div>
+                  </div>
+                </details>
+              </div>
               <div class="card" id="cardTampilkanPelayanBos">
                 <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
                   <h2 id="lblTampilkanPelayanTitle" style="margin:0">Menu Pelayan</h2>

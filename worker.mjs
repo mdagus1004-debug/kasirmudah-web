@@ -4,7 +4,7 @@ import { getMemCacheBucket, invalidateShopTzCache, invalidateShopKatalogCache, i
 import { d1All, d1First, d1Run, getD1RowById, getD1RowsByIds, tryAutoAddMissingColumns, ensureMenusAllowNegativeStok } from './worker/d1.mjs';
 import { broadcastToKedai } from './worker/realtime.mjs';
 export { KedaiRoom } from './worker/realtime.mjs';
-import { ADDON_PRICES_RM, INCLUDED_ALL_TIER_ADDONS, QUOTA_ADDONS, MAX_KIOSK_QUOTA, parseAddonExpiresMap, getAddonPackDelta, getAddonPriceIdr, getAddonPriceForCurrency, formatHargaAddonLabel, getPerpanjangHari, getEffectiveKioskQuota, checkAddonEligibility, checkKioskAccess, checkLayarStatusAccess, checkQuotaLimit, getPerpanjangPriceRm, getPerpanjangPriceForCurrency, isCabangLicense, getCabangPriceRm, getCabangPriceForCurrency, getReminderLevel, computeAddonExpiryReminders, computeActiveAddons, normalizeTier, normalizePeriode, inferTierFromPaket, getQuotaForTier, sanitizeLicense, isKatalogEnabled, isLicenseActiveServer, isLicenseSetupServer, canSetupLicenseServer, isLicenseExpiredOnlyServer, findLicenseByKode, findLicenseByEmail, findLicensesByEmail, getOwnedCabangLicenses, requireAddonFeature } from './worker/lisensi.mjs';
+import { ADDON_PRICES_RM, INCLUDED_ALL_TIER_ADDONS, QUOTA_ADDONS, MAX_KIOSK_QUOTA, parseAddonExpiresMap, getAddonPackDelta, getAddonPriceIdr, getAddonPriceForCurrency, formatHargaAddonLabel, getPerpanjangHari, getEffectiveKioskQuota, checkAddonEligibility, checkKioskAccess, deriveKioskShortCode, checkLayarStatusAccess, checkQuotaLimit, getPerpanjangPriceRm, getPerpanjangPriceForCurrency, isCabangLicense, getCabangPriceRm, getCabangPriceForCurrency, getReminderLevel, computeAddonExpiryReminders, computeActiveAddons, normalizeTier, normalizePeriode, inferTierFromPaket, getQuotaForTier, sanitizeLicense, isKatalogEnabled, isLicenseActiveServer, isLicenseSetupServer, canSetupLicenseServer, isLicenseExpiredOnlyServer, findLicenseByKode, findLicenseByEmail, findLicensesByEmail, getOwnedCabangLicenses, requireAddonFeature } from './worker/lisensi.mjs';
 import { LAYAR_ROLE, LAYAR_TICKET_PREFIX, issueLayarSubscribeTicket, getLayarSnapshot, broadcastLayarQueueUpdate } from './worker/layar.mjs';
 import { CD_ROLE, CD_WS_TICKET_PREFIX, verifyCdDeviceToken, startCustomerDisplayPair, redeemCustomerDisplayPair, issueCustomerDisplayWsTicketFromDevice, getCustomerDisplaySnapshot, pushCustomerDisplayState, unpairCustomerDisplay } from './worker/customer-display.mjs';
 import { PIN_LOGIN_MAX_ATTEMPTS, checkLoginRateLimit, recordLoginFailure, safeEqual, hashPin, verifyPinHash, sanitizeStaf, parseCookies, getClientIp, getShopTokenFromRequest, revokeShopSockets, createShopSession, deleteMatchingShopSessions, verifyShopSession, verifyAdminRequest, handleAdminLogin, generateSixDigitOtp, verifyOtpOwnerSession, getActorFromAuth, verifyShopOrKatalog } from './worker/auth.mjs';
@@ -738,12 +738,14 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
       }
       const kodeParam = url.searchParams.get('kode') || url.searchParams.get('kode_warung') || '';
       const mejaParam = url.searchParams.get('meja') || '';
-      const kioskAccess = await checkKioskAccess(env, kodeParam, mejaParam);
-      if (!kioskAccess.ok) {
-        return new Response(renderKioskBlockedHtml(kioskAccess.error), {
-          status: kioskAccess.status || 403,
-          headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
-        });
+      if (kodeParam || mejaParam) {
+        const kioskAccess = await checkKioskAccess(env, kodeParam, mejaParam);
+        if (!kioskAccess.ok) {
+          return new Response(renderKioskBlockedHtml(kioskAccess.error), {
+            status: kioskAccess.status || 403,
+            headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
+          });
+        }
       }
       if (env.ASSETS) return env.ASSETS.fetch(request);
       try { console.error('[KasirMudah]', path, 'Assets belum di-bind'); } catch (_) {}
@@ -847,6 +849,64 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         ok: true,
         nama_warung: snap.nama_warung,
         daftar_antrian: snap.daftar_antrian,
+      });
+    }
+
+    // KIOSK KODE PENDEK (KOMBINASI KODE RESTORAN + KODE KIOSK 4 ANGKA) -> RESOLVE KE (kode_warung, Kiosk1..Kiosk10)
+    if (path === '/api/kiosk/resolve-code' && method === 'POST') {
+      if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
+      const ip = getClientIp(request);
+      const rlKey = 'kiosk_code_rl_' + String(ip || 'unknown').slice(0, 80);
+      if (env.ADMIN_KV) {
+        const rl = await checkLoginRateLimit(env, rlKey);
+        if (rl.blocked) {
+          return json({ ok: false, error: 'Terlalu banyak percobaan. Coba lagi sebentar.' }, 429);
+        }
+      }
+      let body = {}; try { body = await request.json(); } catch (_) {}
+      const cleanKode = String(body?.kode_warung || body?.kode_restoran || body?.kode || '').trim().toUpperCase();
+      const rawCode = String(body?.code || body?.kode_pendek || body?.pin || '').trim();
+      const failRl = async () => {
+        if (env.ADMIN_KV) {
+          const prev = await env.ADMIN_KV.get(rlKey, 'json').catch(() => null);
+          await recordLoginFailure(env, rlKey, prev, PIN_LOGIN_MAX_ATTEMPTS);
+        }
+      };
+      if (!cleanKode) {
+        await failRl();
+        return json({ ok: false, error: 'Kode Restoran Salah', field: 'kode_warung' }, 400);
+      }
+      const lic = await d1First(env, 'licenses', 'SELECT * FROM licenses WHERE kode_warung = ? AND aktif = 1 LIMIT 1', [cleanKode]);
+      if (!lic) {
+        await failRl();
+        return json({ ok: false, error: 'Kode Restoran Salah', field: 'kode_warung' }, 404);
+      }
+      if (!/^\d{4}$/.test(rawCode)) {
+        await failRl();
+        return json({ ok: false, error: 'Kode Kiosk Salah', field: 'code' }, 400);
+      }
+      let hit = null;
+      for (let slot = 1; slot <= MAX_KIOSK_QUOTA; slot++) {
+        const mejaName = 'Kiosk' + slot;
+        if (deriveKioskShortCode(cleanKode, mejaName) !== rawCode) continue;
+        const access = await checkKioskAccess(env, cleanKode, mejaName, { lisensi: lic });
+        if (access.ok) {
+          hit = { kode: access.kode, meja: access.meja };
+        }
+        break;
+      }
+      if (!hit) {
+        await failRl();
+        return json({ ok: false, error: 'Kode Kiosk Salah', field: 'code' }, 404);
+      }
+      if (env.ADMIN_KV) {
+        try { await env.ADMIN_KV.delete(rlKey); } catch (_) {}
+      }
+      return json({
+        ok: true,
+        kode: hit.kode,
+        meja: hit.meja,
+        url: '/kiosk.html?kode=' + encodeURIComponent(hit.kode) + '&meja=' + encodeURIComponent(hit.meja),
       });
     }
 

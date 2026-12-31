@@ -2754,6 +2754,157 @@ function renderModeRestoranBos(){
   pilihModeRestoranUi(MODE_RESTORAN_STATE.draft_mode || activeMode);
   terapkanVisibilitasPelayanStafBos();
   if(typeof terapkanVisibilitasBtnLockBos === 'function') terapkanVisibilitasBtnLockBos();
+  if(typeof renderAktifkanKioskBos === 'function') renderAktifkanKioskBos();
+}
+const KIOSK_APP_ORIGIN = 'https://app.kasirmudah.app';
+const KIOSK_SETUP_SLOTS = ['Kiosk1', 'Kiosk2'];
+let KIOSK_SETUP_CARA = 'qr';
+let _kioskSalinTimer = null;
+function deriveKioskShortCodeBos(kode, meja){
+  let cleanKode = String(kode || '').trim().toUpperCase();
+  let targetMeja = String(meja || '').trim().toLowerCase();
+  if(!cleanKode || !targetMeja) return '';
+  let used = {};
+  for(let slot = 1; slot <= 10; slot++){
+    let m = 'kiosk' + slot;
+    let s = cleanKode + '|kiosk-short|' + m;
+    let h = 2166136261 >>> 0;
+    for(let i = 0; i < s.length; i++){
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619) >>> 0;
+    }
+    let n = h % 9000;
+    while(used[n]) n = (n + 1) % 9000;
+    used[n] = true;
+    if(m === targetMeja) return String(1000 + n);
+  }
+  return '';
+}
+function getKioskSetupUrlBos(slot){
+  let cleanKode = String(KODE || '').trim().toUpperCase();
+  if(!cleanKode) return '';
+  return KIOSK_APP_ORIGIN + '/kiosk.html?kode=' + encodeURIComponent(cleanKode) + '&meja=' + encodeURIComponent(slot);
+}
+function pilihKioskSetupCara(cara){
+  let c = (cara === 'link' || cara === 'code') ? cara : 'qr';
+  KIOSK_SETUP_CARA = c;
+  let toggleBtn = (id, on) => {
+    let el = document.getElementById(id);
+    if(el && el.classList) el.classList.toggle('is-selected', !!on);
+  };
+  let togglePanel = (id, on) => {
+    let el = document.getElementById(id);
+    if(el && el.classList) el.classList.toggle('hidden', !on);
+  };
+  toggleBtn('btnKioskCaraQr', c === 'qr');
+  toggleBtn('btnKioskCaraLink', c === 'link');
+  toggleBtn('btnKioskCaraCode', c === 'code');
+  togglePanel('panelKioskCaraQr', c === 'qr');
+  togglePanel('panelKioskCaraLink', c === 'link');
+  togglePanel('panelKioskCaraCode', c === 'code');
+  if(c === 'qr') renderQrAktifkanKioskBos();
+}
+function renderQrAktifkanKioskBos(){
+  let cleanKode = String(KODE || '').trim().toUpperCase();
+  let drawOne = (idx, slot) => {
+    let box = document.getElementById('kioskSetupQrBox' + idx);
+    if(!box) return;
+    box.innerHTML = '';
+    if(!cleanKode){
+      box.textContent = '-';
+      return;
+    }
+    let url = getKioskSetupUrlBos(slot);
+    if(typeof QRCode !== 'undefined'){
+      new QRCode(box, { text: url, width: 220, height: 220, correctLevel: QRCode.CorrectLevel.M });
+    }else{
+      box.textContent = TT('memuat_qr', 'Memuat QR...');
+    }
+  };
+  if(!cleanKode){
+    drawOne(1, 'Kiosk1');
+    drawOne(2, 'Kiosk2');
+    return;
+  }
+  if(typeof QRCode !== 'undefined'){
+    drawOne(1, 'Kiosk1');
+    drawOne(2, 'Kiosk2');
+    return;
+  }
+  drawOne(1, 'Kiosk1');
+  drawOne(2, 'Kiosk2');
+  if(typeof loadQrCodeLibBos === 'function'){
+    loadQrCodeLibBos().then(() => {
+      if(KIOSK_SETUP_CARA === 'qr'){
+        drawOne(1, 'Kiosk1');
+        drawOne(2, 'Kiosk2');
+      }
+    }).catch(() => {
+      for(let i = 1; i <= 2; i++){
+        let box = document.getElementById('kioskSetupQrBox' + i);
+        if(!box) continue;
+        box.innerHTML = '';
+        let wrap = document.createElement('div');
+        wrap.style.cssText = 'font-size:12px;color:#b91c1c;line-height:1.4;text-align:center;padding:8px';
+        wrap.textContent = TT('qr_gagal_muat', 'Gagal memuat pembuat QR. Periksa koneksi internet.');
+        let btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn-ghost';
+        btn.style.cssText = 'margin-top:8px;min-height:32px;padding:4px 12px;font-size:12px';
+        btn.textContent = TT('coba_lagi', 'Coba Lagi');
+        btn.onclick = function(){ renderQrAktifkanKioskBos(); };
+        wrap.appendChild(document.createElement('br'));
+        wrap.appendChild(btn);
+        box.appendChild(wrap);
+      }
+    });
+  }
+}
+function salinTautanKioskBos(slot){
+  let url = getKioskSetupUrlBos(slot);
+  if(!url) return;
+  let fb = document.getElementById('kioskSalinFeedback');
+  let showDone = () => {
+    if(_kioskSalinTimer){ clearTimeout(_kioskSalinTimer); _kioskSalinTimer = null; }
+    if(fb) fb.textContent = 'Tautan Tersalin';
+    _kioskSalinTimer = setTimeout(() => {
+      if(fb) fb.textContent = '';
+      _kioskSalinTimer = null;
+    }, 2000);
+  };
+  let fallbackCopy = () => {
+    try{
+      let ta = document.createElement('textarea');
+      ta.value = url;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      showDone();
+    }catch(_){
+      if(fb) fb.textContent = url;
+    }
+  };
+  if(typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function'){
+    navigator.clipboard.writeText(url).then(showDone).catch(fallbackCopy);
+  }else{
+    fallbackCopy();
+  }
+}
+function renderAktifkanKioskBos(){
+  let cleanKode = String(KODE || '').trim().toUpperCase();
+  let setTxt = (id, val) => { let el = document.getElementById(id); if(el) el.textContent = val; };
+  setTxt('badgeKioskSetupKode', cleanKode || '-');
+  setTxt('kioskShortRestoKode', cleanKode || '-');
+  for(let i = 0; i < KIOSK_SETUP_SLOTS.length; i++){
+    let slot = KIOSK_SETUP_SLOTS[i];
+    let idx = i + 1;
+    setTxt('kioskShortCode' + idx, cleanKode ? deriveKioskShortCodeBos(cleanKode, slot) : '----');
+    setTxt('kioskEmergencyUrl' + idx, cleanKode ? getKioskSetupUrlBos(slot) : '-');
+  }
+  pilihKioskSetupCara(KIOSK_SETUP_CARA);
 }
 function pilihModeRestoranUi(mode){
   let m = String(mode || '').trim().toLowerCase();
@@ -7706,6 +7857,9 @@ if(typeof window !== 'undefined'){
   window.renderTampilkanPelayanBos = renderTampilkanPelayanBos;
   window.pilihTampilkanPelayanUi = pilihTampilkanPelayanUi;
   window.simpanTampilkanPelayanBos = simpanTampilkanPelayanBos;
+  window.pilihKioskSetupCara = pilihKioskSetupCara;
+  window.renderAktifkanKioskBos = renderAktifkanKioskBos;
+  window.salinTautanKioskBos = salinTautanKioskBos;
   window.qrItems = qrItems;
   window.__kmPageBusy = function(){
     return { busy: false };

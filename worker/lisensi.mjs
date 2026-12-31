@@ -683,6 +683,27 @@ async function checkKioskAccess(env, kode, mejaRaw, opts = {}) {
   };
 }
 
+function deriveKioskShortCode(kode, meja) {
+  const cleanKode = String(kode || '').trim().toUpperCase();
+  const targetMeja = String(meja || '').trim().toLowerCase();
+  if (!cleanKode || !targetMeja) return '';
+  const used = new Set();
+  for (let slot = 1; slot <= MAX_KIOSK_QUOTA; slot++) {
+    const m = 'kiosk' + slot;
+    const s = cleanKode + '|kiosk-short|' + m;
+    let h = 2166136261 >>> 0;
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619) >>> 0;
+    }
+    let n = h % 9000;
+    while (used.has(n)) n = (n + 1) % 9000;
+    used.add(n);
+    if (m === targetMeja) return String(1000 + n);
+  }
+  return '';
+}
+
 async function checkLayarStatusAccess(env, kode, opts = {}) {
   const cleanKode = String(kode || '').trim().toUpperCase();
   if (!cleanKode) {
@@ -959,6 +980,7 @@ export {
   getEffectiveKioskQuota,
   checkAddonEligibility,
   checkKioskAccess,
+  deriveKioskShortCode,
   checkLayarStatusAccess,
   checkCustomerDisplayAccess,
   getPerpanjangPriceRm,

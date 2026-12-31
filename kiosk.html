@@ -578,6 +578,18 @@
 
 <!-- LAYAR ERROR (KODE / MEJA TIDAK ADA / AKSES DITOLAK) -->
 <section id="screenError" class="kiosk-screen">
+  <div id="kioskCodeEntryBox" style="width:100%;max-width:460px;margin:24px auto 0;padding:20px;background:var(--surface);border:1.5px solid var(--line);border-radius:16px;box-sizing:border-box;text-align:left">
+    <div style="margin-bottom:12px">
+      <label for="inputKodeRestoranKiosk" style="display:block;font-weight:800;font-size:15px;margin-bottom:6px;color:var(--ink)">Kode Restoran</label>
+      <input id="inputKodeRestoranKiosk" type="text" placeholder="Contoh: KM-CYHF-SGH4" autocomplete="off" autocapitalize="characters" style="width:100%;min-height:50px;padding:0 14px;font-size:18px;font-weight:700;text-transform:uppercase;font-family:'JetBrains Mono',monospace;border:1.5px solid var(--line);border-radius:12px;background:#fff;color:var(--ink);box-sizing:border-box" onkeydown="if(event.key==='Enter')masukKodeKiosk()">
+    </div>
+    <div style="margin-bottom:12px">
+      <label for="inputKodeKiosk" style="display:block;font-weight:800;font-size:15px;margin-bottom:6px;color:var(--ink)">Kode Kiosk</label>
+      <input id="inputKodeKiosk" type="text" inputmode="numeric" maxlength="4" placeholder="4 angka (contoh: 4423)" autocomplete="off" style="width:100%;min-height:50px;padding:0 14px;font-size:22px;font-weight:800;letter-spacing:4px;font-family:'JetBrains Mono',monospace;border:1.5px solid var(--line);border-radius:12px;background:#fff;color:var(--ink);box-sizing:border-box" onkeydown="if(event.key==='Enter')masukKodeKiosk()">
+    </div>
+    <button type="button" id="btnMasukKodeKiosk" class="kiosk-cta-btn" style="width:100%;min-height:52px;padding:0 24px;font-size:17px" onclick="masukKodeKiosk()">Masuk</button>
+    <p id="kioskCodeEntryMsg" style="margin:10px 0 0;font-size:14px;font-weight:700;color:#b91c1c;text-align:center;min-height:18px"></p>
+  </div>
   <div class="kiosk-center-box">
     <div style="font-size:68px;margin-bottom:12px">⚠️</div>
     <h1 class="kiosk-start-title" id="errTitle" data-i18n="kiosk_err_judul">Kiosk Tidak Bisa Dibuka</h1>
@@ -1982,12 +1994,50 @@
     } catch(_){}
   }
 
+  window.masukKodeKiosk = async function(){
+    var inpResto = document.getElementById('inputKodeRestoranKiosk');
+    var inp = document.getElementById('inputKodeKiosk');
+    var msg = document.getElementById('kioskCodeEntryMsg');
+    var btn = document.getElementById('btnMasukKodeKiosk');
+    var kodeResto = String((inpResto && inpResto.value) || '').trim().toUpperCase();
+    if (inpResto) inpResto.value = kodeResto;
+    var raw = String((inp && inp.value) || '').replace(/\D+/g, '').slice(0, 4);
+    if (inp) inp.value = raw;
+    if (!kodeResto) {
+      if (msg) msg.textContent = 'Kode Restoran Salah';
+      return;
+    }
+    if (!/^\d{4}$/.test(raw)) {
+      if (msg) msg.textContent = 'Kode Kiosk Salah';
+      return;
+    }
+    if (msg) msg.textContent = '';
+    if (btn) btn.disabled = true;
+    try {
+      var res = await fetch('/api/kiosk/resolve-code', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kode_warung: kodeResto, code: raw })
+      });
+      var d = await res.json().catch(function(){ return {}; });
+      if (!res.ok || !d || !d.ok || !d.kode || !d.meja) {
+        if (msg) msg.textContent = (d && d.error) ? d.error : 'Kode Kiosk Salah';
+        return;
+      }
+      location.href = 'kiosk.html?kode=' + encodeURIComponent(d.kode) + '&meja=' + encodeURIComponent(d.meja);
+    } catch(_){
+      if (msg) msg.textContent = 'Kode Kiosk Salah';
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  };
+
   async function bootKiosk(){
     terapkanTerjemahanKiosk();
     if (!KODE || !MEJA) {
       showErrorScreen(
         kt('kiosk_err_judul', 'Alamat Kiosk Belum Lengkap'),
-        kt('kiosk_err_detail_url', 'Sertakan kode toko dan slot kiosk di alamat browser, contoh: kiosk.html?kode=TOKO&meja=Kiosk1.')
+        kt('kiosk_err_detail_url', 'Ketik Kode Restoran dan Kode Kiosk di atas untuk masuk.')
       );
       return;
     }
