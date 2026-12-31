@@ -3085,18 +3085,23 @@ body.auth-page #pesan.err{color:var(--danger);font-weight:600}
 .cara-stok-copy{display:flex;flex-direction:column;gap:2px;min-width:0}
 .cara-stok-copy b{font-size:13px;color:var(--ink);line-height:1.25}
 .cara-stok-copy small{font-size:11.5px;color:var(--muted);line-height:1.3}
-.resep-builder{display:flex;flex-direction:column;gap:8px;padding:11px;border:1px solid var(--line);border-radius:10px;background:var(--surface-subtle,#fafaf9)}
-.resep-builder-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
-.resep-builder-head b{font-size:13px;color:var(--ink)}
-.resep-add-btn{min-height:36px;padding:6px 12px;font-size:12.5px}
-.resep-rows-wrap{display:flex;flex-direction:column;gap:8px}
-.resep-empty{font-size:12.5px;padding:8px 0}
-.resep-row{display:flex;flex-direction:column;gap:6px;padding:9px;border:1px solid var(--line);border-radius:9px;background:var(--surface,#fff)}
-.resep-row-main{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,.7fr) minmax(0,.9fr) 36px;gap:6px;align-items:end}
-.resep-new-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
-.resep-del-btn{min-height:40px;width:36px;padding:0;font-size:18px;font-weight:700;display:inline-flex;align-items:center;justify-content:center}
-.resep-row-meta{font-size:11.5px;color:var(--ink-2);line-height:1.4;min-height:16px}
-.resep-chip-match{display:inline-block;padding:1px 6px;border-radius:5px;background:#ecfdf5;color:#047857;border:1px solid #a7f3d0;font-size:11px;font-weight:700}
+.resep-builder{display:flex;flex-direction:column;gap:7px;padding:9px;border:1px solid var(--line);border-radius:10px;background:var(--surface-subtle,#fafaf9)}
+.resep-builder-head{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;min-width:0}
+.resep-builder-head b{font-size:13px;color:var(--ink);min-width:0}
+.resep-add-btn{min-height:34px;padding:5px 10px;font-size:12px;flex:0 0 auto;white-space:nowrap}
+.resep-add-btn-bottom{width:100%;min-height:36px;justify-content:center;font-weight:700;border-style:dashed}
+.resep-rows-wrap{display:flex;flex-direction:column;gap:6px}
+.resep-empty{font-size:12px;padding:6px 0}
+.resep-row{display:flex;flex-direction:column;gap:4px;padding:7px 8px;border:1px solid var(--line);border-radius:9px;background:var(--surface,#fff)}
+.resep-row-main{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,.7fr) minmax(0,.9fr) 36px;gap:5px;align-items:end}
+.resep-row .menu-field{gap:2px}
+.resep-row .menu-field label{font-size:11px;line-height:1.2}
+.resep-row .menu-field input,.resep-row .menu-field select{min-height:36px;padding:6px 10px;font-size:13.5px}
+.resep-new-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.resep-del-btn{min-height:36px;height:36px;width:36px;padding:0;font-size:18px;font-weight:700;display:inline-flex;align-items:center;justify-content:center}
+.resep-row-meta{font-size:11px;color:var(--ink-2);line-height:1.25;min-height:16px;white-space:nowrap;overflow-x:auto;scrollbar-width:none;display:flex;align-items:center;gap:4px}
+.resep-row-meta::-webkit-scrollbar{display:none}
+.resep-chip-match{display:inline-flex;align-items:center;justify-content:center;padding:0 5px;height:16px;border-radius:4px;background:#ecfdf5;color:#047857;border:1px solid #a7f3d0;font-size:11px;font-weight:800;flex:none;line-height:1}
 .resep-error-msg{font-size:12px;font-weight:700;color:#b91c1c;background:#fef2f2;border:1px solid #fecaca;border-radius:8px;padding:7px 10px}
 .resep-ringkasan{display:flex;flex-direction:column;gap:4px;padding:9px 10px;border-radius:8px;background:var(--surface,#fff);border:1px solid var(--line);font-size:12.5px}
 .resep-ringkasan-line{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
@@ -3120,9 +3125,9 @@ body.auth-page #pesan.err{color:var(--danger);font-weight:600}
 }
 @media(max-width:520px){
   .menu-row-2{grid-template-columns:minmax(0,1fr)}
-  .resep-row-main{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 36px}
+  .resep-row-main{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 36px;gap:5px}
   .resep-col-nama{grid-column:1 / -1}
-  .resep-new-grid{grid-template-columns:minmax(0,1fr)}
+  .resep-new-grid{grid-template-columns:minmax(0,1fr);gap:5px}
   .varian-row-main{grid-template-columns:minmax(0,1fr) 36px}
   .varian-col-harga{grid-column:1 / -1}
 }

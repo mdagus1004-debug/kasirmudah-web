@@ -5379,8 +5379,9 @@ function renderDatalistBahanResep(){
 }
 
 function tambahBarisResepMenu(){
+  let newId = 'r_' + (_resepRowSeq++);
   _resepFormRows.push({
-    id: 'r_' + (_resepRowSeq++),
+    id: newId,
     nama: '',
     qty: '',
     satuan: '',
@@ -5394,6 +5395,20 @@ function tambahBarisResepMenu(){
   renderBarisResepForm();
   updateMenuFormPreview();
   _simpanDraftMenuBos();
+  let focusNewRow = function(){
+    if(typeof document === 'undefined' || !document.querySelector) return;
+    let rowEl = document.querySelector('.resep-row[data-row-id="' + newId + '"]');
+    if(!rowEl) return;
+    if(typeof rowEl.scrollIntoView === 'function'){
+      try { rowEl.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch(_) { rowEl.scrollIntoView(); }
+    }
+    let namaInp = rowEl.querySelector ? rowEl.querySelector('.resep-col-nama input') : null;
+    if(namaInp && typeof namaInp.focus === 'function'){
+      try { namaInp.focus({ preventScroll: true }); } catch(_) { namaInp.focus(); }
+    }
+  };
+  if(typeof requestAnimationFrame === 'function') requestAnimationFrame(focusNewRow);
+  else focusNewRow();
 }
 
 function hapusBarisResepMenu(rowId){
@@ -5535,10 +5550,11 @@ function updateMetaBarisResepDOM(row){
   let parts = [];
   if(info.matched){
     let satDisp = labelSatuanLayar(info.matched.satuan);
+    let matchLbl = TT('resep_bahan_terpakai', 'Pakai bahan lama');
     let stokTxt = info.stockNum !== null ? (info.stockNum + ' ' + satDisp) : TT('resep_stok_kosong_modal', 'Kosong = hitung modal saja');
     let hargaTxt = info.unitPrice !== null ? (FM(info.unitPrice) + '/' + satDisp) : TT('resep_harga_belum_ada', 'harga belum diisi');
-    parts.push('<span class="resep-chip-match">' + esc(TT('resep_bahan_terpakai', 'Pakai bahan lama')) + '</span>');
-    parts.push(esc(hargaTxt) + ' · ' + esc(TT('rincian_stok_label', 'Stok')) + ': <b>' + esc(stokTxt) + '</b>');
+    parts.push('<span class="resep-chip-match" title="' + escAttr(matchLbl) + '" aria-label="' + escAttr(matchLbl) + '">✓</span>');
+    parts.push(esc(hargaTxt) + ' · ' + esc(TT('rincian_stok_label', 'Stok')) + ' <b>' + esc(stokTxt) + '</b>');
     if(info.stockStatus === 'habis') parts.push('<span class="text-danger"><b>' + esc(TT('stok_habis', 'HABIS')) + '</b></span>');
   } else {
     if(info.unitPrice !== null){

@@ -444,11 +444,11 @@ await check('6. Isolasi WebSocket KedaiRoom & tiket /api/subscribe (role custome
   assert.equal(badRoleRes.status, 403);
 });
 
-await check('7. Audit statis customer-display.html, sw.js tetap kasirmudah-v75, tanpa polling', async () => {
+await check('7. Audit statis customer-display.html, sw.js tetap kasirmudah-v76, tanpa polling', async () => {
   const html = fs.readFileSync(path.join(ROOT, 'customer-display.html'), 'utf8');
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
 
-  assert.ok(sw.includes("const CACHE = 'kasirmudah-v75';"), 'CACHE sw.js wajib tetap kasirmudah-v75');
+  assert.ok(sw.includes("const CACHE = 'kasirmudah-v76';"), 'CACHE sw.js wajib tetap kasirmudah-v76');
   assert.equal(html.includes('subscribe.js'), false, 'tidak boleh memuat subscribe.js staf');
   assert.equal(html.includes('license.js'), false, 'tidak boleh memuat license.js staf');
   assert.equal(html.includes('km_sesi_'), false, 'tidak boleh menyentuh sesi staf');
@@ -690,9 +690,9 @@ await check('12. Layar tidak tersambung / offline / gagal jaringan -> kasir teta
   assert.equal(ok, false);
   assert.equal(broken.calls.length, 1);
 
-  // sw.js wajib tetap kasirmudah-v75
+  // sw.js wajib tetap kasirmudah-v76
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.ok(sw.includes("const CACHE = 'kasirmudah-v75';"), 'CACHE sw.js wajib tetap kasirmudah-v75');
+  assert.ok(sw.includes("const CACHE = 'kasirmudah-v76';"), 'CACHE sw.js wajib tetap kasirmudah-v76');
 });
 
 await check('13. Bahasa kedai: QR bawa ?lang=, redeem/snapshot/push kirim bahasa, switcher MS|ID|EN, tanpa hardcoded ms & tanpa navigator.language', async () => {

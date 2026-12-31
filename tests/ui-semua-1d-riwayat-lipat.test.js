@@ -196,8 +196,8 @@ await test('5. Pencarian sisi klien menemukan nama toko, kata kunci aksi, dan me
   assert.equal(dom.metaLogAktivitas.textContent, 'Menampilkan 5 dari 8');
 });
 
-await test('6. sw.js naik ke kasirmudah-v75', () => {
-  assert.ok(read('sw.js').includes("const CACHE = 'kasirmudah-v75';"), 'CACHE sw.js wajib kasirmudah-v75');
+await test('6. sw.js naik ke kasirmudah-v76', () => {
+  assert.ok(read('sw.js').includes("const CACHE = 'kasirmudah-v76';"), 'CACHE sw.js wajib kasirmudah-v76');
 });
 
 console.log(`HASIL ui-semua-1d-riwayat-lipat: ${passed}/6 lulus`);

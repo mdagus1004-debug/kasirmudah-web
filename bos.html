@@ -5,7 +5,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" media="print" onload="this.media='all'">
 <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"></noscript>
-<link rel="stylesheet" href="style.css?v=13.6">
+<link rel="stylesheet" href="style.css?v=13.7">
 </head>
 <body class="pos-shell">
 
@@ -849,6 +849,7 @@
                   <option value="slice"></option>
                 </datalist>
                 <div id="resepRowsWrap" class="resep-rows-wrap"></div>
+                <button type="button" class="btn-ghost resep-add-btn resep-add-btn-bottom" id="btnTambahBarisResepBawah" onclick="tambahBarisResepMenu()" data-i18n="rincian_tambah_baris">+ Tambah Bahan</button>
                 <div id="resepErrorMsg" class="resep-error-msg hidden" role="alert"></div>
                 <div id="resepRingkasan" class="resep-ringkasan"></div>
                 <p class="resep-note muted" data-i18n="resep_note_stok_opsional">Kosongkan stok bahan bila hanya untuk hitung modal (tidak mengunci menu). Isi 0 berarti bahan habis dan mengunci menu.</p>
@@ -3298,7 +3299,7 @@ function terjemahBos(){
     if(typeof window.terapkanTerjemahanOtomatis === 'function') window.terapkanTerjemahanOtomatis();
   }catch(e){}
 }
-window.kmMuatSetelahBahasa(['bos.js?v=14.0'], function(){
+window.kmMuatSetelahBahasa(['bos.js?v=14.1'], function(){
   tampilMataUangBos();
   terjemahBos();
 });

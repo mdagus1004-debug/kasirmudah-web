@@ -46,8 +46,8 @@ await test('1. Halaman utama tidak memuat otp.js/bos-katalog.js/lang-*.js secara
   }
 
   const bosHtml = read('bos.html');
-  assert.ok(bosHtml.includes("window.kmMuatSetelahBahasa(['bos.js?v=14.0']"), 'bos.html hanya memuat bos.js?v=14.0 saat boot');
-  assert.ok(!bosHtml.includes("window.kmMuatSetelahBahasa(['bos.js?v=14.0', 'bos-katalog.js?v=13.1']"), 'bos-katalog.js tidak boleh dimuat eager saat boot bos.html');
+  assert.ok(bosHtml.includes("window.kmMuatSetelahBahasa(['bos.js?v=14.1']"), 'bos.html hanya memuat bos.js?v=14.1 saat boot');
+  assert.ok(!bosHtml.includes("window.kmMuatSetelahBahasa(['bos.js?v=14.1', 'bos-katalog.js?v=13.1']"), 'bos-katalog.js tidak boleh dimuat eager saat boot bos.html');
 
   const swJs = read('sw.js');
   assert.ok(swJs.includes("'otp.js'"), 'sw.js tetap precache otp.js untuk mode offline');
