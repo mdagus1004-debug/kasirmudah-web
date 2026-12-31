@@ -455,7 +455,7 @@ test('Static checks: kiosk.html, tambahan.html, dapur.js, dapur.html, sw.js meet
   // tambahan.html Kiosk add-on copy & rules
   assert.ok(tambahanHtml.includes('kioskAddonCard'));
   assert.ok(tambahanHtml.includes('Kiosk hanya untuk paket Pro. Upgrade ke Pro untuk beli Kiosk.'));
-  assert.ok(tambahanHtml.includes('Beli Kiosk'));
+  assert.ok(tambahanHtml.includes('Tambah Kiosk'));
   assert.ok(tambahanHtml.includes('Kuota Kiosk kamu:'));
   assert.ok(tambahanHtml.includes('Sudah maksimal.'));
   assert.ok(tambahanHtml.includes("jenis_addon: 'kiosk'") || tambahanHtml.includes("ajukanAddon('kiosk'") || tambahanHtml.includes("'kiosk'"));

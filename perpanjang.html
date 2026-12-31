@@ -130,7 +130,7 @@
   </div>
 </div>
 <script src="license.js?v=10.2"></script>
-<script src="bahasa-core.js?v=13.9"></script>
+<script src="bahasa-core.js?v=13.11"></script>
 <script src="update.js?v=1"></script>
 <script src="riwayat-lipat.js?v=1"></script>
 <script src="bayar-lisensi.js?v=4"></script>
@@ -361,7 +361,7 @@ function bangunIsiPengingatGantiPaket(lis, tierTujuan, periodeTujuan, kode){
       var itS = addonsAktif[s];
       tetapJalan.push(itS.key === 'layar_status'
         ? (itS.label + ' masih aktif ' + itS.sisaHari + ' hari. Layar tetap jalan di semua paket.')
-        : (itS.label + ' masih aktif ' + itS.sisaHari + ' hari. Fitur tetap jalan.'));
+        : (itS.label + ' masih aktif ' + itS.sisaHari + ' hari. Menu Digital / fitur yang dibeli tetap jalan.'));
     }
   } else if(nextRank > curRank){
     mode = 'naik';
@@ -375,7 +375,7 @@ function bangunIsiPengingatGantiPaket(lis, tierTujuan, periodeTujuan, kode){
       } else if((itU.key === 'laporan' || itU.key === 'myinvois' || itU.key === 'efaktur') && (nextTier === 'RM 59' || nextTier === 'RM 99')){
         jadiGratis.push(itU.label + ' kamu masih aktif ' + itU.sisaHari + ' hari. Di paket ' + nextNama + ', ' + itU.label + ' sudah termasuk gratis. Sisa masa aktif ' + itU.label + ' tidak dapat dikembalikan. Lanjut naik ke ' + nextNama + '?');
       } else {
-        tetapJalan.push(itU.label + ' masih aktif ' + itU.sisaHari + ' hari. Fitur tetap jalan.');
+        tetapJalan.push(itU.label + ' masih aktif ' + itU.sisaHari + ' hari. Menu Digital / fitur yang dibeli tetap jalan.');
       }
     }
   } else {
@@ -390,7 +390,7 @@ function bangunIsiPengingatGantiPaket(lis, tierTujuan, periodeTujuan, kode){
       } else if((itD.key === 'grow' || itD.key === 'katalog') && nextTier === 'RM 29'){
         akanMati.push(itD.label + ' kamu masih aktif ' + itD.sisaHari + ' hari. Di paket ' + nextNama + ', ' + itD.label + ' tidak boleh dipakai. Kalau turun sekarang, ' + itD.label + ' akan mati dan sisa hari tidak dapat dikembalikan. Lanjut turun ke ' + nextNama + '?');
       } else {
-        tetapJalan.push(itD.label + ' masih aktif ' + itD.sisaHari + ' hari. Fitur tetap jalan.');
+        tetapJalan.push(itD.label + ' masih aktif ' + itD.sisaHari + ' hari. Menu Digital / fitur yang dibeli tetap jalan.');
       }
     }
   }

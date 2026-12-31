@@ -10968,7 +10968,7 @@ async function testAiResitOtomatisDanTelegramWebhook() {
     }
     const tambahHtml = fs.readFileSync(path.join(__dirname, '..', 'tambahan.html'), 'utf8');
     assert.ok(/<h3(?:\s+[^>]*)?>1\. Pembayaran &amp; Upload Bukti Transfer<\/h3>/.test(tambahHtml), 'tambahan.html kotak bayar wajib bernomor 1.');
-    assert.ok((tambahHtml + '\n' + bayarLisensiSrc).includes("grow: 'Fitur Grow + SELECT'"), 'tambahan.html wajib punya fallback grow');
+    assert.ok((tambahHtml + '\n' + bayarLisensiSrc).includes("grow: 'Tambah Grow + SELECT'"), 'tambahan.html wajib punya fallback grow');
 
     const bahasaSrc = ['bahasa-core.js', 'lang-ms.js', 'lang-id.js', 'lang-en.js'].map((f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8')).join('\n');
     assert.ok(!bahasaSrc.includes("cabang_bayar_sec_tahunan:'2."), 'bahasa-core.js + lang-*.js tidak boleh masih memakai prefix 2. pada judul tahunan cabang');

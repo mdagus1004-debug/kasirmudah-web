@@ -182,7 +182,7 @@ test('Test 1: Tombol beli Layar ada di tambahan.html, tampil untuk Starter/Busin
 
   assert.ok(tambahanHtml.includes('id="layarAddonCard"'), 'Harus ada kartu layarAddonCard');
   assert.ok(tambahanHtml.includes('id="btnAddonLayar"'), 'Harus ada tombol btnAddonLayar');
-  assert.ok(tambahanHtml.includes('Beli Layar Status'), 'Teks tombol Layar Status harus sesuai');
+  assert.ok(tambahanHtml.includes('Tambah Layar Status'), 'Teks tombol Layar Status harus sesuai');
   assert.ok(tambahanHtml.includes('data-rm="15" data-idr="45000"'), 'Tombol Layar harus punya data-rm=15 dan data-idr=45000');
 
   // Starter (RM 29) -> tampil

@@ -993,7 +993,7 @@ function renderGrowLocked(data){
       </div>
     </div>
     <div class="grow-gate-actions">
-      <a class="btn-primary" href="tambahan.html">${esc(TT('grow_lock_beli_addon', 'Beli Grow'))}</a>
+      <a class="btn-primary" href="tambahan.html">${esc(TT('grow_lock_beli_addon', 'Tambah Grow'))}</a>
       <a class="btn-ghost" href="perpanjang.html">${esc(TT('grow_lock_naik_paket', 'Naik ke'))} ${esc(pkgName)}</a>
       <button type="button" class="btn-ghost" onclick="bukaDemoGrow(this)">${esc(TT('grow_lock_lihat_contoh', 'Lihat Contoh'))}</button>
     </div>`;
@@ -1156,7 +1156,7 @@ function renderDemoGrow(){
   }else{
     let h = (d.hasil_map && d.hasil_map[growDemoChoice]) || (d.hasil_map && d.hasil_map.naik_harga) || {};
     let ctaHtml = d.terkunci
-      ? `<button type="button" class="btn-primary" onclick="pergiBeliDariDemo('addon')">${esc(TT('grow_lock_beli_addon', 'Beli Grow'))} (${esc(formatHargaGrowPayload(d.addon_harga_rm, d.addon_harga_tampilan, d.mata_uang))} ${esc(TT('grow_lock_per_bln', '/ bulan'))})</button>
+      ? `<button type="button" class="btn-primary" onclick="pergiBeliDariDemo('addon')">${esc(TT('grow_lock_beli_addon', 'Tambah Grow'))} (${esc(formatHargaGrowPayload(d.addon_harga_rm, d.addon_harga_tampilan, d.mata_uang))} ${esc(TT('grow_lock_per_bln', '/ bulan'))})</button>
          <button type="button" class="btn-ghost" onclick="pergiBeliDariDemo('upgrade')">${esc(TT('grow_lock_naik_paket', 'Naik ke'))} ${esc(d.paket_pembuka_nama || 'Pro')}</button>`
       : `<button type="button" class="btn-primary" onclick="tutupDemoGrow()">${esc(TT('grow_demo_kembali_awal', 'Kembali ke Panduan Awal'))}</button>`;
     bodyHtml = `<div class="grow-select-action-card">
