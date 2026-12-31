@@ -5,7 +5,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" media="print" onload="this.media='all'">
 <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"></noscript>
-<link rel="stylesheet" href="style.css?v=13.7">
+<link rel="stylesheet" href="style.css?v=13.8">
 </head>
 <body class="pos-shell">
 
@@ -874,6 +874,7 @@
                       <button type="button" class="btn-ghost resep-add-btn" id="btnTambahBarisVarian" onclick="tambahBarisVarianMenu()" data-i18n="varian_tambah_btn">+ Tambah Varian</button>
                     </div>
                     <div id="varianRowsWrap" class="resep-rows-wrap"></div>
+                    <button type="button" class="btn-ghost resep-add-btn resep-add-btn-bottom" id="btnTambahBarisVarianBawah" onclick="tambahBarisVarianMenu()" data-i18n="varian_tambah_btn">+ Tambah Varian</button>
                     <div id="varianErrorMsg" class="resep-error-msg hidden" role="alert"></div>
                   </div>
                   <div id="wrapTampilSisaKatalog" class="menu-field">
@@ -1949,8 +1950,12 @@
       <span class="muted" style="font-size:12.5px;font-weight:700" data-i18n="rincian_perkiraan_modal">Modal otomatis dari resep</span>
       <b id="rincianPreviewModal" style="font-size:14px">-</b>
     </div>
+    <div class="resep-builder-head" style="margin:8px 0 6px">
+      <b data-i18n="stok_tab_bahan">Bahan</b>
+      <button type="button" class="btn-ghost resep-add-btn" id="btnTambahBarisRincianAtas" onclick="tambahBarisRincian()" data-i18n="rincian_tambah_baris">+ Tambah Bahan</button>
+    </div>
     <div id="listRincianRows"></div>
-    <button type="button" class="btn-ghost" style="width:100%;margin-top:4px" id="btnTambahBarisRincian" onclick="tambahBarisRincian()" data-i18n="rincian_tambah_baris">+ Tambah Bahan</button>
+    <button type="button" class="btn-ghost resep-add-btn resep-add-btn-bottom" style="margin-top:4px" id="btnTambahBarisRincian" onclick="tambahBarisRincian()" data-i18n="rincian_tambah_baris">+ Tambah Bahan</button>
     <div id="rincianKalkulatorWrap" class="resep-kalk-box" style="margin-top:10px;padding:10px 12px;border:1px solid var(--line,#e5e7eb);border-radius:10px;background:var(--surface-subtle,#fafaf9)">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
         <label for="inKalkMasakPorsi" style="font-size:13px;font-weight:700;margin:0" data-i18n="kalk_masak_tanya">Mau masak berapa porsi?</label>
@@ -2004,8 +2009,12 @@
     <p class="muted" id="tukarCaraSub" style="margin:6px 0 8px"></p>
     <div id="tukarCaraNotice" style="background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.35);border-radius:10px;padding:10px 12px;font-size:13px;margin:0 0 12px"></div>
     <div id="wrapTukarKeResep" style="display:none">
-      <div id="listTukarRincian" style="display:flex;flex-direction:column;gap:8px"></div>
-      <button type="button" class="btn-ghost" style="margin-top:8px" onclick="tambahBarisTukarRincian()">+ <span data-i18n="rincian_tambah_bahan">Tambah Bahan</span></button>
+      <div class="resep-builder-head" style="margin-bottom:6px">
+        <b data-i18n="stok_tab_bahan">Bahan</b>
+        <button type="button" class="btn-ghost resep-add-btn" id="btnTambahBarisTukarAtas" onclick="tambahBarisTukarRincian()">+ <span data-i18n="rincian_tambah_bahan">Tambah Bahan</span></button>
+      </div>
+      <div id="listTukarRincian" style="display:flex;flex-direction:column;gap:6px"></div>
+      <button type="button" class="btn-ghost resep-add-btn resep-add-btn-bottom" id="btnTambahBarisTukarBawah" style="margin-top:6px" onclick="tambahBarisTukarRincian()">+ <span data-i18n="rincian_tambah_bahan">Tambah Bahan</span></button>
     </div>
     <div id="wrapTukarKePorsi" style="display:none">
       <label data-i18n="stok_porsi_awal">Stok porsi awal</label>
@@ -2184,9 +2193,12 @@
         </div>
       </div>
     </div>
-    <label data-i18n="pmb_daftar_bahan_lbl">Daftar Bahan</label>
-    <div id="pmbItemsWrap" style="display:flex;flex-direction:column;gap:8px;margin-top:4px"></div>
-    <button type="button" class="btn-ghost bos-btn-36" style="margin-top:8px;padding:6px 12px;font-size:12.5px" onclick="tambahBarisPembelian()" data-i18n="pmb_tambah_baris">+ Tambah Baris Bahan</button>
+    <div class="resep-builder-head" style="margin-top:6px">
+      <b data-i18n="pmb_daftar_bahan_lbl">Daftar Bahan</b>
+      <button type="button" class="btn-ghost resep-add-btn" id="btnTambahBarisPembelianAtas" onclick="tambahBarisPembelian()" data-i18n="pmb_tambah_baris">+ Tambah Baris Bahan</button>
+    </div>
+    <div id="pmbItemsWrap" style="display:flex;flex-direction:column;gap:6px;margin-top:6px"></div>
+    <button type="button" class="btn-ghost resep-add-btn resep-add-btn-bottom" id="btnTambahBarisPembelianBawah" style="margin-top:6px" onclick="tambahBarisPembelian()" data-i18n="pmb_tambah_baris">+ Tambah Baris Bahan</button>
     <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;padding:10px;border:1px solid var(--line-soft);border-radius:10px">
       <span style="font-weight:700" data-i18n="pmb_total_lbl">Total</span>
       <b id="pmbTotalPreview" class="mono" style="font-size:16px">0</b>
@@ -3299,7 +3311,7 @@ function terjemahBos(){
     if(typeof window.terapkanTerjemahanOtomatis === 'function') window.terapkanTerjemahanOtomatis();
   }catch(e){}
 }
-window.kmMuatSetelahBahasa(['bos.js?v=14.1'], function(){
+window.kmMuatSetelahBahasa(['bos.js?v=14.2'], function(){
   tampilMataUangBos();
   terjemahBos();
 });

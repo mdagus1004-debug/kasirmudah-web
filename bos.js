@@ -1600,7 +1600,7 @@ TT('bos_gagal_muat_grow','Gagal memuat fitur Grow AI. Periksa koneksi internet.'
 }
 function ensureBosSupplierLoaded(){
 return ensureScriptOnceBos(
-'bos-supplier.js?v=13.5',
+'bos-supplier.js?v=13.6',
 function(){ return typeof window.muatHutangRingkasanBos === 'function' && !window.muatHutangRingkasanBos.__kmLazyStub; },
 TT('bos_gagal_muat_supplier','Gagal memuat fitur Supplier & Pembelian. Periksa koneksi internet.')
 );
@@ -1635,7 +1635,7 @@ TT('bos_gagal_muat_saluran','Gagal memuat fitur Saluran Penjualan. Periksa konek
 }
 function ensureBosStokLoaded(){
 return ensureScriptOnceBos(
-'bos-stok.js?v=13.5',
+'bos-stok.js?v=13.6',
 function(){ return typeof window.muatRuangStok === 'function' && !window.muatRuangStok.__kmLazyStub; },
 TT('bos_gagal_muat_stok','Gagal memuat fitur Ruang Stok & Resep. Periksa koneksi internet.')
 );
@@ -5982,8 +5982,9 @@ function genVarianRowId(){
 }
 function tambahBarisVarianMenu(preset){
   let p = preset || {};
+  let newRowId = 'vr_' + (_varianRowSeq++);
   _varianFormRows.push({
-    rowId: 'vr_' + (_varianRowSeq++),
+    rowId: newRowId,
     id: String(p.id || '').trim() || genVarianRowId(),
     nama: String(p.nama || ''),
     tambah: (p.tambah !== undefined && p.tambah !== null && p.tambah !== 0 && p.tambah !== '0') ? String(p.tambah) : (p.tambah === 0 ? '0' : '')
@@ -5993,6 +5994,20 @@ function tambahBarisVarianMenu(preset){
   renderBarisVarianForm();
   updateMenuFormPreview();
   _simpanDraftMenuBos();
+  let focusNewRow = function(){
+    if(typeof document === 'undefined' || !document.querySelector) return;
+    let rowEl = document.querySelector('.varian-row[data-varian-row="' + newRowId + '"]');
+    if(!rowEl) return;
+    if(typeof rowEl.scrollIntoView === 'function'){
+      try { rowEl.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch(_) { rowEl.scrollIntoView(); }
+    }
+    let namaInp = rowEl.querySelector ? rowEl.querySelector('.varian-col-nama input') : null;
+    if(namaInp && typeof namaInp.focus === 'function'){
+      try { namaInp.focus({ preventScroll: true }); } catch(_) { namaInp.focus(); }
+    }
+  };
+  if(typeof requestAnimationFrame === 'function') requestAnimationFrame(focusNewRow);
+  else focusNewRow();
 }
 function updateFieldBarisVarian(rowId, field, val){
   let row = _varianFormRows.find(r => r.rowId === rowId);

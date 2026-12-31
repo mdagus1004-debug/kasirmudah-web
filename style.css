@@ -1530,10 +1530,15 @@ body.store-page{padding-bottom:84px}
 }
 .stok-rincian-row{
   display:grid;
-  grid-template-columns:minmax(0,1.4fr) minmax(78px,.7fr) auto auto;
-  gap:6px;
+  grid-template-columns:minmax(0,1.4fr) minmax(72px,.65fr) minmax(74px,.7fr) 36px;
+  gap:5px;
   align-items:center;
-  margin-bottom:8px;
+  margin-bottom:6px;
+}
+.stok-rincian-row input,.stok-rincian-row select{
+  min-height:36px;
+  padding:6px 10px;
+  font-size:13px;
 }
 .stok-rincian-unit{
   font-size:12px;
@@ -1776,7 +1781,8 @@ body.store-page{padding-bottom:84px}
   .stok-summary-grid{gap:6px}
   .stok-stat-card{padding:9px 8px;min-width:0}
   .stok-stat-card b{font-size:18px}
-  .stok-rincian-row{grid-template-columns:minmax(0,1fr) minmax(60px,.6fr) auto auto}
+  .stok-rincian-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 36px;gap:5px}
+  .stok-rincian-row .stok-rincian-bahan{grid-column:1 / -1}
   #bosStok input[type="date"],#bosStok select,#bosDashboard input[type="date"],#bosPengaturan input[type="date"],#bosPengaturan input[type="month"],#bosPengaturan select,#modalMutasiAkunBos input[type="date"],#modalMutasiAkunBos select{width:auto!important;max-width:100%!important;min-width:0!important;flex:1 1 130px}
   .menu-foto-nama{max-width:100%}
   .pos-header-left,.pos-header-right{min-width:0}
@@ -3135,9 +3141,27 @@ body.auth-page #pesan.err{color:var(--danger);font-weight:600}
 .menu-mode-banner.is-duplikat{border-color:#fde68a;background:#fffbeb;color:#92400e}
 .menu-mode-cancel-btn{min-height:34px;padding:4px 12px;font-size:12.5px}
 .menu-cara-hint{font-size:12px;font-weight:600;line-height:1.4;padding:8px 10px;border-radius:8px;border:1px solid #fde68a;background:#fffbeb;color:#92400e;margin-top:2px}
-.varian-builder{display:flex;flex-direction:column;gap:8px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--surface-subtle,#fafaf9)}
-.varian-row{padding:8px;border:1px solid var(--line);border-radius:9px;background:var(--surface,#fff)}
-.varian-row-main{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) 36px;gap:6px;align-items:end}
+.varian-builder{display:flex;flex-direction:column;gap:7px;padding:9px;border:1px solid var(--line);border-radius:10px;background:var(--surface-subtle,#fafaf9)}
+.varian-row{padding:7px 8px;border:1px solid var(--line);border-radius:9px;background:var(--surface,#fff)}
+.varian-row-main{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) 36px;gap:5px;align-items:end}
+.varian-row .menu-field{gap:2px}
+.varian-row .menu-field label{font-size:11px;line-height:1.2}
+.varian-row .menu-field input{min-height:36px;padding:6px 10px;font-size:13.5px}
+.pmb-row{border:1px solid var(--line);border-radius:9px;padding:7px 8px;background:var(--surface,#fff);display:flex;flex-direction:column;gap:5px}
+.pmb-head-row{display:flex;gap:5px;align-items:center}
+.pmb-sel-bahan{flex:1;min-width:0;min-height:36px;padding:6px 10px;font-size:13.5px}
+.pmb-new-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;padding:6px;border:1px dashed var(--line);border-radius:8px}
+.pmb-fields-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;align-items:end}
+.pmb-col-amb{grid-column:1 / -1}
+.pmb-row .menu-field{gap:2px}
+.pmb-row .menu-field label{font-size:11px;line-height:1.2}
+.pmb-row .menu-field input,.pmb-row .menu-field select{min-height:36px;padding:6px 10px;font-size:13.5px}
+.pmb-subtotal-line{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:11.5px;line-height:1.25;white-space:nowrap;overflow-x:auto;scrollbar-width:none;padding-top:2px;border-top:1px dashed var(--line-soft)}
+.pmb-subtotal-line::-webkit-scrollbar{display:none}
+.opname-row{padding:7px 9px}
+.opname-row input,.opname-row select{min-height:36px;padding:6px 10px;font-size:13px}
+.opname-row-meta{font-size:11px;line-height:1.25;white-space:nowrap;overflow-x:auto;scrollbar-width:none;margin-top:2px}
+.opname-row-meta::-webkit-scrollbar{display:none}
 
 /* =========================================================
    RESPONSIF TERPISAH:

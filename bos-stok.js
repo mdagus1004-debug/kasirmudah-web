@@ -1839,11 +1839,11 @@ function renderBarisRincian(){
       ? `<select class="stok-rincian-unit" id="rincianUnit_${idx}" onchange="ubahBarisRincian(${idx}, 'satuan', this.value)">${famUnits.map(u => `<option value="${esc(u)}"${u === curUnit ? ' selected' : ''}>${esc(labelSatuanLayar(u))}</option>`).join('')}</select>`
       : `<select class="stok-rincian-unit" id="rincianUnit_${idx}" disabled><option value="">-</option></select>`;
     let qtyVal = (r.qty === undefined || r.qty === null) ? '' : String(r.qty);
-    return `<div class="stok-rincian-row">
-      <select onchange="ubahBarisRincian(${idx}, 'bahan_id', this.value)">${opts}</select>
+    return `<div class="stok-rincian-row" data-rincian-idx="${idx}">
+      <select class="stok-rincian-bahan" onchange="ubahBarisRincian(${idx}, 'bahan_id', this.value)">${opts}</select>
       <input type="number" min="0.0001" step="any" placeholder="${esc(qtyPh)}" value="${esc(qtyVal)}" oninput="ubahBarisRincian(${idx}, 'qty', this.value)">
       ${unitSelectHtml}
-      <button type="button" class="btn-ghost" style="min-height:36px;padding:4px 10px" onclick="hapusBarisRincian(${idx})" aria-label="${esc(TT('hapus', 'Hapus'))}">&times;</button>
+      <button type="button" class="btn-ghost resep-del-btn" onclick="hapusBarisRincian(${idx})" aria-label="${esc(TT('hapus', 'Hapus'))}">&times;</button>
     </div>`;
   }).join('');
   updatePreviewRincian();
@@ -1907,8 +1907,23 @@ function tambahBarisRincian(){
     if(errEl) errEl.textContent = TT('rincian_belum_ada_bahan', 'Belum ada bahan. Tambahkan bahan dulu di bagian Daftar Bahan.');
     return;
   }
+  let newIdx = rincianSheetState.rows.length;
   rincianSheetState.rows.push({ bahan_id: '', qty: '', satuan: '' });
   renderBarisRincian();
+  let focusNewRow = function(){
+    if(typeof document === 'undefined' || !document.querySelector) return;
+    let rowEl = document.querySelector('.stok-rincian-row[data-rincian-idx="' + newIdx + '"]');
+    if(!rowEl) return;
+    if(typeof rowEl.scrollIntoView === 'function'){
+      try { rowEl.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch(_) { rowEl.scrollIntoView(); }
+    }
+    let firstEl = rowEl.querySelector ? rowEl.querySelector('select') : null;
+    if(firstEl && typeof firstEl.focus === 'function'){
+      try { firstEl.focus({ preventScroll: true }); } catch(_) { firstEl.focus(); }
+    }
+  };
+  if(typeof requestAnimationFrame === 'function') requestAnimationFrame(focusNewRow);
+  else focusNewRow();
 }
 function ubahBarisRincian(idx, field, val){
   if(!rincianSheetState.rows || !rincianSheetState.rows[idx]) return;
@@ -2103,19 +2118,34 @@ function renderListTukarRincian(){
     let satList = chosenBahan ? getSatuanSekeluargaLayar(chosenBahan.satuan) : [];
     let curSat = row.satuan || (chosenBahan ? chosenBahan.satuan : '');
     let sOpts = satList.map(u => `<option value="${esc(u)}"${u === curSat ? ' selected' : ''}>${esc(labelSatuanLayar(u))}</option>`).join('');
-    return `<div style="display:grid;grid-template-columns:1.5fr .8fr .8fr auto;gap:6px;align-items:center">
-      <select onchange="ubahBarisTukarRincian(${idx},'bahan_id',this.value)">${bOpts}</select>
+    return `<div class="stok-rincian-row" data-tukar-idx="${idx}">
+      <select class="stok-rincian-bahan" onchange="ubahBarisTukarRincian(${idx},'bahan_id',this.value)">${bOpts}</select>
       <input type="number" min="0.0001" step="any" value="${esc(row.qty)}" placeholder="Qty" oninput="ubahBarisTukarRincian(${idx},'qty',this.value)">
-      <select onchange="ubahBarisTukarRincian(${idx},'satuan',this.value)">${sOpts}</select>
-      <button type="button" class="btn-ghost" style="min-height:36px;padding:4px 8px" onclick="hapusBarisTukarRincian(${idx})">×</button>
+      <select class="stok-rincian-unit" onchange="ubahBarisTukarRincian(${idx},'satuan',this.value)">${sOpts}</select>
+      <button type="button" class="btn-ghost resep-del-btn" onclick="hapusBarisTukarRincian(${idx})">×</button>
     </div>`;
   }).join('');
 }
 function tambahBarisTukarRincian(){
   if(!Array.isArray(stokBahanRows) || !stokBahanRows.length) return;
   let b0 = stokBahanRows[0];
+  let newIdx = _tukarRincianRows.length;
   _tukarRincianRows.push({ bahan_id: b0.id || '', qty: '', satuan: b0.satuan || '' });
   renderListTukarRincian();
+  let focusNewRow = function(){
+    if(typeof document === 'undefined' || !document.querySelector) return;
+    let rowEl = document.querySelector('.stok-rincian-row[data-tukar-idx="' + newIdx + '"]');
+    if(!rowEl) return;
+    if(typeof rowEl.scrollIntoView === 'function'){
+      try { rowEl.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch(_) { rowEl.scrollIntoView(); }
+    }
+    let firstEl = rowEl.querySelector ? rowEl.querySelector('select') : null;
+    if(firstEl && typeof firstEl.focus === 'function'){
+      try { firstEl.focus({ preventScroll: true }); } catch(_) { firstEl.focus(); }
+    }
+  };
+  if(typeof requestAnimationFrame === 'function') requestAnimationFrame(focusNewRow);
+  else focusNewRow();
 }
 function ubahBarisTukarRincian(idx, field, val){
   if(!_tukarRincianRows[idx]) return;
@@ -2584,11 +2614,11 @@ function renderOpnameModalLists(){
         let hargaNote = (b.harga_beli !== null && b.harga_beli !== undefined)
           ? ` · ${_formatUangSenStok(Math.round(Number(b.harga_beli) * 100))}/${esc(satLbl || TT('satuan_umum', 'satuan'))}`
           : '';
-        return `<div class="stok-menu-row" style="padding:8px 10px">
+        return `<div class="stok-menu-row opname-row">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
             <div style="min-width:0;flex:1">
-              <b>${esc(b.nama)}</b><br>
-              <small class="muted">${esc(TT('opname_sistem_lbl', 'Sistem'))}: <span class="num-mono">${esc(formatAngkaStok(b.stok) + sat)}</span>${hargaNote}</small>
+              <b>${esc(b.nama)}</b>
+              <div class="opname-row-meta muted">${esc(TT('opname_sistem_lbl', 'Sistem'))}: <span class="num-mono">${esc(formatAngkaStok(b.stok) + sat)}</span>${hargaNote}</div>
               <div id="opnameDiff_bahan_${esc(b.id)}"></div>
             </div>
             <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px">
@@ -2615,11 +2645,11 @@ function renderOpnameModalLists(){
         let modalNote = (m.modal !== null && m.modal !== undefined)
           ? ` · ${_formatUangSenStok(Math.round(Number(m.modal) * 100))}/${esc(TT('stok_porsi', 'porsi'))}`
           : '';
-        return `<div class="stok-menu-row" style="padding:8px 10px">
+        return `<div class="stok-menu-row opname-row">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
             <div style="min-width:0;flex:1">
-              <b>${esc(m.nama)}</b>${badgeSemak}<br>
-              <small class="muted">${esc(TT('opname_sistem_lbl', 'Sistem'))}: <span class="num-mono">${esc(String(m.stok))} ${esc(TT('stok_porsi', 'porsi'))}</span>${modalNote}</small>
+              <b>${esc(m.nama)}</b>${badgeSemak}
+              <div class="opname-row-meta muted">${esc(TT('opname_sistem_lbl', 'Sistem'))}: <span class="num-mono">${esc(String(m.stok))} ${esc(TT('stok_porsi', 'porsi'))}</span>${modalNote}</div>
               <div id="opnameDiff_menu_${esc(m.id)}"></div>
             </div>
             <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px">

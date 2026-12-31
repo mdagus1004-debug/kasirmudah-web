@@ -174,12 +174,12 @@ await test('1. bos.html dan boot awal tidak memuat bos-stok.js; helper/state ber
   }
 });
 
-await test('2. sw.js mem-precache bos-stok.js?v=13.5 dan menjaga CACHE = kasirmudah-v76', async () => {
+await test('2. sw.js mem-precache bos-stok.js?v=13.6 dan menjaga CACHE = kasirmudah-v77', async () => {
   const swJs = read('sw.js');
-  assert.ok(swJs.includes("const CACHE = 'kasirmudah-v76';"), 'CACHE sw.js harus tetap kasirmudah-v76');
+  assert.ok(swJs.includes("const CACHE = 'kasirmudah-v77';"), 'CACHE sw.js harus tetap kasirmudah-v77');
   const coreMatch = swJs.match(/const CORE = \[([\s\S]*?)\];/);
   assert.ok(coreMatch, 'CORE harus ada di sw.js');
-  assert.ok(coreMatch[1].includes("'bos-stok.js?v=13.5'"), 'sw.js CORE wajib memuat bos-stok.js?v=13.5');
+  assert.ok(coreMatch[1].includes("'bos-stok.js?v=13.6'"), 'sw.js CORE wajib memuat bos-stok.js?v=13.6');
   assert.ok(fs.existsSync(path.join(ROOT, 'bos-stok.js')), 'bos-stok.js harus ada di disk');
 });
 
@@ -238,7 +238,7 @@ await test('3. Stub lazy memuat bos-stok.js sekali walau paralel, menampilkan Me
   assert.equal(r2, 'REAL:bukaSheetBahanBaru');
   assert.equal(r3, 'REAL:simpanRincianMenu');
   assert.equal(r4, 'REAL:bukaModalTukarCara');
-  assert.deepEqual(injected, ['bos-stok.js?v=13.5'], 'bos-stok.js hanya boleh disuntikkan sekali walau paralel');
+  assert.deepEqual(injected, ['bos-stok.js?v=13.6'], 'bos-stok.js hanya boleh disuntikkan sekali walau paralel');
 
   // Gagal muat (offline) -> pesan ramah, lalu retry berhasil
   let attempts = 0;
@@ -331,7 +331,7 @@ await test('4. Perilaku Semak Pagi (pemanasan latar CORE-4) dan guard WS/render 
   assert.equal(typeof idleCb, 'function', 'requestIdleCallback harus dipakai');
   idleCb();
   await new Promise((r) => setTimeout(r, 25));
-  assert.deepEqual(injected, ['bos-stok.js?v=13.5']);
+  assert.deepEqual(injected, ['bos-stok.js?v=13.6']);
   assert.equal(semakCalled, 1, 'cekSemakPagiBos harus dijalankan otomatis sesudah bos-stok.js hangat di latar');
 });
 

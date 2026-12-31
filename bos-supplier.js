@@ -339,48 +339,63 @@ function renderBarisPembelian(){
   if(!wrap) return;
   wrap.innerHTML = _pmbBarisDraft.map((row, idx) => {
     let isNew = row.bahan_id === '__new__';
-    let newFieldsHtml = isNew ? `<div class="row" style="gap:6px;flex-wrap:wrap;padding:6px;border:1px dashed var(--line-soft);border-radius:8px">
-        <div style="flex:1.4;min-width:130px">
-          <small class="muted">${esc(TT('nama_bahan', 'Nama Bahan'))}</small>
-          <input type="text" value="${esc(row.nama_baru || '')}" oninput="onUbahBarisPembelian(${idx}, 'nama_baru', this.value)" placeholder="${esc(TT('nama_bahan_ph', 'Contoh: Ayam, Beras'))}">
+    let newFieldsHtml = isNew ? `<div class="pmb-new-grid">
+        <div class="menu-field">
+          <label>${esc(TT('nama_bahan', 'Nama Bahan'))}</label>
+          <input type="text" class="pmb-nama-baru" value="${esc(row.nama_baru || '')}" oninput="onUbahBarisPembelian(${idx}, 'nama_baru', this.value)" placeholder="${esc(TT('nama_bahan_ph', 'Contoh: Ayam, Beras'))}">
         </div>
-        <div style="flex:1;min-width:100px">
-          <small class="muted">${esc(TT('satuan_bahan', 'Satuan'))}</small>
+        <div class="menu-field">
+          <label>${esc(TT('satuan_bahan', 'Satuan'))}</label>
           <input type="text" list="resepSatuanSuggest" value="${esc(row.satuan_baru || '')}" oninput="onUbahBarisPembelian(${idx}, 'satuan_baru', this.value)" placeholder="kg / g / L / ml / pcs">
         </div>
       </div>` : '';
-    let ambHtml = (isNew || row.bahan_id) ? `<div style="flex:1;min-width:110px">
-          <small class="muted">${esc(TT('ambang_menipis_lbl', 'Batas menipis (opsional)'))}</small>
+    let ambHtml = (isNew || row.bahan_id) ? `<div class="menu-field pmb-col-amb">
+          <label>${esc(TT('ambang_menipis_lbl', 'Batas menipis (opsional)'))}</label>
           <input type="number" step="any" min="0" value="${esc(row.ambang_menipis !== undefined && row.ambang_menipis !== null ? row.ambang_menipis : '')}" oninput="onUbahBarisPembelian(${idx}, 'ambang_menipis', this.value)" placeholder="${esc(TT('ambang_menipis_ph', 'Kosong = tanpa peringatan'))}">
         </div>` : '';
-    return `<div style="border:1px solid var(--line-soft);border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:6px">
-      <div class="row" style="gap:6px;align-items:center">
-        <select onchange="onUbahBarisPembelian(${idx}, 'bahan_id', this.value)" style="flex:1">${_buildBahanOptionHtml(row.bahan_id)}</select>
-        ${_pmbBarisDraft.length > 1 ? `<button type="button" class="btn-danger" style="min-height:36px;padding:4px 10px" onclick="hapusBarisPembelian(${idx})">×</button>` : ''}
+    return `<div class="pmb-row" data-pmb-idx="${idx}">
+      <div class="pmb-head-row">
+        <select class="pmb-sel-bahan" onchange="onUbahBarisPembelian(${idx}, 'bahan_id', this.value)">${_buildBahanOptionHtml(row.bahan_id)}</select>
+        ${_pmbBarisDraft.length > 1 ? `<button type="button" class="btn-danger resep-del-btn" onclick="hapusBarisPembelian(${idx})">×</button>` : ''}
       </div>
       ${newFieldsHtml}
-      <div class="row" style="gap:6px;align-items:center;flex-wrap:wrap">
-        <div style="flex:1;min-width:95px">
-          <small class="muted">${esc(TT('pmb_qty_lbl', 'Qty'))}</small>
+      <div class="pmb-fields-grid">
+        <div class="menu-field">
+          <label>${esc(TT('pmb_qty_lbl', 'Qty'))}</label>
           <input type="number" step="any" min="0" value="${esc(row.qty)}" oninput="onUbahBarisPembelian(${idx}, 'qty', this.value)" placeholder="0">
         </div>
-        <div style="flex:1;min-width:115px">
-          <small class="muted">${esc(TT('pmb_harga_lbl', 'Harga / satuan'))}</small>
+        <div class="menu-field">
+          <label>${esc(TT('pmb_harga_lbl', 'Harga / satuan'))}</label>
           <input type="text" inputmode="decimal" value="${esc(row.harga_satuan)}" oninput="onUbahBarisPembelian(${idx}, 'harga_satuan', this.value)" placeholder="0">
         </div>
         ${ambHtml}
-        <div style="min-width:95px;text-align:right">
-          <small class="muted">${esc(TT('pmb_subtotal_lbl', 'Subtotal'))}</small><br>
-          <b id="pmbSub_${idx}" class="mono">0</b>
-        </div>
+      </div>
+      <div class="pmb-subtotal-line">
+        <span class="muted">${esc(TT('pmb_subtotal_lbl', 'Subtotal'))}:</span>
+        <b id="pmbSub_${idx}" class="mono">0</b>
       </div>
     </div>`;
   }).join('');
   _hitungTotalDraftPembelian();
 }
 function tambahBarisPembelian(){
+  let newIdx = _pmbBarisDraft.length;
   _pmbBarisDraft.push({ bahan_id: stokBahanRows.length ? '' : '__new__', qty: '', harga_satuan: '', nama_baru: '', satuan_baru: '', ambang_menipis: '', _ambTouched: false });
   renderBarisPembelian();
+  let focusNewRow = function(){
+    if(typeof document === 'undefined' || !document.querySelector) return;
+    let rowEl = document.querySelector('.pmb-row[data-pmb-idx="' + newIdx + '"]');
+    if(!rowEl) return;
+    if(typeof rowEl.scrollIntoView === 'function'){
+      try { rowEl.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch(_) { rowEl.scrollIntoView(); }
+    }
+    let target = rowEl.querySelector ? (rowEl.querySelector('.pmb-nama-baru') || rowEl.querySelector('.pmb-sel-bahan')) : null;
+    if(target && typeof target.focus === 'function'){
+      try { target.focus({ preventScroll: true }); } catch(_) { target.focus(); }
+    }
+  };
+  if(typeof requestAnimationFrame === 'function') requestAnimationFrame(focusNewRow);
+  else focusNewRow();
 }
 function hapusBarisPembelian(idx){
   _pmbBarisDraft.splice(idx, 1);

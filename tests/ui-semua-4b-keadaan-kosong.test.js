@@ -296,7 +296,7 @@ await test('4. Menu pelanggan: sudut pandang pelanggan (tidak menyuruh tambah me
   assert.ok(dom.qrCartItems.innerHTML.includes('Keranjang kosong'));
 });
 
-await test('5. Masuk: fallback kosong pada daftar kedai OTP & cache sw.js kasirmudah-v76', () => {
+await test('5. Masuk: fallback kosong pada daftar kedai OTP & cache sw.js kasirmudah-v77', () => {
   const masukHtml = read('masuk.html');
   const dom = { pilihKedaiBox: makeEl(), pilihKedaiList: makeEl(), pesan: makeEl() };
   const ctx = createCtx(dom, { _otpSessionPilih: null, setPesan: (t) => { dom.pesan.textContent = t; } });
@@ -304,7 +304,7 @@ await test('5. Masuk: fallback kosong pada daftar kedai OTP & cache sw.js kasirm
   ctx.tampilPilihKedai([], 'sess1');
   assert.ok(dom.pilihKedaiList.innerHTML.includes('riwayat-lipat-kosong'));
   assert.ok(dom.pilihKedaiList.innerHTML.includes('Tidak ada kedai yang terhubung'));
-  assert.ok(read('sw.js').includes("const CACHE = 'kasirmudah-v76';"));
+  assert.ok(read('sw.js').includes("const CACHE = 'kasirmudah-v77';"));
   assert.ok(!read('admin_perpanjang.html').includes('riwayat-lipat-kosong'));
   assert.ok(read('server.js').includes('express'));
 });

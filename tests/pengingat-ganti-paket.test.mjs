@@ -322,11 +322,11 @@ test('Test 6: Label cabang sudah betul (RM 29 = Starter, RM 59 = Business, RM 99
   assert.match(thnHtml, /ajukan\('Cabang RM 99 \(Tahunan\)',365,'RM 99','tahunan'\)[\s\S]*?Paket Pro/);
   assert.equal(/Paket Atas/.test(thnHtml), false);
 
-  // Pastikan pola modal standar, tidak memanggil /api/pengaturan/get, dan CACHE tetap kasirmudah-v76
+  // Pastikan pola modal standar, tidak memanggil /api/pengaturan/get, dan CACHE tetap kasirmudah-v77
   assert.match(HTML, /id="modalPengingatGantiPaket"\s+class="modal modal-sheet no-print"/);
   assert.match(HTML, /class="modal-box modal-box-sm"/);
   assert.match(HTML, /Batal, Kembali/);
   assert.match(HTML, /Ya, Lanjut Ganti Paket/);
   assert.equal(/\/api\/pengaturan\/get/.test(HTML), false);
-  assert.ok(SW_SRC.includes("const CACHE = 'kasirmudah-v76';"));
+  assert.ok(SW_SRC.includes("const CACHE = 'kasirmudah-v77';"));
 });
