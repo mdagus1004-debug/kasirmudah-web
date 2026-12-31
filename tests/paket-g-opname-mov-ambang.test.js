@@ -490,7 +490,7 @@ class FixedDate extends RealDate {
     assert.strictEqual(els.get('badgeStokTabPorsi').textContent, '3');
   });
 
-  await runTest('5. Tiga bahasa paritas penuh, tanpa porsi MY / portion EN, dan cache sw.js kasirmudah-v71', async () => {
+  await runTest('5. Tiga bahasa paritas penuh, tanpa porsi MY / portion EN, dan cache sw.js kasirmudah-v72', async () => {
     const ms = loadDict('lang-ms.js');
     const id = loadDict('lang-id.js');
     const en = loadDict('lang-en.js');
@@ -508,7 +508,7 @@ class FixedDate extends RealDate {
     const bosStok = read('bos-stok.js');
     assert.ok(!bosStok.includes('Tambah Stok'), 'bos-stok.js tidak boleh memuat Tambah Stok');
     const sw = read('sw.js');
-    assert.ok(sw.includes("const CACHE = 'kasirmudah-v71';"), 'sw.js wajib kasirmudah-v71');
+    assert.ok(sw.includes("const CACHE = 'kasirmudah-v72';"), 'sw.js wajib kasirmudah-v72');
   });
 
   console.log(`\nPAKET-G: ${passed} PASS, ${failed} FAIL`);

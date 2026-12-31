@@ -1600,7 +1600,7 @@ TT('bos_gagal_muat_grow','Gagal memuat fitur Grow AI. Periksa koneksi internet.'
 }
 function ensureBosSupplierLoaded(){
 return ensureScriptOnceBos(
-'bos-supplier.js?v=13.4',
+'bos-supplier.js?v=13.5',
 function(){ return typeof window.muatHutangRingkasanBos === 'function' && !window.muatHutangRingkasanBos.__kmLazyStub; },
 TT('bos_gagal_muat_supplier','Gagal memuat fitur Supplier & Pembelian. Periksa koneksi internet.')
 );
@@ -1614,14 +1614,14 @@ TT('bos_gagal_muat_absensi','Gagal memuat fitur Absensi, Jadwal & Komisi. Periks
 }
 function ensureBosAkunUangLoaded(){
 return ensureScriptOnceBos(
-'bos-akun-uang.js?v=13.4',
+'bos-akun-uang.js?v=13.5',
 function(){ return typeof window.muatAkunUangBos === 'function' && !window.muatAkunUangBos.__kmLazyStub; },
 TT('bos_gagal_muat_akun_uang','Gagal memuat fitur Akun Uang & Mutasi. Periksa koneksi internet.')
 );
 }
 function ensureBosBiayaLoaded(){
 return ensureScriptOnceBos(
-'bos-biaya.js?v=13.4',
+'bos-biaya.js?v=13.5',
 function(){ return typeof window.muatKeuanganBos === 'function' && !window.muatKeuanganBos.__kmLazyStub; },
 TT('bos_gagal_muat_biaya','Gagal memuat fitur Biaya & Laporan Keuangan. Periksa koneksi internet.')
 );
@@ -1635,7 +1635,7 @@ TT('bos_gagal_muat_saluran','Gagal memuat fitur Saluran Penjualan. Periksa konek
 }
 function ensureBosStokLoaded(){
 return ensureScriptOnceBos(
-'bos-stok.js?v=13.4',
+'bos-stok.js?v=13.5',
 function(){ return typeof window.muatRuangStok === 'function' && !window.muatRuangStok.__kmLazyStub; },
 TT('bos_gagal_muat_stok','Gagal memuat fitur Ruang Stok & Resep. Periksa koneksi internet.')
 );

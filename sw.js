@@ -1,5 +1,5 @@
 // sw.js - Cache statis Lapis 1 (HTML/JS/CSS: network-first 3 dtk, gambar/ikon: stale-while-revalidate, /api/: network-only)
-const CACHE = 'kasirmudah-v71';
+const CACHE = 'kasirmudah-v72';
 const NETWORK_TIMEOUT_MS = 3000;
 
 const CORE = [
@@ -13,7 +13,7 @@ const CORE = [
   'menu.html',
   'perpanjang.html',
   'tambahan.html',
-  'style.css?v=13.3',
+  'style.css?v=13.4',
   'license.js?v=10.2',
   'offline.js?v=3',
   'bahasa-core.js?v=13.6',
@@ -21,18 +21,18 @@ const CORE = [
   'subscribe.js?v=3',
   'update.js?v=1',
   'riwayat-lipat.js?v=1',
-  'kasir.js?v=13.6',
-  'pelayan.js?v=13.5',
-  'dapur.js?v=13.4',
-  'bos.js?v=13.9',
+  'kasir.js?v=13.7',
+  'pelayan.js?v=13.6',
+  'dapur.js?v=13.5',
+  'bos.js?v=14.0',
   'bos-einvoice.js?v=13.4',
   'bos-grow.js?v=13.4',
-  'bos-supplier.js?v=13.4',
+  'bos-supplier.js?v=13.5',
   'bos-absensi.js?v=13.4',
-  'bos-akun-uang.js?v=13.4',
-  'bos-biaya.js?v=13.4',
+  'bos-akun-uang.js?v=13.5',
+  'bos-biaya.js?v=13.5',
   'bos-saluran.js?v=13.4',
-  'bos-stok.js?v=13.4',
+  'bos-stok.js?v=13.5',
   'bos-katalog.js?v=13.1',
   'otp.js',
   'manifest.json',

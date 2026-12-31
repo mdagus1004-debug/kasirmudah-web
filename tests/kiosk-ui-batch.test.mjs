@@ -440,7 +440,7 @@ test('Static checks: kiosk.html, tambahan.html, dapur.js, dapur.html, sw.js meet
   ]) {
     assert.ok(!kioskHtml.includes(forbidden), `kiosk.html dilarang mengandung: ${forbidden}`);
   }
-  assert.ok(kioskHtml.includes('style.css?v=13.3'));
+  assert.ok(kioskHtml.includes('style.css?v=13.4'));
   assert.ok(kioskHtml.includes('/api/order/create-batch'));
   assert.ok(kioskHtml.includes('/api/order/status-pelanggan'));
   assert.ok(kioskHtml.includes("source: 'kiosk'") || kioskHtml.includes('source:"kiosk"') || kioskHtml.includes("source:'kiosk'"));
@@ -467,11 +467,11 @@ test('Static checks: kiosk.html, tambahan.html, dapur.js, dapur.html, sw.js meet
   assert.ok(dapurJs.includes('no_antrian: String(x.no_antrian || \'\').trim()'));
   assert.ok(dapurJs.includes('if(d.no_antrian !== undefined)'));
   assert.ok(dapurJs.includes('o.no_antrian ?'));
-  assert.ok(dapurHtml.includes('dapur.js?v=13.4'));
+  assert.ok(dapurHtml.includes('dapur.js?v=13.5'));
 
   // sw.js bumped & kiosk.html NOT in CORE
-  assert.ok(swJs.includes("const CACHE = 'kasirmudah-v71';"));
-  assert.ok(swJs.includes("'dapur.js?v=13.4'"));
+  assert.ok(swJs.includes("const CACHE = 'kasirmudah-v72';"));
+  assert.ok(swJs.includes("'dapur.js?v=13.5'"));
   const coreBlock = swJs.match(/const CORE = \[([\s\S]*?)\];/);
   assert.ok(coreBlock && !coreBlock[1].includes('kiosk.html'), 'kiosk.html tidak boleh masuk CORE precache sw.js');
 });

@@ -313,11 +313,11 @@ test('UI & cache: pelayan.js, kasir.js, dapur.js read/render no_antrian and ?v= 
   assert.ok(dapurJs.includes("if(d.no_antrian !== undefined) next.no_antrian = String(d.no_antrian || '').trim();"));
   assert.ok(dapurJs.includes("${o.no_antrian ? `<span class=\"tag\""));
 
-  // Cache versions bumped only for changed JS files while preserving CACHE = 'kasirmudah-v71'
-  assert.ok(swJs.includes("const CACHE = 'kasirmudah-v71';"));
-  assert.ok(swJs.includes("'kasir.js?v=13.6'"));
-  assert.ok(swJs.includes("'pelayan.js?v=13.5'"));
-  assert.ok(swJs.includes("'dapur.js?v=13.4'"));
-  assert.ok(kasirHtml.includes("'kasir.js?v=13.6'"));
-  assert.ok(pelayanHtml.includes("'pelayan.js?v=13.5'"));
+  // Cache versions bumped only for changed JS files while preserving CACHE = 'kasirmudah-v72'
+  assert.ok(swJs.includes("const CACHE = 'kasirmudah-v72';"));
+  assert.ok(swJs.includes("'kasir.js?v=13.7'"));
+  assert.ok(swJs.includes("'pelayan.js?v=13.6'"));
+  assert.ok(swJs.includes("'dapur.js?v=13.5'"));
+  assert.ok(kasirHtml.includes("'kasir.js?v=13.7'"));
+  assert.ok(pelayanHtml.includes("'pelayan.js?v=13.6'"));
 });

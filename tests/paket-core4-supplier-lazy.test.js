@@ -155,11 +155,11 @@ await test('1. bos.html dan daftar boot awal tidak memuat bos-supplier.js; bos.j
   }
 });
 
-await test('2. sw.js mem-precache bos-supplier.js?v=13.4 untuk mode offline', async () => {
+await test('2. sw.js mem-precache bos-supplier.js?v=13.5 untuk mode offline', async () => {
   const swJs = read('sw.js');
   const coreMatch = swJs.match(/const CORE = \[([\s\S]*?)\];/);
   assert.ok(coreMatch, 'CORE harus ada di sw.js');
-  assert.ok(coreMatch[1].includes("'bos-supplier.js?v=13.4'"), 'sw.js CORE wajib memuat bos-supplier.js?v=13.4');
+  assert.ok(coreMatch[1].includes("'bos-supplier.js?v=13.5'"), 'sw.js CORE wajib memuat bos-supplier.js?v=13.5');
   assert.ok(fs.existsSync(path.join(ROOT, 'bos-supplier.js')), 'bos-supplier.js harus ada di disk');
 });
 
@@ -225,7 +225,7 @@ await test('3. Stub pemanggil luar memuat bos-supplier.js sekali walau paralel, 
   assert.equal(r1, 'REAL:muatSupplierBos');
   assert.equal(r2, 'REAL:muatPembelianBos');
   assert.equal(r3, 'REAL:bukaRuangHutangBos');
-  assert.deepEqual(injected, ['bos-supplier.js?v=13.4'], 'bos-supplier.js hanya boleh disuntikkan sekali walau dipanggil paralel');
+  assert.deepEqual(injected, ['bos-supplier.js?v=13.5'], 'bos-supplier.js hanya boleh disuntikkan sekali walau dipanggil paralel');
   assert.equal(called.filter((c) => c.fn === 'bukaRuangHutangBos').length, 1);
 
   // B. Gagal muat (offline) -> pesan ramah, tidak lempar error mentah, dan retry berhasil

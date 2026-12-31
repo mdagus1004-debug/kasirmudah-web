@@ -18,7 +18,7 @@ const MODULES = [
   {
     key: 'akun',
     file: 'bos-akun-uang.js',
-    src: 'bos-akun-uang.js?v=13.4',
+    src: 'bos-akun-uang.js?v=13.5',
     ensureFn: 'ensureBosAkunUangLoaded',
     globals: [
       'muatAkunUangBos',
@@ -45,7 +45,7 @@ const MODULES = [
   {
     key: 'biaya',
     file: 'bos-biaya.js',
-    src: 'bos-biaya.js?v=13.4',
+    src: 'bos-biaya.js?v=13.5',
     ensureFn: 'ensureBosBiayaLoaded',
     globals: [
       'gantiTabLaporanKeu',
@@ -206,9 +206,9 @@ await test('1. bos.html dan boot awal tidak memuat ketiga modul; bos.js bersih t
   }
 });
 
-await test('2. sw.js mem-precache bos-akun-uang.js, bos-biaya.js, bos-saluran.js dan menjaga CACHE = kasirmudah-v71', async () => {
+await test('2. sw.js mem-precache bos-akun-uang.js, bos-biaya.js, bos-saluran.js dan menjaga CACHE = kasirmudah-v72', async () => {
   const swJs = read('sw.js');
-  assert.ok(swJs.includes("const CACHE = 'kasirmudah-v71';"), 'CACHE sw.js harus tetap kasirmudah-v71');
+  assert.ok(swJs.includes("const CACHE = 'kasirmudah-v72';"), 'CACHE sw.js harus tetap kasirmudah-v72');
   const coreMatch = swJs.match(/const CORE = \[([\s\S]*?)\];/);
   assert.ok(coreMatch, 'CORE harus ada di sw.js');
   for (const mod of MODULES) {
