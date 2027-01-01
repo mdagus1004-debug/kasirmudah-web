@@ -18,7 +18,7 @@ import { GROW_SELECT_SESSION_TTL_MS, GROW_SELECT_MAX_DEPTH, GROW_SELECT_ALLOWED_
 import { getGrowSelectDoors, computeGrowSelectMetrics, pickGrowSelectMostImportant, generateGrowSelectOptionsStep, generateGrowSelectActionStep, formatGrowSelectSessionResponse } from './worker/grow-select.mjs';
 import { GROW_DEMO_ALLOWED_EVENTS, getGrowAccessInfo, buildGrowLockedResponse, buildGrowShowcaseDemo, runGrowNightly } from './worker/grow-nightly.mjs';
 import { BACKUP_DAILY_CRON, getDurableBackupStatus, runBackup } from './worker/backup.mjs';
-import { PAYMENT_STATUS, normalizePaymentStatus, getPaymentMeta, savePaymentMeta, generatePaymentOrderNumber, writePaymentAuditLog, validateProofImageDataUrl, bacaResit, enrichPaymentRow, approvePerpanjangOrder, rejectPerpanjangOrder, approveAddonOrder, rejectAddonOrder, cancelPendingPaymentOrder, markPaymentFinalVerified, revokeAutoApprovedOrder, evaluasiResitOtomatis, computeProofHash, upsertPaymentProofIndex, backfillPaymentProofIndex, checkAndSendWajibManualReminders, maybeCheckWajibManualReminders, expireOverdueAddons } from './worker/pembayaran.mjs';
+import { PAYMENT_STATUS, MAX_AI_UPLOAD_ATTEMPTS, AI_LIMIT_REACHED_REASON, AI_LIMIT_REACHED_BOS_MSG, AI_QUEUE_BATCH_SIZE, normalizePaymentStatus, getPaymentMeta, savePaymentMeta, generatePaymentOrderNumber, writePaymentAuditLog, validateProofImageDataUrl, bacaResit, enrichPaymentRow, approvePerpanjangOrder, rejectPerpanjangOrder, approveAddonOrder, rejectAddonOrder, cancelPendingPaymentOrder, markPaymentFinalVerified, revokeAutoApprovedOrder, evaluasiResitOtomatis, nextAiQueueSeq, getAiQueueLoad, processAiEvaluationQueue, computeProofHash, upsertPaymentProofIndex, backfillPaymentProofIndex, checkAndSendWajibManualReminders, maybeCheckWajibManualReminders, expireOverdueAddons } from './worker/pembayaran.mjs';
 import { uploadResitDataUrlToR2, handleAdminGetProofPhoto, backfillPaymentProofsToR2 } from './worker/resit-r2.mjs';
 import { loadGatewayConfigRow, formatGatewayConfigForBos, buildGatewayConfigForBos, saveGatewayConfig, getGatewayStatusPublic, getMejaTokenFromRequest, attachOrderToMejaSession, expireStaleDynamicPayments, createDynamicPayment, checkDynamicPayment, detectGatewayPayloadRef, processGatewayWebhook, listPaymentIssues, resolvePaymentIssue } from './worker/gateway.mjs';
 import { getLoyaltyConfig, saveLoyaltyConfig, getLoyaltyCustomerByPhone, awardLoyaltyPoints, validateLoyaltyRedeem, claimRedeemPoints, rollbackRedeemPoints, makeRedeemRefKey, allocateSenByWeight } from './worker/loyalty.mjs';
@@ -77,6 +77,8 @@ function sanitizePaymentOrderForBoss(out) {
   delete out.pengingat_manual_sent;
   delete out.nomor_rujukan;
   delete out.perlu_admin;
+  delete out.ai_antri_at;
+  delete out.ai_antri_urutan;
   return out;
 }
 
@@ -12205,6 +12207,14 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         }
         const nextRiwayat = prevRiwayat.slice(-10);
         const nextUploadKe = (Number(meta && meta.upload_ke) || (isReupload ? 1 : 0)) + 1;
+        const prevAiCount = (meta && meta.upload_ai_count !== undefined)
+          ? (Number(meta.upload_ai_count) || 0)
+          : (Number(meta && meta.upload_ke) || 0);
+        const aiLimitHit = prevAiCount >= MAX_AI_UPLOAD_ATTEMPTS;
+        const nextUploadAiCount = aiLimitHit ? prevAiCount : (prevAiCount + 1);
+        const queueLoad = aiLimitHit ? { active: 0, queued: 0 } : await getAiQueueLoad(env);
+        const queueSeq = aiLimitHit ? 0 : await nextAiQueueSeq(env);
+        const isQueueBusy = !aiLimitHit && (queueLoad.active >= AI_QUEUE_BATCH_SIZE || queueLoad.queued > 0);
         const nextMeta = {
           ...(meta || { reqId, type, kode_warung: kode, paket: reqRow.paket, harga_paket: 0 }),
           status: PAYMENT_STATUS.WAITING_VERIFICATION,
@@ -12218,16 +12228,21 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           bukti_hash: buktiHash,
           bukti_versi: buktiVersi,
           upload_ke: nextUploadKe,
+          upload_ai_count: nextUploadAiCount,
+          upload_terakhir_at: now,
           bukti_riwayat: nextRiwayat,
           dikirim_bukti_pada: now,
-          ai_status: '',
-          ai_alasan: '',
+          ai_status: aiLimitHit ? 'perlu_keputusan_admin' : 'menunggu_giliran_ai',
+          ai_alasan: aiLimitHit ? AI_LIMIT_REACHED_REASON : '',
           ai_resit: null,
           ai_dibaca_pada: '',
+          ai_antri_status: aiLimitHit ? 'manual_batas_ai' : 'menunggu_giliran',
+          ai_antri_at: aiLimitHit ? '' : now,
+          ai_antri_urutan: aiLimitHit ? 0 : queueSeq,
           nomor_rujukan: '',
-          wajib_manual: false,
-          wajib_manual_alasan: '',
-          wajib_manual_sejak: '',
+          wajib_manual: aiLimitHit,
+          wajib_manual_alasan: aiLimitHit ? AI_LIMIT_REACHED_REASON : '',
+          wajib_manual_sejak: aiLimitHit ? now : '',
           wajib_manual_duplikat_id: '',
           wajib_manual_duplikat_nomor: '',
           wajib_manual_duplikat_kode: '',
@@ -12264,9 +12279,43 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           mata_uang: mataUangProof,
           waktu: now,
         });
-        const aiTask = evaluasiResitOtomatis(env, { type, reqId, dataUrlGambar: imgCheck.value, buktiHash, buktiVersi }).catch(() => {});
-        if (ctx && typeof ctx.waitUntil === 'function') {
-          ctx.waitUntil(aiTask);
+        if (aiLimitHit) {
+          await writePaymentAuditLog(env, {
+            kode_warung: kode,
+            aksi: 'BAYAR_WAJIB_MANUAL',
+            oleh: 'AI_OTOMATIS',
+            dari: PAYMENT_STATUS.WAITING_VERIFICATION,
+            ke: 'Wajib Manual',
+            nomor_pesanan: nextMeta.nomor_pesanan || reqId,
+            paket: nextMeta.paket || reqRow.paket || type,
+            harga_paket: nextMeta.harga_paket || 0,
+            jumlah_dibayar: jumlahDibayar,
+            mata_uang: mataUangProof,
+            alasan: AI_LIMIT_REACHED_REASON,
+            waktu: now,
+          }).catch(() => {});
+        } else {
+          if (isQueueBusy) {
+            await writePaymentAuditLog(env, {
+              kode_warung: kode,
+              aksi: 'BAYAR_AI_ANTRI',
+              oleh: 'AI_OTOMATIS',
+              dari: PAYMENT_STATUS.WAITING_VERIFICATION,
+              ke: 'Menunggu Giliran AI',
+              nomor_pesanan: nextMeta.nomor_pesanan || reqId,
+              paket: nextMeta.paket || reqRow.paket || type,
+              harga_paket: nextMeta.harga_paket || 0,
+              jumlah_dibayar: jumlahDibayar,
+              mata_uang: mataUangProof,
+              alasan: 'Antrean AI penuh (' + queueLoad.active + ' aktif, ' + (queueLoad.queued + 1) + ' menunggu), menunggu giliran FIFO',
+              waktu: now,
+            }).catch(() => {});
+          }
+          const memImgs = new Map([[type + ':' + reqId + ':' + buktiVersi, imgCheck.value]]);
+          const aiTask = processAiEvaluationQueue(env, { maxBatch: AI_QUEUE_BATCH_SIZE, maxWaves: 5, memoryImages: memImgs }).catch(() => {});
+          if (ctx && typeof ctx.waitUntil === 'function') {
+            ctx.waitUntil(aiTask);
+          }
         }
         const updatedRow = await getD1RowById(env, table, reqId);
         const enriched = sanitizePaymentOrderForBoss(enrichPaymentRow(updatedRow, type, nextMeta, nextMeta.nama_warung || '', negInfoProof && negInfoProof.negara));
@@ -12274,6 +12323,9 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           ok: true,
           status: PAYMENT_STATUS.WAITING_VERIFICATION,
           nomor_pesanan: nextMeta.nomor_pesanan || '',
+          ai_limit_reached: aiLimitHit,
+          ai_antri_status: nextMeta.ai_antri_status,
+          pesan_bos: aiLimitHit ? AI_LIMIT_REACHED_BOS_MSG : (isQueueBusy ? 'Sedang diproses, sila tunggu' : ''),
           row: enriched,
         });
       }
@@ -13272,6 +13324,7 @@ export default {
   async scheduled(event, env, ctx) {
     const cron = String(event?.cron || '').trim();
     ctx.waitUntil(checkAndSendWajibManualReminders(env).catch(() => {}));
+    ctx.waitUntil(processAiEvaluationQueue(env, { maxBatch: AI_QUEUE_BATCH_SIZE, maxWaves: 5 }).catch(() => {}));
     ctx.waitUntil(expireOverdueAddons(env, { now: event?.scheduledTime }).catch(() => {}));
     if (cron === GROW_NIGHTLY_CRON) {
       ctx.waitUntil(runGrowNightly(env, { source: 'cron', now: event?.scheduledTime }).catch(() => {}));

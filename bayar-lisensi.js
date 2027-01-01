@@ -819,7 +819,13 @@ async function kirimBuktiBayar(){
     btn.disabled = true;
     btn.textContent = TT('byr_kirim_bukti_btn', 'Kirim Bukti Bayar');
     setProofMsg('', false);
-    setMsg(TT('byr_bukti_diterima', 'Bukti diterima dan sedang diperiksa. Biasanya aktif dalam 1 menit. Halaman ini memperbarui sendiri.'), false);
+    if(data.ai_limit_reached || (data.row && data.row.ai_limit_reached)){
+      setMsg(data.pesan_bos || TT('byr_ai_batas_3x', 'Sudah 3x cuba AI, foto diteruskan ke admin untuk cek manual, sila tunggu. Kamu masih boleh upload foto yang lebih jelas.'), false);
+    } else if(data.ai_antri_status === 'menunggu_giliran' && data.pesan_bos){
+      setMsg(data.pesan_bos, false);
+    } else {
+      setMsg(TT('byr_bukti_diterima', 'Bukti diterima dan sedang diperiksa. Biasanya aktif dalam 1 menit. Halaman ini memperbarui sendiri.'), false);
+    }
     muatStatusPembayaran({ autoOpenPending: false, pollKind: 'manual' });
   }catch(e){
     _statusTidakPasti = true;
@@ -1152,8 +1158,15 @@ function renderStatusBayarListBox(ordersInput){
     var oHargaStr = formatHargaDisplay(o.harga_paket, oCur, o.harga_paket_tampilan);
     var waitHtml = '';
     if(o.status === 'Menunggu Verifikasi'){
+      var isAiLimit = Boolean(o.ai_limit_reached || o.ai_antri_status === 'manual_batas_ai');
+      var isAiQueue = (o.ai_antri_status === 'menunggu_giliran' || o.ai_antri_status === 'diproses');
+      var waitMsgTxt = isAiLimit
+        ? (o.ai_pesan_bos || TT('byr_ai_batas_3x', 'Sudah 3x cuba AI, foto diteruskan ke admin untuk cek manual, sila tunggu. Kamu masih boleh upload foto yang lebih jelas.'))
+        : (isAiQueue
+            ? (o.ai_pesan_bos || TT('byr_ai_antri', 'Sedang diproses, sila tunggu'))
+            : TT('byr_wait_auto', 'Bukti sedang diperiksa. Biasanya aktif dalam 1 menit. Halaman ini memperbarui sendiri.'));
       waitHtml = '<div class="wait-note">' +
-        esc(TT('byr_wait_auto', 'Bukti sedang diperiksa. Biasanya aktif dalam 1 menit. Halaman ini memperbarui sendiri.')) +
+        esc(waitMsgTxt) +
         '</div>' +
         (checkLbl ? '<div class="last-checked">' + esc(TT('byr_terakhir_dicek', 'Terakhir dicek')) + ' ' + esc(checkLbl) + '</div>' : '') +
         '<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">' +

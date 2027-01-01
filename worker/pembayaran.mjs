@@ -27,6 +27,15 @@ const RESIT_MAX_FUTURE_DAYS = 1;
 const WAJIB_MANUAL_REMINDER_MS = 6 * 60 * 60 * 1000; // 6 jam
 const WAJIB_MANUAL_REMINDER_THROTTLE_MS = 15 * 60 * 1000; // 15 menit
 const WAJIB_MANUAL_REMINDER_CHECK_KEY = 'wajib_manual_reminder_last_check';
+const MAX_AI_UPLOAD_ATTEMPTS = 3;
+const AI_LIMIT_REACHED_REASON = 'Sudah 3x cuba AI, foto masih gagal dibaca, diteruskan ke manual supaya tidak bakar Neurons, admin sila cek manual';
+const AI_LIMIT_REACHED_BOS_MSG = 'Sudah 3x cuba AI, foto diteruskan ke admin untuk cek manual, sila tunggu. Kamu masih boleh upload foto yang lebih jelas.';
+const AI_QUEUE_BATCH_SIZE = 10;
+const AI_QUEUE_MAX_WAIT_MS = 10 * 60 * 1000;
+const AI_QUEUE_STALE_ACTIVE_MS = 90 * 1000;
+const AI_QUEUE_SEQ_KEY = 'ai_queue_seq';
+const AI_QUEUE_TIMEOUT_REASON = 'Antrean AI melewati batas waktu tunggu, diteruskan ke cek manual admin';
+let _inIsolateActiveAi = 0;
 
 async function computeProofHash(dataUrl) {
   const s = String(dataUrl || '').trim();
@@ -445,6 +454,17 @@ function enrichPaymentRow(reqRow, type, meta, namaWarungFallback = '', negaraOpt
     bukti_hash: m.bukti_hash || m.bukti_bayar_hash || '',
     bukti_versi: m.bukti_versi || '',
     upload_ke: Number(m.upload_ke) || (hasOrderProof(m) ? 1 : 0),
+    upload_ai_count: m.upload_ai_count !== undefined ? (Number(m.upload_ai_count) || 0) : 0,
+    upload_terakhir_at: m.upload_terakhir_at || m.dikirim_bukti_pada || '',
+    ai_limit_reached: (Number(m.upload_ai_count) || 0) >= MAX_AI_UPLOAD_ATTEMPTS && (m.ai_antri_status === 'manual_batas_ai' || (m.wajib_manual === true && m.ai_status !== 'lulus_otomatis')),
+    ai_antri_status: m.ai_antri_status || '',
+    ai_antri_at: m.ai_antri_at || '',
+    ai_antri_urutan: m.ai_antri_urutan !== undefined ? (Number(m.ai_antri_urutan) || 0) : 0,
+    ai_pesan_bos: ((Number(m.upload_ai_count) || 0) >= MAX_AI_UPLOAD_ATTEMPTS && (m.ai_antri_status === 'manual_batas_ai' || (m.wajib_manual === true && m.ai_status !== 'lulus_otomatis')))
+      ? AI_LIMIT_REACHED_BOS_MSG
+      : ((m.ai_antri_status === 'menunggu_giliran' || m.ai_antri_status === 'diproses')
+          ? 'Sedang diproses, sila tunggu'
+          : ''),
     bukti_riwayat: Array.isArray(m.bukti_riwayat) ? m.bukti_riwayat : [],
     status,
     alasan_tolak: m.alasan_tolak || '',
@@ -1914,6 +1934,9 @@ async function evaluasiResitOtomatis(env, { type, reqId, dataUrlGambar = '', buk
     if (buktiVersi && metaBefore.bukti_versi && String(metaBefore.bukti_versi).trim() !== String(buktiVersi).trim()) {
       return { ok: true, skipped: true, reason: 'stale_bukti' };
     }
+    if ((Number(metaBefore.upload_ai_count) || 0) > MAX_AI_UPLOAD_ATTEMPTS || metaBefore.ai_antri_status === 'manual_batas_ai') {
+      return { ok: true, skipped: true, reason: 'ai_limit_reached' };
+    }
 
     const imgUrl = dataUrlGambar
       || (metaBefore.bukti_bayar_key ? await readResitDataUrlFromR2(env, metaBefore.bukti_bayar_key) : '')
@@ -1958,6 +1981,7 @@ async function evaluasiResitOtomatis(env, { type, reqId, dataUrlGambar = '', buk
       ai_status: 'perlu_keputusan_admin',
       ai_alasan: alasanStr,
       ai_dibaca_pada: nowIso,
+      ai_antri_status: 'selesai',
       nomor_rujukan: rujukanStr,
       wajib_manual: true,
       wajib_manual_alasan: alasanStr,
@@ -2188,6 +2212,7 @@ async function evaluasiResitOtomatis(env, { type, reqId, dataUrlGambar = '', buk
         ai_status: 'lulus_otomatis',
         ai_alasan: aiAlasan,
         ai_dibaca_pada: nowIso,
+        ai_antri_status: 'selesai',
         nomor_rujukan: normalizedRujukan,
         wajib_manual: false,
         wajib_manual_alasan: '',
@@ -2302,6 +2327,231 @@ async function evaluasiResitOtomatis(env, { type, reqId, dataUrlGambar = '', buk
   } catch (err) {
     return { ok: false, alasan: sanitizeErrorMessage(err?.message || 'evaluasi_gagal', getRedactSecretsFromEnv(env)) };
   }
+}
+
+async function nextAiQueueSeq(env) {
+  const nowMs = Date.now();
+  const baseSeq = nowMs * 1000;
+  if (!env || !env.DB) return baseSeq;
+  try {
+    const row = await d1First(env, 'settings', 'SELECT id, value FROM settings WHERE "key" = ? LIMIT 1', [AI_QUEUE_SEQ_KEY]);
+    const nowIso = new Date(nowMs).toISOString();
+    let prev = 0;
+    if (row && row.value) {
+      try {
+        const p = JSON.parse(String(row.value));
+        prev = Number(p && p.seq) || 0;
+      } catch (_) {
+        prev = Number(row.value) || 0;
+      }
+      const next = Math.max(prev + 1, baseSeq);
+      await d1Run(env, 'UPDATE settings SET value = ?, updated_at = ? WHERE id = ?', [JSON.stringify({ seq: next }), nowIso, row.id]);
+      return next;
+    }
+    await d1Run(env, 'INSERT INTO settings (id, "key", value, created_at, updated_at) VALUES (?, ?, ?, ?, ?)', [makeRowIdSafe(), AI_QUEUE_SEQ_KEY, JSON.stringify({ seq: baseSeq }), nowIso, nowIso]);
+    return baseSeq;
+  } catch (_) {
+    return baseSeq;
+  }
+}
+
+async function getAiQueueLoad(env, nowMs = Date.now()) {
+  if (!env || !env.DB) return { active: _inIsolateActiveAi, queued: 0 };
+  const rows = await d1All(
+    env,
+    'settings',
+    'SELECT json_extract(value, \'$.ai_antri_status\') AS st, json_extract(value, \'$.ai_antri_started_at\') AS started_at FROM settings WHERE ("key" LIKE ? OR "key" LIKE ?) AND json_extract(value, \'$.ai_antri_status\') IN (\'menunggu_giliran\', \'diproses\')',
+    ['pay_meta_perpanjang_%', 'pay_meta_addon_%']
+  ).catch(() => []);
+  let dbActive = 0;
+  let queued = 0;
+  for (const r of (rows || [])) {
+    if (r.st === 'menunggu_giliran') {
+      queued++;
+    } else if (r.st === 'diproses') {
+      const sMs = Date.parse(String(r.started_at || ''));
+      if (Number.isFinite(sMs) && (nowMs - sMs) < AI_QUEUE_STALE_ACTIVE_MS) dbActive++;
+    }
+  }
+  return { active: Math.max(dbActive, _inIsolateActiveAi), queued };
+}
+
+async function claimAiQueueItem(env, metaKey, buktiVersi, nowIso) {
+  const res = await d1Run(
+    env,
+    'UPDATE settings SET value = json_set(value, \'$.ai_antri_status\', \'diproses\', \'$.ai_antri_started_at\', ?), updated_at = ? WHERE "key" = ? AND json_extract(value, \'$.ai_antri_status\') = \'menunggu_giliran\' AND json_extract(value, \'$.bukti_versi\') = ?',
+    [nowIso, nowIso, metaKey, String(buktiVersi || '')]
+  );
+  return (Number(res && res.meta && res.meta.changes) || 0) > 0;
+}
+
+async function finishAiQueueItem(env, metaKey, buktiVersi, statusStr = 'selesai', nowIso = new Date().toISOString()) {
+  await d1Run(
+    env,
+    'UPDATE settings SET value = json_set(value, \'$.ai_antri_status\', ?), updated_at = ? WHERE "key" = ? AND json_extract(value, \'$.ai_antri_status\') = \'diproses\' AND json_extract(value, \'$.bukti_versi\') = ?',
+    [statusStr, nowIso, metaKey, String(buktiVersi || '')]
+  ).catch(() => {});
+}
+
+async function escalateQueuedItemToManual(env, item, alasanStr, antriStatus, nowIso) {
+  const table = item.type === 'addon' ? 'addon_requests' : 'perpanjang_requests';
+  const metaKey = item.key;
+  const res = await d1Run(
+    env,
+    'UPDATE settings SET value = json_set(value, \'$.ai_antri_status\', ?, \'$.ai_status\', \'perlu_keputusan_admin\', \'$.ai_alasan\', ?, \'$.wajib_manual\', json(\'true\'), \'$.wajib_manual_alasan\', ?, \'$.wajib_manual_sejak\', ?, \'$.pengingat_manual_dikirim_pada\', \'\', \'$.pengingat_manual_sent\', json(\'false\')), updated_at = ? WHERE "key" = ? AND json_extract(value, \'$.ai_antri_status\') = \'menunggu_giliran\' AND json_extract(value, \'$.bukti_versi\') = ? AND EXISTS (SELECT 1 FROM ' + table + ' WHERE id = ? AND status = ?)',
+    [antriStatus, alasanStr, alasanStr, nowIso, nowIso, metaKey, String(item.buktiVersi || ''), item.reqId, PAYMENT_STATUS.WAITING_VERIFICATION]
+  );
+  if ((Number(res && res.meta && res.meta.changes) || 0) === 0) return false;
+  await writePaymentAuditLog(env, {
+    kode_warung: item.kodeWarung || 'UNKNOWN',
+    aksi: 'BAYAR_WAJIB_MANUAL',
+    oleh: 'AI_OTOMATIS',
+    dari: PAYMENT_STATUS.WAITING_VERIFICATION,
+    ke: 'Wajib Manual',
+    nomor_pesanan: item.meta.nomor_pesanan || item.reqId,
+    paket: item.meta.paket || item.type,
+    harga_paket: Number(item.meta.harga_paket) || 0,
+    jumlah_dibayar: Number(item.meta.jumlah_dibayar) || 0,
+    mata_uang: item.meta.mata_uang || '',
+    alasan: alasanStr,
+    waktu: nowIso,
+  }).catch(() => {});
+  return true;
+}
+
+async function processAiEvaluationQueue(env, {
+  maxBatch = AI_QUEUE_BATCH_SIZE,
+  maxWaves = 5,
+  maxWaitMs = AI_QUEUE_MAX_WAIT_MS,
+  nowMsFn = () => Date.now(),
+  evalFn = null,
+  memoryImages = null,
+} = {}) {
+  if (!env || !env.DB) return { ok: false, processed: 0, escalated: 0, waves: 0, remaining: 0 };
+  const safeBatch = Math.max(1, Math.min(AI_QUEUE_BATCH_SIZE, Number(maxBatch) || AI_QUEUE_BATCH_SIZE));
+  const safeWaves = Math.max(1, Math.min(20, Number(maxWaves) || 5));
+  const runEval = typeof evalFn === 'function' ? evalFn : evaluasiResitOtomatis;
+
+  let processed = 0;
+  let escalated = 0;
+  let waves = 0;
+  let remaining = 0;
+
+  for (let w = 0; w < safeWaves; w++) {
+    const nowMs = nowMsFn();
+    const nowIso = new Date(nowMs).toISOString();
+    const rawRows = await d1All(
+      env,
+      'settings',
+      'SELECT "key", json_remove(value, \'$.bukti_bayar\', \'$.bukti_riwayat\') AS value FROM settings WHERE ("key" LIKE ? OR "key" LIKE ?) AND json_extract(value, \'$.ai_antri_status\') = \'menunggu_giliran\'',
+      ['pay_meta_perpanjang_%', 'pay_meta_addon_%']
+    ).catch(() => []);
+
+    if (!rawRows || !rawRows.length) {
+      remaining = 0;
+      break;
+    }
+
+    const items = [];
+    for (const r of rawRows) {
+      const k = String(r.key || '');
+      const isAddon = k.startsWith('pay_meta_addon_');
+      const isPerp = k.startsWith('pay_meta_perpanjang_');
+      if (!isAddon && !isPerp) continue;
+      let meta = null;
+      try { meta = JSON.parse(String(r.value || '{}')); } catch (_) {}
+      if (!meta || typeof meta !== 'object') continue;
+      const reqId = isAddon ? k.slice('pay_meta_addon_'.length) : k.slice('pay_meta_perpanjang_'.length);
+      items.push({
+        key: k,
+        type: isAddon ? 'addon' : 'perpanjang',
+        reqId,
+        kodeWarung: String(meta.kode_warung || '').trim().toUpperCase(),
+        buktiVersi: String(meta.bukti_versi || '').trim(),
+        buktiHash: String(meta.bukti_hash || meta.bukti_bayar_hash || '').trim().toLowerCase(),
+        antriUrutan: Number(meta.ai_antri_urutan) || Number.MAX_SAFE_INTEGER,
+        antriAt: String(meta.ai_antri_at || meta.dikirim_bukti_pada || ''),
+        uploadAiCount: Number(meta.upload_ai_count) || 0,
+        meta,
+      });
+    }
+
+    items.sort((a, b) => {
+      if (a.antriUrutan !== b.antriUrutan) return a.antriUrutan - b.antriUrutan;
+      const cmpAt = a.antriAt.localeCompare(b.antriAt);
+      if (cmpAt !== 0) return cmpAt;
+      return a.key.localeCompare(b.key);
+    });
+
+    const eligible = [];
+    for (const item of items) {
+      if (item.uploadAiCount > MAX_AI_UPLOAD_ATTEMPTS) {
+        const didEsc = await escalateQueuedItemToManual(env, item, AI_LIMIT_REACHED_REASON, 'manual_batas_ai', nowIso);
+        if (didEsc) escalated++;
+        continue;
+      }
+      const enqMs = Date.parse(item.antriAt);
+      if (Number.isFinite(enqMs) && (nowMs - enqMs) > maxWaitMs) {
+        const didEsc = await escalateQueuedItemToManual(env, item, AI_QUEUE_TIMEOUT_REASON, 'manual_antri_timeout', nowIso);
+        if (didEsc) escalated++;
+        continue;
+      }
+      eligible.push(item);
+    }
+
+    if (!eligible.length) {
+      remaining = 0;
+      break;
+    }
+
+    const load = await getAiQueueLoad(env, nowMs);
+    const available = Math.max(0, safeBatch - load.active);
+    if (available <= 0) {
+      remaining = eligible.length;
+      break;
+    }
+
+    const batch = eligible.slice(0, available);
+    const claimed = [];
+    for (const item of batch) {
+      const ok = await claimAiQueueItem(env, item.key, item.buktiVersi, nowIso);
+      if (ok) claimed.push(item);
+    }
+
+    if (!claimed.length) {
+      remaining = eligible.length;
+      break;
+    }
+
+    waves++;
+    _inIsolateActiveAi += claimed.length;
+    try {
+      await Promise.allSettled(claimed.map(async (item) => {
+        const memKey = item.type + ':' + item.reqId + ':' + item.buktiVersi;
+        const memImg = (memoryImages && typeof memoryImages.get === 'function') ? (memoryImages.get(memKey) || '') : '';
+        try {
+          await runEval(env, {
+            type: item.type,
+            reqId: item.reqId,
+            dataUrlGambar: memImg,
+            buktiHash: item.buktiHash,
+            buktiVersi: item.buktiVersi,
+          });
+          processed++;
+        } finally {
+          if (memoryImages && typeof memoryImages.delete === 'function') memoryImages.delete(memKey);
+          await finishAiQueueItem(env, item.key, item.buktiVersi, 'selesai', new Date().toISOString());
+        }
+      }));
+    } finally {
+      _inIsolateActiveAi = Math.max(0, _inIsolateActiveAi - claimed.length);
+    }
+
+    remaining = Math.max(0, eligible.length - claimed.length);
+    if (remaining === 0) break;
+  }
+
+  return { ok: true, processed, escalated, waves, remaining };
 }
 
 async function checkAndSendWajibManualReminders(env, { nowMs = Date.now(), thresholdMs = WAJIB_MANUAL_REMINDER_MS } = {}) {
@@ -2645,6 +2895,14 @@ export {
   cancelPendingPaymentOrder,
   markPaymentFinalVerified,
   revokeAutoApprovedOrder,
+  MAX_AI_UPLOAD_ATTEMPTS,
+  AI_LIMIT_REACHED_REASON,
+  AI_LIMIT_REACHED_BOS_MSG,
+  AI_QUEUE_BATCH_SIZE,
+  AI_QUEUE_MAX_WAIT_MS,
+  nextAiQueueSeq,
+  getAiQueueLoad,
+  processAiEvaluationQueue,
   evaluasiResitOtomatis,
   checkAndSendWajibManualReminders,
   maybeCheckWajibManualReminders,
