@@ -7810,20 +7810,22 @@ async function testMesinGrowAiPutaran6() {
 
   assert.strictEqual(GROW_AI_MONTHLY_CAP_RM, 5.0);
   assert.strictEqual(GROW_AI_USD_TO_RM, 4.2);
-  assert.strictEqual(GROW_AI_DEFAULT_MODEL_MAX, 'qwen/qwen4-max');
+  assert.strictEqual(GROW_AI_DEFAULT_MODEL_MAX, 'qwen/qwen4-35b-a3b');
   assert.strictEqual(GROW_AI_DEFAULT_MODEL_FLASH, 'qwen/qwen3.8-flash');
-  assert.deepStrictEqual(Object.keys(GROW_AI_MODEL_RATES_USD_PER_1M).sort(), ['qwen/qwen3.8-flash', 'qwen/qwen4-max']);
-  assert.deepStrictEqual(GROW_AI_MODEL_RATES_USD_PER_1M['qwen/qwen4-max'], { input: 1.43, output: 4.28 });
+  assert.deepStrictEqual(Object.keys(GROW_AI_MODEL_RATES_USD_PER_1M).sort(), ['qwen/qwen3.8-flash', 'qwen/qwen4-35b-a3b', 'qwen/qwen4-max']);
+  assert.deepStrictEqual(GROW_AI_MODEL_RATES_USD_PER_1M['qwen/qwen4-35b-a3b'], { input: 0.06, output: 0.36 });
+  assert.deepStrictEqual(GROW_AI_MODEL_RATES_USD_PER_1M['qwen/qwen4-max'], { input: 1.50, output: 4.50 });
   assert.deepStrictEqual(GROW_AI_MODEL_RATES_USD_PER_1M['qwen/qwen3.8-flash'], { input: 0.15, output: 0.47 });
-  assert.strictEqual(getGrowModelMax({}), 'qwen/qwen4-max');
+  assert.strictEqual(getGrowModelMax({}), 'qwen/qwen4-35b-a3b');
   assert.strictEqual(getGrowModelFlash({}), 'qwen/qwen3.8-flash');
   assert.strictEqual(getGrowModelMax({ MODEL_MAX: 'custom/max-override' }), 'custom/max-override');
   assert.strictEqual(getGrowModelFlash({ MODEL_FLASH: 'custom/flash-override' }), 'custom/flash-override');
   // Cek hitung biaya persis dari usage (USD/1M * kurs 4.2)
-  assert.strictEqual(computeGrowAiCostRm('qwen/qwen4-max', { prompt_tokens: 1000, completion_tokens: 2000 }).rm, 0.041958);
+  assert.strictEqual(computeGrowAiCostRm('qwen/qwen4-35b-a3b', { prompt_tokens: 1000, completion_tokens: 2000 }).rm, 0.003276);
+  assert.strictEqual(computeGrowAiCostRm('qwen/qwen4-max', { prompt_tokens: 1000, completion_tokens: 2000 }).rm, 0.0441);
   assert.strictEqual(computeGrowAiCostRm('qwen/qwen3.8-flash', { prompt_tokens: 1000, completion_tokens: 2000 }).rm, 0.004578);
-  // Model override yang tidak ada di peta tarif jatuh konservatif ke tarif MODEL_MAX
-  assert.strictEqual(computeGrowAiCostRm('custom/other', { prompt_tokens: 1000, completion_tokens: 2000 }).rm, 0.041958);
+  // Model override yang tidak ada di peta tarif jatuh ke tarif default MODEL_MAX (qwen/qwen4-35b-a3b)
+  assert.strictEqual(computeGrowAiCostRm('custom/other', { prompt_tokens: 1000, completion_tokens: 2000 }).rm, 0.003276);
 
   const K_A = 'KM-AI-A';
   const K_NOSALES = 'KM-AI-NOSALES';

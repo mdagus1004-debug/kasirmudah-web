@@ -49,9 +49,14 @@ const GROW_SELECT_SESSION_TTL_MS = 30 * 60 * 1000;
 const GROW_SELECT_MAX_DEPTH = 3;
 const GROW_SELECT_ALLOWED_PINTU = Object.freeze(['sepi', 'untung', 'stok', 'berkembang']);
 const GROW_AI_USD_TO_RM = 4.2;
+// Tarif internal USD / 1M token — memakai harga tetap Alibaba QwenCloud Singapore (sejak 5 Dis 2026),
+// BUKAN harga pasar OpenRouter yang naik turun tiap hari, agar timbangan biaya_rm di grow_ai_usage tidak terlalu ringan.
+// qwen/qwen3.8-flash: Input $0.15, Output $0.47 (sudah sama di Alibaba & OpenRouter).
+// qwen/qwen4-35b-a3b: Input $0.06, Output $0.36 (harga tetap Alibaba QwenCloud Singapore).
+// qwen/qwen4-max: Input $1.50, Output $4.50 (cadangan; harga tetap Alibaba, bukan tarif OpenRouter lama $1.425 / $4.275).
 const GROW_AI_MODEL_RATES_USD_PER_1M = Object.freeze({
-  'qwen/qwen4-35b-a3b': Object.freeze({ input: 0.02, output: 0.15 }),
-  'qwen/qwen4-max': Object.freeze({ input: 1.43, output: 4.28 }),
+  'qwen/qwen4-35b-a3b': Object.freeze({ input: 0.06, output: 0.36 }),
+  'qwen/qwen4-max': Object.freeze({ input: 1.50, output: 4.50 }),
   'qwen/qwen3.8-flash': Object.freeze({ input: 0.15, output: 0.47 }),
 });
 const GROW_NIGHTLY_CRON = '0 18 * * *'; // 02:00 Asia/Kuala_Lumpur (UTC+8)
