@@ -5,6 +5,12 @@ import { d1All, d1First, d1Run, getD1RowById } from './d1.mjs';
 import { ADDON_PRICES_RM, QUOTA_ADDONS, PAID_ONLY_FEATURE_ADDONS, SETTINGS_FEATURE_ADDONS, ADDON_DURATION_DAYS, MAX_KIOSK_QUOTA, parseAddonExpiresMap, getAddonPackDelta, getAddonPriceIdr, getPerpanjangHari, getEffectiveKioskQuota, checkAddonEligibility, getPerpanjangPriceRm, getPerpanjangPriceIdr, getCabangPriceIdr, isCabangLicense, normalizeTier, normalizePeriode, inferTierFromPaket, getQuotaForTier, isLicenseSetupServer, findLicenseByKode } from './lisensi.mjs';
 import { sendTelegramPaymentNotification } from './alert.mjs';
 import { getShopTimezone, getShopNegara } from './toko.mjs';
+import { readResitDataUrlFromR2 } from './resit-r2.mjs';
+
+function hasOrderProof(meta) {
+  if (!meta || typeof meta !== 'object') return false;
+  return Boolean(meta.bukti_bayar_url || meta.bukti_bayar_key || meta.bukti_bayar || meta.has_bukti);
+}
 
 // Kata kunci wajib nama penerima struk transfer sesuai mata uang pesanan.
 // MYR/RM: Touch 'n Go Malaysia (HAFIS MUHAMMAD)
@@ -430,10 +436,15 @@ function enrichPaymentRow(reqRow, type, meta, namaWarungFallback = '', negaraOpt
     jumlah_dibayar: m.jumlah_dibayar !== undefined ? Number(m.jumlah_dibayar) : 0,
     tanggal_bayar: m.tanggal_bayar || reqRow.tanggal_bayar || '',
     bukti_bayar: m.bukti_bayar || '',
-    has_bukti: Boolean(m.bukti_bayar),
-    bukti_hash: m.bukti_hash || '',
+    bukti_bayar_url: m.bukti_bayar_url || '',
+    bukti_bayar_key: m.bukti_bayar_key || '',
+    bukti_bayar_hash: m.bukti_bayar_hash || m.bukti_hash || '',
+    bukti_bayar_size: m.bukti_bayar_size !== undefined ? Number(m.bukti_bayar_size) : 0,
+    bukti_bayar_mime: m.bukti_bayar_mime || '',
+    has_bukti: hasOrderProof(m),
+    bukti_hash: m.bukti_hash || m.bukti_bayar_hash || '',
     bukti_versi: m.bukti_versi || '',
-    upload_ke: Number(m.upload_ke) || (m.bukti_bayar ? 1 : 0),
+    upload_ke: Number(m.upload_ke) || (hasOrderProof(m) ? 1 : 0),
     bukti_riwayat: Array.isArray(m.bukti_riwayat) ? m.bukti_riwayat : [],
     status,
     alasan_tolak: m.alasan_tolak || '',
@@ -777,7 +788,7 @@ async function approvePerpanjangOrder(env, { reqId, kode = '', oleh = 'Admin', m
       error: 'Hanya pesanan berstatus "' + PAYMENT_STATUS.WAITING_VERIFICATION + '" yang bisa disetujui (status sekarang: ' + curStatus + ').',
     };
   }
-  if (!meta || !meta.bukti_bayar) {
+  if (!hasOrderProof(meta)) {
     return { ok: false, status: 400, error: 'Bukti transfer wajib ada sebelum menyetujui.' };
   }
   const negInfoPerp = await getShopNegara(env, resolvedKode).catch(() => null);
@@ -1146,7 +1157,7 @@ async function approveAddonOrder(env, { rowId, oleh = 'Admin', metaPatch = null 
       error: 'Hanya pesanan berstatus "' + PAYMENT_STATUS.WAITING_VERIFICATION + '" yang bisa disetujui (status sekarang: ' + curStatus + ').',
     };
   }
-  if (!meta || !meta.bukti_bayar) {
+  if (!hasOrderProof(meta)) {
     return { ok: false, status: 400, error: 'Bukti transfer wajib ada sebelum menyetujui.' };
   }
   const jenis = String(reqRow.jenis_addon || '').trim().toLowerCase();
@@ -1454,7 +1465,7 @@ async function cancelPendingPaymentOrder(env, { type, reqId, kode = '', oleh = '
   }
   const meta = await getPaymentMeta(env, cleanType, cleanId);
   const curStatus = normalizePaymentStatus((meta && meta.status) || reqRow.status);
-  if (curStatus !== PAYMENT_STATUS.WAITING_PAYMENT || (meta && meta.bukti_bayar)) {
+  if (curStatus !== PAYMENT_STATUS.WAITING_PAYMENT || hasOrderProof(meta)) {
     return {
       ok: false,
       status: 409,
@@ -1904,8 +1915,11 @@ async function evaluasiResitOtomatis(env, { type, reqId, dataUrlGambar = '', buk
       return { ok: true, skipped: true, reason: 'stale_bukti' };
     }
 
-    const imgUrl = dataUrlGambar || metaBefore.bukti_bayar || '';
-    const resolvedHash = String(buktiHash || metaBefore.bukti_hash || '').trim().toLowerCase() || (imgUrl ? await computeProofHash(imgUrl) : '');
+    const imgUrl = dataUrlGambar
+      || (metaBefore.bukti_bayar_key ? await readResitDataUrlFromR2(env, metaBefore.bukti_bayar_key) : '')
+      || metaBefore.bukti_bayar
+      || '';
+    const resolvedHash = String(buktiHash || metaBefore.bukti_hash || metaBefore.bukti_bayar_hash || '').trim().toLowerCase() || (imgUrl ? await computeProofHash(imgUrl) : '');
     const dupHash = resolvedHash ? await findDuplicateProofHash(env, resolvedHash, cleanId) : { duplicate: false, matchReqId: '', matchNomorPesanan: '', matchKodeWarung: '' };
     const aiOut = await bacaResit(env, imgUrl);
 

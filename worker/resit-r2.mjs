@@ -1,0 +1,443 @@
+// worker/resit-r2.mjs - Penyimpanan foto resit pembayaran di R2 (bucket terpisah: warungku-resit)
+import { d1All, d1First, d1Run } from './d1.mjs';
+import { getRedactSecretsFromEnv, sanitizeErrorMessage } from './helpers.mjs';
+
+const RESIT_R2_PREFIX = 'resit/';
+const MAX_RESIT_KEY_LEN = 240;
+const ALLOWED_RESIT_MIME = new Set(['image/jpeg', 'image/png', 'image/webp']);
+
+function mimeToExt(mime) {
+  if (mime === 'image/png') return 'png';
+  if (mime === 'image/webp') return 'webp';
+  return 'jpg';
+}
+
+function normalizeMime(raw) {
+  const m = String(raw || '').trim().toLowerCase();
+  if (m === 'image/jpg') return 'image/jpeg';
+  if (ALLOWED_RESIT_MIME.has(m)) return m;
+  return '';
+}
+
+function sanitizeKeySegment(raw, fallback = 'item') {
+  const s = String(raw || '')
+    .trim()
+    .replace(/[^A-Za-z0-9._-]+/g, '-')
+    .replace(/\.{2,}/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 64);
+  return s || fallback;
+}
+
+function isSafeResitR2Key(raw) {
+  const key = String(raw || '').trim();
+  if (!key || key.length > MAX_RESIT_KEY_LEN) return false;
+  if (!key.startsWith(RESIT_R2_PREFIX)) return false;
+  if (key.includes('..') || key.includes('//') || key.includes('\\')) return false;
+  if (!/^resit\/[A-Za-z0-9._\-\/]+$/.test(key)) return false;
+  return true;
+}
+
+function buildProofPhotoApiUrl(key) {
+  return '/api/admin/payment/proof-photo?key=' + encodeURIComponent(String(key || ''));
+}
+
+function parseResitDataUrl(dataUrl) {
+  const s = String(dataUrl || '').trim();
+  const m = s.match(/^data:(image\/(?:png|jpeg|jpg|webp));base64,([A-Za-z0-9+/=]+)$/i);
+  if (!m) {
+    return { ok: false, error: 'Format bukti transfer harus berupa gambar screenshot (JPG/PNG/WEBP).' };
+  }
+  const mime = normalizeMime(m[1]);
+  if (!mime) {
+    return { ok: false, error: 'Tipe gambar tidak didukung.' };
+  }
+  const b64 = m[2];
+  let bytes;
+  try {
+    const bin = atob(b64);
+    bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  } catch (_) {
+    return { ok: false, error: 'Data base64 bukti transfer tidak valid.' };
+  }
+  if (!bytes.length) {
+    return { ok: false, error: 'Data gambar bukti transfer kosong.' };
+  }
+  return {
+    ok: true,
+    mime,
+    ext: mimeToExt(mime),
+    bytes,
+    size: bytes.byteLength,
+  };
+}
+
+function randomShortId() {
+  const arr = new Uint8Array(6);
+  crypto.getRandomValues(arr);
+  return Array.from(arr).map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function buildResitR2Key({ kodeWarung, nomorPesanan, timestamp = '', ext = 'jpg' }) {
+  const segKode = sanitizeKeySegment(String(kodeWarung || '').toUpperCase(), 'UNKNOWN');
+  const segOrder = sanitizeKeySegment(String(nomorPesanan || ''), 'ORDER');
+  const tsRaw = String(timestamp || new Date().toISOString()).replace(/[^0-9]/g, '').slice(0, 14) || String(Date.now());
+  const safeExt = ['jpg', 'png', 'webp'].includes(ext) ? ext : 'jpg';
+  return RESIT_R2_PREFIX + segKode + '/' + segOrder + '/' + tsRaw + '-' + randomShortId() + '.' + safeExt;
+}
+
+async function computeBytesSha256Hex(bytes) {
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function bytesToBase64(bytes) {
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    const sub = bytes.subarray(i, i + chunkSize);
+    binary += String.fromCharCode.apply(null, sub);
+  }
+  return btoa(binary);
+}
+
+async function uploadResitDataUrlToR2(env, { dataUrl, kodeWarung, nomorPesanan, nowIso = '' }) {
+  if (!env || !env.RESIT_BUCKET || typeof env.RESIT_BUCKET.put !== 'function') {
+    return { ok: false, error: 'Bucket R2 foto resit (RESIT_BUCKET / warungku-resit) belum di-bind di server.' };
+  }
+  const parsed = parseResitDataUrl(dataUrl);
+  if (!parsed.ok) return parsed;
+  const key = buildResitR2Key({
+    kodeWarung,
+    nomorPesanan,
+    timestamp: nowIso || new Date().toISOString(),
+    ext: parsed.ext,
+  });
+  await env.RESIT_BUCKET.put(key, parsed.bytes, {
+    httpMetadata: {
+      contentType: parsed.mime,
+      cacheControl: 'private, max-age=86400',
+    },
+    customMetadata: {
+      kode_warung: String(kodeWarung || '').trim().toUpperCase(),
+      nomor_pesanan: String(nomorPesanan || '').trim(),
+      uploaded_at: nowIso || new Date().toISOString(),
+    },
+  });
+  return {
+    ok: true,
+    key,
+    url: buildProofPhotoApiUrl(key),
+    size: parsed.size,
+    mime: parsed.mime,
+  };
+}
+
+async function readResitDataUrlFromR2(env, key) {
+  if (!env || !env.RESIT_BUCKET || typeof env.RESIT_BUCKET.get !== 'function') return '';
+  if (!isSafeResitR2Key(key)) return '';
+  const obj = await env.RESIT_BUCKET.get(key);
+  if (!obj) return '';
+  const ab = await obj.arrayBuffer();
+  const bytes = new Uint8Array(ab);
+  if (!bytes.length) return '';
+  const rawMime = (obj.httpMetadata && obj.httpMetadata.contentType) || '';
+  const mime = normalizeMime(rawMime) || 'image/jpeg';
+  return 'data:' + mime + ';base64,' + bytesToBase64(bytes);
+}
+
+function buildBinaryImageResponse(body, mime) {
+  const safeMime = normalizeMime(mime) || 'image/jpeg';
+  return new Response(body, {
+    status: 200,
+    headers: {
+      'Content-Type': safeMime,
+      'X-Content-Type-Options': 'nosniff',
+      'Cache-Control': 'private, no-store',
+    },
+  });
+}
+
+function extractKeyFromProofUrl(rawUrl) {
+  const s = String(rawUrl || '').trim();
+  if (!s) return '';
+  if (isSafeResitR2Key(s)) return s;
+  try {
+    const u = new URL(s, 'https://local.invalid');
+    const k = u.searchParams.get('key') || '';
+    return isSafeResitR2Key(k) ? k : '';
+  } catch (_) {
+    return '';
+  }
+}
+
+async function handleAdminGetProofPhoto(request, env, url) {
+  const rawKey = String(url.searchParams.get('key') || '').trim();
+  let resolvedKey = '';
+  let legacyDataUrl = '';
+
+  if (rawKey) {
+    if (!isSafeResitR2Key(rawKey)) {
+      return new Response(JSON.stringify({ ok: false, error: 'Key foto resit tidak valid.' }), {
+        status: 400,
+        headers: { 'Content-Type': 'application/json; charset=utf-8' },
+      });
+    }
+    resolvedKey = rawKey;
+  } else {
+    const type = String(url.searchParams.get('type') || 'perpanjang').trim().toLowerCase();
+    const pesananId = String(url.searchParams.get('pesanan_id') || url.searchParams.get('reqId') || '').trim();
+    const riwayatIdxRaw = url.searchParams.get('riwayat');
+    if (!['perpanjang', 'addon'].includes(type) || !pesananId) {
+      return new Response(JSON.stringify({ ok: false, error: 'Parameter key atau (type & pesanan_id) wajib diisi.' }), {
+        status: 400,
+        headers: { 'Content-Type': 'application/json; charset=utf-8' },
+      });
+    }
+    const metaKey = 'pay_meta_' + type + '_' + pesananId;
+    const row = await d1First(env, 'settings', 'SELECT value FROM settings WHERE "key" = ? LIMIT 1', [metaKey]);
+    if (!row || !row.value) {
+      return new Response(JSON.stringify({ ok: false, error: 'Metadata pesanan tidak ditemukan.' }), {
+        status: 404,
+        headers: { 'Content-Type': 'application/json; charset=utf-8' },
+      });
+    }
+    let parsed = null;
+    try { parsed = JSON.parse(String(row.value)); } catch (_) {}
+    if (!parsed || typeof parsed !== 'object') {
+      return new Response(JSON.stringify({ ok: false, error: 'Metadata pesanan tidak valid.' }), {
+        status: 404,
+        headers: { 'Content-Type': 'application/json; charset=utf-8' },
+      });
+    }
+    if (riwayatIdxRaw !== null && riwayatIdxRaw !== '') {
+      const idx = parseInt(riwayatIdxRaw, 10);
+      const riw = Array.isArray(parsed.bukti_riwayat) ? parsed.bukti_riwayat : [];
+      const item = (Number.isInteger(idx) && idx >= 0 && idx < riw.length) ? riw[idx] : null;
+      if (!item) {
+        return new Response(JSON.stringify({ ok: false, error: 'Riwayat foto tidak ditemukan.' }), {
+          status: 404,
+          headers: { 'Content-Type': 'application/json; charset=utf-8' },
+        });
+      }
+      resolvedKey = extractKeyFromProofUrl(item.key || item.url || '');
+      if (!resolvedKey && typeof item.bukti_bayar === 'string' && item.bukti_bayar.startsWith('data:image/')) {
+        legacyDataUrl = item.bukti_bayar;
+      }
+    } else {
+      resolvedKey = extractKeyFromProofUrl(parsed.bukti_bayar_key || parsed.bukti_bayar_url || '');
+      if (!resolvedKey && typeof parsed.bukti_bayar === 'string' && parsed.bukti_bayar.startsWith('data:image/')) {
+        legacyDataUrl = parsed.bukti_bayar;
+      }
+    }
+  }
+
+  if (resolvedKey) {
+    if (!env || !env.RESIT_BUCKET || typeof env.RESIT_BUCKET.get !== 'function') {
+      return new Response(JSON.stringify({ ok: false, error: 'Bucket R2 RESIT_BUCKET belum di-bind.' }), {
+        status: 500,
+        headers: { 'Content-Type': 'application/json; charset=utf-8' },
+      });
+    }
+    const obj = await env.RESIT_BUCKET.get(resolvedKey);
+    if (!obj) {
+      return new Response(JSON.stringify({ ok: false, error: 'File foto resit tidak ditemukan di R2.' }), {
+        status: 404,
+        headers: { 'Content-Type': 'application/json; charset=utf-8' },
+      });
+    }
+    const mime = normalizeMime(obj.httpMetadata && obj.httpMetadata.contentType) || 'image/jpeg';
+    return buildBinaryImageResponse(obj.body, mime);
+  }
+
+  if (legacyDataUrl) {
+    const parsedImg = parseResitDataUrl(legacyDataUrl);
+    if (!parsedImg.ok) {
+      return new Response(JSON.stringify({ ok: false, error: 'Foto lama tidak valid.' }), {
+        status: 404,
+        headers: { 'Content-Type': 'application/json; charset=utf-8' },
+      });
+    }
+    return buildBinaryImageResponse(parsedImg.bytes, parsedImg.mime);
+  }
+
+  return new Response(JSON.stringify({ ok: false, error: 'Bukti foto belum tersedia.' }), {
+    status: 404,
+    headers: { 'Content-Type': 'application/json; charset=utf-8' },
+  });
+}
+
+function isBase64DataImage(val) {
+  return typeof val === 'string' && /^data:image\/(png|jpeg|jpg|webp);base64,/i.test(val.trim());
+}
+
+async function backfillPaymentProofsToR2(env, { dryRun = false, limit = 500, offset = 0 } = {}) {
+  if (!env || !env.DB) return { ok: false, error: 'DB tidak tersedia' };
+  if (!dryRun && (!env.RESIT_BUCKET || typeof env.RESIT_BUCKET.put !== 'function')) {
+    return { ok: false, error: 'Bucket R2 foto resit (RESIT_BUCKET / warungku-resit) belum di-bind.' };
+  }
+  const safeLimit = Math.max(1, Math.min(2000, Number(limit) || 500));
+  const safeOffset = Math.max(0, Number(offset) || 0);
+
+  // Tarik hanya kolom id dan "key" agar tidak memuat seluruh base64 ke memori sekaligus.
+  const keyRows = await d1All(
+    env,
+    'settings',
+    'SELECT id, "key" FROM settings WHERE "key" LIKE ? OR "key" LIKE ? ORDER BY created_at ASC LIMIT ? OFFSET ?',
+    ['pay_meta_perpanjang_%', 'pay_meta_addon_%', safeLimit, safeOffset]
+  );
+
+  let scanned = 0;
+  let ordersToMigrate = 0;
+  let ordersMigrated = 0;
+  let photosMainFound = 0;
+  let photosHistoryFound = 0;
+  let photosUploaded = 0;
+  let skipped = 0;
+  let errors = 0;
+  let bytesBefore = 0;
+  let bytesAfter = 0;
+
+  for (const kr of (keyRows || [])) {
+    scanned++;
+    const k = String(kr.key || '');
+    const isPerp = k.startsWith('pay_meta_perpanjang_');
+    const isAddon = k.startsWith('pay_meta_addon_');
+    if (!isPerp && !isAddon) { skipped++; continue; }
+    const idFromKey = isPerp ? k.slice('pay_meta_perpanjang_'.length) : k.slice('pay_meta_addon_'.length);
+
+    try {
+      const valRow = await d1First(env, 'settings', 'SELECT value FROM settings WHERE id = ? LIMIT 1', [kr.id]);
+      if (!valRow || !valRow.value) { skipped++; continue; }
+      const rawStr = String(valRow.value);
+      bytesBefore += rawStr.length;
+
+      let parsed = null;
+      try { parsed = JSON.parse(rawStr); } catch (_) {}
+      if (!parsed || typeof parsed !== 'object') { bytesAfter += rawStr.length; skipped++; continue; }
+
+      const hasMainB64 = isBase64DataImage(parsed.bukti_bayar);
+      const riw = Array.isArray(parsed.bukti_riwayat) ? parsed.bukti_riwayat : [];
+      const histB64Count = riw.filter((h) => h && isBase64DataImage(h.bukti_bayar)).length;
+
+      if (!hasMainB64 && histB64Count === 0) {
+        bytesAfter += rawStr.length;
+        skipped++;
+        continue;
+      }
+
+      ordersToMigrate++;
+      if (hasMainB64) photosMainFound++;
+      photosHistoryFound += histB64Count;
+
+      if (dryRun) {
+        bytesAfter += rawStr.length;
+        continue;
+      }
+
+      const kodeWarung = String(parsed.kode_warung || '').trim().toUpperCase() || 'UNKNOWN';
+      const nomorPesanan = String(parsed.nomor_pesanan || parsed.reqId || idFromKey || 'ORDER').trim();
+      const nextMeta = { ...parsed };
+
+      if (hasMainB64) {
+        const parsedMain = parseResitDataUrl(parsed.bukti_bayar);
+        if (!parsedMain.ok) throw new Error(parsedMain.error || 'parse_main_gagal');
+        const mainHash = String(parsed.bukti_bayar_hash || parsed.bukti_hash || '').trim().toLowerCase()
+          || await computeBytesSha256Hex(parsedMain.bytes);
+        const mainUp = await uploadResitDataUrlToR2(env, {
+          dataUrl: parsed.bukti_bayar,
+          kodeWarung,
+          nomorPesanan,
+          nowIso: parsed.dikirim_bukti_pada || parsed.updated_at || new Date().toISOString(),
+        });
+        if (!mainUp.ok) throw new Error(mainUp.error || 'upload_main_gagal');
+        nextMeta.bukti_bayar_url = mainUp.url;
+        nextMeta.bukti_bayar_key = mainUp.key;
+        nextMeta.bukti_bayar_hash = mainHash;
+        nextMeta.bukti_hash = mainHash;
+        nextMeta.bukti_bayar_size = mainUp.size;
+        nextMeta.bukti_bayar_mime = mainUp.mime;
+        delete nextMeta.bukti_bayar;
+        photosUploaded++;
+      }
+
+      if (riw.length) {
+        const nextRiw = [];
+        for (const h of riw) {
+          if (!h || typeof h !== 'object') continue;
+          if (isBase64DataImage(h.bukti_bayar)) {
+            const parsedHist = parseResitDataUrl(h.bukti_bayar);
+            if (!parsedHist.ok) throw new Error(parsedHist.error || 'parse_hist_gagal');
+            const hHash = String(h.hash || h.bukti_hash || '').trim().toLowerCase()
+              || await computeBytesSha256Hex(parsedHist.bytes);
+            const hUp = await uploadResitDataUrlToR2(env, {
+              dataUrl: h.bukti_bayar,
+              kodeWarung,
+              nomorPesanan,
+              nowIso: h.diganti_pada || h.dikirim_bukti_pada || new Date().toISOString(),
+            });
+            if (!hUp.ok) throw new Error(hUp.error || 'upload_hist_gagal');
+            const copyH = { ...h };
+            delete copyH.bukti_bayar;
+            copyH.url = hUp.url;
+            copyH.key = hUp.key;
+            copyH.hash = hHash;
+            copyH.bukti_hash = hHash;
+            copyH.tarikh = copyH.tarikh || copyH.tanggal_bayar || copyH.diganti_pada || '';
+            copyH.ukuran = hUp.size;
+            copyH.mime = hUp.mime;
+            nextRiw.push(copyH);
+            photosUploaded++;
+          } else {
+            nextRiw.push(h);
+          }
+        }
+        nextMeta.bukti_riwayat = nextRiw;
+      }
+
+      const nextStr = JSON.stringify(nextMeta);
+      await d1Run(
+        env,
+        'UPDATE settings SET value = ?, updated_at = ? WHERE id = ?',
+        [nextStr, new Date().toISOString(), kr.id]
+      );
+      bytesAfter += nextStr.length;
+      ordersMigrated++;
+    } catch (err) {
+      errors++;
+      console.error('backfill_r2_error', kr.key, sanitizeErrorMessage(err?.message || 'gagal', getRedactSecretsFromEnv(env)));
+    }
+  }
+
+  return {
+    ok: true,
+    dryRun: Boolean(dryRun),
+    limit: safeLimit,
+    offset: safeOffset,
+    scanned,
+    ordersToMigrate,
+    ordersMigrated,
+    photosMainFound,
+    photosHistoryFound,
+    photosUploaded,
+    skipped,
+    errors,
+    bytesBefore,
+    bytesAfter,
+    hasMore: (keyRows || []).length === safeLimit,
+  };
+}
+
+export {
+  RESIT_R2_PREFIX,
+  isSafeResitR2Key,
+  parseResitDataUrl,
+  buildResitR2Key,
+  buildProofPhotoApiUrl,
+  extractKeyFromProofUrl,
+  uploadResitDataUrlToR2,
+  readResitDataUrlFromR2,
+  handleAdminGetProofPhoto,
+  backfillPaymentProofsToR2,
+};

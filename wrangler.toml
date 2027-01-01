@@ -25,6 +25,10 @@ id = "0265495973054e03a492faaace00ff63"
 binding = "BACKUP_BUCKET"
 bucket_name = "warungku-backups"
 
+[[r2_buckets]]
+binding = "RESIT_BUCKET"
+bucket_name = "warungku-resit"
+
 [triggers]
 crons = ["0 18 * * *", "0 19 * * *", "0 * * * *"]
 

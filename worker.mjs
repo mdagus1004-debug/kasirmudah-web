@@ -19,6 +19,7 @@ import { getGrowSelectDoors, computeGrowSelectMetrics, pickGrowSelectMostImporta
 import { GROW_DEMO_ALLOWED_EVENTS, getGrowAccessInfo, buildGrowLockedResponse, buildGrowShowcaseDemo, runGrowNightly } from './worker/grow-nightly.mjs';
 import { BACKUP_DAILY_CRON, getDurableBackupStatus, runBackup } from './worker/backup.mjs';
 import { PAYMENT_STATUS, normalizePaymentStatus, getPaymentMeta, savePaymentMeta, generatePaymentOrderNumber, writePaymentAuditLog, validateProofImageDataUrl, bacaResit, enrichPaymentRow, approvePerpanjangOrder, rejectPerpanjangOrder, approveAddonOrder, rejectAddonOrder, cancelPendingPaymentOrder, markPaymentFinalVerified, revokeAutoApprovedOrder, evaluasiResitOtomatis, computeProofHash, upsertPaymentProofIndex, backfillPaymentProofIndex, checkAndSendWajibManualReminders, maybeCheckWajibManualReminders, expireOverdueAddons } from './worker/pembayaran.mjs';
+import { uploadResitDataUrlToR2, handleAdminGetProofPhoto, backfillPaymentProofsToR2 } from './worker/resit-r2.mjs';
 import { loadGatewayConfigRow, formatGatewayConfigForBos, buildGatewayConfigForBos, saveGatewayConfig, getGatewayStatusPublic, getMejaTokenFromRequest, attachOrderToMejaSession, expireStaleDynamicPayments, createDynamicPayment, checkDynamicPayment, detectGatewayPayloadRef, processGatewayWebhook, listPaymentIssues, resolvePaymentIssue } from './worker/gateway.mjs';
 import { getLoyaltyConfig, saveLoyaltyConfig, getLoyaltyCustomerByPhone, awardLoyaltyPoints, validateLoyaltyRedeem, claimRedeemPoints, rollbackRedeemPoints, makeRedeemRefKey, allocateSenByWeight } from './worker/loyalty.mjs';
 import { handleAbsenMasuk, handleAbsenPulang, handleAbsenList, handleAbsenKoreksi, handleJadwalList, handleJadwalSave, handleJadwalHariIni } from './worker/absensi.mjs';
@@ -51,6 +52,11 @@ const KIOSK_TICKET_TTL_SEC = 60;
 function sanitizePaymentOrderForBoss(out) {
   if (!out || typeof out !== 'object') return out;
   delete out.bukti_bayar;
+  delete out.bukti_bayar_url;
+  delete out.bukti_bayar_key;
+  delete out.bukti_bayar_hash;
+  delete out.bukti_bayar_size;
+  delete out.bukti_bayar_mime;
   delete out.bukti_hash;
   delete out.bukti_versi;
   delete out.bukti_riwayat;
@@ -1502,7 +1508,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             const part = await d1All(
               env,
               'settings',
-              'SELECT "key", json_remove(value, \'$.bukti_riwayat\') AS value FROM settings WHERE "key" IN (' + ph + ')',
+              'SELECT "key", json_remove(value, \'$.bukti_bayar\', \'$.bukti_riwayat\') AS value FROM settings WHERE "key" IN (' + ph + ')',
               chunk
             );
             out.push(...part);
@@ -2323,6 +2329,18 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const res = await cancelPendingPaymentOrder(env, { type, reqId, oleh: 'Admin', alasan, isAdmin: true });
         if (!res.ok) return json({ ok: false, error: res.error }, res.status || 400);
         return json(res.data);
+      }
+      if (path === '/api/admin/payment/proof-photo' && method === 'GET') {
+        return await handleAdminGetProofPhoto(request, env, url);
+      }
+      if (path === '/api/admin/payment/backfill-proof-r2' && method === 'POST') {
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const dryRun = Boolean(body?.dryRun);
+        const limit = Number(body?.limit) || 500;
+        const offset = Number(body?.offset) || 0;
+        const res = await backfillPaymentProofsToR2(env, { dryRun, limit, offset });
+        if (!res.ok) return json({ ok: false, error: res.error || 'Gagal backfill foto resit ke R2.' }, 500);
+        return json(res);
       }
       if (path === '/api/admin/payment/backfill-proof-index' && method === 'POST') {
         let body = {}; try { body = await request.json(); } catch (_) {}
@@ -12121,21 +12139,58 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const rawTgl = String(body?.tanggal_bayar || '').trim();
         const tanggalBayar = /^\d{4}-\d{2}-\d{2}$/.test(rawTgl) ? rawTgl : formatYmdInTz(new Date(), await getShopTimezone(env, kode));
         const now = new Date().toISOString();
+        const r2Up = await uploadResitDataUrlToR2(env, {
+          dataUrl: imgCheck.value,
+          kodeWarung: kode,
+          nomorPesanan: (meta && meta.nomor_pesanan) || reqId,
+          nowIso: now,
+        });
+        if (!r2Up.ok) {
+          return json({ ok: false, error: r2Up.error || 'Gagal menyimpan foto resit ke penyimpanan.' }, 503);
+        }
         const claimRes = await d1Run(
           env,
           'UPDATE ' + table + ' SET status = ?, tanggal_bayar = ?, updated_at = ? WHERE id = ? AND status = ?',
           [PAYMENT_STATUS.WAITING_VERIFICATION, tanggalBayar, now, reqId, curStatus]
         );
         if ((Number(claimRes && claimRes.meta && claimRes.meta.changes) || 0) === 0) {
+          if (env.RESIT_BUCKET && typeof env.RESIT_BUCKET.delete === 'function') {
+            await env.RESIT_BUCKET.delete(r2Up.key).catch(() => {});
+          }
           return json({ ok: false, error: 'Pesanan sudah berubah status dan bukti tidak dapat dikirim lagi.' }, 409);
         }
         const buktiHash = await computeProofHash(imgCheck.value);
         const buktiVersi = now + '_' + makeRowIdSafe().slice(0, 8);
         const prevRiwayat = Array.isArray(meta && meta.bukti_riwayat) ? meta.bukti_riwayat.slice() : [];
-        if (isReupload && meta && (meta.bukti_bayar || meta.bukti_hash || meta.dikirim_bukti_pada)) {
+        if (isReupload && meta && (meta.bukti_bayar_key || meta.bukti_bayar_url || meta.bukti_bayar || meta.bukti_hash || meta.dikirim_bukti_pada)) {
+          let prevUrl = meta.bukti_bayar_url || '';
+          let prevKey = meta.bukti_bayar_key || '';
+          let prevSize = Number(meta.bukti_bayar_size) || 0;
+          let prevMime = meta.bukti_bayar_mime || '';
+          // Migrasi aman foto lama (base64) ke R2 bila ada upload ulang sebelum backfill dijalankan.
+          if (!prevKey && typeof meta.bukti_bayar === 'string' && meta.bukti_bayar.startsWith('data:image/')) {
+            const legacyUp = await uploadResitDataUrlToR2(env, {
+              dataUrl: meta.bukti_bayar,
+              kodeWarung: kode,
+              nomorPesanan: (meta && meta.nomor_pesanan) || reqId,
+              nowIso: meta.dikirim_bukti_pada || now,
+            });
+            if (legacyUp.ok) {
+              prevUrl = legacyUp.url;
+              prevKey = legacyUp.key;
+              prevSize = legacyUp.size;
+              prevMime = legacyUp.mime;
+            }
+          }
+          const prevHash = meta.bukti_bayar_hash || meta.bukti_hash || '';
           prevRiwayat.push({
-            bukti_bayar: meta.bukti_bayar || '',
-            bukti_hash: meta.bukti_hash || '',
+            url: prevUrl,
+            key: prevKey,
+            hash: prevHash,
+            bukti_hash: prevHash,
+            tarikh: meta.tanggal_bayar || meta.dikirim_bukti_pada || '',
+            ukuran: prevSize,
+            mime: prevMime,
             jumlah_dibayar: Number(meta.jumlah_dibayar) || 0,
             tanggal_bayar: meta.tanggal_bayar || '',
             dikirim_bukti_pada: meta.dikirim_bukti_pada || '',
@@ -12155,7 +12210,11 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           status: PAYMENT_STATUS.WAITING_VERIFICATION,
           jumlah_dibayar: jumlahDibayar,
           tanggal_bayar: tanggalBayar,
-          bukti_bayar: imgCheck.value,
+          bukti_bayar_url: r2Up.url,
+          bukti_bayar_key: r2Up.key,
+          bukti_bayar_hash: buktiHash,
+          bukti_bayar_size: r2Up.size,
+          bukti_bayar_mime: r2Up.mime,
           bukti_hash: buktiHash,
           bukti_versi: buktiVersi,
           upload_ke: nextUploadKe,
@@ -12175,6 +12234,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           pengingat_manual_dikirim_pada: '',
           pengingat_manual_sent: false,
         };
+        delete nextMeta.bukti_bayar;
         await savePaymentMeta(env, type, reqId, nextMeta);
         await upsertPaymentProofIndex(env, {
           type,
@@ -12236,10 +12296,10 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const addonKeys = addonRows.map((r) => 'pay_meta_addon_' + (r.id || r.$id)).filter(Boolean);
         const [metaPerpRows, metaAddonRows] = await Promise.all([
           perpKeys.length
-            ? d1All(env, 'settings', 'SELECT "key", json_remove(value, \'$.bukti_bayar\', \'$.bukti_riwayat\', \'$.ai_resit\', \'$.ai_alasan\', \'$.wajib_manual_alasan\', \'$.nomor_rujukan\') AS value FROM settings WHERE "key" IN (' + perpKeys.map(() => '?').join(',') + ')', perpKeys)
+            ? d1All(env, 'settings', 'SELECT "key", json_remove(value, \'$.bukti_bayar\', \'$.bukti_bayar_url\', \'$.bukti_bayar_key\', \'$.bukti_bayar_hash\', \'$.bukti_bayar_size\', \'$.bukti_bayar_mime\', \'$.bukti_riwayat\', \'$.ai_resit\', \'$.ai_alasan\', \'$.wajib_manual_alasan\', \'$.nomor_rujukan\') AS value FROM settings WHERE "key" IN (' + perpKeys.map(() => '?').join(',') + ')', perpKeys)
             : Promise.resolve([]),
           addonKeys.length
-            ? d1All(env, 'settings', 'SELECT "key", json_remove(value, \'$.bukti_bayar\', \'$.bukti_riwayat\', \'$.ai_resit\', \'$.ai_alasan\', \'$.wajib_manual_alasan\', \'$.nomor_rujukan\') AS value FROM settings WHERE "key" IN (' + addonKeys.map(() => '?').join(',') + ')', addonKeys)
+            ? d1All(env, 'settings', 'SELECT "key", json_remove(value, \'$.bukti_bayar\', \'$.bukti_bayar_url\', \'$.bukti_bayar_key\', \'$.bukti_bayar_hash\', \'$.bukti_bayar_size\', \'$.bukti_bayar_mime\', \'$.bukti_riwayat\', \'$.ai_resit\', \'$.ai_alasan\', \'$.wajib_manual_alasan\', \'$.nomor_rujukan\') AS value FROM settings WHERE "key" IN (' + addonKeys.map(() => '?').join(',') + ')', addonKeys)
             : Promise.resolve([]),
         ]);
         const perpMetaMap = {};
