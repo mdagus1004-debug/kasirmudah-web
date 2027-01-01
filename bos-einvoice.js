@@ -117,9 +117,11 @@ function toggleEinvoiceFieldsByNegara(negara){
       helpWrap.classList.remove('hidden');
       helpWrap.innerHTML = `<a href="${escAttr(info.helpUrl)}" target="_blank" rel="noopener noreferrer" style="text-decoration:underline">${esc(info.helpTitle || (TT('einv_panduan_prefix', 'Panduan ') + info.nama))}</a>`;
     }
+    _syncTombolBeliEfakturBos(false);
   } else if(isMy){
     _removeOrClearEl(idEl);
     _removeOrClearEl(idOnlyEl);
+    _syncTombolBeliEfakturBos(false);
     if(btnXml) btnXml.classList.add('hidden');
     if(myEl) myEl.classList.remove('hidden');
     if(myApiEl) myApiEl.classList.remove('hidden');
@@ -160,6 +162,7 @@ function toggleEinvoiceFieldsByNegara(negara){
     if(idOnlyEl) idOnlyEl.classList.add('hidden');
     if(subWrap) subWrap.classList.add('hidden');
     if(helpWrap) helpWrap.classList.add('hidden');
+    _syncTombolBeliEfakturBos(false);
   }
 }
 
@@ -255,9 +258,60 @@ function _isMyInvoisAktifEinv(){
 function _isEfakturAktifEinv(){
   return (typeof isEfakturAktifBos === 'function') ? Boolean(isEfakturAktifBos()) : true;
 }
+function _bolehTampilTombolBeliEfakturBos(){
+  if(_getEinvoiceNegaraBos() !== 'ID') return false;
+  if(typeof LISENSI === 'undefined' || !LISENSI) return false;
+  let tier = (typeof getTierAktifBosCore === 'function')
+    ? getTierAktifBosCore()
+    : (window.normalizeTierWarung ? window.normalizeTierWarung(LISENSI.tier, KODE) : String(LISENSI.tier || '').trim().toUpperCase());
+  if(tier !== 'RM 29') return false;
+  if(typeof isTrialExpired === 'function' && isTrialExpired()) return false;
+  if(typeof isSetupBranch === 'function' && isSetupBranch()) return false;
+  if(_isEfakturAktifEinv()) return false;
+  return true;
+}
+function _buildHtmlBeliEfakturBos(){
+  let url = 'tambahan.html?' + (KODE ? ('kode=' + encodeURIComponent(KODE) + '&') : '') + 'addon=efaktur';
+  let txtInfo = TT('einv_addon_terkunci_a', 'Fitur ini memerlukan ') + 'e-Faktur' + TT('einv_addon_terkunci_b', ' (30 hari) atau paket Pro.');
+  let txtBtn = TT('lap_lanjutan_buka_btn', 'Buka Halaman Tambah Fitur');
+  return `<div style="display:flex;flex-direction:column;gap:8px;align-items:flex-start">
+    <span>${esc(txtInfo)}</span>
+    <a class="btn-primary bos-btn-34" style="display:inline-flex;align-items:center;padding:6px 12px;font-size:12px;text-decoration:none" href="${escAttr(url)}">${esc(txtBtn)}</a>
+  </div>`;
+}
+function _syncTombolBeliEfakturBos(highlight){
+  if(typeof document === 'undefined') return;
+  let boleh = _bolehTampilTombolBeliEfakturBos();
+  let targets = [
+    { id: 'einvoiceEfakturBeliBox', anchorId: 'einvoiceIdCsvOnlyNote' },
+    { id: 'einvoiceEfakturRekapBeliBox', anchorId: 'einvoiceTplInfo' },
+  ];
+  for(let i = 0; i < targets.length; i++){
+    let t = targets[i];
+    let box = document.getElementById(t.id);
+    if(!boleh){
+      if(box && box.parentNode) box.parentNode.removeChild(box);
+      continue;
+    }
+    let anchor = document.getElementById(t.anchorId);
+    if(!anchor || !anchor.parentNode) continue;
+    if(!box){
+      box = document.createElement('div');
+      box.id = t.id;
+      box.className = 'no-print';
+      box.style.cssText = 'margin-top:8px;padding:8px 10px;border-radius:8px;background:#f8fafc;color:#475569;font-size:12px;border:1px solid var(--line-soft)';
+      anchor.parentNode.insertBefore(box, anchor.nextSibling);
+    }
+    box.innerHTML = _buildHtmlBeliEfakturBos();
+    if(highlight && box.style){
+      box.style.borderColor = '#f97316';
+    }
+  }
+}
 function _tampilKunciAddonEinv(label){
   let msg = TT('einv_addon_terkunci_a', 'Fitur ') + label + TT('einv_addon_terkunci_b', ' terkunci. Aktifkan di halaman Tambah Fitur atau naik ke paket Pro.');
   if(typeof tampilFeedbackBos === 'function') tampilFeedbackBos('error', msg);
+  if(label === 'e-Faktur') _syncTombolBeliEfakturBos(true);
   return msg;
 }
 async function muatMyInvoisConfigBos(){
@@ -730,6 +784,8 @@ async function muatEinvoiceBos(){
   ]);
   if(_isEinvoiceMalaysia()){
     await Promise.all([muatMyInvoisConfigBos(), muatMyInvoisSubmissionsBos()]);
+  } else {
+    _syncTombolBeliEfakturBos(false);
   }
 }
 
