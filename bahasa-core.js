@@ -6,7 +6,7 @@
 (function(){
   // ---------- BAHASA HP - CUMA 3 ----------
   var DAFTAR_BAHASA = ['ms','id','en'];
-  var LANG_VERSION = '13.17';
+  var LANG_VERSION = '13.18';
   var KAMUS = {};
   var LANG_LOADING = {};
   var PESAN_BAHASA_OFFLINE = {

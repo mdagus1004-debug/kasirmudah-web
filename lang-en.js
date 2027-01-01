@@ -1829,7 +1829,7 @@
       cara_stok_resep_desc:'Ingredient stock decreases by recipe',
       stok_ambang_lbl:'Low stock alert',
       stok_ambang_ph:'5',
-      menu_lanjutan_judul:'Advanced',
+      menu_lanjutan_judul:'Advanced (Discount, Variants / Toppings)',
       gambar_url_lbl:'Image URL',
       per_porsi:'per serving',
       margin_rugi_detail:'Loss',
@@ -2276,7 +2276,9 @@
       bos_cd_addon_btn:'Open Add-ons Page',
       bos_cd_step_1:'Step 1: Open Customer Display on the cashier tablet or monitor',
       bos_cd_step_2:'Step 2: Enter the 6-digit code from the cashier or scan the QR',
-      bos_cd_step_warn:'The code is valid for 1 day only; pair again tomorrow.'
+      bos_cd_step_warn:'The code is valid for 1 day only; pair again tomorrow.',
+      varian_urutan_note:'Order: Create Menu first, then Variants, then Toppings.',
+      varian_contoh_note:'Variant examples: Spicy, Jumbo, Extra Cheese. Topping examples: Egg, Cheese, Sausage. Click Save Menu when done.'
   };
   if(typeof window !== "undefined" && typeof window.registerBahasa === "function"){
     window.registerBahasa("en", DATA);

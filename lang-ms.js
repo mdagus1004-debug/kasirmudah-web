@@ -1829,7 +1829,7 @@
       cara_stok_resep_desc:'Stok bahan berkurang ikut resipi',
       stok_ambang_lbl:'Amaran stok hampir habis',
       stok_ambang_ph:'5',
-      menu_lanjutan_judul:'Lanjutan',
+      menu_lanjutan_judul:'Lanjutan (Diskaun, Varian / Topping)',
       gambar_url_lbl:'URL Gambar',
       per_porsi:'setiap hidangan',
       margin_rugi_detail:'Rugi',
@@ -2276,7 +2276,9 @@
       bos_cd_addon_btn:'Buka Halaman Tambah Ciri',
       bos_cd_step_1:'Langkah 1: Buka Skrin Pelanggan di tablet atau monitor juruwang',
       bos_cd_step_2:'Langkah 2: Masukkan kod 6 angka dari juruwang atau imbas QR',
-      bos_cd_step_warn:'Kod hanya sah 1 hari, esok pasang semula.'
+      bos_cd_step_warn:'Kod hanya sah 1 hari, esok pasang semula.',
+      varian_urutan_note:'Urutan: Buat Menu dahulu, kemudian Varian, kemudian Topping.',
+      varian_contoh_note:'Contoh Varian: Pedas, Jumbo, Ekstra Keju. Contoh Topping: Telur, Keju, Sosej. Klik Simpan Menu selepas selesai.'
   };
   if(typeof window !== "undefined" && typeof window.registerBahasa === "function"){
     window.registerBahasa("ms", DATA);
