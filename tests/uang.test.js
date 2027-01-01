@@ -8425,10 +8425,10 @@ async function testMesinGrowAiPutaran6() {
   const iSaran = bosHtml.indexOf('id="growSaranCard"');
   const iWeek = bosHtml.indexOf('id="growMingguanCard"');
   assert.ok(iBrief > 0 && iSaran > iBrief && iWeek > iSaran, 'urutan growBriefingCard -> growSaranCard -> growMingguanCard');
-  assert.ok(bosHtml.includes('style.css?v=14.1') && bosHtml.includes('bahasa-core.js?v=13.9') && bosHtml.includes('bos.js?v=14.3'), 'bos.html ?v= dinaikkan');
+  assert.ok(bosHtml.includes('style.css?v=14.1') && bosHtml.includes('bahasa-core.js?v=13.23') && bosHtml.includes('bos.js?v=14.6'), 'bos.html ?v= dinaikkan');
 
   const swJs = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.ok(swJs.includes("kasirmudah-v81") && swJs.includes("'style.css?v=14.1'") && swJs.includes("'bahasa-core.js?v=13.9'") && swJs.includes("'lang-ms.js?v=13.9'") && swJs.includes("'bos.js?v=14.3'"), 'sw.js CACHE & CORE diperbarui');
+  assert.ok(swJs.includes("kasirmudah-v93") && swJs.includes("'style.css?v=14.1'") && swJs.includes("'bahasa-core.js?v=13.23'") && swJs.includes("'lang-ms.js?v=13.23'") && swJs.includes("'bos.js?v=14.6'"), 'sw.js CACHE & CORE diperbarui');
 
   const bosWrap = setupApiCtx({ tablesData: {} });
   bosWrap.ctx.localStorage.setItem('bahasa_hp', 'id');
