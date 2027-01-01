@@ -11017,6 +11017,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           offline: 'Mode Offline',
           grow: 'Grow',
           layar_status: 'Layar Status Pesanan',
+          customer_display: 'Layar Pelanggan',
         };
         const addonLabel = addonLabelMap[jenisAddon] || jenisAddon;
         const currency = await getShopCurrency(env, kode);

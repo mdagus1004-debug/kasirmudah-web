@@ -2242,7 +2242,7 @@
       tmb_js_kiosk_slot_unit:'kiosk',
       tmb_js_layar_sudah_aktif:'Skrin Status Pesanan sudah aktif untuk kedai ini.',
       tmb_js_layar_tambah_btn:'Tambah Skrin Status',
-      tmb_js_layar_desc:'Paparkan nombor giliran pesanan di skrin TV / monitor (pilihan, berbayar untuk semua pelan).',
+      tmb_js_layar_desc:'Nombor giliran di TV ruang menunggu. Paparkan nombor giliran pesanan di skrin TV / monitor (pilihan, berbayar untuk semua pelan).',
       prp_rem_ringkas:'Pelan sekarang: {cur} -> Pelan baharu: {next}',
       prp_rem_judul_perpanjang:'Peringatan Perbaharui Pelan',
       prp_rem_judul_naik:'Peringatan Naik Taraf Pelan',
@@ -2254,7 +2254,11 @@
       prp_rem_layar_status_lbl:'Skrin Status Pesanan',
       prp_rem_jadi_gratis:'{label} anda masih aktif {days} hari. Dalam pelan {plan}, {label} sudah termasuk percuma. Baki tempoh aktif {label} tidak boleh dikembalikan. Teruskan naik taraf ke {plan}?',
       prp_rem_turun_kiosk:'Kiosk anda masih aktif {days} hari. Dalam pelan {plan}, Kiosk tidak boleh digunakan. Jika turun taraf sekarang, Kiosk akan dimatikan dan baki hari tidak boleh dikembalikan. Teruskan turun taraf ke {plan}?',
-      prp_rem_turun_fitur:'{label} anda masih aktif {days} hari. Dalam pelan {plan}, {label} tidak boleh digunakan. Jika turun taraf sekarang, {label} akan dimatikan dan baki hari tidak boleh dikembalikan. Teruskan turun taraf ke {plan}?'
+      prp_rem_turun_fitur:'{label} anda masih aktif {days} hari. Dalam pelan {plan}, {label} tidak boleh digunakan. Jika turun taraf sekarang, {label} akan dimatikan dan baki hari tidak boleh dikembalikan. Teruskan turun taraf ke {plan}?',
+      tmb_cd_card_title:'Skrin Pelanggan',
+      tmb_js_cd_tambah_btn:'Tambah Skrin Pelanggan',
+      tmb_js_cd_sudah_aktif:'Skrin Pelanggan sudah aktif untuk kedai ini.',
+      tmb_js_cd_desc:'Jumlah & baki di hadapan juruwang. Paparkan jumlah belian, diskaun, cukai, baki, dan QR bayar di skrin hadapan juruwang untuk pelanggan (pilihan, berbayar untuk semua pelan).'
   };
   if(typeof window !== "undefined" && typeof window.registerBahasa === "function"){
     window.registerBahasa("ms", DATA);

@@ -2242,7 +2242,7 @@
       tmb_js_kiosk_slot_unit:'kiosk',
       tmb_js_layar_sudah_aktif:'Order Status Screen is already active for this shop.',
       tmb_js_layar_tambah_btn:'Add Status Screen',
-      tmb_js_layar_desc:'Display order queue numbers on a TV / monitor screen (optional, paid add-on for all plans).',
+      tmb_js_layar_desc:'Queue numbers on the waiting-area TV. Display order queue numbers on a TV / monitor screen (optional, paid separately for all plans).',
       prp_rem_ringkas:'Current plan: {cur} -> Target plan: {next}',
       prp_rem_judul_perpanjang:'Plan Renewal Reminder',
       prp_rem_judul_naik:'Plan Upgrade Reminder',
@@ -2254,7 +2254,11 @@
       prp_rem_layar_status_lbl:'Order Status Screen',
       prp_rem_jadi_gratis:'Your {label} is still active for {days} days. On the {plan} plan, {label} is already included for free. Remaining active time for {label} cannot be refunded. Continue upgrading to {plan}?',
       prp_rem_turun_kiosk:'Your Kiosk is still active for {days} days. On the {plan} plan, Kiosk cannot be used. If you downgrade now, Kiosk will stop working and remaining days cannot be refunded. Continue downgrading to {plan}?',
-      prp_rem_turun_fitur:'Your {label} is still active for {days} days. On the {plan} plan, {label} cannot be used. If you downgrade now, {label} will stop working and remaining days cannot be refunded. Continue downgrading to {plan}?'
+      prp_rem_turun_fitur:'Your {label} is still active for {days} days. On the {plan} plan, {label} cannot be used. If you downgrade now, {label} will stop working and remaining days cannot be refunded. Continue downgrading to {plan}?',
+      tmb_cd_card_title:'Customer Display',
+      tmb_js_cd_tambah_btn:'Add Customer Display',
+      tmb_js_cd_sudah_aktif:'Customer Display is already active for this shop.',
+      tmb_js_cd_desc:'Total & change at the cashier counter. Display order total, discount, tax, change, and payment QR on the customer-facing cashier screen (optional, paid separately for all plans).'
   };
   if(typeof window !== "undefined" && typeof window.registerBahasa === "function"){
     window.registerBahasa("en", DATA);

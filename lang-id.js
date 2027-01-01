@@ -2242,7 +2242,7 @@
       tmb_js_kiosk_slot_unit:'kiosk',
       tmb_js_layar_sudah_aktif:'Layar Status Pesanan sudah aktif untuk kedai ini.',
       tmb_js_layar_tambah_btn:'Tambah Layar Status',
-      tmb_js_layar_desc:'Tampilkan nomor antrian pesanan di layar TV / monitor (opsional, berbayar untuk semua paket).',
+      tmb_js_layar_desc:'Nomor antrian di TV ruang tunggu. Tampilkan nomor antrian pesanan di layar TV / monitor (opsional, berbayar untuk semua paket).',
       prp_rem_ringkas:'Paket sekarang: {cur} -> Paket tujuan: {next}',
       prp_rem_judul_perpanjang:'Pengingat Perpanjang Paket',
       prp_rem_judul_naik:'Pengingat Naik Paket',
@@ -2254,7 +2254,11 @@
       prp_rem_layar_status_lbl:'Layar Status Pesanan',
       prp_rem_jadi_gratis:'{label} kamu masih aktif {days} hari. Di paket {plan}, {label} sudah termasuk gratis. Sisa masa aktif {label} tidak dapat dikembalikan. Lanjut naik ke {plan}?',
       prp_rem_turun_kiosk:'Kiosk kamu masih aktif {days} hari. Di paket {plan}, Kiosk tidak boleh dipakai. Kalau turun sekarang, Kiosk akan mati dan sisa hari tidak dapat dikembalikan. Lanjut turun ke {plan}?',
-      prp_rem_turun_fitur:'{label} kamu masih aktif {days} hari. Di paket {plan}, {label} tidak boleh dipakai. Kalau turun sekarang, {label} akan mati dan sisa hari tidak dapat dikembalikan. Lanjut turun ke {plan}?'
+      prp_rem_turun_fitur:'{label} kamu masih aktif {days} hari. Di paket {plan}, {label} tidak boleh dipakai. Kalau turun sekarang, {label} akan mati dan sisa hari tidak dapat dikembalikan. Lanjut turun ke {plan}?',
+      tmb_cd_card_title:'Layar Pelanggan',
+      tmb_js_cd_tambah_btn:'Tambah Layar Pelanggan',
+      tmb_js_cd_sudah_aktif:'Layar Pelanggan sudah aktif untuk kedai ini.',
+      tmb_js_cd_desc:'Total & kembalian di depan kasir. Tampilkan total belanja, diskon, pajak, kembalian, dan QR bayar di layar depan kasir untuk pelanggan (opsional, berbayar untuk semua paket).'
   };
   if(typeof window !== "undefined" && typeof window.registerBahasa === "function"){
     window.registerBahasa("id", DATA);
