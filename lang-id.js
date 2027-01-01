@@ -2278,7 +2278,10 @@
       bos_cd_step_2:'Langkah 2: Masukkan kode 6 angka dari kasir atau pindai QR',
       bos_cd_step_warn:'Kode hanya berlaku 1 hari, besok pasang lagi.',
       varian_urutan_note:'Urutan: Buat Menu dulu, baru Varian, baru Topping.',
-      varian_contoh_note:'Contoh Varian: Pedas, Jumbo, Ekstra Keju. Contoh Topping: Telur, Keju, Sosis. Klik Simpan Menu setelah selesai.'
+      varian_contoh_note:'Contoh Varian: Pedas, Jumbo, Ekstra Keju. Contoh Topping: Telur, Keju, Sosis. Klik Simpan Menu setelah selesai.',
+      bos_kat_tip_1:'Isi profil toko dulu, lalu simpan.',
+      bos_kat_tip_2:'Pilih mode: Lihat Saja untuk pelanggan hanya lihat menu, Pesan Mandiri untuk pelanggan pesan sendiri dari HP.',
+      bos_kat_tip_3:'Simpan, lalu bagikan QR meja ke pelanggan.'
   };
   if(typeof window !== "undefined" && typeof window.registerBahasa === "function"){
     window.registerBahasa("id", DATA);

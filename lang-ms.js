@@ -2278,7 +2278,10 @@
       bos_cd_step_2:'Langkah 2: Masukkan kod 6 angka dari juruwang atau imbas QR',
       bos_cd_step_warn:'Kod hanya sah 1 hari, esok pasang semula.',
       varian_urutan_note:'Urutan: Buat Menu dahulu, kemudian Varian, kemudian Topping.',
-      varian_contoh_note:'Contoh Varian: Pedas, Jumbo, Ekstra Keju. Contoh Topping: Telur, Keju, Sosej. Klik Simpan Menu selepas selesai.'
+      varian_contoh_note:'Contoh Varian: Pedas, Jumbo, Ekstra Keju. Contoh Topping: Telur, Keju, Sosej. Klik Simpan Menu selepas selesai.',
+      bos_kat_tip_1:'Isi profil kedai dahulu, kemudian simpan.',
+      bos_kat_tip_2:'Pilih mod: Lihat Sahaja untuk pelanggan sekadar melihat menu, Pesan Sendiri untuk pelanggan memesan sendiri dari telefon.',
+      bos_kat_tip_3:'Simpan, kemudian kongsikan QR meja kepada pelanggan.'
   };
   if(typeof window !== "undefined" && typeof window.registerBahasa === "function"){
     window.registerBahasa("ms", DATA);

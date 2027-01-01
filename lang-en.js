@@ -2278,7 +2278,10 @@
       bos_cd_step_2:'Step 2: Enter the 6-digit code from the cashier or scan the QR',
       bos_cd_step_warn:'The code is valid for 1 day only; pair again tomorrow.',
       varian_urutan_note:'Order: Create Menu first, then Variants, then Toppings.',
-      varian_contoh_note:'Variant examples: Spicy, Jumbo, Extra Cheese. Topping examples: Egg, Cheese, Sausage. Click Save Menu when done.'
+      varian_contoh_note:'Variant examples: Spicy, Jumbo, Extra Cheese. Topping examples: Egg, Cheese, Sausage. Click Save Menu when done.',
+      bos_kat_tip_1:'Fill in your shop profile first, then save.',
+      bos_kat_tip_2:'Choose mode: View Only lets customers browse the menu, Self-Order lets them order from their phone.',
+      bos_kat_tip_3:'Save, then share the table QR with customers.'
   };
   if(typeof window !== "undefined" && typeof window.registerBahasa === "function"){
     window.registerBahasa("en", DATA);
