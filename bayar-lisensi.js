@@ -772,7 +772,7 @@ async function kirimBuktiBayar(){
     return;
   }
   if(!uploadedProofDataUrl){
-    var noImgMsg = TT('byr_wajib_upload_bukti', 'Upload screenshot struk transfer wajib dilakukan sebelum mengirim.');
+    var noImgMsg = TT('byr_wajib_upload_bukti', 'Upload foto bukti struk transfer wajib dilakukan sebelum mengirim.');
     setMsg(noImgMsg, true);
     setProofMsg(noImgMsg, true);
     return;

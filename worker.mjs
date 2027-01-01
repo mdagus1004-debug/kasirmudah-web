@@ -19,7 +19,7 @@ import { getGrowSelectDoors, computeGrowSelectMetrics, pickGrowSelectMostImporta
 import { GROW_DEMO_ALLOWED_EVENTS, getGrowAccessInfo, buildGrowLockedResponse, buildGrowShowcaseDemo, runGrowNightly } from './worker/grow-nightly.mjs';
 import { BACKUP_DAILY_CRON, getDurableBackupStatus, runBackup } from './worker/backup.mjs';
 import { PAYMENT_STATUS, MAX_AI_UPLOAD_ATTEMPTS, AI_LIMIT_REACHED_REASON, AI_LIMIT_REACHED_BOS_MSG, AI_QUEUE_BATCH_SIZE, normalizePaymentStatus, getPaymentMeta, savePaymentMeta, generatePaymentOrderNumber, writePaymentAuditLog, validateProofImageDataUrl, bacaResi, enrichPaymentRow, approvePerpanjangOrder, rejectPerpanjangOrder, approveAddonOrder, rejectAddonOrder, cancelPendingPaymentOrder, markPaymentFinalVerified, revokeAutoApprovedOrder, evaluasiResiOtomatis, nextAiQueueSeq, getAiQueueLoad, processAiEvaluationQueue, computeProofHash, upsertPaymentProofIndex, backfillPaymentProofIndex, checkAndSendWajibManualReminders, maybeCheckWajibManualReminders, expireOverdueAddons } from './worker/pembayaran.mjs';
-import { uploadResiDataUrlToR2, handleAdminGetProofPhoto, backfillPaymentProofsToR2 } from './worker/resi-r2.mjs';
+import { buildProofPhotoApiUrl, uploadResiDataUrlToR2, findLatestResiObjectInR2, handleAdminGetProofPhoto, backfillPaymentProofsToR2 } from './worker/resi-r2.mjs';
 import { loadGatewayConfigRow, formatGatewayConfigForBos, buildGatewayConfigForBos, saveGatewayConfig, getGatewayStatusPublic, getMejaTokenFromRequest, attachOrderToMejaSession, expireStaleDynamicPayments, createDynamicPayment, checkDynamicPayment, detectGatewayPayloadRef, processGatewayWebhook, listPaymentIssues, resolvePaymentIssue } from './worker/gateway.mjs';
 import { getLoyaltyConfig, saveLoyaltyConfig, getLoyaltyCustomerByPhone, awardLoyaltyPoints, validateLoyaltyRedeem, claimRedeemPoints, rollbackRedeemPoints, makeRedeemRefKey, allocateSenByWeight } from './worker/loyalty.mjs';
 import { handleAbsenMasuk, handleAbsenPulang, handleAbsenList, handleAbsenKoreksi, handleJadwalList, handleJadwalSave, handleJadwalHariIni } from './worker/absensi.mjs';
@@ -1499,9 +1499,10 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const table = type === 'addon' ? 'addon_requests' : 'perpanjang_requests';
         const allRows = await d1All(env, table, 'SELECT * FROM ' + table + ' ORDER BY created_at DESC LIMIT 100');
         const prefix = 'pay_meta_' + type + '_';
-        const reqMetaKeys = allRows
-          .map((r) => prefix + String(r.id || r.$id || '').trim())
-          .filter((k) => !k.endsWith('_'));
+        const reqIds = allRows
+          .map((r) => String(r.id || r.$id || '').trim())
+          .filter(Boolean);
+        const reqMetaKeys = reqIds.map((id) => prefix + id);
         const loadReqMetaRows = async () => {
           const out = [];
           for (let i = 0; i < reqMetaKeys.length; i += 80) {
@@ -1510,24 +1511,73 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             const part = await d1All(
               env,
               'settings',
-              'SELECT "key", json_remove(value, \'$.bukti_bayar\', \'$.bukti_riwayat\') AS value FROM settings WHERE "key" IN (' + ph + ')',
+              'SELECT "key", ' +
+              'CASE WHEN json_valid(value) THEN json_remove(value, \'$.bukti_bayar\', \'$.bukti_riwayat\') ELSE value END AS value, ' +
+              'CASE WHEN json_valid(value) AND CAST(json_extract(value, \'$.bukti_bayar\') AS TEXT) LIKE \'data:image/%\' THEN 1 ELSE 0 END AS has_legacy_b64, ' +
+              'CASE WHEN json_valid(value) AND json_type(value, \'$.bukti_riwayat\') = \'array\' THEN json_array_length(value, \'$.bukti_riwayat\') ELSE 0 END AS bukti_riwayat_count ' +
+              'FROM settings WHERE "key" IN (' + ph + ')',
               chunk
             );
             out.push(...part);
           }
           return out;
         };
-        const [metaRows, licenseRows, pengaturanRows, tzRows] = await Promise.all([
+        const loadProofIndexRows = async () => {
+          const out = [];
+          for (let i = 0; i < reqIds.length; i += 80) {
+            const chunk = reqIds.slice(i, i + 80);
+            const ph = chunk.map(() => '?').join(', ');
+            const part = await d1All(
+              env,
+              'payment_proof_index',
+              'SELECT id, pesanan_id, jenis, kode_warung, nomor_pesanan, bukti_hash, nomor_rujukan_normalisasi, nominal, tanggal_resi, r2_key, proof_url, mime, size, status, created_at, updated_at ' +
+              'FROM payment_proof_index WHERE jenis = ? AND pesanan_id IN (' + ph + ')',
+              [type, ...chunk]
+            ).catch(() => []);
+            out.push(...part);
+          }
+          return out;
+        };
+        const [metaRows, proofIndexRows, licenseRows, pengaturanRows, tzRows] = await Promise.all([
           loadReqMetaRows(),
+          loadProofIndexRows(),
           d1All(env, 'licenses', 'SELECT * FROM licenses'),
           d1All(env, 'pengaturan', 'SELECT * FROM pengaturan'),
           d1All(env, 'settings', 'SELECT * FROM settings WHERE "key" LIKE ?', ['tz_%']),
         ]);
         const metaById = {};
+        const legacyB64ById = {};
+        const riwayatCountById = {};
         for (const mr of metaRows) {
           const k = String(mr.key || '');
           if (!k.startsWith(prefix)) continue;
-          try { metaById[k.slice(prefix.length)] = JSON.parse(String(mr.value || '{}')); } catch (_) {}
+          const mid = k.slice(prefix.length);
+          legacyB64ById[mid] = Number(mr.has_legacy_b64) === 1;
+          riwayatCountById[mid] = Number(mr.bukti_riwayat_count) || 0;
+          try { metaById[mid] = JSON.parse(String(mr.value || '{}')); } catch (_) {}
+        }
+        const proofIndexById = {};
+        for (const pi of proofIndexRows) {
+          const pid = String(pi.pesanan_id || '').trim();
+          if (!pid) continue;
+          proofIndexById[pid] = {
+            id: pi.id || '',
+            pesanan_id: pid,
+            jenis: pi.jenis || type,
+            kode_warung: String(pi.kode_warung || '').trim().toUpperCase(),
+            nomor_pesanan: pi.nomor_pesanan || '',
+            bukti_hash: pi.bukti_hash || '',
+            nomor_rujukan_normalisasi: pi.nomor_rujukan_normalisasi || '',
+            nominal: (pi.nominal !== null && pi.nominal !== undefined) ? Number(pi.nominal) : null,
+            tanggal_resi: pi.tanggal_resi || '',
+            r2_key: pi.r2_key || '',
+            proof_url: pi.proof_url || '',
+            mime: pi.mime || '',
+            size: Number(pi.size) || 0,
+            status: pi.status || '',
+            created_at: pi.created_at || '',
+            updated_at: pi.updated_at || '',
+          };
         }
         const noWaByKode = {};
         const pgNamaByKode = {};
@@ -1561,10 +1611,47 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         let enriched = allRows.map((r) => {
           const id = r.id || r.$id;
           const kode = String(r.kode_warung || '').trim().toUpperCase();
+          const ppi = proofIndexById[id] || null;
           const row = enrichPaymentRow(r, type, metaById[id], namaByKode[kode] || '', negaraByKode[kode] || '');
           row.no_wa = noWaByKode[kode] || '';
+          row.has_legacy_b64 = Boolean(legacyB64ById[id]);
+          row.bukti_riwayat_count = riwayatCountById[id] || 0;
+          row.payment_proof_index = ppi;
+          if (!row.nomor_pesanan && ppi && ppi.nomor_pesanan) row.nomor_pesanan = ppi.nomor_pesanan;
+          if (!row.bukti_hash && ppi && ppi.bukti_hash) row.bukti_hash = ppi.bukti_hash;
+          if (!row.bukti_bayar_hash && ppi && ppi.bukti_hash) row.bukti_bayar_hash = ppi.bukti_hash;
+          if (!row.bukti_bayar_key && ppi && ppi.r2_key) row.bukti_bayar_key = ppi.r2_key;
+          if (!row.bukti_bayar_url && ppi && ppi.proof_url) row.bukti_bayar_url = ppi.proof_url;
+          if (!row.bukti_bayar_url && row.bukti_bayar_key) row.bukti_bayar_url = buildProofPhotoApiUrl(row.bukti_bayar_key);
+          if (!row.bukti_bayar_mime && ppi && ppi.mime) row.bukti_bayar_mime = ppi.mime;
+          if (!row.bukti_bayar_size && ppi && ppi.size) row.bukti_bayar_size = ppi.size;
+          if (!row.tanggal_bayar && ppi && ppi.tanggal_resi) row.tanggal_bayar = ppi.tanggal_resi;
+          row.has_bukti = Boolean(row.has_bukti || row.bukti_bayar_url || row.bukti_bayar_key || row.has_legacy_b64);
           return row;
         });
+        // Fallback ringan ke R2 bila settings.value & payment_proof_index belum menyimpan r2_key
+        if (env && env.RESI_BUCKET && typeof env.RESI_BUCKET.list === 'function') {
+          const needR2Lookup = enriched.filter((r) => (
+            !r.bukti_bayar_key
+            && !r.bukti_bayar_url
+            && r.foto_status !== 'hapus'
+            && r.kode_warung
+            && r.nomor_pesanan
+            && (r.status === PAYMENT_STATUS.WAITING_VERIFICATION || r.status === PAYMENT_STATUS.ACTIVE)
+          ));
+          if (needR2Lookup.length) {
+            await Promise.all(needR2Lookup.slice(0, 20).map(async (r) => {
+              const found = await findLatestResiObjectInR2(env, r.kode_warung, r.nomor_pesanan);
+              if (found && found.key) {
+                r.bukti_bayar_key = found.key;
+                r.bukti_bayar_url = found.url;
+                if (!r.bukti_bayar_mime && found.mime) r.bukti_bayar_mime = found.mime;
+                if (!r.bukti_bayar_size && found.size) r.bukti_bayar_size = found.size;
+                r.has_bukti = true;
+              }
+            }));
+          }
+        }
         if (q) {
           enriched = enriched.filter((r) => {
             const hay = [r.nama_warung, r.kode_warung, r.nomor_pesanan, r.no_wa, r.email_pembeli].join(' ').toLowerCase();
@@ -12250,7 +12337,31 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           pengingat_manual_sent: false,
         };
         delete nextMeta.bukti_bayar;
-        await savePaymentMeta(env, type, reqId, nextMeta);
+        try {
+          await savePaymentMeta(env, type, reqId, nextMeta);
+        } catch (metaErr) {
+          console.error('submit_proof_save_meta_failed', {
+            type,
+            reqId,
+            kode_warung: kode,
+            nomor_pesanan: nextMeta.nomor_pesanan || '',
+            r2_key: r2Up.key,
+            error: sanitizeErrorMessage(metaErr?.message || 'savePaymentMeta gagal', getRedactSecretsFromEnv(env)),
+          });
+          if (env.RESI_BUCKET && typeof env.RESI_BUCKET.delete === 'function') {
+            await env.RESI_BUCKET.delete(r2Up.key).catch((delErr) => {
+              console.error('submit_proof_r2_cleanup_failed', r2Up.key, delErr?.message || delErr);
+            });
+          }
+          await d1Run(
+            env,
+            'UPDATE ' + table + ' SET status = ?, updated_at = ? WHERE id = ? AND status = ?',
+            [curStatus, new Date().toISOString(), reqId, PAYMENT_STATUS.WAITING_VERIFICATION]
+          ).catch((revErr) => {
+            console.error('submit_proof_revert_status_failed', type, reqId, revErr?.message || revErr);
+          });
+          return json({ ok: false, error: 'Gagal menyimpan metadata bukti transfer. Silakan coba upload ulang.' }, 500);
+        }
         await upsertPaymentProofIndex(env, {
           type,
           reqId,
@@ -12260,9 +12371,21 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           nomor_rujukan: '',
           nominal: jumlahDibayar,
           tanggal_resi: tanggalBayar,
+          r2_key: r2Up.key,
+          proof_url: r2Up.url,
+          mime: r2Up.mime,
+          size: r2Up.size,
           status: PAYMENT_STATUS.WAITING_VERIFICATION,
           created_at: now,
-        }).catch(() => {});
+        }).catch((idxErr) => {
+          console.error('submit_proof_upsert_index_failed', {
+            type,
+            reqId,
+            kode_warung: kode,
+            r2_key: r2Up.key,
+            error: sanitizeErrorMessage(idxErr?.message || 'upsertPaymentProofIndex gagal', getRedactSecretsFromEnv(env)),
+          });
+        });
         const negInfoProof = await getShopNegara(env, kode).catch(() => null);
         const mataUangProof = nextMeta.mata_uang || (negInfoProof && negInfoProof.negara === 'ID' ? 'IDR' : 'MYR');
         await writePaymentAuditLog(env, {

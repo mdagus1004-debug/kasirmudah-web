@@ -300,10 +300,10 @@ async function writePaymentAuditLog(env, {
 
 function validateProofImageDataUrl(raw) {
   const s = String(raw || '').trim();
-  if (!s) return { ok: false, error: 'Bukti transfer (screenshot) wajib diupload.' };
+  if (!s) return { ok: false, error: 'Foto bukti transfer wajib diupload.' };
   if (s.length > 750000) return { ok: false, error: 'Ukuran gambar bukti transfer terlalu besar (maksimal 500 KB).' };
   if (!/^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/i.test(s)) {
-    return { ok: false, error: 'Format bukti transfer harus berupa gambar screenshot (JPG/PNG/WEBP).' };
+    return { ok: false, error: 'Format bukti transfer harus berupa foto bukti (JPG/PNG/WEBP).' };
   }
   return { ok: true, value: s };
 }
@@ -626,6 +626,10 @@ async function upsertPaymentProofIndex(env, {
   nomor_rujukan = '',
   nominal = null,
   tanggal_resi = '',
+  r2_key = '',
+  proof_url = '',
+  mime = '',
+  size = 0,
   status = PAYMENT_STATUS.WAITING_VERIFICATION,
   created_at = '',
 }) {
@@ -642,24 +646,35 @@ async function upsertPaymentProofIndex(env, {
     ? Number(nominal)
     : null;
   const cleanTanggal = String(tanggal_resi || '').trim().slice(0, 32);
+  const cleanR2Key = String(r2_key || '').trim();
+  const cleanProofUrl = String(proof_url || '').trim()
+    || (cleanR2Key ? '/api/admin/payment/proof-photo?key=' + encodeURIComponent(cleanR2Key) : '');
+  const cleanMime = String(mime || '').trim().toLowerCase().slice(0, 64);
+  const numSize = (size !== null && size !== undefined && Number.isFinite(Number(size)) && Number(size) > 0)
+    ? Math.round(Number(size))
+    : 0;
   const cleanStatus = normalizePaymentStatus(status);
   const nowIso = new Date().toISOString();
   const createdIso = created_at ? String(created_at).trim() : nowIso;
 
   await d1Run(
     env,
-    'INSERT INTO payment_proof_index (id, pesanan_id, jenis, kode_warung, nomor_pesanan, bukti_hash, nomor_rujukan_normalisasi, nominal, tanggal_resi, status, created_at, updated_at) ' +
-    'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ' +
+    'INSERT INTO payment_proof_index (id, pesanan_id, jenis, kode_warung, nomor_pesanan, bukti_hash, nomor_rujukan_normalisasi, nominal, tanggal_resi, r2_key, proof_url, mime, size, status, created_at, updated_at) ' +
+    'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ' +
     'ON CONFLICT(jenis, pesanan_id) DO UPDATE SET ' +
     'kode_warung = CASE WHEN excluded.kode_warung != \'\' THEN excluded.kode_warung ELSE payment_proof_index.kode_warung END, ' +
     'nomor_pesanan = CASE WHEN excluded.nomor_pesanan != \'\' THEN excluded.nomor_pesanan ELSE payment_proof_index.nomor_pesanan END, ' +
     'bukti_hash = CASE WHEN excluded.bukti_hash != \'\' THEN excluded.bukti_hash ELSE payment_proof_index.bukti_hash END, ' +
-    'nomor_rujukan_normalisasi = excluded.nomor_rujukan_normalisasi, ' +
+    'nomor_rujukan_normalisasi = CASE WHEN excluded.nomor_rujukan_normalisasi != \'\' THEN excluded.nomor_rujukan_normalisasi ELSE payment_proof_index.nomor_rujukan_normalisasi END, ' +
     'nominal = COALESCE(excluded.nominal, payment_proof_index.nominal), ' +
     'tanggal_resi = CASE WHEN excluded.tanggal_resi != \'\' THEN excluded.tanggal_resi ELSE payment_proof_index.tanggal_resi END, ' +
+    'r2_key = CASE WHEN excluded.r2_key != \'\' THEN excluded.r2_key ELSE payment_proof_index.r2_key END, ' +
+    'proof_url = CASE WHEN excluded.proof_url != \'\' THEN excluded.proof_url ELSE payment_proof_index.proof_url END, ' +
+    'mime = CASE WHEN excluded.mime != \'\' THEN excluded.mime ELSE payment_proof_index.mime END, ' +
+    'size = CASE WHEN excluded.size > 0 THEN excluded.size ELSE payment_proof_index.size END, ' +
     'status = excluded.status, ' +
     'updated_at = excluded.updated_at',
-    [indexId, cleanId, cleanType, cleanKode, cleanNomor, cleanHash, normRefIndex, numNominal, cleanTanggal, cleanStatus, createdIso, nowIso]
+    [indexId, cleanId, cleanType, cleanKode, cleanNomor, cleanHash, normRefIndex, numNominal, cleanTanggal, cleanR2Key, cleanProofUrl, cleanMime, numSize, cleanStatus, createdIso, nowIso]
   );
   return true;
 }
@@ -713,7 +728,11 @@ async function backfillPaymentProofIndex(env, { dryRun = false, limit = 500, off
         || (parsed.bukti_bayar ? await computeProofHash(parsed.bukti_bayar) : '');
       const rawRef = parsed.nomor_rujukan || (parsed.ai_resi && parsed.ai_resi.nomor_rujukan) || '';
       const normRefIndex = normalizeNomorRujukanIndex(rawRef);
-      if (!hash && !normRefIndex) { skipped++; continue; }
+      const r2Key = String(parsed.bukti_bayar_key || '').trim();
+      const proofUrl = String(parsed.bukti_bayar_url || '').trim();
+      const mime = String(parsed.bukti_bayar_mime || '').trim();
+      const size = Number(parsed.bukti_bayar_size) || 0;
+      if (!hash && !normRefIndex && !r2Key && !proofUrl) { skipped++; continue; }
       const table = entryType === 'addon' ? 'addon_requests' : 'perpanjang_requests';
       const sqlRow = await getD1RowById(env, table, entryId);
       const finalStatus = normalizePaymentStatus((sqlRow && sqlRow.status) || parsed.status || PAYMENT_STATUS.WAITING_VERIFICATION);
@@ -731,6 +750,10 @@ async function backfillPaymentProofIndex(env, { dryRun = false, limit = 500, off
           nomor_rujukan: rawRef,
           nominal: nominalVal,
           tanggal_resi: tanggalVal,
+          r2_key: r2Key,
+          proof_url: proofUrl,
+          mime,
+          size,
           status: finalStatus,
           created_at: String((sqlRow && sqlRow.created_at) || parsed.dikirim_bukti_pada || valRow.created_at || ''),
         });
@@ -1057,8 +1080,12 @@ async function approvePerpanjangOrder(env, { reqId, kode = '', oleh = 'Admin', m
     nomor_rujukan: (metaPatch && metaPatch.nomor_rujukan) || meta.nomor_rujukan || (meta.ai_resi && meta.ai_resi.nomor_rujukan) || '',
     nominal: (metaPatch && metaPatch.ai_resi && typeof metaPatch.ai_resi.nominal === 'number') ? metaPatch.ai_resi.nominal : jumlahDibayar,
     tanggal_resi: (metaPatch && metaPatch.ai_resi && metaPatch.ai_resi.tanggal) || meta.tanggal_bayar || '',
+    r2_key: (metaPatch && metaPatch.bukti_bayar_key) || meta.bukti_bayar_key || '',
+    proof_url: (metaPatch && metaPatch.bukti_bayar_url) || meta.bukti_bayar_url || '',
+    mime: (metaPatch && metaPatch.bukti_bayar_mime) || meta.bukti_bayar_mime || '',
+    size: (metaPatch && metaPatch.bukti_bayar_size) || meta.bukti_bayar_size || 0,
     status: PAYMENT_STATUS.ACTIVE,
-  }).catch(() => {});
+  }).catch((err) => { console.error('upsert_ppi_approve_perp_error', reqId, err?.message || err); });
   const auditAlasan = isAuto
     ? buildAutoApproveAuditAlasan((metaPatch && metaPatch.ai_resi) || meta.ai_resi, mataUang, hargaValidasi, (metaPatch && metaPatch.ai_alasan) || meta.ai_alasan || '')
     : ((wasFlagged && flaggedAlasan)
@@ -1365,8 +1392,12 @@ async function approveAddonOrder(env, { rowId, oleh = 'Admin', metaPatch = null 
     nomor_rujukan: (metaPatch && metaPatch.nomor_rujukan) || meta.nomor_rujukan || (meta.ai_resi && meta.ai_resi.nomor_rujukan) || '',
     nominal: (metaPatch && metaPatch.ai_resi && typeof metaPatch.ai_resi.nominal === 'number') ? metaPatch.ai_resi.nominal : jumlahDibayar,
     tanggal_resi: (metaPatch && metaPatch.ai_resi && metaPatch.ai_resi.tanggal) || meta.tanggal_bayar || '',
+    r2_key: (metaPatch && metaPatch.bukti_bayar_key) || meta.bukti_bayar_key || '',
+    proof_url: (metaPatch && metaPatch.bukti_bayar_url) || meta.bukti_bayar_url || '',
+    mime: (metaPatch && metaPatch.bukti_bayar_mime) || meta.bukti_bayar_mime || '',
+    size: (metaPatch && metaPatch.bukti_bayar_size) || meta.bukti_bayar_size || 0,
     status: PAYMENT_STATUS.ACTIVE,
-  }).catch(() => {});
+  }).catch((err) => { console.error('upsert_ppi_approve_addon_error', rowId, err?.message || err); });
   const auditAlasan = isAuto
     ? buildAutoApproveAuditAlasan((metaPatch && metaPatch.ai_resi) || meta.ai_resi, mataUang, hargaValidasi, (metaPatch && metaPatch.ai_alasan) || meta.ai_alasan || '')
     : ((wasFlagged && flaggedAlasan)
@@ -2242,7 +2273,7 @@ async function evaluasiResiOtomatis(env, { type, reqId, dataUrlGambar = '', bukt
           'Jenis/Paket: ' + (meta.paket || reqRow.paket || cleanType) + '\n' +
           'Nominal: ' + formatNominalSingkat(expectedCurrency, h.nominal) + '\n' +
           'Rujukan: ' + normalizedRujukan + '\n' +
-          'Bukti: cek screenshot di Panel Admin (bagian Belum Verifikasi Akhir). Silakan cocokkan mutasi lalu tekan Sudah Dicek Mutasi atau Matikan (Palsu).';
+          'Bukti: cek foto bukti di Panel Admin (bagian Belum Verifikasi Akhir). Silakan cocokkan mutasi lalu tekan Sudah Dicek Mutasi atau Matikan (Palsu).';
         const tgRes = await sendTelegramPaymentNotification(env, tgText, tgVerifyButtons);
         return { ok: true, keputusan: 'lulus_otomatis', wajib_manual: false, verifikasi_akhir_status: 'belum', alasan: aiAlasan, telegramSent: Boolean(tgRes && tgRes.sent) };
       }

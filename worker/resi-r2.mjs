@@ -47,7 +47,7 @@ function parseResiDataUrl(dataUrl) {
   const s = String(dataUrl || '').trim();
   const m = s.match(/^data:(image\/(?:png|jpeg|jpg|webp));base64,([A-Za-z0-9+/=]+)$/i);
   if (!m) {
-    return { ok: false, error: 'Format bukti transfer harus berupa gambar screenshot (JPG/PNG/WEBP).' };
+    return { ok: false, error: 'Format bukti transfer harus berupa foto bukti (JPG/PNG/WEBP).' };
   }
   const mime = normalizeMime(m[1]);
   if (!mime) {
@@ -207,12 +207,50 @@ function buildDeletedPhotoPayload(parsed) {
   };
 }
 
+async function findLatestResiObjectInR2(env, kodeWarung, nomorPesanan) {
+  if (!env || !env.RESI_BUCKET || typeof env.RESI_BUCKET.list !== 'function') return null;
+  const cleanKode = String(kodeWarung || '').trim().toUpperCase();
+  const cleanNomor = String(nomorPesanan || '').trim();
+  if (!cleanKode || !cleanNomor) return null;
+  const segKode = sanitizeKeySegment(cleanKode, '');
+  const segOrder = sanitizeKeySegment(cleanNomor, '');
+  if (!segKode || !segOrder) return null;
+  const prefix = RESI_R2_PREFIX + segKode + '/' + segOrder + '/';
+  try {
+    const listed = await env.RESI_BUCKET.list({ prefix, limit: 50 });
+    const objs = (listed && Array.isArray(listed.objects)) ? listed.objects : [];
+    const valid = objs.filter((o) => o && isSafeResiR2Key(o.key));
+    if (!valid.length) return null;
+    valid.sort((a, b) => {
+      const ta = a.uploaded ? new Date(a.uploaded).getTime() : 0;
+      const tb = b.uploaded ? new Date(b.uploaded).getTime() : 0;
+      if (tb !== ta) return tb - ta;
+      return String(b.key || '').localeCompare(String(a.key || ''));
+    });
+    const pick = valid[0];
+    const mime = normalizeMime(pick.httpMetadata && pick.httpMetadata.contentType)
+      || (String(pick.key).toLowerCase().endsWith('.png') ? 'image/png'
+        : (String(pick.key).toLowerCase().endsWith('.webp') ? 'image/webp' : 'image/jpeg'));
+    return {
+      key: pick.key,
+      url: buildProofPhotoApiUrl(pick.key),
+      size: Number(pick.size) || 0,
+      mime,
+      uploaded: pick.uploaded || '',
+    };
+  } catch (err) {
+    console.error('r2_list_resi_error', prefix, sanitizeErrorMessage(err?.message || 'gagal', getRedactSecretsFromEnv(env)));
+    return null;
+  }
+}
+
 async function handleAdminGetProofPhoto(request, env, url) {
   const rawKey = String(url.searchParams.get('key') || '').trim();
   let resolvedKey = '';
   let legacyDataUrl = '';
   let metaObj = null;
 
+  // (1) ?key= valid
   if (rawKey) {
     if (!isSafeResiR2Key(rawKey)) {
       return new Response(JSON.stringify({ ok: false, error: 'Key foto resi tidak valid.' }), {
@@ -231,32 +269,28 @@ async function handleAdminGetProofPhoto(request, env, url) {
         headers: { 'Content-Type': 'application/json; charset=utf-8' },
       });
     }
+
+    // (2) settings.value (pay_meta_<type>_<id>)
     const metaKey = 'pay_meta_' + type + '_' + pesananId;
-    const row = await d1First(env, 'settings', 'SELECT value FROM settings WHERE "key" = ? LIMIT 1', [metaKey]);
-    if (!row || !row.value) {
-      return new Response(JSON.stringify({ ok: false, error: 'Metadata pesanan tidak ditemukan.' }), {
-        status: 404,
-        headers: { 'Content-Type': 'application/json; charset=utf-8' },
-      });
+    const row = await d1First(env, 'settings', 'SELECT value FROM settings WHERE "key" = ? LIMIT 1', [metaKey]).catch(() => null);
+    if (row && row.value) {
+      let parsed = null;
+      try { parsed = JSON.parse(String(row.value)); } catch (_) {}
+      if (parsed && typeof parsed === 'object') {
+        metaObj = parsed;
+      }
     }
-    let parsed = null;
-    try { parsed = JSON.parse(String(row.value)); } catch (_) {}
-    if (!parsed || typeof parsed !== 'object') {
-      return new Response(JSON.stringify({ ok: false, error: 'Metadata pesanan tidak valid.' }), {
-        status: 404,
-        headers: { 'Content-Type': 'application/json; charset=utf-8' },
-      });
-    }
-    metaObj = parsed;
-    if (parsed.foto_status === 'hapus') {
-      return new Response(JSON.stringify(buildDeletedPhotoPayload(parsed)), {
+
+    if (metaObj && metaObj.foto_status === 'hapus') {
+      return new Response(JSON.stringify(buildDeletedPhotoPayload(metaObj)), {
         status: 410,
         headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'private, no-store' },
       });
     }
+
     if (riwayatIdxRaw !== null && riwayatIdxRaw !== '') {
       const idx = parseInt(riwayatIdxRaw, 10);
-      const riw = Array.isArray(parsed.bukti_riwayat) ? parsed.bukti_riwayat : [];
+      const riw = (metaObj && Array.isArray(metaObj.bukti_riwayat)) ? metaObj.bukti_riwayat : [];
       const item = (Number.isInteger(idx) && idx >= 0 && idx < riw.length) ? riw[idx] : null;
       if (!item) {
         return new Response(JSON.stringify({ ok: false, error: 'Riwayat foto tidak ditemukan.' }), {
@@ -269,9 +303,66 @@ async function handleAdminGetProofPhoto(request, env, url) {
         legacyDataUrl = item.bukti_bayar;
       }
     } else {
-      resolvedKey = extractKeyFromProofUrl(parsed.bukti_bayar_key || parsed.bukti_bayar_url || '');
-      if (!resolvedKey && typeof parsed.bukti_bayar === 'string' && parsed.bukti_bayar.startsWith('data:image/')) {
-        legacyDataUrl = parsed.bukti_bayar;
+      if (metaObj) {
+        resolvedKey = extractKeyFromProofUrl(metaObj.bukti_bayar_key || metaObj.bukti_bayar_url || '');
+      }
+
+      // (3) payment_proof_index.r2_key / proof_url berdasarkan jenis & pesanan_id
+      let indexRow = null;
+      if (!resolvedKey) {
+        indexRow = await d1First(
+          env,
+          'payment_proof_index',
+          'SELECT kode_warung, nomor_pesanan, r2_key, proof_url FROM payment_proof_index WHERE jenis = ? AND pesanan_id = ? LIMIT 1',
+          [type, pesananId]
+        ).catch(() => null);
+        if (indexRow) {
+          resolvedKey = extractKeyFromProofUrl(indexRow.r2_key || indexRow.proof_url || '');
+        }
+      }
+
+      // (4) Fallback RESI_BUCKET.list dengan prefix resi/<kode_warung>/<nomor_pesanan>/
+      if (!resolvedKey) {
+        let lookupKode = String(
+          (metaObj && metaObj.kode_warung)
+          || (indexRow && indexRow.kode_warung)
+          || url.searchParams.get('kode_warung')
+          || ''
+        ).trim().toUpperCase();
+        let lookupNomor = String(
+          (metaObj && metaObj.nomor_pesanan)
+          || (indexRow && indexRow.nomor_pesanan)
+          || url.searchParams.get('nomor_pesanan')
+          || ''
+        ).trim();
+        if (!lookupKode || !lookupNomor) {
+          if (!indexRow) {
+            indexRow = await d1First(
+              env,
+              'payment_proof_index',
+              'SELECT kode_warung, nomor_pesanan FROM payment_proof_index WHERE jenis = ? AND pesanan_id = ? LIMIT 1',
+              [type, pesananId]
+            ).catch(() => null);
+            if (indexRow) {
+              if (!lookupKode) lookupKode = String(indexRow.kode_warung || '').trim().toUpperCase();
+              if (!lookupNomor) lookupNomor = String(indexRow.nomor_pesanan || '').trim();
+            }
+          }
+          if (!lookupKode) {
+            const table = type === 'addon' ? 'addon_requests' : 'perpanjang_requests';
+            const reqRow = await d1First(env, table, 'SELECT kode_warung FROM ' + table + ' WHERE id = ? LIMIT 1', [pesananId]).catch(() => null);
+            if (reqRow && reqRow.kode_warung) lookupKode = String(reqRow.kode_warung).trim().toUpperCase();
+          }
+        }
+        if (lookupKode && lookupNomor) {
+          const foundR2 = await findLatestResiObjectInR2(env, lookupKode, lookupNomor);
+          if (foundR2 && foundR2.key) resolvedKey = foundR2.key;
+        }
+      }
+
+      // (5) Legacy base64 bila masih ada di settings.value
+      if (!resolvedKey && metaObj && typeof metaObj.bukti_bayar === 'string' && metaObj.bukti_bayar.startsWith('data:image/')) {
+        legacyDataUrl = metaObj.bukti_bayar;
       }
     }
   }
@@ -297,8 +388,11 @@ async function handleAdminGetProofPhoto(request, env, url) {
         headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'private, no-store' },
       });
     }
-    const mime = normalizeMime(obj.httpMetadata && obj.httpMetadata.contentType) || 'image/jpeg';
-    return buildBinaryImageResponse(obj.body, mime);
+    const mime = normalizeMime(obj.httpMetadata && obj.httpMetadata.contentType)
+      || (resolvedKey.toLowerCase().endsWith('.png') ? 'image/png'
+        : (resolvedKey.toLowerCase().endsWith('.webp') ? 'image/webp' : 'image/jpeg'));
+    const body = obj.body !== undefined ? obj.body : new Uint8Array(await obj.arrayBuffer());
+    return buildBinaryImageResponse(body, mime);
   }
 
   if (legacyDataUrl) {
@@ -312,7 +406,7 @@ async function handleAdminGetProofPhoto(request, env, url) {
     return buildBinaryImageResponse(parsedImg.bytes, parsedImg.mime);
   }
 
-  return new Response(JSON.stringify({ ok: false, error: 'Bukti foto belum tersedia.' }), {
+  return new Response(JSON.stringify({ ok: false, error: 'Foto bukti belum tersedia.' }), {
     status: 404,
     headers: { 'Content-Type': 'application/json; charset=utf-8' },
   });
@@ -489,6 +583,7 @@ export {
   extractKeyFromProofUrl,
   uploadResiDataUrlToR2,
   readResiDataUrlFromR2,
+  findLatestResiObjectInR2,
   handleAdminGetProofPhoto,
   backfillPaymentProofsToR2,
 };
