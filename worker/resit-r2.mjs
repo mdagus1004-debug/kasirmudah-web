@@ -5,10 +5,7 @@ import { getRedactSecretsFromEnv, sanitizeErrorMessage } from './helpers.mjs';
 const RESIT_R2_PREFIX = 'resit/';
 const MAX_RESIT_KEY_LEN = 240;
 const ALLOWED_RESIT_MIME = new Set(['image/jpeg', 'image/png', 'image/webp']);
-const RESIT_ARCHIVE_DAYS = 90;
-const RESIT_DELETE_DAYS = 180;
-const DAY_MS = 24 * 60 * 60 * 1000;
-const FOTO_ARSIP_MSG = 'Foto sudah diarsipkan, sila tunggu sebentar, sedang diambil dari arsip.';
+const RESIT_DELETE_DAYS = 90;
 
 function mimeToExt(mime) {
   if (mime === 'image/png') return 'png';
@@ -192,7 +189,7 @@ function buildDeletedPhotoPayload(parsed) {
   const rujukan = String(m.nomor_rujukan || (m.ai_resit && m.ai_resit.nomor_rujukan) || '-');
   const hash = String(m.bukti_bayar_hash || m.bukti_hash || '-');
   const aktifSejak = String(m.verifikasi_akhir_pada || m.diproses_pada || m.tanggal_bayar || '-');
-  const message = 'Foto full sudah dihapus selepas 90 hari arsip, data pembayaran masih ada: nominal ' + nominalStr + ', tarikh ' + tarikh + ', no rujukan ' + rujukan + ', hash ' + hash + '. Add-on sudah aktif dari tarikh ' + aktifSejak + '.';
+  const message = 'Foto full sudah dihapus otomatis selepas 90 hari, data pembayaran masih ada: nominal ' + nominalStr + ', tarikh ' + tarikh + ', no rujukan ' + rujukan + ', hash ' + hash + '. Add-on sudah aktif dari tarikh ' + aktifSejak + '.';
   return {
     ok: false,
     foto_status: 'hapus',
@@ -206,23 +203,8 @@ function buildDeletedPhotoPayload(parsed) {
       hash,
       aktif_sejak: aktifSejak,
       status: String(m.status || ''),
-      foto_arsip_at: String(m.foto_arsip_at || ''),
-      foto_hapus_at: String(m.foto_hapus_at || ''),
     },
   };
-}
-
-function buildBinaryImageResponseWithMeta(body, mime, extraHeaders = {}) {
-  const safeMime = normalizeMime(mime) || 'image/jpeg';
-  return new Response(body, {
-    status: 200,
-    headers: {
-      'Content-Type': safeMime,
-      'X-Content-Type-Options': 'nosniff',
-      'Cache-Control': 'private, no-store',
-      ...extraHeaders,
-    },
-  });
 }
 
 async function handleAdminGetProofPhoto(request, env, url) {
@@ -303,30 +285,19 @@ async function handleAdminGetProofPhoto(request, env, url) {
     }
     const obj = await env.RESIT_BUCKET.get(resolvedKey);
     if (!obj) {
-      if (metaObj && metaObj.foto_status === 'arsip') {
-        return new Response(JSON.stringify({ ok: false, foto_status: 'arsip', message: FOTO_ARSIP_MSG, error: FOTO_ARSIP_MSG }), {
-          status: 202,
-          headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'private, no-store' },
-        });
-      }
-      if (metaObj && metaObj.foto_status === 'hapus') {
+      if (metaObj) {
         return new Response(JSON.stringify(buildDeletedPhotoPayload(metaObj)), {
           status: 410,
           headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'private, no-store' },
         });
       }
-      return new Response(JSON.stringify({ ok: false, error: 'File foto resit tidak ditemukan di R2.' }), {
-        status: 404,
-        headers: { 'Content-Type': 'application/json; charset=utf-8' },
+      const genericMsg = 'Foto full sudah dihapus otomatis selepas 90 hari atau tidak ditemukan di R2; data pembayaran di D1 tetap ada.';
+      return new Response(JSON.stringify({ ok: false, foto_status: 'hapus', error: genericMsg, message: genericMsg }), {
+        status: 410,
+        headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'private, no-store' },
       });
     }
     const mime = normalizeMime(obj.httpMetadata && obj.httpMetadata.contentType) || 'image/jpeg';
-    if (metaObj && metaObj.foto_status === 'arsip') {
-      return buildBinaryImageResponseWithMeta(obj.body, mime, {
-        'X-Resit-Foto-Status': 'arsip',
-        'X-Resit-Foto-Arsip-At': String(metaObj.foto_arsip_at || ''),
-      });
-    }
     return buildBinaryImageResponse(obj.body, mime);
   }
 
@@ -508,255 +479,9 @@ async function backfillPaymentProofsToR2(env, { dryRun = false, limit = 500, off
   };
 }
 
-function isEligibleForResitLifecycle(meta, reqStatus) {
-  const m = (meta && typeof meta === 'object') ? meta : {};
-  const st = String(reqStatus || m.status || '').trim();
-  const stLow = st.toLowerCase();
-
-  // Tolak tegas bila masih antre AI, diproses, wajib manual, atau menunggu keputusan/bayaran.
-  if (m.ai_antri_status === 'menunggu_giliran' || m.ai_antri_status === 'diproses') return { ok: false, alasan: 'masih_dalam_antrean_ai' };
-  if (stLow.includes('menunggu')) return { ok: false, alasan: 'status_menunggu' };
-  if (st !== 'Aktif' && st !== 'Ditolak' && st !== 'Dibatalkan') return { ok: false, alasan: 'status_belum_final' };
-  if (st === 'Aktif' && m.ai_status === 'lulus_otomatis' && m.verifikasi_akhir_status !== 'sudah') {
-    return { ok: false, alasan: 'belum_verifikasi_akhir' };
-  }
-  return { ok: true, statusFinal: st };
-}
-
-function getResitDecisionDateIso(meta, reqRow) {
-  const m = (meta && typeof meta === 'object') ? meta : {};
-  const candidates = [
-    m.verifikasi_akhir_pada,
-    m.diproses_pada,
-    m.dibatalkan_pada,
-    m.updated_at,
-    reqRow && reqRow.updated_at,
-  ];
-  for (const c of candidates) {
-    const s = String(c || '').trim();
-    if (s && Number.isFinite(Date.parse(s))) return s;
-  }
-  return '';
-}
-
-async function writeLifecycleLog(env, {
-  kodeWarung,
-  aksi,
-  pesananId,
-  nomorPesanan,
-  tarikhUpload,
-  tarikhKeputusan,
-  tarikhArsip,
-  tarikhHapus,
-  alasan,
-  waktu,
-}) {
-  const rid = crypto.randomUUID ? crypto.randomUUID() : ('log_' + Date.now() + '_' + randomShortId());
-  const detailObj = {
-    pesanan_id: String(pesananId || ''),
-    nomor_pesanan: String(nomorPesanan || ''),
-    kode_warung: String(kodeWarung || '').toUpperCase(),
-    tarikh_upload: String(tarikhUpload || ''),
-    tarikh_keputusan: String(tarikhKeputusan || ''),
-    ...(tarikhArsip ? { tarikh_arsip: String(tarikhArsip) } : {}),
-    ...(tarikhHapus ? { tarikh_hapus: String(tarikhHapus) } : {}),
-    alasan: String(alasan || ''),
-    waktu,
-  };
-  await d1Run(
-    env,
-    'INSERT INTO logs (id, kedai, aksi, detail, oleh, dari, ke, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    [
-      rid,
-      String(kodeWarung || 'UNKNOWN').trim().toUpperCase(),
-      aksi,
-      JSON.stringify(detailObj),
-      'RESIT_LIFECYCLE',
-      aksi === 'BAYAR_FOTO_ARSIP' ? 'aktif' : 'arsip',
-      aksi === 'BAYAR_FOTO_ARSIP' ? 'arsip' : 'hapus',
-      waktu,
-      waktu,
-    ]
-  );
-}
-
-async function runResitPhotoLifecycle(env, {
-  dryRun = true,
-  allowDelete = false,
-  archiveDays = RESIT_ARCHIVE_DAYS,
-  deleteDays = RESIT_DELETE_DAYS,
-  limit = 200,
-  offset = 0,
-  nowMs = Date.now(),
-} = {}) {
-  if (!env || !env.DB) return { ok: false, error: 'DB tidak tersedia' };
-  const safeArchiveDays = Math.max(RESIT_ARCHIVE_DAYS, Number(archiveDays) || RESIT_ARCHIVE_DAYS);
-  const safeDeleteDays = Math.max(RESIT_ARCHIVE_DAYS + 1, Number(deleteDays) || RESIT_DELETE_DAYS);
-  const safeLimit = Math.max(1, Math.min(1000, Number(limit) || 200));
-  const safeOffset = Math.max(0, Number(offset) || 0);
-  const nowIso = new Date(nowMs).toISOString();
-
-  const rows = await d1All(
-    env,
-    'settings',
-    'SELECT id, "key", json_remove(value, \'$.bukti_bayar\', \'$.bukti_riwayat\') AS value FROM settings WHERE "key" LIKE ? OR "key" LIKE ? ORDER BY created_at ASC LIMIT ? OFFSET ?',
-    ['pay_meta_perpanjang_%', 'pay_meta_addon_%', safeLimit, safeOffset]
-  );
-
-  let scanned = 0;
-  let skippedInProcess = 0;
-  let skippedNoDecisionDate = 0;
-  let skippedActiveYoung = 0;
-  let skippedAlreadyDeleted = 0;
-  let toArchive = 0;
-  let archived = 0;
-  let toDelete = 0;
-  let deleted = 0;
-  let r2ObjectsDeleted = 0;
-  const actions = [];
-
-  for (const row of (rows || [])) {
-    scanned++;
-    const k = String(row.key || '');
-    const isAddon = k.startsWith('pay_meta_addon_');
-    const isPerp = k.startsWith('pay_meta_perpanjang_');
-    if (!isAddon && !isPerp) continue;
-    const type = isAddon ? 'addon' : 'perpanjang';
-    const pesananId = isAddon ? k.slice('pay_meta_addon_'.length) : k.slice('pay_meta_perpanjang_'.length);
-    const table = isAddon ? 'addon_requests' : 'perpanjang_requests';
-
-    let meta = null;
-    try { meta = JSON.parse(String(row.value || '{}')); } catch (_) {}
-    if (!meta || typeof meta !== 'object') continue;
-    if (meta.foto_status === 'hapus') { skippedAlreadyDeleted++; continue; }
-
-    const reqRow = await d1First(env, table, 'SELECT id, kode_warung, status, updated_at FROM ' + table + ' WHERE id = ? LIMIT 1', [pesananId]);
-    const reqStatus = reqRow ? String(reqRow.status || '') : String(meta.status || '');
-    const elig = isEligibleForResitLifecycle(meta, reqStatus);
-    if (!elig.ok) {
-      skippedInProcess++;
-      continue;
-    }
-
-    const decisionIso = getResitDecisionDateIso(meta, reqRow);
-    if (!decisionIso) {
-      skippedNoDecisionDate++;
-      continue;
-    }
-    const ageDays = (nowMs - Date.parse(decisionIso)) / DAY_MS;
-    if (ageDays < safeArchiveDays) {
-      skippedActiveYoung++;
-      continue;
-    }
-
-    const kodeWarung = String((reqRow && reqRow.kode_warung) || meta.kode_warung || 'UNKNOWN').trim().toUpperCase();
-    const nomorPesanan = String(meta.nomor_pesanan || pesananId);
-    const tarikhUpload = String(meta.dikirim_bukti_pada || meta.tanggal_bayar || '');
-
-    if (ageDays >= safeDeleteDays) {
-      toDelete++;
-      const alasan = 'Foto full melewati ' + safeDeleteDays + ' hari sejak keputusan (' + Math.floor(ageDays) + ' hari), dihapus dari R2; data pembayaran D1 tetap utuh.';
-      actions.push({ key: k, pesanan_id: pesananId, action: 'hapus', age_days: Math.floor(ageDays), applied: false });
-      if (dryRun || !allowDelete) continue;
-
-      // Baca bukti_riwayat hanya untuk pesanan yang benar-benar akan dihapus R2 key-nya.
-      const fullRow = await d1First(env, 'settings', 'SELECT value FROM settings WHERE id = ? LIMIT 1', [row.id]);
-      let fullMeta = null;
-      try { fullMeta = fullRow && fullRow.value ? JSON.parse(String(fullRow.value)) : null; } catch (_) {}
-      if (!fullMeta || typeof fullMeta !== 'object') continue;
-
-      const keysToDelete = [];
-      const mainKey = extractKeyFromProofUrl(fullMeta.bukti_bayar_key || fullMeta.bukti_bayar_url || '');
-      if (mainKey) keysToDelete.push(mainKey);
-      if (Array.isArray(fullMeta.bukti_riwayat)) {
-        for (const h of fullMeta.bukti_riwayat) {
-          const hk = extractKeyFromProofUrl(h && (h.key || h.url || ''));
-          if (hk && !keysToDelete.includes(hk)) keysToDelete.push(hk);
-        }
-      }
-      if (keysToDelete.length && env.RESIT_BUCKET && typeof env.RESIT_BUCKET.delete === 'function') {
-        for (const dk of keysToDelete) {
-          await env.RESIT_BUCKET.delete(dk).catch(() => {});
-          r2ObjectsDeleted++;
-        }
-      }
-      const arsipAt = String(fullMeta.foto_arsip_at || nowIso);
-      await d1Run(
-        env,
-        'UPDATE settings SET value = json_set(value, \'$.foto_status\', \'hapus\', \'$.foto_arsip_at\', ?, \'$.foto_hapus_at\', ?), updated_at = ? WHERE id = ?',
-        [arsipAt, nowIso, nowIso, row.id]
-      );
-      await writeLifecycleLog(env, {
-        kodeWarung,
-        aksi: 'BAYAR_FOTO_HAPUS',
-        pesananId,
-        nomorPesanan,
-        tarikhUpload,
-        tarikhKeputusan: decisionIso,
-        tarikhArsip: arsipAt,
-        tarikhHapus: nowIso,
-        alasan,
-        waktu: nowIso,
-      }).catch(() => {});
-      deleted++;
-      actions[actions.length - 1].applied = true;
-      continue;
-    }
-
-    if (meta.foto_status !== 'arsip') {
-      toArchive++;
-      const alasan = 'Foto melewati ' + safeArchiveDays + ' hari sejak keputusan (' + Math.floor(ageDays) + ' hari), ditandai arsip (masih bisa dibuka admin).';
-      actions.push({ key: k, pesanan_id: pesananId, action: 'arsip', age_days: Math.floor(ageDays), applied: false });
-      if (dryRun) continue;
-
-      await d1Run(
-        env,
-        'UPDATE settings SET value = json_set(value, \'$.foto_status\', \'arsip\', \'$.foto_arsip_at\', ?), updated_at = ? WHERE id = ?',
-        [nowIso, nowIso, row.id]
-      );
-      await writeLifecycleLog(env, {
-        kodeWarung,
-        aksi: 'BAYAR_FOTO_ARSIP',
-        pesananId,
-        nomorPesanan,
-        tarikhUpload,
-        tarikhKeputusan: decisionIso,
-        tarikhArsip: nowIso,
-        tarikhHapus: '',
-        alasan,
-        waktu: nowIso,
-      }).catch(() => {});
-      archived++;
-      actions[actions.length - 1].applied = true;
-    }
-  }
-
-  return {
-    ok: true,
-    dryRun: Boolean(dryRun),
-    allowDelete: Boolean(allowDelete),
-    archiveDays: safeArchiveDays,
-    deleteDays: safeDeleteDays,
-    scanned,
-    skippedInProcess,
-    skippedNoDecisionDate,
-    skippedActiveYoung,
-    skippedAlreadyDeleted,
-    toArchive,
-    archived,
-    toDelete,
-    deleted,
-    r2ObjectsDeleted,
-    hasMore: (rows || []).length === safeLimit,
-    actions,
-  };
-}
-
 export {
   RESIT_R2_PREFIX,
-  RESIT_ARCHIVE_DAYS,
   RESIT_DELETE_DAYS,
-  FOTO_ARSIP_MSG,
   isSafeResitR2Key,
   parseResitDataUrl,
   buildResitR2Key,
@@ -766,7 +491,4 @@ export {
   readResitDataUrlFromR2,
   handleAdminGetProofPhoto,
   backfillPaymentProofsToR2,
-  isEligibleForResitLifecycle,
-  getResitDecisionDateIso,
-  runResitPhotoLifecycle,
 };

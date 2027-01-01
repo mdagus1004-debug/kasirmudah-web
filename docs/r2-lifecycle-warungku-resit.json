@@ -1,38 +1,18 @@
 {
-  "_catatan": "DRAFT Lifecycle Rule KHUSUS bucket R2 warungku-resit. JANGAN dipasang ke bucket warungku-backups. JANGAN aktifkan hapus otomatis sekarang — aktifkan manual di Cloudflare Dashboard hanya setelah siap production.",
-  "_peringatan_tahap_2": "Lifecycle Rule bawaan R2 menghapus berdasarkan umur upload secara buta tanpa memeriksa status pesanan di D1. Untuk memastikan foto yang masih dalam proses (menunggu_giliran, diproses, wajib_manual, belum verifikasi akhir, perlu keputusan) TIDAK pernah terhapus dan hitungan 90/180 hari dihitung dari tarikh KEPUTUSAN, Tahap 1 (90 hari -> InfrequentAccess) aman dipasang di R2 Dashboard, sedangkan Tahap 2 (180 hari -> hapus foto full + tulis log BAYAR_FOTO_HAPUS) sebaiknya dijalankan lewat endpoint aman POST /api/admin/payment/resit-lifecycle setelah Anda siap mengaktifkannya.",
   "bucket": "warungku-resit",
   "rules": [
     {
-      "id": "resit-tahap-1-arsip-90-hari",
-      "enabled": false,
-      "conditions": {
-        "prefix": "resit/"
-      },
-      "storageClassTransitions": [
-        {
-          "condition": {
-            "maxAge": 7776000,
-            "type": "Age"
-          },
-          "storageClass": "InfrequentAccess"
-        }
-      ],
-      "_deskripsi": "Hari ke-90 (90 * 86400 = 7776000 detik): pindah foto dari R2 Standard ke R2 Infrequent Access (arsip murah). Foto masih ada dan masih bisa dibuka admin bila bos komplain."
-    },
-    {
-      "id": "resit-tahap-2-hapus-180-hari-opsional-manual",
-      "enabled": false,
+      "id": "resit-hapus-90-hari",
+      "enabled": true,
       "conditions": {
         "prefix": "resit/"
       },
       "deleteObjectsTransition": {
         "condition": {
-          "maxAge": 15552000,
+          "maxAge": 7776000,
           "type": "Age"
         }
-      },
-      "_deskripsi": "Hari ke-180 (180 * 86400 = 15552000 detik): NONAKTIFKAN rule bawaan ini bila ingin perlindungan status pesanan (wajib_manual / belum verifikasi akhir / menunggu_giliran). Gunakan POST /api/admin/payment/resit-lifecycle (dryRun: true dulu) supaya hanya foto pesanan yang sudah punya keputusan dan lewat 180 hari yang dihapus, serta tercatat di log BAYAR_FOTO_HAPUS tanpa menghapus data D1."
+      }
     }
   ]
 }

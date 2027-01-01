@@ -1934,14 +1934,10 @@ function buildProofPhotoEndpoint(x, riwayatIdx){
     if(idR) return '/api/admin/payment/proof-photo?type=' + encodeURIComponent(x.type || 'perpanjang') + '&pesanan_id=' + encodeURIComponent(idR) + '&riwayat=' + encodeURIComponent(String(riwayatIdx));
     return '';
   }
-  if(x.foto_status === 'arsip' || x.foto_status === 'hapus'){
-    var idSt = ambilId(x);
-    if(idSt) return '/api/admin/payment/proof-photo?type=' + encodeURIComponent(x.type || 'perpanjang') + '&pesanan_id=' + encodeURIComponent(idSt);
-  }
-  if(x.bukti_bayar_url) return String(x.bukti_bayar_url);
-  if(x.bukti_bayar_key) return '/api/admin/payment/proof-photo?key=' + encodeURIComponent(String(x.bukti_bayar_key));
   var id = ambilId(x);
   if(id) return '/api/admin/payment/proof-photo?type=' + encodeURIComponent(x.type || 'perpanjang') + '&pesanan_id=' + encodeURIComponent(id);
+  if(x.bukti_bayar_url) return String(x.bukti_bayar_url);
+  if(x.bukti_bayar_key) return '/api/admin/payment/proof-photo?key=' + encodeURIComponent(String(x.bukti_bayar_key));
   return '';
 }
 function unlockApproveBtnById(btnId){
@@ -1959,11 +1955,16 @@ async function fetchProofBlobUrl(endpoint){
   var res = await fetch(endpoint, { method: 'GET', headers: headers, credentials: 'same-origin' });
   if(!res.ok){
     var msg = 'Gagal memuat foto bukti (' + res.status + ').';
+    var deletedPayload = false;
     try{
       var j = await res.json();
-      if(j && j.error) msg = j.error;
+      if(j && (j.message || j.error)) msg = j.message || j.error;
+      if(res.status === 410 || (j && j.foto_status === 'hapus')) deletedPayload = true;
     }catch(_){}
-    throw new Error(msg);
+    var err = new Error(msg);
+    err.status = res.status;
+    err.fotoDeleted = deletedPayload;
+    throw err;
   }
   var ct = String(res.headers.get('Content-Type') || '').toLowerCase();
   if(!ct.startsWith('image/')) throw new Error('Respons foto bukti tidak valid.');
@@ -1985,7 +1986,24 @@ async function hydrateProofThumbs(container){
       img.src = objUrl;
       img.setAttribute('data-zoom-src', objUrl);
       unlockApproveBtnById(unlockId);
-    }).catch(function(){
+    }).catch(function(err){
+      if(err && err.fotoDeleted){
+        var box = document.createElement('div');
+        box.className = 'meta';
+        box.style.lineHeight = '1.45';
+        box.innerHTML = '<b>Foto sudah dihapus otomatis (90 hari)</b><br>' + esc(err.message || '');
+        if(img.parentNode) img.parentNode.replaceChild(box, img);
+        var approveBtn = unlockId ? document.getElementById(unlockId) : null;
+        if(approveBtn){
+          approveBtn.disabled = true;
+          var actions = approveBtn.parentNode;
+          if(actions){
+            var tolakBtn = actions.querySelector('button.danger');
+            if(tolakBtn) tolakBtn.disabled = true;
+          }
+        }
+        return;
+      }
       img.alt = 'Foto gagal dimuat';
       img.style.opacity = '0.45';
     });
@@ -2992,20 +3010,17 @@ function renderBuktiSection(x, unlockApproveId){
     var rujTxt = x.nomor_rujukan || (x.ai_resit && x.ai_resit.nomor_rujukan) || '-';
     var hTxt = x.bukti_bayar_hash || x.bukti_hash || '-';
     var aktifTxt = x.verifikasi_akhir_pada || x.diproses_pada || x.tanggal_bayar || '-';
-    return '<div class="meta" style="color:var(--muted);line-height:1.45"><b>Foto sudah dihapus (arsip 90+ hari selesai)</b><br>' +
-      'Foto full sudah dihapus selepas 90 hari arsip, data pembayaran masih ada: nominal <b>' + esc(nomTxt) + '</b>, tarikh <b>' + esc(tglTxt) + '</b>, no rujukan <b class="mono">' + esc(rujTxt) + '</b>, hash <span class="mono">' + esc(hTxt) + '</span>. Add-on sudah aktif dari tarikh <b>' + esc(aktifTxt) + '</b>.' +
+    return '<div class="meta" style="color:var(--muted);line-height:1.45"><b>Foto sudah dihapus otomatis (90 hari)</b><br>' +
+      'Foto full sudah dihapus otomatis selepas 90 hari, data pembayaran masih ada: nominal <b>' + esc(nomTxt) + '</b>, tarikh <b>' + esc(tglTxt) + '</b>, no rujukan <b class="mono">' + esc(rujTxt) + '</b>, hash <span class="mono">' + esc(hTxt) + '</span>. Add-on sudah aktif dari tarikh <b>' + esc(aktifTxt) + '</b>.' +
     '</div>';
   }
   if(hasOrderProofAdmin(x)){
     var ep = buildProofPhotoEndpoint(x);
-    var arsipBadge = (x && x.foto_status === 'arsip')
-      ? ' <span class="badge neutral">Arsip 90+ hari</span>'
-      : '';
     if(ep){
-      return '<div><span class="meta">Bukti Transfer' + arsipBadge + '</span><img class="proof-thumb" alt="Memuat bukti transfer..." data-proof-endpoint="' + esc(ep) + '" data-zoom-proof="' + esc(ep) + '"' + (unlockApproveId ? ' data-unlock-approve="' + esc(unlockApproveId) + '"' : '') + '></div>';
+      return '<div><span class="meta">Bukti Transfer</span><img class="proof-thumb" alt="Memuat bukti transfer..." data-proof-endpoint="' + esc(ep) + '" data-zoom-proof="' + esc(ep) + '"' + (unlockApproveId ? ' data-unlock-approve="' + esc(unlockApproveId) + '"' : '') + '></div>';
     }
     if(x.bukti_bayar){
-      return '<div><span class="meta">Bukti Transfer' + arsipBadge + '</span><img class="proof-thumb" src="' + esc(x.bukti_bayar) + '" alt="Bukti transfer" data-zoom-src="' + esc(x.bukti_bayar) + '"></div>';
+      return '<div><span class="meta">Bukti Transfer</span><img class="proof-thumb" src="' + esc(x.bukti_bayar) + '" alt="Bukti transfer" data-zoom-src="' + esc(x.bukti_bayar) + '"></div>';
     }
   }
   return '<div class="meta" style="color:var(--danger);font-weight:600">Belum ada screenshot bukti transfer</div>';
@@ -3615,8 +3630,6 @@ function formatAksiLabel(aksi){
     BAYAR_WAJIB_MANUAL: 'AI Tahan (Wajib Verifikasi Manual)',
     BAYAR_AI_ANTRI: 'AI Masuk Antrean (Menunggu Giliran)',
     BAYAR_AI_GAGAL: 'AI Gagal / Timeout Baca Resit',
-    BAYAR_FOTO_ARSIP: 'Foto Resit Diarsipkan (90+ hari)',
-    BAYAR_FOTO_HAPUS: 'Foto Resit Dihapus dari R2 (180+ hari)',
     BAYAR_GAGAL_VALIDASI: 'Upload Bukti Gagal Validasi',
     BAYAR_VERIFIKASI_AKHIR: 'Verifikasi Akhir Admin (Mutasi Cocok)',
     BAYAR_BALIK_OTOMATIS: 'Aktivasi Otomatis Dimatikan & Dibalikkan',
