@@ -2264,7 +2264,19 @@
       bos_tv_old_notice:'Tautan TV lama sudah tidak berlaku, silakan salin tautan baru ini.',
       bos_tv_copy_btn:'Salin Tautan TV',
       bos_tv_open_btn:'Buka TV',
-      bos_tv_copied_msg:'Tautan TV baru berhasil disalin.'
+      bos_tv_copied_msg:'Tautan TV baru berhasil disalin.',
+      bos_cara_pasang_btn:'Cara Pasang',
+      bos_tv_step_1:'Langkah 1: Tekan Salin Tautan TV',
+      bos_tv_step_2:'Langkah 2: Tempel tautan di browser TV',
+      bos_tv_step_3:'Langkah 3: Tekan layar penuh, selesai',
+      bos_tv_step_warn:'Tautan ini untuk selamanya, jangan bagikan ke orang luar karena berisi token rahasia.',
+      bos_cd_title:'Layar Pelanggan di Kasir',
+      bos_cd_status_aktif:'Status: Aktif',
+      bos_cd_status_belum:'Status: Belum aktif',
+      bos_cd_addon_btn:'Buka Halaman Tambah Fitur',
+      bos_cd_step_1:'Langkah 1: Buka Layar Pelanggan di tablet atau monitor kasir',
+      bos_cd_step_2:'Langkah 2: Masukkan kode 6 angka dari kasir atau pindai QR',
+      bos_cd_step_warn:'Kode hanya berlaku 1 hari, besok pasang lagi.'
   };
   if(typeof window !== "undefined" && typeof window.registerBahasa === "function"){
     window.registerBahasa("id", DATA);

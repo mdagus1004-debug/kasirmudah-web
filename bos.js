@@ -616,6 +616,7 @@ updateBosTierBadge(tierAktif);
 renderBannerTrialExpired();
 renderBannerSetupBranch();
 if(typeof window.renderBannerAddonReminder === 'function') window.renderBannerAddonReminder(LISENSI);
+if(typeof muatStatusLayarPelangganBos === 'function') muatStatusLayarPelangganBos();
 }
 
 // PERBAIKAN DI SINI: Mengarahkan ke halaman tambahan.html
@@ -2237,7 +2238,7 @@ if(t === 'pengaturan'){
   }).catch(function(err){
     if(_katInfoEl) _katInfoEl.textContent = (err && err.message) || TT('bos_gagal_muat_katalog','Gagal memuat pengaturan Menu Digital. Periksa koneksi internet.');
   });
-  renderQR(); muatTampilkanPelayanBos(); muatModeRestoranBos(); muatNegaraBos(); muatGatewayBos(); muatMasalahPembayaranBos(); muatLoyaltyBos(); if(typeof muatTautanLayarTvBos === 'function') muatTautanLayarTvBos().catch(function(){}); if(typeof window.muatEinvoiceConfigBos === 'function' && !window.muatEinvoiceConfigBos.__kmLazyStub) window.muatEinvoiceConfigBos().catch(function(){}); if(typeof window.muatSaluranConfigBos === 'function' && !window.muatSaluranConfigBos.__kmLazyStub) window.muatSaluranConfigBos().catch(function(){});
+  renderQR(); muatTampilkanPelayanBos(); muatModeRestoranBos(); muatNegaraBos(); muatGatewayBos(); muatMasalahPembayaranBos(); muatLoyaltyBos(); if(typeof muatTautanLayarTvBos === 'function') muatTautanLayarTvBos().catch(function(){}); if(typeof muatStatusLayarPelangganBos === 'function') muatStatusLayarPelangganBos(); if(typeof window.muatEinvoiceConfigBos === 'function' && !window.muatEinvoiceConfigBos.__kmLazyStub) window.muatEinvoiceConfigBos().catch(function(){}); if(typeof window.muatSaluranConfigBos === 'function' && !window.muatSaluranConfigBos.__kmLazyStub) window.muatSaluranConfigBos().catch(function(){});
 }
 if(t === 'log') loadLogs();
 if(typeof window.syncHubDashboardBos === 'function') window.syncHubDashboardBos();
@@ -6811,6 +6812,37 @@ async function salinTautanLayarTvBos(){
     if(infoEl) infoEl.textContent = okMsg;
   }
 }
+function toggleCaraPasangBos(panelId, btnEl){
+  let panel = document.getElementById(panelId);
+  if(!panel) return;
+  let willShow = panel.hasAttribute('hidden');
+  if(willShow){
+    panel.removeAttribute('hidden');
+  }else{
+    panel.setAttribute('hidden', '');
+  }
+  if(btnEl && typeof btnEl.setAttribute === 'function'){
+    btnEl.setAttribute('aria-expanded', willShow ? 'true' : 'false');
+  }
+}
+window.toggleCaraPasangBos = toggleCaraPasangBos;
+function muatStatusLayarPelangganBos(){
+  let statusEl = document.getElementById('layarPelangganStatusBos');
+  let btnTambah = document.getElementById('btnTambahLayarPelangganBos');
+  let aktif = Boolean(typeof LISENSI !== 'undefined' && LISENSI && LISENSI.customer_display_aktif);
+  if(statusEl){
+    let key = aktif ? 'bos_cd_status_aktif' : 'bos_cd_status_belum';
+    statusEl.setAttribute('data-i18n', key);
+    statusEl.textContent = TT(key, aktif ? 'Status: Aktif' : 'Status: Belum aktif');
+    statusEl.style.color = aktif ? '#047857' : '#b45309';
+  }
+  if(btnTambah){
+    let url = 'tambahan.html?' + (KODE ? ('kode=' + encodeURIComponent(KODE) + '&') : '') + 'addon=customer_display';
+    btnTambah.setAttribute('href', url);
+    btnTambah.style.display = aktif ? 'none' : 'inline-flex';
+  }
+}
+window.muatStatusLayarPelangganBos = muatStatusLayarPelangganBos;
 var _qrLibPromiseBos = null;
 function loadQrCodeLibBos(){
   if(typeof QRCode !== 'undefined') return Promise.resolve(true);

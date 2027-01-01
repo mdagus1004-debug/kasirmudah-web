@@ -2264,7 +2264,19 @@
       bos_tv_old_notice:'Pautan TV lama sudah tidak sah, sila salin pautan baharu ini.',
       bos_tv_copy_btn:'Salin Pautan TV',
       bos_tv_open_btn:'Buka TV',
-      bos_tv_copied_msg:'Pautan TV baharu berjaya disalin.'
+      bos_tv_copied_msg:'Pautan TV baharu berjaya disalin.',
+      bos_cara_pasang_btn:'Cara Pasang',
+      bos_tv_step_1:'Langkah 1: Tekan Salin Pautan TV',
+      bos_tv_step_2:'Langkah 2: Tampal pautan di pelayar TV',
+      bos_tv_step_3:'Langkah 3: Tekan skrin penuh, selesai',
+      bos_tv_step_warn:'Pautan ini kekal selamanya, jangan kongsi kepada orang luar kerana mengandungi token rahsia.',
+      bos_cd_title:'Skrin Pelanggan di Juruwang',
+      bos_cd_status_aktif:'Status: Aktif',
+      bos_cd_status_belum:'Status: Belum aktif',
+      bos_cd_addon_btn:'Buka Halaman Tambah Ciri',
+      bos_cd_step_1:'Langkah 1: Buka Skrin Pelanggan di tablet atau monitor juruwang',
+      bos_cd_step_2:'Langkah 2: Masukkan kod 6 angka dari juruwang atau imbas QR',
+      bos_cd_step_warn:'Kod hanya sah 1 hari, esok pasang semula.'
   };
   if(typeof window !== "undefined" && typeof window.registerBahasa === "function"){
     window.registerBahasa("ms", DATA);

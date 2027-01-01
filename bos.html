@@ -1891,8 +1891,33 @@
                 <div class="row no-print" style="gap:8px;margin-top:8px;flex-wrap:wrap">
                   <button type="button" class="btn-primary" id="btnSalinLayarTv" onclick="salinTautanLayarTvBos()" data-i18n="bos_tv_copy_btn">Salin Tautan TV</button>
                   <a class="btn-ghost" id="btnBukaLayarTv" href="#" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;justify-content:center;text-decoration:none;padding:8px 12px" data-i18n="bos_tv_open_btn">Buka TV</a>
+                  <button type="button" class="btn-ghost" id="btnCaraPasangLayarTv" onclick="toggleCaraPasangBos('tutorialLayarTvBos', this)" aria-expanded="false" aria-controls="tutorialLayarTvBos" style="padding:8px 12px" data-i18n="bos_cara_pasang_btn">Cara Pasang</button>
+                </div>
+                <div id="tutorialLayarTvBos" class="no-print" hidden style="margin-top:10px;padding:10px 12px;border-radius:8px;background:#f8fafc;border:1px solid var(--line-soft);font-size:13px;line-height:1.5">
+                  <ol style="margin:0;padding-left:18px">
+                    <li data-i18n="bos_tv_step_1">Langkah 1: Tekan Salin Tautan TV</li>
+                    <li data-i18n="bos_tv_step_2">Langkah 2: Tempel tautan di browser TV</li>
+                    <li data-i18n="bos_tv_step_3">Langkah 3: Tekan layar penuh, selesai</li>
+                  </ol>
+                  <p style="margin:8px 0 0;color:#92400e;font-size:12.5px;font-weight:600" data-i18n="bos_tv_step_warn">Tautan ini untuk selamanya, jangan bagikan ke orang luar karena berisi token rahasia.</p>
                 </div>
                 <p class="muted" id="layarTvInfo" style="margin:6px 0 0;font-size:12px"></p>
+              </div>
+
+              <div class="card" id="cardLayarPelangganBos">
+                <h2>🖥️ <span data-i18n="bos_cd_title">Layar Pelanggan di Kasir</span></h2>
+                <p id="layarPelangganStatusBos" class="muted" style="margin:4px 0 10px;font-size:13px;font-weight:600" data-i18n="bos_cd_status_belum">Status: Belum aktif</p>
+                <div class="row no-print" style="gap:8px;flex-wrap:wrap">
+                  <a class="btn-primary" id="btnTambahLayarPelangganBos" href="tambahan.html?addon=customer_display" style="display:inline-flex;align-items:center;justify-content:center;text-decoration:none;padding:8px 12px" data-i18n="bos_cd_addon_btn">Buka Halaman Tambah Fitur</a>
+                  <button type="button" class="btn-ghost" id="btnCaraPasangLayarPelanggan" onclick="toggleCaraPasangBos('tutorialLayarPelangganBos', this)" aria-expanded="false" aria-controls="tutorialLayarPelangganBos" style="padding:8px 12px" data-i18n="bos_cara_pasang_btn">Cara Pasang</button>
+                </div>
+                <div id="tutorialLayarPelangganBos" class="no-print" hidden style="margin-top:10px;padding:10px 12px;border-radius:8px;background:#f8fafc;border:1px solid var(--line-soft);font-size:13px;line-height:1.5">
+                  <ol style="margin:0;padding-left:18px">
+                    <li data-i18n="bos_cd_step_1">Langkah 1: Buka Layar Pelanggan di tablet atau monitor kasir</li>
+                    <li data-i18n="bos_cd_step_2">Langkah 2: Masukkan kode 6 angka dari kasir atau pindai QR</li>
+                  </ol>
+                  <p style="margin:8px 0 0;color:#92400e;font-size:12.5px;font-weight:600" data-i18n="bos_cd_step_warn">Kode hanya berlaku 1 hari, besok pasang lagi.</p>
+                </div>
               </div>
             </div>
           </div>
@@ -2618,7 +2643,7 @@
 
 <script src="license.js?v=10.2"></script>
 <script src="offline.js?v=3"></script>
-<script src="bahasa-core.js?v=13.16"></script>
+<script src="bahasa-core.js?v=13.17"></script>
 <script src="subscribe.js?v=3"></script>
 <script src="riwayat-lipat.js?v=1"></script>
 <script>
@@ -3399,7 +3424,7 @@ function terjemahBos(){
     if(typeof window.terapkanTerjemahanOtomatis === 'function') window.terapkanTerjemahanOtomatis();
   }catch(e){}
 }
-window.kmMuatSetelahBahasa(['bos.js?v=14.3'], function(){
+window.kmMuatSetelahBahasa(['bos.js?v=14.4'], function(){
   tampilMataUangBos();
   terjemahBos();
 });

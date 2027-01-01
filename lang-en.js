@@ -2264,7 +2264,19 @@
       bos_tv_old_notice:'Old TV links are no longer valid, please copy this new link.',
       bos_tv_copy_btn:'Copy TV Link',
       bos_tv_open_btn:'Open TV',
-      bos_tv_copied_msg:'New TV link copied.'
+      bos_tv_copied_msg:'New TV link copied.',
+      bos_cara_pasang_btn:'How to Set Up',
+      bos_tv_step_1:'Step 1: Tap Copy TV Link',
+      bos_tv_step_2:'Step 2: Paste the link into the TV browser',
+      bos_tv_step_3:'Step 3: Tap full screen, done',
+      bos_tv_step_warn:'This link is permanent. Do not share it outside because it contains a secret token.',
+      bos_cd_title:'Customer Display at Cashier',
+      bos_cd_status_aktif:'Status: Active',
+      bos_cd_status_belum:'Status: Not active',
+      bos_cd_addon_btn:'Open Add-ons Page',
+      bos_cd_step_1:'Step 1: Open Customer Display on the cashier tablet or monitor',
+      bos_cd_step_2:'Step 2: Enter the 6-digit code from the cashier or scan the QR',
+      bos_cd_step_warn:'The code is valid for 1 day only; pair again tomorrow.'
   };
   if(typeof window !== "undefined" && typeof window.registerBahasa === "function"){
     window.registerBahasa("en", DATA);
