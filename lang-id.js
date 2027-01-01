@@ -2297,7 +2297,8 @@
       bos_addon_info_title:'Tambah Kuota & Lainnya',
       bos_addon_info_kuota:'Tambah Kuota untuk tambah kapasitas, contoh tambah meja, tambah staf, tambah menu.',
       bos_addon_info_fitur:'Tambah Fitur untuk tambah fitur, contoh TV, Layar Pelanggan, Kiosk, e-Faktur.',
-      bos_addon_info_perpanjang:'Perpanjang untuk perpanjang masa aktif atau naik paket.'
+      bos_addon_info_perpanjang:'Perpanjang untuk perpanjang masa aktif atau naik paket.',
+      bos_tv_err_buat:'Tautan TV belum bisa dibuat, coba lagi.'
   };
   if(typeof window !== "undefined" && typeof window.registerBahasa === "function"){
     window.registerBahasa("id", DATA);

@@ -2297,7 +2297,8 @@
       bos_addon_info_title:'Add Quota & More',
       bos_addon_info_kuota:'Add Quota increases capacity, such as more tables, staff, or menu items.',
       bos_addon_info_fitur:'Add Feature adds features, such as TV, Customer Display, Kiosk, or e-Invoice.',
-      bos_addon_info_perpanjang:'Renew extends your active period or upgrades your plan.'
+      bos_addon_info_perpanjang:'Renew extends your active period or upgrades your plan.',
+      bos_tv_err_buat:'TV link could not be created yet, please try again.'
   };
   if(typeof window !== "undefined" && typeof window.registerBahasa === "function"){
     window.registerBahasa("en", DATA);

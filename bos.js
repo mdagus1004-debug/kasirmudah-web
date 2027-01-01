@@ -6762,6 +6762,14 @@ function buildLayarTvUrlBos(token){
   if(!KODE || !token) return '';
   return baseUrl() + 'status.html?kode=' + encodeURIComponent(KODE) + '&token=' + encodeURIComponent(token);
 }
+function _layarTvErrMsgBos(){
+  return TT('bos_tv_err_buat', 'Tautan TV belum bisa dibuat, coba lagi.');
+}
+function _isRawHttpErrBos(msg){
+  let s = String(msg || '').trim();
+  if(!s) return true;
+  return /^HTTP\s*\d{3}\b/i.test(s) || /no such column|SQLITE_|D1_ERROR|internal server|failed to fetch|networkerror/i.test(s);
+}
 async function muatTautanLayarTvBos(){
   if(!KODE) return '';
   if(_layarTvLoadPromiseBos) return _layarTvLoadPromiseBos;
@@ -6772,7 +6780,10 @@ async function muatTautanLayarTvBos(){
     let noteEl = document.getElementById('layarTvMigrasiNote');
     try{
       let res = await apiPost('/api/layar-token-get', { kode_warung: KODE });
-      if(!res || !res.ok || !res.layar_token) return '';
+      if(!res || !res.ok || !res.layar_token){
+        if(infoEl) infoEl.textContent = _layarTvErrMsgBos();
+        return '';
+      }
       _layarTvTokenBos = String(res.layar_token).trim();
       let tvUrl = buildLayarTvUrlBos(_layarTvTokenBos);
       if(inputEl) inputEl.value = tvUrl;
@@ -6784,7 +6795,9 @@ async function muatTautanLayarTvBos(){
       }
       return tvUrl;
     }catch(e){
-      if(infoEl) infoEl.textContent = (e && e.message) ? String(e.message) : '';
+      let rawMsg = (e && e.message) ? String(e.message) : '';
+      let st = Number(e && e.status) || 0;
+      if(infoEl) infoEl.textContent = (st >= 500 || _isRawHttpErrBos(rawMsg)) ? _layarTvErrMsgBos() : rawMsg;
       return '';
     }finally{
       _layarTvLoadPromiseBos = null;
@@ -6793,9 +6806,13 @@ async function muatTautanLayarTvBos(){
   return _layarTvLoadPromiseBos;
 }
 async function salinTautanLayarTvBos(){
-  let tvUrl = _layarTvTokenBos ? buildLayarTvUrlBos(_layarTvTokenBos) : await muatTautanLayarTvBos();
-  if(!tvUrl) return;
   let infoEl = document.getElementById('layarTvInfo');
+  let tvUrl = _layarTvTokenBos ? buildLayarTvUrlBos(_layarTvTokenBos) : await muatTautanLayarTvBos();
+  if(!tvUrl){
+    if(infoEl) infoEl.textContent = _layarTvErrMsgBos();
+    tampilFeedbackBos('error', _layarTvErrMsgBos());
+    return;
+  }
   let inputEl = document.getElementById('layarTvUrlInput');
   let okMsg = TT('bos_tv_copied_msg', 'Tautan TV baru berhasil disalin.');
   try{
@@ -6812,6 +6829,26 @@ async function salinTautanLayarTvBos(){
     if(infoEl) infoEl.textContent = okMsg;
   }
 }
+function bukaTautanLayarTvBos(ev){
+  if(_layarTvTokenBos){
+    let urlReady = buildLayarTvUrlBos(_layarTvTokenBos);
+    let openEl = document.getElementById('btnBukaLayarTv');
+    if(openEl && urlReady) openEl.setAttribute('href', urlReady);
+    return true;
+  }
+  if(ev && typeof ev.preventDefault === 'function') ev.preventDefault();
+  muatTautanLayarTvBos().then(function(tvUrl){
+    if(tvUrl){
+      window.open(tvUrl, '_blank', 'noopener,noreferrer');
+    }else{
+      let infoEl = document.getElementById('layarTvInfo');
+      if(infoEl) infoEl.textContent = _layarTvErrMsgBos();
+      tampilFeedbackBos('error', _layarTvErrMsgBos());
+    }
+  });
+  return false;
+}
+window.bukaTautanLayarTvBos = bukaTautanLayarTvBos;
 function toggleCaraPasangBos(panelId, btnEl){
   let panel = document.getElementById(panelId);
   if(!panel) return;
@@ -6876,8 +6913,10 @@ function loadQrCodeLibBos(){
   });
   return _qrLibPromiseBos;
 }
+let _lastRenderedQrItemsBos = null;
 function renderQR(){
 let el = document.getElementById('qrList'); if(!el) return; let items = qrItems();
+_lastRenderedQrItemsBos = items.slice();
 el.innerHTML = items.map((it, i) => `<div class="qr-card" id="qrCard${i}"><h3 style="margin:0">${esc(it.judul)}</h3><p class="muted" style="margin:4px 0">${esc(it.sub)}<br><small>${esc(KODE)}</small></p><div class="qr-box" id="qrBox${i}"><span class="muted" style="font-size:11px">${esc(TT('memuat_qr','Memuat QR...'))}</span></div><p class="muted" style="font-size:11px;word-break:break-all">${esc(it.url)}</p><button class="btn-primary no-print" onclick="printSatuQR(${i})">${TT('print_ini','Print Ini')}</button></div>`).join('');
 let drawAll = function(){
   items.forEach((it, i) => {
@@ -6914,20 +6953,60 @@ if(typeof QRCode !== 'undefined'){
 }
 updateCekOtomatis();
 }
-function getQrSrc(i){ let img = document.querySelector('#qrBox' + i + ' img'); if(img && img.src) return img.src; let canvas = document.querySelector('#qrBox' + i + ' canvas'); return canvas ? canvas.toDataURL('image/png') : ''; }
+function getQrSrc(i){
+  let canvas = document.querySelector('#qrBox' + i + ' canvas');
+  if(canvas && typeof canvas.toDataURL === 'function'){
+    try{
+      let dataUrl = canvas.toDataURL('image/png');
+      if(dataUrl && dataUrl.indexOf('data:image/') === 0) return dataUrl;
+    }catch(_){}
+  }
+  let img = document.querySelector('#qrBox' + i + ' img');
+  if(img){
+    let rawAttr = img.getAttribute('src') || '';
+    if(rawAttr && rawAttr.indexOf('data:image/') === 0) return rawAttr;
+  }
+  return '';
+}
+function _printQrWindowBos(title, bodyHtml){
+  let w = window.open('', '_blank');
+  if(!w) return tampilFeedbackBos('error', TT('bos_popup_diblokir','Popup diblokir browser. Izinkan popup untuk mencetak QR.'));
+  w.document.write('<html><head><title>' + esc(title) + '</title></head><body style="text-align:center;font-family:sans-serif">' + bodyHtml + '</body></html>');
+  w.document.close();
+  let printed = false;
+  let triggerPrint = function(){
+    if(printed) return;
+    printed = true;
+    try{ w.focus(); w.print(); }catch(_){}
+  };
+  let imgs = w.document.querySelectorAll('img');
+  if(imgs && imgs.length){
+    let pending = 0;
+    for(let k = 0; k < imgs.length; k++){
+      if(!imgs[k].complete){
+        pending++;
+        imgs[k].addEventListener('load', function(){ pending--; if(pending <= 0) triggerPrint(); });
+        imgs[k].addEventListener('error', function(){ pending--; if(pending <= 0) triggerPrint(); });
+      }
+    }
+    if(pending === 0) setTimeout(triggerPrint, 150);
+    else setTimeout(triggerPrint, 800);
+  }else{
+    setTimeout(triggerPrint, 300);
+  }
+}
 function printSatuQR(i){
-let it = qrItems()[i]; if(!it) return; let src = getQrSrc(i);
-if(!src) return alert(TT('qr_belum_siap','QR belum siap dimuat. Pastikan koneksi internet aktif lalu tekan Coba Lagi.'));
-let w = window.open('', '_blank'); if(!w) return alert(TT('bos_popup_diblokir','Popup diblokir browser. Izinkan popup untuk mencetak QR.'));
-w.document.write('<html><head><title>' + esc(it.judul) + '</title></head><body style="text-align:center;font-family:sans-serif"><h1>' + esc(it.judul) + '</h1><p>' + esc(it.sub) + ' • ' + esc(KODE) + '</p><img src="' + src + '" style="width:300px;height:300px"><p>Scan untuk buka ' + esc(it.judul) + '</p></body></html>'); w.document.close(); setTimeout(function(){ w.print(); }, 500);
+  let list = (Array.isArray(_lastRenderedQrItemsBos) && _lastRenderedQrItemsBos.length) ? _lastRenderedQrItemsBos : qrItems();
+  let it = list[i]; if(!it) return; let src = getQrSrc(i);
+  if(!src) return tampilFeedbackBos('error', TT('qr_belum_siap','QR belum siap dimuat. Pastikan koneksi internet aktif lalu tekan Coba Lagi.'));
+  _printQrWindowBos(it.judul, '<h1>' + esc(it.judul) + '</h1><p>' + esc(it.sub) + ' • ' + esc(KODE) + '</p><img src="' + escAttr(src) + '" style="width:300px;height:300px"><p>Scan untuk buka ' + esc(it.judul) + '</p>');
 }
 function printSemuaQR(){
-let items = qrItems();
-let srcs = items.map((_, i) => getQrSrc(i));
-if(!srcs.some(Boolean)) return alert(TT('qr_belum_siap','QR belum siap dimuat. Pastikan koneksi internet aktif lalu tekan Coba Lagi.'));
-let html = items.map((it, i) => { let src = srcs[i]; if(!src) return ''; return '<div style="display:inline-block;width:45%;border:2px dashed #999;margin:10px;padding:14px;text-align:center"><h2>' + esc(it.judul) + '</h2><p>' + esc(it.sub) + ' • ' + esc(KODE) + '</p><img src="' + src + '" style="width:220px;height:220px"><p>Scan untuk buka ' + esc(it.judul) + '</p></div>'; }).join('');
-let w = window.open('', '_blank'); if(!w) return alert(TT('bos_popup_diblokir','Popup diblokir browser. Izinkan popup untuk mencetak QR.'));
-w.document.write('<html><head><title>QR ' + esc(KODE) + '</title></head><body style="text-align:center;font-family:sans-serif">' + html + '</body></html>'); w.document.close(); setTimeout(function(){ w.print(); }, 500);
+  let items = (Array.isArray(_lastRenderedQrItemsBos) && _lastRenderedQrItemsBos.length) ? _lastRenderedQrItemsBos : qrItems();
+  let srcs = items.map((_, i) => getQrSrc(i));
+  if(!srcs.some(Boolean)) return tampilFeedbackBos('error', TT('qr_belum_siap','QR belum siap dimuat. Pastikan koneksi internet aktif lalu tekan Coba Lagi.'));
+  let html = items.map((it, i) => { let src = srcs[i]; if(!src) return ''; return '<div style="display:inline-block;width:45%;border:2px dashed #999;margin:10px;padding:14px;text-align:center"><h2>' + esc(it.judul) + '</h2><p>' + esc(it.sub) + ' • ' + esc(KODE) + '</p><img src="' + escAttr(src) + '" style="width:220px;height:220px"><p>Scan untuk buka ' + esc(it.judul) + '</p></div>'; }).join('');
+  _printQrWindowBos('QR ' + KODE, html);
 }
 function renderRingkasanAtasBos(hargaMap){
   let elOmzet = document.getElementById('ringkasanOmzetHariIni');

@@ -871,18 +871,23 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
       if (!auth || !auth.ok) {
         return json({ ok: false, error: (auth && auth.error) || 'Unauthorized' }, (auth && auth.status) || 401);
       }
-      const tokInfo = await ensureShopLayarToken(env, auth.kode);
-      if (!tokInfo.token) {
-        return json({ ok: false, error: 'Toko tidak ditemukan atau gagal membuat token TV.' }, 404);
+      try {
+        const tokInfo = await ensureShopLayarToken(env, auth.kode);
+        if (!tokInfo.token) {
+          return json({ ok: false, error: 'Tautan TV belum bisa dibuat, coba lagi.' }, 404);
+        }
+        const layarCheck = await checkLayarStatusAccess(env, auth.kode, { lisensi: tokInfo.lisensi, requireToken: false });
+        return json({
+          ok: true,
+          kode: auth.kode,
+          layar_token: tokInfo.token,
+          newly_created: Boolean(tokInfo.newlyCreated),
+          layar_status_aktif: Boolean(layarCheck && layarCheck.ok),
+        }, 200, { 'Cache-Control': 'no-store' });
+      } catch (err) {
+        console.error('[layar-token-get] error:', (err && err.message) || err);
+        return json({ ok: false, error: 'Tautan TV belum bisa dibuat, coba lagi.' }, 500, { 'Cache-Control': 'no-store' });
       }
-      const layarCheck = await checkLayarStatusAccess(env, auth.kode, { lisensi: tokInfo.lisensi, requireToken: false });
-      return json({
-        ok: true,
-        kode: auth.kode,
-        layar_token: tokInfo.token,
-        newly_created: Boolean(tokInfo.newlyCreated),
-        layar_status_aktif: Boolean(layarCheck && layarCheck.ok),
-      }, 200, { 'Cache-Control': 'no-store' });
     }
 
     // KIOSK KODE PENDEK (KOMBINASI KODE RESTORAN + KODE KIOSK 4 ANGKA) -> RESOLVE KE (kode_warung, Kiosk1..Kiosk10)

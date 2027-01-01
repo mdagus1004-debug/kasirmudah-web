@@ -727,9 +727,32 @@ async function timingSafeEqualToken(a, b) {
   return diff === 0;
 }
 
+const _layarTokenColReady = new WeakSet();
+async function ensureLayarTokenColumn(env) {
+  if (!env || !env.DB) return;
+  if (_layarTokenColReady.has(env.DB)) return;
+  try {
+    const info = await d1All(env, 'licenses', 'PRAGMA table_info(licenses)', []);
+    const hasCol = Array.isArray(info) && info.some((c) => c && c.name === 'layar_token');
+    if (!hasCol) {
+      try {
+        await d1Run(env, "ALTER TABLE licenses ADD COLUMN layar_token TEXT NOT NULL DEFAULT ''", []);
+      } catch (alterErr) {
+        const msg = String((alterErr && alterErr.message) || alterErr || '').toLowerCase();
+        if (!msg.includes('duplicate column')) throw alterErr;
+      }
+    }
+    _layarTokenColReady.add(env.DB);
+  } catch (err) {
+    // Biarkan caller menangani jika DB benar-benar gagal
+    console.error('[layar] ensureLayarTokenColumn gagal:', (err && err.message) || err);
+  }
+}
+
 async function ensureShopLayarToken(env, kode, existingLis = null) {
   const cleanKode = String(kode || '').trim().toUpperCase();
   if (!cleanKode || !env || !env.DB) return { token: '', newlyCreated: false, lisensi: null };
+  await ensureLayarTokenColumn(env);
   let lis = existingLis || await findLicenseByKode(env, cleanKode);
   if (!lis) return { token: '', newlyCreated: false, lisensi: null };
   const current = String(lis.layar_token || '').trim();

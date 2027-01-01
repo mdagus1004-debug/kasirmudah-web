@@ -2297,7 +2297,8 @@
       bos_addon_info_title:'Tambah Kuota & Lainnya',
       bos_addon_info_kuota:'Tambah Kuota untuk tambah kapasiti, contoh tambah meja, tambah staf, tambah menu.',
       bos_addon_info_fitur:'Tambah Ciri untuk tambah ciri, contoh TV, Skrin Pelanggan, Kiosk, e-Invois.',
-      bos_addon_info_perpanjang:'Perbaharui untuk lanjutkan tempoh aktif atau naik taraf pelan.'
+      bos_addon_info_perpanjang:'Perbaharui untuk lanjutkan tempoh aktif atau naik taraf pelan.',
+      bos_tv_err_buat:'Pautan TV belum dapat dibuat, sila cuba lagi.'
   };
   if(typeof window !== "undefined" && typeof window.registerBahasa === "function"){
     window.registerBahasa("ms", DATA);
