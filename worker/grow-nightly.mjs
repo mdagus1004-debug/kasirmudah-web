@@ -3,7 +3,7 @@ import { addDaysYmd, formatCurrencyLabel, formatYmdInTz, getFriendlyErrorMessage
 import { d1All, d1First, d1Run } from './d1.mjs';
 import { ADDON_PRICES_RM, TIER_QUOTAS, computeActiveAddons, findLicenseByKode, getAddonPriceForCurrency, getPerpanjangPriceForCurrency, isLicenseActiveServer, normalizeTier } from './lisensi.mjs';
 import { BACKUP_TIMEZONE, getShopBahasa, getShopCurrency, getShopNegara, getShopTimezone, normalizeGrowBahasa } from './toko.mjs';
-import { GROW_AI_MAX_SARAN_HARIAN, GROW_AI_MONTHLY_CAP_RM, GROW_MIN_SALES_DAYS_FOR_AI, GROW_NIGHTLY_BATCH_SIZE, buildGrowDailySystemPrompt, buildGrowFallbackBriefing, buildGrowSaranKandidat, buildRecentRejectedSaranKeys, callOpenRouterJson, computeGrowPeriodTotals, computeGrowRingkasan, computeGrowSalesDayStats, computeGrowSaranOutcomes, ensureGrowAiTables, getGrowAiApiKey, getGrowAiMonthlyUsage, getGrowModelMax, getGrowNightlyCursor, insertGrowSaranCandidates, loadGrowCandidateMaps, loadGrowKeputusan30Hari, maybeGenerateGrowWeeklyReport, recordGrowAiUsage, recordGrowKeputusan, setGrowNightlyCursor, validateAiGrowSaranItem } from './grow.mjs';
+import { GROW_AI_MAX_SARAN_HARIAN, GROW_MIN_SALES_DAYS_FOR_AI, GROW_NIGHTLY_BATCH_SIZE, buildGrowDailySystemPrompt, buildGrowFallbackBriefing, buildGrowSaranKandidat, buildRecentRejectedSaranKeys, callOpenRouterJson, computeGrowPeriodTotals, computeGrowRingkasan, computeGrowSalesDayStats, computeGrowSaranOutcomes, ensureGrowAiTables, getGrowAiApiKey, getGrowAiMonthlyCapRmForTier, getGrowAiMonthlyUsage, getGrowModelMax, getGrowNightlyCursor, insertGrowSaranCandidates, loadGrowCandidateMaps, loadGrowKeputusan30Hari, maybeGenerateGrowWeeklyReport, recordGrowAiUsage, recordGrowKeputusan, setGrowNightlyCursor, validateAiGrowSaranItem } from './grow.mjs';
 const GROW_DEMO_ALLOWED_EVENTS = Object.freeze(['buka', 'selesai', 'beli']);
 const GROW_UNLOCK_TIER = 'RM 99';
 const GROW_UNLOCK_TIER_NAME = 'Pro';
@@ -280,17 +280,19 @@ async function checkGrowShopEligible(env, kode, nowDate) {
   if (existing) {
     return { eligible: false, result: { kode, status: 'skipped_exists', tanggal } };
   }
-  return { eligible: true, tz, stats, tanggal };
+  return { eligible: true, tz, stats, tanggal, tier: access.tier };
 }
 
 async function runGrowNightlyForShop(env, kode, nowDate, opts = {}) {
   let tz = opts.precheck?.tz;
   let stats = opts.precheck?.stats;
+  let tier = opts.precheck?.tier || opts.tier || '';
   if (!tz || !stats) {
     const chk = await checkGrowShopEligible(env, kode, nowDate);
     if (!chk.eligible) return chk.result;
     tz = chk.tz;
     stats = chk.stats;
+    tier = chk.tier || tier;
   }
   const tanggal = stats.todayYmd;
 
@@ -312,7 +314,8 @@ async function runGrowNightlyForShop(env, kode, nowDate, opts = {}) {
   const bulan = tanggal.slice(0, 7);
   const apiKey = getGrowAiApiKey(env);
   const usage = await getGrowAiMonthlyUsage(env, kode, bulan);
-  const canUseAi = !!apiKey && usage.biaya_rm < GROW_AI_MONTHLY_CAP_RM;
+  const capRm = getGrowAiMonthlyCapRmForTier(tier);
+  const canUseAi = !!apiKey && usage.biaya_rm < capRm;
   const modelMax = getGrowModelMax(env);
 
   let sumber = 'aturan';
@@ -435,7 +438,7 @@ async function runGrowNightlyForShop(env, kode, nowDate, opts = {}) {
   }
 
   const weeklyRes = stats.hasSalesLast7
-    ? await maybeGenerateGrowWeeklyReport(env, kode, nowDate, safeTz, bahasa, payload, opts)
+    ? await maybeGenerateGrowWeeklyReport(env, kode, nowDate, safeTz, bahasa, payload, { ...opts, tier })
     : { status: 'skipped_no_sales_week' };
 
   return {

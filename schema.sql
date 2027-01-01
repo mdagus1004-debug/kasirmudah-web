@@ -430,6 +430,17 @@ CREATE TABLE IF NOT EXISTS grow_select_sesi (
 );
 CREATE INDEX IF NOT EXISTS idx_grow_select_sesi_kedai_exp ON grow_select_sesi (kedai, expires_at DESC);
 
+-- 21b. grow_select_daily (penghitung sesi SELECT AI harian per kedai, tanggal MYT; tidak mengubah grow_ai_usage)
+CREATE TABLE IF NOT EXISTS grow_select_daily (
+  id TEXT PRIMARY KEY,
+  kedai TEXT NOT NULL,
+  tanggal TEXT NOT NULL,
+  jumlah_sesi_ai INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  UNIQUE (kedai, tanggal)
+);
+CREATE INDEX IF NOT EXISTS idx_grow_select_daily_kedai_tgl ON grow_select_daily (kedai, tanggal);
+
 -- 22. payment_gateway_config (BYO API gateway per kedai; key/secret terenkripsi AES-256-GCM)
 CREATE TABLE IF NOT EXISTS payment_gateway_config (
   id TEXT PRIMARY KEY,

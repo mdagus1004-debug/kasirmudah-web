@@ -6647,7 +6647,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           computeGrowSelectMetrics(env, auth.kode, nowDate, tz),
           loadGrowKeputusan30Hari(env, auth.kode, nowDate, tz),
         ]);
-        const step = await generateGrowSelectOptionsStep(env, auth.kode, pintu, 1, [], [], metrics, riwayat30, bahasa, nowDate);
+        const step = await generateGrowSelectOptionsStep(env, auth.kode, pintu, 1, [], [], metrics, riwayat30, bahasa, nowDate, { tier: access.tier });
         const sesiId = makeRowIdSafe();
         const nowIso = nowDate.toISOString();
         const expiresAt = new Date(nowDate.getTime() + GROW_SELECT_SESSION_TTL_MS).toISOString();
@@ -6665,7 +6665,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           id: sesiId, kedai: auth.kode, pintu, bahasa, tingkat: 1, tahap: 'pilihan',
           jalur_json: '[]', pilihan_json: JSON.stringify(pilihanPayload), tindakan_json: '{}',
           sumber: step.sumber, status_respon: '', version: 1, expires_at: expiresAt,
-        }));
+        }, { ai_harian_habis: step.ai_harian_habis, kuota_ai_harian: step.kuota_ai_harian }));
       }
 
       if (path === '/api/grow/select/pilih' && method === 'POST') {
@@ -6732,7 +6732,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           const mergedRejected = Array.from(new Set([...prevRejected, ...added])).slice(-16);
           ditolakMap[String(curTingkat)] = mergedRejected;
 
-          const step = await generateGrowSelectOptionsStep(env, auth.kode, pintu, curTingkat, jalur, mergedRejected, metrics, riwayat30, bahasa, nowDate);
+          const step = await generateGrowSelectOptionsStep(env, auth.kode, pintu, curTingkat, jalur, mergedRejected, metrics, riwayat30, bahasa, nowDate, { tier: access.tier });
           const nextPilihan = { judul_langkah: step.judul_langkah, pertanyaan: step.pertanyaan, pilihan: step.pilihan };
           const nextRiwayat = { stack, ditolak: ditolakMap };
           const upd = await d1Run(
@@ -6749,7 +6749,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             version: nextVersion,
             updated_at: nowIso,
             expires_at: expiresAt,
-          }));
+          }, { ai_harian_habis: step.ai_harian_habis, kuota_ai_harian: step.kuota_ai_harian }));
         }
 
         const pilihanId = String(body?.pilihan_id || '').trim();
@@ -6774,7 +6774,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         if (curTingkat < GROW_SELECT_MAX_DEPTH) {
           const nextTingkat = curTingkat + 1;
           const rejNext = Array.isArray(ditolakMap[String(nextTingkat)]) ? ditolakMap[String(nextTingkat)] : [];
-          const step = await generateGrowSelectOptionsStep(env, auth.kode, pintu, nextTingkat, nextJalur, rejNext, metrics, riwayat30, bahasa, nowDate);
+          const step = await generateGrowSelectOptionsStep(env, auth.kode, pintu, nextTingkat, nextJalur, rejNext, metrics, riwayat30, bahasa, nowDate, { tier: access.tier });
           const nextPilihan = { judul_langkah: step.judul_langkah, pertanyaan: step.pertanyaan, pilihan: step.pilihan };
           const upd = await d1Run(
             env,
@@ -6793,12 +6793,12 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             version: nextVersion,
             updated_at: nowIso,
             expires_at: expiresAt,
-          }));
+          }, { ai_harian_habis: step.ai_harian_habis, kuota_ai_harian: step.kuota_ai_harian }));
         }
 
-        // Tingkat 3 selesai -> kartu tindakan akhir (MODEL_MAX)
+        // Tingkat 3 selesai -> kartu tindakan akhir (GROW_AI_MODEL_MAX / default qwen4-35b-a3b)
         const allRejected = Object.values(ditolakMap).flat().filter(Boolean);
-        const finalStep = await generateGrowSelectActionStep(env, auth.kode, pintu, nextJalur, allRejected, metrics, riwayat30, bahasa, nowDate);
+        const finalStep = await generateGrowSelectActionStep(env, auth.kode, pintu, nextJalur, allRejected, metrics, riwayat30, bahasa, nowDate, { tier: access.tier });
         const upd = await d1Run(
           env,
           'UPDATE grow_select_sesi SET tingkat = ?, tahap = ?, jalur_json = ?, riwayat_json = ?, tindakan_json = ?, sumber = ?, version = ?, updated_at = ?, expires_at = ? WHERE id = ? AND kedai = ? AND version = ?',
@@ -6816,7 +6816,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           version: nextVersion,
           updated_at: nowIso,
           expires_at: expiresAt,
-        }));
+        }, { ai_harian_habis: finalStep.ai_harian_habis, kuota_ai_harian: finalStep.kuota_ai_harian }));
       }
 
       if (path === '/api/grow/select/kembali' && method === 'POST') {

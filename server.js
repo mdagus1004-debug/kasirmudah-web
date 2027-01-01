@@ -268,6 +268,7 @@ async function startServer() {
     BACKUP_ALERT_EMAIL: process.env.BACKUP_ALERT_EMAIL || '',
     GROW_AI_BASE_URL: process.env.GROW_AI_BASE_URL || '',
     GROW_AI_API_KEY: process.env.GROW_AI_API_KEY || '',
+    GROW_AI_MODEL_MAX: process.env.GROW_AI_MODEL_MAX || '',
     OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY || '',
     MODEL_MAX: process.env.MODEL_MAX || '',
     MODEL_FLASH: process.env.MODEL_FLASH || '',

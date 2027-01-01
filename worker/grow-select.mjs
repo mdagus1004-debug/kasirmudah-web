@@ -2,7 +2,8 @@
 import { addDaysYmd, formatYmdInTz, localWallTimeToUtcIso, normalizeTimezone, parseJsonSafe, round1, roundUang } from './helpers.mjs';
 import { d1All } from './d1.mjs';
 import { normalizeGrowBahasa } from './toko.mjs';
-import { GROW_AI_MONTHLY_CAP_RM, GROW_SELECT_MAX_DEPTH, callOpenRouterJson, computeGrowPeriodTotals, computeGrowRingkasan, getGrowAiApiKey, getGrowAiMonthlyUsage, getGrowModelFlash, getGrowModelMax, getGrowThinDataText, getGrowTimeBounds, loadGrowCandidateMaps, recordGrowAiUsage } from './grow.mjs';
+import { findLicenseByKode, normalizeTier } from './lisensi.mjs';
+import { GROW_SELECT_DAILY_AI_LIMIT, GROW_SELECT_MAX_DEPTH, callOpenRouterJson, computeGrowPeriodTotals, computeGrowRingkasan, getGrowAiApiKey, getGrowAiMonthlyCapRmForTier, getGrowAiMonthlyUsage, getGrowModelFlash, getGrowModelMax, getGrowSelectDailyAiUsage, getGrowThinDataText, getGrowTimeBounds, incrementGrowSelectDailyAiUsage, loadGrowCandidateMaps, recordGrowAiUsage } from './grow.mjs';
 // ---------- Putaran 7 Grow: SELECT (jalur pilihan bercabang untuk bos) ----------
 function getGrowSelectDoors(bahasa) {
   if (bahasa === 'en') {
@@ -796,12 +797,37 @@ function validateGrowSelectAction(raw, candidateMaps, metrics) {
   };
 }
 
-async function generateGrowSelectOptionsStep(env, kode, pintu, tingkat, jalur, rejectedLabels, metrics, riwayat30, bahasa, nowDate) {
+async function resolveGrowTierSafe(env, kode, opts = {}) {
+  if (opts && opts.tier) return String(opts.tier).trim().toUpperCase();
+  if (!env || !env.DB || !kode) return '';
+  try {
+    const lis = await findLicenseByKode(env, kode);
+    return normalizeTier(lis && lis.tier, kode);
+  } catch (_) {
+    return '';
+  }
+}
+
+async function generateGrowSelectOptionsStep(env, kode, pintu, tingkat, jalur, rejectedLabels, metrics, riwayat30, bahasa, nowDate, opts = {}) {
   const bulan = formatYmdInTz(nowDate, metrics.zona_waktu).slice(0, 7);
   const apiKey = getGrowAiApiKey(env);
-  const usage = await getGrowAiMonthlyUsage(env, kode, bulan);
-  const canUseAi = !!apiKey && usage.biaya_rm < GROW_AI_MONTHLY_CAP_RM;
+  const [usage, dailyUsage, tier] = await Promise.all([
+    getGrowAiMonthlyUsage(env, kode, bulan),
+    getGrowSelectDailyAiUsage(env, kode, nowDate),
+    resolveGrowTierSafe(env, kode, opts),
+  ]);
+  const capRm = getGrowAiMonthlyCapRmForTier(tier);
+  const dailyExhausted = dailyUsage.jumlah_sesi_ai >= GROW_SELECT_DAILY_AI_LIMIT;
+  const canUseAi = !!apiKey && usage.biaya_rm < capRm && !dailyExhausted;
   const modelFlash = getGrowModelFlash(env);
+  const quotaMeta = {
+    ai_harian_habis: dailyExhausted,
+    kuota_ai_harian: {
+      terpakai: dailyUsage.jumlah_sesi_ai,
+      batas: GROW_SELECT_DAILY_AI_LIMIT,
+      tanggal_myt: dailyUsage.tanggal,
+    },
+  };
 
   if (canUseAi) {
     const userPayload = buildGrowSelectAiPayload(pintu, tingkat, jalur, rejectedLabels, metrics, riwayat30, bahasa);
@@ -815,20 +841,27 @@ async function generateGrowSelectOptionsStep(env, kode, pintu, tingkat, jalur, r
     }
     if (aiRes.ok && aiRes.data) {
       const valid = validateGrowSelectOptions(aiRes.data, metrics.candidateMaps, rejectedLabels);
-      if (valid) return { sumber: 'ai', ...valid };
+      if (valid) return { sumber: 'ai', ...valid, ...quotaMeta };
     }
   }
   return {
     sumber: 'aturan',
     ...buildGrowSelectOptionsFallback(pintu, tingkat, jalur, rejectedLabels, metrics, bahasa),
+    ...quotaMeta,
   };
 }
 
-async function generateGrowSelectActionStep(env, kode, pintu, jalur, rejectedLabels, metrics, riwayat30, bahasa, nowDate) {
+async function generateGrowSelectActionStep(env, kode, pintu, jalur, rejectedLabels, metrics, riwayat30, bahasa, nowDate, opts = {}) {
   const bulan = formatYmdInTz(nowDate, metrics.zona_waktu).slice(0, 7);
   const apiKey = getGrowAiApiKey(env);
-  const usage = await getGrowAiMonthlyUsage(env, kode, bulan);
-  const canUseAi = !!apiKey && usage.biaya_rm < GROW_AI_MONTHLY_CAP_RM;
+  const [usage, dailyUsage, tier] = await Promise.all([
+    getGrowAiMonthlyUsage(env, kode, bulan),
+    getGrowSelectDailyAiUsage(env, kode, nowDate),
+    resolveGrowTierSafe(env, kode, opts),
+  ]);
+  const capRm = getGrowAiMonthlyCapRmForTier(tier);
+  const dailyExhausted = dailyUsage.jumlah_sesi_ai >= GROW_SELECT_DAILY_AI_LIMIT;
+  const canUseAi = !!apiKey && usage.biaya_rm < capRm && !dailyExhausted;
   const modelMax = getGrowModelMax(env);
 
   if (canUseAi) {
@@ -843,24 +876,42 @@ async function generateGrowSelectActionStep(env, kode, pintu, jalur, rejectedLab
     }
     if (aiRes.ok && aiRes.data) {
       const valid = validateGrowSelectAction(aiRes.data, metrics.candidateMaps, metrics);
-      if (valid) return { sumber: 'ai', tindakan: valid };
+      if (valid) {
+        const nextDaily = await incrementGrowSelectDailyAiUsage(env, kode, nowDate);
+        return {
+          sumber: 'ai',
+          tindakan: valid,
+          ai_harian_habis: nextDaily.jumlah_sesi_ai >= GROW_SELECT_DAILY_AI_LIMIT,
+          kuota_ai_harian: {
+            terpakai: nextDaily.jumlah_sesi_ai,
+            batas: GROW_SELECT_DAILY_AI_LIMIT,
+            tanggal_myt: nextDaily.tanggal,
+          },
+        };
+      }
     }
   }
   return {
     sumber: 'aturan',
     tindakan: buildGrowSelectActionFallback(pintu, jalur, metrics, bahasa),
+    ai_harian_habis: dailyExhausted,
+    kuota_ai_harian: {
+      terpakai: dailyUsage.jumlah_sesi_ai,
+      batas: GROW_SELECT_DAILY_AI_LIMIT,
+      tanggal_myt: dailyUsage.tanggal,
+    },
   };
 }
 
 
 
-function formatGrowSelectSessionResponse(row) {
+function formatGrowSelectSessionResponse(row, extraMeta = null) {
   const bahasa = normalizeGrowBahasa(row?.bahasa);
   const jalur = parseJsonSafe(row?.jalur_json, []);
   const pilihanObj = parseJsonSafe(row?.pilihan_json, { judul_langkah: '', pertanyaan: '', pilihan: [] });
   const tindakanObj = parseJsonSafe(row?.tindakan_json, null);
   const tahap = String(row?.tahap || 'pilihan') === 'tindakan' ? 'tindakan' : 'pilihan';
-  return {
+  const out = {
     ok: true,
     sesi_id: String(row?.id || ''),
     pintu: String(row?.pintu || ''),
@@ -879,6 +930,11 @@ function formatGrowSelectSessionResponse(row) {
     version: Math.max(1, Number(row?.version) || 1),
     expires_at: String(row?.expires_at || ''),
   };
+  if (extraMeta && typeof extraMeta === 'object') {
+    if (typeof extraMeta.ai_harian_habis === 'boolean') out.ai_harian_habis = extraMeta.ai_harian_habis;
+    if (extraMeta.kuota_ai_harian && typeof extraMeta.kuota_ai_harian === 'object') out.kuota_ai_harian = extraMeta.kuota_ai_harian;
+  }
+  return out;
 }
 
 export {

@@ -698,7 +698,9 @@ function renderSelectGrow(){
 
   let sesi = growSelectSesi;
   if(sesi){
-    let aiTag = sesi.sumber === 'ai' ? ' • ' + TT('grow_saran_badge_ai', 'AI') : '';
+    let aiTag = sesi.sumber === 'ai'
+      ? ' • ' + TT('grow_saran_badge_ai', 'AI')
+      : (sesi.ai_harian_habis ? ' • ' + TT('grow_select_mode_aturan_harian', 'Mode aturan (kuota AI harian selesai)') : '');
     let maxT = Number(sesi.max_tingkat) || 3;
     let curT = Number(sesi.tingkat) || 1;
     let jalur = Array.isArray(sesi.jalur) ? sesi.jalur : [];
@@ -717,7 +719,11 @@ function renderSelectGrow(){
       let dasarHtml = td.dasar_perkiraan
         ? `<div class="grow-sub-meta" style="margin:0 0 8px">${esc(td.dasar_perkiraan)}</div>`
         : '';
+      let kuotaNoteHtml = (sesi.sumber === 'aturan' && sesi.ai_harian_habis)
+        ? `<div class="grow-sub-meta" style="margin:0 0 8px">${esc(TT('grow_select_mode_aturan_harian', 'Mode aturan (kuota AI harian selesai)'))}</div>`
+        : '';
       bodyEl.innerHTML = `<div class="grow-select-path">${esc(pathText)}</div>
+        ${kuotaNoteHtml}
         <div class="grow-select-action-card">
           <div class="grow-select-action-title">${esc(td.judul || '')}</div>
           <p class="grow-select-action-body">${esc(td.tindakan || '')}</p>
@@ -739,6 +745,9 @@ function renderSelectGrow(){
     }
 
     if(metaEl) metaEl.textContent = TT('grow_select_tingkat', 'Langkah') + ' ' + curT + '/' + maxT + aiTag;
+    let kuotaStepNoteHtml = (sesi.sumber === 'aturan' && sesi.ai_harian_habis)
+      ? `<div class="grow-sub-meta" style="margin:0 0 8px">${esc(TT('grow_select_mode_aturan_harian', 'Mode aturan (kuota AI harian selesai)'))}</div>`
+      : '';
     let choices = Array.isArray(sesi.pilihan) ? sesi.pilihan : [];
     let choicesHtml = choices.map(c =>
       `<button type="button" class="grow-select-choice" data-pilihan-id="${esc(c.id || '')}" onclick="pilihSelectGrow(this)">
@@ -747,6 +756,7 @@ function renderSelectGrow(){
       </button>`
     ).join('');
     bodyEl.innerHTML = `<div class="grow-select-path">${esc(pathText)}</div>
+      ${kuotaStepNoteHtml}
       <div class="grow-select-q">${esc(sesi.pertanyaan || sesi.judul_langkah || '')}</div>
       <div class="grow-select-choices">${choicesHtml}</div>
       <div class="grow-saran-aksi">

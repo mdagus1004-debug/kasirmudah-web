@@ -37,16 +37,20 @@ const _ensuredGrowAiDbs = new WeakSet();
 // Pengaturan mesin AI Grow (Putaran 6 & 7) — satu tempat agar mudah diaudit dan diubah
 const OPENROUTER_API_URL = 'https://openrouter.ai/api/v1/chat/completions';
 const GROW_AI_DEFAULT_BASE_URL = 'https://openrouter.ai/api/v1';
-const GROW_AI_DEFAULT_MODEL_MAX = 'qwen/qwen4-max';
+const GROW_AI_DEFAULT_MODEL_MAX = 'qwen/qwen4-35b-a3b';
 const GROW_AI_DEFAULT_MODEL_FLASH = 'qwen/qwen3.8-flash';
 const GROW_AI_REASONING_MAX_TOKENS = 1536; // berfikir sedang dengan batas token mikir
 const GROW_AI_OUTPUT_MAX_TOKENS = 3200;
 const GROW_AI_MONTHLY_CAP_RM = 5.0;
+const GROW_AI_MONTHLY_CAP_TRIAL_RM = 1.0;
+const GROW_SELECT_DAILY_AI_LIMIT = 10;
+const GROW_SELECT_DAILY_TZ = 'Asia/Kuala_Lumpur';
 const GROW_SELECT_SESSION_TTL_MS = 30 * 60 * 1000;
 const GROW_SELECT_MAX_DEPTH = 3;
 const GROW_SELECT_ALLOWED_PINTU = Object.freeze(['sepi', 'untung', 'stok', 'berkembang']);
 const GROW_AI_USD_TO_RM = 4.2;
 const GROW_AI_MODEL_RATES_USD_PER_1M = Object.freeze({
+  'qwen/qwen4-35b-a3b': Object.freeze({ input: 0.02, output: 0.15 }),
   'qwen/qwen4-max': Object.freeze({ input: 1.43, output: 4.28 }),
   'qwen/qwen3.8-flash': Object.freeze({ input: 0.15, output: 0.47 }),
 });
@@ -228,6 +232,15 @@ async function ensureGrowAiTables(env) {
       await env.DB.prepare('ALTER TABLE grow_select_sesi ADD COLUMN version INTEGER NOT NULL DEFAULT 1').run();
     }
   } catch (_) {}
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS grow_select_daily (
+    id TEXT PRIMARY KEY,
+    kedai TEXT NOT NULL,
+    tanggal TEXT NOT NULL,
+    jumlah_sesi_ai INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    UNIQUE (kedai, tanggal)
+  )`).run();
+  await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_grow_select_daily_kedai_tgl ON grow_select_daily (kedai, tanggal)').run();
   if (typeof env.DB === 'object') _ensuredGrowAiDbs.add(env.DB);
 }
 
@@ -649,8 +662,60 @@ function buildGrowSaranKandidat(detail) {
 }
 
 function getGrowModelMax(env) {
-  const v = String(env?.MODEL_MAX || '').trim();
+  const v = String(env?.GROW_AI_MODEL_MAX || env?.MODEL_MAX || '').trim();
   return v || GROW_AI_DEFAULT_MODEL_MAX;
+}
+
+function getGrowAiMonthlyCapRmForTier(tier) {
+  return String(tier || '').trim().toUpperCase() === 'TRIAL'
+    ? GROW_AI_MONTHLY_CAP_TRIAL_RM
+    : GROW_AI_MONTHLY_CAP_RM;
+}
+
+function getGrowSelectDailyDateMyt(nowInput) {
+  const d = nowInput instanceof Date ? nowInput : new Date(nowInput || Date.now());
+  return formatYmdInTz(d, GROW_SELECT_DAILY_TZ);
+}
+
+async function getGrowSelectDailyAiUsage(env, kode, nowInput) {
+  const tanggal = getGrowSelectDailyDateMyt(nowInput);
+  if (!env || !env.DB || !kode) return { tanggal, jumlah_sesi_ai: 0 };
+  const row = await d1First(
+    env,
+    'grow_select_daily',
+    'SELECT * FROM grow_select_daily WHERE kedai = ? AND tanggal = ? LIMIT 1',
+    [kode, tanggal]
+  );
+  return {
+    tanggal,
+    jumlah_sesi_ai: Math.max(0, Number(row?.jumlah_sesi_ai) || 0),
+  };
+}
+
+async function incrementGrowSelectDailyAiUsage(env, kode, nowInput) {
+  const tanggal = getGrowSelectDailyDateMyt(nowInput);
+  if (!env || !env.DB || !kode) return { tanggal, jumlah_sesi_ai: 0 };
+  const now = new Date().toISOString();
+  const existing = await d1First(
+    env,
+    'grow_select_daily',
+    'SELECT * FROM grow_select_daily WHERE kedai = ? AND tanggal = ? LIMIT 1',
+    [kode, tanggal]
+  );
+  if (existing && existing.id) {
+    await d1Run(
+      env,
+      'UPDATE grow_select_daily SET jumlah_sesi_ai = jumlah_sesi_ai + 1, updated_at = ? WHERE id = ? AND kedai = ?',
+      [now, existing.id, kode]
+    );
+    return { tanggal, jumlah_sesi_ai: Math.max(0, Number(existing.jumlah_sesi_ai) || 0) + 1 };
+  }
+  await d1Run(
+    env,
+    'INSERT INTO grow_select_daily (id, kedai, tanggal, jumlah_sesi_ai, updated_at) VALUES (?, ?, ?, ?, ?)',
+    [makeRowIdSafe(), kode, tanggal, 1, now]
+  );
+  return { tanggal, jumlah_sesi_ai: 1 };
 }
 
 function getGrowModelFlash(env) {
@@ -1430,7 +1495,8 @@ async function maybeGenerateGrowWeeklyReport(env, kode, nowDate, tz, bahasa, pay
   let isi = '';
   let sorotan = [];
 
-  if (apiKey && usage.biaya_rm < GROW_AI_MONTHLY_CAP_RM) {
+  const capRm = getGrowAiMonthlyCapRmForTier(opts.tier);
+  if (apiKey && usage.biaya_rm < capRm) {
     const userPayload = {
       minggu_key: mingguKey,
       periode: { mulai: startYmd, selesai: endYmd },
@@ -1500,6 +1566,9 @@ export {
   GROW_AI_REASONING_MAX_TOKENS,
   GROW_AI_OUTPUT_MAX_TOKENS,
   GROW_AI_MONTHLY_CAP_RM,
+  GROW_AI_MONTHLY_CAP_TRIAL_RM,
+  GROW_SELECT_DAILY_AI_LIMIT,
+  GROW_SELECT_DAILY_TZ,
   GROW_SELECT_SESSION_TTL_MS,
   GROW_SELECT_MAX_DEPTH,
   GROW_SELECT_ALLOWED_PINTU,
@@ -1527,6 +1596,10 @@ export {
   buildGrowSaranKandidat,
   getGrowModelMax,
   getGrowModelFlash,
+  getGrowAiMonthlyCapRmForTier,
+  getGrowSelectDailyDateMyt,
+  getGrowSelectDailyAiUsage,
+  incrementGrowSelectDailyAiUsage,
   getGrowAiBaseUrl,
   getGrowAiChatUrl,
   getGrowAiApiKey,
