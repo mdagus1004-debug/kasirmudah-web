@@ -164,11 +164,41 @@ async function getPaymentMeta(env, type, reqId) {
   }
 }
 
+async function getPaymentMetaLight(env, type, reqId) {
+  const key = getPaymentMetaKey(type, reqId);
+  const row = await d1First(
+    env,
+    'settings',
+    'SELECT json_remove(value, \'$.bukti_bayar\', \'$.bukti_riwayat\') AS value FROM settings WHERE "key" = ? LIMIT 1',
+    [key]
+  );
+  if (!row || !row.value) return null;
+  try {
+    const parsed = JSON.parse(String(row.value));
+    return (parsed && typeof parsed === 'object') ? parsed : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+async function patchReminderFlagsIfPending(env, type, reqId, sentAtIso, sentFlag) {
+  const cleanType = type === 'addon' ? 'addon' : 'perpanjang';
+  const table = cleanType === 'addon' ? 'addon_requests' : 'perpanjang_requests';
+  const key = getPaymentMetaKey(cleanType, reqId);
+  const now = new Date().toISOString();
+  const res = await d1Run(
+    env,
+    'UPDATE settings SET value = json_set(value, \'$.pengingat_manual_dikirim_pada\', ?, \'$.pengingat_manual_sent\', json(?)), updated_at = ? WHERE "key" = ? AND EXISTS (SELECT 1 FROM ' + table + ' WHERE id = ? AND status = ?)',
+    [String(sentAtIso || ''), sentFlag ? 'true' : 'false', now, key, reqId, PAYMENT_STATUS.WAITING_VERIFICATION]
+  );
+  return (Number(res && res.meta && res.meta.changes) || 0) > 0;
+}
+
 async function savePaymentMeta(env, type, reqId, meta) {
   const key = getPaymentMetaKey(type, reqId);
   const now = new Date().toISOString();
   const valStr = JSON.stringify(meta || {});
-  const existing = await d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', [key]);
+  const existing = await d1First(env, 'settings', 'SELECT id FROM settings WHERE "key" = ? LIMIT 1', [key]);
   if (existing) {
     await d1Run(env, 'UPDATE settings SET value = ?, updated_at = ? WHERE id = ?', [valStr, now, existing.id]);
   } else {
@@ -2275,7 +2305,7 @@ async function checkAndSendWajibManualReminders(env, { nowMs = Date.now(), thres
       const reqId = String(reqRow.id || reqRow.$id || '').trim();
       if (!reqId) continue;
       checked += 1;
-      const meta = await getPaymentMeta(env, cleanType, reqId);
+      const meta = await getPaymentMetaLight(env, cleanType, reqId);
       if (!meta || !meta.wajib_manual) { skipped += 1; continue; }
       if (meta.pengingat_manual_dikirim_pada || meta.pengingat_manual_sent === true) { skipped += 1; continue; }
       const stMeta = normalizePaymentStatus(meta.status || reqRow.status);
@@ -2284,12 +2314,7 @@ async function checkAndSendWajibManualReminders(env, { nowMs = Date.now(), thres
       const sinceMs = Date.parse(sinceIso);
       if (!Number.isFinite(sinceMs) || (nowMs - sinceMs) < thresholdMs) { skipped += 1; continue; }
 
-      const claimedMeta = {
-        ...meta,
-        pengingat_manual_dikirim_pada: nowIso,
-        pengingat_manual_sent: true,
-      };
-      const claimed = await saveAiFallbackMetaIfPending(env, cleanType, reqId, claimedMeta);
+      const claimed = await patchReminderFlagsIfPending(env, cleanType, reqId, nowIso, true);
       if (!claimed) { skipped += 1; continue; }
 
       const kode = String(reqRow.kode_warung || meta.kode_warung || '').trim().toUpperCase();
@@ -2327,13 +2352,9 @@ async function checkAndSendWajibManualReminders(env, { nowMs = Date.now(), thres
         sent += 1;
       } else {
         // Kembalikan flag agar pengingat tidak hilang bila pengiriman Telegram gagal sementara
-        const latestMeta = await getPaymentMeta(env, cleanType, reqId);
+        const latestMeta = await getPaymentMetaLight(env, cleanType, reqId);
         if (latestMeta && latestMeta.pengingat_manual_dikirim_pada === nowIso) {
-          await saveAiFallbackMetaIfPending(env, cleanType, reqId, {
-            ...latestMeta,
-            pengingat_manual_dikirim_pada: '',
-            pengingat_manual_sent: false,
-          }).catch(() => {});
+          await patchReminderFlagsIfPending(env, cleanType, reqId, '', false).catch(() => {});
         }
         skipped += 1;
       }

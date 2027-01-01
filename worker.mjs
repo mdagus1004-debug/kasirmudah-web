@@ -118,8 +118,8 @@ async function loadAdminDashboardState(env, reqBulan = '') {
     d1All(env, 'perpanjang_requests', 'SELECT * FROM perpanjang_requests ORDER BY created_at DESC'),
     d1All(env, 'addon_requests', 'SELECT * FROM addon_requests ORDER BY created_at DESC'),
     d1All(env, 'pengaturan', 'SELECT * FROM pengaturan'),
-    d1All(env, 'settings', 'SELECT * FROM settings WHERE "key" LIKE ?', ['pay_meta_perpanjang_%']),
-    d1All(env, 'settings', 'SELECT * FROM settings WHERE "key" LIKE ?', ['pay_meta_addon_%']),
+    d1All(env, 'settings', 'SELECT "key", json_remove(value, \'$.bukti_bayar\', \'$.bukti_riwayat\') AS value FROM settings WHERE "key" LIKE ?', ['pay_meta_perpanjang_%']),
+    d1All(env, 'settings', 'SELECT "key", json_remove(value, \'$.bukti_bayar\', \'$.bukti_riwayat\') AS value FROM settings WHERE "key" LIKE ?', ['pay_meta_addon_%']),
     d1All(env, 'settings', 'SELECT * FROM settings WHERE "key" LIKE ?', ['addons_%']),
     d1All(env, 'settings', 'SELECT * FROM settings WHERE "key" LIKE ?', ['tz_%']),
     d1All(env, 'settings', 'SELECT * FROM settings WHERE "key" LIKE ?', ['negara_%']).catch(() => []),
@@ -1490,14 +1490,32 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const q = String(url.searchParams.get('q') || '').trim().toLowerCase();
         const table = type === 'addon' ? 'addon_requests' : 'perpanjang_requests';
         const allRows = await d1All(env, table, 'SELECT * FROM ' + table + ' ORDER BY created_at DESC LIMIT 100');
+        const prefix = 'pay_meta_' + type + '_';
+        const reqMetaKeys = allRows
+          .map((r) => prefix + String(r.id || r.$id || '').trim())
+          .filter((k) => !k.endsWith('_'));
+        const loadReqMetaRows = async () => {
+          const out = [];
+          for (let i = 0; i < reqMetaKeys.length; i += 80) {
+            const chunk = reqMetaKeys.slice(i, i + 80);
+            const ph = chunk.map(() => '?').join(', ');
+            const part = await d1All(
+              env,
+              'settings',
+              'SELECT "key", json_remove(value, \'$.bukti_riwayat\') AS value FROM settings WHERE "key" IN (' + ph + ')',
+              chunk
+            );
+            out.push(...part);
+          }
+          return out;
+        };
         const [metaRows, licenseRows, pengaturanRows, tzRows] = await Promise.all([
-          d1All(env, 'settings', 'SELECT * FROM settings WHERE "key" LIKE ?', ['pay_meta_' + type + '_%']),
+          loadReqMetaRows(),
           d1All(env, 'licenses', 'SELECT * FROM licenses'),
           d1All(env, 'pengaturan', 'SELECT * FROM pengaturan'),
           d1All(env, 'settings', 'SELECT * FROM settings WHERE "key" LIKE ?', ['tz_%']),
         ]);
         const metaById = {};
-        const prefix = 'pay_meta_' + type + '_';
         for (const mr of metaRows) {
           const k = String(mr.key || '');
           if (!k.startsWith(prefix)) continue;
@@ -1908,12 +1926,20 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         for (let i = 0; i < allPayMetaKeys.length; i += 80) {
           const chunk = allPayMetaKeys.slice(i, i + 80);
           const ph = chunk.map(() => '?').join(', ');
-          const rows = await d1All(env, 'settings', 'SELECT * FROM settings WHERE "key" IN (' + ph + ')', chunk).catch(() => []);
+          const rows = await d1All(
+            env,
+            'settings',
+            'SELECT "key", json_extract(value, \'$.status\') AS status, json_extract(value, \'$.verifikasi_akhir_status\') AS verifikasi_akhir_status FROM settings WHERE "key" IN (' + ph + ')',
+            chunk
+          ).catch(() => []);
           payMetaRows.push(...rows);
         }
         const metaByKey = {};
         for (const mr of payMetaRows) {
-          try { metaByKey[String(mr.key || '')] = JSON.parse(String(mr.value || '{}')); } catch (_) {}
+          metaByKey[String(mr.key || '')] = {
+            status: mr.status,
+            verifikasi_akhir_status: mr.verifikasi_akhir_status,
+          };
         }
 
         const isVerifiedStatus = (st) => normalizePaymentStatus(st) === PAYMENT_STATUS.ACTIVE;
@@ -12210,10 +12236,10 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const addonKeys = addonRows.map((r) => 'pay_meta_addon_' + (r.id || r.$id)).filter(Boolean);
         const [metaPerpRows, metaAddonRows] = await Promise.all([
           perpKeys.length
-            ? d1All(env, 'settings', 'SELECT * FROM settings WHERE "key" IN (' + perpKeys.map(() => '?').join(',') + ')', perpKeys)
+            ? d1All(env, 'settings', 'SELECT "key", json_remove(value, \'$.bukti_bayar\', \'$.bukti_riwayat\', \'$.ai_resit\', \'$.ai_alasan\', \'$.wajib_manual_alasan\', \'$.nomor_rujukan\') AS value FROM settings WHERE "key" IN (' + perpKeys.map(() => '?').join(',') + ')', perpKeys)
             : Promise.resolve([]),
           addonKeys.length
-            ? d1All(env, 'settings', 'SELECT * FROM settings WHERE "key" IN (' + addonKeys.map(() => '?').join(',') + ')', addonKeys)
+            ? d1All(env, 'settings', 'SELECT "key", json_remove(value, \'$.bukti_bayar\', \'$.bukti_riwayat\', \'$.ai_resit\', \'$.ai_alasan\', \'$.wajib_manual_alasan\', \'$.nomor_rujukan\') AS value FROM settings WHERE "key" IN (' + addonKeys.map(() => '?').join(',') + ')', addonKeys)
             : Promise.resolve([]),
         ]);
         const perpMetaMap = {};
