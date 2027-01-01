@@ -175,6 +175,9 @@ function broadcastMaskedMenuEvent(env, ctx, kedai, type, menuRow, opts = {}) {
   broadcastToKedai(env, ctx, kedai, type, maskMenuForRole(menuRow, 'bos', info, extras), ['bos']);
   broadcastToKedai(env, ctx, kedai, type, maskMenuForRole(menuRow, 'kasir', info, extras), ['kasir', 'pelayan']);
   broadcastToKedai(env, ctx, kedai, type, maskMenuForRole(menuRow, 'dapur', info, extras), ['dapur']);
+  const kioskMenu = maskMenuForRole(menuRow, 'katalog', info, extras);
+  if (kioskMenu && opts.versiMenu !== undefined) kioskMenu.versi_menu = opts.versiMenu;
+  broadcastToKedai(env, ctx, kedai, type, kioskMenu, ['kiosk']);
 }
 
 function broadcastMaskedMenuBatchEvent(env, ctx, kedai, type, items, opts = {}) {
@@ -183,6 +186,7 @@ function broadcastMaskedMenuBatchEvent(env, ctx, kedai, type, items, opts = {}) 
   const bosMenus = [];
   const kpMenus = [];
   const dapMenus = [];
+  const kioskMenus = [];
   for (const it of items) {
     if (!it || !it.menuRow) continue;
     const info = it.info || null;
@@ -192,12 +196,14 @@ function broadcastMaskedMenuBatchEvent(env, ctx, kedai, type, items, opts = {}) 
     bosMenus.push(maskMenuForRole(it.menuRow, 'bos', info, extras));
     kpMenus.push(maskMenuForRole(it.menuRow, 'kasir', info, extras));
     dapMenus.push(maskMenuForRole(it.menuRow, 'dapur', info, extras));
+    kioskMenus.push(maskMenuForRole(it.menuRow, 'katalog', info, extras));
   }
   if (!bosMenus.length) return;
   const suffix = versiMenu !== undefined ? { versi_menu: versiMenu } : {};
   broadcastToKedai(env, ctx, kedai, type, { menus: bosMenus, ...suffix }, ['bos']);
   broadcastToKedai(env, ctx, kedai, type, { menus: kpMenus, ...suffix }, ['kasir', 'pelayan']);
   broadcastToKedai(env, ctx, kedai, type, { menus: dapMenus, ...suffix }, ['dapur']);
+  broadcastToKedai(env, ctx, kedai, type, { menus: kioskMenus, ...suffix }, ['kiosk']);
 }
 
 async function loadMenuInfoMap(env, kedai, preloaded = null) {

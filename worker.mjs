@@ -43,6 +43,9 @@ const CORS_ALLOW_HEADERS = 'Content-Type, Authorization, X-Admin-Token, X-Shop-T
 
 const MEM_TTL_LICENSE_MS = 45 * 1000;
 const MEM_TTL_KATALOG_MS = 5 * 60 * 1000;
+const KIOSK_ROLE = 'kiosk';
+const KIOSK_TICKET_PREFIX = 'kiosk_ws_ticket:';
+const KIOSK_TICKET_TTL_SEC = 60;
 
 // ---------- helper ----------
 function sanitizePaymentOrderForBoss(out) {
@@ -843,6 +846,34 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
       return json({ ok: true, ticket: resTicket.ticket, role: resTicket.role });
     }
 
+    // KIOSK SUBSCRIBE TICKET (peran baca-saja 'kiosk', validasi checkKioskAccess, tiket 60 detik 1x pakai)
+    if (path === '/api/kiosk-subscribe-ticket' && method === 'POST') {
+      if (!env.ADMIN_KV) {
+        return friendlySvcErr('ADMIN_KV belum di-bind di environment server.');
+      }
+      let body = {}; try { body = await request.json(); } catch (_) {}
+      const bodyKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
+      const bodyMeja = String(body?.meja || '').trim();
+      const accessKiosk = await checkKioskAccess(env, bodyKode, bodyMeja);
+      if (!accessKiosk.ok) {
+        return json({ ok: false, code: accessKiosk.code || 'KIOSK_ADDON_REQUIRED', error: accessKiosk.error }, accessKiosk.status || 403);
+      }
+      const ticketBytes = new Uint8Array(32);
+      crypto.getRandomValues(ticketBytes);
+      const ticket = Array.from(ticketBytes).map((b) => b.toString(16).padStart(2, '0')).join('');
+      const ticketRec = {
+        kind: KIOSK_ROLE,
+        kode: accessKiosk.kode,
+        peran: KIOSK_ROLE,
+        meja: accessKiosk.meja,
+        expiresAt: Date.now() + KIOSK_TICKET_TTL_SEC * 1000,
+      };
+      await env.ADMIN_KV.put(KIOSK_TICKET_PREFIX + ticket, JSON.stringify(ticketRec), {
+        expirationTtl: KIOSK_TICKET_TTL_SEC,
+      });
+      return json({ ok: true, ticket, role: KIOSK_ROLE, kode: accessKiosk.kode, meja: accessKiosk.meja });
+    }
+
     // LAYAR STATUS SNAPSHOT RINGKAS (wajib token rahasia per toko + rate limit + cache 4 detik)
     if (path === '/api/layar-snapshot' && method === 'GET') {
       const qKode = String(url.searchParams.get('kode') || url.searchParams.get('kode_warung') || '').trim().toUpperCase();
@@ -1081,28 +1112,70 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
       }
       const layarTicketKey = LAYAR_TICKET_PREFIX + ticket;
       const cdTicketKey = CD_WS_TICKET_PREFIX + ticket;
+      const kioskTicketKey = KIOSK_TICKET_PREFIX + ticket;
       const staffTicketKey = 'sub_ticket:' + ticket;
       const wantLayar = requestedRole === LAYAR_ROLE;
       const wantCd = requestedRole === CD_ROLE;
-      const wantStaff = Boolean(requestedRole && !wantLayar && !wantCd);
+      const wantKiosk = requestedRole === KIOSK_ROLE;
+      const wantStaff = Boolean(requestedRole && !wantLayar && !wantCd && !wantKiosk);
 
       let layarTicketRec = null;
       let cdTicketRec = null;
+      let kioskTicketRec = null;
       let ticketRec = null;
       if (wantLayar) {
         layarTicketRec = await env.ADMIN_KV.get(layarTicketKey, 'json');
       } else if (wantCd) {
         cdTicketRec = await env.ADMIN_KV.get(cdTicketKey, 'json');
+      } else if (wantKiosk) {
+        kioskTicketRec = await env.ADMIN_KV.get(kioskTicketKey, 'json');
       } else if (wantStaff) {
         ticketRec = await env.ADMIN_KV.get(staffTicketKey, 'json');
       } else {
         ticketRec = await env.ADMIN_KV.get(staffTicketKey, 'json');
         if (!ticketRec) layarTicketRec = await env.ADMIN_KV.get(layarTicketKey, 'json');
         if (!ticketRec && !layarTicketRec) cdTicketRec = await env.ADMIN_KV.get(cdTicketKey, 'json');
+        if (!ticketRec && !layarTicketRec && !cdTicketRec) kioskTicketRec = await env.ADMIN_KV.get(kioskTicketKey, 'json');
+      }
+
+      if (kioskTicketRec) {
+        if (wantStaff || wantLayar || wantCd || kioskTicketRec.kind !== KIOSK_ROLE || String(kioskTicketRec.peran || '').trim().toLowerCase() !== KIOSK_ROLE) {
+          return json({ ok: false, error: 'Akses ditolak: tiket kiosk tidak boleh dipakai untuk peran lain.' }, 403);
+        }
+        if (!kioskTicketRec.expiresAt || kioskTicketRec.expiresAt <= Date.now()) {
+          await env.ADMIN_KV.delete(kioskTicketKey);
+          return json({ ok: false, error: 'Ticket kiosk tidak valid atau kedaluwarsa.' }, 401);
+        }
+        const ticketKodeKiosk = String(kioskTicketRec.kode || '').trim().toUpperCase();
+        if (!ticketKodeKiosk || (cleanKode && ticketKodeKiosk !== cleanKode)) {
+          return json({ ok: false, error: 'Akses ditolak: kode warung tidak sesuai tiket kiosk.' }, 403);
+        }
+        await env.ADMIN_KV.delete(kioskTicketKey);
+        const accessKiosk = await checkKioskAccess(env, ticketKodeKiosk, String(kioskTicketRec.meja || '').trim());
+        if (!accessKiosk.ok) {
+          return json({ ok: false, code: accessKiosk.code, error: accessKiosk.error }, accessKiosk.status || 403);
+        }
+        if (String(request.headers.get('upgrade') || '').toLowerCase() !== 'websocket') {
+          return json({ ok: false, error: 'Upgrade: websocket required' }, 426);
+        }
+        if (!env.KEDAI_ROOM) {
+          return friendlySvcErr('KEDAI_ROOM belum di-bind di environment server.');
+        }
+        const roomIdKiosk = env.KEDAI_ROOM.idFromName(accessKiosk.kode);
+        const stubKiosk = env.KEDAI_ROOM.get(roomIdKiosk);
+        const doHeadersKiosk = new Headers(request.headers);
+        doHeadersKiosk.set('x-kedai-internal', '1');
+        doHeadersKiosk.set('x-shop-kode', accessKiosk.kode);
+        doHeadersKiosk.set('x-shop-role', KIOSK_ROLE);
+        doHeadersKiosk.set('x-shop-nama', accessKiosk.meja);
+        return stubKiosk.fetch('https://kedai-room.internal/__internal/subscribe', {
+          method: 'GET',
+          headers: doHeadersKiosk,
+        });
       }
 
       if (cdTicketRec) {
-        if (wantStaff || wantLayar || cdTicketRec.kind !== CD_ROLE || String(cdTicketRec.peran || '').trim().toLowerCase() !== CD_ROLE) {
+        if (wantStaff || wantLayar || wantKiosk || cdTicketRec.kind !== CD_ROLE || String(cdTicketRec.peran || '').trim().toLowerCase() !== CD_ROLE) {
           return json({ ok: false, error: 'Akses ditolak: tiket layar pelanggan tidak boleh dipakai untuk peran lain.' }, 403);
         }
         if (!cdTicketRec.expiresAt || cdTicketRec.expiresAt <= Date.now()) {
@@ -1138,7 +1211,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
       }
 
       if (layarTicketRec) {
-        if (wantStaff || wantCd || layarTicketRec.kind !== LAYAR_ROLE || String(layarTicketRec.peran || '').trim().toLowerCase() !== LAYAR_ROLE) {
+        if (wantStaff || wantCd || wantKiosk || layarTicketRec.kind !== LAYAR_ROLE || String(layarTicketRec.peran || '').trim().toLowerCase() !== LAYAR_ROLE) {
           return json({ ok: false, error: 'Akses ditolak: tiket layar tidak boleh dipakai untuk peran staf.' }, 403);
         }
         if (!layarTicketRec.expiresAt || layarTicketRec.expiresAt <= Date.now()) {
@@ -1178,6 +1251,9 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
 
       if (!ticketRec || !ticketRec.expiresAt || ticketRec.expiresAt <= Date.now()) {
         if (ticketRec) await env.ADMIN_KV.delete(staffTicketKey);
+        if (wantKiosk) {
+          return json({ ok: false, error: 'Akses ditolak: tiket tidak sah untuk kiosk.' }, 403);
+        }
         if (wantCd) {
           return json({ ok: false, error: 'Akses ditolak: tiket tidak sah untuk layar pelanggan.' }, 403);
         }
@@ -1190,9 +1266,12 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         if (wantStaff && await env.ADMIN_KV.get(cdTicketKey, 'json')) {
           return json({ ok: false, error: 'Akses ditolak: tiket layar pelanggan tidak boleh dipakai untuk peran staf.' }, 403);
         }
+        if (wantStaff && await env.ADMIN_KV.get(kioskTicketKey, 'json')) {
+          return json({ ok: false, error: 'Akses ditolak: tiket kiosk tidak boleh dipakai untuk peran staf.' }, 403);
+        }
         return json({ ok: false, error: 'Ticket subscribe tidak valid atau kedaluwarsa.' }, 401);
       }
-      if (wantLayar || wantCd) {
+      if (wantLayar || wantCd || wantKiosk) {
         return json({ ok: false, error: 'Akses ditolak: tiket staf tidak boleh dipakai untuk peran layar.' }, 403);
       }
       const ticketKode = String(ticketRec.kode || '').trim().toUpperCase();
@@ -3839,6 +3918,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         } catch (_) {}
         const versiMenu = await bumpShopMenuVersion(env, auth.kode);
         broadcastToKedai(env, ctx, auth.kode, 'menu_deleted', { id, versi_menu: versiMenu }, ALL_SHOP_ROLES);
+        broadcastToKedai(env, ctx, auth.kode, 'menu_deleted', { id, versi_menu: versiMenu }, [KIOSK_ROLE]);
         return json({ ok: true, versi_menu: versiMenu });
       }
 
@@ -3957,6 +4037,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         await env.DB.batch(stmts);
         const versiMenu = await bumpShopMenuVersion(env, auth.kode);
         broadcastToKedai(env, ctx, auth.kode, 'menu_created', { contoh: true, added: stmts.length, versi_menu: versiMenu }, ALL_SHOP_ROLES);
+        broadcastToKedai(env, ctx, auth.kode, 'menu_created', { contoh: true, added: stmts.length, versi_menu: versiMenu }, [KIOSK_ROLE]);
         return json({ ok: true, added: stmts.length, alreadyExists: false, versi_menu: versiMenu });
       }
       if (path === '/api/menu/contoh/hapus' && method === 'POST') {
@@ -3996,6 +4077,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         } catch (_) {}
         const versiMenu = await bumpShopMenuVersion(env, auth.kode);
         broadcastToKedai(env, ctx, auth.kode, 'menu_deleted', { contoh: true, deleted: existingContoh.length, versi_menu: versiMenu }, ALL_SHOP_ROLES);
+        broadcastToKedai(env, ctx, auth.kode, 'menu_deleted', { contoh: true, deleted: existingContoh.length, versi_menu: versiMenu }, [KIOSK_ROLE]);
         return json({ ok: true, deleted: existingContoh.length, versi_menu: versiMenu });
       }
 
@@ -11395,6 +11477,10 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             kiosk_mode: nextKioskMode,
             menu_qr_mode: nextMenuQrMode,
           }, ALL_SHOP_ROLES);
+          broadcastToKedai(env, ctx, auth.kode, 'kiosk_config_changed', {
+            keyPrefix: 'kiosk_config',
+            kiosk_mode: nextKioskMode,
+          }, [KIOSK_ROLE]);
           return json({
             ok: true,
             key,
@@ -11536,6 +11622,11 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           const versiMenuSet = keyPrefix === 'menu_opsi' ? await bumpShopMenuVersion(env, auth.kode) : null;
           const updated = await getD1RowById(env, 'settings', existing.id);
           broadcastToKedai(env, ctx, auth.kode, 'setting_changed', { keyPrefix, ...(versiMenuSet !== null ? { versi_menu: versiMenuSet } : {}) }, ALL_SHOP_ROLES);
+          if (keyPrefix === 'menu_opsi') {
+            broadcastToKedai(env, ctx, auth.kode, 'versi_menu_updated', { keyPrefix: 'menu_opsi', versi_menu: versiMenuSet }, [KIOSK_ROLE]);
+          } else if (keyPrefix === 'kiosk_config') {
+            broadcastToKedai(env, ctx, auth.kode, 'kiosk_config_changed', { keyPrefix: 'kiosk_config', kiosk_mode: payloadToStore && payloadToStore.kiosk_mode ? payloadToStore.kiosk_mode : 'pelayan' }, [KIOSK_ROLE]);
+          }
           return json({ ok: true, key, row: updated, ...(versiMenuSet !== null ? { versi_menu: versiMenuSet } : {}) });
         }
         const rid = makeRowIdSafe();
@@ -11545,6 +11636,11 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const versiMenuSet = keyPrefix === 'menu_opsi' ? await bumpShopMenuVersion(env, auth.kode) : null;
         const created = await getD1RowById(env, 'settings', rid);
         broadcastToKedai(env, ctx, auth.kode, 'setting_changed', { keyPrefix, ...(versiMenuSet !== null ? { versi_menu: versiMenuSet } : {}) }, ALL_SHOP_ROLES);
+        if (keyPrefix === 'menu_opsi') {
+          broadcastToKedai(env, ctx, auth.kode, 'versi_menu_updated', { keyPrefix: 'menu_opsi', versi_menu: versiMenuSet }, [KIOSK_ROLE]);
+        } else if (keyPrefix === 'kiosk_config') {
+          broadcastToKedai(env, ctx, auth.kode, 'kiosk_config_changed', { keyPrefix: 'kiosk_config', kiosk_mode: payloadToStore && payloadToStore.kiosk_mode ? payloadToStore.kiosk_mode : 'pelayan' }, [KIOSK_ROLE]);
+        }
         return json({ ok: true, key, row: created, ...(versiMenuSet !== null ? { versi_menu: versiMenuSet } : {}) });
       }
       if (path === '/api/negara/get' && method === 'POST') {

@@ -143,8 +143,12 @@ export class KedaiRoom {
         const targetChannel = String(body?.channel || '').trim();
         const layarSafeEvents = new Set(['status_antrian_updated', 'status_antrian_removed']);
         const cdSafeEvents = new Set(['customer_display_updated', 'customer_display_cleared']);
+        const kioskSafeEvents = new Set(['menu_created', 'menu_updated', 'menu_batch_updated', 'menu_deleted', 'versi_menu_updated', 'kiosk_config_changed']);
+        const kioskOnlyEvents = new Set(['versi_menu_updated', 'kiosk_config_changed']);
         const isLayarSafeEvent = layarSafeEvents.has(type);
         const isCdSafeEvent = cdSafeEvents.has(type);
+        const isKioskSafeEvent = kioskSafeEvents.has(type);
+        const isKioskOnlyEvent = kioskOnlyEvents.has(type);
         let sent = 0;
         for (const ws of sockets) {
           const ident = this._readWsIdentity(ws);
@@ -154,6 +158,8 @@ export class KedaiRoom {
           if (ident.role !== 'layar' && isLayarSafeEvent) continue;
           if (ident.role === 'customer_display' && !isCdSafeEvent) continue;
           if (ident.role !== 'customer_display' && isCdSafeEvent) continue;
+          if (ident.role === 'kiosk' && !isKioskSafeEvent) continue;
+          if (ident.role !== 'kiosk' && isKioskOnlyEvent) continue;
           if (ident.role === 'customer_display' && targetChannel && ident.nama && ident.nama !== targetChannel) continue;
           try {
             ws.send(payloadStr);

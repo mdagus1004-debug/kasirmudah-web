@@ -574,6 +574,7 @@
 </head>
 <body>
 
+<div id="kioskOfflineBanner" role="alert" style="display:none;position:fixed;top:0;left:0;right:0;z-index:9999;background:#b91c1c;color:#fff;font-size:20px;font-weight:800;text-align:center;padding:14px 18px;box-shadow:0 4px 14px rgba(0,0,0,0.25)">Tidak ada internet, silakan pesan di kasir</div>
 <div id="kioskToast" class="kiosk-toast" role="status" aria-live="polite"></div>
 
 <!-- LAYAR ERROR (KODE / MEJA TIDAK ADA / AKSES DITOLAK) -->
@@ -838,6 +839,29 @@
   var pollMenuTimer = null;
   var payFinished = false;
 
+  // WebSocket utama Kiosk + polling cadangan 5 menit (tidur saat WS normal)
+  var KIOSK_WS_PING_MS = 30000;
+  var KIOSK_WS_PONG_TIMEOUT_MS = 15000;
+  var KIOSK_WS_MAX_MISSED_PONGS = 2;
+  var KIOSK_FALLBACK_POLL_MS = 5 * 60 * 1000;
+  var KIOSK_MENU_DEBOUNCE_MS = 500;
+  var KIOSK_RECONNECT_FAILS_FOR_POLL = 3;
+  var kioskWs = null;
+  var kioskWsConnecting = false;
+  var kioskWsStopped = false;
+  var kioskWsOpenedOnce = false;
+  var kioskReconnectAttempt = 0;
+  var kioskReconnectTimer = null;
+  var kioskPingTimer = null;
+  var kioskPongTimer = null;
+  var kioskMissedPongs = 0;
+  var kioskMenuDebounceTimer = null;
+  var kioskPendingMenuVersi = 0;
+  var kioskPendingMenuForce = false;
+  var kioskWakeLock = null;
+  var kioskPollFailCount = 0;
+  var kioskOfflineActive = false;
+
   function kt(key, fallback){
     try{
       if (typeof window !== 'undefined' && typeof window.T === 'function') {
@@ -937,6 +961,58 @@
     el.style.display = 'block';
     toastTimer = setTimeout(function(){ if (el) el.style.display = 'none'; }, tipe === 'error' ? 5000 : 3000);
   }
+  function setKioskOfflineBanner(show){
+    kioskOfflineActive = !!show;
+    var el = document.getElementById('kioskOfflineBanner');
+    if (el) el.style.display = kioskOfflineActive ? 'block' : 'none';
+  }
+  function clearKioskHeartbeat(){
+    if (kioskPingTimer) { clearTimeout(kioskPingTimer); kioskPingTimer = null; }
+    if (kioskPongTimer) { clearTimeout(kioskPongTimer); kioskPongTimer = null; }
+    kioskMissedPongs = 0;
+  }
+  function stopPollingMenu(){
+    if (pollMenuTimer) { clearInterval(pollMenuTimer); pollMenuTimer = null; }
+    kioskPollFailCount = 0;
+  }
+  function startPollingMenu(){
+    if (kioskWsStopped || pollMenuTimer) return;
+    if (kioskWs && kioskWs.readyState === 1) return;
+    pollMenuTimer = setInterval(async function(){
+      if (kioskWsStopped || (kioskWs && kioskWs.readyState === 1)) {
+        stopPollingMenu();
+        return;
+      }
+      if (typeof document !== 'undefined' && document.hidden) return;
+      var ok = await cekVersiMenu();
+      if (ok) {
+        kioskPollFailCount = 0;
+        if (kioskOfflineActive) setKioskOfflineBanner(false);
+      } else {
+        kioskPollFailCount += 1;
+        if (kioskPollFailCount >= 2) {
+          setKioskOfflineBanner(true);
+        }
+      }
+    }, KIOSK_FALLBACK_POLL_MS);
+  }
+  function releaseKioskWakeLock(){
+    try {
+      if (kioskWakeLock && typeof kioskWakeLock.release === 'function') {
+        kioskWakeLock.release().catch(function(){});
+      }
+    } catch(_){}
+    kioskWakeLock = null;
+  }
+  function requestKioskWakeLock(){
+    try {
+      if (typeof navigator !== 'undefined' && navigator.wakeLock && typeof navigator.wakeLock.request === 'function') {
+        navigator.wakeLock.request('screen').then(function(wl){
+          kioskWakeLock = wl;
+        }).catch(function(){});
+      }
+    } catch(_){}
+  }
   function stopOrderTimers(){
     if (pollStatusTimer) { clearInterval(pollStatusTimer); pollStatusTimer = null; }
     if (pollPayTimer) { clearInterval(pollPayTimer); pollPayTimer = null; }
@@ -945,7 +1021,19 @@
   }
   function stopAllTimers(){
     stopOrderTimers();
-    if (pollMenuTimer) { clearInterval(pollMenuTimer); pollMenuTimer = null; }
+    stopPollingMenu();
+    kioskWsStopped = true;
+    clearKioskHeartbeat();
+    if (kioskReconnectTimer) { clearTimeout(kioskReconnectTimer); kioskReconnectTimer = null; }
+    if (kioskMenuDebounceTimer) { clearTimeout(kioskMenuDebounceTimer); kioskMenuDebounceTimer = null; }
+    kioskPendingMenuVersi = 0;
+    kioskPendingMenuForce = false;
+    if (kioskWs) {
+      var oldWs = kioskWs;
+      kioskWs = null;
+      try { oldWs.close(1000, 'stop'); } catch(_){}
+    }
+    releaseKioskWakeLock();
   }
 
   async function apiKiosk(path, body, extraHeaders){
@@ -1525,6 +1613,12 @@
 
   window.kirimPesananBatch = async function(){
     if (submitLock) return; // Kunci klik ganda supaya tidak kirim 2 kali
+    if (kioskOfflineActive) {
+      toast('error', 'Tidak ada internet, silakan pesan di kasir');
+      var offErrEl = document.getElementById('cartErrorMsg');
+      if (offErrEl) { offErrEl.className = 'kiosk-msg error'; offErrEl.textContent = 'Tidak ada internet, silakan pesan di kasir'; }
+      return;
+    }
     if (!tipTerpilih) { showScreen('screenStart'); return; }
     if (kioskMode === 'pelayan' && tipTerpilih === 'dine' && !mejaTerpilih) {
       toast('error', kt('kiosk_meja_wajib_pilih', 'Pilih meja terlebih dahulu.'));
@@ -1991,8 +2085,215 @@
           renderMenuGrid();
         }
       }
-    } catch(_){}
+      return true;
+    } catch(_){
+      return false;
+    }
   }
+
+  function scheduleKioskMenuRefresh(sv, forceRefresh){
+    var numV = parseInt(sv, 10);
+    if (!forceRefresh) {
+      if (!Number.isFinite(numV) || numV <= versiMenuKiosk) return;
+      if (numV > kioskPendingMenuVersi) kioskPendingMenuVersi = numV;
+    } else {
+      kioskPendingMenuForce = true;
+    }
+    if (kioskMenuDebounceTimer) clearTimeout(kioskMenuDebounceTimer);
+    kioskMenuDebounceTimer = setTimeout(async function(){
+      kioskMenuDebounceTimer = null;
+      var targetV = kioskPendingMenuVersi;
+      var doForce = kioskPendingMenuForce;
+      kioskPendingMenuVersi = 0;
+      kioskPendingMenuForce = false;
+      if (!doForce && targetV <= versiMenuKiosk) return;
+      try {
+        await muatMenuDanStatus();
+        if (document.getElementById('screenMenu').classList.contains('active')) {
+          renderKategori();
+          renderMenuGrid();
+        }
+      } catch(_){}
+    }, KIOSK_MENU_DEBOUNCE_MS);
+  }
+
+  function scheduleKioskPing(sock){
+    if (kioskWsStopped || kioskWs !== sock) return;
+    if (kioskPingTimer) clearTimeout(kioskPingTimer);
+    kioskPingTimer = setTimeout(function(){
+      kioskPingTimer = null;
+      if (kioskWsStopped || kioskWs !== sock || sock.readyState !== 1) return;
+      if (typeof document !== 'undefined' && document.hidden) {
+        scheduleKioskPing(sock);
+        return;
+      }
+      try {
+        sock.send('ping');
+      } catch(_){
+        return;
+      }
+      if (!kioskPongTimer) {
+        kioskPongTimer = setTimeout(function(){
+          kioskPongTimer = null;
+          if (kioskWsStopped || kioskWs !== sock) return;
+          kioskMissedPongs += 1;
+          if (kioskMissedPongs >= KIOSK_WS_MAX_MISSED_PONGS) {
+            clearKioskHeartbeat();
+            try { sock.close(4000, 'pong-timeout'); } catch(_){}
+          }
+        }, KIOSK_WS_PONG_TIMEOUT_MS);
+      }
+      scheduleKioskPing(sock);
+    }, KIOSK_WS_PING_MS);
+  }
+
+  function scheduleKioskReconnect(){
+    if (kioskWsStopped || kioskReconnectTimer) return;
+    var baseDelay = Math.min(30000, 2000 * Math.pow(2, kioskReconnectAttempt));
+    var jitter = Math.floor(Math.random() * 5000); // jeda acak 0-5 detik
+    var delay = Math.min(30000, baseDelay + jitter);
+    kioskReconnectAttempt += 1;
+    if (kioskReconnectAttempt >= KIOSK_RECONNECT_FAILS_FOR_POLL) {
+      startPollingMenu();
+    }
+    kioskReconnectTimer = setTimeout(function(){
+      kioskReconnectTimer = null;
+      if (kioskWsStopped) return;
+      if (typeof document !== 'undefined' && document.hidden) return;
+      connectKioskWebSocket();
+    }, delay);
+  }
+
+  async function connectKioskWebSocket(){
+    if (kioskWsStopped || kioskWsConnecting || !KODE || !MEJA) return;
+    if (kioskWs && (kioskWs.readyState === 0 || kioskWs.readyState === 1)) return;
+    if (typeof WebSocket !== 'function') {
+      startPollingMenu();
+      return;
+    }
+
+    kioskWsConnecting = true;
+    var ticket = '';
+    try {
+      var tRes = await fetch('/api/kiosk-subscribe-ticket', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kode_warung: KODE, meja: MEJA })
+      });
+      var tData = await tRes.json().catch(function(){ return {}; });
+      if (!tRes.ok || !tData || tData.ok === false || !tData.ticket) {
+        kioskWsConnecting = false;
+        scheduleKioskReconnect();
+        return;
+      }
+      ticket = String(tData.ticket);
+    } catch(_){
+      kioskWsConnecting = false;
+      scheduleKioskReconnect();
+      return;
+    }
+
+    if (kioskWsStopped) {
+      kioskWsConnecting = false;
+      return;
+    }
+
+    var proto = (typeof location !== 'undefined' && location.protocol === 'https:') ? 'wss://' : 'ws://';
+    var host = (typeof location !== 'undefined' && location.host) ? location.host : 'localhost:3000';
+    var wsUrl = proto + host
+      + '/api/subscribe?kode=' + encodeURIComponent(KODE)
+      + '&ticket=' + encodeURIComponent(ticket)
+      + '&role=kiosk';
+
+    var sock;
+    try {
+      sock = new WebSocket(wsUrl);
+    } catch(_){
+      kioskWsConnecting = false;
+      scheduleKioskReconnect();
+      return;
+    }
+
+    kioskWsConnecting = false;
+    kioskWs = sock;
+
+    sock.onopen = function(){
+      if (kioskWsStopped || kioskWs !== sock) return;
+      var isReconnect = kioskWsOpenedOnce;
+      kioskWsOpenedOnce = true;
+      kioskReconnectAttempt = 0;
+      stopPollingMenu();
+      setKioskOfflineBanner(false);
+      clearKioskHeartbeat();
+      scheduleKioskPing(sock);
+      requestKioskWakeLock();
+      // Saat reconnect, cek versi menu 1x supaya tidak ketinggalan perubahan saat WS putus.
+      if (isReconnect) {
+        cekVersiMenu();
+      }
+    };
+
+    sock.onmessage = function(evMsg){
+      if (kioskWsStopped || kioskWs !== sock) return;
+      var raw = evMsg ? evMsg.data : '';
+      if (raw === 'pong') {
+        if (kioskPongTimer) { clearTimeout(kioskPongTimer); kioskPongTimer = null; }
+        kioskMissedPongs = 0;
+        return;
+      }
+      var msg = null;
+      try { msg = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch(_){ return; }
+      if (!msg || typeof msg !== 'object' || !msg.type) return;
+      var d = (msg.data && typeof msg.data === 'object') ? msg.data : {};
+      if (msg.type === 'menu_updated' || msg.type === 'menu_batch_updated' || msg.type === 'versi_menu_updated' || msg.type === 'menu_created' || msg.type === 'menu_deleted') {
+        var sv = parseInt(d.versi_menu, 10);
+        if (Number.isFinite(sv) && sv > 0) {
+          scheduleKioskMenuRefresh(sv, false);
+        } else {
+          scheduleKioskMenuRefresh(0, true);
+        }
+      } else if (msg.type === 'kiosk_config_changed') {
+        if (d.kiosk_mode !== undefined) {
+          kioskMode = String(d.kiosk_mode || '').trim().toLowerCase() === 'self_service' ? 'self_service' : 'pelayan';
+        } else {
+          scheduleKioskMenuRefresh(0, true);
+        }
+      }
+    };
+
+    sock.onerror = function(){
+      if (kioskWsStopped || kioskWs !== sock) return;
+      if (sock.readyState !== 0 && sock.readyState !== 1) {
+        clearKioskHeartbeat();
+        kioskWs = null;
+        scheduleKioskReconnect();
+      }
+    };
+
+    sock.onclose = function(){
+      if (kioskWs !== sock) return;
+      clearKioskHeartbeat();
+      kioskWs = null;
+      if (!kioskWsStopped) {
+        scheduleKioskReconnect();
+      }
+    };
+  }
+
+  document.addEventListener('visibilitychange', function(){
+    if (kioskWsStopped || !KODE || !MEJA) return;
+    if (document.visibilityState === 'visible') {
+      requestKioskWakeLock();
+      if (!kioskWs || kioskWs.readyState !== 1) {
+        connectKioskWebSocket();
+      }
+      cekVersiMenu();
+    }
+  });
+
+  window.addEventListener('beforeunload', function(){
+    stopAllTimers();
+  });
 
   window.masukKodeKiosk = async function(){
     var inpResto = document.getElementById('inputKodeRestoranKiosk');
@@ -2055,9 +2356,12 @@
       if (typeof window.syncMenuVarianDariServer === 'function') {
         await Promise.resolve(window.syncMenuVarianDariServer(KODE)).catch(function(){});
       }
+      // Snapshot awal 1x, lalu sambung WebSocket (tanpa langsung polling).
       await muatMenuDanStatus();
       showScreen('screenStart');
-      pollMenuTimer = setInterval(cekVersiMenu, 20000);
+      kioskWsStopped = false;
+      requestKioskWakeLock();
+      connectKioskWebSocket();
     } catch(e){
       showErrorScreen(
         kt('kiosk_err_akses_ditolak', 'Akses Kiosk Ditolak'),
