@@ -2221,11 +2221,11 @@
       bos_kiosk_setup_cara2_sub:'Via WhatsApp',
       bos_kiosk_setup_cara3_title:'3. Short Code',
       bos_kiosk_setup_cara3_sub:'4 digits',
-      bos_kiosk_setup_qr_hint:'Have a camera? Scan this QR with a tablet to turn it into a Kiosk.',
-      bos_kiosk_setup_link_hint:'No camera? Tap Copy Link and send it to the tablet.',
+      bos_kiosk_setup_qr_hint:'Scan this QR with a camera tablet to turn it straight into a Kiosk.',
+      bos_kiosk_setup_link_hint:'Tap Copy Link and send it to the tablet if it has no camera.',
       bos_kiosk_setup_copy_1:'Copy Kiosk1 Link',
       bos_kiosk_setup_copy_2:'Copy Kiosk2 Link',
-      bos_kiosk_setup_code_hint:'Type these 2 codes on the tablet: Restaurant Code + Kiosk Code',
+      bos_kiosk_setup_code_hint:'Type the Restaurant Code and Kiosk Code on the tablet.',
       bos_kiosk_setup_lbl_resto_code:'Restaurant Code:',
       bos_kiosk_setup_lbl_kiosk1_code:'Kiosk1 Code:',
       bos_kiosk_setup_lbl_kiosk2_code:'Kiosk2 Code:',
@@ -2289,7 +2289,11 @@
       einv_tut_my_badge:'Malaysia Only',
       einv_tut_my_1:'Step 1: Fill in TIN, SSM No., SST No., MSIC Code, Business Activity, Shop Address',
       einv_tut_my_2:'Step 2: Fill in MyInvois API and Tap Save Tax Data',
-      einv_tut_my_3:'Step 3: Download MyInvois CSV and check MyInvois Submission History in the e-Invoice tab for LHDN'
+      einv_tut_my_3:'Step 3: Download MyInvois CSV and check MyInvois Submission History in the e-Invoice tab for LHDN',
+      bos_mode_kiosk_order_hint:'Choose Restaurant Mode first, then activate the Kiosk tablet.',
+      bos_kiosk_step_1:'Step 1: Choose Restaurant Mode first',
+      bos_kiosk_step_2:'Step 2: Activate Kiosk on the tablet',
+      bos_kiosk_step_3:'Step 3: Scan the QR or enter the Short Code on the tablet'
   };
   if(typeof window !== "undefined" && typeof window.registerBahasa === "function"){
     window.registerBahasa("en", DATA);

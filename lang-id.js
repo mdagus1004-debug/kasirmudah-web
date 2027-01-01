@@ -2221,11 +2221,11 @@
       bos_kiosk_setup_cara2_sub:'Lewat WhatsApp',
       bos_kiosk_setup_cara3_title:'3. Kode Pendek',
       bos_kiosk_setup_cara3_sub:'4 angka',
-      bos_kiosk_setup_qr_hint:'Ada kamera? Pindai QR ini pakai tablet, langsung jadi Kiosk.',
-      bos_kiosk_setup_link_hint:'Tidak ada kamera? Klik Salin Tautan, kirim ke tablet.',
+      bos_kiosk_setup_qr_hint:'Pindai QR ini pakai tablet berkamera agar langsung jadi Kiosk.',
+      bos_kiosk_setup_link_hint:'Klik Salin Tautan lalu kirim ke tablet jika tidak ada kamera.',
       bos_kiosk_setup_copy_1:'Salin Tautan Kiosk1',
       bos_kiosk_setup_copy_2:'Salin Tautan Kiosk2',
-      bos_kiosk_setup_code_hint:'Ketik 2 kode ini di tablet: Kode Restoran + Kode Kiosk',
+      bos_kiosk_setup_code_hint:'Ketik Kode Restoran dan Kode Kiosk di tablet.',
       bos_kiosk_setup_lbl_resto_code:'Kode Restoran:',
       bos_kiosk_setup_lbl_kiosk1_code:'Kode Kiosk1:',
       bos_kiosk_setup_lbl_kiosk2_code:'Kode Kiosk2:',
@@ -2289,7 +2289,11 @@
       einv_tut_my_badge:'Khusus Malaysia',
       einv_tut_my_1:'Langkah 1: Isi TIN, No. SSM, No. SST, Kode MSIC, Keterangan Usaha, Alamat Toko',
       einv_tut_my_2:'Langkah 2: Isi API MyInvois dan Tekan Simpan Data Pajak',
-      einv_tut_my_3:'Langkah 3: Unduh CSV MyInvois dan cek Riwayat Pengiriman MyInvois di tab e-Invoice untuk LHDN'
+      einv_tut_my_3:'Langkah 3: Unduh CSV MyInvois dan cek Riwayat Pengiriman MyInvois di tab e-Invoice untuk LHDN',
+      bos_mode_kiosk_order_hint:'Pilih Mode Restoran dulu, baru aktifkan tablet Kiosk.',
+      bos_kiosk_step_1:'Langkah 1: Pilih Mode Restoran dulu',
+      bos_kiosk_step_2:'Langkah 2: Aktifkan Kiosk di tablet',
+      bos_kiosk_step_3:'Langkah 3: Pindai QR atau masukkan Kode Pendek di tablet'
   };
   if(typeof window !== "undefined" && typeof window.registerBahasa === "function"){
     window.registerBahasa("id", DATA);
