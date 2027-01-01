@@ -18,7 +18,7 @@ import { GROW_SELECT_SESSION_TTL_MS, GROW_SELECT_MAX_DEPTH, GROW_SELECT_ALLOWED_
 import { getGrowSelectDoors, computeGrowSelectMetrics, pickGrowSelectMostImportant, generateGrowSelectOptionsStep, generateGrowSelectActionStep, formatGrowSelectSessionResponse } from './worker/grow-select.mjs';
 import { GROW_DEMO_ALLOWED_EVENTS, getGrowAccessInfo, buildGrowLockedResponse, buildGrowShowcaseDemo, runGrowNightly } from './worker/grow-nightly.mjs';
 import { BACKUP_DAILY_CRON, getDurableBackupStatus, runBackup } from './worker/backup.mjs';
-import { PAYMENT_STATUS, normalizePaymentStatus, getPaymentMeta, savePaymentMeta, generatePaymentOrderNumber, writePaymentAuditLog, validateProofImageDataUrl, bacaResit, enrichPaymentRow, approvePerpanjangOrder, rejectPerpanjangOrder, approveAddonOrder, rejectAddonOrder, cancelPendingPaymentOrder, markPaymentFinalVerified, revokeAutoApprovedOrder, evaluasiResitOtomatis, computeProofHash, checkAndSendWajibManualReminders, maybeCheckWajibManualReminders, expireOverdueAddons } from './worker/pembayaran.mjs';
+import { PAYMENT_STATUS, normalizePaymentStatus, getPaymentMeta, savePaymentMeta, generatePaymentOrderNumber, writePaymentAuditLog, validateProofImageDataUrl, bacaResit, enrichPaymentRow, approvePerpanjangOrder, rejectPerpanjangOrder, approveAddonOrder, rejectAddonOrder, cancelPendingPaymentOrder, markPaymentFinalVerified, revokeAutoApprovedOrder, evaluasiResitOtomatis, computeProofHash, upsertPaymentProofIndex, backfillPaymentProofIndex, checkAndSendWajibManualReminders, maybeCheckWajibManualReminders, expireOverdueAddons } from './worker/pembayaran.mjs';
 import { loadGatewayConfigRow, formatGatewayConfigForBos, buildGatewayConfigForBos, saveGatewayConfig, getGatewayStatusPublic, getMejaTokenFromRequest, attachOrderToMejaSession, expireStaleDynamicPayments, createDynamicPayment, checkDynamicPayment, detectGatewayPayloadRef, processGatewayWebhook, listPaymentIssues, resolvePaymentIssue } from './worker/gateway.mjs';
 import { getLoyaltyConfig, saveLoyaltyConfig, getLoyaltyCustomerByPhone, awardLoyaltyPoints, validateLoyaltyRedeem, claimRedeemPoints, rollbackRedeemPoints, makeRedeemRefKey, allocateSenByWeight } from './worker/loyalty.mjs';
 import { handleAbsenMasuk, handleAbsenPulang, handleAbsenList, handleAbsenKoreksi, handleJadwalList, handleJadwalSave, handleJadwalHariIni } from './worker/absensi.mjs';
@@ -2297,6 +2297,16 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const res = await cancelPendingPaymentOrder(env, { type, reqId, oleh: 'Admin', alasan, isAdmin: true });
         if (!res.ok) return json({ ok: false, error: res.error }, res.status || 400);
         return json(res.data);
+      }
+      if (path === '/api/admin/payment/backfill-proof-index' && method === 'POST') {
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const res = await backfillPaymentProofIndex(env, {
+          dryRun: Boolean(body?.dryRun),
+          limit: body?.limit,
+          offset: body?.offset,
+        });
+        if (!res.ok) return json({ ok: false, error: res.error || 'Backfill gagal.' }, 500);
+        return json(res);
       }
 
       // UJI BACA STRUK (ADMIN, HANYA BACA, TANPA SIMPAN / UBAH DATA)
@@ -12051,7 +12061,32 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           return json({ ok: false, error: 'Status pesanan sudah "' + curStatus + '" dan tidak bisa diubah kembali.' }, 409);
         }
         const imgCheck = validateProofImageDataUrl(body?.bukti_bayar);
-        if (!imgCheck.ok) return json({ ok: false, error: imgCheck.error }, 400);
+        if (!imgCheck.ok) {
+          const rawStr = typeof body?.bukti_bayar === 'string' ? body.bukti_bayar.trim() : '';
+          let alasanVal = imgCheck.error || 'validasi bukti gagal';
+          if (!rawStr) {
+            alasanVal = 'bukti kosong';
+          } else if (rawStr.length > 750000) {
+            const approxKb = Math.round((rawStr.length * 0.75) / 1024);
+            alasanVal = 'ukuran ' + approxKb + ' KB melebihi 500 KB';
+          } else if (!/^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/i.test(rawStr)) {
+            alasanVal = 'format salah (harus JPG/PNG/WEBP)';
+          }
+          await writePaymentAuditLog(env, {
+            kode_warung: kode,
+            aksi: 'BAYAR_GAGAL_VALIDASI',
+            oleh: (meta && meta.diajukan_oleh) || kode,
+            dari: curStatus,
+            ke: curStatus,
+            nomor_pesanan: (meta && meta.nomor_pesanan) || reqId,
+            paket: (meta && meta.paket) || reqRow.paket || type,
+            harga_paket: (meta && meta.harga_paket) || 0,
+            mata_uang: (meta && meta.mata_uang) || '',
+            alasan: alasanVal,
+            waktu: new Date().toISOString(),
+          }).catch(() => {});
+          return json({ ok: false, error: imgCheck.error }, 400);
+        }
 
         const jumlahDibayar = Number(body?.jumlah_dibayar);
         if (!Number.isFinite(jumlahDibayar) || jumlahDibayar <= 0) {
@@ -12115,6 +12150,18 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           pengingat_manual_sent: false,
         };
         await savePaymentMeta(env, type, reqId, nextMeta);
+        await upsertPaymentProofIndex(env, {
+          type,
+          reqId,
+          kode_warung: kode,
+          nomor_pesanan: nextMeta.nomor_pesanan || '',
+          bukti_hash: buktiHash,
+          nomor_rujukan: '',
+          nominal: jumlahDibayar,
+          tarikh_resit: tanggalBayar,
+          status: PAYMENT_STATUS.WAITING_VERIFICATION,
+          created_at: now,
+        }).catch(() => {});
         const negInfoProof = await getShopNegara(env, kode).catch(() => null);
         const mataUangProof = nextMeta.mata_uang || (negInfoProof && negInfoProof.negara === 'ID' ? 'IDR' : 'MYR');
         await writePaymentAuditLog(env, {
