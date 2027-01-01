@@ -2281,7 +2281,15 @@
       varian_contoh_note:'Contoh Varian: Pedas, Jumbo, Ekstra Keju. Contoh Topping: Telur, Keju, Sosis. Klik Simpan Menu setelah selesai.',
       bos_kat_tip_1:'Isi profil toko dulu, lalu simpan.',
       bos_kat_tip_2:'Pilih mode: Lihat Saja untuk pelanggan hanya lihat menu, Pesan Mandiri untuk pelanggan pesan sendiri dari HP.',
-      bos_kat_tip_3:'Simpan, lalu bagikan QR meja ke pelanggan.'
+      bos_kat_tip_3:'Simpan, lalu bagikan QR meja ke pelanggan.',
+      einv_tut_id_badge:'Khusus Indonesia',
+      einv_tut_id_1:'Langkah 1: Isi NPWP dan Status PKP',
+      einv_tut_id_2:'Langkah 2: Tekan Simpan Data Pajak',
+      einv_tut_id_3:'Langkah 3: Unduh CSV / XML Coretax di tab e-Invoice untuk unggah ke portal DJP',
+      einv_tut_my_badge:'Khusus Malaysia',
+      einv_tut_my_1:'Langkah 1: Isi TIN, No. SSM, No. SST, Kode MSIC, Keterangan Usaha, Alamat Toko',
+      einv_tut_my_2:'Langkah 2: Isi API MyInvois dan Tekan Simpan Data Pajak',
+      einv_tut_my_3:'Langkah 3: Unduh CSV MyInvois dan cek Riwayat Pengiriman MyInvois di tab e-Invoice untuk LHDN'
   };
   if(typeof window !== "undefined" && typeof window.registerBahasa === "function"){
     window.registerBahasa("id", DATA);

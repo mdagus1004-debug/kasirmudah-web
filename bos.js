@@ -1588,7 +1588,7 @@ TT('bos_gagal_muat_katalog','Gagal memuat pengaturan Menu Digital. Periksa konek
 }
 function ensureBosEinvoiceLoaded(){
 return ensureScriptOnceBos(
-'bos-einvoice.js?v=13.5',
+'bos-einvoice.js?v=13.6',
 function(){ return typeof window.muatEinvoiceBos === 'function' && !window.muatEinvoiceBos.__kmLazyStub; },
 TT('bos_gagal_muat_einvoice','Gagal memuat fitur e-Invoice. Periksa koneksi internet.')
 );

@@ -1668,6 +1668,22 @@
               <div class="card" style="margin-bottom:0" id="cardEinvoicePajakBos">
                 <h2 id="einvoiceCardTitle" data-i18n="einv_judul">Identitas Pajak &amp; e-Invoice</h2>
                 <p class="muted" id="einvoiceCardSub" style="margin:0 0 10px;font-size:12.5px" data-i18n="einv_sub">Siap untuk e-Invoice manual sesuai negara warung.</p>
+                <div id="tutorialEinvoiceID" class="hidden" style="margin:0 0 10px;padding:8px 12px;border-radius:8px;background:#f8fafc;border:1px solid var(--line-soft);font-size:12.5px;line-height:1.5;color:var(--ink)">
+                  <div id="lblTutEinvIdBadge" style="font-size:11px;font-weight:700;color:var(--muted);margin-bottom:4px" data-i18n="einv_tut_id_badge">Khusus Indonesia</div>
+                  <ol style="margin:0;padding:0 0 0 18px">
+                    <li id="lblTutEinvId1" data-i18n="einv_tut_id_1">Langkah 1: Isi NPWP dan Status PKP</li>
+                    <li id="lblTutEinvId2" data-i18n="einv_tut_id_2">Langkah 2: Tekan Simpan Data Pajak</li>
+                    <li id="lblTutEinvId3" data-i18n="einv_tut_id_3">Langkah 3: Unduh CSV / XML Coretax di tab e-Invoice untuk unggah ke portal DJP</li>
+                  </ol>
+                </div>
+                <div id="tutorialEinvoiceMY" class="hidden" style="margin:0 0 10px;padding:8px 12px;border-radius:8px;background:#f8fafc;border:1px solid var(--line-soft);font-size:12.5px;line-height:1.5;color:var(--ink)">
+                  <div id="lblTutEinvMyBadge" style="font-size:11px;font-weight:700;color:var(--muted);margin-bottom:4px" data-i18n="einv_tut_my_badge">Khusus Malaysia</div>
+                  <ol style="margin:0;padding:0 0 0 18px">
+                    <li id="lblTutEinvMy1" data-i18n="einv_tut_my_1">Langkah 1: Isi TIN, No. SSM, No. SST, Kode MSIC, Keterangan Usaha, Alamat Toko</li>
+                    <li id="lblTutEinvMy2" data-i18n="einv_tut_my_2">Langkah 2: Isi API MyInvois dan Tekan Simpan Data Pajak</li>
+                    <li id="lblTutEinvMy3" data-i18n="einv_tut_my_3">Langkah 3: Unduh CSV MyInvois dan cek Riwayat Pengiriman MyInvois di tab e-Invoice untuk LHDN</li>
+                  </ol>
+                </div>
                 <div id="einvoiceFieldsMY" class="hidden">
                   <label id="lblEinvMyTin" for="einvMyTin"></label>
                   <input id="einvMyTin" type="text" maxlength="40">
@@ -2652,7 +2668,7 @@
 
 <script src="license.js?v=10.2"></script>
 <script src="offline.js?v=3"></script>
-<script src="bahasa-core.js?v=13.19"></script>
+<script src="bahasa-core.js?v=13.20"></script>
 <script src="subscribe.js?v=3"></script>
 <script src="riwayat-lipat.js?v=1"></script>
 <script>
@@ -3433,7 +3449,7 @@ function terjemahBos(){
     if(typeof window.terapkanTerjemahanOtomatis === 'function') window.terapkanTerjemahanOtomatis();
   }catch(e){}
 }
-window.kmMuatSetelahBahasa(['bos.js?v=14.4'], function(){
+window.kmMuatSetelahBahasa(['bos.js?v=14.5'], function(){
   tampilMataUangBos();
   terjemahBos();
 });

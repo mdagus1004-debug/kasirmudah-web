@@ -81,6 +81,8 @@ function toggleEinvoiceFieldsByNegara(negara){
   let isMy = up === 'MY';
   let myEl = document.getElementById('einvoiceFieldsMY');
   let idEl = document.getElementById('einvoiceFieldsID');
+  let tutIdEl = document.getElementById('tutorialEinvoiceID');
+  let tutMyEl = document.getElementById('tutorialEinvoiceMY');
   let myApiEl = document.getElementById('einvoiceMyInvoisSection');
   let idOnlyEl = document.getElementById('einvoiceIdCsvOnlyNote');
   let subWrap = document.getElementById('myinvoisSubmissionsWrap');
@@ -97,8 +99,14 @@ function toggleEinvoiceFieldsByNegara(negara){
   let btnXml = document.getElementById('btnEinvoiceCoretaxXml');
   if(isId){
     _removeOrClearEl(myEl);
+    _removeOrClearEl(tutMyEl);
     _removeOrClearEl(myApiEl);
     _removeOrClearEl(subWrap);
+    if(tutIdEl) tutIdEl.classList.remove('hidden');
+    _setLblPh('lblTutEinvIdBadge', null, 'einv_tut_id_badge', 'Khusus Indonesia');
+    _setLblPh('lblTutEinvId1', null, 'einv_tut_id_1', 'Langkah 1: Isi NPWP dan Status PKP');
+    _setLblPh('lblTutEinvId2', null, 'einv_tut_id_2', 'Langkah 2: Tekan Simpan Data Pajak');
+    _setLblPh('lblTutEinvId3', null, 'einv_tut_id_3', 'Langkah 3: Unduh CSV / XML Coretax di tab e-Invoice untuk unggah ke portal DJP');
     if(idEl) idEl.classList.remove('hidden');
     if(btnXml){
       btnXml.classList.remove('hidden');
@@ -120,9 +128,15 @@ function toggleEinvoiceFieldsByNegara(negara){
     _syncTombolBeliEfakturBos(false);
   } else if(isMy){
     _removeOrClearEl(idEl);
+    _removeOrClearEl(tutIdEl);
     _removeOrClearEl(idOnlyEl);
     _syncTombolBeliEfakturBos(false);
     if(btnXml) btnXml.classList.add('hidden');
+    if(tutMyEl) tutMyEl.classList.remove('hidden');
+    _setLblPh('lblTutEinvMyBadge', null, 'einv_tut_my_badge', 'Khusus Malaysia');
+    _setLblPh('lblTutEinvMy1', null, 'einv_tut_my_1', 'Langkah 1: Isi TIN, No. SSM, No. SST, Kode MSIC, Keterangan Usaha, Alamat Toko');
+    _setLblPh('lblTutEinvMy2', null, 'einv_tut_my_2', 'Langkah 2: Isi API MyInvois dan Tekan Simpan Data Pajak');
+    _setLblPh('lblTutEinvMy3', null, 'einv_tut_my_3', 'Langkah 3: Unduh CSV MyInvois dan cek Riwayat Pengiriman MyInvois di tab e-Invoice untuk LHDN');
     if(myEl) myEl.classList.remove('hidden');
     if(myApiEl) myApiEl.classList.remove('hidden');
     if(subWrap) subWrap.classList.remove('hidden');
@@ -158,6 +172,8 @@ function toggleEinvoiceFieldsByNegara(negara){
   } else {
     if(myEl) myEl.classList.add('hidden');
     if(idEl) idEl.classList.add('hidden');
+    if(tutIdEl) tutIdEl.classList.add('hidden');
+    if(tutMyEl) tutMyEl.classList.add('hidden');
     if(myApiEl) myApiEl.classList.add('hidden');
     if(idOnlyEl) idOnlyEl.classList.add('hidden');
     if(subWrap) subWrap.classList.add('hidden');

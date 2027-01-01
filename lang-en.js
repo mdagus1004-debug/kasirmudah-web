@@ -2281,7 +2281,15 @@
       varian_contoh_note:'Variant examples: Spicy, Jumbo, Extra Cheese. Topping examples: Egg, Cheese, Sausage. Click Save Menu when done.',
       bos_kat_tip_1:'Fill in your shop profile first, then save.',
       bos_kat_tip_2:'Choose mode: View Only lets customers browse the menu, Self-Order lets them order from their phone.',
-      bos_kat_tip_3:'Save, then share the table QR with customers.'
+      bos_kat_tip_3:'Save, then share the table QR with customers.',
+      einv_tut_id_badge:'Indonesia Only',
+      einv_tut_id_1:'Step 1: Fill in NPWP and PKP Status',
+      einv_tut_id_2:'Step 2: Tap Save Tax Data',
+      einv_tut_id_3:'Step 3: Download Coretax CSV / XML in the e-Invoice tab to upload to the DJP portal',
+      einv_tut_my_badge:'Malaysia Only',
+      einv_tut_my_1:'Step 1: Fill in TIN, SSM No., SST No., MSIC Code, Business Activity, Shop Address',
+      einv_tut_my_2:'Step 2: Fill in MyInvois API and Tap Save Tax Data',
+      einv_tut_my_3:'Step 3: Download MyInvois CSV and check MyInvois Submission History in the e-Invoice tab for LHDN'
   };
   if(typeof window !== "undefined" && typeof window.registerBahasa === "function"){
     window.registerBahasa("en", DATA);
