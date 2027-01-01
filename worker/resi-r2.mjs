@@ -148,6 +148,139 @@ async function readResiDataUrlFromR2(env, key) {
   return 'data:' + mime + ';base64,' + bytesToBase64(bytes);
 }
 
+function guessResiMimeFromKey(key) {
+  const lower = String(key || '').toLowerCase();
+  if (lower.endsWith('.png')) return 'image/png';
+  if (lower.endsWith('.webp')) return 'image/webp';
+  return 'image/jpeg';
+}
+
+function buildSafeResiFilename(nomorPesanan, key, mime) {
+  const ext = mimeToExt(normalizeMime(mime) || guessResiMimeFromKey(key));
+  const keyBase = String(key || '').split('/').pop() || '';
+  const safeBase = sanitizeKeySegment(nomorPesanan || keyBase.replace(/\.[^.]+$/, '') || 'resi', 'resi');
+  return 'resi-' + safeBase + '.' + ext;
+}
+
+async function readResiBytesFromR2(env, key) {
+  if (!env || !env.RESI_BUCKET || typeof env.RESI_BUCKET.get !== 'function') return null;
+  if (!isSafeResiR2Key(key)) return null;
+  try {
+    const obj = await env.RESI_BUCKET.get(key);
+    if (!obj) return null;
+    const ab = await obj.arrayBuffer();
+    const bytes = new Uint8Array(ab);
+    if (!bytes.length) return null;
+    const rawMime = (obj.httpMetadata && obj.httpMetadata.contentType) || '';
+    const mime = normalizeMime(rawMime) || guessResiMimeFromKey(key);
+    return {
+      bytes,
+      mime,
+      size: bytes.byteLength,
+      key,
+    };
+  } catch (err) {
+    console.error('r2_read_bytes_error', key, sanitizeErrorMessage(err?.message || 'gagal', getRedactSecretsFromEnv(env)));
+    return null;
+  }
+}
+
+async function resolveResiPhotoBytes(env, { type = 'perpanjang', reqId = '', meta = null, kodeWarung = '', nomorPesanan = '', dataUrlGambar = '' } = {}) {
+  const cleanType = type === 'addon' ? 'addon' : 'perpanjang';
+  const cleanId = String(reqId || '').trim();
+  const m = (meta && typeof meta === 'object') ? meta : {};
+  const lookupKode = String(kodeWarung || m.kode_warung || '').trim().toUpperCase();
+  const lookupNomor = String(nomorPesanan || m.nomor_pesanan || '').trim();
+
+  // (1) bukti_bayar_key / bukti_bayar_url dari metadata pesanan
+  const metaKey = extractKeyFromProofUrl(m.bukti_bayar_key || m.bukti_bayar_url || '');
+  if (metaKey) {
+    const hit = await readResiBytesFromR2(env, metaKey);
+    if (hit) {
+      return {
+        ok: true,
+        source: 'bukti_bayar_key',
+        key: hit.key,
+        bytes: hit.bytes,
+        mime: hit.mime,
+        size: hit.size,
+        filename: buildSafeResiFilename(lookupNomor, hit.key, hit.mime),
+      };
+    }
+  }
+
+  // (2) payment_proof_index.r2_key (atau proof_url) berdasarkan jenis & pesanan_id
+  let indexKode = lookupKode;
+  let indexNomor = lookupNomor;
+  if (cleanId && env && env.DB) {
+    const indexRow = await d1First(
+      env,
+      'payment_proof_index',
+      'SELECT kode_warung, nomor_pesanan, r2_key, proof_url FROM payment_proof_index WHERE jenis = ? AND pesanan_id = ? LIMIT 1',
+      [cleanType, cleanId]
+    ).catch(() => null);
+    if (indexRow) {
+      if (!indexKode) indexKode = String(indexRow.kode_warung || '').trim().toUpperCase();
+      if (!indexNomor) indexNomor = String(indexRow.nomor_pesanan || '').trim();
+      const idxKey = extractKeyFromProofUrl(indexRow.r2_key || indexRow.proof_url || '');
+      if (idxKey && idxKey !== metaKey) {
+        const hit = await readResiBytesFromR2(env, idxKey);
+        if (hit) {
+          return {
+            ok: true,
+            source: 'payment_proof_index',
+            key: hit.key,
+            bytes: hit.bytes,
+            mime: hit.mime,
+            size: hit.size,
+            filename: buildSafeResiFilename(indexNomor || lookupNomor, hit.key, hit.mime),
+          };
+        }
+      }
+    }
+  }
+
+  // (3) Fallback findLatestResiObjectInR2(env, kode_warung, nomor_pesanan)
+  if (indexKode && indexNomor) {
+    const found = await findLatestResiObjectInR2(env, indexKode, indexNomor);
+    if (found && found.key) {
+      const hit = await readResiBytesFromR2(env, found.key);
+      if (hit) {
+        return {
+          ok: true,
+          source: 'r2_list',
+          key: hit.key,
+          bytes: hit.bytes,
+          mime: hit.mime,
+          size: hit.size,
+          filename: buildSafeResiFilename(indexNomor, hit.key, hit.mime),
+        };
+      }
+    }
+  }
+
+  // (4) Fallback legacy base64 data URL
+  const legacyCandidate = (typeof m.bukti_bayar === 'string' && m.bukti_bayar.startsWith('data:image/'))
+    ? m.bukti_bayar
+    : ((typeof dataUrlGambar === 'string' && dataUrlGambar.startsWith('data:image/')) ? dataUrlGambar : '');
+  if (legacyCandidate) {
+    const parsed = parseResiDataUrl(legacyCandidate);
+    if (parsed.ok) {
+      return {
+        ok: true,
+        source: 'legacy_base64',
+        key: '',
+        bytes: parsed.bytes,
+        mime: parsed.mime,
+        size: parsed.size,
+        filename: buildSafeResiFilename(indexNomor || lookupNomor, '', parsed.mime),
+      };
+    }
+  }
+
+  return { ok: false, reason: 'foto_tidak_ditemukan' };
+}
+
 function buildBinaryImageResponse(body, mime) {
   const safeMime = normalizeMime(mime) || 'image/jpeg';
   return new Response(body, {
@@ -583,6 +716,8 @@ export {
   extractKeyFromProofUrl,
   uploadResiDataUrlToR2,
   readResiDataUrlFromR2,
+  readResiBytesFromR2,
+  resolveResiPhotoBytes,
   findLatestResiObjectInR2,
   handleAdminGetProofPhoto,
   backfillPaymentProofsToR2,

@@ -3,9 +3,9 @@ import { DEFAULT_SHOP_TIMEZONE, getRedactSecretsFromEnv, sanitizeErrorMessage, f
 import { invalidateShopLicenseCache } from './cache.mjs';
 import { d1All, d1First, d1Run, getD1RowById } from './d1.mjs';
 import { ADDON_PRICES_RM, QUOTA_ADDONS, PAID_ONLY_FEATURE_ADDONS, SETTINGS_FEATURE_ADDONS, ADDON_DURATION_DAYS, MAX_KIOSK_QUOTA, parseAddonExpiresMap, getAddonPackDelta, getAddonPriceIdr, getPerpanjangHari, getEffectiveKioskQuota, checkAddonEligibility, getPerpanjangPriceRm, getPerpanjangPriceIdr, getCabangPriceIdr, isCabangLicense, normalizeTier, normalizePeriode, inferTierFromPaket, getQuotaForTier, isLicenseSetupServer, findLicenseByKode } from './lisensi.mjs';
-import { sendTelegramPaymentNotification } from './alert.mjs';
+import { sendTelegramPaymentNotification, sendTelegramPaymentPhoto } from './alert.mjs';
 import { getShopTimezone, getShopNegara } from './toko.mjs';
-import { readResiDataUrlFromR2 } from './resi-r2.mjs';
+import { readResiDataUrlFromR2, resolveResiPhotoBytes } from './resi-r2.mjs';
 
 function hasOrderProof(meta) {
   if (!meta || typeof meta !== 'object') return false;
@@ -1929,7 +1929,7 @@ async function revokeAutoApprovedOrder(env, { type, reqId, alasan, oleh = 'Admin
   };
 }
 
-function buildWajibManualTelegramText({ reqId, nomorPesanan, warungLabel, paket = '', hargaStr, nominalTerbacaTxt, rujukan, alasan, dupRefLabel, isReminder = false }) {
+function buildWajibManualTelegramText({ reqId, nomorPesanan, warungLabel, paket = '', hargaStr, nominalTerbacaTxt, tanggalResi = '', rujukan, alasan, dupRefLabel, isReminder = false }) {
   const header = isReminder
     ? 'PENGINGAT - PERLU VERIFIKASI MANUAL (lebih dari 6 jam belum diputuskan admin)'
     : 'PERLU VERIFIKASI MANUAL';
@@ -1942,10 +1942,33 @@ function buildWajibManualTelegramText({ reqId, nomorPesanan, warungLabel, paket 
   if (paket) lines.push('Jenis/Paket: ' + String(paket));
   lines.push('Tagihan: ' + String(hargaStr || '-'));
   if (nominalTerbacaTxt) lines.push('Nominal terbaca: ' + nominalTerbacaTxt);
+  if (!isReminder || tanggalResi) {
+    lines.push('Tanggal Resi: ' + (String(tanggalResi || '').trim() || 'tidak terbaca'));
+  }
   if (rujukan) lines.push('Rujukan: ' + rujukan);
   lines.push('Alasan: ' + String(alasan || 'wajib verifikasi manual'));
   if (dupRefLabel) lines.push('Pembanding duplikat: ' + dupRefLabel);
   return lines.join('\n');
+}
+
+async function sendWajibManualTelegramPhoto(env, { type, reqId, meta, kodeWarung, nomorPesanan, dataUrlGambar, text, inlineButtons }) {
+  let photo = null;
+  try {
+    photo = await resolveResiPhotoBytes(env, {
+      type,
+      reqId,
+      meta,
+      kodeWarung,
+      nomorPesanan,
+      dataUrlGambar,
+    });
+  } catch (_) {
+    photo = null;
+  }
+  if (photo && photo.ok && photo.bytes) {
+    return await sendTelegramPaymentPhoto(env, photo.bytes, photo.mime, photo.filename, text, inlineButtons);
+  }
+  return await sendTelegramPaymentPhoto(env, null, '', '', text, inlineButtons);
 }
 
 async function evaluasiResiOtomatis(env, { type, reqId, dataUrlGambar = '', buktiHash = '', buktiVersi = '' }) {
@@ -2073,11 +2096,21 @@ async function evaluasiResiOtomatis(env, { type, reqId, dataUrlGambar = '', bukt
         paket: meta.paket || reqRow.paket || cleanType,
         hargaStr: formatNominalSingkat(expectedCurrency, hargaValidasi),
         nominalTerbacaTxt: 'tidak terbaca',
+        tanggalResi: 'tidak terbaca',
         rujukan: '-',
         alasan: alasanGagal,
         dupRefLabel: dupHash.duplicate ? formatDupOrderRef(dupHash) : '',
       });
-      const tgRes = await sendTelegramPaymentNotification(env, tgText, inlineButtons);
+      const tgRes = await sendWajibManualTelegramPhoto(env, {
+        type: cleanType,
+        reqId: cleanId,
+        meta,
+        kodeWarung: kode,
+        nomorPesanan: meta.nomor_pesanan || cleanId,
+        dataUrlGambar,
+        text: tgText,
+        inlineButtons,
+      });
       return {
         ok: true,
         keputusan: 'perlu_keputusan_admin',
@@ -2224,11 +2257,21 @@ async function evaluasiResiOtomatis(env, { type, reqId, dataUrlGambar = '', bukt
           paket: meta.paket || reqRow.paket || cleanType,
           hargaStr: formatNominalSingkat(expectedCurrency, hargaValidasi),
           nominalTerbacaTxt,
+          tanggalResi: h.tanggal || 'tidak terbaca',
           rujukan: normalizedRujukan || '-',
           alasan: recheckAlasan,
           dupRefLabel: recheckDup ? formatDupOrderRef(recheckDup) : '',
         });
-        const tgRes = await sendTelegramPaymentNotification(env, tgText, inlineButtons);
+        const tgRes = await sendWajibManualTelegramPhoto(env, {
+          type: cleanType,
+          reqId: cleanId,
+          meta,
+          kodeWarung: kode,
+          nomorPesanan: meta.nomor_pesanan || cleanId,
+          dataUrlGambar,
+          text: tgText,
+          inlineButtons,
+        });
         return {
           ok: true,
           keputusan: 'perlu_keputusan_admin',
@@ -2308,11 +2351,21 @@ async function evaluasiResiOtomatis(env, { type, reqId, dataUrlGambar = '', bukt
         paket: meta.paket || reqRow.paket || cleanType,
         hargaStr: formatNominalSingkat(expectedCurrency, hargaValidasi),
         nominalTerbacaTxt: formatNominalSingkat(h.mata_uang || expectedCurrency, h.nominal),
+        tanggalResi: h.tanggal || 'tidak terbaca',
         rujukan: normalizedRujukan || '-',
         alasan: fallbackAlasan,
         dupRefLabel: '',
       });
-      const tgRes = await sendTelegramPaymentNotification(env, tgText, inlineButtons);
+      const tgRes = await sendWajibManualTelegramPhoto(env, {
+        type: cleanType,
+        reqId: cleanId,
+        meta,
+        kodeWarung: kode,
+        nomorPesanan: meta.nomor_pesanan || cleanId,
+        dataUrlGambar,
+        text: tgText,
+        inlineButtons,
+      });
       return { ok: true, keputusan: 'perlu_keputusan_admin', wajib_manual: true, alasan: fallbackAlasan, telegramSent: Boolean(tgRes && tgRes.sent) };
     }
 
@@ -2345,11 +2398,21 @@ async function evaluasiResiOtomatis(env, { type, reqId, dataUrlGambar = '', bukt
       paket: meta.paket || reqRow.paket || cleanType,
       hargaStr: formatNominalSingkat(expectedCurrency, hargaValidasi),
       nominalTerbacaTxt,
+      tanggalResi: h.tanggal || 'tidak terbaca',
       rujukan: normalizedRujukan || '-',
       alasan: aiAlasan,
       dupRefLabel: dupMatched ? formatDupOrderRef(dupMatched) : '',
     });
-    const tgRes = await sendTelegramPaymentNotification(env, tgText, inlineButtons);
+    const tgRes = await sendWajibManualTelegramPhoto(env, {
+      type: cleanType,
+      reqId: cleanId,
+      meta,
+      kodeWarung: kode,
+      nomorPesanan: meta.nomor_pesanan || cleanId,
+      dataUrlGambar,
+      text: tgText,
+      inlineButtons,
+    });
     return {
       ok: true,
       keputusan: 'perlu_keputusan_admin',

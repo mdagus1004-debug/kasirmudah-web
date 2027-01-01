@@ -8,7 +8,7 @@ import { ADDON_PRICES_RM, INCLUDED_ALL_TIER_ADDONS, QUOTA_ADDONS, MAX_KIOSK_QUOT
 import { LAYAR_ROLE, LAYAR_TICKET_PREFIX, checkLayarRateLimit, issueLayarSubscribeTicket, getLayarSnapshot, broadcastLayarQueueUpdate } from './worker/layar.mjs';
 import { CD_ROLE, CD_WS_TICKET_PREFIX, verifyCdDeviceToken, startCustomerDisplayPair, redeemCustomerDisplayPair, issueCustomerDisplayWsTicketFromDevice, getCustomerDisplaySnapshot, pushCustomerDisplayState, unpairCustomerDisplay } from './worker/customer-display.mjs';
 import { PIN_LOGIN_MAX_ATTEMPTS, checkLoginRateLimit, recordLoginFailure, safeEqual, hashPin, verifyPinHash, sanitizeStaf, parseCookies, getClientIp, getShopTokenFromRequest, revokeShopSockets, createShopSession, deleteMatchingShopSessions, verifyShopSession, verifyAdminRequest, handleAdminLogin, generateSixDigitOtp, verifyOtpOwnerSession, getActorFromAuth, verifyShopOrKatalog } from './worker/auth.mjs';
-import { getOtpFromEmail, isResendConfigured, answerTelegramCallback, editTelegramMessageText, handleUnhandledErrorSafe, sendBackupAlertEmail, sendBackupAlertTelegram } from './worker/alert.mjs';
+import { getOtpFromEmail, isResendConfigured, answerTelegramCallback, editTelegramMessageText, editTelegramMessageCaption, handleUnhandledErrorSafe, sendBackupAlertEmail, sendBackupAlertTelegram } from './worker/alert.mjs';
 import { translateErrorMessage } from './worker/error-messages.mjs';
 import { PUBLIC_KATALOG_SETTINGS, maskMenuForRole, broadcastMaskedMenuEvent, broadcastMenuUpdates, applyMenuPatchForBos, getShopMenuVersion, bumpShopMenuVersion } from './worker/menu.mjs';
 import { SATUAN_BAHAN_LIST, ALASAN_KURANG_BAHAN_LIST, ALASAN_OPNAME_KURANG_LIST, normCaraStok, isStokBahanKosong, parseNullableStokBahan, ensurePaketEColumns, ensurePaketGSchema, parseOptionalAmbangMenipis, parseOptionalAmbangMenu, normalisasiAlasanKurangBahan, normalisasiAlasanOpnameKurang, normalisasiSatuan, isSatuanKnown, satuanSekeluarga, keBasisSatuan, dariBasisSatuan, decimalToScaledBigInt, scaledBigIntToNumber, preparePergerakanStok, prepareLogStok, formatBahanRow, hitungDetailPorsiDariRincian, hitungPorsiDariRincian, hitungModalDariRincian, hitungInfoResepMenu, hitungUlangPorsiDariBahan, buildReturOrderStokStmts, buildVerifikasiOrdersPlan, getSemakPagiCandidates } from './worker/stok.mjs';
@@ -12536,6 +12536,10 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         if (!adminChatId || String(chatId ?? '') !== adminChatId) {
           return json({ ok: true, ignored: true });
         }
+        const isPhotoMsg = Boolean(Array.isArray(msg.photo) && msg.photo.length > 0);
+        const editTgMsg = (text) => isPhotoMsg
+          ? editTelegramMessageCaption(env, chatId, messageId, text)
+          : editTelegramMessageText(env, chatId, messageId, text);
         const cbData = String(cb.data || '');
         const match = cbData.match(/^bayar:(lulus|tolak|verif|balik):(perpanjang|tambahan):([A-Za-z0-9_-]{1,80})$/);
         if (!match) {
@@ -12560,7 +12564,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             return json({ ok: false, error: res.error }, 200);
           }
           await answerTelegramCallback(env, cbId, 'Sudah ditandai verifikasi akhir oleh admin');
-          await editTelegramMessageText(env, chatId, messageId, 'Sudah dicek mutasi & verifikasi akhir selesai oleh admin');
+          await editTgMsg('Sudah dicek mutasi & verifikasi akhir selesai oleh admin');
           return json({ ok: true, action: 'verif', type: foundType, reqId });
         }
 
@@ -12576,7 +12580,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             return json({ ok: false, error: res.error }, 200);
           }
           await answerTelegramCallback(env, cbId, 'Aktivasi dimatikan & dibalikkan');
-          await editTelegramMessageText(env, chatId, messageId, 'Aktivasi otomatis dimatikan & dibalikkan oleh admin: ' + (res.data.pembalikan_detail || ''));
+          await editTgMsg('Aktivasi otomatis dimatikan & dibalikkan oleh admin: ' + (res.data.pembalikan_detail || ''));
           return json({ ok: true, action: 'balik', type: foundType, reqId, pembalikan_detail: res.data.pembalikan_detail });
         }
 
@@ -12600,7 +12604,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             return json({ ok: false, error: res.error }, 200);
           }
           await answerTelegramCallback(env, cbId, 'Sudah diluluskan oleh admin');
-          await editTelegramMessageText(env, chatId, messageId, 'Sudah diluluskan oleh admin');
+          await editTgMsg('Sudah diluluskan oleh admin');
           return json({ ok: true, action: 'lulus', type: foundType, reqId });
         }
 
@@ -12612,7 +12616,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           return json({ ok: false, error: res.error }, 200);
         }
         await answerTelegramCallback(env, cbId, 'Sudah ditolak oleh admin');
-        await editTelegramMessageText(env, chatId, messageId, 'Sudah ditolak oleh admin');
+        await editTgMsg('Sudah ditolak oleh admin');
         return json({ ok: true, action: 'tolak', type: foundType, reqId });
       }
 

@@ -129,6 +129,66 @@ async function sendTelegramPaymentNotification(env, text, inlineButtons = null) 
   return await callTelegramBotApi(env, 'sendMessage', payload);
 }
 
+const TELEGRAM_CAPTION_MAX_LEN = 1024;
+const TELEGRAM_PHOTO_FALLBACK_NOTE = 'Foto gagal dilampirkan, cek di Panel Admin';
+
+function appendPhotoFallbackNote(text) {
+  const base = String(text || '').trim();
+  if (!base) return TELEGRAM_PHOTO_FALLBACK_NOTE;
+  if (base.includes(TELEGRAM_PHOTO_FALLBACK_NOTE)) return base;
+  return base + '\n' + TELEGRAM_PHOTO_FALLBACK_NOTE;
+}
+
+function normalizePhotoBytes(photoBytes) {
+  if (!photoBytes) return null;
+  if (photoBytes instanceof Uint8Array) return photoBytes.byteLength > 0 ? photoBytes : null;
+  if (photoBytes instanceof ArrayBuffer) return photoBytes.byteLength > 0 ? new Uint8Array(photoBytes) : null;
+  if (ArrayBuffer.isView(photoBytes)) {
+    const view = new Uint8Array(photoBytes.buffer, photoBytes.byteOffset, photoBytes.byteLength);
+    return view.byteLength > 0 ? view : null;
+  }
+  return null;
+}
+
+async function sendTelegramPaymentPhoto(env, photoBytes, mimeType, filename, caption, inlineButtons = null) {
+  const cfg = getTelegramConfig(env);
+  if (!cfg.ok || !isBackupSecretSet(cfg.chatId)) {
+    return { sent: false, photoSent: false, fallback: false, reason: 'TELEGRAM_BOT_TOKEN atau TELEGRAM_CHAT_ID belum diset' };
+  }
+  const bytes = normalizePhotoBytes(photoBytes);
+  if (!bytes) {
+    const fallbackRes = await sendTelegramPaymentNotification(env, appendPhotoFallbackNote(caption), inlineButtons);
+    return { ...fallbackRes, photoSent: false, fallback: true, photoReason: 'foto_kosong' };
+  }
+  const safeMime = ['image/jpeg', 'image/png', 'image/webp'].includes(String(mimeType || '').toLowerCase())
+    ? String(mimeType).toLowerCase()
+    : 'image/jpeg';
+  const safeFilename = String(filename || '').trim() || ('resi.' + (safeMime === 'image/png' ? 'png' : (safeMime === 'image/webp' ? 'webp' : 'jpg')));
+  const safeCaption = String(caption || '').slice(0, TELEGRAM_CAPTION_MAX_LEN);
+  try {
+    const form = new FormData();
+    form.append('chat_id', cfg.chatId);
+    form.append('photo', new Blob([bytes], { type: safeMime }), safeFilename);
+    form.append('caption', safeCaption);
+    if (Array.isArray(inlineButtons) && inlineButtons.length > 0) {
+      form.append('reply_markup', JSON.stringify({ inline_keyboard: inlineButtons }));
+    }
+    const res = await fetch('https://api.telegram.org/bot' + cfg.token + '/sendPhoto', {
+      method: 'POST',
+      body: form,
+    });
+    if (!res.ok) {
+      const fallbackRes = await sendTelegramPaymentNotification(env, appendPhotoFallbackNote(caption), inlineButtons);
+      return { ...fallbackRes, photoSent: false, fallback: true, photoStatus: res.status, photoReason: 'Telegram HTTP ' + res.status };
+    }
+    return { sent: true, status: res.status, photoSent: true, fallback: false };
+  } catch (err) {
+    const photoReason = sanitizeErrorMessage(err?.message || 'Gagal kirim foto Telegram', getRedactSecretsFromEnv(env, [cfg.token]));
+    const fallbackRes = await sendTelegramPaymentNotification(env, appendPhotoFallbackNote(caption), inlineButtons);
+    return { ...fallbackRes, photoSent: false, fallback: true, photoReason };
+  }
+}
+
 async function answerTelegramCallback(env, callbackQueryId, text) {
   if (!callbackQueryId) return { sent: false, reason: 'callback_query_id kosong' };
   return await callTelegramBotApi(env, 'answerCallbackQuery', {
@@ -144,6 +204,15 @@ async function editTelegramMessageText(env, chatId, messageId, text) {
     message_id: messageId,
     text: String(text || '').slice(0, 4000),
     disable_web_page_preview: true,
+  });
+}
+
+async function editTelegramMessageCaption(env, chatId, messageId, caption) {
+  if (!chatId || !messageId) return { sent: false, reason: 'chatId atau messageId kosong' };
+  return await callTelegramBotApi(env, 'editMessageCaption', {
+    chat_id: String(chatId),
+    message_id: messageId,
+    caption: String(caption || '').slice(0, TELEGRAM_CAPTION_MAX_LEN),
   });
 }
 
@@ -305,9 +374,12 @@ export {
   sendServerErrorAlertEmail,
   getTelegramConfig,
   callTelegramBotApi,
+  TELEGRAM_CAPTION_MAX_LEN,
   sendTelegramPaymentNotification,
+  sendTelegramPaymentPhoto,
   answerTelegramCallback,
   editTelegramMessageText,
+  editTelegramMessageCaption,
   sendServerErrorAlertTelegram,
   handleUnhandledErrorSafe,
   formatBackupAlertText,
