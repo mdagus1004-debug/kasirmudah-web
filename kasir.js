@@ -1898,6 +1898,50 @@ async function selesaiMeja(meja, idx){
       if(Math.abs(serverTotalAktual - h.totalAkhir) > 0.01){
         h = { ...h, totalAkhir: serverTotalAktual };
       }
+    } else if (!isOffline && typeof apiPost === 'function') {
+      let batchItems = itemPlans.map(function(p, i){
+        let isRedeemTarget = redeemPoinKasir > 0 && i === largestIdx;
+        let expectedSendTotal = isRedeemTarget ? Math.max(0, Math.round((p.totalFinal - h.redeemPotongan) * 100) / 100) : p.totalFinal;
+        let itPayload = { id: p.o.id, expected_total: String(expectedSendTotal) };
+        if(p.itemDiscManual > 0) itPayload.diskon_manual = String(p.itemDiscManual);
+        return itPayload;
+      });
+      let batchPayload = {
+        kode_warung: KODE,
+        status: 'selesai',
+        kasir: stafKasirDipilih,
+        bayar: bayarDipilih,
+        checkout_key: checkoutKeyKasir,
+        items: batchItems,
+      };
+      if(einvInfo.minta){ batchPayload.einvoice_minta = true; batchPayload.einvoice_pembeli = einvInfo.pembeli; }
+      if(custPhoneKasir) batchPayload.customer_phone = custPhoneKasir;
+      if(redeemPoinKasir > 0) batchPayload.redeem_poin = redeemPoinKasir;
+      let batchRes = await apiPost('/api/order/update-batch', batchPayload);
+      if(batchRes && batchRes.no_struk) assignedNoStruk = String(batchRes.no_struk);
+      if(batchRes && Number(batchRes.einvoice_wajib) === 1) assignedEinvoiceWajib = 1;
+      if(batchRes && batchRes.loyalty) catatLoyaltyKasir(batchRes);
+      let returnedRows = Array.isArray(batchRes && batchRes.rows) ? batchRes.rows : [];
+      let returnedMap = new Map(returnedRows.map(function(r){ return [String((r && (r.id || r.$id)) || ''), r]; }));
+      for(let i = 0; i < itemPlans.length; i++){
+        let { o, totalFinal } = itemPlans[i];
+        let isRedeemTarget = redeemPoinKasir > 0 && i === largestIdx;
+        let expectedSendTotal = isRedeemTarget ? Math.max(0, Math.round((totalFinal - h.redeemPotongan) * 100) / 100) : totalFinal;
+        let updatedRow = returnedMap.get(String(o.id));
+        let savedTotal = (updatedRow && updatedRow.total !== undefined) ? toAngka(updatedRow.total) : expectedSendTotal;
+        if(redeemPoinKasir <= 0 && updatedRow && Math.abs(savedTotal - expectedSendTotal) > 0.01){
+          let diffTxt = 'Total ' + o.menu + ' diperbarui server: ' + FM(savedTotal) + ' (sebelumnya ' + FM(expectedSendTotal) + ').';
+          if(_lastPriceNoticesKasir.indexOf(diffTxt) === -1) _lastPriceNoticesKasir.push(diffTxt);
+        }
+        serverTotalAktual = Math.round((serverTotalAktual + savedTotal) * 100) / 100;
+      }
+      if(batchRes && batchRes.total !== undefined){
+        serverTotalAktual = toAngka(batchRes.total);
+      }
+      if(redeemPoinKasir > 0 && Math.abs(serverTotalAktual - h.totalAkhir) > 0.01){
+        let diffTxt = 'Total pesanan diperbarui server: ' + FM(serverTotalAktual) + ' (sebelumnya ' + FM(h.totalAkhir) + ').';
+        if(_lastPriceNoticesKasir.indexOf(diffTxt) === -1) _lastPriceNoticesKasir.push(diffTxt);
+      }
     } else {
       for(let i = 0; i < itemPlans.length; i++){
         let { o, hd, itemDiscManual, totalFinal } = itemPlans[i];
@@ -1938,7 +1982,7 @@ async function selesaiMeja(meja, idx){
     resetEinvoiceInputKasir();
     delete kasirState[meja];
     if(isOffline){ db.orders = db.orders.map(x => list.some(l => l.id === x.id) ? { ...x, status: 'selesai', total: h.totalAkhir / list.length, bayar: bayarDipilih, kasir: stafKasirDipilih } : x); renderKasir(); }
-    else { await loadAll(renderKasir); }
+    else { await loadAll(renderKasir, 'orders'); }
     document.getElementById('strukPrint').innerText = strukTerakhir;
     setRawbtFallbackVisibleKasir(false);
     clearRawbtWatchKasir();

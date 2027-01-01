@@ -926,7 +926,7 @@ async function mulaiMasakDapur(id){
     if(e && e.status === 409 && navigator.onLine) await loadAll(renderDapur).catch(() => {});
     return;
   }
-  if(!navigator.onLine){ db.orders = db.orders.map(x => x.id === id ? { ...x, status: 'masak' } : x); renderDapur(); } else { await loadAll(renderDapur); }
+  if(!navigator.onLine){ db.orders = db.orders.map(x => x.id === id ? { ...x, status: 'masak' } : x); renderDapur(); } else { await loadAll(renderDapur, 'orders'); }
 }
 
 async function selesaiDapur(id){
@@ -935,10 +935,10 @@ async function selesaiDapur(id){
     await updDocAman('orders', id, { status: 'siap' });
   }catch(e){
     tampilFeedbackDapur('error', formatErrJaringanDapur(e, TT('gagal','Gagal memperbarui status pesanan.')));
-    if(e && e.status === 409 && navigator.onLine) await loadAll(renderDapur).catch(() => {});
+    if(e && e.status === 409 && navigator.onLine) await loadAll(renderDapur, 'orders').catch(() => {});
     return;
   }
-  if(!navigator.onLine){ db.orders = db.orders.map(x => x.id === id ? { ...x, status: 'siap' } : x); renderDapur(); } else { await loadAll(renderDapur); }
+  if(!navigator.onLine){ db.orders = db.orders.map(x => x.id === id ? { ...x, status: 'siap' } : x); renderDapur(); } else { await loadAll(renderDapur, 'orders'); }
 }
 
 async function batalDapur(id){
