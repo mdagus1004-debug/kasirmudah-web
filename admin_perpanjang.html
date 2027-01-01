@@ -1934,6 +1934,10 @@ function buildProofPhotoEndpoint(x, riwayatIdx){
     if(idR) return '/api/admin/payment/proof-photo?type=' + encodeURIComponent(x.type || 'perpanjang') + '&pesanan_id=' + encodeURIComponent(idR) + '&riwayat=' + encodeURIComponent(String(riwayatIdx));
     return '';
   }
+  if(x.foto_status === 'arsip' || x.foto_status === 'hapus'){
+    var idSt = ambilId(x);
+    if(idSt) return '/api/admin/payment/proof-photo?type=' + encodeURIComponent(x.type || 'perpanjang') + '&pesanan_id=' + encodeURIComponent(idSt);
+  }
   if(x.bukti_bayar_url) return String(x.bukti_bayar_url);
   if(x.bukti_bayar_key) return '/api/admin/payment/proof-photo?key=' + encodeURIComponent(String(x.bukti_bayar_key));
   var id = ambilId(x);
@@ -2982,13 +2986,26 @@ function badgeStatusPay(st){
   return '<span class="badge waitpay">Menunggu Bayaran</span>';
 }
 function renderBuktiSection(x, unlockApproveId){
+  if(x && x.foto_status === 'hapus'){
+    var nomTxt = fmtHargaAdmin(Number(x.jumlah_dibayar || x.harga_paket) || 0, x.mata_uang || '');
+    var tglTxt = x.tanggal_bayar || x.dikirim_bukti_pada || '-';
+    var rujTxt = x.nomor_rujukan || (x.ai_resit && x.ai_resit.nomor_rujukan) || '-';
+    var hTxt = x.bukti_bayar_hash || x.bukti_hash || '-';
+    var aktifTxt = x.verifikasi_akhir_pada || x.diproses_pada || x.tanggal_bayar || '-';
+    return '<div class="meta" style="color:var(--muted);line-height:1.45"><b>Foto sudah dihapus (arsip 90+ hari selesai)</b><br>' +
+      'Foto full sudah dihapus selepas 90 hari arsip, data pembayaran masih ada: nominal <b>' + esc(nomTxt) + '</b>, tarikh <b>' + esc(tglTxt) + '</b>, no rujukan <b class="mono">' + esc(rujTxt) + '</b>, hash <span class="mono">' + esc(hTxt) + '</span>. Add-on sudah aktif dari tarikh <b>' + esc(aktifTxt) + '</b>.' +
+    '</div>';
+  }
   if(hasOrderProofAdmin(x)){
     var ep = buildProofPhotoEndpoint(x);
+    var arsipBadge = (x && x.foto_status === 'arsip')
+      ? ' <span class="badge neutral">Arsip 90+ hari</span>'
+      : '';
     if(ep){
-      return '<div><span class="meta">Bukti Transfer</span><img class="proof-thumb" alt="Memuat bukti transfer..." data-proof-endpoint="' + esc(ep) + '" data-zoom-proof="' + esc(ep) + '"' + (unlockApproveId ? ' data-unlock-approve="' + esc(unlockApproveId) + '"' : '') + '></div>';
+      return '<div><span class="meta">Bukti Transfer' + arsipBadge + '</span><img class="proof-thumb" alt="Memuat bukti transfer..." data-proof-endpoint="' + esc(ep) + '" data-zoom-proof="' + esc(ep) + '"' + (unlockApproveId ? ' data-unlock-approve="' + esc(unlockApproveId) + '"' : '') + '></div>';
     }
     if(x.bukti_bayar){
-      return '<div><span class="meta">Bukti Transfer</span><img class="proof-thumb" src="' + esc(x.bukti_bayar) + '" alt="Bukti transfer" data-zoom-src="' + esc(x.bukti_bayar) + '"></div>';
+      return '<div><span class="meta">Bukti Transfer' + arsipBadge + '</span><img class="proof-thumb" src="' + esc(x.bukti_bayar) + '" alt="Bukti transfer" data-zoom-src="' + esc(x.bukti_bayar) + '"></div>';
     }
   }
   return '<div class="meta" style="color:var(--danger);font-weight:600">Belum ada screenshot bukti transfer</div>';
@@ -3172,12 +3189,13 @@ async function loadAiReviewColumns(){
         var alasanAi = x.wajib_manual_alasan || x.ai_alasan || 'Menunggu pembacaan AI / verifikasi manual';
         var dupTxt = formatDupOrderAdmin(x);
         var jumlahBayar = Number(x.jumlah_dibayar) || 0;
-        var hasProof = hasOrderProofAdmin(x);
+        var hasProof = hasOrderProofAdmin(x) && x.foto_status !== 'hapus';
         var proofEp = hasProof ? buildProofPhotoEndpoint(x) : '';
         var approveBtnId = 'btnAiApprove_' + x.type + '_' + id;
         var eligibleApprove = hasProof && hargaValid > 0 && jumlahBayar === hargaValid;
         var photoReady = Boolean(proofEp && _proofLoadedEndpoints[proofEp]);
         var canApprove = eligibleApprove && photoReady;
+        var btnTolakDisabled = (x.foto_status === 'hapus') ? 'disabled ' : '';
         var btnZoom = proofEp
           ? '<button type="button" class="small" data-zoom-proof="' + esc(proofEp) + '" data-unlock-approve="' + esc(approveBtnId) + '">Lihat Gambar</button>'
           : '';
@@ -3194,7 +3212,7 @@ async function loadAiReviewColumns(){
           '<div class="actions">' +
             btnZoom +
             '<button id="' + esc(approveBtnId) + '" type="button" class="primary small" data-eligible-approve="' + (eligibleApprove ? '1' : '0') + '" ' + (canApprove ? '' : 'disabled ') + 'data-ai-act="approve" data-type="' + esc(x.type) + '" data-id="' + esc(id) + '" data-kode="' + esc(x.kode_warung) + '" data-hari="' + esc(x.tambah_hari || 30) + '">Setuju</button>' +
-            '<button type="button" class="danger small" data-ai-act="tolak" data-type="' + esc(x.type) + '" data-id="' + esc(id) + '">Tolak</button>' +
+            '<button type="button" class="danger small" ' + btnTolakDisabled + 'data-ai-act="tolak" data-type="' + esc(x.type) + '" data-id="' + esc(id) + '">Tolak</button>' +
           '</div>' +
         '</div>';
       }).join('');
@@ -3329,12 +3347,13 @@ async function loadList(){
     var hargaValid = hargaTampilAdmin(hargaPaket, x.harga_paket_tampilan, mataUang); // PERBAIKAN 4F4: satu rumus KURS_RM_RP
     var jumlahBayar = Number(x.jumlah_dibayar) || 0;
     var isVerify = x.status === 'Menunggu Verifikasi';
-    var hasProof = hasOrderProofAdmin(x);
+    var hasProof = hasOrderProofAdmin(x) && x.foto_status !== 'hapus';
     var amountMatch = hargaValid > 0 && jumlahBayar === hargaValid; // PERBAIKAN IDR: bandingkan dengan hargaValid
     var proofEp = hasProof ? buildProofPhotoEndpoint(x) : '';
     var approveBtnId = 'btnPerpApprove_' + id;
     var eligibleApprove = isVerify && hasProof && amountMatch;
     var canApprove = eligibleApprove && Boolean(proofEp && _proofLoadedEndpoints[proofEp]);
+    var perpTolakDisabled = (x.foto_status === 'hapus') ? 'disabled ' : '';
 
     var warnHtml = '';
     if(isVerify && !hasProof){
@@ -3379,7 +3398,7 @@ async function loadList(){
         '<div style="margin-top:6px"><input id="alasanPerp_' + esc(id) + '" placeholder="Wajib isi alasan jika tolak (cth: Jumlah tidak sama / Bukti tidak jelas)"></div>' +
         '<div class="actions">' +
           '<button id="' + esc(approveBtnId) + '" type="button" class="primary small" data-eligible-approve="' + (eligibleApprove ? '1' : '0') + '" ' + (canApprove ? '' : 'disabled ') + 'data-req-act="approve" data-id="' + esc(id) + '" data-kode="' + esc(x.kode_warung) + '" data-hari="' + esc(x.tambah_hari) + '">Setuju</button>' +
-          '<button type="button" class="danger small" data-req-act="tolak" data-id="' + esc(id) + '">Tolak</button>' +
+          '<button type="button" class="danger small" ' + perpTolakDisabled + 'data-req-act="tolak" data-id="' + esc(id) + '">Tolak</button>' +
         '</div>'
       ) : (x.status === 'Menunggu Bayaran' ? (
         '<div style="margin-top:6px"><input id="alasanPerp_' + esc(id) + '" placeholder="Alasan pembatalan (opsional)"></div>' +
@@ -3477,12 +3496,13 @@ async function loadAddonRequests(){
     var hargaValid = hargaTampilAdmin(hargaPaket, x.harga_paket_tampilan, mataUang); // PERBAIKAN 4F4: satu rumus KURS_RM_RP
     var jumlahBayar = Number(x.jumlah_dibayar) || 0;
     var isVerify = x.status === 'Menunggu Verifikasi';
-    var hasProof = hasOrderProofAdmin(x);
+    var hasProof = hasOrderProofAdmin(x) && x.foto_status !== 'hapus';
     var amountMatch = hargaValid > 0 && jumlahBayar === hargaValid; // PERBAIKAN IDR: bandingkan dengan hargaValid
     var proofEp = hasProof ? buildProofPhotoEndpoint(x) : '';
     var approveBtnId = 'btnAddonApprove_' + id;
     var eligibleApprove = isVerify && hasProof && amountMatch;
     var canApprove = eligibleApprove && Boolean(proofEp && _proofLoadedEndpoints[proofEp]);
+    var addonTolakDisabled = (x.foto_status === 'hapus') ? 'disabled ' : '';
 
     var warnHtml = '';
     if(isVerify && !hasProof){
@@ -3520,7 +3540,7 @@ async function loadAddonRequests(){
         '<div style="margin-top:6px"><input id="alasanAddon_' + esc(id) + '" placeholder="Wajib isi alasan jika tolak (cth: Jumlah tidak sama / Bukti tidak jelas)"></div>' +
         '<div class="actions">' +
           '<button id="' + esc(approveBtnId) + '" type="button" class="primary small" data-eligible-approve="' + (eligibleApprove ? '1' : '0') + '" ' + (canApprove ? '' : 'disabled ') + 'data-addon-act="approve" data-id="' + esc(id) + '" data-kode="' + esc(x.kode_warung) + '" data-jenis="' + esc(x.jenis_addon) + '">Setuju</button>' +
-          '<button type="button" class="danger small" data-addon-act="tolak" data-id="' + esc(id) + '">Tolak</button>' +
+          '<button type="button" class="danger small" ' + addonTolakDisabled + 'data-addon-act="tolak" data-id="' + esc(id) + '">Tolak</button>' +
         '</div>'
       ) : (x.status === 'Menunggu Bayaran' ? (
         '<div style="margin-top:6px"><input id="alasanAddon_' + esc(id) + '" placeholder="Alasan pembatalan (opsional)"></div>' +
@@ -3595,6 +3615,8 @@ function formatAksiLabel(aksi){
     BAYAR_WAJIB_MANUAL: 'AI Tahan (Wajib Verifikasi Manual)',
     BAYAR_AI_ANTRI: 'AI Masuk Antrean (Menunggu Giliran)',
     BAYAR_AI_GAGAL: 'AI Gagal / Timeout Baca Resit',
+    BAYAR_FOTO_ARSIP: 'Foto Resit Diarsipkan (90+ hari)',
+    BAYAR_FOTO_HAPUS: 'Foto Resit Dihapus dari R2 (180+ hari)',
     BAYAR_GAGAL_VALIDASI: 'Upload Bukti Gagal Validasi',
     BAYAR_VERIFIKASI_AKHIR: 'Verifikasi Akhir Admin (Mutasi Cocok)',
     BAYAR_BALIK_OTOMATIS: 'Aktivasi Otomatis Dimatikan & Dibalikkan',

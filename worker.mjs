@@ -19,7 +19,7 @@ import { getGrowSelectDoors, computeGrowSelectMetrics, pickGrowSelectMostImporta
 import { GROW_DEMO_ALLOWED_EVENTS, getGrowAccessInfo, buildGrowLockedResponse, buildGrowShowcaseDemo, runGrowNightly } from './worker/grow-nightly.mjs';
 import { BACKUP_DAILY_CRON, getDurableBackupStatus, runBackup } from './worker/backup.mjs';
 import { PAYMENT_STATUS, MAX_AI_UPLOAD_ATTEMPTS, AI_LIMIT_REACHED_REASON, AI_LIMIT_REACHED_BOS_MSG, AI_QUEUE_BATCH_SIZE, normalizePaymentStatus, getPaymentMeta, savePaymentMeta, generatePaymentOrderNumber, writePaymentAuditLog, validateProofImageDataUrl, bacaResit, enrichPaymentRow, approvePerpanjangOrder, rejectPerpanjangOrder, approveAddonOrder, rejectAddonOrder, cancelPendingPaymentOrder, markPaymentFinalVerified, revokeAutoApprovedOrder, evaluasiResitOtomatis, nextAiQueueSeq, getAiQueueLoad, processAiEvaluationQueue, computeProofHash, upsertPaymentProofIndex, backfillPaymentProofIndex, checkAndSendWajibManualReminders, maybeCheckWajibManualReminders, expireOverdueAddons } from './worker/pembayaran.mjs';
-import { uploadResitDataUrlToR2, handleAdminGetProofPhoto, backfillPaymentProofsToR2 } from './worker/resit-r2.mjs';
+import { uploadResitDataUrlToR2, handleAdminGetProofPhoto, backfillPaymentProofsToR2, runResitPhotoLifecycle } from './worker/resit-r2.mjs';
 import { loadGatewayConfigRow, formatGatewayConfigForBos, buildGatewayConfigForBos, saveGatewayConfig, getGatewayStatusPublic, getMejaTokenFromRequest, attachOrderToMejaSession, expireStaleDynamicPayments, createDynamicPayment, checkDynamicPayment, detectGatewayPayloadRef, processGatewayWebhook, listPaymentIssues, resolvePaymentIssue } from './worker/gateway.mjs';
 import { getLoyaltyConfig, saveLoyaltyConfig, getLoyaltyCustomerByPhone, awardLoyaltyPoints, validateLoyaltyRedeem, claimRedeemPoints, rollbackRedeemPoints, makeRedeemRefKey, allocateSenByWeight } from './worker/loyalty.mjs';
 import { handleAbsenMasuk, handleAbsenPulang, handleAbsenList, handleAbsenKoreksi, handleJadwalList, handleJadwalSave, handleJadwalHariIni } from './worker/absensi.mjs';
@@ -2342,6 +2342,21 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const offset = Number(body?.offset) || 0;
         const res = await backfillPaymentProofsToR2(env, { dryRun, limit, offset });
         if (!res.ok) return json({ ok: false, error: res.error || 'Gagal backfill foto resit ke R2.' }, 500);
+        return json(res);
+      }
+      if (path === '/api/admin/payment/resit-lifecycle' && method === 'POST') {
+        let body = {}; try { body = await request.json(); } catch (_) {}
+        const dryRun = body?.dryRun === undefined ? true : Boolean(body.dryRun);
+        const allowDelete = Boolean(body?.allowDelete);
+        const res = await runResitPhotoLifecycle(env, {
+          dryRun,
+          allowDelete,
+          archiveDays: body?.archiveDays,
+          deleteDays: body?.deleteDays,
+          limit: body?.limit,
+          offset: body?.offset,
+        });
+        if (!res.ok) return json({ ok: false, error: res.error || 'Gagal menjalankan lifecycle foto resit.' }, 500);
         return json(res);
       }
       if (path === '/api/admin/payment/backfill-proof-index' && method === 'POST') {
@@ -12225,6 +12240,9 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           bukti_bayar_hash: buktiHash,
           bukti_bayar_size: r2Up.size,
           bukti_bayar_mime: r2Up.mime,
+          foto_status: 'aktif',
+          foto_arsip_at: '',
+          foto_hapus_at: '',
           bukti_hash: buktiHash,
           bukti_versi: buktiVersi,
           upload_ke: nextUploadKe,

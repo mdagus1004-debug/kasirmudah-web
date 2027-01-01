@@ -28,6 +28,11 @@ bucket_name = "warungku-backups"
 [[r2_buckets]]
 binding = "RESIT_BUCKET"
 bucket_name = "warungku-resit"
+# Lifecycle Rule KHUSUS bucket warungku-resit (JANGAN untuk warungku-backups):
+# - Draft rule ada di docs/r2-lifecycle-warungku-resit.json (disabled / manual saja).
+# - Tahap 1 (hari ke-90): pindah ke R2 Infrequent Access (arsip murah), foto tetap bisa dibuka admin.
+# - Tahap 2 (hari ke-180): hapus foto full dari R2 SAJA (data D1 settings & payment_proof_index tetap utuh selamanya).
+# - Hapus otomatis BELUM diaktifkan di cron; gunakan POST /api/admin/payment/resit-lifecycle (dryRun default: true) bila sudah siap.
 
 [triggers]
 crons = ["0 18 * * *", "0 19 * * *", "0 * * * *"]
