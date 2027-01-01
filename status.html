@@ -1121,13 +1121,25 @@ window.getKodeWarung = function () {
     }, PING_MS);
   }
 
-  function scheduleReconnect() {
+  function scheduleReconnect(retrySnapshotFirst) {
     if (locked || stopped || reconnectTimer) return;
     setConnState('retry');
-    var delay = Math.min(30000, 2000 * Math.pow(2, reconnectAttempt));
+    var baseDelay = Math.min(30000, 2000 * Math.pow(2, reconnectAttempt));
+    var jitter = Math.floor(Math.random() * 5000); // jeda acak 0-5 detik (bukan kripto)
+    var delay = Math.min(30000, baseDelay + jitter);
     reconnectAttempt += 1;
-    reconnectTimer = setTimeout(function () {
+    reconnectTimer = setTimeout(async function () {
       reconnectTimer = null;
+      if (locked || stopped) return;
+      if (retrySnapshotFirst) {
+        var ok = await fetchSnapshot();
+        if (locked || stopped) return;
+        if (!ok) {
+          scheduleReconnect(true);
+          return;
+        }
+        reconnectAttempt = 0;
+      }
       connectWebSocket();
     }, delay);
   }
@@ -1287,7 +1299,11 @@ window.getKodeWarung = function () {
     }
     updateClock();
     var ok = await fetchSnapshot();
-    if (!ok || locked || stopped) return;
+    if (locked || stopped) return;
+    if (!ok) {
+      scheduleReconnect(true);
+      return;
+    }
     connectWebSocket();
   }
 

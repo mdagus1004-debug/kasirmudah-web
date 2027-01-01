@@ -990,7 +990,9 @@
   function scheduleReconnect() {
     if (destroyed || !deviceInfo) return;
     if (reconnectTimer) clearTimeout(reconnectTimer);
-    var delay = RECONNECT_DELAYS[Math.min(reconnectAttempt, RECONNECT_DELAYS.length - 1)];
+    var baseDelay = RECONNECT_DELAYS[Math.min(reconnectAttempt, RECONNECT_DELAYS.length - 1)];
+    var jitter = Math.floor(Math.random() * 5000); // jeda acak 0-5 detik (bukan kripto)
+    var delay = Math.min(30000, baseDelay + jitter);
     reconnectAttempt++;
     reconnectTimer = setTimeout(function () {
       connectWithDevice();
