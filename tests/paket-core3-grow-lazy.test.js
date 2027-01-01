@@ -158,11 +158,11 @@ await test('1. bos.html dan daftar boot awal tidak memuat bos-grow.js; bos.js ti
   }
 });
 
-await test('2. sw.js mem-precache bos-grow.js?v=13.4 untuk mode offline', async () => {
+await test('2. sw.js mem-precache bos-grow.js?v=13.5 untuk mode offline', async () => {
   const swJs = read('sw.js');
   const coreMatch = swJs.match(/const CORE = \[([\s\S]*?)\];/);
   assert.ok(coreMatch, 'CORE harus ada di sw.js');
-  assert.ok(coreMatch[1].includes("'bos-grow.js?v=13.4'"), 'sw.js CORE wajib memuat bos-grow.js?v=13.4');
+  assert.ok(coreMatch[1].includes("'bos-grow.js?v=13.5'"), 'sw.js CORE wajib memuat bos-grow.js?v=13.5');
   assert.ok(fs.existsSync(path.join(ROOT, 'bos-grow.js')), 'bos-grow.js harus ada di disk');
 });
 
@@ -223,7 +223,7 @@ await test('3. Stub pemanggil luar memuat bos-grow.js sekali walau paralel, mena
   assert.equal(r1, 'REAL:muatRuangGrow');
   assert.equal(r2, 'REAL:periksaSaranGrow');
   assert.equal(r3, 'REAL:mulaiSelectGrow');
-  assert.deepEqual(injected, ['bos-grow.js?v=13.4'], 'bos-grow.js hanya boleh disuntikkan sekali walau dipanggil paralel');
+  assert.deepEqual(injected, ['bos-grow.js?v=13.5'], 'bos-grow.js hanya boleh disuntikkan sekali walau dipanggil paralel');
   assert.equal(called.some((c) => c.fn === 'periksaSaranGrow' && c.args[0] === 'BTN_SARAN'), true);
   assert.equal(called.some((c) => c.fn === 'mulaiSelectGrow' && c.args[0] === 'omzet'), true);
 

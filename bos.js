@@ -1595,7 +1595,7 @@ TT('bos_gagal_muat_einvoice','Gagal memuat fitur e-Invoice. Periksa koneksi inte
 }
 function ensureBosGrowLoaded(){
 return ensureScriptOnceBos(
-'bos-grow.js?v=13.4',
+'bos-grow.js?v=13.5',
 function(){ return typeof window.muatRuangGrow === 'function' && !window.muatRuangGrow.__kmLazyStub; },
 TT('bos_gagal_muat_grow','Gagal memuat fitur Grow AI. Periksa koneksi internet.')
 );
