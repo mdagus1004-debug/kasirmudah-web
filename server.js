@@ -154,13 +154,44 @@ function createKvStore() {
 function createR2Bucket() {
   const objects = new Map();
   return {
-    async put(key, value) {
-      objects.set(key, String(value));
+    async put(key, value, opts = {}) {
+      let bytes;
+      if (value instanceof Uint8Array) {
+        bytes = Buffer.from(value);
+      } else if (value instanceof ArrayBuffer) {
+        bytes = Buffer.from(new Uint8Array(value));
+      } else {
+        bytes = Buffer.from(String(value), 'utf8');
+      }
+      objects.set(key, {
+        bytes,
+        httpMetadata: opts && opts.httpMetadata ? { ...opts.httpMetadata } : {},
+        customMetadata: opts && opts.customMetadata ? { ...opts.customMetadata } : {},
+      });
     },
     async get(key) {
       if (!objects.has(key)) return null;
-      const body = objects.get(key);
-      return { text: async () => body };
+      const rec = objects.get(key);
+      return {
+        httpMetadata: rec.httpMetadata,
+        customMetadata: rec.customMetadata,
+        text: async () => rec.bytes.toString('utf8'),
+        arrayBuffer: async () =>
+          rec.bytes.buffer.slice(rec.bytes.byteOffset, rec.bytes.byteOffset + rec.bytes.byteLength),
+      };
+    },
+    async delete(key) {
+      objects.delete(key);
+    },
+    async list({ prefix = '', limit = 1000 } = {}) {
+      const result = [];
+      for (const key of objects.keys()) {
+        if (!prefix || key.startsWith(prefix)) {
+          result.push({ key });
+          if (result.length >= limit) break;
+        }
+      }
+      return { objects: result, truncated: false };
     },
   };
 }
@@ -226,6 +257,7 @@ async function startServer() {
     DB: db,
     ADMIN_KV: createKvStore(),
     BACKUP_BUCKET: createR2Bucket(),
+    RESI_BUCKET: createR2Bucket(),
     ADMIN_PASSWORD: process.env.ADMIN_PASSWORD || '',
     RESEND_API_KEY: process.env.RESEND_API_KEY || '',
     PAYMENT_WEBHOOK_SECRET: process.env.PAYMENT_WEBHOOK_SECRET || '',

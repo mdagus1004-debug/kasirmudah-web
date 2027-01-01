@@ -47,14 +47,16 @@ Dokumen ini merupakan runbook resmi sistem backup otomatis **Cloudflare D1 -> R2
 
 ---
 
-## 4. Aturan Lifecycle R2 (Pasang Manual via Dashboard Cloudflare)
+## 4. Aturan Lifecycle R2 (Sudah Terpasang di Dashboard Cloudflare)
 
-Buka **Cloudflare Dashboard > R2 > `warungku-backups` > Settings > Object lifecycle rules**, lalu buat 4 aturan berikut:
+Di **Cloudflare Dashboard > R2 > `warungku-backups` > Settings > Object lifecycle rules**, 4 aturan berikut sudah terpasang dan tersimpan (jangan diubah tanpa konfirmasi):
 
-1. **Daily Cleanup**: Prefix `daily/` -> **Delete objects after `7` days**.
-2. **Weekly Cleanup**: Prefix `weekly/` -> **Delete objects after `28` days**.
-3. **Monthly Cleanup**: Prefix `monthly/` -> **Delete objects after `365` days**.
-4. **Manifest Cleanup**: Prefix `backup-meta/` -> **Delete objects after `365` days**.
+1. **`daily-7-hari`**: Prefix `daily/` -> **Delete after `7` Days**.
+2. **`weekly-28-hari`**: Prefix `weekly/` -> **Delete after `28` Days**.
+3. **`monthly-365-hari`**: Prefix `monthly/` -> **Delete after `365` Days**.
+4. **`backup-meta-365-hari`**: Prefix `backup-meta/` -> **Delete after `365` Days**.
+
+Sumber tunggal di kode: `RETENTION_DAYS` / `RETENTION_POLICY` di `worker/backup.mjs`.
 
 ---
 

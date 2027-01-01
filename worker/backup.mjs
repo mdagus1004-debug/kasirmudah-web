@@ -11,13 +11,23 @@ const BACKUP_MAX_BUCKET_BYTES = 25 * 1024 * 1024 * 1024; // 25 GB
 const BACKUP_MAX_DURATION_MS = 12 * 60 * 1000; // 12 menit
 const BACKUP_PART_SIZE_BYTES = 16 * 1024 * 1024; // 16 MiB per part R2 (>= 5 MiB min R2, <= 128 subrequest pada 2 GB)
 const BACKUP_COUNT_TABLES = ['licenses', 'orders', 'menus'];
+const RETENTION_DAYS = {
+  daily: 7,
+  weekly: 28,
+  monthly: 365,
+  backupMeta: 365,
+};
+const RETENTION_POLICY = {
+  ...RETENTION_DAYS,
+  note: 'Sesuai Lifecycle Rule di R2 warungku-backups',
+};
 
 let lastBackupState = {
   ok: false, status: 'never', lastBackupAt: null,
   filename: null, dailyKey: null, manifestKey: null,
   weeklyKey: null, monthlyKey: null,
   sizeBytes: 0, gzBytes: 0, rawBytes: 0, sha256: null,
-  counts: {}, totalRows: 0, durationMs: 0, retentionDays: 7, error: null
+  counts: {}, totalRows: 0, durationMs: 0, retention: RETENTION_POLICY, error: null
 };
 
 const SHA256_K = new Int32Array([
@@ -484,7 +494,7 @@ async function getDurableBackupStatus(env) {
     counts: m.counts || {},
     totalRows: (Number(m.counts?.licenses) || 0) + (Number(m.counts?.orders) || 0) + (Number(m.counts?.menus) || 0),
     durationMs: Number(m.durationMs) || 0,
-    retentionDays: 7,
+    retention: RETENTION_POLICY,
     source: 'r2',
     error: null,
   } : null;
@@ -505,7 +515,7 @@ async function getDurableBackupStatus(env) {
     counts: {},
     totalRows: 0,
     durationMs: 0,
-    retentionDays: 7,
+    retention: RETENTION_POLICY,
     source: 'none',
     error: null,
   };
@@ -539,6 +549,7 @@ async function getDurableBackupStatus(env) {
       maxBucketBytes: BACKUP_MAX_BUCKET_BYTES,
       maxDurationMs: BACKUP_MAX_DURATION_MS,
     },
+    retention: RETENTION_POLICY,
     secretsConfigured: {
       cfApiToken: isBackupSecretSet(env?.CF_API_TOKEN),
       cfAccountId: isBackupSecretSet(env?.CF_ACCOUNT_ID),
@@ -856,7 +867,7 @@ async function runBackup(env, options = {}) {
       counts,
       totalRows,
       durationMs,
-      retentionDays: 7,
+      retention: RETENTION_POLICY,
       error: null,
     };
     return lastBackupState;
@@ -867,6 +878,8 @@ async function runBackup(env, options = {}) {
 
 export {
   BACKUP_DAILY_CRON,
+  RETENTION_DAYS,
+  RETENTION_POLICY,
   Sha256Streamer,
   getDurableBackupStatus,
   runBackup,

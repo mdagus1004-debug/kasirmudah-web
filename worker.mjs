@@ -17,7 +17,7 @@ import { BACKUP_TIMEZONE, DEFAULT_SHOP_NEGARA, normalizeNegaraKode, getNegaraPre
 import { GROW_SELECT_SESSION_TTL_MS, GROW_SELECT_MAX_DEPTH, GROW_SELECT_ALLOWED_PINTU, GROW_NIGHTLY_CRON, GROW_MIN_SALES_DAYS_FOR_AI, GROW_AI_DISKON_MIN, GROW_AI_DISKON_MAX, GROW_AI_HARGA_MIN_RATIO, GROW_AI_HARGA_MAX_RATIO, ensureGrowSaranTable, ensureGrowAiTables, validateGrowAksi, parseGrowAksiSafe, formatGrowSaranRow, writeGrowSaranLog, computeGrowRingkasan, buildGrowSaranKandidat, recordGrowKeputusan, loadGrowKeputusan30Hari, insertGrowSaranCandidates, computeGrowSalesDayStats, buildGrowDemoBriefing, formatGrowBriefingRow, formatGrowMingguanRow } from './worker/grow.mjs';
 import { getGrowSelectDoors, computeGrowSelectMetrics, pickGrowSelectMostImportant, generateGrowSelectOptionsStep, generateGrowSelectActionStep, formatGrowSelectSessionResponse } from './worker/grow-select.mjs';
 import { GROW_DEMO_ALLOWED_EVENTS, getGrowAccessInfo, buildGrowLockedResponse, buildGrowShowcaseDemo, runGrowNightly } from './worker/grow-nightly.mjs';
-import { BACKUP_DAILY_CRON, getDurableBackupStatus, runBackup } from './worker/backup.mjs';
+import { BACKUP_DAILY_CRON, RETENTION_POLICY, getDurableBackupStatus, runBackup } from './worker/backup.mjs';
 import { PAYMENT_STATUS, MAX_AI_UPLOAD_ATTEMPTS, AI_LIMIT_REACHED_REASON, AI_LIMIT_REACHED_BOS_MSG, AI_QUEUE_BATCH_SIZE, normalizePaymentStatus, getPaymentMeta, savePaymentMeta, generatePaymentOrderNumber, writePaymentAuditLog, validateProofImageDataUrl, bacaResi, enrichPaymentRow, approvePerpanjangOrder, rejectPerpanjangOrder, approveAddonOrder, rejectAddonOrder, cancelPendingPaymentOrder, markPaymentFinalVerified, revokeAutoApprovedOrder, evaluasiResiOtomatis, nextAiQueueSeq, getAiQueueLoad, processAiEvaluationQueue, computeProofHash, upsertPaymentProofIndex, backfillPaymentProofIndex, checkAndSendWajibManualReminders, maybeCheckWajibManualReminders, expireOverdueAddons } from './worker/pembayaran.mjs';
 import { buildProofPhotoApiUrl, uploadResiDataUrlToR2, findLatestResiObjectInR2, handleAdminGetProofPhoto, backfillPaymentProofsToR2 } from './worker/resi-r2.mjs';
 import { loadGatewayConfigRow, formatGatewayConfigForBos, buildGatewayConfigForBos, saveGatewayConfig, getGatewayStatusPublic, getMejaTokenFromRequest, attachOrderToMejaSession, expireStaleDynamicPayments, createDynamicPayment, checkDynamicPayment, detectGatewayPayloadRef, processGatewayWebhook, listPaymentIssues, resolvePaymentIssue } from './worker/gateway.mjs';
@@ -1336,7 +1336,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           const st = await getDurableBackupStatus(env);
           durableBackup = st?.lastBackup || null;
         } catch (_) { durableBackup = null; }
-        const bk = durableBackup || { ok: false, status: 'never', lastBackupAt: null, dailyKey: null, sizeBytes: 0, counts: {}, totalRows: 0, retentionDays: 7 };
+        const bk = durableBackup || { ok: false, status: 'never', lastBackupAt: null, dailyKey: null, sizeBytes: 0, counts: {}, totalRows: 0, retention: RETENTION_POLICY };
         return json({
           ok: true, service: 'warungku', version: 'cloudflare-worker-d1',
           features: {
@@ -1354,7 +1354,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             sizeBytes: Number(bk.sizeBytes) || 0,
             counts: bk.counts || {},
             totalRows: Number(bk.totalRows) || 0,
-            retentionDays: 7,
+            retention: bk.retention || RETENTION_POLICY,
           },
           queue: { adminSessions: adminSessionCount, offlineQueueScope: 'client-localStorage' },
           timestamp: new Date().toISOString(),
@@ -2282,7 +2282,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           counts: result.counts,
           totalRows: result.totalRows,
           durationMs: result.durationMs,
-          retentionDays: result.retentionDays,
+          retention: result.retention || RETENTION_POLICY,
           alertSent: Boolean(result.alertSent),
           emailAlertSent: Boolean(result.emailAlertSent),
           telegramAlertSent: Boolean(result.telegramAlertSent),
