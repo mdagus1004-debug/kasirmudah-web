@@ -7145,13 +7145,15 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             : 'Trial habis, tidak bisa buat order baru';
           return json({ ok: false, error: msg }, 403);
         }
+        const rawSaluran = auth.isKatalog ? '' : String(body?.saluran || '').trim();
+        const rawSaluranOrderNo = body?.saluran_order_no || '';
         const meja = String(body?.meja || (auth.isKiosk ? auth.kioskSlot : '') || '').trim();
-        if (!meja) return json({ ok: false, error: 'meja wajib diisi.' }, 400);
+        if (!meja && !rawSaluran) return json({ ok: false, error: 'meja wajib diisi.' }, 400);
         const rawTip = String(body?.tip || '').trim().toLowerCase();
         if (auth.isKiosk && rawTip !== 'dine' && rawTip !== 'takeaway') {
           return json({ ok: false, error: 'Pilih Dine In (D) atau Take Away (T) terlebih dahulu.' }, 400);
         }
-        const tipFinal = rawTip === 'takeaway' ? 'takeaway' : 'dine';
+        const tipFinal = rawSaluran ? 'takeaway' : (rawTip === 'takeaway' ? 'takeaway' : 'dine');
         const rawItems = Array.isArray(body?.items) ? body.items : [];
         if (!rawItems.length || rawItems.length > 50) {
           return json({ ok: false, error: 'Keranjang harus berisi 1 sampai 50 item.' }, 400);
@@ -7163,11 +7165,20 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           if (!mid || !Number.isInteger(qty) || qty < 1 || qty > 99) {
             return json({ ok: false, error: 'Item keranjang tidak valid.' }, 400);
           }
+          const rawExpTotal = (it?.expected_total !== undefined && it?.expected_total !== null && String(it.expected_total).trim() !== '')
+            ? Number(it.expected_total) : null;
+          const rawHarga = (it?.harga !== undefined && it?.harga !== null && String(it.harga).trim() !== '')
+            ? Number(it.harga) : null;
+          const rawHargaManual = (!auth.isKatalog && it?.harga_manual !== undefined && it?.harga_manual !== null && String(it.harga_manual).trim() !== '')
+            ? Number(it.harga_manual) : null;
           parsedReqItems.push({
             menu_id: mid,
             qty,
             catatan: String(it?.catatan || '').trim().slice(0, 120),
             varian: String(it?.varian || '').trim().slice(0, 50),
+            expected_total: Number.isFinite(rawExpTotal) ? rawExpTotal : null,
+            client_harga: Number.isFinite(rawHarga) ? rawHarga : null,
+            harga_manual: Number.isFinite(rawHargaManual) ? rawHargaManual : null,
           });
         }
         const rawTopRowId = String(body?.rowId || '').trim();
@@ -7225,7 +7236,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
               token: reqMejaToken,
             });
           }
-          const gwStatusDup = await getGatewayStatusPublic(env, auth.kode).catch(() => ({ cara_a_aktif: false }));
+          const gwStatusDup = auth.isKatalog ? await getGatewayStatusPublic(env, auth.kode).catch(() => ({ cara_a_aktif: false })) : { cara_a_aktif: false };
           return {
             ok: true,
             duplicateIgnored: true,
@@ -7247,7 +7258,44 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           if (dupResp) return json(dupResp);
         }
 
-        let orderMeja = meja;
+        let saluranInfo = null;
+        let promoPlatformSen = 0;
+        let ongkirPlatformSen = 0;
+        let diskaunPlatformSen = 0;
+        if (rawSaluran) {
+          if (auth.role !== 'bos' && auth.role !== 'kasir') {
+            return json({ ok: false, error: 'Hanya BOS atau Kasir yang boleh membuat order saluran.' }, 403);
+          }
+          const resolvedSal = await resolveChannelForOrder(env, auth.kode, rawSaluran, rawSaluranOrderNo);
+          if (!resolvedSal.ok) {
+            return json({ ok: false, error: resolvedSal.error }, resolvedSal.status || 400);
+          }
+          saluranInfo = resolvedSal;
+          const parsePlatformSen = (rawSenVal, rawUnitVal, label) => {
+            if (rawSenVal !== undefined && rawSenVal !== null && String(rawSenVal).trim() !== '') {
+              const n = Number(rawSenVal);
+              if (!Number.isFinite(n) || n < 0) return { ok: false, error: `${label} tidak boleh negatif.` };
+              return { ok: true, sen: Math.round(n) };
+            }
+            if (rawUnitVal !== undefined && rawUnitVal !== null && String(rawUnitVal).trim() !== '') {
+              const n = Number(rawUnitVal);
+              if (!Number.isFinite(n) || n < 0) return { ok: false, error: `${label} tidak boleh negatif.` };
+              return { ok: true, sen: Math.round(n * 100) };
+            }
+            return { ok: true, sen: 0 };
+          };
+          const pPromo = parsePlatformSen(body?.promo_platform_sen, body?.promo_platform, 'Promo platform');
+          if (!pPromo.ok) return json({ ok: false, error: pPromo.error }, 400);
+          const pOngkir = parsePlatformSen(body?.ongkir_platform_sen, body?.ongkir_platform, 'Ongkir platform');
+          if (!pOngkir.ok) return json({ ok: false, error: pOngkir.error }, 400);
+          const pDiskaun = parsePlatformSen(body?.diskaun_platform_sen, body?.diskaun_platform, 'Diskaun platform');
+          if (!pDiskaun.ok) return json({ ok: false, error: pDiskaun.error }, 400);
+          promoPlatformSen = pPromo.sen;
+          ongkirPlatformSen = pOngkir.sen;
+          diskaunPlatformSen = pDiskaun.sen;
+        }
+
+        let orderMeja = meja || (saluranInfo ? `${saluranInfo.channel.nama} #${saluranInfo.orderNo}` : '');
         let enforceExclusiveMeja = false;
         let kioskModeForOrder = 'pelayan';
         if (auth.isKiosk) {
@@ -7290,10 +7338,13 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         }
 
         const uniqMenuIds = Array.from(new Set(parsedReqItems.map((x) => x.menu_id)));
-        const menuMap = await getD1RowsByIds(env, 'menus', uniqMenuIds);
-        const [pajakSettingRow, menuOpsiSettingRow, currencyRow, allRincian, allBahan] = await Promise.all([
+        const hasVarian = parsedReqItems.some((x) => Boolean(x.varian));
+        const [menuMap, pajakSettingRow, menuOpsiSettingRow, currencyRow, allRincian, allBahan] = await Promise.all([
+          getD1RowsByIds(env, 'menus', uniqMenuIds),
           d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', ['pajak_' + auth.kode]),
-          d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', ['menu_opsi_' + auth.kode]),
+          hasVarian
+            ? d1First(env, 'settings', 'SELECT * FROM settings WHERE "key" = ? LIMIT 1', ['menu_opsi_' + auth.kode])
+            : Promise.resolve(null),
           getShopCurrency(env, auth.kode),
           d1All(env, 'rincian_menu', 'SELECT * FROM rincian_menu WHERE kedai = ?', [auth.kode]),
           d1All(env, 'bahan', 'SELECT * FROM bahan WHERE kedai = ?', [auth.kode]),
@@ -7310,6 +7361,11 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           if (!rincianByMenu.has(r.menu_id)) rincianByMenu.set(r.menu_id, []);
           rincianByMenu.get(r.menu_id).push(r);
         }
+
+        const isStaffOrder = !auth.isKatalog;
+        const allowNegative = isStaffOrder && (auth.role === 'bos' || auth.role === 'kasir');
+        const hideBahanInfo = Boolean(auth.isKatalog || auth.role === 'dapur');
+        const status = auth.isKatalog ? 'tunggu' : 'baru';
 
         // Validasi keberadaan, status habis, dan stok gabungan seluruh keranjang sebelum menulis ke DB
         const porsiNeedByMenu = new Map();
@@ -7345,6 +7401,15 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
               } else if ((!bSat && !rSat) || (bSat && rSat && bSat === rSat)) {
                 const needPerScaled = decimalToScaledBigInt(qtyPer);
                 if (needPerScaled !== null && needPerScaled > 0n) { needVal = needPerScaled * BigInt(it.qty); isScaled = true; }
+              } else if (isStaffOrder) {
+                return json({
+                  ok: false,
+                  insufficientStock: true,
+                  tersedia: 0,
+                  error: hideBahanInfo
+                    ? 'Maaf, ketersediaan "' + (mRow.nama || it.menu_id) + '" tidak mencukupi.'
+                    : 'Satuan rincian "' + (r.satuan || '') + '" tidak sekeluarga dengan bahan "' + (b.nama || r.bahan_id) + '" (' + (b.satuan || '') + ').',
+                }, 400);
               }
               if (needVal !== null) {
                 const prev = bahanNeedBasisMap.get(b.id) || { total: 0n, isScaled, b, sampleMenu: mRow.nama || it.menu_id, menuId: it.menu_id };
@@ -7357,15 +7422,17 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         for (const [mid, totalQty] of porsiNeedByMenu.entries()) {
           const mRow = menuMap.get(mid);
           const avail = Math.max(0, Math.floor(Number(mRow && mRow.stok) || 0));
-          if (avail < totalQty) {
+          if (avail < totalQty && !allowNegative) {
             kurang.push({ menu_id: mid, nama: (mRow && mRow.nama) || mid, tersedia: avail, diminta: totalQty });
           }
         }
-        for (const entry of bahanNeedBasisMap.values()) {
-          const bSat = normalisasiSatuan(entry.b.satuan);
-          const availVal = entry.isScaled ? decimalToScaledBigInt(entry.b.stok) : keBasisSatuan(entry.b.stok, bSat);
-          if (availVal !== null && availVal < entry.total) {
-            kurang.push({ menu_id: entry.menuId, nama: entry.sampleMenu, alasan: 'stok_kurang' });
+        if (!isStaffOrder) {
+          for (const entry of bahanNeedBasisMap.values()) {
+            const bSat = normalisasiSatuan(entry.b.satuan);
+            const availVal = entry.isScaled ? decimalToScaledBigInt(entry.b.stok) : keBasisSatuan(entry.b.stok, bSat);
+            if (availVal !== null && availVal < entry.total) {
+              kurang.push({ menu_id: entry.menuId, nama: entry.sampleMenu, alasan: 'stok_kurang' });
+            }
           }
         }
         if (kurang.length > 0) {
@@ -7377,14 +7444,18 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           }, 400);
         }
 
-        const grupId = 'K' + makeRowIdSafe().slice(0, 12);
+        const rawReqGrup = isStaffOrder ? String(body?.grup || body?.grupId || '').trim().replace(/[^a-zA-Z0-9._-]/g, '').slice(0, 40) : '';
+        const grupId = rawReqGrup || ('K' + makeRowIdSafe().slice(0, 12));
         const now = new Date().toISOString();
-        const status = auth.isKatalog ? 'tunggu' : 'baru';
         const isMenuQrOrder = Boolean(auth.isKatalog && !auth.isKiosk);
         let menuQrMode = 'pelayan';
         let qrPayMode = '';
-        let bayarLabel = auth.isKiosk ? String(body?.bayar_label || '').trim().slice(0, 40) : '';
-        let shouldAssignMenuAntrian = false;
+        let pelayanVal = isStaffOrder ? String(body?.pelayan || '').slice(0, 60) : '';
+        let kasirVal = isStaffOrder ? (saluranInfo ? String(body?.kasir || body?.pelayan || '').slice(0, 60) : String(body?.kasir || '').slice(0, 60)) : '';
+        let bayarLabel = auth.isKiosk
+          ? String(body?.bayar_label || '').trim().slice(0, 40)
+          : (saluranInfo ? saluranInfo.channel.nama : (isStaffOrder ? String(body?.bayar || '').trim().slice(0, 40) : ''));
+        let shouldAssignMenuAntrian = isStaffOrder;
         if (auth.isKiosk) {
           const reqPayModeRawK = String(body?.pay_mode || '').trim().toLowerCase();
           const reqBayarLowerK = bayarLabel.toLowerCase();
@@ -7438,12 +7509,25 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
               shouldAssignMenuAntrian = isExplicitNanti;
             }
           }
+        } else if (isStaffOrder && bayarLabel && !saluranInfo) {
+          const negCreate = await getShopNegara(env, auth.kode);
+          if (!isPaymentMethodAllowedForNegara(bayarLabel, negCreate.negara)) {
+            const ownMt = getMetodeNonTunaiForNegara(negCreate.negara);
+            return json({
+              ok: false,
+              code: 'METODE_BAYAR_NEGARA_MISMATCH',
+              error: 'Metode bayar "' + bayarLabel + '" tidak tersedia untuk negara warung ini (' + negCreate.negara + '). Gunakan ' + (ownMt || 'metode negara Anda') + '.',
+            }, 400);
+          }
         }
         await ensureAkunTables(env).catch(() => {});
 
-        const insertStmts = [];
+        const actor = getActorFromAuth(auth, pelayanVal || kasirVal || (auth.isKatalog ? 'Katalog' : ''));
+        const batchStmts = [];
         const createdIds = [];
         const createdSnapshots = [];
+        const priceNotices = [];
+        const priceAdjustLogs = [];
         let subtotalServer = 0;
         let totalServer = 0;
         const kioskSlotLabel = auth.isKiosk
@@ -7451,6 +7535,9 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
               ? ('Kiosk' + Number(auth.kioskSlot))
               : String(meja || '').trim())
           : '';
+        const staffSrc = isStaffOrder ? String(body?.src || (auth.role === 'pelayan' ? 'pelayan' : 'kasir')).trim().slice(0, 20) : '';
+        const tolEps = ORDER_TOTAL_TOLERANCE + 1e-9;
+
         for (let idx = 0; idx < parsedReqItems.length; idx++) {
           const it = parsedReqItems[idx];
           const mRow = menuMap.get(it.menu_id);
@@ -7463,11 +7550,13 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           } else if (isMenuQrOrder) {
             metaObj.qrm = menuQrMode;
             metaObj.qrp = qrPayMode;
+          } else if (staffSrc) {
+            metaObj.src = staffSrc;
           }
           if (it.catatan) metaObj.c = it.catatan;
           if (it.varian) metaObj.v = it.varian;
           const itemsStr = JSON.stringify(metaObj).slice(0, 255);
-          const pricing = computeServerOrderPricing({
+          const basePricing = computeServerOrderPricing({
             menuRow: mRow,
             qty: it.qty,
             itemsStr,
@@ -7476,6 +7565,39 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             menuOpsiMap,
             currency: currencyRow,
           });
+          let pricing = basePricing;
+          let saluranHargaManual = 0;
+          let saluranKomisenSen = 0;
+          let salTaxSen = 0;
+          if (saluranInfo) {
+            const salPrice = computeSaluranPriceUnit({
+              basePrice: basePricing.basePrice,
+              discPersen: basePricing.discPersen,
+              extraHarga: basePricing.extraHarga,
+              markupPersen: saluranInfo.channel.markup_persen,
+              manualHargaUnit: it.harga_manual,
+              currency: currencyRow,
+            });
+            saluranHargaManual = salPrice.isManual ? 1 : 0;
+            const salSubtotal = Math.round(salPrice.hargaUnit * it.qty * 100) / 100;
+            const salTax = hitungPajakDanServiceServer(salSubtotal, pajakCfg, 'takeaway', currencyRow);
+            salTaxSen = Math.round((Number(salTax && salTax.pajakNilai) || 0) * 100);
+            saluranKomisenSen = computeSaluranKomisenSen(Math.round(salSubtotal * 100), saluranInfo.channel.komisen_persen);
+            pricing = {
+              ...basePricing,
+              hargaAsliUnit: salPrice.hargaAsliUnit,
+              hargaUnit: salPrice.hargaUnit,
+              subtotal: salSubtotal,
+              tipeOrder: 'takeaway',
+              servicePersen: salTax.servicePersen,
+              serviceNilai: salTax.serviceNilai,
+              pajakPersen: salTax.pajakPersen,
+              pajakLabel: salTax.pajakLabel,
+              pajakNilai: salTax.pajakNilai,
+              termasukPajak: salTax.termasukPajak,
+              totalDenganPajak: salTax.totalAkhir,
+            };
+          }
           subtotalServer = roundSen(subtotalServer + pricing.subtotal);
           totalServer = roundSen(totalServer + pricing.totalDenganPajak);
           const rid = (idx === 0 && scopedBatchId) ? scopedBatchId : makeRowIdSafe();
@@ -7484,8 +7606,47 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           const hargaAsli = roundSen(pricing.hargaAsliUnit);
           const diskon = pricing.discPersen;
           const modalSnapshotVal = (mRow && mRow.modal !== undefined && mRow.modal !== null && Number.isFinite(Number(mRow.modal))) ? Number(mRow.modal) : 0;
+
+          if (isStaffOrder) {
+            const hasClientTotal = it.expected_total !== null;
+            const hasClientHarga = it.client_harga !== null;
+            const diffPreTax = hasClientTotal ? Math.abs(it.expected_total - pricing.subtotal) : 0;
+            const diffWithTax = hasClientTotal ? Math.abs(it.expected_total - pricing.totalDenganPajak) : 0;
+            const diffHarga = hasClientHarga ? Math.abs(it.client_harga - pricing.hargaUnit) : 0;
+            const priceAdjusted = (hasClientTotal && diffPreTax > tolEps && diffWithTax > tolEps)
+              || (!hasClientTotal && hasClientHarga && diffHarga > tolEps);
+            if (priceAdjusted) {
+              const clientVal = hasClientTotal ? it.expected_total : it.client_harga;
+              const notice = 'Total ' + (mRow.nama || it.menu_id) + ' disesuaikan ke harga server ' + pricing.subtotal + ' (nilai dari klien: ' + clientVal + ').';
+              priceNotices.push(notice);
+              const selisihTotal = hasClientTotal ? Math.round((pricing.subtotal - it.expected_total) * 100) / 100 : 0;
+              const logDetail = ('Order ' + rid + ' • ' + (mRow.nama || it.menu_id) + ' x' + it.qty
+                + ' • klien=' + (hasClientTotal ? it.expected_total : '-') + ' (harga=' + (hasClientHarga ? it.client_harga : '-') + ')'
+                + ' • server=' + pricing.subtotal + ' (selisih=' + selisihTotal + ')').slice(0, 255);
+              priceAdjustLogs.push({ order_id: rid, dari: String(clientVal), ke: String(pricing.subtotal) });
+              batchStmts.push(
+                env.DB.prepare(
+                  'INSERT INTO logs (id, kedai, aksi, detail, oleh, dari, ke, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                ).bind(
+                  makeRowIdSafe('log_prc_' + rid.slice(0, 16) + '_' + Date.now().toString(36)),
+                  auth.kode,
+                  'SELISIH_TOTAL_ORDER',
+                  logDetail,
+                  String(actor.oleh_nama || auth.role || 'SISTEM').slice(0, 60),
+                  String(clientVal),
+                  String(pricing.subtotal),
+                  now,
+                  now
+                )
+              );
+            }
+          }
+
+          const itemPromoSen = saluranInfo && idx === 0 ? promoPlatformSen : 0;
+          const itemOngkirSen = saluranInfo && idx === 0 ? ongkirPlatformSen : 0;
+          const itemDiskaunSen = saluranInfo && idx === 0 ? diskaunPlatformSen : 0;
           createdIds.push(rid);
-          createdSnapshots.push({
+          const snap = {
             id: rid,
             $id: rid,
             kedai: auth.kode,
@@ -7499,39 +7660,205 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             total: totalStr,
             harga_asli: hargaAsli,
             diskon,
-            pelayan: '',
-            kasir: '',
+            pelayan: pelayanVal,
+            kasir: kasirVal,
             bayar: bayarLabel,
             items: itemsStr,
             mata_uang: orderCurrency,
             created_at: now,
             updated_at: now,
-          });
+          };
+          if (saluranInfo) {
+            snap.saluran = saluranInfo.channel.kode;
+            snap.saluran_nama = saluranInfo.channel.nama;
+            snap.saluran_order_no = saluranInfo.orderNo;
+            snap.saluran_komisen_persen = saluranInfo.channel.komisen_persen;
+            snap.saluran_komisen_sen = saluranKomisenSen;
+            snap.saluran_markup_persen = saluranInfo.channel.markup_persen;
+            snap.saluran_harga_manual = saluranHargaManual;
+            snap.promo_platform = itemPromoSen;
+            snap.ongkir_platform = itemOngkirSen;
+            snap.diskaun_platform = itemDiskaunSen;
+            snap.pajak_sen = salTaxSen;
+            snap.pajak_label = String((pricing && pricing.pajakLabel) || '');
+            snap.pajak_persen = Number(pricing && pricing.pajakPersen) || 0;
+          }
+          createdSnapshots.push(snap);
+
           if (enforceExclusiveMeja) {
             const escapedOwnGrup = grupId.replace(/\\/g, '\\\\').replace(/%/g, '\\%').replace(/_/g, '\\_');
             const ownGrupLike = '%"g":"' + escapedOwnGrup + '"%';
-            insertStmts.push(
+            batchStmts.push(
               env.DB.prepare(
                 "INSERT INTO orders (id, kedai, meja, menu, menu_id, qty, status, harga, total, harga_asli, diskon, pelayan, kasir, bayar, items, modal_snapshot, mata_uang, created_at, updated_at) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM orders WHERE kedai = ? AND LOWER(TRIM(meja)) = LOWER(TRIM(?)) AND status NOT IN ('selesai', 'batal') AND (items IS NULL OR items NOT LIKE ? ESCAPE '\\'))"
               ).bind(
-                rid, auth.kode, orderMeja, mRow.nama || it.menu_id, it.menu_id, it.qty, status, hargaStr, totalStr, hargaAsli, diskon, '', '', bayarLabel, itemsStr, modalSnapshotVal, orderCurrency, now, now,
+                rid, auth.kode, orderMeja, mRow.nama || it.menu_id, it.menu_id, it.qty, status, hargaStr, totalStr, hargaAsli, diskon, pelayanVal, kasirVal, bayarLabel, itemsStr, modalSnapshotVal, orderCurrency, now, now,
                 auth.kode, orderMeja, ownGrupLike
               )
             );
+          } else if (saluranInfo) {
+            batchStmts.push(
+              env.DB.prepare(
+                'INSERT INTO orders (id, kedai, meja, menu, menu_id, qty, status, harga, total, harga_asli, diskon, pelayan, kasir, bayar, items, modal_snapshot, mata_uang, saluran, saluran_nama, saluran_order_no, saluran_komisen_persen, saluran_komisen_sen, saluran_markup_persen, saluran_harga_manual, promo_platform, ongkir_platform, diskaun_platform, pajak_sen, pajak_label, pajak_persen, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+              ).bind(
+                rid, auth.kode, orderMeja, mRow.nama || it.menu_id, it.menu_id, it.qty, status, hargaStr, totalStr, hargaAsli, diskon, pelayanVal, kasirVal, bayarLabel, itemsStr, modalSnapshotVal, orderCurrency,
+                saluranInfo.channel.kode, saluranInfo.channel.nama, saluranInfo.orderNo, saluranInfo.channel.komisen_persen, saluranKomisenSen, saluranInfo.channel.markup_persen, saluranHargaManual, itemPromoSen, itemOngkirSen, itemDiskaunSen, salTaxSen, String((pricing && pricing.pajakLabel) || ''), Number(pricing && pricing.pajakPersen) || 0,
+                now, now
+              )
+            );
           } else {
-            insertStmts.push(
+            batchStmts.push(
               env.DB.prepare(
                 'INSERT INTO orders (id, kedai, meja, menu, menu_id, qty, status, harga, total, harga_asli, diskon, pelayan, kasir, bayar, items, modal_snapshot, mata_uang, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-              ).bind(rid, auth.kode, orderMeja, mRow.nama || it.menu_id, it.menu_id, it.qty, status, hargaStr, totalStr, hargaAsli, diskon, '', '', bayarLabel, itemsStr, modalSnapshotVal, orderCurrency, now, now)
+              ).bind(rid, auth.kode, orderMeja, mRow.nama || it.menu_id, it.menu_id, it.qty, status, hargaStr, totalStr, hargaAsli, diskon, pelayanVal, kasirVal, bayarLabel, itemsStr, modalSnapshotVal, orderCurrency, now, now)
             );
           }
         }
 
-        // Satu batch atomik: semua item berhasil masuk atau seluruh keranjang dibatalkan
+        // Potong stok porsi & resep secara atomik dalam transaksi yang sama untuk order staf (status 'baru')
+        let updatedMenusFromBahan = [];
+        let preloadedFromBahan = null;
+        const porsiMenuUpdates = [];
+        if (isStaffOrder) {
+          for (const [mid, totalQty] of porsiNeedByMenu.entries()) {
+            const mRow = menuMap.get(mid);
+            const stokSebelum = Number(mRow && mRow.stok) || 0;
+            const stokSesudah = stokSebelum - totalQty;
+            batchStmts.push(
+              env.DB.prepare('UPDATE menus SET stok = stok - ?, updated_at = ? WHERE id = ? AND kedai = ?')
+                .bind(totalQty, now, mid, auth.kode)
+            );
+            batchStmts.push(
+              preparePergerakanStok(env, {
+                kedai: auth.kode,
+                menuId: mid,
+                jenis: 'jual',
+                qty: -totalQty,
+                stokSebelum,
+                stokSesudah,
+                sebab: 'Order ' + orderMeja + ' (' + status + ')',
+                refJenis: 'order',
+                refId: createdIds[0] || grupId,
+                olehRole: actor.oleh_role,
+                olehNama: actor.oleh_nama,
+                now,
+              })
+            );
+            if (stokSesudah <= 0 || Number(mRow && mRow.tampil_sisa_katalog) === 1) {
+              porsiMenuUpdates.push({
+                menu_id: mid,
+                nama: String((mRow && mRow.nama) || mid),
+                stok_sebelum: stokSebelum,
+                stok_sesudah: stokSesudah,
+                menuRow: { ...mRow, stok: stokSesudah, updated_at: now, $updatedAt: now },
+              });
+            }
+          }
+          if (bahanNeedBasisMap.size > 0) {
+            const overrideMap = new Map();
+            const touchedBahanIds = [];
+            for (const entry of bahanNeedBasisMap.values()) {
+              const b = entry.b;
+              const bSat = normalisasiSatuan(b.satuan);
+              const avail = roundQty(b.stok);
+              let need = 0;
+              let after = avail;
+              if (entry.isScaled) {
+                const availScaled = decimalToScaledBigInt(b.stok);
+                if (availScaled !== null) {
+                  need = scaledBigIntToNumber(entry.total, 1);
+                  after = scaledBigIntToNumber(availScaled - entry.total, 1);
+                }
+              } else {
+                const availBasis = keBasisSatuan(b.stok, bSat);
+                if (availBasis !== null) {
+                  need = dariBasisSatuan(entry.total, bSat);
+                  after = dariBasisSatuan(availBasis - entry.total, bSat);
+                }
+              }
+              if (need <= 0) continue;
+              overrideMap.set(b.id, after);
+              touchedBahanIds.push(b.id);
+              batchStmts.push(
+                env.DB.prepare('UPDATE bahan SET stok = ?, updated_at = ? WHERE id = ? AND kedai = ?')
+                  .bind(after, now, b.id, auth.kode)
+              );
+              batchStmts.push(
+                preparePergerakanStok(env, {
+                  kedai: auth.kode,
+                  menuId: entry.menuId,
+                  bahanId: b.id,
+                  jenis: 'jual',
+                  qty: -need,
+                  stokSebelum: avail,
+                  stokSesudah: after,
+                  sebab: 'Order ' + orderMeja + ' (' + status + ')',
+                  refJenis: 'order',
+                  refId: createdIds[0] || grupId,
+                  olehRole: actor.oleh_role,
+                  olehNama: actor.oleh_nama,
+                  now,
+                })
+              );
+            }
+            if (touchedBahanIds.length > 0) {
+              const recalc = await hitungUlangPorsiDariBahan(env, auth.kode, touchedBahanIds, now, overrideMap, { allBahan });
+              batchStmts.push(...recalc.stmts);
+              updatedMenusFromBahan = recalc.updatedMenus;
+              preloadedFromBahan = recalc.preloaded || null;
+              for (const it of parsedReqItems) {
+                const mRow = menuMap.get(it.menu_id);
+                if (!mRow || normCaraStok(mRow.cara_stok) !== 'resep') continue;
+                const rincianRows = rincianByMenu.get(it.menu_id) || [];
+                const menuStokSebelum = hitungPorsiDariRincian(rincianRows, bahanMap);
+                const menuStokSesudah = recalc.porsiByMenuId.has(it.menu_id) ? recalc.porsiByMenuId.get(it.menu_id) : menuStokSebelum;
+                if (menuStokSebelum !== null || menuStokSesudah !== null) {
+                  batchStmts.push(
+                    preparePergerakanStok(env, {
+                      kedai: auth.kode,
+                      menuId: it.menu_id,
+                      bahanId: null,
+                      jenis: 'jual',
+                      qty: -it.qty,
+                      stokSebelum: menuStokSebelum,
+                      stokSesudah: menuStokSesudah,
+                      sebab: 'Order ' + orderMeja + ' (' + status + ')',
+                      refJenis: 'order',
+                      refId: createdIds[0] || grupId,
+                      olehRole: actor.oleh_role,
+                      olehNama: actor.oleh_nama,
+                      now,
+                    })
+                  );
+                }
+              }
+            }
+          }
+        }
+
+        // Satu batch atomik: semua item & pemotongan stok berhasil masuk atau seluruh keranjang dibatalkan
         let batchResults;
         try {
-          batchResults = await env.DB.batch(insertStmts);
+          for (let attempt = 0; attempt < 2; attempt++) {
+            try {
+              batchResults = await env.DB.batch(batchStmts);
+              break;
+            } catch (bErr) {
+              if (attempt === 0 && allowNegative && isCheckConstraintError(bErr)) {
+                const migrated = await ensureMenusAllowNegativeStok(env);
+                if (migrated) continue;
+              }
+              throw bErr;
+            }
+          }
         } catch (err) {
+          if (isCheckConstraintError(err)) {
+            return json({
+              ok: false,
+              insufficientStock: true,
+              error: 'Stok salah satu menu di keranjang tidak cukup.',
+            }, 400);
+          }
           if (scopedBatchId && isDuplicateConstraintError(err)) {
             const dupResp = await buildDuplicateBatchResponse();
             if (dupResp) return json(dupResp);
@@ -7566,16 +7893,36 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
               await env.DB.batch(updateNoStmts);
             }
           } catch (errAnt) {
-            console.error('[ORDER] assignNoAntrianForOrders create-batch menu gagal:', errAnt?.message || errAnt);
+            console.error('[ORDER] assignNoAntrianForOrders create-batch gagal:', errAnt?.message || errAnt);
           }
         }
-        const broadcastRoles = ((isMenuQrOrder && menuQrMode === 'self_service' && qrPayMode === 'kasir') || (auth.isKiosk && kioskModeForOrder === 'self_service' && qrPayMode === 'kasir'))
-          ? ['bos', 'kasir']
-          : ['bos', 'kasir', 'pelayan'];
-        for (const snap of createdSnapshots) {
-          broadcastToKedai(env, ctx, auth.kode, 'order_created', snap, broadcastRoles);
+        const broadcastRoles = isStaffOrder
+          ? ALL_SHOP_ROLES
+          : (((isMenuQrOrder && menuQrMode === 'self_service' && qrPayMode === 'kasir') || (auth.isKiosk && kioskModeForOrder === 'self_service' && qrPayMode === 'kasir'))
+            ? ['bos', 'kasir']
+            : ['bos', 'kasir', 'pelayan']);
+        // 1 DO broadcast untuk seluruh batch (multi-item pakai order_batch_updated; 1 item tetap order_created)
+        if (createdSnapshots.length === 1) {
+          broadcastToKedai(env, ctx, auth.kode, 'order_created', createdSnapshots[0], broadcastRoles);
+        } else if (createdSnapshots.length > 1) {
+          broadcastOrderUpdates(env, ctx, auth.kode, createdSnapshots, broadcastRoles);
         }
         broadcastLayarQueueUpdate(env, ctx, auth.kode, createdSnapshots.map((s) => s && s.no_antrian));
+        for (const pl of priceAdjustLogs) {
+          broadcastToKedai(env, ctx, auth.kode, 'log_created', {
+            aksi: 'SELISIH_TOTAL_ORDER',
+            kedai: auth.kode,
+            order_id: pl.order_id,
+            dari: pl.dari,
+            ke: pl.ke,
+          }, ['bos']);
+        }
+        let versiMenuOrder = null;
+        if (updatedMenusFromBahan.length) {
+          versiMenuOrder = await broadcastMenuUpdates(env, ctx, auth.kode, updatedMenusFromBahan, { preloaded: preloadedFromBahan });
+        } else if (porsiMenuUpdates.length) {
+          versiMenuOrder = await broadcastMenuUpdates(env, ctx, auth.kode, porsiMenuUpdates);
+        }
         let issuedMejaToken = '';
         if (auth.isKatalog) {
           const reqMejaToken = getMejaTokenFromRequest(request, body);
@@ -7586,7 +7933,7 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
             token: reqMejaToken,
           });
         }
-        const gwStatus = await getGatewayStatusPublic(env, auth.kode).catch(() => ({ cara_a_aktif: false }));
+        const gwStatus = auth.isKatalog ? await getGatewayStatusPublic(env, auth.kode).catch(() => ({ cara_a_aktif: false })) : { cara_a_aktif: false };
         return json({
           ok: true,
           grup: grupId,
@@ -7602,6 +7949,8 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           total_server: totalServer,
           mata_uang: orderCurrency,
           cara_a_aktif: Boolean(gwStatus && gwStatus.cara_a_aktif),
+          ...(priceNotices.length ? { price_notices: priceNotices } : {}),
+          ...(versiMenuOrder !== null ? { versi_menu: versiMenuOrder } : {}),
           ...(issuedMejaToken ? { meja_session_token: issuedMejaToken } : {}),
         });
       }

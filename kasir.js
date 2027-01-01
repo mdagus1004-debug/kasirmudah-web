@@ -3158,63 +3158,127 @@ async function kirimOrderKasir(){
   try{
     _lastPriceNoticesKasir = [];
     let isOffline = !navigator.onLine;
-    for(let i = 0; i < snapshot.length; i++){
-      let item = snapshot[i];
-      if(!item._rowId) item._rowId = makeRowId();
-      let m = db.menus.find(x => (item.menuId ? x.id === item.menuId : x.n === item.nama)) || db.menus.find(x => x.n === item.nama);
-      let menuId = item.menuId || (m ? m.id : '');
-      try{
+    if(!isOffline && typeof apiPost === 'function'){
+      let tipSend = chActive ? 'takeaway' : tipeOrderKasir;
+      let batchRowId = (snapshot[0] && snapshot[0]._rowId) || makeRowId();
+      snapshot.forEach(function(it, idx){
+        if(idx === 0) it._rowId = batchRowId;
+        else if(!it._rowId) it._rowId = makeRowId();
+      });
+      let batchItems = snapshot.map(function(item){
+        let m = db.menus.find(x => (item.menuId ? x.id === item.menuId : x.n === item.nama)) || db.menus.find(x => x.n === item.nama);
+        let menuId = item.menuId || (m ? m.id : '');
         let totalItem = Math.round(item.harga * item.qty * 100) / 100;
-        let tipSend = chActive ? 'takeaway' : tipeOrderKasir;
-        let metaStr = typeof window.buildOrderMeta === 'function' ? window.buildOrderMeta({ c: item.catatan || '', v: item.varian || '', tip: tipSend, src: 'kasir', g: item._grupId || batchGrupId }) : '';
-        let payload = {
-          _rowId: item._rowId,
-          meja: mejaTarget,
-          menu: item.nama,
+        let obj = {
           menu_id: menuId,
           qty: item.qty,
-          status: 'baru',
-          harga: String(item.harga),
-          total: String(totalItem),
-          harga_asli: Math.round((Number(item.hAsli || item.harga) || 0) * 100) / 100,
-          diskon: Math.round(Number(item.diskon) || 0),
-          pelayan: stafKasirDipilih,
-          kasir: chActive ? stafKasirDipilih : '',
-          bayar: chActive ? chActive.nama : ''
+          varian: item.varian || '',
+          catatan: item.catatan || '',
+          expected_total: String(totalItem),
         };
-        if(chActive){
-          payload.saluran = chActive.kode;
-          payload.saluran_order_no = orderNoSaluran;
-          if(item.hargaManual) payload.harga_manual = Number(item.harga);
-          if(i === 0){
-            let promoVal = Math.max(0, Number(saluranPromoKasir) || 0);
-            let ongkirVal = Math.max(0, Number(saluranOngkirKasir) || 0);
-            let diskaunVal = Math.max(0, Number(saluranDiskaunKasir) || 0);
-            if(promoVal > 0) payload.promo_platform = promoVal;
-            if(ongkirVal > 0) payload.ongkir_platform = ongkirVal;
-            if(diskaunVal > 0) payload.diskaun_platform = diskaunVal;
-          }
-        }
-        let noItemsCol = false;
-        try{ noItemsCol = sessionStorage.getItem('km_no_items_col_' + KODE) === '1'; }catch(_){}
-        if(metaStr && !noItemsCol) payload.items = metaStr;
+        if(chActive && item.hargaManual) obj.harga_manual = Number(item.harga);
+        return obj;
+      });
+      let batchPayload = {
+        kode_warung: KODE,
+        rowId: batchRowId,
+        grup: batchGrupId,
+        meja: mejaTarget,
+        tip: tipSend,
+        pelayan: stafKasirDipilih,
+        src: 'kasir',
+        items: batchItems,
+      };
+      if(chActive){
+        batchPayload.saluran = chActive.kode;
+        batchPayload.saluran_order_no = orderNoSaluran;
+        let promoVal = Math.max(0, Number(saluranPromoKasir) || 0);
+        let ongkirVal = Math.max(0, Number(saluranOngkirKasir) || 0);
+        let diskaunVal = Math.max(0, Number(saluranDiskaunKasir) || 0);
+        if(promoVal > 0) batchPayload.promo_platform = promoVal;
+        if(ongkirVal > 0) batchPayload.ongkir_platform = ongkirVal;
+        if(diskaunVal > 0) batchPayload.diskaun_platform = diskaunVal;
+      }
+      let batchRes;
+      try{
+        batchRes = await apiPost('/api/order/create-batch', batchPayload);
+      }catch(errBatch){
+        sisaGagal = snapshot;
+        throw errBatch;
+      }
+      if(Array.isArray(batchRes && batchRes.price_notices)){
+        batchRes.price_notices.forEach(function(n){
+          if(n && _lastPriceNoticesKasir.indexOf(n) === -1) _lastPriceNoticesKasir.push(String(n));
+        });
+      }
+      let createdRows = Array.isArray(batchRes && batchRes.rows) ? batchRes.rows : [];
+      createdRows.forEach(function(row){
+        let rid = row && (row.id || row.$id);
+        if(!rid) return;
+        let mapped = mapOrderRowKasir(row);
+        let existIdx = db.orders.findIndex(o => o.id === rid);
+        if(existIdx >= 0) db.orders[existIdx] = mapped;
+        else db.orders.push(mapped);
+      });
+    } else {
+      for(let i = 0; i < snapshot.length; i++){
+        let item = snapshot[i];
+        if(!item._rowId) item._rowId = makeRowId();
+        let m = db.menus.find(x => (item.menuId ? x.id === item.menuId : x.n === item.nama)) || db.menus.find(x => x.n === item.nama);
+        let menuId = item.menuId || (m ? m.id : '');
         try{
-          await addDocOrderAman('orders', payload);
-        }catch(errMeta){
-          if(payload.items && navigator.onLine){
-            try{ sessionStorage.setItem('km_no_items_col_' + KODE, '1'); }catch(_){}
-            delete payload.items;
-            await addDocOrderAman('orders', payload);
-          } else {
-            throw errMeta;
+          let totalItem = Math.round(item.harga * item.qty * 100) / 100;
+          let tipSend = chActive ? 'takeaway' : tipeOrderKasir;
+          let metaStr = typeof window.buildOrderMeta === 'function' ? window.buildOrderMeta({ c: item.catatan || '', v: item.varian || '', tip: tipSend, src: 'kasir', g: item._grupId || batchGrupId }) : '';
+          let payload = {
+            _rowId: item._rowId,
+            meja: mejaTarget,
+            menu: item.nama,
+            menu_id: menuId,
+            qty: item.qty,
+            status: 'baru',
+            harga: String(item.harga),
+            total: String(totalItem),
+            harga_asli: Math.round((Number(item.hAsli || item.harga) || 0) * 100) / 100,
+            diskon: Math.round(Number(item.diskon) || 0),
+            pelayan: stafKasirDipilih,
+            kasir: chActive ? stafKasirDipilih : '',
+            bayar: chActive ? chActive.nama : ''
+          };
+          if(chActive){
+            payload.saluran = chActive.kode;
+            payload.saluran_order_no = orderNoSaluran;
+            if(item.hargaManual) payload.harga_manual = Number(item.harga);
+            if(i === 0){
+              let promoVal = Math.max(0, Number(saluranPromoKasir) || 0);
+              let ongkirVal = Math.max(0, Number(saluranOngkirKasir) || 0);
+              let diskaunVal = Math.max(0, Number(saluranDiskaunKasir) || 0);
+              if(promoVal > 0) payload.promo_platform = promoVal;
+              if(ongkirVal > 0) payload.ongkir_platform = ongkirVal;
+              if(diskaunVal > 0) payload.diskaun_platform = diskaunVal;
+            }
           }
+          let noItemsCol = false;
+          try{ noItemsCol = sessionStorage.getItem('km_no_items_col_' + KODE) === '1'; }catch(_){}
+          if(metaStr && !noItemsCol) payload.items = metaStr;
+          try{
+            await addDocOrderAman('orders', payload);
+          }catch(errMeta){
+            if(payload.items && navigator.onLine){
+              try{ sessionStorage.setItem('km_no_items_col_' + KODE, '1'); }catch(_){}
+              delete payload.items;
+              await addDocOrderAman('orders', payload);
+            } else {
+              throw errMeta;
+            }
+          }
+          if(isOffline){
+            db.orders.push({ id: item._rowId, meja: mejaTarget, menu: item.nama, menu_id: menuId, qty: item.qty, status: 'baru', created: new Date().toISOString(), updatedAt: new Date().toISOString(), harga: item.harga, harga_asli: payload.harga_asli, total: totalItem, pelayan: stafKasirDipilih, kasir: payload.kasir, bayar: payload.bayar, diskon: payload.diskon, catatan: item.catatan || '', varian: item.varian || '', tipe: tipSend, grup: item._grupId || batchGrupId, rawItems: payload.items || '', saluran: chActive ? chActive.kode : '', saluran_nama: chActive ? chActive.nama : '', saluran_order_no: orderNoSaluran, promo_platform: chActive && i === 0 ? Math.round((Number(saluranPromoKasir) || 0) * 100) : 0, ongkir_platform: chActive && i === 0 ? Math.round((Number(saluranOngkirKasir) || 0) * 100) : 0, diskaun_platform: chActive && i === 0 ? Math.round((Number(saluranDiskaunKasir) || 0) * 100) : 0 });
+          }
+        }catch(errItem){
+          sisaGagal = snapshot.slice(i);
+          throw errItem;
         }
-        if(isOffline){
-          db.orders.push({ id: item._rowId, meja: mejaTarget, menu: item.nama, menu_id: menuId, qty: item.qty, status: 'baru', created: new Date().toISOString(), updatedAt: new Date().toISOString(), harga: item.harga, harga_asli: payload.harga_asli, total: totalItem, pelayan: stafKasirDipilih, kasir: payload.kasir, bayar: payload.bayar, diskon: payload.diskon, catatan: item.catatan || '', varian: item.varian || '', tipe: tipSend, grup: item._grupId || batchGrupId, rawItems: payload.items || '', saluran: chActive ? chActive.kode : '', saluran_nama: chActive ? chActive.nama : '', saluran_order_no: orderNoSaluran, promo_platform: chActive && i === 0 ? Math.round((Number(saluranPromoKasir) || 0) * 100) : 0, ongkir_platform: chActive && i === 0 ? Math.round((Number(saluranOngkirKasir) || 0) * 100) : 0, diskaun_platform: chActive && i === 0 ? Math.round((Number(saluranDiskaunKasir) || 0) * 100) : 0 });
-        }
-      }catch(errItem){
-        sisaGagal = snapshot.slice(i);
-        throw errItem;
       }
     }
     let noticeOrder = _lastPriceNoticesKasir.join(' ');
@@ -3239,7 +3303,7 @@ async function kirimOrderKasir(){
     } else {
       let okMsg = chActive ? TT('sal_order_terkirim','Order saluran dikirim ke Dapur & Struk Dapur siap dicetak!') : TT('order_terkirim','Order terkirim ke Dapur & Bayar Meja!');
       setMsgOrderKasir(noticeOrder ? (okMsg + ' PERHATIAN: ' + noticeOrder) : okMsg, !!noticeOrder);
-      await loadAll(renderKasir);
+      renderKasir();
     }
   }catch(e){
     if(sisaGagal.length){
