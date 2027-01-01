@@ -1,6 +1,7 @@
 // worker/layar.mjs - Peran baca-saja 'layar', agregasi antrean sisi server, snapshot ringkas, dan siaran aman untuk Layar Status Pesanan
 import { formatYmdInTz, localWallTimeToUtcIso, getFriendlyErrorMessage } from './helpers.mjs';
 import { d1All, d1First } from './d1.mjs';
+import { getMemCacheBucket, invalidateLayarSnapshotCache } from './cache.mjs';
 import { checkLayarStatusAccess } from './lisensi.mjs';
 import { parseOrderMetaServer } from './pesanan.mjs';
 import { broadcastToKedai } from './realtime.mjs';
@@ -8,6 +9,10 @@ import { broadcastToKedai } from './realtime.mjs';
 const LAYAR_ROLE = 'layar';
 const LAYAR_TICKET_PREFIX = 'layar_ticket:';
 const LAYAR_TICKET_TTL_SEC = 60;
+const LAYAR_SNAPSHOT_CACHE_TTL_MS = 4000;
+const LAYAR_RL_PREFIX = 'layar_rl:';
+const LAYAR_RL_WINDOW_SEC = 60;
+const LAYAR_RL_MAX_PER_MIN = 30;
 const LAYAR_ALLOWED_EVENTS = new Set(['status_antrian_updated', 'status_antrian_removed']);
 
 function normalizeNoAntrianKey(raw) {
@@ -148,12 +153,71 @@ async function resolveLayarNamaWarung(env, kode, lisensi = null) {
   return 'Status Pesanan';
 }
 
-async function issueLayarSubscribeTicket(env, kode) {
+async function checkLayarRateLimit(env, kode, clientIp, action = 'snap', now = Date.now()) {
+  const cleanKode = String(kode || '').trim().toUpperCase().slice(0, 40) || 'NONE';
+  const cleanIp = String(clientIp || 'unknown').trim().slice(0, 64) || 'unknown';
+  const cleanAct = String(action || 'snap').trim().toLowerCase().slice(0, 16) || 'snap';
+  const rlKey = LAYAR_RL_PREFIX + cleanAct + ':' + cleanKode + ':' + cleanIp;
+  const windowMs = LAYAR_RL_WINDOW_SEC * 1000;
+
+  // Batas per isolate memori (cepat, tetap aktif walau ADMIN_KV tidak ter-bind)
+  const bucket = getMemCacheBucket(env);
+  if (bucket && bucket.layarRl) {
+    if (bucket.layarRl.size > 5000) {
+      for (const [k, v] of bucket.layarRl.entries()) {
+        if (!v || v.resetAt <= now) bucket.layarRl.delete(k);
+      }
+    }
+    let rec = bucket.layarRl.get(rlKey);
+    if (!rec || rec.resetAt <= now) {
+      rec = { count: 0, resetAt: now + windowMs };
+    }
+    rec.count += 1;
+    bucket.layarRl.set(rlKey, rec);
+    if (rec.count > LAYAR_RL_MAX_PER_MIN) {
+      const retryAfterSec = Math.max(1, Math.ceil((rec.resetAt - now) / 1000));
+      return {
+        ok: false,
+        status: 429,
+        code: 'LAYAR_RATE_LIMIT',
+        retryAfterSec,
+        error: 'Terlalu banyak permintaan Layar Status. Coba lagi sebentar.',
+      };
+    }
+  }
+
+  // Batas lintas isolate lewat ADMIN_KV bila tersedia
+  if (env && env.ADMIN_KV) {
+    try {
+      const kvRec = await env.ADMIN_KV.get(rlKey, 'json');
+      let nextRec = (kvRec && Number(kvRec.resetAt) > now)
+        ? { count: Number(kvRec.count) || 0, resetAt: Number(kvRec.resetAt) }
+        : { count: 0, resetAt: now + windowMs };
+      nextRec.count += 1;
+      const ttl = Math.max(1, Math.ceil((nextRec.resetAt - now) / 1000));
+      await env.ADMIN_KV.put(rlKey, JSON.stringify(nextRec), { expirationTtl: Math.max(60, ttl) });
+      if (nextRec.count > LAYAR_RL_MAX_PER_MIN) {
+        return {
+          ok: false,
+          status: 429,
+          code: 'LAYAR_RATE_LIMIT',
+          retryAfterSec: ttl,
+          error: 'Terlalu banyak permintaan Layar Status. Coba lagi sebentar.',
+        };
+      }
+    } catch (_) {}
+  }
+
+  return { ok: true };
+}
+
+async function issueLayarSubscribeTicket(env, kode, token = '') {
   const cleanKode = String(kode || '').trim().toUpperCase();
+  const cleanToken = String(token || '').trim();
   if (!cleanKode) {
     return { ok: false, status: 400, code: 'KODE_WAJIB', error: 'kode_warung wajib diisi.' };
   }
-  const access = await checkLayarStatusAccess(env, cleanKode);
+  const access = await checkLayarStatusAccess(env, cleanKode, { token: cleanToken, requireToken: true });
   if (!access.ok) {
     return { ok: false, status: access.status, code: access.code, error: access.error };
   }
@@ -168,6 +232,7 @@ async function issueLayarSubscribeTicket(env, kode) {
     kind: LAYAR_ROLE,
     kode: access.kode,
     peran: LAYAR_ROLE,
+    layarToken: cleanToken,
     expiresAt: Date.now() + LAYAR_TICKET_TTL_SEC * 1000,
   };
   await env.ADMIN_KV.put(LAYAR_TICKET_PREFIX + ticket, JSON.stringify(ticketRec), {
@@ -176,14 +241,30 @@ async function issueLayarSubscribeTicket(env, kode) {
   return { ok: true, status: 200, ticket, role: LAYAR_ROLE, kode: access.kode };
 }
 
-async function getLayarSnapshot(env, kode) {
+async function getLayarSnapshot(env, kode, token = '') {
   const cleanKode = String(kode || '').trim().toUpperCase();
+  const cleanToken = String(token || '').trim();
   if (!cleanKode) {
     return { ok: false, status: 400, code: 'KODE_WAJIB', error: 'kode_warung wajib diisi.' };
   }
-  const access = await checkLayarStatusAccess(env, cleanKode);
+  const access = await checkLayarStatusAccess(env, cleanKode, { token: cleanToken, requireToken: true });
   if (!access.ok) {
     return { ok: false, status: access.status, code: access.code, error: access.error };
+  }
+  const now = Date.now();
+  const bucket = getMemCacheBucket(env);
+  if (bucket && bucket.layarSnap && bucket.layarSnap.has(access.kode)) {
+    const cached = bucket.layarSnap.get(access.kode);
+    if (cached && cached.expiresAt > now && cached.data) {
+      return {
+        ok: true,
+        status: 200,
+        nama_warung: cached.data.nama_warung,
+        daftar_antrian: cached.data.daftar_antrian,
+        cacheHit: true,
+      };
+    }
+    bucket.layarSnap.delete(access.kode);
   }
   const [namaWarung, rows] = await Promise.all([
     resolveLayarNamaWarung(env, access.kode, access.lisensi),
@@ -195,11 +276,21 @@ async function getLayarSnapshot(env, kode) {
     status_layar: it.status_layar,
     ts: it.ts,
   }));
+  const payload = {
+    nama_warung: namaWarung,
+    daftar_antrian: daftarAntrian,
+  };
+  if (bucket && bucket.layarSnap) {
+    bucket.layarSnap.set(access.kode, {
+      data: payload,
+      expiresAt: now + LAYAR_SNAPSHOT_CACHE_TTL_MS,
+    });
+  }
   return {
     ok: true,
     status: 200,
-    nama_warung: namaWarung,
-    daftar_antrian: daftarAntrian,
+    nama_warung: payload.nama_warung,
+    daftar_antrian: payload.daftar_antrian,
   };
 }
 
@@ -222,7 +313,8 @@ async function publishLayarQueueUpdatesNow(env, ctx, kode, noAntrians) {
   const list = normalizeNoAntrianList(noAntrians);
   if (!cleanKode || !list.length || !env || !env.DB || !env.KEDAI_ROOM) return 0;
 
-  const access = await checkLayarStatusAccess(env, cleanKode);
+  invalidateLayarSnapshotCache(env, cleanKode);
+  const access = await checkLayarStatusAccess(env, cleanKode, { requireToken: false });
   if (!access.ok) return 0;
 
   let sent = 0;
@@ -279,12 +371,16 @@ export {
   LAYAR_ROLE,
   LAYAR_TICKET_PREFIX,
   LAYAR_TICKET_TTL_SEC,
+  LAYAR_SNAPSHOT_CACHE_TTL_MS,
+  LAYAR_RL_WINDOW_SEC,
+  LAYAR_RL_MAX_PER_MIN,
   LAYAR_ALLOWED_EVENTS,
   normalizeNoAntrianKey,
   deriveTipeOrderFromRow,
   aggregateLayarAntrianRows,
   loadLayarTodayOrders,
   resolveLayarNamaWarung,
+  checkLayarRateLimit,
   issueLayarSubscribeTicket,
   getLayarSnapshot,
   publishLayarQueueUpdatesNow,

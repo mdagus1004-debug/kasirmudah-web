@@ -1,6 +1,7 @@
 // worker/lisensi.mjs - License constants, status/quota helpers, and D1 license queries extracted from worker.mjs
 import { DEFAULT_SHOP_TIMEZONE, computeDaysDiffYmd, formatYmdInTz } from './helpers.mjs';
-import { d1All, d1First } from './d1.mjs';
+import { d1All, d1First, d1Run } from './d1.mjs';
+import { invalidateShopLicenseCache } from './cache.mjs';
 import { getShopNegara, getShopTimezone } from './toko.mjs';
 
 const MAX_KIOSK_QUOTA = 10;
@@ -530,6 +531,7 @@ function sanitizeLicense(lis) {
   const copy = { ...lis };
   const hasPin = Boolean(copy.pin_bos && String(copy.pin_bos).trim());
   delete copy.pin_bos;
+  delete copy.layar_token;
   copy.has_pin_bos = hasPin;
   copy.tier = normalizeTier(copy.tier, copy.kode_warung);
   copy.periode = normalizePeriode(copy.periode, copy.paket);
@@ -704,6 +706,50 @@ function deriveKioskShortCode(kode, meja) {
   return '';
 }
 
+const LAYAR_TOKEN_MIN_LEN = 32;
+
+function makeLayarToken() {
+  const bytes = new Uint8Array(24); // 48 hex chars (192-bit entropy)
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes).map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function timingSafeEqualToken(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || !a || !b) return false;
+  const enc = new TextEncoder();
+  const ha = await crypto.subtle.digest('SHA-256', enc.encode(a));
+  const hb = await crypto.subtle.digest('SHA-256', enc.encode(b));
+  const va = new Uint8Array(ha);
+  const vb = new Uint8Array(hb);
+  if (va.length !== vb.length) return false;
+  let diff = 0;
+  for (let i = 0; i < va.length; i++) diff |= va[i] ^ vb[i];
+  return diff === 0;
+}
+
+async function ensureShopLayarToken(env, kode, existingLis = null) {
+  const cleanKode = String(kode || '').trim().toUpperCase();
+  if (!cleanKode || !env || !env.DB) return { token: '', newlyCreated: false, lisensi: null };
+  let lis = existingLis || await findLicenseByKode(env, cleanKode);
+  if (!lis) return { token: '', newlyCreated: false, lisensi: null };
+  const current = String(lis.layar_token || '').trim();
+  if (current && current.length >= LAYAR_TOKEN_MIN_LEN) {
+    return { token: current, newlyCreated: false, lisensi: lis };
+  }
+  const generated = makeLayarToken();
+  const now = new Date().toISOString();
+  await d1Run(
+    env,
+    "UPDATE licenses SET layar_token = ?, updated_at = ? WHERE kode_warung = ? AND (layar_token IS NULL OR TRIM(layar_token) = '' OR LENGTH(TRIM(layar_token)) < ?)",
+    [generated, now, cleanKode, LAYAR_TOKEN_MIN_LEN]
+  );
+  invalidateShopLicenseCache(env, cleanKode);
+  const refreshed = await findLicenseByKode(env, cleanKode);
+  const finalToken = String((refreshed && refreshed.layar_token) || '').trim();
+  if (!finalToken) return { token: '', newlyCreated: false, lisensi: refreshed || lis };
+  return { token: finalToken, newlyCreated: finalToken === generated, lisensi: refreshed || lis };
+}
+
 async function checkLayarStatusAccess(env, kode, opts = {}) {
   const cleanKode = String(kode || '').trim().toUpperCase();
   if (!cleanKode) {
@@ -723,6 +769,19 @@ async function checkLayarStatusAccess(env, kode, opts = {}) {
       code: 'LAYAR_ADDON_TIDAK_AKTIF',
       error: 'Toko tidak ditemukan atau lisensi tidak aktif.',
     };
+  }
+  const requireToken = !(opts && opts.requireToken === false);
+  if (requireToken) {
+    const storedToken = String(lis.layar_token || '').trim();
+    const providedToken = String((opts && opts.token) || '').trim();
+    if (!storedToken || storedToken.length < LAYAR_TOKEN_MIN_LEN || !providedToken || !(await timingSafeEqualToken(providedToken, storedToken))) {
+      return {
+        ok: false,
+        status: 403,
+        code: 'LAYAR_TOKEN_TIDAK_VALID',
+        error: 'Akses ditolak: token Layar Status tidak valid atau tidak ada.',
+      };
+    }
   }
   const tier = normalizeTier(lis.tier, lis.kode_warung);
   if (tier === 'TRIAL') {
@@ -981,6 +1040,9 @@ export {
   checkAddonEligibility,
   checkKioskAccess,
   deriveKioskShortCode,
+  LAYAR_TOKEN_MIN_LEN,
+  makeLayarToken,
+  ensureShopLayarToken,
   checkLayarStatusAccess,
   checkCustomerDisplayAccess,
   getPerpanjangPriceRm,

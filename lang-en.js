@@ -2258,7 +2258,13 @@
       tmb_cd_card_title:'Customer Display',
       tmb_js_cd_tambah_btn:'Add Customer Display',
       tmb_js_cd_sudah_aktif:'Customer Display is already active for this shop.',
-      tmb_js_cd_desc:'Total & change at the cashier counter. Display order total, discount, tax, change, and payment QR on the customer-facing cashier screen (optional, paid separately for all plans).'
+      tmb_js_cd_desc:'Total & change at the cashier counter. Display order total, discount, tax, change, and payment QR on the customer-facing cashier screen (optional, paid separately for all plans).',
+      layar_token_ditolak:'Access denied: old TV link is no longer valid. Use the latest TV link from the Owner page.',
+      bos_tv_title:'Order Status Screen Link (TV)',
+      bos_tv_old_notice:'Old TV links are no longer valid, please copy this new link.',
+      bos_tv_copy_btn:'Copy TV Link',
+      bos_tv_open_btn:'Open TV',
+      bos_tv_copied_msg:'New TV link copied.'
   };
   if(typeof window !== "undefined" && typeof window.registerBahasa === "function"){
     window.registerBahasa("en", DATA);

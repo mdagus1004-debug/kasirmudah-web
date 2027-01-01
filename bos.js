@@ -1148,6 +1148,7 @@ if(mode === 'all' && typeof window.muatKeuanganBos === 'function' && !window.mua
 else if(mode === 'all' && typeof _jadwalkanHangatBiayaBos === 'function'){ _jadwalkanHangatBiayaBos(); }
 if(mode === 'all' && typeof window.muatEinvoiceBos === 'function' && !window.muatEinvoiceBos.__kmLazyStub){ window.muatEinvoiceBos().catch(function(){}); }
 if(mode === 'all' && typeof window.muatSaluranBos === 'function' && !window.muatSaluranBos.__kmLazyStub){ window.muatSaluranBos().catch(function(){}); }
+if(mode === 'all' && typeof muatTautanLayarTvBos === 'function'){ muatTautanLayarTvBos().catch(function(){}); }
 }catch(e){
 if(e && e.status === 401){
 if(_handling401Bos) return false;
@@ -2236,7 +2237,7 @@ if(t === 'pengaturan'){
   }).catch(function(err){
     if(_katInfoEl) _katInfoEl.textContent = (err && err.message) || TT('bos_gagal_muat_katalog','Gagal memuat pengaturan Menu Digital. Periksa koneksi internet.');
   });
-  renderQR(); muatModeRestoranBos(); muatTampilkanPelayanBos(); muatNegaraBos(); muatGatewayBos(); muatMasalahPembayaranBos(); muatLoyaltyBos(); if(typeof window.muatEinvoiceConfigBos === 'function' && !window.muatEinvoiceConfigBos.__kmLazyStub) window.muatEinvoiceConfigBos().catch(function(){}); if(typeof window.muatSaluranConfigBos === 'function' && !window.muatSaluranConfigBos.__kmLazyStub) window.muatSaluranConfigBos().catch(function(){});
+  renderQR(); muatTampilkanPelayanBos(); muatModeRestoranBos(); muatNegaraBos(); muatGatewayBos(); muatMasalahPembayaranBos(); muatLoyaltyBos(); if(typeof muatTautanLayarTvBos === 'function') muatTautanLayarTvBos().catch(function(){}); if(typeof window.muatEinvoiceConfigBos === 'function' && !window.muatEinvoiceConfigBos.__kmLazyStub) window.muatEinvoiceConfigBos().catch(function(){}); if(typeof window.muatSaluranConfigBos === 'function' && !window.muatSaluranConfigBos.__kmLazyStub) window.muatSaluranConfigBos().catch(function(){});
 }
 if(t === 'log') loadLogs();
 if(typeof window.syncHubDashboardBos === 'function') window.syncHubDashboardBos();
@@ -6753,6 +6754,62 @@ if(typeof TAMPILKAN_PELAYAN_STATE === 'undefined' || TAMPILKAN_PELAYAN_STATE.tam
   items.push({ judul: 'PELAYAN', sub: 'PELAYAN • ' + KODE, url: baseUrl() + 'pelayan.html?kode=' + encodeURIComponent(KODE) + '&lock=1' + devParam });
 }
 return items;
+}
+let _layarTvTokenBos = '';
+let _layarTvLoadPromiseBos = null;
+function buildLayarTvUrlBos(token){
+  if(!KODE || !token) return '';
+  return baseUrl() + 'status.html?kode=' + encodeURIComponent(KODE) + '&token=' + encodeURIComponent(token);
+}
+async function muatTautanLayarTvBos(){
+  if(!KODE) return '';
+  if(_layarTvLoadPromiseBos) return _layarTvLoadPromiseBos;
+  _layarTvLoadPromiseBos = (async function(){
+    let inputEl = document.getElementById('layarTvUrlInput');
+    let openEl = document.getElementById('btnBukaLayarTv');
+    let infoEl = document.getElementById('layarTvInfo');
+    let noteEl = document.getElementById('layarTvMigrasiNote');
+    try{
+      let res = await apiPost('/api/layar-token-get', { kode_warung: KODE });
+      if(!res || !res.ok || !res.layar_token) return '';
+      _layarTvTokenBos = String(res.layar_token).trim();
+      let tvUrl = buildLayarTvUrlBos(_layarTvTokenBos);
+      if(inputEl) inputEl.value = tvUrl;
+      if(openEl) openEl.setAttribute('href', tvUrl);
+      if(noteEl) noteEl.textContent = TT('bos_tv_old_notice', 'Tautan TV lama sudah tidak berlaku, silakan salin tautan baru ini.');
+      if(infoEl) infoEl.textContent = '';
+      if(res.newly_created){
+        tampilFeedbackBos('info', TT('bos_tv_old_notice', 'Tautan TV lama sudah tidak berlaku, silakan salin tautan baru ini.'));
+      }
+      return tvUrl;
+    }catch(e){
+      if(infoEl) infoEl.textContent = (e && e.message) ? String(e.message) : '';
+      return '';
+    }finally{
+      _layarTvLoadPromiseBos = null;
+    }
+  })();
+  return _layarTvLoadPromiseBos;
+}
+async function salinTautanLayarTvBos(){
+  let tvUrl = _layarTvTokenBos ? buildLayarTvUrlBos(_layarTvTokenBos) : await muatTautanLayarTvBos();
+  if(!tvUrl) return;
+  let infoEl = document.getElementById('layarTvInfo');
+  let inputEl = document.getElementById('layarTvUrlInput');
+  let okMsg = TT('bos_tv_copied_msg', 'Tautan TV baru berhasil disalin.');
+  try{
+    if(navigator.clipboard && typeof navigator.clipboard.writeText === 'function'){
+      await navigator.clipboard.writeText(tvUrl);
+    }else if(inputEl){
+      inputEl.select();
+      document.execCommand('copy');
+    }
+    if(infoEl) infoEl.textContent = okMsg;
+    tampilFeedbackBos('success', okMsg);
+  }catch(_){
+    if(inputEl) inputEl.select();
+    if(infoEl) infoEl.textContent = okMsg;
+  }
 }
 var _qrLibPromiseBos = null;
 function loadQrCodeLibBos(){

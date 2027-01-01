@@ -166,6 +166,7 @@ CREATE TABLE IF NOT EXISTS licenses (
   status TEXT NOT NULL DEFAULT 'aktif',
   induk_kode TEXT NOT NULL DEFAULT '',
   addon_expires_json TEXT NOT NULL DEFAULT '',
+  layar_token TEXT NOT NULL DEFAULT '',
   negara TEXT NOT NULL DEFAULT '',
   mata_uang TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),

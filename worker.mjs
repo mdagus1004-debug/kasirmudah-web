@@ -4,8 +4,8 @@ import { getMemCacheBucket, invalidateShopTzCache, invalidateShopKatalogCache, i
 import { d1All, d1First, d1Run, getD1RowById, getD1RowsByIds, tryAutoAddMissingColumns, ensureMenusAllowNegativeStok } from './worker/d1.mjs';
 import { broadcastToKedai } from './worker/realtime.mjs';
 export { KedaiRoom } from './worker/realtime.mjs';
-import { ADDON_PRICES_RM, INCLUDED_ALL_TIER_ADDONS, QUOTA_ADDONS, MAX_KIOSK_QUOTA, parseAddonExpiresMap, getAddonPackDelta, getAddonPriceIdr, getAddonPriceForCurrency, formatHargaAddonLabel, getPerpanjangHari, getEffectiveKioskQuota, checkAddonEligibility, checkKioskAccess, deriveKioskShortCode, checkLayarStatusAccess, checkQuotaLimit, getPerpanjangPriceRm, getPerpanjangPriceForCurrency, isCabangLicense, getCabangPriceRm, getCabangPriceForCurrency, getReminderLevel, computeAddonExpiryReminders, computeActiveAddons, normalizeTier, normalizePeriode, inferTierFromPaket, getQuotaForTier, sanitizeLicense, isKatalogEnabled, isLicenseActiveServer, isLicenseSetupServer, canSetupLicenseServer, isLicenseExpiredOnlyServer, findLicenseByKode, findLicenseByEmail, findLicensesByEmail, getOwnedCabangLicenses, requireAddonFeature } from './worker/lisensi.mjs';
-import { LAYAR_ROLE, LAYAR_TICKET_PREFIX, issueLayarSubscribeTicket, getLayarSnapshot, broadcastLayarQueueUpdate } from './worker/layar.mjs';
+import { ADDON_PRICES_RM, INCLUDED_ALL_TIER_ADDONS, QUOTA_ADDONS, MAX_KIOSK_QUOTA, parseAddonExpiresMap, getAddonPackDelta, getAddonPriceIdr, getAddonPriceForCurrency, formatHargaAddonLabel, getPerpanjangHari, getEffectiveKioskQuota, checkAddonEligibility, checkKioskAccess, deriveKioskShortCode, makeLayarToken, ensureShopLayarToken, checkLayarStatusAccess, checkQuotaLimit, getPerpanjangPriceRm, getPerpanjangPriceForCurrency, isCabangLicense, getCabangPriceRm, getCabangPriceForCurrency, getReminderLevel, computeAddonExpiryReminders, computeActiveAddons, normalizeTier, normalizePeriode, inferTierFromPaket, getQuotaForTier, sanitizeLicense, isKatalogEnabled, isLicenseActiveServer, isLicenseSetupServer, canSetupLicenseServer, isLicenseExpiredOnlyServer, findLicenseByKode, findLicenseByEmail, findLicensesByEmail, getOwnedCabangLicenses, requireAddonFeature } from './worker/lisensi.mjs';
+import { LAYAR_ROLE, LAYAR_TICKET_PREFIX, checkLayarRateLimit, issueLayarSubscribeTicket, getLayarSnapshot, broadcastLayarQueueUpdate } from './worker/layar.mjs';
 import { CD_ROLE, CD_WS_TICKET_PREFIX, verifyCdDeviceToken, startCustomerDisplayPair, redeemCustomerDisplayPair, issueCustomerDisplayWsTicketFromDevice, getCustomerDisplaySnapshot, pushCustomerDisplayState, unpairCustomerDisplay } from './worker/customer-display.mjs';
 import { PIN_LOGIN_MAX_ATTEMPTS, checkLoginRateLimit, recordLoginFailure, safeEqual, hashPin, verifyPinHash, sanitizeStaf, parseCookies, getClientIp, getShopTokenFromRequest, revokeShopSockets, createShopSession, deleteMatchingShopSessions, verifyShopSession, verifyAdminRequest, handleAdminLogin, generateSixDigitOtp, verifyOtpOwnerSession, getActorFromAuth, verifyShopOrKatalog } from './worker/auth.mjs';
 import { getOtpFromEmail, isResendConfigured, answerTelegramCallback, editTelegramMessageText, handleUnhandledErrorSafe, sendBackupAlertEmail, sendBackupAlertTelegram } from './worker/alert.mjs';
@@ -827,21 +827,31 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
       }
     } catch (_) {}
 
-    // LAYAR STATUS SUBSCRIBE TICKET (peran baca-saja 'layar', tanpa token sesi staf)
+    // LAYAR STATUS SUBSCRIBE TICKET (peran baca-saja 'layar', wajib token rahasia per toko + rate limit)
     if (path === '/api/layar-subscribe-ticket' && method === 'POST') {
       let body = {}; try { body = await request.json(); } catch (_) {}
       const bodyKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
-      const resTicket = await issueLayarSubscribeTicket(env, bodyKode);
+      const bodyToken = String(body?.token || url.searchParams.get('token') || '').trim();
+      const rlLayarTicket = await checkLayarRateLimit(env, bodyKode, getClientIp(request), 'ticket');
+      if (!rlLayarTicket.ok) {
+        return json({ ok: false, code: rlLayarTicket.code, error: rlLayarTicket.error }, 429, { 'Retry-After': String(rlLayarTicket.retryAfterSec || 60) });
+      }
+      const resTicket = await issueLayarSubscribeTicket(env, bodyKode, bodyToken);
       if (!resTicket.ok) {
         return json({ ok: false, code: resTicket.code || 'LAYAR_ADDON_TIDAK_AKTIF', error: resTicket.error }, resTicket.status || 403);
       }
       return json({ ok: true, ticket: resTicket.ticket, role: resTicket.role });
     }
 
-    // LAYAR STATUS SNAPSHOT RINGKAS (tanpa token sesi staf, wajib add-on layar_status aktif)
+    // LAYAR STATUS SNAPSHOT RINGKAS (wajib token rahasia per toko + rate limit + cache 4 detik)
     if (path === '/api/layar-snapshot' && method === 'GET') {
       const qKode = String(url.searchParams.get('kode') || url.searchParams.get('kode_warung') || '').trim().toUpperCase();
-      const snap = await getLayarSnapshot(env, qKode);
+      const qToken = String(url.searchParams.get('token') || '').trim();
+      const rlLayarSnap = await checkLayarRateLimit(env, qKode, getClientIp(request), 'snapshot');
+      if (!rlLayarSnap.ok) {
+        return json({ ok: false, code: rlLayarSnap.code, error: rlLayarSnap.error }, 429, { 'Retry-After': String(rlLayarSnap.retryAfterSec || 60) });
+      }
+      const snap = await getLayarSnapshot(env, qKode, qToken);
       if (!snap.ok) {
         return json({ ok: false, code: snap.code || 'LAYAR_ADDON_TIDAK_AKTIF', error: snap.error }, snap.status || 403);
       }
@@ -849,7 +859,30 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         ok: true,
         nama_warung: snap.nama_warung,
         daftar_antrian: snap.daftar_antrian,
-      });
+      }, 200, { 'Cache-Control': 'no-store' });
+    }
+
+    // AMBIL / BUAT OTOMATIS TOKEN RAHASIA LAYAR STATUS (KHUSUS BOS)
+    if (path === '/api/layar-token-get' && method === 'POST') {
+      if (!env.DB) return friendlySvcErr('Database D1 (DB) belum di-bind di environment server.');
+      let body = {}; try { body = await request.json(); } catch (_) {}
+      const reqKode = String(body?.kode_warung || body?.kode || '').trim().toUpperCase();
+      const auth = await verifyShopSession(request, env, reqKode, ['bos']);
+      if (!auth || !auth.ok) {
+        return json({ ok: false, error: (auth && auth.error) || 'Unauthorized' }, (auth && auth.status) || 401);
+      }
+      const tokInfo = await ensureShopLayarToken(env, auth.kode);
+      if (!tokInfo.token) {
+        return json({ ok: false, error: 'Toko tidak ditemukan atau gagal membuat token TV.' }, 404);
+      }
+      const layarCheck = await checkLayarStatusAccess(env, auth.kode, { lisensi: tokInfo.lisensi, requireToken: false });
+      return json({
+        ok: true,
+        kode: auth.kode,
+        layar_token: tokInfo.token,
+        newly_created: Boolean(tokInfo.newlyCreated),
+        layar_status_aktif: Boolean(layarCheck && layarCheck.ok),
+      }, 200, { 'Cache-Control': 'no-store' });
     }
 
     // KIOSK KODE PENDEK (KOMBINASI KODE RESTORAN + KODE KIOSK 4 ANGKA) -> RESOLVE KE (kode_warung, Kiosk1..Kiosk10)
@@ -1112,7 +1145,10 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
           return json({ ok: false, error: 'Akses ditolak: kode warung tidak sesuai tiket layar.' }, 403);
         }
         await env.ADMIN_KV.delete(layarTicketKey);
-        const accessLayar = await checkLayarStatusAccess(env, ticketKodeLayar);
+        const accessLayar = await checkLayarStatusAccess(env, ticketKodeLayar, {
+          token: String(layarTicketRec.layarToken || '').trim(),
+          requireToken: true,
+        });
         if (!accessLayar.ok) {
           return json({ ok: false, code: accessLayar.code, error: accessLayar.error }, accessLayar.status);
         }
@@ -2265,11 +2301,12 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const namaWarung = String(body?.nama_warung || '').trim().slice(0, 80);
         const katalogVal = q.katalog !== undefined ? q.katalog : 0;
         const mataUangAdmin = negaraFinal === 'ID' ? 'IDR' : 'MYR';
+        const layarTokenAdmin = makeLayarToken();
         try {
           await d1Run(
             env,
-            'INSERT INTO licenses (id, kode_warung, nama_warung, email_pembeli, pin_bos, aktif, sampai_tanggal, tier, periode, paket, max_kasir, max_pelayan, max_dapur, max_staf_dapur, max_meja, max_menu, katalog, status, induk_kode, negara, mata_uang, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-            [rid, kode, namaWarung, emailPembeli, '', aktif ? 1 : 0, tgl, tier, periode, '', q.max_kasir, q.max_pelayan, q.max_dapur, q.max_staf_dapur, q.max_meja, q.max_menu, katalogVal, 'aktif', '', negaraFinal, mataUangAdmin, now, now]
+            'INSERT INTO licenses (id, kode_warung, nama_warung, email_pembeli, pin_bos, aktif, sampai_tanggal, tier, periode, paket, max_kasir, max_pelayan, max_dapur, max_staf_dapur, max_meja, max_menu, katalog, status, induk_kode, negara, mata_uang, layar_token, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            [rid, kode, namaWarung, emailPembeli, '', aktif ? 1 : 0, tgl, tier, periode, '', q.max_kasir, q.max_pelayan, q.max_dapur, q.max_staf_dapur, q.max_meja, q.max_menu, katalogVal, 'aktif', '', negaraFinal, mataUangAdmin, layarTokenAdmin, now, now]
           );
         } catch (err) {
           if (isDuplicateConstraintError(err)) return json({ ok: false, error: 'Kode warung sudah ada: ' + kode }, 409);
@@ -2547,7 +2584,6 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         let body = {}; try { body = await request.json(); } catch (_) {}
         const email = String(body?.email || '').trim().toLowerCase();
         const namaWarung = String(body?.namaWarung || body?.nama_warung || body?.nama_toko || body?.nama || 'WarungKu').trim().slice(0, 80) || 'WarungKu';
-        const rawKodeBaru = String(body?.kodeBaru || body?.kode_warung || '').trim().toUpperCase();
         const pinBos = String(body?.pinBos || body?.pin_bos || '').trim();
         const otpSession = body?.otpSession;
         const otpPeranTujuan = String(body?.peranTujuan || body?.peran || 'bos').trim().toLowerCase();
@@ -2642,9 +2678,19 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const presetNegara = getNegaraPreset(negaraFinal);
 
         await consumeOtp();
-        let kodeFinal = /^KM-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(rawKodeBaru) ? rawKodeBaru : makeKodeWarung();
-        const collision = await findLicenseByKode(env, kodeFinal);
-        if (collision) kodeFinal = makeKodeWarung();
+        // Kode toko SELALU dibuat acak oleh server (abaikan sepenuhnya kodeBaru dari klien).
+        let kodeFinal = '';
+        for (let attempt = 0; attempt < 5; attempt++) {
+          const candidateKode = makeKodeWarung();
+          const collision = await findLicenseByKode(env, candidateKode);
+          if (!collision) {
+            kodeFinal = candidateKode;
+            break;
+          }
+        }
+        if (!kodeFinal) {
+          return json({ ok: false, error: 'Gagal membuat kode toko unik. Silakan coba lagi.' }, 503);
+        }
 
         const todayYmd = formatYmdInTz(new Date(), presetNegara.tz);
         const sampaiTanggal = addDaysYmd(todayYmd, 14);
@@ -2652,13 +2698,21 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         const now = new Date().toISOString();
         const pinBosHash = await hashPin(pinBos);
         const mataUangSignup = negaraFinal === 'ID' ? 'IDR' : 'MYR';
+        const layarTokenSignup = makeLayarToken();
         const stmts = [
           env.DB.prepare(
-            'INSERT INTO licenses (id, kode_warung, nama_warung, email_pembeli, pin_bos, aktif, sampai_tanggal, tier, periode, paket, max_kasir, max_pelayan, max_dapur, max_staf_dapur, max_meja, max_menu, katalog, status, induk_kode, negara, mata_uang, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-          ).bind(rid, kodeFinal, namaWarung, email, pinBosHash, 1, sampaiTanggal, 'TRIAL', 'bulanan', '', 1, 7, 4, 4, 60, 999999, 1, 'aktif', '', negaraFinal, mataUangSignup, now, now),
+            'INSERT INTO licenses (id, kode_warung, nama_warung, email_pembeli, pin_bos, aktif, sampai_tanggal, tier, periode, paket, max_kasir, max_pelayan, max_dapur, max_staf_dapur, max_meja, max_menu, katalog, status, induk_kode, negara, mata_uang, layar_token, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+          ).bind(rid, kodeFinal, namaWarung, email, pinBosHash, 1, sampaiTanggal, 'TRIAL', 'bulanan', '', 1, 7, 4, 4, 60, 999999, 1, 'aktif', '', negaraFinal, mataUangSignup, layarTokenSignup, now, now),
           ...buildNewShopSettingsInsertStmts(env, kodeFinal, negaraFinal, {}, now),
         ];
-        await env.DB.batch(stmts);
+        try {
+          await env.DB.batch(stmts);
+        } catch (err) {
+          if (isDuplicateConstraintError(err)) {
+            return json({ ok: false, error: 'Kode toko bentrok saat menyimpan. Silakan coba daftar lagi.' }, 409);
+          }
+          throw err;
+        }
         const created = await getD1RowById(env, 'licenses', rid);
         invalidateShopTzCache(env, kodeFinal);
         invalidateShopLicenseCache(env, kodeFinal);
@@ -2761,11 +2815,17 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         }
         const explicitNegaraCabang = normalizeNegaraKode(rawNegaraCabang);
 
-        let kodeBaru = makeKodeWarung();
+        let kodeBaru = '';
         for (let attempt = 0; attempt < 5; attempt++) {
-          const hit = await findLicenseByKode(env, kodeBaru);
-          if (!hit) break;
-          kodeBaru = makeKodeWarung();
+          const candidateCabang = makeKodeWarung();
+          const hit = await findLicenseByKode(env, candidateCabang);
+          if (!hit) {
+            kodeBaru = candidateCabang;
+            break;
+          }
+        }
+        if (!kodeBaru) {
+          return json({ ok: false, error: 'Gagal membuat kode cabang unik. Silakan coba lagi.' }, 503);
         }
         const qCabang = getQuotaForTier(tierCabang, kodeBaru);
         const katalogCabang = qCabang.katalog !== undefined ? qCabang.katalog : 0;
@@ -2830,10 +2890,11 @@ async function handleWorkerFetch(request, env, ctx, corsInfo) {
         }
 
         const mataUangCabang = negaraCabang === 'ID' ? 'IDR' : 'MYR';
+        const layarTokenCabang = makeLayarToken();
         const stmts = [
           env.DB.prepare(
-            'INSERT INTO licenses (id, kode_warung, nama_warung, email_pembeli, pin_bos, aktif, sampai_tanggal, tier, periode, paket, max_kasir, max_pelayan, max_dapur, max_staf_dapur, max_meja, max_menu, katalog, status, induk_kode, negara, mata_uang, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-          ).bind(licId, kodeBaru, namaCabang, emailCabang, '', 0, '', tierCabang, periodeCabang, '', qCabang.max_kasir, qCabang.max_pelayan, qCabang.max_dapur, qCabang.max_staf_dapur, qCabang.max_meja, qCabang.max_menu, katalogCabang, 'setup', auth.kode, negaraCabang, mataUangCabang, now, now),
+            'INSERT INTO licenses (id, kode_warung, nama_warung, email_pembeli, pin_bos, aktif, sampai_tanggal, tier, periode, paket, max_kasir, max_pelayan, max_dapur, max_staf_dapur, max_meja, max_menu, katalog, status, induk_kode, negara, mata_uang, layar_token, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+          ).bind(licId, kodeBaru, namaCabang, emailCabang, '', 0, '', tierCabang, periodeCabang, '', qCabang.max_kasir, qCabang.max_pelayan, qCabang.max_dapur, qCabang.max_staf_dapur, qCabang.max_meja, qCabang.max_menu, katalogCabang, 'setup', auth.kode, negaraCabang, mataUangCabang, layarTokenCabang, now, now),
         ];
 
         for (const d of dapursInduk) {

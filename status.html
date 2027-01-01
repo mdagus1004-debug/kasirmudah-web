@@ -570,7 +570,7 @@ window.getKodeWarung = function () {
   }
 };
 </script>
-<script src="bahasa-core.js?v=13.15"></script>
+<script src="bahasa-core.js?v=13.16"></script>
 
 <script>
 (function () {
@@ -582,6 +582,7 @@ window.getKodeWarung = function () {
   var PONG_TIMEOUT_MS = 15000;
   var EXIT_ANIM_MS = 500;
   var LOCK_MESSAGE = 'Layar Status Pesanan belum aktif. Hubungi KasirMudah.';
+  var LOCK_MSG_TOKEN = 'Akses ditolak: tautan TV lama tidak berlaku. Gunakan tautan TV terbaru dari halaman Bos.';
   var MUTE_STORAGE_KEY = 'km_layar_mute';
   var hasLoadedShopName = false;
 
@@ -610,7 +611,8 @@ window.getKodeWarung = function () {
       document.title = lt('layar_page_title', 'Layar Status Pesanan — KasirMudah');
     }
     LOCK_MESSAGE = lt('layar_terkunci', 'Layar Status Pesanan belum aktif. Hubungi KasirMudah.');
-    if (elLockMsg && locked) elLockMsg.textContent = LOCK_MESSAGE;
+    LOCK_MSG_TOKEN = lt('layar_token_ditolak', 'Akses ditolak: tautan TV lama tidak berlaku. Gunakan tautan TV terbaru dari halaman Bos.');
+    if (elLockMsg && locked) elLockMsg.textContent = lockReasonMsg || LOCK_MESSAGE;
     if (!hasLoadedShopName && elNamaWarung) {
       elNamaWarung.textContent = lt('layar_judul_default', 'Status Pesanan');
     }
@@ -630,6 +632,8 @@ window.getKodeWarung = function () {
   var elLockMsg = document.getElementById('lockMsg');
 
   var kodeWarung = '';
+  var tokenLayar = '';
+  var lockReasonMsg = '';
   var locked = false;
   var stopped = false;
   var ws = null;
@@ -659,6 +663,16 @@ window.getKodeWarung = function () {
       var params = new URLSearchParams(location.search || '');
       var raw = params.get('kode') || params.get('kode_warung') || '';
       return String(raw || '').trim().toUpperCase();
+    } catch (_) {
+      return '';
+    }
+  }
+
+  function readTokenFromUrl() {
+    try {
+      var params = new URLSearchParams(location.search || '');
+      var raw = params.get('token') || params.get('t') || '';
+      return String(raw || '').trim();
     } catch (_) {
       return '';
     }
@@ -753,10 +767,11 @@ window.getKodeWarung = function () {
     }
   }
 
-  function showLockScreen() {
+  function showLockScreen(customMsg) {
     if (locked) return;
     locked = true;
     stopped = true;
+    lockReasonMsg = customMsg ? String(customMsg) : LOCK_MESSAGE;
     clearHeartbeat();
     if (reconnectTimer) {
       clearTimeout(reconnectTimer);
@@ -774,7 +789,7 @@ window.getKodeWarung = function () {
       ws = null;
     }
     setConnState('off');
-    if (elLockMsg) elLockMsg.textContent = LOCK_MESSAGE;
+    if (elLockMsg) elLockMsg.textContent = lockReasonMsg;
     if (elLock) elLock.classList.add('is-visible');
     if (elShell) elShell.style.visibility = 'hidden';
   }
@@ -981,11 +996,12 @@ window.getKodeWarung = function () {
     if (locked || stopped || !kodeWarung || snapshotInFlight) return false;
     snapshotInFlight = true;
     try {
-      var url = '/api/layar-snapshot?kode=' + encodeURIComponent(kodeWarung);
+      var url = '/api/layar-snapshot?kode=' + encodeURIComponent(kodeWarung)
+        + '&token=' + encodeURIComponent(tokenLayar);
       var res = await fetch(url, { method: 'GET', cache: 'no-store' });
       var data = await res.json().catch(function () { return {}; });
-      if (res.status === 403 || (data && data.code === 'LAYAR_ADDON_TIDAK_AKTIF')) {
-        showLockScreen();
+      if (res.status === 403 || (data && (data.code === 'LAYAR_ADDON_TIDAK_AKTIF' || data.code === 'LAYAR_TOKEN_TIDAK_VALID'))) {
+        showLockScreen((data && data.code === 'LAYAR_TOKEN_TIDAK_VALID') ? LOCK_MSG_TOKEN : LOCK_MESSAGE);
         return false;
       }
       if (!res.ok || !data || data.ok === false) {
@@ -1131,12 +1147,12 @@ window.getKodeWarung = function () {
       var tRes = await fetch('/api/layar-subscribe-ticket', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ kode_warung: kodeWarung }),
+        body: JSON.stringify({ kode_warung: kodeWarung, token: tokenLayar }),
       });
       var tData = await tRes.json().catch(function () { return {}; });
-      if (tRes.status === 403 || (tData && tData.code === 'LAYAR_ADDON_TIDAK_AKTIF')) {
+      if (tRes.status === 403 || (tData && (tData.code === 'LAYAR_ADDON_TIDAK_AKTIF' || tData.code === 'LAYAR_TOKEN_TIDAK_VALID'))) {
         connecting = false;
-        showLockScreen();
+        showLockScreen((tData && tData.code === 'LAYAR_TOKEN_TIDAK_VALID') ? LOCK_MSG_TOKEN : LOCK_MESSAGE);
         return;
       }
       if (!tRes.ok || !tData || tData.ok === false || !tData.ticket) {
@@ -1260,8 +1276,13 @@ window.getKodeWarung = function () {
     loadMutePref();
     bindEvents();
     kodeWarung = readKodeFromUrl();
+    tokenLayar = readTokenFromUrl();
     if (!kodeWarung) {
-      showLockScreen();
+      showLockScreen(LOCK_MESSAGE);
+      return;
+    }
+    if (!tokenLayar) {
+      showLockScreen(LOCK_MSG_TOKEN);
       return;
     }
     updateClock();

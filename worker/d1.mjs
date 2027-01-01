@@ -123,6 +123,7 @@ const D1_COLUMN_MIGRATIONS = {
     status: "status TEXT NOT NULL DEFAULT 'aktif'",
     induk_kode: "induk_kode TEXT NOT NULL DEFAULT ''",
     addon_expires_json: "addon_expires_json TEXT NOT NULL DEFAULT ''",
+    layar_token: "layar_token TEXT NOT NULL DEFAULT ''",
     created_at: "created_at TEXT NOT NULL DEFAULT ''",
     updated_at: "updated_at TEXT NOT NULL DEFAULT ''",
   },

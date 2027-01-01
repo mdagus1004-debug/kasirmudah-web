@@ -2258,7 +2258,13 @@
       tmb_cd_card_title:'Layar Pelanggan',
       tmb_js_cd_tambah_btn:'Tambah Layar Pelanggan',
       tmb_js_cd_sudah_aktif:'Layar Pelanggan sudah aktif untuk kedai ini.',
-      tmb_js_cd_desc:'Total & kembalian di depan kasir. Tampilkan total belanja, diskon, pajak, kembalian, dan QR bayar di layar depan kasir untuk pelanggan (opsional, berbayar untuk semua paket).'
+      tmb_js_cd_desc:'Total & kembalian di depan kasir. Tampilkan total belanja, diskon, pajak, kembalian, dan QR bayar di layar depan kasir untuk pelanggan (opsional, berbayar untuk semua paket).',
+      layar_token_ditolak:'Akses ditolak: tautan TV lama tidak berlaku. Gunakan tautan TV terbaru dari halaman Bos.',
+      bos_tv_title:'Tautan Layar Status Pesanan (TV)',
+      bos_tv_old_notice:'Tautan TV lama sudah tidak berlaku, silakan salin tautan baru ini.',
+      bos_tv_copy_btn:'Salin Tautan TV',
+      bos_tv_open_btn:'Buka TV',
+      bos_tv_copied_msg:'Tautan TV baru berhasil disalin.'
   };
   if(typeof window !== "undefined" && typeof window.registerBahasa === "function"){
     window.registerBahasa("id", DATA);

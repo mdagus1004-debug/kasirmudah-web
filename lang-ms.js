@@ -2258,7 +2258,13 @@
       tmb_cd_card_title:'Skrin Pelanggan',
       tmb_js_cd_tambah_btn:'Tambah Skrin Pelanggan',
       tmb_js_cd_sudah_aktif:'Skrin Pelanggan sudah aktif untuk kedai ini.',
-      tmb_js_cd_desc:'Jumlah & baki di hadapan juruwang. Paparkan jumlah belian, diskaun, cukai, baki, dan QR bayar di skrin hadapan juruwang untuk pelanggan (pilihan, berbayar untuk semua pelan).'
+      tmb_js_cd_desc:'Jumlah & baki di hadapan juruwang. Paparkan jumlah belian, diskaun, cukai, baki, dan QR bayar di skrin hadapan juruwang untuk pelanggan (pilihan, berbayar untuk semua pelan).',
+      layar_token_ditolak:'Akses ditolak: pautan TV lama tidak sah. Gunakan pautan TV baharu daripada halaman Bos.',
+      bos_tv_title:'Pautan Skrin Status Pesanan (TV)',
+      bos_tv_old_notice:'Pautan TV lama sudah tidak sah, sila salin pautan baharu ini.',
+      bos_tv_copy_btn:'Salin Pautan TV',
+      bos_tv_open_btn:'Buka TV',
+      bos_tv_copied_msg:'Pautan TV baharu berjaya disalin.'
   };
   if(typeof window !== "undefined" && typeof window.registerBahasa === "function"){
     window.registerBahasa("ms", DATA);
